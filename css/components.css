@@ -2154,6 +2154,11 @@ table.rb-grid.rb-grid--stick2 thead tr:first-child > [colspan]:not([colspan="1"]
 }
 .optional-row__default { font-size: 12.5px; color: var(--t2); flex: 1; min-width: 0; }
 .optional-row__host    { flex-basis: 100%; }
+/* El archivo deja de ser opcional con la config que hay en pantalla (p. ej.
+   CC x Empleado con un centro "por persona"): mismo renglón, en tono de aviso. */
+.optional-row--warn { border-color: var(--warn-bd); background: var(--warn-bg); }
+.optional-row--warn .optional-row__tag { color: var(--warn-tx); background: transparent; border: 1px solid var(--warn-bd); }
+.optional-row--warn .optional-row__default { color: var(--warn-tx); }
 
 /* ── Checklist "Para ejecutar te falta" del panel lateral ──────────────────── */
 .side-checklist { display: flex; flex-direction: column; gap: 7px; }

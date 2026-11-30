@@ -97,6 +97,27 @@ export function resolveRvaConfig(config) {
 }
 
 /**
+ * El aviso del casillero de CC x Empleado en el Paso 2, ANTES de ejecutar: con
+ * centros declarados "por persona" (Directores) el listado deja de ser opcional
+ * —sin él, esos centros salen enteros como "sólo en CONTA" y sus importes
+ * aparecen como diferencia en las áreas—. Devuelve `null` cuando no hay centros
+ * por persona: ahí el listado sí es opcional y vale la frase de siempre.
+ *
+ * Dice también que alcanza con los legajos de esos centros: el listado sólo
+ * pisa las filas de un centro "por persona" (D-101), así que no hace falta el
+ * de toda la empresa.
+ */
+export function avisoSinListadoPorPersona(config) {
+  const centros = (resolveRvaConfig(config).ccPorPersona || [])
+    .map(c => String(c ?? '').trim()).filter(Boolean);
+  if (centros.length === 0) return null;
+  const uno = centros.length === 1;
+  return `${uno ? 'El centro' : 'Los centros'} ${centros.join(', ')} se ${uno ? 'reparte' : 'reparten'} persona por persona con este listado. `
+    + `Sin él ${uno ? 'sale entero' : 'salen enteros'} como «sólo en CONTA» y sus importes aparecen como diferencia en las áreas. `
+    + `Alcanza con un listado que traiga sólo los legajos de ${uno ? 'ese centro' : 'esos centros'}.`;
+}
+
+/**
  * Un código de CC partido en segmentos, sin ceros a la izquierda en cada uno:
  * `'04.01'` → `['4', '1']`, `3` → `['3']`. `null` si no hay código.
  */
