@@ -7,6 +7,17 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(rend-vs-asiento): el casillero de CC x Empleado avisa antes de ejecutar si hace falta — 2026-11-30
+
+- **Antes:** en **Rendimiento vs Asiento** el casillero de CC x Empleado decía "opcional" siempre. Con un centro que se
+  reparte persona por persona (Directores, centro 13) y sin el listado, el analista se enteraba recién en los resultados:
+  el centro salía entero como "sólo en CONTA" y sus importes como diferencia en las áreas.
+- **Ahora:** mientras haya centros en "Centros que se reparten persona por persona" y el listado no esté cargado, el
+  casillero lo dice en el Paso 2, en tono de aviso: qué centro lo necesita, qué pasa sin él, y que alcanza con un
+  listado que traiga sólo los legajos de ese centro (el listado no toca a nadie más, D-101). Si el analista vacía esa
+  lista, vuelve la frase de siempre. **Avisa, no traba la corrida**, y no cambia ningún cálculo.
+- Tests: `tests/rendVsAsientoCcCode.test.js` (el texto y el cableado) y `tests/e2e/avisoCcXEmpleado.spec.js` (el renglón).
+
 ### feat(rend-vs-asiento): aviso de dimensión financiera con legajo que no tiene 3 dígitos — 2026-11-27
 
 - **Ahora:** el Resumen de **Rendimiento vs Asiento** avisa cada dimensión (`ID_CONTA` de la Contabilidad Desglosada)

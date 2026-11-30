@@ -1190,8 +1190,16 @@ export const DEFAULT_SIN_ARCHIVO = {
  * El renglón dashed de un archivo opcional, al final de la pantalla (regla 4).
  * Devuelve el hueco donde montar la carga: oculto hasta que lo pidan si el
  * archivo no está, visible si ya se cargó.
+ *
+ * `aviso` es una función que devuelve el texto de aviso, o `null`: la declara
+ * el control en el registry (`fileSpec.avisoSinArchivo`) cuando, con la config
+ * que tiene en pantalla, el archivo deja de ser opcional de verdad. Mientras
+ * devuelva texto, el renglón lo muestra en vez de la frase de siempre y cambia
+ * la chapa "opcional" por "hace falta". No traba la corrida. `refrescos` junta
+ * la función que lo vuelve a evaluar, para llamarla cuando el analista edita
+ * la config sin que se redibuje el paso entero.
  */
-function mountOptionalRow(zona, fileSpec, { cargado }) {
+function mountOptionalRow(zona, fileSpec, { cargado, aviso = null, refrescos = null }) {
   if (!zona) return document.createElement('div');
 
   // Ya cargado: manda el casillero verde, sin la chapa de "opcional" encima.
@@ -1207,14 +1215,24 @@ function mountOptionalRow(zona, fileSpec, { cargado }) {
   row.innerHTML = `
     <span class="optional-row__icon" aria-hidden="true">▤</span>
     <span class="optional-row__title">${esc(fileTypeLabel(fileSpec.fileType))}</span>
-    <span class="optional-row__tag">opcional</span>
-    <span class="optional-row__default">
-      ${esc(DEFAULT_SIN_ARCHIVO[fileSpec.fileType] || 'El control corre igual sin este archivo.')}
-    </span>
+    <span class="optional-row__tag" data-optional-tag>opcional</span>
+    <span class="optional-row__default" data-optional-default></span>
     <button type="button" class="ctrl-link" data-optional-open>Cargarlo (.xlsx)</button>
     <div class="optional-row__host" data-optional-host hidden></div>
   `;
   zona.appendChild(row);
+
+  const sinArchivo = DEFAULT_SIN_ARCHIVO[fileSpec.fileType] || 'El control corre igual sin este archivo.';
+  const pintarAviso = () => {
+    const texto = aviso ? aviso() : null;
+    row.classList.toggle('optional-row--warn', !!texto);
+    row.querySelector('[data-optional-tag]').textContent = texto ? '⚠ hace falta' : 'opcional';
+    const frase = row.querySelector('[data-optional-default]');
+    frase.textContent = texto || sinArchivo;
+    if (texto) frase.setAttribute('role', 'status'); else frase.removeAttribute('role');
+  };
+  pintarAviso();
+  if (aviso && refrescos) refrescos.push(pintarAviso);
 
   const host  = row.querySelector('[data-optional-host]');
   const abrir = row.querySelector('[data-optional-open]');
@@ -1395,6 +1413,9 @@ function renderStepFiles(container, state, root) {
   // Variaciones). El resultado se espeja en cada control, así el resto del
   // wizard —`canGoNext`, el armado del mapping, la persistencia— no cambia.
   const compartidosMontados = new Set();
+  // Los renglones opcionales cuyo aviso depende de la config del control: se
+  // vuelven a evaluar cuando el analista la edita (ver `mountOptionalRow`).
+  const refrescosOpcionales = [];
 
   for (const controlId of state.selectedControls) {
     const ctrl = CONTROL_REGISTRY[controlId];
@@ -1425,6 +1446,8 @@ function renderStepFiles(container, state, root) {
       } else if (esOpcionalSuelto) {
         uploadDiv = mountOptionalRow(opcionalesEl, fileSpec, {
           cargado: !!state.controlFiles[controlId]?.[fileSpec.key],
+          aviso: fileSpec.avisoSinArchivo ? () => fileSpec.avisoSinArchivo(state) : null,
+          refrescos: refrescosOpcionales,
         });
       } else {
         const slot = document.createElement('div');
@@ -1508,6 +1531,7 @@ function renderStepFiles(container, state, root) {
         ...(cfg.editorProps ? cfg.editorProps(state) : {}),
         onChange: (newConfig) => {
           state[cfg.stateKey] = newConfig;
+          refrescosOpcionales.forEach(fn => fn());
           // Sólo el de Agrupadores cambia si se puede avanzar (elige qué
           // agrupadores entran, y se exige al menos uno).
           if (cfg.affectsNav) renderWizardNav(root, state);

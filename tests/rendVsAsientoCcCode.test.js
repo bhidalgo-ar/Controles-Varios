@@ -285,5 +285,25 @@ const libro = (hojas) => {
     msg.includes('EMPLEADO') && msg.includes('ID_EMPLEADO') && msg.includes('LEGAJO, AREA'));
 }
 
+// ── El aviso del casillero de CC x Empleado, antes de ejecutar ───────────────
+{
+  const { avisoSinListadoPorPersona } = await import('./js/controls/rendVsAsiento.js');
+  const { CONTROL_REGISTRY } = await import('./js/controls/registry.js');
+  const semilla = avisoSinListadoPorPersona(null);
+  assert('aviso del casillero: con la semilla (centro 13) avisa y nombra el centro',
+    typeof semilla === 'string' && semilla.includes('13') && semilla.includes('sólo en CONTA'));
+  assert('aviso del casillero: dice que alcanza con los legajos de ese centro',
+    /Alcanza con un listado que traiga sólo los legajos/.test(semilla || ''));
+  assert('aviso del casillero: sin centros por persona no avisa (el listado es opcional de verdad)',
+    avisoSinListadoPorPersona({ ccPorPersona: [] }) === null);
+  assert('aviso del casillero: con dos centros los nombra a los dos',
+    (avisoSinListadoPorPersona({ ccPorPersona: ['13', '14'] }) || '').includes('13, 14'));
+  const spec = CONTROL_REGISTRY.rend_vs_asiento.additionalFiles.find(f => f.key === 'ccXEe');
+  assert('aviso del casillero: el registry lo cablea al casillero de CC x Empleado, leyendo la config en pantalla',
+    typeof spec.avisoSinArchivo === 'function'
+    && spec.avisoSinArchivo({ rvaConfig: { ccPorPersona: [] } }) === null
+    && (spec.avisoSinArchivo({ rvaConfig: null }) || '').includes('13'));
+}
+
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail > 0) process.exit(1);

@@ -183,6 +183,7 @@ import {
   renderRendVsAsientoResults,
   summarizeRendVsAsiento,
   DEFAULT_RVA_CONFIG,
+  avisoSinListadoPorPersona,
 } from './rendVsAsiento.js';
 
 import { renderRendVsAsientoConfigEditor } from '../ui/rendVsAsientoConfigEditor.js';
@@ -607,7 +608,11 @@ export const CONTROL_REGISTRY = {
       // rerenderOnLoad: con CONTA cargada, el editor de config de abajo puede mostrar
       // el nombre de cada cuenta y concepto al lado de su código.
       { key: 'conta', label: 'Contabilidad Desglosada',         fileType: 'conta_file', rerenderOnLoad: true },
-      { key: 'ccXEe', label: 'CC x Empleado (opcional)',         fileType: 'cc_x_ee_file', optional: true },
+      // avisoSinArchivo: con centros "por persona" declarados (Directores) el
+      // listado deja de ser opcional de verdad; el casillero lo dice antes de
+      // ejecutar en vez de que el analista se entere en los resultados.
+      { key: 'ccXEe', label: 'CC x Empleado (opcional)',         fileType: 'cc_x_ee_file', optional: true,
+        avisoSinArchivo: (state) => avisoSinListadoPorPersona(state.rvaConfig) },
     ],
     config: [
       // Lee la agrupación de conceptos pero no la edita ni la guarda: de eso se
