@@ -124,6 +124,13 @@ CSV nuevo (propio, sin dependencias nuevas). Es una ficha nueva de `fileTypes.js
   la semilla. El script de hoy los tiene escritos como constantes y lee la columna de cada uno desde
   `conceptos`; eso se conserva. Las "particularidades por cliente" que hoy viven en un archivo del script
   pasan a ser configuración del cliente en el seed.
+- **Lo que se aparta de la normativa es un parámetro del cliente, visible en pantalla y marcado en los
+  resultados** (Guille, 2026-12-04). Si un cliente liquida distinto de lo que dice la norma (por ejemplo,
+  topes de aportes que no se prorratean en el mes de ingreso o de baja), el control no lo cablea ni lo
+  ignora: el admin lo prende por cliente desde la pantalla, viaja en el seed, y cada fila que el parámetro
+  explica sale en resultados con la marca "específico del cliente", para que se vea que no es la regla
+  general. Lo que es la norma o una opción que cualquier cliente puede tener (sumar la otra columna de
+  TPA, la opción ANSSAL en obra social) va en el control para todos, sin parámetro. Aplica primero al 02.
 
 ## 6. Resultados
 
