@@ -1,6 +1,6 @@
 # Importador conjunto del paquete Meta4 y controles 01 a 07 en la app
 
-**Estado:** construido y mergeado el 2026-12-04 (PR 225) con las decisiones de §10: 01 (versión de los scripts), 05, 06 y 07 en `js/controls/meta4Paquete.js`, la pantalla `#/paquete-meta4/:clientId` (menú ⋯ del cliente Meta4 → 📦 Paquete Meta4) y `tests/meta4PaqueteControl.test.js`. Después se sumó el 04 (sobregiros) junto con los de la fase 6A del anexo. Falta la verificación de un caso real contra el script (§9) y los controles 02 y 03 (el 02 espera las correcciones del script que pidió Guille el 04/12). Los controles 08 a 22 están en `specs/importador-paquete-meta4-anexo-controles.md`.
+**Estado:** construido y mergeado el 2026-12-04 (PR 225) con las decisiones de §10; el mismo día se pasó a la lógica de la versión 3 del script (`correr_controles_v3.py`) y se sumó el 02 (aportes con tope) y los parámetros por cliente: ver **§12**. En la app: 01, 02, 04, 05, 06, 07, 16, 17 y 18 en `js/controls/meta4Paquete.js`, la pantalla `#/paquete-meta4/:clientId` (menú ⋯ del cliente Meta4 → 📦 Paquete Meta4), `tests/meta4PaqueteControl.test.js` y `tests/meta4PaqueteV3.test.js`. Falta la comparación contra el script sobre paquetes reales (§9, con `scripts/correr-paquete-local.mjs`) y el 03. Los controles 08 a 22 están en `specs/importador-paquete-meta4-anexo-controles.md`.
 de la pantalla (§3) antes de construir, como pide la skill `nuevo-control`. Todo lo que dice este
 documento sobre qué lee cada control sale de **leer** `correr_controles.py` y `extraer_paquete.py`; no se
 corrió nada de esto contra un paquete real, así que la tabla de §2 es una lectura, no una prueba.
@@ -237,3 +237,135 @@ chicos). Un paquete real no entra al repo ni como fixture.
   Solo el primero toca a 01; los otros dos son de controles posteriores (19 y 16).
 - Control 04 contra la consulta con el laboralista sobre el arrastre de neto negativo: pendiente fuera de
   este repo.
+
+## 12. Versión 3 del script (04/12/2026)
+
+La app tenía portada la versión anterior del script (`correr_controles.py`). Guille corrió la v3 sobre 13
+clientes-empresa con noviembre 2026, pasó por dos auditores y dejó sus criterios del 04/12 en
+`CAMBIOS-v3.md` y en la §8 de `RESULTADO-v3.md` (carpeta de Migraciones, fuera de este repo). Esta sección
+dice qué cambió en la app. La referencia sigue siendo la v3: donde la app hace otra cosa, está dicho acá.
+
+### 12.1 Qué cambió por control
+
+| Control | Antes (versión anterior) | Ahora (v3) |
+| --- | --- | --- |
+| 01 Variación de netos | "No habitual" mirado en los 3 meses antes del mes anterior, por mes de pago; el anticipo descontado se devolvía entero; los egresos entraban. | Los egresos con liquidación final del mes quedan fuera (salen en la planilla, sin alerta). La ventana de habitualidad son los 3 meses antes del **controlado**, por **mes de imputación** (el pago atrasado cuenta como cobro de su mes); un ajuste de menos del 10 % no cuenta como cobro y se avisa en el hallazgo. El mes anterior se busca en todas las empresas de la base (pases entre empresas). El anticipo descontado se neutraliza sólo hasta lo pagado (en el mes y antes, sin descontar); un anticipo descontado sin pagar de más de 1 peso se marca siempre como probablemente real. Sigue midiendo el neto (umbral 20 %) y suma como **contexto** la variación de los haberes habituales sin horas extras, vacaciones ni enfermedad (por nombre del concepto). Necesita 4 meses (antes 5). |
+| 02 Aportes con tope | No estaba. | Nuevo, ver 12.2. |
+| 04 Sobregiros | 13 meses, signos fijos. | 12 meses (Guille, salvo un plan de recupero pactado más largo: `[FALTA: dónde guarda Meta4 el plan]`). El signo del recupero sale de la base (positivo o negativo según la suma). Si se recuperó de más, busca en lo que trae el paquete el sobregiro anterior que lo cierra: si se recuperó en 12 meses o menos, está explicado y no sale. El sobregiro del mes todavía sin recuperar sale como probablemente explicado. |
+| 05 Vacaciones | Todo junto. | Compara sólo en los **tipos de pago** donde la base descuenta días (el 450 tiene valor); lo pagado en otros (jornalizados) sale como no comparable y no cuenta para el semáforo. Para esto el acumulado guarda el tipo de pago en la clave de cada paga. |
+| 06 Datos bancarios | CBU de 22 dígitos y forma de pago. | Un CBU de puros ceros es vacío; un CBU válido cargado en el número de cuenta se acepta. Con CBU y sin banco en el maestro se marca. Los cambios del dato de pago del mes no cuentan la primera carga de quien ingresó en el mes. El banco del maestro contra la entidad del CBU **no se cruza** salvo que el cliente lo pida (parámetro). Lo demás que cada cliente hace distinto va por parámetro (12.3). |
+| 07 Dotación | Empresa a la fecha de pago. | Con la base entera, la empresa de cada legajo es la vigente al último día del **mes de imputación** del pago. Alta del mes = ingreso después del cierre de la liquidación del mes anterior. Si el portero bajó una sola empresa, corre con el criterio anterior y lo dice. |
+| 16 Vencimientos | Fin de contrato vencido o del mes, prueba del mes; prueba vencida y cargada como aviso. | Fechas cargadas: sólo lo que vence **este mes o el próximo**, y no el fin de contrato que coincide con la baja. Por la modalidad vigente: prueba de más de 6 meses desde el alta (LCT art. 92 bis), plazo fijo sin fecha de fin, prueba sin fecha de fin. La prueba calculada (alta + 6 meses) sólo para indeterminados, prueba y sin modalidad. Fuera: egresos del mes y pasantías. **Avisa sin frenar:** el semáforo nunca pasa de amarillo (`semaforoCeiling: 'warn'` en el resumen, `js/controls/semaforo.js`). La "prueba vencida y cargada" ya no sale (la v3 no la tiene). |
+| 17 Netos imposibles | Tolerancia de 1 centavo. | Tolerancia de **1 peso**. El neto puede ser el de otro concepto (parámetro). |
+| 18 Acumuladores negativos | Marcaba todo total o acumulado negativo. | No marca: los totales de licencias, las retenciones cuando Ganancias devuelve en el mes lo suficiente, el presentismo de quien egresó o tuvo ausencias entre el mes anterior y éste (tabla de ausentismos) y las columnas que el cliente declara negativas por diseño (parámetro). |
+
+### 12.2 El 02 (aportes con tope)
+
+Por legajo, lo remunerativo pagado en el mes (el total "haberes con aporte", retroactivos incluidos) con el tope
+de aportes de la sociedad vigente a la fecha de pago (concepto 606 de `val_sociedad`, que tiene que llamarse
+"tope"), contra lo retenido: jubilación 11 % (6005), ley 19.032 3 % (6018), obra social 3 % (6041). El total de
+cada aporte trae adentro el del SAC; lo esperado es alícuota × tope(remuneración) + alícuota × base del SAC
+(5820, topeada a tope × días del semestre / 360). La obra social suma a su base las sumas no remunerativas con
+aporte de obra social (totales de decretos o "no remunerativos con aportes"). Tolerancia de 1 peso. Pasantes
+(modalidad 27 o que se llame pasantía) y jubilados (condición SICOSS) se comparan contra su norma; la norma de
+esos regímenes es la del script y está marcada ahí como "a validar por un analista". Si el tope cargado es menor
+que el de un año antes, no corre y pide revisar el tope. Una baja del mes sale a revisar sin sugerencia.
+
+### 12.3 Parámetros por cliente
+
+Criterio de Guille (§5 del anexo): lo que es la norma va en el control para todos; lo que un cliente liquida
+distinto es un **parámetro del cliente**, que sale en resultados como "específico del cliente", con su motivo.
+
+- **Dónde viven:** en la configuración del cliente (`controlConfigs`, clave `[código del cliente, 'm4p_parametros']`),
+  con la misma forma que `parametros_cliente.json` del script: `{ cliente: {...}, empresas: { <ID_EMPRESA>: {...} }, motivos: {...} }`
+  (acepta también `_motivos`). La capa de una empresa pisa a la del cliente para esa empresa. Viaja en el seed (D-110).
+- **Cómo se editan:** pantalla Paquete Meta4 → "Parámetros del cliente" (`js/ui/meta4ParametrosEditor.js`): se
+  elige el nivel (todo el cliente o una empresa de la base), y por parámetro el valor y el motivo. Vacío = como la
+  norma. Un valor inválido no se guarda y lo dice; uno sin motivo se guarda y se avisa.
+- **En la corrida:** se resuelven **por legajo**: norma → cliente → la empresa del legajo en el mes (la de su
+  último pago), aunque no haya ninguna empresa marcada en la pantalla; un legajo sin fila en la historia de
+  empresas toma sólo la capa del cliente. Un parámetro desconocido o de tipo inválido se avisa en la pantalla y se
+  usa el de la norma. Cada control anota los que usó distintos de la norma en `parametrosCliente`, con las empresas
+  a las que aplicó, y el resumen los muestra como "Específico del cliente: … (aplica a …). Motivo: …".
+- **`cuenta_sueldo_excepciones` no viaja en el seed:** son legajos. Queda sólo en el navegador de quien la cargó
+  (el editor lo dice junto al parámetro); al exportar el seed se saca de todas las capas, y al importar un seed
+  tenerla cargada no cuenta como ajuste local distinto (D-110).
+- **Los de esta versión** (`js/controls/meta4Parametros.js`, mismos nombres que el script):
+
+| Parámetro | Norma | Control | Qué hace |
+| --- | --- | --- | --- |
+| `tope_proporcional_ingreso_baja` | no | 02 | Tope proporcional a los días (mes de 30) en el mes de ingreso o de baja. |
+| `obra_social_en_dos_columnas` | automático | 02 | Suma el aporte ANSSAL a la obra social: sí, no, o lo decide el control con los datos del mes. |
+| `cbu_en_numero_de_cuenta` | no | 06 | El CBU viene dentro del número de cuenta de 26 caracteres. |
+| `acredita_por_cuil` | no | 06 | Una transferencia sin CBU es "falta cargar para migrar", no un error de pago. |
+| `cuenta_sueldo_por_numero` | no | 06 | Sin CBU pero con banco y número de cuenta: probablemente explicado. |
+| `cuenta_sueldo_excepciones` | ninguno | 06 | Legajos que la cuenta sueldo por número no explica. |
+| `banco_maestro_es_pagador` | no | 06 | Cruza el banco del maestro con los 3 primeros dígitos del CBU. |
+| `neto_por_concepto` | vacío (el 9000) | 01, 17 | El neto se paga por otro concepto. |
+| `columnas_negativas_por_diseno` | ninguna | 18 | Columnas que pueden quedar negativas. |
+| `ausencias_en_liquidacion` | no | 18 | Los conceptos de días no trabajados, ausencia o inasistencia cuentan como ausencia para el presentismo. |
+
+  `sin_acreditacion` (control 20) se guarda tal cual si viene en el archivo del cliente, pero la app no lo usa todavía.
+
+- **Precargados en el seed del repo** (`hya-controles-config.seed.json`, `configVersion` 3), copiados de los
+  `parametros_cliente.json` de la carpeta de Migraciones con motivos sin datos de personas: CAMPARI, FINADIET y DLA
+  `tope_proporcional_ingreso_baja` (cliente); DLA y COPETRO empresas 01 y 02 `banco_maestro_es_pagador`; CARRIER
+  empresa BA `cbu_en_numero_de_cuenta`, empresa TF `acredita_por_cuil` y `ausencias_en_liquidacion`; GSMA empresa GS
+  `neto_por_concepto` 8450 (y `sin_acreditacion`); LOWSEDO empresas 01, 02 y 03 `cuenta_sueldo_por_numero`, empresa
+  01 `banco_maestro_es_pagador`; TIM `cuenta_sueldo_por_numero` y `banco_maestro_es_pagador` (cliente). El seed
+  aplica la configuración sólo donde el analista no tiene una propia (si ya la tiene, se marca como override).
+
+**Valores a cargar por pantalla** (no van al repo porque son legajos):
+
+| Cliente | Empresa | Parámetro | Valor | Motivo |
+| --- | --- | --- | --- | --- |
+| LOWSEDO | 01 | `cuenta_sueldo_excepciones` | `[FALTA: los legajos están en parametros_cliente.json de Lowsedo, carpeta de Migraciones]` | Neto repartido en dos bancos en la acreditación; la segunda cuenta no está en Meta4 y ningún dato de pago los distingue (Guille, 04/12/2026). |
+
+### 12.4 Lo que el paquete no trae
+
+Donde la v3 lee algo que el portero no baja (la v3 lo completaba con `--completar`), el control corre con lo
+que hay y lo dice en sus notas. Las tablas nuevas que la app ya sabe leer si vienen están en `PAQUETE_TABLAS`
+con `extra: true` y la pantalla las muestra como "no vino (el portero todavía no la baja)".
+
+| Control | Le falta al paquete | Qué pasa sin eso |
+| --- | --- | --- |
+| 01 | Nada si el portero baja la base entera. Si filtra por empresa (`resumen.json` con empresa), lo de las otras empresas (`netos_todas_empresas` del script). | El mes anterior se busca sólo en esa empresa, y lo dice. |
+| 02 | `formulas_vigentes` (ID_CONCEPTO, LONG_INFO): el SAC sobre acuerdos (fórmula del 6034) y si el total de obra social ya incluye el ANSSAL. `cod_condici` (ID_COD_CONDICI y su nombre): reconocer jubilados. | Sin fórmulas no suma el SAC sobre acuerdos y el ANSSAL lo decide por los datos del mes; sin condiciones SICOSS el jubilado se compara contra la norma general. Las dos cosas salen en las notas. |
+| 04 | Historia de sobregiros de más de 14 meses (`sobregiros_historia`). | Busca el sobregiro que cierra un recupero de más sólo en los 14 meses del paquete y lo dice. |
+| 05 | — (`tp_pago` ya viene en el acumulado). | — |
+| 06 | `bancos` (ID_BANCO, N_BANCO): nombre del banco. `FEC_ULT_ACTUALIZAC` (e `ID_USUARIO`) en `datos_pago`: cambios del dato de pago del mes. | El texto dice "sin nombre: el paquete no trae la tabla de bancos"; sin la fecha no se ven los cambios de CBU del mes y lo dice. |
+| 07 | `ID_SOCIEDAD` en `hist_empresas`. Si el portero filtra por empresa, la historia y los pagos de las otras empresas (`hist_empresas_todas`). | Un mismo número de legajo en dos sociedades no se separa (lo dice); filtrado por empresa, corre con el criterio anterior (empresa a la fecha de pago) y lo dice. |
+| 16 | — | — |
+| 17 | — | — |
+| 18 | — (`ausentismos` ya viene). | Si no viniera, el presentismo sólo se explica por el egreso, y lo dice. |
+
+### 12.5 Comparar contra el script
+
+`scripts/correr-paquete-local.mjs` (fuera de la cadena de tests) corre los 9 controles sobre una carpeta del
+portero con el mismo lector y el mismo `armarPaquete` de la app:
+
+    node scripts/correr-paquete-local.mjs <carpeta> <CLIENTE> <AAAA-MM> --salida <archivo fuera del repo> \
+         [--parametros parametros_cliente.json] [--empresa ID_EMPRESA] [--clave-legajo modo]
+
+Escribe un JSON con, por control: estado, semáforo, unidades evaluadas y con alerta, notas, parámetros del
+cliente usados y los hallazgos (legajo, sugerencia, texto, importe). Sin `--parametros` usa los del cliente en
+el seed del repo. Se niega a escribir dentro del repo; por consola sólo salen conteos.
+
+### 12.6 Decisiones del port y preguntas
+
+- **El 01 sigue mostrando las filas sin alerta y los egresos** en la planilla (la v3 sólo lista hallazgos): el
+  analista ve contra qué se comparó. No cambia el semáforo.
+- **El 07 conserva el texto de "final tardía"** (la liquidación final de una baja del mes anterior pagada este
+  mes sale como probablemente explicada); la cuenta sigue sin cuadrar igual que en la v3.
+- **El 16 conserva la marca de "fecha ilegible"** cuando una fecha cargada no se puede leer.
+- **El 02 sin tope:** si la sociedad de un legajo no tiene tope vigente (no está, tiene dos valores o el `VALOR`
+  viene vacío o ilegible), esa sociedad no se controla: sus legajos quedan fuera del conteo, la nota lo dice y el
+  semáforo no sale verde. Nunca se toma el tope como 0. Si no queda ninguna sociedad con tope, el 02 no corre.
+  (La v3 frena el control entero; acá se sigue con las demás sociedades.)
+- **El 06 sin `ID_BANCO` o `NUM_CUENTA`** en `datos_pago` (no son columnas obligatorias): sin banco no se marca
+  "sin banco en el maestro" ni se cruza el banco con el CBU; sin número de cuenta no se lee un CBU cargado ahí. Las
+  dos cosas salen en las notas.
+- **Pregunta para Guille:** la v3 dejó de avisar la "prueba vencida y cargada" (prueba que terminó antes del mes
+  y sigue en el contrato). La app sigue a la v3. ¿Se quiere ese aviso de vuelta?
+- **Pregunta para Guille:** la norma de pasantías (sin aportes) y de jubilados (sólo jubilación) en el 02 es la
+  del script, marcada ahí "a validar por un analista".

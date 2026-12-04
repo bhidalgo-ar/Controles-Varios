@@ -76,6 +76,32 @@ export const PAQUETE_TABLAS = {
     label: 'Modalidades de contrato',
     columnas: ['ID_MOD_CONTRAT'],
   },
+  situa_revis: {
+    label: 'Situaciones de revista',
+    columnas: ['ID_SITUA_REVIS'],
+  },
+  ausentismos: {
+    label: 'Ausencias cargadas (licencias, enfermedad)',
+    columnas: ['ID_EMPLEADO', 'FEC_INICIO', 'FEC_FIN', 'ID_TIPO_AUSENTISMO'],
+  },
+  // Las que siguen las usa la versión 3 del script de controles y el portero
+  // todavía no las baja (`extra: true`). Si vienen, los controles las usan; si
+  // no, corren con lo que hay y lo dicen en los resultados.
+  cod_condici: {
+    label: 'Condiciones de SICOSS (jubilado, etc.)',
+    columnas: ['ID_COD_CONDICI'],
+    extra: true,
+  },
+  formulas_vigentes: {
+    label: 'Fórmulas vigentes de los conceptos',
+    columnas: ['ID_CONCEPTO', 'LONG_INFO'],
+    extra: true,
+  },
+  bancos: {
+    label: 'Bancos (nombres)',
+    columnas: ['ID_BANCO', 'N_BANCO'],
+    extra: true,
+  },
 };
 
 /** Nombre del archivo → tabla del paquete. El nombre es la semilla (como las `siglas`). */
@@ -218,7 +244,7 @@ export function nuevoAcumulado() {
     /** Filas leídas (las que muestra la pantalla). */
     get length() { return filas; },
     get ilegibles() { return ilegibles; },
-    agregar(legajo, fecPago, fecImput, columna, valor, sociedad) {
+    agregar(legajo, fecPago, fecImput, columna, valor, sociedad, tpPago) {
       filas++;
       const col = String(columna ?? '').trim().toUpperCase();
       if (!col) return;                  // las filas del acumulado por concepto (RC) no tienen columna
@@ -227,9 +253,13 @@ export function nuevoAcumulado() {
       if (!pago || v === null) { ilegibles++; return; }
       const imput = fechaPaquete(fecImput);
       const leg = String(legajo ?? '').trim();
-      const k = `${leg}|${pago}|${imput ?? ''}`;
+      // El tipo de pago entra en la clave: el control de vacaciones compara sólo
+      // en los tipos de pago donde se descuentan días (v3). Para las sumas por
+      // legajo y mes no cambia nada: una paga tiene un solo tipo.
+      const tp = String(tpPago ?? '').trim();
+      const k = `${leg}|${pago}|${imput ?? ''}|${tp}`;
       let e = entradas.get(k);
-      if (!e) { e = { legajo: leg, pago, imput, cols: new Map(), filas: 0, sociedad: null, filaSociedad: -1 }; entradas.set(k, e); }
+      if (!e) { e = { legajo: leg, pago, imput, tp, cols: new Map(), filas: 0, sociedad: null, filaSociedad: -1 }; entradas.set(k, e); }
       e.filas++;
       e.cols.set(col, (e.cols.get(col) || 0) + v);
       if (sociedad !== undefined && sociedad !== null && String(sociedad).trim() !== '') {
@@ -243,7 +273,7 @@ export function nuevoAcumulado() {
 /** Filas del acumulado ya leídas como objetos (tests, paquetes chicos) → acumulado sumado. */
 export function acumularFilas(rows) {
   const acum = nuevoAcumulado();
-  for (const r of rows || []) acum.agregar(r.legajo, r.fec_pago, r.fec_imputacion, r.columna, r.valor, r.sociedad);
+  for (const r of rows || []) acum.agregar(r.legajo, r.fec_pago, r.fec_imputacion, r.columna, r.valor, r.sociedad, r.tp_pago);
   return acum;
 }
 
@@ -341,14 +371,15 @@ export async function leerCarga(files, { onProgress } = {}) {
           if (tabla === 'acumulado_largo') {
             filas = nuevoAcumulado();
             const pos = (c) => canon.indexOf(c);
-            idx = { leg: pos('legajo'), pago: pos('fec_pago'), imput: pos('fec_imputacion'), col: pos('columna'), valor: pos('valor'), soc: pos('sociedad') };
+            const posMin = (c) => headers.findIndex(h => h.toLowerCase() === c);
+            idx = { leg: pos('legajo'), pago: pos('fec_pago'), imput: pos('fec_imputacion'), col: pos('columna'), valor: pos('valor'), soc: posMin('sociedad'), tp: posMin('tp_pago') };
           } else {
             filas = [];
           }
           return;
         }
         if (idx) {
-          filas.agregar(r[idx.leg], r[idx.pago], r[idx.imput], r[idx.col], r[idx.valor], idx.soc >= 0 ? r[idx.soc] : undefined);
+          filas.agregar(r[idx.leg], r[idx.pago], r[idx.imput], r[idx.col], r[idx.valor], idx.soc >= 0 ? r[idx.soc] : undefined, idx.tp >= 0 ? r[idx.tp] : undefined);
         } else {
           const o = {};
           for (let j = 0; j < canon.length; j++) o[canon[j]] = r[j] ?? '';

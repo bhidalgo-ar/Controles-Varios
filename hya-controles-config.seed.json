@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "configVersion": 2,
-  "updatedAt": "2026-07-30",
+  "configVersion": 3,
+  "updatedAt": "2026-12-04",
   "updatedBy": "gesposito",
   "_about": "Seed de configuración de Controles Nómina. Se importa desde el modo admin de la app. Los ids locales de Dexie NO viajan acá: la identidad es 'code'.",
   "sourceSystems": [
@@ -558,7 +558,165 @@
       }
     }
   ],
-  "controlConfigs": [],
+  "controlConfigs": [
+    {
+      "clientCode": "CAMPARI",
+      "controlId": "m4p_parametros",
+      "status": "activo",
+      "overrideReason": null,
+      "params": {
+        "cliente": {
+          "tope_proporcional_ingreso_baja": true
+        },
+        "empresas": {},
+        "motivos": {
+          "tope_proporcional_ingreso_baja": "Proporciona en Meta4 el tope de aportes a los días de cotización (mes de 30) en el mes de ingreso o de baja (Guille, 04/12/2026)."
+        }
+      }
+    },
+    {
+      "clientCode": "CARRIER",
+      "controlId": "m4p_parametros",
+      "status": "activo",
+      "overrideReason": null,
+      "params": {
+        "cliente": {},
+        "empresas": {
+          "BA": {
+            "cbu_en_numero_de_cuenta": true
+          },
+          "TF": {
+            "acredita_por_cuil": true,
+            "ausencias_en_liquidacion": true
+          }
+        },
+        "motivos": {
+          "cbu_en_numero_de_cuenta": "Empresa BA: el CBU está dentro del número de cuenta (un cero adelante y tres ceros de relleno) y el campo CBU viene vacío (Guille, 04/12/2026).",
+          "acredita_por_cuil": "Empresa TF: el banco acredita por CUIL; una transferencia sin CBU es \"falta cargar para migrar\", no un error de pago (Guille, 04/12/2026).",
+          "ausencias_en_liquidacion": "Empresa TF: las ausencias se cargan como conceptos de la liquidación y cuentan para el presentismo del control 18 (Guille, 04/12/2026)."
+        }
+      }
+    },
+    {
+      "clientCode": "COPETRO",
+      "controlId": "m4p_parametros",
+      "status": "activo",
+      "overrideReason": null,
+      "params": {
+        "cliente": {},
+        "empresas": {
+          "01": {
+            "banco_maestro_es_pagador": true
+          },
+          "02": {
+            "banco_maestro_es_pagador": true
+          }
+        },
+        "motivos": {
+          "banco_maestro_es_pagador": "Empresas 01 y 02: El banco del maestro es el banco donde se acredita el sueldo: se cruza con la entidad del CBU (Guille, 04/12/2026). La 03 queda sin cruce."
+        }
+      }
+    },
+    {
+      "clientCode": "DLA",
+      "controlId": "m4p_parametros",
+      "status": "activo",
+      "overrideReason": null,
+      "params": {
+        "cliente": {
+          "tope_proporcional_ingreso_baja": true
+        },
+        "empresas": {
+          "01": {
+            "banco_maestro_es_pagador": true
+          },
+          "02": {
+            "banco_maestro_es_pagador": true
+          }
+        },
+        "motivos": {
+          "tope_proporcional_ingreso_baja": "Proporciona en Meta4 el tope de aportes a los días de cotización (mes de 30) en el mes de ingreso o de baja (Guille, 04/12/2026).",
+          "banco_maestro_es_pagador": "Empresas 01 y 02: El banco del maestro es el banco donde se acredita el sueldo: se cruza con la entidad del CBU (Guille, 04/12/2026)."
+        }
+      }
+    },
+    {
+      "clientCode": "FINADIET",
+      "controlId": "m4p_parametros",
+      "status": "activo",
+      "overrideReason": null,
+      "params": {
+        "cliente": {
+          "tope_proporcional_ingreso_baja": true
+        },
+        "empresas": {},
+        "motivos": {
+          "tope_proporcional_ingreso_baja": "Proporciona en Meta4 el tope de aportes a los días de cotización (mes de 30) en el mes de ingreso o de baja (Guille, 04/12/2026)."
+        }
+      }
+    },
+    {
+      "clientCode": "GSMA",
+      "controlId": "m4p_parametros",
+      "status": "activo",
+      "overrideReason": null,
+      "params": {
+        "cliente": {},
+        "empresas": {
+          "GS": {
+            "neto_por_concepto": 8450,
+            "sin_acreditacion": true
+          }
+        },
+        "motivos": {
+          "neto_por_concepto": "Empresa GS: el neto se paga por el concepto 8450 y no por el LIQUIDO; lo usan los controles 01 y 17 (Guille, 04/12/2026).",
+          "sin_acreditacion": "Empresa GS: no tiene archivo de acreditación; lo usa el control 20, que la app todavía no tiene (Guille, 04/12/2026)."
+        }
+      }
+    },
+    {
+      "clientCode": "LOWSEDO",
+      "controlId": "m4p_parametros",
+      "status": "activo",
+      "overrideReason": null,
+      "params": {
+        "cliente": {},
+        "empresas": {
+          "01": {
+            "cuenta_sueldo_por_numero": true,
+            "banco_maestro_es_pagador": true
+          },
+          "02": {
+            "cuenta_sueldo_por_numero": true
+          },
+          "03": {
+            "cuenta_sueldo_por_numero": true
+          }
+        },
+        "motivos": {
+          "cuenta_sueldo_por_numero": "Empresas 01, 02 y 03: Cuentas sueldo que se acreditan por número de cuenta, sin CBU (Guille, 04/12/2026).",
+          "banco_maestro_es_pagador": "Empresa 01: El banco del maestro es el banco donde se acredita el sueldo: se cruza con la entidad del CBU (Guille, 04/12/2026)."
+        }
+      }
+    },
+    {
+      "clientCode": "TIM",
+      "controlId": "m4p_parametros",
+      "status": "activo",
+      "overrideReason": null,
+      "params": {
+        "cliente": {
+          "cuenta_sueldo_por_numero": true,
+          "banco_maestro_es_pagador": true
+        },
+        "empresas": {},
+        "motivos": {
+          "cuenta_sueldo_por_numero": "Cuentas sueldo que se acreditan por número de cuenta, sin CBU (Guille, 04/12/2026).",
+          "banco_maestro_es_pagador": "El banco del maestro es el banco donde se acredita el sueldo: se cruza con la entidad del CBU (Guille, 04/12/2026)."
+        }
+      }
+    }
+  ],
   "catalogs": [],
   "_pendingReview": [
     "Códigos de cliente confirmados por Guillermo Esposito (gesposito) el 2026-07-30 — ya no son propuestos, son identidad estable (D-004). No renombrar sin migración de datos.",

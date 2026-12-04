@@ -1,0 +1,173 @@
+// correr-paquete-local.mjs — Corre los controles del paquete Meta4 sobre una
+// carpeta del portero, fuera del navegador, para comparar contra el script de
+// Python (`correr_controles_v3.py`). No entra a la cadena de tests.
+//
+//   node scripts/correr-paquete-local.mjs <carpeta> <CLIENTE> <AAAA-MM> --salida <archivo.json>
+//        [--parametros <parametros_cliente.json>] [--empresa <ID_EMPRESA>[,<ID_EMPRESA>]]
+//        [--clave-legajo <modo>]
+//
+// - <carpeta>: la carpeta que deja el portero (los CSV y resumen.json).
+// - <CLIENTE>: el código del cliente en la app. Sin --parametros, se usan los
+//   parámetros del cliente que trae el seed del repo (si tiene).
+// - --parametros: un json con el formato de `parametros_cliente.json` del script
+//   (`cliente`, `empresas`, `_motivos`).
+// - --empresa: la empresa de la base a controlar (como el filtro de la pantalla).
+// - --salida: dónde escribir el resultado. Tiene que quedar FUERA del repo: el
+//   resultado lleva legajos e importes de un cliente y el repo es público.
+//
+// Arma el paquete con el mismo lector (`leerCarga`) y el mismo `armarPaquete` de
+// la app, corre los 9 controles y escribe, por control: estado, unidades
+// evaluadas, unidades con alerta, notas, parámetros del cliente usados y los
+// hallazgos (legajo, sugerencia, texto, importe). Por consola salen sólo conteos.
+
+import { readdirSync, readFileSync, writeFileSync, statSync, openAsBlob } from 'node:fs';
+import { resolve, join, relative, isAbsolute, dirname, basename } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+// Los módulos de pantalla que importa el de controles tocan `document` al cargar.
+globalThis.document ??= { addEventListener: () => {} };
+globalThis.window ??= { matchMedia: () => ({ matches: false }), addEventListener: () => {} };
+
+const RAIZ_REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
+const { leerCarga } = await import('../js/parsers/meta4PaqueteParser.js');
+const M = await import('../js/controls/meta4Paquete.js');
+const { PARAMETROS_CONFIG_ID } = await import('../js/controls/meta4Parametros.js');
+const { semaforoTierOf } = await import('../js/controls/semaforo.js');
+
+const CONTROLES = [
+  ['m4p_netos', M.runM4pNetos, M.summarizeM4pNetos, f => f.dif ?? f.netoAct ?? null],
+  ['m4p_aportes', M.runM4pAportes, M.summarizeM4pAportes, f => f.difTotal ?? null],
+  ['m4p_sobregiros', M.runM4pSobregiros, M.summarizeM4pSobregiros, f => f.saldo ?? null],
+  ['m4p_vacaciones', M.runM4pVacaciones, M.summarizeM4pVacaciones, f => f.saldo ?? null],   // días, no pesos
+  ['m4p_bancarios', M.runM4pBancarios, M.summarizeM4pBancarios, f => f.neto ?? null],
+  ['m4p_dotacion', M.runM4pDotacion, M.summarizeM4pDotacion, () => null],
+  ['m4p_vencimientos', M.runM4pVencimientos, M.summarizeM4pVencimientos, () => null],
+  ['m4p_netos_imposibles', M.runM4pNetosImposibles, M.summarizeM4pNetosImposibles, f => f.neto ?? null],
+  ['m4p_negativos', M.runM4pNegativos, M.summarizeM4pNegativos, f => f.valor ?? null],
+];
+
+function salir(msg) {
+  console.error(msg);
+  process.exit(1);
+}
+
+function leerArgs(argv) {
+  const pos = [];
+  const op = {};
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a.startsWith('--')) {
+      const v = argv[i + 1];
+      if (v === undefined || v.startsWith('--')) salir(`Falta el valor de ${a}.`);
+      op[a.slice(2)] = v;
+      i++;
+    } else pos.push(a);
+  }
+  if (pos.length !== 3 || !op.salida) {
+    salir('Uso: node scripts/correr-paquete-local.mjs <carpeta> <CLIENTE> <AAAA-MM> --salida <archivo.json> '
+      + '[--parametros <parametros_cliente.json>] [--empresa <ID_EMPRESA>] [--clave-legajo <modo>]');
+  }
+  const [carpeta, cliente, period] = pos;
+  if (!/^\d{4}-\d{2}$/.test(period)) salir(`El período tiene que ser AAAA-MM; vino "${period}".`);
+  return { carpeta: resolve(carpeta), cliente, period, ...op };
+}
+
+const dentroDelRepo = (ruta) => {
+  const rel = relative(RAIZ_REPO, ruta);
+  return rel === '' || (!rel.startsWith('..') && !isAbsolute(rel));
+};
+
+const args = leerArgs(process.argv.slice(2));
+const salida = resolve(args.salida);
+if (dentroDelRepo(salida)) salir(`La salida no puede quedar dentro del repo (${salida}): lleva datos de un cliente y el repo es público.`);
+
+let st;
+try { st = statSync(args.carpeta); } catch { salir(`No existe la carpeta ${args.carpeta}.`); }
+if (!st.isDirectory()) salir(`${args.carpeta} no es una carpeta.`);
+
+// Parámetros: el json que se pase, o los del cliente en el seed del repo.
+let parametros = null;
+let parametrosDe = 'ninguno (todos como la norma)';
+if (args.parametros) {
+  try { parametros = JSON.parse(readFileSync(resolve(args.parametros), 'utf8').replace(/^﻿/, '')); }
+  catch (err) { salir(`No se pudo leer el json de parámetros: ${err.message}`); }
+  parametrosDe = `archivo ${basename(args.parametros)}`;
+} else {
+  try {
+    const seed = JSON.parse(readFileSync(join(RAIZ_REPO, 'hya-controles-config.seed.json'), 'utf8'));
+    const cc = (seed.controlConfigs || []).find(c => c.clientCode === args.cliente && c.controlId === PARAMETROS_CONFIG_ID);
+    if (cc) { parametros = cc.params; parametrosDe = 'seed del repo'; }
+  } catch { /* sin seed: se corre con la norma, y la salida lo dice */ }
+}
+
+// Los archivos de la carpeta, con la forma que espera `leerCarga` (la del navegador).
+const nombres = readdirSync(args.carpeta).filter(n => statSync(join(args.carpeta, n)).isFile()).sort();
+const files = await Promise.all(nombres.map(async (name) => {
+  const ruta = join(args.carpeta, name);
+  const blob = await openAsBlob(ruta);
+  return {
+    name,
+    webkitRelativePath: `${basename(args.carpeta)}/${name}`,
+    size: blob.size,
+    text: () => blob.text(),
+    stream: () => blob.stream(),
+  };
+}));
+
+const carga = await leerCarga(files);
+const empresas = args.empresa ? String(args.empresa).split(',').map(s => s.trim()).filter(Boolean) : [];
+const paquete = M.armarPaquete(carga.tablas, {
+  legajoKeyMode: args['clave-legajo'],
+  empresas,
+  parametros,
+  empresaExtraccion: carga.resumen?.empresa || null,
+});
+const mapping = { paquete, period: args.period, carga };
+
+const out = {
+  generado: new Date().toISOString(),
+  carpeta: basename(args.carpeta),
+  cliente: args.cliente,
+  periodo: args.period,
+  empresas,
+  resumen: carga.resumen,
+  tablas: Object.fromEntries(Object.entries(carga.tablas).map(([t, f]) => [t, f.length])),
+  faltantesPorTabla: carga.faltantesPorTabla,
+  erroresDeLectura: carga.errores,
+  // Por capa: los de todo el cliente y los que cambia cada empresa (se aplican a los legajos de esa empresa).
+  parametros: { de: parametrosDe, avisos: paquete.parametros.avisos, porNivel: paquete.parametrosPorNivel() },
+  controles: {},
+};
+
+const conteos = [];
+for (const [id, run, summarize, importe] of CONTROLES) {
+  let res;
+  try { res = run([], [], mapping); }
+  catch (err) { res = { error: `El control falló al calcular: ${err.message}` }; }
+  const s = summarize(res);
+  const filas = res.filas || [];
+  out.controles[id] = {
+    estado: res.error ? 'no corrió' : res.sinDato ? 'sin dato' : s.status,
+    semaforo: semaforoTierOf(s),
+    error: res.error || null,
+    sinDato: res.sinDato || null,
+    unidadesTotal: s.unitsTotal,
+    unidadesConAlerta: s.unitsWithDiff,
+    notas: res.notas || [],
+    parametrosCliente: res.parametrosCliente || [],
+    hallazgos: filas.filter(f => f.alerta).map(f => ({
+      legajo: f.legajo,
+      sugerencia: f.sugerencia ?? null,
+      texto: [f.caso, f.columna, f.obs].filter(Boolean).join(' · '),
+      importe: importe(f),
+      ...(f.especifico ? { especificoDelCliente: true } : {}),
+    })),
+  };
+  const c = out.controles[id];
+  conteos.push(`${id}: ${c.estado} · ${c.unidadesConAlerta ?? '—'} de ${c.unidadesTotal ?? '—'} con alerta · ${c.hallazgos.length} hallazgos`);
+}
+
+writeFileSync(salida, JSON.stringify(out, null, 2));
+console.log(`Tablas leídas: ${Object.keys(carga.tablas).length}; errores de lectura: ${carga.errores.length}; parámetros: ${parametrosDe} (${paquete.parametros.avisos.length} avisos).`);
+for (const l of conteos) console.log(l);
+console.log(`Resultado escrito fuera del repo (${conteos.length} controles).`);

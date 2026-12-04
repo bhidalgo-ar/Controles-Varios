@@ -7,6 +7,34 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(paquete-meta4): controles del paquete con la lógica de la v3 del script, control 02 y parámetros por cliente — 2026-12-04
+
+- **Antes:** los ocho controles del paquete Meta4 (01, 04, 05, 06, 07, 16, 17 y 18) tenían la lógica de la versión
+  anterior del script de controles ADP, y lo que un cliente liquida distinto de la norma salía como hallazgo.
+- **Ahora:** siguen la v3 (`correr_controles_v3.py`, criterios de Guille del 04/12/2026): el 01 deja fuera los egresos
+  del mes, mira la habitualidad en los 3 meses antes del controlado por mes de imputación, busca el mes anterior en todas
+  las empresas de la base, marca siempre un anticipo descontado sin pagar y muestra como contexto los haberes habituales
+  sin horas extras, vacaciones ni enfermedad; el 04 mira 12 meses y busca el sobregiro que explica un recupero de más; el
+  05 compara sólo en los tipos de pago donde se descuentan días; el 06 acepta el CBU en el número de cuenta y no cuenta la
+  primera carga de un ingreso como cambio; el 07 toma la empresa al último día del mes de imputación; el 16 avisa sólo lo
+  que vence este mes o el próximo y **nunca sale en rojo**; el 17 tolera 1 peso; el 18 no marca licencias, retenciones por
+  devolución de Ganancias ni presentismo con ausencias. Se suma el **02 Aportes con tope** (tope por sociedad, SAC topeado
+  por días, obra social con no remunerativos, pasantes y jubilados con su norma).
+- **Parámetros del cliente** en la pantalla Paquete Meta4: lo que el cliente hace distinto (tope proporcional, CBU en el
+  número de cuenta, acreditación por CUIL, cuenta sueldo por número, cruce del banco, neto por otro concepto, columnas
+  negativas por diseño, ausencias en la liquidación…) se carga con su motivo, viaja en el seed y sale en resultados como
+  "específico del cliente", con a qué empresa aplica. Los de una empresa valen para los legajos de esa empresa, con o sin
+  empresas marcadas en la pantalla. Precargados en el seed los de Campari, Carrier, Copetro, DLA, Finadiet, GSMA, Lowsedo
+  y TIM (D-110). Las excepciones de cuenta sueldo son legajos: quedan sólo en el navegador de quien las carga y no salen
+  en el seed exportado.
+- El 02 no toma nunca un tope vacío como cero: esa sociedad no se controla y lo dice. El 06 sin la columna del banco o del
+  número de cuenta no marca lo que no puede ver y lo dice.
+- Donde la v3 lee una tabla que el portero no baja (fórmulas, condiciones SICOSS, bancos, fecha de modificación del dato de
+  pago), el control corre con lo que hay y lo dice en sus notas.
+- `scripts/correr-paquete-local.mjs` corre los 9 controles sobre una carpeta del portero para comparar contra el script.
+- Tests: `tests/meta4PaqueteControl.test.js` (ajustado) y `tests/meta4PaqueteV3.test.js` (nuevo, en la cadena). Spec:
+  `specs/importador-paquete-meta4.md` §12.
+
 ### feat(piano): control "Asiento Piano" desde el Totales de Concepto de Axton — 2026-12-04
 
 - **Ahora:** el cliente Piano (y ningún otro, sea Meta4 o Axton en su alta) tiene el control **Asiento Piano**

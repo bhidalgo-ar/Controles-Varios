@@ -10,6 +10,7 @@ import { getClients, getControlConfigsForClient, getConfig } from '../db.js';
 import { normalizeTolerance } from '../controls/tolerance.js';
 import { DEFAULT_LEGAJO_KEY_MODE } from '../utils/legajo.js';
 import { SEED_SCHEMA_VERSION } from './importSeed.js';
+import { PARAMETROS_CONFIG_ID, parametrosParaSeed } from '../controls/meta4Parametros.js';
 
 /**
  * @param {string} updatedBy  quién exporta (para dejarlo en el archivo)
@@ -58,7 +59,8 @@ export async function buildSeedExport(updatedBy = 'admin') {
         controlId:      cfg.controlId,
         status:         cfg.status,
         overrideReason: cfg.overrideReason ?? null,
-        params:         cfg.params || {},
+        // Los parámetros del paquete Meta4 que son legajos no viajan (D-110).
+        params:         cfg.controlId === PARAMETROS_CONFIG_ID ? parametrosParaSeed(cfg.params) : (cfg.params || {}),
       });
     }
   }

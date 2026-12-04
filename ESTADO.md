@@ -7,6 +7,12 @@
 > Creado por el documentalista (2026-08-18) a partir de `ROADMAP.md`, specs y los últimos commits — lo
 > marcado con `?` es deducido y falta que Willy lo confirme.
 
+## Paquete Meta4 — los 9 controles con la lógica de la v3 del script y parámetros por cliente; falta compararlos contra el script con paquetes reales
+- Qué es: la pantalla `#/paquete-meta4/:clientId` lee la carpeta del portero y corre 01, 02, 04, 05, 06, 07, 16, 17 y 18 (`js/controls/meta4Paquete.js`). Lo que un cliente liquida distinto de la norma es un parámetro del cliente, editable en esa pantalla y en el seed (D-110).
+- Punto: portado de `correr_controles_v3.py` el 2026-12-04, con el 02 nuevo; tests en verde con datos inventados. Corrido sobre un paquete real sólo para ver que no se rompe.
+- Próximo paso: comparar contra el script, cliente por cliente, con `scripts/correr-paquete-local.mjs`. Pedirle al portero `formulas_vigentes`, `cod_condici`, `bancos`, `FEC_ULT_ACTUALIZAC` en `datos_pago` e `ID_SOCIEDAD` en `hist_empresas` (spec §12.4). Abierto para Guille: si vuelve el aviso de "prueba vencida y cargada" del 16 y la norma de pasantes y jubilados del 02 (§12.6). Cargar por pantalla las excepciones de cuenta sueldo de Lowsedo 01.
+- Detalle: `specs/importador-paquete-meta4.md` §12, D-110.
+
 ## Asiento Piano (Axton) — construido y verificado con el export real de 11/2026; falta que lo use un analista
 - Qué es: control `piano_asiento` (sólo PIANO por código, sin importar el sistema de origen; Generar Reporte) que arma el asiento de sueldos desde el Totales de Concepto de Axton, con función y departamento de las tablas maestras guardadas en la configuración de Piano.
 - Punto: mismo asiento que el prototipo del equipo, línea por línea y al centavo (auditado). Nada de Piano en el repo.

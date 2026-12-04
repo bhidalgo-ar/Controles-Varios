@@ -273,7 +273,7 @@ export async function renderControlsResults(root, runId) {
           <div class="control-card__insights">
             ${summary.insights.map(i => `
               <span class="badge badge--${esc(i.type)}">
-                <strong style="margin-right:4px;">${esc(String(i.value))}</strong>${esc(i.label)}
+                ${i.value !== undefined && i.value !== null ? `<strong style="margin-right:4px;">${esc(String(i.value))}</strong>` : ''}${esc(i.label)}
               </span>
             `).join('')}
           </div>

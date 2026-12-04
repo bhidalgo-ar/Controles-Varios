@@ -4356,3 +4356,44 @@ la herramienta existe para evitar).
 **Sigla del nombre:** la carga de uno solo frena y pregunta cuando el nombre no trae la sigla (D-036); con varios eso sería un
 diálogo por archivo, así que la casilla multi los carga igual, los lista en un aviso y marca `siglaMismatch` para que la
 corrida lo informe. Aplica sólo a los tipos con mapeo de columnas: CONTA nunca tuvo ese aviso y sigue sin tenerlo.
+
+---
+
+## D-110 — Paquete Meta4: los parámetros por cliente viven en `controlConfigs` con la forma del json del script
+
+**Fecha:** 2026-12-04. **Decidió:** criterio de Guille (spec del importador, anexo §5: lo que se aparta de la norma es
+un parámetro del cliente, configurable en pantalla, que viaja en el seed y se marca en resultados); el dónde y el cómo,
+el port de la v3 del script.
+
+**Contexto:** la v3 de `correr_controles_v3.py` lee un `parametros_cliente.json` por cliente (`cliente`, `empresas`,
+`_motivos`), con una capa por empresa de la base que pisa a la del cliente. La app necesita lo mismo para los controles
+del paquete, editable por el analista y sin commits.
+
+**Decisión:**
+1. **Un solo registro por cliente** en `controlConfigs`, clave `[clientCode, 'm4p_parametros']`, con
+   `params = { cliente, empresas, motivos }` (`js/controls/meta4Parametros.js`). No es un control del registry: es
+   configuración compartida por los nueve controles del paquete, como `brutos_tab_config` lo es del Paso 2. Así viaja en
+   el seed con el mecanismo que ya existe (`exportSeed`/`applySeed`, que no pisa una configuración local distinta).
+2. **Los nombres de los parámetros son los del script**, a propósito: el mismo archivo de un cliente se lee en los dos
+   lados (`resolverParametros` acepta `_motivos`) y una corrida se compara contra la otra
+   (`scripts/correr-paquete-local.mjs --parametros`). Los que usa un control que la app no tiene (`sin_acreditacion`) se
+   guardan y no se avisan como desconocidos.
+3. **Se resuelven por legajo** (norma → cliente → la empresa del legajo en el mes), una vez por empresa y corrida en
+   `armarPaquete`, con o sin empresas marcadas en la pantalla: con dos empresas en la misma corrida, lo de una no se
+   aplica a la otra. Desconocido o de tipo
+   inválido: aviso en la pantalla y se usa la norma; nunca frena la corrida pero tampoco pasa callado. Cada control usa
+   `paquete.usarParam(nombre, lista, legajo, mes)`, que anota en `parametrosCliente` sólo lo distinto de la norma, con
+   la capa de origen y las empresas a las que aplicó; el resumen lo muestra como "Específico del cliente", con el
+   motivo y a qué aplica.
+4. **Los legajos no van al seed** (`cuenta_sueldo_excepciones`, `PARAMS_SOLO_LOCALES`): se cargan por pantalla y quedan
+   sólo en ese navegador. `exportSeed` los saca de todas las capas (`parametrosParaSeed`) y `applySeed` no los cuenta como
+   diferencia local; el editor lo dice junto al parámetro. El resto de los valores
+   de los clientes de la v3 quedó precargado en `hya-controles-config.seed.json`.
+
+**Alternativas descartadas:** un registro por control (`[clientCode, 'm4p_bancarios']`, etc.): el mismo parámetro lo usan
+dos controles (`neto_por_concepto` en 01 y 17) y habría que cargarlo dos veces; columnas nuevas en `clients`: obliga a
+migrar el esquema por cada parámetro nuevo.
+
+**Junto con esto:** `semaforoTierOf` acepta `summary.semaforoCeiling: 'warn'`, el techo simétrico del piso de D-107, para
+el control que avisa sin frenar (16 Vencimientos, criterio de Guille del 04/12/2026). No tapa un `status: 'error'`.
+
