@@ -119,7 +119,7 @@ export async function renderMeta4PaqueteView(root, clientId) {
         <td style="padding:var(--sp-1) var(--sp-2);" class="text-sm text-muted">${esc(def.label)}</td>
         <td style="padding:var(--sp-1) var(--sp-2);">${badge}</td></tr>`;
     }).join('');
-    const otras = Object.keys(c.tablas).filter(t => !PAQUETE_TABLAS[t]);
+    const otras = c.noUsadas || [];
     return `
       <table style="width:100%;border-collapse:collapse;">${filas}</table>
       ${otras.length ? `<p class="form-hint">También vinieron ${otras.length} tablas que esta versión no usa: ${esc(otras.join(', '))}.</p>` : ''}
@@ -216,8 +216,14 @@ export async function renderMeta4PaqueteView(root, clientId) {
 
   async function cargar(files) {
     if (!files.length) return;
+    // El acumulado de un cliente grande pesa más de 100 MB: se lee por partes y
+    // la pantalla muestra por dónde va, en vez de quedar congelada.
+    const texto = root.querySelector('.file-drop__text');
+    const avance = (archivo, x) => {
+      if (texto) texto.innerHTML = `<strong>Leyendo ${esc(archivo)}…</strong> ${Math.round(x * 100)} %`;
+    };
     try {
-      state.carga = await leerCarga(files);
+      state.carga = await leerCarga(files, { onProgress: avance });
     } catch (err) {
       showToast(`No se pudo leer la carpeta: ${err.message}`, 'error');
       return;

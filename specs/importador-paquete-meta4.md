@@ -184,7 +184,7 @@ chicos). Un paquete real no entra al repo ni como fixture.
 > D6 el 01 simple. Cada uno se cambia sin rehacer la pantalla.
 >
 > **Decidido el 04/12/2026 (Guille):** D1, el portero baja siempre 14 meses (`--meses 14`); D4, el cliente
-> grande para medir es Finadiet (medición en curso); D6, el 01 es el de los scripts, con habitualidad (el
+> grande para medir es Finadiet (medido: ver D4); D6, el 01 es el de los scripts, con habitualidad (el
 > código ya lo implementa). Siguen provisorios D2, D3 y D5.
 
 - **D1. ¿El paquete crece o hay dos paquetes?** *Decidido: un solo paquete de 14 meses.* Recomendaba **un solo paquete "Controles"** con todo lo de
@@ -200,7 +200,7 @@ chicos). Un paquete real no entra al repo ni como fixture.
   mostrar **todo como "a revisar"**, con la sugerencia del script al lado (explicado, probable falsa
   alarma) y que el analista pueda marcar cada uno. No propongo automatizar la clasificación: es lo que el
   script no sabe hacer solo.
-- **D4. ¿Qué cliente grande se usa para medir tamaño y tiempo?** *Decidido: Finadiet.* Sin esa medición no se puede decidir si
+- **D4. ¿Qué cliente grande se usa para medir tamaño y tiempo?** *Decidido: Finadiet. Medido el 04/12/2026 con 14 meses: el acumulado largo trae 1.215.437 filas y pesa 126 MB (la bajada tardó 141 s, casi toda en esa tabla). Resuelto sin segundo plano: el acumulado se lee por partes y se guarda ya sumado por legajo, pago e imputación, y las tablas que la app no usa no se leen. Con un archivo inventado de 140 MB la pantalla queda lista en unos 2,6 s y nunca pasa más de una décima de segundo sin redibujar.* Sin esa medición no se puede decidir si
   la lectura va en segundo plano.
 - **D5. ¿La pantalla nueva es solo para Meta4?** Propongo que sí: el paquete es de Meta4 y los Axton
   entran por Tabulado. Si más adelante se arma un paquete Axton, se reusa el reconocimiento y cambian las

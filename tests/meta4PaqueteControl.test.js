@@ -11,7 +11,7 @@ globalThis.document = { addEventListener: () => {} };
 globalThis.window   = { matchMedia: () => ({ matches: false }), addEventListener: () => {} };
 
 const {
-  parseCsvPaquete, numPaquete, fechaPaquete, tablaDeArchivo, columnasFaltantes, leerResumen,
+  parseCsvPaquete, crearLectorCsv, numPaquete, fechaPaquete, tablaDeArchivo, columnasFaltantes, leerResumen,
 } = await import('./js/parsers/meta4PaqueteParser.js');
 const {
   armarPaquete, evaluarNecesidades, mesMas, cbuValido,
@@ -38,6 +38,23 @@ const cerca = (a, b) => Math.abs(a - b) < 1e-9;
   assert('dos filas de datos', rows.length === 2);
 }
 
+{
+  // El acumulado grande se lee por partes: un corte puede caer en cualquier
+  // lado, incluso entre las dos comillas de una comilla escapada.
+  const texto = '\uFEFFA;B\r\n1;"di ""hola"";x"\r\n2;"a\nb"\r\n\r\n3;fin';
+  const enteros = [];
+  const l1 = crearLectorCsv(r => enteros.push(r)); l1.push(texto); l1.end();
+  let todosIguales = true;
+  for (let corte = 1; corte < texto.length; corte++) {
+    const partes = [];
+    const l = crearLectorCsv(r => partes.push(r));
+    l.push(texto.slice(0, corte)); l.push(texto.slice(corte)); l.end();
+    if (JSON.stringify(partes) !== JSON.stringify(enteros)) { todosIguales = false; break; }
+  }
+  assert('lector por partes: da lo mismo cortando en cualquier posición', todosIguales);
+  assert('lector por partes: comillas escapadas, ; y saltos adentro, línea vacía salteada',
+    JSON.stringify(enteros) === JSON.stringify([['A', 'B'], ['1', 'di "hola";x'], ['2', 'a\nb'], ['3', 'fin']]), enteros);
+}
 assert('numPaquete: "150.000" es ciento cincuenta (punto decimal de Python), no ciento cincuenta mil', numPaquete('150.000') === 150);
 assert('numPaquete: negativo con decimales', numPaquete('-1234.5600') === -1234.56);
 assert('numPaquete: vacío es null, no 0', numPaquete('') === null);
@@ -146,8 +163,13 @@ const files = Object.entries(ARCHIVOS).map(([name, text]) => ({
   name, webkitRelativePath: `BANFIELD 2026-11 Mensual v1/${name}`, text: async () => text,
 }));
 const carga = await leerCarga(files);
+// Las mismas filas como objetos, para los tests que arman su propio acumulado.
+const ACUM_FILAS = parseCsvPaquete(ARCHIVOS['acumulado_largo.csv']).rows;
 
 assert('leerCarga reconoce las 9 tablas', Object.keys(carga.tablas).length === 9, Object.keys(carga.tablas));
+assert('el acumulado se guarda ya sumado, con la cuenta de filas leídas',
+  carga.tablas.acumulado_largo.esAcumulado && carga.tablas.acumulado_largo.length === ACUM_FILAS.length);
+assert('las tablas que esta versión no usa no se leen', carga.noUsadas.length === 0 && !carga.tablas.i_acumulado);
 assert('leerCarga lee resumen.json', carga.resumen?.period === '2026-11' && carga.resumen?.cliente === 'BANFIELD');
 assert('leerCarga deja afuera lo que no es del paquete', carga.ignorados.join() === 'notas.txt');
 assert('leerCarga toma el nombre de la carpeta', carga.carpeta === 'BANFIELD 2026-11 Mensual v1');
@@ -256,7 +278,7 @@ assert('bancarios: listo con este paquete', evaluarNecesidades('m4p_bancarios', 
 
 {
   // 01: el que cobró en octubre y no en noviembre no es de este control.
-  const tablas = { ...carga.tablas, acumulado_largo: [...carga.tablas.acumulado_largo,
+  const tablas = { ...carga.tablas, acumulado_largo: [...ACUM_FILAS,
     { legajo: '6', fec_pago: '2026-10-28 00:00:00', fec_imputacion: '2026-10-01 00:00:00', columna: 'IMP_NETO', valor: '1000.0000' }] };
   const p = armarPaquete(tablas, {});
   const r = runM4pNetos([], [], { paquete: p, period: PERIODO, carga: { ...carga, tablas } });
@@ -324,7 +346,7 @@ const HISTORIA = ['2026-07', '2026-08', '2026-09'].map(m => ({ legajo: '9', fec_
   const hist = [...carga.tablas.hist_empresas.filter(r => r.ID_EMPLEADO !== '1'),
     { ID_EMPLEADO: '1', FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: '2026-10-05 00:00:00', ID_EMPRESA: 'B' },
     { ID_EMPLEADO: '1', FEC_INICIO: '2026-10-06 00:00:00', FEC_FIN: '', ID_EMPRESA: 'A' }];
-  const acumSin1Nov = carga.tablas.acumulado_largo.filter(r => !(r.legajo === '1' && r.fec_pago.startsWith('2026-11')));
+  const acumSin1Nov = ACUM_FILAS.filter(r => !(r.legajo === '1' && r.fec_pago.startsWith('2026-11')));
   const tablas = { ...carga.tablas, hist_empresas: hist, acumulado_largo: acumSin1Nov };
   const r = runM4pDotacion([], [], { paquete: armarPaquete(tablas, { empresas: ['A'] }), period: PERIODO, carga: { ...carga, tablas } });
   const f1 = r.filas.find(f => f.legajo === '1');

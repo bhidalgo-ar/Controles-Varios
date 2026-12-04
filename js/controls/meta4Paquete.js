@@ -27,7 +27,7 @@
 //     "no corrió" con el motivo.
 
 import { makeLegajoKey } from '../utils/legajo.js';
-import { numPaquete, fechaPaquete } from '../parsers/meta4PaqueteParser.js';
+import { fechaPaquete, acumularFilas } from '../parsers/meta4PaqueteParser.js';
 import { resumenStats } from './resumenStats.js';
 import { renderResumenDetalle, renderVerdict, renderTiles, renderIssues, renderChecks } from '../ui/resultBlocks.js';
 import { renderPlanillaPanel } from '../ui/planillaPanel.js';
@@ -129,34 +129,33 @@ export function armarPaquete(tablas, { legajoKeyMode, empresas = [] } = {}) {
   const estuvoEnLaEmpresa = (leg) => (histEmp.get(leg) || []).some(h => empresasSel.has(h.empresa));
   const filtraEmpresa = empresasSel.size > 0;
 
-  // Acumulado largo: T[legajo|pago|imputación] → { columna: suma }
+  // Acumulado largo: T[legajo|pago|imputación] → { columna: suma }. Llega ya
+  // sumado por legajo tal como vino (`nuevoAcumulado`, que se arma mientras se
+  // lee el archivo); acá se le aplica la clave de legajo del cliente (dos
+  // legajos '007' y '7' pueden ser el mismo, D-038: se SUMAN) y el corte por
+  // empresa a la fecha de cada pago.
+  const acum = tablas.acumulado_largo?.esAcumulado ? tablas.acumulado_largo : acumularFilas(tablas.acumulado_largo || []);
   const T = new Map();
   const porMes = new Map();          // 'AAAA-MM' → Map(legajo → Set(clave de T))
   const sociedad = new Map();
-  const colsConValor = new Set();
-  let ilegibles = 0;
+  const colsConValor = acum.colsConValor;
+  const ilegibles = acum.ilegibles;
   let fueraDeEmpresa = 0;
-  for (const r of tablas.acumulado_largo || []) {
-    const col = String(r.columna ?? '').trim().toUpperCase();
-    if (!col) continue;                       // las filas del acumulado por concepto (RC) no tienen columna
-    const pago = fechaPaquete(r.fec_pago);
-    const imput = fechaPaquete(r.fec_imputacion);
-    const v = numPaquete(r.valor);
-    if (!pago || v === null) { ilegibles++; continue; }
-    const leg = keyFn(r.legajo);
+  for (const e of acum.entradas.values()) {
+    const leg = keyFn(e.legajo);
+    const { pago, imput } = e;
     if (filtraEmpresa && !empresasSel.has(empresaAlPago(leg, pago))) { fueraDeEmpresa++; continue; }
     const k = `${leg}|${pago}|${imput ?? ''}`;
     if (!T.has(k)) T.set(k, { leg, pago, imput, cols: new Map() });
     const cols = T.get(k).cols;
-    cols.set(col, (cols.get(col) || 0) + v);
-    colsConValor.add(col);
+    for (const [col, v] of e.cols) cols.set(col, (cols.get(col) || 0) + v);
     const mes = pago.slice(0, 7);
     if (!porMes.has(mes)) porMes.set(mes, new Map());
     const m = porMes.get(mes);
     if (!m.has(leg)) m.set(leg, new Set());
     m.get(leg).add(k);
-    if (r.sociedad !== undefined && r.sociedad !== '') sociedad.set(leg, String(r.sociedad).trim());
   }
+  for (const [legCrudo, soc] of acum.sociedadPorLegajo) sociedad.set(keyFn(legCrudo), soc);
 
   // Qué columnas existen en el acumulado. Con `rl_columnas` se sabe aunque estén
   // en cero; sin ella sólo se ven las que tienen algún valor, y la pantalla lo
