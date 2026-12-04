@@ -98,6 +98,7 @@ import {
 } from '../parsers/expNovParser.js';
 import {
   parseTotalesConcepto,
+  parseTotalesConceptoAsiento,
   readTotalesConcepto,
   detectHeaders as detectHeadersTotalesConcepto,
   detectHeadersCruce as detectHeadersTotalesConceptoCruce,
@@ -216,6 +217,14 @@ const metaTotalesConceptoCruce = (m) =>
   + ` &nbsp;·&nbsp; ${m?.periodo ? esc(m.periodo) : '<span class="badge badge--warning">período no detectado</span>'}`
   + (m?.cantidadDisponible === false
     ? ' &nbsp;·&nbsp; <span class="badge badge--warning">sin columna Cantidad</span>' : '');
+
+// El mismo reporte leído para el Asiento Piano: período en 'AAAA-MM' y las
+// liquidaciones que trae, que es lo que el analista mira antes de generar —
+// sin la de provisiones, el asiento sale sin las cuentas de provisión.
+const metaTotalesConceptoAsiento = (m) =>
+  `${m?.totalRows ?? 0} registros · ${m?.uniqueLegajos ?? 0} legajos`
+  + ` · ${m?.liquidaciones?.length ?? 0} liquidaci${m?.liquidaciones?.length === 1 ? 'ón' : 'ones'}`
+  + ` &nbsp;·&nbsp; ${m?.periodo ? esc(m.periodo) : '<span class="badge badge--warning">período no detectado</span>'}`;
 
 const metaCuentasRedefinicion = (m) =>
   `${m?.cuentas ?? 0} cuentas · ${m?.nombresDistintos ?? 0} nombres distintos`
@@ -708,6 +717,24 @@ export const FILE_TYPES = {
     autoDetect: null,
     meta: metaTotalesConcepto,
     fields: [],
+  },
+
+  // El mismo "Totales de Concepto", leído para el Asiento Piano: además de las
+  // cuentas exige sus CÓDIGOS ("Codigo Debe"/"Codigo Haber") y las dos
+  // dimensiones de la línea (Sector Interno y Cal. Profesional). Es otro tipo y
+  // no `totales_concepto_file` porque el parser es otro: el de la desglosada no
+  // exige los códigos, y un export sin ellos le sirve a COTY pero acá dejaría un
+  // asiento vacío. Sin columnas que mapear (se resuelven por nombre), pero pasa
+  // por la vista previa, igual que `totales_concepto_file`.
+  totales_concepto_asiento_file: {
+    label: 'Totales de Concepto (export de Axton, con los códigos de cuenta)',
+    siglas: ['TOTALESCONCEPTO', 'TOTALES DE CONCEPTO', 'TOTALESDECONCEPTO'],
+    parse: parseTotalesConceptoAsiento,
+    detectHeaders: detectHeadersTotalesConceptoCruce,
+    autoDetect: null,
+    meta: metaTotalesConceptoAsiento,
+    fields: [],
+    dropHint: ' — bajalo con "Liquidación: Todas"',
   },
 
   // Reporte de Cuentas de Redefinición: la tabla de equivalencias nombre de

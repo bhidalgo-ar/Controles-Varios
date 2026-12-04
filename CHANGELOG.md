@@ -7,6 +7,16 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(piano): control "Asiento Piano" desde el Totales de Concepto de Axton — 2026-12-04
+
+- **Ahora:** el cliente Piano (y ningún otro, sea Meta4 o Axton en su alta) tiene el control **Asiento Piano**
+  ("Generar Reporte"). Con el "Totales de Concepto" del mes, bajado con "Liquidación: Todas", arma el asiento de
+  sueldos con el layout que Piano recibe (`asiento_piano_MM-AAAA.xlsx`) y controla que cierre. La función y el
+  departamento salen de las tablas de Sector Interno y Calificación Profesional, que se suben una vez en el Paso 2
+  y quedan en la configuración de Piano; un cartel fijo pide reemplazarlas si en Axton se creó uno nuevo.
+- Viene del prototipo HTML del equipo: da el mismo asiento, al centavo, con el export real de noviembre 2026.
+- Tests: `tests/pianoAsientoControl.test.js` (en la cadena). Spec: `specs/asiento-piano.md`.
+
 ### feat(rend-vs-asiento): el casillero de CC x Empleado avisa antes de ejecutar si hace falta — 2026-11-30
 
 - **Antes:** en **Rendimiento vs Asiento** el casillero de CC x Empleado decía "opcional" siempre. Con un centro que se

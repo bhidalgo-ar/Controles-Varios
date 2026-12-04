@@ -729,6 +729,87 @@ const neteoAsientoMarval = {
   ],
 };
 
+// ── PIANO · Asiento Piano ─────────────────────────────────────────────────────
+//
+// El asiento mensual de sueldos con el layout que Piano ya recibe
+// (`asiento_piano_MM-AAAA.xlsx`) y las tres hojas del respaldo del analista. Ver
+// `js/controls/pianoAsiento.js` y `specs/asiento-piano.md`. `from: []` en todas:
+// el "Totales de Concepto" es de formato fijo y se resuelve por encabezado en el
+// parser (mismo caso que la Contabilidad Desglosada de COTY).
+//
+// Los encabezados son los del asiento de referencia del cliente, en mayúsculas y
+// con "C COSTO" con espacio: así los lee su sistema contable.
+
+/** `audience: 'finanzas'`: lo recibe Contaduría de Piano. Ni legajo ni nombre:
+ * función y departamento son la imputación contable de cada línea, no datos de
+ * un empleado (D-020). */
+const pianoAsiento = {
+  exportId: 'piano_asiento', sheet: 'Asiento',
+  layout: LAYOUT_FIJO, audience: 'finanzas',
+  columns: [
+    { label: 'CUENTA',         key: 'cuenta',         from: [], necessity: NECESSITY.OBLIGATORIA, type: 'txt', width: 12 },
+    { label: 'NOMBRE_CUENTA',  key: 'nombre_cuenta',  from: [], necessity: NECESSITY.OBLIGATORIA, type: 'txt', width: 40 },
+    { label: 'C COSTO',        key: 'centro_costo',   from: [], necessity: NECESSITY.OBLIGATORIA, type: 'txt', width: 10, dataAlign: 'center' },
+    { label: 'ID_FU',          key: 'id_fu',          from: [], necessity: NECESSITY.OBLIGATORIA, type: 'txt', width: 8,  dataAlign: 'center' },
+    { label: 'NOMBRE_FUNCION', key: 'nombre_funcion', from: [], necessity: NECESSITY.OBLIGATORIA, type: 'txt', width: 28 },
+    { label: 'DEPTO',          key: 'depto',          from: [], necessity: NECESSITY.OPCIONAL,    type: 'txt', width: 8,  dataAlign: 'center' },
+    { label: 'NOMBRE_DEPTO',   key: 'nombre_depto',   from: [], necessity: NECESSITY.OPCIONAL,    type: 'txt', width: 28 },
+    { label: 'DEBE',           key: 'debe',           from: [], necessity: NECESSITY.OBLIGATORIA, type: 'num', width: 18 },
+    { label: 'HABER',          key: 'haber',          from: [], necessity: NECESSITY.OBLIGATORIA, type: 'num', width: 18 },
+  ],
+};
+
+/** Respaldo: cada movimiento del Totales que entró, con su lado y su línea. Lleva
+ * legajo, así que es `payroll` y no sale del equipo. */
+const pianoDetalle = {
+  exportId: 'piano_detalle', sheet: 'Detalle',
+  layout: LAYOUT_FIJO, audience: 'payroll',
+  columns: [
+    { label: 'Legajo',         key: 'legajo',         from: [], necessity: NECESSITY.CLAVE,       type: 'txt', width: 10 },
+    { label: 'Nro',            key: 'nro',            from: [], necessity: NECESSITY.OBLIGATORIA, type: 'txt', width: 8 },
+    { label: 'Concepto',       key: 'concepto',       from: [], necessity: NECESSITY.OBLIGATORIA, type: 'txt', width: 36 },
+    { label: 'Liquidación',    key: 'liquidacion',    from: [], necessity: NECESSITY.OPCIONAL,    type: 'txt', width: 24 },
+    { label: 'Lado',           key: 'lado',           from: [], necessity: NECESSITY.OBLIGATORIA, type: 'txt', width: 8, dataAlign: 'center' },
+    { label: 'CUENTA',         key: 'cuenta',         from: [], necessity: NECESSITY.OBLIGATORIA, type: 'txt', width: 12 },
+    { label: 'NOMBRE_CUENTA',  key: 'nombre_cuenta',  from: [], necessity: NECESSITY.OBLIGATORIA, type: 'txt', width: 36 },
+    { label: 'C COSTO',        key: 'c_costo',        from: [], necessity: NECESSITY.OBLIGATORIA, type: 'txt', width: 10, dataAlign: 'center' },
+    { label: 'ID_FU',          key: 'id_fu',          from: [], necessity: NECESSITY.OBLIGATORIA, type: 'txt', width: 8, dataAlign: 'center' },
+    { label: 'NOMBRE_FUNCION', key: 'nombre_funcion', from: [], necessity: NECESSITY.OBLIGATORIA, type: 'txt', width: 28 },
+    { label: 'DEPTO',          key: 'depto',          from: [], necessity: NECESSITY.OPCIONAL,    type: 'txt', width: 8, dataAlign: 'center' },
+    { label: 'NOMBRE_DEPTO',   key: 'nombre_depto',   from: [], necessity: NECESSITY.OPCIONAL,    type: 'txt', width: 28 },
+    { label: 'Importe',        key: 'importe',        from: [], necessity: NECESSITY.OBLIGATORIA, type: 'num', width: 16 },
+  ],
+};
+
+/** Respaldo: las filas del Totales que no entraron al asiento, con el motivo. */
+const pianoExcluidas = {
+  exportId: 'piano_excluidas', sheet: 'Excluidas',
+  layout: LAYOUT_FIJO, audience: 'payroll',
+  columns: [
+    { label: 'Legajo',        key: 'legajo',       from: [], necessity: NECESSITY.CLAVE,       type: 'txt', width: 10 },
+    { label: 'Nro',           key: 'nro',          from: [], necessity: NECESSITY.OBLIGATORIA, type: 'txt', width: 8 },
+    { label: 'Concepto',      key: 'concepto',     from: [], necessity: NECESSITY.OBLIGATORIA, type: 'txt', width: 36 },
+    { label: 'Liquidación',   key: 'liquidacion',  from: [], necessity: NECESSITY.OPCIONAL,    type: 'txt', width: 24 },
+    { label: 'Cuenta Debe',   key: 'cuenta_debe',  from: [], necessity: NECESSITY.OPCIONAL,    type: 'txt', width: 32 },
+    { label: 'Codigo Debe',   key: 'codigo_debe',  from: [], necessity: NECESSITY.OPCIONAL,    type: 'txt', width: 12 },
+    { label: 'Cuenta Haber',  key: 'cuenta_haber', from: [], necessity: NECESSITY.OPCIONAL,    type: 'txt', width: 32 },
+    { label: 'Codigo Haber',  key: 'codigo_haber', from: [], necessity: NECESSITY.OPCIONAL,    type: 'txt', width: 12 },
+    { label: 'Importe',       key: 'importe',      from: [], necessity: NECESSITY.OPCIONAL,    type: 'num', width: 16 },
+    { label: 'Motivo',        key: 'motivo',       from: [], necessity: NECESSITY.OBLIGATORIA, type: 'txt', width: 30 },
+  ],
+};
+
+/** Respaldo: los avisos del Resumen, en texto plano. */
+const pianoObservaciones = {
+  exportId: 'piano_observaciones', sheet: 'Observaciones',
+  layout: LAYOUT_FIJO, audience: 'payroll',
+  columns: [
+    { label: 'Nivel',   key: 'nivel',   from: [], necessity: NECESSITY.OBLIGATORIA, type: 'txt', width: 10 },
+    { label: 'Aviso',   key: 'titulo',  from: [], necessity: NECESSITY.OBLIGATORIA, type: 'txt', width: 60 },
+    { label: 'Detalle', key: 'detalle', from: [], necessity: NECESSITY.OPCIONAL,    type: 'txt', width: 60 },
+  ],
+};
+
 export const EXPORT_CONTRACTS = {
   brutos:           brutosControlar,
   brutos_reporte:   brutosReporte,
@@ -758,6 +839,11 @@ export const EXPORT_CONTRACTS = {
   conta_asiento:           contaAsiento,
   // Marval · Neteo del asiento
   neteo_asiento_marval:    neteoAsientoMarval,
+  // PIANO · Asiento Piano (el asiento y las tres hojas del respaldo)
+  piano_asiento:           pianoAsiento,
+  piano_detalle:           pianoDetalle,
+  piano_excluidas:         pianoExcluidas,
+  piano_observaciones:     pianoObservaciones,
   // GSMA · GTN desde el Tabulado de Axton (a mano, por diseño)
   gtn_gsma:                gtnGsma,
 };
@@ -795,6 +881,8 @@ export const CON_WRITER = [
   // El formato contable de los importes se le pone después, sobre la hoja que
   // devuelve el writer (ver `escribirAsientoNeteado`).
   'neteo_asiento_marval',
+  // Asiento Piano: cuatro tablas planas, la del asiento con su fila de totales.
+  'piano_asiento', 'piano_detalle', 'piano_excluidas', 'piano_observaciones',
 ];
 
 /**
@@ -855,6 +943,11 @@ export const FINANZAS_ALLOWED_KEYS = new Set([
   // asiento se lee agrupado por él. Los dos netos son el mismo movimiento
   // después de compensar Debe contra Haber.
   'centro_costo', 'neto_debe', 'neto_haber',
+  // asentar, agregado con el Asiento Piano: el nombre de la cuenta, y la función
+  // y el departamento con su nombre. Son la imputación contable de una línea
+  // ya agrupada (a qué función y área se carga el gasto), no atributos de un
+  // empleado: en el archivo no hay legajo ni nombre.
+  'nombre_cuenta', 'id_fu', 'nombre_funcion', 'depto', 'nombre_depto',
 ]);
 
 /**

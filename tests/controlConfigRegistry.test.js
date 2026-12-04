@@ -45,8 +45,10 @@ assert(`hay controles con config declarada (${conConfig.length})`, conConfig.len
 // para tener editor y viajar a run() pero es `perRun`: no se guarda nunca.
 // La 17ª es `neteo_asiento_marval_config`, del Neteo del asiento de Marval: el
 // dígito de las cuentas de pasivo y el centro de costo compartido.
-assert(`son 17 claves distintas de controlConfigs (hoy: ${[...porClave.keys()].sort().join(', ')})`,
-  porClave.size === 17);
+// La 18ª es `piano_asiento_config`, del Asiento Piano: las tablas de Sector
+// Interno y Calificación Profesional del cliente.
+assert(`son 18 claves distintas de controlConfigs (hoy: ${[...porClave.keys()].sort().join(', ')})`,
+  porClave.size === 18);
 
 // ── Forma de cada declaración ───────────────────────────────────────────────
 
