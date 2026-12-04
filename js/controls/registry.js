@@ -269,7 +269,11 @@ import {
   runM4pVacaciones, summarizeM4pVacaciones, renderM4pVacacionesResults,
   runM4pBancarios, summarizeM4pBancarios, renderM4pBancariosResults,
   runM4pDotacion, summarizeM4pDotacion, renderM4pDotacionResults,
-  UMBRAL_NETOS_PCT,
+  runM4pSobregiros, summarizeM4pSobregiros, renderM4pSobregirosResults,
+  runM4pVencimientos, summarizeM4pVencimientos, renderM4pVencimientosResults,
+  runM4pNetosImposibles, summarizeM4pNetosImposibles, renderM4pNetosImposiblesResults,
+  runM4pNegativos, summarizeM4pNegativos, renderM4pNegativosResults,
+  UMBRAL_NETOS_PCT, MESES_PRUEBA, MESES_SOBREGIRO,
 } from './meta4Paquete.js';
 
 import { renderContaDesglosadaConfigEditor } from '../ui/contaDesglosadaConfigEditor.js';
@@ -1635,6 +1639,87 @@ export const CONTROL_REGISTRY = {
     run: runM4pDotacion,
     summarize: summarizeM4pDotacion,
     renderResults: renderM4pDotacionResults,
+  },
+
+  m4p_sobregiros: {
+    id: 'm4p_sobregiros',
+    ...META4_PAQUETE,
+    ownTolerance: { note: 'Marca cualquier saldo distinto de cero entre sobregiros y recuperos. ' + NOTA_PAQUETE },
+    label: 'Sobregiros (paquete Meta4)',
+    description: `Controla que lo ajustado por neto negativo en los últimos ${MESES_SOBREGIRO} meses se haya recuperado.`,
+    help: {
+      what: `Para cada legajo con movimiento, suma en los últimos ${MESES_SOBREGIRO} meses lo ajustado por neto negativo `
+        + '(concepto 8508) y lo recuperado (8505), y marca a quien le queda saldo. Si el cliente no tiene esos conceptos, '
+        + 'o el número es otra cosa en su base, el control dice que no aplica.',
+      how: [
+        'Corré el paquete Meta4 del período desde el menú del cliente (el paquete trae 14 meses).',
+        'Revisá los saldos marcados: un saldo a favor del empleado puede venir de antes de la ventana.',
+      ],
+    },
+    run: runM4pSobregiros,
+    summarize: summarizeM4pSobregiros,
+    renderResults: renderM4pSobregirosResults,
+  },
+
+  m4p_vencimientos: {
+    id: 'm4p_vencimientos',
+    ...META4_PAQUETE,
+    ownTolerance: { note: NOTA_PAQUETE },
+    label: 'Vencimientos de contrato y de período de prueba (paquete Meta4)',
+    description: 'Avisa los contratos y los períodos de prueba que terminan en el mes, o que ya terminaron y siguen cargados.',
+    help: {
+      what: 'Para cada legajo liquidado mira su último contrato. Marca el fin de contrato anterior o igual al cierre del '
+        + 'mes y el fin del período de prueba dentro del mes. Un período de prueba que terminó antes del mes y sigue '
+        + `cargado sale como aviso, que no cuenta para el semáforo. Sin fecha de prueba cargada, la calcula como el alta + ${MESES_PRUEBA} `
+        + 'meses y marca si cae este mes o el próximo. A los pasantes no se les mira el período de prueba.',
+      how: [
+        'Corré el paquete Meta4 del período desde el menú del cliente.',
+        'Actualizá en Meta4 las fechas vencidas que siguen cargadas.',
+      ],
+    },
+    run: runM4pVencimientos,
+    summarize: summarizeM4pVencimientos,
+    renderResults: renderM4pVencimientosResults,
+  },
+
+  m4p_netos_imposibles: {
+    id: 'm4p_netos_imposibles',
+    ...META4_PAQUETE,
+    ownTolerance: { note: NOTA_PAQUETE },
+    label: 'Netos imposibles (paquete Meta4)',
+    description: 'Marca netos negativos, netos en cero con haberes y netos mayores que los haberes.',
+    help: {
+      what: 'Para cada legajo liquidado compara el neto del mes (concepto 9000) contra los haberes (el total que se llama '
+        + '"Haberes"), sumando todas las pagas del mes. Un neto negativo sale como probablemente real; un neto mayor que '
+        + 'los haberes suele ser una devolución de Ganancias.',
+      how: [
+        'Corré el paquete Meta4 del período desde el menú del cliente.',
+        'Revisá primero los netos negativos.',
+      ],
+    },
+    run: runM4pNetosImposibles,
+    summarize: summarizeM4pNetosImposibles,
+    renderResults: renderM4pNetosImposiblesResults,
+  },
+
+  m4p_negativos: {
+    id: 'm4p_negativos',
+    ...META4_PAQUETE,
+    ownTolerance: { note: NOTA_PAQUETE },
+    label: 'Acumuladores negativos (paquete Meta4)',
+    description: 'Marca los totales y acumuladores que quedan negativos en el mes.',
+    help: {
+      what: 'Para cada legajo suma en el mes, con todas las imputaciones, cada columna que es un total de la liquidación '
+        + 'o un concepto que se llama "acumulado", y marca las que dan negativo. Un retroactivo negativo solo no se '
+        + 'marca: se suma con el resto del mes.',
+      how: [
+        'Corré el paquete Meta4 del período desde el menú del cliente.',
+        'Revisá cada columna marcada contra la liquidación del legajo.',
+      ],
+    },
+    run: runM4pNegativos,
+    summarize: summarizeM4pNegativos,
+    renderResults: renderM4pNegativosResults,
   },
 
 };

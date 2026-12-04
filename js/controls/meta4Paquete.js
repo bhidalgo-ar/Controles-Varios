@@ -15,6 +15,9 @@
 //   · 05 Vacaciones pagas contra descontadas.
 //   · 06 Datos bancarios.
 //   · 07 Dotación.
+//   · Después: 04 Sobregiros y, de la fase 6A del anexo, 16 Vencimientos, 17
+//     Netos imposibles y 18 Acumuladores negativos
+//     (specs/importador-paquete-meta4-anexo-controles.md).
 //   · Todo hallazgo sale "a revisar" (D3): el script deja una sugerencia y la
 //     pantalla la muestra al lado, pero no clasifica sola.
 //
@@ -44,6 +47,18 @@ export const UMBRAL_NETOS_PCT = 20;
 export const MESES_HABITUAL = 3;
 
 /**
+ * 16: meses desde el alta en que termina el período de prueba cuando no está
+ * cargado (MESES_PRUEBA del script). Lectura del script, abierta en la spec §11.
+ */
+export const MESES_PRUEBA = 6;
+
+/** 04: ventana de sobregiros y recuperos, contando el mes controlado (13 meses en el script). */
+export const MESES_SOBREGIRO = 13;
+
+/** Un peso de float que no es diferencia (TOLERANCIA_IGUAL del script, un centavo). */
+const TOL_IGUAL = 0.01;
+
+/**
  * Para comparar CANTIDADES (días de vacaciones) que tienen que ser iguales. No
  * es el monto de diferencia del cliente (eso es para importes): es el redondeo
  * de una cantidad que Meta4 graba con decimales.
@@ -63,6 +78,9 @@ export const META4_ANCLAS = {
   ganancias: { ids: ['5010'], label: 'Retención de Ganancias' },
   vac_pagos: { ids: ['3550'], label: 'Días de vacaciones pagos' },
   vac_desc:  { ids: ['450'],  label: 'Días de vacaciones descontados' },
+  // 04: además del número, el nombre tiene que ser de la familia (ver runM4pSobregiros).
+  sobregiro: { ids: ['8508'], label: 'Ajuste por neto negativo (sobregiro)' },
+  recupero:  { ids: ['8505'], label: 'Recupero del ajuste negativo' },
 };
 
 // ── Utilidades de período ────────────────────────────────────────────────────
@@ -283,6 +301,39 @@ export function armarPaquete(tablas, { legajoKeyMode, empresas = [] } = {}) {
       }
       return out;
     },
+
+    /** Columnas de los conceptos que SON esos totales (norma con ID_TOTAL), como `cols_de_totales`. */
+    colsDeTotales(idsTotal) {
+      const ids = new Set(idsTotal);
+      const out = new Set();
+      for (const r of tablas.normas || []) {
+        const id = parseInt(String(r.ID_TOTAL ?? '').trim(), 10);
+        if (!Number.isFinite(id) || !ids.has(id)) continue;
+        const col = colsDeConcepto(r.ID_CONCEPTO);
+        if (col) out.add(col);
+      }
+      return [...out].sort();
+    },
+
+    /** Columnas de conceptos que son un total o se llaman "acumulado…" (para el 18). */
+    colsTotalesYAcumulados() {
+      const out = new Set();
+      for (const r of tablas.normas || []) {
+        if (!String(r.ID_TOTAL ?? '').trim()) continue;
+        const col = colsDeConcepto(r.ID_CONCEPTO);
+        if (col) out.add(col);
+      }
+      for (const c of conceptos.values()) {
+        const col = String(c.N_ACUMULADO ?? '').trim().toUpperCase();
+        if (col && colsRl.has(col) && norm(c.NOMBRE_LARGO).includes('acumulad')) out.add(col);
+      }
+      return [...out].sort();
+    },
+
+    /** Nombre del concepto en el catálogo del paquete, o '' si no está. */
+    nombreConcepto(id) {
+      return String(conceptos.get(String(id))?.NOMBRE_LARGO ?? '');
+    },
   };
   return paquete;
 }
@@ -300,6 +351,11 @@ export const NECESIDADES = {
   m4p_vacaciones: { tablas: ['acumulado_largo', 'conceptos'], meses: 2, anclas: ['vac_pagos', 'vac_desc'] },
   m4p_bancarios:  { tablas: ['acumulado_largo', 'conceptos', 'datos_pago', 'formas_pago'], meses: 1, anclas: ['neto'] },
   m4p_dotacion:   { tablas: ['acumulado_largo', 'fases_alta', 'hist_empresas'], meses: 2, anclas: [] },
+  // 04: las anclas se resuelven adentro, porque un cliente sin sobregiros es "no aplica", no "no corre".
+  m4p_sobregiros: { tablas: ['acumulado_largo', 'conceptos'], meses: MESES_SOBREGIRO, anclas: [] },
+  m4p_vencimientos: { tablas: ['acumulado_largo', 'hist_contratos', 'fases_alta'], meses: 1, anclas: [] },
+  m4p_netos_imposibles: { tablas: ['acumulado_largo', 'conceptos', 'totales', 'normas'], meses: 1, anclas: ['neto'] },
+  m4p_negativos:  { tablas: ['acumulado_largo', 'conceptos', 'normas'], meses: 1, anclas: [] },
 };
 
 /**
@@ -655,13 +711,242 @@ export function runM4pDotacion(_primaryRows, _tabRows, mapping) {
   };
 }
 
-// ── summarize: uno para los cuatro ───────────────────────────────────────────
+// ── 04 Sobregiros ────────────────────────────────────────────────────────────
+
+/**
+ * 04 del script: en los últimos 13 meses, lo que se le ajustó a cada legajo por
+ * neto negativo (8508) tiene que haberse recuperado (8505). Se suman los
+ * importes de cada mes en valor absoluto y se marca a quien le queda saldo.
+ */
+export function runM4pSobregiros(_primaryRows, _tabRows, mapping) {
+  const e = sinPaquete(mapping); if (e) return e;
+  const { paquete: p, period } = mapping;
+  const motivos = evaluarNecesidades('m4p_sobregiros', mapping.carga, p, period);
+  if (motivos.length) return noCorrio(period, motivos);
+
+  const cg = p.col('sobregiro'), cr = p.col('recupero');
+  // Se reconoce por el número de concepto Y un nombre de la familia: el mismo
+  // número es otra cosa en algunas bases (un descuento de embargo, un descuento
+  // de salario complementario), y eso no es un sobregiro.
+  const esDeLaFamilia = (ancla) => {
+    const nom = norm(p.nombreConcepto(META4_ANCLAS[ancla].ids[0]));
+    return ['negativ', 'sobregir', 'recupero'].some(x => nom.includes(x));
+  };
+  const cgOk = !!cg && esDeLaFamilia('sobregiro');
+  const crOk = !!cr && esDeLaFamilia('recupero');
+  const meses = Array.from({ length: MESES_SOBREGIRO }, (_, k) => mesMas(period, -k));
+  const legs = [...new Set(meses.flatMap(m => p.liquidados(m)))].sort();
+  const mov = (l, col) => meses.reduce((s, m) => s + Math.abs(p.suma(l, m, [col])), 0);
+  const movG = new Map(cgOk ? legs.map(l => [l, centavos(mov(l, cg))]) : []);
+  const movR = new Map(crOk ? legs.map(l => [l, centavos(mov(l, cr))]) : []);
+  const conMov = legs.filter(l => movG.get(l) || movR.get(l));
+
+  const base = { controlId: 'm4p_sobregiros', period, filas: [], notas: contexto(p), conteos: { evaluados: 0, alertas: 0 } };
+  if (!cgOk && !crOk) {
+    const por = (ancla, col) => (!col ? p.faltaAncla(ancla)
+      : `${META4_ANCLAS[ancla].ids[0]} es "${p.nombreConcepto(META4_ANCLAS[ancla].ids[0])}", no un ${ancla}`);
+    return { ...base, sinDato: `el cliente no tiene conceptos de sobregiro (${por('sobregiro', cg)}; ${por('recupero', cr)}).` };
+  }
+  if (!conMov.length) {
+    return { ...base, sinDato: `sin movimiento de sobregiro ni recupero en ${MESES_SOBREGIRO} meses.` };
+  }
+  if (!(cgOk && crOk)) {
+    return noCorrio(period, ['hay movimiento pero falta uno de los dos conceptos (8508 ajuste por neto negativo / 8505 recupero)']);
+  }
+  const filas = [];
+  for (const l of conMov) {
+    const g = movG.get(l) || 0, r = movR.get(l) || 0;
+    const saldo = centavos(g - r);
+    if (saldo === 0) continue;
+    filas.push({ legajo: l, sobregiros: g, recuperos: r, saldo, alerta: true, sugerencia: null,
+      obs: saldo < 0 ? 'Recuperado de más: saldo a favor del empleado, revisar meses anteriores a la ventana'
+        : 'Sobregiro sin recuperar: saldo a favor de la empresa' });
+  }
+  return { ...base, filas, desde: meses[meses.length - 1],
+    conteos: { evaluados: conMov.length, alertas: filas.length } };
+}
+
+// ── 16 Vencimientos de contrato y de período de prueba ───────────────────────
+
+/** 'AAAA-MM-DD' + k meses, con el día recortado al último del mes de llegada. */
+function fechaMasMeses(iso, k) {
+  const destino = mesMas(iso.slice(0, 7), k);
+  const ult = Number(ultimoDia(destino).slice(8));
+  return `${destino}-${String(Math.min(Number(iso.slice(8, 10)), ult)).padStart(2, '0')}`;
+}
+
+/**
+ * 16 del script, con dos cambios decididos: un período de prueba que ya venció
+ * antes del mes y sigue cargado sale como aviso, no como alerta (Guille,
+ * 04/12/2026); y a los pasantes no se les mira el período de prueba, porque una
+ * pasantía no lo tiene (anexo, §6).
+ */
+export function runM4pVencimientos(_primaryRows, _tabRows, mapping) {
+  const e = sinPaquete(mapping); if (e) return e;
+  const { paquete: p, period } = mapping;
+  const motivos = evaluarNecesidades('m4p_vencimientos', mapping.carga, p, period);
+  if (motivos.length) return noCorrio(period, motivos);
+
+  const ini = primerDia(period), fin = ultimoDia(period);
+  const finSig = ultimoDia(mesMas(period, 1));
+  const legs = p.liquidados(period);
+  const enMes = new Set(legs);
+
+  // El último contrato de cada legajo liquidado (el de inicio más nuevo).
+  const ult = new Map();
+  for (const r of p.tablas.hist_contratos || []) {
+    const l = p.keyFn(r.ID_EMPLEADO);
+    if (!enMes.has(l)) continue;
+    const prev = ult.get(l);
+    if (!prev || String(r.FEC_INI_CONTRATO ?? '') > String(prev.FEC_INI_CONTRATO ?? '')) ult.set(l, r);
+  }
+
+  // Pasantes: la modalidad vigente de hist_tp_empl, con el nombre de mod_contrat.
+  const tpEmpl = p.tablas.hist_tp_empl, modContrat = p.tablas.mod_contrat;
+  const faltan = mapping.carga?.faltantesPorTabla || {};
+  const puedeVerPasantes = !!(tpEmpl && modContrat) && !faltan.hist_tp_empl?.length && !faltan.mod_contrat?.length;
+  const nombreModalidad = new Map();
+  for (const r of modContrat || []) {
+    const id = String(r.ID_MOD_CONTRAT ?? '').trim();
+    const nombre = Object.entries(r).find(([k, v]) => k.toUpperCase().startsWith('N_') && String(v ?? '').trim())?.[1];
+    if (id) nombreModalidad.set(id, String(nombre ?? ''));
+  }
+  const modalidad = new Map();
+  for (const r of tpEmpl || []) {
+    if (String(r.FEC_FIN ?? '').trim()) continue;
+    modalidad.set(p.keyFn(r.ID_EMPLEADO), String(r.ID_MOD_CONTRAT ?? '').trim());
+  }
+  const esPasante = (l) => norm(nombreModalidad.get(modalidad.get(l)) || '').includes('pasant');
+
+  const filas = [];
+  let conFecha = 0, calculados = 0, pasantes = 0;
+  for (const l of legs) {
+    const r = ult.get(l) || {};
+    const pasante = puedeVerPasantes && esPasante(l);
+    if (pasante) pasantes++;
+    const finContrato = fechaPaquete(r.FEC_FIN_CONTRATO);
+    if (finContrato) {
+      conFecha++;
+      if (finContrato <= fin) {
+        filas.push({ legajo: l, caso: 'Fin de contrato', fecha: finContrato, alerta: true, aviso: false, sugerencia: null,
+          obs: `Fin de contrato el ${finContrato}, anterior o igual al cierre del mes` });
+      }
+    }
+    if (pasante) continue;
+    const finPrueba = fechaPaquete(r.FEC_FIN_PER_PRUEBA);
+    if (finPrueba) {
+      conFecha++;
+      if (finPrueba < ini) {
+        filas.push({ legajo: l, caso: 'Período de prueba vencido y todavía cargado', fecha: finPrueba, alerta: false, aviso: true, sugerencia: null,
+          obs: `Fin del período de prueba el ${finPrueba}, antes de este mes: dato para actualizar en Meta4 (aviso, no cuenta para el semáforo)` });
+      } else if (finPrueba <= fin) {
+        filas.push({ legajo: l, caso: 'Fin del período de prueba', fecha: finPrueba, alerta: true, aviso: false, sugerencia: null,
+          obs: `Fin del período de prueba el ${finPrueba}, dentro del mes` });
+      }
+      continue;
+    }
+    // Sin fecha cargada: termina MESES_PRUEBA meses después del alta vigente.
+    const altas = (p.fases.get(l) || []).map(f => f.alta).filter(a => a && a <= fin).sort();
+    if (!altas.length) continue;
+    calculados++;
+    const alta = altas[altas.length - 1];
+    const calc = fechaMasMeses(alta, MESES_PRUEBA);
+    if (calc >= ini && calc <= finSig) {
+      filas.push({ legajo: l, caso: 'Fin del período de prueba (calculado)', fecha: calc, alerta: true, aviso: false, sugerencia: null,
+        obs: `Sin fecha de fin de prueba cargada: con ${MESES_PRUEBA} meses desde el alta del ${alta}, termina el ${calc} (este mes o el próximo)` });
+    }
+  }
+
+  const notas = contexto(p);
+  notas.push(puedeVerPasantes
+    ? `${pasantes} pasante${pasantes === 1 ? '' : 's'} sin control de período de prueba (modalidad de hist_tp_empl + mod_contrat).`
+    : 'El paquete no trae hist_tp_empl o mod_contrat (o les faltan columnas): no se pudo reconocer a los pasantes, y a ellos también se les mira el período de prueba.');
+  const base = { controlId: 'm4p_vencimientos', period, filas, notas, mesesPrueba: MESES_PRUEBA };
+  if (conFecha === 0 && calculados === 0) {
+    return { ...base, filas: [], conteos: { evaluados: 0, alertas: 0, avisos: 0 },
+      sinDato: 'ningún legajo liquidado tiene fecha de fin de contrato ni de período de prueba cargada, ni alta para calcularla.' };
+  }
+  return { ...base, conFecha, calculados,
+    conteos: {
+      evaluados: legs.length,
+      alertas: new Set(filas.filter(f => f.alerta).map(f => f.legajo)).size,
+      avisos: new Set(filas.filter(f => f.aviso).map(f => f.legajo)).size,
+    } };
+}
+
+// ── 17 Netos imposibles ──────────────────────────────────────────────────────
+
+/** 17 del script: neto negativo, neto en cero con haberes, o neto mayor que los haberes. */
+export function runM4pNetosImposibles(_primaryRows, _tabRows, mapping) {
+  const e = sinPaquete(mapping); if (e) return e;
+  const { paquete: p, period } = mapping;
+  const motivos = evaluarNecesidades('m4p_netos_imposibles', mapping.carga, p, period);
+  if (motivos.length) return noCorrio(period, motivos);
+
+  const cn = p.col('neto');
+  const colsH = p.colsDeTotales(p.totalesPorNombre(n => n === 'haberes'));
+  if (!colsH.length) return noCorrio(period, ['no hay un total "Haberes" con concepto y columna en el acumulado']);
+  const legs = p.liquidados(period);
+  const filas = [];
+  for (const l of legs) {
+    const neto = centavos(p.suma(l, period, [cn]));
+    const hab = centavos(p.suma(l, period, colsH));
+    if (neto < 0) {
+      filas.push({ legajo: l, neto, haberes: hab, alerta: true, sugerencia: 'real', obs: 'Neto negativo' });
+    } else if (neto === 0 && hab > 0) {
+      filas.push({ legajo: l, neto, haberes: hab, alerta: true, sugerencia: null, obs: 'Neto en cero teniendo haberes' });
+    } else if (neto > hab + TOL_IGUAL) {
+      filas.push({ legajo: l, neto, haberes: hab, alerta: true, sugerencia: null,
+        obs: 'Neto mayor que los haberes (devolución de Ganancias u otro)' });
+    }
+  }
+  return { controlId: 'm4p_netos_imposibles', period, filas, notas: contexto(p),
+    columnaNeto: cn, columnasHaberes: colsH,
+    conteos: { evaluados: legs.length, alertas: filas.length } };
+}
+
+// ── 18 Acumuladores negativos ────────────────────────────────────────────────
+
+/**
+ * 18 del script: por legajo, cada columna de total o de acumulado sumada en
+ * todas las imputaciones del mes; marca las que dan negativo. Se suman las
+ * imputaciones a propósito: un retroactivo negativo es una corrección.
+ */
+export function runM4pNegativos(_primaryRows, _tabRows, mapping) {
+  const e = sinPaquete(mapping); if (e) return e;
+  const { paquete: p, period } = mapping;
+  const motivos = evaluarNecesidades('m4p_negativos', mapping.carga, p, period);
+  if (motivos.length) return noCorrio(period, motivos);
+
+  const cols = p.colsTotalesYAcumulados();
+  if (!cols.length) return noCorrio(period, ['no se encontraron columnas de totales ni de acumulados en el acumulado largo']);
+  const legs = p.liquidados(period);
+  const filas = [];
+  for (const l of legs) {
+    for (const col of cols) {
+      const v = centavos(p.suma(l, period, [col]));
+      if (v < -TOL_IGUAL) {
+        const nombres = p.conceptosDeColumna(col).map(c => c.NOMBRE_LARGO).filter(Boolean).join(' / ');
+        filas.push({ legajo: l, columna: col, concepto: nombres, valor: v, alerta: true, sugerencia: null,
+          obs: 'Negativo en el mes con todas las imputaciones sumadas' });
+      }
+    }
+  }
+  return { controlId: 'm4p_negativos', period, filas, notas: contexto(p), columnas: cols.length,
+    conteos: { evaluados: legs.length, alertas: new Set(filas.map(f => f.legajo)).size } };
+}
+
+// ── summarize: uno para todos ───────────────────────────────────────────
 
 const TITULOS = {
   m4p_netos: 'Variación de netos',
   m4p_vacaciones: 'Vacaciones pagas contra descontadas',
   m4p_bancarios: 'Datos bancarios',
   m4p_dotacion: 'Dotación',
+  m4p_sobregiros: 'Sobregiros',
+  m4p_vencimientos: 'Vencimientos de contrato y de período de prueba',
+  m4p_netos_imposibles: 'Netos imposibles',
+  m4p_negativos: 'Acumuladores negativos',
 };
 
 function summarizeM4p(results) {
@@ -689,7 +974,10 @@ function summarizeM4p(results) {
   return {
     status: alertas ? 'warning' : 'success',
     headline,
-    insights: (results.notas || []).map(n => ({ type: 'info', label: n })),
+    insights: [
+      ...(results.conteos.avisos ? [{ type: 'info', label: `${results.conteos.avisos} legajo${results.conteos.avisos === 1 ? '' : 's'} con aviso, que no cuenta para el semáforo.` }] : []),
+      ...(results.notas || []).map(n => ({ type: 'info', label: n })),
+    ],
     unit: 'legajo',
     unitsTotal: evaluados,
     unitsWithDiff: alertas,
@@ -718,6 +1006,10 @@ export const summarizeM4pNetos = summarizeM4p;
 export const summarizeM4pVacaciones = summarizeM4p;
 export const summarizeM4pBancarios = summarizeM4p;
 export const summarizeM4pDotacion = summarizeM4p;
+export const summarizeM4pSobregiros = summarizeM4p;
+export const summarizeM4pVencimientos = summarizeM4p;
+export const summarizeM4pNetosImposibles = summarizeM4p;
+export const summarizeM4pNegativos = summarizeM4p;
 
 // ── Pantalla de resultados ───────────────────────────────────────────────────
 
@@ -772,6 +1064,32 @@ function columnasDe(results) {
       { key: 'neto', label: 'Neto del mes', band: 'Neto', num: true, close: true, csv: f => fmtNum(f.neto) },
       obs, sug];
   }
+  if (id === 'm4p_sobregiros') {
+    return [legajo,
+      { key: 'sobregiros', label: 'Sobregiros', sub: `${MESES_SOBREGIRO} meses`, band: 'Movimiento', num: true, csv: f => fmtNum(f.sobregiros) },
+      { key: 'recuperos', label: 'Recuperos', sub: `${MESES_SOBREGIRO} meses`, band: 'Movimiento', num: true, csv: f => fmtNum(f.recuperos) },
+      { key: 'saldo', label: 'Saldo', sub: 'sobregiros − recuperos', band: 'Movimiento', num: true, close: true, csv: f => fmtNum(f.saldo) },
+      obs, sug];
+  }
+  if (id === 'm4p_vencimientos') {
+    return [legajo,
+      { key: 'caso', label: 'Caso', band: 'Vencimiento', cell: f => esc(f.caso), csv: f => f.caso },
+      { key: 'fecha', label: 'Fecha', band: 'Vencimiento', close: true, cell: f => esc(f.fecha), csv: f => f.fecha },
+      obs, sug];
+  }
+  if (id === 'm4p_netos_imposibles') {
+    return [legajo,
+      { key: 'neto', label: 'Neto del mes', band: 'Importes', num: true, csv: f => fmtNum(f.neto) },
+      { key: 'haberes', label: 'Haberes del mes', sub: 'total Haberes', band: 'Importes', num: true, close: true, csv: f => fmtNum(f.haberes) },
+      obs, sug];
+  }
+  if (id === 'm4p_negativos') {
+    return [legajo,
+      { key: 'columna', label: 'Columna', band: 'Acumulador', cell: f => esc(f.columna), csv: f => f.columna },
+      { key: 'concepto', label: 'Concepto', band: 'Acumulador', cell: f => esc(f.concepto || '—'), csv: f => f.concepto },
+      { key: 'valor', label: 'Valor del mes', sub: 'todas las imputaciones', band: 'Acumulador', num: true, close: true, csv: f => fmtNum(f.valor) },
+      obs, sug];
+  }
   return [legajo,
     { key: 'caso', label: 'Caso', band: 'Movimiento', close: true, cell: f => esc(f.caso), csv: f => f.caso },
     obs, sug];
@@ -797,16 +1115,25 @@ function renderResumenTab(panel, results) {
     tiles.push({ label: 'Mes anterior', value: c.anterior });
     tiles.push({ label: 'Este mes', value: c.actual, sub: c.cuadra ? 'cuadra' : `esperado ${c.esperado}`, tone: c.cuadra ? undefined : 'warn' });
   }
+  if (results.controlId === 'm4p_vencimientos' && results.conteos.avisos) {
+    tiles.push({ label: 'Avisos', value: results.conteos.avisos, sub: 'prueba vencida y cargada; no cuentan para el semáforo' });
+  }
+  if (results.controlId === 'm4p_netos_imposibles') {
+    tiles.push({ label: 'Columna del neto', value: esc(results.columnaNeto), sub: `haberes: ${esc(results.columnasHaberes.join(' + '))}` });
+  }
+  if (results.controlId === 'm4p_sobregiros') {
+    tiles.push({ label: 'Ventana', value: `${results.desde} a ${results.period}`, sub: `${MESES_SOBREGIRO} meses` });
+  }
   if (results.controlId === 'm4p_vacaciones') {
     tiles.push({ label: 'Con vacaciones pagas', value: evaluados, sub: `de ${results.liquidados} liquidados` });
   }
   renderTiles(panel, tiles);
 
-  const items = results.filas.filter(f => f.alerta).slice(0, 12).map(f => ({
-    sev: f.sugerencia === 'explicado' ? 'lo' : 'hi',
+  const items = results.filas.filter(f => f.alerta || f.aviso).slice(0, 12).map(f => ({
+    sev: f.sugerencia === 'explicado' || f.aviso ? 'lo' : 'hi',
     who: `Legajo ${f.legajo}`,
     what: f.obs || (results.controlId === 'm4p_netos' && f.varPct !== null ? `Variación ${pct(f.varPct)}` : 'Para revisar'),
-    why: SUGERENCIA[f.sugerencia] || 'Sin sugerencia del control',
+    why: f.aviso ? 'Aviso: no cuenta para el semáforo' : SUGERENCIA[f.sugerencia] || 'Sin sugerencia del control',
   }));
   if (items.length) renderIssues(panel, { heading: 'Por dónde empezar', items });
 
@@ -880,3 +1207,7 @@ export const renderM4pNetosResults = renderM4p;
 export const renderM4pVacacionesResults = renderM4p;
 export const renderM4pBancariosResults = renderM4p;
 export const renderM4pDotacionResults = renderM4p;
+export const renderM4pSobregirosResults = renderM4p;
+export const renderM4pVencimientosResults = renderM4p;
+export const renderM4pNetosImposiblesResults = renderM4p;
+export const renderM4pNegativosResults = renderM4p;
