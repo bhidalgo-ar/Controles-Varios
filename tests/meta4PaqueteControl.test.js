@@ -15,11 +15,11 @@ const {
   parseCsvPaquete, crearLectorCsv, numPaquete, fechaPaquete, tablaDeArchivo, columnasFaltantes, leerResumen,
 } = await import('./js/parsers/meta4PaqueteParser.js');
 const {
-  armarPaquete, evaluarNecesidades, mesMas, cbuValido,
+  armarPaquete, evaluarNecesidades, mesMas, cbuValido, diagnosticoNeto, validarNetoParaGuardar,
   runM4pNetos, runM4pVacaciones, runM4pBancarios, runM4pDotacion, summarizeM4pNetos,
   runM4pSobregiros, runM4pVencimientos, runM4pNetosImposibles, runM4pNegativos, summarizeM4pVencimientos,
 } = await import('./js/controls/meta4Paquete.js');
-const { leerCarga, clienteCoincide } = await import('./js/parsers/meta4PaqueteParser.js');
+const { leerCarga, clienteCoincide, leerNombreCarpeta, motivoFrenoCliente } = await import('./js/parsers/meta4PaqueteParser.js');
 const { semaforoTierOf } = await import('./js/controls/semaforo.js');
 
 let ok = 0, fail = 0;
@@ -211,25 +211,157 @@ assert('la fila RC (sin columna) no suma', cerca(paqueteA.suma('1', PERIODO, ['I
 
 // ── Qué necesita cada control ────────────────────────────────────────────────
 
-assert('netos: listo con este paquete', evaluarNecesidades('m4p_netos', carga, paqueteA, PERIODO).length === 0);
-assert('bancarios: listo con este paquete', evaluarNecesidades('m4p_bancarios', carga, paqueteA, PERIODO).length === 0);
+// El corte del portero se toma del paquete (`empresaExtraccion`, como lo arma la
+// pantalla con resumen.json): paqueteA se armó sin él, así que es base entera
+// con la empresa A elegida en la pantalla.
 {
-  const m = evaluarNecesidades('m4p_netos', carga, paqueteA, '2026-12');
-  assert('netos para diciembre: falta el mes en el acumulado', m.length === 1 && m[0].includes('2026-12'), m);
+  const e = evaluarNecesidades('m4p_netos', carga, paqueteA, PERIODO);
+  assert('netos: listo con este paquete (base entera: netos_base no hace falta)', e.estado === 'listo' && e.motivos.length === 0 && e.sinMirar.length === 0, e);
+  const conCorte = armarPaquete(carga.tablas, { empresas: ['A'], empresaExtraccion: 'A' });
+  const eC = evaluarNecesidades('m4p_netos', carga, conCorte, PERIODO);
+  const rC = runM4pNetos([], [], { paquete: conCorte, period: PERIODO, carga });
+  assert('netos: con corte del portero y sin netos_base, listo con menos y dice lo mismo que la nota del control',
+    eC.estado === 'listo_con_menos' && eC.sinMirar.length === 1 && eC.sinMirar[0].includes('sólo en la empresa del corte')
+      && rC.notas.some(n => n.includes('el mes anterior se busca sólo en esa empresa')), { e: eC, n: rC.notas });
+  assert('netos: sin netos_base no se avisa lo de "sin empresa" (eso es sólo si vino netos_base)', !eC.sinMirar.some(t => t.includes('sin empresa')), eC);
+  const netos_base = [{ legajo: '5', fec_pago: '2026-10-28', fec_imputacion: '2026-10-01', id_concepto: '9000', importe: '5000' }];
+  const conNB = armarPaquete({ ...carga.tablas, netos_base }, { empresas: ['A'], empresaExtraccion: 'A' });
+  const cargaNB = { ...carga, tablas: { ...carga.tablas, netos_base } };
+  const eNB = evaluarNecesidades('m4p_netos', cargaNB, conNB, PERIODO);
+  const rNB = runM4pNetos([], [], { paquete: conNB, period: PERIODO, carga: cargaNB });
+  assert('netos: con netos_base y sin hist_empresas_base, avisa "sin empresa" igual que la nota',
+    eNB.sinMirar.length === 1 && eNB.sinMirar[0].includes('sin empresa') && rNB.notas.some(n => n.includes('sin empresa')), { e: eNB, n: rNB.notas });
+}
+{
+  const e = evaluarNecesidades('m4p_bancarios', carga, paqueteA, PERIODO);
+  assert('bancarios: puede correr con este paquete', e.motivos.length === 0, e);
+  assert('bancarios: sin la tabla bancos ni NUM_CUENTA ni FEC_ULT_ACTUALIZAC, listo con menos',
+    e.estado === 'listo_con_menos' && e.sinMirar.some(t => t.includes('sin nombre')) && e.sinMirar.some(t => t.includes('número de cuenta'))
+      && e.sinMirar.some(t => t.includes('cambios de CBU')) && !e.sinMirar.some(t => t.includes('entidad del CBU')), e.sinMirar);
+}
+{
+  const e = evaluarNecesidades('m4p_netos', carga, paqueteA, '2026-12');
+  assert('netos para diciembre: falta el mes en el acumulado', e.motivos.length === 1 && e.motivos[0].includes('2026-12'), e.motivos);
+  assert('...no puede, y hay que pedir el paquete de nuevo', e.estado === 'no_puede' && e.pedirDeNuevo === true, e);
 }
 {
   const sinConceptos = { ...carga, tablas: { ...carga.tablas } };
   delete sinConceptos.tablas.conceptos;
-  const m = evaluarNecesidades('m4p_netos', sinConceptos, paqueteA, PERIODO);
-  assert('netos sin catálogo de conceptos: dice qué tabla falta', m.join().includes('falta la tabla conceptos'), m);
+  const e = evaluarNecesidades('m4p_netos', sinConceptos, paqueteA, PERIODO);
+  assert('netos sin catálogo de conceptos: dice qué tabla falta', e.motivos.join().includes('falta la tabla conceptos'), e.motivos);
+  assert('tabla obligatoria ausente: no puede (no pide un dato), y hay que pedir el paquete de nuevo',
+    e.estado === 'no_puede' && e.pide.length === 0 && e.pedirDeNuevo, e);
   const r = runM4pNetos([], [], { ...mapping, carga: sinConceptos });
   assert('...y el control no corre (no completa con cero)', typeof r.error === 'string' && r.error.startsWith('No corrió'));
 }
 {
   const conceptosSin9000 = { ...carga, tablas: { ...carga.tablas, conceptos: carga.tablas.conceptos.filter(r => r.ID_CONCEPTO !== '9000') } };
   const p = armarPaquete(conceptosSin9000.tablas, { empresas: ['A'] });
-  const m = evaluarNecesidades('m4p_netos', conceptosSin9000, p, PERIODO);
-  assert('netos sin el concepto 9000: lo dice', m.length === 1 && m[0].includes('9000'), m);
+  const e = evaluarNecesidades('m4p_netos', conceptosSin9000, p, PERIODO);
+  assert('netos sin el concepto 9000: lo dice', e.motivos.length === 1 && e.motivos[0].includes('9000'), e.motivos);
+  assert('netos sin el concepto 9000: necesita un dato (el concepto del neto)', e.estado === 'necesita_dato' && e.pide.join() === 'neto' && !e.pedirDeNuevo, e);
+  const eOtro = evaluarNecesidades('m4p_netos', conceptosSin9000, p, '2026-12');
+  assert('netos sin el 9000 y además sin el mes: no puede (el neto solo no alcanza)',
+    eOtro.motivos.length === 2 && eOtro.estado === 'no_puede' && eOtro.pide.length === 0, eOtro);
+  const e17 = evaluarNecesidades('m4p_netos_imposibles', conceptosSin9000, p, PERIODO);
+  assert('netos imposibles sin el 9000: necesita el mismo dato', e17.estado === 'necesita_dato' && e17.pide.join() === 'neto', e17);
+  const e06 = evaluarNecesidades('m4p_bancarios', conceptosSin9000, p, PERIODO);
+  assert('bancarios sin el 9000: no puede (no pide el neto en pantalla)', e06.estado === 'no_puede' && e06.pide.length === 0, e06);
+  const r = runM4pNetos([], [], { paquete: p, period: PERIODO, carga: conceptosSin9000 });
+  assert('...y si se lo corre igual, no corre y dice por qué', typeof r.error === 'string' && r.error.startsWith('No corrió') && r.error.includes('9000'), r.error);
+  // Con el neto por otro concepto (parámetro neto_por_concepto) resuelto, deja de pedirlo.
+  const param = { cliente: { neto_por_concepto: 1000 }, motivos: { neto_por_concepto: 'prueba' } };
+  const conParam = armarPaquete(conceptosSin9000.tablas, { empresas: ['A'], parametros: param });
+  const eP = evaluarNecesidades('m4p_netos_imposibles', conceptosSin9000, conParam, PERIODO);
+  assert('con neto_por_concepto resuelto: listo', eP.estado === 'listo' && eP.motivos.length === 0 && eP.sinMirar.length === 0, eP);
+  // El 06 toma el neto igual que el 01 y el 17: con el parámetro, el neto de cada legajo sale de ese concepto.
+  const r06 = runM4pBancarios([], [], { paquete: conParam, period: PERIODO, carga: conceptosSin9000 });
+  const sinNeto = r06.filas.find(f => f.legajo === '3');
+  assert('bancarios con neto_por_concepto: corre y el neto sale del concepto del parámetro (no null)',
+    !r06.error && sinNeto && sinNeto.neto !== null && r06.parametrosCliente.some(x => x.nombre === 'neto_por_concepto'), { error: r06.error, f: sinNeto, pc: r06.parametrosCliente });
+  const conMal = armarPaquete(conceptosSin9000.tablas, { empresas: ['A'], parametros: { cliente: { neto_por_concepto: 4242 } } });
+  const eM = evaluarNecesidades('m4p_netos_imposibles', conceptosSin9000, conMal, PERIODO);
+  assert('con neto_por_concepto en un concepto que no está: sigue necesitando el dato', eM.estado === 'necesita_dato' && eM.motivos[0].includes('4242'), eM);
+  // Una empresa con su propio concepto inválido: guardar el del cliente no lo arregla, y el diagnóstico lo dice.
+  const conEmpresaMal = armarPaquete(carga.tablas, { empresas: ['A'], parametros: { empresas: { A: { neto_por_concepto: 4242 } } } });
+  assert('diagnosticoNeto: el concepto inválido es de la empresa A, no del cliente',
+    JSON.stringify(diagnosticoNeto(conEmpresaMal, PERIODO)) === JSON.stringify({ cliente: false, empresas: [{ empresa: 'A', concepto: 4242 }] }), diagnosticoNeto(conEmpresaMal, PERIODO));
+  assert('diagnosticoNeto: sin el 9000 y sin parámetro, lo arregla el cliente', JSON.stringify(diagnosticoNeto(p, PERIODO)) === JSON.stringify({ cliente: true, empresas: [] }));
+  // Lo que se escribe en el campo antes de guardarlo.
+  assert('validarNetoParaGuardar: no entero', validarNetoParaGuardar('12.5', 'x', p).error?.includes('entero'));
+  assert('validarNetoParaGuardar: cero', validarNetoParaGuardar('0', 'x', p).error?.includes('mayor que cero'));
+  assert('validarNetoParaGuardar: sin motivo', validarNetoParaGuardar('1000', '  ', p).error?.includes('motivo'));
+  assert('validarNetoParaGuardar: concepto que no está en el paquete', validarNetoParaGuardar('4242', 'x', p).error?.includes('4242'));
+  assert('validarNetoParaGuardar: bien', JSON.stringify(validarNetoParaGuardar(' 1000 ', ' graba en otro ', p)) === JSON.stringify({ valor: 1000, motivo: 'graba en otro' }));
+}
+{
+  // El freno de un paquete de otro cliente (P1, D-111).
+  const cli = { code: 'BANFIELD', name: 'Club Atlético Banfield' };
+  assert('freno: paquete de otro cliente frena y dice qué hacer', /otro cliente/.test(motivoFrenoCliente({ cliente: 'LANUS' }, cli) || '') && motivoFrenoCliente({ cliente: 'LANUS' }, cli).includes('admin'));
+  assert('freno: mismo cliente no frena', motivoFrenoCliente({ cliente: 'BANFIELD' }, cli) === null);
+  assert('freno: sin resumen.json no frena (se avisa aparte)', motivoFrenoCliente(null, cli) === null);
+  assert('freno: resumen sin cliente no frena', motivoFrenoCliente({ cliente: '' }, cli) === null);
+}
+{
+  // Los cuatro estados con una carga mínima armada a mano.
+  const base = { ...carga.tablas };
+  const pBase = armarPaquete(base, {});
+  const e17 = evaluarNecesidades('m4p_netos_imposibles', carga, pBase, PERIODO);
+  assert('17 con todo lo que necesita: listo', e17.estado === 'listo' && e17.sinMirar.length === 0, e17);
+  const sinFases = { ...carga, tablas: { ...base } };
+  delete sinFases.tablas.fases_alta;
+  const eF = evaluarNecesidades('m4p_netos', sinFases, armarPaquete(sinFases.tablas, {}), PERIODO);
+  assert('01 sin fases_alta (opcional): listo con menos, con su texto', eF.estado === 'listo_con_menos' && eF.sinMirar.length === 1 && eF.sinMirar[0].includes('egresos'), eF);
+  const eV = evaluarNecesidades('m4p_vencimientos', carga, pBase, PERIODO);
+  assert('16 sin hist_contratos (obligatoria): no puede', eV.estado === 'no_puede' && eV.motivos.join().includes('hist_contratos') && eV.pedirDeNuevo, eV);
+  assert('16 sin hist_tp_empl ni mod_contrat: el texto de lo que no mira sale una sola vez',
+    eV.sinMirar.filter(t => t.includes('modalidad')).length === 1, eV.sinMirar);
+  const conCols = { ...carga, tablas: { ...base, bancos: [{ ID_BANCO: '7', N_BANCO: 'BANCO DE PRUEBA' }],
+    datos_pago: base.datos_pago.map(r => ({ ...r, NUM_CUENTA: '', FEC_ULT_ACTUALIZAC: '' })) } };
+  const eB = evaluarNecesidades('m4p_bancarios', conCols, armarPaquete(conCols.tablas, {}), PERIODO);
+  assert('06 con bancos y las columnas opcionales: listo', eB.estado === 'listo', eB);
+  const vac = evaluarNecesidades('m4p_vacaciones', carga, pBase, PERIODO);
+  assert('05 con tipo de pago en el acumulado: no se queja del tipo de pago', !vac.sinMirar.some(t => t.includes('tipo de pago')), vac);
+  // La columna vino pero vacía: el control compara todo junto, y la pantalla lo avisa igual.
+  const tpVacio = { ...base, acumulado_largo: ACUM_FILAS.map(r => ({ ...r, tp_pago: '' })) };
+  const pTp = armarPaquete(tpVacio, {});
+  const vac2 = evaluarNecesidades('m4p_vacaciones', { ...carga, tablas: tpVacio }, pTp, PERIODO);
+  const rVac2 = runM4pVacaciones([], [], { paquete: pTp, period: PERIODO, carga: { ...carga, tablas: tpVacio } });
+  assert('05 con tp_pago vacío: la pantalla avisa lo mismo que la nota del control',
+    vac2.sinMirar.some(t => t.includes('tipo de pago')) && rVac2.notas.some(n => n.includes('tp_pago')), { e: vac2, n: rVac2.notas });
+  // 07: la sociedad de la historia importa sólo si la empresa sale de la historia (empresa elegida en base entera).
+  const e07 = evaluarNecesidades('m4p_dotacion', carga, paqueteA, PERIODO);
+  const r07 = runM4pDotacion([], [], mapping);
+  assert('07 con empresa elegida y la historia sin ID_SOCIEDAD: avisa lo mismo que la nota',
+    e07.sinMirar.some(t => t.includes('dos sociedades')) && r07.notas.some(n => n.includes('ID_SOCIEDAD')), { e: e07, n: r07.notas });
+  const e07b = evaluarNecesidades('m4p_dotacion', carga, pBase, PERIODO);
+  const r07b = runM4pDotacion([], [], { paquete: pBase, period: PERIODO, carga });
+  assert('07 con todas las empresas juntas: la sociedad no importa (ni la pantalla ni la nota lo avisan)',
+    e07b.estado === 'listo' && !r07b.notas.some(n => n.includes('ID_SOCIEDAD')), { e: e07b, n: r07b.notas });
+  const desconocido = evaluarNecesidades('m4p_no_existe', carga, pBase, PERIODO);
+  assert('un control sin definición: no puede, con el motivo', desconocido.estado === 'no_puede' && desconocido.motivos.length === 1, desconocido);
+}
+{
+  // El resultado de un control que corrió "con menos" repite lo que no miró.
+  const r = runM4pBancarios([], [], mapping);
+  assert('bancarios con menos: el resultado lleva lo que no miró', Array.isArray(r.sinMirar) && r.sinMirar.some(t => t.includes('sin nombre')), r.sinMirar);
+  const s = summarizeM4pNetos(r);
+  assert('...y la tarjeta lo dice como "Corrió con menos"', s.insights.some(i => i.type === 'warning' && i.label.startsWith('Corrió con menos')), s.insights);
+}
+
+// ── Tipo y versión del nombre de la carpeta ─────────────────────────────────
+
+assert('nombre de carpeta: mensual', JSON.stringify(leerNombreCarpeta('2026-11 Mensual v2')) === JSON.stringify({ period: '2026-11', tipo: 'Mensual', version: 2 }));
+assert('nombre de carpeta: jornal 1Q', JSON.stringify(leerNombreCarpeta('2026-11 1Q v1')) === JSON.stringify({ period: '2026-11', tipo: '1Q', version: 1 }));
+assert('nombre de carpeta: con el cliente adelante', leerNombreCarpeta('BANFIELD 2026-11 Mensual v1')?.tipo === 'Mensual');
+assert('nombre de carpeta: sin la versión no se adivina', leerNombreCarpeta('2026-11 Mensual') === null);
+assert('nombre de carpeta: otro formato no se adivina', leerNombreCarpeta('paquete noviembre') === null && leerNombreCarpeta(null) === null);
+assert('nombre de carpeta: mes imposible no matchea', leerNombreCarpeta('2026-13 Mensual v1') === null);
+{
+  // Al arrastrar la carpeta, los archivos llegan sin ruta: el nombre viene aparte.
+  const sueltos = Object.entries(ARCHIVOS).map(([name, text]) => ({ name, webkitRelativePath: '', text: async () => text }));
+  assert('leerCarga: sin ruta en los archivos, no inventa la carpeta', (await leerCarga(sueltos)).carpeta === null);
+  assert('leerCarga: el nombre de la carpeta que se arrastró', (await leerCarga(sueltos, { carpeta: '2026-11 1Q v1' })).carpeta === '2026-11 1Q v1');
 }
 
 // ── 01 Variación de netos ────────────────────────────────────────────────────

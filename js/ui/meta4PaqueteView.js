@@ -3,24 +3,28 @@
 // El analista suelta la carpeta que dejó la extracción de Meta4 (un CSV por
 // tabla + resumen.json). La pantalla:
 //   1. lee los archivos y reconoce cada tabla por el nombre y por sus columnas;
-//   2. muestra lo que dice resumen.json y avisa si el cliente o el período no
-//      coinciden con lo elegido (supuesto D2 de la spec: manda la pantalla);
-//   3. por cada control del paquete dice "listo" o qué le falta;
+//   2. identifica el paquete (cliente, período, tipo y versión de la carpeta,
+//      meses del acumulado). Si el paquete es de otro cliente, FRENA: no deja
+//      correr nada, porque usaría los parámetros de este cliente sobre los datos
+//      de otro (D-111);
+//   3. pone cada control en uno de cuatro estados —listo, listo con menos,
+//      necesita un dato, no puede— con los parámetros del cliente que usa, y
+//      pide ahí mismo el concepto del neto cuando es lo único que falta;
 //   4. corre los elegidos y guarda la corrida como cualquier otra, así los
 //      resultados se ven en la pantalla de siempre y entran al Estado mensual.
 //
 // Los datos no salen del navegador: se leen con `File.text()` y lo único que se
 // guarda son los resultados de cada control (no el paquete). Ver
-// specs/importador-paquete-meta4.md.
+// specs/importador-paquete-meta4.md y specs/paquete-meta4-que-corre.md.
 
 import { getClient, createControlRun, saveControlRunResults, getControlConfig, saveControlConfig } from '../db.js';
 import { CONTROL_REGISTRY } from '../controls/registry.js';
 import { filterControlsForClient } from '../controls/scope.js';
 import { resolveClientTolerance, stampTolerance } from '../controls/tolerance.js';
-import { armarPaquete, evaluarNecesidades } from '../controls/meta4Paquete.js';
-import { PARAMETROS_CONFIG_ID, textoValor } from '../controls/meta4Parametros.js';
+import { armarPaquete, evaluarNecesidades, diagnosticoNeto, validarNetoParaGuardar, META4_ANCLAS } from '../controls/meta4Paquete.js';
+import { PARAMETROS_CONFIG_ID, PARAM_DEFS, textoValor } from '../controls/meta4Parametros.js';
 import { renderMeta4ParametrosEditor } from './meta4ParametrosEditor.js';
-import { PAQUETE_TABLAS, leerCarga, clienteCoincide } from '../parsers/meta4PaqueteParser.js';
+import { PAQUETE_TABLAS, leerCarga, clienteCoincide, leerNombreCarpeta, motivoFrenoCliente } from '../parsers/meta4PaqueteParser.js';
 import { currentPeriod, previousPeriod, periodToLabel } from '../utils/dates.js';
 import { setHeader } from './appHeader.js';
 import { showToast } from './toast.js';
@@ -31,12 +35,47 @@ function esc(str) {
 }
 const fmtInt = (n) => Number(n).toLocaleString('es-AR');
 
+/** Número del control en el catálogo de controles ADP (el que usa el equipo). */
+const NUMERO = {
+  m4p_netos: '01', m4p_aportes: '02', m4p_sobregiros: '04', m4p_vacaciones: '05', m4p_bancarios: '06',
+  m4p_dotacion: '07', m4p_vencimientos: '16', m4p_netos_imposibles: '17', m4p_negativos: '18',
+};
+
+/** Los cuatro estados de `evaluarNecesidades`, con sus colores (tokens), en el orden de los grupos. */
+const ESTADOS = {
+  necesita_dato: { titulo: 'Necesitan un dato', sub: 'corren cuando lo completás acá abajo', badge: 'warning', texto: 'necesita un dato',
+    bg: 'var(--color-warning-bg)', fg: 'var(--color-warning)', dot: 'warn' },
+  listo: { titulo: 'Listos', sub: 'tienen todo lo que necesitan', badge: 'success', texto: 'listo',
+    bg: 'var(--color-success-bg)', fg: 'var(--color-success)', dot: 'ok' },
+  listo_con_menos: { titulo: 'Listos con menos', sub: 'corren, y dicen qué no van a mirar', badge: 'primary', texto: 'listo con menos',
+    bg: 'var(--color-info-bg)', fg: 'var(--color-primary)', dot: null },
+  no_puede: { titulo: 'No pueden', sub: 'hay que volver a pedir el paquete', badge: 'neutral', texto: 'no puede',
+    bg: 'var(--color-bg-subtle)', fg: 'var(--color-wordmark)', dot: 'neutral' },
+};
+const ORDEN_GRUPOS = ['necesita_dato', 'listo', 'listo_con_menos', 'no_puede'];
+const ORDEN_CONTADORES = ['listo', 'listo_con_menos', 'necesita_dato', 'no_puede'];
+const CORREN = new Set(['listo', 'listo_con_menos']);
+
+/**
+ * Controles del catálogo que la app todavía no tiene (P5 de la spec): sólo una
+ * lista informativa. Los que no tienen nombre confirmado van sólo con el número.
+ */
+const TODAVIA_NO = [
+  ['08', 'Recálculo de ART, seguro de vida y sindicatos'], ['09', 'Novedades cargadas vs liquidadas'], ['10', null],
+  ['11', 'Valores forzados vs liquidado'], ['12', null], ['15', 'SICORE (Ganancias)'], ['20', null], ['21', null],
+  ['22', 'Contabilidad desglosada'],
+];
+
+const REPEDIR = 'Pedí el paquete de nuevo en monday (tablero Extracciones Meta4) con una versión nueva.';
+
 // Recorre lo que se soltó con drag & drop: una carpeta llega como entrada de
 // directorio y hay que leerla por dentro (readEntries devuelve de a tandas).
+// Así los archivos llegan sin ruta: si se soltó una sola carpeta, su nombre se
+// devuelve aparte (`carpeta`), para leer el tipo y la versión.
 async function filesFromDrop(dataTransfer) {
   const items = [...(dataTransfer.items || [])];
   const entries = items.map(i => i.webkitGetAsEntry?.()).filter(Boolean);
-  if (entries.length === 0) return [...(dataTransfer.files || [])];
+  if (entries.length === 0) return { files: [...(dataTransfer.files || [])], carpeta: null };
   const out = [];
   async function walk(entry) {
     if (entry.isFile) {
@@ -51,7 +90,8 @@ async function filesFromDrop(dataTransfer) {
     }
   }
   for (const e of entries) await walk(e);
-  return out;
+  const carpeta = entries.length === 1 && entries[0].isDirectory ? entries[0].name : null;
+  return { files: out, carpeta };
 }
 
 export async function renderMeta4PaqueteView(root, clientId) {
@@ -68,7 +108,7 @@ export async function renderMeta4PaqueteView(root, clientId) {
 
   const controles = filterControlsForClient(
     Object.values(CONTROL_REGISTRY).filter(c => c.paquete), client,
-  );
+  ).sort((a, b) => String(NUMERO[a.id] || a.id).localeCompare(String(NUMERO[b.id] || b.id)));
 
   // Parámetros del cliente (D-110): lo que liquida distinto de la norma.
   let parametros = null;
@@ -77,12 +117,16 @@ export async function renderMeta4PaqueteView(root, clientId) {
 
   const state = {
     carga: null,
+    nombre: null,          // tipo y versión del nombre de la carpeta, o null
     period: previousPeriod(currentPeriod()),
     empresas: [],          // las elegidas; vacío = todas
     avisoEmpresas: null,
     paquete: null,
     seleccion: new Set(),
     corriendo: false,
+    abrirParametros: false,
+    netoError: null,
+    netoBorrador: { concepto: '', motivo: '' },
   };
 
   function rearmar() {
@@ -98,8 +142,15 @@ export async function renderMeta4PaqueteView(root, clientId) {
   function estadoControles() {
     return controles.map(ctrl => ({
       ctrl,
-      motivos: state.carga ? evaluarNecesidades(ctrl.id, state.carga, state.paquete, state.period) : ['todavía no se cargó el paquete'],
+      ...(state.carga
+        ? evaluarNecesidades(ctrl.id, state.carga, state.paquete, state.period)
+        : { estado: 'no_puede', motivos: ['todavía no se cargó el paquete'], sinMirar: [], pide: [], pedirDeNuevo: false }),
     }));
+  }
+
+  /** P1: un paquete de otro cliente no se corre (usaría los parámetros de este cliente sobre datos de otro). */
+  function frenoPorCliente() {
+    return motivoFrenoCliente(state.carga?.resumen, client);
   }
 
   function avisos() {
@@ -107,9 +158,6 @@ export async function renderMeta4PaqueteView(root, clientId) {
     const r = state.carga?.resumen;
     if (!state.carga) return out;
     if (!r) out.push('El paquete no trae resumen.json: no se puede confirmar de qué cliente y período es. Revisá la carpeta antes de correr.');
-    if (r && clienteCoincide(r.cliente, client) === false) {
-      out.push(`El paquete dice que es del cliente "${r.cliente}" y estás en ${client.name}. Si es un error, volvé al inicio y abrí el cliente correcto. Si es el mismo cliente con otro nombre en la extracción, el admin carga esa clave en el cliente (modo admin) y el aviso no vuelve a salir.`);
-    }
     if (r?.period && r.period !== state.period) {
       out.push(`El paquete es de ${periodToLabel(r.period)} y vas a controlar ${periodToLabel(state.period)}.`);
     }
@@ -118,6 +166,35 @@ export async function renderMeta4PaqueteView(root, clientId) {
     for (const e of state.carga.errores) out.push(e);
     for (const a of state.paquete?.parametros?.avisos || []) out.push(a);
     return out;
+  }
+
+  /** Qué paquete es: cliente, período, tipo y versión (del nombre de la carpeta) y meses del acumulado. */
+  function htmlIdentificacion() {
+    const r = state.carga.resumen;
+    const n = state.nombre;
+    const coincide = r ? clienteCoincide(r.cliente, client) : null;
+    const meses = state.paquete?.mesesConPagos || [];
+    const celda = (label, valor, sub, color) => `
+      <div style="border:1px solid var(--color-border);border-radius:var(--radius-sm);padding:var(--sp-2) var(--sp-3);background:var(--color-surface);">
+        <div class="text-sm text-muted">${esc(label)}</div>
+        <div style="font-weight:var(--fw-bold);">${esc(valor)}</div>
+        <div class="text-sm" style="color:${color || 'var(--color-text-muted)'};">${esc(sub)}</div>
+      </div>`;
+    const periodo = r?.period || n?.period || null;
+    // Sin el nombre de la carpeta no se puede decir nada del formato: queda "—" a secas.
+    const sinFormato = state.carga.carpeta ? 'la carpeta no tiene el formato «AAAA-MM Tipo vN»' : '';
+    return `
+      <div class="js-identificacion" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:var(--sp-2);margin-bottom:var(--sp-4);">
+        ${celda('Cliente', r?.cliente ?? '—',
+          coincide === true ? 'coincide con el elegido' : coincide === false ? 'no coincide con el elegido' : 'no se puede confirmar',
+          coincide === true ? 'var(--color-success)' : coincide === false ? 'var(--color-danger)' : null)}
+        ${celda('Período', periodo ? periodToLabel(periodo) : '—', r?.period ? 'tomado del paquete' : n?.period ? 'del nombre de la carpeta' : 'el paquete no lo dice')}
+        ${celda('Tipo', n ? n.tipo : '—', n ? 'del nombre de la carpeta' : sinFormato)}
+        ${celda('Versión', n ? `v${n.version}` : '—', n ? 'del nombre de la carpeta' : sinFormato)}
+        ${celda('Acumulado', r?.mesesAcumulado != null ? `${r.mesesAcumulado} meses` : '—',
+          meses.length ? `${periodToLabel(meses[0])} a ${periodToLabel(meses[meses.length - 1])}` : 'sin pagos en el acumulado')}
+        ${r?.empresa ? celda('Empresa', r.empresa, 'la extracción se pidió para esta empresa') : ''}
+      </div>`;
   }
 
   function htmlTablas() {
@@ -155,20 +232,145 @@ export async function renderMeta4PaqueteView(root, clientId) {
       </div>`;
   }
 
-  function htmlParametros() {
-    const distintos = state.paquete ? state.paquete.parametrosPorNivel() : [];
-    if (!distintos.length) return '<p class="form-hint">Parámetros del cliente: todos como la norma.</p>';
-    const aplica = (d) => (d.origen && d.origen !== 'cliente' ? `sólo para los legajos de la ${d.origen}` : 'todo el cliente');
-    return `<p class="form-hint">Específico del cliente: ${distintos.map(d => `${esc(d.nombre)} = ${esc(textoValor(d.valor))} (${esc(aplica(d))})`).join('; ')}.</p>`;
+  /**
+   * Los parámetros que usa un control, con su valor y de dónde sale: la norma,
+   * el cliente o una empresa de la base (que pisa al cliente para sus legajos).
+   */
+  function htmlParametrosDe(ctrlId) {
+    const nombres = Object.keys(PARAM_DEFS).filter(k => PARAM_DEFS[k].controles.includes(ctrlId));
+    if (!nombres.length) return '<span class="text-sm text-muted">Sin parámetros del cliente.</span>';
+    const p = state.paquete;
+    const porEmpresa = p ? p.parametrosPorNivel().filter(d => String(d.origen).startsWith('empresa ')) : [];
+    const valor = (nombre, v) => {
+      // Sin parámetro, el neto es el concepto de siempre (9000): se dice el número, no "—".
+      if (nombre === 'neto_por_concepto' && (v === null || v === undefined)) return META4_ANCLAS.neto.ids.join('/');
+      if (PARAM_DEFS[nombre].tipo !== 'legajos') return textoValor(v);
+      const n = (v || []).length;
+      return n ? `${n} cargado${n === 1 ? '' : 's'}` : 'ninguno';
+    };
+    const chip = (texto, origen) => {
+      const badge = origen === 'norma' ? 'neutral' : origen === 'cliente' ? 'primary' : 'warning';
+      return `<span class="badge badge--${badge}" style="white-space:normal;">${esc(texto)} · ${esc(origen)}</span>`;
+    };
+    const chips = [];
+    for (const nombre of nombres) {
+      const def = PARAM_DEFS[nombre];
+      const v = p ? p.parametros.valores[nombre] : def.default;
+      const origen = p?.parametros.origen[nombre] ? 'cliente' : 'norma';
+      const local = def.soloLocal && (v || []).length ? ' (sólo en esta PC)' : '';
+      chips.push(chip(`${def.label}: ${valor(nombre, v)}${local}`, origen));
+      for (const d of porEmpresa.filter(x => x.nombre === nombre)) chips.push(chip(`${def.label}: ${valor(nombre, d.valor)}`, d.origen));
+    }
+    return `<span class="text-sm text-muted">Parámetros que usa:</span> ${chips.join(' ')}
+      <button type="button" class="btn btn--ghost btn--sm js-cambiar-param" style="margin-left:var(--sp-1);">cambiar</button>`;
+  }
+
+  /** El campo del concepto del neto (01 y 17), dentro del control que lo muestra primero. */
+  function htmlPideNeto(e, frenado) {
+    const dis = frenado ? 'disabled' : '';
+    // Lo que tiene cargado una empresa no lo arregla el concepto del cliente: se dice dónde corregirlo.
+    const diag = state.paquete ? diagnosticoNeto(state.paquete, state.period) : { cliente: true, empresas: [] };
+    const deEmpresas = diag.empresas.map(x => `La empresa ${x.empresa} tiene cargado ${x.concepto == null ? 'el 9000 (la norma)' : `el concepto ${x.concepto}`} como neto, que no está en el paquete: corregilo desde el editor de parámetros (Parámetros del cliente, nivel empresa ${x.empresa}).`);
+    const avisoEmpresas = deEmpresas.length
+      ? `<div class="text-sm js-neto-empresas" style="margin-bottom:var(--sp-2);">${deEmpresas.map(esc).join('<br>')}
+          <button type="button" class="btn btn--ghost btn--sm js-cambiar-param" style="margin-left:var(--sp-1);">abrir el editor</button></div>`
+      : '';
+    if (!diag.cliente) {
+      return `<div style="margin-top:var(--sp-2);padding:var(--sp-3);border-radius:var(--radius-sm);background:var(--color-warning-bg);">${avisoEmpresas}</div>`;
+    }
+    return `
+      <div style="margin-top:var(--sp-2);padding:var(--sp-3);border-radius:var(--radius-sm);background:var(--color-warning-bg);">
+        ${avisoEmpresas}
+        <div class="text-sm" style="margin-bottom:var(--sp-2);">${esc(e.motivos.join('; '))}. ¿En qué concepto se graba el neto de este cliente?</div>
+        <div style="display:grid;grid-template-columns:minmax(140px,180px) 1fr;gap:var(--sp-2) var(--sp-3);align-items:center;">
+          <label class="form-label" for="js-neto-concepto" style="margin:0;">Concepto del neto</label>
+          <input type="number" min="1" step="1" id="js-neto-concepto" class="form-input js-neto-concepto" style="max-width:180px;" value="${esc(state.netoBorrador.concepto)}" placeholder="número de concepto" ${dis}>
+          <label class="form-label" for="js-neto-motivo" style="margin:0;">Por qué es distinto</label>
+          <input type="text" id="js-neto-motivo" class="form-input js-neto-motivo" value="${esc(state.netoBorrador.motivo)}" placeholder="por qué este cliente no usa el 9000 (obligatorio)" ${dis}>
+        </div>
+        ${state.netoError ? `<div role="alert" class="alert alert--danger" style="margin-top:var(--sp-2);">${esc(state.netoError)}</div>` : ''}
+        <div style="display:flex;gap:var(--sp-3);align-items:center;flex-wrap:wrap;margin-top:var(--sp-2);">
+          <button type="button" class="btn btn--primary btn--sm js-neto-guardar" ${dis}>Guardar para el cliente</button>
+          <span class="form-hint" style="margin:0;">Se guarda como parámetro del cliente (el neto se paga por otro concepto), vale para el 01, el 06 y el 17 y viaja en la configuración del equipo.</span>
+        </div>
+      </div>`;
+  }
+
+  function htmlControl(e, frenado, hostNeto) {
+    const { ctrl, estado } = e;
+    const meta = ESTADOS[estado];
+    const corre = CORREN.has(estado);
+    const nombre = ctrl.label.replace(/\s*\(paquete Meta4\)\s*$/, '');
+    let detalle = '';
+    if (estado === 'listo_con_menos') {
+      detalle = `<div class="text-sm" style="margin-top:var(--sp-1);padding:var(--sp-2) var(--sp-3);border-radius:var(--radius-sm);background:var(--color-info-bg);">
+        Corre, pero ${esc(e.sinMirar.join('; '))}.</div>`;
+    } else if (estado === 'no_puede') {
+      detalle = `<div class="text-sm" style="margin-top:var(--sp-1);">${esc(e.motivos.join('; '))}.${e.pedirDeNuevo ? ` <strong>${esc(REPEDIR)}</strong>` : ''}</div>`;
+    } else if (estado === 'necesita_dato') {
+      detalle = hostNeto === ctrl.id
+        ? htmlPideNeto(e, frenado)
+        : `<div class="text-sm" style="margin-top:var(--sp-1);">Espera lo mismo que el ${esc(NUMERO[hostNeto] || hostNeto)}: el concepto del neto. Cuando se resuelva ahí, pasa a listo.</div>`;
+    }
+    return `
+      <li class="js-control" data-control="${esc(ctrl.id)}" data-estado="${esc(estado)}" style="display:flex;gap:var(--sp-3);align-items:flex-start;padding:var(--sp-3) var(--sp-4);border-top:1px solid var(--color-border);">
+        <input type="checkbox" class="js-ctrl" value="${esc(ctrl.id)}" ${corre && !frenado ? '' : 'disabled'} ${corre && !frenado && state.seleccion.has(ctrl.id) ? 'checked' : ''} style="margin-top:4px;" aria-label="Correr ${esc(nombre)}">
+        <div style="flex:1;min-width:0;">
+          <div style="display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap;">
+            <strong>${esc(NUMERO[ctrl.id] ? `${NUMERO[ctrl.id]} · ` : '')}${esc(nombre)}</strong>
+            <span class="badge badge--${meta.badge}">${esc(meta.texto)}</span>
+          </div>
+          <div class="text-sm text-muted">${esc(ctrl.description)}</div>
+          <div style="margin-top:var(--sp-1);">${htmlParametrosDe(ctrl.id)}</div>
+          ${detalle}
+        </div>
+      </li>`;
+  }
+
+  function htmlQueCorre(est, frenado) {
+    const por = Object.fromEntries(ORDEN_GRUPOS.map(k => [k, est.filter(e => e.estado === k)]));
+    const hostNeto = por.necesita_dato.find(e => e.pide.includes('neto'))?.ctrl.id || null;
+    const contadores = ORDEN_CONTADORES.map(k => `
+      <div style="border-radius:var(--radius-md);padding:var(--sp-2) var(--sp-3);background:${ESTADOS[k].bg};">
+        <div style="font-size:var(--text-xl);font-weight:var(--fw-bold);color:${ESTADOS[k].fg};">${por[k].length}</div>
+        <div class="text-sm" style="font-weight:var(--fw-semibold);color:${ESTADOS[k].fg};">${esc(ESTADOS[k].titulo)}</div>
+        <div class="text-sm text-muted">${esc(ESTADOS[k].sub)}</div>
+      </div>`).join('');
+    const grupos = ORDEN_GRUPOS.filter(k => por[k].length).map(k => {
+      const dot = ESTADOS[k].dot
+        ? `<span class="status-dot status-dot--${ESTADOS[k].dot} status-dot--xs"></span>`
+        : '<span class="status-dot status-dot--xs" style="background:var(--color-primary);"></span>';
+      return `
+        <div class="js-grupo" data-estado="${esc(k)}" style="border:1px solid var(--color-border);border-radius:var(--radius-md);overflow:hidden;margin-top:var(--sp-3);background:var(--color-surface);">
+          <div style="display:flex;align-items:center;gap:var(--sp-2);padding:var(--sp-2) var(--sp-4);background:var(--color-bg-subtle);font-weight:var(--fw-semibold);">
+            ${dot}${esc(ESTADOS[k].titulo)} · ${por[k].length}
+          </div>
+          <ul style="list-style:none;padding:0;margin:0;">${por[k].map(e => htmlControl(e, frenado, hostNeto)).join('')}</ul>
+        </div>`;
+    }).join('');
+    const pendientes = `
+      <details class="js-todavia-no" style="margin-top:var(--sp-3);padding:var(--sp-2) var(--sp-4);border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface);">
+        <summary style="cursor:pointer;font-weight:var(--fw-semibold);">Todavía no están en la app · ${TODAVIA_NO.length}</summary>
+        <p class="form-hint" style="margin:var(--sp-2) 0;">Son controles del catálogo que la app todavía no corre. Se listan sólo para que sepas que faltan.</p>
+        <ul style="margin:0 0 var(--sp-2) var(--sp-5);" class="text-sm">
+          ${TODAVIA_NO.map(([num, nom]) => `<li>${esc(num)}${nom ? ` · ${esc(nom)}` : ''}</li>`).join('')}
+        </ul>
+      </details>`;
+    return `
+      <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:var(--sp-2);">${contadores}</div>
+      ${grupos}
+      ${pendientes}`;
   }
 
   function render() {
     const c = state.carga;
-    const r = c?.resumen;
     const est = estadoControles();
-    for (const { ctrl, motivos } of est) if (motivos.length) state.seleccion.delete(ctrl.id);
-    const listos = est.filter(e => e.motivos.length === 0);
-    const elegidos = listos.filter(e => state.seleccion.has(e.ctrl.id));
+    const frenado = frenoPorCliente();
+    for (const { ctrl, estado } of est) if (!CORREN.has(estado)) state.seleccion.delete(ctrl.id);
+    const elegidos = frenado ? [] : est.filter(e => CORREN.has(e.estado) && state.seleccion.has(e.ctrl.id));
+    const nListos = elegidos.filter(e => e.estado === 'listo').length;
+    const nMenos = elegidos.length - nListos;
+    const esperan = est.filter(e => e.estado === 'necesita_dato').map(e => NUMERO[e.ctrl.id] || e.ctrl.id);
 
     root.innerHTML = `
       <div class="page-content" style="max-width:960px;">
@@ -187,20 +389,17 @@ export async function renderMeta4PaqueteView(root, clientId) {
           <input type="file" class="js-input" webkitdirectory multiple hidden>
         </label>
 
+        ${c ? `
+          ${frenado ? `<div role="alert" class="alert alert--danger js-freno" style="margin-bottom:var(--sp-3);"><div><strong>No se puede correr: el paquete es de otro cliente.</strong> ${esc(frenado)}</div></div>` : ''}
+          ${htmlIdentificacion()}
+          ${avisos().map(a => `<div class="alert alert--warning" style="margin-bottom:var(--sp-3);">⚠ ${esc(a)}</div>`).join('')}` : ''}
+
         <div class="js-parametros" style="margin-bottom:var(--sp-5);"></div>
 
         ${c ? `
-          ${avisos().map(a => `<div class="alert alert--warning" style="margin-bottom:var(--sp-3);">⚠ ${esc(a)}</div>`).join('')}
-
           <div class="card" style="margin-bottom:var(--sp-5);">
             <div class="card__header"><h3>Qué trae</h3></div>
             <div class="card__body">
-              ${r ? `<p class="text-sm" style="margin-bottom:var(--sp-3);">
-                  Cliente <strong>${esc(r.cliente ?? '—')}</strong> ·
-                  Período <strong>${esc(r.period ? periodToLabel(r.period) : '—')}</strong> ·
-                  ${r.empresa ? `Empresa <strong>${esc(r.empresa)}</strong> · ` : ''}
-                  Acumulado de <strong>${esc(r.mesesAcumulado ?? '—')}</strong> meses
-                </p>` : ''}
               ${state.paquete?.mesesConPagos?.length ? `<p class="form-hint" style="margin-bottom:var(--sp-3);">Meses con pagos en el acumulado: ${esc(state.paquete.mesesConPagos.map(periodToLabel).join(', '))}.</p>` : ''}
               ${htmlTablas()}
             </div>
@@ -212,26 +411,16 @@ export async function renderMeta4PaqueteView(root, clientId) {
               <div class="form-group">
                 <label class="form-label" for="js-period">Período a controlar</label>
                 <input type="month" id="js-period" class="form-input" style="max-width:220px;" value="${esc(state.period)}">
+                <p class="form-hint">Se completa con el del paquete; cambialo sólo si el paquete trae más de un mes liquidado.</p>
               </div>
               ${htmlEmpresas()}
-              ${htmlParametros()}
-              <ul style="list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:var(--sp-2);">
-                ${est.map(({ ctrl, motivos }) => `
-                  <li style="display:flex;gap:var(--sp-3);align-items:flex-start;">
-                    <input type="checkbox" class="js-ctrl" value="${esc(ctrl.id)}" ${motivos.length ? 'disabled' : ''} ${state.seleccion.has(ctrl.id) ? 'checked' : ''} style="margin-top:4px;">
-                    <div>
-                      <strong>${esc(ctrl.label)}</strong>
-                      ${motivos.length
-                        ? `<span class="badge badge--warning">no puede correr</span><div class="text-sm text-muted">${esc(motivos.join('; '))}.</div>`
-                        : '<span class="badge badge--success">listo</span>'}
-                      <div class="text-sm text-muted">${esc(ctrl.description)}</div>
-                    </div>
-                  </li>`).join('')}
-              </ul>
+              ${htmlQueCorre(est, frenado)}
             </div>
             <div class="card__footer" style="display:flex;justify-content:space-between;align-items:center;gap:var(--sp-3);">
-              <span class="text-sm text-muted">${elegidos.length} de ${listos.length} listos elegidos</span>
-              <button class="btn btn--primary js-run" ${elegidos.length && !state.corriendo ? '' : 'disabled'}>
+              <span class="text-sm text-muted js-pie">${frenado ? 'No corre ninguno: el paquete es de otro cliente.'
+                : `Corren ${elegidos.length}: ${nListos} listo${nListos === 1 ? '' : 's'} y ${nMenos} listo${nMenos === 1 ? '' : 's'} con menos.`
+                  + (esperan.length ? ` ${esperan.length === 1 ? 'El' : 'Los'} ${esc(esperan.join(' y '))} se ${esperan.length === 1 ? 'suma' : 'suman'} cuando completes el concepto del neto.` : '')}</span>
+              <button class="btn btn--primary js-run" ${elegidos.length && !state.corriendo && !frenado ? '' : 'disabled'}>
                 ${state.corriendo ? 'Corriendo…' : `▶ Correr ${elegidos.length} control${elegidos.length === 1 ? '' : 'es'}`}
               </button>
             </div>
@@ -240,11 +429,13 @@ export async function renderMeta4PaqueteView(root, clientId) {
     const slot = root.querySelector('.js-parametros');
     if (slot) {
       const recien = state.parametrosGuardados;
+      const abrir = recien || state.abrirParametros;
       state.parametrosGuardados = false;
+      state.abrirParametros = false;
       renderMeta4ParametrosEditor(slot, {
         config: parametros,
         empresas: state.paquete?.empresasDeLaBase || [],
-        openByDefault: recien,
+        openByDefault: abrir,
         guardadoRecien: recien,
         onSave: async (cfg) => {
           await saveControlConfig(client.code, PARAMETROS_CONFIG_ID, { params: cfg });
@@ -259,7 +450,39 @@ export async function renderMeta4PaqueteView(root, clientId) {
     wire();
   }
 
-  async function cargar(files) {
+  /** Guarda el concepto del neto como el parámetro neto_por_concepto del cliente, con su motivo (P3). */
+  async function guardarNeto() {
+    const concepto = String(root.querySelector('.js-neto-concepto')?.value ?? '').trim();
+    const motivo = String(root.querySelector('.js-neto-motivo')?.value ?? '').trim();
+    state.netoBorrador = { concepto, motivo };
+    // D-111: con un paquete de otro cliente tampoco se guarda nada, aunque el botón se habilite por otro lado.
+    if (frenoPorCliente()) { state.netoError = 'No se guardó: el paquete es de otro cliente.'; render(); return; }
+    const v = validarNetoParaGuardar(concepto, motivo, state.paquete);
+    state.netoError = v.error || null;
+    if (state.netoError) { render(); return; }
+    const n = v.valor;
+    const cfg = JSON.parse(JSON.stringify(parametros || {}));
+    cfg.cliente = { ...(cfg.cliente || {}), neto_por_concepto: n };
+    cfg.motivos = { ...(cfg.motivos || cfg._motivos || {}), neto_por_concepto: v.motivo };
+    delete cfg._motivos;
+    const noCorrian = new Set(estadoControles().filter(e => !CORREN.has(e.estado)).map(e => e.ctrl.id));
+    try {
+      await saveControlConfig(client.code, PARAMETROS_CONFIG_ID, { params: cfg });
+    } catch (err) {
+      state.netoError = `No se pudo guardar: ${err.message}`;
+      render();
+      return;
+    }
+    parametros = cfg;
+    state.netoBorrador = { concepto: '', motivo: '' };
+    rearmar();
+    // Los que no podían correr y con el neto ya pueden arrancan tildados, como los demás (P4).
+    for (const e of estadoControles()) if (noCorrian.has(e.ctrl.id) && CORREN.has(e.estado)) state.seleccion.add(e.ctrl.id);
+    showToast(`Guardado para ${client.name}: el neto se toma del concepto ${n}.`, 'success');
+    render();
+  }
+
+  async function cargar(files, carpeta = null) {
     if (!files.length) return;
     // El acumulado de un cliente grande pesa más de 100 MB: se lee por partes y
     // la pantalla muestra por dónde va, en vez de quedar congelada.
@@ -268,7 +491,7 @@ export async function renderMeta4PaqueteView(root, clientId) {
       if (texto) texto.innerHTML = `<strong>Leyendo ${esc(archivo)}…</strong> ${Math.round(x * 100)} %`;
     };
     try {
-      state.carga = await leerCarga(files, { onProgress: avance });
+      state.carga = await leerCarga(files, { onProgress: avance, carpeta });
     } catch (err) {
       showToast(`No se pudo leer la carpeta: ${err.message}`, 'error');
       return;
@@ -277,7 +500,11 @@ export async function renderMeta4PaqueteView(root, clientId) {
       showToast('En lo que soltaste no hay ningún CSV del paquete. ¿Es la carpeta correcta?', 'warning');
     }
     const r = state.carga.resumen;
+    state.nombre = leerNombreCarpeta(state.carga.carpeta);
+    // El período a controlar sale del paquete (resumen.json, o el nombre de la carpeta); sigue editable.
     if (r?.period) state.period = r.period;
+    else if (state.nombre?.period) state.period = state.nombre.period;
+    state.netoError = null;
     // Si el paquete se pidió para una empresa de una base compartida, arranca marcada.
     state.empresas = r?.empresa ? String(r.empresa).split(',').map(s => s.trim()).filter(Boolean) : [];
     rearmar();
@@ -290,12 +517,15 @@ export async function renderMeta4PaqueteView(root, clientId) {
         + (ausentes.length === state.empresas.length ? ' Se controlan todas las empresas juntas: elegí la que corresponde abajo.' : '')
       : null;
     if (ausentes.length) { state.empresas = state.empresas.filter(e => base.includes(e)); rearmar(); }
-    state.seleccion = new Set(estadoControles().filter(e => !e.motivos.length).map(e => e.ctrl.id));
+    // Listos y listos con menos arrancan tildados (P4).
+    state.seleccion = new Set(estadoControles().filter(e => CORREN.has(e.estado)).map(e => e.ctrl.id));
     render();
   }
 
   async function correr() {
-    const ids = controles.map(c => c.id).filter(id => state.seleccion.has(id));
+    if (frenoPorCliente()) return;
+    const corren = new Set(estadoControles().filter(e => CORREN.has(e.estado)).map(e => e.ctrl.id));
+    const ids = controles.map(c => c.id).filter(id => state.seleccion.has(id) && corren.has(id));
     if (!ids.length) return;
     state.corriendo = true;
     render();
@@ -329,7 +559,8 @@ export async function renderMeta4PaqueteView(root, clientId) {
     drop.addEventListener('drop', async (e) => {
       e.preventDefault();
       drop.classList.remove('file-drop--dragover');
-      cargar(await filesFromDrop(e.dataTransfer));
+      const { files, carpeta } = await filesFromDrop(e.dataTransfer);
+      cargar(files, carpeta);
     });
     root.querySelector('#js-period')?.addEventListener('change', (e) => {
       if (/^\d{4}-\d{2}$/.test(e.target.value)) { state.period = e.target.value; render(); }
@@ -343,6 +574,13 @@ export async function renderMeta4PaqueteView(root, clientId) {
       if (cb.checked) state.seleccion.add(cb.value); else state.seleccion.delete(cb.value);
       render();
     }));
+    // "cambiar" abre el editor de parámetros del cliente (el mismo de siempre).
+    root.querySelectorAll('.js-cambiar-param').forEach(b => b.addEventListener('click', () => {
+      state.abrirParametros = true;
+      render();
+      root.querySelector('.js-parametros')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }));
+    root.querySelector('.js-neto-guardar')?.addEventListener('click', guardarNeto);
     root.querySelector('.js-run')?.addEventListener('click', correr);
   }
 

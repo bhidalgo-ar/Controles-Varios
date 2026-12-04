@@ -147,7 +147,7 @@ const MESES_01 = ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11'];
   const fases_alta = [{ ID_EMPLEADO: '1', FEC_ALTA_EMPLEADO: '2020-01-01 00:00:00', FEC_BAJA: '2026-11-15 00:00:00' },
     ...['3', '4', '5', '6', '7'].map(l => ({ ID_EMPLEADO: l, FEC_ALTA_EMPLEADO: '2020-01-01 00:00:00', FEC_BAJA: '' }))];
   const tablas = { ...NETOS_TABLAS, acumulado_largo: acum, hist_empresas, fases_alta };
-  assert('netos v3: necesita el mes y los 3 anteriores (4 meses)', evaluarNecesidades('m4p_netos', { tablas }, armarPaquete(tablas, {}), '2026-11').length === 0);
+  assert('netos v3: necesita el mes y los 3 anteriores (4 meses)', evaluarNecesidades('m4p_netos', { tablas }, armarPaquete(tablas, {}), '2026-11').motivos.length === 0);
   const r = correr(runM4pNetos, tablas, { empresas: ['A'] });
   const f = porLegajo(r);
   assert('netos v3: el egreso del mes queda fuera de la comparación y no cuenta', f['1']?.baja && !f['1'].alerta && r.conteos.evaluados === 5, r.conteos);
@@ -259,7 +259,36 @@ const faseAlta = (l, alta = '2020-01-01', baja = '') => ({ ID_EMPLEADO: l, FEC_A
   const sinTope = correr(runM4pAportes, { ...tablas, val_sociedad: [] });
   assert('aportes: sin tope cargado no corre (no completa con cero)', sinTope.error?.includes('tope de aportes'), sinTope.error);
   const sinSociedad = { ...tablas, acumulado_largo: acum.map(({ sociedad, ...x }) => x) };
-  assert('aportes: sin la sociedad en el acumulado, falta y lo dice', evaluarNecesidades('m4p_aportes', { tablas: sinSociedad }, armarPaquete(sinSociedad, {}), '2026-11').some(m => m.includes('sociedad')));
+  const eSoc = evaluarNecesidades('m4p_aportes', { tablas: sinSociedad }, armarPaquete(sinSociedad, {}), '2026-11');
+  assert('aportes: sin la sociedad en el acumulado, falta y lo dice', eSoc.motivos.some(m => m.includes('sociedad')));
+  assert('aportes: sin la sociedad en el acumulado, no puede y hay que pedir el paquete de nuevo', eSoc.estado === 'no_puede' && eSoc.pedirDeNuevo === true, eSoc);
+
+  // Lo que la pantalla avisa antes de correr es lo mismo que el control dice al correr.
+  const nec = (t) => evaluarNecesidades('m4p_aportes', { tablas: t }, armarPaquete(t, {}), '2026-11');
+  const eTodo = nec(tablas);
+  assert('aportes: con SAC imponible y sin fórmulas vigentes, la pantalla avisa lo mismo que la nota',
+    eTodo.estado === 'listo_con_menos' && eTodo.sinMirar.length === 1 && eTodo.sinMirar[0].includes('SAC sobre acuerdos'), eTodo);
+  const sinSacImpo = { ...tablas, conceptos: tablas.conceptos.filter(c => c.ID_CONCEPTO !== '5820') };
+  const eSinSac = nec(sinSacImpo);
+  const rSinSac = correr(runM4pAportes, sinSacImpo);
+  assert('aportes: sin SAC imponible, las fórmulas no hacen falta (ni la pantalla ni la nota lo avisan)',
+    !eSinSac.sinMirar.some(t => t.includes('SAC sobre acuerdos')) && !rSinSac.notas.some(n => n.includes('formulas_vigentes')), { e: eSinSac, n: rSinSac.notas });
+  const conFormulas = { ...tablas, formulas_vigentes: [{ ID_CONCEPTO: '9999', LONG_INFO: 'x' }] };
+  assert('aportes: con todo, listo', nec(conFormulas).estado === 'listo', nec(conFormulas));
+  const sinTp = { ...conFormulas, hist_tp_empl: undefined };
+  const eSinTp = nec(sinTp);
+  const rSinTp = correr(runM4pAportes, sinTp);
+  assert('aportes: sin hist_tp_empl no reconoce pasantías ni jubilados, y la pantalla y la nota dicen lo mismo',
+    eSinTp.sinMirar.length === 1 && eSinTp.sinMirar[0].includes('pasantías ni los jubilados')
+      && rSinTp.notas.some(n => n.includes('no se reconocen las pasantías ni los jubilados'))
+      && rSinTp.filas.find(x => x.legajo === '5')?.alerta && rSinTp.filas.find(x => x.legajo === '4')?.alerta, { e: eSinTp, n: rSinTp.notas });
+  const sinMod = { ...conFormulas, mod_contrat: undefined };
+  const eSinMod = nec(sinMod);
+  const rSinMod = correr(runM4pAportes, sinMod);
+  assert('aportes: sin mod_contrat la modalidad 27 igual es pasantía; la pantalla y la nota lo dicen así',
+    eSinMod.sinMirar.join().includes('sólo por la modalidad 27') && rSinMod.filas.find(x => x.legajo === '4')?.regimen === 'pasantia'
+      && rSinMod.notas.some(n => n.includes('sólo por la modalidad 27')), { e: eSinMod, n: rSinMod.notas });
+  assert('aportes: sin cod_condici la pantalla avisa lo de los jubilados', nec({ ...conFormulas, cod_condici: undefined }).sinMirar.join().includes('jubilados'));
 }
 {
   // ANSSAL: la obra social viene en dos columnas (2,55 % + 0,45 %).

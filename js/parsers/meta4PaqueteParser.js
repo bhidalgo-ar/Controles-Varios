@@ -377,6 +377,21 @@ export function leerResumen(text) {
   };
 }
 
+/**
+ * Tipo y versión del paquete, del nombre de la carpeta que deja el portero:
+ * `<AAAA-MM> <Tipo> v<N>` ("2026-11 Mensual v2", "2026-11 1Q v1"; puede venir
+ * con el cliente adelante). Si el nombre no tiene esa forma devuelve null: el
+ * tipo y la versión no se adivinan.
+ *
+ * @param {string|null} carpeta
+ * @returns {{ period: string, tipo: string, version: number } | null}
+ */
+export function leerNombreCarpeta(carpeta) {
+  const m = String(carpeta ?? '').trim().match(/(?:^|\s)(\d{4})-(\d{2})\s+(\S(?:.*\S)?)\s+v(\d+)$/i);
+  if (!m || Number(m[2]) < 1 || Number(m[2]) > 12) return null;
+  return { period: `${m[1]}-${m[2]}`, tipo: m[3], version: Number(m[4]) };
+}
+
 const normTxt = (x) => String(x ?? '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]/g, '');
 
 /**
@@ -386,12 +401,14 @@ const normTxt = (x) => String(x ?? '').toUpperCase().normalize('NFD').replace(/[
  * que esta versión no usa no se leen (i_acumulado pesa varios MB).
  *
  * @param {{ name: string, text: () => Promise<string>, stream?: Function, size?: number }[]} files
- * @param {{ onProgress?: (archivo: string, fraccion: number) => void }} [opts]
+ * @param {{ onProgress?: (archivo: string, fraccion: number) => void, carpeta?: string|null }} [opts]
+ *   carpeta: el nombre de la carpeta cuando se sabe por otro lado (al arrastrarla, los
+ *   archivos pueden llegar sin la ruta); si no, sale de la ruta de los archivos.
  */
-export async function leerCarga(files, { onProgress } = {}) {
+export async function leerCarga(files, { onProgress, carpeta = null } = {}) {
   const carga = {
     tablas: {}, headers: {}, faltantesPorTabla: {}, resumen: null,
-    ignorados: [], noUsadas: [], errores: [], carpeta: null,
+    ignorados: [], noUsadas: [], errores: [], carpeta: String(carpeta ?? '').trim() || null,
   };
   for (const f of files) {
     const rel = f.webkitRelativePath || f.name;
@@ -460,4 +477,19 @@ export function clienteCoincide(resumenCliente, client) {
   if (normTxt(client?.meta4Clave) === r) return true;
   const candidatos = [client?.code, client?.name].map(normTxt).filter(Boolean);
   return candidatos.some(c => c === r || c.includes(r) || r.includes(c));
+}
+
+/**
+ * P1 de specs/paquete-meta4-que-corre.md (D-111): si el paquete es de otro
+ * cliente, la pantalla no deja correr ni guardar nada. Devuelve el texto del
+ * freno (por qué y qué hacer), o null si no frena: el cliente coincide, o no se
+ * puede saber (sin resumen.json o sin cliente en él), que se avisa sin frenar.
+ */
+export function motivoFrenoCliente(resumen, client) {
+  if (!resumen || clienteCoincide(resumen.cliente, client) !== false) return null;
+  const nombre = client?.name || client?.code || 'este cliente';
+  return `Este paquete es del cliente "${resumen.cliente}" y estás en ${nombre}. No se puede correr ningún control: `
+    + `usaría los parámetros de ${nombre} sobre los datos de otro cliente. Si te equivocaste de cliente, volvé al `
+    + 'inicio y abrí el correcto. Si es el mismo cliente con otro nombre en la extracción, pedile al admin que cargue '
+    + 'esa clave del paquete en el cliente (modo admin) y volvé a soltar la carpeta.';
 }

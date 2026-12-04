@@ -4397,3 +4397,20 @@ migrar el esquema por cada parámetro nuevo.
 **Junto con esto:** `semaforoTierOf` acepta `summary.semaforoCeiling: 'warn'`, el techo simétrico del piso de D-107, para
 el control que avisa sin frenar (16 Vencimientos, criterio de Guille del 04/12/2026). No tapa un `status: 'error'`.
 
+## D-111 — Paquete Meta4: un paquete de otro cliente frena la corrida
+
+**Fecha:** 2026-12-04. **Decidió:** Guille (P1 de `specs/paquete-meta4-que-corre.md`, opción sugerida).
+
+**Contexto:** la pantalla Paquete Meta4 compara el cliente de `resumen.json` con el cliente elegido
+(`clienteCoincide`, con la clave `meta4Clave` que carga el admin). Hasta ahora, si no coincidían, sólo avisaba y dejaba
+correr. Desde D-110 cada control usa los parámetros del cliente elegido: correr un paquete ajeno aplica la configuración
+de un cliente a los datos de otro y guarda la corrida en el cliente equivocado.
+
+**Decisión:** si `clienteCoincide(resumen.cliente, cliente) === false`, la pantalla **frena**: las casillas y el botón de
+correr quedan deshabilitados, y un aviso en rojo dice por qué y qué hacer (abrir el cliente correcto, o que el admin
+cargue la clave del paquete en el cliente si es el mismo con otro nombre). Tampoco deja guardar el concepto del neto
+desde ese paquete. Sin `resumen.json` no se puede saber de quién es: se sigue avisando como antes, sin frenar.
+
+**Alternativas descartadas:** avisar y dejar seguir (lo de antes): el aviso se pasa por alto y la corrida queda guardada
+en el cliente equivocado, con sus parámetros.
+

@@ -89,9 +89,9 @@ export const PARAM_DEFS = {
     ayuda: 'Sí: se cruza el banco cargado en el legajo con los 3 primeros dígitos del CBU. No (por defecto): no se cruza, porque suele ser el banco pagador de la empresa.',
   },
   neto_por_concepto: {
-    default: null, tipo: 'concepto', controles: ['m4p_netos', 'm4p_netos_imposibles'],
+    default: null, tipo: 'concepto', controles: ['m4p_netos', 'm4p_netos_imposibles', 'm4p_bancarios'],
     label: 'El neto se paga por otro concepto',
-    ayuda: 'Número de concepto que reemplaza al neto 9000 en la variación de netos y en netos imposibles. Vacío: el 9000.',
+    ayuda: 'Número de concepto que reemplaza al neto 9000 en la variación de netos, en netos imposibles y en datos bancarios. Vacío: el 9000.',
   },
   columnas_negativas_por_diseno: {
     default: [], tipo: 'columnas', controles: ['m4p_negativos'],
