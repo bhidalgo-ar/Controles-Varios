@@ -266,6 +266,7 @@ import {
 
 import {
   runM4pNetos, summarizeM4pNetos, renderM4pNetosResults,
+  runM4pAportes, summarizeM4pAportes, renderM4pAportesResults,
   runM4pVacaciones, summarizeM4pVacaciones, renderM4pVacacionesResults,
   runM4pBancarios, summarizeM4pBancarios, renderM4pBancariosResults,
   runM4pDotacion, summarizeM4pDotacion, renderM4pDotacionResults,
@@ -273,7 +274,7 @@ import {
   runM4pVencimientos, summarizeM4pVencimientos, renderM4pVencimientosResults,
   runM4pNetosImposibles, summarizeM4pNetosImposibles, renderM4pNetosImposiblesResults,
   runM4pNegativos, summarizeM4pNegativos, renderM4pNegativosResults,
-  UMBRAL_NETOS_PCT, MESES_PRUEBA, MESES_SOBREGIRO,
+  UMBRAL_NETOS_PCT, MESES_PRUEBA, MESES_SOBREGIRO, MESES_HABITUAL,
 } from './meta4Paquete.js';
 
 import { renderContaDesglosadaConfigEditor } from '../ui/contaDesglosadaConfigEditor.js';
@@ -1609,9 +1610,11 @@ export const CONTROL_REGISTRY = {
   },
 
   // ── Paquete de extracción de Meta4 ────────────────────────────────────────
-  // Los cuatro primeros controles del importador del paquete. La lógica es la de
-  // correr_controles.py (los scripts que Guille corrió sobre los clientes de
-  // Meta4), reescrita en JS. Ver specs/importador-paquete-meta4.md.
+  // Los controles del importador del paquete. La lógica es la de
+  // correr_controles_v3.py (el script que Guille corrió sobre los clientes de
+  // Meta4), reescrita en JS. Lo que un cliente liquida distinto de la norma se
+  // carga como parámetro del cliente desde la pantalla del paquete y sale como
+  // "específico del cliente". Ver specs/importador-paquete-meta4.md (§12).
   m4p_netos: {
     id: 'm4p_netos',
     ...META4_PAQUETE,
@@ -1619,11 +1622,13 @@ export const CONTROL_REGISTRY = {
     label: 'Variación de netos (paquete Meta4)',
     description: `Compara el neto de cada legajo contra el del mes anterior, con y sin retroactivos, anticipos y haberes no habituales, y marca las variaciones de más de ${UMBRAL_NETOS_PCT} %.`,
     help: {
-      what: 'Suma por legajo el neto (concepto 9000) de todas las pagas del mes y del anterior, del acumulado largo '
-        + 'del paquete; los pagos imputados a un mes anterior entran en el neto del mes y se muestran aparte como '
-        + 'retroactivo. Además arma el neto "habitual": sin retroactivo, sin anticipos y sin los haberes (los que '
-        + 'suman al total Haberes) que el legajo no cobró en alguno de los 3 meses anteriores. Marca si el neto o el '
-        + 'habitual varían más del umbral; si el habitual queda dentro, sugiere que la variación está explicada.',
+      what: 'Suma por legajo el neto (concepto 9000, o el que el cliente tenga cargado como parámetro) de todas las '
+        + 'pagas del mes y del anterior; los pagos imputados a un mes anterior entran en el neto del mes y se muestran '
+        + 'aparte como retroactivo. Los egresos del mes quedan fuera. Además arma el neto "habitual": sin retroactivo, '
+        + 'sin los anticipos que se cubren con lo pagado y sin los haberes que el legajo no cobró en alguno de los '
+        + `${MESES_HABITUAL} meses anteriores al controlado. Marca si el neto o el habitual varían más del umbral, y `
+        + 'siempre un anticipo descontado sin pagar. Al lado muestra la variación de los haberes habituales (sin horas '
+        + 'extras, vacaciones ni enfermedad) como contexto.',
       how: [
         'Pedí la extracción del cliente y el período en el tablero de Extracciones Meta4.',
         'Cuando esté Lista, abrí "Paquete Meta4" desde el menú del cliente y soltá la carpeta.',
@@ -1635,6 +1640,29 @@ export const CONTROL_REGISTRY = {
     renderResults: renderM4pNetosResults,
   },
 
+  m4p_aportes: {
+    id: 'm4p_aportes',
+    ...META4_PAQUETE,
+    ownTolerance: { note: 'Marca la diferencia de más de 1 peso en jubilación, ley 19032 u obra social. ' + NOTA_PAQUETE },
+    label: 'Aportes con tope (paquete Meta4)',
+    description: 'Recalcula los aportes de jubilación, ley 19032 y obra social de cada legajo con el tope del mes y los compara con lo retenido.',
+    help: {
+      what: 'Para cada legajo liquidado suma lo remunerativo pagado en el mes (retroactivos incluidos), le aplica el tope '
+        + 'de aportes cargado en la sociedad para esa fecha (concepto 606) y calcula 11 % de jubilación y 3 % de ley 19032 y '
+        + 'de obra social. El SAC se topea aparte, en proporción a los días; la obra social suma las sumas no remunerativas '
+        + 'que llevan su aporte. Los pasantes y los jubilados se comparan contra su propia norma. Marca la diferencia de más '
+        + 'de 1 peso; si el tope cargado es menor que el de un año antes, no corre y lo dice.',
+      how: [
+        'Corré el paquete Meta4 del período desde el menú del cliente.',
+        'Si el cliente proporciona el tope en el mes de ingreso o de baja, cargalo en "Parámetros del cliente".',
+        'Revisá cada legajo marcado contra el recibo.',
+      ],
+    },
+    run: runM4pAportes,
+    summarize: summarizeM4pAportes,
+    renderResults: renderM4pAportesResults,
+  },
+
   m4p_vacaciones: {
     id: 'm4p_vacaciones',
     ...META4_PAQUETE,
@@ -1643,8 +1671,8 @@ export const CONTROL_REGISTRY = {
     description: 'Cruza los días de vacaciones pagos contra los descontados de cada legajo, en el mes y el anterior.',
     help: {
       what: 'Para cada legajo con días de vacaciones pagos en el mes, suma los días pagos del mes y del anterior y '
-        + 'les resta los descontados de los dos meses. Marca a quien no le da cero: cobró días que no se descontaron, '
-        + 'o se le descontaron días de más.',
+        + 'les resta los descontados de los dos meses. Compara sólo en los tipos de pago donde la base descuenta días; '
+        + 'lo pagado en otros (jornalizados) sale como no comparable. Marca a quien no le da cero.',
       how: [
         'Corré el paquete Meta4 del período desde el menú del cliente.',
         'Revisá los legajos marcados contra la novedad de vacaciones.',
@@ -1663,8 +1691,10 @@ export const CONTROL_REGISTRY = {
     description: 'Controla que cada legajo con neto a cobrar tenga forma de pago y un CBU válido.',
     help: {
       what: 'Para cada legajo con neto en el mes, busca el dato de pago vigente: que exista, que tenga forma de '
-        + 'pago y que el CBU tenga 22 dígitos con los dígitos verificadores correctos. En pantalla el CBU se '
-        + 'muestra sólo con los últimos cuatro dígitos.',
+        + 'pago y que el CBU tenga 22 dígitos con los dígitos verificadores correctos (un CBU de ceros cuenta como vacío). '
+        + 'Lo que el cliente hace distinto (CBU dentro del número de cuenta, acreditación por CUIL, cuenta sueldo por '
+        + 'número, cruce del banco con el CBU) se carga como parámetro del cliente. En pantalla el CBU se muestra sólo '
+        + 'con los últimos cuatro dígitos.',
       how: [
         'Corré el paquete Meta4 del período desde el menú del cliente.',
         'Corregí en Meta4 los datos de pago marcados antes de mandar la acreditación.',
@@ -1683,8 +1713,9 @@ export const CONTROL_REGISTRY = {
     description: 'Cuadra los liquidados del mes contra los del anterior más altas, menos bajas, más o menos pases de empresa.',
     help: {
       what: 'Cuenta los legajos liquidados en el mes y en el anterior y explica la diferencia con las altas, las '
-        + 'bajas y los pases entre empresas. Marca a quien se liquidó sin estar de alta, al alta que no se '
-        + 'liquidó y a quien dejó de liquidarse sin baja.',
+        + 'bajas y los pases entre empresas (la empresa de cada legajo es la vigente al último día del mes de '
+        + 'imputación). Alta del mes es la que ingresó después del cierre del mes anterior. Marca a quien se liquidó '
+        + 'sin estar de alta, al alta que no se liquidó y a quien dejó de liquidarse sin baja.',
       how: [
         'Corré el paquete Meta4 del período desde el menú del cliente.',
         'Si la cuenta no cuadra, empezá por los legajos marcados.',
@@ -1703,8 +1734,9 @@ export const CONTROL_REGISTRY = {
     description: `Controla que lo ajustado por neto negativo en los últimos ${MESES_SOBREGIRO} meses se haya recuperado.`,
     help: {
       what: `Para cada legajo con movimiento, suma en los últimos ${MESES_SOBREGIRO} meses lo ajustado por neto negativo `
-        + '(concepto 8508) y lo recuperado (8505), y marca a quien le queda saldo. Si el cliente no tiene esos conceptos, '
-        + 'o el número es otra cosa en su base, el control dice que no aplica.',
+        + '(concepto 8508) y lo recuperado (8505), y marca a quien le queda saldo. Si se recuperó de más, busca el sobregiro '
+        + `anterior que lo cierra y lo da por explicado si se recuperó en ${MESES_SOBREGIRO} meses o menos; el sobregiro del mes `
+        + 'todavía sin recuperar sale como probablemente explicado. Si el cliente no tiene esos conceptos, el control dice que no aplica.',
       how: [
         'Corré el paquete Meta4 del período desde el menú del cliente (el paquete trae 14 meses).',
         'Revisá los saldos marcados: un saldo a favor del empleado puede venir de antes de la ventana.',
@@ -1720,12 +1752,12 @@ export const CONTROL_REGISTRY = {
     ...META4_PAQUETE,
     ownTolerance: { note: NOTA_PAQUETE },
     label: 'Vencimientos de contrato y de período de prueba (paquete Meta4)',
-    description: 'Avisa los contratos y los períodos de prueba que terminan en el mes, o que ya terminaron y siguen cargados.',
+    description: 'Avisa los contratos y los períodos de prueba que vencen este mes o el próximo. Avisa sin frenar: nunca sale en rojo.',
     help: {
-      what: 'Para cada legajo liquidado mira su último contrato. Marca el fin de contrato anterior o igual al cierre del '
-        + 'mes y el fin del período de prueba dentro del mes. Un período de prueba que terminó antes del mes y sigue '
-        + `cargado sale como aviso, que no cuenta para el semáforo. Sin fecha de prueba cargada, la calcula como el alta + ${MESES_PRUEBA} `
-        + 'meses y marca si cae este mes o el próximo. A los pasantes no se les mira el período de prueba.',
+      what: 'Para cada legajo liquidado sin egreso mira su último contrato. Avisa el fin de contrato y el fin de prueba '
+        + 'que vencen este mes o el próximo (no el fin de contrato que coincide con la baja), un plazo fijo sin fecha de fin, '
+        + `una prueba de más de ${MESES_PRUEBA} meses y una modalidad de prueba sin fecha de fin. Sin fecha de prueba cargada, a los `
+        + `indeterminados la calcula como el alta + ${MESES_PRUEBA} meses. A los pasantes no los mira. Es un aviso: el semáforo no pasa de amarillo.`,
       how: [
         'Corré el paquete Meta4 del período desde el menú del cliente.',
         'Actualizá en Meta4 las fechas vencidas que siguen cargadas.',
@@ -1743,9 +1775,9 @@ export const CONTROL_REGISTRY = {
     label: 'Netos imposibles (paquete Meta4)',
     description: 'Marca netos negativos, netos en cero con haberes y netos mayores que los haberes.',
     help: {
-      what: 'Para cada legajo liquidado compara el neto del mes (concepto 9000) contra los haberes (el total que se llama '
-        + '"Haberes"), sumando todas las pagas del mes. Un neto negativo sale como probablemente real; un neto mayor que '
-        + 'los haberes suele ser una devolución de Ganancias.',
+      what: 'Para cada legajo liquidado compara el neto del mes (concepto 9000, o el del parámetro del cliente) contra los '
+        + 'haberes (el total que se llama "Haberes"), sumando todas las pagas del mes, con tolerancia de 1 peso. Un neto '
+        + 'negativo sale como probablemente real; un neto mayor que los haberes suele ser una devolución de Ganancias.',
       how: [
         'Corré el paquete Meta4 del período desde el menú del cliente.',
         'Revisá primero los netos negativos.',
@@ -1765,7 +1797,9 @@ export const CONTROL_REGISTRY = {
     help: {
       what: 'Para cada legajo suma en el mes, con todas las imputaciones, cada columna que es un total de la liquidación '
         + 'o un concepto que se llama "acumulado", y marca las que dan negativo. Un retroactivo negativo solo no se '
-        + 'marca: se suma con el resto del mes.',
+        + 'marca: se suma con el resto del mes. No marca los totales de licencias, la retención de Ganancias negativa por '
+        + 'devolución ni el presentismo descontado a quien tuvo ausencias; las columnas que el cliente deja negativas por '
+        + 'diseño se cargan como parámetro.',
       how: [
         'Corré el paquete Meta4 del período desde el menú del cliente.',
         'Revisá cada columna marcada contra la liquidación del legajo.',

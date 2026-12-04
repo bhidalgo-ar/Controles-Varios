@@ -13,11 +13,13 @@
 // guarda son los resultados de cada control (no el paquete). Ver
 // specs/importador-paquete-meta4.md.
 
-import { getClient, createControlRun, saveControlRunResults } from '../db.js';
+import { getClient, createControlRun, saveControlRunResults, getControlConfig, saveControlConfig } from '../db.js';
 import { CONTROL_REGISTRY } from '../controls/registry.js';
 import { filterControlsForClient } from '../controls/scope.js';
 import { resolveClientTolerance, stampTolerance } from '../controls/tolerance.js';
 import { armarPaquete, evaluarNecesidades } from '../controls/meta4Paquete.js';
+import { PARAMETROS_CONFIG_ID, textoValor } from '../controls/meta4Parametros.js';
+import { renderMeta4ParametrosEditor } from './meta4ParametrosEditor.js';
 import { PAQUETE_TABLAS, leerCarga, clienteCoincide } from '../parsers/meta4PaqueteParser.js';
 import { currentPeriod, previousPeriod, periodToLabel } from '../utils/dates.js';
 import { setHeader } from './appHeader.js';
@@ -68,6 +70,11 @@ export async function renderMeta4PaqueteView(root, clientId) {
     Object.values(CONTROL_REGISTRY).filter(c => c.paquete), client,
   );
 
+  // Parámetros del cliente (D-110): lo que liquida distinto de la norma.
+  let parametros = null;
+  try { parametros = (await getControlConfig(client.code, PARAMETROS_CONFIG_ID))?.params || null; }
+  catch (err) { showToast(`No se pudieron leer los parámetros del cliente: ${err.message}. Los controles corren con la norma.`, 'warning'); }
+
   const state = {
     carga: null,
     period: previousPeriod(currentPeriod()),
@@ -80,7 +87,11 @@ export async function renderMeta4PaqueteView(root, clientId) {
 
   function rearmar() {
     state.paquete = state.carga
-      ? armarPaquete(state.carga.tablas, { legajoKeyMode: client.legajoKeyMode, empresas: state.empresas })
+      ? armarPaquete(state.carga.tablas, {
+        legajoKeyMode: client.legajoKeyMode, empresas: state.empresas, parametros,
+        // Si el portero bajó una sola empresa, lo de las otras no está en el paquete (01 y 07 lo dicen).
+        empresaExtraccion: state.carga.resumen?.empresa || null,
+      })
       : null;
   }
 
@@ -105,6 +116,7 @@ export async function renderMeta4PaqueteView(root, clientId) {
     for (const e of r?.errores || []) out.push(`La extracción informó un error: ${typeof e === 'string' ? e : JSON.stringify(e)}`);
     if (state.avisoEmpresas) out.push(state.avisoEmpresas);
     for (const e of state.carga.errores) out.push(e);
+    for (const a of state.paquete?.parametros?.avisos || []) out.push(a);
     return out;
   }
 
@@ -112,7 +124,11 @@ export async function renderMeta4PaqueteView(root, clientId) {
     const c = state.carga;
     const filas = Object.entries(PAQUETE_TABLAS).map(([t, def]) => {
       let badge;
-      if (!c.tablas[t]) badge = '<span class="badge badge--neutral">no vino</span>';
+      if (!c.tablas[t]) badge = def.soloConCorte
+        ? `<span class="badge badge--neutral">no vino (${c.resumen?.empresa ? 'el portero corta por empresa y no la bajó: paquete de antes de la v3' : 'viene sólo si el portero corta por empresa'})</span>`
+        : def.extra
+          ? '<span class="badge badge--neutral">no vino (paquete de antes de la v3 del portero)</span>'
+          : '<span class="badge badge--neutral">no vino</span>';
       else if (c.faltantesPorTabla[t]) badge = `<span class="badge badge--danger">le faltan ${esc(c.faltantesPorTabla[t].join(', '))}</span>`;
       else badge = `<span class="badge badge--success">${fmtInt(c.tablas[t].length)} filas</span>`;
       return `<tr><td style="padding:var(--sp-1) var(--sp-2);"><code>${esc(t)}</code></td>
@@ -137,6 +153,13 @@ export async function renderMeta4PaqueteView(root, clientId) {
         </div>
         <p class="form-hint">La base tiene ${base.length} empresas. Sin ninguna marcada se controlan todas juntas; cada pago se asigna a la empresa en la que estaba el legajo ese día.</p>
       </div>`;
+  }
+
+  function htmlParametros() {
+    const distintos = state.paquete ? state.paquete.parametrosPorNivel() : [];
+    if (!distintos.length) return '<p class="form-hint">Parámetros del cliente: todos como la norma.</p>';
+    const aplica = (d) => (d.origen && d.origen !== 'cliente' ? `sólo para los legajos de la ${d.origen}` : 'todo el cliente');
+    return `<p class="form-hint">Específico del cliente: ${distintos.map(d => `${esc(d.nombre)} = ${esc(textoValor(d.valor))} (${esc(aplica(d))})`).join('; ')}.</p>`;
   }
 
   function render() {
@@ -164,6 +187,8 @@ export async function renderMeta4PaqueteView(root, clientId) {
           <input type="file" class="js-input" webkitdirectory multiple hidden>
         </label>
 
+        <div class="js-parametros" style="margin-bottom:var(--sp-5);"></div>
+
         ${c ? `
           ${avisos().map(a => `<div class="alert alert--warning" style="margin-bottom:var(--sp-3);">⚠ ${esc(a)}</div>`).join('')}
 
@@ -189,6 +214,7 @@ export async function renderMeta4PaqueteView(root, clientId) {
                 <input type="month" id="js-period" class="form-input" style="max-width:220px;" value="${esc(state.period)}">
               </div>
               ${htmlEmpresas()}
+              ${htmlParametros()}
               <ul style="list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:var(--sp-2);">
                 ${est.map(({ ctrl, motivos }) => `
                   <li style="display:flex;gap:var(--sp-3);align-items:flex-start;">
@@ -211,6 +237,25 @@ export async function renderMeta4PaqueteView(root, clientId) {
             </div>
           </div>` : ''}
       </div>`;
+    const slot = root.querySelector('.js-parametros');
+    if (slot) {
+      const recien = state.parametrosGuardados;
+      state.parametrosGuardados = false;
+      renderMeta4ParametrosEditor(slot, {
+        config: parametros,
+        empresas: state.paquete?.empresasDeLaBase || [],
+        openByDefault: recien,
+        guardadoRecien: recien,
+        onSave: async (cfg) => {
+          await saveControlConfig(client.code, PARAMETROS_CONFIG_ID, { params: cfg });
+          parametros = cfg;
+          // Un parámetro cambia qué puede correr (neto_por_concepto) y los avisos: se redibuja todo.
+          rearmar();
+          state.parametrosGuardados = true;
+          render();
+        },
+      });
+    }
     wire();
   }
 

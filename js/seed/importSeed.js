@@ -10,6 +10,7 @@
 import { getClients, createClient, updateClient, getConfig, setConfig, getControlConfig, saveControlConfig } from '../db.js';
 import { normalizeTolerance } from '../controls/tolerance.js';
 import { DEFAULT_LEGAJO_KEY_MODE, isValidLegajoKeyMode } from '../utils/legajo.js';
+import { PARAMETROS_CONFIG_ID, parametrosParaSeed } from '../controls/meta4Parametros.js';
 
 export const SEED_SCHEMA_VERSION = 1;
 
@@ -176,8 +177,11 @@ export async function applySeed(seed) {
       });
       continue;
     }
+    // Los parámetros que son legajos no viajan en el seed (D-110): que el
+    // navegador los tenga no es un ajuste distinto del seed.
+    const localParams = cc.controlId === PARAMETROS_CONFIG_ID ? parametrosParaSeed(local.params) : local.params;
     const localDiffers = local.status !== (cc.status || 'activo')
-      || JSON.stringify(local.params) !== JSON.stringify(cc.params || {});
+      || JSON.stringify(localParams) !== JSON.stringify(cc.params || {});
     if (localDiffers) {
       configOverrides.push({ clientCode: cc.clientCode, controlId: cc.controlId });
     }

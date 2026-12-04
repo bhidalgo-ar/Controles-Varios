@@ -1,0 +1,727 @@
+// meta4PaqueteV3.test.js — Lo que cambió con la v3 del script de controles en los
+// controles del paquete Meta4, y los parámetros por cliente
+// (specs/importador-paquete-meta4.md §12). Un caso por regla nueva y uno por
+// parámetro. Correr desde la raíz del proyecto:
+//   node --input-type=module < tests/meta4PaqueteV3.test.js
+//
+// Datos inventados: legajos 1 a 12, empresas A y B, sociedad S1, importes redondos.
+
+import 'fake-indexeddb/auto';
+import Dexie from 'dexie';
+globalThis.Dexie = Dexie;   // la base del navegador, para el seed de punta a punta (auditoría 2)
+globalThis.document = { addEventListener: () => {} };
+globalThis.window   = { matchMedia: () => ({ matches: false }), addEventListener: () => {} };
+
+const {
+  armarPaquete, evaluarNecesidades,
+  runM4pNetos, runM4pAportes, runM4pVacaciones, runM4pBancarios, runM4pDotacion,
+  runM4pSobregiros, runM4pNetosImposibles, runM4pNegativos,
+  summarizeM4pNetos, summarizeM4pAportes, renderM4pSobregirosResults,
+} = await import('./js/controls/meta4Paquete.js');
+const {
+  PARAM_DEFS, PARAMETROS_CONFIG_ID, resolverParametros, usarParametro, parametrosDistintos, parametroValido, textoValor,
+  parametrosParaSeed,
+} = await import('./js/controls/meta4Parametros.js');
+const { semaforoTierOf } = await import('./js/controls/semaforo.js');
+const { leerCarga, PAQUETE_TABLAS } = await import('./js/parsers/meta4PaqueteParser.js');
+
+let ok = 0, fail = 0;
+function assert(desc, val, detalle) {
+  if (val) { console.log('✓', desc); ok++; }
+  else      { console.error('✗', desc, detalle !== undefined ? `\n    ${JSON.stringify(detalle)}` : ''); fail++; }
+}
+const cerca = (a, b) => Math.abs(a - b) < 1e-6;
+
+const fila = (legajo, pago, imput, columna, valor, extra = {}) => ({
+  legajo, fec_pago: `${pago} 00:00:00`, fec_imputacion: `${imput} 00:00:00`, columna, valor: String(valor), ...extra,
+});
+const mes = (legajo, m, columna, valor, extra = {}) => fila(legajo, `${m}-28`, `${m}-01`, columna, valor, extra);
+const correr = (fn, tablas, { period = '2026-11', ...opts } = {}) =>
+  fn([], [], { paquete: armarPaquete(tablas, opts), period, carga: { tablas } });
+const porLegajo = (r) => Object.fromEntries(r.filas.map(x => [x.legajo, x]));
+const hist = (legs, empresa = 'A') => legs.map(l => ({ ID_EMPLEADO: l, FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: '', ID_EMPRESA: empresa }));
+
+// CBU armado con sus dígitos verificadores (no se escribe entero: el chequeo de
+// datos sensibles frena 22 dígitos seguidos en cualquier archivo).
+function armarCbu(bloque1, bloque2) {
+  const d1 = bloque1.split('').map(Number), d2 = bloque2.split('').map(Number);
+  const s1 = [7, 1, 3, 9, 7, 1, 3].reduce((a, w, i) => a + d1[i] * w, 0);
+  const s2 = [3, 9, 7, 1, 3, 9, 7, 1, 3, 9, 7, 1, 3].reduce((a, w, i) => a + d2[i] * w, 0);
+  return bloque1 + ((10 - (s1 % 10)) % 10) + bloque2 + ((10 - (s2 % 10)) % 10);
+}
+
+// ── Parámetros por cliente ───────────────────────────────────────────────────
+
+{
+  assert('parámetros: se guardan en controlConfigs con la clave m4p_parametros', PARAMETROS_CONFIG_ID === 'm4p_parametros');
+  assert('parámetros: los 10 que usan los controles de la app', Object.keys(PARAM_DEFS).length === 10, Object.keys(PARAM_DEFS));
+  const d = resolverParametros(null);
+  assert('parámetros: sin nada guardado, todos en el valor de la norma y sin avisos',
+    d.valores.tope_proporcional_ingreso_baja === false && d.valores.obra_social_en_dos_columnas === 'auto'
+    && d.valores.neto_por_concepto === null && d.valores.columnas_negativas_por_diseno.length === 0 && d.avisos.length === 0, d);
+  const cfg = {
+    cliente: { tope_proporcional_ingreso_baja: true, acredita_por_cuil: 'si', inventado: true },
+    empresas: { '02': { tope_proporcional_ingreso_baja: false } },
+    _motivos: { tope_proporcional_ingreso_baja: 'lo proporciona el cliente' },
+  };
+  const c = resolverParametros(cfg);
+  assert('parámetros: la capa del cliente pisa el valor por defecto', c.valores.tope_proporcional_ingreso_baja === true && c.origen.tope_proporcional_ingreso_baja === 'cliente');
+  assert('parámetros: acepta los motivos con la forma del json del script (_motivos)', c.motivos.tope_proporcional_ingreso_baja === 'lo proporciona el cliente');
+  assert('parámetros: un valor de tipo inválido se avisa y queda el de la norma', c.valores.acredita_por_cuil === false && c.avisos.some(a => a.includes('acredita_por_cuil')), c.avisos);
+  assert('parámetros: uno que los controles no conocen se avisa', c.avisos.some(a => a.includes('inventado')), c.avisos);
+  const e = resolverParametros(cfg, ['02']);
+  assert('parámetros: la capa de la empresa pisa a la del cliente para esa empresa',
+    e.valores.tope_proporcional_ingreso_baja === false && e.origen.tope_proporcional_ingreso_baja === 'empresa 02', e);
+  const lista = [];
+  assert('usarParametro: devuelve el valor efectivo', usarParametro(c, 'tope_proporcional_ingreso_baja', lista) === true);
+  usarParametro(c, 'tope_proporcional_ingreso_baja', lista);
+  usarParametro(c, 'acredita_por_cuil', lista);
+  assert('usarParametro: anota sólo lo distinto de la norma, una vez, con su motivo',
+    lista.length === 1 && lista[0].nombre === 'tope_proporcional_ingreso_baja' && lista[0].motivo === 'lo proporciona el cliente', lista);
+  let tiro = false;
+  try { usarParametro(c, 'tope_proporcional', []); } catch { tiro = true; }
+  assert('usarParametro: un nombre mal escrito no pasa callado', tiro);
+  assert('parametrosDistintos: lista los que marcan "específico del cliente"', parametrosDistintos(c).map(x => x.nombre).join() === 'tope_proporcional_ingreso_baja');
+  assert('parametroValido: concepto es un número entero positivo o vacío', parametroValido('neto_por_concepto', 8450) && parametroValido('neto_por_concepto', null) && !parametroValido('neto_por_concepto', '8450'));
+  assert('textoValor: se lee en criollo', textoValor(true) === 'sí' && textoValor('auto') === 'automático' && textoValor([]) === 'ninguna');
+  const otro = resolverParametros({ empresas: { GS: { sin_acreditacion: true } } }, ['GS']);
+  assert('parámetros: uno del script que usa un control que la app no tiene no se avisa como desconocido', otro.avisos.length === 0, otro.avisos);
+  // El seed del repo trae los parámetros de los clientes (sin legajos: las excepciones se cargan por pantalla).
+  const { readFileSync } = await import('node:fs');
+  const seed = JSON.parse(readFileSync('./hya-controles-config.seed.json', 'utf8'));
+  const delSeed = seed.controlConfigs.filter(c => c.controlId === PARAMETROS_CONFIG_ID);
+  const avisosSeed = delSeed.flatMap(c => [c.params, ...Object.keys(c.params.empresas || {}).map(e => [c.params, [e]])]
+    .map(x => (Array.isArray(x) ? resolverParametros(x[0], x[1]) : resolverParametros(x)).avisos).flat());
+  assert('seed: los parámetros precargados son válidos y de clientes del seed',
+    delSeed.length === 8 && avisosSeed.length === 0 && delSeed.every(c => seed.clients.some(k => k.code === c.clientCode)), avisosSeed);
+  assert('seed: no trae listas de legajos', delSeed.every(c => !JSON.stringify(c.params).includes('cuenta_sueldo_excepciones"')));
+  assert('seed: GSMA, empresa GS, paga el neto por el 8450', resolverParametros(delSeed.find(c => c.clientCode === 'GSMA').params, ['GS']).valores.neto_por_concepto === 8450);
+  const p = armarPaquete({ acumulado_largo: [] }, { parametros: cfg });
+  assert('armarPaquete: deja los avisos de los parámetros a la vista de la pantalla', p.parametros.avisos.length === 2);
+}
+
+// ── 01 Variación de netos (v3) ───────────────────────────────────────────────
+
+const NETOS_TABLAS = {
+  conceptos: [
+    { ID_CONCEPTO: '9000', NOMBRE_LARGO: 'LIQUIDO', N_ACUMULADO: 'IMP_NETO' },
+    { ID_CONCEPTO: '8450', NOMBRE_LARGO: 'NETO A PAGAR', N_ACUMULADO: 'IMP_NETO2' },
+    { ID_CONCEPTO: '1000', NOMBRE_LARGO: 'SUELDO BASICO', N_ACUMULADO: 'IMP_SUELDO' },
+    { ID_CONCEPTO: '1500', NOMBRE_LARGO: 'PREMIO', N_ACUMULADO: 'IMP_PREMIO' },
+    { ID_CONCEPTO: '1100', NOMBRE_LARGO: 'HORAS EXTRAS 50%', N_ACUMULADO: 'IMP_HE' },
+  ],
+  totales: [{ ID_TOTAL: '1', N_TOTAL: 'Haberes' }, { ID_TOTAL: '2', N_TOTAL: 'Descuentos' }],
+  normas: ['1000', '1500', '1100'].map(id => ({ ID_CONCEPTO: id, SALIDA_TOTAL: '10', ID_TOTAL: '' })),
+};
+const MESES_01 = ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11'];
+{
+  const acum = [];
+  const sueldo = (l, desde = MESES_01) => desde.forEach(m => acum.push(mes(l, m, 'IMP_SUELDO', 1000)));
+  // 1: egreso del mes con la final más alta: queda fuera.
+  sueldo('1'); acum.push(mes('1', '2026-10', 'IMP_NETO', 1000), mes('1', '2026-11', 'IMP_NETO', 3000));
+  // 3: premio en julio, agosto, octubre y noviembre, no en septiembre: la ventana
+  // del mes controlado (agosto a octubre) lo hace no habitual.
+  sueldo('3');
+  for (const m of ['2026-07', '2026-08', '2026-10', '2026-11']) acum.push(mes('3', m, 'IMP_PREMIO', 600));
+  acum.push(mes('3', '2026-10', 'IMP_NETO', 1600), mes('3', '2026-11', 'IMP_NETO', 1600));
+  // 4: el premio de septiembre se pagó en octubre imputado a septiembre: por mes
+  // de imputación lo cobró los tres meses, es habitual.
+  sueldo('4');
+  for (const m of ['2026-08', '2026-10', '2026-11']) acum.push(mes('4', m, 'IMP_PREMIO', 600));
+  acum.push(fila('4', '2026-10-28', '2026-09-01', 'IMP_PREMIO', 600));
+  acum.push(mes('4', '2026-10', 'IMP_NETO', 2200), mes('4', '2026-11', 'IMP_NETO', 1600));
+  // 5: en septiembre sólo un ajuste chico (30 de 600): no cuenta como cobro y se avisa.
+  sueldo('5');
+  for (const m of ['2026-08', '2026-10', '2026-11']) acum.push(mes('5', m, 'IMP_PREMIO', 600));
+  acum.push(fila('5', '2026-10-28', '2026-09-01', 'IMP_PREMIO', 30));
+  acum.push(mes('5', '2026-10', 'IMP_NETO', 1000), mes('5', '2026-11', 'IMP_NETO', 1600));
+  // 6: en octubre cobró en la empresa B; en noviembre pasó a A.
+  sueldo('6'); acum.push(mes('6', '2026-10', 'IMP_NETO', 1000), mes('6', '2026-11', 'IMP_NETO', 1050));
+  // 7: horas extras habituales que suben: el neto varía, los haberes habituales (sin horas extras) no.
+  sueldo('7');
+  for (const m of ['2026-07', '2026-08', '2026-09', '2026-10']) acum.push(mes('7', m, 'IMP_HE', 100));
+  acum.push(mes('7', '2026-11', 'IMP_HE', 500), mes('7', '2026-10', 'IMP_NETO', 1100), mes('7', '2026-11', 'IMP_NETO', 1500));
+  const hist_empresas = [...hist(['1', '3', '4', '5', '7']),
+    { ID_EMPLEADO: '6', FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: '2026-10-31 00:00:00', ID_EMPRESA: 'B' },
+    { ID_EMPLEADO: '6', FEC_INICIO: '2026-11-01 00:00:00', FEC_FIN: '', ID_EMPRESA: 'A' }];
+  const fases_alta = [{ ID_EMPLEADO: '1', FEC_ALTA_EMPLEADO: '2020-01-01 00:00:00', FEC_BAJA: '2026-11-15 00:00:00' },
+    ...['3', '4', '5', '6', '7'].map(l => ({ ID_EMPLEADO: l, FEC_ALTA_EMPLEADO: '2020-01-01 00:00:00', FEC_BAJA: '' }))];
+  const tablas = { ...NETOS_TABLAS, acumulado_largo: acum, hist_empresas, fases_alta };
+  assert('netos v3: necesita el mes y los 3 anteriores (4 meses)', evaluarNecesidades('m4p_netos', { tablas }, armarPaquete(tablas, {}), '2026-11').length === 0);
+  const r = correr(runM4pNetos, tablas, { empresas: ['A'] });
+  const f = porLegajo(r);
+  assert('netos v3: el egreso del mes queda fuera de la comparación y no cuenta', f['1']?.baja && !f['1'].alerta && r.conteos.evaluados === 5, r.conteos);
+  assert('netos v3: la habitualidad se mira en los 3 meses antes del controlado', f['3'] && f['3'].cualesAct.includes('IMP_PREMIO'), f['3']);
+  assert('netos v3: por mes de imputación, el pago atrasado cuenta como cobro de ese mes', f['4'] && !f['4'].cualesAct.includes('IMP_PREMIO'), f['4']);
+  assert('netos v3: un ajuste chico no cuenta como cobro y se avisa en el hallazgo',
+    f['5']?.alerta && f['5'].cualesAct.includes('IMP_PREMIO') && f['5'].obs.includes('ajuste chico'), f['5']);
+  assert('netos v3: el neto del mes anterior cobrado en otra empresa de la base se suma (no sale "sin neto el mes anterior")',
+    f['6'] && !f['6'].alerta && cerca(f['6'].otraEmpresa, 1000) && cerca(f['6'].varPct, 5), f['6']);
+  assert('netos v3: los haberes habituales sin horas extras van como contexto, sin cambiar lo que se marca',
+    f['7']?.alerta && cerca(f['7'].hhAct, 1000) && cerca(f['7'].hhAnt, 1000) && f['7'].varHhPct === 0 && f['7'].obs.includes('Haberes habituales'), f['7']);
+  assert('netos v3: con la base entera lo dice en las notas', r.notas.some(n => n.includes('todas las empresas de la base')), r.notas);
+  const filtrado = correr(runM4pNetos, tablas, { empresas: ['A'], empresaExtraccion: 'A' });
+  assert('netos v3: si el portero filtró por empresa, lo avisa (el mes anterior sólo en esa empresa)', filtrado.notas.some(n => n.includes('filtrada por la empresa A')), filtrado.notas);
+}
+{
+  // Parámetro neto_por_concepto: el neto va por el 8450, el 9000 viene en cero.
+  const acum = [];
+  for (const m of MESES_01) acum.push(mes('1', m, 'IMP_SUELDO', 1000), mes('2', m, 'IMP_SUELDO', 1000));
+  acum.push(mes('1', '2026-10', 'IMP_NETO2', 1000), mes('1', '2026-11', 'IMP_NETO2', 2000));
+  acum.push(mes('2', '2026-10', 'IMP_NETO2', 1000), mes('2', '2026-11', 'IMP_NETO2', 1000));
+  acum.push(mes('1', '2026-11', 'IMP_NETO', 0), mes('2', '2026-10', 'IMP_NETO', 0));   // el 9000 existe y viene en cero
+  const tablas = { ...NETOS_TABLAS, acumulado_largo: acum };
+  const parametros = { cliente: { neto_por_concepto: 8450 }, motivos: { neto_por_concepto: 'el neto se paga por el concepto 8450' } };
+  const sin = correr(runM4pNetos, tablas);
+  assert('neto_por_concepto: sin el parámetro el 9000 está en cero y se informa', !!sin.sinDato, sin);
+  const r = correr(runM4pNetos, tablas, { parametros });
+  const f = porLegajo(r);
+  assert('neto_por_concepto: con el parámetro mide el 8450', f['1']?.alerta && cerca(f['1'].varPct, 100) && f['2'] && !f['2'].alerta, r.filas);
+  assert('neto_por_concepto: el resultado lo marca como específico del cliente, con el motivo',
+    r.parametrosCliente.length === 1 && r.parametrosCliente[0].motivo.includes('8450'), r.parametrosCliente);
+  const s = summarizeM4pNetos(r);
+  assert('neto_por_concepto: el resumen lo muestra', s.insights.some(i => i.label.startsWith('Específico del cliente: neto_por_concepto = 8450')), s.insights);
+  const r17 = correr(runM4pNetosImposibles, { ...tablas, acumulado_largo: [...acum, mes('3', '2026-11', 'IMP_NETO2', -10), mes('3', '2026-11', 'IMP_SUELDO', 100)],
+    normas: [...tablas.normas, { ID_CONCEPTO: '8900', SALIDA_TOTAL: '', ID_TOTAL: '1' }],
+    conceptos: [...tablas.conceptos, { ID_CONCEPTO: '8900', NOMBRE_LARGO: 'TOTAL HABERES', N_ACUMULADO: 'IMP_SUELDO' }] }, { parametros });
+  assert('neto_por_concepto: 17 también mide el neto del parámetro', r17.filas.some(x => x.legajo === '3' && x.especifico && x.obs.includes('específico')), r17.filas);
+}
+
+// ── 02 Aportes con tope (nuevo) ──────────────────────────────────────────────
+
+const AP_TABLAS = {
+  conceptos: [
+    { ID_CONCEPTO: '6005', NOMBRE_LARGO: 'JUBILACION', N_ACUMULADO: 'AP_JUB' },
+    { ID_CONCEPTO: '6018', NOMBRE_LARGO: 'LEY 19032', N_ACUMULADO: 'AP_LEY' },
+    { ID_CONCEPTO: '6041', NOMBRE_LARGO: 'OBRA SOCIAL', N_ACUMULADO: 'AP_OS' },
+    { ID_CONCEPTO: '6042', NOMBRE_LARGO: 'APORTE ANSSAL', N_ACUMULADO: 'AP_ANS' },
+    { ID_CONCEPTO: '8000', NOMBRE_LARGO: 'TOTAL HABERES CON APORTE', N_ACUMULADO: 'TOT_CAP' },
+    { ID_CONCEPTO: '8100', NOMBRE_LARGO: 'TOTAL NO REM CON APORTES', N_ACUMULADO: 'TOT_NRCA' },
+    { ID_CONCEPTO: '5820', NOMBRE_LARGO: 'SAC IMPONIBLE', N_ACUMULADO: 'SAC_IMPO' },
+    { ID_CONCEPTO: '3624', NOMBRE_LARGO: 'DIAS SAC SEGUNDO SEMESTRE', N_ACUMULADO: 'DIAS_SAC2' },
+  ],
+  totales: [{ ID_TOTAL: '4', N_TOTAL: 'Haberes con aporte' }, { ID_TOTAL: '5', N_TOTAL: 'No Remun. con Aportes' }],
+  normas: [{ ID_CONCEPTO: '8000', SALIDA_TOTAL: '', ID_TOTAL: '4' }, { ID_CONCEPTO: '8100', SALIDA_TOTAL: '', ID_TOTAL: '5' }],
+  val_sociedad: [
+    { ID_SOCIEDAD: 'S1', ID_CONCEPTO: '606', NOMBRE_LARGO: 'TOPE APORTES', FEC_INICIO: '2025-09-01 00:00:00', FEC_FIN: '2026-08-31 00:00:00', VALOR: '1500' },
+    { ID_SOCIEDAD: 'S1', ID_CONCEPTO: '606', NOMBRE_LARGO: 'TOPE APORTES', FEC_INICIO: '2026-09-01 00:00:00', FEC_FIN: '', VALOR: '2000' },
+  ],
+};
+const ap = (l, col, v) => mes(l, '2026-11', col, v, { sociedad: 'S1' });
+const aportes = (l, rem, jub, ley, os) => [ap(l, 'TOT_CAP', rem), ap(l, 'AP_JUB', jub), ap(l, 'AP_LEY', ley), ap(l, 'AP_OS', os)];
+const faseAlta = (l, alta = '2020-01-01', baja = '') => ({ ID_EMPLEADO: l, FEC_ALTA_EMPLEADO: `${alta} 00:00:00`, FEC_BAJA: baja ? `${baja} 00:00:00` : '' });
+{
+  const acum = [
+    ...aportes('1', 1000, 110, 30, 30),               // bien
+    ...aportes('2', 3000, 330, 90, 90),               // aportó sobre todo: el tope es 2000
+    ...aportes('3', 1000, 110.5, 30, 30),             // 50 centavos de más: dentro del peso
+    ...aportes('4', 1000, 0, 0, 0),                   // pasante
+    ...aportes('5', 1000, 110, 0, 0),                 // jubilado que trabaja
+    ...aportes('6', 1000, 100, 30, 30),               // baja del mes
+    ...aportes('7', 3000, 110, 30, 30),               // alta el 16: tope proporcional si el cliente lo pide
+    ...aportes('8', 1000, 220, 60, 60), ap('8', 'SAC_IMPO', 3000), ap('8', 'DIAS_SAC2', 180),   // SAC topeado por días
+    ...aportes('9', 1000, 110, 30, 45), ap('9', 'TOT_NRCA', 500),                                // no remunerativo con obra social
+  ];
+  const fases_alta = [faseAlta('1'), faseAlta('2'), faseAlta('3'), faseAlta('4'), faseAlta('5'), faseAlta('6', '2020-01-01', '2026-11-15'),
+    faseAlta('7', '2026-11-16'), faseAlta('8'), faseAlta('9')];
+  const tp = (l, mod, cond = '') => ({ ID_EMPLEADO: l, FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: '', ID_MOD_CONTRAT: mod, ID_COD_CONDICI: cond });
+  const hist_tp_empl = [tp('4', '27'), tp('5', '8', '2')];
+  const mod_contrat = [{ ID_MOD_CONTRAT: '27', N_MOD_CONTRAT: 'Pasantías' }, { ID_MOD_CONTRAT: '8', N_MOD_CONTRAT: 'Tiempo indeterminado' }];
+  const cod_condici = [{ ID_COD_CONDICI: '2', N_COD_CONDICI: 'Jubilado' }];
+  const tablas = { ...AP_TABLAS, acumulado_largo: acum, fases_alta, hist_tp_empl, mod_contrat, cod_condici };
+  const r = correr(runM4pAportes, tablas);
+  const f = porLegajo(r);
+  assert('aportes: lo correcto no se marca', f['1'] && !f['1'].alerta && cerca(f['1'].esp.jub, 110), f['1']);
+  assert('aportes: tope de la sociedad vigente a la fecha de pago (concepto 606)', f['2']?.alerta && f['2'].tope === 2000 && cerca(f['2'].esp.jub, 220) && f['2'].sugerencia === 'real', f['2']);
+  assert('aportes: tolerancia de 1 peso', f['3'] && !f['3'].alerta, f['3']);
+  assert('aportes: el pasante se compara contra su norma (sin aportes)', f['4'] && !f['4'].alerta && f['4'].regimen === 'pasantia', f['4']);
+  assert('aportes: el jubilado aporta sólo jubilación (condición SICOSS)', f['5'] && !f['5'].alerta && f['5'].regimen === 'jubilado', f['5']);
+  assert('aportes: la baja del mes queda a revisar a mano, sin sugerencia', f['6']?.alerta && f['6'].sugerencia === null && f['6'].obs.includes('Baja'), f['6']);
+  assert('aportes: sin el parámetro, el tope no se proporciona en el mes de ingreso', f['7']?.alerta && cerca(f['7'].esp.jub, 220), f['7']);
+  assert('aportes: el SAC se topea con tope × días del semestre / 360', f['8'] && !f['8'].alerta && cerca(f['8'].baseSac, 1000), f['8']);
+  assert('aportes: la obra social suma lo no remunerativo con aporte de obra social', f['9'] && !f['9'].alerta && cerca(f['9'].esp.os, 45), f['9']);
+  assert('aportes: cuenta en legajos', r.conteos.evaluados === 9 && r.conteos.alertas === 3, r.conteos);
+  const s = summarizeM4pAportes(r);
+  assert('aportes: el resumen cuenta en legajos', s.unit === 'legajo' && s.unitsTotal === 9 && s.unitsWithDiff === 3, s);
+  assert('aportes: dice que el paquete no trae las fórmulas vigentes', r.notas.some(n => n.includes('formulas_vigentes')), r.notas);
+
+  const prop = correr(runM4pAportes, tablas, { parametros: { cliente: { tope_proporcional_ingreso_baja: true }, motivos: { tope_proporcional_ingreso_baja: 'el cliente lo proporciona' } } });
+  const f7 = prop.filas.find(x => x.legajo === '7');
+  assert('tope_proporcional_ingreso_baja: con el parámetro, el tope va a 15 de 30 días y no se marca',
+    f7 && !f7.alerta && cerca(f7.topeEf, 1000) && f7.especifico, f7);
+  assert('tope_proporcional_ingreso_baja: sale como específico del cliente', prop.parametrosCliente.some(x => x.nombre === 'tope_proporcional_ingreso_baja'), prop.parametrosCliente);
+
+  const sinCond = correr(runM4pAportes, { ...tablas, cod_condici: undefined });
+  assert('aportes: sin cod_condici no reconoce al jubilado y lo dice', sinCond.filas.find(x => x.legajo === '5')?.alerta && sinCond.notas.some(n => n.includes('cod_condici')), sinCond.notas);
+
+  const topeMenor = correr(runM4pAportes, { ...tablas, val_sociedad: tablas.val_sociedad.map(v => (v.VALOR === '2000' ? { ...v, VALOR: '1000' } : v)) });
+  assert('aportes: tope cargado menor que el de un año antes: no corre y pide revisarlo', topeMenor.error?.includes('REVISAR TOPE CARGADO'), topeMenor.error);
+  const sinTope = correr(runM4pAportes, { ...tablas, val_sociedad: [] });
+  assert('aportes: sin tope cargado no corre (no completa con cero)', sinTope.error?.includes('tope de aportes'), sinTope.error);
+  const sinSociedad = { ...tablas, acumulado_largo: acum.map(({ sociedad, ...x }) => x) };
+  assert('aportes: sin la sociedad en el acumulado, falta y lo dice', evaluarNecesidades('m4p_aportes', { tablas: sinSociedad }, armarPaquete(sinSociedad, {}), '2026-11').some(m => m.includes('sociedad')));
+}
+{
+  // ANSSAL: la obra social viene en dos columnas (2,55 % + 0,45 %).
+  const acum = ['1', '2'].flatMap(l => [...aportes(l, 1000, 110, 30, 25.5), ap(l, 'AP_ANS', 4.5)]);
+  const tablas = { ...AP_TABLAS, acumulado_largo: acum, fases_alta: [faseAlta('1'), faseAlta('2')] };
+  const auto = correr(runM4pAportes, tablas);
+  assert('obra_social_en_dos_columnas automático: detecta el ANSSAL aparte y lo suma', auto.filas.every(x => !x.alerta) && auto.notas.some(n => n.includes('detectado solo')), auto.notas);
+  assert('obra_social_en_dos_columnas automático: es el valor por defecto, no se marca como específico', auto.parametrosCliente.length === 0);
+  const no = correr(runM4pAportes, tablas, { parametros: { cliente: { obra_social_en_dos_columnas: false } } });
+  assert('obra_social_en_dos_columnas en "no": no suma el ANSSAL y la obra social queda corta',
+    no.filas.every(x => x.alerta && cerca(x.dif.os, -4.5)) && no.parametrosCliente.some(x => x.nombre === 'obra_social_en_dos_columnas'), no.filas.map(x => x.dif));
+}
+
+// ── 04 Sobregiros (v3) ───────────────────────────────────────────────────────
+
+{
+  const conceptos = [
+    { ID_CONCEPTO: '8508', NOMBRE_LARGO: 'AJUSTE NEGATIVO', N_ACUMULADO: 'SOBREG' },
+    { ID_CONCEPTO: '8505', NOMBRE_LARGO: 'RECUPERO AJUSTE NEGATIVO', N_ACUMULADO: 'RECUP' },
+    { ID_CONCEPTO: '9000', NOMBRE_LARGO: 'NETO', N_ACUMULADO: 'IMP_NETO' },
+  ];
+  // 14 meses en el paquete, de 2025-10 a 2026-11; la ventana es de 12 (2025-12 a 2026-11).
+  const meses = Array.from({ length: 14 }, (_, k) => {
+    const d = new Date(Date.UTC(2026, 10 - k, 1));
+    return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+  });
+  const acum = meses.map(m => mes('9', m, 'IMP_NETO', 1000));
+  acum.push(mes('1', '2026-03', 'SOBREG', 100), mes('1', '2026-05', 'RECUP', 100));   // recuperos guardados en positivo en esta base
+  acum.push(mes('2', '2025-11', 'SOBREG', 200), mes('2', '2026-02', 'RECUP', 200));   // sobregiro de antes de la ventana, recuperado en 3 meses
+  acum.push(mes('3', '2025-10', 'SOBREG', 300), mes('3', '2026-11', 'RECUP', 300));   // recuperado en 13 meses
+  acum.push(mes('4', '2026-11', 'SOBREG', 50));                                        // sobregiro del mes
+  const r = correr(runM4pSobregiros, { acumulado_largo: acum, conceptos });
+  const f = porLegajo(r);
+  assert('sobregiros v3: el signo del recupero sale de la base (positivo acá): recuperado entero no se marca', !f['1'] && r.notas.some(n => n.includes('signo positivo')), r.notas);
+  assert('sobregiros v3: recuperado de más lo cierra un sobregiro anterior recuperado en 12 meses o menos: explicado, no sale', !f['2'], f['2']);
+  assert('sobregiros v3: si ese recupero tardó más de 12 meses, sale', f['3'] && f['3'].obs.includes('13 meses'), f['3']);
+  assert('sobregiros v3: el sobregiro del mes todavía sin recuperar sale como probablemente explicado', f['4']?.sugerencia === 'explicado', f['4']);
+  assert('sobregiros v3: plan de recupero pactado como [FALTA]', r.notas.some(n => n.includes('[FALTA:')));
+}
+
+// ── 05 Vacaciones (v3): sólo en los tipos de pago donde se descuentan días ───
+
+{
+  const conceptos = [{ ID_CONCEPTO: '3550', NOMBRE_LARGO: 'DIAS VACACIONES', N_ACUMULADO: 'CANT_VACP' },
+    { ID_CONCEPTO: '450', NOMBRE_LARGO: 'DTO VACACIONES', N_ACUMULADO: 'CANT_VACD' }];
+  const v = (l, col, n, tp) => mes(l, '2026-11', col, n, { tp_pago: tp });
+  const acum = [
+    mes('9', '2026-10', 'CANT_VACP', 0, { tp_pago: '1' }),
+    v('1', 'CANT_VACP', 14, '1'), v('1', 'CANT_VACD', -14, '1'),
+    v('2', 'CANT_VACP', 10, '3'),                                   // jornalizado: el 450 no vive en ese tipo de pago
+    v('3', 'CANT_VACP', 10, '1'), v('3', 'CANT_VACD', -7, '1'),
+    v('4', 'CANT_VACP', 5, '1'), v('4', 'CANT_VACD', -5, '1'), v('4', 'CANT_VACP', 8, '3'),
+  ];
+  const r = correr(runM4pVacaciones, { acumulado_largo: acum, conceptos });
+  const f = porLegajo(r);
+  assert('vacaciones v3: pagas sólo en un tipo de pago sin descuento: no comparable', f['2']?.noComparable && !f['2'].alerta, f['2']);
+  assert('vacaciones v3: diferencia en el tipo de pago que descuenta se marca', f['3']?.alerta && cerca(f['3'].saldo, 3), f['3']);
+  assert('vacaciones v3: lo pagado en otro tipo de pago no se compara', f['4'] && !f['4'].alerta && cerca(f['4'].fuera, 8), f['4']);
+  assert('vacaciones v3: los no comparables no cuentan para el semáforo', r.conteos.evaluados === 3 && r.conteos.alertas === 1, r.conteos);
+}
+
+// ── 06 Datos bancarios (v3) y sus parámetros ─────────────────────────────────
+
+{
+  const conceptos = [{ ID_CONCEPTO: '9000', NOMBRE_LARGO: 'LIQUIDO', N_ACUMULADO: 'IMP_NETO' }];
+  const formas_pago = [{ ID_FORMA_PAGO: '1', N_FORMA_PAGO: 'Transferencia bancaria' }];
+  const CBU7 = armarCbu('0070003', '0000000000001');
+  const CBU7b = armarCbu('0070003', '0000000000002');
+  const enCuenta = (cbu) => `0${cbu.slice(0, 8)}000${cbu.slice(8)}`;   // formato del cliente: 26 caracteres
+  const dp = (l, banco, cbu, nc = '', act = '2020-01-01 00:00:00') => ({ ID_EMPLEADO: l, ID_DATO_PAGO: '1', FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: '',
+    ID_BANCO: banco, ID_FORMA_PAGO: '1', CBU: cbu, NUM_CUENTA: nc, FEC_ULT_ACTUALIZAC: act });
+  const datos_pago = [
+    dp('1', '7', '0'.repeat(22)),                       // CBU de ceros: vacío
+    dp('2', '7', '', CBU7, '2026-11-10 09:00:00'),      // CBU válido en el número de cuenta; cambiado en el mes
+    dp('3', '7', '', enCuenta(CBU7b)),                  // CBU dentro del número de cuenta (formato del cliente)
+    dp('4', '7', ''),                                   // sin CBU ni cuenta
+    dp('5', '7', '', '12345'),                          // cuenta sueldo por número
+    dp('6', '11', CBU7),                                // banco del maestro distinto de la entidad del CBU
+    dp('7', '', CBU7),                                  // con CBU y sin banco en el maestro
+    dp('8', '7', CBU7, '', '2026-11-06 10:00:00'),      // ingresó en el mes: la primera carga no es un cambio
+  ];
+  const legs = ['1', '2', '3', '4', '5', '6', '7', '8'];
+  const acum = legs.map(l => mes(l, '2026-11', 'IMP_NETO', 1000));
+  const fases_alta = legs.map(l => faseAlta(l, l === '8' ? '2026-11-05' : '2020-01-01'));
+  const tablas = { acumulado_largo: acum, conceptos, formas_pago, datos_pago, fases_alta };
+  const r = correr(runM4pBancarios, tablas);
+  const de = (res, l) => res.filas.filter(x => x.legajo === l);
+  const alerta = (res, l) => de(res, l).some(x => x.alerta && !x.cambio);
+  assert('bancarios v3: un CBU de sólo ceros cuenta como vacío', de(r, '1').some(x => x.alerta && x.obs.includes('sin CBU')), de(r, '1'));
+  assert('bancarios v3: un CBU válido cargado en el número de cuenta se acepta', !alerta(r, '2'), de(r, '2'));
+  assert('bancarios v3: cambio del dato de pago en el mes sale aparte', de(r, '2').some(x => x.cambio), de(r, '2'));
+  assert('bancarios v3: la primera carga de quien ingresó en el mes no es un cambio', !de(r, '8').some(x => x.cambio) && r.notas.some(n => n.includes('1 ingresos del mes')), r.notas);
+  assert('bancarios v3: con CBU y sin banco en el maestro se marca', de(r, '7').some(x => x.alerta && x.obs.includes('sin banco en el maestro')), de(r, '7'));
+  assert('bancarios v3: por defecto el banco del maestro no se cruza con el CBU', !alerta(r, '6'), de(r, '6'));
+  assert('bancarios: sin parámetros, nada sale como específico del cliente', r.parametrosCliente.length === 0);
+  assert('bancarios: sin la tabla de bancos lo dice en el texto', de(r, '5').some(x => x.obs.includes('sin CBU')) && !r.error);
+
+  const con = (cliente, motivos = {}) => correr(runM4pBancarios, tablas, { parametros: { cliente, motivos } });
+  assert('cbu_en_numero_de_cuenta: sin el parámetro, el número de cuenta de 26 caracteres no es CBU', alerta(r, '3'), de(r, '3'));
+  const nc = con({ cbu_en_numero_de_cuenta: true });
+  assert('cbu_en_numero_de_cuenta: con el parámetro se lee el CBU del número de cuenta', !alerta(nc, '3') && nc.parametrosCliente.some(x => x.nombre === 'cbu_en_numero_de_cuenta'), de(nc, '3'));
+  const cuil = con({ acredita_por_cuil: true });
+  assert('acredita_por_cuil: sin CBU sale explicado y específico del cliente',
+    de(cuil, '4').some(x => x.sugerencia === 'explicado' && x.especifico && x.obs.includes('CUIL')) && de(r, '4').some(x => x.sugerencia === 'real'), de(cuil, '4'));
+  const cs = con({ cuenta_sueldo_por_numero: true });
+  assert('cuenta_sueldo_por_numero: sin CBU con banco y número de cuenta sale explicado', de(cs, '5').some(x => x.sugerencia === 'explicado' && x.especifico), de(cs, '5'));
+  const exc = con({ cuenta_sueldo_por_numero: true, cuenta_sueldo_excepciones: ['5'] }, { cuenta_sueldo_excepciones: 'cuenta de otro banco' });
+  assert('cuenta_sueldo_excepciones: el legajo exceptuado sigue saliendo como probablemente real, con el motivo',
+    de(exc, '5').some(x => x.sugerencia === 'real' && x.obs.includes('excepciones') && x.obs.includes('cuenta de otro banco'))
+    && exc.parametrosCliente.some(x => x.nombre === 'cuenta_sueldo_excepciones'), de(exc, '5'));
+  const cruce = con({ banco_maestro_es_pagador: true });
+  assert('banco_maestro_es_pagador: con el parámetro se cruza el banco con los 3 primeros dígitos del CBU',
+    de(cruce, '6').some(x => x.alerta && x.especifico && x.obs.includes('distinto de la entidad')) && !alerta(cruce, '8'), de(cruce, '6'));
+  const sinFecha = correr(runM4pBancarios, { ...tablas, datos_pago: datos_pago.map(({ FEC_ULT_ACTUALIZAC, ...x }) => x) });
+  assert('bancarios: sin FEC_ULT_ACTUALIZAC en el paquete lo dice', sinFecha.notas.some(n => n.includes('FEC_ULT_ACTUALIZAC')), sinFecha.notas);
+}
+
+// ── 07 Dotación (v3) ─────────────────────────────────────────────────────────
+
+{
+  const acum = [
+    mes('1', '2026-10', 'IMP_NETO', 1000), mes('1', '2026-11', 'IMP_NETO', 1000),
+    mes('2', '2026-10', 'IMP_NETO', 1000),
+    fila('2', '2026-11-03', '2026-10-01', 'IMP_NETO', 300),          // pagado en noviembre, imputado a octubre (todavía en A)
+    mes('3', '2026-11', 'IMP_NETO', 1000),                           // ingresó el 30/10, después del cierre de octubre
+  ];
+  const hist_empresas = [...hist(['1', '3']),
+    { ID_EMPLEADO: '2', FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: '2026-10-31 00:00:00', ID_EMPRESA: 'A' },
+    { ID_EMPLEADO: '2', FEC_INICIO: '2026-11-01 00:00:00', FEC_FIN: '', ID_EMPRESA: 'B' }];
+  const fases_alta = [faseAlta('1'), faseAlta('2'), faseAlta('3', '2026-10-30')];
+  const tablas = { acumulado_largo: acum, hist_empresas, fases_alta };
+  const r = correr(runM4pDotacion, tablas, { empresas: ['A'] });
+  assert('dotación v3: la empresa es la del último día del mes de imputación (el pago de octubre hecho en noviembre cuenta en A)',
+    r.cuenta.actual === 3 && r.notas.some(n => n.includes('último día del mes de imputación')), { cuenta: r.cuenta, notas: r.notas });
+  const f3 = r.filas.find(x => x.legajo === '3');
+  assert('dotación v3: alta del mes = ingreso después del cierre del mes anterior', f3?.caso === 'Alta del mes' && f3.obs.includes('después del cierre'), f3);
+  const filtrado = correr(runM4pDotacion, tablas, { empresas: ['A'], empresaExtraccion: 'A' });
+  assert('dotación v3: si el portero filtró por empresa, corre con el criterio anterior y lo dice',
+    filtrado.cuenta.actual === 2 && filtrado.notas.some(n => n.includes('criterio anterior')), { cuenta: filtrado.cuenta, notas: filtrado.notas });
+  assert('dotación v3: avisa que la historia de empresas no trae la sociedad', r.notas.some(n => n.includes('ID_SOCIEDAD')), r.notas);
+}
+
+// ── 17 Netos imposibles (v3): tolerancia de 1 peso ───────────────────────────
+
+{
+  const conceptos = [{ ID_CONCEPTO: '9000', NOMBRE_LARGO: 'NETO', N_ACUMULADO: 'IMP_NETO' }, { ID_CONCEPTO: '8900', NOMBRE_LARGO: 'TOTAL HABERES', N_ACUMULADO: 'TOT_HAB' }];
+  const totales = [{ ID_TOTAL: '1', N_TOTAL: 'Haberes' }];
+  const normas = [{ ID_CONCEPTO: '8900', SALIDA_TOTAL: '', ID_TOTAL: '1' }];
+  const par = (l, neto, hab) => [mes(l, '2026-11', 'IMP_NETO', neto), mes(l, '2026-11', 'TOT_HAB', hab)];
+  const r = correr(runM4pNetosImposibles, { acumulado_largo: [...par('1', 100.99, 100), ...par('2', 101.5, 100), ...par('3', -0.5, 0), ...par('4', 0.8, 100)], conceptos, totales, normas });
+  const f = porLegajo(r);
+  assert('netos imposibles v3: 99 centavos de más no se marcan; un peso y medio sí', !f['1'] && f['2']?.obs.includes('mayor'), r.filas);
+  assert('netos imposibles v3: neto en cero hasta un peso con haberes se marca; medio peso negativo sin haberes no', f['4']?.obs.includes('cero') && !f['3'], r.filas);
+}
+
+// ── 18 Acumuladores negativos (v3) y sus parámetros ──────────────────────────
+
+{
+  const conceptos = [
+    { ID_CONCEPTO: '8900', NOMBRE_LARGO: 'TOTAL HABERES', N_ACUMULADO: 'TOT_HAB' },
+    { ID_CONCEPTO: '8950', NOMBRE_LARGO: 'TOTAL LICENCIAS', N_ACUMULADO: 'TOT_LIC' },
+    { ID_CONCEPTO: '8960', NOMBRE_LARGO: 'TOTAL RETENCIONES', N_ACUMULADO: 'TOT_RET' },
+    { ID_CONCEPTO: '5010', NOMBRE_LARGO: 'IMPUESTO A LAS GANANCIAS', N_ACUMULADO: 'IMP_IG' },
+    { ID_CONCEPTO: '7100', NOMBRE_LARGO: 'ACUMULADO PRESENTISMO', N_ACUMULADO: 'ACU_PRES' },
+    { ID_CONCEPTO: '7200', NOMBRE_LARGO: 'ACUMULADO DIFERENCIAS', N_ACUMULADO: 'ACU_DIF' },
+    { ID_CONCEPTO: '2100', NOMBRE_LARGO: 'DIAS NO TRABAJADOS', N_ACUMULADO: 'DNT' },
+  ];
+  const normas = ['8900', '8950', '8960'].map((id, i) => ({ ID_CONCEPTO: id, SALIDA_TOTAL: '', ID_TOTAL: String(i + 1) }));
+  const totales = [{ ID_TOTAL: '1', N_TOTAL: 'Haberes' }, { ID_TOTAL: '2', N_TOTAL: 'Licencias' }, { ID_TOTAL: '3', N_TOTAL: 'Retenciones' }];
+  const n = (l, col, v) => mes(l, '2026-11', col, v);
+  const acum = [
+    n('1', 'TOT_LIC', -10),
+    n('2', 'TOT_RET', -50), n('2', 'IMP_IG', -60),
+    n('3', 'TOT_RET', -50),
+    n('4', 'ACU_PRES', -20),
+    n('5', 'ACU_PRES', -20),
+    n('6', 'ACU_PRES', -20), n('6', 'DNT', 2),
+    n('7', 'ACU_DIF', -30),
+  ];
+  const ausentismos = [{ ID_EMPLEADO: '4', FEC_INICIO: '2026-10-20 00:00:00', FEC_FIN: '2026-10-22 00:00:00', ID_TIPO_AUSENTISMO: '1' }];
+  const tablas = { acumulado_largo: acum, conceptos, normas, totales, ausentismos };
+  const r = correr(runM4pNegativos, tablas);
+  const legs = (res) => [...new Set(res.filas.map(x => x.legajo))].sort().join();
+  assert('negativos v3: no marca totales de licencias, retenciones explicadas por la devolución de Ganancias ni presentismo con ausencias',
+    legs(r) === '3,5,6,7', r.filas);
+  assert('negativos v3: la ausencia del mes anterior (tabla de ausentismos) explica el presentismo', !r.filas.some(x => x.legajo === '4'));
+  const aus = correr(runM4pNegativos, tablas, { parametros: { cliente: { ausencias_en_liquidacion: true } } });
+  assert('ausencias_en_liquidacion: los días no trabajados de la liquidación cuentan como ausencia', legs(aus) === '3,5,7' && aus.parametrosCliente.some(x => x.nombre === 'ausencias_en_liquidacion'), aus.filas);
+  const dis = correr(runM4pNegativos, tablas, { parametros: { cliente: { columnas_negativas_por_diseno: ['acu_dif'] } } });
+  assert('columnas_negativas_por_diseno: la columna declarada no se marca (sin distinguir mayúsculas)', legs(dis) === '3,5,6' && dis.parametrosCliente.some(x => x.nombre === 'columnas_negativas_por_diseno'), dis.filas);
+  const sinAus = correr(runM4pNegativos, { ...tablas, ausentismos: undefined });
+  assert('negativos: sin la tabla de ausentismos, sólo mira el egreso y lo dice', sinAus.filas.some(x => x.legajo === '4' && x.obs.includes('no trae ausentismos')), sinAus.filas);
+}
+
+// ── Tablas que sumó el portero (v3): nombres y columnas exactos ──────────────
+
+{
+  const csv = (lineas) => '﻿' + lineas.join('\r\n') + '\r\n';
+  const ARCH = {
+    'netos_base.csv': csv(['legajo;sociedad;fec_pago;fec_imputacion;importe;id_concepto', '6;S1;2026-10-28 00:00:00;2026-10-01 00:00:00;1000.00;9000']),
+    'hist_empresas_base.csv': csv(['ID_SOCIEDAD;ID_EMPLEADO;FEC_ALTA_EMPLEADO;FEC_INICIO;FEC_FIN;ID_EMPRESA', 'S1;6;2020-01-01 00:00:00;2020-01-01 00:00:00;;B']),
+    'sobregiros_historia.csv': csv(['legajo;sociedad;fec_pago;fec_imputacion;tp_pago;tp_imput;tabla;columna;id_concepto;valor', '1;S1;2024-03-28 00:00:00;2024-03-01 00:00:00;1;1;RL;SOB;8508;100.00']),
+    'datos_pago.csv': csv(['ID_EMPLEADO;ID_DATO_PAGO;FEC_INICIO;FEC_FIN;id_banco;NUM_CUENTA;ID_FORMA_PAGO;CBU;FEC_ULT_ACTUALIZAC;ID_USUARIO', '1;1;2020-01-01 00:00:00;;7;123;1;;2026-11-10 09:00:00;ERVITI']),
+    'bancos.csv': csv(['ID_BANCO;N_BANCO', '7;BANCO DE PRUEBA']),
+    'cod_condici.csv': csv(['ID_COD_CONDICI;N_COD_CONDICI', '2;Jubilado']),
+    'formulas_vigentes.csv': csv(['ID_CONCEPTO;LONG_INFO', '6034;SAC sobre acuerdos']),
+    'hist_empresas.csv': csv(['ID_SOCIEDAD;ID_EMPLEADO;FEC_ALTA_EMPLEADO;FEC_INICIO;FEC_FIN;ID_EMPRESA', 'S1;1;2020-01-01 00:00:00;2020-01-01 00:00:00;;A']),
+  };
+  const files = Object.entries(ARCH).map(([name, text]) => ({ name, webkitRelativePath: `PAQUETE/${name}`, text: async () => text }));
+  const carga = await leerCarga(files);
+  assert('portero v3: las tres tablas nuevas se reconocen, como extra', ['netos_base', 'hist_empresas_base', 'sobregiros_historia'].every(t => carga.tablas[t]?.length === 1 && PAQUETE_TABLAS[t].extra),
+    Object.keys(carga.tablas));
+  assert('portero v3: ninguna tabla queda con columnas de menos', Object.keys(carga.faltantesPorTabla).length === 0, carga.faltantesPorTabla);
+  const nb = carga.tablas.netos_base[0], hb = carga.tablas.hist_empresas_base[0], sh = carga.tablas.sobregiros_historia[0];
+  assert('portero v3: netos_base se lee con legajo, sociedad, fechas, importe e id_concepto',
+    nb.legajo === '6' && nb.sociedad === 'S1' && nb.importe === '1000.00' && nb.id_concepto === '9000' && nb.fec_imputacion.startsWith('2026-10-01'), nb);
+  assert('portero v3: hist_empresas_base trae ID_SOCIEDAD y FEC_ALTA_EMPLEADO', hb.ID_SOCIEDAD === 'S1' && hb.ID_EMPRESA === 'B' && hb.FEC_ALTA_EMPLEADO.startsWith('2020'), hb);
+  assert('portero v3: sobregiros_historia acepta el importe como "valor" (se lee como importe)', sh.importe === '100.00' && sh.columna === 'SOB' && sh.id_concepto === '8508', sh);
+  const dpr = carga.tablas.datos_pago[0];
+  assert('portero v3: datos_pago con FEC_ULT_ACTUALIZAC, ID_USUARIO, ID_BANCO (aunque venga en minúscula) y NUM_CUENTA',
+    dpr.FEC_ULT_ACTUALIZAC.startsWith('2026-11-10') && dpr.ID_USUARIO === 'ERVITI' && dpr.ID_BANCO === '7' && dpr.NUM_CUENTA === '123', dpr);
+  assert('portero v3: bancos, cod_condici y formulas_vigentes con sus nombres de columna',
+    carga.tablas.bancos[0].N_BANCO === 'BANCO DE PRUEBA' && carga.tablas.cod_condici[0].N_COD_CONDICI === 'Jubilado' && carga.tablas.formulas_vigentes[0].LONG_INFO === 'SAC sobre acuerdos');
+  assert('portero v3: hist_empresas con ID_SOCIEDAD', carga.tablas.hist_empresas[0].ID_SOCIEDAD === 'S1');
+  const sinImporte = await leerCarga([{ name: 'sobregiros_historia.csv', text: async () => csv(['legajo;fec_pago;columna;monto', '1;2024-03-28 00:00:00;SOB;100']) }]);
+  assert('portero v3: sin importe ni valor, la tabla queda con la columna faltante a la vista',
+    sinImporte.faltantesPorTabla.sobregiros_historia?.join() === 'importe o valor', sinImporte.faltantesPorTabla);
+  const pq = armarPaquete(sinImporte.tablas, {});
+  assert('portero v3: una tabla nueva sin sus columnas no se usa (criterio anterior)', pq.sobregirosHistoria === null);
+}
+{
+  // 01 con corte del portero: el mes anterior en otra empresa sale de netos_base.
+  const acum = [];
+  for (const m of MESES_01) acum.push(mes('1', m, 'IMP_SUELDO', 1000), mes('1', m, 'IMP_NETO', 1000));
+  // 6: en octubre cobró en la empresa B (fuera del corte del portero); en noviembre, en A.
+  acum.push(mes('6', '2026-11', 'IMP_SUELDO', 1000), mes('6', '2026-11', 'IMP_NETO', 1050));
+  const nbase = (l, m, imp, conc, soc = 'S1') => ({ legajo: l, sociedad: soc, fec_pago: `${m}-28 00:00:00`, fec_imputacion: `${m}-01 00:00:00`, importe: String(imp), id_concepto: conc });
+  const netos_base = [
+    nbase('6', '2026-10', 1000, '9000'),
+    nbase('6', '2026-10', 999, '8450'),          // otro concepto: no es el neto de este legajo
+    nbase('6', '2026-10', 777, '9000', 'S9'),    // mismo número en otra sociedad: otra persona
+    nbase('6', '2026-11', 1050, '9000'),         // ya está en el acumulado del corte: no se suma dos veces
+    nbase('1', '2026-10', 1000, '9000'),         // ídem
+  ].map(r => ({ ...r }));
+  const conSoc = acum.map(r => ({ ...r, sociedad: 'S1' }));
+  const hist_empresas = hist(['1', '6']);
+  const hist_empresas_base = [...hist(['1']),
+    { ID_SOCIEDAD: 'S1', ID_EMPLEADO: '6', FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: '2026-10-31 00:00:00', ID_EMPRESA: 'B' },
+    { ID_SOCIEDAD: 'S1', ID_EMPLEADO: '6', FEC_INICIO: '2026-11-01 00:00:00', FEC_FIN: '', ID_EMPRESA: 'A' }];
+  const fases_alta = [faseAlta('1'), faseAlta('6')];
+  const tablas = { ...NETOS_TABLAS, acumulado_largo: conSoc, hist_empresas, fases_alta, netos_base, hist_empresas_base };
+  const r = correr(runM4pNetos, tablas, { empresas: ['A'], empresaExtraccion: 'A' });
+  const f = porLegajo(r);
+  assert('netos_base: el neto del mes anterior cobrado en otra empresa se suma, sólo del 9000, de la misma sociedad y sin duplicar',
+    f['6'] && cerca(f['6'].otraEmpresa, 1000) && cerca(f['6'].varPct, 5) && f['1'] && f['1'].otraEmpresa === null && cerca(f['1'].varPct, 0), { f6: f['6'], f1: f['1'] });
+  assert('netos_base: la nota dice que el mes anterior se busca en toda la base', r.notas.some(n => n.includes('netos_base') && n.includes('todas las empresas')), r.notas);
+  const sinTabla = correr(runM4pNetos, { ...tablas, netos_base: undefined }, { empresas: ['A'], empresaExtraccion: 'A' });
+  assert('netos_base: sin la tabla, como hoy: el mes anterior sólo en esa empresa, y lo dice',
+    !porLegajo(sinTabla)['6']?.otraEmpresa && sinTabla.notas.some(n => n.includes('no trae netos_base')), sinTabla.notas);
+  const con8450 = correr(runM4pNetos, { ...tablas, acumulado_largo: [...conSoc, mes('6', '2026-11', 'IMP_NETO2', 1050, { sociedad: 'S1' })] },
+    { empresas: ['A'], empresaExtraccion: 'A', parametros: { empresas: { A: { neto_por_concepto: 8450 } } } });
+  assert('netos_base: con neto_por_concepto, toma las filas de ese concepto', cerca(porLegajo(con8450)['6']?.otraEmpresa, 999), porLegajo(con8450)['6']);
+}
+{
+  // 07 con corte del portero: historia de toda la base y pagos fuera del corte.
+  const acum = [
+    mes('1', '2026-10', 'IMP_NETO', 1000), mes('1', '2026-11', 'IMP_NETO', 1000),
+    mes('2', '2026-10', 'IMP_NETO', 1000),
+    mes('3', '2026-11', 'IMP_NETO', 1000),
+  ];
+  // El pago del 03/11 a 2, imputado a octubre, el portero lo dejó afuera (el 03/11 ya estaba en B).
+  const netos_base = [{ legajo: '2', sociedad: '', fec_pago: '2026-11-03 00:00:00', fec_imputacion: '2026-10-01 00:00:00', importe: '300', id_concepto: '9000' }];
+  const hist_empresas = [...hist(['1', '3']), { ID_EMPLEADO: '2', FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: '2026-10-31 00:00:00', ID_EMPRESA: 'A' }];
+  const hist_empresas_base = [...hist(['1', '3']).map(h => ({ ...h, ID_SOCIEDAD: 'S1' })),
+    { ID_SOCIEDAD: 'S1', ID_EMPLEADO: '2', FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: '2026-10-31 00:00:00', ID_EMPRESA: 'A' },
+    { ID_SOCIEDAD: 'S1', ID_EMPLEADO: '2', FEC_INICIO: '2026-11-01 00:00:00', FEC_FIN: '', ID_EMPRESA: 'B' }];
+  const fases_alta = [faseAlta('1'), faseAlta('2'), faseAlta('3', '2026-10-30')];
+  const tablas = { acumulado_largo: acum, hist_empresas, fases_alta, netos_base, hist_empresas_base };
+  const r = correr(runM4pDotacion, tablas, { empresas: ['A'], empresaExtraccion: 'A' });
+  assert('hist_empresas_base: con corte del portero, la empresa es la del último día del mes de imputación (el pago de octubre hecho en noviembre cuenta en A)',
+    r.cuenta.actual === 3 && r.notas.some(n => n.includes('hist_empresas_base') && n.includes('último día del mes de imputación')), { cuenta: r.cuenta, notas: r.notas });
+  assert('hist_empresas_base: trae ID_SOCIEDAD, así que no avisa que falta', !r.notas.some(n => n.includes('no trae la sociedad')), r.notas);
+  const sinScript = correr(runM4pDotacion, { ...tablas, empresaExtraccion: undefined }, { empresaExtraccion: 'A' });
+  assert('hist_empresas_base: sin empresas marcadas, toma la del corte del portero', sinScript.cuenta.actual === 3, sinScript.cuenta);
+  const sinTabla = correr(runM4pDotacion, { ...tablas, hist_empresas_base: undefined }, { empresas: ['A'], empresaExtraccion: 'A' });
+  assert('hist_empresas_base: sin la tabla, criterio anterior y lo dice', sinTabla.cuenta.actual === 2 && sinTabla.notas.some(n => n.includes('hist_empresas_base') && n.includes('criterio anterior')), sinTabla.notas);
+}
+{
+  // 04 con la historia completa: el sobregiro que cierra un recupero de más está antes de los 14 meses.
+  const conceptos = [
+    { ID_CONCEPTO: '8508', NOMBRE_LARGO: 'AJUSTE NETO NEGATIVO', N_ACUMULADO: 'SOB' },
+    { ID_CONCEPTO: '8505', NOMBRE_LARGO: 'RECUPERO NETO NEGATIVO', N_ACUMULADO: 'REC' },
+    { ID_CONCEPTO: '9000', NOMBRE_LARGO: 'LIQUIDO', N_ACUMULADO: 'IMP_NETO' },
+  ];
+  const acum = [];
+  for (const l of ['1', '2']) for (const m of ['2025-12', '2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11']) acum.push(mes(l, m, 'IMP_NETO', 1000));
+  acum.push(mes('1', '2026-06', 'REC', 200), mes('2', '2026-06', 'REC', 200));
+  const sh = (l, m, col, v, extra = {}) => ({ legajo: l, sociedad: 'S1', fec_pago: `${m}-28 00:00:00`, fec_imputacion: `${m}-01 00:00:00`, columna: col, id_concepto: col === 'SOB' ? '8508' : '8505', importe: String(v), ...extra });
+  const sobregiros_historia = [
+    sh('1', '2024-06', 'SOB', 200),                // 1: sobregiro de hace dos años, recuperado en junio: plazo largo
+    sh('1', '2026-06', 'REC', 200),
+    sh('2', '2026-06', 'REC', 200),                // 2: no hay sobregiro en toda la historia
+    sh('2', '2024-06', 'SOB', 200, { sociedad: 'S9' }),   // mismo número en otra sociedad: otra persona
+  ];
+  const conSoc = acum.map(r => ({ ...r, sociedad: 'S1' }));
+  const rl_columnas = ['SOB', 'REC', 'IMP_NETO'].map(columna => ({ tabla: 'RL', columna }));
+  const tablas = { acumulado_largo: conSoc, conceptos, sobregiros_historia, rl_columnas };
+  const r = correr(runM4pSobregiros, tablas);
+  const f = porLegajo(r);
+  assert('sobregiros_historia: busca el sobregiro que cierra el recupero de más en toda la historia, sin límite de 14 meses',
+    f['1']?.obs.includes('lo cierra un sobregiro de 2024-06') && f['1'].obs.includes('más de 12'), f['1']);
+  assert('sobregiros_historia: un sobregiro de otra sociedad con el mismo número no lo explica', f['2']?.obs.includes('la historia completa'), f['2']);
+  assert('sobregiros_historia: la nota dice de dónde sale la historia', r.notas.some(n => n.includes('sobregiros_historia')), r.notas);
+  const sinTabla = correr(runM4pSobregiros, { ...tablas, sobregiros_historia: undefined });
+  assert('sobregiros_historia: sin la tabla, como hoy: sólo lo que trae el acumulado, y lo dice',
+    porLegajo(sinTabla)['1']?.obs.includes('no hay sobregiro anterior') && sinTabla.notas.some(n => n.includes('no trae sobregiros_historia')), sinTabla.notas);
+}
+
+// ── Correcciones de la auditoría del port ────────────────────────────────────
+
+{
+  // 1. Los parámetros por empresa se resuelven por la empresa de CADA legajo,
+  //    aunque en la pantalla no haya ninguna empresa marcada.
+  const { readFileSync } = await import('node:fs');
+  const seed = JSON.parse(readFileSync('./hya-controles-config.seed.json', 'utf8'));
+  const cfgDe = (code) => seed.controlConfigs.find(c => c.clientCode === code && c.controlId === PARAMETROS_CONFIG_ID).params;
+
+  const conceptos = [{ ID_CONCEPTO: '9000', NOMBRE_LARGO: 'LIQUIDO', N_ACUMULADO: 'IMP_NETO' }];
+  const formas_pago = [{ ID_FORMA_PAGO: '1', N_FORMA_PAGO: 'Transferencia bancaria' }];
+  const dp = (l) => ({ ID_EMPLEADO: l, ID_DATO_PAGO: '1', FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: '', ID_BANCO: '7', ID_FORMA_PAGO: '1', CBU: '', NUM_CUENTA: '', FEC_ULT_ACTUALIZAC: '2020-01-01 00:00:00' });
+  const tablas = {
+    acumulado_largo: ['1', '2'].map(l => mes(l, '2026-11', 'IMP_NETO', 1000)), conceptos, formas_pago,
+    datos_pago: [dp('1'), dp('2')], fases_alta: [faseAlta('1'), faseAlta('2')],
+    hist_empresas: [...hist(['1'], 'TF'), ...hist(['2'], 'BA')],
+  };
+  const de = (res, l) => res.filas.filter(x => x.legajo === l);
+  for (const [txt, empresas] of [['sin empresas marcadas', []], ['con BA y TF marcadas juntas', ['BA', 'TF']]]) {
+    const r = correr(runM4pBancarios, tablas, { parametros: cfgDe('CARRIER'), empresas });
+    assert(`auditoría 1 (CARRIER, ${txt}): acredita_por_cuil de TF se aplica al legajo de TF y no al de BA`,
+      de(r, '1').some(x => x.sugerencia === 'explicado' && x.especifico && x.obs.includes('CUIL'))
+      && de(r, '2').some(x => x.sugerencia === 'real' && !x.especifico), r.filas);
+    const pc = r.parametrosCliente.find(x => x.nombre === 'acredita_por_cuil');
+    assert(`auditoría 1 (CARRIER, ${txt}): "específico del cliente" dice a qué empresa aplica`,
+      pc && pc.origen === 'empresa TF' && pc.empresas.join() === 'TF'
+      && summarizeM4pAportes(r).insights.some(i => i.label.includes('acredita_por_cuil') && i.label.includes('empresa TF')), r.parametrosCliente);
+  }
+  const pq = armarPaquete(tablas, { parametros: cfgDe('CARRIER') });
+  const niveles = pq.parametrosPorNivel();
+  assert('auditoría 1: sin empresas marcadas, la pantalla lista los parámetros de cada empresa (no "todos como la norma")',
+    niveles.some(d => d.nombre === 'cbu_en_numero_de_cuenta' && d.origen === 'empresa BA')
+    && niveles.some(d => d.nombre === 'acredita_por_cuil' && d.origen === 'empresa TF'), niveles);
+  assert('auditoría 1: paramsDe resuelve norma → cliente → empresa del legajo',
+    pq.param('acredita_por_cuil', '1', '2026-11') === true && pq.param('acredita_por_cuil', '2', '2026-11') === false
+    && pq.param('cbu_en_numero_de_cuenta', '2', '2026-11') === true && pq.param('acredita_por_cuil') === false);
+
+  // GSMA sin GS marcada: el 17 mide el 8450 en los legajos de GS y el 9000 en los demás.
+  const conceptos17 = [
+    { ID_CONCEPTO: '9000', NOMBRE_LARGO: 'LIQUIDO', N_ACUMULADO: 'IMP_NETO' },
+    { ID_CONCEPTO: '8450', NOMBRE_LARGO: 'NETO A PAGAR', N_ACUMULADO: 'IMP_NETO2' },
+    { ID_CONCEPTO: '1000', NOMBRE_LARGO: 'SUELDO BASICO', N_ACUMULADO: 'IMP_SUELDO' },
+    { ID_CONCEPTO: '8900', NOMBRE_LARGO: 'TOTAL HABERES', N_ACUMULADO: 'IMP_SUELDO' },
+  ];
+  const t17 = {
+    conceptos: conceptos17, totales: [{ ID_TOTAL: '1', N_TOTAL: 'Haberes' }],
+    normas: [{ ID_CONCEPTO: '1000', SALIDA_TOTAL: '10', ID_TOTAL: '' }, { ID_CONCEPTO: '8900', SALIDA_TOTAL: '', ID_TOTAL: '1' }],
+    acumulado_largo: [
+      mes('1', '2026-11', 'IMP_SUELDO', 1000), mes('1', '2026-11', 'IMP_NETO2', -10), mes('1', '2026-11', 'IMP_NETO', 500),   // GS
+      mes('2', '2026-11', 'IMP_SUELDO', 1000), mes('2', '2026-11', 'IMP_NETO', -10), mes('2', '2026-11', 'IMP_NETO2', 500),   // otra empresa
+      mes('3', '2026-11', 'IMP_SUELDO', 1000), mes('3', '2026-11', 'IMP_NETO', 500), mes('3', '2026-11', 'IMP_NETO2', -10),   // otra empresa
+    ],
+    hist_empresas: [...hist(['1'], 'GS'), ...hist(['2', '3'], 'MA')],
+  };
+  const r17 = correr(runM4pNetosImposibles, t17, { parametros: cfgDe('GSMA') });
+  const marcados = r17.filas.filter(x => x.alerta).map(x => x.legajo).sort().join();
+  assert('auditoría 1 (GSMA sin GS marcada): el 17 mide el 8450 en GS y el 9000 en las otras empresas',
+    marcados === '1,2' && r17.filas.find(x => x.legajo === '1').especifico && !r17.filas.find(x => x.legajo === '2').especifico, r17.filas);
+  assert('auditoría 1 (GSMA): neto_por_concepto sale como específico de la empresa GS',
+    r17.parametrosCliente.some(x => x.nombre === 'neto_por_concepto' && x.origen === 'empresa GS' && x.empresas.join() === 'GS'), r17.parametrosCliente);
+}
+{
+  // 2. cuenta_sueldo_excepciones (legajos) no viaja en el seed exportado.
+  const params = {
+    cliente: { cuenta_sueldo_por_numero: true, cuenta_sueldo_excepciones: ['5', '6'] },
+    empresas: { BA: { cuenta_sueldo_excepciones: ['7'], acredita_por_cuil: true } },
+    motivos: { cuenta_sueldo_excepciones: 'cuenta de otro banco' },
+  };
+  const limpio = parametrosParaSeed(params);
+  assert('auditoría 2: parametrosParaSeed saca las excepciones de la capa del cliente y de cada empresa, y deja el resto',
+    !JSON.stringify(limpio).includes('"cuenta_sueldo_excepciones":[') && limpio.cliente.cuenta_sueldo_por_numero === true
+    && limpio.empresas.BA.acredita_por_cuil === true && limpio.motivos.cuenta_sueldo_excepciones === 'cuenta de otro banco', limpio);
+  assert('auditoría 2: no toca la config guardada en el navegador', params.cliente.cuenta_sueldo_excepciones.length === 2 && params.empresas.BA.cuenta_sueldo_excepciones[0] === '7');
+  assert('auditoría 2: el editor lo dice junto al parámetro', /navegador/.test(PARAM_DEFS.cuenta_sueldo_excepciones.soloLocal || ''));
+
+  // De punta a punta: se guarda en el navegador, se exporta el seed, se vuelve a importar.
+  const { createClient, saveControlConfig, getControlConfig } = await import('./js/db.js');
+  const { buildSeedExport } = await import('./js/seed/exportSeed.js');
+  const { applySeed } = await import('./js/seed/importSeed.js');
+  await createClient('Cliente de prueba', '', { code: 'PRUEBA', sourceSystem: 'meta4' });
+  await saveControlConfig('PRUEBA', PARAMETROS_CONFIG_ID, { status: 'activo', params });
+  const seedExp = await buildSeedExport('Erviti');
+  const cc = seedExp.controlConfigs.find(c => c.clientCode === 'PRUEBA' && c.controlId === PARAMETROS_CONFIG_ID);
+  assert('auditoría 2: el seed exportado lleva los parámetros sin las excepciones',
+    cc && cc.params.cliente.cuenta_sueldo_por_numero === true && !JSON.stringify(cc.params).includes('"cuenta_sueldo_excepciones":['), cc);
+  const local = await getControlConfig('PRUEBA', PARAMETROS_CONFIG_ID);
+  assert('auditoría 2: en el navegador de quien las cargó siguen estando', local.params.cliente.cuenta_sueldo_excepciones.join() === '5,6');
+  const res = await applySeed(seedExp);
+  assert('auditoría 2: reimportar ese seed no las pisa ni lo marca como ajuste local distinto',
+    !res.configOverrides.some(o => o.clientCode === 'PRUEBA') && (await getControlConfig('PRUEBA', PARAMETROS_CONFIG_ID)).params.cliente.cuenta_sueldo_excepciones.join() === '5,6', res.configOverrides);
+}
+{
+  // 3. 02 con el tope de una sociedad vacío: esa sociedad no se controla (nunca tope 0).
+  const apS = (l, soc, col, v) => mes(l, '2026-11', col, v, { sociedad: soc });
+  const apoS = (l, soc, rem, jub, ley, os) => [apS(l, soc, 'TOT_CAP', rem), apS(l, soc, 'AP_JUB', jub), apS(l, soc, 'AP_LEY', ley), apS(l, soc, 'AP_OS', os)];
+  const tope = (soc, valor) => ({ ID_SOCIEDAD: soc, ID_CONCEPTO: '606', NOMBRE_LARGO: 'TOPE APORTES', FEC_INICIO: '2026-09-01 00:00:00', FEC_FIN: '', VALOR: valor });
+  const base = { ...AP_TABLAS, fases_alta: [faseAlta('1'), faseAlta('2'), faseAlta('3')],
+    acumulado_largo: [...apoS('1', 'S1', 1000, 110, 30, 30), ...apoS('2', 'S1', 1000, 110, 30, 30), ...apoS('3', 'S2', 1000, 110, 30, 30)] };
+  const mixto = correr(runM4pAportes, { ...base, val_sociedad: [tope('S1', ''), tope('S2', '2000')] });
+  assert('auditoría 3: con el VALOR del tope vacío, los legajos de esa sociedad no se marcan como reales',
+    !mixto.error && !mixto.filas.some(x => ['1', '2'].includes(x.legajo) && x.alerta) && mixto.conteos.evaluados === 1 && mixto.sinControlar === 2, mixto);
+  assert('auditoría 3: la nota dice qué sociedad no corrió y por qué',
+    mixto.notas.some(n => n.includes('No corrió para la sociedad S1') && n.includes('vacío')), mixto.notas);
+  assert('auditoría 3: con legajos sin controlar el semáforo no sale verde', summarizeM4pAportes(mixto).semaforoFloor === 'warn');
+  const todos = correr(runM4pAportes, { ...base, val_sociedad: [tope('S1', ''), tope('S2', '  ')] });
+  assert('auditoría 3: si ninguna sociedad tiene tope, el 02 no corre y lo dice (no 0)', todos.error?.includes('vacío'), todos);
+}
+{
+  // 4. 06 sin las columnas ID_BANCO / NUM_CUENTA en datos_pago.
+  const conceptos = [{ ID_CONCEPTO: '9000', NOMBRE_LARGO: 'LIQUIDO', N_ACUMULADO: 'IMP_NETO' }];
+  const formas_pago = [{ ID_FORMA_PAGO: '1', N_FORMA_PAGO: 'Transferencia bancaria' }];
+  const CBU = armarCbu('0070003', '0000000000001');
+  const datos_pago = [{ ID_EMPLEADO: '1', ID_DATO_PAGO: '1', FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: '', ID_FORMA_PAGO: '1', CBU, FEC_ULT_ACTUALIZAC: '2020-01-01 00:00:00' }];
+  const tablas = { acumulado_largo: [mes('1', '2026-11', 'IMP_NETO', 1000)], conceptos, formas_pago, datos_pago, fases_alta: [faseAlta('1')] };
+  const r = correr(runM4pBancarios, tablas, { parametros: { cliente: { banco_maestro_es_pagador: true } } });
+  assert('auditoría 4: sin ID_BANCO, una transferencia con CBU válido no sale "sin banco en el maestro"',
+    !r.filas.some(x => x.alerta && !x.cambio), r.filas);
+  assert('auditoría 4: sin ID_BANCO lo dice en las notas (ni se cruza el banco con el CBU)',
+    r.notas.some(n => n.includes('ID_BANCO') && n.includes('no se controla')), r.notas);
+  assert('auditoría 4: sin NUM_CUENTA lo dice en las notas', r.notas.some(n => n.includes('NUM_CUENTA')), r.notas);
+  const conBanco = correr(runM4pBancarios, { ...tablas, datos_pago: datos_pago.map(x => ({ ...x, ID_BANCO: '' })) });
+  assert('auditoría 4: con la columna ID_BANCO y vacía, sí se marca', conBanco.filas.some(x => x.alerta && x.obs.includes('sin banco en el maestro')), conBanco.filas);
+}
+{
+  // 5. El texto de "no hay nada que medir" se escapa (puede traer el nombre de un concepto del cliente).
+  const prevDoc = globalThis.document;
+  globalThis.document = { ...prevDoc, createElement: () => ({ className: '', innerHTML: '' }) };
+  const hijos = [];
+  const container = { innerHTML: '', appendChild: (el) => hijos.push(el) };
+  renderM4pSobregirosResults({ controlId: 'm4p_sobregiros', period: '2026-11', sinDato: 'el cliente no tiene conceptos de sobregiro (<img src=x onerror=alert(1)>)', conteos: { evaluados: 0, alertas: 0 }, filas: [] }, container);
+  globalThis.document = prevDoc;
+  const html = hijos.map(h => h.innerHTML).join('');
+  assert('auditoría 5: sinDato se escapa antes de ir al HTML', html.includes('&lt;img') && !html.includes('<img'), html);
+}
+
+// ── Semáforo con techo (16 avisa sin frenar) ─────────────────────────────────
+
+{
+  const base = { status: 'warning', unit: 'legajo', unitsTotal: 10, unitsWithDiff: 8 };
+  assert('semáforo: 8 de 10 sin techo es rojo', semaforoTierOf(base) === 'error');
+  assert('semáforo: con techo de aviso queda amarillo', semaforoTierOf({ ...base, semaforoCeiling: 'warn' }) === 'warn');
+  assert('semáforo: el techo no tapa un control que no corrió', semaforoTierOf({ ...base, status: 'error', semaforoCeiling: 'warn' }) === 'error');
+  assert('semáforo: el techo no pinta de amarillo lo que está bien', semaforoTierOf({ ...base, unitsWithDiff: 0, semaforoCeiling: 'warn' }) === 'ok');
+}
+
+console.log(`\n${ok} ✓  ${fail} ✗`);
+if (fail > 0) process.exit(1);

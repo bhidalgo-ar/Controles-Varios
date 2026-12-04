@@ -1,5 +1,6 @@
 // meta4PaqueteControl.test.js — Lector del paquete de Meta4 y los controles 01,
-// 04, 05, 06, 07, 16, 17 y 18 que corren sobre él (specs/importador-paquete-meta4.md).
+// 02, 04, 05, 06, 07, 16, 17 y 18 que corren sobre él, con la lógica de la v3 del
+// script y los parámetros por cliente (specs/importador-paquete-meta4.md §12).
 // Correr desde la raíz del proyecto:
 //   node --input-type=module < tests/meta4PaqueteControl.test.js
 //
@@ -19,6 +20,7 @@ const {
   runM4pSobregiros, runM4pVencimientos, runM4pNetosImposibles, runM4pNegativos, summarizeM4pVencimientos,
 } = await import('./js/controls/meta4Paquete.js');
 const { leerCarga, clienteCoincide } = await import('./js/parsers/meta4PaqueteParser.js');
+const { semaforoTierOf } = await import('./js/controls/semaforo.js');
 
 let ok = 0, fail = 0;
 function assert(desc, val, detalle) {
@@ -149,11 +151,11 @@ function armarCbu(bloque1, bloque2) {
 const CBU_OK = armarCbu('0000003', '0000000000001');
 const CBU_MAL = CBU_OK.slice(0, 21) + String((Number(CBU_OK[21]) + 1) % 10);
 ARCHIVOS['datos_pago.csv'] = csv([
-  'ID_EMPLEADO;ID_DATO_PAGO;FEC_INICIO;FEC_FIN;ID_FORMA_PAGO;CBU',
-  `1;1;2020-01-01 00:00:00;;1;${CBU_OK}`,
-  `2;1;2020-01-01 00:00:00;;1;${CBU_MAL}`,
+  'ID_EMPLEADO;ID_DATO_PAGO;FEC_INICIO;FEC_FIN;ID_BANCO;ID_FORMA_PAGO;CBU',
+  `1;1;2020-01-01 00:00:00;;7;1;${CBU_OK}`,
+  `2;1;2020-01-01 00:00:00;;7;1;${CBU_MAL}`,
   // 3 no tiene dato de pago.
-  `4;1;2020-01-01 00:00:00;;0;`,
+  `4;1;2020-01-01 00:00:00;;7;0;`,
 ]);
 
 assert('cbuValido: el armado pasa', cbuValido(CBU_OK));
@@ -325,15 +327,23 @@ const HISTORIA = ['2026-07', '2026-08', '2026-09'].map(m => ({ legajo: '9', fec_
   filas.push(a('7', '2026-11', 'IMP_PREMIO', '600'), a('7', '2026-11', 'IMP_NETO', '1600'));       // +60 % por un premio nuevo
   filas.push(a('8', '2026-11', 'IMP_ANTIC', '400'), a('8', '2026-11', 'IMP_NETO', '1400'));        // +40 % por un anticipo
   filas.push(a('10', '2026-10', 'IMP_NETO', '1000'), a('10', '2026-11', 'IMP_NETO', '1000'),       // neto igual...
-    a('10', '2026-10', 'IMP_DTOANT', '-300'));                                                     // ...pero en octubre devolvió un anticipo
+    a('10', '2026-10', 'IMP_DTOANT', '-300'));                                                     // ...y en octubre se le descontó un anticipo que no cobró
+  filas.push(a('11', '2026-10', 'IMP_NETO', '1000'), a('11', '2026-11', 'IMP_NETO', '1000'),       // neto igual...
+    a('11', '2026-11', 'IMP_DTOANT', '-300'));                                                     // ...y en noviembre se le descuenta un anticipo sin pagar
+  filas.push(a('12', '2026-09', 'IMP_ANTIC', '300'), a('12', '2026-10', 'IMP_NETO', '1000'),       // cobró el anticipo en septiembre
+    a('12', '2026-11', 'IMP_NETO', '700'), a('12', '2026-11', 'IMP_DTOANT', '-300'));              // y se le descuenta en noviembre
   const tablas = { ...carga.tablas, acumulado_largo: filas };
   const r = runM4pNetos([], [], { paquete: armarPaquete(tablas, {}), period: PERIODO, carga: { ...carga, tablas } });
   const f = Object.fromEntries(r.filas.map(x => [x.legajo, x]));
   assert('netos: el premio nuevo se saca como no habitual', f['7'] && cerca(f['7'].habAct, 1000) && f['7'].cualesAct.includes('IMP_PREMIO'), f['7']);
   assert('netos: ...el neto varía 60 % pero el habitual 0 %: marcado y explicado', f['7']?.alerta && cerca(f['7'].varPct, 60) && f['7'].varHabPct === 0 && f['7'].sugerencia === 'explicado');
   assert('netos: el anticipo pagado se saca de los dos lados', f['8'] && cerca(f['8'].habAct, 1000) && f['8'].sugerencia === 'explicado', f['8']);
-  assert('netos: el anticipo descontado se devuelve: con el neto igual, el habitual de octubre sube y se marca',
-    f['10'] && f['10'].varPct === 0 && cerca(f['10'].habAnt, 1300) && f['10'].alerta && f['10'].sugerencia === null, f['10']);
+  assert('netos v3: el descuento de un anticipo que no se pagó no se neutraliza (el habitual de octubre queda en el neto)',
+    f['10'] && f['10'].varPct === 0 && cerca(f['10'].habAnt, 1000) && !f['10'].alerta, f['10']);
+  assert('netos v3: anticipo descontado sin pagar en el mes: se marca siempre, como probablemente real, aunque el neto no varíe',
+    f['11']?.alerta && f['11'].varPct === 0 && f['11'].sugerencia === 'real' && cerca(f['11'].anticipoSinPagar, 300) && f['11'].obs.includes('sin anticipo pagado'), f['11']);
+  assert('netos v3: el anticipo pagado en un mes anterior y no descontado cubre el descuento del mes: el neto baja 30 %, el habitual no',
+    f['12']?.alerta && f['12'].anticipoSinPagar === null && cerca(f['12'].habAct, 1000) && f['12'].varHabPct === 0 && f['12'].sugerencia === 'explicado', f['12']);
   const sinTotal = { ...tablas, totales: [{ ID_TOTAL: '2', N_TOTAL: 'Descuentos' }] };
   const r2 = runM4pNetos([], [], { paquete: armarPaquete(sinTotal, {}), period: PERIODO, carga: { ...carga, tablas: sinTotal } });
   assert('netos: sin un total "Haberes" no corre y lo dice', r2.error?.includes('Haberes'));
@@ -380,7 +390,7 @@ const fila = (legajo, pago, imput, columna, valor) => ({ legajo, fec_pago: `${pa
 const correr = (fn, tablas, period = '2026-11', opts = {}) => fn([], [], { paquete: armarPaquete(tablas, opts), period, carga: { tablas } });
 
 {
-  // 04 Sobregiros: 13 meses contando el controlado, de 2025-11 a 2026-11.
+  // 04 Sobregiros (v3): 12 meses contando el controlado, de 2025-12 a 2026-11.
   const conceptos = [
     { ID_CONCEPTO: '8508', NOMBRE_LARGO: 'AJUSTE NEGATIVO', N_ACUMULADO: 'SOBREG' },
     { ID_CONCEPTO: '8505', NOMBRE_LARGO: 'RECUPERO AJUSTE NEGATIVO', N_ACUMULADO: 'RECUP' },
@@ -396,7 +406,7 @@ const correr = (fn, tablas, period = '2026-11', opts = {}) => fn([], [], { paque
   const r = correr(runM4pSobregiros, tablas);
   const f = Object.fromEntries(r.filas.map(x => [x.legajo, x]));
   assert('sobregiros: recuperado entero no se marca', !f['1'], r.filas);
-  assert('sobregiros: el recupero de antes de los 13 meses no cuenta', f['2']?.saldo === 50, f['2']);
+  assert('sobregiros: el recupero de antes de los 12 meses no cuenta', f['2']?.saldo === 50, f['2']);
   assert('sobregiros: recuperado de más sale a favor del empleado', f['3']?.saldo === -30 && f['3'].obs.includes('empleado'), f['3']);
   assert('sobregiros: cuenta los legajos con movimiento', r.conteos.evaluados === 3 && r.conteos.alertas === 2, r.conteos);
 
@@ -407,11 +417,11 @@ const correr = (fn, tablas, period = '2026-11', opts = {}) => fn([], [], { paque
   const r3 = correr(runM4pSobregiros, { acumulado_largo: acum, conceptos: sinRecupero });
   assert('sobregiros: con movimiento y uno solo de los dos conceptos, no corre y lo dice', r3.error?.includes('8505'), r3);
   const r4 = correr(runM4pSobregiros, { acumulado_largo: acum.filter(x => !x.fec_pago.startsWith('2025-1')), conceptos });
-  assert('sobregiros: sin los 13 meses en el paquete, no corre', r4.error?.includes('necesita 13 meses'), r4.error);
+  assert('sobregiros: sin los 12 meses en el paquete, no corre', r4.error?.includes('necesita 12 meses'), r4.error);
 }
 {
-  // 16 Vencimientos, noviembre 2026.
-  const legs = ['1', '2', '3', '4', '5', '6', '7'];
+  // 16 Vencimientos (v3), noviembre 2026: sólo lo que vence este mes o el próximo.
+  const legs = ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12', '13', '14'];
   const acum = legs.map(l => fila(l, '2026-11-28', '2026-11-01', 'IMP_NETO', 1000));
   const contrato = (id, ini, finC, finP) => ({ ID_EMPLEADO: id, FEC_INI_CONTRATO: ini, FEC_FIN_CONTRATO: finC, FEC_FIN_PER_PRUEBA: finP });
   const hist_contratos = [
@@ -419,46 +429,65 @@ const correr = (fn, tablas, period = '2026-11', opts = {}) => fn([], [], { paque
     contrato('2', '2026-04-10 00:00:00', '', '2026-07-10 00:00:00'),
     contrato('3', '2026-05-20 00:00:00', '', '2026-11-20 00:00:00'),
     contrato('5', '2026-05-05 00:00:00', '', '2026-11-05 00:00:00'),
-    contrato('7', '2024-01-01 00:00:00', '2025-01-01 00:00:00', ''),
+    contrato('7', '2024-01-01 00:00:00', '2026-11-10 00:00:00', ''),
     contrato('7', '2025-02-01 00:00:00', '', '2025-05-01 00:00:00'),
+    contrato('8', '2026-06-01 00:00:00', '2026-12-10 00:00:00', ''),
+    contrato('9', '2026-01-01 00:00:00', '2026-12-31 00:00:00', ''),
+    contrato('12', '2026-01-01 00:00:00', '2026-11-20 00:00:00', ''),
+    contrato('14', '2026-05-31 00:00:00', '2027-05-31 00:00:00', ''),
   ];
+  const fase = (id, alta, baja = '') => ({ ID_EMPLEADO: id, FEC_ALTA_EMPLEADO: alta, FEC_BAJA: baja });
   const fases_alta = [
-    { ID_EMPLEADO: '4', FEC_ALTA_EMPLEADO: '2026-05-31 00:00:00', FEC_BAJA: '' },
-    { ID_EMPLEADO: '6', FEC_ALTA_EMPLEADO: '2026-01-10 00:00:00', FEC_BAJA: '' },
+    fase('4', '2026-05-31 00:00:00'), fase('6', '2026-01-10 00:00:00'),
+    fase('9', '2026-01-01 00:00:00', '2026-12-31 00:00:00'),          // baja ya cargada, el mismo día que el fin de contrato
+    fase('10', '2026-02-01 00:00:00'), fase('11', '2026-03-01 00:00:00'),
+    fase('12', '2026-01-01 00:00:00', '2026-11-20 00:00:00'),         // egreso del mes
+    fase('13', '2026-09-01 00:00:00'), fase('14', '2026-05-31 00:00:00'),
   ];
+  const tp = (id, ini, mod) => ({ ID_EMPLEADO: id, FEC_INICIO: ini, FEC_FIN: '', ID_MOD_CONTRAT: mod });
   const hist_tp_empl = [
-    { ID_EMPLEADO: '5', FEC_INICIO: '2026-05-05 00:00:00', FEC_FIN: '', ID_MOD_CONTRAT: '27' },
-    { ID_EMPLEADO: '3', FEC_INICIO: '2026-05-20 00:00:00', FEC_FIN: '', ID_MOD_CONTRAT: '8' },
+    tp('5', '2026-05-05 00:00:00', '27'), tp('3', '2026-05-20 00:00:00', '8'),
+    tp('10', '2026-02-01 00:00:00', '14'), tp('11', '2026-03-01 00:00:00', '30'),
+    tp('13', '2026-09-01 00:00:00', '30'), tp('14', '2026-05-31 00:00:00', '14'),
   ];
-  const mod_contrat = [{ ID_MOD_CONTRAT: '27', N_MOD_CONTRAT: 'Pasantías Ley 26427' }, { ID_MOD_CONTRAT: '8', N_MOD_CONTRAT: 'Tiempo indeterminado' }];
+  const mod_contrat = [{ ID_MOD_CONTRAT: '27', N_MOD_CONTRAT: 'Pasantías Ley 26427' }, { ID_MOD_CONTRAT: '8', N_MOD_CONTRAT: 'Tiempo indeterminado' },
+    { ID_MOD_CONTRAT: '14', N_MOD_CONTRAT: 'A plazo fijo' }, { ID_MOD_CONTRAT: '30', N_MOD_CONTRAT: 'Período de prueba' }];
   const tablas = { acumulado_largo: acum, hist_contratos, fases_alta, hist_tp_empl, mod_contrat };
   const r = correr(runM4pVencimientos, tablas);
   const de = (l) => r.filas.filter(x => x.legajo === l);
-  assert('vencimientos: fin de contrato dentro del mes es alerta', de('1').some(x => x.caso === 'Fin de contrato' && x.alerta), de('1'));
-  assert('vencimientos: la prueba vencida antes del mes y cargada es aviso, no alerta', de('2').length === 1 && de('2')[0].aviso && !de('2')[0].alerta, de('2'));
-  assert('vencimientos: la prueba que termina en el mes es alerta', de('3').some(x => x.alerta), de('3'));
-  assert('vencimientos: sin fecha cargada, alta + 6 meses (con el día recortado al 30) cae en el mes', de('4')[0]?.fecha === '2026-11-30' && de('4')[0].alerta, de('4'));
-  assert('vencimientos: al pasante no se le mira la prueba', de('5').length === 0, de('5'));
+  assert('vencimientos: fin de contrato dentro del mes se avisa', de('1').some(x => x.caso === 'Fin de contrato'), de('1'));
+  assert('vencimientos v3: fin de contrato del mes próximo también se avisa', de('8').length === 1 && de('8')[0].fecha === '2026-12-10', de('8'));
+  assert('vencimientos v3: la prueba vencida antes del mes y cargada ya no se avisa', de('2').length === 0, de('2'));
+  assert('vencimientos: la prueba que termina en el mes se avisa', de('3').length === 1, de('3'));
+  assert('vencimientos: sin fecha cargada, alta + 6 meses (con el día recortado al 30) cae en el mes', de('4')[0]?.fecha === '2026-11-30', de('4'));
+  assert('vencimientos: al pasante no se lo mira', de('5').length === 0, de('5'));
   assert('vencimientos: alta + 6 meses fuera de este mes y el próximo no se marca', de('6').length === 0, de('6'));
-  assert('vencimientos: sólo cuenta el último contrato', de('7').length === 1 && de('7')[0].aviso, de('7'));
-  assert('vencimientos: el aviso no suma al conteo del semáforo', r.conteos.alertas === 3 && r.conteos.avisos === 3, r.conteos);
+  assert('vencimientos: sólo cuenta el último contrato', de('7').length === 0, de('7'));
+  assert('vencimientos v3: el fin de contrato que coincide con la baja no se avisa', de('9').length === 0, de('9'));
+  assert('vencimientos v3: plazo fijo sin fecha de fin se avisa', de('10').some(x => x.caso === 'Plazo fijo sin fecha de fin'), de('10'));
+  assert('vencimientos v3: sigue en modalidad de prueba con más de 6 meses desde el alta', de('11').some(x => x.caso === 'Prueba de más de 6 meses'), de('11'));
+  assert('vencimientos v3: el egreso del mes queda fuera', de('12').length === 0, de('12'));
+  assert('vencimientos v3: modalidad de prueba sin ninguna fecha de fin se avisa', de('13').some(x => x.caso === 'Prueba sin fecha de fin'), de('13'));
+  assert('vencimientos v3: la prueba calculada es sólo para indeterminados (al plazo fijo no se le calcula)', de('14').length === 0, de('14'));
+  assert('vencimientos: cuenta por legajo, sin egresos ni pasantes', r.conteos.evaluados === 12 && r.conteos.alertas === 7, r.conteos);
   const s = summarizeM4pVencimientos(r);
-  assert('vencimientos: el resumen cuenta alertas por legajo y nombra los avisos', s.unitsWithDiff === 3 && s.unitsTotal === 7 && s.insights.some(i => i.label.includes('aviso')), s);
+  assert('vencimientos v3: avisa sin frenar: con 7 de 12 el semáforo queda en amarillo, no en rojo',
+    s.semaforoCeiling === 'warn' && semaforoTierOf(s) === 'warn' && s.status !== 'error', s);
   const sinModalidad = correr(runM4pVencimientos, { acumulado_largo: acum, hist_contratos, fases_alta });
   const sinFases = correr(runM4pVencimientos, { acumulado_largo: acum, hist_contratos });
-  assert('vencimientos: sin fases_alta corre con las fechas cargadas y lo avisa', !sinFases.error && sinFases.filas.some(x => x.legajo === '1' && x.alerta)
+  assert('vencimientos: sin fases_alta corre con las fechas cargadas y lo avisa', !sinFases.error && sinFases.filas.some(x => x.legajo === '1')
     && !sinFases.filas.some(x => x.legajo === '4') && sinFases.notas.some(n => n.includes('fases_alta')), sinFases);
   const malas = correr(runM4pVencimientos, { ...tablas, hist_contratos: [contrato('6', '2026-01-10 00:00:00', '', '10/11/2026')] });
   assert('vencimientos: una fecha que no se puede leer se marca y no se calcula encima', malas.filas.filter(x => x.legajo === '6').map(x => x.caso).join() === 'Fecha ilegible', malas.filas);
   const soloContratoMalo = correr(runM4pVencimientos, { acumulado_largo: acum, hist_contratos: [contrato('1', '2026-05-01 00:00:00', '15/11/2026', '')] });
-  assert('vencimientos: un fin de contrato ilegible como único dato no se pierde en "sin dato"', !soloContratoMalo.sinDato && soloContratoMalo.filas.some(x => x.caso === 'Fecha ilegible'), soloContratoMalo);
+  assert('vencimientos: un fin de contrato ilegible como único dato no se pierde', !soloContratoMalo.sinDato && soloContratoMalo.filas.some(x => x.caso === 'Fecha ilegible'), soloContratoMalo);
   const fasesSinColumna = runM4pVencimientos([], [], { paquete: armarPaquete({ acumulado_largo: acum, hist_contratos, fases_alta }, {}), period: '2026-11',
     carga: { tablas: { acumulado_largo: acum, hist_contratos, fases_alta }, faltantesPorTabla: { fases_alta: ['FEC_ALTA_EMPLEADO'] } } });
   assert('vencimientos: si a fases_alta le falta una columna, lo avisa y no calcula', fasesSinColumna.notas.some(n => n.includes('FEC_ALTA_EMPLEADO')) && !fasesSinColumna.filas.some(x => x.legajo === '4'), fasesSinColumna.notas);
   const sinNombres = correr(runM4pVencimientos, { ...tablas, mod_contrat: mod_contrat.map(m => ({ ID_MOD_CONTRAT: m.ID_MOD_CONTRAT })) });
-  assert('vencimientos: si mod_contrat no trae nombres, lo dice en vez de contar 0 pasantes', sinNombres.notas.some(n => n.includes('no trae el nombre')), sinNombres.notas);
+  assert('vencimientos: si mod_contrat no trae nombres, lo dice', sinNombres.notas.some(n => n.includes('no trae el nombre')), sinNombres.notas);
   assert('vencimientos: sin la modalidad no se reconoce al pasante y se avisa en las notas',
-    sinModalidad.filas.some(x => x.legajo === '5') && sinModalidad.notas.some(n => n.includes('pasantes')), sinModalidad.notas);
+    sinModalidad.filas.some(x => x.legajo === '5') && sinModalidad.notas.some(n => n.includes('pasantías')), sinModalidad.notas);
 }
 {
   // 17 Netos imposibles.
