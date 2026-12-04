@@ -64,6 +64,18 @@ export const PAQUETE_TABLAS = {
     label: 'Parámetros por sociedad (tope, mínimo, deducciones)',
     columnas: ['ID_SOCIEDAD', 'ID_CONCEPTO', 'NOMBRE_LARGO', 'FEC_INICIO', 'FEC_FIN', 'VALOR'],
   },
+  hist_contratos: {
+    label: 'Contratos (fin de contrato y de período de prueba)',
+    columnas: ['ID_EMPLEADO', 'FEC_INI_CONTRATO', 'FEC_FIN_CONTRATO', 'FEC_FIN_PER_PRUEBA'],
+  },
+  hist_tp_empl: {
+    label: 'Situación de revista y modalidad por legajo',
+    columnas: ['ID_EMPLEADO', 'FEC_INICIO', 'FEC_FIN', 'ID_MOD_CONTRAT'],
+  },
+  mod_contrat: {
+    label: 'Modalidades de contrato',
+    columnas: ['ID_MOD_CONTRAT'],
+  },
 };
 
 /** Nombre del archivo → tabla del paquete. El nombre es la semilla (como las `siglas`). */

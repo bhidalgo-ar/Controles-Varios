@@ -79,7 +79,8 @@ recalculó las contribuciones aparte y cerraron.
 recalcula retenciones con alícuotas editables en un panel del Paso 2: el mismo panel serviría para que el
 analista vea y corrija las alícuotas que la app tomó de la base.
 
-**Fase.** 08a en **6A**. 08b en **6D** (falta la tabla y hay una pregunta de alcance, §5).
+**Fase.** 08a en **6A**, pendiente: con la respuesta 1 de §5 pasa a recalcular ART, seguro de vida y sindicatos, y
+necesita los parámetros por cliente. 08b en **6D** (falta la tabla y hay una pregunta de alcance, §5).
 
 ### 13 · SIRADIG: deducciones declaradas contra computadas
 
@@ -171,8 +172,9 @@ en noviembre ("dato sin actualizar, no falsa alarma"): las dos lecturas chocan y
 **Qué reusa.** Nuevo y simple. La regla de "6 meses desde el alta" ya está anotada como abierta en la spec
 principal (§11); ADP usaba 3 meses y plazos de la Ley 26.940 por situación de revista.
 
-**Fase.** **6A**. Arranca con el script tal cual más la exclusión de pasantes; lo de los vencidos viejos se
-ajusta cuando Guille conteste.
+**Fase.** **6A**. **Construido** (`m4p_vencimientos`): el script más la exclusión de pasantes; el período de prueba
+vencido antes del mes y todavía cargado sale como aviso, que no cuenta para el semáforo (respuesta 3 de §5). El
+fin de contrato vencido sigue siendo alerta: la pregunta era sólo sobre el período de prueba.
 
 ### 17 · Netos imposibles
 
@@ -193,7 +195,7 @@ hay neto con columna o no hay total "Haberes" con concepto, no corre. Una vuelta
 es semilla, y el analista puede confirmar en el Paso 2 qué concepto es el neto de su cliente. Ese mismo dato
 lo usan 01, 13, 15, 20 y 22, así que se confirma una vez por cliente.
 
-**Fase.** **6A**.
+**Fase.** **6A**. **Construido** (`m4p_netos_imposibles`), igual que el script.
 
 ### 18 · Acumuladores negativos
 
@@ -215,7 +217,8 @@ totales).
 (una lista de exclusiones visible en el Paso 2), no como excepción escondida en el código: es lo que en el
 script eran las "particularidades".
 
-**Fase.** **6A**.
+**Fase.** **6A**. **Construido** (`m4p_negativos`), igual que el script. La lista de columnas negativas por diseño
+del cliente todavía no está: va como parámetro del cliente (spec principal §5) cuando aparezca el primer caso.
 
 ### 19 · Parámetros con vigencia
 
@@ -602,3 +605,10 @@ Solo las que cambian el resultado según quién decida. Están escritas como "qu
   empleado no se marca; en cualquier otro caso, la de siempre (un centavo).
 - **Nombres de fase 6A a 6D** para seguir el paso 6 de §8 de la spec principal sin renumerarla.
 - **`sicore_file`** como nombre del tipo de archivo nuevo del 15, siguiendo el estilo de `fileTypes.js`.
+- **Requisitos de 04, 16, 17 y 18 más estrictos que el script** (los marcó la auditoría del port, 04/12):
+  sin pagos del mes controlado, 16, 17 y 18 dicen "no corrió" en vez de "no aplica", porque un paquete sin
+  el mes es el paquete equivocado; el 18 exige `normas` y el 04 exige `conceptos`, porque sin esas tablas no
+  se distingue "el cliente no lo tiene" de "no vino en el paquete". El 16 no exige `fases_alta`: sin ella
+  controla las fechas cargadas y avisa que no calcula la prueba sin fecha, como el script.
+- **16: una fecha cargada que no se puede leer** se marca como "fecha ilegible" y no se calcula la prueba
+  encima (el script cortaba con error).

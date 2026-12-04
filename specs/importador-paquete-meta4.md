@@ -1,6 +1,6 @@
 # Importador conjunto del paquete Meta4 y controles 01 a 07 en la app
 
-**Estado:** primera versión construida el 2026-12-04 con las decisiones de §10, sin mergear: 01 (versión de los scripts), 05, 06 y 07 en `js/controls/meta4Paquete.js`, la pantalla `#/paquete-meta4/:clientId` (menú ⋯ del cliente Meta4 → 📦 Paquete Meta4) y `tests/meta4PaqueteControl.test.js`. Las decisiones de §10 están cerradas. Falta la verificación de un caso real contra el script (§9) y los controles 02, 03 y 04. Los controles 08 a 22 están en `specs/importador-paquete-meta4-anexo-controles.md`.
+**Estado:** construido y mergeado el 2026-12-04 (PR 225) con las decisiones de §10: 01 (versión de los scripts), 05, 06 y 07 en `js/controls/meta4Paquete.js`, la pantalla `#/paquete-meta4/:clientId` (menú ⋯ del cliente Meta4 → 📦 Paquete Meta4) y `tests/meta4PaqueteControl.test.js`. Después se sumó el 04 (sobregiros) junto con los de la fase 6A del anexo. Falta la verificación de un caso real contra el script (§9) y los controles 02 y 03 (el 02 espera las correcciones del script que pidió Guille el 04/12). Los controles 08 a 22 están en `specs/importador-paquete-meta4-anexo-controles.md`.
 de la pantalla (§3) antes de construir, como pide la skill `nuevo-control`. Todo lo que dice este
 documento sobre qué lee cada control sale de **leer** `correr_controles.py` y `extraer_paquete.py`; no se
 corrió nada de esto contra un paquete real, así que la tabla de §2 es una lectura, no una prueba.
