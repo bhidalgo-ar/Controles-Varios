@@ -445,6 +445,13 @@ const correr = (fn, tablas, period = '2026-11', opts = {}) => fn([], [], { paque
   const s = summarizeM4pVencimientos(r);
   assert('vencimientos: el resumen cuenta alertas por legajo y nombra los avisos', s.unitsWithDiff === 3 && s.unitsTotal === 7 && s.insights.some(i => i.label.includes('aviso')), s);
   const sinModalidad = correr(runM4pVencimientos, { acumulado_largo: acum, hist_contratos, fases_alta });
+  const sinFases = correr(runM4pVencimientos, { acumulado_largo: acum, hist_contratos });
+  assert('vencimientos: sin fases_alta corre con las fechas cargadas y lo avisa', !sinFases.error && sinFases.filas.some(x => x.legajo === '1' && x.alerta)
+    && !sinFases.filas.some(x => x.legajo === '4') && sinFases.notas.some(n => n.includes('fases_alta')), sinFases);
+  const malas = correr(runM4pVencimientos, { ...tablas, hist_contratos: [contrato('6', '2026-01-10 00:00:00', '', '10/11/2026')] });
+  assert('vencimientos: una fecha que no se puede leer se marca y no se calcula encima', malas.filas.filter(x => x.legajo === '6').map(x => x.caso).join() === 'Fecha ilegible', malas.filas);
+  const sinNombres = correr(runM4pVencimientos, { ...tablas, mod_contrat: mod_contrat.map(m => ({ ID_MOD_CONTRAT: m.ID_MOD_CONTRAT })) });
+  assert('vencimientos: si mod_contrat no trae nombres, lo dice en vez de contar 0 pasantes', sinNombres.notas.some(n => n.includes('no trae el nombre')), sinNombres.notas);
   assert('vencimientos: sin la modalidad no se reconoce al pasante y se avisa en las notas',
     sinModalidad.filas.some(x => x.legajo === '5') && sinModalidad.notas.some(n => n.includes('pasantes')), sinModalidad.notas);
 }
@@ -464,6 +471,8 @@ const correr = (fn, tablas, period = '2026-11', opts = {}) => fn([], [], { paque
   assert('netos imposibles: cero con haberes', f['2']?.obs.includes('cero'), f['2']);
   assert('netos imposibles: mayor que los haberes', f['3']?.obs.includes('mayor'), f['3']);
   assert('netos imposibles: medio centavo de más no se marca, y el normal tampoco', !f['4'] && !f['5'], r.filas);
+  const unCentavo = correr(runM4pNetosImposibles, { acumulado_largo: [...par('6', 2.02, 2.01), ...par('7', 100.11, 100.10), ...par('8', 1500000.02, 1500000.01)], conceptos, totales, normas });
+  assert('netos imposibles: un centavo exacto de más no se marca (igual que el script, en Decimal)', unCentavo.filas.length === 0, unCentavo.filas);
   assert('netos imposibles: haberes es sólo el total que se llama exactamente "Haberes"', r.columnasHaberes.join() === 'TOT_HAB', r.columnasHaberes);
   const r2 = correr(runM4pNetosImposibles, { acumulado_largo: acum, conceptos, totales: [{ ID_TOTAL: '2', N_TOTAL: 'Haberes Netos' }], normas });
   assert('netos imposibles: sin total "Haberes" no corre y lo dice', r2.error?.includes('Haberes'), r2.error);

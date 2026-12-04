@@ -353,7 +353,8 @@ export const NECESIDADES = {
   m4p_dotacion:   { tablas: ['acumulado_largo', 'fases_alta', 'hist_empresas'], meses: 2, anclas: [] },
   // 04: las anclas se resuelven adentro, porque un cliente sin sobregiros es "no aplica", no "no corre".
   m4p_sobregiros: { tablas: ['acumulado_largo', 'conceptos'], meses: MESES_SOBREGIRO, anclas: [] },
-  m4p_vencimientos: { tablas: ['acumulado_largo', 'hist_contratos', 'fases_alta'], meses: 1, anclas: [] },
+  // 16: fases_alta sólo hace falta para calcular la prueba sin fecha; sin ella se controlan las fechas cargadas.
+  m4p_vencimientos: { tablas: ['acumulado_largo', 'hist_contratos'], meses: 1, anclas: [] },
   m4p_netos_imposibles: { tablas: ['acumulado_largo', 'conceptos', 'totales', 'normas'], meses: 1, anclas: ['neto'] },
   m4p_negativos:  { tablas: ['acumulado_largo', 'conceptos', 'normas'], meses: 1, anclas: [] },
 };
@@ -804,18 +805,20 @@ export function runM4pVencimientos(_primaryRows, _tabRows, mapping) {
   // Pasantes: la modalidad vigente de hist_tp_empl, con el nombre de mod_contrat.
   const tpEmpl = p.tablas.hist_tp_empl, modContrat = p.tablas.mod_contrat;
   const faltan = mapping.carga?.faltantesPorTabla || {};
-  const puedeVerPasantes = !!(tpEmpl && modContrat) && !faltan.hist_tp_empl?.length && !faltan.mod_contrat?.length;
+  const tablasModalidad = !!(tpEmpl && modContrat) && !faltan.hist_tp_empl?.length && !faltan.mod_contrat?.length;
   const nombreModalidad = new Map();
   for (const r of modContrat || []) {
     const id = String(r.ID_MOD_CONTRAT ?? '').trim();
     const nombre = Object.entries(r).find(([k, v]) => k.toUpperCase().startsWith('N_') && String(v ?? '').trim())?.[1];
-    if (id) nombreModalidad.set(id, String(nombre ?? ''));
+    if (id && !nombreModalidad.has(id)) nombreModalidad.set(id, String(nombre ?? ''));   // la primera, como el script
   }
   const modalidad = new Map();
   for (const r of tpEmpl || []) {
     if (String(r.FEC_FIN ?? '').trim()) continue;
     modalidad.set(p.keyFn(r.ID_EMPLEADO), String(r.ID_MOD_CONTRAT ?? '').trim());
   }
+  // Sin ningún nombre de modalidad (mod_contrat sin columna N_…) no se puede reconocer a nadie.
+  const puedeVerPasantes = tablasModalidad && [...nombreModalidad.values()].some(Boolean);
   const esPasante = (l) => norm(nombreModalidad.get(modalidad.get(l)) || '').includes('pasant');
 
   const filas = [];
@@ -824,6 +827,14 @@ export function runM4pVencimientos(_primaryRows, _tabRows, mapping) {
     const r = ult.get(l) || {};
     const pasante = puedeVerPasantes && esPasante(l);
     if (pasante) pasantes++;
+    // Una fecha cargada que no se puede leer no se toma como vacía: se marca.
+    const ilegible = (campo) => !!String(r[campo] ?? '').trim() && !fechaPaquete(r[campo]);
+    for (const [campo, nombre] of [['FEC_FIN_CONTRATO', 'fin de contrato'], ['FEC_FIN_PER_PRUEBA', 'fin del período de prueba']]) {
+      if (ilegible(campo) && !(pasante && campo === 'FEC_FIN_PER_PRUEBA')) {
+        filas.push({ legajo: l, caso: 'Fecha ilegible', fecha: String(r[campo]), alerta: true, aviso: false, sugerencia: null,
+          obs: `La fecha de ${nombre} vino como "${String(r[campo]).trim()}", que no se puede leer` });
+      }
+    }
     const finContrato = fechaPaquete(r.FEC_FIN_CONTRATO);
     if (finContrato) {
       conFecha++;
@@ -834,6 +845,7 @@ export function runM4pVencimientos(_primaryRows, _tabRows, mapping) {
     }
     if (pasante) continue;
     const finPrueba = fechaPaquete(r.FEC_FIN_PER_PRUEBA);
+    if (ilegible('FEC_FIN_PER_PRUEBA')) { conFecha++; continue; }   // ya marcada: no se calcula encima
     if (finPrueba) {
       conFecha++;
       if (finPrueba < ini) {
@@ -860,7 +872,10 @@ export function runM4pVencimientos(_primaryRows, _tabRows, mapping) {
   const notas = contexto(p);
   notas.push(puedeVerPasantes
     ? `${pasantes} pasante${pasantes === 1 ? '' : 's'} sin control de período de prueba (modalidad de hist_tp_empl + mod_contrat).`
-    : 'El paquete no trae hist_tp_empl o mod_contrat (o les faltan columnas): no se pudo reconocer a los pasantes, y a ellos también se les mira el período de prueba.');
+    : tablasModalidad
+      ? 'mod_contrat no trae el nombre de las modalidades: no se pudo reconocer a los pasantes, y a ellos también se les mira el período de prueba.'
+      : 'El paquete no trae hist_tp_empl o mod_contrat (o les faltan columnas): no se pudo reconocer a los pasantes, y a ellos también se les mira el período de prueba.');
+  if (!p.tablas.fases_alta) notas.push('El paquete no trae fases_alta: sólo se controlan las fechas cargadas; el fin de prueba sin fecha no se calcula.');
   const base = { controlId: 'm4p_vencimientos', period, filas, notas, mesesPrueba: MESES_PRUEBA };
   if (conFecha === 0 && calculados === 0) {
     return { ...base, filas: [], conteos: { evaluados: 0, alertas: 0, avisos: 0 },
@@ -895,7 +910,7 @@ export function runM4pNetosImposibles(_primaryRows, _tabRows, mapping) {
       filas.push({ legajo: l, neto, haberes: hab, alerta: true, sugerencia: 'real', obs: 'Neto negativo' });
     } else if (neto === 0 && hab > 0) {
       filas.push({ legajo: l, neto, haberes: hab, alerta: true, sugerencia: null, obs: 'Neto en cero teniendo haberes' });
-    } else if (neto > hab + TOL_IGUAL) {
+    } else if (centavos(neto - hab) > TOL_IGUAL) {   // restar y redondear: hab + 0,01 en float deja residuo
       filas.push({ legajo: l, neto, haberes: hab, alerta: true, sugerencia: null,
         obs: 'Neto mayor que los haberes (devolución de Ganancias u otro)' });
     }

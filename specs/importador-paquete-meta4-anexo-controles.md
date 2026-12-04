@@ -605,3 +605,10 @@ Solo las que cambian el resultado según quién decida. Están escritas como "qu
   empleado no se marca; en cualquier otro caso, la de siempre (un centavo).
 - **Nombres de fase 6A a 6D** para seguir el paso 6 de §8 de la spec principal sin renumerarla.
 - **`sicore_file`** como nombre del tipo de archivo nuevo del 15, siguiendo el estilo de `fileTypes.js`.
+- **Requisitos de 04, 16, 17 y 18 más estrictos que el script** (los marcó la auditoría del port, 04/12):
+  sin pagos del mes controlado, 16, 17 y 18 dicen "no corrió" en vez de "no aplica", porque un paquete sin
+  el mes es el paquete equivocado; el 18 exige `normas` y el 04 exige `conceptos`, porque sin esas tablas no
+  se distingue "el cliente no lo tiene" de "no vino en el paquete". El 16 no exige `fases_alta`: sin ella
+  controla las fechas cargadas y avisa que no calcula la prueba sin fecha, como el script.
+- **16: una fecha cargada que no se puede leer** se marca como "fecha ilegible" y no se calcula la prueba
+  encima (el script cortaba con error).
