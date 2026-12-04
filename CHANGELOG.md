@@ -29,6 +29,11 @@
   legajo sale de ese concepto (antes quedaba vacío aunque la pantalla lo diera por listo).
 - Al final, plegados, los controles del catálogo que la app todavía no tiene. Spec: `specs/paquete-meta4-que-corre.md`.
 
+### docs(paquete-meta4): norma de pasantes y jubilados del 02 confirmada — 2026-12-04
+
+- Guille confirmó la norma que el 02 ya aplicaba: pasantías sin aportes y jubilados que trabajan sólo con
+  jubilación. Se saca la marca "a validar por un analista" del texto que ve el analista y de la spec.
+
 ### fix(paquete-meta4): vuelve el aviso de "prueba vencida y cargada" en el 16 — 2026-12-04
 
 - **Antes:** con la v3, el 16 dejó de avisar el período de prueba que terminó antes del mes y sigue cargado.

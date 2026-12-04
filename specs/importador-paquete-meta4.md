@@ -268,7 +268,7 @@ cada aporte trae adentro el del SAC; lo esperado es alícuota × tope(remuneraci
 (5820, topeada a tope × días del semestre / 360). La obra social suma a su base las sumas no remunerativas con
 aporte de obra social (totales de decretos o "no remunerativos con aportes"). Tolerancia de 1 peso. Pasantes
 (modalidad 27 o que se llame pasantía) y jubilados (condición SICOSS) se comparan contra su norma; la norma de
-esos regímenes es la del script y está marcada ahí como "a validar por un analista". Si el tope cargado es menor
+esos regímenes es la del script, confirmada por Guille el 04/12/2026. Si el tope cargado es menor
 que el de un año antes, no corre y pide revisar el tope. Una baja del mes sale a revisar sin sugerencia.
 
 ### 12.3 Parámetros por cliente
@@ -371,5 +371,5 @@ el seed del repo. Se niega a escribir dentro del repo; por consola sólo salen c
   dos cosas salen en las notas.
 - **Decidido:** la "prueba vencida y cargada" vuelve como aviso que no cuenta para el semáforo (Guille, anexo §5.3:
   "se avisa sin frenar, no es bloqueante"). La v3 del script la había sacado: acá la app se aparta del script.
-- **Pregunta para Guille:** la norma de pasantías (sin aportes) y de jubilados (sólo jubilación) en el 02 es la
-  del script, marcada ahí "a validar por un analista".
+- **Decidido:** la norma del 02 para pasantías (sin aportes de jubilación, ley 19.032 ni obra social) y para jubilados
+  que trabajan (sólo jubilación 11 %) queda confirmada (Guille, 04/12/2026). El script la tenía "a validar por un analista".

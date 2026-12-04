@@ -1251,12 +1251,12 @@ function nombreEnTabla(filas, colId, valor) {
   return v ? String(v[1]).trim() : '';
 }
 
-/** Qué aportes lleva cada régimen especial (true = el aporte normal, false = cero). Norma sin confirmar: ver la spec. */
+/** Qué aportes lleva cada régimen especial (true = el aporte normal, false = cero). Norma confirmada por Guille el 04/12/2026 (spec §12.6). */
 const REGIMENES = {
   pasantia: { lleva: { jub: false, ley: false, os: false },
-    texto: 'Pasantía (Ley 26.427 art. 12): sin aportes de jubilación ni ley 19.032; obra social sin aporte del pasante a validar por un analista' },
+    texto: 'Pasantía (Ley 26.427 art. 12): sin aportes de jubilación, ley 19.032 ni obra social (confirmado por Guille, 04/12/2026)' },
   jubilado: { lleva: { jub: true, ley: false, os: false },
-    texto: 'Jubilado que trabaja (Ley 24.241 art. 34): aporta jubilación 11 %; sin ley 19.032 ni obra social, a validar por un analista' },
+    texto: 'Jubilado que trabaja (Ley 24.241 art. 34): aporta jubilación 11 %; sin ley 19.032 ni obra social (confirmado por Guille, 04/12/2026)' },
 };
 
 /**
