@@ -53,3 +53,8 @@ jobs:
           git fetch origin "${{ github.base_ref || 'main' }}" --depth=1 || true
           FILES=$(git diff --name-only --diff-filter=ACMR "$BASE"...HEAD || git ls-files)
           [ -z "$FILES" ] || node scripts/check-datos-sensibles.mjs $FILES
+      - name: Buscar datos de empleados en los mensajes de commit
+        if: github.event_name == 'pull_request'
+        run: |
+          BASE="origin/${{ github.base_ref }}"
+          node scripts/check-datos-sensibles.mjs --rango "$BASE" "${{ github.event.pull_request.head.sha }}"

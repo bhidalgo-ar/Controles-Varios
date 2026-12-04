@@ -143,7 +143,7 @@ sólo mientras ese navegador no tenga una propia guardada —así ningún navega
 mientras se use, la pantalla lo avisa y ofrece cambiarla. Mínimo 12 caracteres.
 
 **Lo que Willy pidió y no se puede hacer, con el motivo:** que la app le mande la contraseña por mail a
-`gesposito@bhidalgo.com.ar` y la vaya rotando por apertura. Las dos cosas necesitan un servidor: uno que
+la casilla de Willy y la vaya rotando por apertura. Las dos cosas necesitan un servidor: uno que
 guarde la credencial del correo (en una página estática iría en el mismo repo público donde ya estaba el
 hash, o sea peor que el problema que resuelve) y uno que sepa cuál es la clave vigente en cada apertura —
 un navegador no puede coordinar eso con otro. Sumar un servicio de mail de terceros tampoco entra: la app

@@ -1,0 +1,23 @@
+name: Datos sensibles en el PR
+
+# El título y la descripción del PR quedan públicos igual que el código. Corre
+# también cuando se edita el texto del PR (CI no corre en ese caso), y nada más:
+# los archivos y los mensajes de commit los revisa el job datos-sensibles de ci.yml.
+
+on:
+  pull_request:
+    types: [opened, edited, reopened, synchronize]
+
+jobs:
+  texto-del-pr:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Buscar datos de empleados en el título y la descripción
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: printf '%s\n%s\n' "$PR_TITLE" "$PR_BODY" | node scripts/check-datos-sensibles.mjs --texto "título y descripción del PR"

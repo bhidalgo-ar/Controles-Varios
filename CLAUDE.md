@@ -256,13 +256,17 @@ Si hace falta un nombre que no está, **verificalo antes de escribirlo**: no val
 nunca jugó en Banfield. El apellido también sirve solo, para un consultor o un usuario de prueba
 (`Erviti`, `Cvitanich`).
 
-**Antes de commitear corre un chequeo automático** (`scripts/check-datos-sensibles.mjs`): frena
-planillas (`.xlsx`, `.csv`, `.xls`), textos con CBU o con un CUIT/CUIL, y **`legajo` seguido de un
-número** (los `tests/` quedan afuera de esa última regla: ahí los datos inventados son la política).
-Se activa una sola vez por máquina con `npm run hooks:install` — **en una sesión remota el contenedor es nuevo, así
-que hay que instalarlo de nuevo**; CI lo repite sobre los archivos del PR, así que si alguien no lo
-instaló, el PR sale en rojo. No cubre nombres ni sueldos —eso no se detecta por patrón—: para una
-captura de pantalla o un ejemplo en una spec, los datos se inventan siempre, aunque el repo sea privado.
+**Antes de que algo llegue al repo corre un chequeo automático** (`scripts/check-datos-sensibles.mjs`):
+frena planillas (`.xlsx`, `.csv`, `.xls`), textos con CBU, CUIT/CUIL (con o sin guiones), **`legajo`
+seguido de un número** (los `tests/` quedan afuera de esa regla: ahí los datos inventados son la
+política), casillas de correo de personas y carpetas personales (`C:\Users\<alguien>`). Corre en cuatro
+lugares: al commitear (archivos), en el mensaje del commit, al hacer push (todo lo que se sube, aunque se
+haya commiteado sin hooks) y en CI (archivos, mensajes de commit, título y descripción del PR). Los hooks
+de git se activan solos con `npm install` y, en una sesión de Claude Code, al arrancar la sesión
+(`.claude/settings.json`); un hook de Claude Code frena `--no-verify`. Contrato en
+`tests/checkDatosSensibles.test.js`. No cubre nombres ni sueldos —eso no se detecta por patrón—: para
+una captura de pantalla o un ejemplo en una spec, los datos se inventan siempre. Los nombres de los
+clientes sí pueden estar: son su código en la configuración (`MARVAL`, `FINADIET`).
 
 ---
 

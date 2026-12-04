@@ -1,0 +1,4 @@
+#!/bin/sh
+# El mensaje del commit: un legajo, un CUIT o una casilla ahí quedan públicos
+# para siempre en la historia del repo, aunque el archivo esté limpio.
+exec node scripts/check-datos-sensibles.mjs --mensaje "$1"
