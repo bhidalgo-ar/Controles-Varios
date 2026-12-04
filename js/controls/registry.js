@@ -264,6 +264,14 @@ import {
   renderSaldoVacacionesResults,
 } from './saldoVacaciones.js';
 
+import {
+  runM4pNetos, summarizeM4pNetos, renderM4pNetosResults,
+  runM4pVacaciones, summarizeM4pVacaciones, renderM4pVacacionesResults,
+  runM4pBancarios, summarizeM4pBancarios, renderM4pBancariosResults,
+  runM4pDotacion, summarizeM4pDotacion, renderM4pDotacionResults,
+  UMBRAL_NETOS_PCT,
+} from './meta4Paquete.js';
+
 import { renderContaDesglosadaConfigEditor } from '../ui/contaDesglosadaConfigEditor.js';
 
 import {
@@ -283,6 +291,22 @@ import {
 // estándar de Meta4 (que lo vea cualquier cliente meta4), reemplazar su
 // `...MARVAL_ONLY` por:
 //     scope: 'sistema', scopeMeta: { sourceSystems: ['meta4'] },
+// Controles que corren sobre el paquete de extracción de Meta4 (la carpeta de
+// CSV que deja el portero) y no sobre el Tabulado. No se eligen en el wizard: se
+// corren desde #/paquete-meta4/:clientId, que lee la carpeta, dice qué control
+// puede correr con lo que llegó y guarda la corrida como cualquier otra. Por eso
+// no declaran `additionalFiles`: el paquete no es un archivo del Paso 2. Ver
+// specs/importador-paquete-meta4.md.
+const META4_PAQUETE = {
+  scope: 'sistema',
+  scopeMeta: { sourceSystems: ['meta4'] },
+  paquete: true,
+  appliesWhen: () => true,
+  tabRequired: false,
+  additionalFiles: [],
+};
+const NOTA_PAQUETE = 'No compara importes contra el monto de diferencia del cliente: marca o no marca un legajo con su propio criterio, y todo sale "a revisar".';
+
 const MARVAL_ONLY = { scope: 'cliente', scopeMeta: { clients: ['MARVAL'] } };
 
 // Plastic Omnium Florida (OPmobility C-Power Argentina S.A.). Los códigos de
@@ -1524,6 +1548,93 @@ export const CONTROL_REGISTRY = {
     run:           runControlNetos,
     summarize:     summarizeControlNetos,
     renderResults: renderControlNetosResults,
+  },
+
+  // ── Paquete de extracción de Meta4 ────────────────────────────────────────
+  // Los cuatro primeros controles del importador del paquete. La lógica es la de
+  // correr_controles.py (los scripts que Guille corrió sobre los clientes de
+  // Meta4), reescrita en JS. Ver specs/importador-paquete-meta4.md.
+  m4p_netos: {
+    id: 'm4p_netos',
+    ...META4_PAQUETE,
+    ownTolerance: { note: `Marca la variación del neto de más de ${UMBRAL_NETOS_PCT} % contra el mes anterior. ` + NOTA_PAQUETE },
+    label: 'Variación de netos (paquete Meta4)',
+    description: `Compara el neto de cada legajo contra el del mes anterior, con y sin retroactivos, anticipos y haberes no habituales, y marca las variaciones de más de ${UMBRAL_NETOS_PCT} %.`,
+    help: {
+      what: 'Suma por legajo el neto (concepto 9000) de todas las pagas del mes y del anterior, del acumulado largo '
+        + 'del paquete; los pagos imputados a un mes anterior entran en el neto del mes y se muestran aparte como '
+        + 'retroactivo. Además arma el neto "habitual": sin retroactivo, sin anticipos y sin los haberes (los que '
+        + 'suman al total Haberes) que el legajo no cobró en alguno de los 3 meses anteriores. Marca si el neto o el '
+        + 'habitual varían más del umbral; si el habitual queda dentro, sugiere que la variación está explicada.',
+      how: [
+        'Pedí la extracción del cliente y el período en el tablero de Extracciones Meta4.',
+        'Cuando esté Lista, abrí "Paquete Meta4" desde el menú del cliente y soltá la carpeta.',
+        'Revisá cada legajo marcado: la sugerencia del control es una pista, no una clasificación.',
+      ],
+    },
+    run: runM4pNetos,
+    summarize: summarizeM4pNetos,
+    renderResults: renderM4pNetosResults,
+  },
+
+  m4p_vacaciones: {
+    id: 'm4p_vacaciones',
+    ...META4_PAQUETE,
+    ownTolerance: { note: NOTA_PAQUETE },
+    label: 'Vacaciones pagas contra descontadas (paquete Meta4)',
+    description: 'Cruza los días de vacaciones pagos contra los descontados de cada legajo, en el mes y el anterior.',
+    help: {
+      what: 'Para cada legajo con días de vacaciones pagos en el mes, suma los días pagos del mes y del anterior y '
+        + 'les resta los descontados de los dos meses. Marca a quien no le da cero: cobró días que no se descontaron, '
+        + 'o se le descontaron días de más.',
+      how: [
+        'Corré el paquete Meta4 del período desde el menú del cliente.',
+        'Revisá los legajos marcados contra la novedad de vacaciones.',
+      ],
+    },
+    run: runM4pVacaciones,
+    summarize: summarizeM4pVacaciones,
+    renderResults: renderM4pVacacionesResults,
+  },
+
+  m4p_bancarios: {
+    id: 'm4p_bancarios',
+    ...META4_PAQUETE,
+    ownTolerance: { note: NOTA_PAQUETE },
+    label: 'Datos bancarios (paquete Meta4)',
+    description: 'Controla que cada legajo con neto a cobrar tenga forma de pago y un CBU válido.',
+    help: {
+      what: 'Para cada legajo con neto en el mes, busca el dato de pago vigente: que exista, que tenga forma de '
+        + 'pago y que el CBU tenga 22 dígitos con los dígitos verificadores correctos. En pantalla el CBU se '
+        + 'muestra sólo con los últimos cuatro dígitos.',
+      how: [
+        'Corré el paquete Meta4 del período desde el menú del cliente.',
+        'Corregí en Meta4 los datos de pago marcados antes de mandar la acreditación.',
+      ],
+    },
+    run: runM4pBancarios,
+    summarize: summarizeM4pBancarios,
+    renderResults: renderM4pBancariosResults,
+  },
+
+  m4p_dotacion: {
+    id: 'm4p_dotacion',
+    ...META4_PAQUETE,
+    ownTolerance: { note: 'Cuadra la dotación en cantidad de legajos, sin tolerancia. ' + NOTA_PAQUETE },
+    label: 'Dotación (paquete Meta4)',
+    description: 'Cuadra los liquidados del mes contra los del anterior más altas, menos bajas, más o menos pases de empresa.',
+    help: {
+      what: 'Cuenta los legajos liquidados en el mes y en el anterior y explica la diferencia con las altas, las '
+        + 'bajas y los pases entre empresas. Marca a quien se liquidó sin estar de alta, al alta que no se '
+        + 'liquidó y a quien dejó de liquidarse sin baja.',
+      how: [
+        'Corré el paquete Meta4 del período desde el menú del cliente.',
+        'Si la cuenta no cuadra, empezá por los legajos marcados.',
+      ],
+    },
+    run: runM4pDotacion,
+    summarize: summarizeM4pDotacion,
+    renderResults: renderM4pDotacionResults,
   },
 
 };

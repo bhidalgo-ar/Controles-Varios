@@ -1,0 +1,370 @@
+// meta4PaqueteParser.js — Leer el paquete de extracción de Meta4
+//
+// El paquete lo deja el portero de extracciones (fuera de este repo,
+// `extraer_paquete.py` en la carpeta de Migraciones): una carpeta con un CSV por
+// tabla de Meta4, separado por `;`, en UTF-8 con BOM, más un `resumen.json` con
+// el cliente, el período, la empresa, cuántos meses de acumulado trae y los
+// errores de la bajada. Ver specs/importador-paquete-meta4.md.
+//
+// Acá sólo se LEE: texto → filas. Qué control puede correr con lo que llegó lo
+// decide `js/controls/meta4Paquete.js`.
+//
+// **Los importes del CSV no pasan por `toNum()`, y es a propósito.** El CSV lo
+// escribe Python (`str(Decimal)`): punto decimal, sin separador de miles
+// ("1234.5600", "150.000"). `toNum()` está pensado para lo que escribe una
+// persona o un Excel en es-AR, y lee "150.000" como ciento cincuenta mil. Acá el
+// formato es de máquina y fijo, así que se lee con `numPaquete()`, que no
+// adivina: vacío es `null` (no hay dato), y algo que no es un número de punto
+// decimal también es `null` y se cuenta como celda ilegible.
+
+/**
+ * Las tablas que la app sabe usar, con las columnas que cada una TIENE que
+ * traer. Es la forma mínima: si falta una, el control que la usa no corre y la
+ * pantalla dice cuál falta (un default silencioso es un bug). El paquete puede
+ * traer más columnas y más tablas; las de más se ignoran.
+ */
+export const PAQUETE_TABLAS = {
+  acumulado_largo: {
+    label: 'Acumulado largo (importes por legajo, pago y columna)',
+    columnas: ['legajo', 'fec_pago', 'fec_imputacion', 'columna', 'valor'],
+  },
+  rl_columnas: {
+    label: 'Columnas del acumulado largo',
+    columnas: ['tabla', 'columna'],
+  },
+  conceptos: {
+    label: 'Catálogo de conceptos',
+    columnas: ['ID_CONCEPTO', 'NOMBRE_LARGO', 'N_ACUMULADO'],
+  },
+  totales: {
+    label: 'Totales de la liquidación',
+    columnas: ['ID_TOTAL', 'N_TOTAL'],
+  },
+  normas: {
+    label: 'Normas de cálculo (qué concepto suma a qué total)',
+    columnas: ['ID_CONCEPTO', 'SALIDA_TOTAL', 'ID_TOTAL'],
+  },
+  hist_empresas: {
+    label: 'Historia de empresas por legajo',
+    columnas: ['ID_EMPLEADO', 'FEC_INICIO', 'FEC_FIN', 'ID_EMPRESA'],
+  },
+  fases_alta: {
+    label: 'Altas y bajas',
+    columnas: ['ID_EMPLEADO', 'FEC_ALTA_EMPLEADO', 'FEC_BAJA'],
+  },
+  datos_pago: {
+    label: 'Datos de pago (banco, CBU, forma de pago)',
+    columnas: ['ID_EMPLEADO', 'ID_DATO_PAGO', 'FEC_INICIO', 'FEC_FIN', 'ID_FORMA_PAGO', 'CBU'],
+  },
+  formas_pago: {
+    label: 'Formas de pago',
+    columnas: ['ID_FORMA_PAGO', 'N_FORMA_PAGO'],
+  },
+  val_sociedad: {
+    label: 'Parámetros por sociedad (tope, mínimo, deducciones)',
+    columnas: ['ID_SOCIEDAD', 'ID_CONCEPTO', 'NOMBRE_LARGO', 'FEC_INICIO', 'FEC_FIN', 'VALOR'],
+  },
+};
+
+/** Nombre del archivo → tabla del paquete. El nombre es la semilla (como las `siglas`). */
+export function tablaDeArchivo(fileName) {
+  const base = String(fileName || '').split(/[\\/]/).pop().toLowerCase();
+  if (base === 'resumen.json') return 'resumen';
+  const m = base.match(/^(.+)\.csv$/);
+  return m ? m[1] : null;
+}
+
+/**
+ * Lector de CSV por partes: se le pasa el texto de a pedazos (como llega de un
+ * archivo grande) y llama a `onRecord` con cada registro, como array. Respeta
+ * comillas (un campo puede traer `;` o saltos de línea adentro y entonces viene
+ * entre comillas, con las internas duplicadas: es lo que escribe `csv.writer` de
+ * Python), aunque el corte entre dos pedazos caiga en el medio. Las líneas
+ * vacías no se emiten.
+ *
+ * Existe porque el acumulado largo de un cliente grande pesa más de 100 MB:
+ * leerlo entero como texto y armar un objeto por fila cuelga el navegador.
+ */
+export function crearLectorCsv(onRecord) {
+  let field = '';
+  let record = [];
+  let inQuotes = false;
+  let quotePending = false;     // el pedazo terminó en una comilla dentro de un campo entre comillas
+  let started = false;
+  const emit = () => {
+    if (!(record.length === 1 && record[0] === '')) onRecord(record);
+    record = [];
+  };
+  function push(chunk) {
+    let s = String(chunk ?? '');
+    if (!started) { started = true; if (s.charCodeAt(0) === 0xFEFF) s = s.slice(1); }
+    const n = s.length;
+    let i = 0;
+    if (quotePending && n > 0) {
+      quotePending = false;
+      if (s.charCodeAt(0) === 34) { field += '"'; i = 1; } else inQuotes = false;
+    }
+    let start = i;
+    while (i < n) {
+      const ch = s.charCodeAt(i);
+      if (inQuotes) {
+        if (ch === 34) {                                   // "
+          field += s.slice(start, i);
+          if (i + 1 === n) { quotePending = true; start = n; break; }
+          if (s.charCodeAt(i + 1) === 34) { field += '"'; i += 2; start = i; continue; }
+          inQuotes = false; i++; start = i; continue;
+        }
+        i++; continue;
+      }
+      if (ch === 34) { field += s.slice(start, i); inQuotes = true; i++; start = i; continue; }
+      if (ch === 59) { record.push(field + s.slice(start, i)); field = ''; i++; start = i; continue; }   // ;
+      if (ch === 13) { field += s.slice(start, i); i++; start = i; continue; }                            // \r
+      if (ch === 10) { record.push(field + s.slice(start, i)); field = ''; emit(); i++; start = i; continue; } // \n
+      i++;
+    }
+    if (start < n) field += s.slice(start, n);
+  }
+  function end() {
+    if (quotePending) { quotePending = false; inQuotes = false; }
+    if (field !== '' || record.length) { record.push(field); field = ''; emit(); }
+  }
+  return { push, end };
+}
+
+/**
+ * Un CSV separado por `;` → `{ headers, rows }`, para las tablas chicas (y los
+ * tests). El acumulado largo no pasa por acá: va por partes (`leerCarga`).
+ *
+ * @param {string} text
+ * @returns {{ headers: string[], rows: object[] }}
+ */
+export function parseCsvPaquete(text) {
+  const records = [];
+  const lector = crearLectorCsv(r => records.push(r));
+  lector.push(text);
+  lector.end();
+  if (records.length === 0) return { headers: [], rows: [] };
+  const headers = records[0].map(h => h.trim());
+  const rows = records.slice(1).map(r => {
+    const o = {};
+    headers.forEach((h, j) => { o[h] = r[j] ?? ''; });
+    return o;
+  });
+  return { headers, rows };
+}
+
+/**
+ * Lee un archivo como CSV por partes, cediendo el turno a la pantalla cada
+ * pocos MB para que no se cuelgue y pueda mostrar el avance.
+ *
+ * @param {{ stream?: Function, text: Function, size?: number }} file
+ * @param {(record: string[]) => void} onRecord
+ * @param {(fraccion: number) => void} [onProgress]
+ */
+export async function leerArchivoCsv(file, onRecord, onProgress) {
+  const lector = crearLectorCsv(onRecord);
+  if (typeof file.stream === 'function' && typeof TextDecoderStream !== 'undefined') {
+    const reader = file.stream().pipeThrough(new TextDecoderStream()).getReader();
+    let leidos = 0;
+    let desdePausa = 0;
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      lector.push(value);
+      leidos += value.length;
+      desdePausa += value.length;
+      if (desdePausa > 4e6) {
+        desdePausa = 0;
+        if (onProgress && file.size) onProgress(Math.min(0.99, leidos / file.size));
+        await new Promise(r => setTimeout(r, 0));
+      }
+    }
+  } else {
+    lector.push(await file.text());
+  }
+  lector.end();
+}
+
+/**
+ * El acumulado largo, sumado mientras se lee: por legajo (tal como viene),
+ * fecha de pago e imputación, una suma por columna. Es lo único que los
+ * controles necesitan del acumulado, y ocupa una fracción de las filas (un
+ * legajo tiene unas pocas pagas por mes y cientos de columnas por paga).
+ * `armarPaquete` le aplica después la clave de legajo del cliente y el corte
+ * por empresa.
+ */
+export function nuevoAcumulado() {
+  // 'legajo|pago|imput' → { legajo, pago, imput, cols: Map(columna → suma), filas,
+  //   sociedad, filaSociedad }. `filas` y la sociedad van por grupo para que el
+  // corte por empresa (que se aplica después) los respete.
+  const entradas = new Map();
+  let filas = 0;
+  let ilegibles = 0;
+  return {
+    esAcumulado: true,
+    entradas,
+    /** Filas leídas (las que muestra la pantalla). */
+    get length() { return filas; },
+    get ilegibles() { return ilegibles; },
+    agregar(legajo, fecPago, fecImput, columna, valor, sociedad) {
+      filas++;
+      const col = String(columna ?? '').trim().toUpperCase();
+      if (!col) return;                  // las filas del acumulado por concepto (RC) no tienen columna
+      const pago = fechaPaquete(fecPago);
+      const v = numPaquete(valor);
+      if (!pago || v === null) { ilegibles++; return; }
+      const imput = fechaPaquete(fecImput);
+      const leg = String(legajo ?? '').trim();
+      const k = `${leg}|${pago}|${imput ?? ''}`;
+      let e = entradas.get(k);
+      if (!e) { e = { legajo: leg, pago, imput, cols: new Map(), filas: 0, sociedad: null, filaSociedad: -1 }; entradas.set(k, e); }
+      e.filas++;
+      e.cols.set(col, (e.cols.get(col) || 0) + v);
+      if (sociedad !== undefined && sociedad !== null && String(sociedad).trim() !== '') {
+        e.sociedad = String(sociedad).trim();
+        e.filaSociedad = filas;          // para que gane la última fila del archivo, como antes
+      }
+    },
+  };
+}
+
+/** Filas del acumulado ya leídas como objetos (tests, paquetes chicos) → acumulado sumado. */
+export function acumularFilas(rows) {
+  const acum = nuevoAcumulado();
+  for (const r of rows || []) acum.agregar(r.legajo, r.fec_pago, r.fec_imputacion, r.columna, r.valor, r.sociedad);
+  return acum;
+}
+
+/**
+ * Las columnas obligatorias de una tabla que no vinieron. Vacío = la forma
+ * está bien. Compara sin mayúsculas: el portero escribe las de Meta4 en
+ * mayúscula y las armadas por él en minúscula, y eso no es un error.
+ */
+export function columnasFaltantes(tabla, headers) {
+  const def = PAQUETE_TABLAS[tabla];
+  if (!def) return [];
+  const tiene = new Set((headers || []).map(h => String(h).trim().toUpperCase()));
+  return def.columnas.filter(c => !tiene.has(c.toUpperCase()));
+}
+
+/** Número del CSV del paquete (punto decimal, sin miles). Vacío o ilegible → null. */
+export function numPaquete(v) {
+  if (v === null || v === undefined) return null;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
+  const s = String(v).trim();
+  if (s === '') return null;
+  if (!/^[-+]?(\d+\.?\d*|\.\d+)([eE][-+]?\d+)?$/.test(s)) return null;
+  const n = Number(s);
+  return Number.isFinite(n) ? n : null;
+}
+
+/** '2026-11-25 00:00:00' o '2026-11-25' → '2026-11-25'. Vacío → null. */
+export function fechaPaquete(v) {
+  const s = String(v ?? '').trim();
+  if (!s) return null;
+  const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+  return m ? `${m[1]}-${m[2]}-${m[3]}` : null;
+}
+
+/**
+ * `resumen.json` → lo que la pantalla usa. Tolera que falte un campo; lo que no
+ * tolera es que no sea JSON (eso lo informa quien llama).
+ */
+export function leerResumen(text) {
+  const r = JSON.parse(String(text).replace(/^﻿/, ''));
+  const periodo = String(r.periodo ?? '');
+  return {
+    cliente: r.cliente ?? null,
+    // El portero escribe AAAAMM; la app usa AAAA-MM.
+    period: /^\d{6}$/.test(periodo) ? `${periodo.slice(0, 4)}-${periodo.slice(4)}` : (periodo || null),
+    empresa: r.empresa ?? null,
+    mesesAcumulado: Number.isFinite(Number(r.meses_acumulado)) ? Number(r.meses_acumulado) : null,
+    tablas: Array.isArray(r.tablas) ? r.tablas : [],
+    errores: Array.isArray(r.errores) ? r.errores : [],
+  };
+}
+
+const normTxt = (x) => String(x ?? '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]/g, '');
+
+/**
+ * Lee la lista de archivos soltados y arma la carga: tablas reconocidas,
+ * columnas que faltan, resumen.json y lo que no se pudo leer. El acumulado
+ * largo se lee por partes y se guarda ya sumado (`nuevoAcumulado`); las tablas
+ * que esta versión no usa no se leen (i_acumulado pesa varios MB).
+ *
+ * @param {{ name: string, text: () => Promise<string>, stream?: Function, size?: number }[]} files
+ * @param {{ onProgress?: (archivo: string, fraccion: number) => void }} [opts]
+ */
+export async function leerCarga(files, { onProgress } = {}) {
+  const carga = {
+    tablas: {}, headers: {}, faltantesPorTabla: {}, resumen: null,
+    ignorados: [], noUsadas: [], errores: [], carpeta: null,
+  };
+  for (const f of files) {
+    const rel = f.webkitRelativePath || f.name;
+    if (!carga.carpeta && rel.includes('/')) carga.carpeta = rel.split('/').slice(-2, -1)[0];
+    const tabla = tablaDeArchivo(f.name);
+    if (!tabla) { carga.ignorados.push(f.name); continue; }
+    if (tabla !== 'resumen' && !PAQUETE_TABLAS[tabla]) { carga.noUsadas.push(tabla); continue; }
+    try {
+      if (tabla === 'resumen') {
+        try { carga.resumen = leerResumen(await f.text()); }
+        catch { carga.errores.push('resumen.json no es un JSON válido: el paquete puede haber quedado a medio escribir.'); }
+        continue;
+      }
+      onProgress?.(f.name, 0);
+      let headers = null;
+      let canon = null;
+      let filas = null;
+      let idx = null;
+      const onRecord = (r) => {
+        if (!headers) {
+          headers = r.map(h => h.trim());
+          // La validación de columnas no distingue mayúsculas, así que la
+          // lectura tampoco: cada columna obligatoria queda con el nombre de
+          // PAQUETE_TABLAS, que es como la leen los controles (si no, `fec_baja`
+          // pasaría la validación y el control leería `FEC_BAJA` vacío).
+          const porMayus = new Map(PAQUETE_TABLAS[tabla].columnas.map(c => [c.toUpperCase(), c]));
+          canon = headers.map(h => porMayus.get(h.toUpperCase()) || h);
+          if (tabla === 'acumulado_largo') {
+            filas = nuevoAcumulado();
+            const pos = (c) => canon.indexOf(c);
+            idx = { leg: pos('legajo'), pago: pos('fec_pago'), imput: pos('fec_imputacion'), col: pos('columna'), valor: pos('valor'), soc: pos('sociedad') };
+          } else {
+            filas = [];
+          }
+          return;
+        }
+        if (idx) {
+          filas.agregar(r[idx.leg], r[idx.pago], r[idx.imput], r[idx.col], r[idx.valor], idx.soc >= 0 ? r[idx.soc] : undefined);
+        } else {
+          const o = {};
+          for (let j = 0; j < canon.length; j++) o[canon[j]] = r[j] ?? '';
+          filas.push(o);
+        }
+      };
+      await leerArchivoCsv(f, onRecord, (x) => onProgress?.(f.name, x));
+      if (!headers) { carga.errores.push(`${f.name} está vacío.`); continue; }
+      carga.tablas[tabla] = filas;
+      carga.headers[tabla] = headers;
+      const faltan = columnasFaltantes(tabla, headers);
+      if (faltan.length) carga.faltantesPorTabla[tabla] = faltan;
+    } catch (err) {
+      carga.errores.push(`No se pudo leer ${f.name}: ${err.message}`);
+    }
+  }
+  return carga;
+}
+
+/**
+ * ¿El cliente de resumen.json es el cliente elegido? null = no se puede saber.
+ * El paquete lo nombra con la clave del portero; si no es el código de la app,
+ * el admin la carga en el cliente (`meta4Clave`, D2 de la spec).
+ */
+export function clienteCoincide(resumenCliente, client) {
+  const r = normTxt(resumenCliente);
+  if (!r) return null;
+  if (normTxt(client?.meta4Clave) === r) return true;
+  const candidatos = [client?.code, client?.name].map(normTxt).filter(Boolean);
+  return candidatos.some(c => c === r || c.includes(r) || r.includes(c));
+}

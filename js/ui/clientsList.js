@@ -444,6 +444,7 @@ function renderClientRow(r) {
           <div class="row-menu__panel" hidden>
             <button class="row-menu__item js-groupers-btn">⚙ Agrupadores</button>
             <button class="row-menu__item js-checklist-btn">📊 Estado mensual</button>
+            ${r.client.sourceSystem === 'meta4' ? '<button class="row-menu__item js-paquete-btn">📦 Paquete Meta4</button>' : ''}
             <button class="row-menu__item js-hide-btn">🙈 Ocultar cliente</button>
           </div>
         </div>
@@ -469,6 +470,11 @@ function attachRowEvents(container, r, root, state) {
 
   row.querySelector('.js-checklist-btn').addEventListener('click', () => {
     window.location.hash = `#/checklist/${r.client.id}`;
+  });
+  // Los controles que corren sobre la carpeta que deja la extracción de Meta4
+  // (specs/importador-paquete-meta4.md). Sólo para clientes de Meta4.
+  row.querySelector('.js-paquete-btn')?.addEventListener('click', () => {
+    window.location.hash = `#/paquete-meta4/${r.client.id}`;
   });
   row.querySelector('.js-groupers-btn').addEventListener('click', () => {
     window.location.hash = `#/client/${r.client.id}/groupers`;
