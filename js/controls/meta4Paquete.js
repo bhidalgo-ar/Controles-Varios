@@ -1915,6 +1915,12 @@ export function runM4pVencimientos(_primaryRows, _tabRows, mapping) {
     if (fPrueba) {
       conFecha++;
       if (entre(fPrueba, ini, finSig)) { avisoPrueba = true; aviso(l, 'Fin del período de prueba', fPrueba, `Fin del período de prueba el ${fPrueba}, este mes o el próximo${modal}`); }
+      // Vencido antes de este mes y todavía cargado: se avisa sin frenar, no cuenta para el semáforo
+      // (Guille, 04/12/2026, anexo §5 punto 3). Si sigue en modalidad de prueba, ya lo marca el paso 2.
+      else if (fPrueba < ini && tipo !== 'prueba') {
+        filas.push({ legajo: l, caso: 'Período de prueba vencido y todavía cargado', fecha: fPrueba, alerta: false, aviso: true, sugerencia: null,
+          obs: `Fin del período de prueba el ${fPrueba}, antes de este mes: dato para actualizar en Meta4 (aviso, no cuenta para el semáforo)${modal}` });
+      }
     }
     // 2) Sigue en modalidad de prueba con el plazo ya cumplido antes de este mes (LCT art. 92 bis).
     if (tipo === 'prueba' && alta && !avisoPrueba && fechaMasMeses(alta, MESES_PRUEBA) < ini) {
@@ -1946,7 +1952,8 @@ export function runM4pVencimientos(_primaryRows, _tabRows, mapping) {
   notas.push(`Fechas cargadas (fin de contrato y fin de prueba del último contrato): avisa sólo si vencen este mes o el próximo, y no el fin de contrato que coincide con la baja. `
     + `Por la modalidad vigente: prueba con más de ${MESES_PRUEBA} meses desde el alta (LCT art. 92 bis), plazo fijo sin fecha de fin y prueba sin fecha de fin. `
     + `Prueba calculada (alta + ${MESES_PRUEBA} meses) sólo en indeterminados, en modalidad de prueba y sin modalidad. `
-    + `Fuera: ${egresos} egreso${egresos === 1 ? '' : 's'} del mes, ${pasantes} pasantía${pasantes === 1 ? '' : 's'}; ${noIndet} con otra modalidad sin cálculo de prueba.`);
+    + `Fuera: ${egresos} egreso${egresos === 1 ? '' : 's'} del mes, ${pasantes} pasantía${pasantes === 1 ? '' : 's'}; ${noIndet} con otra modalidad sin cálculo de prueba. `
+    + 'Un período de prueba que venció antes de este mes y sigue cargado sale como aviso: no cuenta para el semáforo.');
   if (!tablasModalidad) notas.push('El paquete no trae hist_tp_empl o mod_contrat (o les faltan columnas): no se reconoce la modalidad (pasantías, plazo fijo, prueba) y a todos se les calcula la prueba.');
   else if (!conNombres) notas.push('mod_contrat no trae el nombre de las modalidades: no se reconoce la modalidad (pasantías, plazo fijo, prueba).');
   else if (sinModalidad) notas.push(`${sinModalidad} legajo${sinModalidad === 1 ? '' : 's'} sin modalidad vigente: se les calcula la prueba como antes.`);
@@ -1956,11 +1963,12 @@ export function runM4pVencimientos(_primaryRows, _tabRows, mapping) {
   }
   const base = { controlId: 'm4p_vencimientos', period, filas, notas, mesesPrueba: MESES_PRUEBA, parametrosCliente: [] };
   if (evaluados === 0) {
-    return { ...base, filas: [], conteos: { evaluados: 0, alertas: 0 },
+    return { ...base, filas: [], conteos: { evaluados: 0, alertas: 0, avisos: 0 },
       sinDato: 'ningún legajo liquidado para evaluar (todos egresos del mes o pasantías).' };
   }
   return { ...base, conFecha, calculados,
-    conteos: { evaluados, alertas: new Set(filas.filter(f => f.alerta).map(f => f.legajo)).size } };
+    conteos: { evaluados, alertas: new Set(filas.filter(f => f.alerta).map(f => f.legajo)).size,
+      avisos: new Set(filas.filter(f => f.aviso).map(f => f.legajo)).size } };
 }
 
 // ── 17 Netos imposibles ──────────────────────────────────────────────────────
@@ -2135,6 +2143,7 @@ function summarizeM4p(results) {
     headline,
     insights: [
       ...insightsParametros(results),
+      ...(results.conteos.avisos ? [{ type: 'info', label: `${results.conteos.avisos} legajo${results.conteos.avisos === 1 ? '' : 's'} con aviso, que no cuenta para el semáforo.` }] : []),
       ...(results.notas || []).map(n => ({ type: 'info', label: n })),
     ],
     ...(TECHO_AVISO.has(results.controlId) ? { semaforoCeiling: 'warn' } : {}),
@@ -2295,6 +2304,7 @@ function renderResumenTab(panel, results) {
   }
   if (results.controlId === 'm4p_vencimientos') {
     tiles.push({ label: 'Semáforo', value: 'aviso', sub: 'este control avisa sin frenar: nunca sale en rojo' });
+    if (results.conteos.avisos) tiles.push({ label: 'Avisos', value: results.conteos.avisos, sub: 'prueba vencida y cargada; no cuentan para el semáforo' });
   }
   if (results.controlId === 'm4p_aportes') {
     const regs = new Set(results.filas.filter(f => f.regimen).map(f => f.legajo)).size;
@@ -2311,11 +2321,11 @@ function renderResumenTab(panel, results) {
   }
   renderTiles(panel, tiles);
 
-  const items = results.filas.filter(f => f.alerta).slice(0, 12).map(f => ({
-    sev: f.sugerencia === 'explicado' ? 'lo' : 'hi',
+  const items = results.filas.filter(f => f.alerta || f.aviso).slice(0, 12).map(f => ({
+    sev: f.sugerencia === 'explicado' || f.aviso ? 'lo' : 'hi',
     who: `Legajo ${f.legajo}`,
     what: f.obs || (results.controlId === 'm4p_netos' && f.varPct !== null ? `Variación ${pct(f.varPct)}` : 'Para revisar'),
-    why: `${SUGERENCIA[f.sugerencia] || 'Sin sugerencia del control'}${f.especifico ? ' · específico del cliente' : ''}`,
+    why: f.aviso ? 'Aviso: no cuenta para el semáforo' : `${SUGERENCIA[f.sugerencia] || 'Sin sugerencia del control'}${f.especifico ? ' · específico del cliente' : ''}`,
   }));
   if (items.length) renderIssues(panel, { heading: 'Por dónde empezar', items });
 

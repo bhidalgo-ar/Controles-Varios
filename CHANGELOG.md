@@ -7,6 +7,12 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(paquete-meta4): vuelve el aviso de "prueba vencida y cargada" en el 16 — 2026-12-04
+
+- **Antes:** con la v3, el 16 dejó de avisar el período de prueba que terminó antes del mes y sigue cargado.
+- **Ahora:** sale como aviso (se ve en la planilla y en "Por dónde empezar") y no cuenta para el semáforo, como
+  definió Guille en el anexo §5.3. Si el legajo sigue en modalidad de prueba, lo marca "prueba de más de 6 meses".
+
 ### feat(paquete-meta4): controles del paquete con la lógica de la v3 del script, control 02 y parámetros por cliente — 2026-12-04
 
 - **Antes:** los ocho controles del paquete Meta4 (01, 04, 05, 06, 07, 16, 17 y 18) tenían la lógica de la versión
