@@ -162,6 +162,10 @@ for (const [id, run, summarize, importe] of CONTROLES) {
       importe: importe(f),
       ...(f.especifico ? { especificoDelCliente: true } : {}),
     })),
+    avisos: filas.filter(f => f.aviso && !f.alerta).map(f => ({
+      legajo: f.legajo,
+      texto: [f.caso, f.obs].filter(Boolean).join(' · '),
+    })),
   };
   const c = out.controles[id];
   conteos.push(`${id}: ${c.estado} · ${c.unidadesConAlerta ?? '—'} de ${c.unidadesTotal ?? '—'} con alerta · ${c.hallazgos.length} hallazgos`);

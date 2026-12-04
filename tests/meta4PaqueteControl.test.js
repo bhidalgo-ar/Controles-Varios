@@ -457,19 +457,23 @@ const correr = (fn, tablas, period = '2026-11', opts = {}) => fn([], [], { paque
   const de = (l) => r.filas.filter(x => x.legajo === l);
   assert('vencimientos: fin de contrato dentro del mes se avisa', de('1').some(x => x.caso === 'Fin de contrato'), de('1'));
   assert('vencimientos v3: fin de contrato del mes próximo también se avisa', de('8').length === 1 && de('8')[0].fecha === '2026-12-10', de('8'));
-  assert('vencimientos v3: la prueba vencida antes del mes y cargada ya no se avisa', de('2').length === 0, de('2'));
+  assert('vencimientos: la prueba vencida antes del mes y todavía cargada sale como aviso, no como alerta (Guille, anexo §5.3)',
+    de('2').length === 1 && de('2')[0].caso === 'Período de prueba vencido y todavía cargado' && de('2')[0].aviso === true && de('2')[0].alerta === false, de('2'));
+  assert('vencimientos: el aviso de prueba vencida convive con el fin de contrato del mes', de('1').some(x => x.aviso) && de('1').some(x => x.alerta && x.caso === 'Fin de contrato'), de('1'));
+  assert('vencimientos: en modalidad de prueba no se duplica el aviso de vencida (ya lo marca "más de 6 meses")', !de('11').some(x => x.aviso), de('11'));
   assert('vencimientos: la prueba que termina en el mes se avisa', de('3').length === 1, de('3'));
   assert('vencimientos: sin fecha cargada, alta + 6 meses (con el día recortado al 30) cae en el mes', de('4')[0]?.fecha === '2026-11-30', de('4'));
   assert('vencimientos: al pasante no se lo mira', de('5').length === 0, de('5'));
   assert('vencimientos: alta + 6 meses fuera de este mes y el próximo no se marca', de('6').length === 0, de('6'));
-  assert('vencimientos: sólo cuenta el último contrato', de('7').length === 0, de('7'));
+  assert('vencimientos: sólo cuenta el último contrato (el fin de contrato del anterior no se avisa; la prueba vencida del último, sí, como aviso)',
+    !de('7').some(x => x.alerta) && de('7').every(x => x.aviso), de('7'));
   assert('vencimientos v3: el fin de contrato que coincide con la baja no se avisa', de('9').length === 0, de('9'));
   assert('vencimientos v3: plazo fijo sin fecha de fin se avisa', de('10').some(x => x.caso === 'Plazo fijo sin fecha de fin'), de('10'));
   assert('vencimientos v3: sigue en modalidad de prueba con más de 6 meses desde el alta', de('11').some(x => x.caso === 'Prueba de más de 6 meses'), de('11'));
   assert('vencimientos v3: el egreso del mes queda fuera', de('12').length === 0, de('12'));
   assert('vencimientos v3: modalidad de prueba sin ninguna fecha de fin se avisa', de('13').some(x => x.caso === 'Prueba sin fecha de fin'), de('13'));
   assert('vencimientos v3: la prueba calculada es sólo para indeterminados (al plazo fijo no se le calcula)', de('14').length === 0, de('14'));
-  assert('vencimientos: cuenta por legajo, sin egresos ni pasantes', r.conteos.evaluados === 12 && r.conteos.alertas === 7, r.conteos);
+  assert('vencimientos: cuenta por legajo, sin egresos ni pasantes; los avisos no cuentan como alerta', r.conteos.evaluados === 12 && r.conteos.alertas === 7 && r.conteos.avisos === 3, r.conteos);
   const s = summarizeM4pVencimientos(r);
   assert('vencimientos v3: avisa sin frenar: con 7 de 12 el semáforo queda en amarillo, no en rojo',
     s.semaforoCeiling === 'warn' && semaforoTierOf(s) === 'warn' && s.status !== 'error', s);
