@@ -835,6 +835,7 @@ export function runM4pVencimientos(_primaryRows, _tabRows, mapping) {
           obs: `La fecha de ${nombre} vino como "${String(r[campo]).trim()}", que no se puede leer` });
       }
     }
+    if (ilegible('FEC_FIN_CONTRATO')) conFecha++;   // ya marcada; cuenta como fecha cargada
     const finContrato = fechaPaquete(r.FEC_FIN_CONTRATO);
     if (finContrato) {
       conFecha++;
@@ -858,6 +859,7 @@ export function runM4pVencimientos(_primaryRows, _tabRows, mapping) {
       continue;
     }
     // Sin fecha cargada: termina MESES_PRUEBA meses después del alta vigente.
+    if (faltan.fases_alta?.length) continue;
     const altas = (p.fases.get(l) || []).map(f => f.alta).filter(a => a && a <= fin).sort();
     if (!altas.length) continue;
     calculados++;
@@ -875,7 +877,10 @@ export function runM4pVencimientos(_primaryRows, _tabRows, mapping) {
     : tablasModalidad
       ? 'mod_contrat no trae el nombre de las modalidades: no se pudo reconocer a los pasantes, y a ellos también se les mira el período de prueba.'
       : 'El paquete no trae hist_tp_empl o mod_contrat (o les faltan columnas): no se pudo reconocer a los pasantes, y a ellos también se les mira el período de prueba.');
-  if (!p.tablas.fases_alta) notas.push('El paquete no trae fases_alta: sólo se controlan las fechas cargadas; el fin de prueba sin fecha no se calcula.');
+  if (!p.tablas.fases_alta || faltan.fases_alta?.length) {
+    notas.push(`${p.tablas.fases_alta ? `A fases_alta le faltan las columnas ${faltan.fases_alta.join(', ')}` : 'El paquete no trae fases_alta'}: `
+      + 'sólo se controlan las fechas cargadas; el fin de prueba sin fecha no se calcula.');
+  }
   const base = { controlId: 'm4p_vencimientos', period, filas, notas, mesesPrueba: MESES_PRUEBA };
   if (conFecha === 0 && calculados === 0) {
     return { ...base, filas: [], conteos: { evaluados: 0, alertas: 0, avisos: 0 },

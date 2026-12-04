@@ -450,6 +450,11 @@ const correr = (fn, tablas, period = '2026-11', opts = {}) => fn([], [], { paque
     && !sinFases.filas.some(x => x.legajo === '4') && sinFases.notas.some(n => n.includes('fases_alta')), sinFases);
   const malas = correr(runM4pVencimientos, { ...tablas, hist_contratos: [contrato('6', '2026-01-10 00:00:00', '', '10/11/2026')] });
   assert('vencimientos: una fecha que no se puede leer se marca y no se calcula encima', malas.filas.filter(x => x.legajo === '6').map(x => x.caso).join() === 'Fecha ilegible', malas.filas);
+  const soloContratoMalo = correr(runM4pVencimientos, { acumulado_largo: acum, hist_contratos: [contrato('1', '2026-05-01 00:00:00', '15/11/2026', '')] });
+  assert('vencimientos: un fin de contrato ilegible como único dato no se pierde en "sin dato"', !soloContratoMalo.sinDato && soloContratoMalo.filas.some(x => x.caso === 'Fecha ilegible'), soloContratoMalo);
+  const fasesSinColumna = runM4pVencimientos([], [], { paquete: armarPaquete({ acumulado_largo: acum, hist_contratos, fases_alta }, {}), period: '2026-11',
+    carga: { tablas: { acumulado_largo: acum, hist_contratos, fases_alta }, faltantesPorTabla: { fases_alta: ['FEC_ALTA_EMPLEADO'] } } });
+  assert('vencimientos: si a fases_alta le falta una columna, lo avisa y no calcula', fasesSinColumna.notas.some(n => n.includes('FEC_ALTA_EMPLEADO')) && !fasesSinColumna.filas.some(x => x.legajo === '4'), fasesSinColumna.notas);
   const sinNombres = correr(runM4pVencimientos, { ...tablas, mod_contrat: mod_contrat.map(m => ({ ID_MOD_CONTRAT: m.ID_MOD_CONTRAT })) });
   assert('vencimientos: si mod_contrat no trae nombres, lo dice en vez de contar 0 pasantes', sinNombres.notas.some(n => n.includes('no trae el nombre')), sinNombres.notas);
   assert('vencimientos: sin la modalidad no se reconoce al pasante y se avisa en las notas',
