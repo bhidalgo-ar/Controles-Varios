@@ -715,6 +715,9 @@ function canGoNext(state) {
 // como badge, en vez del pill-con-expansión que tenía el diseño anterior.
 function computeSelectableUnits(state) {
   return Object.values(CONTROL_REGISTRY)
+    // Los del paquete de Meta4 no leen archivos del Paso 2: se corren desde
+    // #/paquete-meta4/:clientId (specs/importador-paquete-meta4.md).
+    .filter(ctrl => !ctrl.paquete)
     .filter(ctrl => controlAppliesToClient(ctrl, state.client, state.controlConfigsByControlId.get(ctrl.id)))
     .map(ctrl => ({
       ctrl,

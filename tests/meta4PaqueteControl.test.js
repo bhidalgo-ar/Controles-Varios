@@ -1,0 +1,244 @@
+// meta4PaqueteControl.test.js — Lector del paquete de Meta4 y los controles 01,
+// 05, 06 y 07 que corren sobre él (specs/importador-paquete-meta4.md).
+// Correr desde la raíz del proyecto:
+//   node --input-type=module < tests/meta4PaqueteControl.test.js
+//
+// Datos inventados: legajos 1 a 5, empresas A y B, importes redondos. El CSV se
+// escribe como lo escribe el portero (`csv.writer` de Python): `;`, BOM, punto
+// decimal, fechas con hora.
+
+globalThis.document = { addEventListener: () => {} };
+globalThis.window   = { matchMedia: () => ({ matches: false }), addEventListener: () => {} };
+
+const {
+  parseCsvPaquete, numPaquete, fechaPaquete, tablaDeArchivo, columnasFaltantes, leerResumen,
+} = await import('./js/parsers/meta4PaqueteParser.js');
+const {
+  armarPaquete, evaluarNecesidades, mesMas, cbuValido,
+  runM4pNetos, runM4pVacaciones, runM4pBancarios, runM4pDotacion, summarizeM4pNetos,
+} = await import('./js/controls/meta4Paquete.js');
+const { leerCarga, clienteCoincide } = await import('./js/parsers/meta4PaqueteParser.js');
+
+let ok = 0, fail = 0;
+function assert(desc, val, detalle) {
+  if (val) { console.log('✓', desc); ok++; }
+  else      { console.error('✗', desc, detalle !== undefined ? `\n    ${JSON.stringify(detalle)}` : ''); fail++; }
+}
+const cerca = (a, b) => Math.abs(a - b) < 1e-9;
+
+// ── Lector ───────────────────────────────────────────────────────────────────
+
+{
+  const { headers, rows } = parseCsvPaquete('﻿A;B;C\r\n1;"x;y";"di ""hola"""\r\n2;"dos\nlíneas";\r\n');
+  assert('el BOM no queda pegado al primer encabezado', headers[0] === 'A');
+  assert('un campo entre comillas puede traer ;', rows[0].B === 'x;y');
+  assert('las comillas duplicadas se leen como una', rows[0].C === 'di "hola"');
+  assert('un campo entre comillas puede traer un salto de línea', rows[1].B === 'dos\nlíneas');
+  assert('el último campo vacío queda vacío', rows[1].C === '');
+  assert('dos filas de datos', rows.length === 2);
+}
+
+assert('numPaquete: "150.000" es ciento cincuenta (punto decimal de Python), no ciento cincuenta mil', numPaquete('150.000') === 150);
+assert('numPaquete: negativo con decimales', numPaquete('-1234.5600') === -1234.56);
+assert('numPaquete: vacío es null, no 0', numPaquete('') === null);
+assert('numPaquete: coma decimal es ilegible (null), no se adivina', numPaquete('1.234,56') === null);
+assert('fechaPaquete: corta la hora', fechaPaquete('2026-11-25 00:00:00') === '2026-11-25');
+assert('fechaPaquete: vacío es null', fechaPaquete('') === null);
+assert('tablaDeArchivo: el nombre del CSV es la tabla', tablaDeArchivo('Piano/acumulado_largo.csv') === 'acumulado_largo');
+assert('tablaDeArchivo: resumen.json', tablaDeArchivo('RESUMEN.JSON') === 'resumen');
+assert('tablaDeArchivo: otro archivo no es tabla', tablaDeArchivo('notas.txt') === null);
+assert('columnasFaltantes no distingue mayúsculas', columnasFaltantes('formas_pago', ['id_forma_pago', 'N_FORMA_PAGO']).length === 0);
+assert('columnasFaltantes dice cuál falta', columnasFaltantes('formas_pago', ['ID_FORMA_PAGO']).join() === 'N_FORMA_PAGO');
+{
+  const r = leerResumen('﻿{"cliente":"BANFIELD","periodo":"202611","meses_acumulado":2,"errores":[]}');
+  assert('resumen.json: AAAAMM pasa a AAAA-MM', r.period === '2026-11');
+  assert('resumen.json: meses del acumulado', r.mesesAcumulado === 2);
+}
+assert('mesMas cruza el año', mesMas('2026-01', -1) === '2025-12' && mesMas('2026-12', 1) === '2027-01');
+
+// ── El paquete de prueba ─────────────────────────────────────────────────────
+
+const ENC_ACUM = 'legajo;fec_pago;fec_imputacion;tp_pago;tp_imput;tabla;columna;id_concepto;nombre;tipo_concepto;valor;sociedad';
+const acum = (leg, pago, imput, col, valor) => `${leg};${pago} 00:00:00;${imput} 00:00:00;1;1;M4T_ACUMULADO_RL;${col};;;;${valor};S1`;
+const csv = (lineas) => '﻿' + lineas.join('\r\n') + '\r\n';
+
+const ARCHIVOS = {
+  'acumulado_largo.csv': csv([
+    ENC_ACUM,
+    // 1: dos pagas en noviembre, que se SUMAN (600 + 500 = 1100 contra 1000: +10 %).
+    acum('1', '2026-10-28', '2026-10-01', 'IMP_NETO', '1000.0000'),
+    acum('1', '2026-11-15', '2026-11-01', 'IMP_NETO', '600.0000'),
+    acum('1', '2026-11-28', '2026-11-01', 'IMP_NETO', '500.0000'),
+    acum('1', '2026-11-28', '2026-11-01', 'CANT_VACP', '14.000'),
+    acum('1', '2026-11-28', '2026-11-01', 'CANT_VACD', '-14.000'),
+    // 2: 1000 del mes más 300 imputados a octubre (retroactivo): +30 %, sin el
+    // retro queda en 0 %.
+    acum('2', '2026-10-28', '2026-10-01', 'IMP_NETO', '1000.0000'),
+    acum('2', '2026-11-28', '2026-11-01', 'IMP_NETO', '1000.0000'),
+    acum('2', '2026-11-28', '2026-10-01', 'IMP_NETO', '300.0000'),
+    acum('2', '2026-11-28', '2026-11-01', 'CANT_VACP', '10.000'),
+    // 3: alta del mes.
+    acum('3', '2026-11-28', '2026-11-01', 'IMP_NETO', '800.0000'),
+    // 4: baja el 31/10, la final se paga el 05/11 con la fila de la empresa ya cerrada.
+    acum('4', '2026-10-28', '2026-10-01', 'IMP_NETO', '1000.0000'),
+    acum('4', '2026-11-05', '2026-10-01', 'IMP_NETO', '200.0000'),
+    // 5: de la empresa B: con el corte por A no tiene que aparecer.
+    acum('5', '2026-10-28', '2026-10-01', 'IMP_NETO', '5000.0000'),
+    acum('5', '2026-11-28', '2026-11-01', 'IMP_NETO', '5000.0000'),
+    // Fila del acumulado por concepto (sin columna): se ignora.
+    '1;2026-11-28 00:00:00;2026-11-01 00:00:00;1;1;M4T_ACUMULADO_RC;;9000;LIQUIDO;;99999.0000;S1',
+  ]),
+  'rl_columnas.csv': csv(['tabla;columna', 'M4T_ACUMULADO_RL;IMP_NETO', 'M4T_ACUMULADO_RL;CANT_VACP', 'M4T_ACUMULADO_RL;CANT_VACD']),
+  'conceptos.csv': csv(['ID_CONCEPTO;NOMBRE_LARGO;N_ACUMULADO', '9000;LIQUIDO;IMP_NETO', '3550;DIAS VACACIONES;CANT_VACP', '450;DTO VACACIONES;CANT_VACD']),
+  'hist_empresas.csv': csv([
+    'ID_EMPLEADO;FEC_ALTA_EMPLEADO;FEC_INICIO;FEC_FIN;ID_EMPRESA',
+    '1;2020-01-01 00:00:00;2020-01-01 00:00:00;;A',
+    '2;2020-01-01 00:00:00;2020-01-01 00:00:00;;A',
+    '3;2026-11-03 00:00:00;2026-11-03 00:00:00;;A',
+    '4;2020-01-01 00:00:00;2020-01-01 00:00:00;2026-10-31 00:00:00;A',
+    '5;2020-01-01 00:00:00;2020-01-01 00:00:00;;B',
+  ]),
+  'fases_alta.csv': csv([
+    'ID_EMPLEADO;FEC_ALTA_EMPLEADO;FEC_BAJA',
+    '1;2020-01-01 00:00:00;', '2;2020-01-01 00:00:00;', '3;2026-11-03 00:00:00;',
+    '4;2020-01-01 00:00:00;2026-10-31 00:00:00', '5;2020-01-01 00:00:00;',
+  ]),
+  'formas_pago.csv': csv(['ID_FORMA_PAGO;N_FORMA_PAGO', '1;Transferencia bancaria', '2;Efectivo']),
+  'resumen.json': '{"cliente":"BANFIELD","periodo":"202611","empresa":"A","meses_acumulado":2,"tablas":[],"errores":[]}',
+  'notas.txt': 'no es del paquete',
+};
+
+// CBU armado con sus dígitos verificadores (no se escribe entero: el chequeo de
+// datos sensibles frena 22 dígitos seguidos en cualquier archivo).
+function armarCbu(bloque1, bloque2) {
+  const d1 = bloque1.split('').map(Number), d2 = bloque2.split('').map(Number);
+  const s1 = [7, 1, 3, 9, 7, 1, 3].reduce((a, w, i) => a + d1[i] * w, 0);
+  const s2 = [3, 9, 7, 1, 3, 9, 7, 1, 3, 9, 7, 1, 3].reduce((a, w, i) => a + d2[i] * w, 0);
+  return bloque1 + ((10 - (s1 % 10)) % 10) + bloque2 + ((10 - (s2 % 10)) % 10);
+}
+const CBU_OK = armarCbu('0000003', '0000000000001');
+const CBU_MAL = CBU_OK.slice(0, 21) + String((Number(CBU_OK[21]) + 1) % 10);
+ARCHIVOS['datos_pago.csv'] = csv([
+  'ID_EMPLEADO;ID_DATO_PAGO;FEC_INICIO;FEC_FIN;ID_FORMA_PAGO;CBU',
+  `1;1;2020-01-01 00:00:00;;1;${CBU_OK}`,
+  `2;1;2020-01-01 00:00:00;;1;${CBU_MAL}`,
+  // 3 no tiene dato de pago.
+  `4;1;2020-01-01 00:00:00;;0;`,
+]);
+
+assert('cbuValido: el armado pasa', cbuValido(CBU_OK));
+assert('cbuValido: con el verificador cambiado no pasa', !cbuValido(CBU_MAL));
+assert('cbuValido: 21 dígitos no pasa', !cbuValido(CBU_OK.slice(1)));
+
+const files = Object.entries(ARCHIVOS).map(([name, text]) => ({
+  name, webkitRelativePath: `BANFIELD 2026-11 Mensual v1/${name}`, text: async () => text,
+}));
+const carga = await leerCarga(files);
+
+assert('leerCarga reconoce las 7 tablas', Object.keys(carga.tablas).length === 7, Object.keys(carga.tablas));
+assert('leerCarga lee resumen.json', carga.resumen?.period === '2026-11' && carga.resumen?.cliente === 'BANFIELD');
+assert('leerCarga deja afuera lo que no es del paquete', carga.ignorados.join() === 'notas.txt');
+assert('leerCarga toma el nombre de la carpeta', carga.carpeta === 'BANFIELD 2026-11 Mensual v1');
+assert('ninguna tabla con columnas faltantes', Object.keys(carga.faltantesPorTabla).length === 0, carga.faltantesPorTabla);
+assert('clienteCoincide: mismo code', clienteCoincide('BANFIELD', { code: 'BANFIELD', name: 'Club Atlético Banfield' }) === true);
+assert('clienteCoincide: otro cliente', clienteCoincide('LANUS', { code: 'BANFIELD', name: 'Club Atlético Banfield' }) === false);
+assert('clienteCoincide: sin dato no se sabe', clienteCoincide('', { code: 'BANFIELD' }) === null);
+
+const PERIODO = '2026-11';
+const paqueteA = armarPaquete(carga.tablas, { empresas: ['A'] });
+const mapping = { paquete: paqueteA, period: PERIODO, carga };
+
+assert('la base tiene dos empresas', paqueteA.empresasDeLaBase.join() === 'A,B');
+assert('el corte por A deja afuera las 2 filas de la empresa B', paqueteA.fueraDeEmpresa === 2);
+assert('la columna del neto sale del catálogo de conceptos', paqueteA.col('neto') === 'IMP_NETO');
+assert('liquidados de noviembre con el corte por A: 1, 2, 3 y 4 (la final del 4 entra)',
+  paqueteA.liquidados(PERIODO).join() === '1,2,3,4', paqueteA.liquidados(PERIODO));
+assert('la paga doble del legajo 1 se suma', cerca(paqueteA.suma('1', PERIODO, ['IMP_NETO']), 1100));
+assert('el retroactivo del legajo 2 entra en el neto del mes', cerca(paqueteA.suma('2', PERIODO, ['IMP_NETO']), 1300));
+assert('...y se puede pedir solo', cerca(paqueteA.suma('2', PERIODO, ['IMP_NETO'], true), 300));
+assert('la fila RC (sin columna) no suma', cerca(paqueteA.suma('1', PERIODO, ['IMP_NETO']), 1100));
+
+// ── Qué necesita cada control ────────────────────────────────────────────────
+
+assert('netos: listo con este paquete', evaluarNecesidades('m4p_netos', carga, paqueteA, PERIODO).length === 0);
+assert('bancarios: listo con este paquete', evaluarNecesidades('m4p_bancarios', carga, paqueteA, PERIODO).length === 0);
+{
+  const m = evaluarNecesidades('m4p_netos', carga, paqueteA, '2026-12');
+  assert('netos para diciembre: falta el mes en el acumulado', m.length === 1 && m[0].includes('2026-12'), m);
+}
+{
+  const sinConceptos = { ...carga, tablas: { ...carga.tablas } };
+  delete sinConceptos.tablas.conceptos;
+  const m = evaluarNecesidades('m4p_netos', sinConceptos, paqueteA, PERIODO);
+  assert('netos sin catálogo de conceptos: dice qué tabla falta', m.join().includes('falta la tabla conceptos'), m);
+  const r = runM4pNetos([], [], { ...mapping, carga: sinConceptos });
+  assert('...y el control no corre (no completa con cero)', typeof r.error === 'string' && r.error.startsWith('No corrió'));
+}
+{
+  const conceptosSin9000 = { ...carga, tablas: { ...carga.tablas, conceptos: carga.tablas.conceptos.filter(r => r.ID_CONCEPTO !== '9000') } };
+  const p = armarPaquete(conceptosSin9000.tablas, { empresas: ['A'] });
+  const m = evaluarNecesidades('m4p_netos', conceptosSin9000, p, PERIODO);
+  assert('netos sin el concepto 9000: lo dice', m.length === 1 && m[0].includes('9000'), m);
+}
+
+// ── 01 Variación de netos ────────────────────────────────────────────────────
+
+{
+  const r = runM4pNetos([], [], mapping);
+  const f = Object.fromEntries(r.filas.map(x => [x.legajo, x]));
+  assert('netos: 4 legajos evaluados (el 5 es de otra empresa)', r.conteos.evaluados === 4, r.filas.map(x => x.legajo));
+  assert('netos: el legajo 1 (+10 %) no se marca', f['1'] && !f['1'].alerta && cerca(f['1'].varPct, 10));
+  assert('netos: el legajo 2 se marca (+30 %) con el retro aparte', f['2']?.alerta && cerca(f['2'].retro, 300) && cerca(f['2'].netoAct, 1300));
+  assert('netos: ...y sin el retro queda dentro: sugerencia "explicado"', f['2']?.sugerencia === 'explicado');
+  assert('netos: el alta del mes sale marcada y explicada', f['3']?.alerta && f['3'].sugerencia === 'explicado' && f['3'].varPct === 100);
+  assert('netos: la final del 4 cuenta aunque se pagó con la empresa cerrada', f['4'] && cerca(f['4'].netoAct, 200) && cerca(f['4'].varPct, -80));
+  assert('netos: 3 para revisar', r.conteos.alertas === 3);
+  const s = summarizeM4pNetos(r);
+  assert('summarize: cuenta en legajos', s.unit === 'legajo' && s.unitsTotal === 4 && s.unitsWithDiff === 3);
+  assert('summarize: publica el resumen', !!s.resumen);
+}
+{
+  const sinCorte = armarPaquete(carga.tablas, {});
+  const r = runM4pNetos([], [], { paquete: sinCorte, period: PERIODO, carga });
+  assert('netos sin corte de empresa: entra el legajo 5', r.filas.some(f => f.legajo === '5'));
+}
+
+// ── 05 Vacaciones ────────────────────────────────────────────────────────────
+
+{
+  const r = runM4pVacaciones([], [], mapping);
+  const f = Object.fromEntries(r.filas.map(x => [x.legajo, x]));
+  assert('vacaciones: evalúa a los 2 con días pagos', r.conteos.evaluados === 2);
+  assert('vacaciones: 14 pagos y 14 descontados no se marcan', f['1'] && !f['1'].alerta && cerca(f['1'].saldo, 0));
+  assert('vacaciones: 10 pagos ("10.000") sin descuento se marcan', f['2']?.alerta && cerca(f['2'].saldo, 10));
+}
+
+// ── 06 Datos bancarios ───────────────────────────────────────────────────────
+
+{
+  const r = runM4pBancarios([], [], mapping);
+  const f = Object.fromEntries(r.filas.map(x => [x.legajo, x]));
+  assert('bancarios: evalúa a los 4 liquidados', r.conteos.evaluados === 4);
+  assert('bancarios: CBU bien armado no se marca', f['1'] && !f['1'].alerta);
+  assert('bancarios: verificador mal se marca', f['2']?.alerta && f['2'].obs.includes('verificador'));
+  assert('bancarios: sin dato de pago se marca', f['3']?.alerta && f['3'].obs.includes('Sin dato'));
+  assert('bancarios: forma de pago 0 se marca', f['4']?.alerta && f['4'].obs.includes('Forma de pago'));
+  assert('bancarios: sin fecha de modificación lo avisa en una nota', r.notas.some(n => n.includes('última modificación')));
+}
+
+// ── 07 Dotación ──────────────────────────────────────────────────────────────
+
+{
+  const r = runM4pDotacion([], [], mapping);
+  const c = r.cuenta;
+  assert('dotación: octubre 1, 2 y 4; noviembre 1, 2, 3 y 4', c.anterior === 3 && c.actual === 4);
+  assert('dotación: una baja en octubre y un alta en noviembre', c.bajasAnt === 1 && c.altas === 1);
+  assert('dotación: con la final pagada en noviembre no cuadra (igual que el script)', c.cuadra === false && c.esperado === 3);
+  const f4 = r.filas.find(x => x.legajo === '4');
+  assert('dotación: la final tardía sale explicada, no como reingreso', f4?.sugerencia === 'explicado' && f4.caso.includes('baja el mes anterior'), f4);
+  assert('dotación: el alta del mes sale como movimiento sin alerta', r.filas.some(x => x.legajo === '3' && !x.alerta && x.caso === 'Alta del mes'));
+  assert('dotación: nada para revisar fuera de lo explicado', r.conteos.alertas === 0);
+}
+
+console.log(`\n${ok} ✓  ${fail} ✗`);
+if (fail > 0) process.exit(1);

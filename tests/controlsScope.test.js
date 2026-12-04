@@ -22,7 +22,11 @@ function assert(desc, val) {
   else      { console.error('✗', desc); fail++; }
 }
 
-const allControls = Object.values(CONTROL_REGISTRY);
+// Los controles del paquete de Meta4 (`paquete: true`) son `sistema` meta4 y no
+// se eligen en el wizard: tienen su propio bloque al final. Las aserciones de
+// clasificación de abajo son sobre el resto del catálogo.
+const paqueteControls = Object.values(CONTROL_REGISTRY).filter(c => c.paquete);
+const allControls = Object.values(CONTROL_REGISTRY).filter(c => !c.paquete);
 const marval  = { code: 'MARVAL',  sourceSystem: 'meta4', ccts: [], attributes: {} };
 const nuevoM4 = { code: 'NUEVOM4', sourceSystem: 'meta4', ccts: [], attributes: {} };
 const nuevoAx = { code: 'NUEVOAX', sourceSystem: 'axton', ccts: [], attributes: {} };
@@ -108,6 +112,17 @@ assert('status "activo" no altera la resolución por scope (Brutos sigue sin apl
 
 assert('scopeLabel de un control general', scopeLabel(CONTROL_REGISTRY.agrupadores) === 'Todos los clientes');
 assert('scopeLabel de un control de cliente incluye MARVAL', scopeLabel(brutos).includes('MARVAL'));
+
+// ── Paquete de extracción de Meta4 (specs/importador-paquete-meta4.md) ─────
+assert('los controles del paquete son 4 y todos sistema meta4',
+  paqueteControls.length === 4
+  && paqueteControls.every(c => c.scope === 'sistema' && c.scopeMeta.sourceSystems?.join(',') === 'meta4'));
+assert('un cliente Meta4 nuevo ve los 4 del paquete',
+  filterControlsForClient(paqueteControls, nuevoM4).length === 4);
+assert('un cliente Axton no ve ninguno del paquete',
+  filterControlsForClient(paqueteControls, nuevoAx).length === 0);
+assert('ninguno del paquete pide archivos del Paso 2 ni el Tabulado',
+  paqueteControls.every(c => c.tabRequired === false && (c.additionalFiles || []).length === 0));
 
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail) process.exit(1);
