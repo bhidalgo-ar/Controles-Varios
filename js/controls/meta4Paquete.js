@@ -31,7 +31,7 @@
 //     "no corrió" con el motivo.
 
 import { makeLegajoKey } from '../utils/legajo.js';
-import { fechaPaquete, acumularFilas, numPaquete } from '../parsers/meta4PaqueteParser.js';
+import { fechaPaquete, acumularFilas, numPaquete, columnasFaltantes } from '../parsers/meta4PaqueteParser.js';
 import { resolverParametros, usarParametro, parametrosDistintos, textoValor, textoAplica } from './meta4Parametros.js';
 import { resumenStats } from './resumenStats.js';
 import { renderResumenDetalle, renderVerdict, renderTiles, renderIssues, renderChecks } from '../ui/resultBlocks.js';
@@ -180,27 +180,38 @@ export function armarPaquete(tablas, { legajoKeyMode, empresas = [], parametros 
   // Historia de empresas por legajo, para el corte por empresa a la fecha del
   // pago: la ÚLTIMA fila que empezó antes o el mismo día del pago, sin mirar su
   // fin (una final se paga después de la baja, con la fila ya cerrada).
-  const histEmp = new Map();
-  for (const r of tablas.hist_empresas || []) {
-    const leg = keyFn(r.ID_EMPLEADO);
-    if (!histEmp.has(leg)) histEmp.set(leg, []);
-    histEmp.get(leg).push({
-      inicio: fechaPaquete(r.FEC_INICIO), fin: fechaPaquete(r.FEC_FIN), empresa: String(r.ID_EMPRESA ?? '').trim(),
-      sociedad: String(r.ID_SOCIEDAD ?? '').trim() || null,
-    });
-  }
-  for (const filas of histEmp.values()) filas.sort((a, b) => String(a.inicio).localeCompare(String(b.inicio)));
+  const armarHistoria = (filasHist) => {
+    const hist = new Map();
+    for (const r of filasHist || []) {
+      const leg = keyFn(r.ID_EMPLEADO);
+      if (!hist.has(leg)) hist.set(leg, []);
+      hist.get(leg).push({
+        inicio: fechaPaquete(r.FEC_INICIO), fin: fechaPaquete(r.FEC_FIN), empresa: String(r.ID_EMPRESA ?? '').trim(),
+        sociedad: String(r.ID_SOCIEDAD ?? '').trim() || null,
+      });
+    }
+    for (const filas of hist.values()) filas.sort((a, b) => String(a.inicio).localeCompare(String(b.inicio)));
+    return hist;
+  };
+  const histEmp = armarHistoria(tablas.hist_empresas);
   const empresasDeLaBase = [...new Set([...histEmp.values()].flat().map(h => h.empresa).filter(Boolean))].sort();
 
   /** Empresa del legajo en un día: la última fila que empezó antes o ese día (de la sociedad, si se sabe). */
-  function empresaEn(leg, dia, sociedad = null) {
+  const empresaEnHistoria = (hist, leg, dia, sociedad = null) => {
     let ult = null;
-    for (const h of histEmp.get(leg) || []) {
+    for (const h of hist.get(leg) || []) {
       if (sociedad && h.sociedad && h.sociedad !== sociedad) continue;
       if (h.inicio && h.inicio <= dia) ult = h;
     }
     return ult ? ult.empresa : null;
-  }
+  };
+  const empresaEn = (leg, dia, sociedad = null) => empresaEnHistoria(histEmp, leg, dia, sociedad);
+
+  // Tablas que el portero suma con la v3 (`extra`): se usan sólo si vinieron con
+  // sus columnas; si no, cada control sigue con el criterio anterior y lo dice.
+  const usable = (t) => Array.isArray(tablas[t]) && (!tablas[t].length || !columnasFaltantes(t, Object.keys(tablas[t][0])).length);
+  // Con corte por empresa, la historia de empresas de TODA la base (el 01 y el 07).
+  const histEmpBase = usable('hist_empresas_base') ? armarHistoria(tablas.hist_empresas_base) : null;
   const estuvoEnLaEmpresa = (leg) => (histEmp.get(leg) || []).some(h => empresasSel.has(h.empresa));
   const filtraEmpresa = empresasSel.size > 0;
 
@@ -251,6 +262,45 @@ export function armarPaquete(tablas, { legajoKeyMode, empresas = [], parametros 
     const cols = T.get(k).cols;
     for (const [col, v] of e.cols) { cols.set(col, (cols.get(col) || 0) + v); colsConValor.add(col); }
     indexar(porMes, mes, leg, k);
+  }
+
+  // Con corte por empresa, el neto de TODA la base del mes y el anterior
+  // (`netos_base`): el 01 busca ahí el mes anterior cobrado en otra empresa y el
+  // 07 los pagos de quien cobró antes de que empezara su fila. Una fila con fecha
+  // o importe ilegible se cuenta y se dice; nunca vale cero.
+  const clavesT = new Set([...T.values()].map(t => `${t.leg}|${t.pago}|${t.imput ?? ''}`));
+  let netosBase = null;
+  let netosBaseIlegibles = 0;
+  if (usable('netos_base')) {
+    netosBase = new Map();             // 'AAAA-MM' → Map(legajo → [fila])
+    for (const r of tablas.netos_base) {
+      const pago = fechaPaquete(r.fec_pago), importe = numPaquete(r.importe ?? r.valor);
+      if (!pago || importe === null) { netosBaseIlegibles++; continue; }
+      const leg = keyFn(r.legajo);
+      const fila = { leg, sociedad: String(r.sociedad ?? '').trim() || null, pago, imput: fechaPaquete(r.fec_imputacion),
+        concepto: idNum(r.id_concepto), importe };
+      const mes = pago.slice(0, 7);
+      if (!netosBase.has(mes)) netosBase.set(mes, new Map());
+      const m = netosBase.get(mes);
+      if (!m.has(leg)) m.set(leg, []);
+      m.get(leg).push(fila);
+    }
+  }
+
+  // Historia completa de sobregiros y recuperos (`sobregiros_historia`), con el
+  // mismo corte por empresa que el acumulado.
+  let sobregirosHistoria = null;
+  let sobregirosIlegibles = 0;
+  if (usable('sobregiros_historia')) {
+    sobregirosHistoria = [];
+    for (const r of tablas.sobregiros_historia) {
+      const pago = fechaPaquete(r.fec_pago), importe = numPaquete(r.importe ?? r.valor);
+      if (!pago || importe === null) { sobregirosIlegibles++; continue; }
+      const leg = keyFn(r.legajo);
+      if (filtraEmpresa && !empresasSel.has(empresaEn(leg, pago))) continue;
+      sobregirosHistoria.push({ leg, sociedad: String(r.sociedad ?? '').trim() || null, pago,
+        columna: String(r.columna ?? '').trim().toUpperCase(), concepto: String(r.id_concepto ?? '').trim(), importe });
+    }
   }
 
   // Qué columnas existen en el acumulado. Con `rl_columnas` se sabe aunque estén
@@ -333,6 +383,20 @@ export function armarPaquete(tablas, { legajoKeyMode, empresas = [], parametros 
     baseEntera: !String(empresaExtraccion ?? '').trim(),
     empresaExtraccion: String(empresaExtraccion ?? '').trim() || null,
     hayFuera: Tfuera.size > 0,
+    /** Historia de empresas de toda la base (`hist_empresas_base`), o null si no vino. */
+    histEmpBase,
+    /** Netos de toda la base (`netos_base`): Map mes → Map legajo → filas, o null si no vino. */
+    netosBase,
+    netosBaseIlegibles,
+    /** Historia completa de 8508/8505 (`sobregiros_historia`), ya cortada por empresa, o null si no vino. */
+    sobregirosHistoria,
+    sobregirosIlegibles,
+    /** Empresa del legajo un día según la historia de toda la base (null si no está o no vino la tabla). */
+    empresaEnBase(leg, dia, sociedad = null) { return histEmpBase ? empresaEnHistoria(histEmpBase, leg, dia, sociedad) : null; },
+    /** Filas de `netos_base` de un legajo y mes que no son pagos que ya están en el acumulado del corte. */
+    netosBaseFuera(leg, period) {
+      return (netosBase?.get(period)?.get(leg) || []).filter(r => !clavesT.has(`${r.leg}|${r.pago}|${r.imput ?? ''}`));
+    },
     /** La capa del cliente resuelta, con los avisos de todas las capas. */
     parametros: { ...resueltos, avisos: avisosParametros },
 
@@ -766,21 +830,36 @@ export function runM4pNetos(_primaryRows, _tabRows, mapping) {
   // El neto del mes anterior cobrado en OTRA empresa de la base (pases entre
   // empresas del grupo): lo que el corte por empresa dejó afuera. Un mismo
   // número de legajo en otra sociedad es otra persona y no se suma.
+  // Con corte del portero, sale de `netos_base` (el neto de toda la base): los
+  // pagos que no están en el acumulado del corte, del concepto del neto de cada
+  // legajo, con la empresa de la historia de toda la base.
   const otra = new Map();
   const enMes = new Set(legs);
-  for (const leg of p.legajosFuera(P)) {
-    if (!enMes.has(leg)) continue;           // sólo importa para quien se liquida este mes
-    const colNeto = colNetoDe(leg);
-    for (const t of p.entradasFuera(leg, P)) {
-      const v = t.cols.get(colNeto) || 0;
-      if (!v) continue;
-      const s = p.sociedad.get(leg);
-      if (s && t.sociedad && t.sociedad !== s) continue;
-      if (!otra.has(leg)) otra.set(leg, { neto: 0, retro: 0, empresas: new Set() });
-      const o = otra.get(leg);
-      o.neto += v;
-      if (t.imput && t.imput.slice(0, 7) < P) o.retro += v;
-      o.empresas.add(t.empresa || 'sin empresa');
+  const sumarOtra = (leg, sociedad, imput, v, empresa) => {
+    const s = p.sociedad.get(leg);
+    if (s && sociedad && sociedad !== s) return;
+    if (!otra.has(leg)) otra.set(leg, { neto: 0, retro: 0, empresas: new Set() });
+    const o = otra.get(leg);
+    o.neto += v;
+    if (imput && imput.slice(0, 7) < P) o.retro += v;
+    o.empresas.add(empresa || 'sin empresa');
+  };
+  if (p.netosBase) {
+    for (const leg of legs) {
+      const conc = String(p.param('neto_por_concepto', leg, period) ?? META4_ANCLAS.neto.ids[0]);
+      for (const r of p.netosBaseFuera(leg, P)) {
+        if (r.concepto !== conc || !r.importe) continue;
+        sumarOtra(leg, r.sociedad, r.imput, r.importe, p.empresaEnBase(leg, r.pago, r.sociedad));
+      }
+    }
+  } else {
+    for (const leg of p.legajosFuera(P)) {
+      if (!enMes.has(leg)) continue;           // sólo importa para quien se liquida este mes
+      const colNeto = colNetoDe(leg);
+      for (const t of p.entradasFuera(leg, P)) {
+        const v = t.cols.get(colNeto) || 0;
+        if (v) sumarOtra(leg, t.sociedad, t.imput, v, t.empresa);
+      }
     }
   }
 
@@ -931,8 +1010,13 @@ export function runM4pNetos(_primaryRows, _tabRows, mapping) {
   base.notas.push(`${bajas.length} egreso${bajas.length === 1 ? '' : 's'} con liquidación final del mes, fuera de la comparación.`
     + (p.tablas.fases_alta ? '' : ' El paquete no trae fases_alta: no se pueden reconocer los egresos del mes ni las altas.'));
   base.notas.push(`Contexto de haberes habituales: fuera por nombre del concepto ${EXCLUIDOS_HABITUALES.map(([et]) => `${et}: ${[...excl].filter(([, v]) => v === et).map(([k]) => k).sort().join(', ') || 'ninguna'}`).join('; ')}.`);
-  if (!p.baseEntera) base.notas.push(`La extracción vino filtrada por la empresa ${p.empresaExtraccion}: el mes anterior se busca sólo en esa empresa (para buscarlo en las otras de la base hace falta el paquete de la base entera).`);
-  else if (p.empresasSel.length) base.notas.push('El mes anterior se busca en todas las empresas de la base (el paquete trae la base entera).');
+  if (p.netosBase) {
+    base.notas.push(`El mes anterior se busca en todas las empresas de la base (netos_base del portero: ${otra.size} legajo${otra.size === 1 ? '' : 's'} con neto del mes anterior cobrado fuera del corte).`
+      + (p.histEmpBase ? '' : ' El paquete no trae la historia de empresas de toda la base (hist_empresas_base): la empresa de esos pagos sale "sin empresa".')
+      + (p.netosBaseIlegibles ? ` ${p.netosBaseIlegibles} fila${p.netosBaseIlegibles === 1 ? '' : 's'} de netos_base con fecha o importe ilegible quedaron afuera.` : ''));
+  } else if (!p.baseEntera) {
+    base.notas.push(`La extracción vino filtrada por la empresa ${p.empresaExtraccion} y el paquete no trae netos_base: el mes anterior se busca sólo en esa empresa.`);
+  } else if (p.empresasSel.length) base.notas.push('El mes anterior se busca en todas las empresas de la base (el paquete trae la base entera).');
   filas.sort((x, y) => Number(y.alerta) - Number(x.alerta) || Math.abs(y.varPct ?? 100) - Math.abs(x.varPct ?? 100));
   return { ...base, filas, conteos: { evaluados: legs.length - bajas.length, alertas: filas.filter(f => f.alerta).length } };
 }
@@ -1480,45 +1564,54 @@ export function runM4pDotacion(_primaryRows, _tabRows, mapping) {
 
   // Liquidados de un mes en las empresas elegidas, con la empresa a fin del mes
   // de imputación (`_c07_liquidados`). Los pagos salen de lo que pasó el corte y
-  // de lo que quedó afuera (entra quien cobró antes de que empezara su fila).
+  // de lo que quedó afuera (entra quien cobró antes de que empezara su fila). Con
+  // corte del portero, lo de afuera y la historia salen de las tablas de toda la
+  // base (`netos_base`, `hist_empresas_base`).
+  const conBase = !p.baseEntera && !!p.histEmpBase;
+  const empresasCorte = p.empresasSel.length ? p.empresasSel
+    : String(p.empresaExtraccion || '').split(',').map(x => x.trim()).filter(Boolean);
+  const historia = conBase ? p.histEmpBase : p.histEmp;
   function liquidadosPorImputacion(mes) {
     const pagos = new Map();          // legajo → [{ sociedad, imput }]
     const delCorte = new Set(p.liquidados(mes));
     const add = (leg, t) => { if (!pagos.has(leg)) pagos.set(leg, []); pagos.get(leg).push({ sociedad: t.sociedad || p.sociedad.get(leg) || null, imput: t.imput || t.pago }); };
     for (const leg of delCorte) for (const t of p.entradas(leg, mes)) add(leg, t);
     for (const leg of p.legajosFuera(mes)) for (const t of p.entradasFuera(leg, mes)) add(leg, t);
+    if (conBase) for (const [leg, filas] of p.netosBase?.get(mes) || []) for (const r of filas) add(leg, r);
     const out = new Set();
     for (const [leg, ps] of pagos) {
       // Manda el pago de imputación más reciente: un retroactivo viejo no lo cambia de empresa.
       const { sociedad: soc, imput } = ps.reduce((a, b) => (b.imput > a.imput ? b : a));
       const dia = ultimoDia(imput.slice(0, 7));
-      const empresa = (p.histEmp.get(leg) || []).length ? (() => {
+      const empresa = (historia.get(leg) || []).length ? (() => {
         let ult = null;
-        for (const h of p.histEmp.get(leg)) {
+        for (const h of historia.get(leg)) {
           if (soc && h.sociedad && h.sociedad !== soc) continue;
           if (h.inicio && h.inicio <= dia) ult = h;
         }
         return ult ? ult.empresa : undefined;
       })() : undefined;
-      if (empresa !== undefined) { if (p.empresasSel.includes(empresa)) out.add(leg); }
+      if (empresa !== undefined) { if (empresasCorte.includes(empresa)) out.add(leg); }
       else if (delCorte.has(leg)) out.add(leg);       // sin fila: queda el corte a la fecha de pago
     }
     return out;
   }
   let lAnt, lAct;
-  if (p.empresasSel.length && p.baseEntera) {
+  if ((p.empresasSel.length && p.baseEntera) || (conBase && empresasCorte.length)) {
     lAnt = liquidadosPorImputacion(ant);
     lAct = liquidadosPorImputacion(period);
     const viejoAnt = new Set(p.liquidados(ant)), viejoAct = new Set(p.liquidados(period));
     const cambian = [...lAnt].filter(l => !viejoAnt.has(l)).length + [...viejoAnt].filter(l => !lAnt.has(l)).length
       + [...lAct].filter(l => !viejoAct.has(l)).length + [...viejoAct].filter(l => !lAct.has(l)).length;
-    notas.push(`Empresa del legajo = fila de la historia de empresas vigente al último día del mes de imputación del pago; cambia la cuenta de ${cambian} legajo-mes respecto del corte por fecha de pago.`
-      + ((p.tablas.hist_empresas || []).some(r => String(r.ID_SOCIEDAD ?? '').trim()) ? '' : ' La historia de empresas del paquete no trae la sociedad (ID_SOCIEDAD): un mismo número de legajo en dos sociedades no se puede separar.'));
+    const tablaHist = conBase ? 'hist_empresas_base' : 'hist_empresas';
+    notas.push(`Empresa del legajo = fila de la historia de empresas vigente al último día del mes de imputación del pago${conBase ? ' (historia de toda la base, hist_empresas_base; pagos fuera del corte de netos_base)' : ''}; cambia la cuenta de ${cambian} legajo-mes respecto del corte por fecha de pago.`
+      + (conBase && !p.netosBase ? ' El paquete no trae netos_base: no entra quien cobró en otra empresa antes de que empezara su fila.' : '')
+      + ((p.tablas[tablaHist] || []).some(r => String(r.ID_SOCIEDAD ?? '').trim()) ? '' : ` La historia de empresas del paquete no trae la sociedad (ID_SOCIEDAD en ${tablaHist}): un mismo número de legajo en dos sociedades no se puede separar.`));
   } else {
     lAnt = new Set(p.liquidados(ant));
     lAct = new Set(p.liquidados(period));
     notas.push(!p.baseEntera
-      ? `La extracción vino filtrada por la empresa ${p.empresaExtraccion}: la empresa del legajo es la del corte del portero (a la fecha de pago), criterio anterior. Para tomarla al último día del mes de imputación hace falta el paquete de la base entera.`
+      ? `La extracción vino filtrada por la empresa ${p.empresaExtraccion} y el paquete no trae la historia de empresas de toda la base (hist_empresas_base): la empresa del legajo es la del corte del portero (a la fecha de pago), criterio anterior.`
       : 'Todas las empresas de la base juntas.');
   }
 
@@ -1598,8 +1691,9 @@ export function runM4pDotacion(_primaryRows, _tabRows, mapping) {
 /**
  * 04 de la v3: lo ajustado por neto negativo (8508) y lo recuperado (8505),
  * sumados CON SIGNO en los últimos 12 meses (Guille, 04/12/2026), tolerancia de
- * un centavo. Si se recuperó de más, se busca hacia atrás, en lo que trae el
- * paquete, el sobregiro que lo cierra: queda explicado si se recuperó en 12
+ * un centavo. Si se recuperó de más, se busca hacia atrás el sobregiro que lo
+ * cierra, en la historia completa de 8508/8505 (`sobregiros_historia`) o, si el
+ * paquete no la trae, en sus 14 meses: queda explicado si se recuperó en 12
  * meses o menos.
  */
 export function runM4pSobregiros(_primaryRows, _tabRows, mapping) {
@@ -1627,26 +1721,45 @@ export function runM4pSobregiros(_primaryRows, _tabRows, mapping) {
       : `${META4_ANCLAS[ancla].ids[0]} es "${p.nombreConcepto(META4_ANCLAS[ancla].ids[0])}", no un ${ancla}`);
     return { ...base, sinDato: `el cliente no tiene conceptos de sobregiro (${por('sobregiro', cg)}; ${por('recupero', cr)}).` };
   }
-  // Historia: todo lo que trae el paquete (14 meses), de los legajos con pagos en los 12.
+  // Historia, de los legajos con pagos en los 12 meses: la completa de 8508/8505
+  // (`sobregiros_historia`, sin tope de fecha) si el paquete la trae; si no, lo
+  // que trae el acumulado (14 meses), criterio anterior.
   const legSet = new Set(legs);
   const porMes = new Map();          // legajo → mes → [sobregiro, recupero]
-  for (const t of p.todasLasEntradas()) {
-    if (!legSet.has(t.leg)) continue;
-    const vg = cgOk ? t.cols.get(cg) || 0 : 0;
-    const vr = crOk ? t.cols.get(cr) || 0 : 0;
-    if (!vg && !vr) continue;
-    if (!porMes.has(t.leg)) porMes.set(t.leg, new Map());
-    const m = porMes.get(t.leg);
-    const mes = t.pago.slice(0, 7);
+  const sumarMes = (leg, pago, vg, vr) => {
+    if (!vg && !vr) return;
+    if (!porMes.has(leg)) porMes.set(leg, new Map());
+    const m = porMes.get(leg);
+    const mes = pago.slice(0, 7);
     const v = m.get(mes) || [0, 0];
     m.set(mes, [v[0] + vg, v[1] + vr]);
+  };
+  const conHistoria = !!p.sobregirosHistoria;
+  if (conHistoria) {
+    for (const r of p.sobregirosHistoria) {
+      if (!legSet.has(r.leg)) continue;
+      const s = p.sociedad.get(r.leg);
+      if (s && r.sociedad && r.sociedad !== s) continue;     // mismo número en otra sociedad: otra persona
+      // Sólo las columnas que son de verdad sobregiro o recupero (las mismas del acumulado).
+      const esG = cgOk && r.columna === cg, esR = crOk && r.columna === cr;
+      if (esG && esR) continue;                               // una sola columna para los dos: no se pueden separar
+      sumarMes(r.leg, r.pago, esG ? r.importe : 0, esR ? r.importe : 0);
+    }
+  } else {
+    for (const t of p.todasLasEntradas()) {
+      if (!legSet.has(t.leg)) continue;
+      sumarMes(t.leg, t.pago, cgOk ? t.cols.get(cg) || 0 : 0, crOk ? t.cols.get(cr) || 0 : 0);
+    }
   }
+  const dondeHistoria = conHistoria
+    ? `la historia completa de sobregiros (sobregiros_historia${p.sobregirosIlegibles ? `; ${p.sobregirosIlegibles} fila${p.sobregirosIlegibles === 1 ? '' : 's'} con fecha o importe ilegible quedaron afuera` : ''})`
+    : 'lo que trae el acumulado del paquete (el paquete no trae sobregiros_historia)';
   const desde = [...porMes.values()].flatMap(m => [...m.keys()]).sort()[0] || null;
   const recientes = [...porMes].filter(([, m]) => [...m.entries()].some(([k, v]) => (v[0] || v[1]) && k >= ini12)).map(([l]) => l).sort();
   const viejos = [...porMes.keys()].filter(l => !recientes.includes(l));
   const notaViejos = viejos.length ? ` ${viejos.length} legajo${viejos.length === 1 ? '' : 's'} con pagos en ${MESES_SOBREGIRO} meses tienen movimiento de sobregiro más viejo, que no se mira.` : '';
   if (!recientes.length) {
-    base.notas.push(`Plan de recupero pactado: ${FALTA_PLAN}.${notaViejos}`);
+    base.notas.push(`Plan de recupero pactado: ${FALTA_PLAN}. Historia mirada: ${dondeHistoria}.${notaViejos}`);
     return { ...base, sinDato: `sin movimiento de sobregiro ni recupero en ${MESES_SOBREGIRO} meses.` };
   }
   if (!(cgOk && crOk)) {
@@ -1698,11 +1811,11 @@ export function runM4pSobregiros(_primaryRows, _tabRows, mapping) {
     }
     fila.obs = saldo > 0
       ? `Saldo a favor de la empresa: sobregiro sin recuperar en ${MESES_SOBREGIRO} meses`
-      : `Se recuperó ${fmtNum(-saldo)} de más y no hay sobregiro anterior que lo explique en lo que trae el paquete (desde ${desde}): saldo a favor del empleado`;
+      : `Se recuperó ${fmtNum(-saldo)} de más y no hay sobregiro anterior que lo explique en ${conHistoria ? 'la historia completa' : 'lo que trae el paquete'} (desde ${desde}): saldo a favor del empleado`;
     filas.push(fila);
   }
   base.notas.push(`Sobregiros (8508, columna ${cg}) y recuperos (8505, columna ${cr}) sumados con signo en los últimos ${MESES_SOBREGIRO} meses (Guille, 04/12/2026: 12 meses salvo un plan de recupero pactado más largo; plan pactado: ${FALTA_PLAN}). `
-    + `Si se recuperó de más, se busca el sobregiro que lo cierra en lo que trae el paquete (desde ${desde}) y cuenta como explicado sólo si se recuperó en ${MESES_SOBREGIRO} meses o menos (${largos} marcado${largos === 1 ? '' : 's'} por recupero más largo). `
+    + `Si se recuperó de más, se busca el sobregiro que lo cierra en ${dondeHistoria}, desde ${desde}, y cuenta como explicado sólo si se recuperó en ${MESES_SOBREGIRO} meses o menos (${largos} marcado${largos === 1 ? '' : 's'} por recupero más largo). `
     + `Recuperos guardados con signo ${signoR < 0 ? 'negativo' : 'positivo'} en esta base. Tolerancia de 1 centavo.${notaViejos}`);
   return { ...base, filas, desde: ini12,
     conteos: { evaluados: recientes.length, alertas: filas.length } };

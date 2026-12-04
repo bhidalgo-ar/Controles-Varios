@@ -22,6 +22,11 @@
  * traer. Es la forma mínima: si falta una, el control que la usa no corre y la
  * pantalla dice cuál falta (un default silencioso es un bug). El paquete puede
  * traer más columnas y más tablas; las de más se ignoran.
+ *
+ * `algunaDe`: grupos de nombres de los que tiene que venir uno (se lee con el
+ * primero). `opcionales`: columnas que los controles leen si vienen; no se
+ * exigen, pero se leen sin distinguir mayúsculas, igual que las obligatorias.
+ * `soloConCorte`: la tabla viene sólo cuando el portero corta por empresa.
  */
 export const PAQUETE_TABLAS = {
   acumulado_largo: {
@@ -47,6 +52,7 @@ export const PAQUETE_TABLAS = {
   hist_empresas: {
     label: 'Historia de empresas por legajo',
     columnas: ['ID_EMPLEADO', 'FEC_INICIO', 'FEC_FIN', 'ID_EMPRESA'],
+    opcionales: ['ID_SOCIEDAD', 'FEC_ALTA_EMPLEADO'],
   },
   fases_alta: {
     label: 'Altas y bajas',
@@ -55,6 +61,7 @@ export const PAQUETE_TABLAS = {
   datos_pago: {
     label: 'Datos de pago (banco, CBU, forma de pago)',
     columnas: ['ID_EMPLEADO', 'ID_DATO_PAGO', 'FEC_INICIO', 'FEC_FIN', 'ID_FORMA_PAGO', 'CBU'],
+    opcionales: ['ID_BANCO', 'NUM_CUENTA', 'FEC_ULT_ACTUALIZAC', 'ID_USUARIO'],
   },
   formas_pago: {
     label: 'Formas de pago',
@@ -71,6 +78,7 @@ export const PAQUETE_TABLAS = {
   hist_tp_empl: {
     label: 'Situación de revista y modalidad por legajo',
     columnas: ['ID_EMPLEADO', 'FEC_INICIO', 'FEC_FIN', 'ID_MOD_CONTRAT'],
+    opcionales: ['ID_COD_CONDICI', 'ID_SITUA_REVIS'],
   },
   mod_contrat: {
     label: 'Modalidades de contrato',
@@ -84,12 +92,13 @@ export const PAQUETE_TABLAS = {
     label: 'Ausencias cargadas (licencias, enfermedad)',
     columnas: ['ID_EMPLEADO', 'FEC_INICIO', 'FEC_FIN', 'ID_TIPO_AUSENTISMO'],
   },
-  // Las que siguen las usa la versión 3 del script de controles y el portero
-  // todavía no las baja (`extra: true`). Si vienen, los controles las usan; si
-  // no, corren con lo que hay y lo dicen en los resultados.
+  // Las que siguen las usa la versión 3 del script de controles y el portero las
+  // sumó después (`extra: true`): un paquete viejo no las trae. Si vienen, los
+  // controles las usan; si no, corren con lo que hay y lo dicen en los resultados.
   cod_condici: {
     label: 'Condiciones de SICOSS (jubilado, etc.)',
     columnas: ['ID_COD_CONDICI'],
+    opcionales: ['N_COD_CONDICI'],
     extra: true,
   },
   formulas_vigentes: {
@@ -101,6 +110,33 @@ export const PAQUETE_TABLAS = {
     label: 'Bancos (nombres)',
     columnas: ['ID_BANCO', 'N_BANCO'],
     extra: true,
+  },
+  // Historia completa de 8508 (sobregiro) y 8505 (recupero), sin tope de fecha y
+  // ya cortada por empresa: el 04 busca ahí el sobregiro que cierra un recupero
+  // de más. El importe puede venir como `importe` o como `valor`.
+  sobregiros_historia: {
+    label: 'Historia completa de sobregiros y recuperos (8508 y 8505)',
+    columnas: ['legajo', 'fec_pago', 'columna'],
+    algunaDe: [['importe', 'valor']],
+    opcionales: ['sociedad', 'fec_imputacion', 'tp_pago', 'tp_imput', 'tabla', 'id_concepto'],
+    extra: true,
+  },
+  // Las dos que siguen vienen sólo cuando el portero cortó por empresa en una
+  // base compartida: lo de TODA la base, para mirar más allá del corte.
+  netos_base: {
+    label: 'Netos de toda la base, mes y anterior (el 01 busca ahí el mes anterior en otra empresa)',
+    columnas: ['legajo', 'fec_pago', 'fec_imputacion', 'id_concepto'],
+    algunaDe: [['importe', 'valor']],
+    opcionales: ['sociedad'],
+    extra: true,
+    soloConCorte: true,
+  },
+  hist_empresas_base: {
+    label: 'Historia de empresas de toda la base (el 01 y el 07, con corte por empresa)',
+    columnas: ['ID_EMPLEADO', 'FEC_INICIO', 'FEC_FIN', 'ID_EMPRESA'],
+    opcionales: ['ID_SOCIEDAD', 'FEC_ALTA_EMPLEADO'],
+    extra: true,
+    soloConCorte: true,
   },
 };
 
@@ -286,7 +322,22 @@ export function columnasFaltantes(tabla, headers) {
   const def = PAQUETE_TABLAS[tabla];
   if (!def) return [];
   const tiene = new Set((headers || []).map(h => String(h).trim().toUpperCase()));
-  return def.columnas.filter(c => !tiene.has(c.toUpperCase()));
+  return [
+    ...def.columnas.filter(c => !tiene.has(c.toUpperCase())),
+    ...(def.algunaDe || []).filter(g => !g.some(c => tiene.has(c.toUpperCase()))).map(g => g.join(' o ')),
+  ];
+}
+
+/**
+ * Encabezado del CSV → nombre con el que lo leen los controles: las columnas
+ * obligatorias y opcionales quedan con el nombre de PAQUETE_TABLAS (sin importar
+ * mayúsculas) y cada grupo de `algunaDe`, con el primero del grupo.
+ */
+export function nombresCanonicos(tabla, headers) {
+  const def = PAQUETE_TABLAS[tabla] || {};
+  const porMayus = new Map([...(def.columnas || []), ...(def.opcionales || [])].map(c => [c.toUpperCase(), c]));
+  for (const g of def.algunaDe || []) for (const c of g) porMayus.set(c.toUpperCase(), g[0]);
+  return (headers || []).map(h => porMayus.get(String(h).trim().toUpperCase()) || h);
 }
 
 /** Número del CSV del paquete (punto decimal, sin miles). Vacío o ilegible → null. */
@@ -366,8 +417,7 @@ export async function leerCarga(files, { onProgress } = {}) {
           // lectura tampoco: cada columna obligatoria queda con el nombre de
           // PAQUETE_TABLAS, que es como la leen los controles (si no, `fec_baja`
           // pasaría la validación y el control leería `FEC_BAJA` vacío).
-          const porMayus = new Map(PAQUETE_TABLAS[tabla].columnas.map(c => [c.toUpperCase(), c]));
-          canon = headers.map(h => porMayus.get(h.toUpperCase()) || h);
+          canon = nombresCanonicos(tabla, headers);
           if (tabla === 'acumulado_largo') {
             filas = nuevoAcumulado();
             const pos = (c) => canon.indexOf(c);

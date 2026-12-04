@@ -321,23 +321,27 @@ distinto es un **parámetro del cliente**, que sale en resultados como "específ
 | --- | --- | --- | --- | --- |
 | LOWSEDO | 01 | `cuenta_sueldo_excepciones` | `[FALTA: los legajos están en parametros_cliente.json de Lowsedo, carpeta de Migraciones]` | Neto repartido en dos bancos en la acreditación; la segunda cuenta no está en Meta4 y ningún dato de pago los distingue (Guille, 04/12/2026). |
 
-### 12.4 Lo que el paquete no trae
+### 12.4 Lo que el paquete trae desde la v3 del portero, y lo que pasa con un paquete viejo
 
-Donde la v3 lee algo que el portero no baja (la v3 lo completaba con `--completar`), el control corre con lo
-que hay y lo dice en sus notas. Las tablas nuevas que la app ya sabe leer si vienen están en `PAQUETE_TABLAS`
-con `extra: true` y la pantalla las muestra como "no vino (el portero todavía no la baja)".
+El portero (`extraer_paquete.py`, versión del 04/12/2026) ya baja todo lo que la v3 leía con `--completar`.
+Esas tablas están en `PAQUETE_TABLAS` con `extra: true`: un paquete anterior no las trae, y entonces el
+control corre con el criterio anterior y lo dice en sus notas. Una tabla nueva que llega sin sus columnas no
+se usa (la pantalla muestra "le faltan …") y el control sigue igual que sin ella. Las columnas se leen sin
+distinguir mayúsculas; las opcionales que leen los controles están en `opcionales` de cada tabla.
 
-| Control | Le falta al paquete | Qué pasa sin eso |
-| --- | --- | --- |
-| 01 | Nada si el portero baja la base entera. Si filtra por empresa (`resumen.json` con empresa), lo de las otras empresas (`netos_todas_empresas` del script). | El mes anterior se busca sólo en esa empresa, y lo dice. |
-| 02 | `formulas_vigentes` (ID_CONCEPTO, LONG_INFO): el SAC sobre acuerdos (fórmula del 6034) y si el total de obra social ya incluye el ANSSAL. `cod_condici` (ID_COD_CONDICI y su nombre): reconocer jubilados. | Sin fórmulas no suma el SAC sobre acuerdos y el ANSSAL lo decide por los datos del mes; sin condiciones SICOSS el jubilado se compara contra la norma general. Las dos cosas salen en las notas. |
-| 04 | Historia de sobregiros de más de 14 meses (`sobregiros_historia`). | Busca el sobregiro que cierra un recupero de más sólo en los 14 meses del paquete y lo dice. |
-| 05 | — (`tp_pago` ya viene en el acumulado). | — |
-| 06 | `bancos` (ID_BANCO, N_BANCO): nombre del banco. `FEC_ULT_ACTUALIZAC` (e `ID_USUARIO`) en `datos_pago`: cambios del dato de pago del mes. | El texto dice "sin nombre: el paquete no trae la tabla de bancos"; sin la fecha no se ven los cambios de CBU del mes y lo dice. |
-| 07 | `ID_SOCIEDAD` en `hist_empresas`. Si el portero filtra por empresa, la historia y los pagos de las otras empresas (`hist_empresas_todas`). | Un mismo número de legajo en dos sociedades no se separa (lo dice); filtrado por empresa, corre con el criterio anterior (empresa a la fecha de pago) y lo dice. |
-| 16 | — | — |
-| 17 | — | — |
-| 18 | — (`ausentismos` ya viene). | Si no viniera, el presentismo sólo se explica por el egreso, y lo dice. |
+| Tabla (columnas) | Cuándo viene | Control | Sin ella |
+| --- | --- | --- | --- |
+| `netos_base` (legajo, sociedad, fec_pago, fec_imputacion, importe, id_concepto) | Sólo si el portero cortó por empresa en una base compartida. Neto de toda la base, mes y anterior: el 9000 y, si el cliente tiene `neto_por_concepto`, ese concepto. | 01: el mes anterior cobrado en otra empresa (las filas que no están en el acumulado del corte, del concepto del neto del legajo y de su sociedad). 07: pagos de quien cobró antes de que empezara su fila. | El 01 busca el mes anterior sólo en la empresa del corte; el 07 no ve esos pagos. Lo dicen. |
+| `hist_empresas_base` (ID_SOCIEDAD, ID_EMPLEADO, FEC_ALTA_EMPLEADO, FEC_INICIO, FEC_FIN, ID_EMPRESA) | Sólo con corte por empresa: `M4T_HIST_EMPRESAS` entera. | 07: empresa del legajo al último día del mes de imputación. 01: la empresa de los pagos de `netos_base`. | El 07 corre con el criterio anterior (empresa del corte, a la fecha de pago); el 01 dice "sin empresa". Lo dicen. |
+| `sobregiros_historia` (legajo, sociedad, fec_pago, fec_imputacion, tp_pago, tp_imput, tabla, columna, id_concepto, importe o valor) | Siempre. Historia completa de 8508 y 8505, sin tope de fecha, ya cortada por empresa. | 04: el sobregiro que cierra un recupero de más, sin límite de 14 meses (como la v3). Se reconoce por la columna; un mismo número de legajo en otra sociedad no cuenta. | Busca sólo en los 14 meses del acumulado y lo dice. |
+| `formulas_vigentes` (ID_CONCEPTO, LONG_INFO) | Siempre. | 02: SAC sobre acuerdos (fórmula del 6034) y si el total de obra social ya incluye el ANSSAL. | No suma el SAC sobre acuerdos y el ANSSAL lo decide por los datos del mes. Lo dice. |
+| `cod_condici` (ID_COD_CONDICI, N_COD_CONDICI) | Siempre. | 02: reconocer jubilados. | El jubilado se compara contra la norma general. Lo dice. |
+| `bancos` (ID_BANCO, N_BANCO) | Siempre. | 06: nombre del banco en el texto. | "sin nombre: el paquete no trae la tabla de bancos". |
+| `datos_pago`: FEC_ULT_ACTUALIZAC, ID_USUARIO, ID_BANCO, NUM_CUENTA | Siempre. | 06: cambios del dato de pago del mes; banco del maestro; CBU en el número de cuenta. | Sin la fecha no se ven los cambios de CBU; sin banco o cuenta, ese chequeo no corre. Lo dice. |
+| `hist_empresas`: ID_SOCIEDAD | Siempre. | 07 (y el corte por empresa): separar un mismo número de legajo en dos sociedades. | No se separa, y lo dice. |
+
+Lo que sigue sin venir: el plan de recupero pactado del 04 (`[FALTA]` en la v3 también). 05, 16, 17 y 18 no
+necesitan nada más (`tp_pago` y `ausentismos` ya vienen).
 
 ### 12.5 Comparar contra el script
 

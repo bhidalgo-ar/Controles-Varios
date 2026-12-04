@@ -23,6 +23,7 @@ const {
   parametrosParaSeed,
 } = await import('./js/controls/meta4Parametros.js');
 const { semaforoTierOf } = await import('./js/controls/semaforo.js');
+const { leerCarga, PAQUETE_TABLAS } = await import('./js/parsers/meta4PaqueteParser.js');
 
 let ok = 0, fail = 0;
 function assert(desc, val, detalle) {
@@ -451,6 +452,130 @@ const faseAlta = (l, alta = '2020-01-01', baja = '') => ({ ID_EMPLEADO: l, FEC_A
   assert('columnas_negativas_por_diseno: la columna declarada no se marca (sin distinguir mayúsculas)', legs(dis) === '3,5,6' && dis.parametrosCliente.some(x => x.nombre === 'columnas_negativas_por_diseno'), dis.filas);
   const sinAus = correr(runM4pNegativos, { ...tablas, ausentismos: undefined });
   assert('negativos: sin la tabla de ausentismos, sólo mira el egreso y lo dice', sinAus.filas.some(x => x.legajo === '4' && x.obs.includes('no trae ausentismos')), sinAus.filas);
+}
+
+// ── Tablas que sumó el portero (v3): nombres y columnas exactos ──────────────
+
+{
+  const csv = (lineas) => '﻿' + lineas.join('\r\n') + '\r\n';
+  const ARCH = {
+    'netos_base.csv': csv(['legajo;sociedad;fec_pago;fec_imputacion;importe;id_concepto', '6;S1;2026-10-28 00:00:00;2026-10-01 00:00:00;1000.00;9000']),
+    'hist_empresas_base.csv': csv(['ID_SOCIEDAD;ID_EMPLEADO;FEC_ALTA_EMPLEADO;FEC_INICIO;FEC_FIN;ID_EMPRESA', 'S1;6;2020-01-01 00:00:00;2020-01-01 00:00:00;;B']),
+    'sobregiros_historia.csv': csv(['legajo;sociedad;fec_pago;fec_imputacion;tp_pago;tp_imput;tabla;columna;id_concepto;valor', '1;S1;2024-03-28 00:00:00;2024-03-01 00:00:00;1;1;RL;SOB;8508;100.00']),
+    'datos_pago.csv': csv(['ID_EMPLEADO;ID_DATO_PAGO;FEC_INICIO;FEC_FIN;id_banco;NUM_CUENTA;ID_FORMA_PAGO;CBU;FEC_ULT_ACTUALIZAC;ID_USUARIO', '1;1;2020-01-01 00:00:00;;7;123;1;;2026-11-10 09:00:00;ERVITI']),
+    'bancos.csv': csv(['ID_BANCO;N_BANCO', '7;BANCO DE PRUEBA']),
+    'cod_condici.csv': csv(['ID_COD_CONDICI;N_COD_CONDICI', '2;Jubilado']),
+    'formulas_vigentes.csv': csv(['ID_CONCEPTO;LONG_INFO', '6034;SAC sobre acuerdos']),
+    'hist_empresas.csv': csv(['ID_SOCIEDAD;ID_EMPLEADO;FEC_ALTA_EMPLEADO;FEC_INICIO;FEC_FIN;ID_EMPRESA', 'S1;1;2020-01-01 00:00:00;2020-01-01 00:00:00;;A']),
+  };
+  const files = Object.entries(ARCH).map(([name, text]) => ({ name, webkitRelativePath: `PAQUETE/${name}`, text: async () => text }));
+  const carga = await leerCarga(files);
+  assert('portero v3: las tres tablas nuevas se reconocen, como extra', ['netos_base', 'hist_empresas_base', 'sobregiros_historia'].every(t => carga.tablas[t]?.length === 1 && PAQUETE_TABLAS[t].extra),
+    Object.keys(carga.tablas));
+  assert('portero v3: ninguna tabla queda con columnas de menos', Object.keys(carga.faltantesPorTabla).length === 0, carga.faltantesPorTabla);
+  const nb = carga.tablas.netos_base[0], hb = carga.tablas.hist_empresas_base[0], sh = carga.tablas.sobregiros_historia[0];
+  assert('portero v3: netos_base se lee con legajo, sociedad, fechas, importe e id_concepto',
+    nb.legajo === '6' && nb.sociedad === 'S1' && nb.importe === '1000.00' && nb.id_concepto === '9000' && nb.fec_imputacion.startsWith('2026-10-01'), nb);
+  assert('portero v3: hist_empresas_base trae ID_SOCIEDAD y FEC_ALTA_EMPLEADO', hb.ID_SOCIEDAD === 'S1' && hb.ID_EMPRESA === 'B' && hb.FEC_ALTA_EMPLEADO.startsWith('2020'), hb);
+  assert('portero v3: sobregiros_historia acepta el importe como "valor" (se lee como importe)', sh.importe === '100.00' && sh.columna === 'SOB' && sh.id_concepto === '8508', sh);
+  const dpr = carga.tablas.datos_pago[0];
+  assert('portero v3: datos_pago con FEC_ULT_ACTUALIZAC, ID_USUARIO, ID_BANCO (aunque venga en minúscula) y NUM_CUENTA',
+    dpr.FEC_ULT_ACTUALIZAC.startsWith('2026-11-10') && dpr.ID_USUARIO === 'ERVITI' && dpr.ID_BANCO === '7' && dpr.NUM_CUENTA === '123', dpr);
+  assert('portero v3: bancos, cod_condici y formulas_vigentes con sus nombres de columna',
+    carga.tablas.bancos[0].N_BANCO === 'BANCO DE PRUEBA' && carga.tablas.cod_condici[0].N_COD_CONDICI === 'Jubilado' && carga.tablas.formulas_vigentes[0].LONG_INFO === 'SAC sobre acuerdos');
+  assert('portero v3: hist_empresas con ID_SOCIEDAD', carga.tablas.hist_empresas[0].ID_SOCIEDAD === 'S1');
+  const sinImporte = await leerCarga([{ name: 'sobregiros_historia.csv', text: async () => csv(['legajo;fec_pago;columna;monto', '1;2024-03-28 00:00:00;SOB;100']) }]);
+  assert('portero v3: sin importe ni valor, la tabla queda con la columna faltante a la vista',
+    sinImporte.faltantesPorTabla.sobregiros_historia?.join() === 'importe o valor', sinImporte.faltantesPorTabla);
+  const pq = armarPaquete(sinImporte.tablas, {});
+  assert('portero v3: una tabla nueva sin sus columnas no se usa (criterio anterior)', pq.sobregirosHistoria === null);
+}
+{
+  // 01 con corte del portero: el mes anterior en otra empresa sale de netos_base.
+  const acum = [];
+  for (const m of MESES_01) acum.push(mes('1', m, 'IMP_SUELDO', 1000), mes('1', m, 'IMP_NETO', 1000));
+  // 6: en octubre cobró en la empresa B (fuera del corte del portero); en noviembre, en A.
+  acum.push(mes('6', '2026-11', 'IMP_SUELDO', 1000), mes('6', '2026-11', 'IMP_NETO', 1050));
+  const nbase = (l, m, imp, conc, soc = 'S1') => ({ legajo: l, sociedad: soc, fec_pago: `${m}-28 00:00:00`, fec_imputacion: `${m}-01 00:00:00`, importe: String(imp), id_concepto: conc });
+  const netos_base = [
+    nbase('6', '2026-10', 1000, '9000'),
+    nbase('6', '2026-10', 999, '8450'),          // otro concepto: no es el neto de este legajo
+    nbase('6', '2026-10', 777, '9000', 'S9'),    // mismo número en otra sociedad: otra persona
+    nbase('6', '2026-11', 1050, '9000'),         // ya está en el acumulado del corte: no se suma dos veces
+    nbase('1', '2026-10', 1000, '9000'),         // ídem
+  ].map(r => ({ ...r }));
+  const conSoc = acum.map(r => ({ ...r, sociedad: 'S1' }));
+  const hist_empresas = hist(['1', '6']);
+  const hist_empresas_base = [...hist(['1']),
+    { ID_SOCIEDAD: 'S1', ID_EMPLEADO: '6', FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: '2026-10-31 00:00:00', ID_EMPRESA: 'B' },
+    { ID_SOCIEDAD: 'S1', ID_EMPLEADO: '6', FEC_INICIO: '2026-11-01 00:00:00', FEC_FIN: '', ID_EMPRESA: 'A' }];
+  const fases_alta = [faseAlta('1'), faseAlta('6')];
+  const tablas = { ...NETOS_TABLAS, acumulado_largo: conSoc, hist_empresas, fases_alta, netos_base, hist_empresas_base };
+  const r = correr(runM4pNetos, tablas, { empresas: ['A'], empresaExtraccion: 'A' });
+  const f = porLegajo(r);
+  assert('netos_base: el neto del mes anterior cobrado en otra empresa se suma, sólo del 9000, de la misma sociedad y sin duplicar',
+    f['6'] && cerca(f['6'].otraEmpresa, 1000) && cerca(f['6'].varPct, 5) && f['1'] && f['1'].otraEmpresa === null && cerca(f['1'].varPct, 0), { f6: f['6'], f1: f['1'] });
+  assert('netos_base: la nota dice que el mes anterior se busca en toda la base', r.notas.some(n => n.includes('netos_base') && n.includes('todas las empresas')), r.notas);
+  const sinTabla = correr(runM4pNetos, { ...tablas, netos_base: undefined }, { empresas: ['A'], empresaExtraccion: 'A' });
+  assert('netos_base: sin la tabla, como hoy: el mes anterior sólo en esa empresa, y lo dice',
+    !porLegajo(sinTabla)['6']?.otraEmpresa && sinTabla.notas.some(n => n.includes('no trae netos_base')), sinTabla.notas);
+  const con8450 = correr(runM4pNetos, { ...tablas, acumulado_largo: [...conSoc, mes('6', '2026-11', 'IMP_NETO2', 1050, { sociedad: 'S1' })] },
+    { empresas: ['A'], empresaExtraccion: 'A', parametros: { empresas: { A: { neto_por_concepto: 8450 } } } });
+  assert('netos_base: con neto_por_concepto, toma las filas de ese concepto', cerca(porLegajo(con8450)['6']?.otraEmpresa, 999), porLegajo(con8450)['6']);
+}
+{
+  // 07 con corte del portero: historia de toda la base y pagos fuera del corte.
+  const acum = [
+    mes('1', '2026-10', 'IMP_NETO', 1000), mes('1', '2026-11', 'IMP_NETO', 1000),
+    mes('2', '2026-10', 'IMP_NETO', 1000),
+    mes('3', '2026-11', 'IMP_NETO', 1000),
+  ];
+  // El pago del 03/11 a 2, imputado a octubre, el portero lo dejó afuera (el 03/11 ya estaba en B).
+  const netos_base = [{ legajo: '2', sociedad: '', fec_pago: '2026-11-03 00:00:00', fec_imputacion: '2026-10-01 00:00:00', importe: '300', id_concepto: '9000' }];
+  const hist_empresas = [...hist(['1', '3']), { ID_EMPLEADO: '2', FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: '2026-10-31 00:00:00', ID_EMPRESA: 'A' }];
+  const hist_empresas_base = [...hist(['1', '3']).map(h => ({ ...h, ID_SOCIEDAD: 'S1' })),
+    { ID_SOCIEDAD: 'S1', ID_EMPLEADO: '2', FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: '2026-10-31 00:00:00', ID_EMPRESA: 'A' },
+    { ID_SOCIEDAD: 'S1', ID_EMPLEADO: '2', FEC_INICIO: '2026-11-01 00:00:00', FEC_FIN: '', ID_EMPRESA: 'B' }];
+  const fases_alta = [faseAlta('1'), faseAlta('2'), faseAlta('3', '2026-10-30')];
+  const tablas = { acumulado_largo: acum, hist_empresas, fases_alta, netos_base, hist_empresas_base };
+  const r = correr(runM4pDotacion, tablas, { empresas: ['A'], empresaExtraccion: 'A' });
+  assert('hist_empresas_base: con corte del portero, la empresa es la del último día del mes de imputación (el pago de octubre hecho en noviembre cuenta en A)',
+    r.cuenta.actual === 3 && r.notas.some(n => n.includes('hist_empresas_base') && n.includes('último día del mes de imputación')), { cuenta: r.cuenta, notas: r.notas });
+  assert('hist_empresas_base: trae ID_SOCIEDAD, así que no avisa que falta', !r.notas.some(n => n.includes('no trae la sociedad')), r.notas);
+  const sinScript = correr(runM4pDotacion, { ...tablas, empresaExtraccion: undefined }, { empresaExtraccion: 'A' });
+  assert('hist_empresas_base: sin empresas marcadas, toma la del corte del portero', sinScript.cuenta.actual === 3, sinScript.cuenta);
+  const sinTabla = correr(runM4pDotacion, { ...tablas, hist_empresas_base: undefined }, { empresas: ['A'], empresaExtraccion: 'A' });
+  assert('hist_empresas_base: sin la tabla, criterio anterior y lo dice', sinTabla.cuenta.actual === 2 && sinTabla.notas.some(n => n.includes('hist_empresas_base') && n.includes('criterio anterior')), sinTabla.notas);
+}
+{
+  // 04 con la historia completa: el sobregiro que cierra un recupero de más está antes de los 14 meses.
+  const conceptos = [
+    { ID_CONCEPTO: '8508', NOMBRE_LARGO: 'AJUSTE NETO NEGATIVO', N_ACUMULADO: 'SOB' },
+    { ID_CONCEPTO: '8505', NOMBRE_LARGO: 'RECUPERO NETO NEGATIVO', N_ACUMULADO: 'REC' },
+    { ID_CONCEPTO: '9000', NOMBRE_LARGO: 'LIQUIDO', N_ACUMULADO: 'IMP_NETO' },
+  ];
+  const acum = [];
+  for (const l of ['1', '2']) for (const m of ['2025-12', '2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06', '2026-07', '2026-08', '2026-09', '2026-10', '2026-11']) acum.push(mes(l, m, 'IMP_NETO', 1000));
+  acum.push(mes('1', '2026-06', 'REC', 200), mes('2', '2026-06', 'REC', 200));
+  const sh = (l, m, col, v, extra = {}) => ({ legajo: l, sociedad: 'S1', fec_pago: `${m}-28 00:00:00`, fec_imputacion: `${m}-01 00:00:00`, columna: col, id_concepto: col === 'SOB' ? '8508' : '8505', importe: String(v), ...extra });
+  const sobregiros_historia = [
+    sh('1', '2024-06', 'SOB', 200),                // 1: sobregiro de hace dos años, recuperado en junio: plazo largo
+    sh('1', '2026-06', 'REC', 200),
+    sh('2', '2026-06', 'REC', 200),                // 2: no hay sobregiro en toda la historia
+    sh('2', '2024-06', 'SOB', 200, { sociedad: 'S9' }),   // mismo número en otra sociedad: otra persona
+  ];
+  const conSoc = acum.map(r => ({ ...r, sociedad: 'S1' }));
+  const rl_columnas = ['SOB', 'REC', 'IMP_NETO'].map(columna => ({ tabla: 'RL', columna }));
+  const tablas = { acumulado_largo: conSoc, conceptos, sobregiros_historia, rl_columnas };
+  const r = correr(runM4pSobregiros, tablas);
+  const f = porLegajo(r);
+  assert('sobregiros_historia: busca el sobregiro que cierra el recupero de más en toda la historia, sin límite de 14 meses',
+    f['1']?.obs.includes('lo cierra un sobregiro de 2024-06') && f['1'].obs.includes('más de 12'), f['1']);
+  assert('sobregiros_historia: un sobregiro de otra sociedad con el mismo número no lo explica', f['2']?.obs.includes('la historia completa'), f['2']);
+  assert('sobregiros_historia: la nota dice de dónde sale la historia', r.notas.some(n => n.includes('sobregiros_historia')), r.notas);
+  const sinTabla = correr(runM4pSobregiros, { ...tablas, sobregiros_historia: undefined });
+  assert('sobregiros_historia: sin la tabla, como hoy: sólo lo que trae el acumulado, y lo dice',
+    porLegajo(sinTabla)['1']?.obs.includes('no hay sobregiro anterior') && sinTabla.notas.some(n => n.includes('no trae sobregiros_historia')), sinTabla.notas);
 }
 
 // ── Correcciones de la auditoría del port ────────────────────────────────────

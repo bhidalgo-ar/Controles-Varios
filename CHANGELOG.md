@@ -29,8 +29,11 @@
   en el seed exportado.
 - El 02 no toma nunca un tope vacío como cero: esa sociedad no se controla y lo dice. El 06 sin la columna del banco o del
   número de cuenta no marca lo que no puede ver y lo dice.
-- Donde la v3 lee una tabla que el portero no baja (fórmulas, condiciones SICOSS, bancos, fecha de modificación del dato de
-  pago), el control corre con lo que hay y lo dice en sus notas.
+- Lee las tablas que el portero sumó para la v3: fórmulas vigentes, condiciones SICOSS, bancos, fecha y usuario de
+  modificación del dato de pago, sociedad en la historia de empresas, la historia completa de sobregiros (el 04 busca el
+  sobregiro que cierra un recupero de más sin límite de 14 meses) y, cuando el portero corta por empresa, el neto y la
+  historia de empresas de toda la base (el 01 busca ahí el mes anterior cobrado en otra empresa; el 07 toma la empresa al
+  último día del mes de imputación). Con un paquete anterior que no las trae, cada control corre como antes y lo dice.
 - `scripts/correr-paquete-local.mjs` corre los 9 controles sobre una carpeta del portero para comparar contra el script.
 - Tests: `tests/meta4PaqueteControl.test.js` (ajustado) y `tests/meta4PaqueteV3.test.js` (nuevo, en la cadena). Spec:
   `specs/importador-paquete-meta4.md` §12.

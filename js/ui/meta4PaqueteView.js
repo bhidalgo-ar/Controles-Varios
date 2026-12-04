@@ -124,9 +124,11 @@ export async function renderMeta4PaqueteView(root, clientId) {
     const c = state.carga;
     const filas = Object.entries(PAQUETE_TABLAS).map(([t, def]) => {
       let badge;
-      if (!c.tablas[t]) badge = def.extra
-        ? '<span class="badge badge--neutral">no vino (el portero todavía no la baja)</span>'
-        : '<span class="badge badge--neutral">no vino</span>';
+      if (!c.tablas[t]) badge = def.soloConCorte
+        ? `<span class="badge badge--neutral">no vino (${c.resumen?.empresa ? 'el portero corta por empresa y no la bajó: paquete de antes de la v3' : 'viene sólo si el portero corta por empresa'})</span>`
+        : def.extra
+          ? '<span class="badge badge--neutral">no vino (paquete de antes de la v3 del portero)</span>'
+          : '<span class="badge badge--neutral">no vino</span>';
       else if (c.faltantesPorTabla[t]) badge = `<span class="badge badge--danger">le faltan ${esc(c.faltantesPorTabla[t].join(', '))}</span>`;
       else badge = `<span class="badge badge--success">${fmtInt(c.tablas[t].length)} filas</span>`;
       return `<tr><td style="padding:var(--sp-1) var(--sp-2);"><code>${esc(t)}</code></td>
