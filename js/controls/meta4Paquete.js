@@ -7,10 +7,11 @@
 // primera la hace el portero de extracciones y llega como el paquete. Ver
 // specs/importador-paquete-meta4.md.
 //
-// Primera versión (supuestos provisorios de la spec, §10, sin confirmar):
-//   · 01 Variación de netos, versión SIMPLE (D6): neto del mes contra el del mes
-//     anterior, con los retroactivos ADENTRO del neto del mes y en una columna
-//     aparte (criterio de Guille del 04/12/2026, LEEME de los SQL de ADP).
+// Primera versión (§10 de la spec):
+//   · 01 Variación de netos, la de los scripts (D6, decidido el 04/12/2026): el
+//     neto del mes contra el del anterior, con los retroactivos adentro y en una
+//     columna aparte, y además el neto sin retroactivo, anticipos ni haberes no
+//     habituales; marca si cualquiera de los dos varía más del umbral.
 //   · 05 Vacaciones pagas contra descontadas.
 //   · 06 Datos bancarios.
 //   · 07 Dotación.
@@ -39,6 +40,9 @@ import { formatAmount as fmtNum } from '../utils/currency.js';
 /** Umbral de variación del neto, en %. Decisión de Guille del 03/12/2026. */
 export const UMBRAL_NETOS_PCT = 20;
 
+/** Meses hacia atrás que miran la habitualidad de un haber (MESES_HABITUAL del script). */
+export const MESES_HABITUAL = 3;
+
 /**
  * Para comparar CANTIDADES (días de vacaciones) que tienen que ser iguales. No
  * es el monto de diferencia del cliente (eso es para importes): es el redondeo
@@ -56,6 +60,7 @@ const EPS_CANTIDAD = 0.001;
  */
 export const META4_ANCLAS = {
   neto:      { ids: ['9000'], label: 'Neto a cobrar' },
+  ganancias: { ids: ['5010'], label: 'Retención de Ganancias' },
   vac_pagos: { ids: ['3550'], label: 'Días de vacaciones pagos' },
   vac_desc:  { ids: ['450'],  label: 'Días de vacaciones descontados' },
 };
@@ -166,6 +171,19 @@ export function armarPaquete(tablas, { legajoKeyMode, empresas = [] } = {}) {
     if (id) conceptos.set(id, r);
   }
 
+  // Totales de la liquidación y normas: qué columnas suman a cada total según
+  // el bitmap SALIDA_TOTAL (posición = id del total − 1), como el script.
+  const totales = new Map();
+  for (const r of tablas.totales || []) {
+    const id = parseInt(r.ID_TOTAL, 10);
+    if (Number.isFinite(id)) totales.set(id, String(r.N_TOTAL ?? ''));
+  }
+  const colsDeConcepto = (idConcepto) => {
+    const c = conceptos.get(String(idConcepto ?? '').trim().replace(/\.0+$/, ''));
+    const col = String(c?.N_ACUMULADO ?? '').trim().toUpperCase();
+    return col && colsRl.has(col) ? col : null;
+  };
+
   const fases = new Map();
   for (const r of tablas.fases_alta || []) {
     const leg = keyFn(r.ID_EMPLEADO);
@@ -233,6 +251,35 @@ export function armarPaquete(tablas, { legajoKeyMode, empresas = [] } = {}) {
     },
 
     tieneMes(period) { return porMes.has(period); },
+
+    /** ¿El legajo tiene algún pago en el mes? (`pagos_del_mes` del script). */
+    cobroEnMes(leg, period) { return !!porMes.get(period)?.has(leg); },
+
+    /** Columnas que existen en el acumulado largo. */
+    colsRl,
+
+    /** Conceptos del catálogo que graban en una columna. */
+    conceptosDeColumna(col) {
+      return [...conceptos.values()].filter(c => String(c.N_ACUMULADO ?? '').trim().toUpperCase() === col);
+    },
+
+    /** Ids de los totales cuyo nombre (normalizado) cumple la prueba. */
+    totalesPorNombre(prueba) {
+      return [...totales.entries()].filter(([, n]) => prueba(norm(n))).map(([id]) => id);
+    },
+
+    /** Columnas de los conceptos que suman a un total, según el bitmap de las normas. */
+    colsQueSumanA(idTotal) {
+      const out = new Set();
+      for (const r of tablas.normas || []) {
+        const bm = String(r.SALIDA_TOTAL ?? '');
+        if (bm.length >= idTotal && bm[idTotal - 1] === '1') {
+          const col = colsDeConcepto(r.ID_CONCEPTO);
+          if (col) out.add(col);
+        }
+      }
+      return out;
+    },
   };
   return paquete;
 }
@@ -245,7 +292,8 @@ export function armarPaquete(tablas, { legajoKeyMode, empresas = [] } = {}) {
  * "listo / le falta X" sin lógica aparte por control.
  */
 export const NECESIDADES = {
-  m4p_netos:      { tablas: ['acumulado_largo', 'conceptos'], meses: 2, anclas: ['neto'] },
+  // 01: el mes, el anterior y los 3 anteriores a ése para la habitualidad.
+  m4p_netos:      { tablas: ['acumulado_largo', 'conceptos', 'totales', 'normas'], meses: 2 + MESES_HABITUAL, anclas: ['neto'] },
   m4p_vacaciones: { tablas: ['acumulado_largo', 'conceptos'], meses: 2, anclas: ['vac_pagos', 'vac_desc'] },
   m4p_bancarios:  { tablas: ['acumulado_largo', 'conceptos', 'datos_pago', 'formas_pago'], meses: 1, anclas: ['neto'] },
   m4p_dotacion:   { tablas: ['acumulado_largo', 'fases_alta', 'hist_empresas'], meses: 2, anclas: [] },
@@ -303,7 +351,42 @@ function contexto(paquete) {
   return notas;
 }
 
-// ── 01 Variación de netos (versión simple) ───────────────────────────────────
+// ── 01 Variación de netos (la del script: sin retro, anticipos ni no habituales)
+
+/**
+ * Neto de un legajo en un mes, separado en lo que explica una variación: el
+ * retroactivo, los anticipos y los haberes no habituales. Es `neto_hab` del
+ * script. `hab` es el neto sin nada de eso, que es el que se compara.
+ */
+function netoHabitual(p, leg, per, cols) {
+  const neto = p.suma(leg, per, [cols.neto]);
+  const retro = p.suma(leg, per, [cols.neto], true);
+  const cuales = [];
+  // El anticipo pagado suma al neto y el descontado resta: los dos se sacan.
+  const ant = p.suma(leg, per, cols.antHab, false) - Math.abs(p.suma(leg, per, cols.antDesc, false));
+  if (centavos(ant) !== 0) cuales.push(`anticipos ${fmtNum(centavos(ant))}`);
+  // Habitual = lo cobró en CADA uno de los meses anteriores en que cobró algo
+  // (un ingreso reciente tiene menos historia).
+  const previos = [];
+  for (let k = 1; k <= MESES_HABITUAL; k++) {
+    const x = mesMas(per, -k);
+    if (p.cobroEnMes(leg, x)) previos.push(x);
+  }
+  let nohab = 0;
+  if (previos.length) {
+    for (const col of cols.haberSinAnticipo) {
+      const v = p.suma(leg, per, [col], false);
+      if (centavos(v) !== 0 && previos.some(x => centavos(p.suma(leg, x, [col])) === 0)) {
+        nohab += v;
+        cuales.push(`${col} ${fmtNum(centavos(v))}`);
+      }
+    }
+  }
+  return {
+    neto: centavos(neto), retro: centavos(retro), sacado: centavos(nohab + ant), cuales,
+    hab: centavos(neto - retro - nohab - ant),
+  };
+}
 
 export function runM4pNetos(_primaryRows, _tabRows, mapping) {
   const e = sinPaquete(mapping); if (e) return e;
@@ -311,49 +394,76 @@ export function runM4pNetos(_primaryRows, _tabRows, mapping) {
   const motivos = evaluarNecesidades('m4p_netos', mapping.carga, p, period);
   if (motivos.length) return noCorrio(period, motivos);
 
-  const col = p.col('neto');
+  const colNeto = p.col('neto');
+  const tHab = p.totalesPorNombre(n => n === 'haberes');
+  if (!tHab.length) {
+    return noCorrio(period, ['no hay un total llamado "Haberes" en los totales del paquete: no se pueden separar los no habituales']);
+  }
+  const colsHaber = p.colsQueSumanA(tHab[0]);
+  const colsDesc = new Set(p.totalesPorNombre(n => n.includes('descuento')).flatMap(t => [...p.colsQueSumanA(t)]));
+  const anticipo = new Set([...p.colsRl].filter(col => p.conceptosDeColumna(col).some(c => norm(c.NOMBRE_LARGO).includes('anticip'))));
+  const antHab = [...anticipo].filter(c => colsHaber.has(c)).sort();
+  const antDesc = [...anticipo].filter(c => colsDesc.has(c) && !colsHaber.has(c)).sort();
+  const cols = {
+    neto: colNeto, antHab, antDesc,
+    haberSinAnticipo: [...colsHaber].filter(c => !antHab.includes(c)).sort(),
+  };
+  const colIg = p.col('ganancias');
   const ant = mesMas(period, -1);
+
   // Como el script: se evalúa a los liquidados del mes. El que cobró el mes
-  // anterior y no éste lo ve Dotación, no este control.
+  // anterior y no éste lo ve Dotación.
   const legs = p.liquidados(period);
   const filas = [];
   for (const leg of legs) {
-    const netoAct = centavos(p.suma(leg, period, [col]));
-    const netoAnt = centavos(p.suma(leg, ant, [col]));
-    if (netoAct === 0 && netoAnt === 0) continue;   // sin neto los dos meses: no hay variación (lo mira 17)
-    const retro = centavos(p.suma(leg, period, [col], true));
-    const varPct = netoAnt === 0 ? 100 : redondoPct(((netoAct - netoAnt) / netoAnt) * 100);
-    const alerta = Math.abs(varPct) > UMBRAL_NETOS_PCT;
-    let obs = '';
-    let sugerencia = null;
-    if (netoAnt === 0) {
+    const a = netoHabitual(p, leg, period, cols);
+    const b = netoHabitual(p, leg, ant, cols);
+    if (a.neto === 0 && b.neto === 0) continue;   // neto cero los dos meses: no hay variación (lo mira 17)
+    const fila = {
+      legajo: leg, netoAnt: b.neto, netoAct: a.neto, retro: a.retro, dif: centavos(a.neto - b.neto),
+      habAnt: b.hab, habAct: a.hab, sacadoAnt: b.sacado, sacadoAct: a.sacado,
+      cualesAnt: b.cuales.join(', '), cualesAct: a.cuales.join(', '),
+      igAnt: colIg ? centavos(p.suma(leg, ant, [colIg])) : null,
+      igAct: colIg ? centavos(p.suma(leg, period, [colIg])) : null,
+      varPct: null, varHabPct: null, alerta: false, obs: '', sugerencia: null,
+    };
+    if (b.neto === 0) {
       const alta = (p.fases.get(leg) || []).some(f => f.alta && f.alta >= primerDia(ant));
-      obs = alta ? 'Sin neto el mes anterior: alta reciente' : 'Sin neto el mes anterior (alta o reingreso)';
-      sugerencia = alta ? 'explicado' : null;
-    } else if (netoAct === 0) {
-      obs = 'Sin neto este mes (baja o sin liquidar)';
-    } else if (alerta && retro !== 0 && Math.abs(redondoPct(((netoAct - retro - netoAnt) / netoAnt) * 100)) <= UMBRAL_NETOS_PCT) {
-      obs = 'Sin el retroactivo la variación queda dentro del umbral';
-      sugerencia = 'explicado';
+      fila.alerta = true;
+      fila.obs = alta ? 'Sin neto el mes anterior (alta reciente)' : 'Sin neto el mes anterior';
+      fila.sugerencia = alta ? 'explicado' : null;
+      filas.push(fila);
+      continue;
     }
-    filas.push({ legajo: leg, netoAnt, netoAct, retro, dif: centavos(netoAct - netoAnt), varPct, alerta, obs, sugerencia });
+    fila.varPct = redondoPct((a.neto / b.neto - 1) * 100);
+    fila.varHabPct = b.hab > 0 ? redondoPct((a.hab / b.hab - 1) * 100) : null;
+    const dentro = (v) => v === null || Math.abs(v) <= UMBRAL_NETOS_PCT;
+    fila.alerta = !(dentro(fila.varPct) && dentro(fila.varHabPct));
+    if (fila.alerta) {
+      const explicado = fila.varHabPct !== null && Math.abs(fila.varHabPct) <= UMBRAL_NETOS_PCT;
+      fila.sugerencia = explicado ? 'explicado' : null;
+      fila.obs = explicado
+        ? 'Sin retroactivo, anticipos ni no habituales la variación queda dentro del umbral'
+        : fila.varHabPct === null
+          ? 'Sin neto habitual el mes anterior para comparar'
+          : 'La variación sigue sin retroactivo, anticipos ni no habituales';
+    }
+    filas.push(fila);
   }
+  const base = {
+    controlId: 'm4p_netos', period, mesAnterior: ant, columnaNeto: colNeto, umbralPct: UMBRAL_NETOS_PCT,
+    mesesHabitual: MESES_HABITUAL, anticipos: [...antHab, ...antDesc], conGanancias: !!colIg, notas: contexto(p),
+  };
   if (filas.length === 0 && legs.length) {
     // Como el script ('na'): no es una falla del control, es que el cliente no
     // paga el neto por el 9000. Se informa, no se pinta de rojo.
-    return {
-      controlId: 'm4p_netos', period, mesAnterior: ant, columnaNeto: col, umbralPct: UMBRAL_NETOS_PCT,
-      filas: [], notas: contexto(p),
-      sinDato: `El neto (columna ${col}, concepto 9000) está en cero para todos los legajos en los dos meses: el cliente no paga el neto por ese concepto.`,
-      conteos: { evaluados: 0, alertas: 0 },
-    };
+    return { ...base, filas: [], conteos: { evaluados: 0, alertas: 0 },
+      sinDato: `El neto (columna ${colNeto}, concepto 9000) está en cero para todos los legajos en los dos meses: el cliente no paga el neto por ese concepto.` };
   }
-  filas.sort((a, b) => Number(b.alerta) - Number(a.alerta) || Math.abs(b.varPct) - Math.abs(a.varPct));
-  return {
-    controlId: 'm4p_netos', period, mesAnterior: ant, columnaNeto: col, umbralPct: UMBRAL_NETOS_PCT,
-    filas, notas: contexto(p),
-    conteos: { evaluados: legs.length, alertas: filas.filter(f => f.alerta).length },
-  };
+  base.notas.push(`No habitual = haber (de los que suman al total "Haberes") que el legajo no cobró en alguno de los ${MESES_HABITUAL} meses anteriores en que cobró algo. `
+    + `Anticipos (conceptos que se llaman "anticipo"), sacados de los dos meses: ${base.anticipos.join(', ') || 'ninguno'}.`);
+  filas.sort((x, y) => Number(y.alerta) - Number(x.alerta) || Math.abs(y.varPct ?? 100) - Math.abs(x.varPct ?? 100));
+  return { ...base, filas, conteos: { evaluados: legs.length, alertas: filas.filter(f => f.alerta).length } };
 }
 
 // ── 05 Vacaciones pagas contra descontadas ───────────────────────────────────
@@ -625,13 +735,23 @@ function columnasDe(results) {
   const sug = { key: 'sugerencia', label: 'Sugerencia del control', band: 'Revisión', close: true,
     cell: f => esc(SUGERENCIA[f.sugerencia] || '—'), csv: f => SUGERENCIA[f.sugerencia] || '' };
   if (id === 'm4p_netos') {
-    return [legajo,
+    const pctOSin = (v) => (v === null || v === undefined ? 'sin base' : pct(v));
+    const cols = [legajo,
       { key: 'netoAnt', label: 'Neto mes anterior', band: 'Neto', num: true, csv: f => fmtNum(f.netoAnt) },
       { key: 'netoAct', label: 'Neto del mes', sub: 'con retroactivos', band: 'Neto', num: true, csv: f => fmtNum(f.netoAct) },
       { key: 'retro', label: 'Retroactivo', sub: 'incluido en el neto del mes', band: 'Neto', num: true, csv: f => fmtNum(f.retro) },
-      { key: 'dif', label: 'Diferencia', band: 'Neto', num: true, close: true, csv: f => fmtNum(f.dif) },
-      { key: 'varPct', label: 'Variación', band: 'Variación', close: true, cell: f => esc(pct(f.varPct)), csv: f => pct(f.varPct) },
-      obs, sug];
+      { key: 'varPct', label: 'Variación', band: 'Neto', close: true, cell: f => esc(pctOSin(f.varPct)), csv: f => pctOSin(f.varPct) },
+      { key: 'habAnt', label: 'Habitual mes anterior', band: 'Sin retro, anticipos ni no habituales', num: true, csv: f => fmtNum(f.habAnt) },
+      { key: 'habAct', label: 'Habitual del mes', band: 'Sin retro, anticipos ni no habituales', num: true, csv: f => fmtNum(f.habAct) },
+      { key: 'varHabPct', label: 'Variación', band: 'Sin retro, anticipos ni no habituales', close: true, cell: f => esc(pctOSin(f.varHabPct)), csv: f => pctOSin(f.varHabPct) },
+      { key: 'cualesAct', label: 'Sacado del mes', band: 'Qué se sacó', cell: f => esc(f.cualesAct || '—'), csv: f => f.cualesAct },
+      { key: 'cualesAnt', label: 'Sacado del mes anterior', band: 'Qué se sacó', close: !results.conGanancias, cell: f => esc(f.cualesAnt || '—'), csv: f => f.cualesAnt },
+    ];
+    if (results.conGanancias) {
+      cols.push({ key: 'igAnt', label: 'Ganancias mes anterior', band: 'Ganancias', num: true, csv: f => fmtNum(f.igAnt) });
+      cols.push({ key: 'igAct', label: 'Ganancias del mes', band: 'Ganancias', num: true, close: true, csv: f => fmtNum(f.igAct) });
+    }
+    return [...cols, obs, sug];
   }
   if (id === 'm4p_vacaciones') {
     return [legajo,
@@ -682,7 +802,7 @@ function renderResumenTab(panel, results) {
   const items = results.filas.filter(f => f.alerta).slice(0, 12).map(f => ({
     sev: f.sugerencia === 'explicado' ? 'lo' : 'hi',
     who: `Legajo ${f.legajo}`,
-    what: f.obs || (results.controlId === 'm4p_netos' ? `Variación ${pct(f.varPct)}` : 'Para revisar'),
+    what: f.obs || (results.controlId === 'm4p_netos' && f.varPct !== null ? `Variación ${pct(f.varPct)}` : 'Para revisar'),
     why: SUGERENCIA[f.sugerencia] || 'Sin sugerencia del control',
   }));
   if (items.length) renderIssues(panel, { heading: 'Por dónde empezar', items });

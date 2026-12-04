@@ -1,6 +1,6 @@
 # Importador conjunto del paquete Meta4 y controles 01 a 07 en la app
 
-**Estado:** primera versión construida el 2026-12-04 sobre los supuestos provisorios de §10, sin mergear: 01 (versión simple), 05, 06 y 07 en `js/controls/meta4Paquete.js`, la pantalla `#/paquete-meta4/:clientId` (menú ⋯ del cliente Meta4 → 📦 Paquete Meta4) y `tests/meta4PaqueteControl.test.js`. Falta el OK a D1-D6, la verificación de un caso real contra el script (§9) y los controles 02, 03 y 04. Los controles 08 a 22 están en `specs/importador-paquete-meta4-anexo-controles.md`.
+**Estado:** primera versión construida el 2026-12-04 sobre las decisiones y supuestos de §10, sin mergear: 01 (versión de los scripts), 05, 06 y 07 en `js/controls/meta4Paquete.js`, la pantalla `#/paquete-meta4/:clientId` (menú ⋯ del cliente Meta4 → 📦 Paquete Meta4) y `tests/meta4PaqueteControl.test.js`. Falta el OK a D2, D3 y D5, la verificación de un caso real contra el script (§9) y los controles 02, 03 y 04. Los controles 08 a 22 están en `specs/importador-paquete-meta4-anexo-controles.md`.
 de la pantalla (§3) antes de construir, como pide la skill `nuevo-control`. Todo lo que dice este
 documento sobre qué lee cada control sale de **leer** `correr_controles.py` y `extraer_paquete.py`; no se
 corrió nada de esto contra un paquete real, así que la tabla de §2 es una lectura, no una prueba.
@@ -181,9 +181,13 @@ chicos). Un paquete real no entra al repo ni como fixture.
 > del código toma la recomendación de cada punto: D1 un solo paquete (la app igual mira qué meses trae y
 > avisa si no le alcanzan); D2 el analista elige el cliente y la app avisa si el `resumen.json` dice otro;
 > D3 todo hallazgo sale "a revisar"; D4 sin medir, la lectura va en la pantalla principal; D5 solo Meta4;
-> D6 el 01 simple. Cada uno se cambia sin rehacer la pantalla. **Ninguno está confirmado.**
+> D6 el 01 simple. Cada uno se cambia sin rehacer la pantalla.
+>
+> **Decidido el 04/12/2026 (Guille):** D1, el portero baja siempre 14 meses (`--meses 14`); D4, el cliente
+> grande para medir es Finadiet (medición en curso); D6, el 01 es el de los scripts, con habitualidad (el
+> código ya lo implementa). Siguen provisorios D2, D3 y D5.
 
-- **D1. ¿El paquete crece o hay dos paquetes?** Recomiendo **un solo paquete "Controles"** con todo lo de
+- **D1. ¿El paquete crece o hay dos paquetes?** *Decidido: un solo paquete de 14 meses.* Recomendaba **un solo paquete "Controles"** con todo lo de
   §2 y 14 meses de acumulado: el analista pide una vez y la app decide qué corre. La alternativa (un
   paquete liviano de 2 meses y otro pesado de 14) obliga al analista a saber cuál pedir. El costo del
   paquete único es el tiempo de bajada en una base lenta, que todavía no se midió con un cliente grande.
@@ -196,13 +200,15 @@ chicos). Un paquete real no entra al repo ni como fixture.
   mostrar **todo como "a revisar"**, con la sugerencia del script al lado (explicado, probable falsa
   alarma) y que el analista pueda marcar cada uno. No propongo automatizar la clasificación: es lo que el
   script no sabe hacer solo.
-- **D4. ¿Qué cliente grande se usa para medir tamaño y tiempo?** Sin esa medición no se puede decidir si
+- **D4. ¿Qué cliente grande se usa para medir tamaño y tiempo?** *Decidido: Finadiet.* Sin esa medición no se puede decidir si
   la lectura va en segundo plano.
 - **D5. ¿La pantalla nueva es solo para Meta4?** Propongo que sí: el paquete es de Meta4 y los Axton
   entran por Tabulado. Si más adelante se arma un paquete Axton, se reusa el reconocimiento y cambian las
   tablas.
 
-- **D6. ¿Cuál es el 01?** Hay dos definiciones y cada una pide un paquete distinto.
+- **D6. ¿Cuál es el 01?** *Decidido: el de los scripts (con habitualidad). El retroactivo queda adentro del
+  neto del mes y en una columna aparte, y además se mide el neto habitual: el control marca si cualquiera
+  de los dos supera el umbral, como `c01_netos`.* Hay dos definiciones y cada una pide un paquete distinto.
   *Simple* (SQL borrador de ADP, el que se está probando contra noviembre): compara el neto del legajo
   contra el mes anterior, con los retroactivos sumados al neto del mes y mostrados en una columna aparte
   (decisión de Guille registrada en el LEEME de esa carpeta). Alcanzan 2 meses y no hace falta `normas`.

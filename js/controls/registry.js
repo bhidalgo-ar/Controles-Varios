@@ -1559,11 +1559,13 @@ export const CONTROL_REGISTRY = {
     ...META4_PAQUETE,
     ownTolerance: { note: `Marca la variación del neto de más de ${UMBRAL_NETOS_PCT} % contra el mes anterior. ` + NOTA_PAQUETE },
     label: 'Variación de netos (paquete Meta4)',
-    description: `Compara el neto de cada legajo contra el del mes anterior y marca las variaciones de más de ${UMBRAL_NETOS_PCT} %.`,
+    description: `Compara el neto de cada legajo contra el del mes anterior, con y sin retroactivos, anticipos y haberes no habituales, y marca las variaciones de más de ${UMBRAL_NETOS_PCT} %.`,
     help: {
-      what: 'Suma por legajo el neto (concepto 9000) de todas las pagas del mes y del mes anterior, sacado del '
-        + 'acumulado largo del paquete. Los pagos del mes imputados a un mes anterior entran en el neto del mes y '
-        + 'se muestran aparte como retroactivo, para explicar la variación.',
+      what: 'Suma por legajo el neto (concepto 9000) de todas las pagas del mes y del anterior, del acumulado largo '
+        + 'del paquete; los pagos imputados a un mes anterior entran en el neto del mes y se muestran aparte como '
+        + 'retroactivo. Además arma el neto "habitual": sin retroactivo, sin anticipos y sin los haberes (los que '
+        + 'suman al total Haberes) que el legajo no cobró en alguno de los 3 meses anteriores. Marca si el neto o el '
+        + 'habitual varían más del umbral; si el habitual queda dentro, sugiere que la variación está explicada.',
       how: [
         'Pedí la extracción del cliente y el período en el tablero de Extracciones Meta4.',
         'Cuando esté Lista, abrí "Paquete Meta4" desde el menú del cliente y soltá la carpeta.',

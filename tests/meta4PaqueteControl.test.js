@@ -66,6 +66,11 @@ const ARCHIVOS = {
   'acumulado_largo.csv': csv([
     ENC_ACUM,
     // 1: dos pagas en noviembre, que se SUMAN (600 + 500 = 1100 contra 1000: +10 %).
+    // Historia de julio a septiembre: el 01 mira la habitualidad de 3 meses
+    // antes del mes anterior, así que el paquete tiene que traer 5 meses.
+    acum('1', '2026-07-28', '2026-07-01', 'IMP_NETO', '1000.0000'),
+    acum('1', '2026-08-28', '2026-08-01', 'IMP_NETO', '1000.0000'),
+    acum('1', '2026-09-28', '2026-09-01', 'IMP_NETO', '1000.0000'),
     acum('1', '2026-10-28', '2026-10-01', 'IMP_NETO', '1000.0000'),
     acum('1', '2026-11-15', '2026-11-01', 'IMP_NETO', '600.0000'),
     acum('1', '2026-11-28', '2026-11-01', 'IMP_NETO', '500.0000'),
@@ -88,8 +93,15 @@ const ARCHIVOS = {
     // Fila del acumulado por concepto (sin columna): se ignora.
     '1;2026-11-28 00:00:00;2026-11-01 00:00:00;1;1;M4T_ACUMULADO_RC;;9000;LIQUIDO;;99999.0000;S1',
   ]),
-  'rl_columnas.csv': csv(['tabla;columna', 'M4T_ACUMULADO_RL;IMP_NETO', 'M4T_ACUMULADO_RL;CANT_VACP', 'M4T_ACUMULADO_RL;CANT_VACD']),
-  'conceptos.csv': csv(['ID_CONCEPTO;NOMBRE_LARGO;N_ACUMULADO', '9000;LIQUIDO;IMP_NETO', '3550;DIAS VACACIONES;CANT_VACP', '450;DTO VACACIONES;CANT_VACD']),
+  'rl_columnas.csv': csv(['tabla;columna', ...['IMP_NETO', 'CANT_VACP', 'CANT_VACD', 'IMP_SUELDO', 'IMP_PREMIO', 'IMP_ANTIC', 'IMP_DTOANT']
+    .map(c => `M4T_ACUMULADO_RL;${c}`)]),
+  'conceptos.csv': csv(['ID_CONCEPTO;NOMBRE_LARGO;N_ACUMULADO', '9000;LIQUIDO;IMP_NETO', '3550;DIAS VACACIONES;CANT_VACP',
+    '450;DTO VACACIONES;CANT_VACD', '1000;SUELDO BASICO;IMP_SUELDO', '1500;PREMIO;IMP_PREMIO', '1900;ANTICIPO DE HABERES;IMP_ANTIC',
+    '8900;DTO ANTICIPO HABERES;IMP_DTOANT']),
+  // Total 1 = Haberes, 2 = Descuentos. El bitmap SALIDA_TOTAL dice a qué total suma cada concepto.
+  'totales.csv': csv(['ID_TOTAL;N_TOTAL', '1;Haberes', '2;Descuentos']),
+  'normas.csv': csv(['ID_CONCEPTO;FEC_INICIO_VALIDEZ;FEC_FIN_VALIDEZ;SALIDA_TOTAL;ID_TOTAL',
+    '1000;2020-01-01 00:00:00;;10;', '1500;2020-01-01 00:00:00;;10;', '1900;2020-01-01 00:00:00;;10;', '8900;2020-01-01 00:00:00;;01;']),
   'hist_empresas.csv': csv([
     'ID_EMPLEADO;FEC_ALTA_EMPLEADO;FEC_INICIO;FEC_FIN;ID_EMPRESA',
     '1;2020-01-01 00:00:00;2020-01-01 00:00:00;;A',
@@ -135,7 +147,7 @@ const files = Object.entries(ARCHIVOS).map(([name, text]) => ({
 }));
 const carga = await leerCarga(files);
 
-assert('leerCarga reconoce las 7 tablas', Object.keys(carga.tablas).length === 7, Object.keys(carga.tablas));
+assert('leerCarga reconoce las 9 tablas', Object.keys(carga.tablas).length === 9, Object.keys(carga.tablas));
 assert('leerCarga lee resumen.json', carga.resumen?.period === '2026-11' && carga.resumen?.cliente === 'BANFIELD');
 assert('leerCarga deja afuera lo que no es del paquete', carga.ignorados.join() === 'notas.txt');
 assert('leerCarga toma el nombre de la carpeta', carga.carpeta === 'BANFIELD 2026-11 Mensual v1');
@@ -190,7 +202,7 @@ assert('bancarios: listo con este paquete', evaluarNecesidades('m4p_bancarios', 
   assert('netos: el legajo 1 (+10 %) no se marca', f['1'] && !f['1'].alerta && cerca(f['1'].varPct, 10));
   assert('netos: el legajo 2 se marca (+30 %) con el retro aparte', f['2']?.alerta && cerca(f['2'].retro, 300) && cerca(f['2'].netoAct, 1300));
   assert('netos: ...y sin el retro queda dentro: sugerencia "explicado"', f['2']?.sugerencia === 'explicado');
-  assert('netos: el alta del mes sale marcada y explicada', f['3']?.alerta && f['3'].sugerencia === 'explicado' && f['3'].varPct === 100);
+  assert('netos: el alta del mes sale marcada y explicada', f['3']?.alerta && f['3'].sugerencia === 'explicado' && f['3'].varPct === null);
   assert('netos: la final del 4 cuenta aunque se pagó con la empresa cerrada', f['4'] && cerca(f['4'].netoAct, 200) && cerca(f['4'].varPct, -80));
   assert('netos: 3 para revisar', r.conteos.alertas === 3);
   const s = summarizeM4pNetos(r);
@@ -250,19 +262,48 @@ assert('bancarios: listo con este paquete', evaluarNecesidades('m4p_bancarios', 
   const r = runM4pNetos([], [], { paquete: p, period: PERIODO, carga: { ...carga, tablas } });
   assert('netos: el liquidado sólo el mes anterior no se evalúa (lo ve Dotación)', !r.filas.some(f => f.legajo === '6'));
 }
+// Tres meses de historia de un legajo cualquiera, para que el paquete traiga los
+// 5 meses que pide el 01 (los tests de abajo arman su propio acumulado).
+const HISTORIA = ['2026-07', '2026-08', '2026-09'].map(m => ({ legajo: '9', fec_pago: `${m}-28`, fec_imputacion: `${m}-01`, columna: 'IMP_SUELDO', valor: '0' }));
 {
   // 01: una suba de 20 % justo, con centavos, no supera el umbral de 20.
-  const filas = [
+  const filas = [...HISTORIA,
     { legajo: '1', fec_pago: '2026-10-28', fec_imputacion: '2026-10-01', columna: 'IMP_NETO', valor: '1000.15' },
     { legajo: '1', fec_pago: '2026-11-28', fec_imputacion: '2026-11-01', columna: 'IMP_NETO', valor: '1200.18' },
   ];
   const tablas = { ...carga.tablas, acumulado_largo: filas };
   const r = runM4pNetos([], [], { paquete: armarPaquete(tablas, {}), period: PERIODO, carga: { ...carga, tablas } });
-  assert('netos: 20 % justo no se marca (sin ruido del float)', r.filas[0] && !r.filas[0].alerta && r.filas[0].varPct === 20, r.filas[0]);
+  const f1 = r.filas.find(f => f.legajo === '1');
+  assert('netos: 20 % justo no se marca (sin ruido del float)', f1 && !f1.alerta && f1.varPct === 20, f1);
+}
+{
+  // 01 de los scripts: un premio que no se cobró en los meses anteriores es no
+  // habitual; un anticipo pagado se saca del neto y el descontado se devuelve.
+  const a = (leg, mes, col, v, imput = mes) => ({ legajo: leg, fec_pago: `${mes}-28`, fec_imputacion: `${imput}-01`, columna: col, valor: v });
+  const filas = [];
+  for (const mes of ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11']) {
+    filas.push(a('7', mes, 'IMP_SUELDO', '1000'), a('8', mes, 'IMP_SUELDO', '1000'));
+    if (mes !== '2026-11') filas.push(a('7', mes, 'IMP_NETO', '1000'), a('8', mes, 'IMP_NETO', '1000'));
+  }
+  filas.push(a('7', '2026-11', 'IMP_PREMIO', '600'), a('7', '2026-11', 'IMP_NETO', '1600'));       // +60 % por un premio nuevo
+  filas.push(a('8', '2026-11', 'IMP_ANTIC', '400'), a('8', '2026-11', 'IMP_NETO', '1400'));        // +40 % por un anticipo
+  filas.push(a('10', '2026-10', 'IMP_NETO', '1000'), a('10', '2026-11', 'IMP_NETO', '1000'),       // neto igual...
+    a('10', '2026-10', 'IMP_DTOANT', '-300'));                                                     // ...pero en octubre devolvió un anticipo
+  const tablas = { ...carga.tablas, acumulado_largo: filas };
+  const r = runM4pNetos([], [], { paquete: armarPaquete(tablas, {}), period: PERIODO, carga: { ...carga, tablas } });
+  const f = Object.fromEntries(r.filas.map(x => [x.legajo, x]));
+  assert('netos: el premio nuevo se saca como no habitual', f['7'] && cerca(f['7'].habAct, 1000) && f['7'].cualesAct.includes('IMP_PREMIO'), f['7']);
+  assert('netos: ...el neto varía 60 % pero el habitual 0 %: marcado y explicado', f['7']?.alerta && cerca(f['7'].varPct, 60) && f['7'].varHabPct === 0 && f['7'].sugerencia === 'explicado');
+  assert('netos: el anticipo pagado se saca de los dos lados', f['8'] && cerca(f['8'].habAct, 1000) && f['8'].sugerencia === 'explicado', f['8']);
+  assert('netos: el anticipo descontado se devuelve: con el neto igual, el habitual de octubre sube y se marca',
+    f['10'] && f['10'].varPct === 0 && cerca(f['10'].habAnt, 1300) && f['10'].alerta && f['10'].sugerencia === null, f['10']);
+  const sinTotal = { ...tablas, totales: [{ ID_TOTAL: '2', N_TOTAL: 'Descuentos' }] };
+  const r2 = runM4pNetos([], [], { paquete: armarPaquete(sinTotal, {}), period: PERIODO, carga: { ...carga, tablas: sinTotal } });
+  assert('netos: sin un total "Haberes" no corre y lo dice', r2.error?.includes('Haberes'));
 }
 {
   // 01: neto en cero para todos → se informa, no es un error.
-  const filas = [{ legajo: '1', fec_pago: '2026-11-28', fec_imputacion: '2026-11-01', columna: 'CANT_VACP', valor: '1' },
+  const filas = [...HISTORIA, { legajo: '1', fec_pago: '2026-11-28', fec_imputacion: '2026-11-01', columna: 'CANT_VACP', valor: '1' },
     { legajo: '1', fec_pago: '2026-10-28', fec_imputacion: '2026-10-01', columna: 'CANT_VACP', valor: '1' }];
   const tablas = { ...carga.tablas, acumulado_largo: filas };
   const r = runM4pNetos([], [], { paquete: armarPaquete(tablas, {}), period: PERIODO, carga: { ...carga, tablas } });
