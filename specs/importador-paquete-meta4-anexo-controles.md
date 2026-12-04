@@ -1,4 +1,4 @@
-**Estado:** propuesta, sin código. Anexo de `specs/importador-paquete-meta4.md` (la spec principal, que cubre los controles 01 a 07). Escrito el 2026-12-04 leyendo el script general, el extractor ampliado y los resultados agregados de la noche del 03/12; no se corrió nada contra un paquete real.
+**Estado:** propuesta, sin código. Anexo de `specs/importador-paquete-meta4.md` (la spec principal, que cubre los controles 01 a 07). Escrito el 2026-12-04 leyendo el script general, el extractor ampliado y los resultados agregados de la noche del 03/12; no se corrió nada contra un paquete real. Las seis preguntas de §5 tienen respuesta de Guille del mismo día.
 
 # Importador del paquete Meta4 — anexo: controles 08 a 22
 
@@ -535,7 +535,7 @@ Del lado de la app, cada tabla nueva se declara en `PAQUETE_TABLAS` (`js/parsers
 hoy en curso) con las columnas que tiene que traer, y el test que compara lo que declara cada control contra
 lo que baja el portero (spec principal §5) cubre también estas.
 
-## 5. Preguntas de criterio para Guille
+## 5. Preguntas de criterio para Guille (contestadas el 2026-12-04)
 
 Solo las que cambian el resultado según quién decida. Están escritas como "qué ve el analista".
 
@@ -559,6 +559,21 @@ Solo las que cambian el resultado según quién decida. Están escritas como "qu
 6. **Recibos (21).** ¿Vale la pena que la app lea los PDF de los recibos (hay que sumarle un lector que hoy
    no tiene), o alcanza con el informe de carga de recibos? Con el informe solo se puede decir "hay un recibo
    por liquidación", no "el neto del recibo es el liquidado".
+
+### Respuestas de Guille (2026-12-04)
+
+1. **Contribuciones (08):** lo ideal es recalcularlas; por ahora el control se centra en **ART, seguro
+   colectivo de vida obligatorio y contribuciones sindicales**, cada una donde corresponda. El 08a deja de
+   ser "a quién le falta el seguro" y pasa a recalcular esas tres. Las alícuotas que no salen de la norma
+   (ART por cliente, aporte de cada sindicato) entran como parámetro del cliente en pantalla, con el criterio
+   de la spec principal §5. El resto de las contribuciones queda en 08b, sin fecha.
+2. **Período fiscal de Ganancias (13, 14, 15):** se controla con el mes de la **fecha de pago**.
+3. **Vencimientos (16):** el período de prueba vencido y todavía cargado **se avisa sin frenar**: sale como
+   aviso, no como alerta, y no empuja el semáforo a rojo.
+4. **Parámetros (19):** el hueco de vigencia sin paga y el parámetro que ninguna fórmula usa **se avisan**.
+5. **Ausentismo (12):** el control es **lo que informó el cliente contra lo cargado y liquidado** (12b). El
+   12a (cargado contra liquidado sin archivo del cliente) queda después.
+6. **Recibos (21):** por ahora, **el informe de carga de recibos**. La lectura de los PDF queda fuera.
 
 ## 6. Decisiones que tomé
 
