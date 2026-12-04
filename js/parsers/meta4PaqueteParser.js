@@ -194,14 +194,15 @@ export async function leerArchivoCsv(file, onRecord, onProgress) {
  * por empresa.
  */
 export function nuevoAcumulado() {
-  const entradas = new Map();          // 'legajo|pago|imput' → { legajo, pago, imput, cols: Map(columna → suma) }
-  const sociedadPorLegajo = new Map();
-  const colsConValor = new Set();
+  // 'legajo|pago|imput' → { legajo, pago, imput, cols: Map(columna → suma), filas,
+  //   sociedad, filaSociedad }. `filas` y la sociedad van por grupo para que el
+  // corte por empresa (que se aplica después) los respete.
+  const entradas = new Map();
   let filas = 0;
   let ilegibles = 0;
   return {
     esAcumulado: true,
-    entradas, sociedadPorLegajo, colsConValor,
+    entradas,
     /** Filas leídas (las que muestra la pantalla). */
     get length() { return filas; },
     get ilegibles() { return ilegibles; },
@@ -216,11 +217,12 @@ export function nuevoAcumulado() {
       const leg = String(legajo ?? '').trim();
       const k = `${leg}|${pago}|${imput ?? ''}`;
       let e = entradas.get(k);
-      if (!e) { e = { legajo: leg, pago, imput, cols: new Map() }; entradas.set(k, e); }
+      if (!e) { e = { legajo: leg, pago, imput, cols: new Map(), filas: 0, sociedad: null, filaSociedad: -1 }; entradas.set(k, e); }
+      e.filas++;
       e.cols.set(col, (e.cols.get(col) || 0) + v);
-      colsConValor.add(col);
       if (sociedad !== undefined && sociedad !== null && String(sociedad).trim() !== '') {
-        sociedadPorLegajo.set(leg, String(sociedad).trim());
+        e.sociedad = String(sociedad).trim();
+        e.filaSociedad = filas;          // para que gane la última fila del archivo, como antes
       }
     },
   };

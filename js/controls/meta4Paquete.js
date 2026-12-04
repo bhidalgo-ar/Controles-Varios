@@ -138,24 +138,28 @@ export function armarPaquete(tablas, { legajoKeyMode, empresas = [] } = {}) {
   const T = new Map();
   const porMes = new Map();          // 'AAAA-MM' → Map(legajo → Set(clave de T))
   const sociedad = new Map();
-  const colsConValor = acum.colsConValor;
+  const filaSociedad = new Map();
+  const colsConValor = new Set();    // sólo de lo que pasó el corte por empresa
   const ilegibles = acum.ilegibles;
-  let fueraDeEmpresa = 0;
+  let fueraDeEmpresa = 0;            // filas del acumulado
   for (const e of acum.entradas.values()) {
     const leg = keyFn(e.legajo);
     const { pago, imput } = e;
-    if (filtraEmpresa && !empresasSel.has(empresaAlPago(leg, pago))) { fueraDeEmpresa++; continue; }
+    if (filtraEmpresa && !empresasSel.has(empresaAlPago(leg, pago))) { fueraDeEmpresa += e.filas; continue; }
+    if (e.sociedad && e.filaSociedad > (filaSociedad.get(leg) ?? -1)) {
+      sociedad.set(leg, e.sociedad);
+      filaSociedad.set(leg, e.filaSociedad);
+    }
     const k = `${leg}|${pago}|${imput ?? ''}`;
     if (!T.has(k)) T.set(k, { leg, pago, imput, cols: new Map() });
     const cols = T.get(k).cols;
-    for (const [col, v] of e.cols) cols.set(col, (cols.get(col) || 0) + v);
+    for (const [col, v] of e.cols) { cols.set(col, (cols.get(col) || 0) + v); colsConValor.add(col); }
     const mes = pago.slice(0, 7);
     if (!porMes.has(mes)) porMes.set(mes, new Map());
     const m = porMes.get(mes);
     if (!m.has(leg)) m.set(leg, new Set());
     m.get(leg).add(k);
   }
-  for (const [legCrudo, soc] of acum.sociedadPorLegajo) sociedad.set(keyFn(legCrudo), soc);
 
   // Qué columnas existen en el acumulado. Con `rl_columnas` se sabe aunque estén
   // en cero; sin ella sólo se ven las que tienen algún valor, y la pantalla lo

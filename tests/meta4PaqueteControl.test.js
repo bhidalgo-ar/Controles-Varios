@@ -184,6 +184,19 @@ const mapping = { paquete: paqueteA, period: PERIODO, carga };
 
 assert('la base tiene dos empresas', paqueteA.empresasDeLaBase.join() === 'A,B');
 assert('el corte por A deja afuera las 2 filas de la empresa B', paqueteA.fueraDeEmpresa === 2);
+{
+  // El corte por empresa cuenta filas, y la sociedad y las columnas encontradas
+  // salen sólo de lo que pasó el corte.
+  const f = (leg, pago, col, v, soc) => ({ legajo: leg, fec_pago: pago, fec_imputacion: pago, columna: col, valor: v, sociedad: soc });
+  const tablas = { ...carga.tablas, rl_columnas: undefined, acumulado_largo: [
+    f('5', '2026-11-28', 'IMP_NETO', '1', 'S9'), f('5', '2026-11-28', 'CANT_VACD', '-1', 'S9'), f('5', '2026-11-28', 'IMP_SUELDO', '1', 'S9'),
+    f('1', '2026-11-28', 'IMP_NETO', '1', 'S2'),
+  ] };
+  const p = armarPaquete(tablas, { empresas: ['A'] });
+  assert('corte por empresa: cuenta las 3 filas del legajo de B, no el pago', p.fueraDeEmpresa === 3);
+  assert('corte por empresa: la sociedad sale sólo de lo que pasó el corte', p.sociedad.get('1') === 'S2' && !p.sociedad.has('5'));
+  assert('corte por empresa: sin rl_columnas, una columna que sólo tiene valores en B no existe para A', p.col('vac_desc') === null);
+}
 assert('la columna del neto sale del catálogo de conceptos', paqueteA.col('neto') === 'IMP_NETO');
 assert('liquidados de noviembre con el corte por A: 1, 2, 3 y 4 (la final del 4 entra)',
   paqueteA.liquidados(PERIODO).join() === '1,2,3,4', paqueteA.liquidados(PERIODO));
