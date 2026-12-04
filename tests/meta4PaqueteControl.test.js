@@ -237,7 +237,63 @@ assert('bancarios: listo con este paquete', evaluarNecesidades('m4p_bancarios', 
   const f4 = r.filas.find(x => x.legajo === '4');
   assert('dotación: la final tardía sale explicada, no como reingreso', f4?.sugerencia === 'explicado' && f4.caso.includes('baja el mes anterior'), f4);
   assert('dotación: el alta del mes sale como movimiento sin alerta', r.filas.some(x => x.legajo === '3' && !x.alerta && x.caso === 'Alta del mes'));
-  assert('dotación: nada para revisar fuera de lo explicado', r.conteos.alertas === 0);
+  assert('dotación: la final tardía cuenta como para revisar aunque traiga sugerencia (D3)', r.conteos.alertas === 1);
+}
+
+// ── Casos del auditor (port contra el script) ────────────────────────────────
+
+{
+  // 01: el que cobró en octubre y no en noviembre no es de este control.
+  const tablas = { ...carga.tablas, acumulado_largo: [...carga.tablas.acumulado_largo,
+    { legajo: '6', fec_pago: '2026-10-28 00:00:00', fec_imputacion: '2026-10-01 00:00:00', columna: 'IMP_NETO', valor: '1000.0000' }] };
+  const p = armarPaquete(tablas, {});
+  const r = runM4pNetos([], [], { paquete: p, period: PERIODO, carga: { ...carga, tablas } });
+  assert('netos: el liquidado sólo el mes anterior no se evalúa (lo ve Dotación)', !r.filas.some(f => f.legajo === '6'));
+}
+{
+  // 01: una suba de 20 % justo, con centavos, no supera el umbral de 20.
+  const filas = [
+    { legajo: '1', fec_pago: '2026-10-28', fec_imputacion: '2026-10-01', columna: 'IMP_NETO', valor: '1000.15' },
+    { legajo: '1', fec_pago: '2026-11-28', fec_imputacion: '2026-11-01', columna: 'IMP_NETO', valor: '1200.18' },
+  ];
+  const tablas = { ...carga.tablas, acumulado_largo: filas };
+  const r = runM4pNetos([], [], { paquete: armarPaquete(tablas, {}), period: PERIODO, carga: { ...carga, tablas } });
+  assert('netos: 20 % justo no se marca (sin ruido del float)', r.filas[0] && !r.filas[0].alerta && r.filas[0].varPct === 20, r.filas[0]);
+}
+{
+  // 01: neto en cero para todos → se informa, no es un error.
+  const filas = [{ legajo: '1', fec_pago: '2026-11-28', fec_imputacion: '2026-11-01', columna: 'CANT_VACP', valor: '1' },
+    { legajo: '1', fec_pago: '2026-10-28', fec_imputacion: '2026-10-01', columna: 'CANT_VACP', valor: '1' }];
+  const tablas = { ...carga.tablas, acumulado_largo: filas };
+  const r = runM4pNetos([], [], { paquete: armarPaquete(tablas, {}), period: PERIODO, carga: { ...carga, tablas } });
+  const s = summarizeM4pNetos(r);
+  assert('netos sin neto en el 9000: sale informado, no en error', !r.error && r.sinDato && s.status === 'info' && s.semaforoFloor === 'warn');
+}
+{
+  // 06: un CBU inválido que además se cambió en el mes son dos avisos.
+  const datos = carga.tablas.datos_pago.map(r => ({ ...r, FEC_ULT_ACTUALIZAC: r.ID_EMPLEADO === '2' ? '2026-11-10 09:00:00' : '2020-01-01 00:00:00' }));
+  const tablas = { ...carga.tablas, datos_pago: datos };
+  const r = runM4pBancarios([], [], { paquete: armarPaquete(tablas, { empresas: ['A'] }), period: PERIODO, carga: { ...carga, tablas } });
+  const del2 = r.filas.filter(f => f.legajo === '2');
+  assert('bancarios: CBU inválido y cambiado en el mes salen las dos cosas', del2.length === 2 && del2.some(f => f.cambio), del2.map(f => f.obs));
+  assert('bancarios: el conteo sigue siendo por legajo', r.conteos.alertas === 3);
+}
+{
+  // 07: con corte por A, una fila cerrada en B no es un pase que sale de A.
+  const hist = [...carga.tablas.hist_empresas.filter(r => r.ID_EMPLEADO !== '1'),
+    { ID_EMPLEADO: '1', FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: '2026-10-05 00:00:00', ID_EMPRESA: 'B' },
+    { ID_EMPLEADO: '1', FEC_INICIO: '2026-10-06 00:00:00', FEC_FIN: '', ID_EMPRESA: 'A' }];
+  const acumSin1Nov = carga.tablas.acumulado_largo.filter(r => !(r.legajo === '1' && r.fec_pago.startsWith('2026-11')));
+  const tablas = { ...carga.tablas, hist_empresas: hist, acumulado_largo: acumSin1Nov };
+  const r = runM4pDotacion([], [], { paquete: armarPaquete(tablas, { empresas: ['A'] }), period: PERIODO, carga: { ...carga, tablas } });
+  const f1 = r.filas.find(f => f.legajo === '1');
+  assert('dotación: el que desapareció de A sin baja queda a revisar, no como pase', f1 && f1.sugerencia === null && r.cuenta.pasesOut === 0, f1);
+}
+{
+  // Lector: un encabezado en minúscula pasa la validación Y se lee.
+  const files2 = [{ name: 'fases_alta.csv', text: async () => csv(['id_empleado;fec_alta_empleado;fec_baja', '4;2020-01-01 00:00:00;2026-10-31 00:00:00']) }];
+  const c2 = await leerCarga(files2);
+  assert('lector: columnas en minúscula quedan con el nombre que leen los controles', c2.tablas.fases_alta[0].FEC_BAJA === '2026-10-31 00:00:00');
 }
 
 console.log(`\n${ok} ✓  ${fail} ✗`);

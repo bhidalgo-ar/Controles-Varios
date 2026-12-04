@@ -72,6 +72,7 @@ export async function renderMeta4PaqueteView(root, clientId) {
     carga: null,
     period: previousPeriod(currentPeriod()),
     empresas: [],          // las elegidas; vacío = todas
+    avisoEmpresas: null,
     paquete: null,
     seleccion: new Set(),
     corriendo: false,
@@ -102,6 +103,7 @@ export async function renderMeta4PaqueteView(root, clientId) {
       out.push(`El paquete es de ${periodToLabel(r.period)} y vas a controlar ${periodToLabel(state.period)}.`);
     }
     for (const e of r?.errores || []) out.push(`La extracción informó un error: ${typeof e === 'string' ? e : JSON.stringify(e)}`);
+    if (state.avisoEmpresas) out.push(state.avisoEmpresas);
     for (const e of state.carga.errores) out.push(e);
     return out;
   }
@@ -228,8 +230,15 @@ export async function renderMeta4PaqueteView(root, clientId) {
     // Si el paquete se pidió para una empresa de una base compartida, arranca marcada.
     state.empresas = r?.empresa ? String(r.empresa).split(',').map(s => s.trim()).filter(Boolean) : [];
     rearmar();
+    // Una empresa del pedido que no aparece en la historia de empresas no se
+    // descarta en silencio: se avisa, y se sigue con las que sí están.
     const base = state.paquete.empresasDeLaBase;
-    if (state.empresas.some(e => !base.includes(e))) { state.empresas = []; rearmar(); }
+    const ausentes = state.empresas.filter(e => !base.includes(e));
+    state.avisoEmpresas = ausentes.length
+      ? `La extracción se pidió para la empresa ${state.empresas.join(', ')}, pero ${ausentes.join(', ')} no aparece en la historia de empresas del paquete.`
+        + (ausentes.length === state.empresas.length ? ' Se controlan todas las empresas juntas: elegí la que corresponde abajo.' : '')
+      : null;
+    if (ausentes.length) { state.empresas = state.empresas.filter(e => base.includes(e)); rearmar(); }
     state.seleccion = new Set(estadoControles().filter(e => !e.motivos.length).map(e => e.ctrl.id));
     render();
   }

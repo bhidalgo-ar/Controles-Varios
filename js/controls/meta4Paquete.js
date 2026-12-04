@@ -70,6 +70,11 @@ export function mesMas(period, k) {
 }
 
 const primerDia = (period) => `${period}-01`;
+
+/** Importe al centavo: la suma de filas en float deja residuos (0,1 + 0,2). */
+const centavos = (v) => Math.round(v * 100) / 100;
+/** Porcentaje sin el ruido del float, para que un 20 % justo no supere el umbral de 20. */
+const redondoPct = (v) => Math.round(v * 1e6) / 1e6;
 function ultimoDia(period) {
   const [a, m] = period.split('-').map(Number);
   const d = new Date(Date.UTC(a, m, 0)).getUTCDate();
@@ -308,14 +313,16 @@ export function runM4pNetos(_primaryRows, _tabRows, mapping) {
 
   const col = p.col('neto');
   const ant = mesMas(period, -1);
-  const legs = [...new Set([...p.liquidados(period), ...p.liquidados(ant)])].sort();
+  // Como el script: se evalúa a los liquidados del mes. El que cobró el mes
+  // anterior y no éste lo ve Dotación, no este control.
+  const legs = p.liquidados(period);
   const filas = [];
   for (const leg of legs) {
-    const netoAct = p.suma(leg, period, [col]);
-    const netoAnt = p.suma(leg, ant, [col]);
+    const netoAct = centavos(p.suma(leg, period, [col]));
+    const netoAnt = centavos(p.suma(leg, ant, [col]));
     if (netoAct === 0 && netoAnt === 0) continue;   // sin neto los dos meses: no hay variación (lo mira 17)
-    const retro = p.suma(leg, period, [col], true);
-    const varPct = netoAnt === 0 ? 100 : ((netoAct - netoAnt) / netoAnt) * 100;
+    const retro = centavos(p.suma(leg, period, [col], true));
+    const varPct = netoAnt === 0 ? 100 : redondoPct(((netoAct - netoAnt) / netoAnt) * 100);
     const alerta = Math.abs(varPct) > UMBRAL_NETOS_PCT;
     let obs = '';
     let sugerencia = null;
@@ -325,20 +332,27 @@ export function runM4pNetos(_primaryRows, _tabRows, mapping) {
       sugerencia = alta ? 'explicado' : null;
     } else if (netoAct === 0) {
       obs = 'Sin neto este mes (baja o sin liquidar)';
-    } else if (alerta && retro !== 0 && Math.abs(((netoAct - retro - netoAnt) / netoAnt) * 100) <= UMBRAL_NETOS_PCT) {
+    } else if (alerta && retro !== 0 && Math.abs(redondoPct(((netoAct - retro - netoAnt) / netoAnt) * 100)) <= UMBRAL_NETOS_PCT) {
       obs = 'Sin el retroactivo la variación queda dentro del umbral';
       sugerencia = 'explicado';
     }
-    filas.push({ legajo: leg, netoAnt, netoAct, retro, dif: netoAct - netoAnt, varPct, alerta, obs, sugerencia });
+    filas.push({ legajo: leg, netoAnt, netoAct, retro, dif: centavos(netoAct - netoAnt), varPct, alerta, obs, sugerencia });
   }
   if (filas.length === 0 && legs.length) {
-    return noCorrio(period, [`el neto (columna ${col}, concepto 9000) está en cero para todos los legajos en los dos meses: el cliente no paga el neto por ese concepto`]);
+    // Como el script ('na'): no es una falla del control, es que el cliente no
+    // paga el neto por el 9000. Se informa, no se pinta de rojo.
+    return {
+      controlId: 'm4p_netos', period, mesAnterior: ant, columnaNeto: col, umbralPct: UMBRAL_NETOS_PCT,
+      filas: [], notas: contexto(p),
+      sinDato: `El neto (columna ${col}, concepto 9000) está en cero para todos los legajos en los dos meses: el cliente no paga el neto por ese concepto.`,
+      conteos: { evaluados: 0, alertas: 0 },
+    };
   }
   filas.sort((a, b) => Number(b.alerta) - Number(a.alerta) || Math.abs(b.varPct) - Math.abs(a.varPct));
   return {
     controlId: 'm4p_netos', period, mesAnterior: ant, columnaNeto: col, umbralPct: UMBRAL_NETOS_PCT,
     filas, notas: contexto(p),
-    conteos: { evaluados: filas.length, alertas: filas.filter(f => f.alerta).length },
+    conteos: { evaluados: legs.length, alertas: filas.filter(f => f.alerta).length },
   };
 }
 
@@ -428,16 +442,17 @@ export function runM4pBancarios(_primaryRows, _tabRows, mapping) {
         if (!cbu) obs = 'Forma de pago por transferencia sin CBU';
         else if (!cbuValido(cbu)) obs = 'CBU con largo, caracteres o dígito verificador inválido';
       }
-      if (!obs && tieneFechaModif) {
-        const fu = fechaPaquete(r.FEC_ULT_ACTUALIZAC);
-        if (entre(fu, ini, fin)) {
-          obs = `Dato de pago modificado el ${fu} (la tabla pisa el dato sin historia): confirmar el cambio con el empleado por otro canal`;
-          filas.push({ legajo: leg, forma: fp, nombreForma: nom, cbu, neto, alerta: true, obs, sugerencia: null, cambio: true });
-          continue;
-        }
-      }
       // El CBU no se muestra entero en la pantalla: alcanza con los últimos 4 para ubicarlo.
       filas.push({ legajo: leg, forma: fp, nombreForma: nom, cbu, neto, alerta: !!obs, obs, sugerencia: obs ? 'real' : null });
+      // El cambio del mes se informa aparte, aunque el dato ya tenga otra alerta
+      // (como el script: un CBU inválido que además se cambió son dos avisos).
+      if (tieneFechaModif) {
+        const fu = fechaPaquete(r.FEC_ULT_ACTUALIZAC);
+        if (entre(fu, ini, fin)) {
+          filas.push({ legajo: leg, forma: fp, nombreForma: nom, cbu, neto, alerta: true, sugerencia: null, cambio: true,
+            obs: `Dato de pago modificado el ${fu} (la tabla pisa el dato sin historia): confirmar el cambio con el empleado por otro canal` });
+        }
+      }
     }
   }
   filas.sort((a, b) => Number(b.alerta) - Number(a.alerta) || String(a.legajo).localeCompare(String(b.legajo)));
@@ -472,7 +487,11 @@ export function runM4pDotacion(_primaryRows, _tabRows, mapping) {
   const bajasAct = [...lAct].filter(l => bajaEn(l, ini, fin)).sort();
   // Pases entre empresas de la misma base: la fila de la historia de empresas
   // empieza o termina en el mes.
-  const he = (leg) => p.histEmp.get(leg) || [];
+  // Con corte por empresa, sólo las filas de las empresas elegidas (en el
+  // script la historia ya viene filtrada a la empresa): una fila cerrada en
+  // otra empresa no es un pase que sale de ésta.
+  const he = (leg) => (p.histEmp.get(leg) || [])
+    .filter(h => p.empresasSel.length === 0 || p.empresasSel.includes(h.empresa));
   const entra = (l) => he(l).some(h => entre(h.inicio, ini, fin));
   const sale = (l) => he(l).some(h => entre(h.fin, iniAnt, fin));
 
@@ -517,7 +536,9 @@ export function runM4pDotacion(_primaryRows, _tabRows, mapping) {
       pasesIn: pasesIn.length, pasesOut: pasesOut.length, esperado: esperadoN,
       actual: lAct.size, bajasMes: bajasAct.length, cuadra,
     },
-    conteos: { evaluados: lAct.size, alertas: filas.filter(f => f.alerta && f.sugerencia !== 'explicado').length },
+    // Todo hallazgo cuenta, también los que traen sugerencia "explicado": la
+    // sugerencia es una pista y la decide el analista (D3), como en el script.
+    conteos: { evaluados: lAct.size, alertas: new Set(filas.filter(f => f.alerta).map(f => f.legajo)).size },
   };
 }
 
@@ -541,6 +562,14 @@ function summarizeM4p(results) {
   }
   const { evaluados, alertas } = results.conteos;
   const titulo = TITULOS[results.controlId];
+  if (results.sinDato) {
+    return {
+      status: 'info', headline: `${titulo}: ${results.sinDato}`, insights: [],
+      unit: 'legajo', unitsTotal: 0, unitsWithDiff: 0, semaforoFloor: 'warn',
+      diffTotalAmount: null, worstCase: null, contextNote: null,
+      resumen: resumenStats({ unit: null, rows: [], notApplicable: ['signed', 'buckets', 'group', 'cause', 'top', 'keys'] }),
+    };
+  }
   const headline = evaluados === 0
     ? `${titulo}: nadie para evaluar en el período.`
     : `${titulo}: ${alertas} de ${evaluados} legajo${evaluados === 1 ? '' : 's'} para revisar.`;
@@ -708,6 +737,10 @@ function renderM4p(results, container) {
     return;
   }
   container.innerHTML = '';
+  if (results.sinDato) {
+    renderVerdict(container, { tone: 'warn', title: `${TITULOS[results.controlId]}: no hay nada que medir`, body: results.sinDato });
+    return;
+  }
   if (results.filas.length === 0) {
     renderVerdict(container, { tone: 'ok', title: `${TITULOS[results.controlId]}: nada para revisar`, body: 'Ningún legajo quedó marcado.' });
     return;

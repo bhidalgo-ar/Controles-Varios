@@ -201,7 +201,15 @@ export async function leerCarga(files) {
     }
     const { headers, rows } = parseCsvPaquete(text);
     if (headers.length === 0) { carga.errores.push(`${f.name} está vacío.`); continue; }
-    carga.tablas[tabla] = rows;
+    // La validación de columnas no distingue mayúsculas, así que las filas
+    // tampoco: cada columna obligatoria queda con el nombre de PAQUETE_TABLAS,
+    // que es como la leen los controles (si no, `fec_baja` pasaría la
+    // validación y el control leería `FEC_BAJA` vacío).
+    const canon = new Map((PAQUETE_TABLAS[tabla]?.columnas || []).map(c => [c.toUpperCase(), c]));
+    const renombrar = headers.some(h => canon.has(h.toUpperCase()) && canon.get(h.toUpperCase()) !== h);
+    carga.tablas[tabla] = renombrar
+      ? rows.map(r => Object.fromEntries(Object.entries(r).map(([k, v]) => [canon.get(k.toUpperCase()) || k, v])))
+      : rows;
     carga.headers[tabla] = headers;
     const faltan = columnasFaltantes(tabla, headers);
     if (faltan.length) carga.faltantesPorTabla[tabla] = faltan;
