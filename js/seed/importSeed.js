@@ -134,6 +134,7 @@ export async function applySeed(seed) {
       sourceSystem: sc.sourceSystem,
       legajoKeyMode: isValidLegajoKeyMode(sc.legajoKeyMode) ? sc.legajoKeyMode : DEFAULT_LEGAJO_KEY_MODE,
       diffTolerance: normalizeTolerance(sc.diffTolerance),
+      meta4Clave: String(sc.meta4Clave || '').trim(),
       team: sc.team || '',
       consultant: sc.consultant || '',
       ccts: sc.ccts || [],

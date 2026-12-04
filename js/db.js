@@ -301,6 +301,9 @@ export async function createClient(name, notes = '', extra = {}) {
     // wizard. Sin valor, manda el default ($ 0,01, el redondeo de Excel) — un
     // cliente viejo sin el campo mide exactamente como medía antes.
     diffTolerance: normalizeTolerance(extra.diffTolerance),
+    // Cómo nombra a este cliente el paquete de extracción de Meta4 si no es su
+    // código (D2 de specs/importador-paquete-meta4.md). Vacío = el código.
+    meta4Clave: String(extra.meta4Clave || '').trim(),
     createdAt: now,
     updatedAt: now,
   });

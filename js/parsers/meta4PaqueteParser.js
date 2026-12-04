@@ -356,10 +356,15 @@ export async function leerCarga(files, { onProgress } = {}) {
   return carga;
 }
 
-/** ¿El cliente de resumen.json es el cliente elegido? null = no se puede saber. */
+/**
+ * ¿El cliente de resumen.json es el cliente elegido? null = no se puede saber.
+ * El paquete lo nombra con la clave del portero; si no es el código de la app,
+ * el admin la carga en el cliente (`meta4Clave`, D2 de la spec).
+ */
 export function clienteCoincide(resumenCliente, client) {
   const r = normTxt(resumenCliente);
   if (!r) return null;
+  if (normTxt(client?.meta4Clave) === r) return true;
   const candidatos = [client?.code, client?.name].map(normTxt).filter(Boolean);
   return candidatos.some(c => c === r || c.includes(r) || r.includes(c));
 }

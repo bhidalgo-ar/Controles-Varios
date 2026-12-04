@@ -176,6 +176,7 @@ assert('leerCarga toma el nombre de la carpeta', carga.carpeta === 'BANFIELD 202
 assert('ninguna tabla con columnas faltantes', Object.keys(carga.faltantesPorTabla).length === 0, carga.faltantesPorTabla);
 assert('clienteCoincide: mismo code', clienteCoincide('BANFIELD', { code: 'BANFIELD', name: 'Club Atlético Banfield' }) === true);
 assert('clienteCoincide: otro cliente', clienteCoincide('LANUS', { code: 'BANFIELD', name: 'Club Atlético Banfield' }) === false);
+assert('clienteCoincide: la clave del portero cargada en el cliente', clienteCoincide('TPA', { code: 'TOYA', name: 'Otra razón social', meta4Clave: 'TPA' }) === true);
 assert('clienteCoincide: sin dato no se sabe', clienteCoincide('', { code: 'BANFIELD' }) === null);
 
 const PERIODO = '2026-11';

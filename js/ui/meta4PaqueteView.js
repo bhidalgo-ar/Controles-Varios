@@ -97,7 +97,7 @@ export async function renderMeta4PaqueteView(root, clientId) {
     if (!state.carga) return out;
     if (!r) out.push('El paquete no trae resumen.json: no se puede confirmar de qué cliente y período es. Revisá la carpeta antes de correr.');
     if (r && clienteCoincide(r.cliente, client) === false) {
-      out.push(`El paquete dice que es del cliente "${r.cliente}" y estás en ${client.name}. Si es un error, volvé al inicio y abrí el cliente correcto.`);
+      out.push(`El paquete dice que es del cliente "${r.cliente}" y estás en ${client.name}. Si es un error, volvé al inicio y abrí el cliente correcto. Si es el mismo cliente con otro nombre en la extracción, el admin carga esa clave en el cliente (modo admin) y el aviso no vuelve a salir.`);
     }
     if (r?.period && r.period !== state.period) {
       out.push(`El paquete es de ${periodToLabel(r.period)} y vas a controlar ${periodToLabel(state.period)}.`);

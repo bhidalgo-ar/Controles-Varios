@@ -41,6 +41,9 @@ export async function buildSeedExport(updatedBy = 'admin') {
     // la misma razón que el modo de legajo: se decide una vez con el cliente y
     // vale para todo el equipo, no una vez por navegador.
     diffTolerance: normalizeTolerance(c.diffTolerance),
+    // Cómo nombra a este cliente el paquete de extracción de Meta4 cuando no es
+    // su código (specs/importador-paquete-meta4.md, D2).
+    meta4Clave:   c.meta4Clave || '',
     active:       c.active !== undefined ? c.active : true,
     attributes:   c.attributes || {},
   }));
