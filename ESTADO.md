@@ -7,6 +7,12 @@
 > Creado por el documentalista (2026-08-18) a partir de `ROADMAP.md`, specs y los últimos commits — lo
 > marcado con `?` es deducido y falta que Willy lo confirme.
 
+## Asiento Piano (Axton) — construido y verificado con el export real de 11/2026; falta que lo use un analista
+- Qué es: control `piano_asiento` (sólo PIANO por código, sin importar el sistema de origen; Generar Reporte) que arma el asiento de sueldos desde el Totales de Concepto de Axton, con función y departamento de las tablas maestras guardadas en la configuración de Piano.
+- Punto: mismo asiento que el prototipo del equipo, línea por línea y al centavo (auditado). Nada de Piano en el repo.
+- Próximo paso: que un analista lo corra con un mes real. Abierto: confirmar contra el asiento que recibió Piano que las provisiones van; si Piano necesita `.xls` en vez de `.xlsx`.
+- Detalle: `specs/asiento-piano.md`.
+
 ## GTN GSMA (Axton) — construido y verificado contra archivos reales de 11/2026; falta que lo use una analista
 - Qué es: control `gtn_gsma` (sólo GSMA, Generar Reporte) que arma el Excel Gross to Net desde el Tabulado de Axton y el GTN del mes anterior, con la columna nueva Recognition Award, y controla Net Pay contra ER Net Paid.
 - Punto: verificado con el Tabulado de Axton 11/2026 y el GTN de Meta4 10/2026: 11 empleados, Gross 143.597.186,80, Net 96.479.096,94 = ER Net Paid. Celda por celda contra el GTN de Meta4 11/2026, las únicas diferencias son de Axton vs Meta4: Variable Pay +27,75, SS 20,4% +5,99, HI 6% +1,89, Accident +0,46.

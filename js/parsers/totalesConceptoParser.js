@@ -49,6 +49,13 @@ const COLUMNS = {
   cuentaDebe:  ['Cuenta Debe'],
   cuentaHaber: ['Cuenta Haber'],
   liquidacion: ['Liquidacion', 'Liquidación'],
+  // Las cuatro de abajo las usa sólo `parseTotalesConceptoAsiento` (Asiento
+  // Piano): no están en `ROW_KEYS`, así que no cambian lo que sale de
+  // `parseTotalesConcepto` para la Contabilidad Desglosada.
+  codigoDebe:     ['Codigo Debe', 'Código Debe'],
+  codigoHaber:    ['Codigo Haber', 'Código Haber'],
+  sectorInterno:  ['Sector Interno'],
+  calProfesional: ['Cal. Profesional', 'Calificacion Profesional', 'Calificación Profesional'],
 };
 
 // Columna → clave de la fila que sale del parser.
@@ -550,6 +557,134 @@ export function readTotalesConcepto(arrayBuffer) {
       headers,
       avisos,
       parsedAt: new Date().toISOString(),
+    },
+  };
+}
+
+// ── El Totales como origen de un asiento con códigos (Asiento Piano) ─────────
+
+// Sin estas no hay asiento: el importe y los dos CÓDIGOS de cuenta son el
+// movimiento; el centro de costo, el sector interno y la calificación son las
+// tres dimensiones de cada línea. El legajo, el concepto y la liquidación hacen
+// auditable cada línea en pantalla.
+const REQUIRED_ASIENTO = [
+  'legajo', 'nroConcepto', 'concepto', 'importe',
+  'cuentaDebe', 'codigoDebe', 'cuentaHaber', 'codigoHaber',
+  'centroCosto', 'sectorInterno', 'calProfesional',
+];
+
+/**
+ * Lee el "Totales de Concepto" para armar un asiento **por código de cuenta**
+ * (Asiento Piano). Comparte con `parseTotalesConcepto` la lectura de la tabla
+ * (las dos ramas, HTML y .xlsx real); se diferencia en que exige las columnas
+ * "Codigo Debe"/"Codigo Haber" y las dos dimensiones de la línea (Sector Interno
+ * y Cal. Profesional).
+ *
+ * **Un export con las columnas de código vacías en todas las filas se rechaza.**
+ * Axton puede bajar el reporte con el encabezado "Codigo Debe" pero sin ningún
+ * código adentro (verificado con un export real de noviembre 2026: sólo traía el
+ * nombre de la cuenta). Con ese archivo todas las filas quedarían "sin cuenta" y
+ * el asiento saldría vacío y cuadrado — un falso verde (D-046 punto 5).
+ *
+ * @param {ArrayBuffer} arrayBuffer
+ * @returns {{ parsedRows: object[], parseMetadata: object }}
+ *   Cada fila: `{ legajo, nro_concepto, concepto, importe, centro_costo,
+ *   sector_interno, cal_profesional, cuenta_debe, codigo_debe, cuenta_haber,
+ *   codigo_haber, liquidacion, fila }`. El importe viaja **crudo** (se lee con
+ *   `toNum` en el control: `null` no es `0`).
+ * @throws {Error} con mensaje en español si el archivo no tiene la forma esperada
+ */
+export function parseTotalesConceptoAsiento(arrayBuffer) {
+  const { headers, rows, ancho, filasArchivo, meta, formato } = isHtmlTabulado(arrayBuffer)
+    ? leerTablaHtml(arrayBuffer)
+    : leerTablaXlsx(arrayBuffer, { preferSheet: HOJA_TOTALES_CONCEPTO_RE });
+
+  const idx = {};
+  for (const [col, nombres] of Object.entries(COLUMNS)) {
+    for (const nombre of nombres) {
+      const i = headers.findIndex(h => normHeader(h) === normHeader(nombre));
+      if (i >= 0) { idx[col] = i; break; }
+    }
+  }
+
+  const faltantes = REQUIRED_ASIENTO.filter(col => idx[col] === undefined);
+  if (faltantes.length) {
+    throw new Error(
+      `Al reporte "Totales de Concepto" le faltan columnas que el asiento necesita: `
+      + `${faltantes.map(col => `"${COLUMNS[col][0]}"`).join(', ')}. `
+      + `El archivo trae ${headers.length} columnas (${headers.slice(0, 8).map(h => h || '(sin nombre)').join(', ')}…). `
+      + 'Verificá que sea el "Totales de Concepto" de Axton con las columnas contables incluidas.'
+    );
+  }
+
+  if (headers.length !== ancho) {
+    throw new Error(
+      `El reporte tiene ${ancho} columnas de datos pero su encabezado describe ${headers.length}. `
+      + 'No se puede saber qué columna es cada una. Verificá que el archivo no esté editado.'
+    );
+  }
+
+  const celda = (celdas, col) => String(celdas[idx[col]] ?? '').replace(/\u00a0/g, ' ').trim();
+  const parsedRows = [];
+  const legajos = new Set();
+  const liquidaciones = new Set();
+  const filasIgnoradas = [];
+
+  rows.forEach((celdas, i) => {
+    const legajo = celda(celdas, 'legajo');
+    // Una fila de totales del propio export no es un movimiento. Una fila sin
+    // legajo, en cambio, sí entra si trae código de cuenta: es un movimiento al
+    // que le falta el empleado, y descartarlo en silencio descuadraría el asiento
+    // sin aviso (el prototipo del equipo la imputa igual). Sin legajo y sin
+    // cuentas es un renglón vacío o un separador: se cuenta en `filasIgnoradas`.
+    const conCuenta = celda(celdas, 'codigoDebe') || celda(celdas, 'codigoHaber');
+    if (/^total/i.test(legajo) || (!legajo && !conCuenta)) { filasIgnoradas.push(filasArchivo[i]); return; }
+    const row = {
+      legajo,
+      nro_concepto:    celda(celdas, 'nroConcepto'),
+      concepto:        celda(celdas, 'concepto'),
+      importe:         celdas[idx.importe] ?? null,
+      centro_costo:    celda(celdas, 'centroCosto'),
+      sector_interno:  celda(celdas, 'sectorInterno'),
+      cal_profesional: celda(celdas, 'calProfesional'),
+      cuenta_debe:     celda(celdas, 'cuentaDebe'),
+      codigo_debe:     celda(celdas, 'codigoDebe'),
+      cuenta_haber:    celda(celdas, 'cuentaHaber'),
+      codigo_haber:    celda(celdas, 'codigoHaber'),
+      liquidacion:     idx.liquidacion === undefined ? '' : celda(celdas, 'liquidacion'),
+      fila:            filasArchivo[i],
+    };
+    parsedRows.push(row);
+    if (legajo) legajos.add(legajoKey(legajo));
+    if (row.liquidacion) liquidaciones.add(row.liquidacion);
+  });
+
+  if (parsedRows.length === 0) {
+    throw new Error(
+      'El reporte "Totales de Concepto" no trae ninguna fila con legajo, así que no hay movimientos para '
+      + 'el asiento. Verificá que sea el del período y que se haya descargado completo.'
+    );
+  }
+
+  if (!parsedRows.some(r => r.codigo_debe || r.codigo_haber)) {
+    throw new Error(
+      'El "Totales de Concepto" vino sin los códigos de cuenta: las columnas "Codigo Debe" y "Codigo Haber" '
+      + `están vacías en las ${parsedRows.length} filas (sólo trae el nombre de la cuenta). El asiento se arma `
+      + 'por código, así que con este archivo saldría vacío. Volvé a bajarlo de Axton con los códigos contables.'
+    );
+  }
+
+  return {
+    parsedRows,
+    parseMetadata: {
+      formato,
+      totalRows:     parsedRows.length,
+      uniqueLegajos: legajos.size,
+      liquidaciones: [...liquidaciones],
+      periodo:       meta?.period || null,
+      empresa:       meta?.empresa || null,
+      filasIgnoradas,
+      headers,
     },
   };
 }

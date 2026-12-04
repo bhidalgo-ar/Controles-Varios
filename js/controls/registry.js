@@ -277,6 +277,8 @@ import {
 } from './meta4Paquete.js';
 
 import { renderContaDesglosadaConfigEditor } from '../ui/contaDesglosadaConfigEditor.js';
+import { runPianoAsiento, summarizePianoAsiento, renderPianoAsientoResults } from './pianoAsiento.js';
+import { renderPianoAsientoConfigEditor } from '../ui/pianoAsientoConfigEditor.js';
 
 import {
   runGtnGsma,
@@ -353,6 +355,11 @@ const COTY_ONLY = { scope: 'cliente', scopeMeta: { clients: ['COTY'] } };
 // Accounts, el 13,3 del sueldo en USD) y las asignaciones código → columna son
 // de su liquidación en Axton. No hay otro cliente que lo pida.
 const GSMA_ONLY = { scope: 'cliente', scopeMeta: { clients: ['GSMA'] } };
+
+// PIANO. El asiento lleva el plan de cuentas, las funciones y los departamentos
+// de este cliente. Va por `code` y no por sistema de origen a propósito: Willy
+// pidió que lo vea sólo Piano, se haya dado de alta como Meta4 o como Axton.
+const PIANO_ONLY = { scope: 'cliente', scopeMeta: { clients: ['PIANO'] } };
 
 export const CONTROL_REGISTRY = {
 
@@ -1355,6 +1362,53 @@ export const CONTROL_REGISTRY = {
     run:           runContaDesglosada,
     summarize:     summarizeContaDesglosada,
     renderResults: renderContaDesglosadaResults,
+  },
+
+  // Asiento Piano: arma el asiento mensual de sueldos con el layout que Piano
+  // recibe, desde el "Totales de Concepto" de Axton y las tablas de Sector
+  // Interno y Calificación Profesional guardadas en la configuración del
+  // cliente. Viene de un prototipo del equipo, verificado contra el export real
+  // de noviembre 2026 — ver specs/asiento-piano.md.
+  piano_asiento: {
+    id:          'piano_asiento',
+    ownTolerance: {
+      note: 'Un asiento cuadra al centavo: DEBE contra HABER, sin margen.',
+    },
+    label:       'Asiento Piano',
+    ...PIANO_ONLY,
+    appliesWhen: () => true,
+    description: 'Arma el asiento contable de sueldos del mes desde el reporte "Totales de Concepto" de Axton, '
+      + 'con cuenta, centro de costo, función y departamento, y controla que DEBE y HABER cierren.',
+    help: {
+      what: 'Reemplaza el armado a mano del asiento de Piano. Cada concepto liquidado trae su cuenta al Debe y '
+        + 'al Haber: el control los agrupa por cuenta, centro de costo, función y departamento, netea cada '
+        + 'grupo y controla que el asiento cierre. La función y el departamento salen de las tablas de Sector '
+        + 'Interno y Calificación Profesional de Axton; un sector o una calificación que no esté en la tabla '
+        + 'no se completa sola: sale listado en los resultados.',
+      how: [
+        'Bajá de Axton el "Totales de Concepto" del mes con "Liquidación: Todas", así entra también la de provisiones.',
+        'La primera vez, o si en Axton se creó un sector o una calificación nueva, subí las tablas en "Tablas de Piano".',
+        'Ejecutá, revisá que cierre y que no queden líneas sin función o departamento.',
+        'Descargá el Asiento Piano (.xlsx) desde el resultado.',
+      ],
+    },
+    group:       { id: 'piano_asiento', label: 'Asiento Piano', mode: 'Generar Reporte', primary: true },
+    tabRequired: false,
+    additionalFiles: [
+      { key: 'totales_concepto', label: 'Totales de Concepto (export de Axton, con "Liquidación: Todas")',
+        fileType: 'totales_concepto_asiento_file' },
+    ],
+    config: [{ key: 'piano_asiento_config', stateKey: 'pianoAsientoConfig',
+               mappingKey: 'pianoAsientoConfig',
+               // `null` = todavía no se subió ninguna tabla. No hay semilla: las
+               // tablas son de Piano y no van al repo.
+               default: () => null,
+               mappingValue: (state) => state.pianoAsientoConfig || null,
+               editor: renderPianoAsientoConfigEditor,
+               openByDefault: (state) => !state.pianoAsientoConfig?.sectores || !state.pianoAsientoConfig?.califs }],
+    run:           runPianoAsiento,
+    summarize:     summarizePianoAsiento,
+    renderResults: renderPianoAsientoResults,
   },
 
   // ── Saldo de vacaciones (COTY) ────────────────────────────────────────────
