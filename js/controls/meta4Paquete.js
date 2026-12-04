@@ -657,52 +657,200 @@ export function armarPaquete(tablas, { legajoKeyMode, empresas = [], parametros 
 /**
  * Por control: tablas obligatorias, cuántos meses de pagos necesita (contando
  * el controlado) y qué conceptos ancla. `evaluarNecesidades` arma con esto el
- * "listo / le falta X" sin lógica aparte por control. Las tablas opcionales
- * (las que mejoran el control pero no lo frenan) no van acá: si faltan, el
- * control lo dice en sus notas.
+ * estado de cada control sin lógica aparte por control.
+ *
+ * Además (specs/paquete-meta4-que-corre.md):
+ *   · `opcionales`: tablas o columnas que mejoran el control pero no lo frenan.
+ *     `sinElla` dice qué no mira sin ella; la pantalla lo muestra antes de
+ *     correr ("listo con menos") y el resultado lo repite. `falta(paquete,
+ *     carga)` es la MISMA condición con la que el control escribe su nota
+ *     (si no se declara: la tabla no vino o le faltan columnas obligatorias).
+ *     Así lo que se avisa antes de correr es lo que el control hace al correr.
+ *   · `pide`: lo que el analista puede completar en la pantalla. Hoy sólo
+ *     'neto': el concepto del neto, que se guarda como el parámetro
+ *     neto_por_concepto.
+ *   · `archivos`: archivos del período que no vienen en el paquete. Ninguno de
+ *     estos controles los usa todavía (el primero sería el TXT de SICORE del 15).
  */
+const SIN_MODALIDAD_16 = 'no reconoce la modalidad (pasantías, plazo fijo, prueba): a todos se les calcula la prueba';
+
+/** ¿Alguna fila de la tabla trae la columna? (columnas opcionales del parser: si no vino, no está en ninguna fila). */
+const tieneColumna = (p, tabla, col) => (p.tablas[tabla] || []).some(r => col in r);
+/** 05: ¿el acumulado trae el tipo de pago con algún valor? */
+const hayTipoDePago = (p) => [...p.todasLasEntradas()].some(t => t.tp);
+/**
+ * 07: con qué historia se asigna la empresa del legajo. `porImputacion`: la
+ * empresa sale de la historia al último día del mes de imputación (si no, del
+ * corte a la fecha de pago); `tablaHist`: la historia que usa.
+ */
+function historiaDotacion(p) {
+  const conBase = !p.baseEntera && !!p.histEmpBase;
+  const empresasCorte = p.empresasSel.length ? p.empresasSel
+    : String(p.empresaExtraccion || '').split(',').map(x => x.trim()).filter(Boolean);
+  const porImputacion = !!((p.empresasSel.length && p.baseEntera) || (conBase && empresasCorte.length));
+  return { conBase, empresasCorte, porImputacion, tablaHist: conBase ? 'hist_empresas_base' : 'hist_empresas' };
+}
+const historiaTraeSociedad = (p, tabla) => (p.tablas[tabla] || []).some(r => String(r.ID_SOCIEDAD ?? '').trim());
+
 export const NECESIDADES = {
   // 01: el mes y los 3 anteriores para la habitualidad (v3: la ventana es la del mes controlado).
-  m4p_netos:      { tablas: ['acumulado_largo', 'conceptos', 'totales', 'normas'], meses: 1 + MESES_HABITUAL, anclas: ['neto'] },
-  m4p_aportes:    { tablas: ['acumulado_largo', 'conceptos', 'totales', 'normas', 'val_sociedad', 'fases_alta'], meses: 1, anclas: ['jub', 'ley', 'os'], sociedad: true },
-  m4p_vacaciones: { tablas: ['acumulado_largo', 'conceptos'], meses: 2, anclas: ['vac_pagos', 'vac_desc'] },
-  m4p_bancarios:  { tablas: ['acumulado_largo', 'conceptos', 'datos_pago', 'formas_pago'], meses: 1, anclas: ['neto'] },
-  m4p_dotacion:   { tablas: ['acumulado_largo', 'fases_alta', 'hist_empresas'], meses: 2, anclas: [] },
+  m4p_netos: {
+    tablas: ['acumulado_largo', 'conceptos', 'totales', 'normas'], meses: 1 + MESES_HABITUAL, anclas: ['neto'],
+    opcionales: [
+      { tabla: 'fases_alta', falta: p => !p.tablas.fases_alta,
+        sinElla: 'no reconoce las altas ni los egresos del mes: los egresos con liquidación final entran en la comparación' },
+      { tabla: 'netos_base', falta: p => !p.netosBase && !p.baseEntera,
+        sinElla: 'el mes anterior se busca sólo en la empresa del corte, no en el resto de la base' },
+      { tabla: 'hist_empresas_base', falta: p => !!p.netosBase && !p.histEmpBase,
+        sinElla: 'el neto del mes anterior cobrado en otra empresa de la base sale "sin empresa"' },
+    ],
+    pide: ['neto'], archivos: [],
+  },
+  m4p_aportes: {
+    tablas: ['acumulado_largo', 'conceptos', 'totales', 'normas', 'val_sociedad', 'fases_alta'], meses: 1, anclas: ['jub', 'ley', 'os'], sociedad: true,
+    opcionales: [
+      { tabla: 'hist_tp_empl', falta: p => !p.tablas.hist_tp_empl,
+        sinElla: 'no reconoce las pasantías ni los jubilados (falta la situación de revista de cada legajo)' },
+      { tabla: 'mod_contrat', falta: p => !!p.tablas.hist_tp_empl && !p.tablas.mod_contrat,
+        sinElla: 'reconoce las pasantías sólo por la modalidad 27, no por el nombre de la modalidad' },
+      { tabla: 'cod_condici', falta: p => !!p.tablas.hist_tp_empl && !p.tablas.cod_condici,
+        sinElla: 'no reconoce a los jubilados (condición de SICOSS)' },
+      { tabla: 'formulas_vigentes', falta: p => !!p.col('sac_impo') && !p.hayFormulas,
+        sinElla: 'no suma el SAC sobre acuerdos a la base del SAC de obra social' },
+    ],
+    pide: [], archivos: [],
+  },
+  m4p_vacaciones: {
+    tablas: ['acumulado_largo', 'conceptos'], meses: 2, anclas: ['vac_pagos', 'vac_desc'],
+    opcionales: [
+      { tabla: 'acumulado_largo', columna: 'tp_pago', falta: p => !hayTipoDePago(p),
+        sinElla: 'compara todo junto, sin separar por tipo de pago' },
+    ],
+    pide: [], archivos: [],
+  },
+  m4p_bancarios: {
+    tablas: ['acumulado_largo', 'conceptos', 'datos_pago', 'formas_pago'], meses: 1, anclas: ['neto'],
+    opcionales: [
+      { tabla: 'bancos', falta: p => !p.tablas.bancos, sinElla: 'el banco va a salir "sin nombre"' },
+      { tabla: 'datos_pago', columna: 'ID_BANCO', falta: p => !tieneColumna(p, 'datos_pago', 'ID_BANCO'),
+        sinElla: 'no controla la transferencia con CBU y sin banco, ni el banco contra la entidad del CBU' },
+      { tabla: 'datos_pago', columna: 'NUM_CUENTA', falta: p => !tieneColumna(p, 'datos_pago', 'NUM_CUENTA'),
+        sinElla: 'no lee un CBU cargado en el número de cuenta ni reconoce una cuenta sueldo por número' },
+      { tabla: 'datos_pago', columna: 'FEC_ULT_ACTUALIZAC', falta: p => !tieneColumna(p, 'datos_pago', 'FEC_ULT_ACTUALIZAC'),
+        sinElla: 'no ve los cambios de CBU del mes' },
+    ],
+    pide: [], archivos: [],
+  },
+  m4p_dotacion: {
+    tablas: ['acumulado_largo', 'fases_alta', 'hist_empresas'], meses: 2, anclas: [],
+    opcionales: [
+      { tabla: 'netos_base', falta: p => { const h = historiaDotacion(p); return h.porImputacion && h.conBase && !p.netosBase; },
+        sinElla: 'no entra quien cobró en otra empresa de la base antes de que empezara su fila' },
+      { tabla: 'hist_empresas_base', falta: p => !historiaDotacion(p).porImputacion && !p.baseEntera,
+        sinElla: 'la empresa del legajo es la del corte del portero (a la fecha de pago), no la de toda la base' },
+      { tabla: 'hist_empresas', columna: 'ID_SOCIEDAD',
+        falta: p => { const h = historiaDotacion(p); return h.porImputacion && !historiaTraeSociedad(p, h.tablaHist); },
+        sinElla: 'un mismo número de legajo en dos sociedades no se puede separar' },
+    ],
+    pide: [], archivos: [],
+  },
   // 04: las anclas se resuelven adentro, porque un cliente sin sobregiros es "no aplica", no "no corre".
-  m4p_sobregiros: { tablas: ['acumulado_largo', 'conceptos'], meses: MESES_SOBREGIRO, anclas: [] },
-  // 16: fases_alta, hist_tp_empl y mod_contrat mejoran el control; sin ellas corre con las fechas cargadas.
-  m4p_vencimientos: { tablas: ['acumulado_largo', 'hist_contratos'], meses: 1, anclas: [] },
-  m4p_netos_imposibles: { tablas: ['acumulado_largo', 'conceptos', 'totales', 'normas'], meses: 1, anclas: ['neto'] },
-  m4p_negativos:  { tablas: ['acumulado_largo', 'conceptos', 'normas'], meses: 1, anclas: [] },
+  m4p_sobregiros: {
+    tablas: ['acumulado_largo', 'conceptos'], meses: MESES_SOBREGIRO, anclas: [],
+    opcionales: [
+      { tabla: 'sobregiros_historia', falta: p => !p.sobregirosHistoria,
+        sinElla: 'mira sólo los meses que trae el acumulado, no la historia completa de sobregiros' },
+    ],
+    pide: [], archivos: [],
+  },
+  // 16: sin fases_alta, hist_tp_empl y mod_contrat corre con las fechas cargadas.
+  // La condición es la del control: la tabla no vino o le faltan columnas.
+  m4p_vencimientos: {
+    tablas: ['acumulado_largo', 'hist_contratos'], meses: 1, anclas: [],
+    opcionales: [
+      { tabla: 'fases_alta', sinElla: 'no reconoce los egresos del mes y el fin de prueba sin fecha no se calcula: sólo mira las fechas cargadas' },
+      { tabla: 'hist_tp_empl', sinElla: SIN_MODALIDAD_16 },
+      { tabla: 'mod_contrat', sinElla: SIN_MODALIDAD_16 },
+    ],
+    pide: [], archivos: [],
+  },
+  m4p_netos_imposibles: {
+    tablas: ['acumulado_largo', 'conceptos', 'totales', 'normas'], meses: 1, anclas: ['neto'],
+    opcionales: [], pide: ['neto'], archivos: [],
+  },
+  m4p_negativos: {
+    tablas: ['acumulado_largo', 'conceptos', 'normas'], meses: 1, anclas: [],
+    opcionales: [
+      { tabla: 'ausentismos', falta: p => !p.tablas.ausentismos,
+        sinElla: 'el presentismo negativo se mira sólo contra el egreso, no contra las ausencias cargadas' },
+    ],
+    pide: [], archivos: [],
+  },
 };
 
 /**
- * Lo que le falta a un control para correr con este paquete y este período.
- * Lista vacía = listo. Cada motivo está en castellano y dice qué pedir.
+ * Lo que el control no va a mirar con esta carga: el texto de cada opcional que
+ * falta, sin repetir. Sin paquete armado no se puede saber (y el control no
+ * corre igual).
+ */
+function opcionalesFaltantes(nec, carga, paquete) {
+  if (!paquete) return [];
+  const out = [];
+  for (const o of nec.opcionales || []) {
+    const falta = o.falta
+      ? o.falta(paquete, carga)
+      : !carga.tablas[o.tabla] || !!carga.faltantesPorTabla?.[o.tabla]?.length;
+    if (falta && !out.includes(o.sinElla)) out.push(o.sinElla);
+  }
+  return out;
+}
+
+/**
+ * El estado de un control con este paquete y este período:
+ *   · 'listo': tiene todo;
+ *   · 'listo_con_menos': tiene lo obligatorio, pero falta algo opcional
+ *     (`sinMirar` dice qué no va a mirar);
+ *   · 'necesita_dato': lo único que falta se completa en la pantalla (`pide`);
+ *   · 'no_puede': falta algo que sólo da una extracción nueva, o un concepto
+ *     que no tiene parámetro. `pedirDeNuevo` = el motivo es una tabla, una
+ *     columna, meses de pagos o la sociedad del acumulado.
+ * `motivos` vacío = puede correr. Cada motivo está en castellano y dice qué pedir.
  *
  * @param {string} controlId
  * @param {{ tablas: Record<string, object[]>, faltantesPorTabla?: Record<string, string[]> }} carga
  * @param {object|null} paquete - el modelo de `armarPaquete`, o null si no se pudo armar
  * @param {string} period - 'AAAA-MM'
+ * @returns {{ estado: 'listo'|'listo_con_menos'|'necesita_dato'|'no_puede', motivos: string[], sinMirar: string[], pide: string[], pedirDeNuevo: boolean }}
  */
 export function evaluarNecesidades(controlId, carga, paquete, period) {
   const nec = NECESIDADES[controlId];
-  if (!nec) return [`no hay definición de qué necesita el control ${controlId}`];
+  if (!nec) return { estado: 'no_puede', motivos: [`no hay definición de qué necesita el control ${controlId}`], sinMirar: [], pide: [], pedirDeNuevo: false };
+  const sinMirar = opcionalesFaltantes(nec, carga, paquete);
   const motivos = [];
+  const motivosNeto = [];
+  let pedirDeNuevo = false;
+  const cerrar = () => {
+    const soloNeto = motivos.length > 0 && motivos.length === motivosNeto.length && (nec.pide || []).includes('neto');
+    const estado = soloNeto ? 'necesita_dato' : motivos.length ? 'no_puede' : sinMirar.length ? 'listo_con_menos' : 'listo';
+    return { estado, motivos, sinMirar, pide: soloNeto ? ['neto'] : [], pedirDeNuevo };
+  };
   for (const t of nec.tablas) {
     if (!carga.tablas[t]) motivos.push(`falta la tabla ${t}`);
     else if (carga.faltantesPorTabla?.[t]?.length) {
       motivos.push(`a la tabla ${t} le faltan las columnas ${carga.faltantesPorTabla[t].join(', ')}`);
     }
   }
-  if (motivos.length || !paquete) return motivos;
+  if (motivos.length) pedirDeNuevo = true;
+  if (motivos.length || !paquete) return cerrar();
   for (let k = 0; k < nec.meses; k++) {
     const mes = mesMas(period, -k);
     if (!paquete.tieneMes(mes)) {
       motivos.push(`el acumulado no trae pagos de ${mes} (necesita ${nec.meses} mes${nec.meses === 1 ? '' : 'es'}: hay que pedir el paquete con más meses)`);
+      pedirDeNuevo = true;
       break;
     }
   }
+  const neto = (m) => { motivos.push(m); motivosNeto.push(m); };
   for (const a of nec.anclas) {
     if (a !== 'neto') { if (!paquete.col(a)) motivos.push(paquete.faltaAncla(a)); continue; }
     // El neto de una empresa que lo paga por otro concepto (parámetro
@@ -710,14 +858,58 @@ export function evaluarNecesidades(controlId, carga, paquete, period) {
     const liq = paquete.liquidados(period);
     const conceptosNeto = new Set(liq.length ? liq.map(l => paquete.param('neto_por_concepto', l, period)) : [paquete.param('neto_por_concepto')]);
     for (const c of [...conceptosNeto].sort()) {
-      if (c === null || c === undefined) { if (!paquete.col('neto')) motivos.push(paquete.faltaAncla('neto')); }
-      else if (!paquete.colConcepto(c)) motivos.push(paquete.faltaConcepto(String(c), 'neto del cliente, parámetro neto_por_concepto'));
+      if (c === null || c === undefined) { if (!paquete.col('neto')) neto(paquete.faltaAncla('neto')); }
+      else if (!paquete.colConcepto(c)) neto(paquete.faltaConcepto(String(c), 'neto del cliente, parámetro neto_por_concepto'));
     }
   }
   if (nec.sociedad && paquete.liquidados(period).length && !paquete.liquidados(period).some(l => paquete.sociedad.get(l))) {
     motivos.push('el acumulado no trae la sociedad de cada legajo (columna sociedad): el tope de aportes es por sociedad');
+    pedirDeNuevo = true;
   }
-  return motivos;
+  return cerrar();
+}
+
+/**
+ * Para el campo "Concepto del neto" de la pantalla: de dónde sale lo que falta.
+ * `cliente`: algún legajo toma el neto de la capa del cliente (o el 9000) y su
+ * columna no está; eso se arregla guardando el concepto para el cliente.
+ * `empresas`: las empresas que tienen cargado su propio neto_por_concepto con un
+ * concepto que no está en el paquete; eso no lo arregla el cliente, se corrige
+ * en el editor de parámetros, en la capa de la empresa.
+ *
+ * @returns {{ cliente: boolean, empresas: { empresa: string, concepto: number }[] }}
+ */
+export function diagnosticoNeto(paquete, period) {
+  const liq = paquete.liquidados(period);
+  const empresas = new Map();
+  let cliente = false;
+  for (const l of liq.length ? liq : [undefined]) {
+    const r = l === undefined ? paquete.parametros : paquete.paramsDe(l, period);
+    const c = r.valores.neto_por_concepto;
+    const origen = String(r.origen.neto_por_concepto || '');
+    if (c === null || c === undefined ? paquete.col('neto') : paquete.colConcepto(c)) continue;
+    if (origen.startsWith('empresa ')) empresas.set(origen.slice('empresa '.length), c);
+    else cliente = true;
+  }
+  return { cliente, empresas: [...empresas].sort().map(([empresa, concepto]) => ({ empresa, concepto })) };
+}
+
+/**
+ * Lo que el analista escribió en "Concepto del neto" antes de guardarlo como el
+ * parámetro neto_por_concepto del cliente: entero mayor que cero, con motivo, y
+ * que el concepto grabe en una columna del acumulado de este paquete.
+ *
+ * @returns {{ error: string } | { valor: number, motivo: string }}
+ */
+export function validarNetoParaGuardar(concepto, motivo, paquete) {
+  const txt = String(concepto ?? '').trim();
+  const mot = String(motivo ?? '').trim();
+  if (!/^\d+$/.test(txt) || Number(txt) <= 0) return { error: 'El concepto del neto tiene que ser un número entero mayor que cero.' };
+  if (!mot) return { error: 'Falta el motivo: es lo que lee el analista en los resultados, al lado de "específico del cliente".' };
+  if (!paquete) return { error: 'No se guardó: no hay paquete cargado para comprobar el concepto.' };
+  const n = Number(txt);
+  if (!paquete.colConcepto(n)) return { error: `No se guardó: ${paquete.faltaConcepto(String(n), 'neto')}. Revisá el número.` };
+  return { valor: n, motivo: mot };
 }
 
 // ── Pieza común de resultados ────────────────────────────────────────────────
@@ -786,10 +978,10 @@ function ajustesChicos(nor, rimp, previos, col, ref) {
  *   · los haberes habituales (sin horas extras, vacaciones ni enfermedad) van
  *     como contexto del hallazgo, no en lugar del neto.
  */
-export function runM4pNetos(_primaryRows, _tabRows, mapping) {
+function runM4pNetosCalculo(_primaryRows, _tabRows, mapping) {
   const e = sinPaquete(mapping); if (e) return e;
   const { paquete: p, period } = mapping;
-  const motivos = evaluarNecesidades('m4p_netos', mapping.carga, p, period);
+  const { motivos } = evaluarNecesidades('m4p_netos', mapping.carga, p, period);
   if (motivos.length) return noCorrio(period, motivos);
 
   const parametrosCliente = [];
@@ -1072,10 +1264,10 @@ const REGIMENES = {
  * cada legajo contra lo esperado por la ley: alícuota × remuneración con tope,
  * más alícuota × base del SAC. Tolerancia de 1 peso.
  */
-export function runM4pAportes(_primaryRows, _tabRows, mapping) {
+function runM4pAportesCalculo(_primaryRows, _tabRows, mapping) {
   const e = sinPaquete(mapping); if (e) return e;
   const { paquete: p, period } = mapping;
-  const motivos = evaluarNecesidades('m4p_aportes', mapping.carga, p, period);
+  const { motivos } = evaluarNecesidades('m4p_aportes', mapping.carga, p, period);
   if (motivos.length) return noCorrio(period, motivos);
 
   const parametrosCliente = [];
@@ -1271,10 +1463,13 @@ export function runM4pAportes(_primaryRows, _tabRows, mapping) {
       .map(x => `${x.valor ? 'se suma' : 'no se suma'} por parámetro (${textoAplica(x)})${ESP}`);
     notas.push(`ANSSAL: ${[notaAnssal, ...forzado].join('; ')}.`);
   }
-  const tieneTp = !!p.tablas.hist_tp_empl && !!p.tablas.mod_contrat;
+  // Las mismas condiciones que `NECESIDADES.m4p_aportes.opcionales` (lo que la pantalla avisa antes de correr).
+  const notaTp = !p.tablas.hist_tp_empl
+    ? ' (el paquete no trae hist_tp_empl, la situación de revista de cada legajo: no se reconocen las pasantías ni los jubilados)'
+    : (p.tablas.mod_contrat ? '' : ' (el paquete no trae mod_contrat: las pasantías se reconocen sólo por la modalidad 27, no por el nombre)')
+      + (hayCond ? '' : ' (el paquete no trae las condiciones de SICOSS, cod_condici: los jubilados no se reconocen)');
   notas.push(`Regímenes especiales por modalidad y condición SICOSS al ${fin}: ${Object.entries(regimenes).map(([k, v]) => `${v} ${k}`).join(', ') || 'ninguno'}`
-    + (tieneTp ? '' : ' (el paquete no trae hist_tp_empl o mod_contrat: no se reconocen las pasantías)')
-    + (hayCond ? '' : ' (el paquete no trae las condiciones de SICOSS, cod_condici: los jubilados no se reconocen)') + '.');
+    + notaTp + '.');
   if (parametrosCliente.some(x => x.nombre === 'tope_proporcional_ingreso_baja')) notas.push(`Tope proporcional a los días cotizados en el mes de ingreso o egreso${ESP}: ${nProp} legajo${nProp === 1 ? '' : 's'}.`);
   notas.push(`${conRetro} con retroactivo en la paga, ${conSac} con SAC en el mes, ${conOsExtra} con sumas no remunerativas con aporte de obra social.`);
   filas.sort((a, b) => Number(b.alerta) - Number(a.alerta) || Math.abs(b.difTotal) - Math.abs(a.difTotal));
@@ -1292,10 +1487,10 @@ export function runM4pAportes(_primaryRows, _tabRows, mapping) {
  * horas en las quincenas y la base no guarda las horas por día de la jornada,
  * así que lo pagado en otros tipos de pago no se compara y se informa.
  */
-export function runM4pVacaciones(_primaryRows, _tabRows, mapping) {
+function runM4pVacacionesCalculo(_primaryRows, _tabRows, mapping) {
   const e = sinPaquete(mapping); if (e) return e;
   const { paquete: p, period } = mapping;
-  const motivos = evaluarNecesidades('m4p_vacaciones', mapping.carga, p, period);
+  const { motivos } = evaluarNecesidades('m4p_vacaciones', mapping.carga, p, period);
   if (motivos.length) return noCorrio(period, motivos);
 
   const cp = p.col('vac_pagos');
@@ -1304,7 +1499,7 @@ export function runM4pVacaciones(_primaryRows, _tabRows, mapping) {
   // Tipos de pago donde el 450 tiene valor, en todo lo que trae el paquete.
   const tpDesc = new Set();
   for (const t of p.todasLasEntradas()) if (t.cols.get(cd)) tpDesc.add(t.tp);
-  const hayTp = [...p.todasLasEntradas()].some(t => t.tp);
+  const hayTp = hayTipoDePago(p);
   const legs = p.liquidados(period);
   const filas = [];
   let conPago = 0;
@@ -1378,10 +1573,10 @@ const sinBanco = (b) => { const s = String(b ?? '').trim(); return !s || (/^\d+$
 /** 06: un código de banco propio de la base se traduce a la entidad de la mayoría de sus cuentas (≥ 60 % y ≥ 3). */
 const MAYORIA_BANCO = 0.6;
 
-export function runM4pBancarios(_primaryRows, _tabRows, mapping) {
+function runM4pBancariosCalculo(_primaryRows, _tabRows, mapping) {
   const e = sinPaquete(mapping); if (e) return e;
   const { paquete: p, period } = mapping;
-  const motivos = evaluarNecesidades('m4p_bancarios', mapping.carga, p, period);
+  const { motivos } = evaluarNecesidades('m4p_bancarios', mapping.carga, p, period);
   if (motivos.length) return noCorrio(period, motivos);
 
   const parametrosCliente = [];
@@ -1390,10 +1585,15 @@ export function runM4pBancarios(_primaryRows, _tabRows, mapping) {
   const nombreBanco = (b) => bancos.get(b) || (p.tablas.bancos ? 'no está en la tabla de bancos' : 'sin nombre: el paquete no trae la tabla de bancos');
   // ID_BANCO y NUM_CUENTA no son obligatorias en datos_pago: si no vinieron, lo
   // que depende de ellas no se controla (y se dice), no se toma como vacío.
-  const hayBanco = (p.tablas.datos_pago || []).some(r => 'ID_BANCO' in r);
-  const hayCuenta = (p.tablas.datos_pago || []).some(r => 'NUM_CUENTA' in r);
+  const hayBanco = tieneColumna(p, 'datos_pago', 'ID_BANCO');
+  const hayCuenta = tieneColumna(p, 'datos_pago', 'NUM_CUENTA');
 
-  const colNeto = p.col('neto');
+  // El neto de cada legajo: el 9000, o el concepto del parámetro de su empresa
+  // (neto_por_concepto), igual que en el 01 y el 17.
+  const colNetoDe = (leg) => {
+    const c = p.usarParam('neto_por_concepto', parametrosCliente, leg, period);
+    return c !== null ? p.colConcepto(c) : p.col('neto');
+  };
   const fin = ultimoDia(period);
   const ini = primerDia(period);
   const legs = p.liquidados(period);
@@ -1437,11 +1637,12 @@ export function runM4pBancarios(_primaryRows, _tabRows, mapping) {
   }
   const pctCoinc = par.length ? Math.round((par.filter(Boolean).length / par.length) * 10000) / 100 : null;
 
-  const tieneFechaModif = (p.tablas.datos_pago || []).some(r => 'FEC_ULT_ACTUALIZAC' in r);
+  const tieneFechaModif = tieneColumna(p, 'datos_pago', 'FEC_ULT_ACTUALIZAC');
   const filas = [];
   let nCbuCuenta = 0, nCruce = 0, nCruzados = 0, cambios = 0, ingresos = 0;
   const hallazgo = (base, sugerencia, obs, extra = {}) => filas.push({ ...base, alerta: true, sugerencia, obs, ...extra });
   for (const leg of legs) {
+    const colNeto = colNetoDe(leg);
     const neto = colNeto ? centavos(p.suma(leg, period, [colNeto])) : null;
     const datos = vig.get(leg) || [];
     const pNc = p.usarParam('cbu_en_numero_de_cuenta', parametrosCliente, leg, period);
@@ -1551,10 +1752,10 @@ export function runM4pBancarios(_primaryRows, _tabRows, mapping) {
  * de pago), y "alta del mes" es quien ingresó después del cierre de la
  * liquidación del mes anterior.
  */
-export function runM4pDotacion(_primaryRows, _tabRows, mapping) {
+function runM4pDotacionCalculo(_primaryRows, _tabRows, mapping) {
   const e = sinPaquete(mapping); if (e) return e;
   const { paquete: p, period } = mapping;
-  const motivos = evaluarNecesidades('m4p_dotacion', mapping.carga, p, period);
+  const { motivos } = evaluarNecesidades('m4p_dotacion', mapping.carga, p, period);
   if (motivos.length) return noCorrio(period, motivos);
 
   const ant = mesMas(period, -1);
@@ -1567,9 +1768,8 @@ export function runM4pDotacion(_primaryRows, _tabRows, mapping) {
   // de lo que quedó afuera (entra quien cobró antes de que empezara su fila). Con
   // corte del portero, lo de afuera y la historia salen de las tablas de toda la
   // base (`netos_base`, `hist_empresas_base`).
-  const conBase = !p.baseEntera && !!p.histEmpBase;
-  const empresasCorte = p.empresasSel.length ? p.empresasSel
-    : String(p.empresaExtraccion || '').split(',').map(x => x.trim()).filter(Boolean);
+  // La misma cuenta que usa la pantalla para avisar antes de correr (`historiaDotacion`).
+  const { conBase, empresasCorte, porImputacion, tablaHist } = historiaDotacion(p);
   const historia = conBase ? p.histEmpBase : p.histEmp;
   function liquidadosPorImputacion(mes) {
     const pagos = new Map();          // legajo → [{ sociedad, imput }]
@@ -1597,16 +1797,15 @@ export function runM4pDotacion(_primaryRows, _tabRows, mapping) {
     return out;
   }
   let lAnt, lAct;
-  if ((p.empresasSel.length && p.baseEntera) || (conBase && empresasCorte.length)) {
+  if (porImputacion) {
     lAnt = liquidadosPorImputacion(ant);
     lAct = liquidadosPorImputacion(period);
     const viejoAnt = new Set(p.liquidados(ant)), viejoAct = new Set(p.liquidados(period));
     const cambian = [...lAnt].filter(l => !viejoAnt.has(l)).length + [...viejoAnt].filter(l => !lAnt.has(l)).length
       + [...lAct].filter(l => !viejoAct.has(l)).length + [...viejoAct].filter(l => !lAct.has(l)).length;
-    const tablaHist = conBase ? 'hist_empresas_base' : 'hist_empresas';
     notas.push(`Empresa del legajo = fila de la historia de empresas vigente al último día del mes de imputación del pago${conBase ? ' (historia de toda la base, hist_empresas_base; pagos fuera del corte de netos_base)' : ''}; cambia la cuenta de ${cambian} legajo-mes respecto del corte por fecha de pago.`
       + (conBase && !p.netosBase ? ' El paquete no trae netos_base: no entra quien cobró en otra empresa antes de que empezara su fila.' : '')
-      + ((p.tablas[tablaHist] || []).some(r => String(r.ID_SOCIEDAD ?? '').trim()) ? '' : ` La historia de empresas del paquete no trae la sociedad (ID_SOCIEDAD en ${tablaHist}): un mismo número de legajo en dos sociedades no se puede separar.`));
+      + (historiaTraeSociedad(p, tablaHist) ? '' : ` La historia de empresas del paquete no trae la sociedad (ID_SOCIEDAD en ${tablaHist}): un mismo número de legajo en dos sociedades no se puede separar.`));
   } else {
     lAnt = new Set(p.liquidados(ant));
     lAct = new Set(p.liquidados(period));
@@ -1696,10 +1895,10 @@ export function runM4pDotacion(_primaryRows, _tabRows, mapping) {
  * paquete no la trae, en sus 14 meses: queda explicado si se recuperó en 12
  * meses o menos.
  */
-export function runM4pSobregiros(_primaryRows, _tabRows, mapping) {
+function runM4pSobregirosCalculo(_primaryRows, _tabRows, mapping) {
   const e = sinPaquete(mapping); if (e) return e;
   const { paquete: p, period } = mapping;
-  const motivos = evaluarNecesidades('m4p_sobregiros', mapping.carga, p, period);
+  const { motivos } = evaluarNecesidades('m4p_sobregiros', mapping.carga, p, period);
   if (motivos.length) return noCorrio(period, motivos);
 
   const cg = p.col('sobregiro'), cr = p.col('recupero');
@@ -1842,10 +2041,10 @@ function tipoModalidad(nombre) {
  * calculada (alta + 6 meses) sólo en indeterminados, en modalidad de prueba y
  * en legajos sin modalidad. Fuera: egresos del mes y pasantías.
  */
-export function runM4pVencimientos(_primaryRows, _tabRows, mapping) {
+function runM4pVencimientosCalculo(_primaryRows, _tabRows, mapping) {
   const e = sinPaquete(mapping); if (e) return e;
   const { paquete: p, period } = mapping;
-  const motivos = evaluarNecesidades('m4p_vencimientos', mapping.carga, p, period);
+  const { motivos } = evaluarNecesidades('m4p_vencimientos', mapping.carga, p, period);
   if (motivos.length) return noCorrio(period, motivos);
 
   const ini = primerDia(period), fin = ultimoDia(period);
@@ -1974,10 +2173,10 @@ export function runM4pVencimientos(_primaryRows, _tabRows, mapping) {
 // ── 17 Netos imposibles ──────────────────────────────────────────────────────
 
 /** 17 de la v3: neto negativo, neto en cero con haberes, o neto mayor que los haberes; tolerancia de 1 peso. */
-export function runM4pNetosImposibles(_primaryRows, _tabRows, mapping) {
+function runM4pNetosImposiblesCalculo(_primaryRows, _tabRows, mapping) {
   const e = sinPaquete(mapping); if (e) return e;
   const { paquete: p, period } = mapping;
-  const motivos = evaluarNecesidades('m4p_netos_imposibles', mapping.carga, p, period);
+  const { motivos } = evaluarNecesidades('m4p_netos_imposibles', mapping.carga, p, period);
   if (motivos.length) return noCorrio(period, motivos);
 
   const parametrosCliente = [];
@@ -2021,10 +2220,10 @@ export function runM4pNetosImposibles(_primaryRows, _tabRows, mapping) {
  * de licencias, las retenciones cuando Ganancias devuelve lo suficiente, y el
  * presentismo de quien egresó o tuvo ausencias entre el mes anterior y éste.
  */
-export function runM4pNegativos(_primaryRows, _tabRows, mapping) {
+function runM4pNegativosCalculo(_primaryRows, _tabRows, mapping) {
   const e = sinPaquete(mapping); if (e) return e;
   const { paquete: p, period } = mapping;
-  const motivos = evaluarNecesidades('m4p_negativos', mapping.carga, p, period);
+  const { motivos } = evaluarNecesidades('m4p_negativos', mapping.carga, p, period);
   if (motivos.length) return noCorrio(period, motivos);
 
   const cols = p.colsTotalesYAcumulados();
@@ -2091,6 +2290,33 @@ export function runM4pNegativos(_primaryRows, _tabRows, mapping) {
     conteos: { evaluados: legs.length, alertas: new Set(filas.map(f => f.legajo)).size } };
 }
 
+// ── Lo que el control no miró ("listo con menos") ──────────────────────────
+
+/**
+ * Cada control corre igual que antes y, si le faltó algo opcional, el resultado
+ * lleva `sinMirar`: la misma lista que la pantalla mostró antes de correr, para
+ * que la tarjeta del resultado la repita. Las notas de cada control siguen
+ * diciendo el detalle técnico.
+ */
+function conLoQueNoMiro(controlId, calcular) {
+  return (primaryRows, tabRows, mapping) => {
+    const res = calcular(primaryRows, tabRows, mapping);
+    if (!res || res.error || !mapping?.carga) return res;
+    const { sinMirar } = evaluarNecesidades(controlId, mapping.carga, mapping.paquete, mapping.period);
+    return sinMirar.length ? { ...res, sinMirar } : res;
+  };
+}
+
+export const runM4pNetos = conLoQueNoMiro('m4p_netos', runM4pNetosCalculo);
+export const runM4pAportes = conLoQueNoMiro('m4p_aportes', runM4pAportesCalculo);
+export const runM4pVacaciones = conLoQueNoMiro('m4p_vacaciones', runM4pVacacionesCalculo);
+export const runM4pBancarios = conLoQueNoMiro('m4p_bancarios', runM4pBancariosCalculo);
+export const runM4pDotacion = conLoQueNoMiro('m4p_dotacion', runM4pDotacionCalculo);
+export const runM4pSobregiros = conLoQueNoMiro('m4p_sobregiros', runM4pSobregirosCalculo);
+export const runM4pVencimientos = conLoQueNoMiro('m4p_vencimientos', runM4pVencimientosCalculo);
+export const runM4pNetosImposibles = conLoQueNoMiro('m4p_netos_imposibles', runM4pNetosImposiblesCalculo);
+export const runM4pNegativos = conLoQueNoMiro('m4p_negativos', runM4pNegativosCalculo);
+
 // ── summarize: uno para todos ───────────────────────────────────────────
 
 const TITULOS = {
@@ -2113,6 +2339,16 @@ function insightsParametros(results) {
   }));
 }
 
+/** "Corrió con menos": lo que el control no miró porque al paquete le faltó algo opcional. */
+function textoSinMirar(results) {
+  const xs = results.sinMirar || [];
+  return xs.length ? `Corrió con menos: ${xs.join('; ')} (al paquete le faltó una tabla o columna que no es imprescindible).` : null;
+}
+function insightsSinMirar(results) {
+  const t = textoSinMirar(results);
+  return t ? [{ type: 'warning', label: t }] : [];
+}
+
 /** 16 avisa sin frenar (criterio de Guille del 04/12/2026): su semáforo nunca pasa de amarillo. */
 const TECHO_AVISO = new Set(['m4p_vencimientos']);
 
@@ -2129,7 +2365,7 @@ function summarizeM4p(results) {
   const titulo = TITULOS[results.controlId];
   if (results.sinDato) {
     return {
-      status: 'info', headline: `${titulo}: ${results.sinDato}`, insights: insightsParametros(results),
+      status: 'info', headline: `${titulo}: ${results.sinDato}`, insights: [...insightsSinMirar(results), ...insightsParametros(results)],
       unit: 'legajo', unitsTotal: 0, unitsWithDiff: 0, semaforoFloor: 'warn',
       diffTotalAmount: null, worstCase: null, contextNote: null,
       resumen: resumenStats({ unit: null, rows: [], notApplicable: ['signed', 'buckets', 'group', 'cause', 'top', 'keys'] }),
@@ -2142,6 +2378,7 @@ function summarizeM4p(results) {
     status: alertas ? 'warning' : 'success',
     headline,
     insights: [
+      ...insightsSinMirar(results),
       ...insightsParametros(results),
       ...(results.conteos.avisos ? [{ type: 'info', label: `${results.conteos.avisos} legajo${results.conteos.avisos === 1 ? '' : 's'} con aviso, que no cuenta para el semáforo.` }] : []),
       ...(results.notas || []).map(n => ({ type: 'info', label: n })),
@@ -2330,6 +2567,8 @@ function renderResumenTab(panel, results) {
   if (items.length) renderIssues(panel, { heading: 'Por dónde empezar', items });
 
   const checks = [];
+  const sinMirar = textoSinMirar(results);
+  if (sinMirar) checks.push({ ok: false, label: sinMirar });
   if (results.controlId === 'm4p_dotacion') {
     const c = results.cuenta;
     checks.push({

@@ -154,6 +154,8 @@ for (const [id, run, summarize, importe] of CONTROLES) {
     unidadesTotal: s.unitsTotal,
     unidadesConAlerta: s.unitsWithDiff,
     notas: res.notas || [],
+    // Lo que no miró porque al paquete le faltó una tabla o columna opcional ("listo con menos").
+    sinMirar: res.sinMirar || [],
     parametrosCliente: res.parametrosCliente || [],
     hallazgos: filas.filter(f => f.alerta).map(f => ({
       legajo: f.legajo,

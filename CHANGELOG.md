@@ -7,6 +7,28 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(paquete-meta4): la pantalla reconoce el paquete, dice qué corre y pide lo que falta — 2026-12-04
+
+- **Antes:** cada control del paquete salía "listo" o "no puede correr". El que corría sin una tabla que no es
+  imprescindible también decía "listo", y la diferencia aparecía recién en las notas del resultado. Un paquete de otro
+  cliente sólo se avisaba.
+- **Ahora:** cada control sale en uno de cuatro estados —**listo**, **listo con menos** (corre y dice qué no va a mirar),
+  **necesita un dato** (el concepto del neto del 01 y el 17, que se completa ahí mismo y se guarda como el parámetro del
+  cliente `neto_por_concepto`, con motivo obligatorio) y **no puede** (con el motivo y, si falta una tabla, una columna o
+  meses, "pedí el paquete de nuevo en monday con una versión nueva")—, con los parámetros del cliente que usa, su valor y
+  de dónde sale (norma, cliente o empresa). Los listos y los listos con menos arrancan tildados.
+- Arriba se identifica el paquete: cliente (coincide o no), período, tipo y versión del nombre de la carpeta
+  ("2026-11 Mensual v2", "2026-11 1Q v1") y meses del acumulado; el período a controlar se completa con el del paquete.
+- **Un paquete de otro cliente frena:** no deja correr ningún control, porque usaría los parámetros de este cliente sobre
+  datos de otro (D-111).
+- El resultado de un control que corrió con menos repite lo que no miró ("Corrió con menos: …").
+- Lo que la pantalla avisa antes de correr sale de la misma condición con la que cada control escribe su nota: en el 02
+  se corrige la nota (sin la situación de revista tampoco se reconocen los jubilados; sin las modalidades, la 27 igual
+  es pasantía).
+- **Fix:** el 06 Datos bancarios toma el neto igual que el 01 y el 17: con `neto_por_concepto` cargado, el neto de cada
+  legajo sale de ese concepto (antes quedaba vacío aunque la pantalla lo diera por listo).
+- Al final, plegados, los controles del catálogo que la app todavía no tiene. Spec: `specs/paquete-meta4-que-corre.md`.
+
 ### fix(paquete-meta4): vuelve el aviso de "prueba vencida y cargada" en el 16 — 2026-12-04
 
 - **Antes:** con la v3, el 16 dejó de avisar el período de prueba que terminó antes del mes y sigue cargado.
