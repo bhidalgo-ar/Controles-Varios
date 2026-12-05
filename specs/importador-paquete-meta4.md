@@ -408,8 +408,8 @@ Para cada legajo que cobró SAC en el mes (sumando todas sus pagas del mes):
 - **Contra qué se compara:** si la base tiene el SAC imponible (5820), contra ese importe. Si no, contra los aportes
   de las columnas de SAC (4992 jubilación 11 %, 4993 ley 19.032 3 %, 4994 obra social 3 %). Tolerancia: un peso.
 - **Si en el mes nadie cobró SAC** el control dice que no hay nada que medir; no sale en verde.
-- **Si la sociedad no tiene tope vigente** (no está, tiene dos valores o viene vacío) el control no corre, igual que
-  en el script. Es distinto del 02 de la app, que sigue con las demás sociedades.
+- **Si la sociedad no tiene tope vigente** (no está o tiene dos valores) el control no corre, igual que en el
+  script. Si el tope viene vacío tampoco corre; ahí el script lo toma como cero y marca a todos. Es distinto del 02 de la app, que sigue con las demás sociedades.
 
 ### 13.2 El 13 — SIRADIG: deducciones
 
@@ -512,6 +512,9 @@ Lo que se muestra distinto, sin cambiar qué se marca:
 
 - El 03 sin tope no corre (como el script), a diferencia del 02 de la app.
 - En el 14, un mes o porcentaje vacío sale como "no se pudo calcular" en vez de tomarse como cero.
+- En el 19, una fila con el valor vacío cuenta para la vigencia pero no para comparar valores: dos filas del mismo
+  período, una con 3 y otra vacía, no se marcan (el script las marca como 0 contra 3). La nota nombra sociedad y
+  concepto de esas filas para que se revisen.
 - En el 19, los huecos sin efecto y los parámetros sin uso salen como filas de aviso, además de la nota.
 - El hallazgo de quien no tiene importación previa al pago dice "el paquete no trae la importación anterior" en
   lugar de la instrucción del script, que no aplica en la app.

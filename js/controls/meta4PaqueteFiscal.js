@@ -1066,13 +1066,13 @@ function runM4pParametrosVigenciaCalculo(_primaryRows, _tabRows, mapping) {
   // Filas por sociedad y concepto: los parámetros por sociedad y, para la empresa controlada, los de la empresa.
   const filasDe = new Map();        // 'sociedad|concepto' → [{ ini, fin, valor, nivel }]
   const nombreCon = new Map();
-  let sinValor = 0;
+  const sinValor = [];              // 'sociedad concepto' de las filas con el valor vacío o ilegible
   const sumar = (soc, r, nivel) => {
     const ini = fechaPaquete(r.FEC_INICIO);
     if (!ini) return;
     const k = `${soc}|${idNum(r.ID_CONCEPTO)}`;
     const valor = numPaquete(r.VALOR);
-    if (valor === null) sinValor++;
+    if (valor === null) sinValor.push(`sociedad ${soc} concepto ${idNum(r.ID_CONCEPTO)}`);
     if (!filasDe.has(k)) filasDe.set(k, []);
     filasDe.get(k).push({ ini, fin: fechaPaquete(r.FEC_FIN) || FIN_ABIERTO, valor, nivel });
     if (!nombreCon.has(k)) nombreCon.set(k, txt(r.NOMBRE_LARGO));
@@ -1207,7 +1207,7 @@ function runM4pParametrosVigenciaCalculo(_primaryRows, _tabRows, mapping) {
   if (soloDic.length) notas.push(`Se cargan sólo en diciembre (no se piden en ${String(m).padStart(2, '0')}): ${soloDic.join(', ')}.`);
   if (sinEfecto.length) notas.push(`Huecos sin efecto (ninguna paga cayó ahí): ${sinEfecto.join('; ')}.`);
   if (conExtra.length) notas.push(`Pagas del mes sin aportes que igual leen el parámetro (por una fórmula que lo usa): ${corta(conExtra)}.`);
-  if (sinValor) notas.push(`${plural(sinValor, 'fila', 'filas')} de parámetros con el valor vacío o ilegible: cuentan para la vigencia, no para comparar valores.`);
+  if (sinValor.length) notas.push(`${plural(sinValor.length, 'fila', 'filas')} de parámetros con el valor vacío o ilegible (${corta([...new Set(sinValor)])}): cuentan para la vigencia, no para comparar valores.`);
   notas.push(...notasSoc);
 
   const clave = (f) => `${f.sociedad}|${f.concepto}`;
