@@ -51,6 +51,7 @@ export function semaforoTierOf(summary, thresholdPct = DEFAULT_SEMAFORO_THRESHOL
   if (summary.unitsTotal == null) return 'info';
   const tier = computeSemaforoStatus(summary.unitsWithDiff, summary.unitsTotal, thresholdPct);
   if (tier === 'error' && summary.semaforoCeiling === 'warn') return 'warn';
+  if (summary.semaforoFloor === 'error') return 'error';
   return tier === 'ok' && summary.semaforoFloor === 'warn' ? 'warn' : tier;
 }
 
