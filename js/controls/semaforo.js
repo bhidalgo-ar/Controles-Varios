@@ -36,6 +36,10 @@ export function computeSemaforoStatus(unitsWithDiff, unitsTotal, thresholdPct = 
  *     control que no pudo comparar ninguna unidad (GTN de GSMA sin ER Net Paid
  *     en ningún empleado, D-107). Un control que no controló nada no sale
  *     aprobado; si ya había diferencias, el color no cambia.
+ *   - `summary.semaforoFloor: 'error'` (opcional) pinta rojo aunque la cuenta
+ *     de unidades dé menos: lo declara el control con un hallazgo que frena por
+ *     sí solo (una paga de la desglosada que no balancea en el 22 del paquete
+ *     Meta4, criterio de Guille del 05/12/2026).
  *   - `summary.semaforoCeiling: 'warn'` (opcional) impide el rojo de las
  *     diferencias: lo declara el control que avisa sin frenar (Vencimientos del
  *     paquete Meta4, criterio de Guille del 04/12/2026). No tapa un `status:
