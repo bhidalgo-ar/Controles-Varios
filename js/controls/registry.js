@@ -277,6 +277,11 @@ import {
   runM4pNovedades, summarizeM4pNovedades, renderM4pNovedadesResults,
   runM4pForzados, summarizeM4pForzados, renderM4pForzadosResults,
   runM4pDesglosada, summarizeM4pDesglosada, renderM4pDesglosadaResults,
+  runM4pContribuciones, summarizeM4pContribuciones, renderM4pContribucionesResults,
+  runM4pAusentismo, summarizeM4pAusentismo, renderM4pAusentismoResults,
+  runM4pPlanillaNovedades, summarizeM4pPlanillaNovedades, renderM4pPlanillaNovedadesResults,
+  runM4pPlanillaAusencias, summarizeM4pPlanillaAusencias, renderM4pPlanillaAusenciasResults,
+  runM4pAcreditacion, summarizeM4pAcreditacion, renderM4pAcreditacionResults,
   UMBRAL_NETOS_PCT, MESES_PRUEBA, MESES_SOBREGIRO, MESES_HABITUAL,
 } from './meta4Paquete.js';
 import {
@@ -1975,6 +1980,114 @@ export const CONTROL_REGISTRY = {
     run: runM4pDesglosada,
     summarize: summarizeM4pDesglosada,
     renderResults: renderM4pDesglosadaResults,
+  },
+
+  m4p_contribuciones: {
+    id: 'm4p_contribuciones',
+    ...META4_PAQUETE,
+    ownTolerance: { note: 'Compara al centavo contra las tablas de Meta4; lo que no se puede recalcular se avisa. ' + NOTA_PAQUETE },
+    label: 'Contribuciones: ART, seguro de vida y sindicales (paquete Meta4)',
+    description: 'Controla que la ART, el seguro de vida obligatorio y los aportes sindicales liquidados sean los que dicen las tablas de Meta4, y marca los cambios de un mes al otro.',
+    help: {
+      what: 'Reconoce por nombre las contribuciones con porcentaje o importe fijo y mira tres cosas: si cambió el valor de todos '
+        + 'de un mes al otro, si cambió el de un legajo, y si un legajo tiene un valor distinto del que tiene la gran mayoría. '
+        + 'Después compara la ART fija, la ART variable y el seguro de vida contra los valores cargados en Meta4 (la empresa gana '
+        + 'sobre la sociedad) y, con las tablas de convenio y de sindicato, recalcula los aportes sindicales: primero vale el '
+        + 'del sindicato del legajo y después el de su convenio. Avisa la cuota solidaria APM liquidada cuando la excepción '
+        + 'vigente dice que no corresponde. Lo que no se puede recalcular (por falta de tabla o de fórmula) se dice.',
+      how: [
+        'Corré el paquete Meta4 del período desde el menú del cliente.',
+        'Revisá primero lo que sale sin legajo (un cambio general) y después los legajos con un valor distinto.',
+      ],
+    },
+    run: runM4pContribuciones,
+    summarize: summarizeM4pContribuciones,
+    renderResults: renderM4pContribucionesResults,
+  },
+
+  m4p_ausentismo: {
+    id: 'm4p_ausentismo',
+    ...META4_PAQUETE,
+    ownTolerance: { note: 'Compara cantidades de la novedad contra lo liquidado. ' + NOTA_PAQUETE },
+    label: 'Ausentismo cargado contra liquidado (paquete Meta4)',
+    description: 'Marca las ausencias cargadas que no se liquidaron y lo liquidado por ausencia que nadie cargó.',
+    help: {
+      what: 'Toma las novedades de ausencia cargadas para el mes (por el nombre del concepto, sin vacaciones) y las busca en lo '
+        + 'liquidado en el mismo concepto y en los conceptos que siempre se liquidan junto con ella, que el control deduce de '
+        + 'los últimos meses del acumulado. Marca la ausencia cargada sin liquidar y lo liquidado sin ausencia cargada, y '
+        + 'usa la tabla de ausentismos para explicar lo segundo cuando el paquete la trae.',
+      how: [
+        'Corré el paquete Meta4 del período desde el menú del cliente.',
+        'Si una novedad sale como no liquidada, mirá primero si el concepto se paga por otro nombre en este cliente.',
+      ],
+    },
+    run: runM4pAusentismo,
+    summarize: summarizeM4pAusentismo,
+    renderResults: renderM4pAusentismoResults,
+  },
+
+  m4p_planilla_novedades: {
+    id: 'm4p_planilla_novedades',
+    ...META4_PAQUETE,
+    ownTolerance: { note: 'Compara al centavo lo informado por el cliente contra lo cargado en Meta4. ' + NOTA_PAQUETE },
+    label: 'Planilla de novedades del cliente contra lo cargado (paquete Meta4)',
+    description: 'Compara lo que el cliente informó en su planilla de novedades del mes contra lo que quedó cargado en Meta4, por legajo y concepto.',
+    help: {
+      what: 'Lee la planilla del cliente con el formato que tiene cargado (cada cliente manda la suya), suma por legajo y concepto '
+        + 'y la compara contra las novedades cargadas en Meta4. Marca lo informado y no cargado, lo cargado y no informado, y las '
+        + 'diferencias de cantidad o importe. Una planilla que no coincide con el formato no se lee y se avisa; un cliente sin '
+        + 'formato cargado no corre. Se carga desde "Archivos del período".',
+      how: [
+        'Corré el paquete Meta4 del período desde el menú del cliente.',
+        'Soltá la planilla del cliente (o las dos versiones, si mandó una corrección) en "Archivos del período".',
+      ],
+    },
+    run: runM4pPlanillaNovedades,
+    summarize: summarizeM4pPlanillaNovedades,
+    renderResults: renderM4pPlanillaNovedadesResults,
+  },
+
+  m4p_planilla_ausencias: {
+    id: 'm4p_planilla_ausencias',
+    ...META4_PAQUETE,
+    ownTolerance: { note: 'Compara cantidades y fechas de ausencias de la planilla contra lo cargado. ' + NOTA_PAQUETE },
+    label: 'Ausencias de la planilla del cliente contra lo cargado (paquete Meta4)',
+    description: 'Compara las ausencias que el cliente informó en su planilla contra las cargadas en Meta4, con sus fechas.',
+    help: {
+      what: 'De la planilla del cliente toma las novedades que son ausencias (sin vacaciones, salvo que el cliente las cuente) y '
+        + 'las compara contra lo cargado en Meta4 y, si el paquete trae la tabla de ausentismos, contra las fechas de cada '
+        + 'ausencia. Si el mes no tiene ausencias en la planilla no hay nada para comparar y el control sale en rojo para que '
+        + 'se mire. Se carga desde "Archivos del período".',
+      how: [
+        'Corré el paquete Meta4 del período desde el menú del cliente.',
+        'Soltá la planilla del cliente en "Archivos del período".',
+      ],
+    },
+    run: runM4pPlanillaAusencias,
+    summarize: summarizeM4pPlanillaAusencias,
+    renderResults: renderM4pPlanillaAusenciasResults,
+  },
+
+  m4p_acreditacion: {
+    id: 'm4p_acreditacion',
+    ...META4_PAQUETE,
+    ownTolerance: { note: 'Tolera 1 centavo entre el neto y lo acreditado (1 peso si el banco manda pesos enteros). ' + NOTA_PAQUETE },
+    label: 'Acreditación bancaria (paquete Meta4)',
+    description: 'Compara el archivo de acreditación del banco contra el neto liquidado y el CBU cargado de cada legajo.',
+    help: {
+      what: 'Lee el archivo que se le manda al banco (TXT con el formato de cada banco, o un Excel) y compara, por legajo y fecha '
+        + 'de pago, el importe acreditado contra el neto liquidado, y el CBU del archivo contra el vigente en el maestro. '
+        + 'Suma las cuentas partidas por legajo, marca los netos sin acreditación, los acreditados sin neto, los duplicados '
+        + 'de otro mes, las cuentas en dólares y el archivo sin registro de cola. El resultado es para el analista: no genera '
+        + 'ningún archivo para Finanzas.',
+      how: [
+        'Corré el paquete Meta4 del período desde el menú del cliente.',
+        'Soltá el archivo de acreditación (o todos, si hay quincenas o más de un banco) en "Archivos del período".',
+      ],
+    },
+    run: runM4pAcreditacion,
+    summarize: summarizeM4pAcreditacion,
+    renderResults: renderM4pAcreditacionResults,
   },
 
 };

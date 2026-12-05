@@ -4414,3 +4414,51 @@ desde ese paquete. Sin `resumen.json` no se puede saber de quién es: se sigue a
 **Alternativas descartadas:** avisar y dejar seguir (lo de antes): el aviso se pasa por alto y la corrida queda guardada
 en el cliente equivocado, con sus parámetros.
 
+
+## D-112 — Paquete Meta4: los controles que leen archivos del período se piden en la pantalla y sin el archivo quedan en "necesita un dato"; ningún legajo comparable es rojo
+
+**Fecha:** 2026-12-05. **Decidió:** Guille, el semáforo rojo cuando ningún legajo se pudo comparar (05/12/2026); lo demás, el
+port de `correr_entregables_v3.py` (entregables-8 y -9) con la pantalla de `specs/paquete-meta4-que-corre.md`. Los
+parámetros nuevos de planilla y del 08 y 12 se decidieron **sin Guille y están marcados "a revisar"**: spec del importador
+§15.3 y 15.9.
+
+**Contexto:** el 08, el 10, el 12 (base y planilla) y el 20 entran a la pantalla del paquete. Tres de ellos (10, 12 de la
+planilla y 20) comparan el paquete contra un archivo que el paquete no trae (la planilla del cliente, el archivo del
+banco), que hasta ahora ningún control pedía. Los de planilla y el 08 traen además criterios del script que hay que
+poder cambiar por cliente.
+
+**Decisión:**
+1. **Los archivos del período se piden en la pantalla** (zona "Archivos del período", `ARCHIVOS_PERIODO`), y el control
+   que declara `archivos` en sus necesidades queda en **"necesita un dato"** mientras falte alguno, no en "no puede".
+   Con el archivo cargado pasa a listo y arranca tildado. Es lo que `paquete-meta4-que-corre.md` proponía para "lo que
+   se puede completar en el momento". Si falta además una tabla del paquete, es "no puede": no se pide el archivo antes
+   que la tabla. El cliente sin formato de planilla no corre, y el control lo dice.
+2. **Los bytes de esos archivos no se guardan.** Se leen en el navegador y en la corrida quedan sólo los resultados
+   (que llevan legajos e importes, como los demás controles). Con otro paquete se vuelven a cargar. PENDIENTE: falta el
+   porqué de no guardarlos (el texto de la pantalla lo dice, ninguna fuente dice la razón).
+3. **Ningún legajo comparable = semáforo rojo** (`sinComparables` → `semaforoFloor: 'error'`, D-107), en los cinco
+   controles: es mejor que verde con cero diferencias, que es lo que daría un control que no pudo comparar a nadie. No
+   es lo mismo que "no hay nada que medir" (D-036): el 12 base sin ausencias cargadas ni liquidadas en el mes sale
+   informativo. Lo que no es de un legajo (`fueraDeLegajo`) sigue poniendo piso amarillo.
+4. **Los parámetros de los módulos entran a `PARAM_DEFS`** (`Object.assign` desde `PARAMETROS_*`), con los nombres
+   del script donde hay un par (en las planillas, con prefijo `planilla_` y el nombre del script en `criterio`). Se
+   agregan dos tipos a `parametroValido` y al editor: **`opcion`** (uno de una lista, para `planilla_versiones`) y
+   **`conceptos`** (lista de enteros, para `planilla_no_son_ausencia`); con los tipos que había, esos valores se
+   habrían rechazado como inválidos. `sin_acreditacion` pasa de "se guarda y no se avisa" (D-110, punto 2) a un
+   parámetro que lee el 20; `PARAMS_OTROS_CONTROLES` queda vacío. En las planillas el valor por cliente que trae el
+   archivo de formatos es la semilla y lo cargado en pantalla gana. D-110 sigue vigente: no se reescribe.
+5. **Las ventanas y los criterios del script se respetan**, y donde la app hace otra cosa está dicho en la spec
+   (§15.6): en el 20 las pagas que explican un renglón se buscan desde dos meses antes del período (la app las buscaba
+   en todos los meses del paquete; la auditoría del 05/12 lo halló y se corrigió); en el 12 base lo liquidado se mira
+   con pago desde dos meses antes y los vínculos se deducen con el 90 % / 5 % / 5 pagas del script; en el 08, el 80 %.
+   PENDIENTE: falta el porqué de esas ventanas en el script; la del 20 queda como pregunta para Guille (§15.9, 1).
+
+**Alternativas descartadas:**
+- Ventana de pagas del 20 sobre todos los meses del paquete (lo que tenía la app): daba explicaciones que el script no
+  da y tomaba por "en la base" a un legajo con la última paga vieja. Se revirtió.
+- Guardar la semilla de cada cliente de planilla en `PARAM_DEFS`: tiene un solo valor por defecto por parámetro y acá
+  depende del cliente (y en COPETRO, del formato). Vive en `meta4PlanillasFormatos.js`.
+- Lista de "confirmado por Guille" cableada en el módulo de planillas: se desincroniza del archivo de formatos. Se lee
+  del texto `_criterio` / `_factor` del propio formato.
+- Nombrar `no_son_ausencia` en las planillas sin prefijo: chocaba con el del 12 base, que ya tenía otro sentido. Quedan
+  dos parámetros (pendiente de unificar, §15.8).

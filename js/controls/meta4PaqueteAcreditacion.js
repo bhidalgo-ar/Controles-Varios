@@ -1,0 +1,699 @@
+// meta4PaqueteAcreditacion.js — Control 20 del paquete de Meta4: acreditación bancaria
+//
+// La lógica viene de `correr_entregables_v3.py` (`leer_acreditaciones` y
+// `c20_acreditacion`, carpeta de Migraciones, fuera de este repo). Acá está
+// reescrita en JS: lee los archivos que se le mandan al banco para acreditar
+// los sueldos y los cruza contra el neto de cada paga del mes y contra el CBU
+// vigente de cada legajo.
+//
+// Este archivo NO importa `meta4Paquete.js` (ése lo importa a éste). Recibe el
+// paquete ya armado (`armarPaquete`), el período, las notas de contexto y los
+// archivos del banco tal como se soltaron en la pantalla, y devuelve el
+// resultado con la misma forma que los demás controles del paquete.
+//
+// Reglas que no se pueden perder:
+//   · Cada formato de banco se reconoce por su FORMA (largo del renglón y cómo
+//     empieza), nunca por el nombre del archivo. Un archivo que no se reconoce
+//     no se ignora: sale como error que dice qué se esperaba y qué se encontró.
+//   · El importe se compara al centavo, salvo el formato de Piano (PAY 1023),
+//     que manda pesos enteros: ahí la tolerancia es 1 peso por acreditación.
+//   · La unidad es la PAGA (legajo y fecha de pago), no el legajo-mes: es la
+//     excepción escrita a "sumar por legajo", igual que en el 11 (dos quincenas
+//     son dos acreditaciones). Lo que sí se suma por legajo es la cuenta
+//     partida: una paga acreditada en dos o más renglones.
+//   · Una acreditación que no es de ninguna paga del mes y coincide con una
+//     paga de otro mes se dice aparte (¿pago repetido?); cada paga de otro mes
+//     explica un solo renglón.
+//   · El CBU se compara sólo en las posiciones que trae el archivo (hay bancos
+//     que lo mandan partido) contra los datos de pago vigentes a la fecha de
+//     pago. Una acreditación en la cuenta en dólares del legajo es un hallazgo.
+//   · El registro de control del final del archivo (cantidad y total) se
+//     controla contra el detalle; un archivo que debería traerlo y no lo trae
+//     puede estar cortado, y se dice.
+//   · El CBU nunca se muestra entero: sólo los últimos 4 dígitos.
+
+import { fechaPaquete } from '../parsers/meta4PaqueteParser.js';
+import { formatAmount as fmtNum, toNum } from '../utils/currency.js';
+
+/** Dos importes que tienen que ser iguales (un centavo). */
+const TOL_IGUAL = 0.01;
+/** PAY 1023 (Piano) manda el importe en pesos enteros, redondeado o truncado. */
+export const TOL_PESOS_ENTEROS = 1;
+/** Meses hacia atrás del período en que se buscan las pagas que explican un renglón (igual que el script). */
+const MESES_ATRAS = 2;
+/** Concepto del neto cuando el cliente no tiene cargado otro (parámetro neto_por_concepto). */
+const CONCEPTO_NETO = '9000';
+
+const exacto = (v) => Math.round(v * 1e6) / 1e6 || 0;
+const centavos = (v) => {
+  const s = v < 0 ? -1 : 1;
+  return (s * Math.round(Number((Math.abs(v) * 100).toPrecision(12)))) / 100 || 0;
+};
+const plural = (n, uno, muchos) => `${n} ${n === 1 ? uno : muchos}`;
+const soloDigitos = (v) => String(v ?? '').replace(/\D/g, '');
+const sinCeros = (v) => String(v).replace(/^0+/, '') || '0';
+const ultimoDia = (period) => {
+  const [a, m] = period.split('-').map(Number);
+  return `${period}-${String(new Date(Date.UTC(a, m, 0)).getUTCDate()).padStart(2, '0')}`;
+};
+const porLegajo = (a, b) => String(a).localeCompare(String(b), 'es', { numeric: true });
+
+// ── Lectores de los archivos del banco ───────────────────────────────────────
+
+/** Lo que el lector no puede leer de un archivo que sí reconoció (se informa, no se adivina). */
+class LecturaError extends Error {}
+
+/** Campo de sólo dígitos (sin los espacios de relleno), o null. */
+const dig = (s) => {
+  const t = String(s ?? '').trim();
+  return /^\d+$/.test(t) ? t : null;
+};
+/** Importe en centavos (entero). Lo que no es un número no vale cero: corta la lectura. */
+const cent = (s, renglon) => {
+  const t = String(s ?? '').trim();
+  if (!/^\d+$/.test(t)) throw new LecturaError(`el renglón ${renglon} trae un importe que no es un número`);
+  return Number(t);
+};
+const entero = (s, renglon, que) => {
+  const t = String(s ?? '').trim();
+  if (!/^\d+$/.test(t)) throw new LecturaError(`el renglón ${renglon} (registro de control) trae ${que} que no es un número`);
+  return Number(t);
+};
+const fecha8 = (s) => {
+  const m = /^(\d{4})(\d{2})(\d{2})$/.exec(String(s ?? ''));
+  if (!m) return null;
+  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+  return d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3] ? `${m[1]}-${m[2]}-${m[3]}` : null;
+};
+const renglonDe = (renglon, x) => ({ renglon, cuil: null, legajo: null, centavos: 0, cbu: [], fecha: null, ...x });
+
+// Diseños de registro (posiciones como las del script: `l.slice(a, b)` es la
+// posición a+1 a b). Cada lector devuelve los renglones y el registro de control
+// (`{ cantidad, centavos }`) o null. El CBU puede venir partido: se guarda como
+// tramos `[desde, hasta, texto]` sobre los 22 dígitos, para comparar sólo esos.
+
+/** Piano: 'PAY' por acreditación, 1023 caracteres; 'TRL' con cantidad (4-18) y total en centavos (19-33). */
+function leerPay1023(L) {
+  const det = []; let control = null;
+  L.forEach((l, i) => {
+    const n = i + 1;
+    if (l.startsWith('PAY')) {
+      det.push(renglonDe(n, { cuil: dig(l.slice(48, 59)), centavos: cent(l.slice(91, 106), n),
+        cbu: [[0, 7, l.slice(451, 458)], [8, 22, l.slice(462, 476)]] }));
+    } else if (l.startsWith('TRL')) {
+      control = { cantidad: entero(l.slice(3, 18), n, 'una cantidad'), centavos: cent(l.slice(18, 33), n) };
+    }
+  });
+  return { det, control };
+}
+
+/**
+ * Santander: H / D / T, 650 caracteres. D: legajo 3-18, CUIL 224-234, CBU
+ * partido (bloque 1 en 403-410, bloque 2 en 414-427), fecha 436-443, importe
+ * 444-458 (centavos). T: total 2-31 (centavos) y cantidad 32-38.
+ */
+function leerSantander650(L) {
+  const det = []; let control = null;
+  L.forEach((l, i) => {
+    const n = i + 1;
+    if (l.startsWith('D')) {
+      det.push(renglonDe(n, { cuil: dig(l.slice(223, 234)), legajo: dig(l.slice(2, 18)), centavos: cent(l.slice(443, 458), n),
+        cbu: [[0, 8, l.slice(402, 410)], [8, 22, l.slice(413, 427)]], fecha: fecha8(l.slice(435, 443)) }));
+    } else if (l.startsWith('T')) {
+      control = { cantidad: entero(l.slice(31, 38), n, 'una cantidad'), centavos: cent(l.slice(1, 31), n) };
+    }
+  });
+  return { det, control };
+}
+
+/**
+ * BBVA: 211 cabecera, 221 acreditación (222 a 224 son textos del mismo
+ * empleado), 291 control. 221: legajo en 12-29, CBU 35-56, importe 57-81
+ * (centavos), fecha 88-95, CUIL 98-110 (11 dígitos desde la 100, o con guiones
+ * desde la 98).
+ */
+function leerBbva250(L) {
+  const det = []; let control = null;
+  L.forEach((l, i) => {
+    const n = i + 1;
+    if (l.startsWith('221')) {
+      const doc = dig(l.slice(99, 110)) || soloDigitos(l.slice(97, 110));
+      det.push(renglonDe(n, { cuil: doc.length === 11 ? doc : null, legajo: dig(l.slice(11, 29)), centavos: cent(l.slice(56, 81), n),
+        cbu: [[0, 22, l.slice(34, 56)]], fecha: fecha8(l.slice(87, 95)) }));
+    } else if (l.startsWith('291')) {
+      control = { cantidad: entero(l.slice(24, 32), n, 'una cantidad'), centavos: cent(l.slice(9, 24), n) };
+    }
+  });
+  return { det, control };
+}
+
+/**
+ * Banco Provincia: 1 cabecera, 2 acreditación, 3 control; 100 caracteres.
+ * 2: CBU 2-23, importe 24-33 (centavos), CUIL 49-59. 3: renglones del archivo
+ * 2-7 (cuenta la cabecera y el control: se le restan 2) y total 8-18 (centavos).
+ */
+function leerProvincia100(L) {
+  const det = []; let control = null;
+  L.forEach((l, i) => {
+    const n = i + 1;
+    if (l.startsWith('2')) {
+      det.push(renglonDe(n, { cuil: dig(l.slice(48, 59)), centavos: cent(l.slice(23, 33), n), cbu: [[0, 22, l.slice(1, 23)]] }));
+    } else if (l.startsWith('3')) {
+      control = { cantidad: entero(l.slice(1, 7), n, 'una cantidad') - 2, centavos: cent(l.slice(7, 18), n) };
+    }
+  });
+  return { det, control };
+}
+
+/** Credicoop: un renglón por acreditación, sin registro de control; 173 caracteres. Importe 16-30 (centavos), CUIL 71-81, CBU 152-173. */
+function leerCredicoop173(L) {
+  const det = L.map((l, i) => renglonDe(i + 1, { cuil: dig(l.slice(70, 81)), centavos: cent(l.slice(15, 30), i + 1), cbu: [[0, 22, l.slice(151, 173)]] }));
+  return { det, control: null };
+}
+
+/**
+ * CUIL e importe: primer renglón CUIT de la empresa + TAB + cantidad; después
+ * CUIL + TAB + importe con coma decimal. No trae CBU: se controla sólo el
+ * importe. La cantidad del primer renglón hace de registro de control.
+ */
+function leerCuilTab(L) {
+  const det = L.slice(1).map((l, i) => {
+    const [cu, imp] = l.split('\t');
+    return renglonDe(i + 2, { cuil: soloDigitos(cu), centavos: Number(soloDigitos(imp)) });
+  });
+  return { det, control: { cantidad: Number(L[0].split('\t')[1]), centavos: det.reduce((s, d) => s + d.centavos, 0) } };
+}
+
+const RE_CUIL_TAB_CABECERA = /^\d\d-\d{8}-\d\t\d+$/;
+const RE_CUIL_TAB_RENGLON = /^\d\d-\d{8}-\d\t[\d.]*\d,\d\d$/;
+
+/**
+ * Los formatos de banco que se saben leer, en el orden en que se prueban.
+ * `tol`: tolerancia por acreditación. `conCola`: el formato trae registro de
+ * control al final (si no aparece, el archivo puede estar cortado).
+ */
+export const FORMATOS_ACREDITACION = [
+  { nombre: 'PAY 1023 (Piano)', espera: 'renglones de 1023 caracteres que empiezan con PAY',
+    reconoce: L => L[0].startsWith('PAY') && L[0].length === 1023, leer: leerPay1023, tol: TOL_PESOS_ENTEROS, conCola: true },
+  { nombre: 'Santander 650', espera: 'renglones de 650 caracteres que empiezan con H, D o T',
+    reconoce: L => L[0].length === 650 && 'HDT'.includes(L[0][0]), leer: leerSantander650, tol: TOL_IGUAL, conCola: true },
+  { nombre: 'BBVA 250', espera: 'renglones de 249 o 250 caracteres que empiezan con 211 o 221',
+    reconoce: L => ['211', '221'].includes(L[0].slice(0, 3)) && [249, 250].includes(L[0].length), leer: leerBbva250, tol: TOL_IGUAL, conCola: true },
+  // Sin pedir el '3' del final: un archivo cortado se tiene que leer igual, para avisar que le falta el control.
+  { nombre: 'Provincia 100', espera: 'renglones de 100 caracteres, el primero empieza con 1',
+    reconoce: L => L[0].length === 100 && L[0][0] === '1', leer: leerProvincia100, tol: TOL_IGUAL, conCola: true },
+  { nombre: 'Credicoop 173', espera: 'todos los renglones de 173 caracteres que empiezan con 2',
+    reconoce: L => L.every(l => l.length === 173 && l[0] === '2'), leer: leerCredicoop173, tol: TOL_IGUAL, conCola: false },
+  { nombre: 'CUIL e importe (Campari)', espera: 'CUIT de la empresa, tabulación y cantidad en el primer renglón; después CUIL, tabulación e importe con coma decimal',
+    reconoce: L => RE_CUIL_TAB_CABECERA.test(L[0]) && L.slice(1).every(l => RE_CUIL_TAB_RENGLON.test(l)), leer: leerCuilTab, tol: TOL_IGUAL, conCola: false },
+];
+
+const FORMATO_EXCEL = 'Excel con encabezados';
+const normTxt = (v) => String(v ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[.\s]+/g, ' ').trim();
+const esExcel = (nombre, bytes) => /\.(xlsx?|xlsm)$/i.test(nombre)
+  || (bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04)
+  || (bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0);
+
+/**
+ * Excel de acreditación: la primera hoja que tenga una fila de encabezados con
+ * una columna de importe ("importe", "neto" o "monto") y una de legajo o de
+ * CUIL; el CBU es opcional. El script de referencia no lee Excel y no hay una
+ * muestra real: por eso no se adivina nada por posición — si los encabezados no
+ * están, el archivo no se lee y se dice qué se buscó.
+ */
+function leerExcel(bytes) {
+  const X = globalThis.XLSX;
+  if (!X) throw new LecturaError('no está disponible el lector de Excel en esta pantalla');
+  let wb;
+  try { wb = X.read(bytes, { type: 'array' }); } catch { throw new LecturaError('el archivo no se pudo abrir como Excel'); }
+  const vistos = [];
+  for (const hoja of wb.SheetNames) {
+    const aoa = X.utils.sheet_to_json(wb.Sheets[hoja], { header: 1, raw: true, defval: null });
+    for (let i = 0; i < Math.min(aoa.length, 30); i++) {
+      const enc = (aoa[i] || []).map(normTxt);
+      const col = (...claves) => enc.findIndex(h => h && claves.some(c => h.split(' ').includes(c)));
+      const cImp = col('importe', 'neto', 'monto'), cLeg = col('legajo'), cCuil = col('cuil'), cCbu = col('cbu');
+      if (cImp < 0 || (cLeg < 0 && cCuil < 0)) { if (enc.some(Boolean) && vistos.length < 3) vistos.push(enc.filter(Boolean).slice(0, 6).join(', ')); continue; }
+      const det = []; let sinQuien = 0;
+      for (let j = i + 1; j < aoa.length; j++) {
+        const f = aoa[j] || [];
+        const legajo = cLeg >= 0 ? (String(f[cLeg] ?? '').trim().replace(/\.0+$/, '') || null) : null;
+        const cuilTxt = cCuil >= 0 ? soloDigitos(f[cCuil]) : '';
+        const cuil = cuilTxt.length === 11 ? cuilTxt : null;
+        const vacio = f[cImp] === null || String(f[cImp]).trim() === '';
+        if (vacio && !legajo && !cuil) continue;
+        if (!legajo && !cuil) { sinQuien++; continue; }          // fila de totales o sin identificar: se cuenta y se dice
+        const imp = toNum(f[cImp]);
+        if (imp === null) throw new LecturaError(`la fila ${j + 1} de la hoja "${hoja}" tiene legajo o CUIL y un importe que no se puede leer`);
+        const cbuTxt = cCbu >= 0 ? soloDigitos(f[cCbu]) : '';
+        det.push(renglonDe(j + 1, { cuil, legajo, centavos: Math.round(Number((imp * 100).toPrecision(15))), cbu: cbuTxt ? [[0, 22, cbuTxt]] : [] }));
+      }
+      return { det, control: null, sinQuien, hoja };
+    }
+  }
+  throw new LecturaError('no se encontró una fila de encabezados con una columna de importe ("Importe", "Neto" o "Monto") y una de "Legajo" o "CUIL"'
+    + (vistos.length ? `; lo primero que trae es: ${vistos.join(' / ')}` : '; las hojas están vacías'));
+}
+
+/**
+ * Lee los archivos del banco (TXT o Excel) tal como se soltaron. Un mismo
+ * archivo subido dos veces (aunque tenga otro nombre) se lee una sola vez.
+ *
+ * @param {{ nombre: string, bytes: Uint8Array }[]} archivos
+ * @returns {{
+ *   renglones: object[],   // { archivo, renglon, cuil, legajo, centavos, importe, cbu: [desde, hasta, texto][], fecha, tol }
+ *   archivos: object[],    // { nombre, formato, renglones, control: { cantidad, centavos }|null, sinCola }
+ *   avisos: string[],      // lo que no frena: copias, archivos vacíos, filas de Excel sin identificar
+ *   errores: string[],     // archivos que NO se controlaron: formato no reconocido o ilegible
+ * }}
+ */
+export function leerAcreditaciones(archivos) {
+  const leidos = [], avisos = [], errores = [], renglones = [];
+  const vistos = new Set();
+  for (const a of archivos || []) {
+    const nombre = String(a?.nombre ?? 'archivo sin nombre');
+    const bytes = a?.bytes instanceof Uint8Array ? a.bytes : new Uint8Array(a?.bytes || []);
+    // Los TXT de banco son de un byte por carácter (latin-1): así las posiciones no se corren con una Ñ.
+    let texto = '';
+    for (let i = 0; i < bytes.length; i += 8192) texto += String.fromCharCode.apply(null, bytes.subarray(i, i + 8192));
+    if (vistos.has(texto)) { avisos.push(`${nombre} es copia de otro archivo ya leído: no se suma dos veces.`); continue; }
+    vistos.add(texto);
+
+    let formato, lectura;
+    try {
+      if (esExcel(nombre, bytes)) {
+        formato = { nombre: FORMATO_EXCEL, tol: TOL_IGUAL, conCola: false };
+        lectura = leerExcel(bytes);
+        if (lectura.sinQuien) avisos.push(`${nombre}: ${plural(lectura.sinQuien, 'fila', 'filas')} con importe y sin legajo ni CUIL (¿totales?) no se ${lectura.sinQuien === 1 ? 'leyó' : 'leyeron'} como acreditación.`);
+      } else {
+        const L = texto.split(/\r\n|\n|\r/).filter(l => l.trim());
+        if (!L.length) { avisos.push(`${nombre} está vacío: no tiene acreditaciones.`); continue; }
+        formato = FORMATOS_ACREDITACION.find(f => f.reconoce(L));
+        if (!formato) {
+          errores.push(`${nombre}: formato de banco no reconocido y no se controló. Se encontró: ${plural(L.length, 'renglón', 'renglones')}, el primero de ${L[0].length} caracteres`
+            + `${/^[\x20-\x7e]{3}/.test(L[0]) ? ` que empieza con "${L[0].slice(0, 3)}"` : ''}. Se esperaba uno de: `
+            + `${FORMATOS_ACREDITACION.map(f => `${f.nombre} (${f.espera})`).join('; ')}; o un Excel con encabezados. [FALTA: diseño de registro de ese banco]`);
+          continue;
+        }
+        lectura = formato.leer(L);
+      }
+    } catch (ex) {
+      if (!(ex instanceof LecturaError)) throw ex;
+      errores.push(`${nombre}${formato ? ` (${formato.nombre})` : ''}: no se pudo leer y no se controló: ${ex.message}.`);
+      continue;
+    }
+    for (const d of lectura.det) { d.archivo = nombre; d.tol = formato.tol; d.importe = d.centavos / 100; }
+    leidos.push({ nombre, formato: formato.nombre, renglones: lectura.det, control: lectura.control, sinCola: formato.conCola && !lectura.control });
+    renglones.push(...lectura.det);
+  }
+  return { renglones, archivos: leidos, avisos, errores };
+}
+
+// ── Qué necesita el control ─────────────────────────────────────────────────
+
+/**
+ * Los archivos del período que el control pide además del paquete. Propuesta
+ * de forma para `evaluarNecesidades`: `NECESIDADES[id].archivos` lista los ids,
+ * y acá está lo que la pantalla necesita para pedirlos.
+ */
+export const ARCHIVOS_ACREDITACION = {
+  acreditacion: {
+    label: 'Archivo de acreditación del banco (TXT o Excel)',
+    ayuda: 'El archivo que se le manda al banco para acreditar los sueldos del mes. Si hay más de uno (quincenas, varios bancos), van todos juntos.',
+    multiple: true,
+    acepta: '.txt,.dat,.xls,.xlsx',
+  },
+};
+
+export const NECESIDADES_ACREDITACION = {
+  // El neto es el 9000 o el concepto del parámetro neto_por_concepto.
+  m4p_acreditacion: {
+    tablas: ['acumulado_largo', 'conceptos'], meses: 1, anclas: ['neto'],
+    opcionales: [
+      { tabla: 'datos_pago', falta: p => !p.tablas.datos_pago, sinElla: 'no compara el CBU del archivo contra el del legajo: controla sólo el importe' },
+      { tabla: 'empleados', falta: p => !p.tablas.empleados,
+        sinElla: 'no puede saber de qué legajo es cada CUIL: un archivo de banco que identifica al empleado sólo por CUIL no se puede controlar' },
+    ],
+    pide: ['neto'], archivos: ['acreditacion'],
+  },
+};
+
+export const TITULOS_ACREDITACION = {
+  m4p_acreditacion: 'Acreditación bancaria',
+};
+
+/**
+ * Parámetros por cliente propios de este control: ninguno. Usa
+ * `neto_por_concepto`, que ya existe (hay que sumarle 'm4p_acreditacion' a sus
+ * `controles`). La tolerancia de pesos enteros es del formato del archivo, no
+ * del cliente.
+ */
+export const PARAMETROS_ACREDITACION = {};
+
+// ── 20 Acreditación bancaria ────────────────────────────────────────────────
+
+const noCorrio = (period, motivo, extra = {}) => ({ error: `No corrió: ${motivo}.`, period, ...extra });
+
+/**
+ * 20: cada acreditación de los archivos del banco contra el neto de una paga
+ * del mes del mismo legajo, y su CBU contra los datos de pago vigentes a la
+ * fecha de pago.
+ *
+ * @param {object} p - el paquete armado (`armarPaquete`)
+ * @param {string} period - 'AAAA-MM'
+ * @param {string[]} notasBase - notas de contexto del paquete
+ * @param {{ nombre: string, bytes: Uint8Array }[]} archivos - los archivos del banco
+ */
+export function calcularAcreditacion(p, period, notasBase = [], archivos = []) {
+  const base0 = Array.isArray(notasBase) ? notasBase : (notasBase?.notas || []);
+  if (!archivos || !archivos.length) return noCorrio(period, 'no se cargó ningún archivo de acreditación del banco para el mes');
+  const { renglones: recs, archivos: leidos, avisos, errores } = leerAcreditaciones(archivos);
+  if (!leidos.length) return noCorrio(period, `ningún archivo de acreditación se pudo leer. ${[...errores, ...avisos].join(' ')}`.trim().replace(/\.$/, ''));
+  const hayEmpleados = Array.isArray(p.tablas.empleados);
+  if (!hayEmpleados && recs.some(r => r.cuil && !r.legajo)) {
+    return noCorrio(period, 'los archivos identifican al empleado por CUIL y el paquete no trae la tabla de empleados con el CUIL de cada legajo. '
+      + `[FALTA: tabla empleados (ID_EMPLEADO, CUIL) en el paquete del portero] ${[...errores, ...avisos].join(' ')}`.trim().replace(/\.$/, ''));
+  }
+
+  const parametrosCliente = [];
+  const notas = [];
+  const fueraDeLegajo = [];
+  const sueltas = [];                // filas que no son de una paga del mes
+  const deArchivo = (quien, obs, sugerencia, extra = {}) => sueltas.push({ legajo: '', quien, pago: '', neto: null, acreditado: null, diferencia: null,
+    archivo: '', cbu: '', alerta: true, sugerencia, obs, ...extra });
+
+  // 0. Archivos que no se controlaron: no se ignoran.
+  for (const e of errores) deArchivo('Archivo sin controlar', e, null);
+  if (errores.length) fueraDeLegajo.push(`${plural(errores.length, 'archivo', 'archivos')} que no se ${errores.length === 1 ? 'pudo' : 'pudieron'} leer y no se ${errores.length === 1 ? 'controló' : 'controlaron'}`);
+
+  // 1. Cada archivo contra su registro de control.
+  let malControl = 0, sinCola = 0;
+  for (const a of leidos) {
+    if (a.control) {
+      const suma = a.renglones.reduce((s, r) => s + r.centavos, 0);
+      // Como el script: un centavo de diferencia en el total no es una diferencia.
+      if (a.control.cantidad !== a.renglones.length || Math.abs(suma - a.control.centavos) > 1) {
+        malControl++;
+        deArchivo(a.nombre, `El registro de control dice ${plural(a.control.cantidad, 'acreditación', 'acreditaciones')} por ${fmtNum(a.control.centavos / 100)} `
+          + `y el detalle suma ${a.renglones.length} por ${fmtNum(suma / 100)}.`, 'real', { acreditado: suma / 100, diferencia: (suma - a.control.centavos) / 100, archivo: a.nombre });
+      }
+    } else if (a.sinCola) {
+      sinCola++;
+      deArchivo(a.nombre, `Archivo (${a.formato}) sin registro de control al final: puede estar cortado. Se leyeron ${plural(a.renglones.length, 'acreditación', 'acreditaciones')}.`,
+        null, { archivo: a.nombre });
+    }
+  }
+  if (malControl) fueraDeLegajo.push(`${plural(malControl, 'archivo', 'archivos')} cuyo detalle no coincide con su registro de control`);
+  if (sinCola) fueraDeLegajo.push(`${plural(sinCola, 'archivo', 'archivos')} sin registro de control (puede estar cortado)`);
+
+  // 2. Renglón → legajo: por CUIL (tabla empleados) y, si no, por el legajo del renglón (sin ceros adelante).
+  const cuilLeg = new Map();
+  for (const r of p.tablas.empleados || []) {
+    const cuil = soloDigitos(r.CUIL);
+    if (cuil) cuilLeg.set(cuil, p.keyFn(r.ID_EMPLEADO));
+  }
+  const legsBase = new Set();
+  // Como el script: sólo las pagas desde dos meses antes del período (la paga del mes se puede acreditar el 1° del
+  // siguiente, y un renglón se explica con una paga cercana). Un legajo sin pagas en esa ventana es "no está en la base".
+  const [anioP, mesP] = period.split('-').map(Number);
+  const desdeMes = (() => { const d = new Date(Date.UTC(anioP, mesP - 1 - MESES_ATRAS, 1)); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`; })();
+  const enVentana = (t) => String(t.pago).slice(0, 7) >= desdeMes;
+  for (const t of p.todasLasEntradas()) if (enVentana(t)) legsBase.add(t.leg);
+  const porNum = new Map();
+  for (const l of [...legsBase, ...cuilLeg.values()]) if (!porNum.has(sinCeros(l))) porNum.set(sinCeros(l), l);
+  for (const r of recs) {
+    r.leg = (r.cuil && cuilLeg.get(r.cuil)) || null;
+    if (!r.leg && r.legajo) r.leg = porNum.get(sinCeros(r.legajo)) ?? null;
+  }
+
+  // 3. Netos por paga (legajo y fecha de pago, todas las imputaciones): las del
+  // mes, que son las que hay que acreditar, y las de los otros meses del
+  // paquete, que sirven para explicar un renglón.
+  const conArchivo = new Set(recs.map(r => r.leg).filter(Boolean));
+  const netoDe = new Map();          // legajo → { concepto, col, especifico }
+  const usados = new Map();
+  const neto = (leg) => {
+    if (!netoDe.has(leg)) {
+      // Sólo los legajos del mes (o del archivo) anotan el parámetro como usado.
+      const enJuego = p.cobroEnMes(leg, period) || conArchivo.has(leg);
+      const param = enJuego ? p.usarParam('neto_por_concepto', parametrosCliente, leg, period) : p.param('neto_por_concepto', leg, period);
+      const esp = param !== null && param !== undefined;
+      const concepto = esp ? String(param) : CONCEPTO_NETO;
+      netoDe.set(leg, { concepto, col: esp ? p.colConcepto(concepto) : p.col('neto'), especifico: esp });
+      if (enJuego) usados.set(concepto, esp ? `concepto ${concepto} (específico del cliente)` : `concepto ${CONCEPTO_NETO}`);
+    }
+    return netoDe.get(leg);
+  };
+  const clave = (l, f) => `${l}|${f}`;
+  const partes = (k) => { const i = k.lastIndexOf('|'); return [k.slice(0, i), k.slice(i + 1)]; };
+  const netos = new Map();           // 'legajo|pago' → neto
+  for (const t of p.todasLasEntradas()) {
+    if (!enVentana(t)) continue;
+    const { col } = neto(t.leg);
+    if (!col || !t.cols.has(col)) continue;
+    netos.set(clave(t.leg, t.pago), (netos.get(clave(t.leg, t.pago)) || 0) + t.cols.get(col));
+  }
+  const delMes = new Map(), otras = new Map();
+  for (const [k, v] of netos) {
+    if (exacto(v) <= 0) continue;
+    (partes(k)[1].slice(0, 7) === period ? delMes : otras).set(k, exacto(v));
+  }
+  // Parámetro sin_acreditacion (empresa que paga sin archivo de banco): sus pagas no se esperan en los archivos.
+  let sinAcreditacion = 0;
+  for (const k of [...delMes.keys()]) {
+    if (p.usarParam('sin_acreditacion', parametrosCliente, partes(k)[0], period)) { delMes.delete(k); sinAcreditacion++; }
+  }
+  if (sinAcreditacion) notas.push(`${plural(sinAcreditacion, 'paga no se espera', 'pagas no se esperan')} en los archivos: la empresa del legajo no acredita por archivo de banco (parámetro del cliente).`);
+
+  // 4. Emparejar por legajo: uno a uno por importe; si queda UNA paga sin pareja
+  // y dos o más renglones, todos juntos (cuenta partida); si quedan tantos
+  // renglones como pagas, es un importe distinto; después, pagas de otro mes
+  // (cada una explica un solo renglón).
+  const porLeg = new Map();
+  const sinLeg = [], otraEmp = [];
+  for (const r of recs) {
+    if (!r.leg) sinLeg.push(r);
+    else if (!legsBase.has(r.leg)) otraEmp.push(r);
+    else (porLeg.get(r.leg) || porLeg.set(r.leg, []).get(r.leg)).push(r);
+  }
+  const pagasLeg = new Map();
+  for (const k of delMes.keys()) { const [l, f] = partes(k); (pagasLeg.get(l) || pagasLeg.set(l, []).get(l)).push(f); }
+  const otrasLeg = new Map();
+  for (const k of otras.keys()) { const [l, f] = partes(k); (otrasLeg.get(l) || otrasLeg.set(l, []).get(l)).push(f); }
+  const acreditada = new Map();      // 'legajo|pago' → renglones que la pagan
+  const distintas = new Set();       // 'legajo|pago' emparejada con un importe distinto
+  const sueltos = [], otroMes = [];
+  const igual = (a, b, tol) => Math.abs(exacto(a - b)) <= tol;
+  const mayorPrimero = (a, b) => b.centavos - a.centavos;
+  for (const [l, rs] of porLeg) {
+    let libres = [...(pagasLeg.get(l) || [])].sort();
+    let resto = [];
+    for (const r of [...rs].sort(mayorPrimero)) {
+      const f = libres.find(x => igual(delMes.get(clave(l, x)), r.importe, r.tol));
+      if (f) { libres = libres.filter(x => x !== f); acreditada.set(clave(l, f), [r]); } else resto.push(r);
+    }
+    if (libres.length === 1 && resto.length >= 2) {
+      const suma = resto.reduce((s, r) => s + r.centavos, 0) / 100;
+      if (igual(suma, delMes.get(clave(l, libres[0])), resto.reduce((s, r) => s + r.tol, 0))) {
+        acreditada.set(clave(l, libres[0]), resto);
+        resto = []; libres = [];
+      }
+    }
+    if (resto.length && resto.length === libres.length) {
+      // Mismo número de acreditaciones y de pagas sin pareja: es un importe distinto, no algo que falta y algo que sobra.
+      const pagasOrd = [...libres].sort((a, b) => delMes.get(clave(l, b)) - delMes.get(clave(l, a)));
+      [...resto].sort(mayorPrimero).forEach((r, i) => { acreditada.set(clave(l, pagasOrd[i]), [r]); distintas.add(clave(l, pagasOrd[i])); });
+      resto = [];
+    }
+    let otrasLibres = [...(otrasLeg.get(l) || [])].sort();
+    for (const r of resto) {
+      const f = otrasLibres.find(x => igual(otras.get(clave(l, x)), r.importe, r.tol));
+      if (f) { otrasLibres = otrasLibres.filter(x => x !== f); otroMes.push({ r, pago: f, conPagas: !!pagasLeg.get(l)?.length }); } else sueltos.push(r);
+    }
+  }
+
+  // 5. CBU de cada renglón emparejado contra los datos de pago vigentes a la fecha de pago.
+  const hayDatosPago = Array.isArray(p.tablas.datos_pago);
+  const dp = new Map();
+  for (const r of p.tablas.datos_pago || []) {
+    const l = p.keyFn(r.ID_EMPLEADO);
+    (dp.get(l) || dp.set(l, []).get(l)).push(r);
+  }
+  /** CBU de las cuentas vigentes del legajo a la fecha: en pesos y en dólares (la forma de pago lleva el signo $: "TU$"). */
+  const cbusVigentes = (l, f) => {
+    const pesos = new Set(), dolares = new Set();
+    for (const r of dp.get(l) || []) {
+      const ini = fechaPaquete(r.FEC_INICIO), fin = fechaPaquete(r.FEC_FIN), cbu = soloDigitos(r.CBU);
+      if ((ini === null || ini <= f) && (fin === null || fin >= f) && cbu.length === 22) {
+        (String(r.ID_FORMA_PAGO ?? '').includes('$') ? dolares : pesos).add(cbu);
+      }
+    }
+    return { pesos: [...pesos].sort(), dolares: [...dolares].sort() };
+  };
+  const hallazgos = new Map();       // 'legajo|pago' → [{ sugerencia, obs }]
+  const anotar = (k, sugerencia, obs) => (hallazgos.get(k) || hallazgos.set(k, []).get(k)).push({ sugerencia, obs });
+  const sinCbuMeta4 = new Set();
+  let cbuComparados = 0;
+  for (const k of [...acreditada.keys()].sort()) {
+    const [l, f] = partes(k);
+    const vig = cbusVigentes(l, f);
+    for (const r of acreditada.get(k)) {
+      if (!r.cbu.length) continue;   // el formato no trae CBU: se controla sólo el importe
+      const es = (cb) => r.cbu.every(([a, z, txt]) => cb.slice(a, z) === txt);
+      if (vig.pesos.some(es)) { cbuComparados++; continue; }
+      const enDolares = vig.dolares.find(es);
+      if (enDolares) {
+        cbuComparados++;
+        anotar(k, 'real', `Acreditado en la cuenta en dólares del legajo (${r.archivo}, renglón ${r.renglon}; el CBU termina en ${enDolares.slice(-4)}) y no en la de pesos.`);
+        continue;
+      }
+      if (!vig.pesos.length) { sinCbuMeta4.add(l); continue; }
+      cbuComparados++;
+      // El vigente más parecido y en qué dígitos difiere (sin mostrar el CBU entero).
+      const difs = (cb) => r.cbu.flatMap(([a, , txt]) => [...txt].map((ch, i) => (cb[a + i] !== ch ? a + i + 1 : 0)).filter(Boolean));
+      const cerca = vig.pesos.reduce((m, cb) => (difs(cb).length < difs(m).length ? cb : m));
+      const d = difs(cerca);
+      anotar(k, 'real', `El CBU del archivo ${r.archivo} (renglón ${r.renglon}) no es ninguno de los ${vig.pesos.length} vigentes en Meta4 para el legajo; contra el más parecido (termina en ${cerca.slice(-4)}) difiere en `
+        + `${d.length <= 4 ? `${d.length === 1 ? 'el dígito' : 'los dígitos'} ${d.join(', ')} del CBU` : `${d.length} de los dígitos comparados`}.`);
+    }
+  }
+
+  // 6. Hallazgos de importe y armado de las filas.
+  for (const k of distintas) {
+    const r = acreditada.get(k)[0];
+    anotar(k, 'real', `Acreditado ${fmtNum(r.importe)} (${r.archivo}, renglón ${r.renglon}) contra neto ${fmtNum(centavos(delMes.get(k)))}: diferencia ${fmtNum(centavos(r.importe - delMes.get(k)))}.`);
+  }
+  const pagasConArchivo = new Set([...acreditada.keys()].map(k => partes(k)[1]));
+  const faltan = [...delMes.keys()].filter(k => !acreditada.has(k)).sort();
+  const formas = new Map();
+  for (const [l, rows] of dp) {
+    const vig = [...new Set(rows.filter(r => !String(r.FEC_FIN ?? '').trim()).map(r => String(r.ID_FORMA_PAGO ?? '').trim()))].sort().join(', ');
+    formas.set(l, vig || 'sin dato');
+  }
+  const filas = [];
+  const cbuDeRenglones = (rs) => [...new Set(rs.filter(r => r.cbu.length).map(r => r.cbu[r.cbu.length - 1][2].slice(-4)))].join(', ');
+  for (const k of [...delMes.keys()]) {
+    const [l, f] = partes(k);
+    const rs = acreditada.get(k);
+    const base = { legajo: l, pago: f, neto: centavos(delMes.get(k)), especifico: neto(l).especifico };
+    if (!rs) {
+      if (!pagasConArchivo.has(f)) continue;       // la paga entera no está en los archivos: va una sola fila, abajo
+      filas.push({ ...base, acreditado: null, diferencia: null, archivo: '', cbu: '', alerta: true, sugerencia: null,
+        obs: `Neto de la paga sin acreditación en los archivos de esa paga (forma de pago en Meta4: ${formas.get(l) || 'sin dato'}).` });
+      continue;
+    }
+    const acred = rs.reduce((s, r) => s + r.centavos, 0) / 100;
+    const hs = hallazgos.get(k) || [];
+    const obs = hs.map(h => h.obs);
+    if (!hs.length && rs.length > 1) obs.push(`Cuenta partida: la paga se acreditó en ${rs.length} renglones que suman el neto.`);
+    filas.push({ ...base, acreditado: acred, diferencia: centavos(acred - delMes.get(k)),
+      archivo: [...new Set(rs.map(r => r.archivo))].join(', '), renglones: rs.map(r => r.renglon).join(', '), cbu: cbuDeRenglones(rs),
+      alerta: hs.length > 0, sugerencia: hs.some(h => h.sugerencia === 'real') ? 'real' : null, obs: obs.join(' ') });
+  }
+  const deRenglon = (r, sugerencia, obs, extra = {}) => filas.push({ legajo: r.leg, pago: '', neto: null, acreditado: r.importe, diferencia: null,
+    archivo: r.archivo, renglones: String(r.renglon), cbu: cbuDeRenglones([r]), alerta: true, sugerencia, obs, ...extra, especifico: 'especifico' in extra ? extra.especifico : neto(r.leg).especifico });
+  for (const { r, pago, conPagas } of otroMes) {
+    if (conPagas) deRenglon(r, null, `Acreditación (renglón ${r.renglon}) que no es de ninguna paga del mes y coincide con el neto de la paga del ${pago}: ¿pago repetido o de otro mes?`, { pago });
+    else deRenglon(r, 'explicado', `Acreditación (renglón ${r.renglon}): el legajo no tiene pagas en el mes y coincide con el neto de la paga del ${pago}, de otro mes.`, { pago });
+  }
+  for (const r of sueltos) deRenglon(r, null, `Acreditación (renglón ${r.renglon}) sin una paga del legajo con ese neto, ni en el mes ni en los otros meses del paquete.`);
+  for (const r of sinLeg) {
+    deArchivo(`${r.archivo}, renglón ${r.renglon}`, `Renglón ${r.renglon}: acreditación de un documento o legajo que no está en la base.`, null,
+      { acreditado: r.importe, archivo: r.archivo, renglones: String(r.renglon) });
+  }
+  if (sinLeg.length) fueraDeLegajo.push(`${plural(sinLeg.length, 'acreditación', 'acreditaciones')} de un documento o legajo que no está en la base`);
+  const pagasSinArchivo = [...new Set(faltan.map(k => partes(k)[1]))].filter(f => !pagasConArchivo.has(f)).sort();
+  for (const f of pagasSinArchivo) {
+    const ks = faltan.filter(k => partes(k)[1] === f);
+    const total = centavos(ks.reduce((s, k) => s + delMes.get(k), 0));
+    deArchivo(`Paga del ${f}`, `La paga (${plural(ks.length, 'legajo', 'legajos')}, neto ${fmtNum(total)}) no está en ninguno de los archivos leídos: falta su archivo o se pagó por otro medio.`,
+      null, { pago: f, neto: total });
+  }
+  if (pagasSinArchivo.length) fueraDeLegajo.push(`${plural(pagasSinArchivo.length, 'paga', 'pagas')} del mes que no ${pagasSinArchivo.length === 1 ? 'está' : 'están'} en ningún archivo`);
+
+  // Legajos del archivo sin ninguna paga en el acumulado. Con corte por
+  // empresa pueden ser de otra empresa de la base (se controlan en su corrida).
+  const conCorte = p.empresasSel.length > 0;
+  const fin = ultimoDia(period);
+  const ajenas = [];
+  for (const r of otraEmp) {
+    const empresa = p.empresaEnBase(r.leg, fin) ?? p.empresaEl(r.leg, fin);
+    if (conCorte && !p.empresasSel.includes(empresa)) { ajenas.push(r); continue; }
+    let deEmpresa = '';
+    if (conCorte) {
+      const hist = (p.histEmpBase || p.histEmp).get(r.leg) || [];
+      const vigente = hist.some(h => (!h.inicio || h.inicio <= fin) && (!h.fin || h.fin >= fin));
+      const hasta = hist.filter(h => h.empresa === empresa && h.fin).map(h => h.fin).sort().pop();
+      deEmpresa = vigente ? ` que es de la empresa ${empresa}` : `, cuya última empresa en la historia leída es la ${empresa}${hasta ? ` (hasta ${hasta})` : ''}`;
+    }
+    deRenglon(r, null, `Acreditación (renglón ${r.renglon}) de un legajo sin paga en el mes${deEmpresa}: no tiene pagas desde dos meses antes del período.`, { especifico: false });
+  }
+
+  // Notas.
+  const totalArch = recs.reduce((s, r) => s + r.centavos, 0) / 100;
+  const totalMes = centavos([...delMes.values()].reduce((s, v) => s + v, 0));
+  const deNeto = [...usados.values()].sort().join('; ') || `concepto ${CONCEPTO_NETO}`;
+  notas.push(`Archivos: ${leidos.map(a => `${a.nombre} (${a.formato}, ${a.renglones.length})`).join('; ')}. ${plural(recs.length, 'acreditación', 'acreditaciones')} por ${fmtNum(totalArch)}. `
+    + `Neto (${deNeto}) de las pagas del mes: ${delMes.size} por ${fmtNum(totalMes)}.`);
+  notas.push(...base0, ...avisos);
+  if (otroMes.length) {
+    notas.push(`${plural(otroMes.length, 'acreditación coincide', 'acreditaciones coinciden')} con el neto de una paga de otro mes (${[...new Set(otroMes.map(x => x.pago))].sort().join(', ')}): `
+      + 'no cuentan para este mes y cada paga explica una sola.');
+  }
+  if (ajenas.length) {
+    notas.push(`Base con varias empresas: ${plural(ajenas.length, 'acreditación', 'acreditaciones')} (${fmtNum(ajenas.reduce((s, r) => s + r.centavos, 0) / 100)}) `
+      + 'son de legajos sin pagas en esta empresa, que según su historia de empresas son de otra o no figuran en ella: se controlan en la corrida de la suya.');
+  }
+  if (sinCbuMeta4.size) notas.push(`${plural(sinCbuMeta4.size, 'legajo', 'legajos')} sin CBU en los datos de pago de Meta4 vigentes a la fecha de pago: el CBU no se pudo comparar.`);
+  if (!hayDatosPago) notas.push('[FALTA: tabla datos_pago en el paquete; sin ella no se compara el CBU]');
+  if (!hayEmpleados) notas.push('El paquete no trae la tabla de empleados (legajo y CUIL): los renglones se asignaron por el legajo que trae el archivo.');
+  if (leidos.some(a => a.formato === FORMATO_EXCEL)) {
+    notas.push('El Excel se leyó por sus encabezados (legajo o CUIL, importe y, si está, CBU): no trae registro de control, así que no se puede saber si está completo.');
+  }
+  const porTol = new Map();
+  for (const a of leidos) {
+    if (!a.renglones.length) continue;
+    const t = a.renglones[0].tol;
+    porTol.set(t, (porTol.get(t) || new Set()).add(a.formato));
+  }
+  notas.push(`Tolerancia por acreditación: ${[...porTol].sort((a, b) => a[0] - b[0]).map(([t, fs]) => `${fmtNum(t)} en ${[...fs].sort().join(', ')}`).join('; ')} `
+    + '(sólo el formato de Piano manda pesos enteros).');
+
+  const unidades = new Set([...[...delMes.keys()].map(k => partes(k)[0]), ...porLeg.keys()]);
+  const comparados = new Set([...acreditada.keys()].map(k => partes(k)[0]));
+  filas.sort((a, b) => porLegajo(a.legajo, b.legajo) || String(a.pago).localeCompare(String(b.pago)));
+  filas.push(...sueltas);
+  const alertas = new Set(filas.filter(f => f.alerta && f.legajo !== '').map(f => f.legajo)).size;
+  return {
+    controlId: 'm4p_acreditacion', period, filas, notas, parametrosCliente, fueraDeLegajo,
+    // Ningún legajo se pudo comparar contra el archivo: el control no vale como "sin diferencias".
+    sinComparables: comparados.size === 0,
+    fichas: [
+      { label: 'Archivos leídos', value: leidos.length, sub: errores.length ? `${errores.length} sin controlar` : `${plural(recs.length, 'acreditación', 'acreditaciones')}`, tone: errores.length ? 'warn' : undefined },
+      { label: 'Total acreditado', value: fmtNum(totalArch), sub: `neto de las pagas del mes: ${fmtNum(totalMes)}` },
+      { label: 'Pagas del mes', value: delMes.size, sub: `${acreditada.size} con acreditación`, tone: acreditada.size < delMes.size ? 'warn' : undefined },
+    ],
+    conteos: { evaluados: unidades.size, alertas, comparados: comparados.size, archivos: leidos.length, archivosSinControlar: errores.length,
+      acreditaciones: recs.length, pagasDelMes: delMes.size, pagasAcreditadas: acreditada.size, cbuComparados,
+      totalAcreditado: totalArch, totalNeto: totalMes, pagasSinArchivo: pagasSinArchivo.length, sinLegajo: sinLeg.length, otroMes: otroMes.length, deOtraEmpresa: ajenas.length },
+  };
+}
+
+// ── Columnas de la planilla y del CSV ────────────────────────────────────────
+
+const escHtml = (str) => String(str ?? '')
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const texto = (key, label, band, extra = {}) => ({ key, label, band, cell: f => escHtml(f[key] || '—'), csv: f => f[key] || '', ...extra });
+const importe = (key, label, band, extra = {}) => ({ key, label, band, num: true, cell: f => escHtml(fmtNum(f[key])), csv: f => (f[key] === null || f[key] === undefined ? '' : fmtNum(f[key])), ...extra });
+
+/** Columnas de la planilla, con la misma forma que `COLUMNAS_ENTREGABLES`. El CBU va con los últimos 4 dígitos. */
+export const COLUMNAS_ACREDITACION = {
+  m4p_acreditacion: ({ legajo, obs, sug }) => [legajo,
+    texto('pago', 'Fecha de pago', 'Paga'),
+    importe('neto', 'Neto liquidado', 'Paga', { close: true }),
+    importe('acreditado', 'Acreditado', 'Archivo del banco'),
+    importe('diferencia', 'Diferencia', 'Archivo del banco'),
+    texto('archivo', 'Archivo', 'Archivo del banco'),
+    { key: 'cbu', label: 'CBU', sub: 'últimos 4 dígitos', band: 'Archivo del banco', close: true, cell: f => escHtml(f.cbu ? `…${f.cbu}` : '—'), csv: f => (f.cbu ? `…${f.cbu}` : '') },
+    obs, sug],
+};

@@ -54,7 +54,7 @@ function armarCbu(bloque1, bloque2) {
 
 {
   assert('parámetros: se guardan en controlConfigs con la clave m4p_parametros', PARAMETROS_CONFIG_ID === 'm4p_parametros');
-  assert('parámetros: los 10 que usan los controles de la app', Object.keys(PARAM_DEFS).length === 10, Object.keys(PARAM_DEFS));
+  assert('parámetros: los 18 que usan los controles de la app (10 de siempre + sin_acreditacion del 20, el del 08, el del 12 y los 5 de la planilla del 10 y el 12)', Object.keys(PARAM_DEFS).length === 18, Object.keys(PARAM_DEFS));
   const d = resolverParametros(null);
   assert('parámetros: sin nada guardado, todos en el valor de la norma y sin avisos',
     d.valores.tope_proporcional_ingreso_baja === false && d.valores.obra_social_en_dos_columnas === 'auto'
@@ -85,7 +85,8 @@ function armarCbu(bloque1, bloque2) {
   assert('parametroValido: concepto es un número entero positivo o vacío', parametroValido('neto_por_concepto', 8450) && parametroValido('neto_por_concepto', null) && !parametroValido('neto_por_concepto', '8450'));
   assert('textoValor: se lee en criollo', textoValor(true) === 'sí' && textoValor('auto') === 'automático' && textoValor([]) === 'ninguna');
   const otro = resolverParametros({ empresas: { GS: { sin_acreditacion: true } } }, ['GS']);
-  assert('parámetros: uno del script que usa un control que la app no tiene no se avisa como desconocido', otro.avisos.length === 0, otro.avisos);
+  assert('parámetros: sin_acreditacion (la empresa no acredita por archivo; lo usa el 20) se conoce y no se avisa como desconocido',
+    otro.avisos.length === 0 && otro.valores.sin_acreditacion === true, otro.avisos);
   // El seed del repo trae los parámetros de los clientes (sin legajos: las excepciones se cargan por pantalla).
   const { readFileSync } = await import('node:fs');
   const seed = JSON.parse(readFileSync('./hya-controles-config.seed.json', 'utf8'));
