@@ -670,7 +670,7 @@
         },
         "motivos": {
           "neto_por_concepto": "Empresa GS: el neto se paga por el concepto 8450 y no por el LIQUIDO; lo usan los controles 01 y 17 (Guille, 04/12/2026).",
-          "sin_acreditacion": "Empresa GS: no tiene archivo de acreditación; lo usa el control 20, que la app todavía no tiene (Guille, 04/12/2026)."
+          "sin_acreditacion": "Empresa GS: no tiene archivo de acreditación; lo usa el control 20 (Guille, 04/12/2026)."
         }
       }
     },

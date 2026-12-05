@@ -60,8 +60,14 @@ export function renderMeta4ParametrosEditor(container, opts = {}) {
         ${ops.map(([v, l]) => `<option value="${v}" ${v === actual ? 'selected' : ''}>${esc(l)}</option>`).join('')}
       </select>`;
     }
+    if (def.tipo === 'opcion') {
+      const ops = [['', `como la norma (${textoValor(def.default)})`], ...(def.opciones || []).map(o => [o, o.replace(/_/g, ' ')])];
+      return `<select class="form-input" data-m4p-param="${nombre}" style="max-width:260px;">
+        ${ops.map(([v, l]) => `<option value="${esc(v)}" ${v === (tiene ? String(valor) : '') ? 'selected' : ''}>${esc(l)}</option>`).join('')}
+      </select>`;
+    }
     const texto = !tiene ? '' : Array.isArray(valor) ? valor.join(', ') : valor === null ? '' : String(valor);
-    const ph = def.tipo === 'concepto' ? 'número de concepto' : def.tipo === 'legajos' ? 'legajos separados por coma' : 'columnas separadas por coma';
+    const ph = def.tipo === 'concepto' ? 'número de concepto' : def.tipo === 'conceptos' ? 'números de concepto separados por coma' : def.tipo === 'legajos' ? 'legajos separados por coma' : 'columnas separadas por coma';
     return `<input type="text" class="form-input" data-m4p-param="${nombre}" value="${esc(texto)}" placeholder="${esc(ph)}" style="max-width:220px;">`;
   }
 
@@ -70,7 +76,9 @@ export function renderMeta4ParametrosEditor(container, opts = {}) {
     const s = String(raw ?? '').trim();
     if (def.tipo === 'bool' || def.tipo === 'auto') return s === '' ? undefined : s === 'auto' ? 'auto' : s === 'true';
     if (s === '') return undefined;
+    if (def.tipo === 'opcion') return s;
     if (def.tipo === 'concepto') return /^\d+$/.test(s) ? Number(s) : s;
+    if (def.tipo === 'conceptos') return s.split(',').map(x => x.trim()).filter(Boolean).map(x => (/^\d+$/.test(x) ? Number(x) : x));
     return s.split(',').map(x => (def.tipo === 'columnas' ? x.trim().toUpperCase() : x.trim())).filter(Boolean);
   }
 

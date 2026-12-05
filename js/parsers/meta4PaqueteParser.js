@@ -197,6 +197,46 @@ export const PAQUETE_TABLAS = {
     opcionales: ['N_SOCIEDAD'],
     extra: true,
   },
+  // Control 08, parte sindical (js/controls/meta4PaqueteContribuciones.js): los
+  // valores por convenio y por sindicato, y el convenio y el sindicato de cada
+  // legajo. El portero las baja desde diciembre de 2026; sin ellas la parte
+  // sindical no corre y lo dice, y el resto del 08 corre igual.
+  val_convenio: {
+    label: 'Valores por convenio (porcentajes y fijos sindicales)',
+    columnas: ['ID_CONVENIO', 'ID_CONCEPTO', 'FEC_INICIO', 'FEC_FIN', 'VALOR'],
+    opcionales: ['NOMBRE_LARGO', 'ID_SOCIEDAD', 'ID_TIPO_APLICACION'],
+    extra: true,
+  },
+  hist_convenios: {
+    label: 'Convenio de cada legajo, con su vigencia',
+    columnas: ['ID_EMPLEADO', 'FEC_INICIO', 'FEC_FIN', 'ID_CONVENIO'],
+    opcionales: ['ID_SOCIEDAD'],
+    extra: true,
+  },
+  val_sindicato: {
+    label: 'Valores por sindicato (porcentajes y fijos sindicales)',
+    columnas: ['ID_SINDICATO', 'ID_CONCEPTO', 'FEC_INICIO', 'FEC_FIN', 'VALOR'],
+    opcionales: ['NOMBRE_LARGO', 'ID_SOCIEDAD', 'ID_TIPO_APLICACION'],
+    extra: true,
+  },
+  // El 20 busca por CUIL a quien el archivo del banco identifica sólo así; el 12 usa los nombres de los tipos de ausentismo.
+  empleados: {
+    label: 'Empleados (CUIL de cada legajo; el 20 lo usa cuando el archivo del banco trae CUIL y no legajo)',
+    columnas: ['ID_EMPLEADO', 'CUIL'],
+    extra: true,
+  },
+  tipos_ausentismo: {
+    label: 'Tipos de ausentismo (nombres; el 12 los usa para explicar lo liquidado sin novedad)',
+    columnas: ['ID_TIPO_AUSENTISMO'],
+    opcionales: ['N_TIPO_AUSENTISMO'],
+    extra: true,
+  },
+  hist_sindicato: {
+    label: 'Sindicato de cada legajo, con su vigencia',
+    columnas: ['ID_EMPLEADO', 'FEC_INICIO', 'FEC_FIN', 'ID_SINDICATO'],
+    opcionales: ['ID_SOCIEDAD'],
+    extra: true,
+  },
 };
 
 /** Nombre del archivo → tabla del paquete. El nombre es la semilla (como las `siglas`). */

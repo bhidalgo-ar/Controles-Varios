@@ -51,6 +51,10 @@ export function parametrosParaSeed(params) {
   return out;
 }
 
+import { PARAMETROS_CONTRIBUCIONES } from './meta4PaqueteContribuciones.js';
+import { PARAMETROS_AUSENTISMO } from './meta4PaqueteAusentismo.js';
+import { PARAMETROS_PLANILLAS } from './meta4PaquetePlanillas.js';
+
 export const PARAM_DEFS = {
   tope_proporcional_ingreso_baja: {
     default: false, tipo: 'bool', controles: ['m4p_aportes'],
@@ -88,8 +92,13 @@ export const PARAM_DEFS = {
     label: 'El banco del maestro es el banco donde se acredita el sueldo',
     ayuda: 'Sí: se cruza el banco cargado en el legajo con los 3 primeros dígitos del CBU. No (por defecto): no se cruza, porque suele ser el banco pagador de la empresa.',
   },
+  sin_acreditacion: {
+    default: false, tipo: 'bool', controles: ['m4p_acreditacion'],
+    label: 'La empresa no acredita por archivo de banco',
+    ayuda: 'Sus pagas no se esperan en el archivo de acreditación: el control no las marca como "neto sin acreditación". Se carga en el nivel de la empresa.',
+  },
   neto_por_concepto: {
-    default: null, tipo: 'concepto', controles: ['m4p_netos', 'm4p_netos_imposibles', 'm4p_bancarios', 'm4p_desglosada'],
+    default: null, tipo: 'concepto', controles: ['m4p_netos', 'm4p_netos_imposibles', 'm4p_bancarios', 'm4p_desglosada', 'm4p_acreditacion'],
     label: 'El neto se paga por otro concepto',
     ayuda: 'Número de concepto que reemplaza al neto 9000 en la variación de netos, en netos imposibles, en datos bancarios y en la línea del neto de la contabilidad desglosada. Vacío: el 9000.',
   },
@@ -99,11 +108,15 @@ export const PARAM_DEFS = {
     ayuda: 'Columnas del acumulado separadas por coma. El control de acumuladores negativos no las marca.',
   },
   ausencias_en_liquidacion: {
-    default: false, tipo: 'bool', controles: ['m4p_negativos'],
+    default: false, tipo: 'bool', controles: ['m4p_negativos', 'm4p_ausentismo'],
     label: 'Las ausencias vienen como conceptos de la liquidación',
     ayuda: 'Los conceptos de días no trabajados, ausencia o inasistencia cuentan como ausencia para el presentismo, además de la tabla de ausentismos.',
   },
 };
+
+// Los de los controles que viven en su propio módulo (08, 12 y planillas del 10/12): se definen
+// junto a su cálculo y entran acá para que la pantalla, el seed y la resolución los traten igual.
+Object.assign(PARAM_DEFS, PARAMETROS_CONTRIBUCIONES, PARAMETROS_AUSENTISMO, PARAMETROS_PLANILLAS);
 
 /**
  * Parámetros del script que usan controles que la app todavía no tiene: se
@@ -111,7 +124,6 @@ export const PARAM_DEFS = {
  * lados) y no se avisan como desconocidos. La pantalla no los edita.
  */
 export const PARAMS_OTROS_CONTROLES = {
-  sin_acreditacion: 'control 20 (acreditación bancaria), que la app todavía no tiene',
 };
 
 const iguales = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -122,6 +134,8 @@ export function parametroValido(nombre, valor) {
   if (!def) return false;
   if (def.tipo === 'auto') return valor === true || valor === false || valor === 'auto';
   if (def.tipo === 'concepto') return valor === null || (Number.isInteger(valor) && valor > 0);
+  if (def.tipo === 'opcion') return (def.opciones || []).includes(valor);
+  if (def.tipo === 'conceptos') return Array.isArray(valor) && valor.every(x => Number.isInteger(x) && x > 0);
   if (def.tipo === 'columnas' || def.tipo === 'legajos') return Array.isArray(valor) && valor.every(x => typeof x === 'string');
   return typeof valor === 'boolean';
 }

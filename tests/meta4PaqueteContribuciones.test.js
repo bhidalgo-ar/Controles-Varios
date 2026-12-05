@@ -1,0 +1,555 @@
+// meta4PaqueteContribuciones.test.js — Control 08 del paquete Meta4:
+// contribuciones (cambios de alícuotas y fijos, ART fija, ART variable y seguro
+// de vida contra lo cargado en Meta4, y aportes sindicales contra el convenio y
+// el sindicato del legajo). Un caso por regla del script
+// (`correr_entregables_v3.py`, `c08_contribuciones`) y uno por parámetro.
+// Correr desde la raíz del proyecto:
+//   node --input-type=module < tests/meta4PaqueteContribuciones.test.js
+//
+// Datos inventados: legajos 1 a 9, empresa A, sociedad S1, importes redondos.
+
+globalThis.document = { addEventListener: () => {} };
+globalThis.window   = { matchMedia: () => ({ matches: false }), addEventListener: () => {} };
+
+const { armarPaquete } = await import('./js/controls/meta4Paquete.js');
+const {
+  calcularContribuciones, NECESIDADES_CONTRIBUCIONES, TITULOS_CONTRIBUCIONES, PARAMETROS_CONTRIBUCIONES,
+  COLUMNAS_CONTRIBUCIONES, MODA_MINIMA, aCentavosPar,
+} = await import('./js/controls/meta4PaqueteContribuciones.js');
+const { PARAM_DEFS, parametroValido } = await import('./js/controls/meta4Parametros.js');
+const { leerCarga, PAQUETE_TABLAS, columnasFaltantes } = await import('./js/parsers/meta4PaqueteParser.js');
+
+// El parámetro del 08 lo suma el orquestador a PARAM_DEFS; hasta entonces el
+// test lo registra acá, que es lo mismo que va a hacer esa integración.
+for (const [k, def] of Object.entries(PARAMETROS_CONTRIBUCIONES)) if (!PARAM_DEFS[k]) PARAM_DEFS[k] = def;
+
+let ok = 0, fail = 0;
+function assert(desc, val, detalle) {
+  if (val) { console.log('✓', desc); ok++; }
+  else      { console.error('✗', desc, detalle !== undefined ? `\n    ${JSON.stringify(detalle)}` : ''); fail++; }
+}
+
+const ID = 'm4p_contribuciones';
+const NOV = '2026-11-28', OCT = '2026-10-29';
+
+const CONCEPTOS = [
+  { ID_CONCEPTO: '9000', NOMBRE_LARGO: 'LIQUIDO', N_ACUMULADO: 'IMP_NETO' },
+  { ID_CONCEPTO: '5800', NOMBRE_LARGO: 'Total remunerativo', N_ACUMULADO: 'IMP_REMUN' },
+  { ID_CONCEPTO: '5811', NOMBRE_LARGO: 'Remuneración imponible para contrib.', N_ACUMULADO: 'IMP_REM_CONTRIB' },
+  { ID_CONCEPTO: '4414', NOMBRE_LARGO: 'Suma no remunerativa', N_ACUMULADO: 'IMP_NOREM' },
+  { ID_CONCEPTO: '6101', NOMBRE_LARGO: '% Aporte patronal jubilacion', N_ACUMULADO: 'PCT_JUB' },
+  { ID_CONCEPTO: '6050', NOMBRE_LARGO: 'Aporte A.R.T.', N_ACUMULADO: 'IMP_ART_FIJA' },
+  { ID_CONCEPTO: '7015', NOMBRE_LARGO: 'Seguro de Vida Obligatorio', N_ACUMULADO: 'IMP_SCVO' },
+  { ID_CONCEPTO: '6093', NOMBRE_LARGO: 'A.R.T.', N_ACUMULADO: 'IMP_ART_VAR' },
+  // Valores de las tablas de Meta4 (no se liquidan).
+  { ID_CONCEPTO: '6049', NOMBRE_LARGO: 'Valor ART fijo', N_ACUMULADO: '' },
+  { ID_CONCEPTO: '729', NOMBRE_LARGO: 'Precio del seguro obligatorio', N_ACUMULADO: '' },
+  { ID_CONCEPTO: '6090', NOMBRE_LARGO: 'Aporte patronal A.R.T.', N_ACUMULADO: '' },
+  // Sindicales.
+  { ID_CONCEPTO: '622', NOMBRE_LARGO: '% Cuota sindical', N_ACUMULADO: 'PCT_SIND' },
+  { ID_CONCEPTO: '8520', NOMBRE_LARGO: 'Cuota sindical', N_ACUMULADO: 'IMP_SIND' },
+  { ID_CONCEPTO: '8532', NOMBRE_LARGO: 'Indi excepcion cuota solidaria', N_ACUMULADO: '' },
+  { ID_CONCEPTO: '8533', NOMBRE_LARGO: 'Cuota Solidaria APM', N_ACUMULADO: 'IMP_SOLID' },
+  { ID_CONCEPTO: '8524', NOMBRE_LARGO: 'Mutual', N_ACUMULADO: 'IMP_MUTUAL' },
+  { ID_CONCEPTO: '634', NOMBRE_LARGO: 'Contrib. Art. 44 AOMA', N_ACUMULADO: '' },
+  { ID_CONCEPTO: '8526', NOMBRE_LARGO: 'ART. 44 AOMA', N_ACUMULADO: 'IMP_AOMA' },
+  { ID_CONCEPTO: '629', NOMBRE_LARGO: '% Contr patronal AOMA', N_ACUMULADO: '' },
+  { ID_CONCEPTO: '6150', NOMBRE_LARGO: 'Aporte Patronal Art 44 AOMA', N_ACUMULADO: 'IMP_AOMA_PAT' },
+  { ID_CONCEPTO: '8522', NOMBRE_LARGO: 'Retencion Sindical', N_ACUMULADO: 'IMP_RET_SIND' },
+];
+const COLS = [...new Set(CONCEPTOS.map(c => c.N_ACUMULADO).filter(Boolean))];
+
+const FORMULAS = {
+  6093: 'base = #5811 + #4414\nvalor = base * #6090 / 10000\nACABA(valor)',
+  8520: "' cuota del sindicato\nbase = #5800\nvalor = base * #622 / 100",
+  8533: 'si #8532 = 1 entonces valor = 0 sino valor = #5800 * 0.01',
+  8524: 'base = #5800\nvalor = 2 * base / 100',
+  8526: 'porc = @634\nbase = #5800\nvalor = base * porc / 100',
+  6150: 'ACABA(#5800 * #629/100)',
+  8522: 'base = #5800\nvalor = base * #622 / 100',
+};
+
+const val = (col, id, concepto, nombre, ini, fin, valor) => ({ [col]: id, ID_CONCEPTO: concepto, NOMBRE_LARGO: nombre, FEC_INICIO: `${ini} 00:00:00`, FEC_FIN: fin ? `${fin} 00:00:00` : '', VALOR: String(valor) });
+const soc = (...a) => val('ID_SOCIEDAD', 'S1', ...a);
+const conv = (id, ...a) => val('ID_CONVENIO', id, ...a);
+const sindi = (id, ...a) => val('ID_SINDICATO', id, ...a);
+const historia = (col, legs, id, ini = '2020-01-01', fin = '') => legs.map(l => ({ ID_EMPLEADO: l, FEC_INICIO: `${ini} 00:00:00`, FEC_FIN: fin ? `${fin} 00:00:00` : '', [col]: id }));
+
+/**
+ * Un cliente de cinco legajos con dos meses iguales salvo la ART fija, que
+ * sube de 1.971 a 2.010 en noviembre y está cargada así en Meta4. `acum` es
+ * 'legajo|pago|columna' → importe: cada caso lo toca y después arma las tablas.
+ */
+function escenario({ legs = ['1', '2', '3', '4', '5'], formulas = FORMULAS } = {}) {
+  const acum = new Map();
+  const poner = (leg, pago, cols) => { for (const [c, v] of Object.entries(cols)) { if (v === null) acum.delete(`${leg}|${pago}|${c}`); else acum.set(`${leg}|${pago}|${c}`, v); } };
+  for (const l of legs) {
+    for (const [pago, fija] of [[OCT, 1971], [NOV, 2010]]) {
+      poner(l, pago, { IMP_NETO: 80000, IMP_REMUN: 100000, IMP_REM_CONTRIB: 100000, IMP_NOREM: 10000, PCT_JUB: 16, IMP_ART_FIJA: fija, IMP_SCVO: 500, IMP_ART_VAR: 2189 });
+    }
+  }
+  const t = {
+    conceptos: CONCEPTOS.map(c => ({ ...c })),
+    rl_columnas: COLS.map(columna => ({ tabla: 'RL', columna })),
+    hist_empresas: legs.map(l => ({ ID_EMPLEADO: l, FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: '', ID_EMPRESA: 'A', ID_SOCIEDAD: 'S1' })),
+    val_sociedad: [
+      soc('6049', 'Valor ART fijo', '2026-01-01', '2026-10-31', '1971.0000'),
+      soc('6049', 'Valor ART fijo', '2026-11-01', '', '2010.0000'),
+      soc('729', 'Precio del seguro obligatorio', '2026-01-01', '', '500.0000'),
+      soc('6090', 'Aporte patronal A.R.T.', '2026-01-01', '', '199.0000'),
+    ],
+    formulas_vigentes: Object.entries(formulas).map(([ID_CONCEPTO, LONG_INFO]) => ({ ID_CONCEPTO, LONG_INFO })),
+  };
+  const tablas = () => ({
+    ...t,
+    acumulado_largo: [...acum].map(([k, v]) => {
+      const [legajo, pago, columna] = k.split('|');
+      return { legajo, fec_pago: `${pago} 00:00:00`, fec_imputacion: `${pago.slice(0, 7)}-01 00:00:00`, columna, valor: String(v) };
+    }),
+  });
+  return { t, poner, tablas, legs };
+}
+/** Suma la parte sindical al escenario: convenio 0014 con cuota del 2 %, liquidada bien a todos. */
+function conSindical(e, { sindicatos = false } = {}) {
+  for (const l of e.legs) for (const pago of [OCT, NOV]) e.poner(l, pago, { IMP_SIND: 2000, PCT_SIND: 2 });
+  e.t.val_convenio = [conv('0014', '622', '% Cuota sindical', '2026-01-01', '', '2.0000')];
+  e.t.hist_convenios = historia('ID_CONVENIO', e.legs, '0014');
+  if (sindicatos) {
+    e.t.val_sindicato = [sindi('APER', '622', '% Cuota sindical', '2026-01-01', '', '2.5000')];
+    e.t.hist_sindicato = historia('ID_SINDICATO', ['3'], 'APER');
+  }
+  return e;
+}
+const correr = (e, opts = {}) => calcularContribuciones(armarPaquete(e.tablas ? e.tablas() : e, opts), '2026-11', []);
+const delLegajo = (r, l) => r.filas.filter(x => x.legajo === l);
+const parte = (r, id) => r.partes.find(x => x.parte === id);
+const alertados = (r) => [...new Set(r.filas.filter(f => f.alerta && f.legajo !== '').map(f => f.legajo))].sort().join();
+
+// ── Exports, parser y parámetros ────────────────────────────────────────────
+
+{
+  const nec = NECESIDADES_CONTRIBUCIONES[ID];
+  assert('exporta lo que necesita el orquestador: necesidades, título, columnas y parámetros del control',
+    nec && Array.isArray(nec.tablas) && nec.meses === 1 && Array.isArray(nec.opcionales) && Array.isArray(nec.pide) && Array.isArray(nec.archivos)
+    && !!TITULOS_CONTRIBUCIONES[ID] && typeof COLUMNAS_CONTRIBUCIONES[ID] === 'function');
+  assert('lo único obligatorio es el acumulado y el catálogo de conceptos: lo demás lo mejora sin frenarlo',
+    nec.tablas.join() === 'acumulado_largo,conceptos' && nec.opcionales.every(o => typeof o.falta === 'function' && o.sinElla));
+  const cols = COLUMNAS_CONTRIBUCIONES[ID]({ legajo: { key: 'legajo' }, obs: { key: 'obs' }, sug: { key: 'sugerencia' } });
+  assert('columnas: legajo primero, observación y sugerencia al final', cols[0].key === 'legajo' && cols.at(-2).key === 'obs' && cols.at(-1).key === 'sugerencia');
+  const def = PARAMETROS_CONTRIBUCIONES.sindical_convenio_antes_que_sindicato;
+  assert('parámetro: la precedencia sindical tiene la forma de PARAM_DEFS, por defecto sindicato antes que convenio, y está marcada a revisar',
+    def.default === false && def.tipo === 'bool' && def.controles.includes(ID) && def.label && def.ayuda.includes('A revisar') && def.aRevisar === true
+    && parametroValido('sindical_convenio_antes_que_sindicato', true));
+  assert('parser: las cuatro tablas sindicales están declaradas como extra (un paquete viejo no las trae)',
+    ['val_convenio', 'hist_convenios', 'val_sindicato', 'hist_sindicato'].every(t => PAQUETE_TABLAS[t]?.extra === true && PAQUETE_TABLAS[t].columnas.length === 4 + (t.startsWith('val') ? 1 : 0)));
+  assert('parser: una tabla de convenios sin VALOR se informa como columna que falta',
+    columnasFaltantes('val_convenio', ['ID_CONVENIO', 'ID_CONCEPTO', 'FEC_INICIO', 'FEC_FIN']).join() === 'VALOR');
+  const csv = (name, text) => ({ name, text: async () => text });
+  const carga = await leerCarga([
+    csv('val_convenio.csv', 'id_convenio;ID_CONCEPTO;NOMBRE_LARGO;FEC_INICIO;FEC_FIN;VALOR\n0014;622;% Cuota sindical;2026-01-01 00:00:00;;2.0000\n'),
+    csv('hist_convenios.csv', 'ID_EMPLEADO;FEC_INICIO;FEC_FIN;ID_CONVENIO\n1;2020-01-01 00:00:00;;0014\n'),
+    csv('val_sindicato.csv', 'ID_SINDICATO;ID_CONCEPTO;FEC_INICIO;FEC_FIN;VALOR\nAPER;622;2026-01-01 00:00:00;;2.5000\n'),
+    csv('hist_sindicato.csv', 'ID_EMPLEADO;FEC_INICIO;FEC_FIN;ID_SINDICATO\n1;2020-01-01 00:00:00;;APER\n'),
+  ]);
+  assert('parser: lee las cuatro, ninguna queda como tabla sin usar, y la columna en minúscula queda con el nombre que lee el control',
+    carga.tablas.val_convenio?.[0].ID_CONVENIO === '0014' && carga.tablas.hist_sindicato?.length === 1 && carga.noUsadas.length === 0 && Object.keys(carga.faltantesPorTabla).length === 0,
+    { noUsadas: carga.noUsadas, faltan: carga.faltantesPorTabla });
+  assert('el redondeo del importe esperado es el del script: el medio centavo justo va al centavo par',
+    aCentavosPar(0.125) === 0.12 && aCentavosPar(0.135) === 0.14 && aCentavosPar(2189.004) === 2189 && aCentavosPar(-0.125) === -0.12);
+  assert('la mayoría es el 80 %', MODA_MINIMA === 0.8);
+}
+
+// ── Cliente sin diferencias: cambio general explicado por la tabla ─────────
+
+{
+  const r = correr(escenario());
+  assert('sin diferencias: cinco legajos evaluados, ninguno para revisar, nada fuera de la cuenta de legajos y no es "sin comparables"',
+    r.controlId === ID && r.conteos.evaluados === 5 && r.conteos.alertas === 0 && r.fueraDeLegajo.length === 0 && !r.sinComparables, { c: r.conteos, f: r.fueraDeLegajo, filas: r.filas });
+  const cambio = r.filas.find(f => f.legajo === '' && f.parte === 'Cambios');
+  assert('cambio general: la ART fija pasó de 1.971 a 2.010 para todos y sale UNA vez, sin legajo, no una por legajo',
+    r.conteos.cambiosGenerales === 1 && r.filas.length === 1 && /1\.971,00 a 2\.010,00/.test(cambio?.obs) && /5 legajos/.test(cambio.obs), r.filas);
+  assert('diferencia explicada: como 2.010 es lo cargado en Meta4 para el mes, el cambio sale como aviso "probablemente explicado" y no cuenta',
+    cambio.alerta === false && cambio.aviso === true && cambio.sugerencia === 'explicado' && /valor vigente cargado en Meta4/.test(cambio.obs));
+  assert('partes: cambios, ART fija, seguro de vida y ART variable corrieron; sindical no aplica (no se liquida ningún concepto sindical)',
+    parte(r, 'cambios').estado === 'corrio' && parte(r, 'art_fija').estado === 'corrio' && parte(r, 'seguro_vida').estado === 'corrio'
+    && parte(r, 'art_variable').estado === 'corrio' && parte(r, 'sindical').estado === 'no_aplica', r.partes);
+  assert('ART variable por fórmula: la nota dice la base y el divisor de la fórmula (1,99 % = 199 dividido 10000, sobre 5811+4414)',
+    r.notas.some(n => /A\.R\.T\. \(6093\): 5 pagas contra su fórmula de Meta4 \(base 5811\+4414, por 1,99 %: el valor cargado en 6090 dividido 10000\); 5 iguales/.test(n)), r.notas);
+  assert('siempre dice que no valida la alícuota del contrato de ART', r.notas.some(n => n.includes('[FALTA: alícuota del contrato de ART por cliente]')));
+}
+
+{
+  const e = escenario();
+  e.t.val_sociedad = e.t.val_sociedad.filter(x => !(x.ID_CONCEPTO === '6049' && x.VALOR === '2010.0000')).map(x => (x.ID_CONCEPTO === '6049' ? { ...x, FEC_FIN: '' } : x));
+  const r = correr(e);
+  const cambio = r.filas.find(f => f.legajo === '' && f.parte === 'Cambios');
+  assert('cambio general que lo cargado en Meta4 NO confirma (la tabla sigue en 1.971): para revisar, fuera de la cuenta de legajos, y el control no queda verde',
+    cambio?.alerta === true && !cambio.aviso && /lo cargado en Meta4 dice 1\.971,00/.test(cambio.obs) && r.fueraDeLegajo.some(x => /cambió para todos/.test(x)), { cambio, f: r.fueraDeLegajo });
+  assert('…y además cada paga de ART fija sale distinta de la tabla, por legajo (5 de 5)', r.conteos.alertas === 5 && delLegajo(r, '1').some(f => f.diferencia === 39 && f.pago === NOV));
+}
+
+// ── Cambio por legajo, alta distinta del resto, persistentes ───────────────
+
+{
+  const e = escenario();
+  e.poner('3', NOV, { PCT_JUB: 18 });                    // cambia el suyo
+  e.poner('4', OCT, { PCT_JUB: 18 });                    // venía distinto y ahora es como el resto
+  const r = correr(e);
+  assert('cambio por legajo: el que pasa de 16 % a 18 % sale con su legajo', delLegajo(r, '3').some(f => f.alerta && /16 % el mes anterior y 18 % este mes\.$/.test(f.obs)), r.filas);
+  assert('cambio por legajo: el que venía con 18 % y pasa al valor de todos también sale, aclarando que ahora es igual que el resto',
+    delLegajo(r, '4').some(f => f.alerta && /18 % el mes anterior y 16 % este mes \(ahora igual que el resto\)/.test(f.obs)));
+  assert('…y sólo esos dos legajos quedan para revisar', alertados(r) === '3,4' && r.conteos.alertas === 2 && r.conteos.evaluados === 5, r.conteos);
+}
+
+{
+  const e = escenario({ legs: ['1', '2', '3', '4'] });
+  e.poner('6', NOV, { IMP_NETO: 80000, IMP_REMUN: 100000, IMP_REM_CONTRIB: 100000, IMP_NOREM: 10000, PCT_JUB: 12, IMP_ART_FIJA: 2010, IMP_SCVO: 500, IMP_ART_VAR: 2189 });
+  e.t.hist_empresas.push({ ID_EMPLEADO: '6', FEC_INICIO: '2026-11-01 00:00:00', FEC_FIN: '', ID_EMPRESA: 'A', ID_SOCIEDAD: 'S1' });
+  const r = correr(e);
+  assert('alta distinta del 80 %: el legajo nuevo entra con 12 % y cuatro de cinco (justo el 80 %) tienen 16 %',
+    alertados(r) === '6' && delLegajo(r, '6').some(f => /entra este mes con 12 % y el resto tiene 16 %/.test(f.obs)), r.filas);
+
+  // Con tres de cuatro (75 %) no hay "resto": el alta no se marca.
+  const e2 = escenario({ legs: ['1', '2', '3'] });
+  e2.poner('6', NOV, { IMP_NETO: 80000, IMP_REMUN: 100000, IMP_REM_CONTRIB: 100000, IMP_NOREM: 10000, PCT_JUB: 12, IMP_ART_FIJA: 2010, IMP_SCVO: 500, IMP_ART_VAR: 2189 });
+  const r2 = correr(e2);
+  assert('alta distinta: si el valor más común lo tiene menos del 80 % (tres de cuatro), el legajo nuevo no se marca', !delLegajo(r2, '6').some(f => /entra este mes/.test(f.obs)), r2.filas);
+
+  // El que ya venía distinto y sigue igual no se marca: va a la nota.
+  const e3 = escenario();
+  e3.poner('5', OCT, { PCT_JUB: 12 }); e3.poner('5', NOV, { PCT_JUB: 12 });
+  const r3 = correr(e3);
+  assert('el legajo que ya tenía un valor distinto el mes anterior y lo mantiene no se marca: queda nombrado en una nota',
+    delLegajo(r3, '5').length === 0 && r3.notas.some(n => /ya tenían un valor distinto del resto el mes anterior y lo mantienen \(no se marcan\): 5 % Aporte patronal jubilacion: 12 %/.test(n)), r3.notas);
+}
+
+// ── ART fija: por paga, y el legajo con la ART fija dos veces ──────────────
+
+{
+  const e = escenario();
+  // El legajo 2 cobra en dos quincenas; en la segunda la ART fija viene dos veces.
+  const mitad = { IMP_NETO: 40000, IMP_REMUN: 50000, IMP_REM_CONTRIB: 50000, IMP_NOREM: 5000, PCT_JUB: 16, IMP_SCVO: 250 };
+  e.poner('2', '2026-11-14', { ...mitad, IMP_ART_FIJA: 2010, IMP_ART_VAR: 1094.5 });
+  e.poner('2', NOV, { ...mitad, IMP_ART_FIJA: 4020, IMP_ART_VAR: 1094.5 });
+  e.t.val_sociedad = e.t.val_sociedad.map(x => (x.ID_CONCEPTO === '729' ? { ...x, VALOR: '250.0000', ID_SOCIEDAD: 'S2' } : x));   // seguro: fuera de este caso
+  const r = correr(e);
+  const fila = delLegajo(r, '2').find(f => f.parte === 'Contra lo cargado' && /ART fija/.test(f.concepto));
+  assert('ART fija doble: la segunda quincena trae 4.020 contra 2.010 cargado, y sale esa paga (no la primera, que está bien)',
+    fila?.pago === NOV && fila.liquidado === 4020 && fila.esperado === 2010 && fila.diferencia === 2010 && /2 veces el valor/.test(fila.obs)
+    && delLegajo(r, '2').filter(f => f.parte === 'Contra lo cargado' && /ART fija/.test(f.concepto)).length === 1, delLegajo(r, '2'));
+  assert('ART fija: se compara POR PAGA y no contra la suma del mes (sumando daría 6.030 y marcaría también la quincena buena)',
+    !r.filas.some(f => f.liquidado === 6030) && r.notas.some(n => /ART fija: 5 pagas iguales a lo cargado en Meta4/.test(n)), r.notas);
+  assert('ART variable por fórmula: cada quincena del legajo cierra con su propia base (55.000 por 1,99 % = 1.094,50)',
+    !delLegajo(r, '2').some(f => /A\.R\.T\. \(6093\)/.test(f.concepto)) && r.notas.some(n => /A\.R\.T\. \(6093\): 6 pagas/.test(n)), r.notas);
+  assert('sólo el legajo 2 queda para revisar', alertados(r) === '2', r.filas);
+}
+
+{
+  // Una paga partida en dos tipos de pago es UNA paga: se suma (consolidar por legajo, D-038).
+  const e = escenario();
+  const t = e.tablas();
+  const partida = t.acumulado_largo.filter(x => x.legajo === '1' && x.fec_pago.startsWith(NOV) && x.columna === 'IMP_ART_FIJA');
+  partida[0].valor = '1005'; partida[0].tp_pago = '1';
+  t.acumulado_largo.push({ ...partida[0], tp_pago: '2' });
+  const r = correr(t);
+  assert('una paga que vino en dos tipos de pago se suma antes de comparar (1.005 + 1.005 = 2.010: sin diferencia)', r.conteos.alertas === 0, r.filas);
+  // El mismo legajo escrito '007' y '7' es el mismo empleado.
+  const e2 = conSindical(escenario({ legs: ['7', '2', '3', '4', '5'] }));
+  e2.t.hist_convenios = [...historia('ID_CONVENIO', ['2', '3', '4', '5'], '0014'), ...historia('ID_CONVENIO', ['007'], '0014')];
+  const r2 = correr(e2);
+  assert('el legajo de la historia de convenios se empareja con la clave del cliente ("007" y "7" son el mismo): los cinco se comparan',
+    r2.notas.some(n => /Cuota sindical \(8520\): 5 pagas contra su fórmula/.test(n)) && r2.conteos.alertas === 0, r2.notas);
+}
+
+// ── ART variable ────────────────────────────────────────────────────────────
+
+{
+  const e = escenario();
+  e.poner('1', NOV, { IMP_ART_VAR: 2300 });
+  const r = correr(e);
+  const fila = delLegajo(r, '1').find(f => /6093/.test(f.concepto));
+  assert('ART variable por fórmula: liquidado 2.300 contra 110.000 por 199 dividido 10.000 = 2.189, diferencia 111',
+    fila?.liquidado === 2300 && fila.esperado === 2189 && fila.diferencia === 111 && /base 5811\+4414 = 110\.000,00, por el 1,99 % cargado, sociedad S1/.test(fila.obs) && alertados(r) === '1', fila);
+  e.poner('1', NOV, { IMP_ART_VAR: 2189.01 });
+  assert('ART variable por fórmula: un centavo de diferencia es igual', correr(e).conteos.alertas === 0);
+  e.poner('1', NOV, { IMP_ART_VAR: 2189.02 });
+  assert('ART variable por fórmula: dos centavos ya es diferencia', alertados(correr(e)) === '1');
+}
+
+{
+  // Sin la fórmula del concepto: base supuesta (remuneración imponible) y escala deducida de las pagas.
+  const e = escenario({ formulas: {} });
+  delete e.t.formulas_vigentes;
+  e.t.conceptos.find(c => c.ID_CONCEPTO === '6093').NOMBRE_LARGO = 'ART variable';
+  for (const l of ['1', '2', '3', '4']) for (const pago of [OCT, NOV]) e.poner(l, pago, { IMP_ART_VAR: 1990 });
+  const r = correr(e);
+  const fila = delLegajo(r, '5').find(f => f.concepto === 'ART variable');
+  assert('ART variable sin fórmula: la escala sale de la mayoría de las pagas (lo cargado guarda el porcentaje por 100) y se dice que la base es supuesta',
+    parte(r, 'art_variable').estado === 'con_menos' && r.notas.some(n => /la base es SUPUESTA .* multiplicado por 100\); 5 pagas, 4 iguales/.test(n)), r.notas);
+  assert('diferencia explicada: el legajo liquidado con 2.189 sale para revisar, con la pista de que cierra si a la base se le suma la suma no remunerativa',
+    fila?.alerta === true && fila.sugerencia === 'explicado' && fila.diferencia === 199 && /se cierra si a la base se le suma Suma no remunerativa \(4414\)/.test(fila.obs) && alertados(r) === '5', fila);
+  e.poner('5', NOV, { IMP_ART_VAR: 2500 });
+  const r2 = correr(e);
+  assert('…y si ningún concepto de la paga la cierra, sale sin sugerencia', delLegajo(r2, '5').find(f => f.concepto === 'ART variable')?.sugerencia === null);
+  // Ninguna escala explica nada: no se inventa una.
+  for (const l of e.legs) e.poner(l, NOV, { IMP_ART_VAR: 7777 });
+  const r3 = correr(e);
+  assert('ART variable sin fórmula y sin ninguna escala que cierre: no se compara, se dice y el control no queda verde',
+    r3.fueraDeLegajo.some(x => /ART variable: ninguna paga se explica/.test(x)) && !r3.filas.some(f => f.legajo !== '' && f.concepto === 'ART variable'), r3.fueraDeLegajo);
+}
+
+// ── Sindical por convenio ──────────────────────────────────────────────────
+
+{
+  const e = conSindical(escenario());
+  const r0 = correr(e);
+  assert('sindical por convenio: cuota del 2 % del convenio 0014 sobre 100.000 = 2.000, las cinco pagas iguales',
+    r0.conteos.alertas === 0 && r0.conteos.pagasSindical === 5 && parte(r0, 'sindical').estado === 'con_menos'
+    && r0.notas.some(n => /Cuota sindical \(8520\): 5 pagas contra su fórmula de Meta4 \(base 5800, dividido 100\) y el valor de % Cuota sindical \(622\) del convenio del legajo \(0014: 2\); 5 iguales/.test(n)), r0.notas);
+  assert('sindical: sin los valores por sindicato corre igual y lo dice', r0.notas.some(n => /no trae los valores por sindicato/.test(n)));
+
+  e.poner('4', NOV, { IMP_SIND: 2300 });                 // mal liquidado
+  e.poner('3', NOV, { IMP_SIND: 2500, PCT_SIND: 2.5 });  // liquidado con otro porcentaje, guardado en la paga
+  const r = correr(e);
+  const f4 = delLegajo(r, '4').find(f => f.parte === 'Sindical');
+  const f3 = delLegajo(r, '3').find(f => f.parte === 'Sindical');
+  assert('sindical por convenio: liquidado 2.300 y por la fórmula con el 2 % del convenio daría 2.000',
+    f4?.liquidado === 2300 && f4.esperado === 2000 && f4.diferencia === 300 && /por 2 de la tabla del convenio 0014/.test(f4.obs), f4);
+  assert('sindical: si la paga guardó otro porcentaje y con ése cierra exacto, no se afirma que "daría" otra cosa: se pide confirmar cuál corresponde',
+    f3?.alerta === true && /= 2,5 guardado en la paga .*cierra exacto.*la tabla del convenio 0014 dice 2 .*pueden? venir de los valores por sindicato, que el paquete no trae/.test(f3.obs), f3);
+  assert('…y los dos legajos cuentan en la parte sindical', alertados(r) === '3,4' && r.conteos.alertasSindical === 2 && r.filas.filter(f => f.sindical).length >= 2);
+
+  // Legajo sin convenio vigente: no se compara y no pasa callado.
+  const e2 = conSindical(escenario());
+  e2.t.hist_convenios = e2.t.hist_convenios.filter(x => x.ID_EMPLEADO !== '5');
+  const r2 = correr(e2);
+  assert('sindical: la paga de un legajo sin convenio no se compara, sale fuera de la cuenta de legajos y el control no queda verde',
+    r2.fueraDeLegajo.some(x => /1 paga con conceptos sindicales de 1 legajo sin convenio vigente/.test(x)) && r2.conteos.pagasSindical === 4, r2.fueraDeLegajo);
+
+  // Convenio con valores sindicales pero sin ese valor a la fecha: alerta del legajo.
+  const e3 = conSindical(escenario());
+  e3.t.val_convenio.push(conv('0015', '634', 'Contrib. Art. 44 AOMA', '2026-01-01', '', '3.0000'));
+  e3.t.hist_convenios = [...historia('ID_CONVENIO', ['1', '2', '3', '4'], '0014'), ...historia('ID_CONVENIO', ['5'], '0015')];
+  const r3 = correr(e3);
+  assert('sindical: concepto liquidado a un legajo cuyo convenio no tiene ese valor en la tabla → para revisar',
+    alertados(r3) === '5' && /el convenio 0015 del legajo no tiene valor de % Cuota sindical \(622\)/.test(delLegajo(r3, '5')[0].obs), r3.filas);
+
+  // Cambio del valor del convenio de un mes al otro, visto en lo liquidado.
+  const e4 = conSindical(escenario());
+  for (const l of e4.legs) e4.poner(l, NOV, { IMP_SIND: 3000, PCT_SIND: 3 });
+  e4.t.val_convenio = [conv('0014', '622', '% Cuota sindical', '2026-01-01', '2026-10-31', '2.0000'), conv('0014', '622', '% Cuota sindical', '2026-11-01', '', '3.0000')];
+  const r4 = correr(e4);
+  const cambio = r4.filas.find(f => f.legajo === '' && f.parte === 'Sindical');
+  assert('sindical: el porcentaje del convenio pasó de 2 a 3 y la tabla lo confirma → un aviso explicado, sin legajos para revisar',
+    cambio?.aviso === true && cambio.sugerencia === 'explicado' && /del convenio 0014 pasó de 2 a 3 este mes \(5 legajos/.test(cambio.obs) && r4.conteos.alertas === 0
+    && r4.filas.filter(f => f.legajo === '' && f.parte === 'Sindical').length === 1, r4.filas);
+}
+
+// ── Precedencia sindicato > convenio (parámetro del cliente) ───────────────
+
+{
+  const e = conSindical(escenario(), { sindicatos: true });
+  for (const pago of [OCT, NOV]) e.poner('3', pago, { IMP_SIND: 2500, PCT_SIND: 2.5 });
+  const r = correr(e);
+  assert('precedencia: el legajo del sindicato APER liquida con el 2,5 % de su sindicato y no con el 2 % de su convenio → sin diferencia',
+    r.conteos.alertas === 0 && r.conteos.pagasSindical === 5 && parte(r, 'sindical').estado === 'corrio'
+    && r.notas.some(n => /del sindicato o del convenio del legajo \(0014: 2; sindicato APER: 2,5\); 5 iguales/.test(n)), r.notas);
+  assert('precedencia: el criterio se dice en los resultados, marcado a revisar, y sin parámetro no sale como específico del cliente',
+    r.parametrosCliente.length === 0 && r.notas.some(n => /primero del sindicato del legajo .* a revisar/.test(n) && /1 con sindicato vigente a la fecha de pago \(APER: 1\) y 4 sin sindicato vigente/.test(n)), r.notas);
+
+  const r2 = correr(e, { parametros: { cliente: { sindical_convenio_antes_que_sindicato: true }, motivos: { sindical_convenio_antes_que_sindicato: 'el convenio manda' } } });
+  assert('parámetro del cliente: con el convenio primero, el mismo legajo sale con diferencia (2.500 contra el 2 % del convenio)',
+    alertados(r2) === '3' && delLegajo(r2, '3').length === 1 && /la tabla del convenio 0014 dice 2 .*Por el parámetro del cliente se tomó el valor del convenio y no el del sindicato APER del legajo, que dice 2,5/.test(delLegajo(r2, '3')[0].obs), r2.filas);
+  assert('…el legajo que ya venía con 2,5 % no se repite en la nota de "no se marcan": va en la de los que SÍ tienen alerta sindical',
+    r2.notas.some(n => /SÍ tienen alerta en la parte sindical .*: 3 % Cuota sindical: 2,5 %/.test(n)) && r.notas.some(n => /\(no se marcan\): 3 % Cuota sindical: 2,5 %/.test(n)), r2.notas);
+  assert('…y el resultado lo marca como específico del cliente, con su motivo',
+    r2.parametrosCliente.length === 1 && r2.parametrosCliente[0].nombre === 'sindical_convenio_antes_que_sindicato' && r2.parametrosCliente[0].motivo === 'el convenio manda'
+    && r2.notas.some(n => /primero del convenio del legajo .*específico del cliente/.test(n)), r2.parametrosCliente);
+
+  // Un sindicato ya cerrado no vale: se toma el convenio.
+  const e3 = conSindical(escenario(), { sindicatos: true });
+  e3.t.hist_sindicato = historia('ID_SINDICATO', ['3'], 'APER', '2020-01-01', '2026-10-31');
+  e3.poner('3', NOV, { IMP_SIND: 2500, PCT_SIND: 2.5 });
+  assert('precedencia: el sindicato tiene que estar vigente a la fecha de pago; uno cerrado no se usa y vale el convenio', alertados(correr(e3)) === '3');
+
+  // Valor que está sólo en la tabla por sindicato (el convenio no lo tiene).
+  const e4 = conSindical(escenario(), { sindicatos: true });
+  e4.t.val_convenio = [conv('0014', '634', 'Contrib. Art. 44 AOMA', '2026-01-01', '', '3.0000')];
+  for (const l of e4.legs) for (const pago of [OCT, NOV]) e4.poner(l, pago, { IMP_SIND: null, PCT_SIND: null, IMP_RET_SIND: 2500 });
+  e4.t.hist_sindicato = [...historia('ID_SINDICATO', ['1', '2', '3'], 'APER'), ...historia('ID_SINDICATO', ['4'], 'OTRO')];
+  e4.poner('2', NOV, { IMP_RET_SIND: 2600 });
+  const r4 = correr(e4);
+  assert('valor sólo por sindicato: se recalcula con el del sindicato de cada legajo; el que no tiene sindicato o está en uno sin ese valor no se compara y se cuenta',
+    alertados(r4) === '2' && r4.notas.some(n => /Retencion Sindical \(8522\): 3 pagas contra su fórmula .* sindicato del legajo \(APER: 2,5\); 2 iguales; 1 paga de 1 legajo sin sindicato vigente .*; 1 paga de 1 legajo en un sindicato que no tiene ese valor en la tabla \(OTRO: 1\)/.test(n)), r4.notas);
+}
+
+// ── Cuota solidaria: liquidada con la excepción vigente ────────────────────
+
+{
+  const e = conSindical(escenario());
+  e.t.val_convenio.push(conv('0014', '8532', 'Indi excepcion cuota solidaria', '2026-01-01', '', '1.0000'));
+  e.poner('5', NOV, { IMP_SOLID: 1000 });
+  const r = correr(e);
+  const fila = delLegajo(r, '5').find(f => /8533/.test(f.concepto));
+  assert('solidaria: liquidada con la excepción vigente en el convenio del legajo → para revisar, y el importe no se recalcula',
+    fila?.alerta === true && fila.sugerencia === null && fila.liquidado === 1000 && /con la excepción Indi excepcion cuota solidaria \(8532\) vigente en el convenio 0014 del legajo .*no correspondía/.test(fila.obs)
+    && alertados(r) === '5' && r.notas.some(n => /Cuota Solidaria APM \(8533\): con la excepción .* 1 paga del mes liquidada con la excepción vigente \(el importe no se recalcula\)/.test(n)), r.filas);
+
+  e.t.val_convenio = e.t.val_convenio.map(x => (x.ID_CONCEPTO === '8532' ? { ...x, FEC_FIN: '2026-05-31 00:00:00' } : x));
+  const r2 = correr(e);
+  assert('solidaria: con la excepción vencida antes del pago no hay hallazgo', r2.conteos.alertas === 0 && r2.notas.some(n => /0 pagas del mes liquidadas con la excepción vigente/.test(n)), r2.filas);
+
+  e.t.val_convenio = e.t.val_convenio.map(x => (x.ID_CONCEPTO === '8532' ? { ...x, FEC_FIN: '', VALOR: '0.0000' } : x));
+  assert('solidaria: con el indicador en cero (sin excepción) tampoco', correr(e).conteos.alertas === 0);
+}
+
+// ── Mutual (porcentaje escrito en la fórmula) y art. 44 AOMA ───────────────
+
+{
+  const e = conSindical(escenario());
+  e.t.val_convenio.push(conv('0014', '634', 'Contrib. Art. 44 AOMA', '2026-01-01', '', '3.0000'), conv('0014', '629', '% Contr patronal AOMA', '2026-01-01', '', '5.0000'));
+  for (const l of e.legs) e.poner(l, NOV, { IMP_MUTUAL: 2000, IMP_AOMA: 3000, IMP_AOMA_PAT: 5000 });
+  const r0 = correr(e);
+  assert('mutual: el porcentaje está escrito en la fórmula (2 por base dividido 100) y se recalcula sin tabla',
+    r0.conteos.alertas === 0 && r0.notas.some(n => /Mutual \(8524\): 5 pagas contra su fórmula de Meta4, que tiene el % escrito \(base 5800, por 2, dividido 100/.test(n)), r0.notas);
+  assert('art. 44 AOMA: el porcentaje pasado por una variable (porc = @634) y la cuenta escrita directo en el acaba se recalculan contra el convenio',
+    r0.notas.some(n => /ART\. 44 AOMA \(8526\): 5 pagas .*\(0014: 3\); 5 iguales/.test(n)) && r0.notas.some(n => /Aporte Patronal Art 44 AOMA \(6150\): 5 pagas .*\(0014: 5\); 5 iguales/.test(n))
+    && r0.conteos.pagasSindical === 20, r0.notas);
+  e.poner('1', NOV, { IMP_MUTUAL: 2100 }); e.poner('2', NOV, { IMP_AOMA: 3300 }); e.poner('4', NOV, { IMP_AOMA_PAT: 4000 });
+  const r = correr(e);
+  assert('mutual y art. 44: cada uno mal liquidado sale con su legajo y su diferencia',
+    alertados(r) === '1,2,4' && delLegajo(r, '1')[0].diferencia === 100 && delLegajo(r, '2')[0].diferencia === 300 && delLegajo(r, '4')[0].diferencia === -1000, r.filas);
+
+  // Fórmula con condiciones: no se recalcula y queda en la nota, no como alerta.
+  const e2 = conSindical(escenario({ formulas: { ...FORMULAS, 8522: 'si #100 > 0 entonces\nvalor = base * #622 / 100\nsino\nvalor = 0\nfin' } }));
+  for (const l of e2.legs) e2.poner(l, NOV, { IMP_RET_SIND: 123 });
+  const r2 = correr(e2);
+  assert('una fórmula con condiciones no se recalcula: se nombra en la nota y no genera alertas',
+    r2.conteos.alertas === 0 && r2.notas.some(n => /lo usan en su fórmula Retencion Sindical \(8522\), pero la fórmula tiene condiciones/.test(n)), r2.notas);
+}
+
+// ── Seguro de vida obligatorio ─────────────────────────────────────────────
+
+{
+  const e = escenario();
+  e.poner('4', NOV, { IMP_SCVO: null });
+  const r = correr(e);
+  const fila = delLegajo(r, '4').find(f => f.parte === 'Seguro de vida');
+  assert('seguro de vida: el legajo liquidado sin el concepto en el mes sale "probablemente real", una sola vez',
+    fila?.sugerencia === 'real' && fila.alerta === true && delLegajo(r, '4').length === 1 && r.conteos.sinSeguroDeVida === 1 && alertados(r) === '4', delLegajo(r, '4'));
+
+  const e2 = escenario();
+  e2.poner('4', NOV, { IMP_ART_FIJA: null });
+  const r2 = correr(e2);
+  assert('fijo que el legajo tenía el mes anterior y este mes no tiene (ART fija): para revisar',
+    alertados(r2) === '4' && /lo tenía el mes anterior \(1\.971,00\) y este mes tiene pagas imputadas al mes sin el concepto/.test(delLegajo(r2, '4')[0].obs), r2.filas);
+
+  e.poner('3', NOV, { IMP_SCVO: 650 });
+  const r3 = correr(e);
+  assert('seguro de vida contra lo cargado: liquidado 650 y el precio cargado es 500',
+    delLegajo(r3, '3').some(f => f.parte === 'Contra lo cargado' && f.liquidado === 650 && f.esperado === 500 && f.diferencia === 150), delLegajo(r3, '3'));
+}
+
+// ── No aplica / no corre / corre con menos ─────────────────────────────────
+
+{
+  // El cliente no liquida seguro de vida ni ART fija: no aplica (no es "no corrió").
+  const e = escenario();
+  for (const l of e.legs) for (const pago of [OCT, NOV]) e.poner(l, pago, { IMP_SCVO: null, IMP_ART_FIJA: null });
+  const r = correr(e);
+  assert('no aplica: el cliente que no liquida seguro de vida ni ART fija no tiene alertas ni queda fuera del verde por eso',
+    parte(r, 'art_fija').estado === 'no_aplica' && parte(r, 'seguro_vida').estado === 'no_aplica' && parte(r, 'seguro_vida_falta').estado === 'no_aplica'
+    && r.conteos.alertas === 0 && r.fueraDeLegajo.length === 0 && !r.sinComparables && r.conteos.evaluados === 5, { p: r.partes, f: r.fueraDeLegajo });
+  assert('…y las notas lo dicen con esas palabras', r.notas.some(n => /ART fija: no se liquida en el mes \(no aplica\)/.test(n)) && r.notas.some(n => /no tiene el concepto de seguro de vida obligatorio: no aplica/.test(n)));
+}
+
+{
+  // Sin los valores cargados en Meta4: esa parte no corre, se dice y el resto corre.
+  const e = escenario();
+  delete e.t.val_sociedad;
+  const p = armarPaquete(e.tablas());
+  const r = calcularContribuciones(p, '2026-11', ['nota de contexto']);
+  assert('no corre: sin val_sociedad ni val_empresa no se recalcula la ART fija ni el seguro de vida, y se dice',
+    parte(r, 'art_fija').estado === 'no_corrio' && parte(r, 'seguro_vida').estado === 'no_corrio' && r.notas.some(n => n.includes('[FALTA: val_sociedad / val_empresa'))
+    && r.fueraDeLegajo.some(x => /ART fija: se liquidó y no se pudo recalcular/.test(x)), { p: r.partes, f: r.fueraDeLegajo });
+  assert('…los cambios de un mes al otro corren igual: el cambio general de la ART fija sale para confirmar, porque no hay contra qué mirarlo',
+    parte(r, 'cambios').estado === 'corrio' && r.filas.some(f => f.legajo === '' && f.alerta && /no hay valor cargado en Meta4 para comparar/.test(f.obs)) && r.conteos.evaluados === 5);
+  assert('las notas de contexto que recibe van primero entre las propias', r.notas.includes('nota de contexto'));
+  const falta = (tabla) => NECESIDADES_CONTRIBUCIONES[ID].opcionales.find(o => o.tabla === tabla).falta(p, {});
+  assert('corre con menos: lo que la pantalla avisa antes de correr es la misma condición (faltan los valores de Meta4, los convenios y los sindicatos; las fórmulas y la historia de empresas están)',
+    falta('val_sociedad') && falta('val_convenio') && falta('val_sindicato') && !falta('formulas_vigentes') && !falta('hist_empresas') && !falta('acumulado_largo'));
+}
+
+{
+  // Paquete viejo: sin las tablas de convenio, con conceptos sindicales liquidados.
+  const e = conSindical(escenario());
+  delete e.t.val_convenio; delete e.t.hist_convenios;
+  for (const l of e.legs) e.poner(l, NOV, { IMP_MUTUAL: 2000 });
+  const r = correr(e);
+  assert('corre con menos: sin las tablas de convenio la cuota sindical no se recalcula y se dice; la ART y el seguro corren igual',
+    parte(r, 'sindical').estado === 'con_menos' && parte(r, 'art_fija').estado === 'corrio' && parte(r, 'art_variable').estado === 'corrio'
+    && r.fueraDeLegajo.some(x => /no se recalcularon contra el convenio/.test(x)) && r.notas.some(n => /no trae los valores por convenio/.test(n)), { p: r.partes, f: r.fueraDeLegajo });
+  assert('…lo que tiene el porcentaje escrito en su fórmula (mutual) se recalcula igual, y lo demás se nombra como no comparado',
+    r.conteos.pagasSindical === 5 && r.notas.some(n => /Cuota sindical \(8520\): 5 pagas de 5 legajos, 10\.000,00 en el mes; no se comparó: .*el paquete no trae la tabla de convenios/.test(n)), r.notas);
+  for (const l of e.legs) e.poner(l, NOV, { IMP_MUTUAL: null });
+  assert('…y si no se pudo recalcular ninguna paga sindical, la parte "no corrió"', parte(correr(e), 'sindical').estado === 'no_corrio');
+}
+
+{
+  // La base no guarda nada reconocible: ningún legajo comparable → el orquestador lo pinta rojo.
+  const e = escenario();
+  for (const c of e.t.conceptos) if (['6101', '6050', '7015'].includes(c.ID_CONCEPTO)) c.NOMBRE_LARGO = 'CONCEPTO SIN NOMBRE CONOCIDO';
+  const r = correr(e);
+  assert('sin comparables: si no se reconoce ningún porcentaje ni fijo de contribuciones, nadie se evalúa, lo dice y devuelve sinComparables',
+    r.sinComparables === true && r.conteos.evaluados === 0 && r.conteos.alertas === 0 && r.filas.length === 0 && r.fueraDeLegajo.length === 1
+    && r.notas.some(n => /no guarda porcentajes ni fijos de contribuciones reconocibles/.test(n)), r);
+}
+
+{
+  // Paquete con un solo mes: los cambios no se pueden ver y se dice.
+  const e = escenario();
+  const t = e.tablas();
+  t.acumulado_largo = t.acumulado_largo.filter(x => x.fec_pago.startsWith('2026-11'));
+  const p = armarPaquete(t);
+  const r = calcularContribuciones(p, '2026-11', []);
+  assert('sin pagas del mes anterior: los cambios no corren (se dice) y la comparación contra lo cargado sí',
+    parte(r, 'cambios').estado === 'no_corrio' && r.notas.some(n => /no trae pagas imputadas a 2026-10/.test(n)) && parte(r, 'art_fija').estado === 'corrio' && r.conteos.cambiosGenerales === 0
+    && NECESIDADES_CONTRIBUCIONES[ID].opcionales.find(o => o.tabla === 'acumulado_largo').falta(p, {}), r.partes);
+}
+
+// ── null no es 0 ────────────────────────────────────────────────────────────
+
+{
+  const e = escenario();
+  e.t.val_sociedad = e.t.val_sociedad.map(x => (x.ID_CONCEPTO === '729' ? { ...x, VALOR: '' } : x));
+  const r = correr(e);
+  assert('un valor vacío en la tabla no es un precio de cero: la fila no se usa, se cuenta en una nota y el seguro queda sin recalcular (no con 5 diferencias de 500)',
+    !r.filas.some(f => f.legajo !== '' && /Seguro/.test(f.concepto)) && parte(r, 'seguro_vida').estado === 'no_corrio'
+    && r.notas.some(n => /1 fila de los valores cargados en Meta4 .* vacío o ilegible no se usa \(no se toman como cero\): concepto 729, sociedad S1/.test(n))
+    && r.fueraDeLegajo.some(x => /Seguro de vida obligatorio: se liquidó y no se pudo recalcular/.test(x)), { f: r.fueraDeLegajo, n: r.notas });
+
+  const e2 = escenario();
+  e2.t.val_sociedad = e2.t.val_sociedad.map(x => (x.ID_CONCEPTO === '729' ? { ...x, FEC_INICIO: '2027-01-01 00:00:00' } : x));
+  const r2 = correr(e2);
+  assert('un valor que todavía no está vigente a la fecha de pago no se usa: las pagas quedan sin comparar, fuera de la cuenta de legajos',
+    r2.conteos.alertas === 0 && r2.fueraDeLegajo.some(x => /5 pagas de Seguro de vida obligatorio \(729\) sin valor vigente/.test(x)) && r2.filas.some(f => f.legajo === '' && f.alerta && /sin valor vigente cargado en Meta4/.test(f.obs)), r2.fueraDeLegajo);
+
+  const e3 = conSindical(escenario());
+  e3.t.val_convenio.push(conv('0014', '634', 'Contrib. Art. 44 AOMA', '2026-01-01', '', 'N/D'));
+  const r3 = correr(e3);
+  assert('un valor ilegible en la tabla de convenios no se usa y se nombra', r3.notas.some(n => /1 fila de los valores por convenio .*concepto 634, convenio 0014 \(dice "N\/D"\)/.test(n)), r3.notas);
+}
+
+// ── Empresa antes que sociedad ─────────────────────────────────────────────
+
+{
+  const e = escenario();
+  e.t.val_empresa = [val('ID_EMPRESA', 'A', '729', 'Precio del seguro obligatorio', '2026-01-01', '', '650.0000')];
+  for (const l of e.legs) for (const pago of [OCT, NOV]) e.poner(l, pago, { IMP_SCVO: 650 });
+  const r = correr(e);
+  assert('lo cargado para la empresa del legajo gana sobre lo cargado para la sociedad (650 de la empresa A, no 500 de la sociedad)',
+    r.conteos.alertas === 0 && r.notas.some(n => /Seguro de vida obligatorio: 5 pagas iguales/.test(n)), r.filas);
+}
+
+console.log(`\n${ok} ok, ${fail} con error`);
+if (fail) process.exit(1);

@@ -1,0 +1,1374 @@
+// meta4PaqueteContribuciones.js — Control 08 del paquete de Meta4: contribuciones
+//
+// La lógica viene de `correr_entregables_v3.py` (carpeta de Migraciones, fuera
+// de este repo), versión entregables-8 del 05/12/2026: `c08_contribuciones`,
+// `c08_contra_tablas`, `c08_sindical` y sus piezas. Acá está reescrita en JS.
+//
+// Qué mira (respuesta 1 de Guille del 04/12/2026, anexo de la spec §5: "por
+// ahora ART, seguro de vida obligatorio y contribuciones sindicales"):
+//
+//   1. Cambios. Los porcentajes y los fijos de contribuciones que la base
+//      guarda en cada paga (se reconocen por el nombre): el valor general que
+//      cambia de un mes al otro, el legajo que cambia el suyo, el legajo nuevo
+//      que entra con uno distinto del que tiene al menos el 80 % del resto, y
+//      el fijo (ART fija, seguro de vida) que un legajo tenía y ya no tiene.
+//   2. Contra los valores cargados en Meta4 (por empresa y por sociedad; el de
+//      la empresa gana): ART fija, seguro de vida obligatorio y ART variable.
+//      La ART variable se recalcula con la FÓRMULA de cada concepto (su base y
+//      su divisor); sin la fórmula, sobre la remuneración imponible para
+//      contribuciones, que es una base supuesta, y se dice.
+//   3. Sindical. Cada concepto liquidado cuya fórmula es "base por valor
+//      dividido divisor" o "valor fijo" contra el valor del convenio vigente
+//      del legajo a la fecha de pago, o el de su sindicato si el paquete trae
+//      las tablas por sindicato. Más el aviso de la cuota solidaria: un
+//      concepto que por su fórmula no se liquida con la excepción vigente, y
+//      se liquidó.
+//   4. Seguro de vida obligatorio: legajo liquidado en el mes sin el concepto.
+//
+// Este archivo NO importa `meta4Paquete.js` (ése lo importa a éste). La cuenta
+// recibe el paquete ya armado (`armarPaquete`), el período y las notas de
+// contexto, y devuelve `{ filas, notas, conteos, … }` como los demás controles
+// del paquete.
+//
+// Reglas que no se pueden perder:
+//   · La unidad es el LEGAJO. Lo que no es de un legajo (un cambio general, las
+//     pagas que quedaron sin comparar) va en `fueraDeLegajo` y el control no
+//     sale verde.
+//   · La comparación es POR PAGA (legajo, fecha de pago e imputación), nunca
+//     contra la suma del mes: un porcentaje sumado de dos quincenas no existe,
+//     y el legajo con la ART fija dos veces en una paga se ve sólo así.
+//   · Lo que el paquete no trae no se completa: la parte que no se puede
+//     recalcular se dice ("no corrió" o "no aplica") y el resto corre igual.
+//   · Un valor vacío o ilegible de una tabla no es cero: la fila no se usa y se
+//     cuenta en una nota.
+//   · El control compara lo liquidado contra lo cargado en Meta4. NO valida que
+//     lo cargado sea la alícuota del contrato de ART ni el valor del convenio
+//     colectivo.
+//
+// El importe de un concepto en una paga se busca por su columna del acumulado
+// (la del catálogo de conceptos) y por número de concepto (filas RC), igual que
+// en los controles 09 y 11.
+
+import { columnasFaltantes, fechaPaquete, numPaquete } from '../parsers/meta4PaqueteParser.js';
+import { formatAmount as fmtNum } from '../utils/currency.js';
+
+const CONTROL_ID = 'm4p_contribuciones';
+
+/** Dos importes que tienen que ser iguales (un centavo). */
+const TOL = 0.01;
+/** ART variable sobre base supuesta: un peso (la escala de la tabla se deduce de las pagas). */
+const TOL_SUPUESTA = 1;
+/** "El resto" = un valor que tienen al menos el 80 % de los legajos. */
+export const MODA_MINIMA = 0.8;
+/** Cuántos legajos se nombran en la nota de los que ya venían con un valor distinto. */
+const MAX_PERSISTENTES = 20;
+/** Cuántas filas ilegibles de una tabla se nombran en la nota. */
+const MAX_ILEGIBLES = 10;
+
+// Conceptos que se reconocen por el nombre (los mismos patrones del script).
+const ALICUOTA_RE = /^\s*%|porcentaje|^porc/i;
+const CONTRIB_RE = /patronal|a\.?\s?r\.?\s?t\b|sindic|empleo|anssal|obra soc|jubilac|19032|23660|casfec|art\.? ?44|solid/i;
+const FIJO_RE = /seguro\s+(de\s+)?vida\s+oblig|art\s+fijo|^aporte\s+a\.?r\.?t\.?\s*$/i;
+const SCVO_RE = /seguro\s+(de\s+)?vida\s+oblig/i;
+// Valores sindicales de la tabla por convenio o por sindicato.
+const SINDICAL_RE = /sindic|solidari|contrib|\bcontr\b|gremial|mutual|sepelio|faecys|uecara|inacap|art\.?\s*70/i;
+const NO_SINDICAL_RE = /d[ií]a\s+del\s+gremio/i;
+// Conceptos sindicales LIQUIDADOS. "contrib" no entra: agarraría todas las de seguridad social.
+const SINDICAL_LIQ_RE = /sindic|solidari|\bsolid\b|gremi|mutual|sepelio|faecys|uecara|inacap|aoma|\b(?:f?atsa|uom|apm)\b|\bart\.?\s*(?:44|70)\b/i;
+// Con nombre sindical pero que no son un aporte que se liquida (porcentajes, totales, marcas, topes…).
+const NO_APORTE_RE = /^\s*%|porcentaje|^\s*porc|^\s*total|^\s*i\.?\s?g\.?\s|marca|^\s*indi|tope|antig|comedor|obra\s+soc|ant\.?\s*empresas|precio\s+base/i;
+// En las tablas de valores de Meta4 y en lo liquidado.
+const T_ART_FIJA_RE = /valor\s+art\s+fijo/i;
+const T_ART_VARIABLE_RE = /aporte\s+patronal\s+a\.r\.t/i;
+const T_SCVO_RE = /precio\s+del\s+seguro\s+oblig/i;
+const R_ART_FIJA_RE = /^\s*aporte\s+a\.?r\.?t\.?\s*$|art\s+fijo/i;
+const R_BASE_RE = /remuneraci[oó]n\s+imponible\s+para\s+contrib/i;
+const R_ART_VARIABLE_RE = /aporte\s+patronal\s+a\.r\.t|art\s+variable/i;
+
+const FALTA_CONTRATO_ART = '[FALTA: alícuota del contrato de ART por cliente] Este control compara lo liquidado contra lo cargado en Meta4: no valida que lo cargado sea la alícuota del contrato de ART.';
+
+// ── Parámetros por cliente ──────────────────────────────────────────────────
+
+/**
+ * Parámetros del cliente que usa el 08, con la misma forma que las entradas de
+ * `PARAM_DEFS` (meta4Parametros.js), donde tienen que estar para que la
+ * pantalla los edite y viajen en el seed.
+ *
+ * De dónde sale el valor de un concepto sindical es un criterio deducido de una
+ * base real y decidido el 05/12/2026 sin Guille (`PRECEDENCIA_SINDICAL` del
+ * script): primero el sindicato del legajo, después su convenio. Queda "a
+ * revisar"; el cliente que lo liquida al revés lo prende acá.
+ */
+export const PARAMETROS_CONTRIBUCIONES = {
+  sindical_convenio_antes_que_sindicato: {
+    default: false, tipo: 'bool', controles: [CONTROL_ID],
+    label: 'El valor sindical se toma primero del convenio y después del sindicato',
+    ayuda: 'No (por defecto): el porcentaje o el fijo de un aporte sindical es el del sindicato del legajo y, si su sindicato no tiene uno vigente, el de su convenio. Sí: primero el del convenio. '
+      + 'A revisar: el orden por defecto se dedujo de una base y se decidió el 05/12/2026 sin confirmarlo con Guille.',
+    aRevisar: true,
+  },
+};
+const PARAM_PRECEDENCIA = 'sindical_convenio_antes_que_sindicato';
+
+// ── Qué necesita el control ─────────────────────────────────────────────────
+
+/** ¿La tabla vino y con sus columnas obligatorias? (Sin filas no hay nada que leer, pero vino.) */
+function tablaUsable(p, tabla) {
+  const filas = p.tablas?.[tabla];
+  if (!Array.isArray(filas)) return false;
+  return !filas.length || !columnasFaltantes(tabla, Object.keys(filas[0])).length;
+}
+const hayValoresMeta4 = (p) => tablaUsable(p, 'val_sociedad') || tablaUsable(p, 'val_empresa');
+const hayConvenios = (p) => tablaUsable(p, 'val_convenio') && tablaUsable(p, 'hist_convenios');
+const haySindicatos = (p) => tablaUsable(p, 'val_sindicato') && tablaUsable(p, 'hist_sindicato');
+
+/**
+ * Lo que `evaluarNecesidades` (meta4Paquete.js) lee para decir si el control
+ * puede correr. Obligatorio: el acumulado con pagos del mes y el catálogo de
+ * conceptos. Todo lo demás lo mejora sin frenarlo: cada `falta` es la misma
+ * condición con la que la cuenta decide qué parte no corre.
+ */
+export const NECESIDADES_CONTRIBUCIONES = {
+  [CONTROL_ID]: {
+    tablas: ['acumulado_largo', 'conceptos'], meses: 1, anclas: [],
+    opcionales: [
+      { tabla: 'val_sociedad', falta: p => !hayValoresMeta4(p),
+        sinElla: 'no compara la ART fija, la ART variable ni el seguro de vida obligatorio contra los valores cargados en Meta4 (faltan val_sociedad y val_empresa): sólo avisa los cambios de un mes al otro' },
+      { tabla: 'formulas_vigentes', falta: p => !tablaUsable(p, 'formulas_vigentes') || !p.tablas.formulas_vigentes.length,
+        sinElla: 'no tiene la fórmula de cada concepto: la ART variable se calcula sobre una base supuesta y los aportes sindicales no se recalculan' },
+      { tabla: 'val_convenio', falta: p => !hayConvenios(p),
+        sinElla: 'no recalcula los aportes y contribuciones sindicales contra los valores del convenio de cada legajo (faltan val_convenio o hist_convenios): pedir un paquete nuevo' },
+      { tabla: 'val_sindicato', falta: p => !haySindicatos(p),
+        sinElla: 'no usa los valores por sindicato (faltan val_sindicato o hist_sindicato): el valor sindical sale sólo del convenio del legajo' },
+      { tabla: 'hist_empresas', falta: p => !tablaUsable(p, 'hist_empresas') || !p.tablas.hist_empresas.length,
+        sinElla: 'no sabe de qué empresa es cada legajo: de los valores cargados en Meta4 usa sólo los de la sociedad' },
+      { tabla: 'acumulado_largo', falta: p => (p.mesesConPagos || []).length < 2,
+        sinElla: 'no tiene pagas del mes anterior: no puede ver los cambios de un mes al otro' },
+    ],
+    pide: [], archivos: [],
+  },
+};
+
+export const TITULOS_CONTRIBUCIONES = {
+  [CONTROL_ID]: 'Contribuciones: ART, seguro de vida y sindicales',
+};
+
+// ── Utilitarios ─────────────────────────────────────────────────────────────
+
+const txt = (v) => String(v ?? '').trim();
+const plural = (n, uno, muchos) => `${n} ${n === 1 ? uno : muchos}`;
+const porNumero = (a, b) => Number(a) - Number(b) || String(a).localeCompare(String(b));
+const porLegajo = (a, b) => String(a).localeCompare(String(b), 'es', { numeric: true });
+/** Un importe sin el residuo del float, con 6 decimales (la base guarda 4): es lo que se compara. */
+const exacto = (v) => Math.round(v * 1e6) / 1e6 || 0;
+/** Redondeo a centavos para mostrar. */
+const centavos = (v) => {
+  const s = v < 0 ? -1 : 1;
+  return (s * Math.round(Number((Math.abs(v) * 100).toPrecision(12)))) / 100 || 0;
+};
+/**
+ * Redondeo a centavos del importe esperado, como lo hace el script
+ * (`Decimal.quantize`): el medio centavo justo va al centavo par.
+ */
+export function aCentavosPar(v) {
+  const x = Number((Math.abs(v) * 100).toPrecision(15));
+  const piso = Math.floor(x);
+  const n = Math.abs(x - piso - 0.5) < 1e-6 ? (piso % 2 === 0 ? piso : piso + 1) : Math.round(x);
+  return ((v < 0 ? -1 : 1) * n) / 100 || 0;
+}
+const pesos = (v) => fmtNum(centavos(v));
+/** Un porcentaje o un valor de tabla sin ceros de más y con coma: 2,5. */
+const porc = (v) => String(exacto(v)).replace('.', ',');
+const mesMas = (period, k) => {
+  const [a, m] = period.split('-').map(Number);
+  const d = new Date(Date.UTC(a, m - 1 + k, 1));
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
+};
+const ultimoDia = (period) => {
+  const [a, m] = period.split('-').map(Number);
+  return `${period}-${String(new Date(Date.UTC(a, m, 0)).getUTCDate()).padStart(2, '0')}`;
+};
+/** Número de concepto como lo escribe el catálogo ('0622', '622.0' → '622'), o null si no es un número. */
+function idConcepto(v) {
+  const s = txt(v);
+  return /^-?\d+(\.\d+)?$/.test(s) ? String(Math.trunc(Number(s))) : null;
+}
+/** El primero de los máximos (como `max` de Python). */
+function maxPrimero(xs, clave) {
+  let mejor = null, k = null;
+  for (const x of xs) {
+    const kx = clave(x);
+    if (mejor === null || kx > k) { mejor = x; k = kx; }
+  }
+  return mejor;
+}
+/** El valor más repetido (el primero, si hay empate) y qué parte de los legajos lo tiene. */
+function moda(porLeg) {
+  if (!porLeg || !porLeg.size) return { valor: null, parte: 0 };
+  const cuenta = new Map();
+  for (const v of porLeg.values()) cuenta.set(v, (cuenta.get(v) || 0) + 1);
+  const [valor, n] = maxPrimero(cuenta.entries(), x => x[1]);
+  return { valor, parte: n / porLeg.size };
+}
+const agregar = (mapa, k, v) => { if (!mapa.has(k)) mapa.set(k, []); mapa.get(k).push(v); };
+const sumarSet = (mapa, k, v) => { if (!mapa.has(k)) mapa.set(k, new Set()); mapa.get(k).add(v); };
+
+// ── Las pagas del paquete, por concepto ─────────────────────────────────────
+
+/**
+ * Las pagas con pago desde dos meses antes del controlado, una por legajo,
+ * fecha de pago e imputación (si vino partida en dos tipos de pago, se suman),
+ * con el importe de cada concepto: el de su columna del acumulado más lo
+ * guardado por número de concepto. Es el `P` de la clase `Base` del script.
+ */
+function armarBase(p, period) {
+  const desde = mesMas(period, -2);
+  const colCache = new Map();
+  const colDe = (id) => {
+    if (!colCache.has(id)) colCache.set(id, p.colConcepto(id));
+    return colCache.get(id);
+  };
+  const idsDeCol = new Map();          // columna → [conceptos del catálogo que graban ahí]
+  for (const id of p.conceptos.keys()) {
+    if (!/^-?\d+$/.test(id)) continue;
+    const col = colDe(id);
+    if (col) agregar(idsDeCol, col, id);
+  }
+  const porClave = new Map();
+  const paga = (leg, pago, imputCruda) => {
+    const imput = imputCruda || pago;
+    const k = `${leg}|${pago}|${imput}`;
+    if (!porClave.has(k)) porClave.set(k, { leg, pago, imput, cols: new Map(), concs: new Map(), vals: null });
+    return porClave.get(k);
+  };
+  const meses = new Set([desde, mesMas(period, -1), period]);
+  for (const t of p.todasLasEntradas()) {
+    const mes = t.pago.slice(0, 7);
+    if (mes < desde) continue;
+    meses.add(mes);
+    const cols = paga(t.leg, t.pago, t.imput).cols;
+    for (const [c, v] of t.cols) cols.set(c, (cols.get(c) || 0) + v);
+  }
+  for (const mes of meses) {
+    for (const leg of p.legajosRc(mes)) {
+      for (const t of p.entradasRc(leg, mes)) {
+        const concs = paga(leg, t.pago, t.imput).concs;
+        for (const [c, v] of t.concs) concs.set(c, (concs.get(c) || 0) + v);
+      }
+    }
+  }
+  const pagas = [...porClave.values()];
+  /** Concepto → importe de la paga (todos los conceptos que la paga trae, también los que valen cero). */
+  const valores = (k) => {
+    if (!k.vals) {
+      k.vals = new Map();
+      for (const [col, v] of k.cols) for (const id of idsDeCol.get(col) || []) k.vals.set(id, exacto(v + (k.concs.get(id) || 0)));
+      for (const [id, v] of k.concs) if (!k.vals.has(id)) k.vals.set(id, exacto(v));
+    }
+    return k.vals;
+  };
+  /** Importe del concepto en la paga, o null si la paga no lo tiene. */
+  const val = (k, id) => { const v = valores(k).get(id); return v === undefined ? null : v; };
+  /**
+   * Suma de varios conceptos en la paga. Si dos graban en la misma columna, la
+   * columna se cuenta una sola vez (el acumulado se guarda sumado por columna).
+   */
+  const suma = (k, ids) => {
+    let s = 0;
+    const vistas = new Set();
+    for (const id of ids) {
+      const col = colDe(id);
+      if (col && k.cols.has(col) && !vistas.has(col)) { vistas.add(col); s += k.cols.get(col); }
+      s += k.concs.get(id) || 0;
+    }
+    return exacto(s);
+  };
+  const orden = (a, b) => porLegajo(a.leg, b.leg) || a.pago.localeCompare(b.pago) || a.imput.localeCompare(b.imput);
+  const pm = pagas.filter(k => k.pago.slice(0, 7) === period).sort(orden);
+  const nomRl = new Map();             // concepto presente en alguna paga del mes → nombre
+  const liquidadoEnMes = new Set();    // con importe distinto de cero en alguna paga del mes
+  for (const k of pm) {
+    for (const [id, v] of valores(k)) {
+      if (!nomRl.has(id)) nomRl.set(id, p.nombreConcepto(id).trim());
+      if (v) liquidadoEnMes.add(id);
+    }
+  }
+  return {
+    pagas, pm, val, suma, valores, nomRl, liquidadoEnMes, period,
+    fin: ultimoDia(period),
+    nombre: (id) => p.nombreConcepto(id).trim(),
+    /** ¿El concepto se guarda en el acumulado? (para saber si "no aparece" quiere decir "vale 0") */
+    conColumna: (id) => !!colDe(id) || p.conceptosRc.has(id),
+    liquidados: new Set(pm.map(k => k.leg)),
+    /** Base de una fórmula en la paga: la suma, con su signo, de los conceptos que dice la fórmula. */
+    baseFormula: (k, sumandos) => exacto(sumandos.reduce((s, [signo, cod]) => s + signo * (val(k, cod) || 0), 0)),
+  };
+}
+
+// ── Fórmulas vigentes ───────────────────────────────────────────────────────
+
+const BASE_RE = /^[ \t]*base[ \t]*=[ \t]*((?:[+-]?[ \t]*[#@]\d+[ \t]*)+)$/gim;
+const VALOR_CONCEPTO_RE = /^[ \t]*valor[ \t]*=[ \t]*(?:base[ \t]*\*[ \t]*[#@](\d+)|[#@](\d+)[ \t]*\*[ \t]*base)[ \t]*\/[ \t]*(\d+)[ \t]*$/gim;
+const VALOR_VARIABLE_RE = /^[ \t]*valor[ \t]*=[ \t]*(?:base[ \t]*\*[ \t]*([a-z_]\w*)|([a-z_]\w*)[ \t]*\*[ \t]*base)[ \t]*\/[ \t]*(\d+)[ \t]*$/gim;
+const VALOR_NUMERO_RE = /^[ \t]*valor[ \t]*=[ \t]*(?:base[ \t]*\*[ \t]*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)[ \t]*\*[ \t]*base)[ \t]*\/[ \t]*(\d+)[ \t]*$/gim;
+const VALOR_LINEA_RE = /^[ \t]*valor[ \t]*=/gim;
+const VALOR_FIJO_RE = /^[ \t]*valor[ \t]*=[ \t]*[#@](\d+)[ \t]*$/gim;
+const ACABA_DIRECTO_RE = /acaba[ \t]*\([ \t]*[#@](\d+)[ \t]*\*[ \t]*[#@](\d+)[ \t]*\/[ \t]*(\d+)[ \t]*\)/gi;
+const ACABA_SUMA_RE = /acaba[ \t]*\([ \t]*((?:[#@]\d+[ \t]*\+[ \t]*)+[#@]\d+)[ \t]*\)/gi;
+const VALOR_USA_RE = /valor[ \t]*=[ \t]*(?:base[ \t]*\*[ \t]*[#@](\d+)|[#@](\d+)[ \t]*\*[ \t]*base)[ \t]*\//gi;
+const todas = (re, texto) => [...texto.matchAll(re)];
+const num = (digitos) => String(Number(digitos));
+const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+/** Texto de la fórmula vigente de cada concepto, sin los comentarios ('…). */
+function textosDeFormulas(p) {
+  const out = new Map();
+  if (!tablaUsable(p, 'formulas_vigentes')) return out;
+  for (const r of p.tablas.formulas_vigentes) {
+    const id = idConcepto(r.ID_CONCEPTO);
+    if (id === null) continue;
+    out.set(id, `${out.get(id) || ''} ${String(r.LONG_INFO ?? '')}`);
+  }
+  for (const [id, t] of out) out.set(id, t.replace(/\r\n?/g, '\n').replace(/'[^\n]*/g, ' '));
+  return out;
+}
+
+/**
+ * Si en la fórmula la variable se asigna una sola vez y es un concepto pelado
+ * ("porc = @634"), devuelve ese concepto; si no, null.
+ */
+function conceptoDeVariable(texto, variable) {
+  if (['base', 'valor'].includes(variable.toLowerCase())) return null;
+  const asignaciones = todas(new RegExp(`(?<![\\w#@])${escRe(variable)}[ \\t]*=(?!=)[ \\t]*([^\\n]*)`, 'gi'), texto);
+  if (asignaciones.length !== 1) return null;
+  const m = asignaciones[0][1].trim().match(/^[#@](\d+)$/);
+  return m ? num(m[1]) : null;
+}
+
+const sumandosDe = (base) => todas(/([+-]?)[ \t]*[#@](\d+)/g, base).map(m => [m[1] === '-' ? -1 : 1, num(m[2])]);
+const baseTxt = (sumandos) => sumandos.map(([s, cod], n) => `${s < 0 ? '-' : n ? '+' : ''}${cod}`).join('');
+
+/** Lo que se puede leer de la forma de una fórmula, una vez por concepto. */
+function formaDeFormula(texto) {
+  const bases = todas(BASE_RE, texto).map(m => m[1]);
+  let valor = todas(VALOR_CONCEPTO_RE, texto).map(m => [num(m[1] || m[2]), Number(m[3])]);
+  const porVariable = todas(VALOR_VARIABLE_RE, texto).map(m => [conceptoDeVariable(texto, m[1] || m[2]), Number(m[3])]);
+  // El porcentaje pasado por una variable vale sólo si no hay una línea con el concepto directo.
+  if (!valor.length) valor = porVariable.filter(x => x[0] !== null);
+  const usados = new Set([...todas(VALOR_USA_RE, texto).map(m => num(m[1] || m[2])), ...porVariable.map(x => x[0]).filter(x => x !== null)]);
+  return {
+    bases, valor,
+    lineasValor: todas(VALOR_LINEA_RE, texto).length,
+    asignacionesValor: todas(/valor[ \t]*=(?!=)/gi, texto).length,
+    directo: todas(ACABA_DIRECTO_RE, texto).map(m => [num(m[1]), num(m[2]), Number(m[3])]),
+    fijo: todas(VALOR_FIJO_RE, texto).map(m => num(m[1])),
+    numero: todas(VALOR_NUMERO_RE, texto).map(m => [Number(m[1] || m[2]), Number(m[3])]),
+    suma: todas(ACABA_SUMA_RE, texto).map(m => m[1]),
+    lineaBaseOValor: /^[ \t]*(?:valor|base)[ \t]*=/im.test(texto),
+    /** Concepto que la fórmula multiplica por la base en su línea "valor = …", si es uno solo. */
+    valorQueUsa: usados.size === 1 ? [...usados][0] : null,
+  };
+}
+
+function armarFormulas(p) {
+  const textos = textosDeFormulas(p);
+  const formas = new Map([...textos].map(([id, t]) => [id, formaDeFormula(t)]));
+  /**
+   * Conceptos cuya fórmula es "base = suma de conceptos" y "valor = base *
+   * porcentaje / divisor", con el porcentaje en uno de los conceptos dados (el
+   * de la tabla). También el porcentaje pasado por una variable y la cuenta
+   * escrita directo en el acaba. Con `fijos`, además "valor = concepto de la
+   * tabla" (sumandos null, divisor 1). Una fórmula más compleja queda afuera:
+   * no se adivina su base.
+   */
+  const sobre = (porcentajes, fijos = false) => {
+    const out = new Map();
+    for (const [idc, f] of formas) {
+      if (!f.bases.length && !f.valor.length && !f.lineasValor && f.directo.length === 1 && f.directo[0][2]) {
+        const [c1, c2, divisor] = f.directo[0];
+        if (porcentajes.has(c1) !== porcentajes.has(c2)) {
+          out.set(idc, { sumandos: [[1, porcentajes.has(c1) ? c2 : c1]], pct: porcentajes.has(c1) ? c1 : c2, divisor });
+          continue;
+        }
+      }
+      if (fijos && !f.bases.length && !f.valor.length) {
+        if (f.fijo.length === 1 && porcentajes.has(f.fijo[0]) && f.lineasValor === 1) out.set(idc, { sumandos: null, pct: f.fijo[0], divisor: 1 });
+        continue;
+      }
+      if (f.bases.length !== 1 || f.valor.length !== 1 || !porcentajes.has(f.valor[0][0]) || !f.valor[0][1]) continue;
+      out.set(idc, { sumandos: sumandosDe(f.bases[0]), pct: f.valor[0][0], divisor: f.valor[0][1] });
+    }
+    return out;
+  };
+  /** Conceptos con el porcentaje escrito como número en la fórmula ("valor = 2 * base / 100"). */
+  const conNumero = () => {
+    const out = new Map();
+    for (const [idc, f] of formas) {
+      if (f.bases.length !== 1 || f.numero.length !== 1 || !f.numero[0][1] || f.asignacionesValor !== 1) continue;
+      out.set(idc, { sumandos: sumandosDe(f.bases[0]), pct: f.numero[0][0], divisor: f.numero[0][1] });
+    }
+    return out;
+  };
+  return { textos, formas, sobre, conNumero };
+}
+
+// ── Valores cargados en Meta4 ───────────────────────────────────────────────
+
+/**
+ * Filas de una tabla de valores de Meta4, por concepto: `{ nivel, id, desde,
+ * hasta, valor, nombre }`. Una fila con el concepto o el valor vacío o ilegible
+ * no se usa (no es un cero) y queda anotada en `ilegibles`.
+ */
+function leerValores(p, b, tabla, col, nivel, out, ilegibles) {
+  if (!tablaUsable(p, tabla)) return;
+  for (const r of p.tablas[tabla]) {
+    const i = idConcepto(r.ID_CONCEPTO);
+    const v = numPaquete(r.VALOR);
+    if (i === null || v === null) {
+      ilegibles.push({ concepto: txt(r.ID_CONCEPTO) || '?', id: txt(r[col]) || '?', dice: txt(r.VALOR), tabla });
+      continue;
+    }
+    agregar(out, i, { nivel, id: txt(r[col]), desde: fechaPaquete(r.FEC_INICIO), hasta: fechaPaquete(r.FEC_FIN), valor: exacto(v), nombre: txt(r.NOMBRE_LARGO) || b.nombre(i) });
+  }
+}
+
+/** legajo → [{ desde, hasta, id, sociedad }] de una historia por legajo (convenio o sindicato). */
+function leerHistoria(p, tabla, col) {
+  const out = new Map();
+  if (!tablaUsable(p, tabla)) return out;
+  for (const r of p.tablas[tabla]) {
+    agregar(out, p.keyFn(r.ID_EMPLEADO), { desde: fechaPaquete(r.FEC_INICIO), hasta: fechaPaquete(r.FEC_FIN), id: txt(r[col]), sociedad: txt(r.ID_SOCIEDAD) || null });
+  }
+  return out;
+}
+
+/**
+ * Empresa y sociedad del legajo a una fecha: la fila vigente de su historia de
+ * empresas, o la última que empezó si ninguna está vigente (la final que se
+ * paga después de la baja). Si la historia no trae la sociedad se usa la del
+ * acumulado del legajo.
+ */
+function empresaAFecha(p, leg, f) {
+  const hist = p.histEmp.get(leg) || [];
+  if (!hist.length) return { empresa: null, sociedad: p.sociedad.get(leg) || null };
+  const vig = hist.filter(x => (!x.inicio || x.inicio <= f) && (!x.fin || x.fin >= f));
+  const x = vig[0] || maxPrimero(hist, y => y.inicio || '');
+  return { empresa: x.empresa, sociedad: x.sociedad || p.sociedad.get(leg) || null };
+}
+
+/**
+ * Fila de la tabla que vale para la fecha: primero la de la empresa del legajo,
+ * después la de su sociedad (sin la sociedad del legajo, la que más filas tiene
+ * de ese concepto). Si ninguna fila está vigente a la fecha vale la que empieza
+ * en el mismo mes (hay tablas con filas de un solo día). Con `convenio` o
+ * `sindicato` se miran sólo las filas de ese convenio o de ese sindicato.
+ */
+function valorVigente(filas, { empresa = null, sociedad = null, convenio = null, sindicato = null }, f) {
+  let niveles;
+  if (sindicato !== null) niveles = [filas.filter(x => x.nivel === 'sindicato' && x.id === sindicato)];
+  else if (convenio !== null) niveles = [filas.filter(x => x.nivel === 'convenio' && x.id === convenio)];
+  else {
+    let soc = sociedad;
+    if (soc === null) {
+      const cuenta = new Map();
+      for (const x of filas) if (x.nivel === 'sociedad') cuenta.set(x.id, (cuenta.get(x.id) || 0) + 1);
+      soc = cuenta.size ? maxPrimero(cuenta.entries(), x => x[1])[0] : null;
+    }
+    niveles = [filas.filter(x => x.nivel === 'empresa' && x.id === empresa), filas.filter(x => x.nivel === 'sociedad' && x.id === soc)];
+  }
+  const enFecha = [
+    x => (!x.desde || x.desde <= f) && (!x.hasta || x.hasta >= f),
+    x => !!x.desde && x.desde.slice(0, 7) === f.slice(0, 7),
+  ];
+  for (const cumple of enFecha) {
+    for (const nivel of niveles) {
+      const vig = nivel.filter(cumple);
+      if (vig.length) return maxPrimero(vig, x => x.desde || '');
+    }
+  }
+  return null;
+}
+const estaVigente = (t, f) => (!t.desde || t.desde <= f) && (!t.hasta || t.hasta >= f);
+
+/**
+ * Convenio (o sindicato) del legajo a la fecha, y si está vigente. Si ninguno
+ * está vigente vale el último que empezó antes: es la baja que se paga después
+ * del egreso. Con dos vigentes, el que empezó último.
+ */
+function convenioAFecha(hist, f, sociedad) {
+  let hs = (hist || []).filter(x => !x.desde || x.desde <= f);
+  if (sociedad && hs.some(x => x.sociedad === sociedad)) hs = hs.filter(x => x.sociedad === sociedad);
+  const vig = hs.filter(x => !x.hasta || x.hasta >= f);
+  if (!vig.length && !hs.length) return { id: null, vigente: false };
+  return { id: maxPrimero(vig.length ? vig : hs, x => x.desde || '').id, vigente: vig.length > 0 };
+}
+
+const deTabla = (t) => `del ${t.nivel} ${t.id}`;
+const NIVEL_TXT = { empresa: 'empresa', sociedad: 'sociedad', convenio: 'convenio', sindicato: 'sindicato' };
+const origenTxt = (t) => `${NIVEL_TXT[t.nivel]} ${t.id}, desde ${t.desde || 'sin fecha'}`;
+
+// ── El control ──────────────────────────────────────────────────────────────
+
+/**
+ * 08: contribuciones. Devuelve una fila por hallazgo (no una por comparación:
+ * serían miles): con legajo, las que cuentan para el semáforo; sin legajo
+ * (`quien`), los cambios generales y lo que quedó sin comparar, que además van
+ * en `fueraDeLegajo` cuando hay que revisarlos.
+ *
+ * `partes` dice, por cada parte del control, si corrió, si no aplica al cliente
+ * (no lo liquida) o si no corrió (falta la tabla), con el motivo.
+ * `sinComparables: true` cuando ningún legajo se pudo comparar.
+ */
+export function calcularContribuciones(p, period, notasBase = []) {
+  const parametrosCliente = [];
+  const b = armarBase(p, period);
+  const pa = mesMas(period, -1);
+  const notas = [...notasBase];
+  const filas = [];
+  const fueraDeLegajo = [];
+  const claves = new Set();
+  const partes = [];
+  const parte = (id, nombre, estado, detalle) => partes.push({ parte: id, nombre, estado, detalle });
+
+  /**
+   * Un hallazgo. `tipo`: 'revisar' (cuenta), 'real' (cuenta, probablemente
+   * real) o 'explicado' (aviso: no cuenta). Sin legajo va con `quien`. Con
+   * `clave`, uno solo por clave.
+   */
+  const h = (leg, tipo, obs, extra = {}) => {
+    if (extra.clave) { if (claves.has(extra.clave)) return null; claves.add(extra.clave); }
+    const fila = {
+      legajo: leg ?? '', parte: extra.parte || '', concepto: extra.concepto || '', pago: extra.pago || '',
+      liquidado: extra.liquidado ?? null, esperado: extra.esperado ?? null,
+      diferencia: extra.diferencia === undefined || extra.diferencia === null ? null : centavos(extra.diferencia),
+      alerta: tipo !== 'explicado', sugerencia: tipo === 'revisar' ? (extra.sugerencia || null) : tipo, obs,
+      ...(leg === null || leg === undefined ? { quien: extra.quien || 'Todos los legajos' } : {}),
+      ...(tipo === 'explicado' ? { aviso: true } : {}),
+    };
+    filas.push(fila);
+    return fila;
+  };
+  const conNombre = (id) => `${b.nombre(id) || 'concepto sin nombre'} (${id})`;
+
+  // ── 1. Valor de cada porcentaje o fijo por legajo y mes de imputación: el de
+  //       la última paga del mes con valor.
+  const valMes = new Map();              // 'concepto|mes' → Map(legajo → valor)
+  const tipoDe = new Map();              // concepto → 'alicuota' | 'fijo' | null
+  const conPaga = new Set();             // legajos con pagas imputadas al mes
+  let hayMesAnterior = false;
+  for (const k of [...b.pagas].sort((x, y) => x.pago.localeCompare(y.pago) || x.imput.localeCompare(y.imput) || porLegajo(x.leg, y.leg))) {
+    const mes = k.imput.slice(0, 7);
+    if (mes !== period && mes !== pa) continue;
+    if (mes === period) conPaga.add(k.leg); else hayMesAnterior = true;
+    for (const [i, v] of b.valores(k)) {
+      if (!v) continue;
+      if (!tipoDe.has(i)) {
+        const n = b.nombre(i);
+        tipoDe.set(i, ALICUOTA_RE.test(n) && CONTRIB_RE.test(n) && !n.toLowerCase().includes('reduc') ? 'alicuota' : FIJO_RE.test(n) ? 'fijo' : null);
+      }
+      if (!tipoDe.get(i)) continue;
+      const kk = `${i}|${mes}`;
+      if (!valMes.has(kk)) valMes.set(kk, new Map());
+      valMes.get(kk).set(k.leg, v);
+    }
+  }
+  const usados = [...tipoDe].filter(([, t]) => t).map(([i]) => i).sort(porNumero);
+  if (!hayMesAnterior) notas.push(`El paquete no trae pagas imputadas a ${pa}: no se pueden ver los cambios de un mes al otro.`);
+  if (!usados.length) {
+    notas.push('La base no guarda porcentajes ni fijos de contribuciones reconocibles por el nombre (porcentajes de contribuciones, ART fija, seguro de vida obligatorio): el control no tuvo nada que comparar.');
+    notas.push('[FALTA: alícuotas de ART, seguro de vida y sindicatos por cliente (tablas)]');
+    return {
+      controlId: CONTROL_ID, period, filas: [], notas, parametrosCliente, partes, sinComparables: true,
+      fueraDeLegajo: ['no se reconoció por el nombre ningún porcentaje ni fijo de contribuciones: nada se pudo comparar'],
+      fichas: [{ label: 'Conceptos mirados', value: 0, sub: 'ninguno reconocible por el nombre', tone: 'warn' }],
+      conteos: { evaluados: 0, alertas: 0, mirados: 0, cambiosGenerales: 0, sinSeguroDeVida: 0, pagasSindical: 0, alertasSindical: 0 },
+    };
+  }
+
+  // ── Lo que hace falta de las tablas de Meta4 (`_tablas08`).
+  const tab = new Map();
+  const ilegiblesTab = [];
+  leerValores(p, b, 'val_empresa', 'ID_EMPRESA', 'empresa', tab, ilegiblesTab);
+  leerValores(p, b, 'val_sociedad', 'ID_SOCIEDAD', 'sociedad', tab, ilegiblesTab);
+  const buscar = (nombres, re) => [...nombres].filter(([, n]) => re.test(n)).map(([i]) => i);
+  const nomTab = new Map([...tab].map(([i, f]) => [i, f[0].nombre]));
+  const x = {
+    tFijo: buscar(nomTab, T_ART_FIJA_RE), tVar: buscar(nomTab, T_ART_VARIABLE_RE), tScvo: buscar(nomTab, T_SCVO_RE),
+    rFijo: buscar(b.nomRl, R_ART_FIJA_RE), rScvo: buscar(b.nomRl, SCVO_RE), rBase: buscar(b.nomRl, R_BASE_RE),
+    // Sin fórmula, la ART variable se reconoce por el nombre; la del SAC tiene otra base y no entra.
+    rVar: buscar(b.nomRl, R_ART_VARIABLE_RE).filter(i => !ALICUOTA_RE.test(b.nomRl.get(i)) && !/\bsac\b/i.test(b.nomRl.get(i))),
+  };
+  const empresaCache = new Map();
+  const empresaDe = (leg, f) => {
+    const k = `${leg}|${f}`;
+    if (!empresaCache.has(k)) empresaCache.set(k, empresaAFecha(p, leg, f));
+    return empresaCache.get(k);
+  };
+  const vigente = (tcods, leg, f) => valorVigente(tcods.flatMap(i => tab.get(i) || []), empresaDe(leg, f), f);
+  const conceptosTabla = (i) => (x.rFijo.includes(i) ? x.tFijo : x.rScvo.includes(i) ? x.tScvo : tab.has(i) ? [i] : []);
+
+  // ── 1 (sigue). Cambios de un mes al otro.
+  const scvo = usados.filter(i => SCVO_RE.test(b.nombre(i)));
+  const legajos = new Set();
+  let persistentes = [];
+  const resumenConc = [], noSonPorcentaje = [], noLiquidados = [];
+  let mirados = 0, cambiosGenerales = 0;
+  for (const i of usados) {
+    const act = valMes.get(`${i}|${period}`) || new Map(), ant = valMes.get(`${i}|${pa}`) || new Map();
+    const nom = conNombre(i);
+    const esPorcentaje = tipoDe.get(i) === 'alicuota';
+    const fmt = esPorcentaje ? (y => `${porc(y)} %`) : pesos;
+    const { valor: mAct, parte: sAct } = moda(act);
+    const { valor: mAnt, parte: sAnt } = moda(ant);
+    if (esPorcentaje && (mAct !== null ? mAct : mAnt) > 100) {
+      // No es un porcentaje (hay bases que guardan 1370 para 1,37 %): se controla por su fórmula contra la tabla.
+      noSonPorcentaje.push(`${nom}: ${porc(mAct !== null ? mAct : mAnt)}`);
+      continue;
+    }
+    if (!act.size) {
+      if ([...ant.keys()].some(l => conPaga.has(l))) noLiquidados.push(nom);
+      continue;
+    }
+    mirados++;
+    for (const l of act.keys()) legajos.add(l);
+    const base = { parte: 'Cambios', concepto: nom };
+    // 0. Fijo que el legajo tenía el mes anterior y este mes, con pagas imputadas al mes, no tiene. El seguro de
+    // vida de un legajo liquidado en el mes sale más abajo (punto 4) y no se repite acá.
+    if (!esPorcentaje) {
+      for (const l of [...ant.keys()].filter(y => !act.has(y)).sort(porLegajo)) {
+        if (!conPaga.has(l) || (scvo.includes(i) && b.liquidados.has(l))) continue;
+        legajos.add(l);
+        h(l, 'revisar', `${nom}: lo tenía el mes anterior (${fmt(ant.get(l))}) y este mes tiene pagas imputadas al mes sin el concepto.`, { ...base, esperado: centavos(ant.get(l)) });
+      }
+    }
+    resumenConc.push(`${b.nombre(i)} ${fmt(mAct)}`);
+    // 1. Cambio del valor general de un mes al otro.
+    const cambioGeneral = mAnt !== null && mAct !== mAnt && sAct >= MODA_MINIMA && sAnt >= MODA_MINIMA;
+    if (cambioGeneral) {
+      cambiosGenerales++;
+      const nCamb = [...act].filter(([l, v]) => ant.has(l) && ant.get(l) !== v).length;
+      const tcods = conceptosTabla(i);
+      const t = tcods.length ? vigente(tcods, [...act.keys()].sort().find(l => act.get(l) === mAct), b.fin) : null;
+      const comun = { ...base, quien: `Todos los legajos · ${nom}`, clave: `cambio-${i}` };
+      if (t !== null && Math.abs(exacto(t.valor - mAct)) <= TOL) {
+        h(null, 'explicado', `${nom} pasó de ${fmt(mAnt)} a ${fmt(mAct)} este mes (${plural(nCamb, 'legajo', 'legajos')}): es el valor vigente cargado en Meta4 para el mes (${origenTxt(t)}).`, comun);
+      } else {
+        h(null, 'revisar', `${nom} pasó de ${fmt(mAnt)} a ${fmt(mAct)} este mes (${plural(nCamb, 'legajo', 'legajos')})`
+          + `${t !== null ? `; lo cargado en Meta4 dice ${fmt(t.valor)} para el mes` : '; no hay valor cargado en Meta4 para comparar'}. Confirmar que es el valor vigente.`, comun);
+        fueraDeLegajo.push(`${nom} cambió para todos (de ${fmt(mAnt)} a ${fmt(mAct)}) y lo cargado en Meta4 no lo confirma`);
+      }
+    }
+    // 2. Por legajo: cambio respecto de su mes anterior (si hubo cambio general, sólo el que no es ese cambio), o
+    // alta con un valor distinto del resto.
+    for (const [l, v] of [...act].sort((y, z) => porLegajo(y[0], z[0]))) {
+      if (ant.has(l) && ant.get(l) !== v) {
+        if (cambioGeneral && ant.get(l) === mAnt && v === mAct) continue;
+        h(l, 'revisar', `${nom}: ${fmt(ant.get(l))} el mes anterior y ${fmt(v)} este mes${v !== mAct ? '' : ' (ahora igual que el resto)'}.`,
+          { ...base, liquidado: esPorcentaje ? null : centavos(v), esperado: esPorcentaje ? null : centavos(ant.get(l)) });
+      } else if (!ant.has(l) && mAct !== null && sAct >= MODA_MINIMA && v !== mAct && act.size > 1) {
+        h(l, 'revisar', `${nom}: entra este mes con ${fmt(v)} y el resto tiene ${fmt(mAct)}.`,
+          { ...base, liquidado: esPorcentaje ? null : centavos(v), esperado: esPorcentaje ? null : centavos(mAct) });
+      } else if (ant.has(l) && mAct !== null && sAct >= MODA_MINIMA && v !== mAct) {
+        persistentes.push({ leg: l, concepto: i, texto: `${l} ${b.nombre(i)}: ${fmt(v)}` });
+      }
+    }
+  }
+  parte('cambios', 'Cambios de un mes al otro', hayMesAnterior ? 'corrio' : 'no_corrio',
+    hayMesAnterior ? `${plural(mirados, 'concepto mirado', 'conceptos mirados')}` : `el paquete no trae pagas imputadas a ${pa}`);
+
+  // ── 2. Contra los valores cargados en Meta4.
+  const notasTabla = [];
+  const legsTabla = contraTablas({ p, b, x, tab, vigente, h, notasTabla, parte, fueraDeLegajo, conNombre });
+  for (const l of legsTabla) legajos.add(l);
+  if (ilegiblesTab.length) {
+    notasTabla.push(`${plural(ilegiblesTab.length, 'fila', 'filas')} de los valores cargados en Meta4 (val_empresa, val_sociedad) con el concepto o el valor vacío o ilegible no se ${ilegiblesTab.length === 1 ? 'usa' : 'usan'} (no se toman como cero): `
+      + `${ilegiblesTab.slice(0, MAX_ILEGIBLES).map(y => `concepto ${y.concepto}, ${y.tabla === 'val_empresa' ? 'empresa' : 'sociedad'} ${y.id} (dice "${y.dice}")`).join('; ')}${ilegiblesTab.length > MAX_ILEGIBLES ? ` y ${ilegiblesTab.length - MAX_ILEGIBLES} más` : ''}.`);
+  }
+
+  // ── 3. Sindical: lo liquidado contra el valor del convenio o del sindicato del legajo.
+  const antesSindical = filas.length;
+  const sind = sindical({ p, b, period, pa, empresaDe, h, parte, fueraDeLegajo, parametrosCliente, conNombre });
+  for (const l of sind.legs) legajos.add(l);
+  const filasSindical = filas.slice(antesSindical);
+  for (const f of filasSindical) f.sindical = true;
+  // Los que la parte sindical ya marcó (la paga guardó un valor distinto del de la tabla) no van en la lista de
+  // "no se marcan": van aparte, remitiendo a su alerta.
+  const persistentesMarcados = persistentes.filter(y => sind.marcados.has(`${y.leg}|${y.concepto}`)).map(y => y.texto);
+  persistentes = persistentes.filter(y => !sind.marcados.has(`${y.leg}|${y.concepto}`)).map(y => y.texto);
+
+  // ── 4. Seguro de vida obligatorio: legajo liquidado sin el concepto en el mes.
+  const sinScvo = [];
+  if (scvo.length) {
+    for (const l of [...b.liquidados].sort(porLegajo)) {
+      if (b.pm.some(k => k.leg === l && scvo.some(i => b.val(k, i)))) continue;
+      sinScvo.push(l);
+      h(l, 'real', `Sin seguro de vida obligatorio (${scvo.join(', ')}) en el mes.`, { parte: 'Seguro de vida', concepto: scvo.map(conNombre).join(', ') });
+    }
+    for (const l of b.liquidados) legajos.add(l);
+    parte('seguro_vida_falta', 'Seguro de vida obligatorio: quién no lo tiene', 'corrio', `${plural(b.liquidados.size, 'legajo liquidado', 'legajos liquidados')}, ${sinScvo.length} sin el concepto`);
+  } else {
+    parte('seguro_vida_falta', 'Seguro de vida obligatorio: quién no lo tiene', 'no_aplica', 'el cliente no liquida seguro de vida obligatorio (la base no tiene el concepto)');
+  }
+
+  // ── Notas, en el orden del script.
+  for (const n of notasTabla) notas.push(`Contra lo cargado en Meta4 · ${n}`);
+  for (const n of sind.notas) notas.push(`Sindical · ${n}`);
+  notas.push(`Valores del mes (el que tiene la mayoría): ${resumenConc.join('; ') || 'ninguno'}.`);
+  notas.push('Se reconocen por el nombre: porcentajes de contribuciones y aportes, ART fija y seguro de vida obligatorio. Avisa cuando el valor general cambia de un mes al otro, '
+    + `cuando un legajo cambia el suyo, cuando un legajo nuevo entra con uno distinto del que tiene al menos el ${Math.round(MODA_MINIMA * 100)} % de los legajos y cuando un legajo que tenía ART fija o seguro de vida el mes anterior no lo tiene en sus pagas de este mes.`);
+  if (noSonPorcentaje.length) notas.push(`No se toman como alícuota porque su valor más común pasa de 100 (no es un porcentaje): ${noSonPorcentaje.join('; ')}.`);
+  if (noLiquidados.length) notas.push(`Se liquidaron el mes anterior y este mes no los tiene ningún legajo (no se marcan uno por uno): ${noLiquidados.join('; ')}.`);
+  if (persistentes.length) {
+    notas.push(`Legajos que ya tenían un valor distinto del resto el mes anterior y lo mantienen (no se marcan): ${persistentes.slice(0, MAX_PERSISTENTES).join('; ')}`
+      + `${persistentes.length > MAX_PERSISTENTES ? ` y ${persistentes.length - MAX_PERSISTENTES} más` : ''}.`);
+  }
+  if (persistentesMarcados.length) {
+    notas.push('Legajos que ya tenían un valor distinto del resto el mes anterior y lo mantienen, y que SÍ tienen alerta en la parte sindical porque el concepto se liquidó con ese valor y no con el de la tabla '
+      + `(ver la alerta del legajo): ${persistentesMarcados.join('; ')}.`);
+  }
+  if (!scvo.length) notas.push('La base no tiene el concepto de seguro de vida obligatorio: no aplica.');
+
+  filas.sort((f, g) => (f.legajo === '') - (g.legajo === '') || porLegajo(f.legajo, g.legajo) || String(f.parte).localeCompare(String(g.parte)) || String(f.pago).localeCompare(String(g.pago)));
+  const conAlerta = new Set(filas.filter(f => f.alerta && f.legajo !== '').map(f => f.legajo));
+  // Un legajo con un hallazgo es un legajo mirado: la cuenta de "para revisar" nunca pasa la de evaluados.
+  for (const l of conAlerta) legajos.add(l);
+  const alertasSindical = filasSindical.filter(f => f.alerta).length;
+  const distintos = new Set(filas.filter(f => f.alerta && f.legajo !== '' && !f.sindical && !sinScvo.includes(f.legajo)).map(f => f.legajo)).size;
+  notas.unshift(`${plural(mirados, 'concepto de contribuciones mirado', 'conceptos de contribuciones mirados')} en ${plural(legajos.size, 'legajo', 'legajos')}; `
+    + `${plural(cambiosGenerales, 'cambio general', 'cambios generales')}, ${plural(distintos, 'legajo', 'legajos')} con alícuota o fijo distinto`
+    + `${scvo.length ? `; ${sinScvo.length} sin seguro de vida obligatorio` : ''}`
+    + `${sind.pagas || alertasSindical ? `; sindical: ${plural(sind.pagas, 'paga comparada', 'pagas comparadas')}, ${plural(alertasSindical, 'alerta', 'alertas')}` : ''}.`);
+  const sinComparables = legajos.size === 0;
+  if (sinComparables) fueraDeLegajo.push('ningún legajo se pudo comparar');
+  const estadoTxt = { corrio: 'corrió', con_menos: 'corrió con menos', no_aplica: 'no aplica', no_corrio: 'no corrió' };
+  notas.push(`Qué parte corrió: ${partes.map(y => `${y.nombre}: ${estadoTxt[y.estado]}${y.detalle ? ` (${y.detalle})` : ''}`).join('; ')}.`);
+  const noCorrieron = partes.filter(y => y.estado === 'no_corrio').length;
+  return {
+    controlId: CONTROL_ID, period, filas, notas, parametrosCliente, fueraDeLegajo, partes,
+    ...(sinComparables ? { sinComparables: true } : {}),
+    fichas: [
+      { label: 'Conceptos mirados', value: mirados, sub: `${plural(cambiosGenerales, 'cambio general', 'cambios generales')} de un mes al otro` },
+      { label: 'Sindical', value: sind.pagas, sub: `pagas comparadas; ${plural(alertasSindical, 'alerta', 'alertas')}` },
+      { label: 'Sin seguro de vida', value: scvo.length ? sinScvo.length : 'no aplica', sub: scvo.length ? 'legajos liquidados sin el concepto' : 'el cliente no lo liquida', tone: sinScvo.length ? 'warn' : undefined },
+      { label: 'Partes que no corrieron', value: noCorrieron, sub: noCorrieron ? 'falta una tabla: ver las notas' : 'de las que aplican al cliente', tone: noCorrieron ? 'warn' : undefined },
+    ],
+    conteos: { evaluados: legajos.size, alertas: conAlerta.size, mirados, cambiosGenerales, sinSeguroDeVida: sinScvo.length,
+      pagasSindical: sind.pagas, alertasSindical, distintos },
+  };
+}
+
+// ── 2. ART fija, ART variable y seguro de vida contra lo cargado en Meta4 ───
+
+function contraTablas({ p, b, x, tab, vigente, h, notasTabla: notas, parte, fueraDeLegajo, conNombre }) {
+  const legs = new Set();
+  const liquida = (ids) => ids.some(i => b.liquidadoEnMes.has(i));
+  if (!tab.size) {
+    notas.push('[FALTA: val_sociedad / val_empresa (valores cargados por sociedad y por empresa en Meta4); sin ellos no se compara contra lo cargado]');
+    const pendientes = [['art_fija', 'ART fija', x.rFijo], ['seguro_vida', 'Seguro de vida obligatorio', x.rScvo], ['art_variable', 'ART variable', x.rVar]];
+    for (const [id, nombre, rcods] of pendientes) {
+      if (liquida(rcods)) {
+        parte(id, nombre, 'no_corrio', 'el paquete no trae los valores cargados en Meta4 (val_sociedad, val_empresa)');
+        fueraDeLegajo.push(`${nombre}: se liquidó y no se pudo recalcular (el paquete no trae los valores cargados en Meta4)`);
+      } else parte(id, nombre, 'no_aplica', 'no se liquida en el mes');
+    }
+    return legs;
+  }
+  const sinValor = (n, nombre, id) => {
+    h(null, 'revisar', `${plural(n, 'paga', 'pagas')} de ${nombre} sin valor vigente cargado en Meta4 a su fecha: no se ${n === 1 ? 'comparó' : 'compararon'}.`,
+      { parte: 'Contra lo cargado', concepto: nombre, quien: `Sin comparar · ${nombre}`, clave: `sin-tabla-${id}` });
+    fueraDeLegajo.push(`${plural(n, 'paga', 'pagas')} de ${nombre} sin valor vigente cargado en Meta4 (sin comparar)`);
+  };
+
+  const fijo = (id, tcods, rcods, nombre) => {
+    if (!tcods.length || !liquida(rcods)) {
+      if (!liquida(rcods)) {
+        notas.push(`${nombre}: no se liquida en el mes (no aplica).`);
+        parte(id, nombre, 'no_aplica', 'no se liquida en el mes');
+      } else {
+        notas.push(`${nombre}: se liquida y no está en los valores cargados en Meta4: no se recalculó.`);
+        parte(id, nombre, 'no_corrio', 'no está en los valores cargados en Meta4');
+        fueraDeLegajo.push(`${nombre}: se liquidó y no se pudo recalcular (no está en los valores cargados en Meta4)`);
+      }
+      return;
+    }
+    let nOk = 0, sinTabla = 0, n = 0;
+    for (const k of b.pm) {
+      const v = b.suma(k, rcods);
+      if (!v) continue;
+      const t = vigente(tcods, k.leg, k.pago);
+      legs.add(k.leg);
+      if (t === null) { sinTabla++; continue; }
+      n++;
+      const dif = exacto(v - t.valor);
+      if (Math.abs(dif) > TOL) {
+        const veces = t.valor ? exacto(v / t.valor) : null;
+        h(k.leg, 'revisar', `${nombre}: liquidado ${pesos(v)} en la paga ${k.pago} y lo cargado en Meta4 (${origenTxt(t)}) dice ${pesos(t.valor)}`
+          + `${veces !== null && Number.isInteger(veces) && veces > 1 ? ` (${veces} veces el valor)` : ''}.`,
+        { parte: 'Contra lo cargado', concepto: nombre, pago: k.pago, liquidado: centavos(v), esperado: centavos(t.valor), diferencia: dif });
+      } else nOk++;
+    }
+    if (sinTabla) sinValor(sinTabla, `${nombre} (${tcods[0]})`, tcods[0]);
+    notas.push(`${nombre}: ${plural(nOk, 'paga igual', 'pagas iguales')} a lo cargado en Meta4${sinTabla ? `; ${plural(sinTabla, 'paga', 'pagas')} sin valor vigente a su fecha (no se comparan)` : ''}.`);
+    parte(id, nombre, 'corrio', `${plural(n, 'paga comparada', 'pagas comparadas')}`);
+  };
+  fijo('art_fija', x.tFijo, x.rFijo, 'ART fija');
+  fijo('seguro_vida', x.tScvo, x.rScvo, 'Seguro de vida obligatorio');
+
+  // ART variable, por la FÓRMULA de Meta4 de cada concepto liquidado: la base es la suma de conceptos que dice la
+  // fórmula y el porcentaje real es el de la tabla dividido por el divisor de la fórmula.
+  const F = armarFormulas(p);
+  const formulas = new Map([...F.sobre(new Set(x.tVar))].filter(([i]) => b.nomRl.has(i)).sort((y, z) => porNumero(y[0], z[0])));
+  let pagasFormula = 0;
+  for (const [i, { sumandos, pct, divisor }] of formulas) {
+    const nom = conNombre(i);
+    const base = baseTxt(sumandos);
+    const faltan = [...new Set(sumandos.map(([, cod]) => cod).filter(cod => !b.conColumna(cod)))].sort(porNumero);
+    if (faltan.length) {
+      notas.push(`${nom}: su fórmula usa la base ${base} y ${faltan.join(', ')} no está en el acumulado: no se controló.`);
+      if (b.liquidadoEnMes.has(i)) fueraDeLegajo.push(`${nom}: se liquidó y no se pudo recalcular (la base de su fórmula no está en el acumulado)`);
+      continue;
+    }
+    let n = 0, nOk = 0, sinTabla = 0;
+    const porcentajes = new Set();
+    for (const k of b.pm) {
+      const imp = b.val(k, i);
+      if (!imp) continue;                    // no liquidado en la paga: no se compara
+      legs.add(k.leg);
+      const t = vigente([pct], k.leg, k.pago);
+      if (t === null) { sinTabla++; continue; }
+      n++;
+      const real = exacto((t.valor * 100) / divisor);
+      porcentajes.add(real);
+      const bs = b.baseFormula(k, sumandos);
+      const esperado = aCentavosPar((bs * t.valor) / divisor);
+      const dif = exacto(imp - esperado);
+      if (Math.abs(dif) > TOL) {
+        h(k.leg, 'revisar', `${nom} de la paga ${k.pago}: liquidado ${pesos(imp)}; por su fórmula de Meta4 (base ${base} = ${pesos(bs)}, por el ${porc(real)} % cargado, ${NIVEL_TXT[t.nivel]} ${t.id}) daría ${pesos(esperado)} (diferencia ${pesos(dif)}).`,
+          { parte: 'Contra lo cargado', concepto: nom, pago: k.pago, liquidado: centavos(imp), esperado, diferencia: dif });
+      } else nOk++;
+    }
+    pagasFormula += n;
+    if (sinTabla) sinValor(sinTabla, nom, i);
+    notas.push(`${nom}: ${plural(n, 'paga', 'pagas')} contra su fórmula de Meta4 (base ${base}, por ${[...porcentajes].sort((y, z) => y - z).map(porc).join(' o ') || '?'} %: el valor cargado en ${pct} dividido ${divisor}); ${plural(nOk, 'igual', 'iguales')}.`);
+  }
+
+  // Sin fórmula (el paquete no trae formulas_vigentes, o la fórmula no es base por porcentaje): importe liquidado
+  // sobre la remuneración imponible, contra el porcentaje cargado. La escala cambia por cliente (hay bases que
+  // guardan 54 para 0,54 %): se toma la que explica la mayoría de las pagas y se informa. La base es SUPUESTA.
+  const rVar = x.rVar.filter(i => !formulas.has(i));
+  let supuesta = null;
+  if (x.tVar.length && rVar.length && x.rBase.length) {
+    const comparables = [];
+    for (const k of b.pm) {
+      const imp = b.suma(k, rVar), base = b.suma(k, x.rBase);
+      if (!imp || !base) continue;
+      const t = vigente(x.tVar, k.leg, k.pago);
+      if (t !== null) comparables.push({ k, imp, base, t });
+    }
+    const escalas = new Map();
+    for (const { imp, base, t } of comparables) {
+      for (const e of [1, 10, 100, 1000]) if (Math.abs(exacto((base * t.valor) / e / 100 - imp)) <= TOL_SUPUESTA) escalas.set(e, (escalas.get(e) || 0) + 1);
+    }
+    if (comparables.length && escalas.size) {
+      const [e, nEscala] = maxPrimero(escalas.entries(), y => y[1]);
+      for (const { k, imp, base, t } of comparables) {
+        legs.add(k.leg);
+        const esperado = aCentavosPar((base * t.valor) / e / 100);
+        const dif = exacto(imp - esperado);
+        if (Math.abs(dif) <= TOL_SUPUESTA) continue;
+        // Pista: un solo concepto de la paga que, sumado a la base supuesta, cierra la cuenta.
+        const cierran = [...b.valores(k)].filter(([c, w]) => w && !rVar.includes(c) && !x.rBase.includes(c)
+          && Math.abs(exacto(((base + w) * t.valor) / e / 100 - imp)) <= TOL_SUPUESTA).map(([c]) => c).sort(porNumero);
+        h(k.leg, 'revisar', `ART variable de la paga ${k.pago}: liquidado ${pesos(imp)}; con lo cargado en Meta4 (${NIVEL_TXT[t.nivel]} ${t.id}: ${porc(t.valor / e)} %) sobre la remuneración imponible ${pesos(base)} daría ${pesos(esperado)} (diferencia ${pesos(dif)}). `
+          + 'La base es supuesta: no está la fórmula del concepto.'
+          + `${cierran.length ? ` La diferencia se cierra si a la base se le suma ${cierran.map(conNombre).join(' o ')}: puede ser parte de la base de la ART de este cliente.` : ''}`,
+        { parte: 'Contra lo cargado', concepto: 'ART variable', pago: k.pago, liquidado: centavos(imp), esperado, diferencia: dif, sugerencia: cierran.length ? 'explicado' : null });
+      }
+      supuesta = { pagas: comparables.length, escala: e };
+      notas.push(`ART variable (${rVar.join(', ')}) sin fórmula de Meta4 en los datos: la base es SUPUESTA (remuneración imponible para contribuciones, ${x.rBase.join(', ')}) y la escala se deduce de las pagas `
+        + `(lo cargado guarda el porcentaje multiplicado por ${e}); ${plural(comparables.length, 'paga', 'pagas')}, ${plural(nEscala, 'igual', 'iguales')}. [FALTA: formulas_vigentes para controlar cada concepto contra su propia base]`);
+    } else if (comparables.length) {
+      notas.push('ART variable: ninguna paga se explica con el porcentaje cargado en Meta4 en ninguna escala; revisar la base de cálculo de la ART de este cliente.');
+      h(null, 'revisar', `ART variable: ninguna de las ${plural(comparables.length, 'paga', 'pagas')} se explica con el porcentaje cargado en Meta4 en ninguna escala. Revisar la base de cálculo de la ART de este cliente.`,
+        { parte: 'Contra lo cargado', concepto: 'ART variable', quien: 'Sin comparar · ART variable', clave: 'art-variable-sin-escala' });
+      fueraDeLegajo.push('ART variable: ninguna paga se explica con el porcentaje cargado en Meta4 (no se pudo recalcular)');
+      supuesta = { pagas: 0, escala: null };
+    }
+  } else if (!formulas.size) {
+    const falta = [['el porcentaje en los valores cargados en Meta4', x.tVar], ['el importe liquidado', rVar], ['la remuneración imponible', x.rBase]].filter(([, ok]) => !ok.length).map(([y]) => y);
+    notas.push(`ART variable: falta ${falta.join(', ')}.`);
+  }
+  const liquidaVariable = liquida([...formulas.keys(), ...x.rVar]);
+  if (formulas.size) parte('art_variable', 'ART variable', supuesta ? 'con_menos' : 'corrio', `${plural(pagasFormula, 'paga', 'pagas')} por la fórmula de cada concepto${supuesta ? '; otros conceptos, sobre una base supuesta' : ''}`);
+  else if (supuesta?.escala) parte('art_variable', 'ART variable', 'con_menos', `sin la fórmula del concepto: ${plural(supuesta.pagas, 'paga', 'pagas')} sobre una base supuesta`);
+  else if (!liquidaVariable) parte('art_variable', 'ART variable', 'no_aplica', 'no se liquida en el mes');
+  else {
+    parte('art_variable', 'ART variable', 'no_corrio', !x.tVar.length ? 'el porcentaje no está en los valores cargados en Meta4' : 'no se pudo armar la cuenta (falta la fórmula o la base)');
+    if (!supuesta) fueraDeLegajo.push(`ART variable: se liquidó y no se pudo recalcular (${!x.tVar.length ? 'el porcentaje no está en los valores cargados en Meta4' : 'falta la fórmula del concepto o la remuneración imponible'})`);
+  }
+  notas.push(FALTA_CONTRATO_ART);
+  return legs;
+}
+
+// ── 3. Sindical ─────────────────────────────────────────────────────────────
+
+function sindical({ p, b, period, pa, empresaDe, h, parte, fueraDeLegajo, parametrosCliente, conNombre }) {
+  const F = armarFormulas(p);
+  const nombrados = new Set();
+  const marcados = new Set();            // 'legajo|concepto del valor': la paga guardó un valor distinto del de la tabla
+  const sd = sindicatos({ p, b, empresaDe });
+
+  // De qué tabla sale primero el valor, por legajo (parámetro del cliente; por defecto, el sindicato).
+  const ordenDe = (leg) => {
+    let convenioPrimero = PARAMETROS_CONTRIBUCIONES[PARAM_PRECEDENCIA].default;
+    // Hasta que el parámetro esté en PARAM_DEFS, `usarParam` no lo conoce: vale el de por defecto.
+    try { convenioPrimero = p.usarParam(PARAM_PRECEDENCIA, parametrosCliente, leg, period) === true; } catch { /* parámetro todavía no registrado */ }
+    return convenioPrimero ? ['convenio', 'sindicato'] : ['sindicato', 'convenio'];
+  };
+
+  const t1 = sindicalTabla({ p, b, period, pa, empresaDe, h, F, sd, nombrados, marcados, ordenDe, fueraDeLegajo, conNombre });
+  const t2 = sindicalLiquidados({ p, b, h, F, sd, nombrados, marcados, conNombre });
+  // La aclaración de qué mira y qué no mira la comparación queda al final de todo.
+  const cierre = t1.cierre ? [t1.cierre] : [];
+  const notas = [...t1.notas, ...t2.notas, ...sd.notas(parametrosCliente), ...cierre];
+
+  // Estado de la parte: con conceptos sindicales liquidados y sin las tablas de convenio, no corrió.
+  const liquidaSindical = [...b.nomRl].some(([i, n]) => b.liquidadoEnMes.has(i) && SINDICAL_LIQ_RE.test(n) && !NO_SINDICAL_RE.test(n) && !NO_APORTE_RE.test(n));
+  const pagas = t1.pagas + t2.pagas;
+  if (!liquidaSindical && !pagas) parte('sindical', 'Aportes y contribuciones sindicales', 'no_aplica', 'no se liquidó ningún concepto sindical en el mes');
+  else if (!hayConvenios(p)) {
+    parte('sindical', 'Aportes y contribuciones sindicales', pagas ? 'con_menos' : 'no_corrio', 'el paquete no trae los valores por convenio (val_convenio, hist_convenios)');
+    fueraDeLegajo.push('los aportes sindicales liquidados no se recalcularon contra el convenio: el paquete no trae val_convenio o hist_convenios');
+  } else if (!F.textos.size) {
+    parte('sindical', 'Aportes y contribuciones sindicales', 'no_corrio', 'el paquete no trae las fórmulas vigentes (formulas_vigentes)');
+    fueraDeLegajo.push('los aportes sindicales liquidados no se recalcularon: el paquete no trae las fórmulas vigentes');
+  } else {
+    parte('sindical', 'Aportes y contribuciones sindicales', sd.hay ? 'corrio' : 'con_menos',
+      `${plural(pagas, 'paga comparada', 'pagas comparadas')}${sd.hay ? '' : '; sin los valores por sindicato (val_sindicato, hist_sindicato)'}`);
+  }
+  return { legs: new Set([...t1.legs, ...t2.legs]), notas, pagas, marcados };
+}
+
+/**
+ * Las tablas por sindicato (val_sindicato y hist_sindicato): los valores por
+ * sindicato y concepto, y el sindicato VIGENTE de cada legajo a la fecha de
+ * pago (uno ya cerrado no vale). Si falta alguna de las dos, nada se usa.
+ */
+function sindicatos({ p, b, empresaDe }) {
+  const hay = haySindicatos(p);
+  const ilegibles = [];
+  const val = new Map();
+  if (hay) leerValores(p, b, 'val_sindicato', 'ID_SINDICATO', 'sindicato', val, ilegibles);
+  const hist = hay ? leerHistoria(p, 'hist_sindicato', 'ID_SINDICATO') : new Map();
+  const cache = new Map();
+  const de = (k) => {
+    const kk = `${k.leg}|${k.pago}`;
+    if (!cache.has(kk)) {
+      const { id, vigente } = convenioAFecha(hist.get(k.leg), k.pago, empresaDe(k.leg, k.pago).sociedad);
+      cache.set(kk, id && vigente ? id : null);
+    }
+    return cache.get(kk);
+  };
+  const valor = (r, k) => {
+    const s = de(k);
+    return s ? valorVigente(val.get(r) || [], { sindicato: s }, k.pago) : null;
+  };
+  const notas = (parametrosCliente) => {
+    if (!hay) return ['El paquete no trae los valores por sindicato (val_sindicato, hist_sindicato): el valor sindical sale sólo del convenio del legajo. Pedir un paquete nuevo.'];
+    const porSd = new Map();
+    for (const k of b.pm) sumarSet(porSd, de(k), k.leg);
+    const con = new Set([...porSd].filter(([s]) => s !== null).flatMap(([, v]) => [...v]));
+    const sin = [...(porSd.get(null) || [])].filter(l => !con.has(l)).length;
+    const detalle = [...porSd].filter(([s]) => s !== null).sort((y, z) => String(y[0]).localeCompare(String(z[0]))).map(([s, v]) => `${s}: ${v.size}`).join('; ');
+    const alReves = (parametrosCliente || []).some(pc => pc.nombre === PARAM_PRECEDENCIA);
+    const out = [`Valores por sindicato: de ${plural(new Set(b.pm.map(k => k.leg)).size, 'legajo', 'legajos')} con pago en el mes, ${con.size} con sindicato vigente a la fecha de pago${con.size ? ` (${detalle})` : ''} y ${sin} sin sindicato vigente. `
+      + (alReves
+        ? 'El valor de un concepto sindical se toma primero del convenio del legajo y, si ahí no hay un valor vigente, de su sindicato (específico del cliente).'
+        : 'El valor de un concepto sindical se toma primero del sindicato del legajo y, si ahí no hay un valor vigente, de su convenio (criterio decidido el 05/12/2026 sin Guille, a revisar; se cambia por cliente con el parámetro).')
+      + ' Ojo: un legajo cargado en un sindicato "sin sindicato" (por ejemplo el 0) que tiene el porcentaje en cero puede dar una diferencia que no es tal.'];
+    if (ilegibles.length) {
+      out.push(`${plural(ilegibles.length, 'fila', 'filas')} de los valores por sindicato con el concepto o el valor vacío o ilegible (no se usan): `
+        + `${ilegibles.slice(0, MAX_ILEGIBLES).map(y => `concepto ${y.concepto}, sindicato ${y.id} (dice "${y.dice}")`).join('; ')}${ilegibles.length > MAX_ILEGIBLES ? ` y ${ilegibles.length - MAX_ILEGIBLES} más` : ''}.`);
+    }
+    return out;
+  };
+  return { hay, val, de, valor, notas };
+}
+
+/**
+ * Primera pasada: desde la tabla de valores por convenio. Cada valor sindical
+ * de la tabla → los conceptos liquidados que lo usan en su fórmula → cada paga
+ * recalculada con el valor del sindicato o del convenio del legajo.
+ */
+function sindicalTabla({ p, b, period, pa, empresaDe, h, F, sd, nombrados, marcados, ordenDe, fueraDeLegajo, conNombre }) {
+  const legs = new Set();
+  if (!hayConvenios(p)) {
+    return { legs, pagas: 0, cierre: null,
+      notas: ['El paquete no trae los valores por convenio (val_convenio, hist_convenios): pedir un paquete nuevo. Los porcentajes sindicales se controlan sólo por cambios.'] };
+  }
+  const ilegibles = [];
+  const val = new Map();
+  leerValores(p, b, 'val_convenio', 'ID_CONVENIO', 'convenio', val, ilegibles);
+  const sind = new Map([...val].filter(([, f]) => SINDICAL_RE.test(f[0].nombre) && !NO_SINDICAL_RE.test(f[0].nombre)));
+  const hist = leerHistoria(p, 'hist_convenios', 'ID_CONVENIO');
+  const pm = b.pm;
+  // Convenio de cada paga del mes y de las imputadas al mes y al anterior (para ver cambios de un mes al otro).
+  const enJuego = new Set([...pm, ...b.pagas.filter(k => [period, pa].includes(k.imput.slice(0, 7)))]);
+  const convPaga = new Map();
+  const cerrado = new Set();
+  for (const k of enJuego) {
+    const { id, vigente } = convenioAFecha(hist.get(k.leg), k.pago, empresaDe(k.leg, k.pago).sociedad);
+    convPaga.set(k, id);
+    if (id !== null && !vigente && k.pago.slice(0, 7) === period) cerrado.add(k.leg);
+  }
+  const legsConv = new Map();            // convenio → legajos con pago en el mes
+  for (const k of pm) sumarSet(legsConv, convPaga.get(k), k.leg);
+  const conSind = new Set([...sind.values()].flatMap(f => f.map(y => y.id)));   // convenios con algún valor sindical
+
+  /** Fila de la tabla que da el valor del concepto r para la paga: la del sindicato vigente del legajo o la de su convenio, en el orden del cliente. */
+  const valorDe = (r, k) => {
+    for (const nivel of sd.hay ? ordenDe(k.leg) : ['convenio']) {
+      const cv = convPaga.get(k);
+      const t = nivel === 'sindicato' ? sd.valor(r, k) : (cv !== null && cv !== undefined ? valorVigente(sind.get(r), { convenio: cv }, k.pago) : null);
+      if (t !== null) return t;
+    }
+    return null;
+  };
+
+  const notas = [];
+  const sinUso = [];
+  if (ilegibles.length) {
+    notas.push(`${plural(ilegibles.length, 'fila', 'filas')} de los valores por convenio con el concepto o el valor vacío o ilegible (no se usan): `
+      + `${ilegibles.slice(0, MAX_ILEGIBLES).map(y => `concepto ${y.concepto}, convenio ${y.id} (dice "${y.dice}")`).join('; ')}${ilegibles.length > MAX_ILEGIBLES ? ` y ${ilegibles.length - MAX_ILEGIBLES} más` : ''}.`);
+  }
+  if (cerrado.size) notas.push(`${plural(cerrado.size, 'legajo', 'legajos')} con pago en el mes posterior al cierre de su convenio (bajas): se toma el último convenio que tuvieron.`);
+  if (legsConv.has(null)) notas.push(`${plural(legsConv.get(null).size, 'legajo', 'legajos')} con pago en el mes no ${legsConv.get(null).size === 1 ? 'tiene' : 'tienen'} convenio vigente a la fecha de pago.`);
+  for (const cv of [...legsConv.keys()].filter(y => y !== null && !conSind.has(y)).sort()) {
+    notas.push(`Convenio ${cv} (${plural(legsConv.get(cv).size, 'legajo', 'legajos')} con pago en el mes): no tiene valores sindicales en la tabla de convenios.`);
+  }
+  if (!sind.size) {
+    notas.push('La tabla de convenios no tiene conceptos sindicales (se reconocen por el nombre).');
+    return { legs, notas, pagas: 0, cierre: null };
+  }
+  if (!F.textos.size) {
+    notas.push('[FALTA: formulas_vigentes; sin la fórmula de cada concepto no se sabe cuál liquida cada valor de la tabla de convenios]');
+    return { legs, notas, pagas: 0, cierre: null };
+  }
+  let nTotal = 0;
+  const sinConv = new Set();
+  const sinSind = new Map();             // convenio sin valores sindicales → pagas que no se compararon
+  for (const r of [...sind.keys()].sort(porNumero)) {
+    const nomR = `${sind.get(r)[0].nombre} (${r})`;
+    // Conceptos liquidados en el mes cuya fórmula usa el valor de la tabla (#r o @r).
+    const usaR = new RegExp(`[#@]${r}(?!\\d)`);
+    const usan = [...F.textos].filter(([i, t]) => i !== r && usaR.test(t) && b.liquidadoEnMes.has(i)).map(([i]) => i).sort(porNumero);
+    if (!usan.length) { sinUso.push(nomR); continue; }
+    const formulas = new Map([...F.sobre(new Set([r]), true)].filter(([i]) => usan.includes(i)).sort((y, z) => porNumero(y[0], z[0])));
+    for (const i of usan) nombrados.add(i);
+    const otros = usan.filter(i => !formulas.has(i));
+    if (otros.length) {
+      notas.push(`${nomR}: lo usan en su fórmula ${otros.map(conNombre).join(', ')}, pero la fórmula tiene condiciones o cuentas que no son "base por valor dividido divisor" ni "valor fijo": no se recalcularon.`);
+    }
+    // Aviso parcial (Guille 04/12, cuota solidaria): si la fórmula dice "si #r = 1 entonces valor = 0" (r es un
+    // indicador de excepción), el concepto no se recalcula, pero liquidarlo con la excepción vigente es un hallazgo.
+    const excepcion = new RegExp(`si[ \\t]+[#@]${r}[ \\t]*=[ \\t]*1[ \\t]+entonces[ \\t]+valor[ \\t]*=[ \\t]*0(?![\\d.,])`, 'i');
+    for (const i of otros) {
+      if (!excepcion.test(F.textos.get(i))) continue;
+      let nExc = 0;
+      for (const k of pm) {
+        const imp = b.val(k, i);
+        if (!imp) continue;
+        const t = valorDe(r, k);
+        if (t === null || t.valor !== 1 || !estaVigente(t, k.pago)) continue;
+        nExc++;
+        h(k.leg, 'revisar', `${conNombre(i)} de la paga ${k.pago}: liquidado ${pesos(imp)} con la excepción ${nomR} vigente en el ${NIVEL_TXT[t.nivel]} ${t.id} del legajo (valores ${t.nivel === 'convenio' ? 'por convenio' : 'por sindicato'} de Meta4, desde ${t.desde || 'sin fecha'}): por su fórmula no correspondía.`,
+          { parte: 'Sindical', concepto: conNombre(i), pago: k.pago, liquidado: centavos(imp), esperado: 0, diferencia: imp });
+        legs.add(k.leg);
+      }
+      notas.push(`${conNombre(i)}: con la excepción ${nomR} vigente en el convenio del legajo no se liquida; ${plural(nExc, 'paga del mes liquidada', 'pagas del mes liquidadas')} con la excepción vigente (el importe no se recalcula).`);
+    }
+    for (const [i, { sumandos, divisor }] of formulas) {
+      const nom = conNombre(i);
+      const base = sumandos ? baseTxt(sumandos) : '';
+      const faltan = [...new Set((sumandos || []).map(([, cod]) => cod).filter(cod => !b.conColumna(cod)))].sort(porNumero);
+      if (faltan.length) {
+        notas.push(`${nom}: su fórmula usa la base ${base} y ${faltan.join(', ')} no está en el acumulado: no se controló.`);
+        continue;
+      }
+      let n = 0, nOk = 0;
+      const sinValor = new Map();        // 'legajo|convenio' → importes sin valor en la tabla
+      const usadosTabla = new Map();     // convenio (o "sindicato X") → valores usados
+      for (const k of pm) {
+        const imp = b.val(k, i);
+        if (!imp) continue;                  // no liquidado en la paga: no se compara
+        const cv = convPaga.get(k);
+        const t = valorDe(r, k);
+        if (t === null) {
+          if (cv === null) { sinConv.add(k); continue; }
+          if (!conSind.has(cv)) { sumarSet(sinSind, cv, k); continue; }
+          legs.add(k.leg);
+          agregar(sinValor, `${k.leg}|${cv}`, imp);
+          continue;
+        }
+        legs.add(k.leg);
+        n++;
+        sumarSet(usadosTabla, t.nivel === 'convenio' ? cv : `sindicato ${t.id}`, t.valor);
+        const bs = sumandos ? b.baseFormula(k, sumandos) : null;
+        const esperado = sumandos ? aCentavosPar((bs * t.valor) / divisor) : aCentavosPar(t.valor);
+        const cuenta = sumandos
+          ? `base ${base} = ${pesos(bs)}, por ${porc(t.valor)} de la tabla ${deTabla(t)} (desde ${t.desde || 'sin fecha'}), dividido ${divisor}`
+          : `el valor fijo de la tabla ${deTabla(t)}, desde ${t.desde || 'sin fecha'}`;
+        const dif = exacto(imp - esperado);
+        if (Math.abs(dif) <= TOL) { nOk++; continue; }
+        const guardado = b.val(k, r);
+        const distinto = !!guardado && guardado !== t.valor;
+        if (distinto) marcados.add(`${k.leg}|${r}`);
+        const extra = { parte: 'Sindical', concepto: nom, pago: k.pago, liquidado: centavos(imp), esperado, diferencia: dif };
+        const conGuardado = distinto && sumandos ? aCentavosPar((bs * guardado) / divisor) : null;
+        if (conGuardado !== null && Math.abs(exacto(imp - conGuardado)) <= TOL) {
+          // La paga guardó otro valor y el importe cierra exacto con ese: no se afirma que "daría" otra cosa.
+          const pista = !sd.hay ? 'El valor guardado puede venir de los valores por sindicato, que el paquete no trae: confirmar cuál corresponde.'
+            : t.nivel === 'sindicato' ? 'Confirmar cuál corresponde.'
+              : sd.valor(r, k) !== null ? `Por el parámetro del cliente se tomó el valor del convenio y no el del sindicato ${sd.de(k)} del legajo, que dice ${porc(sd.valor(r, k).valor)}: confirmar cuál corresponde.`
+              : sd.de(k) === null ? 'El legajo no tiene sindicato vigente a la fecha de pago, así que se tomó el valor del convenio: confirmar cuál corresponde.'
+                : `El sindicato ${sd.de(k)} del legajo no tiene valor vigente de ese concepto, así que se tomó el del convenio: confirmar cuál corresponde.`;
+          h(k.leg, 'revisar', `${nom} de la paga ${k.pago}: liquidado ${pesos(imp)} con ${nomR} = ${porc(guardado)} guardado en la paga (base ${base} = ${pesos(bs)}, dividido ${divisor}: cierra exacto); `
+            + `la tabla ${deTabla(t)} dice ${porc(t.valor)} (desde ${t.desde || 'sin fecha'}), y con ese valor serían ${pesos(esperado)} (diferencia ${pesos(dif)}). ${pista}`, extra);
+          continue;
+        }
+        h(k.leg, 'revisar', `${nom} de la paga ${k.pago}: liquidado ${pesos(imp)}; por su fórmula de Meta4 con ${nomR} (${cuenta}) daría ${pesos(esperado)} (diferencia ${pesos(dif)}).`
+          + `${distinto ? ` La liquidación guardó ${porc(guardado)} en el concepto ${r} para esta paga.` : ''}`, extra);
+      }
+      for (const [kk, imps] of [...sinValor].sort((y, z) => porLegajo(y[0], z[0]))) {
+        const corte = kk.lastIndexOf('|');
+        const total = exacto(imps.reduce((s, y) => s + y, 0));
+        h(kk.slice(0, corte), 'revisar', `${nom}: liquidado ${pesos(total)} en ${plural(imps.length, 'paga', 'pagas')} del mes y el convenio ${kk.slice(corte + 1)} del legajo no tiene valor de ${nomR} en la tabla de convenios de Meta4 a la fecha de pago`
+          + `${sd.hay ? ' (tampoco su sindicato en los valores por sindicato)' : ''}.`, { parte: 'Sindical', concepto: nom, liquidado: centavos(total), diferencia: total });
+      }
+      nTotal += n;
+      const detalleUsados = [...usadosTabla].sort((y, z) => String(y[0]).localeCompare(String(z[0]))).map(([cv, vs]) => `${cv}: ${[...vs].sort((y, z) => y - z).map(porc).join(' o ')}`).join('; ') || '?';
+      notas.push(`${nom}: ${plural(n, 'paga', 'pagas')} contra su fórmula de Meta4 (${sumandos ? `base ${base}, dividido ${divisor}` : 'valor fijo'}) y el valor de ${nomR} del `
+        + `${[...usadosTabla.keys()].some(y => String(y).startsWith('sindicato ')) ? 'sindicato o del convenio' : 'convenio'} del legajo (${detalleUsados}); ${plural(nOk, 'igual', 'iguales')}`
+        + `${sinValor.size ? `; ${plural(sinValor.size, 'legajo', 'legajos')} con el concepto liquidado y sin valor en la tabla para su convenio` : ''}.`);
+
+      // Cambio del valor de un mes al otro en un convenio, visto en lo LIQUIDADO (el valor que la liquidación guardó
+      // en el concepto de la tabla, o el importe si la fórmula es un valor fijo) y confirmado o no por la tabla.
+      if (sumandos && !b.conColumna(r)) continue;
+      const vals = new Map();            // 'convenio|mes' → Map(legajo → valor)
+      const convenios = new Set();
+      for (const k of [...convPaga.keys()].sort((y, z) => y.pago.localeCompare(z.pago) || y.imput.localeCompare(z.imput) || porLegajo(y.leg, z.leg))) {
+        const mes = k.imput.slice(0, 7), cv = convPaga.get(k);
+        if (![period, pa].includes(mes) || !b.val(k, i) || !conSind.has(cv)) continue;
+        const v = sumandos ? b.val(k, r) : b.val(k, i);
+        if (!v) continue;
+        const kk = `${cv}|${mes}`;
+        if (!vals.has(kk)) vals.set(kk, new Map());
+        vals.get(kk).set(k.leg, v);
+        convenios.add(cv);
+      }
+      for (const cv of [...convenios].sort()) {
+        const act = vals.get(`${cv}|${period}`), ant = vals.get(`${cv}|${pa}`);
+        if (!act?.size || !ant?.size) continue;
+        const { valor: mAct, parte: sAct } = moda(act);
+        const { valor: mAnt, parte: sAnt } = moda(ant);
+        if (mAct === mAnt || sAct < MODA_MINIMA || sAnt < MODA_MINIMA) continue;
+        const fmt = sumandos ? porc : pesos;
+        const nCamb = [...act].filter(([l, v]) => ant.has(l) && ant.get(l) !== v).length;
+        const t = valorVigente(sind.get(r), { convenio: cv }, b.fin);
+        const comun = { parte: 'Sindical', concepto: nomR, quien: `Convenio ${cv} · ${nomR}`, clave: `cambio-${r}-${cv}` };
+        if (t !== null && Math.abs(exacto(t.valor - mAct)) <= TOL) {
+          h(null, 'explicado', `${nomR} del convenio ${cv} pasó de ${fmt(mAnt)} a ${fmt(mAct)} este mes (${plural(nCamb, 'legajo', 'legajos')}, visto en ${nom}): es el valor vigente en la tabla de convenios de Meta4 para el mes (desde ${t.desde || 'sin fecha'}).`, comun);
+        } else if (h(null, 'revisar', `${nomR} del convenio ${cv} pasó de ${fmt(mAnt)} a ${fmt(mAct)} este mes (${plural(nCamb, 'legajo', 'legajos')}, visto en ${nom})`
+          + `${t !== null ? `; la tabla de convenios de Meta4 dice ${fmt(t.valor)} para el mes` : '; el convenio no tiene valor vigente en la tabla'}. Confirmar que es el valor vigente.`, comun)) {
+          fueraDeLegajo.push(`${nomR} del convenio ${cv} cambió para todos y la tabla de convenios no lo confirma`);
+        }
+      }
+    }
+  }
+  if (sinUso.length) notas.push(`Valores sindicales de la tabla que ningún concepto liquidado en el mes usa en su fórmula: ${sinUso.join('; ')}.`);
+  if (sinConv.size) {
+    const nLegs = new Set([...sinConv].map(k => k.leg)).size;
+    h(null, 'revisar', `${plural(sinConv.size, 'paga', 'pagas')} con conceptos sindicales liquidados de ${plural(nLegs, 'legajo', 'legajos')} sin convenio vigente a la fecha de pago: no se compararon.`,
+      { parte: 'Sindical', quien: 'Sin comparar · legajos sin convenio', clave: 'sin-convenio' });
+    fueraDeLegajo.push(`${plural(sinConv.size, 'paga', 'pagas')} con conceptos sindicales de ${plural(nLegs, 'legajo', 'legajos')} sin convenio vigente (sin comparar)`);
+  }
+  for (const [cv, ks] of [...sinSind].sort((y, z) => String(y[0]).localeCompare(String(z[0])))) {
+    notas.push(`Convenio ${cv}: ${plural(ks.size, 'paga', 'pagas')} de ${plural(new Set([...ks].map(k => k.leg)).size, 'legajo', 'legajos')} con conceptos sindicales liquidados que no se compararon (el convenio no tiene valores sindicales en la tabla).`);
+  }
+  const cierre = 'Compara lo liquidado contra la tabla de convenios de Meta4: NO valida que la tabla tenga el valor del convenio colectivo, ni si al legajo le correspondía el concepto '
+    + '(la afiliación no se evalúa: sólo se miran las pagas donde el concepto se liquidó).';
+  return { legs, notas, pagas: nTotal, cierre };
+}
+
+/**
+ * Segunda pasada, desde lo liquidado: conceptos con nombre sindical liquidados
+ * en el mes que la primera no nombró. Si la fórmula tiene el porcentaje escrito
+ * como número se recalcula; si el valor que usa está sólo en los valores por
+ * sindicato, se recalcula con el del sindicato del legajo; si no, va una línea
+ * a la nota con por qué no se comparó.
+ */
+function sindicalLiquidados({ p, b, h, F, sd, nombrados, marcados, conNombre }) {
+  const pm = b.pm;
+  const conNumero = F.conNumero();
+  const enTabla = new Map();
+  if (tablaUsable(p, 'val_convenio')) leerValores(p, b, 'val_convenio', 'ID_CONVENIO', 'convenio', enTabla, []);
+  const notas = [], legs = new Set();
+  const noAporte = [], sueltos = [], repartos = [];
+  let nTotal = 0;
+  for (const [i, nombre] of [...b.nomRl].sort((y, z) => porNumero(y[0], z[0]))) {
+    if (!SINDICAL_LIQ_RE.test(nombre) || NO_SINDICAL_RE.test(nombre)) continue;
+    const ks = pm.filter(k => b.val(k, i));
+    if (!ks.length) continue;
+    const nom = `${nombre} (${i})`;
+    if (NO_APORTE_RE.test(nombre)) { noAporte.push(nom); continue; }
+    if (nombrados.has(i)) continue;
+    const total = exacto(ks.reduce((s, k) => s + b.val(k, i), 0));
+    const cuanto = `${plural(ks.length, 'paga', 'pagas')} de ${plural(new Set(ks.map(k => k.leg)).size, 'legajo', 'legajos')}, ${pesos(total)} en el mes`;
+    const texto = F.textos.get(i) || '';
+    const forma = F.formas.get(i);
+    if (!F.textos.size) { sueltos.push(`${nom}: ${cuanto}; no se comparó: [FALTA: formulas_vigentes, la fórmula del concepto].`); continue; }
+    if (!texto.trim()) { sueltos.push(`${nom}: ${cuanto}; no se comparó: el concepto no tiene fórmula vigente en el paquete.`); continue; }
+    if (conNumero.has(i)) {
+      const { sumandos, pct, divisor } = conNumero.get(i);
+      const base = baseTxt(sumandos);
+      const faltan = [...new Set(sumandos.map(([, cod]) => cod).filter(cod => !b.conColumna(cod)))].sort(porNumero);
+      if (faltan.length) {
+        sueltos.push(`${nom}: ${cuanto}; no se comparó: su fórmula tiene el % escrito (${porc(pct)}) sobre la base ${base}, y ${faltan.join(', ')} no está en el acumulado.`);
+        continue;
+      }
+      let nOk = 0;
+      for (const k of ks) {
+        const imp = b.val(k, i);
+        legs.add(k.leg);
+        const bs = b.baseFormula(k, sumandos);
+        const esperado = aCentavosPar((bs * pct) / divisor);
+        const dif = exacto(imp - esperado);
+        if (Math.abs(dif) > TOL) {
+          h(k.leg, 'revisar', `${nom} de la paga ${k.pago}: liquidado ${pesos(imp)}; por su fórmula de Meta4, que tiene el % escrito (base ${base} = ${pesos(bs)}, por ${porc(pct)}, dividido ${divisor}), daría ${pesos(esperado)} (diferencia ${pesos(dif)}).`,
+            { parte: 'Sindical', concepto: nom, pago: k.pago, liquidado: centavos(imp), esperado, diferencia: dif });
+        } else nOk++;
+      }
+      nTotal += ks.length;
+      notas.push(`${nom}: ${plural(ks.length, 'paga', 'pagas')} contra su fórmula de Meta4, que tiene el % escrito (base ${base}, por ${porc(pct)}, dividido ${divisor}; no hay tabla contra la que mirar ese ${porc(pct)}); ${plural(nOk, 'igual', 'iguales')}.`);
+      continue;
+    }
+    const partesSuma = new Set(forma.suma.flatMap(z => todas(/[#@](\d+)/g, z).map(m => num(m[1]))));
+    if (forma.suma.length && !forma.lineaBaseOValor && [...partesSuma].some(y => SINDICAL_LIQ_RE.test(b.nombre(y)) && !NO_APORTE_RE.test(b.nombre(y)))) {
+      repartos.push(`${nom} ${plural(ks.length, 'paga', 'pagas')}, ${pesos(total)}`);
+      continue;
+    }
+    const r = forma.valorQueUsa;
+    if (r === null) {
+      sueltos.push(`${nom}: ${cuanto}; no se comparó: fórmula no evaluable (tiene condiciones o cuentas que el control no recalcula).`);
+    } else if (enTabla.has(r)) {
+      sueltos.push(`${nom}: ${cuanto}; no se comparó: el valor que usa su fórmula (${b.nombre(r) || '?'}, ${r}) está en la tabla de convenios pero su nombre no se reconoce como sindical.`);
+    } else if (sd.hay && sd.val.get(r)?.length) {
+      // El valor no está en la tabla de convenios pero sí en los valores por sindicato: se compara con el del sindicato de cada legajo.
+      const res = sindicalPorSindicato({ b, h, F, sd, marcados, i, r, ks, legs, conNombre });
+      if (res.pagas === null) sueltos.push(res.nota);
+      else { nTotal += res.pagas; notas.push(res.nota); }
+    } else {
+      sueltos.push(`${nom}: ${cuanto}; no se comparó: el valor que usa su fórmula (${b.nombre(r) || '?'}, ${r}) `
+        + `${sd.hay && tablaUsable(p, 'val_convenio') ? 'no está en la tabla de convenios ni en los valores por sindicato'
+          : tablaUsable(p, 'val_convenio') ? 'no está en la tabla de convenios' : 'no se puede buscar porque el paquete no trae la tabla de convenios'}.`);
+    }
+  }
+  if (sueltos.length) notas.push(`Liquidados en el mes con nombre sindical que la tabla de convenios no cubre (no son alertas: no hay contra qué compararlos): ${sueltos.join(' ')}`);
+  if (repartos.length) notas.push(`Repartos por sindicato (su fórmula sólo suma conceptos sindicales, que se miran por separado; no se comparan aparte): ${repartos.join('; ')}.`);
+  if (noAporte.length) notas.push(`Liquidados con nombre o sigla sindical que no se toman como aporte (porcentajes, totales, marcas, topes, datos de Ganancias, haberes u obra social): ${noAporte.join('; ')}.`);
+  return { legs, notas, pagas: nTotal };
+}
+
+/**
+ * El concepto liquidado `i`, cuya fórmula usa el valor `r` que está sólo en los
+ * valores por sindicato, contra su fórmula con el valor del sindicato vigente
+ * de cada legajo. Un legajo sin sindicato vigente, o en un sindicato que no
+ * tiene ninguna fila de `r`, se cuenta en la nota; uno cuyo sindicato tiene
+ * filas de `r` pero ninguna vigente a la fecha de pago es alerta.
+ */
+function sindicalPorSindicato({ b, h, F, sd, marcados, i, r, ks, legs, conNombre }) {
+  const nom = conNombre(i);
+  const filasR = sd.val.get(r);
+  const nomR = `${filasR[0].nombre || b.nombre(r) || '?'} (${r})`;
+  const total = exacto(ks.reduce((s, k) => s + b.val(k, i), 0));
+  const cuanto = `${plural(ks.length, 'paga', 'pagas')} de ${plural(new Set(ks.map(k => k.leg)).size, 'legajo', 'legajos')}, ${pesos(total)} en el mes`;
+  const f = F.sobre(new Set([r]), true).get(i);
+  if (!f) return { pagas: null, nota: `${nom}: ${cuanto}; no se comparó: el valor que usa su fórmula (${nomR}) está en los valores por sindicato, pero la fórmula tiene condiciones o cuentas que el control no recalcula.` };
+  const { sumandos, divisor } = f;
+  const base = sumandos ? baseTxt(sumandos) : '';
+  const faltan = [...new Set((sumandos || []).map(([, cod]) => cod).filter(cod => !b.conColumna(cod)))].sort(porNumero);
+  if (faltan.length) return { pagas: null, nota: `${nom}: ${cuanto}; no se comparó: su fórmula usa la base ${base} y ${faltan.join(', ')} no está en el acumulado.` };
+  let n = 0, nOk = 0;
+  const usados = new Map();              // sindicato → valores usados
+  const sinSd = new Set(), sinFilas = new Map(), vencidas = new Map();
+  for (const k of ks) {
+    const imp = b.val(k, i);
+    const sLeg = sd.de(k);
+    const t = sd.valor(r, k);
+    if (t === null) {
+      if (sLeg === null) sinSd.add(k);
+      else if (!filasR.some(y => y.id === sLeg)) sumarSet(sinFilas, sLeg, k);
+      else agregar(vencidas, `${k.leg}|${sLeg}`, imp);
+      continue;
+    }
+    legs.add(k.leg);
+    n++;
+    sumarSet(usados, t.id, t.valor);
+    const bs = sumandos ? b.baseFormula(k, sumandos) : null;
+    const esperado = sumandos ? aCentavosPar((bs * t.valor) / divisor) : aCentavosPar(t.valor);
+    const cuenta = sumandos
+      ? `base ${base} = ${pesos(bs)}, por ${porc(t.valor)} de la tabla ${deTabla(t)} (desde ${t.desde || 'sin fecha'}), dividido ${divisor}`
+      : `el valor fijo de la tabla ${deTabla(t)}, desde ${t.desde || 'sin fecha'}`;
+    const dif = exacto(imp - esperado);
+    if (Math.abs(dif) <= TOL) { nOk++; continue; }
+    const guardado = b.val(k, r);
+    const distinto = !!guardado && guardado !== t.valor;
+    if (distinto) marcados.add(`${k.leg}|${r}`);
+    h(k.leg, 'revisar', `${nom} de la paga ${k.pago}: liquidado ${pesos(imp)}; por su fórmula de Meta4 con ${nomR} (${cuenta}) daría ${pesos(esperado)} (diferencia ${pesos(dif)}).`
+      + `${distinto ? ` La liquidación guardó ${porc(guardado)} en el concepto ${r} para esta paga.` : ''}`,
+    { parte: 'Sindical', concepto: nom, pago: k.pago, liquidado: centavos(imp), esperado, diferencia: dif });
+  }
+  for (const [kk, imps] of [...vencidas].sort((y, z) => porLegajo(y[0], z[0]))) {
+    const corte = kk.lastIndexOf('|');
+    const sLeg = kk.slice(corte + 1);
+    const ult = maxPrimero(filasR.filter(y => y.id === sLeg), y => y.desde || '');
+    const suma = exacto(imps.reduce((s, y) => s + y, 0));
+    legs.add(kk.slice(0, corte));
+    h(kk.slice(0, corte), 'revisar', `${nom}: liquidado ${pesos(suma)} en ${plural(imps.length, 'paga', 'pagas')} del mes y el sindicato ${sLeg} del legajo tiene valores de ${nomR} en Meta4, pero ninguno vigente a la fecha de pago `
+      + `(el último, ${porc(ult.valor)}, va del ${ult.desde || '?'} al ${ult.hasta || 'sin fecha de fin'}).`, { parte: 'Sindical', concepto: nom, liquidado: centavos(suma), diferencia: suma });
+  }
+  const resto = [];
+  if (sinSd.size) resto.push(`${plural(sinSd.size, 'paga', 'pagas')} de ${plural(new Set([...sinSd].map(k => k.leg)).size, 'legajo', 'legajos')} sin sindicato vigente a la fecha de pago no se compararon`);
+  if (sinFilas.size) {
+    const todasKs = [...sinFilas.values()].flatMap(v => [...v]);
+    resto.push(`${plural(todasKs.length, 'paga', 'pagas')} de ${plural(new Set(todasKs.map(k => k.leg)).size, 'legajo', 'legajos')} en un sindicato que no tiene ese valor en la tabla `
+      + `(${[...sinFilas].sort((y, z) => String(y[0]).localeCompare(String(z[0]))).map(([s, v]) => `${s}: ${v.size}`).join('; ')}) no se compararon`);
+  }
+  if (vencidas.size) resto.push(`${plural(vencidas.size, 'legajo', 'legajos')} con el concepto liquidado y su sindicato sin valor vigente a la fecha de pago (con alerta)`);
+  const detalle = [...usados].sort((y, z) => String(y[0]).localeCompare(String(z[0]))).map(([s, vs]) => `${s}: ${[...vs].sort((y, z) => y - z).map(porc).join(' o ')}`).join('; ') || 'ninguno';
+  return { pagas: n, nota: `${nom}: ${plural(n, 'paga', 'pagas')} contra su fórmula de Meta4 (${sumandos ? `base ${base}, dividido ${divisor}` : 'valor fijo'}) y el valor de ${nomR} del sindicato del legajo (${detalle}); ${plural(nOk, 'igual', 'iguales')}`
+    + `${resto.map(y => `; ${y}`).join('')}.` };
+}
+
+// ── Columnas de la planilla y del CSV ────────────────────────────────────────
+
+const escHtml = (str) => String(str ?? '')
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const texto = (key, label, band, extra = {}) => ({ key, label, band, cell: f => escHtml(f[key] || '—'), csv: f => f[key] || '', ...extra });
+const importe = (key, label, band, extra = {}) => ({ key, label, band, num: true, cell: f => escHtml(fmtNum(f[key])), csv: f => (f[key] === null || f[key] === undefined ? '' : fmtNum(f[key])), ...extra });
+
+/**
+ * Las columnas de la planilla. Recibe las tres comunes a todos los controles
+ * del paquete (legajo, observación y sugerencia), que arma `columnasDe` de
+ * meta4Paquete.js.
+ */
+export const COLUMNAS_CONTRIBUCIONES = {
+  [CONTROL_ID]: ({ legajo, obs, sug }) => [legajo,
+    texto('parte', 'Qué se miró', 'Contribución', { sub: 'cambios, contra lo cargado, sindical, seguro de vida' }),
+    texto('concepto', 'Concepto', 'Contribución'),
+    texto('pago', 'Fecha de pago', 'Contribución', { close: true }),
+    importe('liquidado', 'Liquidado', 'Importe'),
+    importe('esperado', 'Esperado', 'Importe', { sub: 'según lo cargado en Meta4 o el mes anterior' }),
+    importe('diferencia', 'Diferencia', 'Importe', { close: true }),
+    obs, sug],
+};

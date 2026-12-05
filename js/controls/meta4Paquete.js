@@ -38,6 +38,18 @@ import {
   NECESIDADES_ENTREGABLES, TITULOS_ENTREGABLES, COLUMNAS_ENTREGABLES,
   calcularNovedades, calcularForzados, calcularDesglosada,
 } from './meta4PaqueteEntregables.js';
+import {
+  NECESIDADES_CONTRIBUCIONES, TITULOS_CONTRIBUCIONES, COLUMNAS_CONTRIBUCIONES, calcularContribuciones,
+} from './meta4PaqueteContribuciones.js';
+import {
+  NECESIDADES_AUSENTISMO, TITULOS_AUSENTISMO, COLUMNAS_AUSENTISMO, calcularAusentismo,
+} from './meta4PaqueteAusentismo.js';
+import {
+  NECESIDADES_ACREDITACION, TITULOS_ACREDITACION, COLUMNAS_ACREDITACION, ARCHIVOS_ACREDITACION, calcularAcreditacion,
+} from './meta4PaqueteAcreditacion.js';
+import {
+  NECESIDADES_PLANILLAS, TITULOS_PLANILLAS, COLUMNAS_PLANILLAS, ARCHIVOS_PLANILLAS, calcularPlanilla10, calcularPlanilla12,
+} from './meta4PaquetePlanillas.js';
 import { resumenStats } from './resumenStats.js';
 import { renderResumenDetalle, renderVerdict, renderTiles, renderIssues, renderChecks } from '../ui/resultBlocks.js';
 import { renderPlanillaPanel } from '../ui/planillaPanel.js';
@@ -699,9 +711,26 @@ export function armarPaquete(tablas, { legajoKeyMode, empresas = [], parametros 
  *   · `pide`: lo que el analista puede completar en la pantalla. Hoy sólo
  *     'neto': el concepto del neto, que se guarda como el parámetro
  *     neto_por_concepto.
- *   · `archivos`: archivos del período que no vienen en el paquete. Ninguno de
- *     estos controles los usa todavía (el primero sería el TXT de SICORE del 15).
+ *   · `archivos`: tipos de archivo del período que no vienen en el paquete (claves
+ *     de `ARCHIVOS_PERIODO`: la planilla de novedades del cliente, el archivo de
+ *     acreditación del banco). Sin ellos el control queda en "necesita un dato" y
+ *     la pantalla los pide.
  */
+/**
+ * Los archivos del período que la pantalla sabe pedir. `varios`: se pueden soltar
+ * varios juntos (quincenas, versiones de una planilla, más de un banco).
+ */
+export const ARCHIVOS_PERIODO = {
+  planilla: {
+    label: ARCHIVOS_PLANILLAS.planilla.label, ayuda: ARCHIVOS_PLANILLAS.planilla.ayuda,
+    acepta: '.xlsx,.xlsm,.xls', varios: true,
+  },
+  acreditacion: {
+    label: ARCHIVOS_ACREDITACION.acreditacion.label, ayuda: ARCHIVOS_ACREDITACION.acreditacion.ayuda,
+    acepta: ARCHIVOS_ACREDITACION.acreditacion.acepta, varios: true,
+  },
+};
+
 const SIN_MODALIDAD_16 = 'no reconoce la modalidad (pasantías, plazo fijo, prueba): a todos se les calcula la prueba';
 
 /** ¿Alguna fila de la tabla trae la columna? (columnas opcionales del parser: si no vino, no está en ninguna fila). */
@@ -820,6 +849,11 @@ export const NECESIDADES = {
   ...NECESIDADES_FISCAL,
   // 09, 11 y 22 (meta4PaqueteEntregables.js).
   ...NECESIDADES_ENTREGABLES,
+  // 08, 12 (base y planilla), 10 y 20.
+  ...NECESIDADES_CONTRIBUCIONES,
+  ...NECESIDADES_AUSENTISMO,
+  ...NECESIDADES_PLANILLAS,
+  ...NECESIDADES_ACREDITACION,
 };
 
 /**
@@ -856,17 +890,22 @@ function opcionalesFaltantes(nec, carga, paquete) {
  * @param {string} period - 'AAAA-MM'
  * @returns {{ estado: 'listo'|'listo_con_menos'|'necesita_dato'|'no_puede', motivos: string[], sinMirar: string[], pide: string[], pedirDeNuevo: boolean }}
  */
-export function evaluarNecesidades(controlId, carga, paquete, period) {
+export function evaluarNecesidades(controlId, carga, paquete, period, archivos = {}) {
   const nec = NECESIDADES[controlId];
-  if (!nec) return { estado: 'no_puede', motivos: [`no hay definición de qué necesita el control ${controlId}`], sinMirar: [], pide: [], pedirDeNuevo: false };
+  if (!nec) return { estado: 'no_puede', motivos: [`no hay definición de qué necesita el control ${controlId}`], sinMirar: [], pide: [], faltanArchivos: [], pedirDeNuevo: false };
   const sinMirar = opcionalesFaltantes(nec, carga, paquete);
   const motivos = [];
   const motivosNeto = [];
+  const faltanArchivos = [];
   let pedirDeNuevo = false;
   const cerrar = () => {
-    const soloNeto = motivos.length > 0 && motivos.length === motivosNeto.length && (nec.pide || []).includes('neto');
-    const estado = soloNeto ? 'necesita_dato' : motivos.length ? 'no_puede' : sinMirar.length ? 'listo_con_menos' : 'listo';
-    return { estado, motivos, sinMirar, pide: soloNeto ? ['neto'] : [], pedirDeNuevo };
+    // "Necesita un dato" = lo único que falta lo completa el analista en la pantalla: el neto y/o los archivos del período.
+    const pidenNeto = motivosNeto.length > 0 && (nec.pide || []).includes('neto');
+    const soloPedidos = motivos.length > 0 && motivos.length === motivosNeto.length + faltanArchivos.length
+      && (motivosNeto.length === 0 || pidenNeto);
+    const estado = soloPedidos ? 'necesita_dato' : motivos.length ? 'no_puede' : sinMirar.length ? 'listo_con_menos' : 'listo';
+    const pide = soloPedidos ? [...(motivosNeto.length ? ['neto'] : []), ...(faltanArchivos.length ? ['archivos'] : [])] : [];
+    return { estado, motivos, sinMirar, pide, faltanArchivos: soloPedidos ? [...faltanArchivos] : [], pedirDeNuevo };
   };
   for (const t of nec.tablas) {
     if (!carga.tablas[t]) motivos.push(`falta la tabla ${t}`);
@@ -894,6 +933,12 @@ export function evaluarNecesidades(controlId, carga, paquete, period) {
     for (const c of [...conceptosNeto].sort()) {
       if (c === null || c === undefined) { if (!paquete.col('neto')) neto(paquete.faltaAncla('neto')); }
       else if (!paquete.colConcepto(c)) neto(paquete.faltaConcepto(String(c), 'neto del cliente, parámetro neto_por_concepto'));
+    }
+  }
+  for (const a of nec.archivos || []) {
+    if (!(archivos?.[a] || []).length) {
+      const m = `falta el archivo del período: ${ARCHIVOS_PERIODO[a]?.label || a}`;
+      motivos.push(m); faltanArchivos.push(a);
     }
   }
   if (nec.sociedad && paquete.liquidados(period).length && !paquete.liquidados(period).some(l => paquete.sociedad.get(l))) {
@@ -2337,7 +2382,7 @@ function conLoQueNoMiro(controlId, calcular) {
   return (primaryRows, tabRows, mapping) => {
     const res = calcular(primaryRows, tabRows, mapping);
     if (!res || res.error || !mapping?.carga) return res;
-    const { sinMirar } = evaluarNecesidades(controlId, mapping.carga, mapping.paquete, mapping.period);
+    const { sinMirar } = evaluarNecesidades(controlId, mapping.carga, mapping.paquete, mapping.period, mapping.archivos);
     return sinMirar.length ? { ...res, sinMirar } : res;
   };
 }
@@ -2362,14 +2407,25 @@ function deOtroArchivo(controlId, calcular) {
   return conLoQueNoMiro(controlId, (_primaryRows, _tabRows, mapping) => {
     const e = sinPaquete(mapping); if (e) return e;
     const { paquete: p, period } = mapping;
-    const { motivos } = evaluarNecesidades(controlId, mapping.carga, p, period);
+    const { motivos } = evaluarNecesidades(controlId, mapping.carga, p, period, mapping.archivos);
     if (motivos.length) return noCorrio(period, motivos);
-    return calcular(p, period, contexto(p));
+    return calcular(p, period, contexto(p), mapping);
   });
 }
 export const runM4pNovedades = deOtroArchivo('m4p_novedades', calcularNovedades);
 export const runM4pForzados = deOtroArchivo('m4p_forzados', calcularForzados);
 export const runM4pDesglosada = deOtroArchivo('m4p_desglosada', calcularDesglosada);
+// 08, 12 y los que leen archivos del período (10, 12 de la planilla y 20): el cuarto argumento es el `mapping`.
+export const runM4pContribuciones = deOtroArchivo('m4p_contribuciones', (p, period, notas) => calcularContribuciones(p, period, notas));
+export const runM4pAusentismo = deOtroArchivo('m4p_ausentismo', (p, period, notas) => calcularAusentismo(p, period, notas));
+/** El contexto de los controles de planilla: el cliente (cada uno tiene su formato) y las notas. */
+const contextoPlanilla = (notas, mapping) => ({ clientCode: mapping.clientCode ?? null, notas });
+export const runM4pPlanillaNovedades = deOtroArchivo('m4p_planilla_novedades',
+  (p, period, notas, mapping) => calcularPlanilla10(p, period, contextoPlanilla(notas, mapping), mapping.archivos?.planilla || []));
+export const runM4pPlanillaAusencias = deOtroArchivo('m4p_planilla_ausencias',
+  (p, period, notas, mapping) => calcularPlanilla12(p, period, contextoPlanilla(notas, mapping), mapping.archivos?.planilla || []));
+export const runM4pAcreditacion = deOtroArchivo('m4p_acreditacion',
+  (p, period, notas, mapping) => calcularAcreditacion(p, period, notas, mapping.archivos?.acreditacion || []));
 
 // ── summarize: uno para todos ───────────────────────────────────────────
 
@@ -2384,6 +2440,10 @@ const TITULOS = {
   m4p_netos_imposibles: 'Netos imposibles',
   m4p_negativos: 'Acumuladores negativos',
   ...TITULOS_ENTREGABLES,
+  ...TITULOS_CONTRIBUCIONES,
+  ...TITULOS_AUSENTISMO,
+  ...TITULOS_PLANILLAS,
+  ...TITULOS_ACREDITACION,
 };
 
 /** "Específico del cliente": un renglón por parámetro que el control usó con un valor distinto del de la norma. */
@@ -2459,7 +2519,8 @@ function summarizeM4p(results) {
     unitsWithDiff: alertas,
     // Un control que no evaluó a nadie, o que dejó legajos sin controlar, no sale verde (D-107).
     // La paga de la desglosada que no balancea pinta rojo por sí sola (22, criterio de Guille del 05/12/2026).
-    ...(results.pisoRojo ? { semaforoFloor: 'error' }
+    // Ningún legajo se pudo comparar (criterio de Guille, 05/12/2026): rojo, no verde con cero diferencias.
+    ...(results.pisoRojo || results.sinComparables ? { semaforoFloor: 'error' }
       : evaluados === 0 || results.sinControlar > 0 || fuera ? { semaforoFloor: 'warn' } : {}),
     diffTotalAmount: null,
     worstCase: null,
@@ -2492,6 +2553,11 @@ export const summarizeM4pNegativos = summarizeM4p;
 export const summarizeM4pNovedades = summarizeM4p;
 export const summarizeM4pForzados = summarizeM4p;
 export const summarizeM4pDesglosada = summarizeM4p;
+export const summarizeM4pContribuciones = summarizeM4p;
+export const summarizeM4pAusentismo = summarizeM4p;
+export const summarizeM4pPlanillaNovedades = summarizeM4p;
+export const summarizeM4pPlanillaAusencias = summarizeM4p;
+export const summarizeM4pAcreditacion = summarizeM4p;
 
 // ── Pantalla de resultados ───────────────────────────────────────────────────
 
@@ -2511,7 +2577,9 @@ function columnasDe(results) {
   const obs = { key: 'obs', label: 'Observación', band: 'Revisión', cell: f => esc(f.obs || '—'), csv: f => f.obs || '' };
   const sug = { key: 'sugerencia', label: 'Sugerencia del control', band: 'Revisión', close: true,
     cell: f => esc(SUGERENCIA[f.sugerencia] || '—'), csv: f => SUGERENCIA[f.sugerencia] || '' };
-  if (COLUMNAS_ENTREGABLES[id]) return COLUMNAS_ENTREGABLES[id]({ legajo, obs, sug });
+  for (const tabla of [COLUMNAS_ENTREGABLES, COLUMNAS_CONTRIBUCIONES, COLUMNAS_AUSENTISMO, COLUMNAS_PLANILLAS, COLUMNAS_ACREDITACION]) {
+    if (tabla[id]) return tabla[id]({ legajo, obs, sug });
+  }
   if (id === 'm4p_netos') {
     const pctOSin = (v) => (v === null || v === undefined ? 'sin base' : pct(v));
     const cols = [legajo,
@@ -2729,3 +2797,8 @@ export const renderM4pNegativosResults = renderM4p;
 export const renderM4pNovedadesResults = renderM4p;
 export const renderM4pForzadosResults = renderM4p;
 export const renderM4pDesglosadaResults = renderM4p;
+export const renderM4pContribucionesResults = renderM4p;
+export const renderM4pAusentismoResults = renderM4p;
+export const renderM4pPlanillaNovedadesResults = renderM4p;
+export const renderM4pPlanillaAusenciasResults = renderM4p;
+export const renderM4pAcreditacionResults = renderM4p;

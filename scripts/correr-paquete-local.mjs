@@ -4,7 +4,8 @@
 //
 //   node scripts/correr-paquete-local.mjs <carpeta> <CLIENTE> <AAAA-MM> --salida <archivo.json>
 //        [--parametros <parametros_cliente.json>] [--empresa <ID_EMPRESA>[,<ID_EMPRESA>]]
-//        [--clave-legajo <modo>]
+//        [--clave-legajo <modo>] [--planilla <archivo o carpeta>] [--acreditacion <archivo o carpeta>]
+//        [--solo m4p_contribuciones,m4p_acreditacion]
 //
 // - <carpeta>: la carpeta que deja el portero (los CSV y resumen.json).
 // - <CLIENTE>: el código del cliente en la app. Sin --parametros, se usan los
@@ -12,6 +13,10 @@
 // - --parametros: un json con el formato de `parametros_cliente.json` del script
 //   (`cliente`, `empresas`, `_motivos`).
 // - --empresa: la empresa de la base a controlar (como el filtro de la pantalla).
+// - --planilla / --acreditacion: los archivos del período que piden el 10 y el 12
+//   (planilla del cliente) y el 20 (archivo del banco). Un archivo o una carpeta
+//   (se leen todos los archivos de adentro). Sin ellos esos controles salen "no corrió".
+// - --solo: sólo esos controles (ids separados por coma).
 // - --salida: dónde escribir el resultado. Tiene que quedar FUERA del repo: el
 //   resultado lleva legajos e importes de un cliente y el repo es público.
 //
@@ -23,6 +28,9 @@
 import { readdirSync, readFileSync, writeFileSync, statSync, openAsBlob } from 'node:fs';
 import { resolve, join, relative, isAbsolute, dirname, basename } from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+// Los lectores de Excel usan el global `XLSX` (en el navegador viene del CDN).
+globalThis.XLSX ??= await import('xlsx');
 
 // Los módulos de pantalla que importa el de controles tocan `document` al cargar.
 globalThis.document ??= { addEventListener: () => {} };
@@ -52,6 +60,11 @@ const CONTROLES = [
   ['m4p_novedades', M.runM4pNovedades, M.summarizeM4pNovedades, f => f.valor ?? null],
   ['m4p_forzados', M.runM4pForzados, M.summarizeM4pForzados, f => f.cargado ?? null],
   ['m4p_desglosada', M.runM4pDesglosada, M.summarizeM4pDesglosada, f => f.diferencia ?? null],
+  ['m4p_contribuciones', M.runM4pContribuciones, M.summarizeM4pContribuciones, f => f.diferencia ?? f.dif ?? f.importe ?? null],
+  ['m4p_ausentismo', M.runM4pAusentismo, M.summarizeM4pAusentismo, () => null],   // días o importes según la novedad
+  ['m4p_planilla_novedades', M.runM4pPlanillaNovedades, M.summarizeM4pPlanillaNovedades, f => f.diferencia ?? f.dif ?? null],
+  ['m4p_planilla_ausencias', M.runM4pPlanillaAusencias, M.summarizeM4pPlanillaAusencias, () => null],
+  ['m4p_acreditacion', M.runM4pAcreditacion, M.summarizeM4pAcreditacion, f => f.diferencia ?? null],
 ];
 
 function salir(msg) {
@@ -73,7 +86,8 @@ function leerArgs(argv) {
   }
   if (pos.length !== 3 || !op.salida) {
     salir('Uso: node scripts/correr-paquete-local.mjs <carpeta> <CLIENTE> <AAAA-MM> --salida <archivo.json> '
-      + '[--parametros <parametros_cliente.json>] [--empresa <ID_EMPRESA>] [--clave-legajo <modo>]');
+      + '[--parametros <parametros_cliente.json>] [--empresa <ID_EMPRESA>] [--clave-legajo <modo>] '
+      + '[--planilla <archivo o carpeta>] [--acreditacion <archivo o carpeta>] [--solo <id,id>]');
   }
   const [carpeta, cliente, period] = pos;
   if (!/^\d{4}-\d{2}$/.test(period)) salir(`El período tiene que ser AAAA-MM; vino "${period}".`);
@@ -130,7 +144,19 @@ const paquete = M.armarPaquete(carga.tablas, {
   parametros,
   empresaExtraccion: carga.resumen?.empresa || null,
 });
-const mapping = { paquete, period: args.period, carga };
+// Archivos del período: uno o una carpeta (los archivos de adentro), con los bytes tal como los leería el navegador.
+function leerArchivosDelPeriodo(ruta) {
+  if (!ruta) return [];
+  const r = resolve(ruta);
+  let info;
+  try { info = statSync(r); } catch { salir(`No existe ${r}.`); }
+  const rutas = info.isDirectory()
+    ? readdirSync(r).map(n => join(r, n)).filter(x => statSync(x).isFile()).sort()
+    : [r];
+  return rutas.map(x => ({ nombre: basename(x), bytes: new Uint8Array(readFileSync(x)) }));
+}
+const archivos = { planilla: leerArchivosDelPeriodo(args.planilla), acreditacion: leerArchivosDelPeriodo(args.acreditacion) };
+const mapping = { paquete, period: args.period, carga, archivos, clientCode: args.cliente };
 
 const out = {
   generado: new Date().toISOString(),
@@ -148,7 +174,9 @@ const out = {
 };
 
 const conteos = [];
+const soloIds = args.solo ? new Set(String(args.solo).split(',').map(x => x.trim()).filter(Boolean)) : null;
 for (const [id, run, summarize, importe] of CONTROLES) {
+  if (soloIds && !soloIds.has(id)) continue;
   let res;
   try { res = run([], [], mapping); }
   catch (err) { res = { error: `El control falló al calcular: ${err.message}` }; }

@@ -66,8 +66,10 @@ const controls = Object.values(CONTROL_REGISTRY);
 // "m4p_parametros_vigencia", los controles 03, 13, 14 y 19 del paquete de Meta4
 // (spec §13), y "m4p_novedades", "m4p_forzados" y "m4p_desglosada", los 09, 11
 // y 22 (spec §14): 35º a 41º.
-assert('el registry tiene los 10 de siempre + agrupadores (T9) + acreditaciones (D-021) + las 2 de variaciones (D-023) + acumuladores ganancias + el asiento de FINADIET + la variación entre quincenas de POP + la contabilidad desglosada de COTY + el Control de Netos + el generador de importador de novedades + Novedades vs Liquidación + el Saldo de vacaciones de COTY + el GTN de GSMA + el Neteo del asiento de Marval + los 9 del paquete de Meta4 + el Asiento Piano + los 4 fiscales del paquete (03, 13, 14 y 19)',
-  controls.length === 41);
+// Se agregaron "m4p_contribuciones", "m4p_ausentismo", "m4p_planilla_novedades",
+// "m4p_planilla_ausencias" y "m4p_acreditacion", los 08, 12, 10, 12 (planilla) y 20: 42º a 46º.
+assert('el registry tiene los 10 de siempre + agrupadores (T9) + acreditaciones (D-021) + las 2 de variaciones (D-023) + acumuladores ganancias + el asiento de FINADIET + la variación entre quincenas de POP + la contabilidad desglosada de COTY + el Control de Netos + el generador de importador de novedades + Novedades vs Liquidación + el Saldo de vacaciones de COTY + el GTN de GSMA + el Neteo del asiento de Marval + los 9 del paquete de Meta4 + el Asiento Piano + los 4 fiscales del paquete (03, 13, 14 y 19) + 09, 11 y 22 + los 5 de contribuciones, ausentismo, planillas y acreditación',
+  controls.length === 46);
 
 for (const c of controls) {
   assert(`${c.id}: tiene scope`, typeof c.scope === 'string');
