@@ -49,6 +49,9 @@ const CONTROLES = [
   ['m4p_siradig', F.runM4pSiradig, F.summarizeM4pSiradig, f => f.importe ?? null],
   ['m4p_cargas_familia', F.runM4pCargasFamilia, F.summarizeM4pCargasFamilia, f => (f.difC || f.difH ? (f.difC || 0) + (f.difH || 0) : null)],
   ['m4p_parametros_vigencia', F.runM4pParametrosVigencia, F.summarizeM4pParametrosVigencia, () => null],   // la unidad es el parámetro
+  ['m4p_novedades', M.runM4pNovedades, M.summarizeM4pNovedades, f => f.valor ?? null],
+  ['m4p_forzados', M.runM4pForzados, M.summarizeM4pForzados, f => f.cargado ?? null],
+  ['m4p_desglosada', M.runM4pDesglosada, M.summarizeM4pDesglosada, f => f.diferencia ?? null],
 ];
 
 function salir(msg) {
@@ -162,17 +165,20 @@ for (const [id, run, summarize, importe] of CONTROLES) {
     // Lo que no miró porque al paquete le faltó una tabla o columna opcional ("listo con menos").
     sinMirar: res.sinMirar || [],
     parametrosCliente: res.parametrosCliente || [],
+    // Lo que no es de un legajo (un concepto, una paga) y los conteos propios de cada control.
+    fueraDeLegajo: res.fueraDeLegajo || [],
+    conteos: res.conteos || null,
     hallazgos: filas.filter(f => f.alerta).map(f => ({
-      legajo: f.legajo ?? null,
+      legajo: f.legajo || f.quien || null,
       // El 19 no marca legajos: marca parámetros (sociedad y concepto).
       ...(f.concepto !== undefined ? { sociedad: f.sociedad, concepto: f.concepto } : {}),
       sugerencia: f.sugerencia ?? null,
-      texto: [f.caso, f.columna, f.obs].filter(Boolean).join(' · '),
+      texto: [f.caso, f.columna, f.novedad, f.concepto, f.pago, f.obs].filter(Boolean).join(' · '),
       importe: importe(f),
       ...(f.especifico ? { especificoDelCliente: true } : {}),
     })),
     avisos: filas.filter(f => f.aviso && !f.alerta).map(f => ({
-      legajo: f.legajo ?? null,
+      legajo: f.legajo || f.quien || null,
       ...(f.concepto !== undefined ? { sociedad: f.sociedad, concepto: f.concepto } : {}),
       texto: [f.caso, f.obs].filter(Boolean).join(' · '),
     })),

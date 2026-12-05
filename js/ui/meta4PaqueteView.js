@@ -40,6 +40,7 @@ const NUMERO = {
   m4p_netos: '01', m4p_aportes: '02', m4p_sobregiros: '04', m4p_vacaciones: '05', m4p_bancarios: '06',
   m4p_dotacion: '07', m4p_vencimientos: '16', m4p_netos_imposibles: '17', m4p_negativos: '18',
   m4p_aportes_sac: '03', m4p_siradig: '13', m4p_cargas_familia: '14', m4p_parametros_vigencia: '19',
+  m4p_novedades: '09', m4p_forzados: '11', m4p_desglosada: '22',
 };
 
 /** Los cuatro estados de `evaluarNecesidades`, con sus colores (tokens), en el orden de los grupos. */
@@ -62,9 +63,8 @@ const CORREN = new Set(['listo', 'listo_con_menos']);
  * lista informativa. Los que no tienen nombre confirmado van sólo con el número.
  */
 const TODAVIA_NO = [
-  ['08', 'Recálculo de ART, seguro de vida y sindicatos'], ['09', 'Novedades cargadas vs liquidadas'], ['10', null],
-  ['11', 'Valores forzados vs liquidado'], ['12', null], ['15', 'SICORE (Ganancias)'], ['20', null], ['21', null],
-  ['22', 'Contabilidad desglosada'],
+  ['08', 'Recálculo de ART, seguro de vida y sindicatos'], ['10', null],
+  ['12', null], ['15', 'SICORE (Ganancias)'], ['20', null], ['21', null],
 ];
 
 const REPEDIR = 'Pedí el paquete de nuevo en monday (tablero Extracciones Meta4) con una versión nueva.';

@@ -274,6 +274,9 @@ import {
   runM4pVencimientos, summarizeM4pVencimientos, renderM4pVencimientosResults,
   runM4pNetosImposibles, summarizeM4pNetosImposibles, renderM4pNetosImposiblesResults,
   runM4pNegativos, summarizeM4pNegativos, renderM4pNegativosResults,
+  runM4pNovedades, summarizeM4pNovedades, renderM4pNovedadesResults,
+  runM4pForzados, summarizeM4pForzados, renderM4pForzadosResults,
+  runM4pDesglosada, summarizeM4pDesglosada, renderM4pDesglosadaResults,
   UMBRAL_NETOS_PCT, MESES_PRUEBA, MESES_SOBREGIRO, MESES_HABITUAL,
 } from './meta4Paquete.js';
 import {
@@ -1905,6 +1908,73 @@ export const CONTROL_REGISTRY = {
     run: runM4pParametrosVigencia,
     summarize: summarizeM4pParametrosVigencia,
     renderResults: renderM4pParametrosVigenciaResults,
+  },
+
+  // 09, 11 y 22: la capa "entregables" del script (correr_entregables_v3.py),
+  // en js/controls/meta4PaqueteEntregables.js. Ver specs/importador-paquete-meta4.md §14.
+  m4p_novedades: {
+    id: 'm4p_novedades',
+    ...META4_PAQUETE,
+    ownTolerance: { note: NOTA_PAQUETE },
+    label: 'Novedades cargadas contra liquidadas (paquete Meta4)',
+    description: 'Marca las novedades cargadas para el mes que no se liquidaron en ninguno de los conceptos que las usan.',
+    help: {
+      what: 'Toma cada novedad cargada al legajo con vigencia en el mes y valor distinto de cero, y la busca en lo '
+        + 'liquidado: en los conceptos que la usan en su fórmula vigente y en ella misma, sumando todas las pagas del '
+        + 'mes. Si ninguno tiene importe, sale como cargada y no liquidada. También marca la novedad cargada a un legajo '
+        + 'sin ninguna paga en el mes. Necesita las fórmulas vigentes en el paquete: sin ellas no corre. Controla que la '
+        + 'novedad se liquidó, no por cuánto.',
+      how: [
+        'Corré el paquete Meta4 del período desde el menú del cliente.',
+        'Revisá cada novedad sin liquidar: la columna "Conceptos donde se busca" dice dónde tendría que haber salido.',
+      ],
+    },
+    run: runM4pNovedades,
+    summarize: summarizeM4pNovedades,
+    renderResults: renderM4pNovedadesResults,
+  },
+
+  m4p_forzados: {
+    id: 'm4p_forzados',
+    ...META4_PAQUETE,
+    ownTolerance: { note: 'Compara al centavo el valor cargado contra lo liquidado en cada paga. ' + NOTA_PAQUETE },
+    label: 'Valores forzados y permanentes (paquete Meta4)',
+    description: 'Compara el valor cargado a mano en la fase de alta (típicamente el sueldo) contra lo liquidado en cada paga del mes.',
+    help: {
+      what: 'Para cada valor cargado a mano en la fase de alta vigente del legajo, mira las pagas del mes en las que '
+        + 'está vigente, sin retroactivos, y pide que alguna tenga ese mismo importe en el concepto. Compara paga por '
+        + 'paga, nunca contra la suma del mes: con dos quincenas la suma da el doble del sueldo. Un valor cargado cuyo '
+        + 'concepto no tiene importe en ninguna paga sale como aviso por concepto (valor que no se usa), no como alerta '
+        + 'de cada legajo.',
+      how: [
+        'Corré el paquete Meta4 del período desde el menú del cliente.',
+        'Revisá los legajos marcados: la columna "Liquidado por paga" muestra lo que salió en cada paga.',
+      ],
+    },
+    run: runM4pForzados,
+    summarize: summarizeM4pForzados,
+    renderResults: renderM4pForzadosResults,
+  },
+
+  m4p_desglosada: {
+    id: 'm4p_desglosada',
+    ...META4_PAQUETE,
+    ownTolerance: { note: 'Tolera 1 peso entre debe y haber de una paga y 1 centavo en el neto de cada legajo. ' + NOTA_PAQUETE },
+    label: 'Contabilidad desglosada (paquete Meta4)',
+    description: 'Controla que la contabilidad desglosada de la base balancee por paga y que su línea del neto coincida con el neto liquidado de cada legajo.',
+    help: {
+      what: 'Sobre la contabilidad desglosada que guarda Meta4, con pago en el mes: suma debe y haber de cada fecha de '
+        + 'pago y marca la que no balancea; y compara, por legajo y fecha de pago, la línea del neto (concepto 9000, o el '
+        + 'del parámetro del cliente) contra el neto liquidado. Una paga del mes que no está en la desglosada sale como '
+        + 'aviso. Todavía no lee el asiento que se le entrega al cliente: controla sólo la desglosada de la base.',
+      how: [
+        'Corré el paquete Meta4 del período desde el menú del cliente.',
+        'Si una paga no balancea, empezá por ahí: el resto de las diferencias suele salir de lo mismo.',
+      ],
+    },
+    run: runM4pDesglosada,
+    summarize: summarizeM4pDesglosada,
+    renderResults: renderM4pDesglosadaResults,
   },
 
 };

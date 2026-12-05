@@ -345,7 +345,7 @@ necesitan nada más (`tp_pago` y `ausentismos` ya vienen).
 
 ### 12.5 Comparar contra el script
 
-`scripts/correr-paquete-local.mjs` (fuera de la cadena de tests) corre los 9 controles sobre una carpeta del
+`scripts/correr-paquete-local.mjs` (fuera de la cadena de tests) corre los controles del paquete sobre una carpeta del
 portero con el mismo lector y el mismo `armarPaquete` de la app:
 
     node scripts/correr-paquete-local.mjs <carpeta> <CLIENTE> <AAAA-MM> --salida <archivo fuera del repo> \
@@ -519,3 +519,148 @@ Lo que se muestra distinto, sin cambiar qué se marca:
 - El hallazgo de quien no tiene importación previa al pago dice "el paquete no trae la importación anterior" en
   lugar de la instrucción del script, que no aplica en la app.
 - Unidad nueva en la pantalla de resultados: "parámetro".
+
+---
+
+## 14. Controles 09, 11 y 22 (05/12/2026)
+
+Los tres salen de `correr_entregables_v3.py` (versión "entregables-6"), la capa del script que corre sobre el
+mismo paquete del portero. Viven en `js/controls/meta4PaqueteEntregables.js`, que no importa a
+`meta4Paquete.js`: ese archivo los envuelve (paquete presente, necesidades, notas de contexto) y les presta el
+resumen y la pantalla de resultados de los demás controles del paquete. Ids: `m4p_novedades`, `m4p_forzados`
+y `m4p_desglosada`.
+
+El importe de un concepto se busca por su columna del acumulado (la del catálogo `conceptos` del paquete),
+porque la app guarda el acumulado sumado por columna. El script lo busca por número de concepto, y eso **no es
+lo mismo** para los conceptos que no tienen columna: el portero los baja de la tabla del acumulado por concepto
+(`M4T_ACUMULADO_RC`) como filas con la columna vacía y el número de concepto. El lector las guarda aparte, por
+legajo, pago, imputación y concepto (`porConcepto`; `entradasRc` y `conceptosRc` en el paquete), y el 09 y el 11
+las suman a lo que haya por columna, igual que el script. Los 9 controles que suman por columna no las ven, y
+"legajos liquidados" sigue saliendo de las columnas; el 09 y el 11 cuentan además como "con paga" al legajo que
+sólo tiene filas por concepto.
+
+### 14.1 Qué hace cada uno
+
+**09 Novedades cargadas contra liquidadas** (`c09_novedades`).
+- Toma de `val_incidencia` las novedades con vigencia que toca el mes y valor distinto de cero, sumadas por
+  legajo y novedad.
+- La novedad se busca en **los conceptos que la usan en su fórmula vigente** (toda referencia `#1234` o `@1234`
+  en `formulas_vigentes`, sin comentarios ni datos del sistema `##` / `@@`) y en ella misma, sumando todas las
+  pagas del mes del legajo, retroactivos incluidos. Si ninguno tiene importe: "cargada y no liquidada",
+  probablemente real.
+- La novedad que ningún concepto usa y que no graba en el acumulado no se puede evaluar: se lista en las notas.
+- La novedad cargada a un legajo sin ninguna paga en el mes sale aparte, un hallazgo por legajo.
+- **Sin `formulas_vigentes` no corre** y lo dice (la pantalla lo deja en "no puede": hay que pedir el paquete
+  de nuevo). El script hace lo mismo.
+- Tablas: `acumulado_largo`, `conceptos`, `val_incidencia`, `formulas_vigentes`. Sin parámetros.
+
+**11 Valores forzados y permanentes** (`c11_forzados`).
+- Toma de `val_fase_alta` los valores cargados a mano vigentes en el mes, de la fase de alta vigente del legajo
+  (la de alta más nueva que no terminó antes del mes, según `fases_alta`).
+- Compara **por paga**: mira las pagas del mes en las que el valor está vigente, sin retroactivos, y alcanza con
+  que una tenga ese importe en el concepto (un centavo de tolerancia). **Nunca contra la suma del mes**: con dos
+  quincenas la suma da el doble. Es la excepción escrita a "sumar por legajo" (anexo §6), y está como test.
+- Si ninguna de esas pagas tiene importe en el concepto, el valor no se usa: sale como **un aviso por
+  concepto**, con los legajos adentro, y no como una alerta por legajo. No cuenta en los legajos para revisar,
+  pero el control no queda verde.
+- Lo que no se compara queda contado en las notas: no vigente en el mes, legajo sin paga, fase de alta vieja,
+  concepto sin columna en el acumulado, sin paga dentro de la vigencia, valor vacío o ilegible.
+- Tablas: `acumulado_largo`, `conceptos`, `val_fase_alta`. Opcional: `fases_alta` (sin ella compara también
+  los valores de fases de alta viejas, y sale "listo con menos"). Sin parámetros.
+
+**22 Contabilidad desglosada** (`c22_desglosada`).
+- Sobre las líneas de `contab_desg` con pago en el mes: **debe = haber por fecha de pago**, con 1 peso de
+  tolerancia (la base guarda 4 decimales).
+- **La línea del neto** (haber − debe del concepto del neto) **contra el neto liquidado, por legajo y fecha de
+  pago**, al centavo. El neto es el 9000 o el concepto del parámetro `neto_por_concepto` de la empresa del
+  legajo. Un neto liquidado sin línea de neto también se marca.
+- Una paga del mes con neto liquidado que **no está en la desglosada es un aviso** por paga.
+- Sin líneas con pago en el mes: "no hay nada que medir" (el cliente no tiene contabilidad de nómina en Meta4).
+- Si la desglosada no tiene ninguna línea del neto, controla sólo el balance, lo dice con `[FALTA]` y no sale
+  verde.
+- **Falta el lector del asiento** que se le entrega al cliente (formato propio de cada cliente): se controla
+  sólo la desglosada de la base, y el resultado lo dice siempre.
+- Tablas: `acumulado_largo`, `conceptos`, `contab_desg`. Si el concepto del neto no tiene columna en el
+  acumulado, la pantalla lo pide ("necesita un dato"), igual que en el 01 y el 17.
+
+### 14.2 Parámetros
+
+Ninguno nuevo. El 22 usa `neto_por_concepto`, que ya existía (01, 06 y 17) y ahora declara también al 22.
+En el script el parámetro vale para toda la corrida; acá se resuelve por la empresa de cada legajo, como en el
+resto de la app. El seed no cambia.
+
+### 14.3 Estados y unidades
+
+- Los tres cuentan **legajos** (evaluados y para revisar). Lo que no es de un legajo —el concepto con un valor
+  que no se usa, la paga que no balancea, la paga sin desglosada— va en `fueraDeLegajo`: se dice en el titular
+  y en las notas, y pone piso de amarillo al semáforo. Los conteos propios (novedades, valores, pagas) van en
+  fichas del resumen.
+- El script cuenta distinto en el 09 (novedades) y, cuando no hay línea del neto, en el 22 (fechas de pago).
+- Ninguno lleva techo de aviso: ni el anexo ni `CAMBIOS-v3.md` dicen que alguno "avisa sin frenar".
+
+### 14.4 Lo que el paquete no trae
+
+- 09: el portero baja las novedades que empiezan o terminan desde el mes anterior. Una novedad sin fecha de fin
+  que empezó antes no vendría, pero el 04/12 se midieron las 19 bases y no hay ninguna: los valores permanentes
+  están en la fase de alta, que mira el 11. `[FALTA: dónde guarda Meta4 la cantidad liquidada de una novedad y
+  qué marca una fórmula forzada]`: hoy se controla que la novedad se liquidó, no por cuánto. Un paquete de antes
+  de la ampliación no trae `formulas_vigentes` y el 09 no corre.
+- 11: `[FALTA: qué es en Meta4 una novedad "manual" y cómo se marca una "permanente"]`, y la parte de fórmula
+  forzada. Hoy se controla sólo el valor cargado en la fase de alta.
+- 22: `[FALTA: formato del asiento que se entrega al cliente]`. En una base con otro esquema de contabilidad el
+  portero no baja `contab_desg` y el control queda en "no puede".
+
+### 14.5 Comparación con el script en Piano
+
+Con `scripts/correr-paquete-local.mjs` (ahora corre todos los controles del paquete y escribe también los conteos propios de
+cada uno) sobre los dos paquetes del portero, contra el script corrido sobre esas mismas carpetas:
+
+| Paquete | 09 | 11 | 22 |
+|---|---|---|---|
+| 2026-11 Mensual v4 (ampliado) | Igual: mismas novedades evaluadas y mismos legajos, ninguna sin liquidar | Igual: mismos valores comparables, todos iguales, y el mismo conteo de lo que no entra | Igual: una fecha de pago que balancea, mismos legajos cruzados, ninguno con diferencia |
+| 2026-06 SAC v1 (anterior a la ampliación) | Igual: no corre, falta `formulas_vigentes` | Igual | Igual |
+
+Como el cliente no tiene hallazgos en ninguno de los dos meses, se comparó además sobre cuatro copias del paquete
+de noviembre alteradas a propósito (novedades apuntadas a otros conceptos, un legajo inexistente, valores
+cargados cambiados, líneas del neto tocadas o sacadas, una paga agregada): en las cuatro, la app y el script
+marcaron el mismo conjunto de legajos, conceptos y pagas en los tres controles. Esas copias son privadas y
+quedaron fuera del repo.
+
+### 14.6 Decisiones del port
+
+- **Unidad legajo en los tres** (el script cuenta novedades en el 09). Es la unidad que ya usan los controles
+  del paquete y la que hace que el semáforo mida "cuántos legajos tienen un problema".
+- **El 11 y el 22 muestran también las filas sin alerta** en la planilla (el script sólo lista hallazgos), para
+  que el analista vea contra qué se comparó; el 09 muestra todas las novedades evaluadas.
+- **Un valor vacío o ilegible no se toma como cero.** En el 11, un `VALOR` vacío o ilegible sale como una fila
+  con su legajo ("valor cargado vacío o ilegible"), cuenta como legajo para revisar y el control no queda verde
+  (el script compara el vacío como cero y se corta con el ilegible). En el 22, el debe o el haber vacío de una línea sí es cero (así viene una línea
+  de debe); uno ilegible queda afuera, se dice y el control no sale verde. En el 09 un valor vacío no es una
+  novedad con valor; uno ilegible se avisa.
+- **Con corte por empresa** (base con varias empresas): el 09 no marca "sin paga" al legajo que al cierre del
+  mes es de otra empresa; el 22 toma sólo las líneas de los legajos de la empresa elegida a la fecha del pago. El
+  script no corta (recibe los datos ya cortados).
+- **Sin pagos del mes en el acumulado, ninguno corre** (como el resto de los controles del paquete): un paquete
+  sin el mes es el paquete equivocado.
+- **El 22 exige la columna del neto** en el acumulado y, si falta, la pide; el script seguiría y marcaría todos
+  los netos como diferencia.
+- **Tolerancias como el script:** un centavo en el valor del 11 y en el neto del 22, un peso en el balance del
+  22, comparando la diferencia sin redondear antes cada lado (0,07 contra 0,06 es igual; un neto con 0,014 de
+  diferencia se marca; 1,004 entre debe y haber no balancea). Los importes se redondean a centavos sólo para
+  mostrarlos. En el 11 "sin importe" es cero exacto, no menos de medio centavo.
+- **09: lo que no entra queda contado en una nota** (vigencia fuera del mes, valor cero o vacío, concepto o
+  valor ilegible); la novedad con la fecha de inicio vacía o ilegible tiene además su propia nota.
+- **11: el concepto que no se guarda en el acumulado** (ni en una columna ni por número de concepto) no es
+  comparable, y la nota lo nombra.
+- El script acepta además `mapeo_novedad_conceptos.csv` y `val_fase_alta_vigente_*.csv`, que arma su mitad de
+  bajada y el portero no trae: la app no los lee.
+
+### 14.7 Pendientes conocidos (auditoría del 05/12/2026)
+
+- **Columnas con el mismo nombre en dos tablas del acumulado.** El acumulado se guarda sumado por nombre de
+  columna, sin la tabla: si dos tablas tienen una columna que se llama igual, se suman. Es el diseño del lector
+  desde antes de estos controles y vale para los 12; no se tocó acá.
+- **Avisos que no son de un legajo y el filtro de diferencias.** Las filas de aviso sin legajo (el concepto con
+  un valor que no se usa en el 11, la paga sin desglosada en el 22) no cuentan como diferencia, así que en la
+  planilla no aparecen con el filtro "con diferencias" puesto. Están en el resumen ("Por dónde empezar"), en el
+  titular y en la planilla sin filtro.
