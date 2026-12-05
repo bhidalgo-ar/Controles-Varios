@@ -39,6 +39,7 @@ const fmtInt = (n) => Number(n).toLocaleString('es-AR');
 const NUMERO = {
   m4p_netos: '01', m4p_aportes: '02', m4p_sobregiros: '04', m4p_vacaciones: '05', m4p_bancarios: '06',
   m4p_dotacion: '07', m4p_vencimientos: '16', m4p_netos_imposibles: '17', m4p_negativos: '18',
+  m4p_aportes_sac: '03', m4p_siradig: '13', m4p_cargas_familia: '14', m4p_parametros_vigencia: '19',
   m4p_novedades: '09', m4p_forzados: '11', m4p_desglosada: '22',
 };
 

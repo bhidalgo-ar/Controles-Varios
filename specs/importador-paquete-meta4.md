@@ -374,6 +374,154 @@ el seed del repo. Se niega a escribir dentro del repo; por consola sólo salen c
 - **Decidido:** la norma del 02 para pasantías (sin aportes de jubilación, ley 19.032 ni obra social) y para jubilados
   que trabajan (sólo jubilación 11 %) queda confirmada (Guille, 04/12/2026). El script la tenía "a validar por un analista".
 
+---
+
+## 13. Controles 03, 13, 14 y 19
+
+Portados de `correr_controles_v3.py` (`c03_sac`, `c13_siradig`, `c14_familia`, `c19_parametros` y sus auxiliares) a
+`js/controls/meta4PaqueteFiscal.js`. Entran a la pantalla del paquete igual que los otros nueve: aparecen con su
+número, su estado (listo, listo con menos, no puede) y lo que no van a mirar. Ninguno usa parámetros del cliente
+—en el script tampoco—, así que no se sumó nada a `meta4Parametros.js` ni al seed.
+
+| Control | Id | Unidad | Tablas que necesita | Tablas que mejoran el resultado |
+| --- | --- | --- | --- | --- |
+| 03 Aportes sobre SAC | `m4p_aportes_sac` | legajo | `acumulado_largo`, `conceptos`, `val_sociedad` (con la sociedad en el acumulado) | `fases_alta`, `formulas_vigentes` |
+| 13 SIRADIG: deducciones | `m4p_siradig` | legajo | `acumulado_largo`, `siradig_deducciones` | `siradig_anterior`, `conceptos` |
+| 14 Cargas de familia | `m4p_cargas_familia` | legajo | `acumulado_largo`, `conceptos`, `val_sociedad`, `siradig_familiares` (con la sociedad en el acumulado) | `rl_fechas`, `siradig_familiares_anterior`, `fases_alta` |
+| 19 Parámetros con vigencia | `m4p_parametros_vigencia` | parámetro (sociedad + concepto) | `acumulado_largo`, `val_sociedad` (con la sociedad en el acumulado) | `formulas_vigentes`, `conceptos`, `val_empresa`, `hist_empresas`, `rl_fechas` |
+
+El lector del paquete reconoce siete tablas más: `siradig_deducciones`, `siradig_familiares`, `siradig_anterior`,
+`siradig_familiares_anterior`, `rl_fechas`, `val_empresa` y `sociedades`.
+
+### 13.1 El 03 — Aportes sobre SAC
+
+Para cada legajo que cobró SAC en el mes (sumando todas sus pagas del mes):
+
+- **SAC pagado:** la columna del concepto 5845. Si la base no lo tiene, los conceptos de SAC que suma la fórmula del
+  SAC imponible (5820), que sólo se pueden leer si el paquete trae `formulas_vigentes`.
+- **Base esperada:** el menor entre el SAC pagado y `tope × días del semestre / 360`. El tope es el concepto 606 de
+  la sociedad, vigente en el mes.
+- **Días del semestre**, en este orden: la columna de días del semestre (3614 o 3624); en una liquidación final, las
+  unidades de egreso (3811/3821) por 180; los días de egreso (3814/3824); y si no hay ninguna, los días desde el
+  inicio del semestre (o el alta) hasta la baja, con un máximo de 180. Primero se busca el semestre del mes y
+  después el otro, por un SAC pagado fuera de fecha.
+- **Contra qué se compara:** si la base tiene el SAC imponible (5820), contra ese importe. Si no, contra los aportes
+  de las columnas de SAC (4992 jubilación 11 %, 4993 ley 19.032 3 %, 4994 obra social 3 %). Tolerancia: un peso.
+- **Si en el mes nadie cobró SAC** el control dice que no hay nada que medir; no sale en verde.
+- **Si la sociedad no tiene tope vigente** (no está o tiene dos valores) el control no corre, igual que en el
+  script. Si el tope viene vacío tampoco corre; ahí el script lo toma como cero y marca a todos. Es distinto del 02 de la app, que sigue con las demás sociedades.
+
+### 13.2 El 13 — SIRADIG: deducciones
+
+Compara lo que cada legajo declaró en su última presentación SIRADIG del año con las deducciones cargadas en la
+liquidación (las columnas `JUR_*` del acumulado).
+
+- **No se suman las pagas del mes:** las deducciones vienen acumuladas del año y se repiten en cada paga. Se toma la
+  última paga del mes que tiene esas columnas.
+- **Qué importación se usa:** la más nueva (`FEC_PROCESO`) de cada legajo, del año controlado. Si se procesó
+  después del pago, sólo se compara cuando la presentación del empleado (`FEC_ULT_PRES`) es anterior al pago, o
+  cuando la importación anterior (`siradig_anterior`) se había procesado antes. Si ninguna cierra, el legajo sale
+  como "no se puede comparar" y se dice por qué.
+- **Seguros** (vida, mixto, retiro): SIRADIG repite el mismo importe en varios campos; se comparan como grupo.
+- **Servicio doméstico:** contra sus columnas propias; la calculada puede venir con el tope de la ganancia no
+  imponible acumulada (concepto 5040), y eso se reconoce si el paquete trae `conceptos`.
+- **Honorarios médicos:** igual, o el 40 % deducible de lo que guarda Meta4.
+- **El resto:** se busca una columna `JUR_*` con el mismo importe (un centavo de tolerancia).
+- Marca lo declarado que no está cargado y lo cargado que no figura en la presentación, incluido el legajo con
+  deducciones cargadas y sin presentación.
+- **Los topes de lo computado no se recalculan.**
+- Si nadie presentó SIRADIG en el año, o el acumulado no tiene columnas `JUR_*`, el control dice que no hay contra
+  qué comparar; no sale en verde.
+
+### 13.3 El 14 — Cargas de familia
+
+Para cada legajo con familiares declarados en SIRADIG: valor mensual vigente × meses declarados × porcentaje, contra
+la deducción por cónyuge (5055/5054) y por hijos (5057/5056) computada en la última paga del mes.
+
+- **Parentescos que conoce:** cónyuge (`C`), hijo (`H`) e hijo incapacitado para el trabajo (`HI`, al doble). Otros
+  parentescos no se calculan.
+- **Valor mensual:** los conceptos 655 (cónyuge) y 657 (hijo) de la sociedad, el vigente de cada mes.
+- **Meses:** de `MES_DESDE` a `MES_HASTA`, cortado en el mes de la fecha de pago de Ganancias de la paga (sale de
+  `rl_fechas`; sin esa tabla se usa el mes del pago y se avisa). En una liquidación final, el año entero con el
+  valor vigente a esa fecha.
+- **Mes o porcentaje vacío:** no se toma como cero; el legajo sale como "no se pudo calcular".
+- **Dos valores distintos vigentes el mismo mes:** no se elige uno; no se calcula y se dice.
+- Marca también la deducción computada en un legajo sin familiares declarados.
+- La regla de qué importación se usa es la misma del 13, con `siradig_familiares_anterior`.
+
+### 13.4 El 19 — Parámetros con vigencia
+
+Agrupa los parámetros de la sociedad (`val_sociedad`) por sociedad y concepto y marca:
+
+- dos filas con el mismo período y distinto valor;
+- vigencias superpuestas con distinto valor;
+- falta de valor en una paga que lo lee.
+
+Reglas:
+
+- **Sólo las sociedades que tienen legajos en el paquete.** Las demás se informan aparte.
+- **Sólo los parámetros que usa alguna fórmula vigente,** si el paquete trae `formulas_vigentes`. Una fórmula usa un
+  parámetro si lo nombra con `#` o `@` más el número, o lo lee con `VAL_x.VALOR(…)`; los comentarios no cuentan y un
+  número que contiene a otro tampoco. Sin las fórmulas se controlan todos y se avisa.
+- **Se pide valor** en las pagas que calculan aportes (y en su fecha de pago de Ganancias, si vino `rl_fechas`) y
+  en las pagas donde se calculó una fórmula que lee el parámetro. Una paga de anticipo no pide.
+- **Un parámetro cargado con vigencia de un día** (la fecha de pago) pide valor en cada fecha de pago del mes, sólo
+  si el mes anterior lo tenía. Si no, es de un pago puntual y no se pide.
+- **El que se carga sólo en diciembre** no se pide el resto del año. **El que se dejó de cargar hace tiempo** no se
+  pide ni se cuenta.
+- **Un hueco en el que no cayó ninguna paga** y **un parámetro que ninguna fórmula usa** se muestran como aviso y
+  no cuentan para el semáforo.
+- **Avisa sin frenar:** el semáforo del 19 nunca pasa de amarillo, como el 16.
+- Una fila con el `VALOR` vacío cuenta para saber si hay vigencia, pero no para comparar valores.
+
+### 13.5 Lo que el paquete no trae hoy
+
+- **`siradig_anterior` y `siradig_familiares_anterior`** (la importación anterior del SIRADIG): el 13 y el 14 salen
+  siempre "listo con menos". A quien le reimportaron el SIRADIG después del pago sólo se lo compara si la
+  presentación es anterior al pago.
+- **`sociedades`** (los nombres): el 19 no puede decir si una sociedad sin legajos es la de cierre anual o un modelo.
+- **`val_empresa` sin `ID_SOCIEDAD` ni `ID_TIPO_APLICACION`:** el 19 mira sólo los parámetros por sociedad, no lo
+  cargado por empresa, y lo dice.
+- **`rl_fechas` y `formulas_vigentes`** no vienen en los paquetes viejos: el 14 cuenta los meses hasta el mes del
+  pago y el 19 controla todos los parámetros.
+- **Zona patagónica** (deducciones al 1,22): `[FALTA: el paquete no trae el dato de zona del legajo]`. El 14 no la
+  aplica; el script tampoco.
+
+### 13.6 Comparación con el script
+
+Corrido con `scripts/correr-paquete-local.mjs` sobre los paquetes de PIANO de noviembre de 2026 (mensual) y junio de
+2026 (SAC), contra el resultado del script v3 de los mismos meses. En los cuatro controles y en los dos meses la app
+marca el mismo conjunto que el script, con los mismos textos.
+
+| Control | Noviembre (mensual) | Junio (SAC) |
+| --- | --- | --- |
+| 03 | Nadie cobró SAC: "nada que medir" en los dos | Mismos legajos evaluados, ninguno marcado |
+| 13 | Mismos evaluados, ninguno marcado | Todos "no se puede comparar", los mismos en los dos |
+| 14 | Ninguno marcado | Los mismos marcados |
+| 19 | Los mismos dos parámetros marcados y las mismas notas | Los mismos dos parámetros marcados |
+
+Lo que se muestra distinto, sin cambiar qué se marca:
+
+- El 14 cuenta legajos; el script cuenta familiares.
+- El 19 cuenta sociedad + concepto; el script cuenta conceptos.
+- En el 13, los evaluados son los que tienen presentación más los marcados sin presentación.
+- El semáforo del 13 y el 14 sale del porcentaje de legajos marcados, como en el resto de la app; el script sólo
+  avisa.
+
+### 13.7 Decisiones del port
+
+- El 03 sin tope no corre (como el script), a diferencia del 02 de la app.
+- En el 14, un mes o porcentaje vacío sale como "no se pudo calcular" en vez de tomarse como cero.
+- En el 19, una fila con el valor vacío cuenta para la vigencia pero no para comparar valores: dos filas del mismo
+  período, una con 3 y otra vacía, no se marcan (el script las marca como 0 contra 3). La nota nombra sociedad y
+  concepto de esas filas para que se revisen.
+- En el 19, los huecos sin efecto y los parámetros sin uso salen como filas de aviso, además de la nota.
+- El hallazgo de quien no tiene importación previa al pago dice "el paquete no trae la importación anterior" en
+  lugar de la instrucción del script, que no aplica en la app.
+- Unidad nueva en la pantalla de resultados: "parámetro".
+
+---
+
 ## 14. Controles 09, 11 y 22 (05/12/2026)
 
 Los tres salen de `correr_entregables_v3.py` (versión "entregables-6"), la capa del script que corre sobre el
@@ -464,7 +612,7 @@ resto de la app. El seed no cambia.
 
 ### 14.5 Comparación con el script en Piano
 
-Con `scripts/correr-paquete-local.mjs` (ahora corre los 12 controles y escribe también los conteos propios de
+Con `scripts/correr-paquete-local.mjs` (ahora corre todos los controles del paquete y escribe también los conteos propios de
 cada uno) sobre los dos paquetes del portero, contra el script corrido sobre esas mismas carpetas:
 
 | Paquete | 09 | 11 | 22 |

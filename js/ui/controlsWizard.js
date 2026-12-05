@@ -2502,6 +2502,7 @@ export const RUN_UNITS = {
   // (Acreditaciones). La tabla vieja de acá decía 'listas' y las dos pantallas
   // de la misma corrida llamaban distinto a lo mismo.
   lista:  { many: 'listados',          fem: false },
+  parametro: { many: 'parámetros',     fem: false },
 };
 
 /** Nombre plural de una unidad, o `null` si no está declarada. */
