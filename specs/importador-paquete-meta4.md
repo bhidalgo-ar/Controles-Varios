@@ -475,8 +475,9 @@ peso de tolerancia** (es una copia, no una medición con margen). La tabla está
   `CAJ_COMP_PREV`, `FOND_COMP_PREV`, `BENEF`, `BENEF_NO`, `IMPCYDSINCBU`), salen sin comparar.
 - **Los tipos 11 y 25, y los motivos 4, 5, 6 y 9 del tipo 99, no se deducen en 2026:** se avisa, y lo importado se
   compara igual. El aviso no cuenta para el semáforo. Un año sin esa lista lo dice.
-- **Otros empleos** (ganancia bruta, SAC y retención de Ganancias): lo declarado contra `siradig_retenciones`, si el
-  paquete trae la tabla.
+- **Otros empleos** (ganancia bruta, SAC y retención de Ganancias): lo declarado contra `siradig_retenciones`. Si el
+  paquete no trae la tabla, quien declaró otros empleos sale marcado "sin comparar" (como en el Control IG): el 13
+  no sale en verde sin haberlos medido.
 
 **Quién está de un solo lado.**
 
@@ -644,6 +645,21 @@ Del 13 y el 14 con el criterio del Control IG (05/12/2026):
 - **Lo computado suma los conceptos sobre remunerativo y sobre no remunerativo** (5055 + 5054, 5057 + 5056,
   5059 + 5058), como ya hacía la app; el Control IG lee una sola columna de cada uno.
 
+Diferencias con el Control IG que quedan a propósito, y que cambian el resultado en algunos casos:
+
+- **Los ZIP de empresas distintas se juntan.** El Control IG separa los ZIP por empresa y elige la presentación de
+  cada empleado dentro de su empresa. La app junta todo lo cargado y elige por CUIL. Por eso la ayuda del casillero
+  dice que no se mezclen ZIP de empresas distintas: a un cedido que presentó en las dos le quedaría una sola.
+- **La liquidación final va siempre con la tabla anual.** En el Control IG es una opción por empresa (tabla anual o
+  la del mes), con una excepción para el pase dentro del grupo. La app no tiene esa opción.
+- **La paga de referencia del 14** es la última del mes que tiene valor en las columnas de cargas, prefiriendo las
+  imputadas al mes controlado. El Control IG toma la última corrida del mes.
+- **El año de la fecha de pago de Ganancias.** Si es posterior al año controlado, la app cuenta doce meses; y para
+  reconocer una liquidación final por el mes fiscal exige que la baja sea del mismo año. El Control IG mira sólo el
+  mes de cada fecha.
+- **El color.** En la app sale del umbral del semáforo: una diferencia en cien legajos es amarillo. En el Control IG
+  cualquier diferencia es rojo (pregunta 3).
+
 Preguntas abiertas para Guille:
 
 1. **El hijo de 18 a 24 años (código 103).** Si el empleado lo declara y Meta4 no lo importa como carga, el control
@@ -651,8 +667,11 @@ Preguntas abiertas para Guille:
    que importar?
 2. **El documento del familiar.** El paquete no lo trae. ¿Se le pide al portero, o alcanza con la fecha de
    nacimiento?
-3. **El color de "sin comparar".** Hoy un legajo sin comparar cuenta como marcado y puede dejar el control en rojo.
-   En el Control IG es amarillo. ¿Cuál querés?
+3. **El color.** Son dos cosas. (a) Una sola diferencia entre muchos legajos hoy sale en amarillo, porque el color
+   depende del porcentaje de legajos marcados; en el Control IG cualquier diferencia es rojo. (b) Un legajo "sin
+   comparar" hoy cuenta como marcado y, si son muchos, deja el control en rojo; en el Control IG es amarillo. ¿Querés
+   que el 13 y el 14 pinten como el Control IG (rojo con cualquier diferencia, amarillo si sólo hay sin comparar) o
+   como el resto de la app?
 
 ---
 

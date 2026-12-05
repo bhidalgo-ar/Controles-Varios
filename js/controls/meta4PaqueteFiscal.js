@@ -262,7 +262,7 @@ export const NECESIDADES_FISCAL = {
   m4p_siradig: {
     tablas: ['siradig_deducciones', 'empleados'], meses: 0, anclas: [],
     opcionales: [
-      { tabla: 'siradig_retenciones', sinElla: 'no compara los otros empleos declarados (ganancia bruta, SAC y retención)' },
+      { tabla: 'siradig_retenciones', sinElla: 'no compara los otros empleos declarados (ganancia bruta, SAC y retención): quien los declaró sale marcado "sin comparar"' },
       { tabla: 'siradig_anterior', sinElla: 'no mira si la presentación importada es más vieja que la de la importación anterior' },
       { tabla: 'fases_alta', falta: p => !p.tablas.fases_alta,
         sinElla: 'no sabe quién tiene baja: a todo el que presentó el F.572 y no quedó importado lo marca como activo' },
@@ -303,7 +303,8 @@ export const ARCHIVOS_FISCAL = {
   siradig: {
     label: 'ZIP del F.572 (SIRADIG) bajado de ARCA',
     ayuda: 'El "resultadosXML.zip" que el empleador baja de ARCA, tal cual, sin descomprimir. Si se baja uno por mes, cargá todos los del año: '
-      + 'de cada empleado queda la presentación más nueva. Lo usan el 13 y el 14.',
+      + 'de cada empleado queda la presentación más nueva. No mezcles ZIP de empresas distintas: se juntan todos los cargados '
+      + 'y se elige por CUIL, sin separar por empresa. Lo usan el 13 y el 14.',
     acepta: '.zip', varios: true,
   },
 };
@@ -863,7 +864,16 @@ function runM4pSiradigCalculo(_primaryRows, _tabRows, mapping) {
       const mesesMal = [...new Set(x.deductions.filter(d => d.notices.includes(AVISOS_XML.mesesNoSuman)).map(d => d.type))];
       if (mesesMal.length) aviso(AVISOS_XML.mesesNoSuman, `En el XML, el detalle por mes no suma el total del año en el tipo ${mesesMal.join(', ')}.`);
       // Otros empleos
-      if (cruce.hayOtros) {
+      if (!cruce.hayOtros) {
+        // Sin la tabla de otros empleos no hay contra qué comparar lo declarado: sale sin comparar, nunca como coincidencia.
+        const tx = totalOtherJobs(x);
+        for (const o of OTROS_EMPLEOS) {
+          const vx = tx[o.xml] || 0;
+          if (!noCero(vx)) continue;
+          sin(pres.motivoSin || T_SIR.noAplica, `Otros empleos, ${o.nombre}: declarado ${pesos(vx)} y el paquete no trae la tabla de otros empleos del SIRADIG (siradig_retenciones).`,
+            { rubro: `Otros empleos, ${o.nombre}`, arca: vx });
+        }
+      } else {
         const tx = totalOtherJobs(x);
         for (const o of OTROS_EMPLEOS) {
           const vx = tx[o.xml] || 0;

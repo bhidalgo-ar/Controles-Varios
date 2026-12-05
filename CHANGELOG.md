@@ -35,8 +35,10 @@
   `js/controls/meta4Paquete.js`, `js/parsers/meta4PaqueteParser.js` (tabla `siradig_retenciones`),
   `js/controls/registry.js`, `scripts/correr-paquete-local.mjs` (`--siradig`), `tests/meta4PaqueteFiscal.test.js`,
   `specs/importador-paquete-meta4.md` §13.
+- Sin la tabla de otros empleos (`siradig_retenciones`), quien los declaró sale "sin comparar". Los ZIP de empresas
+  distintas no se mezclan: la app junta todo lo cargado y elige por CUIL (la ayuda del casillero lo avisa).
 - **Pendiente:** tres preguntas para Guille (spec §13.7): el hijo de 18 a 24 años, el documento del familiar y el
-  color de "sin comparar".
+  color (una sola diferencia, y "sin comparar").
 
 ### feat(paquete-meta4): controles 08, 10, 12 y 20, y la zona "Archivos del período" — 2026-12-05
 

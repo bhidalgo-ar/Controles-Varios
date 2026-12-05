@@ -410,8 +410,13 @@ const imp = (leg, importes = {}, { anio = '2026', proc = '2026-11-10', ult = '20
   const rMenos = correrConZip(runM4pSiradig, menos, [zipNov, zipOct]);
   assert('13: sin otros empleos, sin la importación anterior y sin altas y bajas corre con menos, y el resultado lo repite',
     eMenos.estado === 'listo_con_menos' && eMenos.sinMirar.length === 3 && rMenos.sinMirar?.length === 3, [eMenos, rMenos.sinMirar]);
-  assert('13: sin la tabla de otros empleos no los compara; sin altas y bajas, quien no quedó importado cuenta como activo',
-    !rMenos.filas.some(x => x.legajo === '16' && x.alerta) && rMenos.filas.find(x => x.legajo === '7').alerta, rMenos.filas.filter(x => ['7', '16'].includes(x.legajo)));
+  const otros16 = rMenos.filas.filter(x => x.legajo === '16');
+  assert('13: sin la tabla de otros empleos, quien los declaró sale "sin comparar" (ganancia bruta y SAC), no como coincidencia ni como diferencia de importe',
+    otros16.length === 2 && otros16.every(x => x.alerta && x.sinComparar && x.dif === null && x.rubro.startsWith('Otros empleos') && x.obs.includes('siradig_retenciones'))
+    && !otros16.some(x => x.caso === 'Coincide'), otros16);
+  assert('13: y quien no declaró otros empleos sigue coincidiendo sin esa tabla', rMenos.filas.filter(x => x.legajo === '1').map(x => x.caso).join() === 'Coincide');
+  assert('13: sin altas y bajas, quien no quedó importado cuenta como activo', rMenos.filas.find(x => x.legajo === '7').alerta, rMenos.filas.filter(x => x.legajo === '7'));
+  assert('13: la ayuda del ZIP avisa que no se mezclen empresas', ARCHIVOS_PERIODO.siradig.ayuda.includes('empresas distintas'));
   const malo = { nombre: 'otra_cosa.zip', bytes: new TextEncoder().encode('esto no es un zip') };
   const conMalo = correrConZip(runM4pSiradig, { empleados: empleados([1]), siradig_deducciones: [imp(1, { CUOTMED: 10 })] }, [zipF572([f572(1, { ded: [[1, 10]] })]), malo]);
   assert('13: un archivo que no se pudo leer queda a la vista y no deja el control en verde',
