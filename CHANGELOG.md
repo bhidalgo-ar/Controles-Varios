@@ -7,6 +7,22 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(paquete-meta4): controles 03, 13, 14 y 19 — 2026-12-05
+
+- **Antes:** la pantalla del paquete corría nueve controles; Aportes sobre SAC, SIRADIG, Cargas de familia y
+  Parámetros con vigencia sólo existían en el script.
+- **Ahora:** los cuatro aparecen en la pantalla con su estado y lo que no van a mirar:
+  - **03 Aportes sobre SAC:** base del aguinaldo para aportes, con el tope proporcional a los días del semestre.
+  - **13 SIRADIG: deducciones:** lo declarado contra lo cargado en la liquidación. Los topes no se recalculan.
+  - **14 Cargas de familia:** recalcula la deducción por cónyuge e hijos y la compara con la computada.
+  - **19 Parámetros con vigencia:** valores que faltan en una paga, o dos valores a la vez. Avisa sin frenar: nunca
+    sale en rojo. Cuenta parámetros, no legajos.
+- El 13 y el 14 toman la última paga del mes en vez de sumar: las deducciones de Ganancias vienen acumuladas del año.
+- El lector del paquete reconoce siete tablas más (`siradig_deducciones`, `siradig_familiares`, `siradig_anterior`,
+  `siradig_familiares_anterior`, `rl_fechas`, `val_empresa`, `sociedades`).
+- Ninguno usa parámetros del cliente. `scripts/correr-paquete-local.mjs` corre también estos cuatro.
+- Comparados contra el script con PIANO en dos meses: marcan lo mismo. Spec: `specs/importador-paquete-meta4.md` §13.
+
 ### feat(paquete-meta4): la pantalla reconoce el paquete, dice qué corre y pide lo que falta — 2026-12-04
 
 - **Antes:** cada control del paquete salía "listo" o "no puede correr". El que corría sin una tabla que no es

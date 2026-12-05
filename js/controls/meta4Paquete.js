@@ -33,6 +33,7 @@
 import { makeLegajoKey } from '../utils/legajo.js';
 import { fechaPaquete, acumularFilas, numPaquete, columnasFaltantes } from '../parsers/meta4PaqueteParser.js';
 import { resolverParametros, usarParametro, parametrosDistintos, textoValor, textoAplica } from './meta4Parametros.js';
+import { NECESIDADES_FISCAL } from './meta4PaqueteFiscal.js';
 import { resumenStats } from './resumenStats.js';
 import { renderResumenDetalle, renderVerdict, renderTiles, renderIssues, renderChecks } from '../ui/resultBlocks.js';
 import { renderPlanillaPanel } from '../ui/planillaPanel.js';
@@ -786,6 +787,8 @@ export const NECESIDADES = {
     ],
     pide: [], archivos: [],
   },
+  // 03, 13, 14 y 19: viven en meta4PaqueteFiscal.js.
+  ...NECESIDADES_FISCAL,
 };
 
 /**
@@ -863,7 +866,8 @@ export function evaluarNecesidades(controlId, carga, paquete, period) {
     }
   }
   if (nec.sociedad && paquete.liquidados(period).length && !paquete.liquidados(period).some(l => paquete.sociedad.get(l))) {
-    motivos.push('el acumulado no trae la sociedad de cada legajo (columna sociedad): el tope de aportes es por sociedad');
+    // `sociedad` puede decir por qué la necesita el control; si no, es por el tope de aportes (02).
+    motivos.push(`el acumulado no trae la sociedad de cada legajo (columna sociedad): ${typeof nec.sociedad === 'string' ? nec.sociedad : 'el tope de aportes es por sociedad'}`);
     pedirDeNuevo = true;
   }
   return cerrar();

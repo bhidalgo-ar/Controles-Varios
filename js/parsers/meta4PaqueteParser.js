@@ -138,6 +138,51 @@ export const PAQUETE_TABLAS = {
     extra: true,
     soloConCorte: true,
   },
+  // Controles 03, 13, 14 y 19 (js/controls/meta4PaqueteFiscal.js). Las dos de
+  // SIRADIG vigentes vienen en cualquier paquete; las demás las sumó la v3 del
+  // script y un paquete viejo no las trae (`extra`). Las columnas de importes de
+  // `siradig_deducciones` (una por deducción) no se declaran: se leen todas.
+  siradig_deducciones: {
+    label: 'SIRADIG: deducciones declaradas (importación vigente)',
+    columnas: ['ID_EMPLEADO', 'FEC_PROCESO', 'FEC_ULT_PRES'],
+    opcionales: ['ANIO'],
+  },
+  siradig_familiares: {
+    label: 'SIRADIG: cargas de familia declaradas (importación vigente)',
+    columnas: ['ID_EMPLEADO', 'FEC_PROCESO', 'FEC_ULT_PRES', 'PARENTESCO', 'MES_DESDE', 'MES_HASTA', 'PORCENTAJE'],
+    opcionales: ['ANIO'],
+  },
+  siradig_anterior: {
+    label: 'SIRADIG: deducciones de la importación anterior (el 13, cuando la vigente es posterior al pago)',
+    columnas: ['ID_EMPLEADO', 'FEC_PROCESO'],
+    opcionales: ['ANIO', 'FEC_ULT_PRES'],
+    extra: true,
+  },
+  siradig_familiares_anterior: {
+    label: 'SIRADIG: cargas de familia de la importación anterior (el 14)',
+    columnas: ['ID_EMPLEADO', 'FEC_PROCESO', 'PARENTESCO', 'MES_DESDE', 'MES_HASTA', 'PORCENTAJE'],
+    opcionales: ['ANIO', 'FEC_ULT_PRES'],
+    extra: true,
+  },
+  rl_fechas: {
+    label: 'Fechas del acumulado largo por pago (fecha de pago de Ganancias, fecha de baja)',
+    columnas: ['legajo', 'fec_pago', 'fec_imputacion', 'columna', 'valor'],
+    extra: true,
+  },
+  // `ID_SOCIEDAD` no se exige: el portero todavía no la baja. Sin ella el 19 no
+  // puede usar las filas (no sabe de qué sociedad son) y lo dice.
+  val_empresa: {
+    label: 'Parámetros con vigencia cargados por empresa',
+    columnas: ['ID_EMPRESA', 'ID_CONCEPTO', 'FEC_INICIO', 'FEC_FIN', 'VALOR'],
+    opcionales: ['ID_SOCIEDAD', 'NOMBRE_LARGO', 'ID_TIPO_APLICACION'],
+    extra: true,
+  },
+  sociedades: {
+    label: 'Sociedades (nombres)',
+    columnas: ['ID_SOCIEDAD'],
+    opcionales: ['N_SOCIEDAD'],
+    extra: true,
+  },
 };
 
 /** Nombre del archivo → tabla del paquete. El nombre es la semilla (como las `siglas`). */

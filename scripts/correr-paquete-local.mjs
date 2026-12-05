@@ -16,7 +16,7 @@
 //   resultado lleva legajos e importes de un cliente y el repo es público.
 //
 // Arma el paquete con el mismo lector (`leerCarga`) y el mismo `armarPaquete` de
-// la app, corre los 9 controles y escribe, por control: estado, unidades
+// la app, corre los controles del paquete y escribe, por control: estado, unidades
 // evaluadas, unidades con alerta, notas, parámetros del cliente usados y los
 // hallazgos (legajo, sugerencia, texto, importe). Por consola salen sólo conteos.
 
@@ -31,6 +31,7 @@ globalThis.window ??= { matchMedia: () => ({ matches: false }), addEventListener
 const RAIZ_REPO = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const { leerCarga } = await import('../js/parsers/meta4PaqueteParser.js');
 const M = await import('../js/controls/meta4Paquete.js');
+const F = await import('../js/controls/meta4PaqueteFiscal.js');
 const { PARAMETROS_CONFIG_ID } = await import('../js/controls/meta4Parametros.js');
 const { semaforoTierOf } = await import('../js/controls/semaforo.js');
 
@@ -44,6 +45,10 @@ const CONTROLES = [
   ['m4p_vencimientos', M.runM4pVencimientos, M.summarizeM4pVencimientos, () => null],
   ['m4p_netos_imposibles', M.runM4pNetosImposibles, M.summarizeM4pNetosImposibles, f => f.neto ?? null],
   ['m4p_negativos', M.runM4pNegativos, M.summarizeM4pNegativos, f => f.valor ?? null],
+  ['m4p_aportes_sac', F.runM4pAportesSac, F.summarizeM4pAportesSac, f => f.dif ?? null],
+  ['m4p_siradig', F.runM4pSiradig, F.summarizeM4pSiradig, f => f.importe ?? null],
+  ['m4p_cargas_familia', F.runM4pCargasFamilia, F.summarizeM4pCargasFamilia, f => (f.difC || f.difH ? (f.difC || 0) + (f.difH || 0) : null)],
+  ['m4p_parametros_vigencia', F.runM4pParametrosVigencia, F.summarizeM4pParametrosVigencia, () => null],   // la unidad es el parámetro
 ];
 
 function salir(msg) {
@@ -158,14 +163,17 @@ for (const [id, run, summarize, importe] of CONTROLES) {
     sinMirar: res.sinMirar || [],
     parametrosCliente: res.parametrosCliente || [],
     hallazgos: filas.filter(f => f.alerta).map(f => ({
-      legajo: f.legajo,
+      legajo: f.legajo ?? null,
+      // El 19 no marca legajos: marca parámetros (sociedad y concepto).
+      ...(f.concepto !== undefined ? { sociedad: f.sociedad, concepto: f.concepto } : {}),
       sugerencia: f.sugerencia ?? null,
       texto: [f.caso, f.columna, f.obs].filter(Boolean).join(' · '),
       importe: importe(f),
       ...(f.especifico ? { especificoDelCliente: true } : {}),
     })),
     avisos: filas.filter(f => f.aviso && !f.alerta).map(f => ({
-      legajo: f.legajo,
+      legajo: f.legajo ?? null,
+      ...(f.concepto !== undefined ? { sociedad: f.sociedad, concepto: f.concepto } : {}),
       texto: [f.caso, f.obs].filter(Boolean).join(' · '),
     })),
   };

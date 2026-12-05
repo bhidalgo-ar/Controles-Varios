@@ -595,6 +595,8 @@ export const UNIT_NAMES = {
   cc:     { one: 'centro de costo', many: 'centros de costo',  fem: false },
   cuenta: { one: 'cuenta contable', many: 'cuentas contables', fem: true  },
   lista:  { one: 'listado',         many: 'listados',          fem: false },
+  // El control 19 del paquete Meta4 cuenta parámetros con vigencia (sociedad + concepto).
+  parametro: { one: 'parámetro',    many: 'parámetros',        fem: false },
 };
 
 // Corrida sin ninguna unidad medible (sólo modos "Generar Reporte"): no hay

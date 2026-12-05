@@ -276,6 +276,12 @@ import {
   runM4pNegativos, summarizeM4pNegativos, renderM4pNegativosResults,
   UMBRAL_NETOS_PCT, MESES_PRUEBA, MESES_SOBREGIRO, MESES_HABITUAL,
 } from './meta4Paquete.js';
+import {
+  runM4pAportesSac, summarizeM4pAportesSac, renderM4pAportesSacResults,
+  runM4pSiradig, summarizeM4pSiradig, renderM4pSiradigResults,
+  runM4pCargasFamilia, summarizeM4pCargasFamilia, renderM4pCargasFamiliaResults,
+  runM4pParametrosVigencia, summarizeM4pParametrosVigencia, renderM4pParametrosVigenciaResults,
+} from './meta4PaqueteFiscal.js';
 
 import { renderContaDesglosadaConfigEditor } from '../ui/contaDesglosadaConfigEditor.js';
 import { runPianoAsiento, summarizePianoAsiento, renderPianoAsientoResults } from './pianoAsiento.js';
@@ -1808,6 +1814,97 @@ export const CONTROL_REGISTRY = {
     run: runM4pNegativos,
     summarize: summarizeM4pNegativos,
     renderResults: renderM4pNegativosResults,
+  },
+
+  // 03, 13, 14 y 19 del paquete (js/controls/meta4PaqueteFiscal.js; spec §13).
+  m4p_aportes_sac: {
+    id: 'm4p_aportes_sac',
+    ...META4_PAQUETE,
+    ownTolerance: { note: 'Marca la diferencia de más de 1 peso en la base del SAC para aportes. ' + NOTA_PAQUETE },
+    label: 'Aportes sobre SAC (paquete Meta4)',
+    description: 'Controla la base del aguinaldo para aportes de cada legajo que cobró SAC en el mes, con el tope proporcional a los días del semestre.',
+    help: {
+      what: 'Para cada legajo con SAC pagado en el mes calcula la base esperada: el menor entre el SAC pagado y el tope '
+        + 'de aportes (concepto 606 de la sociedad, a la fecha de pago) por los días del semestre sobre 360. La compara '
+        + 'con el SAC imponible que tomó Meta4 (concepto 5820) y marca la diferencia de más de 1 peso. En una liquidación '
+        + 'final los días salen de los conceptos de egreso o de la fecha de baja. Si la base no tiene el SAC imponible, '
+        + 'compara los aportes de jubilación, ley 19032 y obra social sobre el SAC. En un mes sin SAC dice que no aplica.',
+      how: [
+        'Corré el paquete Meta4 del mes del aguinaldo (o de una liquidación final) desde el menú del cliente.',
+        'Revisá cada legajo marcado contra el recibo: días del semestre y tope aplicado.',
+      ],
+    },
+    run: runM4pAportesSac,
+    summarize: summarizeM4pAportesSac,
+    renderResults: renderM4pAportesSacResults,
+  },
+
+  m4p_siradig: {
+    id: 'm4p_siradig',
+    ...META4_PAQUETE,
+    ownTolerance: { note: 'Compara al centavo lo declarado en SIRADIG contra lo cargado. ' + NOTA_PAQUETE },
+    label: 'SIRADIG: deducciones (paquete Meta4)',
+    description: 'Compara las deducciones que cada legajo declaró en SIRADIG con las que están cargadas en la liquidación.',
+    help: {
+      what: 'Toma la última presentación de SIRADIG del año de cada legajo y busca cada importe declarado en las columnas '
+        + 'de deducciones del último pago del mes (son acumuladas del año: no se suman los pagos). Marca lo declarado que no '
+        + 'está cargado y lo cargado que no figura en la presentación. El servicio doméstico y los honorarios médicos se '
+        + 'buscan en sus columnas propias (honorarios, también al 40 % deducible) y el seguro repetido en vida, mixto y '
+        + 'retiro se cuenta una vez. Si el SIRADIG se importó después del pago y no hay con qué comparar, lo dice. Los '
+        + 'topes de cada deducción no se recalculan.',
+      how: [
+        'Corré el paquete Meta4 del período desde el menú del cliente.',
+        'Revisá cada diferencia contra la presentación SIRADIG del legajo.',
+      ],
+    },
+    run: runM4pSiradig,
+    summarize: summarizeM4pSiradig,
+    renderResults: renderM4pSiradigResults,
+  },
+
+  m4p_cargas_familia: {
+    id: 'm4p_cargas_familia',
+    ...META4_PAQUETE,
+    ownTolerance: { note: 'Compara al centavo la deducción esperada contra la computada. ' + NOTA_PAQUETE },
+    label: 'Cargas de familia (paquete Meta4)',
+    description: 'Recalcula la deducción de Ganancias por cónyuge y por hijos declarados en SIRADIG y la compara con la computada.',
+    help: {
+      what: 'Para cada familiar declarado en SIRADIG calcula la deducción esperada: valor mensual vigente en la sociedad '
+        + '(conceptos 655 y 657) por los meses declarados y por el porcentaje. Los meses se cuentan hasta el mes de la fecha '
+        + 'de pago de Ganancias; en una liquidación final, el año entero. La compara con la deducción por cónyuge y por '
+        + 'hijos del último pago del mes. Sabe calcular cónyuge, hijo e hijo incapacitado (al doble): otro parentesco sale '
+        + 'como "sin regla". Marca también la deducción computada a quien no declaró familiares. No aplica el 1,22 de zona patagónica.',
+      how: [
+        'Corré el paquete Meta4 del período desde el menú del cliente.',
+        'Revisá cada legajo marcado contra su SIRADIG: meses declarados y porcentaje.',
+      ],
+    },
+    run: runM4pCargasFamilia,
+    summarize: summarizeM4pCargasFamilia,
+    renderResults: renderM4pCargasFamiliaResults,
+  },
+
+  m4p_parametros_vigencia: {
+    id: 'm4p_parametros_vigencia',
+    ...META4_PAQUETE,
+    ownTolerance: { note: 'No compara importes contra el monto de diferencia del cliente: marca o no marca un parámetro con su propio criterio, y todo sale "a revisar".' },
+    label: 'Parámetros con vigencia (paquete Meta4)',
+    description: 'Revisa los parámetros de la sociedad (topes, mínimos, valores de Ganancias): que no falte valor en una paga y que no haya dos valores a la vez. Avisa sin frenar: nunca sale en rojo.',
+    help: {
+      what: 'Agrupa los parámetros con vigencia por sociedad y concepto. Marca dos filas con el mismo período y distinto '
+        + 'valor, vigencias superpuestas con distinto valor y la falta de valor en una paga que lo lee (las pagas que '
+        + 'calculan aportes, su fecha de pago de Ganancias y las pagas donde se calculó una fórmula que usa el parámetro). '
+        + 'Si el parámetro se carga con vigencia de un día, pide valor en cada fecha de pago del mes. El hueco en el que no '
+        + 'cayó ninguna paga y el parámetro que ninguna fórmula usa salen como aviso. No cuenta legajos: cuenta parámetros. '
+        + 'Es un aviso: el semáforo no pasa de amarillo.',
+      how: [
+        'Corré el paquete Meta4 del período desde el menú del cliente.',
+        'Cargá en Meta4 el valor que falta antes de la próxima liquidación que lo lea.',
+      ],
+    },
+    run: runM4pParametrosVigencia,
+    summarize: summarizeM4pParametrosVigencia,
+    renderResults: renderM4pParametrosVigenciaResults,
   },
 
 };

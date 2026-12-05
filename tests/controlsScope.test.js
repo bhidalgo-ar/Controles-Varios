@@ -114,11 +114,11 @@ assert('scopeLabel de un control general', scopeLabel(CONTROL_REGISTRY.agrupador
 assert('scopeLabel de un control de cliente incluye MARVAL', scopeLabel(brutos).includes('MARVAL'));
 
 // ── Paquete de extracción de Meta4 (specs/importador-paquete-meta4.md) ─────
-assert('los controles del paquete son 9 y todos sistema meta4',
-  paqueteControls.length === 9
+assert('los controles del paquete son 13 (los 9 de antes + 03, 13, 14 y 19) y todos sistema meta4',
+  paqueteControls.length === 13
   && paqueteControls.every(c => c.scope === 'sistema' && c.scopeMeta.sourceSystems?.join(',') === 'meta4'));
-assert('un cliente Meta4 nuevo ve los 9 del paquete',
-  filterControlsForClient(paqueteControls, nuevoM4).length === 9);
+assert('un cliente Meta4 nuevo ve los 13 del paquete',
+  filterControlsForClient(paqueteControls, nuevoM4).length === 13);
 assert('un cliente Axton no ve ninguno del paquete',
   filterControlsForClient(paqueteControls, nuevoAx).length === 0);
 assert('ninguno del paquete pide archivos del Paso 2 ni el Tabulado',
