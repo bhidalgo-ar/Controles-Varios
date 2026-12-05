@@ -33,6 +33,10 @@
 import { makeLegajoKey } from '../utils/legajo.js';
 import { fechaPaquete, acumularFilas, numPaquete, columnasFaltantes } from '../parsers/meta4PaqueteParser.js';
 import { resolverParametros, usarParametro, parametrosDistintos, textoValor, textoAplica } from './meta4Parametros.js';
+import {
+  NECESIDADES_ENTREGABLES, TITULOS_ENTREGABLES, COLUMNAS_ENTREGABLES,
+  calcularNovedades, calcularForzados, calcularDesglosada,
+} from './meta4PaqueteEntregables.js';
 import { resumenStats } from './resumenStats.js';
 import { renderResumenDetalle, renderVerdict, renderTiles, renderIssues, renderChecks } from '../ui/resultBlocks.js';
 import { renderPlanillaPanel } from '../ui/planillaPanel.js';
@@ -264,6 +268,22 @@ export function armarPaquete(tablas, { legajoKeyMode, empresas = [], parametros 
     indexar(porMes, mes, leg, k);
   }
 
+  // Filas del acumulado por concepto (RC, sin columna): por mes y legajo, con la
+  // clave de legajo del cliente y el mismo corte por empresa. Sólo las leen el
+  // 09 y el 11; los controles que suman por columna no las ven.
+  const rcPorMes = new Map();        // 'AAAA-MM' → Map(legajo → [{ pago, imput, concs }])
+  const conceptosRc = new Set();
+  for (const e of (acum.porConcepto || new Map()).values()) {
+    const leg = keyFn(e.legajo);
+    if (filtraEmpresa && !empresasSel.has(empresaEn(leg, e.pago))) continue;
+    const mes = e.pago.slice(0, 7);
+    if (!rcPorMes.has(mes)) rcPorMes.set(mes, new Map());
+    const m = rcPorMes.get(mes);
+    if (!m.has(leg)) m.set(leg, []);
+    m.get(leg).push({ pago: e.pago, imput: e.imput, concs: e.concs });
+    for (const c of e.concs.keys()) conceptosRc.add(c);
+  }
+
   // Con corte por empresa, el neto de TODA la base del mes y el anterior
   // (`netos_base`): el 01 busca ahí el mes anterior cobrado en otra empresa y el
   // 07 los pagos de quien cobró antes de que empezara su fila. Una fila con fecha
@@ -406,6 +426,8 @@ export function armarPaquete(tablas, { legajoKeyMode, empresas = [], parametros 
       if (!empresaCache.has(k)) empresaCache.set(k, empresaEn(leg, paquete.fechaPago(leg, period) || ultimoDia(period)));
       return empresaCache.get(k);
     },
+    /** Empresa del legajo un día cualquiera (la última fila de su historia que empezó antes o ese día), o null. */
+    empresaEl(leg, dia) { return empresaEn(leg, dia); },
     /** Parámetros resueltos para un legajo (norma → cliente → su empresa). */
     paramsDe(leg, period) { return resueltosEmpresa(paquete.empresaDe(leg, period)); },
     /** Valor efectivo de un parámetro, para un legajo; sin legajo, el de la capa del cliente. */
@@ -473,6 +495,13 @@ export function armarPaquete(tablas, { legajoKeyMode, empresas = [], parametros 
     entradas(leg, period) {
       return [...(porMes.get(period)?.get(leg) || [])].map(k => T.get(k));
     },
+
+    /** Las filas del acumulado por concepto (RC) de un legajo en un mes: [{ pago, imput, concs: Map(concepto → suma) }]. */
+    entradasRc(leg, period) { return rcPorMes.get(period)?.get(leg) || []; },
+    /** Legajos con alguna fila del acumulado por concepto (RC) en el mes. */
+    legajosRc(period) { return [...(rcPorMes.get(period)?.keys() || [])]; },
+    /** Conceptos que tienen alguna fila en el acumulado por concepto (RC). */
+    conceptosRc,
 
     /** Lo mismo, de lo que el corte por empresa dejó afuera. */
     entradasFuera(leg, period) {
@@ -786,6 +815,8 @@ export const NECESIDADES = {
     ],
     pide: [], archivos: [],
   },
+  // 09, 11 y 22 (meta4PaqueteEntregables.js).
+  ...NECESIDADES_ENTREGABLES,
 };
 
 /**
@@ -2317,6 +2348,25 @@ export const runM4pVencimientos = conLoQueNoMiro('m4p_vencimientos', runM4pVenci
 export const runM4pNetosImposibles = conLoQueNoMiro('m4p_netos_imposibles', runM4pNetosImposiblesCalculo);
 export const runM4pNegativos = conLoQueNoMiro('m4p_negativos', runM4pNegativosCalculo);
 
+/**
+ * Los controles que viven en otro archivo (09, 11 y 22, en
+ * meta4PaqueteEntregables.js): acá se les pone lo común a todos (que haya
+ * paquete, que tenga lo que el control necesita, las notas de contexto) y el
+ * otro archivo hace sólo la cuenta.
+ */
+function deOtroArchivo(controlId, calcular) {
+  return conLoQueNoMiro(controlId, (_primaryRows, _tabRows, mapping) => {
+    const e = sinPaquete(mapping); if (e) return e;
+    const { paquete: p, period } = mapping;
+    const { motivos } = evaluarNecesidades(controlId, mapping.carga, p, period);
+    if (motivos.length) return noCorrio(period, motivos);
+    return calcular(p, period, contexto(p));
+  });
+}
+export const runM4pNovedades = deOtroArchivo('m4p_novedades', calcularNovedades);
+export const runM4pForzados = deOtroArchivo('m4p_forzados', calcularForzados);
+export const runM4pDesglosada = deOtroArchivo('m4p_desglosada', calcularDesglosada);
+
 // ── summarize: uno para todos ───────────────────────────────────────────
 
 const TITULOS = {
@@ -2329,6 +2379,7 @@ const TITULOS = {
   m4p_vencimientos: 'Vencimientos de contrato y de período de prueba',
   m4p_netos_imposibles: 'Netos imposibles',
   m4p_negativos: 'Acumuladores negativos',
+  ...TITULOS_ENTREGABLES,
 };
 
 /** "Específico del cliente": un renglón por parámetro que el control usó con un valor distinto del de la norma. */
@@ -2346,6 +2397,19 @@ function textoSinMirar(results) {
 }
 function insightsSinMirar(results) {
   const t = textoSinMirar(results);
+  return t ? [{ type: 'warning', label: t }] : [];
+}
+/**
+ * Hallazgos que no son de un legajo (un concepto con un valor que no se usa,
+ * una paga que no balancea): no entran en la cuenta de legajos, así que se
+ * dicen aparte y el control no sale verde.
+ */
+function textoFueraDeLegajo(results) {
+  const xs = results.fueraDeLegajo || [];
+  return xs.length ? `Además, fuera de la cuenta de legajos: ${xs.join('; ')}.` : null;
+}
+function insightsFueraDeLegajo(results) {
+  const t = textoFueraDeLegajo(results);
   return t ? [{ type: 'warning', label: t }] : [];
 }
 
@@ -2374,10 +2438,12 @@ function summarizeM4p(results) {
   const headline = evaluados === 0
     ? `${titulo}: nadie para evaluar en el período.`
     : `${titulo}: ${alertas} de ${evaluados} legajo${evaluados === 1 ? '' : 's'} para revisar.`;
+  const fuera = textoFueraDeLegajo(results);
   return {
-    status: alertas ? 'warning' : 'success',
-    headline,
+    status: alertas || fuera ? 'warning' : 'success',
+    headline: fuera ? `${headline} ${fuera}` : headline,
     insights: [
+      ...insightsFueraDeLegajo(results),
       ...insightsSinMirar(results),
       ...insightsParametros(results),
       ...(results.conteos.avisos ? [{ type: 'info', label: `${results.conteos.avisos} legajo${results.conteos.avisos === 1 ? '' : 's'} con aviso, que no cuenta para el semáforo.` }] : []),
@@ -2388,7 +2454,7 @@ function summarizeM4p(results) {
     unitsTotal: evaluados,
     unitsWithDiff: alertas,
     // Un control que no evaluó a nadie, o que dejó legajos sin controlar, no sale verde (D-107).
-    ...(evaluados === 0 || results.sinControlar > 0 ? { semaforoFloor: 'warn' } : {}),
+    ...(evaluados === 0 || results.sinControlar > 0 || fuera ? { semaforoFloor: 'warn' } : {}),
     diffTotalAmount: null,
     worstCase: null,
     contextNote: 'Hallazgos "a revisar": la sugerencia del control va al lado de cada uno.',
@@ -2417,6 +2483,9 @@ export const summarizeM4pSobregiros = summarizeM4p;
 export const summarizeM4pVencimientos = summarizeM4p;
 export const summarizeM4pNetosImposibles = summarizeM4p;
 export const summarizeM4pNegativos = summarizeM4p;
+export const summarizeM4pNovedades = summarizeM4p;
+export const summarizeM4pForzados = summarizeM4p;
+export const summarizeM4pDesglosada = summarizeM4p;
 
 // ── Pantalla de resultados ───────────────────────────────────────────────────
 
@@ -2436,6 +2505,7 @@ function columnasDe(results) {
   const obs = { key: 'obs', label: 'Observación', band: 'Revisión', cell: f => esc(f.obs || '—'), csv: f => f.obs || '' };
   const sug = { key: 'sugerencia', label: 'Sugerencia del control', band: 'Revisión', close: true,
     cell: f => esc(SUGERENCIA[f.sugerencia] || '—'), csv: f => SUGERENCIA[f.sugerencia] || '' };
+  if (COLUMNAS_ENTREGABLES[id]) return COLUMNAS_ENTREGABLES[id]({ legajo, obs, sug });
   if (id === 'm4p_netos') {
     const pctOSin = (v) => (v === null || v === undefined ? 'sin base' : pct(v));
     const cols = [legajo,
@@ -2523,7 +2593,7 @@ function renderResumenTab(panel, results) {
   const { evaluados, alertas } = results.conteos;
   const titulo = TITULOS[results.controlId];
   renderVerdict(panel, {
-    tone: alertas ? 'warn' : 'ok',
+    tone: alertas || results.fueraDeLegajo?.length ? 'warn' : 'ok',
     title: `${titulo}: ${alertas} para revisar de ${evaluados} legajo${evaluados === 1 ? '' : 's'}`,
     body: 'Todos los hallazgos salen "a revisar". La sugerencia del control (probablemente explicado o '
       + 'probablemente real) es una pista, no una clasificación: la decide el analista.',
@@ -2556,17 +2626,21 @@ function renderResumenTab(panel, results) {
   if (results.controlId === 'm4p_vacaciones') {
     tiles.push({ label: 'Con vacaciones pagas', value: results.conPago, sub: `de ${results.liquidados} liquidados${results.noComparables ? `; ${results.noComparables} no comparables` : ''}` });
   }
+  // Fichas propias del control (los que viven en otro archivo las traen en el resultado).
+  for (const t of results.fichas || []) tiles.push({ ...t, value: esc(t.value), sub: t.sub ? esc(t.sub) : undefined });
   renderTiles(panel, tiles);
 
   const items = results.filas.filter(f => f.alerta || f.aviso).slice(0, 12).map(f => ({
     sev: f.sugerencia === 'explicado' || f.aviso ? 'lo' : 'hi',
-    who: `Legajo ${f.legajo}`,
+    who: f.quien || `Legajo ${f.legajo}`,
     what: f.obs || (results.controlId === 'm4p_netos' && f.varPct !== null ? `Variación ${pct(f.varPct)}` : 'Para revisar'),
-    why: f.aviso ? 'Aviso: no cuenta para el semáforo' : `${SUGERENCIA[f.sugerencia] || 'Sin sugerencia del control'}${f.especifico ? ' · específico del cliente' : ''}`,
+    why: f.aviso ? (results.fueraDeLegajo?.length ? 'Aviso: no cuenta como legajo para revisar' : 'Aviso: no cuenta para el semáforo') : `${SUGERENCIA[f.sugerencia] || 'Sin sugerencia del control'}${f.especifico ? ' · específico del cliente' : ''}`,
   }));
   if (items.length) renderIssues(panel, { heading: 'Por dónde empezar', items });
 
   const checks = [];
+  const fuera = textoFueraDeLegajo(results);
+  if (fuera) checks.push({ ok: false, label: fuera });
   const sinMirar = textoSinMirar(results);
   if (sinMirar) checks.push({ ok: false, label: sinMirar });
   if (results.controlId === 'm4p_dotacion') {
@@ -2631,7 +2705,7 @@ function renderM4p(results, container) {
   }
   renderResumenDetalle(container, {
     controlId: results.controlId,
-    conDiferencias: results.conteos.alertas > 0,
+    conDiferencias: results.conteos.alertas > 0 || !!results.fueraDeLegajo?.length,
     resumen: (panel) => renderResumenTab(panel, results),
     planilla: (panel) => renderPlanillaTab(panel, results),
   });
@@ -2646,3 +2720,6 @@ export const renderM4pSobregirosResults = renderM4p;
 export const renderM4pVencimientosResults = renderM4p;
 export const renderM4pNetosImposiblesResults = renderM4p;
 export const renderM4pNegativosResults = renderM4p;
+export const renderM4pNovedadesResults = renderM4p;
+export const renderM4pForzadosResults = renderM4p;
+export const renderM4pDesglosadaResults = renderM4p;

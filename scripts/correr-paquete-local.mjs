@@ -16,7 +16,7 @@
 //   resultado lleva legajos e importes de un cliente y el repo es público.
 //
 // Arma el paquete con el mismo lector (`leerCarga`) y el mismo `armarPaquete` de
-// la app, corre los 9 controles y escribe, por control: estado, unidades
+// la app, corre los controles del paquete y escribe, por control: estado, unidades
 // evaluadas, unidades con alerta, notas, parámetros del cliente usados y los
 // hallazgos (legajo, sugerencia, texto, importe). Por consola salen sólo conteos.
 
@@ -44,6 +44,9 @@ const CONTROLES = [
   ['m4p_vencimientos', M.runM4pVencimientos, M.summarizeM4pVencimientos, () => null],
   ['m4p_netos_imposibles', M.runM4pNetosImposibles, M.summarizeM4pNetosImposibles, f => f.neto ?? null],
   ['m4p_negativos', M.runM4pNegativos, M.summarizeM4pNegativos, f => f.valor ?? null],
+  ['m4p_novedades', M.runM4pNovedades, M.summarizeM4pNovedades, f => f.valor ?? null],
+  ['m4p_forzados', M.runM4pForzados, M.summarizeM4pForzados, f => f.cargado ?? null],
+  ['m4p_desglosada', M.runM4pDesglosada, M.summarizeM4pDesglosada, f => f.diferencia ?? null],
 ];
 
 function salir(msg) {
@@ -157,15 +160,18 @@ for (const [id, run, summarize, importe] of CONTROLES) {
     // Lo que no miró porque al paquete le faltó una tabla o columna opcional ("listo con menos").
     sinMirar: res.sinMirar || [],
     parametrosCliente: res.parametrosCliente || [],
+    // Lo que no es de un legajo (un concepto, una paga) y los conteos propios de cada control.
+    fueraDeLegajo: res.fueraDeLegajo || [],
+    conteos: res.conteos || null,
     hallazgos: filas.filter(f => f.alerta).map(f => ({
-      legajo: f.legajo,
+      legajo: f.legajo || f.quien,
       sugerencia: f.sugerencia ?? null,
-      texto: [f.caso, f.columna, f.obs].filter(Boolean).join(' · '),
+      texto: [f.caso, f.columna, f.novedad, f.concepto, f.pago, f.obs].filter(Boolean).join(' · '),
       importe: importe(f),
       ...(f.especifico ? { especificoDelCliente: true } : {}),
     })),
     avisos: filas.filter(f => f.aviso && !f.alerta).map(f => ({
-      legajo: f.legajo,
+      legajo: f.legajo || f.quien,
       texto: [f.caso, f.obs].filter(Boolean).join(' · '),
     })),
   };
