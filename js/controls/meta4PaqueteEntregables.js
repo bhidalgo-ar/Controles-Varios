@@ -370,7 +370,7 @@ export function calcularForzados(p, period, notasBase = []) {
       if (exacto(val) === 0) { contar('igual'); filas.push({ ...base, alerta: false, obs: '' }); continue; }
       contar('cargado y no usado');
       if (!sinUso.has(idc)) sinUso.set(idc, []);
-      sinUso.get(idc).push({ leg, val });
+      sinUso.get(idc).push({ leg, val, desde: i });
       continue;
     }
     contar('distinto');
@@ -379,12 +379,14 @@ export function calcularForzados(p, period, notasBase = []) {
   // Un valor cargado que no se usa en el mes es un aviso por concepto: suele
   // ser un indicador viejo que quedó cargado a muchos legajos.
   for (const [idc, ls] of [...sinUso].sort((a, b) => porNumero(a[0], b[0]))) {
-    ls.sort((a, b) => String(a.leg).localeCompare(String(b.leg), 'es', { numeric: true }));
+    // Los cargados hace más tiempo primero: el analista decide si un valor fijo viejo es un problema
+    // (criterio de Guille del 05/12/2026: amarillo como mínimo, el analista lo define).
+    ls.sort((a, b) => String(a.desde).localeCompare(String(b.desde)) || String(a.leg).localeCompare(String(b.leg), 'es', { numeric: true }));
     filas.push({
-      legajo: '', quien: `Concepto ${conNombre(p, idc)}`, concepto: conNombre(p, idc), cargado: null, desde: '', liquidado: 'sin importe en ninguna paga del mes',
+      legajo: '', quien: `Concepto ${conNombre(p, idc)}`, concepto: conNombre(p, idc), cargado: null, desde: ls[0].desde, liquidado: 'sin importe en ninguna paga del mes',
       alerta: false, aviso: true, sugerencia: null,
       obs: `Valor cargado a ${plural(ls.length, 'legajo', 'legajos')} y el concepto no tiene importe en ninguna de sus pagas del mes (valor que no se usa): `
-        + `${ls.slice(0, MAX_LEGAJOS_AVISO).map(x => `${x.leg} (${fmtNum(centavos(x.val))})`).join(', ')}${ls.length > MAX_LEGAJOS_AVISO ? ' y otros' : ''}.`,
+        + `${ls.slice(0, MAX_LEGAJOS_AVISO).map(x => `${x.leg} (${fmtNum(centavos(x.val))}, cargado desde ${x.desde})`).join(', ')}${ls.length > MAX_LEGAJOS_AVISO ? ' y otros' : ''}.`,
     });
   }
   const iguales = cont.igual || 0, distintos = cont.distinto || 0, noUsados = cont['cargado y no usado'] || 0;
@@ -560,6 +562,8 @@ export function calcularDesglosada(p, period, notasBase = []) {
   notas.push(FALTA_ASIENTO);
   return {
     controlId: 'm4p_desglosada', period, filas, notas, parametrosCliente, fueraDeLegajo,
+    // Una paga que no balancea pinta rojo aunque ningún legajo tenga diferencia (criterio de Guille del 05/12/2026).
+    pisoRojo: sinBalancear > 0,
     fichas: [
       { label: 'Fechas de pago', value: pagos.length, sub: `${sinBalancear} sin balancear`, tone: sinBalancear ? 'warn' : undefined },
       { label: 'Pagas sin desglosada', value: sinConta.length, sub: 'aviso: no cuenta como legajo para revisar' },

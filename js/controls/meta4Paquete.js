@@ -2458,7 +2458,9 @@ function summarizeM4p(results) {
     unitsTotal: evaluados,
     unitsWithDiff: alertas,
     // Un control que no evaluó a nadie, o que dejó legajos sin controlar, no sale verde (D-107).
-    ...(evaluados === 0 || results.sinControlar > 0 || fuera ? { semaforoFloor: 'warn' } : {}),
+    // La paga de la desglosada que no balancea pinta rojo por sí sola (22, criterio de Guille del 05/12/2026).
+    ...(results.pisoRojo ? { semaforoFloor: 'error' }
+      : evaluados === 0 || results.sinControlar > 0 || fuera ? { semaforoFloor: 'warn' } : {}),
     diffTotalAmount: null,
     worstCase: null,
     contextNote: 'Hallazgos "a revisar": la sugerencia del control va al lado de cada uno.',

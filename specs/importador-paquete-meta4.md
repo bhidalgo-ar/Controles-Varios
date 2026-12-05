@@ -597,6 +597,11 @@ resto de la app. El seed no cambia.
   fichas del resumen.
 - El script cuenta distinto en el 09 (novedades) y, cuando no hay línea del neto, en el 22 (fechas de pago).
 - Ninguno lleva techo de aviso: ni el anexo ni `CAMBIOS-v3.md` dicen que alguno "avisa sin frenar".
+- **Criterio de Guille del 05/12/2026:** en el 22, una paga de la desglosada que no balancea pinta el semáforo de
+  rojo aunque ningún legajo tenga diferencia (`semaforoFloor: 'error'`). En el 11, el valor cargado que no se usa
+  queda en amarillo como mínimo; el aviso dice desde cuándo está cargado cada valor (los más viejos primero) y el
+  analista define si es un problema. En el 13 y el 14, cuando ningún legajo se puede comparar el semáforo sale rojo:
+  ya pasaba, porque esos legajos cuentan como para revisar.
 
 ### 14.4 Lo que el paquete no trae
 

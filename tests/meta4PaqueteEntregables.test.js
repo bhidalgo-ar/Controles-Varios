@@ -232,7 +232,7 @@ const FORZ_TABLAS = {
   const avisos = r.filas.filter(x => x.aviso);
   assert('11: el valor que no se usa es UN aviso por concepto (no una alerta por legajo), con los legajos adentro',
     avisos.length === 1 && avisos[0].legajo === '' && !avisos[0].alerta && avisos[0].quien === 'Concepto 1900 MARCA VIEJA'
-    && avisos[0].obs.includes('2 legajos') && avisos[0].obs.includes('4 (1,00)') && avisos[0].obs.includes('6 (1,00)'), avisos);
+    && avisos[0].obs.includes('2 legajos') && avisos[0].obs.includes('4 (1,00, cargado desde ') && avisos[0].obs.includes('6 (1,00, cargado desde '), avisos);
   assert('11: un valor cargado en cero cuyo concepto no tiene importe es igual, no "sin uso"', de('4', '1800') && !de('4', '1800').alerta && !de('4', '1800').aviso);
   assert('11: sólo la fase de alta vigente: el valor de una fase vieja no se compara', r.filas.filter(x => x.legajo === '5').length === 1 && !de('5', '1000').alerta && de('5', '1000').cargado === 1000, delLegajo(r, '5'));
   assert('11: sin paga del mes dentro de la vigencia del valor no se compara', delLegajo(r, '7').length === 0 && r.conteos.detalle['sin paga del mes dentro de la vigencia'] === 1, r.conteos.detalle);
@@ -243,11 +243,14 @@ const FORZ_TABLAS = {
     r.conteos.evaluados === 6 && r.conteos.alertas === 2 && r.conteos.iguales === 4 && r.conteos.distintos === 2 && r.conteos.sinUso === 2 && r.conteos.conceptosSinUso === 1, r.conteos);
   assert('11: las notas dicen "por paga, sin retroactivos" y lo que falta', r.notas.some(n => n.includes('por paga (sin retroactivos), nunca contra la suma del mes')) && r.notas.some(n => n.startsWith('[FALTA:')));
 
-  // Sólo avisos: no hay legajos para revisar, pero el control no sale verde.
+  // Sólo avisos: no hay legajos para revisar, pero el control no sale verde (amarillo como mínimo,
+  // criterio de Guille del 05/12/2026) y el aviso dice desde cuándo está cargado cada valor.
   const soloAviso = correr(runM4pForzados, { ...FORZ_TABLAS, val_fase_alta: [forz('1', '1000', '1000.0000'), forz('4', '1900', '1.0000')] });
   const s = summarizeM4pForzados(soloAviso);
+  const av = soloAviso.filas.find(f => f.aviso);
   assert('11: con sólo un valor sin uso no hay legajos para revisar, y el semáforo queda en amarillo con el aviso a la vista',
     soloAviso.conteos.alertas === 0 && s.unitsWithDiff === 0 && semaforoTierOf(s) === 'warn' && s.headline.includes('1 concepto con un valor cargado que no se usa'), s.headline);
+  assert('11: el aviso del valor sin uso dice desde cuándo está cargado', !!av && /cargado desde \d{4}-\d{2}-\d{2}/.test(av.obs) && !!av.desde, av);
   const todoBien = correr(runM4pForzados, { ...FORZ_TABLAS, val_fase_alta: [forz('1', '1000', '1000.0000')] });
   assert('11: todo igual sale verde', semaforoTierOf(summarizeM4pForzados(todoBien)) === 'ok' && !todoBien.fueraDeLegajo.length);
 
@@ -327,9 +330,10 @@ const DESG_TABLAS = {
   const b1 = bal(0.9), b2 = bal(1.5);
   assert('22: debe y haber con menos de 1 peso de diferencia balancean (redondeo de la base)', b1.conteos.sinBalancear === 0 && !b1.fueraDeLegajo.length && semaforoTierOf(summarizeM4pDesglosada(b1)) === 'ok');
   const fb = b2.filas.find(x => x.quien === 'Paga del 2026-11-28');
-  assert('22: una paga que no balancea por más de 1 peso sale para revisar, y sin legajos marcados el control no queda verde',
-    b2.conteos.sinBalancear === 1 && fb?.alerta && fb.diferencia === 1.5 && b2.conteos.alertas === 0
-    && semaforoTierOf(summarizeM4pDesglosada(b2)) === 'warn' && summarizeM4pDesglosada(b2).headline.includes('no balancea'), fb);
+  assert('22: una paga que no balancea por más de 1 peso sale para revisar y pinta rojo aunque ningún legajo tenga diferencia (criterio de Guille del 05/12/2026)',
+    b2.conteos.sinBalancear === 1 && fb?.alerta && fb.diferencia === 1.5 && b2.conteos.alertas === 0 && b2.pisoRojo === true
+    && semaforoTierOf(summarizeM4pDesglosada(b2)) === 'error' && summarizeM4pDesglosada(b2).headline.includes('no balancea'), fb);
+  assert('22: si todas las pagas balancean no hay piso rojo', b1.pisoRojo === false && !summarizeM4pDesglosada(b1).semaforoFloor);
 
   // Sin líneas en el mes: no hay nada que medir (el cliente no tiene contabilidad de nómina).
   const vacio = correr(runM4pDesglosada, { ...DESG_TABLAS, contab_desg: asiento('1', '2026-10-28', 1000, 800) });

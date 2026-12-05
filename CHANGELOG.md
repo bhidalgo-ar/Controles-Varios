@@ -7,6 +7,10 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(paquete-meta4): semáforo del 22 y aviso del 11 con el criterio de Guille — 2026-12-05
+- 22: una paga de la contabilidad desglosada que no balancea pinta rojo aunque ningún legajo tenga diferencia. `semaforoTierOf` acepta `semaforoFloor: 'error'`.
+- 11: el aviso de un valor cargado que no se usa dice desde cuándo está cargado cada valor, con los más viejos primero; sigue en amarillo como mínimo y el analista decide.
+
 ### feat(paquete-meta4): controles 03, 13, 14 y 19 — 2026-12-05
 
 - **Antes:** la pantalla del paquete corría nueve controles; Aportes sobre SAC, SIRADIG, Cargas de familia y
