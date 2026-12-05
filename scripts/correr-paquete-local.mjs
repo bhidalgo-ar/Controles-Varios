@@ -54,7 +54,7 @@ const CONTROLES = [
   ['m4p_netos_imposibles', M.runM4pNetosImposibles, M.summarizeM4pNetosImposibles, f => f.neto ?? null],
   ['m4p_negativos', M.runM4pNegativos, M.summarizeM4pNegativos, f => f.valor ?? null],
   ['m4p_aportes_sac', F.runM4pAportesSac, F.summarizeM4pAportesSac, f => f.dif ?? null],
-  ['m4p_siradig', F.runM4pSiradig, F.summarizeM4pSiradig, f => f.importe ?? null],
+  ['m4p_siradig', F.runM4pSiradig, F.summarizeM4pSiradig, f => f.dif ?? null],
   ['m4p_cargas_familia', F.runM4pCargasFamilia, F.summarizeM4pCargasFamilia, f => (f.difC || f.difH ? (f.difC || 0) + (f.difH || 0) : null)],
   ['m4p_parametros_vigencia', F.runM4pParametrosVigencia, F.summarizeM4pParametrosVigencia, () => null],   // la unidad es el parámetro
   ['m4p_novedades', M.runM4pNovedades, M.summarizeM4pNovedades, f => f.valor ?? null],
@@ -87,7 +87,7 @@ function leerArgs(argv) {
   if (pos.length !== 3 || !op.salida) {
     salir('Uso: node scripts/correr-paquete-local.mjs <carpeta> <CLIENTE> <AAAA-MM> --salida <archivo.json> '
       + '[--parametros <parametros_cliente.json>] [--empresa <ID_EMPRESA>] [--clave-legajo <modo>] '
-      + '[--planilla <archivo o carpeta>] [--acreditacion <archivo o carpeta>] [--solo <id,id>]');
+      + '[--planilla <archivo o carpeta>] [--acreditacion <archivo o carpeta>] [--siradig <zip o carpeta>] [--solo <id,id>]');
   }
   const [carpeta, cliente, period] = pos;
   if (!/^\d{4}-\d{2}$/.test(period)) salir(`El período tiene que ser AAAA-MM; vino "${period}".`);
@@ -155,7 +155,7 @@ function leerArchivosDelPeriodo(ruta) {
     : [r];
   return rutas.map(x => ({ nombre: basename(x), bytes: new Uint8Array(readFileSync(x)) }));
 }
-const archivos = { planilla: leerArchivosDelPeriodo(args.planilla), acreditacion: leerArchivosDelPeriodo(args.acreditacion) };
+const archivos = { planilla: leerArchivosDelPeriodo(args.planilla), acreditacion: leerArchivosDelPeriodo(args.acreditacion), siradig: leerArchivosDelPeriodo(args.siradig) };
 const mapping = { paquete, period: args.period, carga, archivos, clientCode: args.cliente };
 
 const out = {
@@ -198,10 +198,11 @@ for (const [id, run, summarize, importe] of CONTROLES) {
     conteos: res.conteos || null,
     hallazgos: filas.filter(f => f.alerta).map(f => ({
       legajo: f.legajo || f.quien || null,
+      ...(f.sinComparar ? { sinComparar: true } : {}),
       // El 19 no marca legajos: marca parámetros (sociedad y concepto).
       ...(f.concepto !== undefined ? { sociedad: f.sociedad, concepto: f.concepto } : {}),
       sugerencia: f.sugerencia ?? null,
-      texto: [f.caso, f.columna, f.novedad, f.concepto, f.pago, f.obs].filter(Boolean).join(' · '),
+      texto: [f.caso, f.columna, f.novedad, f.concepto, f.rubro, f.pago, f.obs].filter(Boolean).join(' · '),
       importe: importe(f),
       ...(f.especifico ? { especificoDelCliente: true } : {}),
     })),

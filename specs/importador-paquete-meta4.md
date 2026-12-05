@@ -1,6 +1,6 @@
 # Importador conjunto del paquete Meta4 y controles 01 a 07 en la app
 
-**Estado:** construido y mergeado el 2026-12-04 (PR 225) con las decisiones de §10; el mismo día se pasó a la lógica de la versión 3 del script (`correr_controles_v3.py`) y se sumó el 02 (aportes con tope) y los parámetros por cliente: ver **§12**. Hoy la pantalla corre **21 controles**: 01, 02, 04, 05, 06, 07, 16, 17 y 18 en `js/controls/meta4Paquete.js`; 03, 13, 14 y 19 en `meta4PaqueteFiscal.js` (§13); 09, 11 y 22 en `meta4PaqueteEntregables.js` (§14); 08, 10, 12 (base y planilla) y 20 en sus propios módulos, con la zona "Archivos del período" (§15, 2026-12-05). Todavía no están el 15 (SICORE) y el 21 (recibos). La pantalla es `#/paquete-meta4/:clientId` (menú ⋯ del cliente Meta4 → 📦 Paquete Meta4). **Falta la comparación contra el script sobre paquetes reales** (§9, con `scripts/correr-paquete-local.mjs`): hecha en parte (§13.6, §14.5 y la auditoría del 05/12 en §15.6); lo que sigue sin verificar con datos reales está listado en §15.6. Los controles 08 a 22 están en `specs/importador-paquete-meta4-anexo-controles.md` (propuesta del 04/12, con un apunte de estado en las fichas hechas). Desde el 2026-12-04 la pantalla pone cada control en cuatro estados (listo, listo con menos, necesita un dato, no puede), muestra los parámetros que usa, pide el concepto del neto ahí mismo y frena un paquete de otro cliente: ver `specs/paquete-meta4-que-corre.md`.
+**Estado:** construido y mergeado el 2026-12-04 (PR 225) con las decisiones de §10; el mismo día se pasó a la lógica de la versión 3 del script (`correr_controles_v3.py`) y se sumó el 02 (aportes con tope) y los parámetros por cliente: ver **§12**. Hoy la pantalla corre **21 controles**: 01, 02, 04, 05, 06, 07, 16, 17 y 18 en `js/controls/meta4Paquete.js`; 03, 13, 14 y 19 en `meta4PaqueteFiscal.js` (§13; el 13 y el 14 leen el ZIP del F.572 de ARCA con el criterio del Control IG desde el 2026-12-05); 09, 11 y 22 en `meta4PaqueteEntregables.js` (§14); 08, 10, 12 (base y planilla) y 20 en sus propios módulos, con la zona "Archivos del período" (§15, 2026-12-05). Todavía no están el 15 (SICORE) y el 21 (recibos). La pantalla es `#/paquete-meta4/:clientId` (menú ⋯ del cliente Meta4 → 📦 Paquete Meta4). **Falta la comparación contra el script sobre paquetes reales** (§9, con `scripts/correr-paquete-local.mjs`): hecha en parte (§13.6, §14.5 y la auditoría del 05/12 en §15.6); lo que sigue sin verificar con datos reales está listado en §15.6. Los controles 08 a 22 están en `specs/importador-paquete-meta4-anexo-controles.md` (propuesta del 04/12, con un apunte de estado en las fichas hechas). Desde el 2026-12-04 la pantalla pone cada control en cuatro estados (listo, listo con menos, necesita un dato, no puede), muestra los parámetros que usa, pide el concepto del neto ahí mismo y frena un paquete de otro cliente: ver `specs/paquete-meta4-que-corre.md`.
 de la pantalla (§3) antes de construir, como pide la skill `nuevo-control`. Todo lo que dice este
 documento sobre qué lee cada control sale de **leer** `correr_controles.py` y `extraer_paquete.py`; no se
 corrió nada de esto contra un paquete real, así que la tabla de §2 es una lectura, no una prueba.
@@ -378,20 +378,24 @@ el seed del repo. Se niega a escribir dentro del repo; por consola sólo salen c
 
 ## 13. Controles 03, 13, 14 y 19
 
-Portados de `correr_controles_v3.py` (`c03_sac`, `c13_siradig`, `c14_familia`, `c19_parametros` y sus auxiliares) a
-`js/controls/meta4PaqueteFiscal.js`. Entran a la pantalla del paquete igual que los otros nueve: aparecen con su
-número, su estado (listo, listo con menos, no puede) y lo que no van a mirar. Ninguno usa parámetros del cliente
-—en el script tampoco—, así que no se sumó nada a `meta4Parametros.js` ni al seed.
+El 03 y el 19 están portados de `correr_controles_v3.py` (`c03_sac`, `c19_parametros` y sus auxiliares) a
+`js/controls/meta4PaqueteFiscal.js`. **El 13 y el 14 ya no siguen al script: desde el 05/12/2026 siguen el criterio
+del Control IG de H&A** (decisión de Guille en la tarjeta: "Sí, copiar el control IG"). Leen el ZIP del F.572 que el
+empleador baja de ARCA (`resultadosXML.zip`) y lo comparan contra lo importado en Meta4: ver §13.2 y §13.3. Los
+cuatro entran a la pantalla del paquete igual que los demás: aparecen con su número, su estado (listo, listo con
+menos, necesita un dato, no puede) y lo que no van a mirar. Ninguno usa parámetros del cliente, así que no se sumó
+nada a `meta4Parametros.js` ni al seed.
 
 | Control | Id | Unidad | Tablas que necesita | Tablas que mejoran el resultado |
 | --- | --- | --- | --- | --- |
 | 03 Aportes sobre SAC | `m4p_aportes_sac` | legajo | `acumulado_largo`, `conceptos`, `val_sociedad` (con la sociedad en el acumulado) | `fases_alta`, `formulas_vigentes` |
-| 13 SIRADIG: deducciones | `m4p_siradig` | legajo | `acumulado_largo`, `siradig_deducciones` | `siradig_anterior`, `conceptos` |
-| 14 Cargas de familia | `m4p_cargas_familia` | legajo | `acumulado_largo`, `conceptos`, `val_sociedad`, `siradig_familiares` (con la sociedad en el acumulado) | `rl_fechas`, `siradig_familiares_anterior`, `fases_alta` |
+| 13 SIRADIG: deducciones | `m4p_siradig` | legajo | `siradig_deducciones`, `empleados` y el ZIP del F.572 (archivo del período) | `siradig_retenciones`, `siradig_anterior`, `fases_alta` |
+| 14 Cargas de familia | `m4p_cargas_familia` | legajo | `acumulado_largo`, `conceptos`, `siradig_familiares`, `empleados` y el ZIP del F.572 (archivo del período) | `rl_fechas`, `fases_alta` |
 | 19 Parámetros con vigencia | `m4p_parametros_vigencia` | parámetro (sociedad + concepto) | `acumulado_largo`, `val_sociedad` (con la sociedad en el acumulado) | `formulas_vigentes`, `conceptos`, `val_empresa`, `hist_empresas`, `rl_fechas` |
 
-El lector del paquete reconoce siete tablas más: `siradig_deducciones`, `siradig_familiares`, `siradig_anterior`,
-`siradig_familiares_anterior`, `rl_fechas`, `val_empresa` y `sociedades`.
+El lector del paquete reconoce ocho tablas más: `siradig_deducciones`, `siradig_familiares`, `siradig_retenciones`
+(otros empleos, desde el 05/12), `siradig_anterior`, `siradig_familiares_anterior` (ya no la usa ningún control),
+`rl_fechas`, `val_empresa` y `sociedades`. El 13 y el 14 usan además `empleados` (legajo y CUIL, §15).
 
 ### 13.1 El 03 — Aportes sobre SAC
 
@@ -411,43 +415,127 @@ Para cada legajo que cobró SAC en el mes (sumando todas sus pagas del mes):
 - **Si la sociedad no tiene tope vigente** (no está o tiene dos valores) el control no corre, igual que en el
   script. Si el tope viene vacío tampoco corre; ahí el script lo toma como cero y marca a todos. Es distinto del 02 de la app, que sigue con las demás sociedades.
 
-### 13.2 El 13 — SIRADIG: deducciones
+### 13.2 El 13 — SIRADIG: el F.572 de ARCA contra lo importado
 
-Compara lo que cada legajo declaró en su última presentación SIRADIG del año con las deducciones cargadas en la
-liquidación (las columnas `JUR_*` del acumulado).
+Es el Control 1 del Control IG. Compara lo que cada empleado declaró en el F.572 —el ZIP que se baja de ARCA— con
+lo que quedó importado en Meta4 (`siradig_deducciones`). **Mide la importación, no lo que Ganancias tomó:** no mira
+las columnas de la liquidación ni recalcula topes.
 
-- **No se suman las pagas del mes:** las deducciones vienen acumuladas del año y se repiten en cada paga. Se toma la
-  última paga del mes que tiene esas columnas.
-- **Qué importación se usa:** la más nueva (`FEC_PROCESO`) de cada legajo, del año controlado. Si se procesó
-  después del pago, sólo se compara cuando la presentación del empleado (`FEC_ULT_PRES`) es anterior al pago, o
-  cuando la importación anterior (`siradig_anterior`) se había procesado antes. Si ninguna cierra, el legajo sale
-  como "no se puede comparar" y se dice por qué.
-- **Seguros** (vida, mixto, retiro): SIRADIG repite el mismo importe en varios campos; se comparan como grupo.
-- **Servicio doméstico:** contra sus columnas propias; la calculada puede venir con el tope de la ganancia no
-  imponible acumulada (concepto 5040), y eso se reconoce si el paquete trae `conceptos`.
-- **Honorarios médicos:** igual, o el 40 % deducible de lo que guarda Meta4.
-- **El resto:** se busca una columna `JUR_*` con el mismo importe (un centavo de tolerancia).
-- Marca lo declarado que no está cargado y lo cargado que no figura en la presentación, incluido el legajo con
-  deducciones cargadas y sin presentación.
-- **Los topes de lo computado no se recalculan.**
-- Si nadie presentó SIRADIG en el año, o el acumulado no tiene columnas `JUR_*`, el control dice que no hay contra
-  qué comparar; no sale en verde.
+**El ZIP** es un archivo del período (§15.2): se suelta en "Archivos del período", tal cual se baja, sin
+descomprimir. Se pueden cargar varios (los clientes que bajan uno por mes cargan los del año). Sin el ZIP el control
+queda en **"necesita un dato"**. Lo lee `js/parsers/siradigXmlParser.js`:
+
+- Un XML por empleado. Con `<agenteRetencion>`, o con el nombre terminado en `_b.xml`, es **sección B**: el empleado
+  eligió a otro empleador como agente de retención y no hay deducciones que tomar. El resto es sección A.
+- **Una presentación por empleado:** juntando todos los ZIP, por CUIL queda la de número de presentación más alto. Si
+  empatan una A y una B, la A. Dos presentaciones distintas del mismo empleado se avisan; el mismo XML en dos ZIP no.
+- Sólo las presentaciones del año controlado; las de otro año se cuentan y se dicen.
+- La fecha en que se bajó el ZIP es la fecha interna de sus archivos.
+- Un importe que no viene es vacío, no cero. Del familiar se guarda el documento, la fecha de nacimiento y lo
+  declarado; el nombre no. Tampoco el nombre del empleado.
+
+**Quién es quién.** La identidad es el CUIL: la tabla `empleados` del paquete dice el CUIL de cada legajo. La empresa
+de un legajo sale de `hist_empresas` (con empresas elegidas en la pantalla entran sólo los legajos que estuvieron en
+ellas), **no** del `ID_EMPRESA` de las tablas del SIRADIG. De lo importado se toman sólo las filas del año
+controlado.
+
+**La presentación.** Se compara la fecha de la presentación del XML con la importada (`FEC_ULT_PRES`) y con la fecha
+en que se importó (`FEC_PROCESO`):
+
+| Qué pasa | Caso | Qué se hace con los rubros |
+| --- | --- | --- |
+| Es la misma presentación | — | se comparan |
+| El empleado presentó después de la importación | "Posterior a la importación: reimportar" | se comparan |
+| La importación es posterior y quedó una presentación más vieja | "Importó una presentación vieja" | se comparan |
+| Meta4 tiene una presentación más nueva y el ZIP se bajó antes de la importación | "El ZIP es más viejo que la importación" | **sin comparar** |
+| Meta4 tiene una presentación más nueva (sin saber cuándo se bajó el ZIP, o se bajó después) | "Meta4 tiene una presentación más nueva que el ZIP" | **sin comparar** |
+| La presentación importada es más vieja que la de la importación anterior (`siradig_anterior`) | "La importación retrocedió respecto de la anterior" | — |
+
+"Sin comparar" sale marcado, nunca como coincidencia: hay que conseguir la bajada que se usó.
+
+**Los rubros.** Total del año de cada tipo de deducción de ARCA contra la suma de sus columnas en Meta4, con **un
+peso de tolerancia** (es una copia, no una medición con margen). La tabla está en `js/controls/siradigArca.js`:
+
+| Tipo de ARCA | Columna de Meta4 | Tipo de ARCA | Columna de Meta4 |
+| --- | --- | --- | --- |
+| 1 Cuotas médico-asistenciales | `CUOTMED` | 21 Indumentaria y equipamiento | `INDUMEN` |
+| 2 Seguro por muerte | `SEGVIDA` | 22 Alquiler, inquilinos 40 % | `ALQUILER` |
+| 3 Donaciones | `DONAC` | 23 Seguros mixtos | `SEGMIX` |
+| 4 Intereses hipotecarios | `HIPOT` | 24 Seguro de retiro privado | `SEGRETPRIV` |
+| 5 Sepelio | `SEPEL` | 25 Fondos comunes de retiro | `FONDCOMINV` |
+| 7 Gastos médicos | `HONOR` | 32 Gastos de educación | `GTOSEDU` |
+| 8 Personal doméstico | `PERDOM` | 33 Alquiler, inquilinos 10 % | `ALQINQUI` |
+| 9 Aportes a SGR | `SOCGAR` | 34 Alquiler, propietarios | `ALQPROP` |
+| 10 Vehículos de corredores | `AMORT` | 99 Otras deducciones | `ANSES` + `CAJAS` + `OTRAS` |
+| 11 Gastos de representación | `VIATICOS` | | |
+
+- Una diferencia con la misma fecha de presentación de los dos lados sale como "Posible rectificación del mismo
+  día"; con fechas distintas, "Importe distinto".
+- Un tipo de ARCA que no está en la tabla, y un importe en una columna de Meta4 sin rubro medido (`ACTORES`,
+  `CAJ_COMP_PREV`, `FOND_COMP_PREV`, `BENEF`, `BENEF_NO`, `IMPCYDSINCBU`), salen sin comparar.
+- **Los tipos 11 y 25, y los motivos 4, 5, 6 y 9 del tipo 99, no se deducen en 2026:** se avisa, y lo importado se
+  compara igual. El aviso no cuenta para el semáforo. Un año sin esa lista lo dice.
+- **Otros empleos** (ganancia bruta, SAC y retención de Ganancias): lo declarado contra `siradig_retenciones`, si el
+  paquete trae la tabla.
+
+**Quién está de un solo lado.**
+
+| Caso | Sale como |
+| --- | --- |
+| Presentó, está activo y Meta4 no tiene nada importado | marcado: "No quedó importado" |
+| Presentó, tiene baja al cierre del mes y no quedó importado | aviso |
+| Está importado en Meta4 y no figura en ningún ZIP | marcado: "Sin presentación en el ZIP" |
+| Eligió otro agente (sección B) y Meta4 le tiene deducciones importadas | marcado |
+| Eligió otro agente y no tiene deducciones importadas | aviso |
+| El ZIP trae un CUIL que no es de ningún legajo | **fuera de la cuenta de legajos**; el control sale en rojo |
+
+Quien no tiene formulario de ningún lado no entra al control. "Activo" es no tener baja registrada al cierre del
+período (`fases_alta`); sin esa tabla todos cuentan como activos.
+
+**Cuenta y semáforo.** La unidad es el legajo: evaluados son los que tienen formulario de algún lado. Marcados, los
+que tienen una diferencia, un caso de un solo lado o algo sin comparar. El color sale del porcentaje de legajos
+marcados, como en el resto de la app. El CUIL que Meta4 no conoce no tiene legajo que contar: se informa aparte y
+pinta rojo por sí solo. Un archivo que no se pudo leer impide el verde.
 
 ### 13.3 El 14 — Cargas de familia
 
-Para cada legajo con familiares declarados en SIRADIG: valor mensual vigente × meses declarados × porcentaje, contra
-la deducción por cónyuge (5055/5054) y por hijos (5057/5056) computada en la última paga del mes.
+Sigue el control de cargas de familia del Control IG, en dos partes. Usa el mismo ZIP y la misma elección de
+presentación que el 13.
 
-- **Parentescos que conoce:** cónyuge (`C`), hijo (`H`) e hijo incapacitado para el trabajo (`HI`, al doble). Otros
-  parentescos no se calculan.
-- **Valor mensual:** los conceptos 655 (cónyuge) y 657 (hijo) de la sociedad, el vigente de cada mes.
-- **Meses:** de `MES_DESDE` a `MES_HASTA`, cortado en el mes de la fecha de pago de Ganancias de la paga (sale de
-  `rl_fechas`; sin esa tabla se usa el mes del pago y se avisa). En una liquidación final, el año entero con el
-  valor vigente a esa fecha.
-- **Mes o porcentaje vacío:** no se toma como cero; el legajo sale como "no se pudo calcular".
-- **Dos valores distintos vigentes el mismo mes:** no se elige uno; no se calcula y se dice.
-- Marca también la deducción computada en un legajo sin familiares declarados.
-- La regla de qué importación se usa es la misma del 13, con `siradig_familiares_anterior`.
+**(a) Familiar por familiar.** Lo declarado en el F.572 contra lo importado en `siradig_familiares`: parentesco,
+mes desde, mes hasta y porcentaje.
+
+- El familiar se busca por su documento si el paquete lo trae (columna `CUIL_F`); si no, por la fecha de nacimiento
+  (`FEC_NAC`); si no hay ninguna de las dos, por lo declarado.
+- Meta4 guarda el parentesco con una letra (`C`, `H`, `HI`) y ARCA con un código; se comparan por categoría.
+- Casos: "Carga no importada", "Carga en Meta4 que no está en el XML", "Carga distinta".
+- **"Quedó el número de ARCA, no la letra":** la carga coincide pero Meta4 guardó el código de ARCA. Se marca,
+  porque Meta4 no la va a computar.
+- Si Meta4 tiene una presentación más nueva que el ZIP (§13.2), las cargas quedan sin comparar.
+
+**(b) El importe.** Lo que corresponde por lo declarado, contra la deducción computada en la última paga del mes
+(es acumulada del año: no se suman las pagas). Cónyuge: conceptos 5055/5054. Hijos: 5057/5056 más "otras cargas"
+(5059/5058), como hace el Control IG. **Un peso de tolerancia.**
+
+- **Parentesco, por el código de ARCA:** 1 y 51 cónyuge; 3 y 30 hijo; 31 y 32 hijo incapacitado para el trabajo.
+  El 103 (hijo de 18 a 24 años) no es carga: no suma importe. Un código que no está en la tabla es desconocido:
+  el importe no se calcula y el legajo se marca.
+- **Tabla de ARCA del año** (`CARGAS_POR_ANIO` en `js/controls/siradigArca.js`): los importes acumulados que
+  publica ARCA para el art. 30. Importe de una carga = acumulado al mes hasta, menos el acumulado al mes anterior
+  al mes desde, por su porcentaje. Para 2026, a noviembre: cónyuge 4.788.200,27; hijo 2.414.706,87; hijo
+  incapacitado 4.829.413,73. **Un año sin tabla no se calcula:** `[FALTA: tabla ARCA del año]`, el control lo dice y
+  no sale en verde. Ya no se usan los parámetros 655 y 657 de la sociedad.
+- **Meses:** hasta el mes de la fecha de pago de Ganancias de la paga (`FECHA_PAGO_IG_ST`, en `rl_fechas`). Sin esa
+  tabla se usa el mes del pago y se avisa.
+- **Liquidación final:** si la fecha de baja cae en el mes fiscal o en el mes del pago, y no es anterior al alta,
+  se usa la tabla anual por los meses declarados sobre doce (2026: cónyuge 5.669.323,06; hijo 2.859.060,31; hijo
+  incapacitado 5.718.120,60).
+- Deducción computada a quien no está en el ZIP, o a quien eligió otro agente: se marca.
+- **No hay zona patagónica.** El incremento del 22 % no existe desde el período fiscal 2024 (Ley 27.743): ARCA
+  publica una sola tabla nacional.
+
+La unidad es el legajo: entran los que declararon cargas, los que las tienen importadas y los que tienen deducción
+computada en el mes.
 
 ### 13.4 El 19 — Parámetros con vigencia
 
@@ -476,16 +564,17 @@ Reglas:
 
 ### 13.5 Lo que el paquete no trae hoy
 
-- **`siradig_anterior` y `siradig_familiares_anterior`** (la importación anterior del SIRADIG): el 13 y el 14 salen
-  siempre "listo con menos". A quien le reimportaron el SIRADIG después del pago sólo se lo compara si la
-  presentación es anterior al pago.
+- **`siradig_anterior`** (la importación anterior del SIRADIG): el 13 sale "listo con menos" y no mira si la
+  presentación importada retrocedió. `siradig_familiares_anterior` ya no se usa.
+- **El documento del familiar** (`CUIL_F`) en `siradig_familiares`: la columna `CUIL` que baja el portero es la del
+  empleado. El 14 empareja por la fecha de nacimiento.
 - **`sociedades`** (los nombres): el 19 no puede decir si una sociedad sin legajos es la de cierre anual o un modelo.
 - **`val_empresa` sin `ID_SOCIEDAD` ni `ID_TIPO_APLICACION`:** el 19 mira sólo los parámetros por sociedad, no lo
   cargado por empresa, y lo dice.
 - **`rl_fechas` y `formulas_vigentes`** no vienen en los paquetes viejos: el 14 cuenta los meses hasta el mes del
   pago y el 19 controla todos los parámetros.
-- **Zona patagónica** (deducciones al 1,22): `[FALTA: el paquete no trae el dato de zona del legajo]`. El 14 no la
-  aplica; el script tampoco.
+- **`empleados`** (legajo y CUIL) no viene en los paquetes anteriores al 05/12/2026: sin ella el 13 y el 14 no
+  corren y piden el paquete de nuevo.
 
 ### 13.6 Comparación con el script
 
@@ -496,29 +585,74 @@ marca el mismo conjunto que el script, con los mismos textos.
 | Control | Noviembre (mensual) | Junio (SAC) |
 | --- | --- | --- |
 | 03 | Nadie cobró SAC: "nada que medir" en los dos | Mismos legajos evaluados, ninguno marcado |
-| 13 | Mismos evaluados, ninguno marcado | Todos "no se puede comparar", los mismos en los dos |
-| 14 | Ninguno marcado | Los mismos marcados |
+| 13 | Ya no se compara con el script: ver abajo | — |
+| 14 | Ya no se compara con el script: ver abajo | — |
 | 19 | Los mismos dos parámetros marcados y las mismas notas | Los mismos dos parámetros marcados |
 
 Lo que se muestra distinto, sin cambiar qué se marca:
 
-- El 14 cuenta legajos; el script cuenta familiares.
 - El 19 cuenta sociedad + concepto; el script cuenta conceptos.
-- En el 13, los evaluados son los que tienen presentación más los marcados sin presentación.
-- El semáforo del 13 y el 14 sale del porcentaje de legajos marcados, como en el resto de la app; el script sólo
-  avisa.
+
+**El 13 y el 14 contra el Control IG (05/12/2026).** Se corrieron sobre el paquete de PIANO de noviembre de 2026 con
+tres ZIP reales del F.572 (el de noviembre y, para ejercitar el ZIP viejo, los de octubre y junio), y sobre las
+mismas entradas se corrieron las funciones del Control IG (`correr` del Control 1 y `cargasDesdeXml` del Control 4):
+
+| ZIP | 13: legajos marcados (app = Control IG) | 14: legajos marcados (app = Control IG) | Importe de cargas |
+| --- | --- | --- | --- |
+| Noviembre | ninguno de 6, el mismo conjunto | ninguno de 4, el mismo conjunto | igual en los 4 |
+| Octubre | 4 de 6, el mismo conjunto (ZIP más viejo que la importación) | 3 de 4, el mismo conjunto | igual en los 4 |
+| Junio | 5 de 6, el mismo conjunto | 4 de 4, el mismo conjunto | igual en los 3 comparables |
+
+Lo que se muestra distinto, sin cambiar qué se marca:
+
+- El Control 1 del Control IG junta deducciones y cargas en una pantalla; acá las deducciones van en el 13 y las
+  cargas en el 14.
+- El semáforo sale del porcentaje de legajos marcados, como en el resto de la app. En el Control IG "sin comparar"
+  es amarillo y cualquier diferencia es rojo.
+- Para correr el Control IG sobre el paquete hubo que darle el documento del familiar, que el paquete no trae: se
+  tomó del propio XML por la fecha de nacimiento.
 
 ### 13.7 Decisiones del port
 
 - El 03 sin tope no corre (como el script), a diferencia del 02 de la app.
-- En el 14, un mes o porcentaje vacío sale como "no se pudo calcular" en vez de tomarse como cero.
 - En el 19, una fila con el valor vacío cuenta para la vigencia pero no para comparar valores: dos filas del mismo
   período, una con 3 y otra vacía, no se marcan (el script las marca como 0 contra 3). La nota nombra sociedad y
   concepto de esas filas para que se revisen.
 - En el 19, los huecos sin efecto y los parámetros sin uso salen como filas de aviso, además de la nota.
-- El hallazgo de quien no tiene importación previa al pago dice "el paquete no trae la importación anterior" en
-  lugar de la instrucción del script, que no aplica en la app.
 - Unidad nueva en la pantalla de resultados: "parámetro".
+
+Del 13 y el 14 con el criterio del Control IG (05/12/2026):
+
+- **Sin el ZIP, "necesita un dato"** y no "listo con menos": sin el F.572 no hay contra qué comparar.
+- **Se sacó la lógica anterior:** la comparación contra las columnas `JUR_*` de la liquidación por importe, los
+  valores 655 y 657 de la sociedad, la tolerancia de un centavo, las reglas de seguros repetidos, servicio doméstico
+  topeado y honorarios al 40 %, y la importación anterior de familiares. El Control IG no hace nada de eso en estos
+  dos controles. De la importación anterior queda sólo el chequeo de retroceso del 13, que el Control IG sí hace.
+- **Lo que no se puede comparar sale marcado** (legajo para revisar), no como aviso: no cuenta como coincidencia.
+- **Avisos que no cuentan para el semáforo:** otro agente sin deducciones importadas, no importado con baja, rubro
+  que no se deduce en el año, dos presentaciones en los ZIP, otra importación en otra empresa.
+- **El CUIL que Meta4 no conoce pinta rojo** aunque no haya legajos marcados (en el Control IG es aviso grave).
+- **Un CUIL con más de un legajo:** se compara contra el que tiene la importación más nueva.
+- **Dos importaciones del mismo legajo con distinto `ID_EMPRESA` en la tabla del SIRADIG:** se compara contra la de
+  la empresa elegida en la pantalla si es una sola; si no, contra la más reciente. La otra se avisa.
+- **La fecha de bajada del ZIP** se lee como hora local (el Control IG la pasa a UTC, y cerca de la medianoche puede
+  correrla un día).
+- **En el 14, un parentesco desconocido deja al legajo sin importe** (el Control IG calcula el resto de las cargas
+  y lo deja como faltante).
+- **En el 14, sin fecha de pago de Ganancias se usa el mes del pago y se avisa** (criterio de Guille del
+  04/12/2026); el Control IG no calcula.
+- **Lo computado suma los conceptos sobre remunerativo y sobre no remunerativo** (5055 + 5054, 5057 + 5056,
+  5059 + 5058), como ya hacía la app; el Control IG lee una sola columna de cada uno.
+
+Preguntas abiertas para Guille:
+
+1. **El hijo de 18 a 24 años (código 103).** Si el empleado lo declara y Meta4 no lo importa como carga, el control
+   lo marca "Carga no importada", igual que el Control IG. ¿Tiene que marcarlo, o no es una carga y no hay nada
+   que importar?
+2. **El documento del familiar.** El paquete no lo trae. ¿Se le pide al portero, o alcanza con la fecha de
+   nacimiento?
+3. **El color de "sin comparar".** Hoy un legajo sin comparar cuenta como marcado y puede dejar el control en rojo.
+   En el Control IG es amarillo. ¿Cuál querés?
 
 ---
 
@@ -790,8 +924,9 @@ compara contra el archivo que se le manda al banco (uno o varios: quincenas, var
 ### 15.2 La zona "Archivos del período"
 
 La pantalla del paquete tiene una zona nueva con un casillero por tipo de archivo que no viene en el paquete:
-la **planilla del cliente** (Excel; se pueden soltar varias: quincenas, V1 y V2, la planilla de una baja) y el
-**archivo del banco** (TXT o Excel; uno por quincena o por banco). `ARCHIVOS_PERIODO` en `meta4Paquete.js` los
+la **planilla del cliente** (Excel; se pueden soltar varias: quincenas, V1 y V2, la planilla de una baja), el
+**archivo del banco** (TXT o Excel; uno por quincena o por banco) y, desde el 05/12/2026, el **ZIP del F.572 de
+ARCA** que usan el 13 y el 14 (§13.2; uno o varios, declarado en `ARCHIVOS_FISCAL` de `meta4PaqueteFiscal.js`). `ARCHIVOS_PERIODO` en `meta4Paquete.js` los
 declara; cada control dice cuáles pide en `NECESIDADES[id].archivos`.
 - **Sin el archivo, el control queda en "necesita un dato"** (el cuarto estado, el mismo del concepto del neto),
   con la línea "Falta cargar en «Archivos del período»: …". Al cargarlo pasa a listo y arranca tildado. Si
@@ -801,7 +936,7 @@ declara; cada control dice cuáles pide en `NECESIDADES[id].archivos`.
   de un paquete y de un período). Uno con el mismo nombre reemplaza al anterior.
 - `evaluarNecesidades(controlId, carga, paquete, period, archivos)` devuelve además `faltanArchivos`; `mapping`
   lleva `archivos` y `clientCode` (cada cliente tiene su formato de planilla).
-- `scripts/correr-paquete-local.mjs` acepta `--planilla`, `--acreditacion` (archivo o carpeta) y `--solo`.
+- `scripts/correr-paquete-local.mjs` acepta `--planilla`, `--acreditacion`, `--siradig` (archivo o carpeta) y `--solo`.
   Sin esos archivos, 10, 12 de planilla y 20 salen "no corrió".
 
 ### 15.3 Parámetros

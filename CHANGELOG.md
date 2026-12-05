@@ -7,6 +7,37 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(paquete-meta4): el 13 y el 14 leen el F.572 de ARCA, con el criterio del Control IG — 2026-12-05
+
+- **Antes:** el 13 (SIRADIG: deducciones) buscaba cada importe declarado en las columnas de deducciones de la
+  liquidación, y el 14 (Cargas de familia) calculaba la deducción con los valores cargados en la sociedad. Ninguno
+  miraba lo que el empleado presentó en ARCA: comparaban Meta4 contra Meta4. El 14 además sugería "si es zona
+  patagónica corresponde 1,22", que no existe desde 2024.
+- **Ahora** (decisión de Guille: "Sí, copiar el control IG"):
+  - **Archivo nuevo en "Archivos del período":** el ZIP del F.572 que se baja de ARCA (`resultadosXML.zip`), tal
+    cual, uno o varios. Sin él, el 13 y el 14 quedan en "necesita un dato". De cada empleado queda la presentación
+    de número más alto.
+  - **13:** compara lo declarado en ARCA con lo importado en Meta4. Dice si hay que reimportar (el empleado presentó
+    después), si se importó una presentación vieja o si el ZIP es más viejo que la importación (ahí no compara y lo
+    marca). Cada rubro va total del año contra total del año, con un peso de tolerancia, y también los otros
+    empleos. Marca a quien presentó y no quedó importado, a quien está importado y no figura en el ZIP, y el CUIL
+    del ZIP que no es de ningún legajo (queda fuera de la cuenta de legajos y pinta rojo). Avisa los rubros que no
+    se deducen en 2026 (tipos 11 y 25).
+  - **14:** compara familiar por familiar lo declarado (parentesco, meses, porcentaje) con lo importado, y el
+    importe que corresponde con la tabla de ARCA 2026 contra la deducción por cónyuge y por hijos computada, con un
+    peso de tolerancia. El parentesco se toma del código de ARCA. En una liquidación final usa la tabla anual. Un
+    año sin tabla no se calcula y se dice. Se sacó la zona patagónica.
+- El empleado se identifica por CUIL (tabla `empleados` del paquete); la empresa del legajo sale de la historia de
+  empresas.
+- Verificado con el paquete de PIANO de noviembre y tres ZIP reales contra las funciones del Control IG: mismo
+  conjunto de legajos marcados en el 13 y en el 14, y el mismo importe de cargas (spec §13.6).
+- Archivos: `js/parsers/siradigXmlParser.js` y `js/controls/siradigArca.js` (nuevos), `js/controls/meta4PaqueteFiscal.js`,
+  `js/controls/meta4Paquete.js`, `js/parsers/meta4PaqueteParser.js` (tabla `siradig_retenciones`),
+  `js/controls/registry.js`, `scripts/correr-paquete-local.mjs` (`--siradig`), `tests/meta4PaqueteFiscal.test.js`,
+  `specs/importador-paquete-meta4.md` §13.
+- **Pendiente:** tres preguntas para Guille (spec §13.7): el hijo de 18 a 24 años, el documento del familiar y el
+  color de "sin comparar".
+
 ### feat(paquete-meta4): controles 08, 10, 12 y 20, y la zona "Archivos del período" — 2026-12-05
 
 - **Antes:** Contribuciones (08), Planilla de novedades (10), Ausentismo (12) y Acreditación bancaria (20) sólo corrían
