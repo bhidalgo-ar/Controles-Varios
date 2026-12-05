@@ -7,6 +7,45 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(paquete-meta4): controles 08, 10, 12 y 20, y la zona "Archivos del período" — 2026-12-05
+
+- **Antes:** Contribuciones (08), Planilla de novedades (10), Ausentismo (12) y Acreditación bancaria (20) sólo corrían
+  con el script de Python; en la pantalla figuraban en la lista de "todavía no". La pantalla no tenía dónde soltar un
+  archivo que no viniera en el paquete, y el parámetro `sin_acreditacion` se guardaba sin que nada lo leyera.
+- **Ahora:** la pantalla del paquete corre **21 controles**. Los cuatro aparecen con su estado y lo que no van a mirar
+  (el 12 son dos: ausentismo cargado contra liquidado, y ausencias de la planilla del cliente):
+  - **08 Contribuciones:** compara la ART fija y variable y el seguro de vida contra lo cargado en Meta4, recalcula los
+    aportes sindicales contra el convenio o el sindicato de cada legajo, y avisa lo que cambió respecto del mes
+    anterior y el legajo sin seguro de vida. Si el paquete no trae una tabla, esa parte dice "no corrió" y el control
+    no sale verde.
+  - **12 Ausentismo:** la ausencia cargada que la liquidación no tomó, lo liquidado por ausencia que nadie cargó, la
+    cantidad distinta y la ausencia sin su importe. Un mes sin ausencias cargadas ni liquidadas sale informativo, no rojo.
+  - **10 y 12 de la planilla:** lo que el cliente mandó en su planilla contra lo cargado en Meta4. Se lee con el formato
+    de cada cliente (FINADIET, COPETRO, CAMPARI, PIANO); un cliente sin formato no corre. La novedad de un legajo que ya
+    era baja antes del mes sale "probablemente explicado: no aplica a esta liquidación".
+  - **20 Acreditación bancaria:** el archivo del banco contra el neto y el CBU de cada legajo (PAY 1023, Santander 650,
+    BBVA 250, Provincia 100, Credicoop 173, CUIL + tabulación, y un Excel por encabezados). Suma las cuentas partidas,
+    marca el neto sin acreditación, el pago repetido o de otro mes y la cuenta en dólares. El CBU sólo se muestra con
+    los últimos 4 dígitos.
+- **Zona nueva "Archivos del período":** la planilla del cliente (puede ser más de una) y el archivo del banco se sueltan
+  ahí. Sin ellos, el 10, el 12 de la planilla y el 20 quedan en "necesita un dato" y la pantalla dice cuál falta; al
+  cargarlo arrancan tildados. Los archivos se leen en el navegador y no se guardan: en la corrida quedan los resultados.
+- **El semáforo sale rojo cuando ningún legajo se pudo comparar**, en vez de verde con cero diferencias.
+- **Parámetros nuevos** (editables en la pantalla del paquete): `sindical_convenio_antes_que_sindicato` (08),
+  `no_son_ausencia` (12) y cinco `planilla_*` (versiones de la planilla, filas debajo del total, vacaciones, fechas de
+  ausencia y conceptos que no son ausencia). `sin_acreditacion` ahora lo usa el 20 (la empresa GS de GSMA no espera su
+  neto en el archivo del banco), `neto_por_concepto` también vale para el 20 y `ausencias_en_liquidacion` para el 12.
+  El editor tiene dos tipos nuevos: una opción de una lista y una lista de números de concepto.
+- El lector del paquete reconoce seis tablas más: `val_convenio`, `hist_convenios`, `val_sindicato`, `hist_sindicato`,
+  `empleados` y `tipos_ausentismo`. Un paquete anterior al 08/12 sin las de convenio corre el 08 sin la parte sindical y lo dice.
+- `scripts/correr-paquete-local.mjs` acepta `--planilla`, `--acreditacion` y `--solo`.
+- Auditoría del 05/12 contra el script con datos reales: el 08 y el 12 de la base marcan los mismos legajos con los
+  mismos importes en 13 clientes/empresas de noviembre y 6 corridas de octubre; el 20, igual con archivos reales de
+  Campari y DLA. Se halló y corrigió una diferencia en el 20: buscaba las pagas que explican un renglón en todos los meses
+  del paquete y el script sólo desde dos meses antes del período. **Sin verificar con datos reales:** la parte sindical
+  del 08, los formatos PAY 1023, BBVA, Provincia y Credicoop, el Excel y la cuenta en dólares del 20, y todo el cruce de
+  las planillas del 10 y el 12. Spec: `specs/importador-paquete-meta4.md` §15, D-112.
+
 ### fix(paquete-meta4): semáforo del 22 y aviso del 11 con el criterio de Guille — 2026-12-05
 - 22: una paga de la contabilidad desglosada que no balancea pinta rojo aunque ningún legajo tenga diferencia. `semaforoTierOf` acepta `semaforoFloor: 'error'`.
 - 11: el aviso de un valor cargado que no se usa dice desde cuándo está cargado cada valor, con los más viejos primero; sigue en amarillo como mínimo y el analista decide.

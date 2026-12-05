@@ -15,8 +15,9 @@
 //
 // Los `criterios` de cada cliente son la semilla de los parámetros por cliente
 // (`PARAMETROS_PLANILLAS`): valen mientras el analista no cargue otra cosa en
-// la pantalla de parámetros. Todos fueron decididos sin Guille el 05/12/2026:
-// están marcados "a revisar".
+// la pantalla de parámetros. El texto que acompaña a cada uno (`_criterio`)
+// dice si lo confirmó Guille (respuestas del 05/12/2026) o si se decidió sin él:
+// los no confirmados salen marcados "a revisar".
 
 export const FORMATOS_PLANILLAS = {
   _que_es: 'Cómo se lee la planilla de novedades de cada cliente (controles 10 y 12 de correr_entregables_v3.py). Un cliente nuevo se suma acá, sin tocar el código. Si una planilla no coincide con ningún formato de su cliente, el control avisa \'no reconozco esta planilla\' y no la lee: nunca adivina.',
@@ -24,6 +25,8 @@ export const FORMATOS_PLANILLAS = {
     'La clave de cada cliente es su código como sale en el resultado (PIANO, FINADIET, COPETRO, CAMPARI). Cada cliente tiene una lista de \'formatos\'; un archivo es de un formato si su nombre coincide con \'archivo\' (opcional) y tiene todas las \'hojas\' que no son \'opcional\'.',
     'Los textos de \'archivo\', \'hoja\', \'encabezados\' y \'encabezado\' son patrones (expresiones regulares) que se comparan sin tildes, en minúsculas y con los espacios juntos.',
     'tipo \'ancho\': una fila por empleado y una columna por concepto. \'fila_codigos\' es la fila donde la planilla trae el código de Meta4 de cada columna. Si la planilla no trae códigos, \'columnas\' dice qué concepto es cada columna (con \'encabezado\' para verificar que la columna no se movió, \'factor\' si lo cargado es lo de la planilla por una cuenta, y \'como_se_dedujo\').',
+    'tipo \'largo\', planilla de una sola persona (la planilla de una baja): en lugar de \'col_legajo\' lleva \'celda_legajo\' (\'D1\'), la celda donde está escrito el legajo una sola vez; cada fila es un concepto (\'col_codigo\') con su valor (\'col_valor\'). La tabla termina en la primera fila sin código y sin valor: lo que haya más abajo no se lee y la nota dice cuántas filas son. Esa hoja cubre sólo las novedades de ese legajo: no hace que se marque \'cargado sin planilla\' en los demás legajos.',
+    'Legajo con baja en Meta4 antes del inicio del período (confirmado por Guille el 05/12/2026): vale para todos los clientes y para cualquier fila, sin escribir nada acá. Si la novedad de la planilla no está cargada, el hallazgo sale con sugerido \'explicado\' y dice \'no aplica a esta liquidación: el legajo es baja del <fecha>\'. Si el legajo está activo, o la baja es dentro del mes, sigue \'a_revisar\'.',
     'tipo \'largo\': una fila por novedad, con \'col_legajo\', \'col_codigo\' y \'col_valor\'. \'concepto_fijo\' si toda la hoja es de un solo concepto. \'col_fecha\' es la fecha de imputación de la fila (si es de otro mes, la novedad se busca en ese mes). \'catalogo\' es la lista de conceptos que trae la misma plantilla: son los conceptos que la planilla cubre. \'solo_fechas\': las filas no suman, sólo dicen desde (\'col_desde\') y hasta (\'col_hasta\').',
     '\'fila_encabezados\' es la fila de los títulos; los datos empiezan en la siguiente (o en \'fila_datos\'). \'encabezados\' son los títulos que tienen que estar para dar la hoja por reconocida: \'C\' es la columna C de la fila de encabezados y \'O12\' es esa celda.',
     'Una fila es de datos si la celda de \'col_legajo\' es un número de legajo. Los subtotales se reconocen con \'filas_no_datos\' (columna y patrón). El legajo se compara sin ceros a la izquierda.',
@@ -35,12 +38,13 @@ export const FORMATOS_PLANILLAS = {
     '\'mes\': dónde dice la planilla de qué mes es, para compararlo con el período de la corrida (si no coincide o no se puede leer, sale como hallazgo). Dentro de una hoja: {\'donde\': \'nombre_hoja\'} (la hoja se llama NOVIEMBRE) o {\'donde\': \'celda\', \'celda\': \'B2\'}, con \'patron\' y \'rotulo\' opcionales para verificar el rótulo que acompaña al mes (\'rotulo\' es la celda del rótulo; sin \'rotulo\', el patrón se busca en la misma celda). A nivel del formato: {\'donde\': \'nombre_archivo\'}. El mes se lee de una fecha, de un nombre de mes (\'Noviembre 2026\', \'Nov26\') o de números con año (\'2026_11\', \'11-2026\'). Si el formato no declara \'mes\', la nota dice que no se comparó: nunca se adivina.',
     '\'criterios\': decisiones de criterio que se pueden cambiar sin tocar el código. Se escriben en tres lugares y gana el más específico: dentro de un formato ("criterios" al lado de "hojas"), dentro del cliente ("criterios" al lado de "formatos") o en "criterios_generales" (para todos los clientes). Lo que no está escrito en ningún lado toma el valor de "criterios_generales". Cada criterio lleva al lado, con un guion bajo adelante, la explicación de qué hace. \'ausencias_incluyen_vacaciones\' y \'comparar_fechas_ausencia\' se leen del cliente o de los generales (no por formato). Un criterio con un nombre o un valor que el script no conoce frena la lectura de la planilla y lo avisa: no se ignora.',
   ],
+  _GSMA_pendiente: 'GSMA no tiene formato y el control 10 no corre. La planilla (\'GSMA AR inputs\', hoja Input Sheet, encabezado en la fila 3) trae el Employee ID del cliente, de 6 dígitos, y no el legajo de Meta4. Buscado el 05/12/2026: ninguno de los 11 ID está en ninguna columna de ninguna tabla de los paquetes de GSMA 2026-11 (v1, v2 y v3) ni de los datos del v3, ni como parte de otro valor. [FALTA: de dónde sale la equivalencia Employee ID del cliente -> legajo de Meta4]. Cuando el paquete traiga una columna con ese ID, el formato se escribe acá leyendo la equivalencia de esa columna en cada corrida, no copiada a mano.',
   criterios_generales: {
-    _que_es: 'Valor de cada criterio para todos los clientes, salvo que el cliente o el formato diga otra cosa en su propio "criterios". Todos fueron decididos sin Guille el 05/12/2026 para poder avanzar: revisar.',
+    _que_es: 'Valor de cada criterio para todos los clientes, salvo que el cliente o el formato diga otra cosa en su propio "criterios". Cada uno dice al final de su explicación si lo confirmó Guille (respuestas del 05/12/2026) o si se decidió sin él y hay que revisarlo.',
     versiones: 'se_suman',
-    _versiones: 'Qué pasa cuando hay dos planillas del mismo formato y la misma novedad (mismo legajo, mismo concepto, mismo mes de imputación) está en las dos. "se_suman": se suman las dos (sirve cuando las planillas se complementan: quincenas, mensual). "la_ultima_reemplaza": vale sólo la de la planilla más nueva y la otra queda anotada en la nota y en el texto del hallazgo. Más nueva = la que tiene el número de versión más alto en el nombre del archivo (V2 le gana a V1; un archivo sin número cuenta como el original); a igual número, la que está dentro de una carpeta MODIF. Si con eso no se puede saber cuál es más nueva, se suman y sale un aviso. Decidido sin Guille el 05/12, revisar.',
+    _versiones: 'Qué pasa cuando hay dos planillas del mismo formato y la misma novedad (mismo legajo, mismo concepto, mismo mes de imputación) está en las dos. "se_suman": se suman las dos (sirve cuando las planillas se complementan: quincenas, mensual). "la_ultima_reemplaza": vale sólo la de la planilla más nueva y la otra queda anotada en la nota y en el texto del hallazgo. Más nueva = la que tiene el número de versión más alto en el nombre del archivo (V2 le gana a V1; un archivo sin número cuenta como el original); a igual número, la que está dentro de una carpeta MODIF. Si con eso no se puede saber cuál es más nueva, se suman y sale un aviso. Confirmado por Guille el 05/12 para Finadiet (la V2 reemplaza a la V1). El valor general "se_suman" para los demás clientes se decidió sin Guille: revisar.',
     leer_debajo_del_total: true,
-    _leer_debajo_del_total: 'Hojas con una fila por empleado: qué pasa con las filas con legajo que están debajo de la última fila de total de la hoja. true: se leen y se controlan igual, y el hallazgo dice \'fila debajo del total de la planilla\'. false: no se leen, y la nota de la hoja dice cuántas son y en qué filas están. Decidido sin Guille el 05/12, revisar.',
+    _leer_debajo_del_total: 'Hojas con una fila por empleado: qué pasa con las filas con legajo que están debajo de la última fila de total de la hoja. true: se leen y se controlan igual, y el hallazgo dice \'fila debajo del total de la planilla\'. false: no se leen, y la nota de la hoja dice cuántas son y en qué filas están. Confirmado por Guille el 05/12: se controlan, y si el legajo ya era baja antes del período el hallazgo sale \'explicado\' con el texto \'no aplica a esta liquidación: el legajo es baja del <fecha>\' (eso vale para cualquier fila, no sólo debajo del total).',
     ausencias_incluyen_vacaciones: false,
     _ausencias_incluyen_vacaciones: 'Control 12, la parte que mira la planilla del cliente. false: las vacaciones (conceptos cuyo nombre en Meta4 dice \'vacac\') no se cuentan en el 12, igual que la parte de Meta4 del mismo control, que las deja para el 05; se siguen comparando en el 10. true: el 12 también las mira. Decidido sin Guille el 05/12, revisar.',
     comparar_fechas_ausencia: true,
@@ -51,7 +55,7 @@ export const FORMATOS_PLANILLAS = {
   FINADIET: {
     criterios: {
       versiones: 'la_ultima_reemplaza',
-      _versiones: 'La plantilla V2 (carpeta MODIF) es una modificación de la V1, no un complemento: cuando una novedad (mismo legajo, concepto y mes de imputación) está en las dos, vale la de la V2 y la de la V1 no se cuenta. Con "se_suman" se vuelven a sumar las dos. Decidido sin Guille el 05/12, revisar.',
+      _versiones: 'La plantilla V2 (carpeta MODIF) es una modificación de la V1, no un complemento: cuando una novedad (mismo legajo, concepto y mes de imputación) está en las dos, vale la de la V2 y la de la V1 no se cuenta. Con "se_suman" se vuelven a sumar las dos. Confirmado por Guille el 05/12 ("capaz para la v2 enviaron una novedad que ajustaba ese valor").',
     },
     formatos: [
       {
@@ -104,6 +108,51 @@ export const FORMATOS_PLANILLAS = {
               4550,
             ],
             _conceptos_ausencia: 'Elegidos por el nombre en la lista de conceptos de la plantilla (días u horas de examen, fallecimiento, nacimiento, matrimonio, mudanza, ausencias, suspensión, enfermedad, accidente, donación de sangre, licencia gremial, vacaciones, permisos con descuento, impuntualidad, falta con aviso). Revisar con Guille.',
+          },
+        ],
+      },
+      {
+        nombre: 'Novedades de una baja (una sola persona: legajo en D1, concepto e importe por fila)',
+        archivo: '^novedades ',
+        como_se_dedujo: 'Noviembre de 2026, carpeta Novedades/2026/11/Bajas, un solo archivo de muestra (la baja del 15/11): Hoja1 trae en A1 \'CONCEPTO\', en B1 \'IMPORTE\', en D1 el legajo, en E1 el motivo y en F1 la fecha de la baja; de la fila 2 en adelante, código de Meta4 en A e importe en B (7 conceptos). Después de una fila en blanco la misma tabla está repetida en otro orden (legajo en A, código en F, valor en I): no se lee, para no contar dos veces. Sumada por pedido de Guille del 05/12.',
+        hojas: [
+          {
+            hoja: '^hoja1$',
+            tipo: 'largo',
+            fila_encabezados: 1,
+            encabezados: { A: '^concepto$', B: '^importe$' },
+            celda_legajo: 'D1',
+            col_codigo: 'A',
+            col_valor: 'B',
+            unidad: '',
+            mes: {
+              donde: 'celda',
+              celda: 'F1',
+              como_se_dedujo: 'F1 es la fecha de la baja (15/11/2026 en la muestra): la planilla es del mes de esa fecha.',
+            },
+          },
+        ],
+      },
+      {
+        nombre: 'Anticipo de comisiones (ancho, una columna, sin código: mapeada con prueba)',
+        archivo: '^ant\\.? ?comisiones',
+        _mes: 'No se declara \'mes\': la hoja no dice el mes y el nombre del archivo lo trae como \'11-26\' (año de dos dígitos), que el script no lee como mes. La nota del control dice que el mes de esta planilla no se comparó con el período.',
+        hojas: [
+          {
+            hoja: '^hoja1$',
+            tipo: 'ancho',
+            fila_encabezados: 1,
+            encabezados: { A: '^legajo$', C: '^adelanto com' },
+            col_legajo: 'A',
+            columnas: {
+              C: {
+                concepto: 2999,
+                encabezado: '^adelanto com',
+                como_se_dedujo: 'La hoja no trae código. Probado con noviembre de 2026 (carpeta Novedades/2026/11/Comisiones): los 151 legajos con importe en la columna tienen cargado en val_incidencia el 2999 (Anticipo Comisiones) con el mismo valor exacto y vigencia del 10/11/2026, que es la fecha de pago del anticipo; 151 de 151, y ningún otro concepto cargado coincide. Sumada el 05/12 con esa evidencia, sin que Guille la haya pedido: revisar.',
+              },
+            },
+            columnas_informativas: { B: 'nombre' },
+            unidad: 'pesos',
           },
         ],
       },
@@ -208,7 +257,7 @@ export const FORMATOS_PLANILLAS = {
   CAMPARI: {
     criterios: {
       leer_debajo_del_total: true,
-      _leer_debajo_del_total: 'La hoja del mes trae empleados debajo de las filas de total (en noviembre de 2026, tres legajos que ya estaban de baja). Se siguen leyendo y controlando, y el hallazgo dice \'fila debajo del total de la planilla\' además de la baja. Con false esas filas no se leen y la nota dice cuáles son. Decidido sin Guille el 05/12, revisar.',
+      _leer_debajo_del_total: 'La hoja del mes trae empleados debajo de las filas de total (en noviembre de 2026, tres legajos que ya estaban de baja). Se siguen leyendo y controlando, y el hallazgo dice \'fila debajo del total de la planilla\'. Como los tres son baja de antes del período, sale con sugerido \'explicado\' y el texto \'no aplica a esta liquidación: el legajo es baja del <fecha>\'; un legajo activo debajo del total seguiría \'a_revisar\'. Con false esas filas no se leen y la nota dice cuáles son. Confirmado por Guille el 05/12.',
     },
     formatos: [
       {
@@ -368,14 +417,14 @@ export const FORMATOS_PLANILLAS = {
                 concepto: 4450,
                 encabezado: '^feriado trabajado \\(hs\\)$',
                 factor: '1/8',
-                _factor: 'Cuenta específica del cliente, deducida de los datos (no sale de una regla escrita): queda, y la nota del control 10 la marca así. Decidido sin Guille el 05/12, revisar.',
+                _factor: 'Cuenta específica del cliente, deducida de los datos (no sale de una regla escrita): queda, y la nota del control 10 la marca así. Confirmado por Guille el 05/12 ("hay que aplicar esa regla para ese cliente").',
                 como_se_dedujo: 'Noviembre de 2026: los 4 legajos con horas en la columna son los 4 con el 4450 (Número de días Feriados) cargado en el mes, y en los 4 lo cargado es las horas dividido 8 (16 horas = 2 días, 8 horas = 1 día). La hoja FERIADOS de la misma planilla trae esos mismos días. No es valor por valor: es horas / 8.',
               },
               H: {
                 concepto: 3119,
                 encabezado: '^bono$',
                 factor: '13/12',
-                _factor: 'Cuenta específica del cliente, deducida de los datos (no sale de una regla escrita): queda, y la nota del control 10 la marca así. Decidido sin Guille el 05/12, revisar.',
+                _factor: 'Cuenta específica del cliente, deducida de los datos (no sale de una regla escrita): queda, y la nota del control 10 la marca así. Confirmado por Guille el 05/12 ("hay que aplicar esa regla para ese cliente").',
                 como_se_dedujo: 'Noviembre de 2026: los 5 legajos con importe en la columna son los 5 con el 3119 (Precio Bono especial) cargado en el mes, y en los 5 lo cargado es el importe más el SAC (importe por 13/12). La hoja BONO de la misma planilla hace esa cuenta y la rotula \'conc 3119\'. No es valor por valor: un bono que no lleve SAC adicional va a salir como diferencia.',
               },
             },
@@ -388,7 +437,8 @@ export const FORMATOS_PLANILLAS = {
               Q: 'cambio de puesto (texto)',
               R: 'marca de ajuste de salario (texto \'si\': el sueldo no se carga por val_incidencia)',
             },
-            _sin_mapear: 'Quedan sin concepto porque no se pudo probar con los datos: F Adicional Fijo, G Bono Extraordinario (neto), J Horas extras 50%, K Horas extras 100% y P Leave of Absence (sin datos en noviembre de 2026), y S Extra Salary (13 legajos con importe y ningún concepto de val_incidencia del mes que coincida). Extra Salary queda así: sale como aviso y no se le inventa un concepto. Decidido sin Guille el 05/12, revisar.',
+            _sin_mapear: 'Quedan sin concepto porque no se pudo probar con los datos: F Adicional Fijo, G Bono Extraordinario (neto), J Horas extras 50%, K Horas extras 100% y P Leave of Absence (sin datos en noviembre de 2026), y S Extra Salary (13 legajos con importe y ningún concepto de val_incidencia del mes que coincida). Extra Salary queda así: sale como aviso y no se le inventa un concepto.',
+            _extra_salary: 'Buscado el 05/12/2026 por pedido de Guille. No es una novedad de val_incidencia: es el retroactivo de octubre del aumento de sueldo. Evidencia, noviembre de 2026: (1) en la misma planilla, la columna S es igual a la columna O \'Retro Oct amount\' de la hoja SALARIOS en los 13 legajos; (2) en Meta4 los 13 tienen el sueldo (1002 Precio Sueldo) cargado en val_fase_alta con vigencia desde el 01/10/2026 y una paga de noviembre con imputación octubre donde el 1003 Sueldo básico es exactamente el importe de la columna S, 13 de 13, y ningún legajo sin Extra Salary tiene esa paga; (3) ninguna carga de val_incidencia coincide (ni exacto ni por 13/12, 12/13, 1/12 o 1/13). El manual de procedimientos de Piano (v6) dice que los ajustes se liquidan por \'Retroactividad manual\'; ningún documento nombra \'Extra Salary\'. Las planillas de agosto, septiembre y octubre de 2026 no traen la columna. Como este control compara contra lo CARGADO en val_incidencia, la columna no tiene concepto contra el cual compararse acá: sigue saliendo como aviso (se muestra, no se esconde). Para controlarla haría falta comparar contra lo liquidado en la paga retroactiva: pendiente de decisión de Guille.',
             columnas_ausencia: ['N', 'P'],
           },
           {

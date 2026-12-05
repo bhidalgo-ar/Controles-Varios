@@ -1,6 +1,6 @@
 # Importador conjunto del paquete Meta4 y controles 01 a 07 en la app
 
-**Estado:** construido y mergeado el 2026-12-04 (PR 225) con las decisiones de §10; el mismo día se pasó a la lógica de la versión 3 del script (`correr_controles_v3.py`) y se sumó el 02 (aportes con tope) y los parámetros por cliente: ver **§12**. En la app: 01, 02, 04, 05, 06, 07, 16, 17 y 18 en `js/controls/meta4Paquete.js`, la pantalla `#/paquete-meta4/:clientId` (menú ⋯ del cliente Meta4 → 📦 Paquete Meta4), `tests/meta4PaqueteControl.test.js` y `tests/meta4PaqueteV3.test.js`. Falta la comparación contra el script sobre paquetes reales (§9, con `scripts/correr-paquete-local.mjs`) y el 03. Los controles 08 a 22 están en `specs/importador-paquete-meta4-anexo-controles.md`. Desde el 2026-12-04 la pantalla pone cada control en cuatro estados (listo, listo con menos, necesita un dato, no puede), muestra los parámetros que usa, pide el concepto del neto ahí mismo y frena un paquete de otro cliente: ver `specs/paquete-meta4-que-corre.md`.
+**Estado:** construido y mergeado el 2026-12-04 (PR 225) con las decisiones de §10; el mismo día se pasó a la lógica de la versión 3 del script (`correr_controles_v3.py`) y se sumó el 02 (aportes con tope) y los parámetros por cliente: ver **§12**. Hoy la pantalla corre **21 controles**: 01, 02, 04, 05, 06, 07, 16, 17 y 18 en `js/controls/meta4Paquete.js`; 03, 13, 14 y 19 en `meta4PaqueteFiscal.js` (§13); 09, 11 y 22 en `meta4PaqueteEntregables.js` (§14); 08, 10, 12 (base y planilla) y 20 en sus propios módulos, con la zona "Archivos del período" (§15, 2026-12-05). Todavía no están el 15 (SICORE) y el 21 (recibos). La pantalla es `#/paquete-meta4/:clientId` (menú ⋯ del cliente Meta4 → 📦 Paquete Meta4). **Falta la comparación contra el script sobre paquetes reales** (§9, con `scripts/correr-paquete-local.mjs`): hecha en parte (§13.6, §14.5 y la auditoría del 05/12 en §15.6); lo que sigue sin verificar con datos reales está listado en §15.6. Los controles 08 a 22 están en `specs/importador-paquete-meta4-anexo-controles.md` (propuesta del 04/12, con un apunte de estado en las fichas hechas). Desde el 2026-12-04 la pantalla pone cada control en cuatro estados (listo, listo con menos, necesita un dato, no puede), muestra los parámetros que usa, pide el concepto del neto ahí mismo y frena un paquete de otro cliente: ver `specs/paquete-meta4-que-corre.md`.
 de la pantalla (§3) antes de construir, como pide la skill `nuevo-control`. Todo lo que dice este
 documento sobre qué lee cada control sale de **leer** `correr_controles.py` y `extraer_paquete.py`; no se
 corrió nada de esto contra un paquete real, así que la tabla de §2 es una lectura, no una prueba.
@@ -94,7 +94,7 @@ Flujo, lo que ve el analista:
 4. **Ejecutar** y ver los resultados con las pantallas estándar.
 
 Además de los archivos del paquete, el analista puede sumar los archivos del período que ya maneja la app
-(el Tabulado, por ejemplo); eso queda para la fase de los controles de entregables (§8), no para 01 a 07.
+(el Tabulado, por ejemplo); eso queda para la fase de los controles de entregables (§8), no para 01 a 07. Desde el 2026-12-05 la pantalla tiene esa zona ("Archivos del período", §15.2): la planilla del cliente y el archivo del banco.
 
 ## 4. Cómo reconoce qué es cada archivo
 
@@ -305,7 +305,7 @@ distinto es un **parámetro del cliente**, que sale en resultados como "específ
 | `columnas_negativas_por_diseno` | ninguna | 18 | Columnas que pueden quedar negativas. |
 | `ausencias_en_liquidacion` | no | 18 | Los conceptos de días no trabajados, ausencia o inasistencia cuentan como ausencia para el presentismo. |
 
-  `sin_acreditacion` (control 20) se guarda tal cual si viene en el archivo del cliente, pero la app no lo usa todavía.
+  `sin_acreditacion` (control 20) se guardaba sin usarse; desde el 2026-12-05 lo usa el 20 (§15.3).
 
 - **Precargados en el seed del repo** (`hya-controles-config.seed.json`, `configVersion` 3), copiados de los
   `parametros_cliente.json` de la carpeta de Migraciones con motivos sin datos de personas: CAMPARI, FINADIET y DLA
@@ -669,3 +669,400 @@ quedaron fuera del repo.
   un valor que no se usa en el 11, la paga sin desglosada en el 22) no cuentan como diferencia, así que en la
   planilla no aparecen con el filtro "con diferencias" puesto. Están en el resumen ("Por dónde empezar"), en el
   titular y en la planilla sin filtro.
+
+## 15. Controles 08, 10, 12 y 20 (05/12/2026)
+
+Los cinco ids salen de `correr_entregables_v3.py`: 08, 12 (base) y 20 se portaron de la versión "entregables-8";
+10 y 12 (planilla) se portaron de la 8 y se actualizaron el mismo día a la "entregables-9" (el diff e-8 → e-9
+del script sólo toca la lectura de la planilla y el cruce con ella, no el 08, el 12 base ni el 20). Con éstos la
+pantalla del paquete tiene **21 controles**; todavía no están el 15 (SICORE) y el 21 (recibos).
+
+| Control | Id | Módulo | Unidad |
+|---|---|---|---|
+| 08 Contribuciones: ART, seguro de vida y sindicales | `m4p_contribuciones` | `meta4PaqueteContribuciones.js` | legajo |
+| 12 Ausentismo cargado contra liquidado (mitad base) | `m4p_ausentismo` | `meta4PaqueteAusentismo.js` | legajo |
+| 10 Planilla de novedades del cliente contra lo cargado | `m4p_planilla_novedades` | `meta4PaquetePlanillas.js` | legajo |
+| 12 Ausencias de la planilla del cliente (mitad planilla) | `m4p_planilla_ausencias` | `meta4PaquetePlanillas.js` | legajo |
+| 20 Acreditación bancaria | `m4p_acreditacion` | `meta4PaqueteAcreditacion.js` | legajo (comparación por paga) |
+
+Ninguno importa a `meta4Paquete.js`: ese archivo los envuelve (`deOtroArchivo`, necesidades, títulos, columnas,
+resumen) y les presta la pantalla de resultados. Datos del formato de planillas por cliente:
+`js/controls/meta4PlanillasFormatos.js` (copia de `planillas_novedades.json` del script). Tests: uno por módulo
+más `tests/meta4PaqueteArchivosPeriodo.test.js` (el cableado: estados, archivos, semáforo, parámetros); todos
+en la cadena de `npm run test:unit`.
+
+### 15.1 Qué hace cada uno
+
+**08 Contribuciones** (`c08_contribuciones`). Respuesta 1 de Guille (anexo §5): por ahora ART, seguro de vida
+obligatorio y sindicales; el resto de las contribuciones queda en 08b. Cuatro miradas sobre las pagas del mes,
+siempre por paga (legajo, fecha de pago, imputación):
+- *Cambios.* Porcentajes y fijos de contribuciones que la base guarda en cada paga, reconocidos por el nombre.
+  Avisa el valor general que cambia de un mes al otro (una vez, sin legajo; "explicado" si es lo cargado en Meta4
+  para el mes); el legajo que cambia el suyo; el legajo nuevo que entra con uno distinto del que tiene al menos el
+  80 %; el fijo que tenía el mes anterior y no tiene. El que ya venía distinto y sigue igual va a una nota.
+- *Contra lo cargado en Meta4* (`val_empresa` y `val_sociedad`; la empresa gana). ART fija y seguro de vida:
+  importe de la paga contra el valor vigente a la fecha de pago, al centavo. ART variable: por la fórmula de cada
+  concepto (`formulas_vigentes`: base y divisor). Sin fórmula: sobre la remuneración imponible para
+  contribuciones (base supuesta), con la escala deducida de las pagas y un peso de tolerancia; sólo en esta
+  rama, la fila lleva la pista "se cierra si a la base se le suma X".
+- *Sindical.* Conceptos liquidados cuya fórmula es "base por valor dividido divisor", "valor fijo", el porcentaje
+  por una variable, la cuenta directa en el acaba o el porcentaje escrito como número, contra el valor del
+  convenio vigente del legajo (`val_convenio`, `hist_convenios`) o el de su sindicato (`val_sindicato`,
+  `hist_sindicato`). Cambio del valor de un convenio de un mes al otro. Cuota solidaria: fórmula "si #R = 1
+  entonces valor = 0" liquidada con la excepción vigente = para revisar; el importe no se recalcula.
+- *Seguro de vida obligatorio:* legajo liquidado sin el concepto en el mes ("probablemente real").
+Una fila por **hallazgo**, no por comparación (lo comparado y cerrado va contado en las notas). Partes que
+informa: `cambios`, `art_fija`, `seguro_vida`, `art_variable`, `sindical`, `seguro_vida_falta`, cada una
+"corrió", "corrió con menos", "no aplica" o "no corrió".
+
+**12 mitad base, ausentismo cargado contra liquidado** (entregables-8). Toma las novedades de ausencia
+cargadas en Meta4 (`val_incidencia`) con vigencia que toca el mes y compara la cantidad (días u horas), por
+legajo y novedad, contra lo que la liquidación tomó de ese concepto en las pagas imputadas al mes, con cualquier
+fecha de pago. Una novedad es "de ausencia" por el nombre del concepto (enfermedad, faltas, licencias, accidente,
+permiso, examen, mudanza, maternidad, suspensión, duelo...); vacaciones queda afuera (la mira el 05), igual que
+indemnizaciones y subsidios. Marca cuatro cosas:
+- ausencia cargada que la liquidación no tomó ("probablemente real"), o cargada a un legajo sin pagas del mes;
+- ausencia liquidada sin novedad cargada: "probablemente explicada" si el legajo tiene en `ausentismos` una
+  licencia del mismo tipo (una palabra de 5 letras o más del tipo está en el nombre del concepto);
+- cantidad cargada distinta de la liquidada (tolerancia un centavo);
+- ausencia liquidada sin el importe con que se liquida siempre.
+*Con qué se liquida cada novedad* se deduce de la historia del acumulado: conceptos que aparecen en el 90 % o
+más de las pagas con la novedad y en el 5 % o menos de las demás, con al menos 5 pagas con la novedad. De ésos se
+exige sólo el de importe; un contador de días u horas no alcanza. Con menos de 5 pagas la nota dice "historia
+insuficiente" y no se exige nada. Las novedades que se liquidan siempre juntas cuentan como una: la principal es
+la que más filas tiene en toda la tabla de novedades; las demás no se comparan y la nota las nombra.
+
+**10 Planilla de novedades** (`c10_planilla`). Compara lo que el cliente mandó en su planilla contra lo
+**cargado** en Meta4 (`val_incidencia`), por legajo y concepto: suma de la planilla contra suma de las novedades
+con vigencia que toca el mes (el criterio del 09). Lo cargado contra lo liquidado sigue siendo el 09. Marca: en la
+planilla y no cargado (aclara si el legajo ya era baja); cargado con otro valor; cargado sin estar en la planilla
+(sólo en conceptos que la planilla cubre); cargado con el pedido en texto libre (el libro nombra al legajo y al
+código en otra parte: "probablemente explicado", con hoja y fila); novedad con fecha de imputación de otro mes que
+no está cargada a esa fecha; legajo de la planilla que no está en Meta4. Una celda que sólo marca la novedad
+(SI) se compara contra "hay carga".
+- **Legajo que ya era baja** (respuesta 2 de Guille del 05/12, regla para todos los clientes): si todas las fases
+  de alta del legajo tienen baja anterior al día 1 del mes, la novedad no cargada sale "probablemente explicado:
+  no aplica a esta liquidación, el legajo es baja del DD/MM/AAAA" (sigue contando como legajo con alerta). Si hay
+  algo cargado con otro valor, queda para revisar y el texto dice la baja. Activo, baja dentro del mes, reingreso
+  con una fase abierta, fecha de baja ilegible o paquete sin `fases_alta`: para revisar como siempre.
+- **Cómo se lee la planilla.** Sólo con el formato escrito para el cliente en `meta4PlanillasFormatos.js`.
+  FINADIET (tres: la plantilla general, "novedades de una baja" —una sola persona, el legajo en una celda fija— y
+  "anticipo de comisiones", columna sin código mapeada al 2999), COPETRO (ancho; quincenas, mensual de planta,
+  confidencial), CAMPARI (varias hojas, SI/NO/X) y PIANO (sin códigos: columnas mapeadas a mano, número de
+  empleado → legajo desde la hoja SALARIOS, bono × 13/12 y feriado en horas / 8). GSMA sigue sin formato
+  (`[FALTA: de dónde sale la equivalencia entre el Employee ID del cliente y el legajo de Meta4]`). Un cliente
+  nuevo es un bloque nuevo en el archivo; deuda: editor en pantalla.
+- **Lo que no se adivina nunca:** cliente sin formato → no corre; archivo que no coincide con ningún formato →
+  aviso, no se lee; encabezado o columna que cambió → "se esperaba X y se encontró Y"; columna con datos y sin
+  concepto, texto que el formato no contempla, legajo ilegible, empleado sin equivalencia, mes de la planilla
+  distinto del de la corrida → aviso.
+
+**12 mitad planilla** (`c12_planilla`). El mismo cruce que el 10, sólo sobre las columnas o conceptos que el
+formato marca como ausencia, y además compara el desde y el hasta cuando la planilla los trae (contra la
+vigencia cargada y contra `ausentismos`). Sin vacaciones salvo que el parámetro las incluya. El detalle de los
+avisos de lectura no se repite: hay una fila que remite al 10.
+
+**20 Acreditación bancaria** (`leer_acreditaciones` y `c20_acreditacion`). Primer control del paquete que
+compara contra el archivo que se le manda al banco (uno o varios: quincenas, varios bancos).
+- Reconoce el banco **por la forma** (largo del renglón y cómo empieza), no por el nombre: PAY 1023 (Piano),
+  Santander 650, BBVA 250, Provincia 100, Credicoop 173, y CUIL + importe separados por tabulación (Campari, sin
+  CBU). Un Excel se lee por encabezados (legajo o CUIL, importe; CBU opcional). El mismo archivo subido dos veces
+  se cuenta una.
+- Un archivo no reconocido o ilegible no se ignora: dice qué se esperaba y qué se encontró. Si ninguno se pudo
+  leer, el control no corre; si alguno sí, corre y cada archivo sin controlar sale como alerta sin legajo.
+- Controla cada archivo contra su registro de control del final (cantidad y total); uno que debería traerlo y no
+  lo trae puede estar cortado: se avisa.
+- Asigna cada renglón a un legajo por CUIL (tabla `empleados`) y, si no, por el legajo del renglón (sin ceros
+  adelante, como el script, sea cual sea la clave del cliente).
+- Empareja, por legajo, cada renglón con una paga (neto por fecha de pago, mayor que cero): uno a uno por
+  importe; una paga y dos o más renglones que la suman es una cuenta partida; tantos renglones como pagas son
+  importes distintos (hallazgo con la diferencia). Lo que sobra se busca en pagas de otros meses ("¿pago repetido
+  o de otro mes?"; cada paga explica un solo renglón). **Esa búsqueda, y el legajo "que está en la base", miran
+  sólo las pagas desde dos meses antes del período, igual que el script.**
+- CBU del renglón, sólo en las posiciones que trae el archivo, contra los vigentes del legajo a la fecha de pago
+  (`datos_pago`). Acreditado en la cuenta en dólares (forma de pago con `$`) es un hallazgo. El CBU nunca se
+  muestra entero: últimos 4 dígitos y en qué posiciones difiere.
+- Neto del mes sin acreditación: por legajo si la paga está en algún archivo; una sola fila si la paga entera no
+  está en ninguno. Las pagas de una empresa con `sin_acreditacion` no se esperan en los archivos.
+- Tolerancia: un centavo por acreditación, un peso en PAY 1023 (manda pesos enteros). Es del formato, no del
+  cliente. El resultado queda en pantalla: no se genera ningún archivo para Finanzas (D-020).
+
+### 15.2 La zona "Archivos del período"
+
+La pantalla del paquete tiene una zona nueva con un casillero por tipo de archivo que no viene en el paquete:
+la **planilla del cliente** (Excel; se pueden soltar varias: quincenas, V1 y V2, la planilla de una baja) y el
+**archivo del banco** (TXT o Excel; uno por quincena o por banco). `ARCHIVOS_PERIODO` en `meta4Paquete.js` los
+declara; cada control dice cuáles pide en `NECESIDADES[id].archivos`.
+- **Sin el archivo, el control queda en "necesita un dato"** (el cuarto estado, el mismo del concepto del neto),
+  con la línea "Falta cargar en «Archivos del período»: …". Al cargarlo pasa a listo y arranca tildado. Si
+  además falta una tabla del paquete, es "no puede": no se pide el archivo antes que la tabla.
+- Los archivos se leen en el navegador y **los bytes no se guardan**: en la corrida sólo quedan los resultados,
+  que llevan legajos e importes como los de cualquier control. Con otro paquete hay que volver a cargarlos (son
+  de un paquete y de un período). Uno con el mismo nombre reemplaza al anterior.
+- `evaluarNecesidades(controlId, carga, paquete, period, archivos)` devuelve además `faltanArchivos`; `mapping`
+  lleva `archivos` y `clientCode` (cada cliente tiene su formato de planilla).
+- `scripts/correr-paquete-local.mjs` acepta `--planilla`, `--acreditacion` (archivo o carpeta) y `--solo`.
+  Sin esos archivos, 10, 12 de planilla y 20 salen "no corrió".
+
+### 15.3 Parámetros
+
+| Parámetro | Control | Tipo | Valor general |
+|---|---|---|---|
+| `sindical_convenio_antes_que_sindicato` | 08 | bool | no: el valor sindical sale primero del sindicato del legajo y después de su convenio (deducido de una base, decidido el 05/12 sin Guille: a revisar) |
+| `no_son_ausencia` | 12 base | `columnas` (texto) | vacío: números de concepto que por el nombre parecen ausencia y no lo son (a revisar) |
+| `ausencias_en_liquidacion` | 12 base (ya existía; antes sólo el 18) | bool | no; en "sí", una ausencia liquidada sin novedad cargada sigue saliendo, sugerida "explicado" y marcada específica del cliente |
+| `planilla_versiones` | 10 y 12 planilla | **`opcion`** | `se_suman`; FINADIET `la_ultima_reemplaza` (confirmado por Guille el 05/12) |
+| `planilla_leer_debajo_del_total` | 10 y 12 planilla | bool | sí (confirmado por Guille el 05/12) |
+| `planilla_ausencias_incluyen_vacaciones` | 12 planilla | bool | no (a revisar) |
+| `planilla_comparar_fechas_ausencia` | 12 planilla | bool | sí; PIANO no (a revisar) |
+| `planilla_no_son_ausencia` | 12 planilla | **`conceptos`** (lista de enteros) | vacío; COPETRO `[1091, 4530]` (a revisar) |
+| `sin_acreditacion` | 20 | bool | no; empresa GS de GSMA en sí (seed). **Ahora lo usa el 20**; hasta el 04/12 se guardaba y no se leía |
+| `neto_por_concepto` | 20 (se suma a 01, 06, 17 y 22) | concepto | el 9000; por empresa del legajo |
+
+- Los módulos 08, 12 y planillas definen sus parámetros junto al cálculo (`PARAMETROS_*`) y `meta4Parametros.js`
+  los suma a `PARAM_DEFS` con `Object.assign`: la pantalla, el seed y la resolución los tratan como a los demás.
+  `parametroValido` y el editor conocen dos tipos nuevos: **`opcion`** (una de `opciones`, se elige en una lista) y
+  **`conceptos`** (números de concepto separados por coma). `PARAMS_OTROS_CONTROLES` quedó vacío.
+- Los cinco `planilla_*` llevan el prefijo porque `no_son_ausencia` ya era del 12 base con otro sentido; el
+  nombre del script queda en `criterio`. Son **parámetros distintos**: uno para la mitad base y otro para la
+  planilla (ver 15.8).
+- Para las planillas, el valor por cliente que trae el archivo de formatos es la **semilla**; lo que se cargue en
+  la pantalla gana sobre todo, incluso sobre el criterio de un formato puntual. Mientras nadie cargue nada, vale
+  la semilla del cliente y no el valor general. Si el texto del criterio dice "Confirmado por Guille", sale sin
+  la marca "a revisar".
+- Se leen en la capa del cliente, no por empresa del legajo (deciden cómo se lee el archivo, antes de saber de
+  quién es cada fila), salvo `sindical_convenio_antes_que_sindicato` y `neto_por_concepto`, que sí van por la
+  empresa del legajo.
+- No son parámetro, quedan como criterio del control: el 80 %, las tolerancias, el reconocimiento por nombre y la
+  escala de la ART (08); el 90 % / 5 % / 5 pagas (12); las cuentas de PIANO (parte del formato).
+
+### 15.4 Estados y unidades
+
+- Unidad: **legajo** en los cinco (`unitsTotal` = legajos mirados, `unitsWithDiff` = legajos con hallazgo). En el
+  20 la comparación es por paga (legajo + fecha de pago): dos quincenas son dos acreditaciones, una excepción de
+  la misma familia que el 11 (D-021); lo que se suma por legajo es la cuenta partida.
+- Lo que no es de un legajo va en `fueraDeLegajo`: se dice en el titular y en las notas, y el control no sale
+  verde (piso amarillo). Ejemplos: 08, un cambio general sin confirmar, pagas sin valor vigente, pagas sin
+  convenio, una parte que se liquida y no se pudo recalcular por falta de tabla; 10 y 12, avisos de lectura,
+  filas debajo del total no leídas, legajos sin empresa; 20, archivos sin controlar, cola que no coincide,
+  archivo sin cola, renglones de alguien que no está en la base, pagas enteras sin archivo.
+- **Ningún legajo se pudo comparar → rojo** (criterio de Guille del 05/12; `sinComparables`, que `summarizeM4p`
+  traduce a `semaforoFloor: 'error'`). Es distinto de "no hay nada que medir": el 12 base sin ausencias cargadas
+  ni liquidadas en el mes sale informativo (`sinDato`), no rojo (D-036). `sinComparables` sale cuando había
+  ausencias y ninguna se pudo comparar.
+- "No aplica" contra "no corrió" en el 08: no se liquida en el mes → sin efecto; se liquida y falta la tabla → no
+  corrió y va a `fueraDeLegajo`.
+- **No corren** (el resultado dice "No corrió: …"): 20 sin archivos, sin ninguno legible o con archivos por CUIL
+  sin la tabla `empleados`; 10 y 12 de planilla sin planilla o de un cliente sin formato.
+- Requisitos y optativos ("listo con menos"):
+  - 08: obligatorio `acumulado_largo` con pagos del mes y `conceptos`; optativos `val_sociedad`/`val_empresa`,
+    `formulas_vigentes`, `val_convenio` + `hist_convenios`, `val_sindicato` + `hist_sindicato`, `hist_empresas`
+    y el mes anterior. Cada parte dice qué no miró.
+  - 12 base: `acumulado_largo`, `conceptos`, `val_incidencia`; optativos `ausentismos` y `tipos_ausentismo`.
+  - 10 y 12 planilla: `conceptos`, `val_incidencia` (no miran el acumulado) y el archivo `planilla`; optativos
+    `fases_alta` y, en el 12, `ausentismos`.
+  - 20: `acumulado_largo`, `conceptos`, el neto (se pide en pantalla como en el 01) y el archivo `acreditacion`;
+    optativos `datos_pago` (sin ella sólo se compara el importe) y `empleados`.
+- El lector del paquete declara seis tablas nuevas, todas `extra`: `val_convenio`, `hist_convenios`,
+  `val_sindicato`, `hist_sindicato`, `empleados` y `tipos_ausentismo`.
+
+### 15.5 Lo que el paquete no trae
+
+- 08: `[FALTA: alícuota del contrato de ART por cliente]`. Se compara contra lo cargado en Meta4; no se valida que
+  lo cargado sea lo del contrato, ni el valor del convenio colectivo. La afiliación no se evalúa. Un paquete
+  anterior al 08/12 sin tablas de convenio: la parte sindical no corre y se dice. No se recalculan fórmulas con
+  condiciones (4989, 8533/8534 importe, 8536, 8522 según cliente): quedan nombradas en la nota.
+- 12: la tabla de Meta4 que une tipo de ausentismo con concepto no existe: el cruce es por palabra del nombre.
+  Sin `tipos_ausentismo` ningún ausentismo explica lo liquidado sin carga. La planilla de ausentismo del cliente
+  es la otra mitad (15.1, planilla).
+- 10 y 12 planilla: la planilla es un archivo del período. No se lee la planilla de bajas del cliente (nota fija
+  `[FALTA: la planilla de bajas del cliente no se lee]`; sólo FINADIET tiene formato para la de una baja).
+  Sin `fases_alta` no se sabe si el legajo ya era baja; sin `ausentismos` las fechas del 12 se comparan sólo
+  contra la vigencia; con empresa elegida y sin historia de empresas se cruza contra todos y se dice.
+- 20: `empleados` (legajo ↔ CUIL) para los archivos sin legajo (Piano, Provincia, Credicoop, Campari). Sin
+  `datos_pago` sólo se controla el importe. Un cliente con el CBU dentro del número de cuenta
+  (`cbu_en_numero_de_cuenta`) sale "sin CBU en Meta4: no se pudo comparar" (el 06 sí lo resuelve). Falta el diseño
+  de registro de otros bancos y una muestra real del Excel de acreditación.
+
+### 15.6 Comparación con el script
+
+**Auditoría del 05/12/2026 contra el script con datos reales.** Un auditor con contexto limpio corrió la app
+(`scripts/correr-paquete-local.mjs`) y el script sobre las mismas carpetas.
+
+| Control | Qué se comparó | Resultado |
+|---|---|---|
+| 08 y 12 base | 13 clientes/empresas de noviembre 2026 y 6 corridas de octubre; además 11 alteraciones del acumulado y de las tablas | Mismo conjunto de legajos y mismos importes |
+| 20 | TXT reales de Campari (CUIL + TAB, dos meses) y de DLA (Santander 650); un Santander armado y adulterado | Igual al script, con **una diferencia hallada y corregida** (abajo) |
+
+Diferencias declaradas (la app dice más o distinto, el conjunto de legajos es el mismo):
+- 08: un cambio general explicado por lo cargado en Meta4 sale como **aviso**, no como hallazgo.
+- 08: una parte que se liquida y no se pudo recalcular por falta de tabla **impide el verde**.
+- 12 base, Carrier BA: sale **sin sugerencia** cuando el concepto no se guarda en el acumulado
+  (la app no puede saber si la liquidación lo tomó; el script diría "cargó X y no se tomó").
+- La app muestra más filas y más texto de contexto que el script (ver 15.7).
+
+**La diferencia que se halló en el 20 (corregida).** La app buscaba las pagas que explican un renglón en **todos**
+los meses del paquete; el script sólo desde **dos meses antes del período**. La consecuencia: un renglón que el
+script deja sin explicar la app lo explicaba con una paga vieja, y un legajo cuya última paga es de hace más de
+dos meses la app lo daba por "en la base". Ahora es igual al script (`MESES_ATRAS = 2` en
+`meta4PaqueteAcreditacion.js`; test nuevo en `tests/meta4PaqueteAcreditacion.test.js`).
+
+**No verificado con datos reales** (sólo tests con datos inventados):
+- La **parte sindical** del 08 contra `val_convenio` / `val_sindicato` reales, y `val_empresa`.
+- 20: formatos **PAY 1023** (Piano), **BBVA 250**, **Provincia 100** y **Credicoop 173**; el **Excel de
+  acreditación** (el lector por encabezados no se probó contra un archivo real) y la **cuenta en dólares**.
+- **Todo el cruce de las planillas del 10 y del 12**: no había una planilla real accesible. Los resultados de
+  referencia del script (FINADIET 787/788, CAMPARI 702/710, COPETRO y PIANO todo igual; para e-9, los "no
+  aplica" de CAMPARI y FINADIET, el 151 de 151 de las comisiones y la baja de FINADIET) quedan por reproducir con
+  el paquete y las planillas de noviembre. No se verificó en una planilla real que el nombre del archivo de la
+  baja empiece con "novedades " ni el de comisiones con "ant. comisiones": son los patrones del json.
+- Los paquetes v4 de Piano no estuvieron accesibles para el auditor.
+
+Antes de la auditoría, los implementadores habían corrido 26 escenarios inventados del 08 contra `c08_contribuciones`
+del `.py` (26 de 26 con los mismos hallazgos y los mismos legajos evaluados; las piezas del v3 que el script
+importa se sustituyeron por equivalentes inferidos). Eso no reemplaza la auditoría: son datos inventados.
+
+Diferencias conocidas que no cambian el conjunto de legajos:
+- **El acumulado de la app está sumado por columna, no por número de concepto** (pendiente ya anotado en 14.7):
+  dos conceptos que graban en la misma columna leen el mismo importe; un concepto cuya columna no está en
+  `rl_columnas` o no está en el catálogo no se ve. Afecta al 08, al 12 base y al 20 (neto por columna).
+- 08: con dos filas de empresa vigentes a la vez el script toma la primera del archivo y la app la de inicio más
+  viejo; sin `ID_SOCIEDAD` en `hist_empresas` se usa la del acumulado. El esperado se redondea al centavo par
+  como `quantize` de Python; se compara a 6 decimales.
+- 12 base: la historia de 14 meses la arma con las pagas que pasaron el corte por empresa (el script, con todas);
+  "tiene valor en la paga" se evalúa sobre la suma de la paga y no fila por fila, lo que puede mover un vínculo
+  justo en el borde del 90 % / 5 %.
+- 10 y 12 planilla: `Decimal` de 4 decimales contra `Number` redondeado a 4 (valores) y 6 (sumas); tolerancia
+  0,01 en los dos. Los regex del formato se evalúan con `RegExp` de JS (un patrón con sintaxis propia de Python no
+  andaría). No hay carpetas: cada archivo soltado que no se reconoce es un aviso, y el desempate por carpeta
+  `MODIF` sólo funciona si llega la ruta. Las fechas de la planilla se leen del número de serie y del formato de
+  la celda, sin `cellDates`: SheetJS arma la fecha en hora local o en UTC según la versión, y en GMT-3 un 01/11
+  podía leerse como 31/10.
+- 20: importes del archivo en centavos enteros; el neto del paquete se compara con 6 decimales. La empresa del
+  legajo al cierre sale de la última fila de la historia que empezó antes o ese día (el script usa
+  `_empresa_a_fecha`). El orden entre dos legajos que sin ceros dan lo mismo es arbitrario en Python; acá gana el
+  primero del acumulado.
+
+### 15.7 Decisiones del port
+
+Comunes:
+- **Una fila por hallazgo en el 08** (el 09, 11 y 22 listan también lo que cierra; en el 08 serían miles de
+  filas). **Una fila por legajo y novedad en el 12 base** (dos hallazgos del mismo par van en la misma fila) y el
+  12 lista también los pares que cierran. El 10 y el 12 planilla listan los pares iguales (`alerta: false`); los
+  "en cero" van a la nota. El 20 lista una fila por paga del mes.
+- **Un valor ilegible no se toma como cero** ni se saltea callado: se cuenta y va a una nota o a una fila para
+  revisar (el script los saltea o corta con error). Valor vacío = 0 y fecha vacía = sin límite, como el script.
+- **Una paga sin fecha de imputación se toma como imputada al mes en que se pagó** (como el 09 y el 11).
+- **Un legajo con hallazgo siempre cuenta como evaluado** (08), para que "para revisar" nunca pase "evaluados".
+
+08:
+- Lo que impide el verde además de los hallazgos del script: una parte que se liquida y no se pudo recalcular por
+  falta de tabla. Los conceptos sindicales que el script declara "no son alertas" (fórmula no evaluable) quedan sólo
+  en la nota: si empujaran, el control sería amarillo todos los meses en esos clientes.
+- Una paga entera sin valor vigente, o sin convenio, o un cambio general sin confirmar, van además a `fueraDeLegajo`;
+  los "explicado" son aviso y no empujan.
+- Si no se reconoce por nombre ningún porcentaje ni fijo, el control corta ahí, como el script, y no mira tablas ni
+  sindical. La app devuelve `sinComparables` (rojo); el script cierra con 0 evaluados.
+- Un cambio del valor de un convenio visto en dos conceptos liquidados sale una vez. Los valores vacíos o ilegibles
+  de `val_empresa` / `val_sociedad` se cuentan en una nota (el script los saltea). Una nota "Qué parte corrió".
+- Aviso que queda en resultados: un legajo en un sindicato "sin sindicato" (código 0) con el porcentaje en cero
+  puede dar una diferencia que no es tal.
+
+12 base:
+- `meses: 1`: el script lee toda la historia pero no exige ninguna cantidad (con poca historia dice "historia
+  insuficiente"). Exigir 14 meses dejaría sin control a un cliente nuevo. Sí se exige que el acumulado tenga pagos
+  del mes controlado, como los demás.
+- **Lo liquidado se mira en pagas imputadas al mes con pago desde dos meses antes** (límite del script, sin tope
+  hacia adelante): una ausencia del mes liquidada en una paga más vieja no se ve.
+- **Concepto que no se guarda en el acumulado:** el legajo sale igual para revisar, sin sugerencia y con "no se
+  puede saber si la liquidación lo tomó", y no cuenta como comparado.
+- **Legajos de otra empresa** (corte por empresa): una ausencia cargada a un legajo sin pagas imputadas al mes que
+  al cierre es de otra empresa queda afuera y se cuenta en una nota (el script no filtra).
+- **Sin los nombres de los tipos de ausentismo** el hallazgo dice "no se puede saber si es de ese tipo".
+- **`ausencias_en_liquidacion` en "sí"** baja a "explicado" la sugerencia de una ausencia liquidada sin novedad; el
+  script no usa ese parámetro en el 12 (pregunta abierta). `no_son_ausencia` es parámetro nuevo porque el
+  reconocimiento por nombre se equivoca según el cliente.
+- Conceptos que comparten columna con la novedad no cuentan como "otro concepto que se liquida con ella"; una nota
+  lo dice. No se porta la llamada a la mitad planilla (`c12_planilla`): es del otro módulo y el 12 base siempre deja
+  la nota `[FALTA: lo que informó el cliente…]`.
+
+10 y 12 planilla:
+- **La semilla por cliente vive en el archivo de formatos, no en `PARAM_DEFS`** (que tiene un solo default por
+  parámetro; acá depende del cliente y, en COPETRO, del formato). Lo "confirmado por Guille" se lee del texto del
+  archivo de formatos; la alternativa, una lista cableada en el módulo, se desincroniza del json.
+- **`caso` propio para el "no aplica"** (legajo ya era baja), para distinguirlo en la columna y en el CSV sin
+  leer la observación; **sigue contando como legajo con alerta**: Guille dijo "se controlan y se avisa", no se
+  esconde (pregunta abierta).
+- `sinComparables` = ningún legajo de la planilla, conocido en Meta4, llegó a compararse (cuentan las novedades de
+  otro mes); un "cargado sin planilla" solo no cuenta como comparado.
+- Corte por empresa: hay empresas elegidas y el paquete trae historia de empresas (`hist_empresas_base`, si no
+  `hist_empresas`); la empresa a fin de mes se calcula como el script. Con empresa elegida y sin historia: nota
+  `[FALTA: la historia de empresas…]` y se cruza contra todos.
+- La planilla se compara sin ceros a la izquierda (como el script) y después se traduce a la clave del cliente
+  (`p.keyFn`). Duplicados: el script compara md5, la app los bytes. Archivo vacío o Excel roto: aviso y sigue.
+- El aviso de equivalencia nombra el número de empleado del cliente y la fila (lo necesita el analista para
+  encontrarlo): es dato en pantalla, no queda en el repo.
+- Fechas de baja en DD/MM/AAAA en los textos nuevos; el resto del módulo sigue en AAAA-MM-DD.
+- 12: un legajo sin empresa con fila de fechas se saltea (el script lo procesaba y podía dar un hallazgo de un
+  legajo que no se cruzó).
+
+20:
+- **Unidad de comparación = la paga, no el legajo-mes** (como el script); el semáforo cuenta legajos.
+- **Excel:** el script no lee Excel y no hay muestra real; el lector es conservador, **por encabezados** (nada por
+  posición) y las filas con importe y sin legajo ni CUIL (totales) no se leen y se avisa cuántas.
+- **Banco del maestro contra la entidad del CBU: no se implementó.** `c20_acreditacion` no lo hace (es del 06, con
+  `banco_maestro_es_pagador`); duplicarlo daría el mismo hallazgo dos veces. El anexo (§2, 20) lo nombra.
+- `neto_por_concepto` por empresa del legajo (el script usa sólo la capa del cliente; con una capa da lo mismo).
+- Paga entera sin archivo: una fila sin legajo (cuántos legajos y cuánto), no una por legajo; esos legajos igual
+  cuentan como evaluados (como el script; pregunta abierta). Archivo vacío: aviso (el script lo saltea callado).
+- Decodificación: un byte = un carácter (latin-1), como el script. La tolerancia del registro de control es 1
+  centavo en el total.
+- El texto del legajo sin pagas dice "no tiene pagas desde dos meses antes del período", como el script.
+
+### 15.8 Pendientes conocidos
+
+- **Verificar con un paquete real y con planillas reales** lo que figura "no verificado" en 15.6: es lo primero
+  que falta, y para las planillas sin eso no hay forma de saber si el cruce marca lo mismo que el script. Con el
+  formato de un caso de CLAUDE.md (datos crudos, cruce de control, cálculo por las dos vías, descomposición), de un
+  legajo por vez.
+- **Dos parámetros para lo mismo.** `no_son_ausencia` (12 base, texto) y `planilla_no_son_ausencia` (12 planilla,
+  lista de números) son la misma pregunta del script ("¿este concepto es una ausencia?") y hoy se cargan por
+  separado. Unificar si Guille confirma que el criterio es uno solo.
+- Falta el editor en pantalla de los formatos de planilla; GSMA sin formato; la planilla de bajas del cliente no
+  se lee; el Extra Salary de PIANO es el retroactivo de octubre y para controlarlo habría que compararlo contra la
+  paga retroactiva y no contra lo cargado.
+- El anticipo de comisiones de FINADIET (2999) lo sumó el script "sin que Guille lo haya pedido": falta confirmar el
+  mapeo y qué hacer con el mes (el nombre trae "11-26" y hoy no se compara con el período, y se dice).
+- El 20 con el CBU dentro del número de cuenta, y el Excel del 20: ver preguntas.
+
+### 15.9 Preguntas abiertas para Guille
+
+Qué va a pasar en pantalla según lo que conteste:
+
+1. **Ventana de meses del 20.** Hoy una acreditación se explica sólo con pagas desde dos meses antes del período
+   (la del script). Un renglón que corresponde a una paga más vieja sale sin explicar. ¿Dejamos esa ventana?
+2. **08 sin `formulas_vigentes`.** Con aportes sindicales liquidados sale amarillo; con la ART variable sobre una
+   base supuesta ("corrió con menos") puede salir verde. ¿Verde o amarillo en los dos casos?
+3. **12 de planilla sin ausencias en el mes** (o sólo vacaciones): hoy sale rojo por la regla "ningún legajo
+   comparable". ¿Un mes sin ausencias tiene que salir rojo o es un resultado válido?
+4. **Novedad de un legajo que ya era baja** ("no aplica a esta liquidación"): hoy sigue contando como legajo para
+   mirar, con la pista "explicado". Con CAMPARI son tres legajos todos los meses. ¿Tiene que empujar el semáforo?
+5. **Aporte sindical:** ¿manda el sindicato o el convenio? Hoy el sindicato; al revés se prende el parámetro por
+   cliente, y si es al revés para todos hay que cambiar el valor por defecto.
+6. **Conceptos sindicales con fórmula con condiciones**, que el control no puede recalcular: hoy quedan en una nota
+   y el control puede salir verde. ¿Así, o amarillo hasta que alguien los mire? Lo mismo para el paquete viejo
+   sin tablas de convenio (hoy amarillo: ¿amarillo o rojo?).
+7. **Cliente sin ningún porcentaje reconocido en el 08:** hoy corta y sale rojo. ¿Debería seguir con las otras
+   partes?
+8. **`ausencias_en_liquidacion` en el 12:** con "sí", la ausencia liquidada sin novedad sigue saliendo, "explicado".
+   ¿Que no aparezca, o que el parámetro no influya acá?
+9. **Ausencia cargada en un concepto que no deja rastro en la liquidación:** hoy sale para revisar con "no se
+   puede saber si se liquidó". ¿Preferís que no salga y quede en una nota?
+10. **Texto libre en el 10** ("cargado, con el pedido en texto libre") cuenta como legajo para revisar. ¿Debe
+    contar para el semáforo? ¿Y la nota "la planilla de bajas no se lee": se saca si el analista subió esa
+    planilla?
+11. **Excel del 20:** ¿qué encabezados trae el que arma H&A (o el reporte "Acreditación" de Campari)? Sin una
+    muestra no se puede confiar en el lector. Y quien cobra en efectivo o cheque sale hoy como "neto sin
+    acreditación" a revisar: ¿lo explica la forma de pago?
+12. **Parámetros de planilla por empresa:** ¿hace falta cargarlos distintos por empresa de la base? Hoy se leen
+    de la capa del cliente.

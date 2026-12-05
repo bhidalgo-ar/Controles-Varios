@@ -39,6 +39,8 @@ import { formatAmount as fmtNum, toNum } from '../utils/currency.js';
 const TOL_IGUAL = 0.01;
 /** PAY 1023 (Piano) manda el importe en pesos enteros, redondeado o truncado. */
 export const TOL_PESOS_ENTEROS = 1;
+/** Meses hacia atrás del período en que se buscan las pagas que explican un renglón (igual que el script). */
+const MESES_ATRAS = 2;
 /** Concepto del neto cuando el cliente no tiene cargado otro (parámetro neto_por_concepto). */
 const CONCEPTO_NETO = '9000';
 
@@ -411,7 +413,12 @@ export function calcularAcreditacion(p, period, notasBase = [], archivos = []) {
     if (cuil) cuilLeg.set(cuil, p.keyFn(r.ID_EMPLEADO));
   }
   const legsBase = new Set();
-  for (const t of p.todasLasEntradas()) legsBase.add(t.leg);
+  // Como el script: sólo las pagas desde dos meses antes del período (la paga del mes se puede acreditar el 1° del
+  // siguiente, y un renglón se explica con una paga cercana). Un legajo sin pagas en esa ventana es "no está en la base".
+  const [anioP, mesP] = period.split('-').map(Number);
+  const desdeMes = (() => { const d = new Date(Date.UTC(anioP, mesP - 1 - MESES_ATRAS, 1)); return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`; })();
+  const enVentana = (t) => String(t.pago).slice(0, 7) >= desdeMes;
+  for (const t of p.todasLasEntradas()) if (enVentana(t)) legsBase.add(t.leg);
   const porNum = new Map();
   for (const l of [...legsBase, ...cuilLeg.values()]) if (!porNum.has(sinCeros(l))) porNum.set(sinCeros(l), l);
   for (const r of recs) {
@@ -441,6 +448,7 @@ export function calcularAcreditacion(p, period, notasBase = [], archivos = []) {
   const partes = (k) => { const i = k.lastIndexOf('|'); return [k.slice(0, i), k.slice(i + 1)]; };
   const netos = new Map();           // 'legajo|pago' → neto
   for (const t of p.todasLasEntradas()) {
+    if (!enVentana(t)) continue;
     const { col } = neto(t.leg);
     if (!col || !t.cols.has(col)) continue;
     netos.set(clave(t.leg, t.pago), (netos.get(clave(t.leg, t.pago)) || 0) + t.cols.get(col));
@@ -618,7 +626,7 @@ export function calcularAcreditacion(p, period, notasBase = [], archivos = []) {
       const hasta = hist.filter(h => h.empresa === empresa && h.fin).map(h => h.fin).sort().pop();
       deEmpresa = vigente ? ` que es de la empresa ${empresa}` : `, cuya última empresa en la historia leída es la ${empresa}${hasta ? ` (hasta ${hasta})` : ''}`;
     }
-    deRenglon(r, null, `Acreditación (renglón ${r.renglon}) de un legajo sin paga en el mes${deEmpresa}: no tiene pagas en los meses que trae el paquete.`, { especifico: false });
+    deRenglon(r, null, `Acreditación (renglón ${r.renglon}) de un legajo sin paga en el mes${deEmpresa}: no tiene pagas desde dos meses antes del período.`, { especifico: false });
   }
 
   // Notas.

@@ -25,7 +25,7 @@ Datos nuevos en `NECESIDADES` de cada control:
 
 - `opcionales`: tabla o columna → texto de lo que no mira sin ella. Hoy esos textos están sueltos en cada `runM4p*` como notas; se suben a la declaración para poder mostrarlos antes de correr. Lista inicial en la tabla de abajo.
 - `pide`: lo que se puede completar en pantalla. Por ahora uno solo: el concepto del neto (01 y 17), que se guarda como el parámetro `neto_por_concepto` que ya existe (P3). Otros conceptos faltantes (jubilación, ley, obra social del 02) siguen siendo "no puede": no hay parámetro para ellos y no se inventa uno.
-- `archivos`: archivos del período que no vienen en el paquete. Vacío para los nueve controles de hoy; el primero sería el TXT de SICORE del 15.
+- `archivos`: archivos del período que no vienen en el paquete. Vacío para los nueve controles de hoy; el primero sería el TXT de SICORE del 15. **Desde el 05/12/2026** lo usan el 10, el 12 de la planilla (`planilla`) y el 20 (`acreditacion`): sin el archivo el control queda en "necesita un dato" y la pantalla lo pide en la zona "Archivos del período" (spec del importador §15.2).
 
 `evaluarNecesidades` pasa de devolver una lista de motivos a devolver `{ estado, motivos, sinMirar, pide }`. Al correr, cada control sigue revalidando como hoy.
 
@@ -51,7 +51,7 @@ Ya se lee `resumen.json` (cliente, período, empresa, meses). Se agrega: tipo y 
 
 ## Fuera de alcance
 
-Construir los controles 08, 09, 10, 11, 12, 15, 20, 21 y 22. Para que 09, 11 y 22 entren, el lector del paquete tiene que reconocer val_incidencia, val_fase_alta, contab_desg, empleados, rl_fechas y el mapeo de novedades, y el acumulado tiene que traer `id_concepto` [FALTA: confirmar contra un acumulado real del portero que trae las dos columnas, `columna` e `id_concepto`].
+Construir los controles 08, 09, 10, 11, 12, 15, 20, 21 y 22. (Actualización 05/12/2026: ya están 08, 09, 10, 11, 12, 20 y 22; faltan el 15 y el 21.) Para que 09, 11 y 22 entren, el lector del paquete tiene que reconocer val_incidencia, val_fase_alta, contab_desg, empleados, rl_fechas y el mapeo de novedades, y el acumulado tiene que traer `id_concepto` [FALTA: confirmar contra un acumulado real del portero que trae las dos columnas, `columna` e `id_concepto`].
 
 ## Preguntas abiertas (también en el mockup)
 

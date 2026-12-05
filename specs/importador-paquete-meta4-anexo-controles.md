@@ -42,6 +42,8 @@ forma, privacidad, verificación de a un caso): todo eso vale igual acá.
 
 ### 08 · Contribuciones patronales
 
+> **Estado (2026-12-05): hecho** como `m4p_contribuciones` (spec principal §15). Es lo que pidió Guille en la respuesta 1 de §5: recalcula ART fija y variable, seguro de vida obligatorio y aportes sindicales contra lo cargado en Meta4, y avisa lo que cambió respecto del mes anterior. La versión del script que se portó (entregables-8) ya no se limita al 7015, como dice la ficha de abajo. Queda en 08b, sin fecha, el resto de las contribuciones. Comparado con el script con datos reales (13 clientes/empresas de noviembre y 6 corridas de octubre): mismos legajos e importes; **la parte sindical contra `val_convenio` / `val_sindicato` reales no se verificó**. Tablas nuevas en el lector: `val_convenio`, `hist_convenios`, `val_sindicato`, `hist_sindicato`.
+
 **Qué mira y cómo decide.** La ficha de ADP recalcula cada contribución patronal por empleado (jubilación,
 INSSJP, FNE, obra social, ART fija y variable, seguro de vida, etc.) y la compara con la liquidada. **El
 script no hace eso**: solo verifica que cada legajo liquidado en el mes tenga el seguro de vida obligatorio
@@ -288,6 +290,8 @@ liquidado / diferencia) y la unidad legajo; la lectura es nueva.
 
 ### 10 · Planilla de novedades del cliente contra lo liquidado
 
+> **Estado (2026-12-05): hecho** como `m4p_planilla_novedades` (spec principal §15), con la planilla en la zona "Archivos del período". Ojo con la diferencia respecto de la ficha: la app compara la planilla contra lo **cargado** en Meta4 (`val_incidencia`), no contra lo liquidado; lo cargado contra lo liquidado es el 09. Lee la planilla con el formato escrito para el cliente (FINADIET, COPETRO, CAMPARI, PIANO); sin formato no corre. Versión entregables-9 (legajo que ya era baja = "no aplica"). **No se verificó con una planilla real**: sólo tests con planillas inventadas.
+
 **Qué mira y cómo decide.** Lo que el cliente informó en su planilla de novedades del mes tiene que ser lo
 que se liquidó, por empleado y concepto. Marca diferencias de cantidad o importe, empleados liquidados que no
 están en la planilla y conceptos informados que no se liquidaron.
@@ -338,6 +342,8 @@ cuotas totales 999).]
 **Fase.** **6D**: tres listados con equivalentes en Meta4 todavía sin identificar.
 
 ### 12 · Ausentismo
+
+> **Estado (2026-12-05): hechas las dos lecturas.** `m4p_ausentismo` (12a, cargado contra liquidado, sólo con el paquete) y `m4p_planilla_ausencias` (12b, lo que informó el cliente, con la planilla en "Archivos del período"); spec principal §15. Guille había dicho (§5, respuesta 5) que el control es el 12b y que el 12a queda para después; se construyeron los dos. El 12a se comparó con el script con datos reales (mismos legajos e importes); **el 12b no se verificó con una planilla real**.
 
 **Qué mira y cómo decide.** Hay dos lecturas, y la noche corrió una distinta de la ficha:
 
@@ -393,6 +399,8 @@ pudo evaluar con las tablas que había.
 **Fase.** **6B**.
 
 ### 20 · Acreditación bancaria
+
+> **Estado (2026-12-05): hecho** como `m4p_acreditacion` (spec principal §15), con el archivo del banco en "Archivos del período". Lee PAY 1023, Santander 650, BBVA 250, Provincia 100, Credicoop 173, CUIL + tabulación y un Excel por encabezados. No entró el banco del maestro contra la entidad del CBU (ya lo hace el 06) y la tolerancia en pesos enteros es de 1 peso, no de 0,50 como dice §6. Comparado con el script con TXT reales de Campari, DLA (Santander 650) y un Santander armado y adulterado: igual, tras corregir la ventana de pagas (dos meses antes del período). **No verificado con datos reales:** PAY 1023, BBVA, Provincia, Credicoop, el Excel y la cuenta en dólares.
 
 **Qué mira y cómo decide.** El archivo de acreditación tiene que tener el mismo legajo, CBU e importe que la
 liquidación: neto por legajo y paga contra importe acreditado, y CBU del archivo contra el del maestro. La

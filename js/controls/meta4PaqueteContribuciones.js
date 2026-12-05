@@ -920,9 +920,7 @@ function sindical({ p, b, period, pa, empresaDe, h, parte, fueraDeLegajo, parame
 
   // De qué tabla sale primero el valor, por legajo (parámetro del cliente; por defecto, el sindicato).
   const ordenDe = (leg) => {
-    let convenioPrimero = PARAMETROS_CONTRIBUCIONES[PARAM_PRECEDENCIA].default;
-    // Hasta que el parámetro esté en PARAM_DEFS, `usarParam` no lo conoce: vale el de por defecto.
-    try { convenioPrimero = p.usarParam(PARAM_PRECEDENCIA, parametrosCliente, leg, period) === true; } catch { /* parámetro todavía no registrado */ }
+    const convenioPrimero = p.usarParam(PARAM_PRECEDENCIA, parametrosCliente, leg, period) === true;
     return convenioPrimero ? ['convenio', 'sindicato'] : ['sindicato', 'convenio'];
   };
 

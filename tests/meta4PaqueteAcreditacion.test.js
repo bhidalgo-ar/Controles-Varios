@@ -378,7 +378,7 @@ const santander = (ds, { cola = true, cant = ds.length, total = null, nombre = '
   // Sin corte: un legajo que está en empleados pero no tiene ninguna paga en el acumulado.
   const sinPagas = calcularAcreditacion(paquete(ACUM, { emp: empleados([1, 2, 3, 6]) }), PERIODO, [], [archivo('credicoop.txt', [cred(1, 1000), cred(2, 2000), cred(3, 3000), cred(6, 600)])]);
   assert('legajo conocido por su CUIL pero sin ninguna paga en el paquete: a revisar, por legajo',
-    delLegajo(sinPagas, 6).length === 1 && delLegajo(sinPagas, 6)[0].alerta && /no tiene pagas en los meses que trae el paquete/.test(delLegajo(sinPagas, 6)[0].obs) && sinPagas.conteos.alertas === 1, delLegajo(sinPagas, 6));
+    delLegajo(sinPagas, 6).length === 1 && delLegajo(sinPagas, 6)[0].alerta && /no tiene pagas desde dos meses antes del período/.test(delLegajo(sinPagas, 6)[0].obs) && sinPagas.conteos.alertas === 1, delLegajo(sinPagas, 6));
 }
 {
   // Mismo número de renglones y de pagas sin pareja: importes distintos emparejados de mayor a menor.
@@ -387,6 +387,14 @@ const santander = (ds, { cola = true, cant = ds.length, total = null, nombre = '
   const f = delLegajo(r, 1);
   assert('dos pagas y dos renglones que no coinciden: son dos importes distintos (mayor con mayor), no "falta y sobra"',
     f.length === 2 && f.every(x => x.alerta && x.sugerencia === 'real') && f.find(x => x.pago === P28).diferencia === 10 && f.find(x => x.pago === '2026-11-13').diferencia === -10, f);
+}
+
+// Ventana de pagas: como el script, sólo desde dos meses antes del período.
+{
+  const viejo = [fila('1', P28, 'IMP_NETO', 1000), fila('2', P28, 'IMP_NETO', 2000), fila('3', '2026-05-28', 'IMP_NETO', 3000)];
+  const r = calcularAcreditacion(paquete(viejo), PERIODO, [], [santander([[1, 1000], [2, 2000], [3, 3000]])]);
+  assert('un legajo cuya última paga es de hace más de dos meses no está en la base: el renglón sale como alerta sin neto, no explicado por una paga vieja',
+    delLegajo(r, 3).length === 1 && delLegajo(r, 3)[0].alerta && /desde dos meses antes del período/.test(delLegajo(r, 3)[0].obs) && delLegajo(r, 3)[0].neto === null && r.conteos.evaluados === 2, { filas: r.filas, c: r.conteos });
 }
 
 console.log(`\n${ok} ok, ${fail} con falla`);

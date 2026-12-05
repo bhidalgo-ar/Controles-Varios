@@ -100,7 +100,7 @@ export const PARAM_DEFS = {
   neto_por_concepto: {
     default: null, tipo: 'concepto', controles: ['m4p_netos', 'm4p_netos_imposibles', 'm4p_bancarios', 'm4p_desglosada', 'm4p_acreditacion'],
     label: 'El neto se paga por otro concepto',
-    ayuda: 'Número de concepto que reemplaza al neto 9000 en la variación de netos, en netos imposibles, en datos bancarios y en la línea del neto de la contabilidad desglosada. Vacío: el 9000.',
+    ayuda: 'Número de concepto que reemplaza al neto 9000 en la variación de netos, en netos imposibles, en datos bancarios, en la línea del neto de la contabilidad desglosada y en la acreditación bancaria. Vacío: el 9000.',
   },
   columnas_negativas_por_diseno: {
     default: [], tipo: 'columnas', controles: ['m4p_negativos'],

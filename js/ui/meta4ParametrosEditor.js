@@ -67,7 +67,7 @@ export function renderMeta4ParametrosEditor(container, opts = {}) {
       </select>`;
     }
     const texto = !tiene ? '' : Array.isArray(valor) ? valor.join(', ') : valor === null ? '' : String(valor);
-    const ph = def.tipo === 'concepto' ? 'número de concepto' : def.tipo === 'conceptos' ? 'números de concepto separados por coma' : def.tipo === 'legajos' ? 'legajos separados por coma' : 'columnas separadas por coma';
+    const ph = def.tipo === 'concepto' ? 'número de concepto' : def.tipo === 'conceptos' ? 'números de concepto separados por coma' : def.tipo === 'legajos' ? 'legajos separados por coma' : nombre === 'no_son_ausencia' ? 'números de concepto separados por coma' : 'columnas separadas por coma';
     return `<input type="text" class="form-input" data-m4p-param="${nombre}" value="${esc(texto)}" placeholder="${esc(ph)}" style="max-width:220px;">`;
   }
 
