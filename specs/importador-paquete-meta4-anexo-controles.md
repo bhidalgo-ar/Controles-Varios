@@ -86,6 +86,8 @@ necesita los parámetros por cliente. 08b en **6D** (falta la tabla y hay una pr
 
 ### 13 · SIRADIG: deducciones declaradas contra computadas
 
+> **Estado (2026-12-05): reemplazado.** Por decisión de Guille el 13 sigue el criterio del Control IG: compara el ZIP del F.572 de ARCA contra lo importado en Meta4, no contra las columnas `JUR_*`. Lo que sigue es la propuesta original; lo vigente está en la spec principal §13.2.
+
 **Qué mira y cómo decide.** Toma la última presentación de SIRADIG del año de cada legajo y compara cada
 importe declarado con las columnas de deducciones del acumulado (las que empiezan con `JUR_`) del mes. Marca
 lo declarado que no aparece cargado y lo cargado que no figura en la presentación. Si la presentación se
@@ -122,6 +124,8 @@ honorarios contra el 40 %, buscar doméstico y honorarios en sus columnas, no su
 acumuladas), pero falta la fecha del período fiscal y la pregunta de §5.
 
 ### 14 · Cargas de familia
+
+> **Estado (2026-12-05): reemplazado.** El 14 sigue el criterio del Control IG: familiar por familiar contra el F.572 de ARCA y el importe con la tabla acumulada de ARCA, sin zona patagónica (no existe desde 2024). Lo vigente está en la spec principal §13.3.
 
 **Qué mira y cómo decide.** Para cada familiar declarado en la última presentación de SIRADIG calcula la
 deducción esperada: valor mensual vigente de la carga × meses declarados hasta el mes de pago × porcentaje.

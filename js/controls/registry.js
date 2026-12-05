@@ -1850,19 +1850,20 @@ export const CONTROL_REGISTRY = {
   m4p_siradig: {
     id: 'm4p_siradig',
     ...META4_PAQUETE,
-    ownTolerance: { note: 'Compara al centavo lo declarado en SIRADIG contra lo cargado. ' + NOTA_PAQUETE },
+    ownTolerance: { note: 'Compara con un peso de tolerancia lo declarado en ARCA contra lo importado en Meta4: es una copia, no una medición con margen. ' + NOTA_PAQUETE },
     label: 'SIRADIG: deducciones (paquete Meta4)',
-    description: 'Compara las deducciones que cada legajo declaró en SIRADIG con las que están cargadas en la liquidación.',
+    description: 'Compara lo que cada empleado declaró en el F.572 (el ZIP que se baja de ARCA) con lo que quedó importado en Meta4.',
     help: {
-      what: 'Toma la última presentación de SIRADIG del año de cada legajo y busca cada importe declarado en las columnas '
-        + 'de deducciones del último pago del mes (son acumuladas del año: no se suman los pagos). Marca lo declarado que no '
-        + 'está cargado y lo cargado que no figura en la presentación. El servicio doméstico y los honorarios médicos se '
-        + 'buscan en sus columnas propias (honorarios, también al 40 % deducible) y el seguro repetido en vida, mixto y '
-        + 'retiro se cuenta una vez. Si el SIRADIG se importó después del pago y no hay con qué comparar, lo dice. Los '
-        + 'topes de cada deducción no se recalculan.',
+      what: 'Lee el ZIP del F.572 que el empleador baja de ARCA y, de cada empleado, toma la presentación más nueva. La compara '
+        + 'con lo importado en Meta4: primero la presentación (si el empleado presentó después de la importación hay que '
+        + 'reimportar; si quedó una más vieja, se importó una vieja; si Meta4 tiene una más nueva que el ZIP, no se compara) y '
+        + 'después cada rubro de deducción, total del año contra total del año, y los otros empleos. Marca también a quien '
+        + 'presentó y no quedó importado, a quien está importado y no figura en el ZIP y al CUIL del ZIP que no es de ningún '
+        + 'legajo. Mide la importación: no mira lo que Ganancias tomó ni los topes. Mismo criterio que el Control IG de H&A.',
       how: [
+        'Bajá de ARCA el ZIP del F.572 (resultadosXML) y cargalo en "Archivos del período" de la pantalla del paquete. Si se baja uno por mes, cargá todos los del año.',
         'Corré el paquete Meta4 del período desde el menú del cliente.',
-        'Revisá cada diferencia contra la presentación SIRADIG del legajo.',
+        'Revisá cada legajo marcado: el caso dice si hay que reimportar, conseguir otra bajada o mirar un importe.',
       ],
     },
     run: runM4pSiradig,
@@ -1873,18 +1874,21 @@ export const CONTROL_REGISTRY = {
   m4p_cargas_familia: {
     id: 'm4p_cargas_familia',
     ...META4_PAQUETE,
-    ownTolerance: { note: 'Compara al centavo la deducción esperada contra la computada. ' + NOTA_PAQUETE },
+    ownTolerance: { note: 'Compara con un peso de tolerancia la deducción que corresponde por lo declarado contra la computada. ' + NOTA_PAQUETE },
     label: 'Cargas de familia (paquete Meta4)',
-    description: 'Recalcula la deducción de Ganancias por cónyuge y por hijos declarados en SIRADIG y la compara con la computada.',
+    description: 'Compara las cargas de familia declaradas en el F.572 de ARCA con las importadas en Meta4 y con la deducción por cónyuge y por hijos que Ganancias computó.',
     help: {
-      what: 'Para cada familiar declarado en SIRADIG calcula la deducción esperada: valor mensual vigente en la sociedad '
-        + '(conceptos 655 y 657) por los meses declarados y por el porcentaje. Los meses se cuentan hasta el mes de la fecha '
-        + 'de pago de Ganancias; en una liquidación final, el año entero. La compara con la deducción por cónyuge y por '
-        + 'hijos del último pago del mes. Sabe calcular cónyuge, hijo e hijo incapacitado (al doble): otro parentesco sale '
-        + 'como "sin regla". Marca también la deducción computada a quien no declaró familiares. No aplica el 1,22 de zona patagónica.',
+      what: 'Lee el ZIP del F.572 que se baja de ARCA. Primero compara familiar por familiar lo declarado (parentesco, meses y '
+        + 'porcentaje) con lo importado en Meta4. Después calcula el importe que corresponde con la tabla de deducciones que '
+        + 'publica ARCA para el año: los meses se cuentan hasta el mes de la fecha de pago de Ganancias y, en una liquidación '
+        + 'final, se usa la tabla anual. Lo compara con la deducción por cónyuge y por hijos del último pago del mes. El '
+        + 'parentesco se toma del código de ARCA (cónyuge o unión convivencial, hijo o hijastro, hijo incapacitado); el hijo '
+        + 'de 18 a 24 años no es carga. Marca también la deducción computada a quien no está en el ZIP. Mismo criterio que el '
+        + 'Control IG de H&A.',
       how: [
+        'Bajá de ARCA el ZIP del F.572 (resultadosXML) y cargalo en "Archivos del período" de la pantalla del paquete.',
         'Corré el paquete Meta4 del período desde el menú del cliente.',
-        'Revisá cada legajo marcado contra su SIRADIG: meses declarados y porcentaje.',
+        'Revisá cada legajo marcado: si la carga no quedó importada o quedó distinta, hay que reimportar; si el importe no cierra, mirá los meses y el porcentaje declarados.',
       ],
     },
     run: runM4pCargasFamilia,

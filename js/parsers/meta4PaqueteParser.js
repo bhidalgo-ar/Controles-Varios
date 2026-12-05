@@ -164,16 +164,23 @@ export const PAQUETE_TABLAS = {
   siradig_familiares: {
     label: 'SIRADIG: cargas de familia declaradas (importación vigente)',
     columnas: ['ID_EMPLEADO', 'FEC_PROCESO', 'FEC_ULT_PRES', 'PARENTESCO', 'MES_DESDE', 'MES_HASTA', 'PORCENTAJE'],
-    opcionales: ['ANIO'],
+    opcionales: ['ANIO', 'FEC_NAC', 'CUIL_F', 'ID_EMPRESA'],
+  },
+  // Otros empleos declarados (M4T_SIRADIG_RETENCIONES): el 13 compara ganancia bruta, SAC y retención contra el F.572.
+  siradig_retenciones: {
+    label: 'SIRADIG: otros empleos declarados (importación vigente)',
+    columnas: ['ID_EMPLEADO', 'FEC_PROCESO', 'FEC_ULT_PRES'],
+    opcionales: ['ANIO', 'GAN_BRUTA', 'SAC', 'RET_GAN'],
+    extra: true,
   },
   siradig_anterior: {
-    label: 'SIRADIG: deducciones de la importación anterior (el 13, cuando la vigente es posterior al pago)',
+    label: 'SIRADIG: deducciones de la importación anterior (el 13 mira si la presentación importada retrocedió)',
     columnas: ['ID_EMPLEADO', 'FEC_PROCESO'],
     opcionales: ['ANIO', 'FEC_ULT_PRES'],
     extra: true,
   },
   siradig_familiares_anterior: {
-    label: 'SIRADIG: cargas de familia de la importación anterior (el 14)',
+    label: 'SIRADIG: cargas de familia de la importación anterior (ya no la usa ningún control)',
     columnas: ['ID_EMPLEADO', 'FEC_PROCESO', 'PARENTESCO', 'MES_DESDE', 'MES_HASTA', 'PORCENTAJE'],
     opcionales: ['ANIO', 'FEC_ULT_PRES'],
     extra: true,
@@ -221,7 +228,7 @@ export const PAQUETE_TABLAS = {
   },
   // El 20 busca por CUIL a quien el archivo del banco identifica sólo así; el 12 usa los nombres de los tipos de ausentismo.
   empleados: {
-    label: 'Empleados (CUIL de cada legajo; el 20 lo usa cuando el archivo del banco trae CUIL y no legajo)',
+    label: 'Empleados (CUIL de cada legajo; el 13 y el 14 lo usan para cruzar con el F.572 de ARCA, y el 20 cuando el archivo del banco trae CUIL y no legajo)',
     columnas: ['ID_EMPLEADO', 'CUIL'],
     extra: true,
   },

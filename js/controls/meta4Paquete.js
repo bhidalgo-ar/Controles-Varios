@@ -33,7 +33,7 @@
 import { makeLegajoKey } from '../utils/legajo.js';
 import { fechaPaquete, acumularFilas, numPaquete, columnasFaltantes } from '../parsers/meta4PaqueteParser.js';
 import { resolverParametros, usarParametro, parametrosDistintos, textoValor, textoAplica } from './meta4Parametros.js';
-import { NECESIDADES_FISCAL } from './meta4PaqueteFiscal.js';
+import { NECESIDADES_FISCAL, ARCHIVOS_FISCAL } from './meta4PaqueteFiscal.js';
 import {
   NECESIDADES_ENTREGABLES, TITULOS_ENTREGABLES, COLUMNAS_ENTREGABLES,
   calcularNovedades, calcularForzados, calcularDesglosada,
@@ -729,6 +729,8 @@ export const ARCHIVOS_PERIODO = {
     label: ARCHIVOS_ACREDITACION.acreditacion.label, ayuda: ARCHIVOS_ACREDITACION.acreditacion.ayuda,
     acepta: ARCHIVOS_ACREDITACION.acreditacion.acepta, varios: true,
   },
+  // 13 y 14: el ZIP del F.572 que se baja de ARCA.
+  ...ARCHIVOS_FISCAL,
 };
 
 const SIN_MODALIDAD_16 = 'no reconoce la modalidad (pasantías, plazo fijo, prueba): a todos se les calcula la prueba';

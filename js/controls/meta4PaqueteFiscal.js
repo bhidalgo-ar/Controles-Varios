@@ -1,10 +1,12 @@
 // meta4PaqueteFiscal.js — Controles 03, 13, 14 y 19 del paquete de Meta4
 //
-// La lógica viene de `correr_controles_v3.py` (el script general de controles
-// ADP, carpeta de Migraciones, fuera de este repo): las funciones c03_sac,
-// c13_siradig, c14_familia y c19_parametros, reescritas en JS. El paquete lo
-// arma `armarPaquete` (meta4Paquete.js) y acá se le hacen las preguntas. Ver
-// specs/importador-paquete-meta4.md §13.
+// El 03 y el 19 vienen de `correr_controles_v3.py` (el script general de
+// controles ADP, carpeta de Migraciones, fuera de este repo): las funciones
+// c03_sac y c19_parametros, reescritas en JS. El 13 y el 14 siguen el criterio
+// del Control IG de H&A (decisión de Guille del 05/12/2026): leen el ZIP del
+// F.572 que se baja de ARCA y lo comparan contra lo importado en Meta4. El
+// paquete lo arma `armarPaquete` (meta4Paquete.js) y acá se le hacen las
+// preguntas. Ver specs/importador-paquete-meta4.md §13.
 //
 //   03 Aportes sobre SAC        (m4p_aportes_sac)
 //   13 SIRADIG deducciones      (m4p_siradig)
@@ -15,18 +17,26 @@
 //
 // Reglas que valen acá y no son las de siempre:
 //   · El 03 SUMA por legajo todos los pagos del mes (la regla general).
-//   · El 13 y el 14 NO suman: las deducciones de Ganancias vienen acumuladas del
+//   · El 13 no mira pagos: compara el F.572 (ZIP de ARCA) contra las tablas del
+//     SIRADIG importadas en Meta4. La identidad es el CUIL (tabla `empleados`).
+//   · El 14 NO suma los pagos: las deducciones de Ganancias vienen acumuladas del
 //     año y se repiten en cada pago, así que se toma el ÚLTIMO pago del mes que
 //     tiene esas columnas. Sumar dos pagos daría el doble.
 //   · El 19 no cuenta legajos: su unidad es el parámetro (sociedad + concepto).
 //     Avisa sin frenar: su semáforo nunca pasa de amarillo.
-//   · Los topes de lo computado no se recalculan en el 13.
-//   · El 14 sólo sabe cónyuge (C), hijo (H) e hijo incapacitado (HI, al doble).
+//   · El 13 mide la importación: no mira lo que Ganancias tomó ni los topes.
+//   · El 14 traduce el parentesco con el código de ARCA y usa la tabla acumulada
+//     de ARCA del año (siradigArca.js), no los parámetros de la sociedad.
+//   · En el 13 y el 14 la tolerancia es de un peso, y lo que no se puede
+//     comparar sale marcado: nunca cuenta como coincidencia.
 //
 // Este módulo no importa meta4Paquete.js a propósito: meta4Paquete.js importa de
 // acá `NECESIDADES_FISCAL`, y así no hay vuelta entre los dos.
 
 import { fechaPaquete, numPaquete } from '../parsers/meta4PaqueteParser.js';
+import { readSiradigZip, choosePresentations, totalByType, totalOtherJobs, onlyDigits, AVISOS_XML } from '../parsers/siradigXmlParser.js';
+import { RUBROS_SIRADIG, COLS_SIN_RUBRO, OTROS_EMPLEOS, NO_DEDUCIBLE_POR_ANIO, PARENTESCOS_ARCA, LETRAS_META4, NOMBRE_CATEGORIA,
+  CARGAS_POR_ANIO, expectedDependents } from './siradigArca.js';
 import { resumenStats } from './resumenStats.js';
 import { renderResumenDetalle, renderVerdict, renderTiles, renderIssues, renderChecks } from '../ui/resultBlocks.js';
 import { renderPlanillaPanel } from '../ui/planillaPanel.js';
@@ -63,31 +73,17 @@ export const ANCLAS_FISCAL = {
   jub:        { ids: ['6005'], label: 'Jubilación total (mes + SAC)' },
   ded_cony:   { ids: ['5055', '5054'], label: 'Deducción por cónyuge computada' },
   ded_hijos:  { ids: ['5057', '5056'], label: 'Deducción por hijos computada' },
+  ded_otras:  { ids: ['5059', '5058'], label: 'Deducción por otras cargas computada' },
 };
 
 /** Parámetros por sociedad: número de concepto y la palabra que tiene que estar en su nombre. */
 const PARAM_SOCIEDAD = {
   tope:          { id: '606', palabra: 'tope' },
-  valor_conyuge: { id: '655', palabra: 'conyuge' },
-  valor_hijo:    { id: '657', palabra: 'hijo' },
 };
 
 /** 03: en una liquidación final, unidades de egreso (fracción del semestre) y días de egreso, por semestre. */
 const UNID_EGRESO = { 1: '3811', 2: '3821' };
 const DIAS_EGRESO = { 1: '3814', 2: '3824' };
-
-/** 13: columnas de una presentación SIRADIG que no son importes declarados. */
-const SIRADIG_META = new Set(['CUIL', 'ID_EMPLEADO', 'ID_SOCIEDAD_EMPLEADO', 'ANIO', 'FEC_PROCESO', 'FEC_ULT_PRES',
-  'ID_SOCIEDAD', 'ID_EMPRESA', 'FEC_ULT_ACTUALIZA', 'SECUENCIA']);
-/** 13: seguros que SIRADIG repite con el mismo importe en vida, mixto y retiro: se cuenta una vez. */
-const SIRADIG_SEGUROS = ['SEGVIDA', 'SEGMIX', 'SEGRETPRIV'];
-/** 13: honorarios médicos, se deduce hasta el 40 % de lo facturado (Ley 20.628 t.o. 2019, art. 85 inc. h). */
-const HONOR_DEDUCIBLE = 0.40;
-/** 13: partes del nombre de las columnas propias de servicio doméstico y de honorarios médicos. */
-const COLS_DOMESTICO = ['SERV_DOM'];
-const COLS_HONORARIOS = ['HONOR_MED', 'HON_MED'];
-/** 13: "I.G. Ganancia no impon." acumulada: tope del servicio doméstico (Ley 26.063, art. 16). */
-const CONCEPTO_GNI = '5040';
 
 /** 19: vigencia sin fecha de fin. */
 const FIN_ABIERTO = '2099-12-31';
@@ -242,9 +238,6 @@ function valorSociedad(p, { id, palabra }, soc, desde, hasta = desde) {
 
 // ── Qué necesita cada control (lo lee la pantalla para "qué puedo correr") ───
 
-const SIN_ANTERIOR = 'a quien le importaron el SIRADIG después del pago sólo se lo compara si la presentación es anterior al pago: '
-  + 'el paquete no trae la importación anterior';
-
 /**
  * Lo mismo que `NECESIDADES` de meta4Paquete.js, para estos cuatro: tablas
  * obligatorias, meses de pagos y lo opcional (qué no mira sin cada cosa). Las
@@ -264,26 +257,27 @@ export const NECESIDADES_FISCAL = {
     ],
     pide: [], archivos: [],
   },
+  // 13 y 14: el ZIP del F.572 es un archivo del período (no viene en el paquete).
+  // Sin él no hay contra qué comparar: el control queda en "necesita un dato".
   m4p_siradig: {
-    tablas: ['acumulado_largo', 'siradig_deducciones'], meses: 1, anclas: [],
+    tablas: ['siradig_deducciones', 'empleados'], meses: 0, anclas: [],
     opcionales: [
-      { tabla: 'siradig_anterior', sinElla: SIN_ANTERIOR },
-      { tabla: 'conceptos', falta: p => !p.tablas.conceptos,
-        sinElla: 'no reconoce el servicio doméstico topeado por la ganancia no imponible' },
+      { tabla: 'siradig_retenciones', sinElla: 'no compara los otros empleos declarados (ganancia bruta, SAC y retención): quien los declaró sale marcado "sin comparar"' },
+      { tabla: 'siradig_anterior', sinElla: 'no mira si la presentación importada es más vieja que la de la importación anterior' },
+      { tabla: 'fases_alta', falta: p => !p.tablas.fases_alta,
+        sinElla: 'no sabe quién tiene baja: a todo el que presentó el F.572 y no quedó importado lo marca como activo' },
     ],
-    pide: [], archivos: [],
+    pide: [], archivos: ['siradig'],
   },
   m4p_cargas_familia: {
-    tablas: ['acumulado_largo', 'conceptos', 'val_sociedad', 'siradig_familiares'], meses: 1, anclas: [],
-    sociedad: 'el valor de la deducción por cónyuge y por hijo es por sociedad',
+    tablas: ['acumulado_largo', 'conceptos', 'siradig_familiares', 'empleados'], meses: 1, anclas: [],
     opcionales: [
       { tabla: 'rl_fechas',
-        sinElla: 'cuenta los meses hasta el mes del pago y no hasta el de la fecha de pago de Ganancias, y reconoce una liquidación final sólo por la baja del mes' },
-      { tabla: 'siradig_familiares_anterior', sinElla: SIN_ANTERIOR },
+        sinElla: 'cuenta los meses hasta el mes del pago y no hasta el de la fecha de pago de Ganancias' },
       { tabla: 'fases_alta', falta: p => !p.tablas.fases_alta,
         sinElla: 'reconoce una liquidación final sólo por la fecha de baja cargada en el pago' },
     ],
-    pide: [], archivos: [],
+    pide: [], archivos: ['siradig'],
   },
   m4p_parametros_vigencia: {
     tablas: ['acumulado_largo', 'val_sociedad'], meses: 1, anclas: [],
@@ -304,6 +298,17 @@ export const NECESIDADES_FISCAL = {
   },
 };
 
+/** Los archivos del período que piden estos controles (la pantalla los suma a los suyos). */
+export const ARCHIVOS_FISCAL = {
+  siradig: {
+    label: 'ZIP del F.572 (SIRADIG) bajado de ARCA',
+    ayuda: 'El "resultadosXML.zip" que el empleador baja de ARCA, tal cual, sin descomprimir. Si se baja uno por mes, cargá todos los del año: '
+      + 'de cada empleado queda la presentación más nueva. No mezcles ZIP de empresas distintas: se juntan todos los cargados '
+      + 'y se elige por CUIL, sin separar por empresa. Lo usan el 13 y el 14.',
+    acepta: '.zip', varios: true,
+  },
+};
+
 /** 19: `val_empresa` trae filas pero no dice de qué sociedad son (el portero todavía no baja esa columna). */
 const valEmpresaSinSociedad = (p) => (p.tablas.val_empresa || []).length > 0 && !(p.tablas.val_empresa || []).some(r => 'ID_SOCIEDAD' in r);
 
@@ -313,7 +318,7 @@ const valEmpresaSinSociedad = (p) => (p.tablas.val_empresa || []).length > 0 && 
  * La pantalla ya no ofrece correr un control que no puede; esto es para que
  * tampoco corra por otro camino (el corredor local, un test).
  */
-function motivosDe(controlId, { carga, paquete, period }) {
+function motivosDe(controlId, { carga, paquete, period, archivos }) {
   const nec = NECESIDADES_FISCAL[controlId];
   const out = [];
   for (const t of nec.tablas) {
@@ -321,7 +326,10 @@ function motivosDe(controlId, { carga, paquete, period }) {
     else if (carga.faltantesPorTabla?.[t]?.length) out.push(`a la tabla ${t} le faltan las columnas ${carga.faltantesPorTabla[t].join(', ')}`);
   }
   if (out.length) return out;
-  if (!paquete.tieneMes(period)) return [`el acumulado no trae pagos de ${period}`];
+  if (nec.meses && !paquete.tieneMes(period)) return [`el acumulado no trae pagos de ${period}`];
+  for (const a of nec.archivos || []) {
+    if (!(archivos?.[a] || []).length) out.push(`falta el archivo del período: ${ARCHIVOS_FISCAL[a]?.label || a}`);
+  }
   const liq = paquete.liquidados(period);
   if (nec.sociedad && liq.length && !liq.some(l => paquete.sociedad.get(l))) {
     out.push(`el acumulado no trae la sociedad de cada legajo (columna sociedad): ${nec.sociedad}`);
@@ -504,26 +512,80 @@ function runM4pAportesSacCalculo(_primaryRows, _tabRows, mapping) {
     conteos: { evaluados: legs.length, alertas: filas.filter(f => f.alerta).length } };
 }
 
-// ── 13 SIRADIG deducciones ───────────────────────────────────────────────────
+// ── 13 y 14: el F.572 de ARCA contra lo importado (criterio del Control IG) ─
+
+/** Textos de cada caso: los mismos en el 13 y en el 14, para que un filtro diga lo mismo en los dos. */
+const T_SIR = {
+  presVieja: 'Importó una presentación vieja',
+  posterior: 'Posterior a la importación: reimportar',
+  retrocedio: 'La importación retrocedió respecto de la anterior',
+  mismoDia: 'Posible rectificación del mismo día',
+  importe: 'Importe distinto',
+  noDeducible: 'No se deduce este año',
+  deduccionesConB: 'Meta4 tiene deducciones de alguien que eligió otro agente',
+  sinCorrespondencia: 'Tipo de deducción sin correspondencia',
+  columnaSinRubro: 'Columna de Meta4 sin rubro medido',
+  noImportado: 'No quedó importado',
+  noImportadoBaja: 'No quedó importado (tiene baja)',
+  sinPresentacion: 'Sin presentación en el ZIP',
+  cuilDesconocido: 'CUIL que no está en Meta4',
+  otroAgente: 'Eligió otro agente de retención (sección B)',
+  otraImportacion: 'Meta4 tiene otra importación en otra empresa',
+  zipViejo: 'El ZIP es más viejo que la importación',
+  masNueva: 'Meta4 tiene una presentación más nueva que el ZIP',
+  presDistintas: 'Presentaciones distintas: no se compara',
+  noAplica: 'No aplica: falta la tabla o la columna',
+  numero: 'Quedó el número de ARCA, no la letra',
+  cargaNoImportada: 'Carga no importada',
+  cargaDeMas: 'Carga en Meta4 que no está en el XML',
+  cargaDistinta: 'Carga distinta',
+  coincide: 'Coincide',
+};
+
+const round2 = (v) => Math.round(v * 100) / 100;
+/** Importe de una tabla del SIRADIG; vacío o ilegible = null (no es cero). */
+const numSir = (v) => numPaquete(v);
+/** ¿Las dos cifras son la misma, a un peso? (D-036 del Control IG: es una copia, no una medición con margen). */
+const estadoPlata = (dif) => (Math.abs(dif) <= TOL_PESO + EPS ? 'ok' : 'dif');
 
 /**
- * Agrupa una tabla de SIRADIG por legajo y se queda con la importación más
- * nueva (FEC_PROCESO) de cada uno (`_c13_por_legajo`). Si la tabla trae ANIO,
- * sólo el año controlado. Devuelve Map legajo → filas.
+ * Lee los ZIP del F.572 cargados como archivo del período y elige una
+ * presentación por CUIL (la de número más alto, juntando todos los ZIP). Sólo
+ * las del año controlado. Se arma una vez por lista de archivos y año.
  */
-function siradigPorLegajo(filas, legs, anio, keyFn) {
-  const otroAnio = (r) => !!txt(r.ANIO) && txt(r.ANIO).split('.')[0] !== String(anio);
-  const proc = (r) => txt(r.FEC_PROCESO);
-  const ultimo = new Map();
-  for (const r of filas || []) {
-    const l = keyFn(r.ID_EMPLEADO);
-    if (!legs.has(l) || otroAnio(r)) continue;
-    if (!ultimo.has(l) || proc(r) > ultimo.get(l)) ultimo.set(l, proc(r));
+const cacheZips = new WeakMap();
+function presentacionesDelZip(archivos, anio) {
+  const lista = archivos || [];
+  if (!cacheZips.has(lista)) cacheZips.set(lista, new Map());
+  const porAnio = cacheZips.get(lista);
+  if (porAnio.has(anio)) return porAnio.get(anio);
+  const todas = [], errores = [];
+  let leidos = 0, xmls = 0, otroAnio = 0, sinFecha = 0;
+  for (const a of lista) {
+    let z;
+    try { z = readSiradigZip(a.bytes); }
+    catch (err) { errores.push(`${a.nombre}: ${err.message}`); continue; }
+    leidos++;
+    xmls += z.files;
+    if (!z.downloadDate) sinFecha++;
+    for (const e of z.errors) errores.push(`${a.nombre} › ${e}`);
+    for (const pr of z.presentations) {
+      if (pr.year !== null && pr.year !== anio) { otroAnio++; continue; }
+      todas.push(pr);
+    }
   }
+  const { byCuil, duplicates } = choosePresentations(todas);
+  const out = { porCuil: byCuil, duplicados: duplicates, errores, leidos, xmls, otroAnio, sinFecha };
+  porAnio.set(anio, out);
+  return out;
+}
+
+/** Filas de una tabla del SIRADIG por legajo, sólo del año controlado (si la tabla trae ANIO). */
+function importadoPorLegajo(p, tabla, anio) {
   const out = new Map();
-  for (const r of filas || []) {
-    const l = keyFn(r.ID_EMPLEADO);
-    if (!ultimo.has(l) || proc(r) !== ultimo.get(l) || otroAnio(r)) continue;
+  for (const r of p.tablas[tabla] || []) {
+    if (txt(r.ANIO) && txt(r.ANIO).split('.')[0] !== String(anio)) continue;
+    const l = p.keyFn(r.ID_EMPLEADO);
     if (!out.has(l)) out.set(l, []);
     out.get(l).push(r);
   }
@@ -531,128 +593,169 @@ function siradigPorLegajo(filas, legs, anio, keyFn) {
 }
 
 const fechaMax = (filas, col) => (filas || []).map(r => fechaPaquete(r[col])).filter(Boolean).sort().pop() || null;
+const empresaSir = (r) => txt(r.ID_EMPRESA);
 
 /**
- * Contra qué importación del SIRADIG se compara un pago (`_c13_contra_que`).
- *   · La vigente se procesó antes o el mismo día del pago: la vigente.
- *   · Se procesó después (una reimportación pisa la tabla y su fecha): la
- *     vigente sólo si la presentación del empleado es anterior al pago, y la
- *     anterior si se procesó antes del pago. Alcanza con que una cierre.
- *   · Lista vacía: ninguna importación conocida estaba procesada al pagar.
+ * El cruce que comparten el 13 y el 14: quién presentó el F.572 (ZIP de ARCA)
+ * contra quién tiene el SIRADIG importado en Meta4, persona por persona.
+ *
+ * La identidad es el CUIL (tabla `empleados` del paquete: legajo ↔ CUIL). Con
+ * empresas elegidas en la pantalla entran sólo los legajos que estuvieron en
+ * ellas según `hist_empresas` (no se usa el ID_EMPRESA de las tablas del
+ * SIRADIG para decidir de qué empresa es el legajo).
+ *
+ * Devuelve { zip, personas, ... }. Cada persona:
+ *   · tipo 'A': presentó como agente este empleador y tiene algo importado
+ *     (`m`: sus filas de deducciones, familiares y otros empleos; `pres`: la
+ *     comparación de fechas, con `motivoSin` si no se puede comparar);
+ *   · 'A_sin_importar': presentó y Meta4 no tiene nada (`activo`: sin baja al cierre);
+ *   · 'B': eligió otro agente de retención;
+ *   · 'solo_meta4': tiene el SIRADIG importado y no está en el ZIP;
+ *   · 'cuil_desconocido': el ZIP trae un CUIL que no es de ningún legajo (legajo null).
  */
-function contraQue(vig, ant, pago) {
-  if (!vig?.length) return [];
-  const proc = fechaMax(vig, 'FEC_PROCESO');
-  if (!proc || !pago || proc <= pago) return [['vigente', vig]];
-  const out = [];
-  const pres = fechaMax(vig, 'FEC_ULT_PRES');
-  if (pres && pres <= pago) out.push(['vigente', vig]);
-  const procAnt = ant?.length ? fechaMax(ant, 'FEC_PROCESO') : null;
-  if (procAnt && procAnt <= pago) out.push(['anterior', ant]);
-  return out;
+const cacheCruce = new WeakMap();
+function cruceSiradig(mapping) {
+  const { paquete: p, period } = mapping;
+  const lista = mapping.archivos?.siradig || [];
+  if (cacheCruce.get(p)?.lista === lista && cacheCruce.get(p)?.period === period) return cacheCruce.get(p).cruce;
+  const anio = Number(period.slice(0, 4));
+  const zip = presentacionesDelZip(lista, anio);
+  const enAlcance = (l) => !p.empresasSel.length || (p.histEmp.get(l) || []).some(h => p.empresasSel.includes(h.empresa));
+
+  const ded = importadoPorLegajo(p, 'siradig_deducciones', anio);
+  const fam = importadoPorLegajo(p, 'siradig_familiares', anio);
+  const hayOtros = usable(mapping, 'siradig_retenciones');
+  const oe = hayOtros ? importadoPorLegajo(p, 'siradig_retenciones', anio) : new Map();
+  const hayAnterior = usable(mapping, 'siradig_anterior');
+  const anterior = new Map();   // legajo → fecha de presentación de la importación anterior
+  if (hayAnterior) {
+    for (const [l, filas] of importadoPorLegajo(p, 'siradig_anterior', anio)) {
+      const f = fechaMax(filas, 'FEC_ULT_PRES');
+      if (f) anterior.set(l, f);
+    }
+  }
+
+  // Legajo ↔ CUIL: la tabla de empleados; para un legajo que no está ahí, el CUIL de su propia fila del SIRADIG.
+  const cuilDe = new Map(), legajosDe = new Map();
+  const anotar = (l, cuil) => {
+    if (!cuil || cuilDe.has(l)) return;
+    cuilDe.set(l, cuil);
+    if (!legajosDe.has(cuil)) legajosDe.set(cuil, []);
+    legajosDe.get(cuil).push(l);
+  };
+  for (const r of p.tablas.empleados || []) anotar(p.keyFn(r.ID_EMPLEADO), onlyDigits(r.CUIL));
+  for (const t of [ded, fam, oe]) for (const [l, filas] of t) anotar(l, onlyDigits(filas[0].CUIL));
+
+  const filasDe = (l) => ({ ded: ded.get(l) || [], fam: fam.get(l) || [], oe: oe.get(l) || [] });
+  const tiene = (m) => m.ded.length + m.fam.length + m.oe.length > 0;
+  const finMes = ultimoDia(period);
+  const hayFases = !!p.tablas.fases_alta;
+  // "Activo" = sin baja registrada al cierre del período. Sin la tabla de altas y bajas no se sabe: cuenta como activo.
+  const activo = (l) => !hayFases || !(p.fases.get(l) || []).length || (p.fases.get(l) || []).some(f => !f.baja || f.baja > finMes);
+  const liquidados = new Set(p.liquidados(period));
+
+  /**
+   * Un cedido puede tener dos importaciones, una por cada empresa del SIRADIG
+   * (columna ID_EMPRESA de la tabla). Se compara contra la de la empresa
+   * elegida en la pantalla si es una sola; si no, contra la más reciente. La
+   * otra se avisa.
+   */
+  const elegirImportacion = (m) => {
+    const grupos = new Map();
+    for (const r of [...m.ded, ...m.fam, ...m.oe]) {
+      const k = empresaSir(r), f = txt(r.FEC_PROCESO);
+      if (!grupos.has(k) || f > grupos.get(k)) grupos.set(k, f);
+    }
+    if (grupos.size < 2) return { m, otra: false };
+    const unica = p.empresasSel.length === 1 ? p.empresasSel[0] : null;
+    const elegida = unica !== null && grupos.has(unica) ? unica
+      : [...grupos].sort((a, b) => (b[1] < a[1] ? -1 : b[1] > a[1] ? 1 : 0))[0][0];
+    const deEsa = (r) => empresaSir(r) === elegida;
+    return { m: { ded: m.ded.filter(deEsa), fam: m.fam.filter(deEsa), oe: m.oe.filter(deEsa) }, otra: true };
+  };
+
+  /** La presentación del XML contra la que quedó importada: mismo criterio de fechas del Control 1. */
+  const compararFechas = (l, x, m) => {
+    const todas = [...m.ded, ...m.oe, ...m.fam];
+    const fm = fechaMax(todas, 'FEC_ULT_PRES'), fp = fechaMax(todas, 'FEC_PROCESO');
+    const fa = anterior.get(l) || null;
+    const out = { importada: fm, procesada: fp, retrocedio: !!(fm && fa && fa > fm), anterior: fa, igual: false, motivoSin: null, estado: 'ok', obs: '' };
+    if (!x.date || !fm) Object.assign(out, { estado: 'sin', obs: T_SIR.noAplica });
+    else if (x.date === fm) out.igual = true;
+    else if (x.date > fm) Object.assign(out, { estado: 'dif', obs: fp && x.date > fp ? T_SIR.posterior : T_SIR.presVieja });
+    else Object.assign(out, { estado: 'sin', obs: x.zipDate && fp && x.zipDate < fp ? T_SIR.zipViejo : T_SIR.masNueva, motivoSin: T_SIR.presDistintas });
+    return out;
+  };
+
+  const personas = [];
+  const consumido = new Set();
+  // Primero las secciones A y después las B, como el Control 1.
+  for (const seccion of ['A', 'B']) {
+    for (const [cuil, x] of zip.porCuil) {
+      if (x.section !== seccion) continue;
+      const candidatos = (legajosDe.get(cuil) || []).filter(enAlcance);
+      if (!candidatos.length) {
+        // Con empresas elegidas, un CUIL que sí es de la base pero de otra empresa no es "desconocido": no entra al control.
+        if ((legajosDe.get(cuil) || []).length) continue;
+        personas.push({ tipo: 'cuil_desconocido', legajo: null, cuil, x });
+        continue;
+      }
+      // Si el CUIL tiene más de un legajo: el que tiene la importación más nueva; si ninguno, el liquidado en el mes.
+      const conFilas = candidatos.filter(l => tiene(filasDe(l)))
+        .sort((a, b) => String(fechaMax([...filasDe(b).ded, ...filasDe(b).fam, ...filasDe(b).oe], 'FEC_PROCESO')).localeCompare(String(fechaMax([...filasDe(a).ded, ...filasDe(a).fam, ...filasDe(a).oe], 'FEC_PROCESO'))));
+      const legajo = conFilas[0] || candidatos.find(l => liquidados.has(l)) || candidatos[candidatos.length - 1];
+      for (const l of candidatos) consumido.add(l);
+      const base = { legajo, cuil, x, duplicado: x.notices.includes(AVISOS_XML.duplicado) };
+      const bruto = filasDe(legajo);
+      if (seccion === 'B') { personas.push({ ...base, tipo: 'B', m: bruto }); continue; }
+      if (!tiene(bruto)) { personas.push({ ...base, tipo: 'A_sin_importar', activo: activo(legajo) }); continue; }
+      const { m, otra } = elegirImportacion(bruto);
+      personas.push({ ...base, tipo: 'A', m, otraImportacion: otra, pres: compararFechas(legajo, x, m) });
+    }
+  }
+  // Lo importado en Meta4 que no está en ningún ZIP.
+  const conImportacion = new Set([...ded.keys(), ...fam.keys(), ...oe.keys()]);
+  for (const l of [...conImportacion].sort()) {
+    if (consumido.has(l) || !enAlcance(l)) continue;
+    const m = filasDe(l);
+    const fm = fechaMax([...m.ded, ...m.oe, ...m.fam], 'FEC_ULT_PRES'), fa = anterior.get(l) || null;
+    personas.push({ tipo: 'solo_meta4', legajo: l, cuil: cuilDe.get(l) || null, x: null, m,
+      pres: { importada: fm, anterior: fa, retrocedio: !!(fm && fa && fa > fm) } });
+  }
+  const cruce = { anio, zip, personas, cuilDe, hayOtros, hayAnterior, hayFases };
+  cacheCruce.set(p, { lista, period, cruce });
+  return cruce;
 }
 
-function textoImportacion(nombre, filas) {
-  const proc = filas.map(r => txt(r.FEC_PROCESO).slice(0, 10)).sort().pop() || '';
-  return nombre === 'vigente'
-    ? `la importación vigente (procesada el ${proc})`
-    : `la importación anterior (procesada el ${proc})`;
+/** Notas comunes al 13 y al 14 sobre lo que se leyó del ZIP, y lo que quedó fuera de la cuenta de legajos. */
+function notasDelZip(cruce, notas, fueraDeLegajo) {
+  const { zip, anio } = cruce;
+  notas.push(`${plural(zip.leidos, 'ZIP del F.572 leído', 'ZIP del F.572 leídos')}, con ${plural(zip.xmls, 'presentación', 'presentaciones')}; `
+    + `quedó una por empleado, la de número más alto (${plural(zip.porCuil.size, 'empleado', 'empleados')}).`);
+  if (zip.otroAnio) notas.push(`${plural(zip.otroAnio, 'presentación del ZIP es', 'presentaciones del ZIP son')} de otro año y no se ${zip.otroAnio === 1 ? 'compara' : 'comparan'} (se controla ${anio}).`);
+  if (zip.duplicados) notas.push(`${plural(zip.duplicados, 'empleado venía', 'empleados venían')} con dos presentaciones distintas en los ZIP: quedó la más nueva.`);
+  if (zip.sinFecha) notas.push(`${plural(zip.sinFecha, 'ZIP no trae', 'ZIP no traen')} la fecha en que se bajó de ARCA: no se puede saber si es más viejo que la importación.`);
+  if (zip.errores.length) {
+    fueraDeLegajo.push(`${plural(zip.errores.length, 'archivo del F.572 que no se pudo leer', 'archivos del F.572 que no se pudieron leer')}`);
+    notas.push(`No se pudo leer: ${zip.errores.join('; ')}.`);
+  }
 }
 
-/** El hallazgo de quien no tiene ninguna importación procesada antes del pago (13 y 14). */
-function textoSinImportacion(filasVig, pago, hayAnterior) {
-  const r0 = filasVig[0];
-  return `La importación vigente del SIRADIG se procesó el ${txt(r0.FEC_PROCESO).slice(0, 10)} y la presentación es del ${txt(r0.FEC_ULT_PRES).slice(0, 10)}, `
-    + `las dos después del pago del ${pago}, y no hay importación anterior procesada antes del pago`
-    + `${hayAnterior ? '' : ' (el paquete no trae la importación anterior)'}: no se puede comparar.`;
-}
+const textoPres = (x) => `nro ${x.number === null ? '?' : x.number} · ${x.date || '[FALTA]'}`;
+
+// ── 13 SIRADIG: deducciones ──────────────────────────────────────────────────
 
 /**
- * Compara una presentación SIRADIG (una fila) con las columnas del pago de
- * referencia (`_c13_diferencias`). Devuelve [{ texto, importe }].
- */
-function diferenciasSiradig(fila, vals, colsDom, colsHon, colGni) {
-  const v0 = (col) => vals.get(col) || 0;
-  const declarado = new Map();
-  for (const [k0, v] of Object.entries(fila)) {
-    const k = String(k0).toUpperCase();
-    if (SIRADIG_META.has(k) || k.startsWith('CANT_') || !/^-?\d+(\.\d+)?$/.test(txt(v))) continue;
-    const n = Number(txt(v));
-    if (noCero(n)) declarado.set(k, n);
-  }
-  const jur = new Map([...vals].filter(([col]) => col.startsWith('JUR_')));
-  const usados = new Set();
-  const out = [];
-  // Seguros (vida, mixto y retiro): SIRADIG repite el mismo importe en varios
-  // campos y Meta4 puede cargarlo en una o en varias columnas JUR_SEG_*. Se
-  // comparan como grupo: cada importe distinto declarado tiene que estar en
-  // alguna columna de seguros, y cada columna de seguros con valor tiene que
-  // ser uno de los importes declarados.
-  const colsSeg = [...jur.keys()].filter(c => c.startsWith('JUR_SEG')).sort();
-  if (colsSeg.length && SIRADIG_SEGUROS.some(k => declarado.has(k))) {
-    const distintos = [];
-    for (const k of SIRADIG_SEGUROS) {
-      if (!declarado.has(k)) continue;
-      const v = declarado.get(k);
-      declarado.delete(k);
-      if (!distintos.some(([, x]) => igual(v, x))) distintos.push([k, v]);
-    }
-    for (const [k, v] of distintos) {
-      if (!colsSeg.some(c => igual(jur.get(c), v))) {
-        out.push({ texto: `Declarado en SIRADIG ${k} ${pesos(v)} y ninguna columna de seguros del pago (${colsSeg.join(', ')}) tiene ese importe.`, importe: v });
-      }
-    }
-    for (const c of colsSeg) {
-      if (noCero(jur.get(c)) && !distintos.some(([, v]) => igual(jur.get(c), v))) {
-        out.push({ texto: `Columna ${c} ${pesos(jur.get(c))} cargada y no es ninguno de los seguros declarados en SIRADIG.`, importe: jur.get(c) });
-      }
-    }
-    for (const c of colsSeg) usados.add(c);
-  }
-  // Servicio doméstico contra sus columnas propias (mismo importe). La columna
-  // calculada (la que no es JUR_) puede venir con el tope de la ganancia no
-  // imponible acumulada del pago.
-  if (declarado.has('PERDOM') && colsDom.length) {
-    const v = declarado.get('PERDOM');
-    declarado.delete('PERDOM');
-    const tope = colGni && noCero(vals.get(colGni)) ? vals.get(colGni) : null;
-    const cierra = colsDom.some(c => igual(v0(c), v) || (tope !== null && !c.startsWith('JUR_') && igual(v0(c), Math.min(v, tope))));
-    for (const c of colsDom) usados.add(c);      // son el mismo dato: no se vuelven a contar como sobrantes
-    if (!cierra) {
-      out.push({ texto: `Declarado en SIRADIG servicio doméstico (PERDOM) ${pesos(v)} y sus columnas propias del pago (${colsDom.map(c => `${c} ${pesos(v0(c))}`).join(', ')}) no tienen ese importe`
-        + `${tope !== null && colsDom.some(c => !c.startsWith('JUR_')) ? ` ni el tope de la ganancia no imponible (${colGni} ${pesos(tope)})` : ''}.`, importe: v });
-    }
-  }
-  // Honorarios médicos contra sus columnas propias: igual, o el SIRADIG es el
-  // 40 % deducible de lo que guarda Meta4.
-  if (declarado.has('HONOR') && colsHon.length) {
-    const v = declarado.get('HONOR');
-    declarado.delete('HONOR');
-    const cierra = colsHon.some(c => igual(v0(c), v) || igual(centavos(v0(c) * HONOR_DEDUCIBLE), v));
-    for (const c of colsHon) usados.add(c);
-    if (!cierra) {
-      out.push({ texto: `Declarado en SIRADIG honorarios médicos (HONOR) ${pesos(v)} y sus columnas propias del pago (${colsHon.map(c => `${c} ${pesos(v0(c))}`).join(', ')}) no tienen ese importe ni su relación del 40 % deducible.`, importe: v });
-    }
-  }
-  // El resto: se busca una columna JUR_* del pago con el mismo importe.
-  for (const [k, v] of declarado) {
-    const libre = [...jur].find(([c, x]) => igual(x, v) && !usados.has(c));
-    if (libre) usados.add(libre[0]);
-    else out.push({ texto: `Declarado en SIRADIG ${k} ${pesos(v)} y no hay columna JUR_* del pago con ese importe.`, importe: v });
-  }
-  for (const c of [...jur.keys()].sort()) {
-    if (noCero(jur.get(c)) && !usados.has(c)) {
-      out.push({ texto: `Columna ${c} ${pesos(jur.get(c))} cargada y no figura en la presentación SIRADIG.`, importe: jur.get(c) });
-    }
-  }
-  return out;
-}
-
-/**
- * 13 de la v3. Compara lo declarado en la última presentación SIRADIG del año
- * de cada legajo con las columnas de deducciones (JUR_*) del último pago del
- * mes que las tiene. Marca lo declarado que no está cargado y lo cargado que no
- * figura en la presentación. Los topes de lo computado no se recalculan.
+ * 13 = Control 1 del Control IG (decisión de Guille, 05/12/2026): lo que el
+ * empleado declaró en el F.572 (ZIP de ARCA) contra lo que quedó importado en
+ * Meta4 (`siradig_deducciones`). Mide la importación, no lo que Ganancias tomó.
+ *   · La presentación: la fecha del XML contra la importada (FEC_ULT_PRES) y la
+ *     de proceso (FEC_PROCESO): reimportar, importó una vieja, o ZIP más viejo
+ *     que la importación (sin comparar).
+ *   · Cada rubro, total del año contra total del año, a un peso.
+ *   · Otros empleos (ganancia bruta, SAC y retención), si el paquete trae la tabla.
+ *   · Quién está de un solo lado.
+ * Las cargas de familia las mira el 14.
  */
 function runM4pSiradigCalculo(_primaryRows, _tabRows, mapping) {
   const e = sinPaquete(mapping); if (e) return e;
@@ -660,136 +763,224 @@ function runM4pSiradigCalculo(_primaryRows, _tabRows, mapping) {
   const motivos = motivosDe('m4p_siradig', mapping);
   if (motivos.length) return noCorrio(period, motivos);
 
-  const colsJur = [...p.colsRl].filter(c => c.startsWith('JUR_')).sort();
-  if (!colsJur.length) {
-    return noCorrio(period, ['el acumulado largo de esta base no tiene columnas JUR_* (deducciones declaradas): no hay contra qué comparar el SIRADIG'
-      + (p.colsRlDerivadas ? ' (el paquete no trae rl_columnas: pueden existir y haber venido todas en cero)' : '')]);
-  }
-  const anio = Number(period.slice(0, 4));
-  const legs = p.liquidados(period);
-  const setLegs = new Set(legs);
-  const vig = siradigPorLegajo(p.tablas.siradig_deducciones, setLegs, anio, p.keyFn);
-  const hayAnt = usable(mapping, 'siradig_anterior');
-  const ant = hayAnt ? siradigPorLegajo(p.tablas.siradig_anterior, setLegs, anio, p.keyFn) : new Map();
+  const cruce = cruceSiradig(mapping);
+  const { anio, zip, personas } = cruce;
+  if (!zip.leidos) return noCorrio(period, [`no se pudo abrir ningún ZIP del F.572 (${zip.errores.join('; ')})`]);
+  const noDed = NO_DEDUCIBLE_POR_ANIO[anio] || null;
   const base = { controlId: 'm4p_siradig', period, parametrosCliente: [] };
-  if (!vig.size) {
-    // Nadie presentó SIRADIG en el año: no hay nada que comparar (no es "bien").
-    return { ...base, filas: [], notas: contexto(p), conteos: { evaluados: 0, alertas: 0 },
-      sinDato: `ningún legajo liquidado tiene presentación SIRADIG ${anio} (${legs.length} liquidados en el mes).` };
+  const notas = contexto(p);
+  const fueraDeLegajo = [];
+  notasDelZip(cruce, notas, fueraDeLegajo);
+  if (!personas.length) {
+    return { ...base, filas: [], notas, conteos: { evaluados: 0, alertas: 0 }, ...(fueraDeLegajo.length ? { fueraDeLegajo } : {}),
+      sinDato: `nadie presentó el F.572 de ${anio} en los ZIP cargados ni tiene el SIRADIG importado en Meta4.` };
   }
-  const colsDom = [...p.colsRl].filter(c => COLS_DOMESTICO.some(x => c.includes(x))).sort();
-  const colsHon = [...p.colsRl].filter(c => COLS_HONORARIOS.some(x => c.includes(x))).sort();
-  const cGni = p.conceptos.get(CONCEPTO_GNI);
-  const colGni = cGni && norm(cGni.NOMBRE_LARGO).includes('no impon') ? p.colConcepto(CONCEPTO_GNI) : null;
-  const colsRef = [...new Set([...colsJur, ...colsDom, ...colsHon])].sort();
 
   const filas = [];
-  const hallazgo = (legajo, caso, obs, importe = null, extra = {}) =>
-    filas.push({ legajo, caso, importe: importe === null ? null : centavos(importe), alerta: true, sugerencia: null, obs, ...extra });
-  let conPres = 0, contraAnterior = 0, sinImportacion = 0;
-  for (const l of legs) {
-    const k = pagoReferencia(p, period, l, colsRef);
-    const vals = k ? k.cols : new Map();
-    const pago = k ? k.pago : null;
-    if (!vig.has(l)) {
-      const jur = [...vals].filter(([c, v]) => c.startsWith('JUR_') && noCero(v)).sort();
-      if (jur.length) {
-        hallazgo(l, 'Deducciones sin presentación', `Tiene deducciones cargadas en el pago del ${pago} (${jur.map(([c, v]) => `${c} ${pesos(v)}`).join(', ')}) sin presentación SIRADIG del año.`, null, { pago });
+  const cuenta = { coinciden: 0, conDiferencia: 0, sinComparar: 0, unSoloLado: 0, otroAgente: 0 };
+  for (const P of personas) {
+    const x = P.x;
+    const comun = { legajo: P.legajo ?? '', presentacion: x ? textoPres(x) : null, importada: P.pres?.importada ?? null, sugerencia: null };
+    const propias = [];
+    const fila = (caso, extra = {}) => propias.push({ ...comun, caso, rubro: null, arca: null, meta4: null, dif: null, alerta: false, obs: '', ...extra });
+    const dif = (caso, obs, extra = {}) => fila(caso, { alerta: true, obs, ...extra });
+    const sin = (caso, obs, extra = {}) => fila(caso, { alerta: true, sinComparar: true, obs: `Sin comparar. ${obs}`, ...extra });
+    const aviso = (caso, obs, extra = {}) => fila(caso, { aviso: true, obs, ...extra });
+
+    if (P.tipo === 'cuil_desconocido') {
+      // No tiene legajo: va fuera de la cuenta de legajos y no deja el control en verde.
+      filas.push({ ...comun, quien: `CUIL ${P.cuil}`, caso: T_SIR.cuilDesconocido, rubro: null, arca: null, meta4: null, dif: null, alerta: true,
+        obs: `El ZIP trae la presentación ${textoPres(x)} de un CUIL que no es de ningún legajo de la tabla de empleados del paquete.` });
+      continue;
+    }
+    if (P.duplicado) aviso(AVISOS_XML.duplicado, 'Venía con dos presentaciones distintas en los ZIP: se comparó la de número más alto.');
+
+    if (P.tipo === 'solo_meta4') {
+      cuenta.unSoloLado++;
+      if (P.pres.retrocedio) dif(T_SIR.retrocedio, `La presentación importada es del ${P.pres.importada} y la de la importación anterior era del ${P.pres.anterior}.`);
+      dif(T_SIR.sinPresentacion, `Tiene el SIRADIG importado en Meta4 (presentación del ${P.pres.importada || '[FALTA]'}) y no está en ningún ZIP cargado: ¿falta una bajada?`);
+    } else if (P.tipo === 'A_sin_importar') {
+      cuenta.unSoloLado++;
+      if (P.activo) dif(T_SIR.noImportado, `Presentó el F.572 (${textoPres(x)}) y Meta4 no tiene nada importado de ${anio}: revisar la bajada.`);
+      else aviso(T_SIR.noImportadoBaja, `Presentó el F.572 (${textoPres(x)}), tiene baja y Meta4 no tiene nada importado de ${anio}.`);
+    } else if (P.tipo === 'B') {
+      cuenta.otroAgente++;
+      const conPlata = P.m.ded.some(r => Object.values(RUBROS_SIRADIG).some(rub => rub.cols.some(c => noCero(numSir(r[c])))));
+      if (conPlata) dif(T_SIR.deduccionesConB, 'Eligió a otro empleador como agente de retención y Meta4 igual le tiene deducciones importadas.', { arca: 'eligió otro agente', meta4: 'tiene deducciones importadas' });
+      else aviso(T_SIR.otroAgente, 'Eligió a otro empleador como agente de retención: acá no hay deducciones que tomar.');
+    } else {
+      const { m, pres } = P;
+      if (P.otraImportacion) aviso(T_SIR.otraImportacion, 'Tiene además otra importación en otra empresa, con otra presentación: se comparó una sola (la de la empresa elegida o la más reciente).');
+      if (pres.retrocedio) dif(T_SIR.retrocedio, `La presentación importada es del ${pres.importada} y la de la importación anterior era del ${pres.anterior}.`);
+      // La presentación
+      const cmpPres = { rubro: 'Presentación', arca: textoPres(x), meta4: pres.importada };
+      if (pres.estado === 'dif') {
+        dif(pres.obs, pres.obs === T_SIR.posterior
+          ? `El empleado presentó el ${x.date}, después de la importación (procesada el ${pres.procesada}): Meta4 quedó con la del ${pres.importada}. Falta reimportar.`
+          : `El ZIP trae la presentación del ${x.date} y Meta4 quedó con la del ${pres.importada}, aunque se importó después (${pres.procesada || '[FALTA: fecha de proceso]'}).`, cmpPres);
+      } else if (pres.estado === 'sin') {
+        sin(pres.obs, pres.obs === T_SIR.noAplica
+          ? `Falta la fecha de presentación ${x.date ? 'en lo importado' : 'en el XML'}: no se sabe si es la misma presentación.`
+          : pres.obs === T_SIR.zipViejo
+            ? `Meta4 tiene la presentación del ${pres.importada} y el ZIP (bajado el ${x.zipDate}) trae la del ${x.date}: el ZIP es anterior a la importación del ${pres.procesada}. Hay que conseguir la bajada que se usó.`
+            : `Meta4 tiene la presentación del ${pres.importada} y el ZIP trae la del ${x.date}, más vieja. Hay que conseguir la bajada que se usó.`, cmpPres);
       }
-      continue;
+      // Los rubros: total del año de cada tipo contra la suma de sus columnas.
+      const tot = totalByType(x), row = m.ded[0] || null;
+      const noDedAviso = new Set();
+      for (const [tipo, rub] of Object.entries(RUBROS_SIRADIG)) {
+        const vx = tot[tipo] || 0;
+        const faltaCol = row ? rub.cols.find(c => !(c in row)) : null;
+        const vm = row ? round2(rub.cols.reduce((a, c) => a + (numSir(row[c]) || 0), 0)) : null;
+        if (!noCero(vx) && !noCero(vm)) continue;
+        const nombre = `${rub.nombre} (tipo ${tipo})`;
+        const datos = { rubro: nombre, arca: vx, meta4: vm, importe: null };
+        if (pres.motivoSin) sin(pres.motivoSin, `${nombre}: declarado ${pesos(vx)}, importado ${pesos(vm)}.`, datos);
+        else if (!row) sin(T_SIR.noAplica, `${nombre}: declarado ${pesos(vx)} y Meta4 no tiene fila de deducciones importada.`, { ...datos, meta4: null });
+        else if (faltaCol) sin(T_SIR.noAplica, `${nombre}: declarado ${pesos(vx)} y la tabla de deducciones del paquete no trae la columna ${faltaCol}.`, { ...datos, meta4: null });
+        else {
+          const d = round2(vx - vm);
+          if (estadoPlata(d) === 'dif') {
+            dif(pres.igual ? T_SIR.mismoDia : T_SIR.importe,
+              `${nombre}: declarado en ARCA ${pesos(vx)}, importado en Meta4 ${pesos(vm)} (${rub.cols.join(' + ')}).`
+              + (pres.igual ? ' La fecha de presentación es la misma: puede ser una rectificación del mismo día.' : ''), { ...datos, dif: d, importe: d });
+          }
+        }
+        const esNoDed = noDed && noCero(vx) && (noDed.tipos.includes(tipo)
+          || (tipo === '99' && x.deductions.some(dd => dd.type === '99' && noDed.motivos99.includes(String(dd.reason)) && dd.total > 0)));
+        if (esNoDed) noDedAviso.add(nombre);
+      }
+      for (const [tipo, v] of Object.entries(tot)) {
+        if (RUBROS_SIRADIG[tipo] || !noCero(v)) continue;
+        sin(T_SIR.sinCorrespondencia, `Declaró ${pesos(v)} en el tipo de deducción ${tipo}, que no tiene columna medida en Meta4.`, { rubro: `Tipo ${tipo}`, arca: v });
+      }
+      if (row) {
+        for (const col of COLS_SIN_RUBRO) {
+          const v = numSir(row[col]);
+          if (noCero(v)) sin(T_SIR.columnaSinRubro, `Meta4 tiene ${pesos(v)} en la columna ${col}, que no tiene un rubro del F.572 medido.`, { rubro: `Columna ${col}`, meta4: v });
+        }
+      }
+      if (noDedAviso.size) aviso(T_SIR.noDeducible, `Declaró ${[...noDedAviso].join(', ')}, que en ${anio} no se deduce. El control igual compara lo importado.`);
+      const mesesMal = [...new Set(x.deductions.filter(d => d.notices.includes(AVISOS_XML.mesesNoSuman)).map(d => d.type))];
+      if (mesesMal.length) aviso(AVISOS_XML.mesesNoSuman, `En el XML, el detalle por mes no suma el total del año en el tipo ${mesesMal.join(', ')}.`);
+      // Otros empleos
+      if (!cruce.hayOtros) {
+        // Sin la tabla de otros empleos no hay contra qué comparar lo declarado: sale sin comparar, nunca como coincidencia.
+        const tx = totalOtherJobs(x);
+        for (const o of OTROS_EMPLEOS) {
+          const vx = tx[o.xml] || 0;
+          if (!noCero(vx)) continue;
+          sin(pres.motivoSin || T_SIR.noAplica, `Otros empleos, ${o.nombre}: declarado ${pesos(vx)} y el paquete no trae la tabla de otros empleos del SIRADIG (siradig_retenciones).`,
+            { rubro: `Otros empleos, ${o.nombre}`, arca: vx });
+        }
+      } else {
+        const tx = totalOtherJobs(x);
+        for (const o of OTROS_EMPLEOS) {
+          const vx = tx[o.xml] || 0;
+          const faltaCol = m.oe.length && !(o.col in m.oe[0]);
+          const vm = m.oe.length && !faltaCol ? round2(m.oe.reduce((a, r) => a + (numSir(r[o.col]) || 0), 0)) : 0;
+          if (!noCero(vx) && !noCero(vm)) continue;
+          const nombre = `Otros empleos, ${o.nombre}`;
+          const datos = { rubro: nombre, arca: vx, meta4: vm };
+          if (pres.motivoSin) sin(pres.motivoSin, `${nombre}: declarado ${pesos(vx)}, importado ${pesos(vm)}.`, datos);
+          else if (faltaCol) sin(T_SIR.noAplica, `${nombre}: declarado ${pesos(vx)} y la tabla de otros empleos del paquete no trae la columna ${o.col}.`, { ...datos, meta4: null });
+          else {
+            const d = round2(vx - vm);
+            if (estadoPlata(d) === 'dif') dif(T_SIR.importe, `${nombre}: declarado en ARCA ${pesos(vx)}, importado en Meta4 ${pesos(vm)}.`, { ...datos, dif: d, importe: d });
+          }
+        }
+      }
+      if (propias.some(f => f.sinComparar)) cuenta.sinComparar++;
+      else if (propias.some(f => f.alerta)) cuenta.conDiferencia++;
+      else cuenta.coinciden++;
     }
-    conPres++;
-    const opciones = contraQue(vig.get(l), ant.get(l) || [], pago);
-    if (!opciones.length) {
-      sinImportacion++;
-      hallazgo(l, 'No se puede comparar', textoSinImportacion(vig.get(l), pago, hayAnt), null, { pago });
-      continue;
+    if (!propias.some(f => f.alerta) && P.tipo === 'A') {
+      fila(T_SIR.coincide, { obs: 'La presentación del ZIP es la importada y cada rubro declarado quedó con su importe.', arca: textoPres(x), meta4: P.pres.importada, rubro: 'Presentación' });
     }
-    const resultados = opciones.map(([nombre, fs]) => {
-      // En la de deducciones hay una fila por presentación: se toma la de presentación más nueva.
-      const fila = fs.reduce((m, r) => (txt(r.FEC_ULT_PRES) > txt(m.FEC_ULT_PRES) ? r : m));
-      return { nombre, filas: fs, dif: diferenciasSiradig(fila, vals, colsDom, colsHon, colGni) };
-    });
-    const cierra = resultados.find(r => !r.dif.length);
-    if (cierra) {
-      if (cierra.nombre === 'anterior') contraAnterior++;
-      continue;
-    }
-    const r0 = resultados[0];
-    let extra = ` Comparado contra ${textoImportacion(r0.nombre, r0.filas)} y el pago del ${pago}.`;
-    if (resultados.length > 1) extra += ` Tampoco cierra contra ${textoImportacion(resultados[1].nombre, resultados[1].filas)}.`;
-    for (const d of r0.dif) {
-      hallazgo(l, d.texto.startsWith('Columna') ? 'Cargado y no declarado' : 'Declarado y no cargado', d.texto + extra, d.importe, { pago });
-    }
+    filas.push(...propias);
   }
-  const notas = contexto(p);
-  notas.push('Compara lo declarado en SIRADIG con el acumulado del último pago del mes que tiene deducciones (no la suma de los pagos: son acumulados del año). '
-    + `Servicio doméstico contra ${colsDom.join('+') || '[no hay columna de servicio doméstico: va con el resto]'} (la columna calculada puede venir con el tope de la ganancia no imponible acumulada, Ley 26.063 art. 16); `
-    + `honorarios médicos contra ${colsHon.join('+') || '[no hay columna de honorarios médicos: va con el resto]'}, igual o con la relación del 40 % deducible (Ley 20.628, art. 85 inc. h); `
-    + 'el importe repetido en seguro de vida, mixto y retiro se cuenta una vez; el resto contra cualquier columna JUR_* con el mismo importe. '
-    + 'Los topes de lo computado no se recalculan.');
-  notas.push('Si la importación vigente se procesó después del pago, se compara contra ella cuando la presentación es anterior al pago y contra la importación anterior '
-    + `cuando se procesó antes del pago; alcanza con que una cierre (${plural(contraAnterior, 'legajo cerró', 'legajos cerraron')} contra la anterior).`
-    + (hayAnt ? '' : ' El paquete no trae la importación anterior (siradig_anterior): quien tiene la vigente procesada después del pago se compara sólo si la presentación es anterior al pago.'));
-  notas.push(`${legs.length} legajos liquidados; ${conPres} con presentación SIRADIG ${anio}; ${sinImportacion} sin importación anterior al pago.`);
-  const conAlerta = new Set(filas.map(f => f.legajo));
-  // Evaluados: los que tienen presentación, más quien no la tiene y salió marcado
-  // (deducciones cargadas sin presentación), para que lo marcado nunca supere a lo evaluado.
-  const sinPresMarcados = [...conAlerta].filter(l => !vig.has(l)).length;
-  return { ...base, filas, notas, conPresentacion: conPres, liquidados: legs.length, sinImportacion,
-    conteos: { evaluados: conPres + sinPresMarcados, alertas: conAlerta.size } };
+
+  const desconocidos = personas.filter(P => P.tipo === 'cuil_desconocido').length;
+  if (desconocidos) fueraDeLegajo.push(`${plural(desconocidos, 'presentación del ZIP es', 'presentaciones del ZIP son')} de un CUIL que Meta4 no conoce`);
+  notas.push('Compara lo que cada empleado declaró en el F.572 (ZIP de ARCA) con lo que quedó importado en Meta4: mide la importación, no lo que Ganancias tomó ni los topes. '
+    + 'Cada rubro va total del año contra total del año, con un peso de tolerancia.');
+  notas.push('La presentación: si el empleado presentó después de la importación, falta reimportar; si la importación es posterior y quedó una presentación más vieja, importó una vieja; '
+    + 'si Meta4 tiene una presentación más nueva que la del ZIP, no se compara (hay que conseguir la bajada que se usó).');
+  notas.push(`${cuenta.coinciden} coinciden, ${cuenta.conDiferencia} con diferencia, ${cuenta.sinComparar} sin comparar, ${cuenta.unSoloLado} de un solo lado (ZIP o Meta4), ${cuenta.otroAgente} con otro agente de retención.`);
+  if (!noDed) notas.push(`[FALTA: lista de lo que no se deduce en ${anio}] No se avisa qué rubros declarados no se deducen ese año.`);
+  const conLegajo = personas.filter(P => P.legajo !== null);
+  const conAlerta = new Set(filas.filter(f => f.alerta && f.legajo !== '').map(f => f.legajo));
+  const conAviso = new Set(filas.filter(f => f.aviso && f.legajo !== '' && !conAlerta.has(f.legajo)).map(f => f.legajo));
+  return { ...base, filas, notas, cuenta, presentaciones: zip.porCuil.size,
+    ...(fueraDeLegajo.length ? { fueraDeLegajo } : {}),
+    // Un CUIL que Meta4 no conoce es grave (D-036 del Control IG): no tiene legajo que contar, pero pinta rojo.
+    ...(desconocidos ? { pisoRojo: true } : {}),
+    conteos: { evaluados: new Set(conLegajo.map(P => P.legajo)).size, alertas: conAlerta.size, avisos: conAviso.size } };
 }
 
 // ── 14 Cargas de familia ─────────────────────────────────────────────────────
 
+const textoCarga = (par, d, h, pct) => `${par === null || par === undefined || par === '' ? '[FALTA]' : par} · meses ${d ?? '?'} a ${h ?? '?'} · ${pct ?? '?'} %`;
+const categoriaArca = (cod) => PARENTESCOS_ARCA[String(cod ?? '').trim()]?.categoria ?? null;
+
 /**
- * Deducción esperada de cónyuge (C) e hijos (H) para las filas de familiares de
- * una importación (`_c14_meses_y_valor`).
- *   · Meses: de MES_DESDE a MES_HASTA, cortado en el mes de la fecha de pago de
- *     Ganancias (`mesTope`); en una liquidación final, el año entero.
- *   · Valor mensual: el vigente de cada mes (655 cónyuge, 657 hijo). En una
- *     final, el vigente a la fecha de pago de Ganancias de la final.
- *   · Hijo incapacitado para el trabajo (HI): el doble (Ley 20.628, art. 30 inc. b).
- * Un mes o un porcentaje vacío no se toma como cero: no se puede calcular y se dice.
+ * 14 (a): familiar por familiar, lo declarado en el XML contra lo importado en
+ * `siradig_familiares`. Se busca al familiar por su documento (columna CUIL_F,
+ * si el paquete la trae) o por su fecha de nacimiento; si no hay ninguna de las
+ * dos, por lo declarado (categoría, meses y porcentaje). Devuelve los hallazgos
+ * en castellano: { graves: string[], sinComparar: string[] }.
  */
-function esperadoFamilia(p, filas, soc, anio, mesTope, final, fIg, esAnterior) {
-  const esp = { C: 0, H: 0 };
-  const n = { C: 0, H: 0 };
-  let usadas = 0;
-  for (const r of filas) {
-    const par = txt(r.PARENTESCO).toUpperCase();
-    if (!par && esAnterior) continue;      // la importación anterior trae filas sin parentesco: no son cargas de familia
-    usadas++;
-    if (!['C', 'H', 'HI'].includes(par)) return { esp, n, problema: `parentesco '${par}' sin regla en el control`, usadas };
-    const destino = par === 'C' ? 'C' : 'H';
-    const clave = par === 'C' ? 'valor_conyuge' : 'valor_hijo';
-    const factor = par === 'HI' ? 2 : 1;
-    n[destino]++;
-    const porc = numPaquete(r.PORCENTAJE), desde = numPaquete(r.MES_DESDE);
-    const hastaDecl = txt(r.MES_HASTA) === '' ? 12 : numPaquete(r.MES_HASTA);
-    if (porc === null || desde === null || hastaDecl === null) {
-      const cual = porc === null ? 'el porcentaje' : desde === null ? 'el mes desde' : 'el mes hasta';
-      return { esp, n, problema: `un familiar declarado (${par}) tiene ${cual} vacío o ilegible`, usadas };
-    }
-    const hasta = Math.min(Math.trunc(hastaDecl), final ? 12 : mesTope);
-    for (let mm = Math.trunc(desde); mm <= hasta; mm++) {
-      if (mm < 1 || mm > 12) return { esp, n, problema: `un familiar declarado (${par}) tiene el mes ${mm}, que no es un mes del año`, usadas };
-      const per = `${anio}-${String(mm).padStart(2, '0')}`;
-      const { valor, nota } = final && fIg
-        ? valorSociedad(p, PARAM_SOCIEDAD[clave], soc, fIg)
-        : valorSociedad(p, PARAM_SOCIEDAD[clave], soc, primerDia(per), ultimoDia(per));
-      if (valor === null) return { esp, n, problema: nota, usadas };
-      esp[destino] += valor * (porc / 100) * factor;
-    }
+function compararCargas(x, filasFam, motivoSin) {
+  const filasM = filasFam.filter(r => txt(r.PARENTESCO) !== '');
+  const graves = [], sinComparar = [];
+  if (motivoSin) {
+    if (x.dependents.length || filasM.length) sinComparar.push(`${motivoSin} (cargas de familia: ${x.dependents.length} en el XML, ${filasM.length} en Meta4)`);
+    return { graves, sinComparar };
   }
-  return { esp, n, problema: null, usadas };
+  const catM = (r) => { const pm = txt(r.PARENTESCO).toUpperCase(); return /^\d+$/.test(pm) ? categoriaArca(pm) : LETRAS_META4[pm] || null; };
+  const iguales = (cx, r) => {
+    const cat = categoriaArca(cx.relationship);
+    return !!cat && catM(r) === cat && numSir(r.MES_DESDE) === cx.monthFrom && numSir(r.MES_HASTA) === cx.monthTo
+      && (cx.percentage === null || numSir(r.PORCENTAJE) === cx.percentage);
+  };
+  const usadas = new Set(), pares = new Map();
+  const emparejar = (criterio) => {
+    x.dependents.forEach((cx, i) => {
+      if (pares.has(i)) return;
+      const k = filasM.findIndex((r, j) => !usadas.has(j) && criterio(cx, r));
+      if (k >= 0) { usadas.add(k); pares.set(i, k); }
+    });
+  };
+  emparejar((cx, r) => !!cx.document && onlyDigits(r.CUIL_F) === cx.document);
+  emparejar((cx, r) => !!cx.birthDate && fechaPaquete(r.FEC_NAC) === cx.birthDate && iguales(cx, r));
+  emparejar((cx, r) => !!cx.birthDate && fechaPaquete(r.FEC_NAC) === cx.birthDate);
+  // Sin documento ni fecha de nacimiento de los dos lados: por lo declarado, y después por la categoría.
+  const sinClave = (cx, r) => !(cx.birthDate && fechaPaquete(r.FEC_NAC)) && !(cx.document && onlyDigits(r.CUIL_F));
+  emparejar((cx, r) => sinClave(cx, r) && iguales(cx, r));
+  emparejar((cx, r) => sinClave(cx, r) && !!categoriaArca(cx.relationship) && catM(r) === categoriaArca(cx.relationship));
+  x.dependents.forEach((cx, i) => {
+    const cat = categoriaArca(cx.relationship);
+    const rotulo = `${NOMBRE_CATEGORIA[cat] || `parentesco ${cx.relationship}`} (${textoCarga(cx.relationship, cx.monthFrom, cx.monthTo, cx.percentage)})`;
+    if (!pares.has(i)) { graves.push(`${T_SIR.cargaNoImportada}: ${rotulo}`); return; }
+    const r = filasM[pares.get(i)];
+    const pm = txt(r.PARENTESCO);
+    if (!iguales(cx, r)) graves.push(`${T_SIR.cargaDistinta}: en ARCA ${rotulo}; en Meta4 ${textoCarga(pm, numSir(r.MES_DESDE), numSir(r.MES_HASTA), numSir(r.PORCENTAJE))}`);
+    else if (/^\d+$/.test(pm)) graves.push(`${T_SIR.numero}: ${rotulo}. Meta4 no la va a computar: hay que reimportar`);
+  });
+  filasM.forEach((r, k) => {
+    if (!usadas.has(k)) graves.push(`${T_SIR.cargaDeMas}: ${textoCarga(txt(r.PARENTESCO), numSir(r.MES_DESDE), numSir(r.MES_HASTA), numSir(r.PORCENTAJE))}`);
+  });
+  return { graves, sinComparar };
 }
 
 /**
- * 14 de la v3. Para cada legajo con familiares declarados en SIRADIG: valor
- * mensual vigente × meses declarados × porcentaje, contra la deducción por
- * cónyuge y por hijos computada en el último pago del mes (acumulada del año:
- * no se suman los pagos). Marca también la deducción computada sin familiares.
+ * 14 = cargas de familia del Control IG (decisión de Guille, 05/12/2026).
+ *   (a) Familiar por familiar: lo declarado en el F.572 contra lo importado.
+ *   (b) El importe: lo que corresponde por lo declarado, con la tabla acumulada
+ *       de ARCA del año (parentesco por código de ARCA; meses hasta el mes
+ *       fiscal de la fecha de pago de Ganancias; liquidación final con la tabla
+ *       anual), contra la deducción por cónyuge y por hijos computada en el
+ *       último pago del mes (acumulada del año: no se suman los pagos). A un peso.
  */
 function runM4pCargasFamiliaCalculo(_primaryRows, _tabRows, mapping) {
   const e = sinPaquete(mapping); if (e) return e;
@@ -797,108 +988,125 @@ function runM4pCargasFamiliaCalculo(_primaryRows, _tabRows, mapping) {
   const motivos = motivosDe('m4p_cargas_familia', mapping);
   if (motivos.length) return noCorrio(period, motivos);
 
-  const cc = colsAncla(p, 'ded_cony'), ch = colsAncla(p, 'ded_hijos');
+  const cc = colsAncla(p, 'ded_cony'), ch = colsAncla(p, 'ded_hijos'), co = colsAncla(p, 'ded_otras');
   if (!cc.length || !ch.length) {
     return noCorrio(period, [['ded_cony', cc], ['ded_hijos', ch]].filter(([, v]) => !v.length).map(([k]) => faltaAncla(p, k)));
   }
-  const anio = Number(period.slice(0, 4)), m = Number(period.slice(5));
-  const ini = primerDia(period), fin = ultimoDia(period);
-  const legs = p.liquidados(period);
-  const setLegs = new Set(legs);
-  const vig = siradigPorLegajo(p.tablas.siradig_familiares, setLegs, anio, p.keyFn);
-  const hayAnt = usable(mapping, 'siradig_familiares_anterior');
-  const ant = hayAnt ? siradigPorLegajo(p.tablas.siradig_familiares_anterior, setLegs, anio, p.keyFn) : new Map();
+  const cruce = cruceSiradig(mapping);
+  const { anio, zip, personas } = cruce;
+  if (!zip.leidos) return noCorrio(period, [`no se pudo abrir ningún ZIP del F.572 (${zip.errores.join('; ')})`]);
+  const m = Number(period.slice(5));
+  const hayTabla = !!CARGAS_POR_ANIO[anio];
   const hayFechas = usable(mapping, 'rl_fechas');
   const fechasIg = fechasPorPago(mapping, 'FECHA_PAGO_IG_ST');
   const fechasBaja = fechasPorPago(mapping, 'FECHA_BAJA');
-
-  const filas = [];
-  let total = 0, sinFechaIg = 0, finales = 0, contraAnterior = 0;
-  for (const l of legs) {
-    const soc = p.sociedad.get(l);
-    const k = pagoReferencia(p, period, l, [...cc, ...ch]);
-    if (!k) continue;
-    const claveF = `${k.leg}|${k.pago}|${k.imput}`;
-    const comp = {
-      C: centavos(cc.reduce((s, c) => s + (k.cols.get(c) || 0), 0)),
-      H: centavos(ch.reduce((s, c) => s + (k.cols.get(c) || 0), 0)),
-    };
-    const pago = k.pago;
-    // Meses de la deducción: los de la fecha de pago de Ganancias del pago (criterio de Guille, 04/12/2026).
-    const fIg = fechasIg.get(claveF) || null;
-    let mesTope = m;                   // sin la fecha de Ganancias: criterio anterior (mes del pago)
-    if (!fIg) sinFechaIg++;
-    else if (Number(fIg.slice(0, 4)) > anio) mesTope = 12;
-    else if (Number(fIg.slice(0, 4)) === anio) mesTope = Number(fIg.slice(5, 7));
-    const final = !!fechasBaja.get(claveF) || (p.fases.get(l) || []).some(f => entre(f.baja, ini, fin));
-    const fila = { legajo: l, familiares: 0, espC: null, compC: comp.C, difC: null, espH: null, compH: comp.H, difH: null,
-      mesTope, final, pago, alerta: false, sugerencia: null, obs: '' };
-    if (!vig.has(l)) {
-      if (noCero(comp.C) || noCero(comp.H)) {
-        filas.push({ ...fila, alerta: true,
-          obs: `Deducción por cargas de familia computada en el pago del ${pago} (cónyuge ${pesos(comp.C)}, hijos ${pesos(comp.H)}) sin familiares en SIRADIG.` });
-      }
-      continue;
-    }
-    if (final) finales++;
-    const opciones = contraQue(vig.get(l), ant.get(l) || [], pago);
-    if (!opciones.length) {
-      total += vig.get(l).length;
-      filas.push({ ...fila, familiares: vig.get(l).length, alerta: true, obs: textoSinImportacion(vig.get(l), pago, hayAnt) });
-      continue;
-    }
-    const resultados = opciones.map(([nombre, fs]) => {
-      const r = esperadoFamilia(p, fs, soc, anio, mesTope, final, fIg, nombre === 'anterior');
-      const esp = { C: centavos(r.esp.C), H: centavos(r.esp.H) };
-      const difs = r.problema ? [] : [['C', 'cónyuge'], ['H', 'hijos']].filter(([par]) => !igual(esp[par], comp[par]));
-      return { nombre, filas: fs, esp, n: r.n, problema: r.problema, usadas: r.usadas, difs };
-    });
-    const elegido = resultados.find(r => !r.problema && !r.difs.length) || resultados[0];
-    total += elegido.usadas;
-    Object.assign(fila, { familiares: elegido.usadas, contra: elegido.nombre });
-    if (!elegido.problema) {
-      Object.assign(fila, { espC: elegido.esp.C, espH: elegido.esp.H,
-        difC: centavos(comp.C - elegido.esp.C), difH: centavos(comp.H - elegido.esp.H) });
-    }
-    if (!elegido.problema && !elegido.difs.length) {
-      if (elegido.nombre === 'anterior') contraAnterior++;
-      filas.push(fila);
-      continue;
-    }
-    let extra = ` Comparado contra ${textoImportacion(elegido.nombre, elegido.filas)} y el pago del ${pago}`;
-    extra += final
-      ? `; liquidación final: año entero al valor vigente al ${fIg || '[FALTA: fecha de pago de Ganancias]'} (criterio de la base, fórmula del concepto 125; a validar por un analista)`
-      : `; meses hasta ${String(mesTope).padStart(2, '0')}/${anio} por la fecha de pago de Ganancias ${fIg || '[FALTA: sin FECHA_PAGO_IG_ST, se usó el mes del pago]'}`;
-    extra += '.';
-    if (resultados.length > 1) extra += ` Tampoco cierra contra ${textoImportacion(resultados[1].nombre, resultados[1].filas)}.`;
-    if (elegido.problema) {
-      filas.push({ ...fila, alerta: true, obs: `No se pudo calcular lo esperado: ${elegido.problema}.${extra}` });
-      continue;
-    }
-    const hayHi = elegido.filas.some(r => txt(r.PARENTESCO).toUpperCase() === 'HI');
-    const obs = elegido.difs.map(([par, nom]) =>
-      `Deducción por ${nom}: esperada ${pesos(elegido.esp[par])} (${elegido.n[par]} declarados${par === 'H' && hayHi ? ', hijo incapacitado al doble' : ''}), computada ${pesos(comp[par])}.`).join(' ');
-    filas.push({ ...fila, alerta: true, obs: `${obs}${extra} Si es zona patagónica corresponde 1,22.` });
-  }
   const base = { controlId: 'm4p_cargas_familia', period, parametrosCliente: [] };
-  const alertas = filas.filter(f => f.alerta).length;
-  if (total === 0 && !alertas) {
-    return { ...base, filas: [], notas: contexto(p), conteos: { evaluados: 0, alertas: 0 },
-      sinDato: `ningún legajo liquidado declaró cargas de familia en SIRADIG ${anio}.` };
-  }
   const notas = contexto(p);
-  notas.push('Esperado = valor mensual vigente (parámetros por sociedad 655 y 657) × meses declarados × porcentaje; hijo incapacitado (HI) al doble (Ley 20.628, art. 30 inc. b). '
-    + 'Sólo cónyuge (C), hijo (H) e hijo incapacitado (HI): otro parentesco sale como "sin regla". '
-    + `Los meses se cuentan hasta el mes de la fecha de pago de Ganancias del pago (FECHA_PAGO_IG_ST), no del mes de liquidación; en las liquidaciones finales (${finales}), el año entero al valor vigente a esa fecha. `
-    + 'Se compara el acumulado del último pago del mes (no la suma).');
-  notas.push('Importación vigente posterior al pago: igual que el control 13 (vigente si la presentación es anterior al pago, anterior si se procesó antes; '
-    + `${plural(contraAnterior, 'cerró', 'cerraron')} contra la anterior).`
-    + (hayAnt ? '' : ' El paquete no trae la importación anterior (siradig_familiares_anterior).'));
-  if (!hayFechas || sinFechaIg) {
-    notas.push(`${plural(sinFechaIg, 'legajo', 'legajos')} sin fecha de pago de Ganancias (${hayFechas ? 'rl_fechas no trae la fila' : 'el paquete no trae rl_fechas'}): para ellos se usó el criterio anterior, meses hasta el mes del pago.`);
+  const fueraDeLegajo = [];
+  notasDelZip(cruce, notas, fueraDeLegajo);
+
+  const porLegajo = new Map(personas.filter(P => P.legajo !== null).map(P => [P.legajo, P]));
+  const legs = new Set([...porLegajo.keys(), ...p.liquidados(period)]);
+  const filas = [];
+  let declarados = 0, sinFechaIg = 0, finales = 0, sinImporte = 0;
+  for (const l of [...legs].sort()) {
+    const P = porLegajo.get(l) || null;
+    // La presentación del legajo: la de su persona o, si su CUIL quedó asignado a otro legajo, la del CUIL.
+    const x = P?.x || zip.porCuil.get(cruce.cuilDe.get(l)) || null;
+    const esA = !!x && x.section === 'A';
+    const cargasXml = esA ? x.dependents : [];
+    const famM4 = (P?.m?.fam || []).filter(r => txt(r.PARENTESCO) !== '');
+    const k = pagoReferencia(p, period, l, [...cc, ...ch, ...co]);
+    const comp = k ? {
+      C: centavos(cc.reduce((s, c) => s + (k.cols.get(c) || 0), 0)),
+      H: centavos([...ch, ...co].reduce((s, c) => s + (k.cols.get(c) || 0), 0)),
+    } : null;
+    if (!cargasXml.length && !famM4.length && !(comp && (noCero(comp.C) || noCero(comp.H)))) continue;
+
+    const fila = { legajo: l, familiares: esA ? cargasXml.length : null, enMeta4: famM4.length, mesTope: null, final: false,
+      espC: null, compC: comp?.C ?? null, difC: null, espH: null, compH: comp?.H ?? null, difH: null,
+      pago: k?.pago ?? null, presentacion: x ? textoPres(x) : null, alerta: false, sugerencia: null, obs: '' };
+    const hallazgos = [];
+    declarados += cargasXml.length;
+
+    // (a) familiar por familiar
+    if (P?.tipo === 'A') {
+      const r = compararCargas(x, P.m.fam, P.pres.motivoSin);
+      hallazgos.push(...r.graves, ...r.sinComparar.map(s => `Sin comparar. ${s}`));
+    } else if (P?.tipo === 'A_sin_importar' && cargasXml.length) {
+      hallazgos.push(`${T_SIR.noImportado}: declaró ${plural(cargasXml.length, 'carga de familia', 'cargas de familia')} en el F.572 (${textoPres(x)}) y Meta4 no tiene nada importado`);
+    } else if (P?.tipo === 'solo_meta4' && famM4.length) {
+      hallazgos.push(`${T_SIR.sinPresentacion}: Meta4 tiene ${plural(famM4.length, 'carga importada', 'cargas importadas')} y el empleado no está en ningún ZIP cargado`);
+    } else if (P?.tipo === 'B' && famM4.length) {
+      hallazgos.push(`${T_SIR.otroAgente} y Meta4 le tiene ${plural(famM4.length, 'carga importada', 'cargas importadas')}`);
+    }
+
+    // (b) el importe, sólo si el legajo cobró en el mes
+    if (k) {
+      const claveF = `${k.leg}|${k.pago}|${k.imput}`;
+      const fIg = fechasIg.get(claveF) || null;
+      let mesTope = m;                 // sin la fecha de Ganancias: el mes del pago, y se avisa
+      if (!fIg) sinFechaIg++;
+      else if (Number(fIg.slice(0, 4)) > anio) mesTope = 12;
+      else if (Number(fIg.slice(0, 4)) === anio) mesTope = Number(fIg.slice(5, 7));
+      // Liquidación final (D-050 del Control IG): la baja cae en el mes fiscal o en el mes del pago, y no es anterior al alta.
+      const fases = p.fases.get(l) || [];
+      const bajaPago = fechasBaja.get(claveF) || null;
+      const candidatas = bajaPago ? [{ baja: bajaPago, alta: fases.filter(f => f.alta && f.alta <= bajaPago).map(f => f.alta).sort().pop() || null }]
+        : fases.filter(f => f.baja);
+      const final = candidatas.some(f => (!f.alta || f.baja >= f.alta)
+        && ((Number(f.baja.slice(0, 4)) === anio && Number(f.baja.slice(5, 7)) === mesTope) || f.baja.slice(0, 7) === k.pago.slice(0, 7)));
+      Object.assign(fila, { mesTope, final });
+      if (final) finales++;
+      if (!x) {
+        if (noCero(comp.C) || noCero(comp.H)) hallazgos.push(`Deducción por cargas de familia computada en el pago del ${k.pago} (cónyuge ${pesos(comp.C)}, hijos ${pesos(comp.H)}) y el empleado no está en ningún ZIP cargado: no se puede verificar`);
+      } else if (!esA) {
+        if (noCero(comp.C) || noCero(comp.H)) hallazgos.push(`Deducción por cargas de familia computada en el pago del ${k.pago} (cónyuge ${pesos(comp.C)}, hijos ${pesos(comp.H)}) y el empleado eligió otro agente de retención`);
+      } else {
+        const esp = expectedDependents(cargasXml, { year: anio, month: mesTope, final });
+        if (!esp.amounts) {
+          sinImporte++;
+          hallazgos.push(`No se calcula el importe: ${esp.missing.join('; ')}`);
+        } else {
+          const espC = esp.amounts.conyuge, espH = round2(esp.amounts.hijo + esp.amounts.hijo_incapacitado);
+          Object.assign(fila, { espC, espH, difC: centavos(comp.C - espC), difH: centavos(comp.H - espH) });
+          const difs = [['cónyuge', espC, comp.C], ['hijos', espH, comp.H]].filter(([, a, b]) => Math.abs(a - b) > TOL_PESO + EPS);
+          if (difs.length) {
+            const cuando = final
+              ? `liquidación final: tabla anual de ARCA por los meses declarados (fecha de pago de Ganancias ${fIg || '[FALTA]'})`
+              : `meses hasta ${String(mesTope).padStart(2, '0')}/${anio} por la fecha de pago de Ganancias ${fIg || '[FALTA: sin FECHA_PAGO_IG_ST, se usó el mes del pago]'}`;
+            hallazgos.push(difs.map(([nom, a, b]) => `Deducción por ${nom}: corresponde ${pesos(a)} por lo declarado en ARCA y Meta4 computó ${pesos(b)}${!noCero(b) ? ' (en cero)' : ''}`).join('; ')
+              + ` (pago del ${k.pago}; ${cuando})`
+              + (x.date && x.date > k.pago ? `. La presentación (${x.date}) es posterior al pago` : ''));
+          }
+        }
+      }
+    }
+    if (hallazgos.length) Object.assign(fila, { alerta: true, obs: `${hallazgos.join('. ')}.` });
+    filas.push(fila);
   }
-  notas.push(`${plural(total, 'familiar declarado', 'familiares declarados')} en ${plural(filas.filter(f => f.familiares).length, 'legajo', 'legajos')}.`);
-  return { ...base, filas, notas, familiares: total, finales,
+
+  const alertas = filas.filter(f => f.alerta).length;
+  if (!filas.length) {
+    return { ...base, filas: [], notas, conteos: { evaluados: 0, alertas: 0 }, ...(fueraDeLegajo.length ? { fueraDeLegajo } : {}),
+      sinDato: `nadie declaró cargas de familia en el F.572 de ${anio}, ni las tiene importadas ni computadas en el mes.` };
+  }
+  notas.push('Familiar por familiar: lo declarado en el F.572 (parentesco, meses y porcentaje) contra lo importado en Meta4. '
+    + 'El familiar se busca por su documento si el paquete lo trae (CUIL_F); si no, por la fecha de nacimiento.');
+  notas.push(hayTabla
+    ? `El importe: lo que corresponde por lo declarado con la tabla acumulada de ARCA ${anio} (${CARGAS_POR_ANIO[anio].fuente}), contra la deducción por cónyuge (${cc.join('+')}) `
+      + `y por hijos (${[...ch, ...co].join('+')}) del último pago del mes (acumulada del año: no se suman los pagos). Un peso de tolerancia. `
+      + `Los meses se cuentan hasta el mes de la fecha de pago de Ganancias; en las liquidaciones finales (${finales}), la tabla anual por los meses declarados. `
+      + 'Parentescos de ARCA: 1 y 51 cónyuge; 3 y 30 hijo; 31 y 32 hijo incapacitado; el 103 (hijo de 18 a 24) no es carga.'
+    : `[FALTA: tabla ARCA del año ${anio}] El importe de las cargas no se calcula: sólo se compara familiar por familiar.`);
+  if (hayTabla && (!hayFechas || sinFechaIg)) {
+    notas.push(`${plural(sinFechaIg, 'legajo', 'legajos')} sin fecha de pago de Ganancias (${hayFechas ? 'rl_fechas no trae la fila' : 'el paquete no trae rl_fechas'}): para ellos se contaron los meses hasta el mes del pago.`);
+  }
+  notas.push(`${plural(declarados, 'carga declarada', 'cargas declaradas')} en el F.572 de los legajos evaluados.`);
+  return { ...base, filas, notas, familiares: declarados, finales,
+    ...(fueraDeLegajo.length ? { fueraDeLegajo } : {}),
+    // Sin tabla del año, o sin poder calcular a nadie, el importe no se controló: no sale verde.
+    ...(sinImporte || !hayTabla ? { sinControlar: true } : {}),
     conteos: { evaluados: filas.length, alertas } };
 }
 
@@ -1243,7 +1451,7 @@ export const runM4pParametrosVigencia = conLoQueNoMiro('m4p_parametros_vigencia'
 
 const TITULOS = {
   m4p_aportes_sac: 'Aportes sobre SAC',
-  m4p_siradig: 'SIRADIG: deducciones declaradas contra cargadas',
+  m4p_siradig: 'SIRADIG: el F.572 de ARCA contra lo importado',
   m4p_cargas_familia: 'Cargas de familia',
   m4p_parametros_vigencia: 'Parámetros con vigencia',
 };
@@ -1266,6 +1474,12 @@ function textoSinMirar(results) {
   return xs.length ? `Corrió con menos: ${xs.join('; ')} (al paquete le faltó una tabla o columna que no es imprescindible).` : null;
 }
 
+/** Lo que el control encontró y no es de un legajo (un CUIL sin legajo, un archivo ilegible): va aparte de la cuenta. */
+function textoFuera(results) {
+  const xs = results.fueraDeLegajo || [];
+  return xs.length ? `Además, fuera de la cuenta de legajos: ${xs.join('; ')}.` : null;
+}
+
 function summarizeM4pFiscal(results) {
   if (results.error) {
     return {
@@ -1281,20 +1495,24 @@ function summarizeM4pFiscal(results) {
   const insightsSinMirar = sinMirar ? [{ type: 'warning', label: sinMirar }] : [];
   const notas = (results.notas || []).map(n => ({ type: 'info', label: n }));
   if (results.sinDato) {
+    const fuera = textoFuera(results);
     return {
-      status: 'info', headline: `${titulo}: ${results.sinDato}`, insights: [...insightsSinMirar, ...notas],
+      status: 'info', headline: `${titulo}: ${results.sinDato}${fuera ? ` ${fuera}` : ''}`, insights: [...insightsSinMirar, ...notas],
       unit: u.unit, unitsTotal: 0, unitsWithDiff: 0, semaforoFloor: 'warn',
       diffTotalAmount: null, worstCase: null, contextNote: null,
       resumen: resumenStats({ unit: null, rows: [], notApplicable: SIN_RESUMEN }),
     };
   }
   const { evaluados, alertas, avisos } = results.conteos;
+  const fuera = textoFuera(results);
+  const headline = evaluados === 0
+    ? `${titulo}: nada para evaluar en el período.`
+    : `${titulo}: ${alertas} de ${plural(evaluados, u.uno, u.muchos)} para revisar.`;
   return {
-    status: alertas ? 'warning' : 'success',
-    headline: evaluados === 0
-      ? `${titulo}: nada para evaluar en el período.`
-      : `${titulo}: ${alertas} de ${plural(evaluados, u.uno, u.muchos)} para revisar.`,
+    status: alertas || fuera ? 'warning' : 'success',
+    headline: fuera ? `${headline} ${fuera}` : headline,
     insights: [
+      ...(fuera ? [{ type: 'warning', label: fuera }] : []),
       ...insightsSinMirar,
       ...(avisos ? [{ type: 'info', label: `${plural(avisos, u.uno, u.muchos)} con aviso, que no cuenta para el semáforo.` }] : []),
       ...notas,
@@ -1303,8 +1521,10 @@ function summarizeM4pFiscal(results) {
     unit: u.unit,
     unitsTotal: evaluados,
     unitsWithDiff: alertas,
-    // Un control que no evaluó nada no sale verde (D-107).
-    ...(evaluados === 0 ? { semaforoFloor: 'warn' } : {}),
+    // Un control que no evaluó nada, que dejó algo sin controlar o con hallazgos que no son de un legajo no sale verde (D-107).
+    // El CUIL del ZIP que Meta4 no conoce pinta rojo por sí solo (13, criterio del Control IG).
+    ...(results.pisoRojo ? { semaforoFloor: 'error' }
+      : evaluados === 0 || results.sinControlar || fuera ? { semaforoFloor: 'warn' } : {}),
     diffTotalAmount: null,
     worstCase: null,
     contextNote: 'Hallazgos "a revisar": la sugerencia del control va al lado de cada uno.',
@@ -1356,21 +1576,32 @@ function columnasFiscal(results) {
       num('dif', 'Diferencia', 'Base del SAC', { close: true, sub: results.conBaseMeta4 ? 'Meta4 − esperada' : 'aportes liquidados − esperados' }),
       obs, sug];
   }
+  const texto = (key, label, band, extra = {}) => ({ key, label, band, cell: f => esc(f[key] ?? '—'), csv: f => f[key] ?? '', ...extra });
+  // Declarado e importado: un importe, o un texto (la presentación, "eligió otro agente").
+  const mixto = (key, label, band, extra = {}) => ({ key, label, band,
+    cell: f => esc(typeof f[key] === 'number' ? fmtNum(f[key]) : f[key] ?? '—'),
+    csv: f => (typeof f[key] === 'number' ? fmtNum(f[key]) : f[key] ?? ''), ...extra });
   if (id === 'm4p_siradig') {
-    return [legajo,
-      { key: 'caso', label: 'Caso', band: 'Diferencia', cell: f => esc(f.caso), csv: f => f.caso },
-      num('importe', 'Importe', 'Diferencia'),
-      { key: 'pago', label: 'Pago comparado', band: 'Diferencia', close: true, cell: f => esc(f.pago || '—'), csv: f => f.pago || '' },
-      obs, sug];
+    return [{ ...legajo, cell: f => esc(f.legajo || f.quien || '—'), csv: f => f.legajo || f.quien || '' },
+      texto('caso', 'Caso', 'Comparación'),
+      texto('rubro', 'Rubro', 'Comparación'),
+      mixto('arca', 'Declarado en ARCA', 'Comparación', { sub: 'F.572, total del año' }),
+      mixto('meta4', 'Importado en Meta4', 'Comparación'),
+      num('dif', 'Diferencia', 'Comparación', { close: true, sub: 'ARCA − Meta4' }),
+      texto('presentacion', 'Presentación del ZIP', 'Presentación', { sub: 'número y fecha' }),
+      texto('importada', 'Presentación importada', 'Presentación', { close: true, sub: 'fecha en Meta4' }),
+      obs];
   }
   if (id === 'm4p_cargas_familia') {
+    const meses = f => (f.mesTope === null ? '—' : f.final ? 'tabla anual (final)' : String(f.mesTope).padStart(2, '0'));
     return [legajo,
-      { key: 'familiares', label: 'Familiares', sub: 'declarados en SIRADIG', band: 'Declarado', cell: f => esc(cant(f.familiares)), csv: f => cant(f.familiares) },
+      { key: 'familiares', label: 'Cargas en ARCA', sub: 'declaradas en el F.572', band: 'Declarado', cell: f => esc(cant(f.familiares)), csv: f => cant(f.familiares) },
+      { key: 'enMeta4', label: 'Cargas en Meta4', sub: 'importadas', band: 'Declarado', cell: f => esc(cant(f.enMeta4)), csv: f => cant(f.enMeta4) },
       { key: 'mesTope', label: 'Meses hasta', sub: 'mes de la fecha de pago de Ganancias', band: 'Declarado', close: true,
-        cell: f => esc(f.final ? 'año entero (final)' : String(f.mesTope).padStart(2, '0')), csv: f => (f.final ? 'año entero (final)' : String(f.mesTope).padStart(2, '0')) },
-      num('espC', 'Esperada', 'Cónyuge'), num('compC', 'Computada', 'Cónyuge'), num('difC', 'Diferencia', 'Cónyuge', { close: true }),
-      num('espH', 'Esperada', 'Hijos'), num('compH', 'Computada', 'Hijos'), num('difH', 'Diferencia', 'Hijos', { close: true }),
-      obs, sug];
+        cell: f => esc(meses(f)), csv: meses },
+      num('espC', 'Corresponde', 'Cónyuge', { sub: 'tabla de ARCA' }), num('compC', 'Computada', 'Cónyuge'), num('difC', 'Diferencia', 'Cónyuge', { close: true }),
+      num('espH', 'Corresponde', 'Hijos', { sub: 'tabla de ARCA' }), num('compH', 'Computada', 'Hijos'), num('difH', 'Diferencia', 'Hijos', { close: true }),
+      obs];
   }
   return [
     { key: 'sociedad', label: 'Sociedad', band: 'Parámetro', cell: f => esc(f.sociedad), csv: f => f.sociedad },
@@ -1383,27 +1614,30 @@ function columnasFiscal(results) {
 /** Cómo se nombra una fila: el legajo, o el parámetro (sociedad y concepto) en el 19. */
 const quien = (results, f) => (results.controlId === 'm4p_parametros_vigencia'
   ? `Sociedad ${f.sociedad}, concepto ${f.concepto}${f.nombre ? ` ${f.nombre}` : ''}`
-  : `Legajo ${f.legajo}`);
+  : f.legajo ? `Legajo ${f.legajo}` : f.quien || 'Sin legajo');
 
 function renderResumenTab(panel, results) {
   const { evaluados, alertas, avisos } = results.conteos;
   const id = results.controlId;
   const u = UNIDAD[id];
+  const fuera = textoFuera(results);
   renderVerdict(panel, {
-    tone: alertas ? 'warn' : 'ok',
+    tone: alertas || fuera ? 'warn' : 'ok',
     title: `${TITULOS[id]}: ${alertas} para revisar de ${plural(evaluados, u.uno, u.muchos)}`,
-    body: 'Todos los hallazgos salen "a revisar". La sugerencia del control (probablemente explicado o '
+    body: (fuera ? `${esc(fuera)} ` : '') + 'Todos los hallazgos salen "a revisar". La sugerencia del control (probablemente explicado o '
       + 'probablemente real) es una pista, no una clasificación: la decide el analista.',
   });
 
   const U = `${u.muchos[0].toUpperCase()}${u.muchos.slice(1)}`;
   const tiles = [{ label: `${U} evaluados`, value: evaluados }, { label: 'Para revisar', value: alertas, tone: alertas ? 'warn' : undefined }];
   if (id === 'm4p_siradig') {
-    tiles.push({ label: 'Con presentación SIRADIG', value: results.conPresentacion, sub: `de ${results.liquidados} liquidados` });
-    if (results.sinImportacion) tiles.push({ label: 'Sin poder comparar', value: results.sinImportacion, sub: 'el SIRADIG se importó después del pago', tone: 'warn' });
+    tiles.push({ label: 'Presentaciones en el ZIP', value: results.presentaciones, sub: 'una por empleado, la más nueva' });
+    tiles.push({ label: 'Coinciden', value: results.cuenta.coinciden, sub: 'presentación y rubros' });
+    if (results.cuenta.sinComparar) tiles.push({ label: 'Sin poder comparar', value: results.cuenta.sinComparar, sub: 'Meta4 tiene otra presentación que el ZIP', tone: 'warn' });
+    if (results.cuenta.unSoloLado) tiles.push({ label: 'De un solo lado', value: results.cuenta.unSoloLado, sub: 'en el ZIP o en Meta4, no en los dos', tone: 'warn' });
   }
   if (id === 'm4p_cargas_familia') {
-    tiles.push({ label: 'Familiares declarados', value: results.familiares, sub: results.finales ? `${results.finales} en liquidación final` : 'cónyuge e hijos' });
+    tiles.push({ label: 'Cargas declaradas en ARCA', value: results.familiares, sub: results.finales ? `${results.finales} en liquidación final` : 'cónyuge e hijos' });
   }
   if (id === 'm4p_parametros_vigencia') {
     tiles.push({ label: 'Semáforo', value: 'aviso', sub: 'este control avisa sin frenar: nunca sale en rojo' });
@@ -1441,7 +1675,7 @@ function renderPlanillaTab(panel, results) {
       margen: `este control marca o no marca un ${u.uno}: no tiene un monto de diferencia`,
       sinComparar: `los ${u.muchos} sin dato salen como hallazgo, con su observación`,
     },
-    getLabel: f => (esParametros ? `${f.sociedad} ${f.concepto} ${f.nombre}` : `${f.legajo}`),
+    getLabel: f => (esParametros ? `${f.sociedad} ${f.concepto} ${f.nombre}` : `${f.legajo || f.quien || ''}`),
     searchLabel: esParametros ? 'Buscar parámetro' : 'Buscar legajo',
     searchPlaceholder: esParametros ? 'Concepto…' : 'Legajo…',
     stickyCols: 1,
@@ -1481,7 +1715,7 @@ function renderM4pFiscal(results, container) {
   }
   renderResumenDetalle(container, {
     controlId: results.controlId,
-    conDiferencias: results.conteos.alertas > 0,
+    conDiferencias: results.conteos.alertas > 0 || !!results.fueraDeLegajo?.length,
     resumen: (panel) => renderResumenTab(panel, results),
     planilla: (panel) => renderPlanillaTab(panel, results),
   });
