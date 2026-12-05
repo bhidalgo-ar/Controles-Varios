@@ -92,6 +92,20 @@ export const PAQUETE_TABLAS = {
     label: 'Ausencias cargadas (licencias, enfermedad)',
     columnas: ['ID_EMPLEADO', 'FEC_INICIO', 'FEC_FIN', 'ID_TIPO_AUSENTISMO'],
   },
+  // Las tres que siguen las usan los controles 09, 11 y 22
+  // (meta4PaqueteEntregables.js). Vienen en el paquete desde la primera versión.
+  val_incidencia: {
+    label: 'Novedades cargadas por legajo (el 09 las busca en lo liquidado)',
+    columnas: ['ID_EMPLEADO', 'ID_CONCEPTO', 'FEC_INICIO', 'FEC_FIN', 'VALOR'],
+  },
+  val_fase_alta: {
+    label: 'Valores cargados a mano en la fase de alta, como el sueldo (el 11 los compara por paga)',
+    columnas: ['ID_EMPLEADO', 'FEC_ALTA_EMPLEADO', 'ID_CONCEPTO', 'FEC_INICIO', 'FEC_FIN', 'VALOR'],
+  },
+  contab_desg: {
+    label: 'Contabilidad desglosada (líneas del asiento por legajo y concepto)',
+    columnas: ['ID_EMPLEADO', 'FEC_PAGO', 'ID_CONCEPTO', 'DEBE', 'HABER'],
+  },
   // Las que siguen las usa la versión 3 del script de controles y el portero las
   // sumó después (`extra: true`): un paquete viejo no las trae. Si vienen, los
   // controles las usan; si no, corren con lo que hay y lo dicen en los resultados.

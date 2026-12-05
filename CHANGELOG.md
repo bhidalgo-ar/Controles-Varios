@@ -7,6 +7,21 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(paquete-meta4): controles 09, 11 y 22 en la pantalla del paquete — 2026-12-05
+
+- **Antes:** novedades cargadas contra liquidadas (09), valores forzados (11) y contabilidad desglosada (22) sólo
+  corrían con el script de Python; en la pantalla figuraban en la lista de "todavía no".
+- **Ahora:** los tres corren desde "Paquete Meta4" con la misma lógica del script (`correr_entregables_v3.py`):
+  - **09:** cada novedad cargada para el mes se busca en los conceptos que la usan en su fórmula vigente. Sin
+    `formulas_vigentes` en el paquete no corre y lo dice.
+  - **11:** el valor cargado en la fase de alta se compara contra cada paga del mes, sin retroactivos, nunca contra
+    la suma. El valor que no se usa sale como un aviso por concepto.
+  - **22:** debe = haber por fecha de pago, y la línea del neto contra el neto liquidado por legajo y pago (con el
+    parámetro `neto_por_concepto`). La paga que no está en la desglosada es un aviso. Todavía no lee el asiento del
+    cliente, y lo dice.
+- El paquete ahora lee `val_incidencia`, `val_fase_alta` y `contab_desg`. Sin parámetros nuevos.
+- Comparado contra el script en Piano (11-2026 y 06-2026): mismos resultados. Spec: `specs/importador-paquete-meta4.md` §14.
+
 ### feat(paquete-meta4): la pantalla reconoce el paquete, dice qué corre y pide lo que falta — 2026-12-04
 
 - **Antes:** cada control del paquete salía "listo" o "no puede correr". El que corría sin una tabla que no es

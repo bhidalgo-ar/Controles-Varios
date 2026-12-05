@@ -11,6 +11,7 @@
 - Qué es: la pantalla `#/paquete-meta4/:clientId` lee la carpeta del portero y corre 01, 02, 04, 05, 06, 07, 16, 17 y 18 (`js/controls/meta4Paquete.js`). Lo que un cliente liquida distinto de la norma es un parámetro del cliente, editable en esa pantalla y en el seed (D-110).
 - Punto: portado de `correr_controles_v3.py` el 2026-12-04, con el 02 nuevo; tests en verde con datos inventados. Corrido sobre un paquete real sólo para ver que no se rompe.
 - Próximo paso: comparar contra el script, cliente por cliente, con `scripts/correr-paquete-local.mjs`. Pedirle al portero `formulas_vigentes`, `cod_condici`, `bancos`, `FEC_ULT_ACTUALIZAC` en `datos_pago` e `ID_SOCIEDAD` en `hist_empresas` (spec §12.4). La norma de pasantes y jubilados del 02 quedó confirmada por Guille (§12.6). El aviso de "prueba vencida y cargada" del 16 volvió (no cuenta para el semáforo). Cargar por pantalla las excepciones de cuenta sueldo de Lowsedo 01.
+- Sumados el 2026-12-05: 09 Novedades, 11 Valores forzados y 22 Contabilidad desglosada (`js/controls/meta4PaqueteEntregables.js`), portados de `correr_entregables_v3.py` y comparados contra el script en Piano (11-2026 y 06-2026, mismos resultados). El 09 necesita `formulas_vigentes`; al 22 le falta el lector del asiento del cliente. Spec §14.
 - Detalle: `specs/importador-paquete-meta4.md` §12, D-110.
 
 ## Asiento Piano (Axton) — construido y verificado con el export real de 11/2026; falta que lo use un analista
