@@ -20,6 +20,10 @@
     parámetro `neto_por_concepto`). La paga que no está en la desglosada es un aviso. Todavía no lee el asiento del
     cliente, y lo dice.
 - El paquete ahora lee `val_incidencia`, `val_fase_alta` y `contab_desg`. Sin parámetros nuevos.
+- **Correcciones de la auditoría:** el 09 y el 11 leen también los conceptos sin columna, que el paquete trae por
+  número de concepto (antes esas filas se descartaban al leer); en el 11 un valor cargado vacío o ilegible sale con su
+  legajo para revisar; en el 09 lo que no entra queda contado en una nota; las tolerancias del 11 y del 22 comparan
+  como el script, sin redondear antes cada lado.
 - Comparado contra el script en Piano (11-2026 y 06-2026): mismos resultados. Spec: `specs/importador-paquete-meta4.md` §14.
 
 ### feat(paquete-meta4): la pantalla reconoce el paquete, dice qué corre y pide lo que falta — 2026-12-04

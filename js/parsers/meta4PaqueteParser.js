@@ -286,18 +286,41 @@ export function nuevoAcumulado() {
   //   sociedad, filaSociedad }. `filas` y la sociedad van por grupo para que el
   // corte por empresa (que se aplica después) los respete.
   const entradas = new Map();
+  // Las filas del acumulado por concepto (tabla M4T_ACUMULADO_RC): el portero
+  // las escribe con la columna vacía y el número de concepto. Van aparte, por
+  // legajo, pago, imputación y concepto, para no cambiar lo que suman los
+  // controles que trabajan por columna. Las usan el 09 y el 11.
+  // 'legajo|pago|imput' → { legajo, pago, imput, concs: Map(concepto → suma), filas }
+  const porConcepto = new Map();
   let filas = 0;
   let ilegibles = 0;
   return {
     esAcumulado: true,
     entradas,
+    porConcepto,
     /** Filas leídas (las que muestra la pantalla). */
     get length() { return filas; },
     get ilegibles() { return ilegibles; },
-    agregar(legajo, fecPago, fecImput, columna, valor, sociedad, tpPago) {
+    agregar(legajo, fecPago, fecImput, columna, valor, sociedad, tpPago, idConcepto) {
       filas++;
       const col = String(columna ?? '').trim().toUpperCase();
-      if (!col) return;                  // las filas del acumulado por concepto (RC) no tienen columna
+      if (!col) {
+        // Fila del acumulado por concepto (RC): sin columna, con número de
+        // concepto. Sin un número entero de concepto no hay dónde guardarla.
+        const conc = String(idConcepto ?? '').trim().replace(/\.0+$/, '');
+        if (!/^-?\d+$/.test(conc)) return;
+        const pagoRc = fechaPaquete(fecPago);
+        const vRc = numPaquete(valor);
+        if (!pagoRc || vRc === null) { ilegibles++; return; }
+        const imputRc = fechaPaquete(fecImput);
+        const legRc = String(legajo ?? '').trim();
+        const kRc = `${legRc}|${pagoRc}|${imputRc ?? ''}`;
+        let x = porConcepto.get(kRc);
+        if (!x) { x = { legajo: legRc, pago: pagoRc, imput: imputRc, concs: new Map(), filas: 0 }; porConcepto.set(kRc, x); }
+        x.filas++;
+        x.concs.set(conc, (x.concs.get(conc) || 0) + vRc);
+        return;
+      }
       const pago = fechaPaquete(fecPago);
       const v = numPaquete(valor);
       if (!pago || v === null) { ilegibles++; return; }
@@ -323,7 +346,7 @@ export function nuevoAcumulado() {
 /** Filas del acumulado ya leídas como objetos (tests, paquetes chicos) → acumulado sumado. */
 export function acumularFilas(rows) {
   const acum = nuevoAcumulado();
-  for (const r of rows || []) acum.agregar(r.legajo, r.fec_pago, r.fec_imputacion, r.columna, r.valor, r.sociedad, r.tp_pago);
+  for (const r of rows || []) acum.agregar(r.legajo, r.fec_pago, r.fec_imputacion, r.columna, r.valor, r.sociedad, r.tp_pago, r.id_concepto);
   return acum;
 }
 
@@ -453,14 +476,14 @@ export async function leerCarga(files, { onProgress, carpeta = null } = {}) {
             filas = nuevoAcumulado();
             const pos = (c) => canon.indexOf(c);
             const posMin = (c) => headers.findIndex(h => h.toLowerCase() === c);
-            idx = { leg: pos('legajo'), pago: pos('fec_pago'), imput: pos('fec_imputacion'), col: pos('columna'), valor: pos('valor'), soc: posMin('sociedad'), tp: posMin('tp_pago') };
+            idx = { leg: pos('legajo'), pago: pos('fec_pago'), imput: pos('fec_imputacion'), col: pos('columna'), valor: pos('valor'), soc: posMin('sociedad'), tp: posMin('tp_pago'), conc: posMin('id_concepto') };
           } else {
             filas = [];
           }
           return;
         }
         if (idx) {
-          filas.agregar(r[idx.leg], r[idx.pago], r[idx.imput], r[idx.col], r[idx.valor], idx.soc >= 0 ? r[idx.soc] : undefined, idx.tp >= 0 ? r[idx.tp] : undefined);
+          filas.agregar(r[idx.leg], r[idx.pago], r[idx.imput], r[idx.col], r[idx.valor], idx.soc >= 0 ? r[idx.soc] : undefined, idx.tp >= 0 ? r[idx.tp] : undefined, idx.conc >= 0 ? r[idx.conc] : undefined);
         } else {
           const o = {};
           for (let j = 0; j < canon.length; j++) o[canon[j]] = r[j] ?? '';

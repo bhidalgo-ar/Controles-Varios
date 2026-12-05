@@ -382,9 +382,14 @@ mismo paquete del portero. Viven en `js/controls/meta4PaqueteEntregables.js`, qu
 resumen y la pantalla de resultados de los demás controles del paquete. Ids: `m4p_novedades`, `m4p_forzados`
 y `m4p_desglosada`.
 
-En los tres, el importe de un concepto se busca por su columna del acumulado (la del catálogo `conceptos` del
-paquete), porque la app guarda el acumulado sumado por columna y cada concepto graba en una sola. El script lo
-busca por número de concepto; con el catálogo bien armado es lo mismo.
+El importe de un concepto se busca por su columna del acumulado (la del catálogo `conceptos` del paquete),
+porque la app guarda el acumulado sumado por columna. El script lo busca por número de concepto, y eso **no es
+lo mismo** para los conceptos que no tienen columna: el portero los baja de la tabla del acumulado por concepto
+(`M4T_ACUMULADO_RC`) como filas con la columna vacía y el número de concepto. El lector las guarda aparte, por
+legajo, pago, imputación y concepto (`porConcepto`; `entradasRc` y `conceptosRc` en el paquete), y el 09 y el 11
+las suman a lo que haya por columna, igual que el script. Los 9 controles que suman por columna no las ven, y
+"legajos liquidados" sigue saliendo de las columnas; el 09 y el 11 cuentan además como "con paga" al legajo que
+sólo tiene filas por concepto.
 
 ### 14.1 Qué hace cada uno
 
@@ -479,8 +484,9 @@ quedaron fuera del repo.
   del paquete y la que hace que el semáforo mida "cuántos legajos tienen un problema".
 - **El 11 y el 22 muestran también las filas sin alerta** en la planilla (el script sólo lista hallazgos), para
   que el analista vea contra qué se comparó; el 09 muestra todas las novedades evaluadas.
-- **Un valor vacío o ilegible no se toma como cero.** En el 11, un `VALOR` vacío queda contado y afuera (el
-  script lo compara como cero). En el 22, el debe o el haber vacío de una línea sí es cero (así viene una línea
+- **Un valor vacío o ilegible no se toma como cero.** En el 11, un `VALOR` vacío o ilegible sale como una fila
+  con su legajo ("valor cargado vacío o ilegible"), cuenta como legajo para revisar y el control no queda verde
+  (el script compara el vacío como cero y se corta con el ilegible). En el 22, el debe o el haber vacío de una línea sí es cero (así viene una línea
   de debe); uno ilegible queda afuera, se dice y el control no sale verde. En el 09 un valor vacío no es una
   novedad con valor; uno ilegible se avisa.
 - **Con corte por empresa** (base con varias empresas): el 09 no marca "sin paga" al legajo que al cierre del
@@ -490,5 +496,23 @@ quedaron fuera del repo.
   sin el mes es el paquete equivocado.
 - **El 22 exige la columna del neto** en el acumulado y, si falta, la pide; el script seguiría y marcaría todos
   los netos como diferencia.
+- **Tolerancias como el script:** un centavo en el valor del 11 y en el neto del 22, un peso en el balance del
+  22, comparando la diferencia sin redondear antes cada lado (0,07 contra 0,06 es igual; un neto con 0,014 de
+  diferencia se marca; 1,004 entre debe y haber no balancea). Los importes se redondean a centavos sólo para
+  mostrarlos. En el 11 "sin importe" es cero exacto, no menos de medio centavo.
+- **09: lo que no entra queda contado en una nota** (vigencia fuera del mes, valor cero o vacío, concepto o
+  valor ilegible); la novedad con la fecha de inicio vacía o ilegible tiene además su propia nota.
+- **11: el concepto que no se guarda en el acumulado** (ni en una columna ni por número de concepto) no es
+  comparable, y la nota lo nombra.
 - El script acepta además `mapeo_novedad_conceptos.csv` y `val_fase_alta_vigente_*.csv`, que arma su mitad de
   bajada y el portero no trae: la app no los lee.
+
+### 14.7 Pendientes conocidos (auditoría del 05/12/2026)
+
+- **Columnas con el mismo nombre en dos tablas del acumulado.** El acumulado se guarda sumado por nombre de
+  columna, sin la tabla: si dos tablas tienen una columna que se llama igual, se suman. Es el diseño del lector
+  desde antes de estos controles y vale para los 12; no se tocó acá.
+- **Avisos que no son de un legajo y el filtro de diferencias.** Las filas de aviso sin legajo (el concepto con
+  un valor que no se usa en el 11, la paga sin desglosada en el 22) no cuentan como diferencia, así que en la
+  planilla no aparecen con el filtro "con diferencias" puesto. Están en el resumen ("Por dónde empezar"), en el
+  titular y en la planilla sin filtro.

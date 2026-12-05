@@ -268,6 +268,22 @@ export function armarPaquete(tablas, { legajoKeyMode, empresas = [], parametros 
     indexar(porMes, mes, leg, k);
   }
 
+  // Filas del acumulado por concepto (RC, sin columna): por mes y legajo, con la
+  // clave de legajo del cliente y el mismo corte por empresa. Sólo las leen el
+  // 09 y el 11; los controles que suman por columna no las ven.
+  const rcPorMes = new Map();        // 'AAAA-MM' → Map(legajo → [{ pago, imput, concs }])
+  const conceptosRc = new Set();
+  for (const e of (acum.porConcepto || new Map()).values()) {
+    const leg = keyFn(e.legajo);
+    if (filtraEmpresa && !empresasSel.has(empresaEn(leg, e.pago))) continue;
+    const mes = e.pago.slice(0, 7);
+    if (!rcPorMes.has(mes)) rcPorMes.set(mes, new Map());
+    const m = rcPorMes.get(mes);
+    if (!m.has(leg)) m.set(leg, []);
+    m.get(leg).push({ pago: e.pago, imput: e.imput, concs: e.concs });
+    for (const c of e.concs.keys()) conceptosRc.add(c);
+  }
+
   // Con corte por empresa, el neto de TODA la base del mes y el anterior
   // (`netos_base`): el 01 busca ahí el mes anterior cobrado en otra empresa y el
   // 07 los pagos de quien cobró antes de que empezara su fila. Una fila con fecha
@@ -479,6 +495,13 @@ export function armarPaquete(tablas, { legajoKeyMode, empresas = [], parametros 
     entradas(leg, period) {
       return [...(porMes.get(period)?.get(leg) || [])].map(k => T.get(k));
     },
+
+    /** Las filas del acumulado por concepto (RC) de un legajo en un mes: [{ pago, imput, concs: Map(concepto → suma) }]. */
+    entradasRc(leg, period) { return rcPorMes.get(period)?.get(leg) || []; },
+    /** Legajos con alguna fila del acumulado por concepto (RC) en el mes. */
+    legajosRc(period) { return [...(rcPorMes.get(period)?.keys() || [])]; },
+    /** Conceptos que tienen alguna fila en el acumulado por concepto (RC). */
+    conceptosRc,
 
     /** Lo mismo, de lo que el corte por empresa dejó afuera. */
     entradasFuera(leg, period) {

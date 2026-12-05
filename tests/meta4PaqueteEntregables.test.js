@@ -385,6 +385,84 @@ const DESG_TABLAS = {
     && soloA.notas.some(n => n.includes('4 líneas de legajos de otra empresa')), soloA.notas);
 }
 
+// ── Correcciones de la auditoría (05/12/2026) ────────────────────────────────
+
+{
+  // 1. Filas del acumulado por concepto (RC): el portero las escribe con la
+  //    columna vacía y el número de concepto. El 2500 no tiene columna.
+  const rc = (legajo, pago, imput, concepto, valor) => ({ ...fila(legajo, pago, imput, '', valor), tabla: 'M4T_ACUMULADO_RC', id_concepto: String(concepto) });
+  const conc = [...CONCEPTOS, { ID_CONCEPTO: '2500', NOMBRE_LARGO: 'PREMIO POR CONCEPTO', N_ACUMULADO: '' }];
+  const acumulado = [
+    fila('1', '2026-11-28', '2026-11-01', 'IMP_SUELDO', 1000), rc('1', '2026-11-28', '2026-11-01', 2500, 90),
+    fila('2', '2026-11-28', '2026-11-01', 'IMP_SUELDO', 1000), rc('2', '2026-11-28', '2026-11-01', 2500, 100),
+    fila('3', '2026-11-28', '2026-11-01', 'IMP_SUELDO', 1000), rc('3', '2026-11-28', '2026-11-01', 1700, 1),
+    fila('4', '2026-11-28', '2026-11-01', 'IMP_SUELDO', 1000),
+    rc('5', '2026-11-28', '2026-11-01', 2500, 100),               // legajo que sólo tiene filas por concepto
+  ];
+  const tablasRc = {
+    conceptos: conc, rl_columnas: RL, acumulado_largo: acumulado,
+    formulas_vigentes: [{ ID_CONCEPTO: '2500', LONG_INFO: 'valor = #1500' }],
+    val_incidencia: [nov('1', '1500', '2026-11-01', '', '10.0000'), nov('3', '1700', '2026-11-01', '', '1.0000'), nov('4', '1500', '2026-11-01', '', '10.0000')],
+    val_fase_alta: [forz('1', '2500', '100.0000'), forz('2', '2500', '100.0000'), forz('5', '2500', '100.0000'), forz('4', '1500', '5.0000')],
+    fases_alta: ['1', '2', '3', '4', '5'].map(l => fase(l, '2020-01-01')),
+  };
+  const p = armarPaquete(tablasRc);
+  assert('RC: las filas por concepto se guardan aparte y los controles por columna no las ven',
+    p.entradasRc('1', '2026-11').length === 1 && p.entradasRc('1', '2026-11')[0].concs.get('2500') === 90 && p.conceptosRc.has('2500')
+    && p.entradas('1', '2026-11').every(t => [...t.cols.keys()].join() === 'IMP_SUELDO') && !p.liquidados('2026-11').includes('5') && p.ilegibles === 0,
+    { liquidados: p.liquidados('2026-11') });
+  const r9 = correr(runM4pNovedades, tablasRc);
+  assert('RC en el 09: la novedad liquidada en un concepto sin columna (guardado por número de concepto) sale liquidada',
+    delLegajo(r9, '1')[0]?.alerta === false && delLegajo(r9, '1')[0].liquidado === '2500: 90,00', delLegajo(r9, '1'));
+  assert('RC en el 09: una novedad que nadie usa pero se guarda por número de concepto es evaluable, y está liquidada',
+    delLegajo(r9, '3')[0]?.alerta === false && r9.conteos.noEvaluables === 0, delLegajo(r9, '3'));
+  assert('RC en el 09: sin fila por concepto sigue saliendo "cargada y no liquidada"', delLegajo(r9, '4')[0]?.alerta === true);
+  const r11 = correr(runM4pForzados, tablasRc);
+  const f = (l) => r11.filas.find(x => x.legajo === l && x.concepto.startsWith('2500 '));
+  assert('RC en el 11: el valor cargado en un concepto sin columna se compara contra la fila por concepto: distinto',
+    f('1')?.alerta === true && f('1').liquidado.includes('90,00'), f('1'));
+  assert('RC en el 11: e igual cuando coincide', f('2')?.alerta === false);
+  assert('RC en el 11: un legajo que sólo tiene filas por concepto tiene paga en el mes (como en el script)', f('5')?.alerta === false && !r11.conteos.detalle['legajo sin paga en el mes'], r11.conteos.detalle);
+  assert('11: la nota de "concepto sin columna (no comparable)" nombra el concepto',
+    r11.conteos.detalle['concepto sin columna en el acumulado (no comparable)'] === 1 && r11.notas.some(n => n.includes('no comparables: 1500 IMPORTE BONO (1)')), r11.notas);
+  const csv = (name, text) => ({ name, text: async () => text });
+  const carga = await leerCarga([csv('acumulado_largo.csv',
+    'legajo;fec_pago;fec_imputacion;tp_pago;tabla;columna;id_concepto;valor\n1;2026-11-28;2026-11-01;1;RL;IMP_SUELDO;1000;1000.0000\n1;2026-11-28;2026-11-01;1;M4T_ACUMULADO_RC;;2500;90.0000\n')]);
+  assert('RC: el lector del paquete guarda la fila sin columna por su número de concepto (antes la descartaba)',
+    carga.tablas.acumulado_largo.porConcepto.size === 1 && [...carga.tablas.acumulado_largo.porConcepto.values()][0].concs.get('2500') === 90
+    && carga.tablas.acumulado_largo.entradas.size === 1 && carga.tablas.acumulado_largo.length === 2);
+
+  // 2. 11: un valor cargado vacío o ilegible sale con el legajo, para revisar.
+  const vacio = correr(runM4pForzados, { ...FORZ_TABLAS, val_fase_alta: [forz('1', '1000', '1000.0000'), forz('4', '1000', ''), forz('6', '1000', '1.000,00')] });
+  const fv = vacio.filas.filter(x => x.obs.includes('vacío o ilegible'));
+  assert('11: el valor cargado vacío o ilegible es una fila con su legajo, cuenta como alerta y el control no queda verde',
+    fv.length === 2 && fv.map(x => x.legajo).join() === '4,6' && fv.every(x => x.alerta && x.cargado === null) && fv[1].obs.includes('"1.000,00"')
+    && vacio.conteos.alertas === 2 && vacio.conteos.evaluados === 3 && semaforoTierOf(summarizeM4pForzados(vacio)) !== 'ok', fv);
+
+  // 3. 09: lo que no entra queda contado en una nota; la fecha de inicio vacía o ilegible, a la vista.
+  const sinIni = correr(runM4pNovedades, { ...NOV_TABLAS, val_incidencia: [
+    nov('1', '1500', '2026-11-01', '', '100.0000'), nov('2', '1500', '', '', '100.0000'),
+    { ...nov('2', '1500', '', '', '100.0000'), FEC_INICIO: '01/11/2026' }, nov('5', '1500', '2026-09-01', '2026-10-31', '100.0000'), nov('5', '1500', '2026-11-01', '', '0.0000')] });
+  assert('09: una novedad con la fecha de inicio vacía o ilegible no se descarta callada: se cuenta en una nota',
+    sinIni.notas.some(n => n.startsWith('2 novedades de val_incidencia con la fecha de inicio vacía o ilegible'))
+    && sinIni.notas.some(n => n.includes('1 con vigencia fuera del mes, 1 con valor cero o vacío, 2 sin fecha de inicio')) && delLegajo(sinIni, '2').length === 0, sinIni.notas);
+
+  // 4. Tolerancias como el script: se compara la diferencia sin redondear cada lado.
+  const borde11 = (liquidado) => correr(runM4pForzados, { ...FORZ_TABLAS,
+    acumulado_largo: [fila('1', '2026-11-28', '2026-11-01', 'IMP_ADIC', liquidado)], val_fase_alta: [forz('1', '1800', '0.0700')] }).filas[0];
+  assert('11 borde: 0,07 cargado contra 0,06 liquidado es un centavo justo: igual (el float crudo daba distinto)', borde11('0.0600')?.alerta === false, borde11('0.0600'));
+  assert('11 borde: 0,07 contra 0,0599 pasa el centavo: distinto', borde11('0.0599')?.alerta === true);
+  const sinUsoBorde = correr(runM4pForzados, { ...FORZ_TABLAS,
+    acumulado_largo: [fila('1', '2026-11-28', '2026-11-01', 'IMP_SUELDO', 1000), fila('1', '2026-11-28', '2026-11-01', 'IMP_ADIC', '0.0040')], val_fase_alta: [forz('1', '1800', '50.0000')] });
+  assert('11 borde: un importe liquidado de 0,004 no es cero: el valor es distinto, no "sin uso"', sinUsoBorde.conteos.distintos === 1 && sinUsoBorde.conteos.sinUso === 0, sinUsoBorde.conteos);
+  const borde22 = (netoDesg, extraDebe = 0) => correr(runM4pDesglosada, { ...DESG_TABLAS, acumulado_largo: liq('1', '2026-11-28', 800),
+    contab_desg: [linea('1', '2026-11-28', '1000', 1000 + extraDebe, 0), linea('1', '2026-11-28', '9000', 0, netoDesg), linea('1', '2026-11-28', '6005', 0, 1000 - netoDesg)] });
+  assert('22 borde: neto con 0,01 de diferencia no se marca', borde22(800.01).conteos.alertas === 0);
+  assert('22 borde: neto con 0,014 de diferencia se marca (no se redondea cada lado antes de comparar)', borde22(800.014).conteos.alertas === 1, borde22(800.014).filas);
+  assert('22 borde: debe y haber con 1,00 de diferencia balancean', borde22(800, 1).conteos.sinBalancear === 0);
+  assert('22 borde: con 1,004 no balancean (no se redondea la diferencia a centavos)', borde22(800, 1.004).conteos.sinBalancear === 1);
+}
+
 // ── Planilla: columnas y escape ─────────────────────────────────────────────
 
 {

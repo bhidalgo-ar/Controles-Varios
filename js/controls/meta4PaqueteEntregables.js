@@ -28,9 +28,11 @@
 //     desglosada es un aviso. Falta el lector del asiento que se entrega al
 //     cliente: se dice siempre.
 //
-// En los tres, el importe de un concepto se busca por su columna del acumulado
-// (la del catálogo de conceptos del paquete): el acumulado se guarda sumado por
-// columna, y cada concepto graba en una sola.
+// El importe de un concepto se busca por su columna del acumulado (la del
+// catálogo de conceptos del paquete), porque el acumulado se guarda sumado por
+// columna. Los conceptos que no tienen columna y se guardan por número de
+// concepto (filas del acumulado por concepto, RC) se leen aparte, en el 09 y en
+// el 11, igual que el script.
 
 import { fechaPaquete, numPaquete } from '../parsers/meta4PaqueteParser.js';
 import { formatAmount as fmtNum } from '../utils/currency.js';
@@ -59,6 +61,14 @@ const centavos = (v) => {
   const s = v < 0 ? -1 : 1;
   return (s * Math.round(Number((Math.abs(v) * 100).toPrecision(12)))) / 100 || 0;
 };
+/**
+ * Un importe o una diferencia sin el residuo del float, con 6 decimales (la
+ * base guarda 4): es lo que se compara contra las tolerancias, para que dé lo
+ * mismo que el script, que compara en decimal exacto SIN redondear a centavos
+ * (0,07 contra 0,06 es una diferencia de un centavo justo, no de un centavo y
+ * un pelo). `centavos` queda sólo para mostrar.
+ */
+const exacto = (v) => Math.round(v * 1e6) / 1e6 || 0;
 const plural = (n, uno, muchos) => `${n} ${n === 1 ? uno : muchos}`;
 const porNumero = (a, b) => Number(a) - Number(b) || String(a).localeCompare(String(b));
 
@@ -72,15 +82,36 @@ const conNombre = (p, id) => `${id} ${p.nombreConcepto(id)}`.trim();
  */
 function pagasDelMes(p, leg, period) {
   const out = new Map();
-  for (const t of p.entradas(leg, period)) {
+  const paga = (t) => {
     const imput = t.imput || t.pago;
     const k = `${t.pago}|${imput}`;
-    if (!out.has(k)) out.set(k, { pago: t.pago, imput, retro: imput.slice(0, 7) < period, cols: new Map() });
-    const cols = out.get(k).cols;
+    if (!out.has(k)) out.set(k, { pago: t.pago, imput, retro: imput.slice(0, 7) < period, cols: new Map(), concs: new Map() });
+    return out.get(k);
+  };
+  for (const t of p.entradas(leg, period)) {
+    const cols = paga(t).cols;
     for (const [c, v] of t.cols) cols.set(c, (cols.get(c) || 0) + v);
+  }
+  // Lo guardado por número de concepto (sin columna) entra en la misma paga.
+  for (const t of p.entradasRc(leg, period)) {
+    const concs = paga(t).concs;
+    for (const [c, v] of t.concs) concs.set(c, (concs.get(c) || 0) + v);
   }
   return [...out.values()].sort((a, b) => `${a.pago}|${a.imput}`.localeCompare(`${b.pago}|${b.imput}`));
 }
+
+/** Importe de un concepto en una paga (por su columna y por número de concepto), o null si la paga no lo tiene. */
+function importeEnPaga(paga, col, idc) {
+  const porColumna = !!col && paga.cols.has(col), porConcepto = paga.concs.has(idc);
+  if (!porColumna && !porConcepto) return null;
+  return (porColumna ? paga.cols.get(col) : 0) + (porConcepto ? paga.concs.get(idc) : 0);
+}
+
+/** ¿El concepto se guarda en el acumulado? (tiene columna, o filas por número de concepto). */
+const seGuarda = (p, idc) => !!p.colConcepto(idc) || p.conceptosRc.has(idc);
+
+/** Legajos con alguna paga en el mes, por columna o por número de concepto. */
+const conPagaEnElMes = (p, period) => new Set([...p.liquidados(period), ...p.legajosRc(period)]);
 
 /**
  * Con corte por empresa: ¿el legajo es de otra empresa de la base al cierre del
@@ -170,16 +201,18 @@ export function mapeoNovedades(p) {
 export function calcularNovedades(p, period, notasBase = []) {
   const ini = `${period}-01`, fin = ultimoDia(period);
   const { mapa, sinNumero } = mapeoNovedades(p);
-  const liquidados = new Set(p.liquidados(period));
+  const liquidados = conPagaEnElMes(p, period);
 
   const nov = new Map();             // 'legajo|novedad' → { leg, idn, valor, ini, fin, filas }
   const sinPaga = new Map();         // legajo → Set(novedad)
-  const cont = { fueraDelMes: 0, enCero: 0, ilegibles: 0, otraEmpresa: 0 };
+  const cont = { fueraDelMes: 0, enCero: 0, ilegibles: 0, sinInicio: 0, otraEmpresa: 0 };
   for (const r of p.tablas.val_incidencia || []) {
     const i = fechaPaquete(r.FEC_INICIO), f = fechaPaquete(r.FEC_FIN);
     const idn = idNum(r.ID_CONCEPTO);
     if (!esNumero(idn)) { cont.ilegibles++; continue; }
-    if (!i || i > fin || (f && f < ini)) { cont.fueraDelMes++; continue; }
+    // Sin fecha de inicio (vacía o ilegible) no se sabe si es del mes: se cuenta y se dice.
+    if (!i) { cont.sinInicio++; continue; }
+    if (i > fin || (f && f < ini)) { cont.fueraDelMes++; continue; }
     const crudo = String(r.VALOR ?? '').trim();
     const val = crudo === '' ? 0 : numPaquete(crudo);      // sin valor cargado: no hay nada que liquidar
     if (val === null) { cont.ilegibles++; continue; }      // un valor que no se puede leer no es cero: se cuenta y se dice
@@ -207,7 +240,7 @@ export function calcularNovedades(p, period, notasBase = []) {
   const orden = [...nov.values()].sort((a, b) => String(a.leg).localeCompare(String(b.leg), 'es', { numeric: true }) || porNumero(a.idn, b.idn));
   for (const x of orden) {
     const usan = mapa.get(x.idn);
-    if (!usan?.size && !p.colConcepto(x.idn)) {
+    if (!usan?.size && !seGuarda(p, x.idn)) {
       // Ningún concepto la usa y ella no graba en el acumulado: no hay contra qué comparar.
       sinMapeo.set(x.idn, (sinMapeo.get(x.idn) || 0) + 1);
       continue;
@@ -216,9 +249,10 @@ export function calcularNovedades(p, period, notasBase = []) {
     evaluados.add(x.leg);
     const buscados = [...new Set([...(usan || []), x.idn])].sort(porNumero);
     const conImporte = [];
+    const pagasLeg = pagasDelMes(p, x.leg, period);
     for (const c of buscados) {
       const col = p.colConcepto(c);
-      const v = col ? p.suma(x.leg, period, [col]) : 0;
+      const v = exacto(pagasLeg.reduce((s, paga) => s + (importeEnPaga(paga, col, c) || 0), 0));
       if (Math.abs(v) > TOL_LIQUIDADO) conImporte.push(`${c}: ${fmtNum(centavos(v))}`);
     }
     const falta = conImporte.length === 0;
@@ -244,6 +278,9 @@ export function calcularNovedades(p, period, notasBase = []) {
     + `${sinLiquidar} sin liquidar; ${plural(sinPaga.size, 'legajo', 'legajos')} con novedad y sin paga.`);
   notas.push('La novedad se busca en los conceptos que la usan en su fórmula vigente (formulas_vigentes) y en ella misma, sumando todas las pagas del mes. '
     + `Novedades sin ningún concepto que las use ni columna propia (no evaluables): ${[...sinMapeo].sort((a, b) => porNumero(a[0], b[0])).map(([i, n]) => `${conNombre(p, i)} (${n})`).join(', ') || 'ninguna'}.`);
+  notas.push(`De val_incidencia no entraron: ${cont.fueraDelMes} con vigencia fuera del mes, ${cont.enCero} con valor cero o vacío, `
+    + `${cont.sinInicio} sin fecha de inicio (vacía o ilegible) y ${cont.ilegibles} con el concepto o el valor ilegible.`);
+  if (cont.sinInicio) notas.push(`${plural(cont.sinInicio, 'novedad', 'novedades')} de val_incidencia con la fecha de inicio vacía o ilegible no se ${cont.sinInicio === 1 ? 'pudo' : 'pudieron'} controlar: no se sabe si ${cont.sinInicio === 1 ? 'es' : 'son'} del mes.`);
   if (cont.ilegibles) notas.push(`${plural(cont.ilegibles, 'fila', 'filas')} de val_incidencia con el concepto o el valor ilegible quedaron afuera (no se toman como cero).`);
   if (sinNumero) notas.push(`${plural(sinNumero, 'fila', 'filas')} de formulas_vigentes sin número de concepto quedaron afuera del mapeo.`);
   if (cont.otraEmpresa) notas.push(`${plural(cont.otraEmpresa, 'novedad', 'novedades')} de legajos de otra empresa de la base quedaron afuera.`);
@@ -279,7 +316,7 @@ export function calcularForzados(p, period, notasBase = []) {
       if (!fase.has(leg) || f.alta > fase.get(leg)) fase.set(leg, f.alta);
     }
   }
-  const liquidados = new Set(p.liquidados(period));
+  const liquidados = conPagaEnElMes(p, period);
   const pagasDe = new Map();
   const pagas = (leg) => {
     if (!pagasDe.has(leg)) pagasDe.set(leg, pagasDelMes(p, leg, period).filter(x => !x.retro));
@@ -289,6 +326,8 @@ export function calcularForzados(p, period, notasBase = []) {
   const contar = (k) => { cont[k] = (cont[k] || 0) + 1; };
   const unidades = new Set();
   const sinUso = new Map();          // concepto → [{ leg, val }]
+  const noComparables = new Map();   // concepto que no se guarda en el acumulado → cuántos valores
+  const sinValor = new Set();        // legajos con un valor cargado vacío o ilegible
   const filas = [];
   for (const r of p.tablas.val_fase_alta || []) {
     const leg = p.keyFn(r.ID_EMPLEADO);
@@ -299,23 +338,36 @@ export function calcularForzados(p, period, notasBase = []) {
     if (!liquidados.has(leg)) { contar('legajo sin paga en el mes'); continue; }
     if (fase.has(leg) && fechaPaquete(r.FEC_ALTA_EMPLEADO) !== fase.get(leg)) { contar('fase de alta vieja'); continue; }
     const val = numPaquete(r.VALOR);
-    if (val === null) { contar('valor vacío o ilegible (no se toma como cero)'); continue; }
+    if (val === null) {
+      // No hay contra qué comparar y no se toma como cero: sale con el legajo, para revisar.
+      contar('valor vacío o ilegible (no se toma como cero)');
+      unidades.add(leg);
+      sinValor.add(leg);
+      const crudo = String(r.VALOR ?? '').trim();
+      filas.push({ legajo: leg, concepto: conNombre(p, idc), cargado: null, desde: i, liquidado: '', alerta: true, sugerencia: null,
+        obs: `Valor cargado vacío o ilegible en ${conNombre(p, idc)}${crudo ? ` ("${crudo}")` : ''}: no se pudo comparar contra lo liquidado.` });
+      continue;
+    }
     const col = p.colConcepto(idc);
-    if (!col) { contar('concepto sin columna en el acumulado (no comparable)'); continue; }
+    if (!seGuarda(p, idc)) {
+      contar('concepto sin columna en el acumulado (no comparable)');
+      noComparables.set(idc, (noComparables.get(idc) || 0) + 1);
+      continue;
+    }
     // Pagas del mes (sin retroactivos) en las que el valor está vigente.
     const enVigencia = pagas(leg).filter(x => x.imput >= i && (!f || x.imput <= f));
     if (!enVigencia.length) { contar('sin paga del mes dentro de la vigencia'); continue; }
     unidades.add(leg);
-    const porPaga = enVigencia.map(x => ({ pago: x.pago, v: x.cols.has(col) ? x.cols.get(col) : null }));
+    const porPaga = enVigencia.map(x => ({ pago: x.pago, v: importeEnPaga(x, col, idc) }));
     const detalle = porPaga.map(x => `paga ${x.pago}: ${x.v === null ? 'sin importe' : fmtNum(centavos(x.v))}`).join('; ');
     const base = { legajo: leg, concepto: conNombre(p, idc), cargado: centavos(val), desde: i, liquidado: detalle, sugerencia: null };
-    if (porPaga.some(x => x.v !== null && Math.abs(x.v - val) <= TOL_IGUAL)) {
+    if (porPaga.some(x => x.v !== null && Math.abs(exacto(x.v - val)) <= TOL_IGUAL)) {
       contar('igual');
       filas.push({ ...base, alerta: false, obs: '' });
       continue;
     }
-    if (porPaga.every(x => x.v === null || centavos(x.v) === 0)) {
-      if (centavos(val) === 0) { contar('igual'); filas.push({ ...base, alerta: false, obs: '' }); continue; }
+    if (porPaga.every(x => x.v === null || exacto(x.v) === 0)) {
+      if (exacto(val) === 0) { contar('igual'); filas.push({ ...base, alerta: false, obs: '' }); continue; }
       contar('cargado y no usado');
       if (!sinUso.has(idc)) sinUso.set(idc, []);
       sinUso.get(idc).push({ leg, val });
@@ -340,6 +392,11 @@ export function calcularForzados(p, period, notasBase = []) {
   notas.push(`${plural(iguales + distintos + noUsados, 'valor cargado comparable', 'valores cargados comparables')} en ${plural(unidades.size, 'legajo', 'legajos')}: `
     + `${iguales} iguales a lo liquidado, ${distintos} distintos, ${noUsados} sin uso en el mes.`);
   notas.push(`Tabla val_fase_alta. Comparación por paga (sin retroactivos), nunca contra la suma del mes. Conteo: ${Object.entries(cont).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k, n]) => `${k} ${n}`).join(', ') || 'ninguna fila'}.`);
+  if (noComparables.size) {
+    notas.push(`Conceptos con un valor cargado que no se guardan en el acumulado (ni en una columna ni por número de concepto), no comparables: `
+      + `${[...noComparables].sort((a, b) => porNumero(a[0], b[0])).map(([c, n]) => `${conNombre(p, c)} (${n})`).join(', ')}.`);
+  }
+  if (sinValor.size) notas.push(`${plural(sinValor.size, 'legajo', 'legajos')} con un valor cargado vacío o ilegible: ${sinValor.size === 1 ? 'sale' : 'salen'} para revisar, no se ${sinValor.size === 1 ? 'toma' : 'toman'} como cero.`);
   notas.push('[FALTA: qué es en Meta4 una novedad "manual" y cómo se marca una "permanente"; y la parte de fórmula forzada. Hoy se controla el valor cargado en la fase de alta]');
   const fueraDeLegajo = sinUso.size ? [`${plural(sinUso.size, 'concepto', 'conceptos')} con un valor cargado que no se usa en el mes`] : [];
   return {
@@ -350,7 +407,7 @@ export function calcularForzados(p, period, notasBase = []) {
       { label: 'Sin uso en el mes', value: noUsados, sub: `${plural(sinUso.size, 'concepto', 'conceptos')}; aviso: no cuenta como legajo para revisar` },
     ],
     conteos: { evaluados: unidades.size, alertas: new Set(filas.filter(x => x.alerta).map(x => x.legajo)).size,
-      iguales, distintos, sinUso: noUsados, conceptosSinUso: sinUso.size, detalle: cont },
+      iguales, distintos, sinUso: noUsados, conceptosSinUso: sinUso.size, sinValor: sinValor.size, detalle: cont },
   };
 }
 
@@ -408,7 +465,7 @@ export function calcularDesglosada(p, period, notasBase = []) {
   let sinBalancear = 0;
   for (const fp of pagos) {
     const { debe, haber } = porPago.get(fp);
-    if (Math.abs(centavos(debe - haber)) > TOL_BALANCE) {
+    if (Math.abs(exacto(debe - haber)) > TOL_BALANCE) {
       sinBalancear++;
       filas.push({ legajo: '', quien: `Paga del ${fp}`, pago: fp, netoDesglosada: null, netoLiquidado: null, diferencia: centavos(debe - haber),
         alerta: true, sugerencia: null, obs: `La desglosada de la paga no balancea: debe ${fmtNum(centavos(debe))}, haber ${fmtNum(centavos(haber))}.` });
@@ -451,7 +508,7 @@ export function calcularDesglosada(p, period, notasBase = []) {
   const evaluados = new Set();
   let sinConta = [];
   if (hayNeto) {
-    const claves = new Set([...[...netoBase].filter(([, v]) => centavos(v) !== 0).map(([k]) => k), ...netoConta.keys()]);
+    const claves = new Set([...[...netoBase].filter(([, v]) => exacto(v) !== 0).map(([k]) => k), ...netoConta.keys()]);
     const partes = (k) => { const i = k.lastIndexOf('|'); return [k.slice(0, i), k.slice(i + 1)]; };
     sinConta = [...new Set([...claves].map(k => partes(k)[1]).filter(fp => !porPago.has(fp)))].sort();
     for (const fp of sinConta) {
@@ -467,15 +524,17 @@ export function calcularDesglosada(p, period, notasBase = []) {
     for (const k of orden) {
       const [leg, fp] = partes(k);
       evaluados.add(leg);
+      // La diferencia se compara con los dos lados sin redondear (como el script); lo que se muestra va a centavos.
+      const difExacta = netoConta.has(k) ? exacto(netoConta.get(k) - (netoBase.get(k) || 0)) : null;
       const nb = centavos(netoBase.get(k) || 0);
       const nc = netoConta.has(k) ? centavos(netoConta.get(k)) : null;
       const especifico = neto(leg).especifico;
-      const fila = { legajo: leg, pago: fp, netoDesglosada: nc, netoLiquidado: nb, diferencia: nc === null ? null : centavos(nc - nb),
+      const fila = { legajo: leg, pago: fp, netoDesglosada: nc, netoLiquidado: nb, diferencia: difExacta === null ? null : centavos(difExacta),
         alerta: false, sugerencia: null, especifico, obs: '' };
       if (nc === null) {
         fila.alerta = true;
         fila.obs = 'Neto liquidado en la paga sin línea de neto en la desglosada.';
-      } else if (Math.abs(centavos(nc - nb)) > TOL_IGUAL) {
+      } else if (Math.abs(difExacta) > TOL_IGUAL) {
         fila.alerta = true;
         fila.obs = 'El neto de la desglosada no coincide con el neto liquidado en la paga.';
       }
