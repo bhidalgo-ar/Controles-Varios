@@ -451,7 +451,8 @@ en que se importó (`FEC_PROCESO`):
 | Meta4 tiene una presentación más nueva (sin saber cuándo se bajó el ZIP, o se bajó después) | "Meta4 tiene una presentación más nueva que el ZIP" | **sin comparar** |
 | La presentación importada es más vieja que la de la importación anterior (`siradig_anterior`) | "La importación retrocedió respecto de la anterior" | — |
 
-"Sin comparar" sale marcado, nunca como coincidencia: hay que conseguir la bajada que se usó.
+"Sin comparar" se muestra como hallazgo, nunca como coincidencia: hay que conseguir la bajada que se usó. No cuenta
+como legajo para revisar y deja el control en amarillo (Guille, 06/12/2026).
 
 **Los rubros.** Total del año de cada tipo de deducción de ARCA contra la suma de sus columnas en Meta4, con **un
 peso de tolerancia** (es una copia, no una medición con margen). La tabla está en `js/controls/siradigArca.js`:
@@ -494,8 +495,9 @@ Quien no tiene formulario de ningún lado no entra al control. "Activo" es no te
 período (`fases_alta`); sin esa tabla todos cuentan como activos.
 
 **Cuenta y semáforo.** La unidad es el legajo: evaluados son los que tienen formulario de algún lado. Marcados, los
-que tienen una diferencia, un caso de un solo lado o algo sin comparar. El color sale del porcentaje de legajos
-marcados, como en el resto de la app. El CUIL que Meta4 no conoce no tiene legajo que contar: se informa aparte y
+que tienen una diferencia o un caso de un solo lado. El color sale del porcentaje de legajos marcados, como en el
+resto de la app (Guille, 06/12/2026). Un legajo que sólo tiene algo sin comparar se muestra, no cuenta como marcado
+y deja el control en amarillo; en el 14 vale lo mismo. El CUIL que Meta4 no conoce no tiene legajo que contar: se informa aparte y
 pinta rojo por sí solo. Un archivo que no se pudo leer impide el verde.
 
 ### 13.3 El 14 — Cargas de familia
@@ -608,8 +610,8 @@ Lo que se muestra distinto, sin cambiar qué se marca:
 
 - El Control 1 del Control IG junta deducciones y cargas en una pantalla; acá las deducciones van en el 13 y las
   cargas en el 14.
-- El semáforo sale del porcentaje de legajos marcados, como en el resto de la app. En el Control IG "sin comparar"
-  es amarillo y cualquier diferencia es rojo.
+- El semáforo sale del porcentaje de legajos marcados, como en el resto de la app (decisión de Guille del
+  06/12/2026). "Sin comparar" es amarillo, como en el Control IG; ahí cualquier diferencia es rojo.
 - Para correr el Control IG sobre el paquete hubo que darle el documento del familiar, que el paquete no trae: se
   tomó del propio XML por la fecha de nacimiento.
 
@@ -658,20 +660,16 @@ Diferencias con el Control IG que quedan a propósito, y que cambian el resultad
   reconocer una liquidación final por el mes fiscal exige que la baja sea del mismo año. El Control IG mira sólo el
   mes de cada fecha.
 - **El color.** En la app sale del umbral del semáforo: una diferencia en cien legajos es amarillo. En el Control IG
-  cualquier diferencia es rojo (pregunta 3).
+  cualquier diferencia es rojo.
 
-Preguntas abiertas para Guille:
+Preguntas que eran abiertas, contestadas por Guille el 06/12/2026:
 
-1. **El hijo de 18 a 24 años (código 103).** Si el empleado lo declara y Meta4 no lo importa como carga, el control
-   lo marca "Carga no importada", igual que el Control IG. ¿Tiene que marcarlo, o no es una carga y no hay nada
-   que importar?
-2. **El documento del familiar.** El paquete no lo trae. ¿Se le pide al portero, o alcanza con la fecha de
-   nacimiento?
-3. **El color.** Son dos cosas. (a) Una sola diferencia entre muchos legajos hoy sale en amarillo, porque el color
-   depende del porcentaje de legajos marcados; en el Control IG cualquier diferencia es rojo. (b) Un legajo "sin
-   comparar" hoy cuenta como marcado y, si son muchos, deja el control en rojo; en el Control IG es amarillo. ¿Querés
-   que el 13 y el 14 pinten como el Control IG (rojo con cualquier diferencia, amarillo si sólo hay sin comparar) o
-   como el resto de la app?
+1. **El hijo de 18 a 24 años (código 103)** declarado y no importado: se marca "Carga no importada" ("es un
+   error"). No suma importe.
+2. **El documento del familiar:** por ahora alcanza con la fecha de nacimiento; no se le pide al portero. ARCA ya
+   limita la carga cuando el hijo cumple la edad o deja de ser declarable.
+3. **El color:** el de la app (umbral del semáforo). "Sin comparar" va en amarillo: se muestra como hallazgo, no
+   cuenta como legajo para revisar y deja el control sin verde.
 
 ---
 

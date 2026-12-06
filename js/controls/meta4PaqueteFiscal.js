@@ -909,13 +909,16 @@ function runM4pSiradigCalculo(_primaryRows, _tabRows, mapping) {
   notas.push(`${cuenta.coinciden} coinciden, ${cuenta.conDiferencia} con diferencia, ${cuenta.sinComparar} sin comparar, ${cuenta.unSoloLado} de un solo lado (ZIP o Meta4), ${cuenta.otroAgente} con otro agente de retención.`);
   if (!noDed) notas.push(`[FALTA: lista de lo que no se deduce en ${anio}] No se avisa qué rubros declarados no se deducen ese año.`);
   const conLegajo = personas.filter(P => P.legajo !== null);
-  const conAlerta = new Set(filas.filter(f => f.alerta && f.legajo !== '').map(f => f.legajo));
-  const conAviso = new Set(filas.filter(f => f.aviso && f.legajo !== '' && !conAlerta.has(f.legajo)).map(f => f.legajo));
+  // "Sin comparar" se muestra como hallazgo pero no cuenta como legajo para revisar: deja el control en amarillo (Guille, 06/12/2026).
+  const conAlerta = new Set(filas.filter(f => f.alerta && !f.sinComparar && f.legajo !== '').map(f => f.legajo));
+  const sinComp = new Set(filas.filter(f => f.sinComparar && f.legajo !== '' && !conAlerta.has(f.legajo)).map(f => f.legajo));
+  const conAviso = new Set(filas.filter(f => f.aviso && f.legajo !== '' && !conAlerta.has(f.legajo) && !sinComp.has(f.legajo)).map(f => f.legajo));
   return { ...base, filas, notas, cuenta, presentaciones: zip.porCuil.size,
     ...(fueraDeLegajo.length ? { fueraDeLegajo } : {}),
+    ...(sinComp.size ? { sinControlar: true } : {}),
     // Un CUIL que Meta4 no conoce es grave (D-036 del Control IG): no tiene legajo que contar, pero pinta rojo.
     ...(desconocidos ? { pisoRojo: true } : {}),
-    conteos: { evaluados: new Set(conLegajo.map(P => P.legajo)).size, alertas: conAlerta.size, avisos: conAviso.size } };
+    conteos: { evaluados: new Set(conLegajo.map(P => P.legajo)).size, alertas: conAlerta.size, avisos: conAviso.size, sinComparar: sinComp.size } };
 }
 
 // ── 14 Cargas de familia ─────────────────────────────────────────────────────
@@ -1026,13 +1029,14 @@ function runM4pCargasFamiliaCalculo(_primaryRows, _tabRows, mapping) {
     const fila = { legajo: l, familiares: esA ? cargasXml.length : null, enMeta4: famM4.length, mesTope: null, final: false,
       espC: null, compC: comp?.C ?? null, difC: null, espH: null, compH: comp?.H ?? null, difH: null,
       pago: k?.pago ?? null, presentacion: x ? textoPres(x) : null, alerta: false, sugerencia: null, obs: '' };
-    const hallazgos = [];
+    const hallazgos = [], sinComp = [];
     declarados += cargasXml.length;
 
     // (a) familiar por familiar
     if (P?.tipo === 'A') {
       const r = compararCargas(x, P.m.fam, P.pres.motivoSin);
-      hallazgos.push(...r.graves, ...r.sinComparar.map(s => `Sin comparar. ${s}`));
+      hallazgos.push(...r.graves);
+      sinComp.push(...r.sinComparar.map(s => `Sin comparar. ${s}`));
     } else if (P?.tipo === 'A_sin_importar' && cargasXml.length) {
       hallazgos.push(`${T_SIR.noImportado}: declaró ${plural(cargasXml.length, 'carga de familia', 'cargas de familia')} en el F.572 (${textoPres(x)}) y Meta4 no tiene nada importado`);
     } else if (P?.tipo === 'solo_meta4' && famM4.length) {
@@ -1082,11 +1086,14 @@ function runM4pCargasFamiliaCalculo(_primaryRows, _tabRows, mapping) {
         }
       }
     }
-    if (hallazgos.length) Object.assign(fila, { alerta: true, obs: `${hallazgos.join('. ')}.` });
+    if (hallazgos.length || sinComp.length) Object.assign(fila, { alerta: true, obs: `${[...hallazgos, ...sinComp].join('. ')}.` });
+    // Sólo "sin comparar": se muestra, pero no cuenta como legajo para revisar y deja el control en amarillo (Guille, 06/12/2026).
+    if (!hallazgos.length && sinComp.length) fila.sinComparar = true;
     filas.push(fila);
   }
 
-  const alertas = filas.filter(f => f.alerta).length;
+  const alertas = filas.filter(f => f.alerta && !f.sinComparar).length;
+  const sinCompN = filas.filter(f => f.sinComparar).length;
   if (!filas.length) {
     return { ...base, filas: [], notas, conteos: { evaluados: 0, alertas: 0 }, ...(fueraDeLegajo.length ? { fueraDeLegajo } : {}),
       sinDato: `nadie declaró cargas de familia en el F.572 de ${anio}, ni las tiene importadas ni computadas en el mes.` };
@@ -1106,8 +1113,8 @@ function runM4pCargasFamiliaCalculo(_primaryRows, _tabRows, mapping) {
   return { ...base, filas, notas, familiares: declarados, finales,
     ...(fueraDeLegajo.length ? { fueraDeLegajo } : {}),
     // Sin tabla del año, o sin poder calcular a nadie, el importe no se controló: no sale verde.
-    ...(sinImporte || !hayTabla ? { sinControlar: true } : {}),
-    conteos: { evaluados: filas.length, alertas } };
+    ...(sinImporte || !hayTabla || sinCompN ? { sinControlar: true } : {}),
+    conteos: { evaluados: filas.length, alertas, sinComparar: sinCompN } };
 }
 
 // ── 19 Parámetros con vigencia ───────────────────────────────────────────────
@@ -1507,13 +1514,15 @@ function summarizeM4pFiscal(results) {
   const fuera = textoFuera(results);
   const headline = evaluados === 0
     ? `${titulo}: nada para evaluar en el período.`
-    : `${titulo}: ${alertas} de ${plural(evaluados, u.uno, u.muchos)} para revisar.`;
+    : `${titulo}: ${alertas} de ${plural(evaluados, u.uno, u.muchos)} para revisar`
+      + (results.conteos.sinComparar ? ` y ${results.conteos.sinComparar} sin poder comparar.` : '.');
   return {
-    status: alertas || fuera ? 'warning' : 'success',
+    status: alertas || fuera || results.conteos.sinComparar ? 'warning' : 'success',
     headline: fuera ? `${headline} ${fuera}` : headline,
     insights: [
       ...(fuera ? [{ type: 'warning', label: fuera }] : []),
       ...insightsSinMirar,
+      ...(results.conteos.sinComparar ? [{ type: 'warning', label: `${plural(results.conteos.sinComparar, u.uno, u.muchos)} sin poder comparar: se muestran, no cuentan como para revisar y dejan el control en amarillo.` }] : []),
       ...(avisos ? [{ type: 'info', label: `${plural(avisos, u.uno, u.muchos)} con aviso, que no cuenta para el semáforo.` }] : []),
       ...notas,
     ],
@@ -1646,10 +1655,12 @@ function renderResumenTab(panel, results) {
   renderTiles(panel, tiles);
 
   const items = results.filas.filter(f => f.alerta || f.aviso).sort((x, y) => Number(!!y.alerta) - Number(!!x.alerta)).slice(0, 12).map(f => ({
-    sev: f.sugerencia === 'explicado' || (f.aviso && !f.alerta) ? 'lo' : 'hi',
+    sev: f.sugerencia === 'explicado' || (f.aviso && !f.alerta) || f.sinComparar ? 'lo' : 'hi',
     who: quien(results, f),
     what: f.obs || 'Para revisar',
-    why: f.aviso && !f.alerta ? 'Aviso: no cuenta para el semáforo' : SUGERENCIA[f.sugerencia] || 'Sin sugerencia del control',
+    why: f.aviso && !f.alerta ? 'Aviso: no cuenta para el semáforo'
+      : f.sinComparar ? 'Sin poder comparar: no cuenta como para revisar, deja el control en amarillo'
+      : SUGERENCIA[f.sugerencia] || 'Sin sugerencia del control',
   }));
   if (items.length) renderIssues(panel, { heading: 'Por dónde empezar', items });
 

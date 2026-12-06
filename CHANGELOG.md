@@ -7,6 +7,14 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(paquete-meta4): "sin comparar" del 13 y el 14 en amarillo — 2026-12-06
+
+- Respuestas de Guille a las tres preguntas del 13 y el 14. Un legajo que sólo tiene algo "sin comparar" (Meta4 tiene
+  otra presentación que el ZIP, o falta la tabla para comparar) se sigue mostrando como hallazgo, pero ya no cuenta
+  como legajo para revisar: deja el control en amarillo y no lo puede llevar a rojo. El color sigue saliendo del
+  umbral de la app. El hijo de 18 a 24 años declarado y no importado se sigue marcando (ahora con test), y el
+  familiar se sigue buscando por fecha de nacimiento.
+
 ### feat(paquete-meta4): el 13 y el 14 leen el F.572 de ARCA, con el criterio del Control IG — 2026-12-05
 
 - **Antes:** el 13 (SIRADIG: deducciones) buscaba cada importe declarado en las columnas de deducciones de la
