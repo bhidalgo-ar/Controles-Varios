@@ -379,11 +379,16 @@ const imp = (leg, importes = {}, { anio = '2026', proc = '2026-11-10', ult = '20
   assert('13: el CUIL del ZIP que no es de ningún legajo queda fuera de la cuenta de legajos',
     desconocido.length === 1 && desconocido[0].legajo === '' && desconocido[0].alerta && r.fueraDeLegajo.some(x => x.includes('CUIL que Meta4 no conoce')), [desconocido, r.fueraDeLegajo]);
   assert('13: la presentación de otro año no se compara y se dice', r.notas.some(n => n.includes('1 presentación del ZIP es de otro año')), r.notas);
-  assert('13: cuenta legajos: 18 con formulario de algún lado; 11 para revisar; 4 sólo con aviso',
-    r.conteos.evaluados === 18 && r.conteos.alertas === 11 && r.conteos.avisos === 4, r.conteos);
+  assert('13: cuenta legajos: 18 con formulario de algún lado; 9 para revisar; 2 sólo sin comparar (no cuentan); 4 sólo con aviso',
+    r.conteos.evaluados === 18 && r.conteos.alertas === 9 && r.conteos.sinComparar === 2 && r.conteos.avisos === 4, r.conteos);
+  assert('13: "sin comparar" se sigue mostrando como hallazgo y deja el control sin verde', r.sinControlar === true
+    && r.filas.filter(f => f.sinComparar).every(f => f.alerta && f.obs.startsWith('Sin comparar')), r.filas.filter(f => f.sinComparar));
   const s = summarizeM4pSiradig(r);
-  assert('13: resumen en legajos, y el CUIL desconocido pinta rojo por sí solo', s.unit === 'legajo' && s.unitsTotal === 18 && s.unitsWithDiff === 11 && s.semaforoFloor === 'error' && !!s.resumen
+  assert('13: resumen en legajos, y el CUIL desconocido pinta rojo por sí solo', s.unit === 'legajo' && s.unitsTotal === 18 && s.unitsWithDiff === 9 && s.semaforoFloor === 'error' && !!s.resumen
     && s.headline.includes('fuera de la cuenta de legajos'), s);
+  const sSinRojo = summarizeM4pSiradig({ ...r, pisoRojo: false, fueraDeLegajo: undefined, conteos: { evaluados: 18, alertas: 0, avisos: 0, sinComparar: 2 } });
+  assert('13: sólo "sin comparar" = amarillo, no rojo ni verde (Guille, 06/12/2026)',
+    sSinRojo.unitsWithDiff === 0 && sSinRojo.semaforoFloor === 'warn' && sSinRojo.insights.some(i => i.label.includes('sin poder comparar')), sSinRojo);
   assert('13: nada de lo que sale lleva el nombre del empleado', !JSON.stringify(r).includes('FALCIONI'));
   assert('13: con todo, listo', estadoConZip('m4p_siradig', tablas, [zipNov]).estado === 'listo', estadoConZip('m4p_siradig', tablas, [zipNov]));
 
@@ -458,7 +463,7 @@ const imp = (leg, importes = {}, { anio = '2026', proc = '2026-11-10', ult = '20
       ...ded('1', 4000000, 0, '2026-11-10'), ...ded('1', CONY_NOV, 0),
       ...ded('2', 0, medioDesdeJunio + 4829413.73),
       ...ded('3', 0, HIJO_NOV - 5000),
-      ...ded('4', 0, 0), ...ded('5', 0, 0),
+      ...ded('4', 0, HIJO_NOV), ...ded('5', 0, 0),
       ...ded('6', 0, 500),
       ...ded('7', 5669323.06, 0),
       ...ded('8', 0, HIJO_NOV), ...ded('9', 0, HIJO_NOV), ...ded('10', 0, HIJO_NOV),
@@ -474,6 +479,7 @@ const imp = (leg, importes = {}, { anio = '2026', proc = '2026-11-10', ult = '20
       famM4(1, 'C', 1, 12, 100),
       famM4(2, 'H', 6, 12, 50, nac('2015-03-02')), famM4(2, 'HI', 1, 12, 100, nac('2010-01-01')),
       famM4(3, 'H', 1, 12, 100),
+      famM4(4, 'H', 1, 12, 100, nac('2014-04-04')),   // el hijo de 18 a 24 (103) declarado no quedó importado
       famM4(7, 'C', 1, 12, 100),
       famM4(8, '3', 1, 12, 100),                    // quedó el número de ARCA en vez de la letra
       famM4(9, 'H', 1, 10, 100),                    // otros meses que en el XML
@@ -488,7 +494,7 @@ const imp = (leg, importes = {}, { anio = '2026', proc = '2026-11-10', ult = '20
     f572(1, { cargas: [{ par: 1 }] }),
     f572(2, { cargas: [{ par: 31, nac: '2010-01-01' }, { par: 3, desde: 6, hasta: 12, pct: 50, nac: '2015-03-02' }] }),
     f572(3, { cargas: [{ par: 3 }] }),
-    f572(4, { cargas: [{ par: 103 }] }),
+    f572(4, { cargas: [{ par: 3, nac: '2014-04-04' }, { par: 103, nac: '2005-05-05' }] }),
     f572(5, { cargas: [{ par: 77 }] }),
     f572(7, { cargas: [{ par: 51 }] }),
     f572(8, { cargas: [{ par: 3 }] }), f572(9, { cargas: [{ par: 3 }] }), f572(10, { cargas: [{ par: 30 }] }), f572(11, { cargas: [{ par: 3 }] }),
@@ -504,7 +510,9 @@ const imp = (leg, importes = {}, { anio = '2026', proc = '2026-11-10', ult = '20
   assert('14: hijo al 50 % desde junio más hijo incapacitado, emparejados por fecha de nacimiento aunque vengan en otro orden',
     cerca(f['2'].espH, medioDesdeJunio + 4829413.73) && !f['2'].alerta && f['2'].familiares === 2 && f['2'].enMeta4 === 2, f['2']);
   assert('14: lo computado distinto de lo que corresponde se marca, con la diferencia', f['3'].alerta && cerca(f['3'].difH, -5000) && f['3'].obs.includes('Deducción por hijos'), f['3']);
-  assert('14: el 103 (hijo de 18 a 24) no es carga: no suma importe', f['4'].espH === 0 && f['4'].espC === 0, f['4']);
+  assert('14: el 103 (hijo de 18 a 24) no es carga: no suma importe', cerca(f['4'].espH, HIJO_NOV) && f['4'].espC === 0 && cerca(f['4'].difH, 0), f['4']);
+  assert('14: el 103 declarado y no importado en Meta4 se marca como carga no importada (Guille, 06/12/2026: es un error)',
+    f['4'].alerta && !f['4'].sinComparar && f['4'].obs.includes('Carga no importada') && f['4'].obs.includes('parentesco 103'), f['4']);
   assert('14: parentesco desconocido: no se calcula el importe (no es cero) y se marca', f['5'].alerta && f['5'].espH === null && f['5'].obs.includes('parentesco desconocido (77)'), f['5']);
   assert('14: deducción computada y el empleado no está en el ZIP: se marca', f['6'].alerta && f['6'].familiares === null && f['6'].obs.includes('no está en ningún ZIP'), f['6']);
   assert('14: liquidación final (la baja cae en el mes fiscal): tabla anual; la unión convivencial es cónyuge', f['7'].final && f['7'].espC === 5669323.06 && !f['7'].alerta, f['7']);
@@ -519,7 +527,14 @@ const imp = (leg, importes = {}, { anio = '2026', proc = '2026-11-10', ult = '20
     f['14'].alerta && f['14'].obs.includes('No quedó importado') && f['14'].obs.includes('(en cero)'), f['14']);
   assert('14: nadie menciona la zona patagónica ni el 1,22', !JSON.stringify(r).toLowerCase().includes('patag') && !JSON.stringify(r).includes('1,22'));
   assert('14: cuenta legajos (14 con cargas de algún lado; 8 para revisar) y cargas declaradas aparte',
-    r.conteos.evaluados === 14 && r.conteos.alertas === 8 && r.familiares === 15, [r.conteos, r.familiares]);
+    r.conteos.evaluados === 14 && r.conteos.alertas === 8 && r.familiares === 16, [r.conteos, r.familiares]);
+  // Meta4 tiene una presentación más nueva que la del ZIP: las cargas no se comparan; se muestra y queda amarillo, sin contar como para revisar.
+  const viejo = correrConZip(runM4pCargasFamilia, { ...tablas, empleados: empleados([1]), acumulado_largo: ded('1', CONY_NOV, 0),
+    siradig_familiares: [famM4(1, 'C', 1, 12, 100, { FEC_ULT_PRES: '2026-11-20 00:00:00', FEC_PROCESO: '2026-11-21 00:00:00' })] }, [zip]);
+  const fv = viejo.filas.find(x => x.legajo === '1');
+  assert('14: sólo "sin comparar" se muestra pero no cuenta como para revisar y deja el control en amarillo (Guille, 06/12/2026)',
+    fv && fv.sinComparar && fv.alerta && fv.obs.includes('Sin comparar') && viejo.conteos.alertas === 0 && viejo.conteos.sinComparar === 1
+    && viejo.sinControlar === true && summarizeM4pCargasFamilia(viejo).semaforoFloor === 'warn', [viejo.conteos, fv]);
   const s = summarizeM4pCargasFamilia(r);
   assert('14: resumen en legajos; quien no se pudo calcular impide el verde', s.unit === 'legajo' && s.unitsTotal === 14 && s.unitsWithDiff === 8 && !!s.resumen, s);
   assert('14: con todo, listo', estadoConZip('m4p_cargas_familia', tablas, [zip]).estado === 'listo', estadoConZip('m4p_cargas_familia', tablas, [zip]));
