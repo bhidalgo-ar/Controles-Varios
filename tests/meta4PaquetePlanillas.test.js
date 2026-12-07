@@ -20,6 +20,7 @@ const {
 } = await import('./js/controls/meta4PaquetePlanillas.js');
 const { FORMATOS_PLANILLAS } = await import('./js/controls/meta4PlanillasFormatos.js');
 const { PARAM_DEFS } = await import('./js/controls/meta4Parametros.js');
+const { PAQUETE_TABLAS } = await import('./js/parsers/meta4PaqueteParser.js');
 
 let ok = 0, fail = 0;
 function assert(desc, val, detalle) {
@@ -89,18 +90,23 @@ const P = '2026-11';
   assert('columnas: legajo primero, observación y sugerencia al final, y lo que viene de un Excel ajeno se escapa',
     cols[0].key === 'legajo' && cols.at(-1).key === 'sugerencia' && cols.find(c => c.key === 'origen').cell({ origen: '<b>' }) === '&lt;b&gt;');
   const nombres = Object.keys(PARAMETROS_PLANILLAS);
-  assert('parámetros: los cinco criterios, con la forma de PARAM_DEFS',
-    nombres.length === 5 && nombres.every(k => { const d = PARAMETROS_PLANILLAS[k]; return 'default' in d && d.tipo && d.label && d.ayuda && d.controles.length && typeof d.aRevisar === 'boolean'; }));
-  // Respuestas de Guille del 05/12/2026: leer debajo del total quedó confirmado; el resto sigue a revisar.
-  assert('parámetros: el confirmado por Guille (leer debajo del total) ya no está "a revisar"; los otros cuatro sí',
-    PARAMETROS_PLANILLAS.planilla_leer_debajo_del_total.aRevisar === false && /Confirmado por Guille/.test(PARAMETROS_PLANILLAS.planilla_leer_debajo_del_total.ayuda)
-    && nombres.filter(k => k !== 'planilla_leer_debajo_del_total').every(k => PARAMETROS_PLANILLAS[k].aRevisar === true && /a revisar/.test(PARAMETROS_PLANILLAS[k].ayuda)));
+  assert('parámetros: los seis criterios, con la forma de PARAM_DEFS',
+    nombres.length === 6 && nombres.every(k => { const d = PARAMETROS_PLANILLAS[k]; return 'default' in d && d.tipo && d.label && d.ayuda && d.controles.length && typeof d.aRevisar === 'boolean'; }));
+  // Respuestas de Guille del 05/12/2026 (leer debajo del total) y del 07/12/2026 (vacaciones, fechas, ausencias
+  // sólo en el 12, lo que no es ausencia): quedaron confirmados. Sólo el valor general de las versiones sigue a revisar.
+  assert('parámetros: los confirmados por Guille ya no están "a revisar"; el valor general de las versiones sí',
+    nombres.filter(k => k !== 'planilla_versiones').every(k => PARAMETROS_PLANILLAS[k].aRevisar === false && /confirmado por Guille/i.test(PARAMETROS_PLANILLAS[k].ayuda))
+    && PARAMETROS_PLANILLAS.planilla_versiones.aRevisar === true && /a revisar/.test(PARAMETROS_PLANILLAS.planilla_versiones.ayuda));
+  assert('parámetros: los valores por defecto del 07/12/2026 (las vacaciones cuentan como ausencia, las fechas no se comparan, las ausencias sólo en el 12)',
+    PARAMETROS_PLANILLAS.planilla_ausencias_incluyen_vacaciones.default === true && PARAMETROS_PLANILLAS.planilla_comparar_fechas_ausencia.default === false
+    && PARAMETROS_PLANILLAS.planilla_ausencias_en_planilla_novedades.default === false && PARAMETROS_PLANILLAS.planilla_ausencias_en_planilla_novedades.tipo === 'bool'
+    && criterioValido('ausencias_en_planilla_novedades', true) && !criterioValido('ausencias_en_planilla_novedades', 'si'));
   assert('parámetros: ninguno pisa un parámetro que ya existe', nombres.every(k => !PARAM_DEFS[k] || PARAM_DEFS[k].criterio === PARAMETROS_PLANILLAS[k].criterio));
   assert('parámetros: el valor por defecto es el general del archivo de formatos',
     nombres.every(k => JSON.stringify(PARAMETROS_PLANILLAS[k].default) === JSON.stringify(FORMATOS_PLANILLAS.criterios_generales[PARAMETROS_PLANILLAS[k].criterio])));
   assert('parámetros: un valor con otra forma no vale', !criterioValido('versiones', 'la_primera') && !criterioValido('no_son_ausencia', ['1091']) && !criterioValido('leer_debajo_del_total', 'si')
     && criterioValido('versiones', 'la_ultima_reemplaza') && criterioValido('no_son_ausencia', [1091]));
-  assert('formatos: los cuatro clientes del script', clientesConFormato().join() === 'CAMPARI,COPETRO,FINADIET,PIANO');
+  assert('formatos: los cinco clientes del script', clientesConFormato().join() === 'CAMPARI,COPETRO,FINADIET,GSMA,PIANO');
   const crudo = JSON.stringify(FORMATOS_PLANILLAS);
   assert('formatos: no traen nada con forma de CUIL, CBU ni casilla de correo', !/\b\d{2}-?\d{8}-?\d\b/.test(crudo) && !/\d{22}/.test(crudo) && !/@[a-z]/i.test(crudo));
   assert('formatos: cada mapeo hecho a mano dice cómo se dedujo',
@@ -160,7 +166,15 @@ const largo = (nombre, novedades, fijo = LARGO_FIJO, extra) => libro(nombre, { N
   assert('largo: corre y devuelve la forma de los controles del paquete', !r.error && r.controlId === 'm4p_planilla_novedades' && r.period === P && Array.isArray(r.filas) && Array.isArray(r.notas) && Array.isArray(r.parametrosCliente) && Array.isArray(r.fichas), r.error);
   assert('largo: las notas de contexto que llegan se conservan', r.notas.includes('nota de contexto'));
   assert('largo: igual a lo cargado no es alerta', de(r, 1, 1500).length === 1 && !de(r, 1, 1500)[0].alerta && de(r, 1, 1500)[0].diferencia === 0);
-  assert('largo: dos filas del mismo legajo y concepto se suman antes de comparar (2 + 3 contra 5)', de(r, 1, 430)[0]?.planilla === 5 && !de(r, 1, 430)[0].alerta, de(r, 1, 430));
+  // Guille, 07/12/2026: las ausencias de la planilla se comparan sólo en el 12. El 10 no las cruza ni las cuenta como "cargado sin planilla".
+  assert('largo: el 10 no cruza las ausencias de la planilla (430): las cuenta aparte y lo dice en la nota y en el resumen',
+    de(r, 1, 430).length === 0 && r.conteos.ausenciasAparte === 2 && r.conteos.cargadosAparte === 1 && r.conteos.novedades === 6
+    && r.notas.some(n => /^2 ausencias de la planilla se controlan en el control de ausencias de la planilla, no acá: .*vacaciones incluidas.*confirmado por Guille el 07\/12\/2026.*1 novedad cargada de esos conceptos sin fila acá.*430 DIAS DE EXAMEN/.test(n))
+    && /; 2 ausencias de la planilla se controlan en el control de ausencias de la planilla\.$/.test(r.notas.find(n => /novedades de la planilla \(1 archivo\)/.test(n))), r.notas);
+  const rDos = calcularPlanilla10(p, P, { clientCode: 'FINADIET', params: { planilla_ausencias_en_planilla_novedades: true } }, [v1]);
+  assert('largo: con el parámetro en sí (lo cargó el analista) el 10 vuelve a cruzar las ausencias, y dos filas del mismo legajo y concepto se suman (2 + 3 contra 5)',
+    de(rDos, 1, 430)[0]?.planilla === 5 && !de(rDos, 1, 430)[0].alerta && rDos.conteos.ausenciasAparte === 0 && rDos.conteos.pares === 6
+    && rDos.notas.some(n => /una misma diferencia de ausencias sale en los dos/.test(n)) && rDos.parametrosCliente.some(x => x.nombre === 'planilla_ausencias_en_planilla_novedades' && x.valor === true), de(rDos, 1, 430));
   assert('largo: en la planilla y no cargado, de un legajo que ya era baja antes del mes: se controla igual y sale explicado como "no aplica"',
     de(r, 2, 1500)[0]?.alerta && /^En la planilla y no cargado: no aplica/.test(de(r, 2, 1500)[0].caso) && de(r, 2, 1500)[0].cargado === null && de(r, 2, 1500)[0].planilla === 50
     && de(r, 2, 1500)[0].sugerencia === 'explicado' && /No aplica a esta liquidación: el legajo es baja del 20\/10\/2026\./.test(de(r, 2, 1500)[0].obs), de(r, 2));
@@ -174,7 +188,7 @@ const largo = (nombre, novedades, fijo = LARGO_FIJO, extra) => libro(nombre, { N
   assert('largo: lo cargado con vigencia fuera del mes no cuenta', de(r, 9).length === 0);
   assert('largo: la unidad es el legajo (evaluados y alertas son legajos distintos)', r.conteos.evaluados === 7 && r.conteos.alertas === 4 && r.sinComparables === false, r.conteos);
   assert('largo: el resumen cuenta pares, iguales, no cargados, otro valor y cargados sin planilla',
-    r.conteos.pares === 6 && r.conteos.iguales === 3 && r.conteos.noCargados === 1 && r.conteos.otroValor === 1 && r.conteos.sinPlanilla === 1 && r.conteos.desconocidos === 1, r.conteos);
+    r.conteos.pares === 5 && r.conteos.iguales === 2 && r.conteos.noCargados === 1 && r.conteos.otroValor === 1 && r.conteos.sinPlanilla === 1 && r.conteos.desconocidos === 1, r.conteos);
   assert('largo: el mes de la planilla coincide con la corrida y lo dice la nota', r.notas.some(n => /mes de la planilla: noviembre de 2026/.test(n)) && r.conteos.avisosLectura === 0);
   assert('largo: la planilla de bajas que no se lee queda dicha', r.notas.some(n => /\[FALTA: la planilla de bajas/.test(n)));
   assert('largo: el criterio de versiones sale como específico del cliente y, confirmado por Guille, ya no está a revisar',
@@ -196,7 +210,7 @@ const largo = (nombre, novedades, fijo = LARGO_FIJO, extra) => libro(nombre, { N
   const rUlt = calcularPlanilla10(pV, P, { clientCode: 'FINADIET' }, [v1, v2]);
   assert('versiones, la última reemplaza (semilla de FINADIET): la V2 en 0 pisa a la V1 y deja de ser "no cargado"', de(rUlt, 2).length === 0 && rUlt.conteos.noCargados === 0, de(rUlt, 2));
   assert('versiones, la última reemplaza: la V2 corrige el valor y ya coincide', de(rUlt, 4, 1500)[0]?.planilla === 90 && !de(rUlt, 4, 1500)[0].alerta && /versión más nueva/.test(de(rUlt, 4, 1500)[0].origen));
-  assert('versiones, la última reemplaza: lo que sólo está en una de las dos se cuenta igual', !de(rUlt, 1, 1500)[0].alerta && !de(rUlt, 1, 3550)[0].alerta);
+  assert('versiones, la última reemplaza: lo que sólo está en una de las dos se cuenta igual', !de(rUlt, 1, 1500)[0].alerta && de(rUlt, 1, 3550).length === 0 && !de(calcularPlanilla12(pV, P, { clientCode: 'FINADIET' }, [v1, v2]), 1, 3550)[0].alerta);
   assert('versiones, la última reemplaza: la nota dice qué quedó reemplazado', rUlt.notas.some(n => /V2\.xlsx es más nueva que .*V1\.xlsx \(versión 2 en el nombre del archivo contra versión 1\).*2 novedades/.test(n)));
   const rSum = calcularPlanilla10(pV, P, { clientCode: 'FINADIET', params: { planilla_versiones: 'se_suman' } }, [v1, v2]);
   assert('versiones, se suman (lo cargó el analista y le gana a la semilla): 80 + 90 contra 90 es otro valor', de(rSum, 4, 1500)[0]?.planilla === 170 && de(rSum, 4, 1500)[0].alerta, de(rSum, 4));
@@ -221,11 +235,12 @@ const largo = (nombre, novedades, fijo = LARGO_FIJO, extra) => libro(nombre, { N
 
   // ── 12 cliente sobre el largo ──
   const r12 = calcularPlanilla12(p, P, { clientCode: 'FINADIET' }, [v1]);
-  assert('12 largo: mira sólo los conceptos que el formato marca como ausencia', r12.controlId === 'm4p_planilla_ausencias' && r12.filas.every(f => f.aviso || f.idc === 430) && de(r12, 1, 430).length === 1 && !de(r12, 1, 430)[0].alerta, r12.filas.map(f => f.idc));
+  assert('12 largo: mira sólo los conceptos que el formato marca como ausencia, y suma las dos filas del mismo legajo y concepto (2 + 3 contra 5)', r12.controlId === 'm4p_planilla_ausencias' && r12.filas.every(f => f.aviso || f.idc === 430) && de(r12, 1, 430).length === 1 && !de(r12, 1, 430)[0].alerta && de(r12, 1, 430)[0].planilla === 5, r12.filas.map(f => f.idc));
+  assert('12 largo: la nota dice que las ausencias se comparan sólo acá', r12.notas.some(n => /se comparan sólo acá: el control de la planilla de novedades ya no las cruza; confirmado por Guille el 07\/12\/2026/.test(n)), r12.notas);
   assert('12 largo: lo que no es ausencia (el bono) queda para el 10', de(r12, 2).length === 0 && de(r12, 4).length === 0 && r12.conteos.evaluados === 1 && r12.conteos.alertas === 0);
   // un plan ya leído sirve para los dos controles
   const plan = leerPlanillas([v1], 'FINADIET', P);
-  assert('un plan ya leído se puede pasar a los dos controles', calcularPlanilla10(p, P, { clientCode: 'FINADIET' }, plan).conteos.pares === 6 && calcularPlanilla12(p, P, { clientCode: 'FINADIET', plan }, null).conteos.pares === 1);
+  assert('un plan ya leído se puede pasar a los dos controles', calcularPlanilla10(p, P, { clientCode: 'FINADIET' }, plan).conteos.pares === 5 && calcularPlanilla12(p, P, { clientCode: 'FINADIET', plan }, null).conteos.pares === 1);
 }
 
 // ── Lo que frena: sin formato, sin planilla, encabezados corridos ────────────
@@ -234,7 +249,7 @@ const largo = (nombre, novedades, fijo = LARGO_FIJO, extra) => libro(nombre, { N
   const p = paquete({ val_incidencia: [inc(1, 1500, '100.0000')] });
   const v1 = largo('Plantilla Novedades Incidencia V1.xlsx', [[1, 1500, 100]]);
   const rSin = calcularPlanilla10(p, P, { clientCode: 'MARVAL' }, [v1]);
-  assert('cliente sin formato: el control NO corre y lo dice (no adivina)', /^No corrió: este cliente no tiene formato de planilla cargado \(MARVAL\)/.test(rSin.error) && /CAMPARI, COPETRO, FINADIET, PIANO/.test(rSin.error) && rSin.sinComparables === true, rSin.error);
+  assert('cliente sin formato: el control NO corre y lo dice (no adivina)', /^No corrió: este cliente no tiene formato de planilla cargado \(MARVAL\)/.test(rSin.error) && /CAMPARI, COPETRO, FINADIET, GSMA, PIANO/.test(rSin.error) && rSin.sinComparables === true, rSin.error);
   assert('sin código de cliente tampoco corre', /no tiene formato de planilla cargado/.test(calcularPlanilla12(p, P, [], [v1]).error));
   assert('el código del cliente se reconoce sin importar mayúsculas', !calcularPlanilla10(p, P, { clientCode: 'finadiet' }, [v1]).error);
   assert('sin planilla cargada no corre', /no se cargó la planilla de novedades del cliente/.test(calcularPlanilla10(p, P, { clientCode: 'FINADIET' }, []).error));
@@ -292,18 +307,22 @@ const ANCHO = (filas) => ({ 'Novedades Quincena': {
   ]));
   const p = paquete(tablas);
   const r = calcularPlanilla10(p, P, { clientCode: 'COPETRO' }, [q1, q2]);
-  assert('ancho: el código de cada columna sale de la fila de códigos de la planilla', !r.error && de(r, 1, 1010).length === 1 && de(r, 1, 1091).length === 1 && de(r, 1, 4400).length === 1, r.error);
+  assert('ancho: el código de cada columna sale de la fila de códigos de la planilla; la columna de ausencia (enfermedad) no se cruza en el 10', !r.error && de(r, 1, 1010).length === 1 && de(r, 1, 1091).length === 1 && de(r, 1, 4400).length === 0 && de(r, 2, 4400).length === 0 && r.conteos.ausenciasAparte === 2 && r.conteos.cargadosAparte === 2, r.error || r.conteos);
+  assert('no_son_ausencia: lo que sale del 12 sigue en el 10 (el franco compensatorio se compara acá) y la nota lo dice',
+    !de(r, 1, 1091)[0].alerta && de(r, 1, 1091)[0].planilla === 8
+    && r.notas.some(n => /Siguen acá, aunque la planilla los traiga entre las ausencias.*1091 FRANCO COMPENSATORIO \(1 novedad venía marcada como ausencia en las planillas leídas\).*4530 .*en las planillas leídas no venía marcado como ausencia/.test(n)), r.notas);
   assert('ancho: dos quincenas se suman (40 + 40 contra 80), que es el criterio general', de(r, 1, 1010)[0].planilla === 80 && !de(r, 1, 1010)[0].alerta && !r.parametrosCliente.some(x => x.nombre === 'planilla_versiones'));
   assert('ancho: el subtotal no se lee como empleado y la nota lo cuenta', r.notas.some(n => /1 subtotal o total salteado/.test(n)) && r.conteos.avisosLectura === 0);
-  assert('ancho: cargado con otro valor (8 de la planilla contra 4)', de(r, 2, 4400)[0]?.alerta && de(r, 2, 4400)[0].diferencia === -4);
   assert('ancho: lo cargado sin planilla en un concepto que la planilla cubre se marca; la celda en 0 no es una novedad', de(r, 3, 1010)[0]?.caso === 'Cargado sin estar en la planilla');
   assert('ancho: el origen dice archivo, hoja y celda, con su unidad', /40,00 horas en NOVEDADES JORNALIZ 1 Q Noviembre 2026\.xlsx, hoja "Novedades Quincena", celda D3/.test(de(r, 1, 1010)[0].origen), de(r, 1, 1010)[0].origen);
 
   // no_son_ausencia (semilla del formato de COPETRO): 1091 sale del 12 y sigue en el 10
   const r12 = calcularPlanilla12(p, P, { clientCode: 'COPETRO' }, [q1, q2]);
   assert('no_son_ausencia: el franco compensatorio no se mira en el 12 aunque esté en una columna de ausencia', de(r12, 1, 1091).length === 0 && de(r12, 1, 4400).length === 1 && de(r12, 2, 4400)[0].alerta, r12.filas.map(f => f.idc));
-  assert('no_son_ausencia: la nota dice cuáles son y cuántas novedades traían, y sale como específico del cliente a revisar',
-    r12.notas.some(n => /No se cuentan como ausencia.*1091 FRANCO COMPENSATORIO \(1 novedad/.test(n)) && r12.parametrosCliente.some(x => x.nombre === 'planilla_no_son_ausencia' && x.valor.join() === '1091,4530' && x.aRevisar));
+  assert('12 ancho: cargado con otro valor (8 de la planilla contra 4)', de(r12, 2, 4400)[0].diferencia === -4);
+  assert('no_son_ausencia: la nota dice cuáles son y cuántas novedades traían, y sale como específico del cliente, confirmado por Guille el 07/12/2026 (ya no a revisar)',
+    r12.notas.some(n => /No se cuentan como ausencia.*1091 FRANCO COMPENSATORIO \(1 novedad/.test(n))
+    && r12.parametrosCliente.some(x => x.nombre === 'planilla_no_son_ausencia' && x.valor.join() === '1091,4530' && x.aRevisar === false && /confirmado por Guille el 07\/12\/2026/.test(x.origen)), r12.parametrosCliente);
   assert('12 ancho: lo que no es ausencia (horas normales) no entra', r12.filas.every(f => f.aviso || f.idc === 4400));
   const r12b = calcularPlanilla12(p, P, { clientCode: 'COPETRO', params: { planilla_no_son_ausencia: [] } }, [q1, q2]);
   assert('no_son_ausencia vacío (lo cargó el analista): el franco vuelve a contarse como ausencia', de(r12b, 1, 1091).length === 1 && !r12b.parametrosCliente.some(x => x.nombre === 'planilla_no_son_ausencia'));
@@ -350,14 +369,13 @@ const ANCHO = (filas) => ({ 'Novedades Quincena': {
   assert('SI/NO/X: el SI con el concepto cargado coincide ("hay carga"), sin comparar valor', !r.error && de(r, 1, 311)[0] && !de(r, 1, 311)[0].alerta && de(r, 1, 311)[0].planilla === null, r.error);
   assert('SI/NO/X: el SI sin nada cargado es "no cargado"', de(r, 2, 311)[0]?.caso === 'En la planilla y no cargado' && /SI en Novedades Efectivos\.xlsx, hoja "NOVIEMBRE", celda I4/.test(de(r, 2, 311)[0].origen));
   assert('SI/NO/X: NO y X no son novedad (y lo cargado en 0 sin planilla no se marca)', de(r, 3, 311).length === 0 && de(r, 4).length === 0);
-  assert('varias hojas: la hoja opcional de vacaciones, que no trae código, usa el mapeo del formato', de(r, 7, 3550)[0] && !de(r, 7, 3550)[0].alerta && de(r, 7, 3550)[0].planilla === 5);
   assert('debajo del total (se leen, criterio general): la fila se controla, el hallazgo dice que está debajo del total y, como el legajo ya era baja, que no aplica',
     /^En la planilla y no cargado: no aplica/.test(de(r, 5, 1500)[0]?.caso) && de(r, 5, 1500)[0].alerta && de(r, 5, 1500)[0].sugerencia === 'explicado'
     && /fila debajo del total de la planilla/.test(de(r, 5, 1500)[0].obs) && /No aplica a esta liquidación: el legajo es baja del 30\/09\/2026/.test(de(r, 5, 1500)[0].obs), de(r, 5));
   assert('debajo del total: un legajo activo arriba del total, sin cargar, sigue para revisar (la regla es por la baja, no por la fila)',
     de(r, 2, 311)[0].sugerencia === null && !/No aplica/.test(de(r, 2, 311)[0].obs));
   assert('debajo del total: la nota de la hoja dice cuántas filas y cuáles', r.notas.some(n => /1 fila con novedades debajo del total de la planilla, que se leen igual \(filas 8\)/.test(n)));
-  assert('el total sin rótulo no se lee como empleado', r.conteos.novedades === 7 && r.conteos.avisosLectura === 0, r.conteos);
+  assert('el total sin rótulo no se lee como empleado (5 novedades acá y 2 ausencias aparte: la enfermedad y las vacaciones)', r.conteos.novedades === 5 && r.conteos.ausenciasAparte === 2 && r.conteos.avisosLectura === 0, r.conteos);
   assert('texto libre: lo cargado que no está en las columnas pero el libro nombra (legajo y código en una fila) sale explicado, con hoja y fila',
     de(r, 8, 1500)[0]?.sugerencia === 'explicado' && de(r, 8, 1500)[0].alerta && /Notas!2/.test(de(r, 8, 1500)[0].obs) && /con el mismo importe que lo cargado/.test(de(r, 8, 1500)[0].obs), de(r, 8));
   assert('texto libre: se cuenta aparte de los "cargados sin planilla"', r.conteos.textoLibre === 1 && r.conteos.sinPlanilla === 0);
@@ -382,12 +400,22 @@ const ANCHO = (filas) => ({ 'Novedades Quincena': {
 
   // ── 12: vacaciones ──
   const r12 = calcularPlanilla12(p, P, { clientCode: 'CAMPARI' }, [efectivos]);
-  assert('vacaciones (no cuentan, criterio general): el 12 no las mira y lo dice; el 10 las sigue comparando',
-    de(r12, 7).length === 0 && r12.notas.some(n => /Las vacaciones no se miran acá: 3550 UNIDADES VACACIONES PARA PAGO \(1 novedad/.test(n)) && r12.conteos.vacaciones === 1 && de(r, 7, 3550).length === 1);
-  assert('12 varias hojas: mira sólo las columnas de ausencia (enfermedad), no el bono ni la asistencia', de(r12, 1, 4400).length === 1 && r12.filas.every(f => f.aviso || f.idc === 4400));
-  const r12v = calcularPlanilla12(p, P, { clientCode: 'CAMPARI', params: { planilla_ausencias_incluyen_vacaciones: true } }, [efectivos]);
-  assert('vacaciones (cuentan, lo cargó el analista): el 12 también las mira y sale como específico del cliente',
-    de(r12v, 7, 3550).length === 1 && r12v.parametrosCliente.some(x => x.nombre === 'planilla_ausencias_incluyen_vacaciones' && x.valor === true));
+  // Guille, 07/12/2026: las vacaciones de la planilla quedan en el control de ausencias.
+  assert('vacaciones (cuentan, criterio general): el 12 las mira como una ausencia más y lo dice; el 10 no las cruza',
+    de(r12, 7, 3550).length === 1 && !de(r12, 7, 3550)[0].alerta && de(r12, 7, 3550)[0].planilla === 5 && r12.conteos.vacaciones === 0 && de(r, 7).length === 0
+    && r12.notas.some(n => /Las vacaciones que informa la planilla se cuentan acá como una ausencia más \(confirmado por Guille el 07\/12\/2026.*3550 UNIDADES VACACIONES PARA PAGO \(1 novedad en las planillas leídas\)/.test(n))
+    && !r12.parametrosCliente.some(x => x.nombre === 'planilla_ausencias_incluyen_vacaciones'), r12.notas);
+  assert('varias hojas: la hoja opcional de vacaciones, que no trae código, usa el mapeo del formato', /hoja "Vacaciones", celda D4/.test(de(r12, 7, 3550)[0].origen), de(r12, 7, 3550)[0].origen);
+  assert('12 varias hojas: mira sólo las columnas de ausencia (enfermedad y vacaciones), no el bono ni la asistencia', de(r12, 1, 4400).length === 1 && r12.filas.every(f => f.aviso || f.idc === 4400 || f.idc === 3550));
+  const sinVac = { clientCode: 'CAMPARI', params: { planilla_ausencias_incluyen_vacaciones: false } };
+  const r12v = calcularPlanilla12(p, P, sinVac, [efectivos]);
+  assert('vacaciones (no cuentan, lo cargó el analista): el 12 no las mira, lo dice y sale como específico del cliente',
+    de(r12v, 7).length === 0 && r12v.conteos.vacaciones === 1 && r12v.notas.some(n => /Las vacaciones no se miran acá \(.*\): 3550 UNIDADES VACACIONES PARA PAGO \(1 novedad/.test(n))
+    && r12v.parametrosCliente.some(x => x.nombre === 'planilla_ausencias_incluyen_vacaciones' && x.valor === false), r12v.notas);
+  const r10v = calcularPlanilla10(p, P, sinVac, [efectivos]);
+  assert('vacaciones (no cuentan, lo cargó el analista): entonces las compara el 10, y su nota dice por qué siguen ahí',
+    de(r10v, 7, 3550).length === 1 && !de(r10v, 7, 3550)[0].alerta && r10v.conteos.ausenciasAparte === 1
+    && r10v.notas.some(n => /Las vacaciones siguen acá.*3550 UNIDADES VACACIONES PARA PAGO/.test(n)) && r10v.notas.some(n => /lo que el formato marca como ausencia se compara sólo ahí/.test(n)), r10v.notas);
 }
 
 // ── Sin códigos, con equivalencia de legajo y cuentas: PIANO ─────────────────
@@ -410,7 +438,7 @@ const ANCHO = (filas) => ({ 'Novedades Quincena': {
   const base = archivo({ NOVEDADES: novedades(), SALARIOS: salarios, VACACIONES: vacaciones() });
   const p = paquete(tablas);
   const r = calcularPlanilla10(p, P, { clientCode: 'PIANO' }, [base]);
-  assert('sin códigos: el número de empleado del cliente se pasa a legajo con la tabla de la misma planilla', !r.error && de(r, 1).length === 3 && r.notas.some(n => /legajo de Meta4 tomado de la hoja "SALARIOS" \(2 equivalencias\)/.test(n)), r.error || r.filas);
+  assert('sin códigos: el número de empleado del cliente se pasa a legajo con la tabla de la misma planilla', !r.error && de(r, 1).length === 2 && de(r, 1, 3550).length === 0 && r.conteos.ausenciasAparte === 1 && r.notas.some(n => /legajo de Meta4 tomado de la hoja "SALARIOS" \(2 equivalencias\)/.test(n)), r.error || r.filas);
   assert('cuentas: el bono se compara por 13/12 (1200 → 1300) y coincide', de(r, 1, 3119)[0].planilla === 1300 && !de(r, 1, 3119)[0].alerta && /1\.200,00 por 13\/12 = 1\.300,00/.test(de(r, 1, 3119)[0].origen), de(r, 1, 3119)[0]);
   assert('cuentas: las horas de feriado se comparan divididas por 8 (16 → 2)', de(r, 1, 4450)[0].planilla === 2 && !de(r, 1, 4450)[0].alerta);
   assert('cuentas: un bono cargado sin el SAC arriba sale como diferencia (600 × 13/12 = 650 contra 600)', de(r, 2, 3119)[0].alerta && de(r, 2, 3119)[0].planilla === 650 && de(r, 2, 3119)[0].diferencia === -50);
@@ -425,7 +453,15 @@ const ANCHO = (filas) => ({ 'Novedades Quincena': {
   const sinEq = archivo({ NOVEDADES: novedades({ A4: 5003, B4: 'ERVITI WALTER', H4: 100, S2: 900 }), SALARIOS: salarios });
   const rEq = calcularPlanilla10(p, P, { clientCode: 'PIANO' }, [sinEq]);
   assert('sin códigos: un empleado con novedades y sin legajo en la equivalencia sale como aviso con [FALTA]', rEq.filas.some(f => f.aviso && /1 número de empleado del cliente con novedades y sin legajo de Meta4.*5003 en la fila 4.*\[FALTA/.test(f.obs)));
-  assert('sin códigos: la columna con datos que nadie pudo mapear (Extra Salary) sale como aviso', rEq.filas.some(f => f.aviso && /la columna S \("Extra Salary"\) tiene 1 celda con dato/.test(f.obs)));
+  // Guille, 06/12/2026: Extra Salary es informativa. No sale como aviso ni como "columna sin concepto"; la nota del 10 la cuenta.
+  assert('informativa con nota (Extra Salary): no sale como aviso ni como columna sin concepto, y la nota dice cuántos legajos traen dato y por qué no se compara',
+    !rEq.filas.some(f => f.aviso && /Extra Salary/.test(f.obs)) && !rEq.notas.some(n => /Columnas de la planilla sin concepto.*Extra Salary/.test(n)) && rEq.conteos.avisosLectura === 1
+    && rEq.notas.some(n => /Columnas informativas con dato.*Novedades Piano November 2026\.xlsx, hoja "NOVEDADES", columna S: Extra Salary: 1 legajo, retroactivo de octubre del aumento de sueldo, no se compara/.test(n)), rEq.notas);
+  assert('informativa con nota: sin ningún dato en la columna, la nota no la nombra', !r.notas.some(n => /Columnas informativas con dato/.test(n)));
+  const dosExtra = calcularPlanilla10(p, P, { clientCode: 'PIANO' }, [archivo({ NOVEDADES: novedades({ S2: 900, S3: 400 }), SALARIOS: salarios })]);
+  assert('informativa con nota: cuenta legajos, no celdas', dosExtra.notas.some(n => /columna S: Extra Salary: 2 legajos, /.test(n)) && dosExtra.conteos.avisosLectura === 0);
+  assert('informativa con nota: si el título de la columna cambió, la planilla no se lee (no se da por informativa a ciegas)',
+    /la columna S de la hoja "NOVEDADES" tenía que ser "\^extra salary\$" \(columna informativa\) y dice "Premio"/.test(calcularPlanilla10(p, P, { clientCode: 'PIANO' }, [archivo({ NOVEDADES: novedades({ S1: 'Premio' }), SALARIOS: salarios })]).error));
   const sinHoja = archivo({ NOVEDADES: novedades() });
   assert('sin códigos: sin la hoja de la equivalencia la planilla no se lee', /no se encuentra la hoja de la equivalencia de legajos/.test(calcularPlanilla10(p, P, { clientCode: 'PIANO' }, [sinHoja]).error));
 
@@ -435,7 +471,9 @@ const ANCHO = (filas) => ({ 'Novedades Quincena': {
   assert('fechas (no se comparan, semilla de PIANO): se compara la cantidad y las fechas van a la nota como dato',
     de(rDato, 1, 3550).length === 1 && !de(rDato, 1, 3550)[0].alerta && rDato.conteos.conFechas === 1 && rDato.conteos.fechasMal === 0
     && rDato.notas.some(n => /Las fechas no se comparan contra Meta4.*del 2026-11-09 al 2026-11-13 \(5,00 días\)/.test(n))
-    && rDato.parametrosCliente.some(x => x.nombre === 'planilla_comparar_fechas_ausencia' && x.valor === false && x.aRevisar), rDato.notas);
+    && !rDato.parametrosCliente.some(x => x.nombre === 'planilla_comparar_fechas_ausencia'), rDato.notas);
+  assert('fechas: no compararlas es el valor general desde el 07/12/2026, confirmado por Guille, y la nota lo dice',
+    rDato.notas.some(n => /Las fechas no se comparan contra Meta4 \(confirmado por Guille el 07\/12\/2026: lo importante es la cantidad\)/.test(n)));
   const rCmp = con({ planilla_comparar_fechas_ausencia: true });
   assert('fechas (se comparan): contra una carga de un solo día no se pueden confirmar, y el hallazgo lo explica',
     rCmp.filas.some(f => f.legajo === '1' && f.caso === 'Fechas de la ausencia sin confirmar' && /un solo día: es la fecha de la novedad, no el período/.test(f.obs) && /no tiene filas del legajo en el mes/.test(f.obs)) && rCmp.conteos.fechasMal === 1);
@@ -445,7 +483,9 @@ const ANCHO = (filas) => ({ 'Novedades Quincena': {
   const otraCant = archivo({ NOVEDADES: novedades(), SALARIOS: salarios, VACACIONES: { ...vacaciones(), C2: 4 } });
   const rCant = calcularPlanilla12(p, P, { clientCode: 'PIANO', params: { planilla_ausencias_incluyen_vacaciones: true } }, [otraCant]);
   assert('fechas: si la hoja de fechas dice otra cantidad que la hoja principal, sale como hallazgo', rCant.filas.some(f => f.legajo === '1' && f.caso === 'Cantidad distinta entre dos hojas de la planilla' && f.diferencia === 1));
-  const rSinVac = calcularPlanilla12(p, P, { clientCode: 'PIANO' }, [base]);
+  const rDefecto = calcularPlanilla12(p, P, { clientCode: 'PIANO' }, [base]);
+  assert('12 sin parámetros cargados: las vacaciones entran por defecto y las fechas no se comparan', !rDefecto.sinComparables && de(rDefecto, 1, 3550).length === 1 && !de(rDefecto, 1, 3550)[0].alerta && rDefecto.conteos.conFechas === 1 && rDefecto.conteos.fechasMal === 0 && rDefecto.parametrosCliente.length === 0, rDefecto.parametrosCliente);
+  const rSinVac = calcularPlanilla12(p, P, { clientCode: 'PIANO', params: { planilla_ausencias_incluyen_vacaciones: false } }, [base]);
   assert('12 sin ninguna ausencia comparable: lo marca (sinComparables) y explica por qué', rSinVac.sinComparables === true && rSinVac.conteos.evaluados === 0 && /Ninguna ausencia de la planilla se pudo comparar/.test(rSinVac.notas[0]));
 }
 
@@ -484,17 +524,17 @@ const ANCHO = (filas) => ({ 'Novedades Quincena': {
     fase(8, '2026-09-30'),                           // baja anterior con todo igual a lo cargado
   ];
   const tablas = {
-    val_incidencia: [inc(5, 1500, '90.0000'), inc(8, 1500, '10.0000'), inc(8, 430, '0.0000')],
+    val_incidencia: [inc(5, 1500, '90.0000'), inc(8, 1500, '10.0000'), inc(8, 311, '0.0000')],
     fases_alta: fasesBase,
   };
   const v1 = largo('Plantilla Novedades Incidencia V1.xlsx', [
-    [1, 1500, 10], [2, 1500, 20], [2, 430, 1], [3, 1500, 30], [4, 1500, 40], [5, 1500, 50], [6, 1500, 60], [7, 1500, 70], [8, 1500, 10],
+    [1, 1500, 10], [2, 1500, 20], [2, 311, 1], [3, 1500, 30], [4, 1500, 40], [5, 1500, 50], [6, 1500, 60], [7, 1500, 70], [8, 1500, 10],
   ]);
   const r = calcularPlanilla10(paquete(tablas), P, { clientCode: 'FINADIET' }, [v1]);
   const noAplica = (leg, idc = 1500) => { const f = de(r, leg, idc)[0]; return !!f && f.sugerencia === 'explicado' && /No aplica a esta liquidación/.test(f.obs); };
   assert('baja: legajo activo, sin cargar → sigue para revisar', !r.error && de(r, 1, 1500)[0].caso === 'En la planilla y no cargado' && de(r, 1, 1500)[0].sugerencia === null && !noAplica(1), r.error);
   assert('baja: baja el día anterior al inicio del período → no aplica, explicado, con la fecha en día/mes/año',
-    noAplica(2) && noAplica(2, 430) && /el legajo es baja del 31\/10\/2026\./.test(de(r, 2, 1500)[0].obs) && de(r, 2, 1500)[0].alerta === true);
+    noAplica(2) && noAplica(2, 311) && /el legajo es baja del 31\/10\/2026\./.test(de(r, 2, 1500)[0].obs) && de(r, 2, 1500)[0].alerta === true);
   assert('baja: la baja del primer día del mes es del mes → sigue para revisar', de(r, 3, 1500)[0].sugerencia === null && !noAplica(3) && de(r, 3, 1500)[0].caso === 'En la planilla y no cargado');
   assert('baja: la baja dentro del mes → sigue para revisar', de(r, 4, 1500)[0].sugerencia === null && !noAplica(4));
   assert('baja: baja anterior con algo cargado con otro valor → sigue para revisar y el texto dice la baja',
@@ -522,7 +562,7 @@ const ANCHO = (filas) => ({ 'Novedades Quincena': {
   assert('baja: una fecha de baja que no se puede leer no se toma como baja', de(rIleg, 2, 1500)[0].sugerencia === null);
 
   // La misma regla en el control de ausencias (430 es ausencia en el formato).
-  const r12 = calcularPlanilla12(paquete(tablas), P, { clientCode: 'FINADIET' }, [v1]);
+  const r12 = calcularPlanilla12(paquete(tablas), P, { clientCode: 'FINADIET' }, [largo('Plantilla Novedades Incidencia V1.xlsx', [[2, 430, 1]])]);
   assert('baja, ausencias: la ausencia sin cargar de un legajo que ya era baja también sale como "no aplica"',
     !r12.error && de(r12, 2, 430)[0]?.sugerencia === 'explicado' && /No aplica a esta liquidación: el legajo es baja del 31\/10\/2026/.test(de(r12, 2, 430)[0].obs)
     && r12.conteos.noCargadosBaja === 1 && r12.notas.some(n => /1 no cargadas \(1 de legajos que ya eran baja/.test(n)) && r12.notas.some(n => /Legajos con baja en Meta4 antes del inicio del período/.test(n)), r12.notas);
@@ -633,8 +673,127 @@ const ANCHO = (filas) => ({ 'Novedades Quincena': {
     /^No corrió: ninguna planilla de novedades reconocida.*en la celda C1 de la hoja "Hoja1" se esperaba un texto como "\^adelanto com" y se encontró "Premio"/.test(rCorrida.error) && rCorrida.sinComparables === true, rCorrida.error);
   const r12c = calcularPlanilla12(paquete(tCom), P, { clientCode: 'FINADIET' }, [comisiones()]);
   assert('anticipo de comisiones: no es una ausencia; el control de ausencias no la mira y no sale verde (nada comparable)', !r12c.error && r12c.conteos.ausencias === 0 && r12c.sinComparables === true, r12c.conteos);
-  assert('formatos: FINADIET tiene los tres (plantilla general, novedades de una baja, anticipo de comisiones) y GSMA sigue sin formato, dicho en el archivo',
-    FORMATOS_PLANILLAS.FINADIET.formatos.length === 3 && !clientesConFormato().includes('GSMA') && /\[FALTA: /.test(FORMATOS_PLANILLAS._GSMA_pendiente));
+  assert('formatos: FINADIET tiene los tres (plantilla general, novedades de una baja, anticipo de comisiones) y GSMA ya tiene el suyo',
+    FORMATOS_PLANILLAS.FINADIET.formatos.length === 3 && clientesConFormato().includes('GSMA') && !('_GSMA_pendiente' in FORMATOS_PLANILLAS));
+}
+
+// ── Legajo de Meta4 tomado de una tabla del paquete y columnas en dólares: GSMA ──
+// Respuestas de Guille del 06 y 07/12/2026. La planilla trae el número de
+// empleado del cliente; el legajo de Meta4 sale de una tabla del paquete (la que
+// dice el formato). Dos columnas vienen en dólares y se comparan en pesos con el
+// tipo de cambio escrito en la misma hoja.
+
+{
+  const eq = FORMATOS_PLANILLAS.GSMA.formatos[0].hojas[0].equivalencia_legajo;
+  const TABLA = eq.tabla;
+  // una celda en null en `extra` es una celda vacía
+  const inputs = (extra = {}) => libro('GSMA AR inputs Nov 2026.xlsx', { 'Input Sheet': Object.fromEntries(Object.entries({
+    A1: 'Argentina', A2: dia(2026, 11, 1),
+    ...tabla('A', 3, [['Employee ID', 'Name', 'Cost center', 'Comments', 'Teletrabajo']]), K3: 'Director Allowance (USD)', L3: 'Commission (in USD)',
+    ...tabla('A', 4, [[700001, 'DATOLO JESUS', 'CC1', null, 1000], [700002, 'URZI AGUSTIN', 'CC1', null, 2000]]),
+    K4: 100, L5: 10.5,
+    I16: 'USS', J16: 1500,
+    ...extra,
+  }).filter(([, v]) => v !== null)) });
+  const sap = (clave, leg) => ({ ID_EMPLEADO: String(leg), [eq.col_clave]: String(clave) });
+  const tablas = {
+    val_incidencia: [inc(1, 4013, '1000.0000'), inc(2, 4013, '2000.0000'), inc(1, 1062, '150000.0000'), inc(2, 3000, '15000.0000')],
+    fases_alta: [fase(1), fase(2)],
+  };
+  const conTabla = paquete({ ...tablas, [TABLA]: [sap(700001, 1), sap(700002, 2), sap('', 3)] });
+  const ctx = { clientCode: 'GSMA' };
+
+  // ── equivalencia por tabla ──
+  assert('equivalencia por tabla: la tabla y las columnas que nombra el formato son de las que la app lee del paquete (si no, vendría el csv y saldría igual el [FALTA])',
+    PAQUETE_TABLAS[TABLA]?.extra === true && [eq.col_clave, eq.col_legajo].every(c => PAQUETE_TABLAS[TABLA].columnas.includes(c)), TABLA);
+  const r = calcularPlanilla10(conTabla, P, ctx, [inputs()]);
+  assert('equivalencia por tabla: el número de empleado del cliente se pasa a legajo con la tabla del paquete, y la nota dice de dónde salió',
+    !r.error && de(r, 1, 4013).length === 1 && !de(r, 1, 4013)[0].alerta && de(r, 2, 4013)[0].planilla === 2000 && r.conteos.avisosLectura === 0
+    && r.notas.some(n => new RegExp(`legajo de Meta4 tomado de la tabla ${TABLA}\\.csv del paquete de Meta4 \\(columna ${eq.col_clave} → ${eq.col_legajo}\\) \\(2 equivalencias\\)`).test(n)), r.error || r.notas);
+  const rSinTabla = calcularPlanilla10(paquete(tablas), P, ctx, [inputs()]);
+  assert('equivalencia por tabla: si la tabla no vino en el paquete, la planilla no se lee y el control dice qué falta (un [FALTA], no un error del programa)',
+    new RegExp(`^No corrió: ninguna planilla de novedades reconocida.*\\[FALTA: la tabla ${TABLA}\\.csv en el paquete, con la columna ${eq.col_clave} \\(en Meta4: .+\\): de ahí sale el legajo de Meta4 de cada número de empleado del cliente\\]`).test(rSinTabla.error)
+    && rSinTabla.sinComparables === true, rSinTabla.error);
+  const rSinCol = calcularPlanilla10(paquete({ ...tablas, [TABLA]: [{ ID_EMPLEADO: '1' }, { ID_EMPLEADO: '2' }] }), P, ctx, [inputs()]);
+  assert('equivalencia por tabla: si la tabla vino sin la columna, tampoco se lee, y dice qué columna falta y cuántas filas trae la tabla',
+    new RegExp(`\\[FALTA: la columna ${eq.col_clave} en ${TABLA}\\.csv del paquete.*la tabla que vino en el paquete tiene 2 filas y no trae esa columna\\]`).test(rSinCol.error), rSinCol.error);
+  const rVacia = calcularPlanilla10(paquete({ ...tablas, [TABLA]: [sap('', 1), sap('', 2)] }), P, ctx, [inputs()]);
+  assert('equivalencia por tabla: la columna vino pero vacía en todas las filas → no se lee y lo dice', /trae la columna .* pero vacía en sus 2 filas/.test(rVacia.error), rVacia.error);
+  const rFalta1 = calcularPlanilla10(paquete({ ...tablas, [TABLA]: [sap(700001, 1)] }), P, ctx, [inputs()]);
+  assert('equivalencia por tabla: un empleado de la planilla que no está en la tabla sale como aviso con [FALTA]; el resto se compara',
+    !rFalta1.error && de(rFalta1, 1, 4013).length === 1 && rFalta1.filas.some(f => f.aviso && /1 número de empleado del cliente con novedades y sin legajo de Meta4.*700002 en la fila 5.*\[FALTA/.test(f.obs)), rFalta1.error);
+  const rChoque = calcularPlanilla10(paquete({ ...tablas, [TABLA]: [sap(700001, 9), sap(700001, 1), sap(700002, 2)] }), P, ctx, [inputs()]);
+  assert('equivalencia por tabla: un número de empleado con dos legajos distintos sale como aviso y se toma el último',
+    rChoque.filas.some(f => f.aviso && new RegExp(`tabla ${TABLA}\\.csv del paquete.*1 número de empleado tiene dos legajos de Meta4 distintos anotados \\(700001\\); se tomó el último`).test(f.obs)) && de(rChoque, 1, 4013).length === 1);
+  const planSin = leerPlanillas([inputs()], 'GSMA', P);
+  assert('equivalencia por tabla: leerPlanillas sin las tablas del paquete no adivina: deja el aviso con el [FALTA]', planSin.archivos.length === 0 && planSin.avisos.some(a => /\[FALTA: la tabla /.test(a.texto)));
+  assert('equivalencia por tabla: leerPlanillas recibe las tablas del paquete', leerPlanillas([inputs()], 'GSMA', P, { tablas: conTabla.tablas }).archivos.length === 1);
+
+  // ── columnas en dólares ──
+  assert('dólares: el valor esperado en pesos es dólares × el tipo de cambio de la planilla (100 × 1.500 = 150.000 y 10,5 × 1.500 = 15.750)',
+    de(r, 1, 1062)[0]?.planilla === 150000 && !de(r, 1, 1062)[0].alerta && de(r, 2, 3000)[0]?.planilla === 15750 && de(r, 2, 3000)[0].alerta && de(r, 2, 3000)[0].diferencia === -750, de(r, 2, 3000));
+  assert('dólares: el origen dice los dólares, el tipo de cambio usado y de qué celda salió',
+    /100,00 por el tipo de cambio 1\.500 \(Input Sheet!J16\) = 150\.000,00 pesos en GSMA AR inputs Nov 2026\.xlsx, hoja "Input Sheet", celda K4/.test(de(r, 1, 1062)[0].origen), de(r, 1, 1062)[0].origen);
+  assert('dólares: la nota y el resumen del 10 dicen el tipo de cambio usado, y las columnas en dólares no van con las "cuentas del cliente"',
+    r.notas.some(n => /Columnas en dólares de GSMA AR inputs Nov 2026\.xlsx: se comparan convirtiendo a pesos.*TC 1\.500 de Input Sheet!J16 \(se lee de esa celda en cada corrida, no es un número fijo\).*K "Director Allowance \(USD\)" contra el concepto 1062.*L "Commission \(in USD\)" contra el concepto 3000/.test(n))
+    && /; columnas en dólares convertidas con TC 1\.500 de Input Sheet!J16\.$/.test(r.notas.find(n => /novedades de la planilla \(1 archivo\)/.test(n))) && !r.notas.some(n => /Cuentas específicas del cliente/.test(n)), r.notas);
+  const rDec = calcularPlanilla10(conTabla, P, ctx, [inputs({ J16: 1570.25 })]);
+  assert('dólares: un tipo de cambio con decimales se usa entero y se escribe sin ceros de más (1.570,25)', de(rDec, 1, 1062)[0].planilla === 157025 && rDec.notas.some(n => /TC 1\.570,25 de/.test(n)));
+  for (const [caso, extra, motivo] of [
+    ['el rótulo que acompaña al tipo de cambio dice otra cosa', { I16: 'Total' }, /la celda I16, que acompaña al tipo de cambio y tenía que decir algo como "\^uss\$", dice "Total"/],
+    ['la celda del rótulo está vacía', { I16: null }, /la celda I16, que acompaña al tipo de cambio .* está vacía/],
+    ['la celda del tipo de cambio está vacía', { J16: null }, /la celda J16 está vacía/],
+    ['la celda del tipo de cambio trae un texto', { J16: 'a confirmar' }, /la celda J16 dice "a confirmar" y no es un número mayor que cero/],
+    ['el tipo de cambio es cero', { J16: 0 }, /la celda J16 dice "0" y no es un número mayor que cero/],
+  ]) {
+    const rr = calcularPlanilla10(conTabla, P, ctx, [inputs(extra)]);
+    const aviso = rr.filas.filter(f => f.aviso).map(f => f.obs);
+    assert(`dólares, ${caso}: esas columnas no se comparan y sale UN aviso con [FALTA] (no además "columna sin concepto"); el resto se compara`,
+      !rr.error && de(rr, 1, 4013).length === 1 && de(rr, 1, 1062).length === 0 && de(rr, 2, 3000).length === 0 && rr.conteos.avisosLectura === 1 && aviso.length === 1 && motivo.test(aviso[0])
+      && /no se pudo leer el tipo de cambio de Input Sheet!J16 .*Las columnas en dólares no se compararon: K "Director Allowance \(USD\)" \(concepto 1062\); L "Commission \(in USD\)" \(concepto 3000\); tienen 2 celdas con dato\. \[FALTA: el tipo de cambio en esa celda de la planilla\]/.test(aviso[0])
+      && !rr.notas.some(n => /Columnas de la planilla sin concepto/.test(n)) && rr.fueraDeLegajo.length === 1
+      && rr.notas.some(n => /Columnas en dólares de .*NO se compararon porque no se pudo leer el tipo de cambio/.test(n))
+      && /columnas en dólares sin comparar: no se pudo leer el TC de Input Sheet!J16\.$/.test(rr.notas.find(n => /novedades de la planilla \(1 archivo\)/.test(n))), aviso);
+  }
+  const rTit = calcularPlanilla10(conTabla, P, ctx, [inputs({ K3: 'Director Allowance (ARS)' })]);
+  assert('dólares: si el título de la columna en dólares cambió, la planilla no se lee', /la columna K de la hoja "Input Sheet" tenía que ser/.test(rTit.error), rTit.error);
+}
+
+// ── Un concepto marcado como ausencia en una hoja y sin marcar en otra ───────
+// No hay un cliente con esa forma: se arma un formato de prueba, que se saca al terminar.
+
+{
+  FORMATOS_PLANILLAS.PRUEBA = { formatos: [{ nombre: 'De prueba (dos hojas)', hojas: [
+    { hoja: '^ausencias$', tipo: 'ancho', fila_encabezados: 2, fila_codigos: 1, encabezados: { A: '^legajo$' }, col_legajo: 'A', columnas_ausencia: ['B'] },
+    { hoja: '^otros$', tipo: 'ancho', fila_encabezados: 2, fila_codigos: 1, encabezados: { A: '^legajo$' }, col_legajo: 'A' },
+  ] }] };
+  const dos = libro('Novedades de prueba.xlsx', {
+    Ausencias: { B1: 4400, A2: 'Legajo', B2: 'Enfermedad', A3: 1, B3: 2 },
+    Otros: { B1: 4400, C1: 1500, A2: 'Legajo', B2: 'Enfermedad (ajuste)', C2: 'Bono', A3: 1, B3: 3, C3: 100 },
+  });
+  const p = paquete({ val_incidencia: [inc(1, 4400, '5.0000'), inc(1, 1500, '100.0000')], fases_alta: [fase(1)] });
+  const r = calcularPlanilla10(p, P, { clientCode: 'PRUEBA' }, [dos]);
+  assert('mixto: el concepto marcado como ausencia en una hoja y sin marcar en otra sale como aviso a revisar, y el control no queda limpio',
+    !r.error && r.conteos.conceptosMixtos === 1 && r.filas.some(f => f.aviso && /El concepto 4400 DIAS DE ENFERMEDAD viene en la planilla marcado como ausencia en una hoja y sin marcar en otra.*una diferencia de este concepto puede no ser real/.test(f.obs))
+    && r.fueraDeLegajo.some(t => /1 concepto marcado como ausencia en una hoja de la planilla y sin marcar en otra/.test(t)), r.filas.filter(f => f.aviso));
+  assert('mixto: la fila marcada se cuenta aparte y la que no está marcada se cruza acá contra todo lo cargado del concepto (3 contra 5)',
+    r.conteos.ausenciasAparte === 1 && de(r, 1, 4400)[0]?.planilla === 3 && de(r, 1, 4400)[0].cargado === 5 && de(r, 1, 4400)[0].alerta && !de(r, 1, 1500)[0].alerta, de(r, 1));
+  const r12 = calcularPlanilla12(p, P, { clientCode: 'PRUEBA' }, [dos]);
+  assert('mixto: el 12 compara sólo la fila marcada como ausencia (2 contra 5)', de(r12, 1, 4400)[0]?.planilla === 2 && r12.filas.every(f => f.aviso || f.idc === 4400));
+  assert('criterio con nombre desconocido en el formato: frena la lectura y dice cuáles hay, incluido el nuevo', (() => {
+    FORMATOS_PLANILLAS.PRUEBA.criterios = { ausencias_en_el_10: true };
+    const e = calcularPlanilla10(p, P, { clientCode: 'PRUEBA' }, [dos]).error;
+    FORMATOS_PLANILLAS.PRUEBA.criterios = { ausencias_en_planilla_novedades: 'si' };
+    const e2 = calcularPlanilla10(p, P, { clientCode: 'PRUEBA' }, [dos]).error;
+    return /trae un criterio que no se conoce \("ausencias_en_el_10", en PRUEBA\).*ausencias_en_planilla_novedades/.test(e) && /el criterio "ausencias_en_planilla_novedades" de PRUEBA con un valor que no vale/.test(e2);
+  })());
+  FORMATOS_PLANILLAS.PRUEBA.criterios = { ausencias_en_planilla_novedades: true, _ausencias_en_planilla_novedades: 'De prueba.' };
+  const rSemilla = calcularPlanilla10(p, P, { clientCode: 'PRUEBA' }, [dos]);
+  assert('ausencias también en el 10 (valor que trae el formato del cliente): se cruzan todas juntas (2 + 3 contra 5), sin aviso de mixto, y sale como específico del cliente',
+    de(rSemilla, 1, 4400)[0]?.planilla === 5 && !de(rSemilla, 1, 4400)[0].alerta && rSemilla.conteos.conceptosMixtos === 0 && rSemilla.conteos.ausenciasAparte === 0
+    && rSemilla.parametrosCliente.some(x => x.nombre === 'planilla_ausencias_en_planilla_novedades' && x.valor === true && x.aRevisar), rSemilla.parametrosCliente);
+  delete FORMATOS_PLANILLAS.PRUEBA;
+  assert('el formato de prueba no queda cargado', !clientesConFormato().includes('PRUEBA'));
 }
 
 console.log(`\n${ok} ok, ${fail} fallaron`);

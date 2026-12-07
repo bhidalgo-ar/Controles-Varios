@@ -2054,13 +2054,13 @@ export const CONTROL_REGISTRY = {
   m4p_planilla_ausencias: {
     id: 'm4p_planilla_ausencias',
     ...META4_PAQUETE,
-    ownTolerance: { note: 'Compara cantidades y fechas de ausencias de la planilla contra lo cargado. ' + NOTA_PAQUETE },
+    ownTolerance: { note: 'Compara las cantidades de ausencias de la planilla contra lo cargado. ' + NOTA_PAQUETE },
     label: 'Ausencias de la planilla del cliente contra lo cargado (paquete Meta4)',
-    description: 'Compara las ausencias que el cliente informó en su planilla contra las cargadas en Meta4, con sus fechas.',
+    description: 'Compara las ausencias que el cliente informó en su planilla contra las cargadas en Meta4. Las fechas van a la nota, no se comparan.',
     help: {
-      what: 'De la planilla del cliente toma las novedades que son ausencias (sin vacaciones, salvo que el cliente las cuente) y '
-        + 'las compara contra lo cargado en Meta4 y, si el paquete trae la tabla de ausentismos, contra las fechas de cada '
-        + 'ausencia. Si el mes no tiene ausencias en la planilla no hay nada para comparar y el control sale en rojo para que '
+      what: 'De la planilla del cliente toma las novedades que son ausencias (con las vacaciones, salvo que el cliente decida sacarlas) y '
+        + 'las compara contra lo cargado en Meta4: lo que importa es la cantidad, las fechas que trae la planilla van a la nota. '
+        + 'Las ausencias se comparan sólo acá: el control de la planilla de novedades no las cruza. Si el mes no tiene ausencias en la planilla no hay nada para comparar y el control sale en rojo para que '
         + 'se mire. Se carga desde "Archivos del período".',
       how: [
         'Corré el paquete Meta4 del período desde el menú del cliente.',

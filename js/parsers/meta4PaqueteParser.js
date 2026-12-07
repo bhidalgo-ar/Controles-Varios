@@ -244,6 +244,17 @@ export const PAQUETE_TABLAS = {
     opcionales: ['ID_SOCIEDAD'],
     extra: true,
   },
+  // Número de empleado del cliente de cada legajo. El portero la baja para los
+  // clientes cuya planilla de novedades no trae el legajo de Meta4 (qué tabla y
+  // qué columnas usa cada uno lo dice su formato en `meta4PlanillasFormatos.js`,
+  // `equivalencia_legajo.tabla`). Sin ella esa planilla no se lee y el control
+  // dice qué falta.
+  legajo_sap: {
+    label: 'Número de empleado del cliente de cada legajo (el control de la planilla de novedades lo usa cuando la planilla no trae el legajo de Meta4)',
+    columnas: ['ID_EMPLEADO', 'ID_LEGAJO_SAP'],
+    opcionales: ['ID_SOCIEDAD', 'FEC_ALTA_EMPLEADO'],
+    extra: true,
+  },
 };
 
 /** Nombre del archivo → tabla del paquete. El nombre es la semilla (como las `siglas`). */
