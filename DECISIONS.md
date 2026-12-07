@@ -4462,3 +4462,49 @@ poder cambiar por cliente.
   del texto `_criterio` / `_factor` del propio formato.
 - Nombrar `no_son_ausencia` en las planillas sin prefijo: chocaba con el del 12 base, que ya tenía otro sentido. Quedan
   dos parámetros (pendiente de unificar, §15.8).
+
+
+## D-113 — Paquete Meta4: las ausencias de la planilla se comparan sólo en el 12, las vacaciones cuentan como ausencia y las fechas no se comparan
+
+**Fecha:** 2026-12-07. **Decidió:** Guille, con las respuestas del 06 y 07/12/2026 al port de `correr_entregables_v3.py`
+versión entregables-11. Detalle en `specs/importador-paquete-meta4.md` §15.10. Cita a D-112 (punto 4): los valores por
+defecto de planilla que ahí se decidieron "sin Guille, a revisar" se reemplazan por estos; D-112 no se reescribe y
+sigue vigente en lo demás.
+
+**Contexto:** hasta el 06/12 una ausencia de la planilla del cliente se comparaba dos veces, en el 10 y en el 12
+(planilla), y la misma diferencia salía en los dos. Las vacaciones de la planilla no se miraban en el 12 y las fechas
+de una ausencia se comparaban contra la vigencia cargada. Dos clientes traían lo que el formato no sabía leer: GSMA
+(planilla con el número de empleado del cliente, que no es el legajo de Meta4, y columnas en dólares) y Piano
+(columna Extra Salary, que salía como aviso todos los meses).
+
+**Decisión:**
+1. **Ausencias de la planilla sólo en el 12** (criterio nuevo `ausencias_en_planilla_novedades` = no, parámetro
+   `planilla_ausencias_en_planilla_novedades`). El 10 no las cruza ni las cuenta como "cargado sin planilla" y su nota
+   dice cuántas son. Lo que `no_son_ausencia` saca del 12 (COPETRO: 1091 y 4530, confirmado) sigue en el 10, para que
+   nunca quede sin control. PENDIENTE: falta el porqué (Guille lo confirmó; el diff sólo muestra el efecto).
+2. **Las vacaciones de la planilla cuentan como ausencia** (`ausencias_incluyen_vacaciones` = sí). Guille: "mejor que
+   queden en ausentismos". La mitad Meta4 del 12 no cambia: las vacaciones cargadas contra liquidadas las mira el 05.
+3. **Las fechas de una ausencia no se comparan**, para todos los clientes (`comparar_fechas_ausencia` = no). Guille:
+   "lo importante es la cantidad"; las fechas van a la nota como dato. Salvedad que dejó Guille: si una base agranda el
+   tope imponible para las vacaciones de 35 días, contaría según cuándo empiezan; depende de la configuración y de
+   acuerdos con el cliente, y hoy no se conoce ningún caso.
+4. **Columnas en dólares: se convierte con el tipo de cambio escrito en la misma planilla**, leído de la celda que
+   declara el formato en cada corrida, con el rótulo de al lado verificado. Si no se puede leer, esas columnas no se
+   comparan y sale un aviso con `[FALTA: ...]`. El número de un mes no se guarda en el repo: es un dato de la planilla.
+5. **Columna informativa con `en_nota`** (Piano, Extra Salary): no se compara ni se avisa; la nota del 10 dice cuántos
+   legajos traen dato. Guille (06/12): "dejalo como informativo".
+6. **El legajo de Meta4 puede salir de una tabla del paquete** (`equivalencia_legajo.tabla`; GSMA: `legajo_sap`), que se
+   lee en cada corrida. Si falta la tabla o la columna, la planilla no se lee y el aviso dice `[FALTA: ...]`. Tabla
+   nueva `legajo_sap` en `PAQUETE_TABLAS`, extra (no obligatoria).
+7. **Un concepto marcado como ausencia en una hoja y sin marcar en otra** (de la misma planilla) sale como aviso en el
+   10: sus filas se reparten entre los dos controles y la diferencia puede no ser real. PENDIENTE: falta el porqué de
+   avisar en vez de tratar el concepto entero de un lado (no hay decisión de Guille registrada; salió del port).
+
+**Alternativas descartadas:**
+- Comparar las ausencias en los dos controles (lo de antes): una misma diferencia sale dos veces. Queda como
+  parámetro: con "sí" se vuelve a ese comportamiento.
+- Dejar las vacaciones de la planilla en el 10 (lo de antes): con "no" en `planilla_ausencias_incluyen_vacaciones`
+  vuelve.
+- Comparar fechas, con "sí" en `planilla_comparar_fechas_ausencia` (lo de antes, salvo Piano).
+- Un tipo de cambio escrito a mano en el formato: el número de un mes quedó afuera del repo a propósito y se lee de la
+  planilla en cada corrida.

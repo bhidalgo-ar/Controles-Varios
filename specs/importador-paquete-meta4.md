@@ -1,6 +1,6 @@
 # Importador conjunto del paquete Meta4 y controles 01 a 07 en la app
 
-**Estado:** construido y mergeado el 2026-12-04 (PR 225) con las decisiones de §10; el mismo día se pasó a la lógica de la versión 3 del script (`correr_controles_v3.py`) y se sumó el 02 (aportes con tope) y los parámetros por cliente: ver **§12**. Hoy la pantalla corre **21 controles**: 01, 02, 04, 05, 06, 07, 16, 17 y 18 en `js/controls/meta4Paquete.js`; 03, 13, 14 y 19 en `meta4PaqueteFiscal.js` (§13; el 13 y el 14 leen el ZIP del F.572 de ARCA con el criterio del Control IG desde el 2026-12-05); 09, 11 y 22 en `meta4PaqueteEntregables.js` (§14); 08, 10, 12 (base y planilla) y 20 en sus propios módulos, con la zona "Archivos del período" (§15, 2026-12-05). Todavía no están el 15 (SICORE) y el 21 (recibos). La pantalla es `#/paquete-meta4/:clientId` (menú ⋯ del cliente Meta4 → 📦 Paquete Meta4). **Falta la comparación contra el script sobre paquetes reales** (§9, con `scripts/correr-paquete-local.mjs`): hecha en parte (§13.6, §14.5 y la auditoría del 05/12 en §15.6); lo que sigue sin verificar con datos reales está listado en §15.6. Los controles 08 a 22 están en `specs/importador-paquete-meta4-anexo-controles.md` (propuesta del 04/12, con un apunte de estado en las fichas hechas). Desde el 2026-12-04 la pantalla pone cada control en cuatro estados (listo, listo con menos, necesita un dato, no puede), muestra los parámetros que usa, pide el concepto del neto ahí mismo y frena un paquete de otro cliente: ver `specs/paquete-meta4-que-corre.md`.
+**Estado:** construido y mergeado el 2026-12-04 (PR 225) con las decisiones de §10; el mismo día se pasó a la lógica de la versión 3 del script (`correr_controles_v3.py`) y se sumó el 02 (aportes con tope) y los parámetros por cliente: ver **§12**. Hoy la pantalla corre **21 controles**: 01, 02, 04, 05, 06, 07, 16, 17 y 18 en `js/controls/meta4Paquete.js`; 03, 13, 14 y 19 en `meta4PaqueteFiscal.js` (§13; el 13 y el 14 leen el ZIP del F.572 de ARCA con el criterio del Control IG desde el 2026-12-05); 09, 11 y 22 en `meta4PaqueteEntregables.js` (§14); 08, 10, 12 (base y planilla) y 20 en sus propios módulos, con la zona "Archivos del período" (§15, 2026-12-05). Todavía no están el 15 (SICORE) y el 21 (recibos). La pantalla es `#/paquete-meta4/:clientId` (menú ⋯ del cliente Meta4 → 📦 Paquete Meta4). **Falta la comparación contra el script sobre paquetes reales** (§9, con `scripts/correr-paquete-local.mjs`): hecha en parte (§13.6, §14.5 y la auditoría del 05/12 en §15.6); lo que sigue sin verificar con datos reales está listado en §15.6. Los controles 08 a 22 están en `specs/importador-paquete-meta4-anexo-controles.md` (propuesta del 04/12, con un apunte de estado en las fichas hechas). Desde el 2026-12-04 la pantalla pone cada control en cuatro estados (listo, listo con menos, necesita un dato, no puede), muestra los parámetros que usa, pide el concepto del neto ahí mismo y frena un paquete de otro cliente: ver `specs/paquete-meta4-que-corre.md`. **Desde el 2026-12-07 las planillas del 10 y del 12 (planilla) siguen el script e-11 y las respuestas de Guille del 06 y 07/12: ver §15.10** (cambian los valores por defecto de vacaciones y de fechas de ausencia, las ausencias de la planilla se comparan sólo en el 12, GSMA tiene formato); verificadas con las planillas reales de Finadiet y Piano, Copetro y Campari sin comparar.
 de la pantalla (§3) antes de construir, como pide la skill `nuevo-control`. Todo lo que dice este
 documento sobre qué lee cada control sale de **leer** `correr_controles.py` y `extraer_paquete.py`; no se
 corrió nada de esto contra un paquete real, así que la tabla de §2 es una lectura, no una prueba.
@@ -901,7 +901,8 @@ no está cargada a esa fecha; legajo de la planilla que no está en Meta4. Una c
   "anticipo de comisiones", columna sin código mapeada al 2999), COPETRO (ancho; quincenas, mensual de planta,
   confidencial), CAMPARI (varias hojas, SI/NO/X) y PIANO (sin códigos: columnas mapeadas a mano, número de
   empleado → legajo desde la hoja SALARIOS, bono × 13/12 y feriado en horas / 8). GSMA sigue sin formato
-  (`[FALTA: de dónde sale la equivalencia entre el Employee ID del cliente y el legajo de Meta4]`). Un cliente
+  (`[FALTA: de dónde sale la equivalencia entre el Employee ID del cliente y el legajo de Meta4]`)
+  **[cambió el 07/12/2026: GSMA tiene formato, ver 15.10]**. Un cliente
   nuevo es un bloque nuevo en el archivo; deuda: editor en pantalla.
 - **Lo que no se adivina nunca:** cliente sin formato → no corre; archivo que no coincide con ningún formato →
   aviso, no se lee; encabezado o columna que cambió → "se esperaba X y se encontró Y"; columna con datos y sin
@@ -910,7 +911,8 @@ no está cargada a esa fecha; legajo de la planilla que no está en Meta4. Una c
 
 **12 mitad planilla** (`c12_planilla`). El mismo cruce que el 10, sólo sobre las columnas o conceptos que el
 formato marca como ausencia, y además compara el desde y el hasta cuando la planilla los trae (contra la
-vigencia cargada y contra `ausentismos`). Sin vacaciones salvo que el parámetro las incluya. El detalle de los
+vigencia cargada y contra `ausentismos`). Sin vacaciones salvo que el parámetro las incluya.
+**[cambió el 07/12/2026: con los valores por defecto las vacaciones de la planilla sí se miran acá, las fechas no se comparan y el 10 ya no cruza estas ausencias; ver 15.10]** El detalle de los
 avisos de lectura no se repite: hay una fila que remite al 10.
 
 **20 Acreditación bancaria** (`leer_acreditaciones` y `c20_acreditacion`). Primer control del paquete que
@@ -965,9 +967,9 @@ declara; cada control dice cuáles pide en `NECESIDADES[id].archivos`.
 | `ausencias_en_liquidacion` | 12 base (ya existía; antes sólo el 18) | bool | no; en "sí", una ausencia liquidada sin novedad cargada sigue saliendo, sugerida "explicado" y marcada específica del cliente |
 | `planilla_versiones` | 10 y 12 planilla | **`opcion`** | `se_suman`; FINADIET `la_ultima_reemplaza` (confirmado por Guille el 05/12) |
 | `planilla_leer_debajo_del_total` | 10 y 12 planilla | bool | sí (confirmado por Guille el 05/12) |
-| `planilla_ausencias_incluyen_vacaciones` | 12 planilla | bool | no (a revisar) |
-| `planilla_comparar_fechas_ausencia` | 12 planilla | bool | sí; PIANO no (a revisar) |
-| `planilla_no_son_ausencia` | 12 planilla | **`conceptos`** (lista de enteros) | vacío; COPETRO `[1091, 4530]` (a revisar) |
+| `planilla_ausencias_incluyen_vacaciones` | 12 planilla | bool | no (a revisar) **[desde el 07/12/2026: sí, confirmado por Guille; ver 15.10]** |
+| `planilla_comparar_fechas_ausencia` | 12 planilla | bool | sí; PIANO no (a revisar) **[desde el 07/12/2026: no para todos los clientes, confirmado por Guille; ver 15.10]** |
+| `planilla_no_son_ausencia` | 12 planilla | **`conceptos`** (lista de enteros) | vacío; COPETRO `[1091, 4530]` (a revisar) **[desde el 07/12/2026 COPETRO está confirmado y el parámetro también lo lee el 10; ver 15.10]** |
 | `sin_acreditacion` | 20 | bool | no; empresa GS de GSMA en sí (seed). **Ahora lo usa el 20**; hasta el 04/12 se guardaba y no se leía |
 | `neto_por_concepto` | 20 (se suma a 01, 06, 17 y 22) | concepto | el 9000; por empresa del legajo |
 
@@ -975,7 +977,7 @@ declara; cada control dice cuáles pide en `NECESIDADES[id].archivos`.
   los suma a `PARAM_DEFS` con `Object.assign`: la pantalla, el seed y la resolución los tratan como a los demás.
   `parametroValido` y el editor conocen dos tipos nuevos: **`opcion`** (una de `opciones`, se elige en una lista) y
   **`conceptos`** (números de concepto separados por coma). `PARAMS_OTROS_CONTROLES` quedó vacío.
-- Los cinco `planilla_*` llevan el prefijo porque `no_son_ausencia` ya era del 12 base con otro sentido; el
+- Los cinco `planilla_*` (seis desde el 07/12/2026: se sumó `planilla_ausencias_en_planilla_novedades`, ver 15.10) llevan el prefijo porque `no_son_ausencia` ya era del 12 base con otro sentido; el
   nombre del script queda en `criterio`. Son **parámetros distintos**: uno para la mitad base y otro para la
   planilla (ver 15.8).
 - Para las planillas, el valor por cliente que trae el archivo de formatos es la **semilla**; lo que se cargue en
@@ -1063,7 +1065,7 @@ dos meses la app lo daba por "en la base". Ahora es igual al script (`MESES_ATRA
 - La **parte sindical** del 08 contra `val_convenio` / `val_sindicato` reales, y `val_empresa`.
 - 20: formatos **PAY 1023** (Piano), **BBVA 250**, **Provincia 100** y **Credicoop 173**; el **Excel de
   acreditación** (el lector por encabezados no se probó contra un archivo real) y la **cuenta en dólares**.
-- **Todo el cruce de las planillas del 10 y del 12**: no había una planilla real accesible. Los resultados de
+- **Todo el cruce de las planillas del 10 y del 12** (**el 07/12/2026 se verificó con las planillas reales de Finadiet y Piano: ver 15.10**): no había una planilla real accesible. Los resultados de
   referencia del script (FINADIET 787/788, CAMPARI 702/710, COPETRO y PIANO todo igual; para e-9, los "no
   aplica" de CAMPARI y FINADIET, el 151 de 151 de las comisiones y la baja de FINADIET) quedan por reproducir con
   el paquete y las planillas de noviembre. No se verificó en una planilla real que el nombre del archivo de la
@@ -1180,10 +1182,10 @@ Comunes:
 - **Dos parámetros para lo mismo.** `no_son_ausencia` (12 base, texto) y `planilla_no_son_ausencia` (12 planilla,
   lista de números) son la misma pregunta del script ("¿este concepto es una ausencia?") y hoy se cargan por
   separado. Unificar si Guille confirma que el criterio es uno solo.
-- Falta el editor en pantalla de los formatos de planilla; GSMA sin formato; la planilla de bajas del cliente no
+- Falta el editor en pantalla de los formatos de planilla; GSMA sin formato (**ya tiene, 07/12/2026: 15.10**); la planilla de bajas del cliente no
   se lee; el Extra Salary de PIANO es el retroactivo de octubre y para controlarlo habría que compararlo contra la
   paga retroactiva y no contra lo cargado.
-- El anticipo de comisiones de FINADIET (2999) lo sumó el script "sin que Guille lo haya pedido": falta confirmar el
+- El anticipo de comisiones de FINADIET (2999) lo sumó el script "sin que Guille lo haya pedido" (**confirmado por Guille el 07/12/2026**, ver 15.10): falta confirmar el
   mapeo y qué hacer con el mes (el nombre trae "11-26" y hoy no se compara con el período, y se dice).
 - El 20 con el CBU dentro del número de cuenta, y el Excel del 20: ver preguntas.
 
@@ -1218,3 +1220,87 @@ Qué va a pasar en pantalla según lo que conteste:
     acreditación" a revisar: ¿lo explica la forma de pago?
 12. **Parámetros de planilla por empresa:** ¿hace falta cargarlos distintos por empresa de la base? Hoy se leen
     de la capa del cliente.
+
+### 15.10 Planillas del 10 y del 12 alineadas con el script e-11 (07/12/2026)
+
+Las dos planillas (`m4p_planilla_novedades` y `m4p_planilla_ausencias`, `meta4PaquetePlanillas.js` y
+`meta4PlanillasFormatos.js`) se alinearon con `correr_entregables_v3.py` versión **entregables-11** (07/12/2026),
+con las respuestas de Guille del 06 y 07/12. Lo escrito arriba (15.1 a 15.9) describe la versión e-9 y **no se
+reescribió**: donde esto lo contradice, manda esta subsección. Decisión: D-113.
+
+**Valores por defecto que cambian** (todos confirmados por Guille, salen sin la marca "a revisar"):
+
+| Parámetro | Antes (e-9, 05/12) | Ahora (07/12) |
+|---|---|---|
+| `planilla_ausencias_incluyen_vacaciones` | no | **sí**. La mitad Meta4 del 12 no cambia: las vacaciones de Meta4 las mira el 05 |
+| `planilla_comparar_fechas_ausencia` | sí (PIANO no) | **no para todos los clientes**: se compara la cantidad y las fechas de la planilla van a la nota |
+| `planilla_no_son_ausencia` | COPETRO `[1091, 4530]`, a revisar | igual valor, **confirmado**; ahora lo leen el 10 y el 12 |
+| `planilla_ausencias_en_planilla_novedades` (**nuevo**, criterio `ausencias_en_planilla_novedades`) | no existía: las ausencias se comparaban en los dos controles | **no**: se comparan sólo en el 12. Con "sí" vuelve lo de antes y una misma diferencia sale dos veces |
+
+Con eso los parámetros de la app pasan de **18 a 19** (seis `planilla_*`). El valor nuevo se lee del cliente o del
+general, no del formato (como los otros dos de ausencias). El `comparar_fechas_ausencia: false` de PIANO queda
+escrito en su formato por su motivo propio (Meta4 guarda la novedad con vigencia de un día).
+
+**Qué hace distinto cada control:**
+- **10.** Las ausencias de la planilla (lo que el formato marca como ausencia, vacaciones incluidas con el valor por
+  defecto) no se cruzan ni se cuentan como "cargado sin planilla". La nota dice cuántas ausencias de la planilla se
+  controlan en el 12 y cuántas novedades cargadas de esos conceptos sin fila en la planilla también las mira el 12.
+  Lo que `no_son_ausencia` saca del 12 sigue en el 10. Si las vacaciones no cuentan como ausencia (parámetro en no),
+  siguen en el 10 y la nota lo dice. El anticipo de comisiones de FINADIET (2999) queda confirmado en el 10.
+- **10, concepto "mixto" (nuevo).** Un concepto que en una hoja de la planilla viene marcado como ausencia y en otra
+  sin marcar sale como aviso sin legajo y entra a `fueraDeLegajo`: las filas marcadas se comparan en el 12 y las
+  demás en el 10, cada una contra todo lo cargado del concepto, y la diferencia puede no ser real. Conteo en
+  `conteos.conceptosMixtos`.
+- **12 planilla.** Las vacaciones de la planilla cuentan como una ausencia más (nota con cuántas novedades). Las
+  fechas no se comparan: van a la nota como dato. La nota dice que las ausencias se comparan sólo acá. La parte de
+  Meta4 del 12 no se tocó.
+- Los parámetros usados que muestra el 10 suman `ausencias_en_planilla_novedades`, `ausencias_incluyen_vacaciones`
+  y `no_son_ausencia`. En el 10 salen `conteos.ausenciasAparte` y `conteos.cargadosAparte`. La fecha de la confirmación
+  ("confirmado por Guille el DD/MM/AAAA") ahora se lee del propio texto del formato, no está fija en 05/12.
+
+**Lo que se agrega al formato de planillas:**
+- **Columna en dólares** (`factor: 'tipo_de_cambio'` en la columna, y `tipo_de_cambio` en la hoja con `celda`,
+  `rotulo` y `patron`). Lo esperado en pesos es dólares × el tipo de cambio **escrito en la misma planilla**, leído
+  de su celda en cada corrida, con el rótulo de al lado verificado (si el rótulo no es el esperado, o la celda no es un
+  número mayor que cero, no se usa). Si no se puede leer: esas columnas **no se comparan**, sale un aviso que las
+  nombra, dice por qué y cuántas celdas con dato tienen, con `[FALTA: el tipo de cambio en esa celda de la
+  planilla]`. Nunca se usa un número fijo. Una columna cuyo título no coincide con el esperado frena la lectura. Estas
+  columnas no salen entre las "cuentas específicas del cliente"; la nota del 10 dice el tipo de cambio usado y de qué
+  celda salió.
+- **Columna informativa con `en_nota`.** No se compara ni sale como aviso ni como hallazgo; la nota del 10 dice
+  cuántos legajos (no celdas) traen dato y el texto del formato. Sin datos en la columna, no se nombra. Se usa en
+  PIANO para **Extra Salary** (retroactivo de octubre del aumento de sueldo; confirmado por Guille el 06/12: "dejalo
+  como informativo"). Antes salía como aviso.
+- **Equivalencia de legajo desde una tabla del paquete** (`equivalencia_legajo.tabla` con `col_clave`, `col_legajo`
+  y `origen_meta4`, alternativa a `hoja`). Se lee en cada corrida, no se copia a mano. Si falta la tabla o la columna
+  la planilla no se lee y el aviso dice `[FALTA: ...]` con qué columna. Si la columna vino vacía, también se dice.
+  Un número de empleado sin legajo sale como aviso con la fila; dos legajos para el mismo número, como aviso, y se
+  toma el último.
+- **Tabla nueva `legajo_sap` en `PAQUETE_TABLAS`**, como **extra** (`ID_EMPLEADO`, `ID_LEGAJO_SAP`; opcionales
+  `ID_SOCIEDAD`, `FEC_ALTA_EMPLEADO`): no es obligatoria; si no vino, la pantalla la muestra "no vino".
+  La usa el formato de GSMA.
+- **Formato de GSMA** (`GSMA AR inputs`, hoja `Input Sheet`, encabezado en la fila 3): el Employee ID del cliente
+  se pasa a legajo de Meta4 con `legajo_sap` (en GSMA el ID está en `M4T_EMPLEADOS.EMISION_ST`, y no en
+  `M4T_FASES_ALTA` como en PIANO). Columnas: teletrabajo (4013), Director Allowance en dólares (1062) y Commission en
+  dólares (3000), las dos últimas con el tipo de cambio de la celda declarada en el formato (el número de un mes no
+  quedó escrito en el repo). Las demás columnas con título no traen datos en noviembre: si un mes traen, salen como
+  aviso. Las columnas en dólares y el 4013 quedan **sin prueba legajo por legajo** hasta que llegue la equivalencia real.
+  GSMA ya no es un cliente sin formato; el control dice los clientes con formato: CAMPARI, COPETRO, FINADIET, GSMA, PIANO.
+
+**Verificación (07/12/2026), contra el script e-11 con las planillas reales de noviembre.** Mismos conteos y mismos
+hallazgos del lado cliente:
+- **Finadiet:** 886 novedades en 885 pares, 61 ausencias iguales y 1 carga sin planilla.
+- **Piano:** 15 y 1 iguales.
+- **Copetro y Campari: sin comparar.** El script usado lee 0 planillas si no se le indica la empresa, y Campari no
+  tiene paquete. Siguen sin verificar con planilla real.
+- GSMA: sin planilla real comparada contra el script; el formato se probó con una tabla de equivalencia **de
+  prueba** (no es dato de Meta4). PENDIENTE: el `_estado` del formato dice que con los datos reales de hoy no
+  corre por falta de la columna `ID_LEGAJO_SAP` en `fases_alta.csv` y remite a un `_GSMA_pendiente` que ya no
+  existe, mientras el `de_donde` de la equivalencia dice que se comprobó el 07/12 con el paquete GSMA 2026-11
+  Mensual v4 (11 de 11 Employee ID con legajo). Falta aclarar cuál vale y si el portero ya baja `legajo_sap.csv`.
+- Tests: `tests/meta4PaquetePlanillas.test.js` 183 ok.
+
+**Lo que no se pudo documentar por falta de decisión o de dato:**
+- PENDIENTE: falta el porqué del criterio `ausencias_en_planilla_novedades` = no (Guille lo confirmó; el diff sólo
+  muestra el efecto, que una misma diferencia no salga dos veces).
+- La pregunta 3 de 15.9 (12 de planilla sin ausencias en el mes) sigue abierta: el cambio no la toca.

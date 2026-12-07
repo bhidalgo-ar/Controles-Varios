@@ -7,6 +7,36 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(paquete-meta4): las planillas del 10 y del 12 siguen el script e-11, con GSMA y tipo de cambio — 2026-12-07
+
+Respuestas de Guille del 06 y 07/12. Detalle en la spec del importador §15.10 y en D-113.
+- **Ausencias de la planilla:** se comparan sólo en el control 12 (planilla). El 10 (Planilla de novedades) ya no las
+  cruza ni las cuenta como "cargado sin planilla", y su nota dice cuántas ausencias de la planilla se controlan en el 12.
+  Antes la misma diferencia salía en los dos controles. Parámetro nuevo por cliente: "Comparar las ausencias de la
+  planilla también en el control de la planilla de novedades" (por defecto no; en sí vuelve a salir en los dos).
+- **Vacaciones en el 12 (planilla):** ahora cuentan como una ausencia más (antes no se miraban ahí y se comparaban en
+  el 10). El control de Ausentismo en su parte de Meta4 no cambia: las vacaciones cargadas contra liquidadas las mira
+  Vacaciones pagas contra descontadas (05).
+- **Fechas de las ausencias:** ya no se comparan en ningún cliente (antes sí, salvo Piano). Se compara la cantidad y el
+  desde y hasta de la planilla van a la nota como dato.
+- **Conceptos que no son ausencia (Copetro):** el 1091 y el 4530 siguen saliendo del 12 y comparándose en el 10;
+  quedó confirmado. El anticipo de comisiones de Finadiet (2999) también quedó confirmado en el 10.
+- **Un concepto marcado como ausencia en una hoja de la planilla y sin marcar en otra** sale en el 10 como aviso: la
+  diferencia de ese concepto puede no ser real.
+- **GSMA tiene formato de planilla.** El Employee ID del cliente se pasa al legajo de Meta4 con la tabla `legajo_sap`
+  del paquete (tabla nueva, opcional: si no vino, la pantalla de paquete la muestra "no vino"). Si falta la tabla o la
+  columna, la planilla no se lee y el aviso dice `[FALTA: ...]`. Las columnas en dólares (Director Allowance, 1062, y
+  Commission, 3000) se comparan convirtiendo con el tipo de cambio que trae la misma planilla, leído de su celda en
+  cada corrida; si no se puede leer, esas columnas no se comparan y sale un aviso con cuántas celdas con dato tienen.
+- **Columnas informativas (Piano, Extra Salary):** dejan de salir como aviso; la nota del 10 dice con cuántos legajos
+  traen dato.
+- **Parámetros del cliente:** pasan de 18 a 19. Los valores por defecto de vacaciones (ahora sí) y de fechas (ahora
+  no) cambiaron: un cliente que los tenga cargados en pantalla conserva lo que cargó.
+- **Verificado el 07/12 contra el script e-11** con las planillas reales de noviembre: Finadiet (886 novedades en 885
+  pares, 61 ausencias iguales, 1 carga sin planilla) y Piano (15 y 1 iguales), mismos conteos y mismos hallazgos del
+  lado cliente. Copetro y Campari sin comparar (el script usado lee 0 planillas sin indicarle la empresa; Campari no
+  tiene paquete). GSMA sin planilla real contra el script. Tests de planillas: 183 ok.
+
 ### fix(paquete-meta4): "sin comparar" del 13 y el 14 en amarillo — 2026-12-06
 
 - Respuestas de Guille a las tres preguntas del 13 y el 14. Un legajo que sólo tiene algo "sin comparar" (Meta4 tiene

@@ -32,8 +32,23 @@
 //     ausencia, lo que no es ausencia) son parámetros por cliente
 //     (`PARAMETROS_PLANILLAS`); el valor de cada cliente que trae el archivo de
 //     formatos es la semilla, y lo que el analista cargue en la pantalla gana.
-//     El texto de cada semilla dice si la confirmó Guille (05/12/2026) o si se
-//     decidió sin él: sólo las no confirmadas salen "a revisar".
+//     El texto de cada semilla dice si la confirmó Guille (05, 06 o 07/12/2026)
+//     o si se decidió sin él: sólo las no confirmadas salen "a revisar".
+//   · Las ausencias de la planilla (lo que el formato marca como ausencia) se
+//     comparan SÓLO en el 12 (criterio `ausencias_en_planilla_novedades` = no,
+//     Guille 07/12/2026): el 10 no las cruza ni las cuenta como "cargado sin
+//     planilla", y su nota dice cuántas son. Las vacaciones de la planilla
+//     cuentan como ausencia y las fechas de una ausencia no se comparan (los dos
+//     también del 07/12/2026). Lo que `no_son_ausencia` saca del 12 sigue en el 10.
+//   · Columna en dólares (`factor: 'tipo_de_cambio'`): el valor esperado en pesos
+//     es dólares × el tipo de cambio escrito en la misma hoja, leído de su celda
+//     en cada corrida y con el rótulo verificado. Si no se puede leer, esas
+//     columnas no se comparan y sale un aviso: nunca se usa un número fijo.
+//   · El legajo de Meta4 puede salir de una tabla del paquete
+//     (`equivalencia_legajo.tabla`) en vez de una hoja de la planilla. Si la
+//     tabla o la columna no vinieron, la planilla no se lee y se dice qué falta.
+//   · Una columna informativa con `en_nota` no se compara ni sale como aviso: la
+//     nota del 10 dice cuántos legajos traen dato y por qué no se compara.
 //   · Legajo con baja en Meta4 ANTES del inicio del período (criterio de Guille
 //     del 05/12/2026, para todos los clientes y cualquier fila): su novedad de
 //     la planilla que no está cargada se controla igual y sale "explicada", con
@@ -99,7 +114,12 @@ export const TITULOS_PLANILLAS = {
 const REVISAR = 'Decidido sin Guille el 05/12/2026: a revisar.';
 /** El texto que acompaña a un criterio o a una cuenta en el archivo de formatos dice si Guille lo confirmó. */
 const confirmado = (txt) => /confirmado por guille/i.test(String(txt ?? ''));
-const comoSeDecidio = (txt) => (confirmado(txt) ? 'confirmado por Guille el 05/12/2026' : 'decidido sin Guille, a revisar');
+/** La fecha de la confirmación sale del mismo texto ("Confirmado por Guille el 07/12"); sin fecha escrita, la de las primeras respuestas. */
+function comoSeDecidio(txt) {
+  if (!confirmado(txt)) return 'decidido sin Guille, a revisar';
+  const m = String(txt).match(/confirmado por guille el (\d{1,2}\/\d{1,2})(?:\/(\d{4}))?/i);
+  return `confirmado por Guille el ${m ? `${m[1]}/${m[2] || '2026'}` : '05/12/2026'}`;
+}
 
 /**
  * Misma forma que las entradas de `PARAM_DEFS` (meta4Parametros.js). `criterio`
@@ -123,26 +143,36 @@ export const PARAMETROS_PLANILLAS = {
       + 'No: no se leen y la nota dice cuáles son. Confirmado por Guille el 05/12/2026.',
   },
   planilla_ausencias_incluyen_vacaciones: {
-    default: false, tipo: 'bool', criterio: 'ausencias_incluyen_vacaciones', controles: [ID_12], aRevisar: true,
+    default: true, tipo: 'bool', criterio: 'ausencias_incluyen_vacaciones', controles: [ID_10, ID_12], aRevisar: false,
     label: 'Las vacaciones cuentan como ausencia de la planilla',
-    ayuda: 'No (por defecto): las vacaciones no se miran en el control de ausencias (se siguen comparando en el de la planilla de novedades). Sí: también se miran. ' + REVISAR,
+    ayuda: 'Sí (por defecto): las vacaciones que informa la planilla se miran en el control de ausencias de la planilla, como una ausencia más. '
+      + 'No: no se miran ahí y se comparan en el de la planilla de novedades. La parte de Meta4 del control de ausencias no cambia con esto. Confirmado por Guille el 07/12/2026.',
   },
   planilla_comparar_fechas_ausencia: {
-    default: true, tipo: 'bool', criterio: 'comparar_fechas_ausencia', controles: [ID_12], aRevisar: true,
+    default: false, tipo: 'bool', criterio: 'comparar_fechas_ausencia', controles: [ID_12], aRevisar: false,
     label: 'Comparar el desde y el hasta de las ausencias de la planilla',
-    ayuda: 'Sí: las fechas de la planilla se comparan contra la vigencia cargada y contra la tabla de ausentismos. No: se compara sólo la cantidad y las fechas van a la nota. ' + REVISAR,
+    ayuda: 'No (por defecto, para todos los clientes): se compara sólo la cantidad y las fechas de la planilla van a la nota como dato. '
+      + 'Sí: las fechas se comparan además contra la vigencia cargada y contra la tabla de ausentismos. Confirmado por Guille el 07/12/2026 (lo importante es la cantidad).',
   },
   planilla_no_son_ausencia: {
-    default: [], tipo: 'conceptos', criterio: 'no_son_ausencia', controles: [ID_12], aRevisar: true,
+    default: [], tipo: 'conceptos', criterio: 'no_son_ausencia', controles: [ID_10, ID_12], aRevisar: false,
     label: 'Conceptos que la planilla trae entre las ausencias y no lo son',
-    ayuda: 'Números de concepto separados por coma. Salen del control de ausencias y se siguen comparando en el de la planilla de novedades. ' + REVISAR,
+    ayuda: 'Números de concepto separados por coma. Salen del control de ausencias y se siguen comparando en el de la planilla de novedades (nunca quedan sin control). '
+      + 'El valor general es la lista vacía; lo que saca cada cliente está en su formato (COPETRO: confirmado por Guille el 07/12/2026).',
+  },
+  planilla_ausencias_en_planilla_novedades: {
+    default: false, tipo: 'bool', criterio: 'ausencias_en_planilla_novedades', controles: [ID_10, ID_12], aRevisar: false,
+    label: 'Comparar las ausencias de la planilla también en el control de la planilla de novedades',
+    ayuda: 'No (por defecto): las ausencias que informa la planilla se comparan sólo en el control de ausencias de la planilla; el de la planilla de novedades no las cruza '
+      + 'ni las cuenta como "cargado sin planilla", y su nota dice cuántas son. Sí: se comparan en los dos y una misma diferencia sale dos veces. '
+      + 'Lo que la lista de "no son ausencia" saca del control de ausencias sigue siempre en el de novedades. Confirmado por Guille el 07/12/2026.',
   },
 };
 
 const PARAM_DE_CRITERIO = Object.fromEntries(Object.entries(PARAMETROS_PLANILLAS).map(([k, d]) => [d.criterio, k]));
 const CRITERIOS_DEFAULT = Object.fromEntries(Object.values(PARAMETROS_PLANILLAS).map(d => [d.criterio, d.default]));
 /** Los que se leen del cliente y no de cada formato (como el script). */
-const CRITERIOS_SOLO_CLIENTE = new Set(['ausencias_incluyen_vacaciones', 'comparar_fechas_ausencia']);
+const CRITERIOS_SOLO_CLIENTE = new Set(['ausencias_incluyen_vacaciones', 'comparar_fechas_ausencia', 'ausencias_en_planilla_novedades']);
 
 /** ¿El valor de un criterio tiene la forma que se espera? */
 export function criterioValido(criterio, valor) {
@@ -479,6 +509,85 @@ function factorDe(txt) {
   return f;
 }
 
+/** Tipo de cambio para leer: 1.570 o 1.570,25 (sin ceros de más). */
+function tcTxt(n) {
+  const [ent, dec = ''] = n.toFixed(4).split('.');
+  const d = dec.replace(/0+$/, '');
+  return ent.replace(/\B(?=(\d{3})+(?!\d))/g, '.') + (d ? `,${d}` : '');
+}
+
+/** 'J16' del formato → { fila, c, ref }. Frena si no es una celda. */
+function celdaDe(ref, hoja, para) {
+  const m = celdaRef(ref);
+  if (!m) throw new NoReconozco(`el formato de la hoja "${hoja}" necesita una celda como "J16" para ${para}`);
+  return { fila: +m[2], c: col(m[1]), ref: m[0].toUpperCase() };
+}
+
+/**
+ * Tipo de cambio escrito en la misma hoja (`tipo_de_cambio` del formato: la
+ * celda donde está y, para comprobar que no se movió, la celda del rótulo que lo
+ * acompaña y cómo tiene que decir). `null` si la hoja no lo declara. Si el
+ * rótulo no es el esperado o la celda no trae un número mayor que cero, `valor`
+ * queda en `null` y `motivo` dice qué se encontró: no se adivina ni se usa un
+ * número fijo.
+ */
+function tipoDeCambio(g, hd, hoja) {
+  const decl = hd.tipo_de_cambio;
+  if (!decl) return null;
+  const { fila, c, ref } = celdaDe(decl.celda, hoja, 'el tipo de cambio');
+  const out = { valor: null, txt: '', donde: `${hoja.trim()}!${ref}`, motivo: '', columnas: [], celdas: 0 };
+  if (decl.rotulo) {
+    const r = celdaDe(decl.rotulo, hoja, 'el rótulo del tipo de cambio');
+    const vr = cel(g, r.fila, r.c);
+    if (!new RegExp(decl.patron || '.').test(normTxt(vr))) {
+      out.motivo = `la celda ${r.ref}, que acompaña al tipo de cambio y tenía que decir algo como "${decl.patron || ''}", ${vacia(vr) ? 'está vacía' : `dice "${corto(vr)}"`}`;
+      return out;
+    }
+  }
+  const v = cel(g, fila, c);
+  const n = typeof v === 'number' ? (Number.isFinite(v) ? v : null) : numero(v);
+  if (n === null || n <= 0) {
+    out.motivo = `la celda ${ref} ${vacia(v) ? 'está vacía' : `dice "${corto(v)}" y no es un número mayor que cero`}`;
+    return out;
+  }
+  out.valor = n;
+  out.txt = tcTxt(n);
+  return out;
+}
+
+/**
+ * Tabla número de empleado del cliente → legajo de Meta4, leída de una tabla
+ * del paquete (el formato dice qué tabla y qué columnas). Si la tabla o la
+ * columna no vinieron, no se adivina: se avisa qué falta.
+ */
+function equivalenciaTabla(tablas, eq) {
+  const nombre = String(eq.tabla), ck = String(eq.col_clave), cl = String(eq.col_legajo);
+  const origenM4 = eq.origen_meta4 ? ` (en Meta4: ${eq.origen_meta4})` : '';
+  const filas = tablas?.[nombre];
+  if (!Array.isArray(filas)) {
+    throw new NoReconozco(`[FALTA: la tabla ${nombre}.csv en el paquete, con la columna ${ck}${origenM4}: de ahí sale el legajo de Meta4 de cada número de empleado del cliente]`);
+  }
+  const columnas = new Map();                          // nombre en mayúsculas → como vino en el paquete
+  for (const r of filas) for (const k of Object.keys(r)) if (!columnas.has(k.toUpperCase())) columnas.set(k.toUpperCase(), k);
+  const faltan = [ck, cl].filter(x => !columnas.has(x.toUpperCase()));
+  if (faltan.length) {
+    throw new NoReconozco(`[FALTA: la columna ${faltan.join(' y ')} en ${nombre}.csv del paquete${origenM4}: de ahí sale el legajo de Meta4 de cada número de empleado del cliente; `
+      + `la tabla que vino en el paquete tiene ${plural(filas.length, 'fila', 'filas')} y no trae esa columna]`);
+  }
+  const kk = columnas.get(ck.toUpperCase()), kl = columnas.get(cl.toUpperCase());
+  const mapa = new Map(), choques = new Set();
+  for (const r of filas) {
+    const k = claveLegajo(String(r[kk] ?? '').trim()), l = claveLegajo(String(r[kl] ?? '').trim());
+    if (k === null || l === null) continue;
+    if (mapa.has(k) && mapa.get(k) !== l) choques.add(k);
+    mapa.set(k, l);
+  }
+  if (!mapa.size) {
+    throw new NoReconozco(`la tabla ${nombre}.csv del paquete trae la columna ${ck}${origenM4} pero vacía en sus ${plural(filas.length, 'fila', 'filas')}: no hay ninguna equivalencia número de empleado → legajo`);
+  }
+  return { mapa, choques, donde: `tabla ${nombre}.csv del paquete de Meta4 (columna ${ck} → ${cl})` };
+}
+
 /** Tabla número de empleado del cliente → legajo de Meta4, leída de la misma planilla. */
 function equivalencia(wb, eq) {
   const hs = hojasDe(wb, eq.hoja);
@@ -492,13 +601,13 @@ function equivalencia(wb, eq) {
     mapa.set(k, l);
   }
   if (!mapa.size) throw new NoReconozco(`la hoja "${hs[0]}" no tiene ninguna equivalencia número de empleado → legajo en las columnas ${eq.col_clave} y ${eq.col_legajo}`);
-  return { mapa, choques, hoja: hs[0] };
+  return { mapa, choques, donde: `hoja "${hs[0]}"` };
 }
 
 const nuevaLectura = () => ({
   filas: [], fechas: [], cubiertos: new Set(), cubiertosAus: new Set(), debajo: [], debajoNo: [], cuentas: [],
   st: { filas: 0, totales: 0, encabezadosRepetidos: 0 }, sinLegajo: [], ilegibles: [], leidas: new Set(),
-  raros: new Map(), sinEquiv: new Map(), sinConcepto: [], debajoTabla: [], unaPersona: null,
+  raros: new Map(), sinEquiv: new Map(), sinConcepto: [], debajoTabla: [], unaPersona: null, tc: null, informativasNota: [],
 });
 const sumarRaro = (raros, k, fila) => { if (!raros.has(k)) raros.set(k, []); raros.get(k).push(fila); };
 
@@ -520,17 +629,44 @@ function leerAncho(g, hd, hoja, eq, leerDebajo) {
       if (n !== null && c !== cl) conceptos.set(c, { idc: n, factor: null, factorTxt: '' });
     }
   }
+  const titulo = (c) => texto(cel(g, fe, c)).replace(/\s+/g, ' ').trim();
+  const tc = tipoDeCambio(g, hd, hoja);                // null si la hoja no declara un tipo de cambio
+  const colsTc = new Set();                            // columnas en dólares (se convierten con el tipo de cambio)
   for (const [lt, m] of Object.entries(hd.columnas || {})) {
     const c = col(lt), v = cel(g, fe, c);
     if (m.encabezado && !new RegExp(m.encabezado).test(normTxt(v))) {
       throw new NoReconozco(`la columna ${lt.toUpperCase()} de la hoja "${hoja}" tenía que ser "${m.encabezado}" (concepto ${m.concepto}) y dice ${vacia(v) ? 'nada' : `"${corto(v)}"`}`);
     }
     if (!Number.isInteger(Number(m.concepto))) throw new NoReconozco(`el formato no dice qué concepto es la columna ${lt.toUpperCase()} de la hoja "${hoja}"`);
+    if (m.factor === 'tipo_de_cambio') {
+      // columna en dólares: lo cargado en pesos es lo de la planilla por el tipo de cambio escrito en la misma hoja
+      if (tc === null) throw new NoReconozco(`el formato pide convertir la columna ${lt.toUpperCase()} de la hoja "${hoja}" con el tipo de cambio y no dice en qué celda de la hoja está`);
+      tc.columnas.push({ letra: lt.toUpperCase(), titulo: titulo(c), concepto: Number(m.concepto) });
+      colsTc.add(c);
+      if (tc.valor !== null) conceptos.set(c, { idc: Number(m.concepto), factor: [tc.valor, 1], factorTxt: `el tipo de cambio ${tc.txt} (${tc.donde})`, confirmada: false });
+      continue;                                        // sin tipo de cambio la columna no se compara: sale un aviso
+    }
     conceptos.set(c, { idc: Number(m.concepto), factor: factorDe(m.factor), factorTxt: String(m.factor || ''), confirmada: confirmado(m._factor) });
   }
   if (!conceptos.size) throw new NoReconozco(`la hoja "${hoja}" no tiene ninguna columna con código de concepto de Meta4`);
   const cols = [...conceptos.keys()].sort((a, b) => a - b);
   const informativas = new Set(Object.keys(hd.columnas_informativas || {}).map(col));
+  // Columnas en dólares que quedaron sin comparar porque no se pudo leer el tipo
+  // de cambio: no salen además como "columna sin concepto"; el aviso del tipo de
+  // cambio las nombra y dice cuántas celdas con dato tienen.
+  const sinTc = [...colsTc].filter(c => !conceptos.has(c));
+  for (const c of sinTc) informativas.add(c);
+  // Columna informativa escrita con `en_nota`: no se compara, pero la nota del
+  // control dice cuántos legajos traen dato.
+  const enNota = new Map();                            // columna → { titulo, txt, legajos con dato }
+  for (const [lt, m] of Object.entries(hd.columnas_informativas || {})) {
+    if (!m || typeof m !== 'object') continue;
+    const c = col(lt), v = cel(g, fe, c);
+    if (m.encabezado && !new RegExp(m.encabezado).test(normTxt(v))) {
+      throw new NoReconozco(`la columna ${lt.toUpperCase()} de la hoja "${hoja}" tenía que ser "${m.encabezado}" (columna informativa) y dice ${vacia(v) ? 'nada' : `"${corto(v)}"`}`);
+    }
+    if (m.en_nota) enNota.set(c, { titulo: titulo(c), txt: String(m.en_nota), legajos: new Set() });
+  }
   const ausencia = new Set((hd.columnas_ausencia || []).map(col));
   const textos = new Map(Object.entries(hd.valores_texto || {}).map(([k, v]) => [String(k).trim().toUpperCase(), v]));
   const noDatos = (hd.filas_no_datos || []).map(x => [col(x.columna), new RegExp(x.patron, 'i')]);
@@ -604,14 +740,20 @@ function leerAncho(g, hd, hoja, eq, leerDebajo) {
       if (corte !== null && fila > corte) { f.debajoTotal = true; debajo.add(fila); }
       d.filas.push(f);
     }
-    for (const [c, x] of sinConcepto) { const v = cel(g, fila, c); if (!vacia(v) && numero(v) !== 0) x[1]++; }
+    const conDato = (c) => { const v = cel(g, fila, c); return !vacia(v) && numero(v) !== 0; };
+    for (const [c, x] of sinConcepto) if (conDato(c)) x[1]++;
+    for (const [c, x] of enNota) if (conDato(c)) x.legajos.add(leg);
+    for (const c of sinTc) if (conDato(c)) tc.celdas++;
     for (const c of mudas) if (numeroO0(cel(g, fila, c)) !== 0) sinTitulo.set(c, (sinTitulo.get(c) || 0) + 1);
   }
   // una columna sin título y sin concepto sólo importa si tiene números en las filas de datos (título null)
   for (const [c, n] of sinTitulo) sinConcepto.set(c, [null, n]);
   d.debajo = [...debajo].sort((a, b) => a - b);
-  d.cuentas = cols.filter(c => conceptos.get(c).factor).map(c => ({
-    letra: letra(c), titulo: texto(cel(g, fe, c)).replace(/\s+/g, ' ').trim(), factor: conceptos.get(c).factorTxt, concepto: conceptos.get(c).idc, confirmada: !!conceptos.get(c).confirmada }));
+  // las columnas en dólares no van con las cuentas del cliente: tienen su propia nota, con el tipo de cambio usado
+  d.cuentas = cols.filter(c => conceptos.get(c).factor && !colsTc.has(c)).map(c => ({
+    letra: letra(c), titulo: titulo(c), factor: conceptos.get(c).factorTxt, concepto: conceptos.get(c).idc, confirmada: !!conceptos.get(c).confirmada }));
+  d.tc = tc;
+  d.informativasNota = [...enNota].sort((a, b) => a[0] - b[0]).map(([c, x]) => ({ letra: letra(c), titulo: x.titulo, txt: x.txt, n: x.legajos.size }));
   for (const c of ausencia) if (conceptos.has(c)) d.cubiertosAus.add(conceptos.get(c).idc);
   d.sinConcepto = [...sinConcepto].sort((a, b) => a[0] - b[0]).map(([c, [t, n]]) => ({ letra: letra(c), titulo: t, n }));
   return d;
@@ -791,14 +933,16 @@ const mismosBytes = (a, b) => a.length === b.length && a.every((x, i) => x === b
  * @param {{ nombre: string, bytes: Uint8Array, ruta?: string }[]} archivos - los Excel tal como se soltaron (`ruta`, si se conoce la carpeta)
  * @param {string} clientCode
  * @param {string|null} period - 'AAAA-MM' de la corrida: si la planilla dice de qué mes es y no es ése, sale como aviso
- * @param {{ criterios?: object }} [opts] - criterios que cargó el analista (por nombre de criterio): ganan a los del formato
+ * @param {{ criterios?: object, tablas?: object }} [opts] - criterios que cargó el analista (por nombre de criterio): ganan a los del formato;
+ *   tablas: las tablas del paquete (nombre → filas), para el formato que saca de ahí el legajo de Meta4
  * @returns {object} plan: filas (una por novedad), fechas (filas que sólo dicen desde/hasta), cubiertos, archivos, avisos, notas…
  */
-export function leerPlanillas(archivos, clientCode, period = null, { criterios: explicitos = {} } = {}) {
+export function leerPlanillas(archivos, clientCode, period = null, { criterios: explicitos = {}, tablas = null } = {}) {
   const plan = {
     esPlan: true, error: null, cliente: null, filas: [], fechas: [], cubiertos: new Set(), cubiertosAus: new Set(), archivos: [],
     avisos: [], notas: [], sinConcepto: [], indice: { filas: [], porNumero: new Map() }, cuentas: [], reemplazadas: [],
     notasVersiones: [], noSonAusencia: new Map(), noSonAusenciaPedidos: new Set(), criterios: null, formatosUsados: [],
+    informativasNota: [], tiposCambio: [],
   };
   const res = resolverCriterios(clientCode, explicitos);
   plan.criterios = res;
@@ -844,8 +988,9 @@ export function leerPlanillas(archivos, clientCode, period = null, { criterios: 
           let eq = null;
           if (hd.equivalencia_legajo) {
             const e = hd.equivalencia_legajo;
-            const k = [e.hoja, e.col_clave, e.col_legajo, e.fila_desde ?? 2].join('|');
-            if (!eqs.has(k)) eqs.set(k, equivalencia(wb, e));
+            // la equivalencia sale de una tabla del paquete o de una hoja de la misma planilla
+            const k = [e.tabla ?? '', e.hoja ?? '', e.col_clave, e.col_legajo, e.fila_desde ?? 2].join('|');
+            if (!eqs.has(k)) eqs.set(k, e.tabla ? equivalenciaTabla(tablas, e) : equivalencia(wb, e));
             eq = eqs.get(k).mapa;
           }
           let d;
@@ -866,8 +1011,8 @@ export function leerPlanillas(archivos, clientCode, period = null, { criterios: 
       continue;
     }
     avisosHoja.forEach((txt, n) => aviso(`-hoja-${n}`, txt));
-    for (const { choques, hoja } of eqs.values()) {
-      if (choques.size) aviso('-equivalencia', `${nombre}, hoja "${hoja}": ${plural(choques.size, 'número de empleado tiene', 'números de empleado tienen')} dos legajos de Meta4 distintos anotados (${[...choques].sort(porLegajo).join(', ')}); se tomó el último.`);
+    for (const { choques, donde } of eqs.values()) {
+      if (choques.size) aviso('-equivalencia', `${nombre}, ${donde}: ${plural(choques.size, 'número de empleado tiene', 'números de empleado tienen')} dos legajos de Meta4 distintos anotados (${[...choques].sort(porLegajo).join(', ')}); se tomó el último.`);
     }
     // todo el libro, hoja por hoja (también las que no se leen como datos y las
     // ocultas), para poder buscar después un pedido escrito en texto libre
@@ -908,6 +1053,16 @@ export function leerPlanillas(archivos, clientCode, period = null, { criterios: 
         }
       }
       for (const c of d.cuentas) plan.cuentas.push({ archivo: nombre, hoja: d.hoja, ...c });
+      if (d.tc?.columnas.length) {
+        // hoja con columnas en dólares: con qué tipo de cambio se convirtieron, o por qué no se compararon
+        const t = d.tc;
+        plan.tiposCambio.push({ ...t, archivo: nombre, hoja: d.hoja });
+        if (t.valor === null) {
+          aviso(`-${d.hoja}-tipo-de-cambio`, `${nombre}, hoja "${d.hoja}": no se pudo leer el tipo de cambio de ${t.donde} (${t.motivo}). Las columnas en dólares no se compararon: `
+            + `${t.columnas.map(x => `${x.letra} "${x.titulo}" (concepto ${x.concepto})`).join('; ')}; tienen ${plural(t.celdas, 'celda', 'celdas')} con dato. [FALTA: el tipo de cambio en esa celda de la planilla]`);
+        }
+      }
+      for (const x of d.informativasNota) plan.informativasNota.push({ archivo: nombre, hoja: d.hoja, ...x });
       plan.filas.push(...d.filas);
       plan.fechas.push(...d.fechas);
       for (const i of d.cubiertos) plan.cubiertos.add(i);
@@ -943,7 +1098,7 @@ export function leerPlanillas(archivos, clientCode, period = null, { criterios: 
         aviso(`-${d.hoja}-mas-legajos`, `${nombre}, hoja "${d.hoja}": otras ${d.ilegibles.length - 10} filas con novedades y un legajo que no se pudo leer (filas ${lista(d.ilegibles.slice(10).map(x => x[0]), 15)}). Esas novedades no se compararon.`);
       }
     }
-    const dondeEq = [...eqs.values()].map(e => `legajo de Meta4 tomado de la hoja "${e.hoja}" (${plural(e.mapa.size, 'equivalencia', 'equivalencias')})`).join('; ');
+    const dondeEq = [...eqs.values()].map(e => `legajo de Meta4 tomado de la ${e.donde} (${plural(e.mapa.size, 'equivalencia', 'equivalencias')})`).join('; ');
     const ver = normTxt(sinExtension(nombre)).match(/(?<![a-z0-9])v ?(\d+)(?![a-z0-9])/);
     const carpetas = String(arch.ruta ?? '').split(/[\\/]/).slice(0, -1);
     plan.archivos.push({ nombre, formato: elegido.nombre, version: ver ? Number(ver[1]) : 0,
@@ -1011,8 +1166,12 @@ function empresaAFecha(hist, f) {
  * el mes (el mismo criterio del 09). Con `soloAusencia` mira sólo las filas que
  * el formato marca como ausencia. Con corte por empresa mira sólo los legajos
  * de las empresas de la corrida. `fuera` = conceptos que no se miran.
+ * `aparte` = conceptos de ausencia que compara el 12 y por eso no se comparan
+ * acá (el 10 con el criterio `ausencias_en_planilla_novedades` en no): sus
+ * filas marcadas como ausencia y lo cargado de esos conceptos se cuentan y no
+ * se cruzan.
  */
-function cruzar(p, period, plan, { soloAusencia = false, prefijo = '', fuera = new Set() } = {}) {
+function cruzar(p, period, plan, { soloAusencia = false, prefijo = '', fuera = new Set(), aparte = new Set() } = {}) {
   const ini = `${period}-01`, fin = ultimoDia(period);
   const { cargado, ilegibles } = cargadoPorPar(p);
   const hist = p.histEmpBase || p.histEmp || new Map();
@@ -1052,7 +1211,7 @@ function cruzar(p, period, plan, { soloAusencia = false, prefijo = '', fuera = n
 
   const n = new Proxy({}, { get: (o, k) => o[k] || 0 });
   const st = { n, porNum, ajeno, ini, fin, filas: [], legajos: new Set(), comparados: new Set(), noCubiertos: new Map(), ajenos: new Set(),
-    pl: new Map(), cm: new Map(), sinEmpresa: new Map(), bajas: new Map(), fueraDeLegajo: [], ilegibles, sinInicio: 0, multi };
+    pl: new Map(), cm: new Map(), sinEmpresa: new Map(), bajas: new Map(), fueraDeLegajo: [], ilegibles, sinInicio: 0, multi, mixtos: new Set() };
   const fila = (legajo, idc, caso, extra, obs, sugerencia = null) => st.filas.push({
     legajo, concepto: idc === null ? '' : conNombre(p, idc), idc, caso, planilla: null, cargado: null, diferencia: null, origen: '',
     alerta: true, sugerencia, obs: `${prefijo}${obs}`, ...extra,
@@ -1070,6 +1229,10 @@ function cruzar(p, period, plan, { soloAusencia = false, prefijo = '', fuera = n
     const l = porNum.get(f.legajo) ?? p.keyFn(f.legajo);
     if (sinEmpresa(l)) { st.sinEmpresa.set(l, (st.sinEmpresa.get(l) || 0) + 1); continue; }
     if (ajeno(l)) { st.ajenos.add(l); n.filasAjenas++; continue; }
+    if (aparte.has(f.concepto)) {
+      if (f.ausencia) { n.filasAparte++; continue; }   // ausencia de la planilla: se compara en el 12, no acá
+      st.mixtos.add(f.concepto);                       // el mismo concepto viene como ausencia en otra hoja: se avisa
+    }
     n.filas++;
     if (f.fecha && !(f.fecha >= ini && f.fecha <= fin)) { otroMes.push([l, f]); continue; }   // la planilla dice que la novedad es de otro mes
     const k = `${l}|${f.concepto}`;
@@ -1093,6 +1256,7 @@ function cruzar(p, period, plan, { soloAusencia = false, prefijo = '', fuera = n
     const fs = st.pl.get(k)?.fs, xs = st.cm.get(k)?.xs;
     const nom = conNombre(p, idc);
     if (!fs) {
+      if (aparte.has(idc)) { n.cargadosAparte++; continue; }   // carga de una ausencia sin fila acá: la mira el 12
       if (!cubiertos.has(idc)) { st.noCubiertos.set(idc, (st.noCubiertos.get(idc) || 0) + 1); continue; }   // concepto que la planilla no cubre: es de otra fuente
       const tot = suma(xs, x => x.val);
       if (xs.every(x => x.val === 0)) { n.cargadoEnCero++; continue; }
@@ -1230,7 +1394,7 @@ function criteriosCargados(p, ctx) {
 function planDe(p, period, ctx, archivos) {
   const cargados = criteriosCargados(p, ctx);
   const plan = archivos?.esPlan ? archivos : ctx.plan?.esPlan ? ctx.plan
-    : leerPlanillas(archivos, ctx.clientCode ?? ctx.cliente ?? '', period, { criterios: cargados.criterios });
+    : leerPlanillas(archivos, ctx.clientCode ?? ctx.cliente ?? '', period, { criterios: cargados.criterios, tablas: p.tablas });
   return { plan, cargados };
 }
 
@@ -1277,6 +1441,26 @@ function avisoSinEmpresa(st, filas, fueraDeLegajo) {
 
 const alertasDe = (filas) => new Set(filas.filter(f => f.alerta && f.legajo !== '').map(f => f.legajo)).size;
 
+/** ¿El concepto es una vacación? Por el nombre en Meta4, igual que la mitad del paquete del mismo control (`VACACIONES_RE`). */
+export const esVacacion = (p, idc) => /vacac/i.test(p.nombreConcepto(idc) || '');
+
+/**
+ * Qué conceptos de la planilla compara el 12 (`_ausencias_de_planilla`): los
+ * que el formato marca como ausencia, menos las vacaciones cuando el criterio
+ * `ausencias_incluyen_vacaciones` dice que no (vacación = por el nombre del
+ * concepto en Meta4). Devuelve los que mira el 12 y las vacaciones que quedan
+ * afuera de él.
+ */
+function ausenciasDePlanilla(p, plan) {
+  const marcadas = new Set([...plan.cubiertosAus, ...plan.filas.filter(f => f.ausencia).map(f => f.concepto)]);
+  const vacaciones = new Set();
+  if (!plan.criterios.valor('ausencias_incluyen_vacaciones')) {
+    for (const i of new Set([...marcadas, ...plan.fechas.map(f => f.concepto)])) if (esVacacion(p, i)) vacaciones.add(i);
+  }
+  return { mira: new Set([...marcadas].filter(i => !vacaciones.has(i))), vacaciones };
+}
+const porNumero = (a, b) => a - b;
+
 // ── 10 Planilla de novedades del cliente contra lo cargado ───────────────────
 
 /**
@@ -1294,10 +1478,20 @@ export function calcularPlanilla10(p, period, ctx, archivos) {
   const { plan, cargados } = planDe(p, period, c, archivos);
   const motivo = motivoNoCorre(p, plan, archivos);
   if (motivo) return noCorrio(ID_10, period, motivo);
-  const st = cruzar(p, period, plan);
+  // Las ausencias de la planilla se comparan sólo en el 12 (Guille, 07/12/2026),
+  // salvo que el cliente tenga cargado que también se comparen acá.
+  const enLosDos = plan.criterios.valor('ausencias_en_planilla_novedades');
+  const aus = ausenciasDePlanilla(p, plan);
+  const aparte = enLosDos ? new Set() : aus.mira;
+  const st = cruzar(p, period, plan, { aparte });
   const { n } = st;
   const filas = [...st.filas];
   const fueraDeLegajo = [];
+  for (const i of [...st.mixtos].sort(porNumero)) {
+    filas.push(filaAviso('Planilla del cliente', `El concepto ${conNombre(p, i)} viene en la planilla marcado como ausencia en una hoja y sin marcar en otra: las filas marcadas se compararon en el control de ausencias de la planilla `
+      + 'y las demás acá, las dos contra todo lo cargado del concepto, así que una diferencia de este concepto puede no ser real. Revisar cómo está marcado en el formato de la planilla.'));
+  }
+  if (st.mixtos.size) fueraDeLegajo.push(`${plural(st.mixtos.size, 'concepto marcado', 'conceptos marcados')} como ausencia en una hoja de la planilla y sin marcar en otra (a revisar)`);
   // lo que no se pudo leer o no se reconoce sale como aviso: no se completa con nada
   for (const a of plan.avisos) filas.push(filaAviso('Planilla del cliente', a.texto));
   if (plan.avisos.length) fueraDeLegajo.push(`${plural(plan.avisos.length, 'aviso', 'avisos')} de lectura de la planilla (lo que no se pudo leer no se comparó)`);
@@ -1308,8 +1502,29 @@ export function calcularPlanilla10(p, period, ctx, archivos) {
   notas.push(`Planillas leídas: ${plan.notas.join(' ')}`);
   notas.push('Compara la planilla del cliente contra lo CARGADO en Meta4 (val_incidencia), por legajo y concepto: suma de la planilla contra suma de las novedades con vigencia que toca el mes '
     + `(mismo criterio que el control de novedades cargadas contra liquidadas), con tolerancia de ${fmtNum(TOL)}. Una celda que sólo marca la novedad (SI) se compara como "hay carga", sin valor. `
-    + `Lo cargado contra lo liquidado lo mira el otro control. La planilla cubre ${plural(plan.cubiertos.size, 'concepto', 'conceptos')}; lo cargado sin planilla se marca sólo en ésos.`);
-  notas.push('Las ausencias de la planilla se comparan acá junto con todo lo demás, y además en el control de ausencias de la planilla: una misma diferencia de ausencias sale en los dos.');
+    + `Lo cargado contra lo liquidado lo mira el otro control. La planilla cubre ${plural([...plan.cubiertos].filter(i => !aparte.has(i)).length, 'concepto', 'conceptos')}; lo cargado sin planilla se marca sólo en ésos.`);
+  if (enLosDos) {
+    notas.push('Las ausencias de la planilla se comparan acá junto con todo lo demás, y además en el control de ausencias de la planilla: una misma diferencia de ausencias sale en los dos (el cliente tiene cargado que se comparen también acá).');
+  } else {
+    const nombres = (ids) => [...ids].sort(porNumero).map(i => `${i} ${p.nombreConcepto(i) || ''}`.trim()).join(', ');
+    notas.push(`${plural(n.filasAparte, 'ausencia de la planilla se controla', 'ausencias de la planilla se controlan')} en el control de ausencias de la planilla, no acá: lo que el formato marca como ausencia${aus.vacaciones.size ? '' : ', vacaciones incluidas,'} `
+      + 'se compara sólo ahí (confirmado por Guille el 07/12/2026). Acá no se cruzan ni cuentan como "cargado sin planilla"; '
+      + `${plural(n.cargadosAparte, 'novedad cargada', 'novedades cargadas')} de esos conceptos sin fila acá también ${n.cargadosAparte === 1 ? 'la' : 'las'} mira ese control. Conceptos de ausencia de la planilla: ${nombres(aparte) || 'ninguno'}.`);
+    if (aus.vacaciones.size) notas.push(`Las vacaciones siguen acá porque el cliente tiene cargado que no cuentan como ausencia de la planilla: ${nombres(aus.vacaciones)}.`);
+    if (plan.noSonAusenciaPedidos.size) {
+      notas.push(`Siguen acá, aunque la planilla los traiga entre las ausencias, porque están en la lista de conceptos que no son ausencia: ${[...plan.noSonAusenciaPedidos].sort(porNumero).map(i =>
+        `${conNombre(p, i)} (${plan.noSonAusencia.get(i) ? `${plural(plan.noSonAusencia.get(i), 'novedad venía marcada', 'novedades venían marcadas')} como ausencia en las planillas leídas` : 'en las planillas leídas no venía marcado como ausencia'})`).join('; ')}.`);
+    }
+  }
+  for (const t of plan.tiposCambio) {
+    const cols = t.columnas.map(x => `${x.letra} "${x.titulo.slice(0, 40)}" contra el concepto ${x.concepto} ${p.nombreConcepto(x.concepto) || ''}`.trim()).join('; ');
+    if (t.valor !== null) {
+      notas.push(`Columnas en dólares de ${t.archivo}: se comparan convirtiendo a pesos con el tipo de cambio que trae la misma planilla, TC ${t.txt} de ${t.donde} (se lee de esa celda en cada corrida, no es un número fijo). `
+        + `Valor esperado en pesos = dólares × TC, con la misma tolerancia de ${fmtNum(TOL)}: ${cols}. Confirmado por Guille el 07/12/2026.`);
+    } else {
+      notas.push(`Columnas en dólares de ${t.archivo}: NO se compararon porque no se pudo leer el tipo de cambio de ${t.donde} (${t.motivo}): ${cols}.`);
+    }
+  }
   notas.push(...plan.notasVersiones);
   if (plan.cuentas.length) {
     notas.push(`Cuentas específicas del cliente, deducidas de los datos (no salen de una regla escrita; están en el formato de la planilla con cómo se dedujo cada una; ${plan.cuentas.every(x => x.confirmada) ? 'confirmadas por Guille el 05/12/2026: la regla vale para este cliente' : plan.cuentas.some(x => x.confirmada) ? 'las que no dicen "confirmada" se decidieron sin Guille, a revisar' : 'decididas sin Guille, a revisar'}): ${
@@ -1325,16 +1540,24 @@ export function calcularPlanilla10(p, period, ctx, archivos) {
     }
     notas.push(`Columnas de la planilla sin concepto de Meta4 (no se comparan): ${[...porHoja].map(([k, cols]) => `${k}: ${cols.join(', ')}`).join('; ')}.`);
   }
+  // columnas informativas que el formato pide contar: son un dato de la nota, no un aviso ni un hallazgo
+  const conDato = plan.informativasNota.filter(x => x.n);
+  if (conDato.length) {
+    notas.push(`Columnas informativas con dato (no son novedades de carga; el porqué está en el formato de la planilla): ${
+      conDato.map(x => `${x.archivo}, hoja "${x.hoja.trim()}", columna ${x.letra}: ${x.titulo || 'sin título'}: ${plural(x.n, 'legajo', 'legajos')}, ${x.txt}`).join('; ')}.`);
+  }
   notas.push('[FALTA: la planilla de bajas del cliente no se lee] Una novedad cargada a un legajo que sólo figura en la planilla de bajas sale como "cargado sin estar en la planilla".');
   notas.unshift(`${plural(n.filas, 'novedad', 'novedades')} de la planilla (${plural(plan.archivos.length, 'archivo', 'archivos')}) en ${plural(n.pares, 'par', 'pares')} legajo y concepto: `
     + `${n.iguales + n.enCero} iguales a lo cargado en Meta4, ${n.noCargado} no cargados${n.noCargadoBaja ? ` (${n.noCargadoBaja} de legajos que ya eran baja antes del mes: no aplican)` : ''}, ${n.otroValor} con otro valor; ${n.sinPlanilla} cargados sin estar en la planilla`
     + `${n.sinPlanillaTexto ? `; ${n.sinPlanillaTexto} cargados con el pedido en texto libre en la planilla` : ''}`
-    + `${n.desconocidos ? `; ${plural(n.desconocidos, 'legajo', 'legajos')} de la planilla que no están en Meta4` : ''}.`);
+    + `${n.desconocidos ? `; ${plural(n.desconocidos, 'legajo', 'legajos')} de la planilla que no están en Meta4` : ''}`
+    + `${aparte.size ? `; ${plural(n.filasAparte, 'ausencia de la planilla se controla', 'ausencias de la planilla se controlan')} en el control de ausencias de la planilla` : ''}`
+    + `${plan.tiposCambio.map(t => (t.valor !== null ? `; columnas en dólares convertidas con TC ${t.txt} de ${t.donde}` : `; columnas en dólares sin comparar: no se pudo leer el TC de ${t.donde}`)).join('')}.`);
   const sinComparables = st.comparados.size === 0;
   if (sinComparables) notas.unshift('Ningún legajo de la planilla se pudo comparar contra lo cargado en Meta4: el control no dice nada sobre el mes.');
   return {
     controlId: ID_10, period, filas, notas, fueraDeLegajo, sinComparables,
-    parametrosCliente: parametrosUsados(plan, cargados, ['versiones', 'leer_debajo_del_total']),
+    parametrosCliente: parametrosUsados(plan, cargados, ['versiones', 'leer_debajo_del_total', 'ausencias_en_planilla_novedades', 'ausencias_incluyen_vacaciones', 'no_son_ausencia']),
     fichas: [
       { label: 'Novedades de la planilla', value: n.filas, sub: `${plural(n.pares, 'par', 'pares')} legajo y concepto, ${plural(plan.archivos.length, 'archivo', 'archivos')}` },
       { label: 'Iguales a lo cargado', value: n.iguales + n.enCero },
@@ -1344,20 +1567,19 @@ export function calcularPlanilla10(p, period, ctx, archivos) {
     ],
     conteos: { evaluados: st.legajos.size, alertas: alertasDe(filas), comparados: st.comparados.size, novedades: n.filas, pares: n.pares, iguales: n.iguales + n.enCero,
       noCargados: n.noCargado, noCargadosBaja: n.noCargadoBaja, otroValor: n.otroValor, sinPlanilla: n.sinPlanilla, textoLibre: n.sinPlanillaTexto, otroMes: n.otroMesOk + n.otroMesMal,
-      desconocidos: n.desconocidos, avisosLectura: plan.avisos.length, archivos: plan.archivos.length },
+      desconocidos: n.desconocidos, avisosLectura: plan.avisos.length, archivos: plan.archivos.length,
+      ausenciasAparte: n.filasAparte, cargadosAparte: n.cargadosAparte, conceptosMixtos: st.mixtos.size },
   };
 }
 
 // ── 12 Ausencias de la planilla del cliente contra lo cargado ────────────────
 
-/** ¿El concepto es una vacación? Por el nombre en Meta4, igual que la mitad del paquete del mismo control (`VACACIONES_RE`). */
-export const esVacacion = (p, idc) => /vacac/i.test(p.nombreConcepto(idc) || '');
-
 /**
  * 12, mitad cliente: las ausencias que informa la planilla (las columnas o
  * conceptos que el formato marca como ausencia) contra lo cargado en Meta4, con
- * el mismo criterio del 10. Si la planilla trae desde y hasta, también se
- * comparan las fechas (salvo que el cliente tenga cargado que no).
+ * el mismo criterio del 10. Las vacaciones de la planilla cuentan como una
+ * ausencia más y, si la planilla trae desde y hasta, las fechas van a la nota
+ * sin compararse (salvo que el cliente tenga cargado otra cosa).
  */
 export function calcularPlanilla12(p, period, ctx, archivos) {
   const c = ctxDe(ctx);
@@ -1368,11 +1590,8 @@ export function calcularPlanilla12(p, period, ctx, archivos) {
   const pre = '';
   // Si las vacaciones no cuentan como ausencia, no se miran acá (por el nombre del
   // concepto en Meta4); el 10 las sigue comparando.
-  const vacaciones = new Set();
-  if (!res.valor('ausencias_incluyen_vacaciones')) {
-    const marcados = new Set([...plan.cubiertosAus, ...plan.filas.filter(f => f.ausencia).map(f => f.concepto), ...plan.fechas.map(f => f.concepto)]);
-    for (const i of marcados) if (esVacacion(p, i)) vacaciones.add(i);
-  }
+  const { mira, vacaciones } = ausenciasDePlanilla(p, plan);
+  const soloAca = !res.valor('ausencias_en_planilla_novedades');
   const filasVac = new Map();
   for (const f of plan.filas) if (f.ausencia && vacaciones.has(f.concepto)) filasVac.set(f.concepto, (filasVac.get(f.concepto) || 0) + 1);
   const fechas = plan.fechas.filter(f => !vacaciones.has(f.concepto));
@@ -1446,9 +1665,18 @@ export function calcularPlanilla12(p, period, ctx, archivos) {
     + `${n.sinPlanilla} cargadas sin estar en la planilla${n.sinPlanillaTexto ? `; ${n.sinPlanillaTexto} cargadas con el pedido en texto libre en la planilla` : ''}`
     + `${fechas.length && compararFechas ? `; ${n.conFechas} con fechas, ${n.conFechas - n.fechasOk} sin confirmar` : fechas.length ? `; ${n.conFechas} con fechas (no se comparan: van en la nota)` : ''}.`);
   notas.push(`Mira las ausencias que informa la planilla del cliente —las columnas o conceptos que el formato de la planilla marca como ausencia, ${plural(cubiertos.length, 'concepto', 'conceptos')}— contra lo cargado en Meta4 con vigencia que toca el mes, `
-    + `con el mismo criterio del control de la planilla de novedades (esas mismas diferencias salen también ahí). Archivos: ${plan.archivos.map(a => a.nombre).join('; ')}.`);
+    + `con el mismo criterio del control de la planilla de novedades (${soloAca ? 'se comparan sólo acá: el control de la planilla de novedades ya no las cruza; confirmado por Guille el 07/12/2026' : 'esas mismas diferencias salen también ahí'}). `
+    + `Archivos: ${plan.archivos.map(a => a.nombre).join('; ')}.`);
+  const vacDentro = [...mira].filter(i => esVacacion(p, i)).sort(porNumero);
+  if (vacDentro.length) {
+    const enPlanilla = new Map();
+    for (const f of plan.filas) if (f.ausencia) enPlanilla.set(f.concepto, (enPlanilla.get(f.concepto) || 0) + 1);
+    notas.push(`Las vacaciones que informa la planilla se cuentan acá como una ausencia más (confirmado por Guille el 07/12/2026: "mejor que queden en ausentismos"): `
+      + `${vacDentro.map(i => `${i} ${p.nombreConcepto(i)} (${plural(enPlanilla.get(i) || 0, 'novedad', 'novedades')} en las planillas leídas)`).join('; ')}. `
+      + 'La parte de Meta4 del control de ausencias no cambia: lo cargado contra lo liquidado de vacaciones lo sigue mirando el control de vacaciones.');
+  }
   if (vacaciones.size) {
-    notas.push(`Las vacaciones no se miran acá: ${[...vacaciones].sort((a, b) => a - b).map(i => `${i} ${p.nombreConcepto(i)} (${plural(filasVac.get(i) || 0, 'novedad', 'novedades')} en las planillas leídas)`).join('; ')}. Se siguen comparando en el control de la planilla de novedades.`);
+    notas.push(`Las vacaciones no se miran acá (el cliente tiene cargado que no cuentan como ausencia de la planilla): ${[...vacaciones].sort((a, b) => a - b).map(i => `${i} ${p.nombreConcepto(i)} (${plural(filasVac.get(i) || 0, 'novedad', 'novedades')} en las planillas leídas)`).join('; ')}. Se siguen comparando en el control de la planilla de novedades.`);
   }
   if (plan.noSonAusenciaPedidos.size) {
     notas.push(`No se cuentan como ausencia del empleado aunque la planilla los traiga entre las ausencias: ${[...plan.noSonAusenciaPedidos].sort((a, b) => a - b).map(i =>
@@ -1460,7 +1688,7 @@ export function calcularPlanilla12(p, period, ctx, archivos) {
     notas.push(`${plural(n.conFechas, 'ausencia de la planilla trae', 'ausencias de la planilla traen')} desde y hasta: se comparan contra la vigencia cargada (inicio y fin de la novedad) y contra la tabla de ausentismos; ${n.fechasOk} coinciden.`);
     if (!p.tablas.ausentismos) notas.push('[FALTA: la tabla de ausentismos en el paquete] Las fechas se compararon sólo contra la vigencia de la novedad cargada.');
   } else if (fechas.length) {
-    notas.push(`${plural(n.conFechas, 'ausencia de la planilla trae', 'ausencias de la planilla traen')} desde y hasta. Las fechas no se comparan contra Meta4 (el cliente tiene cargado que no: Meta4 guarda la novedad con vigencia de un día); se compara la cantidad. `
+    notas.push(`${plural(n.conFechas, 'ausencia de la planilla trae', 'ausencias de la planilla traen')} desde y hasta. Las fechas no se comparan contra Meta4 (confirmado por Guille el 07/12/2026: lo importante es la cantidad); se compara la cantidad. `
       + `Fechas que informa la planilla, como dato: ${fechasDato.join('; ') || 'ninguna de las empresas de esta corrida'}.`);
   }
   if (!cubiertos.length && !n.filas) notas.unshift('El formato de la planilla de este cliente no marca ninguna columna ni concepto como ausencia (o los que marca quedaron afuera por los parámetros): no hay nada que comparar.');
