@@ -4508,3 +4508,31 @@ de una ausencia se comparaban contra la vigencia cargada. Dos clientes traían l
 - Comparar fechas, con "sí" en `planilla_comparar_fechas_ausencia` (lo de antes, salvo Piano).
 - Un tipo de cambio escrito a mano en el formato: el número de un mes quedó afuera del repo a propósito y se lee de la
   planilla en cada corrida.
+
+## D-114 — Paquete Meta4: el 12 de planilla sin ausencias en la planilla del mes sale "no aplica", no rojo
+
+**Fecha:** 2026-12-07. **Decidió:** Guille, respondiendo la pregunta 3 de la spec del importador §15.9: "no aplica lo de
+ausencias". Detalle en §15.11. Cita a D-112 (punto 3, "ningún legajo comparable = rojo") y a D-113 (las ausencias de la
+planilla se comparan sólo en el 12): D-112 sigue vigente para todo lo demás; esta entrada le saca un caso.
+
+**Contexto:** con D-113 las ausencias de la planilla se controlan únicamente en el 12. Un mes en que la planilla no trae
+ninguna ausencia dejaba al 12 sin nada para comparar, y D-112 lo pintaba de rojo por `sinComparables`.
+
+**Decisión:**
+1. **Planilla sin ausencias** (y sin ausencia cargada en Meta4 sin fila en la planilla, y sin aviso de lectura): el 12 de
+   planilla sale con `sinDato` "la planilla de este mes no trae ausencias: no aplica." Es el camino de "sin dato" de los
+   otros controles (D-036: que un dato no exista en el período es un resultado válido y se informa).
+2. **Planilla con ausencias, ninguna comparable:** sigue en rojo (D-112, punto 3). Lo que no puede pasar en silencio es
+   que haya ausencias y el control no las haya podido mirar.
+3. **El 10 no cambia:** "ningún legajo comparable" sigue en rojo. Queda como pregunta a Guille si corresponde lo mismo
+   cuando la planilla no trae novedades de ninguna de las empresas de la corrida (ejemplo: Copetro empresa 03).
+4. **Multiempresa:** Guille pidió comparar Copetro y cada multiempresa empresa por empresa, no con las tres juntas.
+   Es criterio de verificación, no cambia el código del control.
+
+PENDIENTE: falta el porqué (Guille eligió "no aplica"; el diff sólo muestra el efecto). El punto 2 es lo que queda del
+criterio de D-112, no una razón dada por Guille para esta decisión.
+
+**Alternativas descartadas:**
+- Dejarlo en rojo (lo de D-112 punto 3, aplicado a un mes sin ausencias): era la otra opción que se le planteó a
+  Guille; eligió "no aplica".
+- Cambiar también el 10 en la misma pasada: no se hizo porque la respuesta fue sobre las ausencias; queda como pregunta.

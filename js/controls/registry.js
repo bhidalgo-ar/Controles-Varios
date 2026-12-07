@@ -2060,8 +2060,8 @@ export const CONTROL_REGISTRY = {
     help: {
       what: 'De la planilla del cliente toma las novedades que son ausencias (con las vacaciones, salvo que el cliente decida sacarlas) y '
         + 'las compara contra lo cargado en Meta4: lo que importa es la cantidad, las fechas que trae la planilla van a la nota. '
-        + 'Las ausencias se comparan sólo acá: el control de la planilla de novedades no las cruza. Si el mes no tiene ausencias en la planilla no hay nada para comparar y el control sale en rojo para que '
-        + 'se mire. Se carga desde "Archivos del período".',
+        + 'Las ausencias se comparan sólo acá: el control de la planilla de novedades no las cruza. Si el mes no tiene ausencias en la planilla, el control dice que no aplica; si las tiene y ninguna se puede '
+        + 'comparar contra lo cargado, sale en rojo para que se mire. Se carga desde "Archivos del período".',
       how: [
         'Corré el paquete Meta4 del período desde el menú del cliente.',
         'Soltá la planilla del cliente en "Archivos del período".',

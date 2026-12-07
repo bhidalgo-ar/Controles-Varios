@@ -486,7 +486,9 @@ const ANCHO = (filas) => ({ 'Novedades Quincena': {
   const rDefecto = calcularPlanilla12(p, P, { clientCode: 'PIANO' }, [base]);
   assert('12 sin parámetros cargados: las vacaciones entran por defecto y las fechas no se comparan', !rDefecto.sinComparables && de(rDefecto, 1, 3550).length === 1 && !de(rDefecto, 1, 3550)[0].alerta && rDefecto.conteos.conFechas === 1 && rDefecto.conteos.fechasMal === 0 && rDefecto.parametrosCliente.length === 0, rDefecto.parametrosCliente);
   const rSinVac = calcularPlanilla12(p, P, { clientCode: 'PIANO', params: { planilla_ausencias_incluyen_vacaciones: false } }, [base]);
-  assert('12 sin ninguna ausencia comparable: lo marca (sinComparables) y explica por qué', rSinVac.sinComparables === true && rSinVac.conteos.evaluados === 0 && /Ninguna ausencia de la planilla se pudo comparar/.test(rSinVac.notas[0]));
+  assert('12 con la planilla sin ausencias (las vacaciones quedaron afuera): no aplica, no sale rojo (Guille, 07/12/2026)', rSinVac.sinComparables === false && /no aplica/.test(rSinVac.sinDato) && rSinVac.conteos.evaluados === 0 && rSinVac.conteos.ausencias === 0, rSinVac.sinDato);
+  const rAusNada = calcularPlanilla12(p, P, { clientCode: 'FINADIET' }, [largo('Plantilla Novedades Incidencia V1.xlsx', [[98, 430, 2], [99, 430, 1]])]);
+  assert('12 con ausencias en la planilla que no se pueden comparar con nadie: sigue en rojo (sinComparables) y explica por qué', rAusNada.sinComparables === true && !rAusNada.sinDato && rAusNada.conteos.ausencias === 2 && /Ninguna ausencia de la planilla se pudo comparar/.test(rAusNada.notas[0]), rAusNada.conteos);
 }
 
 // ── Corte por empresa ────────────────────────────────────────────────────────
@@ -672,7 +674,7 @@ const ANCHO = (filas) => ({ 'Novedades Quincena': {
   assert('anticipo de comisiones: si el título de la columna cambió, la planilla no se lee y el control no corre en verde',
     /^No corrió: ninguna planilla de novedades reconocida.*en la celda C1 de la hoja "Hoja1" se esperaba un texto como "\^adelanto com" y se encontró "Premio"/.test(rCorrida.error) && rCorrida.sinComparables === true, rCorrida.error);
   const r12c = calcularPlanilla12(paquete(tCom), P, { clientCode: 'FINADIET' }, [comisiones()]);
-  assert('anticipo de comisiones: no es una ausencia; el control de ausencias no la mira y no sale verde (nada comparable)', !r12c.error && r12c.conteos.ausencias === 0 && r12c.sinComparables === true, r12c.conteos);
+  assert('anticipo de comisiones: no es una ausencia; el control de ausencias no la mira y dice que no aplica (Guille, 07/12/2026)', !r12c.error && r12c.conteos.ausencias === 0 && r12c.sinComparables === false && /no aplica/.test(r12c.sinDato), r12c.conteos);
   assert('formatos: FINADIET tiene los tres (plantilla general, novedades de una baja, anticipo de comisiones) y GSMA ya tiene el suyo',
     FORMATOS_PLANILLAS.FINADIET.formatos.length === 3 && clientesConFormato().includes('GSMA') && !('_GSMA_pendiente' in FORMATOS_PLANILLAS));
 }

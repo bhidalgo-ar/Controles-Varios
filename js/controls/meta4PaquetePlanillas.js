@@ -1692,10 +1692,14 @@ export function calcularPlanilla12(p, period, ctx, archivos) {
       + `Fechas que informa la planilla, como dato: ${fechasDato.join('; ') || 'ninguna de las empresas de esta corrida'}.`);
   }
   if (!cubiertos.length && !n.filas) notas.unshift('El formato de la planilla de este cliente no marca ninguna columna ni concepto como ausencia (o los que marca quedaron afuera por los parámetros): no hay nada que comparar.');
-  const sinComparables = st.comparados.size === 0;
+  // Planilla del mes sin ausencias (ni una cargada sin planilla, ni un aviso de lectura): no aplica, no es un control sin comparables
+  // (Guille, 07/12/2026). Con ausencias que no se pudieron comparar sigue en rojo.
+  const sinAusencias = n.filas === 0 && !filas.length;
+  const sinComparables = st.comparados.size === 0 && !sinAusencias;
   if (sinComparables) notas.unshift('Ninguna ausencia de la planilla se pudo comparar contra lo cargado en Meta4: el control no dice nada sobre el mes.');
   return {
     controlId: ID_12, period, filas, notas, fueraDeLegajo, sinComparables,
+    ...(sinAusencias ? { sinDato: 'la planilla de este mes no trae ausencias: no aplica.' } : {}),
     parametrosCliente: parametrosUsados(plan, cargados, Object.keys(CRITERIOS_DEFAULT)),
     fichas: [
       { label: 'Ausencias de la planilla', value: n.filas, sub: `${plural(n.pares, 'par', 'pares')} legajo y concepto` },
