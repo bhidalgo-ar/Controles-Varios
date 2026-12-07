@@ -7,6 +7,21 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(paquete-meta4): el control de ausencias de la planilla (12) dice "no aplica" cuando la planilla del mes no trae ausencias — 2026-12-07
+
+Respuesta de Guille del 07/12. Detalle en la spec del importador §15.11 y en D-114.
+- **Ausencias de la planilla (12):** si la planilla del mes no trae ninguna ausencia (y no hay una ausencia cargada sin
+  planilla ni un aviso de lectura), el control ya no sale en rojo: dice "la planilla de este mes no trae ausencias: no
+  aplica." Si la planilla trae ausencias y ninguna se pudo comparar contra lo cargado en Meta4, sigue en rojo. El texto
+  de ayuda del control dice las dos cosas.
+- **Planilla de novedades (10):** sin cambios. Si ningún legajo se puede comparar, sigue en rojo. Queda como pregunta a
+  Guille si corresponde "no aplica" cuando la planilla no trae novedades de ninguna de las empresas de la corrida
+  (por ejemplo Copetro empresa 03).
+- **Verificado el 07/12 contra el script con planillas reales:** Copetro comparado empresa por empresa (01, 02 y 03),
+  el 10 y el 12 de planilla dan los mismos conteos y hallazgos que el script en las tres. Aportes (02) igual que el
+  script en Piano, Finadiet, GSMA y Copetro; Campari y TPA siguen sin paquete real para probar el tope proporcional en
+  ingreso y baja y la suma de ANSSAL a la obra social.
+
 ### feat(paquete-meta4): las planillas del 10 y del 12 siguen el script e-11, con GSMA y tipo de cambio — 2026-12-07
 
 Respuestas de Guille del 06 y 07/12. Detalle en la spec del importador §15.10 y en D-113.

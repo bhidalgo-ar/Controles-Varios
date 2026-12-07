@@ -1,6 +1,6 @@
 # Importador conjunto del paquete Meta4 y controles 01 a 07 en la app
 
-**Estado:** construido y mergeado el 2026-12-04 (PR 225) con las decisiones de §10; el mismo día se pasó a la lógica de la versión 3 del script (`correr_controles_v3.py`) y se sumó el 02 (aportes con tope) y los parámetros por cliente: ver **§12**. Hoy la pantalla corre **21 controles**: 01, 02, 04, 05, 06, 07, 16, 17 y 18 en `js/controls/meta4Paquete.js`; 03, 13, 14 y 19 en `meta4PaqueteFiscal.js` (§13; el 13 y el 14 leen el ZIP del F.572 de ARCA con el criterio del Control IG desde el 2026-12-05); 09, 11 y 22 en `meta4PaqueteEntregables.js` (§14); 08, 10, 12 (base y planilla) y 20 en sus propios módulos, con la zona "Archivos del período" (§15, 2026-12-05). Todavía no están el 15 (SICORE) y el 21 (recibos). La pantalla es `#/paquete-meta4/:clientId` (menú ⋯ del cliente Meta4 → 📦 Paquete Meta4). **Falta la comparación contra el script sobre paquetes reales** (§9, con `scripts/correr-paquete-local.mjs`): hecha en parte (§13.6, §14.5 y la auditoría del 05/12 en §15.6); lo que sigue sin verificar con datos reales está listado en §15.6. Los controles 08 a 22 están en `specs/importador-paquete-meta4-anexo-controles.md` (propuesta del 04/12, con un apunte de estado en las fichas hechas). Desde el 2026-12-04 la pantalla pone cada control en cuatro estados (listo, listo con menos, necesita un dato, no puede), muestra los parámetros que usa, pide el concepto del neto ahí mismo y frena un paquete de otro cliente: ver `specs/paquete-meta4-que-corre.md`. **Desde el 2026-12-07 las planillas del 10 y del 12 (planilla) siguen el script e-11 y las respuestas de Guille del 06 y 07/12: ver §15.10** (cambian los valores por defecto de vacaciones y de fechas de ausencia, las ausencias de la planilla se comparan sólo en el 12, GSMA tiene formato); verificadas con las planillas reales de Finadiet y Piano, Copetro y Campari sin comparar.
+**Estado:** construido y mergeado el 2026-12-04 (PR 225) con las decisiones de §10; el mismo día se pasó a la lógica de la versión 3 del script (`correr_controles_v3.py`) y se sumó el 02 (aportes con tope) y los parámetros por cliente: ver **§12**. Hoy la pantalla corre **21 controles**: 01, 02, 04, 05, 06, 07, 16, 17 y 18 en `js/controls/meta4Paquete.js`; 03, 13, 14 y 19 en `meta4PaqueteFiscal.js` (§13; el 13 y el 14 leen el ZIP del F.572 de ARCA con el criterio del Control IG desde el 2026-12-05); 09, 11 y 22 en `meta4PaqueteEntregables.js` (§14); 08, 10, 12 (base y planilla) y 20 en sus propios módulos, con la zona "Archivos del período" (§15, 2026-12-05). Todavía no están el 15 (SICORE) y el 21 (recibos). La pantalla es `#/paquete-meta4/:clientId` (menú ⋯ del cliente Meta4 → 📦 Paquete Meta4). **Falta la comparación contra el script sobre paquetes reales** (§9, con `scripts/correr-paquete-local.mjs`): hecha en parte (§13.6, §14.5 y la auditoría del 05/12 en §15.6); lo que sigue sin verificar con datos reales está listado en §15.6. Los controles 08 a 22 están en `specs/importador-paquete-meta4-anexo-controles.md` (propuesta del 04/12, con un apunte de estado en las fichas hechas). Desde el 2026-12-04 la pantalla pone cada control en cuatro estados (listo, listo con menos, necesita un dato, no puede), muestra los parámetros que usa, pide el concepto del neto ahí mismo y frena un paquete de otro cliente: ver `specs/paquete-meta4-que-corre.md`. **Desde el 2026-12-07 las planillas del 10 y del 12 (planilla) siguen el script e-11 y las respuestas de Guille del 06 y 07/12: ver §15.10** (cambian los valores por defecto de vacaciones y de fechas de ausencia, las ausencias de la planilla se comparan sólo en el 12, GSMA tiene formato); verificadas con las planillas reales de Finadiet y Piano, Copetro y Campari sin comparar. **Ese mismo día, §15.11: el 12 de planilla sin ausencias sale "no aplica" y Copetro se comparó empresa por empresa.**
 de la pantalla (§3) antes de construir, como pide la skill `nuevo-control`. Todo lo que dice este
 documento sobre qué lee cada control sale de **leer** `correr_controles.py` y `extraer_paquete.py`; no se
 corrió nada de esto contra un paquete real, así que la tabla de §2 es una lectura, no una prueba.
@@ -1003,7 +1003,7 @@ declara; cada control dice cuáles pide en `NECESIDADES[id].archivos`.
 - **Ningún legajo se pudo comparar → rojo** (criterio de Guille del 05/12; `sinComparables`, que `summarizeM4p`
   traduce a `semaforoFloor: 'error'`). Es distinto de "no hay nada que medir": el 12 base sin ausencias cargadas
   ni liquidadas en el mes sale informativo (`sinDato`), no rojo (D-036). `sinComparables` sale cuando había
-  ausencias y ninguna se pudo comparar.
+  ausencias y ninguna se pudo comparar. **[Desde el 07/12/2026 el 12 de planilla sin ausencias en la planilla sale `sinDato` "no aplica", no rojo: 15.11.]**
 - "No aplica" contra "no corrió" en el 08: no se liquida en el mes → sin efecto; se liquida y falta la tabla → no
   corrió y va a `fueraDeLegajo`.
 - **No corren** (el resultado dice "No corrió: …"): 20 sin archivos, sin ninguno legible o con archivos por CUIL
@@ -1199,6 +1199,7 @@ Qué va a pasar en pantalla según lo que conteste:
    base supuesta ("corrió con menos") puede salir verde. ¿Verde o amarillo en los dos casos?
 3. **12 de planilla sin ausencias en el mes** (o sólo vacaciones): hoy sale rojo por la regla "ningún legajo
    comparable". ¿Un mes sin ausencias tiene que salir rojo o es un resultado válido?
+   **Respondida por Guille el 07/12/2026: "no aplica"** (ver 15.11, D-114). Ya no sale rojo.
 4. **Novedad de un legajo que ya era baja** ("no aplica a esta liquidación"): hoy sigue contando como legajo para
    mirar, con la pista "explicado". Con CAMPARI son tres legajos todos los meses. ¿Tiene que empujar el semáforo?
 5. **Aporte sindical:** ¿manda el sindicato o el convenio? Hoy el sindicato; al revés se prende el parámetro por
@@ -1303,4 +1304,36 @@ hallazgos del lado cliente:
 **Lo que no se pudo documentar por falta de decisión o de dato:**
 - PENDIENTE: falta el porqué del criterio `ausencias_en_planilla_novedades` = no (Guille lo confirmó; el diff sólo
   muestra el efecto, que una misma diferencia no salga dos veces).
-- La pregunta 3 de 15.9 (12 de planilla sin ausencias en el mes) sigue abierta: el cambio no la toca.
+- La pregunta 3 de 15.9 (12 de planilla sin ausencias en el mes) sigue abierta: el cambio no la toca. **[Contestada el mismo 07/12: ver 15.11.]**
+
+### 15.11 El 12 de planilla sin ausencias sale "no aplica"; Copetro y Aportes (02) comparados con el script (07/12/2026)
+
+Respuestas de Guille del 07/12/2026 a las preguntas que quedaron abiertas en 15.9 (pregunta 3) y 15.10. Decisión: D-114.
+Donde esto contradice 15.4 (regla "ningún legajo comparable es rojo") o la pregunta 3 de 15.9, manda esta subsección.
+
+**Qué cambia en pantalla (12, planilla; `calcularPlanilla12` en `meta4PaquetePlanillas.js`).** Si la planilla del mes no
+trae ninguna ausencia (`conteos.ausencias` en 0), no hay una ausencia cargada en Meta4 sin fila en la planilla y no hay
+avisos de lectura, el control sale con `sinDato`: "la planilla de este mes no trae ausencias: no aplica." Es el mismo
+camino que el "sin dato" de los otros controles (informativo, no rojo, D-036). Antes salía rojo por `sinComparables`.
+Si la planilla **sí** trae ausencias y ninguna se pudo comparar contra lo cargado, sigue en rojo con la nota "Ninguna
+ausencia de la planilla se pudo comparar". El texto de ayuda del registro (`m4p_planilla_ausencias`) dice las dos cosas.
+Cubierto en `tests/meta4PaquetePlanillas.test.js`: planilla sin ausencias (con las vacaciones fuera por parámetro y el
+anticipo de comisiones de Finadiet) da "no aplica"; planilla con ausencias sin comparables sigue en rojo.
+
+**Lo que no cambia.** El 10 (Planilla de novedades): "ningún legajo comparable" sigue en rojo. PENDIENTE: pregunta a
+Guille: ¿lo mismo para el 10 cuando la planilla no trae novedades de ninguna de las empresas de la corrida (por
+ejemplo Copetro empresa 03)? Hoy sale rojo.
+
+**Multiempresa.** Guille (07/12): los clientes multiempresa se comparan empresa por empresa, no con todas juntas. Vale
+para Copetro y para cada multiempresa que se compare de ahora en más.
+
+**Verificación contra el script (07/12/2026).**
+- **Copetro, planillas del 10 y del 12, empresa por empresa (01, 02 y 03):** mismos conteos y mismos hallazgos que el
+  script en las tres. Cierra el "Copetro sin comparar" de 15.6 y 15.10. Campari sigue sin paquete; GSMA sin planilla
+  real comparada.
+- **Aportes (02):** igual que el script en Piano (11, v4), Finadiet (v3), GSMA (v4) y Copetro. El script ya tenía
+  desde el 04/12 los tres criterios (tope proporcional en el mes de ingreso o de baja, como parámetro de Campari; ANSSAL
+  sumado automáticamente a la obra social) y el 02 de la app los porta desde el PR 228. **Sin probar con paquete real:**
+  Campari y TPA, que son los clientes de esos dos criterios.
+- Es una comparación de conteos y hallazgos, no el caso de un legajo con las cuatro partes de CLAUDE.md: sigue
+  pendiente para lo que lo requiera (15.8).
