@@ -1,6 +1,6 @@
 # Importador conjunto del paquete Meta4 y controles 01 a 07 en la app
 
-**Estado:** construido y mergeado el 2026-12-04 (PR 225) con las decisiones de §10; el mismo día se pasó a la lógica de la versión 3 del script (`correr_controles_v3.py`) y se sumó el 02 (aportes con tope) y los parámetros por cliente: ver **§12**. Hoy la pantalla corre **21 controles**: 01, 02, 04, 05, 06, 07, 16, 17 y 18 en `js/controls/meta4Paquete.js`; 03, 13, 14 y 19 en `meta4PaqueteFiscal.js` (§13; el 13 y el 14 leen el ZIP del F.572 de ARCA con el criterio del Control IG desde el 2026-12-05); 09, 11 y 22 en `meta4PaqueteEntregables.js` (§14); 08, 10, 12 (base y planilla) y 20 en sus propios módulos, con la zona "Archivos del período" (§15, 2026-12-05). Todavía no están el 15 (SICORE) y el 21 (recibos). La pantalla es `#/paquete-meta4/:clientId` (menú ⋯ del cliente Meta4 → 📦 Paquete Meta4). **Falta la comparación contra el script sobre paquetes reales** (§9, con `scripts/correr-paquete-local.mjs`): hecha en parte (§13.6, §14.5 y la auditoría del 05/12 en §15.6); lo que sigue sin verificar con datos reales está listado en §15.6. Los controles 08 a 22 están en `specs/importador-paquete-meta4-anexo-controles.md` (propuesta del 04/12, con un apunte de estado en las fichas hechas). Desde el 2026-12-04 la pantalla pone cada control en cuatro estados (listo, listo con menos, necesita un dato, no puede), muestra los parámetros que usa, pide el concepto del neto ahí mismo y frena un paquete de otro cliente: ver `specs/paquete-meta4-que-corre.md`. **Desde el 2026-12-07 las planillas del 10 y del 12 (planilla) siguen el script e-11 y las respuestas de Guille del 06 y 07/12: ver §15.10** (cambian los valores por defecto de vacaciones y de fechas de ausencia, las ausencias de la planilla se comparan sólo en el 12, GSMA tiene formato); verificadas con las planillas reales de Finadiet y Piano, Copetro y Campari sin comparar. **Ese mismo día, §15.11: el 12 de planilla sin ausencias sale "no aplica" y Copetro se comparó empresa por empresa.**
+**Estado:** construido y mergeado el 2026-12-04 (PR 225) con las decisiones de §10; el mismo día se pasó a la lógica de la versión 3 del script (`correr_controles_v3.py`) y se sumó el 02 (aportes con tope) y los parámetros por cliente: ver **§12**. Hoy la pantalla corre **21 controles**: 01, 02, 04, 05, 06, 07, 16, 17 y 18 en `js/controls/meta4Paquete.js`; 03, 13, 14 y 19 en `meta4PaqueteFiscal.js` (§13; el 13 y el 14 leen el ZIP del F.572 de ARCA con el criterio del Control IG desde el 2026-12-05); 09, 11 y 22 en `meta4PaqueteEntregables.js` (§14); 08, 10, 12 (base y planilla) y 20 en sus propios módulos, con la zona "Archivos del período" (§15, 2026-12-05). Todavía no están el 15 (SICORE) y el 21 (recibos). La pantalla es `#/paquete-meta4/:clientId` (menú ⋯ del cliente Meta4 → 📦 Paquete Meta4). **Falta la comparación contra el script sobre paquetes reales** (§9, con `scripts/correr-paquete-local.mjs`): hecha en parte (§13.6, §14.5 y la auditoría del 05/12 en §15.6); lo que sigue sin verificar con datos reales está listado en §15.6. Los controles 08 a 22 están en `specs/importador-paquete-meta4-anexo-controles.md` (propuesta del 04/12, con un apunte de estado en las fichas hechas). Desde el 2026-12-04 la pantalla pone cada control en cuatro estados (listo, listo con menos, necesita un dato, no puede), muestra los parámetros que usa, pide el concepto del neto ahí mismo y frena un paquete de otro cliente: ver `specs/paquete-meta4-que-corre.md`. **Desde el 2026-12-07 las planillas del 10 y del 12 (planilla) siguen el script e-11 y las respuestas de Guille del 06 y 07/12: ver §15.10** (cambian los valores por defecto de vacaciones y de fechas de ausencia, las ausencias de la planilla se comparan sólo en el 12, GSMA tiene formato); verificadas con las planillas reales de Finadiet y Piano, Copetro y Campari sin comparar. **Ese mismo día, §15.11: el 12 de planilla sin ausencias sale "no aplica" y Copetro se comparó empresa por empresa.** **El 08/12, §15.12: el 10 sin novedades de las empresas de la corrida también sale "no aplica", y la app se probó contra el script en tandas de tres clientes.**
 de la pantalla (§3) antes de construir, como pide la skill `nuevo-control`. Todo lo que dice este
 documento sobre qué lee cada control sale de **leer** `correr_controles.py` y `extraer_paquete.py`; no se
 corrió nada de esto contra un paquete real, así que la tabla de §2 es una lectura, no una prueba.
@@ -1003,7 +1003,7 @@ declara; cada control dice cuáles pide en `NECESIDADES[id].archivos`.
 - **Ningún legajo se pudo comparar → rojo** (criterio de Guille del 05/12; `sinComparables`, que `summarizeM4p`
   traduce a `semaforoFloor: 'error'`). Es distinto de "no hay nada que medir": el 12 base sin ausencias cargadas
   ni liquidadas en el mes sale informativo (`sinDato`), no rojo (D-036). `sinComparables` sale cuando había
-  ausencias y ninguna se pudo comparar. **[Desde el 07/12/2026 el 12 de planilla sin ausencias en la planilla sale `sinDato` "no aplica", no rojo: 15.11.]**
+  ausencias y ninguna se pudo comparar. **[Desde el 07/12/2026 el 12 de planilla sin ausencias en la planilla sale `sinDato` "no aplica", no rojo: 15.11.]* Lo mismo el 10 sin novedades de las empresas de la corrida desde el 08/12: 15.12.]**
 - "No aplica" contra "no corrió" en el 08: no se liquida en el mes → sin efecto; se liquida y falta la tabla → no
   corrió y va a `fueraDeLegajo`.
 - **No corren** (el resultado dice "No corrió: …"): 20 sin archivos, sin ninguno legible o con archivos por CUIL
@@ -1322,7 +1322,7 @@ anticipo de comisiones de Finadiet) da "no aplica"; planilla con ausencias sin c
 
 **Lo que no cambia.** El 10 (Planilla de novedades): "ningún legajo comparable" sigue en rojo. PENDIENTE: pregunta a
 Guille: ¿lo mismo para el 10 cuando la planilla no trae novedades de ninguna de las empresas de la corrida (por
-ejemplo Copetro empresa 03)? Hoy sale rojo.
+ejemplo Copetro empresa 03)? Hoy sale rojo. **[Respondida por Guille el 08/12/2026: "no aplica". Ver 15.12 y D-115; ya no sale rojo.]**
 
 **Multiempresa.** Guille (07/12): los clientes multiempresa se comparan empresa por empresa, no con todas juntas. Vale
 para Copetro y para cada multiempresa que se compare de ahora en más.
@@ -1337,3 +1337,32 @@ para Copetro y para cada multiempresa que se compare de ahora en más.
   Campari y TPA, que son los clientes de esos dos criterios.
 - Es una comparación de conteos y hallazgos, no el caso de un legajo con las cuatro partes de CLAUDE.md: sigue
   pendiente para lo que lo requiera (15.8).
+
+### 15.12 El 10 sin novedades de las empresas de la corrida sale "no aplica"; criterios confirmados y pruebas en tandas (08/12/2026)
+
+Respuestas de Guille del 08/12/2026. Decisión: D-115 (cita D-114). Donde esto contradice 15.4 o la pregunta del 10 de
+15.11, manda esta subsección.
+
+**Qué cambia en pantalla (10, planilla de novedades; `calcularPlanilla10` en `meta4PaquetePlanillas.js`).** Si la
+planilla del mes no trae ninguna novedad de las empresas de la corrida (`conteos.novedades` en 0), no hay una novedad
+cargada en Meta4 sin fila en la planilla y no hay avisos de lectura, el control sale con `sinDato`: "la planilla de este
+mes no trae novedades de las empresas de esta corrida: no aplica." Caso: Copetro empresa 03. Antes salía rojo por
+`sinComparables`. Si hay carga en Meta4 sin planilla, o la planilla trae novedades que no se pudieron comparar, sigue en
+rojo con la nota "Ningún legajo de la planilla se pudo comparar". Cubierto en `tests/meta4PaquetePlanillas.test.js`
+(planilla vacía sin carga: "no aplica"; planilla vacía con carga en Meta4: rojo); 186 asserts en verde en planillas.
+
+**Criterios del 05/12 que Guille confirmó el 08/12.** El 1091 y el 4530 de Copetro no son ausencia (salen del 12 y se
+comparan en el 10; 15.10 ya los daba por confirmados). Campari lee debajo del total (`leer_debajo_del_total`). El
+control 21 (recibos) queda para el final: no se hace por ahora.
+
+**Pruebas del 08/12 de la app contra el script, en tandas de tres clientes, sin planillas.** Aportes (02),
+Contribuciones (08) y Ausentismo base (12) con AYSA 11-2026 v2 (empresas 09 y 1009), Piano 12-2026 v1, Piano 06-2026
+SAC v1, GSMA 11 v2 y Piano 11 v3: mismos legajos que el script, salvo dos casos explicados.
+- **AYSA, ART fija del 08:** el script toma la sociedad con más filas de la tabla porque el paquete viejo no trae
+  `ID_SOCIEDAD` en `hist_empresas`, y marca 9 legajos; la app toma la sociedad de cada legajo del acumulado y los da
+  iguales. Con un paquete nuevo de AYSA deberían coincidir: pedirlo al portero.
+- **Piano 11 v3:** el script no lee ese formato viejo (0 legajos) y la app sí.
+
+Es una comparación de legajos marcados, no el caso de un legajo con las cuatro partes de CLAUDE.md. Sigue sin
+verificar con datos reales lo de 15.6 y 15.11 (formatos de banco, Excel y cuenta en dólares del 20, planillas de
+Campari y GSMA, Campari y TPA en el 02).

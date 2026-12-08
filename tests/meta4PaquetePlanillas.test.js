@@ -276,6 +276,11 @@ const largo = (nombre, novedades, fijo = LARGO_FIJO, extra) => libro(nombre, { N
     rRaro.conteos.avisosLectura === 3 && rRaro.filas.some(f => f.aviso && /columna K: 1 celda que no se pudo leer/.test(f.obs)) && rRaro.filas.some(f => f.aviso && /no se pudo leer el legajo: "12 \(baja\)"/.test(f.obs))
     && rRaro.filas.some(f => f.aviso && /columna H/.test(f.obs)), rRaro.filas.filter(f => f.aviso).map(f => f.obs));
 
+  // planilla sin novedades para la corrida: no aplica (Guille, 08/12/2026)
+  const rVacia = calcularPlanilla10(paquete({ val_incidencia: [] }), P, { clientCode: 'FINADIET' }, [largo('Plantilla Novedades Incidencia V1.xlsx', [])]);
+  assert('10 con la planilla sin ninguna novedad y nada cargado: no aplica, no sale rojo', rVacia.sinComparables === false && /no aplica/.test(rVacia.sinDato) && rVacia.conteos.novedades === 0, [rVacia.sinComparables, rVacia.sinDato, rVacia.error, rVacia.filas.length]);
+  const rVaciaCarga = calcularPlanilla10(p, P, { clientCode: 'FINADIET' }, [largo('Plantilla Novedades Incidencia V1.xlsx', [])]);
+  assert('10 con la planilla sin novedades pero con carga en Meta4 sin planilla: sigue en rojo (hay algo para mirar)', rVaciaCarga.sinComparables === true && !rVaciaCarga.sinDato && rVaciaCarga.conteos.sinPlanilla > 0);
   // ningún legajo comparable
   const rNada = calcularPlanilla10(p, P, { clientCode: 'FINADIET' }, [largo('Plantilla Novedades Incidencia V1.xlsx', [[98, 1500, 5], [99, 1500, 5]])]);
   assert('si ningún legajo de la planilla se pudo comparar, lo marca (sinComparables) y lo dice primero', rNada.sinComparables === true && /Ningún legajo de la planilla se pudo comparar/.test(rNada.notas[0]) && rNada.conteos.comparados === 0 && de(rNada, 98)[0].alerta && de(rNada, 99)[0].alerta);

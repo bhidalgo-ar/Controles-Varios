@@ -1553,10 +1553,14 @@ export function calcularPlanilla10(p, period, ctx, archivos) {
     + `${n.desconocidos ? `; ${plural(n.desconocidos, 'legajo', 'legajos')} de la planilla que no están en Meta4` : ''}`
     + `${aparte.size ? `; ${plural(n.filasAparte, 'ausencia de la planilla se controla', 'ausencias de la planilla se controlan')} en el control de ausencias de la planilla` : ''}`
     + `${plan.tiposCambio.map(t => (t.valor !== null ? `; columnas en dólares convertidas con TC ${t.txt} de ${t.donde}` : `; columnas en dólares sin comparar: no se pudo leer el TC de ${t.donde}`)).join('')}.`);
-  const sinComparables = st.comparados.size === 0;
+  // Planilla sin novedades de las empresas de la corrida (ni una cargada sin planilla, ni un aviso de lectura): no aplica, no es un
+  // control sin comparables (Guille, 08/12/2026, Copetro empresa 03). Con novedades que no se pudieron comparar sigue en rojo.
+  const sinNovedades = n.filas === 0 && !filas.length;
+  const sinComparables = st.comparados.size === 0 && !sinNovedades;
   if (sinComparables) notas.unshift('Ningún legajo de la planilla se pudo comparar contra lo cargado en Meta4: el control no dice nada sobre el mes.');
   return {
     controlId: ID_10, period, filas, notas, fueraDeLegajo, sinComparables,
+    ...(sinNovedades ? { sinDato: 'la planilla de este mes no trae novedades de las empresas de esta corrida: no aplica.' } : {}),
     parametrosCliente: parametrosUsados(plan, cargados, ['versiones', 'leer_debajo_del_total', 'ausencias_en_planilla_novedades', 'ausencias_incluyen_vacaciones', 'no_son_ausencia']),
     fichas: [
       { label: 'Novedades de la planilla', value: n.filas, sub: `${plural(n.pares, 'par', 'pares')} legajo y concepto, ${plural(plan.archivos.length, 'archivo', 'archivos')}` },

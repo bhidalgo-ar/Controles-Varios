@@ -7,6 +7,22 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(paquete-meta4): la planilla de novedades (10) dice "no aplica" cuando la planilla del mes no trae novedades de las empresas de la corrida — 2026-12-08
+
+Respuesta de Guille del 08/12. Detalle en la spec del importador §15.12 y en D-115 (cita a D-114).
+- **Planilla de novedades (10):** si la planilla del mes no trae ninguna novedad de las empresas de la corrida (ni hay
+  una novedad cargada en Meta4 sin planilla, ni un aviso de lectura), el control ya no sale en rojo: dice "la planilla de
+  este mes no trae novedades de las empresas de esta corrida: no aplica." Caso: Copetro empresa 03. Si hay carga en
+  Meta4 sin planilla, o la planilla trae novedades que no se pudieron comparar, sigue en rojo.
+- **Criterios confirmados el 08/12:** el 1091 y el 4530 de Copetro no son ausencia; Campari lee debajo del total. Los
+  recibos (21) quedan para el final.
+- **Pruebas del 08/12, app contra script en tandas de tres clientes, sin planillas:** Aportes (02), Contribuciones (08) y
+  Ausentismo base (12) con AYSA 11-2026 (empresas 09 y 1009), Piano 12-2026, Piano 06-2026 SAC, GSMA 11 y Piano 11 dan
+  los mismos legajos que el script, con dos diferencias explicadas. (a) AYSA, ART fija del 08: el script marca 9
+  legajos porque el paquete viejo no trae `ID_SOCIEDAD` en `hist_empresas` y usa la sociedad con más filas; la app toma
+  la sociedad de cada legajo y los da iguales. Con un paquete nuevo de AYSA deberían coincidir (falta pedirlo al
+  portero). (b) Piano 11 v3: el script no lee ese formato viejo (0 legajos) y la app sí.
+
 ### fix(paquete-meta4): el control de ausencias de la planilla (12) dice "no aplica" cuando la planilla del mes no trae ausencias — 2026-12-07
 
 Respuesta de Guille del 07/12. Detalle en la spec del importador §15.11 y en D-114.
