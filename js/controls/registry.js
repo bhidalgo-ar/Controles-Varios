@@ -2040,7 +2040,8 @@ export const CONTROL_REGISTRY = {
       what: 'Lee la planilla del cliente con el formato que tiene cargado (cada cliente manda la suya), suma por legajo y concepto '
         + 'y la compara contra las novedades cargadas en Meta4. Marca lo informado y no cargado, lo cargado y no informado, y las '
         + 'diferencias de cantidad o importe. Una planilla que no coincide con el formato no se lee y se avisa; un cliente sin '
-        + 'formato cargado no corre. Se carga desde "Archivos del período".',
+        + 'formato cargado no corre. Si la planilla no trae novedades de las empresas de la corrida, dice que no aplica. '
+        + 'Se carga desde "Archivos del período".',
       how: [
         'Corré el paquete Meta4 del período desde el menú del cliente.',
         'Soltá la planilla del cliente (o las dos versiones, si mandó una corrección) en "Archivos del período".',

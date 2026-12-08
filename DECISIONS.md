@@ -4536,3 +4536,26 @@ criterio de D-112, no una razón dada por Guille para esta decisión.
 - Dejarlo en rojo (lo de D-112 punto 3, aplicado a un mes sin ausencias): era la otra opción que se le planteó a
   Guille; eligió "no aplica".
 - Cambiar también el 10 en la misma pasada: no se hizo porque la respuesta fue sobre las ausencias; queda como pregunta.
+
+## D-115 — Paquete Meta4: el 10 de planilla sin novedades de las empresas de la corrida sale "no aplica", no rojo
+
+**Fecha:** 2026-12-08. **Decidió:** Guille, respondiendo la pregunta que D-114 (punto 3) y la spec §15.11 dejaron
+abierta: "no aplica". Detalle en §15.12. Cita a D-114 (mismo criterio para el 12) y a D-112 (punto 3, "ningún legajo
+comparable = rojo"): D-112 sigue vigente para todo lo demás.
+
+**Contexto:** D-114 dejó al 10 igual. Una planilla que no trae novedades de ninguna de las empresas de la corrida
+(Copetro empresa 03) dejaba al 10 sin nada para comparar y salía rojo por `sinComparables`.
+
+**Decisión:**
+1. **Planilla sin novedades de las empresas de la corrida**, sin novedad cargada en Meta4 sin fila en la planilla y sin
+   aviso de lectura: el 10 sale con `sinDato` "la planilla de este mes no trae novedades de las empresas de esta
+   corrida: no aplica." (camino de "sin dato", D-036).
+2. **Con carga en Meta4 sin planilla, o con novedades en la planilla que no se pudieron comparar:** sigue en rojo
+   (D-112, punto 3). Hay algo para mirar, o el control no pudo mirar lo que había.
+3. **Multiempresa:** sin cambios respecto de D-114: se compara empresa por empresa.
+
+PENDIENTE: falta el porqué (Guille eligió "no aplica"; el diff sólo muestra el efecto). El punto 2 es lo que queda del
+criterio de D-112, no una razón dada por Guille para esta decisión.
+
+**Alternativas descartadas:**
+- Dejarlo en rojo (D-112 punto 3 aplicado a un mes sin novedades): era la otra opción que se le planteó a Guille.
