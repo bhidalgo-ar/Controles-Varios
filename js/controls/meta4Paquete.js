@@ -1389,6 +1389,9 @@ function runM4pAportesCalculo(_primaryRows, _tabRows, mapping) {
   const colsRem = p.colsDeTotales(t04);
   if (!colsRem.length) return noCorrio(period, ['no hay un total de "haberes con aporte" con concepto y columna en el acumulado']);
   const colsAp = { jub: p.colsAncla('jub'), ley: p.colsAncla('ley'), os: p.colsAncla('os') };
+  // Los conceptos del total que cargó el cliente se declaran en el resultado, como todo parámetro (D-110): son de
+  // la capa del cliente, porque la columna se resuelve una vez por corrida y no por legajo.
+  for (const k of ['jub', 'ley', 'os']) p.usarParam(`concepto_total_${k}`, parametrosCliente);
   const colsSac = { jub: p.col('jub_sac'), ley: p.col('ley_sac'), os: p.col('os_sac') };
   const colSacPag = p.col('sac');
   const colSacImpo = p.col('sac_impo');

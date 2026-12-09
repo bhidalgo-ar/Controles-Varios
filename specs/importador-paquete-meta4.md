@@ -1003,7 +1003,7 @@ declara; cada control dice cuáles pide en `NECESIDADES[id].archivos`.
 - **Ningún legajo se pudo comparar → rojo** (criterio de Guille del 05/12; `sinComparables`, que `summarizeM4p`
   traduce a `semaforoFloor: 'error'`). Es distinto de "no hay nada que medir": el 12 base sin ausencias cargadas
   ni liquidadas en el mes sale informativo (`sinDato`), no rojo (D-036). `sinComparables` sale cuando había
-  ausencias y ninguna se pudo comparar. **[Desde el 07/12/2026 el 12 de planilla sin ausencias en la planilla sale `sinDato` "no aplica", no rojo: 15.11.]* Lo mismo el 10 sin novedades de las empresas de la corrida desde el 08/12: 15.12.]**
+  ausencias y ninguna se pudo comparar. **[Desde el 07/12/2026 el 12 de planilla sin ausencias en la planilla sale `sinDato` "no aplica", no rojo: 15.11. Lo mismo el 10 sin novedades de las empresas de la corrida desde el 08/12: 15.12.]**
 - "No aplica" contra "no corrió" en el 08: no se liquida en el mes → sin efecto; se liquida y falta la tabla → no
   corrió y va a `fueraDeLegajo`.
 - **No corren** (el resultado dice "No corrió: …"): 20 sin archivos, sin ninguno legible o con archivos por CUIL
@@ -1372,8 +1372,9 @@ Campari y GSMA, Campari y TPA en el 02).
 Guille pidió no esperar al portero: AYSA (empresas 09 y 1009), Campari y TPA 11-2026 Mensual se bajaron corriendo
 `extraer_paquete.py` directo contra las bases, con los mismos parámetros del portero (`--meses 14`). La app (main 81e14fd)
 y el script (`correr_controles_v3.py`, entregables-11) se compararon sobre esos paquetes y sobre los otros seis
-(Finadiet, GSMA, Copetro por empresa, Piano 11 v4, Piano 12 y Piano 06 SAC), 13 controles por paquete: 02, 03, 08, 12 base,
-01, 04 a 07, 09, 11, 16 a 18 y 22.
+(Finadiet, GSMA, Copetro por empresa, Piano 11 v4, Piano 12 y Piano 06 SAC), 13 controles por paquete: 01 a 07, 09, 11,
+16 a 18 y 22. **[Corregido el 09/12/2026, 15.16: esta lista nombraba también el 08 y el 12 base, que no entraron en esta
+tanda; se compararon aparte, el 07 y el 08/12 (15.11, 15.12) y el 09/12 sobre AYSA, Campari y TPA.]**
 - **Resultado:** mismos legajos con hallazgo y mismo estado en todos los pares, salvo un caso explicado. En el 06, un legajo
   que cambió de empresa sólo lo marca el script cuando se lo corre con las tres empresas juntas sobre un paquete ya bajado
   (mezcla las capas de parámetros); la app resuelve la capa por la empresa del legajo, y con una empresa por corrida no pasa.
@@ -1427,3 +1428,33 @@ Respuesta de Guille a la reserva de §15.14: los parámetros `concepto_total_*` 
 usa 6005, 6018 y 6041 como siempre. Si a un concepto de la lista le falta la columna, el 02 no corre y nombra ese
 concepto. La detección automática del ANSSAL mira las fórmulas de todos los conceptos de la lista. Cubierto en
 `tests/meta4PaqueteV3.test.js` (156 asserts). Sin probar todavía con un paquete real de junio o diciembre de AYSA.
+**[Probado el 09/12/2026 con los meses de SAC del paquete de noviembre: a la obra social le falta el 6044. Ver 15.16.]**
+
+### 15.16 Revisión independiente del ciclo del 08 y 09/12 (09/12/2026)
+
+Segunda lectura de los PR 241 a 245: el código, los tests y los nueve paquetes reales de 15.13, corridos de nuevo. Donde
+esto contradice 15.13 o 15.15, manda esta subsección.
+- **Recuento propio de la tanda de 15.13** (13 controles por 9 paquetes, 117 pares): 250 legajos con hallazgo en los
+  dos lados, 1 sólo en el script (el del 06 de Copetro, ya explicado) y ninguno sólo en la app; mismo estado en los 117
+  pares, misma sugerencia y misma cantidad de hallazgos por legajo en los 250.
+- **Sin regresiones:** la app de `main` después del PR 245, corrida sobre los nueve paquetes (14 corridas contando
+  Copetro y AYSA empresa por empresa, 21 controles cada una), da lo mismo que la de antes del ciclo (81e14fd). Lo único
+  que cambia es el texto del 07 ("sin baja el mes anterior ni este").
+- **Dotación (07), mes a mes:** nueve empresas por los 13 meses que trae cada acumulado, 117 meses. La cuenta cuadra en
+  116; el que no cuadra es una final pagada el mes siguiente a la baja, que ya salía así. No apareció ninguna "baja del
+  mes sin liquidación final" ni ningún pase: el cambio de 15.14 no agrega avisos falsos, y el caso que corrige sigue
+  probado sólo con un caso armado (una paga quitada a mano), no con uno real.
+- **AYSA, obra social del 02 (corrige 15.15):** con 6040 + 6034 el control marca a todos los legajos en los dos meses
+  con SAC que trae el paquete (13 de 13 en junio de 2026 y 10 de 10 en diciembre de 2025), siempre en obra social y
+  siempre por el ANSSAL sobre el SAC. AYSA lo graba aparte, en el 6044 (ANSSAL s/SAC): la fórmula del 6034 aplica el
+  porcentaje de obra social ya sin el ANSSAL. Con **6040 + 6034 + 6044** da 0 de 13 y 0 de 10, y noviembre sigue en 0
+  de 12. Jubilación y Ley 19.032 cierran con 6015 + 6002 y 6017 + 6012. Falta la confirmación de Guille y
+  cargarlo así en la pantalla de AYSA.
+- **Defecto corregido en el 10 y en el 12 de planilla:** si todas las novedades de la planilla estaban debajo del total
+  y el cliente tiene cargado que no se leen, los dos decían "la planilla no trae novedades: no aplica". Ahora "no
+  aplica" exige además que no haya quedado nada fuera de la cuenta; ese caso sale rojo y dice cuántas filas no leyó.
+- **Defecto corregido en el 02:** los `concepto_total_*` no salían en el resultado como "Específico del cliente", que
+  es lo que D-110 pide para todo parámetro. Ahora salen, con los conceptos cargados.
+- **Límite conocido:** los `concepto_total_*` se leen sólo de la capa del cliente (la columna se resuelve una vez por
+  corrida). Cargados en una empresa de la base no tienen efecto: hay que cargarlos para todo el cliente.
+- Cubierto en `tests/meta4PaquetePlanillas.test.js` (189 asserts) y `tests/meta4PaqueteV3.test.js` (158 asserts).

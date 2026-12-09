@@ -1554,8 +1554,9 @@ export function calcularPlanilla10(p, period, ctx, archivos) {
     + `${aparte.size ? `; ${plural(n.filasAparte, 'ausencia de la planilla se controla', 'ausencias de la planilla se controlan')} en el control de ausencias de la planilla` : ''}`
     + `${plan.tiposCambio.map(t => (t.valor !== null ? `; columnas en dólares convertidas con TC ${t.txt} de ${t.donde}` : `; columnas en dólares sin comparar: no se pudo leer el TC de ${t.donde}`)).join('')}.`);
   // Planilla sin novedades de las empresas de la corrida (ni una cargada sin planilla, ni un aviso de lectura): no aplica, no es un
-  // control sin comparables (Guille, 08/12/2026, Copetro empresa 03). Con novedades que no se pudieron comparar sigue en rojo.
-  const sinNovedades = n.filas === 0 && !filas.length;
+  // control sin comparables (Guille, 08/12/2026, Copetro empresa 03). Con novedades que no se pudieron comparar sigue en rojo, y
+  // también si quedó algo fuera de la cuenta (filas debajo del total que no se leyeron): ahí no se puede decir que no trae novedades.
+  const sinNovedades = n.filas === 0 && !filas.length && !fueraDeLegajo.length;
   const sinComparables = st.comparados.size === 0 && !sinNovedades;
   if (sinComparables) notas.unshift('Ningún legajo de la planilla se pudo comparar contra lo cargado en Meta4: el control no dice nada sobre el mes.');
   return {
@@ -1697,8 +1698,9 @@ export function calcularPlanilla12(p, period, ctx, archivos) {
   }
   if (!cubiertos.length && !n.filas) notas.unshift('El formato de la planilla de este cliente no marca ninguna columna ni concepto como ausencia (o los que marca quedaron afuera por los parámetros): no hay nada que comparar.');
   // Planilla del mes sin ausencias (ni una cargada sin planilla, ni un aviso de lectura): no aplica, no es un control sin comparables
-  // (Guille, 07/12/2026). Con ausencias que no se pudieron comparar sigue en rojo.
-  const sinAusencias = n.filas === 0 && !filas.length;
+  // (Guille, 07/12/2026). Con ausencias que no se pudieron comparar sigue en rojo, y también si quedó algo fuera de la cuenta (filas
+  // debajo del total que no se leyeron): ahí no se puede decir que no trae ausencias.
+  const sinAusencias = n.filas === 0 && !filas.length && !fueraDeLegajo.length;
   const sinComparables = st.comparados.size === 0 && !sinAusencias;
   if (sinComparables) notas.unshift('Ninguna ausencia de la planilla se pudo comparar contra lo cargado en Meta4: el control no dice nada sobre el mes.');
   return {

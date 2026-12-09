@@ -115,7 +115,7 @@ export const PARAM_DEFS = {
   concepto_total_os: {
     default: [], tipo: 'conceptos', controles: ['m4p_aportes'],
     label: 'Conceptos del total de obra social (mes + SAC)',
-    ayuda: 'Números de concepto, separados por coma, que se suman y reemplazan al 6041 en el tope de aportes. Vacío: el 6041. AYSA, que no graba el SAC en el total del mes: 6040 + 6034.',
+    ayuda: 'Números de concepto, separados por coma, que se suman y reemplazan al 6041 en el tope de aportes. Vacío: el 6041. AYSA, que no graba el SAC en el total del mes y lleva el ANSSAL del SAC aparte: 6040 + 6034 + 6044.',
   },
   columnas_negativas_por_diseno: {
     default: [], tipo: 'columnas', controles: ['m4p_negativos'],
