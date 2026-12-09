@@ -1449,7 +1449,7 @@ esto contradice 15.13 o 15.15, manda esta subsección.
   con SAC que trae el paquete (13 de 13 en junio de 2026 y 10 de 10 en diciembre de 2025), siempre en obra social y
   siempre por el ANSSAL sobre el SAC. AYSA lo graba aparte, en el 6044 (ANSSAL s/SAC): la fórmula del 6034 aplica el
   porcentaje de obra social ya sin el ANSSAL. Con **6040 + 6034 + 6044** da 0 de 13 y 0 de 10, y noviembre sigue en 0
-  de 12. Jubilación y Ley 19.032 cierran con 6015 + 6002 y 6017 + 6012. Falta la confirmación de Guille y
+  de 12. Jubilación y Ley 19.032 cierran con 6015 + 6002 y 6017 + 6012. Guille lo confirmó el 09/12/2026; falta
   cargarlo así en la pantalla de AYSA.
 - **Defecto corregido en el 10 y en el 12 de planilla:** si el control no contaba nada y habían quedado filas con
   novedades debajo del total sin leer (cliente con "no se leen" cargado), los dos decían "la planilla no trae

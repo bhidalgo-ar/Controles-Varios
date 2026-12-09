@@ -7,6 +7,11 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### docs(paquete-meta4): obra social de AYSA en el 02 confirmada — 2026-12-09
+
+- Guille confirmó que la obra social de AYSA en Aportes con tope es 6040 + 6034 + 6044 (D-116, spec §15.16). Deja de
+  estar pendiente en ESTADO; queda cargarla en la pantalla del cliente. Sin cambios de código.
+
 ### fix(paquete-meta4): revisión del ciclo del 08 y 09/12 — "no aplica" de las planillas, parámetros del 02 a la vista y obra social de AYSA — 2026-12-09
 
 Detalle en la spec del importador §15.16 y en D-116 (corrección).
