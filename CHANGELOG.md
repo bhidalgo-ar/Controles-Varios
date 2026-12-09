@@ -7,6 +7,15 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(paquete-meta4): Contribuciones no lee como base única una fórmula con base condicional, ni compara el total de la ART variable — 2026-12-09
+
+Detalle en la spec del importador §15.17. Caso TIM junio 2026: 170 de 171 legajos marcados con dos filas espejo por
+legajo (ART del mes contra la base con SAC, y el total de ART variable contra la base del mes).
+- Una fórmula que asigna la base más de una vez ("si … entonces base = … si no base = …") ya no se controla por fórmula:
+  el concepto pasa a la base supuesta (remuneración imponible).
+- Un concepto cuya fórmula es sólo la suma de otros ("valor = @6093 + @6094 + @6095", el 8852 Total ART Variable) no
+  se compara como ART variable.
+
 ### feat(paquete-meta4): la tarjeta de cada control, en un renglón, con la explicación plegada (paso 10 del plan de uso) — 2026-12-09
 
 - En la solapa Detalle, la tarjeta de un control del paquete muestra el nombre, cuántos legajos hay para revisar y el

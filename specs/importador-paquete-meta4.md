@@ -1464,3 +1464,24 @@ esto contradice 15.13 o 15.15, manda esta subsección.
 - **Límite conocido:** los `concepto_total_*` se leen sólo de la capa del cliente (la columna se resuelve una vez por
   corrida). Cargados en una empresa de la base no tienen efecto: hay que cargarlos para todo el cliente.
 - Cubierto en `tests/meta4PaquetePlanillas.test.js` (189 asserts) y `tests/meta4PaqueteV3.test.js` (158 asserts).
+
+### 15.17 Contribuciones (08): ART variable repartida en mes y SAC, y fórmulas con base condicional (09/12/2026)
+
+Guille corrió en la app el paquete de TIM de junio 2026 y Contribuciones marcó 170 de 171 legajos, con dos filas espejo
+por legajo ("Aporte Patronal A.R.T. (6093)" y "ART variable", diferencia de igual importe y signo contrario). La app y el
+script daban lo mismo: el defecto es de los dos.
+- **Caso (legajo de la captura, paga 2026-06-25, una sola paga con el SAC adentro):** 6093 = 225.432,70; 6094 ART SAC
+  = 112.716,35; 8852 Total ART Variable = 338.149,05; 6090 = 3,12 %; 5811 remuneración imponible = 7.225.407,00; 5821 SAC
+  imponible = 3.612.703,50; 5500 total devengos = 10.838.110,50. Cruce: 3,12 % de 5811 = 225.432,70 (el 6093); 3,12 % de
+  5821 = 112.716,35 (el 6094); la suma es el 8852. La app comparaba el 6093 contra 3,12 % de 5500 − 1042 = 338.149,05 y el
+  8852 contra 3,12 % de 5811 = 225.432,70. La diferencia de ±112.716,35 es exactamente el 6094.
+- **Causas:** (1) la fórmula del 6093 asigna la base dos veces ("si #920 <> 0 entonces base = #5500-#1042 si no base =
+  #5814 + #5550 + HAB_C_AP_MES_R9.TOT_NOREM_R9"); la lectura de fórmulas sólo reconocía la primera rama (la segunda tiene
+  un término que no es concepto) y la tomaba como la base. El 920 es el indicador de autónomo y vale 0 en todo TIM. (2) El
+  8852 entraba como ART variable por el nombre, aunque su fórmula es la suma de 6093 + 6094 + 6095.
+- **Corrección:** una fórmula con más de una asignación a la base no se controla por fórmula (no se adivina la rama): el
+  concepto pasa a la base supuesta (remuneración imponible), que en TIM cierra al centavo. Un concepto cuya fórmula es sólo
+  la suma de otros conceptos ("valor = @a + @b") es un total y no se compara como ART variable. Con el paquete real queda la
+  diferencia de un legajo con no remunerativo en la base (5639), a revisar con pista.
+- **Sin cambiar:** el script tiene el mismo defecto. Cubierto en `tests/meta4PaqueteContribuciones.test.js` (80 asserts;
+  el caso nuevo falla sin la corrección).

@@ -315,6 +315,10 @@ const VALOR_LINEA_RE = /^[ \t]*valor[ \t]*=/gim;
 const VALOR_FIJO_RE = /^[ \t]*valor[ \t]*=[ \t]*[#@](\d+)[ \t]*$/gim;
 const ACABA_DIRECTO_RE = /acaba[ \t]*\([ \t]*[#@](\d+)[ \t]*\*[ \t]*[#@](\d+)[ \t]*\/[ \t]*(\d+)[ \t]*\)/gi;
 const ACABA_SUMA_RE = /acaba[ \t]*\([ \t]*((?:[#@]\d+[ \t]*\+[ \t]*)+[#@]\d+)[ \t]*\)/gi;
+/** "valor = @6093 + @6094 + @6095": un total de otros conceptos (TIM, 8852 Total ART Variable), no un cálculo con base. */
+const VALOR_SUMA_RE = /^[ \t]*valor[ \t]*=[ \t]*((?:[#@]\d+[ \t]*\+[ \t]*)+[#@]\d+)[ \t]*$/gim;
+/** Toda asignación a la base, también dentro de un "si … entonces base = …" o con términos que no son conceptos. */
+const BASE_ASIGNA_RE = /(?<![\w#@.])base[ \t]*=(?!=)/gi;
 const VALOR_USA_RE = /valor[ \t]*=[ \t]*(?:base[ \t]*\*[ \t]*[#@](\d+)|[#@](\d+)[ \t]*\*[ \t]*base)[ \t]*\//gi;
 const todas = (re, texto) => [...texto.matchAll(re)];
 const num = (digitos) => String(Number(digitos));
@@ -360,6 +364,11 @@ function formaDeFormula(texto) {
     bases, valor,
     lineasValor: todas(VALOR_LINEA_RE, texto).length,
     asignacionesValor: todas(/valor[ \t]*=(?!=)/gi, texto).length,
+    // Una fórmula con dos asignaciones a la base ("si #920 <> 0 entonces base = … si no base = …") no tiene UNA base:
+    // BASE_RE sólo ve las líneas que son suma de conceptos, y tomar esa sola es adivinar la rama (TIM, 6093).
+    asignacionesBase: todas(BASE_ASIGNA_RE, texto).length,
+    /** La fórmula es sólo la suma de otros conceptos (un total). */
+    esTotal: todas(VALOR_SUMA_RE, texto).length === 1 && todas(VALOR_LINEA_RE, texto).length === 1,
     directo: todas(ACABA_DIRECTO_RE, texto).map(m => [num(m[1]), num(m[2]), Number(m[3])]),
     fijo: todas(VALOR_FIJO_RE, texto).map(m => num(m[1])),
     numero: todas(VALOR_NUMERO_RE, texto).map(m => [Number(m[1] || m[2]), Number(m[3])]),
@@ -395,7 +404,7 @@ function armarFormulas(p) {
         if (f.fijo.length === 1 && porcentajes.has(f.fijo[0]) && f.lineasValor === 1) out.set(idc, { sumandos: null, pct: f.fijo[0], divisor: 1 });
         continue;
       }
-      if (f.bases.length !== 1 || f.valor.length !== 1 || !porcentajes.has(f.valor[0][0]) || !f.valor[0][1]) continue;
+      if (f.bases.length !== 1 || f.asignacionesBase !== 1 || f.valor.length !== 1 || !porcentajes.has(f.valor[0][0]) || !f.valor[0][1]) continue;
       out.set(idc, { sumandos: sumandosDe(f.bases[0]), pct: f.valor[0][0], divisor: f.valor[0][1] });
     }
     return out;
@@ -404,7 +413,7 @@ function armarFormulas(p) {
   const conNumero = () => {
     const out = new Map();
     for (const [idc, f] of formas) {
-      if (f.bases.length !== 1 || f.numero.length !== 1 || !f.numero[0][1] || f.asignacionesValor !== 1) continue;
+      if (f.bases.length !== 1 || f.asignacionesBase !== 1 || f.numero.length !== 1 || !f.numero[0][1] || f.asignacionesValor !== 1) continue;
       out.set(idc, { sumandos: sumandosDe(f.bases[0]), pct: f.numero[0][0], divisor: f.numero[0][1] });
     }
     return out;
@@ -587,6 +596,7 @@ export function calcularContribuciones(p, period, notasBase = []) {
 
   // ── Lo que hace falta de las tablas de Meta4 (`_tablas08`).
   const tab = new Map();
+  const formasArt = armarFormulas(p).formas;
   const ilegiblesTab = [];
   leerValores(p, b, 'val_empresa', 'ID_EMPRESA', 'empresa', tab, ilegiblesTab);
   leerValores(p, b, 'val_sociedad', 'ID_SOCIEDAD', 'sociedad', tab, ilegiblesTab);
@@ -596,7 +606,10 @@ export function calcularContribuciones(p, period, notasBase = []) {
     tFijo: buscar(nomTab, T_ART_FIJA_RE), tVar: buscar(nomTab, T_ART_VARIABLE_RE), tScvo: buscar(nomTab, T_SCVO_RE),
     rFijo: buscar(b.nomRl, R_ART_FIJA_RE), rScvo: buscar(b.nomRl, SCVO_RE), rBase: buscar(b.nomRl, R_BASE_RE),
     // Sin fórmula, la ART variable se reconoce por el nombre; la del SAC tiene otra base y no entra.
-    rVar: buscar(b.nomRl, R_ART_VARIABLE_RE).filter(i => !ALICUOTA_RE.test(b.nomRl.get(i)) && !/\bsac\b/i.test(b.nomRl.get(i))),
+    // Un total de la ART variable (fórmula "valor = @6093 + @6094 + …", TIM 8852) tampoco: sumaría el SAC y
+    // repetiría lo que ya se compara concepto por concepto.
+    rVar: buscar(b.nomRl, R_ART_VARIABLE_RE).filter(i => !ALICUOTA_RE.test(b.nomRl.get(i)) && !/\bsac\b/i.test(b.nomRl.get(i))
+      && !formasArt.get(i)?.esTotal),
   };
   const empresaCache = new Map();
   const empresaDe = (leg, f) => {
