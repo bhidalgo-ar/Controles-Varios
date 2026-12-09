@@ -1298,16 +1298,20 @@ function runM4pNetosCalculo(_primaryRows, _tabRows, mapping) {
     fila.varPct = redondoPct((na / nb - 1) * 100);
     fila.varHabPct = hb > 0 ? redondoPct((ha / hb - 1) * 100) : null;
     const fuera = (v) => v !== null && Math.abs(v) > UMBRAL_NETOS_PCT;
-    const varia = fuera(fila.varPct) || fuera(fila.varHabPct);
+    // Manda la variación sin retroactivos, anticipos cubiertos ni no habituales (Guille, 03/12 y 09/12/2026): un neto
+    // que sube sólo por el SAC, un retroactivo o un no habitual se informa y no se marca. Sin neto habitual el mes
+    // anterior, la variación cruda.
+    const varia = fila.varHabPct !== null ? fuera(fila.varHabPct) : fuera(fila.varPct);
     fila.alerta = varia || conAnt;
     if (fila.alerta) {
-      const explicado = fila.varHabPct !== null && Math.abs(fila.varHabPct) <= UMBRAL_NETOS_PCT;
-      fila.sugerencia = conAnt ? 'real' : explicado ? 'explicado' : null;
+      fila.sugerencia = conAnt ? 'real' : null;
       const base = !varia ? 'La variación queda dentro del umbral, pero hay un anticipo descontado sin pagar.'
-        : explicado ? 'Sin retroactivos, anticipos cubiertos ni no habituales la variación queda dentro del umbral.'
-          : fila.varHabPct === null ? 'Sin neto habitual el mes anterior para comparar.'
-            : 'La variación sigue sin retroactivos, anticipos cubiertos ni no habituales.';
+        : fila.varHabPct === null ? 'Sin neto habitual el mes anterior para comparar.'
+          : 'La variación sigue sin retroactivos, anticipos cubiertos ni no habituales.';
       fila.obs = `${base}${txtOtra}${txtAnt}${txtCtx}${txtChico}`;
+    } else if (fuera(fila.varPct)) {
+      fila.sugerencia = 'explicado';
+      fila.obs = `Informativo: el neto varía ${pct(fila.varPct)}, pero sin retroactivos, anticipos cubiertos ni no habituales (SAC incluido) queda en ${pct(fila.varHabPct)}, dentro del umbral: no se marca.${txtOtra}${txtCtx}${txtChico}`;
     }
     filas.push(fila);
   }
@@ -1327,7 +1331,7 @@ function runM4pNetosCalculo(_primaryRows, _tabRows, mapping) {
     return { ...base, filas: [], conteos: { evaluados: 0, alertas: 0 },
       sinDato: `El neto (${deDonde}) está en cero para todos los legajos en los dos meses: el cliente no paga el neto por ese concepto.` };
   }
-  base.notas.push(`Se marca si el neto o el neto sin retroactivos, anticipos cubiertos ni no habituales varía más del ${UMBRAL_NETOS_PCT} %, o si hay un anticipo descontado sin pagar (eso siempre, aunque se repita todos los meses).`);
+  base.notas.push(`Se marca si el neto sin retroactivos, anticipos cubiertos ni no habituales (el SAC es no habitual) varía más del ${UMBRAL_NETOS_PCT} % (sin ese neto el mes anterior, el neto entero), o si hay un anticipo descontado sin pagar (eso siempre, aunque se repita todos los meses). Si sólo el neto entero pasa el umbral, se informa en el legajo y no se marca.`);
   base.notas.push(`No habitual = haber (de los que suman al total "Haberes") que el legajo no cobró en alguno de los ${MESES_HABITUAL} meses anteriores al controlado, mirado por mes de imputación; `
     + `un ajuste de menos del ${Math.round(AJUSTE_CHICO * 100)} % no cuenta, y si eso lo vuelve no habitual se avisa en el legajo. Se saca de los dos meses.`);
   base.notas.push(`Anticipos pagados: ${antPag.join(', ') || 'ninguno'}; descontados: ${antDesc.join(', ') || 'ninguno'}. El descuento se neutraliza sólo hasta lo pagado en el mes más lo pagado antes y no descontado (en los meses que trae el paquete).`);

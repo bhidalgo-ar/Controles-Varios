@@ -411,13 +411,13 @@ assert('nombre de carpeta: mes imposible no matchea', leerNombreCarpeta('2026-13
   const f = Object.fromEntries(r.filas.map(x => [x.legajo, x]));
   assert('netos: 4 legajos evaluados (el 5 es de otra empresa)', r.conteos.evaluados === 4, r.filas.map(x => x.legajo));
   assert('netos: el legajo 1 (+10 %) no se marca', f['1'] && !f['1'].alerta && cerca(f['1'].varPct, 10));
-  assert('netos: el legajo 2 se marca (+30 %) con el retro aparte', f['2']?.alerta && cerca(f['2'].retro, 300) && cerca(f['2'].netoAct, 1300));
-  assert('netos: ...y sin el retro queda dentro: sugerencia "explicado"', f['2']?.sugerencia === 'explicado');
+  assert('netos: el legajo 2 sube +30 % con el retro aparte y no se marca (Guille 09/12: manda el neto sin retro ni no habituales)', f['2'] && !f['2'].alerta && cerca(f['2'].retro, 300) && cerca(f['2'].netoAct, 1300));
+  assert('netos: ...sale informado como "explicado"', f['2']?.sugerencia === 'explicado' && /Informativo: el neto varía/.test(f['2'].obs), f['2']?.obs);
   assert('netos: el alta del mes sale marcada y explicada', f['3']?.alerta && f['3'].sugerencia === 'explicado' && f['3'].varPct === null);
   assert('netos: la final del 4 cuenta aunque se pagó con la empresa cerrada', f['4'] && cerca(f['4'].netoAct, 200) && cerca(f['4'].varPct, -80));
-  assert('netos: 3 para revisar', r.conteos.alertas === 3);
+  assert('netos: 2 para revisar', r.conteos.alertas === 2);
   const s = summarizeM4pNetos(r);
-  assert('summarize: cuenta en legajos', s.unit === 'legajo' && s.unitsTotal === 4 && s.unitsWithDiff === 3);
+  assert('summarize: cuenta en legajos', s.unit === 'legajo' && s.unitsTotal === 4 && s.unitsWithDiff === 2);
   assert('summarize: publica el resumen', !!s.resumen);
 }
 {
@@ -508,14 +508,14 @@ const HISTORIA = ['2026-07', '2026-08', '2026-09'].map(m => ({ legajo: '9', fec_
   const r = runM4pNetos([], [], { paquete: armarPaquete(tablas, {}), period: PERIODO, carga: { ...carga, tablas } });
   const f = Object.fromEntries(r.filas.map(x => [x.legajo, x]));
   assert('netos: el premio nuevo se saca como no habitual', f['7'] && cerca(f['7'].habAct, 1000) && f['7'].cualesAct.includes('IMP_PREMIO'), f['7']);
-  assert('netos: ...el neto varía 60 % pero el habitual 0 %: marcado y explicado', f['7']?.alerta && cerca(f['7'].varPct, 60) && f['7'].varHabPct === 0 && f['7'].sugerencia === 'explicado');
-  assert('netos: el anticipo pagado se saca de los dos lados', f['8'] && cerca(f['8'].habAct, 1000) && f['8'].sugerencia === 'explicado', f['8']);
+  assert('netos: ...el neto varía 60 % pero el habitual 0 %: no se marca, se informa como explicado', f['7'] && !f['7'].alerta && cerca(f['7'].varPct, 60) && f['7'].varHabPct === 0 && f['7'].sugerencia === 'explicado');
+  assert('netos: el anticipo pagado se saca de los dos lados', f['8'] && cerca(f['8'].habAct, 1000) && !f['8'].alerta && f['8'].sugerencia === 'explicado', f['8']);
   assert('netos v3: el descuento de un anticipo que no se pagó no se neutraliza (el habitual de octubre queda en el neto)',
     f['10'] && f['10'].varPct === 0 && cerca(f['10'].habAnt, 1000) && !f['10'].alerta, f['10']);
   assert('netos v3: anticipo descontado sin pagar en el mes: se marca siempre, como probablemente real, aunque el neto no varíe',
     f['11']?.alerta && f['11'].varPct === 0 && f['11'].sugerencia === 'real' && cerca(f['11'].anticipoSinPagar, 300) && f['11'].obs.includes('sin anticipo pagado'), f['11']);
   assert('netos v3: el anticipo pagado en un mes anterior y no descontado cubre el descuento del mes: el neto baja 30 %, el habitual no',
-    f['12']?.alerta && f['12'].anticipoSinPagar === null && cerca(f['12'].habAct, 1000) && f['12'].varHabPct === 0 && f['12'].sugerencia === 'explicado', f['12']);
+    f['12'] && !f['12'].alerta && f['12'].anticipoSinPagar === null && cerca(f['12'].habAct, 1000) && f['12'].varHabPct === 0 && f['12'].sugerencia === 'explicado', f['12']);
   const sinTotal = { ...tablas, totales: [{ ID_TOTAL: '2', N_TOTAL: 'Descuentos' }] };
   const r2 = runM4pNetos([], [], { paquete: armarPaquete(sinTotal, {}), period: PERIODO, carga: { ...carga, tablas: sinTotal } });
   assert('netos: sin un total "Haberes" no corre y lo dice', /haberes/i.test(r2.error || ''));
