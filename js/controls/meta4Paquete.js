@@ -2863,6 +2863,7 @@ function renderM4p(results, container) {
   renderResumenDetalle(container, {
     controlId: results.controlId,
     conDiferencias: results.conteos.alertas > 0 || !!results.fueraDeLegajo?.length,
+    defaultTab: 'planilla',
     resumen: (panel) => renderResumenTab(panel, results),
     planilla: (panel) => renderPlanillaTab(panel, results),
   });

@@ -7,6 +7,21 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(paquete-meta4): la tarjeta de cada control, en un renglón, con la explicación plegada (paso 10 del plan de uso) — 2026-12-09
+
+- En la solapa Detalle, la tarjeta de un control del paquete muestra el nombre, cuántos legajos hay para revisar y el
+  botón de diferencias. Los criterios, las listas de conceptos y las particularidades del cliente van plegados en
+  «Cómo se calculó». Con el paquete de un cliente real cada tarjeta traía siete u ocho párrafos y la pantalla no se podía
+  leer.
+- Los avisos (lo que corrió con menos, lo que quedó fuera de la cuenta de legajos) siguen a la vista, de a un renglón; el
+  texto entero está al pasar el mouse y adentro de «Cómo se calculó».
+- El titular de la tarjeta ya no repite el nombre del control ni un aviso que sale debajo. El resumen del control no
+  cambia: el Excel y el veredicto siguen leyendo el titular completo.
+- Al abrir las diferencias de un control del paquete se ve primero la Planilla (la tabla), salvo que el analista haya
+  elegido otra solapa antes.
+- Los controles que no son del paquete no cambian. Módulo nuevo `js/ui/controlCardText.js` y prueba
+  `tests/controlCardText.test.js`.
+
 ### feat(paquete-meta4): etiquetas de estado más grandes y con contraste (paso 7 del plan de uso) — 2026-12-09
 
 - Las etiquetas (`.badge`) usan el tono oscuro de cada color sobre su fondo claro, en lugar del color pleno: el contraste
