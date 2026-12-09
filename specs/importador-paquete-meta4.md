@@ -1509,3 +1509,26 @@ SAC es no habitual), y el neto entero sólo cuando el mes anterior no tiene neto
 un retroactivo, un premio nuevo o un anticipo cubierto queda en la tabla con sugerencia «explicado» y una línea
 «Informativo» con las dos variaciones; no cuenta en el semáforo. El anticipo descontado sin pagar se sigue marcando
 siempre. El script sigue con la regla anterior. Cubierto en `tests/meta4PaqueteControl.test.js`.
+
+
+### 15.19 Contribuciones (08): retroactivos pagados con el mes (09/12/2026, tanda 5)
+
+La tanda 5 (main contra la versión anterior a los arreglos del día, 18 paquetes) dejó dos falsos positivos de la app,
+los dos por retroactivos:
+- **ART variable sobre un retroactivo pagado el mismo día (PGI noviembre):** Meta4 calcula la ART una vez por fecha de
+  pago. El retroactivo de octubre (2.159.398,15 en la remuneración imponible) se pagó el 25/11 con imputación octubre y sin
+  ART propia, y la ART de la paga de noviembre se calculó sobre las dos bases: (23.953.383,15 + 2.159.398,15) × 2,3 % =
+  600.593,97, igual a lo liquidado. La app comparaba sólo con la base de noviembre (550.927,81, diferencia 49.666,16 = 2,3 %
+  del retroactivo). **Ahora**, si una paga no cierra, se le suma la base de las otras pagas del legajo con la misma fecha de
+  pago, otra imputación y sin el concepto; si así cierra, es igual y se cuenta en la nota. Vale para la base supuesta y para
+  la fórmula.
+- **Valor fijo que la fórmula liquida como "valor menos lo ya pagado" (TIM noviembre, INACAP 6155):** la fórmula es
+  `acum = …CONT_CTO6155`, `valor = #6154`, `acaba(valor - acum)`. El precio de octubre se cargó en noviembre y la paga del
+  20/11 con imputación octubre liquidó sólo la diferencia (6.043,37 − 5.919,51 = 123,86). La app (y el script) comparaban
+  cada paga contra el precio a la fecha de pago (6.167,24): 65 legajos marcados. **Ahora**, para esas fórmulas, se suma lo
+  pagado con la misma imputación hasta la paga y se compara contra el valor vigente en la fecha de imputación, con el
+  convenio de esa fecha. Por convenio y por sindicato.
+- **Sin cambiar:** el script tiene los dos defectos. En Datos bancarios (06), Lowsedo marca un legajo porque el paquete
+  trae dos filas de pago para el mismo legajo con y sin ceros a la izquierda (una vacía, cargada después) y la clave de
+  legajo por defecto las junta: se resuelve con la clave del cliente (`legajoKeyMode`), a decidir con Guille. Cubierto en
+  `tests/meta4PaqueteContribuciones.test.js` (93 asserts; los dos casos nuevos fallan sin la corrección).

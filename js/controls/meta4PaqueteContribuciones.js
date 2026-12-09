@@ -212,6 +212,9 @@ function moda(porLeg) {
 }
 const agregar = (mapa, k, v) => { if (!mapa.has(k)) mapa.set(k, []); mapa.get(k).push(v); };
 const sumarSet = (mapa, k, v) => { if (!mapa.has(k)) mapa.set(k, new Set()); mapa.get(k).add(v); };
+const sumar = (xs) => exacto(xs.reduce((s, y) => s + y, 0));
+/** Otras pagas del mes del legajo con la misma fecha de pago y otra imputación (un retroactivo) que no liquidan ninguno de `ids`. */
+const hermanas = (b, k, ids) => b.pm.filter(y => y !== k && y.leg === k.leg && y.pago === k.pago && y.imput !== k.imput && !b.suma(y, ids));
 
 // ── Las pagas del paquete, por concepto ─────────────────────────────────────
 
@@ -407,7 +410,7 @@ function porRamas(b, k, ramas, imp, esperadoDe) {
     const bs = b.baseFormula(k, r);
     const esperado = esperadoDe(bs);
     const dif = exacto(imp - esperado);
-    if (!mejor || Math.abs(dif) < Math.abs(mejor.dif)) mejor = { bs, esperado, dif, base: baseTxt(r) };
+    if (!mejor || Math.abs(dif) < Math.abs(mejor.dif)) mejor = { bs, esperado, dif, base: baseTxt(r), sumandos: r };
     if (Math.abs(dif) <= TOL) break;
   }
   return { ...mejor, sinCalcular: Math.abs(mejor.dif) > TOL && ramas.some(r => !r) };
@@ -427,6 +430,8 @@ function formaDeFormula(texto) {
     asignacionesValor: todas(/valor[ \t]*=(?!=)/gi, texto).length,
     /** Las bases posibles de la fórmula, una por rama (ver ramasDeBase). */
     ramas: ramasDeBase(texto),
+    /** "acaba(valor - acum)": la paga liquida la diferencia contra lo ya pagado del mes (INACAP de TIM). */
+    restaAcum: /acaba[ \t]*\([ \t]*valor[ \t]*-[ \t]*[a-z_]/i.test(texto),
     /** La fórmula es sólo la suma de otros conceptos (un total). */
     esTotal: todas(VALOR_SUMA_RE, texto).length === 1 && todas(VALOR_LINEA_RE, texto).length === 1,
     directo: todas(ACABA_DIRECTO_RE, texto).map(m => [num(m[1]), num(m[2]), Number(m[3])]),
@@ -461,7 +466,7 @@ function armarFormulas(p) {
         }
       }
       if (fijos && !f.bases.length && !f.valor.length) {
-        if (f.fijo.length === 1 && porcentajes.has(f.fijo[0]) && f.lineasValor === 1) out.set(idc, { sumandos: null, ramas: null, pct: f.fijo[0], divisor: 1 });
+        if (f.fijo.length === 1 && porcentajes.has(f.fijo[0]) && f.lineasValor === 1) out.set(idc, { sumandos: null, ramas: null, pct: f.fijo[0], divisor: 1, restaAcum: f.restaAcum });
         continue;
       }
       if (!f.ramas.some(Boolean) || f.valor.length !== 1 || !porcentajes.has(f.valor[0][0]) || !f.valor[0][1]) continue;
@@ -902,7 +907,7 @@ function contraTablas({ p, b, x, tab, vigente, h, notasTabla: notas, parte, fuer
       if (b.liquidadoEnMes.has(i)) fueraDeLegajo.push(`${nom}: se liquidó y no se pudo recalcular (la base de su fórmula no está en el acumulado)`);
       continue;
     }
-    let n = 0, nOk = 0, sinTabla = 0, sinRama = 0;
+    let n = 0, nOk = 0, sinTabla = 0, sinRama = 0, conRetro = 0;
     const porcentajes = new Set();
     for (const k of b.pm) {
       const imp = b.val(k, i);
@@ -913,8 +918,10 @@ function contraTablas({ p, b, x, tab, vigente, h, notasTabla: notas, parte, fuer
       n++;
       const real = exacto((t.valor * 100) / divisor);
       porcentajes.add(real);
-      const { bs, esperado, dif, base: rama, sinCalcular } = porRamas(b, k, ramas, imp, (y) => aCentavosPar((y * t.valor) / divisor));
+      const { bs, esperado, dif, base: rama, sumandos: ramaS, sinCalcular } = porRamas(b, k, ramas, imp, (y) => aCentavosPar((y * t.valor) / divisor));
       if (sinCalcular) { n--; sinRama++; continue; }
+      const extra = Math.abs(dif) > TOL ? sumar(hermanas(b, k, [i]).map(y => b.baseFormula(y, ramaS))) : 0;
+      if (extra && Math.abs(exacto(imp - aCentavosPar(((bs + extra) * t.valor) / divisor))) <= TOL) { nOk++; conRetro++; continue; }
       if (Math.abs(dif) > TOL) {
         h(k.leg, 'revisar', `${nom} de la paga ${k.pago}: liquidado ${pesos(imp)}; por su fórmula de Meta4 (base ${rama} = ${pesos(bs)}${ramas.length > 1 ? `, la más cercana de ${ramas.length} ramas` : ''}, por el ${porc(real)} % cargado, ${NIVEL_TXT[t.nivel]} ${t.id}) daría ${pesos(esperado)} (diferencia ${pesos(dif)}).`,
           { parte: 'Contra lo cargado', concepto: nom, pago: k.pago, liquidado: centavos(imp), esperado, diferencia: dif });
@@ -924,6 +931,7 @@ function contraTablas({ p, b, x, tab, vigente, h, notasTabla: notas, parte, fuer
     pagasSinRama += sinRama;
     if (sinTabla) sinValor(sinTabla, nom, i);
     notas.push(`${nom}: ${plural(n, 'paga', 'pagas')} contra su fórmula de Meta4 (base ${base}, por ${[...porcentajes].sort((y, z) => y - z).map(porc).join(' o ') || '?'} %: el valor cargado en ${pct} dividido ${divisor}); ${plural(nOk, 'igual', 'iguales')}`
+      + `${conRetro ? ` (${plural(conRetro, 'cierra', 'cierran')} sumando a la base la de otra imputación pagada el mismo día sin el concepto: retroactivo)` : ''}`
       + `${sinRama ? `; ${plural(sinRama, 'paga no se recalculó', 'pagas no se recalcularon')}: no cierran con la base que se puede calcular y la fórmula tiene otra rama con términos que el paquete no trae` : ''}.`);
   }
 
@@ -933,6 +941,7 @@ function contraTablas({ p, b, x, tab, vigente, h, notasTabla: notas, parte, fuer
   const rVar = x.rVar.filter(i => !formulas.has(i));
   let supuesta = null;
   if (x.tVar.length && rVar.length && x.rBase.length) {
+    let conRetroMismoDia = 0;
     const comparables = [];
     for (const k of b.pm) {
       const imp = b.suma(k, rVar), base = b.suma(k, x.rBase);
@@ -951,6 +960,10 @@ function contraTablas({ p, b, x, tab, vigente, h, notasTabla: notas, parte, fuer
         const esperado = aCentavosPar((base * t.valor) / e / 100);
         const dif = exacto(imp - esperado);
         if (Math.abs(dif) <= TOL_SUPUESTA) continue;
+        // Meta4 calcula la ART una vez por fecha de pago: un retroactivo pagado el mismo día con otra imputación y sin
+        // ART propia entra en la base de la paga que la liquida (PGI, retroactivo de octubre pagado con noviembre).
+        const extra = sumar(hermanas(b, k, rVar).map(y => b.suma(y, x.rBase)));
+        if (extra && Math.abs(exacto(((base + extra) * t.valor) / e / 100 - imp)) <= TOL_SUPUESTA) { conRetroMismoDia++; continue; }
         // Pista: un solo concepto de la paga que, sumado a la base supuesta, cierra la cuenta.
         const cierran = [...b.valores(k)].filter(([c, w]) => w && !rVar.includes(c) && !x.rBase.includes(c)
           && Math.abs(exacto(((base + w) * t.valor) / e / 100 - imp)) <= TOL_SUPUESTA).map(([c]) => c).sort(porNumero);
@@ -961,7 +974,8 @@ function contraTablas({ p, b, x, tab, vigente, h, notasTabla: notas, parte, fuer
       }
       supuesta = { pagas: comparables.length, escala: e };
       notas.push(`ART variable (${rVar.join(', ')}) sin fórmula de Meta4 en los datos: la base es SUPUESTA (remuneración imponible para contribuciones, ${x.rBase.join(', ')}) y la escala se deduce de las pagas `
-        + `(lo cargado guarda el porcentaje multiplicado por ${e}); ${plural(comparables.length, 'paga', 'pagas')}, ${plural(nEscala, 'igual', 'iguales')}. [FALTA: formulas_vigentes para controlar cada concepto contra su propia base]`);
+        + `(lo cargado guarda el porcentaje multiplicado por ${e}); ${plural(comparables.length, 'paga', 'pagas')}, ${plural(nEscala, 'igual', 'iguales')}`
+        + `${conRetroMismoDia ? `; ${plural(conRetroMismoDia, 'paga cierra', 'pagas cierran')} sumando a la base la de otra imputación pagada el mismo día sin ART propia (retroactivo)` : ''}. [FALTA: formulas_vigentes para controlar cada concepto contra su propia base]`);
     } else if (comparables.length) {
       notas.push('ART variable: ninguna paga se explica con el porcentaje cargado en Meta4 en ninguna escala; revisar la base de cálculo de la ART de este cliente.');
       h(null, 'revisar', `ART variable: ninguna de las ${plural(comparables.length, 'paga', 'pagas')} se explica con el porcentaje cargado en Meta4 en ninguna escala. Revisar la base de cálculo de la ART de este cliente.`,
@@ -1102,9 +1116,21 @@ function sindicalTabla({ p, b, period, pa, empresaDe, h, F, sd, nombrados, marca
   const conSind = new Set([...sind.values()].flatMap(f => f.map(y => y.id)));   // convenios con algún valor sindical
 
   /** Fila de la tabla que da el valor del concepto r para la paga: la del sindicato vigente del legajo o la de su convenio, en el orden del cliente. */
+  /** La paga vista a su fecha de imputación (convenio y valores de ese día), para los fijos "valor menos lo ya pagado". */
+  const imputadas = new Map();
+  const convImput = new Map();           // paga vista a su imputación → convenio a esa fecha (aparte de convPaga)
+  const alImputar = (k) => {
+    if (!imputadas.has(k)) {
+      const kI = { leg: k.leg, pago: k.imput, imput: k.imput };
+      convImput.set(kI, convenioAFecha(hist.get(k.leg), k.imput, empresaDe(k.leg, k.imput).sociedad).id);
+      imputadas.set(k, kI);
+    }
+    return imputadas.get(k);
+  };
+  const convDe = (k) => (convImput.has(k) ? convImput.get(k) : convPaga.get(k));
   const valorDe = (r, k) => {
     for (const nivel of sd.hay ? ordenDe(k.leg) : ['convenio']) {
-      const cv = convPaga.get(k);
+      const cv = convDe(k);
       const t = nivel === 'sindicato' ? sd.valor(r, k) : (cv !== null && cv !== undefined ? valorVigente(sind.get(r), { convenio: cv }, k.pago) : null);
       if (t !== null) return t;
     }
@@ -1163,7 +1189,7 @@ function sindicalTabla({ p, b, period, pa, empresaDe, h, F, sd, nombrados, marca
       }
       notas.push(`${conNombre(i)}: con la excepción ${nomR} vigente en el convenio del legajo no se liquida; ${plural(nExc, 'paga del mes liquidada', 'pagas del mes liquidadas')} con la excepción vigente (el importe no se recalcula).`);
     }
-    for (const [i, { sumandos, ramas, divisor }] of formulas) {
+    for (const [i, { sumandos, ramas, divisor, restaAcum }] of formulas) {
       const nom = conNombre(i);
       const base = sumandos ? ramasTxt(ramas) : '';
       const faltan = [...new Set((ramas || []).filter(Boolean).flat().map(([, cod]) => cod).filter(cod => !b.conColumna(cod)))].sort(porNumero);
@@ -1171,19 +1197,25 @@ function sindicalTabla({ p, b, period, pa, empresaDe, h, F, sd, nombrados, marca
         notas.push(`${nom}: su fórmula usa la base ${base} y ${faltan.join(', ')} no está en el acumulado: no se controló.`);
         continue;
       }
-      let n = 0, nOk = 0, sinRama = 0;
+      let n = 0, nOk = 0, sinRama = 0, nAcum = 0;
       const sinValor = new Map();        // 'legajo|convenio' → importes sin valor en la tabla
       const usadosTabla = new Map();     // convenio (o "sindicato X") → valores usados
       for (const k of pm) {
-        const imp = b.val(k, i);
-        if (!imp) continue;                  // no liquidado en la paga: no se compara
-        const cv = convPaga.get(k);
-        const t = valorDe(r, k);
+        const liq = b.val(k, i);
+        if (!liq) continue;                  // no liquidado en la paga: no se compara
+        // Valor fijo que la fórmula liquida como "valor menos lo ya pagado": se compara lo pagado imputado al mes
+        // (hasta esta paga) contra el valor vigente en el mes imputado, con el convenio de ese mes.
+        const acum = restaAcum && !sumandos;
+        const kv = acum ? alImputar(k) : k;
+        const imp = acum ? sumar(b.pagas.filter(y => y.leg === k.leg && y.imput.slice(0, 7) === k.imput.slice(0, 7) && y.pago <= k.pago).map(y => b.val(y, i) || 0)) : liq;
+        if (acum && k.imput.slice(0, 7) !== k.pago.slice(0, 7)) nAcum++;
+        const cv = convDe(kv);
+        const t = valorDe(r, kv);
         if (t === null) {
           if (cv === null) { sinConv.add(k); continue; }
           if (!conSind.has(cv)) { sumarSet(sinSind, cv, k); continue; }
           legs.add(k.leg);
-          agregar(sinValor, `${k.leg}|${cv}`, imp);
+          agregar(sinValor, `${k.leg}|${cv}`, liq);
           continue;
         }
         legs.add(k.leg);
@@ -1214,7 +1246,8 @@ function sindicalTabla({ p, b, period, pa, empresaDe, h, F, sd, nombrados, marca
             + `la tabla ${deTabla(t)} dice ${porc(t.valor)} (desde ${t.desde || 'sin fecha'}), y con ese valor serían ${pesos(esperado)} (diferencia ${pesos(dif)}). ${pista}`, extra);
           continue;
         }
-        h(k.leg, 'revisar', `${nom} de la paga ${k.pago}: liquidado ${pesos(imp)}; por su fórmula de Meta4 con ${nomR} (${cuenta}) daría ${pesos(esperado)} (diferencia ${pesos(dif)}).`
+        const queSePago = acum ? `con lo ya pagado imputado a ${k.imput.slice(0, 7)} suma ${pesos(imp)} (la fórmula liquida el valor menos lo ya pagado; esta paga, ${pesos(liq)})` : `liquidado ${pesos(imp)}`;
+        h(k.leg, 'revisar', `${nom} de la paga ${k.pago}: ${queSePago}; por su fórmula de Meta4 con ${nomR} (${cuenta}${acum ? `, vigente al ${k.imput}` : ''}) daría ${pesos(esperado)} (diferencia ${pesos(dif)}).`
           + `${distinto ? ` La liquidación guardó ${porc(guardado)} en el concepto ${r} para esta paga.` : ''}`, extra);
       }
       for (const [kk, imps] of [...sinValor].sort((y, z) => porLegajo(y[0], z[0]))) {
@@ -1228,7 +1261,8 @@ function sindicalTabla({ p, b, period, pa, empresaDe, h, F, sd, nombrados, marca
       notas.push(`${nom}: ${plural(n, 'paga', 'pagas')} contra su fórmula de Meta4 (${sumandos ? `base ${base}, dividido ${divisor}` : 'valor fijo'}) y el valor de ${nomR} del `
         + `${[...usadosTabla.keys()].some(y => String(y).startsWith('sindicato ')) ? 'sindicato o del convenio' : 'convenio'} del legajo (${detalleUsados}); ${plural(nOk, 'igual', 'iguales')}`
         + `${sinValor.size ? `; ${plural(sinValor.size, 'legajo', 'legajos')} con el concepto liquidado y sin valor en la tabla para su convenio` : ''}`
-        + `${sinRama ? `; ${plural(sinRama, 'paga no se recalculó', 'pagas no se recalcularon')}: no cierran con la base que se puede calcular y la fórmula tiene otra rama con términos que el paquete no trae` : ''}.`);
+        + `${sinRama ? `; ${plural(sinRama, 'paga no se recalculó', 'pagas no se recalcularon')}: no cierran con la base que se puede calcular y la fórmula tiene otra rama con términos que el paquete no trae` : ''}`
+        + `${restaAcum && !sumandos ? `. La fórmula liquida el valor menos lo ya pagado: se compara lo pagado con cada imputación contra el valor vigente en el mes imputado${nAcum ? ` (${plural(nAcum, 'paga', 'pagas')} de un mes anterior: ajuste retroactivo)` : ''}` : ''}.`);
 
       // Cambio del valor de un mes al otro en un convenio, visto en lo LIQUIDADO (el valor que la liquidación guardó
       // en el concepto de la tabla, o el importe si la fórmula es un valor fijo) y confirmado o no por la tabla.
@@ -1373,7 +1407,8 @@ function sindicalPorSindicato({ b, h, F, sd, marcados, i, r, ks, legs, conNombre
   const cuanto = `${plural(ks.length, 'paga', 'pagas')} de ${plural(new Set(ks.map(k => k.leg)).size, 'legajo', 'legajos')}, ${pesos(total)} en el mes`;
   const f = F.sobre(new Set([r]), true).get(i);
   if (!f) return { pagas: null, nota: `${nom}: ${cuanto}; no se comparó: el valor que usa su fórmula (${nomR}) está en los valores por sindicato, pero la fórmula tiene condiciones o cuentas que el control no recalcula.` };
-  const { sumandos, ramas, divisor } = f;
+  const { sumandos, ramas, divisor, restaAcum } = f;
+  const acum = restaAcum && !sumandos;
   const base = sumandos ? ramasTxt(ramas) : '';
   const faltan = [...new Set((ramas || []).filter(Boolean).flat().map(([, cod]) => cod).filter(cod => !b.conColumna(cod)))].sort(porNumero);
   if (faltan.length) return { pagas: null, nota: `${nom}: ${cuanto}; no se comparó: su fórmula usa la base ${base} y ${faltan.join(', ')} no está en el acumulado.` };
@@ -1381,13 +1416,16 @@ function sindicalPorSindicato({ b, h, F, sd, marcados, i, r, ks, legs, conNombre
   const usados = new Map();              // sindicato → valores usados
   const sinSd = new Set(), sinFilas = new Map(), vencidas = new Map();
   for (const k of ks) {
-    const imp = b.val(k, i);
-    const sLeg = sd.de(k);
-    const t = sd.valor(r, k);
+    const liq = b.val(k, i);
+    // "valor menos lo ya pagado": lo pagado con la imputación de la paga contra el valor vigente en el mes imputado.
+    const kv = acum ? { leg: k.leg, pago: k.imput, imput: k.imput } : k;
+    const imp = acum ? sumar(b.pagas.filter(y => y.leg === k.leg && y.imput.slice(0, 7) === k.imput.slice(0, 7) && y.pago <= k.pago).map(y => b.val(y, i) || 0)) : liq;
+    const sLeg = sd.de(kv);
+    const t = sd.valor(r, kv);
     if (t === null) {
       if (sLeg === null) sinSd.add(k);
       else if (!filasR.some(y => y.id === sLeg)) sumarSet(sinFilas, sLeg, k);
-      else agregar(vencidas, `${k.leg}|${sLeg}`, imp);
+      else agregar(vencidas, `${k.leg}|${sLeg}`, liq);
       continue;
     }
     legs.add(k.leg);
