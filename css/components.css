@@ -216,17 +216,31 @@
 .badge {
   display: inline-flex;
   align-items: center;
+  gap: 4px;
   padding: 2px var(--sp-2);
   border-radius: var(--radius-sm);
-  font-size: var(--text-xs);
+  font-size: 12px;
   font-weight: var(--fw-semibold);
   white-space: nowrap;
 }
-.badge--primary  { background: var(--color-info-bg);     color: var(--color-primary); }
-.badge--success  { background: var(--color-success-bg);  color: var(--color-success); }
-.badge--danger   { background: var(--color-danger-bg);   color: var(--color-danger);  }
-.badge--warning  { background: var(--color-warning-bg);  color: var(--color-warning); }
-.badge--neutral  { background: var(--color-bg-subtle);   color: var(--color-wordmark); }
+/* El texto de cada etiqueta usa el tono oscuro de su color (los `*-tx`), no el color pleno: el pleno sobre su
+   fondo claro daba entre 2,4 y 3,7 de contraste. Con estos pares todas pasan 4,5 en claro y en oscuro
+   (tests/badgeContrast.test.js lo mide). */
+.badge--primary  { background: var(--info-bg);     color: var(--info-tx); }
+.badge--success  { background: var(--ok-bg);       color: var(--ok-tx); }
+.badge--danger   { background: var(--error-bg);    color: var(--error-tx); }
+.badge--warning  { background: var(--warn-bg);     color: var(--warn-tx); }
+.badge--neutral  { background: var(--neutral-bg);  color: var(--neutral-tx); }
+
+/* La etiqueta de estado de un control (pantalla del paquete): más grande y con un símbolo, para que se entienda
+   sin depender del color. */
+.badge--estado { font-size: 13px; padding: 3px 10px; }
+.badge--estado::before { font-weight: 800; }
+.badge--estado.badge--warning::before { content: '!'; }
+.badge--estado.badge--success::before { content: '✓'; }
+.badge--estado.badge--primary::before { content: '✓'; }
+.badge--estado.badge--neutral::before { content: '–'; }
+.badge--estado.badge--danger::before  { content: '✕'; }
 
 /* ── Card ────────────────────────────────────────────────────── */
 .card {

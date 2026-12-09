@@ -7,6 +7,18 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(paquete-meta4): etiquetas de estado más grandes y con contraste (paso 7 del plan de uso) — 2026-12-09
+
+- Las etiquetas (`.badge`) usan el tono oscuro de cada color sobre su fondo claro, en lugar del color pleno: el contraste
+  pasaba de 2,4 a 3,7 y ahora es de 4,6 o más, en modo claro y en oscuro. Miden 12 px (antes 11).
+- La etiqueta de estado de cada control de la pantalla del paquete mide 13 px y lleva un símbolo («!» te pide algo, «✓»
+  listo, «–» no puede), para que se entienda sin depender del color. Los cuatro cuadros de arriba (Listos, Listos con
+  menos, Necesitan un dato, No pueden) usan los mismos pares.
+- Nuevo token `--info-bg` / `--info-tx` para la etiqueta celeste, y `--error-tx` en modo claro pasa de `#C0420F` a
+  `#B23B0C` (el texto rojo de las etiquetas daba 4,3).
+- Nueva prueba automática `tests/badgeContrast.test.js`: lee los valores reales de `css/tokens.css`, mide cada par de
+  etiqueta en claro y oscuro sobre el fondo de página y el de tarjeta, y falla si alguno baja de 4,5.
+
 ### feat(paquete-meta4): los textos de carga y resultados, en idioma del analista (paso 6 del plan de uso) — 2026-12-09
 
 - Salen de la tabla «lo que dice hoy / lo que diría» que se aprobó en el mockup: los 21 controles del paquete ya no llevan
