@@ -7,6 +7,14 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(paquete-meta4): la pantalla del paquete nombra los archivos que no usó (paso 1 del plan de uso) — 2026-12-09
+
+- Un archivo suelto dentro de la carpeta que no es del paquete (un PDF, una nota, una planilla) ya no se descarta sin
+  decir nada: debajo de «Qué trae» aparece «No usé estos archivos» con el nombre de cada uno y qué hacer si hacía falta.
+  Los CSV del paquete que esta versión no usa siguen avisándose en «Qué trae».
+- Sin cambios en ningún cálculo. Primer e2e de la pantalla (`tests/e2e/paqueteMeta4Uso.spec.js`) con un paquete
+  inventado (`tests/e2e/helpers/paqueteBanfield.js`).
+
 ### docs(paquete-meta4): obra social de AYSA en el 02 confirmada — 2026-12-09
 
 - Guille confirmó que la obra social de AYSA en Aportes con tope es 6040 + 6034 + 6044 (D-116, spec §15.16). Deja de

@@ -223,6 +223,21 @@ export async function renderMeta4PaqueteView(root, clientId) {
       ${state.paquete?.colsRlDerivadas ? '<p class="form-hint">El paquete no trae rl_columnas: las columnas del acumulado se deducen de las que tienen algún valor.</p>' : ''}`;
   }
 
+  /**
+   * Los archivos que se soltaron con la carpeta y la app no usó (un PDF, una planilla, una nota):
+   * se nombran en pantalla, para que nadie crea que se leyeron. Los CSV del paquete que esta versión
+   * no usa se avisan aparte, en la tabla de «Qué trae».
+   */
+  function htmlNoUsados() {
+    const nombres = [...new Set(state.carga?.ignorados || [])];
+    if (!nombres.length) return '';
+    const TOPE = 12;
+    const uno = nombres.length === 1;
+    const lista = nombres.slice(0, TOPE).map(esc).join(', ') + (nombres.length > TOPE ? ` y ${nombres.length - TOPE} más` : '');
+    return `<div class="alert alert--warning js-no-usados" role="status" style="margin-bottom:var(--sp-5);">⚠ <div><strong>No usé ${uno ? 'este archivo' : 'estos archivos'}:</strong> ${lista}.
+      No ${uno ? 'es' : 'son'} del paquete, así que ningún control ${uno ? 'lo' : 'los'} leyó. Si ${uno ? 'lo' : 'los'} necesitás, cargá${uno ? 'lo' : 'los'} en «Archivos del período».</div></div>`;
+  }
+
   /** La zona para soltar los archivos del período que piden algunos controles (planilla del cliente, archivo del banco). */
   function htmlArchivos() {
     const filas = Object.entries(ARCHIVOS_PERIODO).map(([kind, def]) => {
@@ -442,6 +457,8 @@ export async function renderMeta4PaqueteView(root, clientId) {
               ${htmlTablas()}
             </div>
           </div>
+
+          ${htmlNoUsados()}
 
           ${htmlArchivos()}
 
