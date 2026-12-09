@@ -259,7 +259,7 @@ function estadoKey(conDiferencias) {
  */
 export function renderResumenDetalle(container, {
   resumen, fichas, planilla, detalle, detalleLabel = 'Detalle', extraTabs = [],
-  activeId, onChange, controlId, conDiferencias,
+  activeId, onChange, controlId, conDiferencias, defaultTab,
 }) {
   // **Con qué monto de diferencia se dibuja cada solapa.** El borde de la app
   // envuelve el render en `withTolerance()` (D-069), pero una solapa se dibuja
@@ -284,7 +284,11 @@ export function renderResumenDetalle(container, {
   // Con diferencias lo primero que se ve es por qué falla; si cerró, la planilla
   // que totaliza. La preferencia guardada pisa el default, pero sólo la de ESTE
   // estado (ver viewPreference.js).
-  const porDefecto = estado === undefined ? undefined
+  // `defaultTab` lo pide el control que quiere abrir en otra solapa sin
+  // preferencia guardada: los del paquete Meta4 abren en la tabla (paso 10 del
+  // plan de uso, 09/12/2026).
+  const porDefecto = defaultTab && tabs.some(t => t.id === defaultTab) ? defaultTab
+    : estado === undefined ? undefined
     : (conDiferencias ? 'fichas' : 'planilla');
 
   return initTabs(container, {

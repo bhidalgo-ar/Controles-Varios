@@ -14,6 +14,7 @@
 // acá se ordena y se pinta, no se decide. El orden "errores primero" es de
 // presentación: no cambia ningún dato. Ver D-057.
 
+import { controlCardText } from './controlCardText.js';
 import { getControlRun, updateControlRun, getClientByCode, getControlRunResults, getControlRunFiles, getControlRuns, getConfig } from '../db.js';
 import { CONTROL_REGISTRY } from '../controls/registry.js';
 import { computeSemaforoStatus, semaforoTierOf, DEFAULT_SEMAFORO_THRESHOLD_PCT } from '../controls/semaforo.js';
@@ -267,8 +268,9 @@ export async function renderControlsResults(root, runId) {
                         : nDiff === 1 ? 'Ocultar la diferencia ▴'
                         : 'Ocultar detalle ▴';
 
+    const cardText = controlCardText(ctrl, summary);
     const card = document.createElement('div');
-    card.className = `control-card control-card--tier-${tier}`;
+    card.className = `control-card control-card--tier-${tier}${ctrl.paquete ? ' control-card--paquete' : ''}`;
     card.dataset.controlId = row.controlId;
     card.innerHTML = `
       <div class="control-card__summary" role="button" tabindex="0" aria-expanded="false"
@@ -276,21 +278,30 @@ export async function renderControlsResults(root, runId) {
         <div class="control-card__row">
           <span class="status-dot status-dot--${TIER_DOT[tier]}" aria-hidden="true"></span>
           <h3 class="control-card__name">${esc(ctrl.label)}</h3>
-          <span class="control-card__headline">${esc(summary.headline)}</span>
+          <span class="control-card__headline">${esc(cardText.headline)}</span>
           <span class="control-card__expand">
             <span class="control-card__expand-text">${esc(diffLabelClosed)}</span>
           </span>
         </div>
-        ${summary.insights?.length ? `
+        ${cardText.alerts.length ? `
           <div class="control-card__insights">
-            ${summary.insights.map(i => `
-              <span class="badge badge--${esc(i.type)}">
+            ${cardText.alerts.map(i => `
+              <span class="badge badge--${esc(i.type)}" title="${esc(i.label)}">
                 ${i.value !== undefined && i.value !== null ? `<strong style="margin-right:4px;">${esc(String(i.value))}</strong>` : ''}${esc(i.label)}
               </span>
             `).join('')}
           </div>
         ` : ''}
       </div>
+      ${cardText.notes.length ? `
+        <details class="control-card__notes">
+          <summary>Cómo se calculó · ${notesCountLabel(cardText)}</summary>
+          <ul>
+            ${cardText.alerts.map(i => `<li class="is-aviso">${esc(i.label)}</li>`).join('')}
+            ${cardText.notes.map(i => `<li>${i.value !== undefined && i.value !== null ? `<strong>${esc(String(i.value))}</strong> ` : ''}${esc(i.label)}</li>`).join('')}
+          </ul>
+        </details>
+      ` : ''}
       <div class="ctrl-detail-grid">
         <div class="ctrl-detail-grid__inner">
           <div class="control-card__detail" id="js-ctrl-${esc(row.controlId)}"></div>
@@ -329,6 +340,13 @@ export async function renderControlsResults(root, runId) {
     });
     card.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
+}
+
+/** "1 aviso y 7 notas": lo que hay adentro de "Cómo se calculó" en una tarjeta del paquete. */
+function notesCountLabel({ alerts, notes }) {
+  const n = notes.length === 1 ? '1 nota' : `${notes.length} notas`;
+  if (!alerts.length) return n;
+  return `${alerts.length === 1 ? '1 aviso' : `${alerts.length} avisos`} y ${n}`;
 }
 
 // ── A3 — fila de diferencias expandible (grid 0fr⇄1fr, sin medir en JS) ─────

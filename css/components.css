@@ -363,6 +363,36 @@
   max-width: 100%;
 }
 
+/* Paso 10 del plan de uso: los criterios y las listas de conceptos de un
+   control del paquete, plegados debajo del titular. */
+.control-card__notes {
+  padding: 0 var(--sp-5) var(--sp-3) calc(var(--sp-5) + var(--text-xl) + var(--sp-4));
+  font-size: var(--text-sm);
+  color: var(--color-text-muted);
+}
+.control-card__notes > summary {
+  cursor: pointer;
+  color: var(--color-primary);
+  font-weight: var(--fw-semibold);
+  width: max-content;
+}
+/* En el paquete, cada aviso ocupa un renglón; el texto entero está en el
+   título y adentro de "Cómo se calculó". */
+.control-card--paquete .control-card__insights .badge {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.control-card__notes li.is-aviso { color: var(--warn-tx); font-weight: var(--fw-semibold); }
+.control-card__notes ul {
+  margin: var(--sp-2) 0 0;
+  padding-left: var(--sp-5);
+  display: grid;
+  gap: var(--sp-2);
+  overflow-wrap: anywhere;
+}
+
 .control-card__detail {
   padding: var(--sp-5);
   border-top: 1px solid var(--color-border);
