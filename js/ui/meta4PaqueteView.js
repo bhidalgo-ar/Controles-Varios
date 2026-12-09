@@ -27,6 +27,7 @@ import { renderMeta4ParametrosEditor } from './meta4ParametrosEditor.js';
 import { PAQUETE_TABLAS, leerCarga, clienteCoincide, leerNombreCarpeta, motivoFrenoCliente } from '../parsers/meta4PaqueteParser.js';
 import { currentPeriod, previousPeriod, periodToLabel } from '../utils/dates.js';
 import { setHeader } from './appHeader.js';
+import { savePaqueteSession, getPaqueteSession, tomarCorrerDeNuevo } from './paqueteSession.js';
 import { showToast } from './toast.js';
 
 function esc(str) {
@@ -131,6 +132,7 @@ export async function renderMeta4PaqueteView(root, clientId) {
     abrirParametros: false,
     netoError: null,
     netoBorrador: { concepto: '', motivo: '' },
+    restaurado: false,     // la pantalla se abrió con el paquete que quedó de la corrida anterior (paqueteSession.js)
   };
 
   function rearmar() {
@@ -442,6 +444,10 @@ export async function renderMeta4PaqueteView(root, clientId) {
           <input type="file" class="js-input" webkitdirectory multiple hidden>
         </label>
 
+        ${c && state.restaurado ? `<div class="alert alert--info js-sigue-cargado" role="status" style="margin-bottom:var(--sp-3);">
+          <div><strong>El paquete sigue cargado.</strong> Es el de la corrida que acabás de ver: podés sumar un archivo en «Archivos del período» y correr de nuevo.
+          Se mantiene mientras no cierres ni recargues esta pestaña; soltar otra carpeta lo reemplaza.</div></div>` : ''}
+
         ${c ? `
           ${frenado ? `<div role="alert" class="alert alert--danger js-freno" style="margin-bottom:var(--sp-3);"><div><strong>No se puede correr: el paquete es de otro cliente.</strong> ${esc(frenado)}</div></div>` : ''}
           ${htmlIdentificacion()}
@@ -562,6 +568,7 @@ export async function renderMeta4PaqueteView(root, clientId) {
     if (r?.period) state.period = r.period;
     else if (state.nombre?.period) state.period = state.nombre.period;
     state.netoError = null;
+    state.restaurado = false;
     // Los archivos del período son de un paquete y de un período: con otro paquete se vuelven a cargar.
     for (const k of Object.keys(state.archivos)) state.archivos[k] = [];
     state.avisoArchivos = null;
@@ -611,6 +618,9 @@ export async function renderMeta4PaqueteView(root, clientId) {
       const notes = `Paquete Meta4${state.carga.carpeta ? `: ${state.carga.carpeta}` : ''}`
         + (state.empresas.length ? ` · empresa ${state.empresas.join(', ')}` : '');
       const runId = await createControlRun(client.code, state.period, ids, notes, avisos(), tol);
+      // El paquete queda en memoria para "Volver al paquete" desde los resultados (no se guarda en disco).
+      savePaqueteSession({ clientId: client.id, runId, carga: state.carga, nombre: state.nombre, period: state.period,
+        empresas: state.empresas, avisoEmpresas: state.avisoEmpresas, archivos: state.archivos, seleccion: state.seleccion });
       const mapping = { paquete: state.paquete, period: state.period, carga: state.carga, archivos: state.archivos, clientCode: client.code };
       for (const id of ids) {
         let res;
@@ -666,5 +676,20 @@ export async function renderMeta4PaqueteView(root, clientId) {
     root.querySelector('.js-run')?.addEventListener('click', correr);
   }
 
+  // Se vuelve de los resultados con el paquete en memoria: la pantalla queda como se dejó.
+  const previa = getPaqueteSession(client.id);
+  if (previa) {
+    state.carga = previa.carga;
+    state.nombre = previa.nombre;
+    state.period = previa.period;
+    state.empresas = [...previa.empresas];
+    state.avisoEmpresas = previa.avisoEmpresas;
+    for (const k of Object.keys(state.archivos)) state.archivos[k] = [...(previa.archivos[k] || [])];
+    state.seleccion = new Set(previa.seleccion);
+    state.restaurado = true;
+    rearmar();
+  }
   render();
+  // "Ejecutar de nuevo" desde los resultados: vuelve a correr con lo mismo que estaba tildado.
+  if (previa && tomarCorrerDeNuevo(client.id)) await correr();
 }

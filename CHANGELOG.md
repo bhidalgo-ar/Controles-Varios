@@ -7,6 +7,16 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(paquete-meta4): desde los resultados se vuelve al paquete, con la carpeta y los archivos puestos (paso 3 del plan de uso) — 2026-12-09
+
+- En la corrida de un paquete, «← Volver al paquete» (arriba), «Reconfigurar» y «Ejecutar de nuevo» (en «Detalles del run»)
+  ya no llevan al asistente de controles sueltos, que no tiene los controles del paquete: llevan a la pantalla del paquete.
+- La pantalla vuelve con lo que se había cargado (carpeta, archivos del período, período, empresas y controles tildados) y
+  lo dice en un cartel; se puede sumar el archivo que faltaba y correr de nuevo sin soltar nada. «Ejecutar de nuevo» corre
+  otra vez solo. Dura mientras la pestaña siga abierta: está sólo en memoria (`js/ui/paqueteSession.js`), no se guarda en
+  disco ni en el navegador, igual que la configuración del asistente. Si se recarga la pestaña, la pantalla abre vacía.
+- Las corridas de controles sueltos no cambian.
+
 ### fix(paquete-meta4): el chequeo previo de Netos imposibles y Acumuladores negativos mira lo mismo que el control (paso 2 del plan de uso) — 2026-12-09
 
 - Antes la pantalla daba por «listos» a Netos imposibles (17) y a Acumuladores negativos (18) y, al correr, salía «No

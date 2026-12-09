@@ -49,3 +49,57 @@ test.describe('Paso 1 · los archivos que la app no usó se nombran', () => {
     await expect(page.locator('.js-no-usados')).toHaveCount(0);
   });
 });
+
+test.describe('Paso 3 · volver al paquete desde los resultados, con todo cargado', () => {
+  async function correrPaquete(page, nombre) {
+    await crearCliente(page, nombre, 'BANFIELD');
+    await abrirPaquete(page, nombre);
+    await soltarPaquete(page);
+    const correr = page.locator('.js-run');
+    await expect(correr).toBeEnabled();
+    await correr.click();
+    await expect(page).toHaveURL(/#\/control-results\/\d+/);
+    await expect(page.getByRole('link', { name: '← Volver al paquete' })).toBeVisible();
+  }
+  const idDeCorrida = (page) => Number(new URL(page.url()).hash.match(/control-results\/(\d+)/)[1]);
+
+  test('«Volver al paquete» deja la pantalla del paquete con la carpeta puesta, sin soltarla otra vez', async ({ page }) => {
+    await correrPaquete(page, 'Banfield Vuelta');
+    await page.getByRole('link', { name: '← Volver al paquete' }).click();
+    await expect(page).toHaveURL(/#\/paquete-meta4\/\d+/);
+    await expect(page.locator('.js-sigue-cargado')).toBeVisible();
+    await expect(page.locator('.js-identificacion')).toBeVisible();
+    await expect(page.locator('.file-drop__text')).toContainText('BANFIELD 2026-11 Mensual v1');
+    // Se puede sumar el archivo que faltaba (acá uno cualquiera) sin volver a soltar la carpeta.
+    await page.locator('.js-archivo-input[data-kind="acreditacion"]').setInputFiles({ name: 'banco-noviembre.txt', mimeType: 'text/plain', buffer: Buffer.from('x') });
+    await expect(page.locator('.js-archivo[data-kind="acreditacion"]')).toContainText('banco-noviembre.txt');
+    // Se puede correr otra vez sin volver a soltar nada.
+    await expect(page.locator('.js-run')).toBeEnabled();
+    await page.locator('.js-run').click();
+    await expect(page).toHaveURL(/#\/control-results\/\d+/);
+  });
+
+  test('«Reconfigurar» también vuelve al paquete y «Ejecutar de nuevo» lo corre otra vez', async ({ page }) => {
+    await correrPaquete(page, 'Banfield Repetir');
+    const primera = idDeCorrida(page);
+    await page.click('.run-details > summary');
+    await page.getByRole('button', { name: /Reconfigurar/ }).click();
+    await expect(page).toHaveURL(/#\/paquete-meta4\/\d+/);
+    await expect(page.locator('.js-identificacion')).toBeVisible();
+    await page.goBack();
+    await page.click('.run-details > summary');
+    await page.getByRole('button', { name: /Ejecutar de nuevo/ }).click();
+    // Corre de nuevo solo: termina en los resultados de una corrida nueva.
+    await expect.poll(() => { const m = page.url().match(/control-results\/(\d+)/); return m ? Number(m[1]) : 0; }).toBeGreaterThan(primera);
+  });
+
+  test('si se recarga la pestaña, el paquete ya no está en memoria: la pantalla abre vacía', async ({ page }) => {
+    await correrPaquete(page, 'Banfield Recarga');
+    await page.reload();
+    await page.getByRole('link', { name: '← Volver al paquete' }).click();
+    await expect(page.locator('h1', { hasText: 'Paquete Meta4' })).toBeVisible();
+    await expect(page.locator('.js-identificacion')).toHaveCount(0);
+    await expect(page.locator('.js-sigue-cargado')).toHaveCount(0);
+    await expect(page.locator('.file-drop__text')).toContainText('Soltá la carpeta acá');
+  });
+});
