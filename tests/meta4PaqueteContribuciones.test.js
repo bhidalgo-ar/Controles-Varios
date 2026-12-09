@@ -307,6 +307,31 @@ const alertados = (r) => [...new Set(r.filas.filter(f => f.alerta && f.legajo !=
     r3.fueraDeLegajo.some(x => /ART variable: ninguna paga se explica/.test(x)) && !r3.filas.some(f => f.legajo !== '' && f.concepto === 'ART variable'), r3.fueraDeLegajo);
 }
 
+{
+  // TIM: la ART variable se reparte en 6093 (mes) + 6094 (SAC), el 8852 es su total ("valor = @6093 + @6094") y la
+  // fórmula del 6093 tiene la base en un "si … entonces base = … si no base = …". Antes la app tomaba la primera base
+  // (5500, que trae el SAC) para el 6093 y comparaba el total 8852 contra la base del mes: dos filas espejo por legajo.
+  const e = escenario({ formulas: { ...FORMULAS,
+    6093: 'si #920 <> 0 entonces\nBASE = #5500-#1042\nsi no\nbase = #5811 + HAB_C_AP.TOT_NOREM\nfin si\nvalor = base * #6090 / 10000\nACABA(valor)',
+    8852: 'valor=@6093+@6094\nACABA(valor)' } });
+  e.t.conceptos.find(c => c.ID_CONCEPTO === '6093').NOMBRE_LARGO = 'Aporte Patronal A.R.T.';
+  e.t.conceptos.push(
+    { ID_CONCEPTO: '6094', NOMBRE_LARGO: 'Aporte Patronal A.R.T. SAC', N_ACUMULADO: 'IMP_ART_SAC' },
+    { ID_CONCEPTO: '8852', NOMBRE_LARGO: 'Total ART Variable', N_ACUMULADO: 'IMP_ART_TOT' },
+    { ID_CONCEPTO: '5500', NOMBRE_LARGO: 'Total devengos', N_ACUMULADO: 'IMP_DEV' },
+    { ID_CONCEPTO: '1042', NOMBRE_LARGO: 'Descuento de devengos', N_ACUMULADO: 'IMP_DESC' });
+  e.t.rl_columnas.push(...['IMP_ART_SAC', 'IMP_ART_TOT', 'IMP_DEV', 'IMP_DESC'].map(columna => ({ tabla: 'RL', columna })));
+  for (const l of e.legs) for (const pago of [OCT, NOV]) e.poner(l, pago, { IMP_ART_VAR: 1990, IMP_ART_SAC: 995, IMP_ART_TOT: 2985, IMP_DEV: 150000 });
+  const r = correr(e);
+  const artLeg = r.filas.filter(f => f.legajo !== '' && f.alerta && /A\.R\.T|ART variable|8852/.test(f.concepto));
+  assert('ART variable repartida en mes + SAC con total: ningún legajo marcado (el 6093 con base condicional no se lee como "base = 5500"; el total 8852 no se compara)',
+    artLeg.length === 0, artLeg.map(f => [f.legajo, f.concepto, f.liquidado, f.esperado]));
+  assert('…el 6093 se controla sobre la base supuesta (remuneración imponible) y lo dice',
+    r.notas.some(n => /ART variable \(6093\) sin fórmula de Meta4/.test(n)), r.notas.filter(n => /ART variable/.test(n)));
+  e.poner('1', NOV, { IMP_ART_VAR: 2300 });
+  assert('…y una diferencia real del 6093 sigue saliendo', delLegajo(correr(e), '1').some(f => f.alerta && f.concepto === 'ART variable'));
+}
+
 // ── Sindical por convenio ──────────────────────────────────────────────────
 
 {
