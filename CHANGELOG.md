@@ -7,6 +7,12 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(paquete-meta4): Dotación (07) no esconde la baja del mes sin liquidación final como "pase a otra empresa" — 2026-12-09
+
+Detalle en la spec del importador §15.14 y en D-117.
+- **Dotación (07):** un legajo con baja en el mes que no se liquidó este mes sale como "Baja del mes sin liquidación
+  final", a revisar; antes salía "explicado, pase a otra empresa" y la cuenta cuadraba. El pase real sigue explicado.
+
 ### feat(paquete-meta4): el total de aportes del 02 (jubilación, Ley 19.032, obra social) se elige por cliente — 2026-12-09
 
 Detalle en la spec del importador §15.13 y en D-116.

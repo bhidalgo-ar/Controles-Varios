@@ -4579,3 +4579,20 @@ las bases vistas. El script no tiene este parámetro todavía.
 
 **Alternativas descartadas:**
 - Cambiar la semilla a 6015/6017/6040: rompe a Campari y a las demás bases.
+
+## D-117 — Paquete Meta4: la baja del mes sin liquidación final no es un "pase a otra empresa" en la Dotación
+
+**Fecha:** 2026-12-09. **Decidió:** el criterio lo tomé yo al ver la prueba con datos reales; falta que Guille lo confirme.
+Detalle en §15.14.
+
+**Contexto:** Meta4 cierra la fila de empresa del legajo el día de la baja, y el 07 trataba toda fila cerrada como pase.
+Una baja sin liquidación final quedaba "explicada" y la cuenta cuadraba.
+
+**Decisión:** un legajo con baja en el mes (`fases_alta`) y sin liquidación este mes es un caso propio a revisar, no un
+pase; la cuenta del mes no cuadra mientras haya alguno. Es el cambio mínimo: no se toca el resto del criterio de pases.
+
+PENDIENTE: falta el porqué de Guille y su OK a la regla completa propuesta (pase sólo con fila de otra empresa que empieza
+al día siguiente en la historia de toda la base). El script sigue con el criterio anterior y diverge a propósito.
+
+**Alternativas descartadas:**
+- Dejar el criterio igual al script: esconde bajas reales.

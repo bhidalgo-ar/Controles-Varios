@@ -443,6 +443,31 @@ const faseAlta = (l, alta = '2020-01-01', baja = '') => ({ ID_EMPLEADO: l, FEC_A
   assert('dotación v3: avisa que la historia de empresas no trae la sociedad', r.notas.some(n => n.includes('ID_SOCIEDAD')), r.notas);
 }
 
+// Una baja del mes sin liquidación final no se esconde como "pase a otra empresa": Meta4 cierra la
+// fila de empresa el día de la baja y la cuenta cuadraba sin que nadie viera que faltaba la final.
+{
+  const acum = [
+    mes('1', '2026-10', 'IMP_NETO', 1000), mes('1', '2026-11', 'IMP_NETO', 1000),
+    mes('2', '2026-10', 'IMP_NETO', 1000),                          // baja el 30/11, fila cerrada el 30/11, sin paga de noviembre
+    mes('3', '2026-10', 'IMP_NETO', 1000),                          // pase a la empresa B el 1/11, sin baja
+    mes('4', '2026-10', 'IMP_NETO', 1000),                          // no cobró en noviembre, sin baja ni pase
+  ];
+  const hist_empresas = [
+    { ID_EMPLEADO: '1', FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: '', ID_EMPRESA: 'A' },
+    { ID_EMPLEADO: '2', FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: '2026-11-30 00:00:00', ID_EMPRESA: 'A' },
+    { ID_EMPLEADO: '3', FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: '2026-10-31 00:00:00', ID_EMPRESA: 'A' },
+    { ID_EMPLEADO: '3', FEC_INICIO: '2026-11-01 00:00:00', FEC_FIN: '', ID_EMPRESA: 'B' },
+    { ID_EMPLEADO: '4', FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: '', ID_EMPRESA: 'A' }];
+  const fases_alta = [faseAlta('1'), faseAlta('2', '2020-01-01', '2026-11-30'), faseAlta('3'), faseAlta('4')];
+  const r = correr(runM4pDotacion, { acumulado_largo: acum, hist_empresas, fases_alta }, { empresas: ['A'] });
+  const f = Object.fromEntries(r.filas.filter(x => x.alerta).map(x => [x.legajo, x]));
+  assert('dotación: la baja del mes sin liquidación final es un caso propio y a revisar, no un pase',
+    f['2']?.caso === 'Baja del mes sin liquidación final' && f['2'].sugerencia === null, f['2']);
+  assert('dotación: el pase real sigue explicado', f['3']?.sugerencia === 'explicado' && f['3'].obs.includes('pase a otra empresa'), f['3']);
+  assert('dotación: quien no cobró y no tiene baja ni pase sigue a revisar', f['4']?.sugerencia === null && f['4'].obs.includes('Sin baja el mes anterior ni este'), f['4']);
+  assert('dotación: la cuenta ya no cuadra y cuenta la baja sin liquidar', r.cuenta.cuadra === false && r.cuenta.bajasSinLiquidar === 1 && r.cuenta.pasesOut === 1, r.cuenta);
+}
+
 // ── 17 Netos imposibles (v3): tolerancia de 1 peso ───────────────────────────
 
 {

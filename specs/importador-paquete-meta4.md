@@ -1394,3 +1394,27 @@ y el script (`correr_controles_v3.py`, entregables-11) se compararon sobre esos 
   apareció). El 03 (aportes sobre SAC) usa sus propias anclas y no lee estos parámetros.
 - Cubierto en `tests/meta4PaqueteV3.test.js` (148 asserts): sin parámetro el 02 no corre y nombra el 6005; con el parámetro
   da lo mismo que con los números de siempre.
+
+### 15.14 Dotación (07): la baja del mes sin liquidación final ya no se esconde como "pase" (09/12/2026)
+
+Tanda 3 del 09/12 (casos borde con AYSA, Campari y TPA, 631 corridas de los 21 controles sin que ninguno se caiga).
+- **El defecto:** el 07 daba por "pase a otra empresa" a todo legajo liquidado el mes anterior y no este mes cuya fila de
+  empresa se cerró entre los dos meses. Meta4 cierra esa fila el día de la baja (276 de 318 bajas en una base, 17 de 18
+  en otra), así que una baja del mes sin liquidación final salía "explicado, pase a otra empresa" y la cuenta cuadraba.
+  El script de referencia hace lo mismo (`correr_controles_v3.py` 2410 a 2423), y la app copiaba el criterio.
+- **Lo que hace la app ahora:** un legajo con baja en el mes (según `fases_alta`) que no se liquidó este mes sale como
+  "Baja del mes sin liquidación final", a revisar y sin sugerencia; no cuenta como pase y la cuenta del mes deja de cuadrar
+  (el detalle dice cuántas bajas del mes quedaron sin liquidar). El pase real (fila nueva en otra empresa, sin baja) sigue
+  explicado. El texto del que no cobró y no tiene baja ni pase dice "sin baja el mes anterior ni este".
+- **Qué no se hizo:** la regla completa que propuso la prueba (pase sólo si otra fila de empresa empieza al día siguiente
+  en la historia de toda la base; sin esa historia, nunca explicado; en base de una sola empresa, no evaluarlo) queda
+  para cuando Guille la confirme. El script sigue con el criterio anterior.
+- **Otras diferencias de la tanda, sin cambio de código:** el 20 (acreditación) cuenta unidades por legajo en la app y
+  por hallazgo en el script (3 contra 5 con las mismas cinco observaciones); la app muestra como hallazgo el archivo del
+  banco no reconocido. El 19 (parámetros con vigencia): el script se cae con `KeyError 'ID_SOCIEDAD'` cuando `val_empresa`
+  viene sin esa columna, la app corre y avisa. Una paga anterior al alta de un legajo la descarta la app (corte por
+  empresa a la fecha de pago) y la cuenta el script con datos ya bajados.
+- **AYSA, total de aportes del 02:** 6015, 6017 y 6040 no incluyen el aporte sobre el SAC (6015 = 6000 + 4992; el aporte
+  del SAC está en 6002, 6012 y 6034). En noviembre no cambia; en junio y diciembre el 02 compararía un esperado con SAC
+  contra un real sin él. Pendiente de Guille: que el parámetro acepte una suma (recomendado) o que el 02 compare sólo el mes.
+- Cubierto en `tests/meta4PaqueteV3.test.js` (152 asserts).
