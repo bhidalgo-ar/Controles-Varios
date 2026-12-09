@@ -38,6 +38,27 @@ const esc = (str) => String(str ?? '')
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 
 /**
+ * Para los controles que cuentan POR LEGAJO y no tienen más cortes que ese (los del paquete Meta4): qué pasarle a
+ * `resumenStats` para publicar las claves de los legajos marcados (`unitKeys`), que es lo que permite a la pantalla
+ * de resultados contar cada legajo UNA vez aunque salga en varios controles.
+ *
+ * Las claves se publican sólo si coinciden con el conteo del control (`legajosAlerta.length === alertas`): si no
+ * coinciden, o el control no las informó teniendo alertas, no se publican y la pantalla lo trata como un control que
+ * no dice quiénes son (no se aproxima). Sin alertas, no hay claves que publicar y no falta ninguna.
+ *
+ * @param {string[]|undefined} legajosAlerta
+ * @param {number} alertas  lo que el control cuenta como "para revisar", en legajos
+ * @returns {{ rows: string[], key: (k:string)=>string, notApplicable: string[] }}
+ */
+export function resumenPorLegajo(legajosAlerta, alertas) {
+  const sinKeys = ['signed', 'buckets', 'group', 'cause', 'top'];
+  const hay = Array.isArray(legajosAlerta) && alertas > 0 && legajosAlerta.length === alertas;
+  return hay
+    ? { rows: legajosAlerta, key: k => k, notApplicable: sinKeys }
+    : { rows: [], key: null, notApplicable: [...sinKeys, 'keys'] };
+}
+
+/**
  * Arma `summary.resumen`.
  *
  * @param {object} spec

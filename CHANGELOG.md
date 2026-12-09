@@ -7,6 +7,19 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(paquete-meta4): «legajos con diferencia» cuenta cada legajo una sola vez (paso 4 del plan de uso) — 2026-12-09
+
+- El número de arriba de los resultados sumaba control por control: un legajo marcado en tres controles contaba tres veces.
+  Ahora cada control del paquete publica quiénes son los legajos que cuenta como «para revisar» (`legajosAlerta`, mismo
+  conteo que `conteos.alertas`) y la pantalla cuenta la unión: personas distintas. Si algún amarillo suma legajos que ningún
+  rojo tiene, se muestran los dos números («con diferencia» y «tocados por algún rojo»). También aparece, como en los
+  controles de Marval, la tarjeta «Legajos que aparecen en varios controles».
+- Un control que no cuenta por legajo (el 19, Parámetros con vigencia, cuenta parámetros) queda fuera de ese número y se
+  nombra al lado. Si un control con diferencias no dijera quiénes son, la pantalla sigue sumando como antes pero lo dice en el rótulo («con diferencia, sumados por control»), para que nadie lea ese número como personas distintas.
+- Las claves se publican sólo si coinciden con el conteo del propio control. Los tests de los 21 controles pasan cada
+  corrida por esa regla (`tests/helpers/legajosAlerta.js`); nueva `tests/legajosDistintos.test.js` en la cadena.
+- Helper compartido: `legajosDeFilas` (`js/controls/consolidate.js`) y `resumenPorLegajo` (`js/controls/resumenStats.js`).
+
 ### feat(paquete-meta4): desde los resultados se vuelve al paquete, con la carpeta y los archivos puestos (paso 3 del plan de uso) — 2026-12-09
 
 - En la corrida de un paquete, «← Volver al paquete» (arriba), «Reconfigurar» y «Ejecutar de nuevo» (en «Detalles del run»)

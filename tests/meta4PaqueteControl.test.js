@@ -27,6 +27,14 @@ function assert(desc, val, detalle) {
   if (val) { console.log('✓', desc); ok++; }
   else      { console.error('✗', desc, detalle !== undefined ? `\n    ${JSON.stringify(detalle)}` : ''); fail++; }
 }
+
+// Cada corrida que arma este test pasa por la regla de `legajosAlerta` (tests/helpers/legajosAlerta.js).
+const { legajosAlertaIncoherente, corridasRevisadas } = await import('./tests/helpers/legajosAlerta.js');
+const revisar = (r) => {
+  const problema = legajosAlertaIncoherente(r);
+  if (problema) assert(`legajosAlerta de ${r?.controlId || 'un control'} coincide con sus alertas`, false, problema);
+  return r;
+};
 const cerca = (a, b) => Math.abs(a - b) < 1e-9;
 
 // ── Lector ───────────────────────────────────────────────────────────────────
@@ -551,7 +559,7 @@ const HISTORIA = ['2026-07', '2026-08', '2026-09'].map(m => ({ legajo: '9', fec_
 // ── Fase 6A y 04: controles de una sola tabla ────────────────────────────────
 
 const fila = (legajo, pago, imput, columna, valor) => ({ legajo, fec_pago: `${pago} 00:00:00`, fec_imputacion: `${imput} 00:00:00`, columna, valor: String(valor) });
-const correr = (fn, tablas, period = '2026-11', opts = {}) => fn([], [], { paquete: armarPaquete(tablas, opts), period, carga: { tablas } });
+const correr = (fn, tablas, period = '2026-11', opts = {}) => revisar(fn([], [], { paquete: armarPaquete(tablas, opts), period, carga: { tablas } }));
 
 {
   // 04 Sobregiros (v3): 12 meses contando el controlado, de 2025-12 a 2026-11.
@@ -701,6 +709,8 @@ const correr = (fn, tablas, period = '2026-11', opts = {}) => fn([], [], { paque
   assert('negativos: medio centavo negativo no sale; una columna que no es total ni acumulado tampoco', legs === '1,5', legs);
   assert('negativos: un legajo con dos columnas negativas cuenta una vez', r.filas.filter(x => x.legajo === '5').length === 2 && r.conteos.alertas === 2, r.conteos);
 }
+
+assert(`legajosAlerta: ${corridasRevisadas()} corridas revisadas, ninguna con conteo incoherente`, corridasRevisadas() > 0, corridasRevisadas());
 
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail > 0) process.exit(1);

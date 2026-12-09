@@ -34,10 +34,11 @@
 // acá `NECESIDADES_FISCAL`, y así no hay vuelta entre los dos.
 
 import { fechaPaquete, numPaquete } from '../parsers/meta4PaqueteParser.js';
+import { legajosDeFilas } from './consolidate.js';
 import { readSiradigZip, choosePresentations, totalByType, totalOtherJobs, onlyDigits, AVISOS_XML } from '../parsers/siradigXmlParser.js';
 import { RUBROS_SIRADIG, COLS_SIN_RUBRO, OTROS_EMPLEOS, NO_DEDUCIBLE_POR_ANIO, PARENTESCOS_ARCA, LETRAS_META4, NOMBRE_CATEGORIA,
   CARGAS_POR_ANIO, expectedDependents } from './siradigArca.js';
-import { resumenStats } from './resumenStats.js';
+import { resumenStats, resumenPorLegajo } from './resumenStats.js';
 import { renderResumenDetalle, renderVerdict, renderTiles, renderIssues, renderChecks } from '../ui/resultBlocks.js';
 import { renderPlanillaPanel } from '../ui/planillaPanel.js';
 import { renderExportMenu } from '../ui/exportMenu.js';
@@ -508,7 +509,7 @@ function runM4pAportesSacCalculo(_primaryRows, _tabRows, mapping) {
   notas.push('Días del semestre: columna del semestre; en liquidaciones finales, unidades de egreso (3811/3821) × 180 como en la fórmula del SAC imponible, '
     + 'o los días de egreso (DIAS_SAC_EGR_1/_2); después lo mismo del otro semestre; si no hay nada, desde el inicio del semestre hasta la baja (máximo 180). '
     + `Legajos por fuente: ${[...porFuente].sort().map(([k, n]) => `${k} ${n}`).join(', ') || 'ninguno'}.`);
-  return { ...base, filas, notas, conBaseMeta4: !!colImpo,
+  return { ...base, filas, notas, conBaseMeta4: !!colImpo, legajosAlerta: legajosDeFilas(filas),
     conteos: { evaluados: legs.length, alertas: filas.filter(f => f.alerta).length } };
 }
 
@@ -913,7 +914,7 @@ function runM4pSiradigCalculo(_primaryRows, _tabRows, mapping) {
   const conAlerta = new Set(filas.filter(f => f.alerta && !f.sinComparar && f.legajo !== '').map(f => f.legajo));
   const sinComp = new Set(filas.filter(f => f.sinComparar && f.legajo !== '' && !conAlerta.has(f.legajo)).map(f => f.legajo));
   const conAviso = new Set(filas.filter(f => f.aviso && f.legajo !== '' && !conAlerta.has(f.legajo) && !sinComp.has(f.legajo)).map(f => f.legajo));
-  return { ...base, filas, notas, cuenta, presentaciones: zip.porCuil.size,
+  return { ...base, filas, notas, cuenta, presentaciones: zip.porCuil.size, legajosAlerta: [...conAlerta],
     ...(fueraDeLegajo.length ? { fueraDeLegajo } : {}),
     ...(sinComp.size ? { sinControlar: true } : {}),
     // Un CUIL que Meta4 no conoce es grave (D-036 del Control IG): no tiene legajo que contar, pero pinta rojo.
@@ -1111,6 +1112,7 @@ function runM4pCargasFamiliaCalculo(_primaryRows, _tabRows, mapping) {
   }
   notas.push(`${plural(declarados, 'carga declarada', 'cargas declaradas')} en el F.572 de los legajos evaluados.`);
   return { ...base, filas, notas, familiares: declarados, finales,
+    legajosAlerta: legajosDeFilas(filas, f => f.alerta && !f.sinComparar),
     ...(fueraDeLegajo.length ? { fueraDeLegajo } : {}),
     // Sin tabla del año, o sin poder calcular a nadie, el importe no se controló: no sale verde.
     ...(sinImporte || !hayTabla || sinCompN ? { sinControlar: true } : {}),
@@ -1539,8 +1541,8 @@ function summarizeM4pFiscal(results) {
     contextNote: 'Hallazgos "a revisar": la sugerencia del control va al lado de cada uno.',
     resumen: resumenStats({
       unit: null,
-      rows: [],
-      notApplicable: SIN_RESUMEN,
+      // El 19 cuenta parámetros con vigencia (sociedad + concepto), no legajos: no publica quiénes son.
+      ...(u.unit === 'legajo' ? resumenPorLegajo(results.legajosAlerta, alertas) : { rows: [], notApplicable: SIN_RESUMEN }),
       bridge: {
         kind: 'counts',
         title: `${u.muchos[0].toUpperCase()}${u.muchos.slice(1)} evaluados y para revisar`,

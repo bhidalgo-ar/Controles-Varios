@@ -30,6 +30,14 @@ function assert(desc, val, detalle) {
   if (val) { console.log('✓', desc); ok++; }
   else      { console.error('✗', desc, detalle !== undefined ? `\n    ${JSON.stringify(detalle)}` : ''); fail++; }
 }
+
+// Cada corrida que arma este test pasa por la regla de `legajosAlerta` (tests/helpers/legajosAlerta.js).
+const { legajosAlertaIncoherente, corridasRevisadas } = await import('./tests/helpers/legajosAlerta.js');
+const revisar = (r) => {
+  const problema = legajosAlertaIncoherente(r);
+  if (problema) assert(`legajosAlerta de ${r?.controlId || 'un control'} coincide con sus alertas`, false, problema);
+  return r;
+};
 const cerca = (a, b) => Math.abs(a - b) < 1e-6;
 
 const fila = (legajo, pago, imput, columna, valor, extra = {}) => ({
@@ -37,7 +45,7 @@ const fila = (legajo, pago, imput, columna, valor, extra = {}) => ({
 });
 const mes = (legajo, m, columna, valor, extra = {}) => fila(legajo, `${m}-28`, `${m}-01`, columna, valor, extra);
 const correr = (fn, tablas, { period = '2026-11', ...opts } = {}) =>
-  fn([], [], { paquete: armarPaquete(tablas, opts), period, carga: { tablas } });
+  revisar(fn([], [], { paquete: armarPaquete(tablas, opts), period, carga: { tablas } }));
 const porLegajo = (r) => Object.fromEntries(r.filas.map(x => [x.legajo, x]));
 const hist = (legs, empresa = 'A') => legs.map(l => ({ ID_EMPLEADO: l, FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: '', ID_EMPRESA: empresa }));
 
@@ -808,6 +816,8 @@ const faseAlta = (l, alta = '2020-01-01', baja = '') => ({ ID_EMPLEADO: l, FEC_A
   assert('semáforo: el techo no tapa un control que no corrió', semaforoTierOf({ ...base, status: 'error', semaforoCeiling: 'warn' }) === 'error');
   assert('semáforo: el techo no pinta de amarillo lo que está bien', semaforoTierOf({ ...base, unitsWithDiff: 0, semaforoCeiling: 'warn' }) === 'ok');
 }
+
+assert(`legajosAlerta: ${corridasRevisadas()} corridas revisadas, ninguna con conteo incoherente`, corridasRevisadas() > 0, corridasRevisadas());
 
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail > 0) process.exit(1);

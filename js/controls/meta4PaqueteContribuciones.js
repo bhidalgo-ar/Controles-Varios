@@ -752,6 +752,7 @@ export function calcularContribuciones(p, period, notasBase = []) {
       { label: 'Sin seguro de vida', value: scvo.length ? sinScvo.length : 'no aplica', sub: scvo.length ? 'legajos liquidados sin el concepto' : 'el cliente no lo liquida', tone: sinScvo.length ? 'warn' : undefined },
       { label: 'Partes que no corrieron', value: noCorrieron, sub: noCorrieron ? 'falta una tabla: ver las notas' : 'de las que aplican al cliente', tone: noCorrieron ? 'warn' : undefined },
     ],
+    legajosAlerta: [...conAlerta],
     conteos: { evaluados: legajos.size, alertas: conAlerta.size, mirados, cambiosGenerales, sinSeguroDeVida: sinScvo.length,
       pagasSindical: sind.pagas, alertasSindical, distintos },
   };

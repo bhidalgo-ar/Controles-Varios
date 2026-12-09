@@ -92,6 +92,24 @@ export function countUniqueLegajos(rows, legajoColumn, { keyFn = makeLegajoKey()
 }
 
 /**
+ * Los legajos DISTINTOS de las filas que cumplen `pred`, sin vacíos y en el orden en que aparecen. Es lo que
+ * cada control del paquete Meta4 publica como `legajosAlerta`: la misma cuenta que su `conteos.alertas`, pero
+ * con quiénes son, para que la pantalla de resultados cuente cada legajo UNA vez aunque salga en varios controles.
+ * `col` es el nombre del campo del legajo en la fila (las filas del paquete ya traen la clave del cliente).
+ *
+ * @returns {string[]}
+ */
+export function legajosDeFilas(filas, pred = f => f.alerta, col = 'legajo') {
+  const out = new Set();
+  for (const f of filas || []) {
+    if (!pred(f)) continue;
+    const k = f[col];
+    if (k !== null && k !== undefined && String(k) !== '') out.add(String(k));
+  }
+  return [...out];
+}
+
+/**
  * La última liquidación del grupo — de donde salen los datos de ficha del
  * empleado (nombre, centro de costo, fecha de pago), que no se suman.
  */

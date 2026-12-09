@@ -103,3 +103,18 @@ test.describe('Paso 3 · volver al paquete desde los resultados, con todo cargad
     await expect(page.locator('.file-drop__text')).toContainText('Soltá la carpeta acá');
   });
 });
+
+test.describe('Paso 4 · «legajos con diferencia» cuenta cada legajo una vez', () => {
+  test('la corrida de un paquete muestra el total de legajos en el veredicto, sin errores en pantalla', async ({ page }) => {
+    const errores = [];
+    page.on('pageerror', e => errores.push(String(e)));
+    await crearCliente(page, 'Banfield Legajos', 'BANFIELD');
+    await abrirPaquete(page, 'Banfield Legajos');
+    await soltarPaquete(page);
+    await page.locator('.js-run').click();
+    await expect(page).toHaveURL(/#\/control-results\/\d+/);
+    await expect(page.locator('.rsm-kpis').first()).toBeVisible();
+    await expect(page.locator('.rsm-kpis').first()).toContainText(/legajos/i);
+    expect(errores).toEqual([]);
+  });
+});

@@ -27,11 +27,19 @@ function assert(desc, val, detalle) {
   else      { console.error('✗', desc, detalle !== undefined ? `\n    ${JSON.stringify(detalle)}` : ''); fail++; }
 }
 
+// Cada corrida que arma este test pasa por la regla de `legajosAlerta` (tests/helpers/legajosAlerta.js).
+const { legajosAlertaIncoherente, corridasRevisadas } = await import('./tests/helpers/legajosAlerta.js');
+const revisar = (r) => {
+  const problema = legajosAlertaIncoherente(r);
+  if (problema) assert(`legajosAlerta de ${r?.controlId || 'un control'} coincide con sus alertas`, false, problema);
+  return r;
+};
+
 const fila = (legajo, pago, imput, columna, valor, extra = {}) => ({
   legajo, fec_pago: `${pago} 00:00:00`, fec_imputacion: `${imput} 00:00:00`, columna, valor: String(valor), ...extra,
 });
 const correr = (fn, tablas, { period = '2026-11', ...opts } = {}) =>
-  fn([], [], { paquete: armarPaquete(tablas, opts), period, carga: { tablas } });
+  revisar(fn([], [], { paquete: armarPaquete(tablas, opts), period, carga: { tablas } }));
 const hist = (legs, empresa = 'A') => legs.map(l => ({ ID_EMPLEADO: l, FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: '', ID_EMPRESA: empresa }));
 const delLegajo = (r, l) => r.filas.filter(x => x.legajo === l);
 
@@ -481,6 +489,8 @@ const DESG_TABLAS = {
   const imp = COLUMNAS_ENTREGABLES.m4p_desglosada(comunes).find(c => c.key === 'netoDesglosada');
   assert('planilla: un importe que no existe sale como "—" y vacío en el CSV, no como cero', imp.cell({ netoDesglosada: null }) === '—' && imp.csv({ netoDesglosada: null }) === '' && imp.csv({ netoDesglosada: 0 }) === '0,00');
 }
+
+assert(`legajosAlerta: ${corridasRevisadas()} corridas revisadas, ninguna con conteo incoherente`, corridasRevisadas() > 0, corridasRevisadas());
 
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail > 0) process.exit(1);
