@@ -48,13 +48,13 @@ const NUMERO = {
 /** Los cuatro estados de `evaluarNecesidades`, con sus colores (tokens), en el orden de los grupos. */
 const ESTADOS = {
   necesita_dato: { titulo: 'Necesitan un dato', sub: 'corren cuando lo completás acá abajo', badge: 'warning', texto: 'necesita un dato',
-    bg: 'var(--color-warning-bg)', fg: 'var(--color-warning)', dot: 'warn' },
+    bg: 'var(--warn-bg)', fg: 'var(--warn-tx)', dot: 'warn' },
   listo: { titulo: 'Listos', sub: 'tienen todo lo que necesitan', badge: 'success', texto: 'listo',
-    bg: 'var(--color-success-bg)', fg: 'var(--color-success)', dot: 'ok' },
+    bg: 'var(--ok-bg)', fg: 'var(--ok-tx)', dot: 'ok' },
   listo_con_menos: { titulo: 'Listos con menos', sub: 'corren, y dicen qué no van a mirar', badge: 'primary', texto: 'listo con menos',
-    bg: 'var(--color-info-bg)', fg: 'var(--color-primary)', dot: null },
+    bg: 'var(--info-bg)', fg: 'var(--info-tx)', dot: null },
   no_puede: { titulo: 'No pueden', sub: 'hay que volver a pedir el paquete', badge: 'neutral', texto: 'no puede',
-    bg: 'var(--color-bg-subtle)', fg: 'var(--color-wordmark)', dot: 'neutral' },
+    bg: 'var(--neutral-bg)', fg: 'var(--neutral-tx)', dot: 'neutral' },
 };
 const ORDEN_GRUPOS = ['necesita_dato', 'listo', 'listo_con_menos', 'no_puede'];
 const ORDEN_CONTADORES = ['listo', 'listo_con_menos', 'necesita_dato', 'no_puede'];
@@ -371,7 +371,7 @@ export async function renderMeta4PaqueteView(root, clientId) {
         <div style="flex:1;min-width:0;">
           <div style="display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap;">
             <strong>${esc(NUMERO[ctrl.id] ? `${NUMERO[ctrl.id]} · ` : '')}${esc(nombre)}</strong>
-            <span class="badge badge--${meta.badge}">${esc(meta.texto)}</span>
+            <span class="badge badge--estado badge--${meta.badge}">${esc(meta.texto)}</span>
           </div>
           <div class="text-sm text-muted">${esc(ctrl.description)}</div>
           <div style="margin-top:var(--sp-1);">${htmlParametrosDe(ctrl.id)}</div>
