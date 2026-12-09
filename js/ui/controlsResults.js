@@ -29,6 +29,7 @@ import { buildRunExportItems, EXPORT_PRIVACY_NOTE } from './runExport.js';
 import { columnWarningsOf } from './runWarnings.js';
 import { fileTypeLabel } from './fileTypes.js';
 import { getRunSession } from './runSession.js';
+import { pedirCorrerDeNuevo } from './paqueteSession.js';
 
 const TIER_RANK = { error: 0, warn: 1, ok: 2, info: 3 };
 const TIER_DOT  = { error: 'error', warn: 'warn', ok: 'ok', info: 'neutral' };
@@ -61,13 +62,19 @@ export async function renderControlsResults(root, runId) {
         hour: '2-digit', minute: '2-digit',
       })
     : '';
+  // Una corrida del paquete Meta4 vuelve a la pantalla del paquete (con la carpeta y los archivos del
+  // período puestos, si la pestaña sigue abierta), no al asistente de controles sueltos, que no los tiene.
+  const esPaquete = !!(client && (run.selectedControls || []).some(id => CONTROL_REGISTRY[id]?.paquete));
   // Si la configuración de esta corrida sigue en memoria, volver lleva al Paso 2
   // con los mismos archivos (runSession.js); si no, al inicio del wizard.
-  const puedeRetomar = !!(client && getRunSession(client.id, runId));
-  const configHref   = puedeRetomar ? `#/controls/${client.id}/run/${Number(runId)}` : `#/controls/${client?.id ?? ''}`;
-  const backTarget   = puedeRetomar
-    ? { label: '← Volver a la configuración', href: configHref }
-    : { label: '← Volver a los controles', href: configHref };
+  const puedeRetomar = !esPaquete && !!(client && getRunSession(client.id, runId));
+  const configHref   = esPaquete ? `#/paquete-meta4/${client.id}`
+    : puedeRetomar ? `#/controls/${client.id}/run/${Number(runId)}` : `#/controls/${client?.id ?? ''}`;
+  const backTarget   = esPaquete
+    ? { label: '← Volver al paquete', href: configHref }
+    : puedeRetomar
+      ? { label: '← Volver a la configuración', href: configHref }
+      : { label: '← Volver a los controles', href: configHref };
 
   root.innerHTML = `
     <div id="js-results-tabs"></div>
@@ -111,7 +118,10 @@ export async function renderControlsResults(root, runId) {
         warnings: run.warnings || [],
         onToggleDefinitive: () => toggleDefinitive(tier, verdictLine, exportItems),
         onReconfigure: () => { window.location.hash = configHref; },
-        onRerun:       () => { window.location.hash = `#/controls/${client?.id ?? ''}`; },
+        onRerun:       () => {
+          if (esPaquete) pedirCorrerDeNuevo(client.id, runId);   // si el paquete ya no está en memoria, sólo abre la pantalla
+          window.location.hash = esPaquete ? configHref : `#/controls/${client?.id ?? ''}`;
+        },
       },
     });
   }
