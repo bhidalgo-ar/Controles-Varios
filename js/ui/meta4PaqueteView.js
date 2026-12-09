@@ -207,11 +207,7 @@ export async function renderMeta4PaqueteView(root, clientId) {
     const c = state.carga;
     const filas = Object.entries(PAQUETE_TABLAS).map(([t, def]) => {
       let badge;
-      if (!c.tablas[t]) badge = def.soloConCorte
-        ? `<span class="badge badge--neutral">no vino (${c.resumen?.empresa ? 'el portero corta por empresa y no la bajó: paquete de antes de la v3' : 'viene sólo si el portero corta por empresa'})</span>`
-        : def.extra
-          ? '<span class="badge badge--neutral">no vino (paquete de antes de la v3 del portero)</span>'
-          : '<span class="badge badge--neutral">no vino</span>';
+      if (!c.tablas[t]) badge = '<span class="badge badge--neutral">No vino en este paquete. Si lo necesitás, pedilo de nuevo en monday.</span>';
       else if (c.faltantesPorTabla[t]) badge = `<span class="badge badge--danger">le faltan ${esc(c.faltantesPorTabla[t].join(', '))}</span>`;
       else badge = `<span class="badge badge--success">${fmtInt(c.tablas[t].length)} filas</span>`;
       return `<tr><td style="padding:var(--sp-1) var(--sp-2);"><code>${esc(t)}</code></td>
@@ -287,7 +283,7 @@ export async function renderMeta4PaqueteView(root, clientId) {
    */
   function htmlParametrosDe(ctrlId) {
     const nombres = Object.keys(PARAM_DEFS).filter(k => PARAM_DEFS[k].controles.includes(ctrlId));
-    if (!nombres.length) return '<span class="text-sm text-muted">Sin parámetros del cliente.</span>';
+    if (!nombres.length) return '';
     const p = state.paquete;
     const porEmpresa = p ? p.parametrosPorNivel().filter(d => String(d.origen).startsWith('empresa ')) : [];
     const valor = (nombre, v) => {
@@ -307,9 +303,11 @@ export async function renderMeta4PaqueteView(root, clientId) {
       const v = p ? p.parametros.valores[nombre] : def.default;
       const origen = p?.parametros.origen[nombre] ? 'cliente' : 'norma';
       const local = def.soloLocal && (v || []).length ? ' (sólo en esta PC)' : '';
-      chips.push(chip(`${def.label}: ${valor(nombre, v)}${local}`, origen));
+      // Lo que es igual a la regla general no se muestra: sólo lo que este cliente hace distinto.
+      if (origen !== 'norma') chips.push(chip(`${def.label}: ${valor(nombre, v)}${local}`, origen));
       for (const d of porEmpresa.filter(x => x.nombre === nombre)) chips.push(chip(`${def.label}: ${valor(nombre, d.valor)}`, d.origen));
     }
+    if (!chips.length) return '';
     return `<span class="text-sm text-muted">Parámetros que usa:</span> ${chips.join(' ')}
       <button type="button" class="btn btn--ghost btn--sm js-cambiar-param" style="margin-left:var(--sp-1);">cambiar</button>`;
   }
@@ -353,7 +351,7 @@ export async function renderMeta4PaqueteView(root, clientId) {
     let detalle = '';
     if (estado === 'listo_con_menos') {
       detalle = `<div class="text-sm" style="margin-top:var(--sp-1);padding:var(--sp-2) var(--sp-3);border-radius:var(--radius-sm);background:var(--color-info-bg);">
-        Corre, pero ${esc(e.sinMirar.join('; '))}.</div>`;
+        Corre con una salvedad: ${esc(e.sinMirar.join('; '))}.</div>`;
     } else if (estado === 'no_puede') {
       detalle = `<div class="text-sm" style="margin-top:var(--sp-1);">${esc(e.motivos.join('; '))}.${e.pedirDeNuevo ? ` <strong>${esc(REPEDIR)}</strong>` : ''}</div>`;
     } else if (estado === 'necesita_dato') {

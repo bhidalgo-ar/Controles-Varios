@@ -79,9 +79,9 @@ assert('paquete: las tablas nuevas están declaradas',
 {
   const corre = (id, extra = {}) => CONTROL_REGISTRY[id].run([], [], { paquete, period: PERIODO, carga, clientCode: 'BANFIELD', archivos: {}, ...extra });
   const r20 = corre('m4p_acreditacion');
-  assert('20 sin archivo: no corrió, y lo dice', /No corrió/.test(r20.error || '') && /archivo/.test(r20.error), r20.error);
+  assert('20 sin archivo: no corrió, y lo dice', /Sin controlar/.test(r20.error || '') && /archivo/.test(r20.error), r20.error);
   const r10 = corre('m4p_planilla_novedades');
-  assert('10 sin planilla: no corrió, y lo dice', /No corrió/.test(r10.error || '') && /planilla/i.test(r10.error), r10.error);
+  assert('10 sin planilla: no corrió, y lo dice', /Sin controlar/.test(r10.error || '') && /planilla/i.test(r10.error), r10.error);
   const r10b = corre('m4p_planilla_novedades', { archivos: { planilla: [{ nombre: 'planilla.xlsx', bytes: new Uint8Array([1, 2, 3]) }] } });
   assert('10 de un cliente sin formato cargado: no corrió y dice que no tiene formato (no adivina)', /formato/.test(r10b.error || ''), r10b.error);
   const r08 = corre('m4p_contribuciones');

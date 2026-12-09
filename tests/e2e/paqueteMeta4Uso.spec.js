@@ -163,3 +163,31 @@ test.describe('Paso 5 · «sin controlar» no es rojo ni aprobado, en las pantal
     expect(errores).toEqual([]);
   });
 });
+
+test.describe('Paso 6 · los textos en idioma del analista', () => {
+  test('carga y resultados dicen lo de la tabla aprobada, sin nombres internos', async ({ page }) => {
+    const errores = [];
+    page.on('pageerror', e => errores.push(String(e)));
+    await crearCliente(page, 'Banfield Textos', 'BANFIELD');
+    await abrirPaquete(page, 'Banfield Textos');
+    await soltarPaquete(page);
+    const carga = page.locator('main, #app, body').first();
+    await expect(carga).toContainText('No vino en este paquete. Si lo necesitás, pedilo de nuevo en monday.');
+    await expect(carga).not.toContainText('portero');
+    await expect(carga).not.toContainText('paquete de antes de la v3');
+    await expect(carga).not.toContainText('(paquete Meta4)');
+    await page.locator('.js-run').click();
+    await expect(page).toHaveURL(/#\/control-results\/\d+/);
+    const resultados = page.locator('.rsm-board').first();
+    await expect(resultados).toBeVisible();
+    await expect(resultados).not.toContainText('(paquete Meta4)');
+    await expect(resultados).not.toContainText('Hallazgos "a revisar"');
+    await expect(resultados).toContainText('Variación de netos');
+    await expect(page.locator('.results-ctrl-card--unchecked')).toContainText('Sin controlar:');
+    // Una sola marca, con un solo nombre.
+    await page.locator('.run-details > summary').click();
+    await expect(page.locator('.run-details')).toContainText('Marcar como revisado');
+    await expect(page.locator('.run-details')).not.toContainText('Marcar como definitivo');
+    expect(errores).toEqual([]);
+  });
+});

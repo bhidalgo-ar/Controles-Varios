@@ -353,7 +353,7 @@ function sinPaquete(mapping) {
     ? { error: 'No llegó el paquete de Meta4 o el período: este control se corre desde la pantalla "Paquete Meta4".' }
     : null;
 }
-const noCorrio = (period, motivos) => ({ error: `No corrió: ${motivos.join('; ')}.`, period });
+const noCorrio = (period, motivos) => ({ error: `Sin controlar: ${motivos.join('; ')}.`, period });
 
 function contexto(p) {
   const notas = [];
@@ -1538,7 +1538,7 @@ function summarizeM4pFiscal(results) {
       : evaluados === 0 || results.sinControlar || fuera ? { semaforoFloor: 'warn' } : {}),
     diffTotalAmount: null,
     worstCase: null,
-    contextNote: 'Hallazgos "a revisar": la sugerencia del control va al lado de cada uno.',
+    contextNote: '',   // sin nota repetida en cada tarjeta
     resumen: resumenStats({
       unit: null,
       // El 19 cuenta parámetros con vigencia (sociedad + concepto), no legajos: no publica quiénes son.

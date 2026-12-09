@@ -7,6 +7,19 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(paquete-meta4): los textos de carga y resultados, en idioma del analista (paso 6 del plan de uso) — 2026-12-09
+
+- Salen de la tabla «lo que dice hoy / lo que diría» que se aprobó en el mockup: los 21 controles del paquete ya no llevan
+  «(paquete Meta4)» en el nombre; una tabla que no vino dice «No vino en este paquete. Si lo necesitás, pedilo de nuevo en
+  monday.»; lo que corre con menos dice «Corre con una salvedad: …» sin hablar del portero; el «No corrió: …» pasa a «Sin
+  controlar: …» y el motivo de los dos casos de la tabla (falta el total de haberes / los totales) se dice como el analista.
+- La tarjeta ya no repite en cada control «Hallazgos "a revisar": la sugerencia del control va al lado de cada uno». Los
+  parámetros del cliente sólo muestran lo que el cliente hace distinto de la regla general; el editor dice «Regla general:
+  …» en vez de la clave interna y «norma», y las notas internas («A revisar: se decidió sin …») quedan fuera de la pantalla.
+  La marca de la corrida se llama «Marcar como revisado» en todos lados.
+- Sin cambios de cálculo. Quedan sin reescribir los otros motivos de «Sin controlar» y la lista «Qué trae» (esa se pliega en
+  el paso 12), que no estaban en la tabla aprobada.
+
 ### feat(paquete-meta4): «sin controlar» es un estado propio, ni rojo ni aprobado (paso 5 del plan de uso, D-118) — 2026-12-09
 
 - Un control del paquete que no corrió («No corrió: …») o que corrió sin poder comparar a ningún legajo ya no sale en rojo:

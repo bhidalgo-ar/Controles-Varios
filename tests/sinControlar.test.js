@@ -4,7 +4,7 @@
 // «hay diferencias») ni cuenta como aprobado. Este test fija:
 //   1. `semaforoTierOf` lo devuelve como 'unchecked', y un hallazgo real (diferencias, paga que no balancea)
 //      sigue ganando.
-//   2. Los summarize del paquete lo declaran en los dos casos: «No corrió» y «ningún legajo comparable».
+//   2. Los summarize del paquete lo declaran en los dos casos: «Sin controlar» y «ningún legajo comparable».
 //   3. El veredicto de resultados no dice «Listo para liberar» mientras quede alguno, no lo cuenta entre los
 //      rojos ni entre los verdes, y la tira lo dibuja con su propio bloque.
 //
@@ -36,7 +36,7 @@ assert('sin la marca, el verde sigue verde', semaforoTierOf({ status: 'success',
 
 // ── 2. Los summarize del paquete ─────────────────────────────────────────────
 const ACRED = CONTROL_REGISTRY.m4p_acreditacion;
-const noCorrio = ACRED.summarize({ controlId: 'm4p_acreditacion', error: 'No corrió: no se cargó ningún archivo de acreditación del banco para el mes.' });
+const noCorrio = ACRED.summarize({ controlId: 'm4p_acreditacion', error: 'Sin controlar: no se cargó ningún archivo de acreditación del banco para el mes.' });
 assert('Acreditación sin el archivo del banco: sin controlar, no rojo', semaforoTierOf(noCorrio) === 'unchecked', noCorrio);
 
 const sinComparar = ACRED.summarize({ controlId: 'm4p_acreditacion', filas: [], notas: [], conteos: { evaluados: 3, alertas: 0 }, sinComparables: true });
@@ -55,9 +55,9 @@ assert('una paga que no balancea (pisoRojo) sigue rojo aunque no haya comparable
 const comparoYCierra = ACRED.summarize({ controlId: 'm4p_acreditacion', filas: [], notas: [], conteos: { evaluados: 2, alertas: 0 } });
 assert('comparó y no hay diferencias: verde', semaforoTierOf(comparoYCierra) === 'ok', comparoYCierra);
 
-// El fiscal (03, 13, 14, 19) comparte la misma regla para «No corrió».
+// El fiscal (03, 13, 14, 19) comparte la misma regla para «Sin controlar».
 const FISCAL = CONTROL_REGISTRY.m4p_siradig;
-const fiscalNoCorrio = FISCAL.summarize({ controlId: 'm4p_siradig', error: 'No corrió: falta el ZIP del F.572.' });
+const fiscalNoCorrio = FISCAL.summarize({ controlId: 'm4p_siradig', error: 'Sin controlar: falta el ZIP del F.572.' });
 assert('13 sin el ZIP: sin controlar', semaforoTierOf(fiscalNoCorrio) === 'unchecked', fiscalNoCorrio);
 
 // ── 3. El veredicto ──────────────────────────────────────────────────────────
@@ -87,7 +87,7 @@ const rojo = (id, label) => mk(id, label, { status: 'warning', unit: 'legajo', u
 {
   const hero = buildHeroHtml([mk('c', 'Acreditación bancaria', noCorrio)], [], 2);
   assert('un solo control, sin controlar: el veredicto lo dice y no habla de verde', hero.html.includes('Falta controlar') && !hero.html.includes('Listo para liberar'));
-  assert('muestra el motivo', hero.html.includes('No corrió: no se cargó ningún archivo'));
+  assert('muestra el motivo', hero.html.includes('Sin controlar: no se cargó ningún archivo'));
 }
 {
   // El no controlado no entra en los números de legajos con diferencia ni en el universo: con 500

@@ -261,7 +261,7 @@ assert('la fila RC (sin columna) no suma', cerca(paqueteA.suma('1', PERIODO, ['I
   assert('tabla obligatoria ausente: no puede (no pide un dato), y hay que pedir el paquete de nuevo',
     e.estado === 'no_puede' && e.pide.length === 0 && e.pedirDeNuevo, e);
   const r = runM4pNetos([], [], { ...mapping, carga: sinConceptos });
-  assert('...y el control no corre (no completa con cero)', typeof r.error === 'string' && r.error.startsWith('No corrió'));
+  assert('...y el control no corre (no completa con cero)', typeof r.error === 'string' && r.error.startsWith('Sin controlar'));
 }
 {
   const conceptosSin9000 = { ...carga, tablas: { ...carga.tablas, conceptos: carga.tablas.conceptos.filter(r => r.ID_CONCEPTO !== '9000') } };
@@ -277,7 +277,7 @@ assert('la fila RC (sin columna) no suma', cerca(paqueteA.suma('1', PERIODO, ['I
   const e06 = evaluarNecesidades('m4p_bancarios', conceptosSin9000, p, PERIODO);
   assert('bancarios sin el 9000: no puede (no pide el neto en pantalla)', e06.estado === 'no_puede' && e06.pide.length === 0, e06);
   const r = runM4pNetos([], [], { paquete: p, period: PERIODO, carga: conceptosSin9000 });
-  assert('...y si se lo corre igual, no corre y dice por qué', typeof r.error === 'string' && r.error.startsWith('No corrió') && r.error.includes('9000'), r.error);
+  assert('...y si se lo corre igual, no corre y dice por qué', typeof r.error === 'string' && r.error.startsWith('Sin controlar') && r.error.includes('9000'), r.error);
   // Con el neto por otro concepto (parámetro neto_por_concepto) resuelto, deja de pedirlo.
   const param = { cliente: { neto_por_concepto: 1000 }, motivos: { neto_por_concepto: 'prueba' } };
   const conParam = armarPaquete(conceptosSin9000.tablas, { empresas: ['A'], parametros: param });
@@ -318,7 +318,7 @@ assert('la fila RC (sin columna) no suma', cerca(paqueteA.suma('1', PERIODO, ['I
   const e17 = evaluarNecesidades('m4p_netos_imposibles', carga, pBase, PERIODO);
   assert('17 con todo lo que necesita: listo', e17.estado === 'listo' && e17.sinMirar.length === 0, e17);
   // Paso 2 del plan de uso: el chequeo previo mira lo mismo que el control. Antes 17 y 18 figuraban
-  // «listos» y recién al correr salía «No corrió» porque faltaba el total de haberes o las columnas de totales.
+  // «listos» y recién al correr salía «Sin controlar» porque faltaba el total de haberes o las columnas de totales.
   const ex = (ctrlId, tablas, extra = {}) => {
     const c = { ...carga, tablas };
     const p = armarPaquete(tablas, { empresas: ['A'] });
@@ -327,12 +327,12 @@ assert('la fila RC (sin columna) no suma', cerca(paqueteA.suma('1', PERIODO, ['I
   {
     const sinHaberes = ex('m4p_netos_imposibles', { ...base, totales: [{ ID_TOTAL: '2', N_TOTAL: 'Descuentos' }] });
     assert('17 sin el total «Haberes» en los totales: no puede, lo dice y hay que pedir el paquete de nuevo',
-      sinHaberes.e.estado === 'no_puede' && sinHaberes.e.motivos.length === 1 && sinHaberes.e.motivos[0].includes('"Haberes"') && sinHaberes.e.pedirDeNuevo, sinHaberes.e);
+      sinHaberes.e.estado === 'no_puede' && sinHaberes.e.motivos.length === 1 && sinHaberes.e.motivos[0].includes('haberes') && sinHaberes.e.pedirDeNuevo, sinHaberes.e);
     assert('17 sin haberes: el control dice lo mismo que dijo la pantalla antes de correr',
-      sinHaberes.r.error === `No corrió: ${sinHaberes.e.motivos[0]}.`, { r: sinHaberes.r.error, m: sinHaberes.e.motivos });
+      sinHaberes.r.error === `Sin controlar: ${sinHaberes.e.motivos[0]}.`, { r: sinHaberes.r.error, m: sinHaberes.e.motivos });
     const sinNorma = ex('m4p_netos_imposibles', { ...base, normas: base.normas.map(n => ({ ...n, ID_TOTAL: '' })) });
     assert('17 con el total pero sin el concepto que lo graba (normas sin ID_TOTAL): también no puede, igual que al correr',
-      sinNorma.e.estado === 'no_puede' && sinNorma.r.error === `No corrió: ${sinNorma.e.motivos[0]}.`, { e: sinNorma.e, r: sinNorma.r.error });
+      sinNorma.e.estado === 'no_puede' && sinNorma.r.error === `Sin controlar: ${sinNorma.e.motivos[0]}.`, { e: sinNorma.e, r: sinNorma.r.error });
     const sinNetoNiHaberes = ex('m4p_netos_imposibles', { ...base, totales: [], conceptos: base.conceptos.filter(r => r.ID_CONCEPTO !== '9000') });
     assert('17 sin el neto y sin haberes: no puede (el neto solo se completaría en pantalla, pero con lo otro no alcanza)',
       sinNetoNiHaberes.e.estado === 'no_puede' && sinNetoNiHaberes.e.pide.length === 0 && sinNetoNiHaberes.e.motivos.length === 2, sinNetoNiHaberes.e);
@@ -344,7 +344,7 @@ assert('la fila RC (sin columna) no suma', cerca(paqueteA.suma('1', PERIODO, ['I
     assert('18 sin columnas de totales ni de acumulados: no puede y hay que pedir el paquete de nuevo',
       sinTotales.e.estado === 'no_puede' && sinTotales.e.motivos.length === 1 && sinTotales.e.pedirDeNuevo, sinTotales.e);
     assert('18 sin totales: el control dice lo mismo que dijo la pantalla antes de correr',
-      sinTotales.r.error === `No corrió: ${sinTotales.e.motivos[0]}.`, { r: sinTotales.r.error, m: sinTotales.e.motivos });
+      sinTotales.r.error === `Sin controlar: ${sinTotales.e.motivos[0]}.`, { r: sinTotales.r.error, m: sinTotales.e.motivos });
     const ok18 = ex('m4p_negativos', base);
     assert('18 con totales: corre y el chequeo previo no lo frena', ok18.e.estado !== 'no_puede' && !ok18.r.error, { e: ok18.e, r: ok18.r.error });
   }
@@ -518,7 +518,7 @@ const HISTORIA = ['2026-07', '2026-08', '2026-09'].map(m => ({ legajo: '9', fec_
     f['12']?.alerta && f['12'].anticipoSinPagar === null && cerca(f['12'].habAct, 1000) && f['12'].varHabPct === 0 && f['12'].sugerencia === 'explicado', f['12']);
   const sinTotal = { ...tablas, totales: [{ ID_TOTAL: '2', N_TOTAL: 'Descuentos' }] };
   const r2 = runM4pNetos([], [], { paquete: armarPaquete(sinTotal, {}), period: PERIODO, carga: { ...carga, tablas: sinTotal } });
-  assert('netos: sin un total "Haberes" no corre y lo dice', r2.error?.includes('Haberes'));
+  assert('netos: sin un total "Haberes" no corre y lo dice', /haberes/i.test(r2.error || ''));
 }
 {
   // 01: neto en cero para todos → se informa, no es un error.
@@ -685,7 +685,7 @@ const correr = (fn, tablas, period = '2026-11', opts = {}) => revisar(fn([], [],
   assert('netos imposibles: un centavo exacto de más no se marca (igual que el script, en Decimal)', unCentavo.filas.length === 0, unCentavo.filas);
   assert('netos imposibles: haberes es sólo el total que se llama exactamente "Haberes"', r.columnasHaberes.join() === 'TOT_HAB', r.columnasHaberes);
   const r2 = correr(runM4pNetosImposibles, { acumulado_largo: acum, conceptos, totales: [{ ID_TOTAL: '2', N_TOTAL: 'Haberes Netos' }], normas });
-  assert('netos imposibles: sin total "Haberes" no corre y lo dice', r2.error?.includes('Haberes'), r2.error);
+  assert('netos imposibles: sin total "Haberes" no corre y lo dice', /haberes/i.test(r2.error || ''), r2.error);
 }
 {
   // 18 Acumuladores negativos.
