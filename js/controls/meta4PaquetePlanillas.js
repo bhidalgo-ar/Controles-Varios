@@ -1417,7 +1417,7 @@ function parametrosUsados(plan, cargados, criterios) {
   return out;
 }
 
-const noCorrio = (controlId, period, motivo, extra = {}) => ({ error: `No corrió: ${motivo}.`, controlId, period, parametrosCliente: [], sinComparables: true, ...extra });
+const noCorrio = (controlId, period, motivo, extra = {}) => ({ error: `Sin controlar: ${motivo}.`, controlId, period, parametrosCliente: [], sinComparables: true, ...extra });
 
 /** Por qué no se puede cruzar (o null): falta la planilla, la tabla, el formato o ninguna planilla se reconoció. */
 function motivoNoCorre(p, plan, archivos) {

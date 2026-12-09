@@ -88,9 +88,9 @@ export function renderMeta4ParametrosEditor(container, opts = {}) {
       <tr style="border-top:1px solid var(--color-border);vertical-align:top;">
         <td style="padding:var(--sp-2);">
           <div style="font-weight:var(--fw-semibold);">${esc(def.label)}</div>
-          <div class="text-sm text-muted">${esc(def.ayuda)}</div>
+          <div class="text-sm text-muted">${esc(ayudaParaAnalista(def.ayuda))}</div>
           ${def.soloLocal ? `<div class="text-sm" style="color:var(--color-warning);">🔒 ${esc(def.soloLocal)}</div>` : ''}
-          <div class="text-sm text-muted"><code>${esc(nombre)}</code> · norma: ${esc(textoValor(def.default))}</div>
+          <div class="text-sm text-muted">Regla general: ${esc(textoValor(def.default))}</div>
         </td>
         <td style="padding:var(--sp-2);">${control(nombre, def, c[nombre])}</td>
         <td style="padding:var(--sp-2);">
@@ -179,6 +179,14 @@ export function renderMeta4ParametrosEditor(container, opts = {}) {
   }
 
   dibujar(openByDefault);
+}
+
+/**
+ * La ayuda de un parámetro tal como la lee el analista: las notas internas («A revisar: se decidió sin …») quedan en
+ * el código y en DECISIONS, no en la pantalla.
+ */
+function ayudaParaAnalista(ayuda) {
+  return String(ayuda ?? '').replace(/\s*A revisar:[^.]*\.?/g, '').trim();
 }
 
 function esc(str) {

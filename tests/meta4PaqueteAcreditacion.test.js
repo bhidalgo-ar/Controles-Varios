@@ -331,7 +331,7 @@ const santander = (ds, { cola = true, cant = ds.length, total = null, nombre = '
   // CUIL sin tabla de empleados; y legajo del archivo con ceros adelante.
   const sinEmp = calcularAcreditacion(paquete(ACUM, { emp: null }), PERIODO, [], [archivo('credicoop.txt', [cred(1, 1000)])]);
   assert('el archivo identifica por CUIL y el paquete no trae empleados: no corre y dice qué falta',
-    /^No corrió: los archivos identifican al empleado por CUIL/.test(sinEmp.error) && /\[FALTA: tabla empleados/.test(sinEmp.error) && sinEmp.filas === undefined, sinEmp);
+    /^Sin controlar: los archivos identifican al empleado por CUIL/.test(sinEmp.error) && /\[FALTA: tabla empleados/.test(sinEmp.error) && sinEmp.filas === undefined, sinEmp);
   const porLeg = calcularAcreditacion(paquete(ACUM, { emp: null }), PERIODO, [], [santander([[1, 1000], [2, 2000], [3, 3000]])]);
   assert('sin empleados pero con el legajo en el archivo (con ceros adelante): se empareja por legajo y se dice',
     porLeg.conteos.alertas === 0 && porLeg.conteos.pagasAcreditadas === 3 && porLeg.notas.some(n => /no trae la tabla de empleados/.test(n)), porLeg.notas);
@@ -344,10 +344,10 @@ const santander = (ds, { cola = true, cant = ds.length, total = null, nombre = '
 {
   // Sin archivos, sin ninguno legible, y uno legible con otro que no.
   const p = paquete(ACUM);
-  assert('sin archivos de acreditación: no corre y lo dice', /^No corrió: no se cargó ningún archivo de acreditación/.test(calcularAcreditacion(p, PERIODO, [], []).error)
-    && /^No corrió/.test(calcularAcreditacion(p, PERIODO, []).error));
+  assert('sin archivos de acreditación: no corre y lo dice', /^Sin controlar: no se cargó ningún archivo de acreditación/.test(calcularAcreditacion(p, PERIODO, [], []).error)
+    && /^Sin controlar/.test(calcularAcreditacion(p, PERIODO, []).error));
   const nada = calcularAcreditacion(p, PERIODO, [], [archivo('raro.txt', [renglon(80, [[1, 'XYZ']])])]);
-  assert('ningún archivo con formato conocido: no corre, con el detalle de lo que se encontró', /^No corrió: ningún archivo de acreditación se pudo leer/.test(nada.error) && /80 caracteres/.test(nada.error));
+  assert('ningún archivo con formato conocido: no corre, con el detalle de lo que se encontró', /^Sin controlar: ningún archivo de acreditación se pudo leer/.test(nada.error) && /80 caracteres/.test(nada.error));
   const mixto = calcularAcreditacion(p, PERIODO, [], [santander([[1, 1000], [2, 2000], [3, 3000]]), archivo('raro.txt', [renglon(80, [[1, 'XYZ']])])]);
   assert('un archivo legible y otro no reconocido: corre, pero el no reconocido sale como fila de alerta y fuera de legajo (no queda limpio)',
     mixto.conteos.alertas === 0 && mixto.conteos.archivosSinControlar === 1 && mixto.fueraDeLegajo.some(x => /1 archivo que no se pudo leer/.test(x))

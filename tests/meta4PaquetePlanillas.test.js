@@ -259,7 +259,7 @@ const largo = (nombre, novedades, fijo = LARGO_FIJO, extra) => libro(nombre, { N
   const p = paquete({ val_incidencia: [inc(1, 1500, '100.0000')] });
   const v1 = largo('Plantilla Novedades Incidencia V1.xlsx', [[1, 1500, 100]]);
   const rSin = calcularPlanilla10(p, P, { clientCode: 'MARVAL' }, [v1]);
-  assert('cliente sin formato: el control NO corre y lo dice (no adivina)', /^No corrió: este cliente no tiene formato de planilla cargado \(MARVAL\)/.test(rSin.error) && /CAMPARI, COPETRO, FINADIET, GSMA, PIANO/.test(rSin.error) && rSin.sinComparables === true, rSin.error);
+  assert('cliente sin formato: el control NO corre y lo dice (no adivina)', /^Sin controlar: este cliente no tiene formato de planilla cargado \(MARVAL\)/.test(rSin.error) && /CAMPARI, COPETRO, FINADIET, GSMA, PIANO/.test(rSin.error) && rSin.sinComparables === true, rSin.error);
   assert('sin código de cliente tampoco corre', /no tiene formato de planilla cargado/.test(calcularPlanilla12(p, P, [], [v1]).error));
   assert('el código del cliente se reconoce sin importar mayúsculas', !calcularPlanilla10(p, P, { clientCode: 'finadiet' }, [v1]).error);
   assert('sin planilla cargada no corre', /no se cargó la planilla de novedades del cliente/.test(calcularPlanilla10(p, P, { clientCode: 'FINADIET' }, []).error));
@@ -711,7 +711,7 @@ const ANCHO = (filas) => ({ 'Novedades Quincena': {
   assert('anticipo de comisiones: la columna del nombre es informativa (no sale como columna sin concepto)', !rc.notas.some(n => /Columnas de la planilla sin concepto/.test(n)));
   const rCorrida = calcularPlanilla10(paquete(tCom), P, { clientCode: 'FINADIET' }, [comisiones(['Legajo', 'Apellido y nombre', 'Premio'])]);
   assert('anticipo de comisiones: si el título de la columna cambió, la planilla no se lee y el control no corre en verde',
-    /^No corrió: ninguna planilla de novedades reconocida.*en la celda C1 de la hoja "Hoja1" se esperaba un texto como "\^adelanto com" y se encontró "Premio"/.test(rCorrida.error) && rCorrida.sinComparables === true, rCorrida.error);
+    /^Sin controlar: ninguna planilla de novedades reconocida.*en la celda C1 de la hoja "Hoja1" se esperaba un texto como "\^adelanto com" y se encontró "Premio"/.test(rCorrida.error) && rCorrida.sinComparables === true, rCorrida.error);
   const r12c = calcularPlanilla12(paquete(tCom), P, { clientCode: 'FINADIET' }, [comisiones()]);
   assert('anticipo de comisiones: no es una ausencia; el control de ausencias no la mira y dice que no aplica (Guille, 07/12/2026)', !r12c.error && r12c.conteos.ausencias === 0 && r12c.sinComparables === false && /no aplica/.test(r12c.sinDato), r12c.conteos);
   assert('formatos: FINADIET tiene los tres (plantilla general, novedades de una baja, anticipo de comisiones) y GSMA ya tiene el suyo',
@@ -753,7 +753,7 @@ const ANCHO = (filas) => ({ 'Novedades Quincena': {
     && r.notas.some(n => new RegExp(`legajo de Meta4 tomado de la tabla ${TABLA}\\.csv del paquete de Meta4 \\(columna ${eq.col_clave} → ${eq.col_legajo}\\) \\(2 equivalencias\\)`).test(n)), r.error || r.notas);
   const rSinTabla = calcularPlanilla10(paquete(tablas), P, ctx, [inputs()]);
   assert('equivalencia por tabla: si la tabla no vino en el paquete, la planilla no se lee y el control dice qué falta (un [FALTA], no un error del programa)',
-    new RegExp(`^No corrió: ninguna planilla de novedades reconocida.*\\[FALTA: la tabla ${TABLA}\\.csv en el paquete, con la columna ${eq.col_clave} \\(en Meta4: .+\\): de ahí sale el legajo de Meta4 de cada número de empleado del cliente\\]`).test(rSinTabla.error)
+    new RegExp(`^Sin controlar: ninguna planilla de novedades reconocida.*\\[FALTA: la tabla ${TABLA}\\.csv en el paquete, con la columna ${eq.col_clave} \\(en Meta4: .+\\): de ahí sale el legajo de Meta4 de cada número de empleado del cliente\\]`).test(rSinTabla.error)
     && rSinTabla.sinComparables === true, rSinTabla.error);
   const rSinCol = calcularPlanilla10(paquete({ ...tablas, [TABLA]: [{ ID_EMPLEADO: '1' }, { ID_EMPLEADO: '2' }] }), P, ctx, [inputs()]);
   assert('equivalencia por tabla: si la tabla vino sin la columna, tampoco se lee, y dice qué columna falta y cuántas filas trae la tabla',

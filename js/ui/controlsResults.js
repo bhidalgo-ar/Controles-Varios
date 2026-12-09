@@ -1821,7 +1821,7 @@ function buildCtrlCardHtml(item, index, prevTierByControlId, reduceMotion, opts 
         ? esc(`${fmtUnitCount(total, summary.unit)}, ninguna se pudo comparar`)
         : esc(`${fmtUnitCount(total, summary.unit)} ${fmtParticipio('evaluad', total, summary.unit)}, sin diferencias`));
     if (summary.diffTotalAmount > 0) bits.push(formatAmount(summary.diffTotalAmount));
-    const note = summary.contextNote
+    const note = summary.contextNote === '' ? null : summary.contextNote
       || (summary.worstCase ? `mayor: ${summary.worstCase.label} ($ ${formatAmount(summary.worstCase.amount)})` : null)
       || summary.headline;
     if (note) bits.push(esc(note));

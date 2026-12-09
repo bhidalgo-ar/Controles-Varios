@@ -195,7 +195,7 @@ function renderRunPopover(el, run) {
     <div class="results-popover__actions">
       ${!isQuickRun && run.onToggleDefinitive ? `
         <button type="button" class="btn btn--ghost btn--sm" data-run-toggle-def>
-          ${isDefinitive ? '↩ Volver a borrador' : '📌 Marcar como definitivo'}
+          ${isDefinitive ? '↩ Volver a borrador' : '📌 Marcar como revisado'}
         </button>
       ` : ''}
       ${run.onReconfigure ? `<button type="button" class="btn btn--ghost btn--sm" data-run-reconfigure>← Reconfigurar</button>` : ''}

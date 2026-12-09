@@ -791,8 +791,8 @@ const historiaTraeSociedad = (p, tabla) => (p.tablas[tabla] || []).some(r => Str
  * descubría al correr ("No corrió"): la pantalla lo comprueba antes con estas mismas funciones, así
  * un control no figura "listo" y después falla. Devuelven el motivo, o null si está.
  */
-const MOTIVO_SIN_HABERES = 'no hay un total "Haberes" con concepto y columna en el acumulado';
-const MOTIVO_SIN_TOTALES = 'no se encontraron columnas de totales ni de acumulados en el acumulado largo';
+const MOTIVO_SIN_HABERES = 'el paquete no trae el total de haberes que este control necesita';
+const MOTIVO_SIN_TOTALES = 'el paquete no trae los totales ni los acumulados que este control necesita';
 const chequeoHaberes = (p) => (p.colsDeTotales(p.totalesPorNombre(n => n === 'haberes')).length ? null : MOTIVO_SIN_HABERES);
 const chequeoTotales = (p) => (p.colsTotalesYAcumulados().length ? null : MOTIVO_SIN_TOTALES);
 
@@ -851,7 +851,7 @@ export const NECESIDADES = {
       { tabla: 'netos_base', falta: p => { const h = historiaDotacion(p); return h.porImputacion && h.conBase && !p.netosBase; },
         sinElla: 'no entra quien cobró en otra empresa de la base antes de que empezara su fila' },
       { tabla: 'hist_empresas_base', falta: p => !historiaDotacion(p).porImputacion && !p.baseEntera,
-        sinElla: 'la empresa del legajo es la del corte del portero (a la fecha de pago), no la de toda la base' },
+        sinElla: 'los pases entre empresas se miran sólo dentro de la empresa para la que se pidió la extracción' },
       { tabla: 'hist_empresas', columna: 'ID_SOCIEDAD',
         falta: p => { const h = historiaDotacion(p); return h.porImputacion && !historiaTraeSociedad(p, h.tablaHist); },
         sinElla: 'un mismo número de legajo en dos sociedades no se puede separar' },
@@ -1053,7 +1053,7 @@ function sinPaquete(mapping) {
 }
 
 function noCorrio(period, motivos, extra = {}) {
-  return { error: `No corrió: ${motivos.join('; ')}.`, period, ...extra };
+  return { error: `Sin controlar: ${motivos.join('; ')}.`, period, ...extra };
 }
 
 function contexto(paquete) {
@@ -2567,7 +2567,7 @@ function summarizeM4p(results) {
   // Si además hay un hallazgo que frena solo (pisoRojo) o legajos marcados, manda lo que encontró.
   const sinControlar = !!results.sinComparables && !results.pisoRojo && !alertas;
   const headline = sinControlar
-    ? `${titulo}: no se pudo comparar a ningún legajo.`
+    ? 'Sin controlar: no se pudo comparar a ningún legajo.'
     : evaluados === 0
       ? `${titulo}: nadie para evaluar en el período.`
       : `${titulo}: ${alertas} de ${evaluados} legajo${evaluados === 1 ? '' : 's'} para revisar.`;
@@ -2595,7 +2595,7 @@ function summarizeM4p(results) {
       : evaluados === 0 || results.sinControlar > 0 || fuera ? { semaforoFloor: 'warn' } : {}),
     diffTotalAmount: null,
     worstCase: null,
-    contextNote: 'Hallazgos "a revisar": la sugerencia del control va al lado de cada uno.',
+    contextNote: '',   // sin nota repetida en cada tarjeta
     resumen: resumenStats({
       unit: null,
       ...resumenPorLegajo(results.legajosAlerta, alertas),

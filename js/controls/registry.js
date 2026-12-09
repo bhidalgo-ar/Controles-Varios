@@ -1633,7 +1633,7 @@ export const CONTROL_REGISTRY = {
     id: 'm4p_netos',
     ...META4_PAQUETE,
     ownTolerance: { note: `Marca la variación del neto de más de ${UMBRAL_NETOS_PCT} % contra el mes anterior. ` + NOTA_PAQUETE },
-    label: 'Variación de netos (paquete Meta4)',
+    label: 'Variación de netos',
     description: `Compara el neto de cada legajo contra el del mes anterior, con y sin retroactivos, anticipos y haberes no habituales, y marca las variaciones de más de ${UMBRAL_NETOS_PCT} %.`,
     help: {
       what: 'Suma por legajo el neto (concepto 9000, o el que el cliente tenga cargado como parámetro) de todas las '
@@ -1658,7 +1658,7 @@ export const CONTROL_REGISTRY = {
     id: 'm4p_aportes',
     ...META4_PAQUETE,
     ownTolerance: { note: 'Marca la diferencia de más de 1 peso en jubilación, ley 19032 u obra social. ' + NOTA_PAQUETE },
-    label: 'Aportes con tope (paquete Meta4)',
+    label: 'Aportes con tope',
     description: 'Recalcula los aportes de jubilación, ley 19032 y obra social de cada legajo con el tope del mes y los compara con lo retenido.',
     help: {
       what: 'Para cada legajo liquidado suma lo remunerativo pagado en el mes (retroactivos incluidos), le aplica el tope '
@@ -1681,7 +1681,7 @@ export const CONTROL_REGISTRY = {
     id: 'm4p_vacaciones',
     ...META4_PAQUETE,
     ownTolerance: { note: NOTA_PAQUETE },
-    label: 'Vacaciones pagas contra descontadas (paquete Meta4)',
+    label: 'Vacaciones pagas contra descontadas',
     description: 'Cruza los días de vacaciones pagos contra los descontados de cada legajo, en el mes y el anterior.',
     help: {
       what: 'Para cada legajo con días de vacaciones pagos en el mes, suma los días pagos del mes y del anterior y '
@@ -1701,7 +1701,7 @@ export const CONTROL_REGISTRY = {
     id: 'm4p_bancarios',
     ...META4_PAQUETE,
     ownTolerance: { note: NOTA_PAQUETE },
-    label: 'Datos bancarios (paquete Meta4)',
+    label: 'Datos bancarios',
     description: 'Controla que cada legajo con neto a cobrar tenga forma de pago y un CBU válido.',
     help: {
       what: 'Para cada legajo con neto en el mes, busca el dato de pago vigente: que exista, que tenga forma de '
@@ -1723,7 +1723,7 @@ export const CONTROL_REGISTRY = {
     id: 'm4p_dotacion',
     ...META4_PAQUETE,
     ownTolerance: { note: 'Cuadra la dotación en cantidad de legajos, sin tolerancia. ' + NOTA_PAQUETE },
-    label: 'Dotación (paquete Meta4)',
+    label: 'Dotación',
     description: 'Cuadra los liquidados del mes contra los del anterior más altas, menos bajas, más o menos pases de empresa.',
     help: {
       what: 'Cuenta los legajos liquidados en el mes y en el anterior y explica la diferencia con las altas, las '
@@ -1744,7 +1744,7 @@ export const CONTROL_REGISTRY = {
     id: 'm4p_sobregiros',
     ...META4_PAQUETE,
     ownTolerance: { note: 'Marca cualquier saldo distinto de cero entre sobregiros y recuperos. ' + NOTA_PAQUETE },
-    label: 'Sobregiros (paquete Meta4)',
+    label: 'Sobregiros',
     description: `Controla que lo ajustado por neto negativo en los últimos ${MESES_SOBREGIRO} meses se haya recuperado.`,
     help: {
       what: `Para cada legajo con movimiento, suma en los últimos ${MESES_SOBREGIRO} meses lo ajustado por neto negativo `
@@ -1765,7 +1765,7 @@ export const CONTROL_REGISTRY = {
     id: 'm4p_vencimientos',
     ...META4_PAQUETE,
     ownTolerance: { note: NOTA_PAQUETE },
-    label: 'Vencimientos de contrato y de período de prueba (paquete Meta4)',
+    label: 'Vencimientos de contrato y de período de prueba',
     description: 'Avisa los contratos y los períodos de prueba que vencen este mes o el próximo. Avisa sin frenar: nunca sale en rojo.',
     help: {
       what: 'Para cada legajo liquidado sin egreso mira su último contrato. Avisa el fin de contrato y el fin de prueba '
@@ -1786,7 +1786,7 @@ export const CONTROL_REGISTRY = {
     id: 'm4p_netos_imposibles',
     ...META4_PAQUETE,
     ownTolerance: { note: NOTA_PAQUETE },
-    label: 'Netos imposibles (paquete Meta4)',
+    label: 'Netos imposibles',
     description: 'Marca netos negativos, netos en cero con haberes y netos mayores que los haberes.',
     help: {
       what: 'Para cada legajo liquidado compara el neto del mes (concepto 9000, o el del parámetro del cliente) contra los '
@@ -1806,7 +1806,7 @@ export const CONTROL_REGISTRY = {
     id: 'm4p_negativos',
     ...META4_PAQUETE,
     ownTolerance: { note: NOTA_PAQUETE },
-    label: 'Acumuladores negativos (paquete Meta4)',
+    label: 'Acumuladores negativos',
     description: 'Marca los totales y acumuladores que quedan negativos en el mes.',
     help: {
       what: 'Para cada legajo suma en el mes, con todas las imputaciones, cada columna que es un total de la liquidación '
@@ -1829,7 +1829,7 @@ export const CONTROL_REGISTRY = {
     id: 'm4p_aportes_sac',
     ...META4_PAQUETE,
     ownTolerance: { note: 'Marca la diferencia de más de 1 peso en la base del SAC para aportes. ' + NOTA_PAQUETE },
-    label: 'Aportes sobre SAC (paquete Meta4)',
+    label: 'Aportes sobre SAC',
     description: 'Controla la base del aguinaldo para aportes de cada legajo que cobró SAC en el mes, con el tope proporcional a los días del semestre.',
     help: {
       what: 'Para cada legajo con SAC pagado en el mes calcula la base esperada: el menor entre el SAC pagado y el tope '
@@ -1851,7 +1851,7 @@ export const CONTROL_REGISTRY = {
     id: 'm4p_siradig',
     ...META4_PAQUETE,
     ownTolerance: { note: 'Compara con un peso de tolerancia lo declarado en ARCA contra lo importado en Meta4: es una copia, no una medición con margen. ' + NOTA_PAQUETE },
-    label: 'SIRADIG: deducciones (paquete Meta4)',
+    label: 'SIRADIG: deducciones',
     description: 'Compara lo que cada empleado declaró en el F.572 (el ZIP que se baja de ARCA) con lo que quedó importado en Meta4.',
     help: {
       what: 'Lee el ZIP del F.572 que el empleador baja de ARCA y, de cada empleado, toma la presentación más nueva. La compara '
@@ -1875,7 +1875,7 @@ export const CONTROL_REGISTRY = {
     id: 'm4p_cargas_familia',
     ...META4_PAQUETE,
     ownTolerance: { note: 'Compara con un peso de tolerancia la deducción que corresponde por lo declarado contra la computada. ' + NOTA_PAQUETE },
-    label: 'Cargas de familia (paquete Meta4)',
+    label: 'Cargas de familia',
     description: 'Compara las cargas de familia declaradas en el F.572 de ARCA con las importadas en Meta4 y con la deducción por cónyuge y por hijos que Ganancias computó.',
     help: {
       what: 'Lee el ZIP del F.572 que se baja de ARCA. Primero compara familiar por familiar lo declarado (parentesco, meses y '
@@ -1900,7 +1900,7 @@ export const CONTROL_REGISTRY = {
     id: 'm4p_parametros_vigencia',
     ...META4_PAQUETE,
     ownTolerance: { note: 'No compara importes contra el monto de diferencia del cliente: marca o no marca un parámetro con su propio criterio, y todo sale "a revisar".' },
-    label: 'Parámetros con vigencia (paquete Meta4)',
+    label: 'Parámetros con vigencia',
     description: 'Revisa los parámetros de la sociedad (topes, mínimos, valores de Ganancias): que no falte valor en una paga y que no haya dos valores a la vez. Avisa sin frenar: nunca sale en rojo.',
     help: {
       what: 'Agrupa los parámetros con vigencia por sociedad y concepto. Marca dos filas con el mismo período y distinto '
@@ -1925,7 +1925,7 @@ export const CONTROL_REGISTRY = {
     id: 'm4p_novedades',
     ...META4_PAQUETE,
     ownTolerance: { note: NOTA_PAQUETE },
-    label: 'Novedades cargadas contra liquidadas (paquete Meta4)',
+    label: 'Novedades cargadas contra liquidadas',
     description: 'Marca las novedades cargadas para el mes que no se liquidaron en ninguno de los conceptos que las usan.',
     help: {
       what: 'Toma cada novedad cargada al legajo con vigencia en el mes y valor distinto de cero, y la busca en lo '
@@ -1947,7 +1947,7 @@ export const CONTROL_REGISTRY = {
     id: 'm4p_forzados',
     ...META4_PAQUETE,
     ownTolerance: { note: 'Compara al centavo el valor cargado contra lo liquidado en cada paga. ' + NOTA_PAQUETE },
-    label: 'Valores forzados y permanentes (paquete Meta4)',
+    label: 'Valores forzados y permanentes',
     description: 'Compara el valor cargado a mano en la fase de alta (típicamente el sueldo) contra lo liquidado en cada paga del mes.',
     help: {
       what: 'Para cada valor cargado a mano en la fase de alta vigente del legajo, mira las pagas del mes en las que '
@@ -1969,7 +1969,7 @@ export const CONTROL_REGISTRY = {
     id: 'm4p_desglosada',
     ...META4_PAQUETE,
     ownTolerance: { note: 'Tolera 1 peso entre debe y haber de una paga y 1 centavo en el neto de cada legajo. ' + NOTA_PAQUETE },
-    label: 'Contabilidad desglosada (paquete Meta4)',
+    label: 'Contabilidad desglosada',
     description: 'Controla que la contabilidad desglosada de la base balancee por paga y que su línea del neto coincida con el neto liquidado de cada legajo.',
     help: {
       what: 'Sobre la contabilidad desglosada que guarda Meta4, con pago en el mes: suma debe y haber de cada fecha de '
@@ -1990,7 +1990,7 @@ export const CONTROL_REGISTRY = {
     id: 'm4p_contribuciones',
     ...META4_PAQUETE,
     ownTolerance: { note: 'Compara al centavo contra las tablas de Meta4; lo que no se puede recalcular se avisa. ' + NOTA_PAQUETE },
-    label: 'Contribuciones: ART, seguro de vida y sindicales (paquete Meta4)',
+    label: 'Contribuciones: ART, seguro de vida y sindicales',
     description: 'Controla que la ART, el seguro de vida obligatorio y los aportes sindicales liquidados sean los que dicen las tablas de Meta4, y marca los cambios de un mes al otro.',
     help: {
       what: 'Reconoce por nombre las contribuciones con porcentaje o importe fijo y mira tres cosas: si cambió el valor de todos '
@@ -2013,7 +2013,7 @@ export const CONTROL_REGISTRY = {
     id: 'm4p_ausentismo',
     ...META4_PAQUETE,
     ownTolerance: { note: 'Compara cantidades de la novedad contra lo liquidado. ' + NOTA_PAQUETE },
-    label: 'Ausentismo cargado contra liquidado (paquete Meta4)',
+    label: 'Ausentismo cargado contra liquidado',
     description: 'Marca las ausencias cargadas que no se liquidaron y lo liquidado por ausencia que nadie cargó.',
     help: {
       what: 'Toma las novedades de ausencia cargadas para el mes (por el nombre del concepto, sin vacaciones) y las busca en lo '
@@ -2034,7 +2034,7 @@ export const CONTROL_REGISTRY = {
     id: 'm4p_planilla_novedades',
     ...META4_PAQUETE,
     ownTolerance: { note: 'Compara al centavo lo informado por el cliente contra lo cargado en Meta4. ' + NOTA_PAQUETE },
-    label: 'Planilla de novedades del cliente contra lo cargado (paquete Meta4)',
+    label: 'Planilla de novedades del cliente contra lo cargado',
     description: 'Compara lo que el cliente informó en su planilla de novedades del mes contra lo que quedó cargado en Meta4, por legajo y concepto.',
     help: {
       what: 'Lee la planilla del cliente con el formato que tiene cargado (cada cliente manda la suya), suma por legajo y concepto '
@@ -2056,7 +2056,7 @@ export const CONTROL_REGISTRY = {
     id: 'm4p_planilla_ausencias',
     ...META4_PAQUETE,
     ownTolerance: { note: 'Compara las cantidades de ausencias de la planilla contra lo cargado. ' + NOTA_PAQUETE },
-    label: 'Ausencias de la planilla del cliente contra lo cargado (paquete Meta4)',
+    label: 'Ausencias de la planilla del cliente contra lo cargado',
     description: 'Compara las ausencias que el cliente informó en su planilla contra las cargadas en Meta4. Las fechas van a la nota, no se comparan.',
     help: {
       what: 'De la planilla del cliente toma las novedades que son ausencias (con las vacaciones, salvo que el cliente decida sacarlas) y '
@@ -2077,7 +2077,7 @@ export const CONTROL_REGISTRY = {
     id: 'm4p_acreditacion',
     ...META4_PAQUETE,
     ownTolerance: { note: 'Tolera 1 centavo entre el neto y lo acreditado (1 peso si el banco manda pesos enteros). ' + NOTA_PAQUETE },
-    label: 'Acreditación bancaria (paquete Meta4)',
+    label: 'Acreditación bancaria',
     description: 'Compara el archivo de acreditación del banco contra el neto liquidado y el CBU cargado de cada legajo.',
     help: {
       what: 'Lee el archivo que se le manda al banco (TXT con el formato de cada banco, o un Excel) y compara, por legajo y fecha '

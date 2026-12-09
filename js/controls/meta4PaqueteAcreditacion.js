@@ -353,7 +353,7 @@ export const PARAMETROS_ACREDITACION = {};
 
 // ── 20 Acreditación bancaria ────────────────────────────────────────────────
 
-const noCorrio = (period, motivo, extra = {}) => ({ error: `No corrió: ${motivo}.`, period, ...extra });
+const noCorrio = (period, motivo, extra = {}) => ({ error: `Sin controlar: ${motivo}.`, period, ...extra });
 
 /**
  * 20: cada acreditación de los archivos del banco contra el neto de una paga
