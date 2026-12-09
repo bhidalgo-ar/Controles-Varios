@@ -4590,7 +4590,8 @@ falsas. Si a un concepto de la lista le falta la columna, el 02 no corre y lo no
 El ANSSAL sobre el SAC está en el 6044 y no entra en el 6040 ni en el 6034; con 6040 + 6034 el 02 marca a todos los
 legajos en junio de 2026 y en diciembre de 2025, y con `concepto_total_os` = **6040 + 6034 + 6044** no marca a ninguno.
 Jubilación y Ley 19.032 quedan como estaban. Lo decidido por Guille (que el parámetro sea una suma) no cambia: cambia
-qué conceptos se cargan para AYSA. Falta que Guille lo confirme.
+qué conceptos se cargan para AYSA. **Confirmado por Guille el 2026-12-09:** la obra social de AYSA es 6040 + 6034 +
+6044. Se carga en la pantalla del cliente (AYSA no está en el seed).
 
 ## D-117 — Paquete Meta4: la baja del mes sin liquidación final no es un "pase a otra empresa" en la Dotación
 
