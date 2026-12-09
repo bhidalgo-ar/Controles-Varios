@@ -54,7 +54,7 @@ function armarCbu(bloque1, bloque2) {
 
 {
   assert('parámetros: se guardan en controlConfigs con la clave m4p_parametros', PARAMETROS_CONFIG_ID === 'm4p_parametros');
-  assert('parámetros: los 19 que usan los controles de la app (10 de siempre + sin_acreditacion del 20, el del 08, el del 12 y los 6 de la planilla del 10 y el 12)', Object.keys(PARAM_DEFS).length === 19, Object.keys(PARAM_DEFS));
+  assert('parámetros: los 22 que usan los controles de la app (13 de siempre, con los 3 conceptos del total de aportes del 02 + sin_acreditacion del 20, el del 08, el del 12 y los 6 de la planilla del 10 y el 12)', Object.keys(PARAM_DEFS).length === 22, Object.keys(PARAM_DEFS));
   const d = resolverParametros(null);
   assert('parámetros: sin nada guardado, todos en el valor de la norma y sin avisos',
     d.valores.tope_proporcional_ingreso_baja === false && d.valores.obra_social_en_dos_columnas === 'auto'
@@ -245,6 +245,17 @@ const faseAlta = (l, alta = '2020-01-01', baja = '') => ({ ID_EMPLEADO: l, FEC_A
   const s = summarizeM4pAportes(r);
   assert('aportes: el resumen cuenta en legajos', s.unit === 'legajo' && s.unitsTotal === 9 && s.unitsWithDiff === 3, s);
   assert('aportes: dice que el paquete no trae las fórmulas vigentes', r.notas.some(n => n.includes('formulas_vigentes')), r.notas);
+
+  // Totales mes + SAC con otro número (AYSA los graba en 6015, 6017 y 6040): el parámetro por cliente los reemplaza.
+  const otrosNum = { ...tablas, conceptos: tablas.conceptos.map(c => ({ '6005': '6015', '6018': '6017', '6041': '6040' }[c.ID_CONCEPTO] ? { ...c, ID_CONCEPTO: { '6005': '6015', '6018': '6017', '6041': '6040' }[c.ID_CONCEPTO] } : c)) };
+  const sinParam = correr(runM4pAportes, otrosNum);
+  assert('aportes: con otros números de total y sin parámetro, no corre y dice qué concepto falta', !sinParam.filas?.length && JSON.stringify(sinParam).includes('6005'), sinParam);
+  const conParam = correr(runM4pAportes, otrosNum, { parametros: { cliente: { concepto_total_jub: 6015, concepto_total_ley: 6017, concepto_total_os: 6040 }, motivos: {} } });
+  assert('aportes: con concepto_total_* da lo mismo que con los números de siempre', conParam.conteos.evaluados === 9 && conParam.conteos.alertas === 3 && cerca(porLegajo(conParam)['2'].esp.jub, 220), conParam.conteos);
+  const prm = { cliente: { concepto_total_jub: 6015, concepto_total_ley: 6017, concepto_total_os: 6040 }, motivos: {} };
+  const evSin = evaluarNecesidades('m4p_aportes', { tablas: otrosNum }, armarPaquete(otrosNum, {}), '2026-11');
+  const evParam = evaluarNecesidades('m4p_aportes', { tablas: otrosNum }, armarPaquete(otrosNum, { parametros: prm }), '2026-11');
+  assert('aportes: la evaluación de necesidades también usa el parámetro', JSON.stringify(evSin.motivos).includes('6005') && !JSON.stringify(evParam.motivos).includes('6005'), [evSin.motivos, evParam.motivos]);
 
   const prop = correr(runM4pAportes, tablas, { parametros: { cliente: { tope_proporcional_ingreso_baja: true }, motivos: { tope_proporcional_ingreso_baja: 'el cliente lo proporciona' } } });
   const f7 = prop.filas.find(x => x.legajo === '7');

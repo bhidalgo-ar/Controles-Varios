@@ -102,6 +102,21 @@ export const PARAM_DEFS = {
     label: 'El neto se paga por otro concepto',
     ayuda: 'Número de concepto que reemplaza al neto 9000 en la variación de netos, en netos imposibles, en datos bancarios, en la línea del neto de la contabilidad desglosada y en la acreditación bancaria. Vacío: el 9000.',
   },
+  concepto_total_jub: {
+    default: null, tipo: 'concepto', controles: ['m4p_aportes'],
+    label: 'Concepto del total de jubilación (mes + SAC)',
+    ayuda: 'Número de concepto que reemplaza al 6005 en el tope de aportes. Vacío: el 6005. AYSA lo graba en el 6015.',
+  },
+  concepto_total_ley: {
+    default: null, tipo: 'concepto', controles: ['m4p_aportes'],
+    label: 'Concepto del total de Ley 19.032 (mes + SAC)',
+    ayuda: 'Número de concepto que reemplaza al 6018 en el tope de aportes. Vacío: el 6018. AYSA lo graba en el 6017.',
+  },
+  concepto_total_os: {
+    default: null, tipo: 'concepto', controles: ['m4p_aportes'],
+    label: 'Concepto del total de obra social (mes + SAC)',
+    ayuda: 'Número de concepto que reemplaza al 6041 en el tope de aportes. Vacío: el 6041. AYSA lo graba en el 6040.',
+  },
   columnas_negativas_por_diseno: {
     default: [], tipo: 'columnas', controles: ['m4p_negativos'],
     label: 'Columnas que pueden quedar negativas por diseño',

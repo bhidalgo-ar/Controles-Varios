@@ -1366,3 +1366,31 @@ SAC v1, GSMA 11 v2 y Piano 11 v3: mismos legajos que el script, salvo dos casos 
 Es una comparación de legajos marcados, no el caso de un legajo con las cuatro partes de CLAUDE.md. Sigue sin
 verificar con datos reales lo de 15.6 y 15.11 (formatos de banco, Excel y cuenta en dólares del 20, planillas de
 Campari y GSMA, Campari y TPA en el 02).
+
+### 15.13 Tanda del 09/12 con paquetes directos y concepto del total de aportes por cliente (09/12/2026)
+
+Guille pidió no esperar al portero: AYSA (empresas 09 y 1009), Campari y TPA 11-2026 Mensual se bajaron corriendo
+`extraer_paquete.py` directo contra las bases, con los mismos parámetros del portero (`--meses 14`). La app (main 81e14fd)
+y el script (`correr_controles_v3.py`, entregables-11) se compararon sobre esos paquetes y sobre los otros seis
+(Finadiet, GSMA, Copetro por empresa, Piano 11 v4, Piano 12 y Piano 06 SAC), 13 controles por paquete: 02, 03, 08, 12 base,
+01, 04 a 07, 09, 11, 16 a 18 y 22.
+- **Resultado:** mismos legajos con hallazgo y mismo estado en todos los pares, salvo un caso explicado. En el 06, un legajo
+  que cambió de empresa sólo lo marca el script cuando se lo corre con las tres empresas juntas sobre un paquete ya bajado
+  (mezcla las capas de parámetros); la app resuelve la capa por la empresa del legajo, y con una empresa por corrida no pasa.
+- **Sólo conteo o redacción:** el script cuenta como unidad con alerta los hallazgos generales (ART 6050 sin valor
+  vigente) que la app muestra como aviso; el 09 cuenta novedades en el script y legajos en la app; el importe que
+  informan el 02 y el 17 en el script depende del caso y el que muestra el runner de la app es el neto o la diferencia
+  total (la pantalla muestra todas las columnas). No hay una decisión escrita sobre cuál es el importe estándar.
+- **Sin ejercitar a escala:** el 04 (sobregiros) no tiene movimiento en ninguno de los paquetes.
+- **AYSA no corría el 02:** su total de aportes del mes + SAC no está en el 6005, 6018 y 6041 sino en el 6015
+  (TOT_JUBILACION), 6017 (TOT_LEY_19032) y 6040 (TOT_OBRA_SOC). Evidencia: TOT_JUBILACION y TOT_LEY_19032 son idénticos a
+  TOT_M_JUB y TOT_M_LEY_19032 en los 166 pagos del acumulado, y TOT_OBRA_SOC es obra social más ANSSAL en 162 de 166, igual
+  que el 6041 de Campari. Con esos tres el 02 de AYSA da 12 legajos y 0 hallazgos en el script y en la app.
+- **Parámetros nuevos (22 en total):** `concepto_total_jub`, `concepto_total_ley` y `concepto_total_os` (tipo concepto,
+  capa del cliente, sólo el 02). Vacíos: 6005, 6018 y 6041. Reemplazan al ancla en la lectura de la columna, en la
+  evaluación de necesidades y en la detección automática del ANSSAL. AYSA se carga por pantalla (no está en el seed).
+  El script no tiene el parámetro: para AYSA hay que pasarle los conceptos aparte.
+- **Reservas:** las fórmulas de 6015, 6017 y 6040 suman aportes de otras sociedades en caso de pluriempleo (en noviembre no
+  apareció). El 03 (aportes sobre SAC) usa sus propias anclas y no lee estos parámetros.
+- Cubierto en `tests/meta4PaqueteV3.test.js` (148 asserts): sin parámetro el 02 no corre y nombra el 6005; con el parámetro
+  da lo mismo que con los números de siempre.
