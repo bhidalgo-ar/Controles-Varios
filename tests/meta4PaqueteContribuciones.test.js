@@ -14,7 +14,7 @@ globalThis.window   = { matchMedia: () => ({ matches: false }), addEventListener
 const { armarPaquete } = await import('./js/controls/meta4Paquete.js');
 const {
   calcularContribuciones: _calcularContribuciones, NECESIDADES_CONTRIBUCIONES, TITULOS_CONTRIBUCIONES, PARAMETROS_CONTRIBUCIONES,
-  COLUMNAS_CONTRIBUCIONES, MODA_MINIMA, aCentavosPar,
+  COLUMNAS_CONTRIBUCIONES, MODA_MINIMA, aCentavosPar, ramasDeBase,
 } = await import('./js/controls/meta4PaqueteContribuciones.js');
 const { PARAM_DEFS, parametroValido } = await import('./js/controls/meta4Parametros.js');
 const { leerCarga, PAQUETE_TABLAS, columnasFaltantes } = await import('./js/parsers/meta4PaqueteParser.js');
@@ -326,10 +326,47 @@ const alertados = (r) => [...new Set(r.filas.filter(f => f.alerta && f.legajo !=
   const artLeg = r.filas.filter(f => f.legajo !== '' && f.alerta && /A\.R\.T|ART variable|8852/.test(f.concepto));
   assert('ART variable repartida en mes + SAC con total: ningún legajo marcado (el 6093 con base condicional no se lee como "base = 5500"; el total 8852 no se compara)',
     artLeg.length === 0, artLeg.map(f => [f.legajo, f.concepto, f.liquidado, f.esperado]));
-  assert('…el 6093 se controla sobre la base supuesta (remuneración imponible) y lo dice',
-    r.notas.some(n => /ART variable \(6093\) sin fórmula de Meta4/.test(n)), r.notas.filter(n => /ART variable/.test(n)));
-  e.poner('1', NOV, { IMP_ART_VAR: 2300 });
-  assert('…y una diferencia real del 6093 sigue saliendo', delLegajo(correr(e), '1').some(f => f.alerta && f.concepto === 'ART variable'));
+  assert('…las pagas que no cierran con la rama que se puede calcular (5500-1042) no se recalculan, no van a la base supuesta y se dice',
+    r.notas.some(n => /A\.R\.T\. \(6093\): 0 pagas contra su fórmula de Meta4 \(base 5500-1042 o otra con términos que no son conceptos.*; 5 pagas no se recalcularon/.test(n))
+    && !r.notas.some(n => /ART variable \(6093\) sin fórmula de Meta4/.test(n)) && parte(r, 'art_variable').estado === 'con_menos', r.notas.filter(n => /A\.R\.T|ART variable/.test(n)));
+  e.poner('2', NOV, { IMP_DEV: 100000 });
+  e.poner('1', NOV, { IMP_DEV: 100000, IMP_ART_VAR: 2300 });
+  const r2 = correr(e);
+  assert('…una paga que cierra con la rama que se puede calcular cuenta como igual',
+    r2.notas.some(n => /A\.R\.T\. \(6093\): 1 paga contra su fórmula.*; 1 igual; 4 pagas no se recalcularon/.test(n)), r2.notas.filter(n => /6093/.test(n)));
+  assert('…y la que no cierra con ninguna sigue sin marcarse: la otra rama no se puede calcular',
+    !delLegajo(r2, '1').some(f => f.alerta && /A\.R\.T|ART variable/.test(f.concepto)), delLegajo(r2, '1'));
+}
+
+{
+  // Sportline: la base general y otra para un convenio ("si #221 = "0045" entonces base = …"). Antes de la rama
+  // por convenio se tomaba sólo la primera; descartar la fórmula entera marcaba a casi todos contra la base supuesta.
+  const e = escenario({ formulas: { ...FORMULAS,
+    6093: 'base = #5811 + #4414\nsi #221 = "0045" entonces base = #5811\nvalor = base * #6090 / 10000\nACABA(valor)' } });
+  e.poner('3', NOV, { IMP_ART_VAR: 1990 });              // la del convenio 0045: 1,99 % de 100.000
+  e.poner('4', NOV, { IMP_ART_VAR: 2500 });              // ninguna rama
+  const r = correr(e);
+  const marcados = [...new Set(r.filas.filter(f => f.legajo !== '' && f.alerta && /A\.R\.T/.test(f.concepto)).map(f => f.legajo))];
+  assert('ART variable con base general y otra por convenio: la paga que cierra con cualquiera de las dos es igual; sólo sale la que no cierra con ninguna',
+    marcados.join() === '4' && r.notas.some(n => /A\.R\.T\. \(6093\): 5 pagas contra su fórmula de Meta4 \(base 5811\+4414 o 5811,.*4 iguales\.$/.test(n)), [marcados, r.notas.filter(n => /6093/.test(n))]);
+  const f4 = delLegajo(r, '4').find(f => /6093/.test(f.concepto));
+  assert('…y se informa contra la rama más cercana', f4 && /base 5811\+4414 = .*la más cercana de 2 ramas/.test(f4.detalle || f4.texto || JSON.stringify(f4)), f4);
+}
+
+{
+  // Las ramas de la base, leídas de la fórmula tal como la trae Meta4.
+  const txt = (rs) => rs.map(x => (x ? x.map(([sg, c]) => `${sg < 0 ? '-' : '+'}${c}`).join('') : 'null')).join(' | ');
+  assert('ramas: TIM 6093 (si / si no, una rama con términos que no son conceptos)',
+    txt(ramasDeBase('si #920 <> 0 entonces\nBASE = #5500-#1042\nsi no\nbase = #5811 + HAB_C_AP.TOT_NOREM\nfin si\nvalor = base * #6090 / 10000')) === '+5500-1042 | null');
+  assert('ramas: Sportline 6093 (base general y otra por convenio en un si de una línea)',
+    txt(ramasDeBase('base = #5811+#4500\nsi #221 = "0045" entonces base = #5811+#4503\nvalor = base * #6090 / 10000')) === '+5811+4500 | +5811+4503');
+  assert('ramas: TIM 8527 (la base se completa con "base = base + …")',
+    txt(ramasDeBase('base = #5800+#4125+#3857\nbase = base + #3500+#3501\nvalor = base * #625 / 100')) === '+5800+4125+3857+3500+3501');
+  assert('ramas: "base = base + …" dentro de un si suma una rama y deja la otra',
+    txt(ramasDeBase('base = #5800\nsi #10 = 1 entonces\nbase = base + #3500\nfin si\nvalor = base * #625 / 100')) === '+5800 | +5800+3500');
+  assert('ramas: una asignación fuera de un si reemplaza a la anterior',
+    txt(ramasDeBase('base = #5800\nbase = #5811\nvalor = base * #625 / 100')) === '+5811');
+  assert('ramas: "sindicato = …" no es un si', txt(ramasDeBase('sindicato = 1\nbase = #5800\nvalor = base * #625 / 100')) === '+5800');
 }
 
 // ── Sindical por convenio ──────────────────────────────────────────────────

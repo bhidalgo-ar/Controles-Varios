@@ -7,6 +7,16 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(paquete-meta4): Contribuciones lee las ramas de la base de una fórmula en vez de descartarla — 2026-12-09
+
+Detalle en la spec del importador §15.17. La corrección anterior (descartar toda fórmula con más de una asignación a la
+base) arreglaba la ART de TIM pero marcaba 639 legajos de Sportline (base general y otra por convenio) y dejaba sin
+controlar la cuota FAECYS de TIM (base que se completa en dos líneas).
+- La base se lee como ramas: la asignación dentro de un "si" suma una rama, la de afuera reemplaza, y "base = base + …"
+  completa la que venía. Una paga es igual si cierra con alguna; si no, se informa contra la más cercana.
+- Si una rama usa términos que no son conceptos y la paga no cierra con las otras, no se recalcula: se cuenta en la nota
+  y la parte queda «con menos».
+
 ### fix(paquete-meta4): Contribuciones no lee como base única una fórmula con base condicional, ni compara el total de la ART variable — 2026-12-09
 
 Detalle en la spec del importador §15.17. Caso TIM junio 2026: 170 de 171 legajos marcados con dos filas espejo por

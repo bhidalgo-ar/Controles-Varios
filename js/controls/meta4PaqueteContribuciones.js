@@ -317,8 +317,6 @@ const ACABA_DIRECTO_RE = /acaba[ \t]*\([ \t]*[#@](\d+)[ \t]*\*[ \t]*[#@](\d+)[ \
 const ACABA_SUMA_RE = /acaba[ \t]*\([ \t]*((?:[#@]\d+[ \t]*\+[ \t]*)+[#@]\d+)[ \t]*\)/gi;
 /** "valor = @6093 + @6094 + @6095": un total de otros conceptos (TIM, 8852 Total ART Variable), no un cálculo con base. */
 const VALOR_SUMA_RE = /^[ \t]*valor[ \t]*=[ \t]*((?:[#@]\d+[ \t]*\+[ \t]*)+[#@]\d+)[ \t]*$/gim;
-/** Toda asignación a la base, también dentro de un "si … entonces base = …" o con términos que no son conceptos. */
-const BASE_ASIGNA_RE = /(?<![\w#@.])base[ \t]*=(?!=)/gi;
 const VALOR_USA_RE = /valor[ \t]*=[ \t]*(?:base[ \t]*\*[ \t]*[#@](\d+)|[#@](\d+)[ \t]*\*[ \t]*base)[ \t]*\//gi;
 const todas = (re, texto) => [...texto.matchAll(re)];
 const num = (digitos) => String(Number(digitos));
@@ -351,6 +349,69 @@ function conceptoDeVariable(texto, variable) {
 
 const sumandosDe = (base) => todas(/([+-]?)[ \t]*[#@](\d+)/g, base).map(m => [m[1] === '-' ? -1 : 1, num(m[2])]);
 const baseTxt = (sumandos) => sumandos.map(([s, cod], n) => `${s < 0 ? '-' : n ? '+' : ''}${cod}`).join('');
+const MAX_RAMAS = 6;
+const SUMA_PURA_RE = /^(?:[ \t]*[+-]?[ \t]*[#@]\d+)+[ \t]*$/;
+
+/**
+ * Las bases posibles de una fórmula ("ramas"), leyendo cada asignación a la base en orden. Una asignación fuera de
+ * un "si" reemplaza a las anteriores; una dentro de un "si" (o de su "si no") es una base más, porque el paquete no
+ * dice qué condición cumple cada legajo. "base = base + #x" suma a la base que venía. Una rama con términos que no
+ * son conceptos ("#5811 + HAB_C_AP.TOT_NOREM") queda como null: existe, pero el control no la puede calcular.
+ *   Sportline 6093: "base = A" y "si #221 = "0045" entonces base = B"  → [A, B]
+ *   TIM 6093: "si #920 <> 0 entonces base = A si no base = 5811 + TOT_NOREM fin si" → [A, null]
+ *   TIM 8527: "base = A" y "base = base + #3500 + #3501"               → [A+3500+3501]
+ */
+export function ramasDeBase(texto) {
+  let ramas = [];
+  let prof = 0;
+  for (const cruda of texto.split('\n')) {
+    let linea = cruda.trim();
+    if (!linea) continue;
+    if (/^fin[ \t]*si\b/i.test(linea)) { prof = Math.max(0, prof - 1); continue; }
+    if (/^(?:si[ \t]+no|sino)\b/i.test(linea)) {
+      linea = linea.replace(/^(?:si[ \t]+no|sino)\b/i, '').trim();
+      const m = linea.match(/^si\b.*?\bentonces\b(.*)$/i);
+      if (m) linea = m[1].trim();
+    } else if (/^si\b/i.test(linea)) {
+      prof++;
+      const m = linea.match(/\bentonces\b(.*)$/i);
+      linea = m ? m[1].trim() : '';
+    }
+    const m = linea.match(/^base[ \t]*=(?!=)[ \t]*(.*)$/i);
+    if (!m) continue;
+    let rhs = m[1].trim();
+    const acumula = /^base\b[ \t]*[+-]/i.test(rhs);
+    if (acumula) rhs = rhs.replace(/^base\b/i, '');
+    const pura = SUMA_PURA_RE.test(rhs) ? sumandosDe(rhs) : null;
+    if (acumula) {
+      const extendidas = (ramas.length ? ramas : [[]]).map(r => (r && pura ? [...r, ...pura] : null));
+      ramas = prof ? [...ramas, ...extendidas] : extendidas;
+    } else ramas = prof ? [...ramas, pura] : [pura];
+  }
+  const vistas = new Set();
+  ramas = ramas.filter(r => { const k = r ? baseTxt(r) : '?'; if (vistas.has(k)) return false; vistas.add(k); return true; });
+  return ramas.length > MAX_RAMAS ? [null] : ramas;
+}
+
+/** Texto de las ramas de una base para las notas: "5811+4500 o 5811+4503". */
+const ramasTxt = (ramas) => ramas.map(r => (r ? baseTxt(r) : 'otra con términos que no son conceptos')).join(' o ');
+
+/**
+ * La cuenta de una paga contra las ramas de la base: la rama que cierra, o la más cercana. `sinCalcular` es que no
+ * cierra con ninguna rama calculable y hay una que no se puede calcular: puede ser esa, así que no se afirma nada.
+ */
+function porRamas(b, k, ramas, imp, esperadoDe) {
+  let mejor = null;
+  for (const r of ramas) {
+    if (!r) continue;
+    const bs = b.baseFormula(k, r);
+    const esperado = esperadoDe(bs);
+    const dif = exacto(imp - esperado);
+    if (!mejor || Math.abs(dif) < Math.abs(mejor.dif)) mejor = { bs, esperado, dif, base: baseTxt(r) };
+    if (Math.abs(dif) <= TOL) break;
+  }
+  return { ...mejor, sinCalcular: Math.abs(mejor.dif) > TOL && ramas.some(r => !r) };
+}
 
 /** Lo que se puede leer de la forma de una fórmula, una vez por concepto. */
 function formaDeFormula(texto) {
@@ -364,9 +425,8 @@ function formaDeFormula(texto) {
     bases, valor,
     lineasValor: todas(VALOR_LINEA_RE, texto).length,
     asignacionesValor: todas(/valor[ \t]*=(?!=)/gi, texto).length,
-    // Una fórmula con dos asignaciones a la base ("si #920 <> 0 entonces base = … si no base = …") no tiene UNA base:
-    // BASE_RE sólo ve las líneas que son suma de conceptos, y tomar esa sola es adivinar la rama (TIM, 6093).
-    asignacionesBase: todas(BASE_ASIGNA_RE, texto).length,
+    /** Las bases posibles de la fórmula, una por rama (ver ramasDeBase). */
+    ramas: ramasDeBase(texto),
     /** La fórmula es sólo la suma de otros conceptos (un total). */
     esTotal: todas(VALOR_SUMA_RE, texto).length === 1 && todas(VALOR_LINEA_RE, texto).length === 1,
     directo: todas(ACABA_DIRECTO_RE, texto).map(m => [num(m[1]), num(m[2]), Number(m[3])]),
@@ -396,16 +456,16 @@ function armarFormulas(p) {
       if (!f.bases.length && !f.valor.length && !f.lineasValor && f.directo.length === 1 && f.directo[0][2]) {
         const [c1, c2, divisor] = f.directo[0];
         if (porcentajes.has(c1) !== porcentajes.has(c2)) {
-          out.set(idc, { sumandos: [[1, porcentajes.has(c1) ? c2 : c1]], pct: porcentajes.has(c1) ? c1 : c2, divisor });
+          out.set(idc, { sumandos: [[1, porcentajes.has(c1) ? c2 : c1]], ramas: [[[1, porcentajes.has(c1) ? c2 : c1]]], pct: porcentajes.has(c1) ? c1 : c2, divisor });
           continue;
         }
       }
       if (fijos && !f.bases.length && !f.valor.length) {
-        if (f.fijo.length === 1 && porcentajes.has(f.fijo[0]) && f.lineasValor === 1) out.set(idc, { sumandos: null, pct: f.fijo[0], divisor: 1 });
+        if (f.fijo.length === 1 && porcentajes.has(f.fijo[0]) && f.lineasValor === 1) out.set(idc, { sumandos: null, ramas: null, pct: f.fijo[0], divisor: 1 });
         continue;
       }
-      if (f.bases.length !== 1 || f.asignacionesBase !== 1 || f.valor.length !== 1 || !porcentajes.has(f.valor[0][0]) || !f.valor[0][1]) continue;
-      out.set(idc, { sumandos: sumandosDe(f.bases[0]), pct: f.valor[0][0], divisor: f.valor[0][1] });
+      if (!f.ramas.some(Boolean) || f.valor.length !== 1 || !porcentajes.has(f.valor[0][0]) || !f.valor[0][1]) continue;
+      out.set(idc, { sumandos: f.ramas.find(Boolean), ramas: f.ramas, pct: f.valor[0][0], divisor: f.valor[0][1] });
     }
     return out;
   };
@@ -413,8 +473,8 @@ function armarFormulas(p) {
   const conNumero = () => {
     const out = new Map();
     for (const [idc, f] of formas) {
-      if (f.bases.length !== 1 || f.asignacionesBase !== 1 || f.numero.length !== 1 || !f.numero[0][1] || f.asignacionesValor !== 1) continue;
-      out.set(idc, { sumandos: sumandosDe(f.bases[0]), pct: f.numero[0][0], divisor: f.numero[0][1] });
+      if (!f.ramas.some(Boolean) || f.numero.length !== 1 || !f.numero[0][1] || f.asignacionesValor !== 1) continue;
+      out.set(idc, { sumandos: f.ramas.find(Boolean), ramas: f.ramas, pct: f.numero[0][0], divisor: f.numero[0][1] });
     }
     return out;
   };
@@ -832,17 +892,17 @@ function contraTablas({ p, b, x, tab, vigente, h, notasTabla: notas, parte, fuer
   // fórmula y el porcentaje real es el de la tabla dividido por el divisor de la fórmula.
   const F = armarFormulas(p);
   const formulas = new Map([...F.sobre(new Set(x.tVar))].filter(([i]) => b.nomRl.has(i)).sort((y, z) => porNumero(y[0], z[0])));
-  let pagasFormula = 0;
-  for (const [i, { sumandos, pct, divisor }] of formulas) {
+  let pagasFormula = 0, pagasSinRama = 0;
+  for (const [i, { ramas, pct, divisor }] of formulas) {
     const nom = conNombre(i);
-    const base = baseTxt(sumandos);
-    const faltan = [...new Set(sumandos.map(([, cod]) => cod).filter(cod => !b.conColumna(cod)))].sort(porNumero);
+    const base = ramasTxt(ramas);
+    const faltan = [...new Set(ramas.filter(Boolean).flat().map(([, cod]) => cod).filter(cod => !b.conColumna(cod)))].sort(porNumero);
     if (faltan.length) {
       notas.push(`${nom}: su fórmula usa la base ${base} y ${faltan.join(', ')} no está en el acumulado: no se controló.`);
       if (b.liquidadoEnMes.has(i)) fueraDeLegajo.push(`${nom}: se liquidó y no se pudo recalcular (la base de su fórmula no está en el acumulado)`);
       continue;
     }
-    let n = 0, nOk = 0, sinTabla = 0;
+    let n = 0, nOk = 0, sinTabla = 0, sinRama = 0;
     const porcentajes = new Set();
     for (const k of b.pm) {
       const imp = b.val(k, i);
@@ -853,17 +913,18 @@ function contraTablas({ p, b, x, tab, vigente, h, notasTabla: notas, parte, fuer
       n++;
       const real = exacto((t.valor * 100) / divisor);
       porcentajes.add(real);
-      const bs = b.baseFormula(k, sumandos);
-      const esperado = aCentavosPar((bs * t.valor) / divisor);
-      const dif = exacto(imp - esperado);
+      const { bs, esperado, dif, base: rama, sinCalcular } = porRamas(b, k, ramas, imp, (y) => aCentavosPar((y * t.valor) / divisor));
+      if (sinCalcular) { n--; sinRama++; continue; }
       if (Math.abs(dif) > TOL) {
-        h(k.leg, 'revisar', `${nom} de la paga ${k.pago}: liquidado ${pesos(imp)}; por su fórmula de Meta4 (base ${base} = ${pesos(bs)}, por el ${porc(real)} % cargado, ${NIVEL_TXT[t.nivel]} ${t.id}) daría ${pesos(esperado)} (diferencia ${pesos(dif)}).`,
+        h(k.leg, 'revisar', `${nom} de la paga ${k.pago}: liquidado ${pesos(imp)}; por su fórmula de Meta4 (base ${rama} = ${pesos(bs)}${ramas.length > 1 ? `, la más cercana de ${ramas.length} ramas` : ''}, por el ${porc(real)} % cargado, ${NIVEL_TXT[t.nivel]} ${t.id}) daría ${pesos(esperado)} (diferencia ${pesos(dif)}).`,
           { parte: 'Contra lo cargado', concepto: nom, pago: k.pago, liquidado: centavos(imp), esperado, diferencia: dif });
       } else nOk++;
     }
     pagasFormula += n;
+    pagasSinRama += sinRama;
     if (sinTabla) sinValor(sinTabla, nom, i);
-    notas.push(`${nom}: ${plural(n, 'paga', 'pagas')} contra su fórmula de Meta4 (base ${base}, por ${[...porcentajes].sort((y, z) => y - z).map(porc).join(' o ') || '?'} %: el valor cargado en ${pct} dividido ${divisor}); ${plural(nOk, 'igual', 'iguales')}.`);
+    notas.push(`${nom}: ${plural(n, 'paga', 'pagas')} contra su fórmula de Meta4 (base ${base}, por ${[...porcentajes].sort((y, z) => y - z).map(porc).join(' o ') || '?'} %: el valor cargado en ${pct} dividido ${divisor}); ${plural(nOk, 'igual', 'iguales')}`
+      + `${sinRama ? `; ${plural(sinRama, 'paga no se recalculó', 'pagas no se recalcularon')}: no cierran con la base que se puede calcular y la fórmula tiene otra rama con términos que el paquete no trae` : ''}.`);
   }
 
   // Sin fórmula (el paquete no trae formulas_vigentes, o la fórmula no es base por porcentaje): importe liquidado
@@ -913,7 +974,10 @@ function contraTablas({ p, b, x, tab, vigente, h, notasTabla: notas, parte, fuer
     notas.push(`ART variable: falta ${falta.join(', ')}.`);
   }
   const liquidaVariable = liquida([...formulas.keys(), ...x.rVar]);
-  if (formulas.size) parte('art_variable', 'ART variable', supuesta ? 'con_menos' : 'corrio', `${plural(pagasFormula, 'paga', 'pagas')} por la fórmula de cada concepto${supuesta ? '; otros conceptos, sobre una base supuesta' : ''}`);
+  if (formulas.size) {
+    parte('art_variable', 'ART variable', supuesta || pagasSinRama ? 'con_menos' : 'corrio', `${plural(pagasFormula, 'paga', 'pagas')} por la fórmula de cada concepto`
+      + `${pagasSinRama ? `; ${plural(pagasSinRama, 'paga', 'pagas')} sin recalcular (no cierran con la base que se puede calcular y la fórmula tiene otra rama que el paquete no trae)` : ''}${supuesta ? '; otros conceptos, sobre una base supuesta' : ''}`);
+  }
   else if (supuesta?.escala) parte('art_variable', 'ART variable', 'con_menos', `sin la fórmula del concepto: ${plural(supuesta.pagas, 'paga', 'pagas')} sobre una base supuesta`);
   else if (!liquidaVariable) parte('art_variable', 'ART variable', 'no_aplica', 'no se liquida en el mes');
   else {
@@ -1099,15 +1163,15 @@ function sindicalTabla({ p, b, period, pa, empresaDe, h, F, sd, nombrados, marca
       }
       notas.push(`${conNombre(i)}: con la excepción ${nomR} vigente en el convenio del legajo no se liquida; ${plural(nExc, 'paga del mes liquidada', 'pagas del mes liquidadas')} con la excepción vigente (el importe no se recalcula).`);
     }
-    for (const [i, { sumandos, divisor }] of formulas) {
+    for (const [i, { sumandos, ramas, divisor }] of formulas) {
       const nom = conNombre(i);
-      const base = sumandos ? baseTxt(sumandos) : '';
-      const faltan = [...new Set((sumandos || []).map(([, cod]) => cod).filter(cod => !b.conColumna(cod)))].sort(porNumero);
+      const base = sumandos ? ramasTxt(ramas) : '';
+      const faltan = [...new Set((ramas || []).filter(Boolean).flat().map(([, cod]) => cod).filter(cod => !b.conColumna(cod)))].sort(porNumero);
       if (faltan.length) {
         notas.push(`${nom}: su fórmula usa la base ${base} y ${faltan.join(', ')} no está en el acumulado: no se controló.`);
         continue;
       }
-      let n = 0, nOk = 0;
+      let n = 0, nOk = 0, sinRama = 0;
       const sinValor = new Map();        // 'legajo|convenio' → importes sin valor en la tabla
       const usadosTabla = new Map();     // convenio (o "sindicato X") → valores usados
       for (const k of pm) {
@@ -1125,10 +1189,12 @@ function sindicalTabla({ p, b, period, pa, empresaDe, h, F, sd, nombrados, marca
         legs.add(k.leg);
         n++;
         sumarSet(usadosTabla, t.nivel === 'convenio' ? cv : `sindicato ${t.id}`, t.valor);
-        const bs = sumandos ? b.baseFormula(k, sumandos) : null;
-        const esperado = sumandos ? aCentavosPar((bs * t.valor) / divisor) : aCentavosPar(t.valor);
+        const cr = sumandos ? porRamas(b, k, ramas, imp, (y) => aCentavosPar((y * t.valor) / divisor)) : null;
+        if (cr?.sinCalcular) { n--; sinRama++; continue; }
+        const bs = cr ? cr.bs : null;
+        const esperado = cr ? cr.esperado : aCentavosPar(t.valor);
         const cuenta = sumandos
-          ? `base ${base} = ${pesos(bs)}, por ${porc(t.valor)} de la tabla ${deTabla(t)} (desde ${t.desde || 'sin fecha'}), dividido ${divisor}`
+          ? `base ${cr.base} = ${pesos(bs)}, por ${porc(t.valor)} de la tabla ${deTabla(t)} (desde ${t.desde || 'sin fecha'}), dividido ${divisor}`
           : `el valor fijo de la tabla ${deTabla(t)}, desde ${t.desde || 'sin fecha'}`;
         const dif = exacto(imp - esperado);
         if (Math.abs(dif) <= TOL) { nOk++; continue; }
@@ -1144,7 +1210,7 @@ function sindicalTabla({ p, b, period, pa, empresaDe, h, F, sd, nombrados, marca
               : sd.valor(r, k) !== null ? `Por el parámetro del cliente se tomó el valor del convenio y no el del sindicato ${sd.de(k)} del legajo, que dice ${porc(sd.valor(r, k).valor)}: confirmar cuál corresponde.`
               : sd.de(k) === null ? 'El legajo no tiene sindicato vigente a la fecha de pago, así que se tomó el valor del convenio: confirmar cuál corresponde.'
                 : `El sindicato ${sd.de(k)} del legajo no tiene valor vigente de ese concepto, así que se tomó el del convenio: confirmar cuál corresponde.`;
-          h(k.leg, 'revisar', `${nom} de la paga ${k.pago}: liquidado ${pesos(imp)} con ${nomR} = ${porc(guardado)} guardado en la paga (base ${base} = ${pesos(bs)}, dividido ${divisor}: cierra exacto); `
+          h(k.leg, 'revisar', `${nom} de la paga ${k.pago}: liquidado ${pesos(imp)} con ${nomR} = ${porc(guardado)} guardado en la paga (base ${cr.base} = ${pesos(bs)}, dividido ${divisor}: cierra exacto); `
             + `la tabla ${deTabla(t)} dice ${porc(t.valor)} (desde ${t.desde || 'sin fecha'}), y con ese valor serían ${pesos(esperado)} (diferencia ${pesos(dif)}). ${pista}`, extra);
           continue;
         }
@@ -1161,7 +1227,8 @@ function sindicalTabla({ p, b, period, pa, empresaDe, h, F, sd, nombrados, marca
       const detalleUsados = [...usadosTabla].sort((y, z) => String(y[0]).localeCompare(String(z[0]))).map(([cv, vs]) => `${cv}: ${[...vs].sort((y, z) => y - z).map(porc).join(' o ')}`).join('; ') || '?';
       notas.push(`${nom}: ${plural(n, 'paga', 'pagas')} contra su fórmula de Meta4 (${sumandos ? `base ${base}, dividido ${divisor}` : 'valor fijo'}) y el valor de ${nomR} del `
         + `${[...usadosTabla.keys()].some(y => String(y).startsWith('sindicato ')) ? 'sindicato o del convenio' : 'convenio'} del legajo (${detalleUsados}); ${plural(nOk, 'igual', 'iguales')}`
-        + `${sinValor.size ? `; ${plural(sinValor.size, 'legajo', 'legajos')} con el concepto liquidado y sin valor en la tabla para su convenio` : ''}.`);
+        + `${sinValor.size ? `; ${plural(sinValor.size, 'legajo', 'legajos')} con el concepto liquidado y sin valor en la tabla para su convenio` : ''}`
+        + `${sinRama ? `; ${plural(sinRama, 'paga no se recalculó', 'pagas no se recalcularon')}: no cierran con la base que se puede calcular y la fórmula tiene otra rama con términos que el paquete no trae` : ''}.`);
 
       // Cambio del valor de un mes al otro en un convenio, visto en lo LIQUIDADO (el valor que la liquidación guardó
       // en el concepto de la tabla, o el importe si la fórmula es un valor fijo) y confirmado o no por la tabla.
@@ -1241,27 +1308,27 @@ function sindicalLiquidados({ p, b, h, F, sd, nombrados, marcados, conNombre }) 
     if (!F.textos.size) { sueltos.push(`${nom}: ${cuanto}; no se comparó: [FALTA: formulas_vigentes, la fórmula del concepto].`); continue; }
     if (!texto.trim()) { sueltos.push(`${nom}: ${cuanto}; no se comparó: el concepto no tiene fórmula vigente en el paquete.`); continue; }
     if (conNumero.has(i)) {
-      const { sumandos, pct, divisor } = conNumero.get(i);
-      const base = baseTxt(sumandos);
-      const faltan = [...new Set(sumandos.map(([, cod]) => cod).filter(cod => !b.conColumna(cod)))].sort(porNumero);
+      const { ramas, pct, divisor } = conNumero.get(i);
+      const base = ramasTxt(ramas);
+      const faltan = [...new Set(ramas.filter(Boolean).flat().map(([, cod]) => cod).filter(cod => !b.conColumna(cod)))].sort(porNumero);
       if (faltan.length) {
         sueltos.push(`${nom}: ${cuanto}; no se comparó: su fórmula tiene el % escrito (${porc(pct)}) sobre la base ${base}, y ${faltan.join(', ')} no está en el acumulado.`);
         continue;
       }
-      let nOk = 0;
+      let nOk = 0, sinRama = 0;
       for (const k of ks) {
         const imp = b.val(k, i);
+        const { bs, esperado, dif, base: rama, sinCalcular } = porRamas(b, k, ramas, imp, (y) => aCentavosPar((y * pct) / divisor));
+        if (sinCalcular) { sinRama++; continue; }
         legs.add(k.leg);
-        const bs = b.baseFormula(k, sumandos);
-        const esperado = aCentavosPar((bs * pct) / divisor);
-        const dif = exacto(imp - esperado);
         if (Math.abs(dif) > TOL) {
-          h(k.leg, 'revisar', `${nom} de la paga ${k.pago}: liquidado ${pesos(imp)}; por su fórmula de Meta4, que tiene el % escrito (base ${base} = ${pesos(bs)}, por ${porc(pct)}, dividido ${divisor}), daría ${pesos(esperado)} (diferencia ${pesos(dif)}).`,
+          h(k.leg, 'revisar', `${nom} de la paga ${k.pago}: liquidado ${pesos(imp)}; por su fórmula de Meta4, que tiene el % escrito (base ${rama} = ${pesos(bs)}, por ${porc(pct)}, dividido ${divisor}), daría ${pesos(esperado)} (diferencia ${pesos(dif)}).`,
             { parte: 'Sindical', concepto: nom, pago: k.pago, liquidado: centavos(imp), esperado, diferencia: dif });
         } else nOk++;
       }
-      nTotal += ks.length;
-      notas.push(`${nom}: ${plural(ks.length, 'paga', 'pagas')} contra su fórmula de Meta4, que tiene el % escrito (base ${base}, por ${porc(pct)}, dividido ${divisor}; no hay tabla contra la que mirar ese ${porc(pct)}); ${plural(nOk, 'igual', 'iguales')}.`);
+      nTotal += ks.length - sinRama;
+      notas.push(`${nom}: ${plural(ks.length - sinRama, 'paga', 'pagas')} contra su fórmula de Meta4, que tiene el % escrito (base ${base}, por ${porc(pct)}, dividido ${divisor}; no hay tabla contra la que mirar ese ${porc(pct)}); ${plural(nOk, 'igual', 'iguales')}`
+        + `${sinRama ? `; ${plural(sinRama, 'paga no se recalculó', 'pagas no se recalcularon')}: no cierran con la base que se puede calcular y la fórmula tiene otra rama con términos que el paquete no trae` : ''}.`);
       continue;
     }
     const partesSuma = new Set(forma.suma.flatMap(z => todas(/[#@](\d+)/g, z).map(m => num(m[1]))));
@@ -1306,11 +1373,11 @@ function sindicalPorSindicato({ b, h, F, sd, marcados, i, r, ks, legs, conNombre
   const cuanto = `${plural(ks.length, 'paga', 'pagas')} de ${plural(new Set(ks.map(k => k.leg)).size, 'legajo', 'legajos')}, ${pesos(total)} en el mes`;
   const f = F.sobre(new Set([r]), true).get(i);
   if (!f) return { pagas: null, nota: `${nom}: ${cuanto}; no se comparó: el valor que usa su fórmula (${nomR}) está en los valores por sindicato, pero la fórmula tiene condiciones o cuentas que el control no recalcula.` };
-  const { sumandos, divisor } = f;
-  const base = sumandos ? baseTxt(sumandos) : '';
-  const faltan = [...new Set((sumandos || []).map(([, cod]) => cod).filter(cod => !b.conColumna(cod)))].sort(porNumero);
+  const { sumandos, ramas, divisor } = f;
+  const base = sumandos ? ramasTxt(ramas) : '';
+  const faltan = [...new Set((ramas || []).filter(Boolean).flat().map(([, cod]) => cod).filter(cod => !b.conColumna(cod)))].sort(porNumero);
   if (faltan.length) return { pagas: null, nota: `${nom}: ${cuanto}; no se comparó: su fórmula usa la base ${base} y ${faltan.join(', ')} no está en el acumulado.` };
-  let n = 0, nOk = 0;
+  let n = 0, nOk = 0, sinRama = 0;
   const usados = new Map();              // sindicato → valores usados
   const sinSd = new Set(), sinFilas = new Map(), vencidas = new Map();
   for (const k of ks) {
@@ -1326,10 +1393,12 @@ function sindicalPorSindicato({ b, h, F, sd, marcados, i, r, ks, legs, conNombre
     legs.add(k.leg);
     n++;
     sumarSet(usados, t.id, t.valor);
-    const bs = sumandos ? b.baseFormula(k, sumandos) : null;
-    const esperado = sumandos ? aCentavosPar((bs * t.valor) / divisor) : aCentavosPar(t.valor);
+    const cr = sumandos ? porRamas(b, k, ramas, imp, (y) => aCentavosPar((y * t.valor) / divisor)) : null;
+    if (cr?.sinCalcular) { n--; sinRama++; continue; }
+    const bs = cr ? cr.bs : null;
+    const esperado = cr ? cr.esperado : aCentavosPar(t.valor);
     const cuenta = sumandos
-      ? `base ${base} = ${pesos(bs)}, por ${porc(t.valor)} de la tabla ${deTabla(t)} (desde ${t.desde || 'sin fecha'}), dividido ${divisor}`
+      ? `base ${cr.base} = ${pesos(bs)}, por ${porc(t.valor)} de la tabla ${deTabla(t)} (desde ${t.desde || 'sin fecha'}), dividido ${divisor}`
       : `el valor fijo de la tabla ${deTabla(t)}, desde ${t.desde || 'sin fecha'}`;
     const dif = exacto(imp - esperado);
     if (Math.abs(dif) <= TOL) { nOk++; continue; }
@@ -1356,6 +1425,7 @@ function sindicalPorSindicato({ b, h, F, sd, marcados, i, r, ks, legs, conNombre
     resto.push(`${plural(todasKs.length, 'paga', 'pagas')} de ${plural(new Set(todasKs.map(k => k.leg)).size, 'legajo', 'legajos')} en un sindicato que no tiene ese valor en la tabla `
       + `(${[...sinFilas].sort((y, z) => String(y[0]).localeCompare(String(z[0]))).map(([s, v]) => `${s}: ${v.size}`).join('; ')}) no se compararon`);
   }
+  if (sinRama) resto.push(`${plural(sinRama, 'paga no se recalculó', 'pagas no se recalcularon')}: no cierran con la base que se puede calcular y la fórmula tiene otra rama con términos que el paquete no trae`);
   if (vencidas.size) resto.push(`${plural(vencidas.size, 'legajo', 'legajos')} con el concepto liquidado y su sindicato sin valor vigente a la fecha de pago (con alerta)`);
   const detalle = [...usados].sort((y, z) => String(y[0]).localeCompare(String(z[0]))).map(([s, vs]) => `${s}: ${[...vs].sort((y, z) => y - z).map(porc).join(' o ')}`).join('; ') || 'ninguno';
   return { pagas: n, nota: `${nom}: ${plural(n, 'paga', 'pagas')} contra su fórmula de Meta4 (${sumandos ? `base ${base}, dividido ${divisor}` : 'valor fijo'}) y el valor de ${nomR} del sindicato del legajo (${detalle}); ${plural(nOk, 'igual', 'iguales')}`
