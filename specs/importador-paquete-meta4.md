@@ -1485,3 +1485,16 @@ script daban lo mismo: el defecto es de los dos.
   diferencia de un legajo con no remunerativo en la base (5639), a revisar con pista.
 - **Sin cambiar:** el script tiene el mismo defecto. Cubierto en `tests/meta4PaqueteContribuciones.test.js` (80 asserts;
   el caso nuevo falla sin la corrección).
+- **Regresión de esa corrección y reemplazo (mismo día):** la verificación contra los paquetes reales mostró que descartar
+  toda fórmula con más de una asignación a la base rompía dos casos. Sportline (noviembre, 4 empresas): el 6093 tiene la base
+  general y otra para el convenio 0045 ("base = #5811+#4500+… " y "si #221 = "0045" entonces base = #5811+#4503+#4600");
+  la app pasaba a la base supuesta y marcaba 639 legajos en vez de 2. TIM: la cuota FAECYS (8527) completa la base en dos
+  líneas ("base = #5800+#4125+#3857" y "base = base + #3500+#3501"); antes daba falsos positivos (se leía sólo la primera) y
+  con la corrección dejaba de controlarse. **Ahora** la base de una fórmula se lee como un conjunto de ramas: una asignación
+  fuera de un "si" reemplaza a las anteriores, una dentro de un "si" o de su "si no" suma una rama (el paquete no dice qué
+  condición cumple cada legajo), y "base = base + …" completa la que venía. Una paga es igual si cierra con alguna rama; si
+  no cierra con ninguna, se informa contra la más cercana. Si una rama tiene términos que no son conceptos (TIM 6093: la
+  segunda rama usa HAB_C_AP…TOT_NOREM) y la paga no cierra con las otras, no se recalcula y se cuenta en la nota y en el
+  estado de la parte («con menos»): no se afirma una diferencia que puede ser de la rama que no se calcula. Más de 6 ramas:
+  la fórmula no se lee. Criterio decidido sin Guille (aceptar cualquier rama puede dejar pasar una paga calculada con la
+  rama de otro convenio): revisar.
