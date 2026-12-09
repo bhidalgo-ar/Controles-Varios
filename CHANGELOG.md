@@ -10,8 +10,11 @@
 ### fix(paquete-meta4): revisión del ciclo del 08 y 09/12 — "no aplica" de las planillas, parámetros del 02 a la vista y obra social de AYSA — 2026-12-09
 
 Detalle en la spec del importador §15.16 y en D-116 (corrección).
-- **Planilla de novedades (10) y de ausencias (12):** ya no dicen "no aplica" cuando todas las novedades de la planilla
-  quedaron debajo del total y el cliente tiene cargado que no se leen. Ese caso sale rojo y dice cuántas filas no leyó.
+- **Planilla de novedades (10) y de ausencias (12):** ya no dicen "no aplica" cuando el control no contó nada pero
+  quedaron filas con novedades debajo del total sin leer (cliente con "no se leen" cargado). Ese caso sale rojo y dice
+  cuántas filas no leyó; vale para cualquier fila sin leer, también si es de otra empresa de la base.
+- **Panel de detalle de los controles del paquete:** sin legajos marcados pero con algo fuera de la cuenta de legajos, o
+  sin nada comparable, ya no dice "nada para revisar" en verde; dice qué quedó para mirar, igual que la tarjeta.
 - **Aportes con tope (02):** los conceptos del total que cargó el cliente (`concepto_total_*`) salen en el resultado
   como "Específico del cliente", igual que el resto de los parámetros (D-110).
 - **AYSA:** la obra social del 02 es 6040 + 6034 + 6044. Con 6040 + 6034 faltaba el ANSSAL sobre el SAC y el control

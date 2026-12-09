@@ -1440,7 +1440,8 @@ esto contradice 15.13 o 15.15, manda esta subsección.
 - **Sin regresiones:** la app de `main` después del PR 245, corrida sobre los nueve paquetes (14 corridas contando
   Copetro y AYSA empresa por empresa, 21 controles cada una), da lo mismo que la de antes del ciclo (81e14fd). Lo único
   que cambia es el texto del 07 ("sin baja el mes anterior ni este").
-- **Dotación (07), mes a mes:** nueve empresas por los 13 meses que trae cada acumulado, 117 meses. La cuenta cuadra en
+- **Dotación (07), mes a mes:** nueve empresas (Finadiet, GSMA, las tres de Copetro, Piano, AYSA, Campari y TPA), cada
+  una con los 13 meses que se pueden comparar contra el anterior en su acumulado de 14: 117 meses. La cuenta cuadra en
   116; el que no cuadra es una final pagada el mes siguiente a la baja, que ya salía así. No apareció ninguna "baja del
   mes sin liquidación final" ni ningún pase: el cambio de 15.14 no agrega avisos falsos, y el caso que corrige sigue
   probado sólo con un caso armado (una paga quitada a mano), no con uno real.
@@ -1450,9 +1451,14 @@ esto contradice 15.13 o 15.15, manda esta subsección.
   porcentaje de obra social ya sin el ANSSAL. Con **6040 + 6034 + 6044** da 0 de 13 y 0 de 10, y noviembre sigue en 0
   de 12. Jubilación y Ley 19.032 cierran con 6015 + 6002 y 6017 + 6012. Falta la confirmación de Guille y
   cargarlo así en la pantalla de AYSA.
-- **Defecto corregido en el 10 y en el 12 de planilla:** si todas las novedades de la planilla estaban debajo del total
-  y el cliente tiene cargado que no se leen, los dos decían "la planilla no trae novedades: no aplica". Ahora "no
-  aplica" exige además que no haya quedado nada fuera de la cuenta; ese caso sale rojo y dice cuántas filas no leyó.
+- **Defecto corregido en el 10 y en el 12 de planilla:** si el control no contaba nada y habían quedado filas con
+  novedades debajo del total sin leer (cliente con "no se leen" cargado), los dos decían "la planilla no trae
+  novedades: no aplica". Ahora "no aplica" exige además que no haya quedado nada fuera de la cuenta; ese caso sale rojo
+  (D-115, punto 2: el control no pudo mirar lo que había) y dice cuántas filas no leyó. Alcanza con una fila sin leer,
+  sea de novedades o de ausencias y sea de la empresa de la corrida o de otra: sin leerla no se sabe. Es criterio
+  tomado en la revisión; si Guille prefiere "no aplica" con el aviso, se cambia en una línea.
+- **Panel de detalle (`renderM4p`):** con cero filas decía "nada para revisar" en verde aunque la tarjeta saliera
+  amarilla o roja por algo fuera de la cuenta de legajos o por no tener nada comparable. Ahora dice qué quedó.
 - **Defecto corregido en el 02:** los `concepto_total_*` no salían en el resultado como "Específico del cliente", que
   es lo que D-110 pide para todo parámetro. Ahora salen, con los conceptos cargados.
 - **Límite conocido:** los `concepto_total_*` se leen sólo de la capa del cliente (la columna se resuelve una vez por

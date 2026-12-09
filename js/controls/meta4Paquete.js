@@ -2819,6 +2819,17 @@ function renderM4p(results, container) {
     return;
   }
   if (results.filas.length === 0) {
+    // Sin filas pero con algo fuera de la cuenta de legajos, o sin nada comparable: la tarjeta no sale verde
+    // (summarizeM4p) y este panel tampoco puede decir "nada para revisar".
+    const fuera = results.fueraDeLegajo || [];
+    if (results.sinComparables || fuera.length) {
+      renderVerdict(container, {
+        tone: results.sinComparables ? 'error' : 'warn',
+        title: `${TITULOS[results.controlId]}: ${results.sinComparables ? 'no se pudo comparar nada' : 'ningún legajo marcado, pero quedó algo para mirar'}`,
+        body: esc(fuera.length ? `Fuera de la cuenta de legajos: ${fuera.join('; ')}.` : 'No hubo ningún legajo para comparar: el control no dice nada sobre el mes.'),
+      });
+      return;
+    }
     renderVerdict(container, { tone: 'ok', title: `${TITULOS[results.controlId]}: nada para revisar`, body: 'Ningún legajo quedó marcado.' });
     return;
   }
