@@ -355,6 +355,10 @@
 .rsm-strip__block--warn    { background: var(--warn); }
 .rsm-strip__block--ok      { background: var(--ok); }
 .rsm-strip__block--neutral { background: var(--invert-track); }
+.rsm-strip__block--unchecked {
+  background: repeating-linear-gradient(45deg, var(--neutral) 0 3px, transparent 3px 6px);
+  box-shadow: inset 0 0 0 1.5px var(--neutral);
+}
 .rsm-strip__legend {
   margin: var(--sp-2) 0 0;
   font-size: 11px;
@@ -617,6 +621,7 @@
 .rsm-history__bar--ok    { background: var(--ok); }
 .rsm-history__bar--warn  { background: var(--warn); }
 .rsm-history__bar--error { background: var(--error); }
+.rsm-history__bar--unchecked { background: repeating-linear-gradient(45deg, var(--neutral) 0 3px, transparent 3px 6px); }
 .rsm-history__col { position: relative; }
 .rsm-history__reading {
   margin: var(--sp-3) 0 0;
@@ -697,6 +702,7 @@
 .results-ctrl-card--warn    { border-left-color: var(--warn); }
 .results-ctrl-card--ok      { border-left-color: var(--ok); }
 .results-ctrl-card--neutral { border-left-color: var(--neutral); }
+.results-ctrl-card--unchecked { border-left-color: var(--neutral); border-left-style: dashed; }
 .results-ctrl-card--group {
   background: var(--conclusion-bg);
   border-left-color: var(--ok);

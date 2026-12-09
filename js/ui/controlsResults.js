@@ -31,8 +31,9 @@ import { fileTypeLabel } from './fileTypes.js';
 import { getRunSession } from './runSession.js';
 import { pedirCorrerDeNuevo } from './paqueteSession.js';
 
-const TIER_RANK = { error: 0, warn: 1, ok: 2, info: 3 };
-const TIER_DOT  = { error: 'error', warn: 'warn', ok: 'ok', info: 'neutral' };
+// 'unchecked' = "Sin controlar" (D-118): el control no corrió o no pudo comparar a nadie. No es rojo ni aprobado.
+const TIER_RANK = { error: 0, unchecked: 1, warn: 2, ok: 3, info: 4 };
+const TIER_DOT  = { error: 'error', unchecked: 'unchecked', warn: 'warn', ok: 'ok', info: 'neutral' };
 
 export async function renderControlsResults(root, runId) {
   const run = await getControlRun(Number(runId));
@@ -228,8 +229,9 @@ export async function renderControlsResults(root, runId) {
         label: ctrl.label,
         tier,
         unitLabel: summary.unit ? unitNames(summary.unit).many : null,
-        unitsTotal: summary.unitsTotal ?? null,
-        unitsWithDiff: summary.unitsWithDiff ?? null,
+        // Un control sin controlar no evaluó a nadie: en el Excel esas celdas quedan vacías, no en 0.
+        unitsTotal: tier === 'unchecked' ? null : (summary.unitsTotal ?? null),
+        unitsWithDiff: tier === 'unchecked' ? null : (summary.unitsWithDiff ?? null),
         diffTotalAmount: summary.diffTotalAmount ?? null,
         headline: summary.headline || '',
         results: row.results,
@@ -432,7 +434,7 @@ async function getHistoryByControlId(run, thresholdPct) {
       const summary = summarizeWithTolerance(ctrl, row.results);
       // Sin unidades que contar no hay porcentaje que dibujar: ese período se
       // omite para ese control (no entra en cero).
-      if (summary?.status === 'error' || summary?.unitsTotal == null || !summary.unitsTotal) continue;
+      if (summary?.status === 'error' || summary?.sinControlar || summary?.unitsTotal == null || !summary.unitsTotal) continue;
       const pctDiff = ((summary.unitsWithDiff || 0) / summary.unitsTotal) * 100;
       const tier = semaforoTierOf(summary, thresholdPct);
       (out[row.controlId] ||= []).push({ period, pctDiff, tier });
@@ -653,6 +655,8 @@ const sumUnitsWithDiff = ctrls => ctrls.reduce((s, c) => s + (c.summary.unitsWit
 function groupSummariesByUnit(controlSummaries) {
   const byUnit = new Map();
   for (const c of controlSummaries) {
+    // Un control sin controlar no midió a nadie: no entra en los totales de ninguna unidad.
+    if (c.tier === 'unchecked') continue;
     if (!c.summary.unit || c.summary.unitsTotal == null) continue;
     const list = byUnit.get(c.summary.unit) || [];
     list.push(c);
@@ -753,7 +757,7 @@ export function buildHeroHtml(controlSummaries, runFiles, thresholdPct, legajoKe
   // se puede contar, cae al mayor unitsTotal entre los controles por legajo —
   // que también son empleados, así que las dos ramas miden lo mismo.
   const tabFile = (runFiles || []).find(f => f.fileType === 'tab_control');
-  const legajoCtrls = controlSummaries.filter(c => c.summary.unit === 'legajo' && c.summary.unitsTotal != null);
+  const legajoCtrls = controlSummaries.filter(c => c.tier !== 'unchecked' && c.summary.unit === 'legajo' && c.summary.unitsTotal != null);
   const empleadosTab = countUniqueLegajos(tabFile?.parsedRows, tabFile?.mapping?.empleadoColumn, {
     keyFn: makeLegajoKey(legajoKeyMode),
   });
@@ -772,19 +776,22 @@ export function buildHeroHtml(controlSummaries, runFiles, thresholdPct, legajoKe
   const okCount    = checkedControls.filter(c => c.tier === 'ok').length;
   const errorCount = checkedControls.filter(c => c.tier === 'error').length;
   const warnCount  = checkedControls.filter(c => c.tier === 'warn').length;
+  const uncheckedCount = checkedControls.filter(c => c.tier === 'unchecked').length;
   const totalChecked = checkedControls.length;
 
+  // Mientras quede un control sin controlar, el veredicto no es verde: la franja va en amarillo y el
+  // titular lo dice (VERDICT_TITLE_*.unchecked). Con diferencias, manda el color de las diferencias.
   const overallTier = totalChecked === 0
     ? 'info'
     : errorCount > 0 ? 'error'
-    : warnCount  > 0 ? 'warn'
+    : warnCount  > 0 || uncheckedCount > 0 ? 'warn'
     : 'ok';
 
   const totalDiffAmount = controlSummaries.reduce((sum, c) => sum + (c.summary.diffTotalAmount || 0), 0);
 
   const ctx = {
     controlSummaries, thresholdPct, unitGroups, mainGroup, totalLegajosCruzados,
-    okCount, warnCount, errorCount, totalChecked, overallTier, totalDiffAmount,
+    okCount, warnCount, errorCount, uncheckedCount, totalChecked, overallTier, totalDiffAmount,
     prevTierByControlId, historyByControlId, reduceMotion, period, isDefinitive,
   };
 
@@ -799,15 +806,25 @@ export function buildHeroHtml(controlSummaries, runFiles, thresholdPct, legajoKe
 const VERDICT_TITLE_3A = {
   error: 'No liberar la liquidación',
   warn:  'Liberar con reparos',
+  unchecked: 'Falta controlar',
   ok:    'Listo para liberar',
   info:  'Sin controles de verificación',
 };
 const VERDICT_TITLE_3B = {
   error: 'No liberar',
   warn:  'Liberar con reparos',
+  unchecked: 'Falta controlar',
   ok:    'Listo para liberar',
   info:  'Sin controles de verificación',
 };
+
+/**
+ * Qué titular lleva el veredicto. La franja va en amarillo cuando sólo quedan controles sin controlar, pero el
+ * titular no puede decir "Liberar con reparos" como si hubiera diferencias: dice que falta controlar.
+ */
+function verdictTitleKey({ overallTier, warnCount, uncheckedCount }) {
+  return overallTier === 'warn' && !warnCount && uncheckedCount > 0 ? 'unchecked' : overallTier;
+}
 
 /** El porcentaje de unidades con diferencia de la unidad principal del run. */
 function mainPctDiff(mainGroup) {
@@ -925,7 +942,7 @@ function verdictKpis(ctx, { compact = false } = {}) {
  */
 function fueraDeLaCuentaHtml(controlSummaries, mainGroup) {
   if (!mainGroup) return '';
-  const fuera = controlSummaries.filter(c => c.summary.unit && c.summary.unitsTotal != null && c.summary.unit !== mainGroup.unit);
+  const fuera = controlSummaries.filter(c => c.tier !== 'unchecked' && c.summary.unit && c.summary.unitsTotal != null && c.summary.unit !== mainGroup.unit);
   if (!fuera.length) return '';
   return `<p class="rsm-kpis__note">${esc(`Fuera de este número, porque no cuentan por ${unitNames(mainGroup.unit).one}: ${fuera.map(c => c.ctrl.label).join(', ')}.`)}</p>`;
 }
@@ -1368,7 +1385,7 @@ function buildBoard3a(ctx) {
       <section class="rsm-verdict rsm-verdict--${esc(overallTier)}">
         <div class="rsm-verdict__main">
           <p class="rsm-verdict__eyebrow">${esc(verdictEyebrow(totalChecked, controlSummaries.length))}</p>
-          <h2 class="rsm-verdict__title">${esc(VERDICT_TITLE_3A[overallTier])}</h2>
+          <h2 class="rsm-verdict__title">${esc(VERDICT_TITLE_3A[verdictTitleKey(ctx)])}</h2>
           <p class="rsm-verdict__subline">${verdict3aSubline(ctx)}</p>
           ${verdictActionsHtml(ctx)}
         </div>
@@ -1408,7 +1425,8 @@ function verdict3aSubline(ctx) {
   }
   if (!mainGroup) {
     // El control terminó en error sin unidades que contar (falló el cruce).
-    return esc(controlSummaries[0]?.summary?.headline || 'El control no pudo completar el cruce.');
+    const sinControlar = controlSummaries[0]?.tier === 'unchecked' ? ' Sin controlar: no cuenta como aprobado.' : '';
+    return esc((controlSummaries[0]?.summary?.headline || 'El control no pudo completar el cruce.') + sinControlar);
   }
 
   const total = mainGroup.unitsMax;
@@ -1448,6 +1466,8 @@ function buildHistorySeries(item, historyByControlId, period, thresholdPct) {
   if (!item) return [];
   const prev = historyByControlId?.[item.row.controlId] || [];
   const total = item.summary.unitsTotal;
+  // Un control sin controlar no tiene porcentaje: no dibuja una barra en cero que se lea como "cerró limpio".
+  if (item.tier === 'unchecked') return [];
   if (total == null || !total) return prev;
   const pctDiff = ((item.summary.unitsWithDiff || 0) / total) * 100;
   return [...prev, { period: period || null, pctDiff, tier: item.tier }];
@@ -1457,7 +1477,7 @@ function buildHistorySeries(item, historyByControlId, period, thresholdPct) {
 
 function buildBoard3b(ctx) {
   const { controlSummaries, mainGroup, thresholdPct, overallTier, totalChecked,
-          errorCount, warnCount, okCount, prevTierByControlId, historyByControlId,
+          errorCount, warnCount, okCount, uncheckedCount, prevTierByControlId, historyByControlId,
           reduceMotion, period, totalDiffAmount, totalLegajosCruzados } = ctx;
 
   const cross = computeCrossControl(controlSummaries, mainGroup?.unit ?? null, thresholdPct);
@@ -1509,12 +1529,12 @@ function buildBoard3b(ctx) {
       <section class="rsm-verdict rsm-verdict--${esc(overallTier)} rsm-verdict--compact">
         <div class="rsm-verdict__main">
           <p class="rsm-verdict__eyebrow">${esc(verdictEyebrow(totalChecked, controlSummaries.length))}</p>
-          <h2 class="rsm-verdict__title rsm-verdict__title--compact">${esc(VERDICT_TITLE_3B[overallTier])}</h2>
-          <p class="rsm-verdict__subline">${esc(verdict3bSubline(errorCount, warnCount, okCount, totalChecked))}</p>
+          <h2 class="rsm-verdict__title rsm-verdict__title--compact">${esc(VERDICT_TITLE_3B[verdictTitleKey(ctx)])}</h2>
+          <p class="rsm-verdict__subline">${esc(verdict3bSubline(errorCount, warnCount, okCount, totalChecked, uncheckedCount))}</p>
         </div>
         <div class="rsm-verdict__strip">
           ${buildSemaforoStripHtml(controlSummaries)}
-          <p class="rsm-strip__legend">${esc(semaforoLegend(errorCount, warnCount, okCount))}</p>
+          <p class="rsm-strip__legend">${esc(semaforoLegend(errorCount, warnCount, okCount, uncheckedCount))}</p>
         </div>
         <div class="rsm-verdict__aside rsm-verdict__aside--compact">
           ${kpisHtml(kpis)}
@@ -1531,11 +1551,11 @@ function buildBoard3b(ctx) {
 }
 
 /** "3 controles en rojo bloquean el cierre. Los 2 amarillos se pueden liberar con nota." */
-function verdict3bSubline(errorCount, warnCount, okCount, totalChecked) {
+function verdict3bSubline(errorCount, warnCount, okCount, totalChecked, uncheckedCount = 0) {
   if (totalChecked === 0) {
     return 'Esta corrida sólo incluye controles de generación de reporte (sin cruce de diferencias).';
   }
-  if (errorCount === 0 && warnCount === 0) {
+  if (errorCount === 0 && warnCount === 0 && uncheckedCount === 0) {
     return `Los ${fmtInt(okCount)} controles cerraron sin diferencias arriba de la tolerancia.`;
   }
   const bits = [];
@@ -1544,6 +1564,9 @@ function verdict3bSubline(errorCount, warnCount, okCount, totalChecked) {
   }
   if (warnCount > 0) {
     bits.push(`${errorCount > 0 ? 'Los' : ''} ${fmtInt(warnCount)} ${warnCount === 1 ? 'amarillo se puede' : 'amarillos se pueden'} liberar con nota.`.trim());
+  }
+  if (uncheckedCount > 0) {
+    bits.push(`${fmtInt(uncheckedCount)} ${uncheckedCount === 1 ? 'control sin controlar: no cuenta' : 'controles sin controlar: no cuentan'} como aprobado${uncheckedCount === 1 ? '' : 's'}.`);
   }
   return bits.join(' ');
 }
@@ -1564,11 +1587,12 @@ function buildSemaforoStripHtml(controlSummaries) {
   `;
 }
 
-const TIER_WORD = { error: 'rojo', warn: 'amarillo', ok: 'verde', info: 'sin cruce' };
+const TIER_WORD = { error: 'rojo', unchecked: 'sin controlar', warn: 'amarillo', ok: 'verde', info: 'sin cruce' };
 
-function semaforoLegend(errorCount, warnCount, okCount) {
+function semaforoLegend(errorCount, warnCount, okCount, uncheckedCount = 0) {
   const bits = [];
   if (errorCount > 0) bits.push(`${fmtInt(errorCount)} en rojo`);
+  if (uncheckedCount > 0) bits.push(`${fmtInt(uncheckedCount)} sin controlar`);
   if (warnCount  > 0) bits.push(`${fmtInt(warnCount)} en amarillo`);
   if (okCount    > 0) bits.push(`${fmtInt(okCount)} en verde`);
   return bits.join(' · ');
@@ -1589,7 +1613,7 @@ function computeCrossControl(controlSummaries, mainUnit, thresholdPct) {
   const empty = { touchedByRed: null, withDiff: null, byGroup: null, repeatedUnits: null };
   if (!mainUnit) return empty;
 
-  const sameUnit = controlSummaries.filter(c => c.summary.unit === mainUnit);
+  const sameUnit = controlSummaries.filter(c => c.tier !== 'unchecked' && c.summary.unit === mainUnit);
   // Si algún control de la unidad tiene diferencias pero no publica claves, el
   // conjunto queda incompleto y los dos bloques se omiten: mejor sin KPI que
   // con un KPI que miente por abajo.
@@ -1776,7 +1800,7 @@ function buildCtrlCardHtml(item, index, prevTierByControlId, reduceMotion, opts 
 
   const total = summary.unitsTotal || 0;
   const nDiff = summary.unitsWithDiff || 0;
-  const hasUnits = summary.unitsTotal != null && total > 0;
+  const hasUnits = tier !== 'unchecked' && summary.unitsTotal != null && total > 0;
   const pct = hasUnits ? (nDiff / total) * 100 : null;
 
   // Fila 2 — el criterio y el conteo de ESTE control, con SU unidad: en un run
@@ -1785,6 +1809,9 @@ function buildCtrlCardHtml(item, index, prevTierByControlId, reduceMotion, opts 
   let metaHtml;
   if (tier === 'info') {
     metaHtml = esc(summary.headline || 'Sin cruce de diferencias');
+  } else if (tier === 'unchecked') {
+    // El motivo lo trae el propio control en su titular; lo que no puede faltar es que no cuenta como aprobado.
+    metaHtml = `${esc(summary.headline || 'No se pudo controlar.')} · No cuenta como aprobado.`;
   } else {
     const bits = [];
     bits.push(nDiff > 0
@@ -1802,7 +1829,7 @@ function buildCtrlCardHtml(item, index, prevTierByControlId, reduceMotion, opts 
   }
 
   const names = unitNames(summary.unit);
-  const linkText = tier === 'info' ? 'Ver detalle →'
+  const linkText = tier === 'info' || tier === 'unchecked' ? 'Ver detalle →'
                  : nDiff === 0 ? 'Ver detalle →'
                  : nDiff === 1 ? 'Ver la diferencia →'
                  : `Ver ${names.fem ? 'las' : 'los'} ${fmtInt(nDiff)} →`;
@@ -1901,12 +1928,14 @@ function buildContextLine(controlSummaries) {
   const okCount    = checked.filter(c => c.tier === 'ok').length;
   const warnCount  = checked.filter(c => c.tier === 'warn').length;
   const errorCount = checked.filter(c => c.tier === 'error').length;
+  const uncheckedCount = checked.filter(c => c.tier === 'unchecked').length;
 
-  if (errorCount === 0 && warnCount === 0) {
+  if (errorCount === 0 && warnCount === 0 && uncheckedCount === 0) {
     return `${okCount} de ${checked.length} control${checked.length === 1 ? '' : 'es'} en verde — sin diferencias.`;
   }
   const bits = [];
   if (errorCount > 0) bits.push(`${errorCount} en rojo`);
+  if (uncheckedCount > 0) bits.push(`${uncheckedCount} sin controlar`);
   if (warnCount  > 0) bits.push(`${warnCount} en amarillo`);
   if (okCount    > 0) bits.push(`${okCount} en verde`);
   return `${bits.join(' · ')}.`;

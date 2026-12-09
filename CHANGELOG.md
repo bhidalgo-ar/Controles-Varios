@@ -7,6 +7,19 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(paquete-meta4): «sin controlar» es un estado propio, ni rojo ni aprobado (paso 5 del plan de uso, D-118) — 2026-12-09
+
+- Un control del paquete que no corrió («No corrió: …») o que corrió sin poder comparar a ningún legajo ya no sale en rojo:
+  sale «Sin controlar», en gris rayado, en resultados, en la lista de clientes, en el checklist, en la corrida del
+  asistente y en el Excel de la corrida. El rojo queda para «hay diferencias».
+- El veredicto no dice «Listo para liberar» mientras quede alguno: con diferencias sigue «No liberar» y nombra aparte
+  «N sin controlar»; si sólo quedan sin controlar, la franja va en amarillo y el titular dice «Falta controlar». Un control
+  sin controlar no cuenta como verde, no suma sus legajos a los totales y no dibuja porcentaje ni historia.
+- Lo que el control encontró manda sobre lo que no pudo mirar: legajos marcados o una paga que no balancea siguen en rojo.
+- «Marcar como revisado» no cambia. Las tarjetas siguen en el orden de siempre (con los sin controlar después de los rojos).
+- Nuevo `semaforo.js`: `summary.sinControlar` → tier `'unchecked'`. Test nuevo `tests/sinControlar.test.js` y prueba de
+  pantalla del paso 5. Auditado por un segundo modelo contra el código y en el navegador.
+
 ### feat(paquete-meta4): «legajos con diferencia» cuenta cada legajo una sola vez (paso 4 del plan de uso) — 2026-12-09
 
 - El número de arriba de los resultados sumaba control por control: un legajo marcado en tres controles contaba tres veces.

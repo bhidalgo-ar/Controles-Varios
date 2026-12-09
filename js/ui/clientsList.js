@@ -15,7 +15,7 @@ import { downloadBlob } from '../utils/exportData.js';
 import { tryAutoLoadSeed, getLoadedSeedMeta, inspectSeed, applySeed, tryLoadKnownCompanies, tryLoadKnownConsultants } from '../seed/importSeed.js';
 import { setHeader } from './appHeader.js';
 
-const TIER_DOT = { ok: 'ok', warn: 'warn', error: 'error', neutral: 'neutral', info: 'neutral' };
+const TIER_DOT = { ok: 'ok', warn: 'warn', error: 'error', neutral: 'neutral', info: 'neutral', unchecked: 'unchecked' };
 
 function closeAllRowMenus() {
   document.querySelectorAll('.row-menu__panel').forEach(p => p.setAttribute('hidden', ''));
@@ -381,19 +381,25 @@ async function buildClientRowData(client, period, thresholdPct) {
     miniDots = summaries.map(s => ({ label: s.ctrl.label, tier: s.tier }));
 
     const checked = summaries.filter(s => s.tier !== 'info');
+    // "Sin controlar" (D-118) no cuenta como rojo ni como aprobado: si es lo único que hay, el mes queda así.
     const overallTier = checked.some(s => s.tier === 'error') ? 'error'
       : checked.some(s => s.tier === 'warn') ? 'warn'
+      : checked.some(s => s.tier === 'unchecked') ? 'unchecked'
       : checked.length > 0 ? 'ok' : 'neutral';
     const totalDiffUnits = checked.reduce((sum, s) => sum + s.unitsWithDiff, 0);
+    const nSinControlar = checked.filter(s => s.tier === 'unchecked').length;
+    const sufijoSinControlar = nSinControlar > 0 ? ` · ${nSinControlar} sin controlar` : '';
 
     if (overallTier === 'ok') {
       status = { tier: 'ok', label: statusRun.isDefinitive ? 'Definitivo · sin difs' : 'Sin diferencias · borrador' };
     } else if (overallTier === 'error') {
-      status = { tier: 'error', label: `${totalDiffUnits} dif${totalDiffUnits === 1 ? '' : 's'} · revisar` };
+      status = { tier: 'error', label: `${totalDiffUnits} dif${totalDiffUnits === 1 ? '' : 's'} · revisar${sufijoSinControlar}` };
+    } else if (overallTier === 'unchecked') {
+      status = { tier: 'unchecked', label: nSinControlar === 1 ? '1 control sin controlar' : `${nSinControlar} controles sin controlar` };
     } else if (overallTier === 'warn') {
       status = { tier: 'warn', label: totalDiffUnits === 0
-        ? 'sin comparar · en revisión'   // amarillo sin difs: no se comparó nada (D-107)
-        : `${totalDiffUnits} dif${totalDiffUnits === 1 ? '' : 's'} · en revisión` };
+        ? `sin comparar · en revisión${sufijoSinControlar}`   // amarillo sin difs: no se comparó nada (D-107)
+        : `${totalDiffUnits} dif${totalDiffUnits === 1 ? '' : 's'} · en revisión${sufijoSinControlar}` };
     } else {
       status = { tier: 'neutral', label: statusRun.isDefinitive ? 'Definitivo' : 'Borrador' };
     }

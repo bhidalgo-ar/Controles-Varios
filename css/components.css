@@ -281,6 +281,7 @@
 .control-card--tier-ok    { border-left-color: var(--ok); }
 .control-card--tier-warn  { border-left-color: var(--warn); }
 .control-card--tier-error { border-left-color: var(--error); }
+.control-card--tier-unchecked { border-left-color: var(--neutral); border-left-style: dashed; }
 .control-card--tier-info  { border-left-color: var(--neutral); }
 
 .control-card > .control-card__summary {
@@ -1071,6 +1072,12 @@
 .status-dot--warn    { background: var(--warn); }
 .status-dot--error   { background: var(--error); }
 .status-dot--neutral { background: var(--neutral); }
+/* "Sin controlar" (D-118): gris rayado. Ni rojo ni verde: el control no midió nada. El rayado y el borde
+   lo distinguen del gris liso de "sin cruce" aun sin ver el color. */
+.status-dot--unchecked {
+  background: repeating-linear-gradient(45deg, var(--neutral) 0 2px, transparent 2px 4px);
+  box-shadow: inset 0 0 0 1.5px var(--neutral);
+}
 .status-dot--sm { width: 10px; height: 10px; }
 .status-dot--xs { width: 8px; height: 8px; }
 
@@ -1398,6 +1405,7 @@ table.rb-grid.rb-grid--stick2 thead tr:first-child > [colspan]:not([colspan="1"]
 .home-table__status--warn    { color: var(--warn-tx); }
 .home-table__status--error   { color: var(--error-tx); }
 .home-table__status--neutral { color: var(--neutral-tx); }
+.home-table__status--unchecked { color: var(--neutral-tx); }
 .home-mini-dots { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
 .home-table__last-run { font-size: 12px; color: var(--t2); }
 .home-table__actions { display: flex; gap: var(--sp-2); justify-content: flex-end; }
@@ -1724,6 +1732,9 @@ table.rb-grid.rb-grid--stick2 thead tr:first-child > [colspan]:not([colspan="1"]
 .run-card__badge--ok    { background: var(--ok-bg);    color: var(--ok-tx);    border: 1px solid var(--ok-bd); }
 .run-card__badge--warn  { background: var(--warn-bg);  color: var(--warn-tx);  border: 1px solid var(--warn-bd); }
 .run-card__badge--error { background: var(--error-bg); color: var(--error-tx); border: 1px solid var(--error-bd); }
+.run-card__badge--neutral { background: var(--neutral-bg); color: var(--neutral-tx); border: 1px solid var(--neutral-bd); }
+.run-card--unchecked { border-color: var(--neutral-bd); border-style: dashed; }
+.run-card--unchecked .run-card__mark { background: var(--neutral-bg); color: var(--neutral-tx); border: 1px solid var(--neutral-bd); }
 
 .run-side__line { margin: 0 0 3px; font-size: 12.5px; color: var(--t2); font-variant-numeric: tabular-nums; }
 .run-side__line--muted { color: var(--t3); }

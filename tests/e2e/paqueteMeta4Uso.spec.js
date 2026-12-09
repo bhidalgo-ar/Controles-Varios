@@ -118,3 +118,48 @@ test.describe('Paso 4 · «legajos con diferencia» cuenta cada legajo una vez',
     expect(errores).toEqual([]);
   });
 });
+
+test.describe('Paso 5 · «sin controlar» no es rojo ni aprobado, en las pantallas que pintan el semáforo', () => {
+  test('un control que corrió sin poder comparar a nadie sale «sin controlar» en resultados, lista de clientes y checklist', async ({ page }) => {
+    const errores = [];
+    page.on('pageerror', e => errores.push(String(e)));
+    await crearCliente(page, 'Banfield Sin Controlar', 'BANFIELD');
+    await abrirPaquete(page, 'Banfield Sin Controlar');
+    await soltarPaquete(page);
+    await page.locator('.js-run').click();
+    await expect(page).toHaveURL(/#\/control-results\/\d+/);
+
+    // Resultados: el titular separa lo que tiene diferencias de lo que no se controló.
+    const veredicto = page.locator('.rsm-verdict').first();
+    await expect(veredicto).toContainText('No liberar');
+    await expect(veredicto).toContainText('sin controlar');
+    await expect(veredicto).not.toContainText('Listo para liberar');
+    await expect(page.locator('.rsm-strip__block--unchecked')).toHaveCount(1);
+    // El sin controlar no suma al rojo: los bloques rojos son los controles con diferencias.
+    const rojos = await page.locator('.rsm-strip__block--error').count();
+    const tarjetasConDif = await page.locator('.results-ctrl-card--error').count();
+    expect(rojos).toBe(tarjetasConDif);
+    const tarjeta = page.locator('.results-ctrl-card--unchecked');
+    await expect(tarjeta).toHaveCount(1);
+    await expect(tarjeta).toContainText('Contribuciones');
+    await expect(tarjeta).toContainText('No cuenta como aprobado');
+    // «Marcar como revisado» queda como estaba: no se bloquea.
+    await expect(page.locator('[data-hero-definitive]')).toBeEnabled();
+
+    // Lista de clientes: el punto del control tiene su propio dibujo.
+    await page.goto('/');
+    // La lista muestra el mes de hoy: se va al del paquete (noviembre de 2026).
+    for (let i = 0; i < 24 && !/noviembre 2026/i.test(await page.locator('#js-month-label').innerText()); i++) {
+      await page.locator('#js-month-prev').click();
+    }
+    const fila = page.locator('.home-table__row', { hasText: 'Banfield Sin Controlar' });
+    await expect(fila.locator('.status-dot--unchecked')).toHaveCount(1);
+
+    // Checklist del cliente: la celda del control dice «sin controlar», no rojo.
+    const clienteId = await fila.getAttribute('data-client-id');
+    await page.goto(`/#/checklist/${clienteId}`);
+    await page.locator('#js-include-drafts').check();
+    await expect(page.locator('td[title^="Sin controlar"]').first()).toBeVisible();
+    expect(errores).toEqual([]);
+  });
+});
