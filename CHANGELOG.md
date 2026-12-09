@@ -7,6 +7,15 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(paquete-meta4): el total de aportes del 02 (jubilación, Ley 19.032, obra social) se elige por cliente — 2026-12-09
+
+Detalle en la spec del importador §15.13 y en D-116.
+- **Aportes con tope (02):** tres parámetros por cliente, `concepto_total_jub`, `concepto_total_ley` y `concepto_total_os`,
+  reemplazan al 6005, 6018 y 6041 cuando la base graba el total del mes + SAC en otros conceptos (AYSA: 6015, 6017 y
+  6040). Antes el 02 de AYSA salía "no corre" por no encontrar esos conceptos. Vacíos, todo igual que antes.
+- **Pruebas:** AYSA, Campari y TPA 11-2026 y los otros seis paquetes, app contra script, 13 controles: mismos legajos con
+  hallazgo salvo un caso explicado (§15.13).
+
 ### fix(paquete-meta4): la planilla de novedades (10) dice "no aplica" cuando la planilla del mes no trae novedades de las empresas de la corrida — 2026-12-08
 
 Respuesta de Guille del 08/12. Detalle en la spec del importador §15.12 y en D-115 (cita a D-114).

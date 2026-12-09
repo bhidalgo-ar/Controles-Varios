@@ -476,11 +476,21 @@ export function armarPaquete(tablas, { legajoKeyMode, empresas = [], parametros 
 
     /** Columna del acumulado de un concepto ancla, o null si la base no la tiene. */
     col(ancla) {
-      for (const id of META4_ANCLAS[ancla].ids) {
+      for (const id of paquete.idsAncla(ancla)) {
         const col = colDeConcepto(id);
         if (col) return col;
       }
       return null;
+    },
+
+    /**
+     * Números de concepto de un ancla. Los totales de aportes del 02 (jub, ley, os)
+     * se pueden reemplazar por cliente con los parámetros concepto_total_*: hay bases
+     * (AYSA: 6015, 6017 y 6040) donde el total mes + SAC no es el 6005, 6018 y 6041.
+     */
+    idsAncla(ancla) {
+      const otro = ['jub', 'ley', 'os'].includes(ancla) ? resueltos.valores[`concepto_total_${ancla}`] : null;
+      return otro ? [String(otro)] : META4_ANCLAS[ancla].ids;
     },
 
     /** Columna del acumulado de cualquier número de concepto, o null. */
@@ -488,7 +498,7 @@ export function armarPaquete(tablas, { legajoKeyMode, empresas = [], parametros 
 
     /** Por qué no se encontró la columna de un ancla, en castellano. */
     faltaAncla(ancla) {
-      const { ids, label } = META4_ANCLAS[ancla];
+      const ids = paquete.idsAncla(ancla), { label } = META4_ANCLAS[ancla];
       return paquete.faltaConcepto(ids.join('/'), label, ids.map(id => conceptos.get(id)).find(Boolean));
     },
     faltaConcepto(id, label, c = conceptos.get(idNum(id))) {
@@ -1405,9 +1415,9 @@ function runM4pAportesCalculo(_primaryRows, _tabRows, mapping) {
         const vOs = p.suma(leg, period, [colsAp.os]), vLey = p.suma(leg, period, [colsAp.ley]);
         if (vOs && vLey) { sOs += vOs; sLey += vLey; sAns += p.suma(leg, period, cols); }
       }
-      const yaIncluye = p.hayFormulas && [...p.referencias(META4_ANCLAS.os.ids[0])].some(r => cands.has(r));
+      const yaIncluye = p.hayFormulas && [...p.referencias(p.idsAncla('os')[0])].some(r => cands.has(r));
       if (!centavos(sAns)) notaAnssal = `automático: el ANSSAL (${cols.join('+')}) está en cero en el mes`;
-      else if (yaIncluye) notaAnssal = `automático: el total de obra social (concepto ${META4_ANCLAS.os.ids[0]}) ya incluye el ANSSAL en su fórmula`;
+      else if (yaIncluye) notaAnssal = `automático: el total de obra social (concepto ${p.idsAncla('os')[0]}) ya incluye el ANSSAL en su fórmula`;
       else if (Math.abs(sOs + sAns - sLey) < Math.abs(sOs - sLey)) {
         colsAnssalAuto = cols;
         notaAnssal = `automático: la base guarda la obra social en dos columnas (2,55 % + 0,45 %): se suma el ANSSAL ${cols.join('+')} (detectado solo: sumado queda igual que la ley 19.032)`

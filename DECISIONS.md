@@ -4559,3 +4559,23 @@ criterio de D-112, no una razón dada por Guille para esta decisión.
 
 **Alternativas descartadas:**
 - Dejarlo en rojo (D-112 punto 3 aplicado a un mes sin novedades): era la otra opción que se le planteó a Guille.
+
+## D-116 — Paquete Meta4: el concepto del total de aportes del 02 es un parámetro por cliente
+
+**Fecha:** 2026-12-09. **Decidió:** Guille pidió buscar él mismo "qué conceptos de total del mes y de SAC usa AYSA" y
+dejarlo pendiente si no aparecían; aparecieron en el paquete. Detalle en §15.13.
+
+**Contexto:** el 02 lee la columna de 6005, 6018 y 6041 (semilla, D-035/D-039). AYSA graba esos totales en 6015, 6017 y
+6040, así que el control no corría en ninguna de las dos vías (app y script).
+
+**Decisión:**
+1. Tres parámetros de la capa del cliente (`concepto_total_jub`, `concepto_total_ley`, `concepto_total_os`), vacíos por
+   defecto. Es lo que el criterio de Guille del 04/12 pide para lo que se aparta de lo habitual: parámetro por cliente,
+   editable en pantalla, marcado como específico.
+2. Valen para el 02 (columna, necesidades y detección automática del ANSSAL). El 03 no los lee.
+
+PENDIENTE: falta el porqué de elegir parámetro y no cambiar la semilla; la semilla sigue siendo el 6005, 6018 y 6041 por
+las bases vistas. El script no tiene este parámetro todavía.
+
+**Alternativas descartadas:**
+- Cambiar la semilla a 6015/6017/6040: rompe a Campari y a las demás bases.
