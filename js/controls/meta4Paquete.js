@@ -1389,6 +1389,9 @@ function runM4pAportesCalculo(_primaryRows, _tabRows, mapping) {
   const colsRem = p.colsDeTotales(t04);
   if (!colsRem.length) return noCorrio(period, ['no hay un total de "haberes con aporte" con concepto y columna en el acumulado']);
   const colsAp = { jub: p.colsAncla('jub'), ley: p.colsAncla('ley'), os: p.colsAncla('os') };
+  // Los conceptos del total que cargó el cliente se declaran en el resultado, como todo parámetro (D-110): son de
+  // la capa del cliente, porque la columna se resuelve una vez por corrida y no por legajo.
+  for (const k of ['jub', 'ley', 'os']) p.usarParam(`concepto_total_${k}`, parametrosCliente);
   const colsSac = { jub: p.col('jub_sac'), ley: p.col('ley_sac'), os: p.col('os_sac') };
   const colSacPag = p.col('sac');
   const colSacImpo = p.col('sac_impo');
@@ -2816,6 +2819,17 @@ function renderM4p(results, container) {
     return;
   }
   if (results.filas.length === 0) {
+    // Sin filas pero con algo fuera de la cuenta de legajos, o sin nada comparable: la tarjeta no sale verde
+    // (summarizeM4p) y este panel tampoco puede decir "nada para revisar".
+    const fuera = results.fueraDeLegajo || [];
+    if (results.sinComparables || fuera.length) {
+      renderVerdict(container, {
+        tone: results.sinComparables ? 'error' : 'warn',
+        title: `${TITULOS[results.controlId]}: ${results.sinComparables ? 'no se pudo comparar nada' : 'ningún legajo marcado, pero quedó algo para mirar'}`,
+        body: esc(fuera.length ? `Fuera de la cuenta de legajos: ${fuera.join('; ')}.` : 'No hubo ningún legajo para comparar: el control no dice nada sobre el mes.'),
+      });
+      return;
+    }
     renderVerdict(container, { tone: 'ok', title: `${TITULOS[results.controlId]}: nada para revisar`, body: 'Ningún legajo quedó marcado.' });
     return;
   }

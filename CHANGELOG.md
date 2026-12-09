@@ -7,6 +7,22 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(paquete-meta4): revisión del ciclo del 08 y 09/12 — "no aplica" de las planillas, parámetros del 02 a la vista y obra social de AYSA — 2026-12-09
+
+Detalle en la spec del importador §15.16 y en D-116 (corrección).
+- **Planilla de novedades (10) y de ausencias (12):** ya no dicen "no aplica" cuando el control no contó nada pero
+  quedaron filas con novedades debajo del total sin leer (cliente con "no se leen" cargado). Ese caso sale rojo y dice
+  cuántas filas no leyó; vale para cualquier fila sin leer, también si es de otra empresa de la base.
+- **Panel de detalle de los controles del paquete:** sin legajos marcados pero con algo fuera de la cuenta de legajos, o
+  sin nada comparable, ya no dice "nada para revisar" en verde; dice qué quedó para mirar, igual que la tarjeta.
+- **Aportes con tope (02):** los conceptos del total que cargó el cliente (`concepto_total_*`) salen en el resultado
+  como "Específico del cliente", igual que el resto de los parámetros (D-110).
+- **AYSA:** la obra social del 02 es 6040 + 6034 + 6044. Con 6040 + 6034 faltaba el ANSSAL sobre el SAC y el control
+  marcaba a todos los legajos en junio y diciembre (probado con los meses de SAC del paquete real). Cambia el texto de
+  ayuda del parámetro; el cálculo no se tocó.
+- **Docs:** la tanda del 09/12 fue de 13 controles (01 a 07, 09, 11, 16 a 18 y 22); la spec nombraba además el 08 y el
+  12 base. ESTADO al día con el PR 245 y con lo que ya se comparó.
+
 ### feat(paquete-meta4): el total de aportes del 02 por cliente es una suma de conceptos — 2026-12-09
 
 Detalle en D-116 (actualización) y en la spec del importador §15.15.

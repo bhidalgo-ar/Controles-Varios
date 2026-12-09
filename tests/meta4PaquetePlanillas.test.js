@@ -390,6 +390,30 @@ const ANCHO = (filas) => ({ 'Novedades Quincena': {
     de(rNo, 5).length === 0 && rNo.notas.some(n => /1 fila con novedades debajo del total de la planilla que NO se leyeron.*\(filas 8\)/.test(n)) && rNo.fueraDeLegajo.some(t => /debajo del total/.test(t))
     && rNo.parametrosCliente.some(x => x.nombre === 'planilla_leer_debajo_del_total' && x.valor === false && x.origen === 'cliente'), rNo.fueraDeLegajo);
 
+  // Todas las novedades de la planilla quedaron debajo del total y el cliente tiene cargado que no se leen: el control
+  // no leyó nada, pero la planilla sí trae novedades. No puede decir "no aplica": sale rojo y dice qué quedó sin leer.
+  const soloDebajo = libro('Novedades Efectivos.xlsx', { NOVIEMBRE: {
+    ...tabla('A', 1, [[null, null, null, 1500, null, null, null, 4400, 311]]),
+    ...tabla('A', 2, [['CID', 'Leg.', 'CC', 'Bono', 'ID', 'Nombre', 'Vendor', 'Enfermedad', 'Asistencia perfecta']]),
+    ...tabla('A', 3, [
+      [901, 1, 'V01', null, 'x1', 'SILVA SANTIAGO', 'p1', null, 'NO'],
+      [null, null, null, 160, null, null, null, 3, null],              // total sin rótulo
+      [902, 2, 'V03', 70, 'x2', 'LUCCHETTI CRISTIAN', 'p2', 3, 'NO'],  // debajo del total
+      [903, 3, 'V03', 90, 'x3', 'ERVITI WALTER', 'p3', null, 'NO'],    // debajo del total
+    ]),
+  } });
+  const pSolo = paquete({ val_incidencia: [], fases_alta: [fase(1), fase(2), fase(3)] });
+  const noLeer = { clientCode: 'CAMPARI', params: { planilla_leer_debajo_del_total: false } };
+  const r10Debajo = calcularPlanilla10(pSolo, P, noLeer, [soloDebajo]);
+  assert('10 con todas las novedades debajo del total y sin leerlas: no dice "no aplica", sale rojo y avisa lo que no leyó',
+    !r10Debajo.sinDato && r10Debajo.sinComparables === true && r10Debajo.conteos.novedades === 0 && r10Debajo.fueraDeLegajo.some(t => /2 filas con novedades debajo del total/.test(t)),
+    [r10Debajo.sinDato, r10Debajo.sinComparables, r10Debajo.fueraDeLegajo]);
+  const r12Debajo = calcularPlanilla12(pSolo, P, noLeer, [soloDebajo]);
+  assert('12 de planilla con todo debajo del total y sin leerlo: tampoco dice "no aplica"',
+    !r12Debajo.sinDato && r12Debajo.sinComparables === true && r12Debajo.fueraDeLegajo.some(t => /debajo del total/.test(t)), [r12Debajo.sinDato, r12Debajo.sinComparables, r12Debajo.fueraDeLegajo]);
+  const r10Lee = calcularPlanilla10(pSolo, P, { clientCode: 'CAMPARI' }, [soloDebajo]);
+  assert('…y leyéndolas (criterio general) las compara: 2 novedades no cargadas', !r10Lee.sinDato && r10Lee.conteos.novedades === 2 && de(r10Lee, 2, 1500).length === 1 && de(r10Lee, 3, 1500).length === 1, r10Lee.conteos);
+
   const conTexto = libro('Novedades Efectivos.xlsx', { NOVIEMBRE: mes({ I5: 'QUIZAS' }) });
   const rT = calcularPlanilla10(p, P, { clientCode: 'CAMPARI' }, [conTexto]);
   assert('SI/NO/X: un texto que el formato no contempla sale como aviso', rT.filas.some(f => f.aviso && /hoja "NOVIEMBRE", columna I: 1 celda que no se pudo leer.*filas 5/.test(f.obs)));

@@ -268,6 +268,11 @@ const faseAlta = (l, alta = '2020-01-01', baja = '') => ({ ID_EMPLEADO: l, FEC_A
   const sumado = porLegajo(correr(runM4pAportes, partido, { parametros: prmSuma }));
   assert('aportes: con un solo concepto, el aporte que está en otro concepto falta', soloMes['1']?.alerta && cerca(soloMes['1'].real.jub, 100), soloMes['1']);
   assert('aportes: con la lista, los conceptos se suman', sumado['1'] && !sumado['1'].alerta && cerca(sumado['1'].real.jub, 110), sumado['1']);
+  const declarados = correr(runM4pAportes, partido, { parametros: prmSuma }).parametrosCliente;
+  assert('aportes: los conceptos del total que cargó el cliente salen declarados en el resultado, con su valor',
+    ['jub', 'ley', 'os'].every(k => declarados.some(x => x.nombre === `concepto_total_${k}` && x.origen === 'cliente'))
+    && declarados.find(x => x.nombre === 'concepto_total_jub').valor.join() === '6015,6002', declarados);
+  assert('aportes: sin esos parámetros, el resultado no declara ninguno', !correr(runM4pAportes, tablas).parametrosCliente.some(x => x.nombre.startsWith('concepto_total_')));
   const faltaUno = correr(runM4pAportes, otrosNum, { parametros: prmSuma });
   assert('aportes: si un concepto de la lista no está, no corre y lo nombra', !faltaUno.filas?.length && JSON.stringify(faltaUno).includes('6002'), faltaUno);
   assert('parámetro concepto_total_jub: acepta una lista de conceptos', parametroValido('concepto_total_jub', [6015, 6002]) && !parametroValido('concepto_total_jub', 6015));
