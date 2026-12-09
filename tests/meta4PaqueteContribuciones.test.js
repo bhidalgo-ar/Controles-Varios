@@ -91,7 +91,8 @@ const historia = (col, legs, id, ini = '2020-01-01', fin = '') => legs.map(l => 
  */
 function escenario({ legs = ['1', '2', '3', '4', '5'], formulas = FORMULAS } = {}) {
   const acum = new Map();
-  const poner = (leg, pago, cols) => { for (const [c, v] of Object.entries(cols)) { if (v === null) acum.delete(`${leg}|${pago}|${c}`); else acum.set(`${leg}|${pago}|${c}`, v); } };
+  // `imput` (opcional, 'AAAA-MM-DD'): la fecha de imputación de la paga, si no es la del mes de pago (un retroactivo).
+  const poner = (leg, pago, cols, imput = '') => { for (const [c, v] of Object.entries(cols)) { const k = `${leg}|${pago}|${c}|${imput}`; if (v === null) acum.delete(k); else acum.set(k, v); } };
   for (const l of legs) {
     for (const [pago, fija] of [[OCT, 1971], [NOV, 2010]]) {
       poner(l, pago, { IMP_NETO: 80000, IMP_REMUN: 100000, IMP_REM_CONTRIB: 100000, IMP_NOREM: 10000, PCT_JUB: 16, IMP_ART_FIJA: fija, IMP_SCVO: 500, IMP_ART_VAR: 2189 });
@@ -112,8 +113,8 @@ function escenario({ legs = ['1', '2', '3', '4', '5'], formulas = FORMULAS } = {
   const tablas = () => ({
     ...t,
     acumulado_largo: [...acum].map(([k, v]) => {
-      const [legajo, pago, columna] = k.split('|');
-      return { legajo, fec_pago: `${pago} 00:00:00`, fec_imputacion: `${pago.slice(0, 7)}-01 00:00:00`, columna, valor: String(v) };
+      const [legajo, pago, columna, imput] = k.split('|');
+      return { legajo, fec_pago: `${pago} 00:00:00`, fec_imputacion: `${imput || `${pago.slice(0, 7)}-01`} 00:00:00`, columna, valor: String(v) };
     }),
   });
   return { t, poner, tablas, legs };
@@ -297,6 +298,23 @@ const alertados = (r) => [...new Set(r.filas.filter(f => f.alerta && f.legajo !=
     parte(r, 'art_variable').estado === 'con_menos' && r.notas.some(n => /la base es SUPUESTA .* multiplicado por 100\); 5 pagas, 4 iguales/.test(n)), r.notas);
   assert('diferencia explicada: el legajo liquidado con 2.189 sale para revisar, con la pista de que cierra si a la base se le suma la suma no remunerativa',
     fila?.alerta === true && fila.sugerencia === 'explicado' && fila.diferencia === 199 && /se cierra si a la base se le suma Suma no remunerativa \(4414\)/.test(fila.obs) && alertados(r) === '5', fila);
+  {
+    // PGI: el retroactivo de octubre se paga el mismo día que noviembre, con otra imputación y sin ART propia; Meta4
+    // calcula la ART de noviembre sobre las dos bases. 1,99 % de (100.000 + 20.000) = 2.388.
+    const e2 = escenario({ formulas: {} });
+    delete e2.t.formulas_vigentes;
+    e2.t.conceptos.find(c => c.ID_CONCEPTO === '6093').NOMBRE_LARGO = 'ART variable';
+    for (const l of e2.legs) for (const pago of [OCT, NOV]) e2.poner(l, pago, { IMP_ART_VAR: 1990 });
+    e2.poner('2', NOV, { IMP_ART_VAR: 2388 });
+    e2.poner('2', NOV, { IMP_REM_CONTRIB: 20000, IMP_REMUN: 20000 }, '2026-10-01');
+    const r2 = correr(e2);
+    assert('ART variable con base supuesta: el retroactivo pagado el mismo día con otra imputación suma a la base y no se marca',
+      !delLegajo(r2, '2').some(f => f.alerta && f.concepto === 'ART variable') && r2.notas.some(n => /1 paga cierra sumando a la base la de otra imputación pagada el mismo día/.test(n)),
+      [delLegajo(r2, '2'), r2.notas.filter(n => /ART variable/.test(n))]);
+    e2.poner('3', NOV, { IMP_ART_VAR: 2500 });
+    e2.poner('3', NOV, { IMP_REM_CONTRIB: 20000 }, '2026-10-01');
+    assert('…y si tampoco cierra con el retroactivo, sale', delLegajo(correr(e2), '3').some(f => f.alerta && f.concepto === 'ART variable'));
+  }
   e.poner('5', NOV, { IMP_ART_VAR: 2500 });
   const r2 = correr(e);
   assert('…y si ningún concepto de la paga la cierra, sale sin sugerencia', delLegajo(r2, '5').find(f => f.concepto === 'ART variable')?.sugerencia === null);
@@ -370,6 +388,34 @@ const alertados = (r) => [...new Set(r.filas.filter(f => f.alerta && f.legajo !=
 }
 
 // ── Sindical por convenio ──────────────────────────────────────────────────
+
+{
+  // TIM, INACAP: la fórmula liquida "valor menos lo ya pagado" (acaba(valor - acum)). El precio de octubre se cargó en
+  // noviembre: la paga del 20/11 con imputación octubre liquida sólo la diferencia (6.043,37 - 5.919,51 = 123,86).
+  // Antes se comparaba cada paga contra el precio a la fecha de pago y salía una diferencia falsa.
+  const e = escenario({ formulas: { ...FORMULAS, 6155: 'acum = HAB_C_AP_MES_AJUSTE.CONT_CTO6155\nvalor = #6154\nacaba(valor - acum)' } });
+  e.t.conceptos.push({ ID_CONCEPTO: '6154', NOMBRE_LARGO: 'Precio base INACAP', N_ACUMULADO: '' },
+    { ID_CONCEPTO: '6155', NOMBRE_LARGO: 'Contribución INACAP', N_ACUMULADO: 'IMP_INACAP' });
+  e.t.rl_columnas.push({ tabla: 'RL', columna: 'IMP_INACAP' });
+  e.t.val_convenio = [
+    conv('0005', '6154', 'Precio base INACAP', '2026-09-01', '2026-09-30', '5919.51'),
+    conv('0005', '6154', 'Precio base INACAP', '2026-10-01', '2026-10-31', '6043.37'),
+    conv('0005', '6154', 'Precio base INACAP', '2026-11-01', '', '6167.24'),
+  ];
+  e.t.hist_convenios = historia('ID_CONVENIO', e.legs, '0005');
+  e.poner('1', OCT, { IMP_INACAP: 5919.51 });                       // octubre se pagó con el precio de septiembre
+  e.poner('1', '2026-11-20', { IMP_INACAP: 123.86 }, '2026-10-01');   // ajuste de octubre
+  e.poner('1', NOV, { IMP_INACAP: 6167.24 });
+  const r = correr(e);
+  const fil = delLegajo(r, '1').filter(f => /INACAP/.test(f.concepto) && f.alerta);
+  assert('fijo "valor menos lo ya pagado": el ajuste retroactivo se compara sumado con lo pagado de su mes contra el precio de ese mes; nada para revisar',
+    fil.length === 0 && r.notas.some(n => /Contribución INACAP \(6155\): 2 pagas .*2 iguales.*valor menos lo ya pagado.*1 paga de un mes anterior/.test(n)),
+    [fil, r.notas.filter(n => /INACAP/.test(n))]);
+  e.poner('1', '2026-11-20', { IMP_INACAP: 500 }, '2026-10-01');
+  const f2 = delLegajo(correr(e), '1').find(f => /INACAP/.test(f.concepto) && f.alerta);
+  assert('…y si lo pagado del mes no llega al precio de ese mes, sale con la cuenta', f2 && /con lo ya pagado imputado a 2026-10 suma 6\.419,51/.test(f2.obs), f2);
+}
+
 
 {
   const e = conSindical(escenario());

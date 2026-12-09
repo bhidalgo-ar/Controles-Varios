@@ -7,6 +7,15 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(paquete-meta4): Contribuciones entiende los retroactivos pagados con el mes (ART e INACAP) — 2026-12-09
+
+Detalle en la spec del importador §15.19. Dos falsos positivos de la tanda 5:
+- ART variable: la base de un retroactivo pagado el mismo día, con otra imputación y sin ART propia, se suma a la base de
+  la paga que liquida la ART (PGI noviembre).
+- Valor fijo con fórmula "valor menos lo ya pagado" (INACAP de TIM): se compara lo pagado con la imputación de la paga
+  contra el valor vigente en el mes imputado, no cada paga contra el valor a la fecha de pago (65 legajos de TIM
+  noviembre).
+
 ### fix(paquete-meta4): Variación de netos no marca al legajo que sube sólo por el SAC, un retroactivo o un no habitual — 2026-12-09
 
 Decisión de Guille (D-119, spec del importador §15.18). Manda la variación sin retroactivos, anticipos cubiertos ni no
