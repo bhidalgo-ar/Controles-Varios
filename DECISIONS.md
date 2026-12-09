@@ -4580,6 +4580,12 @@ las bases vistas. El script no tiene este parámetro todavía.
 **Alternativas descartadas:**
 - Cambiar la semilla a 6015/6017/6040: rompe a Campari y a las demás bases.
 
+**Actualización 2026-12-09 (Guille):** los totales de AYSA (6015, 6017, 6040) no traen el aporte del SAC, que está en
+6002, 6012 y 6034. Guille eligió que el parámetro sea una **lista de conceptos que se suman** (y no que el 02 de AYSA
+compare sólo el mes): `concepto_total_jub` = 6015 + 6002, `concepto_total_ley` = 6017 + 6012, `concepto_total_os` =
+6040 + 6034. Por qué: en junio y diciembre el esperado lleva el SAC; con el total del mes solo, el 02 daría diferencias
+falsas. Si a un concepto de la lista le falta la columna, el 02 no corre y lo nombra.
+
 ## D-117 — Paquete Meta4: la baja del mes sin liquidación final no es un "pase a otra empresa" en la Dotación
 
 **Fecha:** 2026-12-09. **Decidió:** el criterio lo tomé yo al ver la prueba con datos reales; falta que Guille lo confirme.

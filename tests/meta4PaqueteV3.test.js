@@ -250,12 +250,27 @@ const faseAlta = (l, alta = '2020-01-01', baja = '') => ({ ID_EMPLEADO: l, FEC_A
   const otrosNum = { ...tablas, conceptos: tablas.conceptos.map(c => ({ '6005': '6015', '6018': '6017', '6041': '6040' }[c.ID_CONCEPTO] ? { ...c, ID_CONCEPTO: { '6005': '6015', '6018': '6017', '6041': '6040' }[c.ID_CONCEPTO] } : c)) };
   const sinParam = correr(runM4pAportes, otrosNum);
   assert('aportes: con otros números de total y sin parámetro, no corre y dice qué concepto falta', !sinParam.filas?.length && JSON.stringify(sinParam).includes('6005'), sinParam);
-  const conParam = correr(runM4pAportes, otrosNum, { parametros: { cliente: { concepto_total_jub: 6015, concepto_total_ley: 6017, concepto_total_os: 6040 }, motivos: {} } });
+  const conParam = correr(runM4pAportes, otrosNum, { parametros: { cliente: { concepto_total_jub: [6015], concepto_total_ley: [6017], concepto_total_os: [6040] }, motivos: {} } });
   assert('aportes: con concepto_total_* da lo mismo que con los números de siempre', conParam.conteos.evaluados === 9 && conParam.conteos.alertas === 3 && cerca(porLegajo(conParam)['2'].esp.jub, 220), conParam.conteos);
-  const prm = { cliente: { concepto_total_jub: 6015, concepto_total_ley: 6017, concepto_total_os: 6040 }, motivos: {} };
+  const prm = { cliente: { concepto_total_jub: [6015], concepto_total_ley: [6017], concepto_total_os: [6040] }, motivos: {} };
   const evSin = evaluarNecesidades('m4p_aportes', { tablas: otrosNum }, armarPaquete(otrosNum, {}), '2026-11');
   const evParam = evaluarNecesidades('m4p_aportes', { tablas: otrosNum }, armarPaquete(otrosNum, { parametros: prm }), '2026-11');
   assert('aportes: la evaluación de necesidades también usa el parámetro', JSON.stringify(evSin.motivos).includes('6005') && !JSON.stringify(evParam.motivos).includes('6005'), [evSin.motivos, evParam.motivos]);
+
+  // AYSA no graba el aporte del SAC en el total del mes: el parámetro es una lista que se suma (Guille, 09/12).
+  const partido = { ...otrosNum,
+    conceptos: [...otrosNum.conceptos, { ID_CONCEPTO: '6002', NOMBRE_LARGO: 'JUBILACION SAC', N_ACUMULADO: 'AP_JUB2' }],
+    acumulado_largo: otrosNum.acumulado_largo.map(f => (f.legajo === '1' && f.columna === 'AP_JUB' ? { ...f, valor: '100' } : f))
+      .concat([ap('1', 'AP_JUB2', 10)]) };
+  const prmUno = { cliente: { concepto_total_jub: [6015], concepto_total_ley: [6017], concepto_total_os: [6040] }, motivos: {} };
+  const prmSuma = { cliente: { concepto_total_jub: [6015, 6002], concepto_total_ley: [6017], concepto_total_os: [6040] }, motivos: {} };
+  const soloMes = porLegajo(correr(runM4pAportes, partido, { parametros: prmUno }));
+  const sumado = porLegajo(correr(runM4pAportes, partido, { parametros: prmSuma }));
+  assert('aportes: con un solo concepto, el aporte que está en otro concepto falta', soloMes['1']?.alerta && cerca(soloMes['1'].real.jub, 100), soloMes['1']);
+  assert('aportes: con la lista, los conceptos se suman', sumado['1'] && !sumado['1'].alerta && cerca(sumado['1'].real.jub, 110), sumado['1']);
+  const faltaUno = correr(runM4pAportes, otrosNum, { parametros: prmSuma });
+  assert('aportes: si un concepto de la lista no está, no corre y lo nombra', !faltaUno.filas?.length && JSON.stringify(faltaUno).includes('6002'), faltaUno);
+  assert('parámetro concepto_total_jub: acepta una lista de conceptos', parametroValido('concepto_total_jub', [6015, 6002]) && !parametroValido('concepto_total_jub', 6015));
 
   const prop = correr(runM4pAportes, tablas, { parametros: { cliente: { tope_proporcional_ingreso_baja: true }, motivos: { tope_proporcional_ingreso_baja: 'el cliente lo proporciona' } } });
   const f7 = prop.filas.find(x => x.legajo === '7');

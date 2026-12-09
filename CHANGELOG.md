@@ -7,6 +7,13 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(paquete-meta4): el total de aportes del 02 por cliente es una suma de conceptos — 2026-12-09
+
+Detalle en D-116 (actualización) y en la spec del importador §15.15.
+- **Aportes con tope (02):** `concepto_total_jub`, `concepto_total_ley` y `concepto_total_os` pasan a ser listas de
+  conceptos que se suman. AYSA: 6015 + 6002, 6017 + 6012 y 6040 + 6034, para que en junio y diciembre el aporte del SAC
+  entre en lo liquidado. Decisión de Guille.
+
 ### fix(paquete-meta4): Dotación (07) no esconde la baja del mes sin liquidación final como "pase a otra empresa" — 2026-12-09
 
 Detalle en la spec del importador §15.14 y en D-117.
