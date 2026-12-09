@@ -30,6 +30,9 @@ export function computeSemaforoStatus(unitsWithDiff, unitsTotal, thresholdPct = 
  * El color de un control a partir de su `summary` — la única forma en que una
  * pantalla tiene que pintarlo (las cinco pantallas repetían este ternario).
  *
+ *   - `summary.sinControlar: true` → 'unchecked' ("Sin controlar"). Lo declara el control que no
+ *     corrió o que corrió sin poder comparar a nadie. NO es rojo —el rojo significa "hay
+ *     diferencias"— y tampoco cuenta como aprobado: es un estado propio (D-118).
  *   - `status: 'error'` cortocircuita a 'error'; sin `unitsTotal` → 'info'.
  *   - si no, `computeSemaforoStatus` sobre la unidad declarada.
  *   - `summary.semaforoFloor: 'warn'` (opcional) impide el verde: lo declara el
@@ -47,10 +50,11 @@ export function computeSemaforoStatus(unitsWithDiff, unitsTotal, thresholdPct = 
  *
  * @param {object|null} summary
  * @param {number} thresholdPct
- * @returns {'ok'|'warn'|'error'|'info'}
+ * @returns {'ok'|'warn'|'error'|'info'|'unchecked'}
  */
 export function semaforoTierOf(summary, thresholdPct = DEFAULT_SEMAFORO_THRESHOLD_PCT) {
   if (!summary) return 'info';
+  if (summary.sinControlar) return 'unchecked';
   if (summary.status === 'error') return 'error';
   if (summary.unitsTotal == null) return 'info';
   const tier = computeSemaforoStatus(summary.unitsWithDiff, summary.unitsTotal, thresholdPct);

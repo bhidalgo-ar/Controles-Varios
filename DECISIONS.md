@@ -4609,3 +4609,40 @@ al día siguiente en la historia de toda la base). El script sigue con el criter
 
 **Alternativas descartadas:**
 - Dejar el criterio igual al script: esconde bajas reales.
+
+## D-118 — «Sin controlar» es un estado propio del semáforo: ni rojo ni aprobado
+
+**Fecha:** 2026-12-09. **Decidió:** Guille (decisión 1 de la revisión de uso de la pantalla del paquete, 09/12/2026). Lo
+implementa el paso 5 del plan de uso.
+
+**Contexto:** un control del paquete que no corrió («No corrió: …») o que corrió sin poder comparar a ningún legajo salía
+en rojo, mezclado con los que tienen diferencias. El titular sumaba todo («No liberar, 7 controles en rojo bloquean el
+cierre») y tres de esos siete no habían comparado nada. Si el rojo también sale cuando faltó un archivo, el equipo aprende
+a no creerle al rojo.
+
+**Decisión:** el rojo significa sólo «hay diferencias». Un control que no controló nada es un cuarto estado, «Sin
+controlar» (tier `'unchecked'`, gris rayado), y no cuenta como aprobado: mientras quede alguno el veredicto no dice «Listo
+para liberar» (la franja va en amarillo y el titular dice «Falta controlar»; con diferencias manda el color de las
+diferencias y el sin controlar se nombra aparte). Lo declara el control con `summary.sinControlar: true`; el color sale de
+`semaforoTierOf`, como siempre, y se ve igual en las cuatro pantallas que pintan el semáforo (resultados, wizard,
+checklist y lista de clientes) y en el Excel de la corrida.
+
+Qué declara `sinControlar`: los dos `summarize` del paquete (`summarizeM4p`, `summarizeM4pFiscal`) cuando el resultado trae
+`error` («No corrió»), y `summarizeM4p` cuando el control corrió pero `sinComparables` y no marcó a ningún legajo. Un
+hallazgo que frena solo (`pisoRojo`, la paga que no balancea del 22) o legajos marcados siguen en rojo: lo que el control
+encontró manda sobre lo que no pudo mirar. Un control sin controlar no suma su universo a «legajos cruzados» ni a los
+totales, no dibuja porcentaje ni historia, y el 19 (que cuenta parámetros) queda fuera como siempre.
+
+**Lo que no cambia:** «Marcar como revisado» sigue dejando marcar aunque haya rojos o sin controlar (el «bloquea el
+cierre» es sólo el texto del veredicto); las tarjetas siguen en el orden de siempre, con los sin controlar después de los
+rojos (el reordenado por grupos es el paso 8). Los controles que no son del paquete y terminan en error siguen en rojo.
+
+**Criterios que tomé yo (a confirmar con Guille):** (1) un control que no comparó a nadie pero dejó hallazgos fuera de la
+cuenta de legajos (acreditaciones de un documento que no está en la base, pagas que no están en ningún archivo) sale «sin
+controlar»: si esos hallazgos lo pintaran rojo, Contribuciones y Ausentismo nunca podrían salir sin controlar, porque
+siempre los dejan cuando no comparan a nadie; los hallazgos igual se muestran en el titular y en el detalle. (2) Un control
+que se cuelga al calcular («El control falló al calcular») también sale sin controlar.
+
+**Alternativas descartadas:**
+- Un rojo más suave o un amarillo para el sin controlar: sigue mezclando «hay diferencias» con «falta algo para mirar».
+- Bloquear «Marcar como revisado»: Guille lo dejó para después.

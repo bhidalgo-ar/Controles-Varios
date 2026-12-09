@@ -2049,9 +2049,10 @@ function renderInlineResults(container, state, root) {
   container.innerHTML = `<div id="js-inline-results"></div>`;
 
   const tiers = Object.values(state.lastRunTierByControlId || {});
+  // "Sin controlar" (D-118): ni rojo ni aprobado. Si es lo único que queda, la barra va en amarillo.
   const overallTier = tiers.length === 0 ? 'info'
     : tiers.includes('error') ? 'error'
-    : tiers.includes('warn')  ? 'warn'
+    : tiers.includes('warn') || tiers.includes('unchecked') ? 'warn'
     : tiers.every(t => t === 'info') ? 'info'
     : 'ok';
   const checked = tiers.filter(t => t !== 'info');
@@ -2059,9 +2060,10 @@ function renderInlineResults(container, state, root) {
     ? 'Esta corrida sólo incluye controles de generación de reporte.'
     : checked.every(t => t === 'ok')
       ? `${checked.length} de ${checked.length} control${checked.length === 1 ? '' : 'es'} en verde — sin diferencias.`
-      : ['error', 'warn', 'ok'].map(t => {
+      : ['error', 'unchecked', 'warn', 'ok'].map(t => {
           const n = checked.filter(x => x === t).length;
-          return n > 0 ? `${n} en ${t === 'error' ? 'rojo' : t === 'warn' ? 'amarillo' : 'verde'}` : null;
+          if (n === 0) return null;
+          return t === 'unchecked' ? `${n} sin controlar` : `${n} en ${t === 'error' ? 'rojo' : t === 'warn' ? 'amarillo' : 'verde'}`;
         }).filter(Boolean).join(' · ') + '.';
 
   mountResultsHeader({
@@ -2111,7 +2113,7 @@ function renderInlineResults(container, state, root) {
 
 // ── Ejecución ─────────────────────────────────────────────────────────────────
 
-const EXEC_TIER_RANK  = { error: 0, warn: 1, ok: 2, info: 3 };
+const EXEC_TIER_RANK  = { error: 0, unchecked: 1, warn: 2, ok: 3, info: 4 };
 
 /**
  * La corrida en vivo: una barra general + una tarjeta por control (terminado /
@@ -2519,6 +2521,8 @@ function formatSeconds(ms) {
 
 /** Lo que la tarjeta de un control terminado dice del resultado, en una pill. */
 function runCardBadge(u) {
+  // Sin controlar (D-118): no corrió o no comparó a nadie. Gris, no rojo, y nunca "sin diferencias".
+  if (u.tier === 'unchecked') return { tone: 'neutral', text: 'sin controlar' };
   if (!u.summary || u.summary.unitsTotal == null) return null;
   if (u.summary.status === 'error') return { tone: 'error', text: 'no se pudo completar' };
   const n = u.summary.unitsWithDiff || 0;
@@ -2605,13 +2609,14 @@ function runCardHtml(u, ui) {
   if (u.status === 'done') {
     const badge  = runCardBadge(u);
     const nombre   = runUnitPlural(u.summary?.unit);
-    const cruzados = u.summary?.unitsTotal != null
+    const sinControlar = u.tier === 'unchecked';
+    const cruzados = !sinControlar && u.summary?.unitsTotal != null
       ? `${u.summary.unitsTotal.toLocaleString('es-AR')} ${nombre || 'unidades'} `
         + `cruzad${RUN_UNITS[u.summary?.unit]?.fem || !nombre ? 'a' : 'o'}s · `
       : '';
     return `
-      <div class="run-card run-card--done">
-        <span class="run-card__mark" aria-hidden="true">✓</span>
+      <div class="run-card run-card--done${sinControlar ? ' run-card--unchecked' : ''}">
+        <span class="run-card__mark" aria-hidden="true">${sinControlar ? '◌' : '✓'}</span>
         <div class="run-card__body">
           <div class="run-card__title">${esc(u.label)}</div>
           <span class="run-card__meta">${esc(cruzados)}terminado en ${esc(formatSeconds(u.ms ?? 0))}</span>
@@ -2698,13 +2703,15 @@ function renderRunBar(el, state, ui, root, { done, total }) {
   }
 
   // Terminada: el veredicto en una línea, con lo rojo adelante.
-  const conteos = ['error', 'warn', 'ok'].map(t => ({
+  const conteos = ['error', 'unchecked', 'warn', 'ok'].map(t => ({
     t, n: ui.units.filter(u => u.tier === t).length,
   })).filter(x => x.n > 0);
   const soloReportes = ui.units.every(u => u.tier === 'info');
   const partes = conteos.map(({ t, n }) => {
     const color = t === 'error' ? 'rojo' : t === 'warn' ? 'amarillo' : 'verde';
-    const txt = `${n} control${n === 1 ? '' : 'es'} en ${color}`;
+    const txt = t === 'unchecked'
+      ? `${n} control${n === 1 ? '' : 'es'} sin controlar`
+      : `${n} control${n === 1 ? '' : 'es'} en ${color}`;
     return t === 'error'
       ? `<strong class="runbar__meta--error">${esc(txt)}</strong>`
       : esc(txt);

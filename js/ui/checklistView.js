@@ -73,6 +73,8 @@ export async function renderChecklist(root, clientId) {
         if (r.results?.error) {
           status = 'error';
           headline = r.results.error;
+          // Un control del paquete que no corrió no está en rojo: está sin controlar (D-118).
+          if (ctrl?.summarize && summarizeWithTolerance(ctrl, r.results)?.sinControlar) status = 'unchecked';
         } else if (ctrl?.summarize) {
           // Con el monto de diferencia de esa corrida (D-069) — mismo criterio
           // que la pantalla de resultados y la lista de clientes.
@@ -121,6 +123,7 @@ export async function renderChecklist(root, clientId) {
             <span style="margin-left:var(--sp-2);color:var(--color-match-exact,green);">✓ Sin diferencias</span>
             <span style="margin-left:var(--sp-2);color:var(--color-warning);">⚠ Con diferencias</span>
             <span style="margin-left:var(--sp-2);color:var(--color-danger);">⛔ Error</span>
+            <span style="margin-left:var(--sp-2);color:var(--neutral-tx);">◌ Sin controlar</span>
             <span style="margin-left:var(--sp-2);color:var(--color-text-muted);">— No ejecutado</span>
           </p>
           <label style="display:flex;align-items:center;gap:var(--sp-2);cursor:pointer;font-size:var(--text-sm);">
@@ -208,21 +211,24 @@ function buildStatusCell(entry) {
   const icon = entry.status === 'success' ? '✓'
              : entry.status === 'warning' ? '⚠'
              : entry.status === 'error'   ? '⛔'
+             : entry.status === 'unchecked' ? '◌'
              : 'ℹ';
   const color = entry.status === 'success' ? 'var(--color-match-exact, green)'
               : entry.status === 'warning' ? 'var(--color-warning)'
               : entry.status === 'error'   ? 'var(--color-danger)'
+              : entry.status === 'unchecked' ? 'var(--neutral-tx)'
               : 'var(--color-primary)';
   const bg = entry.status === 'success' ? 'rgba(0,156,64,0.08)'
            : entry.status === 'warning' ? 'rgba(255,176,0,0.12)'
            : entry.status === 'error'   ? 'rgba(220,53,69,0.12)'
+           : entry.status === 'unchecked' ? 'var(--neutral-bg)'
            : 'transparent';
   const draftBadge = entry.isDraft
     ? `<span style="font-size:0.7em;margin-left:4px;opacity:0.7;" title="Borrador">📝</span>`
     : '';
   return `
     <td data-runid="${esc(String(entry.runId))}"
-        title="${esc(entry.headline)}${entry.isDraft ? ' (borrador)' : ''}"
+        title="${esc(entry.status === 'unchecked' ? `Sin controlar. ${entry.headline}` : entry.headline)}${entry.isDraft ? ' (borrador)' : ''}"
         style="text-align:center;padding:var(--sp-2);background:${bg};color:${color};font-size:1.2em;font-weight:var(--fw-semibold);${entry.isDraft ? 'opacity:0.75;' : ''}">
       ${icon}${draftBadge}
     </td>

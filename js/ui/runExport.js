@@ -24,7 +24,7 @@ import { loadExcelJS, downloadWorkbook, downloadBlob } from '../utils/exportData
 export const EXPORT_PRIVACY_NOTE =
   '⚠ El export contiene datos personales — tratalo como información confidencial.';
 
-const TIER_LABEL = { ok: 'Verde', warn: 'Amarillo', error: 'Rojo', info: 'Sin cruce' };
+const TIER_LABEL = { ok: 'Verde', warn: 'Amarillo', error: 'Rojo', unchecked: 'Sin controlar', info: 'Sin cruce' };
 
 const HEADER_FILL = 'FFE8E8E8';
 const DIFF_COLOR  = 'FFCC0000';

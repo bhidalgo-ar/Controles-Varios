@@ -93,12 +93,13 @@ assert('paquete: las tablas nuevas están declaradas',
   }
 }
 
-// ── Semáforo: ningún legajo comparable = rojo (Guille, 05/12/2026) ──────────
+// ── Semáforo: ningún legajo comparable = sin controlar (Guille, 05/12 y 09/12/2026, D-118) ──────────
 
 {
   const res = { controlId: 'm4p_acreditacion', filas: [], notas: [], conteos: { evaluados: 2, alertas: 0 }, sinComparables: true };
   const s = CONTROL_REGISTRY.m4p_acreditacion.summarize(res);
-  assert('sinComparables pinta rojo aunque no haya diferencias', semaforoTierOf(s) === 'error', s);
+  assert('sinComparables sale «sin controlar»: ni verde ni rojo', semaforoTierOf(s) === 'unchecked', s);
+  assert('sinComparables con legajos marcados sigue rojo: manda lo que encontró', semaforoTierOf(CONTROL_REGISTRY.m4p_acreditacion.summarize({ ...res, conteos: { evaluados: 2, alertas: 1 }, legajosAlerta: ['1'], filas: [{ legajo: '1', alerta: true }] })) === 'error');
   const bien = CONTROL_REGISTRY.m4p_acreditacion.summarize({ ...res, sinComparables: false });
   assert('con legajos comparados y sin diferencias, verde', semaforoTierOf(bien) === 'ok', bien);
 }

@@ -2547,7 +2547,7 @@ const TECHO_AVISO = new Set(['m4p_vencimientos']);
 function summarizeM4p(results) {
   if (results.error) {
     return {
-      status: 'error', headline: results.error, insights: insightsParametros(results),
+      status: 'error', sinControlar: true, headline: results.error, insights: insightsParametros(results),
       unit: null, unitsTotal: null, unitsWithDiff: null,
       diffTotalAmount: null, worstCase: null, contextNote: null,
       resumen: resumenStats({ unit: null, rows: [], notApplicable: ['signed', 'buckets', 'group', 'cause', 'top', 'keys'] }),
@@ -2563,12 +2563,18 @@ function summarizeM4p(results) {
       resumen: resumenStats({ unit: null, rows: [], notApplicable: ['signed', 'buckets', 'group', 'cause', 'top', 'keys'] }),
     };
   }
-  const headline = evaluados === 0
-    ? `${titulo}: nadie para evaluar en el período.`
-    : `${titulo}: ${alertas} de ${evaluados} legajo${evaluados === 1 ? '' : 's'} para revisar.`;
+  // Corrió pero no pudo comparar a ningún legajo: no controló nada, y eso no es rojo ni verde (D-118).
+  // Si además hay un hallazgo que frena solo (pisoRojo) o legajos marcados, manda lo que encontró.
+  const sinControlar = !!results.sinComparables && !results.pisoRojo && !alertas;
+  const headline = sinControlar
+    ? `${titulo}: no se pudo comparar a ningún legajo.`
+    : evaluados === 0
+      ? `${titulo}: nadie para evaluar en el período.`
+      : `${titulo}: ${alertas} de ${evaluados} legajo${evaluados === 1 ? '' : 's'} para revisar.`;
   const fuera = textoFueraDeLegajo(results);
   return {
     status: alertas || fuera ? 'warning' : 'success',
+    ...(sinControlar ? { sinControlar: true } : {}),
     headline: fuera ? `${headline} ${fuera}` : headline,
     insights: [
       ...insightsFueraDeLegajo(results),
@@ -2583,8 +2589,9 @@ function summarizeM4p(results) {
     unitsWithDiff: alertas,
     // Un control que no evaluó a nadie, o que dejó legajos sin controlar, no sale verde (D-107).
     // La paga de la desglosada que no balancea pinta rojo por sí sola (22, criterio de Guille del 05/12/2026).
-    // Ningún legajo se pudo comparar (criterio de Guille, 05/12/2026): rojo, no verde con cero diferencias.
-    ...(results.pisoRojo || results.sinComparables ? { semaforoFloor: 'error' }
+    // Ningún legajo se pudo comparar (criterio de Guille, 05/12/2026): no sale verde con cero diferencias.
+    // Desde el 09/12/2026 sale "sin controlar" (arriba, `sinControlar`) y no rojo: el rojo es "hay diferencias".
+    ...(results.pisoRojo || (results.sinComparables && alertas) ? { semaforoFloor: 'error' }
       : evaluados === 0 || results.sinControlar > 0 || fuera ? { semaforoFloor: 'warn' } : {}),
     diffTotalAmount: null,
     worstCase: null,
@@ -2843,8 +2850,9 @@ function renderM4p(results, container) {
     const fuera = results.fueraDeLegajo || [];
     if (results.sinComparables || fuera.length) {
       renderVerdict(container, {
-        tone: results.sinComparables ? 'error' : 'warn',
-        title: `${TITULOS[results.controlId]}: ${results.sinComparables ? 'no se pudo comparar nada' : 'ningún legajo marcado, pero quedó algo para mirar'}`,
+        // Sin comparar a nadie = sin controlar (D-118): no es una diferencia, no va en rojo.
+        tone: results.sinComparables ? 'info' : 'warn',
+        title: `${TITULOS[results.controlId]}: ${results.sinComparables ? 'sin controlar, no se pudo comparar nada' : 'ningún legajo marcado, pero quedó algo para mirar'}`,
         body: esc(fuera.length ? `Fuera de la cuenta de legajos: ${fuera.join('; ')}.` : 'No hubo ningún legajo para comparar: el control no dice nada sobre el mes.'),
       });
       return;

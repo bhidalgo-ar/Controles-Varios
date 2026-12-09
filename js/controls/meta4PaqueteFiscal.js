@@ -1492,7 +1492,7 @@ function textoFuera(results) {
 function summarizeM4pFiscal(results) {
   if (results.error) {
     return {
-      status: 'error', headline: results.error, insights: [],
+      status: 'error', sinControlar: true, headline: results.error, insights: [],
       unit: null, unitsTotal: null, unitsWithDiff: null,
       diffTotalAmount: null, worstCase: null, contextNote: null,
       resumen: resumenStats({ unit: null, rows: [], notApplicable: SIN_RESUMEN }),
