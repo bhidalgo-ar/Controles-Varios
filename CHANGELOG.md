@@ -7,6 +7,15 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(paquete-meta4): el chequeo previo de Netos imposibles y Acumuladores negativos mira lo mismo que el control (paso 2 del plan de uso) — 2026-12-09
+
+- Antes la pantalla daba por «listos» a Netos imposibles (17) y a Acumuladores negativos (18) y, al correr, salía «No
+  corrió»: el 17 necesita el total «Haberes» con su concepto y su columna en el acumulado, y el 18 necesita columnas de
+  totales o de acumulados. Ahora el chequeo previo lo comprueba con la misma función que usa el control y, si falta,
+  el control sale «no puede» con ese motivo y avisa que hay que pedir el paquete de nuevo.
+- Con un paquete completo no cambia nada. Tests: faltante de haberes, de concepto del total y de totales, y que el motivo
+  de la pantalla es el mismo texto que el del control. La carpeta de prueba del 17 ahora trae el concepto que es el total.
+
 ### feat(paquete-meta4): la pantalla del paquete nombra los archivos que no usó (paso 1 del plan de uso) — 2026-12-09
 
 - Un archivo suelto dentro de la carpeta que no es del paquete (un PDF, una nota, una planilla) ya no se descarta sin

@@ -785,6 +785,16 @@ function historiaDotacion(p) {
 }
 const historiaTraeSociedad = (p, tabla) => (p.tablas[tabla] || []).some(r => String(r.ID_SOCIEDAD ?? '').trim());
 
+/**
+ * Lo que 17 y 18 exigen del paquete además de las tablas, los meses y el neto, y que antes sólo se
+ * descubría al correr ("No corrió"): la pantalla lo comprueba antes con estas mismas funciones, así
+ * un control no figura "listo" y después falla. Devuelven el motivo, o null si está.
+ */
+const MOTIVO_SIN_HABERES = 'no hay un total "Haberes" con concepto y columna en el acumulado';
+const MOTIVO_SIN_TOTALES = 'no se encontraron columnas de totales ni de acumulados en el acumulado largo';
+const chequeoHaberes = (p) => (p.colsDeTotales(p.totalesPorNombre(n => n === 'haberes')).length ? null : MOTIVO_SIN_HABERES);
+const chequeoTotales = (p) => (p.colsTotalesYAcumulados().length ? null : MOTIVO_SIN_TOTALES);
+
 export const NECESIDADES = {
   // 01: el mes y los 3 anteriores para la habitualidad (v3: la ventana es la del mes controlado).
   m4p_netos: {
@@ -869,10 +879,12 @@ export const NECESIDADES = {
   },
   m4p_netos_imposibles: {
     tablas: ['acumulado_largo', 'conceptos', 'totales', 'normas'], meses: 1, anclas: ['neto'],
+    chequeos: [chequeoHaberes],
     opcionales: [], pide: ['neto'], archivos: [],
   },
   m4p_negativos: {
     tablas: ['acumulado_largo', 'conceptos', 'normas'], meses: 1, anclas: [],
+    chequeos: [chequeoTotales],
     opcionales: [
       { tabla: 'ausentismos', falta: p => !p.tablas.ausentismos,
         sinElla: 'el presentismo negativo se mira sólo contra el egreso, no contra las ausencias cargadas' },
@@ -968,6 +980,11 @@ export function evaluarNecesidades(controlId, carga, paquete, period, archivos =
       if (c === null || c === undefined) { if (!paquete.col('neto')) neto(paquete.faltaAncla('neto')); }
       else if (!paquete.colConcepto(c)) neto(paquete.faltaConcepto(String(c), 'neto del cliente, parámetro neto_por_concepto'));
     }
+  }
+  // Lo que el control exige del contenido del paquete (no de la pantalla): hay que pedir el paquete de nuevo.
+  for (const chequeo of nec.chequeos || []) {
+    const m = chequeo(paquete, period);
+    if (m) { motivos.push(m); pedirDeNuevo = true; }
   }
   for (const a of nec.archivos || []) {
     if (!(archivos?.[a] || []).length) {
@@ -2305,7 +2322,7 @@ function runM4pNetosImposiblesCalculo(_primaryRows, _tabRows, mapping) {
 
   const parametrosCliente = [];
   const colsH = p.colsDeTotales(p.totalesPorNombre(n => n === 'haberes'));
-  if (!colsH.length) return noCorrio(period, ['no hay un total "Haberes" con concepto y columna en el acumulado']);
+  if (!colsH.length) return noCorrio(period, [MOTIVO_SIN_HABERES]);
   const legs = p.liquidados(period);
   const filas = [];
   const usadas = new Map();          // columna del neto → texto, para la nota
@@ -2351,7 +2368,7 @@ function runM4pNegativosCalculo(_primaryRows, _tabRows, mapping) {
   if (motivos.length) return noCorrio(period, motivos);
 
   const cols = p.colsTotalesYAcumulados();
-  if (!cols.length) return noCorrio(period, ['no se encontraron columnas de totales ni de acumulados en el acumulado largo']);
+  if (!cols.length) return noCorrio(period, [MOTIVO_SIN_TOTALES]);
   const parametrosCliente = [];
   // Parámetros por la empresa de cada legajo (norma → cliente → empresa).
   const porDisenoDe = (l) => new Set(p.usarParam('columnas_negativas_por_diseno', parametrosCliente, l, period).map(x => String(x).trim().toUpperCase()));

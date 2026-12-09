@@ -118,10 +118,11 @@ const ARCHIVOS = {
   'conceptos.csv': csv(['ID_CONCEPTO;NOMBRE_LARGO;N_ACUMULADO', '9000;LIQUIDO;IMP_NETO', '3550;DIAS VACACIONES;CANT_VACP',
     '450;DTO VACACIONES;CANT_VACD', '1000;SUELDO BASICO;IMP_SUELDO', '1500;PREMIO;IMP_PREMIO', '1900;ANTICIPO DE HABERES;IMP_ANTIC',
     '8900;DTO ANTICIPO HABERES;IMP_DTOANT']),
-  // Total 1 = Haberes, 2 = Descuentos. El bitmap SALIDA_TOTAL dice a qué total suma cada concepto.
+  // Total 1 = Haberes, 2 = Descuentos. El bitmap SALIDA_TOTAL dice a qué total suma cada concepto, y
+  // ID_TOTAL cuál es el concepto que ES el total (acá el 1000 hace de «Haberes»: sin él, 17 no puede correr).
   'totales.csv': csv(['ID_TOTAL;N_TOTAL', '1;Haberes', '2;Descuentos']),
   'normas.csv': csv(['ID_CONCEPTO;FEC_INICIO_VALIDEZ;FEC_FIN_VALIDEZ;SALIDA_TOTAL;ID_TOTAL',
-    '1000;2020-01-01 00:00:00;;10;', '1500;2020-01-01 00:00:00;;10;', '1900;2020-01-01 00:00:00;;10;', '8900;2020-01-01 00:00:00;;01;']),
+    '1000;2020-01-01 00:00:00;;10;1', '1500;2020-01-01 00:00:00;;10;', '1900;2020-01-01 00:00:00;;10;', '8900;2020-01-01 00:00:00;;01;']),
   'hist_empresas.csv': csv([
     'ID_EMPLEADO;FEC_ALTA_EMPLEADO;FEC_INICIO;FEC_FIN;ID_EMPRESA',
     '1;2020-01-01 00:00:00;2020-01-01 00:00:00;;A',
@@ -308,6 +309,37 @@ assert('la fila RC (sin columna) no suma', cerca(paqueteA.suma('1', PERIODO, ['I
   const pBase = armarPaquete(base, {});
   const e17 = evaluarNecesidades('m4p_netos_imposibles', carga, pBase, PERIODO);
   assert('17 con todo lo que necesita: listo', e17.estado === 'listo' && e17.sinMirar.length === 0, e17);
+  // Paso 2 del plan de uso: el chequeo previo mira lo mismo que el control. Antes 17 y 18 figuraban
+  // «listos» y recién al correr salía «No corrió» porque faltaba el total de haberes o las columnas de totales.
+  const ex = (ctrlId, tablas, extra = {}) => {
+    const c = { ...carga, tablas };
+    const p = armarPaquete(tablas, { empresas: ['A'] });
+    return { c, p, e: evaluarNecesidades(ctrlId, c, p, PERIODO), r: (ctrlId === 'm4p_netos_imposibles' ? runM4pNetosImposibles : runM4pNegativos)([], [], { paquete: p, period: PERIODO, carga: c }) };
+  };
+  {
+    const sinHaberes = ex('m4p_netos_imposibles', { ...base, totales: [{ ID_TOTAL: '2', N_TOTAL: 'Descuentos' }] });
+    assert('17 sin el total «Haberes» en los totales: no puede, lo dice y hay que pedir el paquete de nuevo',
+      sinHaberes.e.estado === 'no_puede' && sinHaberes.e.motivos.length === 1 && sinHaberes.e.motivos[0].includes('"Haberes"') && sinHaberes.e.pedirDeNuevo, sinHaberes.e);
+    assert('17 sin haberes: el control dice lo mismo que dijo la pantalla antes de correr',
+      sinHaberes.r.error === `No corrió: ${sinHaberes.e.motivos[0]}.`, { r: sinHaberes.r.error, m: sinHaberes.e.motivos });
+    const sinNorma = ex('m4p_netos_imposibles', { ...base, normas: base.normas.map(n => ({ ...n, ID_TOTAL: '' })) });
+    assert('17 con el total pero sin el concepto que lo graba (normas sin ID_TOTAL): también no puede, igual que al correr',
+      sinNorma.e.estado === 'no_puede' && sinNorma.r.error === `No corrió: ${sinNorma.e.motivos[0]}.`, { e: sinNorma.e, r: sinNorma.r.error });
+    const sinNetoNiHaberes = ex('m4p_netos_imposibles', { ...base, totales: [], conceptos: base.conceptos.filter(r => r.ID_CONCEPTO !== '9000') });
+    assert('17 sin el neto y sin haberes: no puede (el neto solo se completaría en pantalla, pero con lo otro no alcanza)',
+      sinNetoNiHaberes.e.estado === 'no_puede' && sinNetoNiHaberes.e.pide.length === 0 && sinNetoNiHaberes.e.motivos.length === 2, sinNetoNiHaberes.e);
+    const ok17 = ex('m4p_netos_imposibles', base);
+    assert('17 con haberes: sigue listo y corre (no se endurece de más)', ok17.e.estado === 'listo' && !ok17.r.error && ok17.r.conteos.evaluados > 0, { e: ok17.e, r: ok17.r.error });
+  }
+  {
+    const sinTotales = ex('m4p_negativos', { ...base, normas: base.normas.map(n => ({ ...n, ID_TOTAL: '' })) });
+    assert('18 sin columnas de totales ni de acumulados: no puede y hay que pedir el paquete de nuevo',
+      sinTotales.e.estado === 'no_puede' && sinTotales.e.motivos.length === 1 && sinTotales.e.pedirDeNuevo, sinTotales.e);
+    assert('18 sin totales: el control dice lo mismo que dijo la pantalla antes de correr',
+      sinTotales.r.error === `No corrió: ${sinTotales.e.motivos[0]}.`, { r: sinTotales.r.error, m: sinTotales.e.motivos });
+    const ok18 = ex('m4p_negativos', base);
+    assert('18 con totales: corre y el chequeo previo no lo frena', ok18.e.estado !== 'no_puede' && !ok18.r.error, { e: ok18.e, r: ok18.r.error });
+  }
   const sinFases = { ...carga, tablas: { ...base } };
   delete sinFases.tablas.fases_alta;
   const eF = evaluarNecesidades('m4p_netos', sinFases, armarPaquete(sinFases.tablas, {}), PERIODO);
