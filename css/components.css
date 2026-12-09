@@ -228,7 +228,7 @@
    (tests/badgeContrast.test.js lo mide). */
 .badge--primary  { background: var(--info-bg);     color: var(--info-tx); }
 .badge--success  { background: var(--ok-bg);       color: var(--ok-tx); }
-.badge--danger   { background: var(--error-bg);    color: var(--error-tx); }
+.badge--danger   { background: var(--error-bg);    color: var(--error-badge-tx); }
 .badge--warning  { background: var(--warn-bg);     color: var(--warn-tx); }
 .badge--neutral  { background: var(--neutral-bg);  color: var(--neutral-tx); }
 

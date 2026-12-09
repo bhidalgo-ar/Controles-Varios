@@ -14,8 +14,8 @@
 - La etiqueta de estado de cada control de la pantalla del paquete mide 13 px y lleva un símbolo («!» te pide algo, «✓»
   listo, «–» no puede), para que se entienda sin depender del color. Los cuatro cuadros de arriba (Listos, Listos con
   menos, Necesitan un dato, No pueden) usan los mismos pares.
-- Nuevo token `--info-bg` / `--info-tx` para la etiqueta celeste, y `--error-tx` en modo claro pasa de `#C0420F` a
-  `#B23B0C` (el texto rojo de las etiquetas daba 4,3).
+- Tokens nuevos: `--info-bg` / `--info-tx` para la etiqueta celeste y `--error-badge-tx` para el texto de la etiqueta roja
+  (`--error-tx` en modo claro daba 4,3 sobre su fondo y no se toca: lo usan otras pantallas).
 - Nueva prueba automática `tests/badgeContrast.test.js`: lee los valores reales de `css/tokens.css`, mide cada par de
   etiqueta en claro y oscuro sobre el fondo de página y el de tarjeta, y falla si alguno baja de 4,5.
 
