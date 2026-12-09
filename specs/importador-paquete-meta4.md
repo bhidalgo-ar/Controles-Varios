@@ -1418,3 +1418,12 @@ Tanda 3 del 09/12 (casos borde con AYSA, Campari y TPA, 631 corridas de los 21 c
   del SAC está en 6002, 6012 y 6034). En noviembre no cambia; en junio y diciembre el 02 compararía un esperado con SAC
   contra un real sin él. Pendiente de Guille: que el parámetro acepte una suma (recomendado) o que el 02 compare sólo el mes.
 - Cubierto en `tests/meta4PaqueteV3.test.js` (152 asserts).
+
+### 15.15 El total de aportes del 02 por cliente es una suma de conceptos (09/12/2026)
+
+Respuesta de Guille a la reserva de §15.14: los parámetros `concepto_total_*` son listas de conceptos que se suman
+(tipo `conceptos`), no un concepto solo. Para AYSA: 6015 + 6002 (jubilación), 6017 + 6012 (Ley 19.032) y 6040 + 6034
+(obra social), porque sus totales del mes no traen el aporte sobre el SAC y el esperado del 02 sí lo lleva. Vacío, el 02
+usa 6005, 6018 y 6041 como siempre. Si a un concepto de la lista le falta la columna, el 02 no corre y nombra ese
+concepto. La detección automática del ANSSAL mira las fórmulas de todos los conceptos de la lista. Cubierto en
+`tests/meta4PaqueteV3.test.js` (156 asserts). Sin probar todavía con un paquete real de junio o diciembre de AYSA.

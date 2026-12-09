@@ -103,19 +103,19 @@ export const PARAM_DEFS = {
     ayuda: 'Número de concepto que reemplaza al neto 9000 en la variación de netos, en netos imposibles, en datos bancarios, en la línea del neto de la contabilidad desglosada y en la acreditación bancaria. Vacío: el 9000.',
   },
   concepto_total_jub: {
-    default: null, tipo: 'concepto', controles: ['m4p_aportes'],
-    label: 'Concepto del total de jubilación (mes + SAC)',
-    ayuda: 'Número de concepto que reemplaza al 6005 en el tope de aportes. Vacío: el 6005. AYSA lo graba en el 6015.',
+    default: [], tipo: 'conceptos', controles: ['m4p_aportes'],
+    label: 'Conceptos del total de jubilación (mes + SAC)',
+    ayuda: 'Números de concepto, separados por coma, que se suman y reemplazan al 6005 en el tope de aportes. Vacío: el 6005. AYSA, que no graba el SAC en el total del mes: 6015 + 6002.',
   },
   concepto_total_ley: {
-    default: null, tipo: 'concepto', controles: ['m4p_aportes'],
-    label: 'Concepto del total de Ley 19.032 (mes + SAC)',
-    ayuda: 'Número de concepto que reemplaza al 6018 en el tope de aportes. Vacío: el 6018. AYSA lo graba en el 6017.',
+    default: [], tipo: 'conceptos', controles: ['m4p_aportes'],
+    label: 'Conceptos del total de Ley 19.032 (mes + SAC)',
+    ayuda: 'Números de concepto, separados por coma, que se suman y reemplazan al 6018 en el tope de aportes. Vacío: el 6018. AYSA, que no graba el SAC en el total del mes: 6017 + 6012.',
   },
   concepto_total_os: {
-    default: null, tipo: 'concepto', controles: ['m4p_aportes'],
-    label: 'Concepto del total de obra social (mes + SAC)',
-    ayuda: 'Número de concepto que reemplaza al 6041 en el tope de aportes. Vacío: el 6041. AYSA lo graba en el 6040.',
+    default: [], tipo: 'conceptos', controles: ['m4p_aportes'],
+    label: 'Conceptos del total de obra social (mes + SAC)',
+    ayuda: 'Números de concepto, separados por coma, que se suman y reemplazan al 6041 en el tope de aportes. Vacío: el 6041. AYSA, que no graba el SAC en el total del mes: 6040 + 6034.',
   },
   columnas_negativas_por_diseno: {
     default: [], tipo: 'columnas', controles: ['m4p_negativos'],

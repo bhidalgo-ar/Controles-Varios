@@ -476,21 +476,38 @@ export function armarPaquete(tablas, { legajoKeyMode, empresas = [], parametros 
 
     /** Columna del acumulado de un concepto ancla, o null si la base no la tiene. */
     col(ancla) {
-      for (const id of paquete.idsAncla(ancla)) {
-        const col = colDeConcepto(id);
-        if (col) return col;
-      }
-      return null;
+      return paquete.colsAncla(ancla)[0] ?? null;
     },
 
     /**
-     * Números de concepto de un ancla. Los totales de aportes del 02 (jub, ley, os)
-     * se pueden reemplazar por cliente con los parámetros concepto_total_*: hay bases
-     * (AYSA: 6015, 6017 y 6040) donde el total mes + SAC no es el 6005, 6018 y 6041.
+     * Columnas del acumulado que forman un ancla. Casi siempre es una sola. Los totales de
+     * aportes del 02 (jub, ley, os) se pueden reemplazar por cliente con los parámetros
+     * concepto_total_*, que son una lista de conceptos que se suman: hay bases (AYSA) donde el
+     * total del mes y el del SAC están en conceptos distintos (6015 + 6002). Si a algún concepto
+     * de la lista le falta la columna, no hay ancla: devuelve [].
      */
+    colsAncla(ancla) {
+      const otros = paquete.idsOtros(ancla);
+      if (otros) {
+        const cols = otros.map(id => colDeConcepto(id));
+        return cols.every(Boolean) ? cols : [];
+      }
+      for (const id of META4_ANCLAS[ancla].ids) {
+        const col = colDeConcepto(id);
+        if (col) return [col];
+      }
+      return [];
+    },
+
+    /** Conceptos que el cliente puso en lugar del ancla (parámetro concepto_total_*), o null. */
+    idsOtros(ancla) {
+      const lista = ['jub', 'ley', 'os'].includes(ancla) ? resueltos.valores[`concepto_total_${ancla}`] : null;
+      return Array.isArray(lista) && lista.length ? lista.map(String) : null;
+    },
+
+    /** Números de concepto de un ancla (los del cliente si los cambió, si no los de la semilla). */
     idsAncla(ancla) {
-      const otro = ['jub', 'ley', 'os'].includes(ancla) ? resueltos.valores[`concepto_total_${ancla}`] : null;
-      return otro ? [String(otro)] : META4_ANCLAS[ancla].ids;
+      return paquete.idsOtros(ancla) || META4_ANCLAS[ancla].ids;
     },
 
     /** Columna del acumulado de cualquier número de concepto, o null. */
@@ -499,6 +516,11 @@ export function armarPaquete(tablas, { legajoKeyMode, empresas = [], parametros 
     /** Por qué no se encontró la columna de un ancla, en castellano. */
     faltaAncla(ancla) {
       const ids = paquete.idsAncla(ancla), { label } = META4_ANCLAS[ancla];
+      const otros = paquete.idsOtros(ancla);
+      if (otros) {
+        const sin = otros.find(id => !colDeConcepto(id)) ?? otros[0];
+        return paquete.faltaConcepto(sin, `${label}, parámetro concepto_total_${ancla}`);
+      }
       return paquete.faltaConcepto(ids.join('/'), label, ids.map(id => conceptos.get(id)).find(Boolean));
     },
     faltaConcepto(id, label, c = conceptos.get(idNum(id))) {
@@ -1366,7 +1388,7 @@ function runM4pAportesCalculo(_primaryRows, _tabRows, mapping) {
   const t04 = p.totalesPorNombre(n => n.includes('haber') && (n.includes('con aporte') || n.includes('c/aporte')) && !n.includes('prorr'));
   const colsRem = p.colsDeTotales(t04);
   if (!colsRem.length) return noCorrio(period, ['no hay un total de "haberes con aporte" con concepto y columna en el acumulado']);
-  const colsAp = { jub: p.col('jub'), ley: p.col('ley'), os: p.col('os') };
+  const colsAp = { jub: p.colsAncla('jub'), ley: p.colsAncla('ley'), os: p.colsAncla('os') };
   const colsSac = { jub: p.col('jub_sac'), ley: p.col('ley_sac'), os: p.col('os_sac') };
   const colSacPag = p.col('sac');
   const colSacImpo = p.col('sac_impo');
@@ -1412,12 +1434,12 @@ function runM4pAportesCalculo(_primaryRows, _tabRows, mapping) {
       let sOs = 0, sAns = 0, sLey = 0;
       for (const leg of legs) {
         if (p.param('obra_social_en_dos_columnas', leg, period) !== 'auto') continue;
-        const vOs = p.suma(leg, period, [colsAp.os]), vLey = p.suma(leg, period, [colsAp.ley]);
+        const vOs = p.suma(leg, period, colsAp.os), vLey = p.suma(leg, period, colsAp.ley);
         if (vOs && vLey) { sOs += vOs; sLey += vLey; sAns += p.suma(leg, period, cols); }
       }
-      const yaIncluye = p.hayFormulas && [...p.referencias(p.idsAncla('os')[0])].some(r => cands.has(r));
+      const yaIncluye = p.hayFormulas && [...p.idsAncla('os').flatMap(id => [...p.referencias(id)])].some(r => cands.has(r));
       if (!centavos(sAns)) notaAnssal = `automático: el ANSSAL (${cols.join('+')}) está en cero en el mes`;
-      else if (yaIncluye) notaAnssal = `automático: el total de obra social (concepto ${p.idsAncla('os')[0]}) ya incluye el ANSSAL en su fórmula`;
+      else if (yaIncluye) notaAnssal = `automático: el total de obra social (concepto ${p.idsAncla('os').join('+')}) ya incluye el ANSSAL en su fórmula`;
       else if (Math.abs(sOs + sAns - sLey) < Math.abs(sOs - sLey)) {
         colsAnssalAuto = cols;
         notaAnssal = `automático: la base guarda la obra social en dos columnas (2,55 % + 0,45 %): se suma el ANSSAL ${cols.join('+')} (detectado solo: sumado queda igual que la ley 19.032)`
@@ -1476,11 +1498,11 @@ function runM4pAportesCalculo(_primaryRows, _tabRows, mapping) {
       }
       if (baseSac) conSac++;
       sacAcu = colsSacAcu.length ? p.suma(leg, period, colsSacAcu) : 0;
-      for (const k of ['jub', 'ley', 'os']) real[k] = p.suma(leg, period, [colsAp[k]]);
+      for (const k of ['jub', 'ley', 'os']) real[k] = p.suma(leg, period, colsAp[k]);
     } else {
       // Base sin SAC imponible: regla anterior (se restan los aportes de SAC sólo si cobró el 5845).
       const cobroSac = !!colSacPag && p.suma(leg, period, [colSacPag]) !== 0;
-      for (const k of ['jub', 'ley', 'os']) real[k] = p.suma(leg, period, [colsAp[k]]) - (colsSac[k] && cobroSac ? p.suma(leg, period, [colsSac[k]]) : 0);
+      for (const k of ['jub', 'ley', 'os']) real[k] = p.suma(leg, period, colsAp[k]) - (colsSac[k] && cobroSac ? p.suma(leg, period, [colsSac[k]]) : 0);
       if (cobroSac) conSac++;
     }
     const colsAnssal = anssalDe(leg);
