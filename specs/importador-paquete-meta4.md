@@ -1498,3 +1498,14 @@ script daban lo mismo: el defecto es de los dos.
   estado de la parte («con menos»): no se afirma una diferencia que puede ser de la rama que no se calcula. Más de 6 ramas:
   la fórmula no se lee. Criterio decidido sin Guille (aceptar cualquier rama puede dejar pasar una paga calculada con la
   rama de otro convenio): revisar.
+
+
+### 15.18 Variación de netos (01) en meses de SAC (09/12/2026)
+
+Con el paquete de TIM de junio 2026 la Variación de netos marcaba 166 legajos y en 156 la suba era sólo el aguinaldo: la
+regla marcaba si variaba el neto entero **o** el neto sin retroactivos, anticipos cubiertos ni no habituales. Guille eligió
+no marcarlo y sólo informarlo (D-119): ahora manda la variación sin retroactivos, anticipos cubiertos ni no habituales (el
+SAC es no habitual), y el neto entero sólo cuando el mes anterior no tiene neto habitual. El legajo que sube sólo por el SAC,
+un retroactivo, un premio nuevo o un anticipo cubierto queda en la tabla con sugerencia «explicado» y una línea
+«Informativo» con las dos variaciones; no cuenta en el semáforo. El anticipo descontado sin pagar se sigue marcando
+siempre. El script sigue con la regla anterior. Cubierto en `tests/meta4PaqueteControl.test.js`.

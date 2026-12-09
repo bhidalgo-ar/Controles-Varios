@@ -4646,3 +4646,22 @@ que se cuelga al calcular («El control falló al calcular») también sale sin 
 **Alternativas descartadas:**
 - Un rojo más suave o un amarillo para el sin controlar: sigue mezclando «hay diferencias» con «falta algo para mirar».
 - Bloquear «Marcar como revisado»: Guille lo dejó para después.
+
+## D-119 — Paquete Meta4: Variación de netos (01) marca por el neto sin retroactivos, anticipos cubiertos ni no habituales
+
+**Fecha:** 09/12/2026 · **Decidió:** Guille (tarjeta del 09/12, y el criterio del 03/12 de aplicar el umbral a la
+variación sin retroactivos ni no habituales).
+
+**Qué:** el legajo se marca si el neto sin retroactivos, anticipos cubiertos ni no habituales varía más del umbral, o si
+hay un anticipo descontado sin pagar. Si sólo el neto entero pasa el umbral (sube por el SAC, un retroactivo, un premio
+nuevo o un anticipo cubierto), el legajo no se marca: queda en la tabla con sugerencia «explicado» y una línea
+«Informativo» con las dos variaciones. Sin neto habitual el mes anterior manda el neto entero.
+
+**Por qué:** en TIM junio 2026 el control marcaba 166 legajos y en 156 toda la suba era el aguinaldo. Marcarlos todos
+tapaba los diez que había que mirar, y en junio y diciembre pasaba lo mismo en todos los clientes. Antes la app seguía al
+script (manda el neto entero, con la pista «explicado» al lado, que igual cuenta).
+
+**Lo que no cambia:** el umbral, el cálculo de lo no habitual (lo que no se cobró en alguno de los meses anteriores, por
+mes de imputación; el SAC entra ahí) y el anticipo descontado sin pagar, que se marca siempre. El script sigue marcando por
+el neto entero.
+

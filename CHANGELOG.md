@@ -7,6 +7,12 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(paquete-meta4): Variación de netos no marca al legajo que sube sólo por el SAC, un retroactivo o un no habitual — 2026-12-09
+
+Decisión de Guille (D-119, spec del importador §15.18). Manda la variación sin retroactivos, anticipos cubiertos ni no
+habituales; si sólo pasa el umbral el neto entero, el legajo queda informado como «explicado» y no se marca. Caso TIM junio
+2026: 166 legajos marcados, 156 por el aguinaldo.
+
 ### fix(paquete-meta4): Contribuciones lee las ramas de la base de una fórmula en vez de descartarla — 2026-12-09
 
 Detalle en la spec del importador §15.17. La corrección anterior (descartar toda fórmula con más de una asignación a la
