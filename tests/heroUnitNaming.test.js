@@ -103,7 +103,7 @@ function mkCtrl(controlId, label, unit, unitsTotal, unitsWithDiff, tier, extra =
     [], THRESHOLD,
   );
   assert('multi-control por CC: el KPI del run cuenta los CC con diferencia, no legajos',
-    hero.html.includes('centros de costo con diferencia</span>'));
+    hero.html.includes('centros de costo con diferencia, sumados por control</span>'));
   assert('multi-control por CC: NO dice que se puede liberar sin más',
     !hero.html.includes('Listo para liberar'));
   // 5 sobre 24 (el control más grande), no sobre 24+16: sumar los universos de
@@ -111,7 +111,7 @@ function mkCtrl(controlId, label, unit, unitsTotal, unitsWithDiff, tier, extra =
   // 5 sobre 24 (el control más grande), no sobre 24+16: sumar los universos de
   // los dos controles cuenta dos veces al mismo CC y parte el porcentaje al medio.
   assert('multi-control por CC: suma las diferencias de los dos controles sobre el mayor universo',
-    hero.html.includes('>5<') && hero.html.includes('centros de costo con diferencia</span>'));
+    hero.html.includes('>5<') && hero.html.includes('centros de costo con diferencia, sumados por control</span>'));
   assert('multi-control por CC: el % es el de los CC (5 de 24), no 0',
     !hero.html.includes('(0,0%)'));
   assert('multi-control por CC: cada tarjeta cuenta SU universo, sin mezclarlos',

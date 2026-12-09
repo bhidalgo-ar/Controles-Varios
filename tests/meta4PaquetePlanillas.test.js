@@ -15,7 +15,7 @@ globalThis.window   = { matchMedia: () => ({ matches: false }), addEventListener
 
 const { armarPaquete } = await import('./js/controls/meta4Paquete.js');
 const {
-  calcularPlanilla10, calcularPlanilla12, leerPlanillas, mesDeTexto, resolverCriterios, criterioValido, clientesConFormato,
+  calcularPlanilla10: _calcularPlanilla10, calcularPlanilla12: _calcularPlanilla12, leerPlanillas, mesDeTexto, resolverCriterios, criterioValido, clientesConFormato,
   NECESIDADES_PLANILLAS, TITULOS_PLANILLAS, PARAMETROS_PLANILLAS, COLUMNAS_PLANILLAS, ARCHIVOS_PLANILLAS,
 } = await import('./js/controls/meta4PaquetePlanillas.js');
 const { FORMATOS_PLANILLAS } = await import('./js/controls/meta4PlanillasFormatos.js');
@@ -27,6 +27,16 @@ function assert(desc, val, detalle) {
   if (val) { console.log('✓', desc); ok++; }
   else      { console.error('✗', desc, detalle !== undefined ? `\n    ${JSON.stringify(detalle)}` : ''); fail++; }
 }
+
+// Cada corrida que arma este test pasa por la regla de `legajosAlerta` (tests/helpers/legajosAlerta.js).
+const { legajosAlertaIncoherente, corridasRevisadas } = await import('./tests/helpers/legajosAlerta.js');
+const revisarLegajos = (r) => {
+  const problema = legajosAlertaIncoherente(r);
+  if (problema) assert(`legajosAlerta de ${r?.controlId || 'un control'} coincide con sus alertas`, false, problema);
+  return r;
+};
+const calcularPlanilla10 = (...a) => revisarLegajos(_calcularPlanilla10(...a));
+const calcularPlanilla12 = (...a) => revisarLegajos(_calcularPlanilla12(...a));
 
 // ── Armado de libros y de paquetes ───────────────────────────────────────────
 
@@ -826,6 +836,8 @@ const ANCHO = (filas) => ({ 'Novedades Quincena': {
   delete FORMATOS_PLANILLAS.PRUEBA;
   assert('el formato de prueba no queda cargado', !clientesConFormato().includes('PRUEBA'));
 }
+
+assert(`legajosAlerta: ${corridasRevisadas()} corridas revisadas, ninguna con conteo incoherente`, corridasRevisadas() > 0, corridasRevisadas());
 
 console.log(`\n${ok} ok, ${fail} fallaron`);
 if (fail) process.exit(1);

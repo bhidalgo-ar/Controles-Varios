@@ -11,7 +11,7 @@ globalThis.window   = { matchMedia: () => ({ matches: false }), addEventListener
 
 const { armarPaquete } = await import('./js/controls/meta4Paquete.js');
 const {
-  calcularAusentismo, esAusencia, nombreEsAusencia, NECESIDADES_AUSENTISMO, TITULOS_AUSENTISMO, PARAMETROS_AUSENTISMO, COLUMNAS_AUSENTISMO,
+  calcularAusentismo: _calcularAusentismo, esAusencia, nombreEsAusencia, NECESIDADES_AUSENTISMO, TITULOS_AUSENTISMO, PARAMETROS_AUSENTISMO, COLUMNAS_AUSENTISMO,
   VINCULO_MIN_CASOS, VINCULO_CON, VINCULO_SIN, IMPORTE_MINIMO,
 } = await import('./js/controls/meta4PaqueteAusentismo.js');
 const { PARAM_DEFS } = await import('./js/controls/meta4Parametros.js');
@@ -21,6 +21,15 @@ function assert(desc, val, detalle) {
   if (val) { console.log('✓', desc); ok++; }
   else      { console.error('✗', desc, detalle !== undefined ? `\n    ${JSON.stringify(detalle)}` : ''); fail++; }
 }
+
+// Cada corrida que arma este test pasa por la regla de `legajosAlerta` (tests/helpers/legajosAlerta.js).
+const { legajosAlertaIncoherente, corridasRevisadas } = await import('./tests/helpers/legajosAlerta.js');
+const revisar = (r) => {
+  const problema = legajosAlertaIncoherente(r);
+  if (problema) assert(`legajosAlerta de ${r?.controlId || 'un control'} coincide con sus alertas`, false, problema);
+  return r;
+};
+const calcularAusentismo = (...a) => revisar(_calcularAusentismo(...a));
 
 const fila = (legajo, pago, imput, columna, valor, extra = {}) => ({
   legajo, fec_pago: `${pago} 00:00:00`, fec_imputacion: `${imput} 00:00:00`, columna, valor: String(valor), ...extra,
@@ -334,6 +343,8 @@ const r = correr(TABLAS);
   assert('planilla: una cantidad que no existe sale como "—" y vacía en el CSV, no como cero', liq.cell({ liquidado: null }) === '—' && liq.csv({ liquidado: null }) === '' && liq.csv({ liquidado: 0 }) === '0,00');
   assert('planilla: el texto se escapa', cols.find(c => c.key === 'novedad').cell({ novedad: '<b>x</b>' }) === '&lt;b&gt;x&lt;/b&gt;');
 }
+
+assert(`legajosAlerta: ${corridasRevisadas()} corridas revisadas, ninguna con conteo incoherente`, corridasRevisadas() > 0, corridasRevisadas());
 
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail > 0) process.exit(1);

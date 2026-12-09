@@ -13,7 +13,7 @@ globalThis.XLSX = await import('xlsx');
 
 const { armarPaquete } = await import('./js/controls/meta4Paquete.js');
 const {
-  calcularAcreditacion, leerAcreditaciones, FORMATOS_ACREDITACION, TOL_PESOS_ENTEROS,
+  calcularAcreditacion: _calcularAcreditacion, leerAcreditaciones, FORMATOS_ACREDITACION, TOL_PESOS_ENTEROS,
   NECESIDADES_ACREDITACION, TITULOS_ACREDITACION, PARAMETROS_ACREDITACION, ARCHIVOS_ACREDITACION, COLUMNAS_ACREDITACION,
 } = await import('./js/controls/meta4PaqueteAcreditacion.js');
 
@@ -22,6 +22,15 @@ function assert(desc, val, detalle) {
   if (val) { console.log('✓', desc); ok++; }
   else      { console.error('✗', desc, detalle !== undefined ? `\n    ${JSON.stringify(detalle)}` : ''); fail++; }
 }
+
+// Cada corrida que arma este test pasa por la regla de `legajosAlerta` (tests/helpers/legajosAlerta.js).
+const { legajosAlertaIncoherente, corridasRevisadas } = await import('./tests/helpers/legajosAlerta.js');
+const revisarLegajos = (r) => {
+  const problema = legajosAlertaIncoherente(r);
+  if (problema) assert(`legajosAlerta de ${r?.controlId || 'un control'} coincide con sus alertas`, false, problema);
+  return r;
+};
+const calcularAcreditacion = (...a) => revisarLegajos(_calcularAcreditacion(...a));
 
 // ── Datos inventados ────────────────────────────────────────────────────────
 
@@ -396,6 +405,8 @@ const santander = (ds, { cola = true, cant = ds.length, total = null, nombre = '
   assert('un legajo cuya última paga es de hace más de dos meses no está en la base: el renglón sale como alerta sin neto, no explicado por una paga vieja',
     delLegajo(r, 3).length === 1 && delLegajo(r, 3)[0].alerta && /desde dos meses antes del período/.test(delLegajo(r, 3)[0].obs) && delLegajo(r, 3)[0].neto === null && r.conteos.evaluados === 2, { filas: r.filas, c: r.conteos });
 }
+
+assert(`legajosAlerta: ${corridasRevisadas()} corridas revisadas, ninguna con conteo incoherente`, corridasRevisadas() > 0, corridasRevisadas());
 
 console.log(`\n${ok} ok, ${fail} con falla`);
 if (fail) process.exit(1);

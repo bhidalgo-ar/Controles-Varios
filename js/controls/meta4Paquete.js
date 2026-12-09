@@ -31,6 +31,7 @@
 //     "no corrió" con el motivo.
 
 import { makeLegajoKey } from '../utils/legajo.js';
+import { legajosDeFilas } from './consolidate.js';
 import { fechaPaquete, acumularFilas, numPaquete, columnasFaltantes } from '../parsers/meta4PaqueteParser.js';
 import { resolverParametros, usarParametro, parametrosDistintos, textoValor, textoAplica } from './meta4Parametros.js';
 import { NECESIDADES_FISCAL, ARCHIVOS_FISCAL } from './meta4PaqueteFiscal.js';
@@ -50,7 +51,7 @@ import {
 import {
   NECESIDADES_PLANILLAS, TITULOS_PLANILLAS, COLUMNAS_PLANILLAS, ARCHIVOS_PLANILLAS, calcularPlanilla10, calcularPlanilla12,
 } from './meta4PaquetePlanillas.js';
-import { resumenStats } from './resumenStats.js';
+import { resumenStats, resumenPorLegajo } from './resumenStats.js';
 import { renderResumenDetalle, renderVerdict, renderTiles, renderIssues, renderChecks } from '../ui/resultBlocks.js';
 import { renderPlanillaPanel } from '../ui/planillaPanel.js';
 import { renderExportMenu } from '../ui/exportMenu.js';
@@ -1341,7 +1342,7 @@ function runM4pNetosCalculo(_primaryRows, _tabRows, mapping) {
     base.notas.push(`La extracción vino filtrada por la empresa ${p.empresaExtraccion} y el paquete no trae netos_base: el mes anterior se busca sólo en esa empresa.`);
   } else if (p.empresasSel.length) base.notas.push('El mes anterior se busca en todas las empresas de la base (el paquete trae la base entera).');
   filas.sort((x, y) => Number(y.alerta) - Number(x.alerta) || Math.abs(y.varPct ?? 100) - Math.abs(x.varPct ?? 100));
-  return { ...base, filas, conteos: { evaluados: legs.length - bajas.length, alertas: filas.filter(f => f.alerta).length } };
+  return { ...base, filas, legajosAlerta: legajosDeFilas(filas), conteos: { evaluados: legs.length - bajas.length, alertas: filas.filter(f => f.alerta).length } };
 }
 
 // ── 02 Aportes con tope ──────────────────────────────────────────────────────
@@ -1608,7 +1609,7 @@ function runM4pAportesCalculo(_primaryRows, _tabRows, mapping) {
   notas.push(`${conRetro} con retroactivo en la paga, ${conSac} con SAC en el mes, ${conOsExtra} con sumas no remunerativas con aporte de obra social.`);
   filas.sort((a, b) => Number(b.alerta) - Number(a.alerta) || Math.abs(b.difTotal) - Math.abs(a.difTotal));
   return { controlId: 'm4p_aportes', period, filas, notas, parametrosCliente,
-    sinControlar: legs.length - evaluados,
+    sinControlar: legs.length - evaluados, legajosAlerta: legajosDeFilas(filas),
     conteos: { evaluados, alertas: filas.filter(f => f.alerta).length } };
 }
 
@@ -1667,7 +1668,7 @@ function runM4pVacacionesCalculo(_primaryRows, _tabRows, mapping) {
     + 'No se pasan horas a días: [FALTA: la base no guarda las horas por día de la jornada].');
   if (!hayTp) base.notas.push('El acumulado no trae el tipo de pago (tp_pago): se compara todo junto, como si fuera un solo tipo de pago.');
   if (noComparables) base.notas.push(`${noComparables} legajo${noComparables === 1 ? '' : 's'} no comparable${noComparables === 1 ? '' : 's'} (pagadas sólo en tipos de pago donde la base no descuenta días).`);
-  return { ...base, conteos: { evaluados: conPago - noComparables, alertas: filas.filter(f => f.alerta).length } };
+  return { ...base, legajosAlerta: legajosDeFilas(filas), conteos: { evaluados: conPago - noComparables, alertas: filas.filter(f => f.alerta).length } };
 }
 
 // ── 06 Datos bancarios ───────────────────────────────────────────────────────
@@ -1873,7 +1874,7 @@ function runM4pBancariosCalculo(_primaryRows, _tabRows, mapping) {
     ? `Cambios de dato de pago por fecha de última modificación: ${cambios}; no se cuentan ${ingresos} ingresos del mes (primera carga).`
     : 'El paquete no trae la fecha de última modificación de los datos de pago (FEC_ULT_ACTUALIZAC): no se pueden ver los cambios de CBU del mes.');
   return {
-    controlId: 'm4p_bancarios', period, filas, notas, parametrosCliente,
+    controlId: 'm4p_bancarios', period, filas, notas, parametrosCliente, legajosAlerta: [...conAlerta].map(String),
     conteos: { evaluados: legs.length, alertas: conAlerta.size },
   };
 }
@@ -2022,6 +2023,7 @@ function runM4pDotacionCalculo(_primaryRows, _tabRows, mapping) {
     },
     // Todo hallazgo cuenta, también los que traen sugerencia "explicado": la
     // sugerencia es una pista y la decide el analista (D3), como en el script.
+    legajosAlerta: legajosDeFilas(filas),
     conteos: { evaluados: lAct.size, alertas: new Set(filas.filter(f => f.alerta).map(f => f.legajo)).size },
   };
 }
@@ -2157,7 +2159,7 @@ function runM4pSobregirosCalculo(_primaryRows, _tabRows, mapping) {
   base.notas.push(`Sobregiros (8508, columna ${cg}) y recuperos (8505, columna ${cr}) sumados con signo en los últimos ${MESES_SOBREGIRO} meses (Guille, 04/12/2026: 12 meses salvo un plan de recupero pactado más largo; plan pactado: ${FALTA_PLAN}). `
     + `Si se recuperó de más, se busca el sobregiro que lo cierra en ${dondeHistoria}, desde ${desde}, y cuenta como explicado sólo si se recuperó en ${MESES_SOBREGIRO} meses o menos (${largos} marcado${largos === 1 ? '' : 's'} por recupero más largo). `
     + `Recuperos guardados con signo ${signoR < 0 ? 'negativo' : 'positivo'} en esta base. Tolerancia de 1 centavo.${notaViejos}`);
-  return { ...base, filas, desde: ini12,
+  return { ...base, filas, desde: ini12, legajosAlerta: legajosDeFilas(filas, () => true),
     conteos: { evaluados: recientes.length, alertas: filas.length } };
 }
 
@@ -2306,7 +2308,7 @@ function runM4pVencimientosCalculo(_primaryRows, _tabRows, mapping) {
     return { ...base, filas: [], conteos: { evaluados: 0, alertas: 0, avisos: 0 },
       sinDato: 'ningún legajo liquidado para evaluar (todos egresos del mes o pasantías).' };
   }
-  return { ...base, conFecha, calculados,
+  return { ...base, conFecha, calculados, legajosAlerta: legajosDeFilas(filas),
     conteos: { evaluados, alertas: new Set(filas.filter(f => f.alerta).map(f => f.legajo)).size,
       avisos: new Set(filas.filter(f => f.aviso).map(f => f.legajo)).size } };
 }
@@ -2347,7 +2349,7 @@ function runM4pNetosImposiblesCalculo(_primaryRows, _tabRows, mapping) {
   const cn = [...usadas.keys()].sort().join(' / ') || p.col('neto');
   notas.push(`Neto: ${[...usadas.values()].sort().join('; ') || `columna ${cn} (concepto 9000)`}; haberes = columna ${colsH.join('+')} (total "Haberes"). Tolerancia de 1 peso.`);
   return { controlId: 'm4p_netos_imposibles', period, filas, notas, parametrosCliente,
-    columnaNeto: cn, columnasHaberes: colsH,
+    columnaNeto: cn, columnasHaberes: colsH, legajosAlerta: legajosDeFilas(filas, () => true),
     conteos: { evaluados: legs.length, alertas: filas.length } };
 }
 
@@ -2428,6 +2430,7 @@ function runM4pNegativosCalculo(_primaryRows, _tabRows, mapping) {
     + `. Omitidos: ${Object.entries(omit).sort().map(([k, n]) => `${n} ${k}`).join(', ') || 'ninguno'}.`);
   for (const pc of disPc) notas.push(`Columnas negativas por diseño${ESP}, ${textoAplica(pc)}: ${[...pc.valor].map(x => String(x).trim().toUpperCase()).sort().join(', ')}.`);
   return { controlId: 'm4p_negativos', period, filas, notas, columnas: cols.length, parametrosCliente,
+    legajosAlerta: legajosDeFilas(filas, () => true),
     conteos: { evaluados: legs.length, alertas: new Set(filas.map(f => f.legajo)).size } };
 }
 
@@ -2588,8 +2591,7 @@ function summarizeM4p(results) {
     contextNote: 'Hallazgos "a revisar": la sugerencia del control va al lado de cada uno.',
     resumen: resumenStats({
       unit: null,
-      rows: [],
-      notApplicable: ['signed', 'buckets', 'group', 'cause', 'top', 'keys'],
+      ...resumenPorLegajo(results.legajosAlerta, alertas),
       bridge: {
         kind: 'counts',
         title: 'Legajos evaluados y para revisar',

@@ -34,6 +34,7 @@
 
 import { fechaPaquete } from '../parsers/meta4PaqueteParser.js';
 import { formatAmount as fmtNum, toNum } from '../utils/currency.js';
+import { legajosDeFilas } from './consolidate.js';
 
 /** Dos importes que tienen que ser iguales (un centavo). */
 const TOL_IGUAL = 0.01;
@@ -673,6 +674,7 @@ export function calcularAcreditacion(p, period, notasBase = [], archivos = []) {
       { label: 'Total acreditado', value: fmtNum(totalArch), sub: `neto de las pagas del mes: ${fmtNum(totalMes)}` },
       { label: 'Pagas del mes', value: delMes.size, sub: `${acreditada.size} con acreditación`, tone: acreditada.size < delMes.size ? 'warn' : undefined },
     ],
+    legajosAlerta: legajosDeFilas(filas, f => f.alerta && f.legajo !== ''),
     conteos: { evaluados: unidades.size, alertas, comparados: comparados.size, archivos: leidos.length, archivosSinControlar: errores.length,
       acreditaciones: recs.length, pagasDelMes: delMes.size, pagasAcreditadas: acreditada.size, cbuComparados,
       totalAcreditado: totalArch, totalNeto: totalMes, pagasSinArchivo: pagasSinArchivo.length, sinLegajo: sinLeg.length, otroMes: otroMes.length, deOtraEmpresa: ajenas.length },

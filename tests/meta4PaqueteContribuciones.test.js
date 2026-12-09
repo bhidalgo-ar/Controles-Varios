@@ -13,7 +13,7 @@ globalThis.window   = { matchMedia: () => ({ matches: false }), addEventListener
 
 const { armarPaquete } = await import('./js/controls/meta4Paquete.js');
 const {
-  calcularContribuciones, NECESIDADES_CONTRIBUCIONES, TITULOS_CONTRIBUCIONES, PARAMETROS_CONTRIBUCIONES,
+  calcularContribuciones: _calcularContribuciones, NECESIDADES_CONTRIBUCIONES, TITULOS_CONTRIBUCIONES, PARAMETROS_CONTRIBUCIONES,
   COLUMNAS_CONTRIBUCIONES, MODA_MINIMA, aCentavosPar,
 } = await import('./js/controls/meta4PaqueteContribuciones.js');
 const { PARAM_DEFS, parametroValido } = await import('./js/controls/meta4Parametros.js');
@@ -28,6 +28,15 @@ function assert(desc, val, detalle) {
   if (val) { console.log('✓', desc); ok++; }
   else      { console.error('✗', desc, detalle !== undefined ? `\n    ${JSON.stringify(detalle)}` : ''); fail++; }
 }
+
+// Cada corrida que arma este test pasa por la regla de `legajosAlerta` (tests/helpers/legajosAlerta.js).
+const { legajosAlertaIncoherente, corridasRevisadas } = await import('./tests/helpers/legajosAlerta.js');
+const revisar = (r) => {
+  const problema = legajosAlertaIncoherente(r);
+  if (problema) assert(`legajosAlerta de ${r?.controlId || 'un control'} coincide con sus alertas`, false, problema);
+  return r;
+};
+const calcularContribuciones = (...a) => revisar(_calcularContribuciones(...a));
 
 const ID = 'm4p_contribuciones';
 const NOV = '2026-11-28', OCT = '2026-10-29';
@@ -550,6 +559,8 @@ const alertados = (r) => [...new Set(r.filas.filter(f => f.alerta && f.legajo !=
   assert('lo cargado para la empresa del legajo gana sobre lo cargado para la sociedad (650 de la empresa A, no 500 de la sociedad)',
     r.conteos.alertas === 0 && r.notas.some(n => /Seguro de vida obligatorio: 5 pagas iguales/.test(n)), r.filas);
 }
+
+assert(`legajosAlerta: ${corridasRevisadas()} corridas revisadas, ninguna con conteo incoherente`, corridasRevisadas() > 0, corridasRevisadas());
 
 console.log(`\n${ok} ok, ${fail} con error`);
 if (fail) process.exit(1);

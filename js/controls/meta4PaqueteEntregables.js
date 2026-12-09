@@ -35,6 +35,7 @@
 // el 11, igual que el script.
 
 import { fechaPaquete, numPaquete } from '../parsers/meta4PaqueteParser.js';
+import { legajosDeFilas } from './consolidate.js';
 import { formatAmount as fmtNum } from '../utils/currency.js';
 
 /** Dos importes que tienen que ser iguales (un centavo). */
@@ -292,6 +293,7 @@ export function calcularNovedades(p, period, notasBase = []) {
       { label: 'Sin liquidar', value: sinLiquidar, tone: sinLiquidar ? 'warn' : undefined },
       { label: 'Legajos sin paga', value: sinPaga.size, sub: 'con novedad cargada', tone: sinPaga.size ? 'warn' : undefined },
     ],
+    legajosAlerta: legajosDeFilas(filas),
     conteos: { evaluados: evaluados.size, alertas: new Set(filas.filter(f => f.alerta).map(f => f.legajo)).size,
       novedades, sinLiquidar, sinPaga: sinPaga.size, noEvaluables: sinMapeo.size },
   };
@@ -408,6 +410,7 @@ export function calcularForzados(p, period, notasBase = []) {
       { label: 'Iguales', value: iguales },
       { label: 'Sin uso en el mes', value: noUsados, sub: `${plural(sinUso.size, 'concepto', 'conceptos')}; aviso: no cuenta como legajo para revisar` },
     ],
+    legajosAlerta: legajosDeFilas(filas),
     conteos: { evaluados: unidades.size, alertas: new Set(filas.filter(x => x.alerta).map(x => x.legajo)).size,
       iguales, distintos, sinUso: noUsados, conceptosSinUso: sinUso.size, sinValor: sinValor.size, detalle: cont },
   };
@@ -569,6 +572,7 @@ export function calcularDesglosada(p, period, notasBase = []) {
       { label: 'Pagas sin desglosada', value: sinConta.length, sub: 'aviso: no cuenta como legajo para revisar' },
       { label: 'Asiento del cliente', value: 'no se lee', sub: 'falta el lector: se controla sólo la desglosada' },
     ],
+    legajosAlerta: legajosDeFilas(filas, f => f.alerta && f.legajo !== ''),
     conteos: { evaluados: evaluados.size, alertas: conDiferencia, pagos: pagos.length, sinBalancear, pagasSinDesglosada: sinConta.length, lineas: lineas.length },
   };
 }

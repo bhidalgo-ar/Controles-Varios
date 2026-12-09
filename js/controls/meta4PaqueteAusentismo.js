@@ -34,6 +34,7 @@
 
 import { fechaPaquete, numPaquete } from '../parsers/meta4PaqueteParser.js';
 import { formatAmount as fmtNum } from '../utils/currency.js';
+import { legajosDeFilas } from './consolidate.js';
 
 /** Novedad de ausencia: el nombre del concepto habla de alguna de estas cosas. */
 export const AUSENCIA_RE = /enferm|enf\.|falta|ausen|accid|licen|\blic\b|permiso|examen|mudanza|matern|patern|suspen|injustif|duelo|casam|nacim|inasist|donac|excedenc/i;
@@ -530,6 +531,7 @@ export function calcularAusentismo(p, period, notasBase = []) {
       { label: 'Liquidadas sin carga', value: sinCarga, tone: sinCarga ? 'warn' : undefined },
       { label: 'Cantidad distinta', value: distintos, sub: `${sinImporte} sin el importe con que se liquida`, tone: distintos || sinImporte ? 'warn' : undefined },
     ],
+    legajosAlerta: legajosDeFilas(filas),
     conteos: { evaluados: legajos.size, alertas: conDiferencia, comparados: comparados.size, sinLiquidar, sinCarga, distintos, sinImporte, noComparables,
       novedades: novConceptos.size, dependientes: dependientes.size, pagasHistoria: total },
   };

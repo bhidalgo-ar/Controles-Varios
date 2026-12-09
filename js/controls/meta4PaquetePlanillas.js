@@ -62,6 +62,7 @@
 
 import { fechaPaquete, numPaquete } from '../parsers/meta4PaqueteParser.js';
 import { formatAmount as fmtNum } from '../utils/currency.js';
+import { legajosDeFilas } from './consolidate.js';
 import { FORMATOS_PLANILLAS } from './meta4PlanillasFormatos.js';
 
 /** Dos valores que tienen que ser iguales (un centavo). */
@@ -1570,6 +1571,7 @@ export function calcularPlanilla10(p, period, ctx, archivos) {
       { label: 'Con otro valor', value: n.otroValor, tone: n.otroValor ? 'warn' : undefined },
       { label: 'Cargados sin planilla', value: n.sinPlanilla, sub: n.sinPlanillaTexto ? `más ${n.sinPlanillaTexto} con el pedido en texto libre` : undefined, tone: n.sinPlanilla ? 'warn' : undefined },
     ],
+    legajosAlerta: legajosDeFilas(filas, f => f.alerta && f.legajo !== ''),
     conteos: { evaluados: st.legajos.size, alertas: alertasDe(filas), comparados: st.comparados.size, novedades: n.filas, pares: n.pares, iguales: n.iguales + n.enCero,
       noCargados: n.noCargado, noCargadosBaja: n.noCargadoBaja, otroValor: n.otroValor, sinPlanilla: n.sinPlanilla, textoLibre: n.sinPlanillaTexto, otroMes: n.otroMesOk + n.otroMesMal,
       desconocidos: n.desconocidos, avisosLectura: plan.avisos.length, archivos: plan.archivos.length,
@@ -1715,6 +1717,7 @@ export function calcularPlanilla12(p, period, ctx, archivos) {
       { label: 'Cargadas sin planilla', value: n.sinPlanilla, tone: n.sinPlanilla ? 'warn' : undefined },
       ...(fechas.length ? [{ label: 'Con desde y hasta', value: n.conFechas, sub: compararFechas ? `${n.conFechas - n.fechasOk} sin confirmar` : 'no se comparan: van en la nota' }] : []),
     ],
+    legajosAlerta: legajosDeFilas(filas, f => f.alerta && f.legajo !== ''),
     conteos: { evaluados: st.legajos.size, alertas: alertasDe(filas), comparados: st.comparados.size, ausencias: n.filas, pares: n.pares, iguales: n.iguales + n.enCero,
       noCargados: n.noCargado, noCargadosBaja: n.noCargadoBaja, otroValor: n.otroValor, sinPlanilla: n.sinPlanilla, textoLibre: n.sinPlanillaTexto, conFechas: n.conFechas,
       fechasOk: n.fechasOk, fechasMal: n.fechasMal, vacaciones: vacaciones.size, avisosLectura: plan.avisos.length },

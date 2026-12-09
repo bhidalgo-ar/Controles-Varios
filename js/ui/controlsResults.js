@@ -919,6 +919,17 @@ function verdictKpis(ctx, { compact = false } = {}) {
   return kpis;
 }
 
+/**
+ * Los controles de otra unidad que la principal (el 19 cuenta parámetros, no legajos) no entran en el número de
+ * "con diferencia": se nombran al lado para que nadie crea que ese número los incluye.
+ */
+function fueraDeLaCuentaHtml(controlSummaries, mainGroup) {
+  if (!mainGroup) return '';
+  const fuera = controlSummaries.filter(c => c.summary.unit && c.summary.unitsTotal != null && c.summary.unit !== mainGroup.unit);
+  if (!fuera.length) return '';
+  return `<p class="rsm-kpis__note">${esc(`Fuera de este número, porque no cuentan por ${unitNames(mainGroup.unit).one}: ${fuera.map(c => c.ctrl.label).join(', ')}.`)}</p>`;
+}
+
 function kpisHtml(kpis) {
   if (kpis.length === 0) return '';
   return `
@@ -1458,6 +1469,15 @@ function buildBoard3b(ctx) {
   const kpis = [];
   if (totalLegajosCruzados > 0) kpis.push({ value: fmtInt(totalLegajosCruzados), label: 'Legajos cruzados' });
   if (cross.touchedByRed !== null) {
+    // Cada unidad se cuenta UNA vez, aunque salga en varios controles. Si algún amarillo suma unidades que
+    // ningún rojo tiene, el total de arriba es mayor que el de los rojos y se muestran los dos.
+    if (cross.withDiff > cross.touchedByRed) {
+      kpis.push({
+        value: fmtInt(cross.withDiff),
+        label: `${unitNames(mainGroup?.unit).many} con diferencia`,
+        diff: true,
+      });
+    }
     kpis.push({
       value: fmtInt(cross.touchedByRed),
       label: `${unitNames(mainGroup?.unit).many} tocados por algún rojo`,
@@ -1468,9 +1488,12 @@ function buildBoard3b(ctx) {
     // aproxima sumando: se muestra el que la pantalla ya sabía decir —las
     // unidades con diferencia de la unidad principal, contra `unitsMax` y nunca
     // contra la suma de los universos de cada control.
+    // Con diferencias en más de un control esa suma puede repetir unidades (una marcada en dos controles
+    // cuenta dos veces): se dice que es una suma por control y no "unidades con diferencia" a secas.
+    const variosConDif = mainGroup.ctrls.filter(c => (c.summary.unitsWithDiff || 0) > 0).length > 1;
     kpis.push({
       value: fmtInt(mainGroup.unitsWithDiff),
-      label: `${unitNames(mainGroup.unit).many} con diferencia`,
+      label: `${unitNames(mainGroup.unit).many} con diferencia${variosConDif ? ', sumados por control' : ''}`,
       diff: mainGroup.unitsWithDiff > 0,
     });
   }
@@ -1495,6 +1518,7 @@ function buildBoard3b(ctx) {
         </div>
         <div class="rsm-verdict__aside rsm-verdict__aside--compact">
           ${kpisHtml(kpis)}
+          ${fueraDeLaCuentaHtml(controlSummaries, mainGroup)}
           ${verdictActionsHtml(ctx)}
         </div>
       </section>
@@ -1562,7 +1586,7 @@ function semaforoLegend(errorCount, warnCount, okCount) {
 // cuenta contable no son la misma cosa y no hay equivalencia que inventar.
 
 function computeCrossControl(controlSummaries, mainUnit, thresholdPct) {
-  const empty = { touchedByRed: null, byGroup: null, repeatedUnits: null };
+  const empty = { touchedByRed: null, withDiff: null, byGroup: null, repeatedUnits: null };
   if (!mainUnit) return empty;
 
   const sameUnit = controlSummaries.filter(c => c.summary.unit === mainUnit);
@@ -1574,6 +1598,12 @@ function computeCrossControl(controlSummaries, mainUnit, thresholdPct) {
 
   const conClaves = sameUnit.filter(c => Array.isArray(c.summary.resumen?.unitKeys));
   if (conClaves.length === 0) return empty;
+
+  // La unión de claves de TODOS los controles, del color que sean: las unidades distintas con algo para
+  // revisar. Es el número que no se puede armar sumando los `unitsWithDiff` de cada control, porque una
+  // unidad marcada en tres controles se contaría tres veces.
+  const conAlgo = new Set();
+  for (const c of conClaves) for (const u of c.summary.resumen.unitKeys) conAlgo.add(u.key);
 
   // La unión de claves de los controles EN ROJO.
   const rojos = new Set();
@@ -1629,6 +1659,7 @@ function computeCrossControl(controlSummaries, mainUnit, thresholdPct) {
 
   return {
     touchedByRed: rojos.size,
+    withDiff: conAlgo.size,
     byGroup,
     repeatedUnits: repeatedUnits.length > 0 ? repeatedUnits : null,
   };
