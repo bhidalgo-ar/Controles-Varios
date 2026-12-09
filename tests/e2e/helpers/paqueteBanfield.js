@@ -48,7 +48,7 @@ const ARCHIVOS = {
   // Total 1 = Haberes, 2 = Descuentos. El bitmap SALIDA_TOTAL dice a qué total suma cada concepto.
   'totales.csv': csv(['ID_TOTAL;N_TOTAL', '1;Haberes', '2;Descuentos']),
   'normas.csv': csv(['ID_CONCEPTO;FEC_INICIO_VALIDEZ;FEC_FIN_VALIDEZ;SALIDA_TOTAL;ID_TOTAL',
-    '1000;2020-01-01 00:00:00;;10;', '1500;2020-01-01 00:00:00;;10;', '1900;2020-01-01 00:00:00;;10;', '8900;2020-01-01 00:00:00;;01;']),
+    '1000;2020-01-01 00:00:00;;10;1', '1500;2020-01-01 00:00:00;;10;', '1900;2020-01-01 00:00:00;;10;', '8900;2020-01-01 00:00:00;;01;']),
   'hist_empresas.csv': csv([
     'ID_EMPLEADO;FEC_ALTA_EMPLEADO;FEC_INICIO;FEC_FIN;ID_EMPRESA',
     '1;2020-01-01 00:00:00;2020-01-01 00:00:00;;A',
