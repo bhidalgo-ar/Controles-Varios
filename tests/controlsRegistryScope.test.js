@@ -68,8 +68,11 @@ const controls = Object.values(CONTROL_REGISTRY);
 // y 22 (spec §14): 35º a 41º.
 // Se agregaron "m4p_contribuciones", "m4p_ausentismo", "m4p_planilla_novedades",
 // "m4p_planilla_ausencias" y "m4p_acreditacion", los 08, 12, 10, 12 (planilla) y 20: 42º a 46º.
-assert('el registry tiene los 10 de siempre + agrupadores (T9) + acreditaciones (D-021) + las 2 de variaciones (D-023) + acumuladores ganancias + el asiento de FINADIET + la variación entre quincenas de POP + la contabilidad desglosada de COTY + el Control de Netos + el generador de importador de novedades + Novedades vs Liquidación + el Saldo de vacaciones de COTY + el GTN de GSMA + el Neteo del asiento de Marval + los 9 del paquete de Meta4 + el Asiento Piano + los 4 fiscales del paquete (03, 13, 14 y 19) + 09, 11 y 22 + los 5 de contribuciones, ausentismo, planillas y acreditación',
-  controls.length === 46);
+// Se agregó "reporte_oxbow" (47º), el Reporte Oxbow de COPETRO: controla el CSV
+// que se sube al portal de Oxbow contra los totales de la preliquidación, sin
+// Tabulado.
+assert('el registry tiene los 10 de siempre + agrupadores (T9) + acreditaciones (D-021) + las 2 de variaciones (D-023) + acumuladores ganancias + el asiento de FINADIET + la variación entre quincenas de POP + la contabilidad desglosada de COTY + el Control de Netos + el generador de importador de novedades + Novedades vs Liquidación + el Saldo de vacaciones de COTY + el GTN de GSMA + el Neteo del asiento de Marval + los 9 del paquete de Meta4 + el Asiento Piano + los 4 fiscales del paquete (03, 13, 14 y 19) + 09, 11 y 22 + los 5 de contribuciones, ausentismo, planillas y acreditación + el Reporte Oxbow de COPETRO',
+  controls.length === 47);
 
 for (const c of controls) {
   assert(`${c.id}: tiene scope`, typeof c.scope === 'string');

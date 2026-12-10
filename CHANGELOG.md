@@ -7,6 +7,24 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(reporte-oxbow): control "Reporte Oxbow — Controlar" para COPETRO, el validador HTML suelto adentro de la app — 2026-12-10
+
+Porta a la app el "Validador Reporte Oxbow" (HTML suelto) que usaba el equipo. Sólo lo ve COPETRO, sin Tabulado. El
+analista sube el CSV del reporte Oxbow (el crudo de Meta4 o el archivo final) y la app lo compara contra los tres totales
+de la preliquidación de Meta4, abierto por grupo según la columna Party: Haberes, Retenciones y Contribuciones. Fiscal
+Credit y OSDE Plan Difference se apartan solos del cierre y se muestran aparte. Además revisa el formato del CSV (20
+columnas, UTF-8, fechas, períodos, Debit contra Credit, conceptos sin nombre en inglés y ceros a la izquierda). Un grupo
+cierra con hasta $ 1,00 de diferencia, como el validador original.
+- Los totales de la preli se leen del PDF de la preli ("Liquidación TOTAL" o "TOTALES"): se sube en el Paso 2 y los tres
+  campos se completan solos. Si el PDF no se puede leer, el error dice qué se esperaba y qué se encontró, y los totales se
+  tipean. Si el PDF es de otro mes que la corrida, o de una quincena, sale una advertencia y no frena. D-122.
+- Si la diferencia de Contribuciones coincide al centavo con el ART fijo de uno o más períodos completos, el grupo sale
+  "Explicada: ART fijo" en amarillo y no en rojo. D-121.
+- El semáforo cuenta los tres grupos del cierre ("grupos del cierre" en el resumen). D-124.
+- La zona de carga del Paso 2 para este archivo acepta `.csv` y los textos dicen "archivo .csv" en vez de "Excel (.xlsx)"; para
+  el resto de los archivos los textos son los mismos de siempre. D-124.
+- El lector de PDF (pdf.js) se descarga recién al subir un PDF; sin conexión el cartel dice que tipees los totales. D-123.
+
 ### refactor(excel): todo Excel se abre con `leerLibro()`, y un test frena el `XLSX.read` suelto — 2026-12-10
 
 Pedido de Guille: lo del .xls HTML de Axton tiene que valer para todos los archivos, los de hoy y los que se sumen. Los 27

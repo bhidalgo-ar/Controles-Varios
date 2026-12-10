@@ -1,6 +1,6 @@
 // fileUpload.js — Pantalla de carga de un archivo Excel con mapeo de columnas
 
-import { isValidExcelFile, readFileAsArrayBuffer } from '../utils/validators.js';
+import { readFileAsArrayBuffer } from '../utils/validators.js';
 import { showToast } from './toast.js';
 import { mergeParsedFiles, headersMismatch } from '../parsers/mergeFiles.js';
 import { getFileProfile, saveFileProfile } from '../db.js';
@@ -21,6 +21,8 @@ import {
   nameMatchesSiglas,
   multiCopyFor,
   mergeFor,
+  isAcceptedFile,
+  fileFormatFor,
 } from './fileTypes.js';
 
 // Qué pantalla de carga le toca a cada `flow` declarado en la ficha (o en el
@@ -99,7 +101,7 @@ export async function initFileUploadStep(container, { clientCode, fileType, exis
     try {
       ({ headers, preview } = detectHeadersFor(fileType, arrayBuffer));
     } catch (err) {
-      renderError(container, `No se pudo leer el Excel: ${err.message}`,
+      renderError(container, `No se pudo leer el ${fileFormatFor(fileType).corto}: ${err.message}`,
         () => initFileUploadStep(container, { clientCode, fileType, existingData, onComplete, autoDetect, required }));
       return;
     }
@@ -294,8 +296,8 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
 
   const addFiles = async (fileList) => {
     const files = [...fileList].filter(f => {
-      if (!isValidExcelFile(f)) {
-        showToast(`"${f.name}" no es un Excel (.xlsx). Se lo ignoró.`, 'warning');
+      if (!isAcceptedFile(fileType, f)) {
+        showToast(`"${f.name}" no es ${fileFormatFor(fileType).noun}. Se lo ignoró.`, 'warning');
         return false;
       }
       return true;
@@ -486,7 +488,7 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
             <div class="dropzone__hint">o hacé clic para ${buscar} — .xlsx. ${escHtml(copy.hint)}</div>
           </div>
           <span class="dropzone__tag${tagCls}" ${tag ? '' : 'hidden'}>${escHtml(tag)}</span>
-          <input type="file" accept=".xlsx,.xls" multiple style="display:none" id="js-multi-file-input">
+          <input type="file" accept="${escHtml(fileFormatFor(fileType).accept)}" multiple style="display:none" id="js-multi-file-input">
         </div>
         ${rejectedBlock}
       `;
@@ -528,7 +530,7 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
               ? '<button type="button" class="btn btn--ghost btn--sm" id="js-multi-remap">Cambiar columnas</button>'
               : ''}
           </div>
-          <input type="file" accept=".xlsx,.xls" multiple style="display:none" id="js-multi-file-input">
+          <input type="file" accept="${escHtml(fileFormatFor(fileType).accept)}" multiple style="display:none" id="js-multi-file-input">
         </div>
         ${rejectedBlock}
         ${sinSiglaHtml}
@@ -623,8 +625,8 @@ function initAcumuladoresMultiUpload(container, { fileType, existingData, onComp
 
   const addFiles = async (fileList) => {
     const files = [...fileList].filter(f => {
-      if (!isValidExcelFile(f)) {
-        showToast(`"${f.name}" no es un Excel (.xlsx). Se lo ignoró.`, 'warning');
+      if (!isAcceptedFile(fileType, f)) {
+        showToast(`"${f.name}" no es ${fileFormatFor(fileType).noun}. Se lo ignoró.`, 'warning');
         return false;
       }
       return true;
@@ -674,7 +676,7 @@ function initAcumuladoresMultiUpload(container, { fileType, existingData, onComp
           <strong>${escHtml(dropLabelFor(fileType))}</strong> — arrastrá uno o varios .xlsx${escHtml(dropHintFor(fileType))}, o hacé clic para elegir
           ${entries.length ? ' (se suman a los ya cargados)' : ''}
         </div>
-        <input type="file" accept=".xlsx,.xls" multiple style="display:none" id="js-acum-file-input">
+        <input type="file" accept="${escHtml(fileFormatFor(fileType).accept)}" multiple style="display:none" id="js-acum-file-input">
       </div>
     `;
 
@@ -748,10 +750,10 @@ function renderDropZone(container, fileType, onFile, { required } = {}) {
       <span class="dropzone__icon" aria-hidden="true">⬆</span>
       <div class="dropzone__body">
         <div class="dropzone__title" data-dz-title>${escHtml(titulo)}</div>
-        <div class="dropzone__hint">o hacé clic para buscarlo — .xlsx</div>
+        <div class="dropzone__hint">o hacé clic para buscarlo — ${escHtml(fileFormatFor(fileType).hint)}</div>
       </div>
       <span class="dropzone__tag${tagCls}" data-dz-tag ${tag ? '' : 'hidden'}>${escHtml(tag)}</span>
-      <input type="file" accept=".xlsx,.xls" style="display:none" id="js-file-input">
+      <input type="file" accept="${escHtml(fileFormatFor(fileType).accept)}" style="display:none" id="js-file-input">
     </div>
   `;
 
@@ -809,9 +811,10 @@ function renderDropZone(container, fileType, onFile, { required } = {}) {
 }
 
 function handleFile(file, onFile, container, fileType, { required } = {}) {
-  if (!isValidExcelFile(file)) {
+  if (!isAcceptedFile(fileType, file)) {
+    const formato = fileFormatFor(fileType);
     renderError(container,
-      `"${file.name}" no es un Excel (.xlsx). Elegí un archivo Excel.`,
+      `"${file.name}" no es ${formato.noun}. Elegí ${formato.elegir}.`,
       () => renderDropZone(container, fileType, onFile, { required }));
     return;
   }

@@ -51,6 +51,15 @@
 //                              avisar a avisar de más, porque un aviso que
 //                              salta siempre se ignora a la tercera vez
 //   aliasOf        {string}    comparte la ficha de otro tipo (ver tab_prev_file)
+//   extensions     {string[]}  qué archivos acepta la zona de drop, en minúscula y
+//                              con el punto (`['.csv']`). Sin declarar,
+//                              `['.xlsx', '.xls']`: es el caso de todas las fichas
+//                              menos una. Es la que decide el `accept` del selector,
+//                              qué archivo se rechaza al soltarlo y cómo se nombra
+//                              el formato en los textos ("no es un Excel (.xlsx)"
+//                              / "no es un archivo .csv"). Un formato que no es
+//                              Excel declara esto y su propio `parse` — no pasa
+//                              por `leerLibro()`, que es sólo para Excel (D-120).
 //
 // El Tabulado declara además `extraFieldGroups` y `conceptCodeToKey`: las
 // columnas que se piden en el Paso 2 (no al subir el archivo) y sólo cuando
@@ -117,6 +126,7 @@ import {
   parseEscalaComercio,
   detectHeaders as detectHeadersEscalaComercio,
 } from '../parsers/escalaComercioParser.js';
+import { parseReporteOxbow, detectHeadersReporteOxbow } from '../parsers/reporteOxbowParser.js';
 
 // ── Líneas de metadata ───────────────────────────────────────────────────────
 // Lo que se muestra al lado del nombre del archivo una vez cargado. Son tres
@@ -194,6 +204,16 @@ const metaEscalaComercio = (m) =>
   `${m?.totalRows ?? 0} categorías`
   + (m?.sheetName ? ` &nbsp;·&nbsp; hoja «${esc(m.sheetName)}»` : '')
   + ` &nbsp;·&nbsp; ${m?.escalaColumns?.length ?? 0} columnas de básico`;
+
+// El reporte Oxbow informa filas y legajos, y cómo vino el archivo: la
+// codificación y si las filas venían entre comillas son dos de los chequeos del
+// control, y verlos al subirlo le dice al analista que subió el CSV crudo de
+// Meta4 o el archivo final.
+const metaReporteOxbow = (m) =>
+  `${m?.totalRows ?? 0} filas · ${m?.uniqueLegajos ?? 0} legajos · ${m?.periodos ?? 0} períodos`
+  + ` &nbsp;·&nbsp; ${m?.encoding === 'UTF-8' ? 'UTF-8' : '<span class="badge badge--warning">no está en UTF-8</span>'}`
+  + ` · separador «${esc(m?.separator ?? '?')}»`
+  + (m?.envuelto ? ' · filas entre comillas' : '');
 
 const metaConceptCatalog = (m) =>
   `${m?.totalRows ?? 0} conceptos`
@@ -888,6 +908,25 @@ export const FILE_TYPES = {
     meta: metaEscalaComercio,
     fields: [],
   },
+
+  // Reporte Oxbow de COPETRO: el CSV que se sube al portal de Oxbow (20
+  // columnas fijas). Es el único tipo que no es Excel, así que declara sus
+  // `extensions` y se lee con su propio parser de texto, no con `leerLibro()`.
+  // No hay columnas que mapear —se buscan por título—, pero pasa por la vista
+  // previa: es lo que le confirma al analista que subió el reporte y no otro CSV
+  // (mismo criterio que `acreditaciones_file`).
+  reporte_oxbow_file: {
+    label: 'Reporte Oxbow (el CSV que se sube al portal)',
+    dropLabel: 'CSV del reporte Oxbow',
+    dropHint: ' (también el que sale de Meta4 con cada fila entre comillas)',
+    extensions: ['.csv'],
+    siglas: ['OXBOW'],
+    parse: parseReporteOxbow,
+    detectHeaders: detectHeadersReporteOxbow,
+    autoDetect: null,
+    meta: metaReporteOxbow,
+    fields: [],
+  },
 };
 
 // Tabulado del período anterior (control de Variaciones): es el MISMO archivo
@@ -1126,6 +1165,45 @@ function normalizarNombre(texto) {
     .toUpperCase()
     .replace(/[^A-Z0-9]+/g, ' ')
     .trim();
+}
+
+// ── Qué archivos acepta la zona de drop (`extensions`) ───────────────────────
+// El default es Excel porque es el caso de todas las fichas menos una (el CSV
+// del reporte Oxbow). Lo que la ficha no declara cae acá y no a un texto
+// cableado en `fileUpload.js`.
+
+const EXTENSIONES_EXCEL = ['.xlsx', '.xls'];
+
+/** Las extensiones que acepta este tipo, en minúscula y con el punto. */
+export function extensionsFor(fileType) {
+  const ext = FILE_TYPES[fileType]?.extensions;
+  return Array.isArray(ext) && ext.length > 0 ? ext : EXTENSIONES_EXCEL;
+}
+
+/** ¿El archivo tiene una de las extensiones del tipo? (por nombre, como siempre) */
+export function isAcceptedFile(fileType, file) {
+  if (!file?.name) return false;
+  const name = String(file.name).toLowerCase();
+  return extensionsFor(fileType).some(ext => name.endsWith(ext));
+}
+
+/**
+ * Cómo se nombra el formato del tipo en los textos de la zona de drop:
+ *   accept — el atributo del `<input type="file">`
+ *   hint   — lo que va después de "o hacé clic para buscarlo —"
+ *   noun   — "«x» no es <noun>"
+ *   elegir — "Elegí <elegir>"
+ *   corto  — "No se pudo leer el <corto>"
+ * Para Excel los textos son los de siempre, palabra por palabra.
+ */
+export function fileFormatFor(fileType) {
+  const exts = extensionsFor(fileType);
+  const esExcel = exts.every(e => EXTENSIONES_EXCEL.includes(e));
+  if (esExcel) {
+    return { accept: exts.join(','), hint: '.xlsx', noun: 'un Excel (.xlsx)', elegir: 'un archivo Excel', corto: 'Excel' };
+  }
+  const lista = exts.join(' o ');
+  return { accept: exts.join(','), hint: exts.join(' / '), noun: `un archivo ${lista}`, elegir: `un archivo ${lista}`, corto: 'archivo' };
 }
 
 /** ¿Muestra el selector de apellido/nombre en una columna o en dos? */
