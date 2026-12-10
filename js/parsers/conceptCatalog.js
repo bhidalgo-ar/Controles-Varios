@@ -11,6 +11,7 @@
 // las columnas del archivo (no de los valores), y valida que las filas
 // tengan CODIGO + DESCRIPCION + CLASIFICACION.
 /* global XLSX */
+import { leerLibro } from '../utils/leerExcel.js';
 export { detectHeaders } from './nominaMaestra.js';
 
 const REQUIRED_HEADERS = ['CODIGO', 'DESCRIPCION', 'CLASIFICACION'];
@@ -23,7 +24,7 @@ const VALID_CLASIFICACIONES = ['remu', 'no_remu', 'aporte', 'contribucion'];
  * @returns {{ rows: Array, parseMetadata: object }}
  */
 export function parseConceptCatalog(arrayBuffer) {
-  const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: false });
+  const workbook = leerLibro(arrayBuffer, { type: 'array', cellDates: false });
   const sheet    = workbook.Sheets[workbook.SheetNames[0]];
   const rawRows  = XLSX.utils.sheet_to_json(sheet, { defval: null });
 

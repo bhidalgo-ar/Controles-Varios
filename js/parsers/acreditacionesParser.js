@@ -12,6 +12,7 @@
 // js/controls/acreditaciones.js y specs/control-acreditaciones-axton.md.
 //
 /* global XLSX */
+import { leerLibro } from '../utils/leerExcel.js';
 export { detectHeaders } from './nominaMaestra.js';
 
 // Columna → alias aceptados. El primero es el nombre canónico del export.
@@ -44,7 +45,7 @@ const REQUIRED = ['legajo', 'liquidacion', 'neto', 'listado', 'fechaAcreditacion
  * @throws {Error} con mensaje en español si el archivo está vacío o le faltan columnas
  */
 export function parseAcreditaciones(arrayBuffer) {
-  const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: false });
+  const workbook = leerLibro(arrayBuffer, { type: 'array', cellDates: false });
   const sheet    = workbook.Sheets[workbook.SheetNames[0]];
   if (!sheet) throw new Error('El archivo no tiene hojas.');
 

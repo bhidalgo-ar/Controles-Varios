@@ -8,6 +8,7 @@
 //
 /* global XLSX */
 import { parseAmount } from '../utils/currency.js';
+import { leerLibro } from '../utils/leerExcel.js';
 
 /**
  * Lee los encabezados de un Excel sin parsearlo completo.
@@ -16,7 +17,7 @@ import { parseAmount } from '../utils/currency.js';
  * @returns {{ headers: string[], preview: any[][] }}
  */
 export function detectHeaders(arrayBuffer) {
-  const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: true });
+  const workbook = leerLibro(arrayBuffer, { type: 'array', cellDates: true });
   const sheet = workbook.Sheets[workbook.SheetNames[0]];
   const rawRows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null });
   const headers = (rawRows[0] || []).map(h => (h !== null ? String(h).trim() : ''));
@@ -32,7 +33,7 @@ export function detectHeaders(arrayBuffer) {
  * @returns {{ parsedRows: object[], parseMetadata: object }}
  */
 export function parseNominaMaestra(arrayBuffer, mapping) {
-  const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: false });
+  const workbook = leerLibro(arrayBuffer, { type: 'array', cellDates: false });
   const sheet = workbook.Sheets[workbook.SheetNames[0]];
   const rawRows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null });
 

@@ -18,6 +18,7 @@
 // legajo matchea con un mes distinto al del resto, eso mismo es el hallazgo.
 //
 /* global XLSX */
+import { leerLibro } from '../utils/leerExcel.js';
 export { detectHeaders } from './nominaMaestra.js';
 
 // Alias aceptados para las dos columnas de identificación. El resto de las
@@ -42,7 +43,7 @@ export function categoriaKey(value) {
  * @throws {Error} con mensaje en español si el archivo no tiene la forma esperada
  */
 export function parseEscalaComercio(arrayBuffer) {
-  const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: false });
+  const workbook = leerLibro(arrayBuffer, { type: 'array', cellDates: false });
 
   // La escala puede venir en un libro con varias pestañas (la de Sportline trae
   // además el cálculo de sueldos y los tabulados). Se busca la que tenga las dos

@@ -24,6 +24,7 @@
 //     fila, que es de donde sale (el texto trae "(2da Quincena 07-2026)").
 //
 /* global XLSX */
+import { leerLibro } from '../utils/leerExcel.js';
 export { detectHeaders } from './nominaMaestra.js';
 
 // Columnas de ficha → alias aceptados. El primero es el nombre canónico del
@@ -96,7 +97,7 @@ const TOTALIZADORES = {
  * @throws {Error} con mensaje en español si no se puede leer o no es el archivo
  */
 export function parseTabAxton(arrayBuffer) {
-  const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: false });
+  const workbook = leerLibro(arrayBuffer, { type: 'array', cellDates: false });
   const sheet    = workbook.Sheets[workbook.SheetNames[0]];
   if (!sheet) throw new Error('El archivo no tiene hojas.');
 

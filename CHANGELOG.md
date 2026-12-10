@@ -7,11 +7,18 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### refactor(excel): todo Excel se abre con `leerLibro()`, y un test frena el `XLSX.read` suelto — 2026-12-10
+
+Pedido de Guille: lo del .xls HTML de Axton tiene que valer para todos los archivos, los de hoy y los que se sumen. Los 27
+lectores de `js/` (Tabulado, Totales de Concepto, Brutos, NR, CONTA, Acreditaciones, planillas del paquete Meta4, etc.)
+pasan por `js/utils/leerExcel.js`; un .xlsx o .xls binario se lee con las mismas opciones de antes. `tests/leerExcelUnico.test.js`
+falla si un archivo nuevo llama a `XLSX.read` por su cuenta. Regla en CLAUDE.md y en la skill `nuevo-control`. D-120.
+
 ### fix(tabulado-axton): el .xls de Axton que es HTML sin `<html>` se lee como tabla, y el error de "no encontré Legajo" dice qué encontró — 2026-12-10
 
 D-120. GSMA no cargaba el Tabulado de noviembre: «No encontré la fila de encabezados… Hojas del archivo: "Sheet1"», con la
 columna Legajo a la vista. El export de Axton venía como HTML sin `<html>` ni `<body>` (un banner y una `<table>`) y
-SheetJS lo leía como texto plano, con "Legajo" pegado a las etiquetas. Ahora `leerLibroAxton()` lo envuelve y lo lee como
+SheetJS lo leía como texto plano, con "Legajo" pegado a las etiquetas. Ahora `leerLibro()` lo envuelve y lo lee como
 tabla; el banner pasa a fila 1 (de ahí salen reporte y período) y las celdas quedan como texto, porque SheetJS leía
 «1.000,25» como 1,00025 (también en el HTML que sí trae `<html>`, donde pasaba hace tiempo). Cuando igual no aparece "Legajo", el error nombra el rango de cada hoja y los encabezados de sus
 primeras filas (una fila de datos no se muestra). Lo usan todos los controles que leen el Tabulado de Axton (N2, GTN GSMA).

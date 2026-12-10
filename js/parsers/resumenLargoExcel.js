@@ -12,6 +12,7 @@
 //
 /* global XLSX */
 import { parseAmount, redondear } from '../utils/currency.js';
+import { leerLibro } from '../utils/leerExcel.js';
 
 export { detectHeaders } from './nominaMaestra.js';
 
@@ -20,7 +21,7 @@ export { detectHeaders } from './nominaMaestra.js';
  * @param {object} mapping - { legajoColumnLong, conceptCodeColumn, importColumn }
  */
 export function parseResumenLargo(arrayBuffer, mapping) {
-  const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: false });
+  const workbook = leerLibro(arrayBuffer, { type: 'array', cellDates: false });
   const sheet = workbook.Sheets[workbook.SheetNames[0]];
   const rawRows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null });
 

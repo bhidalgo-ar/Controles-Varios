@@ -38,6 +38,7 @@
 // Queda afuera a propósito el Tabulado Vertical de Toyota/TASA: sin relevar.
 //
 /* global XLSX */
+import { leerLibro } from '../utils/leerExcel.js';
 
 // Nombre de hoja de cada sistema. El de Axton lleva el timestamp de generación,
 // así que se matchea por patrón — nunca por igualdad.
@@ -208,7 +209,7 @@ export function detectTabFormat(arrayBuffer) {
     );
   }
 
-  const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: false, sheetRows: 8 });
+  const workbook = leerLibro(arrayBuffer, { type: 'array', cellDates: false, sheetRows: 8 });
   const sheetName = workbook.SheetNames[0];
   const rows = XLSX.utils.sheet_to_json(workbook.Sheets[sheetName], { header: 1, defval: null });
 

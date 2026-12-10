@@ -32,6 +32,7 @@
 import { isHtmlTabulado, decodeHtmlTabulado, extraerMetadata } from './tabuladoHtml.js';
 import { legajoKey } from '../utils/legajo.js';
 import { toNum } from '../utils/currency.js';
+import { leerLibro } from '../utils/leerExcel.js';
 
 // Columna → cómo la nombra el export. El primero es el nombre canónico de Axton;
 // los alias existen para el mismo reporte exportado con acento o sin él.
@@ -220,7 +221,7 @@ function leerTablaHtml(arrayBuffer) {
  * construyó: el default no cambia.
  */
 function leerTablaXlsx(arrayBuffer, { preferSheet = null } = {}) {
-  const wb = XLSX.read(arrayBuffer, { type: 'array', cellDates: false });
+  const wb = leerLibro(arrayBuffer, { type: 'array', cellDates: false });
   const nombre = (preferSheet && wb.SheetNames.find(n => preferSheet.test(n))) || wb.SheetNames[0];
   const ws = wb.Sheets[nombre];
   if (!ws) throw new Error('El archivo no tiene ninguna hoja para leer.');

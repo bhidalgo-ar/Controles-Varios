@@ -64,6 +64,7 @@ import { fechaPaquete, numPaquete } from '../parsers/meta4PaqueteParser.js';
 import { formatAmount as fmtNum } from '../utils/currency.js';
 import { legajosDeFilas } from './consolidate.js';
 import { FORMATOS_PLANILLAS } from './meta4PlanillasFormatos.js';
+import { leerLibro } from '../utils/leerExcel.js';
 
 /** Dos valores que tienen que ser iguales (un centavo). */
 const TOL = 0.01;
@@ -960,7 +961,7 @@ export function leerPlanillas(archivos, clientCode, period = null, { criterios: 
     if (vistos.some(b => mismosBytes(b, bytes))) { plan.notas.push(`${nombre} es copia de otra planilla ya leída: no se suma dos veces.`); continue; }
     vistos.push(bytes);
     let wb;
-    try { wb = XLSX.read(bytes, OPCIONES_LECTURA); }
+    try { wb = leerLibro(bytes, OPCIONES_LECTURA); }
     catch (e) { aviso('', `${nombre}: no se pudo abrir como Excel (${corto(e?.message, 80) || 'archivo roto o con clave'}). No se leyó.`); continue; }
     const titulos = wb.SheetNames.map(n => `"${n}"`).join(', ');
     let elegido = null;

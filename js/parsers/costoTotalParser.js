@@ -7,6 +7,7 @@
 /* global XLSX */
 import { detectHeaders } from './nominaMaestra.js';
 import { nombrarColumnasSinTitulo } from './rendimientoParser.js';
+import { leerLibro } from '../utils/leerExcel.js';
 export { detectHeaders };
 
 /**
@@ -66,7 +67,7 @@ export function autoDetectCostoTotalMapping(headers) {
  * Excluye filas sin legajo y filas de subtotales ("Total general…").
  */
 export function parseCostoTotal(arrayBuffer, mapping) {
-  const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: false });
+  const workbook = leerLibro(arrayBuffer, { type: 'array', cellDates: false });
   const sheet    = workbook.Sheets[workbook.SheetNames[0]];
   // Los nombres de columna salen de la misma cuenta que usa el Paso 2
   // (`nombrarColumnasSinTitulo`), y no de `sheet_to_json` a secas: si la celda

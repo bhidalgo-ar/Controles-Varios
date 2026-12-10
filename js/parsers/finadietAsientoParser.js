@@ -21,6 +21,7 @@
 //
 /* global XLSX */
 import { toNum } from '../utils/currency.js';
+import { leerLibro } from '../utils/leerExcel.js';
 
 // Alias de encabezado por clave de mapeo (se comparan sin acentos, sin espacios
 // duros y sin distinguir mayúsculas). Es semilla de la auto-detección: si el
@@ -203,7 +204,7 @@ export function parseFinadietAsiento(arrayBuffer, mapping = {}) {
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 function leerFilas(arrayBuffer) {
-  const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: false });
+  const workbook = leerLibro(arrayBuffer, { type: 'array', cellDates: false });
   const sheet    = workbook.Sheets[workbook.SheetNames[0]];
   if (!sheet) throw new Error('El archivo no tiene hojas.');
   const rawRows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null });

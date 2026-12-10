@@ -97,6 +97,7 @@ export function parseMaestroAxton(aoa, etiqueta) {
 }
 
 /* global XLSX */
+import { leerLibro } from '../utils/leerExcel.js';
 /**
  * Lee el archivo de la tabla (el .xlsx o .xls que baja Axton) con SheetJS y lo
  * pasa por `parseMaestroAxton`. Primera hoja: Axton baja una sola.
@@ -105,7 +106,7 @@ export function parseMaestroAxton(aoa, etiqueta) {
  * @param {string}      etiqueta
  */
 export function readMaestroAxton(arrayBuffer, etiqueta) {
-  const wb = XLSX.read(arrayBuffer, { type: 'array', cellDates: false });
+  const wb = leerLibro(arrayBuffer, { type: 'array', cellDates: false });
   const ws = wb.Sheets[wb.SheetNames[0]];
   if (!ws) throw new Error(`El archivo de ${etiqueta} no tiene ninguna hoja.`);
   const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null, blankrows: true });

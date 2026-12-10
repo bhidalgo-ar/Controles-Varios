@@ -13,6 +13,7 @@ import {
   extraerMetadata,
   clavesUnicas,
 } from './tabuladoHtml.js';
+import { leerLibro } from '../utils/leerExcel.js';
 
 // Columnas estándar del Tabulado (nombre exacto → clave de mapping).
 // Cada clave admite varios nombres posibles: el Tabulado de Meta4 los trae en
@@ -58,7 +59,7 @@ const TAB_PRIMERA_COLUMNA = /^(legajo|empleado|id_empleado)$/i;
 const MAX_FILAS_PREAMBULO = 10;
 
 function hojaTabulado(arrayBuffer) {
-  const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: false });
+  const workbook = leerLibro(arrayBuffer, { type: 'array', cellDates: false });
   return workbook.Sheets[workbook.SheetNames[0]];
 }
 
