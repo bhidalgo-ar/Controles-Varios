@@ -5,6 +5,7 @@
 export { detectHeaders } from './nominaMaestra.js';
 import { buildParserMapping } from './conceptMatcher.js';
 import { CATALOGO_SEED } from '../data/catalogoSeed.js';
+import { leerLibro } from '../utils/leerExcel.js';
 
 const LEGAJO_ALIASES = ['LEGAJO', 'ID_EMPLEADO', 'LEGAJO_SAP'];
 
@@ -52,7 +53,7 @@ export function autoDetectNrMapping(headers, catalogRows) {
  * Excluye filas sin LEGAJO válido (subtotales, separadores).
  */
 export function parseNr(arrayBuffer, mapping) {
-  const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: false });
+  const workbook = leerLibro(arrayBuffer, { type: 'array', cellDates: false });
   const sheet = workbook.Sheets[workbook.SheetNames[0]];
   const rawRows = XLSX.utils.sheet_to_json(sheet, { defval: null });
 

@@ -35,6 +35,7 @@
 
 /* global XLSX */
 import { isHtmlTabulado, decodeHtmlTabulado } from './tabuladoHtml.js';
+import { leerLibro } from '../utils/leerExcel.js';
 
 const NOMBRE_HEADERS = ['nombre'];
 const CODIGO_HEADERS = ['codigo'];
@@ -67,7 +68,7 @@ function leerFilas(arrayBuffer) {
     return filas;
   }
 
-  const wb = XLSX.read(arrayBuffer, { type: 'array', cellDates: false });
+  const wb = leerLibro(arrayBuffer, { type: 'array', cellDates: false });
   const ws = wb.Sheets[wb.SheetNames[0]];
   if (!ws) throw new Error('El reporte de cuentas no tiene ninguna hoja para leer.');
   return XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: null, blankrows: true })

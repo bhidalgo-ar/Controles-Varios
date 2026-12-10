@@ -10,6 +10,7 @@
 //
 /* global XLSX */
 import { mergeParsedFiles } from './mergeFiles.js';
+import { leerLibro } from '../utils/leerExcel.js';
 
 const REQUIRED_HEADERS = ['ID_EMPLEADO', 'ID_CONCEPTO', 'CC_NOMBRE', 'DEBE', 'HABER'];
 
@@ -27,7 +28,7 @@ function toNum(v) {
  * @returns {{ parsedRows: object[], parseMetadata: object }}
  */
 export function parseConta(arrayBuffer) {
-  const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: false });
+  const workbook = leerLibro(arrayBuffer, { type: 'array', cellDates: false });
   const sheet    = workbook.Sheets[workbook.SheetNames[0]];
   if (!sheet) throw new Error('El archivo no tiene hojas.');
 

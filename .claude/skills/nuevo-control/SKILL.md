@@ -74,6 +74,9 @@ con un mockup sin confirmar.
 
 Seguí la forma de `nrParser.js`. Dos cosas que no se deducen del archivo:
 
+- **El Excel se abre con `leerLibro()` de `js/utils/leerExcel.js`, nunca con `XLSX.read`.** El `.xls` de Axton es HTML
+  sin `<html>` y SheetJS lo lee mal; `leerLibro()` lo resuelve y deja las celdas como texto (importes con `toNum()`).
+  `tests/leerExcelUnico.test.js` falla si un parser abre el archivo por su cuenta (D-120).
 - `autoDetect<X>Mapping` devuelve **`null`**, no un objeto vacío, cuando no encuentra la columna
   identificadora — el wizard usa ese `null` para decidir si pide mapeo manual.
 - Los reportes de M4 traen subtotales y separadores mezclados con los datos: descartá las filas sin

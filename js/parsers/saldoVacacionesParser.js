@@ -29,6 +29,7 @@
 import { isHtmlTabulado, decodeHtmlTabulado, textoDeCelda } from './tabuladoHtml.js';
 import { legajoKey } from '../utils/legajo.js';
 import { toNum } from '../utils/currency.js';
+import { leerLibro } from '../utils/leerExcel.js';
 
 /** Encabezado sin acentos ni espacios duros, en minúscula: para compararlo. */
 function normHeader(h) {
@@ -100,7 +101,7 @@ function htmlAGrilla(arrayBuffer) {
  * como serie, sin formatear: es el parser quien decide qué hacer con cada una.
  */
 function xlsxAGrilla(arrayBuffer) {
-  const wb = XLSX.read(arrayBuffer, { type: 'array', cellDates: false });
+  const wb = leerLibro(arrayBuffer, { type: 'array', cellDates: false });
   const ws = wb.Sheets[wb.SheetNames[0]];
   if (!ws) throw new Error('El archivo no tiene ninguna hoja para leer.');
 

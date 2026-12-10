@@ -33,6 +33,7 @@
 //
 /* global XLSX */
 import { toNum } from '../utils/currency.js';
+import { leerLibro } from '../utils/leerExcel.js';
 
 /** Firma del nombre de hoja: `HidalgoExpNov_1132_2`, `Hidalgo ExpNov_1251_`, … */
 export const SHEET_EXPNOV_RE = /expnov/i;
@@ -64,7 +65,7 @@ const CODIGO_NUMERICO = /^\d{1,10}$/;
  * @throws {Error} con mensaje en español si el archivo no tiene la forma esperada
  */
 export function parseExpNov(arrayBuffer) {
-  const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: true });
+  const workbook = leerLibro(arrayBuffer, { type: 'array', cellDates: true });
   if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
     throw new Error('El archivo no tiene hojas.');
   }
@@ -304,7 +305,7 @@ export function parseValorCelda(v) {
  * @returns {{ headers: string[], preview: Array<Array<*>> }}
  */
 export function detectHeaders(arrayBuffer) {
-  const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: true });
+  const workbook = leerLibro(arrayBuffer, { type: 'array', cellDates: true });
   try {
     const { nombre, rows, maxCol, ancla } = elegirHoja(workbook, []);
     const { filaCodigos, filaCriollo } = resolverFilasDeEncabezado(rows, ancla, maxCol, nombre);

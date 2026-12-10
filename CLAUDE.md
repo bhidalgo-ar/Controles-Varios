@@ -203,6 +203,13 @@ la auto-detección del Paso 2, después del catálogo del cliente y sólo para l
 liquidaron en el mes de muestra —no se inventan por analogía— y `rendVsTabu.js` todavía tiene su lista de
 códigos cableada.
 
+**Todo Excel se abre con `leerLibro()` de `js/utils/leerExcel.js`, nunca con `XLSX.read` suelto.** El `.xls` que
+exporta Axton no es un Excel: es HTML sin `<html>` (un banner y una tabla). SheetJS lo lee como texto plano —el lector
+dice que no hay columna "Legajo" con la columna a la vista— o, si trae `<html>`, lee "1.000,25" como 1,00025 y el control
+cierra con números coherentes y mal (GSMA 10/12/2026, D-120). `leerLibro()` lo reconoce y deja las celdas como texto: los
+importes los pasa a número `toNum()`, el legajo queda crudo y la fecha la lee el parser como día/mes. Un parser nuevo
+—o una variante— que abra el archivo por su cuenta repite el error; `tests/leerExcelUnico.test.js` lo frena.
+
 **Un legajo matchea consigo mismo con la clave del cliente, no con `trim`.** Por default `'007'` y `'7'`
 son el **mismo** empleado; cada cliente puede cambiarlo desde `#/admin` (`clients.legajoKeyMode`, viaja en
 el seed) y el wizard lo resuelve una vez por corrida en `mapping.legajoKeyMode` (D-038/D-042). Usá

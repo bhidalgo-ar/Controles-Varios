@@ -7,6 +7,7 @@
 // activos vs bajas mediante F. BAJA. Las bajas no se descartan porque el reporte
 // trae toda la nómina y el control las necesita para no marcarlas como faltantes.
 /* global XLSX */
+import { leerLibro } from '../utils/leerExcel.js';
 export { detectHeaders } from './nominaMaestra.js';
 
 // Columnas estándar esperadas en un archivo CAT (nombre exacto → clave de mapping)
@@ -57,7 +58,7 @@ export function autoDetectCatMapping(headers) {
  * @returns {{ parsedRows: object[], parseMetadata: object }}
  */
 export function parseCatEmpleados(arrayBuffer, mapping) {
-  const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: false });
+  const workbook = leerLibro(arrayBuffer, { type: 'array', cellDates: false });
   const sheet = workbook.Sheets[workbook.SheetNames[0]];
 
   const rawRows = XLSX.utils.sheet_to_json(sheet, { defval: null });

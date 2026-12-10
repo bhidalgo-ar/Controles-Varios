@@ -4670,7 +4670,7 @@ el neto entero.
 
 **Fecha:** 10/12/2026 · **Decidió:** Claude, a partir del archivo real de GSMA de 11/2026 y una auditoría independiente (revisar con Guille).
 
-**Qué:** `leerLibroAxton()` (`js/parsers/tabAxtonReader.js`) lee con `raw: true` todo archivo HTML con una `<table>`
+**Qué:** `leerLibro()` (`js/utils/leerExcel.js`) lee con `raw: true` todo archivo HTML con una `<table>`
 (también el que sí trae `<html>`). Si no trae `<html>` ni `<!doctype`, además lo envuelve en `<html><body>` y mete el
 banner previo a la tabla como primera fila. Decodifica como UTF-8 si lo es y, si no, como Windows-1252. El .xlsx, el .xls
 binario y el XML Spreadsheet 2003 se leen como siempre.
@@ -4679,6 +4679,14 @@ binario y el XML Spreadsheet 2003 se leen como siempre.
 columna Legajo. Con `raw: true` los importes quedan como texto y los pasa a número `toNum()`: sin eso SheetJS lee
 «1.000,25» como 1,00025, y como el TOTAL GENERAL se distorsiona igual, el control cierra con números coherentes y mal.
 Las fechas dd/mm/aaaa quedan como texto y `aIso` las lee como día/mes.
+
+**La regla (pedido de Guille, 10/12):** vale para cada Excel, los existentes y los futuros. Los 27 lectores de `js/`
+abren el archivo con `leerLibro()` y `tests/leerExcelUnico.test.js` falla si alguno vuelve a llamar a `XLSX.read` por su
+cuenta. Si el archivo no es HTML, `leerLibro()` pasa las mismas opciones de siempre y no cambia nada.
+
+**Dos caminos para el HTML:** `tabuladoControl`, `totalesConceptoParser`, `cuentasRedefinicionParser` y
+`saldoVacacionesParser` ya leían el HTML con `tabuladoHtml.js` (se hizo para Plastic Omnium Florida) y lo siguen
+haciendo; `leerLibro()` cubre al resto. Unificarlos es una limpieza aparte, no urgente.
 
 **Lo que no cambia:** el corte del `.xls` web sin datos (marcos que apuntan a otra carpeta). El freno de columnas sin
 Imp del GTN cuenta también los importes es-AR escritos como texto, que es como llegan desde HTML. El error de «no

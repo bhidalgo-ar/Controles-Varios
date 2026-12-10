@@ -20,6 +20,7 @@
 // es lógica del control (js/controls/neteoAsientoMarval.js).
 //
 /* global XLSX */
+import { leerLibro } from '../utils/leerExcel.js';
 
 // Las columnas que el asiento necesita, por su título exacto en la desglosada.
 const TITULOS = {
@@ -139,7 +140,7 @@ function errorSinDesglosada(workbook, casi) {
  * @returns {{ headers: string[], preview: any[][] }}
  */
 export function detectHeaders(arrayBuffer) {
-  const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: false });
+  const workbook = leerLibro(arrayBuffer, { type: 'array', cellDates: false });
   const hallada = ubicarDesglosada(workbook);
   if (!hallada || hallada.casi) throw errorSinDesglosada(workbook, hallada?.casi);
   const { filas, filaTitulos } = hallada;
@@ -165,7 +166,7 @@ export function detectHeaders(arrayBuffer) {
  * @returns {{ parsedRows: object[], parseMetadata: object }}
  */
 export function parseContaNeteo(arrayBuffer) {
-  const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: false });
+  const workbook = leerLibro(arrayBuffer, { type: 'array', cellDates: false });
   const hallada = ubicarDesglosada(workbook);
   if (!hallada || hallada.casi) throw errorSinDesglosada(workbook, hallada?.casi);
   const { nombreHoja, filas, filaTitulos, col } = hallada;

@@ -11,6 +11,7 @@
 // specs/control-acumuladores-ganancias.md.
 //
 /* global XLSX */
+import { leerLibro } from '../utils/leerExcel.js';
 export { detectHeaders } from './nominaMaestra.js';
 
 // Espacio duro (algunas celdas del export lo traen en vez de un espacio normal).
@@ -41,7 +42,7 @@ const REQUIRED = ['legajo', 'nro', 'valor'];
  * @throws {Error} con mensaje en español si el archivo está vacío o le faltan columnas
  */
 export function parseAcumuladores(arrayBuffer) {
-  const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: false });
+  const workbook = leerLibro(arrayBuffer, { type: 'array', cellDates: false });
   const sheet    = workbook.Sheets[workbook.SheetNames[0]];
   if (!sheet) throw new Error('El archivo no tiene hojas.');
 

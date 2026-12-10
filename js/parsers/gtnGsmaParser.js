@@ -23,9 +23,10 @@
 // son del control (js/controls/gtnGsma.js).
 
 /* global XLSX */
-import { readTabAxton, leerLibroAxton } from './tabAxtonReader.js';
+import { readTabAxton } from './tabAxtonReader.js';
 import { toNum } from '../utils/currency.js';
 import { USD_DIVISOR } from '../exports/gtnGsmaLayout.js';
+import { leerLibro } from '../utils/leerExcel.js';
 
 /** El mensaje que pide la spec cuando llega el .xls web de Axton. */
 export const ERROR_XLS_WEB_AXTON =
@@ -112,7 +113,7 @@ function contarImportesNoConcepto(arrayBuffer, m) {
     ...(m.columnasIgnoradas || []).map(c => ({ ...c, tipo: 'ignorada' })),
   ];
   if (columnas.length === 0) return [];
-  const workbook = leerLibroAxton(arrayBuffer);
+  const workbook = leerLibro(arrayBuffer, { type: 'array', cellDates: true });
   const sheet = workbook.Sheets[m.sheetName];
   const rows = sheet ? XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null, blankrows: true }) : [];
   const fuera = new Set([...(m.totalGeneralFilas || []), ...(m.filasPostTotal || []), ...(m.filasSinLegajo || [])]);
@@ -137,7 +138,7 @@ function contarImportesNoConcepto(arrayBuffer, m) {
 /** La vista previa del casillero del Tabulado, con el mismo corte. */
 export function detectHeadersTabuladoAxtonGtn(arrayBuffer) {
   if (esPaginaWebSinDatos(arrayBuffer)) throw new Error(ERROR_XLS_WEB_AXTON);
-  const workbook = leerLibroAxton(arrayBuffer);
+  const workbook = leerLibro(arrayBuffer, { type: 'array', cellDates: true });
   const sheet = workbook.Sheets[workbook.SheetNames[0]];
   const rawRows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null });
   const headers = (rawRows[0] || []).map(h => (h !== null ? String(h).trim() : ''));
@@ -148,7 +149,7 @@ export function detectHeadersTabuladoAxtonGtn(arrayBuffer) {
 
 function leerHoja(arrayBuffer) {
   if (esPaginaWebSinDatos(arrayBuffer)) throw new Error(ERROR_XLS_WEB_GTN);
-  const workbook = XLSX.read(arrayBuffer, { type: 'array', cellFormula: true, cellDates: false, cellNF: true });
+  const workbook = leerLibro(arrayBuffer, { type: 'array', cellFormula: true, cellDates: false, cellNF: true });
   if (!workbook.SheetNames?.length) throw new Error('El archivo no tiene hojas.');
 
   // La hoja se llama GSMA en Meta4 y en el generado; si se renombró, sirve

@@ -17,6 +17,7 @@
 // asigna el CC a partir del ID_EMPLEADO.
 //
 /* global XLSX */
+import { leerLibro } from '../utils/leerExcel.js';
 
 const REQUIRED_HEADERS = ['EMPLEADO', 'CENTRO_COSTO'];
 const MARVAL_HEADERS   = ['ID_EMPLEADO', 'ID_CC_CONTA', 'RENDIMIENTO'];
@@ -37,7 +38,7 @@ const esFormatoMarval = headers => MARVAL_HEADERS.every(h => headers.includes(h)
  * @returns {{ parsedRows: object[], parseMetadata: object }}
  */
 export function parseCcXEmpleado(arrayBuffer) {
-  const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: false });
+  const workbook = leerLibro(arrayBuffer, { type: 'array', cellDates: false });
   const sheet    = workbook.Sheets[workbook.SheetNames[0]];
   if (!sheet) throw new Error('El archivo no tiene hojas.');
 

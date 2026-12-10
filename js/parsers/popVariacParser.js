@@ -22,6 +22,7 @@
 //   11 Alta · 12 Baja · 13 Neto
 //
 /* global XLSX */
+import { leerLibro } from '../utils/leerExcel.js';
 export { detectHeaders } from './nominaMaestra.js';
 
 const COLS = 14;
@@ -34,7 +35,7 @@ const COLS = 14;
  * @throws {Error} con mensaje en español si el archivo no tiene la forma esperada
  */
 export function parseVariacAxton(arrayBuffer) {
-  const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: false });
+  const workbook = leerLibro(arrayBuffer, { type: 'array', cellDates: false });
   const sheet    = workbook.Sheets[workbook.SheetNames[0]];
   if (!sheet) throw new Error('El archivo no tiene hojas.');
 
