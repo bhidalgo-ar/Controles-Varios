@@ -149,7 +149,7 @@ const TOL_TOTALES = 0.01;
  * @throws {Error} con mensaje en español si el archivo no tiene la forma esperada
  */
 export function readTabAxton(arrayBuffer) {
-  const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: true });
+  const workbook = leerLibroAxton(arrayBuffer);
   if (!workbook.SheetNames || workbook.SheetNames.length === 0) {
     throw new Error('El archivo no tiene hojas.');
   }
@@ -349,6 +349,68 @@ export function readTabAxton(arrayBuffer) {
 }
 
 /**
+ * Abre el archivo con SheetJS, con un caso aparte: el `.xls` que exporta Axton
+ * es a veces HTML —un `<span>` con el banner del reporte y una única `<table>`—
+ * y a veces **sin** `<html>` ni `<body>`. SheetJS reconoce una página web por la
+ * etiqueta `<html>` y, sin ella, la lee como texto plano: una hoja "Sheet1" donde
+ * cada línea del HTML es una fila y "Legajo" queda pegado a las etiquetas, así que
+ * el lector decía que no había columna Legajo (GSMA, 10/12/2026).
+ *
+ * Todo archivo HTML con tabla se lee con las celdas como texto (`raw: true`):
+ * sin eso SheetJS interpreta "1.000,25" con coma de miles y sale 1,00025, y un
+ * "007" sale 7, y como el TOTAL GENERAL se distorsiona igual el control cierra con
+ * números coherentes y mal. El importe lo pasa a número `toNum()`, el legajo queda
+ * crudo y la fecha dd/mm/aaaa la lee `aIso` como día/mes.
+ *
+ * Si además no trae `<html>`, se lo envuelve en `<html><body>` y el banner (empresa,
+ * reporte, período) pasa a una primera fila de la tabla: es el preámbulo que en el
+ * `.xlsx` ya viene como fila 1, y de ahí salen el período y el reporte. El resto de
+ * los formatos (.xlsx, .xls binario, XML Spreadsheet 2003) se lee como siempre.
+ *
+ * @param {ArrayBuffer} arrayBuffer
+ * @returns {object} el workbook de SheetJS
+ */
+export function leerLibroAxton(arrayBuffer) {
+  const html = htmlDelArchivo(arrayBuffer);
+  if (html !== null) return XLSX.read(html, { type: 'string', raw: true });
+  return XLSX.read(arrayBuffer, { type: 'array', cellDates: true });
+}
+
+/** Los bytes como texto: UTF-8 si lo es de verdad, y si no Windows-1252 (el export de Axton no declara la codificación). */
+function decodificar(bytes) {
+  try {
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    // Un byte suelto como 0xE1 (á) no es UTF-8 válido: es lo que trae Axton.
+    return new TextDecoder('windows-1252').decode(bytes);
+  }
+}
+
+/** El HTML listo para SheetJS si el archivo es una tabla web; si no, null. */
+function htmlDelArchivo(arrayBuffer) {
+  const bytes = new Uint8Array(arrayBuffer);
+  let i = (bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf) ? 3 : 0; // BOM UTF-8
+  while (i < bytes.length && (bytes[i] === 0x20 || bytes[i] === 0x09 || bytes[i] === 0x0d || bytes[i] === 0x0a)) i++;
+  if (bytes[i] !== 0x3c) return null; // 0x3c = "<": un .xls binario o un .xlsx (ZIP) no empieza así
+
+  const texto = decodificar(bytes);
+  // El XML Spreadsheet 2003 también empieza con "<" y trae una <Table>: no es HTML.
+  if (/^\s*(﻿)?<\?xml/i.test(texto) || /<Workbook[\s>]/.test(texto)) return null;
+  const inicioTabla = texto.search(/<table[\s>]/);
+  if (inicioTabla < 0) return null;
+  if (/<html[\s>]/i.test(texto) || /<!doctype/i.test(texto)) return texto;
+
+  const banner = texto.slice(0, inicioTabla)
+    .replace(/<[^>]*>/g, ' ')
+    .replace(/&nbsp;/gi, ' ').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&amp;/gi, '&')
+    .replace(/\s+/g, ' ').trim();
+  const tabla = texto.slice(inicioTabla);
+  const finApertura = tabla.indexOf('>') + 1;
+  const filaBanner = banner ? `<tr><td>${banner.replace(/&/g, '&amp;').replace(/</g, '&lt;')}</td></tr>` : '';
+  return `<html><body>${tabla.slice(0, finApertura)}${filaBanner}${tabla.slice(finApertura)}</body></html>`;
+}
+
+/**
  * Resuelve la estructura del archivo sin leer una sola fila de datos: dónde está
  * el encabezado, cuál es la variante y qué es cada columna. Pura y exportada a
  * propósito — es la parte que documenta las firmas y la que se testea sola.
@@ -444,12 +506,19 @@ function elegirHoja(workbook, avisos) {
   const porFirma = workbook.SheetNames.filter(n => HOJA_AXTON_RE.test(n));
   const orden    = [...porFirma, ...workbook.SheetNames.filter(n => !porFirma.includes(n))];
 
+  const diagnostico = [];
   for (const nombre of orden) {
     const sheet = workbook.Sheets[nombre];
-    if (!sheet || !sheet['!ref']) continue;
+    if (!sheet || !sheet['!ref']) {
+      diagnostico.push(`"${nombre}": hoja vacía (el archivo no declara celdas en ella)`);
+      continue;
+    }
     const rows   = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null, blankrows: true });
     const maxCol = XLSX.utils.decode_range(sheet['!ref']).e.c;
-    if (buscarFilaEncabezado(rows, maxCol) === null) continue;
+    if (buscarFilaEncabezado(rows, maxCol) === null) {
+      diagnostico.push(diagnosticoDeHoja(nombre, sheet['!ref'], rows, maxCol));
+      continue;
+    }
 
     if (!porFirma.includes(nombre)) {
       avisos.push(
@@ -470,8 +539,31 @@ function elegirHoja(workbook, avisos) {
   throw new Error(
     'No encontré la fila de encabezados del Tabulado en ninguna hoja del archivo: se esperaba una columna '
     + `"${COLUMNS.legajo[0]}" en alguna de las primeras ${MAX_FILAS_PREAMBULO} filas. `
-    + `Hojas del archivo: ${workbook.SheetNames.map(n => `"${n}"`).join(', ')}.`
+    + `Hojas del archivo: ${workbook.SheetNames.map(n => `"${n}"`).join(', ')}. `
+    + `Qué encontré: ${diagnostico.join(' | ')}.`
   );
+}
+
+/**
+ * Qué hay en una hoja donde no apareció "Legajo": su rango y, de cada una de las
+ * primeras filas con algo, las primeras celdas. Es lo que le falta al analista
+ * (y a quien le da soporte) para ver si el encabezado está más abajo, si dice
+ * otra cosa o si lo que se subió no es el Tabulado. Sólo texto de encabezados:
+ * una fila que arranca con un número (un legajo) se marca como de datos y no se
+ * muestra, para no volcar datos de empleados en un mensaje que se copia y se manda.
+ */
+function diagnosticoDeHoja(nombre, ref, rows, maxCol) {
+  const filas = [];
+  for (let f = 0; f < Math.min(rows.length, MAX_FILAS_PREAMBULO) && filas.length < 4; f++) {
+    const fila = rows[f];
+    if (!Array.isArray(fila) || fila.every(v => texto(v) === '')) continue;
+    // Fila de datos = alguna celda es un número o un importe ("1.000,25", "CUIL con guiones" no,
+    // pero la fila de un empleado siempre trae algún importe). Un encabezado no es numérico.
+    const esDato = fila.some(v => typeof v === 'number' || /^[\s\d.,()$%-]*\d[\s\d.,()$%-]*$/.test(texto(v)));
+    filas.push(`fila ${f + 1}: ${esDato ? '(parece una fila de datos)' : muestraDeFila(fila, 0, maxCol)}`);
+  }
+  const resto = filas.length ? filas.join('; ') : `ninguna de las primeras ${MAX_FILAS_PREAMBULO} filas trae texto`;
+  return `"${nombre}" (rango ${ref}, ${rows.length} filas): ${resto}`;
 }
 
 /**

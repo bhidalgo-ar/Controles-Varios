@@ -4665,3 +4665,23 @@ script (manda el neto entero, con la pista «explicado» al lado, que igual cuen
 mes de imputación; el SAC entra ahí) y el anticipo descontado sin pagar, que se marca siempre. El script sigue marcando por
 el neto entero.
 
+
+## D-120 — Tabulado de Axton: un .xls que es HTML sin `<html>` se lee como tabla, con las celdas como texto
+
+**Fecha:** 10/12/2026 · **Decidió:** Claude, a partir del archivo real de GSMA de 11/2026 y una auditoría independiente (revisar con Guille).
+
+**Qué:** `leerLibroAxton()` (`js/parsers/tabAxtonReader.js`) lee con `raw: true` todo archivo HTML con una `<table>`
+(también el que sí trae `<html>`). Si no trae `<html>` ni `<!doctype`, además lo envuelve en `<html><body>` y mete el
+banner previo a la tabla como primera fila. Decodifica como UTF-8 si lo es y, si no, como Windows-1252. El .xlsx, el .xls
+binario y el XML Spreadsheet 2003 se leen como siempre.
+
+**Por qué:** sin `<html>` SheetJS no reconoce una página web y la lee como texto, así que el lector no encontraba la
+columna Legajo. Con `raw: true` los importes quedan como texto y los pasa a número `toNum()`: sin eso SheetJS lee
+«1.000,25» como 1,00025, y como el TOTAL GENERAL se distorsiona igual, el control cierra con números coherentes y mal.
+Las fechas dd/mm/aaaa quedan como texto y `aIso` las lee como día/mes.
+
+**Lo que no cambia:** el corte del `.xls` web sin datos (marcos que apuntan a otra carpeta). El freno de columnas sin
+Imp del GTN cuenta también los importes es-AR escritos como texto, que es como llegan desde HTML. El error de «no
+encontré Legajo» nombra el rango y los encabezados de cada hoja y oculta toda fila con algún número o importe. Sin verificar: que el archivo que subió la analista es el mismo formato que el de
+noviembre (se confirma cuando lo vuelva a subir) y el comportamiento con la versión de SheetJS del CDN (0.20.x): las
+pruebas corrieron con la de `node_modules` (0.18.5).
