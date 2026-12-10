@@ -450,5 +450,106 @@ assertThrows('un totalizador sin la columna Importe corta nombrándola',
   ])),
   'Importe');
 
+// ── Sin fila de "Legajo": el error dice qué se encontró en cada hoja ──────────
+// Caso de GSMA (10/12/2026): el mensaje sólo decía "Hojas: Sheet1" y no había forma
+// de saber si el encabezado estaba más abajo o decía otra cosa.
+{
+  let msg = '';
+  try {
+    readTabAxton(xlsxDe('Sheet1', [
+      ['EA: Banfield SA | Reporte: Resumen de Liquidacion | Periodo: 11/2026'],
+      ['N° Legajo', 'Apellido y Nombre', '1000 - Sueldo Basico'],
+      [null, null, 'Cant', 'Imp'],
+      ['1', 'SANGUINETTI JAVIER', 30, 1000],
+    ]));
+  } catch (e) { msg = e.message; }
+  assert('el error nombra la hoja y su rango', msg.includes('"Sheet1" (rango A1:D4'));
+  assert('…muestra los encabezados que encontró', msg.includes('fila 2: A="N° Legajo"'));
+  assert('…y no vuelca una fila de datos', !msg.includes('SANGUINETTI') && msg.includes('parece una fila de datos'));
+}
+
+// ── .xls de Axton que es HTML sin <html> (GSMA, 10/12/2026) ───────────────────
+// Un <span> con el banner del reporte y una única <table>, en Windows-1252 y con los
+// importes como texto es-AR. SheetJS, sin <html>, lo leía como texto plano: una hoja
+// "Sheet1" donde "Legajo" quedaba pegado a las etiquetas.
+{
+  const htmlAxton = (conCascaron) => {
+    const tabla =
+      "<table border=1><tr><td colspan=3>TOTAL GENERAL</td><td></td><td>2</td><td></td><td></td><td>2.000,50</td><td>2.000,50</td></tr>"
+      + "<tr><th rowspan=2>Legajo</th><th rowspan=2>Apellido y Nombre</th><th rowspan=2>CUIL</th><th rowspan=2>F.R.P.</th>"
+      + "<th rowspan=2>Recibo</th><th rowspan=2>Mov.</th><th rowspan=2>Ingreso</th><th>Bruto</th><th>1000 - Sueldo Básico</th></tr>"
+      + "<tr><th>Imp</th><th>Imp</th></tr>"
+      + "<tr><td>1</td><td>SANGUINETTI JAVIER</td><td></td><td></td><td>1</td><td></td><td>05/03/2019</td><td>1.000,25</td><td>1.000,25</td></tr>"
+      + "<tr><td>2</td><td>FALCIONI JULIO CESAR</td><td></td><td></td><td>1</td><td></td><td>12/11/2020</td><td>1.000,25</td><td>1.000,25</td></tr>"
+      + "<tr><td colspan=3>TOTAL GENERAL</td><td></td><td>2</td><td></td><td></td><td>2.000,50</td><td>2.000,50</td></tr></table>";
+    const banner = "<span style='font-family:Arial'>EA: Banfield SA | Reporte: Resumen de Liquidacion | Periodo: 11/2026 - 11/2026</span>\r\n";
+    const texto = conCascaron ? `<html><body>${banner}${tabla}</body></html>` : banner + tabla;
+    // Windows-1252: un byte por carácter (la á es 0xE1), como lo guarda Axton.
+    const bytes = Uint8Array.from(texto, c => c.charCodeAt(0) & 0xff);
+    return bytes.buffer;
+  };
+
+  const { parsedRows, parseMetadata: m } = readTabAxton(htmlAxton(false));
+  assert('HTML sin <html>: lee los 2 empleados', parsedRows.length === 2);
+  assert('…con el legajo crudo', parsedRows[0].legajo === '1' && parsedRows[1].legajo === '2');
+  assert('…y los importes es-AR pasan a número', parsedRows[0].imp_1000 === 1000.25);
+  assert('…la fecha dd/mm/aaaa queda día-mes, no mes-día', parsedRows[0].ingreso === '2019-03-05' && parsedRows[1].ingreso === '2020-11-12');
+  assert('…el nombre del concepto conserva la tilde (Windows-1252)', m.conceptos[0].nombre === 'Sueldo Básico');
+  assert('…el banner pasa a preámbulo: reporte y período salen', m.reporte === 'Resumen de Liquidacion' && !!m.periodo);
+  assert('…cierra contra el TOTAL GENERAL del archivo', m.totalesQueNoCierran.length === 0 && m.totalGeneral !== null);
+  assert('…y con <html> adelante da lo mismo (camino de siempre)',
+    readTabAxton(htmlAxton(true)).parsedRows.length === 2);
+}
+
+// ── Lo que marcó la auditoría del lector HTML (10/12/2026) ─────────────────────
+{
+  const bytesDe = (texto) => Uint8Array.from(texto, c => c.charCodeAt(0) & 0xff).buffer;
+  const tabla = (extraTh = '', extraTd = '') =>
+    "<table><tr><td colspan=3>TOTAL GENERAL</td><td></td><td>1</td><td></td>" + (extraTd ? '<td>' + extraTd + '</td>' : '') + "<td>1.000,25</td></tr>"
+    + "<tr><th rowspan=2>Legajo</th><th rowspan=2>Apellido y Nombre</th><th rowspan=2>CUIL</th><th rowspan=2>F.R.P.</th><th rowspan=2>Recibo</th><th rowspan=2>Mov.</th>"
+    + extraTh + "<th>1000 - Sueldo Basico</th></tr><tr><th>Imp</th></tr>"
+    + "<tr><td>007</td><td>SANGUINETTI JAVIER</td><td></td><td></td><td>1</td><td></td>" + (extraTd ? '<td>' + extraTd + '</td>' : '') + "<td>1.000,25</td></tr>"
+    + "<tr><td colspan=3>TOTAL GENERAL</td><td></td><td>1</td><td></td>" + (extraTd ? '<td>' + extraTd + '</td>' : '') + "<td>1.000,25</td></tr></table>";
+  const banner = "<span>EA: Banfield SA | Reporte: Resumen de Liquidacion | Periodo: 11/2026 - 11/2026</span>\r\n";
+
+  // HTML que SÍ trae <html>: antes leía 1.000,25 como 1,00025 y '007' como 7.
+  const conHtml = readTabAxton(bytesDe(`<html><body>${banner}${tabla()}</body></html>`));
+  assert('HTML con <html>: el importe es-AR no se lee como 1,00025', conHtml.parsedRows[0].imp_1000 === 1000.25);
+  assert('…y el legajo con ceros queda crudo', conHtml.parsedRows[0].legajo === '007');
+
+  // XML Spreadsheet 2003: no es HTML aunque traiga una <Table>.
+  const wb = XLSXmod.utils.book_new();
+  XLSXmod.utils.book_append_sheet(wb, XLSXmod.utils.aoa_to_sheet([
+    ['Legajo', 'Apellido y Nombre', '1000 - Sueldo Basico'], [null, null, 'Imp'], ['1', 'FALCIONI JULIO CESAR', 500],
+  ]), 'Hoja1');
+  const xml2003 = XLSXmod.write(wb, { type: 'array', bookType: 'xlml' });
+  assert('XML Spreadsheet 2003: se sigue leyendo como antes', readTabAxton(xml2003).parsedRows.length === 1);
+
+  // UTF-8 sin BOM (y con BOM): las tildes no salen como mojibake.
+  const utf8 = new TextEncoder().encode(banner + tabla().replace('Sueldo Basico', 'Sueldo Básico')).buffer;
+  assert('HTML en UTF-8: la tilde del concepto queda bien', readTabAxton(utf8).parseMetadata.conceptos[0].nombre === 'Sueldo Básico');
+  const conBom = new Uint8Array([0xef, 0xbb, 0xbf, ...new TextEncoder().encode(banner + tabla())]).buffer;
+  assert('HTML en UTF-8 con BOM: entra por el camino HTML y el importe sale bien', readTabAxton(conBom).parsedRows[0].imp_1000 === 1000.25);
+
+  // El diagnóstico no vuelca una fila de datos aunque el legajo no sea sólo dígitos.
+  let msg = '';
+  try {
+    readTabAxton(xlsxDe('Sheet1', [
+      ['Nro Empleado', 'Apellido y Nombre', 'CUIL', 'Bruto'],
+      ['12-B', 'SANGUINETTI JAVIER', 'CUIL con guiones', '1.000,25'],
+    ]));
+  } catch (e) { msg = e.message; }
+  assert('el error de "no encontré Legajo" no muestra nombre ni importes de un empleado',
+    msg.includes('Qué encontré') && msg.includes('fila 1: A="Nro Empleado"')
+    && !msg.includes('SANGUINETTI') && !msg.includes('1.000,25') && msg.includes('parece una fila de datos'));
+
+  // El freno de columnas que no son concepto sigue viendo plata cuando el Tabulado llega como HTML.
+  const { readTabuladoAxtonGtn } = await import('./js/parsers/gtnGsmaParser.js');
+  const gtn = readTabuladoAxtonGtn(bytesDe(banner + tabla('<th rowspan=2>Ajuste Manual</th>', '1.500,00')));
+  const ajuste = gtn.parseMetadata.columnasNoConcepto.find(c => c.rotulo === 'Ajuste Manual');
+  assert('GTN desde HTML: una columna sin Imp con plata se cuenta (no pasa en silencio)',
+    !!ajuste && ajuste.celdasConImporte === 1 && ajuste.importe === 1500);
+}
+
 console.log(`\n${ok} OK, ${fail} FAIL`);
 if (fail > 0) process.exit(1);

@@ -7,6 +7,15 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(tabulado-axton): el .xls de Axton que es HTML sin `<html>` se lee como tabla, y el error de "no encontré Legajo" dice qué encontró — 2026-12-10
+
+D-120. GSMA no cargaba el Tabulado de noviembre: «No encontré la fila de encabezados… Hojas del archivo: "Sheet1"», con la
+columna Legajo a la vista. El export de Axton venía como HTML sin `<html>` ni `<body>` (un banner y una `<table>`) y
+SheetJS lo leía como texto plano, con "Legajo" pegado a las etiquetas. Ahora `leerLibroAxton()` lo envuelve y lo lee como
+tabla; el banner pasa a fila 1 (de ahí salen reporte y período) y las celdas quedan como texto, porque SheetJS leía
+«1.000,25» como 1,00025 (también en el HTML que sí trae `<html>`, donde pasaba hace tiempo). Cuando igual no aparece "Legajo", el error nombra el rango de cada hoja y los encabezados de sus
+primeras filas (una fila de datos no se muestra). Lo usan todos los controles que leen el Tabulado de Axton (N2, GTN GSMA).
+
 ### fix(paquete-meta4): Contribuciones entiende los retroactivos pagados con el mes (ART e INACAP) — 2026-12-09
 
 Detalle en la spec del importador §15.19. Dos falsos positivos de la tanda 5:

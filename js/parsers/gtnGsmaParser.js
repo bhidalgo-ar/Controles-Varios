@@ -23,7 +23,7 @@
 // son del control (js/controls/gtnGsma.js).
 
 /* global XLSX */
-import { readTabAxton } from './tabAxtonReader.js';
+import { readTabAxton, leerLibroAxton } from './tabAxtonReader.js';
 import { toNum } from '../utils/currency.js';
 import { USD_DIVISOR } from '../exports/gtnGsmaLayout.js';
 
@@ -34,6 +34,9 @@ export const ERROR_XLS_WEB_AXTON =
 /** El mismo caso, para el casillero del GTN anterior. */
 const ERROR_XLS_WEB_GTN =
   'Este archivo es una página web guardada como .xls y no trae los datos. Abrilo en Excel y guardalo como .xlsx.';
+
+// Un importe escrito como texto con el formato de acá: miles con punto y decimales con coma.
+const IMPORTE_ES_AR_RE = /^-?(\d{1,3}(\.\d{3})+|\d+),\d{1,2}$/;
 
 // Hasta dónde se busca la fila "Employee Number" (en Meta4 es la 4).
 const MAX_FILAS_ENCABEZADO = 30;
@@ -109,7 +112,7 @@ function contarImportesNoConcepto(arrayBuffer, m) {
     ...(m.columnasIgnoradas || []).map(c => ({ ...c, tipo: 'ignorada' })),
   ];
   if (columnas.length === 0) return [];
-  const workbook = XLSX.read(arrayBuffer, { type: 'array' });
+  const workbook = leerLibroAxton(arrayBuffer);
   const sheet = workbook.Sheets[m.sheetName];
   const rows = sheet ? XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null, blankrows: true }) : [];
   const fuera = new Set([...(m.totalGeneralFilas || []), ...(m.filasPostTotal || []), ...(m.filasSinLegajo || [])]);
@@ -121,7 +124,10 @@ function contarImportesNoConcepto(arrayBuffer, m) {
       const v = rows[f]?.[c.col];
       // En una columna ignorada (sin subencabezado Cant/Imp) sólo cuenta un número
       // de verdad: un texto con dígitos ("12/2026") no es un importe.
-      const n = typeof v === 'number' ? v : (c.tipo === 'sinClasificar' && typeof v === 'string' ? toNum(v) : null);
+      // Un Tabulado leído desde HTML trae todas las celdas como texto: un importe es-AR
+      // ("1.500,00", "-30,5") cuenta también en una columna ignorada.
+      const n = typeof v === 'number' ? v
+        : (typeof v === 'string' && (c.tipo === 'sinClasificar' || IMPORTE_ES_AR_RE.test(v.trim())) ? toNum(v) : null);
       if (n !== null && n !== 0) { celdasConImporte++; importe += n; }
     }
     return { letra: c.letra, rotulo: c.rotulo || '', sub: c.sub || null, tipo: c.tipo, celdasConImporte, importe };
@@ -131,7 +137,7 @@ function contarImportesNoConcepto(arrayBuffer, m) {
 /** La vista previa del casillero del Tabulado, con el mismo corte. */
 export function detectHeadersTabuladoAxtonGtn(arrayBuffer) {
   if (esPaginaWebSinDatos(arrayBuffer)) throw new Error(ERROR_XLS_WEB_AXTON);
-  const workbook = XLSX.read(arrayBuffer, { type: 'array', cellDates: true });
+  const workbook = leerLibroAxton(arrayBuffer);
   const sheet = workbook.Sheets[workbook.SheetNames[0]];
   const rawRows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null });
   const headers = (rawRows[0] || []).map(h => (h !== null ? String(h).trim() : ''));
