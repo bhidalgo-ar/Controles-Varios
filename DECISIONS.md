@@ -4693,3 +4693,77 @@ Imp del GTN cuenta también los importes es-AR escritos como texto, que es como 
 encontré Legajo» nombra el rango y los encabezados de cada hoja y oculta toda fila con algún número o importe. Sin verificar: que el archivo que subió la analista es el mismo formato que el de
 noviembre (se confirma cuando lo vuelva a subir) y el comportamiento con la versión de SheetJS del CDN (0.20.x): las
 pruebas corrieron con la de `node_modules` (0.18.5).
+
+
+## D-121 — Reporte Oxbow: la diferencia de Contribuciones que es el ART fijo sale "Explicada" (amarillo), no roja
+
+**Fecha:** 10/12/2026 · **Decidió:** Willy, al aprobar el mockup.
+
+**Qué:** en `js/controls/reporteOxbow.js`, si la diferencia de Contribuciones (reporte − preli) coincide al centavo con la
+suma del ART fijo de uno o más períodos completos, el grupo sale "Explicada: ART fijo" en amarillo. El ART fijo es el
+importe más repetido de las filas «Contributions ART Taxable Adjustment» (al menos 10 repeticiones y sin empate), sumado
+por período. Se prueban todas las combinaciones de períodos (hasta 16) y se elige la de menos períodos. Si sobra o falta
+un centavo, el grupo sale como "No cierra", rojo.
+
+**Por qué:** en noviembre de 2026 el pie de Meta4 (el total de contribuciones de la preli) dejó de sumar el ART fijo de
+la paga mensual y el reporte sí lo lleva. En los meses anteriores el pie sí lo sumaba. Por eso no se da por bueno en
+verde: es un cambio de Meta4 a confirmar, y el amarillo obliga a que alguien lo mire.
+
+**Descartado:** dejarlo en rojo, como en el validador original (el analista tenía que reconocer la diferencia de memoria);
+y darlo por cerrado en verde (esconde un cambio de Meta4 sin confirmar).
+
+**Abierto:** si la explicación debe limitarse a la paga mensual (hoy acepta cualquier conjunto de períodos completos,
+incluidos períodos de una sola fila) y si debe tolerar un residuo de centavos. PENDIENTE: falta la decisión de Willy.
+
+## D-122 — Reporte Oxbow: los totales de la preli se leen del PDF y se tipean sólo como respaldo
+
+**Fecha:** 10/12/2026 · **Decidió:** Willy.
+
+**Qué:** el Paso 2 pide el PDF de la preli y los tres totales (Haberes, Retenciones, Contribuciones) salen de ahí. Si el
+PDF falla, se tipean. La hoja de totales es la última página que trae los cuatro rótulos (Total Haberes, Total
+Descuentos, Total Netos, Total Contribuciones) y ninguna línea "Legajo:"; si la última página con los cuatro rótulos tiene
+"Legajo:", se corta con error y no se toman los totales de un empleado. Los totales sólo se aceptan si Haberes −
+Descuentos = Netos al centavo. Que el período del PDF sea distinto al de la corrida, que sea una quincena o que no se
+pueda leer es una advertencia en el resultado y no frena (`js/parsers/preliPdfParser.js`,
+`js/controls/reporteOxbow.js`).
+
+**Descartado:** tipear siempre los tres totales, que era como los cargaba el validador.
+
+**Por qué:** Willy lo pidió al revisar el mockup ("¿por qué no agregamos un lector de PDF para subir la preli?") y eligió
+"PDF como primera opción y tipear por si falla". Tipear tres importes de nueve cifras es donde se cuela el error que el
+control después da por bueno; el PDF es el mismo que el analista ya saca ("Liquidación TOTAL" o "TOTALES" del mes) y
+el chequeo de netos impide tomar un número mal leído. Verificado con los PDF reales de septiembre y noviembre de 2026.
+
+## D-123 — pdf.js entra como librería de runtime, cargada perezosa y con versión fija
+
+**Fecha:** 10/12/2026 · **Decidió:** Willy, al elegir el lector de PDF (D-122); la forma de cargarla, Claude.
+
+**Qué:** `js/utils/pdfjs.js` trae pdf.js (`pdfjs-dist` 4.10.38) de jsdelivr con `import()` recién al subir un PDF, igual
+que ExcelJS al exportar; no está en `index.html`. La librería y el worker salen de la misma versión fija. En
+`npm run servir:local` salen de `node_modules` (`scripts/servir-local.mjs`). Sin conexión, el cartel le dice al analista que
+tipee los totales.
+
+**Descartado:** sumarla como `<script>` fijo en `index.html` (la bajaría todo analista en cada apertura, aunque nunca use
+el control) y escribir un lector de PDF propio (el texto de estos PDF viene comprimido y desordenado: no es un parser de
+una tarde).
+
+**Por qué:** no hay build step ni backend (CLAUDE.md), así que la única forma de leer un PDF en el navegador es una
+librería por CDN; cargarla sólo cuando se sube un PDF repite el patrón que ya funciona con ExcelJS, y la versión fija
+evita que un cambio de pdf.js rompa la lectura sin que nadie toque el repo.
+
+## D-124 — Semáforo con unidad `grupo` y fichas de archivo con `extensions`
+
+**Fecha:** 10/12/2026 · **Decidió:** Claude, al portar el validador (decisión técnica sin efecto en el criterio).
+
+**Qué:** (1) `unit: 'grupo'` en `UNIT_NAMES` (`js/ui/controlsResults.js`) y `RUN_UNITS` (`js/ui/controlsWizard.js`): el
+Reporte Oxbow cuenta los tres grupos del cierre, y fija el color con `semaforoFloor` (D-107). (2) Las fichas de
+`js/ui/fileTypes.js` pueden declarar `extensions` (`['.csv']`); sin declarar valen `.xlsx` y `.xls`. De ahí salen el
+`accept` del selector, el rechazo al soltar un archivo y los textos de `fileUpload.js`; para Excel los textos no cambian.
+`reporte_oxbow_file` es la única ficha que no es Excel y se lee con su propio parser de texto, no con `leerLibro()`.
+
+**Descartado:** contar legajos (el control no cruza por empleado: cierra tres totales) y un `if` en `fileUpload.js` por el
+tipo de archivo del Oxbow (el componente de carga no nombra tipos de archivo).
+
+**Por qué:** con legajos como unidad el denominador sería ~100 y un grupo que no cierra nunca cruzaría el umbral: el
+semáforo mentiría en verde (CLAUDE.md, gotcha de `unitsTotal`). El reporte Oxbow es el primer archivo de la app que no es
+Excel; `extensions` deja que la próxima ficha que no sea Excel se sume sin tocar el componente.

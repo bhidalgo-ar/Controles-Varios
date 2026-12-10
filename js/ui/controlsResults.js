@@ -627,6 +627,9 @@ export const UNIT_NAMES = {
   lista:  { one: 'listado',         many: 'listados',          fem: false },
   // El control 19 del paquete Meta4 cuenta parámetros con vigencia (sociedad + concepto).
   parametro: { one: 'parámetro',    many: 'parámetros',        fem: false },
+  // El Reporte Oxbow (COPETRO) cierra contra la preli por grupo: haberes,
+  // retenciones y contribuciones.
+  grupo:  { one: 'grupo del cierre', many: 'grupos del cierre', fem: false },
 };
 
 // Corrida sin ninguna unidad medible (sólo modos "Generar Reporte"): no hay

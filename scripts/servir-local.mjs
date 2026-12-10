@@ -12,6 +12,13 @@
 // desde index.html sino recién al exportar, así que esa hay que interceptarla
 // desde el navegador (ver el ejemplo de Playwright abajo).
 //
+// pdf.js (el lector del PDF de la preli, Reporte Oxbow) tampoco está en
+// index.html: lo trae js/utils/pdfjs.js con import() recién al subir un PDF, y
+// son dos piezas (la librería y su "worker"). Acá no hace falta interceptar
+// nada: al servir js/utils/pdfjs.js se cambia la base de jsdelivr por
+// /vendor/pdfjs/, y las dos piezas salen de node_modules/pdfjs-dist/build/
+// (devDependency `pdfjs-dist`, la misma versión fija que pide la app).
+//
 //   npm run servir:local            # http://localhost:4173
 //   npm run servir:local -- 4174    # otro puerto
 //
@@ -37,6 +44,8 @@ const VENDOR = {
   '/vendor/xlsx.full.min.js': 'node_modules/xlsx/dist/xlsx.full.min.js',
   '/vendor/dexie.min.js':     'node_modules/dexie/dist/dexie.min.js',
   '/vendor/exceljs.min.js':   'node_modules/exceljs/dist/exceljs.min.js',
+  '/vendor/pdfjs/pdf.min.mjs':        'node_modules/pdfjs-dist/build/pdf.min.mjs',
+  '/vendor/pdfjs/pdf.worker.min.mjs': 'node_modules/pdfjs-dist/build/pdf.worker.min.mjs',
 };
 
 const TYPES = {
@@ -71,6 +80,9 @@ http.createServer((req, res) => {
       .replace(/https:\/\/cdn\.sheetjs\.com\/[^"]+/, '/vendor/xlsx.full.min.js')
       .replace(/https:\/\/unpkg\.com\/dexie[^"]+/, '/vendor/dexie.min.js')
       .replace(/<link[^>]+fonts\.(googleapis|gstatic)\.com[^>]*>/g, '');
+  }
+  if (rel === 'js/utils/pdfjs.js') {
+    body = String(body).replace(/https:\/\/cdn\.jsdelivr\.net\/npm\/pdfjs-dist@[^/]+\/build\//, '/vendor/pdfjs/');
   }
 
   res.writeHead(200, { 'Content-Type': TYPES[path.extname(file)] || 'application/octet-stream' });

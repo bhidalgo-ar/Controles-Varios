@@ -44,6 +44,12 @@
 - Próximo paso: que una analista lo use con el mes real. Abierto: que Gaby mire las celdas que Meta4 escribe con un espacio (Days not worked, Excedencia, Referral Fee) y el generado deja vacías; ella cree que da igual.
 - Detalle: `specs/gtn-gsma-axton.md`, D-104 a D-108, `docs/pruebas-pendientes.md` §2 ter.
 
+## Reporte Oxbow (COPETRO) — en la app, verificado con el reporte y la preli reales de septiembre 2026 (cierra en los tres grupos); falta que lo use un analista con noviembre
+- Qué es: control `reporte_oxbow` (sólo COPETRO, sin Tabulado) que compara el CSV del reporte Oxbow contra los tres totales de la preli de Meta4 (Haberes, Retenciones, Contribuciones), aparta Fiscal Credit y OSDE Plan Difference y revisa el formato del CSV. Los totales salen del PDF de la preli; se tipean si falla.
+- Punto: con septiembre cierra en los tres grupos y el semáforo sale amarillo por cuatro advertencias de formato del CSV (fecha dd/mm/aaaa, concepto repetido en legajo y período, conceptos sin nombre en inglés, períodos con pocas filas), que es lo que pide el mockup aprobado. La diferencia de Contribuciones igual al ART fijo sale "Explicada" en amarillo (D-121).
+- Próximo paso: que un analista lo corra con noviembre. Pendientes: confirmar con quien corresponda por qué el total de contribuciones de Meta4 dejó de sumar el ART fijo en la mensual de noviembre; criterio abierto: si la explicación por ART debe limitarse a la paga mensual (hoy acepta cualquier conjunto de períodos completos, incluidos los de una sola fila) y si debe tolerar un residuo de centavos.
+- Detalle: D-121 a D-124. Sin spec propia todavía.
+
 ## Vista estándar de resultados — las ocho tandas hechas e integradas; falta que Willy mire las 21 pantallas
 - Qué es: que las 21 pantallas de resultados se vean iguales — tres solapas (`Resumen · Fichas · Planilla`), cinco chips de estado y el `⬇ Exportar ▾` siempre último. Sale del handoff de Netos y se generaliza a todos (D-074).
 - Punto: **las ocho tandas están hechas e integradas a `main` el 2026-08-21** (D-077 a D-087). La barra estándar quedó en los 21 controles, la planilla con bandas en 19 y la ficha en 10. Ningún cálculo ni conteo del semáforo se movió en ninguna. Al integrar siete tandas que corrieron en paralelo sin verse entre ellas hubo que unificar una pieza que dos tandas crearon por separado con el mismo nombre (`js/ui/planillaPanel.js`) y una serie de funciones duplicadas — todo eso, y la renumeración de las decisiones que chocaban, queda en **D-088**.

@@ -303,6 +303,15 @@ import {
 } from './gtnGsma.js';
 import { DEFAULT_GTN_GSMA_CONFIG, motivosGtnGsma } from './gtnGsmaConfig.js';
 import {
+  runReporteOxbow,
+  summarizeReporteOxbow,
+  renderReporteOxbowResults,
+  OXBOW_TOLERANCE,
+  mappingTotalesPreli,
+  motivosReporteOxbow,
+} from './reporteOxbow.js';
+import { renderReporteOxbowTotalesEditor } from '../ui/reporteOxbowConfigEditor.js';
+import {
   renderGtnGsmaTipoCambioEditor,
   renderGtnGsmaAsignacionesEditor,
 } from '../ui/gtnGsmaConfigEditor.js';
@@ -375,6 +384,11 @@ const GSMA_ONLY = { scope: 'cliente', scopeMeta: { clients: ['GSMA'] } };
 // de este cliente. Va por `code` y no por sistema de origen a propósito: Willy
 // pidió que lo vea sólo Piano, se haya dado de alta como Meta4 o como Axton.
 const PIANO_ONLY = { scope: 'cliente', scopeMeta: { clients: ['PIANO'] } };
+
+// COPETRO. El reporte Oxbow es el informe que Copetro le manda a Oxbow (su
+// layout de 20 columnas, sus Party, el ART fijo de su nómina mensual). No hay
+// otro cliente que lo pida.
+const COPETRO_ONLY = { scope: 'cliente', scopeMeta: { clients: ['COPETRO'] } };
 
 export const CONTROL_REGISTRY = {
 
@@ -1552,6 +1566,65 @@ export const CONTROL_REGISTRY = {
     run:           runGtnGsma,
     summarize:     summarizeGtnGsma,
     renderResults: renderGtnGsmaResults,
+  },
+
+  // ── Reporte Oxbow (COPETRO) ───────────────────────────────────────────────
+  // Controla el CSV que Copetro sube al portal de Oxbow contra los tres totales
+  // de la preliquidación, abierto por grupo, más el formato del archivo. Es el
+  // "Validador Reporte Oxbow" (HTML suelto, 08/10/2026) dentro de la app, con la
+  // regla del ART fijo. Sin Tabulado.
+  reporte_oxbow: {
+    id:          'reporte_oxbow',
+    // Un grupo cierra con hasta $ 1,00 contra la preli: es la forma de comparar
+    // miles de filas redondeadas contra un total, no una preferencia del
+    // analista (D-069). La del validador original.
+    ownTolerance: {
+      from: () => OXBOW_TOLERANCE,
+      note: 'Da por cerrado cada grupo con hasta $ 1,00 de diferencia contra la preli, como el validador que se usaba antes: el reporte suma miles de filas contra un total. La diferencia del ART fijo se reconoce al centavo.',
+    },
+    label:       'Reporte Oxbow — Controlar',
+    ...COPETRO_ONLY,
+    appliesWhen: () => true,
+    description: 'Controla el CSV del reporte Oxbow antes de subirlo al portal: que cierre contra la preliquidación '
+      + 'abierto por grupo (haberes, retenciones y contribuciones) y que el formato del archivo esté bien.',
+    help: {
+      what: 'Reemplaza al Validador Reporte Oxbow. Suma el reporte por grupo según la columna Party y lo compara '
+        + 'contra los tres totales de la preli: mira cada grupo por separado, porque un importe del lado equivocado '
+        + 'compensa y el total cierra igual. Fiscal Credit y OSDE Plan Difference se apartan solos. Si Contribuciones '
+        + 'da de más exactamente el ART fijo de la nómina mensual (Meta4 no lo suma al pie de la preli), lo marca '
+        + 'como explicado, en amarillo. Además revisa el formato: 20 columnas, UTF-8, fechas, períodos del mes, '
+        + 'columna A, Debit igual a Credit, conceptos sin nombre en inglés y ceros a la izquierda.',
+      how: [
+        'Sacá de Meta4 el PDF de la preliquidación completa del mes (la «Liquidación TOTAL» o sólo los «TOTALES», los dos sirven).',
+        'Cargá en el Paso 2 el CSV del reporte Oxbow (el crudo de Meta4 o el archivo final, los dos sirven).',
+        'Subí el PDF de la preli en el Paso 2: los tres totales se completan solos. Si el PDF no se puede leer, tipealos tal como salen al pie.',
+        'Ejecutá. Resolvé lo que salga en rojo; el amarillo se revisa y el informativo es sólo para mirar.',
+      ],
+    },
+    group:       { id: 'reporte_oxbow', label: 'Reporte Oxbow', mode: 'Controlar', primary: true },
+    tabRequired: false,
+    additionalFiles: [
+      // additionalFiles[0] es además el `primaryRows` que recibe run().
+      { key: 'oxbow', label: 'Reporte Oxbow (el CSV que se sube al portal)', fileType: 'reporte_oxbow_file' },
+    ],
+    config: [
+      // Los totales de la preli son un dato del mes: se leen del PDF (o se
+      // tipean) cada vez y no se guardan nunca. Viajan ya leídos (número o
+      // null), con su origen (PDF o tipeados), y el run() los vuelve a validar
+      // por su cuenta.
+      { key: 'reporte_oxbow_totales', stateKey: 'reporteOxbowTotales',
+        mappingKey: 'oxbowTotales',
+        default: () => ({ haberes: '', retenciones: '', contribuciones: '' }),
+        mappingValue: (state) => mappingTotalesPreli(state.reporteOxbowTotales),
+        editor: renderReporteOxbowTotalesEditor,
+        perRun: true,
+        affectsNav: true,
+        openByDefault: true },
+    ],
+    blockers: (state) => motivosReporteOxbow(state.reporteOxbowTotales),
+    run:           runReporteOxbow,
+    summarize:     summarizeReporteOxbow,
+    renderResults: renderReporteOxbowResults,
   },
 
   control_netos: {

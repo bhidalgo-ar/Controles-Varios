@@ -47,8 +47,10 @@ assert(`hay controles con config declarada (${conConfig.length})`, conConfig.len
 // dígito de las cuentas de pasivo y el centro de costo compartido.
 // La 18ª es `piano_asiento_config`, del Asiento Piano: las tablas de Sector
 // Interno y Calificación Profesional del cliente.
-assert(`son 18 claves distintas de controlConfigs (hoy: ${[...porClave.keys()].sort().join(', ')})`,
-  porClave.size === 18);
+// La 19ª es `reporte_oxbow_totales`, del Reporte Oxbow de COPETRO: los tres
+// totales de la preliquidación, que son `perRun` como el tipo de cambio del GTN.
+assert(`son 19 claves distintas de controlConfigs (hoy: ${[...porClave.keys()].sort().join(', ')})`,
+  porClave.size === 19);
 
 // ── Forma de cada declaración ───────────────────────────────────────────────
 
@@ -157,6 +159,7 @@ const ESPERADO = {
   finadiet_asiento:       ['finadietAsientoConfig'],
   variaciones_sueldos:    [],
   gtn_gsma:               ['gtnConfig', 'gtnTipoCambio'],
+  reporte_oxbow:          ['oxbowTotales'],
 };
 for (const [controlId, claves] of Object.entries(ESPERADO)) {
   assert(`${controlId}: run() recibe exactamente [${claves.join(', ') || '—'}]`,
@@ -184,9 +187,11 @@ assert('la agrupación de conceptos sin configurar NO viaja (no le dice nada al 
 // El tipo de cambio del GTN de GSMA es un dato del mes: guardado, el mes
 // siguiente arrancaría precargado con uno viejo y el GTN saldría con un tipo de
 // cambio coherente y equivocado. El wizard lo saltea al guardar y al cargar.
+// Los totales de la preli del Reporte Oxbow, por lo mismo: precargados, el
+// cierre se haría contra la preli de otro mes.
 const perRun = todas.filter(c => c.perRun);
-assert('la única config perRun es el tipo de cambio del GTN de GSMA',
-  perRun.map(c => c.key).join(',') === 'gtn_gsma_tipo_cambio');
+assert('las configs perRun son el tipo de cambio del GTN de GSMA y los totales de la preli del Reporte Oxbow',
+  perRun.map(c => c.key).sort().join(',') === 'gtn_gsma_tipo_cambio,reporte_oxbow_totales');
 assert('…tiene editor y le llega al control', perRun.every(c => typeof c.editor === 'function' && !!c.mappingKey));
 {
   const { readFileSync } = await import('node:fs');
