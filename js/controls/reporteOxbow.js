@@ -62,8 +62,8 @@ import { periodSuffix } from '../utils/dates.js';
 /** Hasta cuánto de diferencia un grupo cierra contra la preli (la del validador). */
 export const OXBOW_TOLERANCE = 1.00;
 
-/** "Al centavo": la diferencia y el ART fijo tienen que dar lo mismo con 2 decimales. */
-const ART_CENTAVO_EPS = 0.005;
+/** La diferencia y el ART fijo pueden apartarse hasta $ 1,00: la misma tolerancia de cada grupo (Willy, 11/12/2026). */
+const ART_CENTAVO_EPS = OXBOW_TOLERANCE;
 
 /** Un total del Paso 2 sigue siendo "del PDF" si da lo mismo que lo leído, al centavo. */
 const MISMO_CENTAVO_PDF = 0.005;
@@ -326,7 +326,7 @@ export function detectarArtFijo(rows) {
 }
 
 /**
- * ¿La diferencia coincide al centavo con el ART fijo de uno o más períodos
+ * ¿La diferencia coincide (con hasta $ 1,00 de margen) con el ART fijo de uno o más períodos
  * completos? Prueba todas las combinaciones de períodos (son pocos). Si hay más
  * de una que da, se queda con la de menos períodos y dice cuántas otras había.
  *
@@ -342,7 +342,7 @@ export function explicarConArtFijo(diferencia, art) {
     let cents = 0;
     let n = 0;
     for (let i = 0; i < ps.length; i++) if (mask & (1 << i)) { cents += centsDe[i]; n++; }
-    if (Math.abs(diferencia - cents / 100) < ART_CENTAVO_EPS) coinciden.push({ mask, n, cents });
+    if (Math.abs(diferencia - cents / 100) <= ART_CENTAVO_EPS) coinciden.push({ mask, n, cents });
   }
   if (coinciden.length === 0) return null;
   coinciden.sort((a, b) => a.n - b.n || a.mask - b.mask);
@@ -684,7 +684,7 @@ export function runReporteOxbow(rows, _tabRows, mapping = {}) {
         ? ` El reporte trae ${art.porPeriodo.length} períodos con ART fijo y la búsqueda de combinaciones se hace hasta `
           + `${ART_MAX_PERIODOS}: no se probó si la diferencia de Contribuciones es el ART fijo.`
         : art.identificado
-        ? ` La diferencia de Contribuciones no coincide al centavo con el ART fijo (${fmt(art.importe)} por fila) de `
+        ? ` La diferencia de Contribuciones no coincide (con hasta $ 1,00 de margen) con el ART fijo (${fmt(art.importe)} por fila) de `
           + 'ningún conjunto de períodos completos, así que no se da por explicada.'
         : ` No se pudo reconocer un ART fijo para explicar la diferencia de Contribuciones: ${art.motivo}`;
     }
@@ -697,7 +697,7 @@ export function runReporteOxbow(rows, _tabRows, mapping = {}) {
   if (explicada) {
     const e = explicada.explicacion;
     add('warn', 'Cierre', 'La diferencia de Contribuciones es el ART fijo',
-      `Contribuciones da ${signed(explicada.diferencia)}, que coincide al centavo con el ART fijo de `
+      `Contribuciones da ${signed(explicada.diferencia)}, que coincide (con hasta $ 1,00 de margen) con el ART fijo de `
       + `${e.periodos.length} ${plural(e.periodos.length, 'período', 'períodos')} (${e.periodos.join(' · ')}): `
       + `${e.filas} filas de ${fmt(e.importe)}, ${fmt(e.total)} en total. Meta4 no suma el ART fijo (concepto 6050) de `
       + 'la nómina mensual al «Total Contribuciones» de la preli, y el reporte sí lo lleva. Confirmá que es eso antes de enviar.'
@@ -1115,11 +1115,11 @@ function renderArtFijo(panel, results, contrib) {
       </tbody>
     </table>
     <p style="margin:var(--sp-2) 0 0;">${e
-      ? `La diferencia de Contribuciones (${esc(signed(contrib.diferencia))}) coincide al centavo con el ART fijo de
+      ? `La diferencia de Contribuciones (${esc(signed(contrib.diferencia))}) coincide (con hasta $ 1,00 de margen) con el ART fijo de
          ${e.periodos.length === 1 ? 'ese período' : `esos ${e.periodos.length} períodos`}: ${esc(fmt(e.total))}.`
-      : `La diferencia de Contribuciones (${esc(signed(contrib.diferencia))}) no coincide al centavo con el ART fijo de
+      : `La diferencia de Contribuciones (${esc(signed(contrib.diferencia))}) no coincide (con hasta $ 1,00 de margen) con el ART fijo de
          ningún conjunto de períodos: queda en rojo, como cualquier diferencia.`}
-      Regla: <strong>sólo</strong> se da por explicada si coincide <strong>al centavo</strong> con el ART fijo de uno o más
+      Regla: <strong>sólo</strong> se da por explicada si coincide, con hasta <strong>$ 1,00</strong> de margen, con el ART fijo de uno o más
       períodos completos. Si sobra o falta aunque sea un peso, el grupo queda en rojo.</p>`;
 }
 
