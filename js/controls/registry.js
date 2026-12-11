@@ -1580,7 +1580,7 @@ export const CONTROL_REGISTRY = {
     // analista (D-069). La del validador original.
     ownTolerance: {
       from: () => OXBOW_TOLERANCE,
-      note: 'Da por cerrado cada grupo con hasta $ 1,00 de diferencia contra la preli, como el validador que se usaba antes: el reporte suma miles de filas contra un total. La diferencia del ART fijo se reconoce al centavo.',
+      note: 'Da por cerrado cada grupo con hasta $ 1,00 de diferencia contra la preli, como el validador que se usaba antes: el reporte suma miles de filas contra un total. La diferencia del ART fijo se explica con el mismo margen.',
     },
     label:       'Reporte Oxbow — Controlar',
     ...COPETRO_ONLY,

@@ -4699,11 +4699,12 @@ pruebas corrieron con la de `node_modules` (0.18.5).
 
 **Fecha:** 10/12/2026 · **Decidió:** Willy, al aprobar el mockup.
 
-**Qué:** en `js/controls/reporteOxbow.js`, si la diferencia de Contribuciones (reporte − preli) coincide al centavo con la
+**Qué:** en `js/controls/reporteOxbow.js`, si la diferencia de Contribuciones (reporte − preli) coincide, con hasta $ 1,00 de margen, con la
 suma del ART fijo de uno o más períodos completos, el grupo sale "Explicada: ART fijo" en amarillo. El ART fijo es el
 importe más repetido de las filas «Contributions ART Taxable Adjustment» (al menos 10 repeticiones y sin empate), sumado
-por período. Se prueban todas las combinaciones de períodos (hasta 16) y se elige la de menos períodos. Si sobra o falta
-un centavo, el grupo sale como "No cierra", rojo.
+por período. Se prueban todas las combinaciones de períodos (hasta 16) y se elige la de menos períodos. Si se aparta en más de
+$ 1,00, el grupo sale como "No cierra", rojo. El margen de $ 1,00 es el mismo de cada grupo: lo decidió Willy el
+11/12/2026 (antes era al centavo).
 
 **Por qué:** en noviembre de 2026 el pie de Meta4 (el total de contribuciones de la preli) dejó de sumar el ART fijo de
 la paga mensual y el reporte sí lo lleva. En los meses anteriores el pie sí lo sumaba. Por eso no se da por bueno en
@@ -4713,7 +4714,7 @@ verde: es un cambio de Meta4 a confirmar, y el amarillo obliga a que alguien lo 
 y darlo por cerrado en verde (esconde un cambio de Meta4 sin confirmar).
 
 **Abierto:** si la explicación debe limitarse a la paga mensual (hoy acepta cualquier conjunto de períodos completos,
-incluidos períodos de una sola fila) y si debe tolerar un residuo de centavos. PENDIENTE: falta la decisión de Willy.
+incluidos períodos de una sola fila) PENDIENTE: falta la decisión de Willy (el residuo de centavos ya quedó resuelto con el margen de $ 1,00).
 
 ## D-122 — Reporte Oxbow: los totales de la preli se leen del PDF y se tipean sólo como respaldo
 

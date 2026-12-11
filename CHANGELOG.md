@@ -7,6 +7,11 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(reporte-oxbow): la explicación por ART fijo tolera hasta $ 1,00, como cada grupo — 2026-12-11
+
+Pedido de Willy. Antes la diferencia de Contribuciones tenía que coincidir al centavo con el ART fijo; un residuo de
+redondeo la dejaba en rojo. Ahora se aparta hasta $ 1,00 y sigue saliendo "Explicada" en amarillo. D-121.
+
 ### feat(reporte-oxbow): control "Reporte Oxbow — Controlar" para COPETRO, el validador HTML suelto adentro de la app — 2026-12-10
 
 Porta a la app el "Validador Reporte Oxbow" (HTML suelto) que usaba el equipo. Sólo lo ve COPETRO, sin Tabulado. El

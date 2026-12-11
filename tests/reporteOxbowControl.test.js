@@ -8,8 +8,8 @@
 // Lo que fija este test:
 //   1. la entrada del registry y la ficha del tipo de archivo (acepta .csv);
 //   2. todo cierra → verde; la diferencia del ART fijo al centavo → amarillo y
-//      "explicada"; una diferencia que se aparta del ART en $ 1 (o en un
-//      centavo) → rojo;
+//      "explicada"; una diferencia que se aparta del ART en más de $ 1,00 → rojo
+//      (hasta $ 1,00 de margen se explica, como cada grupo);
 //   3. Fiscal Credit y OSDE Plan Difference se apartan del cierre;
 //   4. el CSV con cada fila entre comillas y con `;` se lee igual;
 //   5. un Party desconocido es error; sin «Debit Amount»/«Party» corta claro;
@@ -189,22 +189,22 @@ const grupo = (r, id) => r.grupos.find(g => g.id === id);
     grupo(r2, 'contribuciones').estado === 'explicada' && grupo(r2, 'contribuciones').explicacion.periodos.length === 2);
 }
 
-// ── 4. Se aparta del ART en $ 1 (o en un centavo) → rojo ─────────────────────
+// ── 4. Se aparta del ART en más de $ 1,00 → rojo; con menos, se explica ─────────────────────
 {
   const t = totalesExactos();
-  t.contribuciones = (SUMA_CONTRIB - ART_MENSUAL - 1).toFixed(2);
+  t.contribuciones = (SUMA_CONTRIB - ART_MENSUAL - 1.5).toFixed(2);
   const r = correr(csvDe(filasBase()), t);
-  assert('ART + $ 1: Contribuciones no cierra', grupo(r, 'contribuciones').estado === 'no_cierra', grupo(r, 'contribuciones'));
-  assert('ART + $ 1: error "La apertura por grupo no cierra" que dice que no coincide con el ART',
+  assert('ART + $ 1,50: Contribuciones no cierra', grupo(r, 'contribuciones').estado === 'no_cierra', grupo(r, 'contribuciones'));
+  assert('ART + $ 1,50: error "La apertura por grupo no cierra" que dice que no coincide con el ART',
     r.hallazgos.some(h => h.sev === 'error' && h.titulo === 'La apertura por grupo no cierra'
-      && /no coincide al centavo con el ART fijo/.test(h.detalle)));
+      && /no coincide \(con hasta \$ 1,00 de margen\) con el ART fijo/.test(h.detalle)));
   const s = summarizeReporteOxbow(r);
-  assert('ART + $ 1: 1 grupo sin cerrar, semáforo rojo', s.unitsWithDiff === 1 && semaforoTierOf(s) === 'error');
+  assert('ART + $ 1,50: 1 grupo sin cerrar, semáforo rojo', s.unitsWithDiff === 1 && semaforoTierOf(s) === 'error');
 
   const t2 = totalesExactos();
-  t2.contribuciones = (SUMA_CONTRIB - ART_MENSUAL - 0.01).toFixed(2);
+  t2.contribuciones = (SUMA_CONTRIB - ART_MENSUAL - 0.9).toFixed(2);
   const r2 = correr(csvDe(filasBase()), t2);
-  assert('ART + 1 centavo: tampoco se da por explicada', grupo(r2, 'contribuciones').estado === 'no_cierra');
+  assert('ART + $ 0,90: dentro del margen de $ 1,00, se da por explicada', grupo(r2, 'contribuciones').estado === 'explicada');
 }
 
 // ── 4b. Dentro de la tolerancia ($ 1,00) cierra; un grupo mal → rojo ─────────
