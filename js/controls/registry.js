@@ -265,6 +265,12 @@ import {
 } from './saldoVacaciones.js';
 
 import {
+  runPlanillaPerfumistas,
+  summarizePlanillaPerfumistas,
+  renderPlanillaPerfumistasResults,
+} from './planillaPerfumistas.js';
+
+import {
   runM4pNetos, summarizeM4pNetos, renderM4pNetosResults,
   runM4pAportes, summarizeM4pAportes, renderM4pAportesResults,
   runM4pVacaciones, summarizeM4pVacaciones, renderM4pVacacionesResults,
@@ -1483,6 +1489,49 @@ export const CONTROL_REGISTRY = {
     run:           runSaldoVacaciones,
     summarize:     summarizeSaldoVacaciones,
     renderResults: renderSaldoVacacionesResults,
+  },
+
+  // ── Planilla del Sindicato de Perfumistas (COTY) ─────────────────────────
+  // Arma desde el Tabulado General de Axton la planilla que COTY sube al portal
+  // del sindicato, en el .xls que armaba Meta4 (encabezado amarillo y hoja
+  // Ayuda). Genera un archivo y no cruza contra otro reporte. Ver
+  // specs/planilla-sindicato-perfumistas-coty.md.
+  planilla_perfumistas: {
+    id:          'planilla_perfumistas',
+    // No compara contra un umbral: los totales de la planilla contra los del
+    // Tabulado filtrado miden si el armado perdió algo, al centavo (D-069).
+    ownTolerance: {
+      note: 'Arma la planilla con lo que informa Axton y controla sus totales contra el Tabulado filtrado, al centavo.',
+    },
+    label:       'Planilla Sindicato Perfumistas',
+    ...COTY_ONLY,
+    appliesWhen: () => true,
+    description: 'Arma la planilla mensual del Sindicato de Perfumistas (un .xls con una fila por legajo del '
+      + 'convenio 157/91) desde el Tabulado General de Axton, en el formato que acepta el portal del sindicato.',
+    help: {
+      what: 'Reemplaza el copiado a mano del Tabulado a la planilla vieja de Meta4. Toma sólo las filas del '
+        + 'convenio 157/91 Perfumistas, suma las liquidaciones de cada legajo y arma las 16 columnas de la '
+        + 'planilla: datos del empleado, sueldo bruto y básico, cuota sindical, solidaria, contribución, cuota '
+        + 'sobre el aguinaldo, vacaciones y S.A.C. Controla que los totales de la planilla sean los del Tabulado '
+        + 'y avisa lo que conviene revisar antes de subirla.',
+      how: [
+        'Bajá de Axton el Tabulado General del mes (COTY - Tabulado Gral MM-AAAA.xlsx).',
+        'Cargalo en el Paso 2.',
+        'Ejecutá y revisá los avisos y los totales de control.',
+        'Descargá la planilla (.xls) desde el resultado y subila al portal del sindicato.',
+      ],
+    },
+    group:       { id: 'planilla_perfumistas', label: 'Planilla Sindicato Perfumistas', mode: 'Generar Reporte', primary: true },
+    // El Tabulado de Axton va como archivo propio (el casillero estándar cablea
+    // el lector de Meta4), igual que en el GTN de GSMA: así llegan las filas y
+    // la metadata (ficha presente, conceptos, período).
+    tabRequired: false,
+    additionalFiles: [
+      { key: 'tabAxton', label: 'Tabulado General de Axton del mes', fileType: 'tab_axton_gtn_file' },
+    ],
+    run:           runPlanillaPerfumistas,
+    summarize:     summarizePlanillaPerfumistas,
+    renderResults: renderPlanillaPerfumistasResults,
   },
 
   // ── GTN GSMA desde Tabulado Axton (GSMA) ──────────────────────────────────
