@@ -7,6 +7,22 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(planilla-perfumistas): planilla del Sindicato de Perfumistas para COTY, desde el Tabulado de Axton — 2026-12-15
+
+Pedido de Willy (ticket TKT-05031). Tarjeta nueva de COTY en "Generar Reporte": el analista sube el Tabulado General de
+Axton del mes y la app arma la planilla que se sube al portal del Sindicato de Perfumistas, que hasta ahora se copiaba a
+mano.
+- Toma sólo las filas del convenio 157/91 Perfumistas y suma por legajo (un empleado con dos liquidaciones sale una vez).
+  Entran las bajas y los legajos con bruto 0. Cuotas y contribución salen en positivo; un concepto que no vino vale 0 y
+  se dice.
+- Avisos que no frenan la descarga: S.A.C. con cuota sindical pero sin el 600004, un concepto 28xx de aguinaldo fuera de
+  la columna S.A.C., y legajos sin categoría, ingreso o CUIL (la celda queda vacía, no se completa con otro dato).
+- Resumen con los totales de control de la planilla contra el Tabulado filtrado, y la planilla en la vista estándar.
+- El archivo es un `.xls` (Excel 97-2003) igual al que acepta el portal: hojas Datos y Ayuda, encabezado amarillo en
+  negrita. Lo escribe la app con un armador propio de BIFF8 (`js/exports/xlsBiff8.js`), porque SheetJS no escribe estilos.
+- Verificado con el Tabulado real de 11-2026 (51 legajos, totales iguales a la planilla armada con el script). Tests:
+  `tests/planillaPerfumistasControl.test.js` y `tests/e2e/planillaPerfumistas.spec.js`, con datos inventados.
+
 ### fix(reporte-oxbow): la explicación por ART fijo tolera hasta $ 1,00, como cada grupo — 2026-12-11
 
 Pedido de Willy. Antes la diferencia de Contribuciones tenía que coincidir al centavo con el ART fijo; un residuo de

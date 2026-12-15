@@ -1,0 +1,50 @@
+<!doctype html>
+<!-- Fixture de tests/e2e/planillaPerfumistas.spec.js — NO es una pantalla de la app.
+     Monta la pantalla de resultados de la "Planilla Sindicato Perfumistas" (COTY) con
+     las filas que salen de leer un Tabulado de Axton: un legajo con dos liquidaciones,
+     uno con S.A.C. sin 600004, uno sin categoría con bruto 0, uno con un 28xx fuera
+     de la lista y una fila de Viajantes que tiene que quedar afuera.
+     Datos 100% inventados (lista de jugadores de Banfield de CLAUDE.md). -->
+<html lang="es"><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../../css/tokens.css">
+<link rel="stylesheet" href="../../../css/base.css">
+<link rel="stylesheet" href="../../../css/components.css">
+<link rel="stylesheet" href="../../../css/results.css">
+</head><body>
+<div style="max-width:1180px;margin:0 auto;padding:16px;"><div class="card" style="padding:16px;">
+  <div id="host"></div>
+</div></div>
+<script type="module">
+import { runPlanillaPerfumistas, renderPlanillaPerfumistasResults, summarizePlanillaPerfumistas }
+  from '../../../js/controls/planillaPerfumistas.js';
+
+const CODIGOS = ['1000', '3513', '2250', '2804', '2805', '2806', '2808', '2809', '600000', '600015', '600004', '880104'];
+const meta = {
+  fichaPresente: ['legajo', 'apellidoNombre', 'cuil', 'ingreso', 'convenio', 'categoria', 'liquidacion'],
+  conceptos: CODIGOS.map(c => ({ codigo: c, codigoBase: c, nombre: c, label: `${c} - ${c}`, keyImp: `imp_${c}`, keyCant: `cant_${c}` })),
+  totalizadores: [{ key: 'bruto', label: 'Bruto', keyImp: 'bruto_imp', keyCant: 'bruto_cant' }],
+  periodo: null,
+  totalesQueNoCierran: [],
+};
+const PERF = '157/91 Perfumistas';
+const fila = (legajo, apellido_nombre, cuil, ingreso, convenio, categoria, imp) => {
+  const r = { legajo, apellido_nombre, cuil, ingreso, convenio, categoria, liquidacion: 'Mensual 11-2026', bruto_imp: imp.bruto ?? null };
+  for (const c of CODIGOS) r[`imp_${c}`] = imp[c] ?? null;
+  return r;
+};
+const rows = [
+  fila('007', 'SANGUINETTI JAVIER', '99 11111111 2', '2010-03-01', PERF, 'Vendedor A', { bruto: 1000, 1000: 800, 3513: 100, 600000: -20, 600015: -10, 880104: 15, 600004: -1 }),
+  fila('7', 'SANGUINETTI JAVIER', '99 11111111 2', '2010-03-01', PERF, 'Vendedor A', { bruto: 500, 2805: 400, 600000: -5 }),
+  fila('2', 'ALBELLA GUSTAVO', '99222222223', '2015-06-15', PERF, 'Vendedor B', { bruto: 2000, 1000: 2000, 600000: -40, 2804: 1000 }),
+  fila('3', 'FALCIONI JULIO CESAR', '99333333334', '2020-01-10', PERF, '', { bruto: 0 }),
+  fila('4', 'SILVA SANTIAGO', '99444444445', '2018-09-01', PERF, 'Vendedor A', { bruto: 3000, 1000: 3000, 600000: -60, 600004: -12, 2804: 1500, 2806: 7 }),
+  fila('9', 'LUCCHETTI CRISTIAN', '99999999990', '2012-02-02', '308/75 Viajantes', 'Viajante', { bruto: 5000, 1000: 5000, 600000: -999 }),
+];
+
+const results = runPlanillaPerfumistas(rows, [], {
+  tabAxtonMeta: meta, tabAxtonFileName: 'Tabulado.prueba.xlsx', period: '2026-11',
+});
+window.__results = results;
+window.__summary = summarizePlanillaPerfumistas(results);
+renderPlanillaPerfumistasResults(results, document.getElementById('host'));
+</script></body></html>
