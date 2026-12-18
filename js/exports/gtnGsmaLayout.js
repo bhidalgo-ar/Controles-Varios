@@ -24,6 +24,12 @@
 // (js/controls/gtnGsma.js) y las escribe. `null` no es `0` en el cálculo; acá,
 // y SÓLO acá, una columna que Meta4 completaba con 0 se escribe con 0 (es la
 // forma del archivo que espera GSMA, no un dato).
+//
+// El libro lleva una segunda hoja, "Payroll Authorisation" (el PAF que antes
+// se armaba a mano), con fórmulas contra esta hoja: la escribe
+// js/exports/gtnGsmaPaf.js, que también arma el PDF.
+
+import { escribirHojaPaf } from './gtnGsmaPaf.js';
 
 // ── Constantes del layout de GSMA ────────────────────────────────────────────
 
@@ -39,11 +45,22 @@ export const USD_DIVISOR = 13.3;
 export const DETRACCION_ART23 = -2040;
 export const DETRACCION_LABEL = 'Detracción art. 23 Ley 27.541';
 
+/** El nombre de la hoja del GTN (las fórmulas del PAF apuntan acá). */
+export const GTN_SHEET = 'GSMA';
+
 /** Primera fila de empleados (como en Meta4). */
 export const FIRST_EMPLOYEE_ROW = 9;
 
 /** La detracción va 3 filas debajo de los totales (Meta4: totales 20, detracción 23). */
 const DETRACCION_OFFSET = 3;
+
+/**
+ * Las columnas que suman en "Social Security Payments" del cuadro y del PAF
+ * (más la detracción). Quedan afuera ER Pension y lo que Axton manda fuera del
+ * GTN (880023, 880001): así lo armaba el PAF de Meta4 (ADDENDA PAF, dic-2026).
+ */
+const PAF_SS_KEYS = ['socialSecurity', 'healthInsurance', 'law19032', 'ssEmployer', 'hiEmployer',
+  'accidentInsurance', 'fixedAccident', 'fixedLife'];
 
 // ── Las columnas ─────────────────────────────────────────────────────────────
 //
@@ -289,6 +306,93 @@ function usdFormula(anual) {
   return `${anual}/${USD_DIVISOR}`;
 }
 
+/**
+ * Lo que se escribe en cada celda de dato de una fila (sin las fórmulas de
+ * fila): el importe, o el 0 / vacío que pide la columna, y el sueldo en USD.
+ * Lo usan el libro y `valoresPaf()`, así la pantalla muestra exactamente lo
+ * que va a dar el Excel.
+ */
+function escritoDeFila(f) {
+  const marcadas = new Set((f.marcas || []).map(m => m.col));
+  const escrito = {};
+  for (const col of GTN_COLUMNS) {
+    if (col.kind === 'id' || col.kind === 'calc') continue;
+    if (col.kind === 'usd') {
+      if (f.usd?.anual !== null && f.usd?.anual !== undefined) {
+        escrito[col.key] = { formula: usdFormula(f.usd.anual), result: f.usd.anual / USD_DIVISOR };
+      } else if (f.usd?.valor !== null && f.usd?.valor !== undefined) {
+        // El GTN anterior no traía la fórmula: se copia el valor tal cual
+        // (marcado en amarillo), no se reconstruye un anual que nadie escribió.
+        escrito[col.key] = f.usd.valor;
+      } else {
+        escrito[col.key] = null;
+      }
+      continue;
+    }
+    // Un importe que se marcó como faltante (ER Net Paid que no vino) queda
+    // vacío y en amarillo: escribirle un 0 lo haría pasar por un dato.
+    const v = f.valores?.[col.key] ?? null;
+    escrito[col.key] = marcadas.has(col.key) && v === null ? null : valorDeEscritura(col, v);
+  }
+  return escrito;
+}
+
+/** La fila de totales: la suma de cada columna, como la calcula Excel (vacío = 0). */
+function sumarColumnas(filaResultados) {
+  const tot = {};
+  for (const col of GTN_COLUMNS) {
+    if (col.kind === 'id') continue;
+    tot[col.key] = filaResultados.reduce((acc, fr) => acc + numero(fr[col.key]), 0);
+  }
+  return tot;
+}
+
+/**
+ * Las líneas del cuadro de autorización y del PAF, sobre los totales del GTN.
+ * Una sola cuenta para los tres lugares donde aparecen (el cuadro AW1:BB10, la
+ * hoja "Payroll Authorisation" y el PDF), así no pueden dar distinto.
+ */
+export function lineasPaf(totales, tipoCambio) {
+  const num = (v) => (Number.isFinite(v) ? v : 0);
+  const netPesos = num(totales.netPay);
+  const socialSecurity = PAF_SS_KEYS.reduce((s, k) => s + num(totales[k]), 0) + DETRACCION_ART23;
+  const withholdingTax = num(totales.incomeTax) + num(totales.incomeTaxExtra);
+  const netUsd = tipoCambio ? netPesos / tipoCambio : 0;
+  return {
+    netPesos, tipoCambio: tipoCambio ?? null, netUsd, socialSecurity, withholdingTax,
+    statutory: socialSecurity + withholdingTax,
+  };
+}
+
+/**
+ * Las celdas de la hoja GSMA de donde sale cada línea del PAF, para un GTN de
+ * `n` empleados: la fila de totales y la detracción se corren con la nómina.
+ */
+export function refsPaf(n) {
+  const totalRow = FIRST_EMPLOYEE_ROW + n;
+  const detRow = totalRow + DETRACCION_OFFSET;
+  return {
+    sheet: GTN_SHEET,
+    periodRef: 'B2',
+    netPayRef: `${L('netPay')}${totalRow}`,
+    fxRef: EXCHANGE_RATE_CELL,
+    ssRefs: [...PAF_SS_KEYS.map(k => `${L(k)}${totalRow}`), `${L('law19032')}${detRow}`],
+    whtRefs: [`${L('incomeTax')}${totalRow}`, `${L('incomeTaxExtra')}${totalRow}`],
+  };
+}
+
+/**
+ * Lo que va a decir el PAF para un GTN, sin armar el Excel: para mostrarlo en
+ * pantalla y para el PDF. Mismas filas, mismos ceros y vacíos que el libro.
+ */
+export function valoresPaf(gtn) {
+  const filaResultados = (gtn.filas || []).map((f) => {
+    const escrito = escritoDeFila(f);
+    return { ...escrito, ...resultadosDeFila(escrito) };
+  });
+  return { period: gtn.period, ...lineasPaf(sumarColumnas(filaResultados), gtn.tipoCambio) };
+}
+
 // ── El libro ─────────────────────────────────────────────────────────────────
 
 /**
@@ -314,7 +418,7 @@ export function buildGtnGsmaWorkbook(ExcelJS, gtn) {
   wb.creator = 'Controles Nómina';
   wb.calcProperties = { ...(wb.calcProperties || {}), fullCalcOnLoad: true };
 
-  const ws = wb.addWorksheet('GSMA');
+  const ws = wb.addWorksheet(GTN_SHEET);
   ws.columns = [...GTN_COLUMNS.map(c => ({ width: c.width })), ...ANCHOS_CUADRO.map(width => ({ width }))];
 
   const filas = gtn.filas || [];
@@ -393,26 +497,7 @@ export function buildGtnGsmaWorkbook(ExcelJS, gtn) {
     // con el resultado que va a dar Excel sobre ESOS valores (vacío = 0). El
     // resultado viaja en la celda para quien abra el archivo sin recalcular; con
     // `fullCalcOnLoad` Excel lo recalcula igual.
-    const escrito = {};
-    for (const col of GTN_COLUMNS) {
-      if (col.kind === 'id' || col.kind === 'calc') continue;
-      if (col.kind === 'usd') {
-        if (f.usd?.anual !== null && f.usd?.anual !== undefined) {
-          escrito[col.key] = { formula: usdFormula(f.usd.anual), result: f.usd.anual / USD_DIVISOR };
-        } else if (f.usd?.valor !== null && f.usd?.valor !== undefined) {
-          // El GTN anterior no traía la fórmula: se copia el valor tal cual
-          // (marcado en amarillo), no se reconstruye un anual que nadie escribió.
-          escrito[col.key] = f.usd.valor;
-        } else {
-          escrito[col.key] = null;
-        }
-        continue;
-      }
-      // Un importe que se marcó como faltante (ER Net Paid que no vino) queda
-      // vacío y en amarillo: escribirle un 0 lo haría pasar por un dato.
-      const v = f.valores?.[col.key] ?? null;
-      escrito[col.key] = marcadas.has(col.key) && v === null ? null : valorDeEscritura(col, v);
-    }
+    const escrito = escritoDeFila(f);
     const resultados = resultadosDeFila(escrito);
     filaResultados.push({ ...escrito, ...resultados });
 
@@ -438,11 +523,7 @@ export function buildGtnGsmaWorkbook(ExcelJS, gtn) {
   });
 
   // ── Totales ────────────────────────────────────────────────────────────────
-  const tot = {};
-  for (const col of GTN_COLUMNS) {
-    if (col.kind === 'id') continue;
-    tot[col.key] = filaResultados.reduce((acc, fr) => acc + numero(fr[col.key]), 0);
-  }
+  const tot = sumarColumnas(filaResultados);
   GTN_COLUMNS.forEach((col) => {
     if (col.kind === 'id') return;
     const letra = L(col.key);
@@ -495,6 +576,11 @@ export function buildGtnGsmaWorkbook(ExcelJS, gtn) {
   }
 
   escribirCuadro(rows, { totalRow, detRow, tipoCambio: gtn.tipoCambio, totales: tot });
+
+  // ── Hoja "Payroll Authorisation" (PAF) ─────────────────────────────────────
+  // Fórmulas contra esta hoja: la fila de totales, la detracción y el tipo de
+  // cambio de BB4. Los resultados cacheados son los mismos del cuadro.
+  escribirHojaPaf(wb, refsPaf(n), { period: gtn.period, ...lineasPaf(tot, gtn.tipoCambio) });
   return wb;
 }
 
@@ -519,12 +605,7 @@ function escribirCuadro(rows, { totalRow, detRow, tipoCambio, totales }) {
     if (style.numFmt) cell.numFmt = style.numFmt;
   };
 
-  const num = (v) => (Number.isFinite(v) ? v : 0);
-  const netPesos = num(totales.netPay);
-  const ss = ['socialSecurity', 'healthInsurance', 'law19032', 'ssEmployer', 'hiEmployer', 'accidentInsurance',
-    'fixedAccident', 'fixedLife'].reduce((s, k) => s + num(totales[k]), 0) + DETRACCION_ART23;
-  const wht = num(totales.incomeTax) + num(totales.incomeTaxExtra);
-  const usd = tipoCambio ? netPesos / tipoCambio : 0;
+  const { netPesos, socialSecurity: ss, withholdingTax: wht, netUsd: usd } = lineasPaf(totales, tipoCambio);
 
   put(1, CUADRO_SUBLABEL_COL, 'INFORMATION PAYROLL AUTHORISATION FORM', {
     font: font({ size: 12, bold: true }), border: BORDER, numFmt: FMT_KR,
@@ -542,8 +623,7 @@ function escribirCuadro(rows, { totalRow, detRow, tipoCambio, totales }) {
     { ...valor, font: font({ size: 11, bold: true, italic: true }), fill: undefined });
   put(6, CUADRO_LABEL_COL, 'Social Security Payments', etiqueta);
   put(6, CUADRO_VALUE_COL, {
-    formula: `+${t('socialSecurity')}+${t('healthInsurance')}+${t('law19032')}+${t('ssEmployer')}+${t('hiEmployer')}`
-      + `+${t('accidentInsurance')}+${t('fixedAccident')}+${t('fixedLife')}+${L('law19032')}${detRow}`,
+    formula: `+${PAF_SS_KEYS.map(t).join('+')}+${L('law19032')}${detRow}`,
     result: ss,
   }, valor);
   put(7, CUADRO_LABEL_COL, 'Withholding Tax Payments', etiqueta);

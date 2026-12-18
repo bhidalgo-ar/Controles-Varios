@@ -31,8 +31,9 @@ const { runGtnGsma, summarizeGtnGsma, cruzarPorNombre, gtnParaExcel, GTN_NET_TOL
   await import('./js/controls/gtnGsma.js');
 const { DEFAULT_GTN_GSMA_CONFIG, motivosGtnGsma, asignar, FUERA_DEL_GTN, resolverConceptos, columnasNoConceptoGtn } =
   await import('./js/controls/gtnGsmaConfig.js');
-const { buildGtnGsmaWorkbook, gtnFileName, EXCHANGE_RATE_CELL, GTN_COLUMNS } =
+const { buildGtnGsmaWorkbook, gtnFileName, EXCHANGE_RATE_CELL, GTN_COLUMNS, valoresPaf, refsPaf } =
   await import('./js/exports/gtnGsmaLayout.js');
+const { PAF_SHEET, pafFileName, periodoPaf, formulasPaf } = await import('./js/exports/gtnGsmaPaf.js');
 const { parseGtnGsma, readTabuladoAxtonGtn, ERROR_XLS_WEB_AXTON } = await import('./js/parsers/gtnGsmaParser.js');
 const { FILE_TYPES } = await import('./js/ui/fileTypes.js');
 
@@ -336,6 +337,46 @@ const nuevaFila = 9 + rMix.empleados.findIndex(e => e.nombreAxton === 'PALACIO R
 assert('layout: el empleado nuevo va en amarillo con comentario', ws.getCell(`A${nuevaFila}`).fill?.fgColor?.argb === 'FFFFFF00'
   && typeof ws.getCell(`A${nuevaFila}`).note === 'string');
 assert('layout: el resultado cacheado de Net Pay es el del control', near(ws.getCell('AF9').result, rMix.empleados[0].netPay));
+
+// ── El PAF (Payroll Authorisation Form), hoja del GTN ────────────────────────
+
+const paf = wb.getWorksheet(PAF_SHEET);
+const pv = (addr) => paf.getCell(addr).value;
+const pf = (addr) => paf.getCell(addr).formula;
+const pr = (addr) => paf.getCell(addr).result;
+assert('PAF: el libro trae dos hojas, GSMA primero y "Payroll Authorisation" después',
+  wb.worksheets.length === 2 && wb.worksheets[0].name === 'GSMA' && wb.worksheets[1].name === 'Payroll Authorisation');
+assert('PAF: A4 vertical, una página, área A1:L41', paf.pageSetup.paperSize === 9 && paf.pageSetup.orientation === 'portrait'
+  && paf.pageSetup.fitToPage === true && paf.pageSetup.printArea === 'A1:L41');
+assert('PAF: título y rótulos', pv('D2') === 'PAYROLL AUTHORISATION FORM' && pv('C13') === 'Net Payments - Pesos'
+  && pv('C17') === 'Social Security Payments' && pv('D23') === 'Statutory Payments');
+assert('PAF: E9 = el período de GSMA!B2', pf('E9') === "'GSMA'!B2" && pr('E9') instanceof Date && pr('E9').getUTCMonth() === 10);
+assert('PAF: H13 = Net Pay de la fila de totales', pf('H13') === `'GSMA'!AF${tot}`);
+assert(`PAF: H14 = el tipo de cambio de ${EXCHANGE_RATE_CELL}`, pf('H14') === "'GSMA'!BB4" && pr('H14') === 1050);
+assert('PAF: H15 = H13/H14, H21 = H15, H23 = H17+H18', pf('H15') === 'H13/H14' && pf('H21') === 'H15' && pf('H23') === 'H17+H18');
+assert('PAF: H17 = los 8 aportes y contribuciones + la detracción (sin ER Pension)',
+  pf('H17') === ['X', 'Y', 'Z', 'AI', 'AJ', 'AK', 'AL', 'AM'].map(c => `'GSMA'!${c}${tot}`).join('+') + `+'GSMA'!Z${det}`
+  && !pf('H17').includes('AN'));
+assert('PAF: H18 = Income Tax + la columna sin título', pf('H18') === `'GSMA'!AA${tot}+'GSMA'!AB${tot}`);
+assert('PAF: Funding Date y Due Date con rótulo y sin valor', pv('I11') === 'Funding Date' && pv('J11') === 'Due Date'
+  && pv('I13') === null && pv('J13') === null);
+assert('PAF: los resultados cacheados son los del cuadro', near(pr('H13'), ws.getCell('BB3').result)
+  && near(pr('H15'), ws.getCell('BB5').result) && near(pr('H17'), ws.getCell('BB6').result)
+  && near(pr('H18'), ws.getCell('BB7').result) && near(pr('H23'), ws.getCell('BB10').result));
+const vPaf = valoresPaf(gtnObj);
+assert('PAF: valoresPaf() (pantalla y PDF) da lo mismo que el Excel', near(vPaf.netPesos, pr('H13'))
+  && near(vPaf.netUsd, pr('H21')) && near(vPaf.socialSecurity, pr('H17')) && near(vPaf.withholdingTax, pr('H18'))
+  && near(vPaf.statutory, pr('H23')) && vPaf.tipoCambio === 1050);
+assert('PAF: Net Pesos = suma del Net Pay de los empleados', near(vPaf.netPesos, rMix.empleados.reduce((a, e) => a + e.netPay, 0)));
+assert('PAF: nombre del PDF 7_AAAA_MM_PAF.pdf y período MM/AAAA', pafFileName('2026-12') === '7_2026_12_PAF.pdf'
+  && periodoPaf('2026-12') === '12/2026');
+// Con 11 empleados los totales van en la fila 20 y la detracción en Z23 (el PAF de Meta4);
+// con 12, en la 21 y en Z24: las referencias siguen a la nómina.
+const f11 = formulasPaf(refsPaf(11));
+const f12 = formulasPaf(refsPaf(12));
+assert('PAF: con 11 empleados apunta a la fila 20 y a Z23', f11.H13 === "'GSMA'!AF20" && f11.H17.endsWith("'GSMA'!Z23"));
+assert('PAF: con 12 empleados apunta a la fila 21 y a Z24', f12.H13 === "'GSMA'!AF21" && f12.H17.endsWith("'GSMA'!Z24")
+  && f12.H18 === "'GSMA'!AA21+'GSMA'!AB21");
 
 // ER Net Paid faltante: la celda va vacía (no 0) y en amarillo.
 const wbSinEr = buildGtnGsmaWorkbook(ExcelJS, gtnParaExcel(rSinEr));

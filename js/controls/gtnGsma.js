@@ -35,8 +35,10 @@ import { isDiff } from './tolerance.js';
 import { resumenStats } from './resumenStats.js';
 import {
   GTN_ASSIGNABLE, USD_DIVISOR, EXCHANGE_RATE_CELL,
-  buildGtnGsmaWorkbook, gtnFileName,
+  buildGtnGsmaWorkbook, gtnFileName, valoresPaf, refsPaf,
 } from '../exports/gtnGsmaLayout.js';
+import { PAF_SHEET, buildPafPdf, pafFileName, periodoPaf } from '../exports/gtnGsmaPaf.js';
+import { loadJsPDF } from '../utils/jspdf.js';
 import {
   FUERA_DEL_GTN, resolverConceptos, pendientesGtnGsma, tipoCambioValido, nombreColumna, columnasNoConceptoGtn,
 } from './gtnGsmaConfig.js';
@@ -555,6 +557,12 @@ async function exportarGtn(results) {
   await downloadWorkbook(buildGtnGsmaWorkbook(ExcelJS, gtnParaExcel(results)), results.fileName);
 }
 
+/** El PAF en PDF (`7_AAAA_MM_PAF.pdf`), con los mismos números que la hoja del Excel. */
+async function exportarPaf(results) {
+  const JsPDF = await loadJsPDF();
+  buildPafPdf(JsPDF, valoresPaf(gtnParaExcel(results))).save(pafFileName(results.period));
+}
+
 // ── summarize() ──────────────────────────────────────────────────────────────
 
 export function summarizeGtnGsma(results) {
@@ -697,6 +705,8 @@ function renderResumenTab(panel, results) {
     { label: 'Tipo de cambio usado', value: esc(fmt(results.tipoCambio)), sub: `ARS por USD · celda ${EXCHANGE_RATE_CELL}` },
   ]);
 
+  renderPaf(panel, results);
+
   const armado = seccion(panel, 'Cómo se armó cada columna del GTN',
     'Qué códigos de Axton suma cada columna, con qué asignación y si cierra contra el TOTAL GENERAL del Tabulado.');
   renderAsignacionesTable(armado, { conceptos: results.conceptos, mode: 'read', vista: 'columna', checks: results.checks });
@@ -761,6 +771,43 @@ function renderResumenTab(panel, results) {
       detail: lect.noConceptoOk.join(', ') });
   }
   renderChecks(panel, { heading: 'Chequeos de lectura', items });
+}
+
+/**
+ * Las líneas del Payroll Authorisation Form, con la celda del GTN de donde sale
+ * cada una: lo mismo que dicen la hoja "Payroll Authorisation" y el PDF.
+ */
+function renderPaf(panel, results) {
+  const v = valoresPaf(gtnParaExcel(results));
+  const refs = refsPaf(results.empleados.length);
+  const gsma = (r) => `${refs.sheet}!${r}`;
+  const lineas = [
+    { label: 'Net Payments - Pesos', valor: v.netPesos, origen: `Net Pay, fila de totales (${gsma(refs.netPayRef)})` },
+    { label: 'Exchange Rate', valor: v.tipoCambio, origen: `el tipo de cambio que tipeaste (${gsma(refs.fxRef)})` },
+    { label: '(Net Payments - USD)', valor: v.netUsd, origen: 'Net Payments - Pesos / Exchange Rate', fuerte: true },
+    { label: 'Social Security Payments', valor: v.socialSecurity,
+      origen: `aportes y contribuciones de la fila de totales más la detracción (${refs.ssRefs.join(' + ')})` },
+    { label: 'Withholding Tax Payments', valor: v.withholdingTax,
+      origen: `Income Tax y la columna sin título a su derecha (${refs.whtRefs.join(' + ')})` },
+    { label: 'Net (USD)', valor: v.netUsd, origen: 'igual a (Net Payments - USD)', fuerte: true },
+    { label: 'Statutory Payments', valor: v.statutory, origen: 'Social Security + Withholding Tax', fuerte: true },
+  ];
+  const host = seccion(panel, 'Payroll Authorisation Form (PAF)',
+    `Va como hoja "${PAF_SHEET}" dentro del GTN y se baja aparte en PDF (${pafFileName(results.period)}) desde Exportar. `
+    + `Período ${periodoPaf(results.period)}. Funding Date y Due Date quedan en blanco para quien firma.`);
+  host.innerHTML = `
+    <div class="gtn-asig__scroll">
+      <table class="data-table data-table--compact">
+        <thead><tr><th>Línea del PAF</th><th style="text-align:right;">Importe</th><th>De dónde sale</th></tr></thead>
+        <tbody>${lineas.map(l => `
+          <tr>
+            <td>${l.fuerte ? `<strong>${esc(l.label)}</strong>` : esc(l.label)}</td>
+            <td style="text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap;">${l.valor === null || l.valor === undefined ? '—' : esc(fmt(l.valor))}</td>
+            <td class="text-muted" style="font-size:var(--text-sm);">${esc(l.origen)}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>`;
 }
 
 /** El estado de un empleado para los chips: el neto contra ER Net Paid. */
@@ -879,8 +926,11 @@ function exportMenu(exportEl, results) {
   renderExportMenu(exportEl, {
     items: [
       { key: 'gtn', label: '📊 GTN para GSMA (.xlsx)',
-        desc: `${results.fileName} — mismo layout y fórmulas que el de Meta4 + columna Recognition Award.`,
+        desc: `${results.fileName} — mismo layout y fórmulas que el de Meta4 + columna Recognition Award, con la hoja ${PAF_SHEET}.`,
         action: () => exportarGtn(results) },
+      { key: 'paf', label: '📄 PAF para firmar (.pdf)',
+        desc: `${pafFileName(results.period)} — el Payroll Authorisation Form de una página, con los totales del GTN.`,
+        action: () => exportarPaf(results) },
       { key: 'xlsx', label: 'Planilla de control (.xlsx)', desc: 'Una fila por empleado: Gross, deducciones, Net Pay, ER Net Paid y la diferencia.',
         action: () => exportarPlanilla(results) },
       { key: 'csv', label: 'CSV', desc: 'La planilla de control, sin formato.',

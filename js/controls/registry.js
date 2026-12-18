@@ -1556,7 +1556,8 @@ export const CONTROL_REGISTRY = {
       what: 'Reemplaza el GTN que armaba Meta4. Suma los conceptos del Tabulado de Axton en las columnas del GTN '
         + 'según la asignación de GSMA (cada código de Axton va a una columna, o queda fuera a propósito), toma '
         + 'del GTN del mes anterior el Employee Number, el centro de costo, la locación y el sueldo en USD, y '
-        + 'arma el Excel con las mismas fórmulas y el cuadro de autorización. Controla que Net Pay (Gross menos '
+        + 'arma el Excel con las mismas fórmulas, el cuadro de autorización y la hoja del Payroll Authorisation '
+        + 'Form (PAF), que también se baja en PDF para firmar. Controla que Net Pay (Gross menos '
         + 'deducciones) cierre con ER Net Paid en cada empleado. Si aparece un concepto que nunca se asignó, '
         + 'no deja ejecutar hasta que le elijas la columna.',
       how: [
@@ -1564,7 +1565,7 @@ export const CONTROL_REGISTRY = {
         'Cargalo en el Paso 2, junto con el GTN que se mandó el mes anterior (el .xls de Meta4 o el .xlsx que generó la app).',
         'Escribí el tipo de cambio del mes (ARS por USD).',
         'Si la tabla de asignaciones marca algún concepto sin asignar, elegí su columna del GTN (o «Fuera del GTN»).',
-        'Ejecutá, revisá los avisos (empleados nuevos, nombres que no cruzaron, premios con importe) y descargá el GTN desde el resultado.',
+        'Ejecutá, revisá los avisos (empleados nuevos, nombres que no cruzaron, premios con importe) y descargá el GTN y el PAF en PDF desde el resultado.',
       ],
     },
     group:       { id: 'gtn_gsma', label: 'GTN GSMA', mode: 'Generar Reporte', primary: true },

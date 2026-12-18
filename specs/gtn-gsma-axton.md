@@ -151,6 +151,24 @@ Layout de Meta4 (letras de Meta4; en el generado, de la M en adelante +1):
 - Cada fórmula lleva su resultado cacheado (el que va a dar Excel sobre los valores escritos), para quien abra
   el archivo sin recalcular; con `fullCalcOnLoad` Excel lo recalcula igual.
 
+### Payroll Authorisation Form (PAF) — agregado 18/12/2026
+
+Pedido de Gaby (17/12/2026, ADDENDA_PAF_GTN_GSMA.md con su prototipo): el PAF que se armaba a mano cada mes
+sale del mismo GTN, en dos formas (`js/exports/gtnGsmaPaf.js`).
+- **Hoja `Payroll Authorisation`** dentro del GTN, después de `GSMA`: A1:L41, A4 vertical, una página, marco
+  bordó, textos del PAF de Meta4 (encabezado de activpayroll, "GSMA Argentina", firmas). Fórmulas contra la hoja
+  GSMA, que se corren con la nómina como el cuadro:
+  E9 `='GSMA'!B2` (período, `mm/yyyy`) · H13 `='GSMA'!<Net Pay><tot>` · H14 `='GSMA'!BB4` · H15 `=H13/H14` ·
+  H17 `=` SS + HI + Law 19032 + SS 20,4% + HI 6% + Accident + Fixed Accident + Fixed Life de la fila de
+  totales + la detracción · H18 `=` Income Tax + la columna sin título · H21 `=H15` · H23 `=H17+H18`.
+  Con 11 empleados: totales en la fila 20 y detracción en Z23; con 12, fila 21 y Z24.
+- **Quedan afuera** de Social Security Payments: ER Pension y lo que va fuera del GTN (880023, 880001), como en
+  el PAF de Meta4. **Funding Date y Due Date** van vacías: las completa quien firma.
+- **PDF** `7_AAAA_MM_PAF.pdf`, una página A4, mismo dibujo que el PAF de Meta4, armado con jsPDF 2.5.1 (D-125),
+  cargado perezoso desde jsdelivr con hash de integridad (`js/utils/jspdf.js`).
+- Las tres salidas (cuadro AW1:BB10, hoja y PDF) usan la misma cuenta (`lineasPaf()` del layout), así no pueden
+  dar distinto; la pantalla usa `valoresPaf()`, que suma las mismas filas que escribe el libro.
+
 ## 5. Cruce con el GTN anterior (por nombre)
 
 El GTN no tiene legajo de Axton ni CUIL: se cruza por nombre. Todas las palabras del nombre del GTN (sin
@@ -201,12 +219,14 @@ cierran, cuántos no y cuántos quedaron sin comparar.
   Paid, diferencia, tipo de cambio), **"Cómo se armó cada columna del GTN"** con los mismos filtros y dos
   vistas —"Por columna del GTN" agrupada: cada columna es un encabezado (ej. 13th salary) con una fila por
   código que la alimenta y su importe, expandible; y "Por código"— (pedido de Willy en la revisión),
-  avisos, cruce por nombre, chequeos de lectura, planilla por empleado, export.
+  **"Payroll Authorisation Form (PAF)"** con cada línea, su importe y la celda del GTN de donde sale
+  (agregado 18/12/2026), avisos, cruce por nombre, chequeos de lectura, planilla por empleado, export.
 - **Semáforo:** unidad `legajo` (empleado); con diferencia = Net Pay ≠ ER Net Paid. Los avisos no cambian el
   color. Si ningún empleado trae ER Net Paid (no se comparó ningún neto), sale amarillo, no verde (Willy, 2026-11-26; D-107).
 - **Monto de diferencia:** 0,01 fijo, constante con nombre (tolerancia estructural: los dos lados salen del
   mismo archivo). Declarado con `ownTolerance`.
-- **Export:** primero "GTN para GSMA (.xlsx)"; después la planilla de control (.xlsx · CSV · Copiar).
+- **Export:** primero "GTN para GSMA (.xlsx)" (con la hoja del PAF); después "PAF para firmar (.pdf)"; después la
+  planilla de control (.xlsx · CSV · Copiar).
 
 ## 8. Verificación
 
@@ -215,6 +235,11 @@ Anclas (Tabulado Axton 11/2026 + GTN Meta4 10/2026 como mes anterior): 11 emplea
 Contra el GTN de Meta4 11/2026 (Gross 143.597.159,05, Net 96.479.069,19): la diferencia de 27,75 está en
 Variable Pay y es de Axton vs Meta4, no del armado. Comparación celda por celda (fórmulas, layout, vacíos/0)
 contra el GTN de Meta4 11/2026, con la columna Recognition Award como única diferencia de estructura.
+
+PAF (18/12/2026): con los totales de empresa del PAF de prueba de Gaby de 12/2026 (Net Payments, tipo de cambio,
+Social Security y Withholding Tax), el PDF generado tiene el mismo texto e importes que `7_2026_12_PAF_prueba.pdf`
+(USD y Statutory incluidos). Las cifras no se anotan acá: el repo es público. La hoja recalculada en LibreOffice
+sigue una edición del GTN (sueldo y tipo de cambio). Falta probarlo con el Tabulado de Axton real de 12/2026 (§10).
 
 ## 9. Diferencias entre el prototipo y lo construido
 
@@ -229,8 +254,14 @@ contra el GTN de Meta4 11/2026, con la columna Recognition Award como única dif
 | Plantilla `.xlsx` embebida en base64 | Layout escrito como código | Hook de datos sensibles; la plantilla traía el nombre del autor en sus propiedades |
 | Lector de Tabulado y clave de legajo propios | `readTabAxton`, `consolidate.js`, `makeLegajoKey`, `toNum` | Piezas compartidas del repo |
 | No valida la fila "Imp" | La valida el lector (`axton_imp`) | — |
+| PAF: fórmulas que buscan la columna por título | Fórmulas desde la tabla de columnas (`refsPaf()`) | El layout ya sabe la letra de cada columna; buscar por título agrega una forma de fallar |
+| PAF: valores de pantalla sumados aparte | `valoresPaf()` suma las mismas filas que escribe el libro | Pantalla, hoja y PDF no pueden dar distinto |
 
 ## 10. Abierto
+
+- **PAF con el Tabulado real de 12/2026:** Gaby lo prueba cuando esté (el PAF de prueba salió de un tabulado armado
+  desde el GTN de Meta4). Los datos de activpayroll del encabezado (teléfono +44, mail) son los del PAF de Meta4:
+  si cambian, se cambian en `gtnGsmaPaf.js`.
 
 - **Detracción:** el −2.040 fijo ("Detracción art. 23 Ley 27.541") queda fijo por ahora (Gaby, 2026-11-26). No es
   el 880001 (que en 11/2026 suma 77.040,48).
