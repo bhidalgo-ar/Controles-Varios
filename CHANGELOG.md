@@ -7,6 +7,19 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(gtn-gsma): Payroll Authorisation Form (PAF) en el GTN y en PDF — 2026-12-18
+
+Pedido de Gaby a Willy (17/12/2026). El PAF que se armaba a mano todos los meses sale del GTN GSMA:
+- Hoja nueva `Payroll Authorisation` dentro del GTN, con el formato del PAF de Meta4 y fórmulas contra la hoja GSMA
+  (Net Pay de la fila de totales, tipo de cambio de BB4, aportes y contribuciones más la detracción, Income Tax más la
+  columna sin título). Funding Date y Due Date quedan en blanco. Las fórmulas siguen la cantidad de empleados.
+- El mail de contacto de activpayroll del encabezado no está en el código (repo público): se carga en la config de GSMA, en
+  el Paso 2, y el Resumen avisa si falta.
+- Export nuevo "PAF para firmar (.pdf)": `7_AAAA_MM_PAF.pdf`, una página A4, armado con jsPDF (D-125).
+- En el Resumen, la sección "Payroll Authorisation Form (PAF)" con cada línea, su importe y la celda de donde sale.
+- El cuadro AW1:BB10, la hoja y el PDF usan la misma cuenta. Verificado contra el PAF de prueba de 12/2026: mismo texto
+  e importes. Falta la prueba con el Tabulado real de 12/2026. Tests: `tests/gtnGsmaControl.test.js` (16 nuevos).
+
 ### feat(planilla-perfumistas): planilla del Sindicato de Perfumistas para COTY, desde el Tabulado de Axton — 2026-12-15
 
 Pedido de Willy (ticket TKT-05031). Tarjeta nueva de COTY en "Generar Reporte": el analista sube el Tabulado General de

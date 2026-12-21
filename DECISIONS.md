@@ -4768,3 +4768,21 @@ tipo de archivo del Oxbow (el componente de carga no nombra tipos de archivo).
 **Por qué:** con legajos como unidad el denominador sería ~100 y un grupo que no cierra nunca cruzaría el umbral: el
 semáforo mentiría en verde (CLAUDE.md, gotcha de `unitsTotal`). El reporte Oxbow es el primer archivo de la app que no es
 Excel; `extensions` deja que la próxima ficha que no sea Excel se sume sin tocar el componente.
+
+## D-125 — PAF de GSMA en PDF con jsPDF (excepción a "cero dependencias")
+
+**Fecha:** 18/12/2026 · **Decidió:** Willy, al pedir el PAF de GSMA (pedido de Gaby del 17/12/2026); la forma de
+cargarla, Claude.
+
+**Qué:** el Payroll Authorisation Form de GSMA se baja como PDF de una página (`7_AAAA_MM_PAF.pdf`) armado con jsPDF
+2.5.1. `js/utils/jspdf.js` la trae de jsdelivr recién al descargar el PAF, con versión fija y hash de integridad (SRI),
+igual que ExcelJS y pdf.js (D-123). El mismo PAF va como hoja `Payroll Authorisation` dentro del GTN, con fórmulas.
+
+**Descartado:** la impresión del navegador (`@page`), que es lo que se eligió para el reporte de OPmobility al descartar
+jsPDF: deja el nombre del archivo y los márgenes en manos de quien imprime, y el PAF tiene que salir siempre igual y con
+su nombre. También descartado: dibujar el PDF a mano sin librería (no es trabajo de una tarde).
+
+**Por qué:** Willy eligió jsPDF el 18/12/2026 para que el PAF salga con un clic, igual al que se mandaba (el prototipo
+de la analista ya lo usaba y su PDF de prueba es la referencia). Cargarla perezosa evita que la baje quien nunca usa el
+control; el SRI evita que un archivo distinto en el CDN se ejecute.
+

@@ -117,9 +117,18 @@ export function renderGtnGsmaAsignacionesEditor(container, opts = {}) {
       Salario Familiar, Exento, Neto, TOTAL -, LSD, liquidacion) no se listan. La asignación se guarda para GSMA y vale
       los meses siguientes.
     </p>
+    <div style="margin-bottom:var(--sp-3);">
+      <label class="field-label" for="gtn-paf-email">Mail de contacto de activpayroll (encabezado del PAF)</label>
+      <input type="email" id="gtn-paf-email" class="input" style="max-width:24rem;" autocomplete="off"
+        value="${esc(current.pafEmail || '')}" placeholder="el que figura en el PAF que se firma" data-gtn-paf-email>
+    </div>
     <div data-gtn-nuevos></div>
     <div data-gtn-tabla></div>
   `;
+  details.querySelector('[data-gtn-paf-email]').addEventListener('input', (ev) => {
+    current = { ...current, pafEmail: ev.target.value.trim() };
+    onChange(current);
+  });
 
   const resumenEl = details.querySelector('[data-gtn-resumen]');
   const nuevosEl = details.querySelector('[data-gtn-nuevos]');

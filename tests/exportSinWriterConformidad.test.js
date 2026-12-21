@@ -76,10 +76,19 @@ class FakeWorksheet {
   get columns() { return this._columns; }
   addRow(values) { const r = new FakeRow(values, this.rows.length + 1); this.rows.push(r); return r; }
   mergeCells(...a) { this.merges.push(a); }
+  // Lo que usa la hoja del PAF (un formulario por celda, sin addRow).
+  getColumn(k) { this._cols = this._cols || {}; return (this._cols[k] = this._cols[k] || { width: null }); }
+  getRow(r) { while (this.rows.length < r) this.addRow([]); return this.rows[r - 1]; }
+  getCell(a, b) {
+    if (b !== undefined) return this.getRow(a).getCell(b);
+    const [, letras, fila] = /^([A-Z]+)(\d+)$/.exec(a);
+    const col = [...letras].reduce((n, ch) => n * 26 + ch.charCodeAt(0) - 64, 0);
+    return this.getRow(Number(fila)).getCell(col);
+  }
 }
 class FakeWorkbook {
   constructor() { this.worksheets = []; this.calcProperties = {}; this.creator = null; this.created = null; }
-  addWorksheet(name) { const ws = new FakeWorksheet(name); this.worksheets.push(ws); return ws; }
+  addWorksheet(name, opts) { const ws = new FakeWorksheet(name); ws.opts = opts; this.worksheets.push(ws); return ws; }
 }
 globalThis.window = { ExcelJS: { Workbook: FakeWorkbook } };
 
@@ -162,8 +171,9 @@ const CASOS = [
     exportId: 'gtn_gsma',
     label: 'GTN GSMA',
     build: () => buildGtnGsmaWorkbook(globalThis.window.ExcelJS, gtnInput),
-    hojasSinContrato: [],
-    hojasDelContrato: wb => wb.worksheets,
+    // La hoja del PAF es un formulario para firmar, no una tabla: no la modela el contrato.
+    hojasSinContrato: ['Payroll Authorisation'],
+    hojasDelContrato: wb => wb.worksheets.filter(ws => ws.name !== 'Payroll Authorisation'),
     // Filas 1 a 3: título, período y rótulos de bloque — el motivo de la excepción.
     filaEncabezado: 4,
     // Lo único que se escribe a la derecha de la tabla es el cuadro de
