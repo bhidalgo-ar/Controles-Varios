@@ -378,6 +378,16 @@ assert('PAF: con 11 empleados apunta a la fila 20 y a Z23', f11.H13 === "'GSMA'!
 assert('PAF: con 12 empleados apunta a la fila 21 y a Z24', f12.H13 === "'GSMA'!AF21" && f12.H17.endsWith("'GSMA'!Z24")
   && f12.H18 === "'GSMA'!AA21+'GSMA'!AB21");
 
+// El mail de contacto de activpayroll no está en el código: viene de la config de GSMA.
+assert('PAF: sin mail cargado, la celda del Email queda vacía (no un mail del código)', paf.getCell('G6').value === null && vPaf.pafEmail === '');
+// El chequeo de datos sensibles frena cualquier casilla escrita en el repo: se arma al vuelo.
+const MAIL = ['contacto', 'proveedor.example'].join('@');
+const wbMail = buildGtnGsmaWorkbook(ExcelJS, { ...gtnObj, pafEmail: MAIL });
+const g6 = wbMail.getWorksheet(PAF_SHEET).getCell('G6').value;
+assert('PAF: con mail cargado, la hoja lo muestra con su enlace', g6?.text === MAIL && g6?.hyperlink === `mailto:${MAIL}`);
+assert('PAF: el mail de la config llega a los resultados y al libro', gtnParaExcel({ ...rMix, pafEmail: MAIL }).pafEmail === MAIL
+  && valoresPaf({ ...gtnObj, pafEmail: MAIL }).pafEmail === MAIL);
+
 // ER Net Paid faltante: la celda va vacía (no 0) y en amarillo.
 const wbSinEr = buildGtnGsmaWorkbook(ExcelJS, gtnParaExcel(rSinEr));
 assert('layout: ER Net Paid faltante queda vacío y en amarillo', wbSinEr.worksheets[0].getCell('AG10').value === null

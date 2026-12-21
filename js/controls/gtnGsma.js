@@ -501,6 +501,7 @@ export function runGtnGsma(primaryRows, _tabRows, mapping = {}) {
     periodoGtnPrevio: prevMeta.periodo || null,
     origenGtnPrevio: prevMeta.origen || null,
     tipoCambio,
+    pafEmail: String(config?.pafEmail || '').trim(),
     fileName: gtnFileName(period),
     tabFileName: mapping.tabAxtonFileName || null,
     gtnPrevFileName: mapping.gtnPrevFileName || null,
@@ -540,6 +541,7 @@ export function gtnParaExcel(results) {
   return {
     period: results.period,
     tipoCambio: results.tipoCambio,
+    pafEmail: results.pafEmail || '',
     filas: results.empleados.map(e => ({
       employeeNumber: e.employeeNumber,
       nombre: e.nombre,
@@ -794,7 +796,8 @@ function renderPaf(panel, results) {
   ];
   const host = seccion(panel, 'Payroll Authorisation Form (PAF)',
     `Va como hoja "${PAF_SHEET}" dentro del GTN y se baja aparte en PDF (${pafFileName(results.period)}) desde Exportar. `
-    + `Período ${periodoPaf(results.period)}. Funding Date y Due Date quedan en blanco para quien firma.`);
+    + `Período ${periodoPaf(results.period)}. Funding Date y Due Date quedan en blanco para quien firma.`
+    + (results.pafEmail ? '' : ' Falta el mail de contacto de activpayroll: cargalo en el Paso 2 (Asignación de conceptos) y el encabezado del PAF lo muestra.'));
   host.innerHTML = `
     <div class="gtn-asig__scroll">
       <table class="data-table data-table--compact">

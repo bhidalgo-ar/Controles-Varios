@@ -94,9 +94,10 @@ function semillas() {
  * La config de un cliente que todavía no eligió nada: las semillas. Devuelve
  * una copia nueva cada vez — el editor la muta en el lugar.
  *
- * Forma: `{ asignaciones: { <codigo>: { columna, origen: 'semilla'|'analista', fecha?, nota? } } }`
+ * Forma: `{ asignaciones: { <codigo>: { columna, origen: 'semilla'|'analista', fecha?, nota? } }, pafEmail }`
+ * `pafEmail`: el mail de contacto de activpayroll del encabezado del PAF; lo carga el analista (no está en el código).
  */
-export const DEFAULT_GTN_GSMA_CONFIG = () => ({ asignaciones: semillas() });
+export const DEFAULT_GTN_GSMA_CONFIG = () => ({ asignaciones: semillas(), pafEmail: '' });
 
 /** ¿La columna guardada es una que el GTN todavía tiene? */
 function columnaValida(columna) {

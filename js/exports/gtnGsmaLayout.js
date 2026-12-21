@@ -390,7 +390,7 @@ export function valoresPaf(gtn) {
     const escrito = escritoDeFila(f);
     return { ...escrito, ...resultadosDeFila(escrito) };
   });
-  return { period: gtn.period, ...lineasPaf(sumarColumnas(filaResultados), gtn.tipoCambio) };
+  return { period: gtn.period, pafEmail: gtn.pafEmail || '', ...lineasPaf(sumarColumnas(filaResultados), gtn.tipoCambio) };
 }
 
 // ── El libro ─────────────────────────────────────────────────────────────────
@@ -580,7 +580,7 @@ export function buildGtnGsmaWorkbook(ExcelJS, gtn) {
   // ── Hoja "Payroll Authorisation" (PAF) ─────────────────────────────────────
   // Fórmulas contra esta hoja: la fila de totales, la detracción y el tipo de
   // cambio de BB4. Los resultados cacheados son los mismos del cuadro.
-  escribirHojaPaf(wb, refsPaf(n), { period: gtn.period, ...lineasPaf(tot, gtn.tipoCambio) });
+  escribirHojaPaf(wb, refsPaf(n), { period: gtn.period, pafEmail: gtn.pafEmail || '', ...lineasPaf(tot, gtn.tipoCambio) });
   return wb;
 }
 

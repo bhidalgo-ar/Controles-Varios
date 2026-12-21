@@ -67,7 +67,7 @@ export function formulasPaf(refs) {
  * página, marco bordó.
  * @param {object} wb — Workbook de ExcelJS
  * @param {object} refs — ver `formulasPaf()`
- * @param {{period: string, netPesos: number, tipoCambio: number|null, netUsd: number,
+ * @param {{period: string, pafEmail?: string, netPesos: number, tipoCambio: number|null, netUsd: number,
  *          socialSecurity: number, withholdingTax: number, statutory: number}} v
  */
 export function escribirHojaPaf(wb, refs, v) {
@@ -130,8 +130,10 @@ export function escribirHojaPaf(wb, refs, v) {
       put(`F${4 + i}`, rotulo, { bold: true });
       if (valor) put(`G${4 + i}`, valor);
     });
-  put('G6', { text: 'activblack@activpayroll.com', hyperlink: 'mailto:activblack@activpayroll.com' },
-    { underline: true, color: { argb: 'FF0000FF' } });
+  // El mail de contacto de activpayroll no vive en el código (repo público): es configuración de GSMA.
+  if (v.pafEmail) {
+    put('G6', { text: v.pafEmail, hyperlink: `mailto:${v.pafEmail}` }, { underline: true, color: { argb: 'FF0000FF' } });
+  }
   put('C9', 'GSMA Argentina ', { size: 12, bold: true, italic: true, underline: true });
   put('E9', fx('E9'), { size: 11, bold: true, underline: true }, { numFmt: 'mm/yyyy', alignment: { horizontal: 'left' } });
   put('H11', 'Currency (Pesos)', { size: 8, bold: true }, { alignment: { horizontal: 'center' } });
@@ -197,8 +199,10 @@ export function buildPafPdf(JsPDF, v) {
   ['Hidalgo', 'Tucuman 829', 'Buenos Aires', 'Argentina'].forEach((s, i) => t(127, 244 + i * 21.7, s, 10, 'bold'));
   ['Tel No:', 'Fax No:', 'Email:', 'Visit:'].forEach((s, i) => t(359, 244 + i * 21.7, s, 10, 'bold'));
   t(427, 244, '+44 131 240 3400', 10); t(427, 265.7, 'n/a', 10);
-  doc.setTextColor(0, 0, 255); subrayado(427, 287.4, 'activblack@activpayroll.com', 10);
-  doc.link(P(427), P(280), 45, 4, { url: 'mailto:activblack@activpayroll.com' });
+  if (v.pafEmail) {
+    doc.setTextColor(0, 0, 255); subrayado(427, 287.4, v.pafEmail, 10);
+    doc.link(P(427), P(280), doc.getTextWidth(v.pafEmail), 4, { url: `mailto:${v.pafEmail}` });
+  }
   doc.setTextColor(0, 0, 0); t(427, 309, 'www.activpayroll.com', 10);
   subrayado(128, 351, 'GSMA Argentina ', 12, 'bolditalic');
   if (per) subrayado(296, 351, per, 10.5, 'bold');

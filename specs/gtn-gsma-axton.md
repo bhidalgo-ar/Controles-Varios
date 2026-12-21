@@ -260,8 +260,8 @@ sigue una edición del GTN (sueldo y tipo de cambio). Falta probarlo con el Tabu
 ## 10. Abierto
 
 - **PAF con el Tabulado real de 12/2026:** Gaby lo prueba cuando esté (el PAF de prueba salió de un tabulado armado
-  desde el GTN de Meta4). Los datos de activpayroll del encabezado (teléfono +44, mail) son los del PAF de Meta4:
-  si cambian, se cambian en `gtnGsmaPaf.js`.
+  desde el GTN de Meta4). El teléfono +44 del encabezado es el del PAF de Meta4 y está en `gtnGsmaPaf.js`; el **mail**
+  de activpayroll no está en el código: es `pafEmail` de la config de GSMA (campo en el Paso 2) y, si falta, el Resumen lo avisa.
 
 - **Detracción:** el −2.040 fijo ("Detracción art. 23 Ley 27.541") queda fijo por ahora (Gaby, 2026-11-26). No es
   el 880001 (que en 11/2026 suma 77.040,48).
