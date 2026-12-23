@@ -106,7 +106,11 @@ function buildConta(rows) {
     { fileName: 'CONTA 05-2026.xlsx', parsedRows: conDescarte2.parsedRows, parseMetadata: conDescarte2.parseMetadata },
   ]);
   assert('descartadasSinCC combinado (1 + 1 = 2)', merged.parseMetadata.descartadasSinCC === 2);
-  assert('sólo las filas con CC llegan a parsedRows (1 + 0 = 1)', merged.parsedRows.length === 1);
+  assert('una sola fila con CC (1 + 0 = 1), y es la que se cuenta',
+    merged.parsedRows.filter(r => !r.sin_cc).length === 1 && merged.parseMetadata.totalRows === 1);
+  const sinCC = merged.parsedRows.filter(r => r.sin_cc);
+  assert('las filas sin CC llegan sumadas por cuenta y concepto, sin legajo ni nombre (500 y 700)',
+    sinCC.map(r => r.debe).join() === '500,700' && sinCC.every(r => r.filas === 1 && !('id_empleado' in r) && !('apellido_1' in r)));
 }
 
 // ── Resultado ─────────────────────────────────────────────────────────────────

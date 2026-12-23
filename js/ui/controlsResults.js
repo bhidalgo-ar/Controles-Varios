@@ -1464,7 +1464,8 @@ function verdict3aSubline(ctx) {
   // lo explica el titular del propio control.
   if (nDiff === 0 && overallTier === 'warn') {
     return `${esc(controlSummaries[0]?.summary?.headline || '')} `
-      + 'Quedó sin comparar: por eso no sale en verde.';
+      + (controlSummaries[0]?.summary?.warnText
+        ? 'Por eso no sale en verde.' : 'Quedó sin comparar: por eso no sale en verde.');
   }
 
   const veces = thresholdPct > 0 ? Math.round(pct / thresholdPct) : null;
@@ -1837,8 +1838,9 @@ function buildCtrlCardHtml(item, index, prevTierByControlId, reduceMotion, opts 
     const bits = [];
     bits.push(nDiff > 0
       ? `<strong>${esc(`${fmtInt(nDiff)} de ${fmtUnitCount(total, summary.unit)}`)}</strong>`
-      : tier === 'warn'
-        // Amarillo sin diferencias = no se pudo comparar ninguna (D-107).
+      : tier === 'warn' && !summary.warnText
+        // Amarillo sin diferencias = no se pudo comparar ninguna (D-107), salvo
+        // que el control diga que lo amarillo es otra cosa (`warnText`, D-129).
         ? esc(`${fmtUnitCount(total, summary.unit)}, ninguna se pudo comparar`)
         : esc(`${fmtUnitCount(total, summary.unit)} ${fmtParticipio('evaluad', total, summary.unit)}, sin diferencias`));
     if (summary.diffTotalAmount > 0) bits.push(formatAmount(summary.diffTotalAmount));

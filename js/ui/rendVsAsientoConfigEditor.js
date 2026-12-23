@@ -318,6 +318,28 @@ export function renderRendVsAsientoConfigEditor(container, opts = {}) {
       </div>
       <div class="rva-redirects">
         <div class="field__head">
+          <span class="field__label">FAL (se compara por total)</span>
+          <span class="field__code">CUENTA_CONTAB + ID_CONCEPTO</span>
+        </div>
+        <div class="rva-grid">
+          <div class="field">
+            <div class="field__help field__help--muted">Cuenta contable</div>
+            <input type="text" class="form-input rva-input" data-rva-fal="cuentas"
+              value="${esc((current.fal?.cuentas || []).join(', '))}" placeholder="ej: 1230013" aria-label="Cuenta contable del FAL">
+          </div>
+          <div class="field">
+            <div class="field__help field__help--muted">Concepto</div>
+            <input type="text" class="form-input rva-input" data-rva-fal="conceptos"
+              value="${esc((current.fal?.conceptos || []).join(', '))}" placeholder="ej: 6097" aria-label="Concepto del FAL">
+          </div>
+        </div>
+        <div class="field__help field__help--muted">
+          El asiento carga el FAL sin centro de costo, así que el total de la columna FAL del Rendimiento se compara
+          contra las filas de la Contabilidad que tienen esta cuenta y este concepto.
+        </div>
+      </div>
+      <div class="rva-redirects">
+        <div class="field__head">
           <span class="field__label">Centro de costo de la Contabilidad → del Rendimiento</span>
           <span class="field__code">CC_NOMBRE</span>
         </div>
@@ -381,6 +403,13 @@ export function renderRendVsAsientoConfigEditor(container, opts = {}) {
       input.addEventListener('change', () => {
         guardarCodes(input.dataset.rvaCodes, input.value);
         renderInner();
+      });
+    });
+
+    panel.querySelectorAll('[data-rva-fal]').forEach(input => {
+      input.addEventListener('change', () => {
+        current.fal = { ...(current.fal || {}), [input.dataset.rvaFal]: parseList(input.value) };
+        onChange(current);
       });
     });
 

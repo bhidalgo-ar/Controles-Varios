@@ -22,11 +22,13 @@
 
 ## Lo primero, en orden de riesgo
 
-**FAL en Rendimiento (23/12).** Correr Rendimiento vs Tabulado y Rendimiento x EE de Marval con un mes que liquide 6097:
-la columna FAL del reporte se toma sola, y por centro de costo y por empleado tiene que cerrar.
+**Rendimiento de Marval, 12-2026 (23/12).** El cálculo ya se corrió con los archivos reales; falta verlo en pantalla.
 
-**Retiros por centro de costo (23/12).** En Rendimiento vs Tabulado cargar el Tabulado de la 01 y, en el casillero de la
-otra empresa, el de la 03: RETIROS y COSTO TOTAL tienen que cerrar contra el reporte.
+- Rendimiento vs Tabulado y Rendimiento x EE, con el Tabulado de la 01 y el de la 03 en el casillero de la otra empresa y
+  los rendimientos corregidos: todo sin diferencias. **Antes de correr, apretá "↺ Restaurar defaults"** en la agrupación de
+  conceptos: si tu navegador ya guardó la anterior, Precio y Cargas no cierran.
+- Rendimiento vs Asiento con la Contabilidad completa: el Resumen trae "Dif. FAL" y tiene que dar 0,00. Si dice que no se
+  comparó, revisá la cuenta y el concepto del FAL en el Paso 2.
 
 Si sólo tenés tiempo para tres cosas, son estas, y en este orden:
 

@@ -286,7 +286,7 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
       fileType,
       fileName: entries.length === 1
         ? entries[0].fileName
-        : `${entries.length} archivos · ${merged.parsedRows.length} filas`,
+        : `${entries.length} archivos · ${merged.parseMetadata.totalRows} filas`,
       entries,
       rejected,
       siglaMismatch: sinSigla.length > 0,

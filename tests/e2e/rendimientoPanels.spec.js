@@ -56,14 +56,14 @@ test('el ✕ saca el concepto del grupo', async ({ page }) => {
 
 test('"+ N más…" pliega sin tocar la agrupación: los conceptos escondidos siguen adentro', async ({ page }) => {
   const precio = page.locator('#grouping .bucket', { hasText: 'Precio' }).first();
-  // 18 conceptos, 10 visibles → el resto queda plegado.
-  await expect(precio.locator('.concept-chip--more')).toHaveText('+ 8 más…');
+  // 20 conceptos, 10 visibles → el resto queda plegado.
+  await expect(precio.locator('.concept-chip--more')).toHaveText('+ 10 más…');
 
   const cambiosAntes = await page.evaluate(() => window.__cambios);
   await precio.locator('.concept-chip--more').click();
 
-  // Se ven los 18, y la agrupación no cambió: plegar es sólo visual.
-  await expect(precio.locator('.concept-chip__sign')).toHaveCount(18);
+  // Se ven los 20, y la agrupación no cambió: plegar es sólo visual.
+  await expect(precio.locator('.concept-chip__sign')).toHaveCount(20);
   expect(await page.evaluate(() => window.__cambios)).toBe(cambiosAntes);
   expect(errores).toEqual([]);
 });
@@ -82,10 +82,10 @@ test('ocultar los que no están deja sólo los conceptos que el Tabulado trae', 
   const precio = page.locator('#grouping .bucket', { hasText: 'Precio' }).first();
   await page.locator('#js-rtv-hide-notfound').check();
 
-  // De los 18 de Precio, este Tabulado trae 1003, 1004 y 1017.
+  // De los 20 de Precio, este Tabulado trae 1003, 1004 y 1017.
   await expect(precio.locator('.concept-chip__sign')).toHaveCount(3);
   // Esconderlos no los saca del grupo.
-  expect(await page.evaluate(() => window.__cuantos('precio'))).toBe(18);
+  expect(await page.evaluate(() => window.__cuantos('precio'))).toBe(20);
   expect(errores).toEqual([]);
 });
 
@@ -193,4 +193,15 @@ test('"＋ Agregar clasificación…" suma un código a la clasificación elegid
     .toEqual(['5208005', '5208099']);
   await expect(page.locator('#rva [data-rva-codes="cargas"]')).toHaveValue('5208005, 5208099');
   expect(errores).toEqual([]);
+});
+
+test('el FAL trae su cuenta y su concepto, y lo que se escribe viaja en la config', async ({ page }) => {
+  await page.goto('/tests/e2e/fixtures/rendimientoPanels.html');
+  const cuenta = page.locator('#rva [data-rva-fal="cuentas"]');
+  await expect(cuenta).toHaveValue('1230013');
+  await expect(page.locator('#rva [data-rva-fal="conceptos"]')).toHaveValue('6097');
+  await cuenta.fill('1230099');
+  await cuenta.blur();
+  await expect.poll(() => page.evaluate(() => window.__rva?.fal))
+    .toEqual({ cuentas: ['1230099'], conceptos: ['6097'] });
 });
