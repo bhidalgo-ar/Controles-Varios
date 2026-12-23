@@ -4798,3 +4798,15 @@ ningún centro de costo; con FAL en el Tabulado y sin columna en el reporte, se 
 
 **Sin verificar con archivos reales:** el encabezado "FAL" sale de una captura que mandó Willy, y que el Costo Total del
 reporte por empleado también lo incluya es una inferencia.
+
+## D-127 — Rendimiento vs Tabulado compara RETIROS y suma el Tabulado de la otra empresa
+
+**Fecha:** 23/12/2026 · **Decidió:** Willy; la forma de avisar cuando falta el archivo, Claude.
+
+**Qué:** RETIROS (9200 + 9205) pasa a ser una categoría de Rendimiento vs Tabulado y entra en el Costo Total, con el mismo
+casillero `tab2` que Rendimiento x EE (reemplaza lo que D-102 decía de este control). La agrupación editable sigue sin
+RETIROS. Si el reporte trae retiros en un centro de costo, el Tabulado cargado no tiene ninguno y no entró el de la otra
+empresa, RETIROS y COSTO TOTAL salen «sin comparar» y no como diferencia: falta un archivo (D-036).
+
+**Sin verificar con archivos reales:** que el código de centro de costo del Tabulado de la 03 sea el mismo que el del
+reporte.

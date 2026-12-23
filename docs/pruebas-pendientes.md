@@ -23,8 +23,10 @@
 ## Lo primero, en orden de riesgo
 
 **FAL en Rendimiento (23/12).** Correr Rendimiento vs Tabulado y Rendimiento x EE de Marval con un mes que liquide 6097:
-la columna FAL del reporte se toma sola, y por centro de costo y por empleado tiene que cerrar. Pendiente del equipo:
-si el control por centro de costo también tiene que comparar RETIROS (hoy no lo hace).
+la columna FAL del reporte se toma sola, y por centro de costo y por empleado tiene que cerrar.
+
+**Retiros por centro de costo (23/12).** En Rendimiento vs Tabulado cargar el Tabulado de la 01 y, en el casillero de la
+otra empresa, el de la 03: RETIROS y COSTO TOTAL tienen que cerrar contra el reporte.
 
 Si sólo tenés tiempo para tres cosas, son estas, y en este orden:
 

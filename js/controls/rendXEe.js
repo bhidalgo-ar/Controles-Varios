@@ -14,7 +14,7 @@
 // en Tabulado", y el control lo avisa para que "sin diferencias" no se lea como
 // "revisé a todos" (D-036).
 
-import { completarAgrupacion, leyendaDeConceptos } from './rendVsTabu.js';
+import { COLS, agrupacionDeCorrida, leyendaDeConceptos } from './rendVsTabu.js';
 import { diffStats } from './semaforo.js';
 import { isDiff, currentTolerance } from './tolerance.js';
 import { renderExportMenu } from '../ui/exportMenu.js';
@@ -38,25 +38,7 @@ import {
 // quien alimenta al writer. Los de PANTALLA no están más acá: el tinte de cada
 // banda lo pone la pieza compartida, que es lo que hace que la misma categoría
 // salga del mismo color en los tres controles de Rendimiento.
-const CATS = [
-  { key: 'precio',   label: 'PRECIO' },
-  { key: 'estimulo', label: 'ASIG. ESTÍMULO' },
-  { key: 'retiros',  label: 'RETIROS' },
-  { key: 'cargas',   label: 'CARGAS SS' },
-  { key: 'provMes',  label: 'PROV. MES' },
-  { key: 'provCcss', label: 'PROV. CCSS MES' },
-  { key: 'fal',      label: 'FAL' },
-];
-
-// RETIROS: lo que cobra la gente de la empresa 03 de Marval, que no tiene sueldo
-// ni cargas. Es una columna propia del Reporte de Rendimiento (entre ASIG.
-// ESTÍMULO y CARGAS SOCIALES) y entra en el Costo Total por empleado: con el
-// Tabulado de la 03 de 10-2026, 9200-APOYO_FINAN + 9205-RETIRO reproduce al
-// centavo el Costo Total del reporte en los 73 legajos. No está en la
-// agrupación compartida porque Rend vs Tabulado compara su COSTO TOTAL sin
-// retiros (y su editor sólo ofrece los conceptos del Tabulado principal).
-// Hoy es una lista fija: el editor de agrupación no la muestra (deuda, D-102).
-const RETIROS_CODES = [{ code: '9200', sign: 1 }, { code: '9205', sign: 1 }];
+const CATS = COLS.filter(c => c.key !== 'total').map(({ key, label }) => ({ key, label }));
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
@@ -139,15 +121,8 @@ export function runRendXEe(ctRows, tabRows, mapping) {
   // lado, el control informa faltantes que no faltan.
   const normId = makeLegajoKey(mapping.legajoKeyMode);
 
-  // Misma agrupación de conceptos que Rend vs Tabulado (personalizada o default)
-  const grouping = completarAgrupacion(mapping.conceptGrouping);
-  // Un código que el analista ya puso en otra columna de la agrupación no se
-  // vuelve a sumar en RETIROS: contado dos veces, el legajo daría el doble.
-  const yaAgrupados = new Set(Object.values(grouping).flat().map(e => e.code));
-  const conceptConfig = {
-    ...grouping,
-    retiros: RETIROS_CODES.filter(e => !yaAgrupados.has(e.code)),
-  };
+  // Misma agrupación de conceptos que Rend vs Tabulado, RETIROS incluido
+  const conceptConfig = agrupacionDeCorrida(mapping.conceptGrouping);
 
   // Los Tabulados que entraron: el principal del wizard y, si se cargó, el de la
   // otra empresa. No importa cuál empresa va en cuál casillero. Cada archivo

@@ -973,7 +973,7 @@ FILE_TYPES.tab_empresa3_file = {
   aliasOf: 'tab_control',
 };
 
-// Tabulado de la otra empresa del cliente para Rendimiento x EE (Marval liquida
+// Tabulado de la otra empresa del cliente para los dos Rendimientos (Marval liquida
 // por dos empresas y el Reporte de Costo Total trae a las dos juntas). Es el
 // MISMO archivo que el Tabulado, de la otra empresa: comparte la ficha como
 // `tab_empresa2_file`, y no reusa ése por dos motivos. La zona de drop se rotula

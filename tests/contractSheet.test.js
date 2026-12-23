@@ -338,10 +338,10 @@ assert('NR Reporte: la columna spacer (A) sigue sin ningún estilo con el contra
     ws.rows.length === 6);
   assert('Rend vs Tabulado: A1:A2 (CC) y B1:B2 (Centro de Costo)',
     hasMerge(ws, 1, 1, 2, 1) && hasMerge(ws, 1, 2, 2, 2));
-  assert('Rend vs Tabulado: C1:E1 (PRECIO), F1:H1 (ASIG. ESTÍMULO), R1:T1 (FAL), U1:W1 (COSTO TOTAL)',
-    hasMerge(ws, 1, 3, 1, 5) && hasMerge(ws, 1, 6, 1, 8) && hasMerge(ws, 1, 18, 1, 20) && hasMerge(ws, 1, 21, 1, 23));
-  assert('Rend vs Tabulado: exactamente 9 merges (2 sueltas + 7 categorías)',
-    ws.merges.length === 9);
+  assert('Rend vs Tabulado: C1:E1 (PRECIO), F1:H1 (ASIG. ESTÍMULO), I1:K1 (RETIROS), U1:W1 (FAL), X1:Z1 (COSTO TOTAL)',
+    hasMerge(ws, 1, 3, 1, 5) && hasMerge(ws, 1, 6, 1, 8) && hasMerge(ws, 1, 9, 1, 11) && hasMerge(ws, 1, 21, 1, 23) && hasMerge(ws, 1, 24, 1, 26));
+  assert('Rend vs Tabulado: exactamente 10 merges (2 sueltas + 8 categorías)',
+    ws.merges.length === 10);
   assert('Rend vs Tabulado: CC/Centro de Costo llevan el gris propio de Rendimiento (FFE0E0E0), no el genérico',
     ws.rows[0].cells[0].fill.fgColor.argb === 'FFE0E0E0' && ws.rows[0].cells[1].fill.fgColor.argb === 'FFE0E0E0');
   assert('Rend vs Tabulado: PRECIO se pinta con su color (fila 1 y 2)',

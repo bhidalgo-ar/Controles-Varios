@@ -1186,7 +1186,7 @@ export const DEFAULT_SIN_ARCHIVO = {
   cuentas_redefinicion_file:
     'Sin él sale la Contabilidad Desglosada, pero NO el Asiento Contable: el código de cada cuenta sale de acá.',
   tab_otra_empresa_file:
-    'El control corre igual, pero los legajos de la otra empresa salen sin comparar (sin datos en el Tabulado).',
+    'El control corre igual, pero lo de la otra empresa sale sin comparar.',
 };
 
 /**

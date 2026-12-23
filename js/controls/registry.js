@@ -623,20 +623,25 @@ export const CONTROL_REGISTRY = {
     ...MARVAL_ONLY,
     appliesWhen: () => true,
     description: 'Cruza el Reporte de Rendimiento contra el Tabulado agrupado por centro de costo. '
-      + 'Compara PRECIO, ASIG. ESTÍMULO, CARGAS SS, PROV. MES, PROV. CCSS MES, FAL y COSTO TOTAL.',
+      + 'Compara PRECIO, ASIG. ESTÍMULO, RETIROS, CARGAS SS, PROV. MES, PROV. CCSS MES, FAL y COSTO TOTAL.',
     help: {
       what: 'Toma el Reporte de Rendimiento (resumen de costos por CC de M4) y lo contrasta '
         + 'contra el Tabulado agrupado por centro de costo. Muestra diferencia por columna y por CC. '
-        + 'FAL sale del concepto 6097. RETIROS no se compara.',
+        + 'FAL sale del concepto 6097 y RETIROS de 9200 + 9205.',
       how: [
         'Bajá el Reporte de Rendimiento de M4.',
         'Cargalo en el Paso 2 cuando te lo pida.',
+        '(Opcional) Cargá el Tabulado de la otra empresa en su casillero: el reporte trae a las dos '
+          + 'juntas, y sin ese Tabulado sus RETIROS salen sin comparar.',
         'Ejecutá. Las diferencias se muestran en rojo.',
       ],
     },
     tabRequired: true,
     additionalFiles: [
       { key: 'rend', label: 'Reporte de Rendimiento', fileType: 'rend_file' },
+      // `shared`: con Rend x EE en la misma corrida se sube una sola vez.
+      { key: 'tab2', label: 'Tabulado — la otra empresa (01 o 03, opcional)',
+        fileType: 'tab_otra_empresa_file', optional: true, shared: true },
     ],
     // Agrupación de conceptos de Rendimiento. La comparten Rend vs Tabulado y
     // Rend x EE, que son quienes la editan y la guardan; Rend vs Asiento la lee.
@@ -821,7 +826,7 @@ export const CONTROL_REGISTRY = {
       // 2026-10-13). Opcional: sin él el control corre y avisa que los legajos
       // de la otra empresa quedan sin comparar (D-036).
       { key: 'tab2', label: 'Tabulado — la otra empresa (01 o 03, opcional)',
-        fileType: 'tab_otra_empresa_file', optional: true },
+        fileType: 'tab_otra_empresa_file', optional: true, shared: true },
     ],
     // Agrupación de conceptos de Rendimiento. La comparten Rend vs Tabulado y
     // Rend x EE, que son quienes la editan y la guardan; Rend vs Asiento la lee.
