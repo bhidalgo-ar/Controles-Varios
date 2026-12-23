@@ -194,7 +194,7 @@ async function resolveInitialMapping(clientCode, fileType, headers, autoDetect) 
 
   // Un campo `detectIfMissing` que el perfil guardado no tiene se completa con
   // la auto-detección: el perfil es anterior a la columna.
-  const nuevos = (FILE_TYPES[fileType]?.fields || []).filter(f => f.detectIfMissing);
+  const nuevos = fieldsFor(fileType).filter(f => f.detectIfMissing);
   if (savedMapping && !autoDetected && autoDetect && nuevos.some(f => !savedMapping[f.key])) {
     const detected = autoDetect(headers) || {};
     for (const f of nuevos) {
