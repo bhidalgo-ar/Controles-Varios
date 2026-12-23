@@ -1560,6 +1560,7 @@ function renderRendVsAsientoPlanilla(container, results) {
     beforeTable: (host) => {
       renderPanelDeCuentas(host, { meta, accountNames: meta?.accountNames || {}, conceptNames: meta?.conceptNames || {} });
       renderBadges(host, summary);
+      renderFalEnPlanilla(host, results.fal);
     },
     afterTable: (host) => renderCcsSoloEnConta(host, { ccsSoloEnConta, drillable }),
     onExport: (exportEl) => renderExportMenu(exportEl, {
@@ -1609,6 +1610,27 @@ function renderBadges(host, summary) {
   const el = document.createElement('div');
   el.style.cssText = 'display:flex;gap:var(--sp-2);padding:0 var(--sp-3) var(--sp-2);font-size:var(--text-sm);';
   el.innerHTML = badges.join('');
+  host.appendChild(el);
+}
+
+/**
+ * El FAL arriba de la tabla: no tiene fila propia porque se compara por total
+ * (D-129), y la app reabre la última solapa usada, así que quien trabaja en la
+ * Planilla no ve el recuadro del Resumen.
+ */
+function renderFalEnPlanilla(host, fal) {
+  if (!fal) return;
+  const estado = fal.aviso ? ['warning', 'sin comparar']
+    : hasDiff(fal.dif) ? ['danger', `Dif. FAL ${fmtSigned(fal.dif)}`]
+    : ['success', `Dif. FAL ${fmt(fal.dif)}`];
+  const el = document.createElement('div');
+  el.dataset.rvaFalPlanilla = '';
+  el.style.cssText = 'display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2);padding:0 var(--sp-3) var(--sp-2);font-size:var(--text-sm);';
+  el.innerHTML = `
+    <strong>FAL (por total)</strong>
+    <span>Rend ${esc(fmt(fal.rend))} · CONTA ${esc(fmt(fal.conta))}</span>
+    <span class="badge badge--${estado[0]}">${esc(estado[1])}</span>
+    ${fal.aviso ? `<span>${esc(fal.aviso)}</span>` : ''}`;
   host.appendChild(el);
 }
 

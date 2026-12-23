@@ -7,6 +7,12 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(rend-vs-asiento): el FAL se ve también en la Planilla — 2026-12-23
+
+La diferencia del FAL estaba sólo en la solapa Resumen, y la app reabre la última solapa usada: quien trabaja en la
+Planilla no la veía en pantalla y la encontraba recién en el Excel. Ahora sale también arriba de la tabla de la Planilla,
+con los dos totales. El cruce se corrió en la app con la Contabilidad real de 12-2026 y dio 0,00.
+
 ### feat(rend-vs-asiento): el FAL se compara por total, y se corrige la agrupación por defecto de Rendimiento — 2026-12-23
 
 Pregunta de la analista de Marval: Rendimiento vs Asiento daba sin diferencias y no miraba la columna FAL.
@@ -17,7 +23,7 @@ Pregunta de la analista de Marval: Rendimiento vs Asiento daba sin diferencias y
 - **Agrupación por defecto** (D-128), en Rendimiento vs Tabulado y Rendimiento x EE: 6110 y 6130 pasan a sumar en Cargas,
   6165 y 6166 restan, y 4089 y 4899 entran en Precio. Una agrupación ya guardada no cambia: hay que apretar "Restaurar
   defaults" en el Paso 2.
-- Verificado con los archivos reales de 12-2026. Falta correr el cruce del FAL en pantalla con la Contabilidad de ese mes.
+- Verificado con los archivos reales de 12-2026.
 
 ### feat(rend-vs-tabu): RETIROS por centro de costo, con el Tabulado de la otra empresa — 2026-12-23
 
