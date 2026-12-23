@@ -417,6 +417,7 @@ const rendXEeControlar = {
     cargas:    REND_CAT_GROUPS.cargas,
     provMes:   REND_CAT_GROUPS.provMes,
     provCcss:  REND_CAT_GROUPS.provCcss,
+    fal:       REND_CAT_GROUPS.fal,
     calcTotal: { headerColor: 'FFDCDCDC', dataColor: 'FFF2F2F2' },
     dif:       { headerColor: 'FFA9D08E', dataColor: 'FFE2EFDA' },
   },

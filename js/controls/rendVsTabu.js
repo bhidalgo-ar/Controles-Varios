@@ -138,7 +138,7 @@ export function summarizeRendVsTabu(results) {
   const s      = results.summary;
   const anyDiff = COLS.some(c => s[`dif${c.key.charAt(0).toUpperCase()}${c.key.slice(1)}`] > 0);
 
-  // Unidad de cruce = centro de costo (CC), no legajo. Se usan sólo las 5
+  // Unidad de cruce = centro de costo (CC), no legajo. Se usan sólo las
   // categorías componentes (no COSTO TOTAL, que es la suma de esas 5) para no
   // contar dos veces la misma diferencia al sumar el monto total en juego.
   const avisos = results.avisos || [];
@@ -310,12 +310,18 @@ export function runRendVsTabu(rendRows, tabRows, mapping) {
   // FAL liquidado en el Tabulado y el reporte sin columna FAL: no hay contra qué
   // compararlo y se dice (D-126). Sin FAL de ningún lado (un mes anterior) no es
   // aviso: es un dato que no existe en el período (D-036).
+  // Se decide centro de costo por centro de costo: el total del Tabulado puede
+  // compensarse entre dos, y una celda vacía del reporte tampoco se comparó.
   const avisos = [];
-  const falTab = [...tabGroups.values()].reduce((s, g) => s + g.fal, 0);
-  if (!rm.falColumn && Math.abs(falTab) > CENTAVO) {
-    avisos.push(`El Tabulado trae FAL por ${fmt(falTab)} y el Reporte de Rendimiento no tiene indicada `
-      + 'la columna FAL, así que no se pudo comparar. Si el reporte la trae, elegila en «Columna de FAL» '
-      + 'al cargarlo y volvé a ejecutar.');
+  const sinFal = rows.filter(falSinComparar);
+  if (sinFal.length > 0) {
+    const cuantos = `${sinFal.length} centro${sinFal.length === 1 ? '' : 's'} de costo`;
+    avisos.push(rm.falColumn
+      ? `En ${cuantos} el Tabulado trae FAL y el Reporte de Rendimiento tiene la celda de FAL vacía, `
+        + 'así que no se pudo comparar.'
+      : `En ${cuantos} el Tabulado trae FAL y el Reporte de Rendimiento no tiene indicada la columna FAL, `
+        + 'así que no se pudo comparar. Si el reporte la trae, elegila en «Columna de FAL» al cargarlo y '
+        + 'volvé a ejecutar.');
   }
 
   return {
@@ -548,6 +554,11 @@ function diferenciasDeFila(r) {
     .map(c => r[c.dKey]);
 }
 
+/** El Tabulado trae FAL en este centro de costo y el reporte no dio con qué compararlo. */
+function falSinComparar(r) {
+  return !r.sinTabData && r.rFal == null && Math.abs(r.tFal ?? 0) > CENTAVO;
+}
+
 /** La mayor de las seis diferencias, en valor absoluto. */
 function mayorDiferencia(r) {
   return COMPONENT_COLS.reduce((m, c) => Math.max(m, Math.abs(r[c.dKey] ?? 0)), 0);
@@ -587,6 +598,8 @@ function fichaDeCentroDeCosto(r, results) {
         ? 'El centro de costo no aparece en el Tabulado'
         : conDif.length
           ? `${conDif.length} de ${COMPONENT_COLS.length} categorías con diferencia`
+          : falSinComparar(r)
+          ? 'FAL quedó sin comparar: el Reporte de Rendimiento no trae el importe'
           : estado === 'margen'
             ? `Cierran las seis — la mayor diferencia, ${fmt(mayorDiferencia(r))}, queda abajo del monto del cliente`
             : 'Las seis categorías cierran al centavo',
@@ -706,6 +719,14 @@ function conclusionDeCentroDeCosto(r, { conDif, peor, results }) {
         + 'Reporte de Rendimiento informa el total ya armado, así que la diferencia es un concepto que el '
         + 'reporte no está tomando, o que quedó fuera de la agrupación en "Detalles de conceptos". '
         + `${COMPONENT_COLS.length - conDif.length} de las ${COMPONENT_COLS.length} categorías ya cierran.`,
+    };
+  }
+  if (falSinComparar(r)) {
+    return {
+      tone: 'warn',
+      title: 'FAL quedó sin comparar',
+      text: `El Tabulado trae FAL por ${fmt(r.tFal)} y el Reporte de Rendimiento no trae el importe. Revisá `
+        + 'en el Paso 2 que la «Columna de FAL» esté elegida y que el reporte la tenga.',
     };
   }
   const mayor = mayorDiferencia(r);

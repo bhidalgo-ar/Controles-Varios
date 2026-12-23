@@ -18,7 +18,7 @@
 // fuera del navegador. No se ejercita nada de esos módulos acá.
 globalThis.document = { addEventListener: () => {} };
 
-const { runRendVsTabu, summarizeRendVsTabu } = await import('./js/controls/rendVsTabu.js');
+const { runRendVsTabu, summarizeRendVsTabu, buildFichasRendVsTabu } = await import('./js/controls/rendVsTabu.js');
 
 let ok = 0, fail = 0;
 function assert(desc, val) {
@@ -179,6 +179,13 @@ const fila = (over = {}) => ({
   assert('y se avisa', sinColumna.avisos.length === 1 && /FAL/.test(sinColumna.avisos[0]));
   const s = summarizeRendVsTabu(sinColumna);
   assert('y el semáforo no puede quedar en verde', s.status === 'warning' && s.semaforoFloor === 'warn');
+
+  const celdaVacia = runRendVsTabu([fila({ CC: '0011', 'Nombre CC': 'Administracion', Precio: 1500, FAL: '' })], tab, conFal);
+  assert('columna indicada con la celda vacía: avisa y no queda en verde',
+    celdaVacia.avisos.length === 1 && summarizeRendVsTabu(celdaVacia).semaforoFloor === 'warn');
+  const fichaVacia = buildFichasRendVsTabu(celdaVacia)[0];
+  assert('y la ficha no dice que cierra',
+    fichaVacia.body.conclusion.tone === 'warn' && /FAL/.test(fichaVacia.context[0]));
 
   const viejo = runRendVsTabu([fila({ CC: '0011', 'Nombre CC': 'Administracion', Precio: 1500 })],
     tab.map(({ '6097-FAL': _fal, ...resto }) => resto), MAPPING);

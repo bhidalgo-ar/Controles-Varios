@@ -440,6 +440,8 @@ assert('NR Reporte: la columna spacer (A) sigue sin ningún estilo con el contra
     && ws.rows[0].cells[6].value === 'CARGAS SS');
   assert('Rend x EE: FAL va entre PROV. CCSS MES y COSTO TOTAL (Calculado)',
     ws.rows[0].cells[8].value === 'PROV. CCSS MES' && ws.rows[0].cells[9].value === 'FAL');
+  assert('Rend x EE: FAL lleva su color de categoría',
+    ws.rows[0].cells[9].fill.fgColor.argb === 'FFE4D7F5');
   assert('Rend x EE: fila soloEnTab (Falcioni) queda atenuada, incluido Legajo',
     ws.rows[2].cells[0].font.color.argb === 'FF999999');
   assert('Rend x EE: TOTAL — headerRows:1 pinta TODA la fila, incluidas Legajo/Nombre (igual que el encabezado)',
