@@ -7,6 +7,18 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(rend-vs-asiento): el FAL se compara por total, y se corrige la agrupación por defecto de Rendimiento — 2026-12-23
+
+Pregunta de la analista de Marval: Rendimiento vs Asiento daba sin diferencias y no miraba la columna FAL.
+- **FAL por total** (D-129): la columna FAL del Rendimiento contra Debe − Haber del concepto 6097 en la cuenta 1230013.
+  La cuenta y el concepto se cambian en el Paso 2. Si un solo lado lo trae, avisa en vez de restar contra cero; con
+  diferencia o sin comparar, no sale en verde. El Excel suma la hoja "FAL". El lector de la Contabilidad ya no pierde las
+  filas sin centro de costo: las deja sumadas por cuenta y concepto.
+- **Agrupación por defecto** (D-128), en Rendimiento vs Tabulado y Rendimiento x EE: 6110 y 6130 pasan a sumar en Cargas,
+  6165 y 6166 restan, y 4089 y 4899 entran en Precio. Una agrupación ya guardada no cambia: hay que apretar "Restaurar
+  defaults" en el Paso 2.
+- Verificado con los archivos reales de 12-2026. Falta correr el cruce del FAL en pantalla con la Contabilidad de ese mes.
+
 ### feat(rend-vs-tabu): RETIROS por centro de costo, con el Tabulado de la otra empresa — 2026-12-23
 
 Rendimiento vs Tabulado compara la columna **RETIROS** del reporte (9200 + 9205), igual que Rendimiento x EE (D-127).

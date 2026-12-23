@@ -664,7 +664,8 @@ export const CONTROL_REGISTRY = {
         + 'contra la Contabilidad Desglosada. Cada fila de CONTA se clasifica por ID_CONCEPTO en '
         + 'PRECIO / ASIG. ESTÍMULO / CARGAS SS / PROV. MES / PROV. CCSS MES, se suma DEBE − HABER '
         + 'y se agrupa por CC_NOMBRE. Opcionalmente se puede sobrescribir el CC con un archivo '
-        + 'CC x Empleado (cuando los CC de CONTA están desactualizados).',
+        + 'CC x Empleado (cuando los CC de CONTA están desactualizados). El FAL se compara por total: el '
+        + 'asiento lo carga sin centro de costo.',
       how: [
         'Bajá el Reporte de Rendimiento de M4.',
         'Bajá o exportá la Contabilidad Desglosada del período.',
@@ -713,6 +714,7 @@ export const CONTROL_REGISTRY = {
             if (name && st.names.length < 2 && !st.names.includes(name)) st.names.push(name);
           };
           for (const r of contaRows) {
+            if (r.sin_cc) continue;   // no entran en ninguna clasificación por centro
             sumar(accountStats, String(r.cuenta_contab || '').trim(), String(r.n_cuenta_contable || '').trim());
             sumar(conceptStats, String(r.id_concepto || '').trim(),   String(r.nombre_largo || '').trim());
           }
@@ -736,7 +738,7 @@ export const CONTROL_REGISTRY = {
               .filter(n => n && !n.toLowerCase().startsWith('total')))]
             : null;
           return {
-            accountStats, conceptStats, contaCargada: contaRows.length > 0,
+            accountStats, conceptStats, contaCargada: contaRows.some(r => !r.sin_cc),
             areasRendimiento, nombrePorLegajo, legajoKeyMode,
           };
         },

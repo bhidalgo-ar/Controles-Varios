@@ -22,7 +22,9 @@ import {
 
 // ── Conceptos del Tabulado por categoría ─────────────────────────────────────
 // sign: +1 suma, -1 resta
-// Fuente: pestaña "Detalles de conceptos" del archivo de referencia.
+// Fuente: pestaña "Detalles de conceptos" del archivo de referencia, corregida
+// en PRECIO y CARGAS con la fórmula de la analista de Marval (D-128): 6110 y 6130
+// son contribuciones y suman; 6165 y 6166 (cargas del bonus y de vacaciones) restan.
 
 export const DEFAULT_CONCEPT_CONFIG = {
   precio: [
@@ -32,14 +34,16 @@ export const DEFAULT_CONCEPT_CONFIG = {
     { code: '1003', sign: 1 }, { code: '1004', sign: 1 }, { code: '1163', sign: 1 },
     { code: '1017', sign: 1 }, { code: '4092', sign: 1 }, { code: '4110', sign: 1 },
     { code: '4091', sign: 1 }, { code: '4130', sign: 1 }, { code: '4473', sign: 1 },
+    { code: '4089', sign: 1 }, { code: '4899', sign: 1 },
   ],
   estimulo: [
     { code: '1006', sign: 1 }, { code: '1009', sign: 1 },
   ],
   cargas: [
     { code: '6050', sign:  1 }, { code: '6093', sign:  1 }, { code: '6100', sign:  1 },
-    { code: '6110', sign: -1 }, { code: '6120', sign:  1 }, { code: '6130', sign: -1 },
+    { code: '6110', sign:  1 }, { code: '6120', sign:  1 }, { code: '6130', sign:  1 },
     { code: '6134', sign:  1 }, { code: '6145', sign:  1 }, { code: '7015', sign:  1 },
+    { code: '6165', sign: -1 }, { code: '6166', sign: -1 },
   ],
   provMes: [
     { code: '3670', sign:  1 }, { code: '3674', sign:  1 }, { code: '3570', sign:  1 },

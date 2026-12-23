@@ -42,6 +42,11 @@ export const DEFAULT_RVA_CONFIG = {
   // PROV. CCSS MES: lista plana de ID_CONCEPTO. La fila va EXCLUSIVAMENTE a provCcss
   // sumando (DEBE − HABER). Los signos salen naturalmente de DEBE/HABER en cada fila.
   provCcssConcepts: ['3572', '3672', '7292', '3576', '3676', '7289'],
+  // FAL: la columna del Rendimiento se compara POR TOTAL contra las filas de este
+  // concepto en esta cuenta (D-129). El asiento lo carga sin centro de costo, así
+  // que por CC no hay contra qué. Hacen falta los dos: el mismo concepto tiene su
+  // contrapartida en la cuenta de aportes, y sin la cuenta el neto daría cero.
+  fal: { cuentas: ['1230013'], conceptos: ['6097'] },
   // Redirects de CC: nombres CONTA que se suman al CC equivalente de Rendimiento.
   ccRedirects: [
     { from: 'Finanzas',   to: 'Servicios Legales' },
@@ -93,6 +98,7 @@ export function resolveRvaConfig(config) {
     ccCodeMap:    base.ccCodeMap    == null ? semilla('ccCodeMap')    : base.ccCodeMap,
     ccPorPersona: base.ccPorPersona == null ? semilla('ccPorPersona') : base.ccPorPersona,
     legajoAreas:  base.legajoAreas  == null ? semilla('legajoAreas')  : base.legajoAreas,
+    fal:          base.fal          == null ? semilla('fal')          : base.fal,
   };
 }
 
@@ -232,6 +238,17 @@ function configToDisplayBlocks(config) {
     blocks.push({
       cat: 'PROV. CCSS MES',
       entries: config.provCcssConcepts.map(code => ({ code: String(code), type: 'concepto' })),
+    });
+  }
+  // Sin completar con la semilla: una corrida guardada antes de que existiera el
+  // cruce del FAL no lo usó.
+  if (config?.fal) {
+    blocks.push({
+      cat: 'FAL (por total)',
+      entries: [
+        ...(config.fal.cuentas   || []).map(code => ({ code: String(code), type: 'cuenta' })),
+        ...(config.fal.conceptos || []).map(code => ({ code: String(code), type: 'concepto' })),
+      ],
     });
   }
   return blocks;
@@ -640,6 +657,7 @@ const REND_CATS = [
   ['cargas',   'cargasColumn'],
   ['provMes',  'provMesColumn'],
   ['provCcss', 'provCcssColumn'],
+  ['fal',      'falColumn'],
 ];
 
 /**
@@ -657,7 +675,8 @@ const REND_CATS = [
  *   nombre): se agrupa por código, sin mezclarse con ningún CC con nombre.
  *
  * @returns {Array<{ ccCode: string, ccName: string, precio: number|null,
- *   estimulo: number|null, cargas: number|null, provMes: number|null, provCcss: number|null }>}
+ *   estimulo: number|null, cargas: number|null, provMes: number|null, provCcss: number|null,
+ *   fal: number|null }>}
  */
 export function consolidateRendByCC(rendRows, rm) {
   const byKey = new Map();
@@ -670,7 +689,7 @@ export function consolidateRendByCC(rendRows, rm) {
     const key = normCCName(ccName) ?? `\u0000codigo:${normCCCode(ccCode)}`;
     let g = byKey.get(key);
     if (!g) {
-      g = { ccCode: '', ccName: '', precio: null, estimulo: null, cargas: null, provMes: null, provCcss: null };
+      g = { ccCode: '', ccName: '', precio: null, estimulo: null, cargas: null, provMes: null, provCcss: null, fal: null };
       byKey.set(key, g);
     }
     if (!g.ccCode && ccCode) g.ccCode = ccCode;
@@ -680,6 +699,43 @@ export function consolidateRendByCC(rendRows, rm) {
     }
   }
   return [...byKey.values()];
+}
+
+// ── FAL por total (D-129) ─────────────────────────────────────────────────────
+
+/** ¿La fila de CONTA es del FAL? Tiene que coincidir la cuenta Y el concepto. */
+function filtroFal(config) {
+  const lista = v => new Set((v || []).map(norm).filter(Boolean));
+  const cuentas   = lista(config?.fal?.cuentas);
+  const conceptos = lista(config?.fal?.conceptos);
+  return row => cuentas.has(norm(row.cuenta_contab)) && conceptos.has(norm(row.id_concepto));
+}
+
+/**
+ * El cruce del FAL: el total de la columna del Rendimiento contra el neto
+ * (Debe − Haber) de sus filas en CONTA. `null` = ese lado no lo trae, y ahí no
+ * hay diferencia sino un aviso con qué revisar. Devuelve `null` si el mes no
+ * tiene FAL en ninguno de los dos lados (los meses anteriores a que existiera).
+ *
+ * @returns {null | { rend: number|null, conta: number|null, dif: number|null,
+ *   filas: number, donde: string, aviso: string|null }}
+ */
+function cruzarFal({ rend, conta, filas, config }) {
+  const rendTiene = rend !== null && Math.abs(rend) >= MEDIO_CENTAVO;
+  if (conta === null && !rendTiene) return null;
+
+  const cuentas   = (config.fal?.cuentas   || []).map(norm).filter(Boolean);
+  const conceptos = (config.fal?.conceptos || []).map(norm).filter(Boolean);
+  const donde = `concepto ${conceptos.join(', ') || '(sin indicar)'} en la cuenta ${cuentas.join(', ') || '(sin indicar)'}`;
+  let aviso = null;
+  if (conta === null) {
+    aviso = `El Rendimiento trae FAL por ${fmt(rend)} y en la Contabilidad no hay filas del ${donde}: `
+      + 'no se comparó. Revisá la cuenta y el concepto del FAL en el Paso 2, o si el asiento lo trae.';
+  } else if (rend === null) {
+    aviso = `La Contabilidad trae FAL por ${fmt(conta)} (${donde}) y el Rendimiento no tiene indicada la columna FAL, `
+      + 'o vino vacía: no se comparó. Elegila en el Paso 2 y volvé a correr.';
+  }
+  return { rend, conta, dif: diffOrNull(conta, rend), filas, donde, aviso };
 }
 
 // ── runRendVsAsiento ──────────────────────────────────────────────────────────
@@ -697,7 +753,8 @@ export function runRendVsAsiento(rendRows, _tabRows, mapping) {
   const { cuentaToCat, provCcss, ccRedir, ccRedirLbl, ccPorCodigo, porPersona } = buildIndexes(config);
 
   if (!rendRows?.length)  return { error: 'No hay datos del Reporte de Rendimiento.' };
-  if (!contaRows?.length) return { error: 'No hay datos de Contabilidad Desglosada (CONTA).' };
+  // Las filas sin centro (`sin_cc`) no alcanzan: sin ninguna con centro no hay cruce.
+  if (!contaRows?.some(r => !r.sin_cc)) return { error: 'No hay datos de Contabilidad Desglosada (CONTA).' };
 
   // Mapa de override por ID_EMPLEADO → CENTRO_COSTO (CC x Empleado opcional)
   const ccOverride = new Map();
@@ -754,7 +811,19 @@ export function runRendVsAsiento(rendRows, _tabRows, mapping) {
   // Mapa categoría interna → label legible (para el detalle)
   const CAT_LABEL = Object.fromEntries(COLS.map(c => [c.key, c.label]));
 
+  // El FAL se junta aparte y antes de mirar el centro: viene sin CC.
+  const esFal = filtroFal(config);
+  let falConta = null, falFilas = 0;
+
   for (const row of contaRows) {
+    if (esFal(row)) {
+      falConta = (falConta ?? 0) + (toNum(row.debe) ?? 0) - (toNum(row.haber) ?? 0);
+      falFilas += row.filas ?? 1;
+      continue;
+    }
+    // Lo que el asiento trae sin centro de costo no se compara por centro. Llega
+    // sumado por cuenta y concepto (ver `parseConta`) sólo para el FAL.
+    if (row.sin_cc) continue;
     const empleado = legajoKeyOf(row.id_empleado);
     const ccNombre = norm(row.cc_nombre);
     const enListado = hasOverride && empleado && ccOverride.has(empleado);
@@ -918,7 +987,9 @@ export function runRendVsAsiento(rendRows, _tabRows, mapping) {
   // mismo CC puede estar en más de uno: se consolida por CC ANTES de comparar,
   // con la misma clave con la que se busca en CONTA. Sin esto, cada renglón se
   // compararía contra el total del CC en CONTA y saldrían diferencias falsas.
+  let falRend = null;
   for (const r of consolidateRendByCC(rendRows, rm)) {
+    falRend = sumNullable(falRend, r.fal);
     const { ccCode, ccName } = r;
     const rPrecio   = r.precio;
     const rEstimulo = r.estimulo;
@@ -949,6 +1020,8 @@ export function runRendVsAsiento(rendRows, _tabRows, mapping) {
       sinContaData: conta === null,
     });
   }
+
+  const fal = cruzarFal({ rend: falRend, conta: falConta, filas: falFilas, config });
 
   // CCs solo en CONTA (sin contraparte en Rendimiento)
   const ccsSoloEnConta = [];
@@ -1067,6 +1140,7 @@ export function runRendVsAsiento(rendRows, _tabRows, mapping) {
 
   return {
     summary, rows, ccsSoloEnConta,
+    fal,
     avisosReparto,
     dimensionesLegajoMal,
     movidosPorLegajo,
@@ -1129,6 +1203,9 @@ function bridgeDelRunRendVsAsiento(rows, ccsSoloEnConta) {
   };
 }
 
+/** El FAL no cierra, o un solo lado lo trae. */
+const falConProblema = fal => !!fal && (!!fal.aviso || hasDiff(fal.dif));
+
 // ── summarizeRendVsAsiento ────────────────────────────────────────────────────
 
 export function summarizeRendVsAsiento(results) {
@@ -1153,20 +1230,32 @@ export function summarizeRendVsAsiento(results) {
     results.rows, amountFields, row => row.ccName || row.ccCode
   );
 
+  // El FAL se compara por total y no es de ningún centro: no entra en la cuenta de
+  // unidades, pero si no cierra o no se pudo comparar el semáforo no va en verde.
+  const fal = results.fal || null;
+  const falMal = falConProblema(fal);
+
   return {
-    status:   anyDiff ? 'warning' : 'success',
+    status:   anyDiff || falMal ? 'warning' : 'success',
+    semaforoFloor: falMal ? 'warn' : null,
+    // Qué se lee en la tarjeta cuando los centros cierran y lo amarillo es el FAL.
+    warnText: falMal ? (fal.aviso ? 'FAL sin comparar' : 'FAL con diferencia') : null,
     headline: `${s.total} centros de costo · ${s.sinContaData} sin datos en CONTA`
-      + (s.ccsSoloEnConta > 0 ? ` · ${s.ccsSoloEnConta} CCs sólo en CONTA` : ''),
+      + (s.ccsSoloEnConta > 0 ? ` · ${s.ccsSoloEnConta} CCs sólo en CONTA` : '')
+      + (!falMal ? '' : (fal.aviso ? ' · FAL sin comparar' : ` · FAL con diferencia de ${fmt(fal.dif)}`)),
     insights: COLS.map(c => {
       const k = `dif${c.key.charAt(0).toUpperCase()}${c.key.slice(1)}`;
       return { type: s[k] > 0 ? 'warning' : 'success', label: `diferencias ${c.label}`, value: s[k] };
-    }),
+    }).concat(!fal ? [] : [fal.aviso
+      ? { type: 'warning', label: fal.aviso, value: '' }
+      : { type: falMal ? 'warning' : 'success', label: 'diferencia FAL (por total)', value: fmt(fal.dif) }]),
     unit: 'cc',
     unitsTotal: s.total,
     unitsWithDiff,
     diffTotalAmount,
     worstCase,
-    contextNote: null,
+    contextNote: !falMal ? null
+      : (fal.aviso ? 'el FAL no se comparó' : `FAL: ${fmt(fal.dif)} de diferencia en el total`),
     resumen: resumenDelRendVsAsiento(results),
   };
 }
@@ -1199,11 +1288,14 @@ export function renderRendVsAsientoResults(results, container) {
   renderResumenDetalle(container, {
     controlId: 'rend_vs_asiento',
     resumen(panel) {
-      const tone = ccsWithDiff.length === 0 ? 'ok' : 'warn';
+      const fal = results.fal || null;
+      const falMal = falConProblema(fal);
+      const tone = ccsWithDiff.length === 0 && !falMal ? 'ok' : 'warn';
       renderVerdict(panel, {
         tone,
         title: ccsWithDiff.length === 0
-          ? 'Rendimiento y CONTA coinciden en todos los centros de costo.'
+          ? `Rendimiento y CONTA coinciden en todos los centros de costo${
+            !falMal ? '' : (fal.aviso ? ', pero el FAL no se comparó' : ', pero no en el FAL')}.`
           : `${ccsWithDiff.length} de ${rows.length} centros de costo tienen diferencia.`,
         body: ccsWithDiff.length === 0
           ? `${rows.length} centro${rows.length === 1 ? '' : 's'} de costo verificados, sin diferencias.`
@@ -1218,7 +1310,26 @@ export function renderRendVsAsientoResults(results, container) {
         { label: 'Dif. COSTO TOTAL', value: fmt(totalsAll.dTotal), tone: hasDiff(totalsAll.dTotal) ? 'error' : 'ok' },
       ];
       if (ccsSoloEnConta?.length) tiles.push({ label: 'CCs sólo en CONTA', value: ccsSoloEnConta.length, tone: 'warn' });
+      if (fal && !fal.aviso) {
+        tiles.push({ label: 'Dif. FAL', value: fmt(fal.dif), tone: falMal ? 'error' : 'ok',
+          sub: `Rend ${fmt(fal.rend)} · CONTA ${fmt(fal.conta)}` });
+      }
       renderTiles(panel, tiles);
+
+      // El FAL va por total: el asiento lo carga sin centro de costo (D-129).
+      if (falMal) {
+        renderIssues(panel, {
+          heading: 'FAL · se compara por total, no por centro de costo',
+          items: [{
+            sev: 'hi',
+            who: 'FAL',
+            sub: fal.donde,
+            what: fal.aviso ? 'No se comparó.' : `Rendimiento ${fmt(fal.rend)} contra CONTA ${fmt(fal.conta)}.`,
+            why: fal.aviso || `${fal.filas} fila${fal.filas === 1 ? '' : 's'} de la Contabilidad. CONTA − Rend.`,
+            ...(fal.aviso ? {} : { right: `<span class="${mvClass(fal.dif)}">${mvArrow(fal.dif)} ${fmtSigned(fal.dif)}</span>` }),
+          }],
+        });
+      }
 
       // Los centros que se reparten por persona y no se pudieron repartir: el
       // analista lo lee acá, y no recién al ver un "sólo en CONTA" sin explicación.
@@ -1954,6 +2065,17 @@ async function exportRendVsAsientoToXlsx(results) {
   if (detalle.length > 0) {
     addDesglosePorCcSheet(wb, detalle);
     addDetallePorEmpleadoSheet(wb, detalle);
+  }
+
+  if (results.fal) {
+    const { rend, conta, dif, donde, aviso } = results.fal;
+    const wsFal = wb.addWorksheet('FAL');
+    wsFal.columns = [{ width: 44 }, { width: 18 }, { width: 18 }, { width: 18 }, { width: 80 }];
+    const hFal = wsFal.addRow(['FAL (por total)', `Rend ${pSuffix}`, `CONTA ${pSuffix}`, 'CONTA − Rend', 'Observación']);
+    hFal.font = { ...bold };
+    hFal.eachCell(cell => { cell.fill = solidFill(GRAY_HDR); cell.alignment = { horizontal: 'center' }; });
+    const dFal = wsFal.addRow([donde, rend, conta, dif, aviso || '']);
+    for (let col = 2; col <= 4; col++) dFal.getCell(col).numFmt = numFmt;
   }
 
   if (ccsSoloEnConta && ccsSoloEnConta.length > 0) {

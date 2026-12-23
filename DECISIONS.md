@@ -4792,12 +4792,12 @@ control; el SRI evita que un archivo distinto en el CDN se ejecute.
 
 **Qué:** la agrupación compartida suma la categoría `fal` (6097). Entra en el Costo Total de Rendimiento vs Tabulado y
 Rendimiento x EE; Rendimiento vs Asiento no la tiene (cruza contra la Contabilidad, no contra el Tabulado, y no se
-pidió). Una agrupación guardada sin `fal` se completa con la semilla y el 6097 se saca de cualquier otro grupo: el
+pidió; desde D-129 la compara por total). Una agrupación guardada sin `fal` se completa con la semilla y el 6097 se saca de cualquier otro grupo: el
 Reporte de Rendimiento lo informa en columna propia. Sin FAL de ningún lado (un mes anterior) no cambia el estado de
 ningún centro de costo; con FAL en el Tabulado y sin columna en el reporte, se avisa y no queda en verde.
 
-**Sin verificar con archivos reales:** el encabezado "FAL" sale de una captura que mandó Willy, y que el Costo Total del
-reporte por empleado también lo incluya es una inferencia.
+**Verificado con archivos reales de 12-2026:** el encabezado "FAL" se reconoce solo y el Costo Total por empleado también
+lo incluye.
 
 ## D-127 — Rendimiento vs Tabulado compara RETIROS y suma el Tabulado de la otra empresa
 
@@ -4808,5 +4808,38 @@ casillero `tab2` que Rendimiento x EE (reemplaza lo que D-102 decía de este con
 RETIROS. Si el reporte trae retiros en un centro de costo, el Tabulado cargado no tiene ninguno y no entró el de la otra
 empresa, RETIROS y COSTO TOTAL salen «sin comparar» y no como diferencia: falta un archivo (D-036).
 
-**Sin verificar con archivos reales:** que el código de centro de costo del Tabulado de la 03 sea el mismo que el del
-reporte.
+**Verificado con archivos reales de 12-2026:** los centros de costo del Tabulado de la 03 son los del reporte y RETIROS
+cierra al centavo en todos.
+
+## D-128 — La agrupación por defecto de Rendimiento sigue la fórmula de la analista
+
+**Fecha:** 23/12/2026 · **Decidió:** Willy, sobre la fórmula de la analista de Marval.
+
+**Qué:** en CARGAS, 6110 y 6130 suman (son contribuciones; restaban) y se agregan 6165 y 6166 restando. En PRECIO se
+agregan 4089 y 4899. El resto queda igual.
+
+**Por qué:** con los archivos reales de 12-2026, la agrupación anterior no cerraba PRECIO ni CARGAS y ésta reproduce la
+cuenta de la analista en todos los centros de costo. El Reporte de Rendimiento, sacándole dos errores que tiene ese mes,
+da lo mismo.
+
+**Qué no cambia:** una agrupación guardada gana siempre (D-039). El navegador que ya guardó la anterior la sigue usando
+hasta que alguien apriete "Restaurar defaults" en el Paso 2.
+
+## D-129 — En Rendimiento vs Asiento el FAL se compara por total
+
+**Fecha:** 23/12/2026 · **Decidió:** Willy; la forma de avisar, Claude.
+
+**Qué:** el total de la columna FAL del Rendimiento contra Debe − Haber de las filas con concepto 6097 **y** cuenta
+1230013. Es semilla editable en el Paso 2 (`rvaConfig.fal`); una config guardada antes la toma sola.
+
+**Por qué por total:** el asiento carga el FAL sin centro de costo. Y hacen falta la cuenta y el concepto juntos: la
+contrapartida lleva el mismo concepto en la cuenta de aportes, y sumando las dos el neto da siempre cero.
+
+**Cómo llega al control:** el lector de la Contabilidad descartaba toda fila sin centro de costo. Ahora las devuelve
+sumadas por cuenta y concepto, sin legajo ni nombre, y el control sólo usa las del FAL: ninguna otra entra en un área.
+
+**Qué se ve:** no entra en el COSTO TOTAL ni en la cuenta de centros con diferencia. Si no cierra, o si un solo lado lo
+trae, el control no sale en verde. Si ninguno lo trae (un mes anterior), no se dice nada.
+
+**Verificado:** en la Contabilidad real de 12-2026, el debe del 6097 en la 1230013 suma lo mismo que la columna FAL del
+Rendimiento, al centavo, y sus filas vienen sin centro de costo (la suma la hizo la analista en su Excel). Con la Contabilidad real de 11-2026, que no trae FAL, el resultado es idéntico al de antes del cambio.

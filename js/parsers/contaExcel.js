@@ -6,7 +6,9 @@
 //                NOMBRE_LARGO, CUENTA_CONTAB, ID_CONTA, ID_CENTRO_COSTO,
 //                CC_NOMBRE, DEBE, HABER, N_CUENTA_CONTABLE, DEBE_HABER.
 //   Una fila por (empleado, concepto, asiento). CC_NOMBRE = "Null" / vacío
-//   son provisiones consolidadas sin CC — el control las descarta.
+//   son las cuentas que el asiento no abre por centro: no entran en el cruce por
+//   CC. No se pierden: se devuelven sumadas por cuenta y concepto, marcadas con
+//   `sin_cc`, porque el FAL viene así y se compara por total (D-129).
 //
 /* global XLSX */
 import { mergeParsedFiles } from './mergeFiles.js';
@@ -47,12 +49,28 @@ export function parseConta(arrayBuffer) {
 
   let descartadasSinCC = 0;
   const parsedRows = [];
+  const sinCC = new Map();   // cuenta|concepto → fila sumada
 
   for (const row of rawRows) {
     const cc = norm(row['CC_NOMBRE']);
-    // Descartar filas con CC nulo, vacío o literal "Null" (provisiones sin imputar a CC)
+    // CC nulo, vacío o literal "Null": fuera del cruce por centro, sumadas aparte.
     if (!cc || cc.toLowerCase() === 'null') {
       descartadasSinCC++;
+      const cuenta   = norm(row['CUENTA_CONTAB']);
+      const concepto = norm(row['ID_CONCEPTO']);
+      const k = `${cuenta}|${concepto}`;
+      let s = sinCC.get(k);
+      if (!s) {
+        s = {
+          sin_cc: true, filas: 0, cuenta_contab: cuenta, id_concepto: concepto,
+          n_cuenta_contable: norm(row['N_CUENTA_CONTABLE']), nombre_largo: norm(row['NOMBRE_LARGO']),
+          debe: 0, haber: 0,
+        };
+        sinCC.set(k, s);
+      }
+      s.filas++;
+      s.debe  += toNum(row['DEBE'])  ?? 0;
+      s.haber += toNum(row['HABER']) ?? 0;
       continue;
     }
 
@@ -72,10 +90,14 @@ export function parseConta(arrayBuffer) {
     });
   }
 
+  // `totalRows` cuenta sólo las filas con CC: es lo que se le muestra al analista.
+  const totalRows = parsedRows.length;
+  parsedRows.push(...sinCC.values());
+
   return {
     parsedRows,
     parseMetadata: {
-      totalRows:        parsedRows.length,
+      totalRows,
       descartadasSinCC,
       parsedAt:         new Date().toISOString(),
     },
@@ -93,7 +115,10 @@ export function parseConta(arrayBuffer) {
  * @returns {{ parsedRows: object[], parseMetadata: object }}
  */
 export function mergeContaFiles(entries) {
-  const merged = mergeParsedFiles(entries);
+  // Las filas sumadas sin CC no llevan legajo: dos archivos de gente distinta
+  // podrían coincidir. El aviso de filas idénticas mira sólo las que tienen CC.
+  const merged = mergeParsedFiles(entries.map(e => ({ ...e, parsedRows: e.parsedRows.filter(r => !r.sin_cc) })));
+  for (const e of entries) merged.parsedRows.push(...e.parsedRows.filter(r => r.sin_cc));
   let descartadasSinCC = 0;
   merged.parseMetadata.files = merged.parseMetadata.files.map((f, i) => {
     const n = entries[i].parseMetadata?.descartadasSinCC ?? 0;
