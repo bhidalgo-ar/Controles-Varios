@@ -22,6 +22,10 @@
 
 ## Lo primero, en orden de riesgo
 
+**FAL en Rendimiento (23/12).** Correr Rendimiento vs Tabulado y Rendimiento x EE de Marval con un mes que liquide 6097:
+la columna FAL del reporte se toma sola, y por centro de costo y por empleado tiene que cerrar. Pendiente del equipo:
+si el control por centro de costo también tiene que comparar RETIROS (hoy no lo hace).
+
 Si sólo tenés tiempo para tres cosas, son estas, y en este orden:
 
 1. **Control de Netos (Sportline)** — el cálculo cierra completo (0 con diferencia sobre 619 legajos),

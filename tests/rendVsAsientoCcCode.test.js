@@ -240,6 +240,12 @@ const soloConta = (res, nombre) => res.ccsSoloEnConta.find(o => o.ccName === nom
     && viejos.provCcssColumn === 'PROVISIÓN CARGAS SOCIALES MES');
 }
 
+// ── 10 bis) Rendimiento: la columna FAL (D-126) ──────────────────────────────
+{
+  const m = autoDetectRendimientoMapping(['', 'CENTRO COSTO', 'PRECIO', 'FAL', 'COSTO TOTAL']);
+  assert('FAL → falColumn', m.falColumn === 'FAL');
+}
+
 // ── 11) CC x Empleado: el listado de asignación, en varias hojas ─────────────
 const libro = (hojas) => {
   const wb = XLSX.utils.book_new();

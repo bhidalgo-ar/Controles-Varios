@@ -338,10 +338,10 @@ assert('NR Reporte: la columna spacer (A) sigue sin ningún estilo con el contra
     ws.rows.length === 6);
   assert('Rend vs Tabulado: A1:A2 (CC) y B1:B2 (Centro de Costo)',
     hasMerge(ws, 1, 1, 2, 1) && hasMerge(ws, 1, 2, 2, 2));
-  assert('Rend vs Tabulado: C1:E1 (PRECIO), F1:H1 (ASIG. ESTÍMULO), R1:T1 (COSTO TOTAL)',
-    hasMerge(ws, 1, 3, 1, 5) && hasMerge(ws, 1, 6, 1, 8) && hasMerge(ws, 1, 18, 1, 20));
-  assert('Rend vs Tabulado: exactamente 8 merges (2 sueltas + 6 categorías)',
-    ws.merges.length === 8);
+  assert('Rend vs Tabulado: C1:E1 (PRECIO), F1:H1 (ASIG. ESTÍMULO), R1:T1 (FAL), U1:W1 (COSTO TOTAL)',
+    hasMerge(ws, 1, 3, 1, 5) && hasMerge(ws, 1, 6, 1, 8) && hasMerge(ws, 1, 18, 1, 20) && hasMerge(ws, 1, 21, 1, 23));
+  assert('Rend vs Tabulado: exactamente 9 merges (2 sueltas + 7 categorías)',
+    ws.merges.length === 9);
   assert('Rend vs Tabulado: CC/Centro de Costo llevan el gris propio de Rendimiento (FFE0E0E0), no el genérico',
     ws.rows[0].cells[0].fill.fgColor.argb === 'FFE0E0E0' && ws.rows[0].cells[1].fill.fgColor.argb === 'FFE0E0E0');
   assert('Rend vs Tabulado: PRECIO se pinta con su color (fila 1 y 2)',
@@ -434,18 +434,20 @@ assert('NR Reporte: la columna spacer (A) sigue sin ningún estilo con el contra
   assert('Rend x EE: PRECIO lleva su color de categoría en el encabezado',
     ws.rows[0].cells[3].fill.fgColor.argb === 'FFCCE0F5');
   assert('Rend x EE: Dif lleva el verde propio (no el de ninguna categoría)',
-    ws.rows[0].cells[10].fill.fgColor.argb === 'FFA9D08E');
+    ws.rows[0].cells[11].fill.fgColor.argb === 'FFA9D08E');
   assert('Rend x EE: RETIROS va entre ASIG. ESTÍMULO y CARGAS SS',
     ws.rows[0].cells[4].value === 'ASIG. ESTÍMULO' && ws.rows[0].cells[5].value === 'RETIROS'
     && ws.rows[0].cells[6].value === 'CARGAS SS');
+  assert('Rend x EE: FAL va entre PROV. CCSS MES y COSTO TOTAL (Calculado)',
+    ws.rows[0].cells[8].value === 'PROV. CCSS MES' && ws.rows[0].cells[9].value === 'FAL');
   assert('Rend x EE: fila soloEnTab (Falcioni) queda atenuada, incluido Legajo',
     ws.rows[2].cells[0].font.color.argb === 'FF999999');
   assert('Rend x EE: TOTAL — headerRows:1 pinta TODA la fila, incluidas Legajo/Nombre (igual que el encabezado)',
     ws.rows[3].cells[0].fill.fgColor.argb === 'FFE0E0E0' && ws.rows[3].cells[0].font.bold === true);
   assert('Rend x EE: TOTAL — Dif en rojo (dif = -300)',
-    ws.rows[3].cells[10].font.bold === true && ws.rows[3].cells[10].font.color.argb === 'FFCC0000');
+    ws.rows[3].cells[11].font.bold === true && ws.rows[3].cells[11].font.color.argb === 'FFCC0000');
   assert('Rend x EE: TOTAL — valores planos, sin fórmula (a diferencia de Rend vs Asiento/EE x CATEG)',
-    ws.rows[3].cells[10].value === -300);
+    ws.rows[3].cells[11].value === -300);
 }
 
 // ── EE x CATEG — writeContractSheet con fórmulas + resaltado de fila completa ─

@@ -1,8 +1,8 @@
 // rendXEe.js — Control: Rendimiento x EE
 //
 // Cruza el Reporte de Costo Total por empleado de M4 contra el Costo Total
-// calculado desde el Tabulado. Por cada legajo suma los 5 totalizadores de
-// Rend vs Tabulado (PRECIO, ASIG. ESTÍMULO, CARGAS SS, PROV. MES, PROV. CCSS MES)
+// calculado desde el Tabulado. Por cada legajo suma los 6 totalizadores de
+// Rend vs Tabulado (PRECIO, ASIG. ESTÍMULO, CARGAS SS, PROV. MES, PROV. CCSS MES, FAL)
 // con la misma agrupación de conceptos, suma RETIROS (D-102) y compara contra
 // el Costo Total del reporte.
 //
@@ -14,7 +14,7 @@
 // en Tabulado", y el control lo avisa para que "sin diferencias" no se lea como
 // "revisé a todos" (D-036).
 
-import { DEFAULT_CONCEPT_CONFIG, leyendaDeConceptos } from './rendVsTabu.js';
+import { completarAgrupacion, leyendaDeConceptos } from './rendVsTabu.js';
 import { diffStats } from './semaforo.js';
 import { isDiff, currentTolerance } from './tolerance.js';
 import { renderExportMenu } from '../ui/exportMenu.js';
@@ -45,6 +45,7 @@ const CATS = [
   { key: 'cargas',   label: 'CARGAS SS' },
   { key: 'provMes',  label: 'PROV. MES' },
   { key: 'provCcss', label: 'PROV. CCSS MES' },
+  { key: 'fal',      label: 'FAL' },
 ];
 
 // RETIROS: lo que cobra la gente de la empresa 03 de Marval, que no tiene sueldo
@@ -139,7 +140,7 @@ export function runRendXEe(ctRows, tabRows, mapping) {
   const normId = makeLegajoKey(mapping.legajoKeyMode);
 
   // Misma agrupación de conceptos que Rend vs Tabulado (personalizada o default)
-  const grouping = mapping.conceptGrouping || DEFAULT_CONCEPT_CONFIG;
+  const grouping = completarAgrupacion(mapping.conceptGrouping);
   // Un código que el analista ya puso en otra columna de la agrupación no se
   // vuelve a sumar en RETIROS: contado dos veces, el legajo daría el doble.
   const yaAgrupados = new Set(Object.values(grouping).flat().map(e => e.code));
@@ -211,7 +212,7 @@ export function runRendXEe(ctRows, tabRows, mapping) {
         tabByLegajo.set(key, {
           legajo: rawLegajo,
           nombre: tm.apellidoNombreColumn ? norm(row[tm.apellidoNombreColumn]) : '',
-          precio: 0, estimulo: 0, retiros: 0, cargas: 0, provMes: 0, provCcss: 0,
+          precio: 0, estimulo: 0, retiros: 0, cargas: 0, provMes: 0, provCcss: 0, fal: 0,
         });
       }
       const g = tabByLegajo.get(key);
@@ -224,9 +225,9 @@ export function runRendXEe(ctRows, tabRows, mapping) {
     }
   }
 
-  // COSTO TOTAL calculado por legajo = suma de las 6 categorías
+  // COSTO TOTAL calculado por legajo = suma de las 7 categorías
   for (const g of tabByLegajo.values()) {
-    g.calcTotal = g.precio + g.estimulo + g.retiros + g.cargas + g.provMes + g.provCcss;
+    g.calcTotal = g.precio + g.estimulo + g.retiros + g.cargas + g.provMes + g.provCcss + g.fal;
   }
 
   // ── Cruzar con el Reporte de Costo Total ───────────────────────────────────
@@ -254,6 +255,7 @@ export function runRendXEe(ctRows, tabRows, mapping) {
       cargas:    tab ? tab.cargas    : null,
       provMes:   tab ? tab.provMes   : null,
       provCcss:  tab ? tab.provCcss  : null,
+      fal:       tab ? tab.fal       : null,
       calcTotal: tab ? tab.calcTotal : null,
       dif:       (repTotal !== null && tab) ? repTotal - tab.calcTotal : null,
       sinTabData: tab === null,
@@ -274,6 +276,7 @@ export function runRendXEe(ctRows, tabRows, mapping) {
       cargas:    g.cargas,
       provMes:   g.provMes,
       provCcss:  g.provCcss,
+      fal:       g.fal,
       calcTotal: g.calcTotal,
       dif:       null,
       sinTabData: false,
@@ -363,7 +366,7 @@ export function renderRendXEeResults(results, container) {
   }
 
   // Totales para las tiles y la fila TOTAL GENERAL
-  const totals = { repTotal: 0, precio: 0, estimulo: 0, retiros: 0, cargas: 0, provMes: 0, provCcss: 0, calcTotal: 0 };
+  const totals = { repTotal: 0, precio: 0, estimulo: 0, retiros: 0, cargas: 0, provMes: 0, provCcss: 0, fal: 0, calcTotal: 0 };
   for (const r of rows) {
     for (const k of Object.keys(totals)) totals[k] += r[k] ?? 0;
   }
@@ -439,7 +442,7 @@ export function renderRendXEeResults(results, container) {
 // ── La planilla (§5 de specs/vista-estandar-resultados.md) ───────────────────
 //
 // Tres bandas: lo que informa el reporte de M4, lo que sale de sumar el Tabulado
-// (con sus seis categorías abiertas) y el control. **Qué conceptos componen
+// (con sus siete categorías abiertas) y el control. **Qué conceptos componen
 // cada categoría** ya no vive adentro del `<th>` de la banda —ahí no entra— sino
 // en la leyenda de arriba, la misma que usa Rendimiento vs Tabulado.
 const COLS_REND_X_EE = [
@@ -453,7 +456,7 @@ const COLS_REND_X_EE = [
     key: c.key, label: c.label, sub: 'la suma de sus conceptos en el Tabulado',
     band: 'Calculado desde el Tabulado', num: true,
   })),
-  { key: 'calcTotal', label: 'COSTO TOTAL', sub: 'la suma de las seis categorías',
+  { key: 'calcTotal', label: 'COSTO TOTAL', sub: 'la suma de las siete categorías',
     band: 'Calculado desde el Tabulado', num: true, close: true },
 ];
 
@@ -468,7 +471,7 @@ const MARCAS_REND_X_EE = [
 // Este control compara UN solo importe (Costo Total) por legajo, así que no
 // hay causa que abrir en categorías (§4 de la spec: "un solo importe") — a
 // diferencia de Rendimiento vs Tabulado y Rendimiento vs Asiento, que sí
-// abren en las cinco categorías.
+// abren por categoría.
 function resumenDelRendXEe(results) {
   const legajoKey = makeLegajoKey(results.legajoKeyMode);
   const conDif = results.rows.filter(r => r.dif !== null && hasDiff(r.dif));
@@ -537,7 +540,7 @@ async function exportRendXEeToXlsx(results) {
   wb.creator = 'H&A Controles Nómina';
   wb.created = new Date();
 
-  const totals = { repTotal: 0, precio: 0, estimulo: 0, retiros: 0, cargas: 0, provMes: 0, provCcss: 0, calcTotal: 0 };
+  const totals = { repTotal: 0, precio: 0, estimulo: 0, retiros: 0, cargas: 0, provMes: 0, provCcss: 0, fal: 0, calcTotal: 0 };
   for (const r of rows) {
     for (const k of Object.keys(totals)) totals[k] += r[k] ?? 0;
   }

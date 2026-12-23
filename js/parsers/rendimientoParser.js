@@ -2,7 +2,7 @@
 //
 // Columnas clave: CC code (primera col, sin encabezado), CENTRO COSTO,
 //   PRECIO, ASIGNACIÓN ESTIMULO, RETIROS, CARGAS SOCIALES, PROVISIÓN MES,
-//   PROVISIÓN CARGAS SOCIALES MES, COSTO TOTAL
+//   PROVISIÓN CARGAS SOCIALES MES, FAL, COSTO TOTAL
 // Desde 10-2026 M4 nombra las dos provisiones "PROVISIÓN SAC MES" y "PROVISIÓN
 // SAC CARGAS SOCIALES MES": es el mismo contenido renombrado, así que se
 // reconocen los dos nombres (los viejos siguen funcionando).
@@ -47,6 +47,7 @@ const REND_COL_MAP = {
   'PROVISION SAC MES':                     'provMesColumn',
   'PROVISIÓN SAC CARGAS SOCIALES MES':     'provCcssColumn',
   'PROVISION SAC CARGAS SOCIALES MES':     'provCcssColumn',
+  'FAL':                             'falColumn',
   'COSTO TOTAL':                     'costoTotalColumn',
 };
 
