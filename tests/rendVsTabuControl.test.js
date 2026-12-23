@@ -226,6 +226,21 @@ const fila = (over = {}) => ({
     sin03.avisos.length === 1 && /otra empresa/.test(sin03.avisos[0]) && s.semaforoFloor === 'warn');
   assert('la ficha lo dice', /RETIROS/.test(buildFichasRendVsTabu(sin03)[0].context[0]));
 
+  const solo03 = runRendVsTabu([rend[1]], tab, base);
+  assert('un CC sólo de la otra empresa, sin su Tabulado, también avisa y no queda en verde',
+    solo03.avisos.length === 1 && summarizeRendVsTabu(solo03).semaforoFloor === 'warn');
+
+  const porNombre = runRendVsTabu(rend, tab, { ...con03, tab2: { ccColumn: 'NOM03' } });
+  assert('si la otra empresa trae sólo el nombre del CC, se suma al mismo CC',
+    porNombre.rows[0].dRetiros === 0 && porNombre.rows[0].dPrecio === 0 && porNombre.rows[0].dTotal === 0);
+  const principalPorNombre = runRendVsTabu(rend, tab, { ...con03, tab: { ccColumn: 'N_CC' } });
+  assert('y al revés (el principal sólo por nombre)',
+    principalPorNombre.rows[0].dPrecio === 0 && principalPorNombre.rows[0].dRetiros === 0);
+
+  const equivocado = runRendVsTabu(rend, tab, { ...con03, tab2Rows: [{ CC03: '11', NOM03: 'Administracion', '7777-OTRO': 1 }] });
+  assert('un Tabulado de la otra empresa sin ningún concepto se avisa',
+    equivocado.avisos.some(a => /ningún concepto/.test(a)));
+
   const sinCc = runRendVsTabu(rend, tab, { ...con03, tab2: {} });
   assert('el Tabulado de la otra empresa sin columna de CC queda afuera y se avisa',
     sinCc.tabulados === 1 && sinCc.avisos.some(a => /columna de centro de costo/.test(a)));

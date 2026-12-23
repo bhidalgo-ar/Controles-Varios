@@ -222,6 +222,7 @@ export function runRendVsTabu(rendRows, tabRows, mapping) {
 
   const colByCode  = {};  // unión de los dos, para la leyenda y la ficha
   const tabGroups  = new Map();  // mapKey → bucket de sumas
+  const groupByName = new Map(); // nombre de CC → bucket, para juntar filas sin código
 
   for (const t of tabulados) {
     const columnas = buildColByCode(t.rows[0] || {});
@@ -237,6 +238,12 @@ export function runRendVsTabu(rendRows, tabRows, mapping) {
         .filter(e => e.col !== null);
     }
 
+    // Un Tabulado sin ningún concepto sumaría 0,00 en todo, sin decir por qué.
+    if (Object.values(catCols).every(cols => cols.length === 0)) {
+      avisos.push(`${t.otra ? 'En el Tabulado de la otra empresa' : 'En el Tabulado'} no se encontró ningún `
+        + 'concepto de la agrupación. Revisá que sea el archivo correcto.');
+    }
+
     // Columnas CC del Tabulado (del mapping estándar del tabulado)
     const tabCcCodeCol = t.map.idCCColumn || null;
     const tabCcNameCol = t.map.ccColumn   || null;
@@ -250,8 +257,15 @@ export function runRendVsTabu(rendRows, tabRows, mapping) {
       const mapKey  = codeKey || nameKey;
       if (!mapKey) continue;
 
-      if (!tabGroups.has(mapKey)) {
-        tabGroups.set(mapKey, {
+      // Un archivo (o una fila) puede traer el centro de costo sólo por nombre y
+      // el otro con código: es el mismo y se suma junto. Con dos códigos
+      // distintos y el mismo nombre siguen separados.
+      let g = tabGroups.get(mapKey);
+      const mismoNombre = nameKey ? groupByName.get(nameKey) : null;
+      if (!g && mismoNombre && (!codeKey || !mismoNombre.codeKey)) g = mismoNombre;
+
+      if (!g) {
+        g = {
           codeKey, nameKey,
           precio: 0, estimulo: 0, retiros: 0, cargas: 0, provMes: 0, provCcss: 0, fal: 0,
           // Lo mismo que las categorías, pero abierto concepto por concepto:
@@ -261,9 +275,12 @@ export function runRendVsTabu(rendRows, tabRows, mapping) {
           // la categoría. La clave lleva la categoría adelante porque un mismo
           // código puede estar configurado en dos categorías distintas.
           byCode: {},
-        });
+        };
+        tabGroups.set(mapKey, g);
       }
-      const g = tabGroups.get(mapKey);
+      if (codeKey && !g.codeKey) g.codeKey = codeKey;
+      if (nameKey && !g.nameKey) g.nameKey = nameKey;
+      if (nameKey && !groupByName.has(nameKey)) groupByName.set(nameKey, g);
 
       for (const { key: catKey } of COMPONENT_COLS) {
         for (const { col, sign, code } of (catCols[catKey] || [])) {
@@ -281,9 +298,11 @@ export function runRendVsTabu(rendRows, tabRows, mapping) {
     g.total = COMPONENT_COLS.reduce((s, c) => s + g[c.key], 0);
   }
 
-  // Índice secundario por nombre (fallback en el matching)
+  // Índices para el matching: por código primero, por nombre como respaldo
+  const tabByCode = new Map();
   const tabByName = new Map();
-  for (const [, data] of tabGroups) {
+  for (const data of tabGroups.values()) {
+    if (data.codeKey && !tabByCode.has(data.codeKey)) tabByCode.set(data.codeKey, data);
     if (data.nameKey && !tabByName.has(data.nameKey)) tabByName.set(data.nameKey, data);
   }
 
@@ -309,14 +328,16 @@ export function runRendVsTabu(rendRows, tabRows, mapping) {
     // Matching: código primero, nombre como fallback
     const codeKey = normCCCode(ccCode);
     const nameKey = normCCName(ccName);
-    const tab = (codeKey && tabGroups.get(codeKey))
+    const tab = (codeKey && tabByCode.get(codeKey))
              || (nameKey && tabByName.get(nameKey))
              || null;
 
     // El reporte trae retiros, el Tabulado no, y no está el de la otra empresa:
     // no es una diferencia de la liquidación, falta el archivo (D-036).
-    const faltaOtroTab = tab !== null && !tabulados.some(t => t.otra)
-      && Math.abs(rRetiros ?? 0) > CENTAVO && Math.abs(tab.retiros) <= CENTAVO;
+    // Vale igual para un centro de costo que sólo tiene gente de la otra empresa
+    // y por eso no está en el Tabulado principal.
+    const faltaOtroTab = !tabulados.some(t => t.otra)
+      && Math.abs(rRetiros ?? 0) > CENTAVO && Math.abs(tab?.retiros ?? 0) <= CENTAVO;
 
     rows.push({
       ccCode, ccName,
@@ -458,6 +479,11 @@ export function renderRendVsTabuResults(results, container) {
     conDiferencias: ccsWithDiff.length > 0,
     resumen(panel) {
       const avisos = results.avisos || [];
+      // Centros de costo cuyo COSTO TOTAL no se pudo comparar por falta de datos.
+      const sinTotal = rows.filter(r => !r.sinTabData && r.dTotal === null).length;
+      const fueraDelTotal = sinTotal
+        ? `, sin contar ${sinTotal} centro${sinTotal === 1 ? '' : 's'} de costo sin comparar`
+        : '';
       const tone = ccsWithDiff.length === 0 && avisos.length === 0 ? 'ok' : 'warn';
       renderVerdict(panel, {
         tone,
@@ -468,7 +494,7 @@ export function renderRendVsTabuResults(results, container) {
           : `${ccsWithDiff.length} de ${rows.length} centros de costo tienen diferencia.`,
         body: ccsWithDiff.length === 0
           ? `${rows.length} centro${rows.length === 1 ? '' : 's'} de costo verificados, sin diferencias.`
-          : `Diferencia total de <strong>${fmt(totalsAll.dTotal)}</strong> en COSTO TOTAL (Tab − Rend). El detalle completo está en la solapa «Planilla».`,
+          : `Diferencia total de <strong>${fmt(totalsAll.dTotal)}</strong> en COSTO TOTAL (Tab − Rend)${fueraDelTotal}. El detalle completo está en la solapa «Planilla».`,
       });
 
       renderTiles(panel, [
@@ -476,7 +502,9 @@ export function renderRendVsTabuResults(results, container) {
           sub: sinTabCount > 0 ? `${sinTabCount} sin datos en Tabulado` : 'todos con datos en Tabulado' },
         { label: 'Sin diferencia', value: okCount, tone: 'ok' },
         { label: 'Con diferencia', value: ccsWithDiff.length, tone: ccsWithDiff.length > 0 ? 'error' : 'ok' },
-        { label: 'Dif. COSTO TOTAL', value: fmt(totalsAll.dTotal), tone: hasDiff(totalsAll.dTotal) ? 'error' : 'ok' },
+        { label: 'Dif. COSTO TOTAL', value: fmt(totalsAll.dTotal),
+          sub: sinTotal ? `${sinTotal} sin comparar` : undefined,
+          tone: hasDiff(totalsAll.dTotal) ? 'error' : sinTotal ? 'warn' : 'ok' },
       ]);
 
       if (avisos.length > 0) {
@@ -487,7 +515,7 @@ export function renderRendVsTabuResults(results, container) {
       }
 
       if (ccsWithDiff.length > 0) {
-        const top = [...ccsWithDiff].sort((a, b) => Math.abs(b.dTotal ?? 0) - Math.abs(a.dTotal ?? 0)).slice(0, 5);
+        const top = [...ccsWithDiff].sort((a, b) => mayorDiferencia(b) - mayorDiferencia(a)).slice(0, 5);
         renderIssues(panel, {
           heading: `Casos para revisar · ${top.length} de ${ccsWithDiff.length}`,
           items: top.map(r => {
@@ -672,8 +700,8 @@ function fichaDeCentroDeCosto(r, results) {
           : categoriasSinComparar(r).length
           ? `${categoriasSinComparar(r).map(c => c.label).join(' y ')} sin comparar`
           : estado === 'margen'
-            ? `Cierran las siete — la mayor diferencia, ${fmt(mayorDiferencia(r))}, queda abajo del monto del cliente`
-            : 'Las siete categorías cierran al centavo',
+            ? `Cierran las ${diferenciasDeFila(r).length} — la mayor diferencia, ${fmt(mayorDiferencia(r))}, queda abajo del monto del cliente`
+            : `Las ${diferenciasDeFila(r).length} categorías cierran al centavo`,
     ],
     // El segundo eje: en qué categoría no cierra. Las mismas marcas del
     // desplegable `Marcas ▾` de la barra (§3).
@@ -775,7 +803,10 @@ function conclusionDeCentroDeCosto(r, { conDif, peor, results }) {
     return {
       tone: 'warn',
       title: 'El centro de costo no está en el Tabulado',
-      text: 'No hay contra qué comparar lo que informa el Reporte de Rendimiento, así que no cierra ni deja '
+      text: (r.faltaOtroTab
+        ? 'El reporte trae RETIROS y no se cargó el Tabulado de la otra empresa: cargalo en su casillero. '
+        : '')
+        + 'No hay contra qué comparar lo que informa el Reporte de Rendimiento, así que no cierra ni deja '
         + 'de cerrar. Fijate si el código de centro de costo viene distinto en los dos archivos, o si en el '
         + 'Paso 2 quedó sin mapear la columna de centro de costo del Tabulado.',
     };
@@ -816,7 +847,7 @@ function conclusionDeCentroDeCosto(r, { conDif, peor, results }) {
   }
   return {
     tone: 'ok',
-    title: 'Cierra al centavo en las siete categorías',
+    title: `Cierra al centavo en las ${diferenciasDeFila(r).length} categorías`,
     text: 'El Reporte de Rendimiento y el Tabulado dicen lo mismo. No hay nada para revisar en este centro '
       + 'de costo.',
   };
