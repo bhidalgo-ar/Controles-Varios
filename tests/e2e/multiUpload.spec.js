@@ -27,8 +27,10 @@ test('CONTA: la pantalla multi-archivo sale de la ficha y concatena', async ({ p
   await page.evaluate(() => window.__drop('conta_file', ['abril.xlsx', 'mayo.xlsx']));
   const d = await page.evaluate(() => window.__completes.at(-1));
   expect(d.fileType).toBe('conta_file');            // sale del parámetro, ya no cableado
-  expect(d.parsedRows.length).toBe(4);              // 2 archivos × 2 filas con CC (la de "Null" se descarta)
-  expect(d.fileName).toContain('2 archivos');
+  // 2 archivos × 2 filas con CC. La de "Null" no cuenta: llega aparte, marcada `sin_cc` (D-129).
+  expect(d.parsedRows.filter(r => !r.sin_cc).length).toBe(4);
+  expect(d.parseMetadata.totalRows).toBe(4);
+  expect(d.fileName).toBe('2 archivos · 4 filas');
   expect(await page.locator('#host').textContent()).toContain('sin CC descartadas');
   // El casillero cargado dice cuántos archivos se sumaron y deja quitar cada uno.
   await expect(page.locator('#host .dropzone__count')).toHaveText('2 archivos');
@@ -45,7 +47,7 @@ test('CONTA: quitar un archivo del casillero deja el otro cargado', async ({ pag
   await page.locator('#host [data-multi-remove]').first().click();
 
   const d = await page.evaluate(() => window.__completes.at(-1));
-  expect(d.parsedRows.length).toBe(2);
+  expect(d.parsedRows.filter(r => !r.sin_cc).length).toBe(2);
   expect(d.fileName).toBe('mayo.xlsx');
   // El ✕ no abre el selector de archivos: el casillero sigue mostrando el que quedó.
   await expect(page.locator('#host [data-multi-remove]')).toHaveCount(1);
