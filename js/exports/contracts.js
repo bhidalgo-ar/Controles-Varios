@@ -317,8 +317,8 @@ const nrReporte = {
 };
 
 // ── Rendimiento (Paso 6) ─────────────────────────────────────────────────────
-// Las tres pantallas de Rendimiento comparten las MISMAS 6 categorías, con las
-// mismas etiquetas: se derivan de `COLS` (js/controls/rendVsTabu.js) en vez de
+// Las tres pantallas de Rendimiento comparten las categorías y sus etiquetas
+// (FAL no está en Rend vs Asiento, D-126): se derivan de `COLS` (js/controls/rendVsTabu.js) en vez de
 // repetirlas acá, igual que NR deriva sus 18 conceptos de `NR_CONCEPTS`.
 //
 // De qué columna del Reporte de Rendimiento sale cada categoría. Es
@@ -330,6 +330,7 @@ const REND_CAT_KEY = {
   cargas:   'cargasColumn',
   provMes:  'provMesColumn',
   provCcss: 'provCcssColumn',
+  fal:      'falColumn',
   total:    'costoTotalColumn',
 };
 
@@ -392,7 +393,7 @@ const rendVsAsientoControlar = {
     // dato de la corrida, no del contrato — así que estos labels ('Rend'/
     // 'CONTA'/'CTRL…') son el default de `writeGroupedContractSheet` (CSV,
     // pantalla) y el módulo pasa `opts.headerLabel` para el .xlsx real.
-    ...COLS.flatMap(c => [
+    ...COLS.filter(c => c.key !== 'fal').flatMap(c => [
       { label: 'Rend',             key: c.rKey,           width: 18, from: [REND_CAT_KEY[c.key]], fromFile: 'rend_file', necessity: rendCatNecessity(c.key), type: 'num', group: c.key },
       // CONTA se clasifica por CUENTA_CONTAB / ID_CONCEPTO según `rvaConfig`,
       // no por una columna mapeada (`FIELD_DEFS.conta_file` no declara ninguna).
@@ -416,6 +417,7 @@ const rendXEeControlar = {
     cargas:    REND_CAT_GROUPS.cargas,
     provMes:   REND_CAT_GROUPS.provMes,
     provCcss:  REND_CAT_GROUPS.provCcss,
+    fal:       REND_CAT_GROUPS.fal,
     calcTotal: { headerColor: 'FFDCDCDC', dataColor: 'FFF2F2F2' },
     dif:       { headerColor: 'FFA9D08E', dataColor: 'FFE2EFDA' },
   },

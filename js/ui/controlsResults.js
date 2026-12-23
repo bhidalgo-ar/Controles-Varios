@@ -1459,12 +1459,12 @@ function verdict3aSubline(ctx) {
       + `${esc(fmtParticipio('evaluad', total, mainGroup.unit))}: ninguna diferencia arriba de la tolerancia.`;
   }
 
-  // Amarillo sin ninguna diferencia: el control no pudo comparar ninguna unidad
-  // (`semaforoFloor`, D-107). El porcentaje sobre el umbral no explica nada acá;
+  // Amarillo sin ninguna diferencia: quedó algo sin comparar
+  // (`semaforoFloor`, D-107; FAL en Rendimiento, D-126). El porcentaje sobre el umbral no explica nada acá;
   // lo explica el titular del propio control.
   if (nDiff === 0 && overallTier === 'warn') {
     return `${esc(controlSummaries[0]?.summary?.headline || '')} `
-      + 'No se pudo comparar ninguna unidad: por eso no sale en verde.';
+      + 'Quedó sin comparar: por eso no sale en verde.';
   }
 
   const veces = thresholdPct > 0 ? Math.round(pct / thresholdPct) : null;

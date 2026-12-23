@@ -11,13 +11,13 @@
 // Lleva la agrupación y nada más: códigos de concepto y signos, que son
 // configuración. Ningún dato de empleados.
 
-import { DEFAULT_CONCEPT_CONFIG } from '../controls/rendVsTabu.js';
+import { DEFAULT_CONCEPT_CONFIG, completarAgrupacion } from '../controls/rendVsTabu.js';
 
 /** Lo que identifica el texto como una agrupación de Rendimiento. */
 export const GROUPING_TRANSFER_TYPE = 'agrupacion-conceptos-rendimiento';
 const VERSION = 1;
 
-// Las cinco categorías, en el orden de la semilla. Son las claves que lee el
+// Las categorías, en el orden de la semilla. Son las claves que lee el
 // control: una de más o de menos no es una agrupación de Rendimiento.
 const CATEGORIES = Object.keys(DEFAULT_CONCEPT_CONFIG);
 
@@ -30,9 +30,10 @@ const CATEGORIES = Object.keys(DEFAULT_CONCEPT_CONFIG);
  * @returns {string}
  */
 export function serializeConceptGrouping(grouping, { clientCode = null, now = new Date() } = {}) {
+  const completa = grouping ? completarAgrupacion(grouping) : null;
   const agrupacion = {};
   for (const cat of CATEGORIES) {
-    agrupacion[cat] = (grouping?.[cat] || []).map(e => ({ code: String(e.code), sign: e.sign }));
+    agrupacion[cat] = (completa?.[cat] || []).map(e => ({ code: String(e.code), sign: e.sign }));
   }
   const envelope = {
     tipo:    GROUPING_TRANSFER_TYPE,
@@ -90,7 +91,7 @@ export function parseConceptGroupingTransfer(text) {
 
   const ag = data.agrupacion;
   if (!ag || typeof ag !== 'object' || Array.isArray(ag)) {
-    return fail('Falta la agrupación: se esperaba "agrupacion" con las cinco categorías '
+    return fail('Falta la agrupación: se esperaba "agrupacion" con las seis categorías '
       + `(${CATEGORIES.join(', ')}) y se encontró ${ag === undefined ? 'que no está' : describir(ag)}.`);
   }
 
@@ -99,14 +100,15 @@ export function parseConceptGroupingTransfer(text) {
     return fail(`La agrupación trae ${desconocidas.length === 1 ? 'una categoría que no existe' : 'categorías que no existen'}: `
       + `${desconocidas.join(', ')}. Se esperaban sólo: ${CATEGORIES.join(', ')}.`);
   }
-  const faltan = CATEGORIES.filter(k => !(k in ag));
+  // Un texto copiado antes de que existiera FAL no la trae: se completa abajo.
+  const faltan = CATEGORIES.filter(k => !(k in ag) && k !== 'fal');
   if (faltan.length > 0) {
     return fail(`A la agrupación le ${faltan.length === 1 ? 'falta la categoría' : 'faltan las categorías'} `
-      + `${faltan.join(', ')}. Se esperaban las cinco (una lista vacía si no lleva conceptos).`);
+      + `${faltan.join(', ')}. Se esperaban todas (una lista vacía si no lleva conceptos).`);
   }
 
   const grouping = {};
-  for (const cat of CATEGORIES) {
+  for (const cat of CATEGORIES.filter(k => k in ag)) {
     const entries = ag[cat];
     if (!Array.isArray(entries)) {
       return fail(`En "${cat}" se esperaba una lista de conceptos y se encontró ${describir(entries)}.`);
@@ -142,5 +144,5 @@ export function parseConceptGroupingTransfer(text) {
   }
 
   const clientCode = typeof data.cliente === 'string' && data.cliente.trim() ? data.cliente.trim() : null;
-  return { ok: true, grouping, clientCode };
+  return { ok: true, grouping: completarAgrupacion(grouping), clientCode };
 }

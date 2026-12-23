@@ -31,11 +31,21 @@ const AGRUPACION = {
   cargas:   [{ code: '6050', sign: 1 }, { code: '6110', sign: -1 }],
   provMes:  [{ code: '3670', sign: 1 }],
   provCcss: [{ code: '7289', sign: -1 }],
+  fal:      [{ code: '6097', sign: 1 }],
 };
 
 /** El envoltorio válido, para romperlo de a una cosa por vez. */
 const valido = () => JSON.parse(serializeConceptGrouping(AGRUPACION, { clientCode: 'BANFIELD', now: NOW }));
 const pegar = (obj) => parseConceptGroupingTransfer(typeof obj === 'string' ? obj : JSON.stringify(obj));
+
+// ── 0) Un texto copiado antes de que existiera FAL ───────────────────────────
+{
+  const viejo = valido();
+  delete viejo.agrupacion.fal;
+  const res = pegar(viejo);
+  assert('un texto sin la categoría FAL se pega y se completa con el 6097',
+    res.ok === true && JSON.stringify(res.grouping.fal) === JSON.stringify([{ code: '6097', sign: 1 }]), res);
+}
 
 // ── 1) Ida y vuelta ──────────────────────────────────────────────────────────
 {

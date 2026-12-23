@@ -4786,3 +4786,15 @@ su nombre. También descartado: dibujar el PDF a mano sin librería (no es traba
 de la analista ya lo usaba y su PDF de prueba es la referencia). Cargarla perezosa evita que la baje quien nunca usa el
 control; el SRI evita que un archivo distinto en el CDN se ejecute.
 
+## D-126 — FAL (6097) es una categoría propia de Rendimiento, también para las agrupaciones ya guardadas
+
+**Fecha:** 23/12/2026 · **Decidió:** Willy pidió el concepto y los dos controles; el resto, Claude.
+
+**Qué:** la agrupación compartida suma la categoría `fal` (6097). Entra en el Costo Total de Rendimiento vs Tabulado y
+Rendimiento x EE; Rendimiento vs Asiento no la tiene (cruza contra la Contabilidad, no contra el Tabulado, y no se
+pidió). Una agrupación guardada sin `fal` se completa con la semilla y el 6097 se saca de cualquier otro grupo: el
+Reporte de Rendimiento lo informa en columna propia. Sin FAL de ningún lado (un mes anterior) no cambia el estado de
+ningún centro de costo; con FAL en el Tabulado y sin columna en el reporte, se avisa y no queda en verde.
+
+**Sin verificar con archivos reales:** el encabezado "FAL" sale de una captura que mandó Willy, y que el Costo Total del
+reporte por empleado también lo incluya es una inferencia.

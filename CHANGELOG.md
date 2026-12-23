@@ -7,6 +7,16 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(rendimiento): columna FAL (concepto 6097) en Rendimiento vs Tabulado y Rendimiento x EE — 2026-12-23
+
+Pedido de Willy. Los dos controles suman el concepto 6097 del Tabulado en una columna **FAL**, entre PROV. CCSS MES y
+COSTO TOTAL, y entra en el Costo Total (D-126).
+- Por centro de costo se compara contra la columna "FAL" del Reporte de Rendimiento. Un perfil de columnas ya guardado la
+  toma solo. Si el Tabulado trae FAL y el reporte no tiene indicada la columna, se avisa y no queda en verde.
+- Una agrupación de conceptos guardada o copiada antes se completa con el 6097.
+- La descripción de Rendimiento vs Tabulado decía que comparaba RETIROS y no lo hace: corregida. Falta que el equipo
+  confirme si hay que sumarlo.
+
 ### feat(gtn-gsma): Payroll Authorisation Form (PAF) en el GTN y en PDF — 2026-12-18
 
 Pedido de Gaby a Willy (17/12/2026). El PAF que se armaba a mano todos los meses sale del GTN GSMA:

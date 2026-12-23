@@ -192,6 +192,16 @@ async function resolveInitialMapping(clientCode, fileType, headers, autoDetect) 
     }
   }
 
+  // Un campo `detectIfMissing` que el perfil guardado no tiene se completa con
+  // la auto-detección: el perfil es anterior a la columna.
+  const nuevos = fieldsFor(fileType).filter(f => f.detectIfMissing);
+  if (savedMapping && !autoDetected && autoDetect && nuevos.some(f => !savedMapping[f.key])) {
+    const detected = autoDetect(headers) || {};
+    for (const f of nuevos) {
+      if (!savedMapping[f.key] && detected[f.key]) savedMapping = { ...savedMapping, [f.key]: detected[f.key] };
+    }
+  }
+
   // La auto-detección nunca pisa un ⊘ del perfil guardado (misma regla que
   // `shouldAutoFillTabValue` en el wizard: la omisión es una decisión del
   // analista, no un artefacto de una carga anterior). Pero si ESTE archivo

@@ -11,7 +11,7 @@
 //   - "+ N más…" es **sólo colapso visual**: los conceptos escondidos siguen en
 //     el grupo y siguen sumando o restando igual.
 
-import { DEFAULT_CONCEPT_CONFIG } from '../controls/rendVsTabu.js';
+import { DEFAULT_CONCEPT_CONFIG, completarAgrupacion } from '../controls/rendVsTabu.js';
 import { showConfirm, showToast } from './toast.js';
 import { renderHelpPopover }      from './helpPopover.js';
 import {
@@ -21,13 +21,14 @@ import {
 // `key` es la clave de la agrupación que viaja al control — no se toca. `name`
 // es cómo lo diría un analista; en la tabla de resultados y en el export las
 // mismas columnas se siguen llamando PRECIO, ASIG. ESTÍMULO, CARGAS SS,
-// PROV. MES y PROV. CCSS MES (eso lo declara `rendVsTabu.js`, no esta pantalla).
+// PROV. MES, PROV. CCSS MES y FAL (eso lo declara `rendVsTabu.js`, no esta pantalla).
 const CAT_META = [
   { key: 'precio',   name: 'Precio' },
   { key: 'estimulo', name: 'Asig. estímulo' },
   { key: 'cargas',   name: 'Cargas SS' },
   { key: 'provMes',  name: 'Prov. mes' },
   { key: 'provCcss', name: 'Prov. CCSS mes' },
+  { key: 'fal',      name: 'FAL' },
 ];
 
 // Cuántos chips se ven antes de plegar el resto. Un grupo de 18 conceptos ocupa
@@ -93,7 +94,7 @@ export function renderConceptGroupingEditor(container, tabRows, currentGrouping,
   const colByCode = buildColByCode(tabRows[0] || {});
   const allCodes  = Object.keys(colByCode).sort((a, b) => Number(a) - Number(b));
 
-  let grouping = currentGrouping ? deepClone(currentGrouping) : deepClone(DEFAULT_CONCEPT_CONFIG);
+  let grouping = deepClone(completarAgrupacion(currentGrouping));
   // `expanded` es puramente visual: qué grupos muestran todos sus chips. No
   // toca la agrupación ni lo que se guarda. Lo de copiar/pegar vive acá porque
   // cada edición redibuja el panel entero: sin guardarlo, lo que el analista

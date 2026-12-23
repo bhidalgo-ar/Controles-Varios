@@ -202,5 +202,15 @@ const baseMapping = () => ({
     !res.avisos.some(a => a.startsWith('En el Tabulado no')), res.avisos);
 }
 
+// ── 8) FAL (concepto 6097) entra en el Costo Total calculado (D-126) ──────────
+{
+  const tab = [{ ID_EMPLEADO: '5', APELLIDO_NOMBRE: 'LUCCHETTI CRISTIAN', '9205-RETIRO': 1000, '6097-FAL': 7 }];
+  const mapping = { ...baseMapping() };
+  const res = runRendXEe([{ Legajo: '5', CostoTotal: 1007 }], tab, mapping);
+  const f = res.rows.find(r => r.legajo === '5');
+  assert('FAL suma el 6097 aunque la agrupación guardada no traiga la categoría',
+    casi(f.fal, 7) && casi(f.calcTotal, 1007) && casi(f.dif, 0), f);
+}
+
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail > 0) process.exit(1);

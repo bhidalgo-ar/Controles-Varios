@@ -623,11 +623,11 @@ export const CONTROL_REGISTRY = {
     ...MARVAL_ONLY,
     appliesWhen: () => true,
     description: 'Cruza el Reporte de Rendimiento contra el Tabulado agrupado por centro de costo. '
-      + 'Compara PRECIO, ASIG. ESTÍMULO, RETIROS, CARGAS SS, PROV. MES, PROV. CCSS MES y COSTO TOTAL.',
+      + 'Compara PRECIO, ASIG. ESTÍMULO, CARGAS SS, PROV. MES, PROV. CCSS MES, FAL y COSTO TOTAL.',
     help: {
       what: 'Toma el Reporte de Rendimiento (resumen de costos por CC de M4) y lo contrasta '
         + 'contra el Tabulado agrupado por centro de costo. Muestra diferencia por columna y por CC. '
-        + 'RETIROS se calcula de conceptos 9200 + 9205 sólo para filas EMPRESA = 03.',
+        + 'FAL sale del concepto 6097. RETIROS no se compara.',
       how: [
         'Bajá el Reporte de Rendimiento de M4.',
         'Cargalo en el Paso 2 cuando te lo pida.',
@@ -796,10 +796,10 @@ export const CONTROL_REGISTRY = {
     ...MARVAL_ONLY,
     appliesWhen: () => true,
     description: 'Cruza el Costo Total por empleado del reporte de M4 contra el Costo Total '
-      + 'calculado desde el Tabulado (PRECIO + ASIG. ESTÍMULO + RETIROS + CARGAS SS + PROV. MES + PROV. CCSS MES).',
+      + 'calculado desde el Tabulado (PRECIO + ASIG. ESTÍMULO + RETIROS + CARGAS SS + PROV. MES + PROV. CCSS MES + FAL).',
     help: {
       what: 'Toma el Reporte de Costo Total por empleado de M4 (Legajo + Costo Total) y lo contrasta '
-        + 'contra el Costo Total calculado desde el Tabulado: por cada legajo suma los 5 totalizadores '
+        + 'contra el Costo Total calculado desde el Tabulado: por cada legajo suma los 6 totalizadores '
         + 'de Rend vs Tabulado usando la misma agrupación de conceptos, más RETIROS (conceptos 9200 + 9205, '
         + 'lo que cobra la gente de la empresa 03). La columna Dif (verde) muestra '
         + 'Reporte − Calculado; las diferencias se pintan en rojo.',

@@ -169,8 +169,8 @@ test.describe('Rendimiento vs Tabulado — ficha por centro de costo', () => {
     await expect(izquierda.locator('.ficha-table__code').first()).toContainText('1003');
 
     // El concepto configurado que no está en el Tabulado sale en `—`, no en 0,00.
-    const noHallado = izquierda.locator('tr', { hasText: 'no hallado' });
-    await expect(noHallado).toContainText('9999');
+    const noHallado = izquierda.locator('tr', { hasText: '9999' });
+    await expect(noHallado).toContainText('no hallado');
     await expect(noHallado.locator('.ficha-table__num')).toHaveText('—');
   });
 
@@ -180,7 +180,7 @@ test.describe('Rendimiento vs Tabulado — ficha por centro de costo', () => {
 
     await expect(ficha.locator('.ficha-detail__grid thead th')).toHaveText(
       ['Concepto', 'Rendimiento', 'Tabulado', 'Diferencia']);
-    await expect(ficha.locator('.ficha-detail__grid tbody tr')).toHaveCount(5);
+    await expect(ficha.locator('.ficha-detail__grid tbody tr')).toHaveCount(6);
     await expect(ficha.locator('.ficha-detail__row--neg')).toHaveCount(1);
     await expect(ficha.locator('.ficha-detail__row--neg')).toContainText('PRECIO');
 

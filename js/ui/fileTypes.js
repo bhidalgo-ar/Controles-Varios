@@ -531,6 +531,9 @@ export const FILE_TYPES = {
       { key: 'cargasColumn',     label: 'Columna de CARGAS SOCIALES',                     required: false },
       { key: 'provMesColumn',    label: 'Columna de PROVISIÓN MES',                       required: false },
       { key: 'provCcssColumn',   label: 'Columna de PROV. CCSS MES',                      required: false },
+      // `detectIfMissing`: la columna es nueva y los perfiles ya guardados no la
+      // traen; sin esto el analista tendría que elegirla a mano.
+      { key: 'falColumn',        label: 'Columna de FAL',                                  required: false, detectIfMissing: true },
       { key: 'costoTotalColumn', label: 'Columna de COSTO TOTAL',                         required: false },
     ],
   },

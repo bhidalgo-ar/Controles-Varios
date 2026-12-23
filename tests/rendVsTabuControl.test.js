@@ -18,7 +18,7 @@
 // fuera del navegador. No se ejercita nada de esos módulos acá.
 globalThis.document = { addEventListener: () => {} };
 
-const { runRendVsTabu, summarizeRendVsTabu } = await import('./js/controls/rendVsTabu.js');
+const { runRendVsTabu, summarizeRendVsTabu, buildFichasRendVsTabu } = await import('./js/controls/rendVsTabu.js');
 
 let ok = 0, fail = 0;
 function assert(desc, val) {
@@ -152,6 +152,46 @@ const fila = (over = {}) => ({
   const n = nombrarColumnasSinTitulo(['', 'CENTRO COSTO', '', 'PRECIO']);
   assert('las columnas sin título se nombran como las nombra sheet_to_json',
     n.join('|') === '__EMPTY|CENTRO COSTO|__EMPTY_1|PRECIO');
+}
+
+// ── FAL (concepto 6097), D-126 ───────────────────────────────────────────────
+{
+  const conFal = { ...MAPPING, rend: { ...MAPPING.rend, falColumn: 'FAL' } };
+  const tab  = [{ ID_CC: '11', N_CC: 'Administracion', '1003-SUELDO': 1000, '6097-FAL': 7 },
+                { ID_CC: '11', N_CC: 'Administracion', '1003-SUELDO': 500,  '6097-FAL': 3 }];
+  const rend = [fila({ CC: '0011', 'Nombre CC': 'Administracion', Precio: 1500, FAL: 10 })];
+
+  // La agrupación de MAPPING se guardó antes de FAL: no trae la categoría.
+  const res = runRendVsTabu(rend, tab, conFal);
+  const r = res.rows[0];
+  assert('FAL suma el 6097 de las dos liquidaciones y cierra contra el reporte',
+    r.tFal === 10 && r.rFal === 10 && r.dFal === 0);
+  assert('FAL entra en COSTO TOTAL de los dos lados', r.tTotal === 1510 && r.rTotal === 1510 && r.dTotal === 0);
+  assert('con la columna indicada no hay avisos', res.avisos.length === 0);
+
+  const enCargas = { ...conFal, conceptGrouping: { ...MAPPING.conceptGrouping, cargas: [{ code: '6097', sign: 1 }] } };
+  const r2 = runRendVsTabu(rend, tab, enCargas).rows[0];
+  assert('un 6097 guardado en otro grupo antes de FAL no se cuenta dos veces',
+    r2.tCargas === 0 && r2.tFal === 10 && r2.dTotal === 0);
+
+  const sinColumna = runRendVsTabu([fila({ CC: '0011', 'Nombre CC': 'Administracion', Precio: 1500 })], tab, MAPPING);
+  assert('Tabulado con FAL y reporte sin la columna: dFal null, no 0', sinColumna.rows[0].dFal === null);
+  assert('y se avisa', sinColumna.avisos.length === 1 && /FAL/.test(sinColumna.avisos[0]));
+  const s = summarizeRendVsTabu(sinColumna);
+  assert('y el semáforo no puede quedar en verde', s.status === 'warning' && s.semaforoFloor === 'warn');
+
+  const celdaVacia = runRendVsTabu([fila({ CC: '0011', 'Nombre CC': 'Administracion', Precio: 1500, FAL: '' })], tab, conFal);
+  assert('columna indicada con la celda vacía: avisa y no queda en verde',
+    celdaVacia.avisos.length === 1 && summarizeRendVsTabu(celdaVacia).semaforoFloor === 'warn');
+  const fichaVacia = buildFichasRendVsTabu(celdaVacia)[0];
+  assert('y la ficha no dice que cierra',
+    fichaVacia.body.conclusion.tone === 'warn' && /FAL/.test(fichaVacia.context[0]));
+
+  const viejo = runRendVsTabu([fila({ CC: '0011', 'Nombre CC': 'Administracion', Precio: 1500 })],
+    tab.map(({ '6097-FAL': _fal, ...resto }) => resto), MAPPING);
+  const sv = summarizeRendVsTabu(viejo);
+  assert('un mes sin FAL de ningún lado sigue en verde y sin avisos',
+    viejo.avisos.length === 0 && sv.status === 'success' && sv.semaforoFloor === null);
 }
 
 console.log(`\n${ok} ✓  ${fail} ✗`);
