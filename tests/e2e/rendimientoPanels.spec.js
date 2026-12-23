@@ -205,3 +205,36 @@ test('el FAL trae su cuenta y su concepto, y lo que se escribe viaja en la confi
   await expect.poll(() => page.evaluate(() => window.__rva?.fal))
     .toEqual({ cuentas: ['1230099'], conceptos: ['6097'] });
 });
+
+test('la Planilla de Rendimiento vs Asiento muestra el FAL arriba de la tabla', async ({ page }) => {
+  await page.goto('/tests/e2e/fixtures/rendimientoPanels.html');
+  await expect(page.locator('#rva [data-rva-fal="cuentas"]')).toHaveValue('1230013');
+  const dibujar = (falConta) => page.evaluate(async (importe) => {
+    const m = await import('/js/controls/rendVsAsiento.js');
+    const contaRows = [
+      { id_empleado: '1', cc_nombre: 'Sistemas', cuenta_contab: '5208001', id_concepto: '1003', debe: 1000, haber: 0 },
+      ...(importe === null ? [] : [{ sin_cc: true, filas: 1, cuenta_contab: '1230013', id_concepto: '6097', debe: importe, haber: 0 }]),
+    ];
+    const results = m.runRendVsAsiento(
+      [{ CC: '20', Nombre: 'Sistemas', Precio: 1000, FAL: 30 }], [],
+      { rend: { ccCodeColumn: 'CC', ccNameColumn: 'Nombre', precioColumn: 'Precio', falColumn: 'FAL' }, contaRows, ccXEeRows: [] });
+    document.querySelector('#res')?.remove();
+    const host = document.createElement('div');
+    host.id = 'res';
+    document.body.appendChild(host);
+    m.renderRendVsAsientoResults(results, host);
+  }, falConta);
+  const linea = page.locator('#res [data-rva-fal-planilla]');
+
+  await dibujar(30);
+  await page.locator('#res').getByRole('tab', { name: 'Planilla' }).click();
+  await expect(linea).toContainText('Rend 30,00 · CONTA 30,00');
+  await expect(linea.locator('.badge--success')).toHaveText('Dif. FAL 0,00');
+
+  // La segunda corrida abre sola en la Planilla: es la solapa que quedó guardada.
+  await dibujar(25);
+  await expect(linea.locator('.badge--danger')).toContainText('5,00');
+
+  await dibujar(null);
+  await expect(linea.locator('.badge--warning')).toHaveText('sin comparar');
+});

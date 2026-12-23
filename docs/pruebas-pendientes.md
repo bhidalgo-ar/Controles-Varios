@@ -27,8 +27,8 @@
 - Rendimiento vs Tabulado y Rendimiento x EE, con el Tabulado de la 01 y el de la 03 en el casillero de la otra empresa y
   los rendimientos corregidos: todo sin diferencias. **Antes de correr, apretá "↺ Restaurar defaults"** en la agrupación de
   conceptos: si tu navegador ya guardó la anterior, Precio y Cargas no cierran.
-- Rendimiento vs Asiento con la Contabilidad completa: el Resumen trae "Dif. FAL" y tiene que dar 0,00. Si dice que no se
-  comparó, revisá la cuenta y el concepto del FAL en el Paso 2.
+- Rendimiento vs Asiento: el FAL ya se corrió con la Contabilidad real y dio 0,00 (visto en el Excel). Falta verlo en
+  pantalla: sale en el Resumen y arriba de la tabla de la Planilla.
 
 Si sólo tenés tiempo para tres cosas, son estas, y en este orden:
 
