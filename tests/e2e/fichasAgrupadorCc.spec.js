@@ -180,7 +180,7 @@ test.describe('Rendimiento vs Tabulado — ficha por centro de costo', () => {
 
     await expect(ficha.locator('.ficha-detail__grid thead th')).toHaveText(
       ['Concepto', 'Rendimiento', 'Tabulado', 'Diferencia']);
-    await expect(ficha.locator('.ficha-detail__grid tbody tr')).toHaveCount(6);
+    await expect(ficha.locator('.ficha-detail__grid tbody tr')).toHaveCount(7);
     await expect(ficha.locator('.ficha-detail__row--neg')).toHaveCount(1);
     await expect(ficha.locator('.ficha-detail__row--neg')).toContainText('PRECIO');
 

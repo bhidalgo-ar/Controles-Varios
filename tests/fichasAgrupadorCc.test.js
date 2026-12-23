@@ -233,7 +233,7 @@ assert('la tabla del Tabulado cierra en oscuro y la del Rendimiento en el residu
 
 assert('el detalle es un renglón por concepto con Rendimiento, Tabulado y la diferencia',
   porCc['0011'].body.detail.columns.map(c => c.label).join('|') === 'Concepto|Rendimiento|Tabulado|Diferencia'
-  && porCc['0011'].body.detail.rows.length === 6);
+  && porCc['0011'].body.detail.rows.length === 7);
 
 assert('…y marca en rojo sólo la categoría que no cierra',
   porCc['0011'].body.detail.rows.filter(r => r.tone === 'neg').map(r => r.categoria).join(',') === 'PRECIO');

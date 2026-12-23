@@ -16,8 +16,8 @@ import {
 } from '../ui/resultBlocks.js';
 //
 // Compara el Reporte de Rendimiento de M4 (por CC) contra el Tabulado.
-// Calcula PRECIO, ASIG. ESTÍMULO, CARGAS SS, PROV. MES, PROV. CCSS MES y FAL
-// directamente de las columnas individuales del Tabulado (ej: "1003-SUELDO"),
+// Calcula PRECIO, ASIG. ESTÍMULO, RETIROS, CARGAS SS, PROV. MES, PROV. CCSS MES
+// y FAL directamente de las columnas individuales del Tabulado (ej: "1003-SUELDO"),
 // usando los conceptos definidos en "Detalles de conceptos".
 
 // ── Conceptos del Tabulado por categoría ─────────────────────────────────────
@@ -54,6 +54,22 @@ export const DEFAULT_CONCEPT_CONFIG = {
   ],
 };
 
+// RETIROS: lo que cobra la gente de la empresa 03 de Marval, que no tiene sueldo
+// ni cargas. Es una columna propia del Reporte de Rendimiento. No está en la
+// agrupación editable: el editor sólo ofrece los conceptos del Tabulado
+// principal (deuda, D-102).
+const RETIROS_CODES = [{ code: '9200', sign: 1 }, { code: '9205', sign: 1 }];
+
+/**
+ * La agrupación editable más RETIROS. Un código que el analista ya puso en otra
+ * columna no se vuelve a sumar en RETIROS: contado dos veces daría el doble.
+ */
+export function agrupacionDeCorrida(grouping) {
+  const completa = completarAgrupacion(grouping);
+  const yaAgrupados = new Set(Object.values(completa).flat().map(e => e.code));
+  return { ...completa, retiros: RETIROS_CODES.filter(e => !yaAgrupados.has(e.code)) };
+}
+
 /**
  * La agrupación que se usa en la corrida. Una guardada antes de que existiera
  * FAL no trae esa categoría: se completa con la semilla, y el 6097 se saca de
@@ -87,6 +103,8 @@ export const COLS = [
     xlHdr: 'FFCCE0F5', xlBg: 'FFF0F6FD' },
   { key: 'estimulo', label: 'ASIG. ESTÍMULO',  rKey: 'rEstimulo', tKey: 'tEstimulo', dKey: 'dEstimulo',
     xlHdr: 'FFC9EDD8', xlBg: 'FFEDF9F2' },
+  { key: 'retiros',  label: 'RETIROS',         rKey: 'rRetiros',  tKey: 'tRetiros',  dKey: 'dRetiros',
+    xlHdr: 'FFFCE4D6', xlBg: 'FFFEF4EC' },
   { key: 'cargas',   label: 'CARGAS SS',       rKey: 'rCargas',   tKey: 'tCargas',   dKey: 'dCargas',
     xlHdr: 'FFF5CCCC', xlBg: 'FFFCEAEA' },
   { key: 'provMes',  label: 'PROV. MES',       rKey: 'rProvMes',  tKey: 'tProvMes',  dKey: 'dProvMes',
@@ -169,7 +187,7 @@ export function summarizeRendVsTabu(results) {
     unitsWithDiff,
     diffTotalAmount,
     worstCase,
-    contextNote: avisos.length ? 'FAL sin comparar: el reporte no tiene indicada la columna' : null,
+    contextNote: avisos.length ? 'quedó algo sin comparar: ver el aviso' : null,
     resumen: resumenDelRendVsTabu(results),
   };
 }
@@ -181,63 +199,86 @@ export function runRendVsTabu(rendRows, tabRows, mapping) {
   const tm = mapping.tab;
 
   // Usar agrupación personalizada si fue configurada, si no los defaults
-  const conceptConfig = completarAgrupacion(mapping.conceptGrouping);
+  const conceptConfig = agrupacionDeCorrida(mapping.conceptGrouping);
 
-  // Construir mapa código → columna desde los headers del Tabulado
-  const sampleRow  = tabRows[0] || {};
-  const colByCode  = buildColByCode(sampleRow);
-
-  // Para cada categoría, resolver qué columnas del Tabulado corresponden
-  const catCols = {};
-  for (const [catKey, entries] of Object.entries(conceptConfig)) {
-    catCols[catKey] = entries
-      .map(e => ({ col: colByCode[e.code] || null, sign: e.sign, code: e.code }))
-      .filter(e => e.col !== null);
+  // Los Tabulados que entraron: el principal y, si se cargó, el de la otra
+  // empresa (de ahí salen los RETIROS de la 03). Cada archivo tiene su propio
+  // mapeo y su propio orden de columnas, así que las columnas de centro de
+  // costo y de concepto se resuelven POR Tabulado.
+  const avisos = [];
+  const tabulados = [];
+  for (const t of [
+    { rows: tabRows || [],          map: tm },
+    { rows: mapping.tab2Rows || [], map: mapping.tab2 || {}, otra: true },
+  ]) {
+    if (t.rows.length === 0) continue;
+    if (t.otra && !t.map.idCCColumn && !t.map.ccColumn) {
+      avisos.push('El Tabulado de la otra empresa no tiene indicada la columna de centro de costo, así '
+        + 'que no se usó. Confirmala al cargar el archivo y volvé a ejecutar.');
+      continue;
+    }
+    tabulados.push(t);
   }
 
-  // Columnas CC del Tabulado (del mapping estándar del tabulado)
-  const tabCcCodeCol = tm.idCCColumn || null;
-  const tabCcNameCol = tm.ccColumn   || null;
+  const colByCode  = {};  // unión de los dos, para la leyenda y la ficha
+  const tabGroups  = new Map();  // mapKey → bucket de sumas
 
-  // ── Agrupar Tabulado por CC ────────────────────────────────────────────────
-  const tabGroups = new Map();  // mapKey → bucket de sumas
-
-  for (const row of tabRows) {
-    const rawCode = tabCcCodeCol ? norm(row[tabCcCodeCol]) : '';
-    const rawName = tabCcNameCol ? norm(row[tabCcNameCol]) : '';
-    const codeKey = normCCCode(rawCode);
-    const nameKey = normCCName(rawName);
-    const mapKey  = codeKey || nameKey;
-    if (!mapKey) continue;
-
-    if (!tabGroups.has(mapKey)) {
-      tabGroups.set(mapKey, {
-        codeKey, nameKey,
-        precio: 0, estimulo: 0, cargas: 0, provMes: 0, provCcss: 0, fal: 0,
-        // Lo mismo que las seis categorías, pero abierto concepto por concepto:
-        // es lo que hace que la diferencia de un centro de costo se pueda
-        // descomponer en la ficha ("de dónde salen los $X de CARGAS SS"). No es
-        // otra cuenta — es la MISMA suma, guardada antes de acumularse en la
-        // categoría. La clave lleva la categoría adelante porque un mismo código
-        // puede estar configurado en dos categorías distintas.
-        byCode: {},
-      });
+  for (const t of tabulados) {
+    const columnas = buildColByCode(t.rows[0] || {});
+    for (const [code, col] of Object.entries(columnas)) {
+      if (!colByCode[code]) colByCode[code] = col;
     }
-    const g = tabGroups.get(mapKey);
 
-    for (const { key: catKey } of COMPONENT_COLS) {
-      for (const { col, sign, code } of (catCols[catKey] || [])) {
-        const aporte = (toNum(row[col]) ?? 0) * sign;
-        g[catKey] += aporte;
-        const k = `${catKey}|${code}`;
-        g.byCode[k] = (g.byCode[k] ?? 0) + aporte;
+    // Para cada categoría, resolver qué columnas del Tabulado corresponden
+    const catCols = {};
+    for (const [catKey, entries] of Object.entries(conceptConfig)) {
+      catCols[catKey] = entries
+        .map(e => ({ col: columnas[e.code] || null, sign: e.sign, code: e.code }))
+        .filter(e => e.col !== null);
+    }
+
+    // Columnas CC del Tabulado (del mapping estándar del tabulado)
+    const tabCcCodeCol = t.map.idCCColumn || null;
+    const tabCcNameCol = t.map.ccColumn   || null;
+
+    // ── Agrupar Tabulado por CC ──────────────────────────────────────────────
+    for (const row of t.rows) {
+      const rawCode = tabCcCodeCol ? norm(row[tabCcCodeCol]) : '';
+      const rawName = tabCcNameCol ? norm(row[tabCcNameCol]) : '';
+      const codeKey = normCCCode(rawCode);
+      const nameKey = normCCName(rawName);
+      const mapKey  = codeKey || nameKey;
+      if (!mapKey) continue;
+
+      if (!tabGroups.has(mapKey)) {
+        tabGroups.set(mapKey, {
+          codeKey, nameKey,
+          precio: 0, estimulo: 0, retiros: 0, cargas: 0, provMes: 0, provCcss: 0, fal: 0,
+          // Lo mismo que las categorías, pero abierto concepto por concepto:
+          // es lo que hace que la diferencia de un centro de costo se pueda
+          // descomponer en la ficha ("de dónde salen los $X de CARGAS SS"). No
+          // es otra cuenta — es la MISMA suma, guardada antes de acumularse en
+          // la categoría. La clave lleva la categoría adelante porque un mismo
+          // código puede estar configurado en dos categorías distintas.
+          byCode: {},
+        });
+      }
+      const g = tabGroups.get(mapKey);
+
+      for (const { key: catKey } of COMPONENT_COLS) {
+        for (const { col, sign, code } of (catCols[catKey] || [])) {
+          const aporte = (toNum(row[col]) ?? 0) * sign;
+          g[catKey] += aporte;
+          const k = `${catKey}|${code}`;
+          g.byCode[k] = (g.byCode[k] ?? 0) + aporte;
+        }
       }
     }
   }
 
-  // COSTO TOTAL por grupo = suma de categorías (sin retiros)
+  // COSTO TOTAL por grupo = suma de categorías
   for (const g of tabGroups.values()) {
-    g.total = g.precio + g.estimulo + g.cargas + g.provMes + g.provCcss + g.fal;
+    g.total = COMPONENT_COLS.reduce((s, c) => s + g[c.key], 0);
   }
 
   // Índice secundario por nombre (fallback en el matching)
@@ -257,11 +298,13 @@ export function runRendVsTabu(rendRows, tabRows, mapping) {
 
     const rPrecio   = toNum(rRow[rm.precioColumn]);
     const rEstimulo = toNum(rRow[rm.estimuloColumn]);
+    const rRetiros  = toNum(rRow[rm.retirosColumn]);
     const rCargas   = toNum(rRow[rm.cargasColumn]);
     const rProvMes  = toNum(rRow[rm.provMesColumn]);
     const rProvCcss = toNum(rRow[rm.provCcssColumn]);
     const rFal      = toNum(rRow[rm.falColumn]);
-    const rTotal    = (rPrecio ?? 0) + (rEstimulo ?? 0) + (rCargas ?? 0) + (rProvMes ?? 0) + (rProvCcss ?? 0) + (rFal ?? 0);
+    const rTotal    = (rPrecio ?? 0) + (rEstimulo ?? 0) + (rRetiros ?? 0) + (rCargas ?? 0) + (rProvMes ?? 0)
+      + (rProvCcss ?? 0) + (rFal ?? 0);
 
     // Matching: código primero, nombre como fallback
     const codeKey = normCCCode(ccCode);
@@ -270,11 +313,17 @@ export function runRendVsTabu(rendRows, tabRows, mapping) {
              || (nameKey && tabByName.get(nameKey))
              || null;
 
+    // El reporte trae retiros, el Tabulado no, y no está el de la otra empresa:
+    // no es una diferencia de la liquidación, falta el archivo (D-036).
+    const faltaOtroTab = tab !== null && !tabulados.some(t => t.otra)
+      && Math.abs(rRetiros ?? 0) > CENTAVO && Math.abs(tab.retiros) <= CENTAVO;
+
     rows.push({
       ccCode, ccName,
-      rPrecio, rEstimulo, rCargas, rProvMes, rProvCcss, rFal, rTotal,
+      rPrecio, rEstimulo, rRetiros, rCargas, rProvMes, rProvCcss, rFal, rTotal,
       tPrecio:   tab ? tab.precio   : null,
       tEstimulo: tab ? tab.estimulo : null,
+      tRetiros:  tab && !faltaOtroTab ? tab.retiros : null,
       tCargas:   tab ? tab.cargas   : null,
       tProvMes:  tab ? tab.provMes  : null,
       tProvCcss: tab ? tab.provCcss : null,
@@ -282,11 +331,13 @@ export function runRendVsTabu(rendRows, tabRows, mapping) {
       tTotal:    tab ? tab.total    : null,
       dPrecio:   diffOrNull(tab?.precio, rPrecio),
       dEstimulo: diffOrNull(tab?.estimulo, rEstimulo),
+      dRetiros:  faltaOtroTab ? null : diffOrNull(tab?.retiros, rRetiros),
       dCargas:   diffOrNull(tab?.cargas, rCargas),
       dProvMes:  diffOrNull(tab?.provMes, rProvMes),
       dProvCcss: diffOrNull(tab?.provCcss, rProvCcss),
       dFal:      diffOrNull(tab?.fal, rFal),
-      dTotal:    diffOrNull(tab?.total, rTotal),
+      dTotal:    faltaOtroTab ? null : diffOrNull(tab?.total, rTotal),
+      faltaOtroTab,
       // El Tabulado abierto concepto por concepto, para la ficha del CC. Un CC
       // que no está en el Tabulado no tiene ninguno: `null`, no `{}`.
       tByCode:   tab ? tab.byCode : null,
@@ -300,6 +351,7 @@ export function runRendVsTabu(rendRows, tabRows, mapping) {
     sinTabData:  rows.filter(r => r.sinTabData).length,
     difPrecio:   rows.filter(r => hasDiff(r.dPrecio)).length,
     difEstimulo: rows.filter(r => hasDiff(r.dEstimulo)).length,
+    difRetiros:  rows.filter(r => hasDiff(r.dRetiros)).length,
     difCargas:   rows.filter(r => hasDiff(r.dCargas)).length,
     difProvMes:  rows.filter(r => hasDiff(r.dProvMes)).length,
     difProvCcss: rows.filter(r => hasDiff(r.dProvCcss)).length,
@@ -312,20 +364,27 @@ export function runRendVsTabu(rendRows, tabRows, mapping) {
   // aviso: es un dato que no existe en el período (D-036).
   // Se decide centro de costo por centro de costo: el total del Tabulado puede
   // compensarse entre dos, y una celda vacía del reporte tampoco se comparó.
-  const avisos = [];
-  const sinFal = rows.filter(falSinComparar);
-  if (sinFal.length > 0) {
-    const cuantos = `${sinFal.length} centro${sinFal.length === 1 ? '' : 's'} de costo`;
-    avisos.push(rm.falColumn
-      ? `En ${cuantos} el Tabulado trae FAL y el Reporte de Rendimiento tiene la celda de FAL vacía, `
+  const cuantos = n => `${n} centro${n === 1 ? '' : 's'} de costo`;
+  const sinOtroTab = rows.filter(r => r.faltaOtroTab).length;
+  if (sinOtroTab > 0) {
+    avisos.push(`En ${cuantos(sinOtroTab)} el reporte trae RETIROS y no se cargó el Tabulado de la otra `
+      + 'empresa, así que no se pudieron comparar. Cargalo en su casillero y volvé a ejecutar.');
+  }
+  for (const c of COMPONENT_COLS.filter(c => OPCIONALES.includes(c.key))) {
+    const n = rows.filter(r => !r.faltaOtroTab && categoriasSinComparar(r).includes(c)).length;
+    if (n === 0) continue;
+    avisos.push(rm[REPORT_COLUMN[c.key]]
+      ? `En ${cuantos(n)} el Tabulado trae ${c.label} y el Reporte de Rendimiento tiene la celda vacía, `
         + 'así que no se pudo comparar.'
-      : `En ${cuantos} el Tabulado trae FAL y el Reporte de Rendimiento no tiene indicada la columna FAL, `
-        + 'así que no se pudo comparar. Si el reporte la trae, elegila en «Columna de FAL» al cargarlo y '
-        + 'volvé a ejecutar.');
+      : `En ${cuantos(n)} el Tabulado trae ${c.label} y el Reporte de Rendimiento no tiene indicada la `
+        + `columna, así que no se pudo comparar. Si el reporte la trae, elegila en «Columna de ${c.label}» `
+        + 'al cargarlo y volvé a ejecutar.');
   }
 
   return {
     summary, rows, avisos, period: mapping.period || '', meta: { conceptConfig, colByCode },
+    // Cuántos Tabulados entraron de verdad (D-036).
+    tabulados: tabulados.length,
     // El puente del Resumen: Total Rendimiento → Diferencia comparada → Total
     // Tabulado. Reutiliza `dTotal` (ya D-086: `diffOrNull` sale `null` si falta
     // un lado, así que la suma de esta corrida NO cuenta como cero al CC que no
@@ -348,7 +407,8 @@ function bridgeDelRunRendVsTabu(rows) {
   const totalRend = rows.reduce((s, r) => s + (r.rTotal ?? 0), 0);
   const totalTab  = rows.reduce((s, r) => s + (r.tTotal ?? 0), 0);
   const diffComparada = rows.reduce((s, r) => s + (r.dTotal ?? 0), 0);
-  const sinTab = rows.filter(r => r.sinTabData);
+  const sinTab = rows.filter(r => r.dTotal === null);
+  const motivo = sinTab.every(r => r.sinTabData) ? 'sin datos en el Tabulado' : 'sin comparar';
 
   return {
     steps: [
@@ -363,7 +423,7 @@ function bridgeDelRunRendVsTabu(rows) {
       ],
     },
     uncompared: sinTab.length === 0 ? null : {
-      label: `${sinTab.length} centro${sinTab.length === 1 ? '' : 's'} de costo sin datos en el Tabulado, por`,
+      label: `${sinTab.length} centro${sinTab.length === 1 ? '' : 's'} de costo ${motivo}, por`,
       amount: sinTab.reduce((s, r) => s + (r.rTotal ?? 0), 0),
     },
   };
@@ -403,7 +463,7 @@ export function renderRendVsTabuResults(results, container) {
         tone,
         title: ccsWithDiff.length === 0
           ? (avisos.length
-            ? 'FAL quedó sin comparar; en las demás categorías no hay diferencias.'
+            ? 'Quedó algo sin comparar; en lo demás no hay diferencias.'
             : 'Rendimiento y Tabulado coinciden en todos los centros de costo.')
           : `${ccsWithDiff.length} de ${rows.length} centros de costo tienen diferencia.`,
         body: ccsWithDiff.length === 0
@@ -461,8 +521,8 @@ export function renderRendVsTabuResults(results, container) {
 //
 // Las dos tablas de arriba no son simétricas, y es a propósito: el Tabulado se
 // puede abrir concepto por concepto (de ahí sale cada peso, con su código) y el
-// Reporte de Rendimiento no — informa las seis categorías ya sumadas y nada
-// más. Repetir las seis categorías de los dos lados no agregaría nada; la
+// Reporte de Rendimiento no — informa las siete categorías ya sumadas y nada
+// más. Repetir las siete categorías de los dos lados no agregaría nada; la
 // comparación categoría por categoría, con la diferencia al lado, está en la
 // tabla de detalle de abajo.
 //
@@ -479,10 +539,10 @@ const COL_TOTAL = COLS[COLS.length - 1];
 // ── El sub-objeto que dibuja el tablero del Resumen ─────────────────────────
 //
 // La unidad es el CENTRO DE COSTO, no el legajo. Cada CC se abre en una
-// instancia por CATEGORÍA con diferencia (las seis de `COMPONENT_COLS`, nunca
-// COSTO TOTAL: es la suma de esas seis y contaría dos veces la misma
+// instancia por CATEGORÍA con diferencia (las siete de `COMPONENT_COLS`, nunca
+// COSTO TOTAL: es la suma de esas siete y contaría dos veces la misma
 // diferencia, el mismo motivo que ya usa `summarizeRendVsTabu`) — es lo que
-// permite que "byCause" junte las seis categorías por separado (§4) en vez de
+// permite que "byCause" junte las siete categorías por separado (§4) en vez de
 // un solo número por CC, que escondería un CC con dos categorías compensadas.
 function instanciasPorCategoriaRvt(rows) {
   const out = [];
@@ -530,8 +590,8 @@ function resumenDelRendVsTabu(results) {
 const SEVERIDAD_DE_ESTADO = { conDif: 'error', sinComparar: 'warn', margen: 'info', centavo: 'ok' };
 
 /**
- * En qué estado cerró un centro de costo: gana el peor de sus SEIS categorías
- * componentes. COSTO TOTAL queda afuera porque es la suma de esas seis y
+ * En qué estado cerró un centro de costo: gana el peor de sus SIETE categorías
+ * componentes. COSTO TOTAL queda afuera porque es la suma de esas siete y
  * contaría dos veces la misma diferencia — el mismo criterio que usa
  * `summarizeRendVsTabu()` para el monto en juego.
  *
@@ -543,23 +603,34 @@ function estadoDeCentroDeCosto(r) {
   return estadoDeFila(diferenciasDeFila(r));
 }
 
+// Las categorías que pueden no existir en un período o en un centro de costo, y
+// la clave del mapeo del reporte de cada una.
+const OPCIONALES = ['retiros', 'fal'];
+const REPORT_COLUMN = { retiros: 'retirosColumn', fal: 'falColumn' };
+
 /**
- * Las diferencias que deciden el estado de un centro de costo. FAL queda afuera
- * cuando no hay de ningún lado (un mes anterior al concepto): si no, todos los
- * centros de costo saldrían «Sin comparar».
+ * Las categorías opcionales que tienen importe de un lado y no se pudieron
+ * comparar: falta la columna, la celda o el Tabulado de la otra empresa.
+ */
+function categoriasSinComparar(r) {
+  if (r.sinTabData) return [];
+  return COMPONENT_COLS.filter(c => OPCIONALES.includes(c.key) && r[c.dKey] == null
+    && (Math.abs(r[c.rKey] ?? 0) > CENTAVO || Math.abs(r[c.tKey] ?? 0) > CENTAVO));
+}
+
+/**
+ * Las diferencias que deciden el estado de un centro de costo. RETIROS y FAL
+ * quedan afuera cuando no hay de ningún lado (una corrida o un mes sin el dato):
+ * si no, todos los centros de costo saldrían «Sin comparar».
  */
 function diferenciasDeFila(r) {
+  const sinComparar = categoriasSinComparar(r);
   return COMPONENT_COLS
-    .filter(c => c.key !== 'fal' || r.rFal != null || Math.abs(r.tFal ?? 0) > CENTAVO)
+    .filter(c => !OPCIONALES.includes(c.key) || r[c.dKey] != null || sinComparar.includes(c))
     .map(c => r[c.dKey]);
 }
 
-/** El Tabulado trae FAL en este centro de costo y el reporte no dio con qué compararlo. */
-function falSinComparar(r) {
-  return !r.sinTabData && r.rFal == null && Math.abs(r.tFal ?? 0) > CENTAVO;
-}
-
-/** La mayor de las seis diferencias, en valor absoluto. */
+/** La mayor de las siete diferencias, en valor absoluto. */
 function mayorDiferencia(r) {
   return COMPONENT_COLS.reduce((m, c) => Math.max(m, Math.abs(r[c.dKey] ?? 0)), 0);
 }
@@ -598,11 +669,11 @@ function fichaDeCentroDeCosto(r, results) {
         ? 'El centro de costo no aparece en el Tabulado'
         : conDif.length
           ? `${conDif.length} de ${COMPONENT_COLS.length} categorías con diferencia`
-          : falSinComparar(r)
-          ? 'FAL quedó sin comparar: el Reporte de Rendimiento no trae el importe'
+          : categoriasSinComparar(r).length
+          ? `${categoriasSinComparar(r).map(c => c.label).join(' y ')} sin comparar`
           : estado === 'margen'
-            ? `Cierran las seis — la mayor diferencia, ${fmt(mayorDiferencia(r))}, queda abajo del monto del cliente`
-            : 'Las seis categorías cierran al centavo',
+            ? `Cierran las siete — la mayor diferencia, ${fmt(mayorDiferencia(r))}, queda abajo del monto del cliente`
+            : 'Las siete categorías cierran al centavo',
     ],
     // El segundo eje: en qué categoría no cierra. Las mismas marcas del
     // desplegable `Marcas ▾` de la barra (§3).
@@ -647,7 +718,7 @@ function fichaDeCentroDeCosto(r, results) {
           dif:  r[c.dKey],
           tone: hasDiff(r[c.dKey]) ? 'neg' : undefined,
         })),
-        foot: { label: `Diferencia de ${COL_TOTAL.label} — la suma de las seis`, value: r.dTotal },
+        foot: { label: `Diferencia de ${COL_TOTAL.label} — la suma de las siete`, value: r.dTotal },
       },
       // 4. La conclusión: qué mirar, no un resumen.
       conclusion: conclusionDeCentroDeCosto(r, { conDif, peor, results }),
@@ -721,12 +792,17 @@ function conclusionDeCentroDeCosto(r, { conDif, peor, results }) {
         + `${COMPONENT_COLS.length - conDif.length} de las ${COMPONENT_COLS.length} categorías ya cierran.`,
     };
   }
-  if (falSinComparar(r)) {
+  const sinComparar = categoriasSinComparar(r);
+  if (sinComparar.length > 0) {
+    const nombres = sinComparar.map(c => c.label).join(' y ');
     return {
       tone: 'warn',
-      title: 'FAL quedó sin comparar',
-      text: `El Tabulado trae FAL por ${fmt(r.tFal)} y el Reporte de Rendimiento no trae el importe. Revisá `
-        + 'en el Paso 2 que la «Columna de FAL» esté elegida y que el reporte la tenga.',
+      title: `${nombres} sin comparar`,
+      text: r.faltaOtroTab
+        ? 'El Reporte de Rendimiento trae RETIROS y no se cargó el Tabulado de la otra empresa. Cargalo en '
+          + 'su casillero y volvé a ejecutar.'
+        : `Falta el importe de ${nombres} en uno de los dos lados. Revisá en el Paso 2 que la columna esté `
+          + 'elegida y que el reporte la tenga.',
     };
   }
   const mayor = mayorDiferencia(r);
@@ -740,7 +816,7 @@ function conclusionDeCentroDeCosto(r, { conDif, peor, results }) {
   }
   return {
     tone: 'ok',
-    title: 'Cierra al centavo en las seis categorías',
+    title: 'Cierra al centavo en las siete categorías',
     text: 'El Reporte de Rendimiento y el Tabulado dicen lo mismo. No hay nada para revisar en este centro '
       + 'de costo.',
   };
@@ -761,7 +837,7 @@ function renderRendVsTabuFichas(panel, { fichas, results }) {
     unitLabel: 'centros de costo',
     estadoDe: f => f.estado,
     // El segundo eje de este control es LA CATEGORÍA (§3 de la spec): en cuál de
-    // las seis no cierra el centro de costo, que es otra pregunta que cómo cerró.
+    // las siete no cierra el centro de costo, que es otra pregunta que cómo cerró.
     marcas: COMPONENT_COLS.map(c => ({
       value: c.key,
       label: `Diferencia en ${c.label}`,
@@ -799,7 +875,7 @@ function renderRendVsTabuFichas(panel, { fichas, results }) {
 
 /**
  * La leyenda: qué columnas del Tabulado suman a cada categoría. La usan los dos
- * controles que calculan las seis categorías desde el Tabulado —éste y
+ * controles que calculan las siete categorías desde el Tabulado —éste y
  * Rendimiento x EE—, igual que ya comparten `DEFAULT_CONCEPT_CONFIG`.
  *
  * @param {HTMLElement} host
@@ -849,7 +925,7 @@ function renderRendVsTabuPlanilla(container, { rows, results }) {
     ...cols.flatMap(c => [
       { key: c.rKey, label: 'Rend', sub: 'del Reporte de Rendimiento', band: c.label, num: true },
       { key: c.tKey, label: 'Tab',
-        sub: c.key === 'total' ? 'la suma de las seis categorías' : 'la suma de sus conceptos en el Tabulado',
+        sub: c.key === 'total' ? 'la suma de las siete categorías' : 'la suma de sus conceptos en el Tabulado',
         band: c.label, num: true },
       { key: c.dKey, label: 'CTRL', sub: 'Tab − Rend', band: c.label, diff: true, close: true,
         absentLabel: 'sin comparar',
@@ -868,8 +944,8 @@ function renderRendVsTabuPlanilla(container, { rows, results }) {
     rows,
     unitLabel: 'centros de costo',
     // La unidad de este control es el CENTRO DE COSTO, no el legajo, y el estado
-    // sale de las seis categorías componentes — no de COSTO TOTAL, que es la
-    // suma de esas seis y contaría dos veces la misma diferencia (igual que
+    // sale de las siete categorías componentes — no de COSTO TOTAL, que es la
+    // suma de esas siete y contaría dos veces la misma diferencia (igual que
     // `summarizeRendVsTabu`).
     estadoDe: estadoDeCentroDeCosto,
     getLabel: r => `${r.ccCode} — ${r.ccName}`,

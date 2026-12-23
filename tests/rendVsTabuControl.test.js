@@ -194,5 +194,42 @@ const fila = (over = {}) => ({
     viejo.avisos.length === 0 && sv.status === 'success' && sv.semaforoFloor === null);
 }
 
+// ── RETIROS (9200 + 9205) con el Tabulado de la otra empresa, D-127 ──────────
+{
+  const base = { ...MAPPING, rend: { ...MAPPING.rend, retirosColumn: 'Retiros' } };
+  const con03 = { ...base, tab2: { idCCColumn: 'CC03', ccColumn: 'NOM03' }, tab2Rows: [
+    { CC03: '11', NOM03: 'Administracion', '9205-RETIRO': 800, '9200-APOYO_FINAN': 200 },
+    { CC03: '34', NOM03: 'Servicios Legales', '9205-RETIRO': 500, '9200-APOYO_FINAN': 0 },
+  ] };
+  const tab  = [{ ID_CC: '11', N_CC: 'Administracion', '1003-SUELDO': 1500 }];
+  const rend = [
+    fila({ CC: '0011', 'Nombre CC': 'Administracion', Precio: 1500, Retiros: 1000 }),
+    fila({ CC: '0034', 'Nombre CC': 'Servicios Legales', Retiros: 500 }),
+  ];
+
+  const res = runRendVsTabu(rend, tab, con03);
+  const [admin, legales] = res.rows;
+  assert('RETIROS junta el Tabulado de la otra empresa y cierra contra el reporte',
+    res.tabulados === 2 && admin.tRetiros === 1000 && admin.dRetiros === 0);
+  assert('RETIROS entra en COSTO TOTAL de los dos lados',
+    admin.tTotal === 2500 && admin.rTotal === 2500 && admin.dTotal === 0);
+  assert('un CC que sólo está en la otra empresa también se compara',
+    legales.sinTabData === false && legales.dTotal === 0);
+  assert('sin avisos', res.avisos.length === 0);
+
+  const sin03 = runRendVsTabu(rend, tab, base);
+  assert('sin el Tabulado de la otra empresa, RETIROS y el total quedan sin comparar, no como diferencia',
+    sin03.rows[0].dRetiros === null && sin03.rows[0].dTotal === null && sin03.summary.difRetiros === 0);
+  assert('y el CC que sólo está en la otra empresa sale sin datos', sin03.rows[1].sinTabData === true);
+  const s = summarizeRendVsTabu(sin03);
+  assert('avisa y no queda en verde',
+    sin03.avisos.length === 1 && /otra empresa/.test(sin03.avisos[0]) && s.semaforoFloor === 'warn');
+  assert('la ficha lo dice', /RETIROS/.test(buildFichasRendVsTabu(sin03)[0].context[0]));
+
+  const sinCc = runRendVsTabu(rend, tab, { ...con03, tab2: {} });
+  assert('el Tabulado de la otra empresa sin columna de CC queda afuera y se avisa',
+    sinCc.tabulados === 1 && sinCc.avisos.some(a => /columna de centro de costo/.test(a)));
+}
+
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail > 0) process.exit(1);

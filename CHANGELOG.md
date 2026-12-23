@@ -7,6 +7,12 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(rend-vs-tabu): RETIROS por centro de costo, con el Tabulado de la otra empresa — 2026-12-23
+
+Rendimiento vs Tabulado compara la columna **RETIROS** del reporte (9200 + 9205), igual que Rendimiento x EE (D-127).
+- Casillero opcional "Tabulado — la otra empresa (01 o 03)". Con los dos controles en la misma corrida se sube una vez.
+- Sin ese Tabulado, los centros de costo con retiros quedan sin comparar (RETIROS y COSTO TOTAL), con aviso.
+
 ### feat(rendimiento): columna FAL (concepto 6097) en Rendimiento vs Tabulado y Rendimiento x EE — 2026-12-23
 
 Pedido de Willy. Los dos controles suman el concepto 6097 del Tabulado en una columna **FAL**, entre PROV. CCSS MES y

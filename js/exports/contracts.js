@@ -318,7 +318,7 @@ const nrReporte = {
 
 // ── Rendimiento (Paso 6) ─────────────────────────────────────────────────────
 // Las tres pantallas de Rendimiento comparten las categorías y sus etiquetas
-// (FAL no está en Rend vs Asiento, D-126): se derivan de `COLS` (js/controls/rendVsTabu.js) en vez de
+// (RETIROS y FAL no están en Rend vs Asiento, D-126 y D-127): se derivan de `COLS` (js/controls/rendVsTabu.js) en vez de
 // repetirlas acá, igual que NR deriva sus 18 conceptos de `NR_CONCEPTS`.
 //
 // De qué columna del Reporte de Rendimiento sale cada categoría. Es
@@ -327,6 +327,7 @@ const nrReporte = {
 const REND_CAT_KEY = {
   precio:   'precioColumn',
   estimulo: 'estimuloColumn',
+  retiros:  'retirosColumn',
   cargas:   'cargasColumn',
   provMes:  'provMesColumn',
   provCcss: 'provCcssColumn',
@@ -393,7 +394,7 @@ const rendVsAsientoControlar = {
     // dato de la corrida, no del contrato — así que estos labels ('Rend'/
     // 'CONTA'/'CTRL…') son el default de `writeGroupedContractSheet` (CSV,
     // pantalla) y el módulo pasa `opts.headerLabel` para el .xlsx real.
-    ...COLS.filter(c => c.key !== 'fal').flatMap(c => [
+    ...COLS.filter(c => c.key !== 'fal' && c.key !== 'retiros').flatMap(c => [
       { label: 'Rend',             key: c.rKey,           width: 18, from: [REND_CAT_KEY[c.key]], fromFile: 'rend_file', necessity: rendCatNecessity(c.key), type: 'num', group: c.key },
       // CONTA se clasifica por CUENTA_CONTAB / ID_CONCEPTO según `rvaConfig`,
       // no por una columna mapeada (`FIELD_DEFS.conta_file` no declara ninguna).
@@ -411,9 +412,7 @@ const rendXEeControlar = {
     meta:      { headerColor: 'FFE0E0E0' },                      // Legajo / Nombre / COSTO TOTAL (Reporte): sin fondo de dato
     precio:    REND_CAT_GROUPS.precio,
     estimulo:  REND_CAT_GROUPS.estimulo,
-    // RETIROS es sólo de Rend x EE (la gente de la empresa 03): no está en
-    // `COLS`, así que su color vive acá.
-    retiros:   { label: 'RETIROS', headerColor: 'FFFCE4D6', dataColor: 'FFFEF4EC' },
+    retiros:   REND_CAT_GROUPS.retiros,
     cargas:    REND_CAT_GROUPS.cargas,
     provMes:   REND_CAT_GROUPS.provMes,
     provCcss:  REND_CAT_GROUPS.provCcss,
@@ -427,12 +426,9 @@ const rendXEeControlar = {
     { label: 'COSTO TOTAL (Reporte)', key: 'repTotal', width: 18, from: ['costoTotalColumn'], fromFile: 'costo_total_file', necessity: NECESSITY.OBLIGATORIA, type: 'num', group: 'meta' },
     // Las categorías salen del Tabulado por código de concepto, igual que en
     // Rend vs Tabulado — ninguna sale de una columna mapeada.
-    // RETIROS va entre ASIG. ESTÍMULO y CARGAS SS, como en el Reporte de Rendimiento.
-    ...COLS.filter(c => c.key !== 'total').flatMap(c => {
-      const col = { label: c.label, key: c.key, width: 18, from: [], necessity: NECESSITY.OBLIGATORIA, type: 'num', group: c.key };
-      return c.key !== 'estimulo' ? [col]
-        : [col, { label: 'RETIROS', key: 'retiros', width: 18, from: [], necessity: NECESSITY.OBLIGATORIA, type: 'num', group: 'retiros' }];
-    }),
+    ...COLS.filter(c => c.key !== 'total').map(c => ({
+      label: c.label, key: c.key, width: 18, from: [], necessity: NECESSITY.OBLIGATORIA, type: 'num', group: c.key,
+    })),
     { label: 'COSTO TOTAL (Calculado)',   key: 'calcTotal', width: 18, from: [], necessity: NECESSITY.OBLIGATORIA, type: 'num', group: 'calcTotal' },
     { label: 'Dif (Reporte − Calculado)', key: 'dif',       width: 18, from: [], necessity: NECESSITY.OBLIGATORIA, type: 'num', group: 'dif', diffHighlight: true },
   ],
