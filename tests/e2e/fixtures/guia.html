@@ -1,0 +1,21 @@
+<!doctype html>
+<!-- Fixture de la Guía — NO es una pantalla de la app. Dos botones que la abren, y un
+     contador de teclas que hace de pantalla de atrás. -->
+<html lang="es" data-theme="sobrio"><head><meta charset="utf-8">
+<link rel="stylesheet" href="../../../css/tokens.css">
+<link rel="stylesheet" href="../../../css/base.css">
+<link rel="stylesheet" href="../../../css/components.css">
+<link rel="stylesheet" href="../../../css/guide.css">
+</head><body>
+<button id="abrir-control">Guía de un control</button>
+<button id="abrir-lista">Guía</button>
+<p>Teclas que llegaron atrás: <span id="teclas">0</span></p>
+<script src="../../../node_modules/dexie/dist/dexie.js"></script>
+<script type="module">
+import { openGuide } from '../../../js/guide/guideView.js';
+document.querySelector('#abrir-control').addEventListener('click', () => openGuide('rend_vs_tabu'));
+document.querySelector('#abrir-lista').addEventListener('click', () => openGuide(''));
+document.addEventListener('keydown', () => { const t = document.querySelector('#teclas'); t.textContent = Number(t.textContent) + 1; });
+document.body.dataset.listo = '1';
+</script>
+</body></html>

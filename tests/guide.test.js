@@ -62,7 +62,7 @@ for (const [id, g] of Object.entries(content)) {
     (e.rows || []).every(r => ['ok', 'diff', 'warn'].includes(r.state)) && (e.rows || []).some(r => r.state !== 'ok'));
 
   assert(`${id}: de 2 a 4 cosas para hacer con una diferencia`, list(g.onDiff, 2, 4, 240));
-  assert(`${id}: de 1 a 4 límites`, list(g.limits, 1, 4, 240));
+  assert(`${id}: de 1 a 5 límites`, list(g.limits, 1, 5, 240));
   assert(`${id}: sin guiones largos`, !JSON.stringify({ ...g, stepFiles: null }).includes('—'));
 }
 

@@ -27,6 +27,10 @@
 //                         'files' cuando el reparto automático (las obligatorias en orden,
 //                         las opcionales en el paso que dice "(Opcional)") no es el que
 //                         cuenta el texto. En 'files', con el nombre del casillero.
+//   stepConfig { [renglón]: { panel, fields } } opcional. Qué panel dibuja ese paso 'config'
+//                         si no es el de `config`.
+//   exportAs  {string} opcional. Cómo se llama en el menú «Exportar» del control lo que se
+//                         baja, si no es «Exportar a Excel (.xlsx)».
 //   config    { panel, fields } | null  el panel que hay que revisar antes de ejecutar:
 //                         su título tal como sale en la pantalla y hasta 4 campos.
 //   example   — la escena del resultado, con datos inventados:
@@ -37,7 +41,7 @@
 //                         que no sea 'ok', y las cuentas tienen que cerrar.
 //     reading   {string}  cómo se lee, hasta 230 caracteres. Se lee en voz alta.
 //   onDiff    {string[]}  de 2 a 4: qué hacer con lo que marca, en orden.
-//   limits    {string[]}  de 1 a 4: qué NO mira y dónde es fácil confundirse.
+//   limits    {string[]}  de 1 a 5: qué NO mira y dónde es fácil confundirse.
 //
 // Todo dato es inventado: nombres de la lista de Banfield de CLAUDE.md, legajos de una o
 // dos cifras, importes redondos.

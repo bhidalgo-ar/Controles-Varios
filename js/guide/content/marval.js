@@ -28,8 +28,9 @@ export const GUIDE_MARVAL = {
       'Si dos centros difieren por el mismo importe y con signo contrario, buscá en el Tabulado el legajo que cambió de centro de costo en el mes.',
     ],
     limits: [
-      'Compara centros de costo, no personas: dos errores que se compensan adentro del mismo centro no se ven.',
-      'Sin el Tabulado de la otra empresa, los retiros de esa empresa salen sin comparar.',
+      'Compara centros de costo, no personas: dos errores que se compensan adentro del mismo centro y del mismo rubro no se ven.',
+      'Sin el Tabulado de la otra empresa, en los centros con retiros quedan sin comparar los retiros y también el costo total.',
+      'Recorre los centros del Reporte de Rendimiento: si un centro está sólo en el Tabulado, no aparece ni se avisa.',
     ],
   },
 
@@ -63,8 +64,8 @@ export const GUIDE_MARVAL = {
     limits: [
       'Los textos tienen que ser iguales letra por letra: «Ventas» y «VENTAS» salen como diferencia.',
       'Cualquier fecha en F. BAJA cuenta como baja, aunque sea futura. Una baja que todavía liquida no se marca, pero sí suma en «En Tabulado», así que la diferencia neta puede no dar cero sin que falte nadie.',
-      'Si un legajo tiene varias liquidaciones en el mes, toma el puesto y el centro de la última.',
-      'El Excel que se exporta trae las cantidades por puesto y por centro de costo, no la lista de casos.',
+      'Si un legajo tiene varias liquidaciones en el mes, compara el puesto, el centro y el departamento de la última. En las cantidades por puesto y por centro, si cambió, cuenta en los dos.',
+      'El Excel trae las cantidades por puesto y por centro de costo y, donde no coinciden, los empleados que están de un solo lado, con legajo y nombre. No trae la lista de casos de la Planilla.',
     ],
   },
 
@@ -99,7 +100,7 @@ export const GUIDE_MARVAL = {
     ],
     limits: [
       'Recorre los legajos del Reporte de Brutos: si uno está en el Tabulado y falta en el reporte, no aparece.',
-      'Un concepto con importe de un solo lado sale «sin comparar» y no cuenta como diferencia. Filtralos con el chip «Sin comparar» de la Planilla.',
+      '«Sin comparar» quiere decir que falta el importe de un lado, o de los dos: mirá si alguno trae número. No cuenta como diferencia. Si el otro concepto del legajo difiere, buscalo en «Con diferencia».',
       'Los legajos sin importe en ninguno de los dos conceptos no se muestran.',
     ],
   },
@@ -171,7 +172,7 @@ export const GUIDE_MARVAL = {
     ],
     limits: [
       'Recorre los legajos del Reporte de GS Pers: un descuento que está en el Tabulado de alguien que falta en el reporte no aparece.',
-      'Un concepto con importe de un solo lado sale «sin comparar» y no cuenta como diferencia.',
+      '«Sin comparar» quiere decir que falta el importe de un lado, o de los dos: mirá si alguno trae número. No cuenta como diferencia. Si el otro concepto del legajo difiere, buscalo en «Con diferencia».',
       'Muestra el número de legajo, sin el nombre.',
     ],
   },
@@ -238,7 +239,7 @@ export const GUIDE_MARVAL = {
     },
     onDiff: [
       'Abrí la ficha del legajo: muestra sus conceptos con los dos importes, y arriba el que más difiere.',
-      'Filtrá por «Sin comparar»: son conceptos con importe de un solo lado. Primero revisá en el Paso 2 que la columna sea la correcta.',
+      'Filtrá por «Sin comparar»: son legajos con conceptos de un solo lado. Los que además tienen una diferencia quedan en «Con diferencia»: abrí su ficha. Primero revisá en el Paso 2 que la columna sea la correcta.',
       'Si el concepto está bien elegido, sumá las liquidaciones del mes de ese legajo en el Tabulado. El control ya las suma, así que la diferencia es de importe.',
       'Si un legajo no está en el Tabulado, confirmá que los dos archivos sean del mismo mes y de la misma empresa.',
     ],
@@ -298,7 +299,7 @@ export const GUIDE_MARVAL = {
     screens: ['download', 'download', 'files', 'run'],
     config: {
       panel: 'Clasificación por cuenta contable',
-      fields: ['Códigos de Precio, Cargas SS y Provisiones', 'FAL (se compara por total)', 'Centros que se reparten persona por persona', 'Legajos que el Rendimiento pone en otra área'],
+      fields: ['Precio, Cargas SS, Prov. mes y Prov. CCSS mes', 'FAL (se compara por total)', 'Centros que se reparten persona por persona', 'Legajos que el Rendimiento pone en otra área'],
     },
     example: {
       title: 'Un centro de costo que no cierra con el asiento',
@@ -313,12 +314,12 @@ export const GUIDE_MARVAL = {
     onDiff: [
       'En la Planilla hacé clic en el importe de CONTA: se abre por concepto y, adentro, por empleado.',
       'Si dos centros difieren por lo mismo y con signo contrario, hay alguien en un área distinta en cada archivo. Si está bien así, cargalo en «Legajos que el Rendimiento pone en otra área», en el Paso 2.',
-      'Si un centro sale sólo en CONTA, indicá en el Paso 2 a qué área del Rendimiento corresponde, por código o por nombre.',
+      'Si un centro sale sólo en CONTA, indicá en el Paso 2 a qué área corresponde, por código o por nombre. Si es de los que se reparten persona por persona, eso no alcanza: cargá el CC x Empleado con sus legajos.',
       'Si avisa «filas CONTA no categorizadas», hay cuentas sin rubro: agregá el código en el Paso 2 si va en alguno.',
     ],
     limits: [
       'El FAL se compara por total y no por centro: el asiento lo carga sin centro de costo. Las demás filas sin centro quedan afuera.',
-      'Los retiros no se comparan en este control. Están en Rendimiento vs Tabulado.',
+      'Los retiros no se comparan acá: están en Rendimiento vs Tabulado. El costo total no incluye retiros ni FAL, así que puede no coincidir con el que trae el reporte.',
       'Los centros que están sólo en CONTA se listan debajo de la Planilla y no cuentan como diferencia. Los que están sólo en el Rendimiento salen «sin comparar».',
       'El listado CC x Empleado mueve sólo a la gente de los centros que se reparten persona por persona. Si esa lista está vacía, mueve a todos los que trae.',
     ],

@@ -26,11 +26,11 @@ export const GUIDE_PACKAGE_A = {
     onDiff: [
       'Empezá por los anticipos descontados sin pagar: salen como probablemente reales. La observación dice cuánto se descontó de más.',
       'En el resto, mirá las columnas "Sacado del mes" y "Sacado del mes anterior": muestran qué haberes y anticipos quedaron fuera del habitual.',
-      'Si los haberes habituales casi no se movieron, buscá la causa en los descuentos. Las columnas de Ganancias de los dos meses ayudan a verlo.',
+      'Del aguinaldo y de lo no habitual se saca el bruto, pero sus descuentos quedan y bajan el habitual. Si los haberes habituales casi no se movieron, buscá la causa en los descuentos y en las columnas de Ganancias.',
       'Si el legajo no tuvo neto el mes anterior, confirmá el alta, el reingreso o la vuelta de licencia.',
     ],
     limits: [
-      'Se marca cuando el habitual varía más del 20 %, para arriba o para abajo. Si sólo se mueve el neto entero, por SAC o retroactivos, queda informado y no cuenta.',
+      'Se marca cuando el habitual varía más del 20 %. Si sólo se mueve el neto entero, queda informado y no cuenta. En un mes con SAC, sus descuentos pueden bajar el habitual y marcar legajos que están bien.',
       'Los egresos con liquidación final del mes quedan fuera. Quien cobró el mes anterior y no este tampoco aparece: eso lo mira Dotación.',
       'Un haber es no habitual si faltó en alguno de los 3 meses anteriores al controlado. Un premio trimestral, por ejemplo, se saca de los dos meses.',
       'El semáforo pasa a rojo cuando queda marcado más del 2 % de los legajos comparados.',
@@ -100,7 +100,7 @@ export const GUIDE_PACKAGE_A = {
       'Mirá primero los días del semestre: si están mal, el tope sale mal. Comparalos con la fecha de ingreso y las licencias.',
       'Con los días bien, revisá si Meta4 aplicó el tope: diferencia positiva es base de más, negativa es base de menos.',
       'Si el legajo salió marcado sin días, cargalos o corregilos en Meta4 y pedí el paquete de nuevo.',
-      'Después corré o mirá "Aportes con tope": ahí se ve si el error llegó a lo que se le descontó.',
+      'Con base de más, mirá "Aportes con tope": ahí se ve si se descontó de más. Con base de menos, o en una final sin días cargados, ese control toma la base de Meta4 y puede salir bien igual: calculá el aporte a mano.',
     ],
     limits: [
       'Controla la base, no si el importe del aguinaldo está bien calculado.',
@@ -133,7 +133,7 @@ export const GUIDE_PACKAGE_A = {
     },
     onDiff: [
       'Saldo positivo: falta recuperar. Fijate si hay un plan de cuotas acordado o si el descuento se cortó.',
-      'Saldo negativo: se le descontó de más al empleado. Leé en la observación desde qué mes buscó el sobregiro que lo explica.',
+      'Saldo negativo: leé la observación. Si nombra un sobregiro viejo, se recuperó en más de 12 meses: verificá el plan acordado. Si no encontró ninguno, se descontó de más, salvo que sea anterior al mes desde el que buscó.',
       'Si es el sobregiro de este mes, no hay nada para corregir ahora: anotalo y verificá el recupero el mes que viene.',
     ],
     limits: [
@@ -167,8 +167,8 @@ export const GUIDE_PACKAGE_A = {
     },
     onDiff: [
       'Abrí la novedad de vacaciones del legajo y contá los días: así sabés si sobra el pago o falta el descuento.',
-      'Si las vacaciones cruzan de mes, puede ser un corte: los días pagos ahora se descuentan el mes que viene. Anotalo y verificalo entonces.',
-      'Resultado positivo: se pagaron más días de los que se descontaron. Negativo: se descontaron de más.',
+      'Si las vacaciones cruzan de mes, los días pagos ahora pueden descontarse el mes que viene. Anotalo y verificalo en el recibo: si ese mes no tiene vacaciones pagas, el legajo no aparece en este control.',
+      'Positivo: se pagaron más días de los que se descontaron. Negativo: se descontaron más de los que se pagaron. Antes de corregir, fijate si son de vacaciones pagas hace dos meses o más, que no entran en la cuenta.',
     ],
     limits: [
       'Mira sólo a quien tuvo vacaciones pagas en este mes. Un descuento de días sin ningún pago en el mes no se ve.',
@@ -205,14 +205,14 @@ export const GUIDE_PACKAGE_A = {
     },
     onDiff: [
       'Resolvé antes de mandar la acreditación todo lo que diga "Probablemente real": sin dato de pago, sin CBU, CBU inválido o sin banco.',
-      'Si dice que el dato se modificó en el mes, confirmá el cambio con el empleado por otro canal, no respondiendo el mail que lo pidió.',
+      'Si dice que el dato se modificó, confirmalo con el empleado por otro canal, no respondiendo el mail que lo pidió. Sólo ve cambios con fecha del mes controlado: uno hecho después, antes de pagar, no aparece.',
       'Si la misma marca se repite en casi todos, seguramente el cliente acredita de otra forma: revisá sus parámetros y corré de nuevo.',
     ],
     limits: [
       'El CBU se exige sólo cuando el nombre de la forma de pago dice "transferencia". A quien cobra en efectivo, cheque o depósito no se le revisa.',
       'Que el CBU sea válido no prueba que sea del empleado: el control mira el largo y los dígitos verificadores.',
       'No compara el banco cargado con el del CBU, salvo que prendas "El banco del maestro es el banco donde se acredita el sueldo" en los parámetros del cliente.',
-      'Un legajo con dos observaciones cuenta una sola vez. Con más del 2 % de los liquidados marcados, sale en rojo.',
+      'Un legajo con dos observaciones cuenta una sola vez. Los "Probablemente explicado" también cuentan, aunque prendas el parámetro. Con más del 2 % de los liquidados marcados, sale en rojo.',
     ],
   },
 
@@ -281,7 +281,7 @@ export const GUIDE_PACKAGE_A = {
     limits: [
       'Nunca pasa de amarillo: es un aviso y no frena la liquidación.',
       'Un contrato que venció antes de este mes y sigue cargado no se avisa.',
-      'Una prueba vencida que sigue cargada aparece como aviso y no cuenta para el semáforo.',
+      'Una prueba vencida que sigue cargada sale como aviso y no cuenta para el semáforo. Si la modalidad todavía es de prueba, no sale nada hasta el mes siguiente a cumplir 6 meses del alta: revisá esas fechas aparte.',
       'La prueba sin fecha se calcula a los indeterminados, a los que están en modalidad de prueba y a quien no tiene modalidad. En las demás no se calcula.',
     ],
   },
@@ -348,11 +348,11 @@ export const GUIDE_PACKAGE_A = {
     onDiff: [
       'Buscá en la liquidación del legajo qué concepto arrastró el total: suele ser un ajuste más grande que lo pagado en el mes.',
       'Presentismo negativo: fijate si falta cargar la ausencia. Si el cliente las liquida como conceptos, prendé ese parámetro.',
-      'Si la misma columna sale en muchos legajos y en ese cliente es normal, cargala como negativa por diseño, con el motivo.',
+      'Si la misma columna sale en muchos legajos y en ese cliente es normal, cargala como negativa por diseño, con el motivo. Copiá el nombre de "Columna", no el de "Concepto": con el otro no hace efecto.',
     ],
     limits: [
       'Suma todo lo pagado en el mes: un retroactivo negativo que el resto compensa no se marca.',
-      'Deja afuera los totales de licencias, las retenciones que explica una devolución de Ganancias y el presentismo de quien egresó o tuvo ausencias este mes o el anterior.',
+      'Deja afuera los totales de licencias, los totales de retenciones que explica una devolución de Ganancias y el presentismo de quien egresó en el mes o tuvo ausencias este mes o el anterior.',
       'Mira totales y acumulados. Un concepto suelto en negativo no aparece.',
       'Un legajo con varias columnas negativas cuenta una vez. Con más del 2 % de los liquidados marcados, sale en rojo.',
     ],
@@ -381,13 +381,13 @@ export const GUIDE_PACKAGE_A = {
     },
     onDiff: [
       'Caso "Sin valor": cargá en Meta4 el valor que falta. Si la paga ya se liquidó, revisá qué tomó en esa fecha.',
-      'Caso "Valores distintos": confirmá cuál es el correcto y cerrá o borrá la vigencia del otro.',
+      'Caso "Valores distintos": mirá primero las fechas, porque también marca períodos de años anteriores que no tocan este mes. Si es actual, confirmá cuál es el correcto y cerrá la vigencia del otro.',
       'Los que dicen "Hueco sin efecto" o "Sin uso" dejalos para el final: no afectan la liquidación del mes.',
     ],
     limits: [
       'Nunca pasa de amarillo: es un aviso. Cuenta parámetros, no legajos.',
       'No sabe si el valor cargado es el que corresponde por ley: sólo mira que haya uno, y que no haya dos. Si el valor está vacío, lo nombra en las notas pero no lo marca como faltante.',
-      'Lo que se carga por fecha de pago se pide sólo si el mes anterior lo tenía. Lo que se carga sólo en diciembre no se pide el resto del año.',
+      'Lo que se carga por fecha de pago se pide sólo si el mes anterior lo tenía, y lo que se carga sólo en diciembre, sólo en diciembre. Lo vencido antes de los meses del paquete no se marca: sale en las notas.',
       'Las sociedades sin legajos liquidados en el mes no se controlan: salen nombradas en las notas.',
     ],
   },

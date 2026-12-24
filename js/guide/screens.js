@@ -128,7 +128,7 @@ const SCREEN = {
         <h4>Período y ejecución</h4>
         <div class="gs-field is-on"><span>Período</span><em></em></div>
         <div class="gs-note">${esc(d.name)}</div>
-        <div class="gs-runline">${button('Ejecutar', 'go', 'gs-btn--main gs-btn--big')}<span class="gs-progress" data-t="bar"><i></i></span></div>` }),
+        <div class="gs-runline">${button('▶ Ejecutar', 'go', 'gs-btn--main gs-btn--big')}<span class="gs-progress" data-t="bar"><i></i></span></div>` }),
       beats: [[0.16, 'point', 'go'], [0.38, 'click', 'go'], [0.46, 'on', 'bar']],
     };
   },
@@ -138,10 +138,10 @@ const SCREEN = {
 
   export(d) {
     return {
-      html: app({ meta: '· Resultados', action: `<span class="gs-menuhost">${button('⬇ Exportar ▾', 'exp', 'gs-btn--main')}
-          <span class="gs-menu" data-t="menu"><em data-t="xl">Exportar a Excel (.xlsx)</em></span></span>`, body: `
-        <h4>${esc(d.name)}</h4><div class="gs-lines"><i></i><i></i><i></i><i></i></div>
-        <div class="gs-file gs-file--land" data-t="file"><i></i>${esc(d.output || 'El resultado en Excel')}</div>` }),
+      html: app({ meta: '· Resultados · Detalle', body: `
+        <div class="gs-cardhead"><h4>${esc(d.name)}</h4><span class="gs-menuhost">${button('⬇ Exportar ▾', 'exp', 'gs-btn--main')}
+          <span class="gs-menu" data-t="menu"><em data-t="xl">${esc(d.menu)}</em></span></span></div><div class="gs-lines"><i></i><i></i><i></i><i></i></div>
+        <div class="gs-file gs-file--land" data-t="file"><i></i>${esc(d.output || 'La tabla del control, con todos los casos')}</div>` }),
       beats: [[0.1, 'point', 'exp'], [0.28, 'click', 'exp'], [0.34, 'on', 'menu'], [0.44, 'point', 'xl'], [0.6, 'click', 'xl'], [0.7, 'on', 'file']],
     };
   },
@@ -197,10 +197,10 @@ const SCREEN = {
     return {
       html: app({ meta: '· Paquete Meta4', body: `
         <h4>Qué controlar</h4>
-        <div class="gs-ctrl" data-t="ctrl"><i class="gs-box"></i><b>${esc(d.name)}</b><span class="gs-tags"><em>listo</em></span></div>
+        <div class="gs-ctrl is-on" data-t="ctrl"><i class="gs-box"></i><b>${esc(d.name)}</b><span class="gs-tags"><em>listo</em></span></div>
         <div class="gs-ctrl gs-ctrl--ghost"><i class="gs-box"></i><span></span></div>
         <div class="gs-runline">${button('▶ Correr', 'go', 'gs-btn--main gs-btn--big')}<span class="gs-progress" data-t="bar"><i></i></span></div>` }),
-      beats: [[0.1, 'point', 'ctrl'], [0.28, 'click', 'ctrl'], [0.46, 'point', 'go'], [0.62, 'click', 'go'], [0.68, 'on', 'bar']],
+      beats: [[0.12, 'point', 'ctrl'], [0.46, 'point', 'go'], [0.62, 'click', 'go'], [0.68, 'on', 'bar']],
     };
   },
 };

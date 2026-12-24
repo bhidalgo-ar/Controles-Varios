@@ -42,6 +42,12 @@ sesión remota sin salida a internet (ver `CLAUDE.md`, sección "Tests y CI", y 
 4. Revisá el resultado: semáforo de estado, hero con el conteo de empleados sin diferencias vs con diferencias, y detalle línea por línea.
 5. Exportá a Excel cuando haga falta compartir el resultado con el cliente o con otro analista.
 
+### La Guía
+
+El botón **«▶ Guía»** (arriba, al lado de cada control y adentro de cada resultado) abre el paso a paso animado del
+control: qué cruza, cómo se corre, cómo se lee, qué hacer si marca algo y qué no mira. Tiene buscador y dudas frecuentes.
+Se abre encima de la pantalla: no se pierden los archivos cargados.
+
 ### Controles disponibles hoy
 
 Definidos en `js/controls/registry.js`:
@@ -120,6 +126,7 @@ Controles-Varios/
 │   ├── controls/            ← CONTROL_REGISTRY y la lógica de cada control (nr.js, brutos.js, etc.)
 │   ├── parsers/              ← parseo de cada tipo de archivo de origen
 │   ├── ui/                  ← componentes de UI (wizard, adminView, fileUpload, etc.)
+│   ├── guide/               ← la Guía: contenido por control, dudas, dibujos y reproductor
 │   ├── data/, seed/, utils/  ← capa de datos (Dexie), import/export de seed, helpers
 ├── config/SEED_SCHEMA.md    ← schema del seed de configuración
 ├── tests/                    ← unit tests (Node) + tests/e2e (Playwright)

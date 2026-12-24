@@ -66,15 +66,15 @@ function wizardScenes(ctrl, content) {
   const name  = controlName(ctrl);
   const files = controlFiles(ctrl);
   const steps = ctrl.help.how
-    .map((text, i) => ({ text, screen: content.screens[i], own: content.stepFiles?.[i] }))
+    .map((text, i) => ({ text, screen: content.screens[i], own: content.stepFiles?.[i], panel: content.stepConfig?.[i] }))
     .filter(s => s.screen);
 
   const fills = filledByStep(steps.filter(s => s.screen === 'files').map(s => s.text), files);
   const downloads = filledByStep(steps.filter(s => s.screen === 'download').map(s => s.text), files);
   let done = [];
   let nthFiles = 0, nthDownload = 0;
-  const scenes = steps.map(({ text, screen, own }) => {
-    const data = { name, output: content.crosses.output };
+  const scenes = steps.map(({ text, screen, own, panel }) => {
+    const data = { name, ...exportData(ctrl, content) };
     if (screen === 'download') {
       const now = downloads[nthDownload++];
       Object.assign(data, { origin: originOf(text), files: own ? own.map(name => ({ name })) : files.filter((f, i) => now.includes(i)) });
@@ -85,7 +85,7 @@ function wizardScenes(ctrl, content) {
       Object.assign(data, { files, done: [...done], now });
       done = [...done, ...now];
     }
-    if (screen === 'config') Object.assign(data, content.config);
+    if (screen === 'config') Object.assign(data, panel || content.config);
     if (screen === 'result') Object.assign(data, content.example);
     return { screen, title: TITLES[screen], text, data };
   });
@@ -113,7 +113,7 @@ function wizardScenes(ctrl, content) {
   }
   // Los que dicen «Ejecutá y descargá» en un solo paso.
   if (!scenes.some(s => ['run', 'result'].includes(s.screen))) {
-    insertBefore(['export'], { screen: 'run', title: TITLES.run, text: 'En el Paso 3, confirmá el período y tocá «Ejecutar».', data: { name } });
+    insertBefore(['export'], { screen: 'run', title: TITLES.run, text: 'En el Paso 3, elegí el período que estás controlando, porque arranca en el mes actual, y tocá «Ejecutar». Cuando termine, tocá «Ver resultados».', data: { name } });
   }
 
   // Un panel que cambia el resultado se muestra aunque los pasos escritos no lo nombren.
@@ -127,14 +127,21 @@ function wizardScenes(ctrl, content) {
   const last = scenes.findLastIndex(s => s.screen === 'run' || s.screen === 'result');
   scenes.splice(last === -1 ? scenes.length : last + 1, 0, exampleScene(ctrl, content));
 
-  if (!scenes.some(s => s.screen === 'export')) scenes.push(exportScene(name, content));
+  if (!scenes.some(s => s.screen === 'export')) scenes.push(exportScene(ctrl, content));
   return scenes;
 }
 
-const exportScene = (name, content) => ({
+const exportData = (ctrl, content) => ({
+  output: content.crosses.output,
+  menu: ctrl.paquete ? 'Exportar CSV' : content.exportAs || 'Exportar a Excel (.xlsx)',
+});
+
+const exportScene = (ctrl, content) => ({
   screen: 'export', title: 'Bajá el resultado',
-  text: 'Para guardar o mandar el resultado, tocá «Exportar» y elegí Excel.',
-  data: { name, output: content.crosses.output },
+  text: ctrl.paquete
+    ? 'En la solapa «Detalle», abrí la tarjeta del control, tocá «Exportar» y elegí «Exportar CSV» o «Copiar la tabla».'
+    : 'En la solapa «Detalle», abrí la tarjeta del control y tocá el «Exportar» de adentro. El de arriba baja sólo un resumen de la corrida.',
+  data: { name: controlName(ctrl), ...exportData(ctrl, content) },
 });
 
 function packageScenes(ctrl, content, periodFiles) {
@@ -146,7 +153,7 @@ function packageScenes(ctrl, content, periodFiles) {
     { screen: 'openPackage', title: 'Abrí Paquete Meta4',
       text: 'Cuando el pedido quede en «Lista», abrí el menú de tres puntos del cliente y elegí «Paquete Meta4».', data: {} },
     { screen: 'dropPackage', title: 'Soltá la carpeta',
-      text: 'Soltá la carpeta entera. La app muestra de qué cliente y período es, y si es de otro cliente no deja correr.', data: {} },
+      text: 'Soltá la carpeta entera, sin comprimir. La app muestra de qué cliente y período es. Si es de otro cliente no deja correr; si no lo puede confirmar, sólo avisa: fijate vos.', data: {} },
   ];
   if (periodFiles.length) {
     scenes.push({ screen: 'periodFiles', title: 'Sumá el archivo del período',
@@ -160,11 +167,11 @@ function packageScenes(ctrl, content, periodFiles) {
       data: { name, ...content.config } });
   }
   scenes.push({ screen: 'runPackage', title: 'Corré el control',
-    text: `Dejá tildado «${name}» y tocá «Correr».`, data: { name } });
+    text: `Ya viene tildado. Dejá «${name}», destildá los que no quieras correr y tocá «Correr».`, data: { name } });
   for (const s of how.filter(h => h.screen === 'result')) {
     scenes.push({ screen: 'result', title: TITLES.result, text: s.text, data: { name, ...content.example } });
   }
-  scenes.push(exampleScene(ctrl, content), exportScene(name, content));
+  scenes.push(exampleScene(ctrl, content), exportScene(ctrl, content));
   return scenes;
 }
 

@@ -32,7 +32,7 @@ const sinComentarios = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
 // Un color literal: #abc, #aabbcc, rgb(...), rgba(...), hsl(...).
 const COLOR_LITERAL = /#[0-9A-Fa-f]{3,8}\b|\brgba?\(|\bhsla?\(/g;
 
-const HOJAS_DE_COMPONENTES = ['css/base.css', 'css/components.css', 'css/results.css'];
+const HOJAS_DE_COMPONENTES = ['css/base.css', 'css/components.css', 'css/results.css', 'css/guide.css'];
 
 // ── 1. Ninguna hoja que no sea tokens.css decide por tema ──────────────────
 for (const archivo of HOJAS_DE_COMPONENTES) {
