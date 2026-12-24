@@ -44,11 +44,15 @@ export function mvClass(diff, eps = 0.01) {
   return `mv-${mvDir(diff, eps)}`;
 }
 
+// Uno solo para toda la planilla: `toLocaleString` arma el formato de nuevo en cada celda, y con miles se nota.
+const DOS_DECIMALES = new Intl.NumberFormat('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
 /** Número con signo explícito ("+1.234,56" / "−832,10" / "—" si no hay dato). */
 export function fmtSigned(v, { decimals = 2, eps = 0.01 } = {}) {
   if (v === null || v === undefined || !Number.isFinite(v)) return '—';
   const sign = v > 0 && supera(v, eps) ? '+' : '';
-  return sign + v.toLocaleString('es-AR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  return sign + (decimals === 2 ? DOS_DECIMALES.format(v)
+    : v.toLocaleString('es-AR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals }));
 }
 
 // ── Veredicto ────────────────────────────────────────────────────────────────
@@ -830,7 +834,7 @@ function columnTotal(col, rows) {
  *   que no agrupa nada porque no compara importes (EE x CATEG cruza campos de
  *   texto). Sin esto saldría una franja oscura vacía arriba del encabezado.
  */
-export function rubroGridHtml({ columns, rows, unitLabel = 'legajos', totals = true, stickyCols = 2, bands: conBandas = true }) {
+export function rubroGridHtml({ columns, rows, unitLabel = 'legajos', totals = true, stickyCols = 2, bands: conBandas = true, visibles = Infinity }) {
   const bands = conBandas ? bandsOf(columns) : [];
   const bandRow = bands.map((b, i) => `
     <th colspan="${b.cols.length}"${b.cols.length > 1 ? ' style="text-align:center;"' : ''}${i > 0 ? ' class="rb-band--next"' : ''}>${esc(b.band)}</th>
@@ -865,8 +869,8 @@ export function rubroGridHtml({ columns, rows, unitLabel = 'legajos', totals = t
     }
   }
 
-  const bodyRows = rows.map(r => `
-    <tr>
+  const bodyRows = rows.map((r, n) => `
+    <tr${n >= visibles ? ' style="display:none"' : ''}>
       ${columns.map((c, i) => {
         const startsBand = bands.some(b => b.from === i && b.from > 0);
         const v = r[c.key];
@@ -923,7 +927,7 @@ export function rubroGridHtml({ columns, rows, unitLabel = 'legajos', totals = t
 /** Importe con cifras de ancho fijo; ausencia de dato es `—`, nunca `0,00`. */
 function fmtAmountOrDash(v) {
   if (v === null || v === undefined || !Number.isFinite(v)) return '—';
-  return v.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return DOS_DECIMALES.format(v);
 }
 
 /** 'legajos' → 'legajo' · 'centros de costo' → 'centro de costo'. */
@@ -938,11 +942,14 @@ function singularUnit(unitLabel) {
  * El buscador, la paginación y el TOTAL de la selección los engancha el control
  * con `wireTableTools()` sobre la tabla que devuelve.
  *
+ * `visibles`: cuántas filas se van a ver de entrada. Las demás nacen escondidas, como las deja la paginación un
+ * instante después: si no, el navegador acomoda miles de filas sólo para medir el encabezado y enseguida las esconde.
+ *
  * @returns {{ tableEl: HTMLTableElement, wrap: HTMLElement }}
  */
-export function renderRubroGrid(host, { columns, rows, unitLabel, totals = true, stickyCols = 2, col1Width, bands = true } = {}) {
+export function renderRubroGrid(host, { columns, rows, unitLabel, totals = true, stickyCols = 2, col1Width, bands = true, visibles } = {}) {
   const holder = document.createElement('div');
-  holder.innerHTML = rubroGridHtml({ columns, rows, unitLabel, totals, stickyCols, bands });
+  holder.innerHTML = rubroGridHtml({ columns, rows, unitLabel, totals, stickyCols, bands, visibles });
   const tableEl = holder.querySelector('table');
   host.appendChild(tableEl);
   const wrap = enhanceGrid(tableEl, { stickyCols, ...(col1Width !== undefined ? { col1Width } : {}) });
