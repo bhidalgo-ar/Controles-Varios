@@ -676,6 +676,18 @@ export async function saveControlConfig(clientCode, controlId, changes) {
   return db.controlConfigs.put(data);
 }
 
+export async function deleteControlConfig(clientCode, controlId) {
+  return db.controlConfigs.where({ clientCode, controlId }).delete();
+}
+
+/**
+ * Corre `fn` como todo o nada sobre la cartera y su configuración: si algo
+ * falla, no queda nada guardado. Adentro sólo se puede esperar a la base.
+ */
+export function enTransaccion(fn) {
+  return db.transaction('rw', db.clients, db.controlConfigs, db.appConfig, fn);
+}
+
 // ── RESPALDO COMPLETO (export/import de toda la base) ───────────────────
 // Volcado plano de todas las tablas de la versión de Dexie vigente. Sirve
 // como red de seguridad antes de correr una migración de schema (upgrade()),

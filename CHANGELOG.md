@@ -16,6 +16,16 @@ Cuarto paso del rediseño (D-135). Se ve cuando la corrida tiene más de un cont
   cuántos controles salía y mostraba importes en 0,00.
 - Al tocar un legajo se abre un panel con lo que marcó cada control y su motivo, y de ahí se va al Detalle.
 
+### feat(config): la configuración publicada llega sola a cada analista — 2026-12-24
+
+D-150. Antes, si se corregía un parámetro de un cliente, a quien ya había importado la cartera no le llegaba nunca y la app
+igual decía tener la versión nueva.
+- El inicio avisa cuando hay una configuración nueva (o la cartera, la primera vez) y se aplica con un botón.
+- Entra todo lo que el analista no tocó, y se dice qué cambió. Lo que ajustó queda, y si lo publicado trae otro valor se
+  nombra en qué control. Al lado de la versión se ve cuántos controles tienen un ajuste propio.
+- Desde admin no se puede exportar si falta aplicar la última configuración publicada.
+- Importar ya no pisa el monto de diferencia que puso el analista ni duplica los clientes ocultos.
+
 ### feat(resultados): por qué hay diferencias, agrupado en motivos — 2026-12-24
 
 Tercer paso del rediseño (D-134). Vale para los 33 controles que cruzan legajos, centros de costo o casos con nombre.
