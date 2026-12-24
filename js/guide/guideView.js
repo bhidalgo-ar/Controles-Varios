@@ -74,7 +74,7 @@ function groupsFor(client) {
   const add = (title, controls) => { if (controls.length) groups.push({ title, controls }); };
   let rest = guided();
   if (client) {
-    // Los del paquete son de Meta4 en el catálogo, pero un cliente de Axton también los corre (D-174).
+    // Los del paquete son de Meta4 en el catálogo, pero un cliente de Axton también los corre (D-178).
     const own = [...filterControlsForClient(rest, client), ...(client.sourceSystem === 'axton' ? rest.filter(c => c.paquete) : [])];
     add(`${client.name}`, own.filter(c => !c.paquete));
     add(`${client.name}, ${client.sourceSystem === 'axton' ? 'Paquete de Axton' : 'Paquete Meta4'}`, own.filter(c => c.paquete));

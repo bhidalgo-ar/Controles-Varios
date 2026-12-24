@@ -1,6 +1,6 @@
 # Importador del paquete de Axton
 
-**Estado:** en la app desde el 2026-12-24, en la pantalla «Paquete de Axton» (D-174). Probado en el navegador con los reportes reales de POP 11/2026 y de Piano 09/2026. Falta: que lo use un analista, que Guille confirme las definiciones abiertas de §7 y los reportes que nadie bajó (§6).
+**Estado:** en la app desde el 2026-12-24, en la pantalla «Paquete de Axton» (D-178). Probado en el navegador con los reportes reales de POP 11/2026 y de Piano 09/2026. Falta: que lo use un analista, que Guille confirme las definiciones abiertas de §7 y los reportes que nadie bajó (§6).
 
 **Qué es:** el equipo baja a mano los reportes de Axton, los deja en una carpeta y la app corre con eso los mismos controles que hoy corren con el paquete de Meta4. No se automatiza la bajada (decisión de Guille, 24/12).
 

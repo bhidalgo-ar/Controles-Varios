@@ -19,7 +19,7 @@
 // guarda son los resultados de cada control (no el paquete). Ver
 // specs/importador-paquete-meta4.md y specs/paquete-meta4-que-corre.md.
 //
-// La misma pantalla atiende el «Paquete de Axton» (#/paquete-axton/:clientId, D-174): en vez de la carpeta de la
+// La misma pantalla atiende el «Paquete de Axton» (#/paquete-axton/:clientId, D-178): en vez de la carpeta de la
 // extracción se sueltan los reportes que se bajan a mano de Axton. Lo que cambia es cómo se leen, cómo se dice lo que
 // falta y el tope de aportes, que ningún reporte trae y se escribe acá. Ver specs/importador-paquete-axton.md.
 

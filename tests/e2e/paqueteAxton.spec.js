@@ -1,4 +1,4 @@
-// paqueteAxton.spec.js — La pantalla «Paquete de Axton» (#/paquete-axton/:clientId) en un navegador real (D-174).
+// paqueteAxton.spec.js — La pantalla «Paquete de Axton» (#/paquete-axton/:clientId) en un navegador real (D-178).
 // Los reportes se arman acá con la forma de los que se bajan de Axton. Datos 100% inventados.
 
 import * as XLSX from 'xlsx';

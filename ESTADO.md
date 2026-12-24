@@ -26,12 +26,12 @@
 - Próximo paso: que Willy la mire y que un analista corra un control siguiéndola. Abierto: el equipo no tiene acceso al tablero «Extracciones Meta4», que la Guía nombra en los controles del paquete.
 - Detalle: D-130, `js/guide/content.js` (cómo se escribe una entrada), `docs/pruebas-pendientes.md` §10 ter.
 
-## Mejoras para trabajar más rápido — los controles que corren solos están listos para el piloto; falta engancharlos en la PC
+## Mejoras para trabajar más rápido — los controles que corren solos ya están enganchados en la PC de Willy; falta verlos con una extracción real
 - Qué es: la configuración publicada se ofrece sola en el inicio (D-150), un comparador que dice qué cambia en paquetes reales antes de subir un cambio de cálculo (D-151) y los controles del Paquete Meta4 que corren al terminar la extracción y dejan un Excel en una carpeta común (D-152).
-- Punto: D-152 da lo mismo que la pantalla en ocho paquetes reales de seis clientes, con planillas y archivos de banco, y corrió en la PC de Willy con Piano, Sportline y otros siete clientes grandes; de ahí salieron tres correcciones (D-172). Sin probar: el ZIP de ARCA. A definir por Willy: en DLA, Valores forzados marca de más a 171 legajos (el sueldo sale de la Compensación Total). AYSA, Ford, PGI y TPA no están en la configuración publicada, así que no corren.
-- Próximo paso: piloto con Sportline (Florencia) y Piano (Willy, 24/12). Antes: que el portero llame al script en la PC de Willy (con su OK), sumar a Florencia al tablero «Extracciones Meta4», crear la carpeta de las corridas y pedir Piano de diciembre como v2, porque la v1 es una prueba anterior a la liquidación. Willy define en qué carpeta va cada cliente: pidió una para todos, y también que no cualquiera vea toda la cartera.
+- Punto: D-152 da lo mismo que la pantalla en ocho paquetes reales de seis clientes, con planillas y archivos de banco, y corrió en la PC de Willy con Piano, Sportline y otros siete clientes grandes; de ahí salieron tres correcciones (D-172). Sin probar: el ZIP de ARCA. El aviso de más de DLA en Valores forzados está corregido (D-174). AYSA, Ford, PGI y TPA no están en la configuración publicada, así que no corren.
+- Próximo paso: piloto con Sportline (Florencia) y Piano (Willy, 24/12). El portero de la PC de Willy ya llama al script desde el 24/12. Antes: sumar a Florencia al tablero «Extracciones Meta4», crear la carpeta de las corridas y pedir Piano de diciembre como v2, porque la v1 es una prueba anterior a la liquidación. Willy define en qué carpeta va cada cliente: pidió una para todos, y también que no cualquiera vea toda la cartera.
 - La Guía tiene «Pedir ayuda»: arma el texto y abre la Ticketera de Soporte; falta cargar un pedido real. El pedido de extracción desde el Cronograma quedó descartado.
-- Detalle: D-150 a D-152, D-172, `docs/pruebas-pendientes.md` §10 quinquies.
+- Detalle: D-150 a D-152, D-172, D-174, `docs/pruebas-pendientes.md` §10 quinquies.
 
 ## Paquete Meta4 — 21 controles en la pantalla, la mayoría ya comparada con el script en paquetes reales; faltan los bancos, las planillas de Campari y las decisiones de Guille
 - Qué es: la pantalla `#/paquete-meta4/:clientId` lee la carpeta del portero y corre 21 controles (`js/controls/meta4Paquete*.js`): 01 a 07, 16 a 18, 03, 13, 14, 19, 09, 11, 22 y, desde el 2026-12-05, 08, 10, 12 (base y planilla) y 20. Zona "Archivos del período" para la planilla del cliente y el archivo del banco: sin ellos el 10, el 12 de la planilla y el 20 quedan en "necesita un dato". Lo que un cliente liquida distinto de la norma es un parámetro del cliente (D-110, D-112). Faltan el 15 (SICORE) y el 21 (recibos, para el final: Guille 08/12). El 13 y el 14 siguen el criterio del Control IG (ZIP del F.572 de ARCA como tercer archivo; verificados con PIANO de noviembre, spec §13.6).
@@ -44,7 +44,7 @@
 - Detalle: `specs/importador-paquete-meta4.md` §12 a §15 (§15.10 a §15.16: planillas, tandas con el script y su revisión), `specs/importador-paquete-meta4-anexo-controles.md` (apuntes de estado), D-110, D-112 a D-117.
 
 ## Paquete Axton — en la app; falta que lo use un analista
-- Qué es: en «Paquete de Axton» se sueltan los reportes que se bajan a mano de Axton y corren los mismos controles que con el paquete de Meta4 (D-174).
+- Qué es: en «Paquete de Axton» se sueltan los reportes que se bajan a mano de Axton y corren los mismos controles que con el paquete de Meta4 (D-178).
 - Punto: probado en el navegador con los reportes reales de POP 11/2026 (nueve controles) y Piano 09/2026 (cuatro). Los demás no corren por reportes que nadie bajó o datos que Axton no trae; la pantalla dice cuál falta en cada uno.
 - Próximo paso: que Willy pruebe la bajada en DRP y conteste las definiciones abiertas de §7 de la spec. Faltan los Totales de Concepto de POP 08 y 09/2026 y el Tabulado de Piano 11/2026.
 - Detalle: `specs/importador-paquete-axton.md`, `docs/pruebas-pendientes.md` §10 quaterdecies.

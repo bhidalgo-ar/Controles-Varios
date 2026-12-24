@@ -11,10 +11,16 @@
 
 En un cliente de Axton, el menú ⋯ trae «Paquete de Axton»: se sueltan los reportes bajados a mano y corren los controles del paquete que se puedan
 con eso. La pantalla dice de cada mes qué se leyó y cuánto da el neto, y de cada control que no corre, qué reporte le falta. El tope de aportes se
-escribe ahí, uno por mes. En un cliente de Meta4 que está pasando a Axton se llega por un enlace en «Paquete Meta4» (D-174).
+escribe ahí, uno por mes. En un cliente de Meta4 que está pasando a Axton se llega por un enlace en «Paquete Meta4» (D-178).
 
 El lector acepta además los archivos de Piano: el Tabulado sin fecha de pago (toma el último día del mes), el Totales de Concepto que no dice el mes
 (lo saca del Tabulado con el mismo neto) y el listado con «Neto a Acreditar». Los tres casos se avisan.
+
+### fix(paquete-meta4): Valores forzados no marca a cada legajo cuando Meta4 calcula el concepto con otros — 2026-12-24
+
+Si el valor cargado no coincide con lo liquidado en ningún legajo y la fórmula de Meta4 calcula ese concepto con otros, sale **un aviso por concepto**
+en lugar de una marca por legajo (D-174). El control queda en amarillo como mínimo, nunca en verde. En DLA 11/2026 baja de 267 a 96 legajos para
+revisar, en Sportline de 12 a 4 y en Carrier de 9 a 3.
 
 ### fix(paquete-meta4): Variación de netos no marca al legajo cuando el cambio lo explica un feriado o una suspensión — 2026-12-24
 
