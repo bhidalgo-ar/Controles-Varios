@@ -5452,7 +5452,6 @@ guarda Meta4 el dato no se adivina: sale como aviso y queda para verificar con u
   y no se liquidó no es un pase: sale a revisar. Quien cobró este mes en la otra empresa sí es un pase.
 - **12 Ausentismo:** la licencia que cruza de mes se compara en todos los meses que toca. Si el mes cierra solo pero en total se liquidó
   más que lo cargado, es un aviso amarillo y no una marca: puede ser que la cantidad se cargue por mes.
-  *(Actualizada por D-167: se marca.)*
 - **13 SIRADIG:** de varias importaciones del mismo legajo vale la última. **14:** el 103 importado tal cual se avisa y no cuenta.
 - **16 Vencimientos:** sin filas de contratos no sale verde. *(Actualizada por D-167: el liquidador lo puede aceptar para ese cliente.)*
 - **20 Acreditación:** el archivo del banco que parece de otro mes se compara igual, con aviso y sin verde. El TXT vuelto a guardar
