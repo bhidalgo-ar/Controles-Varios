@@ -234,6 +234,13 @@ const filas = [
 
 const grid = rubroGridHtml({ columns: columnas, rows: filas, unitLabel: 'legajos' });
 
+{
+  const muchas = Array.from({ length: 130000 }, (_, i) => ({ legajo: String(i), dif: 1 }));
+  let ok = false;
+  try { ok = rubroGridHtml({ columns: [{ key: 'legajo', label: 'Legajo' }, { key: 'dif', label: 'Δ', diff: true }], rows: muchas }).includes('TOTAL'); } catch { /* ok queda en false */ }
+  assert('con más de 125.000 celdas de diferencia la planilla se dibuja igual', ok);
+}
+
 assert('la fila de bandas agrupa las columnas, y la primera es Identificación',
   /<th colspan="2"[^>]*>Identificación<\/th>/.test(grid), grid.slice(0, 300));
 

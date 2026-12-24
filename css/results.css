@@ -842,10 +842,16 @@
   gap: var(--sp-3);
 }
 .results-toolbar__right { margin-left: auto; }
+/* Un solo renglón mientras entre: lo que cede ancho es el buscador, no los chips. */
+.results-toolbar--sticky { gap: var(--sp-2) var(--sp-3); }
+.results-toolbar--sticky .results-toolbar__left  { flex: 1 1 780px; gap: var(--sp-2); }
+.results-toolbar--sticky .results-toolbar__right { flex: 0 1 auto; gap: var(--sp-2); justify-content: flex-end; }
 
 /* El buscador ya dice qué se busca en su placeholder ("Buscá por legajo o
    nombre…"): la etiqueta queda para el lector de pantalla. */
-.results-toolbar--sticky .table-search { min-width: 240px; max-width: 300px; }
+.results-toolbar--sticky .results-toolbar__left > :has(> .table-search) { flex: 1 1 120px; max-width: 300px; }
+.results-toolbar--sticky .table-search { min-width: 120px; max-width: 300px; }
+.results-toolbar--sticky .results-toolbar__left .form-select:not(.results-filter-sr) { width: auto; max-width: 118px; font-size: 12.5px; }
 .results-toolbar--sticky .table-search__label {
   position: absolute;
   width: 1px; height: 1px;
@@ -892,7 +898,8 @@
   border: 1px solid var(--color-border);
   border-radius: var(--radius-full);
   background: var(--color-surface);
-  padding: 5px 14px;
+  padding: 5px 11px;
+  white-space: nowrap;
   font-family: var(--font-tool);
   font-size: 12px;
   font-weight: var(--fw-semibold);
@@ -961,12 +968,15 @@
 }
 .results-kpi__badge--ok    { background: var(--ok-bg);    border: 1px solid var(--ok-bd);    color: var(--ok-tx); }
 .results-kpi__badge--error { background: var(--error-bg); border: 1px solid var(--error-bd); color: var(--error-tx); }
+/* Va debajo de la barra y no adentro: adentro la partía en dos renglones. */
 .results-toolbar__hint {
-  max-width: 270px;
-  font-size: 11px;
-  line-height: 1.3;
-  color: var(--t3);
-  white-space: normal;
+  margin: 0;
+  padding: var(--sp-1) var(--sp-3);
+  font-family: var(--font-tool);
+  font-size: 11.5px;
+  line-height: 1.4;
+  text-align: right;
+  color: var(--t2);
 }
 
 /* ── Planilla: encabezado de dos niveles y grupos tintados ────────
@@ -1003,12 +1013,14 @@ table.rb-grid thead tr:first-child > [colspan]:not([colspan="1"]):first-child {
   box-shadow: 1px 0 0 var(--line);
 }
 
-table.rb-grid thead th.rb-grid__grp--a { background: var(--detalle-grp-a-head); }
-table.rb-grid thead th.rb-grid__grp--b { background: var(--detalle-grp-b-head); }
+/* El encabezado y el TOTAL quedan fijos con las filas pasando por debajo: el
+   tinte va sobre fondo opaco, si no se leían los importes a través. */
+table.rb-grid thead th.rb-grid__grp--a { background: linear-gradient(var(--detalle-grp-a-head), var(--detalle-grp-a-head)) var(--color-bg-subtle); }
+table.rb-grid thead th.rb-grid__grp--b { background: linear-gradient(var(--detalle-grp-b-head), var(--detalle-grp-b-head)) var(--color-bg-subtle); }
 table.rb-grid tbody td.rb-grid__grp--a { background: var(--detalle-grp-a); }
 table.rb-grid tbody td.rb-grid__grp--b { background: var(--detalle-grp-b); }
-table.rb-grid tfoot td.rb-grid__grp--a { background: var(--detalle-grp-a-head); }
-table.rb-grid tfoot td.rb-grid__grp--b { background: var(--detalle-grp-b-head); }
+table.rb-grid tfoot td.rb-grid__grp--a { background: linear-gradient(var(--detalle-grp-a-head), var(--detalle-grp-a-head)) var(--color-bg-subtle); }
+table.rb-grid tfoot td.rb-grid__grp--b { background: linear-gradient(var(--detalle-grp-b-head), var(--detalle-grp-b-head)) var(--color-bg-subtle); }
 
 /* La fila de TOTAL cierra la planilla con la misma línea que abre la tabla del
    home: 2px ink. Cuando muestra el total de la SELECCIÓN (hay un filtro
@@ -1032,7 +1044,11 @@ table.rb-grid tfoot > tr > * { border-top: 2px solid var(--table-head-border); }
 .rb-diffzero { color: var(--t3); font-variant-numeric: tabular-nums; }
 /* La barra de magnitud queda debajo del badge (los números van a la derecha),
    no cruzando la celda entera como un subrayado suelto. */
-.rb-magcell .rb-magbar { left: auto; right: 6px; bottom: 3px; opacity: 0.4; }
+.rb-magcell .rb-magbar {
+  left: auto; right: var(--sp-3); bottom: 2px;
+  height: 4px; border-radius: 2px;
+  background: var(--error); opacity: 0.7;
+}
 /* En la fila de TOTAL la cápsula sobra: la fila entera ya está destacada. */
 table.rb-grid tfoot .rb-diffbadge {
   background: none;
@@ -1098,7 +1114,7 @@ table.rb-grid .rb-col--num { text-align: right; font-variant-numeric: tabular-nu
    gris más marcado — es el número que el analista mira primero de cada banda. */
 table.rb-grid .rb-col--close { font-weight: var(--fw-bold); }
 table.rb-grid thead th.rb-col--close,
-table.rb-grid tfoot td.rb-col--close { background: var(--band-close-bg); }
+table.rb-grid tfoot td.rb-col--close { background: linear-gradient(var(--band-close-bg), var(--band-close-bg)) var(--color-bg-subtle); }
 table.rb-grid tbody td.rb-col--close { background: var(--band-close-cell-bg); }
 /* Separador entre bandas: la línea que hace que 13 columnas se lean como tres
    grupos y no como 13 columnas. En la fila de bandas va sobre el fondo oscuro

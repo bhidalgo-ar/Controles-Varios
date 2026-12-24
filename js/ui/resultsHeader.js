@@ -144,7 +144,7 @@ function buildContextNode({ tier, cliente, periodo, verdictLine, mountHelp }) {
 
 function buildExportNode(items, note) {
   const el = document.createElement('div');
-  renderExportMenu(el, { items, note });
+  renderExportMenu(el, { items, note, label: 'Exportar corrida' });
   return el;
 }
 

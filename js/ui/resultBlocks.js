@@ -457,6 +457,18 @@ function headCellsByColumn(headRows) {
 
 const escapeWired = new WeakSet();
 
+/** La barra de herramientas de la solapa donde está la planilla, si tiene. */
+function toolbarDe(wrap) {
+  for (let el = wrap; el && !el.classList.contains('tabs__panel'); el = el.parentElement) {
+    let prev = el.previousElementSibling;
+    while (prev) {
+      if (prev.classList.contains('results-toolbar--sticky')) return prev;
+      prev = prev.previousElementSibling;
+    }
+  }
+  return null;
+}
+
 // Cuál planilla está ampliada ahora, y cómo cerrarla. Es UNA sola en toda la app:
 // hay 19 planillas y algunos controles rebobinan su tabla al ordenar (crean un
 // wrap nuevo), así que el Escape se escucha una vez acá y no una vez por tabla —
@@ -478,12 +490,13 @@ function enhanceWidthEscape(wrap) {
   bar.hidden = true;
   bar.innerHTML = `
     <button type="button" class="btn btn--ghost btn--sm js-rb-expand" aria-pressed="false">
-      <span aria-hidden="true">⤢</span> Ampliar
+      <span aria-hidden="true">⤢</span> <span class="rb-expand__txt">Ampliar</span>
     </button>
   `;
   wrap.insertAdjacentElement('beforebegin', bar);
 
   const btn = bar.querySelector('.js-rb-expand');
+  btn.title = 'Ampliar la planilla a toda la pantalla';
   let full = false;
 
   const setFull = (value) => {
@@ -496,14 +509,29 @@ function enhanceWidthEscape(wrap) {
     btn.setAttribute('aria-pressed', String(full));
     btn.innerHTML = full
       ? '<span aria-hidden="true">✕</span> Salir de pantalla completa'
-      : '<span aria-hidden="true">⤢</span> Ampliar';
+      : '<span aria-hidden="true">⤢</span> <span class="rb-expand__txt">Ampliar</span>';
     openFull = full ? close : null;
     // Ampliada siempre se ofrece el camino de vuelta, aunque ya entre toda.
-    if (full) { bar.hidden = false; btn.focus(); }
-    else refresh();
+    if (full) { ubicar(); bar.hidden = false; btn.focus(); }
+    else { refresh(); btn.focus(); }
   };
 
   const close = () => setFull(false);
+
+  // Con una barra de herramientas arriba, el botón va adentro, antes del
+  // Exportar. Ampliada vuelve a su lugar: la barra es sticky y su z-index
+  // dejaría el botón tapado. Si la barra ya tiene el de OTRA planilla que sigue
+  // en pantalla, éste se queda arriba de la suya.
+  const ubicar = () => {
+    if (full) { if (bar.nextElementSibling !== wrap) wrap.insertAdjacentElement('beforebegin', bar); return; }
+    const right = toolbarDe(wrap)?.querySelector('.results-toolbar__right');
+    if (!right || right.contains(bar)) return;
+    const otro = right.querySelector('.rb-grid-bar');
+    if (otro?.planillaWrap?.isConnected) return;
+    otro?.remove();
+    right.insertBefore(bar, right.lastElementChild);
+  };
+  bar.planillaWrap = wrap;
 
   const refresh = () => {
     // Con la ficha colapsada el ancho es 0 y no hay nada que medir todavía: la
@@ -511,6 +539,7 @@ function enhanceWidthEscape(wrap) {
     const grid = wrap.querySelector('table.rb-grid');
     if (wrap.clientWidth > 0 && grid) { reserveTotalsWidth(grid); syncBandInset(grid); }
     if (full) return;
+    ubicar();
     const falta = wrap.clientWidth > 0 && wrap.scrollWidth > wrap.clientWidth + 1;
     bar.hidden = !falta;
   };
@@ -666,7 +695,7 @@ function tint(cell, cls) {
 export function magnitudeBarHtml(value, max) {
   if (!max || !Number.isFinite(value) || value === 0) return '';
   const pct = Math.min(100, (Math.abs(value) / max) * 100);
-  return `<span class="rb-magbar" aria-hidden="true" style="width:${pct.toFixed(1)}%"></span>`;
+  return `<span class="rb-magbar" aria-hidden="true" style="width:calc(${(pct / 100).toFixed(3)} * (100% - 24px))"></span>`;
 }
 
 /**
@@ -822,8 +851,16 @@ export function rubroGridHtml({ columns, rows, unitLabel = 'legajos', totals = t
   // misma referencia: la diferencia más grande de la planilla. Con una escala por
   // columna, una diferencia de $ 40 en una columna chica dibujaba la misma barra
   // que una de $ 400.000 en otra.
-  const maxDiff = Math.max(0, ...columns.filter(c => c.diff).flatMap(
-    c => rows.map(r => Math.abs(Number.isFinite(r[c.key]) ? r[c.key] : 0))));
+  // Con un for y no con `Math.max(...lista)`: pasado de ~125.000 celdas (7.000
+  // legajos × 19 conceptos) eso revienta y la planilla salía en blanco.
+  let maxDiff = 0;
+  for (const c of columns) {
+    if (!c.diff) continue;
+    for (const r of rows) {
+      const v = Math.abs(r[c.key]);
+      if (Number.isFinite(v) && v > maxDiff) maxDiff = v;
+    }
+  }
 
   const bodyRows = rows.map(r => `
     <tr>

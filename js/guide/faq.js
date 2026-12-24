@@ -305,7 +305,7 @@ export const FAQ = [
     answer: [
       'Entrá a la solapa «Detalle», abrí la tarjeta del control y tocá el «Exportar» de adentro. En casi todos dice «Exportar a Excel (.xlsx)»; los que arman un archivo para entregar lo nombran distinto.',
       'En los controles del paquete de Meta4 no hay Excel: elegí «Exportar CSV», que se abre en Excel, o «Copiar la tabla».',
-      'El «Exportar» de arriba de todo baja otra cosa: un resumen con el veredicto y una fila por control. Sirve de respaldo de la revisión, no para buscar un caso.',
+      'El «Exportar corrida» de arriba de todo baja otra cosa: un resumen con el veredicto y una fila por control. Sirve de respaldo de la revisión, no para buscar un caso.',
       'Lleva datos de empleados: tratalo como confidencial. Si avisa que no se pudo cargar una parte de la app, revisá la conexión a internet y probá de nuevo.',
     ],
     keywords: ['descargar', 'exportar', 'planilla', 'csv', 'copiar tabla', 'bajar', 'resumen', 'xlsx'],

@@ -7,6 +7,17 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(resultados): planilla con el total alineado y una sola barra — 2026-12-24
+
+Primer paso del rediseño aprobado por Willy (D-132). Vale para todas las planillas de resultados.
+- Cada total cae justo debajo de su columna (estaba corrido 12 píxeles) y la fila de TOTAL tiene fondo propio.
+- Chips, buscador, cantidad de filas, Ampliar y Exportar entran en un renglón. El aviso «Este filtro arrancó activo…» pasa a
+  una línea chica debajo.
+- El Exportar de arriba de todo se llama ahora «Exportar corrida», para no confundirlo con el de la planilla.
+- La barrita que compara el tamaño de las diferencias se ve mejor.
+- El encabezado y el total quedan opacos al bajar: ya no se leen los importes a través.
+- Con dotaciones muy grandes (más de 125.000 celdas de diferencia) la planilla ya no sale en blanco.
+
 ### feat(paquete-meta4): Variación de netos marca desde el 10 %, ajustable por cliente — 2026-12-24
 
 Decisión de Willy al revisar el mockup de resultados (D-131). Antes marcaba desde el 20 %. El porcentaje se cambia en

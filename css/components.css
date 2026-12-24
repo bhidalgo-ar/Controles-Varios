@@ -434,6 +434,10 @@
 .data-table--compact thead th {
   padding: var(--sp-2) var(--sp-3);
 }
+/* La fila de TOTAL lleva el mismo relleno que las filas que suma: sin él quedaba
+   en 1px y cada total se dibujaba 12px más a la derecha que su columna. */
+.data-table tfoot :is(td, th) { padding: var(--sp-3) var(--sp-4); }
+.data-table--compact tfoot :is(td, th) { padding: var(--sp-2) var(--sp-3); }
 
 /* ── Herramientas de tabla larga: "Mostrar todas" + combobox de búsqueda ──
    Ver js/ui/tableTools.js — usado por la tabla principal (una fila por
@@ -1291,6 +1295,13 @@
 /* Barra del botón "Ampliar" — sólo se muestra si a la planilla le falta ancho
    de verdad (ver enhanceWidthEscape en resultBlocks.js). */
 .rb-grid-bar { display: flex; justify-content: flex-end; margin-bottom: var(--sp-2); }
+.rb-grid-bar[hidden] { display: none; }
+/* Con barra de herramientas arriba, "Ampliar" va adentro y no en un renglón propio. */
+.results-toolbar .rb-grid-bar { margin-bottom: 0; }
+.results-toolbar .rb-expand__txt {
+  position: absolute; width: 1px; height: 1px; margin: -1px;
+  overflow: hidden; clip-path: inset(50%); white-space: nowrap;
+}
 
 /* Planilla ampliada a toda la pantalla. No es un modal: no hay fondo que tape la
    app ni foco atrapado — es la MISMA tabla, con su filtro y su orden intactos,
@@ -1343,7 +1354,9 @@ table.rb-grid.rb-grid--stick2 tfoot > tr > :first-child {
 /* La 1ª columna del encabezado es encabezado, no celda de cuerpo: con
    `--color-surface` (blanco en claro) quedaba el "Legajo" en blanco sobre blanco. */
 table.rb-grid.rb-grid--stick1 thead tr:first-child > :first-child,
-table.rb-grid.rb-grid--stick2 thead tr:first-child > :first-child {
+table.rb-grid.rb-grid--stick2 thead tr:first-child > :first-child,
+table.rb-grid.rb-grid--stick1 tfoot > tr > :first-child,
+table.rb-grid.rb-grid--stick2 tfoot > tr > :first-child {
   background: var(--color-bg-subtle);
 }
 /* Ancho DECLARADO (--rb-stick1-width, ver enhanceGrid en resultBlocks.js) —
@@ -1360,14 +1373,14 @@ table.rb-grid.rb-grid--stick2 tfoot > tr > :first-child {
 }
 table.rb-grid.rb-grid--stick2 thead tr:first-child > :nth-child(2),
 table.rb-grid.rb-grid--stick2 tbody > tr > :nth-child(2),
-table.rb-grid.rb-grid--stick2 tfoot > tr > :nth-child(2) {
+table.rb-grid.rb-grid--stick2 tfoot > tr > :first-child:not([colspan]) + * {
   position: sticky; left: var(--rb-stick1-width, 74px); z-index: 1;
   background: var(--color-surface); box-shadow: 1px 0 0 var(--line);
 }
 table.rb-grid thead tr:first-child > :first-child,
 table.rb-grid thead tr:first-child > :nth-child(2),
 table.rb-grid tfoot > tr > :first-child,
-table.rb-grid tfoot > tr > :nth-child(2) {
+table.rb-grid tfoot > tr > :first-child:not([colspan]) + * {
   z-index: 4; background: var(--color-bg-subtle);
 }
 /* La fila de TOTAL arranca con un rótulo que ocupa las DOS columnas fijas
