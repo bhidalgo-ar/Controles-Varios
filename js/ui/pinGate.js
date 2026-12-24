@@ -6,6 +6,8 @@
 // identidad: cualquiera que abra las devtools puede leer o saltear el PIN.
 // Documentar siempre así frente al usuario — nunca venderlo como seguridad.
 
+import { icon } from './icons.js';
+
 const STORAGE_KEY = 'hya-controles-pin-gate';
 
 function getStoredPin() {
@@ -39,7 +41,7 @@ export function renderPinGatedSection(container, { render, label = 'Configuraci�
     const header = document.createElement('div');
     header.style.cssText = 'display:flex;align-items:center;justify-content:space-between;gap:var(--sp-2);margin-bottom:var(--sp-2);';
     header.innerHTML = `
-      <span class="text-muted" style="font-size:var(--text-sm);">🔓 ${esc(label)} — desbloqueado</span>
+      <span class="text-muted" style="font-size:var(--text-sm);">${icon('abierto')} ${esc(label)} — desbloqueado</span>
     `;
     const lockBtn = document.createElement('button');
     lockBtn.type = 'button';
@@ -58,7 +60,7 @@ export function renderPinGatedSection(container, { render, label = 'Configuraci�
     const hasPin = !!getStoredPin();
     wrap.innerHTML = `
       <div style="display:flex;align-items:center;gap:var(--sp-2);flex-wrap:wrap;">
-        <span style="font-size:var(--text-sm);">🔒 ${esc(label)}</span>
+        <span style="font-size:var(--text-sm);">${icon('candado')} ${esc(label)}</span>
         <input type="password" class="form-input" placeholder="${hasPin ? 'PIN' : 'Elegí un PIN'}"
           style="max-width:120px;padding:4px 8px;" data-pin-input>
         <button type="button" class="btn btn--ghost btn--sm" data-pin-submit>

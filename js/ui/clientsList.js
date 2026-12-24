@@ -678,7 +678,7 @@ async function aplicarSeed(seed, root, state) {
       showToast(`Cambiaron los datos de ${result.updated.length} cliente(s): ${result.updated.map(campos).join(' · ')}`, 'info', 0);
     }
     if (result.configUpdated.length) {
-      showToast(`Cambió la configuración de ${result.configUpdated.length} control(es): ${result.configUpdated.map(nombreConfig).join(', ')}. Las próximas corridas ya la usan.`, 'info', 0);
+      showToast(`Cambió la configuración de ${result.configUpdated.length} control(es): ${result.configUpdated.map(c => nombreConfig(c) + (c.sacada ? ' (se sacó la configuración propia)' : '')).join(', ')}. Las próximas corridas ya la usan.`, 'info', 0);
     }
     if (result.clientOverrides.length) {
       showToast(`${result.clientOverrides.length} cliente(s) tienen en este navegador un valor distinto del publicado y quedó el tuyo: ${result.clientOverrides.map(campos).join(' · ')}`, 'warning', 0);

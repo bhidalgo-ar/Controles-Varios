@@ -4893,6 +4893,23 @@ activo baja a una línea chica y se saca el cartel «N con diferencias» donde y
 **Dos Exportar en la misma pantalla:** bajan cosas distintas, así que se quedan los dos. El de la barra superior se llama
 «Exportar corrida» (el veredicto, una fila por control) y el de la planilla sigue siendo «Exportar» (el detalle).
 
+## D-133 — El aviso de privacidad es un renglón de la barra, y la app usa una sola tipografía
+
+**Fecha:** 24/12/2026 · **Decidió:** Willy, al aprobar el bloque «Barra, aviso y tipografía» del mockup de pantallas.
+
+**Qué:** el aviso es un renglón de la barra superior que no se puede cerrar («Los datos no salen de tu equipo»); al tocarlo se
+abre el texto completo, sin cambios de redacción. Con poco lugar se acorta a «Datos en tu equipo», nunca se saca.
+
+**Por qué:** es condición del negocio que esté, y el cartel anterior se cerraba una vez y no volvía hasta la próxima sesión. Un
+renglón fijo está más presente y no le saca lugar al trabajo.
+
+**Tipografía:** Plus Jakarta Sans en todo (`--font` apunta a `--font-tool`), que es la de herramientas internas de Payroll según
+hya-brand §10. En el tema Intenso los títulos siguen con DM Serif Display. La letra de las tablas pasa de 13 a 12,5 píxeles
+porque Plus Jakarta es más ancha. El PDF imprimible de Variaciones queda con Source Sans Pro: es un entregable, no la app.
+
+**Íconos:** salen de `js/ui/icons.js`. Los controles siguen escribiendo sus ítems de exportar con el emoji adelante y
+`labelConIcono()` lo cambia al dibujar, así un control nuevo no tiene que saber de íconos.
+
 ## D-150 — La configuración publicada se ofrece sola en el inicio, y no pisa lo que ajustó el analista
 
 **Fecha:** 2026-12-24. **Decidió:** la sesión, dentro de la primera tanda de mejoras funcionales propuesta a Willy; falta su
@@ -4916,7 +4933,8 @@ nueva.
 4. Quien importó antes de esto no tiene base. Si la versión publicada es la misma que ya tiene, se toma como base al abrir el
    inicio. Si abre la app cuando ya hay una más nueva, no se puede saber qué tocó: queda lo local y se avisa.
 5. Un cliente oculto no se duplica al importar ni vuelve a aparecer (D-037).
-6. Lo que el seed deja de traer también se saca, si nadie lo tocó. Todo cambio se informa, y aplicar es todo o nada.
+6. Lo que el seed deja de traer de un cliente también se saca, si nadie lo tocó. Un cliente entero que no viene no es una
+   baja: el export no lleva los ocultos, y ocultar es de cada navegador. Todo cambio se informa, y aplicar es todo o nada.
 7. Desde admin no se exporta si hay una configuración publicada que ese navegador no aplicó: saldría sin lo que se corrigió
    después, y ahora ese archivo se le ofrece a todos.
 

@@ -10,7 +10,7 @@
 import { getClients, getInactiveClients, createClient, updateClient, getConfig, setConfig, getControlConfig, saveControlConfig, deleteControlConfig, enTransaccion } from '../db.js';
 import { normalizeTolerance } from '../controls/tolerance.js';
 import { DEFAULT_LEGAJO_KEY_MODE, isValidLegajoKeyMode } from '../utils/legajo.js';
-import { baseDelSeed, claveConfig, CONFIG_VACIA, elegirValor, fusionarConfig, mismoValor, tieneAjustes } from './fusionSeed.js';
+import { baseDelSeed, baseSiguiente, CONFIG_VACIA, elegirValor, fusionarConfig, mismoValor, tieneAjustes } from './fusionSeed.js';
 
 export const SEED_SCHEMA_VERSION = 1;
 
@@ -128,16 +128,43 @@ export async function revisarSeedPublicado(seed) {
   const inspection = inspectSeed(seed, meta);
   if (!inspection.compatible) return { hayNovedad: false, primeraVez: false, inspection };
   if (!meta) return { hayNovedad: true, primeraVez: true, inspection };
-  if (inspection.seedConfigVersion !== meta.configVersion) {
-    return { hayNovedad: inspection.seedConfigVersion > meta.configVersion, primeraVez: false, inspection };
-  }
   const base = await getConfig(SEED_BASE_KEY);
+  if (inspection.seedConfigVersion !== meta.configVersion) {
+    const nueva = inspection.seedConfigVersion > meta.configVersion;
+    // Es el caso de quien exportó y publicó: ya tiene todo lo que el archivo
+    // trae, así que se anota la versión y no hay nada que ofrecerle.
+    const yaEsta = nueva && await enTransaccion(async () => {
+      if (!await yaTieneTodo(seed, base)) return false;
+      await aplicar(seed);
+      return true;
+    });
+    return { hayNovedad: nueva && !yaEsta, primeraVez: false, inspection };
+  }
   if (!base) {
     await setConfig(SEED_BASE_KEY, baseDelSeed(seed));
     return { hayNovedad: false, primeraVez: false, inspection };
   }
   // Mismo número y otro contenido: se corrigió el archivo sin subirle la versión.
-  return { hayNovedad: !mismoValor(base, baseDelSeed(seed)), primeraVez: false, inspection };
+  return { hayNovedad: !mismoValor(base, baseSiguiente(seed, base)), primeraVez: false, inspection };
+}
+
+// ¿Este navegador ya tiene, tal cual, lo que trae el seed?
+async function yaTieneTodo(seed, base) {
+  const clientes = [...await getClients(), ...await getInactiveClients()];
+  for (const sc of seed.clients) {
+    const local = clientes.find(c => c.code === sc.code);
+    if (!local) return false;
+    const actual = atributosDelSeed(local);
+    const nuevo = atributosDelSeed(sc);
+    if (Object.keys(nuevo).some(campo => sc[campo] !== undefined && !mismoValor(actual[campo], nuevo[campo]))) return false;
+  }
+  for (const [clave, cfg] of Object.entries(baseSiguiente(seed, base).controlConfigs)) {
+    const local = await getControlConfig(...clave.split('|'));
+    if (!local || tieneAjustes(clave.split('|')[1], local, cfg)) return false;
+  }
+  const nuevas = baseDelSeed(seed).controlConfigs;
+  // Lo que el seed sacó y acá sigue estando es una novedad.
+  return Object.keys(base?.controlConfigs || {}).every(clave => clave in nuevas || !seed.clients.some(c => c.code === clave.split('|')[0]));
 }
 
 /**
@@ -185,7 +212,8 @@ function fusionarCliente(local, sc, scBase) {
   for (const [campo, seed] of Object.entries(nuevo)) {
     // Que el archivo no traiga el dato no es una novedad.
     if (sc[campo] === undefined && scBase?.[campo] === undefined) continue;
-    const sinTocar = !base && mismoValor(actual[campo], CLIENTE_SIN_TOCAR[campo]);
+    // El sistema de origen no tiene un "sin tocar": 'meta4' también se elige a mano.
+    const sinTocar = !base && campo !== 'sourceSystem' && mismoValor(actual[campo], CLIENTE_SIN_TOCAR[campo]);
     const r = sinTocar
       ? { valor: seed, avisar: false }
       : elegirValor({ local: actual[campo], seed, base: base?.[campo], hayBase: !!base });
@@ -214,7 +242,7 @@ function fusionarCliente(local, sc, scBase) {
  *             updated: {code:string, campos:string[]}[],
  *             nameConflicts: {code:string, localName:string, seedName:string}[],
  *             clientOverrides: {code:string, campos:string[]}[],
- *             configUpdated: {clientCode:string, controlId:string}[],
+ *             configUpdated: {clientCode:string, controlId:string, sacada?:boolean}[],
  *             configOverrides: {clientCode:string, controlId:string, claves:string[]}[] }>}
  */
 export async function applySeed(seed) {
@@ -260,7 +288,7 @@ async function aplicar(seed) {
     if (avisos.length) clientOverrides.push({ code: sc.code, campos: avisos });
   }
 
-  const nuevas = baseDelSeed(seed);
+  const nuevas = baseSiguiente(seed, base);
   // Las que el seed anterior traía y éste no: sacarlas también es una corrección.
   const claves = new Set([...Object.keys(nuevas.controlConfigs), ...Object.keys(base?.controlConfigs || {})]);
   for (const clave of claves) {
@@ -270,15 +298,19 @@ async function aplicar(seed) {
     if (!local) {
       if (!nueva) continue;
       await saveControlConfig(clientCode, controlId, nueva);
-      // En un cliente recién creado no es un cambio: viene con él.
-      if (byCode.has(clientCode)) configUpdated.push({ clientCode, controlId });
+      // En un cliente recién creado no es un cambio: viene con él. Y guardar la
+      // grilla de admin deja una fila vacía por cada control sin configurar.
+      const vacia = nueva.status === 'sin_configurar' && mismoValor(nueva.params, {});
+      if (byCode.has(clientCode) && !vacia) configUpdated.push({ clientCode, controlId });
       continue;
     }
-    const { config, cambio, avisos } = fusionarConfig(controlId, local, nueva || CONFIG_VACIA, base?.controlConfigs?.[clave]);
+    const { config, cambio, avisos } = fusionarConfig(controlId, local, nueva || CONFIG_VACIA,
+      // Con base, que el seed anterior no la trajera también es un dato: estaba vacía.
+      base ? base.controlConfigs[clave] || CONFIG_VACIA : undefined);
     if (cambio) {
       if (!nueva && mismoValor(config.params, {})) await deleteControlConfig(clientCode, controlId);
       else await saveControlConfig(clientCode, controlId, config);
-      configUpdated.push({ clientCode, controlId });
+      configUpdated.push({ clientCode, controlId, ...(nueva ? {} : { sacada: true }) });
     }
     if (avisos.length) configOverrides.push({ clientCode, controlId, claves: avisos });
   }

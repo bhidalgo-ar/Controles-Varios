@@ -164,4 +164,20 @@ export function baseDelSeed(seed) {
   };
 }
 
+/**
+ * La base que queda después de aplicar un seed. Un cliente que el seed no trae
+ * conserva la suya: el export desde admin no lleva los clientes ocultos, y
+ * ocultar es de cada navegador, no una orden de borrarle la configuración a todos.
+ */
+export function baseSiguiente(seed, anterior) {
+  const nueva = baseDelSeed(seed);
+  const viene = new Set(Object.keys(nueva.clients));
+  const deAusentes = (entradas) => Object.fromEntries(Object.entries(entradas || {}).filter(([clave]) => !viene.has(clave.split('|')[0])));
+  return {
+    ...nueva,
+    clients: { ...deAusentes(anterior?.clients), ...nueva.clients },
+    controlConfigs: { ...deAusentes(anterior?.controlConfigs), ...nueva.controlConfigs },
+  };
+}
+
 export const claveConfig = (c) => `${c.clientCode}|${c.controlId}`;

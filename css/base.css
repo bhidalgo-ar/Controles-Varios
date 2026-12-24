@@ -18,6 +18,7 @@ html {
    vayan de pantalla, sin depender de sticky en cada pantalla. */
 body {
   font-family: var(--font);
+  word-spacing: 0.06em; /* el espacio de Plus Jakarta es angosto en cuerpos chicos */
   font-size: var(--text-base);
   color: var(--color-black);
   background-color: var(--color-bg);
@@ -54,6 +55,7 @@ strong { font-weight: var(--fw-semibold); }
 /* ── Elementos de formulario ─────────────────────────────────── */
 button, input, select, textarea {
   font-family: var(--font);
+  word-spacing: inherit;
   font-size: var(--text-base);
 }
 
@@ -201,6 +203,10 @@ img { max-width: 100%; height: auto; display: block; }
   flex-shrink: 0;
 }
 
+/* Adentro de un cliente lo que importa es el cliente: el nombre de la app le
+   deja su lugar al del cliente, que si no se cortaba en "Ban…". */
+.app-header:has(.app-header__nav:not(:empty)) :is(.app-header__app-name, .app-header__divider) { display: none; }
+
 .app-header__divider {
   width: 1px;
   height: 22px;
@@ -233,6 +239,8 @@ img { max-width: 100%; height: auto; display: block; }
   min-width: 0;
 }
 .app-header__client {
+  flex: 0 1 auto;
+  min-width: 0;
   font-size: 14.5px;
   font-weight: var(--fw-bold);
   color: var(--header-fg);
@@ -244,6 +252,10 @@ img { max-width: 100%; height: auto; display: block; }
   font-size: var(--text-sm);
   color: var(--header-fg-muted);
   white-space: nowrap;
+  flex: 0 3 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .app-header__steps { display: flex; align-items: center; flex-shrink: 0; }
@@ -365,6 +377,22 @@ img { max-width: 100%; height: auto; display: block; }
   margin: 0 var(--sp-2);
 }
 .header-step__connector--done { background: var(--ok); }
+
+/* Sin lugar para todo, los pasos que no son el actual quedan sólo con su número:
+   antes se montaban encima del nombre del cliente. */
+@media (max-width: 1500px) {
+  .header-step:not(.header-step--active) .header-step__label {
+    position: absolute; width: 1px; height: 1px; margin: -1px;
+    overflow: hidden; clip-path: inset(50%);
+  }
+  .header-step { position: relative; }
+  .header-step__connector { width: 14px; }
+}
+/* En una ventana angosta la barra baja a dos renglones en vez de encimarse. */
+@media (max-width: 960px) {
+  .app-header { height: auto; min-height: var(--header-height); flex-wrap: wrap; padding-block: var(--sp-2); }
+  .results-header-ctx__verdict { display: none; }
+}
 
 /* ── Hint de "qué falta" al lado de la primaria (regla 2) ──────── */
 .gate-hint {

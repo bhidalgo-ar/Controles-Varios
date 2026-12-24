@@ -17,6 +17,17 @@ igual decía tener la versión nueva.
 - Desde admin no se puede exportar si falta aplicar la última configuración publicada.
 - Importar ya no pisa el monto de diferencia que puso el analista ni duplica los clientes ocultos.
 
+### feat(ui): una barra más liviana, una sola tipografía e íconos de línea — 2026-12-24
+
+Segundo paso del rediseño (D-133). Vale para todas las pantallas.
+- El aviso de privacidad pasa a un renglón de la barra: está siempre a la vista y al tocarlo se abre el texto completo. Antes
+  ocupaba 64 píxeles hasta que alguien lo cerraba, y cerrado desaparecía por el resto de la sesión.
+- Toda la app usa Plus Jakarta Sans. Antes se mezclaba con Source Sans Pro en la misma pantalla.
+- Adentro de un cliente, la barra muestra el nombre del cliente y el período en vez de «Controles Nómina». En los pasos del
+  asistente, el nombre ya no queda tapado por los pasos.
+- Los emojis de los menús, avisos y cargas de archivo son íconos de línea (`js/ui/icons.js`). El inicio, el estado mensual y el
+  asistente todavía tienen algunos: se cambian cuando se rediseñe cada pantalla.
+
 ### feat(resultados): planilla con el total alineado y una sola barra — 2026-12-24
 
 Primer paso del rediseño aprobado por Willy (D-132). Vale para todas las planillas de resultados.

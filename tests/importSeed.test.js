@@ -314,6 +314,40 @@ function baseSeed(overrides = {}) {
   assert('uno que trae distinto queda como estaba y se avisa', despues.consultant === 'Otro' && r.clientOverrides[0]?.campos.join() === 'consultant');
 }
 
+// 19) Que el seed no traiga un cliente (el export de admin saltea los ocultos) no
+//     le saca la configuración a nadie, y cuando vuelve se retoma donde estaba.
+{
+  let v = (await getLoadedSeedMeta()).configVersion;
+  const conf = (neto) => ({ clientCode: 'DEMOCORP', controlId: 'm4p_parametros', status: 'activo', overrideReason: null, params: { cliente: { neto_por_concepto: neto }, empresas: {}, motivos: {} } });
+  const sinDemo = (o) => { const s = baseSeed(o); s.clients = s.clients.filter(c => c.code !== 'DEMOCORP'); return s; };
+  await applySeed(baseSeed({ configVersion: ++v, controlConfigs: [conf(8450)] }));
+  const r = await applySeed(sinDemo({ configVersion: ++v }));
+  assert('un cliente ausente del seed conserva su configuración', (await getControlConfig('DEMOCORP', 'm4p_parametros')).params.cliente.neto_por_concepto === 8450 && r.configUpdated.length === 0);
+  assert('…y volver a mirar el mismo archivo no inventa una novedad', !(await revisarSeedPublicado(sinDemo({ configVersion: v }))).hayNovedad);
+  await applySeed(baseSeed({ configVersion: ++v, controlConfigs: [conf(9000)] }));
+  assert('cuando vuelve, la corrección le llega', (await getControlConfig('DEMOCORP', 'm4p_parametros')).params.cliente.neto_por_concepto === 9000);
+
+  // Un cliente sin configuración publicada donde el analista sólo cargó legajos.
+  await applySeed(baseSeed({ configVersion: ++v }));
+  await saveControlConfig('ACME', 'm4p_parametros', { params: { cliente: { cuenta_sueldo_excepciones: ['1'], umbral_neto_pct: 5 }, empresas: {}, motivos: {} } });
+  const r2 = await applySeed(baseSeed({ configVersion: ++v, controlConfigs: [{ ...conf(8450), clientCode: 'ACME' }] }));
+  const c = (await getControlConfig('ACME', 'm4p_parametros')).params.cliente;
+  assert('la primera configuración publicada entra aunque hubiera algo cargado acá', c.neto_por_concepto === 8450 && c.umbral_neto_pct === 5 && c.cuenta_sueldo_excepciones[0] === '1' && r2.configOverrides.length === 0);
+}
+
+// 20) A quien exportó y publicó no se le ofrece lo que ya tiene.
+{
+  const v = (await getLoadedSeedMeta()).configVersion;
+  await saveControlConfig('ACME', 'brutos', { params: { SUELDO: 'DEL_ADMIN' } });
+  const { buildSeedExport } = await import('./js/seed/exportSeed.js');
+  const propio = await buildSeedExport('admin');
+  assert('su propia versión publicada no es novedad', propio.configVersion === v + 1 && !(await revisarSeedPublicado(propio)).hayNovedad);
+  assert('…y queda anotada', (await getLoadedSeedMeta()).configVersion === v + 1);
+  propio.configVersion++;
+  propio.controlConfigs.find(c => c.controlId === 'brutos' && c.clientCode === 'ACME').params = { SUELDO: 'OTRA' };
+  assert('con un cambio, sí lo es', (await revisarSeedPublicado(propio)).hayNovedad);
+}
+
 // 18) Todo o nada: si falla a la mitad, no queda nada aplicado.
 {
   const v = (await getLoadedSeedMeta()).configVersion;

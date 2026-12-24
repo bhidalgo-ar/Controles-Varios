@@ -58,7 +58,7 @@
   --color-match-saved-bg:     rgba(102, 187, 106, 0.07);
 
   /* ── Tipografía ──────────────────────────────────────────── */
-  --font:              "Source Sans Pro", Arial, Helvetica, sans-serif;
+  --font:              var(--font-tool);  /* una sola familia en toda la app (D-133) */
   --fw-light:          300;
   --fw-regular:        400;
   --fw-semibold:       600;
@@ -167,7 +167,7 @@
   /* Separador entre bandas del encabezado de una planilla, sobre `--ink`. */
   --band-divider: rgba(255,255,255,0.22);
 
-  --font-tool: 'Plus Jakarta Sans', 'Source Sans Pro', system-ui, Arial, sans-serif;
+  --font-tool: 'Plus Jakarta Sans', system-ui, Arial, sans-serif;
   --serif:     'DM Serif Display', Georgia, 'Times New Roman', serif;
 
   /* Familia de los títulos de display y KPIs: la sans operativa en Sobrio y

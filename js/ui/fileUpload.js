@@ -24,6 +24,7 @@ import {
   isAcceptedFile,
   fileFormatFor,
 } from './fileTypes.js';
+import { icon } from './icons.js';
 
 // Qué pantalla de carga le toca a cada `flow` declarado en la ficha (o en el
 // slot del registry, D-109). Las dos siguen siendo funciones distintas porque
@@ -492,7 +493,7 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
       container.innerHTML = `
         <div class="dropzone dropzone--empty" id="js-multi-drop" role="button" tabindex="0"
              aria-label="Cargar ${escHtml(label)}">
-          <span class="dropzone__icon" aria-hidden="true">⬆</span>
+          <span class="dropzone__icon" aria-hidden="true">${icon('subir')}</span>
           <div class="dropzone__body">
             <div class="dropzone__title">Arrastrá ${escHtml(copy.article)} ${escHtml(label)}${escHtml(dropHintFor(fileType))}</div>
             <div class="dropzone__hint">o hacé clic para ${buscar} — .xlsx. ${escHtml(copy.hint)}</div>
@@ -681,7 +682,7 @@ function initAcumuladoresMultiUpload(container, { fileType, existingData, onComp
     container.innerHTML = `
       ${entries.length ? `<div style="display:flex;flex-direction:column;gap:var(--sp-2);margin-bottom:var(--sp-2);">${entriesHtml}</div>${warningHtml}` : ''}
       <div class="file-drop" id="js-acum-drop">
-        <div class="file-drop__icon">📂</div>
+        <div class="file-drop__icon">${icon('carpeta')}</div>
         <div class="file-drop__text">
           <strong>${escHtml(dropLabelFor(fileType))}</strong> — arrastrá uno o varios .xlsx${escHtml(dropHintFor(fileType))}, o hacé clic para elegir
           ${entries.length ? ' (se suman a los ya cargados)' : ''}
@@ -757,7 +758,7 @@ function renderDropZone(container, fileType, onFile, { required } = {}) {
   container.innerHTML = `
     <div class="dropzone dropzone--empty" id="js-drop-zone" role="button" tabindex="0"
          aria-label="Cargar ${escHtml(label)}">
-      <span class="dropzone__icon" aria-hidden="true">⬆</span>
+      <span class="dropzone__icon" aria-hidden="true">${icon('subir')}</span>
       <div class="dropzone__body">
         <div class="dropzone__title" data-dz-title>${escHtml(titulo)}</div>
         <div class="dropzone__hint">o hacé clic para buscarlo — ${escHtml(fileFormatFor(fileType).hint)}</div>
@@ -1299,7 +1300,7 @@ function renderMappingForm(container, { headers, preview, fileType, savedMapping
             ${puedeOmitir
               ? `<div style="display:flex;gap:var(--sp-2);align-items:center;">${selectHtml}${omitButtonHtml(f.key, omitido)}</div>${omitHintHtml(omitido)}`
               : selectHtml}
-            ${candidata ? `<div class="text-muted" style="font-size:var(--text-xs);margin-top:2px;">🤖 Este archivo trae una columna candidata («${escHtml(candidata)}») — destildá el ⊘ si el cliente empezó a liquidarla.</div>` : ''}
+            ${candidata ? `<div class="text-muted" style="font-size:var(--text-xs);margin-top:2px;">${icon('auto')} Este archivo trae una columna candidata («${escHtml(candidata)}») — destildá el ⊘ si el cliente empezó a liquidarla.</div>` : ''}
             <div data-fu-col-hint>${omitido ? '' : hintFor(f.key, val)}</div>
           </div>
         `;
@@ -1366,12 +1367,12 @@ function renderMappingForm(container, { headers, preview, fileType, savedMapping
 
   const hasSaved = savedMapping && Object.keys(savedMapping).length > 0;
   const savedMsg = autoDetected
-    ? '🤖 Se detectaron las columnas automáticamente — verificá que sean correctas.'
-    : '💾 Se pre-completó con el perfil guardado — verificá que siga siendo correcto.';
+    ? `${icon('auto')} Se detectaron las columnas automáticamente — verificá que sean correctas.`
+    : `${icon('guardar')} Se pre-completó con el perfil guardado — verificá que siga siendo correcto.`;
 
   container.innerHTML = `
     <div class="alert alert--info" style="margin-bottom:var(--sp-2);padding:var(--sp-2) var(--sp-3);font-size:var(--text-sm);">
-      📄 <strong>${escHtml(fileName)}</strong> — ${headers.length} columnas detectadas.
+      ${icon('hoja')} <strong>${escHtml(fileName)}</strong> — ${headers.length} columnas detectadas.
       ${hasSaved ? savedMsg : 'Primera vez: indicá qué columna corresponde a cada campo.'}
     </div>
     ${previewHtml}

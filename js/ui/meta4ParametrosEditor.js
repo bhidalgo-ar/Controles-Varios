@@ -14,6 +14,7 @@
 // cálculo (mismo criterio que pianoAsientoConfigEditor.js).
 
 import { PARAM_DEFS, parametroValido, textoValor } from '../controls/meta4Parametros.js';
+import { icon } from './icons.js';
 
 const NIVEL_CLIENTE = '__cliente__';
 
@@ -90,7 +91,7 @@ export function renderMeta4ParametrosEditor(container, opts = {}) {
         <td style="padding:var(--sp-2);">
           <div style="font-weight:var(--fw-semibold);">${esc(def.label)}</div>
           <div class="text-sm text-muted">${esc(ayudaParaAnalista(def.ayuda))}</div>
-          ${def.soloLocal ? `<div class="text-sm" style="color:var(--color-warning);">🔒 ${esc(def.soloLocal)}</div>` : ''}
+          ${def.soloLocal ? `<div class="text-sm" style="color:var(--color-warning);">${icon('candado')} ${esc(def.soloLocal)}</div>` : ''}
           <div class="text-sm text-muted">Regla general: ${esc(textoValor(def.default))}</div>
         </td>
         <td style="padding:var(--sp-2);">${control(nombre, def, c[nombre])}</td>
