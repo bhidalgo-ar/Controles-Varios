@@ -84,7 +84,7 @@ test('la ficha dibuja su cuerpo al abrirla, no al pintar la lista', async ({ pag
 });
 
 test('el ⬇ Exportar ▾ está último a la derecha, en Fichas y en Planilla', async ({ page }) => {
-  await expect(page.locator('.results-toolbar__right .row-menu > button')).toHaveText('⬇ Exportar ▾');
+  await expect(page.locator('.results-toolbar__right .row-menu > button')).toHaveText('Exportar ▾');
   // Último: no hay ningún otro control a su derecha en la barra.
   await expect(page.locator('.results-toolbar__right > *:last-child')).toContainText('Exportar');
 

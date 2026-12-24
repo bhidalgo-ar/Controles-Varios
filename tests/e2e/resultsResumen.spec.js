@@ -172,7 +172,7 @@ test('"Detalles del run" lista los avisos con los que se corrió', async ({ page
   await expect(popover).toBeVisible();
 
   // Los estados del run siguen igual — el bloque de avisos se suma, no reemplaza.
-  await expect(popover).toContainText('📝 Borrador');
+  await expect(popover).toContainText('Borrador —');
 
   const avisos = popover.locator('.run-warnings');
   await expect(avisos.locator('.run-warnings__label')).toHaveText('2 avisos de esta corrida');
@@ -212,7 +212,7 @@ test('el menú Exportar ofrece Excel y JSON, y avisa que lleva datos personales'
 
   const menu = page.locator('.app-header__primary');
   const trigger = menu.locator('.btn--primary');
-  await expect(trigger).toHaveText('⬇ Exportar corrida ▾');
+  await expect(trigger).toHaveText('Exportar corrida ▾');
   await trigger.click();
 
   const panel = menu.locator('.row-menu__panel');

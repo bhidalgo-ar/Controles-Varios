@@ -26,6 +26,7 @@ import { showToast, showConfirm } from './toast.js';
 import { CONTROL_REGISTRY } from '../controls/registry.js';
 import { scopeLabel, controlAppliesToClient } from '../controls/scope.js';
 import { setHeader } from './appHeader.js';
+import { icon } from './icons.js';
 
 // La contraseña de admin **la elige Willy desde esta misma pantalla** y su hash
 // SHA-256 queda en IndexedDB (`appConfig.adminPasswordHash`), no en este archivo
@@ -138,9 +139,9 @@ async function renderAdminPanel(root) {
           <h2>Modo admin</h2>
         </div>
         <div class="page-actions__buttons">
-          <button class="btn btn--ghost btn--pill" id="js-admin-password-btn">🔑 Cambiar contraseña</button>
-          <button class="btn btn--ghost btn--pill" id="js-admin-lock-btn">🔒 Salir del modo admin</button>
-          <button class="btn btn--primary btn--pill" id="js-admin-export-btn">⬇ Exportar seed actualizado</button>
+          <button class="btn btn--ghost btn--pill" id="js-admin-password-btn">${icon('llave')} Cambiar contraseña</button>
+          <button class="btn btn--ghost btn--pill" id="js-admin-lock-btn">${icon('candado')} Salir del modo admin</button>
+          <button class="btn btn--primary btn--pill" id="js-admin-export-btn">${icon('bajar')} Exportar seed actualizado</button>
         </div>
       </div>
 

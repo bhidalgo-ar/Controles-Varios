@@ -37,7 +37,13 @@
   gap: var(--sp-3);
   min-width: 0;
 }
+/* Cuando falta lugar cede primero el veredicto (está entero en el Resumen) y
+   recién después el nombre del cliente. */
+.results-header-ctx .app-header__meta { flex-shrink: 0; }
+.results-header-ctx .app-header__client { flex-shrink: 0; max-width: 240px; }
 .results-header-ctx__verdict {
+  flex: 0 50 auto;
+  min-width: 0;
   font-size: 12px;
   font-weight: var(--fw-semibold);
   color: var(--t2);

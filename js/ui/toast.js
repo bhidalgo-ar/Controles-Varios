@@ -4,6 +4,8 @@
 //   showToast(message, type, duration)  — notificación sin bloquear la UI
 //   showConfirm(message, opts)          — diálogo de confirmación, devuelve Promise<boolean>
 
+import { icon } from './icons.js';
+
 let container = null;
 
 function getContainer() {
@@ -70,13 +72,13 @@ export function showConfirm(message, {
     const overlay = document.createElement('div');
     overlay.className = 'modal-overlay';
 
-    const icons    = { warning: '⚠', danger: '🗑', info: 'ℹ' };
+    const icons    = { warning: 'aviso', danger: 'borrar', info: 'info' };
     const btnClass = type === 'danger' ? 'btn--danger' : 'btn--primary';
 
     overlay.innerHTML = `
       <div class="modal" style="max-width:420px;">
         <div class="modal__body" style="text-align:center;padding:var(--sp-8) var(--sp-6) var(--sp-5);">
-          <div style="font-size:2em;margin-bottom:var(--sp-3);">${icons[type] || '⚠'}</div>
+          <div style="font-size:2em;margin-bottom:var(--sp-3);">${icon(icons[type] || 'aviso', '1em')}</div>
           <p style="margin:0;font-size:var(--text-base);color:var(--color-text);line-height:1.5;">${escHtml(message)}</p>
           ${requireText ? `
             <input type="text" class="form-input" id="js-confirm-typed" autocomplete="off"

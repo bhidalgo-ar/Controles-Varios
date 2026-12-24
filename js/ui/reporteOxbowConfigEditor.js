@@ -22,6 +22,7 @@
 
 import { GRUPOS_OXBOW, parseImportePreli, origenTotalesDe } from '../controls/reporteOxbow.js';
 import { leerPreliPdf } from '../parsers/preliPdfParser.js';
+import { icon } from './icons.js';
 
 function esc(str) {
   return String(str ?? '')
@@ -179,7 +180,7 @@ export function renderReporteOxbowTotalesEditor(container, opts = {}) {
     } else {
       zona = `
         <div class="dropzone dropzone--empty" data-oxbow-pdf-zone data-estado="vacio" role="button" tabindex="0">
-          <span class="dropzone__icon" aria-hidden="true">⬆</span>
+          <span class="dropzone__icon" aria-hidden="true">${icon('subir')}</span>
           <div class="dropzone__body">
             <div class="dropzone__title">Arrastrá el PDF de la preli</div>
             <div class="dropzone__hint">o hacé clic para buscarlo — .pdf. La «Liquidación TOTAL» del mes o sólo los «TOTALES».</div>

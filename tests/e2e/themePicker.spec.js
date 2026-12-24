@@ -128,8 +128,25 @@ test.skip('el texto sobre el celeste se da vuelta en Oscuro, donde el celeste se
   expect(await colorEn('oscuro')).not.toBe('rgb(255, 255, 255)');
 });
 
-test('la app ya no tiene footer institucional, pero el banner de privacidad sigue', async ({ page }) => {
+test('la app ya no tiene footer institucional, pero el aviso de privacidad está siempre en la barra', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.app-footer')).toHaveCount(0);
-  await expect(page.locator('#js-privacy-banner')).toBeVisible();
+
+  const renglon = page.locator('#js-privacy-btn');
+  const completo = page.locator('#js-privacy-banner');
+  await expect(renglon).toContainText('Los datos no salen de tu equipo');
+  await expect(renglon).toBeVisible();
+  await expect(completo).toBeHidden();
+
+  // Tocarlo abre el texto entero, y cerrarlo no saca el renglón: ése no se cierra.
+  await renglon.click();
+  await expect(completo).toBeVisible();
+  await expect(completo).toContainText('no compartas información personal identificable');
+  await page.click('#js-banner-close');
+  await expect(completo).toBeHidden();
+  await expect(renglon).toBeVisible();
+
+  // Y en una ventana angosta se acorta, no desaparece.
+  await page.setViewportSize({ width: 700, height: 700 });
+  await expect(renglon).toBeVisible();
 });

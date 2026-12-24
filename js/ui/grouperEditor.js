@@ -11,6 +11,7 @@ import {
 } from '../db.js';
 import { showToast, showConfirm } from './toast.js';
 import { setHeader } from './appHeader.js';
+import { icon } from './icons.js';
 
 export async function renderGrouperEditor(root, clientId) {
   const client = await getClient(clientId);
@@ -56,7 +57,7 @@ async function reloadGroupers(root, clientCode) {
   if (groupers.length === 0) {
     container.innerHTML = `
       <div class="empty-state">
-        <div class="empty-state__icon">📂</div>
+        <div class="empty-state__icon">${icon('carpeta')}</div>
         <div class="empty-state__title">No hay agrupadores todavía</div>
         <p class="empty-state__text">
           Creá un agrupador (ej: "Remunerativos") y añadile los códigos de concepto
@@ -133,7 +134,7 @@ function renderGrouperCard(grouper, concepts) {
     <div class="card" data-grouper-id="${grouper.id}" style="margin-bottom:var(--sp-4);">
       <div class="card__header">
         <h4 style="margin:0;">${escHtml(grouper.name)}</h4>
-        <button class="btn btn--ghost btn--sm js-delete-grouper">🗑 Borrar</button>
+        <button class="btn btn--ghost btn--sm js-delete-grouper">${icon('borrar')} Borrar</button>
       </div>
       <div class="card__body">
         <div class="pill-group" style="margin-bottom:var(--sp-4);">
