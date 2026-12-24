@@ -1815,6 +1815,38 @@ button.rva-drill:focus-visible { color: var(--celeste); text-decoration-style: s
 
 @media (max-width: 1000px) { .motivos__grid { grid-template-columns: minmax(0, 1fr); } }
 
+/* Al pie de los motivos, plegado: dónde caen y qué forma tienen (js/ui/formaDeDiferencias.js, D-138) */
+.forma { margin-top: var(--sp-4); padding-top: var(--sp-3); border-top: 1px solid var(--line-soft); }
+.forma > summary { font-size: 13px; font-weight: var(--fw-bold); color: var(--celeste-deeper); cursor: pointer; }
+.forma__titulo { margin: var(--sp-4) 0 var(--sp-2); font-size: 13px; color: var(--ink); }
+.forma__ayuda { margin: 4px 0 var(--sp-2); font-size: 12px; line-height: 1.45; color: var(--t2); }
+.forma__mapa { display: flex; flex-wrap: wrap; gap: 3px; }
+.forma__c { flex: none; display: inline-block; width: 12px; height: 12px; border-radius: 3px; background: var(--color-bg-subtle); box-shadow: inset 0 0 0 1px var(--line); }
+.forma__c--1, .forma__c--2, .forma__c--3 { box-shadow: none; background: var(--error); }
+.forma__c--1 { background: color-mix(in srgb, var(--error) 40%, var(--color-surface)); }
+.forma__c--2 { background: color-mix(in srgb, var(--error) 68%, var(--color-surface)); }
+.forma__mapa--sel .forma__c[class*="--"]:not(.forma__c--on) { opacity: .32; }
+.forma__c--on { box-shadow: 0 0 0 1.5px var(--color-surface), 0 0 0 3px var(--ink); }
+.forma__ley { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); margin-top: var(--sp-3); font-size: 12px; color: var(--t2); }
+.forma__ley span { display: inline-flex; align-items: center; gap: 6px; }
+.forma__lectura { margin: var(--sp-2) 0 0; font-size: 12.5px; line-height: 1.5; color: var(--t2); }
+.forma__lectura strong { color: var(--ink); }
+.forma__conceptos { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-bottom: var(--sp-2); }
+.forma__puntos { display: block; width: 100%; font-family: var(--font-tool); font-size: 11.5px; }
+.forma__puntos text { fill: var(--t2); }
+.forma__puntos .forma__rotulo { fill: var(--ink); font-weight: var(--fw-bold); }
+.forma__eje { stroke: var(--line-soft); }
+.forma__eje--cero { stroke: var(--t3); }
+.forma__recta { stroke: var(--error); stroke-width: 1.5; opacity: .2; }
+.forma__recta--on { opacity: .6; }
+.forma__p { fill: var(--error); stroke: var(--color-surface); stroke-width: 1.5; opacity: .28; cursor: pointer; }
+.forma__p--on { opacity: 1; }
+
+/* El resumen para pegar, al pie del tablero (js/ui/resumenParaPegar.js, D-138) */
+.pegar > summary { font-size: 13px; font-weight: var(--fw-bold); color: var(--celeste-deeper); cursor: pointer; }
+.pegar__texto { margin: var(--sp-3) 0; padding: var(--sp-3) var(--sp-4); border-radius: var(--radius-md); background: var(--color-bg-subtle); font-size: 13px; line-height: 1.6; color: var(--ink); white-space: pre-line; }
+.pegar__pie { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); font-size: 12.5px; color: var(--t2); }
+
 /* ══════════════════════════════════════════════════════════════
    Los controles de la corrida, agrupados por lo que piden (D-135)
    ══════════════════════════════════════════════════════════════ */

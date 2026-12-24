@@ -889,6 +889,9 @@ No necesita archivos de cliente. En una PC con Windows:
       en «corregidos». Si sacaste a alguien del archivo, tiene que salir en «ya no se marca».
 - [ ] En Paquete Meta4, soltá la carpeta y la planilla del cliente juntas: tiene que preguntar qué es la planilla y, al contestar, pasar el control a «Listos».
 - [ ] Corré sin el archivo del banco: Acreditación bancaria tiene que salir «sin controlar» en los resultados, con el motivo.
+- [ ] Al pie de «Por qué hay diferencias», abrí «Dónde caen y qué forma tienen» en un control con muchos casos: ¿el mapa y el
+      gráfico te hicieron ver algo que la lista no? Tocá un punto: tiene que buscar ese legajo.
+- [ ] Copiá el «Resumen para pegar» del final del tablero y pegalo en Teams. ¿Lo mandarías así?
 - [ ] En Variación de netos del Paquete Meta4, con el corte en 10 %: fijate si marca legajos que no hace falta mirar.
 
 ## 10 quinquies · Configuración que llega sola y comparador de versiones — nuevo al 2026-12-24

@@ -5002,6 +5002,24 @@ entran: hay que pedirlo de nuevo, y la barra dice cuántos son.
 **Falta del mockup:** la cuenta de los que no aplicaron en la última corrida, los otros controles del cliente en la misma pantalla y
 el Excel de particularidades.
 
+## D-138 — El mapa, el gráfico y el resumen para pegar: qué muestran y cuándo se callan
+
+**Fecha:** 24/12/2026 · **Decidió:** Willy los tres bloques; los criterios de abajo, la sesión.
+
+**Van plegados y siguen al motivo elegido.** Sirven para entender un motivo, no para encontrar la diferencia: a eso contesta el
+bloque de arriba. Sin motivos no hay mapa ni gráfico.
+
+**El mapa sale sólo si el control guardó a todos los que miró** (`js/controls/nomina.js`): las filas tienen que ser tantas como los
+legajos que dice haber controlado. Varios guardan sólo lo que hay que revisar, y dibujar eso haría ver que casi todos tienen
+diferencia.
+
+**«Están juntos»** se mide por el lugar en la lista y no por el número de legajo: los casos ocupan un tramo de hasta una vez y media
+su cantidad, y ese tramo es a lo sumo el 60 % de la nómina. Con menos de tres casos no se dice nada. Es una pista, no la causa.
+
+**El gráfico es de un concepto por vez**, porque los días y los pesos no comparten eje, y sólo de los que tienen tres diferencias o más.
+
+**El resumen se arma con conteos y nunca con el titular del control**, que a veces lleva un importe o un legajo.
+
 ## D-140 — El verde sólo sale si de verdad se comparó
 
 **Fecha:** 24/12/2026 · **Decidió:** Guille, al aprobar las recomendaciones del informe de auditoría del código. Lo que

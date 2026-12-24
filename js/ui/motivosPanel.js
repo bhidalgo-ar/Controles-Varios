@@ -5,6 +5,7 @@
 
 import { formatAmount } from '../utils/currency.js';
 import { difDeCaso } from '../controls/motivos.js';
+import { renderFormaDeDiferencias } from './formaDeDiferencias.js';
 
 const esc = (str) => String(str ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -40,9 +41,10 @@ export function resumenDeMotivos({ motivos, unidadesSueltas }) {
  * @param {object} grupo   lo que devuelve `motivosDe()`, con al menos un motivo
  * @param {object} opts
  * @param {{one:string, many:string}} opts.unidad   el nombre de la unidad del control
+ * @param {string[]|null} [opts.nomina]              todos los que miró el control, para el mapa del pie
  * @param {(id:string) => void} [opts.onCaso]        qué hacer al tocar un legajo
  */
-export function renderMotivosPanel(host, grupo, { unidad, onCaso } = {}) {
+export function renderMotivosPanel(host, grupo, { unidad, nomina = null, onCaso } = {}) {
   const items = grupo.motivos.map(m => ({ ...m, n: m.unidades }));
   if (grupo.sueltos.length) {
     items.push({
@@ -66,9 +68,12 @@ export function renderMotivosPanel(host, grupo, { unidad, onCaso } = {}) {
         <div class="motivos__lista" role="group" aria-label="Motivos"></div>
         <div class="motivos__casos" aria-live="polite"></div>
       </div>
+      <div data-forma></div>
     </section>`;
   const listaEl = host.querySelector('.motivos__lista');
   const casosEl = host.querySelector('.motivos__casos');
+  const forma = renderFormaDeDiferencias(host.querySelector('[data-forma]'), { items, nomina, unidad, onCaso,
+    lados: { a: encabezado(grupo.lados.a), b: encabezado(grupo.lados.b) } });
 
   function pintarLista() {
     const ver = todosLosMotivos ? items : items.slice(0, MOTIVOS_VISIBLES);
@@ -136,6 +141,7 @@ export function renderMotivosPanel(host, grupo, { unidad, onCaso } = {}) {
       todosLosCasos = false;
       listaEl.querySelectorAll('[data-motivo]').forEach(b => b.setAttribute('aria-pressed', String(b === m)));
       pintarCasos();
+      forma?.elegir(elegido);
       return;
     }
     if (e.target.closest('[data-mas-motivos]')) { todosLosMotivos = true; pintarLista(); return; }

@@ -34,9 +34,11 @@ import { addToolbarHint } from './tableTools.js';
 import { pedirCorrerDeNuevo } from './paqueteSession.js';
 import { icon } from './icons.js';
 import { motivosDe } from '../controls/motivos.js';
+import { nominaDelControl } from '../controls/nomina.js';
+import { textoParaPegar, renderResumenParaPegar } from './resumenParaPegar.js';
 import { renderMotivosPanel, resumenDeMotivos } from './motivosPanel.js';
 import { matrizDeLegajos, renderLegajosPorControl } from './legajosPorControl.js';
-import { compararCorridas, corridasAnteriores } from '../controls/compararCorridas.js';
+import { compararCorridas, corridasAnteriores, corteDeCorrida } from '../controls/compararCorridas.js';
 import { renderDesdeLaAnterior } from './desdeLaAnterior.js';
 
 // 'unchecked' = "Sin controlar" (D-118): el control no corrió o no pudo comparar a nadie. No es rojo ni aprobado.
@@ -204,6 +206,8 @@ export async function renderControlsResults(root, runId) {
     if (!item.motivos?.motivos.length) return;
     renderMotivosPanel(host, item.motivos, {
       unidad: unitNames(item.summary.unit),
+      nomina: nominaDelControl(item.row.results, item.summary,
+        [...item.motivos.motivos.flatMap(m => m.casos), ...item.motivos.sueltos].map(c => c.key)),
       onCaso: (id) => irAlDetalle(item.row.controlId, { tab: 'planilla', search: id }),
     });
   }
@@ -242,6 +246,14 @@ export async function renderControlsResults(root, runId) {
           { tab: 'planilla', search: key.split('|').at(-1) }),
       });
     }
+    renderResumenParaPegar(heroEl.querySelector('[data-pegar]'), textoParaPegar({
+      cliente: client?.name ?? 'Cliente', periodo: periodLabel, empresa: corteDeCorrida(run), revisada: isDefinitive,
+      controles: controlSummaries.map(({ ctrl, summary, tier, motivos }) => ({
+        label: ctrl.label.replace(/ — Controlar$/, ''), tier, unidad: unitNames(summary.unit), motivos,
+        total: summary.unitsTotal ?? null, conDif: summary.unitsWithDiff || 0,
+      })),
+      cambio, unidadCambio: cambio ? unitNames(cambio.unit) : null,
+    }));
     const hostLegajos = heroEl.querySelector('[data-legajos-por-control]');
     if (hostLegajos) {
       const unit = hostLegajos.dataset.legajosPorControl;
@@ -1500,6 +1512,7 @@ function buildBoard3a(ctx) {
       ${bridge || sides ? `<div class="rsm-row rsm-row--money">${bridge}${sides}</div>` : ''}
       ${cuts.length ? `<div class="rsm-row rsm-row--cuts rsm-row--cuts-${cuts.length}">${cuts.join('')}</div>` : ''}
       ${historyCard || topCard ? `<div class="rsm-row rsm-row--tail">${historyCard}${topCard}</div>` : ''}
+      <div data-pegar></div>
     </div>
   `;
 }
@@ -1657,6 +1670,7 @@ function buildBoard3b(ctx) {
       <div data-cambio></div>
       ${matrizDeLegajos(controlSummaries, mainGroup?.unit ?? null) ? `<div data-legajos-por-control="${esc(mainGroup.unit)}"></div>` : ''}
       ${porGrupo ? `<div class="rsm-row rsm-row--cross">${porGrupo}</div>` : ''}
+      <div data-pegar></div>
     </div>
   `;
 }
