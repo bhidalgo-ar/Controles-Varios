@@ -7,6 +7,15 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(paquete-axton): lector de los reportes de Axton para los controles del paquete — 2026-12-24
+
+Los reportes que se bajan a mano de Axton (Totales de Concepto, Tabulado, Reporte de Legajos y Listado de Acreditación) se pasan a la forma del
+paquete de Meta4 y corren los mismos controles, sin tocarlos. **Todavía no hay pantalla**: corre con `scripts/correr-paquete-local.mjs --sistema axton`.
+Con POP 11/2026 corren nueve con resultado útil. Ver `specs/importador-paquete-axton.md`.
+
+En la app cambian tres cosas chicas. **Acreditación bancaria** acepta el listado de Axton cuando un recibo da cero, que viene con el neto en
+blanco. El Totales de Concepto se lee también con el mes en el encabezado («Importe 11/2026»). El Tabulado de Axton lee la fecha de pago (F.R.P.).
+
 ### feat(control-netos): el anticipo pagado y descontado por importes distintos es una diferencia — 2026-12-24
 
 En **Control de Netos**, si a un legajo se le pagó un anticipo de 100 y se le descontaron 80, los 20 salen como diferencia, con la marca «Anticipo

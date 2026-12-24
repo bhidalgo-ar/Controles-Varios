@@ -6,6 +6,7 @@
 //        [--parametros <parametros_cliente.json>] [--empresa <ID_EMPRESA>[,<ID_EMPRESA>]]
 //        [--clave-legajo <modo>] [--planilla <archivo o carpeta>] [--acreditacion <archivo o carpeta>]
 //        [--solo m4p_contribuciones,m4p_acreditacion]
+//        [--sistema axton [--mes periodo|pago] [--topes <archivo.json>]]
 //
 // - <carpeta>: la carpeta que deja el portero (los CSV y resumen.json).
 // - <CLIENTE>: el código del cliente en la app. Sin --parametros, se usan los
@@ -17,6 +18,9 @@
 //   (planilla del cliente) y el 20 (archivo del banco). Un archivo o una carpeta
 //   (se leen todos los archivos de adentro). Sin ellos esos controles salen "no corrió".
 // - --solo: sólo esos controles (ids separados por coma).
+// - --sistema axton: la carpeta trae los reportes de Axton tal como se bajan, no los CSV del
+//   portero (specs/importador-paquete-axton.md). --mes: a qué mes va un recibo pagado fuera de
+//   su período. --topes: [{ "desde": "AAAA-MM-DD", "hasta": "AAAA-MM-DD", "valor": 0 }].
 // - --salida: dónde escribir el resultado. Tiene que quedar FUERA del repo: el
 //   resultado lleva legajos e importes de un cliente y el repo es público.
 //
@@ -136,7 +140,19 @@ const files = await Promise.all(nombres.map(async (name) => {
   };
 }));
 
-const carga = await leerCarga(files);
+let carga;
+let axton = null;
+if (args.sistema === 'axton') {
+  const { leerCarpetaAxton } = await import('../js/parsers/axtonPaqueteParser.js');
+  const { armarTablasAxton } = await import('../js/controls/axtonPaquete.js');
+  const carpetaAxton = leerCarpetaAxton(nombres.map(n => ({ name: n, bytes: new Uint8Array(readFileSync(join(args.carpeta, n))) })));
+  const topes = args.topes ? JSON.parse(readFileSync(resolve(args.topes), 'utf8')) : [];
+  const armado = armarTablasAxton(carpetaAxton, { period: args.period, legajoKeyMode: args['clave-legajo'], mes: args.mes || 'periodo', topes });
+  carga = { tablas: armado.tablas, faltantesPorTabla: armado.faltantesPorTabla, cortadas: {}, errores: carpetaAxton.errores, resumen: null };
+  if (!parametros) { parametros = armado.parametros; parametrosDe = 'los que arma el lector de Axton'; }
+  axton = { leidos: carpetaAxton.leidos, avisos: armado.avisos, meses: armado.meses, acreditacion: carpetaAxton.acreditacion };
+} else if (args.sistema && args.sistema !== 'meta4') salir(`--sistema puede ser meta4 o axton; vino "${args.sistema}".`);
+else carga = await leerCarga(files);
 const empresas = args.empresa ? String(args.empresa).split(',').map(s => s.trim()).filter(Boolean) : [];
 const paquete = M.armarPaquete(carga.tablas, {
   legajoKeyMode: args['clave-legajo'],
@@ -155,7 +171,7 @@ function leerArchivosDelPeriodo(ruta) {
     : [r];
   return rutas.map(x => ({ nombre: basename(x), bytes: new Uint8Array(readFileSync(x)) }));
 }
-const archivos = { planilla: leerArchivosDelPeriodo(args.planilla), acreditacion: leerArchivosDelPeriodo(args.acreditacion), siradig: leerArchivosDelPeriodo(args.siradig) };
+const archivos = { planilla: leerArchivosDelPeriodo(args.planilla), acreditacion: args.acreditacion ? leerArchivosDelPeriodo(args.acreditacion) : axton?.acreditacion || [], siradig: leerArchivosDelPeriodo(args.siradig) };
 const mapping = { paquete, period: args.period, carga, archivos, clientCode: args.cliente };
 
 const out = {
@@ -168,6 +184,7 @@ const out = {
   tablas: Object.fromEntries(Object.entries(carga.tablas).map(([t, f]) => [t, f.length])),
   faltantesPorTabla: carga.faltantesPorTabla,
   erroresDeLectura: carga.errores,
+  ...(axton ? { axton: { leidos: axton.leidos, avisos: axton.avisos, meses: axton.meses } } : {}),
   // Por capa: los de todo el cliente y los que cambia cada empresa (se aplican a los legajos de esa empresa).
   parametros: { de: parametrosDe, avisos: paquete.parametros.avisos, porNivel: paquete.parametrosPorNivel() },
   controles: {},

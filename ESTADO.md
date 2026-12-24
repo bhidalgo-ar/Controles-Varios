@@ -42,6 +42,12 @@
 - Preguntas abiertas para Guille (las 12 de la spec §15.9; la 3 se contestó el 07/12 y el 10 con Copetro 03, el 08/12): ventana de meses del 20, 08 sin `formulas_vigentes` (¿verde o amarillo?), novedad de un legajo que ya era baja (¿empuja el semáforo?), sindicato o convenio primero. Las tres del 13 y el 14 quedaron contestadas el 06/12/2026 (spec §13.7): el 103 no importado se marca, alcanza la fecha de nacimiento del familiar, color de la app y "sin comparar" en amarillo.
 - Detalle: `specs/importador-paquete-meta4.md` §12 a §15 (§15.10 a §15.16: planillas, tandas con el script y su revisión), `specs/importador-paquete-meta4-anexo-controles.md` (apuntes de estado), D-110, D-112 a D-117.
 
+## Paquete Axton — el lector está y corre nueve controles con POP 11/2026; falta la pantalla
+- Qué es: los reportes que se bajan a mano de Axton se pasan a la forma del paquete de Meta4 y corren los mismos controles, por ahora sólo con `scripts/correr-paquete-local.mjs --sistema axton`.
+- Punto: probado con los reportes reales de POP de 10 y 11/2026. Doce controles no corren por reportes que nadie bajó o datos que Axton no trae.
+- Próximo paso: que Willy conteste las cuatro definiciones de §7 de la spec y pruebe la bajada en DRP. Después, los reportes que faltan, Piano y la pantalla.
+- Detalle: `specs/importador-paquete-axton.md`.
+
 ## Paquete Meta4 — recorrido del 1 al 7 de diciembre de 2026: qué entró a `main`, día por día
 > Foto fechada del trabajo de la semana, para entender qué se construyó y qué se probó. No trae datos reales: los resultados de las corridas con clientes quedan en el visor privado y en la bitácora privada de Guille. Las horas son de Argentina.
 - Qué es: 13 PRs (#225 a #237) que llevaron el paquete Meta4 de cero a 21 controles en la app, más el portero que baja los paquetes y la pantalla que le dice al analista qué puede correr con lo que tiene. Cada control está nombrado como en la pantalla; el número es el del catálogo.
