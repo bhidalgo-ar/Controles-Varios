@@ -138,6 +138,7 @@ export const GUIDE_PACKAGE_B = {
       'Mira el valor cargado en la fase de alta. No controla las novedades permanentes ni las fórmulas forzadas.',
       'Un valor cargado que no se usa no suma legajos para revisar, pero no deja el control en verde: queda en amarillo como mínimo.',
       'Con dos quincenas no compara la suma del mes: cada paga se mira por separado.',
+      'Si Meta4 calcula el concepto con otros y el valor cargado no coincide en ningún legajo (tres o más, cargados desde antes del mes), sale un solo aviso con el concepto y no una marca por legajo.',
     ],
   },
 

@@ -7,6 +7,12 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(paquete-meta4): Valores forzados no marca a cada legajo cuando Meta4 calcula el concepto con otros — 2026-12-24
+
+Si el valor cargado no coincide con lo liquidado en ningún legajo y la fórmula de Meta4 calcula ese concepto con otros, sale **un aviso por concepto**
+en lugar de una marca por legajo (D-174). El control queda en amarillo como mínimo, nunca en verde. En DLA 11/2026 baja de 267 a 96 legajos para
+revisar, en Sportline de 12 a 4 y en Carrier de 9 a 3.
+
 ### fix(paquete-meta4): Variación de netos no marca al legajo cuando el cambio lo explica un feriado o una suspensión — 2026-12-24
 
 El feriado y la suspensión pueden reemplazar horas del sueldo, y sacarlos por no habituales marcaba de más. Si contándolos como habituales el

@@ -5836,7 +5836,7 @@ mismo en los ocho. En la PC de Willy corrieron además, con la versión anterior
 Campari, Copetro, Finadiet, TIM, DLA, Carrier y Lowsedo): 16 de 21 controles cada uno, en menos de diez segundos. De esos no se comparó la pantalla.
 
 **Queda para que lo defina Willy:** en DLA, Valores forzados marca a 171 legajos porque el sueldo cargado no es el que se paga: la fórmula de
-Meta4 lo calcula desde la Compensación Total. Es un aviso de más; no se tocó porque cambia el criterio del control.
+Meta4 lo calcula desde la Compensación Total. Es un aviso de más; no se tocó porque cambia el criterio del control. *(Resuelto en D-174.)*
 
 ## D-173 — Variación de netos: el feriado y la suspensión se miran de las dos formas
 
@@ -5868,3 +5868,25 @@ Los demás clientes de Meta4 con paquete (Aysa, Bonafide, Campari, DLA, GSMA, TI
 
 **Lo que se resigna:** un feriado que se paga aparte puede tapar una baja del sueldo, hasta por lo que vale el feriado. Las 19 que salen en Meta4
 variaban entre 10 y 17 %; 13 son de Copetro, con jornalizados: en la mayoría el jornal baja cuando sube el feriado. El script de Python no tiene esta regla.
+
+---
+
+## D-174 — Valores forzados: el valor cargado que Meta4 calcula con otros conceptos es un aviso, no una marca por legajo
+
+**Fecha:** 24/12/2026 · **Decidió:** Willy (tarjeta: «Sí, un aviso por concepto, y publicalo»).
+
+En DLA el control marcaba a 171 legajos porque el sueldo cargado no es el que se paga: la fórmula de Meta4 lo rehace desde la Compensación Total. El
+rojo tapaba los 96 legajos que sí hay que mirar.
+
+**Regla:** si el valor cargado de un concepto no coincide con lo liquidado en **ningún** legajo, sale un solo aviso con el concepto y los legajos
+adentro. No suma legajos para revisar y el control no queda en verde. Tienen que darse las tres condiciones; si falta una, se marca por legajo como antes:
+
+- **La fórmula vigente usa otros conceptos para la cuenta.** Los que sólo deciden si paga (`si … entonces`) no alcanzan. Sin las fórmulas en el
+  paquete no se sabe, y se marca.
+- **Son al menos tres legajos.** Con uno o dos, que ninguno coincida no dice nada.
+- **Esos tres tienen el valor cargado desde antes del mes.** Si todos son nuevos, puede ser un aumento que no llegó a la liquidación.
+
+**Verificado** con lo comparado en las corridas de 11/2026 y las fórmulas reales: DLA baja de 267 a 96 legajos (el sueldo), Sportline de 12 a 4 (Viáticos y
+Comida) y Carrier de 9 a 3 (Valor REM Ley 26341). Finadiet queda igual, porque son dos legajos.
+
+**Lo que se resigna:** si a todos los legajos les falta pagar un valor viejo y la fórmula usa otros conceptos, sale en un aviso y no en rojo.

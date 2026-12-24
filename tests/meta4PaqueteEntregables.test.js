@@ -314,6 +314,35 @@ const FORZ_TABLAS = {
     assert('11: una fase que empieza después del mes no tapa a la del mes: el valor distinto sale',
       reing.conteos.evaluados === 1 && reing.conteos.alertas === 1, reing.conteos);
   }
+  {
+    // El sueldo cargado que Meta4 rehace con otro concepto: no coincide en ningún legajo → un aviso, no una marca por legajo.
+    const legs = ['1', '2', '3', '4'];
+    const FORMULA = "' toma el valor\nsi ##74 <> 1 o #52 = 99 entonces acaba(0)\nsdo = @1800 / 1.10\nacaba(redoncent(sdo))";
+    const armar = ({ formula = FORMULA, cuantos = 4, ini = '2025-03-01', pagado = () => 900, extra = [] } = {}) => correr(runM4pForzados, {
+      conceptos: CONCEPTOS, rl_columnas: RL, fases_alta: legs.map(l => fase(l, '2020-01-01')),
+      ...(formula === null ? {} : { formulas_vigentes: [{ ID_CONCEPTO: '1000', LONG_INFO: formula }] }),
+      acumulado_largo: legs.map(l => fila(l, '2026-11-28', '2026-11-01', 'IMP_SUELDO', pagado(l))),
+      val_fase_alta: [...legs.slice(0, cuantos).map(l => forz(l, '1000', '1000.0000', { ini })), ...extra] });
+    const r = armar(), s = summarizeM4pForzados(r);
+    assert('11: el valor que Meta4 calcula con otros conceptos y no coincide en ningún legajo es UN aviso por concepto, con los legajos adentro',
+      r.filas.length === 1 && r.filas[0].aviso && !r.filas[0].alerta && r.filas[0].quien === 'Concepto 1000 SUELDO BASICO' && r.filas[0].obs.includes('4 legajos')
+      && r.filas[0].obs.includes('1 (cargado 1.000,00; paga 2026-11-28: 900,00)'), r.filas);
+    assert('11: ese aviso no suma legajos para revisar y deja el control en amarillo, nunca en verde',
+      r.conteos.alertas === 0 && r.conteos.evaluados === 4 && r.conteos.distintos === 4 && s.unitsWithDiff === 0 && semaforoTierOf(s) === 'warn', { c: r.conteos, h: s.headline });
+    assert('11: la nota dice cuántos distintos fueron a un aviso', r.notas.some(n => n.includes('4 distintos (4 en un aviso por concepto')), r.notas);
+    const porLegajo = (x, n) => x.conteos.alertas === n && x.conteos.conceptosNuncaCoinciden === 0;
+    assert('11: si en un legajo coincide, los demás se marcan uno por uno', porLegajo(armar({ pagado: l => (l === '4' ? 1000 : 900) }), 3));
+    assert('11: con dos legajos no alcanza para decirlo: se marcan', porLegajo(armar({ cuantos: 2 }), 2));
+    assert('11: valores cargados este mes: puede ser un aumento que no se pagó, se marcan', porLegajo(armar({ ini: '2026-11-01' }), 4));
+    assert('11: si la fórmula no usa otro concepto para la cuenta (sólo para decidir si paga), se marcan',
+      porLegajo(armar({ formula: 'si ##74 <> 1 o #52 = 99 entonces acaba(0)\nacaba(redoncent(#1000))' }), 4));
+    assert('11: con la referencia al otro concepto sólo en un comentario, se marcan', porLegajo(armar({ formula: "' antes era @1800 / 1.10" }), 4));
+    assert('11: sin las fórmulas en el paquete, se marcan', porLegajo(armar({ formula: null }), 4));
+    const cero = armar({ cuantos: 3, pagado: l => (l === '4' ? 0 : 900), extra: [forz('4', '1000', '0.0000', { ini: '2025-03-01' })] });
+    assert('11: un valor en cero que coincide con cero no cuenta como coincidencia', cero.conteos.conceptosNuncaCoinciden === 1 && cero.conteos.alertas === 0, cero.conteos);
+    const mezcla = armar({ extra: [forz('1', '1900', '5.0000')] });
+    assert('11: conviven el aviso de no coincide y el de valor sin uso', mezcla.filas.filter(x => x.aviso).length === 2 && mezcla.fueraDeLegajo.length === 2, mezcla.fueraDeLegajo);
+  }
   assert('11: sin val_fase_alta no corre y dice qué falta', correr(runM4pForzados, sinTabla).error?.includes('val_fase_alta'));
 }
 

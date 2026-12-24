@@ -22,7 +22,9 @@
 //   · 11: el valor cargado se compara POR PAGA, nunca contra la suma del mes
 //     (sumando dos quincenas el sueldo sale al doble), y sin retroactivos. Es
 //     la excepción escrita a "sumar por legajo". Un valor cargado que no se usa
-//     es un aviso por concepto, no una alerta por legajo.
+//     es un aviso por concepto, no una alerta por legajo. Tampoco es una
+//     alerta por legajo el que Meta4 calcula con otros conceptos y no coincide
+//     en ningún legajo (Guille, 24/12/2026).
 //   · 22: debe = haber por fecha de pago, y la línea del neto de la desglosada
 //     contra el neto liquidado, por legajo y pago. Una paga que no está en la
 //     desglosada es un aviso. Falta el lector del asiento que se entrega al
@@ -46,6 +48,8 @@ export const TOL_BALANCE = 1;
 const TOL_LIQUIDADO = 0.001;
 /** Cuántos legajos se nombran en el aviso de un valor que no se usa (11). */
 const MAX_LEGAJOS_AVISO = 40;
+/** Con cuántos legajos se puede decir que un valor cargado no es el que se paga (11): con uno o dos, que ninguno coincida no dice nada. */
+const MIN_LEGAJOS_CALCULADO = 3;
 /** Concepto del neto cuando el cliente no tiene cargado otro (parámetro neto_por_concepto). */
 const CONCEPTO_NETO = '9000';
 
@@ -141,7 +145,7 @@ export const NECESIDADES_ENTREGABLES = {
   },
   // 11: sin fases_alta compara los valores de todas las fases de alta.
   m4p_forzados: {
-    tablas: ['acumulado_largo', 'conceptos', 'val_fase_alta'], meses: 1, anclas: [],
+    tablas: ['acumulado_largo', 'conceptos', 'val_fase_alta'], meses: 1, anclas: [], tambienLee: ['formulas_vigentes'],
     opcionales: [
       { tabla: 'fases_alta', falta: p => !p.tablas.fases_alta,
         sinElla: 'no sabe cuál es la fase de alta vigente: compara también los valores cargados en fases de alta viejas (reingresos)' },
@@ -346,11 +350,36 @@ export function calcularNovedades(p, period, notasBase = []) {
 // ── 11 Valores forzados y permanentes ───────────────────────────────────────
 
 /**
+ * Los conceptos cuya fórmula vigente usa otros conceptos para la cuenta, no sólo
+ * para decidir si paga (las líneas `si … entonces`): Meta4 puede calcular el
+ * importe en vez de pagar el valor cargado. Sin fórmulas en el paquete, ninguno.
+ */
+function calculadosConOtros(p) {
+  const textos = new Map();
+  for (const r of p.tablas.formulas_vigentes || []) {
+    const id = idNum(r.ID_CONCEPTO);
+    if (esNumero(id)) textos.set(id, `${textos.get(id) || ''} ${String(r.LONG_INFO ?? '')}`);
+  }
+  const out = new Set();
+  for (const [id, crudo] of textos) {
+    const cuenta = crudo.replace(/\r\n?/g, '\n').replace(/'[^\n]*/g, ' ').replace(/##\d+|@@\d+/g, ' ').replace(/\b(?:si|if)\b[^\n]*?\b(?:entonces|then)\b/gi, ' ');
+    if ([...cuenta.matchAll(/[#@](\d+)/g)].some(m => String(Number(m[1])) !== id)) out.add(id);
+  }
+  return out;
+}
+
+/**
  * 11: el valor cargado a mano en la fase de alta vigente (típicamente el
  * sueldo) contra lo liquidado en CADA PAGA del mes en la que el valor está
  * vigente, sin retroactivos. Alcanza con que una paga lo tenga igual. Si
  * ninguna paga tiene importe en ese concepto, el valor no se usa: sale como un
  * aviso por concepto.
+ *
+ * También es un aviso por concepto, y no una alerta por legajo, el valor que
+ * Meta4 calcula con otros conceptos y no coincide en NINGÚN legajo (DLA: el
+ * sueldo cargado, que la fórmula rehace desde la Compensación Total). Tienen que
+ * ser al menos MIN_LEGAJOS_CALCULADO con el valor cargado desde antes del mes: si
+ * sólo hay valores nuevos, puede ser un aumento que no llegó a la liquidación.
  */
 export function calcularForzados(p, period, notasBase = []) {
   const ini = `${period}-01`, fin = ultimoDia(period);
@@ -375,6 +404,8 @@ export function calcularForzados(p, period, notasBase = []) {
   const sinUso = new Map();          // concepto → [{ leg, val }]
   const noComparables = new Map();   // concepto que no se guarda en el acumulado → cuántos valores
   const sinValor = new Set();        // legajos con un valor cargado vacío o ilegible
+  const distintosDe = new Map();     // concepto → sus filas distintas de lo liquidado
+  const coincide = new Set();        // conceptos con algún valor cargado igual a lo liquidado (en cero no cuenta)
   const filas = [];
   for (const r of p.tablas.val_fase_alta || []) {
     const leg = p.keyFn(r.ID_EMPLEADO);
@@ -410,6 +441,7 @@ export function calcularForzados(p, period, notasBase = []) {
     const base = { legajo: leg, concepto: conNombre(p, idc), cargado: centavos(val), desde: i, liquidado: detalle, sugerencia: null };
     if (porPaga.some(x => x.v !== null && Math.abs(exacto(x.v - val)) <= TOL_IGUAL)) {
       contar('igual');
+      if (exacto(val) !== 0) coincide.add(idc);
       filas.push({ ...base, alerta: false, obs: '' });
       continue;
     }
@@ -421,7 +453,28 @@ export function calcularForzados(p, period, notasBase = []) {
       continue;
     }
     contar('distinto');
-    filas.push({ ...base, alerta: true, obs: `Valor cargado en ${conNombre(p, idc)} (desde ${i}) distinto de lo liquidado en cada paga del mes.` });
+    const fila = { ...base, alerta: true, obs: `Valor cargado en ${conNombre(p, idc)} (desde ${i}) distinto de lo liquidado en cada paga del mes.` };
+    filas.push(fila);
+    if (!distintosDe.has(idc)) distintosDe.set(idc, []);
+    distintosDe.get(idc).push(fila);
+  }
+  // El valor que Meta4 calcula con otros conceptos y no coincide en ningún legajo: un aviso por concepto.
+  const calculados = calculadosConOtros(p);
+  const nuncaCoincide = [...distintosDe].filter(([idc, fs]) => calculados.has(idc) && !coincide.has(idc)
+    && new Set(fs.filter(x => x.desde < ini).map(x => x.legajo)).size >= MIN_LEGAJOS_CALCULADO).sort((a, b) => porNumero(a[0], b[0]));
+  let enAvisos = 0;
+  for (const [idc, fs] of nuncaCoincide) {
+    enAvisos += fs.length;
+    const sacar = new Set(fs);
+    for (let k = filas.length - 1; k >= 0; k--) if (sacar.has(filas[k])) filas.splice(k, 1);
+    fs.sort((a, b) => String(a.legajo).localeCompare(String(b.legajo), 'es', { numeric: true }));
+    const legs = new Set(fs.map(x => x.legajo)).size;
+    filas.push({
+      legajo: '', quien: `Concepto ${conNombre(p, idc)}`, concepto: conNombre(p, idc), cargado: null, desde: fs.map(x => x.desde).sort()[0],
+      liquidado: 'distinto de lo cargado en todos los legajos', alerta: false, aviso: true, sugerencia: null,
+      obs: `Valor cargado a ${plural(legs, 'legajo', 'legajos')} y no coincide con lo liquidado en ninguno. La fórmula de Meta4 calcula este concepto con otros, así que el valor cargado puede no ser el que se paga: `
+        + `confirmalo con un legajo. ${fs.slice(0, MAX_LEGAJOS_AVISO).map(x => `${x.legajo} (cargado ${fmtNum(x.cargado)}; ${x.liquidado})`).join(', ')}${fs.length > MAX_LEGAJOS_AVISO ? ' y otros' : ''}.`,
+    });
   }
   // Un valor cargado que no se usa en el mes es un aviso por concepto: suele
   // ser un indicador viejo que quedó cargado a muchos legajos.
@@ -439,7 +492,7 @@ export function calcularForzados(p, period, notasBase = []) {
   const iguales = cont.igual || 0, distintos = cont.distinto || 0, noUsados = cont['cargado y no usado'] || 0;
   const notas = [...notasBase];
   notas.push(`${plural(iguales + distintos + noUsados, 'valor cargado comparable', 'valores cargados comparables')} en ${plural(unidades.size, 'legajo', 'legajos')}: `
-    + `${iguales} iguales a lo liquidado, ${distintos} distintos, ${noUsados} sin uso en el mes.`);
+    + `${iguales} iguales a lo liquidado, ${distintos} distintos${enAvisos ? ` (${enAvisos} en un aviso por concepto, porque Meta4 los calcula con otros conceptos y no coinciden en ningún legajo)` : ''}, ${noUsados} sin uso en el mes.`);
   notas.push(`Tabla val_fase_alta. Comparación por paga (sin retroactivos), nunca contra la suma del mes. Conteo: ${Object.entries(cont).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])).map(([k, n]) => `${k} ${n}`).join(', ') || 'ninguna fila'}.`);
   if (noComparables.size) {
     notas.push(`Conceptos con un valor cargado que no se guardan en el acumulado (ni en una columna ni por número de concepto), no comparables: `
@@ -448,6 +501,7 @@ export function calcularForzados(p, period, notasBase = []) {
   if (sinValor.size) notas.push(`${plural(sinValor.size, 'legajo', 'legajos')} con un valor cargado vacío o ilegible: ${sinValor.size === 1 ? 'sale' : 'salen'} para revisar, no se ${sinValor.size === 1 ? 'toma' : 'toman'} como cero.`);
   notas.push('[FALTA: qué es en Meta4 una novedad "manual" y cómo se marca una "permanente"; y la parte de fórmula forzada. Hoy se controla el valor cargado en la fase de alta]');
   const fueraDeLegajo = sinUso.size ? [`${plural(sinUso.size, 'concepto', 'conceptos')} con un valor cargado que no se usa en el mes`] : [];
+  if (nuncaCoincide.length) fueraDeLegajo.push(`${plural(nuncaCoincide.length, 'concepto', 'conceptos')} con un valor cargado que no coincide con lo liquidado en ningún legajo`);
   return {
     controlId: 'm4p_forzados', period, filas, notas, parametrosCliente: [], fueraDeLegajo,
     fichas: [
@@ -457,7 +511,7 @@ export function calcularForzados(p, period, notasBase = []) {
     ],
     legajosAlerta: legajosDeFilas(filas),
     conteos: { evaluados: unidades.size, alertas: new Set(filas.filter(x => x.alerta).map(x => x.legajo)).size,
-      iguales, distintos, sinUso: noUsados, conceptosSinUso: sinUso.size, sinValor: sinValor.size, detalle: cont },
+      iguales, distintos, sinUso: noUsados, conceptosSinUso: sinUso.size, conceptosNuncaCoinciden: nuncaCoincide.length, sinValor: sinValor.size, detalle: cont },
   };
 }
 
