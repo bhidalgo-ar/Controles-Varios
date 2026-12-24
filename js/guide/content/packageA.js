@@ -296,7 +296,7 @@ export const GUIDE_PACKAGE_A = {
       output: null,
     },
     screens: [null, 'result'],
-    config: { panel: 'Parámetros del cliente', fields: ['El neto se paga por otro concepto', 'Desde qué variación se marca el neto, en %'] },
+    config: { panel: 'Parámetros del cliente', fields: ['El neto se paga por otro concepto'] },
     example: {
       title: 'Los tres casos que marca',
       columns: ['Legajo', 'Neto del mes', 'Haberes del mes', 'Observación', 'Sugerencia del control'],

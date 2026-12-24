@@ -1324,7 +1324,7 @@ function runM4pNetosCalculo(_primaryRows, _tabRows, mapping) {
   const deDonde = colsNeto.map(c => (c === p.col('neto') ? `columna ${c} (concepto 9000)`
     : `columna ${c} (específico del cliente: parámetro neto_por_concepto)`)).join('; ') || `columna ${p.col('neto')} (concepto 9000)`;
   // Más de uno sólo si una empresa del cliente tiene el suyo.
-  const umbralTxt = [...(umbrales.size ? umbrales : [UMBRAL_NETOS_PCT])].sort((a, b) => a - b).map(textoValor).join(' / ');
+  const umbralTxt = [...(umbrales.size ? umbrales : [p.usarParam('umbral_neto_pct', parametrosCliente)])].sort((a, b) => a - b).map(textoValor).join(' / ');
   const base = {
     controlId: 'm4p_netos', period, mesAnterior: P, columnaNeto: colNeto, deDonde, umbralPct: umbralTxt,
     mesesHabitual: MESES_HABITUAL, anticipos: [...antPag, ...antDesc], conGanancias: !!colIg, notas: contexto(p),
