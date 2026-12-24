@@ -538,7 +538,8 @@ function casosDeNetos(results) {
   return (results.rows || []).filter(r => r.residuo !== null && isDiff(r.residuo, results.tolerancia)).map(r => ({
     key: varias ? `${r.empresa}|${keyFn(r.legajo)}` : keyFn(r.legajo), id: String(r.legajo), nombre: r.nombre || '',
     concepto: 'Neto', a: r.netoAjustado, b: r.netoAjustado === null ? null : r.netoAjustado - r.residuo,
-    caso: r.escalaOk === false ? 'básico fuera de la escala del convenio'
+    caso: r.anticipoDistinto?.resto === 0 ? 'anticipo pagado y descontado por importes distintos'
+      : r.escalaOk === false ? 'básico fuera de la escala del convenio'
       : results.topeUsado === null && r.excedenteTope > REDONDEO_TOPE ? 'supera el tope de aportes y el tope no está declarado'
         : r.perfilJubilado && !r.jubilado ? 'aporta como jubilado y no está confirmado como tal' : null,
   }));

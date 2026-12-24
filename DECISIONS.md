@@ -5694,14 +5694,20 @@ referencia, fuera del repo, sigue sumando los días del 03. **En el código:**
 
 ## D-168 — Control de Netos: el anticipo que se paga en el mismo Tabulado se resta del neto
 
-**Fecha:** 24/12/2026 · **Decidió:** la sesión, sin consultar a Willy; se puede revertir. Completa el punto 4 de D-067.
+**Fecha:** 24/12/2026 · **Decidió:** la sesión que no se cuente dos veces, y Willy qué pasa si no coincide. Completa el punto 4 de D-067.
 
 El control suma al neto el anticipo descontado (`8500`), porque no es un descuento del sueldo del mes. Eso cierra con el Tabulado que trae sólo la
 mensual. El Tabulado completo trae además la liquidación donde el anticipo se pagó (`3024`), con su propio neto: al consolidar por legajo, ese
 pago ya está sumado, y devolver el `8500` lo contaba otra vez.
 
-**Regla:** neto ajustado = neto + descuentos que se devuelven − anticipo pagado (`3024`). Vale también para el anticipo pagado que todavía no se
-descontó: tampoco es sueldo del mes. El detalle del legajo muestra los dos importes.
+**Regla:** el anticipo queda afuera de la cuenta: se devuelve el descontado y se resta el pagado. Si vienen los dos y no coinciden, sólo hasta el
+menor, y lo que sobra sale como diferencia, con su marca y su motivo. Si otra diferencia lo compensa y el neto cierra, sale un aviso con el
+legajo; si hay además otra diferencia, se dice cuánto queda por otra causa.
+
+**Que cuente como diferencia lo decidió Willy el mismo día:** «Sí, es una diferencia porque es una novedad informada por 100 y descontada por 80,
+así que es más para novedades que para netos […] Si no están novedades, marcalo en el de netos». Queda en Netos porque ningún control compara las
+novedades de Sportline: el de la planilla no tiene su formato y los del paquete leen sólo Meta4, sin mirar el pago contra el descuento por
+legajo. Si algún día hay uno, pasa ahí.
 
 **Verificado** con los Tabulados reales de Comercio de 05/2026, tope y jubilados cargados:
 
@@ -5714,9 +5720,6 @@ En los 215 legajos con anticipo, lo pagado y lo descontado son iguales. En 214 l
 además una baja. **Los 12 que quedan parecen bajas** (el Tabulado no lo dice, se deduce de los conceptos): los 12 cobran `3813-EGRESO_EXTRA_1` y SAC del
 acuerdo, que el recibo teórico no contempla, y son los únicos. Siguen saliendo con diferencia.
 
-**Lo que la regla no ve, y por eso se avisa:** el anticipo queda afuera de la cuenta, así que un anticipo pagado y descontado por importes
-distintos no aparece como diferencia. El control nombra esos legajos en un aviso. En 05/2026 no hay ninguno. **A confirmar por Willy:** si tiene
-que contar como diferencia.
-
-**Alternativa descartada:** no devolver el `8500` cuando aparece el `3024`. Mostraría esa resta como diferencia, pero también marcaría al que
-cobra el anticipo un mes y lo devuelve al siguiente, que no es un error de liquidación.
+**Consecuencias que fija la sesión:** el anticipo pagado y sin ningún descuento en el mes también sale como diferencia, por el importe entero. Un
+anticipo descontado sin fila de pago no se marca: con el Tabulado que trae sólo la mensual es lo normal, y el control no sabe cuál de los dos es.
+En 05/2026 no hay ningún caso de los dos.
