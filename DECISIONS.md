@@ -4928,7 +4928,9 @@ el mismo sueldo. Dos conceptos se juntan sólo si son exactamente los mismos leg
 
 **Con muchos legajos, tres iguales no alcanzan.** Entre 1.000 legajos que varían cada uno lo suyo aparecen decenas de tríos con el
 mismo porcentaje de pura casualidad. Un grupo se informa sólo si es más grande que lo que daría el azar con esa cantidad de casos
-parecidos alrededor (`esCasualidad`). Con pocas diferencias siguen alcanzando 3.
+parecidos alrededor (`esCasualidad`). Si los importes
+vienen redondeados a miles o a cientos, lo tiene en cuenta. Medido con 40 corridas al azar por tamaño: casi ningún motivo falso, y un
+aumento de 15 legajos se vio siempre. Con pocas diferencias siguen alcanzando 3.
 
 **La pista la declara cada control.** Un aumento explica un sueldo distinto; no explica un aporte ni unos días de vacaciones. Los
 controles que no la declaran muestran el dato sin sugerir nada. Lo encontró la auditoría previa al merge, igual que el caso de un

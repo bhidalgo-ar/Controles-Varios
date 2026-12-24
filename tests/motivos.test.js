@@ -80,6 +80,16 @@ const ids = (m) => m.casos.map(c => c.id).join(',');
     assert(`${n} variaciones al azar no arman motivos`, r.motivos.length === 0, r.motivos.map(m => [m.tipo, m.unidades]));
     assert(`…y ${n} se resuelven en el momento`, Date.now() - t < 400, Date.now() - t);
   }
+  const redondo = (n, e) => Array.from({ length: n }, (_, i) => { const b = 500000 + Math.round(azar() * 1000) * 1000; return caso(i + 1, b + Math.round((azar() - 0.5) * 150000 / e) * e, b); });
+  for (const [n, e] of [[300, 1000], [1000, 1000], [5000, 1000], [300, 100], [5000, 100]]) {
+    const t = Date.now(), m = agruparMotivos(redondo(n, e).filter(c => c.a !== c.b)).motivos;
+    assert(`${n} importes al azar redondeados a ${e}: a lo sumo una coincidencia`, m.length <= 1, m.map(x => [x.tipo, x.unidades, x.importe ?? x.razon]));
+    assert(`…resueltos en ${Date.now() - t < 600 ? 'el momento' : 'demasiado'}`, Date.now() - t < 600, Date.now() - t);
+  }
+  const centavitos = (n) => Array.from({ length: n }, (_, i) => { const b = 500000 + i * 1000; return caso(i + 1, Math.round(b * 100 + 2 + Math.floor(azar() * 40)) / 100, b); });
+  for (const n of [5, 50, 300]) assert(`${n} diferencias de centavos no son "el mismo porcentaje"`, agruparMotivos(centavitos(n)).motivos.length === 0, agruparMotivos(centavitos(n)).motivos.map(x => [x.tipo, x.unidades]));
+  const fijo = agruparMotivos([...disperso(400), ...Array.from({ length: 10 }, (_, i) => caso(`f${i}`, 920000 + i * 7000, 900000 + i * 7000))]).motivos;
+  assert('una suma fija a 10 entre 400 se sigue viendo', fijo.length === 1 && fijo[0].importe === 20000 && fijo[0].unidades === 10, fijo.map(x => [x.tipo, x.unidades]));
   const conAumento = [...disperso(1000), ...Array.from({ length: 25 }, (_, i) => caso(`z${i}`, (900000 + i * 13000) * 1.12, 900000 + i * 13000))];
   const r = agruparMotivos(conAumento);
   assert('un aumento de verdad se sigue viendo entre 1.000 que varían', r.motivos.length === 1 && r.motivos[0].unidades >= 25 && r.motivos[0].unidades <= 28, r.motivos.map(m => m.unidades));
@@ -151,11 +161,16 @@ assert('la frase del veredicto en singular', resumenDeMotivos({ motivos: [1], un
   assert('Variación de netos: si lo marcó el anticipo, el motivo es el anticipo y no la variación chica',
     titulos(de('m4p_netos', [anticipo('1', 1000), anticipo('2', 2000), anticipo('3', 3000)])).join() === '3 Anticipo descontado sin un anticipo pagado que lo cubra');
   const cbu = (l) => ({ legajo: l, neto: 1000, acreditado: 990, diferencia: -10, obs: 'El CBU del archivo b.txt (renglón 2) no es ninguno de los 1 vigentes en Meta4 para el legajo; difiere. Acreditado 990 contra neto 1000: diferencia -10.' });
+  const centavo = (l) => ({ legajo: l, neto: 1000, acreditado: 999.7, diferencia: -0.3, obs: 'El CBU del archivo b.txt (renglón 2) no es ninguno de los 1 vigentes en Meta4 para el legajo; difiere.' });
+  assert('…y una diferencia de centavos que el control no marcó no aparece', titulos(de('m4p_acreditacion', [centavo('1'), centavo('2'), centavo('3')])).length === 1);
   const m = titulos(de('m4p_acreditacion', [cbu('1'), cbu('2'), cbu('3')]));
   assert('Acreditación: el CBU equivocado y el importe distinto son dos motivos del mismo legajo', m.length === 2 && m.some(t => /CBU/.test(t)) && m.some(t => /10,00 menos/.test(t)), m);
   const fam = (l, dif) => ({ legajo: l, espC: 1000 * l, difC: dif * l, espH: 0, difH: 0, obs: `Deducción por cónyuge: corresponde ${1000 * l} por lo declarado en ARCA y Meta4 computó otra cosa.` });
   const f = titulos(de('m4p_cargas_familia', [fam('1', 100), fam('2', 100), fam('3', 100), fam('4', -500), fam('5', -500), fam('6', -500)]));
   assert('Cargas de familia: los que computaron de más y los de menos quedan separados', f.length === 2 && f.every(t => t.startsWith('3 Deducción por cónyuge')), f);
+  const dos = (l) => ({ legajo: l, espC: null, difC: null, obs: 'Quedó el número de ARCA, no la letra: hijo. Meta4 no la va a computar: hay que reimportar. Carga distinta: en ARCA hijo; en Meta4 otro. Sin comparar. Presentaciones distintas: no se compara.' });
+  const g = titulos(de('m4p_cargas_familia', [dos('1'), dos('2')]));
+  assert('…y un legajo con dos hallazgos sale en los dos, sin contar lo que no se comparó', g.sort().join('|') === '2 Carga distinta|2 Quedó el número de ARCA, no la letra', g);
   const pasante = (l) => ({ legajo: l, real: { jub: 110, ley: 30, os: 30 }, esp: { jub: 0, ley: 0, os: 0 }, obs: 'Pasantía: no lleva aportes.' });
   const a = de('m4p_aportes', [pasante('1'), pasante('2'), pasante('3')]).motivos[0];
   assert('Aportes: el que no lleva aportes no sugiere un concepto sin cargar', a.pista === null && /lo esperado está en cero y lo liquidado no/.test(a.titulo), a);

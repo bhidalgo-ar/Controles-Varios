@@ -30,7 +30,9 @@ export const MIN_MISMO_CASO = 2;
 const ANCHO_PCT = 0.01;
 /** Un grupo se informa si, repartiendo los mismos casos al azar, se esperaría ver menos de esto: con 1.000 legajos que
  *  varían cada uno lo suyo, tres coinciden en el porcentaje de pura casualidad y no son un motivo. */
-const MAX_AZAR = 0.1;
+const MAX_AZAR = 0.02;
+/** Un porcentaje más chico que esto no es "el mismo": son importes casi iguales, y con dos decimales todos dan 0,0 %. */
+const MIN_PCT = 0.1;
 /** Alrededor de un porcentaje, qué tan lejos se mira (puntos) para saber cuántos casos hay por la zona. */
 const RADIO_PCT = 1;
 /** Un par de importes sin diferencia de centavos no explica por qué el control marcó al legajo. Sólo elige el texto. */
@@ -163,15 +165,31 @@ function mejorPorImporte(casos) {
     if (!grupos.has(k)) grupos.set(k, { importe: d, casos: [], positivos });
     grupos.get(k).casos.push(c);
   }
+  const grande = [...grupos.values()].reduce((m, g) => (!m || g.casos.length > m.casos.length ? g : m), null);
+  if (!grande || grande.casos.length < MIN_MISMO_VALOR) return null;
+  // Si los importes vienen redondeados a miles, coincidir es mucho más fácil que al centavo: se mide con ese escalón.
+  const difs = [...grupos.values()].flatMap(g => (g === grande ? [] : g.casos.map(() => g.importe))).sort((x, y) => x - y);
+  const escalon = escalonDe(difs);
   let mejor = null;
   for (const { importe, casos: xs, positivos } of grupos.values()) {
     const n = contar(xs);
     if (n < MIN_MISMO_VALOR || (mejor && n <= contar(mejor.casos))) continue;
-    const radio = Math.max(1, Math.abs(importe) * 0.05);
-    const vecinos = casos.reduce((s, c) => s + (Math.abs(difDeCaso(c) - importe) <= radio ? 1 : 0), 0) - xs.length;
-    if (!esCasualidad(n, vecinos, 0.01 / (2 * radio), casos.length)) mejor = { tipo: 'importe', casos: xs, extra: { importe, positivos } };
+    const radio = Math.max(5 * escalon, Math.abs(importe) * 0.05);
+    const entre = (desde, hasta) => difs.reduce((s, d) => s + (d !== importe && d >= desde && d <= hasta ? 1 : 0), 0);
+    // El lado más poblado: en el borde de los datos, promediar los dos disimula la mitad de los vecinos.
+    const vecinos = Math.max(entre(importe - radio, importe), entre(importe, importe + radio));
+    if (!esCasualidad(n, vecinos, escalon / radio, casos.length)) mejor = { tipo: 'importe', casos: xs, extra: { importe, positivos } };
   }
   return mejor;
+}
+
+/** El redondeo de una lista de importes: la potencia de diez más grande que divide a casi todos. Al centavo si no hay. */
+function escalonDe(difs) {
+  if (difs.length < MIN_MISMO_VALOR) return 0.01;
+  for (const e of [100000, 10000, 1000, 100, 10, 1]) {
+    if (difs.filter(d => Number.isInteger(Math.round(d * 100) / (e * 100))).length >= difs.length * 0.8) return e;
+  }
+  return 0.01;
 }
 
 /** El mismo porcentaje, por separado en importes positivos y en negativos; con signos opuestos no hay porcentaje que valga. */
@@ -185,7 +203,7 @@ function mejorPorPorcentaje(casos) {
 /** La ventana de `ANCHO_PCT` con más casos: con cortes fijos, 12,004 % y 12,006 % caerían en grupos distintos. */
 function ventanaDePorcentaje(casos, negativos) {
   if (casos.length < MIN_MISMO_VALOR) return null;
-  const xs = casos.map(c => ({ c, p: (c.a / c.b - 1) * 100 })).sort((x, y) => x.p - y.p);
+  const xs = casos.map(c => ({ c, p: (c.a / c.b - 1) * 100 })).filter(x => Math.abs(x.p) >= MIN_PCT).sort((x, y) => x.p - y.p);
   let desde = 0, cerca = 0, lejos = 0, mejor = null, n = 0;
   for (let i = 0; i < xs.length; i++) {
     while (xs[i].p - xs[desde].p > ANCHO_PCT) desde++;
@@ -289,7 +307,7 @@ export function textoDeMotivo(motivo, lados = {}) {
     titulo: frase(motivo.negativos ? `en negativo, el importe de ${quien} es ${fmt(pct)} % ${pct > 0 ? 'más grande' : 'más chico'} que el de ${otro}`
       : `${quien} trae ${fmt(pct)} % ${pct > 0 ? 'más' : 'menos'} que ${otro}`),
     valor: `${pct > 0 ? '+' : '−'}${fmt(pct)} %`,
-    pista: (doceavo && pistas.doceavo) || (sube ? pistas.sube : pistas.baja) || null,
+    pista: motivo.negativos ? null : (doceavo && pistas.doceavo) || (sube ? pistas.sube : pistas.baja) || null,
   };
 }
 
@@ -392,7 +410,8 @@ const ADAPTADORES = {
   control_netos: { lados: { a: 'lo liquidado', b: 'lo esperado' }, casos: casosDeNetos },
   novedades_liquidacion: { lados: { a: 'la novedad', b: 'la liquidación' }, casos: casosDeNovedades },
   variaciones_sueldos: deVariacion,
-  variaciones_conceptos: deVariacion,
+  // Acá el analista elige cualquier concepto, también días o descuentos: un aumento general no los explica.
+  variaciones_conceptos: { ...deVariacion, lados: { ...deVariacion.lados, pistas: { falta: deVariacion.lados.pistas.falta } } },
   pop_variaciones: { lados: {}, casos: (results) => (results.control?.difs || []).flatMap(d => d.campos.map(c => ({
     key: String(d.legajo), id: String(d.legajo), nombre: d.nombre || '', concepto: c.campo,
     caso: 'no coincide con el reporte de Axton', detalle: `Axton: ${c.axton}. Generado: ${c.generado}.`,
@@ -427,7 +446,9 @@ const ADAPTADORES = {
   m4p_planilla_novedades: deM4p({ a: 'lo cargado', b: 'la planilla' }, f => (f.diferencia ? [{ a: f.cargado, b: f.planilla }] : []), { concepto: f => f.concepto || '' }),
   m4p_planilla_ausencias: deM4p({ a: 'lo cargado', b: 'la planilla' }, f => (f.diferencia ? [{ a: f.cargado, b: f.planilla }] : []), { concepto: f => f.concepto || '' }),
   m4p_acreditacion: deM4p({ a: 'lo acreditado', b: 'el neto' }, null, { casos: casosDeAcreditacion }),
-  m4p_bancarios: deM4p({}, null, { caso: f => (/^Forma de pago "/.test(f.obs || '') ? 'forma de pago incorrecta o no configurada' : null) }),
+  m4p_bancarios: deM4p({}, null, { caso: f => (/^Forma de pago "/.test(f.obs || '') ? 'forma de pago incorrecta o no configurada'
+    : /^Transferencia con CBU de la entidad/.test(f.obs || '') ? 'transferencia con CBU y sin banco en el maestro'
+      : /^Banco del maestro/.test(f.obs || '') ? 'el banco del maestro no es el de la entidad del CBU' : null) }),
   m4p_dotacion: deM4p({}),
   m4p_sobregiros: deM4p({}, null, { caso: f => (f.saldo < 0 ? 'se recuperó de más' : null) }),
   m4p_vencimientos: deM4p({}),
@@ -449,16 +470,24 @@ function casosDeAcreditacion(f) {
   const out = [];
   if (/El CBU del archivo .+ no es ninguno de/.test(f.obs || '')) out.push({ caso: 'el CBU del archivo no es ninguno de los vigentes en Meta4' });
   if (/Acreditado en la cuenta en dólares/.test(f.obs || '')) out.push({ caso: 'acreditado en la cuenta en dólares del legajo y no en la de pesos' });
-  if (f.diferencia && isNum(f.neto) && isNum(f.acreditado)) out.push({ concepto: 'Neto', a: f.acreditado, b: f.neto });
+  // Con diferencia de centavos el control no marca el importe: sólo va si él mismo la informó.
+  if (/Acreditado .+ contra neto/.test(f.obs || '') && isNum(f.neto) && isNum(f.acreditado)) out.push({ concepto: 'Neto', a: f.acreditado, b: f.neto });
   return out;
 }
 
+/** Lo que el control de cargas de familia puede escribir en la observación. Un legajo puede traer varias. */
+const HALLAZGOS_CARGAS = [
+  'Carga no importada', 'Carga distinta', 'Carga en Meta4 que no está en el XML', 'Quedó el número de ARCA, no la letra', 'No quedó importado',
+  'Sin presentación en el ZIP', 'Eligió otro agente de retención', 'No se calcula el importe',
+];
 /** Cargas de familia: los importes de cónyuge e hijos van como importes; lo demás, con el texto del control. */
 function casosDeCargas(f) {
+  const obs = f.obs || '';
   const par = (concepto, esp, dif) => (isNum(esp) && isNum(dif) && Math.abs(dif) > 1 ? [{ concepto, a: centavos(esp + dif), b: esp }] : []);
-  const otra = String(f.obs || '').split(/(?<=[a-záéíóúñ)]{2})\. /).find(x => !/^(Sin comparar|La presentación|Deducción por (cónyuge|hijos): corresponde)/.test(x));
-  const caso = otra ? casoDeTexto(otra) : null;
-  return [...(caso ? [{ caso }] : []), ...par('Deducción por cónyuge', f.espC, f.difC), ...par('Deducción por hijos', f.espH, f.difH)];
+  const casos = HALLAZGOS_CARGAS.filter(h => obs.includes(h));
+  if (/Deducción por cargas de familia computada .+ no está en ningún ZIP/.test(obs)) casos.push('Deducción computada y el empleado no está en ningún ZIP cargado');
+  if (/Deducción por cargas de familia computada .+ eligió otro agente/.test(obs)) casos.push('Deducción computada y el empleado eligió otro agente de retención');
+  return [...casos.map(caso => ({ caso })), ...par('Deducción por cónyuge', f.espC, f.difC), ...par('Deducción por hijos', f.espH, f.difH)];
 }
 
 /** EE x CATEG compara textos: el motivo es el par de valores que se repite ("Convenio: dice A y el Tabulado B"). */
