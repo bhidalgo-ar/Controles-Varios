@@ -61,7 +61,7 @@ test('editar y exportar desde admin en un navegador llega a otro sin perder sus 
   // ── Navegador A ──────────────────────────────────────────────────────────
   await page.goto('/');
   await importSeedFile(page, seedPath);
-  await expect(page.locator('.home-table__row', { hasText: 'Acme Demo SA' })).toContainText('M4');
+  await expect(page.locator('.home-table__row', { hasText: 'Acme Demo SA' })).toContainText('Meta4');
 
   await page.goto('/#/admin');
   await page.fill('#js-admin-password', ADMIN_PASSWORD);
@@ -93,7 +93,7 @@ test('editar y exportar desde admin en un navegador llega a otro sin perder sus 
 
   await pageB.goto('/');
   await importSeedFile(pageB, seedPath);
-  await expect(pageB.locator('.home-table__row', { hasText: 'Acme Demo SA' })).toContainText('M4');
+  await expect(pageB.locator('.home-table__row', { hasText: 'Acme Demo SA' })).toContainText('Meta4');
 
   // Dato propio de este navegador, que ningún seed trae — tiene que sobrevivir.
   await pageB.click('#js-new-client-btn');

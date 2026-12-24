@@ -44,6 +44,7 @@ export const FAQ = [
     topic: 'start',
     question: '¿Dónde está un cliente que ya no veo en la lista?',
     answer: [
+      'Primero fijate que arriba esté marcado «Todos» y que «Buscar cliente» esté vacío: los otros filtros muestran sólo los que están para empezar, en revisión o cerrados.',
       'Bajá hasta el final de la lista: si dice que hay clientes ocultos, tocá «Verlos» y después «Reactivar». Vuelve con todas sus corridas, porque ocultar no borra nada.',
       'Cuidado con «Borrar definitivamente», que está al lado: elimina el cliente y su historial, y no se puede deshacer.',
       'Si no está entre los ocultos, puede ser que estés en otra PC o en otro navegador: cada uno tiene su propia lista. Traé los clientes del equipo con el botón «Cargar cartera», que aparece arriba de la lista la primera vez que abrís la app en ese navegador.',
@@ -361,7 +362,7 @@ export const FAQ = [
     answer: [
       'Cuando terminaste de revisar, tocá «Marcar como revisado». La corrida pasa de «Borrador» a «Definitivo», que es la que cuenta en «Estado mensual».',
       'Toda corrida arranca en «Borrador», así podés repetirla las veces que haga falta. En el inicio, el color del mes junta el último resultado de cada control, aunque los hayas corrido en días distintos.',
-      'Ojo: si la definitiva tiene diferencias y la repetís con mejor resultado, el mes mejora recién cuando marcás la nueva. Si da peor, se ve enseguida, aunque sea un borrador. «Resultados» abre la corrida que explica el color del mes.',
+      'Ojo: si la definitiva tiene diferencias y la repetís con mejor resultado, el mes mejora recién cuando marcás la nueva. Si da peor, se ve enseguida, aunque sea un borrador. «Seguir revisando» y «Ver resultados» abren la corrida que explica el color del mes.',
       'Marcarla no corrige ni borra diferencias: deja asentado que alguien las miró. Si te equivocaste, tocá «Volver a borrador».',
     ],
     keywords: ['marcar como revisado', 'cerrar el mes', 'aprobar', 'finalizar', 'run', 'estado', 'volver a borrador'],
@@ -371,9 +372,9 @@ export const FAQ = [
     topic: 'finish',
     question: '¿Por qué corrí un control y no lo veo en la lista ni en «Estado mensual»?',
     answer: [
-      'En el inicio, fijate el mes de arriba: la lista muestra uno solo y arranca en el actual. Si corriste otro período, cambialo con las flechas.',
+      'En el inicio, fijate el mes de arriba: la lista arranca en el actual. Si corriste otro período, cambialo con las flechas. Los cuadraditos de cada fila dicen cómo cerraron los últimos seis meses: apoyá el mouse y leés cuál es.',
       'En «Estado mensual» la grilla cuenta sólo las corridas definitivas. Abrí la tuya y tocá «Marcar como revisado», o tildá «Incluir borradores». Los borradores también están listados abajo de la grilla.',
-      'En esa grilla, «Generar Reporte» de Brutos, GS Pers y NR tiene columna recién cuando hay una corrida para mostrar. «Resultados», en el inicio, abre sólo corridas del mes que estás mirando.',
+      'En esa grilla, «Generar Reporte» de Brutos, GS Pers y NR tiene columna recién cuando hay una corrida para mostrar. El botón de cada fila del inicio también sigue al mes que estás mirando.',
       'Si no está en ningún lado, puede haber sido una «Ejecución rápida», que no se guarda, o haberse hecho en otra PC u otro navegador. Tampoco se guarda si cerraste la página antes de que terminara.',
     ],
     keywords: ['sin correr este mes', 'no quedó guardado', 'checklist', 'estado de controles', 'período', 'incluir borradores', 'se perdió'],

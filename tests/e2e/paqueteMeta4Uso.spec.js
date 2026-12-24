@@ -210,14 +210,14 @@ test.describe('Paso 5 · «sin controlar» no es rojo ni aprobado, en las pantal
     // «Marcar como revisado» queda como estaba: no se bloquea.
     await expect(page.locator('[data-hero-definitive]')).toBeEnabled();
 
-    // Lista de clientes: el punto del control tiene su propio dibujo.
+    // Lista de clientes: los dice aparte, no como diferencias.
     await page.goto('/');
     // La lista muestra el mes de hoy: se va al del paquete (noviembre de 2026).
     for (let i = 0; i < 24 && !/noviembre 2026/i.test(await page.locator('#js-month-label').innerText()); i++) {
       await page.locator('#js-month-prev').click();
     }
     const fila = page.locator('.home-table__row', { hasText: 'Banfield Sin Controlar' });
-    await expect(fila.locator('.status-dot--unchecked')).toHaveCount(2);
+    await expect(fila.locator('.home-table__status')).toHaveText(/controles con diferencias, 2 sin controlar/);
 
     // Checklist del cliente: la celda del control dice «sin controlar», no rojo.
     const clienteId = await fila.getAttribute('data-client-id');

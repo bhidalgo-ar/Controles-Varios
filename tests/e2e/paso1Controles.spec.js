@@ -15,6 +15,7 @@
 // (ej. un cliente Axton, que sí ve un control por scope de sistema).
 
 import { test, expect } from '@playwright/test';
+import { desdeElMenu } from './helpers/desdeElMenu.js';
 
 test.skip('Paso 1: card con badges de archivos, panel lateral y búsqueda con salida', async ({ page }) => {
   await page.goto('/');
@@ -22,7 +23,7 @@ test.skip('Paso 1: card con badges de archivos, panel lateral y búsqueda con sa
   await page.fill('#js-client-name', 'Cliente Paso1 E2E');
   await page.click('#js-confirm-create');
 
-  await page.locator('.home-table__row', { hasText: 'Cliente Paso1 E2E' }).locator('.js-run-btn').click();
+  await desdeElMenu(page, 'Cliente Paso1 E2E', '.js-run-btn');
   await expect(page.locator('h3', { hasText: 'Elegí los controles a correr' })).toBeVisible();
 
   const card = page.locator('#js-control-rows button[data-ctrl="agrupadores"]');

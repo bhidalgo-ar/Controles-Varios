@@ -5075,6 +5075,25 @@ pero tampoco se le borra a nadie.
 monto del cliente cuentan sus diferencias al mostrar el resultado; Novedades vs Liquidación las decide al correr y por eso se
 nombra aparte. Un test frena si un control nuevo hace lo mismo y nadie lo anotó.
 
+## D-163 — Inicio: en qué grupo cae un cliente y con qué botón sigue
+
+**Fecha:** 24/12/2026 · **Decidió:** Willy la pantalla (mockup aprobado); los criterios de abajo, la sesión.
+
+**Los grupos.** «Para empezar» es no tener ningún resultado en el mes. «Cerrados» es que la corrida que vale de todos los controles
+corridos esté marcada como revisada, tenga o no diferencias: revisar es haberlas mirado. El resto está «En revisión». Los controles que
+el cliente tiene y nadie eligió este mes no cuentan, porque la app no sabe cuáles tocaban.
+
+**Un amarillo sin diferencias** es un control que no comparó nada (D-107): dice «sin comparar», nunca «dentro del umbral».
+
+**El botón de un mes sin correr** repite lo de la última vez: Paquete Meta4 o elegir controles. Sin historial, va al paquete si todos
+los controles del cliente salen de ahí.
+
+**Los meses anteriores** se leen después de mostrar la lista, porque son los resultados de toda la cartera. Un mes sin corridas dice
+«sin correr»: desde cuándo es cliente no está guardado y no se supone.
+
+**Cliente parecido:** mismo nombre sin acentos, puntuación ni tipo de sociedad, o uno adentro del otro desde cinco letras. Avisa y
+no frena, porque puede ser otra empresa del mismo grupo.
+
 ## D-140 — El verde sólo sale si de verdad se comparó
 
 **Fecha:** 24/12/2026 · **Decidió:** Guille, al aprobar las recomendaciones del informe de auditoría del código. Lo que

@@ -7,6 +7,17 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(inicio): con quién seguís, los últimos seis meses y un solo botón por cliente — 2026-12-24
+
+Undécimo paso del rediseño (D-163).
+- Cada fila del inicio dice con palabras cómo está el mes («2 controles con diferencias, 1 sin controlar») y tiene un botón con lo que
+  sigue: empezar, seguir revisando o ver los resultados. Lo demás está en «⋯».
+- Seis cuadraditos por cliente dicen cómo cerraron los últimos meses. Se completan solos después de que aparece la lista.
+- Arriba se filtra por «Para empezar», «En revisión» y «Cerrados», con cuántos hay de cada uno, y se busca por nombre.
+- Al crear un cliente se ve con qué código queda y avisa si ya hay uno que se llama casi igual, también entre los ocultos. El sistema
+  de liquidación está a la vista. Se cierra con Escape.
+- «Detalles del run»: los botones ya no se salen del recuadro.
+
 ### feat(admin): toda la cartera en una tabla, qué cambió sin publicar y qué pasa si subís el monto — 2026-12-24
 
 Décimo paso del rediseño (D-162).

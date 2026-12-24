@@ -15,6 +15,7 @@
 
 import { test, expect } from '@playwright/test';
 import * as XLSX from '../../node_modules/xlsx/xlsx.mjs';
+import { desdeElMenu } from './helpers/desdeElMenu.js';
 
 /** Arma un ArrayBuffer .xlsx (Buffer para Playwright) a partir de un array de arrays. */
 function buildXlsxBuffer(aoa) {
@@ -63,7 +64,7 @@ test.skip('Cruce por Agrupadores: configurar un agrupador, cargar Nómina + Resu
 
   // ── Volver al inicio y abrir el wizard de controles ────────────────────────
   await page.click('#js-back-btn');
-  await row.locator('.js-run-btn').click();
+  await desdeElMenu(page, 'Cliente Agrupadores E2E', '.js-run-btn');
   await expect(page.locator('h3', { hasText: 'Elegí los controles a correr' })).toBeVisible();
 
   await page.click('#js-control-rows button[data-ctrl="agrupadores"]');

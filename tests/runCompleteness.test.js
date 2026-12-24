@@ -126,7 +126,7 @@ const fila = (period) => buildClientRowData(cliente, period, 2);
 const idRojo = await guardar('2026-12', { brutos: brutosRes(500) });
 await guardar('2026-12', { m4p_vacaciones: vacVerde });
 let f = await fila('2026-12');
-assert('Brutos en rojo y después otro control en verde: el mes sigue en rojo', f.status.tier === 'error' && f.miniDots.length === 2, f);
+assert('Brutos en rojo y después otro control en verde: el mes sigue en rojo', f.status.tier === 'error' && f.status.label === '1 control con diferencias', f);
 assert('y «Resultados» abre la corrida que explica ese rojo', f.resultsRun.id === idRojo, f.resultsRun);
 
 await guardar('2026-12', {}, ['brutos']);

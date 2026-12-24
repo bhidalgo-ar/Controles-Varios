@@ -167,8 +167,8 @@ const SCREEN = {
       html: app({ meta: null, body: `
         <h4>Clientes</h4>
         <div class="gs-table">
-          <div class="gs-tr"><b>${CLIENT}</b><span class="gs-muted">Sin correr este mes</span>${button('▶ Ejecutar', '', 'gs-btn--main')}
-            <span class="gs-menuhost">${button('⋯', 'dots')}<span class="gs-menu" data-t="menu"><em>Agrupadores</em><em>Estado mensual</em><em data-t="pk">📦 Paquete Meta4</em></span></span></div>
+          <div class="gs-tr"><b>${CLIENT}</b><span class="gs-muted">Sin correr este mes</span>${button('Elegir controles', '', 'gs-btn--main')}
+            <span class="gs-menuhost">${button('⋯', 'dots')}<span class="gs-menu" data-t="menu"><em>Elegir controles</em><em data-t="pk">Paquete Meta4</em><em>Estado mensual</em></span></span></div>
           <div class="gs-tr gs-tr--ghost"><i></i><i></i><i></i></div>
         </div>` }),
       beats: [[0.14, 'point', 'dots'], [0.34, 'click', 'dots'], [0.4, 'on', 'menu'], [0.54, 'point', 'pk'], [0.76, 'click', 'pk']],
