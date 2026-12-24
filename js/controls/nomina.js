@@ -27,8 +27,10 @@ export function nominaDelControl(results, summary, marcados) {
   if (summary?.unit !== 'legajo' || !(summary.unitsTotal > 0)) return null;
   const filas = [results?.rows, results?.filas, results?.empleados].find(Array.isArray);
   if (!filas) return null;
+  // Dotación guarda sólo los movimientos: que sean tantos como la nómina es casualidad.
+  if (results.cuenta) return null;
   for (const clave of claves(results)) {
-    const todas = new Set(filas.map(clave).filter(Boolean));
+    const todas = new Set(filas.filter(f => !f.baja).map(clave).filter(Boolean));
     if (todas.size === summary.unitsTotal && marcados.every(k => todas.has(k))) {
       return [...todas].sort((a, b) => a.localeCompare(b, 'es', { numeric: true }));
     }

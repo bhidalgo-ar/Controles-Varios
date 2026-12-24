@@ -5020,6 +5020,30 @@ su cantidad, y ese tramo es a lo sumo el 60 % de la nómina. Con menos de tres c
 
 **El resumen se arma con conteos y nunca con el titular del control**, que a veces lleva un importe o un legajo.
 
+## D-160 — Vistas por tipo de control: qué afirma cada una y cuándo no aparece
+
+**Fecha:** 24/12/2026 · **Decidió:** Willy las vistas, y el corte de 10 % o el que defina el analista; los criterios de abajo, la
+sesión. Una auditoría aparte corrió los controles con datos inventados para refutarlas y de ahí salieron varias reglas.
+
+**Regla común:** la vista lee del resultado guardado y no recalcula ninguna diferencia. Si lo que dibuja no coincide con lo que el
+control dijo, no aparece: el resto de la pantalla queda como estaba.
+
+**La diferencia abierta por concepto** tiene que sumar el total. Lo que falte se llama «dentro del margen» sólo si ningún caso
+quedó con un importe de un solo lado; ésos van en su propio renglón. En Control de Netos lo que no se explica va aparte.
+
+**Los centros que se compensan** se nombran sólo si el par es único: con dos centros a los que les falta lo mismo no se elige uno.
+Es una pista de imputación, no la causa.
+
+**Las pruebas del asiento** buscan por cuenta y por concepto. En la contabilidad desglosada no se busca por concepto: su
+contrapartida va dentro del neto y todos parecerían incompletos.
+
+**La franja** marca a los mismos que el control con el corte de la corrida; si no (una corrida vieja, un corte distinto por
+empresa), no se dibuja. Mover el corte no cambia la corrida (D-069): se guarda como parámetro del cliente para la próxima.
+
+**El calendario** conoce los feriados de fecha fija (Ley 27.399) y no los trasladables, los puente, Carnaval ni Viernes Santo: lo
+dice al pie. Una fecha que no existe queda nombrada abajo. Parámetros con vigencia no tiene calendario porque guarda la fecha
+dentro de un texto. Contabilidad desglosada del Paquete y el reporte Oxbow no guardan sus líneas y no tienen las pruebas.
+
 ## D-140 — El verde sólo sale si de verdad se comparó
 
 **Fecha:** 24/12/2026 · **Decidió:** Guille, al aprobar las recomendaciones del informe de auditoría del código. Lo que

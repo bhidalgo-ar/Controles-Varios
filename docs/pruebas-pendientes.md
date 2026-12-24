@@ -893,6 +893,10 @@ No necesita archivos de cliente. En una PC con Windows:
       gráfico te hicieron ver algo que la lista no? Tocá un punto: tiene que buscar ese legajo.
 - [ ] Copiá el «Resumen para pegar» del final del tablero y pegalo en Teams. ¿Lo mandarías así?
 - [ ] En Variación de netos del Paquete Meta4, con el corte en 10 %: fijate si marca legajos que no hace falta mirar.
+      Movelo en el resultado hasta que marque los que vos mirarías y guardalo: la próxima corrida tiene que usar ese.
+- [ ] En Rendimiento vs Tabulado, si dos centros de costo se compensan: ¿era una mala imputación?
+- [ ] En un asiento que no cierre, mirá «Por qué no cierra»: ¿alguna de las tres pruebas dio con la causa?
+- [ ] En Vencimientos o en Acreditaciones, tocá un día del calendario y comparalo con la Planilla.
 
 ## 10 quinquies · Configuración que llega sola y comparador de versiones — nuevo al 2026-12-24
 
