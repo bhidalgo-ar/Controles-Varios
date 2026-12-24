@@ -1141,10 +1141,11 @@ const EXCLUIDOS_HABITUALES = [
 ];
 
 /**
- * Feriado y suspensión que pueden reemplazar horas del sueldo (D-171). El feriado trabajado, el plus y el
- * descuento por suspensión no: son plata de más o de menos, y siguen siendo no habituales.
+ * Feriado y suspensión que pueden reemplazar horas del sueldo (D-171), por el nombre del concepto. El feriado
+ * trabajado, el plus y los adicionales no: se suman al sueldo.
  */
-const FERIADO_O_SUSPENSION = (n) => /feriad|suspen/.test(n) && !/trabaj|plus|\bdesc|\bdto/.test(n);
+const SUSPENSION_RE = /suspen|\bsusp\b|\b223\b/;
+const FERIADO_O_SUSPENSION = (n) => (/feriad/.test(n) || SUSPENSION_RE.test(n)) && !/trab|plus|adic|recarg|\bdif|\b(50|100)\b/.test(n);
 
 const g = (dic, mes, col) => dic.get(mes)?.get(col) || 0;
 
@@ -1213,7 +1214,8 @@ function runM4pNetosCalculo(_primaryRows, _tabRows, mapping) {
     const hit = EXCLUIDOS_HABITUALES.find(([, re]) => nombres(col).some(n => re.test(n)));
     if (hit) excl.set(col, hit[0]);
   }
-  const feriados = new Set(colsEval.filter(col => nombres(col).some(FERIADO_O_SUSPENSION)));
+  const feriados = new Set(colsEval.filter(col => nombres(col).length && nombres(col).every(FERIADO_O_SUSPENSION)));
+  const suspensiones = new Set([...feriados].filter(col => nombres(col).every(n => SUSPENSION_RE.test(n))));
   const colIg = p.col('ganancias');
   const M = period, P = mesMas(period, -1);
   // Los aportes de cada legajo, para saber cuánto le descontaron por lo no habitual. Una columna que no
@@ -1370,7 +1372,8 @@ function runM4pNetosCalculo(_primaryRows, _tabRows, mapping) {
     const antA = anticipos(nor, rpag, M);
     const antB = anticipos(nor, rpag, P);
     const sinPagar = centavos(antA.des - antA.cub);
-    const umbral = p.usarParam('umbral_neto_pct', parametrosCliente, leg, period);
+    // Sin neto el mes anterior no se compara: su umbral no se usa y no se lista entre los parámetros del cliente.
+    const umbral = centavos(nb) ? p.usarParam('umbral_neto_pct', parametrosCliente, leg, period) : p.param('umbral_neto_pct', leg, period);
     const fuera = (v) => v !== null && Math.abs(v) > umbral;
     const varPct = centavos(nb) ? redondoPct((na / nb - 1) * 100) : null;
     const colsAus = colsEval.filter(x => ['vacaciones', 'enfermedad'].includes(excl.get(x)));
@@ -1413,13 +1416,18 @@ function runM4pNetosCalculo(_primaryRows, _tabRows, mapping) {
     let medido = medir(faltaron);
     // El feriado y la suspensión reemplazan horas en unos clientes y se suman al sueldo en otros (D-171). Sacarlos
     // marca de más en los primeros y contarlos marca de más en los segundos: se marca lo que varía de las dos formas.
-    const conFeriado = faltaron.filter(x => feriados.has(x));
+    // La suspensión son dos conceptos, las horas que se descuentan y lo que se paga por ellas: el descuento cuenta
+    // sólo si vino el pago. Uno suelto (una sanción, una inasistencia) se sigue sacando.
+    const seCobro = (c) => g(nor, M, c) > 0 || g(nor, P, c) > 0;
+    const suspensionPaga = [...suspensiones].some(seCobro);
+    const conFeriado = centavos(nb) === 0 ? [] : faltaron.filter(c => feriados.has(c) && (seCobro(c) || (suspensionPaga && suspensiones.has(c))));
     let txtFeriado = '';
     if (conFeriado.length && (medido.varia || medido.variaHh)) {
-      const contandolo = medir(faltaron.filter(x => !feriados.has(x)));
+      const contandolo = medir(faltaron.filter(c => !conFeriado.includes(c)));
       if (!contandolo.varia && !contandolo.variaHh) {
         medido = contandolo;
-        txtFeriado = ` El feriado o la suspensión (${conFeriado.join(', ')}) se cuenta como habitual: así el legajo no varía más del umbral.`;
+        txtFeriado = ` El feriado o la suspensión (${conFeriado.join(', ')}) se cuenta como habitual: así el neto no varía más del umbral`
+          + `${fuera(contandolo.varHh) ? ', y lo que se mueve en los haberes es sueldo que pasó a vacaciones o enfermedad, o al revés' : ''}.`;
       }
     }
     const { nh, nhA, nhB, ha, hb, devA, devB, hhA, hhB, varHh, varia, variaHh } = medido;
@@ -1515,7 +1523,7 @@ function runM4pNetosCalculo(_primaryRows, _tabRows, mapping) {
   base.notas.push(`Se marca si el neto sin retroactivos, anticipos cubiertos ni no habituales (el SAC es no habitual) varía más del ${umbralTxt} % (sin ese neto el mes anterior, el neto entero), si los haberes habituales varían más de ese porcentaje (y no es sólo sueldo que pasó a vacaciones o enfermedad, o al revés), o si hay un anticipo descontado sin pagar (eso siempre, aunque se repita todos los meses). Si sólo el neto entero pasa el umbral, se informa en el legajo y no se marca.`);
   base.notas.push(`No habitual = haber (de los que suman al total "Haberes") que el legajo no cobró en alguno de los ${MESES_HABITUAL} meses anteriores al controlado, mirado por mes de imputación; `
     + `un ajuste de menos del ${Math.round(AJUSTE_CHICO * 100)} % no cuenta, y si eso lo vuelve no habitual se avisa en el legajo. Se saca de los dos meses. `
-    + 'Con el feriado y la suspensión se mira de las dos formas, porque pueden reemplazar horas del sueldo: si contándolos como habituales el legajo no varía, no se marca y se dice en el legajo. El feriado trabajado y el plus por feriado se sacan siempre. '
+    + 'Con el feriado y la suspensión se mira de las dos formas, porque pueden reemplazar horas del sueldo: si contándolos como habituales el legajo no varía, no se marca y se dice en el legajo. No vale para el feriado trabajado, el plus por feriado ni un descuento por suspensión que vino sin su pago. '
     + 'Lo que descontó no puede parecer una baja del neto habitual, así que se le devuelve: los aportes que subieron en el propio legajo por eso (hasta el 17 % de lo no habitual) y lo que subió Ganancias (hasta el 35 %, su alícuota máxima). '
     + 'Lo que pasa de ahí es un descuento de verdad y cuenta. En cada legajo dice cuánto se devolvió.');
   if (aportesSinDato.length) {

@@ -5743,11 +5743,12 @@ El control saca del neto lo que el legajo no cobró en alguno de los tres meses 
 reemplazan horas, sacarlos deja un agujero en el sueldo. Como en 09/2026 no hubo feriado, pasa en octubre, noviembre y diciembre.
 
 **Por qué no se cuentan siempre como habituales:** en varios clientes de Meta4 el feriado se paga además del sueldo entero, y contarlo siempre
-marca legajos nuevos. En Finadiet 11/2026 pasa de 38 a 53, y en Sportline, si se cuenta también el feriado trabajado, de 38 a 54.
+marca legajos nuevos: en Finadiet 11/2026 pasa de 38 a 53.
 
 **Regla:** si un legajo se marca y tiene un feriado o una suspensión no habitual, se vuelve a medir contándolo como habitual. Si así no varía más del
-umbral, no se marca y el legajo lo dice. Nunca suma marcas. Se reconoce por el nombre del concepto. Quedan afuera el feriado trabajado, el plus por
-feriado y el descuento por suspensión: son plata de más o de menos y se sacan siempre.
+umbral, no se marca y el legajo lo dice. Nunca suma marcas. Se reconoce por el nombre del concepto; el feriado trabajado, el plus y los adicionales
+quedan afuera. La suspensión son dos conceptos, las horas que se descuentan y lo que se paga por ellas (en POP, 1694 y 503818): se cuentan
+juntos. Un descuento por suspensión sin su pago queda afuera, para que no tape un aumento.
 
 **Verificado** con archivos reales, antes y después:
 
@@ -5762,5 +5763,5 @@ feriado y el descuento por suspensión: son plata de más o de menos y se sacan 
 
 Los demás clientes de Meta4 con paquete (Aysa, Bonafide, Campari, DLA, GSMA, TIM y TPA) no pagaron esos conceptos en los meses comparados.
 
-**Lo que se resigna:** un feriado que se paga aparte puede tapar una baja apenas mayor que el umbral. Las 19 que salen en Meta4
+**Lo que se resigna:** un feriado que se paga aparte puede tapar una baja del sueldo, hasta por lo que vale el feriado. Las 19 que salen en Meta4
 variaban entre 10 y 17 %; 13 son de Copetro, con jornalizados: en la mayoría el jornal baja cuando sube el feriado. El script de Python no tiene esta regla.

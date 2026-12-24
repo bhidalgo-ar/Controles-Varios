@@ -32,8 +32,7 @@ export const GUIDE_PACKAGE_A = {
     limits: [
       'Se marca si el neto o los haberes habituales varían más del 10 %, o del cargado en "Parámetros del cliente". Si sólo se mueve el neto entero, se informa y no cuenta.',
       'Los egresos con liquidación final del mes quedan fuera; quien tuvo una baja y reingresó, no. Quien cobró el mes anterior y no este tampoco aparece: eso lo mira Dotación.',
-      'Un haber es no habitual si faltó en alguno de los 3 meses anteriores al controlado. Un premio trimestral, por ejemplo, se saca de los dos meses.',
-      'El feriado y la suspensión pueden reemplazar horas del sueldo: si contándolos como habituales el legajo no varía, no se marca y la observación lo dice.',
+      'Un haber es no habitual, y se saca de los dos meses, si faltó en alguno de los 3 meses anteriores. El feriado y la suspensión pueden reemplazar horas: si contándolos el legajo no varía, no se marca.',
       'Lo que un SAC subió de aportes y Ganancias se le devuelve al neto habitual, con un tope. Se mide en el propio legajo y la observación dice cuánto fue. Lo que descuenta de más sigue contando.',
       'El semáforo pasa a rojo cuando queda marcado más del 2 % de los legajos comparados.',
     ],

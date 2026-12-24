@@ -1161,7 +1161,7 @@ const CTO_NETO = [{ ID_CONCEPTO: '9000', NOMBRE_LARGO: 'LIQUIDO', N_ACUMULADO: '
   const r = correr(runM4pNetos, { ...T, acumulado_largo: [
     ...emp('1', { HORAS: 800, FERIADO: 200 }), ...emp('2', { HORAS: 700, SUSP: 300 }),
     ...emp('3', { HORAS: 1000, FERIADO: 150 }), ...emp('4', { HORAS: 600, FERIADO: 200 }),
-    ...emp('5', { HORAS: 800, FERTRAB: 200 }), ...emp('6', { HORAS: 1000, DTOSUSP: -300 }),
+    ...emp('5', { HORAS: 800, FERTRAB: 200 }), ...emp('6', { HORAS: 1150, DTOSUSP: -150 }), ...emp('7', { HORAS: 1300, DTOSUSP: -600, SUSP: 300 }),
   ] }), f = porLegajo(r);
   for (const [l, que, col] of [['1', 'feriado', 'FERIADO'], ['2', 'suspensión', 'SUSP']]) {
     assert(`D-171: ${que} que reemplaza horas: no se marca y el legajo dice por qué`, !f[l].alerta && f[l].habAct === 1000 && f[l].varHabPct === 0 && f[l].cualesAct === '' && f[l].obs.includes(`(${col}) se cuenta como habitual`), f[l]);
@@ -1169,7 +1169,8 @@ const CTO_NETO = [{ ID_CONCEPTO: '9000', NOMBRE_LARGO: 'LIQUIDO', N_ACUMULADO: '
   assert('D-171: feriado que se suma al sueldo entero: tampoco se marca, se sigue sacando', !f['3'].alerta && f['3'].habAct === 1000 && f['3'].cualesAct === 'FERIADO 150,00', f['3']);
   assert('D-171: si el feriado no alcanza a explicar la baja, se marca', f['4'].alerta && !f['4'].obs.includes('se cuenta como habitual'), f['4']);
   assert('D-171: el feriado trabajado no tapa una baja del sueldo', f['5'].alerta && f['5'].cualesAct.startsWith('FERTRAB 200,00'), f['5']);
-  assert('D-171: el descuento por suspensión se sigue sacando', !f['6'].alerta && f['6'].cualesAct === 'DTOSUSP -300,00', f['6']);
+  assert('D-171: un descuento por suspensión sin su pago no tapa un aumento', f['6'].alerta && f['6'].cualesAct.startsWith('DTOSUSP -150,00'), f['6']);
+  assert('D-171: el descuento y el pago de la suspensión se cuentan juntos', !f['7'].alerta && f['7'].habAct === 1000 && f['7'].obs.includes('(DTOSUSP, SUSP)'), f['7']);
   assert('D-171: la nota del control lo explica', r.notas.some(n => n.includes('Con el feriado y la suspensión se mira de las dos formas')), r.notas);
 }
 {
