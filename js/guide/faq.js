@@ -252,6 +252,27 @@ export const FAQ = [
     keywords: ['motivo', 'motivos', 'suelto', 'agrupado', 'mismo porcentaje', 'se repite', 'por qué hay diferencias', 'ver los motivos'],
   },
   {
+    id: 'mapa-y-grafico-de-diferencias',
+    topic: 'results',
+    question: '¿Para qué sirven los cuadraditos y el gráfico de «Dónde caen y qué forma tienen»?',
+    answer: [
+      'Cada cuadradito es un legajo, en orden de número. Si los de un motivo caen todos juntos, buscá qué tienen en común: la fecha de ingreso o una carga masiva, por ejemplo.',
+      'En el gráfico, cada punto es una diferencia. Los que forman una línea inclinada tienen el mismo porcentaje, los que están a la misma altura tienen el mismo importe, y los desparramados son casos individuales.',
+      'Los dos resaltan el motivo que tengas elegido arriba. Tocá un punto y se abre la Planilla con ese legajo buscado. El mapa no aparece en los controles que guardan sólo lo que hay que revisar.',
+    ],
+    keywords: ['cuadraditos', 'mapa', 'gráfico', 'puntos', 'dónde caen', 'qué forma tienen', 'juntos', 'repartidos'],
+  },
+  {
+    id: 'resumen-para-pegar',
+    topic: 'results',
+    question: '¿Cómo le cuento a otra persona cómo dio la corrida?',
+    answer: [
+      'Al final del tablero, abrí «Resumen para pegar en Teams o en un mail» y tocá «Copiar el resumen». La app no lo manda: lo pegás vos.',
+      'Dice cómo dio cada control, qué cambió contra la corrida anterior y si la corrida está en revisión o revisada. No lleva legajos, nombres ni importes. Para pasar el detalle usá «Exportar corrida», que sí los lleva.',
+    ],
+    keywords: ['resumen', 'pegar', 'teams', 'mail', 'copiar', 'avisar', 'contar'],
+  },
+  {
     id: 'sin-comparar-y-sin-controlar',
     topic: 'results',
     question: '¿Qué diferencia hay entre «Sin comparar» y «Sin controlar»?',

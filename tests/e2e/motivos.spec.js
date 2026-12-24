@@ -36,7 +36,7 @@ test('en el Detalle los motivos están arriba de las solapas del control', async
   await page.locator('[role="tab"]', { hasText: /^Detalle$/ }).first().click();
   await page.locator('.control-card__summary').click();
   const plegado = page.locator('.control-card__motivos');
-  await expect(plegado.locator('summary')).toHaveText('3 motivos y 2 casos sueltos');
-  await plegado.locator('summary').click();
+  await expect(plegado.locator('> summary')).toHaveText('3 motivos y 2 casos sueltos');
+  await plegado.locator('> summary').click();
   await expect(plegado.locator('.motivo')).toHaveCount(4);
 });

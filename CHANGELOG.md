@@ -7,6 +7,14 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(resultados): dónde caen las diferencias, qué forma tienen, y un resumen para pegar — 2026-12-24
+
+Séptimo paso del rediseño (D-138).
+- Al pie de «Por qué hay diferencias», plegado: el mapa de la nómina (un cuadradito por legajo) y el gráfico de cada diferencia
+  según el importe del que sale. Los dos siguen al motivo elegido; el mapa dice si sus legajos caen juntos o repartidos.
+- Al final del tablero, «Resumen para pegar en Teams o en un mail»: cómo dio cada control, qué cambió contra la corrida anterior y
+  si está en revisión. Sin legajos, nombres ni importes. La app no lo manda a ningún lado.
+
 ### feat(paquete-meta4): la pantalla del paquete, corta y con el botón a la vista — 2026-12-24
 
 Sexto paso del rediseño (D-137).
