@@ -547,7 +547,7 @@ const conSinCodigo = [
     && r.contra.soloArmado.length === 0 && r.contra.soloGenerado.length === 0);
   const sr = summarizeNovedadesImportador(r);
   assert('el corte por unidad organizativa dice en cuál está la diferencia',
-    sr.resumen.byGroup.uo.map(g => g.key).join() === 'FUERA DE CONVENIO');
+    sr.resumen.byGroup.empresa.map(g => g.key).join() === 'FUERA DE CONVENIO');
 
   // El mismo número de fila de otra planilla es otra persona, y la misma letra, otra columna.
   const suelta = leer('a.xlsx', planilla('1', 'A', ['1', 'Sanguinetti', 'pendiente', null], [null, null, 9, null]));

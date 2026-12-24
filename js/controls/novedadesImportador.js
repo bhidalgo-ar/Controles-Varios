@@ -863,7 +863,7 @@ export function summarizeNovedadesImportador(results) {
       allRows: results.filas,
       key: (f) => f.clave,
       unitLabel: (f) => f.nombre,
-      group: results.porUo ? { uo: (f) => unidadesDe(results, f) } : { empresa: () => results.uo.nombre || results.uo.nro || null },
+      group: { empresa: (f) => (results.porUo ? unidadesDe(results, f) : results.uo.nombre || results.uo.nro || null) },
       bridge: novedadesImportadorBridge(results),
       notApplicable: ['signed', 'buckets', 'cause', 'top'],
     }),
