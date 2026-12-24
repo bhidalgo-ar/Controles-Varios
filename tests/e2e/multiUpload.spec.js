@@ -71,6 +71,52 @@ test('Acumuladores: pantalla propia, con período por archivo', async ({ page })
   expect(errores).toEqual([]);
 });
 
+// El nombre trae el día en que se bajó el archivo, no el mes de los datos: dos crudos bajados juntos
+// quedaban con el mismo mes y los importes se sumaban dos veces.
+test('Acumuladores: el mismo mes no se propone dos veces, se marca, y se puede declarar otra empresa', async ({ page }) => {
+  await page.goto('/tests/e2e/fixtures/multiUpload.html');
+  await expect(page.locator('#out')).toHaveText('listo', { timeout: 15000 });
+  await page.evaluate(() => window.__mount('acumuladores_file'));
+  await page.evaluate(() => window.__drop('acumuladores_file', [
+    ['repacumuladores.20260728.101010.xlsx', 'ACUM'], ['repacumuladores.20260728.111111.xlsx', 'ACUM_2']]));
+
+  const meses = page.locator('#host input[type=month]');
+  await expect(meses).toHaveCount(2);
+  await expect(meses.nth(0)).toHaveValue('');
+  await expect(meses.nth(1)).toHaveValue('');
+  await expect(page.locator('#host')).toContainText('Asigná el período a 2 archivos');
+
+  await meses.nth(0).fill('2026-06');
+  await meses.nth(0).dispatchEvent('change');
+  await meses.nth(1).fill('2026-06');
+  await meses.nth(1).dispatchEvent('change');
+  await expect(page.locator('#host [data-acum-repeat]')).toHaveCount(2);
+  await expect(page.locator('#host [data-acum-entry="warn"]')).toHaveCount(2);
+
+  await page.locator('#host [data-acum-company="1"]').check();
+  await expect(page.locator('#host [data-acum-entry="ok"]')).toHaveCount(2);
+  await expect(page.locator('#host [data-acum-repeat]')).toHaveCount(0);
+  const d = await page.evaluate(() => window.__completes.at(-1));
+  expect(d.entries.map(e => !!e.otraEmpresa)).toEqual([false, true]);
+  expect(d.parsedRows.map(r => !!r._otraEmpresa)).toEqual([false, false, true, true]);
+
+  // El mismo archivo dos veces no tiene declaración que lo salve: se pide quitar uno.
+  await page.evaluate(() => window.__drop('acumuladores_file', [['repacumuladores.20260728.101010.xlsx', 'ACUM']]));
+  await expect(page.locator('#host [data-acum-repeat]')).toHaveCount(1);
+  await expect(page.locator('#host [data-acum-repeat]')).toContainText('subido dos veces');
+  expect(errores).toEqual([]);
+});
+
+test('CONTA: el mismo archivo elegido dos veces se avisa aunque se llame igual', async ({ page }) => {
+  await page.goto('/tests/e2e/fixtures/multiUpload.html');
+  await expect(page.locator('#out')).toHaveText('listo', { timeout: 15000 });
+  await page.evaluate(() => window.__mount('conta_file'));
+  await page.evaluate(() => window.__drop('conta_file', ['abril.xlsx', 'abril.xlsx']));
+  await expect(page.locator('#host .dropzone__count')).toHaveText('2 archivos');
+  expect(await page.evaluate(() => window.__completes.at(-1).parseMetadata.duplicates.length)).toBe(1);
+  await expect(page.locator('#host')).toContainText('idénticas a otro archivo ya cargado');
+});
+
 // D-109: el Reporte de Rendimiento en la casilla multi de Rendimiento vs Asiento.
 // Tiene columnas que mapear: el formulario sale una vez, con el primer archivo,
 // y un archivo con otras columnas no se suma.

@@ -32,7 +32,7 @@ globalThis.document = { addEventListener: () => {} };
 
 const {
   DEFAULT_DIFF_TOLERANCE, normalizeTolerance, currentTolerance, withTolerance,
-  isDiff, resolveClientTolerance, resolveControlTolerance, toleranceOfResults,
+  isDiff, keepTolerance, resolveClientTolerance, resolveControlTolerance, toleranceOfResults,
   stampTolerance, summarizeWithTolerance, formatTolerance,
 } = await import('./js/controls/tolerance.js');
 const { diffStats } = await import('./js/controls/semaforo.js');
@@ -69,6 +69,15 @@ assert('por debajo del monto no es diferencia', isDiff(50, 100) === false);
 assert('exactamente el monto NO es diferencia (el corte es estricto)', isDiff(100, 100) === false);
 assert('por encima del monto sí', isDiff(100.01, 100) === true);
 assert('el signo no importa', isDiff(-150, 100) === true);
+// Un centavo exacto es un centavo, sin importar el tamaño de los importes que se restan (CRU-11e).
+assert('un centavo exacto no es diferencia, venga de la resta que venga',
+  [[100.01, 100], [1000.01, 1000], [0.03, 0.02], [250000.13, 250000.12], [98765432.11, 98765432.10]]
+    .every(([a, b]) => isDiff(a - b) === false && isDiff(b - a) === false));
+assert('dos centavos sí, también con cualquier tamaño',
+  [[100.02, 100], [1000.02, 1000], [0.04, 0.02], [250000.14, 250000.12], [98765432.12, 98765432.10]]
+    .every(([a, b]) => isDiff(a - b) === true));
+assert('justo el monto del cliente tampoco, aunque la resta traiga ruido',
+  isDiff(1100.1 - 1000, 100.1) === false && isDiff(1100.11 - 1000, 100.1) === true);
 
 // ── 3. withTolerance restaura, pase lo que pase ──────────────────────────────
 
@@ -87,6 +96,11 @@ assert('si el control explota adentro, el monto igual se restaura', currentToler
 
 assert('isDiff sin monto explícito usa el de la corrida',
   withTolerance(100, () => isDiff(50)) === false && withTolerance(100, () => isDiff(150)) === true);
+
+// Los botones de exportar y los filtros corren cuando la pantalla ya se dibujó.
+const alClick = withTolerance(100, () => keepTolerance((v) => isDiff(v)));
+assert('keepTolerance: un click posterior mide con el monto con el que se dibujó',
+  alClick(50) === false && alClick(150) === true && isDiff(50) === true && currentTolerance() === 0.01);
 
 // ── 4. Los dos helpers compartidos lo heredan solos ──────────────────────────
 // Esto es lo que hace que un control NUEVO mida bien sin escribir una línea:

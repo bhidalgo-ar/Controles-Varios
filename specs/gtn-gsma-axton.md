@@ -222,8 +222,8 @@ cierran, cuántos no y cuántos quedaron sin comparar.
   **"Payroll Authorisation Form (PAF)"** con cada línea, su importe y la celda del GTN de donde sale
   (agregado 18/12/2026), avisos, cruce por nombre, chequeos de lectura, planilla por empleado, export.
 - **Semáforo:** unidad `legajo` (empleado); con diferencia = Net Pay ≠ ER Net Paid. Los avisos no cambian el
-  color, salvo uno: si a algún empleado le falta el ER Net Paid, su neto no se comparó y sale amarillo, no verde (D-107 para
-  el caso en que falta el de todos; D-140 para uno solo).
+  color, salvo dos, que impiden el verde: el empleado sin ER Net Paid, porque su neto no se comparó (D-107 para el caso en que
+  falta el de todos; D-140 para uno solo), y el concepto que no cierra con el TOTAL GENERAL (D-145).
 - **Monto de diferencia:** 0,01 fijo, constante con nombre (tolerancia estructural: los dos lados salen del
   mismo archivo). Declarado con `ownTolerance`.
 - **Export:** primero "GTN para GSMA (.xlsx)" (con la hoja del PAF); después "PAF para firmar (.pdf)"; después la
@@ -251,7 +251,7 @@ sigue una edición del GTN (sueldo y tipo de cambio). Falta probarlo con el Tabu
 | Concepto sin columna: nombre en naranja, el GTN se genera igual | Frena hasta asignarlo | Pedido de Willy: no puede quedar un concepto sin asignar |
 | Homónimo en el GTN anterior: la segunda fila se descarta sin aviso | Se listan las dos | Nada en silencio |
 | ER Net Paid faltante → 0 sin aviso | Aviso propio | `null` no es `0` |
-| Semáforo amarillo con cualquier aviso | El color sólo mide el neto; los avisos se listan | Decisión de Willy |
+| Semáforo amarillo con cualquier aviso | El color sólo mide el neto; los avisos se listan, salvo los dos de §7 que impiden el verde | Decisión de Willy; D-140 y D-145 |
 | Plantilla `.xlsx` embebida en base64 | Layout escrito como código | Hook de datos sensibles; la plantilla traía el nombre del autor en sus propiedades |
 | Lector de Tabulado y clave de legajo propios | `readTabAxton`, `consolidate.js`, `makeLegajoKey`, `toNum` | Piezas compartidas del repo |
 | No valida la fila "Imp" | La valida el lector (`axton_imp`) | — |

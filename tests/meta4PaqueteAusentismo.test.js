@@ -9,7 +9,8 @@
 globalThis.document = { addEventListener: () => {} };
 globalThis.window   = { matchMedia: () => ({ matches: false }), addEventListener: () => {} };
 
-const { armarPaquete } = await import('./js/controls/meta4Paquete.js');
+const { armarPaquete, summarizeM4pAusentismo } = await import('./js/controls/meta4Paquete.js');
+const { semaforoTierOf } = await import('./js/controls/semaforo.js');
 const {
   calcularAusentismo: _calcularAusentismo, esAusencia, nombreEsAusencia, NECESIDADES_AUSENTISMO, TITULOS_AUSENTISMO, PARAMETROS_AUSENTISMO, COLUMNAS_AUSENTISMO,
   VINCULO_MIN_CASOS, VINCULO_CON, VINCULO_SIN, IMPORTE_MINIMO,
@@ -342,6 +343,43 @@ const r = correr(TABLAS);
   const liq = cols.find(c => c.key === 'liquidado');
   assert('planilla: una cantidad que no existe sale como "—" y vacía en el CSV, no como cero', liq.cell({ liquidado: null }) === '—' && liq.csv({ liquidado: null }) === '' && liq.csv({ liquidado: 0 }) === '0,00');
   assert('planilla: el texto se escapa', cols.find(c => c.key === 'novedad').cell({ novedad: '<b>x</b>' }) === '&lt;b&gt;x&lt;/b&gt;');
+}
+
+// ── La licencia que cruza el fin de mes ──────────────────────────────────────
+
+{
+  const sueldo = (m) => ['1', '2', '3'].map(l => fila(l, `${m}-28`, `${m}-01`, 'IMP_SUELDO', 1000));
+  const enf = (l, m, d) => pagaEnferma(l, `${m}-28`, `${m}-01`, d).slice(1);
+  const licencia = nov('2', '500', '2026-10-20', '2026-11-10', '22');
+  const de2 = (period, extra, { cargas = [licencia], conOctubre = true } = {}) => {
+    const r = correr({ conceptos: CONCEPTOS, rl_columnas: RL, val_incidencia: cargas,
+      acumulado_largo: [...historia(['2026-05', '2026-06', '2026-07', '2026-08', '2026-09']), ...(conOctubre ? sueldo('2026-10') : []), ...sueldo('2026-11'), ...extra] }, { period });
+    return { r, f: delLegajo(r, '2').find(x => /\(500\)$/.test(x.novedad)) };
+  };
+  for (const period of ['2026-10', '2026-11']) {
+    const { r, f } = de2(period, [...enf('2', '2026-10', 12), ...enf('2', '2026-11', 10)]);
+    assert(`licencia de 22 días repartida 12 y 10: en ${period} sale "probablemente explicado", con las fechas y los dos meses`,
+      f.alerta && f.sugerencia === 'explicado' && /cruza de mes \(del 20\/10\/2026 al 10\/11\/2026\)/.test(f.obs) && /12,00 en 10\/2026, 10,00 en 11\/2026/.test(f.obs) && r.conteos.cruzanDeMes === 1 && r.conteos.pagadasDeMas === 0, f);
+    const doble = de2(period, [...enf('2', '2026-10', 22), ...enf('2', '2026-11', 22)]);
+    assert(`los 22 días liquidados en los dos meses: ${period} cierra solo: aviso, no cuenta como legajo para revisar, y NO queda verde`,
+      !doble.f.alerta && doble.f.aviso && /Si la cantidad se carga por mes, está bien; si es la de toda la licencia, ¿se pagó dos veces\?/.test(doble.f.obs)
+      && doble.r.conteos.pagadasDeMas === 1 && doble.r.conteos.licenciasPorConfirmar === 1 && doble.r.conteos.alertas === 0 && semaforoTierOf(summarizeM4pAusentismo(doble.r)) === 'warn', { f: doble.f, c: doble.r.conteos });
+  }
+  const tres = de2('2026-11', [...enf('2', '2026-09', 30), ...enf('2', '2026-10', 30), ...enf('2', '2026-11', 30)], { cargas: [nov('2', '500', '2026-09-01', '2026-11-30', '30')] });
+  assert('una licencia de tres meses con la cantidad por mes: aviso, sin marcar', !tres.f.alerta && tres.f.aviso && tres.r.conteos.alertas === 0, tres.f);
+  const noCierra = de2('2026-11', [...enf('2', '2026-10', 22), ...enf('2', '2026-11', 20)]);
+  assert('si el mes no cierra y encima se liquidó de más, se sigue marcando', noCierra.f.alerta && !noCierra.f.aviso && /¿se pagó dos veces\?/.test(noCierra.f.obs), noCierra.f);
+  const todaOct = [...enf('2', '2026-10', 22)];
+  assert('los 22 días liquidados enteros en octubre: octubre cierra y noviembre sale explicado', !de2('2026-10', todaOct).f.alerta && de2('2026-11', todaOct).f.sugerencia === 'explicado', de2('2026-11', todaOct).f);
+  assert('…y el motivo no dice que el mes no la tomó', de2('2026-11', todaOct).f.caso === 'licencia repartida entre dos o más meses');
+  const falta = de2('2026-11', [...enf('2', '2026-10', 12), ...enf('2', '2026-11', 5)]).f;
+  assert('repartida 12 y 5 sobre 22: falta liquidar, sigue "probablemente real"', falta.sugerencia === 'real' && /falta liquidar la diferencia/.test(falta.obs), falta);
+  const sinOct = de2('2026-10', [], { conOctubre: false }).f;
+  assert('sin nada liquidado no hay reparto que lo explique', sinOct.alerta && sinOct.sugerencia !== 'explicado', sinOct);
+  const sinDic = de2('2026-11', [...enf('2', '2026-11', 10)], { cargas: [nov('2', '500', '2026-11-21', '2026-12-05', '15')] }).f;
+  assert('la licencia sigue en un mes que el paquete no trae: explicado, y dice que no se pudo confirmar', sinDic.sugerencia === 'explicado' && /No se pudo confirmar: el paquete no trae pagas de 12\/2026/.test(sinDic.obs), sinDic);
+  const permanente = de2('2026-11', [...enf('2', '2026-11', 10)], { cargas: [nov('2', '500', '2020-01-01', '2999-12-31', '15')] });
+  assert('una novedad con vigencia permanente (31/12/2999) no es una licencia que cruza de mes: como siempre', permanente.f.sugerencia === 'real' && permanente.r.conteos.cruzanDeMes === 0, permanente.f);
 }
 
 assert(`legajosAlerta: ${corridasRevisadas()} corridas revisadas, ninguna con conteo incoherente`, corridasRevisadas() > 0, corridasRevisadas());

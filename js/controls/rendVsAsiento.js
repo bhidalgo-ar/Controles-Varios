@@ -1,10 +1,10 @@
 // rendVsAsiento.js — Control 6: Rendimiento vs Asiento (Contabilidad Desglosada)
 import { diffStats, coverageFlags } from './semaforo.js';
 import { avisoCategoriaSinComparar, notaCostoTotal, conUnidadesDeUnSoloLado } from './rendVsTabu.js';
-import { isDiff, currentTolerance } from './tolerance.js';
+import { isDiff, currentTolerance, toleranceOfResults } from './tolerance.js';
 import { renderExportMenu } from '../ui/exportMenu.js';
 import { loadExcelJS, downloadWorkbook, downloadCsv, copyRowsToClipboard } from '../utils/exportData.js';
-import { formatAmount as fmt, diffOrNull, toNum } from '../utils/currency.js';
+import { formatAmount as fmt, diffOrNull, toNum, isUnreadableAmount } from '../utils/currency.js';
 import { makeLegajoKey } from '../utils/legajo.js';
 import { periodSuffix } from '../utils/dates.js';
 import { resumenStats } from './resumenStats.js';
@@ -15,6 +15,7 @@ import {
 import { estadoDeFila } from '../ui/tableTools.js';
 import { renderPlanillaPanel } from '../ui/planillaPanel.js';
 import { legajoDeDimension } from './neteoAsientoMarval.js';
+import { unreadableText } from '../parsers/importesIlegibles.js';
 //
 // Compara el Reporte de Rendimiento de M4 (por CC) contra la Contabilidad
 // Desglosada (CONTA). Para cada CC, agrupa las filas de CONTA clasificando
@@ -152,6 +153,7 @@ function matchCcCode(entries, code) {
  */
 function buildIndexes(config) {
   const cuentaToCat = new Map();
+  const cuentasRepetidas = new Map();   // cuenta → las categorías donde está cargada
   const provCcss    = new Set();
   const ccRedir     = new Map();   // normKey → normKey
   const ccRedirLbl  = new Map();   // normKey destino → label legible
@@ -161,7 +163,10 @@ function buildIndexes(config) {
   for (const [catKey, codes] of Object.entries(config?.cuentaCats || {})) {
     for (const code of (codes || [])) {
       const c = String(code).trim();
-      if (c) cuentaToCat.set(c, catKey);
+      if (!c) continue;
+      const antes = cuentaToCat.get(c);
+      if (antes && antes !== catKey) cuentasRepetidas.set(c, [...(cuentasRepetidas.get(c) || [antes]), catKey]);
+      cuentaToCat.set(c, catKey);
     }
   }
   for (const code of (config?.provCcssConcepts || [])) {
@@ -188,7 +193,7 @@ function buildIndexes(config) {
     if (segs) porPersona.push({ code: norm(code), segs });
   }
   porPersona.sort((a, b) => b.segs.length - a.segs.length);
-  return { cuentaToCat, provCcss, ccRedir, ccRedirLbl, ccPorCodigo, porPersona };
+  return { cuentaToCat, cuentasRepetidas, provCcss, ccRedir, ccRedirLbl, ccPorCodigo, porPersona };
 }
 
 // ── Definición de columnas comparadas ────────────────────────────────────────
@@ -327,10 +332,16 @@ const faltaDeUnLado = r => (sinConta(r) || (r.soloEnConta && !r.sinRepartir)) &&
 
 const tieneDiferencia = r => faltaDeUnLado(r) || COMPONENT_COLS.some(c => hasDiff(r[c.dKey]));
 
-/** Las categorías que la Contabilidad trae y el Rendimiento no: sin la columna, o con la celda vacía. */
+/** ¿Alguna fila de la Contabilidad de esa categoría trae un importe que no se pudo leer? */
+const sinLeer = (r, c) => !!r.catsSinLeer?.includes(c.key);
+
+/**
+ * Las categorías que no se pudieron restar: la Contabilidad la trae y el Rendimiento no (sin la columna, o con
+ * la celda vacía), o la Contabilidad trae un importe ilegible y lo que suma está incompleto.
+ */
 function categoriasSinComparar(r) {
   if (r.soloEnConta || sinConta(r)) return [];
-  return COMPONENT_COLS.filter(c => r[c.dKey] == null && Math.abs(r[c.cKey] ?? 0) > CUADRE_EPS);
+  return COMPONENT_COLS.filter(c => sinLeer(r, c) || (r[c.dKey] == null && Math.abs(r[c.cKey] ?? 0) > CUADRE_EPS));
 }
 
 /** El estado de un centro en la Planilla. `cruce` en `false`: no se comparó ninguno, así que nada es diferencia. */
@@ -762,7 +773,8 @@ const REND_CATS = [
  * mismo grupo de CONTA quedan en un solo renglón.
  *
  * - Una categoría es `null` sólo si ninguna fila del CC trajo valor; si alguna
- *   trajo, es la suma de las que trajeron.
+ *   trajo, es la suma de las que trajeron. Si una celda no se puede leer, la
+ *   categoría entera queda en `null` (y en `sinLeer`): la suma del resto sería de menos.
  * - Código y nombre: los del primer archivo que los trae (el primero no vacío).
  * - Las filas sin nombre ni código y las de "total" se saltean, como siempre.
  * - Una fila con código pero sin nombre no matchea con CONTA (que se busca por
@@ -770,7 +782,7 @@ const REND_CATS = [
  *
  * @returns {Array<{ ccCode: string, ccName: string, precio: number|null,
  *   estimulo: number|null, cargas: number|null, provMes: number|null, provCcss: number|null,
- *   fal: number|null }>}
+ *   fal: number|null, sinLeer: string[] }>}
  */
 export function consolidateRendByCC(rendRows, rm) {
   const byKey = new Map();
@@ -783,15 +795,17 @@ export function consolidateRendByCC(rendRows, rm) {
     const key = normCCName(ccName) ?? `\u0000codigo:${normCCCode(ccCode)}`;
     let g = byKey.get(key);
     if (!g) {
-      g = { ccCode: '', ccName: '', precio: null, estimulo: null, cargas: null, provMes: null, provCcss: null, fal: null };
+      g = { ccCode: '', ccName: '', precio: null, estimulo: null, cargas: null, provMes: null, provCcss: null, fal: null, sinLeer: [] };
       byKey.set(key, g);
     }
     if (!g.ccCode && ccCode) g.ccCode = ccCode;
     if (!g.ccName && ccName) g.ccName = ccName;
     for (const [cat, col] of REND_CATS) {
+      if (isUnreadableAmount(rRow[rm[col]])) g.sinLeer.push(cat);
       g[cat] = sumNullable(g[cat], toNum(rRow[rm[col]]));
     }
   }
+  for (const g of byKey.values()) for (const cat of g.sinLeer) g[cat] = null;
   return [...byKey.values()];
 }
 
@@ -814,7 +828,7 @@ function filtroFal(config) {
  * @returns {null | { rend: number|null, conta: number|null, dif: number|null,
  *   filas: number, donde: string, aviso: string|null }}
  */
-function cruzarFal({ rend, conta, filas, config }) {
+function cruzarFal({ rend, conta, filas, config, ilegibles = [] }) {
   const rendTiene = rend !== null && Math.abs(rend) >= MEDIO_CENTAVO;
   if (conta === null && !rendTiene) return null;
 
@@ -822,12 +836,16 @@ function cruzarFal({ rend, conta, filas, config }) {
   const conceptos = (config.fal?.conceptos || []).map(norm).filter(Boolean);
   const donde = `concepto ${conceptos.join(', ') || '(sin indicar)'} en la cuenta ${cuentas.join(', ') || '(sin indicar)'}`;
   let aviso = null;
-  if (conta === null) {
+  if (ilegibles.length > 0) {
+    conta = null;
+    aviso = `El FAL de la Contabilidad (${donde}) trae ${unreadableText(ilegibles)}: no se comparó. `
+      + 'Corregilo en el archivo y volvé a subirlo.';
+  } else if (conta === null) {
     aviso = `El Rendimiento trae FAL por ${fmt(rend)} y en la Contabilidad no hay filas del ${donde}: `
       + 'no se comparó. Revisá la cuenta y el concepto del FAL en el Paso 2, o si el asiento lo trae.';
   } else if (rend === null) {
     aviso = `La Contabilidad trae FAL por ${fmt(conta)} (${donde}) y el Rendimiento no tiene indicada la columna FAL, `
-      + 'o vino vacía: no se comparó. Elegila en el Paso 2 y volvé a correr.';
+      + 'vino vacía o trae un valor que no se puede leer: no se comparó. Revisala en el archivo o elegila en el Paso 2, y volvé a correr.';
   }
   return { rend, conta, dif: diffOrNull(conta, rend), filas, donde, aviso };
 }
@@ -844,7 +862,7 @@ export function runRendVsAsiento(rendRows, _tabRows, mapping) {
   // un archivo que rellena con ceros y otro que no, el override no se aplicaba y
   // el CC caía al del asiento sin ningún aviso.
   const legajoKeyOf = makeLegajoKey(mapping.legajoKeyMode);
-  const { cuentaToCat, provCcss, ccRedir, ccRedirLbl, ccPorCodigo, porPersona } = buildIndexes(config);
+  const { cuentaToCat, cuentasRepetidas, provCcss, ccRedir, ccRedirLbl, ccPorCodigo, porPersona } = buildIndexes(config);
 
   if (!rendRows?.length)  return { error: 'No hay datos del Reporte de Rendimiento.' };
   // Las filas sin centro (`sin_cc`) no alcanzan: sin ninguna con centro no hay cruce.
@@ -908,11 +926,14 @@ export function runRendVsAsiento(rendRows, _tabRows, mapping) {
   // El FAL se junta aparte y antes de mirar el centro: viene sin CC.
   const esFal = filtroFal(config);
   let falConta = null, falFilas = 0;
+  const falIlegibles   = [];   // celdas del FAL que no se pudieron leer
+  const contaIlegibles = [];   // las de las categorías que se comparan por centro
 
   for (const row of contaRows) {
     if (esFal(row)) {
       falConta = (falConta ?? 0) + (toNum(row.debe) ?? 0) - (toNum(row.haber) ?? 0);
       falFilas += row.filas ?? 1;
+      falIlegibles.push(...(row.unreadable || []));
       continue;
     }
     // Lo que el asiento trae sin centro de costo no se compara por centro. Llega
@@ -982,9 +1003,12 @@ export function runRendVsAsiento(rendRows, _tabRows, mapping) {
       contaGroups.set(nameKey, {
         ccLabel,
         precio: 0, estimulo: 0, cargas: 0, provMes: 0, provCcss: 0,
+        catsSinLeer: new Set(),
       });
     }
     const g     = contaGroups.get(nameKey);
+    // Con un importe ilegible en la fila, esto es sólo la parte que se leyó: la categoría
+    // queda marcada y no se resta.
     const valor = (toNum(row.debe) ?? 0) - (toNum(row.haber) ?? 0);
 
     // Colectar nombres de cuentas y conceptos para el panel de mapeo
@@ -1012,6 +1036,11 @@ export function runRendVsAsiento(rendRows, _tabRows, mapping) {
       } else {
         noCategorizadas++;
       }
+    }
+    const ilegible = !!row.unreadable?.length;
+    if (catKey && ilegible) {
+      g.catsSinLeer.add(catKey);
+      contaIlegibles.push(...row.unreadable);
     }
 
     const empleadoNombre = [norm(row.apellido_1), norm(row.nombre)].filter(Boolean).join(', ');
@@ -1061,9 +1090,9 @@ export function runRendVsAsiento(rendRows, _tabRows, mapping) {
         nombreLargo:       norm(row.nombre_largo),
         idEmpleado:        empleado,
         empleadoNombre,
-        debe:              toNum(row.debe)  ?? 0,
-        haber:             toNum(row.haber) ?? 0,
-        neto:              valor,
+        debe:              ilegible ? toNum(row.debe)  : toNum(row.debe)  ?? 0,
+        haber:             ilegible ? toNum(row.haber) : toNum(row.haber) ?? 0,
+        neto:              ilegible ? null : valor,
       });
     }
   }
@@ -1082,8 +1111,11 @@ export function runRendVsAsiento(rendRows, _tabRows, mapping) {
   // con la misma clave con la que se busca en CONTA. Sin esto, cada renglón se
   // compararía contra el total del CC en CONTA y saldrían diferencias falsas.
   let falRend = null;
-  for (const r of consolidateRendByCC(rendRows, rm)) {
-    falRend = sumNullable(falRend, r.fal);
+  const rendPorCC = consolidateRendByCC(rendRows, rm);
+  // Con el FAL de un centro ilegible no hay total que comparar.
+  const falRendSinLeer = rendPorCC.some(r => r.sinLeer.includes('fal'));
+  for (const r of rendPorCC) {
+    falRend = falRendSinLeer ? null : sumNullable(falRend, r.fal);
     const { ccCode, ccName } = r;
     const rPrecio   = r.precio;
     const rEstimulo = r.estimulo;
@@ -1095,6 +1127,8 @@ export function runRendVsAsiento(rendRows, _tabRows, mapping) {
     const nameKey = normCCName(ccName);
     const conta   = (nameKey && contaGroups.get(nameKey)) || null;
     if (conta) matchedCCs.add(nameKey);
+    // Una categoría con importes ilegibles no se resta: daría como diferencia lo que no se leyó.
+    const dif = (cat, rend) => (conta && !conta.catsSinLeer.has(cat) ? diffOrNull(conta[cat], rend) : null);
 
     const fila = {
       ccCode, ccName,
@@ -1105,13 +1139,14 @@ export function runRendVsAsiento(rendRows, _tabRows, mapping) {
       cProvMes:  conta ? conta.provMes  : null,
       cProvCcss: conta ? conta.provCcss : null,
       cTotal:    conta ? conta.total    : null,
-      dPrecio:   diffOrNull(conta?.precio, rPrecio),
-      dEstimulo: diffOrNull(conta?.estimulo, rEstimulo),
-      dCargas:   diffOrNull(conta?.cargas, rCargas),
-      dProvMes:  diffOrNull(conta?.provMes, rProvMes),
-      dProvCcss: diffOrNull(conta?.provCcss, rProvCcss),
+      dPrecio:   dif('precio', rPrecio),
+      dEstimulo: dif('estimulo', rEstimulo),
+      dCargas:   dif('cargas', rCargas),
+      dProvMes:  dif('provMes', rProvMes),
+      dProvCcss: dif('provCcss', rProvCcss),
       dTotal:    diffOrNull(conta?.total, rTotal),
       sinContaData: conta === null,
+      ...(conta?.catsSinLeer.size ? { catsSinLeer: [...conta.catsSinLeer] } : {}),
     };
     // Con una categoría sin comparar, el total tampoco se compara: la resta daría
     // el importe de esa columna como si fuera una diferencia.
@@ -1119,7 +1154,7 @@ export function runRendVsAsiento(rendRows, _tabRows, mapping) {
     rows.push(fila);
   }
 
-  const fal = cruzarFal({ rend: falRend, conta: falConta, filas: falFilas, config });
+  const fal = cruzarFal({ rend: falRend, conta: falConta, filas: falFilas, config, ilegibles: falIlegibles });
 
   // CCs solo en CONTA (sin contraparte en Rendimiento)
   const ccsSoloEnConta = [];
@@ -1142,11 +1177,20 @@ export function runRendVsAsiento(rendRows, _tabRows, mapping) {
   const avisos = [];
   const notas  = [];
   for (const c of COMPONENT_COLS) {
-    const n = rows.filter(r => categoriasSinComparar(r).includes(c)).length;
+    const n = rows.filter(r => categoriasSinComparar(r).includes(c) && !sinLeer(r, c)).length;
     if (n > 0) avisos.push(avisoCategoriaSinComparar({ cat: c, n, lado: 'la Contabilidad', rend: rm }));
+  }
+  if (contaIlegibles.length > 0) {
+    avisos.push(`La Contabilidad trae ${unreadableText(contaIlegibles)}: la categoría afectada queda sin comparar `
+      + 'en su centro de costo. Corregí el archivo y volvé a subirlo.');
   }
   const costoTotal = notaCostoTotal(rendRows, rm);
   if (costoTotal) notas.push(costoTotal);
+  // Una cuenta suma en una sola categoría: si está cargada en dos, se dice en cuál quedó.
+  for (const [cuenta, cats] of cuentasRepetidas) {
+    notas.push(`La cuenta ${cuenta} está cargada en más de una categoría (${cats.map(k => CAT_LABEL[k] || k).join(', ')}): `
+      + `sus importes se sumaron sólo en ${CAT_LABEL[cats.at(-1)] || cats.at(-1)}. Dejala en una sola en el Paso 2.`);
+  }
 
   // Un aviso por centro "por persona" con legajos sin repartir. Que el listado
   // no esté es una cosa y que un legajo no figure en él es otra: cada una dice
@@ -1324,7 +1368,8 @@ const falConProblema = fal => !!fal && (!!fal.aviso || hasDiff(fal.dif));
 export function summarizeRendVsAsiento(results) {
   if (results?.error) {
     return {
-      status: 'error', headline: results.error, insights: [],
+      // Falta un archivo o un dato: no se controló nada, no es una diferencia.
+      status: 'error', sinControlar: true, headline: results.error, insights: [],
       unit: null, unitsTotal: null, unitsWithDiff: null, diffTotalAmount: null, worstCase: null, contextNote: null,
     };
   }
@@ -1692,7 +1737,7 @@ function renderRendVsAsientoPlanilla(container, results) {
   // como diferencia igual que uno que está en los dos y no cierra.
   const { filas: rows, cruce } = contarCentros(results);
 
-  const suma = (key) => rows.reduce((acc, r) => acc + (r[key] ?? 0), 0);
+  const suma = (filas, key) => filas.reduce((acc, r) => acc + (r[key] ?? 0), 0);
 
   // Zoom: la celda de CONTA es clickeable si el run guardó el detalle (un run
   // viejo, guardado sin `meta.detalle`, simplemente no ofrece el desglose).
@@ -1730,7 +1775,7 @@ function renderRendVsAsientoPlanilla(container, results) {
         absentLabel: 'sin comparar',
         // La resta de los totales, no la suma de la columna: un centro que está en
         // un solo archivo suma de un lado y de ninguno del otro.
-        total: () => suma(c.cKey) - suma(c.rKey) },
+        total: (filas) => suma(filas, c.cKey) - suma(filas, c.rKey) },
     ]),
   ];
 
@@ -2232,6 +2277,7 @@ async function exportRendVsAsientoToXlsx(results) {
   const { filas, totalRow } = resumenParaExcel(results);
 
   writeGroupedContractSheet(wb, EXPORT_CONTRACTS.rend_vs_asiento, filas, {
+    tolerance: toleranceOfResults(results),   // el monto de la corrida, no $ 0,01: el rojo del Excel es el de la pantalla
     totalRow,
     dimIf: r => r.sinContaData || r.soloEnConta,
     // El sub-encabezado real lleva el período ("Rend abr26") — un dato de la

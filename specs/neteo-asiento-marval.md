@@ -39,9 +39,11 @@ Cuenta, dimensión, centro y nombres se guardan **como vinieron** (un número si
 así salen en el asiento, salvo dos casos que salen como **celda vacía**: el centro que viene sólo con
 espacios y el NOMBRE2 que viene como `Null` (la dimensión `Null` se deja como viene).
 
-**Importes.** Una celda vacía se suma como cero. Un número escrito como texto se lee si el formato es
-claro: argentino (`1.234,56`, `1234,56`) o plano (`1234.56`). Un solo punto con tres dígitos detrás
-(`1.234`) es ambiguo y cualquier otro texto (`abc`, `Null`) no es un importe: los dos frenan (§3).
+**Importes.** Una celda vacía se suma como cero. Un número escrito como texto se lee con el lector común de la app
+(`toNum`): `1.234,56`, `1234.56`, `1.234,56-` o `500.-`. Un solo punto con tres dígitos detrás (`1.234`) es ambiguo,
+y un texto (`abc`, `Null`) o un error de Excel (`#N/D`) no es un importe: frenan (§3). Un error de Excel en la cuenta
+contable corta la lectura y dice la hoja y la fila. **[cambió el 24/12/2026: antes tenía un lector propio y el `#N/D` se
+tomaba como celda vacía; ver D-143]**
 Si la hoja se reconoce como la desglosada (están al menos 4 de los 6 títulos) pero le falta una
 columna, el error dice cuál.
 

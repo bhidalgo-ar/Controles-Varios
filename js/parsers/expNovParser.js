@@ -32,8 +32,9 @@
 //     filas sin legajo y las hojas que no se leyeron salen como aviso.
 //
 /* global XLSX */
-import { toNum } from '../utils/currency.js';
+import { toNum, isUnreadableAmount } from '../utils/currency.js';
 import { leerLibro } from '../utils/leerExcel.js';
+import { sheetRows, firstRowWithData, firstColumn, isHiddenSheet } from './leerHoja.js';
 
 /** Firma del nombre de hoja: `HidalgoExpNov_1132_2`, `Hidalgo ExpNov_1251_`, … */
 export const SHEET_EXPNOV_RE = /expnov/i;
@@ -47,6 +48,14 @@ const MAX_FILAS_PREAMBULO = 15;
 // existen (`SAL BAS` en Geopagos) pero no se dan por código solos: ver
 // `resolverColumnas`.
 const CODIGO_NUMERICO = /^\d{1,10}$/;
+
+// Una celda con error de Excel (#N/D de un BUSCARV, #¡REF!): también cuando la pegaron como texto. No es un legajo,
+// ni un código, ni una novedad vacía.
+const ERROR_EXCEL = /^#[¡¿]?[A-ZÁÉÍÓÚ/0_]+[!?]?$/i;
+
+// Lo que puede traer una cantidad o un importe: dígitos, separadores y signo. Es más estricto que `toNum`, que acepta
+// "50%" o "USD 500": acá esa celda va a un archivo que se liquida, y leerla como 50 o como pesos sería adivinar.
+const NO_ES_DE_NUMERO = /[^\d.,()+\-\s\u2010-\u2015\u2212]/;
 
 /**
  * Lee un archivo de la familia ExpNov.
@@ -94,12 +103,13 @@ export function parseExpNov(arrayBuffer) {
   const legajosVistos = new Set();
   const filasSinLegajo = [];
   const filasDeTotal   = [];
+  const filasSoloError = [];
   const noParseables   = [];
   const celdasSinCodigo = [];
 
   for (let f = filaDatos; f < rows.length; f++) {
     const fila   = rows[f] || [];
-    const legajo = textoCrudo(fila[ancla.colLegajo]);
+    const legajo = textoSinError(fila[ancla.colLegajo]);
 
     // Sin legajo no es una fila de empleado: separadores, las notas que el
     // analista escribe abajo de la tabla, o un empleado al que le falta el número.
@@ -107,7 +117,13 @@ export function parseExpNov(arrayBuffer) {
     // va aparte: no es una novedad que se haya perdido.
     if (esFilaDeTotal(fila, ancla)) { filasDeTotal.push(f + 1); continue; }
     if (legajo === '') {
-      if (fila.some((c, i) => i >= ancla.colLegajo && textoCrudo(c) !== '')) filasSinLegajo.push(f + 1);
+      // Fórmulas arrastradas más allá de la última fila: sin legajo y con puros errores, no hay nadie a quien le falte
+      // algo. Si el error está en la celda del legajo sí puede haberlo, y cuenta como fila sin legajo.
+      if (fila.some((c, i) => i >= ancla.colLegajo && (i === ancla.colLegajo ? textoCrudo(c) : textoSinError(c)) !== '')) {
+        filasSinLegajo.push(f + 1);
+      } else if (fila.some(c => textoCrudo(c) !== '')) {
+        filasSoloError.push(f + 1);
+      }
       continue;
     }
 
@@ -115,7 +131,7 @@ export function parseExpNov(arrayBuffer) {
     empleados.push({
       fila: f + 1,
       legajo,
-      apellidoNombre: ancla.colApellido === null ? null : textoCrudo(fila[ancla.colApellido]),
+      apellidoNombre: ancla.colApellido === null ? null : textoSinError(fila[ancla.colApellido]),
     });
 
     for (const col of columnas) {
@@ -129,7 +145,7 @@ export function parseExpNov(arrayBuffer) {
       if (v.parcial) {
         noParseables.push({
           fila: f + 1, letraCol: col.letra, codigo: col.codigo, texto: v.texto,
-          motivo: 'vino con la forma cantidad$importe pero una de las dos mitades no se pudo leer',
+          motivo: MOTIVO_PARCIAL,
         });
       }
       parsedRows.push({
@@ -141,6 +157,8 @@ export function parseExpNov(arrayBuffer) {
         fila:            f + 1,
         col:             col.col,
         letraCol:        col.letra,
+        // Una de las dos mitades no se pudo leer: quien arma el importador la deja afuera entera.
+        ...(v.parcial ? { parcial: true } : {}),
       });
     }
 
@@ -164,6 +182,7 @@ export function parseExpNov(arrayBuffer) {
         // columna todavía no tiene código, así que no es un valor no parseable
         // de un concepto — se informa recién si el analista le asigna uno.
         noParseable:     v.error || null,
+        ...(v.parcial ? { parcial: true } : {}),
         fila:            f + 1,
         col:             col.col,
         letraCol:        col.letra,
@@ -194,6 +213,13 @@ export function parseExpNov(arrayBuffer) {
       + `${filasSinLegajo.length > 5 ? ', …' : ''}). Fijate si es una nota o un empleado al que le falta el legajo.`
     );
   }
+  if (filasSoloError.length > 0) {
+    avisos.push(
+      `${filasSoloError.length} ${filasSoloError.length === 1 ? 'fila no trae' : 'filas no traen'} legajo y lo único que `
+      + `${filasSoloError.length === 1 ? 'tiene' : 'tienen'} son errores de Excel (fila ${filasSoloError.slice(0, 5).join(', ')}`
+      + `${filasSoloError.length > 5 ? ', …' : ''}): suelen ser fórmulas arrastradas de más y no se leyeron.`
+    );
+  }
   if (filasDeTotal.length > 0) {
     avisos.push(filasDeTotal.length === 1
       ? `La fila ${filasDeTotal[0]} es un total al pie: no se leyó como novedad.`
@@ -212,7 +238,7 @@ export function parseExpNov(arrayBuffer) {
   const metaArchivo = leerMetadataArchivo(rows, Math.min(ancla.fila, filaCodigos));
   if (metaArchivo.fechaArchivo) {
     avisos.push(
-      `La fila 1 trae la fecha ${metaArchivo.fechaArchivo}: es la del archivo o la de la plantilla original, `
+      `Arriba de la tabla figura la fecha ${metaArchivo.fechaArchivo}: es la del archivo o la de la plantilla original, `
       + 'no el período. El período lo declarás vos al cargar el archivo.'
     );
   }
@@ -243,7 +269,7 @@ export function parseExpNov(arrayBuffer) {
       bloqueIdentificacion: {
         hastaCol: primerConcepto - 1,
         letraHasta: letraCol(primerConcepto - 1),
-        columnas: rangoDeColumnas(rows[ancla.fila], 0, primerConcepto - 1),
+        columnas: rangoDeColumnas(rows[ancla.fila], hoja.primeraCol, primerConcepto - 1),
       },
       filaEncabezado:  ancla.fila + 1,
       filaCodigos:     filaCodigos + 1,
@@ -254,6 +280,8 @@ export function parseExpNov(arrayBuffer) {
     },
   };
 }
+
+export const MOTIVO_PARCIAL = 'vino con la forma cantidad$importe pero una de las dos mitades no se pudo leer';
 
 // "Total", "Totales", "Subtotal", "TOTAL GENERAL": la celda entera, no un texto que la contenga.
 const ES_TOTAL = /^(sub[\s-]?)?total(es)?(\s+general(es)?)?\s*:?$/i;
@@ -293,26 +321,39 @@ export function parseValorCelda(v) {
   }
   const s = String(v).replace(/\u00a0/g, ' ').trim();
   if (s === '') return { vacia: true };
+  if (ERROR_EXCEL.test(s)) return { error: `la celda tiene un error de Excel (${s}): la fórmula no dio un resultado`, texto: s };
+  if (!isUnreadableAmount(s) && toNum(s) === null) return { vacia: true };   // sólo un guion: no hay novedad
 
   if (s.includes('$')) {
     const corte    = s.indexOf('$');
     const izq      = s.slice(0, corte).trim();
     const der      = s.slice(corte + 1).trim();
-    const cantidad = izq === '' ? null : toNum(izq);
-    const importe  = der === '' ? null : toNum(der);
+    // El signo puede venir antes de la moneda ("-$500", "($500)"): es del importe, no una cantidad.
+    const conSigno = SOLO_SIGNO.test(izq) && numeroDe(der.replace(/\)$/, '')) !== null;
+    if (conSigno) return { cantidad: null, importe: toNum(s), unidadDeclarada: 'cantidad_e_importe', texto: s, parcial: false };
+    const cantidad = numeroDe(izq);
+    const importe  = numeroDe(der);
     if (cantidad === null && importe === null) {
       return { error: `no pude leer ni la cantidad ni el importe de "${s}"`, texto: s };
     }
     return {
       cantidad, importe, unidadDeclarada: 'cantidad_e_importe', texto: s,
-      parcial: (izq !== '' && cantidad === null) || (der !== '' && importe === null),
+      parcial: (cantidad === null && noSeLee(izq)) || (importe === null && noSeLee(der)),
     };
   }
 
-  const n = toNum(s);
+  const n = numeroDe(s);
   if (n === null) return { error: `no es un número: "${s}"`, texto: s };
   return { cantidad: n, importe: null, unidadDeclarada: 'cantidad', texto: s };
 }
+
+const SOLO_SIGNO = /^[(+\-\u2010-\u2015\u2212]$/;
+
+/** El número escrito en una celda, o `null` si además trae letras, barras o cualquier otra anotación. */
+const numeroDe = (s) => (NO_ES_DE_NUMERO.test(s) ? null : toNum(s));
+
+/** ¿Hay algo escrito que no es un número? Un guion solo es "nada", no algo ilegible. */
+const noSeLee = (s) => NO_ES_DE_NUMERO.test(s) || isUnreadableAmount(s);
 
 /**
  * Vista previa del archivo, para la pantalla de confirmación de la carga
@@ -331,7 +372,7 @@ export function parseValorCelda(v) {
 export function detectHeaders(arrayBuffer) {
   const workbook = leerLibro(arrayBuffer, { type: 'array', cellDates: true });
   try {
-    const { nombre, rows, maxCol, ancla } = elegirHoja(workbook, []);
+    const { nombre, rows, maxCol, ancla, primeraCol } = elegirHoja(workbook, []);
     const { filaCodigos, filaCriollo } = resolverFilasDeEncabezado(rows, ancla, maxCol, nombre);
     const { columnas, columnasSinCodigo, primerConcepto } =
       resolverColumnas(rows, filaCodigos, filaCriollo, ancla, maxCol, []);
@@ -341,14 +382,14 @@ export function detectHeaders(arrayBuffer) {
     for (const c of columnasSinCodigo) porColumna.set(c.col, c.rotulo ? `${c.rotulo} (sin código)` : '(sin código)');
 
     const headers = [];
-    for (let c = 0; c <= maxCol; c++) {
+    for (let c = primeraCol; c <= maxCol; c++) {
       headers.push(c < primerConcepto
         ? textoCrudo((rows[ancla.fila] || [])[c])
         : (porColumna.get(c) || ''));
     }
 
     const filaDatos = Math.max(ancla.fila, filaCodigos) + 1;
-    return { headers, preview: rows.slice(filaDatos, filaDatos + 3) };
+    return { headers, preview: rows.slice(filaDatos, filaDatos + 3).map(f => f.slice(primeraCol)) };
   } catch {
     const sheet   = workbook.Sheets[workbook.SheetNames[0]];
     const rawRows = sheet ? XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null }) : [];
@@ -374,7 +415,8 @@ function elegirHoja(workbook, avisos) {
   for (const nombre of orden) {
     const sheet = workbook.Sheets[nombre];
     if (!sheet || !sheet['!ref']) continue;
-    const rows   = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null, blankrows: true });
+    // La celda con error vuelve con su texto: vacía acá quiere decir "no tiene esa novedad".
+    const rows   = sheetRows(sheet, { errorTexts: true });
     const maxCol = XLSX.utils.decode_range(sheet['!ref']).e.c;
     const ancla  = buscarAncla(rows, maxCol);
     if (!ancla) continue;
@@ -389,10 +431,10 @@ function elegirHoja(workbook, avisos) {
     if (noLeidas.length > 0) {
       avisos.push(
         `El archivo trae ${workbook.SheetNames.length} hojas y se leyó sólo "${nombre}". No se leyeron: `
-        + noLeidas.map(n => `"${n}"${esOculta(workbook, n) ? ' (oculta)' : ''}`).join(', ') + '.'
+        + noLeidas.map(n => `"${n}"${isHiddenSheet(workbook, n) ? ' (oculta)' : ''}`).join(', ') + '.'
       );
     }
-    return { nombre, rows, maxCol, ancla };
+    return { nombre, rows, maxCol, ancla, primeraCol: firstColumn(sheet) };
   }
 
   throw new Error(
@@ -402,14 +444,10 @@ function elegirHoja(workbook, avisos) {
   );
 }
 
-function esOculta(workbook, nombre) {
-  const ficha = workbook.Workbook?.Sheets?.find(s => s.name === nombre);
-  return !!ficha && ficha.Hidden > 0;
-}
-
 /** La fila que contiene `Legajo` y `Apellido y Nombres`, y en qué columnas están. */
 function buscarAncla(rows, maxCol) {
-  for (let f = 0; f < Math.min(rows.length, MAX_FILAS_PREAMBULO); f++) {
+  const desdeFila = firstRowWithData(rows);
+  for (let f = desdeFila; f < Math.min(rows.length, desdeFila + MAX_FILAS_PREAMBULO); f++) {
     const fila = rows[f];
     if (!fila) continue;
     let colLegajo = null, colApellido = null;
@@ -482,6 +520,8 @@ function resolverColumnas(rows, filaCodigos, filaCriollo, ancla, maxCol, avisos)
   }
   if (primerConcepto === null) return { columnas: [], columnasSinCodigo: [], primerConcepto: desde };
 
+  const vacioOError = (c) => textoSinError(codigos[c]) === '';
+
   // El primer concepto puede no ser el primero con código numérico: a su
   // izquierda puede haber un código no numérico (`SAL BAS` en Geopagos) o una
   // columna sin código (`Licencia por ART` en SIASA). Cuando el archivo trae fila
@@ -489,6 +529,13 @@ function resolverColumnas(rows, filaCodigos, filaCriollo, ancla, maxCol, avisos)
   // no dice nada: se estira hacia la izquierda mientras haya rótulo.
   if (filaCriollo !== null && filaCriollo !== ancla.fila) {
     while (primerConcepto > desde && textoCrudo(criollo[primerConcepto - 1]) !== '') primerConcepto--;
+  } else if (filaCriollo !== null) {
+    // Con los códigos abajo de los nombres, los rótulos de identificación también están en la fila de criollo y no
+    // separan nada. Lo que separa es la fila de códigos: abajo de "Sector" no hay nada, abajo de "Sueldo" dice
+    // `SAL BAS`. Sin esto esa columna desaparecía entera, con sus importes, sin un solo aviso (D-073).
+    for (let c = desde; c < primerConcepto; c++) {
+      if (!vacioOError(c)) { primerConcepto = c; break; }
+    }
   }
 
   const columnas = [];
@@ -496,7 +543,7 @@ function resolverColumnas(rows, filaCodigos, filaCriollo, ancla, maxCol, avisos)
   const vistos = new Map();
 
   for (let c = primerConcepto; c <= maxCol; c++) {
-    const bruto  = textoCrudo(codigos[c]);
+    const bruto  = textoSinError(codigos[c]);
     const rotulo = textoCrudo(criollo[c]);
     const base   = { col: c, letra: letraCol(c), rotulo, celdasCargadas: 0 };
 
@@ -524,7 +571,7 @@ function resolverColumnas(rows, filaCodigos, filaCriollo, ancla, maxCol, avisos)
     if (duplicado) {
       avisos.push(
         `El código ${codigo} aparece en dos columnas: ${vistos.get(codigo)} y ${base.letra}. `
-        + 'Las dos se leen y viajan por separado — revisá cuál corresponde antes de importar.'
+        + 'Si un empleado tiene las dos cargadas, se suman en una sola novedad: revisá que corresponda antes de importar.'
       );
     } else {
       vistos.set(codigo, base.letra);
@@ -584,6 +631,12 @@ function textoCrudo(v) {
   if (v === null || v === undefined) return '';
   if (v instanceof Date) return isNaN(v) ? '' : v.toISOString().slice(0, 10);
   return String(v).replace(/\u00a0/g, ' ').trim();
+}
+
+/** Igual que `textoCrudo`, pero la celda con error de Excel cuenta como vacía: `#N/D` no es un legajo ni un código. */
+function textoSinError(v) {
+  const t = textoCrudo(v);
+  return ERROR_EXCEL.test(t) ? '' : t;
 }
 
 function esCodigoNumerico(v) {

@@ -28,6 +28,9 @@
 //   · Lo que no se pudo leer (una columna sin concepto con datos, un legajo
 //     ilegible, un texto que el formato no contempla, el mes que no coincide)
 //     sale como aviso y el control no sale verde: nunca se completa con nada.
+//     Lo mismo una hoja con una tabla que el formato no contempla (las que se
+//     ignoran a propósito se declaran en `hojas_ignoradas`) y una fila con
+//     novedad y sin legajo que no es un total (trae el nombre o el código).
 //   · Los criterios (versiones, filas debajo del total, vacaciones, fechas de
 //     ausencia, lo que no es ausencia) son parámetros por cliente
 //     (`PARAMETROS_PLANILLAS`); el valor de cada cliente que trae el archivo de
@@ -608,10 +611,13 @@ function equivalencia(wb, eq) {
 
 const nuevaLectura = () => ({
   filas: [], fechas: [], cubiertos: new Set(), cubiertosAus: new Set(), debajo: [], debajoNo: [], cuentas: [],
-  st: { filas: 0, totales: 0, encabezadosRepetidos: 0 }, sinLegajo: [], ilegibles: [], leidas: new Set(),
+  st: { filas: 0, totales: 0, encabezadosRepetidos: 0 }, sinLegajo: [], sinLegajoNovedad: [], ilegibles: [], leidas: new Set(),
   raros: new Map(), sinEquiv: new Map(), sinConcepto: [], debajoTabla: [], unaPersona: null, tc: null, informativasNota: [],
 });
 const sumarRaro = (raros, k, fila) => { if (!raros.has(k)) raros.set(k, []); raros.get(k).push(fila); };
+
+/** Lo que dice la columna del nombre en una fila que no es de una persona. */
+const NO_ES_PERSONA_RE = /\b(sub ?)?total(es)?\b|\bsuma\b|\bcontrol\b|\bdiferencia\b|\bpromedio\b|\bcantidad\b/;
 
 /**
  * Hoja ANCHA: una fila por empleado y una columna por concepto. El código de
@@ -687,6 +693,13 @@ function leerAncho(g, hd, hoja, eq, leerDebajo) {
   const primera = Number(hd.fila_datos ?? fe + 1);
   const conNumeroEn = (fila) => cols.some(c => numeroO0(cel(g, fila, c)) !== 0);
   const conMarcaEn = (fila) => cols.some(c => textos.get(textoMayus(cel(g, fila, c))) === 'marca');
+  // Columna del nombre (declarada en el formato): una fila sin legajo y con un nombre es una novedad de alguien, no un total.
+  const colsNombre = Object.entries(hd.columnas_informativas || {}).filter(([, m]) => /^nombre/i.test(typeof m === 'string' ? m : m?.que_es ?? '')).map(([lt]) => col(lt));
+  const nombraPersona = (fila) => colsNombre.some(c => {
+    const t = normTxt(cel(g, fila, c));
+    return /[a-z]{2}/.test(t) && !NO_ES_PERSONA_RE.test(t) && t !== normTxt(cel(g, fe, c));
+  });
+  const sinLegajoConNovedad = (fila) => vacia(cel(g, fila, cl)) && nombraPersona(fila) && (conNumeroEn(fila) || conMarcaEn(fila));
   const esTotalEn = (fila) => noDatos.some(([c, p]) => p.test(textoMayus(cel(g, fila, c)) === '' ? '' : texto(cel(g, fila, c)).trim()));
   // Dónde termina la tabla: la última fila de total (con rótulo, o con números y
   // sin legajo) que tiene empleados arriba. Una fila con legajo más abajo es una
@@ -694,7 +707,7 @@ function leerAncho(g, hd, hoja, eq, leerDebajo) {
   const totales = [], conLegajo = [];
   for (let fila = primera; fila <= g.length; fila++) {
     const crudo = cel(g, fila, cl);
-    if (esTotalEn(fila) || (vacia(crudo) && conNumeroEn(fila))) totales.push(fila);
+    if (esTotalEn(fila) || (vacia(crudo) && conNumeroEn(fila) && !sinLegajoConNovedad(fila))) totales.push(fila);
     else if (claveLegajo(crudo) !== null) conLegajo.push(fila);
   }
   const ultimoTotal = totales.length ? Math.max(...totales) : null;
@@ -712,6 +725,7 @@ function leerAncho(g, hd, hoja, eq, leerDebajo) {
       if (esTotal) d.st.totales++;
       else if (!vacia(crudo) && tituloLegajo && normTxt(crudo) === tituloLegajo) d.st.encabezadosRepetidos++;
       else if (!vacia(crudo) && (conNumero || conMarcaEn(fila))) d.ilegibles.push([fila, texto(crudo).trim()]);   // hay novedades y el legajo no se entiende
+      else if (sinLegajoConNovedad(fila)) d.sinLegajoNovedad.push(fila);   // el cliente se olvidó el legajo
       else if (conNumero) d.sinLegajo.push(fila);                   // total sin rótulo o nota al pie
       continue;
     }
@@ -822,7 +836,9 @@ function leerLargo(g, hd, hoja, eq) {
     if (leg === null) {
       // fila sin legajo: si no tiene código ni valor es una fila en blanco de la plantilla (fórmulas vacías)
       if ((cc && !vacia(vCod) && !vacia(vVal)) || (!cc && numeroO0(vVal) !== 0)) {
-        if (vacia(crudo)) d.sinLegajo.push(fila); else d.ilegibles.push([fila, texto(crudo).trim()]);
+        // Con un código de concepto y un valor es una novedad: un total no lleva código.
+        if (vacia(crudo)) (cc && codigo(vCod) !== null && numero(vVal) !== 0 ? d.sinLegajoNovedad : d.sinLegajo).push(fila);
+        else d.ilegibles.push([fila, texto(crudo).trim()]);
       }
       continue;
     }
@@ -926,6 +942,28 @@ function aplicarVersiones(plan, period) {
   }
 }
 
+/** El patrón de una hoja como lo leería el analista: '^descuento be[bv]idas$' → 'descuento bebidas'. */
+const hojaEnCriollo = (patron) => String(patron).replace(/^\^|\$$/g, '').replace(/\[(.)[^\]]*\]/g, '$1');
+
+/**
+ * Las hojas del libro con contenido que el formato no lee ni declara como
+ * ignoradas. `conTabla`: tienen alguna fila con dos o más celdas y un número
+ * (legajo y valor, por ejemplo): pueden ser novedades. `sinTabla`: sólo texto o
+ * celdas sueltas; ahí se buscan los pedidos escritos en texto libre.
+ */
+function hojasSinLeer(wb, formato) {
+  const conocidas = [...formato.hojas.map(hd => hd.hoja), ...formato.hojas.map(hd => hd.equivalencia_legajo?.hoja).filter(Boolean), ...(formato.hojas_ignoradas || []).map(x => x.hoja)];
+  const conTabla = [], sinTabla = [];
+  wb.SheetNames.forEach((hoja, i) => {
+    if (conocidas.some(patron => new RegExp(patron).test(normTxt(hoja)))) return;
+    const llenas = grilla(wb.Sheets[hoja], base1904De(wb)).map(fila => fila.filter(v => !vacia(v))).filter(fila => fila.length);
+    if (!llenas.length) return;
+    if (llenas.some(fila => fila.length > 1 && fila.some(v => numero(v) !== null))) conTabla.push({ hoja, filas: llenas.length, oculta: !!wb.Workbook?.Sheets?.[i]?.Hidden });
+    else sinTabla.push(hoja);
+  });
+  return { conTabla, sinTabla };
+}
+
 const mismosBytes = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 
 /**
@@ -977,12 +1015,17 @@ export function leerPlanillas(archivos, clientCode, period = null, { criterios: 
       aviso('', `No se reconoce esta planilla: ${nombre} (hojas: ${titulos}). No coincide con ningún formato de ${res.cliente} (${porQueNo.join('; ')}). No se leyó: no se adivina el formato.`);
       continue;
     }
-    const leidas = [], avisosHoja = [], eqs = new Map(), meses = [];
+    const leidas = [], avisosHoja = [], eqs = new Map(), meses = [], noEstan = [];
     try {
       if (elegido.mes) meses.push(mesPlanilla(elegido.mes, nombre, null, null));
       for (const hd of elegido.hojas) {
         const hs = hojasDe(wb, hd.hoja);
-        if (hs.length !== 1) continue;                 // sólo puede faltar una hoja opcional
+        if (hs.length !== 1) {                         // sólo puede faltar (o estar repetida) una hoja opcional
+          const nombreHoja = hojaEnCriollo(hd.hoja);
+          if (hs.length) avisosHoja.push(`${nombre}: ${hs.map(x => `"${x}"`).join(' y ')} pueden ser la hoja de ${nombreHoja}. No se leyó ninguna: dejá una sola y volvé a subir la planilla.`);
+          else noEstan.push(nombreHoja);
+          continue;
+        }
         const hoja = hs[0];
         try {
           const g = grilla(wb.Sheets[hoja], base1904De(wb));
@@ -1012,7 +1055,15 @@ export function leerPlanillas(archivos, clientCode, period = null, { criterios: 
       else aviso('', `${nombre}: el formato "${elegido.nombre}" está incompleto o mal escrito (${corto(e?.message, 120)}). No se leyó.`);
       continue;
     }
-    avisosHoja.forEach((txt, n) => aviso(`-hoja-${n}`, txt));
+    for (const x of new Set(avisosHoja)) aviso(`-hoja-${x}`, x);
+    // Hojas que ningún patrón del formato tomó: si traen una tabla puede ser una hoja de novedades con otro nombre.
+    const { conTabla, sinTabla } = hojasSinLeer(wb, elegido);
+    if (conTabla.length) {
+      const una = conTabla.length === 1, faltan = [...new Set(noEstan)];
+      aviso('-hojas-sin-leer', `${nombre}: ${una ? 'la hoja' : 'las hojas'} ${conTabla.map(x => `"${x.hoja}" (${plural(x.filas, 'fila', 'filas')} con datos${x.oculta ? ', está oculta' : ''})`).join(', ')} `
+        + `no se ${una ? 'leyó' : 'leyeron'}: el formato de la planilla no ${una ? 'la contempla' : 'las contempla'}. ${una ? 'Si trae' : 'Si traen'} novedades, no se compararon`
+        + `${faltan.length ? `. En esta planilla no está la hoja ${faltan.map(x => `"${x}"`).join(' ni ')}: si es ${una ? 'ésta' : 'una de éstas'} con otro nombre, ponele ese y volvé a subirla` : ''}.`);
+    }
     for (const { choques, donde } of eqs.values()) {
       if (choques.size) aviso('-equivalencia', `${nombre}, ${donde}: ${plural(choques.size, 'número de empleado tiene', 'números de empleado tienen')} dos legajos de Meta4 distintos anotados (${[...choques].sort(porLegajo).join(', ')}); se tomó el último.`);
     }
@@ -1087,6 +1138,11 @@ export function leerPlanillas(archivos, clientCode, period = null, { criterios: 
         aviso(`-${d.hoja}-sin-legajo`, `${nombre}, hoja "${d.hoja}": ${plural(d.sinEquiv.size, 'número de empleado del cliente', 'números de empleado del cliente')} con novedades y sin legajo de Meta4 en la tabla de equivalencia `
           + `(${[...d.sinEquiv].sort((a, b) => a[1] - b[1]).map(([k, v]) => `${k} en la fila ${v}`).join(', ')}). [FALTA: el legajo de Meta4 de esos empleados]`);
       }
+      if (d.sinLegajoNovedad.length) {
+        const n = d.sinLegajoNovedad.length;
+        aviso(`-${d.hoja}-novedad-sin-legajo`, `${nombre}, hoja "${d.hoja}": ${plural(n, 'fila trae una novedad y tiene', 'filas traen una novedad y tienen')} el legajo vacío (${n === 1 ? 'fila' : 'filas'} ${lista(d.sinLegajoNovedad, 15)}). `
+          + `${n === 1 ? 'Esa novedad no se comparó' : 'Esas novedades no se compararon'}: completá el legajo en la planilla y volvé a subirla.`);
+      }
       for (const { letra: lt, titulo, n } of d.sinConcepto) {
         plan.sinConcepto.push({ archivo: nombre, hoja: d.hoja, letra: lt, titulo, n });
         if (n && titulo === null) aviso(`-${d.hoja}-${lt}-sin-concepto`, `${nombre}, hoja "${d.hoja}": la columna ${lt} no tiene título ni concepto de Meta4 y tiene ${plural(n, 'celda', 'celdas')} con número en filas de datos: no se comparó.`);
@@ -1106,7 +1162,8 @@ export function leerPlanillas(archivos, clientCode, period = null, { criterios: 
     plan.archivos.push({ nombre, formato: elegido.nombre, version: ver ? Number(ver[1]) : 0,
       modif: carpetas.some(c => /^modif/.test(normTxt(c))), versiones: res.valor('versiones', elegido) });
     if (!plan.formatosUsados.includes(elegido)) plan.formatosUsados.push(elegido);
-    plan.notas.push(`${nombre} (${elegido.nombre}): ${partes.join('; ')}${dondeEq ? `; ${dondeEq}` : ''}${notaMes}.`);
+    const sinNovedades = sinTabla.length ? `; ${sinTabla.length === 1 ? 'la hoja' : 'las hojas'} ${sinTabla.map(x => `"${x}"`).join(', ')} no ${sinTabla.length === 1 ? 'se lee' : 'se leen'} como novedades` : '';
+    plan.notas.push(`${nombre} (${elegido.nombre}): ${partes.join('; ')}${sinNovedades}${dondeEq ? `; ${dondeEq}` : ''}${notaMes}.`);
   }
   aplicarVersiones(plan, period);
   return plan;

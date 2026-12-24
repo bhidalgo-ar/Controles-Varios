@@ -310,11 +310,12 @@ export function calcularNovedades(p, period, notasBase = []) {
  */
 export function calcularForzados(p, period, notasBase = []) {
   const ini = `${period}-01`, fin = ultimoDia(period);
-  // Fase de alta vigente de cada legajo: la de alta más nueva que no terminó antes del mes.
+  // Fase de alta vigente de cada legajo: la de alta más nueva que no terminó antes del mes
+  // ni empieza después (un reingreso posterior ya puede estar en el paquete).
   const fase = new Map();
   for (const [leg, fs] of p.fases) {
     for (const f of fs) {
-      if (!f.alta || (f.baja && f.baja < ini)) continue;
+      if (!f.alta || f.alta > fin || (f.baja && f.baja < ini)) continue;
       if (!fase.has(leg) || f.alta > fase.get(leg)) fase.set(leg, f.alta);
     }
   }
@@ -424,7 +425,11 @@ export function calcularForzados(p, period, notasBase = []) {
  * línea del neto (haber − debe del concepto del neto) contra el neto liquidado,
  * por legajo y fecha de pago, al centavo. El neto es el 9000 o el concepto del
  * parámetro neto_por_concepto de la empresa del legajo. Una paga con neto
- * liquidado que no está en la desglosada es un aviso.
+ * liquidado que no está en la desglosada es un aviso. Un legajo contabilizado sin
+ * ninguna paga en el paquete sale para revisar; sólo se deja afuera cuando se
+ * comprueba que es de otra empresa. Una línea sin legajo (vacío o cero: un
+ * total, una provisión) no es un empleado: se cuenta aparte, y no entra en el
+ * balance de la paga ni como contabilizado sin cobrar.
  */
 export function calcularDesglosada(p, period, notasBase = []) {
   const parametrosCliente = [];
@@ -432,28 +437,48 @@ export function calcularDesglosada(p, period, notasBase = []) {
   const enElAcumulado = new Set();
   for (const t of p.todasLasEntradas()) enElAcumulado.add(t.leg);
 
+  // Las empresas para las que se pidió la extracción, si vino cortada. Sin corte, toda la base es de esta corrida.
+  const extraidas = String(p.empresaExtraccion || '').split(',').map(x => x.trim()).filter(Boolean);
+  const esDeOtraEmpresa = (leg, dia) => {
+    if (conCorte) return !p.empresasSel.includes(p.empresaEl(leg, dia));
+    if (enElAcumulado.has(leg) || !extraidas.length) return false;
+    const emp = p.empresaEnBase(leg, dia) ?? p.empresaEl(leg, dia);
+    return !!emp && !extraidas.includes(emp);
+  };
+
   let delMes = 0, otraEmpresa = 0, ilegibles = 0;
   const lineas = [];
+  const sinLegajo = [];                // { pago, debe, haber } de las líneas que no son de un empleado
   for (const r of p.tablas.contab_desg || []) {
     const pago = fechaPaquete(r.FEC_PAGO);
     if (!pago || pago.slice(0, 7) !== period) continue;
     delMes++;
     const leg = p.keyFn(r.ID_EMPLEADO);
+    const esSinLegajo = /^0*(\.0+)?$/.test(String(r.ID_EMPLEADO ?? '').trim()) && !enElAcumulado.has(leg);
     // Base con varias empresas: sólo las líneas de los legajos de esta corrida.
-    if (conCorte ? !p.empresasSel.includes(p.empresaEl(leg, pago)) : !enElAcumulado.has(leg)) { otraEmpresa++; continue; }
+    if (!esSinLegajo && esDeOtraEmpresa(leg, pago)) { otraEmpresa++; continue; }
     // Una línea de debe trae el haber vacío o en cero (y al revés): vacío es
     // cero. Lo que no se puede leer no es cero: se cuenta y se dice.
     const lee = (v) => (String(v ?? '').trim() === '' ? 0 : numPaquete(v));
     const debe = lee(r.DEBE), haber = lee(r.HABER);
+    if (esSinLegajo) { sinLegajo.push({ pago, debe, haber }); continue; }
     if (debe === null || haber === null) { ilegibles++; continue; }
     lineas.push({ leg, pago, concepto: idNum(r.ID_CONCEPTO), debe, haber });
   }
   const notas = [...notasBase];
+  const notaSinLegajo = () => {
+    if (!sinLegajo.length) return;
+    const uno = sinLegajo.length === 1, rotas = sinLegajo.some(x => x.debe === null || x.haber === null);
+    notas.push(`${plural(sinLegajo.length, 'línea', 'líneas')} de la desglosada sin legajo (vacío o cero)${rotas ? '' : `: debe ${fmtNum(centavos(sinLegajo.reduce((t, x) => t + x.debe, 0)))}, haber ${fmtNum(centavos(sinLegajo.reduce((t, x) => t + x.haber, 0)))}`}. `
+      + `No ${uno ? 'es' : 'son'} de un empleado: no ${uno ? 'cuenta' : 'cuentan'} como contabilizado sin paga ni ${uno ? 'entra' : 'entran'} en el balance debe = haber.`);
+  };
   if (!lineas.length && !ilegibles) {
+    notaSinLegajo();
     return {
       controlId: 'm4p_desglosada', period, filas: [], notas, parametrosCliente,
       sinDato: 'la contabilidad desglosada no tiene líneas con pago en el mes: el cliente no tiene contabilidad de nómina en Meta4, o todavía no se generó.'
-        + (otraEmpresa ? ` (${plural(otraEmpresa, 'línea es', 'líneas son')} de legajos de otra empresa de la base.)` : ''),
+        + (otraEmpresa ? ` (${plural(otraEmpresa, 'línea es', 'líneas son')} de legajos de otra empresa de la base.)` : '')
+        + (sinLegajo.length ? ` (${plural(sinLegajo.length, 'línea no tiene', 'líneas no tienen')} legajo.)` : ''),
       conteos: { evaluados: 0, alertas: 0 },
     };
   }
@@ -472,8 +497,12 @@ export function calcularDesglosada(p, period, notasBase = []) {
     const { debe, haber } = porPago.get(fp);
     if (Math.abs(exacto(debe - haber)) > TOL_BALANCE) {
       sinBalancear++;
+      // Las líneas sin legajo no entran en la cuenta, pero si son justo la contrapartida el analista lo tiene que saber.
+      const aparte = sinLegajo.filter(x => x.pago === fp);
+      const conAparte = aparte.length && aparte.every(x => x.debe !== null && x.haber !== null)
+        && Math.abs(exacto(debe - haber + aparte.reduce((t, x) => t + x.debe - x.haber, 0))) <= TOL_BALANCE;
       filas.push({ legajo: '', quien: `Paga del ${fp}`, pago: fp, netoDesglosada: null, netoLiquidado: null, diferencia: centavos(debe - haber),
-        alerta: true, sugerencia: null, obs: `La desglosada de la paga no balancea: debe ${fmtNum(centavos(debe))}, haber ${fmtNum(centavos(haber))}.` });
+        alerta: true, sugerencia: null, obs: `La desglosada de la paga no balancea: debe ${fmtNum(centavos(debe))}, haber ${fmtNum(centavos(haber))}.${conAparte ? ` Con ${aparte.length === 1 ? 'la línea' : `las ${aparte.length} líneas`} sin legajo de esa paga sí balancea.` : ''}` });
     }
   }
 
@@ -511,6 +540,19 @@ export function calcularDesglosada(p, period, notasBase = []) {
   const fueraDeLegajo = [];
   if (sinBalancear) fueraDeLegajo.push(`${plural(sinBalancear, 'paga', 'pagas')} de la desglosada que no ${sinBalancear === 1 ? 'balancea' : 'balancean'} (debe distinto de haber)`);
   const evaluados = new Set();
+  // Contabilizado y sin una sola paga en lo que trae el paquete: no hay neto contra qué cruzarlo, y ése es el hallazgo.
+  const sinPaga = new Set();
+  for (const l of lineas) {
+    if (enElAcumulado.has(l.leg)) continue;
+    const k = `${l.leg}|${l.pago}`;
+    if (sinPaga.has(k)) continue;
+    sinPaga.add(k);
+    evaluados.add(l.leg);
+    filas.push({ legajo: l.leg, pago: l.pago, netoDesglosada: netoConta.has(k) ? centavos(netoConta.get(k)) : null, netoLiquidado: null, diferencia: null,
+      alerta: true, sugerencia: null, especifico: neto(l.leg).especifico,
+      obs: 'Contabilizado en la desglosada y sin ninguna paga en el paquete: puede ser una paga que se anuló después de contabilizar.' });
+    netoConta.delete(k);
+  }
   let sinConta = [];
   if (hayNeto) {
     const claves = new Set([...[...netoBase].filter(([, v]) => exacto(v) !== 0).map(([k]) => k), ...netoConta.keys()]);
@@ -551,13 +593,16 @@ export function calcularDesglosada(p, period, notasBase = []) {
     fueraDeLegajo.push(`la desglosada no tiene líneas del neto: sólo se controló debe = haber de ${plural(pagos.length, 'paga', 'pagas')}`);
   }
 
+  const nSinPaga = new Set([...sinPaga].map(k => k.slice(0, k.lastIndexOf('|')))).size;
   const conDiferencia = new Set(filas.filter(f => f.alerta && f.legajo !== '').map(f => f.legajo)).size;
   notas.unshift(`Desglosada: ${plural(pagos.length, 'fecha de pago', 'fechas de pago')} (${pagos.join(', ')}), ${sinBalancear} sin balancear; `
-    + `neto de ${plural(evaluados.size, 'legajo', 'legajos')} cruzado contra lo liquidado, ${conDiferencia} con diferencia`
+    + `neto de ${plural(evaluados.size, 'legajo', 'legajos')} cruzado contra lo liquidado, ${conDiferencia} para revisar`
+    + `${nSinPaga ? `, ${plural(nSinPaga, 'contabilizado', 'contabilizados')} sin ninguna paga` : ''}`
     + `${sinConta.length ? `; ${plural(sinConta.length, 'paga', 'pagas')} del mes que no ${sinConta.length === 1 ? 'está' : 'están'} en la desglosada` : ''}.`);
   notas.push(`${plural(lineas.length, 'línea', 'líneas')} de la desglosada con pago en el mes. Neto: ${[...usados.values()].sort().join('; ') || `concepto ${CONCEPTO_NETO}`}, haber − debe de su línea contra el neto liquidado en esa fecha de pago. `
     + `Tolerancias: 1 peso para debe = haber de la paga, 1 centavo para el neto.`);
   if (otraEmpresa) notas.push(`${plural(otraEmpresa, 'línea', 'líneas')} de legajos de otra empresa de la base quedaron afuera; el balance debe = haber se mira sólo sobre las de esta corrida.`);
+  notaSinLegajo();
   if (ilegibles) {
     notas.push(`${plural(ilegibles, 'línea', 'líneas')} de la desglosada con el debe o el haber ilegible quedaron afuera (no se toman como cero): el balance puede no cerrar por eso.`);
     fueraDeLegajo.push(`${plural(ilegibles, 'línea', 'líneas')} de la desglosada con importe ilegible`);
@@ -573,7 +618,7 @@ export function calcularDesglosada(p, period, notasBase = []) {
       { label: 'Asiento del cliente', value: 'no se lee', sub: 'falta el lector: se controla sólo la desglosada' },
     ],
     legajosAlerta: legajosDeFilas(filas, f => f.alerta && f.legajo !== ''),
-    conteos: { evaluados: evaluados.size, alertas: conDiferencia, pagos: pagos.length, sinBalancear, pagasSinDesglosada: sinConta.length, lineas: lineas.length },
+    conteos: { evaluados: evaluados.size, alertas: conDiferencia, pagos: pagos.length, sinBalancear, pagasSinDesglosada: sinConta.length, lineas: lineas.length, sinLegajo: sinLegajo.length },
   };
 }
 

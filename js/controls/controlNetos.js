@@ -72,6 +72,7 @@ import { makeLegajoKey } from '../utils/legajo.js';
 import { toNum } from '../utils/currency.js';
 import { categoriaKey } from '../parsers/escalaComercioParser.js';
 import { diffStats, coverageFlags } from './semaforo.js';
+import { isDiff } from './tolerance.js';
 import { resumenStats } from './resumenStats.js';
 import {
   renderVerdict, renderTiles, renderIssues, renderChecks,
@@ -81,7 +82,7 @@ import { initTabs } from '../ui/tabs.js';
 import { getViewPreference, setViewPreference } from '../ui/viewPreference.js';
 import { createResultsToolbar, wireTableTools, initSearchCombobox } from '../ui/tableTools.js';
 import { renderExportMenu } from '../ui/exportMenu.js';
-import { loadExcelJS, downloadCsv, downloadBlob } from '../utils/exportData.js';
+import { loadExcelJS, downloadCsv, copyRowsToClipboard, downloadBlob } from '../utils/exportData.js';
 
 // El redondeo de Meta4: el piso de todo el repo. No es "el monto de diferencia"
 // del cliente (D-069) —ese lo tiene este control aparte, editable en su panel—
@@ -743,7 +744,7 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
       let escalaMatch = null;
       if (escala) {
         for (const [col, valor] of Object.entries(escala.basicos)) {
-          if (Math.abs(valor - sueldoLiq) <= REDONDEO_EPS) { escalaMatch = col; break; }
+          if (!isDiff(valor - sueldoLiq, REDONDEO_EPS)) { escalaMatch = col; break; }
         }
       }
 
@@ -1110,7 +1111,8 @@ function motivoDeNada({ sinEmpresa, sinNeto }) {
 
 export function summarizeControlNetos(results) {
   if (!results || results.error) {
-    return { status: 'error', headline: results?.error || 'El control no pudo ejecutarse.', insights: [], unit: null };
+    // Falta un archivo o un dato: no se controló nada. "Sin controlar", como los demás — no un rojo, que dice "hay diferencias".
+    return { status: 'error', sinControlar: true, headline: results?.error || 'El control no pudo ejecutarse.', insights: [], unit: null };
   }
 
   const tol  = results.tolerancia;
@@ -1220,7 +1222,7 @@ function rubroCausante(r, results) {
 
 function resumenDelControl(results, tol) {
   const rows = results.rows;
-  const conDif = rows.filter(r => r.residuo !== null && Math.abs(r.residuo) > tol);
+  const conDif = rows.filter(r => isDiff(r.residuo, tol));
 
   // La clave de unidad para los cortes cruzados de 3b. Con más de un Tabulado, el
   // número de legajo NO alcanza: cada razón social los numera por su cuenta y el
@@ -1270,7 +1272,7 @@ function fmt(v) {
 
 export function renderControlNetosResults(results, container) {
   if (!results || results.error) {
-    container.innerHTML = `<div class="alert alert--danger">${esc(results?.error || 'El control no pudo ejecutarse.')}</div>`;
+    container.innerHTML = `<div class="alert alert--warning">${esc(results?.error || 'El control no pudo ejecutarse.')}</div>`;
     return;
   }
   // Sin ningún legajo no hay fichas ni planilla, pero el porqué tiene que verse.
@@ -1295,7 +1297,7 @@ export function renderControlNetosResults(results, container) {
   // guarda por control Y POR ESTADO: con una sola clave, la primera vez que
   // alguien cambia de solapa la regla de arriba deja de aplicar para siempre.
   const tol = results.tolerancia;
-  const conDif = results.rows.some(r => r.residuo !== null && Math.abs(r.residuo) > tol);
+  const conDif = results.rows.some(r => isDiff(r.residuo, tol));
   const prefKey = `control_netos:${conDif ? 'conDif' : 'sinDif'}`;
   const guardada = getViewPreference(prefKey).tab;
   const activeId = ['resumen', 'fichas', 'planilla'].includes(guardada)
@@ -1327,9 +1329,9 @@ export function renderControlNetosResults(results, container) {
 // desplegable "Marcas ▾" (D-074, §3).
 const CATEGORIAS = [
   { id: 'todos',       label: 'Todos',             test: () => true },
-  { id: 'diferencia',  label: 'Con diferencia',    test: (r, tol) => r.residuo !== null && Math.abs(r.residuo) > tol },
-  { id: 'margen',      label: 'Dentro del margen', test: (r, tol) => r.residuo !== null && Math.abs(r.residuo) > REDONDEO_EPS && Math.abs(r.residuo) <= tol },
-  { id: 'exacto',      label: 'Al centavo',        test: (r) => r.residuo !== null && Math.abs(r.residuo) <= REDONDEO_EPS },
+  { id: 'diferencia',  label: 'Con diferencia',    test: (r, tol) => isDiff(r.residuo, tol) },
+  { id: 'margen',      label: 'Dentro del margen', test: (r, tol) => isDiff(r.residuo, REDONDEO_EPS) && !isDiff(r.residuo, tol) },
+  { id: 'exacto',      label: 'Al centavo',        test: (r) => r.residuo !== null && !isDiff(r.residuo, REDONDEO_EPS) },
   { id: 'sinComparar', label: 'Sin comparar',      test: (r) => r.residuo === null },
 ];
 
@@ -1387,6 +1389,8 @@ function selectDeMarcas(rows) {
   // chips, que tiene que decir lo mismo en las 21 pantallas (D-074, §3). No
   // lleva `data-chips`, y con eso alcanza.
   sel.setAttribute('aria-label', 'Filtrar por marca del legajo');
+  // Para que el buscador lo pueda sacar cuando tapa al legajo buscado (`initSearchCombobox`).
+  sel.dataset.marcaFilter = '1';
   sel.innerHTML = `<option value="">Marcas: todas</option>`
     + disponibles.map(m => `<option value="${esc(m.id)}">${esc(m.label)} (${m.n})</option>`).join('');
   return sel;
@@ -1399,13 +1403,13 @@ const testDeCategoria = (id) => CATEGORIAS.find(c => c.id === id)?.test || (() =
 function renderResumen(results, host) {
   const tol  = results.tolerancia;
   const rows = results.rows;
-  const conDif = rows.filter(r => r.residuo !== null && Math.abs(r.residuo) > tol);
+  const conDif = rows.filter(r => isDiff(r.residuo, tol));
   const sinVerificar = rows.filter(escalaSinVerificar);
   const balance = balanceDe(results);
   const { comparados, pendientes, escala, notaSueltos } = balance;
   const cuantosFuera = balance.masivos + balance.sueltos;
   const topearon = rows.filter(r => r.excedenteTope > REDONDEO_EPS);
-  const movidos = rows.filter(r => r.variacionMes !== null && Math.abs(r.variacionMes) > tol);
+  const movidos = rows.filter(r => isDiff(r.variacionMes, tol));
   const conMesAnterior = rows.filter(r => r.variacionMes !== null).length;
   const fueraConvenio  = rows.filter(r => r.aplicaAcuerdo === false);
   const sinTasasPropias = rows.filter(r => r.tasas?.delArchivo === false);
@@ -1733,6 +1737,7 @@ function renderFichas(results, host) {
       return el;
     }),
     getLabel: r => `${r.legajo} ${r.nombre} — ${r.empresa}`,
+    isShown: el => visibles().some(r => `${r.empresa}|${r.legajo}` === el.dataset.legajoKey),
     pagination: {
       setFilter(matchSet) {
         if (!matchSet) { porBusqueda = null; }
@@ -1751,8 +1756,7 @@ function renderFichas(results, host) {
 
 /** La ficha cerrada: identidad, marcas y el importe sin explicar. */
 function fichaHtml(r, tol) {
-  const abs = Math.abs(r.residuo ?? 0);
-  const sev = r.residuo === null ? 'warn' : abs > tol ? 'error' : 'ok';
+  const sev = r.residuo === null ? 'warn' : isDiff(r.residuo, tol) ? 'error' : 'ok';
   const importe = r.residuo === null
     ? '<span class="netos-ficha__sin">sin comparar</span>'
     : `<span class="netos-ficha__monto netos-ficha__monto--${sev}">${r.residuo > 0 ? '+' : ''}${fmt(r.residuo)}</span>`;
@@ -1919,11 +1923,11 @@ function conclusionHtml(r, tol, { explica, causa, varios }) {
       recibo teórico. Revisá si corresponde que esté en la nómina de este mes.</span>
     </div>`;
   }
-  if (Math.abs(r.residuo) <= tol) {
+  if (!isDiff(r.residuo, tol)) {
     return `<div class="netos-conclusion netos-conclusion--ok">
       <span aria-hidden="true">✓</span>
       <span>El neto liquidado coincide con el recibo teórico una vez descontados los conceptos del
-      mes${Math.abs(r.residuo) > REDONDEO_EPS ? `, con ${fmt(Math.abs(r.residuo))} de diferencia, dentro de la tolerancia de ${fmt(tol)}` : ''}.
+      mes${isDiff(r.residuo, REDONDEO_EPS) ? `, con ${fmt(Math.abs(r.residuo))} de diferencia, dentro de la tolerancia de ${fmt(tol)}` : ''}.
       ${fueraDeEscala(r) ? `Pero su básico no es el de la escala de la categoría "${esc(r.categoria)}": ${SUELE_SER_PROPORCIONAL}. Miralo.`
         : escalaSinVerificar(r) ? 'Falta verificar el básico contra la escala del convenio.'
         : 'No hay nada que revisar.'}</span>
@@ -2130,6 +2134,15 @@ const exportRows = (results) => results.rows.map(r => ([
   r.netoTeoricoPrev, r.variacionMes,
 ]));
 
+/**
+ * Las mismas filas para el .csv y para copiar: los importes como se leen en pantalla (coma decimal, dos decimales). Los
+ * años de antigüedad son una cantidad y van tal cual. En el .xlsx, en cambio, tienen que ser números.
+ */
+export function exportRowsTexto(results) {
+  const anios = EXPORT_HEADERS.indexOf('Años antigüedad');
+  return exportRows(results).map(fila => fila.map((v, i) => (typeof v === 'number' && i !== anios ? fmt(v) : v)));
+}
+
 function fileName(results, ext) {
   const p = results.period ? `_${String(results.period).replace(/[^\w-]/g, '')}` : '';
   return `ControlNetos${p}.${ext}`;
@@ -2150,10 +2163,7 @@ async function exportExcel(results) {
 }
 
 function exportCsv(results) {
-  downloadCsv(EXPORT_HEADERS, exportRows(results), fileName(results, 'csv'));
+  downloadCsv(EXPORT_HEADERS, exportRowsTexto(results), fileName(results, 'csv'));
 }
 
-async function copiarAlPortapapeles(results) {
-  const txt = [EXPORT_HEADERS.join('\t'), ...exportRows(results).map(r => r.join('\t'))].join('\n');
-  await navigator.clipboard.writeText(txt);
-}
+const copiarAlPortapapeles = (results) => copyRowsToClipboard(EXPORT_HEADERS, exportRowsTexto(results));

@@ -362,8 +362,10 @@ export function runCatXEmpleados(catAllRows, tabRows, mapping) {
   // Las distribuciones agrupan SOLO empleados activos en Rep. Categ. y
   // empleados del Tabulado que no son bajas en el reporte. Las bajas se
   // excluyen para no inflar el lado Tabulado con gente que ya no está activa.
+  // El que reingresó tiene dos filas en el reporte, la baja vieja y la activa: es un activo.
 
-  const tabRowsForDist = tabRows.filter(r => !catBajaIds.has(normId(r[tm.empleadoColumn])));
+  const soloDeBaja = id => catBajaIds.has(id) && !catByEmp.has(id);
+  const tabRowsForDist = tabRows.filter(r => !soloDeBaja(normId(r[tm.empleadoColumn])));
 
   const dedupeCAT = cm.cuilColumn || cm.idEmpColumn;
   const dedupeTAB = tm.cuilColumn || tm.empleadoColumn;
@@ -389,7 +391,7 @@ export function runCatXEmpleados(catAllRows, tabRows, mapping) {
 
   // El que el Rep. Categ. ya dio de baja puede liquidar igual (la final): está
   // en el Tabulado, no le falta a nadie, y no entra en la diferencia neta.
-  const tabBajas = [...tabByEmp.keys()].filter(id => !catByEmp.has(id) && catBajaIds.has(id)).length;
+  const tabBajas = [...tabByEmp.keys()].filter(soloDeBaja).length;
 
   return {
     summary: {

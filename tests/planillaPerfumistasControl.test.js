@@ -54,8 +54,9 @@ function tabulado(filas, { sinColumna = null, conceptos = CONCEPTOS } = {}) {
     .filter(c => c !== sinColumna);
   const enc = [...ficha];
   const sub = ficha.map(() => null);
-  const grupos = [...(sinColumna === 'Bruto' ? [] : ['Bruto']), ...conceptos.map(c => `${c} - ${NOMBRES[c]}`)];
-  for (const g of grupos) { enc.push(g, null); sub.push('Cant', 'Imp'); }
+  // `600000__2`: el mismo código en una segunda columna. Al archivo va con el mismo encabezado.
+  const grupos = [...(sinColumna === 'Bruto' ? [] : ['Bruto']), ...conceptos.map(c => `${c} - ${NOMBRES[c.split('__')[0]]}`)];
+  for (const g of grupos) { enc.push(g.replace('__2', ''), null); sub.push('Cant', 'Imp'); }
   const aoa = [enc, sub];
   const total = ficha.map((_, i) => (i === 0 ? 'TOTAL GENERAL' : null));
   const sumas = grupos.map(() => 0);
@@ -148,6 +149,36 @@ const s = summarizePlanillaPerfumistas(r);
 assert('summarize: informa, no falla, con los avisos como insights', s.status === 'info' && s.insights.length === 3);
 
 // Totales de control
+{
+  // Un código en dos columnas: suman las dos, en la planilla y en el total de control.
+  const dos = correr([
+    { ...filasBase[0], imp: { bruto: 1000, 600000: -20 } },
+    { ...filasBase[3], categoria: 'Vendedor A', imp: { bruto: 1000, '600000__2': -25 } },
+  ], { conceptos: [...CONCEPTOS, '600000__2'] });
+  assert('600000 en dos columnas: entran las dos (20 + 25 = 45)', casi(dos.totales.cuotaSindical, 45)
+    && casi(dos.totalesTabulado.cuotaSindical, 45) && casi(dos.filas.find(f => f.legajo === 3).cuotaSindical, 25), dos.totales);
+  assert('600000 en dos columnas: se avisa', dos.avisos.generales.some(g => g.includes('más de una columna') && g.includes('600000')), dos.avisos.generales);
+  const sacDoble = correr([{ ...filasBase[4], imp: { bruto: 1, 600004: -1, 2804: 10, '2804__2': 5 } }], { conceptos: [...CONCEPTOS, '2804__2'] });
+  assert('2804 en dos columnas: el S.A.C. las suma y no lo da por desconocido', casi(sacDoble.totales.sac, 15) && sacDoble.avisos.sacDesconocidos.length === 0);
+
+  // Una devolución: no es una cuota cobrada.
+  const dev = correr([
+    { ...filasBase[0], imp: { bruto: 1000, 600000: -20, 880104: 15 } },
+    { ...filasBase[3], categoria: 'Vendedor A', imp: { bruto: 1000, 600000: 30, 880104: 5 } },
+  ]);
+  assert('cuota devuelta: sale en negativo, no como cobrada', dev.filas.find(f => f.legajo === 3).cuotaSindical === -30, dev.filas);
+  assert('cuota devuelta: el total cierra con el Tabulado (20 − 30 = −10)', casi(dev.totales.cuotaSindical, -10) && casi(dev.totalesTabulado.cuotaSindical, -10));
+  assert('cuota devuelta: nombra al empleado, en el aviso y en la tarjeta', dev.avisos.devoluciones.length === 1
+    && dev.avisos.devoluciones[0].legajo === 3 && summarizePlanillaPerfumistas(dev).insights.some(i => /devuelta/.test(i.label)), dev.avisos);
+  const contribNeg = correr([{ ...filasBase[0], imp: { bruto: 1, 880104: -15 } }]);
+  assert('la contribución sale en positivo aunque la columna venga en negativo', casi(contribNeg.totales.contribucion, 15) && contribNeg.avisos.devoluciones.length === 0);
+  assert('sin devoluciones no hay aviso', r.avisos.devoluciones.length === 0);
+  const noCierra = { ...r, totales: { ...r.totales, cuotaSindical: 1 } };
+  assert('un total de control que no cierra se ve en la tarjeta', summarizePlanillaPerfumistas(noCierra).insights.some(i => i.type === 'danger' && i.value === 1));
+  const { devoluciones, ...avisosViejos } = r.avisos;
+  assert('una corrida guardada antes se resume igual', summarizePlanillaPerfumistas({ ...r, avisos: avisosViejos }).insights.length === 3);
+}
+
 assert('totales de la planilla iguales al Tabulado filtrado', Object.keys(r.totales).every(k => casi(r.totales[k], r.totalesTabulado[k])), [r.totales, r.totalesTabulado]);
 assert('nombre del archivo con el período', r.fileName === 'Sindicato Perfumistas 11-2026.xls');
 

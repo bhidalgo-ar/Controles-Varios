@@ -61,6 +61,7 @@ import { initTabs } from '../ui/tabs.js';
 import { loadExcelJS, downloadWorkbook, downloadCsv, copyRowsToClipboard } from '../utils/exportData.js';
 import { formatAmount as fmtNum, toNum } from '../utils/currency.js';
 import { periodToLabel, periodSuffix } from '../utils/dates.js';
+import { periodMismatch, periodMismatchText } from './otroMes.js';
 import { makeLegajoKey, legajoKey, LEGAJO_KEY_MODES } from '../utils/legajo.js';
 import { groupRowsByLegajo } from './consolidate.js';
 import { DEFAULT_META4_EQUIVALENCIAS, buildMeta4Map, conceptCodeKey } from './meta4Codes.js';
@@ -188,6 +189,8 @@ export function runContaDesglosada(primaryRows, _tabRows, mapping) {
 
   return {
     period: mapping.period || '',
+    // `null` si coincide o si el archivo no dice de qué mes es.
+    otroMes: periodMismatch(mapping.totales_conceptoMeta?.periodo, mapping.period),
     // El nombre de la cuenta de neto viaja al resultado porque la pantalla lo
     // muestra: es del cliente, no del control, y puede no ser "Sueldos a pagar".
     cuentaNeto: cfg.cuentaNeto,
@@ -697,10 +700,14 @@ function compararTexto(a, b) {
  * pero deja el asiento incompleto: no sale en verde. Los conceptos sin cuenta sí
  * se excluyen a propósito (spec §3): se informan y no cambian el color.
  */
+const textoOtroMes = (results) => (results.otroMes
+  ? periodMismatchText({ fileLabel: 'Totales de Concepto', ...results.otroMes, period: results.period }) : '');
+
 export function summarizeContaDesglosada(results) {
   if (results.error) {
     return {
-      status: 'error', headline: results.error, insights: [],
+      // Falta un archivo o un dato: no se controló nada, no es una diferencia.
+      status: 'error', sinControlar: true, headline: results.error, insights: [],
       unit: null, unitsTotal: null, unitsWithDiff: null,
       diffTotalAmount: null, worstCase: null, contextNote: null,
     };
@@ -715,6 +722,8 @@ export function summarizeContaDesglosada(results) {
   const unitsWithDiff = cierraTodo ? sinCodigo : unitsTotal;
 
   const insights = [];
+  const otroMes = textoOtroMes(results);
+  if (otroMes) insights.push({ type: 'warning', label: 'archivo de otro mes', value: 1 });
   if (!results.cierra) {
     insights.push({ type: 'warning', label: 'la desglosada no cierra, diferencia', value: fmtNum(Math.abs(results.diferencia)) });
   }
@@ -757,14 +766,16 @@ export function summarizeContaDesglosada(results) {
   const headline = (a
     ? `${a.filas.length} línea${a.filas.length === 1 ? '' : 's'} de asiento · ${fmtNum(a.totalNetoDebe)} neteado al DEBE`
     : `${results.lineas.length} línea${results.lineas.length === 1 ? '' : 's'} de desglosada · ${fmtNum(results.totalDebe)} al DEBE`)
-    + (sinImporte > 0 ? ` · ${sinImporte} fila${sinImporte === 1 ? '' : 's'} con el importe vacío o ilegible.` : '');
+    + (sinImporte > 0 ? ` · ${sinImporte} fila${sinImporte === 1 ? '' : 's'} con el importe vacío o ilegible.` : '')
+    + (otroMes ? ` · ${otroMes}` : '');
 
   return {
-    status: (cierraTodo && sinCodigo === 0 && a && sinImporte === 0) ? 'success' : 'warning',
+    status: (cierraTodo && sinCodigo === 0 && a && sinImporte === 0 && !otroMes) ? 'success' : 'warning',
     headline,
     // Si a todas les falta el importe, el asiento "cierra" en 0 contra 0 y no se controló nada.
+    ...(otroMes ? { semaforoFloor: 'warn' } : {}),
     ...(sinImporte > 0 ? coverageFlags({ compared: results.totalDebe || results.totalHaber ? 1 : 0, uncompared: sinImporte }) : {}),
-    warnText: sinImporte > 0 ? 'filas sin importe' : null,
+    warnText: otroMes ? 'el archivo es de otro mes' : sinImporte > 0 ? 'filas sin importe' : null,
     insights,
     unit: 'cuenta',
     unitsTotal,
@@ -856,8 +867,11 @@ function renderResumenTab(panel, results) {
   const sinImporte = results.filasSinImporte || 0;
   const cierraTodo = results.cierra && (!a || (a.cierraBruto && a.cierraNeteado));
 
+  const otroMes = textoOtroMes(results);
+  if (otroMes) renderVerdict(panel, { tone: 'error', title: 'El archivo es de otro mes: no mandes el asiento sin revisarlo', body: esc(otroMes) });
+
   renderVerdict(panel, {
-    tone: !cierraTodo ? 'error' : (!a || sinCodigo > 0 || sinImporte > 0) ? 'warn' : 'ok',
+    tone: !cierraTodo ? 'error' : (!a || sinCodigo > 0 || sinImporte > 0 || otroMes) ? 'warn' : 'ok',
     title: !cierraTodo
       ? `No cierra: DEBE y HABER difieren en ${fmtNum(Math.abs(a && !a.cierraNeteado ? a.diferenciaNeteada : results.diferencia))}`
       : !a
@@ -868,7 +882,7 @@ function renderResumenTab(panel, results) {
             ? 'No se controló nada: ninguna fila con cuenta trae un importe — revisá si el archivo es el correcto'
           : sinImporte > 0
             ? `El asiento cierra, pero ${sinImporte} fila${sinImporte === 1 ? ' vino' : 's vinieron'} sin importe — revisalo antes de mandarlo`
-            : `Todo cierra: ${a.filas.length} línea${a.filas.length === 1 ? '' : 's'} de asiento y DEBE = HABER`,
+            : `${otroMes ? 'El asiento cierra' : 'Todo cierra'}: ${a.filas.length} línea${a.filas.length === 1 ? '' : 's'} de asiento y DEBE = HABER`,
     body: [
       results.period ? periodToLabel(results.period) : null,
       `${results.filasOrigen} fila(s) en el "Totales de Concepto"`,

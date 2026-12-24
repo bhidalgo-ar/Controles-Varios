@@ -31,9 +31,17 @@
 //     controla contra el detalle; un archivo que debería traerlo y no lo trae
 //     puede estar cortado, y se dice.
 //   · El CBU nunca se muestra entero: sólo los últimos 4 dígitos.
+//   · Un CUIL puede tener más de un legajo (reingreso, dos empresas): manda el
+//     legajo del renglón y, si no viene, el que tenga una paga con ese neto.
+//   · Un TXT con un renglón de otro largo, o vuelto a guardar en otra
+//     codificación, no se lee: las posiciones pueden estar corridas y el importe
+//     que saldría es otro. La excepción es el de Santander guardado sin los
+//     espacios del final: si están todos los campos que se usan, se lee.
 
 import { fechaPaquete } from '../parsers/meta4PaqueteParser.js';
 import { formatAmount as fmtNum, toNum } from '../utils/currency.js';
+import { leerLibro } from '../utils/leerExcel.js';
+import { sheetsWithData } from '../parsers/leerHoja.js';
 import { legajosDeFilas } from './consolidate.js';
 
 /** Dos importes que tienen que ser iguales (un centavo). */
@@ -44,6 +52,12 @@ export const TOL_PESOS_ENTEROS = 1;
 const MESES_ATRAS = 2;
 /** Concepto del neto cuando el cliente no tiene cargado otro (parámetro neto_por_concepto). */
 const CONCEPTO_NETO = '9000';
+/**
+ * La fecha de una acreditación puede no ser la de la paga (feriado, el 1° del mes siguiente): hasta tantos días es la
+ * misma. Los 10 días son una elección nuestra, no salen del script, de una norma ni de un archivo real: alcanzan para
+ * un fin de semana largo y no llegan a la otra quincena. CRITERIO A CONFIRMAR con Guille.
+ */
+const DIAS_CERCA_DE_LA_PAGA = 10;
 
 const exacto = (v) => Math.round(v * 1e6) / 1e6 || 0;
 const centavos = (v) => {
@@ -57,12 +71,23 @@ const ultimoDia = (period) => {
   const [a, m] = period.split('-').map(Number);
   return `${period}-${String(new Date(Date.UTC(a, m, 0)).getUTCDate()).padStart(2, '0')}`;
 };
+const diasEntre = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) / 86400000;
 const porLegajo = (a, b) => String(a).localeCompare(String(b), 'es', { numeric: true });
 
 // ── Lectores de los archivos del banco ───────────────────────────────────────
 
 /** Lo que el lector no puede leer de un archivo que sí reconoció (se informa, no se adivina). */
 class LecturaError extends Error {}
+
+/** Santander: hasta qué posición llegan los datos que se usan de una acreditación (el importe termina en la 458). */
+const FIN_SANTANDER = 458;
+/**
+ * ¿Es una acreditación de Santander a la que sólo le sacaron los espacios del
+ * final? Termina en un dato (con un carácter de menos en el medio quedarían los
+ * espacios), y la fecha y el importe siguen en su lugar.
+ */
+const santanderRecortado = (l) => l[0] === 'D' && l.length >= FIN_SANTANDER && l.length < 650 && !/\s$/.test(l)
+  && fecha8(l.slice(435, 443)) !== null && /^\d{15}$/.test(l.slice(443, 458));
 
 /** Campo de sólo dígitos (sin los espacios de relleno), o null. */
 const dig = (s) => {
@@ -191,23 +216,53 @@ const RE_CUIL_TAB_RENGLON = /^\d\d-\d{8}-\d\t[\d.]*\d,\d\d$/;
 /**
  * Los formatos de banco que se saben leer, en el orden en que se prueban.
  * `tol`: tolerancia por acreditación. `conCola`: el formato trae registro de
- * control al final (si no aparece, el archivo puede estar cortado).
+ * control al final (si no aparece, el archivo puede estar cortado). `largos` y
+ * `detalle`: cuánto mide un renglón y cómo empieza el de una acreditación.
+ * `recortado`: si un renglón más corto se puede leer igual porque sólo le faltan
+ * los espacios del final; `hasta`: dónde termina el último dato que se usa.
  */
 export const FORMATOS_ACREDITACION = [
   { nombre: 'PAY 1023 (Piano)', espera: 'renglones de 1023 caracteres que empiezan con PAY',
-    reconoce: L => L[0].startsWith('PAY') && L[0].length === 1023, leer: leerPay1023, tol: TOL_PESOS_ENTEROS, conCola: true },
+    reconoce: L => L[0].startsWith('PAY') && L[0].length === 1023, leer: leerPay1023, tol: TOL_PESOS_ENTEROS, conCola: true, largos: [1023], detalle: 'PAY' },
   { nombre: 'Santander 650', espera: 'renglones de 650 caracteres que empiezan con H, D o T',
-    reconoce: L => L[0].length === 650 && 'HDT'.includes(L[0][0]), leer: leerSantander650, tol: TOL_IGUAL, conCola: true },
+    reconoce: L => 'HDT'.includes(L[0][0]) && (L[0].length === 650 || (L[0].length < 650 && L.every(l => 'HDT'.includes(l[0])) && L.some(santanderRecortado))),
+    leer: leerSantander650, tol: TOL_IGUAL, conCola: true, largos: [650], detalle: 'D', recortado: santanderRecortado, hasta: FIN_SANTANDER },
   { nombre: 'BBVA 250', espera: 'renglones de 249 o 250 caracteres que empiezan con 211 o 221',
-    reconoce: L => ['211', '221'].includes(L[0].slice(0, 3)) && [249, 250].includes(L[0].length), leer: leerBbva250, tol: TOL_IGUAL, conCola: true },
+    reconoce: L => ['211', '221'].includes(L[0].slice(0, 3)) && [249, 250].includes(L[0].length), leer: leerBbva250, tol: TOL_IGUAL, conCola: true, largos: [249, 250], detalle: '221' },
   // Sin pedir el '3' del final: un archivo cortado se tiene que leer igual, para avisar que le falta el control.
   { nombre: 'Provincia 100', espera: 'renglones de 100 caracteres, el primero empieza con 1',
-    reconoce: L => L[0].length === 100 && L[0][0] === '1', leer: leerProvincia100, tol: TOL_IGUAL, conCola: true },
+    reconoce: L => L[0].length === 100 && L[0][0] === '1', leer: leerProvincia100, tol: TOL_IGUAL, conCola: true, largos: [100], detalle: '2' },
   { nombre: 'Credicoop 173', espera: 'todos los renglones de 173 caracteres que empiezan con 2',
-    reconoce: L => L.every(l => l.length === 173 && l[0] === '2'), leer: leerCredicoop173, tol: TOL_IGUAL, conCola: false },
+    reconoce: L => L.every(l => l.length === 173 && l[0] === '2'), leer: leerCredicoop173, tol: TOL_IGUAL, conCola: false, largos: [173], detalle: '2' },
   { nombre: 'CUIL e importe (Campari)', espera: 'CUIT de la empresa, tabulación y cantidad en el primer renglón; después CUIL, tabulación e importe con coma decimal',
     reconoce: L => RE_CUIL_TAB_CABECERA.test(L[0]) && L.slice(1).every(l => RE_CUIL_TAB_RENGLON.test(l)), leer: leerCuilTab, tol: TOL_IGUAL, conCola: false },
 ];
+
+/** Una Ñ o una tilde guardada en UTF-8 y leída de a un byte: "Ã" o "Â" y un símbolo. En el archivo original no aparece. */
+const RE_OTRA_CODIFICACION = /\xC3[\x80-\xBF]|\xC2[\xA0-\xBF]/;
+const USAR_ORIGINAL = 'Usá el archivo original, el que se le manda al banco, sin abrirlo ni volver a guardarlo';
+
+/**
+ * Los campos de estos archivos van por posición: con un carácter de más o de
+ * menos se lee otro importe. Un renglón corrido corta la lectura. Un renglón que
+ * no es de una acreditación puede venir más corto (sin los espacios del final).
+ */
+function controlarPosiciones(L, formato) {
+  if (!formato.largos) return;
+  const maximo = Math.max(...formato.largos);
+  L.forEach((l, i) => {
+    if (RE_OTRA_CODIFICACION.test(l)) {
+      throw new LecturaError(`el renglón ${i + 1} tiene una Ñ o una tilde guardada en otra codificación, así que las posiciones quedaron corridas. ${USAR_ORIGINAL}`);
+    }
+    if (formato.largos.includes(l.length) || formato.recortado?.(l)) return;
+    if (formato.hasta && l.startsWith(formato.detalle) && l.length < formato.hasta) {
+      throw new LecturaError(`el renglón ${i + 1} tiene ${l.length} caracteres y el importe termina en la posición ${formato.hasta}: le faltan datos del final. ${USAR_ORIGINAL}`);
+    }
+    if (l.length > maximo || l.startsWith(formato.detalle)) {
+      throw new LecturaError(`el renglón ${i + 1} tiene ${l.length} caracteres y en este formato son ${formato.largos.join(' o ')}: las posiciones pueden estar corridas y se leería otro importe. ${USAR_ORIGINAL}`);
+    }
+  });
+}
 
 const FORMATO_EXCEL = 'Excel con encabezados';
 const normTxt = (v) => String(v ?? '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[.\s]+/g, ' ').trim();
@@ -215,45 +270,79 @@ const esExcel = (nombre, bytes) => /\.(xlsx?|xlsm)$/i.test(nombre)
   || (bytes[0] === 0x50 && bytes[1] === 0x4b && bytes[2] === 0x03 && bytes[3] === 0x04)
   || (bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0);
 
+/** ¿La celda es el rótulo de una fila de total ("TOTAL", "Total general", "Subtotal")? */
+const esRotuloTotal = (v) => /^(sub ?)?total(es)?( |$)/.test(normTxt(v));
+
 /**
- * Excel de acreditación: la primera hoja que tenga una fila de encabezados con
- * una columna de importe ("importe", "neto" o "monto") y una de legajo o de
- * CUIL; el CBU es opcional. El script de referencia no lee Excel y no hay una
- * muestra real: por eso no se adivina nada por posición — si los encabezados no
- * están, el archivo no se lee y se dice qué se buscó.
+ * Qué columna es la que se acredita: "importe", "neto" o "monto". Con más de una
+ * manda la que dice neto; después, la que no dice bruto. Si con eso no queda una
+ * sola no se elige: tomar el bruto marcaría a toda la nómina.
+ */
+function columnaImporte(enc, hoja) {
+  const tiene = (i, palabra) => enc[i].split(' ').includes(palabra);
+  const todas = enc.map((_, i) => i).filter(i => ['importe', 'neto', 'monto'].some(p => tiene(i, p)));
+  if (todas.length < 2) return todas.length ? todas[0] : -1;
+  for (const xs of [todas.filter(i => tiene(i, 'neto')), todas.filter(i => !tiene(i, 'bruto'))]) if (xs.length === 1) return xs[0];
+  throw new LecturaError(`la hoja "${hoja}" tiene más de una columna de importe (${todas.map(i => `"${enc[i]}"`).join(', ')}) y no se sabe cuál es la que se acreditó: dejá una sola, o que diga "neto"`);
+}
+
+/** Una hoja del Excel: sus acreditaciones, o null si no tiene los encabezados (lo primero que trae se suma a `vistos`). */
+function leerHojaExcel(ws, hoja, vistos) {
+  const aoa = globalThis.XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null });
+  for (let i = 0; i < Math.min(aoa.length, 30); i++) {
+    const enc = Array.from(aoa[i] || [], normTxt);
+    const col = (clave) => enc.findIndex(h => h.split(' ').includes(clave));
+    const cLeg = col('legajo'), cCuil = col('cuil'), cCbu = col('cbu');
+    const cImp = cLeg < 0 && cCuil < 0 ? -1 : columnaImporte(enc, hoja);
+    if (cImp < 0) { if (enc.some(Boolean) && vistos.length < 3) vistos.push(enc.filter(Boolean).slice(0, 6).join(', ')); continue; }
+    const det = []; let sinQuien = 0;
+    for (let j = i + 1; j < aoa.length; j++) {
+      const f = aoa[j] || [];
+      const cuilTxt = cCuil >= 0 ? soloDigitos(f[cCuil]) : '';
+      const cuil = cuilTxt.length === 11 ? cuilTxt : null;
+      const crudo = cLeg >= 0 ? (String(f[cLeg] ?? '').trim().replace(/\.0+$/, '') || null) : null;
+      const legajo = !cuil && esRotuloTotal(crudo) ? null : crudo;   // "TOTAL" escrito en la columna del legajo no es un legajo
+      const vacio = f[cImp] === null || f[cImp] === undefined || String(f[cImp]).trim() === '';
+      if (vacio && !legajo && !cuil) continue;
+      if (!legajo && !cuil) { sinQuien++; continue; }          // fila de totales o sin identificar: se cuenta y se dice
+      const imp = toNum(f[cImp]);
+      if (imp === null) throw new LecturaError(`la fila ${j + 1} de la hoja "${hoja}" tiene legajo o CUIL y un importe que no se puede leer`);
+      const cbuTxt = cCbu >= 0 ? soloDigitos(f[cCbu]) : '';
+      det.push(renglonDe(j + 1, { cuil, legajo, hoja, centavos: Math.round(Number((imp * 100).toPrecision(15))), cbu: cbuTxt ? [[0, 22, cbuTxt]] : [] }));
+    }
+    return { hoja, det, sinQuien };
+  }
+  return null;
+}
+
+/**
+ * Excel de acreditación: todas las hojas que tengan una fila de encabezados con
+ * una columna de importe y una de legajo o de CUIL; el CBU es opcional (un
+ * archivo puede traer una hoja por banco). El script de referencia no lee Excel
+ * y no hay una muestra real: por eso no se adivina nada por posición — si los
+ * encabezados no están, el archivo no se lee y se dice qué se buscó.
+ * `copias`: hojas con las mismas acreditaciones que otra (no se suman dos
+ * veces). `sinLeer`: hojas con datos y sin esos encabezados.
  */
 function leerExcel(bytes) {
-  const X = globalThis.XLSX;
-  if (!X) throw new LecturaError('no está disponible el lector de Excel en esta pantalla');
+  if (!globalThis.XLSX) throw new LecturaError('no está disponible el lector de Excel en esta pantalla');
   let wb;
-  try { wb = X.read(bytes, { type: 'array' }); } catch { throw new LecturaError('el archivo no se pudo abrir como Excel'); }
-  const vistos = [];
+  try { wb = leerLibro(bytes); } catch { throw new LecturaError('el archivo no se pudo abrir como Excel'); }
+  const vistos = [], leidas = [], copias = [], sinLeer = [], huellas = new Set();
+  const conDatos = new Set(sheetsWithData(wb));
   for (const hoja of wb.SheetNames) {
-    const aoa = X.utils.sheet_to_json(wb.Sheets[hoja], { header: 1, raw: true, defval: null });
-    for (let i = 0; i < Math.min(aoa.length, 30); i++) {
-      const enc = (aoa[i] || []).map(normTxt);
-      const col = (...claves) => enc.findIndex(h => h && claves.some(c => h.split(' ').includes(c)));
-      const cImp = col('importe', 'neto', 'monto'), cLeg = col('legajo'), cCuil = col('cuil'), cCbu = col('cbu');
-      if (cImp < 0 || (cLeg < 0 && cCuil < 0)) { if (enc.some(Boolean) && vistos.length < 3) vistos.push(enc.filter(Boolean).slice(0, 6).join(', ')); continue; }
-      const det = []; let sinQuien = 0;
-      for (let j = i + 1; j < aoa.length; j++) {
-        const f = aoa[j] || [];
-        const legajo = cLeg >= 0 ? (String(f[cLeg] ?? '').trim().replace(/\.0+$/, '') || null) : null;
-        const cuilTxt = cCuil >= 0 ? soloDigitos(f[cCuil]) : '';
-        const cuil = cuilTxt.length === 11 ? cuilTxt : null;
-        const vacio = f[cImp] === null || String(f[cImp]).trim() === '';
-        if (vacio && !legajo && !cuil) continue;
-        if (!legajo && !cuil) { sinQuien++; continue; }          // fila de totales o sin identificar: se cuenta y se dice
-        const imp = toNum(f[cImp]);
-        if (imp === null) throw new LecturaError(`la fila ${j + 1} de la hoja "${hoja}" tiene legajo o CUIL y un importe que no se puede leer`);
-        const cbuTxt = cCbu >= 0 ? soloDigitos(f[cCbu]) : '';
-        det.push(renglonDe(j + 1, { cuil, legajo, centavos: Math.round(Number((imp * 100).toPrecision(15))), cbu: cbuTxt ? [[0, 22, cbuTxt]] : [] }));
-      }
-      return { det, control: null, sinQuien, hoja };
-    }
+    const x = leerHojaExcel(wb.Sheets[hoja], hoja, vistos);
+    if (!x) { if (conDatos.has(hoja)) sinLeer.push(hoja); continue; }
+    const huella = x.det.map(d => `${d.legajo ?? ''}|${d.cuil ?? ''}|${d.centavos}`).sort().join('\n');
+    if (huella && huellas.has(huella)) { copias.push(hoja); continue; }
+    huellas.add(huella);
+    leidas.push(x);
   }
-  throw new LecturaError('no se encontró una fila de encabezados con una columna de importe ("Importe", "Neto" o "Monto") y una de "Legajo" o "CUIL"'
-    + (vistos.length ? `; lo primero que trae es: ${vistos.join(' / ')}` : '; las hojas están vacías'));
+  if (!leidas.length) {
+    throw new LecturaError('no se encontró una fila de encabezados con una columna de importe ("Importe", "Neto" o "Monto") y una de "Legajo" o "CUIL"'
+      + (vistos.length ? `; lo primero que trae es: ${vistos.join(' / ')}` : '; las hojas están vacías'));
+  }
+  return { det: leidas.flatMap(x => x.det), control: null, sinQuien: leidas.reduce((n, x) => n + x.sinQuien, 0), hojas: leidas.map(x => x.hoja), copias, sinLeer };
 }
 
 /**
@@ -265,11 +354,12 @@ function leerExcel(bytes) {
  *   renglones: object[],   // { archivo, renglon, cuil, legajo, centavos, importe, cbu: [desde, hasta, texto][], fecha, tol }
  *   archivos: object[],    // { nombre, formato, renglones, control: { cantidad, centavos }|null, sinCola }
  *   avisos: string[],      // lo que no frena: copias, archivos vacíos, filas de Excel sin identificar
+ *   hojasSinLeer: string[],  // hojas de un Excel con datos y sin los encabezados que se buscan
  *   errores: string[],     // archivos que NO se controlaron: formato no reconocido o ilegible
  * }}
  */
 export function leerAcreditaciones(archivos) {
-  const leidos = [], avisos = [], errores = [], renglones = [];
+  const leidos = [], avisos = [], errores = [], renglones = [], hojasSinLeer = [];
   const vistos = new Set();
   for (const a of archivos || []) {
     const nombre = String(a?.nombre ?? 'archivo sin nombre');
@@ -286,6 +376,14 @@ export function leerAcreditaciones(archivos) {
         formato = { nombre: FORMATO_EXCEL, tol: TOL_IGUAL, conCola: false };
         lectura = leerExcel(bytes);
         if (lectura.sinQuien) avisos.push(`${nombre}: ${plural(lectura.sinQuien, 'fila', 'filas')} con importe y sin legajo ni CUIL (¿totales?) no se ${lectura.sinQuien === 1 ? 'leyó' : 'leyeron'} como acreditación.`);
+        const comillas = (xs) => xs.map(x => `"${x}"`).join(', ');
+        if (lectura.hojas.length > 1) avisos.push(`${nombre}: se leyeron y se sumaron las hojas ${comillas(lectura.hojas)}.`);
+        for (const x of lectura.copias) avisos.push(`${nombre}: la hoja "${x}" trae las mismas acreditaciones que otra hoja del archivo: no se suma dos veces.`);
+        if (lectura.sinLeer.length) {
+          avisos.push(`${nombre}: ${lectura.sinLeer.length === 1 ? 'la hoja' : 'las hojas'} ${comillas(lectura.sinLeer)} ${lectura.sinLeer.length === 1 ? 'tiene' : 'tienen'} datos y no se ${lectura.sinLeer.length === 1 ? 'leyó' : 'leyeron'}, `
+            + `porque no se encontró una columna de importe y una de legajo o CUIL (${lectura.hojas.length === 1 ? 'se leyó sólo' : 'se leyeron sólo'} ${comillas(lectura.hojas)}).`);
+          hojasSinLeer.push(...lectura.sinLeer.map(x => `${nombre}, hoja "${x}"`));
+        }
       } else {
         const L = texto.split(/\r\n|\n|\r/).filter(l => l.trim());
         if (!L.length) { avisos.push(`${nombre} está vacío: no tiene acreditaciones.`); continue; }
@@ -293,9 +391,11 @@ export function leerAcreditaciones(archivos) {
         if (!formato) {
           errores.push(`${nombre}: formato de banco no reconocido y no se controló. Se encontró: ${plural(L.length, 'renglón', 'renglones')}, el primero de ${L[0].length} caracteres`
             + `${/^[\x20-\x7e]{3}/.test(L[0]) ? ` que empieza con "${L[0].slice(0, 3)}"` : ''}. Se esperaba uno de: `
-            + `${FORMATOS_ACREDITACION.map(f => `${f.nombre} (${f.espera})`).join('; ')}; o un Excel con encabezados. [FALTA: diseño de registro de ese banco]`);
+            + `${FORMATOS_ACREDITACION.map(f => `${f.nombre} (${f.espera})`).join('; ')}; o un Excel con encabezados. [FALTA: diseño de registro de ese banco]`
+            + `${RE_OTRA_CODIFICACION.test(texto) ? ` Además tiene una Ñ o una tilde guardada en otra codificación, que corre las posiciones. ${USAR_ORIGINAL}.` : ''}`);
           continue;
         }
+        controlarPosiciones(L, formato);
         lectura = formato.leer(L);
       }
     } catch (ex) {
@@ -303,11 +403,12 @@ export function leerAcreditaciones(archivos) {
       errores.push(`${nombre}${formato ? ` (${formato.nombre})` : ''}: no se pudo leer y no se controló: ${ex.message}.`);
       continue;
     }
-    for (const d of lectura.det) { d.archivo = nombre; d.tol = formato.tol; d.importe = d.centavos / 100; }
+    // Con varias hojas, el "renglón 5" sólo se encuentra si se dice de cuál.
+    for (const d of lectura.det) { d.archivo = lectura.hojas?.length > 1 ? `${nombre}, hoja "${d.hoja}"` : nombre; d.tol = formato.tol; d.importe = d.centavos / 100; }
     leidos.push({ nombre, formato: formato.nombre, renglones: lectura.det, control: lectura.control, sinCola: formato.conCola && !lectura.control });
     renglones.push(...lectura.det);
   }
-  return { renglones, archivos: leidos, avisos, errores };
+  return { renglones, archivos: leidos, avisos, errores, hojasSinLeer };
 }
 
 // ── Qué necesita el control ─────────────────────────────────────────────────
@@ -368,7 +469,7 @@ const noCorrio = (period, motivo, extra = {}) => ({ error: `Sin controlar: ${mot
 export function calcularAcreditacion(p, period, notasBase = [], archivos = []) {
   const base0 = Array.isArray(notasBase) ? notasBase : (notasBase?.notas || []);
   if (!archivos || !archivos.length) return noCorrio(period, 'no se cargó ningún archivo de acreditación del banco para el mes');
-  const { renglones: recs, archivos: leidos, avisos, errores } = leerAcreditaciones(archivos);
+  const { renglones: recs, archivos: leidos, avisos, errores, hojasSinLeer } = leerAcreditaciones(archivos);
   if (!leidos.length) return noCorrio(period, `ningún archivo de acreditación se pudo leer. ${[...errores, ...avisos].join(' ')}`.trim().replace(/\.$/, ''));
   const hayEmpleados = Array.isArray(p.tablas.empleados);
   if (!hayEmpleados && recs.some(r => r.cuil && !r.legajo)) {
@@ -386,6 +487,8 @@ export function calcularAcreditacion(p, period, notasBase = [], archivos = []) {
   // 0. Archivos que no se controlaron: no se ignoran.
   for (const e of errores) deArchivo('Archivo sin controlar', e, null);
   if (errores.length) fueraDeLegajo.push(`${plural(errores.length, 'archivo', 'archivos')} que no se ${errores.length === 1 ? 'pudo' : 'pudieron'} leer y no se ${errores.length === 1 ? 'controló' : 'controlaron'}`);
+
+  if (hojasSinLeer.length) fueraDeLegajo.push(`${plural(hojasSinLeer.length, 'hoja', 'hojas')} de un Excel con datos que no se ${hojasSinLeer.length === 1 ? 'leyó' : 'leyeron'} (${hojasSinLeer.join('; ')})`);
 
   // 1. Cada archivo contra su registro de control.
   let malControl = 0, sinCola = 0;
@@ -408,10 +511,13 @@ export function calcularAcreditacion(p, period, notasBase = [], archivos = []) {
   if (sinCola) fueraDeLegajo.push(`${plural(sinCola, 'archivo', 'archivos')} sin registro de control (puede estar cortado)`);
 
   // 2. Renglón → legajo: por CUIL (tabla empleados) y, si no, por el legajo del renglón (sin ceros adelante).
-  const cuilLeg = new Map();
+  // Un mismo CUIL puede tener varios legajos (reingreso, dos empresas): se guardan todos.
+  const legajosDeCuil = new Map();
   for (const r of p.tablas.empleados || []) {
-    const cuil = soloDigitos(r.CUIL);
-    if (cuil) cuilLeg.set(cuil, p.keyFn(r.ID_EMPLEADO));
+    const cuil = soloDigitos(r.CUIL), leg = p.keyFn(r.ID_EMPLEADO);
+    if (!cuil) continue;
+    if (!legajosDeCuil.has(cuil)) legajosDeCuil.set(cuil, []);
+    if (!legajosDeCuil.get(cuil).includes(leg)) legajosDeCuil.get(cuil).push(leg);
   }
   const legsBase = new Set();
   // Como el script: sólo las pagas desde dos meses antes del período (la paga del mes se puede acreditar el 1° del
@@ -421,16 +527,18 @@ export function calcularAcreditacion(p, period, notasBase = [], archivos = []) {
   const enVentana = (t) => String(t.pago).slice(0, 7) >= desdeMes;
   for (const t of p.todasLasEntradas()) if (enVentana(t)) legsBase.add(t.leg);
   const porNum = new Map();
-  for (const l of [...legsBase, ...cuilLeg.values()]) if (!porNum.has(sinCeros(l))) porNum.set(sinCeros(l), l);
+  for (const l of [...legsBase, ...[...legajosDeCuil.values()].flat()]) if (!porNum.has(sinCeros(l))) porNum.set(sinCeros(l), l);
   for (const r of recs) {
-    r.leg = (r.cuil && cuilLeg.get(r.cuil)) || null;
-    if (!r.leg && r.legajo) r.leg = porNum.get(sinCeros(r.legajo)) ?? null;
+    const porCuil = (r.cuil && legajosDeCuil.get(r.cuil)) || [];
+    const delRenglon = r.legajo ? porNum.get(sinCeros(r.legajo)) ?? null : null;
+    r.leg = porCuil.length > 1 ? (porCuil.includes(delRenglon) ? delRenglon : null) : porCuil[0] ?? delRenglon;
+    if (!r.leg && porCuil.length > 1) r.posibles = porCuil;   // se elige más abajo, cuando se saben los netos
   }
 
   // 3. Netos por paga (legajo y fecha de pago, todas las imputaciones): las del
   // mes, que son las que hay que acreditar, y las de los otros meses del
   // paquete, que sirven para explicar un renglón.
-  const conArchivo = new Set(recs.map(r => r.leg).filter(Boolean));
+  const conArchivo = new Set(recs.flatMap(r => r.posibles || [r.leg]).filter(Boolean));
   const netoDe = new Map();          // legajo → { concepto, col, especifico }
   const usados = new Map();
   const neto = (leg) => {
@@ -470,6 +578,15 @@ export function calcularAcreditacion(p, period, notasBase = [], archivos = []) {
   // y dos o más renglones, todos juntos (cuenta partida); si quedan tantos
   // renglones como pagas, es un importe distinto; después, pagas de otro mes
   // (cada una explica un solo renglón).
+  const pagasLeg = new Map();
+  for (const k of delMes.keys()) { const [l, f] = partes(k); (pagasLeg.get(l) || pagasLeg.set(l, []).get(l)).push(f); }
+  const otrasLeg = new Map();
+  for (const k of otras.keys()) { const [l, f] = partes(k); (otrasLeg.get(l) || otrasLeg.set(l, []).get(l)).push(f); }
+  const igual = (a, b, tol) => Math.abs(exacto(a - b)) <= tol;
+  const conCorte = p.empresasSel.length > 0;
+  const fin = ultimoDia(period);
+  const empresaDe = (l) => p.empresaEnBase(l, fin) ?? p.empresaEl(l, fin);
+  elegirLegajo();
   const porLeg = new Map();
   const sinLeg = [], otraEmp = [];
   for (const r of recs) {
@@ -477,15 +594,41 @@ export function calcularAcreditacion(p, period, notasBase = [], archivos = []) {
     else if (!legsBase.has(r.leg)) otraEmp.push(r);
     else (porLeg.get(r.leg) || porLeg.set(r.leg, []).get(r.leg)).push(r);
   }
-  const pagasLeg = new Map();
-  for (const k of delMes.keys()) { const [l, f] = partes(k); (pagasLeg.get(l) || pagasLeg.set(l, []).get(l)).push(f); }
-  const otrasLeg = new Map();
-  for (const k of otras.keys()) { const [l, f] = partes(k); (otrasLeg.get(l) || otrasLeg.set(l, []).get(l)).push(f); }
   const acreditada = new Map();      // 'legajo|pago' → renglones que la pagan
   const distintas = new Set();       // 'legajo|pago' emparejada con un importe distinto
   const sueltos = [], otroMes = [];
-  const igual = (a, b, tol) => Math.abs(exacto(a - b)) <= tol;
   const mayorPrimero = (a, b) => b.centavos - a.centavos;
+
+  /**
+   * Renglones de un CUIL con varios legajos y sin un legajo propio que lo aclare:
+   * va al que tenga una paga del mes con ese neto. Si ninguno la tiene, al que
+   * tenga una paga sin acreditar (importe distinto o cuenta partida), al que lo
+   * explique una paga de otro mes, al de otra empresa de la base, o al que esté
+   * en la base.
+   */
+  function elegirLegajo() {
+    const dudosos = recs.filter(r => r.posibles);
+    if (!dudosos.length) return;
+    const tomadas = new Set();
+    const pagaIgual = (pagas, importes, l, r) => (pagas.get(l) || []).find(f => !tomadas.has(clave(l, f)) && igual(importes.get(clave(l, f)), r.importe, r.tol));
+    // Primero los renglones que ya tienen legajo: se llevan su paga.
+    for (const r of [...recs.filter(x => x.leg), ...dudosos]) {
+      for (const l of r.posibles || [r.leg]) {
+        const f = pagaIgual(pagasLeg, delMes, l, r);
+        if (!f) continue;
+        tomadas.add(clave(l, f));
+        r.leg = l;
+        break;
+      }
+    }
+    for (const r of dudosos.filter(x => !x.leg)) {
+      const alguno = (condicion) => r.posibles.find(condicion);
+      r.leg = alguno(l => (pagasLeg.get(l) || []).some(f => !tomadas.has(clave(l, f))))
+        ?? alguno(l => pagaIgual(otrasLeg, otras, l, r))
+        ?? alguno(l => conCorte && !legsBase.has(l) && !p.empresasSel.includes(empresaDe(l)))
+        ?? alguno(l => pagasLeg.has(l)) ?? alguno(l => legsBase.has(l)) ?? r.posibles[r.posibles.length - 1];
+    }
+  }
   for (const [l, rs] of porLeg) {
     let libres = [...(pagasLeg.get(l) || [])].sort();
     let resto = [];
@@ -512,6 +655,19 @@ export function calcularAcreditacion(p, period, notasBase = [], archivos = []) {
       if (f) { otrasLibres = otrasLibres.filter(x => x !== f); otroMes.push({ r, pago: f, conPagas: !!pagasLeg.get(l)?.length }); } else sueltos.push(r);
     }
   }
+
+  // La fecha que trae el archivo (Santander, BBVA): si no cae en el mes ni cerca de una de sus pagas, puede ser el
+  // archivo de otro mes, y con los mismos netos cerraría igual. Se avisa y se compara.
+  const pagasDelMes = [...new Set([...delMes.keys()].map(k => partes(k)[1]))];
+  let deOtraFecha = 0;
+  for (const a of leidos) {
+    const lejos = a.renglones.filter(r => r.fecha && r.fecha.slice(0, 7) !== period && !pagasDelMes.some(f => diasEntre(f, r.fecha) <= DIAS_CERCA_DE_LA_PAGA));
+    if (!lejos.length) continue;
+    deOtraFecha++;
+    deArchivo(a.nombre, `${lejos.length === a.renglones.length ? 'Todas las acreditaciones' : `${lejos.length} de las ${a.renglones.length} acreditaciones`} de este archivo tienen fecha ${[...new Set(lejos.map(r => r.fecha))].sort().join(', ')}, `
+      + `lejos de las pagas del mes${pagasDelMes.length ? ` (${[...pagasDelMes].sort().join(', ')})` : ''}: puede ser el archivo de otro mes. Fijate si es el que corresponde; se comparó igual.`, null, { archivo: a.nombre });
+  }
+  if (deOtraFecha) fueraDeLegajo.push(`${plural(deOtraFecha, 'archivo', 'archivos')} del banco con fecha de otro mes`);
 
   // 5. CBU de cada renglón emparejado contra los datos de pago vigentes a la fecha de pago.
   const hayDatosPago = Array.isArray(p.tablas.datos_pago);
@@ -614,11 +770,9 @@ export function calcularAcreditacion(p, period, notasBase = [], archivos = []) {
 
   // Legajos del archivo sin ninguna paga en el acumulado. Con corte por
   // empresa pueden ser de otra empresa de la base (se controlan en su corrida).
-  const conCorte = p.empresasSel.length > 0;
-  const fin = ultimoDia(period);
   const ajenas = [];
   for (const r of otraEmp) {
-    const empresa = p.empresaEnBase(r.leg, fin) ?? p.empresaEl(r.leg, fin);
+    const empresa = empresaDe(r.leg);
     if (conCorte && !p.empresasSel.includes(empresa)) { ajenas.push(r); continue; }
     let deEmpresa = '';
     if (conCorte) {

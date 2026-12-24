@@ -45,14 +45,31 @@ export function filasPorTitulo(sheet, mapping = {}) {
   };
 }
 
+/** ¿La celda del legajo dice "TOTAL GENERAL", "Subtotal…"? Es una suma, no una persona. */
+export const esTextoDeTotal = v => /^(sub[\s-]?)?total(es)?\b/i.test(String(v ?? '').trim());
+
+/** ¿El texto puede ser un legajo? Con letras o guiones también ("A12", "12-B"), pero con algún número y sin espacios. */
+export const pareceLegajo = v => /^[\p{L}\d._/-]*\d[\p{L}\d._/-]*$/u.test(String(v ?? '').trim());
+
 /**
- * Las filas que traen legajo. Afuera quedan subtotales y separadores; si no queda ninguna, la columna no es
- * la del legajo y se corta: seguir con cero empleados no controla nada.
+ * Las filas que traen legajo. Afuera quedan subtotales, separadores y los títulos repetidos a mitad del
+ * archivo; si no queda ninguna, la columna no es la del legajo y se corta: seguir con cero empleados no
+ * controla nada.
  */
 export function filasConLegajo(rows, columna) {
-  const conLegajo = rows.filter(r => r[columna] !== null && r[columna] !== undefined && String(r[columna]).trim() !== '');
+  const conLegajo = rows.filter(r => {
+    const legajo = String(r[columna] ?? '').trim();
+    return legajo !== '' && legajo !== columna && !esTextoDeTotal(legajo);
+  });
   if (conLegajo.length === 0) throw new Error(errorSinLegajos(rows.length, columna));
   return conLegajo;
+}
+
+/** El aviso de las filas que se dejaron afuera por no reconocer el legajo: cuántas y dónde están. */
+export function textoFilasSinLeer(filas) {
+  const n = filas.length;
+  return `${n} ${n === 1 ? 'fila quedó' : 'filas quedaron'} afuera porque lo que traen en la columna del legajo no parece un legajo `
+    + `(fila ${filas.slice(0, 5).join(', ')}${n > 5 ? ` y ${n - 5} más` : ''}). Revisá si son personas.`;
 }
 
 export function errorSinLegajos(filas, columna) {

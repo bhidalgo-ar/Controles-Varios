@@ -341,6 +341,9 @@ const libro = (hojas) => {
     solo.s.unitsWithDiff === 1 && solo.s.unitsTotal === 2 && solo.tier === 'error' && solo.s.headline.includes('1 sólo en CONTA por 900.000,00'));
   assert('uno en cero no', ver([A], [conta('1', '3', 'Administración', 1000), conta('2', '50', 'Deposito', 0)]).tier === 'ok');
 
+  assert('falta un archivo: «Sin controlar», no rojo',
+    ver([], []).tier === 'unchecked' && ver([A], []).tier === 'unchecked');
+
   const otro = ver([A], [conta('1', '77', 'Cualquiera', 999)]);
   assert('ningún centro en común: «Sin controlar», ni verde ni rojo',
     otro.tier === 'unchecked' && otro.s.unitsWithDiff === 0 && /Ningún centro de costo/.test(otro.s.headline));

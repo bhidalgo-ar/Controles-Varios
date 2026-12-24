@@ -49,7 +49,7 @@ como columna vale 0 (en el mes no se liquidó), salvo el caso del aviso de §4.
 | 7 | `SUELDO BRUTO` | `Bruto` | número |
 | 8 | `SUELDO BASICO` | 1000 + 3513 | número |
 | 9 | `ANTIGÜEDAD` | `Ingreso` (fecha) | fecha |
-| 10 | `Cuota Sindical $` | 600000, en positivo | número |
+| 10 | `Cuota Sindical $` | 600000, con el signo dado vuelta: el descuento sale en positivo y la devolución en negativo | número |
 | 11 | `Cuota Solidaria $` | 600015 | número |
 | 12 | `Contribucion Empresa $` | 880104 | número |
 | 13 | `Sind. Optativo Perfumistas s/SAC` | 600004 | número |
@@ -67,6 +67,13 @@ como columna vale 0 (en el mes no se liquidó), salvo el caso del aviso de §4.
 - Legajo con S.A.C. y cuota sindical pero sin 600004: el 600004 sale en 0 y se avisa.
 - Un concepto `28xx` de aguinaldo que no está en la lista del S.A.C. (puede faltar plata en la columna).
 - Legajo sin `Categoría` o sin `Ingreso`: la celda queda vacía (no se inventa) y se avisa.
+
+**[cambió el 24/12/2026; ver D-145]**
+- **Cuota devuelta:** sale en negativo y se nombra al empleado. Antes salía en positivo. A confirmar: que el sindicato la
+  acepte así y que el Tabulado de COTY traiga los descuentos en negativo, que es lo que el control supone.
+- **Dos columnas del mismo concepto** se suman y se avisa.
+- **Un total que no cierra contra el Tabulado:** el titular dice «No la subas todavía» y no «lista para descargar». La
+  descarga no se frena.
 
 ## 5. Pantalla y archivo
 
@@ -107,7 +114,7 @@ como columna vale 0 (en el mes no se liquidó), salvo el caso del aviso de §4.
 3. Contra el Tabulado real de noviembre 2026 (fuera del repo): 51 filas y totales iguales a la planilla
    generada por el script y a la manual: bruto 131.127.666,06; básico 88.398.359,38; cuota sindical
    179.978,43; solidaria 1.654.267,21; contribución 883.983,58. Diferencias conocidas con la manual: el S.A.C.
-   de un legajo de baja (875.534,54, la manual lo tenía en 0), categorías y la fecha de antigüedad.
+   de un legajo de baja (la manual lo tenía en 0), categorías y la fecha de antigüedad.
 4. El `.xls` generado se abre en LibreOffice sin aviso de formato.
 
 ## 9. Autonomía

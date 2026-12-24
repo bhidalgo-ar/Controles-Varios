@@ -438,6 +438,16 @@ assert('toda cuenta de la semilla declara un tipo válido',
   assert('…y no entra a ninguna solapa del archivo (D-020)',
     !JSON.stringify([rCta.asiento, rCta.ctasPorCentro, rCta.ctasGral]).includes('Concepto nuevo'));
 
+  // La misma cuenta al Debe y al Haber: no va al asiento, y se dice de qué concepto es.
+  const rIgual = desdeArchivo([buena, ['ADMINISTRACION', '7', 'Base informativa', 3000, 'SUELDOS', '521101', 'SUELDOS', '521101']]);
+  assert('misma cuenta en los dos lados: avisa cuántas filas son, sin cambiar el color',
+    color(rIgual) === 'ok' && rIgual.filasMismaCuenta === 1
+    && summarizeFinadietAsiento(rIgual).insights.some(i => /misma cuenta al Debe y al Haber/.test(i.label) && i.value === 1));
+  assert('…y se sabe qué concepto es, con su importe',
+    rIgual.conceptosMismaCuenta[0].nro === '7' && rIgual.conceptosMismaCuenta[0].importe === 3000);
+
+  assert('falta el archivo: «Sin controlar», no rojo', color(runFinadietAsiento([], [], {})) === 'unchecked');
+
   // Resultado en los dos lados y sin centro: se pierden las dos patas y cierra igual.
   const rCc = desdeArchivo([buena, ['', '1012', 'Reclasificación', 9000, 'AGUINALDO', '521102', 'SUELDOS', '521101']]);
   assert('cuentas de Resultado sin centro de costo: cierra, pero amarillo y dicho en el titular',
@@ -446,7 +456,7 @@ assert('toda cuenta de la semilla declara un tipo válido',
 
   // Una corrida guardada antes no sabe qué descartó el lector: no se inventa nada.
   const vieja = desdeArchivo([buena]);
-  for (const k of ['filasSinImporte', 'filasSinCuenta', 'filasMismaCuenta', 'conceptosSinImporte', 'conceptosSinCuenta']) delete vieja[k];
+  for (const k of ['filasSinImporte', 'filasSinCuenta', 'filasMismaCuenta', 'conceptosSinImporte', 'conceptosSinCuenta', 'conceptosMismaCuenta']) delete vieja[k];
   assert('una corrida vieja sin esos campos se resume igual', color(vieja) === 'ok');
 }
 

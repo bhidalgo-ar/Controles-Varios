@@ -186,3 +186,20 @@ test('la preferencia de solapa se guarda por control Y por estado', async ({ pag
   // Fichas" para siempre.
   expect(guardado.sinDif).toBe(null);
 });
+
+test('en Fichas, buscar un legajo que el filtro esconde lo muestra y lo avisa', async ({ page }) => {
+  await page.locator('.results-chip', { hasText: 'Todos' }).click();
+  const total = await page.locator('.ficha:visible').count();
+  expect(total).toBeGreaterThan(1);
+  await page.locator('.results-chip', { hasText: 'Con diferencia' }).click();
+  await expect(page.locator('.ficha:visible')).toHaveCount(1);
+  const conDif = await page.locator('.ficha:visible').getAttribute('data-ficha-id');
+  const otro = await page.locator('.ficha').evaluateAll(
+    (els, id) => els.map(e => e.dataset.fichaId).find(x => x !== id), conDif);
+
+  await page.locator('.table-search__input').first().fill(otro);
+  await page.locator('.table-search__option').first().click();
+  await expect(page.locator(`.ficha[data-ficha-id="${otro}"]`)).toBeVisible();
+  await expect(page.locator('.results-chip--active')).toHaveText(/Todos/);
+  await expect(page.locator('.results-toolbar__hint')).toContainText('se pasó a «Todos»');
+});

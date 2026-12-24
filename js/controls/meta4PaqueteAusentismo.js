@@ -29,6 +29,13 @@
 //     comparan como novedad propia.
 //   · Lo liquidado sin novedad cargada lo explica la tabla de ausentismos sólo
 //     si el ausentismo es del mismo tipo.
+//   · Una licencia que cruza el fin de mes no se compara entera contra un solo
+//     mes: se mira lo cargado y lo liquidado en todos los meses que toca. Si
+//     cierra, sale "probablemente explicado" con las fechas. Si el mes cierra
+//     exacto y entre todos se liquidó más de lo cargado, sale como aviso, sin
+//     contar como legajo para revisar: la cantidad puede ser por mes, o la
+//     licencia pagarse dos veces. Falta verificar con un paquete real si Meta4
+//     guarda el total de días en una sola novedad.
 //   · Sin ausencias cargadas ni liquidadas en el mes, el control no aplica: es
 //     un resultado válido y se informa (no es un error ni un verde).
 
@@ -54,6 +61,12 @@ const TOL_IGUAL = 0.01;
 const MESES_PAGO_ATRAS = 2;
 /** Ventana donde se buscan las filas guardadas por número de concepto (no hay otra forma de recorrerlas todas). */
 const MESES_RC_ATRAS = 36, MESES_RC_ADELANTE = 12;
+/**
+ * Una vigencia más larga que esto (o con un fin de relleno, 31/12/2999) es una novedad permanente, no una licencia que
+ * cruza de mes. Los 12 meses son una elección nuestra, no salen del script, de una norma ni de un archivo real: con ese
+ * corte entran las licencias largas y quedan afuera las novedades sin fin. CRITERIO A CONFIRMAR con Guille.
+ */
+const MESES_LICENCIA_MAX = 12;
 
 const ESP = ' (específico del cliente)';
 
@@ -68,6 +81,10 @@ const mesMas = (period, k) => {
   const d = new Date(Date.UTC(a, m - 1 + k, 1));
   return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`;
 };
+/** Cuántos meses hay de un mes al otro ('AAAA-MM'). */
+const mesesEntre = (a, b) => (Number(b.slice(0, 4)) - Number(a.slice(0, 4))) * 12 + Number(b.slice(5, 7)) - Number(a.slice(5, 7));
+/** 'AAAA-MM-DD' → 'DD/MM/AAAA', como lo lee el analista. */
+const dmy = (iso) => iso.split('-').reverse().join('/');
 /** Redondeo a centavos sin el residuo del float (para mostrar). */
 const centavos = (v) => {
   const s = v < 0 ? -1 : 1;
@@ -231,6 +248,49 @@ function pareceImporte(v) {
   return frac !== 0 && frac !== 0.5 && frac !== 1;
 }
 
+// ── La licencia que cruza el fin de mes ──────────────────────────────────────
+
+/**
+ * Lo cargado y lo liquidado de una novedad de un legajo en TODOS los meses que
+ * toca una licencia que cruza el fin de mes. `null` si ninguna de las del mes
+ * cruza. La ventana crece mientras otra novedad del legajo la pise, para que las
+ * dos puntas cuenten las mismas licencias.
+ *
+ * @param {{ desde: string, hasta: string|null, valor: number|null }[]} novedades - las del legajo y concepto, de cualquier mes
+ * @param {string} period
+ * @param {(mes: string) => number} liquidadoEn - lo liquidado de ese concepto en las pagas imputadas a un mes
+ * @param {(mes: string) => boolean} hayPagas - ¿el paquete trae pagas imputadas a ese mes?
+ */
+function licenciaCruzada(novedades, period, liquidadoEn, hayPagas) {
+  const conMeses = novedades.map(x => {
+    const a = x.desde.slice(0, 7), z = x.hasta ? x.hasta.slice(0, 7) : a;
+    const cruza = z > a && mesesEntre(a, z) < MESES_LICENCIA_MAX;
+    return { ...x, a, z: cruza ? z : a, cruza };
+  });
+  const delMes = conMeses.filter(x => x.cruza && x.a <= period && x.z >= period);
+  if (!delMes.length) return null;
+  let a = delMes.map(x => x.a).sort()[0], z = delMes.map(x => x.z).sort().pop();
+  let dentro = [], antes = -1;
+  while (dentro.length !== antes) {
+    antes = dentro.length;
+    dentro = conMeses.filter(x => x.a <= z && x.z >= a);
+    for (const x of dentro) { if (x.a < a) a = x.a; if (x.z > z) z = x.z; }
+  }
+  const meses = [];
+  for (let m = a; m <= z; m = mesMas(m, 1)) meses.push(m);
+  const liquidado = meses.map(mes => ({ mes, valor: exacto(liquidadoEn(mes)) }));
+  const faltan = meses.filter(m => !hayPagas(m));
+  return {
+    fechas: delMes.map(x => `del ${dmy(x.desde)} al ${dmy(x.hasta)}`).join(' y '),
+    cargado: exacto(dentro.reduce((t, x) => t + (x.valor ?? 0), 0)),
+    liquidado: exacto(liquidado.reduce((t, x) => t + x.valor, 0)),
+    // Con un mes sin pagas en el paquete o una cantidad ilegible, la suma no alcanza para decir que falta algo.
+    completa: !faltan.length && dentro.every(x => x.valor !== null),
+    faltan,
+    detalle: liquidado.map(x => `${fmtNum(centavos(x.valor))} en ${x.mes.slice(5)}/${x.mes.slice(0, 4)}`).join(', '),
+  };
+}
+
 // ── 12 Ausentismo cargado contra liquidado ──────────────────────────────────
 
 /**
@@ -247,6 +307,7 @@ export function calcularAusentismo(p, period, notasBase = []) {
 
   // 1. Novedades de ausencia con vigencia en el mes: cantidad cargada por legajo y novedad.
   const cargado = new Map();           // 'legajo|novedad' → { leg, idn, valor, ilegible }
+  const novedadesDe = new Map();       // 'legajo|novedad' → todas sus novedades, de cualquier mes (para la licencia que cruza de mes)
   const enIncidencia = new Map();      // concepto → filas en toda la tabla de novedades
   const cont = { conceptoIlegible: 0, fechaIlegible: 0, valorIlegible: 0, otraEmpresa: 0 };
   for (const r of p.tablas.val_incidencia || []) {
@@ -259,12 +320,16 @@ export function calcularAusentismo(p, period, notasBase = []) {
     const i = fechaPaquete(crudoIni), f = fechaPaquete(crudoFin);
     // Una fecha escrita que no se puede leer no es "sin fecha": se cuenta y se dice.
     if ((crudoIni && !i) || (crudoFin && !f)) { cont.fechaIlegible++; continue; }
-    if ((i && i > fin) || (f && f < ini)) continue;
     const leg = p.keyFn(r.ID_EMPLEADO);
     const k = `${leg}|${idn}`;
-    if (!cargado.has(k)) cargado.set(k, { leg, idn, valor: 0, ilegible: false });
     const crudo = String(r.VALOR ?? '').trim();
     const val = crudo === '' ? 0 : numPaquete(crudo);
+    if (i) {
+      if (!novedadesDe.has(k)) novedadesDe.set(k, []);
+      novedadesDe.get(k).push({ desde: i, hasta: f, valor: val });
+    }
+    if ((i && i > fin) || (f && f < ini)) continue;
+    if (!cargado.has(k)) cargado.set(k, { leg, idn, valor: 0, ilegible: false });
     if (val === null) { cont.valorIlegible++; cargado.get(k).ilegible = true; continue; }   // no vale cero
     cargado.get(k).valor += val;
   }
@@ -407,6 +472,15 @@ export function calcularAusentismo(p, period, notasBase = []) {
     ausLeg.get(leg).push({ tipo: tipos.get(t) || '', txt: `${tipos.get(t) || 'sin nombre'} (tipo ${t}, desde ${i || 'sin fecha'})` });
   }
 
+  // La licencia que cruza el fin de mes se compara contra lo liquidado en todos los meses que toca.
+  const mesDe = (x) => (x.imput || x.pago).slice(0, 7);
+  const mesesConPagas = new Set([...pagas.values()].map(mesDe));
+  const pagasDe = new Map();           // legajo → todas sus pagas
+  for (const x of pagas.values()) (pagasDe.get(x.leg) || pagasDe.set(x.leg, []).get(x.leg)).push(x);
+  const cruceDeMes = (leg, n) => licenciaCruzada(novedadesDe.get(`${leg}|${n}`) || [], period,
+    mes => (pagasDe.get(leg) || []).filter(x => mesDe(x) === mes).reduce((t, x) => t + (conceptosDeLaPaga(x, idsDeColumna).get(n) || 0), 0),
+    mes => mesesConPagas.has(mes));
+
   // ¿El concepto se guarda en el acumulado? Si no, "no aparece" no quiere decir "no se liquidó".
   const seGuarda = (id) => !!p.colConcepto(id) || p.conceptosRc.has(id);
 
@@ -416,7 +490,7 @@ export function calcularAusentismo(p, period, notasBase = []) {
   const partes = (k) => { const i = k.lastIndexOf('|'); return [k.slice(0, i), k.slice(i + 1)]; };
   const claves = [...new Set([...cargado.keys(), ...liquidado.keys()])]
     .sort((a, b) => porLegajo(partes(a)[0], partes(b)[0]) || porNumero(partes(a)[1], partes(b)[1]));
-  let sinLiquidar = 0, sinCarga = 0, distintos = 0, sinImporte = 0, noComparables = 0;
+  let sinLiquidar = 0, sinCarga = 0, distintos = 0, sinImporte = 0, noComparables = 0, cruzan = 0, pagadasDeMas = 0, porConfirmar = 0;
   for (const k of claves) {
     const [leg, n] = partes(k);
     legajos.add(leg);
@@ -441,13 +515,31 @@ export function calcularAusentismo(p, period, notasBase = []) {
       continue;
     }
     comparados.add(leg);
+    const cruce = ca === null ? null : cruceDeMes(leg, n);
+    if (cruce) cruzan++;
+    const deMas = !!cruce && cruce.liquidado - cruce.cargado > TOL_IGUAL;
+    if (deMas) pagadasDeMas++;
+    /** La sugerencia de una diferencia y su explicación cuando la licencia cruza de mes (sin cruce, la de siempre). */
+    const conCruce = (sugerencia, obs) => {
+      if (!cruce) return hallazgo(sugerencia, obs);
+      // `caso`: cómo se junta en los motivos de la pantalla; sin esto diría que el mes no la tomó, y puede estar en el otro.
+      const cierra = Math.abs(cruce.liquidado - cruce.cargado) <= TOL_IGUAL;
+      fila.caso = deMas ? 'licencia que cruza de mes con más liquidado que cargado' : cierra ? 'licencia repartida entre dos o más meses' : 'licencia que cruza de mes y no cierra';
+      const base = `${obs} La licencia cruza de mes (${cruce.fechas}): en los meses que toca se cargó ${fmtNum(centavos(cruce.cargado))} y se liquidó ${fmtNum(centavos(cruce.liquidado))} (${cruce.detalle})`;
+      if (deMas) return hallazgo(sugerencia, `${base}, más de lo cargado: ¿se pagó dos veces?`);
+      if (cierra) return hallazgo('explicado', `${base}: entre los dos coincide.`);
+      if (cruce.completa) return hallazgo(sugerencia, `${base}: falta liquidar la diferencia.`);
+      const porQue = cruce.faltan.length ? `el paquete no trae pagas de ${cruce.faltan.map(m => `${m.slice(5)}/${m.slice(0, 4)}`).join(', ')}` : 'otra novedad de la misma licencia tiene la cantidad ilegible';
+      // Sin nada liquidado en ningún mes no hay reparto que explique nada.
+      return hallazgo(cruce.liquidado === 0 ? null : 'explicado', `${base}. No se pudo confirmar: ${porQue}.`);
+    };
     if (li === null) {
       if (!pagasMesDe.has(leg)) {
         sinLiquidar++;
-        hallazgo(null, `Cargó ${fmtNum(centavos(ca))} de ${nom} y el legajo no tiene pagas imputadas al mes.`);
+        conCruce(null, `Cargó ${fmtNum(centavos(ca))} de ${nom} y el legajo no tiene pagas imputadas al mes.`);
       } else if (ca !== 0) {
         sinLiquidar++;
-        hallazgo('real', `Cargó ${fmtNum(centavos(ca))} de ${nom} y la liquidación del mes no lo tomó.`);
+        conCruce('real', `Cargó ${fmtNum(centavos(ca))} de ${nom} y la liquidación del mes no lo tomó.`);
       }
       continue;
     }
@@ -475,7 +567,13 @@ export function calcularAusentismo(p, period, notasBase = []) {
     fila.diferencia = centavos(dif);
     if (Math.abs(dif) > TOL_IGUAL) {
       distintos++;
-      hallazgo('real', `Cargó ${fmtNum(centavos(ca))} de ${nom} y la liquidación del mes tomó ${fmtNum(centavos(li))}.`);
+      conCruce('real', `Cargó ${fmtNum(centavos(ca))} de ${nom} y la liquidación del mes tomó ${fmtNum(centavos(li))}.`);
+    } else if (deMas) {
+      // El mes cierra solo y entre los meses que toca se liquidó más de lo cargado. Si la cantidad se carga por mes está
+      // bien; si es la de toda la licencia, se pagó dos veces. No está confirmado cómo la guarda Meta4: se avisa, no se decide.
+      Object.assign(fila, { aviso: true, caso: 'licencia que cruza de mes con más liquidado que cargado',
+        obs: `Cargó ${fmtNum(centavos(ca))} de ${nom} y la liquidación del mes tomó lo mismo. La licencia cruza de mes (${cruce.fechas}): en los meses que toca se cargó ${fmtNum(centavos(cruce.cargado))} y se liquidó ${fmtNum(centavos(cruce.liquidado))} (${cruce.detalle}). `
+          + 'Si la cantidad se carga por mes, está bien; si es la de toda la licencia, ¿se pagó dos veces? No se pudo confirmar.' });
     }
     // En las pagas del mes donde está la novedad tienen que estar los importes con que se liquida siempre.
     const conNovedad = (pagasMesDe.get(leg) || []).filter(pm => pm.valores.has(n));
@@ -483,7 +581,9 @@ export function calcularAusentismo(p, period, notasBase = []) {
     if (faltan.length) {
       sinImporte++;
       hallazgo(fila.sugerencia, `Liquidó ${fmtNum(centavos(li))} de ${nom} y en esas pagas ${faltan.map(i => `falta ${conNombre(p, i)}`).join('; ')}; se liquida siempre con ese importe.`);
+      delete fila.aviso;
     }
+    if (fila.aviso) porConfirmar++;
   }
 
   // Notas.
@@ -506,6 +606,10 @@ export function calcularAusentismo(p, period, notasBase = []) {
   notas.push(`Cantidades (días u horas) cargadas en val_incidencia con vigencia en el mes contra el mismo concepto en las pagas imputadas al mes (con pago desde ${desde}). `
     + `Los conceptos con que se liquida cada novedad salen de la historia del acumulado (${plural(total, 'paga', 'pagas')}): aparecen en el ${Math.round(VINCULO_CON * 100)} % o más de las pagas con la novedad `
     + `y en el ${Math.round(VINCULO_SIN * 100)} % o menos de las demás, con al menos ${VINCULO_MIN_CASOS} pagas con la novedad.`);
+  if (cruzan) {
+    notas.push(`${plural(cruzan, 'ausencia cargada cruza', 'ausencias cargadas cruzan')} el fin de mes${pagadasDeMas ? ` (${pagadasDeMas} con más liquidado que cargado)` : ''}: se miró lo cargado y lo liquidado en todos los meses que toca, `
+      + 'dando por hecho que la cantidad cargada es la de toda la licencia y no la de cada mes. Eso falta verificarlo con un paquete real. Por eso, si el mes cierra exacto y en el total se liquidó de más, sale como aviso y no cuenta como legajo para revisar.');
+  }
   if (columnasCompartidas) notas.push('En este paquete hay conceptos que graban en una misma columna del acumulado: la app no los distingue entre sí, y si uno de ellos es una novedad de ausencia lo liquidado puede ser del otro.');
   if (ausDelMes) {
     notas.push(`Tabla de ausentismos de Meta4: ${plural(ausDelMes, 'licencia', 'licencias')} con vigencia en el mes; explican lo liquidado sin novedad cargada sólo si son del mismo tipo `
@@ -519,6 +623,9 @@ export function calcularAusentismo(p, period, notasBase = []) {
   if (noComparables) notas.push(`${plural(noComparables, 'ausencia cargada no se pudo', 'ausencias cargadas no se pudieron')} comparar (valor ilegible, o concepto que no se guarda en el acumulado): ${noComparables === 1 ? 'sale' : 'salen'} para revisar, no se ${noComparables === 1 ? 'toma' : 'toman'} como liquidada ni como cero.`);
   notas.push('[FALTA: lo que informó el cliente (planilla de ausentismo, formato libre por cliente): acá se cruza sólo lo cargado contra lo liquidado]');
 
+  if (porConfirmar) {
+    fueraDeLegajo.push(`${plural(porConfirmar, 'licencia que cruza de mes cierra', 'licencias que cruzan de mes cierran')} en éste y en el total ${porConfirmar === 1 ? 'tiene' : 'tienen'} más liquidado que cargado: puede ser que la cantidad se cargue por mes, o que se haya pagado dos veces, y no se pudo confirmar`);
+  }
   const sinComparables = comparados.size === 0;
   if (sinComparables) fueraDeLegajo.push('ninguna ausencia del mes se pudo comparar contra lo liquidado');
   return {
@@ -533,7 +640,7 @@ export function calcularAusentismo(p, period, notasBase = []) {
     ],
     legajosAlerta: legajosDeFilas(filas),
     conteos: { evaluados: legajos.size, alertas: conDiferencia, comparados: comparados.size, sinLiquidar, sinCarga, distintos, sinImporte, noComparables,
-      novedades: novConceptos.size, dependientes: dependientes.size, pagasHistoria: total },
+      cruzanDeMes: cruzan, pagadasDeMas, licenciasPorConfirmar: porConfirmar, novedades: novConceptos.size, dependientes: dependientes.size, pagasHistoria: total },
   };
 }
 

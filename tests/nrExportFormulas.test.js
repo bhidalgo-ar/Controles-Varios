@@ -25,8 +25,8 @@ const colNum = key => keys.indexOf(key) + 1;
 
 // ── El contrato: tres bloques, sin conceptos inventados ─────────────────────
 
-assert('el contrato trae Legajo + # Difs + los tres bloques de conceptos',
-  contract.columns.length === 2 + NR_CONCEPTS.length * 3);
+assert('el contrato trae Legajo + # Difs + Falta en + los tres bloques de conceptos',
+  contract.columns.length === 3 + NR_CONCEPTS.length * 3);
 assert('los conceptos están en los tres bloques, con la clave de cada uno',
   NR_CONCEPTS.every(c => keys.includes(`nr_${c.key}`) && keys.includes(`tab_${c.key}`) && keys.includes(c.key)));
 assert('no hay claves repetidas (una clave repetida haría que dos columnas lean la misma celda)',

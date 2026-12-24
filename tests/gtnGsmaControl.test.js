@@ -186,7 +186,8 @@ assert('gate: el registry lo devuelve desde el state del wizard', ctrl.blockers(
 }).length === 1);
 const rSac = correr(rowsSac, { meta: metaSac });
 assert('run(): concepto sin asignar → { error } que nombra el código', typeof rSac.error === 'string' && rSac.error.includes('2804'));
-assert('run(): el error se resume en rojo', summarizeGtnGsma(rSac).status === 'error');
+assert('run(): el error se resume como error y «Sin controlar» (no se comparó nada, no es una diferencia)',
+  summarizeGtnGsma(rSac).status === 'error' && summarizeGtnGsma(rSac).sinControlar === true);
 const cfgSac = asignar(DEFAULT_GTN_GSMA_CONFIG(), '2804', 'thirteenthSalary', { fecha: '2026-11-25' });
 const rSacOk = correr(rowsSac, { meta: metaSac, config: cfgSac });
 assert('asignado por el analista: corre y suma en 13th salary', !rSacOk.error
@@ -536,6 +537,18 @@ assert('GTN anterior: una página web sin datos también corta con un mensaje cl
   const conNuevo = summarizeGtnGsma(correr([...rowsOk, liq('9', 'URZI AGUSTIN', 700)]));
   assert('semáforo: los demás avisos (empleado nuevo) siguen sin pintar', semaforoTierOf(conNuevo, 2) === 'ok');
   assert('semáforo: todos cierran → verde', semaforoTierOf(summarizeGtnGsma(correr(rowsOk)), 2) === 'ok');
+
+  // Un concepto que no da el TOTAL GENERAL: el neto puede cerrar igual y la columna del GTN estar mal.
+  const metaTg = metaDe(rowsOk);
+  const rTg = correr(rowsOk, { meta: { ...metaTg, totalGeneral: { ...metaTg.totalGeneral, imp_1000: metaTg.totalGeneral.imp_1000 + 100 } } });
+  const sTg = summarizeGtnGsma(rTg);
+  assert('semáforo: un concepto que no cierra contra el TOTAL GENERAL → amarillo, con 0 empleados con diferencia',
+    rTg.checks['1000'].cierra === false && semaforoTierOf(sTg, 2) === 'warn' && sTg.unitsWithDiff === 0 && sTg.status === 'warning');
+  assert('…y lo dicen el titular y la etiqueta', sTg.headline.includes('1 concepto no cierra contra el TOTAL GENERAL')
+    && sTg.warnText === '1 concepto no cierra contra el TOTAL GENERAL');
+  const viejaTg = { ...rTg }; delete viejaTg.checks;
+  assert('una corrida sin esos chequeos se resume igual y no inventa el aviso', semaforoTierOf(summarizeGtnGsma(viejaTg), 2) === 'ok');
+  assert('semáforo: falta un archivo → «Sin controlar», no rojo', semaforoTierOf(summarizeGtnGsma(runGtnGsma([], [], {})), 2) === 'unchecked');
   assert('semáforo: el piso no baja un rojo', semaforoTierOf({ status: 'warning', unitsTotal: 2, unitsWithDiff: 2, semaforoFloor: 'warn' }, 2) === 'error');
 }
 

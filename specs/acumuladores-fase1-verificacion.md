@@ -119,6 +119,8 @@
      línea de piso real de tributación — calculado de los datos, no de una
      escala legal externa. Etiqueta neutral ("para revisar"), no "error" ni
      "mal calculado" (ver §5, punto sobre el caso 1561).
+     **[cambió el 24/12/2026: ahora es «Lectura del crudo contra la hoja DATOS», el TOTAL contra la suma de las filas del
+     crudo. Un importe que no se puede leer deja al legajo «Sin comparar»; ver D-143]**
 2. **Dirección B — Fichas por legajo**, accesible desde una segunda tab:
    buscador, filtro (todos / con algo para revisar / sin movimiento), orden
    (mayor bruto / mayor SAC teórico / legajo / nombre), tarjeta expandible
@@ -169,7 +171,7 @@
   de POP en el repo) + verificación manual en navegador con Playwright.
 - **Criterio de éxito concreto:**
   - Nuevos asserts en `tests/acumuladoresGananciasControl.test.js` cubriendo
-    cada chequeo nuevo (reconciliación con un caso roto a propósito, CUIL
+    cada chequeo nuevo (reconciliación con un caso roto a propósito —desde D-143, lectura del crudo—, CUIL
     faltante, salto grande, coherencia con tope configurado y sin configurar).
   - `npm run test:unit` en verde, 15+ suites.
   - Verificación visual en navegador (`python3 -m http.server` + Playwright)

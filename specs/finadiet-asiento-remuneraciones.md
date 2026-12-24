@@ -84,8 +84,8 @@ El parser descarta y **cuenta** en `parseMetadata`:
 
 **Qué se ve en los resultados** (D-140): las filas sin importe legible se listan por concepto e impiden el verde,
 porque faltan en el Debe y en el Haber y el asiento cierra igual. Las que no tienen ninguna cuenta se listan por
-concepto con su importe, sin cambiar el color. Las que tienen la misma cuenta en los dos lados se cuentan y la
-pantalla no las muestra.
+concepto con su importe, sin cambiar el color. Las que tienen la misma cuenta en los dos lados se listan
+igual, sin cambiar el color; una corrida vieja guardó sólo la cantidad (D-145).
 
 Si **todas** las filas se descartan, el parser corta con un error que dice cuántas leyó y por qué las
 descartó. No devuelve "0 filas, todo en orden".

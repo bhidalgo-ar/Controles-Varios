@@ -334,7 +334,7 @@ assert('la fila RC (sin columna) no suma', cerca(paqueteA.suma('1', PERIODO, ['I
     const sinNorma = ex('m4p_netos_imposibles', { ...base, normas: base.normas.map(n => ({ ...n, ID_TOTAL: '' })) });
     assert('17 con el total pero sin el concepto que lo graba (normas sin ID_TOTAL): también no puede, igual que al correr',
       sinNorma.e.estado === 'no_puede' && sinNorma.r.error === `Sin controlar: ${sinNorma.e.motivos[0]}.`, { e: sinNorma.e, r: sinNorma.r.error });
-    const sinNetoNiHaberes = ex('m4p_netos_imposibles', { ...base, totales: [], conceptos: base.conceptos.filter(r => r.ID_CONCEPTO !== '9000') });
+    const sinNetoNiHaberes = ex('m4p_netos_imposibles', { ...base, totales: [{ ID_TOTAL: '2', N_TOTAL: 'Descuentos' }], conceptos: base.conceptos.filter(r => r.ID_CONCEPTO !== '9000') });
     assert('17 sin el neto y sin haberes: no puede (el neto solo se completaría en pantalla, pero con lo otro no alcanza)',
       sinNetoNiHaberes.e.estado === 'no_puede' && sinNetoNiHaberes.e.pide.length === 0 && sinNetoNiHaberes.e.motivos.length === 2, sinNetoNiHaberes.e);
     const ok17 = ex('m4p_netos_imposibles', base);
@@ -740,6 +740,62 @@ const correr = (fn, tablas, period = '2026-11', opts = {}) => revisar(fn([], [],
   assert('negativos: un retroactivo negativo compensado en el mes no sale', !r.filas.some(x => x.legajo === '2'));
   assert('negativos: medio centavo negativo no sale; una columna que no es total ni acumulado tampoco', legs === '1,5', legs);
   assert('negativos: un legajo con dos columnas negativas cuenta una vez', r.filas.filter(x => x.legajo === '5').length === 2 && r.conteos.alertas === 2, r.conteos);
+}
+
+// ── Paquete cortado (PQA-5) y dos paquetes juntos (PQA-6) ────────────────────
+
+{
+  const P = '2026-11';
+  const archivo = (name, text, carpeta) => ({ name, text: async () => text, ...(carpeta ? { webkitRelativePath: `${carpeta}/${name}` } : {}) });
+  const cab = 'legajo;fec_pago;fec_imputacion;tp_pago;tp_imput;tabla;columna;id_concepto;nombre;tipo_concepto;valor;sociedad\r\n';
+  const filaCsv = (l, col, v) => `${l};2026-11-28;2026-11-01;1;1;RL;${col};1;X;1;${v};S1\r\n`;
+  const legs = Array.from({ length: 10 }, (_, i) => i + 1);
+  const entero = cab + legs.map(l => filaCsv(l, 'IMP_NETO', l === 9 ? '-500.00' : '900.00') + filaCsv(l, 'TOT_HAB', '1000.00')).join('');
+  const resto = [
+    archivo('conceptos.csv', 'ID_CONCEPTO;NOMBRE_LARGO;N_ACUMULADO\r\n9000;LIQUIDO;IMP_NETO\r\n8900;TOTAL HABERES;TOT_HAB\r\n'),
+    archivo('totales.csv', 'ID_TOTAL;N_TOTAL\r\n1;Haberes\r\n'),
+    archivo('normas.csv', 'ID_CONCEPTO;SALIDA_TOTAL;ID_TOTAL\r\n8900;;1\r\n'),
+    archivo('fases_alta.csv', `ID_EMPLEADO;FEC_ALTA_EMPLEADO;FEC_BAJA\r\n${legs.map(l => `${l};2020-01-01;\r\n`).join('')}`),
+  ];
+  const resumen = (tablas) => archivo('resumen.json', JSON.stringify({ cliente: 'X', periodo: '202611', meses_acumulado: 1, tablas }));
+  const correr17 = async (archivos) => {
+    const c = await leerCarga(archivos);
+    const p = armarPaquete(c.tablas);
+    return { c, e: evaluarNecesidades('m4p_netos_imposibles', c, p, P), r: runM4pNetosImposibles([], [], { paquete: p, period: P, carga: c }) };
+  };
+
+  const bien = await correr17([archivo('acumulado_largo.csv', entero), ...resto, resumen([{ tabla: 'acumulado_largo', filas: 20 }, { tabla: 'fases_alta', filas: 10 }])]);
+  assert('PQA-5: un paquete entero no se da por cortado y encuentra el neto negativo', Object.keys(bien.c.cortadas).length === 0 && bien.c.avisos.length === 0 && bien.e.estado === 'listo' && bien.r.conteos.alertas === 1, { c: bien.c.cortadas, e: bien.e });
+
+  const aMitad = await correr17([archivo('acumulado_largo.csv', entero.slice(0, entero.indexOf('9;2026-11-28') - 14)), ...resto]);
+  assert('PQA-5: la última fila incompleta delata el corte, aunque no haya resumen.json', aMitad.c.cortadas.acumulado_largo === 'la última fila está incompleta', aMitad.c.cortadas);
+  assert('PQA-5: con el acumulado cortado el control no corre: «Sin controlar», y pide el paquete de nuevo',
+    aMitad.e.estado === 'no_puede' && aMitad.e.pedirDeNuevo && aMitad.r.error?.startsWith('Sin controlar') && aMitad.r.error.includes('llegó cortada'), { e: aMitad.e, r: aMitad.r.error });
+
+  const enElBorde = await correr17([archivo('acumulado_largo.csv', entero.slice(0, entero.indexOf('9;2026-11-28'))), ...resto, resumen([{ tabla: 'acumulado_largo', filas: 20 }])]);
+  assert('PQA-5: cortado justo al final de una fila, lo delatan las filas que anotó la extracción',
+    enElBorde.c.cortadas.acumulado_largo === 'trae 16 filas de las 20 que bajó la extracción' && enElBorde.e.estado === 'no_puede', enElBorde.c.cortadas);
+  const sinCantidad = await correr17([archivo('acumulado_largo.csv', entero), ...resto, resumen([{ tabla: 'acumulado_largo' }, { tabla: 'fases_alta', filas: null }])]);
+  assert('PQA-5: si el resumen no trae la cantidad no se compara nada', Object.keys(sinCantidad.c.cortadas).length === 0 && sinCantidad.e.estado === 'listo', sinCantidad.c.cortadas);
+  const deMas = await correr17([archivo('acumulado_largo.csv', entero), ...resto, resumen([{ tabla: 'acumulado_largo', filas: 18 }])]);
+  assert('PQA-5: más filas que las anotadas no es un corte: avisa y corre', Object.keys(deMas.c.cortadas).length === 0 && deMas.c.avisos.length === 1 && deMas.e.estado === 'listo', deMas.c);
+
+  const otraTabla = await correr17([archivo('acumulado_largo.csv', entero), ...resto, archivo('hist_contratos.csv', 'ID_EMPLEADO;FEC_INI_CONTRATO;FEC_FIN_CONTRATO;FEC_FIN_PER_PRUEBA\r\n1;2020-01-01;;\r\n2;2020-0')]);
+  assert('PQA-5: una tabla cortada que el control no usa no lo frena, y frena al que sí',
+    otraTabla.e.estado === 'listo' && evaluarNecesidades('m4p_vencimientos', otraTabla.c, armarPaquete(otraTabla.c.tablas), P).estado === 'no_puede', otraTabla.c.cortadas);
+  const opcional = await correr17([archivo('acumulado_largo.csv', entero), ...resto.slice(0, 3), archivo('fases_alta.csv', 'ID_EMPLEADO;FEC_ALTA_EMPLEADO;FEC_BAJA\r\n1;2020-01-01;\r\n2;2020')]);
+  const pOp = armarPaquete(opcional.c.tablas);
+  assert('PQA-5: cortada una tabla opcional del control, tampoco corre', evaluarNecesidades('m4p_vencimientos', { ...opcional.c, tablas: { ...opcional.c.tablas, hist_contratos: [{ ID_EMPLEADO: '1' }] } }, pOp, P).motivos.some(m => m.includes('fases_alta llegó cortada')), opcional.c.cortadas);
+  const comillas = await leerCarga([archivo('totales.csv', 'ID_TOTAL;N_TOTAL\r\n1;Haberes\r\n2;"Descuen')]);
+  assert('PQA-5: un texto entre comillas que no cierra también es un corte', !!comillas.cortadas.totales, comillas.cortadas);
+
+  // Dos versiones soltadas juntas.
+  const falla = async (archivos) => { try { await leerCarga(archivos); return null; } catch (err) { return err.message; } };
+  const dos = await falla([archivo('conceptos.csv', 'A', '2026-11 Mensual v1'), archivo('totales.csv', 'A', '2026-11 Mensual v1'),
+    archivo('conceptos.csv', 'A', '2026-11 Mensual v2'), archivo('totales.csv', 'A', '2026-11 Mensual v2')]);
+  assert('PQA-6: dos carpetas juntas no se cargan, y el mensaje nombra las dos', dos?.includes('"2026-11 Mensual v1" y "2026-11 Mensual v2"') && dos.includes('No se cargó nada'), dos);
+  assert('PQA-6: dos resumen.json también', !!(await falla([archivo('resumen.json', '{}'), archivo('resumen.json', '{}')])));
+  assert('PQA-6: un archivo repetido que la app no usa no frena', (await falla([archivo('otra_cosa.csv', 'A'), archivo('otra_cosa.csv', 'A'), archivo('totales.csv', 'ID_TOTAL;N_TOTAL\n1;Haberes\n')])) === null);
 }
 
 assert(`legajosAlerta: ${corridasRevisadas()} corridas revisadas, ninguna con conteo incoherente`, corridasRevisadas() > 0, corridasRevisadas());

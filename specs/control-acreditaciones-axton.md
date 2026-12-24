@@ -38,7 +38,9 @@ alcance: es un control puntual sobre un archivo puntual.
 
 Export `contacred` de Axton, formato fijo. La fila 1 es un separador (`----`);
 los encabezados están en la fila 2 y los datos arrancan en la 3. La última fila
-es `TOTAL GENERAL` (se descarta por no tener legajo).
+es `TOTAL GENERAL`: no es una acreditación y es contra lo que cierra el reporte **[cambió el 24/12/2026: antes se
+descartaba y se cerraba contra la suma de lo leído; ver D-143]**. También valen `Total General (n legajos)` y
+`Total`, si es uno solo y cierra la hoja. Sin esa fila, o si no se puede leer, no se afirma que cierra.
 
 Encabezados: `Legajo`, `Apellido y Nombre`, `CUIT`, `Cliente`, `U.O. Cliente`,
 `U.O. Propia`, `Liquidacion`, `Neto`, `Grupo`, `Día de Pago`, `Listado`,
@@ -66,6 +68,8 @@ Particularidades verificadas sobre el archivo de julio de POP:
 
 Entra la fila que tenga `Listado` **o** `Neto`. Cierra exacto contra el archivo
 de julio: 556 con importe + 4 con listado sin importe + 305 descartadas = 865.
+Desde el 24/12/2026 (D-143): la que trae un `Neto` que no se puede leer entra marcada y no suma, y la que trae importe y no
+tiene legajo se cuenta en un aviso. Con cualquiera de las dos el control no sale en verde.
 
 ### 2. Cómo se agrupan las hojas
 

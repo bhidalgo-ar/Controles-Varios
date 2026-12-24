@@ -19,6 +19,10 @@
 
 globalThis.document = { addEventListener: () => {} };
 
+import 'fake-indexeddb/auto';
+import Dexie from 'dexie';
+globalThis.Dexie = Dexie;
+
 const { buildParserMapping, findHeaderForConcept } = await import('./js/parsers/conceptMatcher.js');
 const { CATALOGO_SEED } = await import('./js/data/catalogoSeed.js');
 
@@ -113,6 +117,31 @@ assert('INDEM_INTEG existe en el catálogo semilla', !!indemInteg);
     findHeaderForConcept(c, ['Sueldo Bruto Mensual'])?.strategy === 'contains');
   assert('sin ningún match devuelve null',
     findHeaderForConcept(c, ['OTRA_COSA_CUALQUIERA']) === null);
+}
+
+// ── En el Tabulado manda el código del concepto, no el nombre parecido ───────
+// Con el catálogo estándar, "COCHERA" se quedaba con el impuesto a la cochera y
+// "SUELDO" con la primera columna que lo tuviera adentro.
+{
+  const { autoDetectTabExtraConfig } = await import('./js/ui/controlsWizard.js');
+  const { TAB_CODE_SEEDS } = await import('./js/controls/tabCodes.js');
+  const { conceptCodeToKeyFor } = await import('./js/ui/fileTypes.js');
+  const tab = (...headers) => autoDetectTabExtraConfig(['EMPLEADO', ...headers], null);
+
+  const cochera = tab('4899-COCHERA_IG', '8805-DTO_COCHERA');
+  assert('Tabulado: el descuento de cochera es 8805, aunque 4899-COCHERA_IG esté antes', cochera.tabDtoCocheraColumn === '8805-DTO_COCHERA');
+  const sueldo = tab('1001-DIF_SUELDO', '1163-SUELDO_ANUAL_COMPL', '1003-SUELDO');
+  assert('Tabulado: el sueldo es 1003, aunque 1001-DIF_SUELDO esté antes', sueldo.tabSalBaseColumn === '1003-SUELDO');
+  assert('Tabulado: sin 1003, el sueldo anual no se propone como sueldo', !tab('1163-SUELDO_ANUAL_COMPL').tabSalBaseColumn);
+  assert('Tabulado: sin 8805, el impuesto a la cochera no se propone como descuento', !tab('4899-COCHERA_IG').tabDtoCocheraColumn);
+  assert('Tabulado: si el cliente renombró el concepto, el código lo encuentra igual', tab('1003-HABER_MENSUAL').tabSalBaseColumn === '1003-HABER_MENSUAL');
+
+  const claves = conceptCodeToKeyFor('tab_control');
+  const codigoDelCatalogo = c => c.alias.map(a => /^(\d+)-$/.exec(a)?.[1]).find(Boolean);
+  const distintos = CATALOGO_SEED.filter(c => claves[c.codigo]
+    && codigoDelCatalogo(c) !== TAB_CODE_SEEDS[claves[c.codigo]]);
+  assert(`el catálogo estándar y TAB_CODE_SEEDS dicen los mismos códigos (distintos: ${distintos.map(c => c.codigo).join() || 'ninguno'})`,
+    distintos.length === 0);
 }
 
 console.log(`\n${ok} ✓  ${fail} ✗`);

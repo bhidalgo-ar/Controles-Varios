@@ -10,7 +10,7 @@
 import { makeLegajoKey } from '../utils/legajo.js';
 import { PARAM_DEFS } from './meta4Parametros.js';
 import { NR_CONCEPTS } from './nr.js';
-import { toleranceOfResults } from './tolerance.js';
+import { isDiff, toleranceOfResults } from './tolerance.js';
 
 /**
  * Los controles que guardan a TODOS los que miraron, con la cuenta de cada uno: `filas` (la nómina), `key` (la misma
@@ -52,7 +52,7 @@ function verificado(controlId, filasHoy, filasAntes, tolAntes) {
   const hoy = filasHoy.map(difs);
   // Antes estaba en un solo archivo (D-140): no tenía ninguna cuenta. Corregido es que hoy tenga al menos una.
   if (!filasAntes.some(f => difs(f).some(num))) return hoy.every(h => h.some(num));
-  return filasAntes.map(difs).every(fila => fila.every((v, i) => !num(v) || Math.abs(v) <= tolAntes || hoy.every(h => num(h[i]))));
+  return filasAntes.map(difs).every(fila => fila.every((v, i) => !num(v) || !isDiff(v, tolAntes) || hoy.every(h => num(h[i]))));
 }
 
 /** Las claves de los marcados; `null` si el control no las informa, o informa menos de los que contó. */

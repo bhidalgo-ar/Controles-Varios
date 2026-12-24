@@ -268,6 +268,9 @@ sin legajo, y los valores que no son un número. Más cuatro chequeos de armado:
 que los importes y las cantidades del F2 sumen lo mismo que la planilla leída
 (al centavo — es estructural), que todas las columnas con datos tengan concepto,
 y que la unidad organizativa esté declarada.
+**[cambió el 24/12/2026: el `#N/D` y los demás errores de Excel también quedan afuera con su motivo, y el texto con
+números («5 HS 100%») no se convierte. Dos columnas con el mismo código en un legajo se suman, con aviso y sin verde;
+ver D-143]**
 
 **Contra el importador ya armado** (cuando el analista lo carga): cruce por
 legajo + código, consolidando por legajo **los dos lados** con la misma clave, en
@@ -385,7 +388,8 @@ comparar nada** — no tener con qué comparar no es aprobar (D-073). Excepción
 novedades son todas conceptos declarados "no llega a la liquidación" no cuenta, porque ahí no hay
 nada que comparar por decisión del analista y no por un hueco del archivo. Un valor ilegible, una fila sin
 legajo o una columna sin código en el importador impiden el verde. Si ningún legajo del importador está en la
-liquidación, o el control frena con un error, sale «Sin controlar» y no rojo (D-140).
+liquidación, o el control frena con un error, sale «Sin controlar» y no rojo (D-140). Con el Tabulado o el Totales de otro
+mes compara igual y no sale en verde (D-143).
 
 **Ningún parser nuevo:** los tres lectores ya existían (N0a y N0b). Ningún control existente
 cambia de comportamiento.

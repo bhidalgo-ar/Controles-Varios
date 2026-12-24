@@ -27,6 +27,7 @@ import { CATALOGO_SEED } from '../data/catalogoSeed.js';
 import { necessityOfKey, typeOfKey, NECESSITY, OMITIDO, esOmitido } from '../exports/contracts.js';
 import { columnValues, columnHintHtml } from './columnHints.js';
 import { collectRunWarnings } from './runWarnings.js';
+import { originNoticesHtml, renderTabOrigin, tabOriginNotices } from './tabOrigin.js';
 import { initFileUploadStep, matchLevel, matchSelectStyle, wireColumnHints } from './fileUpload.js';
 import { autoDetectFor, extraFieldGroupsFor, conceptCodeToKeyFor, fileTypeLabel, flowFor } from './fileTypes.js';
 import { tabFieldParts, necessityHelp, fieldBadgeHtml } from './fieldHelp.js';
@@ -1289,10 +1290,13 @@ function mountOptionalRow(zona, fileSpec, { cargado, aviso = null, refrescos = n
   return host;
 }
 
+/** ¿Algún control elegido usa el Tabulado? Puede haber uno en memoria que esta corrida no mira. */
+function usesTab(state) {
+  return state.selectedControls.some(id => CONTROL_REGISTRY[id]?.tabRequired !== false);
+}
+
 function renderStepFiles(container, state, root) {
-  const anyTabRequired = state.selectedControls.some(
-    id => CONTROL_REGISTRY[id]?.tabRequired !== false
-  );
+  const anyTabRequired = usesTab(state);
 
   // El default, dicho (regla 5): "(opcional)" no le dice al analista qué va a
   // pasar si no lo carga, y lo que va a pasar es que se usa el estándar.
@@ -1332,6 +1336,7 @@ function renderStepFiles(container, state, root) {
             <div class="varfiles__slot">
               <h4>Tabulado del período actual</h4>
               <div id="js-tab-upload"></div>
+              <div id="js-tab-origin"></div>
               <div id="js-var-act-meta"></div>
             </div>
           </div>
@@ -1340,7 +1345,7 @@ function renderStepFiles(container, state, root) {
           <div id="js-var-conceptmap" style="margin-bottom:var(--sp-3);"></div>
         ` : `
           <div class="dz-grid" id="js-file-dropzones">
-            ${anyTabRequired ? '<div class="dz-grid__slot" id="js-tab-upload"></div>' : ''}
+            ${anyTabRequired ? '<div class="dz-grid__slot"><div id="js-tab-upload"></div><div id="js-tab-origin"></div></div>' : ''}
           </div>
           <div id="js-tab-analysis"></div>
         `}
@@ -1418,6 +1423,11 @@ function renderStepFiles(container, state, root) {
     if (state.tab) {
       renderTabuladoAnalysis(analysisEl, state.tab, catalogRows, state.selectedControls);
     }
+
+    renderTabOrigin(container.querySelector('#js-tab-origin'), {
+      tab: state.tab, period: state.period, client: state.client,
+      periodHint: 'Si es el correcto, cambiá el período en el paso siguiente, antes de ejecutar.',
+    });
 
     initFileUploadStep(container.querySelector('#js-tab-upload'), {
       clientCode:  state.client.code,
@@ -1708,7 +1718,8 @@ function renderMetadataTabulado(host, fileData) {
 
 // ── Configuración de columnas del Tabulado para Brutos / GS Pers ────────────
 
-function autoDetectTabExtraConfig(tabHeaders, catalogRows) {
+// Exportada para `tests/conceptMatcher.test.js`: el camino real por el que el Paso 2 propone cada columna.
+export function autoDetectTabExtraConfig(tabHeaders, catalogRows) {
   const catalog = catalogRows || CATALOGO_SEED;
   const lc = h => String(h).toLowerCase();
   const find = (...kws) => tabHeaders.find(h => kws.some(kw => lc(h).includes(lc(kw)))) || '';
@@ -1725,6 +1736,8 @@ function autoDetectTabExtraConfig(tabHeaders, catalogRows) {
   // cliente, el código es estable. Va después del catálogo y no antes porque el
   // catálogo es dato del cliente y los códigos son sólo semilla — así esto no
   // cambia nada de lo que ya resolvía bien, y sólo completa lo que quedaba vacío.
+  // El catálogo estándar no es dato del cliente: trae esos mismos códigos como
+  // alias y también resuelve por código primero.
   //
   // Es lo que le faltaba a GS Pers y a NR: hasta acá el único con fallback era
   // Brutos, y encima el suyo era letra muerta contra un Tabulado real, porque
@@ -2078,6 +2091,7 @@ function renderStepExecute(container, state, root) {
                placeholder="Observaciones del analista...">
       </div>
     </div>
+    <div id="js-tab-origin" style="max-width:680px;margin-bottom:var(--sp-3);"></div>
     <div class="alert alert--info" style="margin-bottom:var(--sp-3);">
       <strong>Cliente:</strong> ${esc(state.client.name)}<br>
       <strong>Controles:</strong> ${esc(ctrlList)}<br>
@@ -2097,8 +2111,13 @@ function renderStepExecute(container, state, root) {
     <p class="text-sm text-muted" style="text-align:center;margin-top:var(--sp-2);">Sin salir de esta pantalla</p>
   `;
 
+  const paintTabOrigin = () => renderTabOrigin(container.querySelector('#js-tab-origin'), {
+    tab: usesTab(state) ? state.tab : null, period: state.period, client: state.client,
+  });
+  paintTabOrigin();
   container.querySelector('#js-period-select').addEventListener('change', e => {
     state.period = e.target.value;
+    paintTabOrigin();
   });
   container.querySelector('#js-notes-input').addEventListener('input', e => {
     state.notes = e.target.value;
@@ -2115,7 +2134,7 @@ function renderStepExecute(container, state, root) {
 }
 
 function renderInlineResults(container, state, root) {
-  container.innerHTML = `<div id="js-inline-results"></div>`;
+  container.innerHTML = `${originNoticesHtml(state.lastRunWarnings)}<div id="js-inline-results"></div>`;
 
   const tiers = Object.values(state.lastRunTierByControlId || {});
   // "Sin controlar" (D-118): ni rojo ni aprobado. Si es lo único que queda, la barra va en amarillo.
@@ -2384,7 +2403,10 @@ async function executeControls(state, container, root) {
     // ejecutar, que es la única oportunidad de verlos completos — los de las
     // columnas del Paso 2 no quedan en el mapeo que se guarda de cada archivo.
     // La corrida rápida no se guarda, pero los muestra igual en su pantalla.
-    const runWarnings = collectRunWarnings(runWarningSources(input));
+    const runWarnings = [
+      ...(usesTab(input) ? await tabOriginNotices(input) : []),
+      ...collectRunWarnings(runWarningSources(input)),
+    ];
     state.lastRunWarnings = runWarnings;
 
     // La corrida se guarda recién al final y entera (corrida, archivos y
@@ -2582,6 +2604,7 @@ function runWarningSources(state) {
       fileType:      fileType || fileData.fileType,
       fileName:      fileData.fileName ?? null,
       siglaMismatch: fileData.siglaMismatch === true,
+      readerWarnings: fileData.parseMetadata?.warnings,
       parsedRows:    fileData.parsedRows,
       mapping:       fileData.mapping,
     });

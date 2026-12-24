@@ -51,6 +51,7 @@ encabezado completo; cuál es el de la provisión y cuál el de la baja lo decid
 - **Consolidar sumando en Liquidaciones** (`groupRowsByLegajo` + `sumColumn` de `consolidate.js`): un
   legajo con la liquidación de provisiones y la de su baja aparece en dos filas y se **suman**. En
   Vacaciones se espera una fila por legajo; si hay dos, corta (no elige una en silencio).
+- **Un código en varias columnas** (por ejemplo, el 503310 de dos años) se suma y se avisa **[24/12/2026; ver D-145]**.
 - **Universo:** la unión de los legajos de los dos archivos, en orden ascendente por número de legajo.
 - **Códigos de concepto:** `800172` y `503310` son **semilla** (`DEFAULT_SALDO_VAC_CONFIG`, D-035/D-039),
   se buscan como prefijo del encabezado y `mapping.saldoVacacionesConfig` los pisa. **Todavía no hay
@@ -80,7 +81,7 @@ amarillo. Fila 2: encabezados. Datos desde la fila 3, **valores sin fórmulas y 
 | F | `Prov_vac` | Valor de la Provision del mes | **Importe** del 800172, tal cual | `#,##0.00` |
 | G | `VAC_A_DIC` | Dias de Vac que corresponden | `Dias` (la primera) de Vacaciones | General |
 | H | `Vac_Liq_en_el_MES` | Dias de Vac Liquidadas en el  mes (dos espacios, literal) | `Gozados` de Vacaciones | General |
-| I | `Vac_Proporcionales_(Baja)` | Dias de Vac en la baja | Cantidad del 503310; **0** si el legajo no lo tiene | General |
+| I | `Vac_Proporcionales_(Baja)` | Dias de Vac en la baja | Cantidad del 503310; **0** si el legajo no lo tiene, o si la columna no vino en un mes sin bajas (la hoja `Notas` lo dice) | General |
 | J | `3553_Vacaciones` | Concepto 3553 | **0**. Si el empleado es baja va en 0 aunque tenga 503310 (pedido de quien usa el reporte, 2026-10-01); como sólo las bajas traen 503310, en la práctica es 0 siempre. El importe del 503310 sigue entrando al chequeo contra TOTAL GENERAL | `#,##0.00` |
 | K | `Observaciones` | | Ver §4 | |
 
@@ -111,8 +112,9 @@ Todas devuelven `{ error }` con un mensaje en español que se lee en pantalla (n
 
 - **Encabezados esperados no encontrados** (Vacaciones: `Legajo`, `Apellido y Nombre`, `Ingreso`,
   `Egreso`, `Dias`, `Gozados`; Liquidaciones: `Legajo`, `Apellido y Nombre`, `liquidacion` y al menos un
-  par `Cant`/`Imp`): dice qué se esperaba y qué trae el archivo. Un concepto `800172`/`503310` que no
-  está en los encabezados corta igual, listando los conceptos que sí trae.
+  par `Cant`/`Imp`): dice qué se esperaba y qué trae el archivo. Si falta el
+  `800172` corta igual, listando los conceptos que sí trae. Si falta el `503310`, corta sólo si alguna liquidación dice
+  «Bajas»: sin bajas en el mes toma los días en 0 y lo avisa **[cambió el 24/12/2026: antes cortaba siempre; ver D-145]**.
 - **La suma de las filas de Liquidaciones tiene que dar el `TOTAL GENERAL`** del propio archivo, para
   800172 y 503310, en cantidad e importe, contra **cada** fila `TOTAL GENERAL` que traiga. Tolerancia
   0,01 (estructural: mide si el archivo se leyó completo, no es el monto de diferencia del cliente).

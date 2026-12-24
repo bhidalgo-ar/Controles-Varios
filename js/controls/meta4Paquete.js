@@ -32,9 +32,10 @@
 
 import { makeLegajoKey } from '../utils/legajo.js';
 import { legajosDeFilas } from './consolidate.js';
-import { fechaPaquete, acumularFilas, numPaquete, columnasFaltantes } from '../parsers/meta4PaqueteParser.js';
+import { fechaPaquete, acumularFilas, numPaquete, columnasFaltantes, vinoVacia } from '../parsers/meta4PaqueteParser.js';
 import { PARAM_DEFS, resolverParametros, usarParametro, parametrosDistintos, textoValor, textoAplica } from './meta4Parametros.js';
 import { NECESIDADES_FISCAL, ARCHIVOS_FISCAL } from './meta4PaqueteFiscal.js';
+import { esPaseEntreSociedades, legajosDudosos, textoVariasSociedades, MAX_LEGAJOS_AVISO } from './meta4PaqueteSociedades.js';
 import {
   NECESIDADES_ENTREGABLES, TITULOS_ENTREGABLES, COLUMNAS_ENTREGABLES,
   calcularNovedades, calcularForzados, calcularDesglosada,
@@ -94,6 +95,16 @@ const TOL_IGUAL = 0.01;
 
 /** Alícuotas de aportes personales: son de la ley (24.241 art. 11, 19.032 y 23.660), no del cliente. */
 export const ALICUOTAS = { jub: 0.11, ley: 0.03, os: 0.03 };
+/** Suma de los aportes personales de ley: 17 %. */
+const APORTES_PERSONALES = ALICUOTAS.jub + ALICUOTAS.ley + ALICUOTAS.os;
+/**
+ * 01: alícuota marginal máxima de Ganancias para una persona (ley 20.628, art. 94):
+ * de un haber no habitual nunca se retiene más que esto, así que tampoco se devuelve más.
+ */
+const GANANCIAS_MAXIMA = 0.35;
+/** 01: el descuento sindical, por el nombre del concepto. Un préstamo o una compra del sindicato no es un aporte. */
+const SINDICATO_RE = /\b(cuota|aporte|contrib)\w*.*(sindic|gremi)|(sindic|gremi).*\b(cuota|aporte|contrib)|solidari/;
+const NO_SINDICATO_RE = /prest|credito|ayuda|seguro|turismo|farmacia|compra|mutual|orden/;
 
 /**
  * Conceptos del producto Meta4 que usan los controles. Son **semilla**, no
@@ -192,6 +203,8 @@ const sumar = (xs) => xs.reduce((s, x) => s + x, 0);
  *   empresaExtraccion: la empresa con la que el portero filtró la bajada (resumen.json), si filtró.
  */
 export function armarPaquete(tablas, { legajoKeyMode, empresas = [], parametros = null, empresaExtraccion = null } = {}) {
+  // Una tabla que siempre tiene datos y llegó sin filas vale como si no hubiera venido (PQA-12).
+  tablas = Object.fromEntries(Object.entries(tablas).filter(([t, filas]) => !vinoVacia(t, filas)));
   const keyFn = makeLegajoKey(legajoKeyMode);
   const empresasSel = new Set((empresas || []).map(e => String(e).trim()).filter(Boolean));
 
@@ -248,6 +261,7 @@ export function armarPaquete(tablas, { legajoKeyMode, empresas = [], parametros 
   const porMesFuera = new Map();
   const sociedad = new Map();
   const filaSociedad = new Map();
+  const sociedadesDelMes = new Map(); // 'AAAA-MM' → Map(legajo → Set(sociedad)), también de lo que deja afuera el corte
   const colsConValor = new Set();    // sólo de lo que pasó el corte por empresa
   const ilegibles = acum.ilegibles;
   let fueraDeEmpresa = 0;            // filas del acumulado
@@ -263,6 +277,12 @@ export function armarPaquete(tablas, { legajoKeyMode, empresas = [], parametros 
     const tp = e.tp ?? '';
     const k = `${leg}|${pago}|${imput ?? ''}|${tp}`;
     const mes = pago.slice(0, 7);
+    if (e.sociedad) {
+      if (!sociedadesDelMes.has(mes)) sociedadesDelMes.set(mes, new Map());
+      const m = sociedadesDelMes.get(mes);
+      if (!m.has(leg)) m.set(leg, new Set());
+      for (const x of e.sociedades || [e.sociedad]) m.get(leg).add(x);
+    }
     const empresaPago = filtraEmpresa ? empresaEn(leg, pago) : null;
     if (filtraEmpresa && !empresasSel.has(empresaPago)) {
       fueraDeEmpresa += e.filas;
@@ -417,6 +437,20 @@ export function armarPaquete(tablas, { legajoKeyMode, empresas = [], parametros 
     baseEntera: !String(empresaExtraccion ?? '').trim(),
     empresaExtraccion: String(empresaExtraccion ?? '').trim() || null,
     hayFuera: Tfuera.size > 0,
+    /** ¿Algo de esta corrida depende de la empresa de cada legajo (el corte, o un parámetro cargado por empresa)? */
+    usaEmpresas: filtraEmpresa || empresasCfg.length > 0,
+    /**
+     * Legajos con pagos de más de una sociedad en un mismo mes: [{ legajo, sociedades }]. Pueden ser dos
+     * personas con el mismo número, y acá sus importes van sumados. No está el que la historia de empresas
+     * muestra que pasó de una a otra. Con corte por empresa, sólo los que alguna vez estuvieron en ellas.
+     */
+    legajosEnVariasSociedades(period) {
+      return [...(sociedadesDelMes.get(period) || [])]
+        .filter(([leg, socs]) => socs.size > 1 && (!filtraEmpresa || !histEmp.has(leg) || estuvoEnLaEmpresa(leg)))
+        .filter(([leg, socs]) => !esPaseEntreSociedades(histEmpBase?.get(leg) || histEmp.get(leg), [...socs]))
+        .map(([legajo, socs]) => ({ legajo, sociedades: [...socs].sort() }))
+        .sort((a, b) => a.legajo.localeCompare(b.legajo, 'es', { numeric: true }));
+    },
     /** Historia de empresas de toda la base (`hist_empresas_base`), o null si no vino. */
     histEmpBase,
     /** Netos de toda la base (`netos_base`): Map mes → Map legajo → filas, o null si no vino. */
@@ -872,6 +906,8 @@ export const NECESIDADES = {
   m4p_vencimientos: {
     tablas: ['acumulado_largo', 'hist_contratos'], meses: 1, anclas: [],
     opcionales: [
+      { tabla: 'hist_contratos', falta: p => p.tablas.hist_contratos?.length === 0,
+        sinElla: 'la tabla de contratos vino sin filas: no hay ninguna fecha de fin de contrato ni de prueba para mirar' },
       { tabla: 'fases_alta', sinElla: 'no reconoce los egresos del mes y el fin de prueba sin fecha no se calcula: sólo mira las fechas cargadas' },
       { tabla: 'hist_tp_empl', sinElla: SIN_MODALIDAD_16 },
       { tabla: 'mod_contrat', sinElla: SIN_MODALIDAD_16 },
@@ -914,10 +950,20 @@ function opcionalesFaltantes(nec, carga, paquete) {
   for (const o of nec.opcionales || []) {
     const falta = o.falta
       ? o.falta(paquete, carga)
-      : !carga.tablas[o.tabla] || !!carga.faltantesPorTabla?.[o.tabla]?.length;
+      : !carga.tablas[o.tabla] || vinoVacia(o.tabla, carga.tablas[o.tabla]) || !!carga.faltantesPorTabla?.[o.tabla]?.length;
     if (falta && !out.includes(o.sinElla)) out.push(o.sinElla);
   }
   return out;
+}
+
+/**
+ * Las tablas que un control lee: las obligatorias, las opcionales y las dos que
+ * usan todos (las columnas del acumulado y, si importa la empresa de cada legajo,
+ * su historia). Si una llegó cortada el control no corre: con media tabla da un
+ * resultado que parece completo.
+ */
+function tablasQueUsa(nec, paquete) {
+  return new Set([...nec.tablas, ...(nec.opcionales || []).map(o => o.tabla), 'rl_columnas', ...(paquete?.usaEmpresas ? ['hist_empresas'] : [])]);
 }
 
 /**
@@ -932,7 +978,7 @@ function opcionalesFaltantes(nec, carga, paquete) {
  * `motivos` vacío = puede correr. Cada motivo está en castellano y dice qué pedir.
  *
  * @param {string} controlId
- * @param {{ tablas: Record<string, object[]>, faltantesPorTabla?: Record<string, string[]> }} carga
+ * @param {{ tablas: Record<string, object[]>, faltantesPorTabla?: Record<string, string[]>, cortadas?: Record<string, string> }} carga
  * @param {object|null} paquete - el modelo de `armarPaquete`, o null si no se pudo armar
  * @param {string} period - 'AAAA-MM'
  * @returns {{ estado: 'listo'|'listo_con_menos'|'necesita_dato'|'no_puede', motivos: string[], sinMirar: string[], pide: string[], pedirDeNuevo: boolean }}
@@ -956,9 +1002,13 @@ export function evaluarNecesidades(controlId, carga, paquete, period, archivos =
   };
   for (const t of nec.tablas) {
     if (!carga.tablas[t]) motivos.push(`falta la tabla ${t}`);
+    else if (vinoVacia(t, carga.tablas[t])) motivos.push(`la tabla ${t} vino vacía (sólo el encabezado) y siempre tiene datos: falló la extracción`);
     else if (carga.faltantesPorTabla?.[t]?.length) {
       motivos.push(`a la tabla ${t} le faltan las columnas ${carga.faltantesPorTabla[t].join(', ')}`);
     }
+  }
+  for (const t of tablasQueUsa(nec, paquete)) {
+    if (carga.cortadas?.[t]) motivos.push(`la tabla ${t} llegó cortada: ${carga.cortadas[t]}`);
   }
   if (motivos.length) pedirDeNuevo = true;
   if (motivos.length || !paquete) return cerrar();
@@ -1065,6 +1115,15 @@ function contexto(paquete) {
 
 const ESP = ' (específico del cliente)';
 const tieneBaja = (p, leg, ini, fin) => (p.fases.get(leg) || []).some(f => entre(f.baja, ini, fin));
+/**
+ * ¿Egresó entre esas fechas y no volvió? Quien tiene baja y otra fase que siga
+ * abierta después de ella (reingreso, cambio de convenio) sigue en la empresa: no es un egreso.
+ */
+const egreso = (p, leg, ini, fin) => {
+  const fases = p.fases.get(leg) || [];
+  return fases.some(f => entre(f.baja, ini, fin)
+    && !fases.some(o => o !== f && o.alta && o.alta <= fin && (!o.baja || o.baja > f.baja)));
+};
 const tieneAlta = (p, leg, ini, fin) => (p.fases.get(leg) || []).some(f => entre(f.alta, ini, fin));
 
 // ── 01 Variación de netos ────────────────────────────────────────────────────
@@ -1100,15 +1159,15 @@ function ajustesChicos(nor, rimp, previos, col, ref) {
 /**
  * 01 de la v3. Mide el neto del mes contra el del anterior y, además, el neto
  * sin retroactivos, sin anticipos cubiertos y sin haberes no habituales; marca
- * si cualquiera de los dos varía más del umbral, o si hay un anticipo
- * descontado sin pagar. Cambios contra la versión anterior (CAMBIOS-v3):
+ * si ese neto varía más del umbral, si varían más del umbral los haberes
+ * habituales, o si hay un anticipo descontado sin pagar. Cambios contra la versión anterior (CAMBIOS-v3):
  *   · los egresos con liquidación final del mes quedan fuera;
  *   · "no habitual" se decide una vez, con los 3 meses antes del controlado, por
  *     mes de imputación y sin contar los ajustes chicos (que se avisan);
  *   · el mes anterior se busca en todas las empresas de la base;
  *   · el anticipo descontado se neutraliza sólo hasta lo pagado;
  *   · los haberes habituales (sin horas extras, vacaciones ni enfermedad) van
- *     como contexto del hallazgo, no en lugar del neto.
+ *     al lado del neto, no en su lugar. En la v3 eran sólo contexto; acá además marcan.
  */
 function runM4pNetosCalculo(_primaryRows, _tabRows, mapping) {
   const e = sinPaquete(mapping); if (e) return e;
@@ -1149,6 +1208,17 @@ function runM4pNetosCalculo(_primaryRows, _tabRows, mapping) {
   }
   const colIg = p.col('ganancias');
   const M = period, P = mesMas(period, -1);
+  // Los aportes de cada legajo, para saber cuánto le descontaron por lo no habitual. Una columna que no
+  // está, o que vino en cero para toda la nómina, no prueba nada: ese aporte se estima y se dice.
+  for (const k of ['jub', 'ley', 'os']) p.usarParam(`concepto_total_${k}`, parametrosCliente);
+  const conImporte = new Set(p.liquidados(M).flatMap(leg => {
+    const { nor } = p.mesesDeLegajo(leg);
+    return [M, P].flatMap(x => [...(nor.get(x) || [])].filter(([, v]) => v).map(([c]) => c));
+  }));
+  const colsAporte = new Map(['jub', 'ley', 'os'].map(k => [k, p.colsAncla(k).filter(c => conImporte.has(c))]));
+  const aportesSinDato = [...colsAporte].filter(([, cs]) => !cs.length).map(([k]) => k);
+  const colsSindicato = [...colsDesc].filter(col => nombres(col).some(n => SINDICATO_RE.test(n) && !NO_SINDICATO_RE.test(n))).sort();
+  const colsMedidas = [...new Set([...colsAporte.values()].flat().concat(colsSindicato))];
   const ventana = Array.from({ length: MESES_HABITUAL }, (_, k) => mesMas(M, -(k + 1)));
   const legs = p.liquidados(M);
 
@@ -1208,14 +1278,54 @@ function runM4pNetosCalculo(_primaryRows, _tabRows, mapping) {
     return { pag, des, pend, cub, neutraliza: pagNr - Math.min(desNr, cub) };
   }
 
+  /**
+   * Los descuentos que trajo lo no habitual en cada mes ('A' el controlado, 'B' el anterior).
+   *   · Aportes: lo que subieron las columnas de aportes del legajo contra el otro mes, sin lo
+   *     que explica el cambio de sus haberes habituales, y hasta el 17 % de lo no habitual. Quien
+   *     no aporta (pasante), quien está topeado o un haber no remunerativo dan lo que da su recibo.
+   *     Sin esas columnas, o si el mes anterior se cobró en otra empresa, se estima.
+   *   · Ganancias: lo que subió contra el otro mes, hasta el 35 % de lo no habitual.
+   * Se mira lo imputado al mes: el retroactivo ya salió del neto con sus propios descuentos.
+   */
+  function devolucion({ nor, nh, nhA, nhB, otraEmpresa }) {
+    const otro = { A: 'B', B: 'A' }, noHab = { A: nhA, B: nhB };
+    const suma = (cols, x) => sumar(cols.map(c => g(nor, x, c)));
+    const deSiempre = colsEval.filter(c => !nh.includes(c));
+    const hab = { A: suma(deSiempre, M), B: suma(deSiempre, P) };
+    const ap = { A: suma(colsMedidas, M), B: suma(colsMedidas, P) };
+    const ig = { A: colIg ? g(nor, M, colIg) : 0, B: colIg ? g(nor, P, colIg) : 0 };
+    // Qué parte de sus haberes aporta este legajo (0 un pasante, menos de 17 % un topeado).
+    const tasa = Math.min(APORTES_PERSONALES, Math.max(0, ...['A', 'B'].map(x => (hab[x] + noHab[x] > 0 ? ap[x] / (hab[x] + noHab[x]) : 0))));
+    const estimar = otraEmpresa ? ['jub', 'ley', 'os'] : aportesSinDato;
+    const alicuota = sumar(estimar.map(k => ALICUOTAS[k]));
+    return {
+      dar(x, falta) {
+        const bruto = noHab[x], y = otro[x];
+        if (!(bruto > 0)) return { total: 0, aportes: 0, ganancias: 0, estimado: false, igSinDevolver: 0 };
+        const topeAp = bruto * APORTES_PERSONALES;
+        const comprobado = otraEmpresa ? 0 : Math.min(topeAp, Math.max(0, ap[x] - ap[y] - tasa * (hab[x] - hab[y])));
+        const subaIg = Math.max(0, ig[x] - ig[y]), topeIg = Math.min(subaIg, bruto * GANANCIAS_MAXIMA);
+        // Lo que dice el recibo se devuelve entero: si se recortara a lo que falta para emparejar, un
+        // descuento nuevo en el otro mes quedaría tapado. El recorte es sólo para lo que se estima.
+        const estimado = Math.max(0, Math.min(bruto * alicuota, topeAp - comprobado, falta - comprobado - topeIg));
+        const aportes = centavos(comprobado + estimado);
+        const ganancias = centavos(topeIg);
+        const total = centavos(aportes + ganancias);
+        return { total, aportes, ganancias, estimado: estimar.length > 0 && estimado > 0,
+          igSinDevolver: total < falta ? centavos(subaIg - topeIg) : 0 };
+      },
+    };
+  }
+
   const filas = [];
   const bajas = [];
+  const reingresos = [];
   let algunNeto = false, conAnticipo = 0;
   for (const leg of legs) {
     const { nor, rpag, rimp } = p.mesesDeLegajo(leg);
     const colNeto = colNetoDe(leg);
     if (g(nor, M, colNeto) || g(rpag, M, colNeto) || g(nor, P, colNeto) || g(rpag, P, colNeto) || otra.has(leg)) algunNeto = true;
-    if (tieneBaja(p, leg, primerDia(M), ultimoDia(M))) {
+    if (egreso(p, leg, primerDia(M), ultimoDia(M))) {
       bajas.push(leg);
       filas.push({ legajo: leg, netoAct: centavos(g(nor, M, colNeto) + g(rpag, M, colNeto)), baja: true, alerta: false, sugerencia: null,
         varPct: null, varHabPct: null, obs: 'Egreso con liquidación final del mes: queda fuera de la comparación' });
@@ -1257,28 +1367,57 @@ function runM4pNetosCalculo(_primaryRows, _tabRows, mapping) {
     const antA = anticipos(nor, rpag, M);
     const antB = anticipos(nor, rpag, P);
     const sinPagar = centavos(antA.des - antA.cub);
-    const ha = centavos(na - ra - nhA - antA.neutraliza);
-    const hb = centavos(nbEmp - rbEmp - nhB - antB.neutraliza + (o.neto - o.retro));
-    // Contexto (Guille, 04/12/2026): haberes habituales sin horas extras,
-    // vacaciones, enfermedad ni lo no habitual. No cambia qué se marca.
+    let ha = centavos(na - ra - nhA - antA.neutraliza);
+    let hb = centavos(nbEmp - rbEmp - nhB - antB.neutraliza + (o.neto - o.retro));
+    // De lo no habitual se sacó el bruto, pero sus descuentos siguen adentro del
+    // neto: sin esto, un SAC sano baja el habitual cerca de un 10 % y al mes
+    // siguiente lo sube. Se devuelve lo que se puede comprobar en el propio
+    // legajo; lo que no se puede comprobar se estima, y sólo hasta emparejar los
+    // dos meses. Lo que sobra es un descuento de verdad (un embargo, un préstamo) y cuenta.
+    const dev = devolucion({ nor, nh, nhA, nhB, otraEmpresa: !!o.neto });
+    const devA = dev.dar('A', hb - ha), devB = dev.dar('B', ha - hb);
+    ha = centavos(ha + devA.total);
+    hb = centavos(hb + devB.total);
+    // Haberes habituales (Guille, 04/12/2026): sin horas extras, vacaciones,
+    // enfermedad ni lo no habitual. También marcan (PQA-1): el neto puede quedar
+    // quieto porque un aumento y un descuento se tapan.
     const colsHH = colsEval.filter(x => !excl.has(x) && !nh.includes(x));
     const hhA = centavos(sumar(colsHH.map(x => g(nor, M, x))));
     const hhB = o.neto ? null : centavos(sumar(colsHH.map(x => g(nor, P, x))));
     const varHh = hhB && hhB > 0 ? Math.round((hhA / hhB - 1) * 10000) / 100 : null;
+    // Los mismos haberes con vacaciones y enfermedad: quien se toma vacaciones
+    // cobra menos sueldo y no le cambió nada; ése no se marca por sus haberes.
+    const colsAus = colsEval.filter(x => ['vacaciones', 'enfermedad'].includes(excl.get(x)));
+    const hvA = hhA + sumar(colsAus.map(x => g(nor, M, x)));
+    const hvB = hhB === null ? 0 : hhB + sumar(colsAus.map(x => g(nor, P, x)));
+    const varHv = hvB > 0 ? (hvA / hvB - 1) * 100 : null;
     const txtCtx = hhB !== null
       ? ` Haberes habituales (sin horas extras, vacaciones, enfermedad ni no habituales): ${fmtNum(hhA)} contra ${fmtNum(hhB)} (${varHh === null ? 'sin base' : pct(varHh)}).`
       : ` Haberes habituales del mes (sin horas extras, vacaciones, enfermedad ni no habituales): ${fmtNum(hhA)}; el mes anterior se cobró en otra empresa y no hay detalle de haberes.`;
     const conAnt = sinPagar > TOL_PESO;
+    const reingreso = tieneBaja(p, leg, primerDia(M), ultimoDia(M));
+    const txtReingreso = reingreso
+      ? ' Tuvo una baja en el mes y volvió a ingresar: el neto puede traer una liquidación final.' : '';
+    const txtDev = [[devA, 'del mes', nhA], [devB, 'del mes anterior', nhB]].filter(([d]) => d.total || d.igSinDevolver).map(([d, cual, bruto]) => {
+      const partes = [
+        ...(d.aportes ? [`${fmtNum(d.aportes)} de aportes (${d.estimado ? `estimados: ${o.neto ? 'el mes anterior se cobró en otra empresa' : 'el paquete no trae todas las columnas de aportes'}` : 'lo que subieron en su recibo por eso'})`] : []),
+        ...(d.ganancias ? [`${fmtNum(d.ganancias)} de Ganancias (lo que subió, hasta el 35 % de eso)`] : []),
+      ];
+      return (d.total ? ` Al neto habitual ${cual} se le devolvieron ${fmtNum(d.total)} de lo que descontaron los ${fmtNum(centavos(bruto))} no habituales: ${partes.join(' y ')}.` : '')
+        + (d.igSinDevolver ? ` Ganancias ${cual} tiene ${fmtNum(d.igSinDevolver)} más de lo que explica eso (la alícuota máxima es 35 %): cuenta como descuento.` : '');
+    }).join('');
     const txtAnt = conAnt
       ? ` Anticipo descontado sin anticipo pagado que lo cubra: descontado ${fmtNum(centavos(antA.des))}; pagado en el mes ${fmtNum(centavos(antA.pag))} y pagado antes sin descontar ${fmtNum(centavos(antA.pend))}; ${fmtNum(sinPagar)} descontados de más.`
       : '';
     if (conAnt) conAnticipo++;
     if (centavos(nb) === 0 && centavos(na) === 0) continue;   // neto cero los dos meses: no hay variación (lo mira 17)
-    const cuales = (mes, ant) => [...nh.filter(x => g(nor, mes, x)).map(x => `${x} ${fmtNum(centavos(g(nor, mes, x)))}`),
-      ...(centavos(ant) ? [`anticipos ${fmtNum(centavos(ant))}`] : [])].join(', ');
+    const cuales = (mes, ant, dv) => [...nh.filter(x => g(nor, mes, x)).map(x => `${x} ${fmtNum(centavos(g(nor, mes, x)))}`),
+      ...(centavos(ant) ? [`anticipos ${fmtNum(centavos(ant))}`] : []),
+      ...(dv.aportes ? [`aportes de eso${dv.estimado ? ', estimados' : ''}: ${fmtNum(dv.aportes)}`] : []),
+      ...(dv.ganancias ? [`Ganancias de eso: ${fmtNum(dv.ganancias)}`] : [])].join(', ');
     const fila = {
       legajo: leg, netoAnt: centavos(nb), netoAct: centavos(na), retro: centavos(ra), retroAnt: centavos(rb), dif: centavos(na - nb),
-      habAnt: hb, habAct: ha, cualesAct: cuales(M, antA.neutraliza), cualesAnt: cuales(P, antB.neutraliza),
+      habAnt: hb, habAct: ha, cualesAct: cuales(M, antA.neutraliza, devA), cualesAnt: cuales(P, antB.neutraliza, devB),
       igAnt: colIg ? centavos(g(nor, P, colIg) + g(rpag, P, colIg)) : null,
       igAct: colIg ? centavos(g(nor, M, colIg) + g(rpag, M, colIg)) : null,
       hhAnt: hhB, hhAct: hhA, varHhPct: varHh,
@@ -1288,11 +1427,12 @@ function runM4pNetosCalculo(_primaryRows, _tabRows, mapping) {
     const txtOtra = o.neto
       ? ` El mes anterior incluye ${fmtNum(centavos(o.neto))} cobrados fuera de esta empresa (${[...o.empresas].some(x => x !== 'sin empresa') ? `empresa ${[...o.empresas].filter(x => x !== 'sin empresa').sort().join(', ')}` : 'todavía sin fila en la historia de empresas a la fecha de pago'}).`
       : '';
+    if (reingreso) reingresos.push(leg);
     if (centavos(nb) === 0) {
       const alta = (p.fases.get(leg) || []).some(f => f.alta && f.alta >= primerDia(P));
       fila.alerta = true;
       fila.sugerencia = conAnt ? 'real' : alta ? 'explicado' : null;
-      fila.obs = `Sin neto el mes anterior en ninguna empresa de la base${alta ? ' (alta reciente)' : ''}.${txtAnt}${txtCtx}${txtChico}`;
+      fila.obs = `Sin neto el mes anterior en ninguna empresa de la base${alta ? ' (alta reciente)' : ''}.${txtAnt}${txtReingreso}${txtCtx}${txtChico}`;
       filas.push(fila);
       continue;
     }
@@ -1305,17 +1445,22 @@ function runM4pNetosCalculo(_primaryRows, _tabRows, mapping) {
     // que sube sólo por el SAC, un retroactivo o un no habitual se informa y no se marca. Sin neto habitual el mes
     // anterior, la variación cruda.
     const varia = fila.varHabPct !== null ? fuera(fila.varHabPct) : fuera(fila.varPct);
-    fila.alerta = varia || conAnt;
+    const variaHh = varHh !== null && fuera(varHh) && fuera(varHv) && (varHh > 0) === (varHv > 0);
+    if (variaHh && !varia) fila.marcaPorHaberes = true;
+    fila.alerta = varia || variaHh || conAnt;
     if (fila.alerta) {
       fila.sugerencia = conAnt ? 'real' : null;
-      const base = !varia ? 'La variación queda dentro del umbral, pero hay un anticipo descontado sin pagar.'
+      const base = fila.marcaPorHaberes
+        ? `Los haberes habituales varían ${pct(varHh)}, más que el umbral, aunque el neto sin retroactivos, anticipos cubiertos ni no habituales queda en ${pct(fila.varHabPct ?? fila.varPct)}: hay que ver qué descuento o haber lo tapa.`
+        : !varia ? 'La variación queda dentro del umbral, pero hay un anticipo descontado sin pagar.'
         : fila.varHabPct === null ? 'Sin neto habitual el mes anterior para comparar.'
           : 'La variación sigue sin retroactivos, anticipos cubiertos ni no habituales.';
-      fila.obs = `${base}${txtOtra}${txtAnt}${txtCtx}${txtChico}`;
+      fila.obs = `${base}${txtDev}${txtOtra}${txtAnt}${txtReingreso}${txtCtx}${txtChico}`;
     } else if (fuera(fila.varPct)) {
       fila.sugerencia = 'explicado';
-      fila.obs = `Informativo: el neto varía ${pct(fila.varPct)}, pero sin retroactivos, anticipos cubiertos ni no habituales (SAC incluido) queda en ${pct(fila.varHabPct)}, dentro del umbral: no se marca.${txtOtra}${txtCtx}${txtChico}`;
-    }
+      fila.obs = `Informativo: el neto varía ${pct(fila.varPct)}, pero sin retroactivos, anticipos cubiertos ni no habituales (SAC incluido) queda en ${pct(fila.varHabPct)}, dentro del umbral: no se marca.${txtDev}${txtOtra}${txtReingreso}${txtCtx}${txtChico}`;
+    } else if (reingreso) fila.obs = `${txtReingreso}${txtCtx}`.trim();
+    if (reingreso && !fila.alerta) fila.aviso = true;
     filas.push(fila);
   }
   // De dónde sale el neto, por columna (más de una si una empresa lo paga por otro concepto).
@@ -1329,6 +1474,8 @@ function runM4pNetosCalculo(_primaryRows, _tabRows, mapping) {
     controlId: 'm4p_netos', period, mesAnterior: P, columnaNeto: colNeto, deDonde, umbralPct: umbralTxt,
     mesesHabitual: MESES_HABITUAL, anticipos: [...antPag, ...antDesc], conGanancias: !!colIg, notas: contexto(p),
     parametrosCliente,
+    // Una corrida guardada antes de que los haberes habituales marcaran no lo trae: ahí eran sólo contexto.
+    haberesMarcan: true,
   };
   if (legs.length && !algunNeto) {
     // Como el script ('na'): no es una falla del control, es que el cliente no
@@ -1336,9 +1483,14 @@ function runM4pNetosCalculo(_primaryRows, _tabRows, mapping) {
     return { ...base, filas: [], conteos: { evaluados: 0, alertas: 0 },
       sinDato: `El neto (${deDonde}) está en cero para todos los legajos en los dos meses: el cliente no paga el neto por ese concepto.` };
   }
-  base.notas.push(`Se marca si el neto sin retroactivos, anticipos cubiertos ni no habituales (el SAC es no habitual) varía más del ${umbralTxt} % (sin ese neto el mes anterior, el neto entero), o si hay un anticipo descontado sin pagar (eso siempre, aunque se repita todos los meses). Si sólo el neto entero pasa el umbral, se informa en el legajo y no se marca.`);
+  base.notas.push(`Se marca si el neto sin retroactivos, anticipos cubiertos ni no habituales (el SAC es no habitual) varía más del ${umbralTxt} % (sin ese neto el mes anterior, el neto entero), si los haberes habituales varían más de ese porcentaje (y no es sólo sueldo que pasó a vacaciones o enfermedad, o al revés), o si hay un anticipo descontado sin pagar (eso siempre, aunque se repita todos los meses). Si sólo el neto entero pasa el umbral, se informa en el legajo y no se marca.`);
   base.notas.push(`No habitual = haber (de los que suman al total "Haberes") que el legajo no cobró en alguno de los ${MESES_HABITUAL} meses anteriores al controlado, mirado por mes de imputación; `
-    + `un ajuste de menos del ${Math.round(AJUSTE_CHICO * 100)} % no cuenta, y si eso lo vuelve no habitual se avisa en el legajo. Se saca de los dos meses.`);
+    + `un ajuste de menos del ${Math.round(AJUSTE_CHICO * 100)} % no cuenta, y si eso lo vuelve no habitual se avisa en el legajo. Se saca de los dos meses. `
+    + 'Lo que descontó no puede parecer una baja del neto habitual, así que se le devuelve: los aportes que subieron en el propio legajo por eso (hasta el 17 % de lo no habitual) y lo que subió Ganancias (hasta el 35 %, su alícuota máxima). '
+    + 'Lo que pasa de ahí es un descuento de verdad y cuenta. En cada legajo dice cuánto se devolvió.');
+  if (aportesSinDato.length) {
+    base.notas.push(`El paquete no trae ${aportesSinDato.map(k => META4_ANCLAS[k].label.replace(' total (mes + SAC)', '').toLowerCase()).join(', ')} de los legajos (sin columna, o en cero para todos): esos aportes de lo no habitual no se pueden comprobar y se estiman con la alícuota de ley. En quien no aporta, o en un haber no remunerativo, la estimación puede tapar un descuento.`);
+  }
   base.notas.push(`Anticipos pagados: ${antPag.join(', ') || 'ninguno'}; descontados: ${antDesc.join(', ') || 'ninguno'}. El descuento se neutraliza sólo hasta lo pagado en el mes más lo pagado antes y no descontado (en los meses que trae el paquete).`);
   base.notas.push(`${bajas.length} egreso${bajas.length === 1 ? '' : 's'} con liquidación final del mes, fuera de la comparación.`
     + (p.tablas.fases_alta ? '' : ' El paquete no trae fases_alta: no se pueden reconocer los egresos del mes ni las altas.'));
@@ -1351,7 +1503,8 @@ function runM4pNetosCalculo(_primaryRows, _tabRows, mapping) {
     base.notas.push(`La extracción vino filtrada por la empresa ${p.empresaExtraccion} y el paquete no trae netos_base: el mes anterior se busca sólo en esa empresa.`);
   } else if (p.empresasSel.length) base.notas.push('El mes anterior se busca en todas las empresas de la base (el paquete trae la base entera).');
   filas.sort((x, y) => Number(y.alerta) - Number(x.alerta) || Math.abs(y.varPct ?? 100) - Math.abs(x.varPct ?? 100));
-  return { ...base, filas, legajosAlerta: legajosDeFilas(filas), conteos: { evaluados: legs.length - bajas.length, alertas: filas.filter(f => f.alerta).length } };
+  return { ...base, filas, ...(reingresos.length ? { reingresos } : {}),
+    legajosAlerta: legajosDeFilas(filas), conteos: { evaluados: legs.length - bajas.length, alertas: filas.filter(f => f.alerta).length } };
 }
 
 // ── 02 Aportes con tope ──────────────────────────────────────────────────────
@@ -1655,6 +1808,12 @@ function runM4pVacacionesCalculo(_primaryRows, _tabRows, mapping) {
     const fuera = sumar(ents.filter(t => !tpDesc.has(t.tp)).map(t => t.cols.get(cp) || 0));
     const des = sumar(ents.map(t => Math.abs(t.cols.get(cd) || 0)));
     const saldo = pag - des;
+    // Los días descontados se suman sin signo porque cada base los guarda con el
+    // suyo. Si un mismo legajo tiene de los dos signos puede ser una anulación,
+    // pero no está confirmado que Meta4 la guarde así: se avisa, no se decide.
+    const desConSigno = Math.abs(sumar(ents.map(t => t.cols.get(cd) || 0)));
+    const opuestos = Math.abs(des - desConSigno) > TOL_IGUAL;
+    const txtOpuestos = `Hay días descontados con signos opuestos en pagas distintas: puede ser una anulación, y no se pudo confirmar. Si lo es, los descontados son ${cant(desConSigno)} y el saldo ${cant(pag - desConSigno)}`;
     const fila = { legajo: leg, pag, des, fuera, saldo, alerta: false, noComparable: false, obs: '', sugerencia: null };
     if (pag === 0 && des === 0) {
       fila.noComparable = true;
@@ -1662,10 +1821,18 @@ function runM4pVacacionesCalculo(_primaryRows, _tabRows, mapping) {
     } else if (Math.abs(saldo) > TOL_IGUAL) {
       fila.alerta = true;
       fila.obs = `Días pagos y descontados distintos entre el mes anterior y este, en los tipos de pago donde se descuentan días${fuera ? ` (además ${cant(fuera)} unidades pagas en otros tipos de pago, que no se comparan)` : ''}`;
+      if (opuestos) {
+        fila.obs += `. ${txtOpuestos}`;
+        if (Math.abs(pag - desConSigno) <= TOL_IGUAL) fila.sugerencia = 'explicado';
+      }
+    } else if (opuestos) {
+      fila.aviso = true;
+      fila.obs = txtOpuestos;
     }
     filas.push(fila);
   }
-  filas.sort((a, b) => Number(b.alerta) - Number(a.alerta) || Math.abs(b.saldo) - Math.abs(a.saldo));
+  const porConfirmar = filas.filter(f => f.aviso).length;
+  filas.sort((a, b) => Number(b.alerta) - Number(a.alerta) || Number(!!b.aviso) - Number(!!a.aviso) || Math.abs(b.saldo) - Math.abs(a.saldo));
   const noComparables = filas.filter(f => f.noComparable).length;
   const base = { controlId: 'm4p_vacaciones', period, mesAnterior: ant, columnas: { pagos: cp, descontados: cd },
     filas, liquidados: legs.length, conPago, noComparables, notas: contexto(p), parametrosCliente: [] };
@@ -1677,6 +1844,7 @@ function runM4pVacacionesCalculo(_primaryRows, _tabRows, mapping) {
     + 'No se pasan horas a días: [FALTA: la base no guarda las horas por día de la jornada].');
   if (!hayTp) base.notas.push('El acumulado no trae el tipo de pago (tp_pago): se compara todo junto, como si fuera un solo tipo de pago.');
   if (noComparables) base.notas.push(`${noComparables} legajo${noComparables === 1 ? '' : 's'} no comparable${noComparables === 1 ? '' : 's'} (pagadas sólo en tipos de pago donde la base no descuenta días).`);
+  if (porConfirmar) base.fueraDeLegajo = [`${porConfirmar} legajo${porConfirmar === 1 ? '' : 's'} con días de vacaciones descontados y devueltos: puede ser una anulación, y no se pudo confirmar`];
   return { ...base, legajosAlerta: legajosDeFilas(filas), conteos: { evaluados: conPago - noComparables, alertas: filas.filter(f => f.alerta).length } };
 }
 
@@ -1745,7 +1913,9 @@ function runM4pBancariosCalculo(_primaryRows, _tabRows, mapping) {
   const vig = new Map();
   for (const r of p.tablas.datos_pago || []) {
     const leg = p.keyFn(r.ID_EMPLEADO);
-    if (!legSet.has(leg) || fechaPaquete(r.FEC_FIN)) continue;
+    // Vigente al cierre del mes: una fila que terminó después (el CBU cambió más tarde) es la que se usó para pagarlo.
+    const hasta = fechaPaquete(r.FEC_FIN);
+    if (!legSet.has(leg) || (hasta && hasta < fin)) continue;
     const desde = fechaPaquete(r.FEC_INICIO);
     if (desde && desde > fin) continue;
     if (!vig.has(leg)) vig.set(leg, []);
@@ -1958,20 +2128,24 @@ function runM4pDotacionCalculo(_primaryRows, _tabRows, mapping) {
       : 'Todas las empresas de la base juntas.');
   }
 
-  // Cierre de la liquidación del mes anterior: el último pago del mes a legajos
-  // que no egresaron ese mes (una final pagada a fin de mes no corre el cierre).
-  const fechasAnt = p.liquidados(ant).filter(l => !tieneBaja(p, l, iniAnt, finAnt)).map(l => p.fechaPago(l, ant)).filter(Boolean).sort();
-  const cierreAnt = fechasAnt.length ? fechasAnt[fechasAnt.length - 1] : null;
+  // Cierre de la liquidación del mes anterior: la última fecha en que cobró más de
+  // la mitad de los legajos que no egresaron ese mes. Una final o un anticipo
+  // sueltos a fin de mes no lo corren. Si ninguna fecha junta a la mayoría, el último pago.
+  const activosAnt = p.liquidados(ant).filter(l => !egreso(p, l, iniAnt, finAnt));
+  const cobraronEl = new Map();      // fecha de pago → cuántos legajos cobraron
+  for (const l of activosAnt) for (const f of new Set(p.entradas(l, ant).map(t => t.pago))) cobraronEl.set(f, (cobraronEl.get(f) || 0) + 1);
+  const fechasAnt = [...cobraronEl.keys()].sort();
+  const cierreAnt = fechasAnt.filter(f => cobraronEl.get(f) * 2 > activosAnt.length).at(-1) ?? fechasAnt.at(-1) ?? null;
   const desdeAlta = cierreAnt && cierreAnt < ini ? diaMas(cierreAnt, 1) : ini;
 
-  const bajasAnt = [...lAnt].filter(l => tieneBaja(p, l, iniAnt, finAnt)).sort();
+  const bajasAnt = [...lAnt].filter(l => egreso(p, l, iniAnt, finAnt)).sort();
   // Un ingreso posterior al cierre del mes anterior que igual cobró ese mes (y
   // no egresó) ya está en la dotación anterior; quien egresó el mes anterior y
   // reingresó sí es alta.
   const sigue = new Set([...lAnt].filter(l => !bajasAnt.includes(l)));
   const altasAct = [...lAct].filter(l => tieneAlta(p, l, desdeAlta, fin) && !sigue.has(l)).sort();
   const altasTardias = altasAct.filter(l => !tieneAlta(p, l, ini, fin));
-  const bajasAct = [...lAct].filter(l => tieneBaja(p, l, ini, fin)).sort();
+  const bajasAct = [...lAct].filter(l => egreso(p, l, ini, fin)).sort();
   // Pases entre empresas de la misma base: la fila de la historia de empresas
   // empieza o termina en el mes. Con corte por empresa, sólo las filas de las
   // empresas elegidas: una fila cerrada en otra empresa no es un pase que sale de ésta.
@@ -1987,9 +2161,16 @@ function runM4pDotacionCalculo(_primaryRows, _tabRows, mapping) {
   // Una baja del mes sin liquidación final no es un pase: Meta4 cierra la fila de empresa
   // el día de la baja (la mayoría de las bajas la tiene cerrada), y sin esto la baja se
   // escondía como "pase a otra empresa" y la cuenta cuadraba.
-  const bajaSinLiquidar = (l) => tieneBaja(p, l, ini, fin);
+  const bajaSinLiquidar = (l) => egreso(p, l, ini, fin);
   const bajasSinLiq = faltan.filter(bajaSinLiquidar);
-  const pasesOut = faltan.filter(l => sale(l) && !bajaSinLiquidar(l));
+  // Quien tiene otra fila que sigue abierta en estas empresas no se fue a ninguna: Meta4 cierra y
+  // vuelve a abrir la fila en una baja con reingreso, y no haber cobrado es el hallazgo. Con una
+  // baja en el mes tampoco se da por pase, salvo que haya cobrado este mes en la otra empresa.
+  const sigueAca = (l) => he(l).some(h => h.inicio && h.inicio <= fin && (!h.fin || h.fin > fin));
+  // Quien cobró algo en el mes, aunque sea en otra empresa de la base, no está sin liquidar.
+  const cobraron = new Set([...lAct, ...p.liquidados(period), ...p.legajosFuera(period), ...(p.netosBase?.get(period)?.keys() || [])]);
+  const pasesOut = faltan.filter(l => sale(l) && !bajaSinLiquidar(l) && !sigueAca(l)
+    && (!tieneBaja(p, l, ini, fin) || cobraron.has(l)));
 
   // Altas del mes que no cobraron: `altasAct` sale de los liquidados, así que solas no aparecían.
   // Se espera que cobre quien ingresó después de lo que cubrió la liquidación del mes anterior y
@@ -1997,7 +2178,7 @@ function runM4pDotacionCalculo(_primaryRows, _tabRows, mapping) {
   // más allá del último mes imputado (la que paga en noviembre el sueldo de octubre no alcanza a
   // quien ingresó en noviembre). Quien ingresó después se informa, sin marcarlo.
   const cubiertoHasta = (mes) => {
-    const pagos = p.liquidados(mes).filter(l => !tieneBaja(p, l, primerDia(mes), ultimoDia(mes))).flatMap(l => p.entradas(l, mes));
+    const pagos = p.liquidados(mes).filter(l => !egreso(p, l, primerDia(mes), ultimoDia(mes))).flatMap(l => p.entradas(l, mes));
     if (!pagos.length) return null;
     const ultPago = pagos.map(t => t.pago).sort().at(-1);
     const ultImput = ultimoDia(pagos.map(t => (t.imput || t.pago).slice(0, 7)).sort().at(-1));
@@ -2005,8 +2186,6 @@ function runM4pDotacionCalculo(_primaryRows, _tabRows, mapping) {
   };
   const cubiertoAnt = cubiertoHasta(ant), cubiertoAct = cubiertoHasta(period) || fin;
   const desdeSinLiq = cubiertoAnt && cubiertoAnt < ini ? diaMas(cubiertoAnt, 1) : ini;
-  // Quien cobró algo en el mes, aunque sea en otra empresa de la base, no está sin liquidar.
-  const cobraron = new Set([...lAct, ...p.liquidados(period), ...p.legajosFuera(period), ...(p.netosBase?.get(period)?.keys() || [])]);
   const cortes = porImputacion ? empresasCorte : p.empresasSel;
   const empresaAlFin = (leg) => (historia.get(leg) || []).filter(h => h.inicio && h.inicio <= fin).at(-1)?.empresa || null;
   const sinLiquidar = new Map();     // legajo → fecha de alta
@@ -2036,7 +2215,9 @@ function runM4pDotacionCalculo(_primaryRows, _tabRows, mapping) {
     filas.push({ legajo: l, caso: sinFinal ? 'Baja del mes sin liquidación final' : 'Liquidado el mes anterior y no este mes', alerta: true,
       obs: sinFinal ? 'Tiene baja este mes y no se liquidó este mes: falta la liquidación final (o se paga el mes que viene)'
         : pase ? 'Su fila de esta empresa en la historia de empresas se cerró (pase a otra empresa de la base)'
-          : 'Sin baja el mes anterior ni este y no liquidado este mes',
+          : tieneBaja(p, l, ini, fin) ? 'Tuvo una baja en el mes, volvió a ingresar y no se liquidó este mes'
+            : tieneBaja(p, l, iniAnt, finAnt) ? 'Tuvo una baja el mes anterior, volvió a ingresar y no se liquidó este mes'
+            : 'Sin baja el mes anterior ni este y no liquidado este mes',
       sugerencia: pase ? 'explicado' : null });
   }
   for (const l of sobran) {
@@ -2068,7 +2249,7 @@ function runM4pDotacionCalculo(_primaryRows, _tabRows, mapping) {
 
   const esperadoN = lAnt.size - bajasAnt.length + altasAct.length + altasSinLiq.length + pasesIn.length - pasesOut.length;
   const cuadra = esperadoN === lAct.size && faltan.length === pasesOut.length && sobran.length === pasesIn.length && !bajasSinLiq.length && !altasSinLiq.length;
-  notas.push(`Alta del mes = ingreso después del cierre de la liquidación del mes anterior (${cierreAnt || 'sin pagos el mes anterior: desde el día 1'}, último pago a legajos sin baja ese mes)`
+  notas.push(`Alta del mes = ingreso después del cierre de la liquidación del mes anterior (${cierreAnt || 'sin pagos el mes anterior: desde el día 1'}, la última fecha en que cobró más de la mitad de los legajos sin baja ese mes)`
     + (altasTardias.length ? `: ${altasTardias.length} alta${altasTardias.length === 1 ? '' : 's'} de fin del mes anterior.` : '.'));
   return {
     controlId: 'm4p_dotacion', period, mesAnterior: ant, filas, notas, parametrosCliente: [],
@@ -2125,10 +2306,10 @@ function runM4pSobregirosCalculo(_primaryRows, _tabRows, mapping) {
   const legSet = new Set(legs);
   const porMes = new Map();          // legajo → mes → [sobregiro, recupero]
   const sumarMes = (leg, pago, vg, vr) => {
-    if (!vg && !vr) return;
+    const mes = pago.slice(0, 7);
+    if ((!vg && !vr) || mes > period) return;    // lo posterior al mes controlado todavía no pasó
     if (!porMes.has(leg)) porMes.set(leg, new Map());
     const m = porMes.get(leg);
-    const mes = pago.slice(0, 7);
     const v = m.get(mes) || [0, 0];
     m.set(mes, [v[0] + vg, v[1] + vr]);
   };
@@ -2179,10 +2360,20 @@ function runM4pSobregirosCalculo(_primaryRows, _tabRows, mapping) {
     if (saldo < 0) {
       // Se recuperó más de lo sobregirado en 12 meses: se busca el sobregiro en
       // los meses anteriores, del más nuevo al más viejo, hasta que cierre.
-      let acum = saldo, atras = null;
+      let acum = saldo, atras = null, deuda = null;
       for (const k of [...m.keys()].filter(k => k < ini12).sort().reverse()) {
         acum += m.get(k)[0] - m.get(k)[1] * signoR;
         if (Math.abs(acum) <= TOL_IGUAL) { atras = k; break; }
+        if (acum > 0) { deuda = k; break; }     // el sobregiro viejo es mayor que lo recuperado: el empleado todavía debe
+      }
+      if (deuda) {
+        const desdeDeuda = [...m.entries()].filter(([k]) => k >= deuda).map(([, v]) => v);
+        fila.sobregiros = centavos(sumar(desdeDeuda.map(v => v[0])));
+        fila.recuperos = centavos(sumar(desdeDeuda.map(v => v[1])) * signoR);
+        fila.saldo = centavos(acum);
+        fila.obs = `Queda deuda: del sobregiro de ${deuda} (${mesesEntre(deuda, period)} meses atrás) falta recuperar ${fmtNum(fila.saldo)}. Los importes de esta fila cuentan desde ${deuda}`;
+        filas.push(fila);
+        continue;
       }
       if (atras) {
         // El plazo se mide hasta el recupero que cierra la deuda vieja: el primer
@@ -2288,7 +2479,7 @@ function runM4pVencimientosCalculo(_primaryRows, _tabRows, mapping) {
   for (const l of legs) {
     const fases = sinFases ? [] : (p.fases.get(l) || []);
     const bajas = new Set(fases.map(f => f.baja).filter(Boolean));
-    if ([...bajas].some(b => entre(b, ini, fin))) { egresos++; continue; }   // el vencimiento ya se resolvió con la baja
+    if (!sinFases && egreso(p, l, ini, fin)) { egresos++; continue; }   // el vencimiento ya se resolvió con la baja
     const { nom, tipo } = modalidad(l);
     if (tipo === 'pasantia') { pasantes++; continue; }                      // una pasantía no tiene prueba ni plazo
     if (tipo === null) sinModalidad++;
@@ -2364,6 +2555,10 @@ function runM4pVencimientosCalculo(_primaryRows, _tabRows, mapping) {
     return { ...base, filas: [], conteos: { evaluados: 0, alertas: 0, avisos: 0 },
       sinDato: 'ningún legajo liquidado para evaluar (todos egresos del mes o pasantías).' };
   }
+  // Sin un solo contrato en la tabla no hubo fechas para mirar: no sale verde. Y si
+  // tampoco están las altas para calcular la prueba, no se controló a nadie.
+  const sinContratos = !(p.tablas.hist_contratos || []).length;
+  if (sinContratos) Object.assign(base, sinFases && !filas.length ? { sinComparables: true } : { pisoAmarillo: true });
   return { ...base, conFecha, calculados, legajosAlerta: legajosDeFilas(filas),
     conteos: { evaluados, alertas: new Set(filas.filter(f => f.alerta).map(f => f.legajo)).size,
       avisos: new Set(filas.filter(f => f.aviso).map(f => f.legajo)).size } };
@@ -2463,7 +2658,7 @@ function runM4pNegativosCalculo(_primaryRows, _tabRows, mapping) {
       }
       const concepto = p.conceptosDeColumna(col).map(c => c.NOMBRE_LARGO).filter(Boolean).join(' / ');
       if (pres.has(col)) {
-        const baja = tieneBaja(p, l, primerDia(period), ultimoDia(period));
+        const baja = egreso(p, l, primerDia(period), ultimoDia(period));
         const liqAus = ausLiq && colsAus.some(x => p.suma(l, period, [x]) || p.suma(l, ant, [x]));
         if (baja || aus.has(l) || liqAus) { omitir('presentismo con ausencias o egreso'); continue; }
         const lugares = [...(hayAus ? ['la tabla de ausentismos'] : []), ...(ausLiq ? [`la liquidación${ESP}`] : [])].join(' ni en ');
@@ -2503,7 +2698,8 @@ function conLoQueNoMiro(controlId, calcular) {
     const res = calcular(primaryRows, tabRows, mapping);
     if (!res || res.error || !mapping?.carga) return res;
     const { sinMirar } = evaluarNecesidades(controlId, mapping.carga, mapping.paquete, mapping.period, mapping.archivos);
-    return sinMirar.length ? { ...res, sinMirar } : res;
+    const variasSociedades = legajosDudosos(mapping.paquete, mapping.period, NECESIDADES[controlId].meses);
+    return { ...res, ...(sinMirar.length ? { sinMirar } : {}), ...(variasSociedades.length ? { variasSociedades } : {}) };
   };
 }
 
@@ -2597,6 +2793,15 @@ function insightsFueraDeLegajo(results) {
   return t ? [{ type: 'warning', label: t }] : [];
 }
 
+/** 01: quien tuvo una baja en el mes y volvió a entrar puede traer una liquidación final adentro del neto, aunque no se marque. */
+function textoReingresos(results) {
+  const xs = results.reingresos || [];
+  if (!xs.length) return null;
+  const n = xs.length;
+  return `${n} legajo${n === 1 ? '' : 's'} con baja y reingreso en el mes: ${xs.slice(0, MAX_LEGAJOS_AVISO).join(', ')}${n > MAX_LEGAJOS_AVISO ? ` y ${n - MAX_LEGAJOS_AVISO} más` : ''}. `
+    + 'El neto puede traer una liquidación final. No cambia el color: se marca sólo si pasa el umbral.';
+}
+
 /** 16 avisa sin frenar (criterio de Guille del 04/12/2026): su semáforo nunca pasa de amarillo. */
 const TECHO_AVISO = new Set(['m4p_vencimientos']);
 
@@ -2628,12 +2833,16 @@ function summarizeM4p(results) {
       ? `${titulo}: nadie para evaluar en el período.`
       : `${titulo}: ${alertas} de ${evaluados} legajo${evaluados === 1 ? '' : 's'} para revisar.`;
   const fuera = textoFueraDeLegajo(results);
+  const sociedades = textoVariasSociedades(results);
+  const reingresos = textoReingresos(results);
   return {
-    status: alertas || fuera ? 'warning' : 'success',
+    status: alertas || fuera || sociedades || results.pisoAmarillo ? 'warning' : 'success',
     ...(sinControlar ? { sinControlar: true } : {}),
     headline: fuera ? `${headline} ${fuera}` : headline,
     insights: [
       ...insightsFueraDeLegajo(results),
+      ...(sociedades ? [{ type: 'warning', label: sociedades }] : []),
+      ...(reingresos ? [{ type: 'warning', label: reingresos }] : []),
       ...insightsSinMirar(results),
       ...insightsParametros(results),
       ...(results.conteos.avisos ? [{ type: 'info', label: `${results.conteos.avisos} legajo${results.conteos.avisos === 1 ? '' : 's'} con aviso, que no cuenta para el semáforo.` }] : []),
@@ -2648,7 +2857,7 @@ function summarizeM4p(results) {
     // Ningún legajo se pudo comparar (criterio de Guille, 05/12/2026): no sale verde con cero diferencias.
     // Desde el 09/12/2026 sale "sin controlar" (arriba, `sinControlar`) y no rojo: el rojo es "hay diferencias".
     ...(results.pisoRojo || (results.sinComparables && alertas) ? { semaforoFloor: 'error' }
-      : evaluados === 0 || results.sinControlar > 0 || fuera ? { semaforoFloor: 'warn' } : {}),
+      : evaluados === 0 || results.sinControlar > 0 || fuera || sociedades || results.pisoAmarillo ? { semaforoFloor: 'warn' } : {}),
     diffTotalAmount: null,
     worstCase: null,
     contextNote: '',   // sin nota repetida en cada tarjeta
@@ -2696,8 +2905,8 @@ const cant = (v) => v.toLocaleString('es-AR', { maximumFractionDigits: 2 });
 const SUGERENCIA = { explicado: 'Probablemente explicado', real: 'Probablemente real' };
 const cbuCorto = (cbu) => (cbu ? `…${String(cbu).slice(-4)}` : '—');
 
-/** Columnas de la planilla y del CSV por control. */
-function columnasDe(results) {
+/** Columnas de la planilla y del CSV por control (exportada para los tests). */
+export function columnasDe(results) {
   const id = results.controlId;
   const legajo = { key: 'legajo', label: 'Legajo', band: 'Legajo', cell: f => esc(f.legajo), csv: f => f.legajo };
   const obs = { key: 'obs', label: 'Observación', band: 'Revisión', cell: f => esc(f.obs || '—'), csv: f => f.obs || '' };
@@ -2719,9 +2928,10 @@ function columnasDe(results) {
       { key: 'cualesAct', label: 'Sacado del mes', band: 'Qué se sacó', cell: f => esc(f.cualesAct || '—'), csv: f => f.cualesAct },
       { key: 'cualesAnt', label: 'Sacado del mes anterior', band: 'Qué se sacó', close: true, cell: f => esc(f.cualesAnt || '—'), csv: f => f.cualesAnt },
     ];
-    cols.push({ key: 'hhAnt', label: 'Mes anterior', band: 'Haberes habituales (contexto)', num: true, csv: f => fmtNum(f.hhAnt) });
-    cols.push({ key: 'hhAct', label: 'Del mes', band: 'Haberes habituales (contexto)', num: true, csv: f => fmtNum(f.hhAct) });
-    cols.push({ key: 'varHhPct', label: 'Variación', band: 'Haberes habituales (contexto)', close: true, cell: f => esc(f.baja ? '—' : pctOSin(f.varHhPct)), csv: f => (f.baja ? '' : pctOSin(f.varHhPct)) });
+    const bandaHh = results.haberesMarcan ? 'Haberes habituales' : 'Haberes habituales (contexto)';
+    cols.push({ key: 'hhAnt', label: 'Mes anterior', band: bandaHh, num: true, csv: f => fmtNum(f.hhAnt) });
+    cols.push({ key: 'hhAct', label: 'Del mes', band: bandaHh, num: true, csv: f => fmtNum(f.hhAct) });
+    cols.push({ key: 'varHhPct', label: 'Variación', band: bandaHh, close: true, cell: f => esc(f.baja ? '—' : pctOSin(f.varHhPct)), csv: f => (f.baja ? '' : pctOSin(f.varHhPct)) });
     if (results.conGanancias) {
       cols.push({ key: 'igAnt', label: 'Ganancias mes anterior', band: 'Ganancias', num: true, csv: f => fmtNum(f.igAnt) });
       cols.push({ key: 'igAct', label: 'Ganancias del mes', band: 'Ganancias', num: true, close: true, csv: f => fmtNum(f.igAct) });
@@ -2793,7 +3003,7 @@ function renderResumenTab(panel, results) {
   const { evaluados, alertas } = results.conteos;
   const titulo = TITULOS[results.controlId];
   renderVerdict(panel, {
-    tone: alertas || results.fueraDeLegajo?.length ? 'warn' : 'ok',
+    tone: alertas || results.fueraDeLegajo?.length || results.variasSociedades?.length ? 'warn' : 'ok',
     title: `${titulo}: ${alertas} para revisar de ${evaluados} legajo${evaluados === 1 ? '' : 's'}`,
     body: 'Todos los hallazgos salen "a revisar". La sugerencia del control (probablemente explicado o '
       + 'probablemente real) es una pista, no una clasificación: la decide el analista.',
@@ -2841,6 +3051,10 @@ function renderResumenTab(panel, results) {
   const checks = [];
   const fuera = textoFueraDeLegajo(results);
   if (fuera) checks.push({ ok: false, label: fuera });
+  const sociedades = textoVariasSociedades(results);
+  if (sociedades) checks.push({ ok: false, label: sociedades });
+  const reingresos = textoReingresos(results);
+  if (reingresos) checks.push({ ok: false, label: reingresos });
   const sinMirar = textoSinMirar(results);
   if (sinMirar) checks.push({ ok: false, label: sinMirar });
   if (results.controlId === 'm4p_dotacion') {
@@ -2905,12 +3119,13 @@ function renderM4p(results, container) {
     // Sin filas pero con algo fuera de la cuenta de legajos, o sin nada comparable: la tarjeta no sale verde
     // (summarizeM4p) y este panel tampoco puede decir "nada para revisar".
     const fuera = results.fueraDeLegajo || [];
-    if (results.sinComparables || fuera.length) {
+    const otros = [textoVariasSociedades(results), results.pisoAmarillo ? textoSinMirar(results) : null].filter(Boolean);
+    if (results.sinComparables || fuera.length || otros.length) {
       renderVerdict(container, {
         // Sin comparar a nadie = sin controlar (D-118): no es una diferencia, no va en rojo.
         tone: results.sinComparables ? 'info' : 'warn',
         title: `${TITULOS[results.controlId]}: ${results.sinComparables ? 'sin controlar, no se pudo comparar nada' : 'ningún legajo marcado, pero quedó algo para mirar'}`,
-        body: esc(fuera.length ? `Fuera de la cuenta de legajos: ${fuera.join('; ')}.` : 'No hubo ningún legajo para comparar: el control no dice nada sobre el mes.'),
+        body: esc(fuera.length || otros.length ? [...(fuera.length ? [`Fuera de la cuenta de legajos: ${fuera.join('; ')}.`] : []), ...otros].join(' ') : 'No hubo ningún legajo para comparar: el control no dice nada sobre el mes.'),
       });
       return;
     }

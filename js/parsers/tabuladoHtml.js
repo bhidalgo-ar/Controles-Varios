@@ -13,6 +13,8 @@
 // Va con expresiones regulares y no con DOMParser a propósito: así el mismo código
 // corre en el navegador y en los tests de Node, que no tienen DOM.
 
+import { esTextoDeTotal, pareceLegajo } from './filasPorTitulo.js';
+
 const NBSP = / /g;
 
 // Cantidad mínima de celdas para considerar que una fila es de datos. Un Tabulado
@@ -114,7 +116,9 @@ const ERROR_CASCARON =
  *   tenga que repetir el número mágico.
  *
  * @param {ArrayBuffer} arrayBuffer
- * @returns {{ headers: string[], rows: string[][], totalRow: string[]|null, totalRowOffset: number, meta: object }}
+ * @returns {{ headers: string[], rows: string[][], totalRow: string[]|null, totalRowOffset: number, meta: object,
+ *   filasSinLeer: number[] }} `filasSinLeer` son las filas del archivo que tienen algo en el legajo que no parece ni un
+ *   legajo ni un total: quedan afuera y se avisan.
  */
 export function parseHtmlTabulado(arrayBuffer) {
   const html = decodeHtmlTabulado(arrayBuffer);
@@ -166,19 +170,24 @@ export function parseHtmlTabulado(arrayBuffer) {
   }
 
   const rows = [];
+  const filasSinLeer = [];
   let totalRow = null;
-  for (const fila of filas) {
+  for (const [i, fila] of filas.entries()) {
     const tds = celdas(fila, 'td');
     if (tds.length === ancho - TOTAL_ROW_OFFSET && /TOTAL\s+GENERAL/i.test(tds[0] || '')) {
       totalRow = tds;
       continue;
     }
     if (tds.length !== ancho) continue;
-    if (!/^\d+$/.test(tds[0] || '')) continue;   // descarta separadores y subtotales
+    // Un legajo puede tener letras ("A12"): afuera quedan los separadores y los totales, no lo que no es número.
+    if (!pareceLegajo(tds[0])) {
+      if (tds[0] && !esTextoDeTotal(tds[0])) filasSinLeer.push(i + 1);
+      continue;
+    }
     rows.push(tds);
   }
 
-  return { headers, rows, totalRow, totalRowOffset: TOTAL_ROW_OFFSET, meta: extraerMetadata(html) };
+  return { headers, rows, filasSinLeer, totalRow, totalRowOffset: TOTAL_ROW_OFFSET, meta: extraerMetadata(html) };
 }
 
 /**
@@ -197,14 +206,16 @@ export function parseHtmlTabulado(arrayBuffer) {
  * le pasa el contenido de la celda de metadata, que ya viene sin tags.
  *
  * @param {string} html
- * @returns {{ empresa: string|null, period: string|null, quincena: number|null,
+ * `period` es el primer mes que declara y `periodTo` el último: casi siempre el mismo.
+ *
+ * @returns {{ empresa: string|null, period: string|null, periodTo: string|null, quincena: number|null,
  *             tipoLiquidacion: string|null, liquidacion: string|null }}
  */
 export function extraerMetadata(html) {
   const texto = decodeEntities(html.slice(0, 8192).replace(/<[^>]*>/g, ' ')).replace(NBSP, ' ');
 
   const mEmpresa     = texto.match(/EA:\s*([^|]+?)\s*\|/i);
-  const mPeriodo     = texto.match(/periodo:?\s*(\d{2})\/(\d{4})/i);
+  const mPeriodo     = texto.match(/periodo:?\s*(\d{2})\/(\d{4})(?:\s*-\s*(\d{2})\/(\d{4}))?/i);
   const mTipo        = texto.match(/tipo:\s*([^|]+?)\s*(?:\||$)/i);
   const mLiquidacion = texto.match(/liquidacion:\s*([^|]+?)\s*\|/i);
 
@@ -217,6 +228,7 @@ export function extraerMetadata(html) {
     empresa:  mEmpresa ? mEmpresa[1].trim() : null,
     // Formato de período de la app: 'AAAA-MM' (ver js/utils/dates.js).
     period:   mPeriodo ? `${mPeriodo[2]}-${mPeriodo[1]}` : null,
+    periodTo: mPeriodo ? `${mPeriodo[4] ?? mPeriodo[2]}-${mPeriodo[3] ?? mPeriodo[1]}` : null,
     quincena: mQuincena ? (mQuincena[1].toLowerCase().startsWith('1') ? 1 : 2) : null,
     tipoLiquidacion,
     liquidacion: mLiquidacion ? mLiquidacion[1].trim() : null,

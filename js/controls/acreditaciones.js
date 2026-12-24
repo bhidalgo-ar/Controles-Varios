@@ -24,8 +24,9 @@ import { renderPlanillaPanel } from '../ui/planillaPanel.js';
 import { renderFichasPanel } from '../ui/fichaList.js';
 import { loadExcelJS, downloadWorkbook, downloadCsv, copyRowsToClipboard } from '../utils/exportData.js';
 import { formatAmount as fmtNum } from '../utils/currency.js';
-import { periodToLabel, periodSuffix } from '../utils/dates.js';
+import { periodToLabel, periodSuffix, nextPeriod } from '../utils/dates.js';
 import { resumenStats } from './resumenStats.js';
+import { periodMismatch, periodMismatchText } from './otroMes.js';
 
 /**
  * Las columnas de cada hoja de detalle, en orden, tomadas del contrato — la
@@ -129,7 +130,8 @@ export function runAcreditacionesReporte(acredRows, _tabRows, mapping) {
 
   // Una fila entra al reporte si tiene Listado o Neto. Las que no tienen ninguno
   // de los dos son liquidaciones que no acreditan (provisiones) — ruido del export.
-  const acred = acredRows.filter(r => r.listado !== '' || r.neto !== null);
+  // La que trae un Neto escrito que no se puede leer entra: es plata, y descartarla la perdería sin aviso.
+  const acred = acredRows.filter(r => r.listado !== '' || r.neto !== null || r.neto_texto);
   const descartadas = acredRows.length - acred.length;
 
   if (acred.length === 0) {
@@ -143,15 +145,50 @@ export function runAcreditacionesReporte(acredRows, _tabRows, mapping) {
   const rows = buildTypedRows(acred);
   flagRowAlerts(rows);
 
-  // totalOrigen: suma de Neto de TODAS las filas del archivo (incluidas las
-  // descartadas), tal como lo informa Axton. Es el ancla independiente del
-  // reporte — ver buildReport().
-  const totalOrigen = round2(acredRows.reduce((acc, r) => acc + (r.neto ?? 0), 0));
+  // totalOrigen: el Neto de la fila TOTAL GENERAL, el ancla independiente del
+  // reporte — ver buildReport(). Si el archivo no la trae queda la suma de las
+  // filas, que cierra siempre: por eso `totalGeneral: null` viaja al resumen y
+  // ninguna pantalla dice "cierra" en ese caso.
+  const meta = mapping.acreditacionesMeta || {};
+  const totalOrigen = meta.totalGeneral ?? round2(acredRows.reduce((acc, r) => acc + (r.neto ?? 0), 0));
+  const origen = {
+    totalGeneral:   meta.totalGeneral,
+    filasSinLegajo: meta.filasSinLegajo || 0,
+    otroMes:        mesDelArchivo(acred, mapping.period || ''),
+  };
   const cliente = acredRows.find(r => r.cliente)?.cliente || acred.find(r => r.empresa)?.empresa || '';
 
-  const report = buildReport(rows, cfg, descartadas, totalOrigen, mapping.period || '');
+  const report = buildReport(rows, cfg, descartadas, totalOrigen, mapping.period || '', origen);
   return { ...report, cliente };
 }
+
+/**
+ * ¿El archivo es de otro mes? El export no lo declara en un encabezado, pero cada liquidación lo dice en su texto
+ * ("Mensual Julio 2026"). Alcanza con que una sea del mes elegido: es normal que julio traiga una final de junio.
+ * Si ninguna lo dice se miran las fechas de acreditación, y ahí el mes siguiente también vale: es cuando se paga.
+ *
+ * @returns {null | { filePeriod: string }}
+ */
+function mesDelArchivo(rows, period) {
+  if (!period) return null;
+  const declarados = new Map();   // 'AAAA-MM' → filas
+  for (const r of rows) {
+    const delMes = periodMismatch(r.liquidacion, period);
+    const dice = delMes?.filePeriod ?? (periodMismatch(r.liquidacion, SIN_MES) ? period : null);
+    if (dice) declarados.set(dice, (declarados.get(dice) || 0) + 1);
+  }
+  if (declarados.size > 0) {
+    if (declarados.has(period)) return null;
+    const [filePeriod] = [...declarados].sort((a, b) => b[1] - a[1] || b[0].localeCompare(a[0]))[0];
+    return { filePeriod };
+  }
+  const meses = [...new Set(rows.map(r => r.fecha_acreditacion?.slice(0, 7)).filter(Boolean))].sort();
+  if (meses.length === 0 || meses.includes(period) || meses.includes(nextPeriod(period))) return null;
+  return { filePeriod: meses.at(-1) };
+}
+
+// Un mes que no es de ningún archivo: comparado contra él, un texto que nombra un mes siempre da "otro mes".
+const SIN_MES = '1900-01';
 
 function buildTypedRows(acred) {
   return acred.map(r => ({
@@ -159,6 +196,7 @@ function buildTypedRows(acred) {
     nombre:  r.apellido_nombre,
     cuit:    r.cuit,
     neto:    r.neto,
+    ...(r.neto_texto ? { netoTexto: r.neto_texto } : {}),
     fecha:   r.fecha_acreditacion,   // nativa — null si Axton no la trajo
     banco:   r.banco,
     cbu:     r.cbu,
@@ -194,7 +232,7 @@ function describeAnchorKey(key) {
  * `dateOverrides` cada vez que el analista asigna una fecha a mano, sin perder
  * ni duplicar nada. Ver assignAcreditacionesDate().
  */
-function buildReport(rows, cfg, descartadas, totalOrigen, period) {
+function buildReport(rows, cfg, descartadas, totalOrigen, period, origen = {}) {
   const dateOverrides = cfg.dateOverrides || {};
 
   // Fechas conocidas por Listado — el ancla principal. Un Listado es un envío
@@ -335,7 +373,12 @@ function buildReport(rows, cfg, descartadas, totalOrigen, period) {
     totalAcreditado,
     sinAsignarTotal,
     totalOrigen,
+    // El total que informa Axton; `null` si el archivo no lo trae. `undefined` es una corrida guardada antes de que
+    // se leyera: su `totalOrigen` era la suma de las filas.
+    totalGeneral:    origen.totalGeneral,
     diferencia,
+    importesIlegibles: rows.filter(r => r.netoTexto).length,
+    filasSinLegajo:  origen.filasSinLegajo || 0,
     listasConAlerta: listas.filter(l => l.alerts > 0).length,
     bancos:          bancos.length,
   };
@@ -353,12 +396,14 @@ function buildReport(rows, cfg, descartadas, totalOrigen, period) {
     empresas,
     splitByEmpresa,
     period,
+    otroMes:      origen.otroMes || null,
     // Estado interno para poder regenerar el reporte con otras fechas
     // asignadas a mano sin volver a parsear el archivo — ver
     // assignAcreditacionesDate() / unassignAcreditacionesDate().
     _rows:        rows,
     _descartadas: descartadas,
     _totalOrigen: totalOrigen,
+    _origen:      origen,
     _cfg:         cfg,
   };
 }
@@ -415,7 +460,7 @@ export function unassignAcreditacionesDate(results, groupKey) {
 
 function regenerateAcreditaciones(results, dateOverrides) {
   const cfg    = { ...(results._cfg || DEFAULT_ACREDITACIONES_CONFIG), dateOverrides };
-  const report = buildReport(results._rows, cfg, results._descartadas, results._totalOrigen, results.period);
+  const report = buildReport(results._rows, cfg, results._descartadas, results._totalOrigen, results.period, results._origen);
   return { ...report, cliente: results.cliente };
 }
 
@@ -441,7 +486,9 @@ function flagRowAlerts(rows) {
   }
 
   for (const r of rows) {
-    if (r.neto === null) {
+    if (r.netoTexto) {
+      r.alerts.push({ tipo: 'importe_ilegible', detalle: `El Neto dice "${r.netoTexto}" y no se puede leer como importe` });
+    } else if (r.neto === null) {
       r.alerts.push({ tipo: 'sin_importe', detalle: 'En el listado de pago sin importe' });
     } else if (r.neto <= 0) {
       r.alerts.push({ tipo: 'neto_no_positivo', detalle: 'Importe menor o igual a cero' });
@@ -489,6 +536,16 @@ export function summarizeAcreditacionesReporte(results) {
   if (!cierraOk) {
     insights.push({ type: 'warning', label: 'diferencia contra el total del archivo de Axton', value: fmtNum(s.diferencia) });
   }
+  if (results.otroMes) insights.unshift({ type: 'warning', label: 'archivo que parece de otro mes', value: 1 });
+  if (sinTotal(s)) {
+    insights.push({ type: 'warning', label: 'total de control que falta: el archivo no trae la fila TOTAL GENERAL', value: 1 });
+  }
+  if (s.importesIlegibles > 0) {
+    insights.push({ type: 'warning', label: s.importesIlegibles === 1 ? 'importe que no se pudo leer' : 'importes que no se pudieron leer', value: s.importesIlegibles });
+  }
+  if (s.filasSinLegajo > 0) {
+    insights.push({ type: 'warning', label: s.filasSinLegajo === 1 ? 'fila con importe y sin legajo' : 'filas con importe y sin legajo', value: s.filasSinLegajo });
+  }
   if (s.pendingGroups > 0) {
     insights.push({ type: 'warning', label: 'listados sin fecha de acreditación', value: s.pendingGroups });
   }
@@ -496,21 +553,38 @@ export function summarizeAcreditacionesReporte(results) {
     insights.push({ type: 'warning', label: 'listas con alguna alerta', value: s.listasConAlerta });
   }
 
+  // Sin el total de Axton no se cerró contra nada, y con el archivo de otro mes cierra lo que no era: ninguno de los
+  // dos puede salir en verde, aunque no haya ninguna lista marcada.
+  const paraRevisar = !!results.otroMes || sinTotal(s) || s.importesIlegibles > 0 || s.filasSinLegajo > 0;
+
   return {
-    status:   (cierraOk && unitsWithDiff === 0) ? 'success' : 'warning',
-    headline: `${s.listas} acreditación${s.listas === 1 ? '' : 'es'} · ${fmtNum(s.totalAcreditado)} acreditado`,
+    status:   (cierraOk && unitsWithDiff === 0 && !paraRevisar) ? 'success' : 'warning',
+    ...(paraRevisar ? { semaforoFloor: 'warn' } : {}),
+    warnText: results.otroMes ? 'el archivo parece de otro mes' : sinTotal(s) ? 'no se pudo cerrar contra Axton' : null,
+    headline: `${s.listas} acreditación${s.listas === 1 ? '' : 'es'} · ${fmtNum(s.totalAcreditado)} acreditado`
+      + (results.otroMes ? ` · ${textoOtroMes(results)}` : ''),
     insights,
     unit: 'lista',
     unitsTotal,
     unitsWithDiff,
     diffTotalAmount: Math.abs(s.diferencia),
     worstCase: null,
-    contextNote: cierraOk
-      ? `cierra exacto contra el total del archivo de Axton (${fmtNum(s.totalOrigen)})`
+    contextNote: sinTotal(s) ? 'el archivo no trae el TOTAL GENERAL: no se pudo cerrar contra el total de Axton'
+      : cierraOk ? `cierra exacto contra ${contraQueCierra(s)} (${fmtNum(s.totalOrigen)})`
       : `el total del archivo de Axton es ${fmtNum(s.totalOrigen)}`,
     resumen: resumenDeAcreditaciones(results, cierraOk),
   };
 }
+
+/** El archivo no trae la fila TOTAL GENERAL (o no se pudo leer). En una corrida vieja no se sabe, y no se avisa. */
+const sinTotal = (s) => s.totalGeneral === null;
+
+/** Contra qué cierra el reporte. La corrida guardada antes de leer el TOTAL GENERAL cerró contra sus propias filas. */
+const contraQueCierra = (s) => (s.totalGeneral === undefined
+  ? 'la suma de las filas del archivo de Axton' : 'el total del archivo de Axton');
+
+const textoOtroMes = (results) =>
+  periodMismatchText({ fileLabel: 'Acreditaciones', ...results.otroMes, period: results.period, guessed: true });
 
 /**
  * El banco de un grupo de filas (una lista o un grupo pendiente), sólo si es
@@ -590,6 +664,7 @@ function resumenDeAcreditaciones(results, cierraOk) {
 // ── Pantalla de resultados ────────────────────────────────────────────────────
 
 const ALERT_LABEL = {
+  importe_ilegible: 'Importe ilegible',
   sin_importe:      'Sin importe',
   neto_no_positivo: 'Importe ≤ 0',
   duplicado:        'Duplicado',
@@ -672,6 +747,7 @@ function alertasPorTipo(lista) {
 
 /** Qué hacer con cada tipo de alerta, en criollo: es lo que va en la conclusión. */
 const ALERT_QUE_MIRAR = {
+  importe_ilegible: n => `${n} con un importe que no se puede leer: corregilo en el archivo y volvé a ejecutar`,
   sin_importe:      n => `${n} en el listado de pago sin importe: el banco no les va a acreditar nada`,
   neto_no_positivo: n => `${n} con importe menor o igual a cero`,
   duplicado:        n => `${n} repetida${n === 1 ? '' : 's'} (mismo legajo, importe, fecha y liquidación)`,
@@ -783,7 +859,7 @@ export function buildAcreditacionesFichas(res) {
           foot: { label: 'Neto de las acreditaciones marcadas', value: sumNeto(conAlerta) },
         } : undefined,
         // 4. La conclusión: qué mirar, no un resumen del importe que ya se ve arriba.
-        conclusion: conclusionDeLista(lista, { cierraOk, s, porTipo }),
+        conclusion: conclusionDeLista(lista, { cierraOk, s, porTipo, otroMes: res.otroMes ? textoOtroMes(res) : '' }),
       },
       lista,
       searchLabel: [
@@ -795,7 +871,7 @@ export function buildAcreditacionesFichas(res) {
 }
 
 /** No un resumen: una instrucción. Qué queda por resolver y qué mirar. */
-function conclusionDeLista(lista, { cierraOk, s, porTipo }) {
+function conclusionDeLista(lista, { cierraOk, s, porTipo, otroMes }) {
   if (!cierraOk) {
     return {
       tone: 'error',
@@ -814,12 +890,23 @@ function conclusionDeLista(lista, { cierraOk, s, porTipo }) {
         + 'La tabla de acá arriba dice en qué legajo está cada una. Nada de esto va al .xlsx que recibe Finanzas.',
     };
   }
+  if (otroMes) {
+    return { tone: 'warn', title: 'Antes de mandarla, confirmá el mes del archivo', text: otroMes };
+  }
+  if (sinTotal(s)) {
+    return {
+      tone: 'warn',
+      title: 'Ninguna acreditación quedó marcada, pero el total no se pudo controlar',
+      text: 'El archivo no trae la fila TOTAL GENERAL, así que no hay contra qué cerrar el reporte. '
+        + 'Compará el total contra Axton, o bajá el archivo de nuevo.',
+    };
+  }
   return {
     tone: 'ok',
     title: 'La lista está para mandar',
     text: `${lista.count} ${lista.count === 1 ? 'acreditación' : 'acreditaciones'} por ${fmtNum(lista.total)}, `
-      + `con fecha ${fmtDate(lista.fecha)}. Ninguna quedó marcada y el reporte cierra exacto contra el archivo `
-      + 'de Axton: no hay nada que revisar en esta lista.',
+      + `con fecha ${fmtDate(lista.fecha)}. Ninguna quedó marcada y el reporte cierra exacto contra `
+      + `${contraQueCierra(s)}: no hay nada que revisar en esta lista.`,
   };
 }
 
@@ -875,10 +962,17 @@ export function renderAcreditacionesReporteResults(results, container) {
       controlId: 'acreditaciones_reporte',
       conDiferencias: !cierraOk || s.listasConAlerta > 0 || pendingGroups.length > 0,
       resumen(panel) {
-        renderVerdict(panel, {
+        if (res.otroMes) {
+          renderVerdict(panel, { tone: 'error', title: 'El archivo parece de otro mes', body: esc(textoOtroMes(res)) });
+        }
+        renderVerdict(panel, sinTotal(s) ? {
+          tone: 'warn',
+          title: 'El reporte no se pudo cerrar contra el total de Axton: el archivo no trae la fila TOTAL GENERAL.',
+          body: `Las filas del archivo suman ${fmtNum(s.totalOrigen)}. Compará ese total contra Axton, o fijate si el archivo se bajó completo.`,
+        } : {
           tone: cierraOk ? 'ok' : 'error',
           title: cierraOk
-            ? `El reporte cierra exacto contra el archivo de Axton: ${fmtNum(s.totalOrigen)}.`
+            ? `El reporte cierra exacto contra ${contraQueCierra(s)}: ${fmtNum(s.totalOrigen)}.`
             : 'El reporte no cierra contra el archivo de Axton.',
           body: cierraOk
             ? (pendingGroups.length > 0
@@ -892,6 +986,8 @@ export function renderAcreditacionesReporteResults(results, container) {
           { label: 'Listas sin alertas', value: listasOk, tone: 'ok' },
           { label: 'Listas con alertas', value: s.listasConAlerta, tone: s.listasConAlerta > 0 ? 'error' : 'ok' },
           ...(pendingGroups.length > 0 ? [{ label: 'Grupos sin fecha', value: pendingGroups.length, tone: 'warn' }] : []),
+          ...(s.importesIlegibles > 0 ? [{ label: 'Importes ilegibles', value: s.importesIlegibles, tone: 'error', sub: 'no suman en ningún total' }] : []),
+          ...(s.filasSinLegajo > 0 ? [{ label: 'Filas sin legajo', value: s.filasSinLegajo, tone: 'warn', sub: 'traen importe y no entran al reporte' }] : []),
           ...(s.descartadas > 0 ? [{ label: 'Filas descartadas', value: s.descartadas, sub: 'sin importe ni listado' }] : []),
         ]);
 
@@ -1445,15 +1541,18 @@ export function buildAcreditacionesWorkbook(results) {
     ? addCierreRow('Sin asignar', { formula: sinAsignarSheet.totalRef }, { danger: true })
     : null;
 
-  const origenRow = addCierreRow('Total archivo Axton', s.totalOrigen);
+  // Sin el total de Axton estas dos filas mostrarían una diferencia de cero que nadie controló.
+  if (!sinTotal(s)) {
+    const origenRow = addCierreRow('Total archivo Axton', s.totalOrigen);
 
-  const parts = [`${totalColLetter}${totalRow.number}`];
-  if (sinAsignarRow) parts.push(`${totalColLetter}${sinAsignarRow.number}`);
-  addCierreRow(
-    'Diferencia',
-    { formula: `${parts.join('+')}-${totalColLetter}${origenRow.number}` },
-    { danger: Math.abs(s.diferencia) > CIERRE_EPS }
-  );
+    const parts = [`${totalColLetter}${totalRow.number}`];
+    if (sinAsignarRow) parts.push(`${totalColLetter}${sinAsignarRow.number}`);
+    addCierreRow(
+      'Diferencia',
+      { formula: `${parts.join('+')}-${totalColLetter}${origenRow.number}` },
+      { danger: Math.abs(s.diferencia) > CIERRE_EPS }
+    );
+  }
 
   ctrl.views = [{ state: 'frozen', ySplit: hdrRow.number }];
 
