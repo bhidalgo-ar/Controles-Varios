@@ -9,7 +9,7 @@
 
 ## Correcciones de la auditoría del código (24/12) — las siete tandas y las respuestas de Willy en la app; falta probarlas con archivos reales
 - Qué es: corregir por tandas lo que encontró la auditoría (D-140 a D-145) y lo que Willy contestó punto por punto (D-167): aceptar un aviso en tres controles, leer el Tabulado de Axton con Cantidad e Importe, los días repetidos en Aportes sobre SAC y la licencia pagada de más en Ausentismo.
-- Punto: probado con datos inventados; con paquetes reales, sólo Aportes sobre SAC, y se miró cómo vienen los legajos repetidos entre sociedades y las novedades de ausencia. A confirmar: cuatro criterios de D-140, el mail del PAF (D-142), dos números del 20 y el 12 (D-144), el signo de los descuentos de COTY (D-145) y cuánto dura cada aviso aceptado (D-167).
+- Punto: probado con datos inventados; con paquetes reales, sólo Aportes sobre SAC, y se miró cómo vienen los legajos repetidos entre sociedades y las novedades de ausencia. A confirmar: cuatro criterios de D-140, el mail del PAF (D-142), dos números del 20 y el 12 (D-144) y cuánto dura cada aviso aceptado (D-167).
 - Próximo paso: que un analista corra un mes cerrado con archivos reales, y abrir la app en la red de la oficina.
 - Detalle: D-140 a D-145, D-167, `docs/pruebas-pendientes.md` §10 sexies a §10 duodecies.
 
