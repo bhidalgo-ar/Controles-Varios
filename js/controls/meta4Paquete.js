@@ -1991,6 +1991,44 @@ function runM4pDotacionCalculo(_primaryRows, _tabRows, mapping) {
   const bajasSinLiq = faltan.filter(bajaSinLiquidar);
   const pasesOut = faltan.filter(l => sale(l) && !bajaSinLiquidar(l));
 
+  // Altas del mes que no cobraron: `altasAct` sale de los liquidados, así que solas no aparecían.
+  // Se espera que cobre quien ingresó después de lo que cubrió la liquidación del mes anterior y
+  // hasta lo que cubrió la de este mes. Lo que cubre una liquidación: hasta su último pago, y nunca
+  // más allá del último mes imputado (la que paga en noviembre el sueldo de octubre no alcanza a
+  // quien ingresó en noviembre). Quien ingresó después se informa, sin marcarlo.
+  const cubiertoHasta = (mes) => {
+    const pagos = p.liquidados(mes).filter(l => !tieneBaja(p, l, primerDia(mes), ultimoDia(mes))).flatMap(l => p.entradas(l, mes));
+    if (!pagos.length) return null;
+    const ultPago = pagos.map(t => t.pago).sort().at(-1);
+    const ultImput = ultimoDia(pagos.map(t => (t.imput || t.pago).slice(0, 7)).sort().at(-1));
+    return ultImput < ultPago ? ultImput : ultPago;
+  };
+  const cubiertoAnt = cubiertoHasta(ant), cubiertoAct = cubiertoHasta(period) || fin;
+  const desdeSinLiq = cubiertoAnt && cubiertoAnt < ini ? diaMas(cubiertoAnt, 1) : ini;
+  // Quien cobró algo en el mes, aunque sea en otra empresa de la base, no está sin liquidar.
+  const cobraron = new Set([...lAct, ...p.liquidados(period), ...p.legajosFuera(period), ...(p.netosBase?.get(period)?.keys() || [])]);
+  const cortes = porImputacion ? empresasCorte : p.empresasSel;
+  const empresaAlFin = (leg) => (historia.get(leg) || []).filter(h => h.inicio && h.inicio <= fin).at(-1)?.empresa || null;
+  const sinLiquidar = new Map();     // legajo → fecha de alta
+  const altasSinEmpresa = new Set();
+  // De la tabla y no de `p.fases`: con corte por empresa, `p.fases` ya descartó a quien no tiene empresa cargada.
+  for (const r of p.tablas.fases_alta || []) {
+    const leg = p.keyFn(r.ID_EMPLEADO), alta = fechaPaquete(r.FEC_ALTA_EMPLEADO);
+    if (!leg || !entre(alta, desdeSinLiq, fin) || cobraron.has(leg) || esperado.has(leg)) continue;
+    if (cortes.length) {
+      const emp = empresaAlFin(leg);
+      if (!emp) { altasSinEmpresa.add(leg); continue; }
+      if (!cortes.includes(emp)) continue;
+    }
+    if (!sinLiquidar.has(leg) || alta < sinLiquidar.get(leg)) sinLiquidar.set(leg, alta);
+  }
+  const altasSinLiq = [...sinLiquidar.keys()].filter(l => sinLiquidar.get(l) <= cubiertoAct).sort();
+  const altasPosteriores = [...sinLiquidar.keys()].filter(l => sinLiquidar.get(l) > cubiertoAct).sort();
+  if (altasSinEmpresa.size) {
+    const n = altasSinEmpresa.size;
+    notas.push(`${n} alta${n === 1 ? '' : 's'} sin ningún pago en el mes no tiene${n === 1 ? '' : 'n'} empresa en la historia de empresas (legajo${n === 1 ? '' : 's'} ${[...altasSinEmpresa].sort().join(', ')}): no se puede saber si corresponde${n === 1 ? '' : 'n'} a las empresas de esta corrida. Conviene revisar${n === 1 ? 'la' : 'las'}.`);
+  }
+
   const filas = [];
   for (const l of faltan) {
     const pase = pasesOut.includes(l);
@@ -2016,19 +2054,28 @@ function runM4pDotacionCalculo(_primaryRows, _tabRows, mapping) {
           : `Sin alta desde el cierre del mes anterior (${cierreAnt || 'sin pagos'}): reingreso o vuelta de licencia`,
       sugerencia: pase || finalTardia ? 'explicado' : null });
   }
+  for (const l of altasSinLiq) {
+    filas.push({ legajo: l, caso: 'Alta sin liquidar este mes', alerta: true,
+      obs: `Tiene alta el ${sinLiquidar.get(l)} y ningún pago en el mes. Puede ser un ingreso que faltó liquidar, o uno que se liquida el mes que viene, se anuló o no cobra por nómina: conviene revisarlo`,
+      sugerencia: null });
+  }
+  for (const l of altasPosteriores) {
+    filas.push({ legajo: l, caso: 'Alta posterior a la liquidación del mes', alerta: false,
+      obs: `Tiene alta el ${sinLiquidar.get(l)}, después de lo que cubrió la liquidación de este mes: se espera en la del mes que viene`, sugerencia: null });
+  }
   for (const l of bajasAct) filas.push({ legajo: l, caso: 'Baja del mes (liquidación final)', alerta: false, obs: '', sugerencia: null });
   for (const l of altasAct) filas.push({ legajo: l, caso: 'Alta del mes', alerta: false, obs: altasTardias.includes(l) ? 'Ingresó después del cierre del mes anterior' : '', sugerencia: null });
 
-  const esperadoN = lAnt.size - bajasAnt.length + altasAct.length + pasesIn.length - pasesOut.length;
-  const cuadra = esperadoN === lAct.size && faltan.length === pasesOut.length && sobran.length === pasesIn.length && !bajasSinLiq.length;
+  const esperadoN = lAnt.size - bajasAnt.length + altasAct.length + altasSinLiq.length + pasesIn.length - pasesOut.length;
+  const cuadra = esperadoN === lAct.size && faltan.length === pasesOut.length && sobran.length === pasesIn.length && !bajasSinLiq.length && !altasSinLiq.length;
   notas.push(`Alta del mes = ingreso después del cierre de la liquidación del mes anterior (${cierreAnt || 'sin pagos el mes anterior: desde el día 1'}, último pago a legajos sin baja ese mes)`
     + (altasTardias.length ? `: ${altasTardias.length} alta${altasTardias.length === 1 ? '' : 's'} de fin del mes anterior.` : '.'));
   return {
     controlId: 'm4p_dotacion', period, mesAnterior: ant, filas, notas, parametrosCliente: [],
     cuenta: {
-      anterior: lAnt.size, bajasAnt: bajasAnt.length, altas: altasAct.length,
+      anterior: lAnt.size, bajasAnt: bajasAnt.length, altas: altasAct.length + altasSinLiq.length,
       pasesIn: pasesIn.length, pasesOut: pasesOut.length, esperado: esperadoN,
-      actual: lAct.size, bajasMes: bajasAct.length, bajasSinLiquidar: bajasSinLiq.length, cuadra,
+      actual: lAct.size, bajasMes: bajasAct.length, bajasSinLiquidar: bajasSinLiq.length, altasSinLiquidar: altasSinLiq.length, cuadra,
     },
     // Todo hallazgo cuenta, también los que traen sugerencia "explicado": la
     // sugerencia es una pista y la decide el analista (D3), como en el script.
@@ -2802,7 +2849,8 @@ function renderResumenTab(panel, results) {
       ok: c.cuadra,
       label: 'Mes anterior − bajas del mes anterior + altas del mes ± pases = liquidados este mes',
       detail: `${c.anterior} − ${c.bajasAnt} + ${c.altas} + ${c.pasesIn} − ${c.pasesOut} = ${c.esperado}; liquidados ${c.actual}`
-        + (c.bajasSinLiquidar ? `; ${c.bajasSinLiquidar} baja${c.bajasSinLiquidar === 1 ? '' : 's'} del mes sin liquidación final` : ''),
+        + (c.bajasSinLiquidar ? `; ${c.bajasSinLiquidar} baja${c.bajasSinLiquidar === 1 ? '' : 's'} del mes sin liquidación final` : '')
+        + (c.altasSinLiquidar ? `; ${c.altasSinLiquidar} alta${c.altasSinLiquidar === 1 ? '' : 's'} sin liquidar este mes` : ''),
     });
   }
   for (const pc of results.parametrosCliente || []) {

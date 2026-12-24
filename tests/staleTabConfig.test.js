@@ -19,7 +19,13 @@ import 'fake-indexeddb/auto';
 import Dexie from 'dexie';
 globalThis.Dexie = Dexie;
 
-const { isStaleTabValue } = await import('./js/ui/controlsWizard.js');
+const {
+  renderTabExtraConfig, isStaleTabValue, pendingTabRequirements, alignTabConfig, canGoNext, step2Checklist, shouldAutoFillTabValue,
+} = await import('./js/ui/controlsWizard.js');
+const { CONTROL_REGISTRY } = await import('./js/controls/registry.js');
+const { OMITIDO } = await import('./js/exports/contracts.js');
+const { alignSavedMapping, resolveInitialMapping, parserWarningsHtml } = await import('./js/ui/fileUpload.js');
+const { saveFileProfile } = await import('./js/db.js');
 
 let ok = 0, fail = 0;
 function assert(desc, val) {
@@ -52,6 +58,86 @@ assert('sin encabezados cargados todavía, ningún valor es obsoleto',
   const nuevosHeaders = ['LEGAJO', '1003-SUELDO', '1017-A_CTA_FUT_AUMEN'];
   assert('renumeración del cliente entre dos cargas: el valor guardado queda obsoleto',
     isStaleTabValue(guardadoElMesPasado, nuevosHeaders) === true);
+}
+
+// ── El freno, y no sólo el cartel ────────────────────────────────────────────
+// El panel decía "sin asignar" pero el paso dejaba seguir: ese concepto no se comparaba y el control
+// salía en verde. Una columna vieja frena igual que una vacía, y el checklist dice cuál es y por qué.
+{
+  const fila = { 'LEGAJO': '1', '1003-SUELDO': 100, '3017-ANTICIPO_AUM': 50 };
+  const HEADERS = Object.keys(fila);
+  const BRUTOS = { hasBrutos: true, hasGsPers: false, hasNr: false };
+  const claves = (cfg, headers) => pendingTabRequirements(cfg, BRUTOS, headers).map(f => f.key).join();
+  const estado = (tabExtraConfig) => ({
+    step: 1, selectedControls: ['brutos'], tab: { parsedRows: [fila] }, tabExtraConfig,
+    controlFiles: { brutos: Object.fromEntries(CONTROL_REGISTRY.brutos.additionalFiles.map(f => [f.key, { parsedRows: [] }])) },
+  });
+
+  const vieja = { tabSalBaseColumn: '1003-SUELDO', tabACuFutAumenColumn: '2017-A_CTA_VIEJO' };
+  assert('una columna guardada que ya no está queda pendiente', claves(vieja, HEADERS) === 'tabACuFutAumenColumn');
+  assert('una columna guardada que ya no está no deja avanzar', canGoNext(estado(vieja)) === false);
+
+  const { items, faltan } = step2Checklist(estado(vieja));
+  const aviso = items.find(i => i.kind === 'columna');
+  assert('el checklist nombra el concepto y la columna, y dice que ya no está en el Tabulado',
+    faltan.columna === 1 && /ya no está en este Tabulado/.test(aviso?.label) && aviso.detail.includes('2017-A_CTA_VIEJO')
+      && aviso.detail.toLowerCase().includes('futuros aumentos'));
+
+  const mixta = step2Checklist(estado({ tabACuFutAumenColumn: '2017-A_CTA_VIEJO' }));
+  assert('la vacía y la vieja salen en renglones distintos y suman las dos',
+    mixta.faltan.columna === 2 && mixta.items.filter(i => i.kind === 'columna').length === 2);
+
+  const omitida = { tabSalBaseColumn: '1003-SUELDO', tabACuFutAumenColumn: OMITIDO };
+  assert('OMITIDO sigue contando como resuelto', claves(omitida, HEADERS) === '' && canGoNext(estado(omitida)) === true);
+  assert('sin Tabulado cargado no se da por vieja ninguna columna', claves(vieja, []) === '');
+
+  // Los lectores recortan los espacios de los títulos: lo guardado con el espacio sigue valiendo.
+  const conEspacio = { tabSalBaseColumn: ' 1003-SUELDO ', tabACuFutAumenColumn: OMITIDO };
+  assert('una columna guardada con un espacio de más no es vieja',
+    claves(conEspacio, HEADERS) === '' && shouldAutoFillTabValue(' 1003-SUELDO ', HEADERS) === false);
+  const alineada = alignTabConfig({ ...conEspacio, tabNombreColumn: 'OTRA_VIEJA' }, HEADERS);
+  assert('y se pasa al título de este archivo, que es con el que el control lee la fila', alineada.tabSalBaseColumn === '1003-SUELDO');
+  assert('alinear no toca lo OMITIDO ni lo que de verdad ya no está',
+    alineada.tabACuFutAumenColumn === OMITIDO && alineada.tabNombreColumn === 'OTRA_VIEJA');
+  // La misma regla en la carga de los reportes, donde se guarda el perfil de columnas del cliente.
+  const perfil = alignSavedMapping({ legajoColumn: 'LEGAJO ', salBaseColumn: 'NO_ESTA', nrColumn: OMITIDO }, ['LEGAJO', 'SAL_BASE']);
+  assert('el perfil de un reporte guardado con un espacio de más se reconoce; lo demás no se toca',
+    perfil.legajoColumn === 'LEGAJO' && perfil.salBaseColumn === 'NO_ESTA' && perfil.nrColumn === OMITIDO);
+  assert('si el título es el que trae el espacio, también se reconoce', alignTabConfig({ a: 'SUELDO' }, ['SUELDO ']).a === 'SUELDO ');
+}
+
+// ── Que las dos pantallas de verdad la usen ──────────────────────────────────
+{
+  // Paso 2, panel "Columnas del Tabulado": con lo mínimo de una pantalla para que se pueda dibujar sin navegador.
+  const nodo = () => ({ innerHTML: '', dataset: {}, style: {}, append() {}, appendChild() {}, remove() {},
+    addEventListener() {}, querySelector: () => null, querySelectorAll: () => [] });
+  const antes = globalThis.document;
+  globalThis.document = { ...antes, createElement: nodo };
+  const state = {
+    tab: { parsedRows: [{ LEGAJO: '1', '1003-SUELDO': 100 }] },
+    tabExtraConfig: { tabSalBaseColumn: ' 1003-SUELDO ' }, tabExtraConfigAutoDetected: false,
+  };
+  renderTabExtraConfig(nodo(), state, nodo(), { hasBrutos: true, hasGsPers: false, hasNr: false });
+  globalThis.document = antes;
+  assert('al dibujar el Paso 2, la columna guardada con espacios queda como la trae este Tabulado',
+    state.tabExtraConfig.tabSalBaseColumn === '1003-SUELDO' && state.tabExtraConfigAutoDetected === false);
+
+  // La carga de un reporte arranca del perfil guardado del cliente.
+  await saveFileProfile('BANFIELD', 'brutos', { legajoColumn: 'LEGAJO ', salBaseColumn: 'NO_ESTA' });
+  const { savedMapping } = await resolveInitialMapping('BANFIELD', 'brutos', ['LEGAJO', 'SAL_BASE'], null);
+  assert('al subir un reporte, el perfil guardado con espacios arranca con la columna de este archivo',
+    savedMapping.legajoColumn === 'LEGAJO' && savedMapping.salBaseColumn === 'NO_ESTA');
+}
+
+// ── Los avisos del lector se leen, no sólo se cuentan ────────────────────────
+{
+  assert('sin avisos no se dibuja nada', parserWarningsHtml(undefined) === '' && parserWarningsHtml([]) === '');
+  const pocos = parserWarningsHtml(['La columna «SUELDO» está repetida', '<img src=x>']);
+  assert('sale el texto de cada aviso, escapado',
+    pocos.includes('La columna «SUELDO» está repetida') && pocos.includes('&lt;img') && !pocos.includes('<img') && !/ más</.test(pocos));
+  const muchos = parserWarningsHtml(Array.from({ length: 8 }, (_, i) => `aviso ${i + 1}`));
+  assert('si son muchos, los primeros 5 y cuántos faltan',
+    muchos.includes('aviso 5<') && !muchos.includes('aviso 6') && muchos.includes('y 3 más'));
 }
 
 console.log(`\n${ok} ✓  ${fail} ✗`);

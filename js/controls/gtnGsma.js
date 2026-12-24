@@ -591,6 +591,7 @@ export function summarizeGtnGsma(results) {
   // comparar (sin ER Net Paid). "Cierra en los N" sólo si no falta ninguno.
   const sinComparar = results.empleados.filter(e => e.diferencia === null).length;
   const cierran = c.empleados - conDif.length - sinComparar;
+  const ninguno = c.empleados > 0 && sinComparar === c.empleados;
   const partes = [
     `el neto cierra con ER Net Paid en ${cierran} de ${c.empleados} empleado${c.empleados === 1 ? '' : 's'}`,
     conDif.length ? `${conDif.length} no cierra${conDif.length === 1 ? '' : 'n'}` : null,
@@ -599,18 +600,20 @@ export function summarizeGtnGsma(results) {
   return {
     status: conDif.length || sinComparar ? 'warning' : 'success',
     headline: conDif.length || sinComparar
-      ? `GTN ${periodoAR(results.period)} generado: ${partes.join(' · ')}`
+      ? `GTN ${periodoAR(results.period)} generado: ${partes.join(' · ')}${sinComparar ? '.' : ''}`
       : `GTN ${periodoAR(results.period)} generado: el neto cierra con ER Net Paid en los ${c.empleados} empleados`,
     insights,
     unit: 'legajo',
     unitsTotal: c.empleados,
     unitsWithDiff: conDif.length,
-    // Si no se pudo comparar el neto de ningún empleado (ninguno trae ER Net
-    // Paid), el control no controló nada: no puede salir verde (D-107).
-    semaforoFloor: c.empleados > 0 && sinComparar === c.empleados ? 'warn' : null,
+    // Con algún empleado sin comparar (no trae ER Net Paid) no sale verde: de ese
+    // neto no se sabe nada. Si no se pudo comparar ninguno también es amarillo, y
+    // no "Sin controlar": lo fijó D-107, porque el GTN se genera igual.
+    semaforoFloor: sinComparar > 0 ? 'warn' : null,
+    warnText: sinComparar > 0 && !ninguno ? `${sinComparar} sin comparar` : null,
     diffTotalAmount: conDif.reduce((s, e) => s + Math.abs(e.diferencia), 0),
     worstCase: peor ? { legajo: peor.legajo, nombre: peor.nombre, diff: peor.diferencia } : null,
-    contextNote: `${results.avisos.length} aviso${results.avisos.length === 1 ? '' : 's'} para revisar · tipo de cambio ${fmt(results.tipoCambio)}`,
+    contextNote: `${sinComparar && !ninguno ? `${sinComparar} sin comparar (sin ER Net Paid) · ` : ''}${results.avisos.length} aviso${results.avisos.length === 1 ? '' : 's'} para revisar · tipo de cambio ${fmt(results.tipoCambio)}`,
     resumen: resumenStats({
       unit: 'legajo',
       tolerance: GTN_NET_TOLERANCE,
@@ -681,19 +684,20 @@ function renderResumenTab(panel, results) {
   const c = results.conteos;
   const t = results.totales;
   const conDif = results.empleados.filter(e => isDiff(e.diferencia, GTN_NET_TOLERANCE));
-  const cierran = c.empleados - conDif.length - c.sinErNetPaid;
+  const sinComparar = results.empleados.filter(e => e.diferencia === null).length;
+  const cierran = c.empleados - conDif.length - sinComparar;
   const avisos = results.avisos;
 
   renderVerdict(panel, {
-    // Mismo criterio que el semáforo (D-107): amarillo si algún neto no cierra o
-    // si no se pudo comparar ninguno; un empleado sin comparar solo es un aviso.
-    tone: conDif.length || (c.empleados > 0 && results.empleados.every(e => e.diferencia === null)) ? 'warn' : 'ok',
+    // Mismo criterio que el semáforo: amarillo si algún neto no cierra o si algún
+    // empleado quedó sin comparar. Los demás avisos no lo cambian (D-107).
+    tone: conDif.length || sinComparar ? 'warn' : 'ok',
     title: (conDif.length
       ? `El GTN de ${periodoAR(results.period)} está listo, pero ${conDif.length} empleado${conDif.length === 1 ? '' : 's'} no cierra${conDif.length === 1 ? '' : 'n'} por $ ${fmt(t.diferencia)}`
       : `El GTN de ${periodoAR(results.period)} está listo: el neto cierra con ER Net Paid en ${cierran} de ${c.empleados} empleados`)
-      + (c.sinErNetPaid ? ` · ${c.sinErNetPaid} sin comparar (sin ER Net Paid)` : ''),
+      + (sinComparar ? ` · ${sinComparar} sin comparar (sin ER Net Paid)` : ''),
     body: `${esc(results.fileName)} · ${avisos.length ? `<strong>${avisos.length} aviso${avisos.length === 1 ? '' : 's'}</strong> para revisar antes de mandarlo (abajo).` : 'Sin avisos.'} `
-      + 'El color dice sólo si el neto cierra; los avisos no lo cambian.',
+      + 'El color dice si el neto cierra y si se pudo comparar en todos; los demás avisos no lo cambian.',
   });
 
   renderTiles(panel, [
@@ -715,7 +719,9 @@ function renderResumenTab(panel, results) {
 
   if (avisos.length) {
     renderIssues(panel, {
-      heading: 'Para revisar antes de mandarlo — ninguno cambia el color del semáforo',
+      heading: sinComparar
+        ? 'Para revisar antes de mandarlo — sólo los empleados sin ER Net Paid cambian el color del semáforo'
+        : 'Para revisar antes de mandarlo — ninguno cambia el color del semáforo',
       items: avisos.map(a => ({ sev: a.sev, who: a.who, what: a.what, why: a.why })),
     });
   }

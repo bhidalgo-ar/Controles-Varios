@@ -1,11 +1,11 @@
 // nrParser.js — Parser del Reporte de No Remunerativos (NR)
 //
 // Columnas clave: LEGAJO/ID_EMPLEADO + los 19 conceptos NR
-/* global XLSX */
 export { detectHeaders } from './nominaMaestra.js';
 import { buildParserMapping } from './conceptMatcher.js';
 import { CATALOGO_SEED } from '../data/catalogoSeed.js';
 import { leerLibro } from '../utils/leerExcel.js';
+import { filasPorTitulo, filasConLegajo } from './filasPorTitulo.js';
 
 const LEGAJO_ALIASES = ['LEGAJO', 'ID_EMPLEADO', 'LEGAJO_SAP'];
 
@@ -55,23 +55,19 @@ export function autoDetectNrMapping(headers, catalogRows) {
 export function parseNr(arrayBuffer, mapping) {
   const workbook = leerLibro(arrayBuffer, { type: 'array', cellDates: false });
   const sheet = workbook.Sheets[workbook.SheetNames[0]];
-  const rawRows = XLSX.utils.sheet_to_json(sheet, { defval: null });
+  const { rows, warnings } = filasPorTitulo(sheet, mapping);
 
-  if (rawRows.length === 0) throw new Error('El archivo está vacío o no tiene filas de datos.');
-
-  const legajoCol = mapping.legajoColumn;
+  const legajoCol = mapping.legajoColumn?.trim();
   if (!legajoCol) throw new Error('No se configuró la columna de Legajo.');
 
-  const parsedRows = rawRows.filter(row => {
-    const val = row[legajoCol];
-    return val !== null && val !== undefined && String(val).trim() !== '';
-  });
+  const parsedRows = filasConLegajo(rows, legajoCol);
 
   return {
     parsedRows,
     parseMetadata: {
       totalRows: parsedRows.length,
       parsedAt:  new Date().toISOString(),
+      ...(warnings.length ? { warnings } : {}),
     },
   };
 }

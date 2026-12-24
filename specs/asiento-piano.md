@@ -57,8 +57,9 @@ prototipo, su guía y el LEEME **no van al repo**: traen datos del cliente.
 ## 4. Resultado y semáforo
 
 - `unit: 'cuenta'` (línea del asiento). `unitsWithDiff` = líneas sin código si cierra; todas si no cierra.
-- `semaforoFloor: 'warn'` mientras haya líneas sin función o departamento o movimientos sin centro de
-  costo (D-107). Cero filas imputables es `{ error }`, no un asiento vacío que "cierra" (D-046 p5).
+- `semaforoFloor: 'warn'` mientras haya líneas sin función o departamento, movimientos sin centro de
+  costo (D-107) o filas con sus dos cuentas y sin importe legible (D-140). Las filas sin cuenta en un lado no
+  cambian el color: el Resumen las lista por concepto y dice qué cuenta falta. Cero filas imputables es `{ error }`, no un asiento vacío que "cierra" (D-046 p5).
 - `ownTolerance`: un asiento cuadra al centavo; no usa el monto de diferencia del cliente.
 
 ## 5. Exportes

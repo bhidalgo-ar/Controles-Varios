@@ -71,7 +71,7 @@ import { buildColByCode } from './tabCodes.js';
 import { makeLegajoKey } from '../utils/legajo.js';
 import { toNum } from '../utils/currency.js';
 import { categoriaKey } from '../parsers/escalaComercioParser.js';
-import { diffStats } from './semaforo.js';
+import { diffStats, coverageFlags } from './semaforo.js';
 import { resumenStats } from './resumenStats.js';
 import {
   renderVerdict, renderTiles, renderIssues, renderChecks,
@@ -480,21 +480,23 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
   // columna de apellido y nombre QUE ESE ARCHIVO mapeó al subirse: cada
   // Tabulado tiene su propio mapeo, así que no se puede asumir el de la
   // primera empresa para las otras dos.
+  // Lo mismo la de legajo: con la de la primera para las tres, una empresa que la
+  // llama distinto no aportaba ni una fila y figuraba igual como controlada.
+  const legajoCol = mapping?.tab?.empleadoColumn;
   const empresaLabels = cfg.empresaLabels || {};
   const empresas = [
     { key: 'tab',  label: empresaLabels.tab || 'Empresa 1', rows: tabRows || [],
-      nameCol: mapping?.tab?.apellidoNombreColumn },
+      nameCol: mapping?.tab?.apellidoNombreColumn, legajoCol },
     { key: 'tab2', label: empresaLabels.tab2 || 'Empresa 2', rows: mapping?.tab2Rows || [],
-      nameCol: mapping?.tab2?.apellidoNombreColumn },
+      nameCol: mapping?.tab2?.apellidoNombreColumn, legajoCol: mapping?.tab2?.empleadoColumn || legajoCol },
     { key: 'tab3', label: empresaLabels.tab3 || 'Empresa 3', rows: mapping?.tab3Rows || [],
-      nameCol: mapping?.tab3?.apellidoNombreColumn },
+      nameCol: mapping?.tab3?.apellidoNombreColumn, legajoCol: mapping?.tab3?.empleadoColumn || legajoCol },
   ].filter(e => e.rows.length > 0);
 
   if (empresas.length === 0) {
     return { error: 'No llegó ninguna fila del Tabulado. Cargá al menos un Tabulado para correr el control.' };
   }
 
-  const legajoCol = mapping?.tab?.empleadoColumn;
   if (!legajoCol) {
     return { error: 'No está indicada la columna de legajo del Tabulado. Confirmala al cargar el archivo.' };
   }
@@ -543,7 +545,11 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
   // neto de forma legítima, y es él quien lo justifica hoy a mano en su planilla).
   // Lo que este casillero permite ya mismo es tener el dato a la vista, que es lo
   // que detecta un AFA mal ajustado después de una paritaria.
+  //
+  // El archivo es uno solo y el de la primera empresa: las otras dos no se
+  // comparan contra él, porque el mismo número de legajo es otra persona.
   const prevRows = mapping?.tab_prevRows || [];
+  const prevLegajoCol = mapping?.tab_prev?.empleadoColumn || legajoCol;
   const netoPrevPorLegajo = new Map();
   if (prevRows.length > 0) {
     const prevColByCode = buildColByCode(prevRows[0]);
@@ -551,7 +557,7 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
     const prevOsCol     = prevHeaders.find(h => norm(h).toUpperCase() === 'OBRA_SOCIAL');
     const prevConvCol   = prevHeaders.find(h => CONVENIO_HEADERS.includes(norm(h).toUpperCase()));
     const prevPuestoCol = prevHeaders.find(h => PUESTO_HEADERS.includes(norm(h).toUpperCase()));
-    for (const [legajo, group] of groupRowsByLegajo(prevRows, legajoCol, { keyFn })) {
+    for (const [legajo, group] of groupRowsByLegajo(prevRows, prevLegajoCol, { keyFn })) {
       const fichaPrev = lastRow(group);
       const t = reciboTeorico(group, prevColByCode, cfg, {
         obraSocial:    prevOsCol ? norm(fichaPrev?.[prevOsCol]) : '',
@@ -566,16 +572,15 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
   const rows = [];
   const avisos = [];
 
-  // Cuántos Tabulados entraron de verdad. Sin esto, una corrida con un solo
-  // archivo se lee igual que una con los tres y "sin diferencias" pasaría por
-  // "revisé a todos" (D-036).
-  if (empresas.length < 3) {
-    avisos.push(
-      `${empresas.length === 1 ? 'Se controló 1 empresa' : `Se controlaron ${empresas.length} empresas`}`
-      + ` de las 3 del grupo (${empresas.map(e => e.label).join(', ')}).`
-      + ' Los legajos de las otras no se miraron.'
-    );
-  }
+  // Las empresas que se cargaron y no se pudieron mirar, con el motivo: van al
+  // color y al titular, no sólo a la lista de avisos.
+  const empresasSinControlar = [];
+  const salteadas = new Set();
+  const noSeControlo = (empresa, motivo) => {
+    salteadas.add(empresa.key);
+    empresasSinControlar.push({ empresa: empresa.label, motivo });
+    avisos.push(`${empresa.label}: ${motivo}. Los legajos de esta empresa quedaron sin controlar.`);
+  };
 
   if ((escalaRows || []).length === 0) {
     avisos.push('No llegó la escala salarial del convenio: no se pudo verificar que el básico '
@@ -590,10 +595,15 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
     const headers = Object.keys(empresa.rows[0] || {});
     const netoCol = headers.find(h => NETO_HEADERS.includes(norm(h).toUpperCase()));
     if (!netoCol) {
-      avisos.push(`${empresa.label}: no encontré la columna del neto liquidado (se busca "NETO"). `
-        + 'Los legajos de esta empresa quedaron sin controlar.');
+      noSeControlo(empresa, 'no encontré la columna del neto liquidado (se busca "NETO")');
       continue;
     }
+    const grupos = groupRowsByLegajo(empresa.rows, empresa.legajoCol, { keyFn });
+    if (grupos.size === 0) {
+      noSeControlo(empresa, `no encontré ningún legajo en la columna "${empresa.legajoCol}"`);
+      continue;
+    }
+    const filasAntes = rows.length;
     // Un código de importe que cae en una columna de unidades sumaría cantidades
     // como si fueran pesos. El Tabulado marca esas columnas con el prefijo `UN_`
     // o `U_` después del código, así que se puede avisar en vez de sumarlas.
@@ -618,7 +628,7 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
         + 'con el acuerdo y los adicionales de todos, que a un fuera de convenio le da diferencia.');
     }
 
-    for (const [legajo, group] of groupRowsByLegajo(empresa.rows, legajoCol, { keyFn })) {
+    for (const [legajo, group] of grupos) {
       const ficha  = lastRow(group);
       const nombre = empresa.nameCol ? norm(ficha?.[empresa.nameCol]) : '';
 
@@ -740,7 +750,8 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
       // Cuánto se movió el neto de acuerdo respecto del mes pasado. `null` = no se
       // subió el mes anterior, o ese legajo no estaba en él (un alta): las dos
       // cosas son «no hay con qué comparar», nunca cero.
-      const netoTeoricoPrev = netoPrevPorLegajo.has(legajo) ? netoPrevPorLegajo.get(legajo) : null;
+      const netoTeoricoPrev = empresa.key === 'tab' && netoPrevPorLegajo.has(legajo)
+        ? netoPrevPorLegajo.get(legajo) : null;
       const variacionMes    = netoTeoricoPrev === null ? null : netoTeorico - netoTeoricoPrev;
 
       const row = {
@@ -768,6 +779,21 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
       row.marcas = marcasDelLegajo(row, cfg);
       rows.push(row);
     }
+    if (rows.length === filasAntes) {
+      noSeControlo(empresa, 'ningún legajo trae neto ni sueldo');
+    }
+  }
+
+  // Cuántas empresas se miraron de verdad. Sin esto, una corrida con un solo
+  // archivo se lee igual que una con los tres y "sin diferencias" pasaría por
+  // "revisé a todos" (D-036).
+  const controladas = empresas.filter(e => !salteadas.has(e.key));
+  if (controladas.length > 0 && controladas.length < 3) {
+    avisos.unshift(
+      `${controladas.length === 1 ? 'Se controló 1 empresa' : `Se controlaron ${controladas.length} empresas`}`
+      + ` de las 3 del grupo (${controladas.map(e => e.label).join(', ')}).`
+      + ' Los legajos de las otras no se miraron.'
+    );
   }
 
   // El tope detectado del propio archivo, para mostrarlo siempre. Si el analista
@@ -786,13 +812,18 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
   if (prevRows.length === 0) {
     avisos.push('No se cargó el Tabulado del mes anterior, así que no se comparó si el neto de '
       + 'acuerdo de cada legajo se movió respecto del mes pasado.');
+  } else if (controladas.some(e => e.key !== 'tab')) {
+    avisos.push(`El Tabulado del mes anterior se comparó sólo contra ${empresaLabels.tab || 'Empresa 1'}: en las otras `
+      + 'empresas el mismo número de legajo es otra persona.');
   }
 
   return {
     rows,
     avisos,
     tienePrev: prevRows.length > 0,
-    empresas: empresas.map(e => e.label),
+    empresas: controladas.map(e => e.label),
+    empresasSinControlar,
+    escalaCargada: (escalaRows || []).length > 0,
     config: cfg,
     topeUsado,
     topeDetectado,
@@ -950,7 +981,8 @@ function cascadaDelMes(group, colByCode, cfg, ctx) {
 function marcasDelLegajo(r, cfg) {
   const m = [];
   if (r.residuo === null)   m.push({ label: 'Sin neto liquidado',        tone: 'warn' });
-  if (r.escalaOk === false) m.push({ label: 'Básico fuera de escala',    tone: 'error' });
+  if (fueraDeEscala(r))     m.push({ label: 'Básico fuera de escala',    tone: 'warn' });
+  if (escalaSinVerificar(r)) m.push({ label: 'Básico sin verificar',     tone: 'warn' });
   if (r.escalaOk === true)  m.push({ label: `Básico en escala (${r.escalaMatch})`, tone: 'neutral' });
   if (r.excedenteTope > REDONDEO_EPS) m.push({ label: 'Topeó aportes',   tone: 'info' });
   if (!r.aplicaAcuerdo)     m.push({ label: `Fuera del convenio de ${cfg.convenio}`, tone: 'info' });
@@ -964,6 +996,114 @@ function marcasDelLegajo(r, cfg) {
     : { label: `${n} ${n === 1 ? 'concepto' : 'conceptos'} del mes`, tone: 'info' });
   if (r.netoTeoricoPrev === null) m.push({ label: 'Sin mes anterior cargado', tone: 'muted' });
   return m;
+}
+
+// ── Qué se pudo controlar y qué no ───────────────────────────────────────────
+
+/**
+ * ¿Este básico quedó sin verificar? Es el del convenio cuya categoría no está en
+ * la escala (o no llegó la escala). Al de fuera de convenio no se le pide: esa
+ * escala no es la suya. `undefined` es una corrida vieja, no un dato que falte.
+ */
+const escalaSinVerificar = (r) => r.escalaOk === null && r.aplicaAcuerdo !== false;
+
+/** Vale cero de verdad: `null` es que no hay dato. */
+const enCero = (v) => typeof v === 'number' && Math.abs(v) <= REDONDEO_EPS;
+
+/**
+ * ¿Su básico no es el de la escala, y tendría que serlo? No se le pide al de fuera de convenio (esa escala no
+ * es la suya) ni al que no liquidó nada en el mes (sueldo 0 y neto 0).
+ */
+const fueraDeEscala = (r) => r.escalaOk === false && r.aplicaAcuerdo !== false
+  && !(enCero(r.sueldoLiq) && enCero(r.netoLiquidado));
+
+/**
+ * Los básicos fuera de escala, separados por lo que significan. Un caso suelto suele ser un sueldo proporcional
+ * (licencia, alta o baja a mitad de mes): se informa y no cambia el color, porque pasa todos los meses. Media
+ * categoría o más afuera es otra cosa: la paritaria no se aplicó, y eso no puede salir en verde.
+ */
+function basicosFueraDeEscala(rows) {
+  const porCategoria = new Map();
+  for (const r of rows) {
+    const fuera = fueraDeEscala(r);
+    // Cuentan sólo los que se pudieron verificar: los demás no dicen nada de la categoría.
+    if (!fuera && !(r.escalaOk === true && r.aplicaAcuerdo !== false)) continue;
+    const key = categoriaKey(r.categoria);
+    let c = porCategoria.get(key);
+    if (!c) porCategoria.set(key, c = { categoria: r.categoria, total: 0, fuera: [] });
+    c.total++;
+    if (fuera) c.fuera.push(r);
+  }
+  const conCasos = [...porCategoria.values()].filter(c => c.fuera.length > 0);
+  const esMasiva = c => c.fuera.length * 2 >= c.total;
+  const categorias = conCasos.filter(esMasiva);
+  return {
+    categorias,
+    masivos: categorias.flatMap(c => c.fuera),
+    sueltos: conCasos.filter(c => !esMasiva(c)).flatMap(c => c.fuera),
+  };
+}
+
+const SUELE_SER_PROPORCIONAL = 'suele ser un sueldo proporcional por licencia, alta o baja';
+
+/** Las categorías afectadas, con cuántos legajos de cada una. */
+function nombresDeCategorias(categorias) {
+  const MAX = 5;
+  const nombres = categorias.slice(0, MAX).map(c => `${c.categoria} (${c.fuera.length} de ${c.total})`).join(', ');
+  const resto = categorias.length - MAX;
+  return resto > 0 ? `${nombres} y ${resto} más` : nombres;
+}
+
+/**
+ * ¿Llegó la escala? Una corrida guardada antes de que se anotara no lo dice: se deduce de si alguna fila
+ * encontró su categoría.
+ */
+const llegoLaEscala = (results) => results.escalaCargada ?? results.rows.some(r => r.escalaOk != null);
+
+/** Por qué hay básicos sin verificar. */
+const motivoEscala = (results) => (llegoLaEscala(results)
+  ? 'su categoría no está en la escala' : 'no llegó la escala');
+
+const legajosN = (n) => `${n} ${n === 1 ? 'legajo' : 'legajos'}`;
+
+/**
+ * El balance de la corrida: lo usan el color, el titular, el veredicto y los
+ * contadores, para que ninguno diga "todo cierra" por su cuenta.
+ */
+function balanceDe(results) {
+  const rows = results.rows;
+  const comparados   = rows.filter(r => r.residuo !== null).length;
+  const sinNeto      = rows.length - comparados;
+  const escala       = basicosFueraDeEscala(rows);
+  const masivos      = escala.masivos.length;
+  const sinVerificar = rows.filter(escalaSinVerificar).length;
+  const sinEmpresa   = results.empresasSinControlar || [];
+
+  const pendientes = [];
+  if (sinEmpresa.length > 0) {
+    pendientes.push(`${sinEmpresa.length === 1 ? 'no se controló' : 'no se controlaron'} ${sinEmpresa.map(e => e.empresa).join(' ni ')}`);
+  }
+  if (sinNeto > 0) pendientes.push(`${legajosN(sinNeto)} sin neto para comparar`);
+  if (masivos > 0) {
+    pendientes.push(`${legajosN(masivos)} con el básico fuera de la escala del convenio en `
+      + `${nombresDeCategorias(escala.categorias)}: fijate si se aplicó la paritaria`);
+  }
+  if (sinVerificar > 0) {
+    pendientes.push(`${legajosN(sinVerificar)} con el básico sin verificar (${motivoEscala(results)})`);
+  }
+  // Va aparte de lo pendiente: se dice, pero no cambia el color.
+  const sueltos = escala.sueltos.length;
+  const notaSueltos = sueltos === 0 ? null
+    : `${legajosN(sueltos)} con el básico fuera de la escala: ${SUELE_SER_PROPORCIONAL} `
+      + (sueltos === 1 ? '(miralo)' : '(miralos)');
+  return { comparados, sinNeto, escala, masivos, sueltos, notaSueltos, sinVerificar, sinEmpresa, pendientes };
+}
+
+/** Por qué no se pudo comparar ni un neto. */
+function motivoDeNada({ sinEmpresa, sinNeto }) {
+  if (sinEmpresa.length > 0) return sinEmpresa.map(e => `${e.empresa}: ${e.motivo}`).join('; ');
+  return sinNeto > 0 ? 'ningún legajo trae el neto liquidado en el Tabulado'
+    : 'el Tabulado no trajo ningún legajo con neto. Revisá si es el archivo correcto y cómo se llama la columna del neto';
 }
 
 // ── Resumen para la tarjeta ──────────────────────────────────────────────────
@@ -981,8 +1121,8 @@ export function summarizeControlNetos(results) {
     (r) => `Legajo ${r.legajo}`,
   );
 
-  const sinComparar = rows.filter(r => r.residuo === null).length;
-  const fueraEscala = rows.filter(r => r.escalaOk === false).length;
+  const balance = balanceDe(results);
+  const { comparados, sinNeto, masivos, sueltos, notaSueltos, sinVerificar, sinEmpresa, pendientes } = balance;
 
   // La tarjeta colapsada pinta badges, no frases: cada insight es
   // `{ type, label, value }` y un string suelto sale como "undefined undefined".
@@ -994,33 +1134,52 @@ export function summarizeControlNetos(results) {
                                  : 'legajos con diferencia sin explicar',
       value: unitsWithDiff },
     { type: 'info',
-      label: rows.length === 1 ? 'legajo controlado' : 'legajos controlados',
-      value: rows.length },
+      label: comparados === 1 ? 'legajo controlado' : 'legajos controlados',
+      value: comparados },
   ];
-  if (fueraEscala > 0) {
-    insights.push({ type: 'warning',
-      label: fueraEscala === 1 ? 'con el básico fuera de escala' : 'con el básico fuera de escala',
-      value: fueraEscala });
+  if (masivos + sueltos > 0) {
+    insights.push({ type: masivos > 0 ? 'warning' : 'info', label: 'con el básico fuera de escala', value: masivos + sueltos });
   }
-  if (sinComparar > 0) {
-    insights.push({ type: 'warning', label: 'sin neto para comparar', value: sinComparar });
+  if (sinVerificar > 0) {
+    insights.push({ type: 'warning', label: 'con el básico sin verificar', value: sinVerificar });
+  }
+  if (sinNeto > 0) {
+    insights.push({ type: 'warning', label: 'sin neto para comparar', value: sinNeto });
+  }
+  if (sinEmpresa.length > 0) {
+    insights.push({ type: 'warning',
+      label: sinEmpresa.length === 1 ? 'empresa sin controlar' : 'empresas sin controlar',
+      value: sinEmpresa.length });
   }
 
-  const status = unitsWithDiff === 0 && fueraEscala === 0 ? 'success' : 'warning';
+  const status = unitsWithDiff === 0 && pendientes.length === 0 ? 'success' : 'warning';
+  const cierre = unitsWithDiff > 0
+    ? `${unitsWithDiff} de ${comparados} legajos con diferencia sin explicar.`
+    : comparados === 1 ? 'El neto comparado cierra contra el recibo teórico.'
+    : `Los ${comparados} netos comparados cierran contra el recibo teórico.`;
 
   return {
     status,
-    headline: unitsWithDiff === 0
-      ? `Los ${rows.length} netos cierran contra el recibo teórico.`
-      : `${unitsWithDiff} de ${rows.length} legajos con diferencia sin explicar.`,
+    headline: comparados === 0 ? `No se pudo controlar ningún neto: ${motivoDeNada(balance)}.`
+      : (pendientes.length > 0 ? `${cierre} Para revisar: ${pendientes.join('; ')}.`
+        : unitsWithDiff > 0 ? cierre
+        : rows.length === 1 ? 'El neto cierra contra el recibo teórico.' : `Los ${rows.length} netos cierran contra el recibo teórico.`)
+        + (notaSueltos ? ` Además, ${notaSueltos}.` : ''),
     insights,
     unit: 'legajo',
-    unitsTotal: rows.length,
+    // Sobre los que se pudieron comparar: el que no trae neto va en "Sin comparar", no como uno que cerró.
+    unitsTotal: comparados,
     unitsWithDiff,
-    unitsUncompared: sinComparar,
+    unitsUncompared: sinNeto,
+    ...coverageFlags({ compared: comparados, uncompared: sinNeto + sinVerificar + sinEmpresa.length }),
+    // La paritaria sin aplicar no mueve el neto (se compensa con el AFA): sin este piso el control la
+    // detectaba y salía en verde igual.
+    ...(comparados > 0 && masivos > 0 ? { semaforoFloor: 'warn' } : {}),
+    warnText: masivos > 0 ? `${masivos} con el básico fuera de escala`
+      : pendientes.length > 0 ? 'quedó algo sin comparar' : null,
     diffTotalAmount,
     worstCase,
-    contextNote: `Tolerancia ${fmt(tol)}`,
+    contextNote: [`Tolerancia ${fmt(tol)}`, ...pendientes, ...(notaSueltos ? [notaSueltos] : [])].join(' · '),
     resumen: resumenDelControl(results, tol),
   };
 }
@@ -1047,7 +1206,7 @@ export function summarizeControlNetos(results) {
  * escala tiene ahí su causa, aunque además haya topeado.
  */
 function rubroCausante(r, results) {
-  if (r.escalaOk === false) {
+  if (fueraDeEscala(r)) {
     return { key: 'escala', label: 'Básico fuera de escala', base: 'escala del convenio' };
   }
   if (results.topeUsado === null && r.excedenteTope > REDONDEO_EPS) {
@@ -1114,8 +1273,18 @@ export function renderControlNetosResults(results, container) {
     container.innerHTML = `<div class="alert alert--danger">${esc(results?.error || 'El control no pudo ejecutarse.')}</div>`;
     return;
   }
+  // Sin ningún legajo no hay fichas ni planilla, pero el porqué tiene que verse.
   if (results.rows.length === 0) {
-    container.innerHTML = '<p class="text-muted">Sin datos.</p>';
+    container.innerHTML = '';
+    renderVerdict(container, {
+      tone: 'warn',
+      title: 'No se pudo controlar ningún neto',
+      body: esc(`${motivoDeNada(balanceDe(results))}.`),
+    });
+    if (results.avisos?.length > 0) {
+      renderChecks(container, { heading: 'Chequeos',
+        items: results.avisos.map(a => ({ label: 'Aviso', ok: false, detail: a })) });
+    }
     return;
   }
   // Tres solapas —Resumen · Fichas · Planilla— con esos nombres, que son los de
@@ -1168,7 +1337,8 @@ const CATEGORIAS = [
 // la marca, QUÉ MÁS le pasa. Van en su propio desplegable y no en la fila de
 // chips, que tiene que decir lo mismo en las 21 pantallas (D-074, §3).
 const MARCAS_FILTRO = [
-  { id: 'escala',   label: 'Básico fuera de escala',        test: (r) => r.escalaOk === false },
+  { id: 'escala',   label: 'Básico fuera de escala',        test: fueraDeEscala },
+  { id: 'sinEscala', label: 'Básico sin verificar',         test: escalaSinVerificar },
   { id: 'tope',     label: 'Topeó aportes',                 test: (r) => r.excedenteTope > REDONDEO_EPS },
   { id: 'vacaciones', label: 'Vacaciones en el mes',        test: (r) => (r.cascada || []).some(x => VACACIONES_CODES.includes(x.code)) },
   { id: 'jubilado', label: 'Perfil de jubilado sin confirmar', test: (r) => r.perfilJubilado && !r.jubilado },
@@ -1230,9 +1400,13 @@ function renderResumen(results, host) {
   const tol  = results.tolerancia;
   const rows = results.rows;
   const conDif = rows.filter(r => r.residuo !== null && Math.abs(r.residuo) > tol);
-  const fueraEscala = rows.filter(r => r.escalaOk === false);
+  const sinVerificar = rows.filter(escalaSinVerificar);
+  const balance = balanceDe(results);
+  const { comparados, pendientes, escala, notaSueltos } = balance;
+  const cuantosFuera = balance.masivos + balance.sueltos;
   const topearon = rows.filter(r => r.excedenteTope > REDONDEO_EPS);
   const movidos = rows.filter(r => r.variacionMes !== null && Math.abs(r.variacionMes) > tol);
+  const conMesAnterior = rows.filter(r => r.variacionMes !== null).length;
   const fueraConvenio  = rows.filter(r => r.aplicaAcuerdo === false);
   const sinTasasPropias = rows.filter(r => r.tasas?.delArchivo === false);
   const sinAportes      = rows.filter(r => r.sinAportes === true);
@@ -1240,20 +1414,26 @@ function renderResumen(results, host) {
   const jubSinConfirmar = rows.filter(r => r.perfilJubilado === true && r.jubilado !== true);
 
   renderVerdict(host, {
-    tone: conDif.length === 0 && fueraEscala.length === 0 ? 'ok' : 'warn',
-    title: conDif.length === 0
-      ? `Los ${rows.length} netos cierran`
-      : `${conDif.length} ${conDif.length === 1 ? 'legajo' : 'legajos'} con diferencia sin explicar`,
-    body: conDif.length === 0
-      ? 'El neto liquidado de cada legajo coincide con el recibo teórico una vez descontados los '
-        + 'conceptos del mes. No hay nada que revisar.'
-      : 'En estos legajos, la diferencia entre el neto liquidado y el teórico no queda explicada por '
-        + 'los conceptos del mes. Mirá el detalle de cada uno abajo.',
+    tone: conDif.length === 0 && pendientes.length === 0 ? 'ok' : 'warn',
+    title: comparados === 0 ? 'No se pudo controlar ningún neto'
+      : conDif.length > 0 ? `${legajosN(conDif.length)} con diferencia sin explicar`
+      : pendientes.length === 0 ? (rows.length === 1 ? 'El neto cierra' : `Los ${rows.length} netos cierran`)
+      : `${comparados === 1 ? 'El neto comparado cierra' : `Los ${comparados} netos comparados cierran`}, pero hay algo para revisar`,
+    body: (comparados === 0 ? esc(`${motivoDeNada(balance)}.`)
+      : conDif.length === 0
+        ? 'El neto liquidado coincide con el recibo teórico una vez descontados los conceptos del mes.'
+          + (pendientes.length === 0 && !notaSueltos ? ' No hay nada que revisar.' : '')
+        : 'En estos legajos, la diferencia entre el neto liquidado y el teórico no queda explicada por '
+          + 'los conceptos del mes. Mirá el detalle de cada uno abajo.')
+      + (comparados > 0 && pendientes.length > 0 ? ` <strong>Para revisar:</strong> ${esc(pendientes.join('; '))}.` : '')
+      + (comparados > 0 && notaSueltos ? ` Además, ${esc(notaSueltos)}.` : ''),
   });
 
   renderTiles(host, [
-    { label: 'Legajos controlados', value: String(rows.length),
-      sub: results.empresas.join(' · ')
+    { label: 'Legajos controlados', value: String(comparados),
+      sub: esc(results.empresas.join(' · '))
+        + (balance.sinNeto > 0 ? ` · ${balance.sinNeto} sin neto para comparar` : '')
+        + (balance.sinEmpresa.length > 0 ? ` · sin controlar: ${esc(balance.sinEmpresa.map(e => e.empresa).join(', '))}` : '')
         + (fueraConvenio.length > 0 ? ` · ${fueraConvenio.length} fuera de convenio` : '') },
     { label: 'Con diferencia', value: String(conDif.length),
       sub: `tolerancia ${fmt(tol)}` },
@@ -1263,12 +1443,20 @@ function renderResumen(results, host) {
         ? 'ningún legajo llegó al tope este mes'
         : `${topearon.length} ${topearon.length === 1 ? 'legajo lo superó' : 'legajos lo superaron'}`
           + ` · el archivo sugiere ${fmt(results.topeDetectado)}` },
-    { label: 'Básico fuera de escala', value: String(fueraEscala.length),
-      sub: fueraEscala.length === 0 ? 'todos coinciden con el convenio' : 'revisá la categoría' },
+    { label: 'Básico fuera de escala',
+      // Si no se verificó ninguno, un 0 se leería como "todos bien".
+      value: cuantosFuera === 0 && sinVerificar.length > 0 && !rows.some(r => r.escalaOk === true)
+        ? '—' : String(cuantosFuera),
+      sub: [
+        balance.masivos > 0 ? `en ${esc(nombresDeCategorias(escala.categorias))}: ¿se aplicó la paritaria?` : '',
+        balance.sueltos > 0 ? `${balance.sueltos} ${balance.sueltos === 1 ? 'suelto' : 'sueltos'}: ${SUELE_SER_PROPORCIONAL}` : '',
+        sinVerificar.length > 0 ? `${sinVerificar.length} sin verificar: ${motivoEscala(results)}` : '',
+      ].filter(Boolean).join(' · ') || 'todos coinciden con el convenio' },
     { label: 'Neto movido vs. mes anterior',
       value: results.tienePrev ? String(movidos.length) : '—',
       sub: results.tienePrev
-        ? (movidos.length === 0
+        ? (conMesAnterior === 0 ? 'ningún legajo está en el Tabulado del mes anterior'
+          : movidos.length === 0
             ? 'ninguno cambió de un mes al otro'
             : 'todavía informativo: no marca diferencia')
         : 'cargá el Tabulado del mes anterior para verlo' },
@@ -1294,14 +1482,38 @@ function renderResumen(results, host) {
     });
   }
 
-  if (fueraEscala.length > 0) {
+  const listarFueraDeEscala = (heading, casos, porque, sev) => {
+    if (casos.length === 0) return;
     renderIssues(host, {
-      heading: 'Básico distinto al de la escala del convenio',
-      items: fueraEscala.map(r => ({
+      heading,
+      items: casos.map(r => ({
         who: `Legajo ${r.legajo}`,
         what: `Sueldo liquidado ${fmt(r.sueldoLiq)}`,
-        why: `La categoría "${r.categoria}" no tiene ese básico en ninguna columna de la escala.`,
-        sev: 'hi',
+        why: `La categoría "${r.categoria}" no tiene ese básico en ninguna columna de la escala. ${porque}`,
+        sev,
+      })),
+    });
+  };
+  listarFueraDeEscala('Básico distinto al de la escala en la mitad o más de la categoría', escala.masivos,
+    'Le pasa a la mitad o más de la categoría: fijate si se aplicó la paritaria.', 'hi');
+  listarFueraDeEscala('Casos sueltos con el básico distinto al de la escala', escala.sueltos,
+    'Suele ser un sueldo proporcional por licencia, alta o baja: confirmá que sea eso.', 'lo');
+
+  if (sinVerificar.length > 0 && llegoLaEscala(results)) {
+    // Una línea por categoría y no por legajo: lo que hay que corregir es la escala o el nombre.
+    const porCategoria = new Map();
+    for (const r of sinVerificar) {
+      const cat = r.categoria || '(sin categoría en el Tabulado)';
+      porCategoria.set(cat, [...(porCategoria.get(cat) || []), r.legajo]);
+    }
+    renderIssues(host, {
+      heading: 'Básico sin verificar: la categoría no está en la escala',
+      items: [...porCategoria].map(([cat, legajos]) => ({
+        who: cat,
+        what: `${legajosN(legajos.length)}: ${legajos.slice(0, 20).join(', ')}${legajos.length > 20 ? '…' : ''}`,
+        why: 'La escala que subiste no trae esta categoría, así que no se sabe si el básico es el correcto. '
+          + 'Revisá que sea la escala vigente y que la categoría se llame igual en los dos archivos.',
+        sev: 'lo',
       })),
     });
   }
@@ -1370,10 +1582,13 @@ function renderResumen(results, host) {
           + 'acuerdo respecto del mes pasado. Se informa y todavía no cuenta como diferencia.'
         : 'No se cargó el Tabulado del mes anterior (es opcional).' },
     { label: 'Escala del convenio',
-      ok: fueraEscala.length === 0,
-      detail: fueraEscala.length === 0
+      ok: balance.masivos === 0 && sinVerificar.length === 0,
+      detail: cuantosFuera === 0 && sinVerificar.length === 0
         ? 'Todos los básicos coinciden con la escala de su categoría.'
-        : `${fueraEscala.length} sin coincidencia.` },
+        : [balance.masivos > 0 ? `${legajosN(balance.masivos)} sin coincidencia en ${nombresDeCategorias(escala.categorias)}` : '',
+           notaSueltos || '',
+           sinVerificar.length > 0 ? `${sinVerificar.length} sin verificar: ${motivoEscala(results)}` : '']
+          .filter(Boolean).join('; ') + '.' },
   ];
   for (const a of results.avisos) checks.push({ label: 'Aviso', ok: false, detail: a });
   renderChecks(host, { heading: 'Chequeos', items: checks });
@@ -1689,7 +1904,9 @@ function conclusionHtml(r, tol) {
       <span aria-hidden="true">✓</span>
       <span>El neto liquidado coincide con el recibo teórico una vez descontados los conceptos del
       mes${Math.abs(r.residuo) > REDONDEO_EPS ? `, con ${fmt(Math.abs(r.residuo))} de diferencia por el redondeo de cada concepto` : ''}.
-      No hay nada que revisar.</span>
+      ${fueraDeEscala(r) ? `Pero su básico no es el de la escala de la categoría "${esc(r.categoria)}": ${SUELE_SER_PROPORCIONAL}. Miralo.`
+        : escalaSinVerificar(r) ? 'Falta verificar el básico contra la escala del convenio.'
+        : 'No hay nada que revisar.'}</span>
     </div>`;
   }
 
@@ -1698,7 +1915,7 @@ function conclusionHtml(r, tol) {
     pistas.push('tiene perfil de jubilado que sigue trabajando (le retuvieron sólo jubilación '
       + 'teniendo las cuatro alícuotas declaradas): si lo es, tildalo en el Paso 2');
   }
-  if (r.escalaOk === false) {
+  if (fueraDeEscala(r)) {
     pistas.push('su básico no coincide con ninguna columna de la escala de la categoría '
       + `"${r.categoria}", así que la diferencia puede venir de ahí`);
   }
@@ -1886,7 +2103,8 @@ const exportRows = (results) => results.rows.map(r => ([
   r.remuTeo, r.noRemuTeo, r.retencionesTeo, r.netoTeorico,
   r.netoLiquidado, r.devuelto, r.netoAjustado,
   r.explicado, r.residuo, r.excedenteTope,
-  r.escalaOk === null ? 'sin categoría en la escala' : r.escalaOk ? r.escalaMatch : 'fuera de escala',
+  r.escalaOk === null ? (llegoLaEscala(results) ? 'sin categoría en la escala' : 'no llegó la escala') : r.escalaOk ? r.escalaMatch
+    : fueraDeEscala(r) ? 'fuera de escala' : 'no se le pide la escala',
   r.netoTeoricoPrev, r.variacionMes,
 ]));
 

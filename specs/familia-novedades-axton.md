@@ -280,8 +280,11 @@ comparan cantidades (horas, días), que medidas con un monto en pesos esconderí
 tres horas detrás de un umbral de $ 100.
 
 **Unidad del semáforo: `legajo`.** `unitsTotal` = legajos que entran al
-importador; `unitsWithDiff` = **unión** (no suma) de los que tienen algo afuera y
-los que difieren contra el importador armado. Si el archivo generado no cuadra
+importador, más los que no llegaron porque todo lo suyo quedó afuera;
+`unitsWithDiff` = **unión** (no suma) de los que tienen algo afuera y
+los que difieren contra el importador armado. Si algo quedó afuera sin un legajo
+al que cargárselo (una fila sin legajo, una columna sin código), el control no
+sale en verde; si no entró ninguna novedad, sale «Sin controlar» (D-140). Si el archivo generado no cuadra
 contra la planilla leída, se marcan todos: el importador entero es sospechoso.
 
 **Una UO por corrida.** La planilla del cliente cubre una unidad organizativa
@@ -354,7 +357,8 @@ del mismo cliente y mes (D-039).
 - **Difiere** — el importe se mide con `isDiff()` (el monto de diferencia del cliente, D-069); la
   cantidad, al centésimo, con su propia constante: medir horas con un umbral en pesos esconde tres
   horas detrás de $ 100. Sin `ownTolerance` propio.
-- **No comparable** — informado, **no bloquea ni aprueba**. Motivos: la novedad y la liquidación
+- **No comparable** — informado, **no bloquea ni aprueba**: impide el verde, salvo lo marcado en el Paso 2
+  como otra unidad (D-140). Motivos: la novedad y la liquidación
   están en otra unidad (marcado por el analista en el Paso 2, D-065: nada se convierte); la novedad
   vino en cantidad y el Tabulado no trae columnas de cantidad; la liquidación no informa cantidad (o
   importe) para ese concepto; o no hay una misma medida en los dos lados.
@@ -379,9 +383,9 @@ al lado del código.
 unión de los que tienen diferencia o sin contraparte **más los legajos de los que no se pudo
 comparar nada** — no tener con qué comparar no es aprobar (D-073). Excepción: el legajo cuyas
 novedades son todas conceptos declarados "no llega a la liquidación" no cuenta, porque ahí no hay
-nada que comparar por decisión del analista y no por un hueco del archivo. El color sale de
-`computeSemaforoStatus`, y la rama de error devuelve `status: 'error'`, que es lo único que hace que
-las cuatro pantallas pinten el control en rojo.
+nada que comparar por decisión del analista y no por un hueco del archivo. Un valor ilegible, una fila sin
+legajo o una columna sin código en el importador impiden el verde. Si ningún legajo del importador está en la
+liquidación, o el control frena con un error, sale «Sin controlar» y no rojo (D-140).
 
 **Ningún parser nuevo:** los tres lectores ya existían (N0a y N0b). Ningún control existente
 cambia de comportamiento.

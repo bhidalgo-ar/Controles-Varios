@@ -1536,3 +1536,16 @@ los dos por retroactivos:
   trae dos filas de pago para el mismo legajo con y sin ceros a la izquierda (una vacía, cargada después) y la clave de
   legajo por defecto las junta: se resuelve con la clave del cliente (`legajoKeyMode`), a decidir con Guille. Cubierto en
   `tests/meta4PaqueteContribuciones.test.js` (93 asserts; los dos casos nuevos fallan sin la corrección).
+
+### 15.20 Dotación (07): el alta del mes que no cobró (24/12/2026)
+
+El 07 sacaba las altas de los liquidados, así que un ingreso que faltó liquidar no aparecía en ningún lado (D-140).
+- **«Alta sin liquidar este mes», a revisar:** el legajo con alta según `fases_alta` y ningún pago en el mes. Entra quien
+  ingresó después de lo que cubrió la liquidación del mes anterior y hasta lo que cubrió la de este mes: el último pago a
+  legajos sin baja, sin pasar del último mes imputado. Suma en las altas de la cuenta, que deja de cuadrar.
+- **«Alta posterior a la liquidación del mes», informativo:** ingresó después de esa fecha y se espera que cobre el mes que
+  viene. No cuenta para el color.
+- **No se marca** quien cobró algo en el mes en otra empresa de la base. Con corte por empresa, el alta de otra empresa
+  tampoco, y la que no tiene empresa en la historia sale sólo en las notas.
+- **A confirmar con Guille:** la fecha hasta la que se espera que un alta cobre. No se corrió con paquetes reales ni se comparó
+  con el script. Cubierto en `tests/meta4PaqueteV3.test.js`.

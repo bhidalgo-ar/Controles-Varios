@@ -26,6 +26,7 @@ globalThis.Dexie = Dexie;
 const { runPopVariaciones, summarizePopVariaciones, DEFAULT_POP_VARIACIONES_CONFIG } =
   await import('./js/controls/popVariaciones.js');
 const { CONTROL_REGISTRY } = await import('./js/controls/registry.js');
+const { semaforoTierOf } = await import('./js/controls/semaforo.js');
 
 let ok = 0, fail = 0;
 function assert(desc, val) {
@@ -317,6 +318,36 @@ const axtonRow = (o) => ({
   const r = correr(prev, act, { variacRows: [axtonRow({ legajo: '0007' })] });
   assert('los ceros a la izquierda no parten un legajo en dos ni en el cruce ni contra Axton',
     r.rows.length === 1 && r.control.comparados === 1 && r.control.soloAxton.length === 0);
+}
+
+// ── 9b. Verde sólo si se compararon todos ────────────────────────────────────
+//
+// Por qué Axton deja legajos afuera de su reporte está sin resolver (§8 de la
+// spec): no se los da por diferencia, pero tampoco por aprobados.
+
+{
+  const prev = ['1', '2', '3'].map(l => fila({ legajo: l, cant: 80, imp: 80000, liq: LIQ_1RA }));
+  const act  = ['1', '2', '3'].map(l => fila({ legajo: l, cant: 90, imp: 90000, neto: 600000 }));
+  const con = (...legajos) => summarizePopVariaciones(
+    correr(prev, act, { variacRows: legajos.map(legajo => axtonRow({ legajo })) }));
+
+  const todos = con('1', '2', '3');
+  assert('los tres comparados y sin diferencias: verde', semaforoTierOf(todos) === 'ok' && !todos.warnText);
+
+  const uno = con('1');
+  assert('Axton trae 1 de 3: amarillo, sin contarlos como diferencia',
+    semaforoTierOf(uno) === 'warn' && uno.unitsWithDiff === 0 && uno.unitsUncompared === 2);
+  assert('…y el titular dice cuántos quedaron sin comparar y de qué lado',
+    /2 sin comparar \(2 no están en el reporte de Axton\)/.test(uno.headline));
+  assert('…y el tablero los muestra aparte de los que coinciden',
+    uno.resumen.bridge.steps.find(x => x.label === 'Sin comparar')?.amount === 2);
+
+  const ninguno = con('71', '72');
+  assert('ningún legajo en común: "Sin controlar", no verde',
+    semaforoTierOf(ninguno) === 'unchecked' && /Ningún legajo del reporte de Axton/.test(ninguno.headline));
+
+  assert('sin el reporte de Axton, que es opcional, no se penaliza',
+    semaforoTierOf(summarizePopVariaciones(correr(prev, act))) === 'info');
 }
 
 // ── 10. Las ramas de error ───────────────────────────────────────────────────

@@ -2,12 +2,16 @@
 import { diffStats } from './semaforo.js';
 import { isDiff, currentTolerance } from './tolerance.js';
 import { renderExportMenu } from '../ui/exportMenu.js';
-import { estadoDeFila } from '../ui/tableTools.js';
 import { renderPlanillaPanel, reporteColumns, NO_APLICA_REPORTE } from '../ui/planillaPanel.js';
 import { loadExcelJS, downloadWorkbook, downloadCsv, copyRowsToClipboard } from '../utils/exportData.js';
 import { formatAmount as fmt, toNum } from '../utils/currency.js';
 import { makeLegajoKey } from '../utils/legajo.js';
-import { groupRowsByLegajo, sumColumn, lastRow } from './consolidate.js';
+import { groupRowsByLegajo, sumColumn, lastRow, unirLegajos } from './consolidate.js';
+import {
+  conceptosFuera, medirCruce, resumirCruce, insightsDelCruce, puenteDelCruce, conClavesDeFaltantes, tieneValorReal,
+  estadoDeConcepto, TEXTO_CONCEPTO, medirConcepto, tileDeConcepto, textoDiferencia, plural,
+  textoFaltantes, textoSinComparar, textoNada, textoLado, marcasDeFaltantes, columnaDeFaltantes,
+} from './cruceDosLados.js';
 import { EXPORT_CONTRACTS } from '../exports/contracts.js';
 import { writeContractSheet, writeGroupedContractSheet, contractColDefs } from '../exports/contractSheet.js';
 import { periodSuffix } from '../utils/dates.js';
@@ -26,71 +30,57 @@ import {
 
 // ── Modo 1: Controlar ─────────────────────────────────────────────────────────
 
+const REPORTE = 'Reporte de Brutos';
+
+/** Los dos conceptos del control, con los dos lados y la diferencia de cada fila. */
+const CONCEPTOS = [
+  { key: 'salBase',     label: 'SAL_BASE',        rep: 'salBase',     tab: 'tabValSal', ctrl: 'ctrlSalBase' },
+  { key: 'aCuFutAumen', label: 'A_CTA_FUT_AUMEN', rep: 'aCuFutAumen', tab: 'tabValAcu', ctrl: 'ctrlACuFutAumen' },
+];
+const paresDe = r => CONCEPTOS.map(c => ({ key: c.key, rep: r[c.rep], tab: r[c.tab], ctrl: r[c.ctrl] }));
+
+/** La cuenta del cruce: la comparten la tarjeta, el Detalle, la planilla y el semáforo. */
+const medir = results => medirCruce(results.rows, paresDe, results.fuera);
+/** Los empleados que cuentan como diferencia por estar en un solo archivo, para agruparlos en `motivos.js`. */
+export const soloDeUnLadoBrutos = results => medir(results).solos;
+
+/** Los conceptos que se controlan: todos menos los declarados ausentes (⊘) en el Paso 2. */
+const controlados = results => CONCEPTOS.filter(c => !results.fuera?.omitidos.includes(c.key));
+
 export function summarizeBrutos(results) {
   const s = results.summary;
-  const rows = results.rows;
+  const m = medir(results);
 
-  // Evaluado = los DOS lados tenían dato (ctrlXxx !== null) — no confundir con
-  // "algún valor real en cualquiera de los dos lados" (eso es lo que hace
-  // `brutosHasAnyValue`, más abajo). Si el archivo de Brutos nunca tuvo
-  // `salBaseColumn` mapeado, `salBase` es `null` en TODAS las filas: `conDif`
-  // sale en 0 igual, y "0 diferencias" se leía como "verificado, todo bien"
-  // cuando en realidad no se comparó ni un legajo (Paso 5 de
-  // specs/contrato-export.md — D-041).
-  const evalSalBase     = rows.filter(r => r.ctrlSalBase     !== null).length;
-  const evalACuFutAumen = rows.filter(r => r.ctrlACuFutAumen !== null).length;
-  const unitsEvaluated  = rows.filter(r => r.ctrlSalBase !== null || r.ctrlACuFutAumen !== null).length;
-  const nadaEvaluado    = s.total > 0 && unitsEvaluated === 0;
-
-  const hasDiff = s.conDifSalario > 0 || s.conDifACuFutAumen > 0;
-
-  const { unitsWithDiff, diffTotalAmount, worstCase } = diffStats(
+  const { diffTotalAmount, worstCase } = diffStats(
     results.rows,
-    [
-      { key: 'ctrlSalBase',     get: r => r.ctrlSalBase,     label: 'SAL_BASE' },
-      { key: 'ctrlACuFutAumen', get: r => r.ctrlACuFutAumen, label: 'A_CTA_FUT_AUMEN' },
-    ],
+    CONCEPTOS.map(c => ({ key: c.ctrl, get: r => r[c.ctrl], label: c.label })),
     (row, field) => `${field.label} — leg. ${row.legajo}`
   );
-  const concepts = [];
-  if (s.conDifSalario > 0)     concepts.push('SAL_BASE');
-  if (s.conDifACuFutAumen > 0) concepts.push('A_CTA_FUT_AUMEN');
-  const contextNote = nadaEvaluado
-    ? 'sin datos para comparar — revisá el mapeo del archivo de Brutos'
-    : concepts.length === 0
-    ? 'SAL_BASE y A_CTA_FUT_AUMEN verificados'
-    : concepts.length === 1 ? `todos en ${concepts[0]}` : concepts.join(' y ');
+  const conDif = CONCEPTOS.filter(c => results.rows.some(r => isDiff(r[c.ctrl]))).map(c => c.label);
+  const labels = controlados(results).map(c => c.label);
 
   return {
-    // `nadaEvaluado` fuerza 'error' — mismo mecanismo que ya usa este campo
-    // para cortocircuitar el semáforo (CLAUDE.md: "el status crudo... es para
-    // cortocircuitar en 'error'"). Un control que verificó CERO legajos de
-    // los que tenía no es un resultado limpio, aunque unitsWithDiff sea 0.
-    status:   nadaEvaluado ? 'error' : (hasDiff ? 'warning' : 'success'),
-    headline: nadaEvaluado
-      ? `${s.total} registros · ninguno se pudo comparar`
-      : `${s.total} registros · ${s.sinTabData} sin datos en Tabulado`,
+    ...resumirCruce(m, {
+      nombreReporte: REPORTE,
+      conceptos: labels,
+      notaDif: conDif.length === 1 ? `diferencias en ${conDif[0]}` : conDif.length ? `diferencias en ${conDif.join(' y ')}` : '',
+      notaOk:  `${labels.join(' y ')} verificado${labels.length === 1 ? '' : 's'}`,
+    }),
     insights: [
-      {
-        type:  evalSalBase === 0 ? 'warning' : (s.conDifSalario > 0 ? 'warning' : 'success'),
-        label: evalSalBase === 0 ? 'SAL_BASE — sin datos para comparar' : 'diferencias SAL_BASE vs Tabulado',
-        value: evalSalBase === 0 ? 0 : s.conDifSalario,
-      },
-      {
-        type:  evalACuFutAumen === 0 ? 'warning' : (s.conDifACuFutAumen > 0 ? 'warning' : 'success'),
-        label: evalACuFutAumen === 0 ? 'A_CTA_FUT_AUMEN — sin datos para comparar' : 'diferencias A_CTA_FUT_AUMEN vs Tabulado',
-        value: evalACuFutAumen === 0 ? 0 : s.conDifACuFutAumen,
-      },
+      ...CONCEPTOS.map(c => insightDeConcepto(c, results, s[c.key === 'salBase' ? 'conDifSalario' : 'conDifACuFutAumen'])),
+      ...insightsDelCruce(m, REPORTE),
     ],
-    unit: 'legajo',
-    unitsTotal: s.total,
-    unitsEvaluated,
-    unitsWithDiff,
     diffTotalAmount,
     worstCase,
-    contextNote,
-    resumen: resumenDelBrutos(results),
+    resumen: resumenDelBrutos(results, m),
   };
+}
+
+function insightDeConcepto(c, results, conDif) {
+  const e = estadoDeConcepto(results.rows, paresDe, results.fuera, c.key);
+  return e === 'comparado'
+    ? { type: conDif > 0 ? 'warning' : 'success', label: `diferencias ${c.label} vs Tabulado`, value: conDif }
+    : { type: e === 'sinDatos' ? 'warning' : 'info', label: `${c.label} — ${TEXTO_CONCEPTO[e]}`, value: 0 };
 }
 
 export function runBrutos(brutosRows, tabRows, mapping) {
@@ -121,10 +111,20 @@ export function runBrutos(brutosRows, tabRows, mapping) {
     tabByLegajo.set(id, { valSal, valAcu, nombre });
   }
 
-  const rows = [...groupRowsByLegajo(brutosRows, bm.legajoColumn, { keyFn }).entries()].map(([legajo, group]) => {
+  const fuera = conceptosFuera([
+    { key: 'salBase',     label: 'SAL_BASE',        rep: bm.salBaseColumn,     tab: salBaseTabCol },
+    { key: 'aCuFutAumen', label: 'A_CTA_FUT_AUMEN', rep: bm.aCuFutAumenColumn, tab: aCuFutAuTabCol },
+  ]);
+  const seControla = key => !fuera.omitidos.includes(key);
+
+  const rows = unirLegajos(
+    groupRowsByLegajo(brutosRows, bm.legajoColumn, { keyFn }),
+    tabByLegajo,
+    t => (seControla('salBase') && tieneValorReal(t.valSal)) || (seControla('aCuFutAumen') && tieneValorReal(t.valAcu)),
+  ).map(({ legajo, group, tab: delTab, soloEn }) => {
     const salBase     = sumColumn(group, bm.salBaseColumn);
     const aCuFutAumen = sumColumn(group, bm.aCuFutAumenColumn);
-    const tab         = tabByLegajo.get(legajo) ?? { valSal: null, valAcu: null };
+    const tab         = delTab ?? { valSal: null, valAcu: null };
 
     const ctrlSalBase     = tab.valSal !== null && salBase !== null
       ? tab.valSal - salBase : null;
@@ -134,6 +134,7 @@ export function runBrutos(brutosRows, tabRows, mapping) {
     return {
       legajo,
       nombre:       tab.nombre ?? '',
+      soloEn,
       salBase,
       aCuFutAumen,
       tabValSal:    tab.valSal,
@@ -156,96 +157,17 @@ export function runBrutos(brutosRows, tabRows, mapping) {
     // (specs/vista-estandar-resumen.md §4), y ahí tiene que ser la MISMA clave
     // que usan los otros controles del run.
     legajoKeyMode: mapping.legajoKeyMode || null,
-    // El puente del Resumen: Total Tabulado → Diferencia comparada → Total
-    // Reporte. Se agrega ACÁ, desde los mismos `tabValSal`/`salBase`/`ctrlSalBase`
-    // (y su par de A_CTA_FUT_AUMEN) que ya calculó este `run()` — el tablero no
-    // recalcula nada (D-086: el lado sin contraparte se informa aparte).
-    bridge: bridgeDelRunBrutos(rows),
+    // Qué concepto no se cruza por cómo se asignaron las columnas en el Paso 2.
+    fuera,
+    // El puente del Resumen: Total Tabulado → Diferencia comparada → Total Reporte. Los dos conceptos
+    // juntos: el mapa de la spec declara un solo puente por control, no uno por concepto.
+    bridge: puenteDelCruce(rows, paresDe, fuera, { totalReporte: 'Total Reporte', nombreReporte: REPORTE }),
   };
 }
 
-/**
- * El puente del Resumen: dos totales cruzados, sumando SAL_BASE y
- * A_CTA_FUT_AUMEN juntos (son los dos conceptos que este control controla, y el
- * mapa de la spec declara un solo puente por control, no uno por concepto).
- *
- * **Sólo entran los legajos con algún valor real** (`brutosHasAnyValue`): un
- * legajo sin ningún dato en ninguna de las dos fuentes no aporta nada ni resta
- * nada. Los totales de cada lado son los del archivo **tal cual** —incluyen los
- * legajos que sólo tienen dato de ESE lado—; la diferencia comparada suma sólo
- * los pares donde los DOS lados tienen dato (`ctrlSalBase`/`ctrlACuFutAumen` ya
- * salen `null` cuando falta alguno). Lo que quedó de un solo lado se informa
- * aparte, con su importe y su lado (D-086).
- */
-function bridgeDelRunBrutos(rows) {
-  const relevantes = rows.filter(brutosHasAnyValue);
-  if (relevantes.length === 0) return null;
-
-  let totalTabulado = 0, totalReporte = 0, diffComparada = 0;
-  let tabSoloCount = 0, tabSoloAmount = 0, repSoloCount = 0, repSoloAmount = 0;
-
-  const acumular = (tabVal, repVal, ctrl) => {
-    if (tabVal !== null) totalTabulado += tabVal;
-    if (repVal !== null) totalReporte  += repVal;
-    if (ctrl !== null) {
-      diffComparada += ctrl;
-    } else if (tabVal !== null) {
-      tabSoloCount++; tabSoloAmount += tabVal;
-    } else if (repVal !== null) {
-      repSoloCount++; repSoloAmount += repVal;
-    }
-  };
-  for (const r of relevantes) {
-    acumular(r.tabValSal, r.salBase, r.ctrlSalBase);
-    acumular(r.tabValAcu, r.aCuFutAumen, r.ctrlACuFutAumen);
-  }
-
-  const soloCount = tabSoloCount + repSoloCount;
-  return {
-    steps: [
-      { label: 'Total Tabulado', amount: totalTabulado, tone: 'ink' },
-      { label: 'Diferencia comparada', amount: diffComparada, tone: 'error' },
-      { label: 'Total Reporte', amount: totalReporte, tone: 'ink' },
-    ],
-    proportion: {
-      parts: [
-        { tone: 'neutral', amount: Math.abs(totalTabulado), label: 'Total Tabulado' },
-        { tone: 'error',   amount: Math.abs(diffComparada), label: 'Diferencia comparada' },
-      ],
-    },
-    uncompared: soloCount === 0 ? null : {
-      label: labelSoloUnLado(tabSoloCount, repSoloCount, 'el Reporte de Brutos'),
-      amount: tabSoloAmount + repSoloAmount,
-    },
-  };
-}
-
-/** El texto de "lo que quedó de un solo lado" (D-086), con ambos lados si hace falta. */
-function labelSoloUnLado(tabCount, repCount, repLabel) {
-  const bits = [];
-  if (tabCount > 0) bits.push(`${tabCount} sólo en el Tabulado`);
-  if (repCount > 0) bits.push(`${repCount} sólo en ${repLabel}`);
-  return `${bits.join(' y ')}, por`;
-}
-
-// Un legajo es "evaluable" si hay algún valor real de alguno de los dos
-// conceptos, en cualquiera de las dos fuentes (Brutos o Tabulado).
-//
-// Acá NO entra el monto de diferencia del cliente (D-069): esto no pregunta si
-// algo difiere, pregunta si el concepto se liquidó. Con el monto en $ 100, un
-// sueldo de $ 50 dejaría de existir para el control y el legajo desaparecería
-// de la comparación en vez de salir como diferencia.
-const VALOR_REAL_EPS = 0.01;
-function brutosHasAnyValue(r) {
-  return [r.salBase, r.aCuFutAumen, r.tabValSal, r.tabValAcu].some(v => v !== null && Math.abs(v) > VALOR_REAL_EPS);
-}
-function brutosRowHasDiff(r) {
-  return isDiff(r.ctrlSalBase) || isDiff(r.ctrlACuFutAumen);
-}
 function brutosDiffAmount(r) {
   return Math.abs(r.ctrlSalBase ?? 0) + Math.abs(r.ctrlACuFutAumen ?? 0);
 }
-
 // ── El sub-objeto que dibuja el tablero del Resumen ─────────────────────────
 //
 // Este control tiene DOS conceptos independientes por legajo (SAL_BASE y
@@ -265,11 +187,11 @@ function instanciasPorConceptoBrutos(rows) {
   return out;
 }
 
-function resumenDelBrutos(results) {
+function resumenDelBrutos(results, m) {
   const legajoKey = makeLegajoKey(results.legajoKeyMode);
   const instancias = instanciasPorConceptoBrutos(results.rows);
 
-  return resumenStats({
+  const resumen = resumenStats({
     unit: 'legajo',
     tolerance: currentTolerance(),
     rows: instancias,
@@ -282,6 +204,7 @@ function resumenDelBrutos(results) {
     // Este control no trae empresa: una sola razón social por corrida.
     notApplicable: ['group'],
   });
+  return conClavesDeFaltantes(resumen, m.solos, { key: r => legajoKey(r.legajo), unitLabel: r => r.nombre });
 }
 
 export function renderBrutosResults(results, container) {
@@ -292,79 +215,75 @@ export function renderBrutosResults(results, container) {
     return;
   }
 
-  const relevantRows = rows.filter(brutosHasAnyValue);
-  const diffRows      = relevantRows.filter(brutosRowHasDiff);
-  const noValueCount    = rows.length - relevantRows.length;
-
-  // Evaluado = los DOS lados tenían dato — DISTINTO de `relevantRows`, que
-  // sólo pide algún valor real en CUALQUIERA de los dos lados. Si el archivo
-  // de Brutos nunca tuvo `salBaseColumn` mapeado pero el Tabulado sí tiene
-  // sueldos reales, `relevantRows` sale grande (el Tabulado aporta el valor) y
-  // `diffRows` sale en 0 (nunca hay par para comparar) — la pantalla decía
-  // "coinciden... sin diferencias" sin haber comparado un solo legajo (Paso 5
-  // de specs/contrato-export.md — D-041).
-  const evalSalBase     = rows.filter(r => r.ctrlSalBase     !== null).length;
-  const evalACuFutAumen = rows.filter(r => r.ctrlACuFutAumen !== null).length;
-  const unitsEvaluated  = rows.filter(r => r.ctrlSalBase !== null || r.ctrlACuFutAumen !== null).length;
-  const nadaEvaluado    = rows.length > 0 && evalSalBase === 0 && evalACuFutAumen === 0;
-  // Con dato real en algún lado, pero sin par para comparar (el otro lado
-  // vacío) — el hueco que `relevantRows.length - diffRows.length` tapaba
-  // antes contando estos legajos como "sin diferencia".
-  const noEvaluatedCount = relevantRows.length - unitsEvaluated;
-  // "Sin diferencia" es sobre lo EVALUADO, no sobre "relevantRows" (algún
-  // valor real en cualquier lado): antes de este fix, un legajo con dato real
-  // sólo del lado Tabulado (el archivo sin mapear) contaba como "sin
-  // diferencia" — no se había comparado nada, así que tampoco había "sin
-  // diferencia" que reportar.
-  const okCount = unitsEvaluated - diffRows.length;
-
-  const sumSalBrutos = relevantRows.reduce((s, r) => s + (r.salBase   ?? 0), 0);
-  const sumSalTab    = relevantRows.reduce((s, r) => s + (r.tabValSal ?? 0), 0);
-  const diffSal      = sumSalTab - sumSalBrutos;
-  const sumAcuBrutos = relevantRows.reduce((s, r) => s + (r.aCuFutAumen ?? 0), 0);
-  const sumAcuTab    = relevantRows.reduce((s, r) => s + (r.tabValAcu  ?? 0), 0);
-  const diffAcu      = sumAcuTab - sumAcuBrutos;
+  const m = medir(results);
+  const relevantRows  = m.relevantes;
+  const diffRows      = m.conDif;
+  const noValueCount  = rows.length - relevantRows.length;
+  const labels        = controlados(results).map(c => c.label).join(' y ');
+  const faltantes     = textoFaltantes(m, REPORTE);
+  const sinComparar   = textoSinComparar(m, REPORTE);
+  // Cómo quedó cada concepto. Los que están en un solo archivo no entran en la resta: van aparte.
+  const porConcepto = CONCEPTOS.map(c => ({
+    label: c.label,
+    estado: estadoDeConcepto(rows, paresDe, results.fuera, c.key),
+    medida: medirConcepto(m, paresDe, c.key),
+  }));
 
   container.innerHTML = '';
 
   renderResumenDetalle(container, {
     controlId: 'brutos',
     resumen(panel) {
-      const tone = nadaEvaluado ? 'error' : (diffRows.length === 0 ? 'ok' : 'warn');
+      const limpio = !m.nada && diffRows.length === 0 && !m.incompleto;
       renderVerdict(panel, {
-        tone,
-        title: nadaEvaluado
+        tone: limpio ? 'ok' : 'warn',
+        title: m.nada
           ? 'No se pudo comparar ningún legajo.'
+          : limpio
+          ? `${labels} coincide${labels.includes(' y ') ? 'n' : ''} con el Tabulado en todos los legajos.`
           : diffRows.length === 0
-          ? 'SAL_BASE y A_CTA_FUT_AUMEN coinciden con el Tabulado en todos los legajos.'
-          : `${diffRows.length} de ${unitsEvaluated} legajos tienen diferencia en SAL_BASE o A_CTA_FUT_AUMEN.`,
-        body: nadaEvaluado
-          ? 'El archivo de Brutos no aportó ningún valor en SAL_BASE ni en A_CTA_FUT_AUMEN — revisá el mapeo de columnas de ese archivo.'
-          : diffRows.length === 0
-          ? `${unitsEvaluated} legajo${unitsEvaluated === 1 ? '' : 's'} verificados contra el Tabulado, sin diferencias.`
-          : `Diferencia total de <strong>${fmt(diffSal)}</strong> en SAL_BASE y <strong>${fmt(diffAcu)}</strong> en A_CTA_FUT_AUMEN (Tab − Brutos). El detalle completo está en la solapa «Planilla».`,
+          ? 'No hay diferencias en lo que se pudo comparar, pero algo quedó afuera.'
+          : `${diffRows.length} de ${relevantRows.length} legajos tienen diferencia en ${labels.replace(' y ', ' o ')}.`,
+        body: m.nada
+          ? textoNada(m, { nombreReporte: REPORTE, conceptos: controlados(results).map(c => c.label) })
+          : [
+            limpio ? `${plural(m.comparados.length, 'legajo verificado', 'legajos verificados')} contra el Tabulado, sin diferencias.` : '',
+            faltantes ? `<strong>${faltantes}</strong>.` : '',
+            sinComparar ? `Quedó afuera: <strong>${sinComparar}</strong>.` : '',
+            diffRows.length > 0
+              ? `${textoDiferencia(m, porConcepto, 'Tab − Brutos')} El detalle completo está en la solapa «Planilla».`.trim()
+              : '',
+          ].filter(Boolean).join(' '),
       });
 
       renderTiles(panel, [
-        { label: 'Legajos evaluados', value: unitsEvaluated,
-          sub: noEvaluatedCount > 0
-            ? `${noEvaluatedCount} con dato de un solo lado (sin comparar)`
-            : noValueCount > 0 ? `${noValueCount} sin valor real (no se muestran)` : 'del Reporte de Brutos' },
-        { label: 'Sin diferencia', value: okCount, tone: 'ok' },
-        { label: 'Con diferencia', value: diffRows.length, tone: diffRows.length > 0 ? 'error' : 'ok' },
-        evalSalBase === 0
-          ? { label: 'SAL_BASE', value: 'sin datos para comparar', tone: 'error' }
-          : { label: 'Dif. SAL_BASE', value: fmt(diffSal), tone: isDiff(diffSal) ? 'error' : 'ok' },
-        evalACuFutAumen === 0
-          ? { label: 'A_CTA_FUT_AUMEN', value: 'sin datos para comparar', tone: 'error' }
-          : { label: 'Dif. A_CTA_FUT_AUMEN', value: fmt(diffAcu), tone: isDiff(diffAcu) ? 'error' : 'ok' },
+        { label: 'Legajos evaluados', value: m.comparados.length,
+          sub: m.sinComparar.length > 0
+            ? `${m.sinComparar.length} con dato de un solo lado (sin comparar)`
+            : noValueCount > 0 ? `${noValueCount} sin valor real (no se muestran)` : 'en los dos archivos' },
+        { label: 'Sin diferencia', value: m.sinDiferencia.length, tone: m.sinDiferencia.length > 0 ? 'ok' : undefined },
+        { label: 'Con diferencia', value: diffRows.length, tone: diffRows.length > 0 ? 'error' : (m.nada ? undefined : 'ok'),
+          sub: faltantes || undefined },
+        ...porConcepto.map(c => tileDeConcepto(c.label, c.estado, c.medida, m)),
       ]);
 
       if (diffRows.length > 0) {
-        const top = [...diffRows].sort((a, b) => brutosDiffAmount(b) - brutosDiffAmount(a)).slice(0, 5);
+        // Al que está en un solo archivo lo ordena su importe: no tiene una resta que mirar.
+        const pesoDe = r => (m.esSolo(r) ? m.importeDeUnLado(r) : brutosDiffAmount(r));
+        const top = [...diffRows].sort((a, b) => pesoDe(b) - pesoDe(a)).slice(0, 5);
         renderIssues(panel, {
           heading: `Casos para revisar · ${top.length} de ${diffRows.length}`,
           items: top.map(r => {
+            if (m.esSolo(r)) {
+              return {
+                sev: 'hi',
+                who: r.nombre || `Legajo ${r.legajo}`,
+                sub: `Legajo ${r.legajo}`,
+                what: textoLado(r, REPORTE),
+                why: 'Está en un solo archivo: el importe es el que trae ése.',
+                right: fmt(m.importeDeUnLado(r)),
+              };
+            }
             const bits = [];
             if (isDiff(r.ctrlSalBase)) bits.push(`SAL_BASE ${fmt(r.ctrlSalBase)}`);
             if (isDiff(r.ctrlACuFutAumen)) bits.push(`A_CTA_FUT_AUMEN ${fmt(r.ctrlACuFutAumen)}`);
@@ -382,7 +301,7 @@ export function renderBrutosResults(results, container) {
         });
       }
     },
-    planilla(panel) { renderBrutosPlanilla(panel, { relevantRows, results }); },
+    planilla(panel) { renderBrutosPlanilla(panel, { relevantRows, results, m }); },
   });
 }
 
@@ -411,26 +330,27 @@ const COLS_BRUTOS = [
 
 /**
  * El TOTAL de una columna CTRL es la **resta de los totales** (Σ Tab − Σ Brutos)
- * y no la suma de la columna: son números distintos en cuanto un legajo no se
- * pudo comparar —el que está en el reporte y no en el Tabulado suma de un lado
- * y de ninguno del otro— y el de la resta es el que muestra la tile
- * "Dif. SAL_BASE" del Resumen. Si acá saliera la suma de la columna, la misma
- * pantalla diría dos cosas distintas.
+ * y no la suma de la columna: en la fila del TOTAL las tres celdas tienen que
+ * cerrar entre sí. Son números distintos en cuanto un legajo no se pudo comparar
+ * —el que está en un solo archivo suma de un lado y de ninguno del otro—. La
+ * tarjeta "Dif. SAL_BASE" del Resumen muestra sólo lo comparado y dice que
+ * esos van aparte.
  */
 function sumaDe(rows, key) {
   return rows.reduce((acc, r) => acc + (r[key] ?? 0), 0);
 }
 
-function renderBrutosPlanilla(container, { relevantRows, results }) {
+function renderBrutosPlanilla(container, { relevantRows, results, m }) {
   // Exportar siempre incluye todos los legajos evaluados, sin importar el filtro de pantalla.
   const csvHeaders = ['Legajo', 'Nombre', 'SAL_BASE', 'CTRL SALARIO BASE', 'A_CTA_FUT_AUMEN', 'CTRL A_CTA_FUT_AUMEN', 'SAL_BASE (Tab)', 'A_CTA_FUT (Tab)'];
   const csvRows = () => relevantRows.map(r => [r.legajo, r.nombre, fmt(r.salBase), fmt(r.ctrlSalBase), fmt(r.aCuFutAumen), fmt(r.ctrlACuFutAumen), fmt(r.tabValSal), fmt(r.tabValAcu)]);
 
   renderPlanillaPanel(container, {
-    columns: COLS_BRUTOS,
+    columns: [...COLS_BRUTOS.slice(0, 2), ...columnaDeFaltantes(relevantRows, REPORTE), ...COLS_BRUTOS.slice(2)],
     rows: relevantRows,
     unitLabel: 'legajos',
-    estadoDe: r => estadoDeFila([r.ctrlSalBase, r.ctrlACuFutAumen]),
+    estadoDe: m.estadoDe,
+    marcas: marcasDeFaltantes(relevantRows, REPORTE),
     getLabel: r => `${r.legajo} — ${r.nombre}`,
     empty: 'Ningún legajo tiene valor real en SAL_BASE o A_CTA_FUT_AUMEN.',
     onExport: (exportEl) => renderExportMenu(exportEl, {

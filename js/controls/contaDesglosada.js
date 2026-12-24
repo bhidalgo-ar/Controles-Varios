@@ -67,6 +67,8 @@ import { DEFAULT_META4_EQUIVALENCIAS, buildMeta4Map, conceptCodeKey } from './me
 import { EXPORT_CONTRACTS } from '../exports/contracts.js';
 import { writeContractSheet } from '../exports/contractSheet.js';
 import { resumenStats } from './resumenStats.js';
+import { coverageFlags } from './semaforo.js';
+import { acumularExcluido, excluidosEnOrden, itemsDeExcluidos } from '../utils/conceptosExcluidos.js';
 
 // Tolerancia de comparación de importes del proyecto (CLAUDE.md). Un centavo de
 // descuadre en un asiento ES un descuadre: este número no se afloja para que
@@ -249,6 +251,7 @@ function armarDesglosada(rows, cfg, keyFn) {
 
   let filasAnuladas = 0;      // regla 3: las dos cuentas iguales
   let filasSinCuenta = 0;     // regla 2, los dos lados
+  const sinCuenta = new Map(); // qué conceptos son, con su importe: sólo para la pantalla
   let filasSinImporte = 0;    // la fila tiene cuenta contable pero el importe vino vacío
 
   for (const row of rows) {
@@ -260,7 +263,16 @@ function armarDesglosada(rows, cfg, keyFn) {
     const lados = [];
     if (!cuentaNula(af)) lados.push(['DEBE', af]);
     if (!cuentaNula(ag)) lados.push(['HABER', ag]);
-    if (lados.length === 0) { filasSinCuenta++; continue; }
+    if (lados.length === 0) {
+      filasSinCuenta++;
+      // "Nada al asiento" lo decidió alguien en Axton; la cuenta vacía puede ser un concepto nuevo sin configurar.
+      const decidido = [af, ag].some(c => norm(c).includes(CUENTA_SIN_ASIENTO));
+      acumularExcluido(sinCuenta, {
+        nro: row.nro_concepto, concepto: row.concepto, importe: toNum(row.importe),
+        motivo: decidido ? 'dice "Nada al asiento"' : 'sin cuenta cargada',
+      });
+      continue;
+    }
 
     const importe = toNum(row.importe);
     if (importe === null) filasSinImporte++;
@@ -316,6 +328,7 @@ function armarDesglosada(rows, cfg, keyFn) {
     cuentasDistintas: cuentas.size,
     filasAnuladas,
     filasSinCuenta,
+    conceptosSinCuenta: excluidosEnOrden(sinCuenta),
     filasSinImporte,
     // Los conceptos sin equivalencia, con cuántas líneas quedaron sin número de
     // Meta4. Ordenados por líneas: el que más pesa en el archivo va primero.
@@ -565,7 +578,9 @@ function armarAsiento(lineas, cuentasRef, cfg) {
     l.codigo = codigo || null;
 
     if (!codigo) {
-      const clave = `${l.cuenta} ⋮ ${l.centro_costo ?? ''}`;
+      // La misma clave con la que se arma la línea del asiento: la liquidación escribe una cuenta con mayúsculas
+      // distintas, y dos grafías no son dos cuentas para resolver.
+      const clave = `${norm(l.cuenta)} ⋮ ${String(l.centro_costo ?? '').trim()}`;
       const previo = sinCodigo.get(clave)
         || { cuenta: l.cuenta, centro_costo: l.centro_costo ?? null, lineas: 0, debe: 0, haber: 0 };
       previo.lineas++;
@@ -674,9 +689,13 @@ function compararTexto(a, b) {
  * el asiento se pudo armar, y la cuenta distinta de la desglosada cuando no (sin
  * el reporte de cuentas del cliente no hay líneas de asiento que contar).
  *
- * Una cuenta que quedó sin código cuenta como una unidad más con diferencia:
- * todavía no es una línea del asiento, pero tiene que dejar de no serlo. Y si el
- * asiento no cierra, el entregable entero es sospechoso y se marcan todas.
+ * Una cuenta que quedó sin código cuenta como una unidad con diferencia. Ya es
+ * una línea del asiento (sale sin número), así que no se suma otra vez al total.
+ * Y si el asiento no cierra, el entregable entero es sospechoso y se marcan todas.
+ *
+ * Una fila con cuenta y sin importe no descuadra nada —le falta a los dos lados—
+ * pero deja el asiento incompleto: no sale en verde. Los conceptos sin cuenta sí
+ * se excluyen a propósito (spec §3): se informan y no cambian el color.
  */
 export function summarizeContaDesglosada(results) {
   if (results.error) {
@@ -689,9 +708,10 @@ export function summarizeContaDesglosada(results) {
 
   const a = results.asiento;
   const cierraTodo = results.cierra && (!a || (a.cierraBruto && a.cierraNeteado));
-  const sinCodigo  = a ? a.sinCodigo.length : 0;
+  const sinCodigo  = a ? lineasSinNumero(a) : 0;
+  const sinImporte = results.filasSinImporte || 0;
 
-  const unitsTotal = a ? a.filas.length + sinCodigo : results.cuentasDistintas;
+  const unitsTotal = a ? a.filas.length : results.cuentasDistintas;
   const unitsWithDiff = cierraTodo ? sinCodigo : unitsTotal;
 
   const insights = [];
@@ -717,6 +737,9 @@ export function summarizeContaDesglosada(results) {
   if (results.filasSinImporte > 0) {
     insights.push({ type: 'warning', label: 'filas con cuenta contable pero sin importe', value: results.filasSinImporte });
   }
+  if (results.filasSinCuenta > 0 && results.conceptosSinCuenta) {
+    insights.push({ type: 'info', label: 'conceptos sin cuenta contable, excluidos a propósito', value: results.conceptosSinCuenta.length });
+  }
   if (results.legajosMultiCeco > 0) {
     insights.push({ type: 'warning', label: 'legajos que netean en más de un centro de costo', value: results.legajosMultiCeco });
   }
@@ -731,13 +754,17 @@ export function summarizeContaDesglosada(results) {
     insights.push({ type: 'warning', label: 'el legajo sale sin ceros', value: 'y el cliente los distingue' });
   }
 
-  const headline = a
+  const headline = (a
     ? `${a.filas.length} línea${a.filas.length === 1 ? '' : 's'} de asiento · ${fmtNum(a.totalNetoDebe)} neteado al DEBE`
-    : `${results.lineas.length} línea${results.lineas.length === 1 ? '' : 's'} de desglosada · ${fmtNum(results.totalDebe)} al DEBE`;
+    : `${results.lineas.length} línea${results.lineas.length === 1 ? '' : 's'} de desglosada · ${fmtNum(results.totalDebe)} al DEBE`)
+    + (sinImporte > 0 ? ` · ${sinImporte} fila${sinImporte === 1 ? '' : 's'} con el importe vacío o ilegible.` : '');
 
   return {
-    status: (cierraTodo && sinCodigo === 0 && a) ? 'success' : 'warning',
+    status: (cierraTodo && sinCodigo === 0 && a && sinImporte === 0) ? 'success' : 'warning',
     headline,
+    // Si a todas les falta el importe, el asiento "cierra" en 0 contra 0 y no se controló nada.
+    ...(sinImporte > 0 ? coverageFlags({ compared: results.totalDebe || results.totalHaber ? 1 : 0, uncompared: sinImporte }) : {}),
+    warnText: sinImporte > 0 ? 'filas sin importe' : null,
     insights,
     unit: 'cuenta',
     unitsTotal,
@@ -746,9 +773,15 @@ export function summarizeContaDesglosada(results) {
     worstCase: null,
     contextNote: cierraTodo
       ? (a ? 'la desglosada y el asiento cierran: DEBE = HABER' : 'la desglosada cierra: DEBE = HABER')
+        + (sinImporte > 0 ? ', pero hay filas sin importe' : '')
       : `DEBE ${fmtNum(results.totalDebe)} contra HABER ${fmtNum(results.totalHaber)}`,
     resumen: resumenDelConta(results),
   };
+}
+
+/** Las líneas del asiento que salen sin número de cuenta. */
+function lineasSinNumero(asiento) {
+  return asiento.filas.filter(f => !f.nro).length;
 }
 
 /**
@@ -819,18 +852,23 @@ export function renderContaDesglosadaResults(results, container) {
 
 function renderResumenTab(panel, results) {
   const a = results.asiento;
-  const sinCodigo = a ? a.sinCodigo.length : 0;
+  const sinCodigo = a ? lineasSinNumero(a) : 0;
+  const sinImporte = results.filasSinImporte || 0;
   const cierraTodo = results.cierra && (!a || (a.cierraBruto && a.cierraNeteado));
 
   renderVerdict(panel, {
-    tone: !cierraTodo ? 'error' : (!a || sinCodigo > 0) ? 'warn' : 'ok',
+    tone: !cierraTodo ? 'error' : (!a || sinCodigo > 0 || sinImporte > 0) ? 'warn' : 'ok',
     title: !cierraTodo
       ? `No cierra: DEBE y HABER difieren en ${fmtNum(Math.abs(a && !a.cierraNeteado ? a.diferenciaNeteada : results.diferencia))}`
       : !a
         ? 'La desglosada cierra, pero el asiento no se armó: falta el reporte de cuentas del cliente'
         : sinCodigo > 0
           ? `El asiento cierra, pero ${sinCodigo} cuenta${sinCodigo === 1 ? '' : 's'} quedó sin código — revisalo antes de mandarlo`
-          : `Todo cierra: ${a.filas.length} línea${a.filas.length === 1 ? '' : 's'} de asiento y DEBE = HABER`,
+          : sinImporte > 0 && !results.totalDebe && !results.totalHaber
+            ? 'No se controló nada: ninguna fila con cuenta trae un importe — revisá si el archivo es el correcto'
+          : sinImporte > 0
+            ? `El asiento cierra, pero ${sinImporte} fila${sinImporte === 1 ? ' vino' : 's vinieron'} sin importe — revisalo antes de mandarlo`
+            : `Todo cierra: ${a.filas.length} línea${a.filas.length === 1 ? '' : 's'} de asiento y DEBE = HABER`,
     body: [
       results.period ? periodToLabel(results.period) : null,
       `${results.filasOrigen} fila(s) en el "Totales de Concepto"`,
@@ -887,9 +925,10 @@ function renderResumenTab(panel, results) {
   }
   if (results.filasSinImporte > 0) {
     items.push({
-      sev: 'mid', who: 'Filas sin importe',
-      what: `${results.filasSinImporte} fila(s) del reporte traen cuenta contable pero el importe vacío.`,
-      why: 'Esas líneas salen en la desglosada con la celda de importe en blanco y no suman al asiento. '
+      sev: 'hi', who: 'Filas sin importe',
+      what: `${results.filasSinImporte} fila(s) del reporte traen cuenta contable pero el importe vacío o ilegible.`,
+      why: 'En pantalla el importe queda en blanco, pero en el archivo de la desglosada salen con 0,00 y no se distinguen '
+        + 'de un cero de verdad. No suman al asiento, que cierra igual porque le faltan a los dos lados. '
         + 'Verificá en Axton si el concepto se liquidó en cero o si el export quedó incompleto.',
     });
   }
@@ -935,9 +974,22 @@ function renderResumenTab(panel, results) {
   }
   if (items.length) renderIssues(panel, { heading: 'Para revisar antes de mandarlo', items });
 
+  if (results.conceptosSinCuenta?.length) {
+    renderIssues(panel, {
+      heading: `Sin cuenta contable: ${results.filasSinCuenta} fila(s) que no van al asiento (informativo, no cambia el color)`,
+      items: itemsDeExcluidos(results.conceptosSinCuenta, {
+        who: 'Conceptos sin cuenta', fmt: fmtNum,
+        why: 'Normalmente son cantidades o bases informativas. Si alguno es un concepto nuevo que debería asentarse, '
+          + 'cargale las cuentas en Axton y volvé a bajar el reporte.',
+      }),
+    });
+  }
+
   const checks = [
     { ok: results.cierra, label: 'La Contabilidad Desglosada cierra (DEBE = HABER)',
       detail: `${fmtNum(results.totalDebe)} contra ${fmtNum(results.totalHaber)}` },
+    { ok: sinImporte === 0, label: 'Todas las filas con cuenta traen importe',
+      detail: sinImporte === 0 ? 'todas' : `${sinImporte} sin importe` },
   ];
   if (a) {
     checks.push(

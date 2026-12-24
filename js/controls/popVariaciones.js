@@ -31,6 +31,7 @@ import { makeLegajoKey } from '../utils/legajo.js';
 import { groupRowsByLegajo, sumColumn, lastRow } from './consolidate.js';
 import { periodSuffix } from '../utils/dates.js';
 import { resumenStats } from './resumenStats.js';
+import { coverageFlags } from './semaforo.js';
 import {
   renderVerdict, renderTiles, renderIssues, renderChecks, renderMinorObservations,
   renderResumenDetalle, mvClass, mvArrow, fmtSigned,
@@ -481,6 +482,24 @@ function cmpFlag(out, campo, axVal, genVal) {
   if (ax !== String(genVal)) out.push({ campo, axton: ax, generado: String(genVal) });
 }
 
+/**
+ * Los legajos que están en un solo archivo, dicho para el analista. **No cuentan
+ * como diferencia**: Axton deja legajos afuera de su reporte por motivos que
+ * todavía no se conocen (§8 de la spec). Quedan sin comparar, y con eso no hay verde.
+ */
+function textoSueltos({ soloAxton, soloGenerado }) {
+  const n = soloAxton.length + soloGenerado.length;
+  if (n === 0) return '';
+  const lados = [
+    soloGenerado.length ? `${soloGenerado.length} ${soloGenerado.length === 1 ? 'no está' : 'no están'} en el reporte de Axton` : '',
+    soloAxton.length ? `${soloAxton.length} sólo en el reporte de Axton` : '',
+  ].filter(Boolean).join(', ');
+  return `${n} sin comparar (${lados})`;
+}
+
+const NINGUNO_COINCIDE = 'Ningún legajo del reporte de Axton está en los Tabulados. '
+  + 'Revisá si es el reporte de este cliente y de esta quincena.';
+
 // ── Resumen para la tarjeta colapsada ─────────────────────────────────────────
 
 export function summarizePopVariaciones(results) {
@@ -515,23 +534,30 @@ export function summarizePopVariaciones(results) {
 
   const c = results.control;
   const sueltos = c.soloAxton.length + c.soloGenerado.length;
+  const faltaMirar = textoSueltos(c);
   return {
     status: (c.difs.length > 0 || sueltos > 0) ? 'warning' : 'success',
-    headline: `${c.comparados} legajos comparados contra el reporte de Axton · ${c.coinciden} coinciden · ${periodos}`,
+    headline: c.comparados === 0 ? NINGUNO_COINCIDE
+      : `${c.comparados} ${c.comparados === 1 ? 'legajo comparado' : 'legajos comparados'} contra el reporte de Axton · `
+        + `${c.coinciden} ${c.coinciden === 1 ? 'coincide' : 'coinciden'} · ${faltaMirar ? `${faltaMirar} · ` : ''}${periodos}.`,
     insights: [
       { type: c.difs.length > 0 ? 'warning' : 'success',
         label: 'legajos con alguna diferencia contra el reporte de Axton',
         value: c.difs.length },
+      ...(sueltos > 0 ? [{ type: 'warning', label: 'sin comparar: están en un solo archivo', value: sueltos }] : []),
     ],
     unit: 'legajo',
     unitsTotal:    c.comparados,
     unitsWithDiff: c.difs.length,
+    unitsUncompared: sueltos,
+    ...coverageFlags({ compared: c.comparados, uncompared: sueltos }),
+    warnText: sueltos > 0 ? `${sueltos} sin comparar` : null,
     // No hay una diferencia en pesos que sumar: lo que difiere son valores hora,
     // netos y marcas S/N, que no se totalizan entre sí.
     diffTotalAmount: null,
     worstCase: null,
     contextNote: sueltos > 0
-      ? `${sueltos} legajo(s) en un solo archivo`
+      ? faltaMirar
       : `concepto ${results.conceptCode} · Puesto no se controla`,
     resumen: resumenDelControl(c),
   };
@@ -556,6 +582,7 @@ export function summarizePopVariaciones(results) {
 
 function bridgeDeConteos(c) {
   if (!c || c.comparados === 0) return null;
+  const sueltos = c.soloAxton.length + c.soloGenerado.length;
   return {
     kind: 'counts',
     steps: [
@@ -563,6 +590,7 @@ function bridgeDeConteos(c) {
       { label: 'Con alguna diferencia', amount: c.difs.length,  tone: 'error',
         note: 'contra el reporte de variaciones de Axton' },
       { label: 'Coinciden',             amount: c.coinciden,    tone: 'accent' },
+      ...(sueltos > 0 ? [{ label: 'Sin comparar', amount: sueltos, tone: 'warn', note: 'están en un solo archivo' }] : []),
     ],
   };
 }
@@ -616,13 +644,21 @@ function renderResumen(panel, results) {
         + `en el Paso 2 y volvé a ejecutar.`,
     });
   } else {
-    const tone = c.difs.length === 0 ? 'ok' : 'warn';
+    const faltaMirar = textoSueltos(c);
+    const tone = c.difs.length === 0 && !faltaMirar && c.comparados > 0 ? 'ok' : 'warn';
+    const comparados = c.comparados === 1 ? 'El legajo comparado coincide' : `Los ${c.comparados} legajos comparados coinciden`;
     renderVerdict(panel, {
       tone,
-      title: c.difs.length === 0
-        ? `Los ${c.comparados} legajos del reporte de Axton coinciden con lo generado.`
-        : `${c.difs.length} de ${c.comparados} legajos difieren contra el reporte de Axton.`,
-      body: `Comparando <strong>${periodos}</strong>. Se controlan valor hora de las dos quincenas, MOD, MOD CBU, `
+      title: c.comparados === 0
+        ? 'No se pudo controlar: ningún legajo coincide con el reporte de Axton.'
+        : c.difs.length > 0
+          ? `${c.difs.length} de ${c.comparados} legajos difieren contra el reporte de Axton.`
+          : faltaMirar
+            ? `${comparados}, pero quedaron legajos sin comparar.`
+            : `Los ${c.comparados} legajos del reporte de Axton coinciden con lo generado.`,
+      body: (c.comparados === 0 ? 'Revisá si es el reporte de este cliente y de esta quincena. ' : '')
+        + (faltaMirar ? `<strong>${esc(faltaMirar)}</strong>: están listados abajo, en las observaciones. ` : '')
+        + `Comparando <strong>${periodos}</strong>. Se controlan valor hora de las dos quincenas, MOD, MOD CBU, `
         + `Alta, Baja y Neto. <strong>Puesto y MOD Puesto no se controlan</strong>: no vienen en el Tabulado.`,
     });
   }

@@ -495,7 +495,7 @@ function nextStepHint(state) {
  *
  * @returns {{ items: Array, faltan: { archivo: number, columna: number, concepto: number, dato: number } }}
  */
-function step2Checklist(state) {
+export function step2Checklist(state) {
   const items  = [];
   const faltan = { archivo: 0, columna: 0, concepto: 0, dato: 0 };
   const push = (item) => {
@@ -552,15 +552,33 @@ function step2Checklist(state) {
     hasBrutos: state.selectedControls.some(id => BRUTOS_IDS.includes(id)),
     hasGsPers: state.selectedControls.some(id => GS_PERS_IDS.includes(id)),
     hasNr:     state.selectedControls.some(id => NR_IDS.includes(id)),
-  });
+  }, tabHeadersOf(state));
   if (pendientes.length > 0) {
-    items.push({
-      kind:  'columna',
-      tone:  'warn',
-      label: pendientes.length === 1 ? '1 columna sin asignar' : `${pendientes.length} columnas sin asignar`,
-      // El nombre en criollo, que es el que se lee en la grilla de campos.
-      detail: pendientes.map(f => tabFieldParts(f.key, { fallbackLabel: f.label }).name).join(' · '),
-    });
+    // El nombre en criollo, que es el que se lee en la grilla de campos.
+    const nombreDe = f => tabFieldParts(f.key, { fallbackLabel: f.label }).name;
+    // Las que quedaron de otro mes van en su propio renglón y con la columna que falta: "sin
+    // asignar" solo no le explica al analista por qué hay que volver a elegir lo que ya eligió.
+    const viejas     = pendientes.filter(f => state.tabExtraConfig[f.key]);
+    const sinAsignar = pendientes.filter(f => !state.tabExtraConfig[f.key]);
+    if (sinAsignar.length > 0) {
+      items.push({
+        kind:  'columna',
+        tone:  'warn',
+        label: sinAsignar.length === 1 ? '1 columna sin asignar' : `${sinAsignar.length} columnas sin asignar`,
+        detail: sinAsignar.map(nombreDe).join(' · '),
+      });
+    }
+    if (viejas.length > 0) {
+      items.push({
+        kind:  'columna',
+        tone:  'warn',
+        label: viejas.length === 1
+          ? '1 columna guardada ya no está en este Tabulado'
+          : `${viejas.length} columnas guardadas ya no están en este Tabulado`,
+        detail: `${viejas.map(f => `${nombreDe(f)}: «${state.tabExtraConfig[f.key]}»`).join(' · ')}. `
+          + 'Elegí la columna de este mes o marcá que el archivo no la trae.',
+      });
+    }
     faltan.columna += pendientes.length;
   }
 
@@ -615,16 +633,20 @@ function activeExtraGroups({ hasBrutos, hasGsPers, hasNr }) {
  * resuelto — es la vía de escape para el cliente que genuinamente no tiene esa
  * columna (D-036).
  *
+ * Una columna guardada de otro mes que ya no está en `tabHeaders` cuenta como
+ * sin asignar: el control la leería vacía y ese concepto quedaría sin comparar.
+ *
  * `soloGateados`: el gate mira sólo los grupos atados a un control, no los 5
  * campos compartidos. Ver la nota de `extraFieldGroups` en la ficha.
  */
-export function pendingTabRequirements(cfg, { hasBrutos, hasGsPers, hasNr }) {
+export function pendingTabRequirements(cfg, { hasBrutos, hasGsPers, hasNr }, tabHeaders = []) {
   const fields = extraFieldGroupsFor('tab_control', activeExtraGroups({ hasBrutos, hasGsPers, hasNr }), { soloGateados: true })
     .flatMap(g => g.fields);
   return fields.filter(f => {
     const necessity = necessityOfKey('tab_control', f.key);
     const bloquea = necessity === NECESSITY.CLAVE || necessity === NECESSITY.OBLIGATORIA;
-    return bloquea && !cfg[f.key];
+    // Mismo criterio que la auto-detección: vacío o viejo está pendiente, OMITIDO no.
+    return bloquea && shouldAutoFillTabValue(cfg[f.key], tabHeaders);
   });
 }
 
@@ -643,7 +665,7 @@ function pendingControlBlockers(state) {
   return out;
 }
 
-function canGoNext(state) {
+export function canGoNext(state) {
   switch (state.step) {
     case 0:
       return state.selectedControls.length > 0;
@@ -676,7 +698,7 @@ function canGoNext(state) {
       const hasBrutos = state.selectedControls.some(id => BRUTOS_IDS.includes(id));
       const hasGsPers = state.selectedControls.some(id => GS_PERS_IDS.includes(id));
       const hasNrForGate = state.selectedControls.some(id => NR_IDS.includes(id));
-      if (pendingTabRequirements(state.tabExtraConfig, { hasBrutos, hasGsPers, hasNr: hasNrForGate }).length > 0) {
+      if (pendingTabRequirements(state.tabExtraConfig, { hasBrutos, hasGsPers, hasNr: hasNrForGate }, tabHeadersOf(state)).length > 0) {
         return false;
       }
 
@@ -1716,7 +1738,33 @@ function autoDetectTabExtraConfig(tabHeaders, catalogRows) {
  * cualquier config guardada antes de que el archivo termine de cargar.
  */
 export function isStaleTabValue(value, tabHeaders) {
-  return !!value && tabHeaders.length > 0 && !tabHeaders.includes(value);
+  return !!value && tabHeaders.length > 0 && matchingTabHeader(value, tabHeaders) === null;
+}
+
+/**
+ * El encabezado de ESTE Tabulado que corresponde a un valor guardado, o `null`.
+ * Los espacios de los bordes no cuentan: los lectores ahora los recortan, y una
+ * columna guardada antes ("SUELDO ") sigue siendo la misma.
+ */
+function matchingTabHeader(value, tabHeaders) {
+  if (tabHeaders.includes(value)) return value;
+  const buscado = String(value).trim();
+  return tabHeaders.find(h => String(h).trim() === buscado) ?? null;
+}
+
+/**
+ * La config guardada con cada columna escrita como la trae este Tabulado. Hace
+ * falta además de reconocerla: el control lee la fila con ese nombre exacto, y
+ * con un espacio de más no encontraría nada. Lo viejo y lo OMITIDO quedan igual.
+ */
+export function alignTabConfig(cfg, tabHeaders) {
+  return Object.fromEntries(Object.entries(cfg || {}).map(([k, v]) =>
+    [k, v && !esOmitido(v) ? (matchingTabHeader(v, tabHeaders) ?? v) : v]));
+}
+
+/** Los encabezados del Tabulado cargado en esta sesión; vacío si todavía no hay ninguno. */
+function tabHeadersOf(state) {
+  return state.tab?.parsedRows?.length > 0 ? Object.keys(state.tab.parsedRows[0]) : [];
 }
 
 /**
@@ -1738,13 +1786,12 @@ export function shouldAutoFillTabValue(actual, tabHeaders) {
 // que verla montada en un navegador real (el unit no puede). Nada más la usa
 // desde afuera — el wizard la llama desde el paso 2, unas líneas más arriba.
 export function renderTabExtraConfig(container, state, root, { hasBrutos, hasGsPers, hasNr }) {
-  const tabHeaders = state.tab?.parsedRows?.length > 0
-    ? Object.keys(state.tab.parsedRows[0])
-    : [];
+  const tabHeaders = tabHeadersOf(state);
 
   const catalogRows = state.catalog?.rows || CATALOGO_SEED;
 
   if (tabHeaders.length > 0) {
+    state.tabExtraConfig = alignTabConfig(state.tabExtraConfig, tabHeaders);
     const detected = autoDetectTabExtraConfig(tabHeaders, catalogRows);
     let anyNew = false;
     for (const [k, v] of Object.entries(detected)) {
@@ -1921,7 +1968,8 @@ export function renderTabExtraConfig(container, state, root, { hasBrutos, hasGsP
   panel.querySelectorAll('[data-tab-extra-key]').forEach(sel => {
     sel.addEventListener('change', async () => {
       const k = sel.dataset.tabExtraKey;
-      const estaba = !!state.tabExtraConfig[k];
+      // Una columna vieja se ve como "sin asignar": elegir otra también redibuja.
+      const estaba = !!state.tabExtraConfig[k] && !isStaleTabValue(state.tabExtraConfig[k], tabHeaders);
       if (sel.value) state.tabExtraConfig[k] = sel.value;
       else delete state.tabExtraConfig[k];
       await guardarConfig();

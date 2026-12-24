@@ -175,13 +175,27 @@ export async function initFileUploadStep(container, { clientCode, fileType, exis
 }
 
 /**
+ * El perfil guardado con cada columna escrita como la trae ESTE archivo: los lectores recortan los espacios
+ * de los bordes de los títulos, y una columna guardada antes con el espacio ("SUELDO ") es la misma. Lo que
+ * no está en el archivo queda igual: el selector sale vacío y el analista la elige.
+ */
+export function alignSavedMapping(savedMapping, headers) {
+  if (!savedMapping) return null;
+  return Object.fromEntries(Object.entries(savedMapping).map(([k, v]) => {
+    if (typeof v !== 'string' || !v || esOmitido(v) || headers.includes(v)) return [k, v];
+    return [k, headers.find(h => String(h).trim() === v.trim()) ?? v];
+  }));
+}
+
+/**
  * Con qué columnas arranca el formulario de mapeo: el perfil guardado del
  * cliente para este tipo, o si no hay, lo que proponga la auto-detección. Lo
  * comparten la carga de un archivo y la casilla multi-archivo (D-109).
+ * Exportada para `tests/staleTabConfig.test.js`.
  */
-async function resolveInitialMapping(clientCode, fileType, headers, autoDetect) {
+export async function resolveInitialMapping(clientCode, fileType, headers, autoDetect) {
   const savedProfile = await getFileProfile(clientCode, fileType);
-  let savedMapping  = savedProfile?.mapping || null;
+  let savedMapping  = alignSavedMapping(savedProfile?.mapping || null, headers);
   let autoDetected  = false;
 
   // Auto-detección: si no hay perfil guardado y se pasó una función de detección, intentar
@@ -1065,10 +1079,24 @@ function headerLabel(h, headers) {
   return pos > 0 ? `(sin título — columna ${pos})` : '(sin título)';
 }
 
+const MAX_AVISOS = 5;
+
+/** Lo que el lector avisó del archivo, con su texto: el número solo no le dice al analista qué mirar. */
+export function parserWarningsHtml(warnings) {
+  if (!warnings?.length) return '';
+  const resto = warnings.length - MAX_AVISOS;
+  const items = [...warnings.slice(0, MAX_AVISOS).map(w => escHtml(w)), ...(resto > 0 ? [`y ${resto} más`] : [])];
+  return `
+    <div class="alert alert--warning" data-fu-warnings style="margin-top:var(--sp-2);padding:var(--sp-2) var(--sp-3);font-size:var(--text-sm);">
+      <ul style="margin:0;padding-left:var(--sp-4);">${items.map(t => `<li>${t}</li>`).join('')}</ul>
+    </div>`;
+}
+
 function renderAlreadyLoaded(container, existingData, onReplace, onComplete) {
   const { fileName, parseMetadata, fileType, mapping, headers, preview, arrayBuffer, clientCode: dataClientCode } = existingData;
-  const warns = parseMetadata?.warnings?.length
-    ? `<span class="badge badge--warning" style="margin-left:var(--sp-2);">${parseMetadata.warnings.length} aviso(s)</span>` : '';
+  const nAvisos = parseMetadata?.warnings?.length || 0;
+  const warns = nAvisos
+    ? `<span class="badge badge--warning" style="margin-left:var(--sp-2);">${nAvisos} aviso${nAvisos === 1 ? '' : 's'}</span>` : '';
 
   // La declara la ficha del tipo (`meta` en fileTypes.js). Antes era una cadena
   // de 11 `||` acá: el tipo que no estaba en la lista caía al molde equivocado
@@ -1167,6 +1195,7 @@ function renderAlreadyLoaded(container, existingData, onReplace, onComplete) {
       </div>
       <button class="btn btn--ghost btn--sm" id="js-replace-btn">Cambiar</button>
     </div>
+    ${parserWarningsHtml(parseMetadata?.warnings)}
     ${remapHtml}
   `;
   // El archivo ya está confirmado — avisamos al wizard sin esperar click adicional

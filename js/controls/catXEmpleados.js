@@ -20,6 +20,7 @@ import { periodSuffix } from '../utils/dates.js';
 import { makeLegajoKey } from '../utils/legajo.js';
 import { renderVerdict, renderTiles, renderResumenDetalle, renderRubroGrid } from '../ui/resultBlocks.js';
 import { resumenStats } from './resumenStats.js';
+import { coverageFlags } from './semaforo.js';
 
 // ── Los campos que este control cruza ────────────────────────────────────────
 //
@@ -60,6 +61,40 @@ function esMasivo(cuantos, sobre) {
   return sobre > 0 && cuantos >= MASIVO_MIN_LEGAJOS && (cuantos / sobre) >= MASIVO_PROPORCION;
 }
 
+// ── Qué quedó sin comparar ───────────────────────────────────────────────────
+//
+// Las tres columnas del Tabulado son opcionales al cargarlo: si una se llama
+// distinto y nadie la asigna, ese campo no se mira. El color, el titular y las
+// tarjetas salen de acá, así dicen todos lo mismo.
+
+/** Los campos que no se compararon en ningún legajo. Una corrida vieja sin
+ *  `byField` no guardó el dato: no se inventa un aviso. */
+function camposSinComparar(results) {
+  return (results.byField || []).filter(f => !f.comparable);
+}
+
+/** Cuántos legajos están en los dos archivos. La corrida vieja no lo guardaba y se deduce de sus conteos. */
+function legajosEnComun({ matchedCount, summary }) {
+  return matchedCount ?? Math.max(0, summary.catActivos - summary.missingInTabCount);
+}
+
+/** 'Puesto, Centro de costo y Departamento' */
+function listaDeCampos(campos) {
+  const nombres = campos.map(c => c.label);
+  return nombres.length < 2 ? nombres.join('') : `${nombres.slice(0, -1).join(', ')} y ${nombres.at(-1)}`;
+}
+
+/** Por qué no se compararon esos campos y cómo se arregla. */
+function motivoSinComparar(campos) {
+  // En el Rep. Categ. las tres columnas son obligatorias: lo que falta es la del Tabulado.
+  return campos.length === 1
+    ? 'falta asignar esa columna del Tabulado en el Paso 2'
+    : 'falta asignar esas columnas del Tabulado en el Paso 2';
+}
+
+const NADIE_COINCIDE = 'Ningún empleado coincide entre el Rep. Categ. y el Tabulado. '
+  + 'Revisá si es el archivo correcto o la columna de legajo.';
+
 /**
  * Resumen del control para la tarjeta colapsada en la pantalla de resultados.
  * Devuelve { status, headline, insights[] }.
@@ -70,18 +105,34 @@ export function summarizeCatXEmpleados(results) {
     || s.missingInCatCount > 0
     || s.fieldDiscrepancyCount > 0;
   const sign = s.diff > 0 ? '+' : '';
+  const enComun     = legajosEnComun(results);
+  const sinComparar = camposSinComparar(results);
+  const comparados  = (results.byField || []).filter(f => f.comparable);
 
   // Este control no cruza montos en $ — es de conteo/coincidencia de empleados
-  // y campos (puesto/CC/depto). "Unidad" = legajo; unitsTotal toma el universo
-  // del Tabulado (referencia común a todos los controles de esta app).
+  // y campos (puesto/CC/depto). "Unidad" = legajo; unitsTotal son todos los que
+  // participan del cruce: los que están en los dos archivos y los que están en
+  // uno solo. Con sólo los del Tabulado, los que faltan ahí daban "3 de 2".
   const unitsWithDiff = s.missingInTabCount + s.missingInCatCount + s.fieldDiscrepancyCount;
-  const contextNote = unitsWithDiff > 0
-    ? `${s.missingInTabCount} sin Tabulado · ${s.missingInCatCount} sin Rep. Categ. · ${s.fieldDiscrepancyCount} discrepancias de campo`
-    : 'Empleados y campos (puesto/CC/depto) verificados';
+  const faltaMirar = sinComparar.length ? `Sin comparar: ${listaDeCampos(sinComparar)}` : '';
+  const verificado = !sinComparar.length ? 'Empleados y campos (puesto/CC/depto) verificados'
+    : comparados.length ? `Se compararon empleados y ${listaDeCampos(comparados)}`
+    : 'Sólo se verificó que los empleados estén en los dos archivos';
+  const contextNote = [
+    unitsWithDiff > 0
+      ? `${s.missingInTabCount} sin Tabulado · ${s.missingInCatCount} sin Rep. Categ. · ${s.fieldDiscrepancyCount} discrepancias de campo`
+      : verificado,
+    faltaMirar,
+  ].filter(Boolean).join(' · ');
+
+  const deBaja = s.tabBajas > 0 ? ` (${s.tabBajas} de baja en Rep. Categ., no se cuenta${s.tabBajas === 1 ? '' : 'n'})` : '';
 
   return {
     status: hasDiff ? 'warning' : 'success',
-    headline: `EE x CATEG activos: ${s.catActivos} · Tabulado: ${s.tabTotal} · Diferencia neta: ${sign}${s.diff}`,
+    headline: enComun === 0
+      ? NADIE_COINCIDE
+      : `EE x CATEG activos: ${s.catActivos} · Tabulado: ${s.tabTotal}${deBaja} · Diferencia neta: ${sign}${s.diff}`
+        + (sinComparar.length ? `. ${faltaMirar} (${motivoSinComparar(sinComparar)}).` : ''),
     insights: [
       {
         type:  s.missingInTabCount > 0 ? 'warning' : 'success',
@@ -93,15 +144,23 @@ export function summarizeCatXEmpleados(results) {
         label: 'En Tabulado, faltan en Rep. Categ.',
         value: s.missingInCatCount,
       },
-      {
+      // Sin ningún campo comparado no hay un "0 discrepancias" que mostrar.
+      ...(sinComparar.length && !comparados.length ? [] : [{
         type:  s.fieldDiscrepancyCount > 0 ? 'warning' : 'success',
         label: 'Discrepancias de campo',
         value: s.fieldDiscrepancyCount,
-      },
+      }]),
+      ...(sinComparar.length ? [{
+        type:  'warning',
+        label: `sin comparar: ${listaDeCampos(sinComparar)}`,
+        value: sinComparar.length,
+      }] : []),
     ],
     unit:            'legajo',
-    unitsTotal:      s.tabTotal,
+    unitsTotal:      results.universo ?? (enComun + s.missingInTabCount + s.missingInCatCount),
     unitsWithDiff,
+    ...coverageFlags({ compared: enComun, uncompared: sinComparar.length }),
+    warnText:        sinComparar.length ? `${plural(sinComparar.length, 'campo')} sin comparar` : null,
     diffTotalAmount: null,
     worstCase:       null,
     contextNote,
@@ -138,13 +197,15 @@ function bridgeDeCatXEmpleados(results) {
   const { matchedCount, fieldDiscrepancies, missingInTab, missingInCat } = results;
   const sinComparar = missingInTab.length + missingInCat.length;
   if (matchedCount + sinComparar === 0) return null;
+  const sinMirar = camposSinComparar(results);
 
   return {
     kind: 'counts',
     title: 'Cuántos legajos se pudieron comparar',
     steps: [
       { label: 'Comparados',   amount: matchedCount,                            tone: 'ink' },
-      { label: 'Coinciden',    amount: matchedCount - fieldDiscrepancies.length, tone: 'ink' },
+      { label: 'Coinciden',    amount: matchedCount - fieldDiscrepancies.length, tone: 'ink',
+        ...(sinMirar.length ? { note: `sin mirar ${listaDeCampos(sinMirar)}` } : {}) },
       { label: 'Difieren',     amount: fieldDiscrepancies.length,               tone: 'error' },
       { label: 'Sin comparar', amount: sinComparar,                             tone: 'warn' },
     ],
@@ -326,16 +387,22 @@ export function runCatXEmpleados(catAllRows, tabRows, mapping) {
     groupByKey(tabRowsForDist, tm.ccColumn,           dedupeTAB, tabDispFn, normId)
   );
 
+  // El que el Rep. Categ. ya dio de baja puede liquidar igual (la final): está
+  // en el Tabulado, no le falta a nadie, y no entra en la diferencia neta.
+  const tabBajas = [...tabByEmp.keys()].filter(id => !catByEmp.has(id) && catBajaIds.has(id)).length;
+
   return {
     summary: {
-      catActivos:            catActivos.length,
+      // Empleados y no filas, de los dos lados: un legajo repetido cuenta una vez.
+      catActivos:            catByEmp.size,
       catBajas:              catBajaIds.size,
       // tabByEmp.size, no tabRows.length: el Tabulado trae una fila por
       // liquidación, no por empleado (un legajo con doble liquidación en el
       // mes contaba dos veces) — el resto del archivo ya dedupea por empleado
       // (tabByEmp arriba), acá se había quedado con el conteo crudo.
       tabTotal:              tabByEmp.size,
-      diff:                  catActivos.length - tabByEmp.size,
+      tabBajas,
+      diff:                  catByEmp.size - (tabByEmp.size - tabBajas),
       missingInTabCount:     missingInTab.length,
       missingInCatCount:     missingInCat.length,
       fieldDiscrepancyCount: fieldDiscrepancies.length,
@@ -359,6 +426,9 @@ export function renderCatXEmpleadosResults(results, container) {
   const totalDiffs = summary.missingInTabCount + summary.missingInCatCount + summary.fieldDiscrepancyCount;
   const conDetalle = tieneDetalleDeCampos(results);
   const fichas = buildFichasCatXEmpleados(results);
+  const enComun     = legajosEnComun(results);
+  const sinComparar = camposSinComparar(results);
+  const nadaMirado  = sinComparar.length > 0 && sinComparar.length === results.byField.length;
 
   container.innerHTML = '';
 
@@ -369,22 +439,34 @@ export function renderCatXEmpleadosResults(results, container) {
     // pero se guarda por control Y por estado del control (§2).
     conDiferencias: conDetalle ? totalDiffs > 0 : undefined,
     resumen(panel) {
-      const tone = totalDiffs === 0 ? 'ok' : 'warn';
+      const tone = totalDiffs === 0 && sinComparar.length === 0 && enComun > 0 ? 'ok' : 'warn';
+      const faltaMirar = sinComparar.length === 0 ? '' : ` <strong>Sin comparar: ${esc(listaDeCampos(sinComparar))}</strong> — `
+        + `${motivoSinComparar(sinComparar)}. Si esos datos no coinciden, este control no lo vio.`;
       renderVerdict(panel, {
         tone,
-        title: totalDiffs === 0
-          ? 'El Rep. Categ. y el Tabulado coinciden en empleados y campos.'
-          : `${totalDiffs} diferencia${totalDiffs === 1 ? '' : 's'} entre Rep. Categ. y Tabulado.`,
+        title: enComun === 0
+          ? 'No se pudo controlar: ningún empleado coincide entre los dos archivos.'
+          : totalDiffs > 0
+            ? `${totalDiffs} diferencia${totalDiffs === 1 ? '' : 's'} entre Rep. Categ. y Tabulado.`
+            : sinComparar.length === 0
+              ? 'El Rep. Categ. y el Tabulado coinciden en empleados y campos.'
+              : 'Los empleados coinciden, pero no se compararon todos los campos.',
         body: `${summary.catActivos} activos en Rep. Categ. · ${summary.tabTotal} en Tabulado`
-          + (summary.catBajas > 0 ? ` · ${summary.catBajas} bajas excluidas` : '') + '.',
+          + (summary.catBajas > 0 ? ` · ${summary.catBajas} bajas excluidas` : '') + '.'
+          + (enComun === 0 ? ' Revisá si es el archivo correcto o la columna de legajo.' : '')
+          + faltaMirar,
       });
       const diffSign = summary.diff > 0 ? '+' : '';
       renderTiles(panel, [
         { label: 'Activos en Rep. Categ.', value: summary.catActivos },
-        { label: 'En Tabulado', value: summary.tabTotal, sub: summary.diff !== 0 ? `${diffSign}${summary.diff} vs Rep. Categ.` : 'diferencia neta 0' },
+        { label: 'En Tabulado', value: summary.tabTotal,
+          sub: (summary.diff !== 0 ? `${diffSign}${summary.diff} vs Rep. Categ.` : 'diferencia neta 0')
+            + (summary.tabBajas > 0 ? ` · ${summary.tabBajas} de baja, sin contar` : '') },
         { label: 'Sin Tabulado', value: summary.missingInTabCount, tone: summary.missingInTabCount > 0 ? 'error' : 'ok' },
         { label: 'Sin Rep. Categ.', value: summary.missingInCatCount, tone: summary.missingInCatCount > 0 ? 'error' : 'ok' },
-        { label: 'Discrepancias de campo', value: summary.fieldDiscrepancyCount, tone: summary.fieldDiscrepancyCount > 0 ? 'error' : 'ok' },
+        { label: 'Discrepancias de campo', value: nadaMirado ? '—' : summary.fieldDiscrepancyCount,
+          tone: summary.fieldDiscrepancyCount > 0 ? 'error' : sinComparar.length > 0 ? 'warn' : 'ok',
+          sub: sinComparar.length > 0 ? `sin comparar: ${esc(listaDeCampos(sinComparar))}` : undefined },
       ]);
       if (!conDetalle) {
         const aviso = document.createElement('p');
@@ -823,8 +905,11 @@ function renderCatXEmpleadosPlanilla(container, results) {
     const ok = document.createElement('p');
     ok.className = 'text-muted';
     ok.style.cssText = 'padding:var(--sp-4);';
-    ok.textContent = 'El Rep. Categ. y el Tabulado coinciden en empleados y campos: '
-      + 'no hay ningún caso para revisar.';
+    const sinComparar = camposSinComparar(results);
+    ok.textContent = legajosEnComun(results) === 0 ? NADIE_COINCIDE : sinComparar.length === 0
+      ? 'El Rep. Categ. y el Tabulado coinciden en empleados y campos: no hay ningún caso para revisar.'
+      : `Los empleados coinciden, pero quedó sin comparar ${listaDeCampos(sinComparar)}: `
+        + `${motivoSinComparar(sinComparar)}.`;
     container.appendChild(ok);
     renderDistribuciones(container, { byPuesto, byCC });
     return;
@@ -1039,6 +1124,11 @@ function renderPorCampo(panel, results) {
     stickyCols: 1,
   });
 
+  const sinMirar = camposSinComparar(results);
+  if (sinMirar.length > 0) {
+    nota.textContent += ` No se comparó ${listaDeCampos(sinMirar)} en ningún legajo: ${motivoSinComparar(sinMirar)}.`;
+  }
+
   const sinComparar = universo - matchedCount;
   if (sinComparar > 0) {
     const pie = document.createElement('p');
@@ -1205,7 +1295,8 @@ function fmtDate(val) {
   if (val == null || String(val).trim() === '') return '';
   if (typeof val === 'number' && val > 1000) {
     const d = new Date(Math.round((val - 25569) * 86400000));
-    return d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    // En UTC: Excel guarda el día sin hora, y en hora argentina la medianoche UTC todavía es el día anterior.
+    return d.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
   }
   return String(val).trim();
 }

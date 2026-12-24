@@ -38,7 +38,7 @@
 import { groupRowsByLegajo, sumColumn, lastRow } from './consolidate.js';
 import { makeLegajoKey } from '../utils/legajo.js';
 import { isDiff } from './tolerance.js';
-import { diffStats } from './semaforo.js';
+import { diffStats, coverageFlags } from './semaforo.js';
 import { resumenStats } from './resumenStats.js';
 import { renderResumenDetalle, renderVerdict, renderTiles, renderIssues, renderChecks, diffBadgeHtml, fmtSigned }
   from '../ui/resultBlocks.js';
@@ -47,6 +47,7 @@ import { renderFichasPanel } from '../ui/fichaList.js';
 import { renderExportMenu } from '../ui/exportMenu.js';
 import { loadExcelJS, downloadWorkbook, downloadCsv, copyRowsToClipboard } from '../utils/exportData.js';
 import { periodSuffix } from '../utils/dates.js';
+import { enumerar } from '../utils/conceptosExcluidos.js';
 
 /**
  * Config por cliente del control. Devuelve una copia nueva: el editor la muta
@@ -562,6 +563,12 @@ export function runNovedadesLiquidacion(novRows, _tabRows, mapping = {}) {
 
   const legajosParaRevisar = new Set([...legajosConDif, ...legajosSinNadaComparado]);
 
+  // Cuántos legajos del importador están además en la liquidación. Con cero, lo más probable es que uno de los
+  // archivos sea de otra empresa, y eso se dice así en vez de listar toda la nómina como diferencia.
+  const legajosEnComun = [...nov.keys()].filter(k => tabPorLegajo.has(k) || tot.has(k)).length;
+  // De qué empleado es cada valor ilegible: el lector da la fila, y la fila tiene el legajo.
+  const legajoPorFila = new Map((novMeta.empleados || []).map(e => [e.fila, e.legajo]));
+
   return {
     period: mapping.period || '',
     periodoTabulado,
@@ -582,6 +589,7 @@ export function runNovedadesLiquidacion(novRows, _tabRows, mapping = {}) {
     celdasSinCodigoTotal,
     noParseables: (novMeta.noParseables || []).map(n => ({
       fila: n.fila, letraCol: n.letraCol, codigo: n.codigo, texto: n.texto, motivo: n.motivo,
+      legajo: legajoPorFila.get(n.fila) ?? null,
     })),
     filasSinLegajoImportador: novMeta.filasSinLegajo || [],
     legajosEscritosDeVariasFormas,
@@ -597,6 +605,7 @@ export function runNovedadesLiquidacion(novRows, _tabRows, mapping = {}) {
 
     summary: {
       legajos: legajosConCruce.size,
+      legajosEnComun,
       pares: filas.length,
       coincide: cuenta.coincide,
       difiere: cuenta.difiere,
@@ -641,15 +650,41 @@ function periodosCoinciden(periodApp, periodoTabulado, periodoTotalizador) {
 
 // ── Resumen para la tarjeta colapsada y el semáforo ──────────────────────────
 
+/**
+ * Cuánto se controló de verdad. "No se liquidó" es una respuesta —se buscó y no está—, así que cuenta como
+ * controlado; que el legajo entero falte en la liquidación, no. Se calcula sobre lo que ya guarda la corrida, para
+ * que una vieja salga con el mismo color.
+ *
+ * Lo que el analista declaró en el Paso 2 como "otra unidad" no cuenta como pendiente: es una decisión suya, no un
+ * hueco del archivo. Sigue listado, y el legajo del que no se comparó nada más sigue para revisar (D-073).
+ */
+function cobertura(results) {
+  const filas = results.filas || [];
+  const controladas = filas.filter(f => f.banda === 'coincide' || f.banda === 'difiere'
+    || f.motivo === 'no_liquidado' || f.motivo === 'tabulado_sin_columna_no_liquidado').length;
+  const n = (cant, uno, varios) => (cant > 0 ? `${cant} ${cant === 1 ? uno : varios}` : null);
+  const pendiente = enumerar([
+    n((results.noParseables || []).length, 'valor ilegible del importador', 'valores ilegibles del importador'),
+    n((results.filasSinLegajoImportador || []).length, 'fila sin legajo', 'filas sin legajo'),
+    n((results.columnasSinCodigo || []).length, 'columna sin código', 'columnas sin código'),
+    n(filas.filter(f => f.banda === 'no_comparable' && f.motivo !== 'unidad_distinta_declarada').length,
+      'novedad sin una medida en común', 'novedades sin una medida en común'),
+  ]);
+  const flags = coverageFlags({ compared: controladas, uncompared: pendiente ? 1 : 0 });
+  const sinControlar = !flags.sinControlar ? null
+    : results.summary.legajosEnComun === 0
+      ? 'Ningún legajo del importador está en la liquidación: revisá si los archivos son de la misma empresa o la columna de legajo.'
+      : `No se pudo comparar ninguna novedad contra la liquidación${pendiente ? `: ${pendiente}` : ''}.`;
+  return { flags, pendiente, sinControlar };
+}
+
 export function summarizeNovedadesLiquidacion(results) {
   if (results?.error) {
-    // 'error' y no 'warning': es lo único que cortocircuita el semáforo y hace
-    // que las cuatro pantallas pinten el control en rojo con el texto del error.
-    // Con 'warning' + unitsTotal null la tarjeta sale neutra y la corrida se lee
-    // "1/1 controles en verde", mientras el checklist lo pinta rojo — el mismo
-    // control de dos colores según dónde se lo mire.
+    // 'error' y no 'warning', para que el texto del error salga en las cuatro
+    // pantallas; con 'warning' y sin totales la tarjeta queda neutra.
     return {
-      status: 'error', headline: results.error, insights: [],
+      // No se comparó nada: "Sin controlar", no rojo, que es "hay diferencias" (D-118).
+      status: 'error', sinControlar: true, headline: results.error, insights: [],
       unit: null, unitsTotal: null, unitsWithDiff: null,
       diffTotalAmount: null, worstCase: null, contextNote: null,
     };
@@ -662,6 +697,10 @@ export function summarizeNovedadesLiquidacion(results) {
   if (s.noComparable > 0) insights.push({ type: 'info', label: 'novedades no comparables', value: s.noComparable });
   if (s.columnasSinCodigo > 0) insights.push({ type: 'warning', label: 'columnas sin código de concepto', value: s.columnasSinCodigo });
   if (s.conceptosSinColumnaEnTabulado > 0) insights.push({ type: 'info', label: 'conceptos sin columna en el Tabulado', value: s.conceptosSinColumnaEnTabulado });
+  const ilegibles = (results.noParseables || []).length;
+  if (ilegibles > 0) insights.push({ type: 'warning', label: 'valores del importador que no se pudieron leer', value: ilegibles });
+  const sinLegajo = (results.filasSinLegajoImportador || []).length;
+  if (sinLegajo > 0) insights.push({ type: 'warning', label: 'filas del importador con datos y sin legajo', value: sinLegajo });
   if (s.parciales > 0) insights.push({ type: 'info', label: 'comparadas por una sola medida', value: s.parciales });
 
   // La unidad es el legajo (nunca la fila del cruce, que es legajo × concepto e
@@ -671,12 +710,18 @@ export function summarizeNovedadesLiquidacion(results) {
   const unitsTotal = s.legajos;
   const unitsWithDiff = s.legajosParaRevisar;
 
-  const limpio = unitsWithDiff === 0 && s.columnasSinCodigo === 0 && s.periodosCoinciden !== false;
+  const { flags, pendiente, sinControlar } = cobertura(results);
+
+  const limpio = unitsWithDiff === 0 && !pendiente && !sinControlar && s.periodosCoinciden !== false;
 
   return {
     status: limpio ? 'success' : 'warning',
-    headline: `${s.legajos} legajo${s.legajos === 1 ? '' : 's'} · ${s.pares} novedad${s.pares === 1 ? '' : 'es'} cruzada${s.pares === 1 ? '' : 's'} `
-      + `· ${s.difiere} con diferencia`,
+    ...flags,
+    warnText: flags.semaforoFloor ? 'quedó algo sin comparar' : null,
+    headline: sinControlar
+      || `${s.legajos} legajo${s.legajos === 1 ? '' : 's'} · ${s.pares} novedad${s.pares === 1 ? '' : 'es'} cruzada${s.pares === 1 ? '' : 's'} `
+        + `· ${s.difiere} con diferencia${s.sinContraparte > 0 ? ` · ${s.sinContraparte} sin contraparte` : ''}`
+        + (pendiente ? ` · quedó sin comparar: ${pendiente}.` : ''),
     insights,
     unit: 'legajo',
     unitsTotal,
@@ -839,18 +884,21 @@ export function renderNovedadesLiquidacionResults(results, container) {
 function renderResumen(results, panel) {
   const s = results.summary;
 
-  const tone = (s.difiere > 0 || s.sinContraparte > 0 || s.columnasSinCodigo > 0 || s.periodosCoinciden === false)
+  const { pendiente, sinControlar } = cobertura(results);
+  const tone = (sinControlar || pendiente || s.difiere > 0 || s.sinContraparte > 0 || s.periodosCoinciden === false)
     ? 'warn'
     : (s.legajosSinNadaComparado > 0 ? 'warn' : 'ok');
 
   renderVerdict(panel, {
     tone,
-    title: s.difiere === 0 && s.sinContraparte === 0
-      ? `Las ${s.paresComparados} novedades comparadas coinciden con la liquidación`
-      : `${s.difiere} novedad${s.difiere === 1 ? '' : 'es'} con diferencia y ${s.sinContraparte} sin contraparte`,
+    title: sinControlar || ((s.difiere === 0 && s.sinContraparte === 0
+      ? (s.paresComparados === 1 ? 'La única novedad comparada coincide con la liquidación'
+        : `Las ${s.paresComparados} novedades comparadas coinciden con la liquidación`)
+      : `${s.difiere} novedad${s.difiere === 1 ? '' : 'es'} con diferencia y ${s.sinContraparte} sin contraparte`)
+      + (pendiente ? `; quedó sin comparar: ${pendiente}` : '')),
     body: `De las ${s.pares} novedades del importador que entraron al cruce se comparó ${s.paresComparados}. `
       + (s.noComparable > 0
-        ? `${s.noComparable} no se pudieron comparar y salen listadas con el motivo: no bloquean el control, pero tampoco lo aprueban. `
+        ? `${s.noComparable} no se pudieron comparar y salen listadas con el motivo. `
         : '')
       + (s.legajosSinNadaComparado > 0
         ? `De ${s.legajosSinNadaComparado} legajo${s.legajosSinNadaComparado === 1 ? '' : 's'} no se pudo comparar nada, así que quedan para revisar. `
@@ -885,6 +933,29 @@ function renderResumen(results, panel) {
         what: `${c.celdas} celda${c.celdas === 1 ? '' : 's'} con datos que no entraron al cruce`,
         why: 'sin código de concepto no hay contra qué cruzarla. Resolvela en el importador o en el Paso 2 del generador.',
       })),
+    });
+  }
+
+  const ilegibles = results.noParseables || [];
+  const sinLegajo = results.filasSinLegajoImportador || [];
+  if (ilegibles.length || sinLegajo.length) {
+    renderIssues(panel, {
+      heading: 'Novedades del importador que no se pudieron leer',
+      items: [
+        ...ilegibles.map(v => ({
+          sev: 'hi',
+          who: v.legajo ? `Legajo ${v.legajo}` : `Fila ${v.fila}`,
+          what: `concepto ${v.codigo || '—'} (columna ${v.letraCol}, fila ${v.fila}): ${v.motivo}`,
+          why: 'no entró al cruce. Corregí la celda en el importador y volvé a ejecutar.',
+        })),
+        ...(sinLegajo.length ? [{
+          sev: 'hi',
+          who: 'Filas sin legajo',
+          what: `${sinLegajo.length} fila${sinLegajo.length === 1 ? '' : 's'} con datos y sin legajo (fila ${sinLegajo.slice(0, 10).join(', ')}`
+            + `${sinLegajo.length > 10 ? ', …' : ''})`,
+          why: 'si es una nota, borrala del archivo; si es un empleado, le falta el legajo y no se controló.',
+        }] : []),
+      ],
     });
   }
 

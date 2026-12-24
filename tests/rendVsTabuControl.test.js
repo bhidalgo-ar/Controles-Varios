@@ -246,5 +246,107 @@ const fila = (over = {}) => ({
     sinCc.tabulados === 1 && sinCc.avisos.some(a => /columna de centro de costo/.test(a)));
 }
 
+// ── El verde sólo si de verdad se comparó (REN-3 a REN-6) ───────────────────
+{
+  const { semaforoTierOf } = await import('./js/controls/semaforo.js');
+  const { withTolerance } = await import('./js/controls/tolerance.js');
+  const T = (cc, nombre, precio, extra = {}) => ({ ID_CC: cc, N_CC: nombre, '1003-SUELDO': precio, ...extra });
+  const R = (cc, nombre, precio, extra = {}) => fila({ CC: cc, 'Nombre CC': nombre, Precio: precio, ...extra });
+  const correr = (rend, tab, m = MAPPING) => {
+    const res = runRendVsTabu(rend, tab, m);
+    const s = summarizeRendVsTabu(res);
+    return { res, s, tier: semaforoTierOf(s) };
+  };
+
+  // Un centro del reporte que falta en el Tabulado.
+  const falta = correr([R('1', 'Administracion', 1000), R('2', 'Ventas', 500)], [T('1', 'Administracion', 1000)]);
+  assert('un centro que falta en el Tabulado cuenta como diferencia (1 de 2) y no sale en verde',
+    falta.s.unitsWithDiff === 1 && falta.s.unitsTotal === 2 && falta.tier === 'error');
+  assert('y su clave viaja a la vista de varios controles, sin importe',
+    falta.s.resumen.unitKeys.length === 1 && falta.s.resumen.unitKeys[0].amount === null);
+  assert('un centro del reporte en cero que falta en el Tabulado no es diferencia',
+    correr([R('1', 'Administracion', 1000), R('2', 'Ventas', 0)], [T('1', 'Administracion', 1000)]).tier === 'ok');
+  withTolerance(100, () => {
+    assert('ni uno por debajo del monto de diferencia del cliente',
+      correr([R('1', 'Administracion', 1000), R('2', 'Ventas', 80)], [T('1', 'Administracion', 1000)]).tier === 'ok');
+  });
+
+  // Un centro liquidado que falta en el reporte: antes no se mencionaba.
+  const olvidado = correr([R('1', 'Administracion', 1000)],
+    [T('1', 'Administracion', 1000), T('2', 'Ventas', 5000), T('3', 'Deposito', 0)]);
+  const ventas = olvidado.res.rows.find(r => r.ccName === 'Ventas');
+  assert('un centro del Tabulado que falta en el Rendimiento se lista, con el lado del reporte vacío',
+    ventas?.soloEnTab === true && ventas.ccCode === '2' && ventas.tTotal === 5000 && ventas.rTotal === null && ventas.dTotal === null);
+  assert('cuenta como diferencia; el que está en cero ni se lista',
+    olvidado.s.unitsWithDiff === 1 && olvidado.s.unitsTotal === 2 && olvidado.tier === 'error'
+    && olvidado.s.headline.includes('1 sólo en el Tabulado'));
+  assert('el puente suma el archivo entero y lo informa aparte',
+    olvidado.res.bridge.steps[2].amount === 6000 && olvidado.res.bridge.uncompared.amount === 5000
+    && olvidado.res.bridge.uncompared.label.includes('1 centro de costo sólo en el Tabulado'));
+  const ficha = buildFichasRendVsTabu(olvidado.res).find(f => f.name === 'Ventas');
+  assert('la ficha dice de qué lado falta',
+    ficha.estado === 'conDif' && ficha.badge.text === 'Falta en el Rendimiento' && /no está en el Reporte/.test(ficha.body.conclusion.title));
+
+  // Ningún centro en común: es otro archivo, no una nómina entera con diferencia.
+  const otro = correr([R('1', 'Administracion', 1000)], [T('90', 'Zeta', 999)]);
+  assert('si no coincide ningún centro sale «Sin controlar», ni verde ni rojo, y dice qué revisar',
+    otro.tier === 'unchecked' && otro.s.unitsWithDiff === 0 && /Ningún centro de costo/.test(otro.s.headline));
+  assert('y en el Detalle ninguno figura como diferencia',
+    buildFichasRendVsTabu(otro.res).every(f => f.estado === 'sinComparar'));
+
+  // Una columna que el reporte no trae, o trae con otro nombre.
+  const { cargasColumn: _c, ...sinCargas } = MAPPING.rend;
+  const conCargas = { ...MAPPING, conceptGrouping: { ...MAPPING.conceptGrouping, cargas: [{ code: '6050', sign: 1 }] } };
+  const tabCargas = [T('1', 'Administracion', 1000, { '6050-CARGA': 300 })];
+  const sinCol = correr([R('1', 'Administracion', 1000)], tabCargas, { ...conCargas, rend: sinCargas });
+  assert('cargas sin columna indicada: aviso y amarillo',
+    sinCol.tier === 'warn' && sinCol.res.avisos.some(a => /CARGAS SOCIALES/.test(a)) && sinCol.s.unitsWithDiff === 0);
+  assert('y el COSTO TOTAL queda sin comparar, no como diferencia de 300',
+    sinCol.res.rows[0].dTotal === null && sinCol.res.summary.difTotal === 0);
+  const vacia = correr([R('1', 'Administracion', 1000, { Cargas: '#N/A' })], tabCargas, conCargas);
+  assert('con la columna indicada y la celda ilegible, también',
+    vacia.tier === 'warn' && vacia.res.avisos.some(a => /no se puede leer/.test(a)));
+  assert('sin columna de cargas y sin cargas en el Tabulado no hay aviso',
+    correr([R('1', 'Administracion', 1000)], [T('1', 'Administracion', 1000)], { ...conCargas, rend: sinCargas }).tier === 'ok');
+
+  // COSTO TOTAL del reporte contra la suma de sus columnas.
+  const conTotal = { ...MAPPING, rend: { ...MAPPING.rend, costoTotalColumn: 'CT', retirosColumn: 'Retiros', falColumn: 'FAL' } };
+  const tabOk = [T('1', 'Administracion', 1000)];
+  assert('si el COSTO TOTAL es la suma de las columnas (con redondeo) no se dice nada',
+    correr([R('1', 'Administracion', 1000, { CT: 1000.04 })], tabOk, conTotal).res.notas.length === 0);
+  const noSuma = correr([R('1', 'Administracion', 1000, { CT: 1500 })], tabOk, conTotal);
+  assert('si no lo es, se informa el importe sin cambiar el color',
+    noSuma.res.notas.length === 1 && /500,00/.test(noSuma.res.notas[0]) && noSuma.res.avisos.length === 0 && noSuma.tier === 'ok');
+  const sinLeer = correr([R('1', 'Administracion', 1000, { CT: 1500 })], tabOk,
+    { ...conTotal, rend: { ...conTotal.rend, cargasColumn: undefined } });
+  assert('aunque falte indicar una columna, sigue siendo una nota: ni cambia el color ni culpa a esa columna',
+    sinLeer.tier === 'ok' && sinLeer.res.avisos.length === 0
+    && sinLeer.res.notas.length === 1 && !/CARGAS SOCIALES/.test(sinLeer.res.notas[0]));
+
+  // Filas del Tabulado sin centro de costo: antes se perdían sin decir nada.
+  const conLegajo = { ...MAPPING, tab: { ...MAPPING.tab, empleadoColumn: 'LEG' } };
+  const perdidas = correr([R('1', 'Administracion', 1000)],
+    [{ LEG: '1', ...T('1', 'Administracion', 1000) }, { LEG: '2', ...T('', '', 500000) }, { LEG: '3', ...T(null, null, 350000) },
+      { LEG: '4', ...T('', '', 0) }], conLegajo);
+  assert('filas con legajo e importe y sin centro de costo: amarillo, con cuántas son y por cuánto',
+    perdidas.tier === 'warn' && perdidas.s.unitsWithDiff === 0 && perdidas.res.avisos.length === 1
+    && /2 filas de empleados sin centro de costo/.test(perdidas.res.avisos[0]) && /850\.000,00/.test(perdidas.res.avisos[0]));
+  assert('y el titular lo dice', /2 filas del Tabulado sin centro de costo por 850\.000,00/.test(perdidas.s.headline));
+  assert('la fila de total al pie no cuenta, traiga o no el rótulo en la columna del legajo',
+    correr([R('1', 'Administracion', 1000)], [{ LEG: '1', ...T('1', 'Administracion', 1000) },
+      { LEG: null, ...T('', '', 1000) }, { LEG: 'TOTAL GENERAL', ...T('', '', 1000) }], conLegajo).tier === 'ok');
+
+  // El mismo centro, a veces con código y a veces sólo con nombre, en cualquier orden.
+  const filas = [T('', 'Legales', 1000), T('5', 'Legales', 1000), T('5', 'Legales', 1000), T('5', '', 1000)];
+  const ordenes = [filas, [...filas].reverse(), [filas[3], filas[0], filas[1], filas[2]]];
+  assert('el centro con y sin código se suma entero, vengan las filas en el orden que vengan',
+    ordenes.every(o => { const { res } = correr([R('5', 'Legales', 4000)], o); return res.rows.length === 1 && res.rows[0].dPrecio === 0; }));
+
+  // Una corrida guardada antes de este cambio.
+  const vieja = correr([R('1', 'Administracion', 1000)], tabOk).res;
+  delete vieja.notas; delete vieja.sinCentro; delete vieja.summary.soloEnTab;
+  assert('una corrida guardada antes se vuelve a resumir igual', semaforoTierOf(summarizeRendVsTabu(vieja)) === 'ok');
+}
+
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail > 0) process.exit(1);

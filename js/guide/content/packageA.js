@@ -222,7 +222,7 @@ export const GUIDE_PACKAGE_A = {
       a: { name: 'Liquidados que tendría que haber', detail: 'Mes anterior, menos sus bajas, más altas del mes, más o menos pases' },
       b: { name: 'Liquidados este mes', detail: 'Los legajos que tuvieron algún pago en el mes' },
       key: 'Legajo',
-      compares: ['Dejó de liquidarse sin baja', 'Baja sin liquidación final', 'Liquidado sin ser alta', 'Pases entre empresas'],
+      compares: ['Dejó de liquidarse sin baja', 'Baja sin liquidación final', 'Alta sin liquidar este mes', 'Liquidado sin ser alta', 'Pases entre empresas'],
       output: null,
     },
     screens: [null, 'result'],
@@ -239,12 +239,12 @@ export const GUIDE_PACKAGE_A = {
     },
     onDiff: [
       'Abrí la solapa "Resumen": en "Chequeos y notas" está la cuenta completa, con las bajas, las altas y los pases.',
-      'Baja del mes sin liquidación final: confirmá si se paga el mes que viene o si quedó sin liquidar.',
+      'Alta sin liquidar o baja sin liquidación final: confirmá si se paga el mes que viene, si no cobra por nómina o si faltó liquidarla.',
       'Liquidado el mes anterior y no este, sin baja: revisá si está de licencia o si se escapó de la liquidación.',
       'Liquidado este mes sin estar el anterior: puede ser un reingreso, la vuelta de una licencia o una final pagada tarde. Verificá las fechas.',
     ],
     limits: [
-      'Un alta que no se liquidó no sale marcada: sólo cuenta las altas que cobraron. Cotejá los ingresos del mes aparte.',
+      'El alta posterior al último pago del mes se informa y no se marca: se espera que cobre el mes que viene. Si la corrida es por empresa y un alta sin pago no tiene la suya cargada, sale sólo en las notas.',
       'Las bajas que se restan son las del mes anterior. Las de este mes todavía cobran su final, por eso siguen en la cuenta.',
       'Los pases también cuentan como legajos para revisar, aunque digan "Probablemente explicado" y la cuenta cuadre.',
       'Mira cantidades y legajos, no importes. Pasa a rojo con más del 2 % de los liquidados marcados.',

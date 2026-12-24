@@ -46,9 +46,9 @@
 
   // `nombre` decide si el archivo trae la sigla del reporte o no — es lo único
   // que separa el estado "cargado" del estado "no parece un Reporte de Brutos".
-  window.__drop = (nombre) => new Promise(res => {
+  window.__drop = (nombre, filas = BRUTOS) => new Promise(res => {
     const dt = new DataTransfer();
-    dt.items.add(xlsxFile(BRUTOS, nombre));
+    dt.items.add(xlsxFile(filas, nombre));
     const input = document.querySelector('#host-drop input[type=file]');
     input.files = dt.files;
     input.dispatchEvent(new Event('change', { bubbles: true }));
