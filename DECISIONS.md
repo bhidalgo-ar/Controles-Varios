@@ -4944,6 +4944,18 @@ control, para que un cambio en cómo se marca una diferencia no lo apague sin qu
 **Quedan afuera a propósito:** los que cuentan otra cosa que legajos o centros de costo (Acreditaciones, Reporte Oxbow, Parámetros con
 vigencia), Novedades para el importador, el Cruce por Agrupadores (oculto) y los que sólo generan un reporte.
 
+## D-135 — Los resultados van agrupados por lo que piden, y cada legajo se ve una sola vez
+
+**Fecha:** 24/12/2026 · **Decidió:** Willy: los grupos y la tabla de legajos el 09/12, los cuadraditos el 24/12.
+
+**Grupos:** con diferencias, sin controlar, sin diferencias y no comparan, en ese orden. Los dos últimos van plegados. Un control en
+rojo que no marcó a nadie es un control que no pudo correr: va con los «Sin controlar» y no con las diferencias. Un amarillo sin
+diferencias queda a la vista, porque avisa que algo no se miró.
+
+**Legajos por control:** una fila por legajo y un cuadradito por control. Sólo tienen columna los controles que marcaron a
+alguien; los demás se cuentan abajo. El cuadradito gris dice «No lo marcó» y no «Sin diferencia»: los controles informan a quién
+marcaron, no a quién no pudieron comparar. Si un control no informa a quién marcó, se nombra.
+
 ## D-150 — La configuración publicada se ofrece sola en el inicio, y no pisa lo que ajustó el analista
 
 **Fecha:** 2026-12-24. **Decidió:** la sesión, dentro de la primera tanda de mejoras funcionales propuesta a Willy; falta su
