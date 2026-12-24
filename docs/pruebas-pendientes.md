@@ -922,6 +922,14 @@ No necesita archivos de cliente. En una PC con Windows:
 **El comparador (D-151).** No está en la app: lo corre Claude Code en la PC donde están los paquetes, antes de subir un cambio de
 cálculo. Falta la primera corrida con paquetes reales, en Windows. Cómo se corre: `README.md`, «Comparar dos versiones».
 
+**Los controles que corren solos (D-152).** Piloto con Sportline (Florencia) y Piano. Hasta engancharlos en la PC del portero no hay
+nada para mirar. Cuando salga el primer Excel:
+
+1. Está en la carpeta de las corridas, con cliente, mes, tipo y versión en el nombre.
+2. Corré el mismo paquete en la app: los mismos controles en el mismo color y los mismos legajos marcados. Si algo difiere, está mal.
+3. Que Florencia diga si con la hoja «Legajos para revisar» le alcanza para empezar, o si igual tiene que abrir la app.
+4. Falta probar con archivos reales la planilla del cliente, el del banco y el ZIP de ARCA adentro del paquete.
+
 ## 10 sexies · El verde sólo si de verdad se comparó (D-140) — nuevo al 2026-12-24
 
 **Qué cambió.** Quien está en un solo archivo cuenta como diferencia; lo que quedó sin comparar impide el verde; si no se

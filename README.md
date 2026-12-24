@@ -47,6 +47,16 @@ y qué dato cambió; **lleva legajos e importes de clientes**. Lo que ningún pa
 es lo mismo que "sin cambios". Cubre lo que calculan los controles del Paquete Meta4, con su titular y sus avisos; no cubre los
 otros controles ni cómo se arman las columnas en pantalla y en los archivos que se bajan (D-151).
 
+### Correr los controles del Paquete Meta4 sin abrir la app
+
+```bash
+node scripts/controles-automaticos.mjs "<carpeta del paquete>" "<carpeta de las corridas>"
+```
+
+Corre lo mismo que la pantalla y deja un Excel en la carpeta de las corridas. **Lleva legajos e importes**, así que esa
+carpeta la tiene que ver sólo quien puede ver a ese cliente. La planilla del cliente, el archivo del banco y el ZIP de ARCA van adentro del
+paquete, en las subcarpetas `planilla`, `acreditacion` y `siradig` (D-152).
+
 ---
 
 ## Uso básico

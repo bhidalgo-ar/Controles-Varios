@@ -25,11 +25,12 @@
 - Próximo paso: que Willy la mire y que un analista corra un control siguiéndola. Abierto: el equipo no tiene acceso al tablero «Extracciones Meta4», que la Guía nombra en los controles del paquete.
 - Detalle: D-130, `js/guide/content.js` (cómo se escribe una entrada), `docs/pruebas-pendientes.md` §10 ter.
 
-## Mejoras para trabajar más rápido — las dos primeras hechas el 24/12; el piloto espera analista
-- Qué es: la configuración publicada se ofrece sola en el inicio (D-150) y un comparador que dice qué cambia en paquetes reales antes de subir un cambio de cálculo (D-151).
-- Punto: probadas con datos inventados y auditadas dos veces cada una. Falta verlas en una PC del equipo; el comparador, además, con paquetes reales y en Windows.
-- Próximo paso: piloto de controles que corren solos al terminar la extracción. El cliente es Piano (Willy, 24/12). Falta el analista y saber si diciembre se liquida en Meta4 o en Axton: esos controles leen sólo Meta4.
-- Detalle: D-150, D-151, `docs/pruebas-pendientes.md` §10 quinquies.
+## Mejoras para trabajar más rápido — los controles que corren solos están listos para el piloto; falta engancharlos en la PC
+- Qué es: la configuración publicada se ofrece sola en el inicio (D-150), un comparador que dice qué cambia en paquetes reales antes de subir un cambio de cálculo (D-151) y los controles del Paquete Meta4 que corren al terminar la extracción y dejan un Excel en una carpeta común (D-152).
+- Punto: D-152 da lo mismo que la pantalla en el paquete real de Piano de noviembre (21 controles, comparados fila por fila). Sin probar: Windows, OneDrive, un paquete de Sportline y las planillas y el archivo del banco con datos reales.
+- Próximo paso: piloto con Sportline (Florencia) y Piano (Willy, 24/12). Antes: que el portero llame al script en la PC de Willy (con su OK), sumar a Florencia al tablero «Extracciones Meta4», crear la carpeta de las corridas y pedir Piano de diciembre como v2, porque la v1 es una prueba anterior a la liquidación. Willy define en qué carpeta va cada cliente: pidió una para todos, y también que no cualquiera vea toda la cartera.
+- Después: un botón que abre la Ticketera de Soporte con el problema ya escrito (aprobado). El pedido de extracción desde el Cronograma quedó descartado.
+- Detalle: D-150 a D-152, `docs/pruebas-pendientes.md` §10 quinquies.
 
 ## Paquete Meta4 — 21 controles en la pantalla, la mayoría ya comparada con el script en paquetes reales; faltan los bancos, las planillas de Campari y las decisiones de Guille
 - Qué es: la pantalla `#/paquete-meta4/:clientId` lee la carpeta del portero y corre 21 controles (`js/controls/meta4Paquete*.js`): 01 a 07, 16 a 18, 03, 13, 14, 19, 09, 11, 22 y, desde el 2026-12-05, 08, 10, 12 (base y planilla) y 20. Zona "Archivos del período" para la planilla del cliente y el archivo del banco: sin ellos el 10, el 12 de la planilla y el 20 quedan en "necesita un dato". Lo que un cliente liquida distinto de la norma es un parámetro del cliente (D-110, D-112). Faltan el 15 (SICORE) y el 21 (recibos, para el final: Guille 08/12). El 13 y el 14 siguen el criterio del Control IG (ZIP del F.572 de ARCA como tercer archivo; verificados con PIANO de noviembre, spec §13.6).

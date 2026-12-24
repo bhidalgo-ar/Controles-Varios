@@ -5578,3 +5578,31 @@ de referencia en el repo (llevan datos de personas).
 **Quedan afuera a propósito:** los controles que cruzan el Tabulado contra un reporte. Necesitan que alguien elija las
 columnas de cada archivo, y eso hoy sólo se hace en pantalla. Tampoco se compara cómo se arman las columnas en pantalla y en el
 archivo que se baja: un error que esté sólo ahí no se ve.
+
+## D-152 — Los controles del Paquete Meta4 corren solos al terminar la extracción y dejan un Excel
+
+**Fecha:** 2026-12-24. **Decidió:** Willy pidió el piloto (Sportline con Florencia, y Piano) y propuso una sola carpeta para las
+corridas de todos. El resto es de la sesión.
+
+**Contexto:** el portero deja el paquete en la carpeta y el analista tiene que abrir la app, soltarlo y correr. Lo que se marca se
+conoce recién cuando alguien se acuerda de hacerlo.
+
+**Decisión:**
+1. `scripts/controles-automaticos.mjs` corre los mismos controles que la pantalla, con el mismo código y la configuración
+   publicada. No hay una segunda versión del cálculo: comparte la lectura con el comparador (`scripts/abrirPaquete.mjs`).
+2. **Es un borrador.** No guarda una corrida en la app ni la da por revisada: el analista la abre, decide y corre ahí la suya.
+3. **Un cliente que no está escrito igual en la configuración no corre** (D-111). En la pantalla alcanza un nombre parecido porque
+   hay una persona eligiendo; acá correría con los parámetros de otro sin que se note.
+4. **La carpeta donde quedan las corridas se pasa al correrlo**, y el archivo lleva el nombre del cliente y el de la carpeta del
+   paquete (mes, tipo y versión), así se entiende igual si es una para todos o una por cliente. Nunca pisa: numera. Quién ve a
+   cada cliente está sin definir: en una carpeta común, cualquiera del equipo vería los importes de todos.
+5. Lo que no se pudo controlar sale «Sin controlar» y con el motivo, y lo que quedó afuera de la carpeta se nombra.
+6. La última línea de la consola lleva sólo conteos, porque el portero la copia en monday. Cuenta controles por color y no por
+   legajos: hay hallazgos que no son de un legajo.
+
+**Alternativas descartadas:** dejar el Excel adentro de cada paquete (hay que entrar cliente por cliente para ver qué corrió);
+guardar el resultado en la app del analista (vive en el navegador de cada uno y el script no llega; lo resuelve la plataforma).
+
+**Diferencias con la pantalla:** lo que un analista cargó sólo en su navegador no se usa: parámetros sin publicar, y los legajos
+exceptuados de la cuenta sueldo (eso último se avisa en el Excel).
+

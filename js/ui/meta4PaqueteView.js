@@ -26,7 +26,7 @@ import { resolveClientTolerance, stampTolerance } from '../controls/tolerance.js
 import { armarPaquete, evaluarNecesidades, NECESIDADES, diagnosticoNeto, validarNetoParaGuardar, META4_ANCLAS, ARCHIVOS_PERIODO } from '../controls/meta4Paquete.js';
 import { PARAMETROS_CONFIG_ID, PARAM_DEFS, textoValor } from '../controls/meta4Parametros.js';
 import { renderMeta4ParametrosEditor } from './meta4ParametrosEditor.js';
-import { PAQUETE_TABLAS, leerCarga, tablaDeArchivo, clienteCoincide, leerNombreCarpeta, motivoFrenoCliente, vinoVacia } from '../parsers/meta4PaqueteParser.js';
+import { PAQUETE_TABLAS, leerCarga, tablaDeArchivo, clienteCoincide, leerNombreCarpeta, motivoFrenoCliente, vinoVacia, tablasRotas } from '../parsers/meta4PaqueteParser.js';
 import { currentPeriod, previousPeriod, periodToLabel } from '../utils/dates.js';
 import { setHeader } from './appHeader.js';
 import { savePaqueteSession, getPaqueteSession, tomarCorrerDeNuevo } from './paqueteSession.js';
@@ -190,16 +190,6 @@ export async function renderMeta4PaqueteView(root, clientId) {
   /** P1: un paquete de otro cliente no se corre (usaría los parámetros de este cliente sobre datos de otro). */
   function frenoPorCliente() {
     return motivoFrenoCliente(state.carga?.resumen, client);
-  }
-
-  /** Tablas que llegaron cortadas o vacías: van en rojo, porque los controles que las usan no corren. */
-  function tablasRotas() {
-    const c = state.carga;
-    if (!c) return [];
-    const cortadas = Object.entries(c.cortadas || {}).map(([t, motivo]) => `La tabla ${t} llegó cortada: ${motivo}. Los controles que la usan no corren.`);
-    const vacias = Object.keys(c.tablas).filter(t => vinoVacia(t, c.tablas[t]))
-      .map(t => `La tabla ${t} vino vacía y siempre tiene datos: se toma como si no hubiera venido.`);
-    return [...cortadas, ...vacias];
   }
 
   function avisos() {
@@ -459,7 +449,7 @@ export async function renderMeta4PaqueteView(root, clientId) {
   function render() {
     if (seFue()) return;
     const c = state.carga;
-    const rotas = tablasRotas();
+    const rotas = tablasRotas(c);
     const est = estadoControles();
     const frenado = frenoPorCliente();
     const tildados = frenado ? [] : est.filter(estaTildado);
@@ -704,7 +694,7 @@ export async function renderMeta4PaqueteView(root, clientId) {
       });
       // Todo junto: si no se puede guardar, no queda una corrida a medias tapando la anterior.
       const runId = await saveCompleteControlRun({
-        clientCode: client.code, period: state.period, selectedControls: ids, notes, warnings: [...tablasRotas(), ...avisos()], diffTolerance: tol, results,
+        clientCode: client.code, period: state.period, selectedControls: ids, notes, warnings: [...tablasRotas(state.carga), ...avisos()], diffTolerance: tol, results,
         // Qué empresas miró: si el mes se controla de a una, la corrida de una no reemplaza a la de la otra en el inicio.
         empresas: state.empresas.length ? state.empresas : state.paquete.empresasDeLaBase,
       });
