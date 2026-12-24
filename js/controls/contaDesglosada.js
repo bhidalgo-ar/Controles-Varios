@@ -1262,7 +1262,7 @@ function conclusionDeCuenta(f, c, results, cierraTodo) {
     return {
       tone: 'error',
       title: `El desglose de esta cuenta no suma al saldo: sobran ${fmtNum(c.residuo)}`,
-      text: 'Los conceptos de la tabla de abajo se acumulan con el mismo importe que el saldo, así que esto no '
+      text: 'Los conceptos de la tabla de arriba se acumulan con el mismo importe que el saldo, así que esto no '
         + 'debería pasar nunca. No mandes el asiento: avisá que el desglose por concepto de esta cuenta quedó '
         + 'desalineado.',
     };
@@ -1295,7 +1295,7 @@ function conclusionDeCuenta(f, c, results, cierraTodo) {
     return {
       tone: 'warn',
       title: 'Esta cuenta cuadra, pero todavía no tiene número',
-      text: `${concordancia(c.cantidad).sujeto} de abajo ${concordancia(c.cantidad).suman} exacto el saldo de `
+      text: `${concordancia(c.cantidad).sujeto} de arriba ${concordancia(c.cantidad).suman} exacto el saldo de `
         + 'la cuenta. Lo que falta es el Reporte de Cuentas de Redefinición del cliente: sin él no se puede '
         + 'armar el asiento, y sin asiento no hay nada que mandarle a Contaduría. Subilo en el Paso 2.',
     };
@@ -1312,7 +1312,7 @@ function conclusionDeCuenta(f, c, results, cierraTodo) {
   return {
     tone: 'ok',
     title: `Cuadra al centavo: ${fmtNum(c.monto)} al ${c.lado || 'saldo cero'}`,
-    text: `${concordancia(c.cantidad).sujeto} de la tabla de abajo ${concordancia(c.cantidad).suman} `
+    text: `${concordancia(c.cantidad).sujeto} de la tabla de arriba ${concordancia(c.cantidad).suman} `
       + 'exactamente el saldo de esta cuenta, y el asiento cierra. No hay nada para revisar acá.',
   };
 }

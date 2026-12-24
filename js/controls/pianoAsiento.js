@@ -561,7 +561,7 @@ function conclusionDeLinea(f, c, results) {
         + '"Tablas de Piano" del Paso 2 y volvé a ejecutar. El código no se completa por parecido.' };
   }
   return { tone: 'ok', title: `Cuadra al centavo: ${fmtNum(c.monto)} al ${c.lado || 'saldo cero'}`,
-    text: `${concordancia(c.cantidad).sujeto} de abajo ${concordancia(c.cantidad).suman} exactamente el saldo de esta línea, y el asiento cierra.` };
+    text: `${concordancia(c.cantidad).sujeto} de arriba ${concordancia(c.cantidad).suman} exactamente el saldo de esta línea, y el asiento cierra.` };
 }
 
 function renderFichasTab(panel, results) {

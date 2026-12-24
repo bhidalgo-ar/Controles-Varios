@@ -324,12 +324,14 @@ export function renderResumenDetalle(container, {
 // si el <tbody> se reconstruía (búsqueda, orden, resize) el valor quedaba
 // viejo y se abría una franja entre las dos columnas fijas. Con un ancho fijo
 // vía CSS var (`--rb-stick1-width`) el 2º sticky siempre calza, sin medir.
+// Lo que se declara sale del legajo más largo de la tabla: con 74px fijos, uno
+// de siete cifras salía cortado ("10002…") y no se distinguía del siguiente.
 //
 // @param {HTMLTableElement} tableEl
 // @param {{ stickyCols?: 0|1|2, col1Width?: number }} [opts]
 //   stickyCols: 0 = sólo sticky de header/footer, sin columnas fijas
 //     (usar cuando la 1ª/2ª columna real de la tabla no es la que conviene anclar, ej. fechas primero)
-//   col1Width: ancho en px de la 1ª columna cuando stickyCols=2 (default 74 — legajo)
+//   col1Width: ancho MÍNIMO en px de la 1ª columna cuando stickyCols=2 (default 74 — legajo)
 // @returns {HTMLElement} el wrapper con el scroll acotado
 export function enhanceGrid(tableEl, { stickyCols = 1, col1Width = 74 } = {}) {
   let wrap = tableEl.parentElement;
@@ -347,13 +349,23 @@ export function enhanceGrid(tableEl, { stickyCols = 1, col1Width = 74 } = {}) {
   tableEl.dataset.stickyCols = String(stickyCols);
 
   if (stickyCols >= 2) {
-    tableEl.style.setProperty('--rb-stick1-width', `${col1Width}px`);
+    tableEl.style.setProperty('--rb-stick1-width', `${Math.max(col1Width, anchoDeLaClave(tableEl))}px`);
   }
 
   enhanceGroupedHead(tableEl, stickyCols);
   reserveTotalsWidth(tableEl);
   enhanceWidthEscape(wrap);
   return wrap;
+}
+
+/** Lo que ocupa la clave más larga de la 1ª columna, por cantidad de letras y con tope: es una clave, no un texto. */
+function anchoDeLaClave(tableEl) {
+  let largo = 0;
+  for (const tr of tableEl.tBodies[0]?.rows ?? []) {
+    const celda = tr.cells[0];
+    if (celda && celda.colSpan === 1) largo = Math.max(largo, celda.textContent.trim().length);
+  }
+  return Math.min(140, Math.ceil(largo * 8.2) + 24);
 }
 
 // ── El ancho que necesita la fila de TOTAL ───────────────────────────────────

@@ -919,6 +919,11 @@ texto y abre el formulario de la Ticketera (pide entrar a monday). Falta cargar 
       no hace falta confirmarlas.
 - [ ] En el Rendimiento, fijate si te pregunta el código de centro. Si la primera columna es el código y pregunta igual, anotá su título.
 - [ ] Escribí otro monto de diferencia en un cliente con corridas: ¿lo que dice que habría marcado coincide con volver a ejecutarla?
+- [ ] Desde el celular, abrí la Planilla de un control y corré la tabla hacia el costado: el legajo queda fijo y los importes se leen. Abrí una
+      ficha: el nombre va en un renglón y el importe en el de abajo.
+
+> El 2026-12-24 se probó con archivos reales de nueve clientes: se soltaron todos juntos, se corrieron los controles y se miró el Detalle en la
+> compu y en el celular. Lo que falló está corregido (D-171). Sigue valiendo que lo use un analista con sus propios archivos.
 
 ## 10 quinquies · Configuración que llega sola y comparador de versiones — nuevo al 2026-12-24
 

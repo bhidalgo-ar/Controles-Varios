@@ -1928,7 +1928,7 @@ a.anio__celda:focus-visible { outline: 2px solid var(--celeste); outline-offset:
 /* ── Responsive básico ───────────────────────────────────────── */
 @media (max-width: 768px) {
   .app-header {
-    padding: 0 var(--sp-4);
+    padding-inline: var(--sp-4);
   }
   .page-content {
     padding: var(--sp-5) var(--sp-4);

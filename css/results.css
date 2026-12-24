@@ -48,9 +48,14 @@
   font-weight: var(--fw-semibold);
   color: var(--t2);
   white-space: nowrap;
+  /* Entero o nada: si no entra, baja a un segundo renglón que no se ve. Cortado con puntos quedaba un «1…». */
+  display: flex;
+  flex-wrap: wrap;
+  height: 18px;
+  line-height: 18px;
   overflow: hidden;
-  text-overflow: ellipsis;
 }
+.results-header-ctx__verdict::before { content: ''; width: 1px; height: 18px; }
 .results-header-ctx__verdict--ok    { color: var(--header-ok-fg); }
 .results-header-ctx__verdict--warn  { color: var(--header-warn-fg); }
 .results-header-ctx__verdict--error { color: var(--header-error-fg); }
@@ -989,6 +994,17 @@ table.rb-grid.rb-grid--stick2 thead tr > th.rb-grid__stick-2 {
 table.rb-grid thead tr:first-child > [colspan]:not([colspan="1"]):first-child {
   box-shadow: 1px 0 0 var(--line);
 }
+/* En el celular queda fijo sólo el legajo: con el nombre también fijo no quedaba lugar para ningún importe. */
+@media (max-width: 600px) {
+  table.rb-grid.rb-grid--stick2 thead tr:first-child > :nth-child(2),
+  table.rb-grid.rb-grid--stick2 thead tr > th.rb-grid__stick-2,
+  table.rb-grid.rb-grid--stick2 tbody > tr > :nth-child(2),
+  table.rb-grid.rb-grid--stick2 tfoot > tr > :first-child:not([colspan]) + *,
+  table.rb-grid.rb-grid--stick2 thead tr:first-child > [colspan]:not([colspan="1"]):first-child,
+  table.rb-grid.rb-grid--stick2 tfoot > tr > [colspan]:not([colspan="1"]):first-child { left: auto; box-shadow: none; }
+  table.rb-grid.rb-grid--stick2 thead tr > th.rb-grid__stick-2 { z-index: 3; }
+  table.rb-grid.rb-grid--stick2 tbody > tr > :nth-child(2) { position: static; }
+}
 
 /* El encabezado y el TOTAL quedan fijos con las filas pasando por debajo: el
    tinte va sobre fondo opaco, si no se leían los importes a través. */
@@ -1357,6 +1373,22 @@ table.rb-grid.rb-grid--stick2 thead tr.rb-rubro__bands > th:first-child {
 @media (max-width: 720px) {
   .ficha-tables { grid-template-columns: 1fr; }
   .ficha__right { align-items: flex-start; }
+}
+/* En el celular el importe baja a su propio renglón: al lado, dejaba el nombre en una palabra por línea. */
+@media (max-width: 600px) {
+  .ficha__head { flex-wrap: wrap; row-gap: var(--sp-2); }
+  .ficha__right {
+    order: 1;
+    flex: 1 0 100%;
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: space-between;
+    gap: var(--sp-3);
+    text-align: left;
+  }
+  .results-toolbar--sticky .results-toolbar__left,
+  .results-toolbar--sticky .results-toolbar__right { flex: 1 1 100%; min-width: 0; }
+  .results-toolbar__kpis { flex-wrap: wrap; }
 }
 /* ══════════════════════════════════════════════════════════════════════════
    Control de Netos — vistas Fichas y Totales por rubro
