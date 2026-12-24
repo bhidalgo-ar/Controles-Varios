@@ -29,12 +29,6 @@ jobs:
           node-version: 20
       - run: npm ci
       - run: npx playwright install --with-deps chromium
-      - name: Huella de SheetJS
-        run: |
-          curl -fsSI https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js | grep -iE "^(HTTP|access-control)"
-          curl -fsS https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js | openssl dgst -sha384 -binary | openssl base64 -A
-          echo
-          curl -fsS https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js | openssl dgst -sha384 -binary | openssl base64 -A
       - run: npm run test:e2e
       - uses: actions/upload-artifact@v4
         if: failure()

@@ -34,11 +34,9 @@ for (const url of urls) {
 }
 
 // ── La huella ────────────────────────────────────────────────────────────────
-// SheetJS no está en npm con la versión de la app: su huella no se puede comparar acá.
-const SIN_COPIA_EN_NPM = 'https://cdn.sheetjs.com/';
+// SheetJS no está en npm con la versión de la app: que la huella sea la correcta lo prueban los e2e de CI, que la bajan de verdad.
 for (const { url, tag } of fromIndex) {
   const integrity = tag.match(/\bintegrity="([^"]+)"/)?.[1];
-  if (url.startsWith(SIN_COPIA_EN_NPM) && !integrity) continue;
   assert(`con huella y pedido como otro sitio: ${url}`, /^sha384-[\w+/]{64}$/.test(integrity || '') && /crossorigin="anonymous"/.test(tag));
 }
 const { EXCELJS_SRI, EXCELJS_URL } = await import('./js/utils/exportData.js');

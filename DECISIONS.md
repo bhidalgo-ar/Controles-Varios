@@ -5250,7 +5250,7 @@ persona se queda en el navegador de quien lo cargó.
 4. **Restaurar un respaldo primero lo revisa.** Tiene que ser de la versión 6 de la base o posterior, no más nuevo que la app
    abierta, y traer todas las tablas. Antes de reemplazar dice cuántos clientes y corridas trae y de qué fecha, y baja un respaldo
    de lo que hay. La contraseña de admin no viaja: queda la de cada navegador.
-5. **Las librerías entran con versión exacta y huella** (Dexie, ExcelJS, jsPDF y pdf.js). Si una no llega o no es la esperada, el
+5. **Las librerías entran con versión exacta y huella** (SheetJS, Dexie, ExcelJS, jsPDF y pdf.js). Si una no llega o no es la esperada, el
    navegador no la usa y la pantalla lo dice.
 6. **`index.html` lleva una política de seguridad.** Se ejecutan los archivos de la app y las librerías de la lista, y la página sólo
    se conecta con el sitio donde está publicada (`connect-src 'self'`). Los eventos se conectan desde el JS: el navegador no
