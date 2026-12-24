@@ -1018,13 +1018,13 @@ function renderStepControls(container, state, root) {
         </div>
       </div>
     ` : `
-      <div class="alert alert--info" style="margin:0;">
+      <div class="alert alert--info" style="margin:0;"><div>
         Todavía no hay controles asignados a <strong>${esc(state.client.name)}</strong>.
         <br>
         Los controles se asignan por cliente o por sistema de origen. Si este cliente
         debería poder ejecutar alguno, se habilita desde el modo admin
         (<a href="#/admin">#/admin</a> → Configuración de controles → "Forzado activo").
-      </div>
+      </div></div>
     `}
   `;
 

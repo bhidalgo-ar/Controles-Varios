@@ -1120,8 +1120,6 @@ con esta tabla. Si vas a tocar un archivo, hacelo en una copia.
 - El signo con que el Tabulado de COTY trae los descuentos.
 - El separador y el decimal que exige el portal de Oxbow.
 
-**Sin resolver:** con unos 7.000 legajos o más, la Planilla tarda unos segundos en dibujarse.
-
 **Detalle:** D-145.
 
 ## 11 · Lo que NO deja nada para probar (para que no lo busques)
