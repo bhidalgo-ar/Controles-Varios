@@ -5487,7 +5487,7 @@ si no se actualiza, al compararlo con la app van a aparecer diferencias en estos
 | 22 Desglosada | ¿un contabilizado sin paga es una paga anulada después? | PQA-4 |
 | 16 Vencimientos | ¿qué bases no usan la tabla de contratos? | PQA-12 |
 | 05 Vacaciones | ¿una anulación de días se guarda con el signo contrario? | PQA-13 |
-| 12 Ausentismo | ¿la licencia que cruza de mes es una sola novedad con el total de días? **Visto: ninguna novedad cruza; falta aclararlo con Willy** | PQB-3 |
+| 12 Ausentismo | ¿la licencia que cruza de mes es una sola novedad con el total de días? **Visto: no, se carga una por mes** | PQB-3 |
 | 03 Aportes sobre SAC | ¿la segunda paga con SAC repite los 180 días? **Visto: sí, en la liquidación final** | PQB-7 |
 | 14 Cargas de familia | ¿con qué código guarda Meta4 al hijo de 18 a 24? | OTR-5 |
 
@@ -5667,11 +5667,12 @@ en dos pagas traen el mismo valor en las dos (AYSA, FORD, PGI y PIANO). El valor
 una sola vez. Antes y después con AYSA, PGI y PIANO, 14 meses cada uno: de 42 corridas cambian 2, dos marcas falsas de PGI que ahora
 coinciden con Meta4. Valores distintos en dos pagas no aparecieron nunca: se suman, y si pasan de 180 se avisa.
 
-**4. 12 Ausentismo** (PQB-3, «En una, no se vuelve a informar al segundo mes»). Si entre los meses que toca la licencia se liquidó más que lo
-cargado, se marca. **Falta aclararlo con Willy: su respuesta no se ve en la tabla de novedades.** En 14 paquetes reales de noviembre de 2026
-y uno de junio (11.675 novedades, 583 de ausencia) ninguna cruza de mes: todas tienen la misma fecha de inicio y de fin, y cuando la licencia
-sigue, al mes siguiente se carga otra con los días de ese mes. No hubo ningún pagado de más. La licencia entera, con sus fechas, está en la tabla de
-ausentismos. Hoy la regla no se dispara con ningún cliente mirado.
+**4. 12 Ausentismo** (PQB-3). Willy contestó primero «En una, no se vuelve a informar al segundo mes», y al mostrarle los datos aclaró:
+«Hablaba de licencias prolongadas, capaz estoy equivocado». En 14 paquetes reales de noviembre de 2026 y uno de junio (11.675 novedades, 583 de
+ausencia) la licencia prolongada está de dos formas: entera y con sus fechas en la tabla de ausentismos, y una novedad por mes, con los días de
+ese mes, en la tabla de novedades. Este control compara las novedades, y ninguna cruza de mes. **Queda como estaba (D-144):** si una novedad
+cruzara de mes y en total se liquidara más de lo cargado, sale como aviso en amarillo y no como diferencia, porque la cantidad puede ser la de cada
+mes. Durante unas horas del 24/12 estuvo marcándose en rojo.
 
 **5. Legajos repetidos entre sociedades** (PQA-3, «Revisalo vos, deberían ser los de pluriempleo»). En 14 clientes ningún legajo está en dos
 sociedades y ninguno es de dos personas distintas, comparando por CUIL. Los que están en dos empresas son pases. El pluriempleo es al revés,

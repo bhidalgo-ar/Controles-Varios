@@ -893,8 +893,8 @@ indemnizaciones y subsidios. Marca cuatro cosas:
   licencia del mismo tipo (una palabra de 5 letras o más del tipo está en el nombre del concepto);
 - cantidad cargada distinta de la liquidada (tolerancia un centavo);
   **[cambió el 24/12/2026: si la ausencia cruza de mes se compara en todos los meses que toca. Si cierra es «probablemente
-  explicado». Si en total se liquidó más que lo cargado, se marca aunque el mes cierre; ver D-144 y D-167. En los paquetes reales mirados
-  ninguna novedad cruza de mes: falta aclararlo con Willy]**
+  explicado». Si el mes cierra y en total se liquidó más que lo cargado, es un aviso; ver D-144 y D-167. En los paquetes reales mirados
+  ninguna novedad cruza de mes: la licencia prolongada se carga en una por mes]**
 - ausencia liquidada sin el importe con que se liquida siempre.
 *Con qué se liquida cada novedad* se deduce de la historia del acumulado: conceptos que aparecen en el 90 % o
 más de las pagas con la novedad y en el 5 % o menos de las demás, con al menos 5 pagas con la novedad. De ésos se

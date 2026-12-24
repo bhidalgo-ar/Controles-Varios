@@ -247,7 +247,7 @@ export const GUIDE_PACKAGE_B = {
       'No mira las vacaciones. El control de vacaciones cruza los días pagos con los descontados, no lo cargado con lo liquidado: eso lo mira Novedades cargadas contra liquidadas, sin comparar la cantidad.',
       'El importe que acompaña a cada ausencia lo deduce de los meses anteriores. Con menos de 5 pagas con esa ausencia no lo exige, y la columna dice "historia insuficiente".',
       'Lo que sale probablemente explicado igual cuenta como legajo para revisar.',
-      'Una licencia cargada con fechas de dos meses se compara en los dos, tomando la cantidad como la de toda la licencia. Si en total se liquidó más, se marca aunque el mes cierre.',
+      'Una licencia que cruza de mes se compara en todos los meses que toca, dando por hecho que la cantidad cargada es la de toda la licencia. Si el mes cierra pero en total se liquidó más, avisa en amarillo.',
     ],
   },
 
