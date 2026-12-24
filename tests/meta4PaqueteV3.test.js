@@ -440,6 +440,19 @@ const faseAlta = (l, alta = '2020-01-01', baja = '') => ({ ID_EMPLEADO: l, FEC_A
     de(cuil, '4').some(x => x.sugerencia === 'explicado' && x.especifico && x.obs.includes('CUIL')) && de(r, '4').some(x => x.sugerencia === 'real'), de(cuil, '4'));
   const cs = con({ cuenta_sueldo_por_numero: true });
   assert('cuenta_sueldo_por_numero: sin CBU con banco y número de cuenta sale explicado', de(cs, '5').some(x => x.sugerencia === 'explicado' && x.especifico), de(cs, '5'));
+  // D-177: lo que el banco acredita sin CBU es un aviso, no un legajo para revisar por cada uno.
+  const avisos = (res) => res.filas.filter(x => x.aviso);
+  assert('sin CBU que se acredita por CUIL: no se marca al legajo, queda en la lista y sale un solo aviso',
+    !alerta(cuil, '4') && !cuil.legajosAlerta.includes('4') && alerta(r, '4') && avisos(cuil).length === 1 && !avisos(cuil)[0].alerta && avisos(cuil)[0].legajo === ''
+    && avisos(cuil)[0].obs.includes(`${cuil.filas.filter(x => x.sugerencia === 'explicado').length} legajos`) && !avisos(r).length, avisos(cuil));
+  assert('sin CBU que se acredita por número de cuenta: se sigue contando, porque puede ser un exceptuado que no se cargó acá', alerta(cs, '5') && !avisos(cs).length, de(cs, '5'));
+  const lasDos = con({ acredita_por_cuil: true, cuenta_sueldo_por_numero: true, cuenta_sueldo_excepciones: ['5'] });
+  assert('con los dos parámetros prendidos, el exceptuado se sigue marcando', alerta(lasDos, '5') && de(lasDos, '5')[0].sugerencia === 'real' && !alerta(lasDos, '4'), de(lasDos, '5'));
+  const sumCuil = summarizeM4pBancarios(cuil);
+  assert('el aviso no cuenta legajos y el control no sale verde', sumCuil.unitsWithDiff === cuil.legajosAlerta.length && sumCuil.semaforoFloor === 'warn'
+    && sumCuil.headline.includes('fuera de la cuenta de legajos'), sumCuil);
+  const cambiado = correr(runM4pBancarios, { ...tablas, datos_pago: [dp('4', '7', '', '', '2026-11-10 09:00:00')], acumulado_largo: [acum[3]] }, { parametros: { cliente: { acredita_por_cuil: true } } });
+  assert('sin CBU por CUIL y con el dato cambiado en el mes: el cambio se sigue marcando', cambiado.legajosAlerta.join() === '4' && de(cambiado, '4').some(x => x.cambio && x.alerta), cambiado.filas);
   const exc = con({ cuenta_sueldo_por_numero: true, cuenta_sueldo_excepciones: ['5'] }, { cuenta_sueldo_excepciones: 'cuenta de otro banco' });
   assert('cuenta_sueldo_excepciones: el legajo exceptuado sigue saliendo como probablemente real, con el motivo',
     de(exc, '5').some(x => x.sugerencia === 'real' && x.obs.includes('excepciones') && x.obs.includes('cuenta de otro banco'))

@@ -76,7 +76,7 @@ export const PARAM_DEFS = {
   acredita_por_cuil: {
     default: false, tipo: 'bool', controles: ['m4p_bancarios'],
     label: 'El banco acredita por CUIL',
-    ayuda: 'Una transferencia sin CBU no es un error de pago: sale como "falta cargar el CBU para migrar".',
+    ayuda: 'Una transferencia sin CBU no es un error de pago: sale un solo aviso, "falta cargar el CBU para migrar", y esos legajos no se cuentan para revisar.',
   },
   cuenta_sueldo_por_numero: {
     default: false, tipo: 'bool', controles: ['m4p_bancarios'],

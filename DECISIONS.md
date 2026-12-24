@@ -5897,3 +5897,26 @@ desde el 41 no quedaban en el Excel. Por eso la lectura de la fórmula se rehíz
 fórmulas al azar: cuando dice «calculada», cambiar el valor cargado nunca cambia lo que se paga.
 
 **Lo que se resigna:** si a todos los legajos les falta pagar un valor viejo y la fórmula lo calcula con otros conceptos, sale en un aviso y no en rojo.
+
+---
+
+## D-177 — Datos bancarios: sin CBU en un cliente que acredita por CUIL es un aviso, no un legajo para revisar
+
+**Fecha:** 24/12/2026 · **Decidió:** [PENDIENTE]
+
+En Carrier el control quedaba en rojo todos los meses por 47 legajos que él mismo explicaba: el banco acredita por CUIL (parámetro
+`acredita_por_cuil`), así que les falta el CBU pero cobran. Tapaban a los que sí hay que mirar.
+
+**Regla:** esos legajos no se cuentan para revisar. Sale un aviso con la cantidad y el control queda en amarillo como mínimo, porque el CBU hay que
+cargarlo antes de migrar. Cada legajo sigue en la lista con su observación y la pista «Probablemente explicado». Si además cambió el dato de pago en
+el mes, tiene el CBU mal o la forma de pago incorrecta, se marca como siempre.
+
+Es una excepción a «todo hallazgo sale a revisar» (D3 de la spec del importador): acá lo explica un parámetro que alguien cargó para el cliente, no
+una deducción del control.
+
+**La cuenta sueldo por número (Lowsedo, TIM) queda como estaba.** Se probó juntarla también y la revisión lo refutó: ese parámetro tiene legajos
+exceptuados, que se cargan en el navegador de cada analista y no viajan. En la corrida automática un exceptuado habría dejado de marcarse.
+
+**Verificado** con lo que marcó la corrida de Carrier de 11/2026: baja de 50 a 3 legajos.
+
+**Lo que se resigna:** si el parámetro está mal prendido, los que no pueden cobrar salen en el aviso y no en rojo.
