@@ -89,6 +89,11 @@ assert('sin encabezados cargados todavía, ningún valor es obsoleto',
 
   const omitida = { tabSalBaseColumn: '1003-SUELDO', tabACuFutAumenColumn: OMITIDO };
   assert('OMITIDO sigue contando como resuelto', claves(omitida, HEADERS) === '' && canGoNext(estado(omitida)) === true);
+  const conCasillero = (estadoDelCasillero) => ({ ...estado(omitida), huecos: [{ nombre: 'Brutos', el: { dataset: { estado: estadoDelCasillero } } }] });
+  assert('un archivo que se está leyendo no deja avanzar', canGoNext(conCasillero('leyendo')) === false);
+  assert('uno con una pregunta abierta tampoco', canGoNext(conCasillero('preguntando')) === false);
+  assert('uno ya cargado sí', canGoNext(conCasillero('cargado')) === true);
+  assert('un archivo sin repartir no deja avanzar', canGoNext({ ...estado(omitida), sinRepartir: [{ file: { name: 'diciembre.xlsx' } }] }) === false);
   assert('sin Tabulado cargado no se da por vieja ninguna columna', claves(vieja, []) === '');
 
   // Los lectores recortan los espacios de los títulos: lo guardado con el espacio sigue valiendo.

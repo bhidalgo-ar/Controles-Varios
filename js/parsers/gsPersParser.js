@@ -3,7 +3,7 @@
 // Columnas clave: LEGAJO, GTOS_PERSONALES, DTO_COCHERA
 // El resto de columnas se preservan en parsedRows para futuros usos.
 export { detectHeaders } from './nominaMaestra.js';
-import { buildParserMapping } from './conceptMatcher.js';
+import { buildParserMapping, dudosasPorLegajo } from './conceptMatcher.js';
 import { CATALOGO_SEED } from '../data/catalogoSeed.js';
 import { leerLibro } from '../utils/leerExcel.js';
 import { filasPorTitulo, filasConLegajo } from './filasPorTitulo.js';
@@ -11,6 +11,11 @@ import { sheetWarnings } from './leerHoja.js';
 import { preserveFormattedTextColumn } from './tabuladoControl.js';
 
 const LEGAJO_ALIASES = ['LEGAJO', 'ID_EMPLEADO', 'LEGAJO_SAP'];
+
+const CODIGO_TO_KEY = {
+  'GTOS_PERSONALES': 'gtosPersonalesColumn',
+  'DTO_COCHERA':     'dtoCocheraColumn',
+};
 
 /**
  * Auto-detección de columnas del Reporte de GS Pers.
@@ -24,13 +29,14 @@ export function autoDetectGsPersMapping(headers, catalogRows) {
   const legajoHeader = headers.find(h => LEGAJO_ALIASES.some(a => lc(a) === lc(h)));
   if (!legajoHeader) return null;
 
-  const conceptMapping = buildParserMapping(headers, catalog, {
-    'GTOS_PERSONALES': 'gtosPersonalesColumn',
-    'DTO_COCHERA':     'dtoCocheraColumn',
-  });
+  const conceptMapping = buildParserMapping(headers, catalog, CODIGO_TO_KEY);
 
   return { legajoColumn: legajoHeader, ...conceptMapping };
 }
+
+/** De lo que propone la auto-detección, lo que hay que mostrar antes de usarlo (D-165). */
+export const dudosasGsPers = (headers, mapping, catalogRows) =>
+  dudosasPorLegajo(headers, mapping, catalogRows || CATALOGO_SEED, CODIGO_TO_KEY, LEGAJO_ALIASES);
 
 /**
  * Parsea el Reporte de GS Pers.

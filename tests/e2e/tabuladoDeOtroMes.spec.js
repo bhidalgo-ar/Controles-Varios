@@ -52,7 +52,6 @@ test('avisa junto al archivo que es de otro mes, y también en el Paso 3 hasta q
   XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['LEGAJO', 'SAL_BASE', 'A_CTA_FUT_AUMEN'], ['1', 1000, 100], ['2', 2000, 'S/D']]), 'Hoja1');
   const slot = page.locator('.dropzone--empty input[type=file]').first();
   await slot.setInputFiles({ name: 'Reporte de Brutos.xlsx', mimeType: 'application/octet-stream', buffer: XLSX.write(wb, { bookType: 'xlsx', type: 'buffer' }) });
-  await page.locator('#js-mapping-form button[type=submit]').click();
   // El importe que no se puede leer también se dice en el casillero, con la celda escrita como vino.
   await expect(page.locator('.dropzone--loaded', { hasText: 'Reporte de Brutos.xlsx' })).toBeVisible();
   await expect(page.getByText(/no se puede leer/).first()).toContainText('S/D');

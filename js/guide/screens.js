@@ -105,6 +105,7 @@ const SCREEN = {
     return {
       html: app({ step: 1, action: button('Siguiente →', 'next', 'gs-btn--main'), body: `
         <h4>Cargá los archivos del control</h4>
+        ${zones.length > 1 ? '<div class="gs-note">Podés soltarlos todos juntos: cada uno va a su lugar</div>' : ''}
         <div class="gs-drops">${zones.map((f, i) => `
           <div class="gs-drop ${f.optional ? 'gs-drop--opt' : ''} ${d.done.includes(i) ? 'is-on' : ''}" data-t="z${i}">
             <i class="gs-drop__icon"></i><span><b>${esc(f.name)}</b><small>${f.optional ? 'opcional' : 'obligatorio'}</small></span>

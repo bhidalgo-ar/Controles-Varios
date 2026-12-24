@@ -2,7 +2,7 @@
 //
 // Columnas clave: LEGAJO/ID_EMPLEADO + los 19 conceptos NR
 export { detectHeaders } from './nominaMaestra.js';
-import { buildParserMapping } from './conceptMatcher.js';
+import { buildParserMapping, dudosasPorLegajo } from './conceptMatcher.js';
 import { CATALOGO_SEED } from '../data/catalogoSeed.js';
 import { leerLibro } from '../utils/leerExcel.js';
 import { filasPorTitulo, filasConLegajo } from './filasPorTitulo.js';
@@ -49,6 +49,10 @@ export function autoDetectNrMapping(headers, catalogRows) {
 
   return { legajoColumn: legajoHeader, ...conceptMapping };
 }
+
+/** De lo que propone la auto-detección, lo que hay que mostrar antes de usarlo (D-165). */
+export const dudosasNr = (headers, mapping, catalogRows) =>
+  dudosasPorLegajo(headers, mapping, catalogRows || CATALOGO_SEED, NR_CODIGO_TO_KEY, LEGAJO_ALIASES);
 
 /**
  * Parsea el Reporte de NR.

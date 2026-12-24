@@ -25,11 +25,14 @@ import {
 } from '../db.js';
 import { CATALOGO_SEED } from '../data/catalogoSeed.js';
 import { necessityOfKey, typeOfKey, NECESSITY, OMITIDO, esOmitido } from '../exports/contracts.js';
-import { columnValues, columnHintHtml } from './columnHints.js';
+import { checkColumnType, columnValues, columnHintHtml } from './columnHints.js';
 import { collectRunWarnings } from './runWarnings.js';
 import { originNoticesHtml, renderTabOrigin, tabOriginNotices } from './tabOrigin.js';
 import { initFileUploadStep, matchLevel, matchSelectStyle, wireColumnHints } from './fileUpload.js';
-import { autoDetectFor, extraFieldGroupsFor, conceptCodeToKeyFor, fileTypeLabel, flowFor } from './fileTypes.js';
+import { montarZonaDeArchivos } from './zonaDeArchivos.js';
+import { candidatas } from './columnasPorResolver.js';
+import { montarEfectoDelMonto } from './efectoDelMonto.js';
+import { autoDetectFor, dudosasFor, extraFieldGroupsFor, conceptCodeToKeyFor, fileTypeLabel, flowFor } from './fileTypes.js';
 import { tabFieldParts, necessityHelp, fieldBadgeHtml } from './fieldHelp.js';
 import { renderTabuladoAnalysis } from './tabuladoAnalysis.js';
 import { CONTROL_REGISTRY }        from '../controls/registry.js';
@@ -42,8 +45,8 @@ import {
   formatTolerance, withTolerance, stampTolerance, summarizeWithTolerance,
 } from '../controls/tolerance.js';
 import { safeSummarize, safeRenderResults } from '../controls/safeSummarize.js';
-import { buildParserMapping }           from '../parsers/conceptMatcher.js';
-import { TAB_CODE_SEEDS, buildColByCode } from '../controls/tabCodes.js';
+import { buildParserMapping, clavesDudosas } from '../parsers/conceptMatcher.js';
+import { TAB_CODE_SEEDS, buildColByCode, codeOfColumn } from '../controls/tabCodes.js';
 import { DEFAULT_LEGAJO_KEY_MODE, makeLegajoKey } from '../utils/legajo.js';
 import { countUniqueLegajos }          from '../controls/consolidate.js';
 import { currentPeriod, periodOptions, previousPeriod, periodToLabel } from '../utils/dates.js';
@@ -178,6 +181,17 @@ function valeGuardar(value) {
   if (!value) return false;
   return typeof value !== 'object' || Object.keys(value).length > 0;
 }
+
+/** Lo que se guarda de una config. De las columnas del Tabulado, sin las que la app reconoció sola: nadie las confirmó (D-039). */
+function loQueAlguienEligio(state, stateKey) {
+  const value = state[stateKey];
+  if (stateKey !== 'tabExtraConfig' || !state.tabReconocidasSolas?.size) return value;
+  return Object.fromEntries(Object.entries(value).filter(([k]) => !state.tabReconocidasSolas.has(k)));
+}
+
+/** Las columnas del Tabulado como las usan los controles: una opcional dejada sin columna es lo mismo que no tenerla. */
+const columnasDelTabulado = (cfg) => Object.fromEntries(Object.entries(cfg || {})
+  .filter(([k, v]) => !esOmitido(v) || necessityOfKey('tab_control', k) === NECESSITY.OBLIGATORIA));
 
 // ── Mientras el asistente está en pantalla ───────────────────────────────────
 
@@ -442,6 +456,8 @@ function render(root, state) {
 
   // Contenido del paso — envuelto en div para animación fade-in
   const content = root.querySelector('#js-step-content');
+  // Un paso nuevo arranca desde arriba, no en la altura a la que quedó el anterior.
+  if (state.pasoDibujado !== state.step) { content.closest('.page-content')?.scrollTo(0, 0); state.pasoDibujado = state.step; }
   content.innerHTML = '';
   const fadeWrap = document.createElement('div');
   fadeWrap.className = 'wizard-step-fade';
@@ -531,6 +547,7 @@ function nextStepHint(state) {
         faltan.columna  && `${faltan.columna} ${faltan.columna === 1 ? 'columna' : 'columnas'}`,
         faltan.concepto && `${faltan.concepto} ${faltan.concepto === 1 ? 'concepto' : 'conceptos'}`,
         faltan.dato     && `${faltan.dato} ${faltan.dato === 1 ? 'dato' : 'datos'}`,
+        faltan.pregunta && `${faltan.pregunta} ${faltan.pregunta === 1 ? 'respuesta' : 'respuestas'}`,
       ].filter(Boolean);
       return partes.length
         ? `Falta: ${partes.join(' · ')}`
@@ -551,11 +568,11 @@ function nextStepHint(state) {
  * esta lista es su espejo en palabras. Si alguna vez discrepan, la que manda es
  * `canGoNext`.
  *
- * @returns {{ items: Array, faltan: { archivo: number, columna: number, concepto: number, dato: number } }}
+ * @returns {{ items: Array, faltan: { archivo: number, columna: number, concepto: number, dato: number, pregunta: number } }}
  */
 export function step2Checklist(state) {
   const items  = [];
-  const faltan = { archivo: 0, columna: 0, concepto: 0, dato: 0 };
+  const faltan = { archivo: 0, columna: 0, concepto: 0, dato: 0, pregunta: 0 };
   const push = (item) => {
     items.push(item);
     if (item.tone !== 'done') faltan[item.kind]++;
@@ -606,7 +623,8 @@ export function step2Checklist(state) {
     }
   }
 
-  const pendientes = pendingTabRequirements(state.tabExtraConfig, {
+  // Sin el Tabulado no hay columnas entre las que elegir: hasta que esté, lo que falta es el archivo.
+  const pendientes = anyTabRequired && !state.tab ? [] : pendingTabRequirements(state.tabExtraConfig, {
     hasBrutos: state.selectedControls.some(id => BRUTOS_IDS.includes(id)),
     hasGsPers: state.selectedControls.some(id => GS_PERS_IDS.includes(id)),
     hasNr:     state.selectedControls.some(id => NR_IDS.includes(id)),
@@ -658,9 +676,9 @@ export function step2Checklist(state) {
   }
 
   for (const b of pendingControlBlockers(state)) {
-    const kind = b.kind === 'dato' ? 'dato' : 'concepto';
+    const kind = ['dato', 'pregunta', 'archivo'].includes(b.kind) ? b.kind : 'concepto';
     items.push({ kind, tone: 'warn', label: b.label, detail: b.detail || '' });
-    faltan[kind] += b.count || 1;
+    faltan[kind] += b.count ?? 1;
   }
 
   return { items, faltan };
@@ -709,12 +727,19 @@ export function pendingTabRequirements(cfg, { hasBrutos, hasGsPers, hasNr }, tab
 }
 
 /**
- * Los motivos que declaran los controles seleccionados (`blockers` del
- * registry), con el control de cada uno. Lo leen `canGoNext` (decide) y
+ * Los archivos a medio entrar y los motivos que declaran los controles seleccionados
+ * (`blockers` del registry), con el control de cada uno. Lo leen `canGoNext` (decide) y
  * `step2Checklist` (lo dice en palabras): la misma lista para los dos.
  */
 function pendingControlBlockers(state) {
   const out = [];
+  // Un archivo que alguien soltó y todavía no entró: seguir ahora correría sin él, o con él a medio elegir.
+  for (const h of (state.huecos || [])) {
+    const estado = h.el.dataset.estado;
+    if (estado === 'leyendo')     out.push({ kind: 'pregunta', count: 0, label: `Se está leyendo: ${h.nombre}` });
+    if (estado === 'preguntando') out.push({ kind: 'pregunta', label: `Contestar lo que pregunta: ${h.nombre}` });
+  }
+  for (const p of (state.sinRepartir || [])) out.push({ kind: 'pregunta', label: `Decir qué es «${p.file.name}»` });
   for (const id of state.selectedControls) {
     const ctrl = CONTROL_REGISTRY[id];
     if (typeof ctrl?.blockers !== 'function') continue;
@@ -840,9 +865,21 @@ function highlightMatch(text, query) {
   return out + esc(str.slice(from));
 }
 
+/** ¿Este control pide ese archivo en común con otros? */
+const comparteArchivo = (id, fileType) => (CONTROL_REGISTRY[id]?.additionalFiles || []).some(f => f.shared && f.fileType === fileType);
+
 function elegirControles(state, ids) {
   state.selectedControls = [...ids];
-  state.controlFiles = Object.fromEntries(ids.map(id => [id, state.controlFiles[id] || {}]));
+  // Los archivos ya cargados quedan aunque se destilde el control: volver a elegirlo no obliga a subirlos de nuevo.
+  // El que comparte un archivo con otro ya elegido arranca con ése: si no, uno correría con el archivo y otro sin él.
+  for (const id of ids) {
+    if (state.controlFiles[id]) continue;
+    state.controlFiles[id] = {};
+    for (const f of (CONTROL_REGISTRY[id]?.additionalFiles || []).filter(x => x.shared)) {
+      const sibling = Object.keys(state.controlFiles).find(other => other !== id && comparteArchivo(other, f.fileType));
+      if (sibling && state.controlFiles[sibling][f.key]) state.controlFiles[id][f.key] = state.controlFiles[sibling][f.key];
+    }
+  }
 }
 
 function renderStepControls(container, state, root) {
@@ -1025,11 +1062,9 @@ function renderStepControls(container, state, root) {
       const id  = row.dataset.ctrl;
       const idx = state.selectedControls.indexOf(id);
       if (idx >= 0) {
-        state.selectedControls.splice(idx, 1);
-        delete state.controlFiles[id];
+        elegirControles(state, state.selectedControls.filter(c => c !== id));
       } else {
-        state.selectedControls.push(id);
-        state.controlFiles[id] = {};
+        elegirControles(state, [...state.selectedControls, id]);
       }
       renderStepControls(container, state, root);
       renderWizardNav(root, state);
@@ -1149,6 +1184,7 @@ function thresholdsSectionHtml(state, { editable = true } = {}) {
         <span class="threshold-field__label">Diferencia a partir de</span>
         ${campoHtml}
       </div>
+      ${editable ? '<div id="js-efecto-del-monto"></div>' : ''}
       <p class="threshold-note">
         Una diferencia menor a este monto no se marca ni se cuenta, en ninguno de los
         controles de la corrida. ${editable
@@ -1210,6 +1246,8 @@ function wireThresholdsSection(container, state) {
 
   input.addEventListener('change', guardar);
   input.addEventListener('blur', guardar);
+  // Qué habría marcado la última corrida con el número que está escrito, antes de dejarlo guardado (D-162).
+  montarEfectoDelMonto(input, container.querySelector('#js-efecto-del-monto'), state.client.code);
 }
 
 /**
@@ -1259,6 +1297,7 @@ function mountOptionalRow(zona, fileSpec, { cargado, aviso = null, refrescos = n
 
   const row = document.createElement('div');
   row.className = 'optional-row';
+  row.dataset.optionalRow = '';
   row.innerHTML = `
     <span class="optional-row__icon" aria-hidden="true">▤</span>
     <span class="optional-row__title">${esc(fileTypeLabel(fileSpec.fileType))}</span>
@@ -1283,11 +1322,16 @@ function mountOptionalRow(zona, fileSpec, { cargado, aviso = null, refrescos = n
 
   const host  = row.querySelector('[data-optional-host]');
   const abrir = row.querySelector('[data-optional-open]');
-  abrir.addEventListener('click', () => {
-    host.hidden = false;
-    abrir.hidden = true;
-  });
+  abrir.addEventListener('click', () => abrirOpcional(host));
   return host;
+}
+
+/** Despliega la carga de un renglón opcional: porque lo pidieron, o porque la zona única le trajo su archivo. */
+function abrirOpcional(host) {
+  const row = host.closest('[data-optional-row]');
+  if (!row) return;
+  host.hidden = false;
+  row.querySelector('[data-optional-open]').hidden = true;
 }
 
 /** ¿Algún control elegido usa el Tabulado? Puede haber uno en memoria que esta corrida no mira. */
@@ -1297,6 +1341,10 @@ function usesTab(state) {
 
 function renderStepFiles(container, state, root) {
   const anyTabRequired = usesTab(state);
+  // Un archivo puede terminar de leerse cuando el paso ya se volvió a dibujar, o cuando se está en otro: se redibuja
+  // el que está en pantalla, o ninguno.
+  state.pasoArchivos = container;
+  const redibujar = () => { if (state.pasoArchivos.isConnected) renderStepFiles(state.pasoArchivos, state, root); };
 
   // El default, dicho (regla 5): "(opcional)" no le dice al analista qué va a
   // pasar si no lo carga, y lo que va a pasar es que se usa el estándar.
@@ -1312,20 +1360,49 @@ function renderStepFiles(container, state, root) {
   const esVariaciones = hayVariaciones(state.selectedControls);
   const mostrarCatalogo = anyTabRequired && !esVariaciones;
 
+  // El paso se redibuja entero cuando un archivo cambia lo que otro panel ofrece (el Tabulado trae las columnas).
+  // Con varios archivos entrando juntos, un casillero que está leyendo o preguntando no se puede volver a montar:
+  // se perdería el archivo, o lo que el analista ya contestó. Se conserva el mismo nodo (D-165), también si en el medio
+  // se fue a otro paso y volvió: por eso se guardan en el state y no se buscan en la pantalla.
+  const nodos = state.nodosHuecos ??= new Map();
+  const enCurso = new Map([...nodos].filter(([, el]) => ['leyendo', 'preguntando', 'error'].includes(el.dataset.estado)));
+  // El de ahora y no el que había al dibujar: el catálogo propio puede entrar en la misma tanda que los reportes.
+  const catalogoVigente = () => state.catalog?.rows || CATALOGO_SEED;
+  const huecos = state.huecos = [];
+  const escucharCasillero = (el, alLlegar) => {
+    el.addEventListener('llega-archivo', alLlegar);
+    el.addEventListener('estado-casillero', () => renderWizardNav(root, state));
+  };
+  const montarHueco = (el, hueco, opciones) => {
+    const vivo = enCurso.get(hueco.id);
+    if (vivo) {
+      vivo.className = el.className;
+      vivo.id = el.id;
+      vivo.hidden = el.hidden;
+      el.replaceWith(vivo);
+    }
+    const final = vivo || el;
+    final.dataset.hueco = hueco.id;
+    nodos.set(hueco.id, final);
+    huecos.push({ ...hueco, el: final });
+    if (vivo) { abrirOpcional(vivo); return; }
+    escucharCasillero(final, () => abrirOpcional(final));
+    initFileUploadStep(el, { ...opciones, asistido: true });
+  };
+
   // Obligatorio arriba, opcional abajo (regla 4): los casilleros de los archivos
   // que la corrida necesita abren la pantalla en grilla de 2 columnas, y el
   // Catálogo de Conceptos —que tiene un default y casi nunca se toca— baja a un
   // renglón dashed al final, con su default dicho en palabras.
   container.innerHTML = `
     <h3 class="wizard-step-title">Cargá los archivos del control</h3>
-    <p class="text-muted" style="margin:0 0 var(--sp-4);font-size:var(--text-sm);">
-      ${esVariaciones
-        ? 'Cargá los dos Tabulados. El período y la quincena de cada uno salen del propio archivo.'
-        : 'Se reconocen por la sigla en el nombre — si no la trae, te avisa y podés usarlo igual.'}
-    </p>
+    ${esVariaciones ? `<p class="text-muted" style="margin:0 0 var(--sp-4);font-size:var(--text-sm);">
+      Cargá los dos Tabulados. El período y la quincena de cada uno salen del propio archivo.
+    </p>` : ''}
 
     <div class="wizard-onepane">
       <div class="wizard-onepane__files">
+        <div id="js-zona-archivos"></div>
         ${esVariaciones ? `
           <div class="varfiles">
             <div class="varfiles__slot">
@@ -1340,11 +1417,11 @@ function renderStepFiles(container, state, root) {
               <div id="js-var-act-meta"></div>
             </div>
           </div>
-          <div class="dz-grid" id="js-file-dropzones"></div>
+          <div class="dz-grid dz-grid--lista" id="js-file-dropzones"></div>
           <div id="js-tab-analysis"></div>
           <div id="js-var-conceptmap" style="margin-bottom:var(--sp-3);"></div>
         ` : `
-          <div class="dz-grid" id="js-file-dropzones">
+          <div class="dz-grid dz-grid--lista" id="js-file-dropzones">
             ${anyTabRequired ? '<div class="dz-grid__slot"><div id="js-tab-upload"></div><div id="js-tab-origin"></div></div>' : ''}
           </div>
           <div id="js-tab-analysis"></div>
@@ -1386,22 +1463,37 @@ function renderStepFiles(container, state, root) {
     // El renglón opcional no monta la zona de carga hasta que se la piden: el
     // caso normal es no tocarlo, y una zona de drop abierta ahí abajo compite
     // con los casilleros de arriba, que son los que hay que cargar.
-    const abrirCatalogo = () => {
-      catalogUploadEl.hidden = false;
+    const mostrarCarga = () => {
+      container.querySelector('#js-catalog-upload').hidden = false;
       container.querySelector('#js-catalog-open')?.remove();
+    };
+    const abrirCatalogo = () => {
+      mostrarCarga();
       initFileUploadStep(catalogUploadEl, {
         clientCode:  state.client.code,
         fileType:    'concept_catalog',
         existingData: null,
         onComplete:  async (data) => {
+          if (!data) return;
           state.catalog = { rows: data.rows, fileName: data.fileName, parseMetadata: data.parseMetadata };
           await saveClientCatalog(state.client.code, state.catalog);
-          renderStepFiles(container, state, root);
+          redibujar();
         },
       });
     };
 
     container.querySelector('#js-catalog-open')?.addEventListener('click', abrirCatalogo);
+    // Si el catálogo se está leyendo, o no se pudo leer, el redibujo no se lo puede llevar: quedaría dicho «usando el
+    // estándar» sin que nadie vea por qué no entró el propio.
+    if (catalogUploadEl) {
+      catalogUploadEl.dataset.hueco = 'catalogo';
+      const vivo = enCurso.get('catalogo');
+      if (vivo) { catalogUploadEl.replaceWith(vivo); mostrarCarga(); }
+      else {
+        nodos.set('catalogo', catalogUploadEl);
+        escucharCasillero(catalogUploadEl, () => { if (catalogUploadEl.hidden) abrirCatalogo(); });
+      }
+    }
 
     // Estado vacío con salida (regla 5): del catálogo propio siempre se puede
     // volver al estándar, y el link dice a qué se vuelve.
@@ -1417,7 +1509,7 @@ function renderStepFiles(container, state, root) {
         return;
       }
       state.catalog = null;
-      renderStepFiles(container, state, root);
+      redibujar();
     });
 
     if (state.tab) {
@@ -1429,18 +1521,22 @@ function renderStepFiles(container, state, root) {
       periodHint: 'Si es el correcto, cambiá el período en el paso siguiente, antes de ejecutar.',
     });
 
-    initFileUploadStep(container.querySelector('#js-tab-upload'), {
+    montarHueco(container.querySelector('#js-tab-upload'), {
+      id: 'tab', fileType: 'tab_control', nombre: esVariaciones ? 'Tabulado del período actual' : 'Tabulado del mes',
+    }, {
       clientCode:  state.client.code,
       fileType:    'tab_control',
       existingData: state.tab,
       required:    true,
-      autoDetect:  (headers) => autoDetectFor('tab_control')(headers, catalogRows),
+      autoDetect:  (headers) => autoDetectFor('tab_control')(headers, catalogoVigente()),
+      dudosas:     (headers, mapping) => dudosasFor('tab_control', headers, mapping, catalogoVigente()),
       onComplete:  (data) => {
         const prev = state.tab;
         state.tab = data;
-        setTabSessionCache(data, state.clientId);
+        if (data) setTabSessionCache(data, state.clientId);
+        else clearTabSessionCache();
         renderWizardNav(root, state);
-        renderTabuladoAnalysis(analysisEl, state.tab, catalogRows, state.selectedControls);
+        if (data) renderTabuladoAnalysis(analysisEl, state.tab, catalogRows, state.selectedControls);
         // Tabulado nuevo (no re-entrante) → re-renderizar el step completo para que el
         // panel "Columnas del Tabulado" (Brutos/GS Pers/NR) recalcule tabHeaders con las
         // columnas ya disponibles. Sin esto, ese panel quedaba armado con tabHeaders=[]
@@ -1449,7 +1545,7 @@ function renderStepFiles(container, state, root) {
         // onComplete de forma sincrónica al re-mostrar un archivo ya cargado — sin este
         // chequeo, el re-render volvería a dispararlo y entraría en bucle infinito.
         if (prev !== data) {
-          renderStepFiles(container, state, root);
+          redibujar();
         }
       },
     });
@@ -1520,18 +1616,23 @@ function renderStepFiles(container, state, root) {
       // archivo, no un mapa acá. Las que no usan el catálogo del cliente
       // ignoran el segundo argumento, así que se pasa siempre.
       const baseDetect  = autoDetectFor(fileSpec.fileType);
-      const catalogRows = state.catalog?.rows || CATALOGO_SEED;
       const autoDetect  = baseDetect
-        ? (headers) => baseDetect(headers, catalogRows)
+        ? (headers) => baseDetect(headers, catalogoVigente())
         : null;
 
       // Controles que comparten este archivo — se les espeja el resultado.
-      const destinos = fileSpec.shared
-        ? state.selectedControls.filter(id =>
-            (CONTROL_REGISTRY[id]?.additionalFiles || []).some(f => f.fileType === fileSpec.fileType && f.shared))
+      // Se mira al terminar de leer: en el medio se pudo volver al paso anterior y sumar otro. Van también los que se
+      // destildaron, que conservan sus archivos: si no, al volver a elegirlos traerían el anterior.
+      const destinos = () => fileSpec.shared
+        ? Object.keys(state.controlFiles).filter(id => comparteArchivo(id, fileSpec.fileType))
         : [controlId];
 
-      initFileUploadStep(uploadDiv, {
+      montarHueco(uploadDiv, {
+        // El compartido es uno solo aunque cambie cuál de los controles lo pide.
+        id: fileSpec.shared ? `compartido:${fileSpec.fileType}` : `${controlId}:${fileSpec.key}`,
+        fileType: fileSpec.fileType, nombre: fileTypeLabel(fileSpec.fileType), para: ctrl.label,
+        varios: flowFor(fileSpec.fileType, fileSpec.flow) !== 'single',
+      }, {
         clientCode:  state.client.code,
         fileType:    fileSpec.fileType,
         existingData: state.controlFiles[controlId]?.[fileSpec.key] || null,
@@ -1541,11 +1642,12 @@ function renderStepFiles(container, state, root) {
         // explica el checklist del panel): sin tag antes que con uno que miente.
         required:    fileSpec.optional ? undefined : true,
         autoDetect,
+        dudosas:     (headers, mapping) => dudosasFor(fileSpec.fileType, headers, mapping, catalogoVigente()),
         // El slot puede pedir otro flujo que el de la ficha (D-109).
         flow:        fileSpec.flow,
         onComplete:  (data) => {
           const prev = state.controlFiles[controlId]?.[fileSpec.key];
-          for (const destino of destinos) {
+          for (const destino of destinos()) {
             if (!state.controlFiles[destino]) state.controlFiles[destino] = {};
             state.controlFiles[destino][fileSpec.key] = data;
           }
@@ -1562,7 +1664,7 @@ function renderStepFiles(container, state, root) {
           // dispara onComplete otra vez y entra en bucle re-entrante — rompía y
           // escondía el panel de mapeo.
           if (fileSpec.rerenderOnLoad && prev !== data) {
-            renderStepFiles(container, state, root);
+            redibujar();
           }
         },
       });
@@ -1655,7 +1757,9 @@ function renderStepFiles(container, state, root) {
   const hasNr        = state.selectedControls.some(id => NR_IDS.includes(id));
   const hasRendGrouping = state.selectedControls.some(id => REND_GROUPING_IDS.includes(id));
 
-  if (hasBrutos || hasGsPers || hasNr) {
+  // Sin Tabulado no hay columnas entre las que elegir: el panel aparece cuando hay algo que contestar.
+  if ((hasBrutos || hasGsPers || hasNr) && state.tab) {
+    state.tabRecienRespondidas = new Set();
     renderTabExtraConfig(filesArea, state, root, { hasBrutos, hasGsPers, hasNr });
   }
 
@@ -1669,6 +1773,23 @@ function renderStepFiles(container, state, root) {
       (newGrouping) => { state.rendVsTabuGrouping = newGrouping; },
       { clientCode: state.client?.code },
     );
+  }
+
+  // La zona única va última: reparte entre los casilleros que quedaron en pantalla.
+  if (huecos.length) {
+    if (mostrarCatalogo && huecos.length > 1) {
+      const el = container.querySelector('#js-catalog-upload');
+      huecos.push({
+        id: 'catalogo', fileType: 'concept_catalog', nombre: 'Catálogo de conceptos', el,
+        ocupado: () => !!state.catalog || ['leyendo', 'preguntando'].includes(el.dataset.estado),
+      });
+    }
+    state.sinRepartir ??= [];
+    const zona = montarZonaDeArchivos(container.querySelector('#js-zona-archivos'), {
+      huecos, preguntas: state.sinRepartir, alCambiar: () => renderWizardNav(root, state),
+    });
+    // Soltaron varios sobre un casillero de uno solo: se pregunta cuál, en vez de quedarse con el primero.
+    container.querySelector('.wizard-onepane').addEventListener('varios-archivos', e => zona.recibir(e.detail));
   }
 
   // Este render recalculó estado que `canGoNext` mira (variacionesMap del
@@ -1718,16 +1839,42 @@ function renderMetadataTabulado(host, fileData) {
 
 // ── Configuración de columnas del Tabulado para Brutos / GS Pers ────────────
 
+/** Cómo se llaman las columnas del Tabulado que no son un concepto, de la palabra más precisa a la más suelta. */
+const TAB_ID_WORDS = {
+  tabFecAltaColumn:      ['fecha_alta', 'fec_alta', 'f_alta', 'alta'],
+  tabFecBajaColumn:      ['fecha_baja', 'fec_baja', 'f_baja', 'baja'],
+  tabFecPagoColumn:      ['fec_pago', 'fecha_pago', 'pago'],
+  tabIdCentroTrabColumn: ['id_centro_trab', 'centro_trab'],
+  tabIdCategoriaColumn:  ['id_categoria', 'categoria'],
+};
+
+/** Solas no alcanzan: «CATEGORIA» suele ser el nombre de la categoría y no su código, y «ALTA» puede ser cualquier cosa. */
+const PALABRAS_SUELTAS = new Set(['alta', 'baja', 'pago', 'centro_trab', 'categoria']);
+/** El título como para compararlo: «Fecha de Alta» es «fecha_alta». */
+const limpio = (h) => String(h ?? '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\s_]+(de[\s_]+)?/g, '_');
+const esNombreDePersona = (h) => /^(nombres?|(primer_)?nombre_?1?|apellidos?_y_nombres?|apellidos?_nombres?|nombres?_y_apellidos?)$/.test(limpio(h).replace(/,/g, ''));
+const esApellido = (h) => /^(primer_)?apellidos?(_?1)?$/.test(limpio(h)) || esNombreDePersona(h);
+
+/** Las columnas que cumplen con la palabra más precisa que aparezca. Un concepto nunca: «2010-FALTAS» dice «alta». */
+function columnasDe(tabHeaders, words) {
+  const columnas = tabHeaders.filter(h => !codeOfColumn(h)).map(h => ({ h, lc: String(h).trim().toLowerCase() }));
+  for (const w of words) {
+    const exacta = columnas.filter(c => c.lc === w);
+    const hits = exacta.length ? exacta : columnas.filter(c => c.lc.includes(w));
+    if (hits.length) return hits.map(c => c.h);
+  }
+  return [];
+}
+
 // Exportada para `tests/conceptMatcher.test.js`: el camino real por el que el Paso 2 propone cada columna.
 export function autoDetectTabExtraConfig(tabHeaders, catalogRows) {
   const catalog = catalogRows || CATALOGO_SEED;
   const lc = h => String(h).toLowerCase();
   const find = (...kws) => tabHeaders.find(h => kws.some(kw => lc(h).includes(lc(kw)))) || '';
+  const deId = key => columnasDe(tabHeaders, TAB_ID_WORDS[key])[0] || '';
 
-  const nombre   = find('nombre');
+  const nombre   = tabHeaders.find(esNombreDePersona) || find('nombre');
   const apellido = find('apellido');
-  const idCentroTrab = find('id_centro_trab', 'centro_trab');
-  const idCategoria  = find('id_categoria', 'categoria');
 
   const conceptMapping = buildParserMapping(tabHeaders, catalog, conceptCodeToKeyFor('tab_control'));
 
@@ -1752,12 +1899,27 @@ export function autoDetectTabExtraConfig(tabHeaders, catalogRows) {
     ...conceptMapping,
     tabNombreColumn:      (nombre && nombre !== apellido) ? nombre : '',
     tabApellido1Column:   (apellido && apellido !== nombre) ? apellido : '',
-    tabFecAltaColumn:     find('fecha_alta', 'fec_alta', 'f_alta', 'alta'),
-    tabFecBajaColumn:     find('fecha_baja', 'fec_baja', 'f_baja', 'baja'),
-    tabFecPagoColumn:     find('fec_pago', 'fecha_pago', 'pago'),
-    tabIdCentroTrabColumn: idCentroTrab,
-    tabIdCategoriaColumn:  idCategoria,
+    tabFecAltaColumn:     deId('tabFecAltaColumn'),
+    tabFecBajaColumn:     deId('tabFecBajaColumn'),
+    tabFecPagoColumn:     deId('tabFecPagoColumn'),
+    tabIdCentroTrabColumn: deId('tabIdCentroTrabColumn'),
+    tabIdCategoriaColumn:  deId('tabIdCategoriaColumn'),
   };
+}
+
+/** De lo que propone `autoDetectTabExtraConfig`, lo que no se usa solo: se ofrece para que alguien lo confirme (D-165). */
+export function dudosasDelTabulado(tabHeaders, catalogRows, detected) {
+  // Se llama como el campo, o sólo contiene la palabra: «MOTIVO_BAJA» no es la fecha de baja.
+  const seLlamaAsi = (key, words) => words.includes(limpio(detected[key])) && !PALABRAS_SUELTAS.has(limpio(detected[key]));
+  const sueltas = Object.entries(TAB_ID_WORDS)
+    .filter(([key, words]) => detected[key] && (!seLlamaAsi(key, words) || columnasDe(tabHeaders, words).length > 1)).map(([key]) => key);
+  const personas = [['tabNombreColumn', esNombreDePersona], ['tabApellido1Column', esApellido]]
+    .filter(([key, vale]) => detected[key] && !vale(detected[key])).map(([key]) => key);
+  // Un catálogo propio que no dice con qué número se liquida un concepto no contradice al estándar, que sí lo dice.
+  const estandar = new Map(CATALOGO_SEED.map(c => [c.codigo, c.alias]));
+  const catalogo = catalogRows.map(c => ((c.alias || []).some(a => /^\d+[-_]?$/.test(String(a).trim())) ? c
+    : { ...c, alias: [...(c.alias || []), ...(estandar.get(c.codigo) || [])] }));
+  return new Set([...clavesDudosas(tabHeaders, catalogo, conceptCodeToKeyFor('tab_control'), detected), ...sueltas, ...personas]);
 }
 
 /**
@@ -1821,14 +1983,27 @@ export function renderTabExtraConfig(container, state, root, { hasBrutos, hasGsP
 
   const catalogRows = state.catalog?.rows || CATALOGO_SEED;
 
+  const sugeridas = {};
+  const solas = state.tabReconocidasSolas ??= new Set();
   if (tabHeaders.length > 0) {
     state.tabExtraConfig = alignTabConfig(state.tabExtraConfig, tabHeaders);
     const detected = autoDetectTabExtraConfig(tabHeaders, catalogRows);
+    const dudosas = dudosasDelTabulado(tabHeaders, catalogRows, detected);
+    // Lo que reconoció la app se vuelve a reconocer con cada Tabulado: no es una respuesta de nadie (D-039).
+    for (const k of solas) delete state.tabExtraConfig[k];
+    solas.clear();
     let anyNew = false;
     for (const [k, v] of Object.entries(detected)) {
       const actual = state.tabExtraConfig[k];
+      if (dudosas.has(k)) { sugeridas[k] = v; continue; }
       if (v && shouldAutoFillTabValue(actual, tabHeaders)) {
+        // La que alguien eligió y ya no viene se pregunta, con ésta ofrecida. Salvo que sea el mismo concepto con
+        // otro nombre: el código es lo que lo identifica.
+        const codigo = codeOfColumn(actual);
+        const elMismo = !!codigo && codigo === codeOfColumn(v);
+        if (actual && !elMismo) { sugeridas[k] = v; continue; }
         state.tabExtraConfig[k] = v;
+        if (!elMismo) solas.add(k);
         anyNew = true;
       }
     }
@@ -1876,7 +2051,8 @@ export function renderTabExtraConfig(container, state, root, { hasBrutos, hasGsP
   // badge y el estado del <select> se actualicen sin esperar al próximo
   // re-render completo del paso (mismo problema que resolvía re-llamar a
   // renderConceptMap en variacionesConceptMap.js).
-  container.querySelector('[data-tab-extra-panel]')?.remove();
+  const anterior = container.querySelector('[data-tab-extra-panel]');
+  const abiertas = !!anterior?.querySelector('[data-tab-extra-resueltas]')?.open;
 
   // Cada campo, ya resuelto: qué se ve, de dónde salió el valor y si está
   // pendiente. Se calcula antes de pintar porque el contador del encabezado
@@ -1902,8 +2078,11 @@ export function renderTabExtraConfig(container, state, root, { hasBrutos, hasGsP
       const necessity = necessityOfKey('tab_control', f.key);
       return {
         f, val, omitido, necessity,
+        // La que se usaba y este Tabulado no trae: aunque sea opcional se dice, o pasa a salir sin dato y nadie se entera.
+        vieja:        (!omitido && !val && rawVal) || '',
         level:        matchLevel(omitido ? '' : val, { autoDetected, hasSavedMapping: hasSavedConfig }),
-        puedeOmitir:  necessity === NECESSITY.OBLIGATORIA,
+        // Una opcional dejada sin columna también se puede volver a elegir.
+        puedeOmitir:  necessity === NECESSITY.OBLIGATORIA || omitido,
         esBloqueante: necessity === NECESSITY.CLAVE || necessity === NECESSITY.OBLIGATORIA,
         // "Lista" = resuelta: tiene columna, o el analista declaró que el
         // archivo no la trae. Las dos son decisiones tomadas.
@@ -1913,21 +2092,28 @@ export function renderTabExtraConfig(container, state, root, { hasBrutos, hasGsP
   const listas = resueltos.filter(r => r.lista).length;
   const porKey = new Map(resueltos.map(r => [r.f.key, r]));
 
-  const panel = document.createElement('div');
-  panel.dataset.tabExtraPanel = '';
-  panel.style.cssText = 'margin-top:var(--sp-3);padding:var(--sp-4);border:1px solid var(--color-border);border-radius:12px;background:var(--color-surface);';
-  panel.innerHTML = `
-    <div style="display:flex;align-items:baseline;gap:var(--sp-3);margin-bottom:var(--sp-1);">
-      <h4 class="wizard-step-title" style="font-size:15px;flex:1;">¿Qué columna del Tabulado corresponde a cada campo?</h4>
-      <span class="field-count" data-tab-extra-count>${listas} de ${resueltos.length} listas</span>
-    </div>
-    <p class="text-muted" style="margin:0 0 var(--sp-3);font-size:var(--text-sm);">
-      ${autoDetected
-        ? 'La app propone sola las que reconoce — revisá sobre todo las marcadas en amarillo.'
-        : `Indicá qué columna del Tabulado corresponde a cada campo (${esc(headerTitle)}). FECHA_INI y FECHA_FIN se calculan del período.`}
-    </p>
+  // Arriba, sólo lo que hay que contestar: lo que bloquea y no está, y lo que tiene columna pero trae otra cosa.
+  // Lo demás queda plegado (D-165). Lo recién contestado no se va de la vista hasta que se redibuja el paso.
+  const recien    = state.tabRecienRespondidas ??= new Set();
+  const raroDe    = r => !!r.val && !!checkColumnType(columnValues(state.tab?.parsedRows, r.val), typeOfKey('tab_control', r.f.key));
+  const aPedir    = new Set(resueltos.filter(r => (r.esBloqueante && !r.lista) || r.vieja || (!r.lista && sugeridas[r.f.key]) || raroDe(r) || recien.has(r.f.key)).map(r => r.f.key));
+  const faltan    = resueltos.filter(r => r.esBloqueante && !r.lista).length;
+  const ocupadas  = resueltos.map(r => r.val).filter(Boolean);
+  const conTitulo = lista => lista.filter((f, i) => !f.groupHeader || (lista[i + 1] && !lista[i + 1].groupHeader));
+  const arriba    = conTitulo(fields.filter(f => f.groupHeader || aPedir.has(f.key)));
+  const plegadas  = conTitulo(fields.filter(f => f.groupHeader || !aPedir.has(f.key)));
+  const nPlegadas = plegadas.filter(f => !f.groupHeader).length;
+
+  const chipsHtml = (f, name, code, { dejarVacia = false } = {}) => {
+    const sugerida = sugeridas[f.key];
+    const opciones = [...new Set([...(sugerida && !ocupadas.includes(sugerida) ? [sugerida] : []), ...candidatas([name, code || '', f.label], tabHeaders, ocupadas)])].slice(0, 3);
+    return opciones.length || dejarVacia ? `<div class="pregunta__chips">${opciones.map(h =>
+      `<button type="button" class="legxctrl__chip" data-tab-extra-candidata="${esc(h)}">${esc(h)}</button>`).join('')}${dejarVacia
+      ? `<button type="button" class="ctrl-link" data-tab-extra-vaciar="${esc(f.key)}">Dejarla sin columna</button>` : ''}</div>` : '';
+  };
+  const camposHtml = lista => `
     <div class="field-grid">
-      ${fields.map(f => {
+      ${lista.map(f => {
         if (f.groupHeader) {
           return `
             <div class="field-grid__header">
@@ -1980,7 +2166,10 @@ export function renderTabExtraConfig(container, state, root, { hasBrutos, hasGsP
                    Marcaste que este Tabulado no la trae — se computa como sin dato, no como cero.
                    <button type="button" class="ctrl-link" data-tab-extra-omit="${esc(f.key)}">Deshacer</button>
                  </div>`
-              : (pendiente ? `<div class="field__help">${esc(ayuda)}</div>` : '')}
+              : (pendiente || (aPedir.has(f.key) && !r.val && !recien.has(f.key))
+                  ? `<div class="field__help">${r.vieja ? `La última vez era «${esc(r.vieja)}» y este Tabulado no la trae. ` : ''}${esc(ayuda)}</div>${chipsHtml(f, name, code, { dejarVacia: !pendiente })}`
+                  : '')}
+            ${recien.has(f.key) && r.lista && !r.omitido ? '<div class="pregunta__listo">Listo. Guardado para el mes que viene.</div>' : ''}
             <div data-fu-col-hint>${r.omitido ? '' : hintFor(f.key, r.val)}</div>
           </div>
         `;
@@ -1988,11 +2177,35 @@ export function renderTabExtraConfig(container, state, root, { hasBrutos, hasGsP
     </div>
   `;
 
+  const panel = document.createElement('div');
+  panel.dataset.tabExtraPanel = '';
+  panel.style.cssText = 'margin-top:var(--sp-3);padding:var(--sp-4);border:1px solid var(--color-border);border-radius:12px;background:var(--color-surface);';
+  panel.innerHTML = `
+    <div style="display:flex;align-items:baseline;gap:var(--sp-3);margin-bottom:var(--sp-1);">
+      <h4 class="wizard-step-title" style="font-size:15px;flex:1;">${faltan === 0 ? 'Columnas del Tabulado' : faltan === 1 ? 'Una sola pregunta sobre el Tabulado' : `${faltan} preguntas sobre el Tabulado`}</h4>
+      <span class="field-count" data-tab-extra-count>${listas} de ${resueltos.length} listas</span>
+    </div>
+    <p class="text-muted" style="margin:0 0 var(--sp-3);font-size:var(--text-sm);">
+      ${faltan === 0
+        ? (arriba.some(f => !f.groupHeader && !recien.has(f.key))
+            ? `Está lo que ${esc(headerTitle)} necesita para correr, pero mirá esto antes de seguir.`
+            : `Está todo lo que pide ${esc(headerTitle)}.`)
+        : `Decime qué columna es ${faltan === 1 ? 'ésta' : 'cada una'}, o marcá ⊘ si este Tabulado no la trae.`}
+    </p>
+    ${arriba.length ? camposHtml(arriba) : ''}
+    ${nPlegadas ? `
+      <details class="resueltas" data-tab-extra-resueltas${abiertas ? ' open' : ''}>
+        <summary>${nPlegadas === 1 ? 'Ver la otra columna' : `Ver las ${arriba.length ? 'otras ' : ''}${nPlegadas} columnas`}</summary>
+        ${camposHtml(plegadas)}
+      </details>` : ''}
+  `;
   const guardarConfig = async () => {
     renderWizardNav(root, state);
     // Guardar inmediatamente para no perder la config si no se ejecuta el control
-    if (Object.keys(state.tabExtraConfig).length > 0) {
-      await saveControlConfig(state.client.code, 'brutos_tab_config', { params: state.tabExtraConfig }).catch(() => {});
+    const elegidas = loQueAlguienEligio(state, 'tabExtraConfig');
+    // Vacío también se guarda si había algo: deshacer lo único elegido tiene que borrar lo que quedó de antes.
+    if (Object.keys(elegidas).length > 0 || await getControlConfig(state.client.code, 'brutos_tab_config').catch(() => null)) {
+      await saveControlConfig(state.client.code, 'brutos_tab_config', { params: elegidas }).catch(() => {});
     }
   };
 
@@ -2003,6 +2216,8 @@ export function renderTabExtraConfig(container, state, root, { hasBrutos, hasGsP
       const estaba = !!state.tabExtraConfig[k] && !isStaleTabValue(state.tabExtraConfig[k], tabHeaders);
       if (sel.value) state.tabExtraConfig[k] = sel.value;
       else delete state.tabExtraConfig[k];
+      solas.delete(k);
+      if (aPedir.has(k)) recien.add(k);
       await guardarConfig();
       // Pasar de "sin asignar" a asignada (o al revés) cambia el badge, el
       // contador "X de Y listas" y si la explicación baja a la vista: se
@@ -2011,6 +2226,7 @@ export function renderTabExtraConfig(container, state, root, { hasBrutos, hasGsP
       // no se redibuja nada — el analista no pierde el foco por gusto.
       if (estaba !== !!sel.value) {
         renderTabExtraConfig(container, state, root, { hasBrutos, hasGsPers, hasNr });
+        renderWizardNav(root, state);
       }
     });
   });
@@ -2041,15 +2257,34 @@ export function renderTabExtraConfig(container, state, root, { hasBrutos, hasGsP
       const k = btn.dataset.tabExtraOmit;
       if (esOmitido(state.tabExtraConfig[k])) delete state.tabExtraConfig[k];
       else state.tabExtraConfig[k] = OMITIDO;
+      solas.delete(k);
+      if (aPedir.has(k)) recien.add(k);
       await guardarConfig();
       // Re-renderiza el panel entero para que el <select> deshabilitado/
       // habilitado y el badge "⊘ declarada ausente" se vean sin esperar al
       // próximo re-render completo del paso.
       renderTabExtraConfig(container, state, root, { hasBrutos, hasGsPers, hasNr });
+      // Al redibujar, la app pudo volver a reconocer la columna: ya no falta nada.
+      renderWizardNav(root, state);
     });
   });
 
-  container.appendChild(panel);
+  panel.querySelectorAll('[data-tab-extra-vaciar]').forEach(btn => btn.addEventListener('click', async () => {
+    // Queda dicho para los meses que vienen: borrarla sola haría que la app la vuelva a ofrecer siempre.
+    state.tabExtraConfig[btn.dataset.tabExtraVaciar] = OMITIDO;
+    solas.delete(btn.dataset.tabExtraVaciar);
+    await guardarConfig();
+    renderTabExtraConfig(container, state, root, { hasBrutos, hasGsPers, hasNr });
+  }));
+
+  panel.querySelectorAll('[data-tab-extra-candidata]').forEach(btn => btn.addEventListener('click', () => {
+    const sel = btn.closest('[data-fu-field-group]').querySelector('select');
+    sel.value = btn.dataset.tabExtraCandidata;
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+  }));
+
+  if (anterior) anterior.replaceWith(panel);
+  else container.appendChild(panel);
 }
 
 // ── Paso 2: Configurar período y ejecutar ────────────────────────────────────
@@ -2211,7 +2446,7 @@ async function runOneControl(ctrl, state, clientTolerance) {
   const tab       = state.tab;
 
   const mapping = {
-    tab:    { ...(tab?.mapping || {}), ...state.tabExtraConfig },
+    tab:    { ...(tab?.mapping || {}), ...columnasDelTabulado(state.tabExtraConfig) },
     period: state.period,
     // Cómo se decide si dos legajos son el mismo empleado, para ESTE cliente
     // (D-038). Se resuelve una vez por corrida y viaja en el mapping para
@@ -2392,7 +2627,7 @@ async function executeControls(state, container, root) {
       // Un dato de la corrida (el tipo de cambio del GTN de GSMA) no se guarda:
       // precargado el mes siguiente sería un dato viejo con cara de nuevo.
       if (cfg.perRun) continue;
-      const value = state[cfg.stateKey];
+      const value = loQueAlguienEligio(state, cfg.stateKey);
       if (valeGuardar(value)) {
         await saveControlConfig(state.client.code, cfg.key, { params: value });
       }
@@ -2626,7 +2861,7 @@ function runWarningSources(state) {
     files.push({
       fileType:   'tab_control',
       parsedRows: state.tab.parsedRows,
-      mapping:    state.tabExtraConfig,
+      mapping:    columnasDelTabulado(state.tabExtraConfig),
     });
   }
 

@@ -76,6 +76,18 @@ export const FAQ = [
 
   // ── Cargar archivos ───────────────────────────────────────────────────────
   {
+    id: 'todos-los-archivos-juntos',
+    topic: 'files',
+    question: '¿Puedo soltar todos los archivos juntos?',
+    answer: [
+      'Sí, en la zona de arriba y en cualquier orden. Cada uno va a su renglón por el nombre del archivo.',
+      'Si el nombre no dice cuál es, o hay dos Tabulados en la misma pantalla, te pregunta y contestás con un botón. Mientras quede una pregunta no se puede seguir.',
+      'De las columnas sólo te pregunta la que falta, la que se parece pero no es exacta y la que se usaba otro mes y ya no viene. Para ver las que reconoció sola, abrí las columnas en el renglón del archivo.',
+      'También podés cargar cada archivo en su renglón, como siempre.',
+    ],
+    keywords: ['soltar', 'arrastrar', 'varios archivos', 'todos juntos', 'zona', 'cuál es', 'reconoce'],
+  },
+  {
     id: 'no-encuentra-encabezado',
     topic: 'files',
     question: '¿Qué hago si el archivo no se reconoce o dice que falta el encabezado?',

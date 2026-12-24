@@ -204,3 +204,43 @@ export function buildParserMapping(headers, catalogRows, codigoToKey) {
 
   return mapping;
 }
+
+/**
+ * De lo que propuso `buildParserMapping`, las claves que conviene mostrarle a alguien antes de usarlas (D-165). Una
+ * columna equivocada no da un vacío, da un número coherente. Se dan por seguras: el nombre exacto; el nombre exacto
+ * detrás de un número («3903-INDEM_PREAVISO»); o el código conocido con un nombre que se le parece («8802-GTOS_PERSONAL»).
+ * Queda como dudoso lo demás —un nombre parecido, el código conocido con otro nombre («1003-PREMIO»), un alias detrás
+ * de un número que no se conoce («4899-COCHERA»)— y lo que tiene otra columna igual de buena.
+ *
+ * @returns {string[]} claves del mapeo
+ */
+export function clavesDudosas(headers, catalogRows, codigoToKey, mapping) {
+  const catalogo = new Map(catalogRows.map(c => [c.codigo, c]));
+  return Object.entries(codigoToKey).filter(([codigo, key]) => {
+    const elegida = mapping?.[key];
+    if (!elegida) return false;
+    const nCodigo = normalizeName(codigo);
+    const alias = catalogo.get(codigo)?.alias || [];
+    const codigos = [codigo, ...alias].map(a => String(a ?? '').trim().match(/^(\d+)[-_]?$/)?.[1]).filter(Boolean);
+    const nombres = [nCodigo, ...alias.map(normalizeName)].filter(n => n && !/^\d+$/.test(n));
+    // 2 = es la del código conocido · 1 = se llama igual · 0 = dudosa
+    const seguridad = (h) => {
+      const code = codeOfColumn(h);
+      if (!code) return nombres.includes(normalizeName(h)) ? 1 : 0;
+      const nombre = normalizeName(String(h).trim().slice(code.length));
+      if (codigos.includes(code)) return !nombre || nombres.some(n => n.includes(nombre) || nombre.includes(n)) ? 2 : 0;
+      return nombre === nCodigo ? 1 : 0;
+    };
+    const nivel = seguridad(elegida);
+    return nivel === 0 || headers.filter(h => seguridad(h) >= nivel).length > 1;
+  }).map(([, key]) => key);
+}
+
+/** Las claves dudosas de un reporte por legajo: las de sus conceptos, y la del legajo si hay dos columnas que podrían serlo. */
+export function dudosasPorLegajo(headers, mapping, catalogRows, codigoToKey, legajoAliases) {
+  const esLegajo = h => legajoAliases.some(a => a.toLowerCase() === String(h).toLowerCase());
+  return [
+    ...(mapping?.legajoColumn && headers.filter(esLegajo).length > 1 ? ['legajoColumn'] : []),
+    ...clavesDudosas(headers, catalogRows, codigoToKey, mapping),
+  ];
+}
