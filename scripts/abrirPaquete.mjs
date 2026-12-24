@@ -19,6 +19,9 @@ const contenido = (dir) => (esCarpeta(dir) ? readdirSync(dir).filter(n => !DEL_S
 const archivosDe = (dir) => contenido(dir).filter(x => !esCarpeta(x));
 const carpetasDe = (dir) => contenido(dir).filter(esCarpeta);
 
+// Lo que la extracción deja siempre y ningún control usa: avisarlo en cada corrida tapa lo que sí hay que mirar.
+const SIEMPRE_AFUERA = new Set(['extraccion.log', 'val_contrato', 'val_conv_categ', 'i_acumulado', 'iacum_conceptos_13m', 'siradig_adicional', 'hist_categor']);
+
 const norm = (x) => String(x ?? '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Z0-9]/g, '');
 
 /**
@@ -63,13 +66,13 @@ export async function abrirPaquete(raiz, ruta) {
   const parametros = seed.controlConfigs.find(c => c.clientCode === client?.code && c.controlId === PARAMETROS_CONFIG_ID)?.params || null;
 
   const TIPOS = ['planilla', 'acreditacion', 'siradig'];
-  const sinUsar = carga.noUsadas.map(t => `la app no usa la tabla ${t}`);
+  const sinUsar = carga.noUsadas.filter(t => !SIEMPRE_AFUERA.has(t)).map(t => `la app no usa la tabla ${t}`);
   for (const x of [...carpetasDe(ruta).filter(d => !TIPOS.includes(basename(d).toLowerCase())), ...TIPOS.flatMap(t => carpetasDe(join(ruta, t)))]) {
     sinUsar.push(`la subcarpeta "${basename(x)}": sólo se miran los archivos que están adentro de "planilla", "acreditacion" o "siradig"`);
   }
   const sueltos = archivosDe(ruta).filter(x => carga.ignorados.includes(basename(x)));
   const esZip = x => extname(x).toLowerCase() === '.zip';
-  for (const x of sueltos) if (!esZip(x)) sinUsar.push(`${basename(x)} está suelto en la carpeta y no se sabe qué es: si es la planilla de novedades o el archivo del banco, va en la subcarpeta "planilla" o "acreditacion"`);
+  for (const x of sueltos) if (!esZip(x) && !SIEMPRE_AFUERA.has(basename(x).toLowerCase())) sinUsar.push(`${basename(x)} está suelto en la carpeta y no se sabe qué es: si es la planilla de novedades o el archivo del banco, va en la subcarpeta "planilla" o "acreditacion"`);
   function delPeriodo(tipo) {
     const out = [];
     for (const x of [...archivosDe(join(ruta, tipo)), ...(tipo === 'siradig' ? sueltos.filter(esZip) : [])]) {

@@ -5809,3 +5809,31 @@ guardaría una corrida en otro mes sin que nadie lo haya dicho.
 
 **Alternativa descartada:** abrir cada archivo y decidir por el contenido. Dos reportes de Meta4 comparten títulos, y el Tabulado de una empresa
 es igual al de otra.
+
+---
+
+## D-172 — Paquete Meta4 con más clientes reales: cuenta partida, archivo de banco de Bonafide y totales que copian otro concepto
+
+**Fecha:** 24/12/2026 · **Decidió:** la sesión, al corregir lo que marcó mal con paquetes reales. A confirmar con Willy.
+
+**1. Cuenta partida con más de una paga en el mes** (Acreditación bancaria). Antes se reconocía sólo si al empleado le quedaba una paga sin
+pareja. Ahora cada paga busca los renglones que juntos dan su neto, si hay más renglones que pagas. Con más de una paga valen sólo los de una
+misma acreditación (la misma fecha o, si el formato no la trae, el mismo archivo): si no, dos importes mal que se compensan saldrían en verde.
+
+**2. Archivo de banco de 130 caracteres** (Bonafide). El banco no nos pasó el diseño: las posiciones se dedujeron de tres archivos reales, en los
+que los 27 renglones coinciden con el CUIL, el CBU y el neto de Meta4. Se lee sólo si cada renglón tiene cada dato en su lugar y el CBU es del
+banco que dice el renglón. Los archivos de honorarios del mismo largo vienen con otra forma: no se leen, y se avisa.
+
+**3. Un total que copia otro concepto no se compara** (Contribuciones). Si la fórmula de un concepto de ART fija o seguro de vida sólo repite o
+suma otros, liquidados en el mes y que el control ya mira, queda afuera con una nota. Si alguna parte de la fórmula no se pudo leer, se sigue
+comparando. En Bonafide la ART variable no se recalcula, porque su base no se guarda en el acumulado: ya se avisaba y sigue en amarillo.
+
+**4. Lo que la extracción deja siempre no se avisa** (corrida automática): siete nombres fijos en `scripts/abrirPaquete.mjs`. Cualquier otro
+archivo o tabla que no se use se sigue avisando.
+
+**Verificado** con los ocho paquetes, antes y después: cambian sólo Bonafide (noviembre y SAC de junio) y PGI. El Excel y la pantalla dan lo
+mismo en los ocho. En la PC de Willy corrieron además, con la versión anterior a estos arreglos, ocho clientes con tablas grandes (Sportline,
+Campari, Copetro, Finadiet, TIM, DLA, Carrier y Lowsedo): 16 de 21 controles cada uno, en menos de diez segundos. De esos no se comparó la pantalla.
+
+**Queda para que lo defina Willy:** en DLA, Valores forzados marca a 171 legajos porque el sueldo cargado no es el que se paga: la fórmula de
+Meta4 lo calcula desde la Compensación Total. Es un aviso de más; no se tocó porque cambia el criterio del control.
