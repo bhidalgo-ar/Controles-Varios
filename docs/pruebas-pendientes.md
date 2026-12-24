@@ -885,6 +885,8 @@ No necesita archivos de cliente. En una PC con Windows:
 - [ ] Con varios controles en la misma corrida: ¿lo primero que ves es lo que hay que mirar? «Sin diferencias» va plegado.
 - [ ] En «Legajos por control», tocá un legajo que salga en dos o más: el panel dice qué marcó cada control. ¿Te evita investigarlo dos veces?
 - [ ] En «Por qué hay diferencias», tocá un legajo: se tiene que abrir la Planilla con ese legajo buscado.
+- [ ] Corregí algo y volvé a correr el mismo control: «Qué se arregló desde la última corrida» tiene que nombrar a los que tocaste
+      en «corregidos». Si sacaste a alguien del archivo, tiene que salir en «ya no se marca».
 - [ ] En Variación de netos del Paquete Meta4, con el corte en 10 %: fijate si marca legajos que no hace falta mirar.
 
 ## 11 · Lo que NO deja nada para probar (para que no lo busques)

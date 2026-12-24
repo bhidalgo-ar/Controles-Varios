@@ -352,7 +352,7 @@ export const FAQ = [
     answer: [
       'Desde los resultados, tocá «Volver a la configuración»: volvés con los controles y los archivos cargados. Cambiá sólo el que corregiste y ejecutá. En el paquete de Meta4 el botón es «Volver al paquete».',
       'Funciona con la última corrida, mientras no cierres ni recargues la página. El Tabulado se borra solo a las 2 horas y hay que volver a cargarlo. Antes de ejecutar, mirá qué archivos quedaron: puede estar puesto el Tabulado de la corrida anterior.',
-      'Las columnas que asignaste sí quedan guardadas para el cliente. Cada corrida se guarda aparte: la nueva no pisa la anterior.',
+      'Las columnas que asignaste sí quedan guardadas para el cliente. Cada corrida se guarda aparte: la nueva no pisa la anterior. En el Resumen, «Qué se arregló desde la última corrida» dice a quién corregiste, quién sigue y quién es nuevo.',
     ],
     keywords: ['repetir', 'reprocesar', 'ejecutar de nuevo', 'corregir un archivo', 'cargar otra vez', 'reconfigurar', 'recargar'],
   },
