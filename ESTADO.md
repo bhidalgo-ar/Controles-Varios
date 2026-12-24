@@ -29,7 +29,7 @@
 - Qué es: la configuración publicada se ofrece sola en el inicio (D-150), un comparador que dice qué cambia en paquetes reales antes de subir un cambio de cálculo (D-151) y los controles del Paquete Meta4 que corren al terminar la extracción y dejan un Excel en una carpeta común (D-152).
 - Punto: D-152 da lo mismo que la pantalla en el paquete real de Piano de noviembre (21 controles, comparados fila por fila). Sin probar: Windows, OneDrive, un paquete de Sportline y las planillas y el archivo del banco con datos reales.
 - Próximo paso: piloto con Sportline (Florencia) y Piano (Willy, 24/12). Antes: que el portero llame al script en la PC de Willy (con su OK), sumar a Florencia al tablero «Extracciones Meta4», crear la carpeta de las corridas y pedir Piano de diciembre como v2, porque la v1 es una prueba anterior a la liquidación. Willy define en qué carpeta va cada cliente: pidió una para todos, y también que no cualquiera vea toda la cartera.
-- Después: un botón que abre la Ticketera de Soporte con el problema ya escrito (aprobado). El pedido de extracción desde el Cronograma quedó descartado.
+- La Guía tiene «Pedir ayuda»: arma el texto y abre la Ticketera de Soporte; falta cargar un pedido real. El pedido de extracción desde el Cronograma quedó descartado.
 - Detalle: D-150 a D-152, `docs/pruebas-pendientes.md` §10 quinquies.
 
 ## Paquete Meta4 — 21 controles en la pantalla, la mayoría ya comparada con el script en paquetes reales; faltan los bancos, las planillas de Campari y las decisiones de Guille

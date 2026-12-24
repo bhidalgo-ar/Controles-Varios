@@ -873,6 +873,9 @@ No necesita archivos de cliente. En una PC con Windows:
 - [ ] Buscá una duda con tus palabras y fijate si aparece.
 - [ ] Que un analista corra un control que nunca corrió, siguiéndola.
 
+**Pedir ayuda (24/12).** En la Guía, abierta desde un resultado: «Pedir ayuda» trae el cliente, el mes y el control. El botón copia el
+texto y abre el formulario de la Ticketera (pide entrar a monday). Falta cargar un pedido de verdad y ver qué contesta Claude.
+
 ## 10 quater · Rediseño de resultados — desde el 2026-12-24
 
 - [ ] Abrí la Planilla de un control que uses siempre: cada total tiene que caer debajo de su columna y la barra tiene que

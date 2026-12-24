@@ -45,3 +45,30 @@ test('busca en controles y en dudas, y muestra la respuesta', async ({ page }) =
   await page.fill('.g-search', 'xyzzy');
   await expect(page.locator('.g-empty')).toBeVisible();
 });
+
+test('pedir ayuda arma el texto con el control, lo copia y abre la Ticketera', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.evaluate(() => { window.abiertas = []; window.open = (url) => { window.abiertas.push(url); return null; }; });
+  await page.click('#abrir-control');
+  await page.click('[data-act="help"]');
+  const texto = page.locator('.g-help');
+  await expect(texto).toHaveValue(/Control de la app: Rendimiento vs Tabulado\nQué esperaba: /);
+  await texto.fill('Qué salió: otra cosa');
+  await page.click('[data-act="help"]');
+  await expect(texto).toHaveValue('Qué salió: otra cosa');   // volver a tocarlo no borra lo escrito
+  await page.click('[data-act="ask"]');
+  await expect(page.locator('.g-answer [role="status"]')).toContainText('Copiado');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe('Qué salió: otra cosa');
+  expect(await page.evaluate(() => window.abiertas)).toEqual(['https://wkf.ms/4bu6hNR']);
+});
+
+test('si no se puede copiar, lo dice y deja el link a mano', async ({ page }) => {
+  await page.evaluate(() => { navigator.clipboard.writeText = () => Promise.reject(new Error('no')); });
+  await page.click('#abrir-lista');
+  await expect(page.locator('.g-count')).toBeVisible();
+  await page.click('[data-act="help"]');
+  await expect(page.locator('.g-help')).toHaveValue(/Control de la app: \n/);   // el primero de la lista no lo eligió nadie
+  await page.click('[data-act="ask"]');
+  await expect(page.locator('.g-answer [role="status"]')).toContainText('No se pudo copiar solo');
+  await expect(page.locator('.g-answer [role="status"] a')).toBeVisible();
+});
