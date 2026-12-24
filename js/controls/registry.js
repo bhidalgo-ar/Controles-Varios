@@ -294,13 +294,14 @@ import {
   runM4pPlanillaNovedades, summarizeM4pPlanillaNovedades, renderM4pPlanillaNovedadesResults,
   runM4pPlanillaAusencias, summarizeM4pPlanillaAusencias, renderM4pPlanillaAusenciasResults,
   runM4pAcreditacion, summarizeM4pAcreditacion, renderM4pAcreditacionResults,
-  UMBRAL_NETOS_PCT, MESES_PRUEBA, MESES_SOBREGIRO, MESES_HABITUAL,
+  UMBRAL_NETOS_PCT, MESES_PRUEBA, MESES_SOBREGIRO, MESES_HABITUAL, columnasDe,
 } from './meta4Paquete.js';
 import {
   runM4pAportesSac, summarizeM4pAportesSac, renderM4pAportesSacResults,
   runM4pSiradig, summarizeM4pSiradig, renderM4pSiradigResults,
   runM4pCargasFamilia, summarizeM4pCargasFamilia, renderM4pCargasFamiliaResults,
   runM4pParametrosVigencia, summarizeM4pParametrosVigencia, renderM4pParametrosVigenciaResults,
+  columnasFiscal,
 } from './meta4PaqueteFiscal.js';
 
 import { renderContaDesglosadaConfigEditor } from '../ui/contaDesglosadaConfigEditor.js';
@@ -346,7 +347,10 @@ const META4_PAQUETE = {
   appliesWhen: () => true,
   tabRequired: false,
   additionalFiles: [],
+  // Las columnas de sus hallazgos, para el Excel que se arma sin pantalla (D-152).
+  columnas: columnasDe,
 };
+const META4_PAQUETE_FISCAL = { ...META4_PAQUETE, columnas: columnasFiscal };
 const NOTA_PAQUETE = 'No compara importes contra el monto de diferencia del cliente: marca o no marca un legajo con su propio criterio, y todo sale "a revisar".';
 
 const MARVAL_ONLY = { scope: 'cliente', scopeMeta: { clients: ['MARVAL'] } };
@@ -1974,7 +1978,7 @@ export const CONTROL_REGISTRY = {
   // 03, 13, 14 y 19 del paquete (js/controls/meta4PaqueteFiscal.js; spec §13).
   m4p_aportes_sac: {
     id: 'm4p_aportes_sac',
-    ...META4_PAQUETE,
+    ...META4_PAQUETE_FISCAL,
     ownTolerance: { note: 'Marca la diferencia de más de 1 peso en la base del SAC para aportes. ' + NOTA_PAQUETE },
     label: 'Aportes sobre SAC',
     description: 'Controla la base del aguinaldo para aportes de cada legajo que cobró SAC en el mes, con el tope proporcional a los días del semestre.',
@@ -1997,7 +2001,7 @@ export const CONTROL_REGISTRY = {
 
   m4p_siradig: {
     id: 'm4p_siradig',
-    ...META4_PAQUETE,
+    ...META4_PAQUETE_FISCAL,
     ownTolerance: { note: 'Compara con un peso de tolerancia lo declarado en ARCA contra lo importado en Meta4: es una copia, no una medición con margen. ' + NOTA_PAQUETE },
     label: 'SIRADIG: deducciones',
     description: 'Compara lo que cada empleado declaró en el F.572 (el ZIP que se baja de ARCA) con lo que quedó importado en Meta4.',
@@ -2021,7 +2025,7 @@ export const CONTROL_REGISTRY = {
 
   m4p_cargas_familia: {
     id: 'm4p_cargas_familia',
-    ...META4_PAQUETE,
+    ...META4_PAQUETE_FISCAL,
     ownTolerance: { note: 'Compara con un peso de tolerancia la deducción que corresponde por lo declarado contra la computada. ' + NOTA_PAQUETE },
     label: 'Cargas de familia',
     description: 'Compara las cargas de familia declaradas en el F.572 de ARCA con las importadas en Meta4 y con la deducción por cónyuge y por hijos que Ganancias computó.',
@@ -2046,7 +2050,7 @@ export const CONTROL_REGISTRY = {
 
   m4p_parametros_vigencia: {
     id: 'm4p_parametros_vigencia',
-    ...META4_PAQUETE,
+    ...META4_PAQUETE_FISCAL,
     ownTolerance: { note: 'No compara importes contra el monto de diferencia del cliente: marca o no marca un parámetro con su propio criterio, y todo sale "a revisar".' },
     label: 'Parámetros con vigencia',
     description: 'Revisa los parámetros de la sociedad (topes, mínimos, valores de Ganancias): que no falte valor en una paga y que no haya dos valores a la vez. Avisa sin frenar: nunca sale en rojo.',

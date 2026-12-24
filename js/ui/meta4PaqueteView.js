@@ -26,7 +26,7 @@ import { resolveClientTolerance, stampTolerance } from '../controls/tolerance.js
 import { armarPaquete, evaluarNecesidades, NECESIDADES, diagnosticoNeto, validarNetoParaGuardar, META4_ANCLAS, ARCHIVOS_PERIODO } from '../controls/meta4Paquete.js';
 import { PARAMETROS_CONFIG_ID, PARAM_DEFS, textoValor } from '../controls/meta4Parametros.js';
 import { renderMeta4ParametrosEditor } from './meta4ParametrosEditor.js';
-import { PAQUETE_TABLAS, leerCarga, tablaDeArchivo, clienteCoincide, leerNombreCarpeta, motivoFrenoCliente } from '../parsers/meta4PaqueteParser.js';
+import { PAQUETE_TABLAS, leerCarga, tablaDeArchivo, clienteCoincide, leerNombreCarpeta, motivoFrenoCliente, esExcelAutomatico } from '../parsers/meta4PaqueteParser.js';
 import { currentPeriod, previousPeriod, periodToLabel } from '../utils/dates.js';
 import { setHeader } from './appHeader.js';
 import { savePaqueteSession, getPaqueteSession, tomarCorrerDeNuevo } from './paqueteSession.js';
@@ -603,7 +603,7 @@ export async function renderMeta4PaqueteView(root, clientId) {
     if (!files.length) return;
     const deCarpeta = !!carpeta || files.some(f => (f.webkitRelativePath || '').includes('/'));
     let csv = files.filter(f => tablaDeArchivo(f.name));
-    const sueltos = files.filter(f => !tablaDeArchivo(f.name));
+    const sueltos = files.filter(f => !tablaDeArchivo(f.name) && !esExcelAutomatico(f.name));
     state.avisosArchivos = [];
     if (esUnPaquete(csv, deCarpeta)) {
       if (!await cargar(csv, carpeta)) { render(); return; }

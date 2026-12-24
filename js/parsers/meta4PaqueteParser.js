@@ -607,6 +607,13 @@ export async function leerCarga(files, { onProgress, carpeta = null } = {}) {
 }
 
 /**
+ * El Excel que deja la corrida automática adentro de la carpeta del paquete (D-152). La pantalla lo saltea: es un
+ * resultado, no un archivo del período.
+ */
+export const EXCEL_AUTOMATICO = 'Controles-automaticos_';
+export const esExcelAutomatico = (nombre) => String(nombre ?? '').replace(/^~\$/, '').startsWith(EXCEL_AUTOMATICO);
+
+/**
  * ¿El cliente de resumen.json es el cliente elegido? null = no se puede saber.
  * El paquete lo nombra con la clave del portero; si no es el código de la app,
  * el admin la carga en el cliente (`meta4Clave`, D2 de la spec).
