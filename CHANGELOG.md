@@ -7,6 +7,10 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(scripts): el comparador de versiones avisa cuando una carpeta está vacía — 2026-12-24
+
+Una carpeta de cliente sin archivos se salteaba en silencio y parecía probada. Ahora sale en «No se pudieron comparar».
+
 ### fix(paquete-meta4): Valores forzados no marca a cada legajo cuando Meta4 calcula el concepto con otros — 2026-12-24
 
 Si el valor cargado no coincide con lo liquidado en ningún legajo y la fórmula de Meta4 calcula ese concepto con otros, sale **un aviso por concepto**

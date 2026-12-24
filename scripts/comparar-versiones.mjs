@@ -85,6 +85,7 @@ const fallas = [];
   // Lo que parece un paquete y no se usa, se dice.
   else if (tablas) fallas.push({ paquete: nombre, version: 'las dos', motivo: 'tiene tablas de Meta4 pero no resumen.json: no se sabe de qué cliente y mes es' });
   else if (resumen) fallas.push({ paquete: nombre, version: 'las dos', motivo: 'tiene resumen.json pero ninguna tabla' });
+  else if (!entradas.length && dir !== args.carpeta) fallas.push({ paquete: nombre, version: 'las dos', motivo: 'la carpeta está vacía' });
   for (const e of entradas) {
     if (e.dir && !((tablas || resumen) && DEL_PERIODO.includes(e.n.toLowerCase()))) buscar(join(dir, e.n));
   }
