@@ -204,7 +204,7 @@ test('la barra de herramientas del Detalle queda a la vista al scrollear', async
   await page.locator('.page-content').evaluate(el => { el.scrollTop = 400; });
   await expect.poll(async () => (await toolbar.boundingBox()).y).toBeLessThanOrEqual(antes.y);
   await expect(toolbar).toBeInViewport();
-  await expect(page.locator('.results-toolbar--sticky .btn')).toBeVisible();
+  await expect(page.locator('.results-toolbar--sticky .btn--primary')).toBeVisible();
 });
 
 test('el menú Exportar ofrece Excel y JSON, y avisa que lleva datos personales', async ({ page }) => {
@@ -212,7 +212,7 @@ test('el menú Exportar ofrece Excel y JSON, y avisa que lleva datos personales'
 
   const menu = page.locator('.app-header__primary');
   const trigger = menu.locator('.btn--primary');
-  await expect(trigger).toHaveText('⬇ Exportar ▾');
+  await expect(trigger).toHaveText('⬇ Exportar corrida ▾');
   await trigger.click();
 
   const panel = menu.locator('.row-menu__panel');

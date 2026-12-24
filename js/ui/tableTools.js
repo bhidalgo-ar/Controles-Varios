@@ -249,10 +249,7 @@ export function createResultsToolbar(container, { left } = {}) {
   const chipped = [...leftGroup.querySelectorAll(`select[data-chips="${CHIPS_DECLARADOS}"]`)]
     .map(chipifySelect).filter(Boolean);
   if (chipped.some(c => c.startedFiltered)) {
-    const hint = document.createElement('span');
-    hint.className = 'results-toolbar__hint';
-    hint.textContent = 'Este filtro arrancó activo porque el control terminó con errores.';
-    rightGroup.insertBefore(hint, kpisEl);
+    const hint = addToolbarHint(toolbar, 'Este filtro arrancó activo porque el control terminó con errores.');
     for (const c of chipped) c.onUserChange(() => hint.remove());
   }
 
@@ -262,6 +259,15 @@ export function createResultsToolbar(container, { left } = {}) {
   container.closest('.tabs')?.classList.add('tabs--sticky');
 
   return { toolbar, searchEl, exportEl, kpisEl };
+}
+
+/** Una línea chica debajo de la barra: adentro la partía en dos renglones. */
+export function addToolbarHint(toolbar, text) {
+  const hint = document.createElement('p');
+  hint.className = 'results-toolbar__hint';
+  hint.textContent = text;
+  toolbar.insertAdjacentElement('afterend', hint);
+  return hint;
 }
 
 /**
@@ -751,14 +757,18 @@ function initSelectionTotals(tableEl, dataRows) {
  * Los KPIs de la derecha de la barra: cuántas filas hay y cuántas tienen
  * diferencia. El conteo de diferencias sale de las celdas Δ que ya pintó
  * `diffCellHtml`; si el control no las usa, no se muestra — un "0 con
- * diferencias" sobre una tabla que no compara nada sería falso.
+ * diferencias" sobre una tabla que no compara nada sería falso. Tampoco se
+ * muestra si la barra tiene los chips de estado, que ya traen ese número.
  */
 function initToolbarKpis(searchEl, tableEl, dataRows) {
   const host = searchEl?.closest('.results-toolbar')?.querySelector('.results-toolbar__kpis');
   if (!host) return { update() {} };
 
   const total    = dataRows.length;
-  const comparaA = tableEl.querySelector('tbody .rb-magcell') !== null;
+  // Con chips de estado, "Con diferencia 23" ya lo dice: repetirlo acá sólo
+  // empujaba la barra a dos renglones.
+  const conChips = host.closest('.results-toolbar').querySelector('.results-chips') !== null;
+  const comparaA = !conChips && tableEl.querySelector('tbody .rb-magcell') !== null;
   const conDif   = dataRows.filter(tr => tr.querySelector('.rb-diffbadge--error')).length;
 
   const difHtml = comparaA

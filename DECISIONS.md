@@ -4878,3 +4878,17 @@ por qué, y dos analistas que corren el mismo cliente con la misma configuració
 **Qué obliga:** con 10 % se marcan más legajos que antes. Lo que no cambia es sobre qué se mide: el neto sin retroactivos,
 anticipos cubiertos ni no habituales (D-119). Una corrida ya guardada conserva el resultado con el 20 %. El script de
 Python sigue en 20 % hasta que se lo cambie: comparar la app contra el script va a dar diferencias por eso.
+
+## D-132 — La barra de la planilla entra en un renglón, y el Exportar de arriba cambia de nombre
+
+**Fecha:** 24/12/2026 · **Decidió:** Willy, al aprobar el bloque «La planilla que comparten todos» del mockup de resultados.
+El detalle de cómo lograrlo lo eligió Claude.
+
+**Qué:** cinco chips, marcas, buscador, cantidad de filas, Ampliar y Exportar van en un solo renglón a partir de 1.280 píxeles.
+Para eso cede ancho el buscador, Ampliar queda sólo con el ícono (el nombre aparece al pasar el mouse), el aviso de filtro
+activo baja a una línea chica y se saca el cartel «N con diferencias» donde ya está el chip «Con diferencia N».
+
+**Qué no cambia:** los cinco chips con sus palabras y su orden (D-074), y que Exportar va último a la derecha.
+
+**Dos Exportar en la misma pantalla:** bajan cosas distintas, así que se quedan los dos. El de la barra superior se llama
+«Exportar corrida» (el veredicto, una fila por control) y el de la planilla sigue siendo «Exportar» (el detalle).

@@ -873,6 +873,13 @@ No necesita archivos de cliente. En una PC con Windows:
 - [ ] Buscá una duda con tus palabras y fijate si aparece.
 - [ ] Que un analista corra un control que nunca corrió, siguiéndola.
 
+## 10 quater · Rediseño de resultados — desde el 2026-12-24
+
+- [ ] Abrí la Planilla de un control que uses siempre: cada total tiene que caer debajo de su columna y la barra tiene que
+      entrar en un renglón. En una pantalla chica puede partirse en dos.
+- [ ] Con una planilla ancha, tocá el botón de las flechas (al lado de Exportar): se amplía a toda la pantalla y vuelve con Escape.
+- [ ] En Variación de netos del Paquete Meta4, con el corte en 10 %: fijate si marca legajos que no hace falta mirar.
+
 ## 11 · Lo que NO deja nada para probar (para que no lo busques)
 
 Varios de los PRs recientes son documentación o andamiaje interno. **Ninguno cambia lo que ves en la

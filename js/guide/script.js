@@ -140,7 +140,7 @@ const exportScene = (ctrl, content) => ({
   screen: 'export', title: 'Bajá el resultado',
   text: ctrl.paquete
     ? 'En la solapa «Detalle», abrí la tarjeta del control, tocá «Exportar» y elegí «Exportar CSV» o «Copiar la tabla».'
-    : 'En la solapa «Detalle», abrí la tarjeta del control y tocá el «Exportar» de adentro. El de arriba baja sólo un resumen de la corrida.',
+    : 'En la solapa «Detalle», abrí la tarjeta del control y tocá el «Exportar» de adentro. El de arriba, «Exportar corrida», baja sólo un resumen.',
   data: { name: controlName(ctrl), ...exportData(ctrl, content) },
 });
 

@@ -112,6 +112,38 @@ test('la planilla agrupa en bandas, dice la base de cálculo y totaliza cada col
   await expect(total.locator('td').nth(1)).toHaveText('2.250.000,00');
 });
 
+test('cada total cae debajo de su columna, y la barra es un solo renglón con Ampliar adentro', async ({ page }) => {
+  await page.locator('[role="tab"]', { hasText: /^Planilla$/ }).click();
+  const tabla = page.locator('table.rb-grid').first();
+  await expect(tabla).toBeVisible();
+
+  // El borde derecho del TEXTO del total contra el del encabezado de su columna.
+  const corridos = await tabla.evaluate(t => {
+    const der = el => { const r = document.createRange(); r.selectNodeContents(el); return r.getBoundingClientRect().right; };
+    const heads = t.tHead.rows[1].cells;
+    let col = 0; const out = [];
+    for (const c of t.tFoot.rows[0].cells) {
+      if (c.colSpan === 1 && c.textContent.trim() && c.classList.contains('rb-col--num')) {
+        out.push(Math.abs(der(c) - der(heads[col])));
+      }
+      col += c.colSpan;
+    }
+    return out;
+  });
+  expect(corridos.length).toBeGreaterThan(0);
+  for (const d of corridos) expect(d).toBeLessThanOrEqual(1);
+
+  const barra = page.locator('.tabs__panel:not([hidden]) .results-toolbar--sticky');
+  expect((await barra.boundingBox()).height).toBeLessThan(75);
+
+  const ampliar = barra.getByRole('button', { name: 'Ampliar' });
+  await ampliar.click();
+  await expect(page.locator('.rb-grid-wrap--full')).toHaveCount(1);
+  await expect(page.getByRole('button', { name: 'Salir de pantalla completa' })).toBeInViewport();
+  await page.keyboard.press('Escape');
+  await expect(ampliar).toBeVisible();
+});
+
 test('al scrollear a la derecha, las columnas congeladas y el rótulo de la banda siguen visibles', async ({ page }) => {
   await page.locator('[role="tab"]', { hasText: /^Planilla$/ }).click();
   const wrap = page.locator('.rb-grid-wrap').first();

@@ -30,6 +30,7 @@ import { buildRunExportItems, EXPORT_PRIVACY_NOTE } from './runExport.js';
 import { columnWarningsOf } from './runWarnings.js';
 import { fileTypeLabel } from './fileTypes.js';
 import { getRunSession } from './runSession.js';
+import { addToolbarHint } from './tableTools.js';
 import { pedirCorrerDeNuevo } from './paqueteSession.js';
 
 // 'unchecked' = "Sin controlar" (D-118): el control no corrió o no pudo comparar a nadie. No es rojo ni aprobado.
@@ -556,14 +557,11 @@ function applySearch(card, search) {
 }
 
 function showPrefilterHint(card) {
-  const right = card.querySelector('.tabs__panel:not([hidden]) .results-toolbar__right')
-    || card.querySelector('.results-toolbar__right');
-  if (!right || right.querySelector('[data-prefilter-hint]')) return;
-  const hint = document.createElement('span');
-  hint.className = 'results-toolbar__hint';
+  const toolbar = card.querySelector('.tabs__panel:not([hidden]) .results-toolbar--sticky')
+    || card.querySelector('.results-toolbar--sticky');
+  if (!toolbar || toolbar.parentElement.querySelector('[data-prefilter-hint]')) return;
+  const hint = addToolbarHint(toolbar, 'Este filtro arrancó activo porque venías del Resumen.');
   hint.dataset.prefilterHint = '1';
-  hint.textContent = 'Este filtro arrancó activo porque venías del Resumen.';
-  right.prepend(hint);
 
   // Se va solo en cuanto el analista toca cualquier filtro: a partir de ahí el
   // recorte es el suyo y el cartel mentiría.

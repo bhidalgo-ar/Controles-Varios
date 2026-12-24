@@ -75,7 +75,7 @@ test('los KPIs cuentan filas y diferencias de la tabla que se está mirando', as
   // Cuatro legajos evaluados, dos con diferencia: el chip arranca en "Con
   // diferencia", así que se están mirando 2 de 4.
   await expect(page.locator('.results-toolbar__kpis')).toContainText('2 de 4 filas');
-  await expect(page.locator('.results-kpi__badge--error')).toHaveText('2 con diferencias');
+  await expect(page.locator('.results-chip--dif .results-chip__count')).toHaveText('2');
 
   await page.locator('.table-search__input').fill('826');
   await page.locator('.table-search__input').press('Enter');
@@ -116,10 +116,13 @@ test('el encabezado de dos niveles se pega escalonado y cada grupo tiene su tint
   // dim, nunca el mismo color.
   const cols = page.locator('table.rb-grid thead tr:last-child th');
   const [fondoA, fondoB] = await Promise.all([
-    cols.nth(2).evaluate(el => getComputedStyle(el).backgroundColor),
-    cols.nth(5).evaluate(el => getComputedStyle(el).backgroundColor),
+    cols.nth(2).evaluate(el => getComputedStyle(el).backgroundImage),
+    cols.nth(5).evaluate(el => getComputedStyle(el).backgroundImage),
   ]);
   expect(fondoA).not.toBe(fondoB);
+  // El tinte va sobre un fondo opaco: el encabezado es fijo y las filas le pasan
+  // por debajo, así que translúcido dejaba leer los importes a través.
+  expect(await cols.nth(2).evaluate(el => getComputedStyle(el).backgroundColor)).toMatch(/^rgb\(/);
 
   // La 2ª fila del encabezado se pega DEBAJO de la 1ª, no encima.
   const top2 = await cols.first().evaluate(el => getComputedStyle(el).top);
