@@ -286,6 +286,9 @@ const santander = (ds, { cola = true, cant = ds.length, total = null, nombre = '
     const x = calcularAcreditacion(paquete(dosPagas, { legs: [1] }), PERIODO, [], archivos);
     assert(`dos acreditaciones mal que se compensan entre sí se marcan (${cual})`, x.conteos.alertas === 1 && !delLegajo(x, 1).some(f => /Cuenta partida/.test(f.obs)), delLegajo(x, 1));
   }
+  const sobraYfalta = calcularAcreditacion(paquete([fila('1', '2026-11-13', 'IMP_NETO', 1000), fila('1', P28, 'IMP_NETO', 1500)], { legs: [1] }), PERIODO, [],
+    [archivo('q1.txt', [cred(1, 600), cred(1, 400), cred(1, 300)]), archivo('mes.txt', [cred(1, 1200)])]);
+  assert('lo que sobró en una quincena no completa la otra paga: se marca', sobraYfalta.conteos.alertas === 1, delLegajo(sobraYfalta, 1));
   const unoYuno = calcularAcreditacion(paquete([fila('1', '2026-11-13', 'IMP_NETO', 500), fila('1', P28, 'IMP_NETO', 1000)], { legs: [1] }), PERIODO, [], [santander([[1, 450], [1, 550]])]);
   assert('dos pagas y dos renglones que suman una de ellas: son dos importes distintos, no una cuenta partida',
     delLegajo(unoYuno, 1).length === 2 && delLegajo(unoYuno, 1).every(f => f.alerta && f.diferencia !== null), delLegajo(unoYuno, 1));

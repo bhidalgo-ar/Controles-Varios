@@ -350,7 +350,7 @@ function textosDeFormulas(p) {
  */
 function conceptosQueRepite(texto) {
   const leidas = [...todas(/^[ \t]*valor[ \t]*=(.*)$/gim, texto), ...todas(ACABA_RE, texto)].map(m => m[1]);
-  if (leidas.length !== todas(SALIDA_RE, texto).length) return [];
+  if (leidas.length !== todas(SALIDA_RE, texto).length || /\bresultado[ \t]*=(?!=)/i.test(texto)) return [];
   const salidas = leidas.filter(s => !/^\s*(?:0|valor|redoncent[ \t]*\([ \t]*(?:resultado|valor)[ \t]*\))\s*$/i.test(s));
   if (!salidas.length || !salidas.every(s => SOLO_CONCEPTOS_RE.test(s))) return [];
   return [...new Set(salidas.flatMap(s => todas(/[#@](\d+)/g, s).map(m => num(m[1]))))];
@@ -686,6 +686,11 @@ export function calcularContribuciones(p, period, notasBase = []) {
   leerValores(p, b, 'val_sociedad', 'ID_SOCIEDAD', 'sociedad', tab, ilegiblesTab);
   const buscar = (nombres, re) => [...nombres].filter(([, n]) => re.test(n)).map(([i]) => i);
   const nomTab = new Map([...tab].map(([i, f]) => [i, f[0].nombre]));
+  // Sin fórmula, la ART variable se reconoce por el nombre; la del SAC tiene otra base y no entra.
+  // Un total de la ART variable (fórmula "valor = @6093 + @6094 + …", TIM 8852) tampoco: sumaría el SAC y
+  // repetiría lo que ya se compara concepto por concepto.
+  const rVar = buscar(b.nomRl, R_ART_VARIABLE_RE).filter(i => !ALICUOTA_RE.test(b.nomRl.get(i)) && !/\bsac\b/i.test(b.nomRl.get(i))
+    && !formasArt.get(i)?.esTotal);
   /**
    * ¿El concepto sólo repite o suma otros que se liquidaron en el mes y que este control ya mira aparte? Sumarlo
    * contaría dos veces, o compararía la ART variable contra el valor de la fija (Bonafide: "Total ART Fijo" es
@@ -693,21 +698,17 @@ export function calcularContribuciones(p, period, notasBase = []) {
    */
   const tVar = buscar(nomTab, T_ART_VARIABLE_RE);
   const conFormulaArt = armarFormulas(p).sobre(new Set(tVar));
-  const miradoAparte = (c) => conFormulaArt.has(c) || (!ALICUOTA_RE.test(b.nombre(c)) && !T_ART_FIJA_RE.test(b.nombre(c))
-    && (R_ART_FIJA_RE.test(b.nombre(c)) || R_ART_VARIABLE_RE.test(b.nombre(c)) || SCVO_RE.test(b.nombre(c))));
+  const miradoAparte = (c) => conFormulaArt.has(c) || rVar.includes(c)
+    || (!T_ART_FIJA_RE.test(b.nombre(c)) && (R_ART_FIJA_RE.test(b.nombre(c)) || SCVO_RE.test(b.nombre(c))));
   const esCopia = (i) => {
     const de = formasArt.get(i)?.repite || [];
-    return de.length > 0 && de.every(c => c !== i && !tab.has(c) && b.liquidadoEnMes.has(c) && miradoAparte(c));
+    return de.length > 0 && de.every(c => c !== i && !formasArt.get(c)?.repite.includes(i) && !tab.has(c) && b.liquidadoEnMes.has(c) && miradoAparte(c));
   };
   const copias = usados.filter(i => tipoDe.get(i) === 'fijo' && esCopia(i));
   const x = {
     tFijo: buscar(nomTab, T_ART_FIJA_RE), tVar, tScvo: buscar(nomTab, T_SCVO_RE),
     rFijo: buscar(b.nomRl, R_ART_FIJA_RE).filter(i => !esCopia(i)), rScvo: buscar(b.nomRl, SCVO_RE).filter(i => !esCopia(i)), rBase: buscar(b.nomRl, R_BASE_RE),
-    // Sin fórmula, la ART variable se reconoce por el nombre; la del SAC tiene otra base y no entra.
-    // Un total de la ART variable (fórmula "valor = @6093 + @6094 + …", TIM 8852) tampoco: sumaría el SAC y
-    // repetiría lo que ya se compara concepto por concepto.
-    rVar: buscar(b.nomRl, R_ART_VARIABLE_RE).filter(i => !ALICUOTA_RE.test(b.nomRl.get(i)) && !/\bsac\b/i.test(b.nomRl.get(i))
-      && !formasArt.get(i)?.esTotal),
+    rVar,
   };
   const empresaCache = new Map();
   const empresaDe = (leg, f) => {

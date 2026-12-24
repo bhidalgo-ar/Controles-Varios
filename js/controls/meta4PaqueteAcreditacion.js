@@ -675,9 +675,10 @@ export function calcularAcreditacion(p, period, notasBase = [], archivos = []) {
       const f = libres.find(x => igual(delMes.get(clave(l, x)), r.importe, r.tol));
       if (f) { libres = libres.filter(x => x !== f); acreditada.set(clave(l, f), [r]); } else resto.push(r);
     }
+    const unaSola = libres.length === 1;
     for (const f of [...libres]) {
       if (resto.length <= libres.length) break;   // un renglón por paga: son importes distintos, no una partida
-      const juntos = cuentaPartida(resto, delMes.get(clave(l, f)), libres.length === 1);
+      const juntos = cuentaPartida(resto, delMes.get(clave(l, f)), unaSola);
       if (!juntos) continue;
       acreditada.set(clave(l, f), juntos);
       resto = resto.filter(r => !juntos.includes(r)); libres = libres.filter(x => x !== f);
