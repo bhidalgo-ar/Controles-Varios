@@ -1,0 +1,357 @@
+// packageB.js — La Guía de los controles del Paquete Meta4 (13, 14, 09, 11, 22, 08, 12, 10 y 20). Forma de cada entrada: ../content.js.
+
+export const GUIDE_PACKAGE_B = {
+  m4p_siradig: {
+    crosses: {
+      sentence: 'Compara lo que cada empleado declaró en el formulario 572 de ARCA contra lo que quedó importado en Meta4.',
+      a: { name: 'F.572 de ARCA', detail: 'El ZIP que baja el empleador, la última presentación de cada empleado' },
+      b: { name: 'SIRADIG importado en Meta4', detail: 'Las deducciones y los otros empleos del año, en el paquete' },
+      key: 'CUIL del empleado',
+      compares: ['Fecha de la presentación', 'Cada deducción, total del año', 'Otros empleos: ganancia bruta', 'Otros empleos: SAC', 'Otros empleos: retención', 'Quién está de un solo lado'],
+      output: null,
+    },
+    screens: [null, null, 'result'],
+    config: null,
+    example: {
+      title: 'Una presentación nueva que falta importar',
+      columns: ['Legajo', 'Rubro', 'Declarado en ARCA', 'Importado en Meta4', 'Diferencia'],
+      rows: [
+        { cells: ['7', 'Presentación', 'nro 2 · 2026-03-10', '2026-03-10', '-'], state: 'ok' },
+        { cells: ['9', 'Presentación', 'nro 3 · 2026-11-20', '2026-09-05', '-'], state: 'diff' },
+        { cells: ['9', 'Gastos de educación (tipo 32)', '900.000', '600.000', '300.000'], state: 'diff' },
+        { cells: ['12', 'Personal doméstico (tipo 8)', '500.000', '700.000', '-'], state: 'warn' },
+      ],
+      reading: 'El segundo empleado presentó de nuevo después de la importación: por eso en educación ARCA tiene 300.000 más que Meta4. El último queda sin comparar, porque el ZIP es más viejo que lo importado.',
+    },
+    onDiff: [
+      'Mirá primero la columna Caso. Si dice "Posterior a la importación: reimportar", reimportá y volvé a correr: las diferencias de cada rubro suelen salir de ahí.',
+      'Si dice "Sin presentación en el ZIP" o "El ZIP es más viejo que la importación", conseguí la bajada que falta y sumala en "Archivos del período" junto con las otras.',
+      'Si dice "No quedó importado", el empleado presentó el formulario y Meta4 no tiene nada suyo de ese año: revisá la importación.',
+      'Si aparece un CUIL que no está en Meta4, resolvelo primero: no suma como legajo, pero alcanza para dejar el control en rojo.',
+    ],
+    limits: [
+      'Mide la importación. No mira qué deducción tomó Ganancias en la liquidación ni si pasó el tope.',
+      'La diferencia es ARCA menos Meta4: en positivo, el empleado declaró más de lo que está importado. Hasta un peso no se marca.',
+      'Lo que sale "sin comparar" no cuenta como legajo para revisar, pero impide el verde: el control queda en amarillo.',
+      'Las cargas de familia no están acá, van en el control Cargas de familia. Quien presentó, no quedó importado y tiene baja sale sólo como aviso.',
+    ],
+  },
+
+  m4p_cargas_familia: {
+    crosses: {
+      sentence: 'Compara los familiares declarados en ARCA contra los importados en Meta4, y la deducción que corresponde contra la que computó Ganancias.',
+      a: { name: 'F.572 de ARCA', detail: 'El ZIP: parentesco, meses y porcentaje de cada familiar' },
+      b: { name: 'Meta4', detail: 'Los familiares importados y la deducción del último pago del mes' },
+      key: 'CUIL del empleado',
+      compares: ['Parentesco', 'Mes desde y mes hasta', 'Porcentaje', 'Deducción por cónyuge', 'Deducción por hijos'],
+      output: null,
+    },
+    screens: [null, null, 'result'],
+    config: null,
+    example: {
+      title: 'Dos hijos declarados y uno solo computado',
+      columns: ['Legajo', 'Cargas en ARCA', 'Corresponde', 'Computada', 'Diferencia'],
+      rows: [
+        { cells: ['7', '2', '4.800.000', '4.800.000', '0'], state: 'ok' },
+        { cells: ['9', '2', '4.800.000', '2.400.000', '-2.400.000'], state: 'diff' },
+        { cells: ['12', '-', '-', '2.400.000', '-'], state: 'diff' },
+      ],
+      reading: 'En la deducción por hijos, al segundo le computaron 2.400.000 de menos: declaró dos y Ganancias tomó uno. El tercero tiene la deducción y no está en ningún ZIP cargado, así que no se puede verificar.',
+    },
+    onDiff: [
+      'Leé la Observación: arranca por el familiar. "Carga no importada" o "Carga distinta" se arreglan reimportando el F.572; recién después mirá el importe.',
+      'Si dice "Quedó el número de ARCA, no la letra", los datos del familiar están bien pero Meta4 no lo va a computar: también hay que reimportar.',
+      'Si los familiares coinciden y el importe no, revisá la columna "Meses hasta" (sale de la fecha de pago de Ganancias), los meses declarados y el porcentaje.',
+      'Si tiene deducción computada y no está en ningún ZIP, buscá la bajada que falta antes de tocar la liquidación.',
+    ],
+    limits: [
+      'La diferencia es lo computado menos lo que corresponde: en negativo, Ganancias dedujo de menos. Es el signo contrario al del control SIRADIG.',
+      'La deducción es acumulada del año: se mira la del último pago del mes, no la suma de los pagos. Se tolera un peso.',
+      'El hijo de 18 a 24 años se declara, pero no es carga de familia: no suma importe.',
+      'El importe se calcula sólo si está cargada la tabla de ARCA de ese año (hoy, 2026). Para otro año compara sólo los familiares, y quien los declaró sale para revisar.',
+    ],
+  },
+
+  m4p_novedades: {
+    crosses: {
+      sentence: 'Busca cada novedad cargada para el mes en lo que se liquidó, y marca las que no salieron en ningún concepto.',
+      a: { name: 'Novedades cargadas en Meta4', detail: 'Con vigencia en el mes y valor distinto de cero' },
+      b: { name: 'Lo liquidado', detail: 'Todas las pagas del mes, sumadas por legajo' },
+      key: 'Legajo y novedad',
+      compares: ['Si la novedad se liquidó', 'Novedad en un legajo sin paga'],
+      output: null,
+    },
+    screens: [null, 'result'],
+    config: null,
+    example: {
+      title: 'Horas extra cargadas que no se liquidaron',
+      columns: ['Legajo', 'Novedad', 'Valor cargado', 'Conceptos donde se busca', 'Con importe en el mes'],
+      rows: [
+        { cells: ['7', '1200 HORAS EXTRA', '10', '1200, 1210', '1210: 150.000'], state: 'ok' },
+        { cells: ['9', '1200 HORAS EXTRA', '8', '1200, 1210', '-'], state: 'diff' },
+        { cells: ['12', '1300 PREMIO', '-', '-', '-'], state: 'diff' },
+      ],
+      reading: 'Al segundo le cargaron 8 horas extra y ninguno de los conceptos que las usan tiene importe: no se pagaron. El tercero tiene un premio cargado y ninguna paga en el mes.',
+    },
+    onDiff: [
+      'Mirá en "Conceptos donde se busca" dónde tendría que haber salido la novedad y abrí el recibo para confirmar que ese concepto no está.',
+      'Si muchos legajos fallan con la misma novedad, empezá por el concepto y su fórmula. Si es un solo legajo, por su carga: valor y vigencia.',
+      'Si la observación dice que el legajo no tiene ninguna paga en el mes, fijate si quedó afuera de la liquidación o si la novedad se cargó a otra persona.',
+    ],
+    limits: [
+      'Controla que la novedad se liquidó, no por cuánto: 10 horas cargadas y 1 hora pagada pasan como liquidadas.',
+      'Alcanza con que uno de los conceptos que usan la novedad tenga importe. Si ese concepto se pagó por otro motivo, la falta no se ve.',
+      'Las novedades que ninguna fórmula usa y que no se guardan en lo liquidado no se pueden controlar: se listan en las notas, no se marcan.',
+      'Sin las fórmulas en el paquete no corre: hay que volver a pedir la extracción.',
+    ],
+  },
+
+  m4p_forzados: {
+    crosses: {
+      sentence: 'Compara el valor cargado a mano en la fase de alta, casi siempre el sueldo, contra lo que salió en cada paga del mes.',
+      a: { name: 'Valor cargado en la fase de alta', detail: 'El de la fase de alta vigente del legajo' },
+      b: { name: 'Lo liquidado, paga por paga', detail: 'El mismo concepto en cada paga del mes, sin retroactivos' },
+      key: 'Legajo y concepto',
+      compares: ['Valor cargado contra cada paga', 'Valor cargado que no se usa', 'Valor vacío o ilegible'],
+      output: null,
+    },
+    screens: [null, 'result'],
+    config: null,
+    example: {
+      title: 'Un sueldo cargado que no es el que se pagó',
+      columns: ['Legajo', 'Concepto', 'Valor cargado', 'Desde', 'Liquidado por paga'],
+      rows: [
+        { cells: ['7', '1000 SUELDO BASICO', '900.000', '2026-08-01', 'paga 2026-11-30: 900.000'], state: 'ok' },
+        { cells: ['9', '1000 SUELDO BASICO', '950.000', '2026-11-01', 'paga 2026-11-30: 900.000'], state: 'diff' },
+        { cells: ['Concepto 1450 ADICIONAL FIJO', '1450 ADICIONAL FIJO', '-', '2023-05-01', 'sin importe en ninguna paga'], state: 'warn' },
+      ],
+      reading: 'El segundo tiene 950.000 cargados desde noviembre y la paga salió con 900.000. El adicional fijo está cargado desde 2023 y no se usó en ninguna paga: es un aviso, no un legajo para revisar.',
+    },
+    onDiff: [
+      'Compará la columna Desde con la fecha de la paga: si el valor cambió hace poco, fijate si la liquidación se corrió antes de cargarlo.',
+      'Si en "Liquidado por paga" el importe es una parte del valor cargado, mirá si el legajo entró, salió o tuvo días sin goce de sueldo en el mes.',
+      'En los avisos por concepto (un valor que no se usa), la Observación lista los legajos empezando por los cargados hace más tiempo. Decidí si es un dato viejo para limpiar o un pago que falta.',
+    ],
+    limits: [
+      'No hay columna de diferencia: el control pide que al menos una paga tenga el valor exacto, al centavo. Si una sola lo tiene, el legajo pasa aunque las otras no.',
+      'Mira el valor cargado en la fase de alta. No controla las novedades permanentes ni las fórmulas forzadas.',
+      'Un valor cargado que no se usa no suma legajos para revisar, pero no deja el control en verde: queda en amarillo como mínimo.',
+      'Con dos quincenas no compara la suma del mes: cada paga se mira por separado.',
+    ],
+  },
+
+  m4p_desglosada: {
+    crosses: {
+      sentence: 'Controla que cada paga de la contabilidad desglosada balancee, y que su línea del neto sea igual al neto liquidado.',
+      a: { name: 'Contabilidad desglosada', detail: 'La que guarda Meta4, con fecha de pago en el mes' },
+      b: { name: 'Neto liquidado', detail: 'El de cada legajo en esa misma fecha de pago' },
+      key: 'Legajo y fecha de pago',
+      compares: ['Debe igual a haber, por paga', 'Línea del neto, por legajo', 'Pagas que no se contabilizaron'],
+      output: null,
+    },
+    screens: [null, 'result'],
+    config: { panel: 'Parámetros del cliente', fields: ['El neto se paga por otro concepto'] },
+    example: {
+      title: 'Una paga que no balancea y el legajo que lo explica',
+      columns: ['Legajo', 'Fecha de pago', 'Neto en la desglosada', 'Neto liquidado', 'Diferencia'],
+      rows: [
+        { cells: ['Paga del 2026-11-30', '2026-11-30', '-', '-', '-30.000'], state: 'diff' },
+        { cells: ['7', '2026-11-30', '900.000', '900.000', '0'], state: 'ok' },
+        { cells: ['9', '2026-11-30', '850.000', '820.000', '30.000'], state: 'diff' },
+        { cells: ['Paga del 2026-11-15', '2026-11-15', '-', '4.000.000', '-'], state: 'warn' },
+      ],
+      reading: 'La paga del 30 tiene 30.000 más en el haber que en el debe, y en esa misma paga hay un legajo con 30.000 de más en el neto. La paga del 15 no está en la desglosada: es un aviso.',
+    },
+    onDiff: [
+      'Empezá por la paga que no balancea y buscá en esa misma fecha los legajos con diferencia en el neto: fijate si el importe es el mismo.',
+      'Si un legajo dice "sin línea de neto en la desglosada", se liquidó y no se contabilizó su neto: fijate si la contabilidad se generó antes de la última corrida.',
+      'Si una paga entera no está en la desglosada, confirmá si falta contabilizarla o si se contabiliza por otro lado.',
+      'Si los legajos de una empresa salen todos con diferencia, revisá en "Parámetros del cliente" si el neto se paga por otro concepto.',
+    ],
+    limits: [
+      'No lee el asiento que se le entrega al cliente: controla sólo la desglosada que guarda Meta4.',
+      'El signo cambia según la fila: en un legajo es desglosada menos liquidado, y en una paga que no balancea es debe menos haber.',
+      'Una sola paga que no balancea por más de un peso pone el control en rojo, aunque ningún legajo tenga diferencia.',
+      'En la línea del neto se tolera un centavo. No mira en qué cuenta ni en qué centro de costo cayó cada concepto.',
+    ],
+  },
+
+  m4p_contribuciones: {
+    crosses: {
+      sentence: 'Compara la ART, el seguro de vida y los aportes sindicales liquidados contra los valores cargados en Meta4 y contra el mes anterior.',
+      a: { name: 'Lo liquidado', detail: 'ART, seguro de vida obligatorio y conceptos sindicales, paga por paga' },
+      b: { name: 'Los valores cargados en Meta4', detail: 'Los de la empresa, la sociedad, el sindicato y el convenio' },
+      key: 'Legajo y fecha de pago',
+      compares: ['ART fija', 'ART variable', 'Seguro de vida obligatorio', 'Aportes sindicales', 'Cambios contra el mes anterior', 'Legajos sin seguro de vida'],
+      output: null,
+    },
+    screens: [null, 'result'],
+    config: { panel: 'Parámetros del cliente', fields: ['El valor sindical se toma primero del convenio'] },
+    example: {
+      title: 'ART duplicada, cuota sindical y seguro que falta',
+      columns: ['Legajo', 'Concepto', 'Liquidado', 'Esperado', 'Diferencia'],
+      rows: [
+        { cells: ['7', 'ART fija', '2.000', '1.000', '1.000'], state: 'diff' },
+        { cells: ['9', 'CUOTA SINDICAL (3010)', '18.000', '20.000', '-2.000'], state: 'diff' },
+        { cells: ['12', 'SEGURO DE VIDA OBLIG (3050)', '-', '-', '-'], state: 'diff' },
+        { cells: ['Todos los legajos', '% CONTRIB PATRONAL (3070)', '-', '-', '-'], state: 'warn' },
+      ],
+      reading: 'El primero tiene la ART fija dos veces en la misma paga. Al segundo le liquidaron 2.000 menos de cuota sindical. El tercero no tiene seguro de vida. La última fila es un porcentaje que cambió para todos sin confirmar.',
+    },
+    onDiff: [
+      'Mirá primero las filas sin legajo, que están al final de la tabla: si un valor cambió para todos y Meta4 no lo confirma, resolvé eso antes de ir persona por persona.',
+      'En la ART y lo sindical, la Observación dice de dónde salió el valor esperado (empresa, sociedad, sindicato o convenio). Fijate si hay que corregir ese valor cargado o la liquidación.',
+      'Si lo sindical no cierra, confirmá el sindicato y el convenio del legajo a la fecha de pago: primero vale el valor del sindicato y después el del convenio.',
+      'Abrí las notas y leé "Qué parte corrió": ahí dice si algo no se pudo recalcular porque falta una tabla o una fórmula.',
+    ],
+    limits: [
+      'No valida que lo cargado en Meta4 sea la alícuota de tu contrato de ART ni el valor del convenio colectivo: compara contra lo que está cargado.',
+      'El legajo que ya tenía un porcentaje o un fijo distinto del resto el mes pasado y lo mantiene no se marca por eso: queda nombrado en las notas.',
+      'Lo sindical se mira sólo en las pagas donde el concepto se liquidó. Si a un afiliado no le retuvieron la cuota, acá no aparece.',
+      'La tabla muestra sólo lo que hay para mirar: los legajos que cierran no tienen fila.',
+    ],
+  },
+
+  m4p_ausentismo: {
+    crosses: {
+      sentence: 'Compara las ausencias cargadas para el mes contra las que tomó la liquidación, en días u horas.',
+      a: { name: 'Ausencias cargadas en Meta4', detail: 'Enfermedad, faltas, licencias, accidente, examen; sin vacaciones' },
+      b: { name: 'Lo liquidado', detail: 'El mismo concepto en las pagas imputadas al mes' },
+      key: 'Legajo y ausencia',
+      compares: ['Cargada y no liquidada', 'Liquidada y no cargada', 'Cantidad distinta', 'Falta el importe que la acompaña'],
+      output: null,
+    },
+    screens: [null, 'result'],
+    config: { panel: 'Parámetros del cliente', fields: ['Las ausencias vienen como conceptos', 'Conceptos que por el nombre parecen una ausencia'] },
+    example: {
+      title: 'Días cargados que la liquidación no tomó',
+      columns: ['Legajo', 'Novedad de ausencia', 'Cargado', 'Liquidado', 'Diferencia'],
+      rows: [
+        { cells: ['7', 'ENFERMEDAD (2010)', '3', '3', '0'], state: 'ok' },
+        { cells: ['9', 'ENFERMEDAD (2010)', '5', '3', '-2'], state: 'diff' },
+        { cells: ['12', 'LICENCIA POR EXAMEN (2030)', '2', '-', '-'], state: 'diff' },
+        { cells: ['15', 'FALTA INJUSTIFICADA (2050)', '-', '1', '-'], state: 'diff' },
+      ],
+      reading: 'Al segundo le cargaron 5 días de enfermedad y se liquidaron 3. El tercero tiene 2 días de examen que la liquidación no tomó. Al último le liquidaron una falta que nadie cargó.',
+    },
+    onDiff: [
+      'Si está cargada y no se liquidó, fijate si la carga entró después de liquidar y si el concepto se paga por otro nombre en este cliente.',
+      'Si está liquidada y nadie la cargó, leé la Observación: cuando la tabla de ausentismos tiene una licencia del mismo tipo, sale como probablemente explicado.',
+      'Si dice que falta un importe, los días están y el pago o el descuento que siempre los acompaña no: abrí el recibo y buscá ese concepto.',
+      'Si marca algo que no es una ausencia (un franco compensatorio, por ejemplo), cargá el concepto en "Parámetros del cliente" y volvé a correr.',
+    ],
+    limits: [
+      'Reconoce la ausencia por el nombre del concepto: una con un nombre que no lo dice queda afuera.',
+      'No mira las vacaciones: van en el control de vacaciones.',
+      'El importe que acompaña a cada ausencia lo deduce de los meses anteriores. Con menos de 5 pagas con esa ausencia no lo exige, y la columna dice "historia insuficiente".',
+      'Lo que sale probablemente explicado igual cuenta como legajo para revisar.',
+    ],
+  },
+
+  m4p_planilla_novedades: {
+    crosses: {
+      sentence: 'Compara lo que el cliente pidió en su planilla de novedades contra lo que quedó cargado en Meta4.',
+      a: { name: 'Planilla de novedades del cliente', detail: 'El Excel del mes, sumado por legajo y concepto' },
+      b: { name: 'Novedades cargadas en Meta4', detail: 'Las que tienen vigencia en el mes, sumadas igual' },
+      key: 'Legajo y concepto',
+      compares: ['Pedido y no cargado', 'Cargado y no pedido', 'Cargado con otro valor', 'Legajo que no está en Meta4', 'Novedad con fecha de otro mes'],
+      output: null,
+    },
+    screens: [null, null, 'result'],
+    config: { panel: 'Parámetros del cliente', fields: ['Dos planillas con la misma novedad', 'Leer las filas con legajo que están debajo'] },
+    example: {
+      title: 'Un premio que pudo ir a otra persona',
+      columns: ['Legajo', 'Concepto', 'En la planilla', 'Cargado en Meta4', 'Diferencia'],
+      rows: [
+        { cells: ['7', '1200 HORAS EXTRA', '10', '10', '0'], state: 'ok' },
+        { cells: ['9', '1200 HORAS EXTRA', '12', '8', '-4'], state: 'diff' },
+        { cells: ['12', '1300 PREMIO', '100.000', '-', '-'], state: 'diff' },
+        { cells: ['15', '1300 PREMIO', '-', '100.000', '-'], state: 'diff' },
+      ],
+      reading: 'Al segundo le cargaron 4 horas menos de las pedidas. El tercero no tiene cargado su premio, y el cuarto tiene uno por el mismo importe que el cliente no pidió: puede ser el mismo premio, cargado en otro legajo.',
+    },
+    onDiff: [
+      'La columna "Dónde está en la planilla" te da el archivo, la hoja y la celda: abrí la planilla ahí antes de tocar la carga.',
+      'Si hay un pedido sin cargar y otro cargado sin pedir con el mismo concepto e importe, pensá primero en un legajo equivocado.',
+      'Si algo está cargado sin estar en la planilla, buscá si el cliente lo pidió por mail o si es de una planilla que no cargaste, como la de bajas.',
+      'Leé los avisos de lectura: lo que el control no pudo leer de la planilla no se comparó, y hay que mirarlo a mano.',
+    ],
+    limits: [
+      'Compara lo pedido contra lo cargado, y la diferencia es cargado menos planilla. Si después se liquidó, lo dice el control Novedades cargadas contra liquidadas.',
+      'Las ausencias de la planilla, con las vacaciones, van en el control de ausencias de la planilla, salvo que el cliente tenga cargado otra cosa.',
+      'Lee la planilla sólo con el formato que el cliente tiene cargado: sin formato no corre, y una planilla que no coincide no se lee y se avisa.',
+      'Lo cargado sin pedir se marca sólo en los conceptos que la planilla trae. Un pedido para quien ya era baja antes del mes sale "probablemente explicado", y cuenta igual como legajo para revisar.',
+    ],
+  },
+
+  m4p_planilla_ausencias: {
+    crosses: {
+      sentence: 'Compara las ausencias que el cliente informó en su planilla, vacaciones incluidas, contra las que quedaron cargadas en Meta4.',
+      a: { name: 'Ausencias de la planilla del cliente', detail: 'Las columnas o conceptos que su formato marca como ausencia' },
+      b: { name: 'Novedades cargadas en Meta4', detail: 'Los mismos conceptos, con vigencia en el mes' },
+      key: 'Legajo y concepto',
+      compares: ['Informada y no cargada', 'Cargada y no informada', 'Cargada con otra cantidad', 'Cantidad distinta entre dos hojas'],
+      output: null,
+    },
+    screens: [null, null, 'result'],
+    config: { panel: 'Parámetros del cliente', fields: ['Las vacaciones cuentan como ausencia', 'Comparar el desde y el hasta de las ausencias'] },
+    example: {
+      title: 'Días de enfermedad y vacaciones sin cargar',
+      columns: ['Legajo', 'Concepto', 'En la planilla', 'Cargado en Meta4', 'Qué pasó'],
+      rows: [
+        { cells: ['7', '2010 ENFERMEDAD', '3', '3', 'Igual'], state: 'ok' },
+        { cells: ['9', '2010 ENFERMEDAD', '5', '3', 'Cargado con otro valor'], state: 'diff' },
+        { cells: ['12', '2100 VACACIONES', '14', '-', 'En la planilla y no cargado'], state: 'diff' },
+      ],
+      reading: 'Al segundo el cliente le informó 5 días de enfermedad y se cargaron 3. El tercero tiene 14 días de vacaciones en la planilla y ninguno cargado.',
+    },
+    onDiff: [
+      'Andá a la celda que dice "Dónde está en la planilla" y confirmá los días antes de corregir la carga.',
+      'Si la ausencia cruza dos meses, fijate si el cliente informó el total y vos cargaste sólo los días de este mes. Las fechas que mandó están en las notas.',
+      'Si dice "Con fechas y sin la novedad en la hoja principal", el cliente anotó la ausencia en una sola hoja de su planilla: preguntale cuál vale.',
+      'Si hay avisos de lectura, el detalle está en el control de la planilla de novedades.',
+    ],
+    limits: [
+      'Compara la cantidad, no las fechas: el desde y el hasta van a las notas. Se comparan sólo si el cliente lo tiene prendido en sus parámetros.',
+      'Llega hasta la carga. Si esos días se liquidaron, lo dice el control Ausentismo cargado contra liquidado.',
+      'Si la planilla no trae ausencias dice que no aplica, y queda en amarillo.',
+      'Si trae ausencias y ninguna se pudo comparar, sale "Sin controlar", que no cuenta como aprobado. Pasa a rojo si además quedó algún legajo marcado.',
+    ],
+  },
+
+  m4p_acreditacion: {
+    crosses: {
+      sentence: 'Compara el neto de cada paga, y el CBU que el empleado tiene en Meta4, contra el archivo que se le manda al banco.',
+      a: { name: 'Neto liquidado', detail: 'El de cada paga del mes, y el CBU vigente a la fecha de pago' },
+      b: { name: 'Archivo de acreditación del banco', detail: 'El TXT del banco, o un Excel con encabezados' },
+      key: 'Legajo y fecha de pago',
+      compares: ['Importe acreditado', 'CBU', 'Neto sin acreditación', 'Acreditación sin neto', 'Pago que parece repetido', 'Total de control del archivo'],
+      output: null,
+    },
+    screens: [null, null, 'result'],
+    config: { panel: 'Parámetros del cliente', fields: ['La empresa no acredita por archivo de banco', 'El neto se paga por otro concepto'] },
+    example: {
+      title: 'Un importe distinto y un neto que no va al banco',
+      columns: ['Legajo', 'Fecha de pago', 'Neto liquidado', 'Acreditado', 'Diferencia'],
+      rows: [
+        { cells: ['7', '2026-11-30', '900.000', '900.000', '0'], state: 'ok' },
+        { cells: ['9', '2026-11-30', '850.000', '800.000', '-50.000'], state: 'diff' },
+        { cells: ['12', '2026-11-30', '700.000', '-', '-'], state: 'diff' },
+        { cells: ['Paga del 2026-11-15', '2026-11-15', '4.000.000', '-', '-'], state: 'warn' },
+      ],
+      reading: 'Al segundo el archivo le paga 50.000 menos que su neto. El tercero cobra y no está en el archivo. La paga del 15 no figura en ninguno de los archivos cargados: puede faltar uno.',
+    },
+    onDiff: [
+      'Si una paga entera no aparece, cargá su archivo en "Archivos del período" y volvé a correr antes de mirar los legajos.',
+      'Si el CBU no coincide, la Observación dice cuántos dígitos difieren o cuáles. Confirmá con el cliente cuál es el correcto: puede que el empleado haya cambiado de cuenta.',
+      'Si un neto no tiene acreditación, mirá la forma de pago que aparece en la Observación: puede cobrar en cheque o en efectivo.',
+      'Si el detalle no coincide con el registro de control, o el archivo no lo trae, generalo de nuevo antes de mandarlo: puede estar cortado.',
+    ],
+    limits: [
+      'La diferencia es acreditado menos neto: en negativo, el banco paga de menos. Se tolera un centavo, o un peso si el banco manda pesos enteros.',
+      'Lee los formatos de Santander, BBVA, Provincia, Credicoop, Piano y el de CUIL e importe, y los Excel con encabezados. Otro formato no se controla, y lo avisa.',
+      'El CBU se compara sólo si viene en el archivo y si el legajo tiene uno vigente en Meta4. Si falta, queda dicho en las notas.',
+      'El resultado es para vos: no arma ningún archivo para Finanzas.',
+    ],
+  },
+};

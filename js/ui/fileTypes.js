@@ -829,7 +829,7 @@ export const FILE_TYPES = {
   // Ficha propia y no alias de la de arriba: la etiqueta de la zona de drop es
   // la del tipo, y "para cruzar novedades" acá confundiría.
   tab_axton_gtn_file: {
-    label: 'Tabulado de Axton del mes (.xlsx)',
+    label: 'Tabulado de Axton del mes (.xls o .xlsx)',
     siglas: ['TABULADO', 'TAB'],
     parse: readTabuladoAxtonGtn,
     detectHeaders: detectHeadersTabuladoAxtonGtn,

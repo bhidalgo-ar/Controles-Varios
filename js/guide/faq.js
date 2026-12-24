@@ -1,0 +1,367 @@
+// js/guide/faq.js
+//
+// Las dudas de la Guía: lo que traba a un analista al usar la app, con lo que
+// hay que hacer primero y el porqué después. Es sólo contenido; el buscador y
+// el dibujo viven en la pantalla de la Guía.
+//
+// Forma de cada duda:
+//   id        kebab-case, único. Es el ancla: no se renombra si ya se compartió.
+//   topic     una clave de FAQ_TOPICS.
+//   question  como la haría el analista, entre ¿ y ?.
+//   answer    de 1 a 4 párrafos de hasta 260 caracteres. Texto plano, sin HTML.
+//   keywords  las palabras que alguien escribiría en el buscador y no están en
+//             la pregunta.
+//
+// Los textos entre «» son los que se ven en la pantalla: si cambia un botón o
+// un cartel, se cambia acá. Qué cruza cada control no va en este archivo: eso
+// está en el paso a paso del control.
+
+/** Temas, en el orden en que aparecen al usar la app. */
+export const FAQ_TOPICS = {
+  start:   'Elegir cliente y controles',
+  files:   'Cargar archivos',
+  package: 'Paquete de Meta4',
+  results: 'Leer los resultados',
+  finish:  'Exportar y cerrar el mes',
+  data:    'Dónde quedan los datos',
+};
+
+export const FAQ = [
+  // ── Elegir cliente y controles ────────────────────────────────────────────
+  {
+    id: 'no-aparece-un-control',
+    topic: 'start',
+    question: '¿Por qué no me aparece un control en un cliente?',
+    answer: [
+      'Mirá primero los filtros de la pantalla «Controles»: borrá lo que haya en «Buscá un control por nombre…» y elegí «Todos». Una búsqueda o un origen elegido esconden el resto.',
+      'Si el que buscás es del paquete de Meta4, no está ahí. Volvé al inicio y, en la fila del cliente, entrá por «⋯» y después «Paquete Meta4».',
+      'Si sigue sin aparecer, ese control no está asignado al cliente. Cada cliente ve los suyos y los de su sistema de liquidación, Meta4 o Axton. Avisale a quien administra la app para que lo active o corrija el sistema de origen.',
+    ],
+    keywords: ['falta un control', 'no lo encuentro', 'lista vacía', 'no hay controles asignados', 'activar', 'habilitar', 'sistema de origen', 'axton', 'meta4'],
+  },
+  {
+    id: 'desaparecio-un-cliente',
+    topic: 'start',
+    question: '¿Dónde está un cliente que ya no veo en la lista?',
+    answer: [
+      'Bajá hasta el final de la lista: si dice que hay clientes ocultos, tocá «Verlos» y después «Reactivar». Vuelve con todas sus corridas, porque ocultar no borra nada.',
+      'Cuidado con «Borrar definitivamente», que está al lado: elimina el cliente y su historial, y no se puede deshacer.',
+      'Si no está entre los ocultos, puede ser que estés en otra PC o en otro navegador: cada uno tiene su propia lista. Traé los clientes del equipo con «Datos» y después «Importar cartera».',
+    ],
+    keywords: ['oculto', 'ocultar cliente', 'reactivar', 'perdí un cliente', 'borrado', 'lista de clientes'],
+  },
+  {
+    id: 'no-deja-tocar-siguiente',
+    topic: 'start',
+    question: '¿Por qué no me deja tocar «Siguiente»?',
+    answer: [
+      'Leé el cartel que está al lado del botón. En el primer paso pide «Seleccioná al menos un control para continuar». En el segundo dice cuánto falta, por ejemplo «Falta: 1 archivo · 1 columna».',
+      'Para saber cuál, mirá el panel «Para ejecutar te falta»: nombra cada archivo, columna o dato pendiente. Cuando está completo dice «Todo listo para ejecutar».',
+      'Los archivos marcados «opcional» no traban. Si lo que falta es de un control que no vas a correr, volvé con «← Anterior» y destildalo.',
+    ],
+    keywords: ['botón gris', 'bloqueado', 'deshabilitado', 'no avanza', 'trabado', 'falta 1 archivo', 'falta 1 columna', 'siguiente'],
+  },
+  {
+    id: 'ejecucion-rapida',
+    topic: 'start',
+    question: '¿Qué es «Ejecución rápida» y cuándo la uso?',
+    answer: [
+      'Usala para probar: corre los controles y muestra el resultado, pero no guarda nada en el historial. Si cerrás la página, se pierde.',
+      'Para el control del mes dejala sin tildar. Una corrida rápida no aparece en la lista de clientes ni en «Estado mensual», y no se puede marcar como revisada.',
+    ],
+    keywords: ['prueba', 'no guardar', 'no quedó guardado', 'perdí la corrida', 'historial'],
+  },
+
+  // ── Cargar archivos ───────────────────────────────────────────────────────
+  {
+    id: 'no-encuentra-encabezado',
+    topic: 'files',
+    question: '¿Qué hago si el archivo no se reconoce o dice que falta el encabezado?',
+    answer: [
+      'Volvé a bajar el reporte del sistema y subilo tal cual, sin tocarlo en Excel. La app busca la fila de títulos: si se borró, se le cambió el nombre a una columna o el archivo quedó cortado, no la encuentra.',
+      'Fijate que sea el reporte que pide el renglón y no otro. Si el cartel nombra las columnas que faltan, comparalas con las que ves en tu archivo.',
+      'Se aceptan .xlsx y .xls. Un PDF o un archivo de texto no sirve en los renglones que piden un Excel.',
+      'Si es el reporte correcto, recién bajado, y sigue fallando, puede haber cambiado el formato. Copiá el cartel entero y avisale a quien administra la app.',
+    ],
+    keywords: ['error al cargar', 'encabezados', 'títulos', 'columna legajo', 'faltan columnas obligatorias', 'archivo vacío', 'no es un excel', 'no lee', 'formato'],
+  },
+  {
+    id: 'nombre-sin-sigla',
+    topic: 'files',
+    question: '¿Qué hago si me avisa que el nombre del archivo no trae la sigla?',
+    answer: [
+      'Abrí el archivo y confirmá que es el reporte que pide ese renglón. Si lo es, tocá «Usarlo igual». Si te equivocaste, tocá «Elegir otro».',
+      'La app mira el nombre para evitar que un reporte caiga en el renglón de otro. Es sólo un aviso: no traba la corrida, pero queda anotado en los resultados.',
+      'Para que no vuelva a salir, dejá en el nombre la sigla que muestra el renglón. No importan las mayúsculas ni los acentos.',
+    ],
+    keywords: ['sigla no coincide', 'renombrar', 'nombre del archivo', 'no parece un tabulado', 'aviso'],
+  },
+  {
+    id: 'xls-de-axton',
+    topic: 'files',
+    question: '¿Tengo que convertir el .xls que baja de Axton?',
+    answer: [
+      'No. Subilo tal como lo bajaste, sin abrirlo ni guardarlo de nuevo. Axton baja una página web con extensión .xls, y la app la reconoce y la lee.',
+      'Si el cartel dice que es «el índice de un Excel guardado como página web», subiste una copia guardada desde Excel, sin los datos. Buscá el .xls original que descargaste de Axton.',
+      'Si te pide «Abrilo en Excel y guardalo como .xlsx.», hacé eso y subí el nuevo. Es el único caso en el que hay que convertirlo.',
+    ],
+    keywords: ['xls', 'xlsx', 'convertir', 'guardar como', 'página web', 'html', 'extensión', 'no trae los datos', 'axton'],
+  },
+  {
+    id: 'columna-que-no-se-liquida',
+    topic: 'files',
+    question: '¿Qué hago si me pide una columna que el cliente no liquida?',
+    answer: [
+      'Tocá el botón «⊘» al lado de esa columna. Queda como «no viene» y podés seguir. En los resultados sale sin dato, que no es lo mismo que cero. La excepción es Variaciones: ahí significa «No se liquidó en este período» y cuenta como 0,00.',
+      'Antes, buscala por el código del concepto y no por el nombre: puede venir escrita distinto. Si la encontrás, elegila de la lista.',
+      'Sólo las obligatorias, marcadas con asterisco, ofrecen ese botón. Las opcionales las podés dejar vacías. La del legajo no se puede saltear.',
+      'La marca queda para los próximos meses. Si un día la columna aparece, la app te lo avisa al cargar el archivo; para volver atrás está «Deshacer».',
+    ],
+    keywords: ['no viene', 'sin asignar', 'columna ausente', 'concepto que no existe', 'no se liquida', 'mapeo', 'asignar columna', 'cero'],
+  },
+  {
+    id: 'columna-no-parece-importe',
+    topic: 'files',
+    question: '¿Qué hago si dice que los valores de una columna no parecen importes?',
+    answer: [
+      'Abrí «Ver / ajustar mapeo de columnas» y fijate qué columna quedó elegida en ese campo. Cambiala por la del importe y tocá «Aplicar cambios».',
+      'Suele pasar cuando hay dos conceptos de nombre parecido o cuando quedó elegida la cantidad en vez del importe. Guiate por el código del concepto.',
+      'La app corre igual, así que no lo dejes pasar: con la columna equivocada los números del resultado no sirven.',
+    ],
+    keywords: ['mapeo', 'columna equivocada', 'revisá el mapeo', 'cantidad', 'concepto equivocado', 'todos con diferencia'],
+  },
+  {
+    id: 'archivo-opcional',
+    topic: 'files',
+    question: '¿Puedo correr sin cargar un archivo opcional?',
+    answer: [
+      'Sí. Lo que dice «opcional» no traba nunca. El renglón cuenta qué parte del control se pierde si no lo cargás.',
+      'Si cambia a «hace falta», leé el motivo: la app encontró algo en tus archivos que necesita ese reporte. Podés correr igual, pero esa parte queda sin controlar.',
+    ],
+    keywords: ['obligatorio', 'hace falta', 'sin ese archivo', 'saltear archivo'],
+  },
+
+  // ── Paquete de Meta4 ──────────────────────────────────────────────────────
+  {
+    id: 'pedir-paquete-en-monday',
+    topic: 'package',
+    question: '¿Cómo pido el paquete de Meta4 en monday?',
+    answer: [
+      'En el tablero «Extracciones Meta4» creá un elemento con el cliente, el período, el tipo de liquidación y la versión. La primera vez es la versión 1. Después poné el estado en «Pedir».',
+      'Un proceso automático lo toma y lo pasa a «En proceso». Cuando queda en «Lista», la columna «Paquete» trae el enlace a la carpeta.',
+      'En la app, entrá al cliente por «⋯» y «Paquete Meta4», y soltá la carpeta entera donde dice «Soltá la carpeta acá».',
+      'Si la liquidación se reprocesó, no reuses el pedido anterior: creá uno nuevo con la versión siguiente. Si no ves el tablero, pedile acceso a quien administra la app.',
+    ],
+    keywords: ['extracción', 'extracciones meta4', 'bajar datos', 'carpeta', 'versión', 'reproceso', 'pedido', 'tablero', 'lote'],
+  },
+  {
+    id: 'pedido-en-error',
+    topic: 'package',
+    question: '¿Qué hago si el pedido de monday quedó en «Error»?',
+    answer: [
+      'Leé la columna «Detalle» de ese pedido: ahí está el motivo.',
+      'Si faltaba completar algo, completalo y volvé a poner el estado en «Pedir». Si dice que esa versión ya se extrajo, creá un pedido nuevo con la versión siguiente.',
+      'Si el mes todavía no está liquidado, pedilo cuando lo esté. Si dice que no se pudo bajar una tabla, avisale a quien administra la app con el texto del «Detalle».',
+    ],
+    keywords: ['falló', 'detalle', 'no baja', 'rechazado', 'extracciones', 'monday', 'ya se extrajo'],
+  },
+  {
+    id: 'paquete-de-otro-cliente',
+    topic: 'package',
+    question: '¿Por qué dice que el paquete es de otro cliente?',
+    answer: [
+      'Compará el cliente que muestra el paquete con el que abriste. Si no son el mismo, volvé al inicio, entrá al cliente correcto y soltá la carpeta ahí. Mientras tanto no deja correr, para no mezclar datos.',
+      'Si es el mismo cliente con otro nombre, pedile a quien administra la app que cargue en el cliente el nombre que trae el paquete. Después volvé a soltar la carpeta.',
+      'Si dice que no se puede confirmar de qué cliente y período es, la app no lo frena: mirá vos la carpeta antes de correr.',
+    ],
+    keywords: ['no se puede correr', 'cliente equivocado', 'nombre distinto', 'no coincide', 'carpeta equivocada'],
+  },
+  {
+    id: 'listo-con-menos',
+    topic: 'package',
+    question: '¿Qué significa «Listos con menos»?',
+    answer: [
+      'Que el control se puede correr, pero le falta un dato secundario y hay una parte que no va a mirar. Leé qué es en la línea «Corre con una salvedad».',
+      'Si esa parte no te hace falta este mes, corrélo así. Si la necesitás, pedí el paquete de nuevo en monday con una versión nueva.',
+      'Un resultado sin diferencias vale sólo para lo que el control pudo mirar.',
+    ],
+    keywords: ['salvedad', 'incompleto', 'falta una tabla', 'parcial', 'con menos'],
+  },
+  {
+    id: 'controles-que-no-pueden',
+    topic: 'package',
+    question: '¿Por qué hay controles en «No pueden»?',
+    answer: [
+      'Porque el paquete no trae una tabla, una columna o los meses que el control necesita sí o sí. El motivo está debajo de cada uno.',
+      'Pedí el paquete de nuevo en monday con una versión nueva. Con el que tenés no se puede resolver desde la app, pero el resto de los controles los podés correr igual.',
+      'Los que están en «Todavía no están en la app» no dependen del paquete: la app todavía no los corre. Se listan para que sepas que faltan.',
+    ],
+    keywords: ['no se puede correr', 'falta tabla', 'faltan meses', 'acumulado', 'todavía no están'],
+  },
+  {
+    id: 'archivos-del-periodo',
+    topic: 'package',
+    question: '¿Qué cargo en «Archivos del período»?',
+    answer: [
+      'Lo que no sale de Meta4: las planillas de novedades del cliente, el archivo de acreditación del banco y el ZIP del F.572 (SIRADIG) bajado de ARCA. Cada renglón dice qué controles lo usan.',
+      'Subilos como te llegaron. El ZIP va sin descomprimir y todos los del año, sin mezclar empresas. Si hay varias versiones de una planilla o varios archivos del banco, cargalos todos.',
+      'Al cargarlos, el control pasa a listo y queda tildado. Si no vas a correr ese control, dejá el renglón vacío: no traba a los demás.',
+      'Estos archivos no se guardan. Si soltás otro paquete, los tenés que cargar de nuevo.',
+    ],
+    keywords: ['novedades', 'planilla', 'banco', 'txt', 'acreditación', 'siradig', 'f572', 'arca', 'afip', 'zip', 'necesitan un dato'],
+  },
+  {
+    id: 'concepto-del-neto',
+    topic: 'package',
+    question: '¿Por qué me pide el «Concepto del neto»?',
+    answer: [
+      'Porque el paquete no trae el 9000, que es el concepto con el que la app busca el neto. Escribí el número por el que lo paga este cliente, contá por qué es distinto y tocá «Guardar para el cliente».',
+      'Se carga una sola vez: queda guardado y lo usan todos los controles que miran el neto, este mes y los que siguen.',
+      'Si dice que no se guardó, ese concepto no está en el paquete: revisá el número en Meta4. No pongas uno parecido para seguir, porque el control compararía contra otra cosa.',
+      'Para corregirlo después, entrá a «Parámetros del cliente». Ahí también podés cargarlo para una sola empresa.',
+    ],
+    keywords: ['9000', 'neto', 'a cobrar', 'necesita un dato', 'parámetros', 'concepto distinto'],
+  },
+
+  // ── Leer los resultados ───────────────────────────────────────────────────
+  {
+    id: 'que-significa-cada-color',
+    topic: 'results',
+    question: '¿Qué significa cada color y por qué un solo legajo puede dar rojo?',
+    answer: [
+      'Verde: sin diferencias. Amarillo: hasta el 2 % de lo evaluado tiene diferencia, o quedó algo sin comparar. Rojo: más del 2 %. Gris: no controló nada, o es un reporte que no compara.',
+      'El color mira la proporción, no la cantidad. Un legajo con diferencia sobre 40 es el 2,5 % y da rojo; uno sobre 400 es el 0,25 % y da amarillo.',
+      'No todos cuentan legajos: algunos cuentan centros de costo, cuentas o grupos. Y hay hallazgos graves que dan rojo por sí solos, aunque sea uno.',
+      'El color dice por dónde empezar, no si está bien o mal. Una diferencia en amarillo también hay que explicarla.',
+    ],
+    keywords: ['semáforo', 'verde', 'amarillo', 'rojo', 'gris', 'porcentaje', '2 %', 'no liberar la liquidación', 'liberar con reparos'],
+  },
+  {
+    id: 'sin-comparar-y-sin-controlar',
+    topic: 'results',
+    question: '¿Qué diferencia hay entre «Sin comparar» y «Sin controlar»?',
+    answer: [
+      '«Sin comparar» es de un renglón: a ese legajo le falta el dato de uno de los dos lados, porque no está en el otro archivo, la columna no está asignada o el período no lo trae. El resto sí se comparó.',
+      '«Sin controlar» es del control entero: no corrió o no pudo comparar a nadie. Leé el motivo en su tarjeta, completá lo que falta y volvé a correrlo.',
+      'Ninguno de los dos es un aprobado. Antes de liberar, filtrá por «Sin comparar» y revisá esos casos: pueden quedar aunque el control esté en verde.',
+    ],
+    keywords: ['gris', 'falta controlar', 'no corrió', 'vacío', 'guion', 'sin dato', 'no se pudo comparar'],
+  },
+  {
+    id: 'monto-de-diferencia',
+    topic: 'results',
+    question: '¿Cómo hago para que no me marque diferencias de centavos?',
+    answer: [
+      'En el paso «Archivos», buscá el panel «Umbrales» y cambiá «Diferencia a partir de». Lo que difiera por ese monto o menos no se marca ni cuenta para el color.',
+      'Queda guardado para el cliente y vale para las próximas corridas. Las ya hechas no cambian: para verlas con el monto nuevo hay que volver a correr.',
+      'Lo que quedó por debajo no se esconde: está en el filtro «Dentro del margen». Usá un monto que puedas justificar, porque tapa también las diferencias reales de ese tamaño.',
+      'Algunos controles no lo usan porque miden con el suyo. El panel los nombra. Los del paquete de Meta4 tampoco lo usan.',
+    ],
+    keywords: ['umbral', 'tolerancia', 'redondeo', 'centavos', 'margen', 'diferencia mínima', 'al centavo'],
+  },
+  {
+    id: 'dos-liquidaciones-del-mismo-legajo',
+    topic: 'results',
+    question: '¿Qué pasa si el mismo legajo tiene dos liquidaciones en el mes?',
+    answer: [
+      'No tenés que sumar nada a mano. La app junta todas las liquidaciones del mes de cada legajo, en los dos archivos, y compara los totales.',
+      'Lo que sí tenés que cuidar es que el Tabulado traiga todas: la mensual, la baja, el SAC, lo que haya. Si falta una, ese legajo da diferencia por ese importe.',
+      'La excepción es Acreditaciones, que mira cada acreditación por separado.',
+    ],
+    keywords: ['doble paga', 'dos pagas', 'baja', 'sac', 'quincena', 'liquidación final', 'duplicado', 'repetido', 'se suma'],
+  },
+  {
+    id: 'empleados-de-un-solo-lado',
+    topic: 'results',
+    question: '¿Por qué hay empleados que figuran en un solo archivo?',
+    answer: [
+      'Revisá primero que los dos archivos sean del mismo período y estén completos. Si faltan muchos, casi siempre es eso. Si faltan pocos, mirá altas, bajas y liquidaciones finales.',
+      'Los ceros a la izquierda no son problema: salvo que el cliente esté configurado de otra forma, «007» y «7» son el mismo empleado. Si el número lleva letras o guion, tiene que estar escrito igual en los dos.',
+      'Si en ese cliente «007» y «7» son dos personas distintas, avisale a quien administra la app: se cambia por cliente.',
+      'No te guíes sólo por el color: según el control, un empleado que falta de un lado cuenta como diferencia o queda en «Sin comparar».',
+    ],
+    keywords: ['faltan empleados', 'legajo faltante', 'ceros', 'no está en el tabulado', 'altas', 'bajas', 'no cruza', 'no coincide el legajo'],
+  },
+  {
+    id: 'tabla-arranca-filtrada',
+    topic: 'results',
+    question: '¿Por qué en el detalle no veo a todos los empleados?',
+    answer: [
+      'Tocá «Todos» arriba de la tabla. Cuando hay diferencias, la tabla arranca filtrada en «Con diferencia» para que veas primero lo que hay que revisar.',
+      'Los otros filtros separan el resto: «Dentro del margen», «Al centavo» y «Sin comparar». Uno en gris quiere decir que no hay ningún caso.',
+      'Para llegar a la tabla, entrá a la solapa «Detalle» y abrí la tarjeta del control.',
+    ],
+    keywords: ['filtro', 'faltan filas', 'chips', 'ver todos', 'tabla incompleta', 'detalle', 'con diferencia'],
+  },
+
+  // ── Exportar y cerrar el mes ──────────────────────────────────────────────
+  {
+    id: 'bajar-el-excel',
+    topic: 'finish',
+    question: '¿Cómo bajo el resultado a Excel?',
+    answer: [
+      'Para el detalle por empleado, entrá a la solapa «Detalle», abrí la tarjeta del control y usá «Exportar» y después «Exportar a Excel (.xlsx)». Ahí mismo podés copiar la tabla.',
+      'El «Exportar» de arriba de todo baja otra cosa: un resumen con el veredicto y una fila por control. Sirve de respaldo de la revisión, no para buscar un caso.',
+      'Lleva datos de empleados: tratalo como confidencial. Si avisa que no se pudo cargar una parte de la app, revisá la conexión a internet y probá de nuevo.',
+    ],
+    keywords: ['descargar', 'exportar', 'planilla', 'csv', 'copiar tabla', 'bajar', 'resumen', 'xlsx'],
+  },
+  {
+    id: 'borrador-o-definitivo',
+    topic: 'finish',
+    question: '¿Qué diferencia hay entre «Borrador» y «Definitivo»?',
+    answer: [
+      'Cuando terminaste de revisar, tocá «Marcar como revisado». La corrida pasa de «Borrador» a «Definitivo», que es la que cuenta para el mes.',
+      'Toda corrida arranca en «Borrador», así podés repetirla las veces que haga falta. Si hay varias del mismo mes, la lista de clientes muestra la definitiva; si no hay ninguna, la más nueva.',
+      'Marcarla no corrige ni borra diferencias: deja asentado que alguien las miró. Si te equivocaste, tocá «Volver a borrador».',
+    ],
+    keywords: ['marcar como revisado', 'cerrar el mes', 'aprobar', 'finalizar', 'run', 'estado', 'volver a borrador'],
+  },
+  {
+    id: 'corri-y-no-aparece',
+    topic: 'finish',
+    question: '¿Por qué corrí un control y no lo veo en la lista ni en «Estado mensual»?',
+    answer: [
+      'En el inicio, fijate el mes de arriba: la lista muestra uno solo y arranca en el actual. Si corriste otro período, cambialo con las flechas.',
+      'En «Estado mensual» aparecen sólo las corridas definitivas. Abrí la tuya y tocá «Marcar como revisado», o tildá «Incluir borradores».',
+      'Si no está en ningún lado, puede haber sido una «Ejecución rápida», que no se guarda, o haberse hecho en otra PC u otro navegador.',
+    ],
+    keywords: ['sin correr este mes', 'no quedó guardado', 'checklist', 'estado de controles', 'período', 'incluir borradores', 'se perdió'],
+  },
+  {
+    id: 'volver-a-correr',
+    topic: 'finish',
+    question: '¿Cómo vuelvo a correr sin cargar todo de nuevo?',
+    answer: [
+      'Desde los resultados, tocá «Volver a la configuración»: volvés con los controles y los archivos cargados. Cambiá sólo el que corregiste y ejecutá. En el paquete de Meta4 el botón es «Volver al paquete».',
+      'Funciona con la última corrida y mientras no cierres ni recargues la página. Si el botón dice «Volver a los controles», los archivos ya no están y hay que cargarlos otra vez.',
+      'Las columnas que asignaste sí quedan guardadas para el cliente. Cada corrida se guarda aparte: la nueva no pisa la anterior.',
+    ],
+    keywords: ['repetir', 'reprocesar', 'ejecutar de nuevo', 'corregir un archivo', 'cargar otra vez', 'reconfigurar', 'recargar'],
+  },
+
+  // ── Dónde quedan los datos ────────────────────────────────────────────────
+  {
+    id: 'donde-quedan-los-datos',
+    topic: 'data',
+    question: '¿Dónde quedan guardados los datos? ¿Salen de mi PC?',
+    answer: [
+      'Quedan en tu PC, dentro del navegador que estás usando. Los archivos se leen ahí mismo y no se suben a ningún lado.',
+      'Por eso nadie más ve tus corridas, y si borrás los datos del navegador se pierden. Bajá una copia cada tanto con «Datos» y después «Respaldo».',
+      'Lo que descargás, sea un Excel o el respaldo, sí sale de la app y lleva datos de empleados. Cuidalo como cualquier archivo de nómina y usá la app sólo en equipos de la empresa.',
+    ],
+    keywords: ['privacidad', 'nube', 'servidor', 'confidencial', 'seguridad', 'historial', 'se borró todo', 'subir'],
+  },
+  {
+    id: 'cambio-de-maquina',
+    topic: 'data',
+    question: '¿Qué hago si cambio de PC o de navegador?',
+    answer: [
+      'En la PC vieja, entrá a «Datos» y «Respaldo»: baja un archivo con todo. En la nueva, «Datos» y «Restaurar», y elegí ese archivo.',
+      'Ojo: restaurar reemplaza todo lo que haya en la PC nueva y no se puede deshacer. Hacelo antes de empezar a trabajar ahí.',
+      'Si sólo necesitás los clientes y su configuración, usá «Importar cartera» con el archivo del equipo. No trae corridas, pero tampoco toca las que ya tenés.',
+      'El respaldo lleva datos de empleados. Pasalo por una carpeta de la empresa y borralo cuando termines.',
+    ],
+    keywords: ['respaldo', 'backup', 'copia', 'restaurar', 'importar cartera', 'computadora nueva', 'máquina', 'chrome', 'edge', 'vacío'],
+  },
+];

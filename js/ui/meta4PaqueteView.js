@@ -372,6 +372,7 @@ export async function renderMeta4PaqueteView(root, clientId) {
           <div style="display:flex;gap:var(--sp-2);align-items:center;flex-wrap:wrap;">
             <strong>${esc(NUMERO[ctrl.id] ? `${NUMERO[ctrl.id]} · ` : '')}${esc(nombre)}</strong>
             <span class="badge badge--estado badge--${meta.badge}">${esc(meta.texto)}</span>
+            <button type="button" class="guide-link" data-guide="${esc(ctrl.id)}" style="margin-left:auto;" aria-label="Ver la guía de ${esc(nombre)}">▶ Guía</button>
           </div>
           <div class="text-sm text-muted">${esc(ctrl.description)}</div>
           <div style="margin-top:var(--sp-1);">${htmlParametrosDe(ctrl.id)}</div>

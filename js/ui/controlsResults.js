@@ -304,6 +304,7 @@ export async function renderControlsResults(root, runId) {
       ` : ''}
       <div class="ctrl-detail-grid">
         <div class="ctrl-detail-grid__inner">
+          <button type="button" class="guide-link control-card__guide" data-guide="${esc(row.controlId)}">▶ Guía: qué cruza y qué hacer si marca algo</button>
           <div class="control-card__detail" id="js-ctrl-${esc(row.controlId)}"></div>
         </div>
       </div>
