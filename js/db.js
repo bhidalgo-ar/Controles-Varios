@@ -9,6 +9,7 @@
 
 import { DEFAULT_LEGAJO_KEY_MODE, isValidLegajoKeyMode } from './utils/legajo.js';
 import { normalizeTolerance } from './controls/tolerance.js';
+import { conAceptados, heredarAceptados } from './controls/aceptados.js';
 
 const db = new Dexie('controles-nomina');
 
@@ -575,6 +576,9 @@ export async function createControlRun(clientCode, period, selectedControls, not
   // cliente justo en el medio y la corrida quedaría suelta, con sus datos adentro.
   return db.transaction('rw', db.clients, db.controlRuns, async () => {
     await assertClientExists(clientCode);
+    // Lo que el liquidador ya aceptó en otra corrida de este cliente y sigue valiendo para ésta.
+    const aceptados = heredarAceptados(await db.controlRuns.where('clientCode').equals(clientCode).toArray(), { period, empresas: cubre })
+      .filter(m => (selectedControls || []).includes(m.controlId));
     return db.controlRuns.add({
       clientCode, period, selectedControls, notes,
       // El monto de diferencia vigente al ejecutar. Se guarda con la corrida para
@@ -585,6 +589,7 @@ export async function createControlRun(clientCode, period, selectedControls, not
         ? warnings.filter(w => typeof w === 'string' && w.trim() !== '')
         : [],
       ...(cubre.length ? { empresas: cubre } : {}),
+      ...(aceptados.length ? { aceptados } : {}),
       isDefinitive: false, createdAt: now, updatedAt: now,
     });
   });
@@ -671,6 +676,24 @@ export async function updateRunDecisions(id, cambiar) {
   });
 }
 
+/**
+ * Cambia los avisos aceptados de una corrida (js/controls/aceptados.js), igual que `updateRunDecisions`. No toca las
+ * demás corridas: las que ya están guardadas no cambian de color solas.
+ *
+ * @param {(aceptados:object[]) => object[]} cambiar
+ * @returns {Promise<object[]>} cómo quedaron guardados
+ */
+export async function updateRunAceptados(id, cambiar) {
+  return db.transaction('rw', db.controlRuns, async () => {
+    const run = await db.controlRuns.get(Number(id));
+    if (!run) throw userError('La corrida ya no está guardada: se borró, seguramente desde otra pestaña.');
+    if (run.isDefinitive) throw userError('La corrida está marcada como revisada. Para cambiar un aviso, primero volvela a borrador.');
+    const aceptados = cambiar(run.aceptados || []);
+    await db.controlRuns.update(run.id, { aceptados, updatedAt: new Date().toISOString() });
+    return aceptados;
+  });
+}
+
 // ── ARCHIVOS DE CONTROL RUN ─────────────────────────────────────────────────
 
 export async function saveControlRunFile(controlRunId, fileType, fileName, parsedRows, parseMetadata, mapping) {
@@ -748,8 +771,16 @@ export async function saveControlRunResultsBatch(controlRunId, items) {
   });
 }
 
+/**
+ * Los resultados de una corrida, con lo que el liquidador aceptó en ELLA ya fuera del color. Se aplica acá y no en cada
+ * pantalla para que ninguna se lo pueda olvidar; lo guardado queda como lo calculó el control.
+ */
 export async function getControlRunResults(controlRunId) {
-  return db.controlRunResults.where('controlRunId').equals(Number(controlRunId)).toArray();
+  const rid = Number(controlRunId);
+  const [run, rows] = await Promise.all([
+    db.controlRuns.get(rid), db.controlRunResults.where('controlRunId').equals(rid).toArray(),
+  ]);
+  return run?.aceptados?.length ? rows.map(r => ({ ...r, results: conAceptados(r.controlId, r.results, run.aceptados) })) : rows;
 }
 
 // ── CONFIGURACIÓN DE CONTROLES (por cliente) ────────────────────────────────

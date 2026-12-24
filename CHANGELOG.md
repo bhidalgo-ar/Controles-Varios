@@ -7,6 +7,25 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(controles): se puede aceptar un aviso, y el Tabulado de Axton con Cantidad e Importe se lee — 2026-12-24
+
+Lo que contestó Willy sobre el informe de la auditoría (D-167). **Un archivo ya corrido puede dar distinto al volver a correrlo.**
+
+- **Aceptar un aviso:** en tres controles, el liquidador puede dar por bueno un aviso, con una nota. Deja de contar para el color y queda a
+  la vista con la fecha. Se puede volver a marcar. Las corridas nuevas lo heredan; las ya guardadas no cambian solas.
+  - **Dotación:** el alta sin liquidar. Vale por ese mes.
+  - **Vencimientos:** el cliente que no tiene contratos cargados. Vale para ese cliente de ahí en más.
+  - **Acumuladores Ganancias:** quien estaba en un crudo anterior del año y no está en el último. Vale hasta fin de año.
+- **Tabulado de Axton con Cantidad e Importe por concepto:** antes se rechazaba; ahora se lee y toma el importe, en `.xls` y en `.xlsx`. Si
+  abajo de los títulos no dice cuál es cuál, no se lee y explica qué hacer. El concepto que trae sólo cantidad no se ofrece, y se avisa.
+- **Aportes sobre SAC:** si los días del semestre vienen iguales en dos pagas del mes, se cuentan una vez. Antes se sumaban y el tope quedaba
+  más alto. Si vienen distintos se suman, y si pasan de 180 se avisa como antes.
+- **Ausentismo:** la licencia que cruza de mes y se liquidó de más entre todos los meses ahora se marca. Antes era un aviso en amarillo.
+
+Tests: `tests/aceptados.test.js`, `tests/lecturaComun.test.js`, `tests/meta4PaqueteFiscal.test.js`, `tests/meta4PaqueteAusentismo.test.js` y
+`tests/e2e/aceptarAvisos.spec.js`, con datos inventados. Aportes sobre SAC se probó además con paquetes reales de tres clientes. Falta
+probar el resto con archivos reales: `docs/pruebas-pendientes.md` §10 nonies a §10 duodecies.
+
 ### fix(controles): una sola regla para decir «hay diferencia», y nadie queda afuera sin nombrarlo — 2026-12-24
 
 Séptima y última tanda de correcciones de la auditoría del código (D-145). **Un archivo ya corrido puede dar distinto al volver a

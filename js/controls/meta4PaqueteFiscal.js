@@ -401,9 +401,11 @@ function colsSac(p) {
  *   3. los días de egreso (3814/3824, DIAS_SAC_EGR_1/_2).
  * Si no hay ninguna, los días desde el inicio del semestre (o el alta) hasta la
  * baja del mes, con un máximo de 180.
- * `repetidos`: en cuántas pagas del mes vinieron los días cuando entre todas
- * suman más de 180 (un semestre no tiene más); 0 si no pasa. No cambia los días:
- * si Meta4 los repite en la segunda paga falta confirmarlo con un paquete real.
+ *
+ * Con el mismo valor en dos o más pagas del mes, los días valen una sola vez: Meta4 los repite enteros en la segunda
+ * paga de una liquidación final (12 de 12 casos en paquetes reales de cuatro clientes, 24/12/2026).
+ * `repetidos`: en cuántas pagas vinieron y cuánto suman cuando los valores son distintos y pasan de 180 (un semestre
+ * no tiene más); `null` si no pasa. Ese caso no apareció nunca: se suma y se avisa.
  */
 function diasSac(p, leg, period) {
   const [a, m] = period.split('-').map(Number);
@@ -422,12 +424,21 @@ function diasSac(p, leg, period) {
     ];
     for (const [col, factor, texto, tipo] of fuentes) {
       if (!col || !p.colsRl.has(col)) continue;
-      let v = Math.round(p.suma(leg, period, [col]) * factor * 1e4) / 1e4;
+      const porPaga = new Map();
+      for (const t of p.entradas(leg, period)) {
+        const paga = `${t.pago}|${t.imput}`;
+        if (t.cols.get(col)) porPaga.set(paga, (porPaga.get(paga) || 0) + t.cols.get(col));
+      }
+      const valores = [...porPaga.values()].map(x => Math.round(x * 1e4) / 1e4);
+      const unaVez = valores.length > 1 && new Set(valores).size === 1;
+      const total = unaVez ? valores[0] : p.suma(leg, period, [col]);
+      const exacto = Math.round(total * factor * 1e4) / 1e4;
       // las unidades vienen con 4 decimales; un semestre tiene como máximo 180 días
-      if (factor !== 1) v = Math.min(Math.round(v), DIAS_SEMESTRE);
+      const suma = factor === 1 ? exacto : Math.round(exacto);
+      const v = factor === 1 ? suma : Math.min(suma, DIAS_SEMESTRE);
       if (v > 0) {
-        const pagas = new Set(p.entradas(leg, period).filter(t => t.cols.get(col)).map(t => `${t.pago}|${t.imput}`)).size;
-        return { dias: v, fuente: texto(col) + otro, tipo: tipo + otro, repetidos: v > DIAS_SEMESTRE && pagas > 1 ? pagas : 0 };
+        return { dias: v, fuente: texto(col) + otro + (unaVez ? `, igual en ${valores.length} pagas del mes: se cuenta una vez` : ''), tipo: tipo + otro,
+          repetidos: suma > DIAS_SEMESTRE && valores.length > 1 ? { pagas: valores.length, suma } : null };
       }
     }
   }
@@ -473,15 +484,15 @@ function runM4pAportesSacCalculo(_primaryRows, _tabRows, mapping) {
   const filas = [];
   const porFuente = new Map();
   /**
-   * Los días del semestre vienen en dos pagas y suman más de 180: el tope se calculó con más días que los de un
+   * Los días del semestre vienen distintos en dos pagas y suman más de 180: el tope se calculó con más días que los de un
    * semestre, así que ni la coincidencia ni la diferencia valen. No se corrige la cuenta: se avisa, a confirmar.
    */
   const avisarDiasRepetidos = (fila, repetidos) => {
     if (!repetidos) return;
     const con180 = Math.min(fila.sac, centavos(fila.tope * DIAS_SEMESTRE / 360));
     Object.assign(fila, { ...(fila.alerta ? {} : { aviso: true }), diasRepetidos: true, sugerencia: null,
-      obs: `${fila.obs ? `${fila.obs} ` : ''}A confirmar: los días del semestre vienen en ${repetidos} pagas del mes y suman ${cant(fila.dias)}, más de los 180 de un semestre. `
-        + `Si Meta4 los repitió en cada paga, el tope quedó más alto de lo que corresponde: con 180 días la base esperada sería ${pesos(con180)}${fila.baseM4 === null ? '' : ` y Meta4 tomó ${pesos(fila.baseM4)}`}.` });
+      obs: `${fila.obs ? `${fila.obs} ` : ''}A confirmar: los días del semestre vienen en ${repetidos.pagas} pagas del mes y suman ${cant(repetidos.suma)}, más de los 180 de un semestre. `
+        + `Si alguno de esos valores está de más, el tope quedó más alto de lo que corresponde: con 180 días la base esperada sería ${pesos(con180)}${fila.baseM4 === null ? '' : ` y Meta4 tomó ${pesos(fila.baseM4)}`}.` });
   };
   for (const l of legs) {
     const soc = p.sociedad.get(l);
@@ -530,12 +541,12 @@ function runM4pAportesSacCalculo(_primaryRows, _tabRows, mapping) {
     ? `SAC pagado: ${txtSac}. Base esperada = menor entre SAC pagado y tope × días del semestre / 360, contra ${colImpo} (concepto 5820). Los aportes sobre el SAC se controlan en el 02, dentro del total de cada aporte. Tolerancia de 1 peso.`
     : `SAC pagado: ${txtSac}. Base = menor entre SAC pagado y tope × días del semestre / 360; aportes de las columnas de SAC (4992 a 4994). Tolerancia de 1 peso.`);
   notas.push('Días del semestre: columna del semestre; en liquidaciones finales, unidades de egreso (3811/3821) × 180 como en la fórmula del SAC imponible, '
-    + 'o los días de egreso (DIAS_SAC_EGR_1/_2); después lo mismo del otro semestre; si no hay nada, desde el inicio del semestre hasta la baja (máximo 180). '
+    + 'o los días de egreso (DIAS_SAC_EGR_1/_2); después lo mismo del otro semestre; si no hay nada, desde el inicio del semestre hasta la baja (máximo 180). Los días que vienen iguales en dos o más pagas del mes se cuentan una vez. '
     + `Legajos por fuente: ${[...porFuente].sort().map(([k, n]) => `${k} ${n}`).join(', ') || 'ninguno'}.`);
   const conDiasRepetidos = filas.filter(f => f.diasRepetidos).length;
   return { ...base, filas, notas, conBaseMeta4: !!colImpo, legajosAlerta: legajosDeFilas(filas),
     // Con el tope calculado sobre más de 180 días la coincidencia no prueba nada: el control no sale verde.
-    ...(conDiasRepetidos ? { fueraDeLegajo: [`${plural(conDiasRepetidos, 'legajo con los días del semestre repetidos', 'legajos con los días del semestre repetidos')} en dos o más pagas del mes (suman más de 180): a confirmar, el tope puede estar mal calculado`] } : {}),
+    ...(conDiasRepetidos ? { fueraDeLegajo: [`${plural(conDiasRepetidos, 'legajo con días del semestre distintos', 'legajos con días del semestre distintos')} en dos o más pagas del mes (suman más de 180): a confirmar, el tope puede estar mal calculado`] } : {}),
     conteos: { evaluados: legs.length, alertas: filas.filter(f => f.alerta).length } };
 }
 

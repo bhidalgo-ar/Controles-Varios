@@ -31,11 +31,10 @@
 //     si el ausentismo es del mismo tipo.
 //   · Una licencia que cruza el fin de mes no se compara entera contra un solo
 //     mes: se mira lo cargado y lo liquidado en todos los meses que toca. Si
-//     cierra, sale "probablemente explicado" con las fechas. Si el mes cierra
-//     exacto y entre todos se liquidó más de lo cargado, sale como aviso, sin
-//     contar como legajo para revisar: la cantidad puede ser por mes, o la
-//     licencia pagarse dos veces. Falta verificar con un paquete real si Meta4
-//     guarda el total de días en una sola novedad.
+//     cierra, sale "probablemente explicado" con las fechas. La licencia se
+//     carga en una sola novedad con el total de días y no se vuelve a informar
+//     al mes siguiente (confirmado por Guille): si entre todos los meses se
+//     liquidó más de lo cargado, se marca aunque el mes cierre exacto.
 //   · Sin ausencias cargadas ni liquidadas en el mes, el control no aplica: es
 //     un resultado válido y se informa (no es un error ni un verde).
 
@@ -490,7 +489,7 @@ export function calcularAusentismo(p, period, notasBase = []) {
   const partes = (k) => { const i = k.lastIndexOf('|'); return [k.slice(0, i), k.slice(i + 1)]; };
   const claves = [...new Set([...cargado.keys(), ...liquidado.keys()])]
     .sort((a, b) => porLegajo(partes(a)[0], partes(b)[0]) || porNumero(partes(a)[1], partes(b)[1]));
-  let sinLiquidar = 0, sinCarga = 0, distintos = 0, sinImporte = 0, noComparables = 0, cruzan = 0, pagadasDeMas = 0, porConfirmar = 0;
+  let sinLiquidar = 0, sinCarga = 0, distintos = 0, sinImporte = 0, noComparables = 0, cruzan = 0, pagadasDeMas = 0;
   for (const k of claves) {
     const [leg, n] = partes(k);
     legajos.add(leg);
@@ -569,11 +568,8 @@ export function calcularAusentismo(p, period, notasBase = []) {
       distintos++;
       conCruce('real', `Cargó ${fmtNum(centavos(ca))} de ${nom} y la liquidación del mes tomó ${fmtNum(centavos(li))}.`);
     } else if (deMas) {
-      // El mes cierra solo y entre los meses que toca se liquidó más de lo cargado. Si la cantidad se carga por mes está
-      // bien; si es la de toda la licencia, se pagó dos veces. No está confirmado cómo la guarda Meta4: se avisa, no se decide.
-      Object.assign(fila, { aviso: true, caso: 'licencia que cruza de mes con más liquidado que cargado',
-        obs: `Cargó ${fmtNum(centavos(ca))} de ${nom} y la liquidación del mes tomó lo mismo. La licencia cruza de mes (${cruce.fechas}): en los meses que toca se cargó ${fmtNum(centavos(cruce.cargado))} y se liquidó ${fmtNum(centavos(cruce.liquidado))} (${cruce.detalle}). `
-          + 'Si la cantidad se carga por mes, está bien; si es la de toda la licencia, ¿se pagó dos veces? No se pudo confirmar.' });
+      distintos++;
+      conCruce('real', `Cargó ${fmtNum(centavos(ca))} de ${nom} y la liquidación del mes tomó lo mismo.`);
     }
     // En las pagas del mes donde está la novedad tienen que estar los importes con que se liquida siempre.
     const conNovedad = (pagasMesDe.get(leg) || []).filter(pm => pm.valores.has(n));
@@ -581,9 +577,7 @@ export function calcularAusentismo(p, period, notasBase = []) {
     if (faltan.length) {
       sinImporte++;
       hallazgo(fila.sugerencia, `Liquidó ${fmtNum(centavos(li))} de ${nom} y en esas pagas ${faltan.map(i => `falta ${conNombre(p, i)}`).join('; ')}; se liquida siempre con ese importe.`);
-      delete fila.aviso;
     }
-    if (fila.aviso) porConfirmar++;
   }
 
   // Notas.
@@ -608,7 +602,7 @@ export function calcularAusentismo(p, period, notasBase = []) {
     + `y en el ${Math.round(VINCULO_SIN * 100)} % o menos de las demás, con al menos ${VINCULO_MIN_CASOS} pagas con la novedad.`);
   if (cruzan) {
     notas.push(`${plural(cruzan, 'ausencia cargada cruza', 'ausencias cargadas cruzan')} el fin de mes${pagadasDeMas ? ` (${pagadasDeMas} con más liquidado que cargado)` : ''}: se miró lo cargado y lo liquidado en todos los meses que toca, `
-      + 'dando por hecho que la cantidad cargada es la de toda la licencia y no la de cada mes. Eso falta verificarlo con un paquete real. Por eso, si el mes cierra exacto y en el total se liquidó de más, sale como aviso y no cuenta como legajo para revisar.');
+      + 'porque la cantidad cargada es la de toda la licencia y no la de cada mes.');
   }
   if (columnasCompartidas) notas.push('En este paquete hay conceptos que graban en una misma columna del acumulado: la app no los distingue entre sí, y si uno de ellos es una novedad de ausencia lo liquidado puede ser del otro.');
   if (ausDelMes) {
@@ -623,9 +617,6 @@ export function calcularAusentismo(p, period, notasBase = []) {
   if (noComparables) notas.push(`${plural(noComparables, 'ausencia cargada no se pudo', 'ausencias cargadas no se pudieron')} comparar (valor ilegible, o concepto que no se guarda en el acumulado): ${noComparables === 1 ? 'sale' : 'salen'} para revisar, no se ${noComparables === 1 ? 'toma' : 'toman'} como liquidada ni como cero.`);
   notas.push('[FALTA: lo que informó el cliente (planilla de ausentismo, formato libre por cliente): acá se cruza sólo lo cargado contra lo liquidado]');
 
-  if (porConfirmar) {
-    fueraDeLegajo.push(`${plural(porConfirmar, 'licencia que cruza de mes cierra', 'licencias que cruzan de mes cierran')} en éste y en el total ${porConfirmar === 1 ? 'tiene' : 'tienen'} más liquidado que cargado: puede ser que la cantidad se cargue por mes, o que se haya pagado dos veces, y no se pudo confirmar`);
-  }
   const sinComparables = comparados.size === 0;
   if (sinComparables) fueraDeLegajo.push('ninguna ausencia del mes se pudo comparar contra lo liquidado');
   return {
@@ -640,7 +631,7 @@ export function calcularAusentismo(p, period, notasBase = []) {
     ],
     legajosAlerta: legajosDeFilas(filas),
     conteos: { evaluados: legajos.size, alertas: conDiferencia, comparados: comparados.size, sinLiquidar, sinCarga, distintos, sinImporte, noComparables,
-      cruzanDeMes: cruzan, pagadasDeMas, licenciasPorConfirmar: porConfirmar, novedades: novConceptos.size, dependientes: dependientes.size, pagasHistoria: total },
+      cruzanDeMes: cruzan, pagadasDeMas, novedades: novConceptos.size, dependientes: dependientes.size, pagasHistoria: total },
   };
 }
 

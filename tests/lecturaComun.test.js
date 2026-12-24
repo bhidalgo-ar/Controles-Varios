@@ -149,16 +149,101 @@ const avisosDe = r => (r.parseMetadata.warnings || []).join(' | ');
   assert('resumen largo: avisa lo ilegible', /S\/D/.test(avisosDe(r)) && /C4/.test(avisosDe(r)));
 }
 
-// Tabulado: el de Axton con Cantidad e Importe por concepto
+// Tabulado: el de Axton con Cantidad e Importe por concepto. Se lee el importe, igual en las tres formas en que llega.
 {
-  const conCantidad = xlsx([
-    ['Legajo', 'Apellido y Nombre', '1000 - Sueldo Básico', null],
-    [null, null, 'Cant', 'Imp'],
-    ['1', 'SANGUINETTI JAVIER', 30, 500000],
-  ]);
-  assert('Tabulado con Cantidad e Importe: corta al leer los títulos, y nombra la columna',
-    corta(() => detectHeaders(conCantidad), /dos columnas en «1000 - Sueldo Básico»/));
-  assert('…y también al leer las filas', corta(() => parseTabuladoControl(conCantidad, { empleadoColumn: 'Legajo' }), /dos columnas/));
+  const SUELDO = '1000 - Sueldo Básico', COCHERA = '8805 - Dto Cochera';
+  const mapping = { empleadoColumn: 'Legajo' };
+  // Los títulos de ficha tapan las dos filas (`rowspan`) y los de concepto las dos columnas (`colspan`).
+  const enHtml = ({ titulos, subs, filas, total }) => {
+    const arriba = titulos.flatMap((t, i) => {
+      if (t === null) return [];
+      if (subs[i] === null) return [`<th rowspan='2'>${t}</th>`];
+      return [`<th colspan='${titulos[i + 1] === null ? 2 : 1}'>${t}</th>`];
+    });
+    const celda = v => (v === null ? '&nbsp;' : typeof v === 'number' ? v.toLocaleString('es-AR', { minimumFractionDigits: 2 }) : v);
+    return htmlXls(
+      `<tr>${arriba.join('')}</tr>`, tr('th', subs.filter(x => x !== null)), ...filas.map(f => tr('td', f.map(celda))),
+      `<tr><td colspan='3'>TOTAL GENERAL</td>${total.slice(3).map(v => `<td>${celda(v)}</td>`).join('')}</tr>`);
+  };
+  const BANNER = 'EA: Banfield S.A. | Periodo: 05/2026 - 06/2026 | Tipo: Mensual |';
+  const ramas = {
+    'Excel': t => xlsx([t.titulos, t.subs, ...t.filas, t.total]),
+    'Excel con preámbulo': t => xlsx([[BANNER], t.total, t.titulos, t.subs, ...t.filas, t.total]),
+    '.xls HTML': enHtml,
+  };
+  const caso = {
+    titulos: ['Legajo', 'Apellido y Nombre', 'CUIL', 'Ingreso', 'Bruto', null, SUELDO, null, COCHERA, null, 'Neto', null, 'liquidacion'],
+    subs:    [null, null, null, null, 'Cant', 'Imp', 'Cant', 'Imp', 'Imp', 'Cant', 'Cant', 'Imp', null],
+    filas: [
+      ['1', 'SANGUINETTI JAVIER', null, '01/03/2020', null, 500000, 30, 500000, -1500, 1, null, 498500, 'Mayo'],
+      ['A12', 'FALCIONI JULIO CESAR', null, '01/04/2021', null, 400000, 15, null, -2500, 1, null, 397500, 'Mayo'],
+      ['3', 'ALBELLA GUSTAVO', null, '01/05/2022', null, 300000, 30, 'S/D', null, null, null, 300000, 'Mayo'],
+      ['4', 'ERVITI WALTER', null, '01/05/2022', null, 0, 30, 0, null, null, null, 0, 'Mayo'],
+    ],
+    total: ['TOTAL GENERAL', null, null, null, null, 1200000, 105, 900000, -4000, 2, null, 1196000, null],
+  };
+  const TITULOS = ['Legajo', 'Apellido y Nombre', 'CUIL', 'Ingreso', 'Bruto', SUELDO, COCHERA, 'Neto', 'liquidacion'];
+
+  for (const [rama, armar] of Object.entries(ramas)) {
+    const buf = armar(caso);
+    const { headers, preview } = detectHeaders(buf);
+    eq(`${rama}, Cantidad e Importe: un título por concepto, igual que con una sola columna`, headers.join('|'), TITULOS.join('|'));
+    assert(`${rama}: la muestra trae personas con el importe, no los subtítulos`, String(preview[0][0]) === '1' && toNum(preview[0][5]) === 500000);
+    const r = parseTabuladoControl(buf, mapping);
+    eq(`${rama}: ni los subtítulos ni el total son empleados`, r.parsedRows.map(f => f.Legajo).join(), '1,A12,3,4');
+    eq(`${rama}: ninguna columna de más`, Object.keys(r.parsedRows[0]).join('|'), TITULOS.join('|'));
+    const [uno, dos, tres, cuatro] = r.parsedRows;
+    assert(`${rama}: importe del concepto y de los totales, también con el orden invertido (Imp / Cant)`,
+      toNum(uno[SUELDO]) === 500000 && toNum(uno[COCHERA]) === -1500 && toNum(uno.Bruto) === 500000 && toNum(uno.Neto) === 498500);
+    assert(`${rama}: la ficha sigue en su columna`, uno['Apellido y Nombre'] === 'SANGUINETTI JAVIER' && uno.Ingreso === '01/03/2020' && uno.liquidacion === 'Mayo');
+    assert(`${rama}: con cantidad y sin importe queda sin dato, y el cero es cero`, dos[SUELDO] === null && toNum(cuatro[SUELDO]) === 0);
+    assert(`${rama}: el importe ilegible llega tal cual, para que se avise`, tres[SUELDO] === 'S/D' && isUnreadableAmount(tres[SUELDO]));
+    eq(`${rama}: ningún aviso de más`, avisosDe(r), '');
+    const { totalRow, totalRowOffset, headers: enMeta } = r.parseMetadata;
+    if (rama !== 'Excel') {
+      eq(`${rama}: el TOTAL GENERAL queda alineado con los títulos`,
+        [SUELDO, COCHERA, 'Neto'].map(t => toNum(totalRow[enMeta.indexOf(t) - totalRowOffset])).join(), '900000,-4000,1196000');
+      eq(`${rama}: y se lee el período`, r.parseMetadata.period, '2026-05');
+    }
+
+    const unoSolo = armar({
+      titulos: ['Legajo', 'Apellido y Nombre', 'CUIL', SUELDO, null, COCHERA], subs: [null, null, null, 'Cant', 'Imp', 'Imp'],
+      filas: [['1', 'SANGUINETTI JAVIER', null, 30, 500000, -1500], ['2', 'FALCIONI JULIO CESAR', null, 15, 400000, -2500]],
+      total: ['TOTAL GENERAL', null, null, 45, 900000, -4000] });
+    const f = parseTabuladoControl(unoSolo, mapping).parsedRows;
+    assert(`${rama}: un solo concepto con las dos columnas`, f.length === 2 && toNum(f[1][SUELDO]) === 400000 && toNum(f[1][COCHERA]) === -2500);
+
+    // Hay dos columnas y nada dice cuál es el importe: no se adivina.
+    const sinSubtitulos = armar({ ...caso, subs: caso.subs.map(s => (s === null ? null : '')) });
+    assert(`${rama}: sin subtítulos corta, al leer los títulos y las filas`, corta(() => detectHeaders(sinSubtitulos), /dos columnas en «1000 - Sueldo Básico»/)
+      && corta(() => parseTabuladoControl(sinSubtitulos, mapping), /dos columnas en «1000 - Sueldo Básico»/));
+    const aMedias = armar({ ...caso, subs: caso.subs.map((s, i) => (i === 7 ? '' : s)) });
+    assert(`${rama}: y si a uno le falta el subtítulo del importe, también`, corta(() => detectHeaders(aMedias), /dos columnas en «1000 - Sueldo Básico»/));
+
+    const sinImporte = parseTabuladoControl(armar({
+      titulos: ['Legajo', 'Apellido y Nombre', 'CUIL', SUELDO, COCHERA], subs: [null, null, null, 'Cant', 'Imp'],
+      filas: [['1', 'SANGUINETTI JAVIER', null, 30, -1500], ['2', 'FALCIONI JULIO CESAR', null, 15, -2500]],
+      total: ['TOTAL GENERAL', null, null, 45, -4000] }), mapping);
+    assert(`${rama}: un concepto que trae sólo la cantidad no se ofrece como importe, y se avisa`,
+      !(SUELDO in sinImporte.parsedRows[0]) && toNum(sinImporte.parsedRows[0][COCHERA]) === -1500 && /columna D .*sólo la cantidad/.test(avisosDe(sinImporte)));
+  }
+
+  // El título repetido en las dos (la celda combinada, separada y rellenada a mano)
+  const repetido = parseTabuladoControl(xlsx([['Legajo', SUELDO, SUELDO], ['Legajo', 'Cantidad', 'Importe'], ['1', 30, 500000]]), mapping).parsedRows;
+  assert('con el título repetido en las dos columnas también toma el importe', repetido.length === 1 && repetido[0][SUELDO] === 500000);
+  // El legajo con ceros adelante se recupera aunque la columna se haya corrido
+  const conCeros = libro([['Hoja1', [['Empresa', SUELDO, null, 'Legajo'], [null, 'Cant', 'Imp', null], ['Banfield', 30, 500000, 7]]]]);
+  conCeros.Sheets.Hoja1.D3.z = '0000';
+  eq('el legajo a la derecha de un concepto conserva los ceros',
+    parseTabuladoControl(XLSXmod.write(conCeros, { type: 'array', bookType: 'xlsx' }), mapping).parsedRows[0].Legajo, '0007');
+
+  assert('si a un total le faltan los dos subtítulos corta: el importe se perdería sin aviso', corta(() => parseTabuladoControl(xlsx([
+    ['Legajo', 'Bruto', null, SUELDO, null], [null, null, null, 'Cant', 'Imp'], ['1', null, 500000, 30, 500000]]), mapping), /dos columnas en «Bruto»/));
+  assert('y si es un concepto, también', corta(() => parseTabuladoControl(xlsx([
+    ['Legajo', SUELDO, null, COCHERA, null], [null, 'Cant', 'Imp', null, null], ['1', 30, 500000, 1, -1500]]), mapping), /dos columnas en «8805 - Dto Cochera»/));
+  const sinCategoria = parseTabuladoControl(xlsx([['CATEGORIA', 'EMPLEADO', '1003-SUELDO', '1004-X'], [null, '1', 'Cant', 5], ['B', '2', 10, 7]]), { empleadoColumn: 'EMPLEADO' }).parsedRows;
+  assert('una persona sin categoría con «Cant» en un dato no es la fila de subtítulos', sinCategoria.length === 2 && sinCategoria[1]['1003-SUELDO'] === 10);
+
   assert('una columna sin título y sin datos no frena nada', !corta(() => detectHeaders(xlsx([
     ['EMPLEADO', '1003-SUELDO', null, 'NETO'], ['1', 100, null, 100]])), /./));
 }
@@ -237,8 +322,8 @@ const { db } = await import('./js/db.js');
     r.parsedRows.length === 2 && r.parsedRows[0]['1003-SUELDO'] === 1500 && /columna C .*«1003-SUELDO»/.test(avisosDe(r)) && !corta(() => detectHeaders(suelta), /./));
   assert('…y si se repite en la mayoría de los conceptos, frena aunque no diga Cant', corta(() => detectHeaders(xlsx([
     ['EMPLEADO', '1003-SUELDO', null, '8805-DTO_COCHERA', null, '9000-NETO'], ['1', 30, 1500, 1, -10, 1490]])), /dos columnas en «1003-SUELDO»/));
-  assert('…y con la fila que dice Cant alcanza con un concepto', corta(() => detectHeaders(xlsx([
-    ['EMPLEADO', '1003-SUELDO', null, '8805-DTO_COCHERA', '9000-NETO'], [null, 'Cant', 'Imp', 'Imp', 'Imp'], ['1', 30, 1500, -10, 1490]])), /dos columnas/));
+  assert('…y si dice Cant pero no cuál es el importe, alcanza con un concepto', corta(() => detectHeaders(xlsx([
+    ['EMPLEADO', '1003-SUELDO', null, '8805-DTO_COCHERA', '9000-NETO'], [null, 'Cant', null, 'Imp', 'Imp'], ['1', 30, 1500, -10, 1490]])), /dos columnas/));
 }
 
 // La tabla que no empieza en A1. SheetJS escribe siempre desde A1, así que el archivo se arma con ExcelJS.

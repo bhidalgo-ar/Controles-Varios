@@ -7,11 +7,11 @@
 > Creado por el documentalista (2026-08-18) a partir de `ROADMAP.md`, specs y los últimos commits — lo
 > marcado con `?` es deducido y falta que Willy lo confirme.
 
-## Correcciones de la auditoría del código (24/12) — las siete tandas en la app; falta probarlas con archivos reales
-- Qué es: corregir por tandas lo que encontró la auditoría. La 1 es «el verde sólo sale si de verdad se comparó»; la 2, «ningún resultado viejo, parcial o tapado se lee como el actual»; la 3, «lo que se comparte no lleva datos de empleados»; la 4 y la 5, importes que no se leen y archivos repetidos, de otro mes o de otra empresa; la 6, Paquete Meta4; la 7, arreglos por control y una sola regla para decir «hay diferencia».
-- Punto: las siete probadas con datos inventados. Falta correrlas con archivos reales y abrir la 3 en la red de la oficina. A confirmar: cuatro criterios de la 1 (D-140), uno de la 2 (el borrador que no tapa un definitivo, D-141), uno de la 3 (el mail del PAF, D-142), dos números de la 6 (D-144) y cuatro de la 7: la devolución en negativo de Perfumistas, las bajas del año en Acumuladores, el signo de los descuentos de COTY y el formato del portal de Oxbow (D-145). Quedó sin resolver que la Planilla tarda unos segundos con 7.000 legajos o más. Ocho casos de la 6 dependen de cómo guarda Meta4 el dato: sólo los contesta un paquete real.
-- Próximo paso: que Willy conteste lo que está a confirmar y que un analista corra un mes cerrado con los archivos reales. El Excel de Brutos, GS Pers y NR tiene la columna nueva «Falta en»: Willy confirmó el 24/12 que nadie usa macros sobre esos archivos.
-- Detalle: D-140 a D-145, `docs/pruebas-pendientes.md` §10 sexies a §10 undecies.
+## Correcciones de la auditoría del código (24/12) — las siete tandas y las respuestas de Willy en la app; falta probarlas con archivos reales
+- Qué es: corregir por tandas lo que encontró la auditoría (D-140 a D-145) y lo que Willy contestó punto por punto (D-167): aceptar un aviso en tres controles, leer el Tabulado de Axton con Cantidad e Importe, los días repetidos en Aportes sobre SAC y la licencia pagada de más en Ausentismo.
+- Punto: probado con datos inventados; con paquetes reales, sólo Aportes sobre SAC, y se miró cómo vienen los legajos repetidos entre sociedades y las novedades de ausencia. A confirmar: cuatro criterios de D-140, el mail del PAF (D-142), dos números del 20 y el 12 (D-144), el signo de los descuentos de COTY (D-145) y cuánto dura cada aviso aceptado (D-167).
+- Próximo paso: aclarar con Willy cómo se carga la licencia que cruza de mes, porque su respuesta no se ve en los paquetes reales. Que un analista corra un mes cerrado con archivos reales, y abrir la app en la red de la oficina.
+- Detalle: D-140 a D-145, D-167, `docs/pruebas-pendientes.md` §10 sexies a §10 duodecies.
 
 ## Rediseño de resultados y pantallas — aprobado por Willy el 24/12; se pasa a la app de a un cambio
 - Qué es: dos mockups con 31 bloques (resultados de los 48 controles y las 12 pantallas), todos aprobados menos la tabla de cobertura, que quedó sin revisar.

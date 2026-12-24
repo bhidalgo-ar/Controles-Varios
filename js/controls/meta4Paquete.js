@@ -32,6 +32,7 @@
 
 import { makeLegajoKey } from '../utils/legajo.js';
 import { legajosDeFilas } from './consolidate.js';
+import { CASO_ALTA_SIN_LIQUIDAR, FALTAN_CONTRATOS } from './aceptados.js';
 import { fechaPaquete, acumularFilas, numPaquete, columnasFaltantes, vinoVacia } from '../parsers/meta4PaqueteParser.js';
 import { PARAM_DEFS, resolverParametros, usarParametro, parametrosDistintos, textoValor, textoAplica } from './meta4Parametros.js';
 import { NECESIDADES_FISCAL, ARCHIVOS_FISCAL } from './meta4PaqueteFiscal.js';
@@ -907,7 +908,7 @@ export const NECESIDADES = {
     tablas: ['acumulado_largo', 'hist_contratos'], meses: 1, anclas: [],
     opcionales: [
       { tabla: 'hist_contratos', falta: p => p.tablas.hist_contratos?.length === 0,
-        sinElla: 'la tabla de contratos vino sin filas: no hay ninguna fecha de fin de contrato ni de prueba para mirar' },
+        sinElla: `${FALTAN_CONTRATOS}: no hay ninguna fecha de fin de contrato ni de prueba para mirar` },
       { tabla: 'fases_alta', sinElla: 'no reconoce los egresos del mes y el fin de prueba sin fecha no se calcula: sólo mira las fechas cargadas' },
       { tabla: 'hist_tp_empl', sinElla: SIN_MODALIDAD_16 },
       { tabla: 'mod_contrat', sinElla: SIN_MODALIDAD_16 },
@@ -2236,7 +2237,7 @@ function runM4pDotacionCalculo(_primaryRows, _tabRows, mapping) {
       sugerencia: pase || finalTardia ? 'explicado' : null });
   }
   for (const l of altasSinLiq) {
-    filas.push({ legajo: l, caso: 'Alta sin liquidar este mes', alerta: true,
+    filas.push({ legajo: l, caso: CASO_ALTA_SIN_LIQUIDAR, alta: sinLiquidar.get(l), alerta: true,
       obs: `Tiene alta el ${sinLiquidar.get(l)} y ningún pago en el mes. Puede ser un ingreso que faltó liquidar, o uno que se liquida el mes que viene, se anuló o no cobra por nómina: conviene revisarlo`,
       sugerencia: null });
   }
@@ -2838,8 +2839,9 @@ function summarizeM4p(results) {
   return {
     status: alertas || fuera || sociedades || results.pisoAmarillo ? 'warning' : 'success',
     ...(sinControlar ? { sinControlar: true } : {}),
-    headline: fuera ? `${headline} ${fuera}` : headline,
+    headline: [headline, fuera, ...(results.notasAceptadas || [])].filter(Boolean).join(' '),
     insights: [
+      ...(results.notasAceptadas || []).map(label => ({ type: 'success', label })),
       ...insightsFueraDeLegajo(results),
       ...(sociedades ? [{ type: 'warning', label: sociedades }] : []),
       ...(reingresos ? [{ type: 'warning', label: reingresos }] : []),
@@ -3048,7 +3050,7 @@ function renderResumenTab(panel, results) {
   }));
   if (items.length) renderIssues(panel, { heading: 'Por dónde empezar', items });
 
-  const checks = [];
+  const checks = (results.notasAceptadas || []).map(label => ({ ok: true, label }));
   const fuera = textoFueraDeLegajo(results);
   if (fuera) checks.push({ ok: false, label: fuera });
   const sociedades = textoVariasSociedades(results);
@@ -3129,7 +3131,7 @@ function renderM4p(results, container) {
       });
       return;
     }
-    renderVerdict(container, { tone: 'ok', title: `${TITULOS[results.controlId]}: nada para revisar`, body: 'Ningún legajo quedó marcado.' });
+    renderVerdict(container, { tone: 'ok', title: `${TITULOS[results.controlId]}: nada para revisar`, body: esc(['Ningún legajo quedó marcado.', ...(results.notasAceptadas || [])].join(' ')) });
     return;
   }
   renderResumenDetalle(container, {

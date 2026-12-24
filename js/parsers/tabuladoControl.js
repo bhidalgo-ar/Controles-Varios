@@ -15,8 +15,8 @@ import {
 } from './tabuladoHtml.js';
 import { leerLibro } from '../utils/leerExcel.js';
 import { filasPorTitulo, filasConLegajo, esTextoDeTotal, textoFilasSinLeer } from './filasPorTitulo.js';
-import { sheetWarnings } from './leerHoja.js';
-import { toNum } from '../utils/currency.js';
+import { sheetWarnings, firstColumn } from './leerHoja.js';
+import { columnasDeImporte } from './cantidadEImporte.js';
 
 // Columnas estándar del Tabulado (nombre exacto → clave de mapping).
 // Cada clave admite varios nombres posibles: el Tabulado de Meta4 los trae en
@@ -79,38 +79,41 @@ function ubicarFilaEncabezados(aoa) {
   return 0;
 }
 
-const CONCEPTO_CON_CODIGO = /^\d+\s*[-_]\s*\S/;
-
 /**
- * El Tabulado completo de Axton trae dos columnas por concepto —Cantidad e Importe— y el título sólo en la
- * primera: leído como los demás, "1000 - Sueldo Básico" valdría 30 (los días) y el importe quedaría en una
- * columna sin nombre. Este lector no lo separa, así que corta.
- *
- * Se reconoce porque lo dice la fila de abajo de los títulos («Cant») o porque se repite en la mayoría de los
- * conceptos. Una columna suelta sin título —una cuenta que alguien dejó al costado— no es eso: se sigue y se avisa.
- *
- * @returns {string[]} los avisos
+ * Abre un Tabulado en Excel y ubica los títulos. Si trae Cantidad e Importe por concepto (Axton), la hoja que
+ * devuelve tiene sólo los importes: desde ahí se lee como el de una sola columna.
  */
-function exigirUnaColumnaPorConcepto(sheet, aoa, headerRowIdx) {
-  const texto = v => String(v ?? '').trim();
-  const titulos = (aoa[headerRowIdx] || []).map(texto);
-  const debajo  = aoa[headerRowIdx + 1] || [];
-  const datos   = aoa.slice(headerRowIdx + 1);
-  const conceptos = titulos.flatMap((t, i) => (CONCEPTO_CON_CODIGO.test(t) ? [i] : []));
-  const diceCantidad = i => /^cant/i.test(texto(debajo[i])) || /^cant/i.test(texto(debajo[i + 1]));
-  const dobles = conceptos.filter(i => !titulos[i + 1]
-    && (diceCantidad(i) || datos.some(fila => toNum(fila?.[i + 1]) !== null)));
-  if (dobles.length === 0) return [];
+function abrirTabulado(arrayBuffer) {
+  const workbook = abrirLibro(arrayBuffer);
+  const sheet = primeraHoja(workbook);
+  const aoa = filasDeHoja(sheet);
+  const headerRowIdx = ubicarFilaEncabezados(aoa);
+  const titulos = aoa[headerRowIdx] || [];
+  const { columnas, avisos } = columnasDeImporte({
+    titulos,
+    debajo: aoa[headerRowIdx + 1] || [],
+    datos: aoa.slice(headerRowIdx + 1),
+    primeraCol: firstColumn(sheet),
+  });
+  const base = { headerRowIdx, warnings: [...sheetWarnings(workbook), ...avisos] };
+  if (columnas.length === titulos.length) return { ...base, sheet, aoa, sinCantidades: false };
 
-  const conSubtitulo = dobles.find(diceCantidad);
-  if (conSubtitulo !== undefined || (dobles.length > 1 && dobles.length > conceptos.length / 2)) {
-    throw new Error(`El Tabulado trae dos columnas en «${titulos[conSubtitulo ?? dobles[0]]}» y la segunda no tiene título: suele ser `
-      + 'el de Axton con Cantidad e Importe. Así, las cantidades se leerían como si fueran pesos. Bajalo con una sola '
-      + 'columna de importe por concepto y volvé a subirlo.');
-  }
-  const { c: primeraCol } = XLSX.utils.decode_range(sheet['!ref']).s;
-  return dobles.map(i => `La columna ${XLSX.utils.encode_col(primeraCol + i + 1)} del Tabulado, a la derecha de «${titulos[i]}», `
-    + `trae números y no tiene título: no se cuenta en ese concepto. Fijate que «${titulos[i]}» traiga el importe y no la cantidad.`);
+  const recortada = hojaConColumnas(sheet, columnas, headerRowIdx);
+  return { ...base, sheet: recortada, aoa: filasDeHoja(recortada), sinCantidades: true };
+}
+
+/** La misma hoja con las columnas elegidas, una al lado de la otra. Las filas quedan donde estaban. */
+function hojaConColumnas(sheet, columnas, headerRowIdx) {
+  const { s, e } = XLSX.utils.decode_range(sheet['!ref']);
+  const nueva = { '!ref': XLSX.utils.encode_range({ s, e: { r: e.r, c: s.c + columnas.length - 1 } }) };
+  columnas.forEach(({ col, colTitulo }, i) => {
+    for (let r = s.r; r <= e.r; r++) {
+      const c = r === s.r + headerRowIdx ? colTitulo : col;
+      const celda = sheet[XLSX.utils.encode_cell({ r, c: s.c + c })];
+      if (celda) nueva[XLSX.utils.encode_cell({ r, c: s.c + i })] = celda;
+    }
+  });
+  return nueva;
 }
 
 const esTotalGeneral = fila => /TOTAL\s+GENERAL/i.test(String(fila?.[0] ?? ''));
@@ -166,11 +169,8 @@ export function detectHeaders(arrayBuffer) {
     return { headers, preview: rows.slice(0, 3) };
   }
 
-  const sheet = primeraHoja(abrirLibro(arrayBuffer));
-  const aoa = filasDeHoja(sheet);
-  const headerRowIdx = ubicarFilaEncabezados(aoa);
-  exigirUnaColumnaPorConcepto(sheet, aoa, headerRowIdx);
-  if (headerRowIdx === 0) return detectHeadersXlsx(arrayBuffer);
+  const { aoa, headerRowIdx, sinCantidades } = abrirTabulado(arrayBuffer);
+  if (headerRowIdx === 0 && !sinCantidades) return detectHeadersXlsx(arrayBuffer);
 
   const { headers, rows } = leerTabuladoConPreambulo(aoa, headerRowIdx);
   return { headers, preview: rows.slice(0, 3) };
@@ -208,13 +208,7 @@ export function autoDetectTabMapping(headers) {
 export function parseTabuladoControl(arrayBuffer, mapping) {
   if (isHtmlTabulado(arrayBuffer)) return parseTabuladoControlHtml(arrayBuffer, mapping);
 
-  const workbook = abrirLibro(arrayBuffer);
-  const sheet = primeraHoja(workbook);
-  const deLaHoja = sheetWarnings(workbook);
-
-  const aoa = filasDeHoja(sheet);
-  const headerRowIdx = ubicarFilaEncabezados(aoa);
-  deLaHoja.push(...exigirUnaColumnaPorConcepto(sheet, aoa, headerRowIdx));
+  const { sheet, aoa, headerRowIdx, warnings: deLaHoja } = abrirTabulado(arrayBuffer);
   if (headerRowIdx > 0) return parseTabuladoControlXlsxConPreambulo(sheet, aoa, headerRowIdx, mapping, deLaHoja);
 
   // La primera fila son las claves de los objetos
@@ -298,6 +292,7 @@ function parseTabuladoControlXlsxConPreambulo(sheet, aoa, headerRowIdx, mapping,
  */
 function parseTabuladoControlHtml(arrayBuffer, mapping) {
   const parsed = parseHtmlTabulado(arrayBuffer);
+  const warnings = [...parsed.avisos, ...(parsed.filasSinLeer.length ? [textoFilasSinLeer(parsed.filasSinLeer)] : [])];
   const empCol = mapping.empleadoColumn;
   if (!empCol) throw new Error('No se configuró la columna de Empleado.');
 
@@ -326,7 +321,7 @@ function parseTabuladoControlHtml(arrayBuffer, mapping) {
       totalRow:        parsed.totalRow,
       totalRowOffset:  parsed.totalRowOffset,
       headers:         parsed.headers,
-      ...(parsed.filasSinLeer.length ? { warnings: [textoFilasSinLeer(parsed.filasSinLeer)] } : {}),
+      ...(warnings.length ? { warnings } : {}),
     },
   };
 }

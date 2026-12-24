@@ -71,6 +71,7 @@ export const GUIDE_AXTON = {
       'No corre con dos archivos del mismo mes, ni con el mismo archivo en dos meses. Si son de empresas distintas, tildá en uno «Es del mismo mes, pero de otra empresa»: el mismo legajo en las dos se cuenta como dos personas.',
       'No calcula el impuesto ni controla topes. Al Excel van sólo los legajos del último mes. Quien estaba en un mes anterior del año y no en el último sale nombrado con sus acumulados y deja el control en amarillo, aunque sea una baja.',
       'Compara el TOTAL de DATOS contra las filas del archivo: dice si la app leyó bien, no si Axton calculó bien. Con un importe que no se puede leer, el concepto y el SAC teórico salen vacíos y el legajo queda «Sin comparar».',
+      'Que un egresado esté en el archivo depende de cómo se emitió en Axton. Si falta y está bien, tocá «Aceptar» en «Avisos que podés aceptar»: deja de contar para el color hasta fin de año.',
     ],
   },
 

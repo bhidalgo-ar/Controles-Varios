@@ -948,7 +948,7 @@ color tiene que poder explicarse con el titular.
 | **Asiento Piano y FINADIET** | La lista de conceptos sin cuenta, en el Resumen | Son cantidades o bases. No cambian el color y no están en el Excel | Hay un concepto que tendría que ir al asiento: falta cargarle la cuenta |
 | **Desglosada (COTY)** | La misma lista, con el mes real | Ídem. En 05/2026 eran muchas filas: fijate si la lista por concepto se puede leer | Es tan larga que nadie la va a mirar: decinos |
 | **GTN GSMA** | Un mes con todos los ER Net Paid | Verde si el neto y los conceptos contra el TOTAL GENERAL cierran. Con un ER Net Paid que falte, amarillo | Amarillo sin nombrar a quién le falta |
-| **Dotación (Paquete Meta4)** | Un mes con ingresos después del pago | El que ingresó antes del último pago y no cobró sale «Alta sin liquidar este mes». El que ingresó después, «Alta posterior a la liquidación del mes», sin marcar | Marca a alguien que se liquida el mes que viene por costumbre del cliente: es el criterio 1 a confirmar en D-140 |
+| **Dotación (Paquete Meta4)** | Un mes con ingresos después del pago | El que ingresó antes del último pago y no cobró sale «Alta sin liquidar este mes». El que ingresó después, «Alta posterior a la liquidación del mes», sin marcar | Marca a alguien que se liquida el mes que viene por costumbre del cliente: se puede aceptar (§10 duodecies). Es el criterio 1 a confirmar en D-140 |
 | **Paso 2 (Brutos, GS Pers, NR)** | Un Tabulado donde cambió el título de una columna ya elegida | «Para ejecutar te falta» la nombra y no deja avanzar hasta elegir otra o tocar «⊘» | Deja avanzar, o pide una columna que está en el archivo |
 
 **Detalle:** D-140.
@@ -1028,7 +1028,8 @@ Después, los casos de la tabla. Si vas a escribir algo en un archivo, hacelo en
 | **Rendimiento vs Asiento** | Una copia de la Contabilidad con «S/D» en un importe | Ese rubro y el costo total quedan sin comparar en ese centro, y el aviso dice la celda | Da una diferencia, o sale en verde |
 | **Rendimiento vs Asiento, «Clasificación por cuenta contable»** | Escribí una línea sin la flecha y tocá «Guardar». Después, «Restaurar» | Nombra la línea que no se va a guardar. «Restaurar» pide confirmar | La línea desaparece sin aviso |
 | **Los que tienen columnas guardadas** | Un archivo al que le cambió el título de una columna | La encuentra sola, o deja el campo vacío y dice cuál era | Elige otra sin decirlo |
-| **Tabulado en Excel** | El de Axton con Cantidad e Importe por concepto, en un control que espera sólo importes | Un error que lo explica | Los días aparecen como pesos |
+| **Tabulado de Axton** (D-167) | El real con Cantidad e Importe por concepto, el `.xls` tal como baja y el mismo guardado como `.xlsx`, en un control que cruza contra el Tabulado | Cada concepto aparece una vez, con el importe, y el total coincide con el TOTAL GENERAL. Los dos archivos dan lo mismo | Los días aparecen como pesos, o lo rechaza: pasanos qué dice la fila de abajo de los títulos |
+| **Tabulado de Axton** (D-167) | Una copia sin la fila «Cant» / «Imp» | No lo lee, y dice que lo bajes de nuevo sin borrarla o con una sola columna de importe | Lo lee igual |
 | **Tabulado en Excel** | Uno con una columna suelta sin título que tiene números | Corre y avisa que esa columna no se cuenta | Lo rechaza, o no dice nada |
 | **Neteo del asiento (Marval)** | La desglosada del mes. Después, una copia con `#N/D` en un Debe | La del mes da el mismo asiento que antes. La copia frena y no se puede descargar | La del mes frena: pasanos cómo está escrito el importe. O la copia pasa |
 
@@ -1036,8 +1037,9 @@ Después, los casos de la tabla. Si vas a escribir algo en un archivo, hacelo en
 
 ## 10 decies · Paquete Meta4 (D-144) — nuevo al 2026-12-24
 
-**Qué cambió.** Un paquete incompleto no se controla, y varios controles cambiaron cómo leen un caso particular. Nada se corrió con
-paquetes reales. **Varios dependen de cómo guarda Meta4 el dato, y eso sólo lo contesta un paquete real:** son los que tienen código.
+**Qué cambió.** Un paquete incompleto no se controla, y varios controles cambiaron cómo leen un caso particular. Con paquetes reales se
+miraron sólo PQA-3, PQB-3 y PQB-7 (D-167). **Varios dependen de cómo guarda Meta4 el dato, y eso sólo lo contesta un paquete real:** son los
+que tienen código.
 
 **Cómo probarlo.** Un paquete ya controlado, corrido de nuevo: todo legajo que aparezca o desaparezca tiene que explicarse con esta tabla.
 Para comparar las dos versiones de una vez, el comparador de `README.md` («Comparar dos versiones»). Con cada caso, primero uno solo y completo.
@@ -1050,17 +1052,17 @@ Para comparar las dos versiones de una vez, el comparador de `README.md` («Comp
 | **Inicio** | El mismo mes, corrido en dos empresas por separado, una con diferencias | El mes sigue en rojo | Lo tapa la segunda |
 | **01 Variación de netos** | Junio o diciembre | Quien sólo cobró el SAC no se marca. La observación dice cuánto se le devolvió al neto habitual | Marca a muchos por el SAC. O marca por haberes habituales a gente que está bien: pasanos un caso |
 | **01 Variación de netos** | Junio o diciembre, un legajo con SAC y además un descuento nuevo (un embargo, un préstamo) | El descuento nuevo se marca si pasa el umbral | No aparece: el SAC lo está tapando |
-| **Legajos repetidos (PQA-3)**, en todos menos el 19 | Un cliente con más de una sociedad | Si avisa que un número está en dos sociedades, son dos personas distintas. Quien pasó de una sociedad a la otra no sale | Es la misma persona, o es un pase: decinos qué cliente, hay que cambiar el aviso |
-| **03 Aportes sobre SAC (PQB-7)** | Un mes con un ajuste de SAC en otra paga | Si sale «A confirmar», mirá en Meta4 si la segunda paga repite los 180 días | Sale verde con los días duplicados |
+| **Legajos repetidos (PQA-3)**, en todos menos el 19 | **Mirado en 14 clientes: no hay ninguno**, y quien tiene pluriempleo tiene dos legajos. Falta un paquete con varias sociedades juntas: hoy sólo AYSA | No avisa. Si avisa, son dos personas distintas | Es la misma persona, o es un pase: decinos qué cliente |
+| **03 Aportes sobre SAC (PQB-7)** | **Visto con paquetes reales: la final en dos pagas repite los días, y se cuentan una vez.** Queda por ver un mes con días distintos en dos pagas, que no apareció nunca | Con días iguales, la fuente dice «se cuenta una vez». Con días distintos que pasan de 180, «A confirmar» | «A confirmar» con días iguales, o una marca donde Meta4 aplicó bien el tope |
 | **04 Sobregiros** | Un legajo con un sobregiro de hace más de un año | Si dice «Queda deuda», el importe es lo que falta | El importe no coincide con la cuenta a mano |
 | **05 Vacaciones (PQA-13)** | Un legajo con vacaciones anuladas o corregidas | Avisa «puede ser una anulación». Confirmá en Meta4 si lo es | No avisa, o es otra cosa |
 | **06 Datos bancarios (PQA-2)** | Un paquete bajado después del cierre, con alguien que cambió de cuenta | No sale «Sin dato de pago vigente» | Sale, o marca a casi toda la nómina: decinos qué fecha de fin traen las filas |
 | **07 Dotación** | Un mes anterior con un anticipo o una final a fin de mes | Las altas del mes son las que conocés | Falta o sobra alguna |
 | **07 Dotación** | Un mes con alguien que tuvo una baja y volvió a ingresar | Si no se liquidó, sale a revisar y lo explica. Quien cobró en la otra empresa sale como pase | Sale como pase sin haber cobrado, o como egreso |
-| **12 Ausentismo (PQB-3)** | Una licencia que cruza de mes | Si cierra, «probablemente explicado» en los dos meses. Mirá si Meta4 la guarda en una sola novedad con el total de días | Avisa en amarillo que se liquidó más que lo cargado y no es así: puede que la cantidad sea por mes |
+| **12 Ausentismo (PQB-3)** | Una licencia que cruza de mes cargada en una sola novedad. **En 15 paquetes reales no hay ninguna:** se carga una por mes. Si conocés un caso, pasanos el cliente y el mes | Si entre los dos meses se liquidó lo cargado, «probablemente explicado». Si se liquidó más, se marca | Marca «¿se pagó dos veces?» y la cantidad cargada era sólo la de ese mes |
 | **13 SIRADIG** | Un legajo importado más de una vez en el año | Compara contra la última importación | Compara contra una vieja |
 | **14 Cargas de familia (OTR-5)** | Un empleado con un hijo de 18 a 24 declarado | Sale como aviso. Mirá con qué código quedó en Meta4 | Lo marca estando igual en los dos lados |
-| **16 Vencimientos (PQA-12)** | Un cliente que no carga contratos | Amarillo o «Sin controlar», y dice que no hay contratos | Amarillo todos los meses en un cliente que no los usa: decinos cuál |
+| **16 Vencimientos (PQA-12)** | Un cliente que no carga contratos | Amarillo o «Sin controlar», y dice que no hay contratos. El amarillo se puede aceptar (§10 duodecies) | Dice que no hay contratos y el cliente los carga |
 | **22 Contabilidad desglosada (PQA-4)** | Un mes con una paga anulada | El contabilizado sin paga sale para revisar | Marca gente que es de otra empresa de la base |
 | **22 Contabilidad desglosada** | Un asiento con líneas sin legajo | Una nota dice cuántas son, con su Debe y su Haber. No cambian el color | Dejan el control en amarillo o en rojo, o no se nombran |
 | **10 y 12, planilla del cliente** | La planilla real del mes | Los avisos nombran sólo hojas que de verdad no se leyeron | Avisa todos los meses por la misma hoja: decinos cuál, para declararla en el formato |
@@ -1084,11 +1086,12 @@ con esta tabla. Si vas a tocar un archivo, hacelo en una copia.
 | **Todos** | Corré sin uno de los archivos | «Sin controlar», y dice cuál falta | Rojo |
 | **Brutos, GS Pers y NR** | El Excel y el CSV | Está la columna «Falta en», y los legajos conservan los ceros de adelante | Falta la columna, o un legajo pierde los ceros |
 | **Brutos, GS Pers y NR** | Con «Con diferencia» puesto, buscá a un empleado que cierra | Aparece igual. Al limpiar la búsqueda vuelve el filtro | La tabla queda vacía |
-| **Acumuladores Ganancias** | Los crudos del año, con una baja en el medio | La baja sale nombrada con sus acumulados, en amarillo, y no está en la hoja DATOS | No aparece, o nombra a alguien que está en el último crudo |
+| **Acumuladores Ganancias** | Los crudos del año, con una baja en el medio | La baja sale nombrada con sus acumulados, en amarillo, y no está en la hoja DATOS. Se puede aceptar (§10 duodecies) | No aparece, o nombra a alguien que está en el último crudo |
+| **Acumuladores Ganancias (OTR-2)** | El crudo de un mes con egresados, emitido dos veces en Axton: con el filtro «Asignaciones» en «Asignados», como viene, y en «Todos» | Con «Todos» están los egresados. Es lo que suponemos: falta probarlo | Faltan en los dos: decinos con qué filtros lo emitiste |
 | **Rendimiento vs Tabulado** | Un reporte con el mismo centro en dos renglones | Un solo renglón con la suma, y una nota que lo dice | Dos diferencias que se compensan |
 | **Rendimiento x EE** | Un reporte con un empleado en dos renglones | Se compara la suma y dice cuántos son | Sale con diferencia en cada renglón |
-| **Reporte Oxbow** | El archivo tal como se sube al portal | Sin errores. Si avisa por el punto y coma o la coma decimal, confirmá qué exige el portal | Un error de orden de columnas con un archivo que el portal acepta |
-| **Planilla de Perfumistas** | Un mes con una cuota devuelta | Sale en negativo y con el empleado nombrado. Preguntá si el sindicato la acepta así | Sale en positivo |
+| **Reporte Oxbow** | El archivo tal como se sube al portal | Sin errores. El punto y coma y la coma decimal son sólo una advertencia (confirmado por Willy) | Un error de orden de columnas con un archivo que el portal acepta |
+| **Planilla de Perfumistas** | Un mes con una cuota devuelta | Sale en negativo y con el empleado nombrado (confirmado por Willy) | Sale en positivo |
 | **Planilla de Perfumistas** | El Tabulado de COTY del mes, tal como baja | Todas las cuotas salen en positivo y los totales cierran | Todas en negativo: el Tabulado trae los descuentos con el otro signo, avisanos |
 | **Saldo de vacaciones** | Un mes sin bajas | No frena. La hoja Notas dice que la columna no vino en el mes | Pide la columna y no deja seguir |
 | **Reporte suelto de OPmobility** | Un Tabulado con alguien que tiene dos liquidaciones | Una sola fila con la suma, y dice cuántos son | Dos filas de la misma persona |
@@ -1098,15 +1101,33 @@ con esta tabla. Si vas a tocar un archivo, hacelo en una copia.
 | **Variaciones (OPmobility)** | Un mes en que se liquida un concepto marcado «no se liquidó» | Amarillo, y lo nombra | Verde |
 | **EE x CATEG** | Un mes con alguien que reingresó | Cuenta como activo, una sola vez | Falta o cuenta dos veces |
 
-**A confirmar:**
-- La devolución en negativo en la planilla del sindicato: ¿la aceptan?
-- Acumuladores queda en amarillo mientras haya bajas en el año: ¿va así?
-- El signo con que el Tabulado de COTY trae los descuentos.
-- El separador y el decimal que exige el portal de Oxbow.
-
-**Sin resolver:** con unos 7.000 legajos o más, la Planilla tarda unos segundos en dibujarse.
+**A confirmar:** el signo con que el Tabulado de COTY trae los descuentos. Lo demás lo contestó Willy el 24/12 (D-167), también que la Planilla
+tarde unos segundos con unos 7.000 legajos o más.
 
 **Detalle:** D-145.
+
+## 10 duodecies · Aceptar un aviso (D-167) — nuevo al 2026-12-24
+
+**Qué cambió.** En Dotación, Vencimientos y Acumuladores Ganancias el liquidador puede dar por bueno un aviso, y deja de contar para el
+color. Se probó con datos inventados: **falta hacerlo con una corrida real**.
+
+**Cómo probarlo.** Abrí un resultado con alguno de estos avisos. El bloque «Avisos que podés aceptar» está en el Resumen y en el Detalle.
+
+| Control | Qué hacer | Cómo se ve si está bien | Si está mal |
+|---|---|---|---|
+| **Dotación** | En un mes con un alta sin liquidar que sabés por qué, escribí una nota y tocá «Aceptar» | Sale del color y del conteo, la cuenta de la dotación cierra y el aviso queda con fecha y nota | Sigue en rojo sin otro hallazgo, o el aviso desaparece |
+| **Dotación** | Corré de nuevo ese mes, y después el siguiente | En el mismo mes ya viene aceptado. En el siguiente no | Lo pide otra vez, o tapa un alta del mes nuevo |
+| **Vencimientos** | Aceptá el aviso de un cliente que no carga contratos y corré el mes siguiente | Verde si no vence ninguna prueba, y sigue diciendo que no hay contratos | Vuelve el amarillo, o tapa un vencimiento |
+| **Acumuladores Ganancias** | Aceptá una baja del año y corré el mes siguiente | Ya viene aceptada. Quien falte por primera vez sale en amarillo | Hay que aceptarla de nuevo, o tapa a otro |
+| **Los tres** | Tocá «Volver a marcar» | Vuelve el color de antes, y la próxima corrida no lo hereda | Queda como estaba |
+| **Los tres** | Marcá la corrida como revisada | Lo aceptado se ve y no se puede cambiar | Deja cambiarlo |
+| **Los tres** | Mirá una corrida guardada antes de aceptar | Sigue con su color | Cambió sola |
+
+**A confirmar:** cuánto dura cada uno. Dotación vale por el mes, Vencimientos para ese cliente de ahí en más y Acumuladores hasta fin de año.
+
+**Tené en cuenta:** la ejecución rápida, y el resultado que abrís mientras la corrida termina, no toman lo ya aceptado.
+
+**Detalle:** D-167.
 
 ## 11 · Lo que NO deja nada para probar (para que no lo busques)
 

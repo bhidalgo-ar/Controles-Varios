@@ -361,14 +361,18 @@ const r = correr(TABLAS);
     assert(`licencia de 22 días repartida 12 y 10: en ${period} sale "probablemente explicado", con las fechas y los dos meses`,
       f.alerta && f.sugerencia === 'explicado' && /cruza de mes \(del 20\/10\/2026 al 10\/11\/2026\)/.test(f.obs) && /12,00 en 10\/2026, 10,00 en 11\/2026/.test(f.obs) && r.conteos.cruzanDeMes === 1 && r.conteos.pagadasDeMas === 0, f);
     const doble = de2(period, [...enf('2', '2026-10', 22), ...enf('2', '2026-11', 22)]);
-    assert(`los 22 días liquidados en los dos meses: ${period} cierra solo: aviso, no cuenta como legajo para revisar, y NO queda verde`,
-      !doble.f.alerta && doble.f.aviso && /Si la cantidad se carga por mes, está bien; si es la de toda la licencia, ¿se pagó dos veces\?/.test(doble.f.obs)
-      && doble.r.conteos.pagadasDeMas === 1 && doble.r.conteos.licenciasPorConfirmar === 1 && doble.r.conteos.alertas === 0 && semaforoTierOf(summarizeM4pAusentismo(doble.r)) === 'warn', { f: doble.f, c: doble.r.conteos });
+    assert(`los 22 días liquidados en los dos meses: ${period} cierra solo y se marca igual, como una cantidad distinta`,
+      doble.f.alerta && !doble.f.aviso && doble.f.sugerencia === 'real' && doble.f.diferencia === 0
+      && /tomó lo mismo\. La licencia cruza de mes .* se cargó 22,00 y se liquidó 44,00 \(22,00 en 10\/2026, 22,00 en 11\/2026\), más de lo cargado: ¿se pagó dos veces\?$/.test(doble.f.obs)
+      && doble.r.conteos.pagadasDeMas === 1 && doble.r.conteos.distintos === 1 && doble.r.conteos.alertas === 1 && doble.r.legajosAlerta.join() === '2'
+      && !doble.r.fueraDeLegajo && semaforoTierOf(summarizeM4pAusentismo(doble.r)) === 'error', { f: doble.f, c: doble.r.conteos });
+    assert('…y la nota dice que la cantidad cargada es la de toda la licencia, sin dudarlo',
+      doble.r.notas.some(n => /la cantidad cargada es la de toda la licencia/.test(n)) && !doble.r.notas.some(n => /falta verificarlo|sale como aviso/.test(n)), doble.r.notas);
   }
   const tres = de2('2026-11', [...enf('2', '2026-09', 30), ...enf('2', '2026-10', 30), ...enf('2', '2026-11', 30)], { cargas: [nov('2', '500', '2026-09-01', '2026-11-30', '30')] });
-  assert('una licencia de tres meses con la cantidad por mes: aviso, sin marcar', !tres.f.alerta && tres.f.aviso && tres.r.conteos.alertas === 0, tres.f);
+  assert('una licencia de tres meses con 30 días cargados y 30 liquidados en cada mes: se marca', tres.f.alerta && tres.f.sugerencia === 'real' && tres.r.conteos.alertas === 1 && /90,00/.test(tres.f.obs), tres.f);
   const noCierra = de2('2026-11', [...enf('2', '2026-10', 22), ...enf('2', '2026-11', 20)]);
-  assert('si el mes no cierra y encima se liquidó de más, se sigue marcando', noCierra.f.alerta && !noCierra.f.aviso && /¿se pagó dos veces\?/.test(noCierra.f.obs), noCierra.f);
+  assert('si el mes no cierra y encima se liquidó de más, se sigue marcando', noCierra.f.alerta && /¿se pagó dos veces\?/.test(noCierra.f.obs), noCierra.f);
   const todaOct = [...enf('2', '2026-10', 22)];
   assert('los 22 días liquidados enteros en octubre: octubre cierra y noviembre sale explicado', !de2('2026-10', todaOct).f.alerta && de2('2026-11', todaOct).f.sugerencia === 'explicado', de2('2026-11', todaOct).f);
   assert('…y el motivo no dice que el mes no la tomó', de2('2026-11', todaOct).f.caso === 'licencia repartida entre dos o más meses');

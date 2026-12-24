@@ -110,7 +110,8 @@ salvo que no traiga los acumulados o los meses sean de años distintos: ahí só
 columna Empresa se separan por archivo; ver D-143]**
 
 **[cambió el 24/12/2026: quien estaba en un crudo anterior del mismo año y no en el último sale nombrado con sus acumulados y
-deja el control en amarillo. No entra a DATOS; ver D-145]**
+deja el control en amarillo. No entra a DATOS; ver D-145. El liquidador lo puede aceptar y vale hasta fin de año. Que un egresado esté en el
+crudo depende de cómo se emitió el archivo; ver D-167]**
 
 ## Entrada múltiple: N crudos, uno por mes
 

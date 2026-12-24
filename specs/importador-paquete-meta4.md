@@ -257,7 +257,7 @@ dice qué cambió en la app. La referencia sigue siendo la v3: donde la app hace
 | 05 Vacaciones | Todo junto. | Compara sólo en los **tipos de pago** donde la base descuenta días (el 450 tiene valor); lo pagado en otros (jornalizados) sale como no comparable y no cuenta para el semáforo. Para esto el acumulado guarda el tipo de pago en la clave de cada paga. **[cambió el 24/12/2026: días descontados con signos opuestos en pagas distintas se avisan como posible anulación y el control no sale en verde; ver D-144]** |
 | 06 Datos bancarios | CBU de 22 dígitos y forma de pago. | Un CBU de puros ceros es vacío; un CBU válido cargado en el número de cuenta se acepta. Con CBU y sin banco en el maestro se marca. Los cambios del dato de pago del mes no cuentan la primera carga de quien ingresó en el mes. El banco del maestro contra la entidad del CBU **no se cruza** salvo que el cliente lo pida (parámetro). Lo demás que cada cliente hace distinto va por parámetro (12.3). **[cambió el 24/12/2026: vale el dato vigente al cierre del mes, aunque después se haya cerrado; ver D-144]** |
 | 07 Dotación | Empresa a la fecha de pago. | Con la base entera, la empresa de cada legajo es la vigente al último día del **mes de imputación** del pago. Alta del mes = ingreso después del cierre de la liquidación del mes anterior. Si el portero bajó una sola empresa, corre con el criterio anterior y lo dice. **[cambió el 24/12/2026: ese cierre es la última fecha en que cobró más de la mitad de los que no egresaron, la baja con reingreso no es un egreso, y quien reingresó y no se liquidó sale a revisar en vez de como pase; ver D-144]** |
-| 16 Vencimientos | Fin de contrato vencido o del mes, prueba del mes; prueba vencida y cargada como aviso. | Fechas cargadas: sólo lo que vence **este mes o el próximo**, y no el fin de contrato que coincide con la baja. Por la modalidad vigente: prueba de más de 6 meses desde el alta (LCT art. 92 bis), plazo fijo sin fecha de fin, prueba sin fecha de fin. La prueba calculada (alta + 6 meses) sólo para indeterminados, prueba y sin modalidad. Fuera: egresos del mes y pasantías. **Avisa sin frenar:** el semáforo nunca pasa de amarillo (`semaforoCeiling: 'warn'` en el resumen, `js/controls/semaforo.js`). La "prueba vencida y cargada" (terminó antes del mes y sigue en el contrato) sale como **aviso**: se muestra pero no cuenta para el semáforo (Guille, anexo §5.3; la v3 la había sacado). Si el legajo sigue en modalidad de prueba, ya lo marca "prueba de más de 6 meses". **[cambió el 24/12/2026: con la tabla de contratos sin filas no sale en verde; si tampoco hay altas, «Sin controlar»; ver D-144]** |
+| 16 Vencimientos | Fin de contrato vencido o del mes, prueba del mes; prueba vencida y cargada como aviso. | Fechas cargadas: sólo lo que vence **este mes o el próximo**, y no el fin de contrato que coincide con la baja. Por la modalidad vigente: prueba de más de 6 meses desde el alta (LCT art. 92 bis), plazo fijo sin fecha de fin, prueba sin fecha de fin. La prueba calculada (alta + 6 meses) sólo para indeterminados, prueba y sin modalidad. Fuera: egresos del mes y pasantías. **Avisa sin frenar:** el semáforo nunca pasa de amarillo (`semaforoCeiling: 'warn'` en el resumen, `js/controls/semaforo.js`). La "prueba vencida y cargada" (terminó antes del mes y sigue en el contrato) sale como **aviso**: se muestra pero no cuenta para el semáforo (Guille, anexo §5.3; la v3 la había sacado). Si el legajo sigue en modalidad de prueba, ya lo marca "prueba de más de 6 meses". **[cambió el 24/12/2026: con la tabla de contratos sin filas no sale en verde; si tampoco hay altas, «Sin controlar»; ver D-144. El amarillo se puede aceptar para ese cliente; ver D-167]** |
 | 17 Netos imposibles | Tolerancia de 1 centavo. | Tolerancia de **1 peso**. El neto puede ser el de otro concepto (parámetro). |
 | 18 Acumuladores negativos | Marcaba todo total o acumulado negativo. | No marca: los totales de licencias, las retenciones cuando Ganancias devuelve en el mes lo suficiente, el presentismo de quien egresó o tuvo ausencias entre el mes anterior y éste (tabla de ausentismos) y las columnas que el cliente declara negativas por diseño (parámetro). |
 
@@ -343,7 +343,7 @@ distinguir mayúsculas; las opcionales que leen los controles están en `opciona
 | `cod_condici` (ID_COD_CONDICI, N_COD_CONDICI) | Siempre. | 02: reconocer jubilados. | El jubilado se compara contra la norma general. Lo dice. |
 | `bancos` (ID_BANCO, N_BANCO) | Siempre. | 06: nombre del banco en el texto. | "sin nombre: el paquete no trae la tabla de bancos". |
 | `datos_pago`: FEC_ULT_ACTUALIZAC, ID_USUARIO, ID_BANCO, NUM_CUENTA | Siempre. | 06: cambios del dato de pago del mes; banco del maestro; CBU en el número de cuenta. | Sin la fecha no se ven los cambios de CBU; sin banco o cuenta, ese chequeo no corre. Lo dice. |
-| `hist_empresas`: ID_SOCIEDAD | Siempre. | 07 (y el corte por empresa): separar un mismo número de legajo en dos sociedades. | No se separa, y lo dice. **[24/12/2026: el corte por empresa no los separa. Si un número está en dos sociedades en el mes, sus datos se toman juntos: se avisa y no sale en verde, en todos menos el 19. El pase sin superposición no se avisa; ver D-144]** |
+| `hist_empresas`: ID_SOCIEDAD | Siempre. | 07 (y el corte por empresa): separar un mismo número de legajo en dos sociedades. | No se separa, y lo dice. **[24/12/2026: el corte por empresa no los separa. Si un número está en dos sociedades en el mes, sus datos se toman juntos: se avisa y no sale en verde, en todos menos el 19. El pase sin superposición no se avisa; ver D-144. En 14 clientes reales no apareció ninguno; ver D-167]** |
 
 Lo que sigue sin venir: el plan de recupero pactado del 04 (`[FALTA]` en la v3 también). 05, 16, 17 y 18 no
 necesitan nada más (`tp_pago` y `ausentismos` ya vienen).
@@ -415,7 +415,8 @@ Para cada legajo que cobró SAC en el mes (sumando todas sus pagas del mes):
   inicio del semestre (o el alta) hasta la baja, con un máximo de 180. Primero se busca el semestre del mes y
   después el otro, por un SAC pagado fuera de fecha.
   **[cambió el 24/12/2026: si los días vienen en más de una paga del mes y suman más de 180, el legajo sale «A confirmar» y el
-  control no sale en verde. La cuenta no se corrige; ver D-144]**
+  control no sale en verde. La cuenta no se corrige; ver D-144]** **[24/12/2026, D-167: si vienen iguales se cuentan una vez. El aviso queda para
+  los distintos]**
 - **Contra qué se compara:** si la base tiene el SAC imponible (5820), contra ese importe. Si no, contra los aportes
   de las columnas de SAC (4992 jubilación 11 %, 4993 ley 19.032 3 %, 4994 obra social 3 %). Tolerancia: un peso.
 - **Si en el mes nadie cobró SAC** el control dice que no hay nada que medir; no sale en verde.
@@ -892,7 +893,8 @@ indemnizaciones y subsidios. Marca cuatro cosas:
   licencia del mismo tipo (una palabra de 5 letras o más del tipo está en el nombre del concepto);
 - cantidad cargada distinta de la liquidada (tolerancia un centavo);
   **[cambió el 24/12/2026: si la ausencia cruza de mes se compara en todos los meses que toca. Si cierra es «probablemente
-  explicado». Si el mes cierra pero en total se liquidó más que lo cargado, es un aviso amarillo, sin contar al legajo; ver D-144]**
+  explicado». Si en total se liquidó más que lo cargado, se marca aunque el mes cierre; ver D-144 y D-167. En los paquetes reales mirados
+  ninguna novedad cruza de mes: falta aclararlo con Willy]**
 - ausencia liquidada sin el importe con que se liquida siempre.
 *Con qué se liquida cada novedad* se deduce de la historia del acumulado: conceptos que aparecen en el 90 % o
 más de las pagas con la novedad y en el 5 % o menos de las demás, con al menos 5 pagas con la novedad. De ésos se
@@ -1577,5 +1579,6 @@ El 07 sacaba las altas de los liquidados, así que un ingreso que faltó liquida
   viene. No cuenta para el color.
 - **No se marca** quien cobró algo en el mes en otra empresa de la base. Con corte por empresa, el alta de otra empresa
   tampoco, y la que no tiene empresa en la historia sale sólo en las notas.
+- El liquidador puede aceptar el alta sin liquidar: deja de contar para el color de ese mes (D-167).
 - **A confirmar con Guille:** la fecha hasta la que se espera que un alta cobre. No se corrió con paquetes reales ni se comparó
   con el script. Cubierto en `tests/meta4PaqueteV3.test.js`.

@@ -5145,6 +5145,7 @@ comparar todo (D-107). En la grilla ese lleva un signo de exclamación.
 criterios de abajo, la sesión. Una auditoría aparte lo probó en el navegador para refutarlo y de ahí salieron varias reglas.
 
 **Responder no cambia el control.** Una diferencia explicada sigue siendo una diferencia: el conteo, el color y el veredicto no se tocan.
+*(Actualizada por D-167: tres avisos se pueden aceptar, aparte de este modo, y dejan de contar para el color.)*
 
 **La respuesta se guarda contra la diferencia, no contra el motivo:** legajo, concepto, los dos importes y lo que dijo el control. Si
 mañana la app agrupa distinto, lo respondido sigue valiendo; si el importe cambió, es otra diferencia y hay que mirarla.
@@ -5239,6 +5240,7 @@ y un texto con números se convierte en número; las dos cosas pueden salir en v
 
 **Fecha:** 24/12/2026 · Tanda 2 de la auditoría del código (la 1 es D-140). Willy aprobó el 24/12 las recomendaciones del
 informe. El punto del borrador que no tapa un definitivo con diferencias salió al corregir y falta que lo confirme. Cita D-056, D-069, D-089, D-098 y D-118.
+*(Actualizada por D-167: Willy lo confirmó el 24/12/2026.)*
 
 **El problema:** el asistente podía mostrar el resultado de los archivos anteriores, o la corrida de un cliente en la pantalla
 de otro. Un control que se rompía cortaba la corrida y dejaba guardada una vacía. Y el inicio miraba una sola corrida del mes:
@@ -5374,6 +5376,8 @@ otra empresa o el mismo subido dos veces.
 - **D-073, deuda 1:** resuelta. La columna de concepto sin código numérico ya no se pierde.
 - **D-140, «Qué no cubre»:** resuelto. El `#N/D` y el texto con números quedan afuera, con aviso.
 
+*(Actualizada por D-167: el Tabulado de Axton con Cantidad e Importe por concepto, que esta tanda rechazaba, se lee y toma el importe.)*
+
 **Qué no cubre:**
 - El importe bien escrito y equivocado: la app no tiene contra qué dudar de él.
 - El archivo que no dice de qué mes es: el Tabulado de Meta4, y el Totales de Concepto vuelto a guardar como `.xlsx` sin su
@@ -5415,14 +5419,16 @@ guarda Meta4 el dato no se adivina: sale como aviso y queda para verificar con u
   - Se estima sólo si el paquete no trae esas columnas o si el mes anterior se cobró en otra empresa.
   - La baja con reingreso en el mes se avisa y no cambia el color.
 - **03 Aportes sobre SAC:** si los días vienen en más de una paga y suman más de 180, sale «A confirmar» y no se corrige la cuenta.
+  *(Actualizada por D-167: si vienen iguales se cuentan una vez. El aviso queda para los distintos.)*
 - **04 Sobregiros:** el sobregiro viejo que no se recuperó del todo sale con lo que falta y desde qué mes.
 - **05 Vacaciones:** los días descontados con signos opuestos se avisan como posible anulación.
 - **07 Dotación:** el cierre del mes anterior es la última fecha en que cobró más de la mitad, no el último pago suelto. Quien se fue y volvió
   y no se liquidó no es un pase: sale a revisar. Quien cobró este mes en la otra empresa sí es un pase.
 - **12 Ausentismo:** la licencia que cruza de mes se compara en todos los meses que toca. Si el mes cierra solo pero en total se liquidó
   más que lo cargado, es un aviso amarillo y no una marca: puede ser que la cantidad se cargue por mes.
+  *(Actualizada por D-167: se marca.)*
 - **13 SIRADIG:** de varias importaciones del mismo legajo vale la última. **14:** el 103 importado tal cual se avisa y no cuenta.
-- **16 Vencimientos:** sin filas de contratos no sale verde.
+- **16 Vencimientos:** sin filas de contratos no sale verde. *(Actualizada por D-167: el liquidador lo puede aceptar para ese cliente.)*
 - **20 Acreditación:** el archivo del banco que parece de otro mes se compara igual, con aviso y sin verde. El TXT vuelto a guardar
   en otro formato no se lee, salvo el de Santander que sólo perdió los espacios del final. El `.xls` que por dentro es una página web se lee bien.
 - **22 Desglosada:** el contabilizado sin ninguna paga se marca. Afuera queda sólo quien se comprueba que es de otra empresa.
@@ -5440,21 +5446,23 @@ guarda Meta4 el dato no se adivina: sale como aviso y queda para verificar con u
 - **12, los 12 meses** a partir de los cuales una vigencia no se toma como licencia: entran las licencias largas y quedan afuera las
   novedades sin fin.
 
+*(Actualizada por D-167: Willy confirmó el 17 % y el 35 % del 01. Los dos números de arriba siguen a confirmar.)*
+
 **Qué no cubre:** los datos de dos personas con el mismo número siguen juntos, y el paquete sin `resumen.json` que se cortó justo
 al final de una fila no se nota. El script de referencia está fuera del repo:
 si no se actualiza, al compararlo con la app van a aparecer diferencias en estos casos.
 
-**Falta verificar con un paquete real** (qué archivo y qué mirar, en `docs/pruebas-pendientes.md`, §10 decies):
+**Falta verificar con un paquete real** (qué archivo y qué mirar, en `docs/pruebas-pendientes.md`, §10 decies). Actualizada por D-167:
 
 | Qué | Pregunta | Hallazgo |
 | --- | --- | --- |
 | 06 Datos bancarios | ¿la fila que se cierra trae la fecha de fin, vacío o una fecha lejana? | PQA-2 |
-| Todos | ¿qué clientes repiten el número de legajo entre sociedades? | PQA-3 |
+| Todos | ¿qué clientes repiten el número de legajo entre sociedades? **Visto: ninguno de 14** | PQA-3 |
 | 22 Desglosada | ¿un contabilizado sin paga es una paga anulada después? | PQA-4 |
 | 16 Vencimientos | ¿qué bases no usan la tabla de contratos? | PQA-12 |
 | 05 Vacaciones | ¿una anulación de días se guarda con el signo contrario? | PQA-13 |
-| 12 Ausentismo | ¿la licencia que cruza de mes es una sola novedad con el total de días? | PQB-3 |
-| 03 Aportes sobre SAC | ¿la segunda paga con SAC repite los 180 días? | PQB-7 |
+| 12 Ausentismo | ¿la licencia que cruza de mes es una sola novedad con el total de días? **Visto: ninguna novedad cruza; falta aclararlo con Willy** | PQB-3 |
+| 03 Aportes sobre SAC | ¿la segunda paga con SAC repite los 180 días? **Visto: sí, en la liquidación final** | PQB-7 |
 | 14 Cargas de familia | ¿con qué código guarda Meta4 al hijo de 18 a 24? | OTR-5 |
 
 **Cómo queda en el código:** `js/parsers/meta4PaqueteParser.js`, `js/controls/meta4Paquete*.js`, `js/ui/meta4PaqueteView.js` y
@@ -5504,15 +5512,15 @@ número en la pantalla y otro en el Excel. Y varios controles dejaban empleados,
 - **D-140:** «en los demás de afuera del paquete, frenar por un dato que falta sigue en rojo» ya no vale. La excepción es el Neteo de
   Marval, que frena en rojo si no puede leer un importe, si una dimensión no cumple la regla de centros o si el asiento no conserva su balance.
 
-**A confirmar por Willy:**
-1. **Perfumistas:** que el sindicato acepte la devolución en negativo.
+**A confirmar por Willy** *(actualizada por D-167: queda sólo el punto 3)*:
+1. **Perfumistas:** que el sindicato acepte la devolución en negativo. *(Confirmado: va en negativo.)*
 2. **Acumuladores Ganancias:** las bajas del año dejan el control en amarillo todos los meses que siguen. Si molesta, hay que decidir
-   cómo separar la baja del que falta por error.
+   cómo separar la baja del que falta por error. *(Resuelto: el liquidador lo acepta y vale hasta fin de año.)*
 3. **Perfumistas:** con qué signo trae los descuentos el Tabulado de COTY. El control da vuelta el signo y supone que vienen en negativo.
-4. **Oxbow:** qué separador y qué decimal exige el portal.
+4. **Oxbow:** qué separador y qué decimal exige el portal. *(Confirmado: siguen como advertencia.)*
 
 **Qué no cubre:** con unos 7.000 legajos o más, la Planilla tarda unos segundos en dibujarse. [FALTA: si algún cliente llega a esa
-dotación].
+dotación]. *(Actualizada por D-167: Willy lo dio por bueno.)*
 
 **Falta verificar con archivos reales:** todo. Qué subir y qué mirar en cada control, en `docs/pruebas-pendientes.md`, §10 undecies.
 
@@ -5578,3 +5586,52 @@ de referencia en el repo (llevan datos de personas).
 **Quedan afuera a propósito:** los controles que cruzan el Tabulado contra un reporte. Necesitan que alguien elija las
 columnas de cada archivo, y eso hoy sólo se hace en pantalla. Tampoco se compara cómo se arman las columnas en pantalla y en el
 archivo que se baja: un error que esté sólo ahí no se ve.
+
+## D-167 — Respuestas a la auditoría: tres avisos se pueden aceptar, y dudas del paquete que se cerraron con archivos reales
+
+**Fecha:** 24/12/2026 · **Decidió:** Willy, punto por punto sobre el informe de la auditoría. Lo que eligió la sesión está dicho. Cita
+D-139, D-141 y D-143 a D-145.
+
+**1. Aceptar un aviso.** Lo aceptado deja de contar para el color y queda a la vista, con fecha y nota. Es una excepción a «Responder no
+cambia el control» (D-139), sólo para estos tres:
+
+| Control | Aviso | Vale para | Willy |
+| --- | --- | --- | --- |
+| 07 Dotación | alta sin liquidar | ese mes | «Puede quedar marcada si el liquidador lo acepta, a veces la cuenta a acreditar se informa antes de la acreditación pero después de la aprobación de la liquidación» |
+| 16 Vencimientos | cliente sin contratos cargados | ese cliente, de ahí en más | «Si el liquidador lo acepta se puede sacar esa condición» |
+| Acumuladores Ganancias | estaba en un crudo anterior del año y no en el último | ese año | «Lo mismo que el 4» (punto 4 de su respuesta) |
+
+- Las corridas nuevas lo heredan y las guardadas no cambian solas. «Volver a marcar» corta la herencia. Con la corrida revisada no se cambia.
+- Sólo se hereda entre corridas de las mismas empresas: lo que se aceptó en una no lo miró nadie en la otra.
+- Si cambia la fecha de alta, o el mes desde el que falta, es otro aviso. El respaldo lo lleva; la configuración exportada, no.
+- **A confirmar por Willy:** hasta cuándo vale cada uno (mes, cliente, año). Lo elegimos nosotros.
+
+**2. Tabulado de Axton con Cantidad e Importe** («Hacer que lo lea»). Se toma el importe. Manda el subtítulo «Cant» / «Imp» y no la posición.
+Sin subtítulos, o si le faltan a un solo concepto, no se adivina: no se lee y dice qué hacer.
+
+**3. 03 Aportes sobre SAC** (PQB-7, «Revisarlo vos»). En paquetes reales de seis clientes con SAC, las 12 liquidaciones finales con los días
+en dos pagas traen el mismo valor en las dos (AYSA, FORD, PGI y PIANO). El valor repetido se cuenta una vez. En la semestral los días vienen
+una sola vez. Antes y después con AYSA, PGI y PIANO, 14 meses cada uno: de 42 corridas cambian 2, dos marcas falsas de PGI que ahora
+coinciden con Meta4. Valores distintos en dos pagas no aparecieron nunca: se suman, y si pasan de 180 se avisa.
+
+**4. 12 Ausentismo** (PQB-3, «En una, no se vuelve a informar al segundo mes»). Si entre los meses que toca la licencia se liquidó más que lo
+cargado, se marca. **Falta aclararlo con Willy: su respuesta no se ve en la tabla de novedades.** En 14 paquetes reales de noviembre de 2026
+y uno de junio (11.675 novedades, 583 de ausencia) ninguna cruza de mes: todas tienen la misma fecha de inicio y de fin, y cuando la licencia
+sigue, al mes siguiente se carga otra con los días de ese mes. No hubo ningún pagado de más. La licencia entera, con sus fechas, está en la tabla de
+ausentismos. Hoy la regla no se dispara con ningún cliente mirado.
+
+**5. Legajos repetidos entre sociedades** (PQA-3, «Revisalo vos, deberían ser los de pluriempleo»). En 14 clientes ningún legajo está en dos
+sociedades y ninguno es de dos personas distintas, comparando por CUIL. Los que están en dos empresas son pases. El pluriempleo es al revés,
+una persona con dos legajos, y aparece en cuatro clientes. El aviso no se dispara con ninguno y se deja. Límite: salvo AYSA, cada paquete trae una sola sociedad.
+
+**6. Crudo de Acumuladores** (OTR-2, «Depende de la configuración al emitir el archivo»). Confirmado con Epiroc, abril a noviembre de 2026: un
+egresado falta en una emisión y está en otra del mismo mes. En Axton el filtro «Asignaciones» viene en «Asignados». Que con «Todos» salgan
+los egresados es una inferencia, sin probar.
+
+**7. Confirmado sin cambios** («Ok»): el estado del mes con borrador y definitivo (D-141), el 17 % y el 35 % de Variación de netos (D-144), el
+Neteo de Marval, la cuota devuelta en negativo de Perfumistas y la coma y el punto y coma de Oxbow (D-145). La Planilla lenta con miles de
+legajos: «Está ok».
+
+**Qué no cubre:** la ejecución rápida y el resultado que se abre mientras la corrida termina no toman lo aceptado. El script de
+referencia, fuera del repo, sigue sumando los días del 03. **En el código:**
+`js/controls/aceptados.js`, `js/ui/avisosAceptados.js` y `js/parsers/cantidadEImporte.js`.
