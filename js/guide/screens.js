@@ -84,7 +84,7 @@ const SCREEN = {
         <div class="gs-layer is-on" data-t="home">${app({ meta: null, body: `
           <h4>Clientes</h4>
           <div class="gs-table">
-            <div class="gs-tr"><b>${CLIENT}</b><span class="gs-muted">Sin correr este mes</span>${button('▶ Ejecutar', 'exec', 'gs-btn--main')}</div>
+            <div class="gs-tr"><b>${CLIENT}</b><span class="gs-muted">Sin correr este mes</span>${button('Elegir controles', 'exec', 'gs-btn--main')}</div>
             <div class="gs-tr gs-tr--ghost"><i></i><i></i><i></i></div>
             <div class="gs-tr gs-tr--ghost"><i></i><i></i><i></i></div>
           </div>` })}</div>

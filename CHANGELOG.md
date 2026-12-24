@@ -7,6 +7,13 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(asistente): los controles del mes pasado ya vienen marcados y cada resultado se abre apenas termina — 2026-12-24
+
+Duodécimo paso del rediseño (D-164).
+- **Paso 1:** vienen marcados los controles que corriste la última vez y dice de qué mes son. Con un toque marcás todos o ninguno.
+- Los controles están agrupados por lo que miran, en un renglón cada uno, con una frase sin nombres de columnas.
+- **Al ejecutar:** cada control se puede abrir apenas termina, sin esperar a los demás. Lo que abriste sigue abierto cuando termina la corrida.
+
 ### feat(inicio): con quién seguís, los últimos seis meses y un solo botón por cliente — 2026-12-24
 
 Undécimo paso del rediseño (D-163).
