@@ -311,6 +311,8 @@
   color: var(--invert-fg);
   white-space: nowrap;
 }
+/* Cerca del borde derecho el número se saldría de la tarjeta: se apoya para la izquierda. */
+.rsm-scale__marker--final .rsm-scale__marker-value { left: auto; right: 0; transform: none; }
 
 .rsm-scale__legend {
   display: flex;
@@ -1859,6 +1861,7 @@ button.rva-drill:focus-visible { color: var(--celeste); text-decoration-style: s
 .rsm-estado__lista { list-style: none; margin: var(--sp-3) 0 0; padding: 0; columns: 2; column-gap: var(--sp-8); }
 .rsm-estado__lista li { display: flex; align-items: baseline; gap: var(--sp-2); padding: 5px 0; break-inside: avoid; border-bottom: 1px solid var(--line-soft); font-size: 12.5px; }
 .rsm-estado__ctrl { flex: 1; min-width: 0; color: var(--t1); }
+.rsm-estado__frase { display: block; color: var(--t2); }
 .rsm-estado__cuenta { color: var(--t2); font-variant-numeric: tabular-nums; }
 
 /* ══════════════════════════════════════════════════════════════

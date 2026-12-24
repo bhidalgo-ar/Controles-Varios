@@ -204,6 +204,11 @@ const avisosDe = r => (r.parseMetadata.warnings || []).join(' | ');
       eq(`${rama}: el TOTAL GENERAL queda alineado con los títulos`,
         [SUELDO, COCHERA, 'Neto'].map(t => toNum(totalRow[enMeta.indexOf(t) - totalRowOffset])).join(), '900000,-4000,1196000');
       eq(`${rama}: y se lee el período`, r.parseMetadata.period, '2026-05');
+    } else {
+      // El Excel que guarda el equipo no trae el encabezado con el período: lo dice la columna de la liquidación.
+      eq(`${rama}: «Mayo» solo no alcanza para saber el mes`, r.parseMetadata.period ?? null, null);
+      const conAnio = caso.filas.map(f => [...f.slice(0, -1), 'Mensual Mayo 2026 (Mensuales 05-2026)']);
+      eq(`${rama}: el período sale de la liquidación`, parseTabuladoControl(armar({ ...caso, filas: conAnio }), mapping).parseMetadata.period, '2026-05');
     }
 
     const unoSolo = armar({

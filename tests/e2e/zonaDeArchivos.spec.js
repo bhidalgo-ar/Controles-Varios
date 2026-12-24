@@ -464,3 +464,100 @@ test('sumar un control con la pregunta del catálogo abierta no pierde los archi
   await page.locator('[data-zona-pregunta] [data-hueco-id="catalogo"]').click();
   await expect(cargados(page)).toHaveCount(2);
 });
+
+test('lo que se contesta sobre un nombre no se vuelve a preguntar el mes siguiente', async ({ page }) => {
+  await hastaArchivos(page, ['brutos']);
+  await zona(page).setInputFiles([brutos('sueldos banfield 11-2026.xlsx')]);
+  const pregunta = page.locator('[data-zona-pregunta]');
+  await expect(page.locator('[data-zona-preguntas]')).toContainText('queda para la próxima vez');
+  await pregunta.locator('[data-hueco-id="brutos:brutos"]').click();
+  await expect(cargados(page)).toHaveCount(1);
+  await page.reload();
+  const id = await page.evaluate(async () => (await (await import('/js/db.js')).getClientByCode('MARVAL')).id);
+  await page.evaluate(h => { location.hash = '#/'; location.hash = h; }, `#/controls/${id}`);
+  await page.locator('#js-control-rows [data-ctrl="brutos"]').click();
+  await page.locator('#js-next-btn').click();
+  await expect(cargados(page)).toHaveCount(0);
+  await zona(page).setInputFiles([brutos('sueldos banfield 12-2026.xlsx')]);
+  await expect(cargados(page)).toHaveCount(1);
+  await expect(pregunta).toHaveCount(0);
+  // Se dice que fue por lo contestado, y si estaba mal se deshace y se olvida.
+  await expect(page.locator('[data-zona-sabido]')).toContainText('sueldos banfield 12-2026.xlsx');
+  await page.locator('[data-zona-no-es]').click();
+  await expect(page.locator('[data-zona-sabido]')).toHaveCount(0);
+  await expect(pregunta).toContainText('sueldos banfield 12-2026.xlsx');
+  await expect(pregunta.locator('[data-hueco-id="brutos:brutos"]')).toHaveCount(0);
+  expect(await page.evaluate(() => localStorage.getItem('archivos:MARVAL'))).toBe('{}');
+});
+
+test('un archivo que ningún control elegido pide queda afuera en un renglón, y se puede recuperar', async ({ page }) => {
+  await hastaArchivos(page, ['brutos']);
+  await zona(page).setInputFiles([tabulado('TAB_dic.xlsx'), brutos('BRUTOS_dic.xlsx'), gsPers('GS_PERS_dic.xlsx')]);
+  await expect(cargados(page)).toHaveCount(2);
+  const afuera = page.locator('[data-zona-afuera]');
+  await expect(afuera).toContainText('GS_PERS_dic.xlsx');
+  await expect(page.locator('[data-zona-pregunta]')).toHaveCount(0);
+  await expect(page.locator('#js-next-btn')).toBeEnabled();
+  await afuera.locator('[data-zona-revisar]').click();
+  await expect(page.locator('[data-zona-pregunta]')).toContainText('GS_PERS_dic.xlsx');
+  await expect(afuera).toHaveCount(0);
+});
+
+test('«No usar ninguno de estos» contesta todas las preguntas juntas', async ({ page }) => {
+  await hastaArchivos(page, ['brutos', 'gs_pers']);
+  await zona(page).setInputFiles([brutos('uno.xlsx'), brutos('dos.xlsx'), brutos('tres.xlsx')]);
+  await expect(page.locator('[data-zona-pregunta]')).toHaveCount(3);
+  await page.locator('[data-zona-ninguno]').click();
+  await expect(page.locator('[data-zona-pregunta]')).toHaveCount(0);
+  await expect(page.locator('#js-file-dropzones .dropzone--empty')).toHaveCount(3);
+});
+
+test('dos controles que piden el mismo archivo preguntan sus columnas una sola vez', async ({ page }) => {
+  await hastaArchivos(page, ['rend_vs_tabu', 'rend_vs_asiento']);
+  const rend = planilla('REND 12-2026.xlsx', [{ ID_CENTRO_COSTO: 'C1', 'CENTRO DE COSTO': 'ZONA SUR', SUELDOS: 1000, 'ASIGNACION ESTIMULO': 0, RETIROS: 0, 'CARGAS SOCIALES (Sin sac)': 0, 'PROVISION MES': 0, 'PROVISION CARGAS SOCIALES MES': 0, 'COSTO TOTAL': 1000 }]);
+  await zona(page).setInputFiles([rend]);
+  const forms = page.locator('#js-mapping-form');
+  await expect(forms).toHaveCount(2);
+  const primero = forms.first();
+  for (const g of await primero.locator('[data-fu-field-group]:visible').all()) {
+    const sel = g.locator('select');
+    if (!(await sel.inputValue())) {
+      if (await g.locator('[data-fu-omit]').count()) await g.locator('[data-fu-omit]').click();
+      else await sel.selectOption('SUELDOS');
+    }
+  }
+  await primero.locator('button[type=submit]').click();
+  await expect(forms).toHaveCount(0);
+  await expect(page.locator('.dropzone--loaded', { hasText: 'REND 12-2026.xlsx' })).toHaveCount(2);
+
+  // Un archivo que no dice qué es no cambia los que ya están sin decirlo.
+  await zona(page).setInputFiles([{ ...rend, name: 'datos.xlsx' }]);
+  const respuestas = page.locator('[data-zona-pregunta]').getByRole('button', { name: /Rendimiento.*(cambia el|se suma al) que está/ });
+  await expect(respuestas).toHaveCount(2);
+  await page.locator('[data-zona-pregunta]').getByRole('button', { name: 'No usarlo' }).click();
+
+  // Corregir la columna en uno corrige también al que usaba la misma.
+  const datos = page.locator('.dropzone--loaded', { hasText: 'REND 12-2026.xlsx' });
+  const panel = page.locator('[data-hueco="rend_vs_tabu:rend"] details').first();
+  await panel.locator('summary').first().click();
+  const campo = page.locator('[data-hueco="rend_vs_tabu:rend"] [data-fu-remap-key]:not([disabled])').last();
+  const clave = await campo.getAttribute('data-fu-remap-key');
+  await campo.selectOption('PROVISION MES');
+  await page.locator('[data-hueco="rend_vs_tabu:rend"] #js-remap-apply').click();
+  await expect(page.locator('body')).toContainText('También corregí la columna en «REND 12-2026.xlsx»');
+  await expect(datos).toHaveCount(2);
+  expect(await page.evaluate(async k => (await (await import('/js/db.js')).getFileProfile('MARVAL', 'rend_file')).mapping[k], clave)).toBe('PROVISION MES');
+});
+
+test('si los archivos dicen otro mes, el Paso 3 ofrece pasar la corrida a ese mes', async ({ page }) => {
+  await hastaArchivos(page, ['brutos']);
+  const otro = await page.evaluate(async () => { const d = await import('/js/utils/dates.js'); return d.previousPeriod(d.currentPeriod()); });
+  const enNombre = otro.split('-').reverse().join('-');
+  await zona(page).setInputFiles([tabulado(`TAB ${enNombre}.xlsx`), brutos(`BRUTOS ${enNombre}.xlsx`)]);
+  await expect(cargados(page)).toHaveCount(2);
+  await page.locator('#js-next-btn').click();
+  await expect(page.locator('#js-period-select')).not.toHaveValue(otro);
+  await page.locator('[data-usar-mes]').click();
+  await expect(page.locator('#js-period-select')).toHaveValue(otro);
+  await expect(page.locator('[data-otro-mes]')).toHaveCount(0);
+});

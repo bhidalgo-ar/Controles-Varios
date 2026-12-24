@@ -29,7 +29,7 @@
 // reusar `parseHtmlTabulado`.
 
 /* global XLSX */
-import { isHtmlTabulado, decodeHtmlTabulado, extraerMetadata } from './tabuladoHtml.js';
+import { isHtmlTabulado, decodeHtmlTabulado, extraerMetadata, periodoDeLasLiquidaciones } from './tabuladoHtml.js';
 import { legajoKey } from '../utils/legajo.js';
 import { toNum, isUnreadableAmount } from '../utils/currency.js';
 import { leerLibro } from '../utils/leerExcel.js';
@@ -239,6 +239,14 @@ function leerTablaXlsx(arrayBuffer, { preferSheet = null } = {}) {
     Array.isArray(fila) && fila.some(c => COLUMNS.legajo.some(n => normHeader(c) === normHeader(n)))
   );
   if (idxLegajo === -1) {
+    // El mismo reporte bajado sin legajos: una fila por concepto con sus totales. Se guarda con el mismo nombre.
+    const titulos = aoa.find(f => ['nro', 'concepto', 'remunerativos'].every(t => f.some(c => normHeader(c) === t)));
+    if (titulos) {
+      throw new Error(
+        'Es el resumen del "Totales de Concepto": trae una fila por concepto y no dice de qué legajo es cada importe. '
+        + 'Hace falta el mismo reporte con el detalle por legajo. Volvé a bajarlo de Axton con las columnas Legajo, Nro, Concepto e Importe.'
+      );
+    }
     throw new Error(
       'No se encontró la fila de encabezados: ninguna fila tiene una columna "Legajo". '
       + 'Verificá que sea el reporte "Totales de Concepto" de Axton.'
@@ -400,6 +408,7 @@ export function parseTotalesConcepto(arrayBuffer) {
     );
   }
 
+  const period = meta?.period || periodoDeLasLiquidaciones(new Set(parsedRows.map(r => r.liquidacion)));
   const warnings = [avisoDeIlegibles(rows, filasArchivo, idx.importe), variasHojas].filter(Boolean);
 
   return {
@@ -409,8 +418,8 @@ export function parseTotalesConcepto(arrayBuffer) {
       totalRows:     parsedRows.length,
       uniqueLegajos: legajos.size,
       formato,
-      periodo:        meta?.period || null,
-      periodoTexto:   meta?.period ? `${meta.period.split('-')[1]}/${meta.period.split('-')[0]}` : null,
+      periodo:        period,
+      periodoTexto:   period ? `${period.split('-')[1]}/${period.split('-')[0]}` : null,
       empresa:        meta?.empresa || null,
       liquidacion:    meta?.liquidacion || null,
       filasIgnoradas,
@@ -577,7 +586,7 @@ export function readTotalesConcepto(arrayBuffer) {
       conceptos: [...rotulosPorCodigo.keys()],
       codigosConVariosRotulos,
       liquidaciones: [...liquidaciones],
-      periodo:      meta?.period || null,
+      periodo:      meta?.period || periodoDeLasLiquidaciones(liquidaciones),
       empresa:      meta?.empresa || null,
       filasIgnoradas,
       filasSinCodigo,
@@ -711,7 +720,7 @@ export function parseTotalesConceptoAsiento(arrayBuffer) {
       totalRows:     parsedRows.length,
       uniqueLegajos: legajos.size,
       liquidaciones: [...liquidaciones],
-      periodo:       meta?.period || null,
+      periodo:       meta?.period || periodoDeLasLiquidaciones(liquidaciones),
       empresa:       meta?.empresa || null,
       filasIgnoradas,
       headers,

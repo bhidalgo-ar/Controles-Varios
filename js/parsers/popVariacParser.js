@@ -67,7 +67,7 @@ export function parseVariacAxton(arrayBuffer) {
   const esperados = { 4: 'MOD', 7: 'MOD CBU', 10: 'MOD Puesto', 11: 'Alta', 12: 'Baja', 13: 'Neto' };
   for (const [i, esperado] of Object.entries(esperados)) {
     const real = headers[i] || '(vacío)';
-    if (hdrKey(real) !== hdrKey(esperado)) {
+    if (![esperado, `${esperado}s`].some(t => hdrKey(real) === hdrKey(t))) {   // «Netos» es la misma columna
       avisos.push(`La columna ${Number(i) + 1} del reporte de Axton dice "${real}" y se esperaba "${esperado}": `
         + 'revisá que el archivo tenga el layout de siempre.');
     }

@@ -24,6 +24,7 @@ import {
   mergeFor,
   isAcceptedFile,
   fileFormatFor,
+  mismoReporteQue,
 } from './fileTypes.js';
 import { icon } from './icons.js';
 import { candidatas, columnasPorResolver } from './columnasPorResolver.js';
@@ -174,25 +175,28 @@ export async function initFileUploadStep(container, { clientCode, fileType, exis
       return;
     }
 
-    let initial;
-    try {
+    let initial, preguntar;
+    const mirarColumnas = async () => {
       initial = await resolveInitialMapping(clientCode, fileType, headers, autoDetect);
+      preguntar = asistido
+        ? columnasPorResolver({ fileType, fields: fieldsFor(fileType), headers, preview, mapping: initial.savedMapping, ...initial, dudosas: dudosas?.(headers, initial.savedMapping) })
+        : null;
+    };
+    try {
+      await mirarColumnas();
     } catch (err) {
       if (sigue()) renderError(container, `No se pudieron leer las columnas guardadas de este cliente: ${err.message}`, vaciar);
       return;
     }
     if (!sigue()) return;
 
-    const preguntar = asistido
-      ? columnasPorResolver({ fileType, fields: fieldsFor(fileType), headers, preview, mapping: initial.savedMapping, ...initial, dudosas: dudosas?.(headers, initial.savedMapping) })
-      : null;
     const procesar = async (mapping, { confirmado }) => {
       renderLoadingProgress(container, 'parsing', 0, { fileName: file.name });
       try {
         const result = parseFor(fileType, arrayBuffer, mapping);
         // Se guarda lo que alguien confirmó. Lo que la app reconoció sola se vuelve a reconocer el mes que
         // viene: guardarlo lo haría pasar por una decisión del analista, que siempre gana (D-039).
-        if (confirmado) await saveFileProfile(clientCode, fileType, mapping);
+        if (confirmado) await confirmarColumnas(container, clientCode, fileType, mapping);
         if (!sigue()) return;
 
         // `preview` viaja junto con `headers` para que el panel de remapeo
@@ -222,15 +226,23 @@ export async function initFileUploadStep(container, { clientCode, fileType, exis
     // decían "✓ auto" pasaban a "↺ sesión anterior", informando un perfil
     // guardado que no existe) y `autoDetect` (al cancelar y volver a subir el
     // mismo archivo había que mapear las columnas a mano).
-    const showMappingForm = (soloEstas) => renderMappingForm(container, {
-      headers, preview, fileType, ...initial,
-      fileName: file.name, preguntar: soloEstas,
-      onConfirm: (mapping) => procesar(mapping, { confirmado: true }),
-      onCancel: vaciar,
-    });
-
-    if (nadaQuePreguntar(fileType, preguntar, { siglaMismatch })) await procesar(mapeoResuelto(fileType, initial.savedMapping), { confirmado: false });
-    else showMappingForm(preguntar);
+    const showMappingForm = (soloEstas) => {
+      renderMappingForm(container, {
+        headers, preview, fileType, ...initial,
+        fileName: file.name, preguntar: soloEstas,
+        onConfirm: (mapping) => procesar(mapping, { confirmado: true }),
+        onCancel: vaciar,
+      });
+      if (soloEstas?.size) siSeConfirmanEnOtro(container, { clientCode, fileType }, async () => {
+        await mirarColumnas().catch(() => {});
+        if (sigue()) await seguir();
+      });
+    };
+    const seguir = async () => {
+      if (nadaQuePreguntar(fileType, preguntar, { siglaMismatch })) await procesar(mapeoResuelto(fileType, initial.savedMapping), { confirmado: false });
+      else showMappingForm(preguntar);
+    };
+    await seguir();
   }, { required, asistido });
 }
 
@@ -249,6 +261,96 @@ function nadaQuePreguntar(fileType, preguntar, { siglaMismatch }) {
 function mapeoResuelto(fileType, mapping) {
   const claves = [...fieldsFor(fileType).map(f => f.key), ...(hasNameMapping(fileType) ? ['nombreApellidoColumn', 'apellidoColumn', 'nombreColumn'] : [])];
   return Object.fromEntries(claves.filter(k => mapping?.[k]).map(k => [k, mapping[k]]));
+}
+
+/**
+ * Lo que ya se contestó para el mismo reporte en otro casillero (el Tabulado de este mes y el del mes anterior).
+ * Sirve sólo si este archivo trae todas esas columnas: si no, no son el mismo formato y se reconoce de cero.
+ */
+async function perfilDelMismoReporte(clientCode, fileType, headers) {
+  for (const otro of mismoReporteQue(fileType)) {
+    const mapping = alignSavedMapping((await getFileProfile(clientCode, otro))?.mapping || null, headers);
+    if (mapping && Object.values(mapping).every(v => !v || typeof v !== 'string' || esOmitido(v) || headers.includes(v))) return mapping;
+  }
+  return null;
+}
+
+/** Guarda las columnas confirmadas y les avisa a los formularios abiertos del mismo reporte, que esperan lo mismo. */
+async function confirmarColumnas(container, clientCode, fileType, mapping) {
+  await saveFileProfile(clientCode, fileType, mapping);
+  document.dispatchEvent(new CustomEvent('columnas-confirmadas', { detail: { container, clientCode, fileType } }));
+}
+
+/**
+ * Mientras este formulario espera respuesta, si las mismas columnas se confirman en otro casillero (dos controles
+ * que usan el mismo archivo, o el mes actual y el anterior), se vuelve a mirar qué falta. Uno que alguien ya empezó
+ * a contestar no se toca.
+ */
+function siSeConfirmanEnOtro(container, { clientCode, fileType }, volverAMirar) {
+  const form = container.querySelector('#js-mapping-form');
+  let tocado = false;
+  const tocar = () => { tocado = true; };
+  form.addEventListener('change', tocar);
+  form.querySelectorAll('[data-fu-omit]').forEach(b => b.addEventListener('click', tocar));
+  const oir = ({ detail }) => {
+    if (!form.isConnected) { document.removeEventListener('columnas-confirmadas', oir); return; }
+    if (tocado || detail.container === container || detail.clientCode !== clientCode) return;
+    if (detail.fileType !== fileType && !mismoReporteQue(fileType).includes(detail.fileType)) return;
+    document.removeEventListener('columnas-confirmadas', oir);
+    volverAMirar();
+  };
+  document.addEventListener('columnas-confirmadas', oir);
+  // Una corrección también llega acá: la columna equivocada puede venir heredada y no estar entre lo que se pregunta.
+  const corregir = ({ detail }) => {
+    if (!form.isConnected) { document.removeEventListener('columnas-corregidas', corregir); return; }
+    if (detail.clientCode !== clientCode || (detail.fileType !== fileType && !mismoReporteQue(fileType).includes(detail.fileType))) return;
+    if (!tocado) { oir({ detail }); return; }
+    const selectores = [...form.querySelectorAll('select[name]')];
+    const r = correccionPara(detail, Object.fromEntries(selectores.map(s => [s.name, s.value])), [...(selectores[0]?.options || [])].map(o => o.value));
+    for (const s of selectores) if (r.mapping && !esOmitido(r.mapping[s.name])) s.value = r.mapping[s.name] || '';
+    if (r.mapping || r.noTrae.length) showToast('Se corrigió una columna en otro archivo del mismo reporte: revisá las de éste antes de confirmar.', 'warning');
+  };
+  document.addEventListener('columnas-corregidas', corregir);
+}
+
+/**
+ * Corregir una columna en un archivo ya cargado, visto desde otro casillero con el mismo reporte: el mapeo que le queda a
+ * éste. Cambia sólo lo que usaba la misma columna equivocada; `noTrae` son las nuevas que este archivo no tiene.
+ *
+ * @returns {{ mapping: object|null, noTrae: string[] }} `mapping` es `null` si no hay nada que cambiar
+ */
+export function correccionPara({ antes, ahora }, mapping, headers) {
+  if (!mapping) return { mapping: null, noTrae: [] };
+  const igual = (a, b) => (a || '') === (b || '');
+  const tocan = [...new Set([...Object.keys(antes || {}), ...Object.keys(ahora || {})])]
+    .filter(k => !igual(antes?.[k], ahora?.[k]) && igual(mapping?.[k], antes?.[k]));
+  const esta = (v) => !v || esOmitido(v) || headers.includes(v);
+  const cambian = tocan.filter(k => esta(ahora?.[k]));
+  const nuevo = { ...mapping };
+  for (const k of cambian) { if (ahora?.[k]) nuevo[k] = ahora[k]; else delete nuevo[k]; }
+  return { mapping: cambian.length ? nuevo : null, noTrae: tocan.filter(k => !cambian.includes(k)).map(k => ahora[k]) };
+}
+
+const avisarCorreccion = (detail) => document.dispatchEvent(new CustomEvent('columnas-corregidas', { detail }));
+
+/** Un archivo ya cargado que sigue las correcciones que se hacen en otro casillero del mismo reporte. */
+function seguirCorrecciones(container, { clientCode, fileType, fileName, sigue, mapping, headers, aplicar }) {
+  const oir = async ({ detail }) => {
+    if (!sigue()) { document.removeEventListener('columnas-corregidas', oir); return; }
+    if (detail.container === container || detail.clientCode !== clientCode) return;
+    if (detail.fileType !== fileType && !mismoReporteQue(fileType).includes(detail.fileType)) return;
+    const r = correccionPara(detail, mapping(), headers());
+    if (r.noTrae.length) showToast(`«${fileName()}» no trae la columna «${r.noTrae[0]}»: fijate qué columnas usa.`, 'warning');
+    if (!r.mapping) return;
+    try {
+      if (detail.fileType !== fileType && await getFileProfile(clientCode, fileType)) await saveFileProfile(clientCode, fileType, r.mapping);
+      aplicar(r.mapping);
+      showToast(`También corregí la columna en «${fileName()}», que usaba la misma.`, 'info');
+    } catch (err) {
+      showToast(`«${fileName()}» sigue con las columnas de antes: ${err.message}`, 'danger');
+    }
+  };
+  document.addEventListener('columnas-corregidas', oir);
 }
 
 /**
@@ -282,7 +384,8 @@ export function alignSavedMapping(savedMapping, headers) {
  */
 export async function resolveInitialMapping(clientCode, fileType, headers, autoDetect) {
   const savedProfile = await getFileProfile(clientCode, fileType);
-  let savedMapping  = alignSavedMapping(savedProfile?.mapping || null, headers);
+  let savedMapping  = alignSavedMapping(savedProfile?.mapping || null, headers)
+    || await perfilDelMismoReporte(clientCode, fileType, headers);
   let autoDetected  = false;
 
   // Auto-detección: si no hay perfil guardado y se pasó una función de detección, intentar
@@ -527,10 +630,14 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
     }
 
     // Primera carga: el formulario de columnas, una vez, con el primer archivo.
-    const initial = await resolveInitialMapping(clientCode, fileType, refHeaders, autoDetect);
-    const preguntar = asistido
-      ? columnasPorResolver({ fileType, fields: fieldsFor(fileType), headers: refHeaders, preview: refPreview, mapping: initial.savedMapping, ...initial, dudosas: dudosas?.(refHeaders, initial.savedMapping) })
-      : null;
+    let initial, preguntar;
+    const mirarColumnas = async () => {
+      initial = await resolveInitialMapping(clientCode, fileType, refHeaders, autoDetect);
+      preguntar = asistido
+        ? columnasPorResolver({ fileType, fields: fieldsFor(fileType), headers: refHeaders, preview: refPreview, mapping: initial.savedMapping, ...initial, dudosas: dudosas?.(refHeaders, initial.savedMapping) })
+        : null;
+    };
+    await mirarColumnas();
     const procesar = async (map, { confirmado }) => {
       preguntando = false;
       renderLoadingProgress(container, 'parsing');
@@ -542,20 +649,28 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
         return;
       }
       mapping = map;
-      if (confirmado) await saveFileProfile(clientCode, fileType, map).catch(() => {});
+      if (confirmado) await confirmarColumnas(container, clientCode, fileType, map).catch(() => {});
       commit([...entries, ...newEntries]);
     };
-    if (preguntar && !preguntar.size) return () => procesar(mapeoResuelto(fileType, initial.savedMapping), { confirmado: false });
-    preguntando = true;
-    return () => showMultiMappingForm({
-      ...initial, preguntar,
-      fileName: enEspera.length === 1 ? enEspera[0].file.name : `${enEspera[0].file.name} (y ${enEspera.length - 1} más)`,
-      onConfirm: (map) => procesar(map, { confirmado: true }),
-      onCancel: () => {
-        refHeaders = null; refPreview = null; rejected = []; enEspera = []; preguntando = false;
-        render(null);
-      },
-    });
+    const seguir = () => {
+      if (preguntar && !preguntar.size) return procesar(mapeoResuelto(fileType, initial.savedMapping), { confirmado: false });
+      preguntando = true;
+      showMultiMappingForm({
+        ...initial, preguntar,
+        fileName: enEspera.length === 1 ? enEspera[0].file.name : `${enEspera[0].file.name} (y ${enEspera.length - 1} más)`,
+        onConfirm: (map) => procesar(map, { confirmado: true }),
+        onCancel: () => {
+          refHeaders = null; refPreview = null; rejected = []; enEspera = []; preguntando = false;
+          render(null);
+        },
+      });
+      if (preguntar) siSeConfirmanEnOtro(container, { clientCode, fileType }, async () => {
+        await mirarColumnas().catch(() => {});
+        await seguir();
+      });
+      return undefined;
+    };
+    return seguir;
   };
 
   // El formulario de mapeo de siempre, con los rechazos arriba: si en la misma
@@ -585,9 +700,11 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
             const { parsedRows, parseMetadata } = parseFor(fileType, e.arrayBuffer, map);
             return { ...e, parsedRows, parseMetadata };
           });
+          const antes = mapping;
           mapping = map;
           await saveFileProfile(clientCode, fileType, map).catch(() => {});
           commit(reparsed);
+          avisarCorreccion({ container, clientCode, fileType, antes, ahora: map });
         } catch (err) {
           renderError(container, `Error al procesar: ${err.message}`, remap);
         }
@@ -595,6 +712,16 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
       onCancel: () => render(currentData),
     });
   };
+
+  if (needsMapping) seguirCorrecciones(container, {
+    clientCode, fileType, sigue: () => container.isConnected && enPantalla(container) === container,
+    fileName: () => (entries.length === 1 ? entries[0].fileName : fileTypeLabel(fileType)), mapping: () => (entries.length ? mapping : null), headers: () => refHeaders || [],
+    aplicar: (nuevo) => {
+      const releidos = entries.map(e => ({ ...e, ...parseFor(fileType, e.arrayBuffer, nuevo) }));
+      mapping = nuevo;
+      commit(releidos);
+    },
+  });
 
   // Una columna sin título se llama `__EMPTY` por dentro; al analista se le
   // dice lo que ve en el Excel.
@@ -1484,6 +1611,11 @@ function renderAlreadyLoaded(container, existingData, onReplace, onComplete) {
   container.querySelector('#js-replace-btn').addEventListener('click', onReplace);
 
   if (canRemap) {
+    const raiz = container.firstElementChild;
+    seguirCorrecciones(container, {
+      clientCode: dataClientCode, fileType, fileName: () => fileName, sigue: () => raiz.isConnected, mapping: () => mapping, headers: () => headers,
+      aplicar: (nuevo) => renderAlreadyLoaded(container, { ...existingData, ...parseFor(fileType, arrayBuffer, nuevo), mapping: nuevo }, onReplace, onComplete),
+    });
     wireOmitToggles(container, omitted);
     wireColumnHints(container, hintFor);
     container.querySelector('#js-remap-apply')?.addEventListener('click', async () => {
@@ -1519,6 +1651,7 @@ function renderAlreadyLoaded(container, existingData, onReplace, onComplete) {
         const newData = { ...existingData, ...result, mapping: newMapping };
         // Re-render: el nuevo renderAlreadyLoaded llamará a onComplete con los datos actualizados
         renderAlreadyLoaded(container, newData, onReplace, onComplete);
+        avisarCorreccion({ container, clientCode: dataClientCode, fileType, antes: mapping, ahora: newMapping });
       } catch (err) {
         showToast('Error al reprocesar: ' + err.message, 'danger');
         btn.disabled = false;
@@ -1718,9 +1851,9 @@ function renderMappingForm(container, {
 
   container.innerHTML = `
     <div class="alert alert--info" style="margin-bottom:var(--sp-2);padding:var(--sp-2) var(--sp-3);font-size:var(--text-sm);">
-      ${icon('hoja')} <strong>${escHtml(fileName)}</strong>${acotado ? ` (${escHtml(fileTypeLabel(fileType))}).` : ` — ${headers.length} columnas detectadas.`}
+      ${icon('hoja')} <div><strong>${escHtml(fileName)}</strong>${acotado ? ` (${escHtml(fileTypeLabel(fileType))}).` : ` — ${headers.length} columnas detectadas.`}
       ${acotado && preguntar.size ? preguntaHtml(preguntar.size, fields.length)
-        : hasSaved ? savedMsg : fields.length ? 'Primera vez: indicá qué columna corresponde a cada campo.' : 'Mirá las primeras filas y confirmá que sea el archivo correcto.'}
+        : hasSaved ? savedMsg : fields.length ? 'Primera vez: indicá qué columna corresponde a cada campo.' : 'Mirá las primeras filas y confirmá que sea el archivo correcto.'}</div>
     </div>
     ${previewHtml}
     <form id="js-mapping-form">

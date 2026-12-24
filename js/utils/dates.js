@@ -27,6 +27,40 @@ export function periodToShortLabel(period) {
   return nombre ? nombre.slice(0, 3).toLowerCase() : '';
 }
 
+const MESES_CORTOS = [...MESES.map(m => m.slice(0, 3)), 'sept', 'set', 'setiembre'];
+const UN_MES = [...MESES, ...MESES_CORTOS].join('|').toLowerCase();
+// Un mes y un año pegados a otro número no son un mes: «02-12-2026» es el día en que se bajó y «11-2026_01» lleva la empresa.
+const SUELTO = ['(?<!\\d)(?<!\\d[-_./])', '(?!\\d)(?![-_./]\\d)'];
+export const MES_Y_ANIO = {
+  numeros: `${SUELTO[0]}(0?[1-9]|1[0-2])[-_./](20\\d\\d)${SUELTO[1]}`,
+  alReves: `${SUELTO[0]}(20\\d\\d)[-_./](0[1-9]|1[0-2])${SUELTO[1]}`,
+  escrito: `(?<![a-z])(?<!\\d[-_. ]*(?:de )?)(${UN_MES})[-_. ]+(?:de )?(20\\d\\d)${SUELTO[1]}`,
+};
+
+/**
+ * El mes que dice el nombre de un archivo («Tabulado 11-2026 v3», «2026_11», «noviembre 2026») y la quincena si la dice.
+ * `null` si no dice ninguno o dice dos distintos. Una fecha con día no cuenta: es la de cuándo se generó o se bajó, y el
+ * Tabulado de octubre se puede bajar en diciembre.
+ *
+ * @returns {{ period: string, quincena: number|null }|null} period 'AAAA-MM'
+ */
+export function periodoDelNombre(nombre) {
+  const plano = String(nombre ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  const numero = (mes) => String(mes.startsWith('set') ? 9 : MESES.findIndex(x => x.toLowerCase().startsWith(mes.slice(0, 3))) + 1).padStart(2, '0');
+  const buscar = (patron) => [...plano.matchAll(new RegExp(patron, 'g'))];
+  const meses = new Set([
+    ...buscar(MES_Y_ANIO.numeros).map(([, m, a]) => `${a}-${m.padStart(2, '0')}`),
+    ...buscar(MES_Y_ANIO.alReves).map(([, a, m]) => `${a}-${m}`),
+    ...buscar(MES_Y_ANIO.escrito).map(([, m, a]) => `${a}-${numero(m)}`),
+  ]);
+  if (meses.size !== 1) return null;
+  const [period] = meses;
+  // «Tabulado octubre 11-2026»: el mes escrito y el del número no son el mismo, y no se sabe cuál vale.
+  if (buscar(`(?<![a-z])(${UN_MES})(?![a-z])`).some(([, m]) => numero(m) !== period.slice(5))) return null;
+  const quincena = plano.match(/(?<!\d)([12]) ?(?:era|ra|da|a|°|º|ª)?[ _.]*q(?:uinc|\b|_)/);
+  return { period, quincena: quincena ? Number(quincena[1]) : null };
+}
+
 /** Devuelve el período del mes actual, ej: '2026-05' */
 export function currentPeriod() {
   const now = new Date();
