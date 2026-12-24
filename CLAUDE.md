@@ -218,6 +218,14 @@ el seed) y el wizard lo resuelve una vez por corrida en `mapping.legajoKeyMode` 
 texto (nombres, centro de costo), no para comparar legajos. Si un cruce devuelve empleados "faltantes" de
 un solo lado, mirá esto antes que nada.
 
+**Todo resultado guardado se lee con `safeSummarize` / `safeRenderResults`**, y el estado del mes con
+`latestResultByControl` (D-141). Leerlos directo rompe la pantalla con una corrida vieja, o muestra una sola
+corrida como si fuera el mes.
+
+**Nada de `onclick` ni `onerror` en el HTML: la política de `index.html` los bloquea** (D-142). El evento se
+conecta desde el JS. Una librería nueva o de otra versión también va en esa política:
+`tests/libreriasCdn.test.js` dice qué falta.
+
 **Lo que va a Finanzas no lleva información de HR.** Cuando el archivo que genera un control lo
 recibe Finanzas/tesorería del cliente y no el equipo de Payroll, va sólo lo necesario para pagar:
 legajo, nombre, CUIL, CBU, banco, importe y fecha. Nada de dotación, conteos, altas y bajas ni
@@ -264,11 +272,13 @@ nunca jugó en Banfield. El apellido también sirve solo, para un consultor o un
 (`Erviti`, `Cvitanich`).
 
 **Antes de que algo llegue al repo corre un chequeo automático** (`scripts/check-datos-sensibles.mjs`):
-frena planillas (`.xlsx`, `.csv`, `.xls`), textos con CBU, CUIT/CUIL (con o sin guiones), **`legajo`
-seguido de un número** (los `tests/` quedan afuera de esa regla: ahí los datos inventados son la
-política), casillas de correo de personas y carpetas personales (`C:\Users\<alguien>`). Corre en cuatro
-lugares: al commitear (archivos), en el mensaje del commit, al hacer push (todo lo que se sube, aunque se
-haya commiteado sin hooks) y en CI (archivos, mensajes de commit, título y descripción del PR). Los hooks
+frena planillas, documentos y comprimidos (`.xlsx`, `.csv`, `.pdf`, `.docx`, `.zip`…), respaldos y corridas
+exportadas de la app, textos con CBU, CUIT/CUIL, DNI, **`legajo` seguido de un número** (los `tests/` quedan
+afuera de esa regla: ahí los datos inventados son la política), casillas de correo de personas y carpetas
+personales (`C:\Users\<alguien>`). Lo que no puede leer, también lo frena. Corre en cuatro lugares: al
+commitear (archivos), en el mensaje del commit, al hacer push y en CI (los dos, commit por commit: archivos
+y mensaje; CI suma el título y la descripción del PR). Si frena por un commit ya hecho, se corrige ese
+commit: borrarlo en el siguiente no alcanza (D-142). Los hooks
 de git se activan solos con `npm install` y, en una sesión de Claude Code, al arrancar la sesión
 (`.claude/settings.json`); un hook de Claude Code frena `--no-verify`. Contrato en
 `tests/checkDatosSensibles.test.js`. No cubre nombres ni sueldos —eso no se detecta por patrón—: para
@@ -321,8 +331,7 @@ se "arregla" volviendo a correrlo.
 **Pero eso no quiere decir que la app no se pueda abrir acá.** `npm run servir:local` la sirve con
 Dexie, SheetJS y ExcelJS tomados de `node_modules` en vez del CDN, y Chromium ya está instalado
 (`/opt/pw-browsers/chromium`): se puede abrir una pantalla, apretar los botones, **bajar el .xlsx y
-mirarle las celdas** con `exceljs` desde node. Para el archivo que se descarga hay que interceptar
-ExcelJS desde Playwright — el `page.route` está escrito en el encabezado de `scripts/servir-local.mjs`.
+mirarle las celdas** con `exceljs` desde node, sin interceptar nada desde Playwright.
 Con `APP_ROOT` apuntando a un `git worktree` de un commit anterior se levanta la versión de antes en
 otro puerto y se comparan los dos archivos: es la forma de probar que un cambio de export hace lo que
 dice, y de que lo que no tenía que cambiar salió igual. **Así que "esto sólo se puede verificar en el

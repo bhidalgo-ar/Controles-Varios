@@ -4,7 +4,11 @@
 // corrió y cuándo. Desde acá el usuario ejecuta controles, ve resultados,
 // o entra al menú "⋯" para agrupadores / checklist / borrar.
 
-import { getClients, getInactiveClients, createClient, hideClient, unhideClient, deleteClient, getControlRuns, getControlRunResults, getControlConfigsForClient, exportDbBackup, importDbBackup, getConfig, previewClientCode } from '../db.js';
+import {
+  getClients, getInactiveClients, createClient, hideClient, unhideClient, deleteClient, getControlRuns, getControlRunResults,
+  getControlConfigsForClient, exportDbBackup, importDbBackup, inspectDbBackup, countStoredData, getConfig, isStorageFullError,
+  previewClientCode,
+} from '../db.js';
 import { showToast, showConfirm } from './toast.js';
 import { CONTROL_REGISTRY } from '../controls/registry.js';
 import { DEFAULT_SEMAFORO_THRESHOLD_PCT } from '../controls/semaforo.js';
@@ -14,6 +18,7 @@ import { clienteParecido } from '../utils/clienteParecido.js';
 import { periodToLabel, currentPeriod, previousPeriod, nextPeriod } from '../utils/dates.js';
 import { renderHelpPopover, CONTROL_HELP } from './helpPopover.js';
 import { downloadBlob } from '../utils/exportData.js';
+import { EXPORT_PRIVACY_NOTE } from './runExport.js';
 import { tryAutoLoadSeed, getLoadedSeedMeta, inspectSeed, applySeed, revisarSeedPublicado, getAjustesPropios, tryLoadKnownCompanies, tryLoadKnownConsultants } from '../seed/importSeed.js';
 import { setHeader } from './appHeader.js';
 import { icon } from './icons.js';
@@ -100,7 +105,7 @@ export async function renderClientsList(root) {
   dataMenu.querySelector('#js-backup-export-btn').addEventListener('click', handleBackupExport);
   dataMenu.querySelector('#js-backup-import-btn').addEventListener('click', () => root.querySelector('#js-backup-file-input').click());
   dataMenu.querySelector('#js-seed-import-btn').addEventListener('click', () => root.querySelector('#js-seed-file-input').click());
-  root.querySelector('#js-backup-file-input').addEventListener('change', (e) => handleBackupImport(e, root, state));
+  root.querySelector('#js-backup-file-input').addEventListener('change', (e) => handleBackupImport(e));
   root.querySelector('#js-seed-file-input').addEventListener('change', (e) => handleSeedFileChosen(e, root, state));
   renderHelpPopover(root.querySelector('#js-control-help'), CONTROL_HELP);
 
@@ -623,40 +628,89 @@ function attachRowEvents(container, r, root, state) {
   panel.addEventListener('click', (e) => e.stopPropagation());
 }
 
+async function bajarRespaldo() {
+  const backup = await exportDbBackup();
+  const stamp = backup.exportedAt.slice(0, 19).replace(/[:T]/g, '-');
+  downloadBlob(
+    new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }),
+    `controles-nomina-respaldo-${stamp}.json`
+  );
+}
+
 async function handleBackupExport() {
+  const ok = await showConfirm(
+    'El respaldo lleva todo lo que hay guardado en este navegador, con los nombres, sueldos, CUIL y CBU de los empleados '
+    + `de todos los clientes. ${EXPORT_PRIVACY_NOTE}`,
+    { confirmLabel: 'Bajar respaldo' }
+  );
+  if (!ok) return;
   try {
-    const backup = await exportDbBackup();
-    const stamp = backup.exportedAt.slice(0, 19).replace(/[:T]/g, '-');
-    downloadBlob(
-      new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }),
-      `controles-nomina-respaldo-${stamp}.json`
-    );
+    await bajarRespaldo();
     showToast('Respaldo descargado.', 'success');
   } catch (err) {
     showToast(`Error al exportar el respaldo: ${err.message}`, 'danger');
   }
 }
 
-async function handleBackupImport(e, root, state) {
+const cuantosDatos = ({ clientCount, runCount }) =>
+  `${clientCount} ${clientCount === 1 ? 'cliente' : 'clientes'} y ${runCount} ${runCount === 1 ? 'corrida' : 'corridas'}`;
+
+async function handleBackupImport(e) {
   const input = e.target;
   const file = input.files?.[0];
   input.value = ''; // permite volver a elegir el mismo archivo más adelante
   if (!file) return;
 
-  const ok = await showConfirm(
-    'Restaurar un respaldo reemplaza TODOS los clientes, sesiones y corridas guardadas en este navegador por los del archivo. '
-    + 'No se puede deshacer. ¿Continuar?',
-    { type: 'danger', confirmLabel: 'Restaurar y reemplazar' }
-  );
-  if (!ok) return;
+  let backup;
+  try {
+    backup = JSON.parse(await file.text());
+  } catch {
+    showToast('No se restauró nada: el archivo elegido no es un respaldo, o está dañado y no se puede leer.', 'danger', 0);
+    return;
+  }
 
   try {
-    const backup = JSON.parse(await file.text());
+    const inspection = await inspectDbBackup(backup);
+    if (!inspection.restorable) {
+      showToast(`No se restauró nada. ${inspection.reason}`, 'danger', 0);
+      return;
+    }
+
+    const actual = await countStoredData();
+    const hayAlgo = actual.clientCount > 0 || actual.runCount > 0;
+    const fecha = new Date(inspection.exportedAt ?? NaN);
+    const del = Number.isNaN(fecha.getTime())
+      ? ', sin fecha'
+      : `, del ${fecha.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' })}`;
+    const ok = await showConfirm(
+      `Este respaldo tiene ${cuantosDatos(inspection)}${del}. `
+      + (hayAlgo
+        ? `Al restaurarlo se reemplaza TODO lo que hay ahora en este navegador (${cuantosDatos(actual)}). `
+          + 'Antes se baja solo un respaldo de lo que tenés ahora, por si necesitás volver atrás: lleva datos personales, guardalo como información confidencial. '
+        : 'En este navegador todavía no hay nada guardado. ')
+      + '¿Restaurar?',
+      { type: 'danger', confirmLabel: 'Restaurar y reemplazar' }
+    );
+    if (!ok) return;
+
+    if (hayAlgo) {
+      try {
+        await bajarRespaldo();
+      } catch (err) {
+        const igual = await showConfirm(
+          `No se pudo bajar el respaldo de lo que tenés ahora (${err.message}). Si seguís, lo actual se pierde y no se puede recuperar.`,
+          { type: 'danger', confirmLabel: 'Restaurar igual' }
+        );
+        if (!igual) return;
+      }
+    }
+
     await importDbBackup(backup);
     showToast('Respaldo restaurado. Recargando…', 'success');
     setTimeout(() => window.location.reload(), 900);
   } catch (err) {
-    showToast(`Error al restaurar el respaldo: ${err.message}`, 'danger');
+    const why = isStorageFullError(err) ? 'el navegador se quedó sin espacio' : 'el archivo tiene datos que la app no puede guardar';
+    showToast(`No se restauró nada: ${why}. Lo que tenías guardado sigue como estaba.`, 'danger', 0);
   }
 }
 
@@ -748,6 +802,12 @@ async function aplicarSeed(seed, root, state) {
       const detail = result.configOverrides.map(c => nombreConfig(c)
         + (c.controlId === PARAMETROS_CONFIG_ID ? ` (${c.claves.map(k => PARAM_DEFS[k]?.label || k).join(', ')})` : '')).join(' · ');
       showToast(`${result.configOverrides.length} control(es) tienen en este navegador un valor distinto del publicado y quedó el tuyo. Revisá cuál corresponde: ${detail}`, 'warning', 0);
+    }
+    if (result.dotacionInvalida.length) {
+      showToast(`La dotación de ${result.dotacionInvalida.join(', ')} no vino como número en el archivo y quedó vacía. Avisale a quien lo armó.`, 'warning', 0);
+    }
+    if (result.personalesIgnorados.length) {
+      showToast(`El archivo traía legajos o mails que otra persona había cargado en ${result.personalesIgnorados.map(nombreConfig).join(', ')}. No se tomaron: esos datos quedan en el navegador de cada uno. Si el control los necesita, cargalos acá.`, 'warning', 0);
     }
     await updateSeedVersionLabel(root);
     await reloadList(root, state);

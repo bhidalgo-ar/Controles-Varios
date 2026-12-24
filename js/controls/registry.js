@@ -70,6 +70,12 @@
 //                                       mes anterior daría un GTN con un tipo de
 //                                       cambio viejo, coherente y equivocado. A
 //                                       diferencia de `readOnly`, SÍ tiene editor.
+//                       personalFields — OBLIGATORIO. Qué campos de la config son de
+//                                       empleados o de contacto (un legajo, un mail);
+//                                       `[]` si ninguno. Quedan en el navegador de
+//                                       quien los cargó: no salen en el seed que se
+//                                       exporta ni los toca uno que se importa
+//                                       (js/seed/camposPersonales.js).
 //                       affectsNav    — al cambiar, redibuja la barra del wizard
 //                                       (lo que habilita "Siguiente →" depende de él)
 //                       readOnly      — la lee pero no la guarda. Es el caso de
@@ -456,7 +462,7 @@ export const CONTROL_REGISTRY = {
     // controles (clave histórica 'brutos_tab_config'), su panel es bespoke
     // (renderTabExtraConfig) y no viaja como `mappingKey` porque se mergea
     // dentro de `mapping.tab` junto al mapeo del propio archivo.
-    config: [{ key: 'brutos_tab_config', stateKey: 'tabExtraConfig', default: () => ({}) }],
+    config: [{ key: 'brutos_tab_config', stateKey: 'tabExtraConfig', personalFields: [], default: () => ({}) }],
     run:           runBrutos,
     summarize:     summarizeBrutos,
     renderResults: renderBrutosResults,
@@ -486,7 +492,7 @@ export const CONTROL_REGISTRY = {
     // controles (clave histórica 'brutos_tab_config'), su panel es bespoke
     // (renderTabExtraConfig) y no viaja como `mappingKey` porque se mergea
     // dentro de `mapping.tab` junto al mapeo del propio archivo.
-    config: [{ key: 'brutos_tab_config', stateKey: 'tabExtraConfig', default: () => ({}) }],
+    config: [{ key: 'brutos_tab_config', stateKey: 'tabExtraConfig', personalFields: [], default: () => ({}) }],
     run:           runBrutosReporte,
     summarize:     summarizeBrutosReporte,
     renderResults: renderBrutosReporteResults,
@@ -519,7 +525,7 @@ export const CONTROL_REGISTRY = {
     // controles (clave histórica 'brutos_tab_config'), su panel es bespoke
     // (renderTabExtraConfig) y no viaja como `mappingKey` porque se mergea
     // dentro de `mapping.tab` junto al mapeo del propio archivo.
-    config: [{ key: 'brutos_tab_config', stateKey: 'tabExtraConfig', default: () => ({}) }],
+    config: [{ key: 'brutos_tab_config', stateKey: 'tabExtraConfig', personalFields: [], default: () => ({}) }],
     run:           runGsPers,
     summarize:     summarizeGsPers,
     renderResults: renderGsPersResults,
@@ -547,7 +553,7 @@ export const CONTROL_REGISTRY = {
     // controles (clave histórica 'brutos_tab_config'), su panel es bespoke
     // (renderTabExtraConfig) y no viaja como `mappingKey` porque se mergea
     // dentro de `mapping.tab` junto al mapeo del propio archivo.
-    config: [{ key: 'brutos_tab_config', stateKey: 'tabExtraConfig', default: () => ({}) }],
+    config: [{ key: 'brutos_tab_config', stateKey: 'tabExtraConfig', personalFields: [], default: () => ({}) }],
     run:           runGsPersReporte,
     summarize:     summarizeGsPersReporte,
     renderResults: renderGsPersReporteResults,
@@ -580,7 +586,7 @@ export const CONTROL_REGISTRY = {
     // controles (clave histórica 'brutos_tab_config'), su panel es bespoke
     // (renderTabExtraConfig) y no viaja como `mappingKey` porque se mergea
     // dentro de `mapping.tab` junto al mapeo del propio archivo.
-    config: [{ key: 'brutos_tab_config', stateKey: 'tabExtraConfig', default: () => ({}) }],
+    config: [{ key: 'brutos_tab_config', stateKey: 'tabExtraConfig', personalFields: [], default: () => ({}) }],
     run:           runNr,
     summarize:     summarizeNr,
     renderResults: renderNrResults,
@@ -610,7 +616,7 @@ export const CONTROL_REGISTRY = {
     // controles (clave histórica 'brutos_tab_config'), su panel es bespoke
     // (renderTabExtraConfig) y no viaja como `mappingKey` porque se mergea
     // dentro de `mapping.tab` junto al mapeo del propio archivo.
-    config: [{ key: 'brutos_tab_config', stateKey: 'tabExtraConfig', default: () => ({}) }],
+    config: [{ key: 'brutos_tab_config', stateKey: 'tabExtraConfig', personalFields: [], default: () => ({}) }],
     run:           runNrReporte,
     summarize:     summarizeNrReporte,
     renderResults: renderNrReporteResults,
@@ -645,7 +651,7 @@ export const CONTROL_REGISTRY = {
     ],
     // Agrupación de conceptos de Rendimiento. La comparten Rend vs Tabulado y
     // Rend x EE, que son quienes la editan y la guardan; Rend vs Asiento la lee.
-    config: [{ key: 'rendvstabu_concept_grouping', stateKey: 'rendVsTabuGrouping',
+    config: [{ key: 'rendvstabu_concept_grouping', stateKey: 'rendVsTabuGrouping', personalFields: [],
                default: () => null, mappingKey: 'conceptGrouping' }],
     run:           runRendVsTabu,
     summarize:     summarizeRendVsTabu,
@@ -695,9 +701,9 @@ export const CONTROL_REGISTRY = {
       // Lee la agrupación de conceptos pero no la edita ni la guarda: de eso se
       // encargan Rend vs Tabulado y Rend x EE. Sin `readOnly`, correr sólo este
       // control persistiría una agrupación que su pantalla nunca mostró.
-      { key: 'rendvstabu_concept_grouping', stateKey: 'rendVsTabuGrouping',
+      { key: 'rendvstabu_concept_grouping', stateKey: 'rendVsTabuGrouping', personalFields: [],
         default: () => null, mappingKey: 'conceptGrouping', readOnly: true },
-      { key: 'rva_config', stateKey: 'rvaConfig', mappingKey: 'rvaConfig',
+      { key: 'rva_config', stateKey: 'rvaConfig', personalFields: ['legajoAreas'], mappingKey: 'rvaConfig',
         default: () => JSON.parse(JSON.stringify(DEFAULT_RVA_CONFIG)),
         editor: renderRendVsAsientoConfigEditor,
         // Con la CONTA cargada, cada clasificación puede decir cuántas filas
@@ -783,7 +789,7 @@ export const CONTROL_REGISTRY = {
     additionalFiles: [
       { key: 'conta_neteo', label: 'Contabilidad Desglosada de Meta4', fileType: 'conta_neteo_file' },
     ],
-    config: [{ key: 'neteo_asiento_marval_config', stateKey: 'neteoAsientoConfig',
+    config: [{ key: 'neteo_asiento_marval_config', stateKey: 'neteoAsientoConfig', personalFields: [],
                mappingKey: 'neteoAsientoConfig',
                // `null` = nunca se configuró: el control cae a sus valores
                // iniciales ("2" y "13"). No se manda la semilla para que "sin
@@ -833,7 +839,7 @@ export const CONTROL_REGISTRY = {
     ],
     // Agrupación de conceptos de Rendimiento. La comparten Rend vs Tabulado y
     // Rend x EE, que son quienes la editan y la guardan; Rend vs Asiento la lee.
-    config: [{ key: 'rendvstabu_concept_grouping', stateKey: 'rendVsTabuGrouping',
+    config: [{ key: 'rendvstabu_concept_grouping', stateKey: 'rendVsTabuGrouping', personalFields: [],
                default: () => null, mappingKey: 'conceptGrouping' }],
     run:           runRendXEe,
     summarize:     summarizeRendXEe,
@@ -887,7 +893,7 @@ export const CONTROL_REGISTRY = {
       { key: 'resumenLargo',    label: 'Resumen — Formato Largo (opcional)',                fileType: 'resumen_largo_excel', optional: true },
       { key: 'resumenTabulado', label: 'Resumen — Formato Tabulado Horizontal (opcional)',  fileType: 'resumen_tabulado_horizontal', optional: true },
     ],
-    config: [{ key: 'agrupadores_config', stateKey: 'agrupadoresConfig',
+    config: [{ key: 'agrupadores_config', stateKey: 'agrupadoresConfig', personalFields: [],
                mappingKey: 'agrupadoresConfig',
                default: () => JSON.parse(JSON.stringify(DEFAULT_AGRUPADORES_CONFIG)),
                mappingValue: (state) => state.agrupadoresConfig || {},
@@ -938,7 +944,7 @@ export const CONTROL_REGISTRY = {
     additionalFiles: [
       { key: 'acreditaciones', label: 'Acreditaciones (export de Axton)', fileType: 'acreditaciones_file' },
     ],
-    config: [{ key: 'acreditaciones_config', stateKey: 'acreditacionesConfig',
+    config: [{ key: 'acreditaciones_config', stateKey: 'acreditacionesConfig', personalFields: [],
                mappingKey: 'acreditacionesConfig',
                default: () => ({ ...DEFAULT_ACREDITACIONES_CONFIG }),
                mappingValue: (state) => state.acreditacionesConfig || { ...DEFAULT_ACREDITACIONES_CONFIG },
@@ -982,7 +988,7 @@ export const CONTROL_REGISTRY = {
     additionalFiles: [
       { key: 'acumuladores', label: 'Acumuladores (export repacumuladores de Axton) — uno por mes', fileType: 'acumuladores_file' },
     ],
-    config: [{ key: 'acumuladores_config', stateKey: 'acumuladoresConfig',
+    config: [{ key: 'acumuladores_config', stateKey: 'acumuladoresConfig', personalFields: [],
                mappingKey: 'acumuladoresConfig',
                default: () => JSON.parse(JSON.stringify(DEFAULT_ACUMULADORES_CONFIG)),
                mappingValue: (state) => state.acumuladoresConfig || { ...DEFAULT_ACUMULADORES_CONFIG },
@@ -1043,7 +1049,7 @@ export const CONTROL_REGISTRY = {
       { key: 'f2Armado', label: 'Importador F2 ya armado (opcional)', fileType: 'f2_armado_file',
         optional: true },
     ],
-    config: [{ key: 'novedades_importador_config', stateKey: 'novedadesImportadorConfig',
+    config: [{ key: 'novedades_importador_config', stateKey: 'novedadesImportadorConfig', personalFields: [],
                mappingKey: 'novedadesConfig',
                default: () => DEFAULT_NOVEDADES_CONFIG(),
                mappingValue: (state) => state.novedadesImportadorConfig || DEFAULT_NOVEDADES_CONFIG(),
@@ -1126,7 +1132,7 @@ export const CONTROL_REGISTRY = {
       // filas salen con el motivo "no se puede determinar sin el totalizador".
       { key: 'totalizador', label: 'Totales de Concepto del período', fileType: 'totales_concepto_cruce_file' },
     ],
-    config: [{ key: 'novedades_liquidacion_config', stateKey: 'novedadesLiquidacionConfig',
+    config: [{ key: 'novedades_liquidacion_config', stateKey: 'novedadesLiquidacionConfig', personalFields: [],
                mappingKey: 'novLiqConfig',
                default: () => DEFAULT_NOV_LIQ_CONFIG(),
                mappingValue: (state) => state.novedadesLiquidacionConfig || DEFAULT_NOV_LIQ_CONFIG(),
@@ -1179,8 +1185,8 @@ export const CONTROL_REGISTRY = {
     // panel en el momento en que el analista confirma — no al ejecutar. Sin
     // esto, ejecutar escribiría de nuevo lo mismo por una segunda vía.
     config: [
-      { key: 'variaciones_config',      stateKey: 'variacionesConfig',      default: () => null, readOnly: true },
-      { key: 'variaciones_concept_map', stateKey: 'variacionesMapGuardado', default: () => null, readOnly: true },
+      { key: 'variaciones_config',      stateKey: 'variacionesConfig', personalFields: [], default: () => null, readOnly: true },
+      { key: 'variaciones_concept_map', stateKey: 'variacionesMapGuardado', personalFields: [], default: () => null, readOnly: true },
     ],
     run:           runVariacionesSueldos,
     summarize:     summarizeVariacionesSueldos,
@@ -1223,8 +1229,8 @@ export const CONTROL_REGISTRY = {
     // panel en el momento en que el analista confirma — no al ejecutar. Sin
     // esto, ejecutar escribiría de nuevo lo mismo por una segunda vía.
     config: [
-      { key: 'variaciones_config',      stateKey: 'variacionesConfig',      default: () => null, readOnly: true },
-      { key: 'variaciones_concept_map', stateKey: 'variacionesMapGuardado', default: () => null, readOnly: true },
+      { key: 'variaciones_config',      stateKey: 'variacionesConfig', personalFields: [], default: () => null, readOnly: true },
+      { key: 'variaciones_concept_map', stateKey: 'variacionesMapGuardado', personalFields: [], default: () => null, readOnly: true },
     ],
     run:           runVariacionesConceptos,
     summarize:     summarizeVariacionesConceptos,
@@ -1290,7 +1296,7 @@ export const CONTROL_REGISTRY = {
     // `rerenderOnLoad` en los dos Tabulados: el panel de abajo muestra si el
     // código de concepto matchea una columna en CADA archivo cargado, así que al
     // cargar uno cambia lo que ese panel puede decir.
-    config: [{ key: 'pop_variaciones_config', stateKey: 'popVariacionesConfig',
+    config: [{ key: 'pop_variaciones_config', stateKey: 'popVariacionesConfig', personalFields: [],
                mappingKey: 'popVariacionesConfig',
                default: () => ({ ...DEFAULT_POP_VARIACIONES_CONFIG }),
                mappingValue: (state) => state.popVariacionesConfig || { ...DEFAULT_POP_VARIACIONES_CONFIG },
@@ -1340,7 +1346,7 @@ export const CONTROL_REGISTRY = {
     additionalFiles: [
       { key: 'asiento_conceptos', label: 'Conceptos liquidados (excel "FINADIET CONCEPTOS" de Meta4)', fileType: 'asiento_conceptos_file' },
     ],
-    config: [{ key: 'finadiet_asiento_config', stateKey: 'finadietAsientoConfig',
+    config: [{ key: 'finadiet_asiento_config', stateKey: 'finadietAsientoConfig', personalFields: [],
                mappingKey: 'finadietAsientoConfig',
                // `null` = nunca se configuró nada: el control cae a su semilla. No
                // se manda el DEFAULT para que "sin configurar" y "configurado igual
@@ -1394,7 +1400,7 @@ export const CONTROL_REGISTRY = {
       { key: 'cuentas_ref',      label: 'Reporte de Cuentas de Redefinición del cliente (opcional)',
         fileType: 'cuentas_redefinicion_file', optional: true },
     ],
-    config: [{ key: 'conta_desglosada_config', stateKey: 'contaDesglosadaConfig',
+    config: [{ key: 'conta_desglosada_config', stateKey: 'contaDesglosadaConfig', personalFields: [],
                mappingKey: 'contaDesglosadaConfig',
                // `null` = nunca se configuró: el control cae a su semilla. No se
                // manda el DEFAULT para que "sin configurar" y "configurado igual
@@ -1442,7 +1448,7 @@ export const CONTROL_REGISTRY = {
       { key: 'totales_concepto', label: 'Totales de Concepto (export de Axton, con "Liquidación: Todas")',
         fileType: 'totales_concepto_asiento_file' },
     ],
-    config: [{ key: 'piano_asiento_config', stateKey: 'pianoAsientoConfig',
+    config: [{ key: 'piano_asiento_config', stateKey: 'pianoAsientoConfig', personalFields: [],
                mappingKey: 'pianoAsientoConfig',
                // `null` = todavía no se subió ninguna tabla. No hay semilla: las
                // tablas son de Piano y no van al repo.
@@ -1592,7 +1598,7 @@ export const CONTROL_REGISTRY = {
     ],
     config: [
       // El tipo de cambio va primero: es el dato del mes, el que se tipea siempre.
-      { key: 'gtn_gsma_tipo_cambio', stateKey: 'gtnGsmaTipoCambio',
+      { key: 'gtn_gsma_tipo_cambio', stateKey: 'gtnGsmaTipoCambio', personalFields: [],
         mappingKey: 'gtnTipoCambio',
         default: () => null,
         mappingValue: (state) => state.gtnGsmaTipoCambio ?? null,
@@ -1600,7 +1606,7 @@ export const CONTROL_REGISTRY = {
         perRun: true,
         affectsNav: true,
         openByDefault: true },
-      { key: 'gtn_gsma_config', stateKey: 'gtnGsmaConfig',
+      { key: 'gtn_gsma_config', stateKey: 'gtnGsmaConfig', personalFields: ['pafEmail'],
         mappingKey: 'gtnConfig',
         default: () => DEFAULT_GTN_GSMA_CONFIG(),
         mappingValue: (state) => state.gtnGsmaConfig || DEFAULT_GTN_GSMA_CONFIG(),
@@ -1672,7 +1678,7 @@ export const CONTROL_REGISTRY = {
       // tipean) cada vez y no se guardan nunca. Viajan ya leídos (número o
       // null), con su origen (PDF o tipeados), y el run() los vuelve a validar
       // por su cuenta.
-      { key: 'reporte_oxbow_totales', stateKey: 'reporteOxbowTotales',
+      { key: 'reporte_oxbow_totales', stateKey: 'reporteOxbowTotales', personalFields: [],
         mappingKey: 'oxbowTotales',
         default: () => ({ haberes: '', retenciones: '', contribuciones: '' }),
         mappingValue: (state) => mappingTotalesPreli(state.reporteOxbowTotales),
@@ -1731,7 +1737,7 @@ export const CONTROL_REGISTRY = {
       // movimiento es normal (pedido de Willy, 2026-08-19).
       { key: 'tab_prev', label: 'Tabulado del mes anterior (opcional)', fileType: 'tab_netos_prev_file', optional: true },
     ],
-    config: [{ key: 'control_netos_config', stateKey: 'controlNetosConfig',
+    config: [{ key: 'control_netos_config', stateKey: 'controlNetosConfig', personalFields: ['jubilados'],
                mappingKey: 'netosConfig',
                // `null` no sirve acá: el control necesita las alícuotas para
                // calcular y la semilla es un punto de partida legítimo. Lo que sí

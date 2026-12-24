@@ -7,11 +7,11 @@
 > Creado por el documentalista (2026-08-18) a partir de `ROADMAP.md`, specs y los últimos commits — lo
 > marcado con `?` es deducido y falta que Willy lo confirme.
 
-## Correcciones de la auditoría del código (24/12) — tandas 1 y 2 hechas, faltan cinco
-- Qué es: corregir por tandas lo que encontró la auditoría. La 1 es «el verde sólo sale si de verdad se comparó»; la 2, «ningún resultado viejo, parcial o tapado se lee como el actual».
-- Punto: las dos probadas con datos inventados. Falta correrlas con archivos reales, y confirmar cuatro criterios de la 1 (D-140) y uno de la 2 (el borrador que no tapa un definitivo, D-141).
-- Próximo paso, en este orden: 3 (configuración y datos), 4 y 5 (lectura, archivos repetidos o de otro mes), 6 (Paquete Meta4), 7 (ajustes por control).
-- Detalle: D-140, D-141, `docs/pruebas-pendientes.md` §10 sexies y §10 septies.
+## Correcciones de la auditoría del código (24/12) — tandas 1 a 3 hechas, faltan cuatro
+- Qué es: corregir por tandas lo que encontró la auditoría. La 1 es «el verde sólo sale si de verdad se comparó»; la 2, «ningún resultado viejo, parcial o tapado se lee como el actual»; la 3, «lo que se comparte no lleva datos de empleados».
+- Punto: las tres probadas con datos inventados. Falta correr la 1 y la 2 con archivos reales y abrir la 3 en la red de la oficina. A confirmar: cuatro criterios de la 1 (D-140), uno de la 2 (el borrador que no tapa un definitivo, D-141) y uno de la 3 (el mail del PAF se carga en cada navegador, D-142).
+- Próximo paso, en este orden: 4 y 5 (lectura, archivos repetidos o de otro mes), 6 (Paquete Meta4), 7 (ajustes por control).
+- Detalle: D-140 a D-142, `docs/pruebas-pendientes.md` §10 sexies a §10 octies.
 
 ## Rediseño de resultados y pantallas — aprobado por Willy el 24/12; se pasa a la app de a un cambio
 - Qué es: dos mockups con 31 bloques (resultados de los 48 controles y las 12 pantallas), todos aprobados menos la tabla de cobertura, que quedó sin revisar.

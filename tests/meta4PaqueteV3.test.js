@@ -787,12 +787,14 @@ const faseAlta = (l, alta = '2020-01-01', baja = '') => ({ ID_EMPLEADO: l, FEC_A
   const params = {
     cliente: { cuenta_sueldo_por_numero: true, cuenta_sueldo_excepciones: ['5', '6'] },
     empresas: { BA: { cuenta_sueldo_excepciones: ['7'], acredita_por_cuil: true } },
-    motivos: { cuenta_sueldo_excepciones: 'cuenta de otro banco' },
+    motivos: { cuenta_sueldo_excepciones: 'cuenta de otro banco', acredita_por_cuil: 'así acredita el banco' },
   };
   const limpio = parametrosParaSeed(params);
   assert('auditoría 2: parametrosParaSeed saca las excepciones de la capa del cliente y de cada empresa, y deja el resto',
     !JSON.stringify(limpio).includes('"cuenta_sueldo_excepciones":[') && limpio.cliente.cuenta_sueldo_por_numero === true
-    && limpio.empresas.BA.acredita_por_cuil === true && limpio.motivos.cuenta_sueldo_excepciones === 'cuenta de otro banco', limpio);
+    && limpio.empresas.BA.acredita_por_cuil === true, limpio);
+  assert('auditoría 2: el motivo de las excepciones tampoco viaja, y el de los demás parámetros sí',
+    !('cuenta_sueldo_excepciones' in limpio.motivos) && limpio.motivos.acredita_por_cuil === 'así acredita el banco', limpio);
   assert('auditoría 2: no toca la config guardada en el navegador', params.cliente.cuenta_sueldo_excepciones.length === 2 && params.empresas.BA.cuenta_sueldo_excepciones[0] === '7');
   assert('auditoría 2: el editor lo dice junto al parámetro', /navegador/.test(PARAM_DEFS.cuenta_sueldo_excepciones.soloLocal || ''));
 

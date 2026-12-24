@@ -235,6 +235,10 @@ Dos que no se deducen: `default()` devuelve una **copia nueva** (el editor la mu
 editor sin `mappingKey` es una config que el analista toca y el control nunca ve —
 `tests/controlConfigRegistry.test.js` lo prohíbe.
 
+**Toda `config` declara `personalFields`**: qué campos son de personas (un legajo, un mail), o `[]` si
+ninguno. Esos campos quedan en el navegador de quien los cargó y no salen en la configuración que se
+comparte (D-142). Sin la declaración, el mismo test falla.
+
 **El editor de esa config va a `js/ui/<x>ConfigEditor.js`, no al módulo del control**: es pantalla, no
 cálculo, y ahí ya viven los otros (`rendVsAsientoConfigEditor.js`, `rendVsTabuConceptEditor.js`,
 `grouperEditor.js`, `variacionesConceptMap.js`). El del asiento vivía dentro de

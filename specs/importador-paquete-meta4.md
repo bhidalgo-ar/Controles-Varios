@@ -288,8 +288,9 @@ distinto es un **parámetro del cliente**, que sale en resultados como "específ
   usa el de la norma. Cada control anota los que usó distintos de la norma en `parametrosCliente`, con las empresas
   a las que aplicó, y el resumen los muestra como "Específico del cliente: … (aplica a …). Motivo: …".
 - **`cuenta_sueldo_excepciones` no viaja en el seed:** son legajos. Queda sólo en el navegador de quien la cargó
-  (el editor lo dice junto al parámetro); al exportar el seed se saca de todas las capas, y al importar un seed
-  tenerla cargada no cuenta como ajuste local distinto (D-110).
+  (el editor lo dice junto al parámetro); al exportar el seed se saca de todas las capas, junto con su motivo, y al
+  importar un seed tenerla cargada no cuenta como ajuste local distinto (D-110, D-142). Los motivos de los demás
+  parámetros sí viajan: se muestran antes de exportar para revisarlos.
 - **Los de esta versión** (`js/controls/meta4Parametros.js`, mismos nombres que el script):
 
 | Parámetro | Norma | Control | Qué hace |
@@ -313,8 +314,9 @@ distinto es un **parámetro del cliente**, que sale en resultados como "específ
   `tope_proporcional_ingreso_baja` (cliente); DLA y COPETRO empresas 01 y 02 `banco_maestro_es_pagador`; CARRIER
   empresa BA `cbu_en_numero_de_cuenta`, empresa TF `acredita_por_cuil` y `ausencias_en_liquidacion`; GSMA empresa GS
   `neto_por_concepto` 8450 (y `sin_acreditacion`); LOWSEDO empresas 01, 02 y 03 `cuenta_sueldo_por_numero`, empresa
-  01 `banco_maestro_es_pagador`; TIM `cuenta_sueldo_por_numero` y `banco_maestro_es_pagador` (cliente). El seed
-  aplica la configuración sólo donde el analista no tiene una propia (si ya la tiene, se marca como override).
+  01 `banco_maestro_es_pagador`; TIM `cuenta_sueldo_por_numero` y `banco_maestro_es_pagador` (cliente). Al
+  aplicar un seed, cada parámetro se decide por separado: entra el nuevo si nadie lo tocó, y si el analista lo cambió
+  queda el suyo (D-150).
 
 **Valores a cargar por pantalla** (no van al repo porque son legajos):
 
