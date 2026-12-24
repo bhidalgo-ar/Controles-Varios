@@ -59,6 +59,65 @@ test('un total que no cierra es un error: no sale el reporte ni queda a la vista
   await expect(page.locator('#res-sueldos')).toBeHidden();
 });
 
+// ── Cantidad e Importe por concepto: el título ocupa dos columnas ────────────
+
+/** El mismo Tabulado con Cantidad e Importe. `subs` son los dos subtítulos; sin ellos no hay renglón de abajo. */
+function conCantidades(nombre, periodo, empleados, total, subs = ['Cant', 'Imp']) {
+  const dos = (cant, imp) => (subs?.[0] === 'Imp' ? [imp, cant] : [cant, imp]).map(v => `<td>${v}</td>`).join('');
+  const titulos = ['Legajo', 'Nombre', 'CC'].map(t => `<th${subs ? ' rowspan="2"' : ''}>${t}</th>`).join('')
+    + ['1000 - Mensuales', ...RELLENO].map(t => `<th colspan="2">${t}</th>`).join('');
+  const abajo = subs ? `<tr>${['1000', ...RELLENO].map(() => subs.map(s => `<th>${s}</th>`).join('')).join('')}</tr>` : '';
+  const relleno = RELLENO.map(() => dos(1, 0)).join('');
+  const html = `<div>EA: Banfield SA | Usuario: x</div><div>Periodo: ${periodo} - ${periodo}</div><table><tr>${titulos}</tr>${abajo}`
+    + empleados.map(([leg, nom, imp]) => `<tr><td>${leg}</td><td>${nom}</td><td>A</td>${dos(30, imp)}${relleno}</tr>`).join('')
+    + `<tr><td colspan="3">TOTAL GENERAL</td>${dos(60, total)}${relleno}</tr></table>`;
+  return { name: nombre, mimeType: 'application/vnd.ms-excel', buffer: Buffer.from(html, 'latin1') };
+}
+const NOV = [[1, 'SANGUINETTI JAVIER', '1.000,00'], [2, 'FALCIONI JULIO CESAR', '500,00']];
+const DIC = [[1, 'SANGUINETTI JAVIER', '1.300,00'], [2, 'FALCIONI JULIO CESAR', '500,00']];
+
+for (const subs of [['Cant', 'Imp'], ['Imp', 'Cant']]) {
+  test(`con Cantidad e Importe por concepto toma el importe (${subs.join(' / ')})`, async ({ page }) => {
+    await abrir(page);
+    await generar(page, conCantidades('dic.xls', '12/2026', DIC, '1.800,00', subs), conCantidades('nov.xls', '11/2026', NOV, '1.500,00', subs));
+    const total = page.locator('#doc-sueldos tfoot tr');
+    await expect(total).toContainText('1.500,00');
+    await expect(total).toContainText('1.800,00');
+    await expect(page.locator('#hero-sueldos')).toContainText('1 con variación');
+  });
+}
+
+test('con dos columnas por concepto y sin los subtítulos corta y dice qué hacer', async ({ page }) => {
+  await abrir(page);
+  await generar(page, conCantidades('dic.xls', '12/2026', DIC, '1.800,00', null), noviembre);
+  await expect(page.locator('#msg-sueldos')).toHaveClass(/error/);
+  await expect(page.locator('#msg-sueldos')).toContainText('no dice cuál es la cantidad y cuál el importe');
+  await expect(page.locator('#res-sueldos')).toBeHidden();
+});
+
+test('un .xlsx no se ofrece, y si lo sueltan igual dice qué archivo va', async ({ page }) => {
+  await abrir(page);
+  await expect(page.locator('#file-sueldos-act')).toHaveAttribute('accept', '.xls,.html,.htm');
+  await generar(page, { name: 'dic.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from('PK\x03\x04 lo que sea') }, noviembre);
+  await expect(page.locator('#msg-sueldos')).toContainText('lee sólo el .xls tal como baja del sistema');
+});
+
+test('un período guardado cuando se leía la cantidad no se usa contra uno con Cantidad e Importe', async ({ page }) => {
+  await abrir(page);
+  await generar(page, conCantidades('dic.xls', '12/2026', DIC, '1.800,00'), conCantidades('nov.xls', '11/2026', NOV, '1.500,00'));
+  await expect(page.locator('#res-sueldos')).toBeVisible();
+  await page.evaluate(() => {
+    const periodos = getPeriodos('sueldos');
+    delete periodos['2026-11'].conCantidades;   // así lo guardaba la versión anterior
+    setPeriodos('sueldos', periodos);
+  });
+  await page.reload();
+  await page.locator('#plist-sueldos .pitem', { hasText: 'Noviembre' }).click();
+  await generar(page, conCantidades('dic.xls', '12/2026', DIC, '1.800,00'));
+  await expect(page.locator('#msg-sueldos')).toContainText('cargá su archivo en lugar de elegirlo de la lista');
+  await expect(page.locator('#res-sueldos')).toBeHidden();
+});
+
 test('un período guardado antes con el total mal tampoco se usa', async ({ page }) => {
   await abrir(page);
   await page.evaluate(() => {

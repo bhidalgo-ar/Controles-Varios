@@ -8,7 +8,7 @@
 import * as XLSX from './node_modules/xlsx/xlsx.mjs';
 globalThis.XLSX = XLSX; // el parser usa el global XLSX (como en browser)
 
-import { parseConta, mergeContaFiles } from './js/parsers/contaExcel.js';
+import { parseConta, mergeContaFiles, centerNameColumn } from './js/parsers/contaExcel.js';
 
 let ok = 0, fail = 0;
 function assert(desc, val) {
@@ -164,6 +164,34 @@ for (const columna of ['CUENTA_CONTAB', 'ID_CENTRO_COSTO']) {
   let error = '';
   try { parseConta(XLSX.write(wb, { bookType: 'xlsx', type: 'array' })); } catch (e) { error = e.message; }
   assert(`sin ${columna} corta y la nombra`, error.includes(`Faltan columnas obligatorias en CONTA: ${columna}`));
+}
+
+// ── El centro titulado NOMBRE, y la hoja del asiento que trae el archivo real ──
+{
+  const fila = ['1', 'JAVIER', 'SANGUINETTI', '1000', 'Sueldo', '6010101', '1-2-3', '1-1-10', 'Sistemas', 100, null, 'Sueldos'];
+  const leer = (titulos, otras = [], f = fila) => {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([titulos, f]), 'Contabilidad desglosada');
+    for (const [nombre, filas] of otras) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(filas), nombre);
+    return parseConta(XLSX.write(wb, { bookType: 'xlsx', type: 'array' }));
+  };
+  const conNombre = leer(HEADERS.map(h => (h === 'CC_NOMBRE' ? 'NOMBRE' : h))).parsedRows[0];
+  assert('el nombre del centro se lee aunque la columna se llame NOMBRE, sin confundirlo con el del empleado',
+    conNombre.cc_nombre === 'Sistemas' && conNombre.nombre === 'JAVIER');
+  let error = '';
+  try { leer(HEADERS.map(h => (h === 'CC_NOMBRE' ? 'OTRA' : h))); } catch (e) { error = e.message; }
+  assert('con el NOMBRE del empleado solo, falta el del centro', error.includes('Faltan columnas obligatorias en CONTA: CC_NOMBRE'));
+  assert('CC_NOMBRE manda aunque haya un NOMBRE a la derecha del centro',
+    centerNameColumn(['CC_NOMBRE', 'ID_CENTRO_COSTO', 'NOMBRE']) === 0);
+  assert('un NOMBRE suelto a la derecha, sin otro a la izquierda ni pegado al centro, no se toma',
+    centerNameColumn(['ID_CENTRO_COSTO', 'DEBE', 'NOMBRE']) === -1 && centerNameColumn(['NOMBRE', 'ID_CENTRO_COSTO', 'DEBE', 'NOMBRE']) === 3);
+
+  const asiento = ['Asiento 11-2026', [[], [], ['Valores'], ['CUENTA_CONTAB', 'N_CUENTA_CONTABLE', 'ID_CONTA', 'Suma de DEBE', 'Suma de HABER'],
+    ['6010101', 'Sueldos', '1-2-3', 100, 0]]];
+  assert('la hoja del asiento no es "otra hoja con datos"', !leer(HEADERS, [asiento]).parseMetadata.warnings);
+  const avisos = leer(HEADERS, [asiento, ['Contabilidad 10-2026', [HEADERS, fila]]]).parseMetadata.warnings?.join() || '';
+  assert('otra hoja con la forma de la contabilidad sí se avisa, y se nombra sólo ésa',
+    /No se leyó: «Contabilidad 10-2026»/.test(avisos) && !avisos.includes('Asiento'));
 }
 
 // ── Resultado ─────────────────────────────────────────────────────────────────

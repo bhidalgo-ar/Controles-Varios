@@ -106,6 +106,7 @@ export function parseExpNov(arrayBuffer) {
   const filasSoloError = [];
   const noParseables   = [];
   const celdasSinCodigo = [];
+  const ultimoEmpleado = rows.findLastIndex((fila, f) => f >= filaDatos && textoSinError(fila?.[ancla.colLegajo]) !== '');
 
   for (let f = filaDatos; f < rows.length; f++) {
     const fila   = rows[f] || [];
@@ -115,7 +116,10 @@ export function parseExpNov(arrayBuffer) {
     // analista escribe abajo de la tabla, o un empleado al que le falta el número.
     // No se descartan en silencio — se cuentan y salen como aviso. El total al pie
     // va aparte: no es una novedad que se haya perdido.
-    if (esFilaDeTotal(fila, ancla)) { filasDeTotal.push(f + 1); continue; }
+    if (esFilaDeTotal(fila, ancla) || (f > ultimoEmpleado && esSumaAlPie(rows, f, filaDatos, ancla, filasDeTotal))) {
+      filasDeTotal.push(f + 1);
+      continue;
+    }
     if (legajo === '') {
       // Fórmulas arrastradas más allá de la última fila: sin legajo y con puros errores, no hay nadie a quien le falte
       // algo. Si el error está en la celda del legajo sí puede haberlo, y cuenta como fila sin legajo.
@@ -295,6 +299,30 @@ function esFilaDeTotal(fila, ancla) {
   const vacioORotulo = (c) => textoCrudo(c) === '' || esRotulo(c);
   return fila.some(esRotulo) && vacioORotulo(fila[ancla.colLegajo])
     && (ancla.colApellido === null || vacioORotulo(fila[ancla.colApellido]));
+}
+
+/**
+ * ¿Es la fila de subtotales al pie que no lleva rótulo? Sin legajo ni nombre, sólo números, y cada uno es la suma
+ * de su columna. Si uno solo no da, puede ser una novedad sin dueño y se avisa como cualquier fila sin legajo.
+ */
+function esSumaAlPie(rows, f, filaDatos, ancla, filasDeTotal) {
+  const fila = rows[f] || [];
+  // Antes que nada: un archivo puede traer miles de filas vacías abajo y sumar cada una congela la pantalla.
+  if (!fila.some(c => textoCrudo(c) !== '')) return false;
+  if (ancla.colApellido !== null && textoCrudo(fila[ancla.colApellido]) !== '') return false;
+  const arriba = rows.slice(filaDatos, f).filter((_, i) => !filasDeTotal.includes(filaDatos + i + 1));
+  let columnasQueSuman = 0;
+  for (const [c, celda] of fila.entries()) {
+    const total = parseValorCelda(celda);
+    if (total.vacia) continue;
+    if (total.unidadDeclarada !== 'cantidad') return false;
+    // Como la suma de Excel: las celdas con "cantidad$importe" son texto y no entran.
+    const sumandos = arriba.map(otra => parseValorCelda(otra?.[c])).filter(v => v.unidadDeclarada === 'cantidad');
+    if (Math.abs(sumandos.reduce((suma, v) => suma + v.cantidad, 0) - total.cantidad) > 0.01) return false;
+    // Un cero coincide con cualquier columna vacía, y con un solo sumando la fila puede ser una novedad igual sin dueño.
+    if (sumandos.length > 1 && total.cantidad !== 0) columnasQueSuman++;
+  }
+  return columnasQueSuman >= 2;
 }
 
 /**

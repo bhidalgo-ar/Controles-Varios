@@ -271,6 +271,37 @@ const alertados = (r) => [...new Set(r.filas.filter(f => f.alerta && f.legajo !=
     r2.notas.some(n => /Cuota sindical \(8520\): 5 pagas contra su fórmula/.test(n)) && r2.conteos.alertas === 0, r2.notas);
 }
 
+{
+  // AYSA: el seguro de vida se liquida como "Seguro Obligatorio", y el valor cargado tiene el mismo nombre.
+  const e = escenario();
+  e.t.conceptos.find(c => c.ID_CONCEPTO === '7015').NOMBRE_LARGO = 'Seguro Obligatorio';
+  e.t.conceptos.push({ ID_CONCEPTO: '7000', NOMBRE_LARGO: 'Seguro Colectivo', N_ACUMULADO: 'IMP_SEG_COL' }, { ID_CONCEPTO: '7012', NOMBRE_LARGO: 'Seguro Optativo', N_ACUMULADO: 'IMP_SEG_OPT' });
+  e.t.rl_columnas.push({ tabla: 'RL', columna: 'IMP_SEG_COL' }, { tabla: 'RL', columna: 'IMP_SEG_OPT' });
+  e.t.conceptos.find(c => c.ID_CONCEPTO === '729').N_ACUMULADO = 'PRECIO_SEG';       // hay bases que guardan el precio
+  e.t.rl_columnas.push({ tabla: 'RL', columna: 'PRECIO_SEG' });
+  e.t.val_sociedad = e.t.val_sociedad.map(x => (x.ID_CONCEPTO === '729' ? { ...x, ID_CONCEPTO: '7015', NOMBRE_LARGO: 'Seguro Obligatorio' } : x));
+  for (const l of e.legs) for (const pago of [OCT, NOV]) e.poner(l, pago, { IMP_SEG_COL: 900, IMP_SEG_OPT: 70, PRECIO_SEG: 500 });
+  e.poner('4', NOV, { IMP_SCVO: 480 });
+  e.poner('5', NOV, { IMP_SCVO: null });
+  const r = correr(e);
+  assert('seguro de vida liquidado como "Seguro Obligatorio": se compara contra lo cargado y se avisa a quien no lo tiene',
+    parte(r, 'seguro_vida').estado === 'corrio' && parte(r, 'seguro_vida_falta').estado === 'corrio' && delLegajo(r, '4').some(f => f.liquidado === 480 && f.esperado === 500)
+    && delLegajo(r, '5').some(f => /Sin seguro de vida obligatorio \(7015\)/.test(f.obs)), [r.partes, r.filas]);
+  assert('…y no toma el colectivo, el optativo ni el precio del seguro', alertados(r) === '4,5' && r.notas.some(n => /Seguro de vida obligatorio: 3 pagas iguales/.test(n)), r.filas);
+}
+
+{
+  // Legajos sin ninguna ART con valores cargados para su sociedad: una nota que los cuenta, sin cambiar el color.
+  const e = escenario();
+  for (const pago of [OCT, NOV]) e.poner('5', pago, { IMP_ART_FIJA: null, IMP_ART_VAR: null });
+  const nota = (r) => r.notas.find(n => /sin ninguna ART/.test(n));
+  const r = correr(e);
+  assert('sin ninguna ART en una sociedad con valores cargados: lo dice una nota, no marca al legajo ni cambia el color',
+    /1 legajo liquidado en el mes sin ninguna ART.*: 5\./.test(nota(r) || '') && r.conteos.alertas === 0 && r.fueraDeLegajo.length === 0, [nota(r), r.filas]);
+  e.t.val_sociedad = e.t.val_sociedad.filter(x => x.ID_CONCEPTO === '729');
+  assert('…sin valores de ART cargados no hay nota', !nota(correr(e)));
+}
+
 // ── ART variable ────────────────────────────────────────────────────────────
 
 {
@@ -314,6 +345,53 @@ const alertados = (r) => [...new Set(r.filas.filter(f => f.alerta && f.legajo !=
     e2.poner('3', NOV, { IMP_ART_VAR: 2500 });
     e2.poner('3', NOV, { IMP_REM_CONTRIB: 20000 }, '2026-10-01');
     assert('…y si tampoco cierra con el retroactivo, sale', delLegajo(correr(e2), '3').some(f => f.alerta && f.concepto === 'ART variable'));
+  }
+  {
+    // PGI, julio: un pago del 18 sin ART y el del 25 con la ART de los dos. La fórmula vino, con condiciones que la app
+    // no lee. 1,99 % de (100.000 + 50.000) = 2.985.
+    const e3 = escenario({ formulas: { ...FORMULAS, 6093: 'si #202 = 0 entonces\nbase = 0\nsino\nbase = #5811 + HAB.NOREM\nfin si\nvalor = base * #6090 / 10000 * #203' } });
+    for (const l of e3.legs) for (const pago of [OCT, NOV]) e3.poner(l, pago, { IMP_ART_VAR: 1990 });
+    e3.t.conceptos.find(c => c.ID_CONCEPTO === '6093').NOMBRE_LARGO = 'ART variable';
+    e3.poner('2', '2026-11-18', { IMP_NETO: 40000, IMP_REM_CONTRIB: 50000 });
+    e3.poner('2', NOV, { IMP_ART_VAR: 2985 });
+    const deArt = (r, l) => delLegajo(r, l).filter(f => f.alerta && f.concepto === 'ART variable');
+    const r3 = correr(e3);
+    assert('ART variable: la paga que cierra sumando otra anterior del mes que no llevó ART no se marca, y la nota dice cuáles son',
+      deArt(r3, '2').length === 0 && r3.notas.some(n => /1 paga cierra sumando a la base la de otra paga del mes que no llevó ART propia \(legajo 2: la del 2026-11-28 con la del 2026-11-18\)/.test(n)),
+      [deArt(r3, '2'), r3.notas.filter(n => /ART variable/.test(n))]);
+    assert('…y con la fórmula en el paquete no dice que falta: dice que tiene condiciones que la app no lee',
+      !r3.notas.some(n => /FALTA: formulas_vigentes|no está la fórmula/.test(n)) && r3.notas.some(n => /ART variable \(6093\): la fórmula del concepto está en el paquete, pero tiene condiciones/.test(n)),
+      r3.notas.filter(n => /ART variable/.test(n)));
+    e3.poner('2', NOV, { IMP_ART_VAR: 2987 });
+    const r4 = correr(e3);
+    assert('…si no cierra al peso sigue marcada, contra la base de su propia paga', deArt(r4, '2').length === 1 && deArt(r4, '2')[0].esperado === 1990 && /está en el paquete, pero tiene condiciones/.test(deArt(r4, '2')[0].obs), deArt(r4, '2'));
+    // La paga del 18 ya entró en la ART del 25: no vuelve a explicar la del 28.
+    e3.poner('2', '2026-11-25', { IMP_NETO: 80000, IMP_REM_CONTRIB: 100000, IMP_ART_VAR: 2985 });
+    e3.poner('2', NOV, { IMP_ART_VAR: 2985 });
+    assert('…y una paga sin ART explica a una sola: la segunda que la suma sale', deArt(correr(e3), '2').map(f => f.pago).join() === NOV, deArt(correr(e3), '2'));
+    // Dos pagas del mismo día con la misma ART no se explican las dos con el mismo retroactivo.
+    const e4 = escenario({ formulas: { ...FORMULAS, 6093: 'si #202 = 0 entonces\nbase = 0\nsino\nbase = #5811 + HAB.NOREM\nfin si\nvalor = base * #6090 / 10000 * #203' } });
+    for (const l of e4.legs) for (const pago of [OCT, NOV]) e4.poner(l, pago, { IMP_ART_VAR: 1990 });
+    e4.t.conceptos.find(c => c.ID_CONCEPTO === '6093').NOMBRE_LARGO = 'ART variable';
+    e4.poner('3', NOV, { IMP_ART_VAR: 2388 });                                                       // 1,99 % de (100.000 + 20.000)
+    e4.poner('3', NOV, { IMP_REM_CONTRIB: 20000 }, '2026-10-01');
+    const r6 = correr(e4);
+    assert('ART variable: el retroactivo explica a una paga', deArt(r6, '3').length === 0 && r6.notas.some(n => /1 paga cierra sumando a la base la de otra imputación/.test(n)), r6.notas);
+    e4.poner('3', NOV, { IMP_NETO: 80000, IMP_REM_CONTRIB: 100000, IMP_ART_VAR: 2388 }, '2026-09-01');
+    assert('…y no a la segunda del mismo día', deArt(correr(e4), '3').length === 1, deArt(correr(e4), '3'));
+    // Lo mismo con la fórmula que sí se lee.
+    const e5 = escenario();
+    e5.poner('2', '2026-11-18', { IMP_NETO: 40000, IMP_REM_CONTRIB: 50000 });
+    e5.poner('2', NOV, { IMP_ART_VAR: 3184 });           // 1,99 % de (110.000 + 50.000)
+    const r5 = correr(e5);
+    assert('ART variable por fórmula: también suma la paga anterior del mes sin ART propia, sólo si cierra', alertados(r5) === ''
+      && r5.notas.some(n => /6093.*1 paga cierra sumando a la base la de otra paga del mes/.test(n)), [r5.filas, r5.notas.filter(n => /6093/.test(n))]);
+    // Si la paga anterior ya llevó su ART variable por otro concepto, no explica nada.
+    e5.t.conceptos.push({ ID_CONCEPTO: '6094', NOMBRE_LARGO: 'Contrib. ART variable complemento', N_ACUMULADO: 'IMP_ART_VAR2' });
+    e5.t.rl_columnas.push({ tabla: 'RL', columna: 'IMP_ART_VAR2' });
+    e5.poner('2', '2026-11-18', { IMP_ART_VAR2: 995 });
+    const r7 = correr(e5);
+    assert('…y no la que ya llevó ART variable por otro concepto', delLegajo(r7, '2').some(f => f.alerta && f.pago === NOV && f.liquidado === 3184), r7.filas);
   }
   e.poner('5', NOV, { IMP_ART_VAR: 2500 });
   const r2 = correr(e);

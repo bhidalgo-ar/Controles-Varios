@@ -537,12 +537,56 @@ function limpiarCelda(el) {
 }
 
 /**
+ * Los títulos y lo que dice abajo de cada uno, alineados con las celdas de datos: un concepto con Cantidad e
+ * Importe ocupa dos columnas (colspan), y la fila de abajo sólo trae celdas donde el título no la tapa (rowspan).
+ * Si las cuentas no dan, abajo queda vacío: no se adivina de quién es cada subtítulo.
+ */
+function titulosAlineados(filas) {
+  const i = filas.findIndex(tr => tr.querySelector('th'));
+  const expandir = celdas => celdas.flatMap(c => Array.from({ length: c.colSpan || 1 },
+    (_, n) => ({ texto: n === 0 ? limpiarCelda(c) : '', filas: c.rowSpan || 1 })));
+  const titulos = i < 0 ? [] : expandir(Array.from(filas[i].querySelectorAll('th')));
+  const abajo = i < 0 || !filas[i + 1] ? [] : expandir(Array.from(filas[i + 1].querySelectorAll('th,td')));
+  const alineada = abajo.length === titulos.filter(t => t.filas === 1).length;
+  let k = 0;
+  return titulos.map(t => ({ titulo: t.texto, debajo: alineada && t.filas === 1 ? abajo[k++].texto : '' }));
+}
+
+const esCant = v => /^cant(idad)?\.?$/i.test(v);
+
+/**
+ * La columna del importe del concepto que empieza en `i`. Con dos columnas manda el subtítulo «Cant» / «Imp» y no
+ * la posición, igual que en la app (D-167): sin él se corta, porque una cantidad leída como pesos no se nota.
+ */
+function columnaDelImporte(columnas, i, nombreArchivo) {
+  const { titulo, debajo } = columnas[i];
+  const otra = columnas[i + 1];
+  const esImp = v => /^imp(orte)?\.?$/i.test(v);
+  if (otra && (otra.titulo === '' || otra.titulo === titulo)) {
+    if (esCant(debajo) && esImp(otra.debajo)) return i + 1;
+    if (esImp(debajo) && esCant(otra.debajo)) return i;
+    if (otra.titulo === '') {
+      throw new Error(`"${nombreArchivo}" trae dos columnas en «${titulo}» y abajo de los títulos no dice cuál es la cantidad y cuál el importe. Bajalo de nuevo del sistema sin borrarle la fila «Cant» / «Imp», o con una sola columna de importe por concepto, y volvé a subirlo.`);
+    }
+  }
+  if (esCant(debajo)) {
+    throw new Error(`"${nombreArchivo}" trae sólo la cantidad de «${titulo}», sin el importe. Bajalo de nuevo del sistema con la columna de importe y volvé a subirlo.`);
+  }
+  return i;
+}
+
+/**
  * Parsea un tabulado y devuelve solo los conceptos pedidos.
  * @param {ArrayBuffer} buffer contenido del archivo
  * @param {Array<{codigo:string}>} conceptos conceptos a extraer
  * @param {string} nombreArchivo para los mensajes de error
  */
 function parseTabulado(buffer, conceptos, nombreArchivo) {
+  // Un Excel de verdad empieza con "PK" (.xlsx) o con D0 CF (.xls viejo). Este reporte lee la tabla HTML que exporta el sistema.
+  const [b0, b1] = new Uint8Array(buffer);
+  if ((b0 === 0x50 && b1 === 0x4B) || (b0 === 0xD0 && b1 === 0xCF)) {
+    throw new Error(`"${nombreArchivo}" es un Excel guardado aparte, y este reporte lee sólo el .xls tal como baja del sistema de payroll. Subí ése, sin abrirlo ni volver a guardarlo. Si sólo tenés el .xlsx, usá Variación Sueldos o Variación Conceptos en Controles Nómina.`);
+  }
   const html = decodeTabulado(buffer);
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const table = doc.querySelector('table');
@@ -571,18 +615,6 @@ function parseTabulado(buffer, conceptos, nombreArchivo) {
   const mEmpresa = texto.match(/EA:\s*([^|]+)\|/i);
   const empresa = mEmpresa ? mEmpresa[1].trim() : CONFIG.clienteNombre;
 
-  // Headers de concepto en <th>: "CODIGO - Nombre"
-  const headers = Array.from(doc.querySelectorAll('th')).map(limpiarCelda);
-  const idxPorCodigo = {};
-  const nombrePorCodigo = {};
-  headers.forEach((h, i) => {
-    const cod = codigoDeHeader(h);
-    if (cod !== null && idxPorCodigo[cod] === undefined) {
-      idxPorCodigo[cod] = i;
-      nombrePorCodigo[cod] = h;
-    }
-  });
-
   // Cantidad de celdas de una fila de empleado = la mas frecuente entre las filas anchas.
   // La fila TOTAL GENERAL tiene colspan=3 en la primera celda, asi que queda 2 celdas corta:
   // no sirve para mapear columnas, solo para validar sumas.
@@ -600,8 +632,21 @@ function parseTabulado(buffer, conceptos, nombreArchivo) {
     throw new Error(`No se pudo determinar la estructura de columnas de "${nombreArchivo}".`);
   }
 
+  const columnas = titulosAlineados(filas);
+  if (columnas.length !== esperado) {
+    throw new Error(`"${nombreArchivo}" tiene ${esperado} columnas de datos y ${columnas.length} de títulos: no se puede saber qué columna es cada concepto. Bajalo de nuevo del sistema, sin editarlo, y volvé a subirlo.`);
+  }
+
   // Conceptos pedidos: los que no están en este período se tratan como 0 (no es error).
   const codigos = conceptos.map(c => c.codigo);
+  const idxPorCodigo = {};
+  const nombrePorCodigo = {};
+  columnas.forEach(({ titulo }, i) => {
+    const cod = codigoDeHeader(titulo);
+    if (!codigos.includes(cod) || idxPorCodigo[cod] !== undefined) return;
+    idxPorCodigo[cod] = columnaDelImporte(columnas, i, nombreArchivo);
+    nombrePorCodigo[cod] = titulo;
+  });
   const faltantes = codigos.filter(cod => idxPorCodigo[cod] === undefined);
 
   const empleados = {};
@@ -672,6 +717,8 @@ function parseTabulado(buffer, conceptos, nombreArchivo) {
     validaciones,
     empleados,
     cantidadEmpleados,
+    // Un período guardado sin esta marca es de cuando el reporte leía la cantidad como si fuera el importe.
+    conCantidades: columnas.some(c => esCant(c.debajo)),
     fechaCarga: new Date().toISOString()
   };
 }
@@ -877,7 +924,7 @@ function panelHtml(reporte, indice) {
 
         <div class="dropzones">
           <label class="dz" id="dz-${reporte.id}-act">
-            <input type="file" id="file-${reporte.id}-act" accept=".xls,.xlsx,.html,.htm">
+            <input type="file" id="file-${reporte.id}-act" accept=".xls,.html,.htm">
             <span class="dz-ico">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M12 16V4m0 0L7.5 8.5M12 4l4.5 4.5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
             </span>
@@ -887,7 +934,7 @@ function panelHtml(reporte, indice) {
           </label>
 
           <label class="dz" id="dz-${reporte.id}-ant">
-            <input type="file" id="file-${reporte.id}-ant" accept=".xls,.xlsx,.html,.htm">
+            <input type="file" id="file-${reporte.id}-ant" accept=".xls,.html,.htm">
             <span class="dz-ico">
               <svg width="22" height="22" viewBox="0 0 24 24" fill="none"><path d="M4 7h16M4 12h16M4 17h10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
             </span>
@@ -1112,6 +1159,11 @@ async function generar(reporte) {
       periodoAnterior = getPeriodos(reporte.id)[st.periodoSeleccionado];
       if (!periodoAnterior) {
         mostrarMensaje(reporte.id, 'error', 'No se encontró el período guardado que elegiste. Volvé a seleccionarlo de la lista.');
+        return;
+      }
+      if (periodoActual.conCantidades && periodoAnterior.conCantidades === undefined) {
+        el(`res-${reporte.id}`).classList.remove('show');
+        mostrarMensaje(reporte.id, 'error', `El período guardado <b>${esc(periodoAnterior.periodLabel)}</b> es de cuando este reporte tomaba la cantidad en lugar del importe en los tabulados que traen las dos. Para usarlo, cargá su archivo en lugar de elegirlo de la lista.`);
         return;
       }
     }

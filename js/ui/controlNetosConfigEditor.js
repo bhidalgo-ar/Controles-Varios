@@ -34,8 +34,14 @@
 //      el control les calcula los cuatro aportes y salen con diferencia: la
 //      alternativa era que el control se corrigiera solo mirando lo que la
 //      liquidación hizo, y ahí deja de ser un control (Willy, 2026-08-20).
+//
+//   6. **Los conceptos que el control no contempla.** Todos los meses puede
+//      aparecer un código nuevo, y su importe queda como diferencia en todos los
+//      que lo cobran. El panel los lista y el analista dice cómo se trata cada
+//      uno; el control no lo propone, porque el Tabulado no dice si aporta.
 
-import { DEFAULT_NETOS_CONFIG, detectarPerfilJubilado } from '../controls/controlNetos.js';
+import { DEFAULT_NETOS_CONFIG, TRATAMIENTOS, codigosDe, conceptosSinContemplar,
+         detectarPerfilJubilado } from '../controls/controlNetos.js';
 import { makeLegajoKey } from '../utils/legajo.js';
 import { toNum } from '../utils/currency.js';
 
@@ -88,6 +94,7 @@ export function renderControlNetosConfigEditor(container, opts = {}) {
     codigos:       { ...base.codigos,       ...(config.codigos       || {}) },
     empresaLabels: { ...base.empresaLabels, ...(config.empresaLabels || {}) },
     jubilados:     { ...base.jubilados,     ...(config.jubilados     || {}) },
+    conceptosAsignados: { ...(config.conceptosAsignados || {}) },
   };
 
   const empresaSlots = [
@@ -96,7 +103,7 @@ export function renderControlNetosConfigEditor(container, opts = {}) {
     { key: 'tab3', label: 'Tercera empresa',     rows: tab3Rows, legajoColumn: legajoColumn3 || legajoColumn },
   ].filter(s => s.rows.length > 0);
 
-  const sugerido = sugerirTope(tabRows, current);
+  let sugerido = sugerirTope(tabRows, current);
 
   // Los legajos con perfil de jubilado, por casillero. Se detectan con la misma
   // función que usa el control, así el analista tilda exactamente la lista que
@@ -108,8 +115,13 @@ export function renderControlNetosConfigEditor(container, opts = {}) {
   })).filter(s => s.legajos.length > 0);
   const totalSospechas = sospechas.reduce((a, s) => a + s.legajos.length, 0);
 
+  // Los que ya se asignaron siguen en la lista mientras el archivo los traiga: es donde se cambian.
+  const conceptos = conceptosSinContemplar(
+    empresaSlots.map(s => ({ label: s.label, rows: s.rows, legajoCol: s.legajoColumn })), { keyFn, config: current });
+  const sinAsignar = conceptos.some(x => !x.tratamiento && !x.dudoso);
+
   const editor = document.createElement('details');
-  if (openByDefault || current.noRemuAcuerdo === null) editor.open = true;
+  if (openByDefault || current.noRemuAcuerdo === null || sinAsignar) editor.open = true;
   editor.style.cssText = 'margin-top:var(--sp-3);padding:var(--sp-3) var(--sp-4);'
     + 'border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface);';
 
@@ -213,6 +225,12 @@ export function renderControlNetosConfigEditor(container, opts = {}) {
     </div>
     ` : ''}
 
+    ${listaDeConceptos('Conceptos que el control no contempla', conceptos.filter(x => !x.dudoso),
+      'El Tabulado los trae con importe y el control no los conoce: lo que valen queda como diferencia en los '
+      + 'legajos que los cobran. Decí cómo se trata cada uno; se guarda para los meses que siguen.')}
+    ${listaDeConceptos('Columnas que no se sabe si son un importe del recibo', conceptos.filter(x => x.dudoso),
+      'Por el lugar que ocupan en el Tabulado pueden ser un dato informativo. Asignalas sólo si hacen al neto.')}
+
     ${empresaSlots.length ? `
     <div style="margin-top:var(--sp-3);">
       <span class="form-label" style="font-size:var(--text-sm);">Nombre de cada empresa</span>
@@ -261,6 +279,7 @@ export function renderControlNetosConfigEditor(container, opts = {}) {
   const tasasEl   = editor.querySelector('[data-netos-tasas]');
   const empresaEls = editor.querySelectorAll('[data-netos-empresa]');
   const jubiladoEls = editor.querySelectorAll('[data-netos-jubilado]');
+  const conceptoEls = editor.querySelectorAll('[data-netos-concepto]');
 
   tasasEl.innerHTML = Object.keys(TASA_LABELS).map(k => `
     <label style="display:block;">
@@ -306,11 +325,16 @@ export function renderControlNetosConfigEditor(container, opts = {}) {
       if (enPantalla.length === 0) continue;
       current.jubilados[slot] = enPantalla.filter(el => el.checked).map(el => el.value);
     }
+    for (const el of conceptoEls) {
+      if (el.value) current.conceptosAsignados[el.dataset.netosConcepto] = el.value;
+      else delete current.conceptosAsignados[el.dataset.netosConcepto];
+    }
     pintarHint();
     onChange({
       ...current,
       tasas: { ...current.tasas }, codigos: { ...current.codigos },
       empresaLabels: { ...current.empresaLabels },
+      conceptosAsignados: { ...current.conceptosAsignados },
     });
   };
 
@@ -318,9 +342,41 @@ export function renderControlNetosConfigEditor(container, opts = {}) {
   tasasEl.addEventListener('input', emitir);
   for (const el of empresaEls) el.addEventListener('input', emitir);
   for (const el of jubiladoEls) el.addEventListener('change', emitir);
+  for (const el of conceptoEls) {
+    el.addEventListener('change', () => {
+      emitir();
+      // Un remunerativo nuevo cambia los haberes contra los que se busca el tope.
+      sugerido = sugerirTope(tabRows, current);
+      pintarHint();
+    });
+  }
 
   pintarHint();
   container.appendChild(editor);
+}
+
+/** Los conceptos de una lista, cada uno con su desplegable. A un haber no se le ofrece devolverlo como descuento, ni al revés. */
+function listaDeConceptos(titulo, conceptos, ayuda) {
+  if (conceptos.length === 0) return '';
+  const opciones = (x) => TRATAMIENTOS.filter(t => !t.para || !x.para || t.para === x.para || t.id === x.tratamiento)
+    .map(t => `<option value="${esc(t.id)}"${t.id === x.tratamiento ? ' selected' : ''}>${esc(t.label)}</option>`).join('');
+  return `
+    <div style="margin-top:var(--sp-3);">
+      <span class="form-label" style="font-size:var(--text-sm);">${esc(titulo)}</span>
+      <p class="text-muted" style="font-size:var(--text-sm);margin:2px 0 var(--sp-2);max-width:72ch;">${esc(ayuda)}</p>
+      ${conceptos.map(x => `
+        <label style="display:flex;flex-wrap:wrap;gap:var(--sp-1) var(--sp-3);align-items:center;margin-bottom:var(--sp-2);font-size:var(--text-sm);">
+          <span style="flex:1 1 260px;min-width:0;overflow-wrap:anywhere;"><strong>${esc(x.titulo)}</strong>
+            <span class="text-muted">· ${x.legajos} ${x.legajos === 1 ? 'legajo' : 'legajos'} · ${esc(fmt(x.total))}</span></span>
+          <select class="form-select" style="flex:1 1 260px;max-width:420px;min-width:0;font-size:var(--text-sm);"
+                  data-netos-concepto="${esc(x.code)}">
+            <option value="">Sin asignar</option>
+            ${opciones(x)}
+          </select>
+        </label>
+      `).join('')}
+    </div>
+  `;
 }
 
 /**
@@ -352,7 +408,7 @@ function sugerirTope(tabRows, cfg) {
   const remuCodes = [
     ...(cfg.codigos.sueldo || []), ...(cfg.codigos.aCuentaFutAumen || []),
     ...(cfg.codigos.antiguedad || []), ...(cfg.codigos.presentismo || []),
-    ...(cfg.codigos.remuOtros || []),
+    ...(codigosDe(cfg).remuOtros || []),
   ];
 
   let tope = null;

@@ -285,7 +285,7 @@ export const NECESIDADES_FISCAL = {
     pide: [], archivos: ['siradig'],
   },
   m4p_parametros_vigencia: {
-    tablas: ['acumulado_largo', 'val_sociedad'], meses: 1, anclas: [],
+    tablas: ['acumulado_largo', 'val_sociedad'], meses: 1, anclas: [], tambienLee: ['hist_empresas_base', 'fases_alta', 'sociedades'],
     sociedad: 'los parámetros con vigencia son por sociedad',
     opcionales: [
       { tabla: 'formulas_vigentes', falta: p => !p.tablas.formulas_vigentes,
@@ -318,8 +318,20 @@ export const ARCHIVOS_FISCAL = {
 const valEmpresaSinSociedad = (p) => (p.tablas.val_empresa || []).length > 0 && !(p.tablas.val_empresa || []).some(r => 'ID_SOCIEDAD' in r);
 
 /**
+ * Las tablas que un control lee y llegaron cortadas: las obligatorias, las
+ * opcionales, las que lee sin que su falta cambie nada (`tambienLee`) y las dos
+ * que usan todos (las columnas del acumulado y, si importa la empresa de cada
+ * legajo, su historia). Con media tabla el control da un
+ * resultado que parece completo: no corre.
+ */
+export function motivosCortadas(nec, carga, paquete) {
+  const lee = new Set([...nec.tablas, ...(nec.opcionales || []).map(o => o.tabla), ...(nec.tambienLee || []), 'rl_columnas', ...(paquete?.usaEmpresas ? ['hist_empresas'] : [])]);
+  return [...lee].filter(t => carga?.cortadas?.[t]).map(t => `la tabla ${t} llegó cortada: ${carga.cortadas[t]}`);
+}
+
+/**
  * Lo que frena a un control: la misma cuenta que hace `evaluarNecesidades` con
- * la entrada de NECESIDADES_FISCAL (tablas, columnas, pagos del mes, sociedad).
+ * la entrada de NECESIDADES_FISCAL (tablas, columnas, tablas cortadas, pagos del mes, sociedad).
  * La pantalla ya no ofrece correr un control que no puede; esto es para que
  * tampoco corra por otro camino (el corredor local, un test).
  */
@@ -330,6 +342,7 @@ function motivosDe(controlId, { carga, paquete, period, archivos }) {
     if (!carga?.tablas?.[t]) out.push(`falta la tabla ${t}`);
     else if (carga.faltantesPorTabla?.[t]?.length) out.push(`a la tabla ${t} le faltan las columnas ${carga.faltantesPorTabla[t].join(', ')}`);
   }
+  out.push(...motivosCortadas(nec, carga, paquete));
   if (out.length) return out;
   if (nec.meses && !paquete.tieneMes(period)) return [`el acumulado no trae pagos de ${period}`];
   for (const a of nec.archivos || []) {
@@ -1380,7 +1393,7 @@ function runM4pParametrosVigenciaCalculo(_primaryRows, _tabRows, mapping) {
   if (!formulas) notasSoc.push('Sin fórmulas vigentes en el paquete: se controlan todos los parámetros.');
 
   const filas = [];
-  const conExtra = [], noUsados = [], puntuales = [], soloDic = [], sinEfecto = [], viejos = [];
+  const conExtra = [], noUsados = [], puntuales = [], soloDic = [], sinEfecto = [], viejos = [], futuros = [];
   let evaluados = 0;
   const mesAnt = mesMas(period, -1);
   const claves = [...filasDe.keys()].map(k => k.split('|')).sort((x, y) => x[0].localeCompare(y[0]) || Number(x[1]) - Number(y[1]));
@@ -1414,8 +1427,11 @@ function runM4pParametrosVigenciaCalculo(_primaryRows, _tabRows, mapping) {
     const nuevas = [...extra].filter(x => !pagosSoc.has(x) && entre(x, mesIni, mesFin)).sort();
     if (nuevas.length) conExtra.push(`${idc} (${nuevas.join(', ')})`);
     if (!ff.some(x => x.fin >= ventanaIni && x.ini <= mesFin)) {
-      // Ninguna vigencia toca la ventana del paquete: es un parámetro que se dejó de cargar hace tiempo.
-      viejos.push(`${idc} (última vigencia hasta el ${ff.map(x => x.fin).sort().pop()})`);
+      // Ninguna vigencia toca la ventana del paquete: se dejó de cargar hace tiempo, o lo cargado empieza después del mes.
+      const desde = ff.map(x => x.ini).filter(x => x > mesFin).sort()[0];
+      const hasta = ff.filter(x => x.ini <= mesFin).map(x => x.fin).sort().pop();
+      if (desde) futuros.push(`${idc} (desde el ${desde}${hasta ? `; antes, hasta el ${hasta}` : ''})`);
+      else viejos.push(`${idc} (última vigencia hasta el ${hasta})`);
       continue;
     }
     evaluados++;
@@ -1489,6 +1505,7 @@ function runM4pParametrosVigenciaCalculo(_primaryRows, _tabRows, mapping) {
     + 'un parámetro cargado por fecha de pago se pide sólo si el mes anterior lo tenía; uno que se carga sólo en diciembre no se pide el resto del año; un hueco en el que no cayó ninguna paga se avisa y no cuenta.');
   if (noUsados.length) notas.push(`No usados por ninguna fórmula (${noUsados.length}): ${corta(noUsados)}.`);
   if (viejos.length) notas.push(`Sin ninguna vigencia desde el ${ventanaIni} (se dejaron de cargar, no se piden): ${viejos.join(', ')}.`);
+  if (futuros.length) notas.push(`Lo cargado empieza después del mes (no se piden todavía): ${futuros.join(', ')}.`);
   if (puntuales.length) notas.push(`De pago puntual (sin valor el mes anterior, no se piden): ${puntuales.join(', ')}.`);
   if (soloDic.length) notas.push(`Se cargan sólo en diciembre (no se piden en ${String(m).padStart(2, '0')}): ${soloDic.join(', ')}.`);
   if (sinEfecto.length) notas.push(`Huecos sin efecto (ninguna paga cayó ahí): ${sinEfecto.join('; ')}.`);

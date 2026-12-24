@@ -811,5 +811,52 @@ assert('si falta un archivo sale "Sin controlar", no en rojo',
     htmlParaImprimir({ ...r, empresa: 'Empresa Demo S.A.' }, r.rows).includes('<h1>Empresa Demo S.A.</h1>'));
 }
 
+// ── El mismo archivo dos veces, y los que no dicen de qué período son ───────
+{
+  const fila = (legajo, nombre, importe) => ({ Legajo: legajo, 'Apellido y Nombre': nombre, '1000 - Sueldo Básico': importe });
+  const anterior = [fila('1', 'SANGUINETTI JAVIER', 1000), fila('2', 'FALCIONI JULIO CESAR', 500)];
+  const copia = anterior.map(f => ({ ...f }));
+  const actual = [fila('1', 'SANGUINETTI JAVIER', 1000), fila('2', 'FALCIONI JULIO CESAR', 500), fila('3', 'ALBELLA GUSTAVO', 0)];
+  const correr = (prev, act, metaPrev = {}, metaAct = {}) => runVariacionesSueldos(prev, act, {
+    tab: { empleadoColumn: 'Legajo' }, variaciones: { anterior: { meta: metaPrev }, actual: { meta: metaAct } } });
+  const titular = r => summarizeVariacionesSueldos(r).headline;
+
+  const repetido = correr(anterior, copia);
+  assert('el mismo archivo en los dos casilleros es un error que lo dice, no un verde',
+    /exactamente los mismos datos/.test(repetido.error || '') && summarizeVariacionesSueldos(repetido).sinControlar === true);
+  assert('…también si sólo uno dice el período', !!correr(anterior, copia, { period: '2026-11' }).error);
+  assert('dos períodos distintos en los que no cambió nada se comparan',
+    !correr(anterior, copia, { period: '2026-10' }, { period: '2026-11' }).error
+    && !correr(anterior, copia, { period: '2026-11', quincena: 1 }, { period: '2026-11', quincena: 2 }).error);
+
+  const sinPeriodo = correr(anterior, actual);
+  assert('si ninguno dice de qué período es, se avisa en el titular y en los avisos, y el color no cambia',
+    /los Tabulados no dicen de qué período son/.test(titular(sinPeriodo)) && /Ninguno de los dos Tabulados dice/.test(sinPeriodo.avisos[0])
+    && summarizeVariacionesSueldos(sinPeriodo).status === 'success' && !summarizeVariacionesSueldos(sinPeriodo).semaforoFloor);
+  const unoSolo = correr(anterior, actual, { period: '2026-10' });
+  assert('…y si falta en uno, dice en cuál', /El Tabulado del período actual no dice/.test(unoSolo.avisos[0]) && /período actual no dice/.test(titular(unoSolo)));
+  const dadosVuelta = correr(anterior, actual, { quincena: 2 }, { quincena: 1 });
+  assert('…y si la quincena los dio vuelta, no dice que se compararon como se subieron', dadosVuelta.avisos.length === 2
+    && !dadosVuelta.avisos.some(a => /en el orden en que se subieron/.test(a)), dadosVuelta.avisos.join('|'));
+  const conPeriodo = correr(anterior, actual, { period: '2026-10' }, { period: '2026-11' });
+  assert('con los dos períodos no dice nada', conPeriodo.avisos.length === 0 && !/no dice/.test(titular(conPeriodo)));
+
+  // El Tabulado de Axton en .xlsx con los títulos en la primera fila: un importe perdido no cierra contra su total.
+  const leerXlsx = (importe) => {
+    const ws = XLSX.utils.aoa_to_sheet([['Legajo', 'Apellido y Nombre', '1000 - Sueldo Básico', null], [null, null, 'Cant', 'Imp'],
+      ['1', 'SANGUINETTI JAVIER', 30, 1000], ['2', 'FALCIONI JULIO CESAR', 30, importe], ['TOTAL GENERAL', null, 60, 1500]]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Hoja1');
+    return parseTabuladoControl(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }), { empleadoColumn: 'Legajo' });
+  };
+  const contraTotal = (importe) => {
+    const { parsedRows, parseMetadata } = leerXlsx(importe);
+    return correr([fila('1', 'SANGUINETTI JAVIER', 900)], parsedRows, {}, parseMetadata).totalesQueNoCierran;
+  };
+  assert('en el .xlsx con Cantidad e Importe se controla el TOTAL GENERAL',
+    contraTotal('S/D').length === 1 && contraTotal('S/D')[0].archivo === 1500 && contraTotal('S/D')[0].calculado === 1000);
+  assert('…y si cierra no avisa', contraTotal(500).length === 0);
+}
+
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail > 0) process.exit(1);
