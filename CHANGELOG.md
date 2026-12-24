@@ -26,6 +26,22 @@ Tests: `tests/aceptados.test.js`, `tests/lecturaComun.test.js`, `tests/meta4Paqu
 `tests/e2e/aceptarAvisos.spec.js`, con datos inventados. Aportes sobre SAC se probó además con paquetes reales de tres clientes. Falta
 probar el resto con archivos reales: `docs/pruebas-pendientes.md` §10 nonies a §10 duodecies.
 
+### feat(guia): pedir ayuda en la Ticketera sin salir de la app — 2026-12-24
+
+La Guía suma «Pedir ayuda». Arma el texto del pedido con el cliente, el mes y el control que estabas mirando; vos completás qué
+esperabas y qué salió. Un botón lo copia y abre el formulario de la Ticketera de Soporte, donde se pega. La app no manda nada sola y
+no pone legajos ni importes.
+
+### feat(paquete-meta4): los controles corren solos al terminar la extracción y dejan un Excel — 2026-12-24
+
+Todavía no lo ve el analista: falta engancharlo en la PC donde está el portero (D-152).
+
+- `node scripts/controles-automaticos.mjs "<carpeta del paquete>" "<carpeta de las corridas>"` corre los 21 controles del Paquete
+  Meta4 con la configuración publicada, igual que la pantalla, y deja un Excel por corrida: «SPORTLINE 2026-11 Mensual v1.xlsx».
+- El Excel trae un resumen por control, la lista de legajos para revisar (cada uno una vez, con todo lo que se le marcó) y el
+  detalle de cada control. Lo que necesita un archivo del cliente, del banco o de ARCA sale «Sin controlar», con lo que falta.
+- La carpeta se elige al correrlo: puede ser una para todos los clientes o una por cliente.
+
 ### fix(controles): una sola regla para decir «hay diferencia», y nadie queda afuera sin nombrarlo — 2026-12-24
 
 Séptima y última tanda de correcciones de la auditoría del código (D-145). **Un archivo ya corrido puede dar distinto al volver a

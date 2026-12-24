@@ -691,6 +691,15 @@ export async function leerCarga(files, { onProgress, carpeta = null } = {}) {
   return carga;
 }
 
+/** Tablas que llegaron cortadas o vacías: los controles que las usan no corren. */
+export function tablasRotas(carga) {
+  if (!carga) return [];
+  const cortadas = Object.entries(carga.cortadas || {}).map(([t, motivo]) => `La tabla ${t} llegó cortada: ${motivo}. Los controles que la usan no corren.`);
+  const vacias = Object.keys(carga.tablas).filter(t => vinoVacia(t, carga.tablas[t]))
+    .map(t => `La tabla ${t} vino vacía y siempre tiene datos: se toma como si no hubiera venido.`);
+  return [...cortadas, ...vacias];
+}
+
 /**
  * ¿El cliente de resumen.json es el cliente elegido? null = no se puede saber.
  * El paquete lo nombra con la clave del portero; si no es el código de la app,

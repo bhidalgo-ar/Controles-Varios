@@ -2907,7 +2907,7 @@ const cant = (v) => v.toLocaleString('es-AR', { maximumFractionDigits: 2 });
 const SUGERENCIA = { explicado: 'Probablemente explicado', real: 'Probablemente real' };
 const cbuCorto = (cbu) => (cbu ? `…${String(cbu).slice(-4)}` : '—');
 
-/** Columnas de la planilla y del CSV por control (exportada para los tests). */
+/** Columnas de la planilla y del CSV por control. También las usa el Excel de la corrida automática (D-152). */
 export function columnasDe(results) {
   const id = results.controlId;
   const legajo = { key: 'legajo', label: 'Legajo', band: 'Legajo', cell: f => esc(f.legajo), csv: f => f.legajo };
