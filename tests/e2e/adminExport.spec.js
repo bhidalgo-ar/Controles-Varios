@@ -107,8 +107,10 @@ test('editar y exportar desde admin en un navegador llega a otro sin perder sus 
 test('no se exporta desde un navegador que no tiene la última configuración publicada', async ({ page }, testInfo) => {
   const seedPath = testInfo.outputPath('test-seed.json');
   await writeFile(seedPath, JSON.stringify(testSeed()));
+  const publicado = { ...testSeed(), configVersion: 2 };
+  publicado.clients[0].pays = 60;
   await page.route('**/hya-controles-config.seed.json', route => route.fulfill({
-    contentType: 'application/json', body: JSON.stringify({ ...testSeed(), configVersion: 2 }),
+    contentType: 'application/json', body: JSON.stringify(publicado),
   }));
   await page.goto('/');
   await importSeedFile(page, seedPath);
