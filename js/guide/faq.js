@@ -239,6 +239,18 @@ export const FAQ = [
     keywords: ['semáforo', 'verde', 'amarillo', 'rojo', 'gris', 'porcentaje', '2 %', 'no liberar la liquidación', 'liberar con reparos'],
   },
   {
+    id: 'que-es-un-motivo',
+    topic: 'results',
+    question: '¿Qué son los motivos y los casos sueltos?',
+    answer: [
+      'Un motivo junta los legajos que tienen la misma diferencia: el mismo porcentaje, el mismo importe, un lado en cero o el mismo problema. Con uno que revises suele alcanzar para entender a todos los de ese grupo.',
+      'Tocá un motivo y vas a ver sus legajos con el total. Tocá un legajo y se abre la Planilla del control con ese legajo buscado.',
+      'La frase chica, cuando aparece, es una pista y no la causa: la app ve que todos tienen 12 % de más, no por qué. Los casos sueltos no se parecen a ninguno y se miran de a uno.',
+      'Está debajo del veredicto cuando corriste un solo control, y adentro de la tarjeta de cada control, en «Detalle», cuando corriste varios. Un mismo legajo puede estar en dos motivos y se cuenta una sola vez.',
+    ],
+    keywords: ['motivo', 'motivos', 'suelto', 'agrupado', 'mismo porcentaje', 'se repite', 'por qué hay diferencias', 'ver los motivos'],
+  },
+  {
     id: 'sin-comparar-y-sin-controlar',
     topic: 'results',
     question: '¿Qué diferencia hay entre «Sin comparar» y «Sin controlar»?',

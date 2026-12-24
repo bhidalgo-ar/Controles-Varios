@@ -880,6 +880,9 @@ No necesita archivos de cliente. En una PC con Windows:
 - [ ] Con una planilla ancha, tocá el botón de las flechas (al lado de Exportar): se amplía a toda la pantalla y vuelve con Escape.
 - [ ] En la barra de arriba, tocá «Los datos no salen de tu equipo»: se abre el aviso completo y se cierra con la cruz.
 - [ ] Mirá si la letra nueva te resulta cómoda en una planilla larga, en tu monitor.
+- [ ] Corré un control que sepas que marca legajos y mirá «Por qué hay diferencias»: ¿los motivos que junta son los que vos
+      dirías? Elegí uno y fijate que los legajos y el total cierren con la Planilla.
+- [ ] Tocá un legajo de esa lista: se tiene que abrir la Planilla con ese legajo buscado.
 - [ ] En Variación de netos del Paquete Meta4, con el corte en 10 %: fijate si marca legajos que no hace falta mirar.
 
 ## 11 · Lo que NO deja nada para probar (para que no lo busques)
