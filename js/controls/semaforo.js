@@ -34,6 +34,7 @@ export function computeSemaforoStatus(unitsWithDiff, unitsTotal, thresholdPct = 
  *     corrió o que corrió sin poder comparar a nadie. NO es rojo —el rojo significa "hay
  *     diferencias"— y tampoco cuenta como aprobado: es un estado propio (D-118).
  *   - `status: 'error'` cortocircuita a 'error'; sin `unitsTotal` → 'info'.
+ *   - `unitsTotal: 0` sin diferencias ni piso declarado → 'unchecked': no miró a nadie (D-140).
  *   - si no, `computeSemaforoStatus` sobre la unidad declarada.
  *   - `summary.semaforoFloor: 'warn'` (opcional) impide el verde: lo declara el
  *     control que no pudo comparar ninguna unidad (GTN de GSMA sin ER Net Paid
@@ -57,10 +58,35 @@ export function semaforoTierOf(summary, thresholdPct = DEFAULT_SEMAFORO_THRESHOL
   if (summary.sinControlar) return 'unchecked';
   if (summary.status === 'error') return 'error';
   if (summary.unitsTotal == null) return 'info';
+  // Red de contención (D-140): contó en su unidad y no hubo ninguna. Cero sobre cero no es "todo bien", es
+  // que no se miró a nadie. El control que sabe explicar ese cero lo hace con `semaforoFloor`.
+  if (summary.unitsTotal === 0 && !summary.unitsWithDiff && !summary.semaforoFloor) return 'unchecked';
   const tier = computeSemaforoStatus(summary.unitsWithDiff, summary.unitsTotal, thresholdPct);
   if (tier === 'error' && summary.semaforoCeiling === 'warn') return 'warn';
   if (summary.semaforoFloor === 'error') return 'error';
   return tier === 'ok' && summary.semaforoFloor === 'warn' ? 'warn' : tier;
+}
+
+/**
+ * Qué marca lleva un `summary` según cuánto se pudo comparar de verdad (D-140). Todo control que cruza
+ * dos archivos la usa, así ninguno vuelve a decidir por su cuenta cuándo el verde está permitido:
+ *
+ *   - no se comparó nada        → `{ sinControlar: true }`: ni verde ni rojo.
+ *   - se comparó sólo una parte → `{ semaforoFloor: 'warn' }`: nunca verde; con diferencias, manda el color
+ *     de las diferencias.
+ *   - se comparó todo           → `{}`.
+ *
+ * El que está en UN SOLO archivo no es "sin comparar": es una diferencia, y va en `unitsWithDiff`. Acá se
+ * cuenta lo que quedó afuera por otro motivo (columna sin asignar, importe vacío, categoría que no está en
+ * la escala).
+ *
+ * @param {{compared:number, uncompared?:number}} cuenta  en la unidad del control, o en la que tenga sentido
+ *        para lo que faltó (campos, empresas): sólo importa si es cero o no
+ * @returns {{sinControlar?:true, semaforoFloor?:'warn'}}  para desparramar en el `summary`
+ */
+export function coverageFlags({ compared, uncompared = 0 }) {
+  if (!(compared > 0)) return { sinControlar: true };
+  return uncompared > 0 ? { semaforoFloor: 'warn' } : {};
 }
 
 /**

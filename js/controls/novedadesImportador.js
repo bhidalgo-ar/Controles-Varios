@@ -46,6 +46,8 @@
 import { groupRowsByLegajo } from './consolidate.js';
 import { makeLegajoKey } from '../utils/legajo.js';
 import { resumenStats, RESUMEN_BLOCKS } from './resumenStats.js';
+import { coverageFlags } from './semaforo.js';
+import { enumerar } from '../utils/conceptosExcluidos.js';
 import { renderResumenDetalle, renderVerdict, renderTiles, renderIssues, renderChecks, diffBadgeHtml }
   from '../ui/resultBlocks.js';
 import { renderPlanillaPanel } from '../ui/planillaPanel.js';
@@ -148,7 +150,8 @@ export function runNovedadesImportador(novRows, _tabRows, mapping) {
   const meta = mapping.novedadesMeta || {};
   const cfg  = { ...DEFAULT_NOVEDADES_CONFIG(), ...(mapping.novedadesConfig || {}) };
 
-  if (!novRows?.length && !(meta.celdasSinCodigo || []).length) {
+  // Una planilla donde lo cargado no se pudo leer no está vacía: sigue, y sale todo en "quedó afuera".
+  if (!novRows?.length && !(meta.celdasSinCodigo || []).length && !(meta.noParseables || []).length) {
     return { error: 'La planilla de novedades no trae ninguna novedad cargada: todas las celdas de concepto están vacías.' };
   }
 
@@ -222,9 +225,12 @@ export function runNovedadesImportador(novRows, _tabRows, mapping) {
 
   // Los valores no parseables de columnas que YA tenían código los detectó el
   // lector: viajan tal cual, con su motivo.
+  // El lector los ubica por fila y columna; el legajo sale de esa misma fila, para que el empleado cuente en el
+  // semáforo como el que tiene algo afuera (spec de la familia de novedades) y no quede en verde.
+  const legajoPorFila = new Map((meta.empleados || []).map(e => [e.fila, e.legajo]));
   for (const v of (meta.noParseables || [])) {
     afuera.push({
-      motivo: 'valor_no_parseable', legajo: null, rotulo: null, codigo: v.codigo || null,
+      motivo: 'valor_no_parseable', legajo: legajoPorFila.get(v.fila) ?? null, rotulo: null, codigo: v.codigo || null,
       letraCol: v.letraCol, fila: v.fila, texto: v.texto, detalle: v.motivo,
     });
   }
@@ -239,7 +245,7 @@ export function runNovedadesImportador(novRows, _tabRows, mapping) {
     afuera.push({
       motivo: 'fila_sin_legajo', legajo: null, rotulo: null, codigo: null,
       letraCol: null, fila: f, texto: null,
-      detalle: 'la fila trae datos pero no tiene legajo (suele ser un total al pie o una nota)',
+      detalle: 'la fila trae datos pero no tiene legajo: fijate si es una nota o un empleado al que le falta el número',
     });
   }
 
@@ -315,7 +321,10 @@ export function runNovedadesImportador(novRows, _tabRows, mapping) {
   // Un concepto con columna en la planilla pero sin ninguna celda cargada no es
   // un error: es un concepto que este mes no se liquidó (D-036). No entra al F2
   // y se informa.
-  const conceptosSinCarga = conceptosOrdenados.filter(c => !totales.some(t => t.codigo === c.codigo));
+  // Si lo único que traía no se pudo leer, sí estaba cargado: sale en lo que quedó afuera, no acá.
+  const conIlegible = new Set(afuera.filter(a => a.motivo === 'valor_no_parseable').map(a => a.codigo));
+  const conceptosSinCarga = conceptosOrdenados
+    .filter(c => !totales.some(t => t.codigo === c.codigo) && !conIlegible.has(c.codigo));
 
   // ── Cuadre: ¿entró todo lo que se leyó? ─────────────────────────────────────
   const celdasEnF2   = filas.reduce((acc, f) => acc + f.valores.size, 0);
@@ -596,7 +605,7 @@ async function descargarF2(results) {
 export function summarizeNovedadesImportador(results) {
   if (results.error) {
     return {
-      status: 'warning', headline: results.error, insights: [],
+      status: 'warning', sinControlar: true, headline: results.error, insights: [],
       unit: null, unitsTotal: null, unitsWithDiff: null,
       diffTotalAmount: null, worstCase: null, contextNote: null,
       resumen: resumenStats({ unit: null, rows: [], notApplicable: RESUMEN_BLOCKS }),
@@ -636,8 +645,17 @@ export function summarizeNovedadesImportador(results) {
   // La unidad es el legajo: cuántos empleados quedan con algo sin entrar al
   // importador. Si el archivo generado no cuadra contra la planilla leída, el
   // importador entero es sospechoso y se marcan todos.
-  const unitsTotal    = s.legajos;
+  // El total incluye al legajo que no llegó al F2 porque lo único que tenía quedó
+  // afuera: si no, podría haber más legajos para revisar que legajos.
+  const marcados = legajosMarcados(results);
+  const paraRevisarKeys = new Set([...marcados.conAfuera, ...marcados.conDifF2]);
+  const clavesEnF2 = new Set(results.filas.map(f => f.clave));
+  const unitsTotal    = s.legajos + [...paraRevisarKeys].filter(k => !clavesEnF2.has(k)).length;
   const unitsWithDiff = cuadra ? s.legajosParaRevisar : unitsTotal;
+  // Lo que no se pudo leer no siempre tiene un legajo al que cargárselo (la fila
+  // sin legajo): el piso amarillo es lo que impide el verde en ese caso (D-073).
+  const afuera = quedoAfuera(s);
+  const cobertura = coverageFlags({ compared: s.celdasEnF2, uncompared: afuera ? 1 : 0 });
 
   // Los legajos que hay que mirar, como filas y no sólo como conteo: es lo que
   // `resumenStats` necesita para el corte de la escala y para las claves
@@ -649,15 +667,18 @@ export function summarizeNovedadesImportador(results) {
   // `celdas`, que sólo trae lo que YA tiene concepto resuelto) — cuenta para
   // `unitsWithDiff` pero no aparece en el corte por UO ni en el top: no hay
   // fila con nombre que ofrecerle. No se inventa una.
-  const marcados = legajosMarcados(results);
-  const paraRevisarKeys = new Set([...marcados.conAfuera, ...marcados.conDifF2]);
   const rowsParaRevisar = cuadra
     ? results.filas.filter(f => paraRevisarKeys.has(f.clave))
     : results.filas;
 
   return {
-    status:   (cuadra && unitsWithDiff === 0 && results.uo.origen !== 'sin_declarar') ? 'success' : 'warning',
-    headline: `${s.legajos} legajo${s.legajos === 1 ? '' : 's'} · ${s.conceptos} concepto${s.conceptos === 1 ? '' : 's'} · importador F2 generado`,
+    status:   (cuadra && unitsWithDiff === 0 && !afuera && results.uo.origen !== 'sin_declarar') ? 'success' : 'warning',
+    ...cobertura,
+    warnText: cobertura.semaforoFloor ? 'quedó algo afuera' : null,
+    headline: cobertura.sinControlar
+      ? `Ninguna novedad entró al importador${afuera ? `: quedó afuera ${afuera}` : ''}. Revisá si es la planilla correcta.`
+      : `${s.legajos} legajo${s.legajos === 1 ? '' : 's'} · ${s.conceptos} concepto${s.conceptos === 1 ? '' : 's'} · importador F2 generado`
+        + (afuera ? ` · quedó afuera: ${afuera}.` : ''),
     insights,
     unit: 'legajo',
     unitsTotal,
@@ -665,7 +686,7 @@ export function summarizeNovedadesImportador(results) {
     diffTotalAmount: null,
     worstCase: null,
     contextNote: cuadra
-      ? `entran ${s.celdasEnF2} novedades de las ${s.celdasLeidas} leídas en la planilla`
+      ? `entran ${s.celdasEnF2} novedades de las ${s.celdasLeidas} leídas en la planilla${afuera ? ' y quedó algo afuera' : ''}`
       : 'el importador no cuadra contra la planilla leída — no lo subas sin revisar',
     // El puente de este control no es un cruce de dos totales: es qué entró al
     // F2 y qué quedó afuera, con motivo — ya lo calcula `run()` (afuera[]).
@@ -688,6 +709,16 @@ export function summarizeNovedadesImportador(results) {
       notApplicable: ['signed', 'buckets', 'cause', 'top'],
     }),
   };
+}
+
+/** Lo que la planilla trae y no viaja al importador, en una frase. Vacío si entró todo. */
+function quedoAfuera(s) {
+  const n = (cant, uno, varios) => (cant > 0 ? `${cant} ${cant === 1 ? uno : varios}` : null);
+  return enumerar([
+    n(s.columnasAfuera, 'columna sin código', 'columnas sin código'),
+    n(s.celdasAfuera,   'valor ilegible', 'valores ilegibles'),
+    n(s.filasSinLegajo, 'fila sin legajo', 'filas sin legajo'),
+  ]);
 }
 
 /**
@@ -741,7 +772,11 @@ export function renderNovedadesImportadorResults(results, container) {
       const contraDif = results.contra
         ? results.contra.difiere.length + results.contra.soloGenerado.length + results.contra.soloArmado.length
         : 0;
-      renderVerdict(panel, {
+      renderVerdict(panel, s.celdasEnF2 === 0 ? {
+        tone: 'warn',
+        title: `Ninguna novedad entró al importador: ${problemas} ${problemas === 1 ? 'cosa quedó' : 'cosas quedaron'} afuera.`,
+        body: 'El archivo saldría vacío. Revisá abajo el motivo de cada una, y si es la planilla correcta.',
+      } : {
         tone: !s.cuadraImporte || !s.cuadraCantidad ? 'error' : (problemas > 0 || contraDif > 0) ? 'warn' : 'info',
         title: !s.cuadraImporte || !s.cuadraCantidad
           ? 'El importador no cuadra contra la planilla: no lo subas sin revisar.'

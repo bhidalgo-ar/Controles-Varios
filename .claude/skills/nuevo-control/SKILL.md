@@ -205,9 +205,10 @@ pasar en silencio es no tener forma de resolverlo.
   (`legajoStats` en `agrupadores.js`). Contar filas ahí daba 1000 "legajos" sobre 100 empleados.
 - El color del semáforo **no** sale de `status`: sale de `semaforoTierOf(summary, umbral)`
   (`./semaforo.js`), que aplica `computeSemaforoStatus(unitsWithDiff, unitsTotal)`. `status` alimenta
-  la tarjeta colapsada, y `'error'` es la única rama que lo cortocircuita. Si tu control puede terminar
-  sin haber comparado ninguna unidad, declará `semaforoFloor: 'warn'` en el summary: un control que no
-  controló nada no sale verde (D-107). Si agregás una pantalla que pinte el estado de un control, usá
+  la tarjeta colapsada, y `'error'` es la única rama que lo cortocircuita. Decí siempre cuánto se comparó:
+  desparramá `coverageFlags({ compared, uncompared })` en el summary (D-140) — nada comparado sale «Sin
+  controlar», una parte sale amarillo — y el que está en un solo archivo va en `unitsWithDiff`. Sumá el
+  control a `tests/verdeSoloSiComparo.test.js`, que falla si no está. Si agregás una pantalla que pinte el estado de un control, usá
   `semaforoTierOf` o va a discrepar con las otras cinco.
 
 En una variante "Generar Reporte" no llega archivo primario: nombralo `_primaryRows`, el `status` es

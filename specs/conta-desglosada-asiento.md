@@ -242,14 +242,19 @@ netos.
 
 ## 5. El semáforo
 
-`unit: 'cuenta'` (cuentas contables). `unitsTotal` = líneas del asiento + cuentas sin código;
-`unitsWithDiff` = las cuentas sin código si todo cierra, y **todas** si no cierra: un asiento
-descuadrado hace sospechoso al entregable entero. Sin el reporte de cuentas la unidad es la cuenta
+`unit: 'cuenta'` (cuentas contables). `unitsTotal` = líneas del asiento, incluidas las que salen sin
+número de cuenta; `unitsWithDiff` = las líneas sin número si todo cierra, y **todas** si no cierra: un
+asiento descuadrado hace sospechoso al entregable entero. Sin el reporte de cuentas la unidad es la cuenta
 distinta de la desglosada, y el estado es `warning` con el aviso de que el asiento no se armó.
 
 **Esto no cambió con la tanda 7.** Lo que sí cambió es cómo lo describen las solapas Fichas y Planilla:
 una cuenta sin código se lee "Sin comparar", no "Con diferencia" (D-085) — es una etiqueta de pantalla,
 no el cálculo de `unitsWithDiff`, que sigue contándola igual que antes.
+
+**Una fila con cuenta contable y sin importe legible impide el verde** (D-140): le falta por igual al DEBE y
+al HABER, así que el asiento cierra y está incompleto. Si ninguna fila trae importe, sale «Sin controlar».
+Los conceptos sin cuenta contable (§3) no lo mueven: se listan en el Resumen, con filas e importe, y no van
+a ningún archivo.
 
 **El número de concepto de Meta4 que falta tampoco lo mueve** (D-095): este control mide que el
 asiento **cierre**, y una equivalencia que falta no descuadra un peso. Sale como aviso en el resumen y

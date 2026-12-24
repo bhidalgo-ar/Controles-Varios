@@ -82,6 +82,11 @@ El parser descarta y **cuenta** en `parseMetadata`:
   parseó SheetJS del texto es-AR — `parseFloat('1.234,56')` devuelve `1.234`, un importe mil veces más
   chico que no rompe nada y que nadie detecta.
 
+**Qué se ve en los resultados** (D-140): las filas sin importe legible se listan por concepto e impiden el verde,
+porque faltan en el Debe y en el Haber y el asiento cierra igual. Las que no tienen ninguna cuenta se listan por
+concepto con su importe, sin cambiar el color. Las que tienen la misma cuenta en los dos lados se cuentan y la
+pantalla no las muestra.
+
 Si **todas** las filas se descartan, el parser corta con un error que dice cuántas leyó y por qué las
 descartó. No devuelve "0 filas, todo en orden".
 
@@ -195,7 +200,8 @@ arregle. Una cuenta Patrimonial sin categoría es un error de línea, no una cue
 La **unidad** del semáforo es la línea de cuenta del asiento (`unit: 'cuenta'`). `unitsTotal` = líneas del
 asiento + cada cuenta y cada centro sin clasificar (todavía no son una línea, pero tienen que dejar de no
 serlo). Si el asiento no cierra, `unitsWithDiff` = todas: el reporte entero es sospechoso, igual que hace
-Acreditaciones cuando no cierra contra el archivo de origen. `status: 'error'` queda para lo que no produce
+Acreditaciones cuando no cierra contra el archivo de origen. Aunque cierre, el control no sale en verde si hay filas
+sin importe legible o importes de Resultado sin centro de costo (D-140). `status: 'error'` queda para lo que no produce
 asiento (sin archivo, tabla vacía, nada clasificable).
 
 **La solapa Fichas (tanda 7, D-084) muestra exactamente esas unidades.** Una ficha por línea del asiento

@@ -22,6 +22,7 @@
 /* global XLSX */
 import { toNum } from '../utils/currency.js';
 import { leerLibro } from '../utils/leerExcel.js';
+import { acumularExcluido, excluidosEnOrden } from '../utils/conceptosExcluidos.js';
 
 // Alias de encabezado por clave de mapeo (se comparan sin acentos, sin espacios
 // duros y sin distinguir mayúsculas). Es semilla de la auto-detección: si el
@@ -142,6 +143,8 @@ export function parseFinadietAsiento(arrayBuffer, mapping = {}) {
   let descartadasIguales = 0;    // Debe == Haber: conceptos base/informativos de Meta4
   let descartadasSinCodigo = 0;  // ninguno de los dos códigos de cuenta
   let descartadasSinImporte = 0; // con código de cuenta pero sin importe legible
+  // Qué conceptos son, además de cuántas filas: con el número solo el analista no tiene qué ir a mirar.
+  const sinCodigo = new Map(), sinImporte = new Map();
 
   for (const raw of rawRows.slice(headerIdx + 1)) {
     if (!raw) continue;
@@ -157,7 +160,12 @@ export function parseFinadietAsiento(arrayBuffer, mapping = {}) {
       && (importeRaw === null || importeRaw === undefined || String(importeRaw).trim() === '');
     if (vacia) continue;
 
-    if (!cuentaDebe && !cuentaHaber) { descartadasSinCodigo++; continue; }
+    const deConcepto = { nro: normText(cell('nroConceptoColumn')), concepto: normText(cell('conceptoColumn')) };
+    if (!cuentaDebe && !cuentaHaber) {
+      descartadasSinCodigo++;
+      acumularExcluido(sinCodigo, { ...deConcepto, importe: toNum(importeRaw) });
+      continue;
+    }
     if (cuentaDebe && cuentaHaber && cuentaDebe === cuentaHaber) { descartadasIguales++; continue; }
 
     // `toNum`, no `parseFloat`: el importe puede venir como número ya parseado
@@ -165,7 +173,11 @@ export function parseFinadietAsiento(arrayBuffer, mapping = {}) {
     // — un importe mil veces más chico que no rompe nada y nadie detecta. `null`
     // (celda vacía o ilegible) NO es 0: la fila se descarta y se cuenta.
     const importe = toNum(importeRaw);
-    if (importe === null) { descartadasSinImporte++; continue; }
+    if (importe === null) {
+      descartadasSinImporte++;
+      acumularExcluido(sinImporte, { ...deConcepto, importe: null });
+      continue;
+    }
 
     parsedRows.push({
       centro,
@@ -174,8 +186,8 @@ export function parseFinadietAsiento(arrayBuffer, mapping = {}) {
       cuenta_debe_nombre:  normText(cell('cuentaDebeNombreColumn')),
       cuenta_haber:        cuentaHaber,
       cuenta_haber_nombre: normText(cell('cuentaHaberNombreColumn')),
-      nro_concepto:        normText(cell('nroConceptoColumn')),
-      concepto:            normText(cell('conceptoColumn')),
+      nro_concepto:        deConcepto.nro,
+      concepto:            deConcepto.concepto,
     });
   }
 
@@ -196,6 +208,8 @@ export function parseFinadietAsiento(arrayBuffer, mapping = {}) {
       descartadasIguales,
       descartadasSinCodigo,
       descartadasSinImporte,
+      conceptosSinCodigo:  excluidosEnOrden(sinCodigo),
+      conceptosSinImporte: excluidosEnOrden(sinImporte),
       parsedAt: new Date().toISOString(),
     },
   };

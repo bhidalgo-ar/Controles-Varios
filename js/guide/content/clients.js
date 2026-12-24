@@ -107,9 +107,9 @@ export const GUIDE_CLIENTS = {
     ],
     limits: [
       'No compara contra el Tabulado: si a Meta4 le faltó un concepto, el asiento cierra igual.',
-      'Un movimiento con sus dos cuentas afuera desaparece de los dos lados y el asiento cierra igual. Leé siempre el Resumen: las filas sin centro de costo no se cuentan en el cuadro «Sin clasificar» y el semáforo puede quedar verde.',
+      'Un movimiento sin importe, sin centro de costo o con sus dos cuentas fuera de la tabla falta de los dos lados, y el asiento cierra igual. En esos casos el control no sale en verde: leé en el Resumen qué quedó afuera.',
       'La fecha de emisión queda guardada: el mes siguiente aparece la anterior y el panel viene cerrado. Abrilo y cambiala antes de ejecutar.',
-      'Las filas con la misma cuenta en el Debe y en el Haber, y las que no traen importe, se descartan al leer el archivo y los resultados no lo avisan.',
+      'Las filas sin ninguna cuenta no van al asiento ni cambian el color: el Resumen las lista por concepto. Las que tienen la misma cuenta en el Debe y en el Haber se descartan y los resultados no lo avisan.',
     ],
   },
 
@@ -153,7 +153,8 @@ export const GUIDE_CLIENTS = {
       'Que cierre no dice que los importes estén bien: controla que el Debe sea igual al Haber, no lo que Axton liquidó.',
       'Una fila con la misma cuenta en el Debe y en el Haber no aparece en ningún archivo, porque entra y sale del mismo lugar.',
       'El neto a pagar sale en un solo renglón por empleado. Si se reparte entre dos centros de costo, el renglón muestra el primero y te lo avisa.',
-      'Las filas sin importe salen en cero en el .xlsx, iguales a las que valen cero. Se distinguen sólo en la pantalla: el aviso dice cuántas son, y en la Planilla, en Contabilidad Desglosada, tienen un guion en Importe.',
+      'Las filas sin importe salen en cero en el .xlsx, iguales a las que valen cero. Se distinguen sólo en la pantalla: el aviso dice cuántas son y en la Planilla tienen un guion en Importe. Con una sola, el control no sale en verde.',
+      'Los conceptos sin cuenta contable no van al asiento ni cambian el color. El Resumen los lista: si alguno es nuevo y tendría que ir, cargale las cuentas en Axton.',
     ],
   },
 
@@ -305,8 +306,9 @@ export const GUIDE_CLIENTS = {
     limits: [
       'No sabe qué neto pidió el cliente: parte del sueldo y del a cuenta de futuros aumentos que se liquidaron. Con el a cuenta mal calculado, el control puede cerrar igual.',
       'El acuerdo no remunerativo y el tope quedan guardados de la corrida anterior. Si cambió la paritaria o el tope, actualizalos antes de ejecutar.',
-      'El básico se da por bueno si coincide con cualquier columna de la escala, aunque sea de otro mes. Si no coincide, sale marcado pero no cuenta como diferencia. Si la categoría no está en la escala, no se controla y no te avisa.',
-      'La comparación con el mes anterior sólo informa. Mira el neto teórico, no el pagado, y usa el acuerdo y el tope de este mes en los dos. Con varias empresas, sirve sólo para la empresa del archivo que subiste.',
+      'El básico vale si coincide con cualquier columna de la escala, aunque sea de otro mes. Uno suelto fuera de escala se lista sin cambiar el color; si es media categoría o más, no sale en verde.',
+      'Un legajo sin neto, o una empresa donde no se encontró el neto o los legajos, queda sin controlar: el control no sale en verde y el titular lo dice.',
+      'La comparación con el mes anterior sólo informa. Mira el neto teórico, no el pagado, y usa el acuerdo y el tope de este mes en los dos. Con varias empresas, sólo se compara la del primer Tabulado.',
     ],
   },
 };

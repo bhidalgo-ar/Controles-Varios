@@ -93,6 +93,7 @@ export function parseExpNov(arrayBuffer) {
   const empleados    = [];
   const legajosVistos = new Set();
   const filasSinLegajo = [];
+  const filasDeTotal   = [];
   const noParseables   = [];
   const celdasSinCodigo = [];
 
@@ -100,9 +101,11 @@ export function parseExpNov(arrayBuffer) {
     const fila   = rows[f] || [];
     const legajo = textoCrudo(fila[ancla.colLegajo]);
 
-    // Sin legajo no es una fila de empleado: filas de totales al pie, separadores
-    // y las notas que el analista escribe abajo de la tabla. No se descartan en
-    // silencio — se cuentan y salen como aviso.
+    // Sin legajo no es una fila de empleado: separadores, las notas que el
+    // analista escribe abajo de la tabla, o un empleado al que le falta el número.
+    // No se descartan en silencio — se cuentan y salen como aviso. El total al pie
+    // va aparte: no es una novedad que se haya perdido.
+    if (esFilaDeTotal(fila, ancla)) { filasDeTotal.push(f + 1); continue; }
     if (legajo === '') {
       if (fila.some((c, i) => i >= ancla.colLegajo && textoCrudo(c) !== '')) filasSinLegajo.push(f + 1);
       continue;
@@ -188,8 +191,14 @@ export function parseExpNov(arrayBuffer) {
     avisos.push(
       `${filasSinLegajo.length} ${filasSinLegajo.length === 1 ? 'fila con datos no tiene' : 'filas con datos no tienen'} `
       + `legajo y no se leyeron (fila ${filasSinLegajo.slice(0, 5).join(', ')}`
-      + `${filasSinLegajo.length > 5 ? ', …' : ''}). Suelen ser totales al pie o notas del analista.`
+      + `${filasSinLegajo.length > 5 ? ', …' : ''}). Fijate si es una nota o un empleado al que le falta el legajo.`
     );
+  }
+  if (filasDeTotal.length > 0) {
+    avisos.push(filasDeTotal.length === 1
+      ? `La fila ${filasDeTotal[0]} es un total al pie: no se leyó como novedad.`
+      : `Las filas ${filasDeTotal.slice(0, 5).join(', ')}${filasDeTotal.length > 5 ? ', …' : ''} son totales al pie: `
+        + 'no se leyeron como novedades.');
   }
   if (noParseables.length > 0) {
     avisos.push(
@@ -230,6 +239,7 @@ export function parseExpNov(arrayBuffer) {
       empleados,
       noParseables,
       filasSinLegajo,
+      filasDeTotal,
       bloqueIdentificacion: {
         hastaCol: primerConcepto - 1,
         letraHasta: letraCol(primerConcepto - 1),
@@ -243,6 +253,20 @@ export function parseExpNov(arrayBuffer) {
       parsedAt: new Date().toISOString(),
     },
   };
+}
+
+// "Total", "Totales", "Subtotal", "TOTAL GENERAL": la celda entera, no un texto que la contenga.
+const ES_TOTAL = /^(sub[\s-]?)?total(es)?(\s+general(es)?)?\s*:?$/i;
+
+/**
+ * ¿Es la fila del total al pie? El rótulo puede estar en cualquier celda, también en la del legajo. Si la fila
+ * trae un número de legajo o el nombre de alguien, es un empleado aunque otra celda diga "Total".
+ */
+function esFilaDeTotal(fila, ancla) {
+  const esRotulo = (c) => typeof c === 'string' && ES_TOTAL.test(textoCrudo(c));
+  const vacioORotulo = (c) => textoCrudo(c) === '' || esRotulo(c);
+  return fila.some(esRotulo) && vacioORotulo(fila[ancla.colLegajo])
+    && (ancla.colApellido === null || vacioORotulo(fila[ancla.colApellido]));
 }
 
 /**

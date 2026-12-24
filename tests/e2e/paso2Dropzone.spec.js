@@ -78,6 +78,19 @@ test('un nombre con la sigla no avisa nada', async ({ page }) => {
   await expect(page.locator('.dropzone__warnchip')).toHaveCount(0);
 });
 
+test('lo que avisa el lector del archivo se puede leer, no sólo contar', async ({ page }) => {
+  await abrirFixture(page);
+  await page.evaluate(() => window.__mountDrop());
+  await page.evaluate(() => window.__drop('Cliente_Brutos_2026-08.xlsx', [
+    ['LEGAJO', 'SAL_BASE', 'A_CTA_FUT_AUMEN', 'PUESTO', 'PUESTO '],
+    ['1', 1000, 100, 'A', 'B'],
+  ]));
+  await page.locator('#js-mapping-form button[type=submit]').click();
+
+  await expect(page.locator('.dropzone--loaded')).toContainText('1 aviso');
+  await expect(page.locator('[data-fu-warnings]')).toContainText('más de una columna «PUESTO»');
+});
+
 test('"Cambiar" devuelve el casillero al estado vacío', async ({ page }) => {
   await abrirFixture(page);
   await page.evaluate(() => window.__mountDrop());

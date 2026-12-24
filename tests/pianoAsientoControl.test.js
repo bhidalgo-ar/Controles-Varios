@@ -254,5 +254,30 @@ const ENC = ['Legajo', 'Centro de Costo', 'Sector Interno', 'Cal. Profesional', 
   assert('sin ninguna columna de código numérica corta con error', msg.length > 0);
 }
 
+// ── Lo que queda afuera del asiento sin descuadrarlo ─────────────────────────
+{
+  const { semaforoTierOf } = await import('./js/controls/semaforo.js');
+  const { excluidasSinCuenta, excluidasSinImporte, observacionesDelRespaldo } = await import('./js/controls/pianoAsiento.js');
+  const correr = (extra) => runPianoAsiento([fila({ importe: '1.000,00' }), extra], [], MAPPING);
+
+  const ilegible = correr(fila({ legajo: '2', nro: '150', concepto: 'Premio', importe: '#N/A' }));
+  const s = summarizePianoAsiento(ilegible);
+  assert('importe ilegible con las dos cuentas: cierra, pero no sale verde',
+    ilegible.cierra && semaforoTierOf(s, 2) === 'warn' && s.status === 'warning' && s.unitsWithDiff === 0);
+  assert('…el titular lo dice', s.headline.includes('1 fila sin importe quedó afuera'));
+  assert('…y no se rotula "sin cuenta": las cuentas las tiene',
+    excluidasSinImporte(ilegible).length === 1 && excluidasSinCuenta(ilegible).length === 0
+    && !s.insights.some(i => i.label.includes('sin cuenta')));
+  assert('…el respaldo del analista lo nombra igual',
+    observacionesDelRespaldo(ilegible).some(o => o.nivel === 'Revisar' && o.titulo.includes('sin importe')));
+  assert('…y el archivo de Piano no cambia', JSON.stringify(filasDelArchivoAsiento(ilegible))
+    === JSON.stringify(filasDelArchivoAsiento(runPianoAsiento([fila({ importe: '1.000,00' })], [], MAPPING))));
+
+  const sinHaber = correr(fila({ legajo: '2', nro: '150', concepto: 'Premio', importe: '500.000,00', ctaH: '', codH: '' }));
+  const s2 = summarizePianoAsiento(sinHaber);
+  assert('sin cuenta en un lado: se informa y no cambia el color (spec §3.1)',
+    semaforoTierOf(s2, 2) === 'ok' && s2.insights.some(i => i.label.includes('sin cuenta') && i.value === 1));
+}
+
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail > 0) process.exit(1);

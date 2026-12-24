@@ -20,10 +20,12 @@ globalThis.XLSX = XLSX;
 // rendVsAsiento.js importa módulos de UI que se enganchan al `document` al cargar.
 globalThis.document = { addEventListener: () => {} };
 
-const { runRendVsAsiento, summarizeRendVsAsiento, resolveRvaConfig, ccCodeSegments, DEFAULT_RVA_CONFIG } =
+const { runRendVsAsiento, summarizeRendVsAsiento, resolveRvaConfig, ccCodeSegments, DEFAULT_RVA_CONFIG,
+        resumenParaExcel, renderRendVsAsientoResults } =
   await import('./js/controls/rendVsAsiento.js');
 const { autoDetectRendimientoMapping, nombrarColumnasSinTitulo } = await import('./js/parsers/rendimientoParser.js');
 const { parseCcXEmpleado } = await import('./js/parsers/ccXEmpleadoExcel.js');
+const { htmlDelResumen, tarjeta } = await import('./tests/helpers/solapaResumen.js');
 
 let ok = 0, fail = 0;
 function assert(desc, val) {
@@ -309,6 +311,72 @@ const libro = (hojas) => {
     typeof spec.avisoSinArchivo === 'function'
     && spec.avisoSinArchivo({ rvaConfig: { ccPorPersona: [] } }) === null
     && (spec.avisoSinArchivo({ rvaConfig: null }) || '').includes('13'));
+}
+
+// ── El verde sólo si de verdad se comparó (REN-1, REN-2 y REN-5) ─────────────
+{
+  const { semaforoTierOf } = await import('./js/controls/semaforo.js');
+  const cfg = { ...BASE, ccCodeMap: [], ccPorPersona: [] };
+  const ver = (rend, contaRows, extra = {}) => {
+    const res = correr(rend, contaRows, { rvaConfig: cfg, ...extra });
+    const s = summarizeRendVsAsiento(res);
+    return { res, s, tier: semaforoTierOf(s) };
+  };
+  const A = rendFila('3', 'Administración', 1000);
+
+  const falta = ver([A, rendFila('99', 'Legales', 7777)], [conta('1', '3', 'Administración', 1000)]);
+  assert('un centro del Rendimiento que falta en la Contabilidad queda marcado', fila(falta.res, 'Legales').sinContaData === true
+    && falta.res.summary.sinContaData === 1 && fila(falta.res, 'Legales').cTotal === null);
+  assert('y cuenta como diferencia: no sale en verde', falta.s.unitsWithDiff === 1 && falta.s.unitsTotal === 2 && falta.tier === 'error');
+  assert('su clave viaja a la vista de varios controles', falta.s.resumen.unitKeys.some(u => u.key === 'legales' && u.amount === null));
+
+  const vieja = JSON.parse(JSON.stringify(falta.res));
+  for (const r of vieja.rows) r.sinContaData = false;    // así lo guardaba la versión anterior
+  delete vieja.avisos; delete vieja.notas; vieja.summary.sinContaData = 0;
+  const sv = summarizeRendVsAsiento(vieja);
+  assert('una corrida guardada con la marca mal se cuenta bien igual', sv.unitsWithDiff === 1 && sv.headline.includes('1 sin datos en CONTA'));
+
+  const solo = ver([A], [conta('1', '3', 'Administración', 1000), conta('2', '50', 'Deposito', 900000)]);
+  assert('un centro sólo en la Contabilidad cuenta como diferencia y el titular dice por cuánto',
+    solo.s.unitsWithDiff === 1 && solo.s.unitsTotal === 2 && solo.tier === 'error' && solo.s.headline.includes('1 sólo en CONTA por 900.000,00'));
+  assert('uno en cero no', ver([A], [conta('1', '3', 'Administración', 1000), conta('2', '50', 'Deposito', 0)]).tier === 'ok');
+
+  const otro = ver([A], [conta('1', '77', 'Cualquiera', 999)]);
+  assert('ningún centro en común: «Sin controlar», ni verde ni rojo',
+    otro.tier === 'unchecked' && otro.s.unitsWithDiff === 0 && /Ningún centro de costo/.test(otro.s.headline));
+
+  // Directores sin el listado: falta un archivo, no es un centro que falte en el Rendimiento.
+  const dir = ver([A], [conta('1', '3', 'Administración', 1000), conta('2', '13', 'Directores', 500)],
+    { rvaConfig: { ...cfg, ccPorPersona: ['13'] } });
+  assert('lo que no se pudo repartir por persona impide el verde, sin contar como diferencia',
+    dir.tier === 'warn' && dir.s.unitsWithDiff === 0 && dir.s.unitsTotal === 1 && /Directores sin repartir/.test(dir.s.headline));
+
+  // Una columna del Rendimiento que no se reconoció.
+  const cargas = { ...conta('1', '3', 'Administración', 260), cuenta_contab: '5208005' };
+  const cfgCargas = { ...cfg, cuentaCats: { ...cfg.cuentaCats, cargas: ['5208005'] } };
+  const sinCol = ver([A], [conta('1', '3', 'Administración', 1000), cargas], { rvaConfig: cfgCargas });
+  assert('cargas sin columna indicada: aviso, amarillo y COSTO TOTAL sin comparar',
+    sinCol.tier === 'warn' && sinCol.res.avisos.length === 1 && /CARGAS SOCIALES/.test(sinCol.res.avisos[0])
+    && fila(sinCol.res, 'Administración').dTotal === null);
+  const conTotal = ver([{ ...A, CT: 1500 }], [conta('1', '3', 'Administración', 1000)],
+    { rend: { ...REND, costoTotalColumn: 'CT' } });
+  assert('un COSTO TOTAL que no suma es una nota: no cambia el color',
+    conTotal.tier === 'ok' && conTotal.res.avisos.length === 0
+    && /COSTO TOTAL/.test(conTotal.res.notas[0]) && /500,00/.test(conTotal.res.notas[0]));
+
+  // Los tres números de la pantalla y el del Excel, con un centro que falta de cada lado.
+  const tres = ver([rendFila('3', 'Administración', 900), rendFila('99', 'Legales', 7777)],
+    [conta('1', '3', 'Administración', 1000), conta('2', '50', 'Deposito', 5000)]);
+  const { filas, totalRow } = resumenParaExcel(tres.res);
+  assert('el Excel lista los mismos centros que la Planilla, con el que está sólo en la Contabilidad',
+    filas.map(f => f.ccName).join() === 'Administración,Legales,Deposito');
+  assert('…y su TOTAL suma los dos lados completos', totalRow.rTotal.result === 8677 && totalRow.cTotal.result === 6000
+    && totalRow.dTotal.result === -2677);
+  assert('…con una fórmula que da ese mismo número: la resta de los totales, no la suma del CTRL',
+    totalRow.rTotal.formula === 'SUM(R3:R5)' && totalRow.cTotal.formula === 'SUM(S3:S5)' && totalRow.dTotal.formula === 'S6-R6');
+  const dif = tarjeta(htmlDelResumen(renderRendVsAsientoResults, tres.res), 'Dif. COSTO TOTAL')?.texto || '';
+  assert('la tarjeta dice qué deja afuera y cuánto da el TOTAL de la Planilla',
+    /COSTO TOTAL 100,00 sin contar 2 centros de costo que no se pudieron restar · con ésos, -2\.677,00: es el TOTAL de la Planilla en «Todos»/.test(dif));
 }
 
 console.log(`\n${ok} ✓  ${fail} ✗`);

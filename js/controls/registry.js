@@ -1090,8 +1090,8 @@ export const CONTROL_REGISTRY = {
         + 'difiere, no comparable (por ejemplo, la novedad vino en horas y el Tabulado no trae '
         + 'cantidades) o sin contraparte. Si el Tabulado no trae el concepto en una columna propia, lo compara '
         + 'contra el reporte de Totales de Concepto; si tampoco está ahí, sale «sin contraparte». Lo que no se puede '
-        + 'comparar sale listado con el motivo y no cambia el color si el legajo tiene otra novedad que coincide: el '
-        + 'control puede salir en verde con novedades sin comparar.',
+        + 'comparar sale listado con el motivo y el control no sale en verde, salvo lo que marcaste en el Paso 2 como '
+        + 'otra unidad.',
       how: [
         'Cargá el importador de novedades del período: el mismo que se subió a Axton.',
         'Cargá el Tabulado de Axton del mismo período. Si el export trae los pares Cant/Imp, también se comparan las cantidades.',
@@ -1747,6 +1747,8 @@ export const CONTROL_REGISTRY = {
                  // clave y el control lo busca con la misma.
                  legajoColumn:  state.tab?.mapping?.empleadoColumn,
                  legajoKeyMode: state.client?.legajoKeyMode,
+                 legajoColumn2: state.controlFiles?.control_netos?.tab2?.mapping?.empleadoColumn,
+                 legajoColumn3: state.controlFiles?.control_netos?.tab3?.mapping?.empleadoColumn,
                  tab2Rows: state.controlFiles?.control_netos?.tab2?.parsedRows || [],
                  tab3Rows: state.controlFiles?.control_netos?.tab3?.parsedRows || [],
                }),
@@ -1865,7 +1867,7 @@ export const CONTROL_REGISTRY = {
         + 'bajas y los pases entre empresas (la empresa de cada legajo es la vigente al último día del mes de '
         + 'imputación). Alta del mes es la que ingresó después del cierre del mes anterior. Marca a quien se liquidó '
         + 'sin ser alta ni venir del mes anterior, a quien dejó de liquidarse sin baja y a la baja del mes sin liquidación '
-        + 'final. Un alta que no se liquidó no la detecta.',
+        + 'final. Marca también el alta del mes que no cobró.',
       how: [
         'Corré el paquete Meta4 del período desde el menú del cliente.',
         'Si la cuenta no cuadra, empezá por los legajos marcados.',

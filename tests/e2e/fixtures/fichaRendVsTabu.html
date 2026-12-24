@@ -16,7 +16,7 @@ import { runRendVsTabu, renderRendVsTabuResults, summarizeRendVsTabu }
   from '../../../js/controls/rendVsTabu.js';
 import { withTolerance, stampTolerance } from '../../../js/controls/tolerance.js';
 
-// Cuatro centros de costo, uno por estado de la barra. El código '9999' está
+// Cinco centros de costo: uno por estado de la barra más el que falta en el Tabulado. El código '9999' está
 // configurado a propósito y NO existe como columna del Tabulado: es el concepto
 // que la ficha tiene que mostrar en `—` y no completar con 0,00 en silencio.
 const MAPPING = {
@@ -47,7 +47,9 @@ const rendRows = [
   filaRend({ CC: '0022', 'Nombre CC': 'Produccion', Precio: 4200, Estimulo: 0, Cargas: 1400, ProvMes: 350, ProvCcss: 90 }),
   // 0033 — 0,50 de diferencia: abajo del monto de diferencia del cliente → Dentro del margen
   filaRend({ CC: '0033', 'Nombre CC': 'Logistica', Precio: 2600.50, Estimulo: 0, Cargas: 800, ProvMes: 200, ProvCcss: 50 }),
-  // 0099 — no está en el Tabulado → Sin comparar
+  // 0044 — la celda de Cargas vino vacía y el Tabulado sí trae → Sin comparar
+  filaRend({ CC: '0044', 'Nombre CC': 'Compras', Precio: 700, Cargas: null }),
+  // 0099 — no está en el Tabulado → Con diferencia (falta de un lado)
   filaRend({ CC: '0099', 'Nombre CC': 'Deposito', Precio: 500, Cargas: 150 }),
 ];
 
@@ -61,6 +63,9 @@ const tabRows = [
   { ID_CC: '33', N_CC: 'Logistica',
     '1003-SUELDO': 2400, '1017-PRESENTISMO': 200, '1006-ASIG_ESTIMULO': 0,
     '6050-CONTRIBUCIONES': 800, '6110-RETENCION_SS': 0, '3670-PROV_SAC': 200, '3672-PROV_CCSS': 50 },
+  { ID_CC: '44', N_CC: 'Compras',
+    '1003-SUELDO': 700, '1017-PRESENTISMO': 0, '1006-ASIG_ESTIMULO': 0,
+    '6050-CONTRIBUCIONES': 250, '6110-RETENCION_SS': 0, '3670-PROV_SAC': 0, '3672-PROV_CCSS': 0 },
 ];
 
 // El monto de diferencia del cliente es $ 1,00 (D-069) — el mismo camino que la

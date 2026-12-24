@@ -14,7 +14,7 @@ globalThis.window   = { matchMedia: () => ({ matches: false }), addEventListener
 
 const {
   armarPaquete, evaluarNecesidades,
-  runM4pNetos, runM4pAportes, runM4pVacaciones, runM4pBancarios, runM4pDotacion,
+  runM4pNetos, runM4pAportes, runM4pVacaciones, runM4pBancarios, runM4pDotacion, summarizeM4pDotacion,
   runM4pSobregiros, runM4pNetosImposibles, runM4pNegativos,
   summarizeM4pNetos, summarizeM4pAportes, renderM4pSobregirosResults,
 } = await import('./js/controls/meta4Paquete.js');
@@ -494,6 +494,55 @@ const faseAlta = (l, alta = '2020-01-01', baja = '') => ({ ID_EMPLEADO: l, FEC_A
   assert('dotación: el pase real sigue explicado', f['3']?.sugerencia === 'explicado' && f['3'].obs.includes('pase a otra empresa'), f['3']);
   assert('dotación: quien no cobró y no tiene baja ni pase sigue a revisar', f['4']?.sugerencia === null && f['4'].obs.includes('Sin baja el mes anterior ni este'), f['4']);
   assert('dotación: la cuenta ya no cuadra y cuenta la baja sin liquidar', r.cuenta.cuadra === false && r.cuenta.bajasSinLiquidar === 1 && r.cuenta.pasesOut === 1, r.cuenta);
+}
+
+// Un alta del mes que no cobró tiene que aparecer: las altas se armaban sólo con los liquidados y la cuenta cuadraba.
+{
+  const cobra = (l) => [mes(l, '2026-10', 'IMP_NETO', 1000), mes(l, '2026-11', 'IMP_NETO', 1000)];
+  const desde = (l, d, empresa = 'A') => ({ ID_EMPLEADO: l, FEC_INICIO: `${d} 00:00:00`, FEC_FIN: '', ID_EMPRESA: empresa });
+  const base = { acumulado_largo: [...cobra('1'), ...cobra('2')], hist_empresas: hist(['1', '2']), fases_alta: [faseAlta('1'), faseAlta('2')] };
+  const con = (altas, historia, opts, acum = []) => correr(runM4pDotacion, {
+    acumulado_largo: [...base.acumulado_largo, ...acum], hist_empresas: [...base.hist_empresas, ...historia], fases_alta: [...base.fases_alta, ...altas] }, opts);
+
+  const r = con([faseAlta('3', '2026-11-03')], [desde('3', '2026-11-03')]);
+  const s = summarizeM4pDotacion(r);
+  assert('dotación: el alta del mes sin ningún pago sale a revisar, sin sugerencia y con texto prudente',
+    porLegajo(r)['3']?.alerta && porLegajo(r)['3'].sugerencia === null && porLegajo(r)['3'].obs.includes('Puede ser'), r.filas);
+  assert('dotación: con un alta sin liquidar la cuenta no cuadra (espera 3, liquidó 2) y no sale en verde',
+    !r.cuenta.cuadra && r.cuenta.esperado === 3 && r.cuenta.actual === 2 && r.cuenta.altasSinLiquidar === 1 && semaforoTierOf(s) !== 'ok', r.cuenta);
+
+  const tarde = con([faseAlta('3', '2026-11-29')], [desde('3', '2026-11-29')]);
+  assert('dotación: quien ingresó después del último pago del mes se informa pero no se marca',
+    porLegajo(tarde)['3']?.alerta === false && tarde.cuenta.cuadra && tarde.conteos.alertas === 0, tarde.filas);
+
+  const tardeAnt = con([faseAlta('3', '2026-10-30')], [desde('3', '2026-10-30')]);
+  assert('dotación: quien ingresó después de la liquidación anterior y tampoco cobró este mes sale a revisar', porLegajo(tardeAnt)['3']?.alerta === true, tardeAnt.filas);
+
+  const enB = con([faseAlta('3', '2026-11-03')], [desde('3', '2026-11-03', 'B')], { empresas: ['A'] });
+  assert('dotación: con corte por empresa, el alta sin liquidar de otra empresa no se marca', enB.cuenta.cuadra && !porLegajo(enB)['3'], enB.filas);
+  const sinEmpresa = con([faseAlta('3', '2026-11-03')], [], { empresas: ['A'] });
+  assert('dotación: con corte por empresa, el alta sin liquidar y sin empresa cargada se avisa en una nota',
+    !porLegajo(sinEmpresa)['3'] && sinEmpresa.notas.some(n => n.includes('no tiene empresa')), sinEmpresa.notas);
+  const cobroEnB = con([faseAlta('3', '2026-11-03')], [desde('3', '2026-11-03', 'B'), desde('3', '2026-11-29')], { empresas: ['A'] }, [mes('3', '2026-11', 'IMP_NETO', 500)]);
+  assert('dotación: quien cobró en el mes en otra empresa de la base no figura como alta sin liquidar',
+    porLegajo(cobroEnB)['3']?.caso !== 'Alta sin liquidar este mes', cobroEnB.filas);
+  // Hoy está en A, pero su único pago del mes es de octubre, cuando estaba en B: no entra entre los liquidados de A.
+  const pagoViejoEnB = con([faseAlta('3', '2026-10-29')], [desde('3', '2026-10-29', 'B'), desde('3', '2026-11-15')], { empresas: ['A'] },
+    [fila('3', '2026-11-10', '2026-10-01', 'IMP_NETO', 500)]);
+  assert('dotación: quien pasó a esta empresa y en el mes sólo cobró por la otra tampoco figura como alta sin liquidar',
+    !porLegajo(pagoViejoEnB)['3'] && pagoViejoEnB.cuenta.cuadra && pagoViejoEnB.cuenta.actual === 2, pagoViejoEnB.filas);
+
+  // Paga vencida: lo pagado el 3/11 es octubre, así que quien ingresó el 2/11 no podía estar.
+  const vencido = (l) => [fila(l, '2026-10-05', '2026-09-01', 'IMP_NETO', 1000), fila(l, '2026-11-05', '2026-10-01', 'IMP_NETO', 1000)];
+  const v = correr(runM4pDotacion, { acumulado_largo: [...vencido('1'), ...vencido('2')], hist_empresas: [...hist(['1', '2']), desde('3', '2026-11-02'), desde('4', '2026-10-02')],
+    fases_alta: [...base.fases_alta, faseAlta('3', '2026-11-02'), faseAlta('4', '2026-10-02')] });
+  assert('dotación: si en noviembre se paga octubre, el ingreso de noviembre no se marca y el de octubre sin cobrar sí',
+    porLegajo(v)['3']?.alerta === false && porLegajo(v)['4']?.alerta === true, v.filas);
+
+  // Una corrida guardada antes no trae el dato nuevo: se resume igual, sin inventar nada.
+  const { altasSinLiquidar, ...cuentaVieja } = con([], []).cuenta;
+  assert('dotación: una corrida vieja sin el dato de altas sin liquidar se resume igual',
+    semaforoTierOf(summarizeM4pDotacion({ ...con([], []), cuenta: cuentaVieja })) === 'ok');
 }
 
 // ── 17 Netos imposibles (v3): tolerancia de 1 peso ───────────────────────────

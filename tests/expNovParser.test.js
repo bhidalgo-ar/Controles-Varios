@@ -300,8 +300,19 @@ const base = xlsxDe('d  axFiles HidalgoExpNov_1132_2', [
   ]);
   const { parsedRows, parseMetadata: m } = parseExpNov(basura);
   assert('la fila de totales al pie no se lee como empleado', m.uniqueLegajos === 2);
-  assert('avisa por la fila sin legajo',
-    m.filasSinLegajo.length === 1 && m.avisos.some(a => a.includes('no tiene legajo') || a.includes('no tienen legajo')));
+  assert('el total al pie no es una fila perdida: va aparte y se informa',
+    m.filasSinLegajo.length === 0 && m.filasDeTotal.join() === '5' && m.avisos.some(a => /La fila 5 es un total al pie/.test(a)));
+  {
+    const leer = (...filas) => parseExpNov(xlsxDe('HidalgoExpNov_8', [
+      ['Legajo', 'Apellido y Nombres', '1000', '1100'], ['1', 'Sanguinetti', '1$500', 'x'], ...filas])).parseMetadata;
+    const totales = leer([null, 'Totales', 1, 2], ['TOTAL GENERAL', null, 1, 2], [null, null, 'Subtotal', 2], [null, 'Total:', 1, 2]);
+    assert('Totales, TOTAL GENERAL, Subtotal y "Total:" son totales, en la celda que sea',
+      totales.filasDeTotal.join() === '3,4,5,6' && totales.filasSinLegajo.length === 0 && totales.uniqueLegajos === 1);
+    const perdidas = leer([null, 'Silva', 8, '1$9000'], [null, 'Falcioni', 8, 'Total'], [null, null, 8, 2]);
+    assert('la fila sin legajo que no es un total sigue avisada, aunque una celda diga "Total" al lado de un nombre',
+      perdidas.filasSinLegajo.join() === '3,4,5' && perdidas.filasDeTotal.length === 0
+      && perdidas.avisos.some(a => a.includes('no tienen legajo')));
+  }
   assert('el valor que no es número no se emite como novedad', parsedRows.length === 1);
   assert('el valor no parseable sale listado con su fila y su columna',
     m.noParseables.length === 1 && m.noParseables[0].fila === 4 && m.noParseables[0].letraCol === 'C');

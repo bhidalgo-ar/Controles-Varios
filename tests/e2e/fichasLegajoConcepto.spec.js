@@ -19,7 +19,7 @@
 import { test, expect } from '@playwright/test';
 
 const PANTALLAS = [
-  { nombre: 'Control NR', url: '/tests/e2e/fixtures/nrFichas.html', fichasConDif: 2 },
+  { nombre: 'Control NR', url: '/tests/e2e/fixtures/nrFichas.html', fichasConDif: 3 /* dos con importe distinto y el que no está en el Tabulado (D-140) */ },
   { nombre: 'Novedades vs Liquidación', url: '/tests/e2e/fixtures/novedadesLiquidacion.html', fichasConDif: 2 },
   { nombre: 'Variación Conceptos', url: '/tests/e2e/fixtures/variacionesConceptosFichas.html', fichasConDif: 4 },
 ];

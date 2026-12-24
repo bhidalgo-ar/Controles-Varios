@@ -11,7 +11,11 @@
 
 globalThis.document = { addEventListener: () => {} };
 
+// En hora argentina, que es la de las computadoras del equipo: en UTC la fecha corrida un día no se ve.
+process.env.TZ = 'America/Argentina/Buenos_Aires';
+
 const { runCatXEmpleados, summarizeCatXEmpleados, buildFichasCatXEmpleados } = await import('./js/controls/catXEmpleados.js');
+const { semaforoTierOf } = await import('./js/controls/semaforo.js');
 
 const { motivosNoCoinciden } = await import('./tests/helpers/motivosCoinciden.js');
 let ok = 0, fail = 0;
@@ -260,6 +264,67 @@ assert('y unitsWithDiff sigue contando legajos, no campos ni filas de la planill
     + rCampos.summary.missingInCatCount + rCampos.summary.fieldDiscrepancyCount
   && sCampos.unitsWithDiff === 6,
   String(sCampos.unitsWithDiff));
+
+// ── Verde sólo si se compararon los tres campos ────────────────────────────
+//
+// Las columnas de puesto, centro de costo y departamento del Tabulado son
+// opcionales: si una se llama distinto y nadie la asigna, no se mira. Antes el
+// control salía en verde y decía "campos verificados" igual.
+
+const iguales = PLANTEL.map(([id, ap, no]) => ({
+  Legajo: id, Apellido: ap, Nombre: no, Puesto: 'ANALISTA', CC: 'ADMINISTRACION', Depto: 'SOPORTE', F_BAJA: '',
+}));
+const sTodo = summarizeCatXEmpleados(runCatXEmpleados(iguales, tabCampos, mappingCampos));
+assert('con los tres campos comparados y todo igual, sale en verde y no avisa nada',
+  semaforoTierOf(sTodo) === 'ok' && !sTodo.warnText && /verificados/.test(sTodo.contextNote), sTodo.headline);
+
+const sinCols = (...keys) => ({ ...mappingCampos,
+  tab: Object.fromEntries(Object.entries(mappingCampos.tab).filter(([k]) => !keys.includes(k))) });
+const sSinCc = summarizeCatXEmpleados(runCatXEmpleados(iguales, tabCampos, sinCols('ccColumn')));
+assert('sin la columna de centro de costo asignada no sale en verde: amarillo',
+  semaforoTierOf(sSinCc) === 'warn' && sSinCc.unitsWithDiff === 0);
+assert('…y el titular y la nota nombran el campo que faltó',
+  /Sin comparar: Centro de costo/.test(sSinCc.headline) && /Sin comparar: Centro de costo/.test(sSinCc.contextNote),
+  `${sSinCc.headline} | ${sSinCc.contextNote}`);
+
+const sSinNinguna = summarizeCatXEmpleados(
+  runCatXEmpleados(catCampos, tabCampos, sinCols('puestoColumn', 'ccColumn', 'deptoColumn')));
+assert('sin ninguna de las tres: amarillo, y nunca dice que los campos están verificados',
+  semaforoTierOf(sSinNinguna) === 'warn' && !/campos.*verificados/.test(sSinNinguna.contextNote));
+assert('…ni muestra "0 discrepancias de campo", porque no miró ninguno',
+  !sSinNinguna.insights.some(i => i.label === 'Discrepancias de campo'));
+
+const deOtraEmpresa = tabCampos.map(r => ({ ...r, Legajo: `9${r.Legajo}` }));
+const sNadie = summarizeCatXEmpleados(runCatXEmpleados(iguales, deOtraEmpresa, mappingCampos));
+assert('si ningún empleado coincide sale "Sin controlar", no rojo con toda la nómina',
+  semaforoTierOf(sNadie) === 'unchecked' && /Ningún empleado coincide/.test(sNadie.headline), sNadie.headline);
+
+const sSueltos = summarizeCatXEmpleados(runCatXEmpleados(iguales.slice(0, 4), tabCampos.slice(2), mappingCampos));
+assert('el que está en un solo archivo cuenta como diferencia y también en el total: 4 de 6, nunca más que el total',
+  sSueltos.unitsWithDiff === 4 && sSueltos.unitsTotal === 6, `${sSueltos.unitsWithDiff}/${sSueltos.unitsTotal}`);
+
+const sVieja = summarizeCatXEmpleados(corridaVieja);
+assert('una corrida vieja, que no guardó qué campos se compararon, no recibe un aviso inventado',
+  !sVieja.warnText && !sVieja.semaforoFloor && !sVieja.sinControlar && sVieja.unitsTotal === 2);
+
+// ── La diferencia neta cuenta empleados, y la baja que liquidó no falta ────
+
+const conBaja = [...iguales.slice(0, 2), { ...iguales[2], F_BAJA: '15/03/2026' }];
+const rBaja = runCatXEmpleados(conBaja, tabCampos.slice(0, 3), mappingCampos);
+assert('una baja que liquidó en el mes no da "Diferencia neta: -1" con todo en verde',
+  rBaja.summary.diff === 0 && rBaja.summary.tabTotal === 3 && rBaja.summary.tabBajas === 1);
+assert('…y el titular dice por qué los dos números no son iguales',
+  /Tabulado: 3 \(1 de baja/.test(summarizeCatXEmpleados(rBaja).headline), summarizeCatXEmpleados(rBaja).headline);
+const rRepetido = runCatXEmpleados([iguales[0], iguales[0]], tabCampos.slice(0, 1), mappingCampos);
+assert('un legajo repetido en Rep. Categ. cuenta una vez',
+  rRepetido.summary.catActivos === 1 && rRepetido.summary.diff === 0);
+
+// ── La fecha de alta es la del archivo ─────────────────────────────────────
+
+const rAltas = runCatXEmpleados([...iguales.slice(0, 1), { ...iguales[1], F_ALTA: 46082 }], tabCampos.slice(0, 1),
+  { ...mappingCampos, cat: { ...mappingCampos.cat, fAltaColumn: 'F_ALTA' } });
+assert('un alta del 01/03/2026 guardada como fecha de Excel no sale 28/02/2026',
+  rAltas.missingInTab[0].fAlta === '01/03/2026', rAltas.missingInTab[0].fAlta);
 
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail > 0) process.exit(1);

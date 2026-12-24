@@ -1,5 +1,6 @@
 // rendVsAsiento.js — Control 6: Rendimiento vs Asiento (Contabilidad Desglosada)
-import { diffStats } from './semaforo.js';
+import { diffStats, coverageFlags } from './semaforo.js';
+import { avisoCategoriaSinComparar, notaCostoTotal, conUnidadesDeUnSoloLado } from './rendVsTabu.js';
 import { isDiff, currentTolerance } from './tolerance.js';
 import { renderExportMenu } from '../ui/exportMenu.js';
 import { loadExcelJS, downloadWorkbook, downloadCsv, copyRowsToClipboard } from '../utils/exportData.js';
@@ -8,7 +9,7 @@ import { makeLegajoKey } from '../utils/legajo.js';
 import { periodSuffix } from '../utils/dates.js';
 import { resumenStats } from './resumenStats.js';
 import {
-  renderVerdict, renderTiles, renderIssues, renderResumenDetalle,
+  renderVerdict, renderTiles, renderIssues, renderChecks, renderResumenDetalle,
   mvClass, mvArrow, fmtSigned,
 } from '../ui/resultBlocks.js';
 import { estadoDeFila } from '../ui/tableTools.js';
@@ -295,6 +296,96 @@ const CUADRE_EPS = 0.01;
 /** Por debajo de medio centavo un importe movido se lee como cero: esa categoría no se muestra en el aviso. */
 const MEDIO_CENTAVO = 0.005;
 
+// ── Qué se comparó y qué no ───────────────────────────────────────────────────
+//
+// Un centro que está en UN SOLO archivo, con importe, es una diferencia (D-140).
+// Lo que quedó sin comparar por otro motivo (una columna del Rendimiento sin
+// indicar, un centro que se reparte por persona y no se pudo repartir) no es
+// diferencia, pero tampoco puede salir en verde. Todo sale de las filas y no de
+// los conteos guardados: una corrida vieja decía «0 sin datos en CONTA» aunque
+// le faltara el centro.
+
+/** ¿El centro del Rendimiento no está en la Contabilidad? */
+const sinConta = r => !r.soloEnConta && (r.sinContaData || r.cTotal == null);
+
+/** Los centros que están sólo en la Contabilidad, con la forma de una fila de la Planilla. */
+function filasSoloEnConta(results) {
+  // Un centro «por persona» que no se pudo repartir no falta en el Rendimiento:
+  // faltan sus legajos en el listado de CC x Empleado, y para eso está el aviso (D-101).
+  const porRepartir = new Set((results.avisosReparto || []).map(a => normCCName(a.ccNombre)).filter(Boolean));
+  return (results.ccsSoloEnConta || []).map(o => {
+    const fila = { ccCode: '', ccName: o.ccName, soloEnConta: true, sinRepartir: porRepartir.has(normCCName(o.ccName)) };
+    for (const c of COLS) { fila[c.rKey] = null; fila[c.cKey] = o[c.cKey]; fila[c.dKey] = null; }
+    return fila;
+  });
+}
+
+/** ¿Tiene importe en el único archivo donde está? */
+const tieneImporte = r => COMPONENT_COLS.some(c => hasDiff(r[c.cKey]) || hasDiff(r[c.rKey]));
+
+const faltaDeUnLado = r => (sinConta(r) || (r.soloEnConta && !r.sinRepartir)) && tieneImporte(r);
+
+const tieneDiferencia = r => faltaDeUnLado(r) || COMPONENT_COLS.some(c => hasDiff(r[c.dKey]));
+
+/** Las categorías que la Contabilidad trae y el Rendimiento no: sin la columna, o con la celda vacía. */
+function categoriasSinComparar(r) {
+  if (r.soloEnConta || sinConta(r)) return [];
+  return COMPONENT_COLS.filter(c => r[c.dKey] == null && Math.abs(r[c.cKey] ?? 0) > CUADRE_EPS);
+}
+
+/** El estado de un centro en la Planilla. `cruce` en `false`: no se comparó ninguno, así que nada es diferencia. */
+function estadoDeCentro(r, cruce) {
+  if (cruce && faltaDeUnLado(r)) return 'conDif';
+  const faltan = categoriasSinComparar(r);
+  // Una categoría sin importe de ningún lado no cuenta: no hay nada que comparar.
+  return estadoDeFila(COMPONENT_COLS.filter(c => r[c.dKey] != null || faltan.includes(c)).map(c => r[c.dKey]));
+}
+
+/** Los centros de los dos archivos y sus conteos: los comparten la tarjeta, el Detalle y el semáforo. */
+function contarCentros(results) {
+  const soloConta = filasSoloEnConta(results);
+  // Un centro de la Contabilidad en cero no es un caso: se ve en la Planilla y no se cuenta.
+  const soloConImporte = soloConta.filter(tieneImporte);
+  const enLosDos = results.rows.filter(r => !sinConta(r));
+  const comparados = enLosDos.filter(r => COMPONENT_COLS.some(c => r[c.dKey] != null)).length;
+  const cruce = comparados > 0;
+  // Los que no se pudieron repartir por persona no son un área del Rendimiento: no
+  // entran en la cuenta de centros, sólo impiden el verde.
+  const todas = [...results.rows, ...soloConImporte.filter(r => !r.sinRepartir)];
+  return {
+    cruce, comparados,
+    enLosDos:    enLosDos.length,
+    total:       todas.length,
+    filas:       [...results.rows, ...soloConta],
+    conDif:      cruce ? todas.filter(tieneDiferencia) : [],
+    sinDif:      todas.filter(r => ['centavo', 'margen'].includes(estadoDeCentro(r, cruce))).length,
+    sinConta:    results.rows.filter(sinConta).length,
+    faltaEnConta: results.rows.filter(r => sinConta(r) && tieneImporte(r)).length,
+    soloConta:   soloConImporte.filter(r => !r.sinRepartir),
+    sinRepartir: soloConImporte.filter(r => r.sinRepartir),
+    incompletos: results.rows.filter(r => categoriasSinComparar(r).length > 0).length,
+  };
+}
+
+/** Los centros que cuentan como diferencia por estar en un solo archivo, para agruparlos en `motivos.js`. */
+export const soloDeUnLadoRendVsAsiento = results => contarCentros(results).conDif.filter(faltaDeUnLado);
+
+const sumaConta = filas => filas.reduce((s, r) => s + (r.cTotal ?? 0), 0);
+
+/** Lo que impide el verde sin ser una diferencia, dicho corto para el titular. */
+const pendientes = (n, avisos) => [
+  ...(n.incompletos > 0 ? [`${n.incompletos} con algo sin comparar`] : []),
+  ...(n.sinRepartir.length > 0 ? [`${fmt(sumaConta(n.sinRepartir))} de ${n.sinRepartir.map(r => r.ccName).join(', ')} sin repartir`] : []),
+  ...(avisos.length > 0 && n.incompletos === 0 ? ['quedó algo sin comparar'] : []),
+];
+
+/** Por qué no se comparó nada, con qué revisar. */
+const motivoSinComparar = n => n.enLosDos === 0
+  ? 'Ningún centro de costo del Rendimiento coincide con los de la Contabilidad. Revisá que sean los archivos '
+    + 'correctos y la columna de centro de costo, o indicá en el Paso 2 a qué área va cada centro.'
+  : 'No se pudo comparar ningún importe del Rendimiento contra la Contabilidad. Revisá las columnas elegidas al '
+    + 'cargar los archivos.';
+
 // ── El sub-objeto que dibuja el tablero del Resumen ─────────────────────────
 //
 // La unidad es el CENTRO DE COSTO, como en Rendimiento vs Tabulado. Cada CC se
@@ -325,7 +416,7 @@ function ccKeyRva(i) {
 function resumenDelRendVsAsiento(results) {
   const instancias = instanciasPorCategoriaRva(results.rows);
 
-  return resumenStats({
+  const resumen = resumenStats({
     unit: 'cc',
     tolerance: currentTolerance(),
     rows: instancias,
@@ -340,6 +431,9 @@ function resumenDelRendVsAsiento(results) {
     bridge: results.bridge || null,
     // Este control no trae empresa: la unidad ya es el centro de costo.
     notApplicable: ['group'],
+  });
+  return conUnidadesDeUnSoloLado(resumen, {
+    rows: contarCentros(results).conDif.filter(faltaDeUnLado), key: ccKeyRva, unitLabel: i => i.ccName || i.ccCode,
   });
 }
 
@@ -999,10 +1093,10 @@ export function runRendVsAsiento(rendRows, _tabRows, mapping) {
     const rTotal    = (rPrecio ?? 0) + (rEstimulo ?? 0) + (rCargas ?? 0) + (rProvMes ?? 0) + (rProvCcss ?? 0);
 
     const nameKey = normCCName(ccName);
-    const conta   = nameKey ? contaGroups.get(nameKey) : null;
+    const conta   = (nameKey && contaGroups.get(nameKey)) || null;
     if (conta) matchedCCs.add(nameKey);
 
-    rows.push({
+    const fila = {
       ccCode, ccName,
       rPrecio, rEstimulo, rCargas, rProvMes, rProvCcss, rTotal,
       cPrecio:   conta ? conta.precio   : null,
@@ -1018,7 +1112,11 @@ export function runRendVsAsiento(rendRows, _tabRows, mapping) {
       dProvCcss: diffOrNull(conta?.provCcss, rProvCcss),
       dTotal:    diffOrNull(conta?.total, rTotal),
       sinContaData: conta === null,
-    });
+    };
+    // Con una categoría sin comparar, el total tampoco se compara: la resta daría
+    // el importe de esa columna como si fuera una diferencia.
+    if (categoriasSinComparar(fila).length > 0) fila.dTotal = null;
+    rows.push(fila);
   }
 
   const fal = cruzarFal({ rend: falRend, conta: falConta, filas: falFilas, config });
@@ -1038,6 +1136,17 @@ export function runRendVsAsiento(rendRows, _tabRows, mapping) {
       });
     }
   }
+
+  // Una columna del Rendimiento que no se reconoció (o vino vacía) y que la
+  // Contabilidad sí trae: no se compara y se dice.
+  const avisos = [];
+  const notas  = [];
+  for (const c of COMPONENT_COLS) {
+    const n = rows.filter(r => categoriasSinComparar(r).includes(c)).length;
+    if (n > 0) avisos.push(avisoCategoriaSinComparar({ cat: c, n, lado: 'la Contabilidad', rend: rm }));
+  }
+  const costoTotal = notaCostoTotal(rendRows, rm);
+  if (costoTotal) notas.push(costoTotal);
 
   // Un aviso por centro "por persona" con legajos sin repartir. Que el listado
   // no esté es una cosa y que un legajo no figure en él es otra: cada una dice
@@ -1140,6 +1249,7 @@ export function runRendVsAsiento(rendRows, _tabRows, mapping) {
 
   return {
     summary, rows, ccsSoloEnConta,
+    avisos, notas,
     fal,
     avisosReparto,
     dimensionesLegajoMal,
@@ -1175,8 +1285,9 @@ function bridgeDelRunRendVsAsiento(rows, ccsSoloEnConta) {
     + ccsSoloEnConta.reduce((s, o) => s + (o.cTotal ?? 0), 0);
   const diffComparada = rows.reduce((s, r) => s + (r.dTotal ?? 0), 0);
 
-  const sinConta = rows.filter(r => r.sinContaData);
-  const soloCount = sinConta.length + ccsSoloEnConta.length;
+  const faltan = rows.filter(r => r.sinContaData);
+  const incompletos = rows.filter(r => !r.sinContaData && r.dTotal === null);
+  const soloCount = faltan.length + ccsSoloEnConta.length + incompletos.length;
 
   return {
     steps: [
@@ -1193,11 +1304,13 @@ function bridgeDelRunRendVsAsiento(rows, ccsSoloEnConta) {
     uncompared: soloCount === 0 ? null : {
       label: (() => {
         const bits = [];
-        if (sinConta.length > 0) bits.push(`${sinConta.length} sin datos en la CONTA`);
+        if (faltan.length > 0) bits.push(`${faltan.length} sin datos en la CONTA`);
         if (ccsSoloEnConta.length > 0) bits.push(`${ccsSoloEnConta.length} sólo en la CONTA`);
+        if (incompletos.length > 0) bits.push(`${incompletos.length} sin comparar`);
         return `${bits.join(' y ')}, por`;
       })(),
-      amount: sinConta.reduce((s, r) => s + (r.rTotal ?? 0), 0)
+      amount: faltan.reduce((s, r) => s + (r.rTotal ?? 0), 0)
+            + incompletos.reduce((s, r) => s + (r.rTotal ?? 0), 0)
             + ccsSoloEnConta.reduce((s, o) => s + (o.cTotal ?? 0), 0),
     },
   };
@@ -1216,7 +1329,9 @@ export function summarizeRendVsAsiento(results) {
     };
   }
   const s = results.summary;
-  const anyDiff = COLS.some(c => {
+  const n = contarCentros(results);
+  const avisos = results.avisos || [];
+  const anyDiff = n.conDif.length > 0 || COLS.some(c => {
     const k = `dif${c.key.charAt(0).toUpperCase()}${c.key.slice(1)}`;
     return s[k] > 0;
   });
@@ -1226,7 +1341,7 @@ export function summarizeRendVsAsiento(results) {
   const amountFields = COLS
     .filter(c => c.key !== 'total')
     .map(c => ({ key: c.dKey, get: r => r[c.dKey] }));
-  const { unitsWithDiff, diffTotalAmount, worstCase } = diffStats(
+  const { diffTotalAmount, worstCase } = diffStats(
     results.rows, amountFields, row => row.ccName || row.ccCode
   );
 
@@ -1234,27 +1349,46 @@ export function summarizeRendVsAsiento(results) {
   // unidades, pero si no cierra o no se pudo comparar el semáforo no va en verde.
   const fal = results.fal || null;
   const falMal = falConProblema(fal);
+  const cobertura = coverageFlags({
+    compared: n.comparados, uncompared: avisos.length + n.incompletos + n.sinRepartir.length,
+  });
+  const falta = pendientes(n, avisos);
+  const partes = [
+    `${n.total} centro${n.total === 1 ? '' : 's'} de costo`,
+    `${n.sinConta} sin datos en CONTA`,
+    ...(n.soloConta.length > 0 ? [`${n.soloConta.length} sólo en CONTA por ${fmt(sumaConta(n.soloConta))}`] : []),
+    ...falta,
+    ...(!falMal ? [] : [fal.aviso ? 'FAL sin comparar' : `FAL con diferencia de ${fmt(fal.dif)}`]),
+  ].join(' · ');
 
   return {
-    status:   anyDiff || falMal ? 'warning' : 'success',
+    status:   anyDiff || falMal || cobertura.semaforoFloor || cobertura.sinControlar ? 'warning' : 'success',
     semaforoFloor: falMal ? 'warn' : null,
-    // Qué se lee en la tarjeta cuando los centros cierran y lo amarillo es el FAL.
-    warnText: falMal ? (fal.aviso ? 'FAL sin comparar' : 'FAL con diferencia') : null,
-    headline: `${s.total} centros de costo · ${s.sinContaData} sin datos en CONTA`
-      + (s.ccsSoloEnConta > 0 ? ` · ${s.ccsSoloEnConta} CCs sólo en CONTA` : '')
-      + (!falMal ? '' : (fal.aviso ? ' · FAL sin comparar' : ` · FAL con diferencia de ${fmt(fal.dif)}`)),
-    insights: COLS.map(c => {
+    ...cobertura,
+    // Qué se lee en la tarjeta cuando los centros cierran y lo amarillo es otra cosa.
+    warnText: cobertura.semaforoFloor ? 'quedó algo sin comparar'
+      : falMal ? (fal.aviso ? 'FAL sin comparar' : 'FAL con diferencia') : null,
+    headline: cobertura.sinControlar ? motivoSinComparar(n) : partes + (falMal || cobertura.semaforoFloor ? '.' : ''),
+    insights: [
+      ...avisos.map(a => ({ type: 'warning', label: a, value: '' })),
+      ...(results.notas || []).map(a => ({ type: 'info', label: a, value: '' })),
+      ...(n.faltaEnConta > 0
+        ? [{ type: 'warning', label: 'centros de costo del Rendimiento que faltan en la Contabilidad', value: n.faltaEnConta }] : []),
+      ...(n.soloConta.length > 0
+        ? [{ type: 'warning', label: 'centros de costo de la Contabilidad que faltan en el Rendimiento', value: n.soloConta.length }] : []),
+    ].concat(COLS.map(c => {
       const k = `dif${c.key.charAt(0).toUpperCase()}${c.key.slice(1)}`;
       return { type: s[k] > 0 ? 'warning' : 'success', label: `diferencias ${c.label}`, value: s[k] };
-    }).concat(!fal ? [] : [fal.aviso
+    })).concat(!fal ? [] : [fal.aviso
       ? { type: 'warning', label: fal.aviso, value: '' }
       : { type: falMal ? 'warning' : 'success', label: 'diferencia FAL (por total)', value: fmt(fal.dif) }]),
     unit: 'cc',
-    unitsTotal: s.total,
-    unitsWithDiff,
+    unitsTotal: n.total,
+    unitsWithDiff: n.conDif.length,
     diffTotalAmount,
     worstCase,
-    contextNote: !falMal ? null
+    contextNote: cobertura.semaforoFloor ? `${falta.join(' · ')}${falMal ? ' · FAL para revisar' : ''}`
+      : !falMal ? null
       : (fal.aviso ? 'el FAL no se comparó' : `FAL: ${fmt(fal.dif)} de diferencia en el total`),
     resumen: resumenDelRendVsAsiento(results),
   };
@@ -1270,7 +1404,7 @@ export function renderRendVsAsientoResults(results, container) {
     return;
   }
 
-  const { rows, ccsSoloEnConta, summary } = results;
+  const { rows } = results;
 
   if (!rows || rows.length === 0) {
     container.innerHTML = `<p class="text-muted" style="padding:var(--sp-4);">Sin datos.</p>`;
@@ -1280,8 +1414,8 @@ export function renderRendVsAsientoResults(results, container) {
   const componentCols = COLS.filter(c => c.key !== 'total');
   const totalsAll = {};
   for (const c of COLS) totalsAll[c.dKey] = rows.reduce((s, r) => s + (r[c.dKey] ?? 0), 0);
-  const ccsWithDiff = rows.filter(r => componentCols.some(c => hasDiff(r[c.dKey])));
-  const okCount = rows.length - ccsWithDiff.length;
+  const n = contarCentros(results);
+  const ccsWithDiff = n.conDif;
 
   container.innerHTML = '';
 
@@ -1290,31 +1424,70 @@ export function renderRendVsAsientoResults(results, container) {
     resumen(panel) {
       const fal = results.fal || null;
       const falMal = falConProblema(fal);
-      const tone = ccsWithDiff.length === 0 && !falMal ? 'ok' : 'warn';
-      renderVerdict(panel, {
-        tone,
-        title: ccsWithDiff.length === 0
-          ? `Rendimiento y CONTA coinciden en todos los centros de costo${
-            !falMal ? '' : (fal.aviso ? ', pero el FAL no se comparó' : ', pero no en el FAL')}.`
-          : `${ccsWithDiff.length} de ${rows.length} centros de costo tienen diferencia.`,
-        body: ccsWithDiff.length === 0
-          ? `${rows.length} centro${rows.length === 1 ? '' : 's'} de costo verificados, sin diferencias.`
-          : `Diferencia total de <strong>${fmt(totalsAll.dTotal)}</strong> en COSTO TOTAL (CONTA − Rend). El detalle completo está en la solapa «Planilla».`,
-      });
+      const avisos = results.avisos || [];
+      const notas  = results.notas || [];
+      const falta  = pendientes(n, avisos);
+      const cuantos = k => `${k} centro${k === 1 ? '' : 's'} de costo`;
+      // Los centros que no se pudieron restar: no están en la tarjeta de la diferencia y sí en el TOTAL de la Planilla.
+      const sinTotal = n.filas.filter(r => r.dTotal == null && (!r.soloEnConta || tieneImporte(r))).length;
+      const difPlanilla = n.filas.reduce((s, r) => s + (r.cTotal ?? 0) - (r.rTotal ?? 0), 0);
+      const unLado = [
+        ...(n.faltaEnConta ? [`${n.faltaEnConta} ${n.faltaEnConta === 1 ? 'falta' : 'faltan'} en la Contabilidad`] : []),
+        ...(n.soloConta.length ? [`${n.soloConta.length} ${n.soloConta.length === 1 ? 'falta' : 'faltan'} en el Rendimiento`] : []),
+      ].join(' y ');
+      if (!n.cruce) {
+        renderVerdict(panel, { tone: 'warn', title: 'Sin controlar: no se comparó ningún centro de costo.', body: motivoSinComparar(n) });
+      } else {
+        renderVerdict(panel, {
+          tone: ccsWithDiff.length === 0 && !falMal && falta.length === 0 ? 'ok' : 'warn',
+          title: ccsWithDiff.length > 0
+            ? `${ccsWithDiff.length} de ${n.total} centros de costo tienen diferencia.`
+            : falta.length > 0
+              ? 'Quedó algo sin comparar; en lo demás no hay diferencias'
+                + `${!falMal ? '' : (fal.aviso ? ' (el FAL tampoco se comparó)' : ', salvo en el FAL')}.`
+              : `Rendimiento y CONTA coinciden en todos los centros de costo${
+                !falMal ? '' : (fal.aviso ? ', pero el FAL no se comparó' : ', pero no en el FAL')}.`,
+          body: ccsWithDiff.length === 0
+            ? `${cuantos(n.sinDif)} verificado${n.sinDif === 1 ? '' : 's'}, sin diferencias.${falta.length ? ` Falta: ${esc(falta.join(' · '))}.` : ''}`
+            : (unLado ? `De esos, ${unLado}. ` : '')
+              + `Diferencia total de <strong>${fmt(totalsAll.dTotal)}</strong> en COSTO TOTAL (CONTA − Rend)${
+                sinTotal > 0 ? `, sin contar ${cuantos(sinTotal)} que no se pudieron restar` : ''}. ${
+                falta.length ? `Además quedó sin comparar: ${esc(falta.join(' · '))}. ` : ''}El detalle completo está en la solapa «Planilla».`,
+        });
+      }
 
       const tiles = [
-        { label: 'Centros de costo', value: rows.length,
-          sub: summary?.sinContaData > 0 ? `${summary.sinContaData} sin datos en CONTA` : 'todos con datos en CONTA' },
-        { label: 'Sin diferencia', value: okCount, tone: 'ok' },
+        { label: 'Centros de costo', value: n.total,
+          sub: [
+            ...(n.sinConta > 0 ? [`${n.sinConta} sin datos en CONTA`] : []),
+            ...(n.soloConta.length + n.sinRepartir.length > 0 ? [`${n.soloConta.length + n.sinRepartir.length} sólo en CONTA`] : []),
+          ].join(' · ') || 'todos en los dos archivos' },
+        { label: 'Sin diferencia', value: n.sinDif, tone: 'ok' },
         { label: 'Con diferencia', value: ccsWithDiff.length, tone: ccsWithDiff.length > 0 ? 'error' : 'ok' },
-        { label: 'Dif. COSTO TOTAL', value: fmt(totalsAll.dTotal), tone: hasDiff(totalsAll.dTotal) ? 'error' : 'ok' },
+        { label: 'Dif. COSTO TOTAL', value: fmt(totalsAll.dTotal),
+          sub: sinTotal > 0
+            ? `sin contar ${cuantos(sinTotal)} que no se ${sinTotal === 1 ? 'pudo' : 'pudieron'} restar · con ${sinTotal === 1 ? 'ése' : 'ésos'}, ${fmt(difPlanilla)}: es el TOTAL de la Planilla en «Todos»` : undefined,
+          tone: hasDiff(totalsAll.dTotal) ? 'error' : sinTotal > 0 ? 'warn' : 'ok' },
       ];
-      if (ccsSoloEnConta?.length) tiles.push({ label: 'CCs sólo en CONTA', value: ccsSoloEnConta.length, tone: 'warn' });
+      const soloConta = [...n.soloConta, ...n.sinRepartir];
+      if (soloConta.length) {
+        tiles.push({ label: 'Sólo en CONTA', value: soloConta.length, tone: 'warn', sub: `por ${fmt(sumaConta(soloConta))}` });
+      }
       if (fal && !fal.aviso) {
         tiles.push({ label: 'Dif. FAL', value: fmt(fal.dif), tone: falMal ? 'error' : 'ok',
           sub: `Rend ${fmt(fal.rend)} · CONTA ${fmt(fal.conta)}` });
       }
       renderTiles(panel, tiles);
+
+      if (avisos.length + notas.length > 0) {
+        renderChecks(panel, {
+          heading: 'Chequeos',
+          items: [
+            ...avisos.map(a => ({ label: 'Aviso', ok: false, detail: a })),
+            ...notas.map(a => ({ label: 'Nota', ok: true, detail: a })),
+          ],
+        });
+      }
 
       // El FAL va por total: el asiento lo carga sin centro de costo (D-129).
       if (falMal) {
@@ -1367,10 +1540,21 @@ export function renderRendVsAsientoResults(results, container) {
       renderAvisosPorLegajo(panel, results);
 
       if (ccsWithDiff.length > 0) {
-        const top = [...ccsWithDiff].sort((a, b) => Math.abs(b.dTotal ?? 0) - Math.abs(a.dTotal ?? 0)).slice(0, 5);
+        const peso = r => Math.abs((faltaDeUnLado(r) ? (r.soloEnConta ? r.cTotal : r.rTotal) : r.dTotal) ?? 0);
+        const top = [...ccsWithDiff].sort((a, b) => peso(b) - peso(a)).slice(0, 5);
         renderIssues(panel, {
           heading: `Casos para revisar · ${top.length} de ${ccsWithDiff.length}`,
           items: top.map(r => {
+            if (faltaDeUnLado(r)) {
+              return {
+                sev: 'hi',
+                who: r.ccName || `CC ${r.ccCode}`,
+                sub: r.ccName && r.ccCode ? `CC ${r.ccCode}` : null,
+                what: r.soloEnConta ? 'Está en la Contabilidad y falta en el Rendimiento.'
+                  : 'Está en el Rendimiento y falta en la Contabilidad.',
+                why: `COSTO TOTAL del centro: ${fmt(r.soloEnConta ? r.cTotal : r.rTotal)}.`,
+              };
+            }
             const diffCols = componentCols.filter(c => hasDiff(r[c.dKey]))
               .sort((a, b) => Math.abs(r[b.dKey]) - Math.abs(r[a.dKey]));
             const worst = diffCols[0];
@@ -1378,7 +1562,7 @@ export function renderRendVsAsientoResults(results, container) {
             return {
               sev: diffCols.length > 1 ? 'hi' : 'lo',
               who: r.ccName || `CC ${r.ccCode}`,
-              sub: r.ccName ? `CC ${r.ccCode}` : null,
+              sub: r.ccName && r.ccCode ? `CC ${r.ccCode}` : null,
               what: `${worst.label}: diferencia de ${fmt(Math.abs(r[worst.dKey]))}`,
               why: rest > 0 ? `y ${rest} columna${rest === 1 ? '' : 's'} más con diferencia (CONTA − Rend).` : 'CONTA − Rend.',
               right: `<span class="${mvClass(r[worst.dKey])}">${mvArrow(r[worst.dKey])} ${fmtSigned(r[worst.dKey])}</span>`,
@@ -1503,9 +1687,11 @@ function etiquetasDeMovimiento(mov) {
 // este control tenga su ficha por centro de costo, el orden vuelve ahí.
 
 function renderRendVsAsientoPlanilla(container, results) {
-  const { rows, ccsSoloEnConta, summary, meta } = results;
+  const { summary, meta } = results;
+  // Los centros que están sólo en la Contabilidad van en la misma tabla: cuentan
+  // como diferencia igual que uno que está en los dos y no cierra.
+  const { filas: rows, cruce } = contarCentros(results);
 
-  const componentCols = COLS.filter(c => c.key !== 'total');
   const suma = (key) => rows.reduce((acc, r) => acc + (r[key] ?? 0), 0);
 
   // Zoom: la celda de CONTA es clickeable si el run guardó el detalle (un run
@@ -1513,7 +1699,7 @@ function renderRendVsAsientoPlanilla(container, results) {
   const drillable = (meta?.detalle?.length || 0) > 0;
   const contaCell = (c) => (r) => {
     const val = r[c.cKey];
-    if (!drillable || val === null) return esc(fmt(val));
+    if (!drillable || val == null) return esc(fmt(val));
     return `<button type="button" class="rva-drill"
       data-drill-cc="${esc(normCCName(r.ccName) || '')}" data-drill-cat="${esc(c.key)}"
       data-drill-label="${esc(r.ccName)}" data-drill-val="${val}"
@@ -1523,7 +1709,14 @@ function renderRendVsAsientoPlanilla(container, results) {
   // La CONTA ya viene movida por la regla por legajo (D-103): el nombre del área
   // lleva una etiqueta con lo que entró o salió, y el detalle al pasar el mouse.
   const movimientos = meta?.movimientosPorArea || {};
-  const ccNameCell = r => esc(r.ccName) + etiquetasDeMovimiento(movimientos[normCCName(r.ccName)]);
+  const etiquetaDeLado = r => {
+    const texto = r.sinRepartir ? 'Sin repartir por persona'
+      : !tieneImporte(r) ? null
+      : r.soloEnConta ? 'Falta en el Rendimiento'
+      : sinConta(r) ? 'Falta en CONTA' : null;
+    return texto ? ` <span class="badge badge--warning">${texto}</span>` : '';
+  };
+  const ccNameCell = r => esc(r.ccName) + etiquetaDeLado(r) + etiquetasDeMovimiento(movimientos[normCCName(r.ccName)]);
 
   const columns = [
     { key: 'ccCode', label: 'CC',              band: 'Identificación' },
@@ -1535,8 +1728,8 @@ function renderRendVsAsientoPlanilla(container, results) {
         band: c.label, num: true, cell: contaCell(c) },
       { key: c.dKey, label: 'CTRL', sub: 'CONTA − Rend', band: c.label, diff: true, close: true,
         absentLabel: 'sin comparar',
-        // La resta de los totales, no la suma de la columna: es el número que
-        // muestra la tile "Dif. COSTO TOTAL" del Resumen.
+        // La resta de los totales, no la suma de la columna: un centro que está en
+        // un solo archivo suma de un lado y de ninguno del otro.
         total: () => suma(c.cKey) - suma(c.rKey) },
     ]),
   ];
@@ -1551,8 +1744,13 @@ function renderRendVsAsientoPlanilla(container, results) {
     // La unidad de este control es el CENTRO DE COSTO. El estado sale de las
     // cinco categorías componentes, no de COSTO TOTAL: ése es la suma de esas
     // cinco y contaría dos veces la misma diferencia (igual que el Resumen).
-    estadoDe: r => estadoDeFila(componentCols.map(c => r[c.dKey])),
-    getLabel: r => `${r.ccCode} — ${r.ccName}`,
+    estadoDe: r => estadoDeCentro(r, cruce),
+    marcas: [
+      { value: 'sinConta',  label: 'Falta en CONTA',           match: r => sinConta(r) && tieneImporte(r) },
+      { value: 'soloConta', label: 'Falta en el Rendimiento',  match: r => !!r.soloEnConta && !r.sinRepartir && tieneImporte(r) },
+      { value: 'sinRepartir', label: 'Sin repartir por persona', match: r => !!r.sinRepartir },
+    ],
+    getLabel: r => r.ccCode ? `${r.ccCode} — ${r.ccName}` : r.ccName,
     searchLabel: 'Buscar centro de costo',
     searchPlaceholder: 'Código o nombre de CC…',
     stickyCols: 2, col1Width: 100,
@@ -1562,7 +1760,6 @@ function renderRendVsAsientoPlanilla(container, results) {
       renderBadges(host, summary);
       renderFalEnPlanilla(host, results.fal);
     },
-    afterTable: (host) => renderCcsSoloEnConta(host, { ccsSoloEnConta, drillable }),
     onExport: (exportEl) => renderExportMenu(exportEl, {
       onExcel: () => exportRendVsAsientoToXlsx(results),
       onCsv:   () => downloadCsv(csvHeaders, csvRows(), `RendVsAsiento_${periodSuffix(results.period)}.csv`),
@@ -1570,8 +1767,8 @@ function renderRendVsAsientoPlanilla(container, results) {
     }),
   });
 
-  // Un solo listener para todo el panel (la planilla y la tabla de CCs
-  // huérfanos): la celda de CONTA abre el desglose de esa celda.
+  // Un solo listener para todo el panel: la celda de CONTA abre el desglose de
+  // esa celda.
   //
   // **La fila de TOTAL ya no desglosa**, y es a propósito: ahora la reescribe la
   // pieza compartida cada vez que el analista filtra ("TOTAL de la selección"),
@@ -1632,40 +1829,6 @@ function renderFalEnPlanilla(host, fal) {
     <span class="badge badge--${estado[0]}">${esc(estado[1])}</span>
     ${fal.aviso ? `<span>${esc(fal.aviso)}</span>` : ''}`;
   host.appendChild(el);
-}
-
-/** Los CCs que están en la CONTA y no tienen contraparte en el Rendimiento. */
-function renderCcsSoloEnConta(host, { ccsSoloEnConta, drillable }) {
-  if (!ccsSoloEnConta?.length) return;
-
-  const celdas = (o, c) => {
-    const val = o[c.cKey];
-    if (!drillable || val === null) return `<td style="text-align:right;">${esc(fmt(val))}</td>`;
-    return `<td style="text-align:right;"><button type="button" class="rva-drill"
-      data-drill-cc="${esc(normCCName(o.ccName) || '')}" data-drill-cat="${esc(c.key)}"
-      data-drill-label="${esc(o.ccName)}" data-drill-val="${val}"
-      title="Ver el desglose: conceptos y empleados">${esc(fmt(val))}</button></td>`;
-  };
-
-  const det = document.createElement('details');
-  det.open = true;
-  det.style.cssText = 'margin-top:var(--sp-4);';
-  det.innerHTML = `
-    <summary style="cursor:pointer;font-weight:var(--fw-semibold);color:var(--color-warning);margin-bottom:var(--sp-2);">
-      ⚠ ${ccsSoloEnConta.length} CC${ccsSoloEnConta.length !== 1 ? 's' : ''} en CONTA sin contraparte en Rendimiento
-    </summary>
-    <div style="overflow-x:auto;">
-      <table class="data-table data-table--compact">
-        <thead>
-          <tr><th>Centro de Costo (sólo CONTA)</th>${COLS.map(c => `<th style="text-align:right;">${esc(c.label)}</th>`).join('')}</tr>
-        </thead>
-        <tbody>
-          ${ccsSoloEnConta.map(o => `<tr><td>${esc(o.ccName)}</td>${COLS.map(c => celdas(o, c)).join('')}</tr>`).join('')}
-        </tbody>
-      </table>
-    </div>
-  `;
-  host.appendChild(det);
 }
 
 // ── El panel de cuentas y conceptos utilizados ──────────────────────────────
@@ -2015,6 +2178,30 @@ function addDetallePorEmpleadoSheet(wb, detalle) {
   ws.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: 13 } };
 }
 
+/**
+ * Las filas y el TOTAL GENERAL de la hoja "Resumen": los mismos centros que la Planilla en pantalla, con los que
+ * están sólo en la Contabilidad, así los dos totales dan igual.
+ *
+ * El total va con fórmulas y no con valores: es más auditable para el cliente. Las filas de datos arrancan en la 3
+ * (el encabezado ocupa dos) y las columnas son fijas por contrato: código, nombre y tres por categoría. El CTRL es
+ * la resta de los dos totales y no la suma de su columna: el centro que está en un solo archivo no tiene CTRL.
+ */
+export function resumenParaExcel(results) {
+  const { filas } = contarCentros(results);
+  const primera = 3, ultima = 2 + filas.length, filaTotal = ultima + 1;
+  const letra = n => (n > 26 ? String.fromCharCode(64 + Math.floor((n - 1) / 26)) : '') + String.fromCharCode(65 + (n - 1) % 26);
+  const suma = key => filas.reduce((s, r) => s + (r[key] ?? 0), 0);
+
+  const totalRow = { ccCode: 'TOTAL GENERAL', ccName: '' };
+  COLS.forEach((c, i) => {
+    const rend = letra(3 + i * 3), conta = letra(4 + i * 3);
+    totalRow[c.rKey] = { formula: `SUM(${rend}${primera}:${rend}${ultima})`,   result: suma(c.rKey) };
+    totalRow[c.cKey] = { formula: `SUM(${conta}${primera}:${conta}${ultima})`, result: suma(c.cKey) };
+    totalRow[c.dKey] = { formula: `${conta}${filaTotal}-${rend}${filaTotal}`,  result: suma(c.cKey) - suma(c.rKey) };
+  });
+  return { filas, totalRow };
+}
+
 // La hoja "Resumen" migró a `writeGroupedContractSheet` (specs/contrato-export.md,
 // "Lo que faltaba para migrar los writers del Paso 6" — D-047); las otras 3
 // hojas (Desglose por CC, Detalle por empleado, CCs sólo en CONTA) no tienen
@@ -2026,7 +2213,7 @@ function addDetallePorEmpleadoSheet(wb, detalle) {
 // resto de los exports de Rendimiento (D-041).
 async function exportRendVsAsientoToXlsx(results) {
   await loadExcelJS();
-  const { rows, ccsSoloEnConta, meta, period } = results;
+  const { ccsSoloEnConta, meta, period } = results;
   const detalle  = meta?.detalle || [];
   const pSuffix  = periodSuffix(period);
   const { EXPORT_CONTRACTS } = await import('../exports/contracts.js');
@@ -2042,37 +2229,11 @@ async function exportRendVsAsientoToXlsx(results) {
   const numFmt  = '#,##0.00';
   const GRAY_HDR = 'FFE0E0E0';
 
-  // TOTAL GENERAL con fórmulas SUM (más auditable para el cliente que valores
-  // hardcoded) — las filas de datos van de la fila 3 (después del header de 2
-  // filas) a 2+rows.length; las columnas de cada categoría son fijas por
-  // contrato (ccCode/ccName + 3 por categoría), así que las letras se derivan
-  // del índice de columna, no de `ws.addRow` a mano.
-  const totals = {};
-  for (const c of COLS) { totals[c.rKey] = 0; totals[c.cKey] = 0; }
-  for (const r of rows) {
-    for (const c of COLS) { totals[c.rKey] += r[c.rKey] ?? 0; totals[c.cKey] += r[c.cKey] ?? 0; }
-  }
-  const firstDataRow = 3;
-  const lastDataRow  = 2 + rows.length;
-  const colLetter = n => {
-    let s = '', k = n;
-    while (k > 0) { const rem = (k - 1) % 26; s = String.fromCharCode(65 + rem) + s; k = Math.floor((k - 1) / 26); }
-    return s;
-  };
-  const sumFormula = colN => `SUM(${colLetter(colN)}${firstDataRow}:${colLetter(colN)}${lastDataRow})`;
+  const { filas, totalRow } = resumenParaExcel(results);
 
-  const totalRow = { ccCode: 'TOTAL GENERAL', ccName: '' };
-  COLS.forEach((c, i) => {
-    const startCol = 3 + i * 3;
-    const d = totals[c.cKey] - totals[c.rKey];
-    totalRow[c.rKey]           = { formula: sumFormula(startCol),     result: totals[c.rKey] };
-    totalRow[`c${cap(c.key)}`] = { formula: sumFormula(startCol + 1), result: totals[c.cKey] };
-    totalRow[c.dKey]           = { formula: sumFormula(startCol + 2), result: d };
-  });
-
-  writeGroupedContractSheet(wb, EXPORT_CONTRACTS.rend_vs_asiento, rows, {
+  writeGroupedContractSheet(wb, EXPORT_CONTRACTS.rend_vs_asiento, filas, {
     totalRow,
-    dimIf: r => r.sinContaData,
+    dimIf: r => r.sinContaData || r.soloEnConta,
     // El sub-encabezado real lleva el período ("Rend abr26") — un dato de la
     // corrida, no del contrato (que declara sólo 'Rend'/'CONTA' como default
     // de pantalla/CSV).

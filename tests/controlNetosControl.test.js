@@ -18,9 +18,11 @@
 globalThis.document = { addEventListener: () => {} };
 
 const { runControlNetos, summarizeControlNetos, DEFAULT_NETOS_CONFIG, detectarPerfilJubilado,
-        BANDAS, RUBROS } = await import('./js/controls/controlNetos.js');
+        BANDAS, RUBROS, renderControlNetosResults } = await import('./js/controls/controlNetos.js');
+const { semaforoTierOf } = await import('./js/controls/semaforo.js');
 const { CONTROL_REGISTRY } = await import('./js/controls/registry.js');
 const { categoriaKey } = await import('./js/parsers/escalaComercioParser.js');
+const { htmlDelResumen } = await import('./tests/helpers/solapaResumen.js');
 
 const { motivosNoCoinciden } = await import('./tests/helpers/motivosCoinciden.js');
 let ok = 0, fail = 0;
@@ -739,6 +741,152 @@ assert('residuo 0,00 con tolerancia 100: exacto', categoriaDe(0, 100) === 'exact
 assert('residuo 0,79 con tolerancia 100: dentro del margen', categoriaDe(0.79, 100) === 'margen');
 assert('residuo 150 con tolerancia 100: diferencia mayor', categoriaDe(150, 100) === 'diferencia');
 assert('sin neto para comparar: ninguna de las tres', categoriaDe(null, 100) === null);
+
+// ── Verde sólo si se miró todo ───────────────────────────────────────────────
+//
+// El titular, los contadores y el color salen del mismo balance: lo que no se
+// pudo controlar nunca se lee como "los netos cierran".
+
+const conColumna = (row, de, a) => Object.fromEntries(Object.entries(row).map(([k, v]) => [k === de ? a : k, v]));
+const okFila = (legajo, extra = {}) => fila(legajo, { NETO: NETO_TEO, ...extra });
+const color = (r) => semaforoTierOf(summarizeControlNetos(r));
+const titular = (r) => summarizeControlNetos(r).headline;
+
+assert('todo comparado y todo cierra: verde',
+  color(rOk) === 'ok' && titular(rOk) === 'El neto cierra contra el recibo teórico.');
+
+// La columna del neto con otro nombre: no hay contra qué comparar.
+const rSinColNeto = runControlNetos(escalaRows, [conColumna(okFila('1'), 'NETO', 'NETO A COBRAR')], mapping);
+assert('sin la columna del neto sale "Sin controlar" y el titular dice por qué',
+  color(rSinColNeto) === 'unchecked' && /no encontré la columna del neto/.test(titular(rSinColNeto)));
+{
+  // La pantalla cortaba en "Sin datos." y el motivo se perdía.
+  const nodo = () => ({ innerHTML: '', hijos: [], appendChild(h) { this.hijos.push(h); return h; } });
+  const antes = globalThis.document;
+  globalThis.document = { ...antes, createElement: nodo };
+  const cont = nodo();
+  renderControlNetosResults(rSinColNeto, cont);
+  globalThis.document = antes;
+  const html = cont.hijos.map(h => h.innerHTML).join(' ');
+  assert('…y la pantalla muestra el motivo, no "Sin datos."',
+    /No se pudo controlar ningún neto/.test(html) && /no encontré la columna del neto/.test(html));
+}
+
+// Cada empresa con SU columna de legajo, la que el analista confirmó en ese archivo.
+const conEmpresa2 = (rows2, legajoCol2, extra = {}) => runControlNetos(escalaRows, [okFila('1')],
+  { ...mapping, tab2Rows: rows2, tab2: { empleadoColumn: legajoCol2 }, ...extra });
+const rEmp2 = conEmpresa2([conColumna(okFila('2', { NETO: NETO_TEO - 500000 }), 'ID_EMPLEADO', 'LEGAJO')], 'LEGAJO');
+assert('la segunda empresa se controla aunque llame distinto a la columna de legajo',
+  rEmp2.rows.length === 2 && summarizeControlNetos(rEmp2).unitsWithDiff === 1);
+
+const rEmp2SinNeto = conEmpresa2([conColumna(okFila('2'), 'NETO', 'NETO A COBRAR')], 'ID_EMPLEADO');
+assert('una empresa que no se pudo controlar: amarillo, y el titular la nombra',
+  color(rEmp2SinNeto) === 'warn' && /no se controló Empresa 2/.test(titular(rEmp2SinNeto)));
+assert('…y no figura como controlada',
+  rEmp2SinNeto.empresas.join() === 'Empresa 1'
+  && rEmp2SinNeto.avisos.some(a => a.includes('Se controló 1 empresa de las 3')));
+const rEmp2SinLegajo = conEmpresa2([conColumna(okFila('2'), 'ID_EMPLEADO', 'NRO')], 'LEGAJO');
+assert('una empresa sin ningún legajo leído también avisa, en vez de pasar en silencio',
+  color(rEmp2SinLegajo) === 'warn' && rEmp2SinLegajo.avisos.some(a => /Empresa 2: no encontré ningún legajo/.test(a)));
+
+// Un legajo sin neto no es uno que cerró.
+const rUnoSinNeto = runControlNetos(escalaRows, [okFila('1'), okFila('2', { NETO: null })], mapping);
+const sUnoSinNeto = summarizeControlNetos(rUnoSinNeto);
+assert('un legajo de dos sin neto: amarillo y 1 comparado, no "los 2 netos cierran"',
+  color(rUnoSinNeto) === 'warn' && sUnoSinNeto.unitsTotal === 1 && sUnoSinNeto.unitsUncompared === 1
+  && /1 legajo sin neto para comparar/.test(sUnoSinNeto.headline));
+assert('ninguno con neto: "Sin controlar"',
+  color(runControlNetos(escalaRows, [okFila('1', { NETO: null })], mapping)) === 'unchecked');
+
+// ── El básico fuera de escala llega al color ─────────────────────────────────
+//
+// Una paritaria sin aplicar se compensa con el a cuenta de futuros aumentos: el
+// neto cierra igual, así que el básico es lo único que la delata.
+
+const rParitaria = runControlNetos(escalaRows,
+  [okFila('1', { '1003-SUELDO': 900000, '1017-A_CTA_FUT_AUMEN': 300000 })], mapping);
+assert('neto que cierra con el básico fuera de escala: amarillo, y el titular lo dice',
+  Math.abs(rParitaria.rows[0].residuo) < 0.01 && color(rParitaria) === 'warn'
+  && /1 legajo con el básico fuera de la escala/.test(titular(rParitaria)));
+
+// La categoría que no está en la escala no se verificó: no es "todos coinciden".
+assert('categoría que no está en la escala: amarillo, y el titular dice cuántos quedaron sin verificar',
+  color(rSinCat) === 'warn' && /1 legajo con el básico sin verificar \(su categoría no está en la escala\)/.test(titular(rSinCat)));
+assert('…y la ficha lleva la marca', rSinCat.rows[0].marcas.some(m => m.label === 'Básico sin verificar'));
+const rSinEscala = runControlNetos([], [okFila('1')], mapping);
+assert('sin la escala: amarillo, y el motivo es que no llegó',
+  color(rSinEscala) === 'warn' && /no llegó la escala/.test(titular(rSinEscala)));
+const rFueraSinCat = runControlNetos(escalaRows, [fila('1', {
+  CONVENIO: 'FUERA DE CONVENIO', CATEGORIA: 'Gerencia',
+  '3513-COMP_ANTIGUEDAD': 0, '1011-PRESENTISMO': 0,
+  '4567-INCRE_ADO_ABR26_NO': 0, '4569-RECOM_ADO_ABR26_NO': 0,
+  '4615-ANT_ADO_NOS_ADIC': 0, '4613-PRES_ADO_NOS_ADIC': 0, NETO: netoFuera,
+})], mapping);
+assert('al de fuera de convenio no se le pide estar en la escala: verde', color(rFueraSinCat) === 'ok');
+
+// Un básico proporcional (licencia, alta o baja a mitad de mes) pasa todos los meses: se informa y no cambia el
+// color. Sólo media categoría o más afuera es señal de que la paritaria no se aplicó.
+const fueraDe = (legajo, extra = {}) => okFila(legajo, { '1003-SUELDO': 900000, '1017-A_CTA_FUT_AUMEN': 300000, ...extra });
+const nomina = (n) => Array.from({ length: n }, (_, i) => okFila(String(i + 1)));
+const pantalla = (results) => htmlDelResumen(renderControlNetosResults, results);
+{
+  const r = runControlNetos(escalaRows, [...nomina(20), fueraDe('99')], mapping);
+  const s = summarizeControlNetos(r);
+  assert('un solo básico proporcional entre 21: verde', semaforoTierOf(s) === 'ok' && s.status === 'success' && !s.semaforoFloor);
+  assert('…el titular lo menciona y dice qué suele ser',
+    /Los 21 netos cierran.*1 legajo con el básico fuera de la escala: suele ser un sueldo proporcional por licencia, alta o baja/.test(s.headline));
+  assert('…y el legajo lleva la marca', r.rows[20].marcas.some(m => m.label === 'Básico fuera de escala'));
+  const html = pantalla(r);
+  assert('…la pantalla no pide mirar la categoría ni dice que no hay nada que revisar',
+    /Casos sueltos con el básico distinto al de la escala/.test(html) && /Legajo 99/.test(html)
+    && !/No hay nada que revisar/.test(html) && !/fijate si se aplicó la paritaria/.test(html));
+}
+{
+  // Otra categoría entera sin la paritaria, tapada por una nómina grande que está bien.
+  const cajero = { codCategoria: 2, categoria: 'Cajero A', categoriaKey: categoriaKey('Cajero A'), basicos: { 'Basico mayo': 1000000 } };
+  const correrCajeros = (fuera, bien) => runControlNetos([...escalaRows, cajero], [...nomina(20),
+    ...Array.from({ length: fuera }, (_, i) => fueraDe(String(100 + i), { CATEGORIA: 'Cajero A' })),
+    ...Array.from({ length: bien }, (_, i) => okFila(String(200 + i), { CATEGORIA: 'CAJERO A' }))], mapping);
+  const mitad = correrCajeros(2, 2);
+  const s = summarizeControlNetos(mitad);
+  assert('la mitad de una categoría fuera de escala: amarillo, y el titular nombra la categoría y nada más',
+    semaforoTierOf(s) === 'warn' && /en Cajero A \(2 de 4\)/.test(s.headline) && !/Vendedor B/.test(s.headline));
+  assert('…y la pantalla dice lo mismo', /en la mitad o más de la categoría/.test(pantalla(mitad)));
+  assert('menos de la mitad: verde', color(correrCajeros(2, 3)) === 'ok');
+}
+{
+  const cero = Object.fromEntries(Object.keys(fila('1')).filter(k => /^\d+-/.test(k)).map(k => [k, 0]));
+  const r = runControlNetos(escalaRows, [okFila('1'), fila('2', { ...cero, NETO: 0 })], mapping);
+  assert('el que no liquidó nada (sueldo 0 y neto 0) no cuenta como básico fuera de escala',
+    color(r) === 'ok' && !/fuera de la escala/.test(titular(r)));
+  // Fuera de convenio con una categoría que sí está en la escala: esa escala no es la suya.
+  const conv = runControlNetos(escalaRows, [okFila('1', { CONVENIO: 'Comercio' }), fila('2', {
+    CONVENIO: 'FUERA DE CONVENIO', '1003-SUELDO': 900000, '1017-A_CTA_FUT_AUMEN': 300000,
+    '3513-COMP_ANTIGUEDAD': 0, '1011-PRESENTISMO': 0,
+    '4567-INCRE_ADO_ABR26_NO': 0, '4569-RECOM_ADO_ABR26_NO': 0,
+    '4615-ANT_ADO_NOS_ADIC': 0, '4613-PRES_ADO_NOS_ADIC': 0, NETO: netoFuera,
+  })], mapping);
+  assert('al de fuera de convenio no se le pide el básico de la escala: verde, sin aviso ni marca',
+    conv.rows[1].escalaOk === false && color(conv) === 'ok' && !/fuera de la escala/.test(titular(conv))
+    && !conv.rows[1].marcas.some(m => m.label === 'Básico fuera de escala'));
+}
+
+// Una corrida guardada antes de que se anotara si llegó la escala trae las filas y no ese dato.
+const comoVieja = (r) => { const { escalaCargada, empresasSinControlar, ...vieja } = r; return vieja; };
+assert('una corrida vieja con todo verificado no recibe un aviso inventado',
+  color(comoVieja(rOk)) === 'ok' && titular(comoVieja(rOk)) === titular(rOk));
+assert('una corrida vieja sin la escala: el motivo es que no llegó, no que falte la categoría',
+  /sin verificar \(no llegó la escala\)/.test(titular(comoVieja(rSinEscala))));
+const rUnaSinCat = runControlNetos(escalaRows, [okFila('1'), okFila('2', { CATEGORIA: 'Aprendiz' })], mapping);
+assert('una corrida vieja con la escala y una categoría que falta: el motivo es la categoría',
+  /sin verificar \(su categoría no está en la escala\)/.test(titular(comoVieja(rUnaSinCat))));
+
+// ── El mes anterior es de la primera empresa ─────────────────────────────────
+
+const rPrevDos = conEmpresa2([okFila('1')], 'ID_EMPLEADO', { tab_prevRows: prevRows });
+assert('el mismo número de legajo en otra empresa es otra persona: no se compara contra ese mes anterior',
+  rPrevDos.rows[0].variacionMes !== null && rPrevDos.rows[1].variacionMes === null);
+assert('…y se avisa', rPrevDos.avisos.some(a => /mes anterior se comparó sólo contra Empresa 1/.test(a)));
 
 console.log(`\n${ok} ok, ${fail} fail`);
 if (fail > 0) process.exit(1);

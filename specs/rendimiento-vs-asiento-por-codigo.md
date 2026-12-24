@@ -90,6 +90,7 @@ Aviso (no default silencioso): si hay filas de CONTA con código en `ccPorPerson
 repartir (no se subió el listado, o el legajo no está en el listado), quedan con su CC_NOMBRE (→ salen "sólo
 en CONTA") **y** el resultado lleva un aviso en pantalla que diga cuántos legajos de qué centro no se
 pudieron repartir y qué hacer ("subí el listado de CC x Empleado" / "el legajo no figura en el listado").
+Desde D-140 ese centro se marca «Sin repartir por persona» en la Planilla e impide el verde, sin contar como diferencia.
 Usar el mecanismo de avisos que ya tenga el control (buscar `issues`/`renderIssues`/warnings en
 rendVsAsiento.js); si hay que sumar un campo al summary, que no rompa `tests/resumenContract.test.js` ni el
 semáforo (unidad sigue siendo 'cc').

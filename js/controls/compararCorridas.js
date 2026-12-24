@@ -50,6 +50,8 @@ function verificado(controlId, filasHoy, filasAntes, tolAntes) {
   const { difs, marcada } = DIFERENCIAS[controlId];
   if (marcada) return filasHoy.every(f => difs(f).every(num));
   const hoy = filasHoy.map(difs);
+  // Antes estaba en un solo archivo (D-140): no tenía ninguna cuenta. Corregido es que hoy tenga al menos una.
+  if (!filasAntes.some(f => difs(f).some(num))) return hoy.every(h => h.some(num));
   return filasAntes.map(difs).every(fila => fila.every((v, i) => !num(v) || Math.abs(v) <= tolAntes || hoy.every(h => num(h[i]))));
 }
 

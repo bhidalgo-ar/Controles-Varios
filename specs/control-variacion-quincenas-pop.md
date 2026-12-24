@@ -27,7 +27,9 @@ pesos y en porcentaje, si cambió el CBU, altas, bajas y neto.
 Si además se sube el **reporte de variaciones que exporta Axton** para la quincena actual, controla
 campo a campo lo generado contra ése y lista legajo por legajo dónde difieren. Ese archivo es
 **opcional**: sin él el control genera el reporte y no compara nada (status `'info'`, sin semáforo);
-con él, el semáforo cuenta legajos con alguna diferencia sobre legajos comparados.
+con él, el semáforo cuenta legajos con alguna diferencia sobre legajos comparados. El legajo que está en
+un solo archivo queda **sin comparar**: no cuenta como diferencia (§8, punto 4), pero impide el verde, y si no
+coincide ninguno sale «Sin controlar» (D-140).
 
 **El valor hora no es una columna del archivo:** se deriva como `Imp ÷ Cant` del concepto de horas
 normales (`1010` en POP), consolidando antes las liquidaciones de cada legajo.

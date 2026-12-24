@@ -19,7 +19,13 @@
 
 import { makeLegajoKey } from '../utils/legajo.js';
 import { isDiff, toleranceOfResults, withTolerance } from './tolerance.js';
-import { NR_CONCEPTS } from './nr.js';
+import { NR_CONCEPTS, soloDeUnLadoNr } from './nr.js';
+import { soloDeUnLadoBrutos } from './brutos.js';
+import { soloDeUnLadoGsPers } from './gsPers.js';
+import { ladoUnico } from './cruceDosLados.js';
+import { soloDeUnLadoRendVsTabu } from './rendVsTabu.js';
+import { soloDeUnLadoRendVsAsiento } from './rendVsAsiento.js';
+import { soloDeUnLadoRendXEe } from './rendXEe.js';
 import { MOTIVO_LABEL } from './novedadesLiquidacion.js';
 
 /** Desde cuántos casos una coincidencia de importe o de porcentaje se informa como motivo. */
@@ -361,7 +367,7 @@ const deM4p = (lados, importes, opts = {}) => ({
 
 const porCentroDeCosto = (cols, ladoTab) => (results) => (results.rows || []).flatMap(r => cols
   .filter(c => r[c.d] !== null && conDif(r[c.d]))
-  .map(c => ({ key: `${r.ccCode ?? ''}|${r.ccName ?? ''}`, id: r.ccCode || r.ccName, nombre: r.ccName,
+  .map(c => ({ ...unidadCentro(r),
     concepto: c.label, a: r[c[ladoTab]] ?? null, b: r[c.r] ?? null })));
 
 const catRend = (suf, label) => ({ label, d: `d${suf}`, r: `r${suf}`, t: `t${suf}`, c: `c${suf}` });
@@ -376,6 +382,13 @@ const pares = (rows, unidad, defs) => rows.flatMap(r => defs
   .filter(d => conDif(d.dif(r)))
   .map(d => ({ ...unidad(r), concepto: d.concepto, a: d.a(r), b: d.b(r) })));
 
+/** Quien está en un solo archivo (D-140) no tiene dos importes para restar: el motivo es el archivo donde falta. */
+const FALTA_EN_REPORTE = 'Está en el Tabulado y falta en el Reporte';
+const FALTA_EN_TAB = 'Está en el Reporte y falta en el Tabulado';
+const empleadosDeUnLado = (results, solos) => solos.map(r => ({ ...deLegajo(results)(r),
+  caso: ladoUnico(r) === 'tabulado' ? FALTA_EN_REPORTE : FALTA_EN_TAB }));
+const unidadCentro = (r) => ({ key: `${r.ccCode ?? ''}|${r.ccName ?? ''}`, id: r.ccCode || r.ccName, nombre: r.ccName });
+
 const deVariacion = {
   lados: { a: 'este período', b: 'el anterior', pistas: {
     sube: 'El mismo porcentaje en todos: un aumento general da exactamente esto.',
@@ -389,22 +402,29 @@ const deVariacion = {
 
 /** controlId → `{ lados, casos(results) }`. */
 const ADAPTADORES = {
-  brutos: { lados: { ...TAB_REP, pistas: PISTAS_SUELDO }, casos: (results) => pares(results.rows, deLegajo(results), [
+  brutos: { lados: { ...TAB_REP, pistas: PISTAS_SUELDO }, casos: (results) => [...pares(results.rows, deLegajo(results), [
     { concepto: 'Sueldo básico (SAL_BASE)', dif: r => r.ctrlSalBase, a: r => r.tabValSal, b: r => r.salBase },
     { concepto: 'A cuenta de futuros aumentos', dif: r => r.ctrlACuFutAumen, a: r => r.tabValAcu, b: r => r.aCuFutAumen },
-  ]) },
-  gs_pers: { lados: { ...TAB_REP, pistas: { falta: FALTA_CARGAR } }, casos: (results) => pares(results.rows, deLegajo(results), [
+  ]), ...empleadosDeUnLado(results, soloDeUnLadoBrutos(results))] },
+  gs_pers: { lados: { ...TAB_REP, pistas: { falta: FALTA_CARGAR } }, casos: (results) => [...pares(results.rows, deLegajo(results), [
     { concepto: 'Gastos personales', dif: r => r.ctrlGtos, a: r => r.tabValGtos, b: r => r.gtos },
     { concepto: 'Descuento cochera', dif: r => r.ctrlDto, a: r => r.tabValDto, b: r => r.dto },
-  ]) },
-  nr: { lados: { ...TAB_REP, pistas: { falta: FALTA_CARGAR } }, casos: (results) => pares(results.rows, deLegajo(results), NR_CONCEPTS.map(c => ({
+  ]), ...empleadosDeUnLado(results, soloDeUnLadoGsPers(results))] },
+  nr: { lados: { ...TAB_REP, pistas: { falta: FALTA_CARGAR } }, casos: (results) => [...pares(results.rows, deLegajo(results), NR_CONCEPTS.map(c => ({
     concepto: c.label, dif: r => r.valores[c.key]?.ctrl ?? null, a: r => r.valores[c.key].tabVal, b: r => r.valores[c.key].nrVal,
-  }))) },
-  rend_x_ee: { lados: { a: 'el Reporte', b: 'lo calculado' }, casos: (results) => pares(results.rows, deLegajo(results), [
+  }))), ...empleadosDeUnLado(results, soloDeUnLadoNr(results))] },
+  rend_x_ee: { lados: { a: 'el Reporte', b: 'lo calculado' }, casos: (results) => [...pares(results.rows, deLegajo(results), [
     { concepto: 'Costo total', dif: r => r.dif, a: r => r.repTotal, b: r => r.calcTotal },
-  ]) },
-  rend_vs_tabu: { lados: TAB_REP, casos: porCentroDeCosto([...CATS_COMUNES, catRend('Retiros', 'Retiros'), catRend('Fal', 'FAL')], 't') },
-  rend_vs_asiento: { lados: { a: 'el asiento', b: 'el Reporte' }, casos: porCentroDeCosto(CATS_COMUNES, 'c') },
+  ]), ...soloDeUnLadoRendXEe(results).map(r => ({ ...deLegajo(results)(r), caso: r.soloEnTab ? FALTA_EN_REPORTE : FALTA_EN_TAB }))] },
+  rend_vs_tabu: { lados: TAB_REP, casos: (results) => [
+    ...porCentroDeCosto([...CATS_COMUNES, catRend('Retiros', 'Retiros'), catRend('Fal', 'FAL')], 't')(results),
+    ...soloDeUnLadoRendVsTabu(results).map(r => ({ ...unidadCentro(r), caso: r.soloEnTab ? FALTA_EN_REPORTE : FALTA_EN_TAB })),
+  ] },
+  rend_vs_asiento: { lados: { a: 'el asiento', b: 'el Reporte' }, casos: (results) => [
+    ...porCentroDeCosto(CATS_COMUNES, 'c')(results),
+    ...soloDeUnLadoRendVsAsiento(results).map(r => ({ ...unidadCentro(r),
+      caso: r.soloEnConta ? 'Está en la Contabilidad y falta en el Reporte' : 'Está en el Reporte y falta en la Contabilidad' })),
+  ] },
   gtn_gsma: { lados: { a: 'Net Pay', b: 'ER Net Paid' }, casos: (results) => (results.empleados || []).filter(e => conDif(e.diferencia))
     .map(e => ({ key: e.clave, id: String(e.legajo ?? e.clave), nombre: e.nombre || '', concepto: 'Neto', a: e.netPay, b: e.erNetPaid })) },
   control_netos: { lados: { a: 'lo liquidado', b: 'lo esperado' }, casos: casosDeNetos },
@@ -498,8 +518,8 @@ function casosDeCategorias(results) {
     ...(results.fieldDiscrepancies || []).flatMap(r => (r.diffs || []).map(d => ({
       ...persona(r), concepto: d.label, caso: `el Reporte dice ${dice(d.cat)} y el Tabulado ${dice(d.tab)}`,
     }))),
-    ...(results.missingInTab || []).map(r => ({ ...persona(r), caso: 'Está en el Reporte y falta en el Tabulado' })),
-    ...(results.missingInCat || []).map(r => ({ ...persona(r), caso: 'Está en el Tabulado y falta en el Reporte' })),
+    ...(results.missingInTab || []).map(r => ({ ...persona(r), caso: FALTA_EN_TAB })),
+    ...(results.missingInCat || []).map(r => ({ ...persona(r), caso: FALTA_EN_REPORTE })),
   ];
 }
 

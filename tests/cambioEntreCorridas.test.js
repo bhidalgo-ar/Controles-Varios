@@ -122,8 +122,15 @@ const de = (n) => Array.from({ length: n }, (_, i) => String(i + 1));
     return { controlId: 'brutos', label: 'Brutos', results, summary: summarizeBrutos(results) };
   };
   const r = compararCorridas([correr(['5', '7'], { sin: ['6'], sinTab: ['8'] })], [correr(['4', '5', '6', '8'])], 'legajo');
+  // El 8 hoy está en un solo archivo: eso es una diferencia (D-140), así que sigue marcado.
   assert('Brutos: con la clave del cliente en los dos lados, y sin dar por corregido al que falta en un archivo',
-    claves(r.corregidos) === '4' && claves(r.siguen) === '5' && claves(r.nuevos) === '7' && claves(r.salieron) === '6,8', r);
+    claves(r.corregidos) === '4' && claves(r.siguen) === '5,8' && claves(r.nuevos) === '7' && claves(r.salieron) === '6', r);
+  const volvio = compararCorridas([correr([])], [correr([], { sinTab: ['8'] })], 'legajo');
+  assert('Brutos: el que faltaba en un archivo y hoy está en los dos y cierra, se corrigió', claves(volvio.corregidos) === '8', volvio);
+  const sinDato = correr([], { sinTab: ['8'] });
+  const vacio = correr([]);
+  vacio.results.rows.filter(f => f.legajo === '8').forEach(f => { f.ctrlSalBase = null; f.ctrlACuFutAumen = null; });
+  assert('… pero si hoy su importe vino vacío, no se dice corregido', claves(compararCorridas([vacio], [sinDato], 'legajo').salieron) === '8');
 }
 
 // ── Con qué corrida se compara ───────────────────────────────────────────────

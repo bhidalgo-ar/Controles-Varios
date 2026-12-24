@@ -100,13 +100,14 @@ export const GUIDE_AXTON = {
     },
     onDiff: [
       'Empezá por «Qué quedó afuera del importador», en el Resumen. Si es una columna sin código, volvé al Paso 2, ponele el código o marcala como que no va, y ejecutá de nuevo.',
-      'Un valor que no se pudo leer o una fila sin legajo se corrige en la planilla: el resultado dice la columna y la fila.',
+      'Un valor que no se pudo leer o una fila sin legajo se corrige en la planilla: el resultado dice la columna y la fila. Un total al pie se reconoce solo y no molesta.',
       'Si una novedad está en la planilla y no en el importador armado, confirmá si la sacaron a propósito. Si no, falta cargarla.',
       'Si dice que el importador no cuadra contra la planilla, no lo subas a Axton.',
     ],
     limits: [
       'No mira si la novedad se liquidó. Y un número solo en la planilla viaja como cantidad, aunque sea plata: para que Axton lo tome como importe tiene que venir con el signo pesos, como 1$50000.',
       'Sin el importador ya armado no compara nada. Genera el archivo y, si nada quedó afuera, el control sale en verde: ese verde no dice que la carga esté bien.',
+      'Si algo quedó afuera, no sale en verde. Pero hay dos casos que no avisa: un #N/D se toma como celda vacía, y un texto con números se convierte. «5 HS 100%» entra como 5100.',
       'El período es el que elegiste en la app. La fecha escrita en la planilla puede ser la de una plantilla vieja.',
       'Si un empleado viene en dos filas, sus novedades se suman. Una novedad cargada dos veces por error sale al doble.',
     ],
@@ -146,6 +147,7 @@ export const GUIDE_AXTON = {
     limits: [
       'Sólo mira los conceptos que trae el importador. Un concepto liquidado que nadie pidió para ningún legajo no aparece.',
       'Si una novedad del cliente nunca llegó al importador, acá no se ve: eso lo muestra el Importador de Novedades.',
+      'Lo que quedó sin comparar no deja salir en verde: un valor ilegible, una fila sin legajo, una columna sin código o una medida que no está en los dos lados. Lo que marcaste en el Paso 2 no cambia el color.',
       'No convierte horas en días. Si el Tabulado viene sólo con importes, usa las cantidades de Totales de Concepto si las trae; si no, quedan sin comparar.',
       'Si el Tabulado o el Totales son de otro mes, avisa en los chequeos y corre igual. El importador no dice de qué mes es: si te equivocaste de archivo no hay aviso, así que fijate vos.',
     ],
@@ -180,6 +182,7 @@ export const GUIDE_AXTON = {
     ],
     limits: [
       'Sin el reporte de variaciones de Axton no controla nada: arma el archivo y los legajos salen en «Sin comparar».',
+      'Con el reporte de Axton cargado, el legajo que está en un solo archivo queda «sin comparar»: no cuenta como diferencia, pero el control no sale en verde.',
       'Alta y baja salen de las fechas de ingreso y egreso, no de en qué archivo está el legajo. Si está en una sola quincena se avisa, y se marca alta o baja sólo si la fecha cae en la quincena actual.',
       'El puesto no se genera ni se controla, porque no viene en el Tabulado. Los mensualizados sin horas normales salen sin valor hora.',
       'Los Tabulados tienen que ser .xlsx: el .xls que baja Axton no sirve en este control.',
@@ -214,11 +217,12 @@ export const GUIDE_AXTON = {
     onDiff: [
       'Línea sin función o departamento: bajá de Axton la tabla que corresponda, reemplazala en «Tablas de Piano» y ejecutá de nuevo.',
       'Movimiento sin centro de costo: corregilo en Axton y volvé a bajar el Totales de Concepto.',
-      'Filas sin cuenta: revisá en Planilla, solapa Excluidas, que sean cantidades o bases. Las de motivo «Importe vacío o ilegible» son plata que no entró al asiento, y el asiento cierra igual.',
+      'Filas sin importe: tienen sus dos cuentas y no entraron. El asiento cierra igual, pero está incompleto. Están en Planilla, solapa Excluidas: corregí el importe en el Totales, o confirmá que es cero.',
       'Si el Debe y el Haber no dan igual, no lo mandes y consultá: es un error de la app, no del archivo.',
     ],
     limits: [
       'Que cierre no prueba que las cuentas estén bien ni que el archivo sea del mes: el asiento lleva el mes que elegiste en la app, sin compararlo. Fijate en el Paso 2 el período que trae el archivo.',
+      'Las filas sin cuenta no van al asiento y no cambian el color, porque casi siempre son cantidades o bases. El Resumen las lista por concepto: ahí se ve un concepto nuevo a medio configurar en Axton.',
       'Las cuentas que empiezan con 1, 2 o 3 llevan función 00 Desconocido y departamento vacío. Es la regla de Piano, no un faltante.',
       'Si bajaste el reporte sin «Liquidación: Todas», las provisiones no entran y el asiento cierra igual. En el Resumen mirá qué liquidaciones se incluyeron.',
     ],
@@ -258,7 +262,7 @@ export const GUIDE_AXTON = {
       'Si alguien del mes anterior no vino, confirmá que sea una baja: no se incluye en el GTN nuevo.',
     ],
     limits: [
-      'El color mira sólo el neto. Un empleado sin ER Net Paid o sin Employee Number no lo pone en amarillo si los demás cierran: leé los avisos antes de mandar el archivo.',
+      'El color mira sólo el neto. Un empleado sin ER Net Paid queda sin comparar y lo pone en amarillo. Los demás avisos, como un Employee Number que falta, no lo cambian: leelos antes de mandar el archivo.',
       'No detecta un código en la columna equivocada si sigue siendo un haber, una deducción o una contribución: el neto da igual. Revisá en el Resumen «Cómo se armó cada columna del GTN».',
       'El cruce con el GTN anterior es por nombre, porque ese archivo no trae el número de Axton. Si hay dudas entre dos personas, no elige.',
       'El .xls de Axton se sube directo. Si la app avisa que no trae los datos, abrilo en Excel y guardalo como .xlsx.',

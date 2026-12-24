@@ -68,6 +68,31 @@ export function sumColumn(group, col, { toNum = defaultToNum } = {}) {
 }
 
 /**
+ * Las filas de un cruce, con los empleados de LOS DOS archivos: primero los del reporte, en su orden, y al
+ * final los que sólo están en el Tabulado. Recorrer sólo el reporte dejaba sin nombrar al que liquidó y no
+ * está ahí, que es justo lo que el control tiene que encontrar (D-140).
+ *
+ * Del Tabulado entra sólo el que `cuentaDelTabulado` acepta (tiene importe en lo que el control mira): si no,
+ * toda la nómina que no cobra el concepto saldría como faltante.
+ *
+ * @param {Map<string, object[]>} repGroups    legajo → filas del reporte (`groupRowsByLegajo`)
+ * @param {Map<string, object>}   tabByLegajo  legajo → lo ya sumado del Tabulado, con la MISMA clave
+ * @param {(tab: object) => boolean} cuentaDelTabulado
+ * @returns {{legajo:string, group:object[]|null, tab:object|null, soloEn:'reporte'|'tabulado'|null}[]}
+ */
+export function unirLegajos(repGroups, tabByLegajo, cuentaDelTabulado) {
+  const out = [];
+  for (const [legajo, group] of repGroups) {
+    const tab = tabByLegajo.get(legajo) ?? null;
+    out.push({ legajo, group, tab, soloEn: tab ? null : 'reporte' });
+  }
+  for (const [legajo, tab] of tabByLegajo) {
+    if (!repGroups.has(legajo) && cuentaDelTabulado(tab)) out.push({ legajo, group: null, tab, soloEn: 'tabulado' });
+  }
+  return out;
+}
+
+/**
  * Cuántos **empleados distintos** hay en un set de filas del Tabulado.
  *
  * No es `rows.length`: el Tabulado trae una fila por liquidación, así que un

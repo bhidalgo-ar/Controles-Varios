@@ -2,12 +2,16 @@
 import { diffStats } from './semaforo.js';
 import { isDiff, currentTolerance } from './tolerance.js';
 import { renderExportMenu } from '../ui/exportMenu.js';
-import { estadoDeFila } from '../ui/tableTools.js';
 import { renderPlanillaPanel, reporteColumns, NO_APLICA_REPORTE } from '../ui/planillaPanel.js';
 import { loadExcelJS, downloadWorkbook, downloadCsv, copyRowsToClipboard } from '../utils/exportData.js';
 import { formatAmount as fmt, toNum } from '../utils/currency.js';
 import { makeLegajoKey } from '../utils/legajo.js';
-import { groupRowsByLegajo, sumColumn, lastRow } from './consolidate.js';
+import { groupRowsByLegajo, sumColumn, lastRow, unirLegajos } from './consolidate.js';
+import {
+  conceptosFuera, medirCruce, resumirCruce, insightsDelCruce, puenteDelCruce, conClavesDeFaltantes, tieneValorReal,
+  estadoDeConcepto, TEXTO_CONCEPTO, medirConcepto, tileDeConcepto, textoDiferencia, plural,
+  textoFaltantes, textoSinComparar, textoNada, textoLado, marcasDeFaltantes, columnaDeFaltantes,
+} from './cruceDosLados.js';
 import { EXPORT_CONTRACTS } from '../exports/contracts.js';
 import { writeContractSheet, writeGroupedContractSheet, contractColDefs } from '../exports/contractSheet.js';
 import { periodSuffix } from '../utils/dates.js';
@@ -25,65 +29,57 @@ import {
 
 // ── Modo 1: Controlar ─────────────────────────────────────────────────────────
 
+const REPORTE = 'Reporte de GS Pers';
+
+/** Los dos conceptos del control, con los dos lados y la diferencia de cada fila. */
+const CONCEPTOS = [
+  { key: 'gtos', label: 'GTOS_PERSONALES', rep: 'gtos', tab: 'tabValGtos', ctrl: 'ctrlGtos' },
+  { key: 'dto',  label: 'DTO_COCHERA',     rep: 'dto',  tab: 'tabValDto',  ctrl: 'ctrlDto' },
+];
+const paresDe = r => CONCEPTOS.map(c => ({ key: c.key, rep: r[c.rep], tab: r[c.tab], ctrl: r[c.ctrl] }));
+
+/** La cuenta del cruce: la comparten la tarjeta, el Detalle, la planilla y el semáforo. */
+const medir = results => medirCruce(results.rows, paresDe, results.fuera);
+/** Los empleados que cuentan como diferencia por estar en un solo archivo, para agruparlos en `motivos.js`. */
+export const soloDeUnLadoGsPers = results => medir(results).solos;
+
+/** Los conceptos que se controlan: todos menos los declarados ausentes (⊘) en el Paso 2. */
+const controlados = results => CONCEPTOS.filter(c => !results.fuera?.omitidos.includes(c.key));
+
 export function summarizeGsPers(results) {
   const s = results.summary;
-  const rows = results.rows;
+  const m = medir(results);
 
-  // Evaluado = los DOS lados tenían dato — no "algún valor real en cualquiera
-  // de los dos" (eso es `gsPersHasAnyValue`, más abajo). Mismo mecanismo que
-  // brutos.js: si `gtosPersonalesColumn` nunca se mapeó en el archivo de GS
-  // Pers, "0 diferencias" no es un resultado limpio, es que no se comparó
-  // nada (Paso 5 de specs/contrato-export.md — D-041).
-  const evalGtos       = rows.filter(r => r.ctrlGtos !== null).length;
-  const evalDto        = rows.filter(r => r.ctrlDto  !== null).length;
-  const unitsEvaluated = rows.filter(r => r.ctrlGtos !== null || r.ctrlDto !== null).length;
-  const nadaEvaluado   = s.total > 0 && unitsEvaluated === 0;
-
-  const hasDiff = s.conDifGtos > 0 || s.conDifDto > 0;
-
-  const { unitsWithDiff, diffTotalAmount, worstCase } = diffStats(
+  const { diffTotalAmount, worstCase } = diffStats(
     results.rows,
-    [
-      { key: 'ctrlGtos', get: r => r.ctrlGtos, label: 'GTOS_PERSONALES' },
-      { key: 'ctrlDto',  get: r => r.ctrlDto,  label: 'DTO_COCHERA' },
-    ],
+    CONCEPTOS.map(c => ({ key: c.ctrl, get: r => r[c.ctrl], label: c.label })),
     (row, field) => `${field.label} — leg. ${row.legajo}`
   );
-  const concepts = [];
-  if (s.conDifGtos > 0) concepts.push('GTOS_PERSONALES');
-  if (s.conDifDto > 0)  concepts.push('DTO_COCHERA');
-  const contextNote = nadaEvaluado
-    ? 'sin datos para comparar — revisá el mapeo del archivo de GS Pers'
-    : concepts.length === 0
-    ? 'GTOS_PERSONALES y DTO_COCHERA verificados'
-    : concepts.length === 1 ? `todos en ${concepts[0]}` : concepts.join(' y ');
+  const conDif = CONCEPTOS.filter(c => results.rows.some(r => isDiff(r[c.ctrl]))).map(c => c.label);
+  const labels = controlados(results).map(c => c.label);
 
   return {
-    status:   nadaEvaluado ? 'error' : (hasDiff ? 'warning' : 'success'),
-    headline: nadaEvaluado
-      ? `${s.total} registros · ninguno se pudo comparar`
-      : `${s.total} registros · ${s.sinTabData} sin datos en Tabulado`,
+    ...resumirCruce(m, {
+      nombreReporte: REPORTE,
+      conceptos: labels,
+      notaDif: conDif.length ? `diferencias en ${conDif.join(' y ')}` : '',
+      notaOk:  `${labels.join(' y ')} verificado${labels.length === 1 ? '' : 's'}`,
+    }),
     insights: [
-      {
-        type:  evalGtos === 0 ? 'warning' : (s.conDifGtos > 0 ? 'warning' : 'success'),
-        label: evalGtos === 0 ? 'GTOS_PERSONALES — sin datos para comparar' : 'diferencias GTOS_PERSONALES vs Tabulado',
-        value: evalGtos === 0 ? 0 : s.conDifGtos,
-      },
-      {
-        type:  evalDto === 0 ? 'warning' : (s.conDifDto > 0 ? 'warning' : 'success'),
-        label: evalDto === 0 ? 'DTO_COCHERA — sin datos para comparar' : 'diferencias DTO_COCHERA vs Tabulado',
-        value: evalDto === 0 ? 0 : s.conDifDto,
-      },
+      ...CONCEPTOS.map(c => insightDeConcepto(c, results, s[c.key === 'gtos' ? 'conDifGtos' : 'conDifDto'])),
+      ...insightsDelCruce(m, REPORTE),
     ],
-    unit: 'legajo',
-    unitsTotal: s.total,
-    unitsEvaluated,
-    unitsWithDiff,
     diffTotalAmount,
     worstCase,
-    contextNote,
-    resumen: resumenDelGsPers(results),
+    resumen: resumenDelGsPers(results, m),
   };
+}
+
+function insightDeConcepto(c, results, conDif) {
+  const e = estadoDeConcepto(results.rows, paresDe, results.fuera, c.key);
+  return e === 'comparado'
+    ? { type: conDif > 0 ? 'warning' : 'success', label: `diferencias ${c.label} vs Tabulado`, value: conDif }
+    : { type: e === 'sinDatos' ? 'warning' : 'info', label: `${c.label} — ${TEXTO_CONCEPTO[e]}`, value: 0 };
 }
 
 export function runGsPers(gsRows, tabRows, mapping) {
@@ -106,16 +102,27 @@ export function runGsPers(gsRows, tabRows, mapping) {
     });
   }
 
-  const rows = [...groupRowsByLegajo(gsRows, gm.legajoColumn, { keyFn }).entries()].map(([legajo, group]) => {
+  const fuera = conceptosFuera([
+    { key: 'gtos', label: 'GTOS_PERSONALES', rep: gm.gtosPersonalesColumn, tab: gtosTabCol },
+    { key: 'dto',  label: 'DTO_COCHERA',     rep: gm.dtoCocheraColumn,     tab: dtoTabCol },
+  ]);
+  const seControla = key => !fuera.omitidos.includes(key);
+
+  const rows = unirLegajos(
+    groupRowsByLegajo(gsRows, gm.legajoColumn, { keyFn }),
+    tabByLegajo,
+    t => (seControla('gtos') && tieneValorReal(t.valGtos)) || (seControla('dto') && tieneValorReal(t.valDto)),
+  ).map(({ legajo, group, tab: delTab, soloEn }) => {
     const gtos   = sumColumn(group, gm.gtosPersonalesColumn);
     const dto    = sumColumn(group, gm.dtoCocheraColumn);
-    const tab    = tabByLegajo.get(legajo) ?? { valGtos: null, valDto: null };
+    const tab    = delTab ?? { valGtos: null, valDto: null };
 
     const ctrlGtos = tab.valGtos !== null && gtos !== null ? tab.valGtos - gtos : null;
     const ctrlDto  = tab.valDto  !== null && dto  !== null ? tab.valDto  - dto  : null;
 
     return {
       legajo,
+      soloEn,
       gtos,
       dto,
       tabValGtos: tab.valGtos,
@@ -136,76 +143,11 @@ export function runGsPers(gsRows, tabRows, mapping) {
     // Ver el comentario largo en brutos.js: misma clave (D-038), mismo puente
     // (D-086), mismo motivo.
     legajoKeyMode: mapping.legajoKeyMode || null,
-    bridge: bridgeDelRunGsPers(rows),
+    fuera,
+    bridge: puenteDelCruce(rows, paresDe, fuera, { totalReporte: 'Total Reporte', nombreReporte: REPORTE }),
   };
 }
 
-/** El puente del Resumen: mismo criterio que `bridgeDelRunBrutos` (D-086),
- *  sumando GTOS_PERSONALES y DTO_COCHERA juntos —un solo puente por control. */
-function bridgeDelRunGsPers(rows) {
-  const relevantes = rows.filter(gsPersHasAnyValue);
-  if (relevantes.length === 0) return null;
-
-  let totalTabulado = 0, totalReporte = 0, diffComparada = 0;
-  let tabSoloCount = 0, tabSoloAmount = 0, repSoloCount = 0, repSoloAmount = 0;
-
-  const acumular = (tabVal, repVal, ctrl) => {
-    if (tabVal !== null) totalTabulado += tabVal;
-    if (repVal !== null) totalReporte  += repVal;
-    if (ctrl !== null) {
-      diffComparada += ctrl;
-    } else if (tabVal !== null) {
-      tabSoloCount++; tabSoloAmount += tabVal;
-    } else if (repVal !== null) {
-      repSoloCount++; repSoloAmount += repVal;
-    }
-  };
-  for (const r of relevantes) {
-    acumular(r.tabValGtos, r.gtos, r.ctrlGtos);
-    acumular(r.tabValDto,  r.dto,  r.ctrlDto);
-  }
-
-  const soloCount = tabSoloCount + repSoloCount;
-  return {
-    steps: [
-      { label: 'Total Tabulado', amount: totalTabulado, tone: 'ink' },
-      { label: 'Diferencia comparada', amount: diffComparada, tone: 'error' },
-      { label: 'Total Reporte', amount: totalReporte, tone: 'ink' },
-    ],
-    proportion: {
-      parts: [
-        { tone: 'neutral', amount: Math.abs(totalTabulado), label: 'Total Tabulado' },
-        { tone: 'error',   amount: Math.abs(diffComparada), label: 'Diferencia comparada' },
-      ],
-    },
-    uncompared: soloCount === 0 ? null : {
-      label: labelSoloUnLadoGsPers(tabSoloCount, repSoloCount),
-      amount: tabSoloAmount + repSoloAmount,
-    },
-  };
-}
-
-/** El texto de "lo que quedó de un solo lado" (D-086), con ambos lados si hace falta. */
-function labelSoloUnLadoGsPers(tabCount, repCount) {
-  const bits = [];
-  if (tabCount > 0) bits.push(`${tabCount} sólo en el Tabulado`);
-  if (repCount > 0) bits.push(`${repCount} sólo en el Reporte de GS Pers`);
-  return `${bits.join(' y ')}, por`;
-}
-
-// Un legajo es "evaluable" si hay algún valor real de GTOS_PERSONALES o
-// DTO_COCHERA en cualquiera de las dos fuentes — la mayoría de los legajos no
-// tienen ninguno de los dos (CLAUDE.md §11.1).
-// El monto de diferencia del cliente (D-069) no entra acá: la pregunta es si el
-// concepto se liquidó, no si difiere. Con el monto en $ 100, una cochera de
-// $ 50 haría desaparecer al legajo de la comparación en vez de marcarlo.
-const VALOR_REAL_EPS = 0.01;
-function gsPersHasAnyValue(r) {
-  return [r.gtos, r.dto, r.tabValGtos, r.tabValDto].some(v => v !== null && Math.abs(v) > VALOR_REAL_EPS);
-}
-function gsPersRowHasDiff(r) {
-  return isDiff(r.ctrlGtos) || isDiff(r.ctrlDto);
-}
 function gsPersDiffAmount(r) {
   return Math.abs(r.ctrlGtos ?? 0) + Math.abs(r.ctrlDto ?? 0);
 }
@@ -224,11 +166,11 @@ function instanciasPorConceptoGsPers(rows) {
   return out;
 }
 
-function resumenDelGsPers(results) {
+function resumenDelGsPers(results, m) {
   const legajoKey = makeLegajoKey(results.legajoKeyMode);
   const instancias = instanciasPorConceptoGsPers(results.rows);
 
-  return resumenStats({
+  const resumen = resumenStats({
     unit: 'legajo',
     tolerance: currentTolerance(),
     rows: instancias,
@@ -242,6 +184,7 @@ function resumenDelGsPers(results) {
     // Este control no trae empresa: una sola razón social por corrida.
     notApplicable: ['group'],
   });
+  return conClavesDeFaltantes(resumen, m.solos, { key: r => legajoKey(r.legajo) });
 }
 
 export function renderGsPersResults(results, container) {
@@ -252,70 +195,74 @@ export function renderGsPersResults(results, container) {
     return;
   }
 
-  const relevantRows = rows.filter(gsPersHasAnyValue);
-  const diffRows     = relevantRows.filter(gsPersRowHasDiff);
-  const noValueCount = rows.length - relevantRows.length;
-
-  // Evaluado = los DOS lados tenían dato — ver el comentario largo en
-  // renderBrutosResults. Mismo mecanismo, mismo motivo (D-041, Paso 5).
-  const evalGtos       = rows.filter(r => r.ctrlGtos !== null).length;
-  const evalDto        = rows.filter(r => r.ctrlDto  !== null).length;
-  const unitsEvaluated = rows.filter(r => r.ctrlGtos !== null || r.ctrlDto !== null).length;
-  const nadaEvaluado   = rows.length > 0 && evalGtos === 0 && evalDto === 0;
-  // Con dato real en algún lado pero sin par para comparar — mismo hueco que
-  // en brutos.js, mismo motivo.
-  const noEvaluatedCount = relevantRows.length - unitsEvaluated;
-  // "Sin diferencia" es sobre lo EVALUADO, no sobre "algún valor real en
-  // cualquier lado" (relevantRows) — ver el comentario largo en brutos.js.
-  const okCount = unitsEvaluated - diffRows.length;
-
-  const sumGtos    = relevantRows.reduce((s, r) => s + (r.gtos       ?? 0), 0);
-  const sumGtosTab = relevantRows.reduce((s, r) => s + (r.tabValGtos ?? 0), 0);
-  const diffGtos   = sumGtosTab - sumGtos;
-  const sumDto     = relevantRows.reduce((s, r) => s + (r.dto        ?? 0), 0);
-  const sumDtoTab  = relevantRows.reduce((s, r) => s + (r.tabValDto  ?? 0), 0);
-  const diffDto    = sumDtoTab - sumDto;
+  const m = medir(results);
+  const relevantRows  = m.relevantes;
+  const diffRows      = m.conDif;
+  const noValueCount  = rows.length - relevantRows.length;
+  const labels        = controlados(results).map(c => c.label).join(' y ');
+  const faltantes     = textoFaltantes(m, REPORTE);
+  const sinComparar   = textoSinComparar(m, REPORTE);
+  // Cómo quedó cada concepto. Los que están en un solo archivo no entran en la resta: van aparte.
+  const porConcepto = CONCEPTOS.map(c => ({
+    label: c.label,
+    estado: estadoDeConcepto(rows, paresDe, results.fuera, c.key),
+    medida: medirConcepto(m, paresDe, c.key),
+  }));
 
   container.innerHTML = '';
 
   renderResumenDetalle(container, {
     controlId: 'gs_pers',
     resumen(panel) {
-      const tone = nadaEvaluado ? 'error' : (diffRows.length === 0 ? 'ok' : 'warn');
+      const limpio = !m.nada && diffRows.length === 0 && !m.incompleto;
       renderVerdict(panel, {
-        tone,
-        title: nadaEvaluado
+        tone: limpio ? 'ok' : 'warn',
+        title: m.nada
           ? 'No se pudo comparar ningún legajo.'
+          : limpio
+          ? `${labels} coincide${labels.includes(' y ') ? 'n' : ''} con el Tabulado en todos los legajos.`
           : diffRows.length === 0
-          ? 'GTOS_PERSONALES y DTO_COCHERA coinciden con el Tabulado en todos los legajos.'
-          : `${diffRows.length} de ${unitsEvaluated} legajos tienen diferencia en GTOS_PERSONALES o DTO_COCHERA.`,
-        body: nadaEvaluado
-          ? 'El archivo de GS Pers no aportó ningún valor en GTOS_PERSONALES ni en DTO_COCHERA — revisá el mapeo de columnas de ese archivo.'
-          : diffRows.length === 0
-          ? `${unitsEvaluated} legajo${unitsEvaluated === 1 ? '' : 's'} con algún valor real, verificados contra el Tabulado sin diferencias.`
-          : `Diferencia total de <strong>${fmt(diffGtos)}</strong> en GTOS_PERSONALES y <strong>${fmt(diffDto)}</strong> en DTO_COCHERA (Tab − GS Pers). El detalle completo está en la solapa «Planilla».`,
+          ? 'No hay diferencias en lo que se pudo comparar, pero algo quedó afuera.'
+          : `${diffRows.length} de ${relevantRows.length} legajos tienen diferencia en ${labels.replace(' y ', ' o ')}.`,
+        body: m.nada
+          ? textoNada(m, { nombreReporte: REPORTE, conceptos: controlados(results).map(c => c.label) })
+          : [
+            limpio ? `${plural(m.comparados.length, 'legajo verificado', 'legajos verificados')} contra el Tabulado, sin diferencias.` : '',
+            faltantes ? `<strong>${faltantes}</strong>.` : '',
+            sinComparar ? `Quedó afuera: <strong>${sinComparar}</strong>.` : '',
+            diffRows.length > 0
+              ? `${textoDiferencia(m, porConcepto, 'Tab − GS Pers')} El detalle completo está en la solapa «Planilla».`.trim()
+              : '',
+          ].filter(Boolean).join(' '),
       });
 
       renderTiles(panel, [
-        { label: 'Legajos evaluados', value: unitsEvaluated,
-          sub: noEvaluatedCount > 0
-            ? `${noEvaluatedCount} con dato de un solo lado (sin comparar)`
-            : noValueCount > 0 ? `${noValueCount} sin valor real (no se muestran)` : 'del Reporte de GS Pers' },
-        { label: 'Sin diferencia', value: okCount, tone: 'ok' },
-        { label: 'Con diferencia', value: diffRows.length, tone: diffRows.length > 0 ? 'error' : 'ok' },
-        evalGtos === 0
-          ? { label: 'GTOS_PERSONALES', value: 'sin datos para comparar', tone: 'error' }
-          : { label: 'Dif. GTOS_PERSONALES', value: fmt(diffGtos), tone: isDiff(diffGtos) ? 'error' : 'ok' },
-        evalDto === 0
-          ? { label: 'DTO_COCHERA', value: 'sin datos para comparar', tone: 'error' }
-          : { label: 'Dif. DTO_COCHERA', value: fmt(diffDto), tone: isDiff(diffDto) ? 'error' : 'ok' },
+        { label: 'Legajos evaluados', value: m.comparados.length,
+          sub: m.sinComparar.length > 0
+            ? `${m.sinComparar.length} con dato de un solo lado (sin comparar)`
+            : noValueCount > 0 ? `${noValueCount} sin valor real (no se muestran)` : 'en los dos archivos' },
+        { label: 'Sin diferencia', value: m.sinDiferencia.length, tone: m.sinDiferencia.length > 0 ? 'ok' : undefined },
+        { label: 'Con diferencia', value: diffRows.length, tone: diffRows.length > 0 ? 'error' : (m.nada ? undefined : 'ok'),
+          sub: faltantes || undefined },
+        ...porConcepto.map(c => tileDeConcepto(c.label, c.estado, c.medida, m)),
       ]);
 
       if (diffRows.length > 0) {
-        const top = [...diffRows].sort((a, b) => gsPersDiffAmount(b) - gsPersDiffAmount(a)).slice(0, 5);
+        // Al que está en un solo archivo lo ordena su importe: no tiene una resta que mirar.
+        const pesoDe = r => (m.esSolo(r) ? m.importeDeUnLado(r) : gsPersDiffAmount(r));
+        const top = [...diffRows].sort((a, b) => pesoDe(b) - pesoDe(a)).slice(0, 5);
         renderIssues(panel, {
           heading: `Casos para revisar · ${top.length} de ${diffRows.length}`,
           items: top.map(r => {
+            if (m.esSolo(r)) {
+              return {
+                sev: 'hi',
+                who: `Legajo ${r.legajo}`,
+                what: textoLado(r, REPORTE),
+                why: 'Está en un solo archivo: el importe es el que trae ése.',
+                right: fmt(m.importeDeUnLado(r)),
+              };
+            }
             const bits = [];
             if (isDiff(r.ctrlGtos)) bits.push(`GTOS_PERSONALES ${fmt(r.ctrlGtos)}`);
             if (isDiff(r.ctrlDto)) bits.push(`DTO_COCHERA ${fmt(r.ctrlDto)}`);
@@ -331,7 +278,7 @@ export function renderGsPersResults(results, container) {
         });
       }
     },
-    planilla(panel) { renderGsPersPlanilla(panel, { relevantRows, results }); },
+    planilla(panel) { renderGsPersPlanilla(panel, { relevantRows, results, m }); },
   });
 }
 
@@ -359,23 +306,24 @@ const COLS_GS_PERS = [
 
 /**
  * El TOTAL de una columna CTRL es la **resta de los totales** (Σ Tab − Σ GS Pers)
- * y no la suma de la columna: en cuanto un legajo no se puede comparar los dos
- * números dejan de coincidir, y el de la resta es el que muestra la tile
- * "Dif. GTOS_PERSONALES" del Resumen.
+ * y no la suma de la columna: las tres celdas del TOTAL tienen que cerrar entre
+ * sí. La tarjeta "Dif. GTOS_PERSONALES" del Resumen muestra sólo lo comparado y
+ * dice que los que están en un solo archivo van aparte.
  */
 function sumaDe(rows, key) {
   return rows.reduce((acc, r) => acc + (r[key] ?? 0), 0);
 }
 
-function renderGsPersPlanilla(container, { relevantRows, results }) {
+function renderGsPersPlanilla(container, { relevantRows, results, m }) {
   const csvHeaders = ['Legajo', 'GTOS_PERSONALES', 'CTRL GTOS_PERSONALES', 'DTO_COCHERA', 'CTRL DTO_COCHERA', 'GTOS_PERSONALES (Tab)', 'DTO_COCHERA (Tab)'];
   const csvRows = () => relevantRows.map(r => [r.legajo, fmt(r.gtos), fmt(r.ctrlGtos), fmt(r.dto), fmt(r.ctrlDto), fmt(r.tabValGtos), fmt(r.tabValDto)]);
 
   renderPlanillaPanel(container, {
-    columns: COLS_GS_PERS,
+    columns: [COLS_GS_PERS[0], ...columnaDeFaltantes(relevantRows, REPORTE), ...COLS_GS_PERS.slice(1)],
     rows: relevantRows,
     unitLabel: 'legajos',
-    estadoDe: r => estadoDeFila([r.ctrlGtos, r.ctrlDto]),
+    estadoDe: m.estadoDe,
+    marcas: marcasDeFaltantes(relevantRows, REPORTE),
     getLabel: r => `${r.legajo}`,
     // Una sola columna de identificación: este control no trae el nombre.
     stickyCols: 1,

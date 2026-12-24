@@ -222,7 +222,8 @@ cierran, cuántos no y cuántos quedaron sin comparar.
   **"Payroll Authorisation Form (PAF)"** con cada línea, su importe y la celda del GTN de donde sale
   (agregado 18/12/2026), avisos, cruce por nombre, chequeos de lectura, planilla por empleado, export.
 - **Semáforo:** unidad `legajo` (empleado); con diferencia = Net Pay ≠ ER Net Paid. Los avisos no cambian el
-  color. Si ningún empleado trae ER Net Paid (no se comparó ningún neto), sale amarillo, no verde (Willy, 2026-11-26; D-107).
+  color, salvo uno: si a algún empleado le falta el ER Net Paid, su neto no se comparó y sale amarillo, no verde (D-107 para
+  el caso en que falta el de todos; D-140 para uno solo).
 - **Monto de diferencia:** 0,01 fijo, constante con nombre (tolerancia estructural: los dos lados salen del
   mismo archivo). Declarado con `ownTolerance`.
 - **Export:** primero "GTN para GSMA (.xlsx)" (con la hoja del PAF); después "PAF para firmar (.pdf)"; después la
