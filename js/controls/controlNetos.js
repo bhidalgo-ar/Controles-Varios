@@ -579,6 +579,8 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
 
   const rows = [];
   const avisos = [];
+  const tolerancia = toNum(cfg.tolerancia) ?? 1;
+  const anticiposTapados = [];
 
   // Las empresas que se cargaron y no se pudieron mirar, con el motivo: van al
   // color y al titular, no sólo a la lista de avisos.
@@ -718,9 +720,8 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
       const anticipoPagado     = sum0(group, c.anticipoPagado, colByCode);
       const anticipoDescontado = sum0(group, c.anticipoDescontado, colByCode);
       const hayPago      = isDiff(anticipoPagado, REDONDEO_EPS);
-      const anticipoFuera = hayPago ? Math.min(anticipoPagado, anticipoDescontado) : anticipoDescontado;
-      const anticipoDistinto = hayPago && isDiff(anticipoPagado - anticipoDescontado, REDONDEO_EPS)
-        ? { pagado: anticipoPagado, descontado: anticipoDescontado } : null;
+      const anticipoFuera = !hayPago ? anticipoDescontado
+        : anticipoPagado > 0 && anticipoDescontado > 0 ? Math.min(anticipoPagado, anticipoDescontado) : 0;
       const parte = (total) => (total === 0 ? 0 : anticipoFuera / total);
       const ajustesAlNeto = [
         ...(c.devolverAlNeto || []).map(code => ({ code,
@@ -729,20 +730,19 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
       ];
       // Qué descuentos se sumaron de vuelta, uno por uno: el analista tiene que
       // poder ver que el anticipo que le falta al neto es el que él cargó.
+      let devuelto = 0;
       const devueltoDetalle = ajustesAlNeto.map(({ code, factor }) => {
         const col = colByCode[code];
         if (!col || esColumnaDeUnidades(col)) return null;
         const total = sumColumn(group, col) ?? 0;
         const v = total * factor;
+        devuelto += v;
         if (Math.abs(v) <= REDONDEO_EPS) return null;
         const label = (CODE_LABELS[code] || String(col).replace(/^\d+[-_]/, ''))
           + (isDiff(Math.abs(v) - Math.abs(total), REDONDEO_EPS) ? ` (de un total de ${fmt(total)})` : '');
         return { code, label, importe: v,
           ...((c.anticipoPagado || []).includes(code) ? { pagado: true } : {}) };
       }).filter(Boolean);
-      const devuelto = sum0(group, (c.devolverAlNeto || []).filter(x => !(c.anticipoDescontado || []).includes(x)), colByCode)
-        + ((c.devolverAlNeto || []).some(x => (c.anticipoDescontado || []).includes(x)) ? anticipoFuera : 0)
-        - (hayPago ? anticipoFuera : 0);
       const netoAjustado = netoLiquidado === null ? null : netoLiquidado + devuelto;
 
       // El excedente del tope no aportó, así que sube el neto en esa proporción.
@@ -757,6 +757,11 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
       // mes: es el que se compara de verdad contra el liquidado, y el que hace
       // legible la cascada (teórico → conceptos del mes → esperado → liquidado).
       const netoEsperado = netoTeorico + explicado;
+      const difAnticipo = anticipoPagado - anticipoDescontado;
+      const anticipoDistinto = hayPago && isDiff(difAnticipo, tolerancia)
+        ? { pagado: anticipoPagado, descontado: anticipoDescontado,
+            resto: residuo === null || !isDiff(residuo - difAnticipo, tolerancia) ? 0 : residuo - difAnticipo } : null;
+      if (anticipoDistinto && residuo !== null && !isDiff(residuo, tolerancia)) anticiposTapados.push(`${legajo} (${empresa.label})`);
       const cascada = cascadaDelMes(group, colByCode, cfg, {
         tasaRemu, tasaNoRemu, tasaAportes: teo.tasaAportes,
         antiguedadLiq, antiguedadTeo, presentismoLiq, presentismoTeo,
@@ -837,6 +842,12 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
       + 'sin tope, así que esos legajos van a mostrar diferencia. Cargá el tope en la configuración '
       + 'del control y volvé a ejecutar.'
     );
+  }
+
+  if (anticiposTapados.length > 0) {
+    avisos.push(`El anticipo pagado no coincide con el descontado, y otra diferencia del mismo importe lo compensa, en ${
+      anticiposTapados.length === 1 ? 'el legajo' : `${anticiposTapados.length} legajos:`} ${anticiposTapados.join(', ')}. `
+      + 'El neto cierra, así que no cuenta como diferencia: miralo.');
   }
 
   if (prevRows.length === 0) {
@@ -1010,7 +1021,8 @@ function cascadaDelMes(group, colByCode, cfg, ctx) {
 const ANTICIPO_DISTINTO = 'Anticipo pagado y descontado por importes distintos';
 
 const textoDelAnticipo = ({ anticipoDistinto: a }) => `Se le pagó un anticipo de ${fmt(a.pagado)} y se le descontó ${fmt(a.descontado)}: `
-  + (a.pagado > a.descontado ? `faltan descontar ${fmt(a.pagado - a.descontado)}` : `se descontaron ${fmt(a.descontado - a.pagado)} de más`);
+  + (a.pagado > a.descontado ? `faltan descontar ${fmt(a.pagado - a.descontado)}` : `se descontaron ${fmt(a.descontado - a.pagado)} de más`)
+  + (a.resto ? `. Eso no explica toda la diferencia: quedan ${fmt(a.resto)} por otra causa` : '');
 
 /** Las marcas de la ficha: lo que hay que saber del legajo antes de mirar los números. */
 function marcasDelLegajo(r, cfg) {
@@ -1239,11 +1251,11 @@ export function summarizeControlNetos(results) {
  * control no, un perfil de jubilado sin confirmar. El resto va entero a "Sin
  * identificar", con su banda rayada, y se abre a mano en Fichas.
  *
- * El anticipo va primero porque su importe se conoce. Después, de más determinante a menos: un legajo con el básico fuera de
+ * El anticipo va primero, si explica toda la diferencia, porque su importe se conoce. Después, de más determinante a menos: un legajo con el básico fuera de
  * escala tiene ahí su causa, aunque además haya topeado.
  */
 function rubroCausante(r, results) {
-  if (r.anticipoDistinto) {
+  if (r.anticipoDistinto?.resto === 0) {
     return { key: 'anticipo', label: ANTICIPO_DISTINTO, base: 'pagado contra descontado' };
   }
   if (fueraDeEscala(r)) {
@@ -1968,7 +1980,8 @@ function conclusionHtml(r, tol, { explica, causa, varios }) {
       <span aria-hidden="true">✓</span>
       <span>El neto liquidado coincide con el recibo teórico una vez descontados los conceptos del
       mes${isDiff(r.residuo, REDONDEO_EPS) ? `, con ${fmt(Math.abs(r.residuo))} de diferencia, dentro de la tolerancia de ${fmt(tol)}` : ''}.
-      ${fueraDeEscala(r) ? `Pero su básico no es el de la escala de la categoría "${esc(r.categoria)}": ${SUELE_SER_PROPORCIONAL}. Miralo.`
+      ${r.anticipoDistinto ? `Pero ojo: ${esc(textoDelAnticipo(r).charAt(0).toLowerCase() + textoDelAnticipo(r).slice(1))}. Miralo.`
+        : fueraDeEscala(r) ? `Pero su básico no es el de la escala de la categoría "${esc(r.categoria)}": ${SUELE_SER_PROPORCIONAL}. Miralo.`
         : escalaSinVerificar(r) ? 'Falta verificar el básico contra la escala del convenio.'
         : 'No hay nada que revisar.'}</span>
     </div>`;

@@ -5701,7 +5701,8 @@ mensual. El Tabulado completo trae además la liquidación donde el anticipo se 
 pago ya está sumado, y devolver el `8500` lo contaba otra vez.
 
 **Regla:** el anticipo queda afuera de la cuenta: se devuelve el descontado y se resta el pagado. Si vienen los dos y no coinciden, sólo hasta el
-menor, y lo que sobra sale como diferencia, con su marca y su motivo.
+menor, y lo que sobra sale como diferencia, con su marca y su motivo. Si otra diferencia lo compensa y el neto cierra, sale un aviso con el
+legajo; si hay además otra diferencia, se dice cuánto queda por otra causa.
 
 **Que cuente como diferencia lo decidió Willy el mismo día:** «Sí, es una diferencia porque es una novedad informada por 100 y descontada por 80,
 así que es más para novedades que para netos […] Si no están novedades, marcalo en el de netos». Queda en Netos porque ningún control compara las

@@ -538,6 +538,19 @@ assert('pagado y nunca descontado: la diferencia es el anticipo entero',
 assert('el legajo lleva la marca del anticipo, y el que coincide no',
   [faltaDescontar, descontoDeMas, sinDescontar].every(x => x.fila.marcas.some(m => /^Anticipo pagado y descontado/.test(m.label)))
   && !rPago.marcas.some(m => /^Anticipo/.test(m.label)) && rPago.anticipoDistinto === undefined);
+const compensado = conAnticipo(100000, 80000, -20000), conOtraCausa = conAnticipo(100000, 80000, 50000);
+assert('si otra diferencia lo compensa, el neto cierra pero se avisa con el legajo',
+  Math.abs(compensado.fila.residuo) < 0.01 && compensado.r.avisos.some(a => /anticipo pagado no coincide/.test(a) && a.includes('el legajo 1 ')));
+assert('cuando no hay nada tapado, no hay aviso',
+  !faltaDescontar.r.avisos.some(a => /anticipo/.test(a)));
+assert('si además hay otra diferencia, no se le atribuye al anticipo y se dice cuánto queda',
+  Math.abs(conOtraCausa.fila.residuo - 70000) < 0.01 && Math.abs(conOtraCausa.fila.anticipoDistinto.resto - 50000) < 0.01
+  && faltaDescontar.fila.anticipoDistinto.resto === 0
+  && motivosNoCoinciden('control_netos', conOtraCausa.r, summarizeControlNetos(conOtraCausa.r)) === null);
+const anulado = conAnticipo(-100000, 0).fila;
+assert('con un pago negativo el detalle sigue sumando lo devuelto',
+  Math.abs(anulado.residuo + 100000) < 0.01
+  && Math.abs(anulado.devueltoDetalle.reduce((s, d) => s + d.importe, 0) - anulado.devuelto) < 0.01);
 assert('cuenta como diferencia en el resumen y sus motivos coinciden',
   summarizeControlNetos(faltaDescontar.r).unitsWithDiff === 1
   && motivosNoCoinciden('control_netos', faltaDescontar.r, summarizeControlNetos(faltaDescontar.r)) === null);
