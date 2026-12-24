@@ -32,6 +32,7 @@ import { fileTypeLabel } from './fileTypes.js';
 import { getRunSession } from './runSession.js';
 import { addToolbarHint } from './tableTools.js';
 import { pedirCorrerDeNuevo } from './paqueteSession.js';
+import { icon } from './icons.js';
 
 // 'unchecked' = "Sin controlar" (D-118): el control no corrió o no pudo comparar a nadie. No es rojo ni aprobado.
 const TIER_RANK = { error: 0, unchecked: 1, warn: 2, ok: 3, info: 4 };
@@ -142,7 +143,7 @@ export async function renderControlsResults(root, runId) {
       mountHeader(tier, verdictLine, exportItems);
       paintBoard();
       tabsCtl?.setMeta(runMetaLabel({ createdAtLabel: createdAt, isQuickRun: false, isDefinitive }));
-      showToast(newValue ? '✅ Marcado como definitivo' : '↩ Vuelto a borrador', 'success');
+      showToast(newValue ? 'Marcado como definitivo' : 'Vuelto a borrador', 'success');
     } catch (err) {
       showToast(`Error: ${err.message}`, 'danger');
     }
@@ -153,7 +154,7 @@ export async function renderControlsResults(root, runId) {
     tabsEl.remove();
     resumenEl.innerHTML = `
       <div class="empty-state">
-        <div class="empty-state__icon">📭</div>
+        <div class="empty-state__icon">${icon('vacio')}</div>
         <div class="empty-state__title">Sin resultados</div>
         <p class="empty-state__text">Este run no tiene resultados guardados.</p>
       </div>

@@ -124,10 +124,10 @@ test('el aviso del grupo sin fecha se ve desde las tres solapas: bloquea el expo
 });
 
 test('el ⬇ Exportar ▾ está último a la derecha, en Fichas y en Planilla', async ({ page }) => {
-  await expect(page.locator('.results-toolbar__right > *:last-child')).toContainText('⬇ Exportar ▾');
+  await expect(page.locator('.results-toolbar__right > *:last-child')).toContainText('Exportar ▾');
   await page.locator('[role="tab"]', { hasText: /^Planilla$/ }).click();
   await expect(page.locator('.tabs__panel:not([hidden]) .results-toolbar__right > *:last-child'))
-    .toContainText('⬇ Exportar ▾');
+    .toContainText('Exportar ▾');
 });
 
 test('el "Orden ▾" es de Fichas y no aparece en la Planilla', async ({ page }) => {

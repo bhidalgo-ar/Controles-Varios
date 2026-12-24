@@ -237,8 +237,8 @@ Los datos de empleados viven sólo en el IndexedDB del navegador del analista. N
 analytics y no se agregan. Nada de `console.log` con datos de empleados si va a quedar commiteado.
 Los tests usan datos inventados (`'1'`/`'2'`, `Sanguinetti`/`Falcioni`): un export de cliente no entra
 al repo, ni siquiera como fixture. El export JSON de sesión y el respaldo de base **sí** llevan datos
-personales — avisarlo donde se descargan. El banner de privacidad de `index.html` es requisito del
-negocio: no se saca.
+personales — avisarlo donde se descargan. El aviso de privacidad de `index.html` es requisito del
+negocio: no se saca. Es un renglón de la barra que está siempre y abre el texto completo (D-133).
 
 **Todo lo que se prueba se prueba con jugadores de Banfield.** Tests, fixtures, mockups, capturas de
 pantalla y ejemplos en una spec van con legajos y montos inventados, y los nombres salen de esta lista

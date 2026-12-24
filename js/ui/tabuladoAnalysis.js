@@ -6,6 +6,7 @@
 //   - Esperadas faltantes: conceptos del catálogo asignados a controles activos que no aparecen
 
 import { matchHeadersToCatalog } from '../parsers/conceptMatcher.js';
+import { icon } from './icons.js';
 
 /**
  * Renderiza el panel de análisis dentro de `container`.
@@ -160,7 +161,7 @@ export function renderTabuladoAnalysis(container, tabData, catalogRows, selected
 
         <details>
           <summary style="cursor:pointer;font-size:var(--text-sm);font-weight:var(--fw-semibold);list-style:none;display:flex;gap:var(--sp-2);align-items:center;">
-            <span>▸</span> ✅ Reconocidas (${nRec})
+            <span>▸</span> ${icon('revisado')} Reconocidas (${nRec})
           </summary>
           <div style="margin-top:var(--sp-2);overflow-x:auto;">${nRec ? recHtml : '<p class="text-sm text-muted" style="margin:0;">— Ninguna columna reconocida.</p>'}</div>
         </details>

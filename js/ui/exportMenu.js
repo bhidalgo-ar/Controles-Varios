@@ -12,6 +12,7 @@
 // click-afuera-para-cerrar (no depende de que clientsList.js esté cargado).
 
 import { showToast } from './toast.js';
+import { icon, labelConIcono } from './icons.js';
 
 // Un solo listener a nivel de módulo (no uno por cada renderExportMenu()) —
 // si no, cada corrida vista en la sesión deja un listener de document
@@ -55,12 +56,12 @@ export function renderExportMenu(container, { onExcel, onCsv, onCopy, items: cus
 
   const hasDesc = items.some(i => i.desc);
   const itemHtml = i => (i.desc
-    ? `<span class="export-menu__item-name">${i.label}</span><span class="export-menu__item-desc">${esc(i.desc)}</span>`
-    : i.label);
+    ? `<span class="export-menu__item-name">${labelConIcono(i.label)}</span><span class="export-menu__item-desc">${esc(i.desc)}</span>`
+    : labelConIcono(i.label));
 
   container.innerHTML = `
     <div class="row-menu">
-      <button type="button" class="btn btn--primary btn--sm" id="${id}-btn" aria-haspopup="true" aria-expanded="false">⬇ ${esc(label)} ▾</button>
+      <button type="button" class="btn btn--primary btn--sm" id="${id}-btn" aria-haspopup="true" aria-expanded="false">${icon('bajar')} ${esc(label)} ▾</button>
       <div class="row-menu__panel${hasDesc ? ' export-menu__panel' : ''}" id="${id}-panel" role="menu" hidden>
         ${items.map(i => `
           <button type="button" class="row-menu__item${i.desc ? ' export-menu__item' : ''}" role="menuitem" data-key="${esc(i.key)}">
@@ -102,7 +103,7 @@ export function renderExportMenu(container, { onExcel, onCsv, onCopy, items: cus
       closePanel();
       if (item.key === 'excel') {
         // El export a Excel puede demorar (ExcelJS + workbook grande) — feedback en el botón.
-        const originalLabel = btn.textContent;
+        const originalLabel = btn.innerHTML;
         btn.disabled = true;
         btn.textContent = 'Generando…';
         try {
@@ -111,12 +112,12 @@ export function renderExportMenu(container, { onExcel, onCsv, onCopy, items: cus
           showToast('Error al generar el archivo: ' + err.message, 'danger');
         } finally {
           btn.disabled = false;
-          btn.textContent = originalLabel;
+          btn.innerHTML = originalLabel;
         }
       } else {
         try {
           await item.action();
-          if (item.key === 'copy') showToast('📋 Tabla copiada al portapapeles', 'success');
+          if (item.key === 'copy') showToast('Tabla copiada al portapapeles', 'success');
         } catch (err) {
           showToast('Error: ' + err.message, 'danger');
         }
