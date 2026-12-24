@@ -35,6 +35,7 @@ import { pedirCorrerDeNuevo } from './paqueteSession.js';
 import { icon } from './icons.js';
 import { motivosDe } from '../controls/motivos.js';
 import { renderMotivosPanel, resumenDeMotivos } from './motivosPanel.js';
+import { matrizDeLegajos, renderLegajosPorControl } from './legajosPorControl.js';
 
 // 'unchecked' = "Sin controlar" (D-118): el control no corrió o no pudo comparar a nadie. No es rojo ni aprobado.
 const TIER_RANK = { error: 0, unchecked: 1, warn: 2, ok: 3, info: 4 };
@@ -227,6 +228,14 @@ export async function renderControlsResults(root, runId) {
     heroEl.innerHTML = board.html;
     const hostMotivos = heroEl.querySelector('[data-motivos]');
     if (hostMotivos) montarMotivos(hostMotivos, controlSummaries[0]);
+    const hostLegajos = heroEl.querySelector('[data-legajos-por-control]');
+    if (hostLegajos) {
+      const unit = hostLegajos.dataset.legajosPorControl;
+      renderLegajosPorControl(hostLegajos, matrizDeLegajos(controlSummaries, unit), {
+        unidad: unitNames(unit), periodo: periodLabel,
+        onDetalle: (controlId, key) => irAlDetalle(controlId, { tab: 'planilla', search: key }),
+      });
+    }
   }
   paintBoard();
 
@@ -1586,10 +1595,7 @@ function buildBoard3b(ctx) {
   }
   if (totalDiffAmount > 0) kpis.push({ value: `$ ${formatAmount(totalDiffAmount)}`, label: 'Δ acumulada', diff: true });
 
-  const crossCuts = [
-    buildCrossGroupCardHtml(cross.byGroup, mainGroup?.unit ?? null, thresholdPct, controlSummaries.length),
-    buildRepeatedUnitsCardHtml(cross.repeatedUnits, mainGroup?.unit ?? null, totalChecked),
-  ].filter(Boolean);
+  const porGrupo = buildCrossGroupCardHtml(cross.byGroup, mainGroup?.unit ?? null, thresholdPct, controlSummaries.length);
 
   return `
     <div class="rsm-board rsm-board--multi">
@@ -1609,10 +1615,9 @@ function buildBoard3b(ctx) {
           ${verdictActionsHtml(ctx)}
         </div>
       </section>
-      <div class="rsm-grid">
-        ${buildCtrlCardsHtml(controlSummaries, prevTierByControlId, reduceMotion, { historyByControlId, period, thresholdPct, grid: true })}
-      </div>
-      ${crossCuts.length ? `<div class="rsm-row rsm-row--cross">${crossCuts.join('')}</div>` : ''}
+      ${buildEstadosHtml(controlSummaries, prevTierByControlId, reduceMotion, { historyByControlId, period, thresholdPct })}
+      ${matrizDeLegajos(controlSummaries, mainGroup?.unit ?? null) ? `<div data-legajos-por-control="${esc(mainGroup.unit)}"></div>` : ''}
+      ${porGrupo ? `<div class="rsm-row rsm-row--cross">${porGrupo}</div>` : ''}
     </div>
   `;
 }
@@ -1687,7 +1692,7 @@ function semaforoLegend(errorCount, warnCount, okCount, uncheckedCount = 0) {
 // cuenta contable no son la misma cosa y no hay equivalencia que inventar.
 
 function computeCrossControl(controlSummaries, mainUnit, thresholdPct) {
-  const empty = { touchedByRed: null, withDiff: null, byGroup: null, repeatedUnits: null };
+  const empty = { touchedByRed: null, withDiff: null, byGroup: null };
   if (!mainUnit) return empty;
 
   const sameUnit = controlSummaries.filter(c => c.tier !== 'unchecked' && c.summary.unit === mainUnit);
@@ -1713,22 +1718,15 @@ function computeCrossControl(controlSummaries, mainUnit, thresholdPct) {
     for (const u of c.summary.resumen.unitKeys) rojos.add(u.key);
   }
 
-  // Cuántos controles toca cada clave, con su nombre y su importe acumulado.
+  // El importe acumulado de cada clave, para el corte por grupo.
   const porClave = new Map();
   for (const c of conClaves) {
     for (const u of c.summary.resumen.unitKeys) {
-      const cur = porClave.get(u.key) || { key: u.key, label: null, controls: 0, amount: 0 };
-      cur.controls += 1;
+      const cur = porClave.get(u.key) || { amount: 0 };
       cur.amount += Math.abs(u.amount || 0);
-      if (!cur.label && u.label) cur.label = u.label;
       porClave.set(u.key, cur);
     }
   }
-  const repeatedUnits = [...porClave.values()]
-    .filter(u => u.controls >= 2)
-    .sort((a, b) => b.controls - a.controls || b.amount - a.amount)
-    .slice(0, 8);
-
   // El corte por grupo cruzando controles: la unión de claves por grupo (exacta)
   // sobre el total de ese grupo. El total se toma del control que evaluó el
   // universo más grande de ese grupo — nunca la suma entre controles.
@@ -1762,7 +1760,6 @@ function computeCrossControl(controlSummaries, mainUnit, thresholdPct) {
     touchedByRed: rojos.size,
     withDiff: conAlgo.size,
     byGroup,
-    repeatedUnits: repeatedUnits.length > 0 ? repeatedUnits : null,
   };
 }
 
@@ -1798,64 +1795,68 @@ function buildCrossGroupCardHtml(groups, unit, thresholdPct, nControls) {
   `;
 }
 
-function buildRepeatedUnitsCardHtml(units, unit, totalChecked) {
-  if (!Array.isArray(units) || units.length === 0) return '';
-  const names = unitNames(unit);
+// ── Las tarjetas de 3b, agrupadas por lo que piden ───────────────────────────
+//
+// Todo control del registry entra GRATIS: le alcanza con `unitsTotal`/`unitsWithDiff`, que ya son obligatorios. El %,
+// la sparkline y el "venía en" se suman cuando hay con qué.
+//
+// Cuatro grupos, en orden de trabajo: lo que tiene diferencias, lo que quedó sin controlar, lo que cerró y lo que no
+// compara nada. Los dos últimos van plegados en una línea: con 21 controles el ojo tiene que ir a lo que falla.
+//
+// A1/A4 — la cascada de entrada (stagger capado a 6) y el pulso de mejora respecto de la corrida anterior siguen
+// aplicando (ver getPrevTierByControlId).
 
-  return `
-    <section class="rsm-card rsm-repeated">
-      <h3 class="rsm-card__title">${esc(`${names.many[0].toUpperCase()}${names.many.slice(1)} que aparecen en varios controles`)}</h3>
-      <table class="rsm-top__table">
-        <tbody>
-          ${units.map(u => `
-            <tr>
-              <td class="rsm-top__legajo">${esc(u.key)}</td>
-              <td class="rsm-top__name">${u.label ?? ''}</td>
-              <td class="rsm-repeated__badge-cell">
-                <span class="rsm-badge rsm-badge--${u.controls >= 3 ? 'error' : 'warn'}">
-                  ${esc(`${fmtInt(u.controls)} de ${fmtInt(totalChecked)}`)}
-                </span>
-              </td>
-              <td class="rsm-top__amount rsm-top__amount--over">${formatAmount(u.amount)}</td>
-            </tr>
-          `).join('')}
-        </tbody>
-      </table>
-      <p class="rsm-cut__conclusion">
-        ${esc(`Un ${names.one} en varios controles suele ser un dato de ${names.one} mal cargado, no un error distinto por control.`)}
-      </p>
-    </section>
-  `;
+/** En qué grupo va un control. Un rojo sin nadie marcado es un control que no pudo correr, no una diferencia. */
+export function estadoDe({ tier, summary }) {
+  if (tier === 'ok') return 'cerro';
+  if (tier === 'info') return 'nocompara';
+  if (tier === 'unchecked') return 'sincontrolar';
+  return (summary.unitsWithDiff || 0) > 0 || tier === 'warn' ? 'diferencias' : 'sincontrolar';
 }
 
-// ── La grilla de 3b: una tarjeta por control ─────────────────────────────────
-//
-// Todo control del registry entra a la grilla GRATIS: le alcanza con
-// `unitsTotal`/`unitsWithDiff`, que ya son obligatorios. El %, la sparkline y el
-// "venía en" se suman cuando hay con qué; sin historia, la sparkline se omite.
-//
-// **Los verdes no ocupan una card cada uno**: van agrupados en una sola card. Con
-// 9 controles eso son 6 cards en vez de 9, y el ojo va sólo a lo que falla.
-//
-// A1/A4 — la cascada de entrada (stagger capado a 6) y el pulso de mejora
-// respecto de la corrida anterior siguen aplicando (ver getPrevTierByControlId).
+function buildEstadosHtml(controlSummaries, prevTierByControlId, reduceMotion, opts = {}) {
+  const grupos = { diferencias: [], sincontrolar: [], cerro: [], nocompara: [] };
+  for (const c of controlSummaries) grupos[estadoDe(c)].push(c);
+  const n = (xs) => `<span class="rsm-estado__n">${fmtInt(xs.length)}</span>`;
+
+  const soloAvisos = grupos.diferencias.filter(c => !(c.summary.unitsWithDiff > 0)).length;
+  const abierto = (xs, titulo, nota) => (xs.length ? `
+    <section class="rsm-estado">
+      <h3 class="rsm-estado__title">${esc(titulo)} ${n(xs)}</h3>
+      ${nota ? `<p class="rsm-estado__nota">${esc(nota)}</p>` : ''}
+      <div class="rsm-grid">${buildCtrlCardsHtml(xs, prevTierByControlId, reduceMotion, opts)}</div>
+    </section>` : '');
+  // Si es lo único que hay, se muestra abierto: una corrida toda en verde no puede ser una pantalla vacía.
+  const unico = Object.values(grupos).filter(xs => xs.length).length === 1;
+  const plegado = (xs, titulo, nota) => (xs.length ? `
+    <details class="rsm-estado rsm-estado--plegado"${unico ? ' open' : ''}>
+      <summary class="rsm-estado__title">${esc(titulo)} ${n(xs)}</summary>
+      <p class="rsm-estado__nota">${esc(nota)}</p>
+      <ul class="rsm-estado__lista">${xs.map(controlEnUnaLinea).join('')}</ul>
+    </details>` : '');
+
+  return abierto(grupos.diferencias, soloAvisos ? 'Con diferencias o avisos' : 'Con diferencias')
+    + abierto(grupos.sincontrolar, 'Sin controlar', 'No corrieron o no pudieron comparar a nadie. No cuentan como aprobados.')
+    + plegado(grupos.cerro, 'Sin diferencias', 'Ninguna diferencia arriba de la tolerancia.')
+    + plegado(grupos.nocompara, 'No comparan', 'Generan un reporte: no hay nada que cerrar.');
+}
+
+function controlEnUnaLinea(c) {
+  const { unitsTotal, unit, headline } = c.summary;
+  return `
+    <li>
+      <span class="status-dot status-dot--${TIER_DOT[c.tier]} status-dot--sm" aria-hidden="true"></span>
+      <span class="rsm-estado__ctrl">${esc(c.ctrl.label)}</span>
+      <span class="rsm-estado__cuenta">${esc(unitsTotal == null ? (headline || '') : `0 de ${fmtUnitCount(unitsTotal, unit)}`)}</span>
+      <button type="button" class="rsm-link" data-hero-detail="${esc(c.row.controlId)}">Ver detalle →</button>
+    </li>`;
+}
 
 export function buildCtrlCardsHtml(controlSummaries, prevTierByControlId, reduceMotion, opts = {}) {
   const { historyByControlId = {}, period = null, thresholdPct = DEFAULT_SEMAFORO_THRESHOLD_PCT } = opts;
-
-  const verdes = controlSummaries.filter(c => c.tier === 'ok');
-  const resto  = controlSummaries.filter(c => c.tier !== 'ok');
-
-  // Con un solo verde no hay nada que agrupar: la card de grupo tendría una
-  // línea y ocuparía lo mismo que la tarjeta.
-  const agrupar = verdes.length > 1;
-  const cards = (agrupar ? resto : controlSummaries)
-    .map((item, i) => buildCtrlCardHtml(item, i, prevTierByControlId, reduceMotion, {
-      historyByControlId, period, thresholdPct,
-    }));
-
-  if (agrupar) cards.push(buildGreenGroupCardHtml(verdes, cards.length, reduceMotion));
-  return cards.join('');
+  return controlSummaries
+    .map((item, i) => buildCtrlCardHtml(item, i, prevTierByControlId, reduceMotion, { historyByControlId, period, thresholdPct }))
+    .join('');
 }
 
 function buildCtrlCardHtml(item, index, prevTierByControlId, reduceMotion, opts = {}) {
@@ -1955,42 +1956,6 @@ function buildSparklineHtml(history, tier) {
         <span class="results-ctrl-card__spark-bar${i === lastIdx ? ` results-ctrl-card__spark-bar--${TIER_DOT[tier]}` : ''}"
               style="height:${fmtPct2(Math.max((p.pctDiff / max) * 100, p.pctDiff > 0 ? 20 : 5))}%;"></span>
       `).join('')}
-    </div>
-  `;
-}
-
-/**
- * Los verdes, en una sola card. El cierre no es decorativo: dice explícitamente
- * que acá no hay nada que revisar, que es lo que el analista necesita leer para
- * no abrirlos uno por uno.
- */
-function buildGreenGroupCardHtml(verdes, index, reduceMotion) {
-  const animStyle = reduceMotion ? ''
-    : `animation: cardIn 0.45s cubic-bezier(.4,0,.2,1) ${Math.min(index, 5) * 0.13}s both;`;
-
-  return `
-    <div class="results-ctrl-card results-ctrl-card--group" style="${animStyle}">
-      <div class="results-ctrl-card__row">
-        <span class="status-dot status-dot--ok" aria-hidden="true"></span>
-        <div class="results-ctrl-card__name">${esc(`${fmtInt(verdes.length)} controles en verde`)}</div>
-      </div>
-      <ul class="results-ctrl-card__list">
-        ${verdes.map(c => `
-          <li>
-            <span class="status-dot status-dot--ok status-dot--sm" aria-hidden="true"></span>
-            <span class="results-ctrl-card__list-name">${esc(c.ctrl.label)}</span>
-            <span class="results-ctrl-card__list-count">${esc(
-              c.summary.unitsTotal == null
-                ? '—'
-                : `0 de ${fmtInt(c.summary.unitsTotal)}`
-            )}</span>
-            <button type="button" class="rsm-link" data-hero-detail="${esc(c.row.controlId)}">ver →</button>
-          </li>
-        `).join('')}
-      </ul>
-      <p class="results-ctrl-card__group-note">
-        Ninguna diferencia arriba de la tolerancia. No hay nada que revisar acá.
-      </p>
     </div>
   `;
 }

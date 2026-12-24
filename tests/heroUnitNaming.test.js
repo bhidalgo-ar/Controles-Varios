@@ -152,10 +152,10 @@ function mkCtrl(controlId, label, unit, unitsTotal, unitsWithDiff, tier, extra =
     ],
     [], THRESHOLD,
   );
-  // Los verdes van agrupados en una sola card, con su propio universo cada uno:
+  // Los que cerraron van en una lista, cada uno con su propio universo cada uno:
   // "0 de 100" y "0 de 24", nunca "0 de 124".
   assert('mixta OK: enumera los dos controles con su propio universo, sin sumarlos',
-    hero.html.includes('>0 de 100<') && hero.html.includes('>0 de 24<')
+    hero.html.includes('>0 de 100 legajos<') && hero.html.includes('>0 de 24 centros de costo<')
     && !hero.html.includes('124'));
   assert('mixta OK: el título es el veredicto en palabras, sin porcentajes inventados',
     hero.html.includes('Listo para liberar</h2>'));
@@ -187,8 +187,8 @@ function mkCtrl(controlId, label, unit, unitsTotal, unitsWithDiff, tier, extra =
     [], THRESHOLD,
   );
   assert('una unidad con un solo control: cada tarjeta con su propio universo',
-    hero.html.includes('>0 de 4<') && hero.html.includes('>0 de 24<')
-    && !hero.html.includes('>0 de 28<'));
+    hero.html.includes('>0 de 4 legajos<') && hero.html.includes('>0 de 24 centros de costo<')
+    && !hero.html.includes('>0 de 28 '));
 }
 
 // ── 4e. Tres controles por legajo, uno con menos empleados que los otros ─────
