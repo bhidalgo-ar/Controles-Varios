@@ -1,6 +1,6 @@
 # Importador del paquete de Axton
 
-**Estado:** lector construido y probado el 2026-12-24 fuera de la app, con los reportes reales de POP de 10 y 11/2026. **Ninguna pantalla lo usa todavía.** Corre con `scripts/correr-paquete-local.mjs --sistema axton`. Falta: que Guille confirme las cuatro definiciones abiertas de §7, los reportes que nadie bajó (§6) y probarlo con Piano.
+**Estado:** en la app desde el 2026-12-24, en la pantalla «Paquete de Axton» (D-174). Probado en el navegador con los reportes reales de POP 11/2026 y de Piano 09/2026. Falta: que lo use un analista, que Guille confirme las definiciones abiertas de §7 y los reportes que nadie bajó (§6).
 
 **Qué es:** el equipo baja a mano los reportes de Axton, los deja en una carpeta y la app corre con eso los mismos controles que hoy corren con el paquete de Meta4. No se automatiza la bajada (decisión de Guille, 24/12).
 
@@ -13,18 +13,20 @@ Cada archivo se reconoce por sus encabezados, nunca por el nombre.
 | Reporte de Axton | Se reconoce por | Para qué |
 | --- | --- | --- |
 | Totales de Concepto, Listado Tabular | Legajo, Grupo, Nro, Concepto | qué se liquidó, concepto por concepto |
-| Tabulado (Resumen de Liquidación), con la columna F.R.P. | Legajo, Neto y columnas "1000 - …" | qué recibos se pagaron, cuándo, el neto, el CBU |
+| Tabulado (Resumen de Liquidación), mejor con la columna F.R.P. | Legajo, Neto y columnas "1000 - …" | qué recibos se pagaron, cuándo, el neto, el CBU |
 | Reporte de Legajos | Legajo y F. Ingreso, sin concepto | altas, bajas, modalidad, fin de prueba |
-| Listado de Acreditación | Legajo, CBU, Fecha Acreditacion | contra qué se compara el neto |
+| Listado de Acreditación | Legajo, CBU y Fecha Acreditacion o Neto a Acreditar | contra qué se compara el neto |
 
 Dos Totales o dos Tabulados del mismo mes son un error: no se suman ni se elige uno. Dos Reportes de Legajos sí se juntan, porque el de altas y bajas es el mismo reporte con otro diseño. Un archivo que no es ninguno de los cuatro sale como error con los encabezados que trae.
 
+**De qué mes es cada uno.** El Tabulado lo dice en la liquidación y el Totales en el encabezado del importe. Un Totales que no lo dice (Piano) toma el mes del único Tabulado que da el mismo neto al centavo, con aviso; si no hay uno, es un error. El Listado de Acreditación toma el de la mayoría de sus renglones, y no se cruza si no es del mes controlado ni del siguiente.
+
 ## 2. Cómo se arma el mes
 
-- **El recibo es legajo más liquidación.** Los dos reportes escriben la liquidación distinto ("Liquidación: Mensual - Mensuales 11-2026 - (c)" y "Mensual Noviembre 2026 (Mensuales 11-2026) - (c)"); `leerLiquidacion` los lleva a la misma clave. En POP coinciden todos: 565 recibos en octubre y 583 en noviembre.
+- **El recibo es legajo más liquidación.** Los dos reportes escriben la liquidación distinto ("Liquidación: Mensual - Mensuales 11-2026 - (c)" y "Mensual Noviembre 2026 (Mensuales 11-2026) - (c)"); `leerLiquidacion` los lleva a la misma clave. La letra del final es el estado y no entra: en Piano 09/2026 un legajo salía (c) en uno y (v) en el otro. En POP coinciden todos: 565 recibos en octubre y 583 en noviembre.
 - **Sólo cuenta lo que está en el Tabulado.** El Totales trae también la liquidación de provisiones, que no se paga. Lo que no está en el Tabulado queda afuera con un aviso, y si tiene haberes el aviso dice REVISAR.
 - **Cada recibo se prueba:** remunerativo más exento menos retenciones tiene que dar el Neto del Tabulado. El que no cierra se dice con su legajo. Se prueban también Bruto, Exento y Retenciones por separado. Un recibo pagado en otro mes queda en su período, que es como filtra Axton. En POP cierran todos los de los dos meses.
-- **Un Tabulado sin F.R.P. no entra**, porque sin fecha de pago no se arma el mes. Tampoco uno sin Bruto, Exento, Retenciones o Neto: sin esos totales no se puede probar el recibo.
+- **Un Tabulado sin la columna F.R.P.** entra con todos sus recibos pagados el último día del mes, con aviso. Se probó sacándosela a los de POP 11/2026: los nueve controles marcan los mismos legajos. Si la columna está y le falta a un recibo, ése queda afuera. Uno sin Bruto, Exento, Retenciones o Neto no entra: sin esos totales no se puede probar el recibo.
 
 **Un mes con el Tabulado solo** sirve para el neto y los haberes, no para el detalle: el diseño del Tabulado puede dejar conceptos afuera. En el de POP faltan la suspensión (1694) y el recupero de sobregiro (600011). Los totales del recibo cierran igual en los diez meses. Se avisa mes por mes qué grupo quedó incompleto.
 
@@ -68,7 +70,7 @@ La suspensión por falta de trabajo (LCT art. 223 bis) no lleva jubilación y s�
 | Acumuladores negativos | verde, mirando sólo los totales del recibo |
 | Contribuciones | dos cambios que alcanzan a todos: ART fijo y alícuota de ART. No recalcula contra un valor cargado |
 
-Parámetros con vigencia también corre, pero sólo ve el tope que se cargó a mano: no prueba nada.
+Parámetros con vigencia no se ofrece: lo único que vería es el tope que se cargó a mano.
 
 **El feriado y la suspensión en Variación de netos.** Reemplazan horas normales, y el control los sacaba como "no habituales" si faltaron en uno de los tres meses anteriores. En septiembre no hubo feriado, así que octubre, noviembre y diciembre lo toman como no habitual. Desde D-173 se mira de las dos formas, y sólo se marca lo que varía en ambas: 10/2026 pasó de 202 a 90 y 11/2026 de 69 a 26, sin marcas nuevas. Vale también para Meta4.
 
@@ -88,7 +90,20 @@ Otra parte es falta de datos: la suspensión (1694) no está en el Tabulado, as�
 | Valores forzados | Reporte de Conceptos |
 | Contabilidad desglosada | el asiento de POP no separa Debe y Haber |
 
-El tope de aportes tampoco sale de un reporte: por ahora se carga con `--topes`.
+El tope de aportes tampoco sale de un reporte: se escribe en la pantalla, uno por mes (en el script, con `--topes`).
+
+Con Piano 09/2026 (22 recibos, los 22 cierran) corren Netos imposibles, Acumuladores negativos, Contribuciones y Acreditación bancaria. Esta última marca 19 de 22: el listado que hay bajado es de una vuelta del paralelo distinta a la del Tabulado, no es una falla del control.
+
+### La pantalla
+
+Es la misma del Paquete Meta4 (`meta4PaqueteView.js` con `sistema: 'axton'`), en `#/paquete-axton/:clientId`. Se entra por el menú ⋯ del cliente; en uno de Meta4 que está migrando, por el enlace de arriba en «Paquete Meta4».
+
+- Los archivos se suman de a tandas y se pueden quitar de a uno. «Ver qué se leyó» muestra mes por mes el archivo, los recibos y el neto, para cotejar contra Axton.
+- El período arranca en el último mes con Tabulado y sigue a los archivos que se suman, hasta que el analista elige otro.
+- Los reportes de POP y de Piano no dicen de qué empresa son, así que la app no puede frenar un cliente equivocado como hace con Meta4: lo dice y hay que mirarlo.
+- Lo que falta se dice con el nombre del reporte de Axton y el mes («falta el Tabulado de 08/2026»). Los textos del resultado también nombran a Axton: `resultadoEnAxton` los traduce, sin tocar números ni códigos sueltos.
+- De los parámetros del cliente valen sólo los que significan lo mismo en los dos sistemas (`PARAMETROS_EN_AXTON`). Los demás nombran conceptos o empresas de Meta4.
+- La corrida queda como de «Axton»: en un cliente que liquida el mismo mes en los dos sistemas no reemplaza a la de Meta4, siempre que ésa haya guardado de qué empresa era.
 
 ## 7. Qué tiene que confirmar Guille
 
@@ -101,6 +116,7 @@ El tope de aportes tampoco sale de un reporte: por ahora se carga con `--topes`.
 ## 8. Dónde está
 
 - `js/parsers/axtonPaqueteParser.js` reconoce y lee los archivos.
-- `js/controls/axtonPaquete.js` arma las tablas.
-- `tests/axtonPaquete.test.js` es el contrato, con datos inventados.
+- `js/controls/axtonPaquete.js` arma las tablas, dice qué puede correr y traduce los textos.
+- `js/ui/meta4PaqueteView.js` es la pantalla.
+- `tests/axtonPaquete.test.js` es el contrato, con datos inventados; `tests/e2e/paqueteAxton.spec.js`, el de la pantalla.
 - Para correrlo: `node scripts/correr-paquete-local.mjs <carpeta> POP 2026-11 --sistema axton --topes <topes.json> --salida <fuera del repo>`.

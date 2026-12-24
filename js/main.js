@@ -11,6 +11,7 @@
 //   #/controls/:clientId    → wizard de controles (incluye el Cruce por Agrupadores, D-008/T9)
 //   #/admin                 → modo admin (contraseña, ver D-005)
 //   #/paquete-meta4/:clientId → controles sobre el paquete de extracción de Meta4
+//   #/paquete-axton/:clientId → los mismos controles, sobre los reportes que se bajan de Axton
 
 import { renderClientsList }    from './ui/clientsList.js';
 import { renderGrouperEditor }  from './ui/grouperEditor.js';
@@ -91,6 +92,8 @@ async function handleRoute() {
     } else if (parts[0] === 'paquete-meta4' && parts[1]) {
       // #/paquete-meta4/:clientId → controles sobre la carpeta de la extracción de Meta4
       await renderMeta4PaqueteView(root, Number(parts[1]));
+    } else if (parts[0] === 'paquete-axton' && parts[1]) {
+      await renderMeta4PaqueteView(root, Number(parts[1]), { sistema: 'axton' });
     } else if (parts[0] === 'admin') {
       // #/admin → modo admin (protegido por contraseña, ver D-005)
       await renderAdminView(root);

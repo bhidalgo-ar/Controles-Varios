@@ -60,7 +60,7 @@ export function searchGuide(query) {
 async function screenBehind() {
   const [route, id] = window.location.hash.replace('#/', '').split('/');
   try {
-    if (['controls', 'paquete-meta4', 'checklist'].includes(route)) return { client: await getClient(Number(id)), period: null };
+    if (['controls', 'paquete-meta4', 'paquete-axton', 'checklist'].includes(route)) return { client: await getClient(Number(id)), period: null };
     if (route === 'control-results') {
       const run = await getControlRun(Number(id));
       return { client: await getClient(run?.clientId), period: run?.period || null };
@@ -74,12 +74,13 @@ function groupsFor(client) {
   const add = (title, controls) => { if (controls.length) groups.push({ title, controls }); };
   let rest = guided();
   if (client) {
-    const own = filterControlsForClient(rest, client);
+    // Los del paquete son de Meta4 en el catálogo, pero un cliente de Axton también los corre (D-174).
+    const own = [...filterControlsForClient(rest, client), ...(client.sourceSystem === 'axton' ? rest.filter(c => c.paquete) : [])];
     add(`${client.name}`, own.filter(c => !c.paquete));
-    add(`${client.name}, Paquete Meta4`, own.filter(c => c.paquete));
+    add(`${client.name}, ${client.sourceSystem === 'axton' ? 'Paquete de Axton' : 'Paquete Meta4'}`, own.filter(c => c.paquete));
     rest = rest.filter(c => !own.includes(c));
   }
-  add('Paquete Meta4', rest.filter(c => c.paquete));
+  add('Paquete de Meta4 o de Axton', rest.filter(c => c.paquete));
   add('Clientes de Axton', rest.filter(c => !c.paquete && c.scope === 'sistema'));
   const byClient = new Map();
   for (const c of rest.filter(x => x.scope === 'cliente')) {

@@ -23,7 +23,7 @@ export function renglones(controles, corridos) {
   const usa = controles.filter(c => corridos.has(c.id));
   const paquete = usa.filter(c => c.paquete);
   return {
-    grupos: [...enGrupos(usa.filter(c => !c.paquete), c => c.id), ...(paquete.length ? [['Paquete Meta4', paquete]] : [])],
+    grupos: [...enGrupos(usa.filter(c => !c.paquete), c => c.id), ...(paquete.length ? [['Controles del paquete', paquete]] : [])],
     sinCorrer: controles.filter(c => !corridos.has(c.id)),
   };
 }

@@ -18,8 +18,12 @@
 // Los datos no salen del navegador: se leen con `File.text()` y lo único que se
 // guarda son los resultados de cada control (no el paquete). Ver
 // specs/importador-paquete-meta4.md y specs/paquete-meta4-que-corre.md.
+//
+// La misma pantalla atiende el «Paquete de Axton» (#/paquete-axton/:clientId, D-174): en vez de la carpeta de la
+// extracción se sueltan los reportes que se bajan a mano de Axton. Lo que cambia es cómo se leen, cómo se dice lo que
+// falta y el tope de aportes, que ningún reporte trae y se escribe acá. Ver specs/importador-paquete-axton.md.
 
-import { getClient, saveCompleteControlRun, saveErrorMessage, getControlConfig, saveControlConfig } from '../db.js';
+import { getClient, saveCompleteControlRun, saveErrorMessage, getControlConfig, saveControlConfig, getConfig, setConfig } from '../db.js';
 import { CONTROL_REGISTRY } from '../controls/registry.js';
 import { filterControlsForClient } from '../controls/scope.js';
 import { resolveClientTolerance, stampTolerance } from '../controls/tolerance.js';
@@ -27,6 +31,9 @@ import { armarPaquete, evaluarNecesidades, NECESIDADES, diagnosticoNeto, validar
 import { PARAMETROS_CONFIG_ID, PARAM_DEFS, textoValor } from '../controls/meta4Parametros.js';
 import { renderMeta4ParametrosEditor } from './meta4ParametrosEditor.js';
 import { PAQUETE_TABLAS, leerCarga, tablaDeArchivo, clienteCoincide, leerNombreCarpeta, motivoFrenoCliente, vinoVacia, tablasRotas } from '../parsers/meta4PaqueteParser.js';
+import { leerArchivoAxton, juntarArchivosAxton, REPORTES_AXTON } from '../parsers/axtonPaqueteParser.js';
+import { armarTablasAxton, evaluarAxton, parametrosParaAxton, resultadoEnAxton, PARAMETROS_EN_AXTON } from '../controls/axtonPaquete.js';
+import { toNum, formatAmount } from '../utils/currency.js';
 import { currentPeriod, previousPeriod, periodToLabel } from '../utils/dates.js';
 import { setHeader } from './appHeader.js';
 import { savePaqueteSession, getPaqueteSession, tomarCorrerDeNuevo } from './paqueteSession.js';
@@ -106,7 +113,14 @@ async function filesFromDrop(dataTransfer) {
   return { files: out, carpeta };
 }
 
-export async function renderMeta4PaqueteView(root, clientId) {
+/** Dónde queda el tope de aportes de cada mes: es el mismo para todos los clientes, así que se escribe una vez por mes. */
+const TOPES_CONFIG = 'topesAportes';
+const ES_EXCEL = /\.(xlsx|xlsm|xls)$/i;
+
+/** @param {{ sistema?: 'meta4'|'axton' }} [opciones] de qué sistema es el paquete */
+export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4' } = {}) {
+  const AXTON = sistema === 'axton';
+  const TITULO = AXTON ? 'Paquete de Axton' : 'Paquete Meta4';
   // Leer un paquete grande tarda. Si el analista se va mientras tanto, lo que quedó andando no puede dibujar
   // encima de la pantalla nueva ni llevarlo a otro lado (mismo criterio que el asistente, controlsWizard.js).
   const pantalla = new AbortController();
@@ -122,21 +136,32 @@ export async function renderMeta4PaqueteView(root, clientId) {
 
   setHeader({
     back: { label: '← Inicio', href: '#/' },
-    context: { name: client.name, meta: 'Paquete Meta4' },
+    context: { name: client.name, meta: TITULO },
   });
 
-  const controles = filterControlsForClient(
-    Object.values(CONTROL_REGISTRY).filter(c => c.paquete), client,
-  ).sort((a, b) => String(NUMERO[a.id] || a.id).localeCompare(String(NUMERO[b.id] || b.id)));
+  // Los controles del paquete son «de Meta4» en el catálogo: con Axton se ofrecen sólo desde acá, que es donde se sabe leerlos.
+  const delPaquete = Object.values(CONTROL_REGISTRY).filter(c => c.paquete);
+  const controles = (AXTON ? delPaquete : filterControlsForClient(delPaquete, client)).sort((a, b) => String(NUMERO[a.id] || a.id).localeCompare(String(NUMERO[b.id] || b.id)));
 
   // Parámetros del cliente (D-110): lo que liquida distinto de la norma.
   let parametros = null;
   try { parametros = (await getControlConfig(client.code, PARAMETROS_CONFIG_ID))?.params || null; }
   catch (err) { showToast(`No se pudieron leer los parámetros del cliente: ${err.message}. Los controles corren con la norma.`, 'warning'); }
+  let topes = {};          // 'AAAA-MM' → tope de aportes de ese mes
+  if (AXTON) {
+    try { topes = (await getConfig(TOPES_CONFIG)) || {}; }
+    catch (err) { showToast(`No se pudo leer el tope de aportes guardado: ${err.message}. Escribilo de nuevo.`, 'warning'); }
+  }
   if (seFue()) return;
 
   const state = {
+    periodoElegido: false, // el analista cambió el mes a mano: un archivo nuevo ya no lo mueve
     carga: null,
+    reportes: [],          // Axton: cada archivo ya leído (leerArchivoAxton)
+    armadoDe: null,        // Axton: de qué período son las tablas armadas
+    armado: null,          // Axton: las tablas del mes y sus avisos
+    porQueNo: {},          // Axton: por qué no se reconoció cada Excel que quedó sin usar
+    topeError: null,
     nombre: null,          // tipo y versión del nombre de la carpeta, o null
     period: previousPeriod(currentPeriod()),
     empresas: [],          // las elegidas; vacío = todas
@@ -160,7 +185,22 @@ export async function renderMeta4PaqueteView(root, clientId) {
     restaurado: false,     // la pantalla se abrió con el paquete que quedó de la corrida anterior (paqueteSession.js)
   };
 
+  /** Axton: los reportes pasan a la forma de las tablas de Meta4. Depende del período, así que se rehace si cambia. */
+  function rearmarAxton() {
+    state.armadoDe = state.period;
+    if (!state.reportes.length) { state.carga = state.armado = state.paquete = null; return; }
+    const junto = juntarArchivosAxton(state.reportes);
+    state.armado = armarTablasAxton(junto, {
+      period: state.period, legajoKeyMode: client.legajoKeyMode,
+      topes: Object.entries(topes).map(([mes, valor]) => ({ desde: `${mes}-01`, valor })).filter(t => t.desde.startsWith(state.period)),
+    });
+    state.carga = { tablas: state.armado.tablas, faltantesPorTabla: state.armado.faltantesPorTabla, cortadas: {}, errores: junto.errores,
+      avisos: [], noUsadas: [], resumen: null, carpeta: null, leidos: junto.leidos };
+    state.paquete = armarPaquete(state.armado.tablas, { legajoKeyMode: client.legajoKeyMode, empresas: [], parametros: parametrosParaAxton(parametros, state.armado) });
+  }
+
   function rearmar() {
+    if (AXTON) { rearmarAxton(); return; }
     state.paquete = state.carga
       ? armarPaquete(state.carga.tablas, {
         legajoKeyMode: client.legajoKeyMode, empresas: state.empresas, parametros,
@@ -174,8 +214,9 @@ export async function renderMeta4PaqueteView(root, clientId) {
     return controles.map(ctrl => ({
       ctrl,
       ...(state.carga
-        ? evaluarNecesidades(ctrl.id, state.carga, state.paquete, state.period, state.archivos)
-        : { estado: 'no_puede', motivos: ['todavía no se cargó el paquete'], sinMirar: [], pide: [], faltanArchivos: [], pedirDeNuevo: false }),
+        ? (AXTON ? evaluarAxton(ctrl.id, { armado: state.armado, carga: state.carga, paquete: state.paquete, period: state.period, archivos: state.archivos })
+          : evaluarNecesidades(ctrl.id, state.carga, state.paquete, state.period, state.archivos))
+        : { estado: 'no_puede', motivos: [AXTON ? 'todavía no se cargó ningún reporte' : 'todavía no se cargó el paquete'], sinMirar: [], pide: [], faltanArchivos: [], pedirDeNuevo: false }),
     }));
   }
 
@@ -196,6 +237,13 @@ export async function renderMeta4PaqueteView(root, clientId) {
     const out = [];
     const r = state.carga?.resumen;
     if (!state.carga) return out;
+    if (AXTON) {
+      const empresas = [...new Set(state.carga.leidos.map(l => l.empresa).filter(Boolean))];
+      if (empresas.length > 1) out.push(`REVISAR: los reportes son de empresas distintas (${empresas.join(' y ')}). Subí sólo los de este cliente.`);
+      return [...out, ...state.carga.errores, ...state.armado.avisos,
+        // El lector del Tabulado no nombra el archivo: con diez meses cargados, sin eso no se sabe de cuál habla.
+        ...state.carga.leidos.flatMap(l => l.avisos.map(a => (a.startsWith(l.archivo) ? a : `${l.archivo}: ${a}`)))];
+    }
     if (!r) out.push('El paquete no trae resumen.json: no se puede confirmar de qué cliente y período es. Revisá la carpeta antes de correr.');
     if (r?.period && r.period !== state.period) {
       out.push(`El paquete es de ${periodToLabel(r.period)} y vas a controlar ${periodToLabel(state.period)}.`);
@@ -208,8 +256,59 @@ export async function renderMeta4PaqueteView(root, clientId) {
     return out;
   }
 
+  const botonQuitar = (nombre) => `<button type="button" class="rsm-link js-quitar-reporte" data-nombre="${esc(nombre)}" aria-label="Quitar ${esc(nombre)}">Quitar</button>`;
+
+  /** Axton: qué reportes se leyeron, en un renglón, y abajo mes por mes con el neto de cada uno para cotejar. */
+  function htmlReportesAxton() {
+    const { leidos } = state.carga;
+    const cuantos = (rep) => leidos.filter(l => l.reporte === rep).length;
+    const empresas = [...new Set(leidos.map(l => l.empresa).filter(Boolean))];
+    const datos = [
+      empresas.length ? empresas.join(' y ') : `Los reportes no dicen de qué empresa son: fijate que sean de ${client.name}`,
+      ...['tabulado', 'totales', 'legajos'].filter(cuantos).map(rep => `${REPORTES_AXTON[rep].replace(/ \(.*/, '')}: ${cuantos(rep)}`),
+    ];
+    const noEntraron = state.reportes.filter(r => !leidos.some(l => l.archivo === r.nombre));
+    const abierto = state.abiertos.has('tablas');
+    return `
+      <div class="paq-item paq-item--ok js-identificacion">
+        <span class="paq-marca" aria-hidden="true">✓</span>
+        <div class="paq-item__txt"><strong>Reportes de Axton</strong><span>${esc(datos.join(' · '))}</span></div>
+        <button type="button" class="btn btn--secondary btn--sm js-ver-tablas" aria-expanded="${abierto}">${abierto ? 'Ocultar qué se leyó' : 'Ver qué se leyó'}</button>
+      </div>
+      ${noEntraron.length ? `<p class="paq-nota js-no-entraron">No entraron, y abajo dice por qué: ${noEntraron.map(r => `${esc(r.nombre)} ${botonQuitar(r.nombre)}`).join('; ')}</p>` : ''}
+      ${abierto ? `<div class="paq-tablas js-tablas">${htmlMesesAxton()}</div>` : ''}`;
+  }
+
+  function htmlMesesAxton() {
+    const { leidos } = state.carga;
+    const archivo = (rep, mes) => { const l = leidos.find(x => x.reporte === rep && x.period === mes); return l ? `${esc(l.archivo)} ${botonQuitar(l.archivo)}` : '<span class="text-muted">no vino</span>'; };
+    const meses = [...new Set(leidos.filter(l => l.reporte !== 'legajos').map(l => l.period))].sort().reverse();
+    const filas = meses.map(mes => {
+      const m = state.armado.meses.find(x => x.period === mes);
+      return `<tr><td>${esc(periodToLabel(mes))}</td><td>${archivo('tabulado', mes)}</td><td>${archivo('totales', mes)}</td>
+        <td>${m ? `${fmtInt(m.legajos)} legajos, ${fmtInt(m.recibos)} recibos` : 'no entra'}</td><td>${m ? formatAmount(m.neto) : ''}</td></tr>`;
+    }).join('');
+    const fichas = leidos.filter(l => l.reporte === 'legajos');
+    return `<table><thead><tr><th scope="col">Mes</th><th scope="col">Tabulado</th><th scope="col">Totales de Concepto</th><th scope="col">Cuántos</th><th scope="col">Neto del Tabulado</th></tr></thead>
+        <tbody>${filas}</tbody></table>
+      ${fichas.length ? `<p class="form-hint">Reporte de Legajos: ${fichas.map(l => `${esc(l.archivo)}, ${fmtInt(l.filas)} filas ${botonQuitar(l.archivo)}`).join('; ')}</p>` : ''}`;
+  }
+
+  /** Axton: el tope de aportes del mes. Ningún reporte lo trae. */
+  function htmlTope() {
+    const valor = topes[state.period];
+    return `<div class="paq-periodo">
+        <label class="form-label" for="js-tope">Tope de aportes de ${esc(periodToLabel(state.period))}</label>
+        <input type="text" inputmode="decimal" id="js-tope" class="form-input js-tope" value="${valor ? esc(formatAmount(valor)) : ''}" placeholder="importe">
+        <button type="button" class="btn btn--secondary btn--sm js-tope-guardar">Guardar</button>
+        <span class="form-hint">La base imponible máxima que publica ANSES para ese mes. La usa Aportes con tope y queda guardada en esta computadora para todos los clientes.</span>
+        ${state.topeError ? `<div role="alert" class="alert alert--danger">${esc(state.topeError)}</div>` : ''}
+      </div>`;
+  }
+
   /** Qué paquete es, en un renglón: cliente, período, tipo y versión (del nombre de la carpeta) y meses del acumulado. */
   function htmlIdentificacion(frenado) {
+    if (AXTON) return htmlReportesAxton();
     const r = state.carga.resumen;
     const n = state.nombre;
     const meses = state.paquete?.mesesConPagos || [];
@@ -260,8 +359,10 @@ export async function renderMeta4PaqueteView(root, clientId) {
     const TOPE = 12;
     const uno = nombres.length === 1;
     const lista = nombres.slice(0, TOPE).map(esc).join(', ') + (nombres.length > TOPE ? ` y ${nombres.length - TOPE} más` : '');
+    const motivos = nombres.map(n => state.porQueNo[n]).filter(Boolean);
     return `<div class="paq-item js-no-usados" role="status"><span class="paq-marca" aria-hidden="true">–</span>
-      <div class="paq-item__txt"><strong>No usé ${uno ? 'este archivo' : 'estos archivos'}: ${lista}</strong><span>Ningún control ${uno ? 'lo' : 'los'} leyó.</span></div></div>`;
+      <div class="paq-item__txt"><strong>No usé ${uno ? 'este archivo' : 'estos archivos'}: ${lista}</strong><span>Ningún control ${uno ? 'lo' : 'los'} leyó.</span>${
+        motivos.length ? `<details><summary class="text-sm">Por qué</summary><ul class="text-sm">${motivos.map(m => `<li>${esc(m)}</li>`).join('')}</ul></details>` : ''}</div></div>`;
   }
 
   /** Qué controles de este cliente leen un tipo de archivo del período. */
@@ -308,6 +409,7 @@ export async function renderMeta4PaqueteView(root, clientId) {
   }
 
   function htmlEmpresas() {
+    if (AXTON) return '';   // cada bajada es de una sola empresa
     const base = state.paquete?.empresasDeLaBase || [];
     if (base.length <= 1) return '';
     return `
@@ -325,7 +427,7 @@ export async function renderMeta4PaqueteView(root, clientId) {
    * el cliente o una empresa de la base (que pisa al cliente para sus legajos).
    */
   function htmlParametrosDe(ctrlId) {
-    const nombres = Object.keys(PARAM_DEFS).filter(k => PARAM_DEFS[k].controles.includes(ctrlId));
+    const nombres = Object.keys(PARAM_DEFS).filter(k => PARAM_DEFS[k].controles.includes(ctrlId) && (!AXTON || PARAMETROS_EN_AXTON.includes(k)));
     if (!nombres.length) return '';
     const p = state.paquete;
     const porEmpresa = p ? p.parametrosPorNivel().filter(d => String(d.origen).startsWith('empresa ')) : [];
@@ -391,6 +493,7 @@ export async function renderMeta4PaqueteView(root, clientId) {
     if (e.estado === 'listo_con_menos') return `<div class="paq-ctrl__nota">${esc(capitalizar(e.sinMirar.join('; ')))}.</div>`;
     if (e.estado === 'no_puede') return `<div class="paq-ctrl__nota">${esc(capitalizar(e.motivos.join('; ')))}.${e.pedirDeNuevo ? ` ${esc(REPEDIR)}` : ''}</div>`;
     if (e.estado !== 'necesita_dato') return '';
+    if (e.pide.includes('tope')) return `<div class="paq-ctrl__nota">${esc(capitalizar(e.motivos.join('; ')))}. Se escribe acá arriba, al lado del período.</div>`;
     const archivos = (e.faltanArchivos || []).length
       ? `<div class="paq-ctrl__nota js-pide-archivos">Falta: ${esc(e.faltanArchivos.map(k => ARCHIVOS_PERIODO[k]?.label || k).join('; '))}.</div>` : '';
     const neto = !e.pide.includes('neto') ? ''
@@ -417,6 +520,9 @@ export async function renderMeta4PaqueteView(root, clientId) {
       </li>`;
   }
 
+  /** Los títulos de los grupos hablan de «este paquete», que en Axton son los reportes que se subieron. */
+  const enAxton = (t) => (AXTON ? t.replace('este paquete', 'estos reportes').replace('hay que pedirlo de nuevo', 'abajo dice qué le falta a cada uno') : t);
+
   function htmlQueCorre(est, frenado) {
     const hostNeto = est.find(e => e.estado === 'necesita_dato' && e.pide.includes('neto'))?.ctrl.id || null;
     const grupos = ORDEN_GRUPOS.map(k => {
@@ -425,25 +531,37 @@ export async function renderMeta4PaqueteView(root, clientId) {
       const g = ESTADOS[k];
       return `
         <details class="paq-grupo paq-grupo--${g.tono} js-grupo" data-estado="${k}" ${state.abiertos.has(k) ? 'open' : ''}>
-          <summary><span class="paq-marca" aria-hidden="true">${g.marca}</span><b>${del.length}</b> <strong>${esc(del.length === 1 ? g.uno : g.titulo)}</strong>
-            <span class="paq-grupo__sub">${esc(g.sub)}</span></summary>
+          <summary><span class="paq-marca" aria-hidden="true">${g.marca}</span><b>${del.length}</b> <strong>${esc(enAxton(del.length === 1 ? g.uno : g.titulo))}</strong>
+            <span class="paq-grupo__sub">${esc(enAxton(g.sub))}</span></summary>
           <ul>${del.map(e => htmlControl(e, frenado, hostNeto)).join('')}</ul>
         </details>`;
     }).join('');
-    return `${grupos}
+    return AXTON ? grupos : `${grupos}
       <p class="form-hint">Todavía no están en la app: ${esc(TODAVIA_NO.map(([num, nom]) => nom || `el ${num} del catálogo`).join(' y '))}.</p>`;
   }
 
   /** "Corren 17 de 21 · 3 esperan algo y salen «sin controlar» · 1 no se puede con este paquete" */
   function textoDelPie(est, elegidos, esperan, frenado) {
     if (frenado) return 'No corre ninguno: el paquete es de otro cliente.';
+    const conQue = AXTON ? 'estos reportes' : 'este paquete';
     const no = est.filter(e => e.estado === 'no_puede').length, dudas = state.sinReconocer.length;
     return [
       `<b>Corren ${elegidos.length} de ${est.length}</b>`,
       esperan.length ? `${esperan.length} ${esperan.length === 1 ? 'espera algo y va a salir' : 'esperan algo y van a salir'} «sin controlar»` : '',
-      no ? `${no} no se ${no === 1 ? 'puede' : 'pueden'} con este paquete` : '',
+      no ? `${no} no se ${no === 1 ? 'puede' : 'pueden'} con ${conQue}` : '',
       dudas ? `falta decir qué ${dudas === 1 ? 'es 1 archivo' : `son ${dudas} archivos`}` : '',
     ].filter(Boolean).join(' · ');
+  }
+
+  /** Los avisos. En Axton la lectura deja muchos: a la vista van los que hay que mirar y el resto, plegado. */
+  function htmlAvisos() {
+    const uno = (a) => `<div class="alert alert--warning">${icon('aviso')} <div>${esc(a)}</div></div>`;
+    const todos = avisos();
+    if (!AXTON) return todos.map(uno).join('');
+    const mirar = todos.filter(a => /REVISAR/.test(a) || state.carga.errores.includes(a));
+    const resto = todos.filter(a => !mirar.includes(a));
+    return mirar.map(uno).join('') + (resto.length ? `<details class="paq-tablas js-avisos-lectura"><summary>Cómo se leyeron los reportes: ${resto.length} ${resto.length === 1 ? 'nota' : 'notas'}</summary>
+      <ul>${resto.map(a => `<li>${esc(a)}</li>`).join('')}</ul></details>` : '');
   }
 
   function render() {
@@ -460,12 +578,17 @@ export async function renderMeta4PaqueteView(root, clientId) {
 
     root.innerHTML = `
       <div class="page-content paq">
-        <h1>Paquete Meta4</h1>
+        <h1>${TITULO}</h1>
+        ${client.sourceSystem === 'meta4' ? `<p class="paq-nota">${AXTON ? `¿Es la carpeta de la extracción de Meta4? <a href="#/paquete-meta4/${client.id}">Ir al Paquete Meta4</a>`
+          : `¿Este mes se liquidó en Axton? <a href="#/paquete-axton/${client.id}">Subir los reportes de Axton</a>`}</p>` : ''}
 
         <div class="paq-zona js-drop">
           <span class="paq-zona__icono" aria-hidden="true">${icon('paquete', '26px')}</span>
           <div class="paq-zona__txt file-drop__text">
-            ${c ? `<strong>${esc(c.carpeta || 'Paquete cargado')}</strong> <span>${Object.keys(c.tablas).length} tablas. Soltá acá cualquier otro archivo del mes, u otra carpeta para reemplazar el paquete.</span>`
+            ${AXTON ? `<strong>${c ? 'Sumá más reportes' : 'Soltá acá los reportes que bajaste de Axton'}</strong> <span>${c
+                ? 'Se agregan a los que ya están. Uno con el mismo nombre reemplaza al anterior.'
+                : 'De cada mes, el Tabulado y el Totales de Concepto (Listado Tabular); del mes que controlás, también el Reporte de Legajos y el Listado de Acreditación. Se reconocen por lo que traen, no por el nombre. Se leen en tu navegador y no se guardan, sólo los resultados.'}</span>`
+              : c ? `<strong>${esc(c.carpeta || 'Paquete cargado')}</strong> <span>${Object.keys(c.tablas).length} tablas. Soltá acá cualquier otro archivo del mes, u otra carpeta para reemplazar el paquete.</span>`
               : '<strong>Soltá acá todo lo del mes</strong> <span>La carpeta del paquete (la de «Controles automáticos»), la planilla del cliente, el archivo del banco y el ZIP de ARCA, juntos o de a uno. Se leen en tu navegador y no se guardan, sólo los resultados.</span>'}
           </div>
           <label class="btn btn--sm paq-elegir btn--${c ? 'secondary' : 'primary'}">Elegir la carpeta<input type="file" class="sr-only js-input" webkitdirectory multiple></label>
@@ -473,12 +596,12 @@ export async function renderMeta4PaqueteView(root, clientId) {
         </div>
 
         ${state.errorCarga ? `<div role="alert" class="alert alert--danger js-error-carga">${icon('aviso')} <div>${esc(state.errorCarga)}${c ? ` Sigue cargado el paquete que estaba${c.carpeta ? ` (${esc(c.carpeta)})` : ''}.` : ''}</div></div>` : ''}
-        ${c && state.restaurado ? `<p class="paq-nota js-sigue-cargado" role="status"><strong>El paquete sigue cargado.</strong> Es el de la corrida que acabás de ver: podés sumar un archivo y correr de nuevo.
-          Se mantiene mientras no cierres ni recargues esta pestaña.</p>` : ''}
+        ${c && state.restaurado ? `<p class="paq-nota js-sigue-cargado" role="status"><strong>${AXTON ? 'Los reportes siguen cargados.</strong> Son los' : 'El paquete sigue cargado.</strong> Es el'} de la corrida que acabás de ver: podés sumar un archivo y correr de nuevo.
+          ${AXTON ? 'Se mantienen' : 'Se mantiene'} mientras no cierres ni recargues esta pestaña.</p>` : ''}
         ${frenado ? `<div role="alert" class="alert alert--danger js-freno"><div><strong>No se puede correr: el paquete es de otro cliente.</strong> ${esc(frenado)}</div></div>` : ''}
         ${c ? htmlIdentificacion(frenado) : ''}
         ${rotas.length ? `<div role="alert" class="alert alert--danger js-tablas-rotas">${icon('aviso')} <div><strong>El paquete no llegó entero.</strong> ${rotas.map(esc).join('<br>')}<br>Copiá la carpeta de nuevo y volvé a soltarla. Si sigue igual, ${esc(REPEDIR.charAt(0).toLowerCase() + REPEDIR.slice(1))}</div></div>` : ''}
-        ${c ? avisos().map(a => `<div class="alert alert--warning">${icon('aviso')} <div>${esc(a)}</div></div>`).join('') : ''}
+        ${c ? htmlAvisos() : ''}
         ${state.avisosArchivos.map(a => `<div role="alert" class="alert alert--warning">${icon('aviso')} <div>${esc(a)}</div></div>`).join('')}
         ${htmlNoUsados()}
 
@@ -486,8 +609,9 @@ export async function renderMeta4PaqueteView(root, clientId) {
           <div class="paq-periodo">
             <label class="form-label" for="js-period">Período a controlar</label>
             <input type="month" id="js-period" class="form-input" value="${esc(state.period)}">
-            <span class="form-hint">Sale del paquete. Cambialo sólo si trae más de un mes liquidado.</span>
+            <span class="form-hint">${AXTON ? 'Arranca en el último mes con Tabulado. Podés elegir otro de los que subiste.' : 'Sale del paquete. Cambialo sólo si trae más de un mes liquidado.'}</span>
           </div>
+          ${AXTON ? htmlTope() : ''}
           ${htmlEmpresas()}` : ''}
         ${c || state.sinReconocer.length || Object.values(state.archivos).some(a => a.length) ? htmlArchivos(est) : ''}
         ${c ? `<h3 class="paq-titulo">Qué va a correr</h3>${htmlQueCorre(est, frenado)}` : ''}
@@ -504,14 +628,15 @@ export async function renderMeta4PaqueteView(root, clientId) {
       </div>`;
     root.querySelector('.page-content').scrollTop = scroll;
     const slot = root.querySelector('.js-parametros');
-    if (slot) {
+    if (slot && !(AXTON && !c)) {
       const recien = state.parametrosGuardados;
       const abrir = recien || state.abrirParametros;
       state.parametrosGuardados = false;
       state.abrirParametros = false;
       renderMeta4ParametrosEditor(slot, {
         config: parametros,
-        empresas: state.paquete?.empresasDeLaBase || [],
+        empresas: AXTON ? [] : state.paquete?.empresasDeLaBase || [],
+        ...(AXTON ? { solo: PARAMETROS_EN_AXTON } : {}),
         openByDefault: abrir,
         guardadoRecien: recien,
         onSave: async (cfg) => {
@@ -614,6 +739,69 @@ export async function renderMeta4PaqueteView(root, clientId) {
     return tablas.length > 0 && (!state.carga || deCarpeta || tablas.includes('resumen') || tablas.includes('acumulado_largo'));
   }
 
+  /** Los reportes de Axton que se soltaron. Se leen de a uno: el Totales de un mes tarda unos segundos y la pantalla dice por dónde va. */
+  async function recibirAxton(files) {
+    state.avisosArchivos = [];
+    state.errorCarga = null;
+    state.restaurado = false;
+    const esperaban = esperanAlgo();
+    const vistos = new Set();
+    const visibles = files.filter(f => !/^(~\$|\.)/.test(f.name));   // los temporales que deja un Excel abierto
+    for (const [i, f] of visibles.entries()) {
+      const texto = root.querySelector('.file-drop__text');
+      if (texto) texto.innerHTML = `<strong>Leyendo ${esc(f.name)}…</strong> ${i + 1} de ${visibles.length}`;
+      await new Promise(r => setTimeout(r));
+      if (seFue()) return;
+      let nombre = f.name;
+      for (let n = 2; vistos.has(nombre); n++) nombre = f.name.replace(/(\.[^.]*)$/, ` (${n})$1`);
+      vistos.add(nombre);
+      const delBanco = !ES_EXCEL.test(f.name) && ARCHIVOS_PERIODO.acreditacion.acepta.split(',').includes(`.${f.name.split('.').pop().toLowerCase()}`);
+      if (!ES_EXCEL.test(f.name) && !delBanco) { state.noUsados.push(nombre); continue; }
+      // Uno con el mismo nombre reemplaza al anterior, haya sido lo que haya sido.
+      const queda = (x) => x.nombre !== nombre;
+      state.reportes = state.reportes.filter(queda);
+      state.archivos.acreditacion = state.archivos.acreditacion.filter(queda);
+      state.sinReconocer = state.sinReconocer.filter(queda);
+      state.noUsados = state.noUsados.filter(x => x !== nombre);
+      let bytes;
+      try { bytes = new Uint8Array(await f.arrayBuffer()); }
+      catch (err) { state.avisosArchivos.push(`No se pudo leer ${nombre}: ${err.message}`); continue; }
+      if (delBanco) {   // un .txt no dice qué es: se pregunta, igual que en el Paquete Meta4
+        state.sinReconocer.push({ nombre, bytes, opciones: ['acreditacion'] });
+        continue;
+      }
+      const leido = leerArchivoAxton({ name: nombre, bytes });
+      if (!leido.reporte) { state.noUsados.push(nombre); state.porQueNo[nombre] = leido.error; }
+      else if (leido.reporte === 'acreditacion' && !leido.error) {
+        state.archivos.acreditacion.push({ nombre, bytes, mes: leido.period });
+      } else state.reportes.push(leido);
+    }
+    // El mes a controlar es el último que trae Tabulado, salvo que el analista ya haya elegido otro.
+    const meses = state.reportes.filter(r => r.reporte === 'tabulado' && r.period).map(r => r.period).sort();
+    if (!state.periodoElegido && meses.length) state.period = meses.at(-1);
+    rearmar();
+    tildarLosQueYaPueden(esperaban);
+    render();
+  }
+
+  /** Guarda el tope de aportes del mes, para todos los clientes. */
+  async function guardarTope() {
+    const escrito = root.querySelector('.js-tope').value;
+    const valor = toNum(escrito);
+    // Un tope real tiene siete cifras o más: uno más chico es una coma o un punto corrido.
+    if (escrito.trim() && !(/^[\s$\d.,]+$/.test(escrito) && valor >= 1e6)) { state.topeError = `No se guardó «${escrito.trim()}»: el tope de aportes es un importe de millones. Revisá los puntos y la coma.`; render(); return; }
+    const nuevos = { ...topes };
+    if (valor > 0) nuevos[state.period] = valor; else delete nuevos[state.period];
+    const esperaban = esperanAlgo();
+    try { await setConfig(TOPES_CONFIG, nuevos); }
+    catch (err) { state.topeError = `No se pudo guardar: ${err.message}`; render(); return; }
+    topes = nuevos;
+    state.topeError = null;
+    rearmar();
+    tildarLosQueYaPueden(esperaban);
+    render();
+  }
+
   /**
    * Lo que se soltó en la zona, mezclado: los CSV y el resumen.json son del paquete; el resto, archivos del mes. Un ZIP
    * sólo puede ser el de ARCA; de los demás, la extensión no alcanza para saber (un .xlsx puede ser la planilla o el
@@ -621,6 +809,7 @@ export async function renderMeta4PaqueteView(root, clientId) {
    */
   async function recibir(files, carpeta = null) {
     if (!files.length) return;
+    if (AXTON) { await recibirAxton(files); return; }
     const deCarpeta = !!carpeta || files.some(f => (f.webkitRelativePath || '').includes('/'));
     let csv = files.filter(f => tablaDeArchivo(f.name));
     const sueltos = files.filter(f => !tablaDeArchivo(f.name));
@@ -660,7 +849,15 @@ export async function renderMeta4PaqueteView(root, clientId) {
   async function sumarArchivos(kind, files) {
     const leidos = [];
     for (const f of files) {
-      try { leidos.push({ nombre: f.name, bytes: new Uint8Array(await f.arrayBuffer()) }); }
+      try {
+        const a = { nombre: f.name, bytes: new Uint8Array(await f.arrayBuffer()) };
+        if (AXTON && ES_EXCEL.test(f.name)) {   // el listado de Axton dice de qué mes es; otro reporte cargado acá no es del banco
+          const { reporte, period } = leerArchivoAxton({ name: a.nombre, bytes: a.bytes });
+          if (reporte && reporte !== 'acreditacion') { state.avisosArchivos.push(`${f.name} es ${REPORTES_AXTON[reporte]}, no el archivo de acreditación: sumalo arriba, con los reportes.`); continue; }
+          a.mes = period ?? null;
+        }
+        leidos.push(a);
+      }
       catch (err) { state.avisosArchivos.push(`No se pudo leer ${f.name}: ${err.message}`); }
     }
     const esperaban = esperanAlgo();
@@ -672,6 +869,8 @@ export async function renderMeta4PaqueteView(root, clientId) {
 
   async function correr() {
     if (frenoPorCliente()) return;
+    // El cambio de período rearma con una demora: apretar Correr antes mezclaría las tablas de un mes con el otro.
+    if (AXTON && state.armadoDe !== state.period) rearmar();
     const tildados = estadoControles().filter(estaTildado);
     if (!tildados.some(e => CORREN.has(e.estado))) return;
     const ids = tildados.map(e => e.ctrl.id);
@@ -682,7 +881,7 @@ export async function renderMeta4PaqueteView(root, clientId) {
     render();
     try {
       const tol = resolveClientTolerance(client);
-      const notes = `Paquete Meta4${state.carga.carpeta ? `: ${state.carga.carpeta}` : ''}`
+      const notes = AXTON ? TITULO : `Paquete Meta4${state.carga.carpeta ? `: ${state.carga.carpeta}` : ''}`
         + (state.empresas.length ? ` · empresa ${state.empresas.join(', ')}` : '');
       const mapping = { paquete: state.paquete, period: state.period, carga: state.carga, archivos: state.archivos, clientCode: client.code };
       const results = ids.map(controlId => {
@@ -690,16 +889,18 @@ export async function renderMeta4PaqueteView(root, clientId) {
         if (esperan.has(controlId)) res = { error: `Sin controlar: ${esperan.get(controlId)}.`, controlId, period: state.period };
         else try { res = CONTROL_REGISTRY[controlId].run([], [], mapping); }
         catch { res = { roto: true, error: 'No se pudo ejecutar: algo del paquete o de la configuración hizo fallar el cálculo, así que no se comparó nada. Revisalo y volvé a correrlo; si sigue pasando, avisá.' }; }
+        if (AXTON) res = resultadoEnAxton(controlId, res, state.armado, state.period);
         return { controlId, results: stampTolerance(res, tol) };
       });
       // Todo junto: si no se puede guardar, no queda una corrida a medias tapando la anterior.
       const runId = await saveCompleteControlRun({
         clientCode: client.code, period: state.period, selectedControls: ids, notes, warnings: [...tablasRotas(state.carga), ...avisos()], diffTolerance: tol, results,
         // Qué empresas miró: si el mes se controla de a una, la corrida de una no reemplaza a la de la otra en el inicio.
-        empresas: state.empresas.length ? state.empresas : state.paquete.empresasDeLaBase,
+        // En un cliente que liquida el mismo mes en los dos sistemas, la de Axton y la de Meta4 tampoco se reemplazan.
+        empresas: AXTON ? ['Axton'] : state.empresas.length ? state.empresas : state.paquete.empresasDeLaBase,
       });
       // El paquete queda en memoria para "Volver al paquete" desde los resultados (no se guarda en disco).
-      savePaqueteSession({ clientId: client.id, runId, carga: state.carga, nombre: state.nombre, period: state.period,
+      savePaqueteSession({ clientId: client.id, sistema, reportes: state.reportes, runId, carga: state.carga, nombre: state.nombre, period: state.period,
         empresas: state.empresas, avisoEmpresas: state.avisoEmpresas, archivos: state.archivos,
         sinReconocer: state.sinReconocer, noUsados: state.noUsados, destildados: state.destildados });
       if (seFue()) { showToast(`Los controles de ${client.name} terminaron y quedaron guardados: los ves en Resultados.`, 'success'); return; }
@@ -740,8 +941,9 @@ export async function renderMeta4PaqueteView(root, clientId) {
       const campo = e.target;
       if (!/^\d{4}-\d{2}$/.test(campo.value)) return;
       state.period = campo.value;
+      state.periodoElegido = true;
       clearTimeout(espera);
-      espera = setTimeout(() => { if (campo.isConnected) render(); }, 700);
+      espera = setTimeout(() => { if (!campo.isConnected) return; if (AXTON) { state.topeError = null; rearmar(); } render(); }, 700);
     });
     root.querySelectorAll('.js-empresa').forEach(cb => cb.addEventListener('change', () => {
       state.empresas = [...root.querySelectorAll('.js-empresa:checked')].map(x => x.value);
@@ -781,14 +983,23 @@ export async function renderMeta4PaqueteView(root, clientId) {
     root.querySelectorAll('.js-grupo').forEach(d => d.addEventListener('toggle', () => {
       if (d.open) state.abiertos.add(d.dataset.estado); else state.abiertos.delete(d.dataset.estado);
     }));
+    root.querySelector('.js-tope-guardar')?.addEventListener('click', guardarTope);
+    root.querySelector('.js-tope')?.addEventListener('change', guardarTope);   // salir del campo también guarda: si no, se corre sin el tope escrito
+    root.querySelectorAll('.js-quitar-reporte').forEach(b => b.addEventListener('click', () => {
+      state.reportes = state.reportes.filter(x => x.nombre !== b.dataset.nombre);
+      rearmar();
+      render();
+    }));
     root.querySelector('.js-neto-guardar')?.addEventListener('click', guardarNeto);
     root.querySelector('.js-run')?.addEventListener('click', correr);
   }
 
   // Se vuelve de los resultados con el paquete en memoria: la pantalla queda como se dejó.
-  const previa = getPaqueteSession(client.id);
+  const previa = getPaqueteSession(client.id, sistema);
   if (previa) {
     state.carga = previa.carga;
+    state.reportes = [...previa.reportes];
+    state.periodoElegido = true;
     state.nombre = previa.nombre;
     state.period = previa.period;
     state.empresas = [...previa.empresas];
@@ -802,5 +1013,5 @@ export async function renderMeta4PaqueteView(root, clientId) {
   }
   render();
   // "Ejecutar de nuevo" desde los resultados: vuelve a correr con lo mismo que estaba tildado.
-  if (previa && tomarCorrerDeNuevo(client.id)) await correr();
+  if (previa && tomarCorrerDeNuevo(client.id, sistema)) await correr();
 }

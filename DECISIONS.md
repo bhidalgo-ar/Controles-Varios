@@ -5868,3 +5868,20 @@ Los demás clientes de Meta4 con paquete (Aysa, Bonafide, Campari, DLA, GSMA, TI
 
 **Lo que se resigna:** un feriado que se paga aparte puede tapar una baja del sueldo, hasta por lo que vale el feriado. Las 19 que salen en Meta4
 variaban entre 10 y 17 %; 13 son de Copetro, con jornalizados: en la mayoría el jornal baja cuando sube el feriado. El script de Python no tiene esta regla.
+
+## D-174 — Paquete de Axton: la misma pantalla que Meta4, y lo que falta se dice con los nombres de Axton
+
+**Fecha:** 24/12/2026 · **Decidió:** la sesión, con el pedido de Willy de seguir solo. Falta que lo use un analista.
+
+Los controles del paquete ya corrían con los reportes de Axton, pero sólo desde un script. Ahora hay pantalla.
+
+- **No es una pantalla nueva**: es la del Paquete Meta4 con otro lector. Cada mejora de una vale para las dos.
+- **Los controles siguen siendo «de Meta4» en el catálogo.** Con Axton se ofrecen sólo desde el paquete, que es donde se sabe leer sus reportes. Los
+  que ningún reporte cubre se muestran igual, con lo que falta.
+- **Un Tabulado sin fecha de pago entra**, con el último día del mes. Con POP 11/2026 los nueve controles marcan los mismos legajos con la fecha o
+  sin ella. Lo que se resigna: no se ve si un recibo se pagó otro mes. Se avisa.
+- **Un Totales de Concepto que no dice el mes** toma el del Tabulado que da el mismo neto al centavo. Si no hay exactamente uno, es un error.
+- **El tope de aportes se escribe en la pantalla**, uno por mes, y vale para todos los clientes de esa computadora: ningún reporte lo trae y no se
+  completa solo (Ley 24.241, art. 9). Sin él, Aportes con tope no corre.
+- **La corrida de Axton no pisa la de Meta4** del mismo mes: Piano liquida diciembre en los dos sistemas. Vale el peor de los dos resultados. Necesita
+  que la de Meta4 haya guardado su empresa; una sin empresas se toma como de todas, y la última reemplaza.
