@@ -1550,7 +1550,7 @@ un retroactivo, un premio nuevo o un anticipo cubierto queda en la tabla con sug
 «Informativo» con las dos variaciones; no cuenta en el semáforo. El anticipo descontado sin pagar se sigue marcando
 siempre. El script sigue con la regla anterior. Cubierto en `tests/meta4PaqueteControl.test.js`.
 **[cambió el 24/12/2026: al neto habitual se le devuelve lo que el SAC subió de aportes y Ganancias, y también se marca si los haberes
-habituales varían más del umbral; ver D-144]** **[y el feriado y la suspensión se miran de las dos formas; ver D-171]**
+habituales varían más del umbral; ver D-144]** **[y el feriado y la suspensión se miran de las dos formas; ver D-172]**
 
 
 ### 15.19 Contribuciones (08): retroactivos pagados con el mes (09/12/2026, tanda 5)

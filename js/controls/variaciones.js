@@ -990,8 +990,10 @@ function renderVariacionesResults(results, container) {
   let tituloVeredicto;
   if (casos.length > 0) {
     tituloVeredicto = sinCausa.length > 0
-      ? `${sinCausa.length} de ${casos.length} legajo${casos.length === 1 ? '' : 's'} que bajaron de escalón no tienen nada cargado que lo explique.`
-      : `${casos.length} legajo${casos.length === 1 ? '' : 's'} bajaron de escalón, y todos se explican con una licencia, ausencia, franco o permiso.`;
+      ? casos.length === 1 ? 'El único legajo que bajó de escalón no tiene nada cargado que lo explique.'
+        : `${sinCausa.length} de ${casos.length} legajos que bajaron de escalón no ${sinCausa.length === 1 ? 'tiene' : 'tienen'} nada cargado que lo explique.`
+      : casos.length === 1 ? 'Un legajo bajó de escalón, y se explica con una licencia, ausencia, franco o permiso.'
+        : `${casos.length} legajos bajaron de escalón, y todos se explican con una licencia, ausencia, franco o permiso.`;
   } else if (conDif.length > 0) {
     tituloVeredicto = `${conDif.length} de ${relevantes.length} empleados tuvieron variación en ${results.reporte.titulo}.`;
   } else {

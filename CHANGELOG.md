@@ -11,7 +11,7 @@
 
 El feriado y la suspensión pueden reemplazar horas del sueldo, y sacarlos por no habituales marcaba de más. Si contándolos como habituales el
 legajo no varía, no se marca y se dice en el legajo. En POP 10/2026 baja de 202 a 90 y en 11/2026 de 69 a 26; en siete clientes de Meta4, de julio a
-noviembre, dejan de marcarse 19 y no se suma ninguno (D-171).
+noviembre, dejan de marcarse 19 y no se suma ninguno (D-172).
 
 ### feat(paquete-axton): lector de los reportes de Axton para los controles del paquete — 2026-12-24
 
@@ -22,6 +22,38 @@ Con POP 11/2026 corren nueve con resultado útil. Ver `specs/importador-paquete-
 En la app cambian cuatro cosas chicas. **Acreditación bancaria** acepta el listado de Axton cuando un recibo da cero, que viene con el neto en
 blanco, usa la fecha de cada renglón y aclara que ese listado no es del banco.
 Novedades vs Liquidación corta si el Totales de Concepto trae dos columnas «Importe», una por mes: antes tomaba la primera. El Totales de Concepto se lee también con el mes en el encabezado («Importe 11/2026»). El Tabulado de Axton lee la fecha de pago (F.R.P.).
+
+### fix(resultados): el Detalle, mirado con archivos reales en la compu y en el celular — 2026-12-24
+
+- **Legajos largos.** En la Planilla, un legajo de siete cifras salía cortado («10002…») y no se distinguía del siguiente. La columna toma ahora el
+  ancho del legajo más largo.
+- **Planilla en el celular.** Quedaban fijos el legajo y el nombre, y no quedaba lugar para los importes. Queda fijo sólo el legajo.
+- **Fichas en el celular.** El importe baja a su propio renglón: al lado, dejaba el nombre en una palabra por línea. La barra de filtros ya no se
+  sale de la pantalla.
+- **Barra de arriba en el celular.** El veredicto se muestra entero o no se muestra (se veía un «1…»), y los botones ya no quedan pegados al borde.
+- **Variación de sueldos y conceptos, Acumuladores Ganancias:** los textos en singular cuando es un solo legajo.
+- **Reporte Oxbow.** Con la diferencia de Contribuciones explicada por el ART fijo, el Resumen decía «Quedó sin comparar», y no era eso. Además un
+  grupo que cierra ya no muestra «-0,00».
+- **Fichas de los asientos y de Acumuladores Ganancias:** la conclusión mandaba a «la tabla de abajo», que está arriba.
+
+### fix(asistente): cargar todo junto, corregido con los archivos reales de nueve clientes — 2026-12-24
+
+Se soltaron juntos los archivos del mes de cada cliente, con el nombre con el que los guarda el equipo, y se corrió hasta el resultado (D-171).
+
+- **Menos preguntas.** La app reconoce más nombres. El Tabulado de este mes y el del anterior (o las dos quincenas) se ordenan solos cuando el
+  nombre dice la fecha. Lo que contestás sobre un nombre queda para el mes que viene, en ese navegador. Los archivos que no pide ningún control
+  elegido ya no se preguntan uno por uno: quedan nombrados en un renglón. Cuando un archivo va a su lugar por lo que contestaste otra vez, lo
+  dice, y «No es ése» lo deshace. «No usar ninguno de estos» contesta todas juntas.
+- **Un mismo reporte para dos controles** se entrega a los dos y sus columnas se contestan una sola vez. Si después corregís una columna, se
+  corrige también en el otro.
+- **El mes del archivo.** Los Tabulados que se guardan sin el encabezado dicen el mes en la columna de la liquidación: ahora se lee de ahí. Si los
+  archivos son de otro mes que el de la corrida, el paso Ejecutar lo dice y ofrece pasarla a ese mes con un botón.
+- **Variación de sueldos y conceptos.** Un concepto que no está en ninguno de los dos Tabulados decía «no bloquea» y no dejaba seguir. Ahora dice
+  qué hay que hacer.
+- **Legajos cruzados** cuenta los Tabulados de todas las empresas. En Marval 12/2026 decía 73 y son 605.
+- **Asiento Piano.** Si cierra, ya no muestra de dónde sale un descuadre que no existe.
+- **Pantallas.** El resumen del paso Ejecutar se veía desarmado en columnas. En «No comparan» el titular pisaba el nombre del control. En el
+  celular, el porcentaje se salía de la tarjeta, la barra de arriba ocupaba media pantalla y el pie quedaba cortado.
 
 ### fix(controles): lo que apareció al correr los controles con meses cerrados reales — 2026-12-24
 

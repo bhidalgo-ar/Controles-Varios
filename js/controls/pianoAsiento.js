@@ -52,7 +52,7 @@ import { formatAmount as fmtNum, toNum } from '../utils/currency.js';
 import { periodToLabel, periodSuffix } from '../utils/dates.js';
 import { EXPORT_CONTRACTS } from '../exports/contracts.js';
 import { writeContractSheet } from '../exports/contractSheet.js';
-import { resumenStats } from './resumenStats.js';
+import { RESUMEN_BLOCKS, resumenStats } from './resumenStats.js';
 import { periodMismatch, periodMismatchText } from './otroMes.js';
 import { normMaestro } from '../parsers/axtonMaestroParser.js';
 import { acumularExcluido, excluidosEnOrden, itemsDeExcluidos, enumerar } from '../utils/conceptosExcluidos.js';
@@ -329,6 +329,9 @@ export function summarizePianoAsiento(results) {
 }
 
 function resumenDelAsiento(results) {
+  // Si el asiento cierra, lo marcado son líneas a las que les falta un código: su importe es el de la línea y no una
+  // diferencia, así que no hay lado, tamaño ni descuadre que mostrar.
+  if (results.cierra) return resumenStats({ unit: 'cuenta', tolerance: TOL, rows: [], notApplicable: RESUMEN_BLOCKS });
   const fichas = fichasDeLineas(results);
   const causaDe = (f) => (esPatrimonial(f.cuenta)
     ? { key: 'patrimonial', label: 'Patrimonial' }
@@ -558,7 +561,7 @@ function conclusionDeLinea(f, c, results) {
         + '"Tablas de Piano" del Paso 2 y volvé a ejecutar. El código no se completa por parecido.' };
   }
   return { tone: 'ok', title: `Cuadra al centavo: ${fmtNum(c.monto)} al ${c.lado || 'saldo cero'}`,
-    text: `${concordancia(c.cantidad).sujeto} de abajo ${concordancia(c.cantidad).suman} exactamente el saldo de esta línea, y el asiento cierra.` };
+    text: `${concordancia(c.cantidad).sujeto} de arriba ${concordancia(c.cantidad).suman} exactamente el saldo de esta línea, y el asiento cierra.` };
 }
 
 function renderFichasTab(panel, results) {

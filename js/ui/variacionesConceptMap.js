@@ -237,7 +237,8 @@ export function renderConceptMap(container, { grupos, anterior, actual, estado, 
     let estadoTxt;
     if (hayError) estadoTxt = 'Esa columna no está en el archivo';
     else if (reaparecio) estadoTxt = 'Marcado «no se liquidó», pero la columna está en el archivo (no bloquea)';
-    else if (!resuelto) estadoTxt = 'No se encontró en el archivo — se va a computar en 0,00 (no bloquea)';
+    else if (!vAnt && !vAct) estadoTxt = 'No está en ninguno de los dos archivos: elegí la columna, o tocá ⊘ si no se liquidó';
+    else if (!resuelto) estadoTxt = `No está en el archivo del ${vAnt ? 'período actual' : 'período anterior'} — se va a computar en 0,00 (no bloquea)`;
     else if (nNoLiq === 2) estadoTxt = 'No se liquidó en ninguno de los dos';
     else if (nNoLiq === 1) estadoTxt = 'No se liquidó en uno de los dos';
     else estadoTxt = 'Detectado en los dos archivos';

@@ -70,7 +70,7 @@ La suspensión por falta de trabajo (LCT art. 223 bis) no lleva jubilación y s�
 
 Parámetros con vigencia también corre, pero sólo ve el tope que se cargó a mano: no prueba nada.
 
-**El feriado y la suspensión en Variación de netos.** Reemplazan horas normales, y el control los sacaba como "no habituales" si faltaron en uno de los tres meses anteriores. En septiembre no hubo feriado, así que octubre, noviembre y diciembre lo toman como no habitual. Desde D-171 se mira de las dos formas, y sólo se marca lo que varía en ambas: 10/2026 pasó de 202 a 90 y 11/2026 de 69 a 26, sin marcas nuevas. Vale también para Meta4.
+**El feriado y la suspensión en Variación de netos.** Reemplazan horas normales, y el control los sacaba como "no habituales" si faltaron en uno de los tres meses anteriores. En septiembre no hubo feriado, así que octubre, noviembre y diciembre lo toman como no habitual. Desde D-172 se mira de las dos formas, y sólo se marca lo que varía en ambas: 10/2026 pasó de 202 a 90 y 11/2026 de 69 a 26, sin marcas nuevas. Vale también para Meta4.
 
 Otra parte es falta de datos: la suspensión (1694) no está en el Tabulado, así que ningún mes anterior la muestra. Se arregla con el Totales de Concepto de los tres meses anteriores, no con un cambio en el control.
 
@@ -92,8 +92,8 @@ El tope de aportes tampoco sale de un reporte: por ahora se carga con `--topes`.
 
 ## 7. Qué tiene que confirmar Guille
 
-1. **A qué mes va un recibo pagado fuera de su período.** Hoy queda en el período, que es como filtra Axton; Meta4 lo lleva al mes de la fecha. Se probó de las dos formas con POP 11/2026. Por fecha sumaba uno en Variación de netos (medido antes de D-171), suma dos en Dotación y Acreditación bancaria marca 12 legajos que por período cierran.
-2. **[Contestado el 24/12/2026]** El feriado y la suspensión son habituales en Variación de netos, también en Meta4 (D-171).
+1. **A qué mes va un recibo pagado fuera de su período.** Hoy queda en el período, que es como filtra Axton; Meta4 lo lleva al mes de la fecha. Se probó de las dos formas con POP 11/2026. Por fecha sumaba uno en Variación de netos (medido antes de D-172), suma dos en Dotación y Acreditación bancaria marca 12 legajos que por período cierran.
+2. **[Contestado el 24/12/2026]** El feriado y la suspensión son habituales en Variación de netos, también en Meta4 (D-172).
 3. **Si Axton tiene que bajar el tope por accidente.** Es un criterio previsional (Ley 24.241, art. 9): lo valida un profesional.
 4. **Si 503818 es la suspensión con obra social** en todos los clientes de Axton o sólo en POP.
 5. **Qué quiere decir "Procesado en Movimiento" en cero** en el Listado de Acreditación: en POP están todos así.

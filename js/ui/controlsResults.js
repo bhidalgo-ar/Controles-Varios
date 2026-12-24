@@ -25,7 +25,7 @@ import { CONTROL_REGISTRY } from '../controls/registry.js';
 import { computeSemaforoStatus, semaforoTierOf, DEFAULT_SEMAFORO_THRESHOLD_PCT } from '../controls/semaforo.js';
 import { safeSummarize, safeRenderResults } from '../controls/safeSummarize.js';
 import { latestResultByControl, missingControls, withMissingControls } from '../controls/runCompleteness.js';
-import { countUniqueLegajos }  from '../controls/consolidate.js';
+import { uniqueLegajos }       from '../controls/consolidate.js';
 import { makeLegajoKey }       from '../utils/legajo.js';
 import { periodToLabel, periodToShortLabel } from '../utils/dates.js';
 import { formatAmount }     from '../utils/currency.js';
@@ -34,7 +34,7 @@ import { renderHelpPopover, CONTROL_HELP } from './helpPopover.js';
 import { mountResultsHeader, renderResultsTabs, runMetaLabel } from './resultsHeader.js';
 import { buildRunExportItems, EXPORT_PRIVACY_NOTE } from './runExport.js';
 import { columnWarningsOf } from './runWarnings.js';
-import { fileTypeLabel } from './fileTypes.js';
+import { fileTypeLabel, tabuladosDelMes } from './fileTypes.js';
 import { getRunSession } from './runSession.js';
 import { addToolbarHint } from './tableTools.js';
 import { pedirCorrerDeNuevo } from './paqueteSession.js';
@@ -1043,17 +1043,15 @@ export function buildHeroHtml(controlSummaries, runFiles, thresholdPct, legajoKe
     hayAceptables = false,
   } = opts;
 
-  // "Legajos cruzados": EMPLEADOS del Tabulado de esta corrida, no filas. El
+  // "Legajos cruzados": EMPLEADOS del Tabulado de esta corrida (de los Tabulados, si son varias empresas), no filas. El
   // Tabulado trae una fila por liquidación, así que `parseMetadata.totalRows`
   // (que sigue significando filas, y está bien que lo haga) contaba dos veces al
   // legajo con la mensual y la baja del mismo mes. Si el Tabulado no está o no
   // se puede contar, cae al mayor unitsTotal entre los controles por legajo —
   // que también son empleados, así que las dos ramas miden lo mismo.
-  const tabFile = (runFiles || []).find(f => f.fileType === 'tab_control');
   const legajoCtrls = controlSummaries.filter(c => c.tier !== 'unchecked' && c.summary.unit === 'legajo' && c.summary.unitsTotal != null);
-  const empleadosTab = countUniqueLegajos(tabFile?.parsedRows, tabFile?.mapping?.empleadoColumn, {
-    keyFn: makeLegajoKey(legajoKeyMode),
-  });
+  const keyFn = makeLegajoKey(legajoKeyMode);
+  const empleadosTab = new Set(tabuladosDelMes(runFiles).flatMap(f => uniqueLegajos(f.parsedRows, f.mapping?.empleadoColumn, { keyFn }))).size;
   const totalLegajosCruzados = empleadosTab > 0
     ? empleadosTab
     : legajoCtrls.reduce((max, c) => Math.max(max, c.summary.unitsTotal), 0);
@@ -1165,7 +1163,7 @@ function buildScaleHtml(mainGroup, thresholdPct) {
         <div class="rsm-scale__zone rsm-scale__zone--ok"    style="width:${fmtPct2(greenW)}%;"></div>
         <div class="rsm-scale__zone rsm-scale__zone--warn"  style="width:${fmtPct2(warnW)}%;"></div>
         <div class="rsm-scale__zone rsm-scale__zone--error" style="width:${fmtPct2(errorW)}%;"></div>
-        <div class="rsm-scale__marker" style="left:${fmtPct2(markerAt)}%;">
+        <div class="rsm-scale__marker${markerAt > 85 ? ' rsm-scale__marker--final' : ''}" style="left:${fmtPct2(markerAt)}%;">
           <span class="rsm-scale__marker-value">${fmtPct1(pctDiff)}%</span>
         </div>
       </div>
@@ -1747,13 +1745,10 @@ function verdict3aSubline(ctx) {
       + `${esc(fmtParticipio('evaluad', total, mainGroup.unit))}: ninguna diferencia arriba de la tolerancia.`;
   }
 
-  // Amarillo sin ninguna diferencia: quedó algo sin comparar
-  // (`semaforoFloor`, D-107; FAL en Rendimiento, D-126). El porcentaje sobre el umbral no explica nada acá;
-  // lo explica el titular del propio control.
+  // Amarillo sin ninguna diferencia: lo puso el piso del control (`semaforoFloor`, D-107): algo sin comparar, o una
+  // diferencia que ya está explicada. El porcentaje sobre el umbral no explica nada acá; lo explica el titular del control.
   if (nDiff === 0 && overallTier === 'warn') {
-    return `${esc(controlSummaries[0]?.summary?.headline || '')} `
-      + (controlSummaries[0]?.summary?.warnText
-        ? 'Por eso no sale en verde.' : 'Quedó sin comparar: por eso no sale en verde.');
+    return `${esc((controlSummaries[0]?.summary?.headline || '').replace(/\.$/, ''))}. Por eso no sale en verde.`;
   }
 
   const base = `<strong>${fmtInt(nDiff)}</strong> de <strong>${fmtInt(total)}</strong> `
@@ -1770,9 +1765,9 @@ function verdict3aSubline(ctx) {
 
   const veces = thresholdPct > 0 ? Math.round(pct / thresholdPct) : null;
   const contraUmbral = veces !== null && veces >= 2
-    ? ` El corte de rojo es ${fmtThreshold(thresholdPct)} % de los ${esc(unitNames(mainGroup.unit).many)}: `
+    ? ` El corte de rojo es ${fmtThreshold(thresholdPct)} % de ${unitNames(mainGroup.unit).fem ? 'las' : 'los'} ${esc(unitNames(mainGroup.unit).many)}: `
       + `este run está <strong>${fmtInt(veces)} veces</strong> arriba.`
-    : ` El corte de rojo es ${fmtThreshold(thresholdPct)} % de los ${esc(unitNames(mainGroup.unit).many)}.`;
+    : ` El corte de rojo es ${fmtThreshold(thresholdPct)} % de ${unitNames(mainGroup.unit).fem ? 'las' : 'los'} ${esc(unitNames(mainGroup.unit).many)}.`;
 
   return `${base} (<strong>${fmtPct1(pct)} %</strong>).` + contraUmbral;
 }
@@ -1908,6 +1903,8 @@ function verdict3bSubline(errorCount, warnCount, okCount, totalChecked, unchecke
  * angostan); el que no entra es el texto, no la tira.
  */
 function buildSemaforoStripHtml(controlSummaries) {
+  // Si ninguno compara nada, los bloques son todos grises y no dicen nada.
+  if (controlSummaries.every(c => c.tier === 'info')) return '';
   return `
     <div class="rsm-strip" role="img" aria-label="${esc(controlSummaries.map(c => `${c.ctrl.label}: ${TIER_WORD[c.tier]}`).join(' · '))}">
       ${controlSummaries.map(c => `
@@ -2095,8 +2092,10 @@ function controlEnUnaLinea(c) {
   return `
     <li>
       <span class="status-dot status-dot--${TIER_DOT[c.tier]} status-dot--sm" aria-hidden="true"></span>
-      <span class="rsm-estado__ctrl">${esc(c.ctrl.label)}</span>
-      <span class="rsm-estado__cuenta">${esc(unitsTotal == null ? (headline || '') : `0 de ${fmtUnitCount(unitsTotal, unit)}`)}</span>
+      ${unitsTotal == null
+        ? `<span class="rsm-estado__ctrl">${esc(c.ctrl.label)}<span class="rsm-estado__frase">${esc(headline || '')}</span></span>`
+        : `<span class="rsm-estado__ctrl">${esc(c.ctrl.label)}</span>
+      <span class="rsm-estado__cuenta">${esc(`0 de ${fmtUnitCount(unitsTotal, unit)}`)}</span>`}
       <button type="button" class="rsm-link" data-hero-detail="${esc(c.row.controlId)}">Ver detalle →</button>
     </li>`;
 }

@@ -4,8 +4,9 @@
 // hace con él lo mismo que si se lo hubieran soltado encima. Lo que no se pudo decidir queda acá, preguntado.
 
 import { entregarArchivos } from './fileUpload.js';
-import { extensionsFor } from './fileTypes.js';
-import { repartir, trasResponder } from './repartirArchivos.js';
+import { extensionsFor, fileTypeLabel, reporteDe } from './fileTypes.js';
+import { lugaresDe, repartir, respuestasDe, sePuedeRecordar, trasResponder } from './repartirArchivos.js';
+import { olvidarNombre, recordarReporte, reporteRecordado } from './nombresRecordados.js';
 import { showToast } from './toast.js';
 import { icon } from './icons.js';
 
@@ -34,12 +35,15 @@ const enPantalla = new WeakMap();
  *             Con uno solo la zona no se dibuja (no hay qué repartir), pero las preguntas sí
  *   preguntas {Array} lo que quedó sin repartir; vive en el state del asistente porque el paso se redibuja
  *             cada vez que un archivo cambia lo que otro panel puede ofrecer. Se modifica en el lugar.
+ *   clientCode {string} de quién son los archivos, para recordar lo que se conteste
  *   alCambiar {function} avisa que cambiaron las preguntas pendientes
  */
-export function montarZonaDeArchivos(host, { huecos, preguntas, alCambiar = () => {} }) {
+export function montarZonaDeArchivos(host, { huecos, preguntas, clientCode = '', alCambiar = () => {} }) {
   const porId = new Map(huecos.map(h => [h.id, h]));
   // Todo lo de un casillero va de una vez: el que junta varios archivos los lee como una sola tanda.
   const entregar = (entregas, elegido) => {
+    const sabidas = elegido ? [] : entregas.filter(e => e.sabido);
+    if (sabidas.length) { entregar(sabidas, true); entregar(entregas.filter(e => !e.sabido), false); return; }
     const porHueco = new Map();
     for (const { file, huecos: ids } of entregas) for (const id of ids) porHueco.set(id, [...(porHueco.get(id) || []), file]);
     for (const [id, files] of porHueco) {
@@ -78,14 +82,17 @@ export function montarZonaDeArchivos(host, { huecos, preguntas, alCambiar = () =
     recibir(files);
   };
 
+  const recordado = (file) => reporteRecordado(clientCode, file.name);
   const extensiones = [...new Set(huecos.flatMap(h => extensionsFor(h.fileType)))];
   const noSirve = (f) => showToast(`"${f.name}" no sirve para ninguno de estos controles: esperan un Excel${extensiones.includes('.csv') ? ' o un .csv' : ''}.`, 'warning');
   const recibir = (files) => {
     if (!files.length) return;
     if (enPantalla.get(preguntas) !== recibir) { enPantalla.get(preguntas)(files); return; }
-    const r = repartir(files, huecos.map(comoEsta));
+    const r = repartir(files, huecos.map(comoEsta), recordado);
     r.rechazados.forEach(noSirve);
     preguntas.push(...r.preguntas);
+    preguntas.afuera = [...(preguntas.afuera || []), ...r.afuera];
+    preguntas.sabidos = [...(preguntas.sabidos || []), ...r.entregas.filter(e => e.sabido).map(e => ({ file: e.file, huecos: e.huecos }))];
     // Primero lo que se pregunta: entregar un archivo puede redibujar el paso entero.
     pintarPreguntas();
     repartirEntregas(r.entregas);
@@ -93,12 +100,14 @@ export function montarZonaDeArchivos(host, { huecos, preguntas, alCambiar = () =
   enPantalla.set(preguntas, recibir);
 
   const responder = (pregunta, id) => {
-    const r = id ? trasResponder(preguntas, pregunta, id, huecos.map(comoEsta))
+    if (id && sePuedeRecordar(pregunta, id, huecos)) recordarReporte(clientCode, pregunta.file.name, reporteDe(porId.get(id).fileType));
+    const ahora = huecos.map(comoEsta);
+    const respuesta = [{ file: pregunta.file, huecos: id ? lugaresDe(pregunta, id, ahora) : [] }];
+    const r = id ? trasResponder(preguntas, pregunta, id, ahora)
       : { preguntas: preguntas.filter(p => p !== pregunta), entregas: [], sobrantes: [] };
     preguntas.splice(0, preguntas.length, ...r.preguntas);
     r.sobrantes.forEach(f => showToast(`"${f.name}" no se usó: ese lugar ya lo ocupó otro archivo.`, 'info'));
     pintarPreguntas();
-    const respuesta = [{ file: pregunta.file, huecos: [id] }];
     if (id === 'catalogo') entregarCatalogo(respuesta, true);
     else if (id) entregar(respuesta, true);
     entregar(r.entregas, false);
@@ -129,22 +138,57 @@ export function montarZonaDeArchivos(host, { huecos, preguntas, alCambiar = () =
   zona.addEventListener('dragleave', (e) => { if (!zona.contains(e.relatedTarget)) arrastrando(false); });
   zona.addEventListener('drop', (e) => { e.preventDefault(); arrastrando(false); recibir([...e.dataTransfer.files]); });
 
+  const QUE_PASA = { cambia: ': cambia el que está', suma: ': se suma al que está' };
+  /** Un botón por respuesta. Si dos controles piden el mismo reporte, el que llena los dos lugares nombra a los dos. */
+  const botonesDe = (p) => {
+    const respuestas = respuestasDe(p, huecos.map(comoEsta));
+    return respuestas.map(({ ids, accion }) => {
+      const h = porId.get(ids[0]);
+      const hayOtro = respuestas.some(r => r.ids !== ids && r.ids.some(id => porId.get(id).nombre === h.nombre));
+      const para = [...new Set(ids.map(id => porId.get(id).para).filter(Boolean))].join(' y ');
+      return { id: ids[0], texto: `${h.nombre}${(hayOtro || ids.length > 1) && para ? ` (${para})` : ''}${p.motivo === 'reemplaza' && respuestas.length === 1 ? '' : QUE_PASA[accion] || ''}` };
+    });
+  };
   function pintarPreguntas() {
-    const nombre = (id, candidatos) => {
-      const h = porId.get(id);
-      const repetido = candidatos.some(c => c !== id && porId.get(c)?.nombre === h.nombre);
-      return repetido && h.para ? `${h.nombre} (${h.para})` : h.nombre;
-    };
     const lista = host.querySelector('[data-zona-preguntas]');
     lista.innerHTML = preguntas.map((p, i) => `
       <div class="zona-pregunta" data-zona-pregunta>
         <div class="zona-pregunta__que"><span class="dropzone__file">${esc(p.file.name)}</span><strong>${esc(PREGUNTA[p.motivo])}</strong></div>
         <div class="pregunta__chips">
-          ${p.candidatos.filter(id => porId.has(id)).map(id => `<button type="button" class="legxctrl__chip" data-zona-es="${i}" data-hueco-id="${esc(id)}">${esc(nombre(id, p.candidatos))}</button>`).join('')}
+          ${botonesDe(p).map(({ id, texto }) => `<button type="button" class="legxctrl__chip" data-zona-es="${i}" data-hueco-id="${esc(id)}">${esc(texto)}</button>`).join('')}
           <button type="button" class="ctrl-link" data-zona-es="${i}">No usarlo</button>
         </div>
       </div>`).join('') + (preguntas.esperan?.length && preguntaPorCatalogo()
-      ? `<p class="text-muted" data-zona-esperan style="font-size:var(--text-sm);">Los otros archivos se leen cuando contestes: el catálogo dice cómo se llaman sus columnas.</p>` : '');
+      ? `<p class="text-muted" data-zona-esperan style="font-size:var(--text-sm);">Los otros archivos se leen cuando contestes: el catálogo dice cómo se llaman sus columnas.</p>` : '')
+      + (preguntas.some(p => p.candidatos.some(id => sePuedeRecordar(p, id, huecos)))
+        ? '<p class="zona-resto">Lo que elijas queda para la próxima vez que venga un archivo con ese nombre.</p>' : '')
+      + (preguntas.length > 1 ? '<p class="zona-resto"><button type="button" class="ctrl-link" data-zona-ninguno>No usar ninguno de estos</button></p>' : '')
+      + (preguntas.sabidos || []).map((s, i) => `<p class="zona-resto" data-zona-sabido><span class="dropzone__file">${esc(s.file.name)}</span> fue a
+        <strong>${esc(fileTypeLabel(s.huecos.map(id => porId.get(id)).find(Boolean)?.fileType))}</strong>, como lo elegiste otra vez.
+        <button type="button" class="ctrl-link" data-zona-no-es="${i}">No es ése</button></p>`).join('')
+      + (preguntas.afuera?.length ? `<p class="zona-resto" data-zona-afuera>Quedaron afuera, porque ningún control elegido los pide:
+        ${preguntas.afuera.map(f => `<span class="dropzone__file">${esc(f.name)}</span>`).join(', ')}.
+        <button type="button" class="ctrl-link" data-zona-revisar>Alguno sí va</button></p>` : '');
+    lista.querySelector('[data-zona-ninguno]')?.addEventListener('click', () => {
+      preguntas.splice(0);
+      pintarPreguntas();
+      if (preguntas.esperan?.length) soltarLosQueEsperan();
+    });
+    lista.querySelector('[data-zona-revisar]')?.addEventListener('click', () => {
+      const todos = huecos.map(h => h.id);
+      preguntas.push(...preguntas.afuera.map(file => ({ file, motivo: 'nombre', candidatos: todos })));
+      preguntas.afuera = [];
+      pintarPreguntas();
+    });
+    lista.querySelectorAll('[data-zona-no-es]').forEach(btn => btn.addEventListener('click', () => {
+      const [{ file, huecos: ids }] = preguntas.sabidos.splice(Number(btn.dataset.zonaNoEs), 1);
+      olvidarNombre(clientCode, file.name);
+      const otros = huecos.filter(h => !ids.includes(h.id)).map(h => h.id);
+      if (otros.length) preguntas.push({ file, motivo: 'nombre', candidatos: otros });
+      pintarPreguntas();
+      showToast(ids.some(id => porId.get(id)?.varios) ? `Elegí qué es «${file.name}» y sacalo con la ✕ de donde había quedado: si no, se suma.`
+        : `Elegí qué es «${file.name}». Sigue cargado donde estaba hasta que pongas ahí el que va.`, 'warning');
+    }));
     lista.querySelectorAll('[data-zona-es]').forEach(btn => btn.addEventListener('click', () => {
       const p = preguntas[Number(btn.dataset.zonaEs)];
       if (p) responder(p, btn.dataset.huecoId || null);
@@ -154,13 +198,17 @@ export function montarZonaDeArchivos(host, { huecos, preguntas, alCambiar = () =
 
   // Si cambiaron los controles elegidos, un archivo que esperaba respuesta puede tener otros lugares, o ninguno.
   const lugares = huecos.map(h => h.id).sort().join('|');
-  if (preguntas.length && preguntas.lugares !== lugares) {
-    const r = repartir(preguntas.map(p => p.file), huecos.map(comoEsta));
+  if ((preguntas.length || preguntas.afuera?.length) && preguntas.lugares !== lugares) {
+    const r = repartir([...preguntas.map(p => p.file), ...(preguntas.afuera || [])], huecos.map(comoEsta), recordado);
+    preguntas.sabidos = (preguntas.sabidos || []).filter(s => s.huecos.some(id => porId.has(id)));
     r.rechazados.forEach(noSirve);
+    preguntas.afuera = r.afuera;
     preguntas.splice(0, preguntas.length, ...r.preguntas,
       ...r.entregas.map(e => ({ file: e.file, motivo: 'cambio', candidatos: e.huecos })));
   }
   preguntas.lugares = lugares;
+  // Lo que dice cada botón depende de cómo está el lugar: si uno se carga mientras se pregunta, deja de estar libre.
+  huecos.forEach(h => h.el.addEventListener('estado-casillero', () => { if (preguntas.length && enPantalla.get(preguntas) === recibir) pintarPreguntas(); }));
   pintarPreguntas();
   // Si con estos controles ya no hay nada que contestar del catálogo, los que esperaban siguen.
   if (preguntas.esperan?.length && !preguntaPorCatalogo() && porId.get('catalogo')?.el.dataset.estado !== 'leyendo') soltarLosQueEsperan();

@@ -293,6 +293,20 @@ assert('…y «Sin controlar»: falta el archivo, no es una diferencia',
   assert('de punta a punta: 750 al Debe en la 5100001 y 750 al Haber en el pasivo',
     r.lineas.length === 2 && r.lineas[1].debe === 750 && r.lineas[0].haber === 750);
 
+  // Como la baja hoy Meta4: el nombre del centro viene titulado CC_NOMBRE.
+  const ccNombre = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(ccNombre, XLSX.utils.aoa_to_sheet([
+    ['FEC_PAGO', 'ID_EMPLEADO', 'NOMBRE', 'CUENTA_CONTAB', 'ID_CONTA', 'ID_CENTRO_COSTO', 'CC_NOMBRE', null, 'DEBE', 'HABER', 'N_CUENTA_CONTABLE'],
+    ['x', '1', 'SANGUINETTI', 5100001, DIM('1001'), 4, 'CENTRO FICTICIO', null, 10, null, 'X']]), 'Hoja');
+  assert('el nombre del centro también se reconoce como CC_NOMBRE',
+    parseContaNeteo(XLSX.write(ccNombre, { type: 'array', bookType: 'xlsx' })).parsedRows[0].nombre2 === 'CENTRO FICTICIO');
+  const conLosDos = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(conLosDos, XLSX.utils.aoa_to_sheet([
+    ['FEC_PAGO', 'ID_EMPLEADO', 'CUENTA_CONTAB', 'ID_CONTA', 'ID_CENTRO_COSTO', 'NOMBRE', 'CC_NOMBRE', 'DEBE', 'HABER', 'N_CUENTA_CONTABLE'],
+    ['x', '1', 5100001, DIM('1001'), 4, 'SANGUINETTI', 'CENTRO FICTICIO', 10, null, 'X']]), 'Hoja');
+  assert('…también con el NOMBRE del empleado antes',
+    parseContaNeteo(XLSX.write(conLosDos, { type: 'array', bookType: 'xlsx' })).parsedRows[0].nombre2 === 'CENTRO FICTICIO');
+
   // Un error de Excel no es una celda vacía: el importe frena y la línea sin cuenta no se saltea.
   const conError = (celda) => {
     const ws = XLSX.utils.aoa_to_sheet([
