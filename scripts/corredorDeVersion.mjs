@@ -20,7 +20,10 @@ process.on('uncaughtException', (err) => {
 });
 
 const [raiz, ruta, salida] = process.argv.slice(2);
-const { de, carga, cliente, client, period, pedidas, armar } = await abrirPaquete(raiz, ruta);
+const { de, carga, sinUsar, cliente, client, period, pedidas, armar } = await abrirPaquete(raiz, ruta);
+// Un archivo que no se abrió falta en las dos versiones, y la comparación daría "igual" sin haberlo mirado.
+const noAbrio = sinUsar.find(x => x.includes('no se pudo abrir'));
+if (noAbrio) throw new Aviso(noAbrio);
 const { CONTROL_REGISTRY } = await de('controls/registry.js');
 const { semaforoTierOf } = await de('controls/semaforo.js');
 

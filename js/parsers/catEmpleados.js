@@ -6,9 +6,10 @@
 // Devuelve TODAS las filas válidas (activos + bajas). El control distingue
 // activos vs bajas mediante F. BAJA. Las bajas no se descartan porque el reporte
 // trae toda la nómina y el control las necesita para no marcarlas como faltantes.
-/* global XLSX */
 import { leerLibro } from '../utils/leerExcel.js';
 import { filasPorTitulo, errorSinLegajos } from './filasPorTitulo.js';
+import { sheetWarnings } from './leerHoja.js';
+import { preserveFormattedTextColumn } from './tabuladoControl.js';
 export { detectHeaders } from './nominaMaestra.js';
 
 // Columnas estándar esperadas en un archivo CAT (nombre exacto → clave de mapping)
@@ -63,6 +64,7 @@ export function parseCatEmpleados(arrayBuffer, mapping) {
   const sheet = workbook.Sheets[workbook.SheetNames[0]];
 
   const { rows: rawRows, warnings } = filasPorTitulo(sheet, mapping);
+  warnings.push(...sheetWarnings(workbook));
 
   const fBajaCol = mapping.fBajaColumn?.trim();
   if (!fBajaCol) throw new Error('No se configuró la columna de Fecha de Baja (F. BAJA).');
@@ -72,7 +74,7 @@ export function parseCatEmpleados(arrayBuffer, mapping) {
 
   // IDs como "0870" pueden venir como número 870 con formato "0000". Recuperamos
   // el texto formateado de Excel para preservar los ceros a la izquierda.
-  preserveFormattedTextColumn(sheet, rawRows, idEmpCol);
+  preserveFormattedTextColumn(sheet, rawRows, idEmpCol, { soloCeros: true });
 
   const validRows = [];
   let activosCount   = 0;
@@ -108,43 +110,4 @@ export function parseCatEmpleados(arrayBuffer, mapping) {
       ...(warnings.length ? { warnings } : {}),
     },
   };
-}
-
-/**
- * Recupera el texto formateado de Excel (cell.w) para una columna numérica.
- * Útil cuando el ID está guardado como número (870) pero formateado con ceros
- * a la izquierda ("0000" → "0870"). Sin este paso, sheet_to_json devuelve 870
- * y se pierde el cero adelante necesario para hacer match contra el Tabulado.
- */
-function preserveFormattedTextColumn(sheet, rawRows, columnName) {
-  if (!columnName || !sheet['!ref']) return;
-  const range = XLSX.utils.decode_range(sheet['!ref']);
-
-  let colIdx = -1;
-  for (let c = range.s.c; c <= range.e.c; c++) {
-    const headerCell = sheet[XLSX.utils.encode_cell({ r: range.s.r, c })];
-    if (headerCell && String(headerCell.v).trim() === columnName) {
-      colIdx = c;
-      break;
-    }
-  }
-  if (colIdx < 0) return;
-
-  // Mapa: valor numérico crudo → texto formateado, cuando difieren.
-  const map = new Map();
-  for (let r = range.s.r + 1; r <= range.e.r; r++) {
-    const cell = sheet[XLSX.utils.encode_cell({ r, c: colIdx })];
-    if (cell && cell.t === 'n' && cell.w && cell.w !== String(cell.v)) {
-      map.set(String(cell.v), cell.w);
-    }
-  }
-  if (map.size === 0) return;
-
-  for (const row of rawRows) {
-    const v = row[columnName];
-    if (typeof v === 'number') {
-      const key = String(v);
-      if (map.has(key)) row[columnName] = map.get(key);
-    }
-  }
 }

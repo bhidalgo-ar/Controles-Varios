@@ -77,6 +77,17 @@ function buildConta(rows) {
   );
 }
 
+// ── El mismo archivo elegido dos veces, con el mismo nombre ──────────────────
+
+{
+  const fila = [1001, 'MARÍA', 'GÓMEZ', '8001', 'SUELDO BASE', '9990001', 'A-04-1', '10', 'CENTRO UNO', 1000, 0, 'REMUNERACIONES'];
+  const { parsedRows, parseMetadata } = buildConta([fila]);
+  const entry = { fileName: 'CONTA 04-2026.xlsx', parsedRows, parseMetadata: { ...parseMetadata, warnings: ['Aviso del lector'] } };
+  const { duplicates, warnings } = mergeContaFiles([entry, { ...entry }]).parseMetadata;
+  assert('mismo archivo y mismo nombre: también se marca', duplicates.length === 1 && duplicates[0].count === 1);
+  assert('lo que avisó el lector de cada archivo no se pierde al juntarlos', warnings.join() === 'CONTA 04-2026.xlsx: Aviso del lector,CONTA 04-2026.xlsx: Aviso del lector');
+}
+
 // ── Repeticiones DENTRO del mismo archivo no cuentan como duplicado cruzado ──
 
 {
@@ -111,6 +122,48 @@ function buildConta(rows) {
   const sinCC = merged.parsedRows.filter(r => r.sin_cc);
   assert('las filas sin CC llegan sumadas por cuenta y concepto, sin legajo ni nombre (500 y 700)',
     sinCC.map(r => r.debe).join() === '500,700' && sinCC.every(r => r.filas === 1 && !('id_empleado' in r) && !('apellido_1' in r)));
+}
+
+// ── Importes en texto, y los que no se pueden leer ───────────────────────────
+{
+  const fila = (legajo, cc, debe, haber = null, concepto = '1003') =>
+    [legajo, 'JAVIER', 'SANGUINETTI', concepto, 'SUELDO', '5208001', '', '10', cc, debe, haber, 'REMUNERACIONES'];
+  const { parsedRows, parseMetadata } = buildConta([
+    fila('1', 'Sistemas', '1.234,56'), fila('2', 'Sistemas', null, '500,00'), fila('3', 'Sistemas', 10),
+    fila('4', 'Sistemas', 'S/D'), fila('5', null, 'a confirmar', null, '6097'),
+  ]);
+  assert('un importe escrito como texto argentino vale lo que dice', parsedRows[0].debe === 1234.56 && parsedRows[1].haber === 500);
+  assert('la celda vacía del otro lado es 0, sin marca', parsedRows[0].haber === 0 && !('unreadable' in parsedRows[0]));
+  assert('el que no se puede leer queda sin dato y con su celda, nunca en 0',
+    parsedRows[3].debe === null && parsedRows[3].unreadable[0].ref === 'J5' && parsedRows[3].unreadable[0].value === 'S/D');
+  assert('también en las filas sin centro, que llegan sumadas',
+    parsedRows[4].sin_cc && parsedRows[4].unreadable[0].ref === 'J6');
+  assert('el aviso dice cuántos y en qué celdas, sin nombrar a nadie',
+    /2 importes que no se pueden leer \(celdas J5 «S\/D», J6 «a confirmar»\)/.test(parseMetadata.warnings[0])
+    && !/SANGUINETTI/.test(parseMetadata.warnings[0]));
+
+  const entrada = fileName => ({ fileName, parsedRows, parseMetadata });
+  const m = mergeContaFiles([entrada('CONTA A.xlsx'), entrada('CONTA B.xlsx')]);
+  const celdas = m.parsedRows.flatMap(r => r.unreadable || []);
+  assert('con dos archivos, cada celda dice de cuál es', celdas.filter(c => c.file === 'CONTA A.xlsx').length === 2
+    && celdas.filter(c => c.file === 'CONTA B.xlsx').length === 2 && m.parseMetadata.warnings.length === 2);
+
+  // Una celda con error de Excel: `sheet_to_json` la entrega vacía.
+  const ws = XLSX.utils.aoa_to_sheet([HEADERS, fila('1', 'Sistemas', 100)]);
+  ws.J2 = { t: 'e', v: 0x2A, w: '#N/A' };
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'CONTA');
+  const conError = parseConta(XLSX.write(wb, { bookType: 'xlsx', type: 'array' })).parsedRows[0];
+  assert('un #N/A no se lee como vacío', conError.debe === null && conError.unreadable[0].value === '#N/A');
+}
+
+// ── Sin la columna de cuenta o la de centro no se sigue ──────────────────────
+for (const columna of ['CUENTA_CONTAB', 'ID_CENTRO_COSTO']) {
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([HEADERS.map(h => (h === columna ? 'OTRA' : h)), HEADERS.map(() => 'x')]), 'CONTA');
+  let error = '';
+  try { parseConta(XLSX.write(wb, { bookType: 'xlsx', type: 'array' })); } catch (e) { error = e.message; }
+  assert(`sin ${columna} corta y la nombra`, error.includes(`Faltan columnas obligatorias en CONTA: ${columna}`));
 }
 
 // ── Resultado ─────────────────────────────────────────────────────────────────

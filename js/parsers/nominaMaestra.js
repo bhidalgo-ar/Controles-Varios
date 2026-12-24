@@ -7,8 +7,11 @@
 // También sirve para el "Resumen Tabulado Horizontal" que tiene el mismo formato.
 //
 /* global XLSX */
-import { parseAmount } from '../utils/currency.js';
+import { redondear } from '../utils/currency.js';
 import { leerLibro } from '../utils/leerExcel.js';
+import { amountReader, unreadableText } from './importesIlegibles.js';
+import { esTextoDeTotal } from './filasPorTitulo.js';
+import { severalSheetsText } from './leerHoja.js';
 
 /**
  * Lee los encabezados de un Excel sin parsearlo completo.
@@ -51,11 +54,21 @@ export function parseNominaMaestra(arrayBuffer, mapping) {
   if (legajoIdx === -1)       throw new Error(`No se encontró la columna de legajo: "${mapping.legajoColumn}".`);
   if (conceptStartIdx === -1) throw new Error(`No se encontró la columna de inicio de conceptos: "${mapping.conceptColumnsStartAt}".`);
 
-  // Los nombres de las columnas de conceptos son los encabezados desde esa columna en adelante
-  const conceptHeaders = headers.slice(conceptStartIdx).filter(h => h !== '');
+  // Los conceptos son las columnas con título desde ésa en adelante, cada una con su posición: sacar una sin
+  // título de la lista sin guardar dónde estaba correría los importes de todas las que siguen.
+  const conceptCols = headers.map((code, idx) => ({ code, idx })).filter(c => c.idx >= conceptStartIdx && c.code !== '');
+  const conceptHeaders = [...new Set(conceptCols.map(c => c.code))];
+  const repetidos = conceptHeaders.filter(code => conceptCols.filter(c => c.code === code).length > 1);
 
   const parsedRows = [];
-  const warnings = [];
+  const warnings = [severalSheetsText(workbook, workbook.SheetNames[0])].filter(Boolean);
+  if (repetidos.length) {
+    warnings.push(`El archivo trae más de una columna con el mismo título (${repetidos.slice(0, 5).map(t => `«${t}»`).join(', ')}`
+      + `${repetidos.length > 5 ? ` y ${repetidos.length - 5} más` : ''}): sus importes se sumaron.`);
+  }
+  const leerImporte = amountReader(sheet);
+  const { r: fila0, c: col0 } = XLSX.utils.decode_range(sheet['!ref']).s;
+  const ilegibles = [];
   let skippedRows = 0;
 
   for (let i = 0; i < dataRows.length; i++) {
@@ -67,6 +80,7 @@ export function parseNominaMaestra(arrayBuffer, mapping) {
       skippedRows++;
       continue;
     }
+    if (esTextoDeTotal(rawLegajo)) continue;
 
     const entry = { legajo: String(rawLegajo).trim() };
 
@@ -78,23 +92,16 @@ export function parseNominaMaestra(arrayBuffer, mapping) {
       if (nombreIdx   >= 0 && row[nombreIdx]   != null) entry.nombre   = String(row[nombreIdx]).trim();
     }
 
-    for (let c = 0; c < conceptHeaders.length; c++) {
-      const code = conceptHeaders[c];
-      const rawVal = row[conceptStartIdx + c];
-      const amount = parseAmount(rawVal);
-      // Solo avisamos si había algo que no fuera número ni vacío
-      if (rawVal !== null && rawVal !== '' && typeof rawVal !== 'number' && amount === 0) {
-        const strVal = String(rawVal).trim().replace(/\./g, '').replace(',', '.');
-        if (isNaN(parseFloat(strVal))) {
-          warnings.push(`Fila ${i + 2}, concepto "${code}": valor no numérico ("${rawVal}"), se usó 0.`);
-        }
-      }
-      entry[code] = amount;
+    // `null` es "no hay importe" y no es 0: la columna repetida suma sobre lo que haya.
+    for (const { code, idx } of conceptCols) {
+      const importe = leerImporte(row[idx], fila0 + i + 2, col0 + idx + 1, ilegibles);
+      entry[code] = importe === null ? (entry[code] ?? null) : redondear((entry[code] ?? 0) + importe);
     }
 
     parsedRows.push(entry);
   }
 
+  if (ilegibles.length) warnings.push(`El archivo trae ${unreadableText(ilegibles)}: quedaron sin dato.`);
   if (skippedRows > 0) warnings.push(`Se saltaron ${skippedRows} fila(s) con legajo vacío.`);
 
   const uniqueLegajos = new Set(parsedRows.map(r => r.legajo)).size;

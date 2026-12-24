@@ -245,5 +245,59 @@ const correr = (rendRows, contaRows) =>
     mergeFor('conta_file') === mergeContaFiles && mergeFor('rend_file') === null);
 }
 
+// ── 9) Un importe que no se puede leer no se compara ni vale cero ─────────────
+{
+  const ilegible = { ...conta('2', 'Sistemas', null), unreadable: [{ ref: 'J7', value: 'S/D' }] };
+  const rend = [rendFila('10', 'Asesoramiento', 1000), rendFila('30', 'Sistemas', 700, 50)];
+  const contaRows = [conta('1', 'Asesoramiento', 1000), conta('3', 'Sistemas', 200), conta('3', 'Sistemas', 50, '5208002'), ilegible];
+  const res = correr(rend, contaRows);
+  const [bien, mal] = res.rows;
+  assert('la categoría del centro con el importe ilegible queda sin comparar, y el total también',
+    mal.dPrecio === null && mal.dTotal === null);
+  assert('lo demás de ese centro y los otros centros se comparan igual', casi(mal.dEstimulo, 0) && casi(bien.dTotal, 0));
+  assert('el aviso dice la celda', res.avisos.length === 1 && /1 importe que no se puede leer \(celda J7 «S\/D»\)/.test(res.avisos[0]));
+  const s = summarizeRendVsAsiento(res);
+  assert('no es una diferencia y no sale en verde', s.unitsWithDiff === 0 && s.semaforoFloor === 'warn' && s.status === 'warning');
+
+  const otraCuenta = correr(rend, [contaRows[0], conta('3', 'Sistemas', 700), contaRows[2], { ...ilegible, cuenta_contab: '777' }]);
+  assert('si la cuenta no entra en ninguna categoría, no frena el verde', otraCuenta.avisos.length === 0 && casi(otraCuenta.rows[1].dPrecio, 0));
+
+  // El centro partido en dos archivos, con una de las dos celdas ilegible.
+  const partido = correr([rendFila('10', 'Asesoramiento', 1000), rendFila('10', 'Asesoramiento', 'S/D')], [conta('1', 'Asesoramiento', 1500)]);
+  assert('en el Rendimiento, la suma del resto no se compara como si fuera todo',
+    partido.rows[0].rPrecio === null && partido.rows[0].dPrecio === null && partido.avisos.length === 1);
+
+  const falIlegible = { sin_cc: true, filas: 2, cuenta_contab: '1230013', id_concepto: '6097', debe: 10, haber: 0, unreadable: [{ ref: 'J9', value: '#N/A' }] };
+  const conFal = runRendVsAsiento([{ ...rend[0], Fal: 30 }], [],
+    { rend: { ...REND, falColumn: 'Fal' }, contaRows: [conta('1', 'Asesoramiento', 1000), falIlegible], rvaConfig: CONFIG });
+  assert('el FAL con un importe ilegible no se compara y dice la celda',
+    conFal.fal.dif === null && /J9 «#N\/A»/.test(conFal.fal.aviso) && summarizeRendVsAsiento(conFal).semaforoFloor === 'warn');
+}
+
+// ── 10) Dos columnas del Rendimiento con el mismo título ──────────────────────
+{
+  const xl = aoa => {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), 'H');
+    return XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
+  };
+  const leer = titulos => {
+    const b = xl([titulos, ['1', 'Sistemas', 1000, 500, 7]]);
+    const map = autoDetectRendimientoMapping(detectHeadersRendimiento(b).headers);
+    try { return parseRendimiento(b, map).parsedRows; } catch (e) { return e.message; }
+  };
+  assert('si la repetida es una de las que se usan, corta y dice cuáles son',
+    /más de una columna «CARGAS SOCIALES» \(D y E\)/.test(leer(['', 'CENTRO COSTO', 'PRECIO', 'CARGAS SOCIALES', 'CARGAS SOCIALES'])));
+  assert('si no se usa, no molesta', leer(['', 'CENTRO COSTO', 'PRECIO', 'NOTAS', 'NOTAS'])[0]?.PRECIO === 1000);
+}
+
+// ── 11) Una cuenta cargada en dos categorías ──────────────────────────────────
+{
+  const rvaConfig = { ...CONFIG, cuentaCats: { precio: ['5208001'], estimulo: ['5208001'] } };
+  const res = runRendVsAsiento([rendFila('10', 'Asesoramiento', 1000)], [], { rend: REND, contaRows: [conta('1', 'Asesoramiento', 1000)], rvaConfig });
+  assert('se dice en cuál quedó', res.notas.some(t => /cuenta 5208001 .*PRECIO, ASIG. ESTÍMULO.* sólo en ASIG. ESTÍMULO/.test(t)));
+  assert('sin cuentas repetidas no hay nota', correr([rendFila('10', 'Asesoramiento', 1000)], [conta('1', 'Asesoramiento', 1000)]).notas.length === 0);
+}
+
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail > 0) process.exit(1);

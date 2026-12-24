@@ -32,7 +32,7 @@ export const GUIDE_CLIENTS = {
     ],
     limits: [
       'En los jornales compara el 899999, la base de escala de la categoría y no lo que cobró el empleado: con menos horas igual da cero. Si un empleado tiene dos liquidaciones en el período, la base se suma dos veces y parece un aumento.',
-      'Un concepto que no está en uno de los dos archivos cuenta como cero y sale en los avisos. Una columna mal elegida se ve igual que una baja de sueldo de toda la gente.',
+      'Un concepto que no está en un archivo cuenta como cero y se avisa; si falta en los dos, o si marcaste que no se liquidó y trae importe, queda en amarillo. Una columna mal elegida se ve igual que una baja de sueldo de toda la gente.',
       'El período lo dice cada archivo, no el casillero: si los subís al revés, los ordena por fecha y te avisa. Con dos archivos de la misma quincena no compara.',
     ],
   },
@@ -64,13 +64,13 @@ export const GUIDE_CLIENTS = {
     onDiff: [
       'Empezá por «Legajos para poder explicar», en el Resumen: arriba van los que bajaron de escalón sin nada cargado. Muestra 10 como máximo: para verlos todos, usá en Fichas la marca «Bajó de escalón sin causa visible».',
       'Abrí la ficha del empleado: compara los dos premios en los dos períodos y al pie te dice si hay algo para preguntar.',
-      'A los que bajaron sin motivo, preguntale al cliente por qué antes de cerrar. Si el valor del premio no cambió entre los períodos, guiate por el escalón; si cambió, por los importes de cada período.',
+      'A los que bajaron sin motivo, preguntale al cliente por qué antes de cerrar. Guiate por el escalón. Si la app no lo pudo calcular, guiate por los importes de cada período.',
     ],
     limits: [
-      'Reconoce el escalón sólo si el premio se paga con pocos importes que se repiten. Si el valor del premio cambió entre los dos períodos, los porcentajes salen corridos: quien sigue en el 100% puede figurar como 91% → 100%.',
+      'Reconoce el escalón sólo si el premio se paga con pocos importes que se repiten. Si el valor del premio cambió, mide cada período contra el suyo y lo avisa. Si no puede saber si cambió, no muestra porcentajes.',
       'Que haya una ausencia cargada no prueba que la baja esté bien: dice que hay un motivo posible, no que el porcentaje sea el que corresponde.',
       'Las ausencias se buscan en una lista fija de conceptos y tienen que sumar en positivo. Una licencia con otro código, o cargada como descuento en negativo, no se reconoce: ese empleado sale como baja sin motivo.',
-      'La Planilla esconde el premio que no tuvo ninguna variación. Si te falta uno, no es un error: no se movió para nadie.',
+      'La Planilla esconde el premio que no tuvo ninguna variación. Si te falta uno, no es un error: no se movió para nadie. Un premio marcado «No se liquidó» que igual trae importe queda en 0,00 y en amarillo.',
     ],
   },
 
@@ -109,7 +109,7 @@ export const GUIDE_CLIENTS = {
       'No compara contra el Tabulado: si a Meta4 le faltó un concepto, el asiento cierra igual.',
       'Un movimiento sin importe, sin centro de costo o con sus dos cuentas fuera de la tabla falta de los dos lados, y el asiento cierra igual. En esos casos el control no sale en verde: leé en el Resumen qué quedó afuera.',
       'La fecha de emisión queda guardada: el mes siguiente aparece la anterior y el panel viene cerrado. Abrilo y cambiala antes de ejecutar.',
-      'Las filas sin ninguna cuenta no van al asiento ni cambian el color: el Resumen las lista por concepto. Las que tienen la misma cuenta en el Debe y en el Haber se descartan y los resultados no lo avisan.',
+      'Las filas sin ninguna cuenta no van al asiento ni cambian el color: el Resumen las lista por concepto. Las que tienen la misma cuenta en el Debe y en el Haber se descartan, y también las lista.',
     ],
   },
 
@@ -150,7 +150,7 @@ export const GUIDE_CLIENTS = {
       'Si avisa conceptos sin equivalencia en Meta4, cargá el número en el mismo panel. No descuadra nada, pero la columna sale vacía en el archivo que recibe el cliente.',
     ],
     limits: [
-      'Que cierre no dice que los importes estén bien: controla que el Debe sea igual al Haber, no lo que Axton liquidó.',
+      'Que cierre no dice que los importes estén bien: controla que el Debe sea igual al Haber, no lo que Axton liquidó. Si el Totales trae su período y es de otro mes, avisa y no sale en verde.',
       'Una fila con la misma cuenta en el Debe y en el Haber no aparece en ningún archivo, porque entra y sale del mismo lugar.',
       'El neto a pagar sale en un solo renglón por empleado. Si se reparte entre dos centros de costo, el renglón muestra el primero y te lo avisa.',
       'Las filas sin importe salen en cero en el .xlsx, iguales a las que valen cero. Se distinguen sólo en la pantalla: el aviso dice cuántas son y en la Planilla tienen un guion en Importe. Con una sola, el control no sale en verde.',
@@ -189,7 +189,7 @@ export const GUIDE_CLIENTS = {
     limits: [
       'No recalcula nada: el saldo es la cantidad del concepto de provisión y la provisión es su importe, tal como los informa Axton.',
       'La columna 3553_Vacaciones va siempre en cero, también en las bajas. Los días de la baja están en Vac_Proporcionales_(Baja).',
-      'El reporte de Liquidaciones tiene que traer las columnas 800172 y 503310. Si falta una de las dos, no arma el archivo.',
+      'Sin la columna 800172 en Liquidaciones no arma el archivo. La 503310 puede faltar en un mes sin bajas: toma los días en cero y lo avisa. Si hubo bajas, frena.',
       'El mes sale del texto de la liquidación y no del período que elegiste. Si el reporte mezcla dos meses, no arma el archivo.',
     ],
   },
@@ -220,13 +220,13 @@ export const GUIDE_CLIENTS = {
       'Si hay afiliados con aguinaldo y sin la cuota 600004, confirmá en Axton cómo se les liquidó antes de subir la planilla.',
       'Si aparece un concepto de aguinaldo que quedó fuera de la columna S.A.C., fijate si corresponde sumarlo: la columna toma sólo el 2804, el 2805, el 2808 y el 2809.',
       'Si a alguien le falta la categoría, la fecha de ingreso o el CUIL, la celda sale vacía. Completala en el Tabulado y volvé a ejecutar, o a mano en la planilla.',
-      'Si un total no da igual que el Tabulado, buscá un empleado con devolución de cuota: la planilla lleva las cuotas siempre en positivo y ahí suma en vez de restar.',
+      'Si un total no da igual que el Tabulado, no subas la planilla: el titular lo dice. Si avisa una cuota devuelta, sale en negativo y con el empleado nombrado: confirmá con el sindicato que la acepta así.',
     ],
     limits: [
       'Entran sólo las filas que dicen 157/91 Perfumistas. Un empleado con el convenio mal cargado queda afuera: mirá en el Resumen cuántas filas de otros convenios traen cuota 600000.',
       'Un concepto que no vino en el Tabulado va en cero y sale en los avisos. La app no sabe si no se liquidó o si faltó en el archivo.',
       'La columna ANTIGÜEDAD lleva la fecha de ingreso, no los meses que dice la hoja Ayuda del sindicato.',
-      'Si el Tabulado no dice de qué mes es, el nombre del archivo sale con el período que elegiste en la corrida y no te avisa: fijate que sea el correcto. Los demás avisos tampoco frenan la descarga.',
+      'Si el Tabulado no dice de qué mes es, el nombre del archivo sale con el período que elegiste en la corrida y no te avisa: fijate que sea el correcto. Ningún aviso frena la descarga.',
     ],
   },
 
@@ -266,6 +266,7 @@ export const GUIDE_CLIENTS = {
       'Cada grupo cierra con hasta un peso de diferencia. Ese margen es fijo y no cambia con el monto de Umbrales.',
       'Fiscal Credit y OSDE Plan Difference se apartan porque la preli no los suma. Se muestran con su importe, pero no se comparan contra nada.',
       'Si tipeás los totales en vez de subir el PDF, la app no puede avisarte que la preli es de otro mes.',
+      'Las columnas en otro orden o una fila sin legajo son error. El punto y coma como separador o la coma decimal, advertencia: el control los lee igual, pero el portal puede no aceptarlos.',
     ],
   },
 

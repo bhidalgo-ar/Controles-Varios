@@ -50,7 +50,8 @@ const FICHAS = {
   gs_pers_reporte: reporteDelTabulado('gs_pers_reporte'),
   nr_reporte: reporteDelTabulado('nr_reporte', { filas: r => (r.rows || []).filter(reporteRowHasValue), vacias: false }),
   acreditaciones_reporte: (r) => [
-    ...siCierra(Math.round(Math.abs(r.summary.diferencia) * 100) <= 1, 'El total coincide con el archivo de Axton', formatAmount(r.summary.totalOrigen)),
+    // `null`: el archivo no trae el TOTAL GENERAL y no hay contra qué cerrar. Una corrida vieja no trae el campo.
+    ...siCierra(r.summary.totalGeneral !== null && Math.round(Math.abs(r.summary.diferencia) * 100) <= 1, 'El total coincide con el archivo de Axton', formatAmount(r.summary.totalOrigen)),
     dato('Listas de acreditación', String(r.summary.listas))],
   neteo_asiento_marval: (r) => (r.freno ? null : [
     ...siCierra(r.diferenciaAntes === 0, 'El detalle de Meta4 cuadra'), dato('Líneas del asiento', String((r.lineas || []).length))]),

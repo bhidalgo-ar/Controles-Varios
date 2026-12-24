@@ -7,11 +7,11 @@
 > Creado por el documentalista (2026-08-18) a partir de `ROADMAP.md`, specs y los últimos commits — lo
 > marcado con `?` es deducido y falta que Willy lo confirme.
 
-## Correcciones de la auditoría del código (24/12) — tandas 1 a 3 hechas, faltan cuatro
-- Qué es: corregir por tandas lo que encontró la auditoría. La 1 es «el verde sólo sale si de verdad se comparó»; la 2, «ningún resultado viejo, parcial o tapado se lee como el actual»; la 3, «lo que se comparte no lleva datos de empleados».
-- Punto: las tres probadas con datos inventados. Falta correr la 1 y la 2 con archivos reales y abrir la 3 en la red de la oficina. A confirmar: cuatro criterios de la 1 (D-140), uno de la 2 (el borrador que no tapa un definitivo, D-141) y uno de la 3 (el mail del PAF se carga en cada navegador, D-142).
-- Próximo paso, en este orden: 4 y 5 (lectura, archivos repetidos o de otro mes), 6 (Paquete Meta4), 7 (ajustes por control).
-- Detalle: D-140 a D-142, `docs/pruebas-pendientes.md` §10 sexies a §10 octies.
+## Correcciones de la auditoría del código (24/12) — las siete tandas en la app; falta probarlas con archivos reales
+- Qué es: corregir por tandas lo que encontró la auditoría. La 1 es «el verde sólo sale si de verdad se comparó»; la 2, «ningún resultado viejo, parcial o tapado se lee como el actual»; la 3, «lo que se comparte no lleva datos de empleados»; la 4 y la 5, importes que no se leen y archivos repetidos, de otro mes o de otra empresa; la 6, Paquete Meta4; la 7, arreglos por control y una sola regla para decir «hay diferencia».
+- Punto: las siete probadas con datos inventados. Falta correrlas con archivos reales y abrir la 3 en la red de la oficina. A confirmar: cuatro criterios de la 1 (D-140), uno de la 2 (el borrador que no tapa un definitivo, D-141), uno de la 3 (el mail del PAF, D-142), dos números de la 6 (D-144) y cuatro de la 7: la devolución en negativo de Perfumistas, las bajas del año en Acumuladores, el signo de los descuentos de COTY y el formato del portal de Oxbow (D-145). Quedó sin resolver que la Planilla tarda unos segundos con 7.000 legajos o más. Ocho casos de la 6 dependen de cómo guarda Meta4 el dato: sólo los contesta un paquete real.
+- Próximo paso: que Willy conteste lo que está a confirmar y que un analista corra un mes cerrado con los archivos reales. Avisar a quien tenga una macro sobre el Excel de Brutos, GS Pers o NR: la columna «Falta en» corre las que siguen.
+- Detalle: D-140 a D-145, `docs/pruebas-pendientes.md` §10 sexies a §10 undecies.
 
 ## Rediseño de resultados y pantallas — aprobado por Willy el 24/12; se pasa a la app de a un cambio
 - Qué es: dos mockups con 31 bloques (resultados de los 48 controles y las 12 pantallas), todos aprobados menos la tabla de cobertura, que quedó sin revisar.
@@ -25,11 +25,12 @@
 - Próximo paso: que Willy la mire y que un analista corra un control siguiéndola. Abierto: el equipo no tiene acceso al tablero «Extracciones Meta4», que la Guía nombra en los controles del paquete.
 - Detalle: D-130, `js/guide/content.js` (cómo se escribe una entrada), `docs/pruebas-pendientes.md` §10 ter.
 
-## Mejoras para trabajar más rápido — las dos primeras hechas el 24/12; el piloto espera analista
-- Qué es: la configuración publicada se ofrece sola en el inicio (D-150) y un comparador que dice qué cambia en paquetes reales antes de subir un cambio de cálculo (D-151).
-- Punto: probadas con datos inventados y auditadas dos veces cada una. Falta verlas en una PC del equipo; el comparador, además, con paquetes reales y en Windows.
-- Próximo paso: piloto de controles que corren solos al terminar la extracción. El cliente es Piano (Willy, 24/12). Falta el analista y saber si diciembre se liquida en Meta4 o en Axton: esos controles leen sólo Meta4.
-- Detalle: D-150, D-151, `docs/pruebas-pendientes.md` §10 quinquies.
+## Mejoras para trabajar más rápido — los controles que corren solos están listos para el piloto; falta engancharlos en la PC
+- Qué es: la configuración publicada se ofrece sola en el inicio (D-150), un comparador que dice qué cambia en paquetes reales antes de subir un cambio de cálculo (D-151) y los controles del Paquete Meta4 que corren al terminar la extracción y dejan un Excel en una carpeta común (D-152).
+- Punto: D-152 da lo mismo que la pantalla en el paquete real de Piano de noviembre (21 controles, comparados fila por fila). Sin probar: Windows, OneDrive, un paquete de Sportline y las planillas y el archivo del banco con datos reales.
+- Próximo paso: piloto con Sportline (Florencia) y Piano (Willy, 24/12). Antes: que el portero llame al script en la PC de Willy (con su OK), sumar a Florencia al tablero «Extracciones Meta4», crear la carpeta de las corridas y pedir Piano de diciembre como v2, porque la v1 es una prueba anterior a la liquidación. Willy define en qué carpeta va cada cliente: pidió una para todos, y también que no cualquiera vea toda la cartera.
+- Después: un botón que abre la Ticketera de Soporte con el problema ya escrito (aprobado). El pedido de extracción desde el Cronograma quedó descartado.
+- Detalle: D-150 a D-152, `docs/pruebas-pendientes.md` §10 quinquies.
 
 ## Paquete Meta4 — 21 controles en la pantalla, la mayoría ya comparada con el script en paquetes reales; faltan los bancos, las planillas de Campari y las decisiones de Guille
 - Qué es: la pantalla `#/paquete-meta4/:clientId` lee la carpeta del portero y corre 21 controles (`js/controls/meta4Paquete*.js`): 01 a 07, 16 a 18, 03, 13, 14, 19, 09, 11, 22 y, desde el 2026-12-05, 08, 10, 12 (base y planilla) y 20. Zona "Archivos del período" para la planilla del cliente y el archivo del banco: sin ellos el 10, el 12 de la planilla y el 20 quedan en "necesita un dato". Lo que un cliente liquida distinto de la norma es un parámetro del cliente (D-110, D-112). Faltan el 15 (SICORE) y el 21 (recibos, para el final: Guille 08/12). El 13 y el 14 siguen el criterio del Control IG (ZIP del F.572 de ARCA como tercer archivo; verificados con PIANO de noviembre, spec §13.6).

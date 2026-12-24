@@ -335,5 +335,28 @@ let rvtResumen, rvaResumen;
     && casi(r.bridge.uncompared.amount, 165000));
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// CRU-9: con varios conceptos por legajo, el tablero cuenta legajos y no conceptos
+// ═══════════════════════════════════════════════════════════════════════════
+{
+  const total = (lista) => lista.reduce((n, x) => n + x.units, 0);
+  const brutos = summarizeBrutos(runBrutos(
+    [{ Legajo: '1', S: 1000, A: 100 }, { Legajo: '2', S: 1000, A: 100 }],
+    [{ Legajo: '1', S: 1500, A: 900 }, { Legajo: '2', S: 1200, A: 300 }],
+    { brutos: { legajoColumn: 'Legajo', salBaseColumn: 'S', aCuFutAumenColumn: 'A' },
+      tab: { empleadoColumn: 'Legajo', tabSalBaseColumn: 'S', tabACuFutAumenColumn: 'A' } }));
+  const gs = summarizeGsPers(runGsPers(
+    [{ Legajo: '1', G: 1000, D: 100 }, { Legajo: '2', G: 1000, D: 100 }],
+    [{ Legajo: '1', G: 1500, D: 900 }, { Legajo: '2', G: 1200, D: 300 }],
+    { gs_pers: { legajoColumn: 'Legajo', gtosPersonalesColumn: 'G', dtoCocheraColumn: 'D' },
+      tab: { empleadoColumn: 'Legajo', tabGtosPersonalesColumn: 'G', tabDtoCocheraColumn: 'D' } }));
+  for (const [nombre, s] of [['Brutos', brutos], ['GS Pers', gs]]) {
+    assert(`${nombre}: 2 legajos con 2 conceptos cada uno son 2 legajos "de más", no 4 — igual que la tarjeta`,
+      s.unitsWithDiff === 2 && s.resumen.diffSigned.over.units === 2 && total(s.resumen.diffBuckets) === 2, s.resumen.diffSigned);
+    assert(`${nombre}: el importe de cada legajo junta los dos conceptos`,
+      s.resumen.unitKeys.map(u => u.amount).join() === '1300,400', s.resumen.unitKeys);
+  }
+}
+
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail > 0) process.exit(1);

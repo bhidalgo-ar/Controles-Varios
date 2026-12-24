@@ -12,6 +12,9 @@
 //
 /* global XLSX */
 import { leerLibro } from '../utils/leerExcel.js';
+import { toNum } from '../utils/currency.js';
+import { amountReader, unreadableText } from './importesIlegibles.js';
+import { severalSheetsText } from './leerHoja.js';
 export { detectHeaders } from './nominaMaestra.js';
 
 // Espacio duro (algunas celdas del export lo traen en vez de un espacio normal).
@@ -34,8 +37,14 @@ const COLUMNS = {
 // Sin estas columnas el reporte no se puede armar.
 const REQUIRED = ['legajo', 'nro', 'valor'];
 
+// El .xls de Axton puede traer el banner del reporte arriba de los títulos.
+const MAX_HEADER_ROW = 10;
+
 /**
  * Parsea el export de Acumuladores (repacumuladores) de Axton.
+ *
+ * Un valor que no se puede leer queda en `null` y la fila lleva `unreadable` con la celda: el
+ * control no calcula con él ni lo pasa como cero.
  *
  * @param {ArrayBuffer} arrayBuffer
  * @returns {{ parsedRows: object[], parseMetadata: object }}
@@ -49,7 +58,13 @@ export function parseAcumuladores(arrayBuffer) {
   const rawRows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null });
   if (rawRows.length === 0) throw new Error('La hoja de Acumuladores esta vacia.');
 
-  const headers = (rawRows[0] || []).map(h => (h !== null ? String(h).trim() : ''));
+  const headersOf = row => (row || []).map(h => (h !== null ? String(h).trim() : ''));
+  const isHeaderRow = row => {
+    const idx = resolveColumns(headersOf(row));
+    return REQUIRED.every(field => idx[field] !== undefined);
+  };
+  const headerRow = Math.max(0, rawRows.slice(0, MAX_HEADER_ROW).findIndex(isHeaderRow));
+  const headers = headersOf(rawRows[headerRow]);
   const colIdx  = resolveColumns(headers);
 
   const missing = REQUIRED.filter(field => colIdx[field] === undefined);
@@ -62,8 +77,12 @@ export function parseAcumuladores(arrayBuffer) {
   }
 
   const parsedRows = [];
+  const readAmount = amountReader(sheet);
+  const origin = XLSX.utils.decode_range(sheet['!ref']).s;
+  const allUnreadable = [];
 
-  for (const raw of rawRows.slice(1)) {
+  for (let i = headerRow + 1; i < rawRows.length; i++) {
+    const raw = rawRows[i];
     if (!raw) continue;
     const cell = field => (colIdx[field] === undefined ? null : raw[colIdx[field]]);
 
@@ -75,6 +94,10 @@ export function parseAcumuladores(arrayBuffer) {
     const nro = toNum(cell('nro'));
     if (nro === null) continue;
 
+    const unreadable = [];
+    const valor = readAmount(cell('valor'), origin.r + i + 1, origin.c + colIdx.valor + 1, unreadable);
+    allUnreadable.push(...unreadable);
+
     parsedRows.push({
       legajo,
       apellido_nombre: norm(cell('apellidoNombre')),
@@ -84,8 +107,9 @@ export function parseAcumuladores(arrayBuffer) {
       nro,
       acumulador:      norm(cell('acumulador')),
       operacion:       normOperacion(cell('operacion')),
-      valor:           toNum(cell('valor')),
+      valor,
       empresa:         norm(cell('empresa')),
+      ...(unreadable.length ? { unreadable } : {}),
     });
   }
 
@@ -93,11 +117,17 @@ export function parseAcumuladores(arrayBuffer) {
     throw new Error('El archivo de Acumuladores no tiene filas con legajo y codigo de acumulador.');
   }
 
+  const warnings = [
+    severalSheetsText(workbook, workbook.SheetNames[0]),
+    allUnreadable.length > 0 && `El crudo trae ${unreadableText(allUnreadable)}.`,
+  ].filter(Boolean);
+
   return {
     parsedRows,
     parseMetadata: {
       totalRows: parsedRows.length,
       parsedAt:  new Date().toISOString(),
+      ...(warnings.length ? { warnings } : {}),
     },
   };
 }
@@ -137,14 +167,6 @@ function stripDiacritics(s) {
 // 'SUMA' (con variantes de acentuacion/mayusculas) -> 'SUMA'; vacia -> ''.
 function normOperacion(v) {
   return norm(v).toUpperCase().startsWith('SUMA') ? 'SUMA' : '';
-}
-
-function toNum(v) {
-  if (v === null || v === undefined) return null;
-  const s = String(v).split(NBSP).join('').trim();
-  if (s === '') return null;
-  const n = Number(s);
-  return isNaN(n) ? null : n;
 }
 
 /**

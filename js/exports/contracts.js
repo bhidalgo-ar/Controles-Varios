@@ -106,9 +106,9 @@ const CTRL_BG   = 'FFE2EFDA';
  *                                 fondo de dato compartido). Sin esto, la
  *                                 columna no pertenece a ningún grupo.
  * @property {boolean} [diffHighlight] esta columna es una diferencia: si el
- *                                 valor no es `null` y `|valor| > 0.01`, sale
- *                                 en negrita y rojo (sólo lo usa
- *                                 `writeGroupedContractSheet`).
+ *                                 valor supera el monto de la corrida
+ *                                 (`opts.tolerance` del writer), sale en
+ *                                 negrita y rojo.
  * @property {'left'|'center'|'right'} [dataAlign] override de la alineación
  *                                 horizontal en la fila de datos (default:
  *                                 'right' si `type:'num'`, si no ninguna).
@@ -151,7 +151,13 @@ const CTRL_BG   = 'FFE2EFDA';
 
 // ── Brutos ────────────────────────────────────────────────────────────────────
 
-/** Modo Controlar: comparación fija de 9 columnas, sin `cols.has*` — ya se
+/** Los que están en un solo archivo no traen resta: sin esta columna, en el Excel eran una fila con celdas vacías y no
+ * se sabía de qué lado faltaba. La llena el módulo con `faltaEn(row)`; vacía si el empleado está en los dos. */
+const FALTA_EN = {
+  label: 'Falta en', key: 'faltaEn', width: 20, from: [], necessity: NECESSITY.OPCIONAL, type: 'txt',
+};
+
+/** Modo Controlar: comparación fija de 10 columnas, sin `cols.has*` — ya se
  * comporta como layout:'fijo' por construcción (nombre/legajo siempre se
  * emiten, aunque nombre pueda venir vacío). Encabezado de dos filas —
  * migrado a `writeGroupedContractSheet` en el Paso 4b. */
@@ -166,6 +172,7 @@ const brutosControlar = {
   columns: [
     { label: 'Legajo',              key: 'legajo',         width: 12, from: ['legajoColumn'], fromFile: 'brutos_file',         necessity: NECESSITY.CLAVE,       type: 'txt' },
     { label: 'Apellido y Nombre',   key: 'nombre',         width: 28, from: ['apellidoNombreColumn'], fromFile: 'tab_control', necessity: NECESSITY.OPCIONAL,    type: 'txt' },
+    FALTA_EN,
     { label: 'SAL_BASE',            key: 'salBase',        width: 18, from: ['salBaseColumn'], fromFile: 'brutos_file',        necessity: NECESSITY.OBLIGATORIA, type: 'num', group: 'salBase' },
     { label: 'CTRL SALARIO BASE',   key: 'ctrlSalBase',    width: 22, from: [],                       necessity: NECESSITY.OBLIGATORIA, type: 'num', group: 'salBase', diffHighlight: true },
     { label: 'A_CTA_FUT_AUMEN',     key: 'aCuFutAumen',    width: 20, from: ['aCuFutAumenColumn'], fromFile: 'brutos_file',    necessity: NECESSITY.OBLIGATORIA, type: 'num', group: 'acfa' },
@@ -210,6 +217,7 @@ const gsPersControlar = {
   },
   columns: [
     { label: 'Legajo',               key: 'legajo',   width: 12, from: ['legajoColumn'], fromFile: 'gs_pers_file',           necessity: NECESSITY.CLAVE,       type: 'txt' },
+    FALTA_EN,
     { label: 'GTOS_PERSONALES',      key: 'gtos',     width: 20, from: ['gtosPersonalesColumn'], fromFile: 'gs_pers_file',   necessity: NECESSITY.OBLIGATORIA, type: 'num', group: 'gtos' },
     { label: 'CTRL GTOS_PERSONALES', key: 'ctrlGtos', width: 24, from: [],                         necessity: NECESSITY.OBLIGATORIA, type: 'num', group: 'gtos', diffHighlight: true },
     { label: 'DTO_COCHERA',          key: 'dto',      width: 18, from: ['dtoCocheraColumn'], fromFile: 'gs_pers_file',       necessity: NECESSITY.OBLIGATORIA, type: 'num', group: 'dto' },
@@ -283,6 +291,7 @@ const nrControlar = {
     { label: 'Legajo', key: 'legajo', width: 12, from: ['legajoColumn'], fromFile: 'nr_file', necessity: NECESSITY.CLAVE,       type: 'txt' },
     { label: '# Difs', key: 'difs',   width: 10, from: [],                necessity: NECESSITY.OBLIGATORIA, type: 'num',
       diffHighlight: true, dataAlign: 'center', numFmt: false },
+    FALTA_EN,
     ...NR_CONCEPTS.map(c => ({ ...nrConceptColumn(c, c.nrKey,  'nr_file'),     key: `nr_${c.key}`,  width: 16, group: 'nrFile' })),
     ...NR_CONCEPTS.map(c => ({ ...nrConceptColumn(c, c.tabKey, 'tab_control'), key: `tab_${c.key}`, width: 16, group: 'tab' })),
     ...NR_CONCEPTS.map(c => ({

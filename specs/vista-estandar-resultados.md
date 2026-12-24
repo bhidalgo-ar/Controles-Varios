@@ -100,6 +100,10 @@ vs Asiento era la única de las diecinueve planillas que ordenaba por su cuenta 
 encabezado); esa función se sacó de la Planilla al migrarla y vuelve cuando el control tenga su ficha
 por centro de costo (tanda 5).
 
+**[24/12/2026, ver D-145]** El buscador encuentra un caso aunque el filtro lo esconda: pasa a «Todos» y, al limpiar la búsqueda, vuelve el
+filtro. Muestra 10 opciones, con la coincidencia exacta primero, y dice cuántas más hay. En la fila de TOTAL con un filtro puesto, la
+diferencia es la resta de los dos totales que se ven.
+
 ### Los 5 chips de estado
 
 Los mismos cinco, con las mismas palabras, en el mismo orden, en los 21 controles:

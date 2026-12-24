@@ -18,6 +18,7 @@
 //
 /* global XLSX */
 import { leerLibro } from '../utils/leerExcel.js';
+import { severalSheetsText } from './leerHoja.js';
 
 const REQUIRED_HEADERS = ['EMPLEADO', 'CENTRO_COSTO'];
 const MARVAL_HEADERS   = ['ID_EMPLEADO', 'ID_CC_CONTA', 'RENDIMIENTO'];
@@ -69,11 +70,13 @@ export function parseCcXEmpleado(arrayBuffer) {
     });
   }
 
+  const variasHojas = severalSheetsText(workbook, workbook.SheetNames[0]);
   return {
     parsedRows,
     parseMetadata: {
       totalRows: parsedRows.length,
       parsedAt:  new Date().toISOString(),
+      ...(variasHojas ? { warnings: [variasHojas] } : {}),
     },
   };
 }

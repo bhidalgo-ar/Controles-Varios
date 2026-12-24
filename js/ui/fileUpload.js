@@ -6,6 +6,7 @@ import { mergeParsedFiles, headersMismatch } from '../parsers/mergeFiles.js';
 import { getFileProfile, saveFileProfile } from '../db.js';
 import { blocksProgress, necessityOfKey, typeOfKey, NECESSITY, OMITIDO, esOmitido } from '../exports/contracts.js';
 import { columnValuesFromMatrix, columnHintHtml } from './columnHints.js';
+import { unreadableAmountsOf } from './runWarnings.js';
 import {
   fieldsFor,
   fileTypeLabel,
@@ -128,8 +129,7 @@ export async function initFileUploadStep(container, { clientCode, fileType, exis
       return;
     }
 
-    const { savedMapping, autoDetected, omitCandidates } =
-      await resolveInitialMapping(clientCode, fileType, headers, autoDetect);
+    const initial = await resolveInitialMapping(clientCode, fileType, headers, autoDetect);
 
     // El formulario se vuelve a mostrar a sí mismo cuando el parseo falla. Antes
     // la rama de error reimplementaba el handler un nivel más adentro, y la
@@ -138,7 +138,7 @@ export async function initFileUploadStep(container, { clientCode, fileType, exis
     // guardado que no existe) y `autoDetect` (al cancelar y volver a subir el
     // mismo archivo había que mapear las columnas a mano).
     const showMappingForm = () => renderMappingForm(container, {
-      headers, preview, fileType, savedMapping, autoDetected, omitCandidates,
+      headers, preview, fileType, ...initial,
       fileName: file.name,
       onConfirm: async (mapping) => {
         renderLoadingProgress(container, 'parsing', 0, { fileName: file.name });
@@ -177,7 +177,7 @@ export async function initFileUploadStep(container, { clientCode, fileType, exis
 /**
  * El perfil guardado con cada columna escrita como la trae ESTE archivo: los lectores recortan los espacios
  * de los bordes de los títulos, y una columna guardada antes con el espacio ("SUELDO ") es la misma. Lo que
- * no está en el archivo queda igual: el selector sale vacío y el analista la elige.
+ * no está en el archivo queda igual: lo resuelve `resolveInitialMapping`.
  */
 export function alignSavedMapping(savedMapping, headers) {
   if (!savedMapping) return null;
@@ -191,6 +191,15 @@ export function alignSavedMapping(savedMapping, headers) {
  * Con qué columnas arranca el formulario de mapeo: el perfil guardado del
  * cliente para este tipo, o si no hay, lo que proponga la auto-detección. Lo
  * comparten la carga de un archivo y la casilla multi-archivo (D-109).
+ *
+ * Una columna guardada que este archivo no trae (el sistema le cambió el nombre)
+ * cuenta como sin asignar: se vuelve a detectar y, si no aparece, el campo dice
+ * cuál era. Si no, quedaba vacía con la marca "↺ sesión anterior" y ese concepto
+ * se dejaba de comparar sin que nadie lo notara.
+ *
+ * @returns {Promise<{ savedMapping: object|null, autoDetected: boolean, omitCandidates: object|null,
+ *   autoKeys: string[], missingColumns: Object<string, string> }>} `autoKeys` son los campos que completó la
+ *   detección sobre un perfil guardado; `missingColumns`, la columna guardada que ya no está, por campo.
  * Exportada para `tests/staleTabConfig.test.js`.
  */
 export async function resolveInitialMapping(clientCode, fileType, headers, autoDetect) {
@@ -207,13 +216,25 @@ export async function resolveInitialMapping(clientCode, fileType, headers, autoD
     }
   }
 
-  // Un campo `detectIfMissing` que el perfil guardado no tiene se completa con
-  // la auto-detección: el perfil es anterior a la columna.
-  const nuevos = fieldsFor(fileType).filter(f => f.detectIfMissing);
-  if (savedMapping && !autoDetected && autoDetect && nuevos.some(f => !savedMapping[f.key])) {
-    const detected = autoDetect(headers) || {};
-    for (const f of nuevos) {
-      if (!savedMapping[f.key] && detected[f.key]) savedMapping = { ...savedMapping, [f.key]: detected[f.key] };
+  const missingColumns = {};
+  const autoKeys = [];
+  if (savedMapping && !autoDetected) {
+    savedMapping = { ...savedMapping };
+    for (const [key, col] of Object.entries(savedMapping)) {
+      if (typeof col !== 'string' || !col || esOmitido(col) || headers.includes(col)) continue;
+      missingColumns[key] = col;
+      delete savedMapping[key];
+    }
+    // Se completa lo que ya no está y, además, un campo `detectIfMissing` que el
+    // perfil guardado no tiene: el perfil es anterior a la columna. Una columna que
+    // ya usa otro campo no se propone de nuevo.
+    const aCompletar = new Set([...Object.keys(missingColumns),
+      ...fieldsFor(fileType).filter(f => f.detectIfMissing && !savedMapping[f.key]).map(f => f.key)]);
+    const detected = (aCompletar.size > 0 && autoDetect && autoDetect(headers)) || {};
+    for (const key of aCompletar) {
+      if (!headers.includes(detected[key]) || Object.values(savedMapping).includes(detected[key])) continue;
+      savedMapping[key] = detected[key];
+      autoKeys.push(key);
     }
   }
 
@@ -236,7 +257,7 @@ export async function resolveInitialMapping(clientCode, fileType, headers, autoD
     }
   }
 
-  return { savedMapping, autoDetected, omitCandidates };
+  return { savedMapping, autoDetected, omitCandidates, autoKeys, missingColumns };
 }
 
 // ── Casilla multi-archivo (`flow: 'multi'`) ──────────────────────────────────
@@ -398,10 +419,9 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
     }
 
     // Primera carga: el formulario de columnas, una vez, con el primer archivo.
-    const { savedMapping, autoDetected, omitCandidates } =
-      await resolveInitialMapping(clientCode, fileType, refHeaders, autoDetect);
+    const initial = await resolveInitialMapping(clientCode, fileType, refHeaders, autoDetect);
     showMultiMappingForm({
-      savedMapping, autoDetected, omitCandidates,
+      ...initial,
       fileName: accepted.length === 1 ? accepted[0].file.name : `${accepted[0].file.name} (y ${accepted.length - 1} más)`,
       onConfirm: async (map) => {
         renderLoadingProgress(container, 'parsing');
@@ -425,11 +445,8 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
   // El formulario de mapeo de siempre, con los rechazos arriba: si en la misma
   // tanda vino un archivo de otro formato, el analista lo tiene que ver antes
   // de confirmar las columnas.
-  function showMultiMappingForm({ savedMapping, autoDetected, omitCandidates, fileName, onConfirm, onCancel }) {
-    renderMappingForm(container, {
-      headers: refHeaders, preview: refPreview, fileType,
-      savedMapping, autoDetected, omitCandidates, fileName, onConfirm, onCancel,
-    });
+  function showMultiMappingForm(form) {
+    renderMappingForm(container, { headers: refHeaders, preview: refPreview, fileType, ...form });
     if (rejected.length) container.insertAdjacentHTML('afterbegin', rejectedHtml());
   }
 
@@ -560,6 +577,7 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
         ${rejectedBlock}
         ${sinSiglaHtml}
         ${dupWarningsHtml}
+        ${parserWarningsHtml(data?.parseMetadata?.warnings)}
       `;
     }
 
@@ -623,20 +641,24 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
 // de la fecha de generación en el nombre del archivo y editable a mano (la fecha
 // de generación no siempre cae en el mes de los datos — ver
 // specs/control-acumuladores-ganancias.md). Las filas se concatenan tageadas con
-// `_period`/`_fileName`; acumuladoresGanancias.js las agrupa por período, no por
-// archivo — no le importa cuántos crudos hubo, sólo qué período tiene cada fila.
+// `_period`/`_fileName`/`_fileIndex`; acumuladoresGanancias.js las agrupa por período.
+// Va un crudo por mes: dos del mismo mes sumarían los importes dos veces, así que la
+// lista los marca y el control frena, salvo que el analista diga que son de empresas
+// distintas (`otraEmpresa` en el archivo, `_otraEmpresa` en sus filas).
 function initAcumuladoresMultiUpload(container, { fileType, existingData, onComplete }) {
   let entries = existingData?.entries ? [...existingData.entries] : [];
 
   const commit = (newEntries) => {
     entries = newEntries;
     if (entries.length === 0) { render(null); onComplete(null); return; }
-    const parsedRows = entries.flatMap(e =>
-      e.parsedRows.map(r => ({ ...r, _period: e.period || null, _fileName: e.fileName }))
-    );
+    const parsedRows = entries.flatMap((e, i) => e.parsedRows.map(r => ({
+      ...r, _period: e.period || null, _fileName: e.fileName, _fileIndex: i, ...(e.otraEmpresa ? { _otraEmpresa: true } : {}),
+    })));
+    const warnings = entries.flatMap(e =>
+      (e.parseMetadata?.warnings || []).map(w => (entries.length > 1 ? `${e.fileName}: ${w}` : w)));
     const data = {
       parsedRows,
-      parseMetadata: { totalRows: parsedRows.length, files: entries.length },
+      parseMetadata: { totalRows: parsedRows.length, files: entries.length, ...(warnings.length ? { warnings } : {}) },
       mapping:  {},
       fileType,
       fileName: entries.length === 1
@@ -669,13 +691,16 @@ function initAcumuladoresMultiUpload(container, { fileType, existingData, onComp
         showToast(`Error al procesar "${file.name}": ${err.message}`, 'danger');
       }
     }
-    commit([...entries, ...newEntries]);
+    commit([...entries, ...withoutRepeatedPeriods(entries, newEntries)]);
   };
 
   function render(data) {
-    const entriesHtml = entries.map((e, i) => `
-      <div style="display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-3);padding:var(--sp-2) var(--sp-3);border:1px solid ${e.period ? 'var(--color-match-exact)' : 'var(--color-warning)'};background:${e.period ? 'var(--color-match-exact-bg)' : 'var(--color-warning-bg)'};border-radius:var(--radius-md);font-size:var(--text-sm);">
-        <span style="color:${e.period ? 'var(--color-match-exact)' : 'var(--color-warning)'};font-weight:600;">${e.period ? '✓' : '⚠'}</span>
+    const repeats = repeatedPeriods(entries);
+    const entriesHtml = entries.map((e, i) => {
+      const okEntry = !!e.period && !repeats[i];
+      return `
+      <div data-acum-entry="${okEntry ? 'ok' : 'warn'}" style="display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-3);padding:var(--sp-2) var(--sp-3);border:1px solid ${okEntry ? 'var(--color-match-exact)' : 'var(--color-warning)'};background:${okEntry ? 'var(--color-match-exact-bg)' : 'var(--color-warning-bg)'};border-radius:var(--radius-md);font-size:var(--text-sm);">
+        <span style="color:${okEntry ? 'var(--color-match-exact)' : 'var(--color-warning)'};font-weight:600;">${okEntry ? '✓' : '⚠'}</span>
         <strong style="flex-shrink:0;">${escHtml(e.fileName)}</strong>
         <span style="color:var(--color-text-muted);">${e.parseMetadata?.totalRows ?? e.parsedRows.length} filas</span>
         <label style="display:flex;align-items:center;gap:var(--sp-2);margin-left:auto;">
@@ -683,8 +708,15 @@ function initAcumuladoresMultiUpload(container, { fileType, existingData, onComp
           <input type="month" class="form-input" style="width:auto;padding:2px 8px;" data-acum-period="${i}" value="${e.period || ''}">
         </label>
         <button type="button" class="btn btn--ghost btn--sm" data-acum-remove="${i}">✕ Quitar</button>
+        ${repeats[i] ? `<div data-acum-repeat style="flex-basis:100%;">${escHtml(repeats[i])}</div>` : ''}
+        ${e.otraEmpresa || repeats[i] === REPEATED_PERIOD ? `
+          <label style="flex-basis:100%;display:flex;align-items:center;gap:var(--sp-2);cursor:pointer;">
+            <input type="checkbox" data-acum-company="${i}" ${e.otraEmpresa ? 'checked' : ''}>
+            Es del mismo mes, pero de otra empresa
+          </label>` : ''}
       </div>
-    `).join('');
+    `;
+    }).join('');
 
     const pendingCount = entries.filter(e => !e.period).length;
     const warningHtml = pendingCount > 0
@@ -694,7 +726,7 @@ function initAcumuladoresMultiUpload(container, { fileType, existingData, onComp
       : '';
 
     container.innerHTML = `
-      ${entries.length ? `<div style="display:flex;flex-direction:column;gap:var(--sp-2);margin-bottom:var(--sp-2);">${entriesHtml}</div>${warningHtml}` : ''}
+      ${entries.length ? `<div style="display:flex;flex-direction:column;gap:var(--sp-2);margin-bottom:var(--sp-2);">${entriesHtml}</div>${warningHtml}${parserWarningsHtml(data?.parseMetadata?.warnings)}` : ''}
       <div class="file-drop" id="js-acum-drop">
         <div class="file-drop__icon">${icon('carpeta')}</div>
         <div class="file-drop__text">
@@ -737,10 +769,47 @@ function initAcumuladoresMultiUpload(container, { fileType, existingData, onComp
         commit(entries.map((e, j) => j === idx ? { ...e, period: input.value } : e));
       });
     });
+
+    container.querySelectorAll('[data-acum-company]').forEach(input => {
+      input.addEventListener('change', () => {
+        const idx = Number(input.dataset.acumCompany);
+        commit(entries.map((e, j) => j === idx ? { ...e, otraEmpresa: input.checked } : e));
+      });
+    });
   }
 
   render(existingData);
   if (entries.length > 0) onComplete(existingData);
+}
+
+const REPEATED_PERIOD = 'Hay otro archivo con este mismo período. Va uno solo por mes: con dos, los importes se suman dos veces.';
+
+const sameContent = (a, b) => a.parsedRows.length === b.parsedRows.length
+  && JSON.stringify(a.parsedRows) === JSON.stringify(b.parsedRows);
+
+/**
+ * Qué hay que decir de cada archivo de la lista: que es el mismo crudo subido dos veces, que
+ * repite el período de otro, o nada (`null`). Dos del mismo mes conviven si todos menos uno
+ * están declarados como de otra empresa; el mismo archivo, nunca.
+ * Exportada para `tests/lecturaComun.test.js`.
+ */
+export function repeatedPeriods(entries) {
+  return entries.map((e, i) => {
+    const twin = entries.find((o, j) => j < i && sameContent(o, e));
+    if (twin) return `Es el mismo archivo que «${twin.fileName}», subido dos veces. Quitá uno.`;
+    if (!e.period || e.otraEmpresa) return null;
+    return entries.some((o, j) => j !== i && o.period === e.period && !o.otraEmpresa) ? REPEATED_PERIOD : null;
+  });
+}
+
+/**
+ * Los archivos nuevos, sin el período propuesto si cae en el de otro: el nombre trae el día en
+ * que se bajó, y los crudos de varios meses bajados juntos dirían todos el mismo mes.
+ * Exportada para `tests/lecturaComun.test.js`.
+ */
+export function withoutRepeatedPeriods(loaded, added) {
+  return added.map((e, i) => (
+    e.period && [...loaded, ...added.filter((_, j) => j !== i)].some(o => o.period === e.period) ? { ...e, period: '' } : e));
 }
 
 // El nombre trae la fecha de GENERACIÓN del export, no necesariamente el mes de
@@ -820,20 +889,29 @@ function renderDropZone(container, fileType, onFile, { required } = {}) {
     tomar(e.dataTransfer.files[0]);
   });
 
-  // Expandir el área de drop al contenedor completo (captura drops fuera del ícono)
+  // Expandir el área de drop al contenedor completo (captura drops fuera del ícono).
+  // El contenedor sobrevive a cada dibujo: sin soltar los del anterior, cada vez que se
+  // cancela y se vuelve acá el archivo se leería una vez más.
+  containerDrops.get(container)?.abort();
+  const listeners = new AbortController();
+  containerDrops.set(container, listeners);
+  const { signal } = listeners;
   container.addEventListener('dragover', (e) => {
     e.preventDefault();
     setDragging(true);
-  });
+  }, { signal });
   container.addEventListener('dragleave', (e) => {
     if (!container.contains(e.relatedTarget)) setDragging(false);
-  });
+  }, { signal });
   container.addEventListener('drop', (e) => {
     e.preventDefault();
     setDragging(false);
     tomar(e.dataTransfer.files[0]);
-  });
+  }, { signal });
 }
+
+/** Los eventos de soltar archivo de cada casillero, para soltarlos al volver a dibujarlo. */
+const containerDrops = new WeakMap();
 
 function handleFile(file, onFile, container, fileType, { required } = {}) {
   if (!isAcceptedFile(fileType, file)) {
@@ -1094,7 +1172,9 @@ export function parserWarningsHtml(warnings) {
 
 function renderAlreadyLoaded(container, existingData, onReplace, onComplete) {
   const { fileName, parseMetadata, fileType, mapping, headers, preview, arrayBuffer, clientCode: dataClientCode } = existingData;
-  const nAvisos = parseMetadata?.warnings?.length || 0;
+  // Lo que avisó el lector y los importes que no se pudieron leer en las columnas elegidas.
+  const avisos  = [...(parseMetadata?.warnings || []), ...unreadableAmountsOf([existingData]).map(a => `«${a.columna}»: ${a.mensaje}`)];
+  const nAvisos = avisos.length;
   const warns = nAvisos
     ? `<span class="badge badge--warning" style="margin-left:var(--sp-2);">${nAvisos} aviso${nAvisos === 1 ? '' : 's'}</span>` : '';
 
@@ -1195,7 +1275,7 @@ function renderAlreadyLoaded(container, existingData, onReplace, onComplete) {
       </div>
       <button class="btn btn--ghost btn--sm" id="js-replace-btn">Cambiar</button>
     </div>
-    ${parserWarningsHtml(parseMetadata?.warnings)}
+    ${parserWarningsHtml(avisos)}
     ${remapHtml}
   `;
   // El archivo ya está confirmado — avisamos al wizard sin esperar click adicional
@@ -1247,7 +1327,9 @@ function renderAlreadyLoaded(container, existingData, onReplace, onComplete) {
   }
 }
 
-function renderMappingForm(container, { headers, preview, fileType, savedMapping, autoDetected, omitCandidates, fileName, onConfirm, onCancel }) {
+function renderMappingForm(container, {
+  headers, preview, fileType, savedMapping, autoDetected, omitCandidates, autoKeys = [], missingColumns = {}, fileName, onConfirm, onCancel,
+}) {
   const fields    = fieldsFor(fileType);
   const conNombre = hasNameMapping(fileType);
 
@@ -1303,7 +1385,10 @@ function renderMappingForm(container, { headers, preview, fileType, savedMapping
   // módulo (antes eran una copia local que ya había divergido de la exportada
   // en los dos hex de "warn" — ver auditoría de escalabilidad, hallazgo #3).
   const hasSavedMapping = !!savedMapping;
-  const fieldLevel = (val) => matchLevel(val, { autoDetected, hasSavedMapping });
+  const fieldLevel = (val, key) => matchLevel(val, { autoDetected: autoDetected || autoKeys.includes(key), hasSavedMapping });
+  // La columna de la vez pasada que este archivo ya no trae: hay que decir cuál era para poder buscar la nueva.
+  const missingHint = (key, val) => (!missingColumns[key] ? '' : `
+            <div data-fu-missing-column style="color:var(--color-warning);font-size:var(--text-xs);margin-top:2px;">⚠ La columna de la vez pasada ya no está en el archivo: «${escHtml(missingColumns[key])}». ${val ? 'Fijate si es ésta.' : 'Elegí cuál va ahora, o no se va a comparar.'}</div>`);
 
   // Campos estándar en grid horizontal
   const stdFieldsHtml = fields.length === 0 ? '' : `
@@ -1311,7 +1396,7 @@ function renderMappingForm(container, { headers, preview, fileType, savedMapping
       ${fields.map(f => {
         const omitido = omitted.has(f.key);
         const val   = omitido ? '' : (savedMapping?.[f.key] || '');
-        const level = fieldLevel(val);
+        const level = fieldLevel(val, f.key);
         const style = matchSelectStyle(level);
         const esBloqueante = blocksProgress(fileType, f.key, f.required);
         const puedeOmitir  = puedeOmitirse(fileType, f);
@@ -1330,6 +1415,7 @@ function renderMappingForm(container, { headers, preview, fileType, savedMapping
               ? `<div style="display:flex;gap:var(--sp-2);align-items:center;">${selectHtml}${omitButtonHtml(f.key, omitido)}</div>${omitHintHtml(omitido)}`
               : selectHtml}
             ${candidata ? `<div class="text-muted" style="font-size:var(--text-xs);margin-top:2px;">${icon('auto')} Este archivo trae una columna candidata («${escHtml(candidata)}») — destildá el ⊘ si el cliente empezó a liquidarla.</div>` : ''}
+            ${missingHint(f.key, val)}
             <div data-fu-col-hint>${omitido ? '' : hintFor(f.key, val)}</div>
           </div>
         `;
@@ -1341,9 +1427,9 @@ function renderMappingForm(container, { headers, preview, fileType, savedMapping
   const valNAC = savedMapping?.nombreApellidoColumn || '';
   const valAp  = savedMapping?.apellidoColumn || '';
   const valNm  = savedMapping?.nombreColumn || '';
-  const lvlNAC = fieldLevel(valNAC);
-  const lvlAp  = fieldLevel(valAp);
-  const lvlNm  = fieldLevel(valNm);
+  const lvlNAC = fieldLevel(valNAC, 'nombreApellidoColumn');
+  const lvlAp  = fieldLevel(valAp, 'apellidoColumn');
+  const lvlNm  = fieldLevel(valNm, 'nombreColumn');
 
   const nombreHtml = conNombre ? `
     <div class="form-group" style="margin-top:var(--sp-2);">

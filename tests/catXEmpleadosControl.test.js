@@ -319,6 +319,16 @@ const rRepetido = runCatXEmpleados([iguales[0], iguales[0]], tabCampos.slice(0, 
 assert('un legajo repetido en Rep. Categ. cuenta una vez',
   rRepetido.summary.catActivos === 1 && rRepetido.summary.diff === 0);
 
+// El que reingresó está dos veces en el reporte: la baja vieja y la fila activa.
+const reingreso = [{ ...iguales[0], F_BAJA: '15/03/2020' }, ...iguales.slice(0, 2)];
+const rReingreso = runCatXEmpleados(reingreso, tabCampos.slice(0, 2), mappingCampos);
+assert('un reingreso no da diferencia neta ni falta en ningún archivo',
+  rReingreso.summary.diff === 0 && rReingreso.summary.tabBajas === 0
+  && rReingreso.summary.missingInTabCount === 0 && rReingreso.summary.missingInCatCount === 0);
+assert('…y se cuenta de los dos lados en la distribución por puesto y por centro de costo',
+  [...rReingreso.byPuesto, ...rReingreso.byCC].every(g => g.catCount === g.tabCount),
+  JSON.stringify(rReingreso.byPuesto));
+
 // ── La fecha de alta es la del archivo ─────────────────────────────────────
 
 const rAltas = runCatXEmpleados([...iguales.slice(0, 1), { ...iguales[1], F_ALTA: 46082 }], tabCampos.slice(0, 1),

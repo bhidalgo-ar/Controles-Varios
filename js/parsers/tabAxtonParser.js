@@ -25,6 +25,9 @@
 //
 /* global XLSX */
 import { leerLibro } from '../utils/leerExcel.js';
+import { amountReader, unreadableText } from './importesIlegibles.js';
+import { severalSheetsText } from './leerHoja.js';
+import { esTextoDeTotal, pareceLegajo, textoFilasSinLeer } from './filasPorTitulo.js';
 export { detectHeaders } from './nominaMaestra.js';
 
 // Columnas de ficha → alias aceptados. El primero es el nombre canónico del
@@ -145,19 +148,28 @@ export function parseTabAxton(arrayBuffer) {
 
   const parsedRows = [];
   const legajos    = new Set();
+  const ilegibles  = [];
+  const sinLeer    = [];   // filas con algo en el legajo que no es ni un legajo ni un total
+  const leerImporte = amountReader(sheet);
+  const { r: fila0, c: col0 } = XLSX.utils.decode_range(sheet['!ref']).s;
   let totalGeneral = null;
 
-  for (const raw of rawRows.slice(2)) {
+  for (let i = 2; i < rawRows.length; i++) {
+    const raw = rawRows[i];
     if (!raw) continue;
+    const importe = idx => leerImporte(raw[idx], fila0 + i + 1, col0 + idx + 1, ilegibles);
     const cell   = field => (colIdx[field] === undefined ? null : raw[colIdx[field]]);
     const legajo = norm(cell('legajo'));
 
     // La fila TOTAL GENERAL viaja como fila aparte, sin legajo: el control la
     // usa para validar sus sumas contra el archivo y ningún cruce la agrupa.
     const esTotal = /^total\s+general$/i.test(legajo);
-    // Sin legajo numérico no es una fila de empleado: separadores y subtotales.
-    if (!esTotal && !/^\d+$/.test(legajo)) continue;
-    if (!esTotal) legajos.add(legajo.replace(/^0+/, '') || '0');
+    // Lo que no parece un legajo no es una fila de empleado: separadores y subtotales.
+    if (!esTotal && !pareceLegajo(legajo)) {
+      if (legajo && !esTextoDeTotal(legajo)) sinLeer.push(fila0 + i + 1);
+      continue;
+    }
+    if (!esTotal) legajos.add(legajo.replace(/^0+(?=\d)/, ''));
 
     // **Una columna que el archivo no trae no se emite como clave vacía**: se
     // omite. Así el control distingue "la columna no está en el archivo" (la
@@ -176,12 +188,12 @@ export function parseTabAxton(arrayBuffer) {
     // Los pares se emiten SIEMPRE, con `null` donde la celda está vacía: la
     // celda vacía es "no se liquidó", que no es cero (CLAUDE.md).
     for (const t of totalizadores) {
-      row[`${t.key}_cant`] = toNum(raw[t.idx]);
-      row[`${t.key}_imp`]  = toNum(raw[t.idx + 1]);
+      row[`${t.key}_cant`] = importe(t.idx);
+      row[`${t.key}_imp`]  = importe(t.idx + 1);
     }
     for (const c of conceptos) {
-      row[c.keyCant] = toNum(raw[c.idx]);
-      row[c.keyImp]  = toNum(raw[c.idx + 1]);
+      row[c.keyCant] = importe(c.idx);
+      row[c.keyImp]  = importe(c.idx + 1);
     }
 
     if (esTotal) totalGeneral = row;
@@ -190,7 +202,7 @@ export function parseTabAxton(arrayBuffer) {
 
   if (parsedRows.length === 0) {
     throw new Error(
-      'El Tabulado no tiene filas de empleado (una fila con legajo numérico en la columna Legajo, desde la fila 3).'
+      'El Tabulado no tiene filas de empleado (una fila con legajo en la columna Legajo, desde la fila 3).'
     );
   }
   if (!totalGeneral) {
@@ -205,6 +217,11 @@ export function parseTabAxton(arrayBuffer) {
   const periodo = parsedRows.find(r => !r.esTotalGeneral && r.liquidacion)?.liquidacion || null;
   if (!periodo) avisos.push('No pude leer el período: la columna "liquidacion" del Tabulado vino vacía.');
 
+  if (ilegibles.length) avisos.push(`El Tabulado trae ${unreadableText(ilegibles)}: quedaron sin dato.`);
+  if (sinLeer.length) avisos.push(textoFilasSinLeer(sinLeer));
+  const variasHojas = severalSheetsText(workbook, workbook.SheetNames[0]);
+  if (variasHojas) avisos.push(variasHojas);
+
   return {
     parsedRows,
     parseMetadata: {
@@ -216,6 +233,7 @@ export function parseTabAxton(arrayBuffer) {
       periodo,
       sheetName:     workbook.SheetNames[0],
       avisos,
+      ...(avisos.length ? { warnings: avisos } : {}),
       parsedAt:      new Date().toISOString(),
     },
   };
@@ -292,17 +310,6 @@ function norm(v) {
 // número de Excel pasaría a notación científica y se perdería.
 function normCbu(v) {
   return norm(v).replace(/\s+/g, '');
-}
-
-// Importe de una celda del .xlsx: SheetJS ya devuelve número, así que sólo hace
-// falta distinguir vacío (`null`, que no es 0) de número.
-function toNum(v) {
-  if (v === null || v === undefined) return null;
-  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
-  const s = String(v).replace(/\u00a0/g, '').trim();
-  if (s === '') return null;
-  const n = Number(s.replace(',', '.'));
-  return isNaN(n) ? null : n;
 }
 
 /**

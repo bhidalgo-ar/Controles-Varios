@@ -75,6 +75,17 @@ const filas = await db.getControlRunResults(vacia);
 assert('saveControlRunResultsBatch: guarda todos, y volver a guardar un control lo reemplaza',
   filas.length === 2 && filas.find(f => f.controlId === 'brutos').results.n === 9, filas);
 
+// ── Qué empresas cubrió ──────────────────────────────────────────────────────
+
+{
+  const conEmpresas = await db.saveCompleteControlRun({ ...corrida(), empresas: [' B', 'A', 'B', ''] });
+  const sinEmpresas = await db.saveCompleteControlRun({ ...corrida(), empresas: [] });
+  const a = await db.getControlRun(conEmpresas), b = await db.getControlRun(sinEmpresas);
+  assert('la corrida guarda las empresas que cubrió, sin repetir', JSON.stringify(a.empresas) === '["A","B"]', a.empresas);
+  assert('sin empresas no se guarda el campo: vale para todo el cliente', !('empresas' in b), b);
+  await db.deleteControlRun(conEmpresas); await db.deleteControlRun(sinEmpresas);
+}
+
 // ── Borrar una corrida ───────────────────────────────────────────────────────
 
 await db.deleteControlRun(runId);

@@ -7,14 +7,13 @@
 // Datos inventados: legajos 1 a 5, empresas A y B, importes redondos. El cliente es un código que está en el seed.
 
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 globalThis.document = { addEventListener: () => {} };
 globalThis.window = { matchMedia: () => ({ matches: false }), addEventListener: () => {} };
 const { default: ExcelJS } = await import('exceljs');
-const { esExcelAutomatico } = await import('./js/parsers/meta4PaqueteParser.js');
 const { CONTROL_REGISTRY } = await import('./js/controls/registry.js');
 
 let ok = 0, fail = 0;
@@ -56,11 +55,17 @@ function carpeta(res, archivos = ARCHIVOS) {
   if (res) writeFileSync(join(dir, 'resumen.json'), res);
   return dir;
 }
-function correr(...args) {
+/** Cada paquete tiene su carpeta de corridas al lado, para que las pruebas no se mezclen. */
+const corridasDe = (dir) => join(dir, '..', 'Corridas');
+function correr(dir) {
+  mkdirSync(corridasDe(dir), { recursive: true });
+  return lanzar(dir, corridasDe(dir));
+}
+function lanzar(...args) {
   const r = spawnSync(process.execPath, ['scripts/controles-automaticos.mjs', ...args], { encoding: 'utf8' });
   return { codigo: r.status, salida: r.stdout.trim(), todo: r.stdout + r.stderr };
 }
-const excels = (dir) => readdirSync(dir).filter(n => n.endsWith('.xlsx')).sort();
+const excels = (dir) => (existsSync(corridasDe(dir)) ? readdirSync(corridasDe(dir)).filter(n => n.endsWith('.xlsx')).sort() : []);
 async function leer(archivo) {
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.readFile(archivo);
@@ -76,11 +81,11 @@ try {
   const dir = carpeta(resumen());
   const r = correr(dir);
   assert('termina bien', r.codigo === 0, r.todo);
-  assert('deja un Excel adentro de la carpeta del paquete', excels(dir).join() === 'Controles-automaticos_SPORTLINE_2026-11.xlsx', excels(dir));
-  assert('la consola es una sola línea, la que copia el portero', /^CONTROLES: corrieron \d+ de 21, 2 con algo para revisar \(2 legajos\), \d+ sin controlar\. Detalle: Controles-automaticos_SPORTLINE_2026-11\.xlsx$/.test(r.todo.trim()), r.todo);
-  assert('la pantalla del paquete saltea ese Excel', excels(dir).every(esExcelAutomatico) && !esExcelAutomatico('Novedades.xlsx'));
+  assert('deja el Excel en la carpeta de las corridas: cliente, mes, tipo y versión', excels(dir).join() === 'SPORTLINE 2026-11 Mensual v1.xlsx', excels(dir));
+  assert('en la carpeta del paquete no toca nada', !readdirSync(dir).some(n => n.endsWith('.xlsx')));
+  assert('la consola es una sola línea, la que copia el portero', /^CONTROLES: corrieron \d+ de 21, 2 en rojo y \d+ en amarillo \(2 legajos para revisar\), \d+ sin controlar\. Detalle: SPORTLINE 2026-11 Mensual v1\.xlsx$/.test(r.todo.trim()), r.todo);
 
-  const x = await leer(join(dir, excels(dir)[0]));
+  const x = await leer(join(corridasDe(dir), excels(dir)[0]));
   const res = x.Resumen;
   const de = (nombre) => res.find(f => f[0] === nombre);
   assert('el resumen dice cliente, período y todas las empresas', de('Cliente')[1] === 'Sportline' && de('Período')[1] === 'Noviembre 2026' && de('Empresas')[1] === 'todas (A, B)', res.slice(0, 6));
@@ -104,37 +109,54 @@ try {
   assert('lo marcado va arriba', netos[2][0] === 'Sí' && netos[3][0] === 'Sí');
 
   correr(dir);
-  assert('correr de nuevo no pisa el Excel anterior', excels(dir).join() === 'Controles-automaticos_SPORTLINE_2026-11 (2).xlsx,Controles-automaticos_SPORTLINE_2026-11.xlsx', excels(dir));
+  assert('correr de nuevo no pisa el Excel anterior', excels(dir).join() === 'SPORTLINE 2026-11 Mensual v1 (2).xlsx,SPORTLINE 2026-11 Mensual v1.xlsx', excels(dir));
 
   // ── La empresa del pedido ─────────────────────────────────────────────────
   const soloA = carpeta(resumen({ empresa: 'A' }));
   correr(soloA);
-  const a = (await leer(join(soloA, excels(soloA)[0])));
+  const a = (await leer(join(corridasDe(soloA), excels(soloA)[0])));
   assert('con la empresa pedida, controla sólo esa', a['Legajos para revisar'].slice(1).map(f => f[0]).join() === '2', a['Legajos para revisar']);
   const ausente = carpeta(resumen({ empresa: 'Z', errores: [{ tabla: 'bancos', error: 'sin permiso' }] }));
   const rz = correr(ausente);
-  const z = (await leer(join(ausente, excels(ausente)[0]))).Resumen.map(f => f[0]);
+  const z = (await leer(join(corridasDe(ausente), excels(ausente)[0]))).Resumen.map(f => f[0]);
   assert('una empresa que no está en el paquete y un error de la extracción salen como avisos',
     z.some(t => /empresa Z, pero Z no aparece/.test(t)) && z.some(t => /La extracción informó un error.*bancos/.test(t)) && /2 avisos/.test(rz.salida), rz.salida);
 
   // ── Un mes que todavía no se liquidó ──────────────────────────────────────
   const sinMes = carpeta(resumen({ periodo: '202612' }));
   const rm = correr(sinMes);
-  const m = (await leer(join(sinMes, excels(sinMes)[0]))).Resumen;
+  const m = (await leer(join(corridasDe(sinMes), excels(sinMes)[0]))).Resumen;
   assert('un mes sin pagos no sale aprobado: dice que no hay pagos de ese mes',
     m.find(f => f[0] === 'Variación de netos')[1] === 'Sin controlar' && /no trae pagos de 2026-12/.test(m.find(f => f[0] === 'Variación de netos')[4]) && !m.some(f => f[1] === 'Verde'), rm.salida);
 
+  // ── Los archivos del período ──────────────────────────────────────────────
+  const conArchivos = carpeta(resumen());
+  mkdirSync(join(conArchivos, 'planilla', 'noviembre'), { recursive: true });
+  mkdirSync(join(conArchivos, 'banco'));
+  for (const n of ['planilla/~$Novedades.xlsx', 'planilla/desktop.ini', 'planilla/notas.txt', 'Novedades sueltas.xlsx', 'conceptos (1).csv']) writeFileSync(join(conArchivos, n), 'x');
+  const rc = correr(conArchivos);
+  const c = (await leer(join(corridasDe(conArchivos), excels(conArchivos)[0]))).Resumen;
+  const quedaron = c.map(f => f[0]).filter(t => /^Quedó afuera/.test(t));
+  assert('el candado de Excel y lo de Windows se saltean; lo que no se usa se avisa y no frena la corrida',
+    rc.codigo === 0 && quedaron.length === 5 && ['"banco"', '"noviembre"', 'conceptos (1)'].every(n => quedaron.some(t => t.includes(n))) && quedaron.some(t => /Novedades sueltas\.xlsx está suelto/.test(t)) && quedaron.some(t => /planilla\/notas\.txt/.test(t)), [rc.todo, quedaron]);
+  assert('y la planilla sigue figurando como faltante', c.find(f => f[0] === CONTROL_REGISTRY.m4p_planilla_novedades.label)[1] === 'Sin controlar');
+
   // ── Cuándo no corre, y qué dice ───────────────────────────────────────────
   const noCorre = (desc, args, patron) => {
-    const n = correr(...args);
-    const dejo = args[0] && args[0].startsWith(raiz) && readdirSync(join(args[0], '..')).length ? excels(args[0]) : [];
-    assert(desc, n.codigo === 1 && /^CONTROLES no corrieron: /.test(n.salida) && patron.test(n.salida) && !dejo.length, [n.todo, dejo]);
+    const n = args.length ? correr(...args) : lanzar();
+    const dejo = args.length ? excels(args[0]) : [];
+    assert(desc, n.codigo === 1 && /^CONTROLES no corrieron: [^\n]*$/.test(n.salida) && patron.test(n.salida) && !dejo.length, [n.todo, dejo]);
   };
   noCorre('un cliente que no está en la configuración no corre (D-111)', [carpeta(resumen({ cliente: 'BANFIELD' }))], /"BANFIELD" no está en la configuración/);
   noCorre('un nombre parecido no alcanza: correría con los parámetros de otro', [carpeta(resumen({ cliente: 'SPORTLINE SA' }))], /se parece a SPORTLINE sin ser igual/);
   noCorre('sin resumen.json no se sabe de quién es', [carpeta(null)], /resumen\.json/);
   noCorre('sin período no corre', [carpeta(resumen({ periodo: '' }))], /de qué mes/);
-  noCorre('sin carpeta lo dice', [], /falta la carpeta/);
+  noCorre('un mes que no existe no corre', [carpeta(resumen({ periodo: '202613' }))], /de qué mes/);
+  noCorre('un nombre de cliente vacío no se compara con todos', [carpeta(resumen({ cliente: '---' }))], /de qué cliente/);
+  noCorre('un nombre con saltos de línea sale en una sola', [carpeta(resumen({ cliente: 'BANFIELD\nOTRA' }))], /BANFIELD OTRA/);
+  noCorre('sin carpetas lo dice', [], /van dos carpetas/);
+  const sinDestino = lanzar(dir, join(raiz, 'no-existe'));
+  assert('si la carpeta de las corridas no existe, lo dice y no la inventa', sinDestino.codigo === 1 && /no existe la carpeta de las corridas/.test(sinDestino.salida) && !existsSync(join(raiz, 'no-existe')), sinDestino.todo);
 } finally {
   rmSync(raiz, { recursive: true, force: true });
 }

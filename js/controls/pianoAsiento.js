@@ -53,6 +53,7 @@ import { periodToLabel, periodSuffix } from '../utils/dates.js';
 import { EXPORT_CONTRACTS } from '../exports/contracts.js';
 import { writeContractSheet } from '../exports/contractSheet.js';
 import { resumenStats } from './resumenStats.js';
+import { periodMismatch, periodMismatchText } from './otroMes.js';
 import { normMaestro } from '../parsers/axtonMaestroParser.js';
 import { acumularExcluido, excluidosEnOrden, itemsDeExcluidos, enumerar } from '../utils/conceptosExcluidos.js';
 
@@ -83,19 +84,6 @@ function indexarTabla(tabla, digitos) {
     if (k && !idx.has(k)) idx.set(k, { nombre: texto(c.nombre), codigo: rellenar(c.codigo, digitos) });
   }
   return idx;
-}
-
-/**
- * El importe del Totales. Además de lo que lee `toNum`, acepta el signo menos al
- * final ("1.234,56-"), que algunos exports traen así: sin esto la línea saldría
- * del lado contrario y el asiento cerraría igual, mal.
- */
-function leerImporte(v) {
-  if (typeof v === 'string' && /^\s*[\d.,]+\s*-\s*$/.test(v)) {
-    const n = toNum(v.replace('-', '').trim());
-    return n === null ? null : -n;
-  }
-  return toNum(v);
 }
 
 const sumar = (map, k) => map.set(k, (map.get(k) || 0) + 1);
@@ -130,7 +118,7 @@ export function runPianoAsiento(primaryRows, _tabRows, mapping = {}) {
   for (const r of primaryRows) {
     const codD = texto(r.codigo_debe), codH = texto(r.codigo_haber);
     const ctaD = texto(r.cuenta_debe), ctaH = texto(r.cuenta_haber);
-    const importe = leerImporte(r.importe);
+    const importe = toNum(r.importe);
     const liq = texto(r.liquidacion).replace(/^Liquidaci[oó]n:\s*/i, '') || '—';
     const base = {
       legajo: texto(r.legajo), nro: texto(r.nro_concepto), concepto: texto(r.concepto), liquidacion: liq,
@@ -225,6 +213,8 @@ export function runPianoAsiento(primaryRows, _tabRows, mapping = {}) {
 
   return {
     period: mapping.period || '',
+    // `null` si coincide o si el archivo no dice de qué mes es (el .xlsx guardado a mano no trae el encabezado).
+    otroMes: periodMismatch(mapping.totales_conceptoMeta?.periodo, mapping.period),
     filasOrigen: primaryRows.length,
     filas,
     excluidas,
@@ -255,6 +245,9 @@ export function runPianoAsiento(primaryRows, _tabRows, mapping = {}) {
   };
 }
 
+const textoOtroMes = (results) => (results.otroMes
+  ? periodMismatchText({ fileLabel: 'Totales de Concepto', ...results.otroMes, period: results.period }) : '');
+
 /** Las filas sin cuenta en alguno de los dos lados: se excluyen a propósito (spec §3.1) y se informan. */
 export function excluidasSinCuenta(results) {
   return (results.excluidas || []).filter(e => e.motivo === MOTIVO_SIN_CUENTA);
@@ -283,7 +276,8 @@ function conceptosSinCuenta(results) {
 export function summarizePianoAsiento(results) {
   if (results.error) {
     return {
-      status: 'error', headline: results.error, insights: [],
+      // Falta un archivo o un dato: no se controló nada, no es una diferencia.
+      status: 'error', sinControlar: true, headline: results.error, insights: [],
       unit: null, unitsTotal: null, unitsWithDiff: null,
       diffTotalAmount: null, worstCase: null, contextNote: null,
     };
@@ -294,6 +288,8 @@ export function summarizePianoAsiento(results) {
   const sinCentro = results.sinCentro.length;
 
   const insights = [];
+  const otroMes = textoOtroMes(results);
+  if (otroMes) insights.push({ type: 'warning', label: 'archivo de otro mes', value: 1 });
   if (!results.cierra) insights.push({ type: 'warning', label: 'el asiento no cierra, diferencia', value: fmtNum(Math.abs(results.diferencia)) });
   if (results.lineasSinCodigo > 0) insights.push({ type: 'warning', label: plural(results.lineasSinCodigo, 'línea sin función o departamento', 'líneas sin función o departamento'), value: results.lineasSinCodigo });
   if (sinCentro > 0) insights.push({ type: 'warning', label: plural(sinCentro, 'movimiento sin centro de costo', 'movimientos sin centro de costo'), value: sinCentro });
@@ -305,7 +301,7 @@ export function summarizePianoAsiento(results) {
     insights.push({ type: 'warning', label: plural(results.cuentasConVariosNombres.length, 'cuenta con más de un nombre', 'cuentas con más de un nombre'), value: results.cuentasConVariosNombres.length });
   }
 
-  const todoResuelto = results.cierra && results.lineasSinCodigo === 0 && sinCentro === 0 && sinImporte === 0;
+  const todoResuelto = results.cierra && results.lineasSinCodigo === 0 && sinCentro === 0 && sinImporte === 0 && !otroMes;
   const falta = enumerar([
     sinImporte > 0 ? `${sinImporte} fila${sinImporte === 1 ? '' : 's'} sin importe quedaron afuera`.replace(/^1 fila sin importe quedaron/, '1 fila sin importe quedó') : null,
     sinCentro > 0 ? `${sinCentro} movimiento${sinCentro === 1 ? '' : 's'} sin centro` : null,
@@ -313,7 +309,7 @@ export function summarizePianoAsiento(results) {
   return {
     status: todoResuelto ? 'success' : 'warning',
     headline: `${unitsTotal} línea${unitsTotal === 1 ? '' : 's'} de asiento · ${fmtNum(results.totalDebe)} al DEBE`
-      + (falta ? ` · ${falta}.` : ''),
+      + (falta ? ` · ${falta}.` : '') + (otroMes ? ` · ${otroMes}` : ''),
     insights,
     unit: 'cuenta',
     unitsTotal,
@@ -327,7 +323,7 @@ export function summarizePianoAsiento(results) {
     // entre doscientas (D-107). Tampoco si una fila con sus dos cuentas quedó
     // afuera por no tener importe: el asiento cierra y está incompleto.
     semaforoFloor: todoResuelto ? null : 'warn',
-    warnText: falta ? 'para revisar' : null,
+    warnText: otroMes ? 'el archivo es de otro mes' : falta ? 'para revisar' : null,
     resumen: resumenDelAsiento(results),
   };
 }
@@ -376,8 +372,11 @@ function renderResumenTab(panel, results) {
   const sinCuenta = excluidasSinCuenta(results);
   const liqs = results.liquidaciones.map(l => `${esc(l.nombre)} (${l.filas} filas)`).join(', ');
 
+  const otroMes = textoOtroMes(results);
+  if (otroMes) renderVerdict(panel, { tone: 'error', title: 'El archivo es de otro mes: no mandes el asiento sin revisarlo', body: esc(otroMes) });
+
   renderVerdict(panel, {
-    tone: !results.cierra ? 'error' : (n > 0 || sinCentro > 0 || sinImporte.length > 0) ? 'warn' : 'ok',
+    tone: !results.cierra ? 'error' : (n > 0 || sinCentro > 0 || sinImporte.length > 0 || otroMes) ? 'warn' : 'ok',
     title: !results.cierra
       ? `No cierra: DEBE y HABER difieren en ${fmtNum(Math.abs(results.diferencia))}`
       : n > 0
@@ -391,7 +390,7 @@ function renderResumenTab(panel, results) {
             : sinCuenta.length > 0
               ? `El asiento cierra: ${results.filas.length} líneas, todas con función y departamento. ${sinCuenta.length === 1 ? 'Quedó' : 'Quedaron'} afuera `
                 + `${sinCuenta.length} fila${sinCuenta.length === 1 ? '' : 's'} sin cuenta: mirá abajo cuáles son`
-              : `Listo para mandar: ${results.filas.length} líneas, DEBE = HABER y todas con función y departamento`,
+              : `${otroMes ? 'El asiento cierra' : 'Listo para mandar'}: ${results.filas.length} líneas, DEBE = HABER y todas con función y departamento`,
     body: [
       results.period ? periodToLabel(results.period) : null,
       `${results.filasOrigen} filas en el "Totales de Concepto"`,

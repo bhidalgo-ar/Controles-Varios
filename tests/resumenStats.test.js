@@ -137,6 +137,42 @@ assert('unitKeys trae clave, nombre, importe y grupo',
   && r.unitKeys[0].amount === 700000
   && r.unitKeys[0].group === 'BNF');
 
+// ── Un legajo con varios conceptos es UN legajo (CRU-9) ─────────────────────
+{
+  // SANGUINETTI con tres conceptos (dos de más, uno de menos) y ALBELLA con uno.
+  const porConcepto = [
+    { legajo: '1', nombre: 'SANGUINETTI JAVIER', empresa: 'BNF', concepto: 'A', dif: 8000 },
+    { legajo: '1', nombre: 'SANGUINETTI JAVIER', empresa: 'BNF', concepto: 'B', dif: 7000 },
+    { legajo: '1', nombre: 'SANGUINETTI JAVIER', empresa: 'BNF', concepto: 'C', dif: -500 },
+    { legajo: '2', nombre: 'ALBELLA GUSTAVO',    empresa: 'BNF', concepto: 'A', dif: 300 },
+    { legajo: '2', nombre: 'ALBELLA GUSTAVO',    empresa: 'BNF', concepto: 'A', dif: 200 },
+  ];
+  const spec = {
+    unit: 'legajo', tolerance: 100, rows: porConcepto,
+    allRows: [...porConcepto, { legajo: '3', empresa: 'BNF', concepto: 'A', dif: 0 }, { legajo: '3', empresa: 'BNF', concepto: 'B', dif: 0 }],
+    diff: f => f.dif, group: { empresa: f => f.empresa },
+    cause: f => (f.concepto === 'C' ? null : { key: f.concepto }),
+  };
+  const u = resumenStats({ ...spec, key: f => f.legajo });
+  assert('para qué lado: 2 legajos de más (no 4 conceptos) y 1 de menos',
+    u.diffSigned.over.units === 2 && u.diffSigned.under.units === 1);
+  assert('los importes no cambian: se suman todos los conceptos',
+    casi(u.diffSigned.over.amount, 15500) && casi(u.diffSigned.under.amount, 500));
+  assert('tramos: cada legajo cae en uno solo, por el total de sus diferencias',
+    u.diffBuckets.reduce((s, b) => s + b.units, 0) === 2
+    && u.diffBuckets[0].min === 10000 && casi(u.diffBuckets[0].amount, 15500));
+  assert('por empresa: 2 legajos sobre 3, no 5 sobre 7',
+    u.byGroup.empresa[0].units === 2 && u.byGroup.empresa[0].unitsTotal === 3);
+  assert('por concepto: A tiene 2 legajos, B 1 y sin rubro 1',
+    u.byCause.find(c => c.key === 'A').units === 2 && u.byCause.find(c => c.key === 'B').units === 1
+    && u.unidentifiedCause.units === 1);
+  assert('el importe de cada clave junta sus conceptos, y no se compensa si van para lados distintos',
+    u.unitKeys.length === 2 && casi(u.unitKeys[0].amount, 15500) && casi(u.unitKeys[1].amount, 500));
+  const sinClave = resumenStats(spec);
+  assert('sin clave de unidad cada fila es su propia unidad (los asientos por línea)',
+    sinClave.diffSigned.over.units === 4 && sinClave.diffBuckets.reduce((s, b) => s + b.units, 0) === 5);
+}
+
 // ── 6. El helper no decide quién tiene diferencia ───────────────────────────
 {
   // Le pasamos una sola fila como "con diferencia" aunque el universo tenga 6 y

@@ -272,6 +272,8 @@ equipo la define una vez.
 5. La agrupación de las hojas es por **(tipo de liquidación normalizado, fecha de acreditación)**, no por el número de `Listado` de Axton: los listados "rio" y "otros" del mismo pago se mergean, y un mismo listado con dos liquidaciones se parte en dos hojas. Los tipos se normalizan por patrón sobre el texto crudo, con fallback a la etiqueta limpia — nunca se descarta una acreditación por no reconocer su tipo.
 6. Las filas sin fecha de acreditación heredan la de su liquidación **sólo si esa liquidación tiene una única fecha** en el archivo; si tiene varias van a una hoja `SIN ASIGNAR` con alerta. Deliberadamente no se replican las reclasificaciones de criterio del analista (en el archivo de referencia, un anticipo sin fecha había sido movido a mano a la hoja de 1era Quincena).
 7. El cierre de la hoja `CONTROL` va con fórmulas de Excel, salvo el "Total archivo Axton", que es un literal leído del origen: si fuera una fórmula sobre nuestras propias hojas la diferencia daría cero siempre y no probaría nada.
+   *(Nota del 24/12/2026: desde D-143 ese total sale de la fila de total del archivo, no de la suma de lo leído. Valen «Total General», «Total General (n legajos)»
+   y «Total» a secas, si es uno solo y cierra la hoja.)*
 **Alternativas descartadas:** Scopearlo a POP y promoverlo después (Guillermo confirmó el formato común de Axton en la misma conversación, así que el paso intermedio no aportaba); agrupar por número de `Listado` (no reproduce el archivo real: ni el merge de rio/otros ni el corte por liquidación dentro de un mismo listado); inferir la fecha de las filas huérfanas por proximidad o por el resto del mes (adivina un criterio que es del analista).
 **Motivo:** El reporte se armaba a mano todos los meses. Las reglas reconstruidas reproducen el archivo de julio de POP al centavo (14 listas, cierre 0,00) — ver `specs/control-acreditaciones-axton.md`.
 
@@ -346,6 +348,7 @@ equipo la define una vez.
 **Decisión:**
 1. **No se extendió el contrato de `additionalFiles`.** La spec original planteaba un flag `multi: true` nuevo en el registry (`state.controlFiles[id][key]` pasando de objeto a array), pero D-018 ya había resuelto exactamente este problema para Contabilidad Desglosada (`initContaMultiUpload` en `js/ui/fileUpload.js`): un `fileType` especial acepta selección/arrastre múltiple, parsea cada archivo por separado y entrega al resto de la app un único `fileData` fusionado. Acumuladores reusa el mismo mecanismo (`initAcumuladoresMultiUpload`) en vez de tocar `canGoNext`/`executeControls`/`saveControlRunFile` en `controlsWizard.js` — el control sigue siendo, para el wizard, un `additionalFiles` de un solo slot como cualquier otro.
 2. **Diferencia con CONTA: cada archivo lleva además un período propio (`'YYYY-MM'`).** El nombre del crudo (`repacumuladores.20260728.102501`) trae la fecha de *generación*, que no siempre cae en el mes de los datos. `initAcumuladoresMultiUpload` infiere el período del nombre como punto de partida y lo deja editable con un `<input type="month">` por archivo cargado — el analista lo corrige si no corresponde. Las filas de cada archivo salen tageadas con `_period`/`_fileName`; `acumuladoresGanancias.js` agrupa por `_period`, no por archivo — no le importa cuántos crudos hubo, sólo qué período tiene cada fila. Un archivo sin período asignado hace que `run()` devuelva `{ error }` en vez de ejecutar con datos ambiguos.
+   *(Nota del 24/12/2026: desde D-143 también se separan por empresa. Dos crudos del mismo mes frenan, salvo que se declare que son de empresas distintas.)*
 3. **El toggle RG 4003 / RG 4030 y el override de códigos de acumulador van en el bloque de configuración del control**, en el mismo lugar del Paso 2 donde ya viven los de Rendimiento vs Asiento, Agrupadores y Acreditaciones (`renderAcumuladoresConfigEditor`, cableado igual que `acreditacionesConfig`). No hay paso nuevo del wizard. El régimen sólo **valida** la ventana esperada contra los períodos subidos (avisa si falta o sobra un mes) — no recorta nada.
 4. **Códigos de acumulador (1100–1150) hardcodeados como default, con override por cliente persistido** en `controlConfigs` (`acumuladores_config`, mismo mecanismo que `acreditaciones_config`) — todavía no se confirmó si otra cuenta Axton numera distinto, y el override cubre ese caso sin necesitar un segundo release.
 5. **Nuevo componente reusable `js/ui/tabs.js`** (`initTabs`, patrón WAI-ARIA tabs — `role=tablist/tab/tabpanel`, navegación con flechas/Home/End, paneles perezosos y cacheados). Es la primera vez que el proyecto necesita solapas en una pantalla de resultados; hasta ahora el idioma para segmentar contenido era `<details open>` (`catXEmpleados.js`, `rendVsAsiento.js`). Se usa para las dos tablas del control (`MM-AAAA` y `DATOS`), y queda disponible para el resto de los controles.
@@ -392,6 +395,7 @@ equipo la define una vez.
 **Contexto:** Implementación de `specs/acumuladores-fase1-verificacion.md` (D-027) sobre el control ya validado al centavo (D-026): agrega una capa de chequeos de pantalla y una pantalla de resultados de 3 solapas, sin tocar el `.xlsx` exportado ni la lógica de `run()` ya verificada.
 **Decisión:**
 1. **Chequeos nuevos, todos calculados de los propios datos subidos (nunca de una escala legal externa):** reconciliación aritmética (recalcula `DATOS.total` independientemente y lo compara contra el guardado — detecta un bug de parseo, no un error del cliente), CUIL faltante, "sin movimiento en el mes" (alerta siempre genérica, nunca intenta adivinar causa — cierra el caso del legajo sin movimiento tal como pidió Guillermo), "salto grande" vs. el mes anterior (requiere ≥2 archivos; umbral configurable, default 2x), y coherencia de topes de jubilación/obra social — **estos últimos quedan apagados (`null`) hasta que Guillermo cargue el monto vigente**, nunca se inventa un valor.
+   *(Nota del 24/12/2026: la «reconciliación aritmética» pasó a comparar el TOTAL contra la suma de las filas del crudo, y el TOTAL se redondea una sola vez, al final; ver D-143.)*
 2. **`js/ui/pinGate.js` nuevo, reusable:** un PIN único de la app en `localStorage`, documentado explícitamente en el propio componente como freno operativo, no autenticación real (sin backend, sin usuarios — cualquiera con devtools lo evita). Detrás del gate: topes de jubilación/obra social, multiplicador de "salto grande", on/off por chequeo. El régimen (RG4003/RG4030) y los códigos de acumulador siguen fuera del gate, como ya estaban (D-026) — no son un dato sensible de tocar "por error".
 3. **Pantalla de 3 solapas (Resumen · Fichas · Planilla)** armada con `initTabs` directamente, reusando `renderVerdict`/`renderTiles`/`renderIssues`/`renderChecks`/`enhanceGrid` de `resultBlocks.js` (D-027) sin modificarlo. Fichas (Dirección B) es nueva: tarjetas expandibles por legajo (`<details>`) con buscador de texto libre, filtro (todos/con algo para revisar/sin movimiento) y orden (mayor bruto/mayor SAC teórico/legajo/nombre) — no usa `initSearchCombobox` porque filtra tarjetas, no filas de una tabla.
 4. **Scatter de total anual gravado vs. impuesto retenido** (Resumen), SVG inline sin librería: la "línea de piso" es la mediana de impuesto/total de la propia ventana subida, nunca una escala AFIP externa. Los puntos muy por debajo de esa mediana se etiquetan "para revisar" en texto neutral, nunca "error" — mismo criterio que el caso del legajo fuera de patrón (spec §3).
@@ -2424,6 +2428,7 @@ de Concepto reales del mismo período de una UO de SIASA 07/2026, y con eso un c
    bloque de identificación hacia la izquierda no corre, y la columna no aparece ni en `columnas` ni en
    `columnasSinCodigo` ni en `avisos`. Las celdas desaparecen y el control informa que no falta ninguna
    columna. Toca el contrato de N0a y cambia el resultado de N1, así que va en su propio PR con su test.
+   *(Nota del 24/12/2026: resuelto en D-143.)*
 2. **`novedadesImportador.js` (N1) y `acreditaciones.js` devuelven `status: 'warning'` en su rama de
    error**, donde los otros nueve controles devuelven `'error'`. Con `'warning'` la tarjeta sale neutra y
    la corrida se lee "N/N controles en verde" mientras el checklist pinta el mismo control en rojo. El test
@@ -2712,6 +2717,9 @@ TOTAL del crudo contra sus componentes, y el SAC teórico:
 - **Dentro del margen no aplica**: el control no usa el monto de diferencia del cliente (D-069) — la
   reconciliación cierra al centavo o no cierra, no hay una zona intermedia que tolerar. Sale en gris, con su
   0 y el `title` que lo explica, igual que un chip sin casos (D-074 §3).
+
+*(Nota del 24/12/2026: desde D-143 esa verificación es el TOTAL contra la suma de las filas del crudo, el TOTAL se redondea una sola vez y
+el legajo con un importe que no se pudo leer va en «Sin comparar».)*
 
 Lo que no es un grado de cierre —sin movimiento en el mes, doceava atípica, no trae CUIL— pasa a
 `Marcas ▾`, no al chip de estado.
@@ -4292,6 +4300,9 @@ Referrral con importe, ER Net Paid faltante, concepto que no cierra con el TOTAL
 La tolerancia es **0,01 fija** (`GTN_NET_TOLERANCE`), declarada con `ownTolerance` en el registry: los dos lados salen del mismo
 Tabulado, así que no es un criterio del analista y el "Monto de diferencia" del cliente no la mueve.
 
+*(Nota del 24/12/2026: el ER Net Paid que falta (D-140) y el concepto que no cierra con el TOTAL GENERAL (D-145) ahora impiden el verde. Los
+demás avisos siguen sin cambiar el color.)*
+
 **Descartado:** semáforo amarillo con cualquier aviso (el prototipo): el color deja de decir si el neto cierra.
 
 **Agregado 2026-11-26 (Willy):** si **ningún** empleado trae ER Net Paid, no se comparó ningún neto y el semáforo sale
@@ -4332,6 +4343,8 @@ las mismas columnas en el mismo orden, y un mismo centro de costo puede aparecer
    del tipo (`flowFor(fileType, slotFlow)`). El slot `rend` de Rendimiento vs Asiento declara `flow: 'multi'`;
    Rendimiento vs Tabulado sigue pidiendo **un** archivo, porque su cálculo arma un renglón por fila y no se tocó. El perfil
    de columnas guardado sigue siendo uno por tipo (`rend_file`), así que los dos controles comparten el mapeo.
+   *(Nota del 24/12/2026: Rendimiento vs Tabulado ya no arma un renglón por fila: suma los del mismo centro. Sigue pidiendo un archivo; ver
+   D-145.)*
 2. **Una sola pantalla multi para todos los tipos** (`initMultiUpload`, reemplaza a `initContaMultiUpload`). Si el tipo tiene
    columnas que mapear, el formulario del Paso 2 sale una vez, con el primer archivo, y ese mapeo vale para todos. Los textos
    de la casilla salen de la ficha (`multiCopy`): la de Rendimiento no habla de meses ni de "filas con CC". Cómo se juntan los
@@ -4664,6 +4677,9 @@ script (manda el neto entero, con la pista «explicado» al lado, que igual cuen
 **Lo que no cambia:** el umbral, el cálculo de lo no habitual (lo que no se cobró en alguno de los meses anteriores, por
 mes de imputación; el SAC entra ahí) y el anticipo descontado sin pagar, que se marca siempre. El script sigue marcando por
 el neto entero.
+
+*(Nota del 24/12/2026: desde D-144 también se marca si los haberes habituales varían más del umbral, y al neto habitual se le devuelve lo que
+lo no habitual sumó de aportes y Ganancias, comprobado en el legajo.)*
 
 
 ## D-120 — Tabulado de Axton: un .xls que es HTML sin `<html>` se lee como tabla, con las celdas como texto
@@ -5179,9 +5195,10 @@ que probarse ahí o decir por qué no.
   color, ahora sale en amarillo.
 - **D-107:** el GTN de GSMA sale en amarillo también si falta el ER Net Paid de algún empleado, no sólo si falta el de todos.
   Con ninguno comparable sigue en amarillo y no «Sin controlar», porque el GTN se genera igual. Los demás avisos siguen sin
-  cambiar el color.
+  cambiar el color. *(Nota del 24/12/2026: el concepto que no cierra con el TOTAL GENERAL también lo cambia; ver D-145.)*
 - **D-118:** «Sin controlar» deja de ser sólo del paquete Meta4. Los dos controles de Novedades lo usan también cuando
   frenan con un error; en los demás de afuera del paquete, frenar por un dato que falta sigue en rojo.
+  *(Nota del 24/12/2026: ya no vale. «Falta un archivo» es «Sin controlar» en todos; ver D-145.)*
 - **D-090:** queda resuelta su limitación. Rendimiento vs Tabulado lista los centros que están sólo en el Tabulado.
 
 **Excepciones:**
@@ -5216,6 +5233,7 @@ color. Lo que esa corrida no guardó (por ejemplo, un centro que estaba sólo en
 
 **Qué no cubre:** lo que se lee mal sin que nadie se entere. En el Importador de Novedades un `#N/D` se toma como celda vacía
 y un texto con números se convierte en número; las dos cosas pueden salir en verde.
+*(Nota del 24/12/2026: resuelto en D-143. Las dos quedan afuera, con aviso.)*
 
 ## D-141 — Ningún resultado viejo, parcial o tapado se lee como el actual
 
@@ -5265,6 +5283,7 @@ a la configuración» trae el Tabulado de esa corrida y no el último cargado; p
 **Límite conocido:** dos corridas del mismo control para empresas distintas del mismo mes cuentan como una sola: vale la última.
 Si la primera quedó en rojo, en borrador, y la segunda, de otra empresa, da verde, el inicio no muestra ese rojo. Las dos siguen
 guardadas.
+*(Nota del 24/12/2026: resuelto para el paquete Meta4 en D-144, que guarda qué empresas miró. En el asistente sigue igual.)*
 
 ## D-142 — La configuración compartida no lleva datos de empleados, y la página sólo carga lo que está en su lista
 
@@ -5306,6 +5325,199 @@ pero es de una persona. Mientras falte, el Resumen lo avisa.
 **Cómo queda en el código:** `js/seed/camposPersonales.js`, `inspectDbBackup` en `js/db.js`, `js/ui/externos.js` y
 `scripts/check-datos-sensibles.mjs`. `tests/controlConfigRegistry.test.js` exige `personalFields`; `tests/libreriasCdn.test.js` dice
 qué actualizar al cambiar una librería; `tests/e2e/politicaSeguridad.spec.js` recorre la app con la política puesta.
+
+## D-143 — Un importe que no se puede leer no vale cero, y el archivo de otro mes o de otra empresa se avisa
+
+**Fecha:** 24/12/2026 · Tandas 4 y 5 de la auditoría del código (la 1 es D-140; la 2, D-141; la 3, D-142). Willy aprobó el
+criterio. Cita D-021, D-026, D-036, D-073, D-077, D-120 y D-140.
+
+**El problema:** cada lector leía los importes a su manera. Un menos al final, un `#N/D` o un texto con números terminaba en
+cero, en vacío o en otro número, y el control podía salir en verde. Y nada avisaba si el archivo era el del mes pasado, el de
+otra empresa o el mismo subido dos veces.
+
+**Las reglas:**
+1. **Un solo lector de importes** (`toNum` en `js/utils/currency.js`). Acepta el menos adelante, atrás o después de la moneda, y
+   el punto o el espacio de miles. «500.-» y «1.234,-» son importes sin centavos. Lo que tiene letras, barras o guiones en el medio
+   (una fecha, un sector) no es un importe.
+   - El Neteo de Marval también lo usa, con una diferencia: «1.234», sin decimales, frena por ambiguo. Un `#N/D` en el Debe o el Haber
+     también frena, y en la cuenta contable corta diciendo la hoja y la fila.
+2. **El importe que no se puede leer queda sin dato.** No vale cero ni se adivina: se avisa cuántos son y en qué celdas, sin
+   nombrar a la persona, y lo que depende de él queda sin comparar o vacío. Los errores de Excel (`#N/D`, `#REF!`) entran acá. La celda
+   es la que se ve en el Excel, aunque la tabla no empiece en A1. El Tabulado de Axton también lo avisa.
+3. **Con varias hojas con datos, se dice cuál se leyó** y si está oculta.
+4. **El archivo de otro mes se avisa fuerte y se deja seguir**, porque hay casos legítimos (un retroactivo, una final que se paga
+   al mes siguiente) y eso lo sabe el analista. El aviso queda arriba del resultado.
+   - En Acreditaciones, Asiento Piano, Contabilidad Desglosada (COTY) y Novedades vs Liquidación también impide el verde. En Acreditaciones el mes se
+     deduce de las fechas de pago, y por eso el aviso dice «parece».
+   - El del Tabulado no cambia el color. Sale sólo si el archivo dice su período (el de Axton); el de Meta4 no lo dice.
+5. **La empresa que dice el Tabulado se compara con el cliente** y con la que trajo en sus últimas seis corridas guardadas. Si no se
+   parece a ninguna, avisa y deja seguir.
+6. **El mismo archivo dos veces se detecta aunque tenga el mismo nombre.**
+7. **Acumuladores Ganancias: dos crudos del mismo mes frenan**, salvo que el analista tilde «Es del mismo mes, pero de otra
+   empresa». Ahí el mismo número son dos personas y cada empresa tiene su ventana de meses. Con dos o más «otra empresa» sin columna
+   Empresa, se separan por archivo; si no se puede saber quién es quién entre un mes y otro, frena y los pide con esa columna. El mismo crudo dos veces frena siempre.
+   - **El mismo crudo cargado en dos meses también frena.** Si no trae los acumulados o los meses son de años distintos, sólo avisa: puede
+     ser cierto. Si nadie tuvo movimiento, no dice nada.
+8. **Con dos columnas que pueden ser el mismo concepto, la app no elige:** deja el campo vacío para que lo elija el analista. Y si la
+   columna guardada ya no está en el archivo, la busca de nuevo y, si no aparece, dice cuál era.
+9. **Editor de Rendimiento vs Asiento:** antes de guardar nombra las líneas que no se entienden, porque no se guardan, y
+   «Restaurar» pide confirmar. Una cuenta cargada en dos categorías se avisa: suma en una sola.
+
+**Qué cambia de decisiones anteriores:**
+- **D-021, punto 7:** el «Total archivo Axton» de Acreditaciones sale de la fila TOTAL GENERAL y no de la suma de lo leído. También valen
+  «Total General (n legajos)» y «Total», si es uno solo y cierra la hoja. Sin esa fila no se afirma que cierra: el control sale en
+  amarillo y la hoja CONTROL no lleva ni ese total ni la diferencia.
+- **D-029, punto 1, y D-077:** la «reconciliación aritmética» de Acumuladores pasa a «Lectura del crudo contra la hoja DATOS»: el
+  TOTAL contra la suma de las filas del crudo, hecha aparte. El crudo no trae un total propio, así que no dice si Axton calculó bien.
+  El TOTAL se redondea una sola vez, al final; antes se redondeaba cada componente y podía irse un centavo.
+- **D-026, punto 2:** los crudos se separan también por empresa.
+- **D-073, deuda 1:** resuelta. La columna de concepto sin código numérico ya no se pierde.
+- **D-140, «Qué no cubre»:** resuelto. El `#N/D` y el texto con números quedan afuera, con aviso.
+
+**Qué no cubre:**
+- El importe bien escrito y equivocado: la app no tiene contra qué dudar de él.
+- El archivo que no dice de qué mes es: el Tabulado de Meta4, y el Totales de Concepto vuelto a guardar como `.xlsx` sin su
+  encabezado. En Novedades vs Liquidación, si ningún archivo lo dice, el control lo informa.
+- La corrida hecha desde el asistente no guarda de qué empresa es. El límite que dejó D-141 sigue ahí (ver D-144).
+
+**Falta verificar con archivos reales:** todo. Se probó con archivos inventados. La lista por control está en
+`docs/pruebas-pendientes.md`, §10 nonies. Lo primero: un Acreditaciones de Axton contra su TOTAL GENERAL, dos crudos de Acumuladores
+del mismo mes de dos empresas, y un Totales de Concepto tal como sale de Axton.
+
+**Cómo queda en el código:** `js/utils/currency.js`, `js/parsers/leerHoja.js`, `js/parsers/importesIlegibles.js`,
+`js/controls/otroMes.js` y `js/ui/tabOrigin.js`. Tests: `tests/lecturaComun.test.js`, `tests/e2e/tabuladoDeOtroMes.spec.js` y los de
+cada control.
+
+## D-144 — Paquete Meta4: lo que no se sabe cómo guarda Meta4 se avisa, y un paquete incompleto no se controla
+
+**Fecha:** 24/12/2026 · Tanda 6 de la auditoría del código. Willy aprobó las recomendaciones del informe. Lo que depende de cómo
+guarda Meta4 el dato no se adivina: sale como aviso y queda para verificar con un paquete real. Cita D-118, D-119, D-140 y D-141.
+
+**Al cargar el paquete:**
+1. **Una tabla cortada no se controla.** Si la última fila está incompleta, o hay menos filas de las que dice `resumen.json`, sale en
+   rojo «El paquete no llegó entero» y los controles que la usan no corren. La que siempre tiene datos y vino vacía cuenta como que
+   no vino.
+2. **Con dos carpetas juntas no se carga nada.** El error queda escrito, con el paquete que sigue cargado.
+3. **La corrida guarda qué empresas miró.** El verde de una ya no tapa el rojo de otra en el inicio.
+
+**En todos los que miran pagas y fechas:**
+4. **Lo vigente se mira al cierre del mes controlado**, no al día en que se bajó el paquete: el dato bancario que cambió después, el
+   alta posterior y el movimiento posterior no cuentan.
+5. **La baja con reingreso no es un egreso** en 01, 07, 16 y 18.
+6. **El mismo número de legajo en dos sociedades** en el mes se avisa e impide el verde: los datos se tomaron juntos, como de
+   una sola persona. El 19 no lo avisa, porque no cuenta legajos. Tampoco se avisa el pase de una sociedad a otra sin superposición.
+
+**Por control:**
+- **01 Variación de netos:** marca también si los haberes habituales varían más del umbral aunque el neto no se mueva.
+  - Para que un SAC no parezca una baja, se devuelve al neto habitual lo que lo no habitual subió de aportes y de Ganancias. Se comprueba
+    en el propio legajo, contra el otro mes, con tope: 17 % de lo no habitual en aportes y 35 % en Ganancias. Lo que sobra es un
+    descuento de verdad y cuenta.
+  - Se estima sólo si el paquete no trae esas columnas o si el mes anterior se cobró en otra empresa.
+  - La baja con reingreso en el mes se avisa y no cambia el color.
+- **03 Aportes sobre SAC:** si los días vienen en más de una paga y suman más de 180, sale «A confirmar» y no se corrige la cuenta.
+- **04 Sobregiros:** el sobregiro viejo que no se recuperó del todo sale con lo que falta y desde qué mes.
+- **05 Vacaciones:** los días descontados con signos opuestos se avisan como posible anulación.
+- **07 Dotación:** el cierre del mes anterior es la última fecha en que cobró más de la mitad, no el último pago suelto. Quien se fue y volvió
+  y no se liquidó no es un pase: sale a revisar. Quien cobró este mes en la otra empresa sí es un pase.
+- **12 Ausentismo:** la licencia que cruza de mes se compara en todos los meses que toca. Si el mes cierra solo pero en total se liquidó
+  más que lo cargado, es un aviso amarillo y no una marca: puede ser que la cantidad se cargue por mes.
+- **13 SIRADIG:** de varias importaciones del mismo legajo vale la última. **14:** el 103 importado tal cual se avisa y no cuenta.
+- **16 Vencimientos:** sin filas de contratos no sale verde.
+- **20 Acreditación:** el archivo del banco que parece de otro mes se compara igual, con aviso y sin verde. El TXT vuelto a guardar
+  en otro formato no se lee, salvo el de Santander que sólo perdió los espacios del final. El `.xls` que por dentro es una página web se lee bien.
+- **22 Desglosada:** el contabilizado sin ninguna paga se marca. Afuera queda sólo quien se comprueba que es de otra empresa.
+  Las líneas del asiento sin legajo van aparte, con su Debe y su Haber, y no cambian el color.
+- **10 y 12, planilla del cliente:** la hoja con una tabla que el formato no contempla, y la novedad sin legajo, se avisan e impiden el
+  verde.
+
+**Qué cambia de decisiones anteriores:**
+- **D-119:** se suma la marca por haberes habituales, y el SAC normal deja de bajar el neto habitual. Los códigos de los totales de aportes, que
+  sólo usaba el 02, los usa también el 01.
+- **D-141:** su límite conocido queda resuelto para el paquete, no para el asistente.
+
+**A confirmar por Willy,** porque son elección nuestra y no salen de la recomendación aprobada, de una norma ni de un archivo real:
+- **20, los 10 días para sospechar del archivo del banco:** alcanzan para un fin de semana largo y no llegan a la otra quincena.
+- **12, los 12 meses** a partir de los cuales una vigencia no se toma como licencia: entran las licencias largas y quedan afuera las
+  novedades sin fin.
+
+**Qué no cubre:** los datos de dos personas con el mismo número siguen juntos, y el paquete sin `resumen.json` que se cortó justo
+al final de una fila no se nota. El script de referencia está fuera del repo:
+si no se actualiza, al compararlo con la app van a aparecer diferencias en estos casos.
+
+**Falta verificar con un paquete real** (qué archivo y qué mirar, en `docs/pruebas-pendientes.md`, §10 decies):
+
+| Qué | Pregunta | Hallazgo |
+| --- | --- | --- |
+| 06 Datos bancarios | ¿la fila que se cierra trae la fecha de fin, vacío o una fecha lejana? | PQA-2 |
+| Todos | ¿qué clientes repiten el número de legajo entre sociedades? | PQA-3 |
+| 22 Desglosada | ¿un contabilizado sin paga es una paga anulada después? | PQA-4 |
+| 16 Vencimientos | ¿qué bases no usan la tabla de contratos? | PQA-12 |
+| 05 Vacaciones | ¿una anulación de días se guarda con el signo contrario? | PQA-13 |
+| 12 Ausentismo | ¿la licencia que cruza de mes es una sola novedad con el total de días? | PQB-3 |
+| 03 Aportes sobre SAC | ¿la segunda paga con SAC repite los 180 días? | PQB-7 |
+| 14 Cargas de familia | ¿con qué código guarda Meta4 al hijo de 18 a 24? | OTR-5 |
+
+**Cómo queda en el código:** `js/parsers/meta4PaqueteParser.js`, `js/controls/meta4Paquete*.js`, `js/ui/meta4PaqueteView.js` y
+`js/controls/runCompleteness.js`. Tests: `tests/meta4Paquete*.test.js`, `tests/runCompleteness.test.js` y
+`tests/e2e/paqueteMeta4Uso.spec.js`.
+
+## D-145 — Arreglos por control: una sola regla para decir «hay diferencia», y ningún empleado queda afuera sin nombrarlo
+
+**Fecha:** 24/12/2026 · Tanda 7 y última de la auditoría del código. Willy aprobó las recomendaciones del informe. Lo que falta que
+confirme está aparte, abajo. Cita D-020, D-069, D-107, D-109, D-140, D-143 y D-144.
+
+**El problema:** cada pantalla y cada archivo decidía por su cuenta qué era una diferencia, así que el mismo control podía mostrar un
+número en la pantalla y otro en el Excel. Y varios controles dejaban empleados, renglones o columnas afuera sin decirlo.
+
+**Las reglas para todos:**
+1. **Una sola regla para «hay diferencia».** Se compara en centavos, como se ve en pantalla, y una diferencia de justo el monto del
+   control (el del cliente, o el propio si tiene uno) no es diferencia. El mismo monto rige en la pantalla, los chips, los filtros, el Resumen, el Excel, el CSV y el PDF.
+2. **El Resumen cuenta empleados o centros, no conceptos.** Un empleado con tres conceptos distintos es uno.
+3. **«Falta un archivo» es «Sin controlar»** en todos los controles, y no rojo. El veredicto dice cuántos se controlaron y cuántos no.
+4. **El renglón repetido se suma y se avisa.** Vale para el centro en Rendimiento vs Tabulado, el empleado en Rendimiento x EE, la
+   columna del mismo concepto en la Planilla de Perfumistas y en Saldo de vacaciones, y las liquidaciones de un empleado en
+   Agrupadores y en el reporte suelto de OPmobility. En los dos de Rendimiento, si uno de los sumandos no se puede leer, la suma queda
+   sin comparar.
+
+**Por control:**
+- **Acumuladores Ganancias:** quien estaba en un crudo anterior del mismo año y no está en el último sale nombrado, con lo que tenía
+  acumulado, y el control queda en amarillo. No entra a la hoja DATOS: si tiene que ir, lo decide el analista.
+- **Reporte Oxbow:** las columnas en otro orden y las filas sin legajo son error. El punto y coma como separador y la coma decimal son
+  advertencia: el control los lee igual.
+- **Planilla de Perfumistas:** la cuota devuelta sale en negativo y con el empleado nombrado. Si un total no cierra, el control no dice
+  «lista para descargar».
+- **Saldo de vacaciones:** en un mes sin bajas, la columna de días de baja puede faltar: se toma en cero y se avisa. Si hubo bajas,
+  frena.
+- **Reporte suelto de OPmobility:** no se genera si un total no cierra contra el TOTAL GENERAL.
+- **GTN de GSMA:** el concepto que no cierra contra el TOTAL GENERAL impide el verde.
+- **FINADIET:** se listan las filas que tienen la misma cuenta al Debe y al Haber. Es informativo: no cambia el color.
+- **Variaciones (OPmobility):** si cambió la base del premio de un mes a otro, cada período se mide contra la suya. Si no se puede saber,
+  no se muestran porcentajes. Un concepto marcado «no se liquidó» que trae importe, o una columna confirmada que no está en ninguno de
+  los dos archivos, impide el verde.
+- **Agrupadores (oculto):** usa la clave de legajo del cliente. Un agrupador sin ningún concepto en los archivos queda sin comparar.
+- **EE x CATEG:** quien tuvo una baja y reingresó cuenta como activo.
+- **Brutos, GS Pers y NR:** suman la columna «Falta en» al Excel y al CSV, y conservan los ceros de adelante del legajo.
+
+**Qué cambia de decisiones anteriores:**
+- **D-107:** «concepto que no cierra con el TOTAL GENERAL» pasa de aviso a amarillo.
+- **D-109, punto 1:** Rendimiento vs Tabulado ya no arma un renglón por fila del reporte. Sigue pidiendo un solo archivo.
+- **D-140:** «en los demás de afuera del paquete, frenar por un dato que falta sigue en rojo» ya no vale. La excepción es el Neteo de
+  Marval, que frena en rojo si no puede leer un importe, si una dimensión no cumple la regla de centros o si el asiento no conserva su balance.
+
+**A confirmar por Willy:**
+1. **Perfumistas:** que el sindicato acepte la devolución en negativo.
+2. **Acumuladores Ganancias:** las bajas del año dejan el control en amarillo todos los meses que siguen. Si molesta, hay que decidir
+   cómo separar la baja del que falta por error.
+3. **Perfumistas:** con qué signo trae los descuentos el Tabulado de COTY. El control da vuelta el signo y supone que vienen en negativo.
+4. **Oxbow:** qué separador y qué decimal exige el portal.
+
+**Qué no cubre:** con unos 7.000 legajos o más, la Planilla tarda unos segundos en dibujarse. [FALTA: si algún cliente llega a esa
+dotación].
+
+**Falta verificar con archivos reales:** todo. Qué subir y qué mirar en cada control, en `docs/pruebas-pendientes.md`, §10 undecies.
+
+**Cómo queda en el código:** `js/controls/tolerance.js` (la regla de la diferencia), `js/controls/resumenStats.js` (el Resumen) y
+`js/exports/contracts.js` («Falta en»). Tests: los de cada control.
 
 ## D-150 — La configuración publicada se ofrece sola en el inicio, y no pisa lo que ajustó el analista
 
@@ -5366,3 +5578,31 @@ de referencia en el repo (llevan datos de personas).
 **Quedan afuera a propósito:** los controles que cruzan el Tabulado contra un reporte. Necesitan que alguien elija las
 columnas de cada archivo, y eso hoy sólo se hace en pantalla. Tampoco se compara cómo se arman las columnas en pantalla y en el
 archivo que se baja: un error que esté sólo ahí no se ve.
+
+## D-152 — Los controles del Paquete Meta4 corren solos al terminar la extracción y dejan un Excel
+
+**Fecha:** 2026-12-24. **Decidió:** Willy pidió el piloto (Sportline con Florencia, y Piano) y propuso una sola carpeta para las
+corridas de todos. El resto es de la sesión.
+
+**Contexto:** el portero deja el paquete en la carpeta y el analista tiene que abrir la app, soltarlo y correr. Lo que se marca se
+conoce recién cuando alguien se acuerda de hacerlo.
+
+**Decisión:**
+1. `scripts/controles-automaticos.mjs` corre los mismos controles que la pantalla, con el mismo código y la configuración
+   publicada. No hay una segunda versión del cálculo: comparte la lectura con el comparador (`scripts/abrirPaquete.mjs`).
+2. **Es un borrador.** No guarda una corrida en la app ni la da por revisada: el analista la abre, decide y corre ahí la suya.
+3. **Un cliente que no está escrito igual en la configuración no corre** (D-111). En la pantalla alcanza un nombre parecido porque
+   hay una persona eligiendo; acá correría con los parámetros de otro sin que se note.
+4. **La carpeta donde quedan las corridas se pasa al correrlo**, y el archivo lleva el nombre del cliente y el de la carpeta del
+   paquete (mes, tipo y versión), así se entiende igual si es una para todos o una por cliente. Nunca pisa: numera. Quién ve a
+   cada cliente está sin definir: en una carpeta común, cualquiera del equipo vería los importes de todos.
+5. Lo que no se pudo controlar sale «Sin controlar» y con el motivo, y lo que quedó afuera de la carpeta se nombra.
+6. La última línea de la consola lleva sólo conteos, porque el portero la copia en monday. Cuenta controles por color y no por
+   legajos: hay hallazgos que no son de un legajo.
+
+**Alternativas descartadas:** dejar el Excel adentro de cada paquete (hay que entrar cliente por cliente para ver qué corrió);
+guardar el resultado en la app del analista (vive en el navegador de cada uno y el script no llega; lo resuelve la plataforma).
+
+**Diferencias con la pantalla:** lo que un analista cargó sólo en su navegador no se usa: parámetros sin publicar, y los legajos
+exceptuados de la cuenta sueldo (eso último se avisa en el Excel).
+

@@ -229,6 +229,8 @@ assert('sin filas: error', !!runNeteoAsientoMarval([], [], {}).error);
 assert('dígito de pasivo vacío: error, no se completa solo', !!run(base, { prefijoPasivo: '', centroCompartido: '13' }).error);
 assert('centro compartido vacío: error', !!run(base, { prefijoPasivo: '2', centroCompartido: ' ' }).error);
 assert('un error sale en el summary como error', summarizeNeteoAsientoMarval(runNeteoAsientoMarval([], [], {})).status === 'error');
+assert('…y «Sin controlar»: falta el archivo, no es una diferencia',
+  summarizeNeteoAsientoMarval(runNeteoAsientoMarval([], [], {})).sinControlar === true);
 
 // ── El Excel: siete columnas y "Total general" (ExcelJS falso) ──────────────
 {
@@ -282,6 +284,21 @@ assert('un error sale en el summary como error', summarizeNeteoAsientoMarval(run
   const r = runNeteoAsientoMarval(parsedRows, [], {});
   assert('de punta a punta: 750 al Debe en la 5100001 y 750 al Haber en el pasivo',
     r.lineas.length === 2 && r.lineas[1].debe === 750 && r.lineas[0].haber === 750);
+
+  // Un error de Excel no es una celda vacía: el importe frena y la línea sin cuenta no se saltea.
+  const conError = (celda) => {
+    const ws = XLSX.utils.aoa_to_sheet([
+      ['CUENTA_CONTAB', 'ID_CONTA', 'ID_CENTRO_COSTO', 'NOMBRE', 'DEBE', 'HABER', 'N_CUENTA_CONTABLE'],
+      [5100001, DIM('1001'), 4, 'CENTRO FICTICIO', 10, null, 'X'], [2100001, DIM('1001'), 4, 'CENTRO FICTICIO', null, 10, 'Y']]);
+    ws[celda] = { t: 'e', v: 0x2A, w: '#N/A' };
+    const libro = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(libro, ws, 'Hoja');
+    return XLSX.write(libro, { type: 'array', bookType: 'xlsx' });
+  };
+  assert('un #N/A en DEBE queda marcado para que el control frene', parseContaNeteo(conError('E2')).parsedRows[0].debeError === 'texto');
+  let porCuenta = '';
+  try { parseContaNeteo(conError('A3')); } catch (e) { porCuenta = e.message; }
+  assert('un #N/A en la cuenta corta y dice la fila', /fila 3/.test(porCuenta) && /#N\/A/.test(porCuenta));
 
   const sinNombre = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(sinNombre, XLSX.utils.aoa_to_sheet([
@@ -346,6 +363,10 @@ assert('"1234,56" se lee 1234,56', leerImporte('1234,56').valor === 1234.56);
 assert('"1234.56" (plano) se lee 1234,56', leerImporte('1234.56').valor === 1234.56);
 assert('"1.234.567" se lee 1234567', leerImporte('1.234.567').valor === 1234567);
 assert('"1.234" es ambiguo', leerImporte('1.234').error === 'ambiguo' && leerImporte('1.234').valor === null);
+assert('"1.234,56-" y "(1.234,56)" son negativos, y "1.234.-" son mil doscientos treinta y cuatro',
+  leerImporte('1.234,56-').valor === -1234.56 && leerImporte('(1.234,56)').valor === -1234.56 && leerImporte('1.234.-').valor === 1234);
+assert('"-1.234", "1.234-" y "$ 1.234" son tan ambiguos como "1.234"',
+  ['-1.234', '1.234-', '$ 1.234', '0.125'].every(v => leerImporte(v).error === 'ambiguo'));
 assert('"abc" y "Null" no son importes', leerImporte('abc').error === 'texto' && leerImporte('Null').error === 'texto');
 {
   const r = run([...base,

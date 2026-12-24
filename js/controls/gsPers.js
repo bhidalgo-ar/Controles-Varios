@@ -1,6 +1,6 @@
 // gsPers.js — Controles de Gastos Personales y Cochera (GS Pers)
 import { diffStats } from './semaforo.js';
-import { isDiff, currentTolerance } from './tolerance.js';
+import { isDiff, currentTolerance, toleranceOfResults } from './tolerance.js';
 import { renderExportMenu } from '../ui/exportMenu.js';
 import { renderPlanillaPanel, reporteColumns, NO_APLICA_REPORTE } from '../ui/planillaPanel.js';
 import { loadExcelJS, downloadWorkbook, downloadCsv, copyRowsToClipboard } from '../utils/exportData.js';
@@ -314,9 +314,13 @@ function sumaDe(rows, key) {
   return rows.reduce((acc, r) => acc + (r[key] ?? 0), 0);
 }
 
+/** En qué archivo no está el empleado, con las mismas palabras que la columna de la pantalla. '' si está en los dos. */
+const faltaEn = r => columnaDeFaltantes([r], REPORTE)[0]?.cell(r) ?? '';
+
 function renderGsPersPlanilla(container, { relevantRows, results, m }) {
-  const csvHeaders = ['Legajo', 'GTOS_PERSONALES', 'CTRL GTOS_PERSONALES', 'DTO_COCHERA', 'CTRL DTO_COCHERA', 'GTOS_PERSONALES (Tab)', 'DTO_COCHERA (Tab)'];
-  const csvRows = () => relevantRows.map(r => [r.legajo, fmt(r.gtos), fmt(r.ctrlGtos), fmt(r.dto), fmt(r.ctrlDto), fmt(r.tabValGtos), fmt(r.tabValDto)]);
+  const tolerance = currentTolerance();   // el del momento en que se dibuja: el botón se aprieta después
+  const csvHeaders = ['Legajo', 'Falta en', 'GTOS_PERSONALES', 'CTRL GTOS_PERSONALES', 'DTO_COCHERA', 'CTRL DTO_COCHERA', 'GTOS_PERSONALES (Tab)', 'DTO_COCHERA (Tab)'];
+  const csvRows = () => relevantRows.map(r => [r.legajo, faltaEn(r), fmt(r.gtos), fmt(r.ctrlGtos), fmt(r.dto), fmt(r.ctrlDto), fmt(r.tabValGtos), fmt(r.tabValDto)]);
 
   renderPlanillaPanel(container, {
     columns: [COLS_GS_PERS[0], ...columnaDeFaltantes(relevantRows, REPORTE), ...COLS_GS_PERS.slice(1)],
@@ -329,7 +333,7 @@ function renderGsPersPlanilla(container, { relevantRows, results, m }) {
     stickyCols: 1,
     empty: 'Ningún legajo tiene valor real en GTOS_PERSONALES o DTO_COCHERA.',
     onExport: (exportEl) => renderExportMenu(exportEl, {
-      onExcel: () => exportGsPersToXlsx({ ...results, rows: relevantRows }),
+      onExcel: () => exportGsPersToXlsx({ ...results, rows: relevantRows }, tolerance),
       onCsv:   () => downloadCsv(csvHeaders, csvRows(), `GsPers_Control_${periodSuffix(results.period)}.csv`),
       onCopy:  () => copyRowsToClipboard(csvHeaders, csvRows()),
     }),
@@ -523,12 +527,13 @@ function renderGsPersReportePlanilla(container, { rows, cols, colDefs, sinColumn
 
 // ── Exports a Excel ───────────────────────────────────────────────────────────
 
-async function exportGsPersToXlsx(results) {
+export async function exportGsPersToXlsx(results, tolerance = toleranceOfResults(results)) {
   await loadExcelJS();
   const wb = new window.ExcelJS.Workbook();
   wb.creator = 'H&A Controles Nómina';
   wb.created = new Date();
-  writeGroupedContractSheet(wb, GS_PERS_CONTROLAR_CONTRACT, results.rows);
+  const rows = results.rows.map(r => ({ ...r, faltaEn: faltaEn(r) || null }));
+  writeGroupedContractSheet(wb, GS_PERS_CONTROLAR_CONTRACT, rows, { tolerance });
   await downloadWorkbook(wb, `GsPers_Control_${periodSuffix(results.period)}.xlsx`);
 }
 

@@ -34,6 +34,7 @@ export const GUIDE_PACKAGE_B = {
       'La diferencia es ARCA menos Meta4: en positivo, el empleado declaró más de lo que está importado. Hasta un peso no se marca.',
       'Lo que sale "sin comparar" no cuenta como legajo para revisar, pero impide el verde: el control queda en amarillo.',
       'Las cargas de familia no están acá, van en el control Cargas de familia. Quien presentó, no quedó importado y tiene baja sale sólo como aviso.',
+      'Si un legajo tiene varias importaciones del año, vale la última. Si hay dos con la misma fecha y distintos importes, queda sin comparar.',
     ],
   },
 
@@ -67,7 +68,7 @@ export const GUIDE_PACKAGE_B = {
     limits: [
       'La diferencia es lo computado menos lo que corresponde: en negativo, Ganancias dedujo de menos. Es el signo contrario al del control SIRADIG.',
       'La deducción es acumulada del año: se mira la del último pago del mes, no la suma de los pagos. Se tolera un peso.',
-      'El hijo de 18 a 24 años no es carga de familia y no suma importe, pero hoy sale marcado siempre que lo declaró, aunque en Meta4 esté igual. Si es lo único que marca, reimportar no lo saca.',
+      'El hijo de 18 a 24 años no es carga de familia y no suma importe. Si en Meta4 está igual, sale como aviso y no cuenta para el color. Si no está importado o está distinto, sale marcado.',
       'El importe se calcula sólo si está cargada la tabla de ARCA de ese año (hoy, 2026). Para otro año compara sólo los familiares, y quien los declaró sale para revisar.',
     ],
   },
@@ -146,7 +147,7 @@ export const GUIDE_PACKAGE_B = {
       a: { name: 'Contabilidad desglosada', detail: 'La que guarda Meta4, con fecha de pago en el mes' },
       b: { name: 'Neto liquidado', detail: 'El de cada legajo en esa misma fecha de pago' },
       key: 'Legajo y fecha de pago',
-      compares: ['Debe igual a haber, por paga', 'Línea del neto, por legajo', 'Pagas que no se contabilizaron'],
+      compares: ['Debe igual a haber, por paga', 'Línea del neto, por legajo', 'Pagas que no se contabilizaron', 'Contabilizado y no liquidado'],
       output: null,
     },
     screens: [null, 'result'],
@@ -172,7 +173,8 @@ export const GUIDE_PACKAGE_B = {
       'No lee el asiento que se le entrega al cliente: controla sólo la desglosada que guarda Meta4.',
       'El signo cambia según la fila: en un legajo es desglosada menos liquidado, y en una paga que no balancea es debe menos haber.',
       'Una sola paga que no balancea por más de un peso pone el control en rojo, aunque ningún legajo tenga diferencia.',
-      'En la línea del neto se tolera un centavo. No mira en qué cuenta ni en qué centro de costo cayó cada concepto.',
+      'En la línea del neto se tolera un centavo. No mira en qué cuenta ni en qué centro de costo cayó cada concepto. Las líneas sin legajo se cuentan aparte y no cambian el color.',
+      'Un legajo contabilizado sin ninguna paga en el paquete sale para revisar: puede ser una paga que se anuló después de contabilizar. Quien se comprueba que es de otra empresa de la base queda afuera.',
     ],
   },
 
@@ -245,6 +247,7 @@ export const GUIDE_PACKAGE_B = {
       'No mira las vacaciones. El control de vacaciones cruza los días pagos con los descontados, no lo cargado con lo liquidado: eso lo mira Novedades cargadas contra liquidadas, sin comparar la cantidad.',
       'El importe que acompaña a cada ausencia lo deduce de los meses anteriores. Con menos de 5 pagas con esa ausencia no lo exige, y la columna dice "historia insuficiente".',
       'Lo que sale probablemente explicado igual cuenta como legajo para revisar.',
+      'Una licencia que cruza de mes se compara en todos los meses que toca, dando por hecho que la cantidad cargada es la de toda la licencia. Si el mes cierra pero en total se liquidó más, avisa en amarillo.',
     ],
   },
 
@@ -279,7 +282,7 @@ export const GUIDE_PACKAGE_B = {
     limits: [
       'Compara lo pedido contra lo cargado, y la diferencia es cargado menos planilla. Si después se liquidó, lo dice el control Novedades cargadas contra liquidadas.',
       'Las ausencias de la planilla, con las vacaciones, van en el control de ausencias de la planilla, salvo que el cliente tenga cargado otra cosa.',
-      'Lee la planilla sólo con el formato que el cliente tiene cargado: sin formato no corre, y una planilla que no coincide no se lee y se avisa.',
+      'Lee la planilla sólo con el formato que el cliente tiene cargado: sin formato no corre. Una planilla que no coincide, o una hoja con datos que el formato no conoce, no se lee: lo avisa y no sale en verde.',
       'Lo cargado sin pedir se marca sólo en los conceptos que la planilla trae. Un pedido para quien ya era baja antes del mes sale "probablemente explicado", y cuenta igual como legajo para revisar.',
       'Si cargaste la planilla y su corrección, mirá "Dos planillas con la misma novedad" en "Parámetros del cliente": salvo que el cliente tenga que vale la última, las dos se suman y salen diferencias que no existen.',
     ],
@@ -326,7 +329,7 @@ export const GUIDE_PACKAGE_B = {
       a: { name: 'Neto liquidado', detail: 'El de cada paga del mes, y el CBU vigente a la fecha de pago' },
       b: { name: 'Archivo de acreditación del banco', detail: 'El TXT del banco, o un Excel con encabezados' },
       key: 'Legajo o CUIL, y el importe de la paga',
-      compares: ['Importe acreditado', 'CBU', 'Neto sin acreditación', 'Acreditación sin neto', 'Pago que parece repetido', 'Total de control del archivo'],
+      compares: ['Importe acreditado', 'CBU', 'Neto sin acreditación', 'Acreditación sin neto', 'Pago que parece repetido', 'Total de control del archivo', 'Fecha del archivo'],
       output: null,
     },
     screens: [null, null, 'result'],
@@ -351,7 +354,8 @@ export const GUIDE_PACKAGE_B = {
     limits: [
       'La diferencia es acreditado menos neto: en negativo, el banco paga de menos. Se tolera un centavo, o un peso si el banco manda pesos enteros.',
       'Lee los formatos de Santander, BBVA, Provincia, Credicoop, Piano y el de CUIL e importe, y los Excel con encabezados. Otro formato no se controla, y lo avisa.',
-      'El CBU se compara sólo si viene en el archivo. Si falta en Meta4, lo dicen las notas; si el archivo no lo trae, no avisa. La fecha de acreditación del archivo no se controla.',
+      'El CBU se compara sólo si viene en el archivo. Si falta en Meta4, lo dicen las notas; si el archivo no lo trae, no avisa.',
+      'Si la fecha del archivo de Santander o BBVA parece de otro mes, avisa, compara igual y no sale en verde. Un TXT vuelto a guardar no se lee, salvo el de Santander que sólo perdió los espacios del final.',
       'El resultado es para vos: no arma ningún archivo para Finanzas.',
     ],
   },

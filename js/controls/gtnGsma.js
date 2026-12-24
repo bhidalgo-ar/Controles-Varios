@@ -43,7 +43,7 @@ import {
   FUERA_DEL_GTN, resolverConceptos, pendientesGtnGsma, tipoCambioValido, nombreColumna, columnasNoConceptoGtn,
 } from './gtnGsmaConfig.js';
 import {
-  renderResumenDetalle, renderVerdict, renderTiles, renderIssues, renderChecks, diffCellHtml,
+  renderResumenDetalle, renderVerdict, renderTiles, renderIssues, renderChecks, diffBadgeHtml,
 } from '../ui/resultBlocks.js';
 import { renderExportMenu } from '../ui/exportMenu.js';
 import { renderPlanillaPanel } from '../ui/planillaPanel.js';
@@ -567,10 +567,20 @@ async function exportarPaf(results) {
 
 // ── summarize() ──────────────────────────────────────────────────────────────
 
+/** Conceptos cuya suma no da el TOTAL GENERAL del Tabulado: el GTN puede tener de más o de menos en esa columna. */
+function conceptosQueNoCierran(results) {
+  return (results.conceptos || []).filter(k => results.checks?.[k.codigo]?.cierra === false);
+}
+
+function textoNoCierran(n) {
+  return `${n} concepto${n === 1 ? '' : 's'} no cierra${n === 1 ? '' : 'n'} contra el TOTAL GENERAL`;
+}
+
 export function summarizeGtnGsma(results) {
   if (results.error) {
     return {
-      status: 'error', headline: results.error, insights: [],
+      // Falta un archivo o un dato: no se controló nada, no es una diferencia.
+      status: 'error', sinControlar: true, headline: results.error, insights: [],
       unit: null, unitsTotal: null, unitsWithDiff: null,
       diffTotalAmount: null, worstCase: null, contextNote: null,
       resumen: resumenStats({ unit: null, rows: [], notApplicable: ['signed', 'buckets', 'group', 'cause', 'top', 'keys', 'bridge'] }),
@@ -581,6 +591,8 @@ export function summarizeGtnGsma(results) {
   const conDif = results.empleados.filter(e => isDiff(e.diferencia, GTN_NET_TOLERANCE));
   const insights = [];
   if (conDif.length) insights.push({ type: 'danger', label: 'empleados cuyo neto no cierra con ER Net Paid', value: conDif.length });
+  const noCierran = conceptosQueNoCierran(results);
+  if (noCierran.length) insights.push({ type: 'danger', label: 'conceptos que no cierran contra el TOTAL GENERAL', value: noCierran.length });
   if (c.sinEmployeeNumber) insights.push({ type: 'warning', label: 'empleados sin Employee Number (completar en el Excel)', value: c.sinEmployeeNumber });
   if (c.noVinieron) insights.push({ type: 'warning', label: 'empleados del GTN anterior que no vinieron', value: c.noVinieron });
   if (c.sinErNetPaid) insights.push({ type: 'warning', label: 'empleados sin ER Net Paid en el Tabulado', value: c.sinErNetPaid });
@@ -596,10 +608,12 @@ export function summarizeGtnGsma(results) {
     `el neto cierra con ER Net Paid en ${cierran} de ${c.empleados} empleado${c.empleados === 1 ? '' : 's'}`,
     conDif.length ? `${conDif.length} no cierra${conDif.length === 1 ? '' : 'n'}` : null,
     sinComparar ? `${sinComparar} sin comparar (sin ER Net Paid)` : null,
+    noCierran.length ? textoNoCierran(noCierran.length) : null,
   ].filter(Boolean);
+  const hayAlgo = conDif.length || sinComparar || noCierran.length;
   return {
-    status: conDif.length || sinComparar ? 'warning' : 'success',
-    headline: conDif.length || sinComparar
+    status: hayAlgo ? 'warning' : 'success',
+    headline: hayAlgo
       ? `GTN ${periodoAR(results.period)} generado: ${partes.join(' · ')}${sinComparar ? '.' : ''}`
       : `GTN ${periodoAR(results.period)} generado: el neto cierra con ER Net Paid en los ${c.empleados} empleados`,
     insights,
@@ -609,8 +623,13 @@ export function summarizeGtnGsma(results) {
     // Con algún empleado sin comparar (no trae ER Net Paid) no sale verde: de ese
     // neto no se sabe nada. Si no se pudo comparar ninguno también es amarillo, y
     // no "Sin controlar": lo fijó D-107, porque el GTN se genera igual.
-    semaforoFloor: sinComparar > 0 ? 'warn' : null,
-    warnText: sinComparar > 0 && !ninguno ? `${sinComparar} sin comparar` : null,
+    // Un concepto que no cierra contra el TOTAL GENERAL tampoco: el neto puede dar
+    // bien y la columna del GTN estar mal.
+    semaforoFloor: sinComparar > 0 || noCierran.length > 0 ? 'warn' : null,
+    warnText: [
+      sinComparar > 0 && !ninguno ? `${sinComparar} sin comparar` : null,
+      noCierran.length ? textoNoCierran(noCierran.length) : null,
+    ].filter(Boolean).join(' · ') || null,
     diffTotalAmount: conDif.reduce((s, e) => s + Math.abs(e.diferencia), 0),
     worstCase: peor ? { legajo: peor.legajo, nombre: peor.nombre, diff: peor.diferencia } : null,
     contextNote: `${sinComparar && !ninguno ? `${sinComparar} sin comparar (sin ER Net Paid) · ` : ''}${results.avisos.length} aviso${results.avisos.length === 1 ? '' : 's'} para revisar · tipo de cambio ${fmt(results.tipoCambio)}`,
@@ -687,17 +706,20 @@ function renderResumenTab(panel, results) {
   const sinComparar = results.empleados.filter(e => e.diferencia === null).length;
   const cierran = c.empleados - conDif.length - sinComparar;
   const avisos = results.avisos;
+  const noCierran = conceptosQueNoCierran(results);
 
   renderVerdict(panel, {
-    // Mismo criterio que el semáforo: amarillo si algún neto no cierra o si algún
-    // empleado quedó sin comparar. Los demás avisos no lo cambian (D-107).
-    tone: conDif.length || sinComparar ? 'warn' : 'ok',
+    // Mismo criterio que el semáforo: amarillo si algún neto no cierra, si algún
+    // empleado quedó sin comparar o si un concepto no da el TOTAL GENERAL. Los
+    // demás avisos no lo cambian (D-107).
+    tone: conDif.length || sinComparar || noCierran.length ? 'warn' : 'ok',
     title: (conDif.length
       ? `El GTN de ${periodoAR(results.period)} está listo, pero ${conDif.length} empleado${conDif.length === 1 ? '' : 's'} no cierra${conDif.length === 1 ? '' : 'n'} por $ ${fmt(t.diferencia)}`
       : `El GTN de ${periodoAR(results.period)} está listo: el neto cierra con ER Net Paid en ${cierran} de ${c.empleados} empleados`)
-      + (sinComparar ? ` · ${sinComparar} sin comparar (sin ER Net Paid)` : ''),
+      + (sinComparar ? ` · ${sinComparar} sin comparar (sin ER Net Paid)` : '')
+      + (noCierran.length ? ` · ${textoNoCierran(noCierran.length)}` : ''),
     body: `${esc(results.fileName)} · ${avisos.length ? `<strong>${avisos.length} aviso${avisos.length === 1 ? '' : 's'}</strong> para revisar antes de mandarlo (abajo).` : 'Sin avisos.'} `
-      + 'El color dice si el neto cierra y si se pudo comparar en todos; los demás avisos no lo cambian.',
+      + 'El color dice si el neto cierra, si se pudo comparar en todos y si cada concepto da el TOTAL GENERAL; los demás avisos no lo cambian.',
   });
 
   renderTiles(panel, [
@@ -718,9 +740,13 @@ function renderResumenTab(panel, results) {
   renderAsignacionesTable(armado, { conceptos: results.conceptos, mode: 'read', vista: 'columna', checks: results.checks });
 
   if (avisos.length) {
+    const queCambia = [
+      sinComparar ? 'los empleados sin ER Net Paid' : null,
+      noCierran.length ? 'los conceptos que no cierran contra el TOTAL GENERAL' : null,
+    ].filter(Boolean);
     renderIssues(panel, {
-      heading: sinComparar
-        ? 'Para revisar antes de mandarlo — sólo los empleados sin ER Net Paid cambian el color del semáforo'
+      heading: queCambia.length
+        ? `Para revisar antes de mandarlo — sólo ${queCambia.join(' y ')} cambian el color del semáforo`
         : 'Para revisar antes de mandarlo — ninguno cambia el color del semáforo',
       items: avisos.map(a => ({ sev: a.sev, who: a.who, what: a.what, why: a.why })),
     });
@@ -754,7 +780,6 @@ function renderResumenTab(panel, results) {
       </table>
     </div>`;
 
-  const noCierran = results.conceptos.filter(k => results.checks[k.codigo]?.cierra === false);
   const items = [
     { ok: results.tabLectura.totalGeneral && noCierran.length === 0, label: 'Cada concepto suma igual que el TOTAL GENERAL del Tabulado',
       detail: results.tabLectura.totalGeneral
@@ -906,7 +931,8 @@ function renderPlanillaTab(panel, results) {
       return { ...c, cell: (e) => (e.employeeNumber !== null ? esc(e.employeeNumber) : '<span class="badge badge--warning">falta</span>') };
     }
     if (c.key === 'diferencia') {
-      return { ...c, cell: (e) => diffCellHtml(e.diferencia, { max: maxDif, eps: GTN_NET_TOLERANCE, absentLabel: 'sin comparar' }) };
+      // El badge y no la celda entera: la grilla ya pone el <td>, y uno adentro de otro corre las columnas.
+      return { ...c, cell: (e) => diffBadgeHtml(e.diferencia, { max: maxDif, eps: GTN_NET_TOLERANCE, absentLabel: 'sin comparar' }) };
     }
     if (!c.num) return { ...c, cell: (e) => esc(e[c.key] ?? '—') };
     return c;

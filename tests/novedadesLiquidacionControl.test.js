@@ -23,7 +23,7 @@ const { readTabAxton } = await import('./js/parsers/tabAxtonReader.js');
 const { readTotalesConcepto } = await import('./js/parsers/totalesConceptoParser.js');
 const {
   runNovedadesLiquidacion, summarizeNovedadesLiquidacion,
-  claveConcepto, buildCrucePlano, DEFAULT_NOV_LIQ_CONFIG,
+  claveConcepto, buildCrucePlano, DEFAULT_NOV_LIQ_CONFIG, chequeoDelMes,
 } = await import('./js/controls/novedadesLiquidacion.js');
 const { CONTROL_REGISTRY } = await import('./js/controls/registry.js');
 const { computeSemaforoStatus } = await import('./js/controls/semaforo.js');
@@ -780,6 +780,34 @@ const filaDe = (res, legajo, codigo) =>
   const vieja = de([ok1, ok2]);
   delete vieja.summary.legajosEnComun; delete vieja.noParseables; delete vieja.filasSinLegajoImportador;
   assert('una corrida vieja sin esos campos se resume igual', color(vieja) === 'ok');
+}
+
+// ── El mes de los archivos: se dice cuáles se miraron (OTR-6) ────────────────
+{
+  const { semaforoTierOf } = await import('./js/controls/semaforo.js');
+  const base = correr({
+    nov: importador([['Legajo', 'Apellido y Nombres', '1000'], ['1', 'Sanguinetti', '30$150000']]),
+    tab: tabuladoConCantidades(['1000 - Sueldo Basico'],
+      [['1', 'Sanguinetti', 'Mensual', 30, 150000, 1, 150000]], ['TOTAL GENERAL', null, null, 30, 150000, 1, 150000]),
+  });
+  const con = (periodoTabulado, periodoTotalizador, coinciden) => ({ ...base, periodoTabulado, periodoTotalizador,
+    summary: { ...base.summary, periodosCoinciden: coinciden } });
+  const color = (r) => semaforoTierOf(summarizeNovedadesLiquidacion(r), 2);
+
+  const bien = chequeoDelMes(con('2026-07', '2026-07', true));
+  assert('con los dos en el mes elegido nombra los dos que miró, no "los tres"',
+    bien.ok && /Tabulado/.test(bien.label) && /Totales de Concepto/.test(bien.label) && !/tres/.test(bien.label));
+  assert('…y avisa que el importador no dice de qué mes es', /importador/.test(bien.detail) && /no dice/.test(bien.detail));
+  const uno = chequeoDelMes(con('2026-07', null, true));
+  assert('si sólo el Tabulado lo declara, sólo nombra el Tabulado', uno.ok && !/Totales/.test(uno.label));
+  assert('si ninguno lo declara, no da el chequeo por bueno', chequeoDelMes(con(null, null, null)).ok === false);
+
+  const mal = con('2026-06', '2026-07', false);
+  assert('con un archivo de otro mes: no pasa el chequeo, no sale verde y lo dice el titular',
+    chequeoDelMes(mal).ok === false && color(mal) === 'warn'
+    && /Junio 2026/i.test(summarizeNovedadesLiquidacion(mal).headline));
+  assert('en el mes elegido, o sin forma de saberlo, el color no cambia',
+    color(con('2026-07', '2026-07', true)) === 'ok' && color(con(null, null, null)) === 'ok');
 }
 
 console.log(`\n${ok} OK, ${fail} FAIL`);

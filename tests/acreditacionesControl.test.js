@@ -458,5 +458,87 @@ assert('run() con todas las filas de provisiones devuelve error',
 assert('summarize() de un error no rompe',
   ctrl.summarize(ctrl.run([], [], { period: '2026-07' })).status === 'warning');
 
+// ── Del archivo al cierre: importes, total de Axton y mes ────────────────────
+{
+  const XLSXmod = await import('xlsx');
+  globalThis.XLSX = XLSXmod;
+  const { parseAcreditaciones } = await import('./js/parsers/acreditacionesParser.js');
+  const { semaforoTierOf } = await import('./js/controls/semaforo.js');
+  const ENC = ['Legajo', 'Apellido y Nombre', 'CUIT', 'Cliente', 'U.O. Cliente', 'Liquidacion', 'Neto', 'Listado', 'Descripcion', 'Fecha Acreditacion', 'Banco', 'CBU', 'Empresa'];
+  const MENSUAL = 'Mensual c/sobregiro Julio 2026 (Mensuales 07-2026) (C)';
+  const acred = (legajo, nombre, neto, { liq = MENSUAL, listado = '10', fecha = '2026-07-31' } = {}) =>
+    [legajo, nombre, 'inventado', 'Cliente', 'Planta', liq, neto, listado, '', fecha, 'Banco Uno', legajo === '2' ? CBU2 : CBU1, 'Empresa'];
+  const total = (neto) => ['', 'TOTAL GENERAL', '', '', '', '', neto, '', '', '', '', '', ''];
+  const xlsx = (filas) => {
+    const wb = XLSXmod.utils.book_new();
+    XLSXmod.utils.book_append_sheet(wb, XLSXmod.utils.aoa_to_sheet([['----'], ENC, ...filas]), 'contacred');
+    return XLSXmod.write(wb, { type: 'array', bookType: 'xlsx' });
+  };
+  const html = (filas) => new TextEncoder().encode('<table>'
+    + [['----'], ENC, ...filas].map(f => `<tr>${f.map(c => `<td>${c}</td>`).join('')}</tr>`).join('') + '</table>').buffer;
+  const correr = (buf, period = '2026-07') => {
+    const { parsedRows, parseMetadata } = parseAcreditaciones(buf);
+    const r = ctrl.run(parsedRows, [], { period, acreditacionesMeta: parseMetadata });
+    return { r, s: ctrl.summarize(r), meta: parseMetadata };
+  };
+
+  const deHtml = correr(html([acred('1', 'SANGUINETTI JAVIER', '980.000'), acred('2', 'FALCIONI JULIO CESAR', '1.250,50'), total('981.250,50')]));
+  assert('el .xls que es HTML: "980.000" son novecientos ochenta mil',
+    deHtml.r.summary.totalAcreditado === 981250.5 && deHtml.meta.totalGeneral === 981250.5);
+  assert('…y cierra contra el TOTAL GENERAL de Axton, en verde', semaforoTierOf(deHtml.s, 2) === 'ok');
+
+  const distinto = correr(xlsx([acred('1', 'SANGUINETTI JAVIER', 1000), acred('2', 'FALCIONI JULIO CESAR', 500), total(2000)]));
+  assert('si las filas no suman el TOTAL GENERAL, la diferencia se ve y no sale verde',
+    distinto.r.summary.totalOrigen === 2000 && distinto.r.summary.diferencia !== 0 && semaforoTierOf(distinto.s, 2) !== 'ok');
+
+  const sinTotal = correr(xlsx([acred('1', 'SANGUINETTI JAVIER', 1000)]));
+  assert('sin la fila TOTAL GENERAL avisa al subirlo y no afirma que cierra',
+    sinTotal.meta.totalGeneral === null && sinTotal.meta.warnings.some(w => w.includes('TOTAL GENERAL'))
+    && semaforoTierOf(sinTotal.s, 2) === 'warn' && !/cierra exacto/.test(sinTotal.s.headline + sinTotal.s.contextNote));
+
+  const ilegible = correr(xlsx([acred('1', 'SANGUINETTI JAVIER', 1000), acred('2', 'FALCIONI JULIO CESAR', 'a confirmar', { listado: '', fecha: '' }), total(1000)]));
+  assert('un neto que no se lee no desaparece ni vale 0: queda marcado y no sale verde',
+    ilegible.r.summary.importesIlegibles === 1 && semaforoTierOf(ilegible.s, 2) !== 'ok'
+    && ilegible.meta.warnings.some(w => w.includes('fila 4')) && ilegible.meta.warnings.every(w => !/FALCIONI/.test(w)));
+
+  const huerfana = correr(xlsx([acred('1', 'SANGUINETTI JAVIER', 1000), acred('', 'FALCIONI JULIO CESAR', 500), total(1500)]));
+  assert('una fila con importe y sin legajo se cuenta y no sale verde',
+    huerfana.r.summary.filasSinLegajo === 1 && semaforoTierOf(huerfana.s, 2) !== 'ok');
+
+  const otroMes = correr(xlsx([acred('1', 'SANGUINETTI JAVIER', 1000), total(1000)]), '2026-09');
+  assert('un archivo de otro mes se genera igual, avisa y no sale verde',
+    otroMes.r.otroMes?.filePeriod === '2026-07' && otroMes.r.listas.length === 1
+    && semaforoTierOf(otroMes.s, 2) === 'warn' && /julio|07\/2026/i.test(otroMes.s.headline + otroMes.s.contextNote));
+  const mesSiguiente = correr(xlsx([acred('1', 'SANGUINETTI JAVIER', 1000, { liq: 'Reintegro especial', fecha: '2026-08-04' }), total(1000)]));
+  assert('que se acredite los primeros días del mes siguiente no es otro mes', mesSiguiente.r.otroMes === null);
+
+  assert('…y como el mes se deduce del texto de las liquidaciones, dice que parece y no que es',
+    /el archivo parece de Julio 2026/.test(otroMes.s.headline) && !/archivo es de/.test(otroMes.s.headline + otroMes.s.warnText));
+
+  // La fila del total, con las otras formas de escribirla.
+  const dos = [acred('1', 'SANGUINETTI JAVIER', 1000), acred('2', 'FALCIONI JULIO CESAR', 500)];
+  const pie = (legajo, nombre, neto = 1500) => [legajo, nombre, '', '', '', '', neto, '', '', '', '', '', ''];
+  for (const [legajo, nombre] of [['Total', ''], ['', 'Total'], ['TOTAL:', ''], ['Total General (2 legajos)', ''], ['', 'Total General (2 legajos)'], ['', 'Totales Generales']]) {
+    const { meta, r, s } = correr(xlsx([...dos, pie(legajo, nombre)]));
+    assert(`"${legajo || nombre}" en ${legajo ? 'el legajo' : 'el nombre'} es la fila del total`,
+      meta.totalGeneral === 1500 && meta.totalRows === 2 && r.summary.filasSinLegajo === 0 && semaforoTierOf(s, 2) === 'ok');
+  }
+  const conApellido = correr(xlsx([acred('1', 'TOTAL', 1000), acred('2', 'FALCIONI JULIO CESAR', 500), pie('TOTAL GENERAL', '')]));
+  assert('un empleado que se llama Total sigue siendo un empleado', conApellido.meta.totalRows === 2 && conApellido.meta.totalGeneral === 1500);
+  const sinSuLegajo = correr(xlsx([...dos, acred('', 'TOTAL', 700)]));
+  assert('…y si le falta el legajo se avisa, no se toma por el total', sinSuLegajo.meta.totalGeneral === null && sinSuLegajo.r.summary.filasSinLegajo === 1);
+  assert('varias filas que dicen sólo "Total" son las de cada listado: ninguna es la del archivo',
+    correr(xlsx([dos[0], pie('Total', '', 1000), dos[1], pie('Total', '', 500)])).meta.totalGeneral === null
+    && correr(xlsx([dos[0], pie('Total', '', 1000), dos[1]])).meta.totalGeneral === null
+    && correr(xlsx([dos[0], pie('Total', '', 1000), dos[1], pie('Total', '', 500), pie('TOTAL GENERAL', '')])).meta.totalGeneral === 1500);
+
+  // Una corrida guardada antes de leer el TOTAL GENERAL.
+  const vieja = { ...deHtml.r, otroMes: undefined, _origen: undefined,
+    summary: { ...deHtml.r.summary, totalGeneral: undefined, importesIlegibles: undefined, filasSinLegajo: undefined } };
+  const sv = ctrl.summarize(vieja);
+  assert('una corrida vieja conserva su color y no inventa avisos',
+    semaforoTierOf(sv, 2) === 'ok' && !/undefined|NaN/.test(JSON.stringify(sv)));
+}
+
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail) process.exit(1);

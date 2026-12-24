@@ -4,6 +4,9 @@
 //
 // Datos 100% inventados.
 
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import { test, expect } from '@playwright/test';
 import { carpetaPaquete } from './helpers/paqueteBanfield.js';
 
@@ -254,5 +257,62 @@ test.describe('Paso 6 · los textos en idioma del analista', () => {
     await expect(page.locator('.run-details')).toContainText('Marcar como revisado');
     await expect(page.locator('.run-details')).not.toContainText('Marcar como definitivo');
     expect(errores).toEqual([]);
+  });
+});
+
+test.describe('Auditoría del 24/12/2026 · lo que llega roto, repetido o tarde', () => {
+  test('un paquete cortado lo dice en rojo y los controles que usan esa tabla no corren', async ({ page }) => {
+    await crearCliente(page, 'Banfield Cortado', 'BANFIELD');
+    await abrirPaquete(page, 'Banfield Cortado');
+    await soltarPaquete(page, { mas: { 'fases_alta.csv': 'ID_EMPLEADO;FEC_ALTA_EMPLEADO;FEC_BAJA\r\n1;2020-01-01 00:00:00;\r\n2;2020-0' } });
+    await expect(page.locator('.js-tablas-rotas')).toContainText('La tabla fases_alta llegó cortada: la última fila está incompleta');
+    await expect(page.locator('.js-control[data-control="m4p_dotacion"]')).toHaveAttribute('data-estado', 'no_puede');
+    await expect(page.locator('.js-control[data-control="m4p_vacaciones"]')).not.toHaveAttribute('data-estado', 'no_puede');
+    await page.locator('.js-ver-tablas').click();
+    await expect(page.locator('.js-tablas tr', { hasText: 'fases_alta' }).locator('.badge--danger')).toContainText('llegó cortada');
+  });
+
+  test('una carpeta con dos paquetes adentro no se carga, lo dice, y el que estaba sigue', async ({ page }) => {
+    await crearCliente(page, 'Banfield Dos', 'BANFIELD');
+    await abrirPaquete(page, 'Banfield Dos');
+    await soltarPaquete(page);
+    const raiz = fs.mkdtempSync(path.join(os.tmpdir(), 'paquete-e2e-dos-'));
+    for (const v of ['v1', 'v2']) fs.cpSync(carpetaPaquete(), path.join(raiz, `2026-11 Mensual ${v}`), { recursive: true });
+    await page.locator('.js-input').setInputFiles(raiz);
+    const error = page.locator('.js-error-carga');
+    await expect(error).toContainText('Llegó más de un paquete junto ("2026-11 Mensual v1" y "2026-11 Mensual v2")');
+    await expect(error).toContainText('Sigue cargado el paquete que estaba (BANFIELD 2026-11 Mensual v1)');
+    await expect(page.locator('.js-run')).toBeEnabled();
+  });
+
+  test('si el analista se va mientras se lee la carpeta, el paquete no aparece sobre la otra pantalla', async ({ page }) => {
+    await crearCliente(page, 'Banfield Seva', 'BANFIELD');
+    await abrirPaquete(page, 'Banfield Seva');
+    await page.evaluate(() => {
+      const leer = Blob.prototype.text;
+      Blob.prototype.text = async function () { await new Promise((r) => { window.__seguir = r; }); window.__siguio = true; return leer.call(this); };
+    });
+    await page.locator('.js-input').setInputFiles(carpetaPaquete());
+    await page.waitForFunction(() => !!window.__seguir);
+    await page.evaluate(() => { window.location.hash = '#/'; });
+    await expect(page.locator('.home-table__row', { hasText: 'Banfield Seva' })).toBeVisible();
+    await page.evaluate(() => window.__seguir());
+    await page.waitForFunction(() => window.__siguio === true);
+    await page.waitForTimeout(500);     // lo que se prueba es que no pase nada después
+    await expect(page.locator('.home-table__row', { hasText: 'Banfield Seva' })).toBeVisible();
+    await expect(page.locator('.js-identificacion')).toHaveCount(0);
+  });
+
+  test('la corrida guarda qué empresas miró', async ({ page }) => {
+    await crearCliente(page, 'Banfield Empresas', 'BANFIELD');
+    await abrirPaquete(page, 'Banfield Empresas');
+    await soltarPaquete(page);
+    await page.locator('.js-run').click();
+    await expect(page).toHaveURL(/#\/control-results\/\d+/);
+    const empresas = await page.evaluate(async () => {
+      const { getControlRun } = await import('/js/db.js');
+      return (await getControlRun(Number(window.location.hash.split('/').pop()))).empresas;
+    });
+    expect(empresas).toEqual(['A']);
   });
 });

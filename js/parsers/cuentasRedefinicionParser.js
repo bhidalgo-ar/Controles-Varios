@@ -36,6 +36,7 @@
 /* global XLSX */
 import { isHtmlTabulado, decodeHtmlTabulado } from './tabuladoHtml.js';
 import { leerLibro } from '../utils/leerExcel.js';
+import { severalSheetsText } from './leerHoja.js';
 
 const NOMBRE_HEADERS = ['nombre'];
 const CODIGO_HEADERS = ['codigo'];
@@ -49,7 +50,7 @@ function normHeader(h) {
     .toLowerCase().replace(/\s+/g, ' ').trim();
 }
 
-/** Filas del archivo como matriz de texto, venga como .xlsx real o como HTML. */
+/** Filas del archivo como matriz de texto, venga como .xlsx real o como HTML, y lo que haya que avisar de la hoja. */
 function leerFilas(arrayBuffer) {
   if (isHtmlTabulado(arrayBuffer)) {
     const html = decodeHtmlTabulado(arrayBuffer);
@@ -65,14 +66,15 @@ function leerFilas(arrayBuffer) {
       }
       filas.push(celdas);
     }
-    return filas;
+    return { filas, avisos: [] };
   }
 
   const wb = leerLibro(arrayBuffer, { type: 'array', cellDates: false });
   const ws = wb.Sheets[wb.SheetNames[0]];
   if (!ws) throw new Error('El reporte de cuentas no tiene ninguna hoja para leer.');
-  return XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: null, blankrows: true })
+  const filas = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: null, blankrows: true })
     .map(f => (Array.isArray(f) ? f.map(v => (v === null || v === undefined ? '' : String(v).trim())) : []));
+  return { filas, avisos: [severalSheetsText(wb, wb.SheetNames[0])].filter(Boolean) };
 }
 
 /**
@@ -82,7 +84,7 @@ function leerFilas(arrayBuffer) {
  * @returns {{ parsedRows: object[], parseMetadata: object }}
  */
 export function parseCuentasRedefinicion(arrayBuffer) {
-  const filas = leerFilas(arrayBuffer);
+  const { filas, avisos } = leerFilas(arrayBuffer);
 
   // Fila de encabezados: la primera que tenga "Nombre" y, después, un "Codigo".
   let idxHeader = -1, colNombre = -1, colCodigo = -1, colCeco = -1, colReemplazar = -1;
@@ -156,13 +158,14 @@ export function parseCuentasRedefinicion(arrayBuffer) {
       // tarjeta del archivo para que se entienda por qué quedan sin código.
       sinCuentaAReemplazar:  colReemplazar === -1,
       cuentasAReemplazar:    aReemplazar.size,
+      ...(avisos.length ? { warnings: avisos } : {}),
     },
   };
 }
 
 /** Encabezados y muestra para la pantalla de confirmación. */
 export function detectHeaders(arrayBuffer) {
-  const filas = leerFilas(arrayBuffer);
+  const { filas } = leerFilas(arrayBuffer);
   const idx = filas.findIndex(f => (f || []).some(c => NOMBRE_HEADERS.includes(normHeader(c))));
   const headers = idx === -1 ? (filas[0] || []) : filas[idx];
   return { headers, preview: filas.slice(idx + 1, idx + 4) };

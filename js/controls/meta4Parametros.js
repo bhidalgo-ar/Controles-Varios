@@ -107,22 +107,22 @@ export const PARAM_DEFS = {
   umbral_neto_pct: {
     default: 10, tipo: 'porcentaje', controles: ['m4p_netos'],
     label: 'Desde qué variación se marca el neto, en %',
-    ayuda: 'Variación de netos marca al legajo cuyo neto habitual cambia más que este porcentaje contra el mes anterior. Un número entre 0 y 100, por ejemplo 15 o 12,5. Vacío: 10 %.',
+    ayuda: 'Variación de netos marca al legajo cuyo neto habitual, o cuyos haberes habituales, cambian más que este porcentaje contra el mes anterior. Un número entre 0 y 100, por ejemplo 15 o 12,5. Vacío: 10 %.',
   },
   concepto_total_jub: {
-    default: [], tipo: 'conceptos', controles: ['m4p_aportes'],
+    default: [], tipo: 'conceptos', controles: ['m4p_aportes', 'm4p_netos'],
     label: 'Conceptos del total de jubilación (mes + SAC)',
-    ayuda: 'Números de concepto, separados por coma, que se suman y reemplazan al 6005 en el tope de aportes. Vacío: el 6005. AYSA, que no graba el SAC en el total del mes: 6015 + 6002.',
+    ayuda: 'Números de concepto, separados por coma, que se suman y reemplazan al 6005 en el tope de aportes y en la variación de netos. Vacío: el 6005. AYSA, que no graba el SAC en el total del mes: 6015 + 6002.',
   },
   concepto_total_ley: {
-    default: [], tipo: 'conceptos', controles: ['m4p_aportes'],
+    default: [], tipo: 'conceptos', controles: ['m4p_aportes', 'm4p_netos'],
     label: 'Conceptos del total de Ley 19.032 (mes + SAC)',
-    ayuda: 'Números de concepto, separados por coma, que se suman y reemplazan al 6018 en el tope de aportes. Vacío: el 6018. AYSA, que no graba el SAC en el total del mes: 6017 + 6012.',
+    ayuda: 'Números de concepto, separados por coma, que se suman y reemplazan al 6018 en el tope de aportes y en la variación de netos. Vacío: el 6018. AYSA, que no graba el SAC en el total del mes: 6017 + 6012.',
   },
   concepto_total_os: {
-    default: [], tipo: 'conceptos', controles: ['m4p_aportes'],
+    default: [], tipo: 'conceptos', controles: ['m4p_aportes', 'm4p_netos'],
     label: 'Conceptos del total de obra social (mes + SAC)',
-    ayuda: 'Números de concepto, separados por coma, que se suman y reemplazan al 6041 en el tope de aportes. Vacío: el 6041. AYSA, que no graba el SAC en el total del mes y lleva el ANSSAL del SAC aparte: 6040 + 6034 + 6044.',
+    ayuda: 'Números de concepto, separados por coma, que se suman y reemplazan al 6041 en el tope de aportes y en la variación de netos. Vacío: el 6041. AYSA, que no graba el SAC en el total del mes y lleva el ANSSAL del SAC aparte: 6040 + 6034 + 6044.',
   },
   columnas_negativas_por_diseno: {
     default: [], tipo: 'columnas', controles: ['m4p_negativos'],

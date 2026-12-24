@@ -46,6 +46,9 @@ export function withMissingControls(run, resultRows) {
  *   · Una corrida sin ningún resultado (cancelada, o que no se pudo guardar) no cuenta.
  *   · Un «Sin controlar» más nuevo no tapa el rojo anterior: no controló nada, así que no lo desmiente. A un verde
  *     o un amarillo sí lo reemplaza, porque lo último que se intentó no cerró.
+ *   · Una corrida que dice qué empresas cubrió (paquete Meta4) sólo reemplaza a otra de las mismas empresas. Si el
+ *     mes se controla empresa por empresa, de cada control vale el peor: el verde de una no tapa el rojo de la otra.
+ *     Una corrida que no lo dice (el asistente, o una vieja) vale para todas, como siempre.
  *
  * @param {{run: object, rows: object[]}[]} runs  las corridas con sus resultados, en cualquier orden
  * @param {object} opts
@@ -62,24 +65,57 @@ export function latestResultByControl(runs, { registry, thresholdPct, preferDefi
       || String(b.run.createdAt || '').localeCompare(String(a.run.createdAt || ''))
       || (b.run.id || 0) - (a.run.id || 0));
 
+  // Cada resultado se resume una sola vez, aunque se mire en varias empresas.
+  const evaluated = ordered.map(({ run, rows }) => ({
+    run,
+    results: withMissingControls(run, rows).filter(row => registry[row.controlId]).map(row => {
+      const ctrl = registry[row.controlId];
+      const summary = safeSummarize(ctrl, row.results);
+      return { run, row, ctrl, summary, tier: semaforoTierOf(summary, thresholdPct) };
+    }),
+  }));
+  const companiesOf = (run) => (Array.isArray(run.empresas) ? run.empresas : []);
+  const companies = [...new Set(evaluated.flatMap(({ run }) => companiesOf(run)))];
+  if (companies.length <= 1) return latestOf(evaluated);
+
+  const perCompany = companies.map(c => latestOf(evaluated.filter(({ run }) => !companiesOf(run).length || companiesOf(run).includes(c))));
+  const out = new Map();
+  for (const { results } of evaluated) {        // en el orden de siempre: primero lo de la corrida más nueva
+    for (const { row: { controlId } } of results) {
+      if (out.has(controlId)) continue;
+      out.set(controlId, perCompany.map(m => m.get(controlId)).filter(Boolean).reduce(worstOf));
+    }
+  }
+  return out;
+}
+
+/** Del que más pide atención al que menos (el mismo orden que usa el inicio para elegir qué corrida abrir). */
+const TIER_WEIGHT = { error: 0, warn: 1, unchecked: 2, ok: 3, info: 4 };
+
+/** El peor de dos resultados del mismo control; a igual color, el de la corrida más nueva. */
+function worstOf(a, b) {
+  const diff = TIER_WEIGHT[b.tier] - TIER_WEIGHT[a.tier];
+  return diff < 0 || (diff === 0 && String(b.run.createdAt || '') > String(a.run.createdAt || '')) ? b : a;
+}
+
+/** El resultado que vale de cada control entre corridas que se reemplazan unas a otras, ya ordenadas. */
+function latestOf(evaluated) {
   const out = new Map();
   const settled = new Set();   // los que ya tienen un resultado que sí controló
   const signed = new Set();    // los que ya se miraron en su último definitivo
-  for (const { run, rows } of ordered) {
-    for (const row of withMissingControls(run, rows)) {
-      const ctrl = registry[row.controlId];
+  for (const { run, results } of evaluated) {
+    for (const result of results) {
+      const { row, tier } = result;
       const lookForSigned = !!run.isDefinitive && !signed.has(row.controlId);
-      if (!ctrl || (settled.has(row.controlId) && !lookForSigned)) continue;
-      const summary = safeSummarize(ctrl, row.results);
-      const tier = semaforoTierOf(summary, thresholdPct);
+      if (settled.has(row.controlId) && !lookForSigned) continue;
       if (run.isDefinitive) signed.add(row.controlId);
       if (settled.has(row.controlId)) {
         const latest = out.get(row.controlId).tier;
         const signedIsWorse = (tier === 'error' && latest !== 'error') || (tier === 'warn' && latest === 'ok');
-        if (signedIsWorse) out.set(row.controlId, { run, row, ctrl, summary, tier });
+        if (signedIsWorse) out.set(row.controlId, result);
         continue;
       }
-      if (!out.has(row.controlId) || tier === 'error') out.set(row.controlId, { run, row, ctrl, summary, tier });
+      if (!out.has(row.controlId) || tier === 'error') out.set(row.controlId, result);
       if (tier !== 'unchecked') settled.add(row.controlId);
     }
   }

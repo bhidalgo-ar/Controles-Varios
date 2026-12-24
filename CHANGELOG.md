@@ -7,6 +7,127 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(paquete-meta4): los controles corren solos al terminar la extracción y dejan un Excel — 2026-12-24
+
+Todavía no lo ve el analista: falta engancharlo en la PC donde está el portero (D-152).
+
+- `node scripts/controles-automaticos.mjs "<carpeta del paquete>" "<carpeta de las corridas>"` corre los 21 controles del Paquete
+  Meta4 con la configuración publicada, igual que la pantalla, y deja un Excel por corrida: «SPORTLINE 2026-11 Mensual v1.xlsx».
+- El Excel trae un resumen por control, la lista de legajos para revisar (cada uno una vez, con todo lo que se le marcó) y el
+  detalle de cada control. Lo que necesita un archivo del cliente, del banco o de ARCA sale «Sin controlar», con lo que falta.
+- La carpeta se elige al correrlo: puede ser una para todos los clientes o una por cliente.
+
+### fix(controles): una sola regla para decir «hay diferencia», y nadie queda afuera sin nombrarlo — 2026-12-24
+
+Séptima y última tanda de correcciones de la auditoría del código (D-145). **Un archivo ya corrido puede dar distinto al volver a
+correrlo.**
+
+**Si tenés una macro sobre el Excel de Brutos, GS Pers o NR:** suma la columna «Falta en», que corre de lugar a las que siguen. Las macros
+que buscan por posición hay que ajustarlas.
+
+**En todos los controles:**
+- **La diferencia de justo tu monto no se marca,** y ese monto rige igual en la pantalla, los filtros, el Resumen, el Excel, el CSV y el PDF.
+  Antes el Excel podía pintar en rojo lo que la pantalla daba por bueno.
+- **Si falta un archivo, sale «Sin controlar»** y no en rojo. El veredicto dice cuántos se controlaron y cuántos no.
+- **El Resumen cuenta empleados o centros.** Antes, uno con tres conceptos distintos contaba tres veces.
+- **El CSV sale con coma decimal.** Los legajos con ceros adelante los conservan en Brutos, GS Pers y NR.
+- **Buscador:** encuentra a un empleado aunque el filtro lo esconda, y el que coincide exacto sale primero. Con un filtro puesto, la
+  diferencia del TOTAL es la resta de los dos totales que se ven.
+- **Agrupadores:** el doble clic en «Crear» ya no crea dos.
+
+**Control por control:**
+- **Acumuladores Ganancias:** quien estaba en un crudo anterior del año y no está en el último sale nombrado, con lo que tenía acumulado, y
+  el control queda en amarillo. No va a la hoja DATOS.
+- **Rendimiento vs Tabulado y Rendimiento x EE:** el centro o el empleado repetido en el reporte se suma y se avisa.
+- **Reporte Oxbow:** las columnas en otro orden o una fila sin legajo son error. El punto y coma y la coma decimal, advertencia.
+- **Planilla de Perfumistas:** dos columnas del mismo concepto se suman. La cuota devuelta sale en negativo, con el empleado nombrado. Si un
+  total no cierra, ya no dice «lista para descargar».
+- **Saldo de vacaciones:** un mes sin bajas ya no frena por la columna de días de baja. Un código partido en varias columnas se suma.
+- **Reporte suelto de OPmobility:** suma las liquidaciones de cada empleado y no se genera si un total no cierra.
+- **GTN de GSMA:** el concepto que no cierra contra el TOTAL GENERAL deja el control en amarillo. La Planilla ya no sale corrida.
+- **FINADIET:** lista las filas que tienen la misma cuenta al Debe y al Haber.
+- **Variaciones:** si cambió la base del premio, cada período se mide contra la suya y se avisa; si no se puede saber, no muestra
+  porcentajes. Queda en amarillo si un concepto marcado «no se liquidó» trae importe, o si una columna confirmada no está en ninguno de los dos archivos.
+- **EE x CATEG:** quien tuvo una baja y reingresó cuenta como activo.
+
+Con unos 7.000 legajos o más, la Planilla todavía tarda unos segundos en dibujarse. Tests: los de cada control, con datos inventados. Falta
+probarlo con archivos reales: `docs/pruebas-pendientes.md` §10 undecies.
+
+### fix(paquete-meta4): el paquete incompleto no se controla, y lo que no se sabe cómo guarda Meta4 se avisa — 2026-12-24
+
+Sexta tanda de correcciones de la auditoría del código (D-144). **Un paquete ya corrido puede dar distinto al volver a correrlo.**
+
+**Al cargar el paquete:**
+- **Una tabla cortada o vacía se dice en rojo** («El paquete no llegó entero») y los controles que la usan no corren. Antes corrían con
+  lo que había y podían salir en verde.
+- **Dos carpetas juntas** no se cargan. Un error de carga queda escrito, con el paquete que sigue puesto.
+- **El mismo número en dos sociedades** se avisa e impide el verde, porque sus datos se tomaron juntos. No se avisa en Parámetros, que no cuenta
+  legajos, ni cuando es un pase de una sociedad a la otra.
+- **Corrido empresa por empresa,** el inicio ya no tapa el rojo de una con el verde de otra.
+
+**Control por control:**
+- **Variación de netos:** el aguinaldo normal ya no hace parecer que el neto habitual bajó. Marca también si los haberes habituales
+  varían más del umbral aunque el neto no se mueva. Lo que el aguinaldo subió de aportes y Ganancias se comprueba en cada legajo; un
+  descuento nuevo se sigue viendo. La baja con reingreso en el mes ya no queda afuera, y se avisa.
+- **Datos bancarios:** mira el dato vigente al cierre del mes. Antes, quien cambió de cuenta después salía sin dato de pago.
+- **Dotación:** un anticipo o una final sueltos a fin de mes ya no corren la fecha desde la que se cuentan las altas. Quien se fue, volvió y
+  no se liquidó sale a revisar, y no como pase.
+- **Vacaciones:** los días descontados y devueltos en otra paga se avisan como posible anulación.
+- **Sobregiros:** el viejo que no se terminó de recuperar dice «Queda deuda», cuánto falta y desde qué mes. Lo posterior al mes no cuenta.
+- **Vencimientos:** sin contratos para mirar no sale en verde.
+- **Aportes sobre SAC:** los días del semestre repetidos en dos pagas salen «A confirmar».
+- **SIRADIG y Cargas de familia:** con varias importaciones vale la última. El hijo de 18 a 24 importado igual que en ARCA ya no se marca.
+- **Contabilidad desglosada:** el contabilizado sin ninguna paga sale para revisar. Antes se contaba como de otra empresa. Las
+  líneas del asiento sin legajo se cuentan aparte.
+- **Ausentismo:** la licencia que cruza de mes se compara en todos los meses que toca. Si el mes cierra pero en total se liquidó más
+  que lo cargado, avisa en amarillo.
+- **Planilla del cliente:** avisa la hoja con datos que no se leyó y la novedad sin legajo.
+- **Acreditación bancaria:** avisa si el archivo del banco parece de otro mes, y lee bien el Excel que en realidad es una página web
+  y el TXT de Santander que perdió los espacios del final.
+
+Tests: `tests/meta4Paquete*.test.js` y `tests/e2e/paqueteMeta4Uso.spec.js`, con datos inventados. Falta probarlo con paquetes reales:
+`docs/pruebas-pendientes.md` §10 decies.
+
+### fix(archivos): se avisa el archivo de otro mes, de otra empresa o subido dos veces — 2026-12-24
+
+Quinta tanda de correcciones de la auditoría del código (D-143).
+- **Tabulado de Axton:** si dice ser de otro mes, o de una empresa que no parece la del cliente, avisa en el Paso 2, al ejecutar y arriba
+  del resultado. Se puede seguir y no cambia el color. El Tabulado de Meta4 no trae ese dato.
+- **Acreditaciones, Asiento Piano, Desglosada (COTY) y Novedades vs Liquidación:** con un archivo de otro mes no salen en verde. En
+  Acreditaciones el mes se deduce de las fechas de pago, y el aviso dice que «parece» de otro mes.
+- **El mismo archivo dos veces** se detecta aunque tenga el mismo nombre.
+- **Acumuladores Ganancias:** dos archivos del mismo mes no dejan correr; antes se sumaban y la doceava salía al doble. Si son de
+  empresas distintas, se tilda «Es del mismo mes, pero de otra empresa» y el resultado suma la columna Empresa. El
+  mismo crudo cargado en dos meses distintos tampoco deja correr.
+- **Una columna guardada que el archivo ya no trae** se vuelve a buscar. Si no aparece, el campo queda vacío y dice cuál era.
+- **Dos columnas que pueden ser el mismo concepto:** la app no elige, te lo pregunta.
+- **Rendimiento vs Asiento, clasificación por cuenta:** antes de guardar nombra las líneas que no entendió, «Restaurar» pide confirmar y
+  una cuenta en dos categorías se avisa.
+- Tests: `tests/e2e/tabuladoDeOtroMes.spec.js`, `tests/contaMerge.test.js` y `tests/staleTabConfig.test.js`, con datos inventados. Falta
+  probarlo con archivos reales: `docs/pruebas-pendientes.md` §10 nonies.
+
+### fix(lectura): un importe que no se puede leer queda sin dato y se avisa, en vez de valer cero — 2026-12-24
+
+Cuarta tanda de correcciones de la auditoría del código (D-143). **Un archivo ya corrido puede dar distinto al volver a correrlo.**
+- **En todos los controles:** el importe con el menos al final («1.234,56-») o sin centavos («500.-») se lee bien. Un `#N/D`, una fecha o un texto con números no
+  se convierte: el aviso dice cuántos son y en qué celdas. Si el libro tiene varias hojas con datos, dice cuál se leyó y si está oculta.
+- **Neteo del asiento de Marval:** un `#N/D` en el Debe o el Haber ya no pasa como vacío: frena. En la cuenta contable, dice en qué fila está.
+  Un importe como «1.234», sin decimales, sigue frenando por ambiguo.
+- **Acreditaciones:** cierra contra la fila de total de Axton («Total General» o «Total»), no contra la suma de lo leído. Sin esa fila sale en
+  amarillo. El `.xls`
+  tal como baja de Axton se lee bien.
+- **Acumuladores Ganancias:** con un importe ilegible, el concepto y el SAC teórico salen vacíos en el Excel y el legajo queda «Sin
+  comparar». También lee el `.xls` de Axton.
+- **Importador de Novedades:** «5 HS 100%» ya no entra como 5100, y el `#N/D` ya no se toma como vacío: quedan afuera, con su celda. Dos
+  columnas con el mismo código se suman y se avisa. Ya no se pierde una columna de concepto sin código numérico.
+- **Rendimiento vs Asiento:** un importe ilegible deja ese rubro y el costo total sin comparar en ese centro.
+- **Asiento Piano y Desglosada (COTY):** el Totales de Concepto vuelto a guardar como `.xlsx` se lee bien.
+- **Tabulado:** acepta legajos con letras y avisa las filas que no son ni un legajo ni un total. El de Axton avisa también los importes
+  ilegibles, con su celda. El de Axton con cantidad e importe por
+  concepto se rechaza con un error donde sólo se esperaban importes.
+- Tests: `tests/lecturaComun.test.js` y los de cada control, con datos inventados. Falta probarlo con archivos reales:
+  `docs/pruebas-pendientes.md` §10 nonies.
+
 ### feat(resultados): modo revisión, una diferencia por vez y lo decidido queda guardado — 2026-12-24
 
 Decimocuarto paso del rediseño (D-139).

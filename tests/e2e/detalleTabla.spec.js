@@ -138,3 +138,70 @@ test('el encabezado de dos niveles se pega escalonado y cada grupo tiene su tint
 test('el buscador dice por qué se puede buscar', async ({ page }) => {
   await expect(page.locator('.table-search__input')).toHaveAttribute('placeholder', 'Buscá por legajo o nombre…');
 });
+
+test('con el filtro puesto, la diferencia del TOTAL es la resta de los dos totales de al lado', async ({ page }) => {
+  // CVITANICH está sólo en el Reporte: cuenta como diferencia (D-140), así que entra en el filtro que arranca
+  // puesto, y su columna CTRL dice "sin comparar". Sumando las celdas de CTRL, el total daba -15.000,00.
+  await page.evaluate(async () => {
+    const { runBrutos, renderBrutosResults } = await import('/js/controls/brutos.js');
+    const host = document.getElementById('host');
+    host.innerHTML = '';
+    const results = runBrutos(
+      [{ L: '826', S: 1800000, A: 0 }, { L: '830', S: 500000, A: 0 }, { L: '840', S: 700000, A: 0 }],
+      [{ L: '826', N: 'SANGUINETTI JAVIER', S: 1785000, A: 0 }, { L: '840', N: 'URZI AGUSTIN', S: 700000, A: 0 }],
+      { brutos: { legajoColumn: 'L', salBaseColumn: 'S', aCuFutAumenColumn: 'A' },
+        tab: { empleadoColumn: 'L', apellidoNombreColumn: 'N', tabSalBaseColumn: 'S', tabACuFutAumenColumn: 'A' } });
+    renderBrutosResults(results, host);
+  });
+  await page.click('text=Planilla');
+  await expect(page.locator('.results-chip--active')).toHaveText(/Con diferencia/);
+  await expect(page.locator('table.rb-grid tbody tr:visible')).toHaveCount(2);
+
+  const pie = page.locator('table.rb-grid tfoot tr').first().locator('td, th');
+  await expect(pie.first()).toContainText('TOTAL de la selección');
+  const importes = (await pie.allTextContents()).filter(t => /^[-+−]?[\d.]+,\d\d$/.test(t.trim())).slice(0, 3);
+  expect(importes).toEqual(['2.300.000,00', '1.785.000,00', '-515.000,00']);
+
+  // Sin filtro vuelve el TOTAL de toda la tabla, que ya se calculaba así.
+  await page.locator('.results-chip', { hasText: 'Todos' }).click();
+  await expect(pie.first()).toContainText('TOTAL — 3 legajos');
+});
+
+// ── El legajo buscado se ve siempre ──────────────────────────────────────────
+
+test('buscar un legajo que el filtro esconde lo muestra, lo avisa, y al limpiar vuelve el filtro', async ({ page }) => {
+  const estado = page.locator('.results-toolbar select[data-chips]');
+  await expect(estado).toHaveValue('conDif');
+
+  await page.locator('.table-search__input').fill('870');
+  await page.locator('.table-search__input').press('Enter');
+  const visibles = page.locator('table.rb-grid tbody tr:visible');
+  await expect(visibles).toHaveCount(1);
+  await expect(visibles.first()).toContainText('DATOLO JESUS');
+  await expect(page.locator('.results-chip--active')).toHaveText(/Todos/);
+  await expect(page.locator('.results-toolbar__hint')).toContainText('no entra en el filtro que estaba puesto');
+
+  // Buscar después uno que sí entra en el filtro no deja el aviso del anterior.
+  await page.locator('.table-search__input').fill('826');
+  await page.locator('.table-search__input').press('Enter');
+  await expect(visibles).toHaveCount(1);
+  await expect(visibles.first()).toContainText('SANGUINETTI JAVIER');
+  await expect(page.locator('.results-toolbar__hint')).toHaveCount(0);
+  await expect(estado).toHaveValue('conDif');
+
+  await page.locator('.table-search__input').fill('870');
+  await page.locator('.table-search__input').press('Enter');
+  await expect(estado).toHaveValue('todos');
+  await page.locator('.table-search__clear').click();
+  await expect(estado).toHaveValue('conDif');
+  await expect(visibles).toHaveCount(2);
+});
+
+test('si después de la búsqueda el analista elige otro filtro, al limpiar queda el que eligió', async ({ page }) => {
+  await page.locator('.table-search__input').fill('870');
+  await page.locator('.table-search__input').press('Enter');
+  await page.locator('.results-chip', { hasText: 'Al centavo' }).click();
+  await expect(page.locator('.results-toolbar__hint')).toHaveCount(0);
+  await page.locator('.table-search__clear').click();
+  await expect(page.locator('.results-chip--active')).toHaveText(/Al centavo/);
+});

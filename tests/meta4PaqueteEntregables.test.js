@@ -269,6 +269,15 @@ const FORZ_TABLAS = {
   assert('11: sin fases_alta queda "listo con menos" y compara también la fase vieja',
     ev.estado === 'listo_con_menos' && sf.sinMirar?.length === 1 && sf.filas.filter(x => x.legajo === '5').length === 2 && !sf.conteos.detalle['fase de alta vieja'], { ev, sinMirar: sf.sinMirar });
   const { val_fase_alta: _v, ...sinTabla } = FORZ_TABLAS;
+  {
+    // Reingreso ya cargado cuando se bajó el paquete (PQA-11): la fase que vale en noviembre es la vieja.
+    const reing = correr(runM4pForzados, { conceptos: CONCEPTOS, rl_columnas: RL,
+      fases_alta: [{ ID_EMPLEADO: '1', FEC_ALTA_EMPLEADO: '2020-01-01 00:00:00', FEC_BAJA: '2026-11-30 00:00:00' }, { ID_EMPLEADO: '1', FEC_ALTA_EMPLEADO: '2026-12-15 00:00:00', FEC_BAJA: '' }],
+      val_fase_alta: [{ ID_EMPLEADO: '1', FEC_ALTA_EMPLEADO: '2020-01-01 00:00:00', ID_CONCEPTO: '1000', FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: '', VALOR: '1200' }],
+      acumulado_largo: [fila('1', '2026-11-28', '2026-11-01', 'IMP_SUELDO', 1000)] });
+    assert('11: una fase que empieza después del mes no tapa a la del mes: el valor distinto sale',
+      reing.conteos.evaluados === 1 && reing.conteos.alertas === 1, reing.conteos);
+  }
   assert('11: sin val_fase_alta no corre y dice qué falta', correr(runM4pForzados, sinTabla).error?.includes('val_fase_alta'));
 }
 
@@ -310,7 +319,8 @@ const DESG_TABLAS = {
 };
 
 {
-  const r = correr(runM4pDesglosada, DESG_TABLAS);
+  // El 99 es de la empresa B y la extracción se pidió para la A: es de otra empresa, comprobado.
+  const r = correr(runM4pDesglosada, { ...DESG_TABLAS, hist_empresas_base: hist(['99'], 'B') }, { empresaExtraccion: 'A' });
   const de = (l) => r.filas.filter(x => x.legajo === l);
   assert('22: debe = haber por fecha de pago: la paga que balancea no se marca', r.conteos.pagos === 1 && r.conteos.sinBalancear === 0, r.conteos);
   assert('22: el neto de la desglosada (haber − debe) igual al liquidado no se marca', de('1').length === 1 && !de('1')[0].alerta && de('1')[0].netoDesglosada === 800 && de('1')[0].diferencia === 0, de('1'));
@@ -342,6 +352,41 @@ const DESG_TABLAS = {
     b2.conteos.sinBalancear === 1 && fb?.alerta && fb.diferencia === 1.5 && b2.conteos.alertas === 0 && b2.pisoRojo === true
     && semaforoTierOf(summarizeM4pDesglosada(b2)) === 'error' && summarizeM4pDesglosada(b2).headline.includes('no balancea'), fb);
   assert('22: si todas las pagas balancean no hay piso rojo', b1.pisoRojo === false && !summarizeM4pDesglosada(b1).semaforoFloor);
+
+  // Contabilizado y sin ninguna paga (PQA-4): antes salía verde, como si fuera "de otra empresa".
+  {
+    const conSinPaga = { ...DESG_TABLAS, hist_empresas: hist(['1', '2']), acumulado_largo: liq('1', '2026-11-28', 800),
+      contab_desg: [...asiento('1', '2026-11-28', 1000, 800), ...asiento('2', '2026-11-28', 6000, 5000)] };
+    const sp = correr(runM4pDesglosada, conSinPaga);
+    const f2 = sp.filas.filter(x => x.legajo === '2');
+    assert('22: contabilizado y sin ninguna paga en el paquete sale para revisar, con el neto que se contabilizó',
+      f2.length === 1 && f2[0].alerta && f2[0].netoDesglosada === 5000 && f2[0].netoLiquidado === null && f2[0].obs.includes('sin ninguna paga'), f2);
+    assert('22: ese legajo cuenta como evaluado y para revisar, y nada dice "otra empresa"',
+      sp.conteos.evaluados === 2 && sp.conteos.alertas === 1 && sp.conteos.sinBalancear === 0 && !sp.notas.some(n => n.includes('otra empresa')), { c: sp.conteos, n: sp.notas });
+    const sinHist = correr(runM4pDesglosada, { ...conSinPaga, hist_empresas: hist(['1']) });
+    assert('22: si no figura en la historia de empresas tampoco se da por hecho que es de otra: sale para revisar', sinHist.conteos.alertas === 1, sinHist.conteos);
+    const otra = correr(runM4pDesglosada, { ...conSinPaga, hist_empresas_base: [...hist(['1'], 'A'), ...hist(['2'], 'B')] }, { empresaExtraccion: 'A' });
+    assert('22: comprobado que es de otra empresa (extracción pedida para A, el legajo está en B), queda afuera y se dice',
+      otra.conteos.alertas === 0 && otra.notas.some(n => n.includes('3 líneas de legajos de otra empresa')), { c: otra.conteos, n: otra.notas });
+    const sinNetoSp = correr(runM4pDesglosada, { ...conSinPaga, contab_desg: [...asiento('1', '2026-11-28', 1000, 800), linea('2', '2026-11-28', '1000', 50, 50)] });
+    assert('22: contabilizado sin paga y sin línea de neto también sale', sinNetoSp.filas.some(x => x.legajo === '2' && x.alerta && x.netoDesglosada === null), sinNetoSp.filas);
+  }
+
+  // Las líneas sin legajo (un total, una provisión) no son un empleado sin paga.
+  for (const [cual, l] of [['vacío', ''], ['cero', '0'], ['ceros', '000']]) {
+    const una = correr(runM4pDesglosada, { ...DESG_TABLAS, hist_empresas: hist(['1']), acumulado_largo: liq('1', '2026-11-28', 800),
+      contab_desg: [...asiento('1', '2026-11-28', 1000, 800), linea(l, '2026-11-28', '7000', 200, 0)] });
+    assert(`22: una línea con el legajo ${cual} se cuenta aparte y se dice: no es un contabilizado sin paga ni cambia el color`,
+      una.conteos.evaluados === 1 && una.conteos.alertas === 0 && una.conteos.sinLegajo === 1 && una.conteos.sinBalancear === 0 && !una.filas.some(x => x.alerta)
+      && una.notas.some(n => n.startsWith('1 línea de la desglosada sin legajo') && n.includes('debe 200,00')) && !una.notas[0].includes('sin ninguna paga')
+      && semaforoTierOf(summarizeM4pDesglosada(una)) === 'ok', { c: una.conteos, n: una.notas, f: una.filas });
+  }
+  const contrapartida = correr(runM4pDesglosada, { ...DESG_TABLAS, hist_empresas: hist(['1']), acumulado_largo: liq('1', '2026-11-28', 800),
+    contab_desg: [...asiento('1', '2026-11-28', 1000, 800), linea('1', '2026-11-28', '7000', 200, 0), linea('', '2026-11-28', '7001', 0, 200)] });
+  assert('22: si la paga no balancea pero sí con la línea sin legajo, lo dice', contrapartida.conteos.sinBalancear === 1
+    && contrapartida.filas.find(x => x.quien === 'Paga del 2026-11-28')?.obs.endsWith('Con la línea sin legajo de esa paga sí balancea.'), contrapartida.filas);
+  const soloSinLeg = correr(runM4pDesglosada, { ...DESG_TABLAS, contab_desg: [linea('', '2026-11-28', '7000', 200, 200)] });
+  assert('22: si todas las líneas del mes vienen sin legajo, no hay nada que medir y se dice', !!soloSinLeg.sinDato && soloSinLeg.sinDato.includes('1 línea no tiene legajo'), soloSinLeg.sinDato);
 
   // Sin líneas en el mes: no hay nada que medir (el cliente no tiene contabilidad de nómina).
   const vacio = correr(runM4pDesglosada, { ...DESG_TABLAS, contab_desg: asiento('1', '2026-10-28', 1000, 800) });

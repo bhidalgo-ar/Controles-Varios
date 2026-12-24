@@ -27,6 +27,7 @@ import { readTabAxton } from './tabAxtonReader.js';
 import { toNum } from '../utils/currency.js';
 import { USD_DIVISOR } from '../exports/gtnGsmaLayout.js';
 import { leerLibro } from '../utils/leerExcel.js';
+import { sheetRows } from './leerHoja.js';
 
 /** El mensaje que pide la spec cuando llega el .xls web de Axton. */
 export const ERROR_XLS_WEB_AXTON =
@@ -115,7 +116,7 @@ function contarImportesNoConcepto(arrayBuffer, m) {
   if (columnas.length === 0) return [];
   const workbook = leerLibro(arrayBuffer, { type: 'array', cellDates: true });
   const sheet = workbook.Sheets[m.sheetName];
-  const rows = sheet ? XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null, blankrows: true }) : [];
+  const rows = sheetRows(sheet);
   const fuera = new Set([...(m.totalGeneralFilas || []), ...(m.filasPostTotal || []), ...(m.filasSinLegajo || [])]);
   return columnas.map(c => {
     let celdasConImporte = 0;

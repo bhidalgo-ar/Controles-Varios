@@ -13,19 +13,21 @@
 /* global XLSX */
 import { mergeParsedFiles } from './mergeFiles.js';
 import { leerLibro } from '../utils/leerExcel.js';
+import { amountReader, unreadableText } from './importesIlegibles.js';
+import { severalSheetsText } from './leerHoja.js';
 
-const REQUIRED_HEADERS = ['ID_EMPLEADO', 'ID_CONCEPTO', 'CC_NOMBRE', 'DEBE', 'HABER'];
+// La cuenta decide la categoría y el código de centro, el área: sin una de las dos, todo
+// saldría sin categorizar o en otro centro sin que nadie diga que falta una columna.
+const REQUIRED_HEADERS = ['ID_EMPLEADO', 'ID_CONCEPTO', 'CUENTA_CONTAB', 'ID_CENTRO_COSTO', 'CC_NOMBRE', 'DEBE', 'HABER'];
 
 function norm(v) { return v == null ? '' : String(v).trim(); }
 
-function toNum(v) {
-  if (v === null || v === undefined || String(v).trim() === '') return null;
-  const n = Number(v);
-  return isNaN(n) ? null : n;
-}
-
 /**
  * Parsea el Excel de Contabilidad Desglosada.
+ *
+ * Una celda de DEBE o HABER vacía es 0: cada fila trae uno de los dos. La que tiene algo
+ * escrito que no es un importe queda en `null` y la fila lleva `unreadable` con la celda.
+ *
  * @param {ArrayBuffer} arrayBuffer
  * @returns {{ parsedRows: object[], parseMetadata: object }}
  */
@@ -47,11 +49,27 @@ export function parseConta(arrayBuffer) {
     );
   }
 
+  const readAmount = amountReader(sheet);
+  const firstCol = XLSX.utils.decode_range(sheet['!ref']).s.c + 1;
+  const debeCol  = firstCol + headers.indexOf('DEBE');
+  const haberCol = firstCol + headers.indexOf('HABER');
+  const allUnreadable = [];
+
   let descartadasSinCC = 0;
   const parsedRows = [];
   const sinCC = new Map();   // cuenta|concepto → fila sumada
 
   for (const row of rawRows) {
+    const unreadable = [];
+    const amount = (col, name) => {
+      const before = unreadable.length;
+      const n = readAmount(row[name], row.__rowNum__ + 1, col, unreadable);
+      return unreadable.length > before ? null : (n ?? 0);
+    };
+    const debe  = amount(debeCol, 'DEBE');
+    const haber = amount(haberCol, 'HABER');
+    allUnreadable.push(...unreadable);
+
     const cc = norm(row['CC_NOMBRE']);
     // CC nulo, vacío o literal "Null": fuera del cruce por centro, sumadas aparte.
     if (!cc || cc.toLowerCase() === 'null') {
@@ -69,8 +87,9 @@ export function parseConta(arrayBuffer) {
         sinCC.set(k, s);
       }
       s.filas++;
-      s.debe  += toNum(row['DEBE'])  ?? 0;
-      s.haber += toNum(row['HABER']) ?? 0;
+      s.debe  += debe  ?? 0;
+      s.haber += haber ?? 0;
+      if (unreadable.length) (s.unreadable ||= []).push(...unreadable);
       continue;
     }
 
@@ -85,10 +104,16 @@ export function parseConta(arrayBuffer) {
       id_conta:          norm(row['ID_CONTA']),
       cuenta_contab:     norm(row['CUENTA_CONTAB']),
       n_cuenta_contable: norm(row['N_CUENTA_CONTABLE']),
-      debe:              toNum(row['DEBE'])  ?? 0,
-      haber:             toNum(row['HABER']) ?? 0,
+      debe,
+      haber,
+      ...(unreadable.length ? { unreadable } : {}),
     });
   }
+
+  const warnings = [
+    severalSheetsText(workbook, workbook.SheetNames[0]),
+    allUnreadable.length > 0 && `La Contabilidad trae ${unreadableText(allUnreadable)}.`,
+  ].filter(Boolean);
 
   // `totalRows` cuenta sólo las filas con CC: es lo que se le muestra al analista.
   const totalRows = parsedRows.length;
@@ -100,6 +125,7 @@ export function parseConta(arrayBuffer) {
       totalRows,
       descartadasSinCC,
       parsedAt:         new Date().toISOString(),
+      ...(warnings.length ? { warnings } : {}),
     },
   };
 }
@@ -118,7 +144,10 @@ export function mergeContaFiles(entries) {
   // Las filas sumadas sin CC no llevan legajo: dos archivos de gente distinta
   // podrían coincidir. El aviso de filas idénticas mira sólo las que tienen CC.
   const merged = mergeParsedFiles(entries.map(e => ({ ...e, parsedRows: e.parsedRows.filter(r => !r.sin_cc) })));
-  for (const e of entries) merged.parsedRows.push(...e.parsedRows.filter(r => r.sin_cc));
+  // Con varios archivos, la celda ilegible sola no alcanza para encontrarla: se le suma el archivo.
+  const rowsOf = keep => entries.flatMap(e => e.parsedRows.filter(keep).map(r => (r.unreadable && entries.length > 1
+    ? { ...r, unreadable: r.unreadable.map(c => ({ ...c, file: e.fileName })) } : r)));
+  merged.parsedRows = [...rowsOf(r => !r.sin_cc), ...rowsOf(r => r.sin_cc)];
   let descartadasSinCC = 0;
   merged.parseMetadata.files = merged.parseMetadata.files.map((f, i) => {
     const n = entries[i].parseMetadata?.descartadasSinCC ?? 0;
@@ -126,5 +155,7 @@ export function mergeContaFiles(entries) {
     return { ...f, descartadasSinCC: n };
   });
   merged.parseMetadata.descartadasSinCC = descartadasSinCC;
+  const warnings = entries.flatMap(e => (e.parseMetadata?.warnings || []).map(w => `${e.fileName}: ${w}`));
+  if (warnings.length) merged.parseMetadata.warnings = warnings;
   return merged;
 }

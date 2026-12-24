@@ -27,7 +27,7 @@
 // Ver specs/reporte-variaciones-opmobility.md y D-022 / D-023 / D-026 en DECISIONS.md.
 
 import { diffStats } from './semaforo.js';
-import { isDiff, currentTolerance } from './tolerance.js';
+import { isDiff, currentTolerance, keepTolerance, toleranceOfResults } from './tolerance.js';
 import { resumenStats } from './resumenStats.js';
 import { renderExportMenu } from '../ui/exportMenu.js';
 import {
@@ -248,6 +248,68 @@ function detectarEscala(valores) {
   // del concepto — es el escalón más bajo, igual que un 0,00 explícito.
   if (valores.some(v => v === null || Math.abs(v) <= TOL)) escala.unshift(0);
   return escala;
+}
+
+/** Dos importes que son el mismo escalón: las bases se redondean, así que ×1,1 no da exacto. */
+const mismoEscalon = (a, b) => Math.abs(a - b) <= Math.max(0.02, Math.abs(b) * 0.0005);
+
+/**
+ * La escala de un concepto cuando la base del premio pudo haber cambiado entre los dos períodos (OTR-3).
+ *
+ * Con todo junto, un aumento de la base se leía como un cambio de escalón: 50/70/100 % sobre $ 10.000 y después sobre
+ * $ 11.000 daba "91 % → 100 %" para el que siempre estuvo en el 100. La base cambió cuando los importes de un período
+ * son los del otro por un mismo número; ahí cada período se mide contra lo suyo. Si no se puede afirmar ni una cosa
+ * ni la otra, no hay escala: se dice, y no se muestra ningún porcentaje.
+ *
+ * @param {(number|null)[]} anteriores  los valores de los legajos presentes en el período anterior
+ * @param {(number|null)[]} actuales    ídem, el actual
+ * @returns {{escala:number[]|null, factor?:number, dudosa?:boolean}}  `escala` va en importes del período actual;
+ *          `factor`: por cuánto se multiplicó la base (sólo si cambió)
+ */
+export function escalaDeLosDosPeriodos(anteriores, actuales) {
+  const importes = valores => valores.filter(v => v !== null && Math.abs(v) > TOL);
+  const distintos = lista => [...new Set(lista.map(v => Math.round(v * 100)))].map(c => c / 100).sort((a, b) => a - b);
+  const obsAnt = importes(anteriores), obsAct = importes(actuales);
+  const ant = distintos(obsAnt), act = distintos(obsAct);
+  const juntos = () => ({ escala: detectarEscala([...anteriores, ...actuales]) });
+
+  const enComun = ant.filter(v => act.includes(v)).length;
+  // Todos los importes de un período están en el otro: es la misma escala.
+  if (enComun === Math.min(ant.length, act.length)) return juntos();
+  // Un valor por empleado, o demasiados: es un importe libre, no hay escala que medir.
+  const seRepite = ant.length < obsAnt.length || act.length < obsAct.length;
+  if (!seRepite || obsAnt.length + obsAct.length < 4) return { escala: null };
+  if (ant.length > MAX_VALORES_ESCALA || act.length > MAX_VALORES_ESCALA) return { escala: null };
+
+  // ¿Por qué número hay que multiplicar los importes de un período para que den los del otro?
+  const [menor, mayor] = ant.length <= act.length ? [ant, act] : [act, ant];
+  const tope = menor[menor.length - 1];
+  const factores = mayor.map(v => v / tope)
+    .filter(k => !mismoEscalon(k * tope, tope) && menor.every(v => mayor.some(w => mismoEscalon(v * k, w))));
+  // Con un solo importe cualquier número sirve. Con dos y uno en común también puede ser la misma escala
+  // (50/100 → 100/200: ¿se duplicó la base, o hay un 200 que antes nadie cobraba?).
+  const seguro = factores.length === 1 && menor.length >= (enComun > 0 ? 3 : 2);
+
+  if (seguro) {
+    const factor = ant.length <= act.length ? factores[0] : 1 / factores[0];
+    const escala = [...act];
+    for (const v of ant) if (!escala.some(e => mismoEscalon(v * factor, e))) escala.push(redondear(v * factor));
+    escala.sort((a, b) => a - b);
+    if ([...anteriores, ...actuales].some(v => v === null || Math.abs(v) <= TOL)) escala.unshift(0);
+    return { escala, factor };
+  }
+  // Sin un factor, pero con importes en común: la misma escala, con escalones que aparecen en un solo período.
+  if (factores.length === 0 && enComun > 0) return juntos();
+  // Más importes distintos que los de una escala y sin relación entre sí: tampoco es una escala.
+  if (new Set([...ant, ...act]).size > MAX_VALORES_ESCALA && factores.length === 0) return { escala: null };
+  return { escala: null, dudosa: true };
+}
+
+/** El importe del período anterior llevado a la base del actual, encajado en su escalón. */
+function enLaBaseActual(valor, escala, factor) {
+  if (valor === null || !factor) return valor;
+  const v = valor * factor;
+  return escala.find(e => mismoEscalon(v, e)) ?? v;
 }
 
 /**
@@ -505,22 +567,24 @@ function runVariaciones(prevRowsFile, tabRows, mapping, reporte) {
   // Detección de "escalón" por grupo: sólo tiene sentido cuando el grupo es un
   // único concepto real del Tabulado (Variación Conceptos), no una suma de
   // conceptos distintos (Variación Sueldos combina jornales + mensuales, que
-  // nunca comparten escala). Se detecta con los valores de los dos períodos
-  // juntos para no perder escalones que sólo aparecen en uno de los dos.
+  // nunca comparten escala). Se detecta con los valores de los dos períodos,
+  // para no perder escalones que sólo aparecen en uno de los dos.
   for (const g of grupos) {
     // Sólo cuentan los valores de períodos en los que el legajo estaba en el
     // Tabulado (presente): un null por alta/baja no es "liquidó 0", es "no
     // corresponde", y no tiene que contaminar la detección de la escala.
-    g.escala = (g.entradas.length === 1)
-      ? detectarEscala(rows.flatMap(r => [
-          r.presenteAnterior ? r.valores[g.key].anterior : undefined,
-          r.presenteActual   ? r.valores[g.key].actual   : undefined,
-        ]).filter(v => v !== undefined))
-      : null;
-    if (g.escala) {
+    if (g.entradas.length !== 1) { g.escala = null; continue; }
+    const { escala, factor, dudosa } = escalaDeLosDosPeriodos(
+      rows.filter(r => r.presenteAnterior).map(r => r.valores[g.key].anterior),
+      rows.filter(r => r.presenteActual).map(r => r.valores[g.key].actual));
+    g.escala = escala;
+    if (dudosa) g.escalaDudosa = true;
+    if (factor) g.cambioDeBase = { anterior: redondear(escala[escala.length - 1] / factor), actual: escala[escala.length - 1] };
+    if (escala) {
       for (const r of rows) {
-        r.valores[g.key].escalonAnterior = r.presenteAnterior ? escalonDe(r.valores[g.key].anterior, g.escala) : null;
-        r.valores[g.key].escalonActual   = r.presenteActual   ? escalonDe(r.valores[g.key].actual, g.escala)   : null;
+        const v = r.valores[g.key];
+        v.escalonAnterior = r.presenteAnterior ? escalonDe(enLaBaseActual(v.anterior, escala, factor), escala) : null;
+        v.escalonActual   = r.presenteActual   ? escalonDe(v.actual, escala) : null;
       }
     }
   }
@@ -549,6 +613,28 @@ function runVariaciones(prevRowsFile, tabRows, mapping, reporte) {
     const c = reporte.conceptos.find(e => entryId(e) === h.id);
     return { ...h, label: c?.label ?? h.id, codigo: c?.codigo ?? null };
   });
+
+  // Lo contrario del faltante: quedó marcado "no se liquidó" (el ⊘ se guarda de un mes al otro) y este archivo sí
+  // trae la columna con importe. Se respeta lo marcado —queda en 0,00— pero se avisa: sin esto el concepto no se
+  // comparaba y el control podía salir en verde.
+  const usadas = { anterior: new Set(Object.values(colsPrev)), actual: new Set(Object.values(colsAct)) };
+  const reaparecidos = [];
+  for (const [lado, archivo, cols, filas, grupoDe] of [
+    ['anterior', anterior, colsPrev, prevRows, gPrev],
+    ['actual',   actual,   colsAct,  actRows,  gAct],
+  ]) {
+    const porDefecto = resolverColumnasDeEntradas(reporte.conceptos, filas, null);
+    for (const c of reporte.conceptos) {
+      const id = entryId(c);
+      const col = porDefecto[id];
+      if (cols[id] !== null || !col || usadas[lado].has(col)) continue;
+      if (!archivo.columnas || archivo.columnas[id]) continue;   // sin marcar, o con una columna que ya no está (huérfana)
+      const importes = [...grupoDe.values()].map(g => sumColumn(g, col)).filter(v => v !== null && Math.abs(v) > TOL);
+      if (importes.length === 0) continue;
+      reaparecidos.push({ id, codigo: c.codigo || null, label: c.label, lado, col,
+        legajos: importes.length, total: redondear(importes.reduce((t, v) => t + v, 0)) });
+    }
+  }
 
   // Los totales calculados contra la fila TOTAL GENERAL de cada archivo.
   const totalesQueNoCierran = [];
@@ -596,6 +682,7 @@ function runVariaciones(prevRowsFile, tabRows, mapping, reporte) {
     rows,
     faltantes,
     huerfanas,
+    reaparecidos,
     totalesQueNoCierran,
     avisos,
     bruto: (brutoAnterior !== null && brutoActual !== null)
@@ -689,7 +776,8 @@ const flechaVar = diff => (isDif(diff) ? (diff > 0 ? '▲' : '▼') : '–');
 
 function summarizeVariaciones(results) {
   if (results?.error) {
-    return { status: 'error', headline: results.error, insights: [] };
+    // No se comparó nada: "Sin controlar", como los demás controles cuando les falta un archivo.
+    return { status: 'error', sinControlar: true, headline: results.error, insights: [] };
   }
 
   const { rows, grupos } = results;
@@ -706,11 +794,25 @@ function summarizeVariaciones(results) {
     ? `${etiquetaAnterior(results)} vs ${etiquetaActual(results)}`
     : 'período anterior vs actual';
 
+  // Un concepto marcado "no se liquidó" que sí trae importe no se comparó: nunca en verde.
+  const reaparecidos = new Set((results.reaparecidos || []).map(c => c.id)).size;
+  // Tampoco el que perdió su columna confirmada en los DOS archivos: da 0 contra 0 y no se controló nada.
+  const lados = lado => new Set((results.huerfanas || []).filter(h => h.lado === lado).map(h => h.id));
+  const actuales = lados('actual');
+  const sinColumna = [...lados('anterior')].filter(id => actuales.has(id)).length;
+  const sinComparar = reaparecidos + sinColumna;
+
   return {
-    status: conDif.length > 0 ? 'warning' : 'success',
+    status: conDif.length > 0 || sinComparar > 0 ? 'warning' : 'success',
+    ...(sinComparar > 0 ? { semaforoFloor: 'warn' } : {}),
     headline: `${relevantes.length} empleado${relevantes.length === 1 ? '' : 's'} · `
-      + `${conDif.length} con variación · ${etiquetaPeriodos}`,
+      + `${conDif.length} con variación · ${etiquetaPeriodos}`
+      + (sinComparar > 0 ? ` · ${sinComparar} concepto${sinComparar === 1 ? '' : 's'} sin comparar` : ''),
     insights: [
+      ...(reaparecidos > 0
+        ? [{ type: 'warning', label: 'Conceptos marcados «no se liquidó» que traen importe', value: reaparecidos }] : []),
+      ...(sinColumna > 0
+        ? [{ type: 'warning', label: 'Conceptos cuya columna ya no está en ninguno de los dos Tabulados', value: sinColumna }] : []),
       { type: conDif.length > 0 ? 'warning' : 'info', label: 'Empleados con variación', value: conDif.length },
       { type: 'info', label: 'Empleados sin variación', value: relevantes.length - conDif.length },
     ],
@@ -896,6 +998,26 @@ function renderVariacionesResults(results, container) {
     const nombre = f.codigo ? `<strong>${esc(f.codigo)}</strong> (${esc(f.label)})` : `<strong>${esc(f.label)}</strong>`;
     avisos.push(`El concepto ${nombre} no se liquidó ${donde} — se computa en 0,00.`);
   }
+  for (const c of results.reaparecidos || []) {
+    const donde = c.lado === 'anterior' ? esc(labelAnterior) : esc(labelActual);
+    const nombre = c.codigo ? `<strong>${esc(c.codigo)}</strong> (${esc(c.label)})` : `<strong>${esc(c.label)}</strong>`;
+    avisos.push(`El concepto ${nombre} está marcado como «no se liquidó» en ${donde}, pero ese Tabulado trae la columna `
+      + `"${esc(c.col)}" con <strong>${fmtNum(c.total)}</strong> en ${c.legajos} legajo${c.legajos === 1 ? '' : 's'}. `
+      + 'No se comparó: quedó en 0,00. Si corresponde, elegí esa columna en "Conceptos a comparar" y volvé a ejecutar.');
+  }
+  for (const g of grupos) {
+    const nombre = `<strong>${esc(g.nombreReal || g.label)}</strong>`;
+    if (g.cambioDeBase) {
+      avisos.push(`La base de ${nombre} cambió entre los dos períodos: el 100% pasó de `
+        + `<strong>${fmtNum(g.cambioDeBase.anterior)}</strong> a <strong>${fmtNum(g.cambioDeBase.actual)}</strong> `
+        + '(todos los importes se movieron en la misma proporción). Cada período se mide contra su propia base, así que '
+        + 'el aumento no cuenta como subir de escalón.');
+    }
+    if (g.escalaDudosa) {
+      avisos.push(`${nombre} se paga en pocos importes fijos, como un escalón, pero los de un período no se corresponden con los `
+        + 'del otro y no se puede saber si cambió la base. No se muestra el porcentaje de escalón de nadie: guiate por los importes.');
+    }
+  }
   for (const h of results.huerfanas || []) {
     const donde = h.lado === 'anterior' ? esc(labelAnterior) : esc(labelActual);
     const nombre = h.codigo ? `<strong>${esc(h.codigo)}</strong> (${esc(h.label)})` : `<strong>${esc(h.label)}</strong>`;
@@ -948,26 +1070,38 @@ function renderVariacionesResults(results, container) {
   });
 }
 
+/**
+ * Las filas del .csv y de lo copiado: las que tienen variación con el monto de la corrida. Los importes van formateados
+ * como en pantalla (coma decimal, dos decimales); un período sin el concepto va vacío, no en 0,00.
+ */
+export function filasCsvVariaciones(relevantes, grupos) {
+  const importe = v => (v === null || v === undefined ? '' : fmtNum(v));
+  return grupos.flatMap(g =>
+    relevantes.filter(r => isDif(r.valores[g.key].diff)).map(r => {
+      const v = r.valores[g.key];
+      return [g.nombreReal || g.label, r.legajo, r.nombre, importe(v.anterior), importe(v.actual), 'S', importe(v.diff),
+        v.pct === null ? 's/base' : fmtNum(v.pct)];
+    })
+  );
+}
+
 /** Los tres del estándar más la salida a PDF, que es propia de este reporte. */
 function mountExportMenu(exportEl, { results, relevantes, grupos, labelAnterior, labelActual }) {
   const csvHeaders = ['Concepto', 'Legajo', 'Apellido y Nombre', labelAnterior, labelActual, 'Modificación', 'Variación $', 'Variación %'];
-  const csvRows = () => grupos.flatMap(g =>
-    relevantes.filter(r => isDif(r.valores[g.key].diff)).map(r => {
-      const v = r.valores[g.key];
-      return [g.nombreReal || g.label, r.legajo, r.nombre, v.anterior, v.actual, isDif(v.diff) ? 'S' : 'N', v.diff, v.pct];
-    })
-  );
+  // El botón se aprieta con la pantalla ya dibujada: todo lo de acá abajo mide con el monto de ESTA corrida.
+  const tolerance = currentTolerance();
+  const csvRows = keepTolerance(() => filasCsvVariaciones(relevantes, grupos));
   renderExportMenu(exportEl, {
     items: [
       { key: 'excel', label: '📊 Exportar a Excel (.xlsx)',
-        action: () => exportVariacionesXlsx(results, relevantes) },
+        action: () => exportVariacionesXlsx(results, relevantes, tolerance) },
       { key: 'csv', label: '📄 Exportar CSV',
         action: () => downloadCsv(csvHeaders, csvRows(), `${nombreArchivo(results)}.csv`) },
       { key: 'copy', label: '📋 Copiar tabla',
         action: () => copyRowsToClipboard(csvHeaders, csvRows()) },
       { key: 'pdf', label: '🖨 Imprimir / PDF',
         desc: 'El reporte en A4 horizontal, para firmar o mandar.',
-        action: () => imprimirVariaciones(results, relevantes) },
+        action: keepTolerance(() => imprimirVariaciones(results, relevantes)) },
     ],
 
   });
@@ -1042,7 +1176,7 @@ function renderPanel(container, ctx) {
       const mas = document.createElement('p');
       mas.className = 'text-muted';
       mas.style.cssText = 'font-size:var(--text-sm);margin:var(--sp-2) 0 0;';
-      mas.textContent = `+${casos.length - maxCasos} más — ver la solapa «Detalle».`;
+      mas.textContent = `+${casos.length - maxCasos} más — en la solapa «Planilla», con la marca «Bajaron de escalón».`;
       container.appendChild(mas);
     }
   }
@@ -1474,7 +1608,7 @@ function filaPlana(r, grupos) {
     o[`pct_${g.key}`] = v.pct;
     o[`esc_${g.key}`] = (v.escalonAnterior === null || v.escalonAnterior === undefined)
       ? null
-      : `${v.escalonAnterior}% → ${v.escalonActual}%`;
+      : `${v.escalonAnterior}% → ${v.escalonActual === null ? '—' : `${v.escalonActual}%`}`;   // una baja no tiene actual
   }
   return o;
 }
@@ -1541,9 +1675,9 @@ function renderPlanilla(container, ctx) {
   const sinCausaSet = new Set(casos.filter(c => !c.explicado).map(c => c.row));
   const marcas = [
     { value: 'up',   label: 'Sólo aumentos',
-      match: r => gruposVisibles.some(g => isDif(r[`dif_${g.key}`]) && r[`dif_${g.key}`] > 0) },
+      match: keepTolerance(r => gruposVisibles.some(g => isDif(r[`dif_${g.key}`]) && r[`dif_${g.key}`] > 0)) },
     { value: 'dn',   label: 'Sólo bajas',
-      match: r => gruposVisibles.some(g => isDif(r[`dif_${g.key}`]) && r[`dif_${g.key}`] < 0) },
+      match: keepTolerance(r => gruposVisibles.some(g => isDif(r[`dif_${g.key}`]) && r[`dif_${g.key}`] < 0)) },
     { value: 'alta', label: `No estaba en ${labelAnterior}`, match: r => !r._row.presenteAnterior },
     { value: 'baja', label: `No está en ${labelActual}`,     match: r => !r._row.presenteActual },
     ...(casos.length > 0 ? [
@@ -1583,7 +1717,7 @@ function nombreArchivo(results) {
   return `${base}_${periodSuffix(results.periodAnterior)}_vs_${periodSuffix(results.period)}`;
 }
 
-async function exportVariacionesXlsx(results, relevantes) {
+export async function exportVariacionesXlsx(results, relevantes, tolerance = toleranceOfResults(results)) {
   const ExcelJS = await loadExcelJS();
   const wb = new ExcelJS.Workbook();
   const labelAnterior = etiquetaAnterior(results);
@@ -1606,7 +1740,7 @@ async function exportVariacionesXlsx(results, relevantes) {
       const v = r.valores[g.key];
       const fila = ws.addRow([
         r.legajo, r.nombre, v.anterior, v.actual,
-        isDif(v.diff) ? 'S' : 'N',
+        isDiff(v.diff, tolerance) ? 'S' : 'N',
         v.diff, v.pct === null ? 's/base' : v.pct / 100,
       ]);
       fila.getCell(3).numFmt = '#,##0.00';
@@ -1659,10 +1793,26 @@ export function gruposParaImprimir(grupos, faltantes) {
  * por concepto arrancando en página nueva.
  */
 function imprimirVariaciones(results, relevantes) {
+  const html = htmlParaImprimir(results, relevantes);
+  const win = window.open('', '_blank');
+  if (!win) {
+    alert('El navegador bloqueó la ventana de impresión. Habilitá las ventanas emergentes para este sitio y volvé a intentar.');
+    return;
+  }
+  win.document.write(html);
+  win.document.close();
+  win.focus();
+  win.print();
+}
+
+/** El documento, como texto. Exportada para poder probar qué dice sin abrir una ventana. */
+export function htmlParaImprimir(results, relevantes) {
   const labelAnterior = etiquetaAnterior(results);
   const labelActual   = etiquetaActual(results);
   const tipo = tipoLiquidacionLinea(results);
-  const empresa = results.empresa || 'OPmobility C-Power Argentina S.A.';
+  // La razón social sale del Tabulado. Si no la declara se marca: esto va al cliente, y con un nombre fijo acá el
+  // reporte de una empresa podía salir a nombre de otra.
+  const empresa = results.empresa || '[FALTA: razón social — el Tabulado no la declara]';
 
   const gruposImprimibles = gruposParaImprimir(results.grupos, results.faltantes);
   const omitidos = results.grupos.length - gruposImprimibles.length;
@@ -1714,7 +1864,7 @@ function imprimirVariaciones(results, relevantes) {
       </div>`;
   }).join('');
 
-  const html = `<!DOCTYPE html>
+  return `<!DOCTYPE html>
 <html lang="es"><head><meta charset="UTF-8">
 <title>${esc(results.reporte.titulo)} — ${esc(labelAnterior)} vs ${esc(labelActual)}</title>
 <style>
@@ -1759,14 +1909,4 @@ function imprimirVariaciones(results, relevantes) {
       + `se incluye${omitidos === 1 ? '' : 'n'} en este reporte.
   </div>` : ''}
 </body></html>`;
-
-  const win = window.open('', '_blank');
-  if (!win) {
-    alert('El navegador bloqueó la ventana de impresión. Habilitá las ventanas emergentes para este sitio y volvé a intentar.');
-    return;
-  }
-  win.document.write(html);
-  win.document.close();
-  win.focus();
-  win.print();
 }

@@ -466,7 +466,8 @@ const ADAPTADORES = {
         : /no tiene valor de .+ en la tabla de convenios/.test(f.obs || '') ? 'liquidado y el convenio del legajo no lo tiene en la tabla de convenios de Meta4'
           : casoSinConcepto(f))) }),
   m4p_ausentismo: deM4p({ a: 'lo liquidado', b: 'lo cargado' }, f => [{ a: f.liquidado, b: f.cargado }], { concepto: f => f.novedad || '',
-    caso: f => (f.noComparable ? 'cargado y no se pudo comparar contra lo liquidado'
+    // Una licencia que cruza de mes trae su propio caso: lo que falta en éste puede estar liquidado en el otro.
+    caso: f => f.caso || (f.noComparable ? 'cargado y no se pudo comparar contra lo liquidado'
       : f.liquidado === null ? (f.sugerencia === 'real' ? 'cargado y la liquidación del mes no lo tomó' : 'cargado y el legajo no tiene pagas en el mes')
         : f.cargado === null ? `liquidado sin novedad cargada${f.sugerencia === 'explicado' ? ', probablemente explicado' : ''}` : null) }),
   m4p_planilla_novedades: deM4p({ a: 'lo cargado', b: 'la planilla' }, f => (f.diferencia ? [{ a: f.cargado, b: f.planilla }] : []), { concepto: f => f.concepto || '' }),
@@ -481,10 +482,11 @@ const ADAPTADORES = {
   m4p_netos_imposibles: deM4p({}, null, { caso: f => (/^Neto mayor que los haberes/.test(f.obs || '') ? 'neto mayor que los haberes' : null) }),
 };
 
-/** Variación de netos marca por el neto sin retroactivos ni no habituales, y aparte por un anticipo sin pagar: son dos motivos. */
+/** Variación de netos marca por el neto sin retroactivos ni no habituales, por los haberes habituales, y aparte por un anticipo sin pagar. */
 function casosDeVariacionDeNetos(f) {
   const out = f.anticipoSinPagar ? [{ concepto: '', caso: 'anticipo descontado sin un anticipo pagado que lo cubra' }] : [];
   if (!f.netoAnt) return [...out, { concepto: '', caso: 'sin neto el mes anterior' }];
+  if (f.marcaPorHaberes) return [...out, { concepto: 'Haberes habituales', a: f.hhAct, b: f.hhAnt }];
   // El control no guarda aparte cuál de las dos cosas lo marcó: lo dice en la observación.
   if (/^La variación queda dentro del umbral/.test(f.obs || '')) return out;
   return [...out, f.varHabPct === null || f.varHabPct === undefined ? { concepto: 'Neto', a: f.netoAct, b: f.netoAnt }

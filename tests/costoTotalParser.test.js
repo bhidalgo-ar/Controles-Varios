@@ -69,6 +69,14 @@ function buildXlsx(aoa) {
     autoDetectCostoTotalMapping(['SECTOR', 'COSTO TOTAL']) === null);
   assert('encabezados irrelevantes → null',
     autoDetectCostoTotalMapping(['FECHA', 'CONCEPTO', 'IMPORTE']) === null);
+  assert('el centro de costo no es el costo, aunque esté antes',
+    autoDetectCostoTotalMapping(['LEGAJO', 'CENTRO DE COSTO', 'COSTO EMPRESA'])?.costoTotalColumn === 'COSTO EMPRESA');
+  assert('…y si es la única que dice "costo", se pide en vez de proponerla',
+    !autoDetectCostoTotalMapping(['LEGAJO', 'CENTRO DE COSTO', 'IMPORTE'])?.costoTotalColumn);
+  assert('entre varias que dicen "costo" gana la que dice total',
+    autoDetectCostoTotalMapping(['LEGAJO', 'COSTO SUELDO', 'COSTO TOTAL MES'])?.costoTotalColumn === 'COSTO TOTAL MES');
+  assert('…y si ninguna lo dice, no se elige la primera',
+    !autoDetectCostoTotalMapping(['LEGAJO', 'COSTO SUELDO', 'COSTO CARGAS'])?.costoTotalColumn);
   assert('array vacío → null',
     autoDetectCostoTotalMapping([]) === null);
 }

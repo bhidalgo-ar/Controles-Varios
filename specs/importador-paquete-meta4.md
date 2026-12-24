@@ -106,6 +106,8 @@ Además de los archivos del paquete, el analista puede sumar los archivos del pe
   encontró, no completa con ceros. (Regla del repo: un default silencioso es un bug.)
 - **Una carpeta de otro cliente o de otro período no se mezcla:** si el `resumen.json` dice un cliente y
   el analista eligió otro, la app frena y pregunta.
+- **[24/12/2026, D-144]** Dos carpetas juntas no se cargan. Una tabla con la última fila incompleta, o con menos filas que las
+  de `resumen.json`, sale en rojo y los controles que la usan no corren. La que siempre tiene datos y vino vacía cuenta como que no vino.
 
 El formato del paquete es CSV con `;`. La app hoy solo lee `.xlsx`/`.xls`, así que hace falta un lector de
 CSV nuevo (propio, sin dependencias nuevas). Es una ficha nueva de `fileTypes.js` y un parser nuevo.
@@ -249,13 +251,13 @@ dice qué cambió en la app. La referencia sigue siendo la v3: donde la app hace
 
 | Control | Antes (versión anterior) | Ahora (v3) |
 | --- | --- | --- |
-| 01 Variación de netos | "No habitual" mirado en los 3 meses antes del mes anterior, por mes de pago; el anticipo descontado se devolvía entero; los egresos entraban. | Los egresos con liquidación final del mes quedan fuera (salen en la planilla, sin alerta). La ventana de habitualidad son los 3 meses antes del **controlado**, por **mes de imputación** (el pago atrasado cuenta como cobro de su mes); un ajuste de menos del 10 % no cuenta como cobro y se avisa en el hallazgo. El mes anterior se busca en todas las empresas de la base (pases entre empresas). El anticipo descontado se neutraliza sólo hasta lo pagado (en el mes y antes, sin descontar); un anticipo descontado sin pagar de más de 1 peso se marca siempre como probablemente real. Sigue midiendo el neto (umbral 20 %; 10 % desde D-131) y suma como **contexto** la variación de los haberes habituales sin horas extras, vacaciones ni enfermedad (por nombre del concepto). Necesita 4 meses (antes 5). |
+| 01 Variación de netos | "No habitual" mirado en los 3 meses antes del mes anterior, por mes de pago; el anticipo descontado se devolvía entero; los egresos entraban. | Los egresos con liquidación final del mes quedan fuera (salen en la planilla, sin alerta). La ventana de habitualidad son los 3 meses antes del **controlado**, por **mes de imputación** (el pago atrasado cuenta como cobro de su mes); un ajuste de menos del 10 % no cuenta como cobro y se avisa en el hallazgo. El mes anterior se busca en todas las empresas de la base (pases entre empresas). El anticipo descontado se neutraliza sólo hasta lo pagado (en el mes y antes, sin descontar); un anticipo descontado sin pagar de más de 1 peso se marca siempre como probablemente real. Sigue midiendo el neto (umbral 20 %; 10 % desde D-131) y suma como **contexto** la variación de los haberes habituales sin horas extras, vacaciones ni enfermedad (por nombre del concepto). Necesita 4 meses (antes 5). **[cambió el 24/12/2026: los haberes habituales también marcan si varían más del umbral; lo que el SAC subió de aportes y Ganancias se le devuelve al neto habitual, comprobado en el propio legajo y con tope (se estima sólo si faltan esas columnas o si el mes anterior se cobró en otra empresa); la baja con reingreso en el mes no queda fuera; ver D-144]** |
 | 02 Aportes con tope | No estaba. | Nuevo, ver 12.2. |
-| 04 Sobregiros | 13 meses, signos fijos. | 12 meses (Guille, salvo un plan de recupero pactado más largo: `[FALTA: dónde guarda Meta4 el plan]`). El signo del recupero sale de la base (positivo o negativo según la suma). Si se recuperó de más, busca en lo que trae el paquete el sobregiro anterior que lo cierra: si se recuperó en 12 meses o menos, está explicado y no sale. El sobregiro del mes todavía sin recuperar sale como probablemente explicado. |
-| 05 Vacaciones | Todo junto. | Compara sólo en los **tipos de pago** donde la base descuenta días (el 450 tiene valor); lo pagado en otros (jornalizados) sale como no comparable y no cuenta para el semáforo. Para esto el acumulado guarda el tipo de pago en la clave de cada paga. |
-| 06 Datos bancarios | CBU de 22 dígitos y forma de pago. | Un CBU de puros ceros es vacío; un CBU válido cargado en el número de cuenta se acepta. Con CBU y sin banco en el maestro se marca. Los cambios del dato de pago del mes no cuentan la primera carga de quien ingresó en el mes. El banco del maestro contra la entidad del CBU **no se cruza** salvo que el cliente lo pida (parámetro). Lo demás que cada cliente hace distinto va por parámetro (12.3). |
-| 07 Dotación | Empresa a la fecha de pago. | Con la base entera, la empresa de cada legajo es la vigente al último día del **mes de imputación** del pago. Alta del mes = ingreso después del cierre de la liquidación del mes anterior. Si el portero bajó una sola empresa, corre con el criterio anterior y lo dice. |
-| 16 Vencimientos | Fin de contrato vencido o del mes, prueba del mes; prueba vencida y cargada como aviso. | Fechas cargadas: sólo lo que vence **este mes o el próximo**, y no el fin de contrato que coincide con la baja. Por la modalidad vigente: prueba de más de 6 meses desde el alta (LCT art. 92 bis), plazo fijo sin fecha de fin, prueba sin fecha de fin. La prueba calculada (alta + 6 meses) sólo para indeterminados, prueba y sin modalidad. Fuera: egresos del mes y pasantías. **Avisa sin frenar:** el semáforo nunca pasa de amarillo (`semaforoCeiling: 'warn'` en el resumen, `js/controls/semaforo.js`). La "prueba vencida y cargada" (terminó antes del mes y sigue en el contrato) sale como **aviso**: se muestra pero no cuenta para el semáforo (Guille, anexo §5.3; la v3 la había sacado). Si el legajo sigue en modalidad de prueba, ya lo marca "prueba de más de 6 meses". |
+| 04 Sobregiros | 13 meses, signos fijos. | 12 meses (Guille, salvo un plan de recupero pactado más largo: `[FALTA: dónde guarda Meta4 el plan]`). El signo del recupero sale de la base (positivo o negativo según la suma). Si se recuperó de más, busca en lo que trae el paquete el sobregiro anterior que lo cierra: si se recuperó en 12 meses o menos, está explicado y no sale. El sobregiro del mes todavía sin recuperar sale como probablemente explicado. **[cambió el 24/12/2026: no cuenta lo posterior al mes, y si el sobregiro viejo es mayor que lo recuperado sale «Queda deuda» con lo que falta; ver D-144]** |
+| 05 Vacaciones | Todo junto. | Compara sólo en los **tipos de pago** donde la base descuenta días (el 450 tiene valor); lo pagado en otros (jornalizados) sale como no comparable y no cuenta para el semáforo. Para esto el acumulado guarda el tipo de pago en la clave de cada paga. **[cambió el 24/12/2026: días descontados con signos opuestos en pagas distintas se avisan como posible anulación y el control no sale en verde; ver D-144]** |
+| 06 Datos bancarios | CBU de 22 dígitos y forma de pago. | Un CBU de puros ceros es vacío; un CBU válido cargado en el número de cuenta se acepta. Con CBU y sin banco en el maestro se marca. Los cambios del dato de pago del mes no cuentan la primera carga de quien ingresó en el mes. El banco del maestro contra la entidad del CBU **no se cruza** salvo que el cliente lo pida (parámetro). Lo demás que cada cliente hace distinto va por parámetro (12.3). **[cambió el 24/12/2026: vale el dato vigente al cierre del mes, aunque después se haya cerrado; ver D-144]** |
+| 07 Dotación | Empresa a la fecha de pago. | Con la base entera, la empresa de cada legajo es la vigente al último día del **mes de imputación** del pago. Alta del mes = ingreso después del cierre de la liquidación del mes anterior. Si el portero bajó una sola empresa, corre con el criterio anterior y lo dice. **[cambió el 24/12/2026: ese cierre es la última fecha en que cobró más de la mitad de los que no egresaron, la baja con reingreso no es un egreso, y quien reingresó y no se liquidó sale a revisar en vez de como pase; ver D-144]** |
+| 16 Vencimientos | Fin de contrato vencido o del mes, prueba del mes; prueba vencida y cargada como aviso. | Fechas cargadas: sólo lo que vence **este mes o el próximo**, y no el fin de contrato que coincide con la baja. Por la modalidad vigente: prueba de más de 6 meses desde el alta (LCT art. 92 bis), plazo fijo sin fecha de fin, prueba sin fecha de fin. La prueba calculada (alta + 6 meses) sólo para indeterminados, prueba y sin modalidad. Fuera: egresos del mes y pasantías. **Avisa sin frenar:** el semáforo nunca pasa de amarillo (`semaforoCeiling: 'warn'` en el resumen, `js/controls/semaforo.js`). La "prueba vencida y cargada" (terminó antes del mes y sigue en el contrato) sale como **aviso**: se muestra pero no cuenta para el semáforo (Guille, anexo §5.3; la v3 la había sacado). Si el legajo sigue en modalidad de prueba, ya lo marca "prueba de más de 6 meses". **[cambió el 24/12/2026: con la tabla de contratos sin filas no sale en verde; si tampoco hay altas, «Sin controlar»; ver D-144]** |
 | 17 Netos imposibles | Tolerancia de 1 centavo. | Tolerancia de **1 peso**. El neto puede ser el de otro concepto (parámetro). |
 | 18 Acumuladores negativos | Marcaba todo total o acumulado negativo. | No marca: los totales de licencias, las retenciones cuando Ganancias devuelve en el mes lo suficiente, el presentismo de quien egresó o tuvo ausencias entre el mes anterior y éste (tabla de ausentismos) y las columnas que el cliente declara negativas por diseño (parámetro). |
 
@@ -341,7 +343,7 @@ distinguir mayúsculas; las opcionales que leen los controles están en `opciona
 | `cod_condici` (ID_COD_CONDICI, N_COD_CONDICI) | Siempre. | 02: reconocer jubilados. | El jubilado se compara contra la norma general. Lo dice. |
 | `bancos` (ID_BANCO, N_BANCO) | Siempre. | 06: nombre del banco en el texto. | "sin nombre: el paquete no trae la tabla de bancos". |
 | `datos_pago`: FEC_ULT_ACTUALIZAC, ID_USUARIO, ID_BANCO, NUM_CUENTA | Siempre. | 06: cambios del dato de pago del mes; banco del maestro; CBU en el número de cuenta. | Sin la fecha no se ven los cambios de CBU; sin banco o cuenta, ese chequeo no corre. Lo dice. |
-| `hist_empresas`: ID_SOCIEDAD | Siempre. | 07 (y el corte por empresa): separar un mismo número de legajo en dos sociedades. | No se separa, y lo dice. |
+| `hist_empresas`: ID_SOCIEDAD | Siempre. | 07 (y el corte por empresa): separar un mismo número de legajo en dos sociedades. | No se separa, y lo dice. **[24/12/2026: el corte por empresa no los separa. Si un número está en dos sociedades en el mes, sus datos se toman juntos: se avisa y no sale en verde, en todos menos el 19. El pase sin superposición no se avisa; ver D-144]** |
 
 Lo que sigue sin venir: el plan de recupero pactado del 04 (`[FALTA]` en la v3 también). 05, 16, 17 y 18 no
 necesitan nada más (`tp_pago` y `ausentismos` ya vienen).
@@ -412,6 +414,8 @@ Para cada legajo que cobró SAC en el mes (sumando todas sus pagas del mes):
   unidades de egreso (3811/3821) por 180; los días de egreso (3814/3824); y si no hay ninguna, los días desde el
   inicio del semestre (o el alta) hasta la baja, con un máximo de 180. Primero se busca el semestre del mes y
   después el otro, por un SAC pagado fuera de fecha.
+  **[cambió el 24/12/2026: si los días vienen en más de una paga del mes y suman más de 180, el legajo sale «A confirmar» y el
+  control no sale en verde. La cuenta no se corrige; ver D-144]**
 - **Contra qué se compara:** si la base tiene el SAC imponible (5820), contra ese importe. Si no, contra los aportes
   de las columnas de SAC (4992 jubilación 11 %, 4993 ley 19.032 3 %, 4994 obra social 3 %). Tolerancia: un peso.
 - **Si en el mes nadie cobró SAC** el control dice que no hay nada que medir; no sale en verde.
@@ -456,6 +460,9 @@ en que se importó (`FEC_PROCESO`):
 
 "Sin comparar" se muestra como hallazgo, nunca como coincidencia: hay que conseguir la bajada que se usó. No cuenta
 como legajo para revisar y deja el control en amarillo (Guille, 06/12/2026).
+
+**[cambió el 24/12/2026: con varias importaciones del mismo legajo vale la de `FEC_PROCESO` más nueva. Dos con la misma fecha y
+distintos importes quedan sin comparar; ver D-144]**
 
 **Los rubros.** Total del año de cada tipo de deducción de ARCA contra la suma de sus columnas en Meta4, con **un
 peso de tolerancia** (es una copia, no una medición con margen). La tabla está en `js/controls/siradigArca.js`:
@@ -515,6 +522,8 @@ mes desde, mes hasta y porcentaje.
   (`FEC_NAC`); si no hay ninguna de las dos, por lo declarado.
 - Meta4 guarda el parentesco con una letra (`C`, `H`, `HI`) y ARCA con un código; se comparan por categoría.
 - Casos: "Carga no importada", "Carga en Meta4 que no está en el XML", "Carga distinta".
+  **[cambió el 24/12/2026: el 103 importado con el mismo número y los mismos datos sale como aviso y no cuenta para el
+  semáforo; ver D-144]**
 - **"Quedó el número de ARCA, no la letra":** la carga coincide pero Meta4 guardó el código de ARCA. Se marca,
   porque Meta4 no la va a computar.
 - Si Meta4 tiene una presentación más nueva que el ZIP (§13.2), las cargas quedan sin comparar.
@@ -728,6 +737,8 @@ sólo tiene filas por concepto.
 - **La línea del neto** (haber − debe del concepto del neto) **contra el neto liquidado, por legajo y fecha de
   pago**, al centavo. El neto es el 9000 o el concepto del parámetro `neto_por_concepto` de la empresa del
   legajo. Un neto liquidado sin línea de neto también se marca.
+  **[cambió el 24/12/2026: el legajo contabilizado sin ninguna paga en el paquete sale para revisar. Afuera queda sólo quien se
+  comprueba que es de otra empresa. Las líneas sin legajo se cuentan aparte y no cambian el color; ver D-144]**
 - Una paga del mes con neto liquidado que **no está en la desglosada es un aviso** por paga.
 - Sin líneas con pago en el mes: "no hay nada que medir" (el cliente no tiene contabilidad de nómina en Meta4).
 - Si la desglosada no tiene ninguna línea del neto, controla sólo el balance, lo dice con `[FALTA]` y no sale
@@ -799,6 +810,7 @@ quedaron fuera del repo.
 - **Con corte por empresa** (base con varias empresas): el 09 no marca "sin paga" al legajo que al cierre del
   mes es de otra empresa; el 22 toma sólo las líneas de los legajos de la empresa elegida a la fecha del pago. El
   script no corta (recibe los datos ya cortados).
+  **[24/12/2026: al 22 se le suma el contabilizado sin paga; ver §14.1 y D-144]**
 - **Sin pagos del mes en el acumulado, ninguno corre** (como el resto de los controles del paquete): un paquete
   sin el mes es el paquete equivocado.
 - **El 22 exige la columna del neto** en el acumulado y, si falta, la pide; el script seguiría y marcaría todos
@@ -879,6 +891,8 @@ indemnizaciones y subsidios. Marca cuatro cosas:
 - ausencia liquidada sin novedad cargada: "probablemente explicada" si el legajo tiene en `ausentismos` una
   licencia del mismo tipo (una palabra de 5 letras o más del tipo está en el nombre del concepto);
 - cantidad cargada distinta de la liquidada (tolerancia un centavo);
+  **[cambió el 24/12/2026: si la ausencia cruza de mes se compara en todos los meses que toca. Si cierra es «probablemente
+  explicado». Si el mes cierra pero en total se liquidó más que lo cargado, es un aviso amarillo, sin contar al legajo; ver D-144]**
 - ausencia liquidada sin el importe con que se liquida siempre.
 *Con qué se liquida cada novedad* se deduce de la historia del acumulado: conceptos que aparecen en el 90 % o
 más de las pagas con la novedad y en el 5 % o menos de las demás, con al menos 5 pagas con la novedad. De ésos se
@@ -911,6 +925,8 @@ no está cargada a esa fecha; legajo de la planilla que no está en Meta4. Una c
   aviso, no se lee; encabezado o columna que cambió → "se esperaba X y se encontró Y"; columna con datos y sin
   concepto, texto que el formato no contempla, legajo ilegible, empleado sin equivalencia, mes de la planilla
   distinto del de la corrida → aviso.
+  **[24/12/2026: también una hoja con una tabla que el formato no contempla, salvo las de `hojas_ignoradas`, y una fila con
+  novedad y sin legajo; ver D-144]**
 
 **12 mitad planilla** (`c12_planilla`). El mismo cruce que el 10, sólo sobre las columnas o conceptos que el
 formato marca como ausencia, y además compara el desde y el hasta cuando la planilla los trae (contra la
@@ -926,10 +942,15 @@ compara contra el archivo que se le manda al banco (uno o varios: quincenas, var
   se cuenta una.
 - Un archivo no reconocido o ilegible no se ignora: dice qué se esperaba y qué se encontró. Si ninguno se pudo
   leer, el control no corre; si alguno sí, corre y cada archivo sin controlar sale como alerta sin legajo.
+  **[24/12/2026: tampoco se lee un TXT con un renglón de otro largo o vuelto a guardar en otra codificación, salvo el de Santander que sólo
+  perdió los espacios del final. Si la fecha del
+  archivo (Santander, BBVA) parece de otro mes, compara igual, avisa y no sale en verde; ver D-144]**
 - Controla cada archivo contra su registro de control del final (cantidad y total); uno que debería traerlo y no
   lo trae puede estar cortado: se avisa.
 - Asigna cada renglón a un legajo por CUIL (tabla `empleados`) y, si no, por el legajo del renglón (sin ceros
   adelante, como el script, sea cual sea la clave del cliente).
+  **[cambió el 24/12/2026: si el CUIL tiene varios legajos vale el del renglón, y si no lo trae, el que tenga una paga con ese
+  neto; ver D-144]**
 - Empareja, por legajo, cada renglón con una paga (neto por fecha de pago, mayor que cero): uno a uno por
   importe; una paga y dos o más renglones que la suman es una cuenta partida; tantos renglones como pagas son
   importes distintos (hallazgo con la diferencia). Lo que sobra se busca en pagas de otros meses ("¿pago repetido
@@ -1170,6 +1191,8 @@ Comunes:
 - **Unidad de comparación = la paga, no el legajo-mes** (como el script); el semáforo cuenta legajos.
 - **Excel:** el script no lee Excel y no hay muestra real; el lector es conservador, **por encabezados** (nada por
   posición) y las filas con importe y sin legajo ni CUIL (totales) no se leen y se avisa cuántas.
+  **[cambió el 24/12/2026: lee también el `.xls` que es una página web, suma varias hojas sin repetir las que son copia y avisa
+  las que no pudo leer; ver D-144]**
 - **Banco del maestro contra la entidad del CBU: no se implementó.** `c20_acreditacion` no lo hace (es del 06, con
   `banco_maestro_es_pagador`); duplicarlo daría el mismo hallazgo dos veces. El anexo (§2, 20) lo nombra.
 - `neto_por_concepto` por empresa del legajo (el script usa sólo la capa del cliente; con una capa da lo mismo).
@@ -1394,7 +1417,7 @@ tanda; se compararon aparte, el 07 y el 08/12 (15.11, 15.12) y el 09/12 sobre AY
   TOT_M_JUB y TOT_M_LEY_19032 en los 166 pagos del acumulado, y TOT_OBRA_SOC es obra social más ANSSAL en 162 de 166, igual
   que el 6041 de Campari. Con esos tres el 02 de AYSA da 12 legajos y 0 hallazgos en el script y en la app.
 - **Parámetros nuevos (22 en total):** `concepto_total_jub`, `concepto_total_ley` y `concepto_total_os` (tipo concepto,
-  capa del cliente, sólo el 02). Vacíos: 6005, 6018 y 6041. Reemplazan al ancla en la lectura de la columna, en la
+  capa del cliente, sólo el 02 **[desde el 24/12/2026, también el 01; ver D-144]**). Vacíos: 6005, 6018 y 6041. Reemplazan al ancla en la lectura de la columna, en la
   evaluación de necesidades y en la detección automática del ANSSAL. AYSA se carga por pantalla (no está en el seed).
   El script no tiene el parámetro: para AYSA hay que pasarle los conceptos aparte.
 - **Reservas:** las fórmulas de 6015, 6017 y 6040 suman aportes de otras sociedades en caso de pluriempleo (en noviembre no
@@ -1424,6 +1447,8 @@ Tanda 3 del 09/12 (casos borde con AYSA, Campari y TPA, 631 corridas de los 21 c
 - **AYSA, total de aportes del 02:** 6015, 6017 y 6040 no incluyen el aporte sobre el SAC (6015 = 6000 + 4992; el aporte
   del SAC está en 6002, 6012 y 6034). En noviembre no cambia; en junio y diciembre el 02 compararía un esperado con SAC
   contra un real sin él. Pendiente de Guille: que el parámetro acepte una suma (recomendado) o que el 02 compare sólo el mes.
+- **[24/12/2026, ver D-144]** Quien tuvo una baja, reingresó y no se liquidó sale a revisar y no como pase. Con una baja en el mes, sólo es
+  pase si cobró este mes en la otra empresa.
 - Cubierto en `tests/meta4PaqueteV3.test.js` (152 asserts).
 
 ### 15.15 El total de aportes del 02 por cliente es una suma de conceptos (09/12/2026)
@@ -1434,7 +1459,8 @@ Respuesta de Guille a la reserva de §15.14: los parámetros `concepto_total_*` 
 usa 6005, 6018 y 6041 como siempre. Si a un concepto de la lista le falta la columna, el 02 no corre y nombra ese
 concepto. La detección automática del ANSSAL mira las fórmulas de todos los conceptos de la lista. Cubierto en
 `tests/meta4PaqueteV3.test.js` (156 asserts). Sin probar todavía con un paquete real de junio o diciembre de AYSA.
-**[Probado el 09/12/2026 con los meses de SAC del paquete de noviembre: a la obra social le falta el 6044. Ver 15.16.]**
+**[Probado el 09/12/2026 con los meses de SAC del paquete de noviembre: a la obra social le falta el 6044. Ver 15.16.]** **[Desde el 24/12/2026 los usa
+también el 01, para medir lo que un SAC subió de aportes; ver D-144.]**
 
 ### 15.16 Revisión independiente del ciclo del 08 y 09/12 (09/12/2026)
 
@@ -1515,6 +1541,8 @@ SAC es no habitual), y el neto entero sólo cuando el mes anterior no tiene neto
 un retroactivo, un premio nuevo o un anticipo cubierto queda en la tabla con sugerencia «explicado» y una línea
 «Informativo» con las dos variaciones; no cuenta en el semáforo. El anticipo descontado sin pagar se sigue marcando
 siempre. El script sigue con la regla anterior. Cubierto en `tests/meta4PaqueteControl.test.js`.
+**[cambió el 24/12/2026: al neto habitual se le devuelve lo que el SAC subió de aportes y Ganancias, y también se marca si los haberes
+habituales varían más del umbral; ver D-144]**
 
 
 ### 15.19 Contribuciones (08): retroactivos pagados con el mes (09/12/2026, tanda 5)

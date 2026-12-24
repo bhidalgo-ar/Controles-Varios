@@ -15,7 +15,14 @@
 // nivel de módulo — necesitan un `document` mínimo fuera del navegador.
 globalThis.document = { addEventListener: () => {} };
 
+// El lector y la descarga usan SheetJS y ExcelJS como en el navegador: globales.
+import * as XLSXmod from 'xlsx';
+import * as ExcelJSmod from 'exceljs';
+globalThis.XLSX = XLSXmod.utils ? XLSXmod : XLSXmod.default;
+
 const { CONTROL_REGISTRY } = await import('./js/controls/registry.js');
+const { parseAcumuladores } = await import('./js/parsers/acumuladoresParser.js');
+const { exportAcumuladoresToXlsx } = await import('./js/controls/acumuladoresGanancias.js');
 
 let ok = 0, fail = 0;
 function assert(desc, val) {
@@ -331,6 +338,218 @@ const resultsSinChecks = ctrl.run(rows, [], {
 });
 assert('con todos los chequeos apagados, no hay issues ni coherenceChecks',
   resultsSinChecks.checks.issues.length === 0 && resultsSinChecks.checks.coherenceChecks.length === 0);
+
+// ── Estaba en un crudo anterior del año y no en el último ─────────────────────
+{
+  const { semaforoTierOf } = await import('./js/controls/semaforo.js');
+  // ALBELLA liquidó julio (acumulado 1.200.000 + 300.000) y no vino en el crudo de agosto.
+  const seFue = [...rows,
+    mkRow('2026-07', '4', 'ALBELLA GUSTAVO', 1100, 'SUMA', 1200000), mkRow('2026-07', '4', 'ALBELLA GUSTAVO', 1100, '', 300000),
+    mkRow('2026-07', '4', 'ALBELLA GUSTAVO', 1150, 'SUMA', 7000)];
+  const res = ctrl.run(seFue, [], { period: '2026-08' });
+  const caso = res.checks.issues.find(i => i.type === 'ausenteUltimoCrudo');
+  assert('el que falta en el último crudo se nombra, con su acumulado y su SAC teórico', caso?.legajo === '4' && caso.sev === 'hi'
+    && /Julio 2026 y no en el de Agosto 2026/.test(caso.what) && /TOTAL 1\.500\.000,00/.test(caso.why)
+    && /IMPUESTO 7\.000,00/.test(caso.why) && /SAC teórico 25\.000,00/.test(caso.why));
+  assert('no se agrega solo a ninguna de las dos hojas', res.datos.rows.length === results.datos.rows.length
+    && !res.mes.rows.some(r => r.legajo === '4'));
+  const sum = ctrl.summarize(res);
+  assert('sale en amarillo y el titular lo dice', semaforoTierOf(sum, 2) === 'warn' && /^1 legajo de crudos anteriores del año no está/.test(sum.headline)
+    && sum.unitsWithDiff === 0 && sum.insights.some(i => i.value === 1 && /faltan en el último crudo/.test(i.label)));
+  assert('si no falta nadie, sigue sin color', results.ausentes.length === 0 && semaforoTierOf(ctrl.summarize(results), 2) === 'info');
+  const { ausentes, ...vieja } = results;
+  assert('una corrida guardada antes se resume igual', JSON.stringify(ctrl.summarize(vieja)) === JSON.stringify(ctrl.summarize(results)));
+
+  // El acumulado empieza de cero en enero: el de diciembre no falta.
+  const otroAnio = ctrl.run([mkRow('2025-12', '4', 'ALBELLA GUSTAVO', 1100, '', 1), ...rows], [], { period: '2026-08' });
+  assert('uno que sólo está en un crudo del año anterior no se marca', otroAnio.ausentes.length === 0);
+  const tresMeses = ctrl.run([...rows, mkRow('2026-05', '4', 'ALBELLA GUSTAVO', 1100, 'SUMA', 10), mkRow('2026-06', '4', 'ALBELLA GUSTAVO', 1100, 'SUMA', 25)],
+    [], { period: '2026-08' });
+  assert('con varios crudos anteriores vale el último donde estuvo, y sale una sola vez',
+    tresMeses.ausentes.length === 1 && tresMeses.ausentes[0].ultimoPeriodo === '2026-06' && tresMeses.ausentes[0].total === 25);
+}
+
+// ── Un mes, un crudo ──────────────────────────────────────────────────────────
+// Dos crudos del mismo mes se sumarían sin que se note: el Excel no puede salir así.
+{
+  const SAC = r => r.mes.rows.map(x => x.sacTeorico).join();
+  const crudo = (period, file, { legajo = '1', nombre = 'SANGUINETTI JAVIER', valor = 120000, suma = period === '2026-07' ? 600000 : 720000, empresa = '', extra = {} } = {}) => [
+    { ...mkRow(period, legajo, nombre, 1100, 'SUMA', suma), _fileName: file, ...extra, empresa },
+    // Como en el export: la empresa viene sólo en la fila SUMA.
+    { ...mkRow(period, legajo, nombre, 1100, '', valor), _fileName: file, ...extra },
+  ];
+  const correr = (filas, opts = {}) => ctrl.run(filas, [], { period: '2026-08', ...opts });
+  const julio = crudo('2026-07', 'julio.xlsx');
+
+  const dos = correr([...julio, ...crudo('2026-08', 'a.xlsx'), ...crudo('2026-08', 'b.xlsx', { suma: 730000 })]);
+  assert('dos crudos distintos del mismo mes frenan, y el error nombra el mes y los dos archivos',
+    /Agosto 2026/.test(dos.error) && /«a\.xlsx» y «b\.xlsx»/.test(dos.error) && !dos.mes);
+  assert('el freno se ve en la tarjeta', ctrl.summarize(dos).status === 'error' && ctrl.summarize(dos).headline === dos.error);
+
+  const mismoNombre = crudo('2026-08', 'a.xlsx');
+  assert('el mismo crudo dos veces, con el mismo nombre, frena',
+    /subido más de una vez/.test(correr([...julio, ...mismoNombre, ...mismoNombre]).error)
+    && /mismo crudo subido más de una vez/.test(correr([...mismoNombre, ...mismoNombre, ...mismoNombre]).error));
+  const conLugar = i => crudo('2026-08', 'a.xlsx', { extra: { _fileIndex: i } });
+  assert('y con su lugar en la lista también', /exactamente lo mismo/.test(correr([...conLugar(0), ...conLugar(1)]).error));
+  assert('marcarlo como de otra empresa no deja pasar el mismo contenido',
+    /exactamente lo mismo/.test(correr([...conLugar(0), ...crudo('2026-08', 'a.xlsx', { extra: { _fileIndex: 1, _otraEmpresa: true } })]).error));
+  assert('dos liquidaciones iguales en un solo crudo no son un archivo repetido',
+    !correr([mkRow('2026-08', '1', 'SANGUINETTI JAVIER', 1100, '', 100), mkRow('2026-08', '1', 'SANGUINETTI JAVIER', 1100, '', 100)]).error);
+
+  // Un crudo por empresa: el legajo 1 de cada una es otra persona.
+  const otra = { _otraEmpresa: true };
+  const empresas = [
+    ...crudo('2026-07', 'A07.xlsx', { empresa: 'BANFIELD SA' }), ...crudo('2026-08', 'A08.xlsx', { empresa: 'BANFIELD SA' }),
+    ...crudo('2026-07', 'B07.xlsx', { empresa: 'TALADRO SA', nombre: 'FALCIONI JULIO CESAR', valor: 240000, extra: otra }),
+    ...crudo('2026-08', 'B08.xlsx', { empresa: 'TALADRO SA', nombre: 'FALCIONI JULIO CESAR', valor: 240000, extra: otra }),
+  ];
+  const multi = correr(empresas);
+  assert('con crudos de dos empresas, el mismo legajo son dos personas y no se suman',
+    !multi.error && multi.mes.rows.length === 2 && multi.mes.rows.map(r => r.brutoGanancias).join() === '120000,240000'
+    && SAC(multi) === '20000,40000' && multi.mes.rows.map(r => r.empresa).join() === 'BANFIELD SA,TALADRO SA');
+  assert('no falta ningún mes de ninguna', multi.alerts.length === 0);
+  const sinB07 = correr(empresas.filter(r => r._fileName !== 'B07.xlsx'));
+  assert('si a una empresa le falta un mes que la otra trae, se dice de cuál',
+    sinB07.alerts.length === 1 && /^TALADRO SA: Faltan crudos/.test(sinB07.alerts[0].text));
+  assert('marcados como de otra empresa pero con la misma gente en la misma empresa: frena',
+    /misma empresa/.test(correr([...crudo('2026-08', 'a.xlsx', { empresa: 'BANFIELD SA' }),
+      ...crudo('2026-08', 'b.xlsx', { empresa: 'BANFIELD SA', suma: 1, extra: otra })]).error));
+  assert('sin la empresa escrita en el archivo alcanza con la marca',
+    correr([...crudo('2026-08', 'a.xlsx'), ...crudo('2026-08', 'b.xlsx', { valor: 5, extra: otra })]).mes.rows.length === 2);
+  const tres = correr([...crudo('2026-08', 'a.xlsx'), ...crudo('2026-08', 'b.xlsx', { valor: 5, extra: otra }), ...crudo('2026-08', 'c.xlsx', { valor: 7, extra: otra })]);
+  assert('dos crudos de otra empresa en el mismo mes, sin decir cuál: son dos empresas más y cada legajo 1 es otra persona',
+    !tres.error && tres.mes.rows.map(r => r.brutoGanancias).join() === '120000,5,7' && new Set(tres.mes.rows.map(r => r.empresa)).size === 3
+    && tres.mes.rows[2].empresa.includes('c.xlsx'));
+  // De un mes a otro cada una se reconoce por su gente, aunque se hayan subido en otro orden.
+  const gente = { b: { nombre: 'FALCIONI JULIO CESAR', valor: 240000 }, c: { nombre: 'ALBELLA GUSTAVO', valor: 360000 } };
+  const de = (mes, k, extra = {}) => crudo(`2026-${mes}`, `${k}${mes}.xlsx`, { ...gente[k], ...extra, extra: otra });
+  const cruzados = correr([...crudo('2026-07', 'a07.xlsx'), ...de('07', 'c'), ...de('07', 'b'), ...crudo('2026-08', 'a08.xlsx'), ...de('08', 'b'), ...de('08', 'c')]);
+  assert('…y el SAC teórico de cada uno junta sus propios meses', SAC(cruzados) === '20000,40000,60000' && cruzados.alerts.length === 0);
+  const iguales = { nombre: 'FALCIONI JULIO CESAR' };
+  assert('si la gente no alcanza para saber cuál es cuál, frena y pide la columna Empresa',
+    /No se puede saber de qué empresa.*columna Empresa/.test(correr([...de('07', 'b', iguales), ...de('07', 'c', iguales), ...de('08', 'b', iguales), ...de('08', 'c', iguales)]).error));
+  assert('con una sola empresa no se agrega nada a las filas', !('persona' in results.mes.rows[0]) && !('empresa' in results.mes.rows[0]));
+
+  // El legajo se compara con la clave del cliente.
+  const ceros = [...crudo('2026-07', 'julio.xlsx', { legajo: '007' }), ...crudo('2026-08', 'agosto.xlsx', { legajo: '7' })];
+  assert('"007" en un mes y "7" en otro son el mismo empleado', SAC(correr(ceros)) === '20000');
+  assert('salvo que el cliente diga lo contrario', SAC(correr(ceros, { legajoKeyMode: 'trim' })) === '10000');
+}
+
+// ── El mismo crudo en dos meses ───────────────────────────────────────────────
+{
+  const fila = (period, file, nro, op, valor, extra = {}) => ({ ...mkRow(period, '1', 'SANGUINETTI JAVIER', nro, op, valor), _fileName: file, ...extra });
+  const crudo = (period, file, { suma = 600000, mes = 120000 } = {}) => [
+    ...(suma === null ? [] : [fila(period, file, 1100, 'SUMA', suma)]),
+    ...(mes === null ? [] : [fila(period, file, 1100, '', mes)]),
+  ];
+  const correr = filas => ctrl.run(filas, [], { period: '2026-08' });
+
+  const mal = correr([...crudo('2026-07', 'a.xlsx'), ...crudo('2026-08', 'b.xlsx').reverse()]);
+  assert('el mismo crudo cargado en dos meses frena, y nombra los dos',
+    /mismo crudo cargado en dos meses/.test(mal.error) && /«a\.xlsx» \(Julio 2026\)/.test(mal.error) && /«b\.xlsx» \(Agosto 2026\)/.test(mal.error));
+  const sano = correr([...crudo('2026-07', 'a.xlsx'), ...crudo('2026-08', 'b.xlsx', { suma: 720000 })]);
+  assert('el mismo sueldo en dos meses, con el acumulado que avanza, no frena ni avisa', !sano.error && sano.alerts.length === 0);
+  const quieto = correr([...crudo('2026-07', 'a.xlsx', { mes: null }), ...crudo('2026-08', 'b.xlsx', { mes: null })]);
+  assert('dos meses sin movimiento traen lo mismo y está bien', !quieto.error && quieto.alerts.length === 0);
+  const sinSuma = correr([...crudo('2026-07', 'a.xlsx', { suma: null }), ...crudo('2026-08', 'b.xlsx', { suma: null })]);
+  assert('sin el acumulado en el archivo no se puede asegurar: avisa y sigue',
+    !sinSuma.error && sinSuma.alerts.length === 1 && /mismos importes.*dos meses/.test(sinSuma.alerts[0].text));
+  const otroAnio = correr([...crudo('2025-08', 'a.xlsx'), ...crudo('2026-08', 'b.xlsx')]);
+  assert('con un año de diferencia tampoco se asegura', !otroAnio.error && otroAnio.alerts.some(a => /mismos importes/.test(a.text)));
+}
+
+// ── Importes con más de dos decimales ─────────────────────────────────────────
+{
+  const filas = [1100, 1101, 1107, 1108, 1109].flatMap(nro => [
+    mkRow('2026-08', '1', 'SANGUINETTI JAVIER', nro, 'SUMA', 100.0049), mkRow('2026-08', '1', 'SANGUINETTI JAVIER', nro, '', 10.0049)]);
+  const r = ctrl.run(filas, [], { period: '2026-08' });
+  assert('el TOTAL se redondea una sola vez: con cuatro decimales no aparece una diferencia que no existe',
+    r.datos.rows[0].total === 550.05 && r.datos.rows[0].leidoCrudo === 550.05 && !r.checks.issues.some(i => i.type === 'reconciliacion'));
+}
+
+// ── Importes en texto, y los que no se pueden leer ────────────────────────────
+{
+  const XLSX = globalThis.XLSX;
+  const H = ['Legajo', 'Apellido y Nombre', 'CUIL', 'Ingreso', 'Egreso', 'Nro', 'Acumulador', 'Operacion', 'Valor', 'Empresa'];
+  const fila = (legajo, nombre, nro, op, valor) => [legajo, nombre, null, null, null, nro, '', op, valor, null];
+  const libro = filas => {
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([H, ...filas]), 'Hoja1');
+    return XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
+  };
+  const leer = (buf, period = '2026-08') => {
+    const p = parseAcumuladores(buf);
+    return { ...p, filas: p.parsedRows.map(r => ({ ...r, _period: period, _fileName: `${period}.xlsx` })) };
+  };
+
+  const textos = leer(libro([fila('1', 'SANGUINETTI JAVIER', 1100, null, '1.234,56'), fila('1', 'SANGUINETTI JAVIER', 1101, null, '1.500')]));
+  assert('un valor en texto se lee como lo escribe Axton', textos.parsedRows.map(r => r.valor).join() === '1234.56,1500'
+    && !textos.parseMetadata.warnings);
+  const tabla = [H, ...[fila('1', 'SANGUINETTI JAVIER', 1100, '', '1.234,56')]].map(r => `<tr>${r.map(c => `<td>${c ?? ''}</td>`).join('')}</tr>`).join('');
+  const html = new TextEncoder().encode(`<span>BANFIELD SA - Acumuladores</span><table>${tabla}</table>`).buffer;
+  assert('y en el .xls de Axton, con el título del reporte arriba', parseAcumuladores(html).parsedRows[0].valor === 1234.56);
+
+  const roto = leer(libro([
+    fila('1', 'SANGUINETTI JAVIER', 1100, 'SUMA', 600000), fila('1', 'SANGUINETTI JAVIER', 1100, null, 'S/D'), fila('1', 'SANGUINETTI JAVIER', 1150, null, 300),
+    fila('2', 'FALCIONI JULIO CESAR', 1100, 'SUMA', 600000), fila('2', 'FALCIONI JULIO CESAR', 1100, null, 120000),
+  ]));
+  assert('el que no se puede leer queda sin dato y con su celda',
+    roto.parsedRows[1].valor === null && roto.parsedRows[1].unreadable[0].ref === 'I3' && /celda I3 «S\/D»/.test(roto.parseMetadata.warnings[0]));
+  const res = ctrl.run(roto.filas, [], { period: '2026-08' });
+  const [mal, bien] = res.mes.rows;
+  assert('lo que depende de él no se calcula: ni el bruto, ni el SAC teórico, ni el acumulado del año',
+    mal.brutoGanancias === null && mal.sacTeorico === null && res.datos.rows[0].brutoGanancias === null && res.datos.rows[0].total === null);
+  assert('lo demás sí', mal.retenciones === 300 && bien.sacTeorico === 10000 && res.datos.rows[1].total === 720000);
+  assert('es un caso para revisar con su celda, y el legajo no dice "sin movimiento"',
+    res.checks.issues.some(i => i.type === 'importeIlegible' && i.legajo === '1' && /celda I3/.test(i.what))
+    && !res.checks.issues.some(i => i.type === 'sinMovimiento' || i.type === 'sacNoCalculado'));
+  const resumenRoto = ctrl.summarize(res);
+  assert('la tarjeta lo dice', /1 con importes que no se pueden leer/.test(resumenRoto.headline));
+  assert('en el Resumen, uno completo y uno sin comparar', resumenRoto.resumen.bridge.steps.map(p => p.amount).join() === '2,1,1,0');
+
+  // En un mes anterior sólo pesa si entra en la doceava.
+  const julio = v => leer(libro([fila('1', 'SANGUINETTI JAVIER', 1100, null, 120000), fila('1', 'SANGUINETTI JAVIER', v, null, '#N/D')]), '2026-07').filas;
+  const agosto = leer(libro([fila('1', 'SANGUINETTI JAVIER', 1100, null, 120000)])).filas;
+  const con = ctrl.run([...julio(1120), ...agosto], [], { period: '2026-08' });
+  assert('un importe ilegible de un mes anterior deja sin SAC teórico, con el archivo donde está',
+    con.mes.rows[0].sacTeorico === null && con.mes.rows[0].brutoGanancias === 120000
+    && con.checks.issues.some(i => i.type === 'importeIlegible' && /«2026-07\.xlsx»/.test(i.what)));
+  const sin = ctrl.run([...julio(1150), ...agosto], [], { period: '2026-08' });
+  assert('si es de un concepto que no entra en la doceava, no cambia nada',
+    sin.mes.rows[0].sacTeorico === 20000 && !sin.checks.issues.some(i => i.type === 'importeIlegible'));
+
+  // El Excel que se descarga: vacío donde no se pudo leer, 0 donde el concepto no existe.
+  const hojas = {};
+  globalThis.window = { ExcelJS: ExcelJSmod.default ?? ExcelJSmod };
+  globalThis.Blob = class { constructor(p) { this.p = p; } };
+  globalThis.URL.createObjectURL = b => { globalThis.__bajado = b.p[0]; return 'x'; };
+  globalThis.URL.revokeObjectURL = () => {};
+  document.createElement = () => ({ click() {}, style: {}, remove() {} });
+  document.body = { appendChild() {}, removeChild() {} };
+  await exportAcumuladoresToXlsx(res);
+  const wb = XLSX.read(globalThis.__bajado, { type: 'array' });
+  for (const n of wb.SheetNames) hojas[n] = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: null });
+  const col = (hoja, t) => hojas[hoja][0].indexOf(t);
+  const bruto = col('08-2026', 'Bruto para ganancias'), sac = col('08-2026', 'SAC TEÓRICO');
+  assert('en el Excel, la celda del importe ilegible y su SAC teórico salen vacías, no en cero',
+    hojas['08-2026'][1][bruto] === null && hojas['08-2026'][1][sac] === null && hojas['08-2026'][2][bruto] === 120000);
+  assert('y el TOTAL de esa columna también, en vez de dar de menos', hojas['08-2026'][3][bruto] === null);
+  assert('un concepto que el legajo no tiene sigue saliendo en 0', hojas['08-2026'][1][col('08-2026', 'Ret. sindicato')] === 0);
+}
+
+// ── Lectura del crudo contra la hoja DATOS ────────────────────────────────────
+// El crudo no trae ningún total: se compara contra la suma de sus filas, hecha aparte.
+{
+  const chequeo = r => r.checks.coherenceChecks.find(c => /Lectura del crudo/.test(c.label));
+  assert('dice cuántas filas leyó y el total de los dos lados', chequeo(results).ok
+    && new RegExp(`3/3 · ${rows.filter(r => r._period === '2026-08').length} filas de Agosto 2026`).test(chequeo(results).detail));
+  // El mismo código cargado en dos conceptos: el TOTAL lo suma dos veces.
+  const repetido = ctrl.run(rows, [], { period: '2026-08', acumuladoresConfig: { codigos: { noRemGravado: 1100 } } });
+  assert('puede fallar: con un código cargado en dos conceptos, el TOTAL no es lo que suma el crudo',
+    !chequeo(repetido).ok && repetido.checks.issues.some(i => i.type === 'reconciliacion' && i.legajo === '1'));
+}
 
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail) process.exit(1);

@@ -32,6 +32,20 @@ const sueltos = archivosJs('js')
   .filter(f => /\bXLSX\s*\.\s*(read|readFile)\s*\(/.test(readFileSync(f, 'utf8')));
 assert(`ningún archivo de js/ llama a XLSX.read por su cuenta${sueltos.length ? ' (' + sueltos.join(', ') + ')' : ''}`, sueltos.length === 0);
 
+// Lo mismo con la librería guardada en otra variable (`const X = globalThis.XLSX; X.read(…)`): así se había colado un
+// lector que tomaba "1.000,00" como 1. Se busca toda llamada `algo.read(…, { type: … })` y todo `.read` sobre un alias.
+// `CFB.read` queda afuera: abre el ZIP del F.572 de ARCA, no un Excel.
+function abreExcelConAlias(codigo) {
+  const alias = [...codigo.matchAll(/\b([A-Za-z_$][\w$]*)\s*=\s*(?:await\s+)?(?:(?:globalThis|window|self)\s*\??\.\s*)?XLSX\b(?!\s*\??\.)/g)].map(m => m[1]).filter(n => n !== 'XLSX');
+  if (/\{[^{}]*\bread(File)?\b[^{}]*\}\s*=\s*(?:(?:globalThis|window|self)\s*\??\.\s*)?XLSX\b/.test(codigo)) return true;
+  return [...codigo.matchAll(/\b([A-Za-z_$][\w$]*)\s*\??\.\s*(?:read|readFile)\s*\(([^;]{0,200})/g)]
+    .some(([, quien, resto]) => quien !== 'CFB' && (quien === 'XLSX' || alias.includes(quien) || /\btype\s*:\s*['"](array|binary|buffer|base64|string)['"]/.test(resto)));
+}
+const disfrazados = archivosJs('js').filter(f => f !== PERMITIDO).filter(f => abreExcelConAlias(readFileSync(f, 'utf8')));
+assert(`ni con otro nombre de variable${disfrazados.length ? ' (' + disfrazados.join(', ') + ')' : ''}`, disfrazados.length === 0);
+assert('el chequeo ve las formas de esquivarlo', ["const X = globalThis.XLSX;\nconst wb = X.read(bytes, { type: 'array' });", "const { read } = XLSX; read(b);", "globalThis.XLSX.read(b)", "lib.read(b, { type: 'array' })"].every(abreExcelConAlias));
+assert('…y no se confunde con otras lecturas', !["CFB.read(data, { type: 'array' })", "const { value } = await reader.read();", "const aoa = XLSX.utils.sheet_to_json(ws)"].some(abreExcelConAlias));
+
 // ── 2. El lector común hace lo que dice ──────────────────────────────────────
 const bytesDe = (texto) => Uint8Array.from(texto, c => c.charCodeAt(0) & 0xff).buffer;
 const tabla = "<table><tr><th>Legajo</th><th>Importe</th></tr><tr><td>007</td><td>1.000,25</td></tr></table>";

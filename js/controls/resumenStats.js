@@ -38,6 +38,18 @@ const esc = (str) => String(str ?? '')
 const isNum = (v) => typeof v === 'number' && Number.isFinite(v);
 
 /**
+ * A qué unidad pertenece cada fila. Varios controles entregan una fila por legajo × concepto (o centro × categoría):
+ * contar filas hacía que el tablero dijera "12 legajos" donde había 7. Con `key`, dos filas con la misma clave son la
+ * misma unidad; sin `key` (o sin clave en esa fila) cada fila es su propia unidad.
+ */
+function unidadDe(key) {
+  return (row) => {
+    const k = key ? key(row) : null;
+    return k === null || k === undefined || k === '' ? Symbol('fila') : String(k);
+  };
+}
+
+/**
  * Para los controles que cuentan POR LEGAJO y no tienen más cortes que ese (los del paquete Meta4): qué pasarle a
  * `resumenStats` para publicar las claves de los legajos marcados (`unitKeys`), que es lo que permite a la pantalla
  * de resultados contar cada legajo UNA vez aunque salga en varios controles.
@@ -67,7 +79,8 @@ export function resumenPorLegajo(legajosAlerta, alertas) {
  * @param {object[]} spec.rows                las filas CON DIFERENCIA — ya las eligió el control
  * @param {object[]} [spec.allRows]           el universo evaluado; sólo para el denominador de cada grupo
  * @param {(row:object)=>number|null} [spec.diff]   la diferencia de la fila, CON SIGNO
- * @param {(row:object)=>string|null} [spec.key]    la clave de unidad ya normalizada (makeLegajoKey) para crossControl
+ * @param {(row:object)=>string|null} [spec.key]    la clave de unidad ya normalizada (makeLegajoKey). Obligatoria si el
+ *        control entrega más de una fila por unidad: es con lo que se cuentan unidades y no filas
  * @param {(row:object)=>string|null} [spec.unitLabel]  cómo se llama esa unidad en pantalla (va escapado)
  * @param {{over?:{label?:string,note?:string}, under?:{label?:string,note?:string}}} [spec.sideLabels]
  *        cómo se leen los dos lados en ESTE control ("Pagamos de más" / "subieron"). Sin esto salen
@@ -108,6 +121,7 @@ export function resumenStats(spec = {}) {
 
   const diffRows = Array.isArray(rows) ? rows : [];
   const universe = Array.isArray(allRows) ? allRows : diffRows;
+  const unitOf = unidadDe(key);
 
   // La diferencia de cada fila, una sola vez: la piden los lados, los cortes de
   // magnitud, el corte por causa y el top. Se calcula si el control da `diff`,
@@ -133,15 +147,15 @@ export function resumenStats(spec = {}) {
   // salidas de la MISMA atribución, y separarlas en dos recorridos es lo que
   // hace que un día dejen de sumar lo mismo.
   const causes = aplica('cause')
-    ? buildCauses(diffRows, cause, amountOf)
+    ? buildCauses(diffRows, cause, amountOf, unitOf)
     : { byCause: null, unidentified: null };
 
   return {
     unit,
     tolerance: isNum(tolerance) ? tolerance : null,
-    diffSigned:        aplica('signed')  ? buildSigned(diffRows, signedOf, sideLabels)              : null,
-    diffBuckets:       aplica('buckets') ? buildBuckets(diffRows, signedOf, tolerance, bucketEdges) : null,
-    byGroup:           aplica('group')   ? buildGroups(diffRows, universe, group, amountOf)         : null,
+    diffSigned:        aplica('signed')  ? buildSigned(diffRows, signedOf, sideLabels, unitOf)      : null,
+    diffBuckets:       aplica('buckets') ? buildBuckets(diffRows, signedOf, tolerance, bucketEdges, unitOf) : null,
+    byGroup:           aplica('group')   ? buildGroups(diffRows, universe, group, amountOf, unitOf) : null,
     byCause:           causes.byCause,
     unidentifiedCause: causes.unidentified,
     topUnits:          aplica('top')     ? buildTop(diffRows, top, signedOf)                        : null,
@@ -155,18 +169,23 @@ export function resumenStats(spec = {}) {
 // `de más − de menos = neto` y `de más + de menos = bruto`: el neto es lo que el
 // analista informa, el bruto el trabajo que tiene por delante. Escrito como
 // assert en tests/resumenStats.test.js.
+// Un legajo con un concepto de más y otro de menos está en los DOS lados: los
+// legajos de cada lado no se suman entre sí.
 
-function buildSigned(rows, signedOf, sideLabels) {
+function buildSigned(rows, signedOf, sideLabels, unitOf) {
   if (signedOf.size === 0) return null;
   const over  = { amount: 0, units: 0, label: sideLabels?.over?.label  || 'De más',  note: sideLabels?.over?.note  || null };
   const under = { amount: 0, units: 0, label: sideLabels?.under?.label || 'De menos', note: sideLabels?.under?.note || null };
+  const enOver = new Set(), enUnder = new Set();
   for (const row of rows) {
     const v = signedOf.get(row);
     if (!isNum(v) || v === 0) continue;
     const side = v > 0 ? over : under;
     side.amount += Math.abs(v);
-    side.units += 1;
+    (v > 0 ? enOver : enUnder).add(unitOf(row));
   }
+  over.units = enOver.size;
+  under.units = enUnder.size;
   if (over.units === 0 && under.units === 0) return null;
   // Un lado sin casos sale `null`, no en cero: el tablero omite la fila entera
   // en vez de dibujar una barra vacía que se lee como "acá también hay algo".
@@ -176,9 +195,10 @@ function buildSigned(rows, signedOf, sideLabels) {
 // ── Qué tan grande es cada una ───────────────────────────────────────────────
 // El corte más chico ARRANCA EN LA TOLERANCIA DEL CONTROL, no en un número
 // fijo: con un cliente que mide a partir de $ 100, un tramo "0,01 – 10.000"
-// promete casos que el control ya descartó.
+// promete casos que el control ya descartó. Cada unidad cae en UN tramo, por la
+// suma de todas sus diferencias (sin compensar las de signo contrario).
 
-function buildBuckets(rows, signedOf, tolerance, edges) {
+function buildBuckets(rows, signedOf, tolerance, edges, unitOf) {
   if (signedOf.size === 0) return null;
   const floor = isNum(tolerance) && tolerance > 0 ? tolerance : 0;
   const cuts = [floor, ...edges.filter(e => e > floor)];
@@ -190,10 +210,14 @@ function buildBuckets(rows, signedOf, tolerance, edges) {
     amount: 0,
   }));
 
+  const porUnidad = new Map();
   for (const row of rows) {
     const v = signedOf.get(row);
     if (!isNum(v)) continue;
-    const abs = Math.abs(v);
+    const u = unitOf(row);
+    porUnidad.set(u, (porUnidad.get(u) || 0) + Math.abs(v));
+  }
+  for (const abs of porUnidad.values()) {
     // El último tramo se queda con todo lo que supera el corte más alto.
     let i = buckets.length - 1;
     while (i > 0 && abs < buckets[i].min) i--;
@@ -211,7 +235,7 @@ function buildBuckets(rows, signedOf, tolerance, edges) {
 // el denominador del run, una empresa de 20 empleados con 5 diferencias sale en
 // 1,5 % sobre 340 y el tablero la pinta en verde.
 
-function buildGroups(rows, universe, group, amountOf) {
+function buildGroups(rows, universe, group, amountOf, unitOf) {
   if (!group) return null;
   const out = {};
   for (const [dim, getKey] of Object.entries(group)) {
@@ -221,7 +245,8 @@ function buildGroups(rows, universe, group, amountOf) {
     for (const row of universe) {
       const k = getKey(row);
       if (k === null || k === undefined || k === '') continue;
-      totals.set(String(k), (totals.get(String(k)) || 0) + 1);
+      if (!totals.has(String(k))) totals.set(String(k), new Set());
+      totals.get(String(k)).add(unitOf(row));
     }
 
     const acc = new Map();
@@ -229,15 +254,15 @@ function buildGroups(rows, universe, group, amountOf) {
       const k = getKey(row);
       if (k === null || k === undefined || k === '') continue;
       const kk = String(k);
-      const cur = acc.get(kk) || { key: kk, units: 0, amount: 0 };
-      cur.units += 1;
+      const cur = acc.get(kk) || { key: kk, unidades: new Set(), amount: 0 };
+      cur.unidades.add(unitOf(row));
       cur.amount += amountOf(row);
       acc.set(kk, cur);
     }
     if (acc.size === 0) continue;
 
     out[dim] = [...acc.values()]
-      .map(g => ({ ...g, key: esc(g.key), unitsTotal: totals.get(g.key) ?? null }))
+      .map(g => ({ key: esc(g.key), units: g.unidades.size, amount: g.amount, unitsTotal: totals.get(g.key)?.size ?? null }))
       .sort((a, b) => b.amount - a.amount || b.units - a.units);
   }
   return Object.keys(out).length > 0 ? out : null;
@@ -249,18 +274,19 @@ function buildGroups(rows, universe, group, amountOf) {
 // tablero dibuja esa parte con la banda rayada, y ese par (corte + banda) es lo
 // que impide que un corte incompleto se lea como completo: el default
 // silencioso de CLAUDE.md, aplicado a un gráfico.
+// Una unidad con dos rubros cuenta una vez en cada uno: los rubros no se suman.
 
-function buildCauses(rows, cause, amountOf) {
+function buildCauses(rows, cause, amountOf, unitOf) {
   if (!cause) return { byCause: null, unidentified: null };
 
   const acc = new Map();
-  const unidentified = { units: 0, amount: 0 };
+  const sinRubro = { unidades: new Set(), amount: 0 };
 
   for (const row of rows) {
     const c = cause(row);
     if (!c || c.key === null || c.key === undefined || c.key === '') {
-      unidentified.units += 1;
-      unidentified.amount += amountOf(row);
+      sinRubro.unidades.add(unitOf(row));
+      sinRubro.amount += amountOf(row);
       continue;
     }
     const k = String(c.key);
@@ -269,19 +295,21 @@ function buildCauses(rows, cause, amountOf) {
       label: esc(c.label ?? k),
       code: c.code ?? null,
       base: c.base ?? null,
-      units: 0,
+      unidades: new Set(),
       amount: 0,
     };
-    cur.units += 1;
+    cur.unidades.add(unitOf(row));
     cur.amount += amountOf(row);
     acc.set(k, cur);
   }
 
   return {
     byCause: acc.size > 0
-      ? [...acc.values()].sort((a, b) => b.amount - a.amount || b.units - a.units)
+      ? [...acc.values()]
+          .map(({ unidades, amount, ...c }) => ({ ...c, units: unidades.size, amount }))
+          .sort((a, b) => b.amount - a.amount || b.units - a.units)
       : null,
-    unidentified: unidentified.units > 0 ? unidentified : null,
+    unidentified: sinRubro.unidades.size > 0 ? { units: sinRubro.unidades.size, amount: sinRubro.amount } : null,
   };
 }
 
@@ -321,21 +349,32 @@ function buildKeys(rows, key, unitLabel, group, signedOf) {
   const getGroup = group ? Object.values(group).find(fn => typeof fn === 'function') : null;
 
   const out = [];
-  const seen = new Set();
+  const difsDe = new Map();
   for (const row of rows) {
     const k = key(row);
     if (k === null || k === undefined || k === '') continue;
     const kk = String(k);
-    if (seen.has(kk)) continue;
-    seen.add(kk);
+    const v = signedOf.get(row);
+    if (difsDe.has(kk)) { if (isNum(v)) difsDe.get(kk).push(v); continue; }
+    difsDe.set(kk, isNum(v) ? [v] : []);
     const label = unitLabel ? unitLabel(row) : null;
     const g = getGroup ? getGroup(row) : null;
     out.push({
       key: kk,
       label: label == null || label === '' ? null : esc(label),
-      amount: isNum(signedOf.get(row)) ? signedOf.get(row) : null,
       group: g == null || g === '' ? null : esc(g),
     });
   }
+  for (const u of out) u.amount = importeDeLaUnidad(difsDe.get(u.key));
   return out.length > 0 ? out : null;
+}
+
+/**
+ * El importe de una unidad con varias diferencias: la suma, con su signo. Si van para lados distintos no se compensan
+ * —+1.000 y −1.000 no son "sin diferencia"— y queda el total sin signo, que es lo que hay para revisar.
+ */
+function importeDeLaUnidad(difs) {
+  if (difs.length === 0) return null;
+  const mezcla = difs.some(d => d > 0) && difs.some(d => d < 0);
+  return difs.reduce((s, d) => s + (mezcla ? Math.abs(d) : d), 0);
 }

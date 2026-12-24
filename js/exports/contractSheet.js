@@ -16,6 +16,8 @@
 // la forma que ya esperan la tabla de pantalla y el CSV, así que tampoco ahí
 // queda una copia a mano.
 
+import { DEFAULT_DIFF_TOLERANCE, isDiff } from '../controls/tolerance.js';
+
 const HEADER_FILL   = 'FFE8E8E8';
 const BORDER_COLOR  = 'FFB0B0B0';
 const NUM_FMT       = '#,##0.00';
@@ -30,6 +32,14 @@ const DIFF_COLOR    = 'FFCC0000';
 // rojo. Exportada porque el módulo que arma `opts.highlightIf`/`opts.dimIf`
 // necesita el mismo desenvuelto — ver `catXEmpleados.js`.
 export const numericValue = v => (v !== null && typeof v === 'object') ? v.result : v;
+
+/**
+ * ¿Esta celda de diferencia va en rojo? Con el monto de la corrida, igual que en pantalla: con $ 0,01 fijo, el Excel de
+ * un cliente que mide desde $ 100 salía lleno de rojos que la pantalla daba por buenos. Las columnas que cuentan cosas
+ * y no pesos (`numFmt: false`: "# Difs", empleados por puesto) no se miden con un monto en pesos: ahí 1 ya es 1.
+ */
+const esDiferencia = (c, rawValue, tolerance) =>
+  !!c.diffHighlight && isDiff(numericValue(rawValue), c.numFmt === false ? DEFAULT_DIFF_TOLERANCE : tolerance);
 
 /** Letra de columna de Excel a partir del número de columna 1-based (1 → 'A',
  * 27 → 'AA'). La necesita el módulo que arma una fórmula que apunta a otra
@@ -55,7 +65,7 @@ export function colLetter(n) {
  *                                      con estilo propio (negrita, borde
  *                                      superior en las columnas numéricas,
  *                                      rojo si una columna `diffHighlight`
- *                                      supera 0.01). Sin esto, no hay fila de
+ *                                      es diferencia). Sin esto, no hay fila de
  *                                      TOTAL — no todos los exports la llevan.
  * @param {function} [opts.highlightIf] `(row) => boolean` — si da `true`, esa
  *                                      fila de datos (nunca el TOTAL) se pinta
@@ -64,6 +74,9 @@ export function colLetter(n) {
  *                                      un Puesto/CC con diferencia, no sólo la
  *                                      celda de la diferencia).
  * @param {string}   [opts.highlightColor] ARGB del fondo de `highlightIf`.
+ * @param {number}   [opts.tolerance]   el monto de la corrida: qué se pinta en rojo en las columnas `diffHighlight`.
+ *                                      Hay que pasarlo: el export corre en el click, cuando el monto vigente ya
+ *                                      volvió a $ 0,01.
  * @returns {object} la worksheet creada, por si el llamador necesita algo más
  *                    (ej. una hoja adicional en el mismo workbook, o seguir
  *                    agregando filas a mano después del TOTAL)
@@ -93,11 +106,8 @@ export function writeContractSheet(wb, contract, rows, opts = {}) {
     } else {
       cell.alignment = { vertical: 'middle' };
     }
-    if (c.diffHighlight) {
-      const num = numericValue(rawValue);
-      if (num !== null && num !== undefined && Math.abs(num) > 0.01) {
-        cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: DIFF_COLOR } };
-      }
+    if (esDiferencia(c, rawValue, opts.tolerance)) {
+      cell.font = { name: 'Calibri', size: 10, bold: true, color: { argb: DIFF_COLOR } };
     }
   };
 
@@ -177,6 +187,8 @@ export function contractColDefs(contract) {
  *                                    sub-encabezado lleva el período ("Rend
  *                                    abr26") — un dato de la corrida, no del
  *                                    contrato. Default: `col.label`.
+ * @param {number}   [opts.tolerance] el monto de la corrida — ver el jsdoc de
+ *                                    `writeContractSheet`.
  * @returns {object} la worksheet creada
  */
 export function writeGroupedContractSheet(wb, contract, rows, opts = {}) {
@@ -285,9 +297,7 @@ export function writeGroupedContractSheet(wb, contract, rows, opts = {}) {
     if (c.type === 'num' || c.dataAlign) {
       cell.alignment = { horizontal: c.dataAlign || 'right', vertical: 'middle' };
     }
-    const num = numericValue(rawValue);
-    const flagged = c.diffHighlight && num !== null && num !== undefined && Math.abs(num) > 0.01;
-    cell.font = flagged ? { ...bold, color: { argb: DIFF_COLOR } } : { ...base };
+    cell.font = esDiferencia(c, rawValue, opts.tolerance) ? { ...bold, color: { argb: DIFF_COLOR } } : { ...base };
   };
 
   for (const row of rows) {

@@ -12,6 +12,7 @@
 // tengan CODIGO + DESCRIPCION + CLASIFICACION.
 /* global XLSX */
 import { leerLibro } from '../utils/leerExcel.js';
+import { severalSheetsText } from './leerHoja.js';
 export { detectHeaders } from './nominaMaestra.js';
 
 const REQUIRED_HEADERS = ['CODIGO', 'DESCRIPCION', 'CLASIFICACION'];
@@ -50,7 +51,7 @@ export function parseConceptCatalog(arrayBuffer) {
   }
 
   const rows      = [];
-  const warnings  = [];
+  const warnings  = [severalSheetsText(workbook, workbook.SheetNames[0])].filter(Boolean);
 
   rawRows.forEach((raw, i) => {
     const codigo        = norm(raw[headerMap.CODIGO]);

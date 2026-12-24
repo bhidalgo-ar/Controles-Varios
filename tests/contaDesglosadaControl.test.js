@@ -497,6 +497,7 @@ const MAPPING = { period: '2026-05', legajoKeyMode: 'sin_ceros', contaDesglosada
   const s = summarizeContaDesglosada({ error: 'algo' });
   assert('un error no declara unidades (el semáforo cortocircuita en error)',
     s.status === 'error' && s.unit === null && s.unitsTotal === null);
+  assert('…y sale «Sin controlar»: no es una diferencia', s.sinControlar === true);
 }
 
 // ── 9. El parser: el encabezado de dos filas se aplana bien ──────────────────
@@ -846,6 +847,26 @@ const MAPPING = { period: '2026-05', legajoKeyMode: 'sin_ceros', contaDesglosada
   const vieja = { ...conRef([buena]) };
   delete vieja.conceptosSinCuenta; delete vieja.filasSinImporte;
   assert('una corrida vieja sin esos campos se resume igual', semaforoTierOf(summarizeContaDesglosada(vieja), 2) === 'ok');
+}
+
+// ── 13. El reporte de otro mes, y los importes que se ven redondeados ────────
+{
+  const { semaforoTierOf } = await import('./js/controls/semaforo.js');
+  const ENC = ['Legajo', 'Centro de Costo', 'Ingreso', 'Nro', 'Concepto', 'Importe', 'Cuenta Debe', 'Cuenta Haber', 'Liquidacion'];
+  const ws = XLSX.utils.aoa_to_sheet([ENC,
+    ['1', '10', '01/03/2020', '100', 'Sueldo', 851234.56, 'Sueldos Ventas', 'Sueldos a pagar', 'Mensual']]);
+  ws.F2.z = '#,##0';
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Hoja1');
+  const { parsedRows } = parseTotalesConcepto(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }));
+  assert('el importe sale del valor de la celda, no de cómo se muestra', Number(parsedRows[0].importe) === 851234.56);
+
+  const correrMes = (periodo) => runContaDesglosada(parsedRows, [], { period: '2026-05', totales_conceptoMeta: { periodo } });
+  const mal = summarizeContaDesglosada(correrMes('2026-04'));
+  const bien = summarizeContaDesglosada(correrMes('2026-05'));
+  assert('un reporte de otro mes avisa y no sale verde',
+    semaforoTierOf(mal, 2) !== 'ok' && mal.insights.some(i => i.label === 'archivo de otro mes'));
+  assert('…y el del mes elegido no avisa nada', !bien.insights.some(i => i.label === 'archivo de otro mes'));
 }
 
 console.log(`\n${ok} ✓  ${fail} ✗`);

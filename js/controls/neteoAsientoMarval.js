@@ -366,7 +366,8 @@ export function summarizeNeteoAsientoMarval(results) {
     diffTotalAmount: null, worstCase: null, contextNote: null,
   };
   if (results.error) {
-    return { status: 'error', headline: results.error, insights: [], ...vacio };
+    // Falta el archivo o un dato: no se controló nada, no es una diferencia.
+    return { status: 'error', sinControlar: true, headline: results.error, insights: [], ...vacio };
   }
   // No cruza dos archivos: no hay escala, puente, lados ni cortes que dibujar
   // en el tablero del Resumen. Se declara explícito (specs/vista-estandar-resumen.md §4).

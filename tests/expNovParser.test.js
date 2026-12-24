@@ -371,5 +371,76 @@ const base = xlsxDe('d  axFiles HidalgoExpNov_1132_2', [
     !!parseValorCelda(new Date('2026-07-31')).error);
 }
 
+// ── Lo que no se lee entero no se adivina ────────────────────────────────────
+
+{
+  for (const v of ['8hs', '1/2', '10%', '#N/A']) {
+    assert(`"${v}" no se lee como un número`, !!parseValorCelda(v).error);
+  }
+  for (const v of ['1$9000abc', '1$10%', 'pend$500', '2$pendiente']) {
+    assert(`"${v}": la mitad que no es un número no se adivina`, parseValorCelda(v).parcial === true
+      && [parseValorCelda(v).cantidad, parseValorCelda(v).importe].includes(null));
+  }
+  for (const [v, importe] of [['-$500', -500], ['- $ 1.500,50', -1500.5], ['($500)', -500], ['$-500', -500], ['$500-', -500], ['$500.-', 500]]) {
+    const r = parseValorCelda(v);
+    assert(`"${v}": el signo es del importe y no se pierde`, r.importe === importe && r.cantidad === null && !r.parcial);
+  }
+  assert('"500.-" son 500, sin centavos', parseValorCelda('500.-').cantidad === 500 && parseValorCelda('500-').cantidad === -500);
+  const menos = parseValorCelda('1$1.500,00-');
+  assert('el menos al final es un negativo', !menos.error && menos.importe === -1500);
+  assert('un guion solo es una celda sin cargar', parseValorCelda('-').vacia === true && !parseValorCelda('-').error);
+}
+
+{
+  // La planilla de siempre, con una celda de fórmula rota puesta a mano.
+  const conError = (aoa, celdas) => {
+    const ws = XLSXmod.utils.aoa_to_sheet(aoa);
+    for (const [ref, w] of celdas) ws[ref] = { t: 'e', v: w === '#N/A' ? 42 : 23, w };
+    const wb = XLSXmod.utils.book_new();
+    XLSXmod.utils.book_append_sheet(wb, ws, 'd  axFiles HidalgoExpNov_1132_2');
+    return parseExpNov(XLSXmod.write(wb, { type: 'array', bookType: 'xlsx' }));
+  };
+  const planilla = [
+    ['Unidad Organizativa', '1132'],
+    ['Legajo', 'Apellido y Nombres', '1100', '2500'],
+    ['1', 'Sanguinetti', 8, 100],
+    ['2', 'Falcioni', 8, 100],
+  ];
+  const r = conError(planilla, [['C3', '#N/A']]);
+  assert('una celda con #N/A sale como valor ilegible, con su fila y su columna',
+    r.parseMetadata.noParseables.length === 1
+    && r.parseMetadata.noParseables[0].texto === '#N/A' && r.parseMetadata.noParseables[0].fila === 3 && r.parseMetadata.noParseables[0].letraCol === 'C');
+  assert('…y no entra como el número interno del error',
+    !r.parsedRows.some(x => x.cantidad === 42 || x.importe === 42) && r.parsedRows.length === 3);
+
+  const sinLeg = conError(planilla, [['A4', '#REF!']]);
+  assert('un legajo con error de fórmula no es un legajo: la fila queda afuera y se avisa',
+    !sinLeg.parsedRows.some(x => x.legajo !== '1') && sinLeg.parseMetadata.filasSinLegajo.length === 1);
+}
+
+{
+  const dup = parseExpNov(xlsxDe('d  axFiles HidalgoExpNov_1132_2', [
+    ['Unidad Organizativa', '1132', null, null],
+    ['Legajo', 'Apellido y Nombres', '2500', '2500'],
+    ['1', 'Sanguinetti', 1, 2],
+  ]));
+  const aviso = dup.parseMetadata.avisos.join(' ');
+  assert('el código en dos columnas avisa que se suman, no que viajan por separado',
+    /se suman en una sola novedad/.test(aviso) && !/por separado/.test(aviso));
+}
+
+{
+  // Los códigos van ABAJO de los nombres: la columna con el código que no es un número no se pierde.
+  const abajo = parseExpNov(xlsxDe('d  axFiles HidalgoExpNov_1132_2', [
+    ['Unidad Organizativa', '1132', null, null, null],
+    ['Legajo', 'Apellido y Nombres', 'Sueldo', 'Horas Extras', 'Premio'],
+    [null, null, 'SAL BAS', '1100', '2500'],
+    ['1', 'Sanguinetti', '1$900000', 8, 1],
+  ]));
+  assert('la columna de la izquierda entra aunque su código no sea un número ("SAL BAS")',
+    abajo.parseMetadata.columnas.map(c => c.codigo).join() === 'SAL BAS,1100,2500'
+    && abajo.parsedRows.some(x => x.codigo === 'SAL BAS' && x.importe === 900000));
+}
+
 console.log(`\n${ok} OK, ${fail} FAIL`);
 if (fail > 0) process.exit(1);

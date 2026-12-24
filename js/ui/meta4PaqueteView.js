@@ -26,7 +26,7 @@ import { resolveClientTolerance, stampTolerance } from '../controls/tolerance.js
 import { armarPaquete, evaluarNecesidades, NECESIDADES, diagnosticoNeto, validarNetoParaGuardar, META4_ANCLAS, ARCHIVOS_PERIODO } from '../controls/meta4Paquete.js';
 import { PARAMETROS_CONFIG_ID, PARAM_DEFS, textoValor } from '../controls/meta4Parametros.js';
 import { renderMeta4ParametrosEditor } from './meta4ParametrosEditor.js';
-import { PAQUETE_TABLAS, leerCarga, tablaDeArchivo, clienteCoincide, leerNombreCarpeta, motivoFrenoCliente, esExcelAutomatico } from '../parsers/meta4PaqueteParser.js';
+import { PAQUETE_TABLAS, leerCarga, tablaDeArchivo, clienteCoincide, leerNombreCarpeta, motivoFrenoCliente, vinoVacia, tablasRotas } from '../parsers/meta4PaqueteParser.js';
 import { currentPeriod, previousPeriod, periodToLabel } from '../utils/dates.js';
 import { setHeader } from './appHeader.js';
 import { savePaqueteSession, getPaqueteSession, tomarCorrerDeNuevo } from './paqueteSession.js';
@@ -87,7 +87,10 @@ async function filesFromDrop(dataTransfer) {
   const out = [];
   async function walk(entry) {
     if (entry.isFile) {
-      out.push(await new Promise((res, rej) => entry.file(res, rej)));
+      const file = await new Promise((res, rej) => entry.file(res, rej));
+      // La ruta que el navegador no pone al arrastrar: sin ella, si se sueltan dos carpetas no se puede decir cuáles son.
+      Object.defineProperty(file, 'webkitRelativePath', { value: entry.fullPath.replace(/^\//, ''), configurable: true });
+      out.push(file);
     } else if (entry.isDirectory) {
       const reader = entry.createReader();
       let batch;
@@ -104,7 +107,14 @@ async function filesFromDrop(dataTransfer) {
 }
 
 export async function renderMeta4PaqueteView(root, clientId) {
+  // Leer un paquete grande tarda. Si el analista se va mientras tanto, lo que quedó andando no puede dibujar
+  // encima de la pantalla nueva ni llevarlo a otro lado (mismo criterio que el asistente, controlsWizard.js).
+  const pantalla = new AbortController();
+  window.addEventListener('hashchange', () => pantalla.abort(), { signal: pantalla.signal });
+  const seFue = () => pantalla.signal.aborted;
+
   const client = await getClient(clientId);
+  if (seFue()) return;
   if (!client) {
     root.innerHTML = '<div class="page-content"><div class="alert alert--danger">Cliente no encontrado. <a href="#/">← Inicio</a></div></div>';
     return;
@@ -123,6 +133,7 @@ export async function renderMeta4PaqueteView(root, clientId) {
   let parametros = null;
   try { parametros = (await getControlConfig(client.code, PARAMETROS_CONFIG_ID))?.params || null; }
   catch (err) { showToast(`No se pudieron leer los parámetros del cliente: ${err.message}. Los controles corren con la norma.`, 'warning'); }
+  if (seFue()) return;
 
   const state = {
     carga: null,
@@ -133,6 +144,7 @@ export async function renderMeta4PaqueteView(root, clientId) {
     paquete: null,
     // Archivos del período que no vienen en el paquete: tipo → [{ nombre, bytes }].
     archivos: Object.fromEntries(Object.keys(ARCHIVOS_PERIODO).map(k => [k, []])),
+    errorCarga: null,      // por qué no se cargó la última carpeta que se soltó
     avisosArchivos: [],    // los que no se pudieron leer
     // Archivos sueltos que la app no sabe qué son: { nombre, bytes, opciones: tipos que podrían ser }.
     sinReconocer: [],
@@ -191,6 +203,7 @@ export async function renderMeta4PaqueteView(root, clientId) {
     for (const e of r?.errores || []) out.push(`La extracción informó un error: ${typeof e === 'string' ? e : JSON.stringify(e)}`);
     if (state.avisoEmpresas) out.push(state.avisoEmpresas);
     for (const e of state.carga.errores) out.push(e);
+    for (const a of state.carga.avisos || []) out.push(a);
     for (const a of state.paquete?.parametros?.avisos || []) out.push(a);
     return out;
   }
@@ -224,6 +237,8 @@ export async function renderMeta4PaqueteView(root, clientId) {
     const filas = Object.entries(PAQUETE_TABLAS).map(([t, def]) => {
       let badge;
       if (!c.tablas[t]) badge = '<span class="badge badge--neutral">No vino en este paquete. Si lo necesitás, pedilo de nuevo en monday.</span>';
+      else if (c.cortadas?.[t]) badge = `<span class="badge badge--danger">llegó cortada: ${esc(c.cortadas[t])}</span>`;
+      else if (vinoVacia(t, c.tablas[t])) badge = '<span class="badge badge--danger">vino vacía: vale como si no hubiera venido</span>';
       else if (c.faltantesPorTabla[t]) badge = `<span class="badge badge--danger">le faltan ${esc(c.faltantesPorTabla[t].join(', '))}</span>`;
       else badge = `<span class="badge badge--success">${fmtInt(c.tablas[t].length)} filas</span>`;
       return `<tr><td><code>${esc(t)}</code></td>
@@ -432,7 +447,9 @@ export async function renderMeta4PaqueteView(root, clientId) {
   }
 
   function render() {
+    if (seFue()) return;
     const c = state.carga;
+    const rotas = tablasRotas(c);
     const est = estadoControles();
     const frenado = frenoPorCliente();
     const tildados = frenado ? [] : est.filter(estaTildado);
@@ -455,10 +472,12 @@ export async function renderMeta4PaqueteView(root, clientId) {
           <label class="btn btn--secondary btn--sm paq-elegir">Elegir archivos<input type="file" class="sr-only js-input-sueltos" multiple></label>
         </div>
 
+        ${state.errorCarga ? `<div role="alert" class="alert alert--danger js-error-carga">${icon('aviso')} <div>${esc(state.errorCarga)}${c ? ` Sigue cargado el paquete que estaba${c.carpeta ? ` (${esc(c.carpeta)})` : ''}.` : ''}</div></div>` : ''}
         ${c && state.restaurado ? `<p class="paq-nota js-sigue-cargado" role="status"><strong>El paquete sigue cargado.</strong> Es el de la corrida que acabás de ver: podés sumar un archivo y correr de nuevo.
           Se mantiene mientras no cierres ni recargues esta pestaña.</p>` : ''}
         ${frenado ? `<div role="alert" class="alert alert--danger js-freno"><div><strong>No se puede correr: el paquete es de otro cliente.</strong> ${esc(frenado)}</div></div>` : ''}
         ${c ? htmlIdentificacion(frenado) : ''}
+        ${rotas.length ? `<div role="alert" class="alert alert--danger js-tablas-rotas">${icon('aviso')} <div><strong>El paquete no llegó entero.</strong> ${rotas.map(esc).join('<br>')}<br>Copiá la carpeta de nuevo y volvé a soltarla. Si sigue igual, ${esc(REPEDIR.charAt(0).toLowerCase() + REPEDIR.slice(1))}</div></div>` : ''}
         ${c ? avisos().map(a => `<div class="alert alert--warning">${icon('aviso')} <div>${esc(a)}</div></div>`).join('') : ''}
         ${state.avisosArchivos.map(a => `<div role="alert" class="alert alert--warning">${icon('aviso')} <div>${esc(a)}</div></div>`).join('')}
         ${htmlNoUsados()}
@@ -552,7 +571,8 @@ export async function renderMeta4PaqueteView(root, clientId) {
     try {
       state.carga = await leerCarga(files, { onProgress: avance, carpeta });
     } catch (err) {
-      showToast(`No se pudo leer la carpeta: ${err.message}`, 'error');
+      // Queda escrito en la pantalla y no en un cartel que se va: hay que saber qué paquete está cargado antes de correr.
+      state.errorCarga = `No se pudo leer la carpeta: ${err.message}`;
       return false;
     }
     const r = state.carga.resumen;
@@ -603,10 +623,12 @@ export async function renderMeta4PaqueteView(root, clientId) {
     if (!files.length) return;
     const deCarpeta = !!carpeta || files.some(f => (f.webkitRelativePath || '').includes('/'));
     let csv = files.filter(f => tablaDeArchivo(f.name));
-    const sueltos = files.filter(f => !tablaDeArchivo(f.name) && !esExcelAutomatico(f.name));
+    const sueltos = files.filter(f => !tablaDeArchivo(f.name));
     state.avisosArchivos = [];
+    state.errorCarga = null;
     if (esUnPaquete(csv, deCarpeta)) {
       if (!await cargar(csv, carpeta)) { render(); return; }
+      if (seFue()) return;
       csv = [];
     } else if (deCarpeta) {
       showToast('En esa carpeta no hay ningún CSV del paquete. ¿Es la carpeta correcta?', 'warning');
@@ -672,12 +694,15 @@ export async function renderMeta4PaqueteView(root, clientId) {
       });
       // Todo junto: si no se puede guardar, no queda una corrida a medias tapando la anterior.
       const runId = await saveCompleteControlRun({
-        clientCode: client.code, period: state.period, selectedControls: ids, notes, warnings: avisos(), diffTolerance: tol, results,
+        clientCode: client.code, period: state.period, selectedControls: ids, notes, warnings: [...tablasRotas(state.carga), ...avisos()], diffTolerance: tol, results,
+        // Qué empresas miró: si el mes se controla de a una, la corrida de una no reemplaza a la de la otra en el inicio.
+        empresas: state.empresas.length ? state.empresas : state.paquete.empresasDeLaBase,
       });
       // El paquete queda en memoria para "Volver al paquete" desde los resultados (no se guarda en disco).
       savePaqueteSession({ clientId: client.id, runId, carga: state.carga, nombre: state.nombre, period: state.period,
         empresas: state.empresas, avisoEmpresas: state.avisoEmpresas, archivos: state.archivos,
         sinReconocer: state.sinReconocer, noUsados: state.noUsados, destildados: state.destildados });
+      if (seFue()) { showToast(`Los controles de ${client.name} terminaron y quedaron guardados: los ves en Resultados.`, 'success'); return; }
       window.location.hash = `#/control-results/${runId}`;
     } catch (err) {
       state.corriendo = false;
@@ -700,8 +725,13 @@ export async function renderMeta4PaqueteView(root, clientId) {
     drop.addEventListener('drop', async (e) => {
       e.preventDefault();
       drop.classList.remove('paq-zona--encima');
-      const { files, carpeta } = await filesFromDrop(e.dataTransfer);
-      recibir(files, carpeta);
+      try {
+        const { files, carpeta } = await filesFromDrop(e.dataTransfer);
+        await recibir(files, carpeta);
+      } catch (err) {
+        state.errorCarga = `No se pudo leer lo que soltaste: ${err.message}. No se cargó nada nuevo.`;
+        render();
+      }
     });
     root.querySelector('#js-period')?.addEventListener('change', (e) => {
       if (/^\d{4}-\d{2}$/.test(e.target.value)) { state.period = e.target.value; render(); }

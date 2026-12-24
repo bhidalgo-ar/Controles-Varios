@@ -16,29 +16,33 @@
  *            duplicates: Array<{ fileName: string, count: number }>, parsedAt: string } }}
  */
 export function mergeParsedFiles(entries) {
-  const firstFileOf = new Map();    // firma de fila → nombre del primer archivo donde apareció
-  const dupCountByFile = new Map(); // nombre de archivo → filas que repite de OTRO archivo
+  // Se compara por el lugar del archivo en la lista y no por su nombre: subir dos veces
+  // el mismo archivo, con el mismo nombre, es el caso más común.
+  const firstFileOf = new Map();    // firma de fila → posición del primer archivo donde apareció
+  const duplicates = [];
+  const warnings = [];              // lo que avisó cada lector, con el nombre del archivo
   const parsedRows = [];
   const files = [];
   let totalRows = 0;
 
-  for (const entry of entries) {
+  for (const [i, entry] of entries.entries()) {
     let dupInThisFile = 0;
     for (const row of entry.parsedRows) {
       const sig = JSON.stringify(row);
       const firstFile = firstFileOf.get(sig);
       if (firstFile === undefined) {
-        firstFileOf.set(sig, entry.fileName);
-      } else if (firstFile !== entry.fileName) {
+        firstFileOf.set(sig, i);
+      } else if (firstFile !== i) {
         dupInThisFile++;
       }
       parsedRows.push(row);
     }
-    if (dupInThisFile > 0) dupCountByFile.set(entry.fileName, dupInThisFile);
+    if (dupInThisFile > 0) duplicates.push({ fileName: entry.fileName, count: dupInThisFile });
 
     const fileTotalRows = entry.parseMetadata?.totalRows ?? entry.parsedRows.length;
     totalRows += fileTotalRows;
     files.push({ fileName: entry.fileName, totalRows: fileTotalRows });
+    warnings.push(...(entry.parseMetadata?.warnings || []).map(w => (entries.length > 1 ? `${entry.fileName}: ${w}` : w)));
   }
 
   return {
@@ -46,7 +50,8 @@ export function mergeParsedFiles(entries) {
     parseMetadata: {
       totalRows,
       files,
-      duplicates: [...dupCountByFile.entries()].map(([fileName, count]) => ({ fileName, count })),
+      duplicates,
+      ...(warnings.length ? { warnings } : {}),
       parsedAt: new Date().toISOString(),
     },
   };

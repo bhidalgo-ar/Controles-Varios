@@ -22,6 +22,7 @@
 /* global XLSX */
 import { toNum } from '../utils/currency.js';
 import { leerLibro } from '../utils/leerExcel.js';
+import { sheetWarnings } from './leerHoja.js';
 import { acumularExcluido, excluidosEnOrden } from '../utils/conceptosExcluidos.js';
 
 // Alias de encabezado por clave de mapeo (se comparan sin acentos, sin espacios
@@ -61,7 +62,7 @@ const MIN_CELDAS_ENCABEZADO = 3;
  * @returns {{ headers: string[], preview: any[][] }}
  */
 export function detectHeaders(arrayBuffer) {
-  const rawRows = leerFilas(arrayBuffer);
+  const { rawRows } = leerFilas(arrayBuffer);
   const headerIdx = findHeaderRow(rawRows);
   if (headerIdx === -1) {
     throw new Error(
@@ -112,7 +113,7 @@ export function parseFinadietAsiento(arrayBuffer, mapping = {}) {
     );
   }
 
-  const rawRows = leerFilas(arrayBuffer);
+  const { rawRows, avisos } = leerFilas(arrayBuffer);
   const headerIdx = findHeaderRow(rawRows);
   if (headerIdx === -1) {
     throw new Error('No se encontró la fila de encabezados del archivo "FINADIET CONCEPTOS".');
@@ -144,7 +145,7 @@ export function parseFinadietAsiento(arrayBuffer, mapping = {}) {
   let descartadasSinCodigo = 0;  // ninguno de los dos códigos de cuenta
   let descartadasSinImporte = 0; // con código de cuenta pero sin importe legible
   // Qué conceptos son, además de cuántas filas: con el número solo el analista no tiene qué ir a mirar.
-  const sinCodigo = new Map(), sinImporte = new Map();
+  const sinCodigo = new Map(), sinImporte = new Map(), mismaCuenta = new Map();
 
   for (const raw of rawRows.slice(headerIdx + 1)) {
     if (!raw) continue;
@@ -166,7 +167,11 @@ export function parseFinadietAsiento(arrayBuffer, mapping = {}) {
       acumularExcluido(sinCodigo, { ...deConcepto, importe: toNum(importeRaw) });
       continue;
     }
-    if (cuentaDebe && cuentaHaber && cuentaDebe === cuentaHaber) { descartadasIguales++; continue; }
+    if (cuentaDebe && cuentaHaber && cuentaDebe === cuentaHaber) {
+      descartadasIguales++;
+      acumularExcluido(mismaCuenta, { ...deConcepto, importe: toNum(importeRaw) });
+      continue;
+    }
 
     // `toNum`, no `parseFloat`: el importe puede venir como número ya parseado
     // por SheetJS o como texto es-AR, y `parseFloat('1.234,56')` devuelve 1.234
@@ -210,6 +215,8 @@ export function parseFinadietAsiento(arrayBuffer, mapping = {}) {
       descartadasSinImporte,
       conceptosSinCodigo:  excluidosEnOrden(sinCodigo),
       conceptosSinImporte: excluidosEnOrden(sinImporte),
+      conceptosMismaCuenta: excluidosEnOrden(mismaCuenta),
+      ...(avisos.length ? { warnings: avisos } : {}),
       parsedAt: new Date().toISOString(),
     },
   };
@@ -223,7 +230,7 @@ function leerFilas(arrayBuffer) {
   if (!sheet) throw new Error('El archivo no tiene hojas.');
   const rawRows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null });
   if (rawRows.length === 0) throw new Error('La primera hoja del archivo está vacía.');
-  return rawRows;
+  return { rawRows, avisos: sheetWarnings(workbook) };
 }
 
 /**

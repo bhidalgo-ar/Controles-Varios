@@ -27,6 +27,8 @@
  * primero). `opcionales`: columnas que los controles leen si vienen; no se
  * exigen, pero se leen sin distinguir mayúsculas, igual que las obligatorias.
  * `soloConCorte`: la tabla viene sólo cuando el portero corta por empresa.
+ * `siempreConDatos`: ninguna base la tiene vacía. Si llega con el encabezado y
+ * sin filas, la extracción falló y vale como si no hubiera venido (`vinoVacia`).
  */
 export const PAQUETE_TABLAS = {
   acumulado_largo: {
@@ -36,36 +38,44 @@ export const PAQUETE_TABLAS = {
   rl_columnas: {
     label: 'Columnas del acumulado largo',
     columnas: ['tabla', 'columna'],
+    siempreConDatos: true,
   },
   conceptos: {
     label: 'Catálogo de conceptos',
     columnas: ['ID_CONCEPTO', 'NOMBRE_LARGO', 'N_ACUMULADO'],
+    siempreConDatos: true,
   },
   totales: {
     label: 'Totales de la liquidación',
     columnas: ['ID_TOTAL', 'N_TOTAL'],
+    siempreConDatos: true,
   },
   normas: {
     label: 'Normas de cálculo (qué concepto suma a qué total)',
     columnas: ['ID_CONCEPTO', 'SALIDA_TOTAL', 'ID_TOTAL'],
+    siempreConDatos: true,
   },
   hist_empresas: {
     label: 'Historia de empresas por legajo',
     columnas: ['ID_EMPLEADO', 'FEC_INICIO', 'FEC_FIN', 'ID_EMPRESA'],
     opcionales: ['ID_SOCIEDAD', 'FEC_ALTA_EMPLEADO'],
+    siempreConDatos: true,
   },
   fases_alta: {
     label: 'Altas y bajas',
     columnas: ['ID_EMPLEADO', 'FEC_ALTA_EMPLEADO', 'FEC_BAJA'],
+    siempreConDatos: true,
   },
   datos_pago: {
     label: 'Datos de pago (banco, CBU, forma de pago)',
     columnas: ['ID_EMPLEADO', 'ID_DATO_PAGO', 'FEC_INICIO', 'FEC_FIN', 'ID_FORMA_PAGO', 'CBU'],
     opcionales: ['ID_BANCO', 'NUM_CUENTA', 'FEC_ULT_ACTUALIZAC', 'ID_USUARIO'],
+    siempreConDatos: true,
   },
   formas_pago: {
     label: 'Formas de pago',
     columnas: ['ID_FORMA_PAGO', 'N_FORMA_PAGO'],
+    siempreConDatos: true,
   },
   val_sociedad: {
     label: 'Parámetros por sociedad (tope, mínimo, deducciones)',
@@ -79,10 +89,12 @@ export const PAQUETE_TABLAS = {
     label: 'Situación de revista y modalidad por legajo',
     columnas: ['ID_EMPLEADO', 'FEC_INICIO', 'FEC_FIN', 'ID_MOD_CONTRAT'],
     opcionales: ['ID_COD_CONDICI', 'ID_SITUA_REVIS'],
+    siempreConDatos: true,
   },
   mod_contrat: {
     label: 'Modalidades de contrato',
     columnas: ['ID_MOD_CONTRAT'],
+    siempreConDatos: true,
   },
   situa_revis: {
     label: 'Situaciones de revista',
@@ -113,16 +125,19 @@ export const PAQUETE_TABLAS = {
     label: 'Condiciones de SICOSS (jubilado, etc.)',
     columnas: ['ID_COD_CONDICI'],
     opcionales: ['N_COD_CONDICI'],
+    siempreConDatos: true,
     extra: true,
   },
   formulas_vigentes: {
     label: 'Fórmulas vigentes de los conceptos',
     columnas: ['ID_CONCEPTO', 'LONG_INFO'],
+    siempreConDatos: true,
     extra: true,
   },
   bancos: {
     label: 'Bancos (nombres)',
     columnas: ['ID_BANCO', 'N_BANCO'],
+    siempreConDatos: true,
     extra: true,
   },
   // Historia completa de 8508 (sobregiro) y 8505 (recupero), sin tope de fecha y
@@ -149,6 +164,7 @@ export const PAQUETE_TABLAS = {
     label: 'Historia de empresas de toda la base (el 01 y el 07, con corte por empresa)',
     columnas: ['ID_EMPLEADO', 'FEC_INICIO', 'FEC_FIN', 'ID_EMPRESA'],
     opcionales: ['ID_SOCIEDAD', 'FEC_ALTA_EMPLEADO'],
+    siempreConDatos: true,
     extra: true,
     soloConCorte: true,
   },
@@ -257,6 +273,11 @@ export const PAQUETE_TABLAS = {
   },
 };
 
+/** ¿Llegó con el encabezado y sin una sola fila una tabla que siempre tiene datos? */
+export function vinoVacia(tabla, filas) {
+  return !!PAQUETE_TABLAS[tabla]?.siempreConDatos && Array.isArray(filas) && filas.length === 0;
+}
+
 /** Nombre del archivo → tabla del paquete. El nombre es la semilla (como las `siglas`). */
 export function tablaDeArchivo(fileName) {
   const base = String(fileName || '').split(/[\\/]/).pop().toLowerCase();
@@ -282,6 +303,7 @@ export function crearLectorCsv(onRecord) {
   let inQuotes = false;
   let quotePending = false;     // el pedazo terminó en una comilla dentro de un campo entre comillas
   let started = false;
+  let cortado = false;          // el texto terminó con unas comillas sin cerrar
   const emit = () => {
     if (!(record.length === 1 && record[0] === '')) onRecord(record);
     record = [];
@@ -317,9 +339,10 @@ export function crearLectorCsv(onRecord) {
   }
   function end() {
     if (quotePending) { quotePending = false; inQuotes = false; }
+    if (inQuotes) cortado = true;
     if (field !== '' || record.length) { record.push(field); field = ''; emit(); }
   }
-  return { push, end };
+  return { push, end, get cortado() { return cortado; } };
 }
 
 /**
@@ -351,6 +374,7 @@ export function parseCsvPaquete(text) {
  * @param {{ stream?: Function, text: Function, size?: number }} file
  * @param {(record: string[]) => void} onRecord
  * @param {(fraccion: number) => void} [onProgress]
+ * @returns {Promise<{ cortado: boolean }>} cortado: terminó en medio de un campo entre comillas.
  */
 export async function leerArchivoCsv(file, onRecord, onProgress) {
   const lector = crearLectorCsv(onRecord);
@@ -374,6 +398,7 @@ export async function leerArchivoCsv(file, onRecord, onProgress) {
     lector.push(await file.text());
   }
   lector.end();
+  return { cortado: lector.cortado };
 }
 
 /**
@@ -439,7 +464,10 @@ export function nuevoAcumulado() {
       e.filas++;
       e.cols.set(col, (e.cols.get(col) || 0) + v);
       if (sociedad !== undefined && sociedad !== null && String(sociedad).trim() !== '') {
-        e.sociedad = String(sociedad).trim();
+        const soc = String(sociedad).trim();
+        // El mismo pago con dos sociedades: pueden ser dos personas con el mismo número. Se guarda para avisarlo.
+        if (e.sociedad && e.sociedad !== soc) (e.sociedades ||= new Set([e.sociedad])).add(soc);
+        e.sociedad = soc;
         e.filaSociedad = filas;          // para que gane la última fila del archivo, como antes
       }
     },
@@ -532,6 +560,54 @@ export function leerNombreCarpeta(carpeta) {
   return { period: `${m[1]}-${m[2]}`, tipo: m[3], version: Number(m[4]) };
 }
 
+/** La carpeta que contiene a un archivo, si se sabe ('2026-11 Mensual v2'). */
+const carpetaDe = (f) => String(f.webkitRelativePath || '').split('/').slice(-2, -1)[0] || null;
+
+/**
+ * Dos carpetas soltadas juntas (dos versiones, dos meses): cada tabla llega
+ * repetida y quedaría la última de cada una, un paquete que no existió nunca.
+ * Devuelve el texto del freno, o null si cada archivo llegó una sola vez.
+ */
+export function motivoPaqueteRepetido(files) {
+  const vistos = new Map();
+  const repetidos = [];
+  const carpetas = new Set();
+  for (const f of files || []) {
+    const tabla = tablaDeArchivo(f.name);
+    if (!tabla || (tabla !== 'resumen' && !PAQUETE_TABLAS[tabla])) continue;
+    const c = carpetaDe(f);
+    if (vistos.has(tabla)) {
+      if (!repetidos.includes(f.name)) repetidos.push(f.name);
+      for (const x of [vistos.get(tabla), c]) if (x) carpetas.add(x);
+    } else vistos.set(tabla, c);
+  }
+  if (!repetidos.length) return null;
+  const n = repetidos.length;
+  return `Llegó más de un paquete junto${carpetas.size > 1 ? ` (${[...carpetas].sort().map(c => `"${c}"`).join(' y ')})` : ''}: `
+    + `${repetidos.slice(0, 3).join(', ')}${n > 3 ? ` y ${n - 3} archivo${n - 3 === 1 ? '' : 's'} más` : ''} ${n === 1 ? 'vino repetido' : 'vinieron repetidos'}. `
+    + 'No se cargó nada, para no mezclar datos de dos paquetes. Soltá una sola carpeta.';
+}
+
+const nFilas = (n) => `${n.toLocaleString('es-AR')} fila${n === 1 ? '' : 's'}`;
+
+/**
+ * Compara las filas leídas de cada tabla con las que la extracción anotó en
+ * resumen.json, si las anotó. Menos filas = el archivo llegó cortado. Más filas
+ * no es un corte, pero el archivo y el resumen no son del mismo momento: se avisa.
+ */
+function compararConResumen(carga) {
+  for (const t of carga.resumen?.tablas || []) {
+    const filas = carga.tablas[t?.tabla];
+    const informadas = t?.filas === null || t?.filas === undefined || t.filas === '' ? NaN : Number(t.filas);
+    if (!filas || !Number.isFinite(informadas) || filas.length === informadas) continue;
+    if (filas.length < informadas) {
+      carga.cortadas[t.tabla] = `trae ${nFilas(filas.length)} de las ${informadas.toLocaleString('es-AR')} que bajó la extracción`;
+    } else {
+      carga.avisos.push(`${t.tabla}.csv trae ${nFilas(filas.length)} y resumen.json dice ${informadas.toLocaleString('es-AR')}: el archivo y el resumen no son de la misma extracción.`);
+    }
+  }
+}
+
 const normTxt = (x) => String(x ?? '').toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Z0-9]/g, '');
 
 /**
@@ -544,10 +620,14 @@ const normTxt = (x) => String(x ?? '').toUpperCase().normalize('NFD').replace(/[
  * @param {{ onProgress?: (archivo: string, fraccion: number) => void, carpeta?: string|null }} [opts]
  *   carpeta: el nombre de la carpeta cuando se sabe por otro lado (al arrastrarla, los
  *   archivos pueden llegar sin la ruta); si no, sale de la ruta de los archivos.
+ * La carga trae `cortadas`: tabla → por qué se sabe que el archivo no llegó entero.
+ * Lanza un error si llegaron dos paquetes juntos (`motivoPaqueteRepetido`).
  */
 export async function leerCarga(files, { onProgress, carpeta = null } = {}) {
+  const repetido = motivoPaqueteRepetido(files);
+  if (repetido) throw new Error(repetido);
   const carga = {
-    tablas: {}, headers: {}, faltantesPorTabla: {}, resumen: null,
+    tablas: {}, headers: {}, faltantesPorTabla: {}, cortadas: {}, avisos: [], resumen: null,
     ignorados: [], noUsadas: [], errores: [], carpeta: String(carpeta ?? '').trim() || null,
   };
   for (const f of files) {
@@ -567,6 +647,7 @@ export async function leerCarga(files, { onProgress, carpeta = null } = {}) {
       let canon = null;
       let filas = null;
       let idx = null;
+      let anchoUltima = null;
       const onRecord = (r) => {
         if (!headers) {
           headers = r.map(h => h.trim());
@@ -585,6 +666,7 @@ export async function leerCarga(files, { onProgress, carpeta = null } = {}) {
           }
           return;
         }
+        anchoUltima = r.length;
         if (idx) {
           filas.agregar(r[idx.leg], r[idx.pago], r[idx.imput], r[idx.col], r[idx.valor], idx.soc >= 0 ? r[idx.soc] : undefined, idx.tp >= 0 ? r[idx.tp] : undefined, idx.conc >= 0 ? r[idx.conc] : undefined);
         } else {
@@ -593,25 +675,30 @@ export async function leerCarga(files, { onProgress, carpeta = null } = {}) {
           filas.push(o);
         }
       };
-      await leerArchivoCsv(f, onRecord, (x) => onProgress?.(f.name, x));
+      const { cortado } = await leerArchivoCsv(f, onRecord, (x) => onProgress?.(f.name, x));
       if (!headers) { carga.errores.push(`${f.name} está vacío.`); continue; }
       carga.tablas[tabla] = filas;
       carga.headers[tabla] = headers;
+      // La extracción escribe todas las filas con todas las columnas: si a la última le faltan, la copia se cortó ahí.
+      if (cortado || (anchoUltima !== null && anchoUltima < headers.length)) carga.cortadas[tabla] = 'la última fila está incompleta';
       const faltan = columnasFaltantes(tabla, headers);
       if (faltan.length) carga.faltantesPorTabla[tabla] = faltan;
     } catch (err) {
       carga.errores.push(`No se pudo leer ${f.name}: ${err.message}`);
     }
   }
+  compararConResumen(carga);
   return carga;
 }
 
-/**
- * El Excel que deja la corrida automática adentro de la carpeta del paquete (D-152). La pantalla lo saltea: es un
- * resultado, no un archivo del período.
- */
-export const EXCEL_AUTOMATICO = 'Controles-automaticos_';
-export const esExcelAutomatico = (nombre) => String(nombre ?? '').replace(/^~\$/, '').startsWith(EXCEL_AUTOMATICO);
+/** Tablas que llegaron cortadas o vacías: los controles que las usan no corren. */
+export function tablasRotas(carga) {
+  if (!carga) return [];
+  const cortadas = Object.entries(carga.cortadas || {}).map(([t, motivo]) => `La tabla ${t} llegó cortada: ${motivo}. Los controles que la usan no corren.`);
+  const vacias = Object.keys(carga.tablas).filter(t => vinoVacia(t, carga.tablas[t]))
+    .map(t => `La tabla ${t} vino vacía y siempre tiene datos: se toma como si no hubiera venido.`);
+  return [...cortadas, ...vacias];
+}
 
 /**
  * ¿El cliente de resumen.json es el cliente elegido? null = no se puede saber.

@@ -45,7 +45,7 @@
 // cierra y no hay advertencias. Lo fija `semaforoFloor` (D-107): con 3 grupos,
 // el porcentaje solo no alcanza para decirlo.
 
-import { importeCsvOxbow } from '../parsers/reporteOxbowParser.js';
+import { importeCsvOxbow, OXBOW_COLS } from '../parsers/reporteOxbowParser.js';
 import { MES_NOMBRE } from '../parsers/preliPdfParser.js';
 import { makeLegajoKey } from '../utils/legajo.js';
 import { resumenStats, RESUMEN_BLOCKS } from './resumenStats.js';
@@ -86,6 +86,12 @@ const ART_MAX_PERIODOS = 16;
 
 /** Cuántas filas de ejemplo lleva cada hallazgo (como el validador). */
 const MAX_FILAS_EJEMPLO = 40;
+
+const TITULO_PUNTO_Y_COMA = 'El archivo viene separado por punto y coma';
+
+/** Las columnas de importe y cómo los espera Oxbow: punto decimal y sin separador de miles. */
+const COLS_IMPORTE = ['Debit Amount', 'Credit Amount', 'MONTHLY GROSS', 'YTD GROSS'];
+const IMPORTE_OXBOW = /^[-+]?\d+(\.\d+)?$/;
 
 /** Un período con menos filas que esto suele ser una paga suelta sin agrupar. */
 const FILAS_PERIODO_CHICO = 5;
@@ -434,6 +440,20 @@ export function runReporteOxbow(rows, _tabRows, mapping = {}) {
   if (faltantes.length) {
     add('error', 'Formato', 'Faltan columnas del layout', `No se encontraron: ${faltantes.join(', ')}.`, 1);
   }
+  // Con las 20 columnas pero en otro orden, un dato puede llegarle a Oxbow en el lugar de otro.
+  const enOrden = head.filter(h => OXBOW_COLS.includes(h));
+  const cambiadas = faltantes.length || enOrden.length !== OXBOW_COLS.length ? []
+    : OXBOW_COLS.map((c, i) => [i + 1, c, enOrden[i]]).filter(([, esperada, vino]) => esperada !== vino);
+  if (cambiadas.length) {
+    add('error', 'Formato', 'Las columnas no están en el orden del layout',
+      'Están las 20 columnas de Oxbow, pero algunas cambiaron de lugar. Volvé a ponerlas en el orden de siempre antes de subirlo.',
+      filas.length, ['Lugar', 'Debería estar', 'Está'], cambiadas);
+  }
+  if (meta.separator === ';') {
+    add('warn', 'Formato', TITULO_PUNTO_Y_COMA,
+      'Suele pasar al abrir y guardar el CSV con un Excel en castellano. El control lo lee igual, pero el archivo de Oxbow '
+      + 'va separado por comas: confirmá con ellos que el portal lo acepta, o volvé a generarlo.', filas.length);
+  }
   if (meta.envuelto) {
     add('info', 'Formato', 'El archivo trae cada fila entre comillas',
       'Cada línea viene metida entre comillas como si fuera un solo dato. Es como sale el CSV crudo de Meta4. '
@@ -565,6 +585,36 @@ export function runReporteOxbow(rows, _tabRows, mapping = {}) {
       + 'válidos son Argentina Plant Semi Monthly (quincenales, empresa 02), Argentina Plant Monthly (mensuales '
       + 'empresa 02 y 03) y Argentina Office Monthly (confidenciales Buenos Aires, empresa 01).',
       incoh.length, ['Fila', 'Columna A dice', 'El período dice'], incoh.slice(0, MAX_FILAS_EJEMPLO));
+  }
+
+  // ── Filas sin legajo ──
+  const sinLegajo = [];
+  if (tiene('EEID')) {
+    filas.forEach((f, i) => {
+      if (txt(f, 'EEID') === '') sinLegajo.push([filaN(f, i), txt(f, 'EE NAME') || '(vacío)', txt(f, 'Pay Element Description')]);
+    });
+  }
+  if (sinLegajo.length) {
+    add('error', 'Columnas', 'Hay filas sin legajo',
+      'La columna «EEID» viene vacía en estas filas: el importe suma en el cierre, pero Oxbow no puede saber de quién es.',
+      sinLegajo.length, ['Fila', 'Nombre', 'Concepto'], sinLegajo.slice(0, MAX_FILAS_EJEMPLO));
+  }
+
+  // ── Importes con coma decimal o con punto de miles ──
+  // El control los lee igual, así que sin este aviso el cierre daba bien y nadie se enteraba.
+  const conComa = [];
+  let filasConComa = 0;
+  filas.forEach((f, i) => {
+    const celdas = COLS_IMPORTE.filter(c => tiene(c) && !IMPORTE_OXBOW.test(txt(f, c)) && importeCsvOxbow(f[c]) !== null);
+    if (celdas.length) filasConComa++;
+    for (const c of celdas) conComa.push([filaN(f, i), c, txt(f, c)]);
+  });
+  if (filasConComa) {
+    add('warn', 'Importes', 'Los importes no vienen con punto decimal',
+      'A Oxbow los importes le llegan con punto para los decimales y sin separador de miles («1000.50»). Estas filas los '
+      + 'traen de otra forma, como «1000,50» o «1.000,50»: suele pasar al guardar el CSV con un Excel en castellano. El cierre '
+      + 'de acá los lee bien, pero el portal puede rechazarlos o leer otro número: volvé a generarlo o confirmalo con Oxbow.',
+      filasConComa, ['Fila', 'Columna', 'Valor'], conComa.slice(0, MAX_FILAS_EJEMPLO));
   }
 
   // ── Importes que no se pueden leer ──
@@ -857,7 +907,7 @@ function tonoDe(results) {
 export function summarizeReporteOxbow(results) {
   if (!results || results.error) {
     return {
-      status: 'error', headline: results?.error || 'El control no pudo ejecutarse.', insights: [],
+      status: 'error', sinControlar: true, headline: results?.error || 'El control no pudo ejecutarse.', insights: [],
       unit: null, unitsTotal: null, unitsWithDiff: null, diffTotalAmount: null, worstCase: null, contextNote: null,
       resumen: resumenStats({ unit: null, rows: [], notApplicable: RESUMEN_BLOCKS }),
     };
@@ -1075,7 +1125,7 @@ function renderResumen(panel, results, tono) {
     items: [
       { ok: l.columnas === 20, label: `${l.columnas} columnas`, detail: 'el layout de Oxbow define 20' },
       { ok: l.encoding === 'UTF-8', label: `Codificación ${l.encoding || '—'}`, detail: l.encoding === 'UTF-8' ? 'los acentos llegan bien' : 'los acentos llegan rotos' },
-      { ok: true, label: `Separador «${l.separator || '—'}»` },
+      { ok: !results.hallazgos.some(h => h.titulo === TITULO_PUNTO_Y_COMA), label: `Separador «${l.separator || '—'}»` },
       { ok: true, label: l.envuelto ? 'Filas entre comillas: se desenvolvieron' : 'Filas sin comillas de más' },
       { ok: true, label: `${l.filas} filas · ${l.legajos} legajos · ${l.periodos} períodos · ${l.conceptos} conceptos` },
     ],

@@ -186,7 +186,8 @@ export function pistasDelAsiento(controlId, results) {
 
 /**
  * La variación de cada legajo contra el mes anterior, para dibujar la nómina entera en una franja. Es la misma cuenta
- * con la que marca el control: la del neto habitual y, si no la hay, la cruda. Si con el corte de la corrida no da los
+ * con la que marca el control: la del neto habitual, si no la hay, la cruda, y la de los haberes habituales en quien se
+ * marcó por ellos. Si con el corte de la corrida no da los
  * mismos que marcó el control (una corrida vieja, un corte distinto por empresa), no se dibuja: devuelve `null`.
  *
  * @returns {null | { puntos:{id:string, v:number, anticipo:boolean}[], egresos:number, sinAnterior:number, sinAnteriorMarcados:number,
@@ -194,7 +195,7 @@ export function pistasDelAsiento(controlId, results) {
  */
 export function franjaDeVariacion(results) {
   const filas = results.filas || [];
-  const conV = filas.map(f => ({ f, v: f.varHabPct ?? f.varPct })).filter(x => x.v !== null && x.v !== undefined);
+  const conV = filas.map(f => ({ f, v: f.marcaPorHaberes ? f.varHhPct : f.varHabPct ?? f.varPct })).filter(x => x.v !== null && x.v !== undefined);
   if (!conV.length) return null;
   const cortes = String(results.umbralPct ?? '').split(' / ').map(t => Number(t.replace(',', '.')));
   const sin = filas.filter(f => !f.baja && (f.varHabPct ?? f.varPct ?? null) === null);

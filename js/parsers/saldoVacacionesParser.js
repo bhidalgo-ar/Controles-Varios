@@ -30,6 +30,7 @@ import { isHtmlTabulado, decodeHtmlTabulado, textoDeCelda } from './tabuladoHtml
 import { legajoKey } from '../utils/legajo.js';
 import { toNum } from '../utils/currency.js';
 import { leerLibro } from '../utils/leerExcel.js';
+import { sheetRows, firstColumn, severalSheetsText } from './leerHoja.js';
 
 /** Encabezado sin acentos ni espacios duros, en minúscula: para compararlo. */
 function normHeader(h) {
@@ -105,25 +106,29 @@ function xlsxAGrilla(arrayBuffer) {
   const ws = wb.Sheets[wb.SheetNames[0]];
   if (!ws) throw new Error('El archivo no tiene ninguna hoja para leer.');
 
-  const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null, blankrows: true });
-  const rango = ws['!ref'] ? XLSX.utils.decode_range(ws['!ref']) : { s: { r: 0, c: 0 } };
+  const aoa = sheetRows(ws, { raw: true });
+  const primeraCol = firstColumn(ws);
   for (const mg of (ws['!merges'] || [])) {
-    const valor = aoa[mg.s.r - rango.s.r]?.[mg.s.c - rango.s.c];
+    const valor = aoa[mg.s.r]?.[mg.s.c];
     if (valor === null || valor === undefined) continue;
     for (let r = mg.s.r; r <= mg.e.r; r++) {
       for (let c = mg.s.c; c <= mg.e.c; c++) {
-        const fila = aoa[r - rango.s.r];
-        if (fila) fila[c - rango.s.c] = valor;
+        const fila = aoa[r];
+        if (fila) fila[c] = valor;
       }
     }
   }
-  return aoa.map(f => (Array.isArray(f) ? f : []));
+  return {
+    grilla: aoa.map(f => (Array.isArray(f) ? f.slice(primeraCol) : [])),
+    formato: 'xlsx',
+    avisos: [severalSheetsText(wb, wb.SheetNames[0])].filter(Boolean),
+  };
 }
 
 function leerGrilla(arrayBuffer) {
   return isHtmlTabulado(arrayBuffer)
-    ? { grilla: htmlAGrilla(arrayBuffer), formato: 'html' }
-    : { grilla: xlsxAGrilla(arrayBuffer), formato: 'xlsx' };
+    ? { grilla: htmlAGrilla(arrayBuffer), formato: 'html', avisos: [] }
+    : xlsxAGrilla(arrayBuffer);
 }
 
 /** La fila de encabezados: la primera que tiene una celda "Legajo". */
@@ -181,7 +186,7 @@ const VAC_COLUMNAS = {
 };
 
 function leerVacaciones(arrayBuffer) {
-  const { grilla, formato } = leerGrilla(arrayBuffer);
+  const { grilla, formato, avisos } = leerGrilla(arrayBuffer);
   const idxEnc = filaDeEncabezados(grilla, 'reporte de Vacaciones');
   const encabezados = grilla[idxEnc];
 
@@ -230,7 +235,7 @@ function leerVacaciones(arrayBuffer) {
     );
   }
 
-  return { parsedRows, encabezados, formato, filasIgnoradas, legajos: claves.size };
+  return { parsedRows, encabezados, formato, avisos, filasIgnoradas, legajos: claves.size };
 }
 
 export function parseVacaciones(arrayBuffer) {
@@ -242,6 +247,7 @@ export function parseVacaciones(arrayBuffer) {
       uniqueLegajos: r.legajos,
       formato: r.formato,
       filasIgnoradas: r.filasIgnoradas,
+      ...(r.avisos.length ? { warnings: r.avisos } : {}),
     },
   };
 }
@@ -270,7 +276,7 @@ export function periodoDeLiquidacion(textoLiquidacion) {
 }
 
 function leerLiquidaciones(arrayBuffer) {
-  const { grilla, formato } = leerGrilla(arrayBuffer);
+  const { grilla, formato, avisos } = leerGrilla(arrayBuffer);
   const idxEnc = filaDeEncabezados(grilla, 'reporte de Liquidaciones');
   const enc = grilla[idxEnc];
   const sub = grilla[idxEnc + 1] || [];
@@ -365,7 +371,7 @@ function leerLiquidaciones(arrayBuffer) {
     );
   }
 
-  return { parsedRows, totales, conceptos: conceptos.map(k => k.header), enc, sub, formato, filasIgnoradas, legajos: claves.size };
+  return { parsedRows, totales, conceptos: conceptos.map(k => k.header), enc, sub, formato, avisos, filasIgnoradas, legajos: claves.size };
 }
 
 export function parseLiquidacionesVac(arrayBuffer) {
@@ -378,6 +384,7 @@ export function parseLiquidacionesVac(arrayBuffer) {
       uniqueLegajos: r.legajos,
       formato: r.formato,
       filasIgnoradas: r.filasIgnoradas,
+      ...(r.avisos.length ? { warnings: r.avisos } : {}),
       conceptos: r.conceptos,
       totales: r.totales,
       periodos,
