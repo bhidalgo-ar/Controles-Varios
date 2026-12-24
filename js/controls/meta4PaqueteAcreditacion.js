@@ -39,6 +39,7 @@
 //     espacios del final: si están todos los campos que se usan, se lee.
 
 import { fechaPaquete } from '../parsers/meta4PaqueteParser.js';
+import { toIsoDate } from '../parsers/acreditacionesParser.js';
 import { formatAmount as fmtNum, toNum } from '../utils/currency.js';
 import { leerLibro } from '../utils/leerExcel.js';
 import { sheetsWithData } from '../parsers/leerHoja.js';
@@ -298,7 +299,8 @@ function leerHojaExcel(ws, hoja, vistos) {
     // El listado de acreditación de Axton (contacred) deja el neto en blanco cuando el recibo da cero: no hay nada
     // que acreditar. Sólo ahí el renglón se saltea, y se avisa. Si ese recibo tenía neto, sale igual: queda una paga sin acreditar.
     const esContacred = enc.includes('procesado en movimiento') && enc.includes('fecha acreditacion');
-    const det = []; let sinQuien = 0, enBlanco = 0;
+    const cProc = esContacred ? enc.indexOf('procesado en movimiento') : -1, cFecha = esContacred ? enc.indexOf('fecha acreditacion') : -1;
+    const det = []; let sinQuien = 0, enBlanco = 0, sinProcesar = 0;
     for (let j = i + 1; j < aoa.length; j++) {
       const f = aoa[j] || [];
       const cuilTxt = cCuil >= 0 ? soloDigitos(f[cCuil]) : '';
@@ -312,9 +314,10 @@ function leerHojaExcel(ws, hoja, vistos) {
       const imp = toNum(f[cImp]);
       if (imp === null) throw new LecturaError(`la fila ${j + 1} de la hoja "${hoja}" tiene legajo o CUIL y un importe que no se puede leer`);
       const cbuTxt = cCbu >= 0 ? soloDigitos(f[cCbu]) : '';
-      det.push(renglonDe(j + 1, { cuil, legajo, hoja, centavos: Math.round(Number((imp * 100).toPrecision(15))), cbu: cbuTxt ? [[0, 22, cbuTxt]] : [] }));
+      det.push(renglonDe(j + 1, { cuil, legajo, hoja, centavos: Math.round(Number((imp * 100).toPrecision(15))), cbu: cbuTxt ? [[0, 22, cbuTxt]] : [], fecha: cFecha >= 0 ? toIsoDate(f[cFecha]) : null }));
+      if (cProc >= 0 && ['', '0', 'no', 'false'].includes(normTxt(f[cProc]))) sinProcesar++;
     }
-    return { hoja, det, sinQuien, enBlanco };
+    return { hoja, det, sinQuien, enBlanco, sinProcesar, esContacred };
   }
   return null;
 }
@@ -346,7 +349,7 @@ function leerExcel(bytes) {
     throw new LecturaError('no se encontró una fila de encabezados con una columna de importe ("Importe", "Neto" o "Monto") y una de "Legajo" o "CUIL"'
       + (vistos.length ? `; lo primero que trae es: ${vistos.join(' / ')}` : '; las hojas están vacías'));
   }
-  return { det: leidas.flatMap(x => x.det), control: null, sinQuien: leidas.reduce((n, x) => n + x.sinQuien, 0), enBlanco: leidas.reduce((n, x) => n + x.enBlanco, 0), hojas: leidas.map(x => x.hoja), copias, sinLeer };
+  return { det: leidas.flatMap(x => x.det), control: null, sinQuien: leidas.reduce((n, x) => n + x.sinQuien, 0), enBlanco: leidas.reduce((n, x) => n + x.enBlanco, 0), sinProcesar: leidas.reduce((n, x) => n + x.sinProcesar, 0), esContacred: leidas.some(x => x.esContacred), hojas: leidas.map(x => x.hoja), copias, sinLeer };
 }
 
 /**
@@ -381,6 +384,10 @@ export function leerAcreditaciones(archivos) {
         lectura = leerExcel(bytes);
         if (lectura.sinQuien) avisos.push(`${nombre}: ${plural(lectura.sinQuien, 'fila', 'filas')} con importe y sin legajo ni CUIL (¿totales?) no se ${lectura.sinQuien === 1 ? 'leyó' : 'leyeron'} como acreditación.`);
         if (lectura.enBlanco) avisos.push(`${nombre}: ${plural(lectura.enBlanco, 'renglón', 'renglones')} con el neto en blanco, que es como Axton escribe un recibo que da cero: no se ${lectura.enBlanco === 1 ? 'toma' : 'toman'} como acreditación.`);
+        if (lectura.esContacred) {
+          avisos.push(`${nombre} es el listado de Axton, no un archivo del banco: prueba lo que se mandó a acreditar, no que se haya acreditado${lectura.sinProcesar
+            ? ` (${plural(lectura.sinProcesar, 'renglón dice', 'renglones dicen')} que no está procesado en un movimiento)` : ''}.`);
+        }
         const comillas = (xs) => xs.map(x => `"${x}"`).join(', ');
         if (lectura.hojas.length > 1) avisos.push(`${nombre}: se leyeron y se sumaron las hojas ${comillas(lectura.hojas)}.`);
         for (const x of lectura.copias) avisos.push(`${nombre}: la hoja "${x}" trae las mismas acreditaciones que otra hoja del archivo: no se suma dos veces.`);

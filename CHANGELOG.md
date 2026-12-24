@@ -14,7 +14,7 @@ paquete de Meta4 y corren los mismos controles, sin tocarlos. **Todavía no hay 
 Con POP 11/2026 corren nueve con resultado útil. Ver `specs/importador-paquete-axton.md`.
 
 En la app cambian tres cosas chicas. **Acreditación bancaria** acepta el listado de Axton cuando un recibo da cero, que viene con el neto en
-blanco. El Totales de Concepto se lee también con el mes en el encabezado («Importe 11/2026»). El Tabulado de Axton lee la fecha de pago (F.R.P.).
+blanco, usa la fecha de cada renglón y aclara que ese listado no es del banco. El Totales de Concepto se lee también con el mes en el encabezado («Importe 11/2026»). El Tabulado de Axton lee la fecha de pago (F.R.P.).
 
 ### feat(control-netos): el anticipo pagado y descontado por importes distintos es una diferencia — 2026-12-24
 

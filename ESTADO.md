@@ -45,7 +45,7 @@
 ## Paquete Axton — el lector está y corre nueve controles con POP 11/2026; falta la pantalla
 - Qué es: los reportes que se bajan a mano de Axton se pasan a la forma del paquete de Meta4 y corren los mismos controles, por ahora sólo con `scripts/correr-paquete-local.mjs --sistema axton`.
 - Punto: probado con los reportes reales de POP de 10 y 11/2026. Doce controles no corren por reportes que nadie bajó o datos que Axton no trae.
-- Próximo paso: que Willy conteste las cuatro definiciones de §7 de la spec y pruebe la bajada en DRP. Después, los reportes que faltan, Piano y la pantalla.
+- Próximo paso: que Willy conteste las cinco definiciones de §7 de la spec y pruebe la bajada en DRP. Después, los reportes que faltan, Piano y la pantalla.
 - Detalle: `specs/importador-paquete-axton.md`.
 
 ## Paquete Meta4 — recorrido del 1 al 7 de diciembre de 2026: qué entró a `main`, día por día

@@ -55,7 +55,7 @@ export function reconocerReporte(rows) {
     if (tiene('grupo', 'nro', 'concepto')) return { reporte: 'totales', encontrado: h };
     if (tiene('fecha acreditacion', 'cbu')) return { reporte: 'acreditacion', encontrado: h };
     if (h.some(x => /^\d+ ?- ?\S/.test(x)) && tiene('neto')) return { reporte: 'tabulado', encontrado: h };
-    if (tiene('f. ingreso') && !tiene('concepto') && !tiene('nro')) return { reporte: 'legajos', encontrado: h };
+    if (tiene('f. ingreso') && !h.some(x => /^(concepto|nro|desde|hasta|f\. desde|f\. hasta|dias|licencia|tipo de licencia)$/.test(x))) return { reporte: 'legajos', encontrado: h };
     return { reporte: null, encontrado: h };
   }
   return { reporte: null, encontrado: [] };

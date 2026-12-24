@@ -119,7 +119,9 @@ assert('la cantidad de los patronales es la alícuota', de(1, 'P880011') === 10.
 assert('los días de vacaciones salen de la cantidad, no del importe', de(1, 'E3550') === 14 && de(1, 'E450') === 14);
 assert('lo pagado fuera del mes queda en el período, y se avisa', de(3, 'T_HAB') === 600000 && nov.corridos === 1 && armado.avisos.some(a => /2026-11: 1 recibo se pagó en otro mes/.test(a)), armado.avisos);
 const porPago = armarTablasAxton(carpeta, { period: '2026-11', mes: 'pago' });
-assert('con mes "pago" ese recibo va al mes de la fecha', porPago.tablas.acumulado_largo.some(r => r.legajo === '3' && r.fec_pago === '2026-12-02'));
+assert('con mes "pago", un recibo de un mes del que no vino reporte queda afuera y se avisa', !porPago.tablas.acumulado_largo.some(r => r.legajo === '3' && r.fec_pago > '2026-11') && porPago.avisos.some(a => /ningún reporte, afuera: legajos 3/.test(a)), porPago.avisos);
+let mesMal = null; try { armarTablasAxton(carpeta, { period: '2026-11', mes: 'Periodo' }); } catch (e) { mesMal = e.message; }
+assert('un --mes mal escrito corta', /"periodo" o "pago"/.test(mesMal || ''), mesMal);
 assert('el mes que vino sólo con el Tabulado dice qué grupo quedó incompleto', oct.fuente === 'tabulado' && oct.sinDetalle.rem.recibos === 1 && oct.sinDetalle.rem.importe === -100000 && armado.avisos.some(a => /2026-10: vino sólo el Tabulado/.test(a)), oct);
 assert('y su neto está bien igual', Math.abs(de(2, 'T_NETO', '2026-10') - (700000 + 75000 - 700000 * 0.17 - 75000 * 0.03)) < 0.01, de(2, 'T_NETO', '2026-10'));
 assert('el cambio de CBU contra el recibo anterior queda con la fecha del pago', armado.tablas.datos_pago.filter(r => r.FEC_ULT_ACTUALIZAC).map(r => `${r.ID_EMPLEADO} ${r.FEC_ULT_ACTUALIZAC}`).join() === '2 2026-11-30', armado.tablas.datos_pago);
@@ -131,6 +133,30 @@ assert('un Tabulado sin F.R.P. no entra, y lo dice', !sinFrp.tablas.acumulado_la
 const roto = NOV.map((r, i) => (i === 0 ? { ...r, items: { ...r.items, 1000: [30, 1000001] } } : r));
 const noCierra = armarTablasAxton(leerCarpetaAxton([{ name: 'a', bytes: totales('2026-11', roto) }, archivos[1]].map((f, i) => ({ ...f, name: `${i}.xlsx` }))), { period: '2026-11' });
 assert('un recibo que no cierra contra el Neto se dice con su legajo', noCierra.meses[0].noCierran === 1 && noCierra.avisos.some(a => /REVISAR/.test(a) && /legajos 1\./.test(a)), noCierra.avisos);
+
+const dosDias = [{ ...NOV[0] }, { ...NOV[0], tipo: 'Quincena', desc: 'Quincena 11-2026' }];
+const dosRec = armarTablasAxton(leerCarpetaAxton([{ name: 'a.xlsx', bytes: totales('2026-11', dosDias) }, { name: 'b.xlsx', bytes: tabulado('Noviembre 2026', dosDias) }]), { period: '2026-11' });
+const suman = (col) => dosRec.tablas.acumulado_largo.filter(r => r.columna === col).reduce((t, r) => t + Number(r.valor), 0);
+assert('con dos recibos el mismo día el importe se suma y la alícuota no', suman('C880011') === 215400 && suman('P880011') === 10.77, [suman('C880011'), suman('P880011')]);
+
+assert('un concepto sin historia porque el Tabulado no lo trae se avisa por su código', armado.avisos.some(a => /REVISAR Variación de netos: .*1694/.test(a) && /2026-10/.test(a)), armado.avisos);
+const conSobregiro = OCT.map(r => (r.legajo === 4 ? r : { ...r, items: { ...r.items, 600011: 10 } }));
+const soloTab = armarTablasAxton(leerCarpetaAxton([archivos[0], archivos[1], { name: 'c.xlsx', bytes: tabulado('Octubre 2026', conSobregiro) }]), { period: '2026-11' });
+assert('Sobregiros no se arma si un mes vino sólo con el Tabulado, y se dice', !soloTab.tablas.conceptos.some(c => ['8508', '8505'].includes(c.ID_CONCEPTO)) && soloTab.avisos.some(a => /^Sobregiros no se controla/.test(a)), soloTab.avisos);
+
+/** El Tabulado de noviembre con una columna o un valor cambiado. */
+function tabuladoCon(cambiar) {
+  const wb = XLSXmod.read(archivos[1].bytes, { type: 'array' });
+  const aoa = XLSXmod.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: null });
+  cambiar(aoa);
+  return armarTablasAxton(leerCarpetaAxton([{ name: 'b.xlsx', bytes: xlsx('Liquidaciones', aoa) }]), { period: '2026-11' });
+}
+const sinExento = tabuladoCon(aoa => { const c = aoa[0].indexOf('Exento'); aoa.forEach(f => f.splice(c, 2)); });
+assert('un Tabulado sin uno de los cuatro totales no entra, y dice cuál', !sinExento.tablas.acumulado_largo && sinExento.avisos.some(a => /no trae Exento/.test(a)), sinExento.avisos);
+const netoMal = tabuladoCon(aoa => { aoa[2][aoa[0].indexOf('Neto') + 1] = 'S/D'; });
+assert('sin Totales, un Neto ilegible también se marca para revisar', netoMal.avisos.some(a => /REVISAR/.test(a) && /legajos 1\./.test(a)), netoMal.avisos);
+const listadoLicencias = leerCarpetaAxton([{ name: 'x.xlsx', bytes: xlsx('h', [['Legajo', 'F. Ingreso', 'Licencia', 'Desde', 'Hasta'], [1, '01/03/2020', 'X', '01/11/2026', '02/11/2026']]) }]);
+assert('un listado de licencias no se toma como Reporte de Legajos', listadoLicencias.legajos === null && listadoLicencias.errores.length === 1, listadoLicencias);
 
 // ── Los controles, sin tocarlos ─────────────────────────────────────────────
 
@@ -147,9 +173,10 @@ assert('Acumuladores negativos no marca una suspensión que se corrige', !neg.er
 
 // ── El listado de acreditación: un recibo en cero viene con el neto en blanco ─
 
-const contacred = (enc) => xlsx('contacred', [enc, [1, 'SANGUINETTI', 'Mensual', 830000, 'si', '30/11/2026', cbu(1)], [4, 'SILVA', 'Mensual', null, 'si', '30/11/2026', cbu(1)]]);
+const contacred = (enc) => xlsx('contacred', [enc, [1, 'SANGUINETTI', 'Mensual', 830000, 0, 46356, cbu(1)], [4, 'SILVA', 'Mensual', null, 0, '30/11/2026', cbu(1)]]);
 const acr = leerAcreditaciones([{ nombre: 'c.xlsx', bytes: contacred(['Legajo', 'Nombre', 'Liquidacion', 'Neto', 'Procesado en Movimiento', 'Fecha Acreditacion', 'CBU']) }]);
 assert('Axton: el neto en blanco se saltea con aviso', acr.errores.length === 0 && acr.renglones.length === 1 && acr.avisos.some(a => /1 renglón con el neto en blanco/.test(a)), acr);
+assert('y dice que es el listado de Axton, no del banco, con la fecha de cada renglón', acr.avisos.some(a => /no un archivo del banco/.test(a) && /1 renglón dice que no está procesado/.test(a)) && acr.renglones[0].fecha === '2026-11-30', acr);
 const otroBanco = leerAcreditaciones([{ nombre: 'c.xlsx', bytes: contacred(['Legajo', 'Nombre', 'Liquidacion', 'Neto', 'Estado', 'Fecha', 'CBU']) }]);
 assert('en un Excel que no es de Axton el importe en blanco sigue siendo un error', otroBanco.errores.length === 1 && otroBanco.renglones.length === 0, otroBanco);
 

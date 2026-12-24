@@ -48,7 +48,12 @@ const EXENTOS_CON_OBRA_SOCIAL = new Set(['503818']);
 /** Los nombres con que el control de contribuciones reconoce estos conceptos. */
 const NOMBRES_PATRONALES = { 880021: 'ART fijo', 880025: 'Seguro de vida obligatorio' };
 /** Patronales con alícuota: Axton la guarda en la cantidad. */
-const CON_ALICUOTA = /^8800(1[1-8]|22)$/;
+const CON_ALICUOTA = new Set(['880011', '880012', '880013', '880014', '880015', '880022']);
+const ART_VARIABLE = '880022';
+/** Los totales del recibo que el Tabulado tiene que traer: sin uno, un cero se confunde con "no vino". */
+const TOTALES_RECIBO = { bruto: 'Bruto', exento: 'Exento', retenciones: 'Retenciones', neto: 'Neto' };
+/** Un haber que por el nombre es SAC. */
+const ES_SAC = /\bs\.? ?a\.? ?c\b|aguinaldo/i;
 
 /** Los totales de la liquidación: [columna, id, nombre]. El concepto que ES cada total lleva el mismo nombre. */
 const TOTALES = [
@@ -94,8 +99,11 @@ const grupoPorRango = (cod) => { const n = Number(cod); return n >= 700000 ? 'pa
  * @returns {{ tablas: object, faltantesPorTabla: object, avisos: string[], meses: object[], parametros: object }}
  */
 export function armarTablasAxton({ meses, legajos = null }, { period, legajoKeyMode, mes = 'periodo', topes = [] } = {}) {
+  if (!['periodo', 'pago'].includes(mes)) throw new Error(`el mes de un recibo puede ser "periodo" o "pago"; vino "${mes}"`);
   const keyFn = makeLegajoKey(legajoKeyMode);
   const avisos = [];
+  const incompletos = [];                 // meses sin Totales: { period, grupos sin cerrar, códigos que trae }
+  const mesesConReporte = new Set(meses.filter(m => m.tabulado).map(m => m.period));
   const resumenMeses = [];
   const acum = new Map();                 // 'legajo|pago|imputación|tipo' → { ..., cols: Map }
   const catalogo = new Map();             // código → { nombre, grupo }
@@ -124,6 +132,11 @@ export function armarTablasAxton({ meses, legajos = null }, { period, legajoKeyM
   for (const m of meses) {
     if (!m.tabulado) {
       avisos.push(`${m.period}: vino el Totales de Concepto sin el Tabulado. Sin la fecha de pago el mes no entra.`);
+      continue;
+    }
+    const faltan = Object.entries(TOTALES_RECIBO).filter(([key]) => !m.tabulado.parseMetadata.totalizadores.some(t => t.key === key)).map(([, n]) => n);
+    if (faltan.length) {
+      avisos.push(`${m.period}: REVISAR, el Tabulado no trae ${faltan.join(', ')}. Sin esos totales no se puede probar cada recibo y el mes no entra.`);
       continue;
     }
     const info = { period: m.period, fuente: m.totales ? 'totales' : 'tabulado', recibos: 0, legajos: 0, neto: 0, corridos: 0 };
@@ -202,14 +215,18 @@ export function armarTablasAxton({ meses, legajos = null }, { period, legajoKeyM
 
     // 3. Prueba por recibo: lo que suman los conceptos contra los totales del Tabulado.
     const falta = { rem: [0, 0], exe: [0, 0], ret: [0, 0] };
-    const noCierran = [];
+    const noCierran = [], sinFilas = [];
+    const alicuotas = new Map(), distintas = new Set();
     const legs = new Set();
+    const enMesSinReporte = [];
     for (const rec of recibos.values()) {
       const s = { rem: 0, exe: 0, ret: 0, pat: 0 };
       for (const d of detalle.get(rec) || []) { const g = catalogo.get(d.cod)?.grupo; if (g) s[g] += d.imp || 0; }
       if (m.totales) {
         if (Math.abs(s.rem + s.exe - s.ret - rec.neto) > TOL) noCierran.push(rec.legajo);
+        else if (!detalle.has(rec)) sinFilas.push(rec.legajo);
       } else {
+        if (Math.abs(rec.rem + rec.exe - rec.ret - rec.neto) > TOL) noCierran.push(rec.legajo);
         for (const g of ['rem', 'exe', 'ret']) { const d = rec[g] - s[g]; if (Math.abs(d) > TOL) { falta[g][0]++; falta[g][1] += d; } }
       }
       // 4. Al acumulado. Los totales salen del recibo del Tabulado.
@@ -217,6 +234,7 @@ export function armarTablasAxton({ meses, legajos = null }, { period, legajoKeyM
       let imput = pago;
       if (pago.slice(0, 7) !== m.period) {
         info.corridos++;
+        if (mes === 'pago' && !mesesConReporte.has(pago.slice(0, 7))) { enMesSinReporte.push(rec.legajo); continue; }
         if (mes === 'periodo') { pago = pago > m.period ? ultimoDia(m.period) : `${m.period}-01`; imput = pago; } else imput = pago > m.period ? ultimoDia(m.period) : pago;
       }
       const k = [rec.legajo, pago, imput, rec.tipo].join('|');
@@ -224,32 +242,64 @@ export function armarTablasAxton({ meses, legajos = null }, { period, legajoKeyM
       const { cols } = acum.get(k);
       const sumar = (col, v) => { if (v === null || v === undefined) return; columnas.add(col); cols.set(col, (cols.get(col) || 0) + v); };
       sumar('T_NETO', rec.neto); sumar('T_HAB', rec.rem + rec.exe); sumar('T_DES', rec.ret);
+      // Una alícuota no se suma: con dos recibos el mismo día va una sola vez (los controles juntan los recibos por fecha).
+      const alicuota = (col, v) => {
+        if (v === null || v === undefined || v === 0) return;
+        const ka = `${keyFn(rec.legajo)}|${pago}|${col}`;
+        if (!alicuotas.has(ka)) { alicuotas.set(ka, v); sumar(col, v); } else if (Math.abs(alicuotas.get(ka) - v) > TOL) distintas.add(`${col.slice(1)} (legajo ${rec.legajo})`);
+      };
       const sac = new Set(EQUIVALENCIAS_AXTON.find(e => e.meta4 === '5820').codigos);
       sumar('T_REM', rec.rem - (detalle.get(rec) || []).reduce((t, d) => t + (sac.has(d.cod) ? d.imp || 0 : 0), 0));
       for (const d of detalle.get(rec) || []) {
         sumar(`C${d.cod}`, d.imp);
         if (EXENTOS_CON_OBRA_SOCIAL.has(d.cod)) sumar('T_EXE_OS', d.imp);
-        if (CON_ALICUOTA.test(d.cod)) sumar(`P${d.cod}`, d.cant);
+        if (CON_ALICUOTA.has(d.cod)) alicuota(`P${d.cod}`, d.cant);
         for (const e of EQUIVALENCIAS_AXTON) if (e.codigos.includes(d.cod)) sumar(`E${e.meta4}`, e.campo === 'cant' ? d.cant : d.imp);
       }
       info.recibos++; info.neto += rec.neto; legs.add(keyFn(rec.legajo));
     }
+    // Qué grupos quedaron incompletos y qué columnas trae el diseño: con eso se sabe de qué concepto no hay historia.
+    if (!m.totales) incompletos.push({ period: m.period, grupos: new Set(Object.keys(falta).filter(g => falta[g][0])), trae: new Set(meta.conceptos.map(c => c.codigoBase)) });
     info.legajos = legs.size; info.neto = redondo(info.neto);
     info.noCierran = noCierran.length;
     info.sinDetalle = Object.fromEntries(Object.entries(falta).map(([g, [n, v]]) => [g, { recibos: n, importe: redondo(v) }]));
     resumenMeses.push(info);
-    if (noCierran.length) avisos.push(`${m.period}: REVISAR, ${plural(noCierran.length, 'recibo', 'recibos')} donde los conceptos no suman el Neto del Tabulado: legajos ${lista(noCierran)}.`);
+    if (noCierran.length) avisos.push(`${m.period}: REVISAR, ${plural(noCierran.length, 'recibo', 'recibos')} ${m.totales ? 'donde los conceptos no suman' : 'donde Bruto más Exento menos Retenciones no da'} el Neto del Tabulado: legajos ${lista(noCierran)}.`);
+    if (sinFilas.length) avisos.push(`${m.period}: REVISAR, ${plural(sinFilas.length, 'recibo', 'recibos')} del Tabulado sin ningún concepto en el Totales: legajos ${lista(sinFilas)}.`);
+    if (distintas.size) avisos.push(`${m.period}: dos recibos del mismo día con alícuota distinta, queda la del primero: ${lista([...distintas])}.`);
     const nombresGrupo = { rem: 'remunerativos', exe: 'exentos', ret: 'retenciones' };
     const partes = Object.entries(falta).filter(([, [n]]) => n).map(([g, [n]]) => `${nombresGrupo[g]} en ${plural(n, 'recibo', 'recibos')}`);
     if (partes.length) {
-      avisos.push(`${m.period}: vino sólo el Tabulado y su diseño deja conceptos afuera (${partes.join('; ')}). El neto y los haberes están bien; `
+      avisos.push(`${m.period}: vino sólo el Tabulado y su diseño deja conceptos afuera (${partes.join('; ')}). El neto y los haberes salen de los totales del recibo; `
         + `el detalle por concepto de ese mes está incompleto${falta.ret[0] ? ', y ahí puede haber un recupero de sobregiro que no se ve' : ''}.`);
     }
+    if (enMesSinReporte.length) avisos.push(`${m.period}: ${plural(enMesSinReporte.length, 'recibo pagado', 'recibos pagados')} en un mes del que no vino ningún reporte, afuera: legajos ${lista(enMesSinReporte)}.`);
     if (info.corridos) {
       avisos.push(`${m.period}: ${plural(info.corridos, 'recibo se pagó', 'recibos se pagaron')} en otro mes. ${mes === 'periodo'
         ? 'Quedan en el período de Axton.' : 'Van al mes en que se pagaron.'}`);
     }
   }
+
+  // Un sobregiro o un recupero que no se ve se lee como deuda cancelada o como deuda de más: con un mes sin Totales no se arma.
+  const conTabuladoSolo = resumenMeses.filter(x => x.fuente === 'tabulado').map(x => x.period);
+  if (conTabuladoSolo.length) {
+    const cols = new Set(['E8508', 'E8505']);
+    for (const e of acum.values()) for (const c of cols) e.cols.delete(c);
+    cols.forEach(c => columnas.delete(c));
+    avisos.push(`Sobregiros no se controla: necesita el Totales de Concepto de los doce meses y de ${lista(conTabuladoSolo, 12)} vino sólo el Tabulado.`);
+  }
+  // Un haber del mes controlado que en un mes anterior no tiene columna, cuando a ese mes le falta algo de su grupo: "no vino" se
+  // va a leer como "no lo cobró". No se deduce cuál es el que falta: puede ser uno que hoy ya no se liquida.
+  const delMes = new Set([...acum.values()].filter(e => e.pago.startsWith(period)).flatMap(e => [...e.cols.keys()]));
+  const previos = incompletos.filter(x => x.period < period).slice(-3);
+  const sinHistoria = [...catalogo].filter(([cod, c]) => ['rem', 'exe'].includes(c.grupo) && delMes.has(`C${cod}`) && previos.some(x => x.grupos.has(c.grupo) && !x.trae.has(cod)));
+  if (sinHistoria.length) {
+    avisos.push(`REVISAR Variación de netos: ${lista(sinHistoria.map(([cod, c]) => `${cod} ${c.nombre}`))}. Se liquidaron este mes y el Tabulado de un mes anterior no trae la columna, `
+      + `así que el control los toma como no habituales aunque se cobren siempre. Se resuelve con el Totales de Concepto de ${lista(previos.map(x => x.period))}.`);
+  }
+  const conocidos = new Set(EQUIVALENCIAS_AXTON.flatMap(e => e.codigos));
+  const otroSac = [...catalogo].filter(([cod, c]) => c.grupo === 'rem' && ES_SAC.test(c.nombre) && !conocidos.has(cod) && delMes.has(`C${cod}`));
+  if (otroSac.length) avisos.push(`${lista(otroSac.map(([cod, c]) => `${cod} ${c.nombre}`))}: por el nombre es SAC y no está en la lista de SAC, así que entra al tope del mes y no al del SAC. Confirmar.`);
 
   const tablas = {};
   if (acum.size) {
@@ -276,7 +326,7 @@ export function armarTablasAxton({ meses, legajos = null }, { period, legajoKeyM
       alta(id, NOMBRES_PATRONALES[cod] || c.nombre, `C${cod}`);
       const suma = { rem: bits(1, 2), exe: EXENTOS_CON_OBRA_SOCIAL.has(cod) ? bits(1, 5) : bits(1), ret: bits(3) }[c.grupo];
       if (suma) tablas.normas.push({ ID_CONCEPTO: id, SALIDA_TOTAL: suma, ID_TOTAL: '' });
-      if (columnas.has(`P${cod}`)) alta(2 * CORRIDO + Number(cod), `% ${/art/i.test(c.nombre) ? 'A.R.T. variable' : c.nombre}`, `P${cod}`);
+      if (columnas.has(`P${cod}`)) alta(2 * CORRIDO + Number(cod), `% ${cod === ART_VARIABLE ? 'A.R.T. variable' : c.nombre}`, `P${cod}`);
     }
     // Un concepto de Meta4 se arma sólo si Axton liquidó alguno de los suyos: si no, el control dice que no lo tiene.
     for (const e of EQUIVALENCIAS_AXTON) if (columnas.has(`E${e.meta4}`)) alta(e.meta4, e.nombre, `E${e.meta4}`);

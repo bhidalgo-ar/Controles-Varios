@@ -149,7 +149,11 @@ if (args.sistema === 'axton') {
   const topes = args.topes ? JSON.parse(readFileSync(resolve(args.topes), 'utf8')) : [];
   const armado = armarTablasAxton(carpetaAxton, { period: args.period, legajoKeyMode: args['clave-legajo'], mes: args.mes || 'periodo', topes });
   carga = { tablas: armado.tablas, faltantesPorTabla: armado.faltantesPorTabla, cortadas: {}, errores: carpetaAxton.errores, resumen: null };
-  if (!parametros) { parametros = armado.parametros; parametrosDe = 'los que arma el lector de Axton'; }
+  // Se suman a los del cliente: los que arma el lector no pisan los suyos ni se pierden.
+  const propios = armado.parametros.cliente.columnas_negativas_por_diseno;
+  parametros = { ...parametros, cliente: { ...parametros?.cliente, columnas_negativas_por_diseno: [...new Set([...(parametros?.cliente?.columnas_negativas_por_diseno || []), ...propios])] },
+    motivos: { ...armado.parametros.motivos, ...parametros?.motivos } };
+  for (const a of armado.avisos) console.log(`  · ${a}`);
   axton = { leidos: carpetaAxton.leidos, avisos: armado.avisos, meses: armado.meses, acreditacion: carpetaAxton.acreditacion };
 } else if (args.sistema && args.sistema !== 'meta4') salir(`--sistema puede ser meta4 o axton; vino "${args.sistema}".`);
 else carga = await leerCarga(files);
