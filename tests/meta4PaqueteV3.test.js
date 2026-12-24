@@ -251,6 +251,9 @@ const faseAlta = (l, alta = '2020-01-01', baja = '') => ({ ID_EMPLEADO: l, FEC_A
   assert('aportes: sin el parámetro, el tope no se proporciona en el mes de ingreso', f['7']?.alerta && cerca(f['7'].esp.jub, 220), f['7']);
   assert('aportes: el SAC se topea con tope × días del semestre / 360', f['8'] && !f['8'].alerta && cerca(f['8'].baseSac, 1000), f['8']);
   assert('aportes: la obra social suma lo no remunerativo con aporte de obra social', f['9'] && !f['9'].alerta && cerca(f['9'].esp.os, 45), f['9']);
+  const sinAportes = porLegajo(correr(runM4pAportes, { ...tablas, hist_tp_empl: [] }))['4'];
+  assert('aportes: con remuneración y sin ningún aporte dice qué hacer hoy, y no manda a un parámetro que no existe',
+    sinAportes?.alerta && /ningún aporte liquidado/.test(sinAportes.obs) && /condición SICOSS/.test(sinAportes.obs) && /modo revisión/.test(sinAportes.obs) && !/parámetro/.test(sinAportes.obs), sinAportes);
   assert('aportes: cuenta en legajos', r.conteos.evaluados === 9 && r.conteos.alertas === 3, r.conteos);
   const s = summarizeM4pAportes(r);
   assert('aportes: el resumen cuenta en legajos', s.unit === 'legajo' && s.unitsTotal === 9 && s.unitsWithDiff === 3, s);

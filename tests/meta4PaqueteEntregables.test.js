@@ -158,6 +158,42 @@ const NOV_TABLAS = {
   const s = summarizeM4pNovedades(r);
   assert('09: resumen en legajos', s.unit === 'legajo' && s.unitsTotal === 6 && s.unitsWithDiff === 2 && s.status === 'warning', s.headline);
 
+  // La novedad la usa un precio que no se guarda en el acumulado, y al precio lo usa el concepto que se paga
+  // (guardia pasiva). El precio y otro intermedio se nombran entre sí: el recorrido tiene que cortar.
+  const guardia = {
+    conceptos: [...CONCEPTOS, { ID_CONCEPTO: '3100', NOMBRE_LARGO: 'INDICADOR GUARDIA', N_ACUMULADO: '' }, { ID_CONCEPTO: '3101', NOMBRE_LARGO: 'PRECIO GUARDIA', N_ACUMULADO: '' },
+      { ID_CONCEPTO: '3102', NOMBRE_LARGO: 'GUARDIA', N_ACUMULADO: 'IMP_GUARDIA' }, { ID_CONCEPTO: '3103', NOMBRE_LARGO: 'AUXILIAR GUARDIA', N_ACUMULADO: '' }],
+    rl_columnas: [...RL, { tabla: 'RL', columna: 'IMP_GUARDIA' }],
+    formulas_vigentes: [
+      { ID_CONCEPTO: '3101', LONG_INFO: 'valor = 1000 * #3100 + #3103' }, { ID_CONCEPTO: '3103', LONG_INFO: 'valor = #3101' }, { ID_CONCEPTO: '3102', LONG_INFO: 'acaba(#3101)' },
+      { ID_CONCEPTO: '2000', LONG_INFO: 'valor = #1500' }, { ID_CONCEPTO: '9000', LONG_INFO: 'valor = #2000 + #3102' },
+    ],
+    acumulado_largo: [
+      fila('1', '2026-11-28', '2026-11-01', 'IMP_NETO', 2000), fila('1', '2026-11-28', '2026-11-01', 'IMP_GUARDIA', 2000),
+      fila('2', '2026-11-28', '2026-11-01', 'IMP_NETO', 1000), fila('3', '2026-11-28', '2026-11-01', 'IMP_NETO', 1000),
+    ],
+    val_incidencia: [nov('1', '3100', '2026-11-01', '', '2'), nov('2', '3100', '2026-11-01', '', '4'), nov('3', '1500', '2026-11-01', '', '100')],
+  };
+  const rg = correr(runM4pNovedades, guardia);
+  const [g1, g2, g3] = ['1', '2', '3'].map(l => delLegajo(rg, l)[0]);
+  assert('09: si el concepto que usa la novedad no se guarda en el acumulado, se busca en el que lo usa a él, y dice en cuál la encontró',
+    g1 && !g1.alerta && g1.liquidado === '3102: 2.000,00' && g1.obs.includes('3102 GUARDIA') && g1.obs.includes('3101 PRECIO GUARDIA'), g1);
+  assert('09: …si ahí tampoco hay importe, sigue saliendo como no liquidada (el neto, que usa a la guardia, no la da por pagada)', g2?.alerta && g2.buscados === '3100, 3101, 3102, 3103', g2);
+  assert('09: …y si el concepto que usa la novedad sí se guarda, no se sigue de largo', g3?.alerta && g3.buscados === '1500, 2000', g3);
+  // La novedad también la usa un concepto que sí se guarda y no se liquidó: ahí se mira, y el que se alcanza por el precio
+  // (la guardia, que otro motivo sí pagó) no la da por pagada.
+  const conDirecto = correr(runM4pNovedades, { ...guardia,
+    conceptos: [...guardia.conceptos, { ID_CONCEPTO: '3104', NOMBRE_LARGO: 'ADICIONAL GUARDIA', N_ACUMULADO: 'IMP_AD_GUARDIA' }],
+    rl_columnas: [...guardia.rl_columnas, { tabla: 'RL', columna: 'IMP_AD_GUARDIA' }],
+    formulas_vigentes: [...guardia.formulas_vigentes, { ID_CONCEPTO: '3104', LONG_INFO: 'valor = 500 * #3100' }] });
+  const d1 = delLegajo(conDirecto, '1')[0];
+  assert('09: …tampoco si la novedad tiene un concepto guardado y otro sin guardar: manda el guardado', d1?.alerta && d1.buscados === '3100, 3101, 3104', d1);
+  // El precio también entra directo en el neto: el neto tiene importe siempre y no prueba que la guardia se pagó.
+  const alNeto = correr(runM4pNovedades, { ...guardia, formulas_vigentes: [...guardia.formulas_vigentes.filter(f => f.ID_CONCEPTO !== '9000'), { ID_CONCEPTO: '9000', LONG_INFO: 'valor = #2000 + #3102 + #3101' }] });
+  assert('09: …por la cadena no se llega al neto', delLegajo(alNeto, '2')[0]?.alerta && !delLegajo(alNeto, '2')[0].buscados.includes('9000') && !delLegajo(alNeto, '1')[0].alerta, delLegajo(alNeto, '2'));
+  const { rl_columnas: _r, ...sinRl } = guardia;
+  assert('09: …y sin la lista de columnas no se sigue: no se sabe cuál no se guarda', delLegajo(correr(runM4pNovedades, sinRl), '2')[0]?.alerta);
+
   // Sin las fórmulas vigentes no hay mapeo: no corre y dice qué falta.
   const { formulas_vigentes: _f, ...sinFormulas } = NOV_TABLAS;
   const sf = correr(runM4pNovedades, sinFormulas);

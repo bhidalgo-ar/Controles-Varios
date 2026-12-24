@@ -67,7 +67,7 @@
 // arregla desde el Paso 2, no con un commit.
 
 import { groupRowsByLegajo, sumColumn, lastRow } from './consolidate.js';
-import { buildColByCode } from './tabCodes.js';
+import { buildColByCode, codeOfColumn } from './tabCodes.js';
 import { makeLegajoKey } from '../utils/legajo.js';
 import { toNum } from '../utils/currency.js';
 import { categoriaKey } from '../parsers/escalaComercioParser.js';
@@ -153,6 +153,8 @@ export const DEFAULT_NETOS_CONFIG = () => ({
   // "Empresa N" mientras tanto.
   empresaLabels: { tab: '', tab2: '', tab3: '' },
   codigos: { ...DEFAULT_CONCEPT_CODES },
+  // Los conceptos que no están en `codigos` y el analista asignó en el Paso 2: código → id de `TRATAMIENTOS`.
+  conceptosAsignados: {},
 });
 
 // Códigos de concepto del Tabulado. Un código puede ser una lista: el Tabulado
@@ -257,6 +259,91 @@ const pct  = (v) => (toNum(v) ?? 0) / 100;
  * fueran pesos da un número mal pero coherente, que es el que no detecta nadie.
  */
 const esColumnaDeUnidades = (col) => /^\d+[-_](UN|U)_/i.test(String(col));
+
+// ── Los conceptos que el control no contempla ────────────────────────────────
+
+/**
+ * Qué se puede hacer con un concepto que el control no conoce. Son los tratamientos que el recibo ya distingue: el
+ * `id` es la familia de `codigos` a la que se suma. «No tenerlo en cuenta» no cambia la cuenta: sólo deja de avisarlo.
+ */
+export const TRATAMIENTOS = [
+  { id: 'remuOtros',       para: 'haber',     label: 'Remunerativo, con todos los aportes' },
+  { id: 'noRemuAcuerdo',   para: 'haber',     label: 'No remunerativo del acuerdo de paritaria' },
+  { id: 'noRemuOtros',     para: 'haber',     label: 'Otro no remunerativo, con aporte sindical' },
+  { id: 'noRemuSinAporte', para: 'haber',     label: 'No remunerativo sin ningún aporte' },
+  { id: 'devolverAlNeto',  para: 'descuento', label: 'Descuento que no hace al neto acordado: se suma de vuelta' },
+  { id: 'noCuenta',        para: null,        label: 'No tenerlo en cuenta ni avisarlo' },
+];
+
+/** Los códigos de cada familia con lo que asignó el analista, que gana siempre (D-039). */
+export function codigosDe(config) {
+  const codigos = { ...DEFAULT_CONCEPT_CODES, ...(config?.codigos || {}) };
+  for (const [code, tratamiento] of Object.entries(config?.conceptosAsignados || {})) {
+    for (const { id } of TRATAMIENTOS) {
+      const otros = (codigos[id] || []).filter(c => c !== code);
+      if (id === tratamiento && id !== 'noCuenta') codigos[id] = [...otros, code];
+      else if (codigos[id]) codigos[id] = otros;
+    }
+  }
+  return codigos;
+}
+
+// Lo que hay antes del sueldo son cantidades: días, horas, años, porcentajes. Un valor de cuatro cifras ya no lo parece.
+const MAX_CANTIDAD = 1000;
+
+/**
+ * Las columnas de concepto del Tabulado que traen importe y no están en ninguna familia del control: lo que valen no
+ * entra en el recibo y queda como diferencia sin que se vea por qué.
+ *
+ * Qué es un importe lo dice el orden del Tabulado de Meta4: primero las cantidades y los porcentajes, después los
+ * haberes desde el sueldo, después los descuentos, el NETO, y a la derecha las contribuciones del empleador, que no
+ * hacen al neto. Lo que no se puede ubicar así sale igual, marcado `dudoso`.
+ *
+ * @param {{label: string, rows: object[], legajoCol: string}[]} empresas
+ * @returns {{code: string, titulo: string, para: 'haber'|'descuento'|null, dudoso: boolean, legajos: number,
+ *   total: number, empresas: string[], tratamiento: string|null}[]}
+ */
+export function conceptosSinContemplar(empresas, { keyFn, config } = {}) {
+  const asignados = config?.conceptosAsignados || {};
+  const c = { ...DEFAULT_CONCEPT_CODES, ...(config?.codigos || {}) };
+  const conocidos = new Set(Object.values(c).flat());
+  const descuentos = [c.devolverAlNeto, c.apJubilacion, c.apLey19032, c.apObraSocial, c.apAnssal,
+    c.apSindicato, c.apFaecys, c.apAfiliadoExtra, c.apCec, c.apAmecys].flat();
+
+  const porCodigo = new Map();
+  for (const { label, rows, legajoCol } of empresas) {
+    if (!rows?.length || !legajoCol) continue;
+    const headers = Object.keys(rows[0]);
+    const colByCode = buildColByCode(headers);
+    const posicion = (code) => headers.indexOf(colByCode[code]);
+    const sueldo = posicion(c.sueldo[0]);
+    const neto = headers.findIndex(h => NETO_HEADERS.includes(norm(h).toUpperCase()));
+    // Un título que es sólo un número no conserva su lugar en la fila, así que tampoco sirve para ubicar a los demás.
+    const conOrden = sueldo >= 0 && sueldo < neto && !headers.some(h => /^\d+$/.test(h));
+    const primerDescuento = Math.min(...descuentos.map(posicion).filter(i => i > sueldo), neto);
+    const grupos = [...groupRowsByLegajo(rows, legajoCol, { keyFn: keyFn || makeLegajoKey() }).values()];
+
+    for (const [i, col] of headers.entries()) {
+      const code = codeOfColumn(col);
+      if (!code || (conocidos.has(code) && !asignados[code]) || esColumnaDeUnidades(col)) continue;
+      if (conOrden && i > neto) continue;
+      if (conOrden && i < sueldo && !rows.some(r => Math.abs(toNum(r[col]) ?? 0) >= MAX_CANTIDAD)) continue;
+      const importes = grupos.map(g => sumColumn(g, col)).filter(v => v !== null && isDiff(v, REDONDEO_EPS));
+      if (importes.length === 0) continue;
+
+      const dudoso = !conOrden || i < sueldo;
+      const previo = porCodigo.get(code) || { code, titulo: norm(col), para: null, dudoso, legajos: 0, total: 0,
+        empresas: [], tratamiento: TRATAMIENTOS.some(t => t.id === asignados[code]) ? asignados[code] : null };
+      if (!dudoso) previo.para = i < primerDescuento ? 'haber' : 'descuento';
+      previo.dudoso = previo.dudoso && dudoso;
+      previo.legajos += importes.length;
+      previo.total += importes.reduce((a, v) => a + v, 0);
+      if (!previo.empresas.includes(label)) previo.empresas.push(label);
+      porCodigo.set(code, previo);
+    }
+  }
+  return [...porCodigo.values()].sort((a, b) => a.dudoso - b.dudoso || b.legajos - a.legajos);
+}
 
 /** Suma los códigos de una familia dentro de un grupo de liquidaciones. */
 function sumCodes(group, codes, colByCode) {
@@ -431,7 +518,8 @@ function reciboTeorico(group, colByCode, cfg, { obraSocial, aplicaAcuerdo, sinAp
 
   const tope = toNum(cfg.topeBaseImponible);
   const baseImponible = tope === null ? remu : Math.min(remu, tope);
-  const aportaOsNoRemu = obraSocial === norm(cfg.obraSocialConAporteNoRemu);
+  // Tampoco al jubilado confirmado: ese aporte también es de obra social, y no se le retiene (D-075).
+  const aportaOsNoRemu = !jubilado && obraSocial === norm(cfg.obraSocialConAporteNoRemu);
 
   const retenciones = baseImponible * tasaAportes
     + (remu + noRemu) * tasaGremial
@@ -475,7 +563,7 @@ function detectTope(rows) {
 export function runControlNetos(escalaRows, tabRows, mapping) {
   const cfg = { ...DEFAULT_NETOS_CONFIG(), ...(mapping?.netosConfig || {}) };
   cfg.tasas   = { ...DEFAULT_NETOS_CONFIG().tasas, ...(mapping?.netosConfig?.tasas || {}) };
-  cfg.codigos = { ...DEFAULT_CONCEPT_CODES, ...(mapping?.netosConfig?.codigos || {}) };
+  cfg.codigos = codigosDe(mapping?.netosConfig);
 
   // Los Tabulados de las otras empresas del grupo entran por su propio casillero
   // y se controlan en la misma corrida. Se consolida por legajo DENTRO de cada
@@ -538,11 +626,19 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
   const puestosSinAportes = (cfg.puestosSinAportes || []).map(p => norm(p).toUpperCase());
   const esSinAportes = (valor) => puestosSinAportes.includes(norm(valor).toUpperCase());
 
-  // Escala por categoría: clave normalizada → { categoria, basicos }
+  // Escala por categoría: clave normalizada → { categoria, basicos }. Si dos categorías se leen igual ("Cajero B" y
+  // "Cajeros B") y no tienen el mismo básico, no se elige ninguna: esos legajos quedan sin verificar.
   const escalaByCat = new Map();
+  const escalaRepetidas = new Map();
   for (const e of escalaRows || []) {
-    if (e?.categoriaKey) escalaByCat.set(e.categoriaKey, e);
+    const key = categoriaKey(e?.categoria);
+    if (!key) continue;
+    const otra = escalaByCat.get(key);
+    if (otra && JSON.stringify(otra.basicos) !== JSON.stringify(e.basicos)) {
+      escalaRepetidas.set(key, [...(escalaRepetidas.get(key) || [otra.categoria]), e.categoria]);
+    } else if (!otra) escalaByCat.set(key, e);
   }
+  for (const key of escalaRepetidas.keys()) escalaByCat.delete(key);
 
   // ── El mes anterior, si el analista lo subió ────────────────────────────────
   //
@@ -595,6 +691,11 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
   if ((escalaRows || []).length === 0) {
     avisos.push('No llegó la escala salarial del convenio: no se pudo verificar que el básico '
       + 'liquidado sea el de la categoría de cada empleado.');
+  }
+
+  for (const nombres of escalaRepetidas.values()) {
+    avisos.push(`La escala trae ${nombres.map(n => `«${n}»`).join(' y ')}, que son la misma categoría, con básicos distintos: `
+      + 'no se eligió ninguno y los legajos de esa categoría quedaron sin verificar. Dejá una sola fila y volvé a subirla.');
   }
 
   for (const empresa of empresas) {
@@ -861,10 +962,12 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
   return {
     rows,
     avisos,
+    sinContemplar: conceptosSinContemplar(controladas, { keyFn, config: mapping?.netosConfig }).filter(x => !x.tratamiento),
     tienePrev: prevRows.length > 0,
     empresas: controladas.map(e => e.label),
     empresasSinControlar,
     escalaCargada: (escalaRows || []).length > 0,
+    ...(escalaRepetidas.size > 0 ? { escalaRepetida: true } : {}),
     config: cfg,
     topeUsado,
     topeDetectado,
@@ -1060,10 +1163,14 @@ const enCero = (v) => typeof v === 'number' && Math.abs(v) <= REDONDEO_EPS;
 
 /**
  * ¿Su básico no es el de la escala, y tendría que serlo? No se le pide al de fuera de convenio (esa escala no
- * es la suya) ni al que no liquidó nada en el mes (sueldo 0 y neto 0).
+ * es la suya) ni al que no cobró sueldo en el mes: neto 0, o sólo el anticipo.
  */
 const fueraDeEscala = (r) => r.escalaOk === false && r.aplicaAcuerdo !== false
-  && !(enCero(r.sueldoLiq) && enCero(r.netoLiquidado));
+  && !(enCero(r.sueldoLiq) && (enCero(r.netoLiquidado) || soloAnticipo(r)));
+
+/** ¿Todo lo que cobró es el anticipo? Si se descontó por el mismo importe, el neto ya es cero. */
+const soloAnticipo = (r) => !!r.anticipoDistinto
+  && enCero(r.netoLiquidado - (r.anticipoDistinto.pagado - r.anticipoDistinto.descontado));
 
 /**
  * Los básicos fuera de escala, separados por lo que significan. Un caso suelto suele ser un sueldo proporcional
@@ -1109,10 +1216,12 @@ function nombresDeCategorias(categorias) {
 const llegoLaEscala = (results) => results.escalaCargada ?? results.rows.some(r => r.escalaOk != null);
 
 /** Por qué hay básicos sin verificar. */
-const motivoEscala = (results) => (llegoLaEscala(results)
-  ? 'su categoría no está en la escala' : 'no llegó la escala');
+const motivoEscala = (results) => (!llegoLaEscala(results) ? 'no llegó la escala'
+  : results.escalaRepetida ? 'su categoría no está en la escala, o está dos veces con básicos distintos'
+  : 'su categoría no está en la escala');
 
 const legajosN = (n) => `${n} ${n === 1 ? 'legajo' : 'legajos'}`;
+const conceptosN = (n) => `${n} ${n === 1 ? 'concepto' : 'conceptos'}`;
 
 /**
  * El balance de la corrida: lo usan el color, el titular, el veredicto y los
@@ -1144,7 +1253,12 @@ function balanceDe(results) {
   const notaSueltos = sueltos === 0 ? null
     : `${legajosN(sueltos)} con el básico fuera de la escala: ${SUELE_SER_PROPORCIONAL} `
       + (sueltos === 1 ? '(miralo)' : '(miralos)');
-  return { comparados, sinNeto, escala, masivos, sueltos, notaSueltos, sinVerificar, sinEmpresa, pendientes };
+  const conImporte = (results.sinContemplar || []).filter(x => !x.dudoso);
+  const notas = [notaSueltos, conImporte.length === 0 ? null
+    : `${conceptosN(conImporte.length)} con importe que el control no contempla: `
+      + `${conImporte.slice(0, 3).map(x => x.titulo).join(', ')}${conImporte.length > 3 ? ` y ${conImporte.length - 3} más` : ''}`]
+    .filter(Boolean);
+  return { comparados, sinNeto, escala, masivos, sueltos, notaSueltos, conImporte, notas, sinVerificar, sinEmpresa, pendientes };
 }
 
 /** Por qué no se pudo comparar ni un neto. */
@@ -1171,7 +1285,7 @@ export function summarizeControlNetos(results) {
   );
 
   const balance = balanceDe(results);
-  const { comparados, sinNeto, masivos, sueltos, notaSueltos, sinVerificar, sinEmpresa, pendientes } = balance;
+  const { comparados, sinNeto, masivos, sueltos, notas, conImporte, sinVerificar, sinEmpresa, pendientes } = balance;
 
   // La tarjeta colapsada pinta badges, no frases: cada insight es
   // `{ type, label, value }` y un string suelto sale como "undefined undefined".
@@ -1195,6 +1309,9 @@ export function summarizeControlNetos(results) {
   if (sinNeto > 0) {
     insights.push({ type: 'warning', label: 'sin neto para comparar', value: sinNeto });
   }
+  if (conImporte.length > 0) {
+    insights.push({ type: 'info', label: 'con importe y sin contemplar', value: conceptosN(conImporte.length) });
+  }
   if (sinEmpresa.length > 0) {
     insights.push({ type: 'warning',
       label: sinEmpresa.length === 1 ? 'empresa sin controlar' : 'empresas sin controlar',
@@ -1213,7 +1330,7 @@ export function summarizeControlNetos(results) {
       : (pendientes.length > 0 ? `${cierre} Para revisar: ${pendientes.join('; ')}.`
         : unitsWithDiff > 0 ? cierre
         : rows.length === 1 ? 'El neto cierra contra el recibo teórico.' : `Los ${rows.length} netos cierran contra el recibo teórico.`)
-        + (notaSueltos ? ` Además, ${notaSueltos}.` : ''),
+        + (notas.length > 0 ? ` Además, ${notas.join('; ')}.` : ''),
     insights,
     unit: 'legajo',
     // Sobre los que se pudieron comparar: el que no trae neto va en "Sin comparar", no como uno que cerró.
@@ -1228,7 +1345,7 @@ export function summarizeControlNetos(results) {
       : pendientes.length > 0 ? 'quedó algo sin comparar' : null,
     diffTotalAmount,
     worstCase,
-    contextNote: [`Tolerancia ${fmt(tol)}`, ...pendientes, ...(notaSueltos ? [notaSueltos] : [])].join(' · '),
+    contextNote: [`Tolerancia ${fmt(tol)}`, ...pendientes, ...notas].join(' · '),
     resumen: resumenDelControl(results, tol),
   };
 }
@@ -1457,7 +1574,7 @@ function renderResumen(results, host) {
   const conDif = rows.filter(r => isDiff(r.residuo, tol));
   const sinVerificar = rows.filter(escalaSinVerificar);
   const balance = balanceDe(results);
-  const { comparados, pendientes, escala, notaSueltos } = balance;
+  const { comparados, pendientes, escala, notaSueltos, notas } = balance;
   const cuantosFuera = balance.masivos + balance.sueltos;
   const topearon = rows.filter(r => r.excedenteTope > REDONDEO_EPS);
   const movidos = rows.filter(r => isDiff(r.variacionMes, tol));
@@ -1477,11 +1594,11 @@ function renderResumen(results, host) {
     body: (comparados === 0 ? esc(`${motivoDeNada(balance)}.`)
       : conDif.length === 0
         ? 'El neto liquidado coincide con el recibo teórico una vez descontados los conceptos del mes.'
-          + (pendientes.length === 0 && !notaSueltos ? ' No hay nada que revisar.' : '')
+          + (pendientes.length === 0 && notas.length === 0 ? ' No hay nada que revisar.' : '')
         : 'En estos legajos, la diferencia entre el neto liquidado y el teórico no queda explicada por '
           + 'los conceptos del mes. Mirá el detalle de cada uno abajo.')
       + (comparados > 0 && pendientes.length > 0 ? ` <strong>Para revisar:</strong> ${esc(pendientes.join('; '))}.` : '')
-      + (comparados > 0 && notaSueltos ? ` Además, ${esc(notaSueltos)}.` : ''),
+      + (comparados > 0 && notas.length > 0 ? ` Además, ${esc(notas.join('; '))}.` : ''),
   });
 
   renderTiles(host, [
@@ -1516,6 +1633,27 @@ function renderResumen(results, host) {
             : 'todavía informativo: no marca diferencia')
         : 'cargá el Tabulado del mes anterior para verlo' },
   ]);
+
+  // Va antes que los legajos: un solo concepto nuevo puede ser el motivo de todos.
+  const listarSinContemplar = (heading, conceptos, why) => {
+    if (conceptos.length === 0) return;
+    renderIssues(host, {
+      heading,
+      items: conceptos.map(x => ({
+        who: x.titulo,
+        what: `${legajosN(x.legajos)}, ${fmt(x.total)} en total`,
+        why: why(x) + (results.empresas.length > 1 ? ` Está en ${x.empresas.join(', ')}.` : ''),
+        sev: 'lo',
+      })),
+    });
+  };
+  const sinContemplar = results.sinContemplar || [];
+  listarSinContemplar('Conceptos con importe que el control no contempla', balance.conImporte,
+    (x) => `Está entre los ${x.para === 'haber' ? 'haberes' : 'descuentos'} del Tabulado y no entra en la cuenta: lo que vale queda como diferencia en esos legajos. `
+      + 'Decí cómo se trata en el Paso 2, en «Datos del mes y alícuotas de retención», y volvé a ejecutar.');
+  listarSinContemplar('Columnas que no se sabe si son un importe del recibo', sinContemplar.filter(x => x.dudoso),
+    () => 'Por el lugar que ocupa en el Tabulado no se puede saber si es un importe del recibo o un dato informativo. '
+      + 'Si hace al neto, asignala en el Paso 2.');
 
   if (conDif.length > 0) {
     renderIssues(host, {
@@ -1567,7 +1705,7 @@ function renderResumen(results, host) {
       items: [...porCategoria].map(([cat, legajos]) => ({
         who: cat,
         what: `${legajosN(legajos.length)}: ${legajos.slice(0, 20).join(', ')}${legajos.length > 20 ? '…' : ''}`,
-        why: 'La escala que subiste no trae esta categoría, así que no se sabe si el básico es el correcto. '
+        why: `La escala que subiste no trae esta categoría${results.escalaRepetida ? ' o la trae dos veces con básicos distintos' : ''}, así que no se sabe si el básico es el correcto. `
           + 'Revisá que sea la escala vigente y que la categoría se llame igual en los dos archivos.',
         sev: 'lo',
       })),

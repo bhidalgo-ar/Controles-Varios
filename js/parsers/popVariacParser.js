@@ -10,16 +10,20 @@
 //   puede cerrar con una fila vacía
 //
 // **Las 14 columnas se resuelven por POSICIÓN**, no por nombre, y es a propósito:
-// dos pares de columnas tienen encabezados que no identifican nada — los dos
+// dos pares de columnas pueden tener encabezados que no identifican nada — los dos
 // períodos vienen como una fecha suelta (el mismo serial en las dos cuando la
 // comparación es dentro del mismo mes) y las dos de Puesto se llaman igual
 // ("Puesto 07/2026"). Además el archivo real trae "% Varicación", con el typo:
 // buscar por nombre ahí es más frágil que contar columnas.
 //
-//   0 Legajo · 1 Apellido y Nombre · 2 valor hora quincena anterior
-//   3 valor hora quincena actual · 4 MOD · 5 Variación · 6 % Varicación
-//   7 MOD CBU · 8 Puesto anterior · 9 Puesto actual · 10 MOD Puesto
-//   11 Alta · 12 Baja · 13 Neto
+//   0 Legajo · 1 Apellido y Nombre · 2 valor hora quincena ACTUAL
+//   3 valor hora quincena ANTERIOR · 4 MOD · 5 Variación · 6 % Varicación
+//   7 MOD CBU · 8 Puesto actual · 9 Puesto anterior · 10 MOD Puesto
+//   11 Alta · 12 Baja · 13 Neto (o "Netos")
+//
+// En los dos pares Axton escribe primero el período actual: comprobado con los reportes de octubre y
+// noviembre 2026, el valor hora contra los Tabulados y el puesto por el mes de su encabezado. Si los
+// encabezados dicen otra cosa, mandan ellos (`colsDelPar`).
 //
 /* global XLSX */
 import { leerLibro } from '../utils/leerExcel.js';
@@ -67,11 +71,14 @@ export function parseVariacAxton(arrayBuffer) {
   const esperados = { 4: 'MOD', 7: 'MOD CBU', 10: 'MOD Puesto', 11: 'Alta', 12: 'Baja', 13: 'Neto' };
   for (const [i, esperado] of Object.entries(esperados)) {
     const real = headers[i] || '(vacío)';
-    if (hdrKey(real) !== hdrKey(esperado)) {
+    if (hdrKey(real).replace(/^netos$/, 'neto') !== hdrKey(esperado)) {
       avisos.push(`La columna ${Number(i) + 1} del reporte de Axton dice "${real}" y se esperaba "${esperado}": `
         + 'revisá que el archivo tenga el layout de siempre.');
     }
   }
+
+  const vh     = colsDelPar(rawRows[0], 2);
+  const puesto = colsDelPar(rawRows[0], 8);
 
   const parsedRows = [];
   const ilegibles  = [];
@@ -91,14 +98,14 @@ export function parseVariacAxton(arrayBuffer) {
     parsedRows.push({
       legajo,
       apellido_nombre: norm(raw[1]),
-      vh_anterior:     importe(2),
-      vh_actual:       importe(3),
+      vh_anterior:     importe(vh.anterior),
+      vh_actual:       importe(vh.actual),
       mod:             flag(raw[4]),
       variacion:       importe(5),
       pct_variacion:   importe(6),
       mod_cbu:         flag(raw[7]),
-      puesto_anterior: norm(raw[8]),
-      puesto_actual:   norm(raw[9]),
+      puesto_anterior: norm(raw[puesto.anterior]),
+      puesto_actual:   norm(raw[puesto.actual]),
       mod_puesto:      flag(raw[10]),
       alta:            flag(raw[11]),
       baja:            flag(raw[12]),
@@ -122,8 +129,8 @@ export function parseVariacAxton(arrayBuffer) {
       // Los dos encabezados de período, tal como los escribió Axton. Se
       // informan, no se usan para decidir nada: el período de la comparación
       // sale de los Tabulados.
-      periodoAnterior: fmtHeaderPeriod(rawRows[0]?.[2]),
-      periodoActual:   fmtHeaderPeriod(rawRows[0]?.[3]),
+      periodoAnterior: fmtHeaderPeriod(rawRows[0][vh.anterior]),
+      periodoActual:   fmtHeaderPeriod(rawRows[0][vh.actual]),
       avisos,
       ...(avisos.length ? { warnings: avisos } : {}),
       parsedAt: new Date().toISOString(),
@@ -150,6 +157,21 @@ function norm(v) {
 
 function hdrKey(v) {
   return norm(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ');
+}
+
+/**
+ * Qué columna de un par es la actual y cuál la anterior. Con meses distintos lo dice el encabezado; cuando los dos
+ * dicen el mismo mes (dos quincenas) o no se leen, vale el orden de Axton: primero la actual.
+ */
+function colsDelPar(encabezados, c) {
+  const mes = (v) => {
+    const m = /(\d{1,2})\/(\d{4})/.exec(fmtHeaderPeriod(v) || '');
+    return m ? Number(m[2]) * 100 + Number(m[1]) : null;
+  };
+  const primero = mes(encabezados[c]), segundo = mes(encabezados[c + 1]);
+  return primero !== null && segundo !== null && primero < segundo
+    ? { actual: c + 1, anterior: c }
+    : { actual: c, anterior: c + 1 };
 }
 
 /** El encabezado de período de Axton llega como serial de Excel: 46204 → '07/2026'. */

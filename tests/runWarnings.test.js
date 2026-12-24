@@ -44,6 +44,29 @@ const avisosColumna = columnWarningsOf([
 assert('la columna con texto donde van importes sale como aviso', avisosColumna.length === 1);
 assert('el aviso dice de qué columna habla', avisosColumna[0]?.columna === '1003-SUELDO');
 
+// Los conceptos de Variaciones se eligen en su propio panel: no están en el mapeo del archivo, y sin esto un "S/D" se
+// tomaba como "no lo cobró" sin que nadie lo dijera (D-143).
+{
+  const { runWarningSources } = await import('./js/ui/controlsWizard.js');
+  const PREMIO = '2519 - Premio Productividad';
+  const tab = (importe) => {
+    const conImporte = { Legajo: '1', [PREMIO]: 1000 }, otra = { Legajo: '2', [PREMIO]: importe };
+    Object.defineProperty(otra, '__rowNum__', { value: 6 });
+    return { fileName: 'tabulado.xlsx', mapping: { empleadoColumn: 'Legajo' }, parsedRows: [conImporte, otra] };
+  };
+  const avisos = (anterior, actual, selectedControls = ['variaciones_conceptos']) => collectRunWarnings(runWarningSources({
+    selectedControls, tab: tab(actual), controlFiles: { variaciones_conceptos: { tab_prev: tab(anterior) } },
+    variacionesMap: { anterior: { 2519: PREMIO }, actual: { 2519: PREMIO } },
+  }));
+  const enElActual = avisos(500, 'S/D');
+  assert('un concepto de Variaciones con un importe ilegible se avisa, con la columna y la fila',
+    enElActual.length === 1 && enElActual[0].includes(`«${PREMIO}»`) && /1 importe no se puede leer \(fila 7 «S\/D»\)/.test(enElActual[0]));
+  assert('…y el del otro archivo dice que es el del período anterior',
+    /Tabulado del período anterior/.test(avisos('S/D', 500)[0]) && avisos('S/D', 'S/D').length === 2);
+  assert('con todos los importes legibles no dice nada', avisos(500, 600).length === 0);
+  assert('si Variaciones no está elegido, tampoco', avisos(500, 'S/D', []).length === 0);
+}
+
 const conSigla = collectRunWarnings([
   { fileType: 'brutos', fileName: 'listado_final.xlsx', siglaMismatch: true },
 ]);

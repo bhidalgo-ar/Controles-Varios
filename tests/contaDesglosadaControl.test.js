@@ -529,6 +529,14 @@ const MAPPING = { period: '2026-05', legajoKeyMode: 'sin_ceros', contaDesglosada
   assert('el período sale del propio archivo', parseMetadata.periodo === '2026-05');
   assert('la metadata cuenta legajos, no filas', parseMetadata.uniqueLegajos === 2);
 
+  // Bajado con dos meses hay una columna Importe por mes, y se tomaba la primera sin decirlo.
+  const dosMeses = html.replace("<th colspan='2'>05/2026</th>", "<th colspan='2'>04/2026</th><th colspan='2'>05/2026</th>")
+    .replace('<th>Cantidad</th><th>Importe</th>', '<th>Cantidad</th><th>Importe</th><th>Cantidad</th><th>Importe</th>')
+    .replace(/<td>1<\/td><td>([12])\.000,00<\/td>/g, '<td>1</td><td>900,00</td>$&');
+  let error = '';
+  try { parseTotalesConcepto(new TextEncoder().encode(dosMeses).buffer); } catch (e) { error = e.message; }
+  assert('un reporte de dos meses corta y lo dice', /trae 2 columnas "Importe", una por mes: bajalo de a un período/.test(error), error);
+
   // El mismo reporte, guardado como .xlsx real: el subencabezado gana igual.
   const aoa = [
     ['EA: Cliente Inventado S.A. | Periodo: 05/2026 - 05/2026'],

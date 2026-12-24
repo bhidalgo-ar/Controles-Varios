@@ -57,6 +57,9 @@ export function columnWarningsOf(files) {
  * importe. La que no trae ninguno legible no entra: ésa ya sale como columna mal
  * elegida. La fila se dice si el archivo la conserva (los HTML no).
  *
+ * `amountColumns` son columnas de importe que no están en el mapeo del archivo: los conceptos que se eligen en
+ * "Conceptos a comparar". Ésas entran aunque no traigan ningún importe legible, porque nadie más las mira.
+ *
  * @returns {{fileType: string, columna: string, mensaje: string}[]}
  */
 export function unreadableAmountsOf(files) {
@@ -64,10 +67,12 @@ export function unreadableAmountsOf(files) {
   for (const f of (files || [])) {
     const rows = f?.parsedRows;
     if (!Array.isArray(rows) || rows.length === 0) continue;
-    for (const [key, col] of Object.entries(f.mapping || {})) {
-      if (typeof col !== 'string' || typeOfKey(f.fileType, key) !== 'num') continue;
+    const mapped = Object.entries(f.mapping || {})
+      .filter(([key, col]) => typeof col === 'string' && typeOfKey(f.fileType, key) === 'num')
+      .map(([, col]) => col).filter(col => !checkColumnType(columnValues(rows, col), 'num'));
+    for (const col of new Set([...mapped, ...(f.amountColumns || [])])) {
       const bad = rows.filter(r => isUnreadableAmount(r?.[col]));
-      if (bad.length === 0 || checkColumnType(columnValues(rows, col), 'num')) continue;
+      if (bad.length === 0) continue;
       const examples = bad.slice(0, 3).map(r => `${Number.isInteger(r.__rowNum__) ? `fila ${r.__rowNum__ + 1} ` : ''}«${String(r[col]).trim().slice(0, 30)}»`);
       out.push({ fileType: f.fileType, columna: col, mensaje: `${bad.length} ${bad.length === 1 ? 'importe no se puede' : 'importes no se pueden'} leer `
         + `(${examples.join(', ')}${bad.length > 3 ? ` y ${bad.length - 3} más` : ''}): ${bad.length === 1 ? 'quedó' : 'quedaron'} sin dato.` });
@@ -82,7 +87,7 @@ export function unreadableAmountsOf(files) {
  * guarda es texto y quien lo pinta lo escapa.
  *
  * @param {{fileType: string, fileName?: string, siglaMismatch?: boolean, readerWarnings?: string[],
- *          parsedRows?: object[], mapping?: object}[]} files
+ *          parsedRows?: object[], mapping?: object, amountColumns?: string[]}[]} files
  * @returns {string[]}
  */
 export function collectRunWarnings(files) {
