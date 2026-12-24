@@ -1,7 +1,10 @@
 // legajosAlerta.js — La regla que cada control del paquete Meta4 por legajo tiene que cumplir: publicar QUIÉNES son
 // los legajos que cuenta en `conteos.alertas` (`legajosAlerta`), sin repetidos, con la misma cantidad. De eso depende
 // que la pantalla de resultados cuente cada legajo una vez aunque salga en varios controles (paso 4 del plan de uso).
+// De paso comprueba que los motivos que junta la pantalla (js/controls/motivos.js) cuenten a los mismos.
 // Los tests de cada control pasan por acá todas las corridas que arman, así el chequeo no depende de que alguien se acuerde.
+
+const { motivosNoCoinciden } = await import('./motivosCoinciden.js');
 
 let revisadas = 0;
 export const corridasRevisadas = () => revisadas;
@@ -24,5 +27,5 @@ export function legajosAlertaIncoherente(r) {
   const marcados = new Set((r.filas || []).filter(f => f.alerta).map(f => String(f.legajo)));
   const ajeno = ls.find(l => !marcados.has(l));
   if (ajeno !== undefined) return `legajosAlerta trae el legajo "${ajeno}", que no tiene ninguna fila marcada en el resultado`;
-  return null;
+  return motivosNoCoinciden(r.controlId, r, { unitsWithDiff: alertas, sinControlar: r.sinControlar });
 }

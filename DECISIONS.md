@@ -4909,3 +4909,37 @@ porque Plus Jakarta es más ancha. El PDF imprimible de Variaciones queda con So
 
 **Íconos:** salen de `js/ui/icons.js`. Los controles siguen escribiendo sus ítems de exportar con el emoji adelante y
 `labelConIcono()` lo cambia al dibujar, así un control nuevo no tiene que saber de íconos.
+
+## D-134 — Las diferencias que se repiten se muestran como un motivo, y el motivo no afirma la causa
+
+**Fecha:** 24/12/2026 · **Decidió:** Willy, al aprobar los bloques «Veredicto» y «Motivos» del mockup de resultados. Los cortes
+de abajo son criterio de implementación y se pueden cambiar.
+
+**Qué:** `js/controls/motivos.js` lee el resultado ya guardado de un control y junta las diferencias del mismo concepto que
+tienen el mismo importe al centavo, el mismo porcentaje con dos decimales, un lado en cero, o el mismo problema informado por
+el control. Lo que no se parece a nada queda en «Casos sueltos».
+
+**Por qué:** veintiún legajos con el mismo porcentaje de más son un aumento aplicado de un solo lado. Mirarlos de a uno son
+veintiún búsquedas para llegar a la misma respuesta.
+
+**Cortes:** con importes hacen falta 3 casos, porque dos pueden coincidir por casualidad; con un problema que el control ya
+nombra igual alcanzan 2. Se arma primero el grupo más grande, así un aumento no queda partido porque tres legajos tienen además
+el mismo sueldo. Dos conceptos se juntan sólo si son exactamente los mismos legajos con el mismo porcentaje.
+
+**Con muchos legajos, tres iguales no alcanzan.** Entre 1.000 legajos que varían cada uno lo suyo aparecen decenas de tríos con el
+mismo porcentaje de pura casualidad. Un grupo se informa sólo si es más grande que lo que daría el azar con esa cantidad de casos
+parecidos alrededor (`esCasualidad`). Si los importes
+vienen redondeados a miles o a cientos, lo tiene en cuenta. Medido con 40 corridas al azar por tamaño: casi ningún motivo falso, y un
+aumento de 15 legajos se vio siempre. Con pocas diferencias siguen alcanzando 3.
+
+**La pista la declara cada control.** Un aumento explica un sueldo distinto; no explica un aporte ni unos días de vacaciones. Los
+controles que no la declaran muestran el dato sin sugerir nada. Lo encontró la auditoría previa al merge, igual que el caso de un
+legajo marcado por dos cosas a la vez (el CBU y el importe): son dos motivos, y la observación del control se ve siempre.
+
+**Lo que no hace:** no decide quién tiene diferencia, no cambia conteos ni colores, y no dice la causa: «todos con 12,00 % más»
+es el dato y «un aumento aplicado de un solo lado da exactamente esto» es la pista. Si sus casos no suman lo mismo que cuenta el
+control, el bloque no aparece: mejor nada que otro número. `tests/helpers/motivosCoinciden.js` lo comprueba en los tests de cada
+control, para que un cambio en cómo se marca una diferencia no lo apague sin que nadie se entere.
+
+**Quedan afuera a propósito:** los que cuentan otra cosa que legajos o centros de costo (Acreditaciones, Reporte Oxbow, Parámetros con
+vigencia), Novedades para el importador, el Cruce por Agrupadores (oculto) y los que sólo generan un reporte.

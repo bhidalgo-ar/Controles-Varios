@@ -36,6 +36,7 @@ const { runRendVsTabu, summarizeRendVsTabu } = await import('./js/controls/rendV
 const { runRendXEe, summarizeRendXEe } = await import('./js/controls/rendXEe.js');
 const { runRendVsAsiento, summarizeRendVsAsiento } = await import('./js/controls/rendVsAsiento.js');
 
+const { motivosNoCoinciden } = await import('./tests/helpers/motivosCoinciden.js');
 let ok = 0, fail = 0;
 function assert(desc, val, detalle) {
   if (val) { console.log('✓', desc); ok++; }
@@ -70,6 +71,7 @@ const casi = (a, b, eps = 0.01) => Math.abs(a - b) <= eps;
 
   const res = runBrutos(brutosRows, tabRows, mapping);
   const r = summarizeBrutos(res).resumen;
+  assert('brutos: los motivos cuentan los mismos casos que el control', motivosNoCoinciden('brutos', res, summarizeBrutos(res)) === null);
 
   // ── El signo ──
   assert('Brutos: de más (SAL_BASE) 1 legajo por 300.000',
@@ -127,6 +129,7 @@ const casi = (a, b, eps = 0.01) => Math.abs(a - b) <= eps;
 
   const res = runGsPers(gsRows, tabRows, mapping);
   const r = summarizeGsPers(res).resumen;
+  assert('gs_pers: los motivos cuentan los mismos casos que el control', motivosNoCoinciden('gs_pers', res, summarizeGsPers(res)) === null);
 
   assert('GS Pers: sin nombre, topUnits sale con nombre null (no inventa uno)',
     r.topUnits.every(u => u.nombre === null));
@@ -165,6 +168,7 @@ const casi = (a, b, eps = 0.01) => Math.abs(a - b) <= eps;
 
   const res = runNr(nrRows, tabRows, mapping);
   const r = summarizeNr(res).resumen;
+  assert('nr: los motivos cuentan los mismos casos que el control', motivosNoCoinciden('nr', res, summarizeNr(res)) === null);
 
   assert('NR: de más (REIN_HOME_OFICE, banda Otros NR) 30.000, con el signo de la resta',
     r.diffSigned.over.units === 1 && casi(r.diffSigned.over.amount, 30000));
@@ -220,6 +224,7 @@ let rvtResumen, rvaResumen;
 
   const res = runRendVsTabu(rendRows, tabRows, MAPPING_RVT);
   const r = summarizeRendVsTabu(res).resumen;
+  assert('rend_vs_tabu: los motivos cuentan los mismos casos que el control', motivosNoCoinciden('rend_vs_tabu', res, summarizeRendVsTabu(res)) === null);
   rvtResumen = r;
 
   assert('Rend vs Tabulado: unidad "cc" — verificá en pantalla que el tablero diga "centros de costo"',
@@ -264,6 +269,7 @@ let rvtResumen, rvaResumen;
 
   const res = runRendVsAsiento(rendRows, [], mapping);
   const r = summarizeRendVsAsiento(res).resumen;
+  assert('rend_vs_asiento: los motivos cuentan los mismos casos que el control', motivosNoCoinciden('rend_vs_asiento', res, summarizeRendVsAsiento(res)) === null);
   rvaResumen = r;
 
   assert('Rend vs Asiento: unidad "cc"', r.unit === 'cc');
@@ -310,6 +316,7 @@ let rvtResumen, rvaResumen;
 
   const res = runRendXEe(ctRows, tabRows, mapping);
   const r = summarizeRendXEe(res).resumen;
+  assert('rend_x_ee: los motivos cuentan los mismos casos que el control', motivosNoCoinciden('rend_x_ee', res, summarizeRendXEe(res)) === null);
 
   assert('Rend x EE: un solo importe — byCause no aplica y queda declarado',
     r.byCause === null && r.notApplicable.includes('cause'));

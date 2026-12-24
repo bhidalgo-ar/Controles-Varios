@@ -33,6 +33,8 @@ import { getRunSession } from './runSession.js';
 import { addToolbarHint } from './tableTools.js';
 import { pedirCorrerDeNuevo } from './paqueteSession.js';
 import { icon } from './icons.js';
+import { motivosDe } from '../controls/motivos.js';
+import { renderMotivosPanel, resumenDeMotivos } from './motivosPanel.js';
 
 // 'unchecked' = "Sin controlar" (D-118): el control no corrió o no pudo comparar a nadie. No es rojo ni aprobado.
 const TIER_RANK = { error: 0, unchecked: 1, warn: 2, ok: 3, info: 4 };
@@ -177,7 +179,9 @@ export async function renderControlsResults(root, runId) {
         ? summarizeWithTolerance(ctrl, row.results)
         : { status: 'info', headline: '', insights: [] };
       const tier = semaforoTierOf(summary, thresholdPct);
-      return { row, ctrl, summary, tier };
+      // Las diferencias juntadas por lo que se repite; `null` si el control no se agrupa.
+      const motivos = motivosDe(row.controlId, row.results, summary);
+      return { row, ctrl, summary, tier, motivos };
     })
     .filter(Boolean)
     .sort((a, b) => TIER_RANK[a.tier] - TIER_RANK[b.tier]);
@@ -191,6 +195,15 @@ export async function renderControlsResults(root, runId) {
   // cliente, con el tier recalculado. Es el patrón de getPrevTierByControlId
   // cambiando el filtro de período (ver el comentario de la función).
   const historyByControlId = await getHistoryByControlId(run, thresholdPct);
+
+  /** El bloque de motivos de un control. Tocar un legajo lo busca en el Detalle de ese control. */
+  function montarMotivos(host, item) {
+    if (!item.motivos?.motivos.length) return;
+    renderMotivosPanel(host, item.motivos, {
+      unidad: unitNames(item.summary.unit),
+      onCaso: (id) => irAlDetalle(item.row.controlId, { tab: 'planilla', search: id }),
+    });
+  }
 
   // El aviso de columnas va ARRIBA del veredicto: es un aviso sobre la validez
   // del run entero, no de un bloque del tablero.
@@ -212,6 +225,8 @@ export async function renderControlsResults(root, runId) {
     });
     overallTier = board.overallTier;
     heroEl.innerHTML = board.html;
+    const hostMotivos = heroEl.querySelector('[data-motivos]');
+    if (hostMotivos) montarMotivos(hostMotivos, controlSummaries[0]);
   }
   paintBoard();
 
@@ -307,6 +322,11 @@ export async function renderControlsResults(root, runId) {
       <div class="ctrl-detail-grid">
         <div class="ctrl-detail-grid__inner">
           <button type="button" class="guide-link control-card__guide" data-guide="${esc(row.controlId)}">▶ Guía: qué cruza y qué hacer si marca algo</button>
+          ${item.motivos?.motivos.length ? `
+            <details class="control-card__motivos"${controlSummaries.length > 1 ? ' open' : ''}>
+              <summary>${esc(capitalizar(resumenDeMotivos(item.motivos)))}</summary>
+              <div data-motivos-control></div>
+            </details>` : ''}
           <div class="control-card__detail" id="js-ctrl-${esc(row.controlId)}"></div>
         </div>
       </div>
@@ -315,6 +335,8 @@ export async function renderControlsResults(root, runId) {
 
     const detailEl = card.querySelector(`#js-ctrl-${CSS.escape(row.controlId)}`);
     renderResultsWithTolerance(ctrl, row.results, detailEl);
+    const hostMotivos = card.querySelector('[data-motivos-control]');
+    if (hostMotivos) montarMotivos(hostMotivos, item);
 
     initCtrlToggle(card);
   }
@@ -328,22 +350,33 @@ export async function renderControlsResults(root, runId) {
       return;
     }
 
+    if (e.target.closest('[data-hero-motivos]')) {
+      heroEl.querySelector('[data-motivos]')?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+      return;
+    }
+
     const btn = e.target.closest('[data-hero-detail]');
     if (!btn) return;
-    const id = btn.dataset.heroDetail;
-    const card = sectionsEl.querySelector(`[data-control-id="${CSS.escape(id)}"]`);
-    if (!card) return;
-
-    tabsCtl.setActive('detalle');
-    openCtrlToggle(card);
-    applyDetailPrefilter(card, {
+    irAlDetalle(btn.dataset.heroDetail, {
       tab:       btn.dataset.heroTab || null,
       prefilter: btn.dataset.heroPrefilter || null,
       search:    btn.dataset.heroSearch || null,
     });
-    card.scrollIntoView({ behavior: 'smooth', block: 'start' });
   });
+
+  /** Abre la ficha de un control en la solapa Detalle, con el filtro que se pida ya puesto. */
+  function irAlDetalle(controlId, filtro = {}) {
+    const card = sectionsEl.querySelector(`[data-control-id="${CSS.escape(controlId)}"]`);
+    if (!card) return;
+    tabsCtl.setActive('detalle');
+    openCtrlToggle(card);
+    applyDetailPrefilter(card, filtro);
+    const destino = filtro.search ? card.querySelector('.control-card__detail') || card : card;
+    destino.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
 }
+
+const capitalizar = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** "1 aviso y 7 notas": lo que hay adentro de "Cómo se calculó" en una tarjeta del paquete. */
 function notesCountLabel({ alerts, notes }) {
@@ -1005,6 +1038,7 @@ function verdictActionsHtml(ctx) {
   return `
     <div class="rsm-verdict__actions">
       ${detailBtn}
+      ${only?.motivos?.motivos.length ? '<button type="button" class="rsm-btn rsm-btn--ghost" data-hero-motivos>Ver los motivos</button>' : ''}
       <button type="button" class="rsm-btn rsm-btn--ghost" data-hero-definitive>${
         ctx.isDefinitive ? 'Volver a borrador' : 'Marcar como revisado'
       }</button>
@@ -1415,6 +1449,7 @@ function buildBoard3a(ctx) {
           ${kpisHtml(verdictKpis(ctx, { compact: true }))}
         </div>
       </section>
+      ${only?.motivos?.motivos.length ? '<div class="rsm-card" data-motivos></div>' : ''}
       ${bridge || sides ? `<div class="rsm-row rsm-row--money">${bridge}${sides}</div>` : ''}
       ${cuts.length ? `<div class="rsm-row rsm-row--cuts rsm-row--cuts-${cuts.length}">${cuts.join('')}</div>` : ''}
       ${historyCard || topCard ? `<div class="rsm-row rsm-row--tail">${historyCard}${topCard}</div>` : ''}
@@ -1468,15 +1503,25 @@ function verdict3aSubline(ctx) {
         ? 'Por eso no sale en verde.' : 'Quedó sin comparar: por eso no sale en verde.');
   }
 
+  const base = `<strong>${fmtInt(nDiff)}</strong> de <strong>${fmtInt(total)}</strong> `
+    + `${esc(unitNames(mainGroup.unit).many)} con diferencia`;
+  // Con motivos, la frase dice cuánto trabajo hay: cuántas cosas distintas pasaron. Contra el umbral ya compara la escala.
+  const grupo = controlSummaries[0]?.motivos;
+  if (grupo?.motivos.length) {
+    const mayor = grupo.motivos[0].unidades;
+    const decisiones = grupo.motivos.length + grupo.unidadesSueltas;
+    const verbo = `${decisiones < nDiff ? ', pero ' : ': '}${grupo.motivos.length === 1 ? 'es' : 'son'}`;
+    return `${base}${verbo} <strong>${esc(resumenDeMotivos(grupo))}</strong>.`
+      + (decisiones > 1 ? ` El motivo más grande explica ${fmtInt(mayor)}.` : '');
+  }
+
   const veces = thresholdPct > 0 ? Math.round(pct / thresholdPct) : null;
   const contraUmbral = veces !== null && veces >= 2
     ? ` El corte de rojo es ${fmtThreshold(thresholdPct)} % de los ${esc(unitNames(mainGroup.unit).many)}: `
       + `este run está <strong>${fmtInt(veces)} veces</strong> arriba.`
     : ` El corte de rojo es ${fmtThreshold(thresholdPct)} % de los ${esc(unitNames(mainGroup.unit).many)}.`;
 
-  return `<strong>${fmtInt(nDiff)}</strong> de <strong>${fmtInt(total)}</strong> `
-    + `${esc(unitNames(mainGroup.unit).many)} con diferencia (<strong>${fmtPct1(pct)} %</strong>).`
-    + contraUmbral;
+  return `${base} (<strong>${fmtPct1(pct)} %</strong>).` + contraUmbral;
 }
 
 /**
@@ -1552,7 +1597,7 @@ function buildBoard3b(ctx) {
         <div class="rsm-verdict__main">
           <p class="rsm-verdict__eyebrow">${esc(verdictEyebrow(totalChecked, controlSummaries.length))}</p>
           <h2 class="rsm-verdict__title rsm-verdict__title--compact">${esc(VERDICT_TITLE_3B[verdictTitleKey(ctx)])}</h2>
-          <p class="rsm-verdict__subline">${esc(verdict3bSubline(errorCount, warnCount, okCount, totalChecked, uncheckedCount))}</p>
+          <p class="rsm-verdict__subline">${esc([verdict3bSubline(errorCount, warnCount, okCount, totalChecked, uncheckedCount), motivosDeLaCorrida(controlSummaries)].filter(Boolean).join(' '))}</p>
         </div>
         <div class="rsm-verdict__strip">
           ${buildSemaforoStripHtml(controlSummaries)}
@@ -1570,6 +1615,16 @@ function buildBoard3b(ctx) {
       ${crossCuts.length ? `<div class="rsm-row rsm-row--cross">${crossCuts.join('')}</div>` : ''}
     </div>
   `;
+}
+
+/** "En 5 controles las diferencias se repiten: son 9 motivos y 4 casos sueltos." No suma legajos entre controles. */
+function motivosDeLaCorrida(controlSummaries) {
+  const con = controlSummaries.filter(c => c.motivos?.motivos.length);
+  if (!con.length) return '';
+  const motivos = con.flatMap(c => c.motivos.motivos);
+  const unidadesSueltas = con.reduce((s, c) => s + c.motivos.unidadesSueltas, 0);
+  return `En ${con.length === 1 ? '1 control' : `${fmtInt(con.length)} controles`} las diferencias se repiten: ${
+    motivos.length === 1 && !unidadesSueltas ? 'es' : 'son'} ${resumenDeMotivos({ motivos, unidadesSueltas })}.`;
 }
 
 /** "3 controles en rojo bloquean el cierre. Los 2 amarillos se pueden liberar con nota." */
