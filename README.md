@@ -32,6 +32,21 @@ Cualquier otro static server sirve igual (`npx serve`, la extensión Live Server
 y ExcelJS tomados de `node_modules` en vez del CDN, y existe sólo para poder abrir la app real desde una
 sesión remota sin salida a internet (ver `CLAUDE.md`, sección "Tests y CI", y `scripts/servir-local.mjs`).
 
+### Comparar dos versiones antes de subir un cambio
+
+Muestra qué cambia en los resultados reales del Paquete Meta4 entre la versión publicada y la que está en la carpeta. Se
+corre en la PC donde están los paquetes, antes de subir un cambio que toque un cálculo:
+
+```bash
+npm install     # una sola vez
+node scripts/comparar-versiones.mjs "<carpeta con los paquetes>" --salida "<archivo.xlsx, fuera del repo>"
+```
+
+En la consola salen sólo conteos. El Excel dice, control por control, qué legajos se marcan ahora, cuáles dejaron de marcarse
+y qué dato cambió; **lleva legajos e importes de clientes**. Lo que ningún paquete llegó a probar sale como SIN PROBAR: no
+es lo mismo que "sin cambios". Cubre lo que calculan los controles del Paquete Meta4, con su titular y sus avisos; no cubre los
+otros controles ni cómo se arman las columnas en pantalla y en los archivos que se bajan (D-151).
+
 ---
 
 ## Uso básico

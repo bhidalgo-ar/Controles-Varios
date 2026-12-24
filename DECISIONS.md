@@ -4976,3 +4976,29 @@ nueva.
 aplicar sin avisar; preguntar control por control (nadie lee 20 preguntas).
 
 **Es una solución de paso:** si se hace la plataforma con base de datos, la configuración vive ahí y esto se saca.
+
+## D-151 — Antes de subir un cambio de cálculo se comparan las dos versiones sobre paquetes reales
+
+**Fecha:** 2026-12-24. **Decidió:** la sesión, dentro de la primera tanda de mejoras funcionales propuesta a Willy; falta su
+visto. Es una herramienta aparte: no cambia nada de lo que ve el analista.
+
+**Contexto:** los tests corren con datos inventados. Un arreglo puede pasarlos todos y mover legajos en un cliente que nadie
+miró, y hasta ahora eso se descubría corriendo a mano la versión vieja y la nueva.
+
+**Decisión:**
+1. `scripts/comparar-versiones.mjs` corre los controles del Paquete Meta4 con la versión publicada y con la de la carpeta,
+   sobre los mismos paquetes. **Cada versión corre entera con lo suyo**: controles, lectores y seed. Usar los lectores nuevos
+   para las dos escondería justo el error de lectura que se quiere ver.
+2. Se compara **todo lo que devuelve el control**, no un resumen: el importe principal puede quedar igual y cambiar el motivo.
+3. **Lo que no se probó se dice**: un control sin sus tablas o sin su archivo sale SIN PROBAR, no "sin cambios". Lo mismo un
+   paquete que no se pudo leer. Y si las dos versiones son el mismo código, corta: compararía algo contra sí mismo.
+4. No decide si el cambio está bien: muestra qué se movió. El criterio es de quien lo revisa.
+5. Los legajos y los importes van sólo al Excel, que no se puede guardar adentro del repo. Por consola salen conteos.
+
+**Alternativas descartadas:** correrlo en CI (los paquetes son datos de clientes y no pueden salir de la PC); reusar la salida
+de `correr-paquete-local.mjs` (resume cada hallazgo en un texto y un importe, y ahí se pierden cambios); guardar resultados
+de referencia en el repo (llevan datos de personas).
+
+**Quedan afuera a propósito:** los controles que cruzan el Tabulado contra un reporte. Necesitan que alguien elija las
+columnas de cada archivo, y eso hoy sólo se hace en pantalla. Tampoco se compara cómo se arman las columnas en pantalla y en el
+archivo que se baja: un error que esté sólo ahí no se ve.
