@@ -88,6 +88,8 @@ const paresDe = r => NR_CONCEPTS.map(c => {
 
 /** La cuenta del cruce: la comparten la tarjeta, el Detalle, las fichas, la planilla y el semáforo. */
 const medir = results => medirCruce(results.rows, paresDe, results.fuera);
+/** Los empleados que cuentan como diferencia por estar en un solo archivo, para agruparlos en `motivos.js`. */
+export const soloDeUnLadoNr = results => medir(results).solos;
 
 /** Los conceptos que se controlan: los que la corrida trae, menos los declarados ausentes (⊘) en el Paso 2. */
 function controlados(results) {

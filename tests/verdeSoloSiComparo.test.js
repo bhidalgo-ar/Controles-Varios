@@ -23,6 +23,7 @@ import 'fake-indexeddb/auto';
 import Dexie from 'dexie';
 globalThis.Dexie = Dexie;
 
+const { motivosNoCoinciden } = await import('./tests/helpers/motivosCoinciden.js');
 const { CONTROL_REGISTRY } = await import('./js/controls/registry.js');
 const { semaforoTierOf, coverageFlags } = await import('./js/controls/semaforo.js');
 const { categoriaKey } = await import('./js/parsers/escalaComercioParser.js');
@@ -244,6 +245,9 @@ for (const [id, armar] of Object.entries(CASOS)) {
     const uno = ver(caso);
     assert(`${id}: ${texto} → no sale verde`, !['ok', 'info', 'unchecked'].includes(uno.tier), uno);
     assert(`${id}: … y el titular no dice que todo coincide`, !diceQueTodoCierra(uno.titular), uno);
+    const r = armar(LISTAS[caso]);
+    const problema = motivosNoCoinciden(id, r, CONTROL_REGISTRY[id].summarize(r));
+    assert(`${id}: … y «Por qué hay diferencias» cuenta a la que falta`, problema === null, problema);
   }
 }
 

@@ -1,0 +1,148 @@
+// motivosPanel.js — Las diferencias de un control, juntadas por lo que se repite.
+//
+// A la izquierda un renglón por motivo, de mayor a menor, y al final los casos sueltos; a la derecha los casos del
+// que esté elegido, con su total. Quién entra en cada motivo lo decide js/controls/motivos.js: acá sólo se dibuja.
+
+import { formatAmount } from '../utils/currency.js';
+import { difDeCaso } from '../controls/motivos.js';
+
+const esc = (str) => String(str ?? '')
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+const ent = (n) => Number(n).toLocaleString('es-AR');
+const conSigno = (v) => `${v > 0 ? '+' : ''}${formatAmount(v)}`;
+const mayuscula = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+/** "el Tabulado" va bien en una frase; de encabezado de columna, "Tabulado". */
+const encabezado = (s) => mayuscula(String(s || '').replace(/^(el|la|los|las|lo) /, ''));
+
+/** Cuántos casos se ven de entrada; el resto, con un botón. El total siempre es el de todos. */
+const VISIBLES = 8;
+/** Cuántos motivos se ven de entrada. */
+const MOTIVOS_VISIBLES = 6;
+
+/** El título ya dice de qué lado está el "más": acá va cuánto. Con signo sólo si adentro hay para los dos lados. */
+function textoDeSuma(m) {
+  const difs = m.casos.map(difDeCaso);
+  const unSentido = difs.every(d => d >= 0) || difs.every(d => d <= 0);
+  return unSentido ? `Suman ${formatAmount(Math.abs(m.suma))}` : `Suma neta ${conSigno(m.suma)}`;
+}
+
+/** "3 motivos y 2 casos sueltos" · "1 motivo" · "4 casos sueltos". */
+export function resumenDeMotivos({ motivos, unidadesSueltas }) {
+  const partes = [];
+  if (motivos.length) partes.push(`${ent(motivos.length)} ${motivos.length === 1 ? 'motivo' : 'motivos'}`);
+  if (unidadesSueltas) partes.push(`${ent(unidadesSueltas)} ${unidadesSueltas === 1 ? 'caso suelto' : 'casos sueltos'}`);
+  return partes.join(' y ');
+}
+
+/**
+ * @param {HTMLElement} host
+ * @param {object} grupo   lo que devuelve `motivosDe()`, con al menos un motivo
+ * @param {object} opts
+ * @param {{one:string, many:string}} opts.unidad   el nombre de la unidad del control
+ * @param {(id:string) => void} [opts.onCaso]        qué hacer al tocar un legajo
+ */
+export function renderMotivosPanel(host, grupo, { unidad, onCaso } = {}) {
+  const items = grupo.motivos.map(m => ({ ...m, n: m.unidades }));
+  if (grupo.sueltos.length) {
+    items.push({
+      id: 'sueltos', titulo: 'Casos sueltos, sin nada en común', pista: 'Se miran de a uno.', valor: '',
+      casos: grupo.sueltos, n: grupo.unidadesSueltas, suelto: true, suma: null,
+    });
+  }
+  let elegido = items[0].id;
+  let todosLosMotivos = items.length <= MOTIVOS_VISIBLES + 1;
+  let todosLosCasos = false;
+
+  const repetidos = items.reduce((s, m) => s + m.n, 0) > grupo.unidades;
+  host.innerHTML = `
+    <section class="motivos">
+      <div class="motivos__head">
+        <h3 class="motivos__title">Por qué hay diferencias</h3>
+        <p class="motivos__sub">${esc(`${ent(grupo.unidades)} ${grupo.unidades === 1 ? unidad.one : unidad.many} con diferencia: ${resumenDeMotivos(grupo)}.`)}${
+          repetidos ? ` ${esc(`Un ${unidad.one} puede estar en más de un motivo.`)}` : ''}</p>
+      </div>
+      <div class="motivos__grid">
+        <div class="motivos__lista" role="group" aria-label="Motivos"></div>
+        <div class="motivos__casos" aria-live="polite"></div>
+      </div>
+    </section>`;
+  const listaEl = host.querySelector('.motivos__lista');
+  const casosEl = host.querySelector('.motivos__casos');
+
+  function pintarLista() {
+    const ver = todosLosMotivos ? items : items.slice(0, MOTIVOS_VISIBLES);
+    listaEl.innerHTML = ver.map(m => `
+      <button type="button" class="motivo${m.suelto ? ' motivo--suelto' : ''}" data-motivo="${esc(m.id)}" aria-pressed="${m.id === elegido}">
+        <span class="motivo__n">${ent(m.n)}<span>${esc(m.n === 1 ? unidad.one : unidad.many)}</span></span>
+        <span class="motivo__texto">
+          <strong>${esc(m.titulo)}</strong>
+          ${m.pista ? `<small>${esc(m.pista)}</small>` : ''}
+          ${m.suma ? `<small>${esc(textoDeSuma(m))}</small>` : ''}
+        </span>
+      </button>`).join('')
+      + (todosLosMotivos ? '' : `<button type="button" class="btn btn--sm" data-mas-motivos>Ver los ${ent(items.length - MOTIVOS_VISIBLES)} que faltan</button>`);
+  }
+
+  function pintarCasos() {
+    const m = items.find(x => x.id === elegido);
+    const conNombre = m.casos.some(c => c.nombre);
+    const conConcepto = m.suelto ? m.casos.some(c => c.concepto) : (m.conceptos || []).length > 1;
+    const conValores = m.casos.some(c => c.a != null || c.b != null);
+    const conCaso = m.casos.some(c => c.caso || c.detalle);
+    const ver = todosLosCasos || m.casos.length <= VISIBLES + 2 ? m.casos : m.casos.slice(0, VISIBLES);
+    const monto = (v) => (v == null ? '—' : esc(formatAmount(v)));
+    const suma = (f) => (m.casos.some(c => f(c) != null) ? m.casos.reduce((s, c) => s + (f(c) ?? 0), 0) : null);
+    const dif = difDeCaso;
+    // Días y pesos no se suman entre conceptos distintos: el total sólo va cuando todos miden lo mismo.
+    const conTotal = conValores && !conConcepto;
+    const textos = 1 + (conNombre ? 1 : 0) + (conConcepto ? 1 : 0) + (conCaso ? 1 : 0);
+
+    casosEl.innerHTML = `
+      <div class="motivos__scroll" tabindex="0" role="region" aria-label="Casos del motivo elegido">
+      <table class="motivos__tabla">
+        <thead><tr>
+          <th>${esc(mayuscula(unidad.one))}</th>
+          ${conNombre ? '<th>Nombre</th>' : ''}
+          ${conConcepto ? '<th>Concepto</th>' : ''}
+          ${conCaso ? '<th>Qué informó el control</th>' : ''}
+          ${conValores ? `<th class="num">${esc(encabezado(grupo.lados.a))}</th><th class="num">${esc(encabezado(grupo.lados.b))}</th><th class="num">Diferencia</th>` : ''}
+        </tr></thead>
+        <tbody>${ver.map(c => `
+          <tr>
+            <td>${onCaso ? `<button type="button" class="motivos__caso" data-caso="${esc(c.id)}">${esc(c.id)}</button>` : esc(c.id)}</td>
+            ${conNombre ? `<td>${esc(c.nombre || '—')}</td>` : ''}
+            ${conConcepto ? `<td>${esc(c.concepto || '—')}</td>` : ''}
+            ${conCaso ? `<td class="motivos__detalle">${esc(c.detalle || (c.caso ? mayuscula(c.caso) : '—'))}</td>` : ''}
+            ${conValores ? `<td class="num">${monto(c.a)}</td><td class="num">${monto(c.b)}</td><td class="num motivos__dif">${dif(c) === null ? '—' : esc(conSigno(dif(c)))}</td>` : ''}
+          </tr>`).join('')}
+        </tbody>
+        <tfoot><tr>
+          <td colspan="${textos}">Total · ${ent(m.casos.length)} ${m.casos.length === 1 ? 'fila' : 'filas'}</td>
+          ${conValores ? (conTotal
+            ? `<td class="num">${monto(suma(c => c.a))}</td><td class="num">${monto(suma(c => c.b))}</td><td class="num">${suma(dif) === null ? '—' : esc(conSigno(suma(dif)))}</td>`
+            : '<td colspan="3"></td>') : ''}
+        </tr></tfoot>
+      </table>
+      </div>
+      ${ver.length < m.casos.length ? `<p class="motivos__mas"><button type="button" class="btn btn--sm" data-mas-casos>Ver las ${ent(m.casos.length)} filas</button>
+        <span>El total ya es el de todas.</span></p>` : ''}`;
+  }
+
+  host.onclick = (e) => {
+    const m = e.target.closest('[data-motivo]');
+    if (m) {
+      elegido = m.dataset.motivo;
+      todosLosCasos = false;
+      listaEl.querySelectorAll('[data-motivo]').forEach(b => b.setAttribute('aria-pressed', String(b === m)));
+      pintarCasos();
+      return;
+    }
+    if (e.target.closest('[data-mas-motivos]')) { todosLosMotivos = true; pintarLista(); return; }
+    if (e.target.closest('[data-mas-casos]')) { todosLosCasos = true; pintarCasos(); return; }
+    const c = e.target.closest('[data-caso]');
+    if (c) onCaso?.(c.dataset.caso);
+  };
+  pintarLista();
+  pintarCasos();
+}

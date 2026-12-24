@@ -21,7 +21,8 @@ Primera tanda de correcciones de la auditoría del código (D-140). **Al reabrir
   neta. La fecha de alta ya no sale un día antes.
 - **Control de Netos:** amarillo si la mitad o más de una categoría tiene el básico fuera de la escala (señal de paritaria sin
   aplicar), si hay básicos sin verificar, un legajo sin neto o una empresa que no se pudo leer. Un básico suelto fuera de
-  escala se informa sin cambiar el color: suele ser un sueldo proporcional. Cada Tabulado usa su propia columna de legajo, y el mes anterior se compara sólo contra la primera empresa.
+  escala se informa sin cambiar el color: suele ser un sueldo proporcional. Cada Tabulado usa su propia columna de legajo, y el
+  mes anterior se compara sólo contra la primera empresa.
 - **Variación entre quincenas (POP):** los legajos que están en un solo archivo quedan sin comparar e impiden el verde.
 - **Rendimiento vs Tabulado y vs Asiento:** avisan qué columna del reporte falta indicar, y ahí el costo total tampoco se
   compara. Informan si el COSTO TOTAL del reporte no es la suma de sus columnas. En vs Asiento, los centros que están sólo en
@@ -44,6 +45,46 @@ Primera tanda de correcciones de la auditoría del código (D-140). **Al reabrir
 - La Guía y las dudas frecuentes dicen lo que pasa ahora.
 - Tests: `tests/verdeSoloSiComparo.test.js` (falla si un control nuevo no se prueba ahí), `tests/nrControl.test.js` y
   `tests/filasPorTitulo.test.js`. Falta probarlo con archivos reales: `docs/pruebas-pendientes.md` §10 quinquies.
+
+### feat(resultados): controles por estado y cada legajo con sus controles — 2026-12-24
+
+Cuarto paso del rediseño (D-135). Se ve cuando la corrida tiene más de un control.
+- Las tarjetas van en grupos: con diferencias, sin controlar, sin diferencias y no comparan. Los dos últimos quedan plegados en
+  una línea, así con 21 controles se ve primero lo que hay que mirar.
+- «Legajos por control» muestra cada legajo una sola vez, con un cuadradito por control. Reemplaza a la lista que sólo decía en
+  cuántos controles salía y mostraba importes en 0,00.
+- Al tocar un legajo se abre un panel con lo que marcó cada control y su motivo, y de ahí se va al Detalle.
+
+### feat(config): la configuración publicada llega sola a cada analista — 2026-12-24
+
+D-150. Antes, si se corregía un parámetro de un cliente, a quien ya había importado la cartera no le llegaba nunca y la app
+igual decía tener la versión nueva.
+- El inicio avisa cuando hay una configuración nueva (o la cartera, la primera vez) y se aplica con un botón.
+- Entra todo lo que el analista no tocó, y se dice qué cambió. Lo que ajustó queda, y si lo publicado trae otro valor se
+  nombra en qué control. Al lado de la versión se ve cuántos controles tienen un ajuste propio.
+- Desde admin no se puede exportar si falta aplicar la última configuración publicada.
+- Importar ya no pisa el monto de diferencia que puso el analista ni duplica los clientes ocultos.
+
+### feat(resultados): por qué hay diferencias, agrupado en motivos — 2026-12-24
+
+Tercer paso del rediseño (D-134). Vale para los 33 controles que cruzan legajos, centros de costo o casos con nombre.
+- Debajo del veredicto, «Por qué hay diferencias» junta lo que se repite: los que tienen el mismo porcentaje, el mismo importe,
+  un lado en cero o el mismo problema. Cada motivo muestra cuántos legajos explica, y al tocarlo se ven con el total.
+- El veredicto dice «18 de 80 legajos con diferencia, pero son 3 motivos y 2 casos sueltos» y suma el botón «Ver los motivos».
+- Al tocar un legajo se abre la Planilla del control con ese legajo buscado.
+- Con varios controles corridos, los motivos están adentro de la tarjeta de cada uno, en Detalle.
+- No cambia qué legajos se marcan, los totales ni los colores.
+
+### feat(ui): una barra más liviana, una sola tipografía e íconos de línea — 2026-12-24
+
+Segundo paso del rediseño (D-133). Vale para todas las pantallas.
+- El aviso de privacidad pasa a un renglón de la barra: está siempre a la vista y al tocarlo se abre el texto completo. Antes
+  ocupaba 64 píxeles hasta que alguien lo cerraba, y cerrado desaparecía por el resto de la sesión.
+- Toda la app usa Plus Jakarta Sans. Antes se mezclaba con Source Sans Pro en la misma pantalla.
+- Adentro de un cliente, la barra muestra el nombre del cliente y el período en vez de «Controles Nómina». En los pasos del
+  asistente, el nombre ya no queda tapado por los pasos.
+- Los emojis de los menús, avisos y cargas de archivo son íconos de línea (`js/ui/icons.js`). El inicio, el estado mensual y el
+  asistente todavía tienen algunos: se cambian cuando se rediseñe cada pantalla.
 
 ### feat(resultados): planilla con el total alineado y una sola barra — 2026-12-24
 

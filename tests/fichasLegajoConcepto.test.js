@@ -40,6 +40,7 @@ const {
   runVariacionesConceptos, buildFichasConceptos,
 } = await import('./js/controls/variaciones.js');
 
+const { motivosNoCoinciden } = await import('./tests/helpers/motivosCoinciden.js');
 let ok = 0, fail = 0;
 function assert(desc, val, detalle) {
   if (val) { console.log('✓', desc); ok++; }
@@ -376,6 +377,7 @@ assert('hay una ficha por legajo, no una por par legajo × concepto',
 // El semáforo no lo toca esta migración.
 {
   const s = summarizeNovedadesLiquidacion(resNl);
+  assert('novedades_liquidacion: los motivos cuentan los mismos casos que el control', motivosNoCoinciden('novedades_liquidacion', resNl, s) === null);
   assert('la unidad del semáforo sigue siendo el legajo y el numerador no cambió',
     s.unit === 'legajo' && s.unitsTotal === resNl.summary.legajos
     && s.unitsWithDiff === resNl.summary.legajosParaRevisar);

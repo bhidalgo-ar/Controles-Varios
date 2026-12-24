@@ -16,7 +16,7 @@
   <!-- Tipografía H&A -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Source+Sans+Pro:wght@300;400;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=DM+Serif+Display&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=DM+Serif+Display&display=swap" rel="stylesheet">
 
   <!-- SheetJS para parsing de Excel -->
   <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
@@ -94,6 +94,18 @@
     <!-- slot: acción primaria de la pantalla -->
     <div class="app-header__primary" id="js-header-primary"></div>
 
+    <!-- Aviso de privacidad: SIEMPRE a la vista en la barra; al tocarlo se abre
+         el texto completo (el panel de abajo). Requisito del negocio: no se saca. -->
+    <button type="button" class="privacy-link" id="js-privacy-btn" aria-expanded="false"
+            aria-controls="js-privacy-banner" title="Aviso de privacidad: tocá para leerlo entero">
+      <svg class="ico" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+           stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <rect x="5" y="11" width="14" height="9" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path>
+      </svg>
+      <span class="privacy-link__long">Los datos no salen de tu equipo</span>
+      <span class="privacy-link__short">Datos en tu equipo</span>
+    </button>
+
     <!-- La Guía: se abre encima de la pantalla en la que estés (ver js/guide/guideView.js) -->
     <button type="button" class="guide-link" data-guide="" title="Paso a paso de cada control y dudas frecuentes">▶ Guía</button>
 
@@ -157,13 +169,10 @@
     </div>
   </header>
 
-  <!-- ── Aviso de privacidad ─────────────────────────────────── -->
-  <!--
-    Banner obligatorio per CLAUDE.md §5 y hya-brand SKILL §5.7.
-    Permanece visible hasta que el usuario lo cierra (sesión actual).
-  -->
-  <div class="privacy-banner" id="js-privacy-banner" role="alert">
-    <div class="privacy-banner__icon" aria-hidden="true">⚠</div>
+  <!-- ── Aviso de privacidad, el texto completo ──────────────────
+       Obligatorio per CLAUDE.md §Privacidad y hya-brand §5.7. El renglón de la
+       barra está siempre; esto se abre y se cierra desde ahí (D-133). -->
+  <div class="privacy-banner" id="js-privacy-banner" hidden>
     <div class="privacy-banner__text">
       <strong>Aviso de privacidad:</strong>
       Esta herramienta procesa los datos 100&nbsp;% en tu navegador &mdash; nada se sube a internet.

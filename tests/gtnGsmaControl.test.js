@@ -37,6 +37,7 @@ const { PAF_SHEET, pafFileName, periodoPaf, formulasPaf } = await import('./js/e
 const { parseGtnGsma, readTabuladoAxtonGtn, ERROR_XLS_WEB_AXTON } = await import('./js/parsers/gtnGsmaParser.js');
 const { FILE_TYPES } = await import('./js/ui/fileTypes.js');
 
+const { motivosNoCoinciden } = await import('./tests/helpers/motivosCoinciden.js');
 let ok = 0, fail = 0;
 function assert(desc, val, detalle) {
   if (val) { console.log('✓', desc); ok++; }
@@ -152,6 +153,7 @@ assert('nombre de archivo 5_AAAA_MM_GSMA_Argentina_GTN.xlsx', rOk.fileName === '
 
 const rDif = correr([liq('1', 'SANGUINETTI JAVIER', 1000), liq('2', 'ALBELLA GUSTAVO', 500, { erDelta: -100 })]);
 const sDif = summarizeGtnGsma(rDif);
+assert('gtn_gsma: los motivos cuentan los mismos casos que el control', motivosNoCoinciden('gtn_gsma', rDif, sDif) === null);
 assert('una diferencia conocida → unitsWithDiff 1', sDif.unitsWithDiff === 1 && sDif.status === 'warning');
 assert('la diferencia es Net Pay − ER Net Paid, con signo', near(rDif.empleados[1].diferencia, 100));
 assert('el total de diferencia es el del empleado', near(rDif.totales.diferencia, 100));

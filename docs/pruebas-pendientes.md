@@ -878,6 +878,13 @@ No necesita archivos de cliente. En una PC con Windows:
 - [ ] Abrí la Planilla de un control que uses siempre: cada total tiene que caer debajo de su columna y la barra tiene que
       entrar en un renglón. En una pantalla chica puede partirse en dos.
 - [ ] Con una planilla ancha, tocá el botón de las flechas (al lado de Exportar): se amplía a toda la pantalla y vuelve con Escape.
+- [ ] En la barra de arriba, tocá «Los datos no salen de tu equipo»: se abre el aviso completo y se cierra con la cruz.
+- [ ] Mirá si la letra nueva te resulta cómoda en una planilla larga, en tu monitor.
+- [ ] Corré un control que sepas que marca legajos y mirá «Por qué hay diferencias»: ¿los motivos que junta son los que vos
+      dirías? Elegí uno y fijate que los legajos y el total cierren con la Planilla.
+- [ ] Con varios controles en la misma corrida: ¿lo primero que ves es lo que hay que mirar? «Sin diferencias» va plegado.
+- [ ] En «Legajos por control», tocá un legajo que salga en dos o más: el panel dice qué marcó cada control. ¿Te evita investigarlo dos veces?
+- [ ] En «Por qué hay diferencias», tocá un legajo: se tiene que abrir la Planilla con ese legajo buscado.
 - [ ] En Variación de netos del Paquete Meta4, con el corte en 10 %: fijate si marca legajos que no hace falta mirar.
 
 ## 10 quinquies · El verde sólo si de verdad se comparó (D-140) — nuevo al 2026-12-24

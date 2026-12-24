@@ -323,7 +323,7 @@ export const GUIDE_MARVAL = {
       'Si avisa «filas CONTA no categorizadas», hay cuentas sin rubro: agregá el código en el Paso 2 si va en alguno.',
     ],
     limits: [
-      'El FAL se compara por total y no por centro: el asiento lo carga sin centro de costo. Si hay más liquidado sin centro, avisa y no sale en verde.',
+      'El FAL se compara por total y no por centro: el asiento lo carga sin centro de costo. Las demás filas sin centro quedan afuera.',
       'Los retiros no se comparan acá: están en Rendimiento vs Tabulado. El costo total no incluye retiros ni FAL, así que puede no coincidir con el que trae el reporte.',
       'Un centro con importe que está en un solo archivo cuenta como diferencia y está en la Planilla con los demás. El que se reparte persona por persona y no se pudo repartir no cuenta, pero el control no sale en verde.',
       'Si al Rendimiento le falta indicar una columna que la Contabilidad trae, ese rubro y el costo total quedan sin comparar en esos centros, y el control tampoco sale en verde.',

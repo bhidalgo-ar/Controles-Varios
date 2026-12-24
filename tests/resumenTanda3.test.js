@@ -15,6 +15,7 @@
 globalThis.document = { addEventListener: () => {} };
 globalThis.window   = { matchMedia: () => ({ matches: false }), addEventListener: () => {} };
 
+const { motivosNoCoinciden } = await import('./tests/helpers/motivosCoinciden.js');
 let ok = 0, fail = 0;
 function assert(desc, val, detalle) {
   if (val) { console.log('✓', desc); ok++; }
@@ -143,6 +144,7 @@ const casi = (a, b, eps = 0.01) => Math.abs(a - b) <= eps;
   const rSueldos = runVariacionesSueldos(prevSueldos, actSueldos, mapping);
   assert('variaciones_sueldos: run() no da error', !rSueldos.error, rSueldos.error);
   const sSueldos = summarizeVariacionesSueldos(rSueldos);
+  assert('variaciones_sueldos: los motivos cuentan los mismos casos que el control', motivosNoCoinciden('variaciones_sueldos', rSueldos, sSueldos) === null);
   const resSueldos = sSueldos.resumen;
 
   const bs = resSueldos.bridge.steps;
@@ -168,6 +170,7 @@ const casi = (a, b, eps = 0.01) => Math.abs(a - b) <= eps;
   const rConceptos = runVariacionesConceptos(prevConceptos, actConceptos, mapping);
   assert('variaciones_conceptos: run() no da error', !rConceptos.error, rConceptos.error);
   const sConceptos = summarizeVariacionesConceptos(rConceptos);
+  assert('variaciones_conceptos: los motivos cuentan los mismos casos que el control', motivosNoCoinciden('variaciones_conceptos', rConceptos, sConceptos) === null);
   const resConceptos = sConceptos.resumen;
 
   const bc = resConceptos.bridge.steps;
@@ -213,6 +216,7 @@ const casi = (a, b, eps = 0.01) => Math.abs(a - b) <= eps;
   });
   assert('pop_variaciones: run() con Axton no da error', !conAxton.error, conAxton.error);
   const sumConAxton = summarizePopVariaciones(conAxton);
+  assert('pop_variaciones: los motivos cuentan los mismos casos que el control', motivosNoCoinciden('pop_variaciones', conAxton, sumConAxton) === null);
   const r = sumConAxton.resumen;
 
   assert('pop_variaciones: el puente es de conteos (comparados/con diferencia/coinciden)',

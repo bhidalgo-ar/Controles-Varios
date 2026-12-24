@@ -21,11 +21,13 @@ import {
 } from '../utils/legajo.js';
 import { buildClientCatalogs } from './clientsList.js';
 import { buildSeedExport } from '../seed/exportSeed.js';
+import { tryAutoLoadSeed, revisarSeedPublicado } from '../seed/importSeed.js';
 import { downloadBlob } from '../utils/exportData.js';
 import { showToast, showConfirm } from './toast.js';
 import { CONTROL_REGISTRY } from '../controls/registry.js';
 import { scopeLabel, controlAppliesToClient } from '../controls/scope.js';
 import { setHeader } from './appHeader.js';
+import { icon } from './icons.js';
 
 // La contraseña de admin **la elige Willy desde esta misma pantalla** y su hash
 // SHA-256 queda en IndexedDB (`appConfig.adminPasswordHash`), no en este archivo
@@ -138,9 +140,9 @@ async function renderAdminPanel(root) {
           <h2>Modo admin</h2>
         </div>
         <div class="page-actions__buttons">
-          <button class="btn btn--ghost btn--pill" id="js-admin-password-btn">🔑 Cambiar contraseña</button>
-          <button class="btn btn--ghost btn--pill" id="js-admin-lock-btn">🔒 Salir del modo admin</button>
-          <button class="btn btn--primary btn--pill" id="js-admin-export-btn">⬇ Exportar seed actualizado</button>
+          <button class="btn btn--ghost btn--pill" id="js-admin-password-btn">${icon('llave')} Cambiar contraseña</button>
+          <button class="btn btn--ghost btn--pill" id="js-admin-lock-btn">${icon('candado')} Salir del modo admin</button>
+          <button class="btn btn--primary btn--pill" id="js-admin-export-btn">${icon('bajar')} Exportar seed actualizado</button>
         </div>
       </div>
 
@@ -190,6 +192,13 @@ async function renderAdminPanel(root) {
 
 async function handleExport() {
   try {
+    // Exportar desde un navegador atrasado sacaría de la configuración de todos
+    // lo que se corrigió después (D-150).
+    const publicado = await tryAutoLoadSeed();
+    if (publicado && (await revisarSeedPublicado(publicado)).hayNovedad) {
+      showToast('Este navegador no tiene la última configuración publicada. Andá al inicio, aplicala con el botón del aviso y volvé a exportar: si no, se perdería lo que se corrigió después.', 'warning', 0);
+      return;
+    }
     const seed = await buildSeedExport('admin');
     downloadBlob(
       new Blob([JSON.stringify(seed, null, 2)], { type: 'application/json' }),
@@ -435,6 +444,7 @@ async function renderClientDetail(root, state) {
         ccts,
         pays: paysValue ? Number(paysValue) : null,
         attributes: {
+          ...attrs,
           pluriempleo:    container.querySelector('#js-admin-attr-pluriempleo').checked,
           holding:        container.querySelector('#js-admin-attr-holding').checked,
           paymentUsd:     container.querySelector('#js-admin-attr-paymentUsd').checked,

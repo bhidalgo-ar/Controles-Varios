@@ -89,6 +89,9 @@ function contarLegajos(results) {
   };
 }
 
+/** Los legajos que cuentan como diferencia por estar en un solo archivo, para agruparlos en `motivos.js`. */
+export const soloDeUnLadoRendXEe = results => contarLegajos(results).unLado;
+
 const legajos = n => `${n} legajo${n === 1 ? '' : 's'}`;
 
 /** Por qué no se comparó a nadie, con qué revisar. */

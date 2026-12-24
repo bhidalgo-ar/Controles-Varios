@@ -41,21 +41,21 @@ export function showToast(message, type = 'info', durationMs = 4000) {
   setTimeout(() => toast.remove(), durationMs);
 }
 
-// ── Banner de privacidad ──────────────────────────────────────────────────────
+// ── Aviso de privacidad ───────────────────────────────────────────────────────
+// El renglón de la barra no se puede cerrar; lo que se abre y se cierra es el
+// texto completo (D-133).
 function setupPrivacyBanner() {
-  const banner  = document.getElementById('js-privacy-banner');
+  const btn      = document.getElementById('js-privacy-btn');
+  const banner   = document.getElementById('js-privacy-banner');
   const closeBtn = document.getElementById('js-banner-close');
-  if (!banner || !closeBtn) return;
+  if (!btn || !banner || !closeBtn) return;
 
-  // Si el usuario ya cerró el banner en esta sesión de navegador, no lo mostramos
-  if (sessionStorage.getItem('privacy-banner-dismissed')) {
-    banner.style.display = 'none';
-  }
-
-  closeBtn.addEventListener('click', () => {
-    banner.style.display = 'none';
-    sessionStorage.setItem('privacy-banner-dismissed', '1');
-  });
+  const abrir = (abierto) => {
+    banner.hidden = !abierto;
+    btn.setAttribute('aria-expanded', String(abierto));
+  };
+  btn.addEventListener('click', () => abrir(banner.hidden));
+  closeBtn.addEventListener('click', () => { abrir(false); btn.focus(); });
 }
 
 // ── Router ────────────────────────────────────────────────────────────────────

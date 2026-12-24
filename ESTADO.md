@@ -15,12 +15,12 @@
 
 ## Rediseño de resultados y pantallas — aprobado por Willy el 24/12; se pasa a la app de a un cambio
 - Qué es: dos mockups con 31 bloques (resultados de los 48 controles y las 12 pantallas), todos aprobados menos la tabla de cobertura, que quedó sin revisar.
-- Punto: en la app están el corte de Variación de netos en 10 % (D-131) y la planilla con el total alineado y una sola barra (D-132). Probado en el navegador con el paquete inventado; falta que lo use un analista.
-- Próximo paso, en este orden: barra y aviso de privacidad, motivos y veredicto, resultados por estado y legajos por control, qué se arregló desde la última corrida, Paquete Meta4 corto, inicio y pasos del asistente, modo revisión, pantallas de configuración, vistas por tipo de control.
-- Detalle: D-131 y D-132, `docs/pruebas-pendientes.md` §10 quater.
+- Punto: en la app están el corte de Variación de netos en 10 % (D-131) la planilla con el total alineado y una sola barra (D-132), la barra de arriba con el aviso de privacidad en un renglón (D-133) y los motivos que juntan las diferencias que se repiten (D-134, 33 controles), y los controles agrupados por estado con la tabla de legajos por control (D-135). Probado en el navegador con el paquete inventado; falta que lo use un analista.
+- Próximo paso, en este orden: qué se arregló desde la última corrida, Paquete Meta4 corto, inicio y pasos del asistente, modo revisión, pantallas de configuración, vistas por tipo de control.
+- Detalle: D-131 a D-135, `docs/pruebas-pendientes.md` §10 quater.
 
 ## Guía de los controles — en la app para los 47 controles visibles; falta que la use el equipo
-- Qué es: botón «▶ Guía» con el paso a paso animado de cada control, 29 dudas frecuentes y buscador (`js/guide/`).
+- Qué es: botón «▶ Guía» con el paso a paso animado de cada control, 30 dudas frecuentes y buscador (`js/guide/`).
 - Punto: contenido escrito leyendo el código y revisado por seis auditores contra el código, sin ver la app con datos reales. La voz se probó con una voz simulada: falta oírla en una PC con Windows.
 - Próximo paso: que Willy la mire y que un analista corra un control siguiéndola. Abierto: el equipo no tiene acceso al tablero «Extracciones Meta4», que la Guía nombra en los controles del paquete.
 - Detalle: D-130, `js/guide/content.js` (cómo se escribe una entrada), `docs/pruebas-pendientes.md` §10 ter.

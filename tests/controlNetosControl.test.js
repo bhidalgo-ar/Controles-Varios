@@ -24,6 +24,7 @@ const { CONTROL_REGISTRY } = await import('./js/controls/registry.js');
 const { categoriaKey } = await import('./js/parsers/escalaComercioParser.js');
 const { htmlDelResumen } = await import('./tests/helpers/solapaResumen.js');
 
+const { motivosNoCoinciden } = await import('./tests/helpers/motivosCoinciden.js');
 let ok = 0, fail = 0;
 function assert(desc, val) {
   if (val) { console.log('✓', desc); ok++; }
@@ -142,6 +143,7 @@ assert('coincidencia total: el básico coincide con la escala del convenio',
 const rDif = runControlNetos(escalaRows, [fila('1', { NETO: NETO_TEO - 5000 })], mapping);
 assert('diferencia de 5.000: queda sin explicar', Math.abs(rDif.rows[0].residuo + 5000) < 0.01);
 assert('diferencia de 5.000: unitsWithDiff > 0', summarizeControlNetos(rDif).unitsWithDiff === 1);
+assert('control_netos: los motivos cuentan los mismos casos que el control', motivosNoCoinciden('control_netos', rDif, summarizeControlNetos(rDif)) === null);
 
 // ── El 2% extra del afiliado al sindicato ────────────────────────────────────
 //

@@ -197,6 +197,12 @@ function contarCentros(rows) {
   };
 }
 
+/** Los centros que cuentan como diferencia por estar en un solo archivo, para agruparlos en `motivos.js`. */
+export function soloDeUnLadoRendVsTabu(results) {
+  const n = contarCentros(results.rows);
+  return n.cruce ? [...n.soloRend, ...n.soloTab] : [];
+}
+
 /** Por qué no se comparó nada, con qué revisar. */
 const motivoSinComparar = n => n.enLosDos === 0
   ? 'Ningún centro de costo del Rendimiento coincide con los del Tabulado. Revisá que sean los archivos '

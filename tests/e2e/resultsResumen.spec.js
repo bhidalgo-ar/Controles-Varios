@@ -57,13 +57,14 @@ test('rojo: el control con diferencias va primero, con borde de error', async ({
   await expect(page.locator('.rsm-verdict__title')).toHaveText('No liberar');
 
   const cards = page.locator('.results-ctrl-card');
-  await expect(cards).toHaveCount(2);
+  await expect(cards).toHaveCount(1);
   await expect(cards.nth(0)).toContainText('Brutos');
   await expect(cards.nth(0)).toHaveClass(/results-ctrl-card--error/);
   await expect(cards.nth(0)).toContainText('23 de 514 legajos');
   await expect(cards.nth(0).locator('.results-ctrl-card__pct')).toHaveText('4,5 %');
   await expect(cards.nth(0).locator('.rsm-link')).toHaveText('Ver los 23 →');
-  await expect(cards.nth(1)).toContainText('GS Pers');
+  // El que cerró no ocupa una tarjeta: va en la línea plegada de abajo.
+  await expect(page.locator('.rsm-estado--plegado li')).toContainText('GS Pers');
 });
 
 test('3a: el tablero completo del run de un control, bloque por bloque', async ({ page }) => {
@@ -127,14 +128,21 @@ test('3b: el veredicto se comprime, aparece la tira de semáforos y los verdes v
   expect(n).toBeGreaterThan(0);
   expect(n).toBeLessThan(191);
 
-  // Los 4 verdes no ocupan una card cada uno: van en una sola, con su cierre.
-  await expect(page.locator('.results-ctrl-card--group')).toContainText('4 controles en verde');
-  await expect(page.locator('.results-ctrl-card--group')).toContainText('No hay nada que revisar acá');
-  await expect(page.locator('.results-ctrl-card')).toHaveCount(6);
+  // Agrupados por lo que piden: lo que tiene diferencias, a la vista; los 4 verdes, en una línea plegada.
+  const estados = page.locator('.rsm-estado');
+  await expect(estados).toHaveCount(2);
+  await expect(estados.nth(0).locator('.rsm-estado__title')).toHaveText('Con diferencias 5');
+  await expect(estados.nth(0).locator('.results-ctrl-card')).toHaveCount(5);
+  await expect(estados.nth(1).locator('summary')).toHaveText('Sin diferencias 4');
+  await expect(estados.nth(1).locator('li').first()).toBeHidden();
+  await estados.nth(1).locator('summary').click();
+  await expect(estados.nth(1).locator('li')).toHaveCount(4);
+  await expect(estados.nth(1).locator('li').first()).toBeVisible();
 
-  // Los dos cortes que sólo existen cruzando controles.
-  await expect(page.locator('.rsm-row--cross .rsm-card')).toHaveCount(2);
-  await expect(page.locator('.rsm-repeated')).toContainText('de 9');
+  // El corte por grupo sólo existe cruzando controles. La tabla de legajos por control se dibuja
+  // aparte: la mira tests/e2e/legajosPorControl.spec.js en la app.
+  await expect(page.locator('.rsm-row--cross .rsm-card')).toHaveCount(1);
+  await expect(page.locator('[data-legajos-por-control="legajo"]')).toHaveCount(1);
 });
 
 test('"Ver los N →" cambia a la solapa Detalle CON el filtro puesto', async ({ page }) => {
@@ -172,7 +180,7 @@ test('"Detalles del run" lista los avisos con los que se corrió', async ({ page
   await expect(popover).toBeVisible();
 
   // Los estados del run siguen igual — el bloque de avisos se suma, no reemplaza.
-  await expect(popover).toContainText('📝 Borrador');
+  await expect(popover).toContainText('Borrador —');
 
   const avisos = popover.locator('.run-warnings');
   await expect(avisos.locator('.run-warnings__label')).toHaveText('2 avisos de esta corrida');
@@ -212,7 +220,7 @@ test('el menú Exportar ofrece Excel y JSON, y avisa que lleva datos personales'
 
   const menu = page.locator('.app-header__primary');
   const trigger = menu.locator('.btn--primary');
-  await expect(trigger).toHaveText('⬇ Exportar corrida ▾');
+  await expect(trigger).toHaveText('Exportar corrida ▾');
   await trigger.click();
 
   const panel = menu.locator('.row-menu__panel');

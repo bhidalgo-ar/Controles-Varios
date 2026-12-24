@@ -19,6 +19,7 @@
 
 import { setHeader } from './appHeader.js';
 import { renderExportMenu } from './exportMenu.js';
+import { icon } from './icons.js';
 
 const TIER_DOT = { error: 'error', warn: 'warn', ok: 'ok', info: 'neutral' };
 
@@ -177,10 +178,10 @@ function renderRunPopover(el, run) {
   const { isQuickRun, isDefinitive, createdAtLabel, periodNote } = run;
   const statusTone = isQuickRun ? 'quick' : isDefinitive ? 'def' : 'draft';
   const statusHtml = isQuickRun
-    ? `<strong>⚡ Ejecución rápida</strong> — este run no se guardó. Si cerrás la página se pierde.`
+    ? `<strong>${icon('rayo')} Ejecución rápida</strong> — este run no se guardó. Si cerrás la página se pierde.`
     : isDefinitive
-      ? `<strong>✅ Definitivo</strong> — este run aparece en el checklist mensual.`
-      : `<strong>📝 Borrador</strong> — no aparece en el checklist hasta que lo marques como definitivo.`;
+      ? `<strong>${icon('revisado')} Definitivo</strong> — este run aparece en el checklist mensual.`
+      : `<strong>${icon('borrador')} Borrador</strong> — no aparece en el checklist hasta que lo marques como definitivo.`;
 
   el.innerHTML = `
     <div class="results-popover__label">Detalles del run</div>
@@ -195,7 +196,7 @@ function renderRunPopover(el, run) {
     <div class="results-popover__actions">
       ${!isQuickRun && run.onToggleDefinitive ? `
         <button type="button" class="btn btn--ghost btn--sm" data-run-toggle-def>
-          ${isDefinitive ? '↩ Volver a borrador' : '📌 Marcar como revisado'}
+          ${isDefinitive ? '↩ Volver a borrador' : `${icon('revisado')} Marcar como revisado`}
         </button>
       ` : ''}
       ${run.onReconfigure ? `<button type="button" class="btn btn--ghost btn--sm" data-run-reconfigure>← Reconfigurar</button>` : ''}
@@ -233,7 +234,7 @@ function runWarningsHtml(warnings) {
 
 /** "Ejecutado el 13/08/2026 14:02 · Borrador" — el meta de la barra de solapas. */
 export function runMetaLabel({ createdAtLabel, isQuickRun, isDefinitive }) {
-  const estado = isQuickRun ? '⚡ Ejecución rápida' : isDefinitive ? 'Definitivo' : 'Borrador';
+  const estado = isQuickRun ? 'Ejecución rápida' : isDefinitive ? 'Definitivo' : 'Borrador';
   return createdAtLabel ? `Ejecutado el ${createdAtLabel} · ${estado}` : estado;
 }
 

@@ -12,6 +12,8 @@
 //     a quién el valor de `data-t` del elemento
 // El lienzo mide siempre 960 × 540; player.js lo escala.
 
+import { icon } from '../ui/icons.js';
+
 function esc(str) {
   return String(str ?? '')
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -139,7 +141,7 @@ const SCREEN = {
   export(d) {
     return {
       html: app({ meta: '· Resultados · Detalle', body: `
-        <div class="gs-cardhead"><h4>${esc(d.name)}</h4><span class="gs-menuhost">${button('⬇ Exportar ▾', 'exp', 'gs-btn--main')}
+        <div class="gs-cardhead"><h4>${esc(d.name)}</h4><span class="gs-menuhost"><span class="gs-btn gs-btn--main" data-t="exp">${icon('bajar')} Exportar ▾</span>
           <span class="gs-menu" data-t="menu"><em data-t="xl">${esc(d.menu)}</em></span></span></div><div class="gs-lines"><i></i><i></i><i></i><i></i></div>
         <div class="gs-file gs-file--land" data-t="file"><i></i>${esc(d.output || 'La tabla del control, con todos los casos')}</div>` }),
       beats: [[0.1, 'point', 'exp'], [0.28, 'click', 'exp'], [0.34, 'on', 'menu'], [0.44, 'point', 'xl'], [0.6, 'click', 'xl'], [0.7, 'on', 'file']],

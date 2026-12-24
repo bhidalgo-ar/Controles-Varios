@@ -17,6 +17,7 @@ process.env.TZ = 'America/Argentina/Buenos_Aires';
 const { runCatXEmpleados, summarizeCatXEmpleados, buildFichasCatXEmpleados } = await import('./js/controls/catXEmpleados.js');
 const { semaforoTierOf } = await import('./js/controls/semaforo.js');
 
+const { motivosNoCoinciden } = await import('./tests/helpers/motivosCoinciden.js');
 let ok = 0, fail = 0;
 function assert(desc, val, detalle) {
   if (val) { console.log('✓', desc); ok++; }
@@ -254,6 +255,7 @@ assert('una corrida guardada antes de esta versión no rompe la pantalla: no arm
 // ── El semáforo no lo toca nada de esto ────────────────────────────────────
 
 const sCampos = summarizeCatXEmpleados(rCampos);
+assert('cat_x_empleados: los motivos cuentan los mismos casos que el control', motivosNoCoinciden('cat_x_empleados', rCampos, sCampos) === null);
 assert('la unidad del semáforo sigue siendo el legajo',
   sCampos.unit === 'legajo');
 

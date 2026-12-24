@@ -41,6 +41,8 @@ const paresDe = r => CONCEPTOS.map(c => ({ key: c.key, rep: r[c.rep], tab: r[c.t
 
 /** La cuenta del cruce: la comparten la tarjeta, el Detalle, la planilla y el semáforo. */
 const medir = results => medirCruce(results.rows, paresDe, results.fuera);
+/** Los empleados que cuentan como diferencia por estar en un solo archivo, para agruparlos en `motivos.js`. */
+export const soloDeUnLadoBrutos = results => medir(results).solos;
 
 /** Los conceptos que se controlan: todos menos los declarados ausentes (⊘) en el Paso 2. */
 const controlados = results => CONCEPTOS.filter(c => !results.fuera?.omitidos.includes(c.key));

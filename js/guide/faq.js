@@ -46,8 +46,7 @@ export const FAQ = [
     answer: [
       'Bajá hasta el final de la lista: si dice que hay clientes ocultos, tocá «Verlos» y después «Reactivar». Vuelve con todas sus corridas, porque ocultar no borra nada.',
       'Cuidado con «Borrar definitivamente», que está al lado: elimina el cliente y su historial, y no se puede deshacer.',
-      'Si no está entre los ocultos, puede ser que estés en otra PC o en otro navegador: cada uno tiene su propia lista. Traé los clientes del equipo con «Datos» y después «Importar cartera».',
-      'Si tenés clientes ocultos, reactivalos antes de importar la cartera: si no, la app crea un segundo cliente con el mismo nombre y sin las corridas.',
+      'Si no está entre los ocultos, puede ser que estés en otra PC o en otro navegador: cada uno tiene su propia lista. Traé los clientes del equipo con el botón «Cargar cartera», que aparece arriba de la lista la primera vez que abrís la app en ese navegador.',
     ],
     keywords: ['oculto', 'ocultar cliente', 'reactivar', 'perdí un cliente', 'borrado', 'lista de clientes'],
   },
@@ -241,13 +240,25 @@ export const FAQ = [
     keywords: ['semáforo', 'verde', 'amarillo', 'rojo', 'gris', 'porcentaje', '2 %', 'no liberar la liquidación', 'liberar con reparos'],
   },
   {
+    id: 'que-es-un-motivo',
+    topic: 'results',
+    question: '¿Qué son los motivos y los casos sueltos?',
+    answer: [
+      'Un motivo junta los legajos que tienen la misma diferencia: el mismo porcentaje, el mismo importe, un lado en cero o el mismo problema. Con uno que revises suele alcanzar para entender a todos los de ese grupo.',
+      'Tocá un motivo y vas a ver sus legajos con el total. Tocá un legajo y se abre la Planilla del control con ese legajo buscado.',
+      'La frase chica, cuando aparece, es una pista y no la causa: la app ve que todos tienen 12 % de más, no por qué. Los casos sueltos no se parecen a ninguno y se miran de a uno.',
+      'Está debajo del veredicto cuando corriste un solo control, y adentro de la tarjeta de cada control, en «Detalle», cuando corriste varios. Un mismo legajo puede estar en dos motivos y se cuenta una sola vez.',
+    ],
+    keywords: ['motivo', 'motivos', 'suelto', 'agrupado', 'mismo porcentaje', 'se repite', 'por qué hay diferencias', 'ver los motivos'],
+  },
+  {
     id: 'sin-comparar-y-sin-controlar',
     topic: 'results',
     question: '¿Qué diferencia hay entre «Sin comparar» y «Sin controlar»?',
     answer: [
       '«Sin comparar» es de un renglón: le falta el dato de uno de los dos lados, porque la columna no está asignada, la celda vino vacía o el período no lo trae. El resto sí se comparó, pero el control no sale en verde.',
       'Si el empleado falta entero en un archivo, en casi todos los controles es una diferencia y no un «Sin comparar». Las excepciones están en la duda «¿Por qué hay empleados que figuran en un solo archivo?».',
-      '«Sin controlar» es del control entero: no pudo comparar nada. Puede ser el archivo de otra empresa, la columna de legajo equivocada o un mes en que nadie tiene ese concepto. Leé el motivo en su tarjeta, corregí lo que falta y volvé a correrlo.',
+      '«Sin controlar» es del control entero: no corrió o no pudo comparar nada. Puede ser el archivo de otra empresa, la columna de legajo equivocada o un mes en que nadie tiene ese concepto. Leé el motivo en su tarjeta, corregí lo que falta y volvé a correrlo.',
       'Ninguno de los dos es un aprobado. Antes de liberar, filtrá por «Sin comparar» y revisá esos casos. En los del paquete de Meta4 ese filtro no se usa: esos legajos salen con su observación.',
     ],
     keywords: ['gris', 'falta controlar', 'no corrió', 'vacío', 'guion', 'sin dato', 'no se pudo comparar'],
@@ -361,13 +372,24 @@ export const FAQ = [
     keywords: ['privacidad', 'nube', 'servidor', 'confidencial', 'seguridad', 'historial', 'se borró todo', 'subir'],
   },
   {
+    id: 'configuracion-nueva',
+    topic: 'data',
+    question: '¿Qué es el aviso «Hay una configuración nueva de los clientes»?',
+    answer: [
+      'Se corrigió o agregó algo en la configuración compartida, por ejemplo un parámetro de un cliente. Tocá «Actualizar» antes de correr el próximo control.',
+      'Lo que ajustaste vos en este navegador no se pisa. Si lo publicado trae otro valor, la app te dice en qué control, para que veas cuál corresponde.',
+      'Las corridas que ya hiciste no cambian: si el dato corregido las afectaba, hay que volver a correrlas.',
+    ],
+    keywords: ['actualizar', 'seed', 'versión', 'configuración nueva', 'ajuste propio', 'parámetros', 'aviso'],
+  },
+  {
     id: 'cambio-de-maquina',
     topic: 'data',
     question: '¿Qué hago si cambio de PC o de navegador?',
     answer: [
       'En la PC vieja, entrá a «Datos» y «Respaldo»: baja un archivo con todo. En la nueva, «Datos» y «Restaurar», y elegí ese archivo.',
       'Ojo: restaurar reemplaza todo lo que haya en la PC nueva y no se puede deshacer. Hacelo antes de empezar a trabajar ahí.',
-      'Si sólo necesitás los clientes y su configuración, usá «Importar cartera» con el archivo del equipo. No trae corridas, pero tampoco toca las que ya tenés.',
+      'Si sólo necesitás los clientes y su configuración, tocá «Cargar cartera», que aparece en el inicio la primera vez. No trae corridas, pero tampoco toca las que ya tenés.',
       'El respaldo lleva datos de empleados. Pasalo por una carpeta de la empresa y borralo cuando termines.',
     ],
     keywords: ['respaldo', 'backup', 'copia', 'restaurar', 'importar cartera', 'computadora nueva', 'máquina', 'chrome', 'edge', 'vacío'],

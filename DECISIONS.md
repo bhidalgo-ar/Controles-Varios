@@ -4893,6 +4893,69 @@ activo baja a una línea chica y se saca el cartel «N con diferencias» donde y
 **Dos Exportar en la misma pantalla:** bajan cosas distintas, así que se quedan los dos. El de la barra superior se llama
 «Exportar corrida» (el veredicto, una fila por control) y el de la planilla sigue siendo «Exportar» (el detalle).
 
+## D-133 — El aviso de privacidad es un renglón de la barra, y la app usa una sola tipografía
+
+**Fecha:** 24/12/2026 · **Decidió:** Willy, al aprobar el bloque «Barra, aviso y tipografía» del mockup de pantallas.
+
+**Qué:** el aviso es un renglón de la barra superior que no se puede cerrar («Los datos no salen de tu equipo»); al tocarlo se
+abre el texto completo, sin cambios de redacción. Con poco lugar se acorta a «Datos en tu equipo», nunca se saca.
+
+**Por qué:** es condición del negocio que esté, y el cartel anterior se cerraba una vez y no volvía hasta la próxima sesión. Un
+renglón fijo está más presente y no le saca lugar al trabajo.
+
+**Tipografía:** Plus Jakarta Sans en todo (`--font` apunta a `--font-tool`), que es la de herramientas internas de Payroll según
+hya-brand §10. En el tema Intenso los títulos siguen con DM Serif Display. La letra de las tablas pasa de 13 a 12,5 píxeles
+porque Plus Jakarta es más ancha. El PDF imprimible de Variaciones queda con Source Sans Pro: es un entregable, no la app.
+
+**Íconos:** salen de `js/ui/icons.js`. Los controles siguen escribiendo sus ítems de exportar con el emoji adelante y
+`labelConIcono()` lo cambia al dibujar, así un control nuevo no tiene que saber de íconos.
+
+## D-134 — Las diferencias que se repiten se muestran como un motivo, y el motivo no afirma la causa
+
+**Fecha:** 24/12/2026 · **Decidió:** Willy, al aprobar los bloques «Veredicto» y «Motivos» del mockup de resultados. Los cortes
+de abajo son criterio de implementación y se pueden cambiar.
+
+**Qué:** `js/controls/motivos.js` lee el resultado ya guardado de un control y junta las diferencias del mismo concepto que
+tienen el mismo importe al centavo, el mismo porcentaje con dos decimales, un lado en cero, o el mismo problema informado por
+el control. Lo que no se parece a nada queda en «Casos sueltos».
+
+**Por qué:** veintiún legajos con el mismo porcentaje de más son un aumento aplicado de un solo lado. Mirarlos de a uno son
+veintiún búsquedas para llegar a la misma respuesta.
+
+**Cortes:** con importes hacen falta 3 casos, porque dos pueden coincidir por casualidad; con un problema que el control ya
+nombra igual alcanzan 2. Se arma primero el grupo más grande, así un aumento no queda partido porque tres legajos tienen además
+el mismo sueldo. Dos conceptos se juntan sólo si son exactamente los mismos legajos con el mismo porcentaje.
+
+**Con muchos legajos, tres iguales no alcanzan.** Entre 1.000 legajos que varían cada uno lo suyo aparecen decenas de tríos con el
+mismo porcentaje de pura casualidad. Un grupo se informa sólo si es más grande que lo que daría el azar con esa cantidad de casos
+parecidos alrededor (`esCasualidad`). Si los importes
+vienen redondeados a miles o a cientos, lo tiene en cuenta. Medido con 40 corridas al azar por tamaño: casi ningún motivo falso, y un
+aumento de 15 legajos se vio siempre. Con pocas diferencias siguen alcanzando 3.
+
+**La pista la declara cada control.** Un aumento explica un sueldo distinto; no explica un aporte ni unos días de vacaciones. Los
+controles que no la declaran muestran el dato sin sugerir nada. Lo encontró la auditoría previa al merge, igual que el caso de un
+legajo marcado por dos cosas a la vez (el CBU y el importe): son dos motivos, y la observación del control se ve siempre.
+
+**Lo que no hace:** no decide quién tiene diferencia, no cambia conteos ni colores, y no dice la causa: «todos con 12,00 % más»
+es el dato y «un aumento aplicado de un solo lado da exactamente esto» es la pista. Si sus casos no suman lo mismo que cuenta el
+control, el bloque no aparece: mejor nada que otro número. `tests/helpers/motivosCoinciden.js` lo comprueba en los tests de cada
+control, para que un cambio en cómo se marca una diferencia no lo apague sin que nadie se entere.
+
+**Quedan afuera a propósito:** los que cuentan otra cosa que legajos o centros de costo (Acreditaciones, Reporte Oxbow, Parámetros con
+vigencia), Novedades para el importador, el Cruce por Agrupadores (oculto) y los que sólo generan un reporte.
+
+## D-135 — Los resultados van agrupados por lo que piden, y cada legajo se ve una sola vez
+
+**Fecha:** 24/12/2026 · **Decidió:** Willy: los grupos y la tabla de legajos el 09/12, los cuadraditos el 24/12.
+
+**Grupos:** con diferencias, sin controlar, sin diferencias y no comparan, en ese orden. Los dos últimos van plegados. Un control en
+rojo que no marcó a nadie es un control que no pudo correr: va con los «Sin controlar» y no con las diferencias. Un amarillo sin
+diferencias queda a la vista, porque avisa que algo no se miró.
+
+**Legajos por control:** una fila por legajo y un cuadradito por control. Sólo tienen columna los controles que marcaron a
+alguien; los demás se cuentan abajo. El cuadradito gris dice «No lo marcó» y no «Sin diferencia»: los controles informan a quién
+marcaron, no a quién no pudieron comparar. Si un control no informa a quién marcó, se nombra.
+
 ## D-140 — El verde sólo sale si de verdad se comparó
 
 **Fecha:** 24/12/2026 · **Decidió:** Guille, al aprobar las recomendaciones del informe de auditoría del código. Lo que
@@ -4965,3 +5028,36 @@ color. Lo que esa corrida no guardó (por ejemplo, un centro que estaba sólo en
 
 **Qué no cubre:** lo que se lee mal sin que nadie se entere. En el Importador de Novedades un `#N/D` se toma como celda vacía
 y un texto con números se convierte en número; las dos cosas pueden salir en verde.
+
+## D-150 — La configuración publicada se ofrece sola en el inicio, y no pisa lo que ajustó el analista
+
+**Fecha:** 2026-12-24. **Decidió:** la sesión, dentro de la primera tanda de mejoras funcionales propuesta a Willy; falta su
+visto. Se puede deshacer sin tocar datos.
+
+**Contexto:** la carga automática buscaba el seed en una dirección que no existe en el sitio publicado, así que cada analista
+lo importaba a mano. Y al importar, una configuración local distinta nunca se pisaba: como la app no sabía si era un ajuste
+del analista o el valor viejo del seed, una corrección no le llegaba a quien ya lo tenía, y la versión que mostraba era la
+nueva.
+
+**Decisión:**
+1. El inicio compara la versión publicada (`hya-controles-config.seed.json`, D-010) con la del navegador y, si es más nueva,
+   lo dice con un botón para aplicarla. **No se aplica sola**: qué parámetros usa un control no puede cambiar sin que el
+   analista se entere.
+2. Al aplicar un seed se guarda lo que trajo (`appConfig.seedBase`). En el siguiente, si el valor local es igual a esa base,
+   nadie lo tocó y entra el nuevo. Si es distinto, lo cambió el analista: queda el suyo, y se avisa sólo si el seed trae otro.
+3. Los **parámetros del paquete Meta4 se deciden uno por uno** (con todas sus capas y su motivo): un ajuste en uno no frena
+   la corrección de otro. **Las demás configuraciones van enteras**, porque sus claves dependen unas de otras: mezclar dos
+   agrupaciones de conceptos puede dejar el mismo código en dos listas y sumarlo dos veces. Los atributos del cliente van uno
+   por uno, incluidos el modo de legajo y el monto de diferencia, que antes se pisaban sin avisar.
+4. Quien importó antes de esto no tiene base. Si la versión publicada es la misma que ya tiene, se toma como base al abrir el
+   inicio. Si abre la app cuando ya hay una más nueva, no se puede saber qué tocó: queda lo local y se avisa.
+5. Un cliente oculto no se duplica al importar ni vuelve a aparecer (D-037).
+6. Lo que el seed deja de traer de un cliente también se saca, si nadie lo tocó. Un cliente entero que no viene no es una
+   baja: el export no lleva los ocultos, y ocultar es de cada navegador. Todo cambio se informa, y aplicar es todo o nada.
+7. Desde admin no se exporta si hay una configuración publicada que ese navegador no aplicó: saldría sin lo que se corrigió
+   después, y ahora ese archivo se le ofrece a todos.
+
+**Alternativas descartadas:** pisar siempre con lo publicado (borra ajustes del analista, contra D-110 y `PRD.md`);
+aplicar sin avisar; preguntar control por control (nadie lee 20 preguntas).
+
+**Es una solución de paso:** si se hace la plataforma con base de datos, la configuración vive ahí y esto se saca.

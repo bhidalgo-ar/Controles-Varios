@@ -367,6 +367,9 @@ function contarCentros(results) {
   };
 }
 
+/** Los centros que cuentan como diferencia por estar en un solo archivo, para agruparlos en `motivos.js`. */
+export const soloDeUnLadoRendVsAsiento = results => contarCentros(results).conDif.filter(faltaDeUnLado);
+
 const sumaConta = filas => filas.reduce((s, r) => s + (r.cTotal ?? 0), 0);
 
 /** Lo que impide el verde sin ser una diferencia, dicho corto para el titular. */
