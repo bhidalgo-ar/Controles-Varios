@@ -81,7 +81,8 @@ export const FAQ = [
     question: '¿Puedo soltar todos los archivos juntos?',
     answer: [
       'Sí, en la zona de arriba y en cualquier orden. Cada uno va a su renglón por el nombre del archivo.',
-      'Si el nombre no dice cuál es, o hay dos Tabulados en la misma pantalla, te pregunta y contestás con un botón. Mientras quede una pregunta no se puede seguir.',
+      'Si el nombre no dice cuál es, te pregunta y contestás con un botón. El mes que viene, un archivo con ese nombre va solo. Mientras quede una pregunta no se puede seguir.',
+      'El Tabulado de este mes y el del anterior se ordenan solos si los nombres dicen la fecha. Los archivos que no pide ningún control elegido quedan nombrados en un renglón: si alguno va, tocá «Alguno sí va».',
       'De las columnas sólo te pregunta la que falta, la que se parece pero no es exacta y la que se usaba otro mes y ya no viene. Para ver las que reconoció sola, abrí las columnas en el renglón del archivo.',
       'También podés cargar cada archivo en su renglón, como siempre.',
     ],

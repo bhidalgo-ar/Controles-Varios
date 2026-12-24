@@ -22,6 +22,7 @@ import { EXPORT_PRIVACY_NOTE } from './runExport.js';
 import { tryAutoLoadSeed, getLoadedSeedMeta, inspectSeed, applySeed, revisarSeedPublicado, getAjustesPropios, tryLoadKnownCompanies, tryLoadKnownConsultants } from '../seed/importSeed.js';
 import { setHeader } from './appHeader.js';
 import { icon } from './icons.js';
+import { olvidarNombres } from './nombresRecordados.js';
 import { PARAMETROS_CONFIG_ID, PARAM_DEFS } from '../controls/meta4Parametros.js';
 
 const TIER_DOT = { ok: 'ok', warn: 'warn', error: 'error', neutral: 'neutral', info: 'neutral', unchecked: 'unchecked' };
@@ -398,6 +399,7 @@ async function showHiddenClientsModal(root, state) {
         if (!ok) return;
         try {
           await deleteClient(id);
+          olvidarNombres(client.code);
           await renderBody();
           await reloadList(root, state);
         } catch (err) {

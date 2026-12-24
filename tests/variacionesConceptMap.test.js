@@ -165,6 +165,14 @@ assert('precargar cae al fallback por código si el guardado ya no está en los 
   assert('la fila queda abierta y avisa qué columna trae el archivo',
     volvio.html.includes('Marcado «no se liquidó», pero la columna está en el archivo') && volvio.html.includes('Este archivo trae la columna "1000 - Sueldo mensual"'));
   assert('no se cambia sola la marca del analista', volvio.estado.actual['1000'] === NO_LIQUIDADO);
+  const vacio = (anterior, actual) => {
+    const host = { innerHTML: '', addEventListener() {} };
+    renderConceptMap(host, { grupos, anterior: lado(anterior), actual: lado(actual), estado: estadoInicial({ grupos, headersAnterior: anterior, headersActual: actual }) });
+    return host.innerHTML;
+  };
+  assert('el que frena no dice que no frena', vacio(HEADERS_SIN_NINGUNO, HEADERS_SIN_NINGUNO).includes('No está en ninguno de los dos archivos')
+    && !vacio(HEADERS_SIN_NINGUNO, HEADERS_SIN_NINGUNO).includes('no bloquea'));
+  assert('el que falta de un solo lado dice de cuál', vacio(HEADERS_MENSUALIZADOS, HEADERS_JORNALIZADOS).includes('No está en el archivo del período actual — se va a computar en 0,00 (no bloquea)'));
   assert('sin la columna, sigue plegada y sin aviso', !dibujar(HEADERS_SIN_NINGUNO).html.includes('Este archivo trae la columna'));
 }
 

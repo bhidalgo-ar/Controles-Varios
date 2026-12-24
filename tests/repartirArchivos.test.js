@@ -4,10 +4,13 @@ import 'fake-indexeddb/auto';
 import Dexie from 'dexie';
 globalThis.document = { addEventListener: () => {} };
 globalThis.Dexie = Dexie;
-const { repartir, trasResponder } = await import('./js/ui/repartirArchivos.js');
+const { lugaresDe, nombreSinFecha, repartir, respuestasDe, sePuedeRecordar, trasResponder } = await import('./js/ui/repartirArchivos.js');
 const { columnasPorResolver, candidatas } = await import('./js/ui/columnasPorResolver.js');
-const { fieldsFor, autoDetectFor, dudosasFor } = await import('./js/ui/fileTypes.js');
+const { fieldsFor, autoDetectFor, dudosasFor, mismoReporteQue, tabuladosDelMes } = await import('./js/ui/fileTypes.js');
 const { autoDetectTabExtraConfig, dudosasDelTabulado } = await import('./js/ui/controlsWizard.js');
+const { periodoDelNombre } = await import('./js/utils/dates.js');
+const { periodoDeLasLiquidaciones } = await import('./js/parsers/tabuladoHtml.js');
+const { correccionPara } = await import('./js/ui/fileUpload.js');
 const { OMITIDO } = await import('./js/exports/contracts.js');
 const { CATALOGO_SEED } = await import('./js/data/catalogoSeed.js');
 
@@ -72,7 +75,38 @@ test('el mismo reporte para dos controles va a los dos, y el que junta varios lo
   assert.deepEqual(pide(r).map(p => p.slice(1)), [['repetido', REND.id], ['repetido', REND.id]]);
 });
 test('un reporte que no se reconoce por el nombre nunca recibe un archivo solo', () => {
-  assert.deepEqual(pide(repartir([f('CATEGORIAS.xlsx')], [TAB, CAT])), [['CATEGORIAS.xlsx', 'nombre', TAB.id, CAT.id]]);
+  const NOM = { id: 'agrupadores:nomina', fileType: 'nomina_maestra' };
+  assert.deepEqual(pide(repartir([f('NOMINA.xlsx')], [TAB, NOM])), [['NOMINA.xlsx', 'nombre', TAB.id, NOM.id]]);
+});
+test('los nombres con los que el equipo guarda los reportes van solos a su lugar', () => {
+  const casos = {
+    brutos_file: ['01- Reporte bruto 05-2026.xlsx'], gs_pers_file: ['01- Gastos personales y dto cochera 05-2026.xlsx'],
+    nr_file: ['01- Reporte NR 05-2026 NUEVO.xlsx'], cat_empleados: ['report_categoria_x_ccosto 05-2026.xls'],
+    acumuladores_file: ['repacumuladores.20261126.042853.539.xlsx'], tab_control: ['TABU 04.xlsx', '01- Tabulado completo 05-2026.xlsx'],
+    totales_concepto_file: ['totalesconcepto.20261130.024958.817.xls', 'POP Totales Conceptos 2da Quinc. 11-2026.xlsx', 'SIASA - Totales por conceptos 11-2026.xlsx'],
+    novedades_axton_file: ['Novedades FC.xlsx'], f2_armado_file: ['F2_EMPRESA SA _ FUERA DE CONVENIO.xlsx'],
+  };
+  const lugares = Object.keys(casos).map(t => ({ id: t, fileType: t }));
+  for (const [tipo, nombres] of Object.entries(casos)) for (const n of nombres) assert.deepEqual(va(repartir([f(n)], lugares)), [[n, tipo]]);
+});
+test('una planilla de novedades que ya es el importador se pregunta', () => {
+  const NOV = { id: 'n:novedades', fileType: 'novedades_axton_file' }, F2 = { id: 'n:f2Armado', fileType: 'f2_armado_file' };
+  for (const n of ['novedades jornales p import.xlsx', 'Importar novedades.xlsx']) assert.deepEqual(pide(repartir([f(n)], [NOV, F2])).map(p => p[1]), ['nombre'], n);
+  assert.deepEqual(va(repartir([f('Importador de novedades 11-2026.xlsx')], [NOV, F2])), [['Importador de novedades 11-2026.xlsx', F2.id]]);
+});
+test('dos controles que leen el mismo archivo con otro lector lo reciben los dos, también al contestar', () => {
+  const GTN = { id: 'gtn:tab', fileType: 'tab_axton_gtn_file' }, CRU = { id: 'nov:tab', fileType: 'tab_axton_cruce_file' };
+  const PRE = { id: 'pop:prev', fileType: 'tab_axton_prev_file' };
+  assert.deepEqual(va(repartir([f('Tabulado.xlsx')], [GTN, CRU])), [['Tabulado.xlsx', GTN.id, CRU.id]]);
+  const { preguntas } = repartir([f('Tabulado 1q.xlsx'), f('Tabulado 2q.xlsx')], [PRE, GTN, CRU]);
+  assert.deepEqual(lugaresDe(preguntas[1], CRU.id, [PRE, GTN, CRU]), [CRU.id, GTN.id]);
+  assert.deepEqual(va(trasResponder(preguntas, preguntas[0], PRE.id, [PRE, GTN, CRU])), [['Tabulado 2q.xlsx', GTN.id, CRU.id]]);
+  assert.deepEqual(va(trasResponder(preguntas, preguntas[1], CRU.id, [PRE, GTN, CRU])), [['Tabulado 1q.xlsx', PRE.id]]);
+});
+test('un reporte conocido que ningún control pide queda afuera sin preguntar; uno desconocido se pregunta', () => {
+  const r = repartir([f('BRUTOS.xlsx'), f('contacred.20261201.xlsx'), f('datos.xlsx')], [TAB, BRU]);
+  assert.deepEqual(r.afuera.map(x => x.name), ['contacred.20261201.xlsx']);
+  assert.deepEqual(pide(r).map(p => p[0]), ['datos.xlsx']);
 });
 test('el formato también decide, y lo que no sirve para nada se devuelve', () => {
   const r = repartir([f('salida.csv'), f('nota.pdf')], [TAB, OXB]);
@@ -179,5 +213,111 @@ test('lo que alguien confirmó no se vuelve a mostrar por parecido', () => {
 });
 test('un «no viene» guardado en una columna que no lo admite se pregunta en vez de romper la lectura', () => {
   assert.deepEqual(resolver({ mapping: { ...bien, legajoColumn: OMITIDO } }), [['legajoColumn', 'falta']]);
+});
+test('el Tabulado de ahora y el anterior van solos si los nombres dicen la fecha', () => {
+  const VA = [PREV, TAB];
+  assert.deepEqual(va(repartir([f('Tabulado 11-2026.xlsx'), f('Tabulado 10-2026 v3.xlsx')], VA)), [['Tabulado 10-2026 v3.xlsx', PREV.id], ['Tabulado 11-2026.xlsx', TAB.id]]);
+  assert.deepEqual(va(repartir([f('Tabulado enero 2027.xlsx'), f('Tabulado diciembre 2026.xlsx')], VA)), [['Tabulado diciembre 2026.xlsx', PREV.id], ['Tabulado enero 2027.xlsx', TAB.id]]);
+  assert.deepEqual(va(repartir([f('Tabulado 2da Quinc. 11-2026.xlsx'), f('Tabulado 1era Quinc. 11-2026.xlsx')], VA)).map(x => x[1]), [PREV.id, TAB.id]);
+  for (const nombres of [['Tabulado 11-2026.xlsx', 'Tabulado.xlsx'], ['Tabulado 11-2026.xlsx', 'Tabulado 11-2026 v2.xlsx'], ['Tabulado 11-2026.xlsx'], ['Tabulado 09-2026.xlsx', 'Tabulado 10-2026.xlsx', 'Tabulado 11-2026.xlsx']]) {
+    assert.equal(repartir(nombres.map(f), VA).preguntas.length, nombres.length, nombres.join());
+  }
+  assert.equal(repartir([f('Tabulado 11-2026.xlsx'), f('Tabulado 10-2026.xlsx')], [PREV, { ...TAB, ocupado: true }]).preguntas.length, 2, 'uno de los dos lugares ya tiene archivo');
+  const OTRA = { id: 'rend_vs_tabu:otra', fileType: 'tab_otra_empresa_file' };
+  assert.equal(repartir([f('Tabulado 11-2026.xlsx'), f('Tabulado 10-2026.xlsx')], [TAB, OTRA]).preguntas.length, 2, 'otra empresa no es el mes anterior');
+});
+test('el mes que dice un nombre', () => {
+  for (const [n, p, q = null] of [['REND 11-2026 v3.xls', '2026-11'], ['x 2026_11.xlsx', '2026-11'], ['liq 5.2026', '2026-05'], ['Noviembre 2026', '2026-11'], ['Setiembre de 2026', '2026-09'], ['templates 2q 11-2026', '2026-11', 2]]) {
+    assert.deepEqual(periodoDelNombre(n), { period: p, quincena: q }, n);
+  }
+  for (const n of ['Liquidaciones.20261126.115151', '5_2026_11_GTN', 'mes 04-06 v3', 'REND 04', '', null]) assert.equal(periodoDelNombre(n), null, n);
+});
+test('lo que se contestó otro mes no se vuelve a preguntar, salvo que haya dos con ese nombre', () => {
+  const sabe = (file) => (nombreSinFecha(file.name) === '01 EMPRESA MES' ? 'tab_control' : null);
+  assert.deepEqual(va(repartir([f('01 empresa mes 05-06 v2.xlsx')], [TAB, BRU], sabe)), [['01 empresa mes 05-06 v2.xlsx', TAB.id]]);
+  assert.equal(repartir([f('01 empresa mes 05-06.xlsx'), f('01 empresa mes 04-06.xlsx')], [TAB, BRU], sabe).preguntas.length, 2);
+  assert.deepEqual(pide(repartir([f('01 empresa mes 05-06.xlsx')], [GSP, BRU], sabe)), [['01 empresa mes 05-06.xlsx', 'nombre', GSP.id, BRU.id]], 'ese reporte no se pide hoy');
+  assert.deepEqual(va(repartir([f('BRUTOS dic.xlsx')], [TAB, BRU], () => 'tab_control')), [['BRUTOS dic.xlsx', BRU.id]], 'el nombre que ya dice qué es manda');
+  assert.equal(nombreSinFecha('02 empresa mes 05-06.xlsx'), '02 EMPRESA MES', 'el número suelto distingue empresas');
+  assert.equal(nombreSinFecha('repacumuladores.20261026.100522.744.xlsx'), 'REPACUMULADORES');
+  assert.equal(nombreSinFecha('diciembre 2026.xlsx'), '');
+});
+test('no se recuerda lo que cambia de un mes a otro', () => {
+  const p = (name, motivo, ...h) => ({ file: f(name), motivo, candidatos: h.map(x => x.id) });
+  assert.equal(sePuedeRecordar(p('empresa uno.xlsx', 'nombre', TAB, BRU), TAB.id, [TAB, BRU]), true);
+  assert.equal(sePuedeRecordar(p('empresa uno.xlsx', 'nombre', TAB, PREV), PREV.id, [TAB, PREV]), false);
+  assert.equal(sePuedeRecordar(p('TAB uno.xlsx', 'varios', TAB, PREV), TAB.id, [TAB, PREV]), false);
+  assert.equal(sePuedeRecordar(p('BRUTOS.xlsx', 'repetido', BRU), BRU.id, [BRU]), false);
+  assert.equal(sePuedeRecordar(p('12-2026.xlsx', 'nombre', TAB, BRU), TAB.id, [TAB, BRU]), false);
+});
+test('los Tabulados del mes son uno por empresa, sin el del mes anterior', () => {
+  assert.ok(mismoReporteQue('tab_prev_file').includes('tab_control'));
+  assert.deepEqual(tabuladosDelMes(['tab_control', 'tab_otra_empresa_file', 'tab_empresa2_file', 'tab_prev_file', 'tab_netos_prev_file', 'brutos_file'].map(fileType => ({ fileType }))).map(x => x.fileType),
+    ['tab_control', 'tab_otra_empresa_file', 'tab_empresa2_file']);
+});
+
+// ── Lo que encontró la auditoría de esos cambios ──
+test('el anterior se reconoce solo si es el mismo archivo del mes de antes', () => {
+  const VA = [PREV, TAB];
+  for (const nombres of [
+    ['Tabulado 11-2026.xlsx', 'Tabulado ajuste 10-2026.xlsx'], ['Tabulado Banfield 11-2026.xlsx', 'Tabulado Taladro 10-2026.xlsx'],
+    ['Tabulado 11-2026.xlsx', 'Tabulado 11-2025.xlsx'], ['Tabulado 11-2026.xlsx', 'Tabulado 09-2026.xlsx'],
+    ['Tabulado 1q 11-2026.xlsx', 'Tabulado 11-2026.xlsx'], ['Tabulado 1q 10-2026.xlsx', 'Tabulado 1q 11-2026.xlsx'],
+    ...['2ª quincena', '2da quinc', 'segunda quincena', '02 quincena', 'Q2', 'quincena 2', '2nda quincena', '2-quincena', '2da quincena'].map(q => [`Tabulado ${q} 10-2026.xlsx`, `Tabulado ${q} 11-2026.xlsx`]),
+    ['Tabulado octubre 02-12-2026.xlsx', 'Tabulado noviembre 30-11-2026.xlsx'], ['Tabulado Oct 2026-12-01.xlsx', 'Tabulado Nov 2026-11-30.xlsx'],
+  ]) assert.equal(repartir(nombres.map(f), VA).preguntas.length, 2, nombres.join());
+  assert.deepEqual(va(repartir([f('Tabulado 1q 12-2026.xlsx'), f('Tabulado 2q 11-2026.xlsx')], VA)).map(x => x[1]), [PREV.id, TAB.id]);
+});
+test('una fecha con día es de cuándo se bajó, y un mes escrito que no coincide anula al del número', () => {
+  for (const n of ['Tabulado 02-12-2026', 'Tabulado 2026-12-01', 'Empresa_01_11_2026', 'Tabulado octubre 12-2026', 'Tabulado Oct 12-2026',
+    'Tabulado 02 12 2026', 'Tabulado 2 de diciembre 2026', 'Tabulado 2-diciembre-2026', 'Tabulado 02-12.2026', 'Tabulado 02_12-2026', 'Tabulado 2026 12 02']) assert.equal(periodoDelNombre(n), null, n);
+  assert.equal(periodoDelNombre('Tabulado octubre 10-2026').period, '2026-10');
+  assert.equal(periodoDelNombre('Marval marzo-2026').period, '2026-03');
+});
+test('el número de la empresa no es parte de la fecha', () => {
+  for (const [a, b] of [['Empresa_01_11_2026', 'Empresa_02_11_2026'], ['1001 liquidacion 11-2026', '1002 liquidacion 11-2026'], ['Sucursal 01-02', 'Sucursal 01-03'], ['Sucursal 01-25', 'Sucursal 01-26'],
+    ['Banfield 11-2026_01', 'Banfield 11-2026_02'], ['Empresa 11-2026-01', 'Empresa 11-2026-02'], ['Empresa 1 2026', 'Empresa 2 2026'], ['Empresa_2026_01_01', 'Empresa_2026_01_02'], ['Empresa V1', 'Empresa V2'], ['Empresa 2001', 'Empresa 2002']]) {
+    assert.notEqual(nombreSinFecha(`${a}.xlsx`), nombreSinFecha(`${b}.xlsx`));
+  }
+  for (const [a, b] of [['01 empresa mes 04-06 v3', '01 empresa mes 05-06'], ['datos 11-2026', 'datos_12-2026'], ['datos noviembre 2026', 'datos 2026_12'], ['datos setiembre', 'datos nov 2026 v2']]) {
+    assert.equal(nombreSinFecha(`${a}.xlsx`), nombreSinFecha(`${b}.xlsx`));
+  }
+});
+test('lo recordado no decide solo entre el mes actual y el anterior', () => {
+  assert.deepEqual(pide(repartir([f('empresa uno 10-2026.xlsx')], [TAB, PREV, BRU], () => 'tab_control')), [['empresa uno 10-2026.xlsx', 'nombre', TAB.id, PREV.id, BRU.id]]);
+  assert.deepEqual(pide(repartir([f('empresa uno.xlsx')], [{ ...TAB, ocupado: true }, BRU], () => 'tab_control')), [['empresa uno.xlsx', 'nombre', TAB.id, BRU.id]], 'con el lugar ocupado se ofrecen todos: lo recordado puede estar mal');
+  assert.deepEqual(pide(repartir([f('uno.xlsx'), f('dos.xlsx')], [TAB, BRU], () => 'tab_control')).map(p => p.slice(1)), [['nombre', TAB.id, BRU.id], ['nombre', TAB.id, BRU.id]]);
+});
+test('contestar por un lugar libre no cambia el archivo que ya tiene otro control', () => {
+  const huecos = [{ ...REND, ocupado: true }, { ...RENDS, ocupado: true }, { id: 'otro:rend', fileType: 'rend_file' }, BRU];
+  const p = { file: f('datos.xlsx'), motivo: 'nombre', candidatos: huecos.map(h => h.id) };
+  assert.deepEqual(respuestasDe(p, huecos), [{ ids: [REND.id], accion: 'cambia' }, { ids: [RENDS.id], accion: 'suma' }, { ids: ['otro:rend'], accion: '' }, { ids: [BRU.id], accion: '' }]);
+  assert.deepEqual(lugaresDe(p, 'otro:rend', huecos), ['otro:rend']);
+  const cambio = { file: f('REND.xlsx'), motivo: 'reemplaza', candidatos: [REND.id, 'otro:rend'] };
+  assert.deepEqual(lugaresDe(cambio, REND.id, huecos.map(h => ({ ...h, ocupado: true }))), [REND.id, 'otro:rend'], 'si la pregunta es si se cambia, se cambian los dos');
+});
+test('un nombre que puede ser uno de los que se piden se pregunta en vez de quedar afuera', () => {
+  const CRU = { id: 'nov:tab', fileType: 'tab_axton_cruce_file' }, IMP = { id: 'nov:f2', fileType: 'f2_cruce_file' }, LIQ = { id: 'vac:liq', fileType: 'liquidaciones_vac_file' };
+  for (const n of ['Liquidaciones.20261126.115151.539.xls', 'Novedades 11-2026.xlsx']) {
+    const r = repartir([f(n)], [CRU, IMP]);
+    assert.deepEqual([r.afuera.length, ...pide(r)], [0, [n, 'nombre', CRU.id, IMP.id]]);
+  }
+  assert.deepEqual(va(repartir([f('Liquidaciones.20261126.115151.539.xlsx')], [LIQ, TAB])), [['Liquidaciones.20261126.115151.539.xlsx', LIQ.id]]);
+  for (const n of ['Neto a bruto 11-2026.xlsx', 'Escala categorias.xlsx', 'Tabulado por categoria 11-2026.xlsx', 'Costo bruto.xlsx', 'Novedades cambio de categoria.xlsx']) assert.deepEqual(va(repartir([f(n)], [TAB, BRU, CAT])), [], n);
+});
+test('el mes de las liquidaciones: todas tienen que decir el mismo, salvo el ajuste', () => {
+  for (const [l, p] of [
+    [['Mensual Noviembre 2026 (Mensuales 11-2026)', 'Liq. Ajuste Noviembre 2026 (Ajustes Mens. 10-2026)', 'Ajuste sueldo Octubre - (c)'], '2026-11'],
+    [['Mensual - (c)', 'Liq. Final Octubre 2026 (Finales 10-2026)'], null],
+    [['Mensual (Mensuales 11-2026)', 'Anticipo Diciembre 2026 (Anticipos 12-2026)'], null],
+    [['Mensual (Mensuales 11-2026)'], '2026-11'], [['Mensual Noviembre 2026 (Mensuales 10-2026)'], null], [[''], null], [['Liq. Ajuste (Ajustes Mens. 10-2026)'], null],
+  ]) assert.equal(periodoDeLasLiquidaciones(l), p, l.join());
+});
+test('corregir una columna corrige también al archivo que usaba la misma, y sólo a ése', () => {
+  const cambio = { antes: { ccColumn: 'DEPTO', cuilColumn: 'CUIL' }, ahora: { ccColumn: 'CENTRO', cuilColumn: 'CUIL' } };
+  assert.deepEqual(correccionPara(cambio, { ccColumn: 'DEPTO', puestoColumn: 'P' }, ['DEPTO', 'CENTRO', 'P']), { mapping: { ccColumn: 'CENTRO', puestoColumn: 'P' }, noTrae: [] });
+  assert.equal(correccionPara(cambio, { ccColumn: 'SECTOR' }, ['SECTOR', 'CENTRO']).mapping, null, 'eligió otra: no se toca');
+  assert.deepEqual(correccionPara(cambio, { ccColumn: 'DEPTO' }, ['DEPTO']), { mapping: null, noTrae: ['CENTRO'] });
+  assert.equal(correccionPara(cambio, null, []).mapping, null);
 });
 console.log(`${ok} ok`);

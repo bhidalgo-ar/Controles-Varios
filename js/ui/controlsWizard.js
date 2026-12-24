@@ -27,12 +27,13 @@ import { CATALOGO_SEED } from '../data/catalogoSeed.js';
 import { necessityOfKey, typeOfKey, NECESSITY, OMITIDO, esOmitido } from '../exports/contracts.js';
 import { checkColumnType, columnValues, columnHintHtml } from './columnHints.js';
 import { collectRunWarnings } from './runWarnings.js';
-import { originNoticesHtml, renderTabOrigin, tabOriginNotices } from './tabOrigin.js';
+import { originNoticesHtml, renderTabOrigin, tabOriginNotices, tabPeriodNotice } from './tabOrigin.js';
 import { initFileUploadStep, matchLevel, matchSelectStyle, wireColumnHints } from './fileUpload.js';
 import { montarZonaDeArchivos } from './zonaDeArchivos.js';
+import { revisarLoRecordado } from './nombresRecordados.js';
 import { candidatas } from './columnasPorResolver.js';
 import { montarEfectoDelMonto } from './efectoDelMonto.js';
-import { autoDetectFor, dudosasFor, extraFieldGroupsFor, conceptCodeToKeyFor, fileTypeLabel, flowFor } from './fileTypes.js';
+import { autoDetectFor, dudosasFor, extraFieldGroupsFor, conceptCodeToKeyFor, fileTypeLabel, flowFor, anteriorDe, tabuladosDelMes } from './fileTypes.js';
 import { tabFieldParts, necessityHelp, fieldBadgeHtml } from './fieldHelp.js';
 import { renderTabuladoAnalysis } from './tabuladoAnalysis.js';
 import { CONTROL_REGISTRY }        from '../controls/registry.js';
@@ -49,8 +50,8 @@ import { conAceptados, heredarAceptados } from '../controls/aceptados.js';
 import { buildParserMapping, clavesDudosas } from '../parsers/conceptMatcher.js';
 import { TAB_CODE_SEEDS, buildColByCode, codeOfColumn } from '../controls/tabCodes.js';
 import { DEFAULT_LEGAJO_KEY_MODE, makeLegajoKey } from '../utils/legajo.js';
-import { countUniqueLegajos }          from '../controls/consolidate.js';
-import { currentPeriod, periodOptions, previousPeriod, periodToLabel } from '../utils/dates.js';
+import { uniqueLegajos }               from '../controls/consolidate.js';
+import { currentPeriod, periodOptions, periodoDelNombre, previousPeriod, periodToLabel } from '../utils/dates.js';
 import { renderConceptGroupingEditor }     from './rendVsTabuConceptEditor.js';
 import {
   VARIACIONES_IDS,
@@ -1388,7 +1389,10 @@ function renderStepFiles(container, state, root) {
     huecos.push({ ...hueco, el: final });
     if (vivo) { abrirOpcional(vivo); return; }
     escucharCasillero(final, () => abrirOpcional(final));
-    initFileUploadStep(el, { ...opciones, asistido: true });
+    initFileUploadStep(el, { ...opciones, asistido: true, onComplete: (data) => {
+      if (data && data !== opciones.existingData) revisarLoRecordado(opciones.clientCode, opciones.fileType, data);
+      opciones.onComplete(data);
+    } });
   };
 
   // Obligatorio arriba, opcional abajo (regla 4): los casilleros de los archivos
@@ -1787,7 +1791,7 @@ function renderStepFiles(container, state, root) {
     }
     state.sinRepartir ??= [];
     const zona = montarZonaDeArchivos(container.querySelector('#js-zona-archivos'), {
-      huecos, preguntas: state.sinRepartir, alCambiar: () => renderWizardNav(root, state),
+      huecos, preguntas: state.sinRepartir, clientCode: state.client.code, alCambiar: () => renderWizardNav(root, state),
     });
     // Soltaron varios sobre un casillero de uno solo: se pregunta cuál, en vez de quedarse con el primero.
     container.querySelector('.wizard-onepane').addEventListener('varios-archivos', e => zona.recibir(e.detail));
@@ -2292,6 +2296,16 @@ export function renderTabExtraConfig(container, state, root, { hasBrutos, hasGsP
   else container.appendChild(panel);
 }
 
+/** El mes que dicen los archivos cargados (el Tabulado adentro, los demás en el nombre), o `null` si no dicen todos el mismo. */
+function mesDeLosArchivos(state) {
+  const cargados = [usesTab(state) ? state.tab : null,
+    ...state.selectedControls.flatMap(id => Object.values(state.controlFiles?.[id] || {}))];
+  const loDicen = cargados.filter(f => f && !anteriorDe(f.fileType))
+    .map(f => ({ nombre: f.fileName, mes: f.parseMetadata?.period || periodoDelNombre(f.fileName)?.period })).filter(x => x.mes);
+  const nombres = [...new Set(loDicen.map(x => x.nombre))];
+  return new Set(loDicen.map(x => x.mes)).size === 1 ? { mes: loDicen[0].mes, quien: nombres.length === 1 ? `<strong>${esc(nombres[0])}</strong> dice` : 'Los archivos dicen' } : { mes: null };
+}
+
 // ── Paso 2: Configurar período y ejecutar ────────────────────────────────────
 
 function renderStepExecute(container, state, root) {
@@ -2302,16 +2316,15 @@ function renderStepExecute(container, state, root) {
     .map(id => CONTROL_REGISTRY[id]?.label || id)
     .join(', ');
 
-  const filesInfo = state.selectedControls.flatMap(id => {
-    const ctrl = CONTROL_REGISTRY[id];
-    if (!ctrl) return [];
-    return ctrl.additionalFiles.map(f => {
-      const fd = state.controlFiles[id]?.[f.key];
-      if (!fd) return `<strong>${esc(f.label)}:</strong> —`;
-      const count = fd.parseMetadata?.activos ?? fd.parseMetadata?.totalRows ?? '?';
-      return `<strong>${esc(f.label)}:</strong> ${esc(fd.fileName)} (${count} registros)`;
-    });
-  }).join('<br>');
+  // Un archivo que comparten dos controles va una sola vez.
+  const renglones = new Map([[`Cliente|${state.client.name}`, `<strong>Cliente:</strong> ${esc(state.client.name)}`],
+    ['Controles', `<strong>Controles:</strong> ${esc(ctrlList)}`]]);
+  const renglonDe = (label, fd) => renglones.set(`${label}|${fd?.fileName}`, `<strong>${esc(label)}:</strong> ${fd
+    ? `${esc(fd.fileName)} (${fd.parseMetadata?.activos ?? fd.parseMetadata?.totalRows ?? '?'} registros)` : '—'}`);
+  if (usesTab(state)) renglonDe('Tabulado', state.tab);
+  for (const id of state.selectedControls) {
+    for (const f of CONTROL_REGISTRY[id]?.additionalFiles || []) renglonDe(f.label, state.controlFiles[id]?.[f.key]);
+  }
 
   container.innerHTML = `
     <h3 style="margin:0 0 var(--sp-3);">Paso 3 — Período y ejecución</h3>
@@ -2332,11 +2345,9 @@ function renderStepExecute(container, state, root) {
       </div>
     </div>
     <div id="js-tab-origin" style="max-width:680px;margin-bottom:var(--sp-3);"></div>
+    <div id="js-periodo-archivos" style="max-width:680px;"></div>
     <div class="alert alert--info" style="margin-bottom:var(--sp-3);">
-      <strong>Cliente:</strong> ${esc(state.client.name)}<br>
-      <strong>Controles:</strong> ${esc(ctrlList)}<br>
-      <strong>Tabulado:</strong> ${esc(state.tab?.fileName || '—')} (${state.tab?.parseMetadata?.totalRows ?? 0} registros)<br>
-      ${filesInfo}
+      <div>${[...renglones.values()].join('<br>')}</div>
     </div>
 
     <label style="display:flex;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-3);cursor:pointer;padding:var(--sp-2) var(--sp-3);background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-md);max-width:680px;">
@@ -2354,11 +2365,33 @@ function renderStepExecute(container, state, root) {
   const paintTabOrigin = () => renderTabOrigin(container.querySelector('#js-tab-origin'), {
     tab: usesTab(state) ? state.tab : null, period: state.period, client: state.client,
   });
-  paintTabOrigin();
-  container.querySelector('#js-period-select').addEventListener('change', e => {
-    state.period = e.target.value;
+  const select = container.querySelector('#js-period-select');
+  const alCambiarPeriodo = () => {
+    state.period = select.value;
     paintTabOrigin();
-  });
+    pintarOtroMes();
+  };
+  // El período arranca en el mes actual y casi todos los archivos dicen el suyo en el nombre: si es otro, se ofrece.
+  const { mes: mesDeArchivos, quien } = mesDeLosArchivos(state);
+  const pintarOtroMes = () => {
+    const host = container.querySelector('#js-periodo-archivos');
+    const ofrecer = mesDeArchivos && mesDeArchivos !== state.period && periods.some(p => p.value === mesDeArchivos);
+    const boton = `<button type="button" class="ctrl-link" data-usar-mes>Pasar la corrida a ${esc(periodToLabel(mesDeArchivos))}</button>`;
+    // Si el propio Tabulado dice que es de otro mes, el aviso ya está arriba.
+    host.innerHTML = !ofrecer ? '' : usesTab(state) && tabPeriodNotice(state.tab, state.period)
+      ? `<p style="margin:0 0 var(--sp-3);">${boton}</p>`
+      : `<div class="alert alert--warning" role="status" data-otro-mes style="margin-bottom:var(--sp-3);">
+          <div>${quien} <strong>${esc(periodToLabel(mesDeArchivos))}</strong> y la corrida va a quedar en ${esc(periodToLabel(state.period))}. ${boton}</div>
+        </div>`;
+    host.querySelector('[data-usar-mes]')?.addEventListener('click', () => {
+      select.value = mesDeArchivos;
+      alCambiarPeriodo();
+      select.focus();
+    });
+  };
+  paintTabOrigin();
+  pintarOtroMes();
+  select.addEventListener('change', alCambiarPeriodo);
   container.querySelector('#js-notes-input').addEventListener('input', e => {
     state.notes = e.target.value;
   });
@@ -2925,10 +2958,9 @@ function runCardBadge(u) {
   if (!u.summary || u.summary.unitsTotal == null) return null;
   if (u.summary.status === 'error') return { tone: 'error', text: 'no se pudo completar' };
   const n = u.summary.unitsWithDiff || 0;
-  // Sin diferencias pero en amarillo: el control no pudo comparar ninguna
-  // unidad (`semaforoFloor`, D-107) — "sin diferencias" en verde mentiría. Si lo
-  // amarillo es otra cosa, el control dice cuál en `warnText` (D-129).
-  if (n === 0) return u.tier === 'warn' ? { tone: 'warn', text: u.summary.warnText || 'sin comparar' } : { tone: 'ok', text: 'sin diferencias' };
+  // Sin diferencias pero en amarillo (`semaforoFloor`, D-107): "sin diferencias"
+  // en verde mentiría. Qué lo puso amarillo lo dice el control en `warnText` (D-129).
+  if (n === 0) return u.tier === 'warn' ? { tone: 'warn', text: u.summary.warnText || 'para revisar' } : { tone: 'ok', text: 'sin diferencias' };
   const unidad = runUnitPlural(u.summary.unit) || `${u.summary.unit || 'unidad'}s`;
   return {
     tone: u.tier === 'error' ? 'error' : 'warn',
@@ -3232,21 +3264,20 @@ function syncRunHeader(state, ui, { done, total }) {
 // objeto, porque `state.tab` se guarda tal cual en la base (`saveControlRunFile`)
 // y no queremos sumarle campos calculados. El botón se re-renderiza con cada
 // cambio de selección y el Tabulado puede traer miles de filas.
-const tabEmpleadosCache = new WeakMap();
+const tabLegajosCache = new WeakMap();
 
 function tabEmpleadosCount(state) {
-  const tab = state.tab;
-  if (!tab) return null;
-  if (tabEmpleadosCache.has(tab)) return tabEmpleadosCache.get(tab);
-
-  const n = countUniqueLegajos(tab.parsedRows, tab.mapping?.empleadoColumn, {
-    keyFn: makeLegajoKey(state.client?.legajoKeyMode || DEFAULT_LEGAJO_KEY_MODE),
-  });
+  if (!state.tab) return null;
+  const keyFn = makeLegajoKey(state.client?.legajoKeyMode || DEFAULT_LEGAJO_KEY_MODE);
+  const legajosDe = (tab) => {
+    if (!tabLegajosCache.has(tab)) tabLegajosCache.set(tab, uniqueLegajos(tab.parsedRows, tab.mapping?.empleadoColumn, { keyFn }));
+    return tabLegajosCache.get(tab);
+  };
+  const deOtrasEmpresas = tabuladosDelMes(state.selectedControls.flatMap(id => Object.values(state.controlFiles?.[id] || {})));
+  const n = new Set([state.tab, ...deOtrasEmpresas].flatMap(legajosDe)).size;
   // Sin filas o sin columna de empleado mapeada no hay empleados que contar:
   // devolvemos null y el texto omite el número en vez de afirmar "0 legajos".
-  const result = n > 0 ? n : null;
-  tabEmpleadosCache.set(tab, result);
-  return result;
+  return n > 0 ? n : null;
 }
 
 // El botón de ejecutar dice exactamente qué va a pasar (cuántos controles,

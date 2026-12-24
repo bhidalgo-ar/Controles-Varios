@@ -1594,4 +1594,4 @@ El 07 sacaba las altas de los liquidados, así que un ingreso que faltó liquida
 
 AYSA, Bonafide (noviembre y SAC de junio), Ford, GSMA, PGI y Piano (noviembre y SAC de junio), corridos con `scripts/controles-automaticos.mjs`.
 Se verificaron por primera vez con archivos reales los formatos **PAY 1023** (Piano) y **BBVA 250** (PGI), y se agregó el de 130 caracteres de
-Bonafide. Siguen sin archivo real Provincia, Credicoop, el Excel y la cuenta en dólares. Reglas nuevas del 08 y del 20: D-171.
+Bonafide. Siguen sin archivo real Provincia, Credicoop, el Excel y la cuenta en dólares. Reglas nuevas del 08 y del 20: D-172.

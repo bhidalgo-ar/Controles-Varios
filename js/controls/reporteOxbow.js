@@ -131,7 +131,8 @@ const fmt = (n) => (n === null || n === undefined || !Number.isFinite(n)
   ? '—'
   : n.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }));
 
-const signed = (n) => fmtSigned(n, { eps: 0 });
+// Al centavo antes del signo: el resto de una suma de decimales salía como «+0,00» o «-0,00».
+const signed = (n) => fmtSigned(Number.isFinite(n) ? Math.round(n * 100) / 100 || 0 : n, { eps: 0 });
 
 const txt = (f, col) => String(f[col] ?? '').trim();
 const num = (v) => importeCsvOxbow(v) ?? 0;

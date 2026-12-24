@@ -281,6 +281,30 @@ const MESES_NOMBRE = [
 ];
 
 /**
+ * El período que nombran las liquidaciones del archivo («Mensual Noviembre 2026 (Mensuales 11-2026)»), para cuando el
+ * preámbulo con el período se borró, que es como el equipo guarda los Tabulados. Sólo si todas nombran el mismo: con dos
+ * meses, o con una que no dice ninguno, no se elige. El ajuste es la excepción: se paga este mes por uno anterior.
+ *
+ * @param {Iterable<string>} textos
+ * @returns {string|null} 'AAAA-MM'
+ */
+export function periodoDeLasLiquidaciones(textos) {
+  const meses = new Set();
+  for (const t of textos) {
+    const plano = String(t ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace('setiembre', 'septiembre').trim();
+    if (!plano) continue;
+    const esAjuste = /\b(ajustes?|retroactivos?|retro)\b/.test(plano);
+    const escritos = [...plano.matchAll(new RegExp(`\\b(${MESES_NOMBRE.join('|')})\\s+(?:de\\s+)?(20\\d{2})\\b`, 'g'))]
+      .map(([, mes, anio]) => `${anio}-${String(MESES_NOMBRE.indexOf(mes) + 1).padStart(2, '0')}`);
+    const enNumeros = [...plano.matchAll(/(?<!\d)(0?[1-9]|1[0-2])-(20\d{2})(?!\d)/g)].map(([, m, a]) => `${a}-${m.padStart(2, '0')}`);
+    const dice = esAjuste ? escritos : [...escritos, ...enNumeros];
+    if (!dice.length && !esAjuste) return null;
+    dice.forEach(m => meses.add(m));
+  }
+  return meses.size === 1 ? [...meses][0] : null;
+}
+
+/**
  * ¿El nombre del archivo dice lo mismo que declara su contenido?
  *
  * El analista elige qué subir en cada slot mirando el nombre del archivo, y el

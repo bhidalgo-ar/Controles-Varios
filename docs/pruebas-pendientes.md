@@ -914,10 +914,16 @@ texto y abre el formulario de la Ticketera (pide entrar a monday). Falta cargar 
       veredicto. Cerrá, volvé a entrar y fijate que siga donde estaba. En el Excel de «Exportar corrida» tiene que estar la hoja «Decisiones».
 - [ ] En un cliente que corras todos los meses, soltá todos los archivos juntos con el nombre con el que bajan: ¿cuántos fueron solos a su
       renglón? Si uno no se reconoce, anotá cómo se llama: se agrega a los nombres que la app conoce.
+- [ ] Al mes siguiente, soltá los archivos del mismo cliente: los que contestaste a mano la vez pasada tienen que ir solos a su renglón.
 - [ ] En esa misma carga, desplegá las columnas de cada renglón y mirá que sean las que vos hubieras elegido. Es la prueba más importante: ahora
       no hace falta confirmarlas.
 - [ ] En el Rendimiento, fijate si te pregunta el código de centro. Si la primera columna es el código y pregunta igual, anotá su título.
 - [ ] Escribí otro monto de diferencia en un cliente con corridas: ¿lo que dice que habría marcado coincide con volver a ejecutarla?
+- [ ] Desde el celular, abrí la Planilla de un control y corré la tabla hacia el costado: el legajo queda fijo y los importes se leen. Abrí una
+      ficha: el nombre va en un renglón y el importe en el de abajo.
+
+> El 2026-12-24 se probó con archivos reales de nueve clientes: se soltaron todos juntos, se corrieron los controles y se miró el Detalle en la
+> compu y en el celular. Lo que falló está corregido (D-171). Sigue valiendo que lo use un analista con sus propios archivos.
 
 ## 10 quinquies · Configuración que llega sola y comparador de versiones — nuevo al 2026-12-24
 
@@ -937,7 +943,7 @@ nada para mirar. Cuando salga el primer Excel:
 1. Está en la carpeta de las corridas, con cliente, mes, tipo y versión en el nombre.
 2. Corré el mismo paquete en la app: los mismos controles en el mismo color y los mismos legajos marcados. Si algo difiere, está mal.
 3. Que Florencia diga si con la hoja «Legajos para revisar» le alcanza para empezar, o si igual tiene que abrir la app.
-4. La planilla (Piano, GSMA) y el archivo del banco (Piano, PGI, Bonafide) adentro del paquete ya se probaron con archivos reales (D-171).
+4. La planilla (Piano, GSMA) y el archivo del banco (Piano, PGI, Bonafide) adentro del paquete ya se probaron con archivos reales (D-172).
    Falta el ZIP de ARCA.
 5. AYSA, Ford, PGI y TPA no están en la configuración: sus controles no corren hasta darlos de alta.
 

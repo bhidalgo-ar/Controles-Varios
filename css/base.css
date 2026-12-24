@@ -394,7 +394,21 @@ img { max-width: 100%; height: auto; display: block; }
 /* En una ventana angosta la barra baja a dos renglones en vez de encimarse. */
 @media (max-width: 960px) {
   .app-header { height: auto; min-height: var(--header-height); flex-wrap: wrap; padding-block: var(--sp-2); }
+  /* La barra mide lo que ocupen sus renglones y el contenido, lo que quede: con el alto fijo, en el celular el pie de la
+     pantalla quedaba fuera de la vista y había que correr la página entera para llegar. */
+  body { height: 100dvh; }
+  .app-header { flex: none; }
+  .app-main { flex: 1; height: auto; }
   .results-header-ctx__verdict { display: none; }
+}
+
+/* En el celular la barra se llevaba cuatro renglones: los botones van más chicos y «← Volver a…» se corta con puntos. */
+@media (max-width: 600px) {
+  .app-header { gap: 6px var(--sp-2); padding-block: 6px; }
+  .app-header__spacer { display: none; }
+  .app-header .btn { padding: 5px 10px; font-size: 12.5px; min-height: 0; }
+  .app-header__nav .btn { display: block; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .app-header .privacy-link { padding-inline: 0; }
 }
 
 /* ── Hint de "qué falta" al lado de la primaria (regla 2) ──────── */

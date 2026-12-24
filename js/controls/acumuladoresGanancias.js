@@ -1500,7 +1500,7 @@ function conclusionDeFicha(f, { residuo, hayResiduo, periods, doceavas, sacTeori
       tone: 'error',
       title: `El SAC teórico dio negativo: ${fmtNum(sacTeorico)}`,
       text: 'En alguno de los meses las deducciones (excluidos, jubilación, obra social, sindicato) superaron al '
-        + 'gravado. La tabla de abajo dice en cuál: revisá ese mes antes de mandar el archivo.',
+        + 'gravado. La tabla de arriba dice en cuál: revisá ese mes antes de mandar el archivo.',
     };
   }
   if (f.issues.some(i => i.type === 'sacNoCalculado')) {
@@ -1523,7 +1523,7 @@ function conclusionDeFicha(f, { residuo, hayResiduo, periods, doceavas, sacTeori
     return {
       tone: 'warn',
       title: 'Una doceava se sale de la línea de las otras',
-      text: 'Puede ser un retroactivo o una liquidación extra. Mirá en la tabla de abajo cuál es el mes y '
+      text: 'Puede ser un retroactivo o una liquidación extra. Mirá en la tabla de arriba cuál es el mes y '
         + 'confirmá que el SAC teórico no quede inflado.',
     };
   }
@@ -1575,7 +1575,7 @@ function renderPlanillaTab(panel, { mesConMov, datos, sinMovCount, mesProceso, r
           rows: mesConMov, concepts: MES_CONCEPTS, results,
           emptyMessage: 'Ningún legajo tiene movimiento en este período.',
           footnote: `Mostrando ${mesConMov.length} legajo${mesConMov.length === 1 ? '' : 's'} con movimiento en el mes.`
-            + (sinMovCount > 0 ? ` El .xlsx incluye además los ${sinMovCount} legajo${sinMovCount === 1 ? '' : 's'} sin movimiento, en cero.` : ''),
+            + (sinMovCount > 0 ? ` El .xlsx incluye además ${sinMovCount === 1 ? 'el legajo' : `los ${sinMovCount} legajos`} sin movimiento, en cero.` : ''),
         }) },
       { id: 'datos', label: 'DATOS (acumulado)', render: (p) => renderConceptTable(p, {
           rows: datos.rows, concepts: DATOS_CONCEPTS, results,
