@@ -1,6 +1,6 @@
 # Importador del paquete de Axton
 
-**Estado:** lector construido y probado el 2026-12-24 fuera de la app, con los reportes reales de POP de 10 y 11/2026. **Ninguna pantalla lo usa todavía.** Corre con `scripts/correr-paquete-local.mjs --sistema axton`. Falta: que Guille confirme las cinco definiciones de §7, los reportes que nadie bajó (§6) y probarlo con Piano.
+**Estado:** lector construido y probado el 2026-12-24 fuera de la app, con los reportes reales de POP de 10 y 11/2026. **Ninguna pantalla lo usa todavía.** Corre con `scripts/correr-paquete-local.mjs --sistema axton`. Falta: que Guille confirme las cuatro definiciones abiertas de §7, los reportes que nadie bajó (§6) y probarlo con Piano.
 
 **Qué es:** el equipo baja a mano los reportes de Axton, los deja en una carpeta y la app corre con eso los mismos controles que hoy corren con el paquete de Meta4. No se automatiza la bajada (decisión de Guille, 24/12).
 
@@ -60,7 +60,7 @@ La suspensión por falta de trabajo (LCT art. 223 bis) no lleva jubilación y s�
 | --- | --- |
 | Acreditación bancaria | verde: todas las pagas están en el listado, con el mismo CBU. Prueba lo que se mandó a pagar, no que se haya pagado: el listado sale de Axton y ningún renglón figura como procesado |
 | Aportes con tope | 5 de 305 (en 10/2026, 4 de 304), después de sacar a los pasantes que dice el Reporte de Legajos. Con el tope del mes cargado a mano |
-| Variación de netos | 69 de 303 (en 10/2026, 202 de 302): ver abajo |
+| Variación de netos | 26 de 303 (en 10/2026, 90 de 302): ver abajo |
 | Vacaciones | verde, 9 legajos |
 | Datos bancarios | verde; en 10/2026, un cambio de CBU |
 | Dotación | 1 de 305 |
@@ -70,7 +70,7 @@ La suspensión por falta de trabajo (LCT art. 223 bis) no lleva jubilación y s�
 
 Parámetros con vigencia también corre, pero sólo ve el tope que se cargó a mano: no prueba nada.
 
-**Variación de netos marca de más en los meses con feriado o suspensión.** El feriado y la suspensión reemplazan horas normales, y el control los saca como "no habituales" si faltaron en uno de los tres meses anteriores. En septiembre no hubo feriado, así que octubre y noviembre lo toman como no habitual, y diciembre también lo va a tomar. Contándolos como habituales, 10/2026 pasa de 202 a 91. En 11/2026 no ayuda: pasa de 69 a 61, pero salen 43 y entran 35 distintos. Es una simulación: el control no se tocó, porque es el mismo de los clientes de Meta4.
+**El feriado y la suspensión en Variación de netos.** Reemplazan horas normales, y el control los sacaba como "no habituales" si faltaron en uno de los tres meses anteriores. En septiembre no hubo feriado, así que octubre, noviembre y diciembre lo toman como no habitual. Desde D-171 se mira de las dos formas, y sólo se marca lo que varía en ambas: 10/2026 pasó de 202 a 90 y 11/2026 de 69 a 26, sin marcas nuevas. Vale también para Meta4.
 
 Otra parte es falta de datos: la suspensión (1694) no está en el Tabulado, así que ningún mes anterior la muestra. Se arregla con el Totales de Concepto de los tres meses anteriores, no con un cambio en el control.
 
@@ -92,8 +92,8 @@ El tope de aportes tampoco sale de un reporte: por ahora se carga con `--topes`.
 
 ## 7. Qué tiene que confirmar Guille
 
-1. **A qué mes va un recibo pagado fuera de su período.** Hoy queda en el período, que es como filtra Axton; Meta4 lo lleva al mes de la fecha. Se probó de las dos formas con POP 11/2026. Por fecha pasa de 69 a 70 en Variación de netos, suma dos en Dotación y Acreditación bancaria marca 12 legajos que por período cierran.
-2. **Si el feriado y la suspensión son habituales** en Variación de netos, y si vale también para Meta4.
+1. **A qué mes va un recibo pagado fuera de su período.** Hoy queda en el período, que es como filtra Axton; Meta4 lo lleva al mes de la fecha. Se probó de las dos formas con POP 11/2026. Por fecha sumaba uno en Variación de netos (medido antes de D-171), suma dos en Dotación y Acreditación bancaria marca 12 legajos que por período cierran.
+2. **[Contestado el 24/12/2026]** El feriado y la suspensión son habituales en Variación de netos, también en Meta4 (D-171).
 3. **Si Axton tiene que bajar el tope por accidente.** Es un criterio previsional (Ley 24.241, art. 9): lo valida un profesional.
 4. **Si 503818 es la suspensión con obra social** en todos los clientes de Axton o sólo en POP.
 5. **Qué quiere decir "Procesado en Movimiento" en cero** en el Listado de Acreditación: en POP están todos así.
