@@ -152,7 +152,7 @@ export const FAQ = [
     answer: [
       'En el tablero «Extracciones Meta4» creá un elemento con el cliente, el período, el tipo de liquidación y la versión. La primera vez es la versión 1. Después poné el estado en «Pedir».',
       'Un proceso automático lo toma y lo pasa a «En proceso». Cuando queda en «Lista», la columna «Paquete» trae el enlace a la carpeta.',
-      'En la app, entrá al cliente por «⋯» y «Paquete Meta4», y soltá la carpeta entera donde dice «Soltá la carpeta acá». Si te bajó como ZIP, descomprimilo antes.',
+      'En la app, entrá al cliente por «⋯» y «Paquete Meta4», y soltá la carpeta entera donde dice «Soltá acá todo lo del mes». Si te bajó como ZIP, descomprimilo antes.',
       'Si la liquidación se reprocesó, no reuses el pedido anterior: creá uno nuevo con la versión siguiente. Si no ves el tablero, pedile acceso a quien administra la app.',
     ],
     keywords: ['extracción', 'extracciones meta4', 'bajar datos', 'carpeta', 'versión', 'reproceso', 'pedido', 'tablero', 'lote'],
@@ -182,22 +182,22 @@ export const FAQ = [
   {
     id: 'listo-con-menos',
     topic: 'package',
-    question: '¿Qué significa «Listos con menos»?',
+    question: '¿Qué significa «Corren con una salvedad»?',
     answer: [
-      'Que el control se puede correr, pero le falta un dato secundario y hay una parte que no va a mirar. Leé qué es en la línea «Corre con una salvedad».',
+      'Que el control se puede correr, pero le falta un dato secundario y hay una parte que no va a mirar. Leé qué es debajo del nombre del control.',
       'Si esa parte no te hace falta este mes, corrélo así. Si la necesitás, pedí el paquete de nuevo en monday con una versión nueva.',
       'Un resultado sin diferencias vale sólo para lo que el control pudo mirar.',
     ],
-    keywords: ['salvedad', 'incompleto', 'falta una tabla', 'parcial', 'con menos'],
+    keywords: ['salvedad', 'incompleto', 'falta una tabla', 'parcial', 'con menos', 'listos con menos'],
   },
   {
     id: 'controles-que-no-pueden',
     topic: 'package',
-    question: '¿Por qué hay controles en «No pueden»?',
+    question: '¿Por qué hay controles en «No se pueden con este paquete»?',
     answer: [
       'Porque el paquete no trae una tabla, una columna o los meses que el control necesita sí o sí. El motivo está debajo de cada uno.',
       'Leé el motivo. Si dice que pidas el paquete de nuevo, hacelo en monday con una versión nueva. Si habla del neto, cargá el «Concepto del neto». Si dice que no hay pagos de un mes, mirá que «Período a controlar» sea el correcto. El resto lo podés correr igual.',
-      'Los que están en «Todavía no están en la app» no dependen del paquete: la app todavía no los corre. Se listan para que sepas que faltan.',
+      'Los que nombra «Todavía no están en la app» no dependen del paquete: la app todavía no los corre.',
     ],
     keywords: ['no se puede correr', 'falta tabla', 'faltan meses', 'acumulado', 'todavía no están'],
   },
@@ -206,9 +206,9 @@ export const FAQ = [
     topic: 'package',
     question: '¿Qué cargo en «Archivos del período»?',
     answer: [
-      'Lo que no sale de Meta4: las planillas de novedades del cliente, el archivo de acreditación del banco y el ZIP del F.572 (SIRADIG) bajado de ARCA. Al control que necesita uno de estos archivos le figura abajo que falta cargarlo.',
+      'Lo que no sale de Meta4: las planillas de novedades del cliente, el archivo de acreditación del banco y el ZIP del F.572 (SIRADIG) bajado de ARCA. El control que espera uno tiene su botón «Elegir archivo». También los podés soltar arriba, todos juntos: si la app no sabe qué es uno, te pregunta.',
       'Subilos como te llegaron. El ZIP va sin descomprimir y todos los del año, sin mezclar empresas. Si hay varios archivos del banco, cargalos todos. Si el cliente corrigió una planilla, fijate antes en «Parámetros del cliente» si las dos se suman o vale la última.',
-      'Al cargarlos, el control pasa a «listo» o a «listo con menos» y queda tildado. Si no vas a correr ese control, dejá el renglón vacío: no traba a los demás.',
+      'Al cargarlos, el control pasa a «Listos». Si corrés sin el archivo, no traba a los demás, pero ese control queda en la corrida como «sin controlar». Si este mes no va, destildalo.',
       'Estos archivos no se guardan. Si soltás otro paquete, los tenés que cargar de nuevo.',
     ],
     keywords: ['novedades', 'planilla', 'banco', 'txt', 'acreditación', 'siradig', 'f572', 'arca', 'afip', 'zip', 'necesitan un dato'],
@@ -250,6 +250,27 @@ export const FAQ = [
       'Está debajo del veredicto cuando corriste un solo control, y adentro de la tarjeta de cada control, en «Detalle», cuando corriste varios. Un mismo legajo puede estar en dos motivos y se cuenta una sola vez.',
     ],
     keywords: ['motivo', 'motivos', 'suelto', 'agrupado', 'mismo porcentaje', 'se repite', 'por qué hay diferencias', 'ver los motivos'],
+  },
+  {
+    id: 'mapa-y-grafico-de-diferencias',
+    topic: 'results',
+    question: '¿Para qué sirven los cuadraditos y el gráfico de «Dónde caen y qué forma tienen»?',
+    answer: [
+      'Cada cuadradito es un legajo, en orden de número. Si los de un motivo caen todos juntos, buscá qué tienen en común: la fecha de ingreso o una carga masiva, por ejemplo.',
+      'En el gráfico, cada punto es una diferencia. Los que forman una línea inclinada tienen el mismo porcentaje, los que están a la misma altura tienen el mismo importe, y los desparramados son casos individuales.',
+      'Los dos resaltan el motivo que tengas elegido arriba. Tocá un punto y se abre la Planilla con ese legajo buscado. El mapa no aparece en los controles que guardan sólo lo que hay que revisar.',
+    ],
+    keywords: ['cuadraditos', 'mapa', 'gráfico', 'puntos', 'dónde caen', 'qué forma tienen', 'juntos', 'repartidos'],
+  },
+  {
+    id: 'resumen-para-pegar',
+    topic: 'results',
+    question: '¿Cómo le cuento a otra persona cómo dio la corrida?',
+    answer: [
+      'Al final del tablero, abrí «Resumen para pegar en Teams o en un mail» y tocá «Copiar el resumen». La app no lo manda: lo pegás vos.',
+      'Dice cómo dio cada control, qué cambió contra la corrida anterior y si la corrida está en revisión o revisada. No lleva legajos, nombres ni importes. Para pasar el detalle usá «Exportar corrida», que sí los lleva.',
+    ],
+    keywords: ['resumen', 'pegar', 'teams', 'mail', 'copiar', 'avisar', 'contar'],
   },
   {
     id: 'sin-comparar-y-sin-controlar',

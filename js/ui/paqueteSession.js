@@ -3,22 +3,24 @@
 // Al correr, la pantalla "Paquete Meta4" navega a los resultados y su estado se pierde: para sumar un
 // archivo que faltaba y volver a correr había que ir al inicio, abrir el menú ⋯ y soltar otra vez la
 // carpeta y los archivos del período. Esto guarda lo que el analista cargó (el paquete ya leído, los
-// archivos del período, el período, las empresas y qué controles estaban tildados) para que "Volver al
+// archivos del período, el período, las empresas y qué controles se destildaron) para que "Volver al
 // paquete" lo deje como estaba.
 //
 // Vive sólo en memoria, igual que `runSession.js`: no se escribe en IndexedDB ni en ningún disco, y se
 // pierde al cerrar o recargar la pestaña. Los datos del paquete no se guardan en ningún otro lado.
 
-let _last = null;   // { clientId, runId, carga, nombre, period, empresas, avisoEmpresas, archivos, seleccion, correrDeNuevo }
+let _last = null;   // { clientId, runId, carga, nombre, period, empresas, avisoEmpresas, archivos, sinReconocer, noUsados, destildados, correrDeNuevo }
 
-export function savePaqueteSession({ clientId, runId, carga, nombre, period, empresas, avisoEmpresas, archivos, seleccion }) {
+export function savePaqueteSession({ clientId, runId, carga, nombre, period, empresas, avisoEmpresas, archivos, sinReconocer, noUsados, destildados }) {
   _last = {
     clientId: Number(clientId),
     runId: Number(runId),
     carga, nombre, period, avisoEmpresas: avisoEmpresas ?? null,
     empresas: [...(empresas || [])],
     archivos: Object.fromEntries(Object.entries(archivos || {}).map(([k, v]) => [k, [...(v || [])]])),
-    seleccion: [...(seleccion || [])],
+    sinReconocer: [...(sinReconocer || [])],
+    noUsados: [...(noUsados || [])],
+    destildados: [...(destildados || [])],
     correrDeNuevo: false,
   };
 }

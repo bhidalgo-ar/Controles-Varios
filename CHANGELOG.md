@@ -37,6 +37,26 @@ Segunda tanda de correcciones de la auditoría del código (D-141). **En el inic
   `tests/e2e/corridaIncompleta.spec.js`, con datos inventados. Falta probarlo con archivos reales: `docs/pruebas-pendientes.md`
   §10 septies.
 
+### feat(resultados): dónde caen las diferencias, qué forma tienen, y un resumen para pegar — 2026-12-24
+
+Séptimo paso del rediseño (D-138).
+- Al pie de «Por qué hay diferencias», plegado: el mapa de la nómina (un cuadradito por legajo) y el gráfico de cada diferencia
+  según el importe del que sale. Los dos siguen al motivo elegido; el mapa dice si sus legajos caen juntos o repartidos.
+- Al final del tablero, «Resumen para pegar en Teams o en un mail»: cómo dio cada control, qué cambió contra la corrida anterior y
+  si está en revisión. Sin legajos, nombres ni importes. La app no lo manda a ningún lado.
+
+### feat(paquete-meta4): la pantalla del paquete, corta y con el botón a la vista — 2026-12-24
+
+Sexto paso del rediseño (D-137).
+- Una sola zona para soltar todo lo del mes: la carpeta, la planilla del cliente, el archivo del banco y el ZIP de ARCA, juntos o
+  de a uno. Si la app no sabe qué es un archivo, pregunta. Soltar un archivo suelto ya no reemplaza el paquete.
+- El paquete se resume en un renglón; las tablas quedan detrás de «Ver qué trae».
+- Los controles van en cuatro grupos: te piden algo, corren con una salvedad, listos y no se pueden. Lo completo va plegado, y
+  cada control que espera un archivo tiene su botón «Elegir archivo».
+- La barra de correr queda siempre abajo y dice cuántos corren, cuántos esperan algo y cuántos no se pueden.
+- Un control tildado que sigue esperando un archivo entra a la corrida como «sin controlar». Antes no aparecía en ningún lado.
+- Tildar un control ya no vuelve la pantalla arriba.
+
 ### fix(controles): el verde sólo sale si de verdad se comparó — 2026-12-24
 
 Primera tanda de correcciones de la auditoría del código (D-140). **Al reabrir una corrida vieja puede cambiar de color.**
