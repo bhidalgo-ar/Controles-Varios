@@ -7,6 +7,44 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(controles): el verde sólo sale si de verdad se comparó — 2026-12-24
+
+Primera tanda de correcciones de la auditoría del código (D-140). **Al reabrir una corrida vieja puede cambiar de color.**
+- **Quien está en un solo archivo cuenta como diferencia** y se lista diciendo de qué lado falta. Antes, el empleado que
+  liquidó y no estaba en el reporte no aparecía en ningún lado. Vale para Brutos, GS Pers, NR, los tres de Rendimiento y EE x
+  CATEG, que ya lo contaba.
+- **Si algo quedó sin comparar, no sale verde:** amarillo si se comparó una parte y «Sin controlar» si no se comparó nada,
+  con el motivo en el titular. Con el archivo de otra empresa dice que nadie coincide y qué revisar.
+- **Brutos, GS Pers y NR:** el porcentaje se mide sobre los empleados que tienen el concepto: puede dar rojo donde antes daba
+  amarillo. La Planilla suma la columna «Falta en». Una corrida vieja de NR ya no impide abrir la pantalla.
+- **EE x CATEG:** dice qué campo no se comparó por falta de columna. Las bajas que todavía liquidan no entran en la diferencia
+  neta. La fecha de alta ya no sale un día antes.
+- **Control de Netos:** amarillo si la mitad o más de una categoría tiene el básico fuera de la escala (señal de paritaria sin
+  aplicar), si hay básicos sin verificar, un legajo sin neto o una empresa que no se pudo leer. Un básico suelto fuera de
+  escala se informa sin cambiar el color: suele ser un sueldo proporcional. Cada Tabulado usa su propia columna de legajo, y el mes anterior se compara sólo contra la primera empresa.
+- **Variación entre quincenas (POP):** los legajos que están en un solo archivo quedan sin comparar e impiden el verde.
+- **Rendimiento vs Tabulado y vs Asiento:** avisan qué columna del reporte falta indicar, y ahí el costo total tampoco se
+  compara. Informan si el COSTO TOTAL del reporte no es la suma de sus columnas. En vs Asiento, los centros que están sólo en
+  la Contabilidad pasan a la misma Planilla. En vs Tabulado ya no se pierden importes de un centro que viene a veces con
+  código y a veces sólo con nombre, y avisa si hay liquidado sin centro de costo. En vs Asiento, el Excel lista y suma los
+  mismos centros que la pantalla.
+- **Rendimiento x EE:** un Costo Total vacío o ilegible impide el verde. Con un solo Tabulado, el legajo del reporte que falta
+  ahí queda sin comparar, porque puede ser de la otra empresa.
+- **Novedades (importador y vs Liquidación):** un valor ilegible, una fila sin legajo o una columna sin código impiden el
+  verde. Un total al pie de la planilla se reconoce y no molesta.
+- **Asientos de Piano, FINADIET y Desglosada:** una fila con cuenta y sin importe legible impide el verde, porque el asiento
+  cierra igual sin ella; en FINADIET, también un importe de Resultado sin centro de costo. Los conceptos sin cuenta se listan
+  en pantalla con su importe, sin cambiar el color. El archivo del asiento no cambia.
+- **GTN GSMA:** amarillo con un solo empleado sin ER Net Paid; antes, sólo si faltaba el de todos.
+- **Dotación (Paquete Meta4):** marca el alta del mes que no cobró, y la cuenta del mes deja de cuadrar.
+- **Paso 2:** si una columna guardada de Brutos, GS Pers o NR ya no está en el Tabulado, la nombra y no deja avanzar hasta
+  elegir otra o marcar «⊘». Un espacio de más en el título ya no hace leer la columna vacía, y un archivo donde ninguna fila
+  trae legajo corta con un error.
+- **Carga de archivos:** los avisos del lector se leen enteros; antes decía sólo «1 aviso(s)».
+- La Guía y las dudas frecuentes dicen lo que pasa ahora.
+- Tests: `tests/verdeSoloSiComparo.test.js` (falla si un control nuevo no se prueba ahí), `tests/nrControl.test.js` y
+  `tests/filasPorTitulo.test.js`. Falta probarlo con archivos reales: `docs/pruebas-pendientes.md` §10 quinquies.
+
 ### feat(resultados): planilla con el total alineado y una sola barra — 2026-12-24
 
 Primer paso del rediseño aprobado por Willy (D-132). Vale para todas las planillas de resultados.

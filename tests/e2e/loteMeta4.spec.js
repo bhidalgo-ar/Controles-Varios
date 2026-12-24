@@ -182,14 +182,15 @@ for (const id of CON_TILE) {
 
 test('el chip filtra la planilla, y el TOTAL pasa a ser el de la selección', async ({ page }) => {
   await abrirPlanilla(page, 'brutos');
-  // Arranca en "Con diferencia" porque hay uno, y la barra dice por qué.
+  // Arranca en "Con diferencia" porque hay casos, y la barra dice por qué. Son tres: el del importe distinto,
+  // el que no está en el Tabulado y el que no está en el reporte (D-140).
   await expect(panel(page).locator('.results-chip--active')).toContainText('Con diferencia');
   await expect(panel(page).locator('.results-toolbar__hint')).toContainText('arrancó activo');
-  await expect(panel(page).locator('table.rb-grid tbody tr:visible')).toHaveCount(1);
+  await expect(panel(page).locator('table.rb-grid tbody tr:visible')).toHaveCount(3);
   await expect(panel(page).locator('table.rb-grid tfoot')).toContainText('TOTAL de la selección');
 
   await panel(page).locator('.results-chip', { hasText: 'Todos' }).click();
-  await expect(panel(page).locator('table.rb-grid tbody tr:visible')).toHaveCount(5);
+  await expect(panel(page).locator('table.rb-grid tbody tr:visible')).toHaveCount(6);
   await expect(panel(page).locator('table.rb-grid tfoot')).not.toContainText('de la selección');
 });
 
@@ -204,7 +205,7 @@ test('un estado sin casos se muestra igual, apagado y diciendo por qué', async 
 test('el buscador y el chip son dos criterios sobre la misma selección', async ({ page }) => {
   await abrirPlanilla(page, 'brutos');
   await panel(page).locator('.results-chip', { hasText: 'Todos' }).click();
-  await expect(panel(page).locator('table.rb-grid tbody tr:visible')).toHaveCount(5);
+  await expect(panel(page).locator('table.rb-grid tbody tr:visible')).toHaveCount(6);
 
   await panel(page).locator('.table-search__input').fill('11');
   await panel(page).locator('.table-search__option').first().click();

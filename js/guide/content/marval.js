@@ -30,7 +30,8 @@ export const GUIDE_MARVAL = {
     limits: [
       'Compara centros de costo, no personas: dos errores que se compensan adentro del mismo centro y del mismo rubro no se ven.',
       'Sin el Tabulado de la otra empresa, en los centros con retiros quedan sin comparar los retiros y también el costo total.',
-      'Recorre los centros del Reporte de Rendimiento: si un centro está sólo en el Tabulado, no aparece ni se avisa.',
+      'Un centro con importe que está en un solo archivo cuenta como diferencia. Antes de darlo por faltante, fijate si no figura en el otro con otro código y otro nombre.',
+      'Si al reporte le falta indicar una columna, o la celda vino vacía, ese rubro y el costo total quedan sin comparar en los centros donde el Tabulado trae importe. El control no sale en verde.',
     ],
   },
 
@@ -63,8 +64,9 @@ export const GUIDE_MARVAL = {
     ],
     limits: [
       'Los textos tienen que ser iguales letra por letra: «Ventas» y «VENTAS» salen como diferencia.',
-      'Cualquier fecha en F. BAJA cuenta como baja, aunque sea futura. Una baja que todavía liquida no se marca, pero sí suma en «En Tabulado», así que la diferencia neta puede no dar cero sin que falte nadie.',
+      'Cualquier fecha en F. BAJA cuenta como baja, aunque sea futura. Una baja que todavía liquida no se marca ni entra en la diferencia neta: el Resumen dice cuántas son.',
       'Si un legajo tiene varias liquidaciones en el mes, compara el puesto, el centro y el departamento de la última. En las cantidades por puesto y por centro, si cambió, cuenta en los dos.',
+      'El que está en un solo archivo lleva el chip «Sin comparar», pero cuenta como diferencia. Si una columna del Tabulado quedó sin asignar, ese campo no se compara para nadie y el control no sale en verde.',
       'El Excel trae las cantidades por puesto y por centro de costo y, donde no coinciden, los empleados que están de un solo lado, con legajo y nombre. No trae la lista de casos de la Planilla.',
     ],
   },
@@ -97,11 +99,12 @@ export const GUIDE_MARVAL = {
       'Mirá el signo de CTRL, que es Tabulado menos Brutos: en más, el Tabulado liquidó de más contra el reporte. En menos, liquidó de menos.',
       'Si difieren o quedan sin comparar casi todos, revisá primero qué columna está elegida en el Paso 2.',
       'Si es un caso suelto, buscá el legajo en el Tabulado y sumá todas sus liquidaciones del mes: ese total es el que se compara.',
+      'Si alguien falta en un archivo, confirmá primero que los dos sean del mismo mes y estén completos. La columna «Falta en» de la Planilla dice en cuál no está.',
     ],
     limits: [
-      'Recorre los legajos del Reporte de Brutos: si uno está en el Tabulado y falta en el reporte, no aparece.',
-      '«Sin comparar» quiere decir que falta el importe de un lado, o de los dos: mirá si alguno trae número. No cuenta como diferencia. Si el otro concepto del legajo difiere, buscalo en «Con diferencia».',
-      'Los legajos sin importe en ninguno de los dos conceptos no se muestran.',
+      'El empleado que está en un solo archivo cuenta como diferencia, aunque no haya una resta que mostrar. Del Tabulado se toma sólo al que tiene importe en alguno de los dos conceptos.',
+      '«Sin comparar» es el que está en los dos archivos y en uno tiene el importe vacío. No cuenta como diferencia, pero el control no sale en verde. Si su otro concepto difiere, buscalo en «Con diferencia».',
+      'El porcentaje del color se mide sobre los empleados que tienen alguno de los dos conceptos, en cualquiera de los archivos. El que no tiene ninguno no se cuenta ni se muestra.',
     ],
   },
 
@@ -169,10 +172,12 @@ export const GUIDE_MARVAL = {
       'Mirá el signo de CTRL, que es Tabulado menos GS Pers: en más, el Tabulado tiene un importe mayor que el reporte. En menos, uno menor.',
       'Si la cochera falla en casi todos, revisá la columna del Paso 2: COCHERA_IG y DTO_COCHERA conviven en el Tabulado y son conceptos distintos.',
       'Si es un caso suelto, sumá todas las liquidaciones del mes de ese legajo en el Tabulado: se compara contra ese total.',
+      'Si alguien falta en un archivo, confirmá primero que los dos sean del mismo mes y estén completos. La columna «Falta en» de la Planilla dice en cuál no está.',
     ],
     limits: [
-      'Recorre los legajos del Reporte de GS Pers: un descuento que está en el Tabulado de alguien que falta en el reporte no aparece.',
-      '«Sin comparar» quiere decir que falta el importe de un lado, o de los dos: mirá si alguno trae número. No cuenta como diferencia. Si el otro concepto del legajo difiere, buscalo en «Con diferencia».',
+      'El empleado que está en un solo archivo cuenta como diferencia, aunque no haya una resta que mostrar. Del Tabulado se toma sólo al que tiene importe en alguno de los dos conceptos.',
+      '«Sin comparar» es el que está en los dos archivos y en uno tiene el importe vacío. No cuenta como diferencia, pero el control no sale en verde. Si su otro concepto difiere, buscalo en «Con diferencia».',
+      'El porcentaje del color se mide sobre los empleados que tienen gastos o cochera, no sobre toda la nómina. Si son pocos, uno solo alcanza para el rojo.',
       'Muestra el número de legajo, sin el nombre.',
     ],
   },
@@ -239,15 +244,15 @@ export const GUIDE_MARVAL = {
     },
     onDiff: [
       'Abrí la ficha del legajo: muestra sus conceptos con los dos importes, y arriba el que más difiere.',
-      'Filtrá por «Sin comparar»: son legajos con conceptos de un solo lado. Los que además tienen una diferencia quedan en «Con diferencia»: abrí su ficha. Primero revisá en el Paso 2 que la columna sea la correcta.',
+      'Filtrá por «Sin comparar»: están en los dos archivos, con algún concepto vacío en uno. Los que además tienen una diferencia quedan en «Con diferencia»: abrí su ficha. Primero revisá en el Paso 2 que la columna sea la correcta.',
       'Si el concepto está bien elegido, sumá las liquidaciones del mes de ese legajo en el Tabulado. El control ya las suma, así que la diferencia es de importe.',
-      'Si un legajo no está en el Tabulado, confirmá que los dos archivos sean del mismo mes y de la misma empresa.',
+      'Si un legajo está en un solo archivo, confirmá que los dos archivos sean del mismo mes y de la misma empresa.',
     ],
     limits: [
-      'Lo que tiene importe de un solo lado no cuenta como diferencia: el Resumen puede decir que todo coincide y haber conceptos sin comparar.',
-      'Recorre los legajos del Reporte de NR: si uno cobró un no remunerativo en el Tabulado y falta en el reporte, no aparece.',
-      'Para ejecutar, cada concepto necesita su columna. El que tu Tabulado no trae se marca con ⊘ y queda sin comparar.',
-      '«Diferencia total» suma las diferencias sin signo: una de más y otra de menos no se compensan.',
+      'Un concepto con el importe vacío en uno de los archivos queda sin comparar: no cuenta como diferencia, pero el control no sale en verde.',
+      'El legajo que está en un solo archivo, con algún concepto liquidado, cuenta como diferencia. El porcentaje se mide sobre los que cobraron algún no remunerativo: con pocos, uno solo alcanza para el rojo.',
+      'Para ejecutar, cada concepto necesita su columna. El que tu Tabulado no trae se marca con ⊘: no se controla y no cambia el color.',
+      '«Diferencia total» suma las diferencias sin signo: una de más y otra de menos no se compensan. No incluye a los que están en un solo archivo.',
     ],
   },
 
@@ -307,9 +312,9 @@ export const GUIDE_MARVAL = {
       rows: [
         { cells: ['Administración', 'CARGAS SS', '500.000', '500.000', '0'], state: 'ok' },
         { cells: ['Ventas', 'PRECIO', '2.000.000', '1.850.000', '-150.000'], state: 'diff' },
-        { cells: ['Depósito', 'PROV. MES', '300.000', 'sin dato', 'sin comparar'], state: 'warn' },
+        { cells: ['Depósito', 'PROV. MES', '300.000', 'falta en CONTA', 'sin resta'], state: 'diff' },
       ],
-      reading: 'En Ventas el asiento tiene 150.000 menos de precio que el Rendimiento. Depósito no aparece en la Contabilidad, así que no hay contra qué compararlo.',
+      reading: 'En Ventas el asiento tiene 150.000 menos de precio que el Rendimiento. Depósito no aparece en la Contabilidad: no hay resta, pero cuenta como diferencia igual.',
     },
     onDiff: [
       'En la Planilla hacé clic en el importe de CONTA: se abre por concepto y, adentro, por empleado.',
@@ -318,9 +323,10 @@ export const GUIDE_MARVAL = {
       'Si avisa «filas CONTA no categorizadas», hay cuentas sin rubro: agregá el código en el Paso 2 si va en alguno.',
     ],
     limits: [
-      'El FAL se compara por total y no por centro: el asiento lo carga sin centro de costo. Las demás filas sin centro quedan afuera.',
+      'El FAL se compara por total y no por centro: el asiento lo carga sin centro de costo. Si hay más liquidado sin centro, avisa y no sale en verde.',
       'Los retiros no se comparan acá: están en Rendimiento vs Tabulado. El costo total no incluye retiros ni FAL, así que puede no coincidir con el que trae el reporte.',
-      'Los centros que están sólo en CONTA se listan debajo de la Planilla y no cuentan como diferencia. Los que están sólo en el Rendimiento salen «sin comparar».',
+      'Un centro con importe que está en un solo archivo cuenta como diferencia y está en la Planilla con los demás. El que se reparte persona por persona y no se pudo repartir no cuenta, pero el control no sale en verde.',
+      'Si al Rendimiento le falta indicar una columna que la Contabilidad trae, ese rubro y el costo total quedan sin comparar en esos centros, y el control tampoco sale en verde.',
       'El listado CC x Empleado mueve sólo a la gente de los centros que se reparten persona por persona. Si esa lista está vacía, mueve a todos los que trae.',
     ],
   },
@@ -398,7 +404,8 @@ export const GUIDE_MARVAL = {
       'Compara un solo importe, el costo total: no dice en qué rubro está la diferencia, y dos errores que se compensan no se ven.',
       'Espera un renglón por empleado en el reporte. Si un legajo viene repetido, cada renglón se compara contra su costo total entero.',
       'La agrupación de conceptos es la misma de Rendimiento vs Tabulado: si la cambiás acá, cambia allá. Los retiros se suman siempre y no figuran en ese panel.',
-      'Los legajos que están de un solo lado salen «sin comparar» y no cuentan como diferencia.',
+      'El legajo que está en un solo archivo cuenta como diferencia. La excepción: si cargaste un solo Tabulado, el que falta ahí queda «sin comparar», porque puede ser de la otra empresa.',
+      'Un costo total vacío o que no se puede leer queda sin comparar. Con cualquiera de esos casos, el control no sale en verde.',
     ],
   },
 };

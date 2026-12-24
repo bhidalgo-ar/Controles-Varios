@@ -176,13 +176,16 @@ assert('hay una ficha por legajo con valores NR, no una por concepto',
 // ── El legajo que informa NR y no está en el Tabulado ───────────────────────
 {
   const f = nrDe('9');
-  assert('sin datos en el Tabulado el legajo cae en "Sin comparar", nunca en verde',
-    f.estado === 'sinComparar' && f.severity === 'warn');
+  assert('el que está en un solo archivo es una diferencia, y la tarjeta dice de qué lado falta (D-140)',
+    f.estado === 'conDif' && f.severity === 'error' && f.badge.text === 'No está en el Tabulado', f.badge.text);
+  assert('…con su importe a la vista pero sin sumarlo a "A revisar": no hay una resta (D-086)',
+    f.amount === 80000 && f.amountLabel === 'Importe en el Reporte NR' && f.aRevisar === 0,
+    `${f.amountLabel} ${f.amount}`);
   assert('el lado que no existe sale como "—", no como 0,00',
     pastilla(f, 'Tabulado').value === null
     && cuerpoDe(f).includes('—'));
   assert('la conclusión manda a chequear que los dos archivos sean del mismo mes',
-    /mismo mes/.test(f.body.conclusion.text) && f.body.conclusion.tone === 'warn');
+    /mismo mes/.test(f.body.conclusion.text) && f.body.conclusion.tone === 'error');
 }
 
 // ── El legajo que cierra ────────────────────────────────────────────────────

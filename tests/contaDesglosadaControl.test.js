@@ -320,7 +320,10 @@ const MAPPING = { period: '2026-05', legajoKeyMode: 'sin_ceros', contaDesglosada
   const s = summarizeContaDesglosada(r);
   assert('la unidad del semáforo es la cuenta contable', s.unit === 'cuenta');
   assert('la cuenta sin código cuenta como unidad con diferencia, aunque el asiento cierre',
-    s.unitsWithDiff === 1 && s.unitsTotal === a.filas.length + 1);
+    s.unitsWithDiff === 1);
+  // EXT-3: la cuenta sin código YA es una línea del asiento (sale sin número); sumarla de nuevo inflaba el total.
+  assert('…y no se cuenta dos veces en el total: ya es una de las líneas del asiento',
+    s.unitsTotal === a.filas.length && a.filas.filter(f => !f.nro).length === 1);
   assert('el control no sale en verde con una cuenta sin resolver', s.status === 'warning');
 }
 
@@ -792,6 +795,57 @@ const MAPPING = { period: '2026-05', legajoKeyMode: 'sin_ceros', contaDesglosada
     r.lineas.find(l => l.legajo === '1' && l.nro === '100').haber === null
     && r.lineas.find(l => l.legajo === '2' && l.nro === '100').debe === null
     && r.lineas.find(l => l.legajo === '2' && l.nro === '100').importe === null);
+}
+
+// ── Lo que queda afuera del asiento: qué se informa y qué saca el verde ──────
+{
+  const { semaforoTierOf } = await import('./js/controls/semaforo.js');
+  const ref = [
+    { nombre: 'Sueldos Ventas', codigo: '710100110', centro_costo: '' },
+    { nombre: 'Sueldos a pagar', codigo: '215100100', centro_costo: '' },
+  ];
+  const conRef = (rows) => runContaDesglosada(rows, [], { ...MAPPING, cuentas_refRows: ref });
+  const buena = fila({ legajo: '1', nro: '100', concepto: 'Sueldo', importe: '1.000,00', debe: 'Sueldos Ventas', haber: 'Sueldos a pagar' });
+
+  const limpio = summarizeContaDesglosada(conRef([buena]));
+  assert('con todo adentro sale verde', semaforoTierOf(limpio, 2) === 'ok' && limpio.status === 'success');
+
+  const rSinCta = conRef([buena,
+    fila({ legajo: '1', nro: '700', concepto: 'Premio nuevo', importe: '5.000,00' }),
+    fila({ legajo: '2', nro: '700', concepto: 'Premio nuevo', importe: '1.000,00' }),
+    fila({ legajo: '1', nro: '800', concepto: 'Días', importe: '3,00', debe: 'Nada al asiento', haber: 'Nada al asiento' }),
+  ]);
+  const sSinCta = summarizeContaDesglosada(rSinCta);
+  assert('los conceptos sin cuenta se informan con filas e importe, el mayor primero',
+    rSinCta.conceptosSinCuenta.length === 2 && rSinCta.conceptosSinCuenta[0].nro === '700'
+    && rSinCta.conceptosSinCuenta[0].filas === 2 && rSinCta.conceptosSinCuenta[0].importe === 6000);
+  assert('…distinguiendo la cuenta vacía del "Nada al asiento" que alguien decidió en Axton',
+    rSinCta.conceptosSinCuenta[0].motivo === 'sin cuenta cargada' && rSinCta.conceptosSinCuenta[1].motivo.includes('Nada al asiento'));
+  assert('…y no cambian el color: se excluyen a propósito (spec §3)',
+    semaforoTierOf(sSinCta, 2) === 'ok' && sSinCta.insights.some(i => i.label.includes('sin cuenta contable')));
+  assert('…ni entran a las líneas de los archivos que recibe Contaduría (D-020)',
+    !rSinCta.lineas.some(l => l.nro === '700') && !rSinCta.asiento.filas.some(f => JSON.stringify(f).includes('Premio nuevo')));
+
+  const sSinImp = summarizeContaDesglosada(conRef([buena, { ...buena, legajo: '2', importe: '' }]));
+  assert('una fila con cuenta y sin importe: el asiento cierra, pero sale amarillo y el titular lo dice',
+    semaforoTierOf(sSinImp, 2) === 'warn' && sSinImp.status === 'warning' && sSinImp.unitsWithDiff === 0
+    && sSinImp.headline.includes('1 fila con el importe vacío'));
+  assert('si ninguna fila trae importe, 0 contra 0 no es "cierra": sin controlar',
+    semaforoTierOf(summarizeContaDesglosada(conRef([{ ...buena, importe: '' }])), 2) === 'unchecked');
+
+  // La misma cuenta escrita con distintas mayúsculas es una sola línea y un solo pendiente.
+  const rDos = conRef([buena,
+    fila({ legajo: '1', nro: '1', concepto: 'A', importe: '10,00', debe: 'Cuenta Nueva', haber: 'Sueldos a pagar' }),
+    fila({ legajo: '2', nro: '1', concepto: 'A', importe: '10,00', debe: 'CUENTA NUEVA', haber: 'Sueldos a pagar' }),
+  ]);
+  const sDos = summarizeContaDesglosada(rDos);
+  assert('una cuenta sin código escrita de dos formas cuenta una vez',
+    rDos.asiento.sinCodigo.length === 1 && sDos.unitsWithDiff === 1 && sDos.unitsTotal === rDos.asiento.filas.length);
+
+  // Una corrida guardada antes no trae los conceptos: no se inventa un aviso.
+  const vieja = { ...conRef([buena]) };
+  delete vieja.conceptosSinCuenta; delete vieja.filasSinImporte;
+  assert('una corrida vieja sin esos campos se resume igual', semaforoTierOf(summarizeContaDesglosada(vieja), 2) === 'ok');
 }
 
 console.log(`\n${ok} ✓  ${fail} ✗`);

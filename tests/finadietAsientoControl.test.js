@@ -410,5 +410,45 @@ assert('toda cuenta Patrimonial de la semilla tiene categoría (si no, se agrupa
 assert('toda cuenta de la semilla declara un tipo válido',
   Object.values(FINADIET_CUENTAS_SEED).every(c => c.tipo === 'Resultado' || c.tipo === 'Patrimonial'));
 
+// ── Lo que queda afuera del asiento sin descuadrarlo ────────────────────────
+{
+  const { semaforoTierOf } = await import('./js/controls/semaforo.js');
+  const headers = ['Centro de Costo', 'Nro', 'Concepto', 'Importe', 'Cuenta Debe', 'Código Debe', 'Cuenta Haber', 'Código Haber'];
+  const buena = ['ADMINISTRACION', '1010', 'Sueldo', 1000, 'SUELDOS', '521101', 'SUELDOS A PAGAR', '213111'];
+  // Como lo hace el wizard: las filas y, aparte, la metadata del lector.
+  const desdeArchivo = (filas) => {
+    const p = parseFinadietAsiento(buildConceptosXlsx(headers, filas), autoDetectFinadietAsientoMapping(headers));
+    return runFinadietAsiento(p.parsedRows, [], { period: '2026-07', asiento_conceptosMeta: p.parseMetadata });
+  };
+  const color = (r) => semaforoTierOf(summarizeFinadietAsiento(r), 2);
+
+  assert('con todo adentro sale verde', color(desdeArchivo([buena])) === 'ok');
+
+  const rImp = desdeArchivo([buena, ['ADMINISTRACION', '1011', 'Horas Extras', 'pendiente', 'SUELDOS', '521101', 'SUELDOS A PAGAR', '213111']]);
+  const sImp = summarizeFinadietAsiento(rImp);
+  assert('importe ilegible: el asiento cierra, pero sale amarillo',
+    rImp.cierra && color(rImp) === 'warn' && sImp.status === 'warning' && sImp.unitsWithDiff === 0);
+  assert('…el titular lo dice y se sabe qué concepto es',
+    sImp.headline.includes('1 fila con el importe vacío o ilegible') && rImp.conceptosSinImporte[0].concepto === 'Horas Extras');
+
+  const rCta = desdeArchivo([buena, ['ADMINISTRACION', '9', 'Concepto nuevo', 5000, '', '', '', '']]);
+  assert('sin ninguna cuenta: se informa el concepto con su importe y no cambia el color',
+    color(rCta) === 'ok' && rCta.filasSinCuenta === 1
+    && rCta.conceptosSinCuenta[0].nro === '9' && rCta.conceptosSinCuenta[0].importe === 5000);
+  assert('…y no entra a ninguna solapa del archivo (D-020)',
+    !JSON.stringify([rCta.asiento, rCta.ctasPorCentro, rCta.ctasGral]).includes('Concepto nuevo'));
+
+  // Resultado en los dos lados y sin centro: se pierden las dos patas y cierra igual.
+  const rCc = desdeArchivo([buena, ['', '1012', 'Reclasificación', 9000, 'AGUINALDO', '521102', 'SUELDOS', '521101']]);
+  assert('cuentas de Resultado sin centro de costo: cierra, pero amarillo y dicho en el titular',
+    rCc.cierra && rCc.ladosSinCentro === 2 && color(rCc) === 'warn'
+    && summarizeFinadietAsiento(rCc).headline.includes('sin centro de costo'));
+
+  // Una corrida guardada antes no sabe qué descartó el lector: no se inventa nada.
+  const vieja = desdeArchivo([buena]);
+  for (const k of ['filasSinImporte', 'filasSinCuenta', 'filasMismaCuenta', 'conceptosSinImporte', 'conceptosSinCuenta']) delete vieja[k];
+  assert('una corrida vieja sin esos campos se resume igual', color(vieja) === 'ok');
+}
+
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail > 0) process.exit(1);

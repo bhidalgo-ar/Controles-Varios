@@ -199,8 +199,9 @@ assert('el NOMBRE del centro de costo va en la línea de identidad y el código 
 assert('el importe grande de la ficha es la diferencia de COSTO TOTAL que ya calculaba el control',
   porCc['0011'].amount === rvt.rows.find(r => r.ccCode === '0011').dTotal);
 
-assert('el centro de costo sin datos en el Tabulado cae en "Sin comparar" y su importe es `—`',
-  porCc['0099'].estado === 'sinComparar' && porCc['0099'].amount === null);
+assert('el centro de costo sin datos en el Tabulado cuenta como diferencia y su importe es `—`',
+  porCc['0099'].estado === 'conDif' && porCc['0099'].amount === null
+  && porCc['0099'].marks.some(m => m.text === 'Falta en el Tabulado'));
 
 assert('el que cierra al centavo no arrastra el estado del que no cierra',
   porCc['0022'].estado === 'centavo' && porCc['0011'].estado === 'conDif');

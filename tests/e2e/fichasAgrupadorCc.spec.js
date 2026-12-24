@@ -137,7 +137,7 @@ test.describe('Rendimiento vs Tabulado — ficha por centro de costo', () => {
   test('hay una ficha por centro de costo, la unidad que declara el control', async ({ page }) => {
     expect(await page.evaluate(() => window.__summary.unit)).toBe('cc');
     await page.locator('.results-chip', { hasText: 'Todos' }).click();
-    await expect(page.locator('.fichas-list > .ficha')).toHaveCount(4);
+    await expect(page.locator('.fichas-list > .ficha')).toHaveCount(5);
     await expect(page.locator('.results-kpi').first()).toContainText('centros de costo');
   });
 
@@ -189,10 +189,20 @@ test.describe('Rendimiento vs Tabulado — ficha por centro de costo', () => {
   });
 
   test('el centro de costo que no está en el Tabulado no muestra 0,00 sino `—`', async ({ page }) => {
+    // Falta de un lado: cuenta como diferencia, junto al que no cierra (0011).
+    await page.locator('.results-chip', { hasText: 'Con diferencia' }).click();
+    await expect(page.locator('.fichas-list > .ficha:visible')).toHaveCount(2);
+    const ficha = page.locator('.fichas-list > .ficha:visible', { hasText: 'Deposito' });
+    await expect(ficha.locator('.ficha__avatar')).toHaveText('0099');
+    await expect(ficha.locator('.ficha__amount')).toHaveText('—');
+    await expect(ficha).toContainText('Sin datos en el Tabulado');
+  });
+
+  test('una celda vacía del reporte contra un importe del Tabulado queda «Sin comparar»', async ({ page }) => {
     await page.locator('.results-chip', { hasText: 'Sin comparar' }).click();
     const ficha = page.locator('.fichas-list > .ficha:visible');
     await expect(ficha).toHaveCount(1);
-    await expect(ficha.locator('.ficha__avatar')).toHaveText('0099');
-    await expect(ficha.locator('.ficha__amount')).toHaveText('—');
+    await expect(ficha.locator('.ficha__avatar')).toHaveText('0044');
+    await expect(ficha).toContainText('CARGAS SS sin comparar');
   });
 });

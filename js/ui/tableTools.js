@@ -49,7 +49,7 @@ export const ESTADOS = [
   { value: 'conDif',      label: 'Con diferencia',     tone: 'dif',     help: 'arriba del monto de diferencia del cliente' },
   { value: 'margen',      label: 'Dentro del margen',  tone: 'info',    help: 'arriba de $ 0,01 y hasta ese monto' },
   { value: 'centavo',     label: 'Al centavo',         tone: 'ok',      help: 'hasta $ 0,01 — el redondeo de Meta4' },
-  { value: 'sinComparar', label: 'Sin comparar',       tone: 'warn',    help: 'falta un lado: no está en el otro archivo, la columna no está mapeada, o el período no trae el dato' },
+  { value: 'sinComparar', label: 'Sin comparar',       tone: 'warn',    help: 'falta el dato de uno de los lados: la columna no está asignada, la celda vino vacía o el período no lo trae' },
 ];
 
 /** Los cuatro estados que clasifican un caso ('todos' es la salida del filtro). */

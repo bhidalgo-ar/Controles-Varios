@@ -14,8 +14,8 @@
 // en Tabulado", y el control lo avisa para que "sin diferencias" no se lea como
 // "revisé a todos" (D-036).
 
-import { COLS, agrupacionDeCorrida, leyendaDeConceptos } from './rendVsTabu.js';
-import { diffStats } from './semaforo.js';
+import { COLS, agrupacionDeCorrida, leyendaDeConceptos, conUnidadesDeUnSoloLado } from './rendVsTabu.js';
+import { diffStats, coverageFlags } from './semaforo.js';
 import { isDiff, currentTolerance } from './tolerance.js';
 import { renderExportMenu } from '../ui/exportMenu.js';
 import { estadoDeFila } from '../ui/tableTools.js';
@@ -44,22 +44,79 @@ const CATS = COLS.filter(c => c.key !== 'total').map(({ key, label }) => ({ key,
 
 function norm(v) { return v != null ? String(v).trim() : ''; }
 
+function esc(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
 
 
 // Qué cuenta como diferencia sale del monto del cliente (D-069).
 const hasDiff = d => isDiff(d);
+
+// ── Qué se comparó y qué no ───────────────────────────────────────────────────
+//
+// Un legajo que está en UN SOLO archivo, con importe, es una diferencia (D-140).
+// La excepción es el del reporte cuando entró un solo Tabulado: puede ser de la
+// otra empresa, y entonces lo que falta es el archivo (D-036, D-102). Ése queda
+// sin comparar, igual que el que trae un Costo Total que no se puede leer.
+
+/** Los conteos que comparten la tarjeta, el Detalle y el semáforo. */
+function contarLegajos(results) {
+  const { rows } = results;
+  const enLosDos   = rows.filter(r => !r.sinTabData && !r.soloEnTab);
+  const comparados = enLosDos.filter(r => r.dif !== null);
+  const cruce = comparados.length > 0;
+  const estanLosDosTab = results.tabulados === 2;
+
+  const soloRep = rows.filter(r => r.sinTabData && hasDiff(r.repTotal));
+  const soloTab = rows.filter(r => r.soloEnTab && hasDiff(r.calcTotal));
+  // El Costo Total vacío contra un calculado en cero no es un problema: no hay nada.
+  const ilegibles = rows.filter(r => r.repIlegible
+    || (!r.sinTabData && !r.soloEnTab && r.repTotal === null && hasDiff(r.calcTotal)));
+
+  const conImporte = comparados.filter(r => hasDiff(r.dif));
+  const unLado = cruce ? [...(estanLosDosTab ? soloRep : []), ...soloTab] : [];
+  const conDif = new Set([...conImporte, ...unLado]);
+  return {
+    cruce, comparados, conImporte, unLado, ilegibles, soloRep, soloTab,
+    conDif,
+    enLosDos: enLosDos.length,
+    sinDif: comparados.length - conImporte.length,
+    // Del reporte y sin Tabulado contra el cual mirarlos, porque se cargó uno solo.
+    otraEmpresa: estanLosDosTab ? [] : soloRep,
+    estadoDe: r => (conDif.has(r) ? 'conDif' : estadoDeFila([r.dif])),
+  };
+}
+
+const legajos = n => `${n} legajo${n === 1 ? '' : 's'}`;
+
+/** Por qué no se comparó a nadie, con qué revisar. */
+const motivoSinComparar = n => n.enLosDos === 0
+  ? 'Ningún legajo del reporte coincide con los del Tabulado. Revisá que sean los archivos correctos y que la '
+    + 'columna de legajo esté bien elegida.'
+  : 'No se pudo leer el Costo Total de ningún legajo del reporte. Revisá la columna elegida al cargarlo.';
+
+/** Lo que quedó sin comparar sin ser una diferencia, dicho corto. */
+const pendientes = (n, avisos) => [
+  ...(n.ilegibles.length > 0 ? [`${legajos(n.ilegibles.length)} con el Costo Total vacío o ilegible`] : []),
+  ...(n.otraEmpresa.length > 0 ? [`${legajos(n.otraEmpresa.length)} del reporte sin Tabulado`] : []),
+  ...(avisos.length > 0 ? ['hay un aviso sobre los Tabulados'] : []),
+];
 
 
 // ── summarizeRendXEe ──────────────────────────────────────────────────────────
 
 export function summarizeRendXEe(results) {
   const s = results.summary;
-  const anyIssue = s.conDif > 0 || s.sinTabData > 0 || s.soloEnTab > 0;
+  const n = contarLegajos(results);
+  const avisos = results.avisos || [];
+  const falta = pendientes(n, avisos);
+  const cobertura = coverageFlags({ compared: n.comparados.length, uncompared: falta.length });
 
-  // Unidad = legajo. sinTabData/soloEnTab son legajos huérfanos (dif: null en
-  // ambos casos) — no tienen ambos lados del cruce, así que no entran en el
-  // monto de diferencia ni en el "peor caso", sólo afectan el status arriba.
-  const { unitsWithDiff, diffTotalAmount, worstCase } = diffStats(
+  // Unidad = legajo. El que está en un solo archivo cuenta como diferencia pero no
+  // entra en el monto ni en el "peor caso": no tiene los dos lados para restar.
+  const { diffTotalAmount, worstCase } = diffStats(
     results.rows,
     [{ key: 'dif', get: r => r.dif }],
     row => `leg. ${row.legajo}`
@@ -78,10 +135,23 @@ export function summarizeRendXEe(results) {
   }];
 
   return {
-    status:   anyIssue ? 'warning' : 'success',
-    headline: `${s.total} legajos · ${s.conDif} con diferencias de Costo Total`,
+    status:   n.conDif.size > 0 || cobertura.semaforoFloor || cobertura.sinControlar ? 'warning' : 'success',
+    semaforoFloor: null,
+    ...cobertura,
+    warnText: cobertura.semaforoFloor ? 'quedó algo sin comparar' : null,
+    headline: cobertura.sinControlar ? motivoSinComparar(n) : [
+      legajos(s.total),
+      `${n.conImporte.length} con diferencias de Costo Total`,
+      ...(n.unLado.length - n.soloTab.length > 0 ? [`${n.soloRep.length} sólo en el reporte`] : []),
+      ...(n.soloTab.length > 0 ? [`${n.soloTab.length} sólo en el Tabulado`] : []),
+      ...falta,
+    ].join(' · ') + (cobertura.semaforoFloor ? '.' : ''),
     insights: [
       ...insightTabulados,
+      ...avisos.map(a => ({ type: 'warning', label: a, value: '' })),
+      ...(n.ilegibles.length > 0 ? [{
+        type: 'warning', label: 'legajos con el Costo Total del reporte vacío o ilegible, sin comparar', value: n.ilegibles.length,
+      }] : []),
       {
         type:  s.conDif > 0 ? 'warning' : 'success',
         label: 'legajos con diferencia Reporte vs Calculado',
@@ -100,12 +170,12 @@ export function summarizeRendXEe(results) {
     ],
     unit: 'legajo',
     unitsTotal: s.total,
-    unitsWithDiff,
+    unitsWithDiff: n.conDif.size,
     diffTotalAmount,
     worstCase,
     contextNote: unSoloTab
       ? 'un solo Tabulado: los legajos de la otra empresa salen sin comparar'
-      : null,
+      : cobertura.semaforoFloor && nTab != null ? falta.join(' · ') : null,
     resumen: resumenDelRendXEe(results),
   };
 }
@@ -215,6 +285,8 @@ export function runRendXEe(ctRows, tabRows, mapping) {
     if (legajo.toLowerCase().startsWith('total')) continue;
 
     const repTotal = toNum(ctRow[cm.costoTotalColumn]);
+    // Trae algo que no es un importe (un #N/A de Excel): no es lo mismo que vacío.
+    const repIlegible = repTotal === null && norm(ctRow[cm.costoTotalColumn]) !== '';
 
     const key = normId(legajo);
     const tab = key ? (tabByLegajo.get(key) || null) : null;
@@ -223,7 +295,7 @@ export function runRendXEe(ctRows, tabRows, mapping) {
     rows.push({
       legajo,
       nombre:    tab ? tab.nombre : '',
-      repTotal,
+      repTotal, repIlegible,
       precio:    tab ? tab.precio    : null,
       estimulo:  tab ? tab.estimulo  : null,
       retiros:   tab ? tab.retiros   : null,
@@ -346,51 +418,75 @@ export function renderRendXEeResults(results, container) {
     for (const k of Object.keys(totals)) totals[k] += r[k] ?? 0;
   }
   const totDif = totals.repTotal - totals.calcTotal;
-  const matchedRows = rows.filter(r => !r.sinTabData && !r.soloEnTab);
-  const diffRows = matchedRows.filter(r => hasDiff(r.dif));
-  const okCount = matchedRows.length - diffRows.length;
+  const n = contarLegajos(results);
+  const falta = pendientes(n, results.avisos || []);
+  const nDif = n.conDif.size;
+  // La diferencia de los que se pudieron restar: la de los totales metería entero
+  // a cada legajo que está en un solo archivo.
+  const difComparada = n.comparados.reduce((s, r) => s + r.dif, 0);
+  const sinRestar = rows.length - n.comparados.length;
 
   container.innerHTML = '';
 
   renderResumenDetalle(container, {
     controlId: 'rend_x_ee',
     resumen(panel) {
-      const tone = diffRows.length === 0 ? 'ok' : 'warn';
-      renderVerdict(panel, {
-        tone,
-        title: diffRows.length === 0
-          ? 'El Costo Total del reporte coincide con el calculado desde el Tabulado.'
-          : `${diffRows.length} de ${matchedRows.length} legajos tienen diferencia en Costo Total.`,
-        body: (diffRows.length === 0
-          ? `${matchedRows.length} legajo${matchedRows.length === 1 ? '' : 's'} verificados, sin diferencias.`
-          : `Diferencia total de <strong>${fmt(totDif)}</strong> (Reporte − Calculado). El detalle completo está en la solapa «Planilla».`)
-          // Con un solo Tabulado el veredicto no puede hablar de "todos": lo
-          // dice acá, donde se lee sin abrir nada.
-          + (results.tabulados === 1
-            ? ' <strong>Se cruzó un solo Tabulado:</strong> los legajos de la otra empresa salen sin comparar.'
-            : ''),
-      });
+      if (!n.cruce) {
+        renderVerdict(panel, { tone: 'warn', title: 'Sin controlar: no se comparó ningún legajo.', body: motivoSinComparar(n) });
+      } else {
+        const unLado = [
+          ...(n.unLado.length - n.soloTab.length > 0 ? [`${n.soloRep.length} ${n.soloRep.length === 1 ? 'falta' : 'faltan'} en el Tabulado`] : []),
+          ...(n.soloTab.length > 0 ? [`${n.soloTab.length} ${n.soloTab.length === 1 ? 'falta' : 'faltan'} en el reporte`] : []),
+        ].join(' y ');
+        renderVerdict(panel, {
+          tone: nDif === 0 && falta.length === 0 ? 'ok' : 'warn',
+          title: nDif > 0
+            ? `${nDif} de ${rows.length} legajos tienen diferencia.`
+            : falta.length > 0
+              ? 'Lo que se comparó coincide, pero quedó algo sin comparar.'
+              : 'El Costo Total del reporte coincide con el calculado desde el Tabulado.',
+          body: (nDif === 0
+            ? `${legajos(n.sinDif)} verificado${n.sinDif === 1 ? '' : 's'}, sin diferencias.`
+            : (unLado ? `De esos, ${unLado}. ` : '')
+              + `Diferencia total de <strong>${fmt(difComparada)}</strong> (Reporte − Calculado) en los ${legajos(n.comparados.length)} que están en los dos archivos. El detalle completo está en la solapa «Planilla».`)
+            + (falta.length > 0 ? ` Sin comparar: ${falta.join(' · ')}.` : '')
+            // Con un solo Tabulado el veredicto no puede hablar de "todos": lo
+            // dice acá, donde se lee sin abrir nada.
+            + (results.tabulados === 1
+              ? ' <strong>Se cruzó un solo Tabulado:</strong> los legajos de la otra empresa salen sin comparar.'
+              : ''),
+        });
+      }
 
       renderTiles(panel, [
-        { label: 'Legajos evaluados', value: matchedRows.length,
+        { label: 'Legajos comparados', value: n.comparados.length,
           sub: (summary.sinTabData + summary.soloEnTab) > 0
             ? `${summary.sinTabData} sin Tabulado · ${summary.soloEnTab} sólo en Tabulado`
             : 'del cruce Reporte × Tabulado' },
-        { label: 'Sin diferencia', value: okCount, tone: 'ok' },
-        { label: 'Con diferencia', value: diffRows.length, tone: diffRows.length > 0 ? 'error' : 'ok' },
-        { label: 'Dif. COSTO TOTAL', value: fmt(totDif), tone: hasDiff(totDif) ? 'error' : 'ok' },
+        { label: 'Sin diferencia', value: n.sinDif, tone: 'ok' },
+        { label: 'Con diferencia', value: nDif, tone: nDif > 0 ? 'error' : 'ok' },
+        { label: 'Dif. COSTO TOTAL', value: fmt(difComparada),
+          sub: sinRestar > 0
+            ? `sin contar ${legajos(sinRestar)} que no se ${sinRestar === 1 ? 'pudo' : 'pudieron'} restar · con ${sinRestar === 1 ? 'ése' : 'ésos'}, ${fmt(totDif)}: es el TOTAL de la Planilla en «Todos»` : undefined,
+          tone: hasDiff(difComparada) ? 'error' : n.comparados.length === 0 ? 'warn' : 'ok' },
       ]);
 
-      if (diffRows.length > 0) {
-        const top = [...diffRows].sort((a, b) => Math.abs(b.dif) - Math.abs(a.dif)).slice(0, 5);
+      if (nDif > 0) {
+        const peso = r => Math.abs(r.dif ?? r.repTotal ?? r.calcTotal ?? 0);
+        const top = [...n.conDif].sort((a, b) => peso(b) - peso(a)).slice(0, 5);
         renderIssues(panel, {
-          heading: `Casos para revisar · ${top.length} de ${diffRows.length}`,
+          heading: `Casos para revisar · ${top.length} de ${nDif}`,
           items: top.map(r => ({
             who: r.nombre || `Legajo ${r.legajo}`,
             sub: r.nombre ? `Legajo ${r.legajo}` : null,
-            what: `Costo Total: Reporte ${fmt(r.repTotal)} vs Calculado ${fmt(r.calcTotal)}`,
-            why: 'Reporte − Calculado.',
-            right: `<span class="${mvClass(r.dif)}">${mvArrow(r.dif)} ${fmtSigned(r.dif)}</span>`,
+            ...(r.dif === null ? {
+              what: r.soloEnTab ? 'Está en el Tabulado y falta en el reporte.' : 'Está en el reporte y falta en el Tabulado.',
+              why: `Costo Total: ${fmt(r.soloEnTab ? r.calcTotal : r.repTotal)}.`,
+            } : {
+              what: `Costo Total: Reporte ${fmt(r.repTotal)} vs Calculado ${fmt(r.calcTotal)}`,
+              why: 'Reporte − Calculado.',
+              right: `<span class="${mvClass(r.dif)}">${mvArrow(r.dif)} ${fmtSigned(r.dif)}</span>`,
+            }),
           })),
         });
       }
@@ -422,7 +518,10 @@ export function renderRendXEeResults(results, container) {
 // en la leyenda de arriba, la misma que usa Rendimiento vs Tabulado.
 const COLS_REND_X_EE = [
   { key: 'legajo', label: 'Legajo', band: 'Identificación' },
-  { key: 'nombre', label: 'Nombre', band: 'Identificación' },
+  // De qué lado falta, al lado del nombre: en las columnas de importe sólo se ve un guion.
+  { key: 'nombre', label: 'Nombre', band: 'Identificación',
+    cell: r => `${esc(r.nombre)}${r.sinTabData || r.soloEnTab
+      ? ` <span class="badge badge--warning">${r.sinTabData ? 'Falta en el Tabulado' : 'Falta en el reporte'}</span>` : ''}` },
 
   { key: 'repTotal', label: 'COSTO TOTAL', sub: 'lo que informa el reporte de M4',
     band: 'Reporte', num: true, close: true },
@@ -449,12 +548,12 @@ const MARCAS_REND_X_EE = [
 // abren por categoría.
 function resumenDelRendXEe(results) {
   const legajoKey = makeLegajoKey(results.legajoKeyMode);
-  const conDif = results.rows.filter(r => r.dif !== null && hasDiff(r.dif));
+  const n = contarLegajos(results);
 
-  return resumenStats({
+  const resumen = resumenStats({
     unit: 'legajo',
     tolerance: currentTolerance(),
-    rows: conDif,
+    rows: n.conImporte,
     diff: (r) => r.dif,
     key: (r) => legajoKey(r.legajo),
     unitLabel: (r) => r.nombre,
@@ -464,6 +563,9 @@ function resumenDelRendXEe(results) {
     // no trae empresa.
     notApplicable: ['cause', 'group'],
   });
+  return conUnidadesDeUnSoloLado(resumen, {
+    rows: n.unLado, key: r => legajoKey(r.legajo), unitLabel: r => r.nombre,
+  });
 }
 
 function renderRendXEePlanilla(container, { rows, totDif, results }) {
@@ -472,8 +574,7 @@ function renderRendXEePlanilla(container, { rows, totDif, results }) {
     { key: 'dif', label: 'Dif', sub: 'Reporte − Calculado', band: 'Control',
       diff: true, close: true, absentLabel: 'sin comparar',
       // La resta de los totales, no la suma de la columna: los legajos que están
-      // de un solo lado suman de un lado y de ninguno del otro. Es el número de
-      // la tile "Dif. COSTO TOTAL" del Resumen.
+      // de un solo lado suman de un lado y de ninguno del otro.
       total: () => totDif },
   ];
 
@@ -484,7 +585,7 @@ function renderRendXEePlanilla(container, { rows, totDif, results }) {
     columns,
     rows,
     unitLabel: 'legajos',
-    estadoDe: r => estadoDeFila([r.dif]),
+    estadoDe: contarLegajos(results).estadoDe,
     marcas: MARCAS_REND_X_EE,
     getLabel: r => `${r.legajo} — ${r.nombre}`,
     stickyCols: 2,

@@ -2,14 +2,17 @@
 import { diffStats } from './semaforo.js';
 import { isDiff, currentTolerance } from './tolerance.js';
 import { renderExportMenu } from '../ui/exportMenu.js';
-import { estadoDeFila } from '../ui/tableTools.js';
 import { renderPlanillaPanel, NO_APLICA_REPORTE } from '../ui/planillaPanel.js';
 import { renderFichasPanel } from '../ui/fichaList.js';
 import { codeOfColumn } from './tabCodes.js';
 import { loadExcelJS, downloadWorkbook, downloadCsv, copyRowsToClipboard } from '../utils/exportData.js';
 import { formatAmount as fmtNum, toNum } from '../utils/currency.js';
 import { makeLegajoKey } from '../utils/legajo.js';
-import { groupRowsByLegajo, sumColumn, lastRow } from './consolidate.js';
+import { groupRowsByLegajo, sumColumn, lastRow, unirLegajos } from './consolidate.js';
+import {
+  conceptosFuera, medirCruce, resumirCruce, insightsDelCruce, puenteDelCruce, conClavesDeFaltantes, tieneValorReal,
+  SIN_LOS_SOLOS, plural, ladoUnico, textoFaltantes, textoSinComparar, textoNada, textoLado, marcasDeFaltantes, columnaDeFaltantes,
+} from './cruceDosLados.js';
 import { writeGroupedContractSheet, colLetter } from '../exports/contractSheet.js';
 import { periodSuffix } from '../utils/dates.js';
 import { resumenStats, RESUMEN_BLOCKS } from './resumenStats.js';
@@ -71,42 +74,64 @@ export const NR_CONCEPTS = [
 
 // ── Modo 1: Controlar ─────────────────────────────────────────────────────────
 
+const REPORTE = 'Reporte de NR';
+
+// Una corrida guardada antes de que se sumara un concepto no lo trae en `valores`. Es "sin dato", no una
+// falla: sin esto la pantalla entera se caía al abrir un cliente con una corrida vieja.
+const SIN_DATO = Object.freeze({ nrVal: null, tabVal: null, ctrl: null });
+const valorDe = (r, c) => r.valores?.[c.key] ?? SIN_DATO;
+
+const paresDe = r => NR_CONCEPTS.map(c => {
+  const v = valorDe(r, c);
+  return { key: c.key, rep: v.nrVal, tab: v.tabVal, ctrl: v.ctrl };
+});
+
+/** La cuenta del cruce: la comparten la tarjeta, el Detalle, las fichas, la planilla y el semáforo. */
+const medir = results => medirCruce(results.rows, paresDe, results.fuera);
+
+/** Los conceptos que se controlan: los que la corrida trae, menos los declarados ausentes (⊘) en el Paso 2. */
+function controlados(results) {
+  return NR_CONCEPTS.filter(c => !results.fuera?.omitidos.includes(c.key)
+    && (results.rows.length === 0 || results.rows.some(r => r.valores?.[c.key])));
+}
+
 export function summarizeNr(results) {
   const s = results.summary;
+  const m = medir(results);
+  const conceptos = controlados(results);
 
-  const { unitsWithDiff, diffTotalAmount, worstCase } = diffStats(
+  const { diffTotalAmount, worstCase } = diffStats(
     results.rows,
-    NR_CONCEPTS.map(c => ({ key: c.key, get: row => row.valores[c.key]?.ctrl ?? null, label: c.label })),
+    NR_CONCEPTS.map(c => ({ key: c.key, get: row => valorDe(row, c).ctrl, label: c.label })),
     (row, field) => `${field.label} — leg. ${row.legajo}`
   );
 
   // Concepto NR más afectado (el que aparece en más legajos con diferencia) —
   // más útil acá que "el peor caso individual" porque hay 19 conceptos posibles.
   const conceptCounts = NR_CONCEPTS
-    .map(c => ({ label: c.label, count: results.rows.filter(r => isDif(r.valores[c.key].ctrl)).length }))
+    .map(c => ({ label: c.label, count: results.rows.filter(r => isDif(valorDe(r, c).ctrl)).length }))
     .filter(c => c.count > 0)
     .sort((a, b) => b.count - a.count);
-  const contextNote = conceptCounts.length
-    ? `concepto más afectado: ${conceptCounts[0].label}${conceptCounts.length > 1 ? ` (+${conceptCounts.length - 1} más)` : ''}`
-    : `${NR_CONCEPTS.length} conceptos NR verificados`;
-
   return {
-    status:   s.conDif > 0 ? 'warning' : 'success',
-    headline: `${s.total} registros · ${s.sinTabData} sin datos en Tabulado`,
+    ...resumirCruce(m, {
+      nombreReporte: REPORTE,
+      conceptos: conceptos.length ? ['los conceptos no remunerativos'] : [],
+      notaDif: conceptCounts.length
+        ? `concepto más afectado: ${conceptCounts[0].label}${conceptCounts.length > 1 ? ` (+${conceptCounts.length - 1} más)` : ''}`
+        : '',
+      notaOk: `${conceptos.length} conceptos NR verificados`,
+    }),
     insights: [
       {
-        type:  s.conDif > 0 ? 'warning' : 'success',
-        label: 'empleados con al menos una diferencia NR',
+        type:  s.conDif > 0 ? 'warning' : (m.nada ? 'info' : 'success'),
+        label: 'empleados con al menos un importe NR distinto',
         value: s.conDif,
       },
+      ...insightsDelCruce(m, REPORTE),
     ],
-    unit: 'legajo',
-    unitsTotal: s.total,
-    unitsWithDiff,
     diffTotalAmount,
     worstCase,
-    contextNote,
-    resumen: resumenDelNr(results),
+    resumen: resumenDelNr(results, m),
   };
 }
 
@@ -131,10 +156,16 @@ export function runNr(nrRows, tabRows, mapping) {
     tabByLegajo.set(id, vals);
   }
 
-  // Reporte de NR: una fila por legajo, sumando sus liquidaciones.
-  const rows = [...groupRowsByLegajo(nrRows, nm.legajoColumn, { keyFn }).entries()].map(([legajo, group]) => {
-    const tabVals = tabByLegajo.get(legajo) ?? null;
+  const fuera = conceptosFuera(NR_CONCEPTS.map(c => ({ key: c.key, label: c.label, rep: nm[c.nrKey], tab: tm[c.tabKey] })));
+  const seControlan = NR_CONCEPTS.filter(c => !fuera.omitidos.includes(c.key));
 
+  // Una fila por legajo, sumando sus liquidaciones: los del Reporte de NR y los que sólo están en el
+  // Tabulado con algún concepto NR liquidado.
+  const rows = unirLegajos(
+    groupRowsByLegajo(nrRows, nm.legajoColumn, { keyFn }),
+    tabByLegajo,
+    vals => seControlan.some(c => tieneValorReal(vals[c.key])),
+  ).map(({ legajo, group, tab: tabVals, soloEn }) => {
     const valores = {};
     for (const c of NR_CONCEPTS) {
       const nrVal  = sumColumn(group, nm[c.nrKey]);
@@ -143,7 +174,7 @@ export function runNr(nrRows, tabRows, mapping) {
       valores[c.key] = { nrVal, tabVal, ctrl };
     }
 
-    return { legajo, valores, sinTabData: !tabVals };
+    return { legajo, valores, soloEn, sinTabData: !tabVals };
   });
 
   // El CÓDIGO de concepto de cada columna del Tabulado que alimentó el cruce.
@@ -170,87 +201,24 @@ export function runNr(nrRows, tabRows, mapping) {
     // El modo de clave de legajo del cliente (D-038), para los cortes cruzados
     // del Resumen (specs/vista-estandar-resumen.md §4).
     legajoKeyMode: mapping.legajoKeyMode || null,
+    // Qué concepto no se cruza por cómo se asignaron las columnas en el Paso 2.
+    fuera,
     // El puente del Resumen: Total Tabulado → Diferencia comparada → Total
     // Reporte NR. Es EL caso que motivó D-086: un concepto liquidado de un solo
     // lado no resta contra cero del otro, se informa aparte.
-    bridge: bridgeDelRunNr(rows),
-  };
-}
-
-/**
- * El puente del Resumen (D-086). Recorre, por legajo y por concepto, los
- * mismos `valores[key] = { nrVal, tabVal, ctrl }` que ya calculó este `run()` —
- * el mismo par que arma la ficha de cada legajo (`buildFichasNr`), acá sumado
- * sobre TODA la corrida en vez de sobre un legajo.
- *
- * Un concepto que ningún legajo liquidó (`hasValor` falso en las dos fuentes)
- * no entra ni a un total ni al otro: no es que esté "de un solo lado", es que
- * no se liquidó en el período, y contarlo movería los totales sin motivo.
- */
-function bridgeDelRunNr(rows) {
-  const relevantes = rows.filter(hasAnyNrValue);
-  if (relevantes.length === 0) return null;
-
-  let totalTabulado = 0, totalReporte = 0, diffComparada = 0;
-  let tabSoloCount = 0, tabSoloAmount = 0, repSoloCount = 0, repSoloAmount = 0;
-
-  for (const r of relevantes) {
-    for (const c of NR_CONCEPTS) {
-      const v = r.valores[c.key];
-      if (!hasValor(v)) continue;
-      if (v.tabVal !== null) totalTabulado += v.tabVal;
-      if (v.nrVal  !== null) totalReporte  += v.nrVal;
-      if (v.ctrl !== null) {
-        diffComparada += v.ctrl;
-      } else if (v.tabVal !== null) {
-        tabSoloCount++; tabSoloAmount += v.tabVal;
-      } else if (v.nrVal !== null) {
-        repSoloCount++; repSoloAmount += v.nrVal;
-      }
-    }
-  }
-
-  const soloCount = tabSoloCount + repSoloCount;
-  return {
-    steps: [
-      { label: 'Total Tabulado', amount: totalTabulado, tone: 'ink' },
-      { label: 'Diferencia comparada', amount: diffComparada, tone: 'error' },
-      { label: 'Total Reporte NR', amount: totalReporte, tone: 'ink' },
-    ],
-    proportion: {
-      parts: [
-        { tone: 'neutral', amount: Math.abs(totalTabulado), label: 'Total Tabulado' },
-        { tone: 'error',   amount: Math.abs(diffComparada), label: 'Diferencia comparada' },
-      ],
-    },
-    uncompared: soloCount === 0 ? null : {
-      label: (() => {
-        const bits = [];
-        if (tabSoloCount > 0) bits.push(`${tabSoloCount} concepto${tabSoloCount === 1 ? '' : 's'} sólo en el Tabulado`);
-        if (repSoloCount > 0) bits.push(`${repSoloCount} concepto${repSoloCount === 1 ? '' : 's'} sólo en el Reporte NR`);
-        return `${bits.join(' y ')}, por`;
-      })(),
-      amount: tabSoloAmount + repSoloAmount,
-    },
+    bridge: puenteDelCruce(rows, paresDe, fuera, {
+      totalReporte: 'Total Reporte NR', nombreReporte: 'Reporte NR', contar: ['concepto', 'conceptos'],
+    }),
   };
 }
 
 // "Tiene valor real" es otra pregunta que "difiere", así que el monto de
-// diferencia del cliente no entra acá (D-069): con el monto en $ 100 una
-// indemnización de $ 50 dejaría de existir para el control en vez de salir
-// como diferencia.
-const VALOR_REAL_EPS = 0.01;
-const tieneValor = v => v !== null && Math.abs(v) > VALOR_REAL_EPS;
+// diferencia del cliente no entra acá (D-069).
+const tieneValor = tieneValorReal;
 
 /** ¿Este concepto tiene algún valor real en alguna de las dos fuentes? */
 function hasValor(v) {
   return tieneValor(v.nrVal) || tieneValor(v.tabVal);
-}
-
-// Un empleado es "relevante" si tiene algún valor NR (Tab o reporte) distinto de cero.
-// Filtra el ruido de legajos que no cobran ningún concepto no remunerativo.
-function hasAnyNrValue(r) {
-  return Object.values(r.valores).some(hasValor);
 }
 
 // Qué cuenta como diferencia: el monto que el cliente puso en "Umbrales" (D-069).
@@ -272,18 +240,18 @@ function instanciasPorConceptoNr(rows) {
   const out = [];
   for (const r of rows) {
     for (const c of NR_CONCEPTS) {
-      const v = r.valores[c.key];
+      const v = valorDe(r, c);
       if (v.ctrl !== null && isDif(v.ctrl)) out.push({ legajo: r.legajo, concepto: c, dif: v.ctrl });
     }
   }
   return out;
 }
 
-function resumenDelNr(results) {
+function resumenDelNr(results, m) {
   const legajoKey = makeLegajoKey(results.legajoKeyMode);
   const instancias = instanciasPorConceptoNr(results.rows);
 
-  return resumenStats({
+  const resumen = resumenStats({
     unit: 'legajo',
     tolerance: currentTolerance(),
     rows: instancias,
@@ -295,6 +263,7 @@ function resumenDelNr(results) {
     // Este control no trae empresa: una sola razón social por corrida.
     notApplicable: ['group'],
   });
+  return conClavesDeFaltantes(resumen, m.solos, { key: r => legajoKey(r.legajo) });
 }
 
 export function renderNrResults(results, container) {
@@ -305,16 +274,18 @@ export function renderNrResults(results, container) {
     return;
   }
 
-  const rowDiffConcepts = r => NR_CONCEPTS.filter(c => isDif(r.valores[c.key].ctrl));
-  const rowHasDiff = r => rowDiffConcepts(r).length > 0;
-  const rowDiffAmount = r => rowDiffConcepts(r).reduce((s, c) => s + Math.abs(r.valores[c.key].ctrl), 0);
+  const rowDiffConcepts = r => NR_CONCEPTS.filter(c => isDif(valorDe(r, c).ctrl));
+  const rowDiffAmount = r => rowDiffConcepts(r).reduce((s, c) => s + Math.abs(valorDe(r, c).ctrl), 0);
 
-  // Empleados con algún valor NR (los "evaluables"); dentro de ellos, los que tienen diferencia.
-  const relevantRows = rows.filter(hasAnyNrValue);
-  const diffRows     = relevantRows.filter(rowHasDiff);
-  const okCount      = relevantRows.length - diffRows.length;
+  // Empleados con algún valor NR en cualquiera de los dos archivos; dentro de ellos, los que tienen diferencia.
+  const m = medir(results);
+  const relevantRows = m.relevantes;
+  const diffRows     = m.conDif;
+  const conceptos    = controlados(results);
   const noNrCount    = rows.length - relevantRows.length;
   const totalDiffAmount = diffRows.reduce((s, r) => s + rowDiffAmount(r), 0);
+  const faltantes    = textoFaltantes(m, REPORTE);
+  const sinComparar  = textoSinComparar(m, REPORTE);
 
   container.innerHTML = '';
 
@@ -323,33 +294,58 @@ export function renderNrResults(results, container) {
     // Con diferencias lo primero que se ve es POR QUÉ falla (§2): abre en Fichas.
     conDiferencias: diffRows.length > 0,
     resumen(panel) {
-      const tone = diffRows.length === 0 ? 'ok' : 'warn';
+      const limpio = !m.nada && diffRows.length === 0 && !m.incompleto;
       renderVerdict(panel, {
-        tone,
-        title: diffRows.length === 0
+        tone: limpio ? 'ok' : 'warn',
+        title: m.nada
+          ? 'No se pudo comparar ningún empleado.'
+          : limpio
           ? 'Todos los empleados con valores NR coinciden con el Tabulado.'
+          : diffRows.length === 0
+          ? 'No hay diferencias en lo que se pudo comparar, pero algo quedó afuera.'
           : `${diffRows.length} de ${relevantRows.length} empleados con NR tienen alguna diferencia.`,
-        body: diffRows.length === 0
-          ? `${relevantRows.length} empleado${relevantRows.length === 1 ? '' : 's'} con valores no remunerativos, verificados contra el Tabulado sin diferencias.`
-          : `Diferencia total de <strong>${fmtNum(totalDiffAmount)}</strong> entre los ${NR_CONCEPTS.length} conceptos no remunerativos. El detalle completo está en la solapa «Planilla».`,
+        body: m.nada
+          ? textoNada(m, { nombreReporte: REPORTE, conceptos: conceptos.length ? ['los conceptos no remunerativos'] : [] })
+          : [
+            limpio ? `${plural(relevantRows.length, 'empleado', 'empleados')} con valores no remunerativos, verificados contra el Tabulado sin diferencias.` : '',
+            faltantes ? `<strong>${faltantes}</strong>.` : '',
+            sinComparar ? `Quedó afuera: <strong>${sinComparar}</strong>.` : '',
+            totalDiffAmount > 0
+              ? `Diferencia total de <strong>${fmtNum(totalDiffAmount)}</strong> entre los ${conceptos.length} conceptos no remunerativos. El detalle completo está en la solapa «Planilla».`
+              : '',
+          ].filter(Boolean).join(' '),
       });
 
       renderTiles(panel, [
         { label: 'Empleados con NR', value: relevantRows.length,
-          sub: noNrCount > 0 ? `${noNrCount} sin valores NR (no se muestran)` : 'del total del Tabulado' },
-        { label: 'Sin diferencia', value: okCount, tone: 'ok' },
-        { label: 'Con diferencia', value: diffRows.length, tone: diffRows.length > 0 ? 'error' : 'ok' },
-        { label: 'Diferencia total', value: fmtNum(totalDiffAmount), tone: diffRows.length > 0 ? 'error' : 'ok' },
+          sub: m.sinComparar.length > 0 ? `${m.sinComparar.length} sin comparar`
+            : noNrCount > 0 ? `${noNrCount} sin valores NR (no se muestran)` : 'en alguno de los dos archivos' },
+        { label: 'Sin diferencia', value: m.sinDiferencia.length, tone: m.sinDiferencia.length > 0 ? 'ok' : undefined },
+        { label: 'Con diferencia', value: diffRows.length, tone: diffRows.length > 0 ? 'error' : (m.nada ? undefined : 'ok'),
+          sub: faltantes || undefined },
+        { label: 'Diferencia total', value: m.nada ? '—' : fmtNum(totalDiffAmount), tone: totalDiffAmount > 0 ? 'error' : undefined,
+          sub: faltantes ? SIN_LOS_SOLOS : undefined },
       ]);
 
       if (diffRows.length > 0) {
-        const top = [...diffRows].sort((a, b) => rowDiffAmount(b) - rowDiffAmount(a)).slice(0, 5);
+        // Al que está en un solo archivo lo ordena su importe: no tiene una resta que mirar.
+        const pesoDe = r => (m.esSolo(r) ? m.importeDeUnLado(r) : rowDiffAmount(r));
+        const top = [...diffRows].sort((a, b) => pesoDe(b) - pesoDe(a)).slice(0, 5);
         renderIssues(panel, {
           heading: `Casos para revisar · ${top.length} de ${diffRows.length}`,
           items: top.map(r => {
-            const concepts = rowDiffConcepts(r).sort((a, b) => Math.abs(r.valores[b.key].ctrl) - Math.abs(r.valores[a.key].ctrl));
+            if (m.esSolo(r)) {
+              return {
+                sev: 'hi',
+                who: `Legajo ${r.legajo}`,
+                what: textoLado(r, REPORTE),
+                why: 'Está en un solo archivo: el importe es el que trae ése.',
+                right: fmtNum(m.importeDeUnLado(r)),
+              };
+            }
+            const concepts = rowDiffConcepts(r).sort((a, b) => Math.abs(valorDe(r, b).ctrl) - Math.abs(valorDe(r, a).ctrl));
             const worst = concepts[0];
-            const worstVal = r.valores[worst.key].ctrl;
+            const worstVal = valorDe(r, worst).ctrl;
             const rest = concepts.length - 1;
             return {
               sev: concepts.length > 1 ? 'hi' : 'lo',
@@ -362,8 +358,8 @@ export function renderNrResults(results, container) {
         });
       }
     },
-    fichas(panel) { renderNrFichas(panel, { relevantRows, results }); },
-    planilla(panel) { renderNrPlanilla(panel, { relevantRows, diffRows, results }); },
+    fichas(panel) { renderNrFichas(panel, { relevantRows, results, m, conceptos }); },
+    planilla(panel) { renderNrPlanilla(panel, { relevantRows, results, m, controlados: conceptos }); },
   });
 }
 
@@ -379,24 +375,13 @@ export function renderNrResults(results, container) {
 // siempre lo mismo en las 21 pantallas y por eso son sólo los cinco estados.
 
 /** Los conceptos que tienen algún valor real en la corrida — las columnas que se muestran. */
-function conceptosConValor(rows) {
-  return NR_CONCEPTS.filter(c => rows.some(r => hasValor(r.valores[c.key])));
+function conceptosConValor(rows, controlados = NR_CONCEPTS) {
+  return controlados.filter(c => rows.some(r => hasValor(valorDe(r, c))));
 }
 
-/**
- * En qué estado cerró un legajo. Se miran SÓLO los conceptos que ese legajo
- * liquidó: los otros 15 vienen en `null` porque no se liquidaron, y contarlos
- * dejaría a todos los legajos en "Sin comparar" — que es distinto de "el
- * concepto está de un solo lado", que sí es un sin comparar de verdad.
- */
-function estadoDeLegajoNr(r, conceptos) {
-  const suyos = conceptos.filter(c => hasValor(r.valores[c.key]));
-  return estadoDeFila(suyos.map(c => r.valores[c.key].ctrl));
-}
-
-/** Cuántos conceptos de este legajo tienen diferencia. */
-function difsDeLegajo(r) {
-  return NR_CONCEPTS.filter(c => isDif(r.valores[c.key].ctrl)).length;
+/** Cuántos conceptos de este legajo tienen diferencia. El que está en un solo archivo los tiene todos. */
+function difsDeLegajo(r, m) {
+  return m.esSolo(r) ? m.cuantosConceptos(r) : NR_CONCEPTS.filter(c => isDif(valorDe(r, c).ctrl)).length;
 }
 
 /**
@@ -409,11 +394,11 @@ function difsDeLegajo(r) {
  * (`nr_<key>` · `tab_<key>` · `<key>`), así que la pantalla y el archivo nombran
  * lo mismo y un total se puede escribir una sola vez para los dos.
  */
-function filasDePlanilla(rows, conceptos) {
+function filasDePlanilla(rows, conceptos, m) {
   return rows.map(r => {
-    const fila = { legajo: r.legajo, difs: difsDeLegajo(r), _row: r };
+    const fila = { legajo: r.legajo, difs: difsDeLegajo(r, m), _row: r };
     for (const c of conceptos) {
-      const { nrVal, tabVal, ctrl } = r.valores[c.key];
+      const { nrVal, tabVal, ctrl } = valorDe(r, c);
       fila[`nr_${c.key}`]  = nrVal;
       fila[`tab_${c.key}`] = tabVal;
       fila[c.key]          = ctrl;
@@ -432,8 +417,8 @@ function totalDeColumna(rows, key) {
  * El TOTAL de una columna CTRL es la **resta de los totales** (Σ Tab − Σ Reporte)
  * y no la suma de la columna: son números distintos en cuanto un legajo no se
  * pudo comparar —el que está en el reporte y no en el Tabulado suma de un lado y
- * de ninguno del otro—, y el de la resta es el que muestra el puente del Resumen.
- * Si acá saliera la suma de la columna, la misma pantalla diría dos cosas.
+ * de ninguno del otro—, y las tres celdas del TOTAL tienen que cerrar entre sí. El
+ * puente del Resumen muestra esos legajos aparte de la diferencia comparada.
  *
  * Con un solo lado del concepto liquidado no hay resta que mostrar: la celda va
  * vacía, no en cero (`null` no es `0`).
@@ -444,16 +429,18 @@ function totalCtrl(rows, c) {
   return (tab === null || nr === null) ? null : tab - nr;
 }
 
-function renderNrPlanilla(container, { relevantRows, diffRows, results }) {
-  const conceptos = conceptosConValor(relevantRows);
-  const ocultos = NR_CONCEPTS.length - conceptos.length;
-  const filas = filasDePlanilla(relevantRows, conceptos);
+function renderNrPlanilla(container, { relevantRows, results, m, controlados }) {
+  const conceptos = conceptosConValor(relevantRows, controlados);
+  const ocultos = controlados.length - conceptos.length;
+  const ausentes = NR_CONCEPTS.filter(c => results.fuera?.omitidos.includes(c.key));
+  const filas = filasDePlanilla(relevantRows, conceptos, m);
 
   const columns = [
     { key: 'legajo', label: 'Legajo', band: 'Identificación' },
     { key: 'difs', label: '# Difs', sub: 'conceptos con diferencia', band: 'Identificación',
       cell: (f) => `<strong style="color:var(${f.difs > 0 ? '--color-danger' : '--color-success'});">${f.difs}</strong>`,
       total: false },
+    ...columnaDeFaltantes(relevantRows, REPORTE).map(c => ({ ...c, total: false })),
     // Una banda por concepto y, adentro, las tres columnas de siempre: lo que
     // informa el Reporte de NR, lo que dice el Tabulado y la resta — el mismo
     // molde que el Control de Brutos (pedido de Willy, 2026-09-03). Antes acá
@@ -478,8 +465,8 @@ function renderNrPlanilla(container, { relevantRows, diffRows, results }) {
     `${c.label} (NR)`, `${c.label} (Tab)`, `${c.label} (Dif)`,
   ])];
   const csvRows = () => relevantRows.map(r => [
-    r.legajo, difsDeLegajo(r), ...NR_CONCEPTS.flatMap(c => {
-      const { nrVal, tabVal, ctrl } = r.valores[c.key];
+    r.legajo, difsDeLegajo(r, m), ...NR_CONCEPTS.flatMap(c => {
+      const { nrVal, tabVal, ctrl } = valorDe(r, c);
       return [fmtNum(nrVal), fmtNum(tabVal), fmtNum(ctrl)];
     }),
   ]);
@@ -488,20 +475,21 @@ function renderNrPlanilla(container, { relevantRows, diffRows, results }) {
     columns,
     rows: filas,
     unitLabel: 'legajos',
-    estadoDe: (f) => estadoDeLegajoNr(f._row, conceptos),
-    marcas: conceptos.map(c => ({
-      value: c.key, label: c.label, match: (f) => hasValor(f._row.valores[c.key]),
-    })),
+    estadoDe: (f) => m.estadoDe(f._row),
+    marcas: [
+      ...marcasDeFaltantes(relevantRows, REPORTE, f => f._row ?? f),
+      ...conceptos.map(c => ({ value: c.key, label: c.label, match: (f) => hasValor(valorDe(f._row, c)) })),
+    ],
     getLabel: (f) => `${f.legajo}`,
     searchLabel: 'Buscar legajo',
     stickyCols: 2,
-    empty: `Ningún empleado tiene valor real en los ${NR_CONCEPTS.length} conceptos NR.`,
+    empty: `Ningún empleado tiene valor real en los ${controlados.length} conceptos NR.`,
     beforeTable: (host) => {
       // Con cero diferencias igual se muestra la tabla de evaluados: es el
       // respaldo de que el control se corrió y cerró — y es lo que el analista
       // archiva. Antes acá se salía con el cartel de OK y sin tabla, y eso se
       // llevaba puesto el exportable.
-      if (diffRows.length > 0) return;
+      if (m.nada || m.conDif.length > 0 || m.incompleto) return;
       const ok = document.createElement('div');
       ok.className = 'alert alert--success';
       ok.style.cssText = 'margin:var(--sp-3);padding:var(--sp-3) var(--sp-4);';
@@ -516,11 +504,12 @@ function renderNrPlanilla(container, { relevantRows, diffRows, results }) {
       pie.textContent = 'Cada concepto trae lo que informa el Reporte de NR, lo que dice el '
         + 'Tabulado y la resta Tab − NR. La última fila es el total de cada columna.'
         + (ocultos > 0 ? ` Se ocultan ${ocultos} concepto${ocultos === 1 ? '' : 's'} sin valores en el período.` : '')
+        + (ausentes.length > 0 ? ` Declarado ausente en el Paso 2, no se controla: ${ausentes.map(c => c.label).join(', ')}.` : '')
         + ' En el .xlsx la resta va como fórmula, apuntando a las dos celdas de la fila.';
       host.appendChild(pie);
     },
     onExport: (exportEl) => renderExportMenu(exportEl, {
-      onExcel: () => exportNrToXlsx({ ...results, rows: relevantRows }),
+      onExcel: () => exportNrToXlsx({ ...results, rows: relevantRows }, m),
       onCsv:   () => downloadCsv(csvHeaders, csvRows(), `NR_Control_${periodSuffix(results.period)}.csv`),
       onCopy:  () => copyRowsToClipboard(csvHeaders, csvRows()),
     }),
@@ -543,8 +532,8 @@ function renderNrPlanilla(container, { relevantRows, diffRows, results }) {
 // instrucción.
 
 /** Los conceptos que este legajo tiene con valor real en alguna de las dos fuentes. */
-function conceptosDeLegajo(r) {
-  return NR_CONCEPTS.filter(c => hasValor(r.valores[c.key]));
+function conceptosDeLegajo(r, controlados) {
+  return controlados.filter(c => hasValor(valorDe(r, c)));
 }
 
 /** Suma que respeta `null`: sin ningún dato el total es `null`, no `0`. */
@@ -589,14 +578,14 @@ const NO_APLICA_NR = {};
 
 /** Los descriptores de ficha del control: uno por legajo con algún valor NR.
  *  Exportada para el test: es donde se decide qué dice cada tarjeta. */
-export function buildFichasNr(relevantRows, codigos) {
+export function buildFichasNr(relevantRows, codigos, { m = medir({ rows: relevantRows }), conceptos: controlados = NR_CONCEPTS } = {}) {
   return relevantRows.map(r => {
-    const conceptos = conceptosDeLegajo(r);
-    const conDif = conceptos.filter(c => isDif(r.valores[c.key].ctrl));
-    const sinComparar = conceptos.filter(c => r.valores[c.key].ctrl === null);
+    const conceptos = conceptosDeLegajo(r, controlados);
+    const conDif = conceptos.filter(c => isDif(valorDe(r, c).ctrl));
+    const sinComparar = conceptos.filter(c => valorDe(r, c).ctrl === null);
 
-    const sumNr  = sumaONull(conceptos.map(c => r.valores[c.key].nrVal));
-    const sumTab = sumaONull(conceptos.map(c => r.valores[c.key].tabVal));
+    const sumNr  = sumaONull(conceptos.map(c => valorDe(r, c).nrVal));
+    const sumTab = sumaONull(conceptos.map(c => valorDe(r, c).tabVal));
     // **La diferencia se suma sólo sobre lo COMPARABLE, no como resta de los dos
     // totales.** Con la resta, un concepto que trae valor de un solo lado se
     // cuenta como si el otro lado valiera cero: un legajo con 7.000,00 en un
@@ -605,21 +594,32 @@ export function buildFichasNr(relevantRows, codigos) {
     // arriba siguen siendo los de cada archivo —eso es lo que el analista
     // compara—, y lo que quedó afuera se dice en la línea de contexto, en la
     // tabla con "—" y en la conclusión.
-    const difComparada = sumaONull(conceptos.map(c => r.valores[c.key].ctrl));
+    const difComparada = sumaONull(conceptos.map(c => valorDe(r, c).ctrl));
     // Lo que hay para revisar es la suma de las diferencias EN VALOR ABSOLUTO de
     // los conceptos que las tienen — el mismo número que el tile "Diferencia
     // total" del Resumen totaliza. No es el neto: un legajo con +12.000 en un
     // concepto y −12.000 en otro tiene neto cero y dos conceptos mal, y ése es
     // justo el caso que la ficha existe para mostrar.
-    const aRevisar = conDif.reduce((s, c) => s + Math.abs(r.valores[c.key].ctrl), 0);
+    const aRevisar = conDif.reduce((s, c) => s + Math.abs(valorDe(r, c).ctrl), 0);
 
-    const base = { id: r.legajo, row: r, conceptos, conDif, sinComparar, sumNr, sumTab, difComparada, aRevisar };
+    // El que está en un solo archivo es una diferencia, pero no hay una resta que revisar: se informa el
+    // importe del lado que lo tiene, con su nombre, y no se suma a "A revisar" (D-086).
+    const soloEn = m.esSolo(r) ? ladoUnico(r) : null;
+
+    const base = {
+      id: r.legajo, row: r, conceptos, conDif, sinComparar, sumNr, sumTab, difComparada, aRevisar, soloEn,
+      nControlados: controlados.length,
+      nDifs: difsDeLegajo(r, m),
+      peso: soloEn ? m.importeDeUnLado(r) : aRevisar,
+    };
     // El mismo estado que la planilla, con la misma función: si la ficha y la
     // fila contaran distinto, la misma pantalla se contradiría.
-    base.estado = estadoDeLegajoNr(r, conceptos);
+    base.estado = m.estadoDe(r);
     return { ...base, ...presentacionNr(base, codigos) };
   });
 }
+
+const importeEnUnLado = f => `Importe en el ${f.soloEn === 'tabulado' ? 'Tabulado' : 'Reporte NR'}`;
 
 /** Lo que se ve: la tarjeta cerrada arriba y el cuerpo que se dibuja al abrir. */
 function presentacionNr(f, codigos) {
@@ -629,7 +629,7 @@ function presentacionNr(f, codigos) {
 
   // El peor concepto: es el que da el badge, o sea la causa principal.
   const peor = [...conDif].sort((a, b) =>
-    Math.abs(r.valores[b.key].ctrl) - Math.abs(r.valores[a.key].ctrl))[0] || null;
+    Math.abs(valorDe(r, b).ctrl) - Math.abs(valorDe(r, a).ctrl))[0] || null;
 
   return {
     unit: r.legajo,
@@ -638,15 +638,17 @@ function presentacionNr(f, codigos) {
     tag: { text: nIndem === conceptos.length ? 'Indemnizatorios' : nIndem > 0 ? 'Indem. + otros NR' : 'Otros NR' },
     badge: badgeNr(f, peor, codigos),
     context: [
-      `${conceptos.length} de ${NR_CONCEPTS.length} conceptos con valor`,
-      conDif.length > 0
+      `${conceptos.length} de ${f.nControlados} conceptos con valor`,
+      f.soloEn
+        ? textoLado(r, REPORTE)
+        : conDif.length > 0
         ? `${conDif.length} con diferencia`
         : sinComparar.length > 0 ? 'ninguna diferencia comparable' : 'todos coinciden',
-      sinComparar.length > 0 ? `${sinComparar.length} de un solo lado` : null,
+      sinComparar.length > 0 && !f.soloEn ? `${sinComparar.length} de un solo lado` : null,
     ],
     marks: pillsNr(f, codigos),
-    amountLabel: 'A revisar',
-    amount: f.aRevisar,
+    amountLabel: f.soloEn ? importeEnUnLado(f) : 'A revisar',
+    amount: f.peso,
     amountTone: sev === 'error' ? 'error' : sev === 'warn' ? 'warn' : undefined,
     body: {
       // 1. La tira: el total del reporte de NR contra el total del Tabulado, y
@@ -659,7 +661,7 @@ function presentacionNr(f, codigos) {
         { label: 'Reporte NR', value: f.sumNr },
         { label: 'Tabulado', value: f.sumTab },
         { label: 'Diferencia comparada', value: f.difComparada, invert: true },
-        {
+        f.soloEn ? { label: importeEnUnLado(f), value: f.peso, residuo: true } : {
           label: conDif.length > 0
             ? `A revisar · ${conDif.length} de ${conceptos.length} concepto${conceptos.length === 1 ? '' : 's'}`
             : 'A revisar',
@@ -679,11 +681,12 @@ function presentacionNr(f, codigos) {
           { key: 'dif', label: 'Tab − NR', num: true },
         ],
         rows: ordenarConceptos(conceptos, r).map(c => {
-          const v = r.valores[c.key];
+          const v = valorDe(r, c);
           return {
             concepto: etiquetaConcepto(c, codigos),
             tab: v.tabVal, nr: v.nrVal, dif: v.ctrl,
-            tone: v.ctrl === null || Math.abs(v.ctrl) <= CENTAVO_NR
+            // El que falta entero en un archivo se pinta igual: del otro lado hay de más o de menos.
+            tone: f.soloEn ? (f.soloEn === 'tabulado' ? 'pos' : 'neg') : v.ctrl === null || Math.abs(v.ctrl) <= CENTAVO_NR
               ? undefined : (v.ctrl > 0 ? 'pos' : 'neg'),
           };
         }),
@@ -702,14 +705,14 @@ const CENTAVO_NR = 0.01;
  *  comparar, y al final lo que cerró. */
 function ordenarConceptos(conceptos, r) {
   const rango = (c) => {
-    const d = r.valores[c.key].ctrl;
+    const d = valorDe(r, c).ctrl;
     if (d === null) return 1;
     return isDif(d) ? 0 : 2;
   };
   return [...conceptos].sort((a, b) => {
     const ra = rango(a), rb = rango(b);
     if (ra !== rb) return ra - rb;
-    return Math.abs(r.valores[b.key].ctrl ?? 0) - Math.abs(r.valores[a.key].ctrl ?? 0);
+    return Math.abs(valorDe(r, b).ctrl ?? 0) - Math.abs(valorDe(r, a).ctrl ?? 0);
   });
 }
 
@@ -717,15 +720,15 @@ function ordenarConceptos(conceptos, r) {
 function badgeNr(f, peor, codigos) {
   const r = f.row;
   if (peor) {
-    const v = r.valores[peor.key].ctrl;
+    const v = valorDe(r, peor).ctrl;
     return {
       text: `${etiquetaConcepto(peor, codigos)} ${fmtSigned(v)}`,
       title: `El Tabulado tiene ${v > 0 ? 'de más' : 'de menos'} que el Reporte NR en este concepto.`,
       tone: 'error',
     };
   }
-  if (r.sinTabData) {
-    return { text: 'No está en el Tabulado', tone: 'warn' };
+  if (ladoUnico(r)) {
+    return { text: textoLado(r, REPORTE), tone: f.soloEn ? 'error' : 'warn' };
   }
   if (f.sinComparar.length > 0) {
     return {
@@ -750,7 +753,7 @@ function pillsNr(f, codigos) {
   const orden = ordenarConceptos(f.conceptos, r);
   const pills = orden.slice(0, MAX_PILLS_NR).map(c => ({
     text: etiquetaConcepto(c, codigos),
-    tone: isDif(r.valores[c.key].ctrl) || r.valores[c.key].ctrl === null ? 'info' : 'neutral',
+    tone: isDif(valorDe(r, c).ctrl) || valorDe(r, c).ctrl === null ? 'info' : 'neutral',
   }));
   const resto = orden.length - pills.length;
   if (resto > 0) pills.push({ text: `+${resto} más`, tone: 'neutral', title: orden.slice(MAX_PILLS_NR).map(c => etiquetaConcepto(c, codigos)).join(' · ') });
@@ -767,9 +770,18 @@ function conclusionNr(f, peor, codigos) {
       ? ' El otro concepto de este legajo ya cierra: no hace falta mirarlo.'
       : ` Los otros ${cerraron} conceptos de este legajo ya cierran: no hace falta mirarlos.`;
 
-  if (r.sinTabData) {
+  if (ladoUnico(r) === 'tabulado') {
     return {
-      tone: 'warn',
+      tone: f.soloEn ? 'error' : 'warn',
+      title: 'Este legajo liquidó NR en el Tabulado y no aparece en el Reporte de NR',
+      text: 'El Tabulado trae valores NR para este legajo y el Reporte de NR no lo tiene. Confirmá que los dos '
+        + 'archivos sean del mismo mes y de la misma empresa: si lo son, al Reporte de NR le falta este legajo.',
+    };
+  }
+
+  if (ladoUnico(r) === 'reporte') {
+    return {
+      tone: f.soloEn ? 'error' : 'warn',
       title: 'Este legajo informa NR y no aparece en el Tabulado',
       text: 'El Reporte de NR trae valores para este legajo y el Tabulado del período no lo tiene en ninguna '
         + 'liquidación. Confirmá que los dos archivos sean del mismo mes y de la misma empresa antes de '
@@ -798,7 +810,7 @@ function conclusionNr(f, peor, codigos) {
     // Con el importe y de qué lado: es lo que le permite al analista buscarlo en
     // el archivo, y es plata que la diferencia de arriba NO incluye a propósito.
     const cuales = f.sinComparar.map(c => {
-      const v = r.valores[c.key];
+      const v = valorDe(r, c);
       const lado = v.tabVal !== null ? 'el Tabulado' : 'el Reporte de NR';
       const monto = v.tabVal !== null ? v.tabVal : v.nrVal;
       return `${etiquetaConcepto(c, codigos)} (${fmtNum(monto)} en ${lado}, nada del otro lado)`;
@@ -833,43 +845,43 @@ function conclusionNr(f, peor, codigos) {
   };
 }
 
-function renderNrFichas(panel, { relevantRows, results }) {
+function renderNrFichas(panel, { relevantRows, results, m, conceptos: controlados }) {
   const codigos = results.codigos || {};
-  const fichas = buildFichasNr(relevantRows, codigos);
+  const fichas = buildFichasNr(relevantRows, codigos, { m, conceptos: controlados });
   // El universo de `Marcas ▾`: los mismos conceptos que son columnas en la
   // planilla, así el desplegable de las dos solapas ofrece lo mismo.
-  const conceptos = conceptosConValor(relevantRows);
+  const conceptos = conceptosConValor(relevantRows, controlados);
 
   renderFichasPanel(panel, {
     fichas,
     unitLabel: 'legajos',
     estadoDe: f => f.estado,
     noAplica: NO_APLICA_NR,
-    marcas: marcasNr(conceptos, codigos),
+    marcas: [...marcasDeFaltantes(relevantRows, REPORTE, f => f.row ?? f), ...marcasNr(conceptos, codigos)],
     ordenes: [
-      { value: 'aRevisar', label: 'Mayor diferencia', compare: (a, b) => b.aRevisar - a.aRevisar },
-      { value: 'conceptos', label: 'Más conceptos con diferencia', compare: (a, b) => b.conDif.length - a.conDif.length },
+      { value: 'aRevisar', label: 'Mayor diferencia', compare: (a, b) => b.peso - a.peso },
+      { value: 'conceptos', label: 'Más conceptos con diferencia', compare: (a, b) => b.nDifs - a.nDifs },
       { value: 'legajo', label: 'Legajo', compare: (a, b) => String(a.id).localeCompare(String(b.id), undefined, { numeric: true }) },
     ],
     getLabel: f => `${f.id}`,
     getAmount: f => f.aRevisar,
     amountLabel: 'Σ a revisar',
-    onExport: (exportEl) => mountNrExportMenu(exportEl, { rows: relevantRows, results }),
+    onExport: (exportEl) => mountNrExportMenu(exportEl, { rows: relevantRows, results, m }),
   });
 }
 
 /** Los tres ítems del ⬇ Exportar ▾ de la solapa Fichas. Siempre los 19
  *  conceptos y todos los legajos evaluados: el filtro de pantalla recorta lo que
  *  se ve, no lo que se archiva. */
-function mountNrExportMenu(exportEl, { rows, results }) {
+function mountNrExportMenu(exportEl, { rows, results, m }) {
   const csvHeaders = ['Legajo', '# Difs', ...NR_CONCEPTS.map(c => c.label)];
   const csvRows = () => rows.map(r => [
     r.legajo,
-    NR_CONCEPTS.filter(c => isDif(r.valores[c.key].ctrl)).length,
-    ...NR_CONCEPTS.map(c => fmtNum(r.valores[c.key].ctrl)),
+    difsDeLegajo(r, m),
+    ...NR_CONCEPTS.map(c => fmtNum(valorDe(r, c).ctrl)),
   ]);
   renderExportMenu(exportEl, {
-    onExcel: () => exportNrToXlsx({ ...results, rows }),
+    onExcel: () => exportNrToXlsx({ ...results, rows }, m),
     onCsv:   () => downloadCsv(csvHeaders, csvRows(), `NR_Control_${periodSuffix(results.period)}.csv`),
     onCopy:  () => copyRowsToClipboard(csvHeaders, csvRows()),
   });
@@ -1088,16 +1100,17 @@ function renderNrReportePlanilla(container, { relevantRows, conceptsWithValue, r
  *
  * @param {object[]} rows      filas de `runNr()` (`valores[key] = { nrVal, tabVal, ctrl }`)
  * @param {object}   contract  `EXPORT_CONTRACTS.nr`
+ * @param {object}   [m]       la cuenta del cruce (`medirCruce`)
  */
-export function nrControlarRows(rows, contract) {
+export function nrControlarRows(rows, contract, m = medir({ rows })) {
   const colDe = key => colLetter(contract.columns.findIndex(c => c.key === key) + 1);
   const primeraFilaDatos = (contract.headerRows || 1) + 1;
 
   return rows.map((r, i) => {
     const filaExcel = primeraFilaDatos + i;
-    const flat = { legajo: r.legajo, difs: NR_CONCEPTS.filter(c => isDif(r.valores[c.key].ctrl)).length };
+    const flat = { legajo: r.legajo, difs: difsDeLegajo(r, m) };
     for (const c of NR_CONCEPTS) {
-      const { nrVal, tabVal, ctrl } = r.valores[c.key];
+      const { nrVal, tabVal, ctrl } = valorDe(r, c);
       flat[`nr_${c.key}`]  = nrVal;
       flat[`tab_${c.key}`] = tabVal;
       // Sin los dos lados no hay resta que mostrar: la celda queda vacía, no en
@@ -1158,7 +1171,7 @@ export function nrControlarTotalRow(flat, contract) {
   return total;
 }
 
-async function exportNrToXlsx(results) {
+async function exportNrToXlsx(results, m) {
   await loadExcelJS();
 
   const { EXPORT_CONTRACTS } = await import('../exports/contracts.js');
@@ -1167,7 +1180,7 @@ async function exportNrToXlsx(results) {
   const wb = new window.ExcelJS.Workbook();
   wb.creator = 'H&A Controles Nómina';
   wb.created = new Date();
-  const flat     = nrControlarRows(results.rows, contract);
+  const flat     = nrControlarRows(results.rows, contract, m);
   const totalRow = nrControlarTotalRow(flat, contract);
   writeGroupedContractSheet(wb, contract, flat, { ...(totalRow ? { totalRow } : {}) });
   await downloadWorkbook(wb, `NR_Control_${periodSuffix(results.period)}.xlsx`);

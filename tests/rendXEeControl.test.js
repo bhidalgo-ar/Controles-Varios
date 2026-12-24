@@ -20,7 +20,8 @@
 // navegador. No se ejercita nada de esos módulos acá.
 globalThis.document = { addEventListener: () => {} };
 
-const { runRendXEe, summarizeRendXEe } = await import('./js/controls/rendXEe.js');
+const { runRendXEe, summarizeRendXEe, renderRendXEeResults } = await import('./js/controls/rendXEe.js');
+const { htmlDelResumen, tarjeta } = await import('./tests/helpers/solapaResumen.js');
 
 let ok = 0, fail = 0;
 function assert(desc, val, detalle) {
@@ -210,6 +211,48 @@ const baseMapping = () => ({
   const f = res.rows.find(r => r.legajo === '5');
   assert('FAL suma el 6097 aunque la agrupación guardada no traiga la categoría',
     casi(f.fal, 7) && casi(f.calcTotal, 1007) && casi(f.dif, 0), f);
+}
+
+// ── 9) El verde sólo si de verdad se comparó (REN-7) ─────────────────────────
+{
+  const { semaforoTierOf } = await import('./js/controls/semaforo.js');
+  const T = (leg, precio) => ({ ID_EMPLEADO: leg, APELLIDO_NOMBRE: 'SANGUINETTI JAVIER', '1003-SUELDO': precio });
+  const dos = (tab2Rows) => ({ ...baseMapping(), tab2: baseMapping().tab, tab2Rows });
+  const correr = (rep, tab, m = baseMapping()) => {
+    const res = runRendXEe(rep.map(([Legajo, CostoTotal]) => ({ Legajo, CostoTotal })), tab, m);
+    const s = summarizeRendXEe(res);
+    return { res, s, tier: semaforoTierOf(s) };
+  };
+
+  const nadie = correr([['1', 1000], ['2', 2000]], [T('100', 5)], dos([T('200', 7)]));
+  assert('no coincide ningún legajo: «Sin controlar», no verde ni toda la nómina en rojo',
+    nadie.tier === 'unchecked' && nadie.s.unitsWithDiff === 0 && /Ningún legajo/.test(nadie.s.headline), nadie.s);
+
+  const unLado = correr([['1', 1000], ['2', 2000]], [T('1', 1000)], dos([T('3', 700), T('4', 0)]));
+  assert('con los dos Tabulados, el que está en un solo archivo es diferencia (de los dos lados)',
+    unLado.s.unitsWithDiff === 2 && unLado.tier === 'error' && unLado.s.resumen.unitKeys.length === 2, unLado.s);
+  assert('y el titular dice de qué lado está',
+    /1 sólo en el reporte/.test(unLado.s.headline) && /1 sólo en el Tabulado/.test(unLado.s.headline), unLado.s.headline);
+
+  const dif = tarjeta(htmlDelResumen(renderRendXEeResults, unLado.res), 'Dif. COSTO TOTAL')?.texto || '';
+  assert('la tarjeta de la diferencia dice qué deja afuera y cuánto da el TOTAL de la Planilla',
+    /COSTO TOTAL 0,00 sin contar 3 legajos que no se pudieron restar · con ésos, 1\.300,00: es el TOTAL de la Planilla en «Todos»/.test(dif), dif);
+  assert('…y si se comparó a todos, no aclara nada',
+    !/sin contar/.test(tarjeta(htmlDelResumen(renderRendXEeResults, correr([['1', 1000]], [T('1', 1000)]).res), 'Dif. COSTO TOTAL')?.texto));
+
+  const unTab = correr([['1', 1000], ['2', 2000]], [T('1', 1000)]);
+  assert('con un solo Tabulado, el del reporte sin par queda sin comparar: amarillo, no diferencia (D-036)',
+    unTab.s.unitsWithDiff === 0 && unTab.tier === 'warn', unTab.s);
+  assert('y si no falta nadie, un solo Tabulado sigue en verde', correr([['1', 1000]], [T('1', 1000)]).tier === 'ok');
+
+  const ilegible = correr([['1', 1000], ['2', '#N/A']], [T('1', 1000), T('2', 500)]);
+  assert('un Costo Total ilegible impide el verde y se dice',
+    ilegible.tier === 'warn' && /1 legajo con el Costo Total vacío o ilegible/.test(ilegible.s.headline), ilegible.s);
+  assert('si no se pudo leer ninguno: «Sin controlar»',
+    correr([['1', '#N/A']], [T('1', 1000)]).tier === 'unchecked');
+
+  const sinUsar = correr([['1', 1000]], [T('1', 1000)], { ...baseMapping(), tab2: {}, tab2Rows: [T('2', 50)] });
+  assert('un Tabulado que no se pudo usar impide el verde', sinUsar.tier === 'warn', sinUsar.s);
 }
 
 console.log(`\n${ok} ✓  ${fail} ✗`);

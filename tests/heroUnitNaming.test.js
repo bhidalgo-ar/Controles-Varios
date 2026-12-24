@@ -299,6 +299,28 @@ function mkCtrl(controlId, label, unit, unitsTotal, unitsWithDiff, tier, extra =
     !hero.html.includes('<img src=x>') && hero.html.includes('&lt;img src=x&gt;'));
 }
 
+// ── 9b. La tarjeta de un control sin diferencias no afirma que comparó de más ─
+{
+  const card = (total, tier, extra) =>
+    buildCtrlCardsHtml([mkCtrl('brutos', 'Brutos', 'legajo', total, 0, tier, extra)], {}, true).replace(/<[^>]+>/g, ' ');
+  const nadie = card(0, 'warn', { headline: 'Dotación: nadie para evaluar en el período.', contextNote: '' });
+  assert('nadie evaluado: habla el titular, no "sin diferencias"',
+    nadie.includes('nadie para evaluar en el período') && !nadie.includes('sin diferencias'));
+  const sinTabla = card(0, 'warn', { headline: 'Vacaciones: el paquete no trae la tabla.' });
+  assert('…y el titular no sale dos veces', sinTabla.split('el paquete no trae la tabla').length === 2);
+  assert('nadie evaluado y sin titular: "Nadie para controlar"', card(0, 'warn').includes('Nadie para controlar'));
+
+  const gtn = card(12, 'warn', { warnText: null, contextNote: '3 avisos para revisar',
+    headline: 'GTN noviembre generado: el neto cierra con ER Net Paid en 0 de 12 empleados · 12 sin comparar (sin ER Net Paid).' });
+  assert('ninguno se pudo comparar (GTN de GSMA): no dice que comparó',
+    gtn.includes('en 0 de 12 empleados') && !gtn.includes('sin diferencias') && gtn.includes('No sale en verde'));
+
+  const parcial = card(3, 'warn', { warnText: 'quedó algo sin comparar', headline: 'x', contextNote: 'nota' });
+  assert('se comparó una parte: "en lo que se pudo comparar"', parcial.includes('3 legajos, sin diferencias en lo que se pudo comparar'));
+  assert('se comparó todo y lo amarillo es otra cosa: "evaluados, sin diferencias"',
+    card(3, 'warn', { warnText: 'FAL con diferencia' }).includes('3 legajos evaluados, sin diferencias'));
+}
+
 // ── 10. La tarjeta de cada control nombra su propia unidad ──────────────────
 // El hero mide UNA unidad (la principal de la corrida); cada tarjeta habla de
 // la suya, así que en una corrida mixta la del control por CC no puede decir

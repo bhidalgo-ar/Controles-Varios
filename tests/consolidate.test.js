@@ -14,7 +14,7 @@
 const { toNum, diffOrNull } = await import('./js/utils/currency.js');
 const { legajoKey, makeLegajoKey, LEGAJO_KEY_MODES, DEFAULT_LEGAJO_KEY_MODE, isValidLegajoKeyMode } =
   await import('./js/utils/legajo.js');
-const { groupRowsByLegajo, sumColumn, lastRow } = await import('./js/controls/consolidate.js');
+const { groupRowsByLegajo, sumColumn, lastRow, unirLegajos } = await import('./js/controls/consolidate.js');
 const { buildColByCode, resolveTabColumn, TAB_CODE_SEEDS } = await import('./js/controls/tabCodes.js');
 
 let ok = 0, fail = 0;
@@ -203,6 +203,15 @@ assert('dos filas del mismo legajo en el reporte salen consolidadas en una',
   rDos.rows.length === 1 && rDos.rows[0].gtos === 1000);
 assert('y contra el Tabulado (1000) no inventa diferencia',
   Math.abs(rDos.rows[0].ctrlGtos) < 0.01);
+
+// ── Los empleados de los dos archivos, no sólo los del reporte (D-140) ───────
+{
+  const rep = new Map([['1', [{}]], ['2', [{}]]]);
+  const tab = new Map([['3', 500], ['2', 100], ['4', 0]]);
+  const filas = unirLegajos(rep, tab, v => v !== 0);
+  assert('unirLegajos: los del reporte primero y al final los que sólo están en el Tabulado con importe',
+    filas.map(f => `${f.legajo}:${f.soloEn}`).join() === '1:reporte,2:null,3:tabulado');
+}
 
 console.log(`\n${ok} ok, ${fail} fail`);
 if (fail > 0) process.exit(1);

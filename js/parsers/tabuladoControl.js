@@ -14,6 +14,7 @@ import {
   clavesUnicas,
 } from './tabuladoHtml.js';
 import { leerLibro } from '../utils/leerExcel.js';
+import { filasPorTitulo, filasConLegajo } from './filasPorTitulo.js';
 
 // Columnas estándar del Tabulado (nombre exacto → clave de mapping).
 // Cada clave admite varios nombres posibles: el Tabulado de Meta4 los trae en
@@ -176,12 +177,10 @@ export function parseTabuladoControl(arrayBuffer, mapping) {
   const headerRowIdx = ubicarFilaEncabezados(aoa);
   if (headerRowIdx > 0) return parseTabuladoControlXlsxConPreambulo(aoa, headerRowIdx, mapping);
 
-  // Sin header:1 → usa primera fila como claves de los objetos
-  const rawRows = XLSX.utils.sheet_to_json(sheet, { defval: null });
+  // La primera fila son las claves de los objetos
+  const { rows: rawRows, warnings } = filasPorTitulo(sheet, mapping);
 
-  if (rawRows.length === 0) throw new Error('El archivo está vacío o no tiene filas de datos.');
-
-  const empCol = mapping.empleadoColumn;
+  const empCol = mapping.empleadoColumn?.trim();
   if (!empCol) throw new Error('No se configuró la columna de Empleado.');
 
   // IDs como "0870" pueden venir como número 870 con formato "0000". Recuperamos
@@ -189,16 +188,14 @@ export function parseTabuladoControl(arrayBuffer, mapping) {
   preserveFormattedTextColumn(sheet, rawRows, empCol);
 
   // Solo incluir filas que tengan un ID de empleado válido
-  const parsedRows = rawRows.filter(row => {
-    const emp = row[empCol];
-    return emp !== null && emp !== undefined && String(emp).trim() !== '';
-  });
+  const parsedRows = filasConLegajo(rawRows, empCol);
 
   return {
     parsedRows,
     parseMetadata: {
       totalRows: parsedRows.length,
       parsedAt:  new Date().toISOString(),
+      ...(warnings.length ? { warnings } : {}),
     },
   };
 }

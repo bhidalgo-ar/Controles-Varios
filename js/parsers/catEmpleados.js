@@ -8,6 +8,7 @@
 // trae toda la nómina y el control las necesita para no marcarlas como faltantes.
 /* global XLSX */
 import { leerLibro } from '../utils/leerExcel.js';
+import { filasPorTitulo, errorSinLegajos } from './filasPorTitulo.js';
 export { detectHeaders } from './nominaMaestra.js';
 
 // Columnas estándar esperadas en un archivo CAT (nombre exacto → clave de mapping)
@@ -61,14 +62,12 @@ export function parseCatEmpleados(arrayBuffer, mapping) {
   const workbook = leerLibro(arrayBuffer, { type: 'array', cellDates: false });
   const sheet = workbook.Sheets[workbook.SheetNames[0]];
 
-  const rawRows = XLSX.utils.sheet_to_json(sheet, { defval: null });
+  const { rows: rawRows, warnings } = filasPorTitulo(sheet, mapping);
 
-  if (rawRows.length === 0) throw new Error('El archivo está vacío o no tiene filas de datos.');
-
-  const fBajaCol = mapping.fBajaColumn;
+  const fBajaCol = mapping.fBajaColumn?.trim();
   if (!fBajaCol) throw new Error('No se configuró la columna de Fecha de Baja (F. BAJA).');
 
-  const idEmpCol = mapping.idEmpColumn;
+  const idEmpCol = mapping.idEmpColumn?.trim();
   if (!idEmpCol) throw new Error('No se configuró la columna de ID Empleado.');
 
   // IDs como "0870" pueden venir como número 870 con formato "0000". Recuperamos
@@ -96,6 +95,7 @@ export function parseCatEmpleados(arrayBuffer, mapping) {
     else        activosCount++;
     validRows.push(row);
   }
+  if (validRows.length === 0) throw new Error(errorSinLegajos(rawRows.length, idEmpCol));
 
   return {
     parsedRows: validRows,
@@ -105,6 +105,7 @@ export function parseCatEmpleados(arrayBuffer, mapping) {
       inactivos: inactivosCount,
       filtradas,
       parsedAt:  new Date().toISOString(),
+      ...(warnings.length ? { warnings } : {}),
     },
   };
 }

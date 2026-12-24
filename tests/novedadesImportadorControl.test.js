@@ -215,18 +215,20 @@ const conSinCodigo = [
     summarizeNovedadesImportador(conExcluida).status === 'success');
 }
 
-// ── 6. Fila con datos y sin legajo (el total al pie del analista) ─────────────
+// ── 6. Fila con datos y sin legajo, y el total al pie del analista ─────────────
 
 {
   const r = correr([
     ['Unidad Organizativa', '1132', 'PLANTA NORTE'],
     ['Legajo', 'Apellido y Nombres', '1000'],
     ['1', 'Sanguinetti', '1$500'],
-    [null, 'TOTAL', '1$500'],
+    [null, 'Silva', '1$500'],
+    [null, 'TOTAL', '1$1000'],
   ]);
   assert('la fila sin legajo no entra al importador', r.filas.length === 1);
   assert('la fila sin legajo sale listada, no descartada en silencio',
-    r.afuera.some(a => a.motivo === 'fila_sin_legajo' && a.fila === 4));
+    r.afuera.length === 1 && r.afuera[0].motivo === 'fila_sin_legajo' && r.afuera[0].fila === 4);
+  assert('el total al pie se informa como nota', r.avisos.some(a => /La fila 5 es un total al pie/.test(a)));
 }
 
 // ── 7. La unidad organizativa: del archivo, del analista, o de nadie ─────────
@@ -418,6 +420,37 @@ const conSinCodigo = [
     sugerirCodigo('Hs Extras 50', catalogo)?.codigo === '1100');
   assert('un match parcial NO sugiere nada: "COCHERA" agarra el concepto equivocado',
     sugerirCodigo('Cochera', catalogo) === null);
+}
+
+// ── Lo que no se pudo leer saca el verde (AXT-5) ─────────────────────────────
+{
+  const { semaforoTierOf } = await import('./js/controls/semaforo.js');
+  const enc = [['Unidad Organizativa', '1132', 'PLANTA NORTE'], ['Legajo', 'Apellido y Nombres', '1100', '2500']];
+  const ilegible = correr([...enc, ['1', 'Sanguinetti', 8, 'pendiente'], ['2', 'Falcioni', 4, 2]]);
+  const s = summarizeNovedadesImportador(ilegible);
+  assert('el valor ilegible sale con el legajo de su fila', ilegible.afuera[0].legajo === '1');
+  assert('…ese legajo cuenta como el que tiene algo afuera', s.unitsWithDiff === 1 && s.unitsTotal === 2);
+  assert('…y no sale verde: el titular dice qué quedó afuera',
+    semaforoTierOf(s, 2) !== 'ok' && s.status === 'warning' && s.headline.includes('1 valor ilegible'));
+
+  const sinLegajo = summarizeNovedadesImportador(correr([...enc, ['1', 'Sanguinetti', 8, 1], [null, 'Silva', 8, '1$9000']]));
+  assert('una fila con novedades y sin legajo: amarillo, aunque no haya a quién cargársela',
+    semaforoTierOf(sinLegajo, 2) === 'warn' && sinLegajo.unitsWithDiff === 0 && sinLegajo.headline.includes('1 fila sin legajo'));
+
+  const conTotal = summarizeNovedadesImportador(correr([...enc, ['1', 'Sanguinetti', 8, 1], [null, 'TOTAL GENERAL', 8, 1]]));
+  assert('un total al pie no es una fila perdida: verde y sin mención de algo afuera',
+    semaforoTierOf(conTotal, 2) === 'ok' && conTotal.status === 'success' && !/afuera/.test(conTotal.headline + conTotal.contextNote));
+
+  // El legajo cuya única novedad no se pudo leer no llega al F2, pero es un empleado de la cuenta.
+  const unico = summarizeNovedadesImportador(correr([...enc, ['1', 'Sanguinetti', 8, 1], ['2', 'Falcioni', 'pendiente', null]]));
+  assert('el que quedó entero afuera también está en el total', unico.unitsWithDiff === 1 && unico.unitsTotal === 2);
+
+  const nada = correr([...enc, ['1', 'Sanguinetti', 'pendiente', null]]);
+  assert('si no entró ninguna novedad: sin controlar, y no dice que la planilla está vacía',
+    !nada.error && semaforoTierOf(summarizeNovedadesImportador(nada), 2) === 'unchecked'
+    && summarizeNovedadesImportador(nada).headline.includes('1 valor ilegible'));
+  assert('…ni dice que el concepto "no tiene ninguna celda cargada": la tenía y no se leyó',
+    !nada.conceptosSinCarga.some(c => c.codigo === '1100') && nada.conceptosSinCarga.some(c => c.codigo === '2500'));
 }
 
 console.log(`\n${ok} OK, ${fail} FAIL`);

@@ -730,5 +730,57 @@ const filaDe = (res, legajo, codigo) =>
     Object.values(ORIGEN_EN_FRASE).every(v => !/^el /.test(v)));
 }
 
+// ── Lo que no se pudo leer o comparar saca el verde (AXT-5) ──────────────────
+{
+  const { semaforoTierOf } = await import('./js/controls/semaforo.js');
+  const tab = tabuladoConCantidades(['1000 - Sueldo Basico', '1100 - Horas Extras'], [
+    ['1', 'Sanguinetti', 'Mensual', 30, 150000, null, null, 1, 150000],
+    ['2', 'Falcioni', 'Mensual', 30, 120000, null, null, 1, 120000],
+  ], ['TOTAL GENERAL', null, null, 60, 270000, null, null, 2, 270000]);
+  const de = (filas, extra = {}) => correr({ nov: importador([['Legajo', 'Apellido y Nombres', '1000', '1100'], ...filas]), tab, ...extra });
+  const color = (r) => semaforoTierOf(summarizeNovedadesLiquidacion(r), 2);
+  const ok1 = ['1', 'Sanguinetti', '30$150000', null], ok2 = ['2', 'Falcioni', '30$120000', null];
+
+  assert('todo leído y comparado: verde', color(de([ok1, ok2])) === 'ok');
+
+  const ilegible = de([['1', 'Sanguinetti', '30$150000', 'pendiente'], ok2]);
+  const s = summarizeNovedadesLiquidacion(ilegible);
+  assert('una novedad ilegible: amarillo, y el titular lo dice', color(ilegible) === 'warn' && s.status === 'warning'
+    && s.unitsWithDiff === 0 && s.headline.includes('1 valor ilegible'));
+  assert('…y se sabe de qué legajo es', ilegible.noParseables[0].legajo === '1');
+
+  const sinLegajo = de([ok1, ok2, [null, 'Silva', null, '8$9000']]);
+  assert('una fila sin legajo: amarillo', color(sinLegajo) === 'warn'
+    && summarizeNovedadesLiquidacion(sinLegajo).headline.includes('1 fila sin legajo'));
+
+  assert('un total al pie no es una fila perdida: verde',
+    color(de([ok1, ok2, [null, 'Totales', '60$270000', null]])) === 'ok');
+
+  const sinCodigo = correr({ tab, nov: importador([['Legajo', 'Apellido y Nombres', '1000', 'Lic. Paternidad'],
+    ['1', 'Sanguinetti', '30$150000', '2$4000'], ['2', 'Falcioni', '30$120000', null]]) });
+  assert('una columna sin código con datos: amarillo', color(sinCodigo) === 'warn'
+    && summarizeNovedadesLiquidacion(sinCodigo).headline.includes('1 columna sin código'));
+
+  // Sin una medida en común: no aprueba (D-070). Si el analista la declaró "otra unidad", es decisión suya.
+  const tabHoras = tabuladoSoloImportes(['1000 - Sueldo Basico', '1100 - Horas Extras'],
+    [['1', 'Sanguinetti', 150000, 8000, 158000]], ['TOTAL GENERAL', null, 150000, 8000, 158000]);
+  const novHoras = importador([['Legajo', 'Apellido y Nombres', '1000', '1100'], ['1', 'Sanguinetti', '30$150000', 5]]);
+  assert('una novedad sin medida en común: amarillo', color(correr({ nov: novHoras, tab: tabHoras })) === 'warn');
+  assert('…declarada como otra unidad en el Paso 2: no cambia el color',
+    color(correr({ nov: novHoras, tab: tabHoras, config: { conceptosNoComparables: ['1100'] } })) === 'ok');
+
+  const otraEmpresa = de([['901', 'Silva', '30$1000', null], ['902', 'Erviti', '30$1000', null]]);
+  assert('ningún legajo en común: sin controlar y no rojo, y dice qué revisar', color(otraEmpresa) === 'unchecked'
+    && summarizeNovedadesLiquidacion(otraEmpresa).headline.includes('Ningún legajo del importador'));
+
+  // Se buscó y no está liquidada: eso sí es un resultado, no "sin controlar".
+  assert('una novedad que no se liquidó sigue siendo diferencia', color(de([['1', 'Sanguinetti', null, '5$8000']])) === 'error');
+  assert('la rama de error es sin controlar, no rojo (D-118)', color({ error: 'algo' }) === 'unchecked');
+
+  const vieja = de([ok1, ok2]);
+  delete vieja.summary.legajosEnComun; delete vieja.noParseables; delete vieja.filasSinLegajoImportador;
+  assert('una corrida vieja sin esos campos se resume igual', color(vieja) === 'ok');
+}
+
 console.log(`\n${ok} OK, ${fail} FAIL`);
 if (fail > 0) process.exit(1);

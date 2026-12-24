@@ -1802,6 +1802,29 @@ export function buildCtrlCardsHtml(controlSummaries, prevTierByControlId, reduce
   return cards.join('');
 }
 
+const DICE_QUE_FALTO = /sin comparar|afuera/i;
+
+/**
+ * Qué dice la tarjeta de un control sin diferencias. "Evaluados, sin diferencias" vale sólo si se comparó todo:
+ *
+ *   - No miró a nadie, o el rojo es por otra cosa: lo explica el titular del propio control.
+ *   - Amarillo porque quedó algo sin comparar: "en lo que se pudo comparar".
+ *   - Amarillo sin `warnText`: puede no haber comparado a nadie (GTN de GSMA sin ER Net Paid, D-107), así que no
+ *     se afirma que se comparó. Habla el titular, como en el veredicto.
+ */
+function textoSinDiferencias(summary, tier, total) {
+  const { headline, warnText, unit } = summary;
+  if (total === 0) return headline || 'Nadie para controlar.';
+  if (tier === 'error' && headline) return headline;
+  if (tier === 'warn' && warnText && DICE_QUE_FALTO.test(warnText)) {
+    return `${fmtUnitCount(total, unit)}, sin diferencias en lo que se pudo comparar`;
+  }
+  if (tier === 'warn' && !warnText) {
+    return `${(headline || fmtUnitCount(total, unit)).replace(/\.$/, '')}. No sale en verde: el motivo está en el detalle.`;
+  }
+  return `${fmtUnitCount(total, unit)} ${fmtParticipio('evaluad', total, unit)}, sin diferencias`;
+}
+
 function buildCtrlCardHtml(item, index, prevTierByControlId, reduceMotion, opts = {}) {
   const { row, ctrl, summary, tier } = item;
   const { historyByControlId = {}, period = null, thresholdPct } = opts;
@@ -1835,17 +1858,14 @@ function buildCtrlCardHtml(item, index, prevTierByControlId, reduceMotion, opts 
     metaHtml = `${esc(summary.headline || 'No se pudo controlar.')} · No cuenta como aprobado.`;
   } else {
     const bits = [];
-    bits.push(nDiff > 0
+    const sinDif = nDiff > 0 ? null : textoSinDiferencias(summary, tier, total);
+    bits.push(sinDif === null
       ? `<strong>${esc(`${fmtInt(nDiff)} de ${fmtUnitCount(total, summary.unit)}`)}</strong>`
-      : tier === 'warn' && !summary.warnText
-        // Amarillo sin diferencias = no se pudo comparar ninguna (D-107), salvo
-        // que el control diga que lo amarillo es otra cosa (`warnText`, D-129).
-        ? esc(`${fmtUnitCount(total, summary.unit)}, ninguna se pudo comparar`)
-        : esc(`${fmtUnitCount(total, summary.unit)} ${fmtParticipio('evaluad', total, summary.unit)}, sin diferencias`));
+      : esc(sinDif));
     if (summary.diffTotalAmount > 0) bits.push(formatAmount(summary.diffTotalAmount));
     const note = summary.contextNote === '' ? null : summary.contextNote
       || (summary.worstCase ? `mayor: ${summary.worstCase.label} ($ ${formatAmount(summary.worstCase.amount)})` : null)
-      || summary.headline;
+      || (sinDif?.startsWith((summary.headline || '').replace(/\.$/, '')) ? null : summary.headline);
     if (note) bits.push(esc(note));
     metaHtml = bits.join(' · ');
   }

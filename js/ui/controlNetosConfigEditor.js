@@ -62,6 +62,8 @@ const TASA_LABELS = {
  * @param {object[]} [opts.tab2Rows]       filas del Tabulado de la segunda empresa, si se cargó
  * @param {object[]} [opts.tab3Rows]       filas del Tabulado de la tercera empresa, si se cargó
  * @param {string}   [opts.legajoColumn]   columna de legajo del Tabulado, para detectar jubilados
+ * @param {string}   [opts.legajoColumn2]  la de la segunda empresa: cada archivo puede llamarla distinto
+ * @param {string}   [opts.legajoColumn3]  la de la tercera
  * @param {string}   [opts.legajoKeyMode]  cómo se comparan dos legajos en este cliente (D-038)
  */
 export function renderControlNetosConfigEditor(container, opts = {}) {
@@ -73,6 +75,8 @@ export function renderControlNetosConfigEditor(container, opts = {}) {
     tab2Rows = [],
     tab3Rows = [],
     legajoColumn = '',
+    legajoColumn2 = '',
+    legajoColumn3 = '',
     legajoKeyMode,
   } = opts;
 
@@ -87,9 +91,9 @@ export function renderControlNetosConfigEditor(container, opts = {}) {
   };
 
   const empresaSlots = [
-    { key: 'tab',  label: 'Tabulado principal',  rows: tabRows },
-    { key: 'tab2', label: 'Segunda empresa',     rows: tab2Rows },
-    { key: 'tab3', label: 'Tercera empresa',     rows: tab3Rows },
+    { key: 'tab',  label: 'Tabulado principal',  rows: tabRows,  legajoColumn },
+    { key: 'tab2', label: 'Segunda empresa',     rows: tab2Rows, legajoColumn: legajoColumn2 || legajoColumn },
+    { key: 'tab3', label: 'Tercera empresa',     rows: tab3Rows, legajoColumn: legajoColumn3 || legajoColumn },
   ].filter(s => s.rows.length > 0);
 
   const sugerido = sugerirTope(tabRows, current);
@@ -100,7 +104,7 @@ export function renderControlNetosConfigEditor(container, opts = {}) {
   const keyFn = makeLegajoKey(legajoKeyMode);
   const sospechas = empresaSlots.map(s => ({
     ...s,
-    legajos: detectarPerfilJubilado(s.rows, { legajoColumn, keyFn, config: current }),
+    legajos: detectarPerfilJubilado(s.rows, { legajoColumn: s.legajoColumn, keyFn, config: current }),
   })).filter(s => s.legajos.length > 0);
   const totalSospechas = sospechas.reduce((a, s) => a + s.legajos.length, 0);
 

@@ -41,6 +41,7 @@ import { EXPORT_CONTRACTS } from '../exports/contracts.js';
 import { writeContractSheet } from '../exports/contractSheet.js';
 import { acumularConcepto, conceptosEnOrden } from './cuentaConceptos.js';
 import { resumenStats } from './resumenStats.js';
+import { enumerar, itemsDeExcluidos } from '../utils/conceptosExcluidos.js';
 
 // Tolerancia de comparación de importes del proyecto (CLAUDE.md): los floats de
 // Excel no dan igualdad exacta. Un centavo de descuadre en un asiento ES un
@@ -153,7 +154,8 @@ export const DEFAULT_FINADIET_ASIENTO_CONFIG = {
  * @param {object[]} primaryRows - filas del excel "FINADIET CONCEPTOS" (ver
  *   js/parsers/finadietAsientoParser.js). Una fila = un movimiento completo.
  * @param {object[]} _tabRows - sin uso (tabRequired: false)
- * @param {object}   mapping  - { period, finadietAsientoConfig }
+ * @param {object}   mapping  - { period, finadietAsientoConfig, asiento_conceptosMeta } — la metadata del
+ *   lector dice qué filas del archivo no llegaron hasta acá
  */
 export function runFinadietAsiento(primaryRows, _tabRows, mapping) {
   if (!primaryRows?.length) {
@@ -235,6 +237,7 @@ export function runFinadietAsiento(primaryRows, _tabRows, mapping) {
 
   const asiento    = armarAsiento(accResultado, accPatrimonial, cfg, centrosPorClave);
   const diferencia = round2(asiento.totalDebe - asiento.totalHaber);
+  const meta       = mapping.asiento_conceptosMeta || {};
 
   return {
     period:       mapping.period || '',
@@ -254,6 +257,13 @@ export function runFinadietAsiento(primaryRows, _tabRows, mapping) {
     ladosSinCentro,
     ladosClasificados,
     filasOrigen: primaryRows.length,
+    // Lo que el lector dejó afuera del archivo. La fila se cae entera, así que Debe y Haber bajan juntos y el
+    // asiento cierra igual: si no se dice acá, no se ve en ningún lado.
+    filasSinImporte:     meta.descartadasSinImporte ?? 0,
+    filasSinCuenta:      meta.descartadasSinCodigo ?? 0,
+    filasMismaCuenta:    meta.descartadasIguales ?? 0,
+    conceptosSinImporte: meta.conceptosSinImporte || [],
+    conceptosSinCuenta:  meta.conceptosSinCodigo || [],
   };
 }
 
@@ -442,6 +452,18 @@ function round2(n) {
   return Math.round((n + Number.EPSILON) * 100) / 100;
 }
 
+/**
+ * Lo que tendría que estar en el asiento y no está. No baja el total de un solo lado (el asiento cierra igual), por
+ * eso no puede salir en verde. Las filas sin ninguna cuenta no van acá: se excluyen a propósito y sólo se informan.
+ */
+function faltaEnElAsiento(results) {
+  const sinImporte = results.filasSinImporte || 0, sinCentro = results.ladosSinCentro || 0;
+  return enumerar([
+    sinImporte > 0 ? `${sinImporte} fila${sinImporte === 1 ? '' : 's'} con el importe vacío o ilegible` : null,
+    sinCentro > 0 ? `${sinCentro} importe${sinCentro === 1 ? '' : 's'} de Resultado sin centro de costo` : null,
+  ]);
+}
+
 // ── summarize() ────────────────────────────────────────────────────────────────
 
 /**
@@ -464,6 +486,7 @@ export function summarizeFinadietAsiento(results) {
   const sinClasificar = results.sinClasificar.cuentas.length + results.sinClasificar.centros.length;
   const unitsTotal    = lineas + sinClasificar;
   const unitsWithDiff = results.cierra ? sinClasificar : unitsTotal;
+  const falta         = faltaEnElAsiento(results);
 
   const insights = [];
   if (!results.cierra) {
@@ -478,10 +501,19 @@ export function summarizeFinadietAsiento(results) {
   if (results.ladosSinCentro > 0) {
     insights.push({ type: 'warning', label: 'cuentas de Resultado en filas sin centro de costo', value: results.ladosSinCentro });
   }
+  if (results.filasSinImporte > 0) {
+    insights.push({ type: 'warning', label: 'filas que no entraron por no tener un importe legible', value: results.filasSinImporte });
+  }
+  if (results.filasSinCuenta > 0) {
+    insights.push({ type: 'info', label: 'filas sin cuenta contable, excluidas a propósito', value: results.filasSinCuenta });
+  }
 
   return {
-    status:   (results.cierra && unitsWithDiff === 0) ? 'success' : 'warning',
-    headline: `${lineas} línea${lineas === 1 ? '' : 's'} de asiento · ${fmtNum(results.asiento.totalDebe)} al Debe`,
+    status:   (results.cierra && unitsWithDiff === 0 && !falta) ? 'success' : 'warning',
+    headline: `${lineas} línea${lineas === 1 ? '' : 's'} de asiento · ${fmtNum(results.asiento.totalDebe)} al Debe`
+      + (falta ? ` · quedó afuera: ${falta}.` : ''),
+    semaforoFloor: falta ? 'warn' : null,
+    warnText:      falta ? 'quedó algo afuera' : null,
     insights,
     unit: 'cuenta',
     unitsTotal,
@@ -489,7 +521,7 @@ export function summarizeFinadietAsiento(results) {
     diffTotalAmount: Math.abs(results.diferencia),
     worstCase: null,
     contextNote: results.cierra
-      ? 'el asiento cierra: Debe = Haber'
+      ? `el asiento cierra: Debe = Haber${falta ? ', pero no está completo' : ''}`
       : `Debe ${fmtNum(results.asiento.totalDebe)} contra Haber ${fmtNum(results.asiento.totalHaber)}`,
     resumen: resumenDelAsiento(results),
   };
@@ -564,15 +596,18 @@ export function renderFinadietAsientoResults(results, container) {
 function renderResumenTab(panel, results) {
   const lineas = contarLineas(results.asiento);
   const { cuentas, centros } = results.sinClasificar;
-  const hayPendientes = cuentas.length > 0 || centros.length > 0 || results.ladosSinCentro > 0;
+  const sinClasificar = cuentas.length + centros.length;
+  const falta = faltaEnElAsiento(results);
 
   renderVerdict(panel, {
-    tone:  !results.cierra ? 'error' : hayPendientes ? 'warn' : 'ok',
+    tone:  !results.cierra ? 'error' : (sinClasificar > 0 || falta) ? 'warn' : 'ok',
     title: !results.cierra
       ? `El asiento no cierra: Debe y Haber difieren en ${fmtNum(Math.abs(results.diferencia))}`
-      : hayPendientes
+      : sinClasificar > 0
         ? `El asiento cierra, pero quedó algo sin clasificar — revisalo antes de mandarlo`
-        : `El asiento cierra: ${lineas} línea${lineas === 1 ? '' : 's'} y Debe = Haber`,
+        : falta
+          ? `El asiento cierra, pero no está completo. Quedó afuera: ${falta} — revisalo antes de mandarlo`
+          : `El asiento cierra: ${lineas} línea${lineas === 1 ? '' : 's'} y Debe = Haber`,
     body: [
       results.period ? periodToLabel(results.period) : null,
       results.fechaEmision ? `emisión ${fmtFecha(results.fechaEmision)}` : 'sin fecha de emisión cargada',
@@ -587,9 +622,9 @@ function renderResumenTab(panel, results) {
     { label: 'Diferencia',  value: fmtNum(results.diferencia),
       tone: results.cierra ? undefined : 'error',
       sub: results.cierra ? 'cierra' : 'no cierra' },
-    { label: 'Sin clasificar', value: cuentas.length + centros.length,
-      tone: (cuentas.length + centros.length) > 0 ? 'warn' : undefined,
-      sub: 'cuentas + centros de costo' },
+    { label: 'Sin clasificar', value: sinClasificar,
+      tone: sinClasificar > 0 || falta ? 'warn' : undefined,
+      sub: falta ? `cuentas + centros · además, ${falta}` : 'cuentas + centros de costo' },
   ]);
 
   // Un problema por línea, con qué hacer: son los tres casos en los que el
@@ -620,8 +655,31 @@ function renderResumenTab(panel, results) {
     });
   }
 
+  if (results.filasSinImporte > 0) {
+    const cuales = (results.conceptosSinImporte || []).slice(0, 8)
+      .map(c => `${[c.nro, c.concepto].filter(Boolean).join(' ') || '(sin concepto)'}${c.filas > 1 ? ` (${c.filas})` : ''}`);
+    items.push({
+      sev: 'hi', who: 'Filas sin importe',
+      what: `${results.filasSinImporte} fila(s) traen cuenta contable pero el importe vacío o ilegible, así que no entraron`
+        + `${cuales.length ? `: ${cuales.join(' · ')}${results.conceptosSinImporte.length > 8 ? ' y otros' : ''}` : ''}.`,
+      why: 'El asiento cierra igual porque la fila falta en el Debe y en el Haber. Completá el importe en el archivo de '
+        + 'origen, o confirmá que es cero, y volvé a ejecutar.',
+    });
+  }
+
   if (items.length > 0) {
     renderIssues(panel, { heading: `Qué quedó afuera del asiento · ${items.length} caso(s)`, items });
+  }
+
+  if (results.filasSinCuenta > 0) {
+    renderIssues(panel, {
+      heading: `Sin cuenta contable: ${results.filasSinCuenta} fila(s) que no van al asiento (informativo, no cambia el color)`,
+      items: itemsDeExcluidos(results.conceptosSinCuenta, {
+        who: 'Conceptos sin cuenta', fmt: fmtNum,
+        why: 'Normalmente son cantidades o bases informativas. Si alguno es un concepto nuevo que debería asentarse, '
+          + 'cargale las cuentas en Meta4 y volvé a bajar el archivo.',
+      }),
+    });
   }
 
   renderChecks(panel, {
@@ -633,6 +691,7 @@ function renderResumenTab(panel, results) {
         detail: cuentas.length === 0 ? 'todas' : `${cuentas.length} sin clasificar`, ok: cuentas.length === 0 },
       { label: 'Centros de costo reconocidos',
         detail: centros.length === 0 ? 'todos' : `${centros.length} sin clasificar`, ok: centros.length === 0 },
+      { label: 'Entraron todas las filas con cuenta', detail: falta ? `faltan ${falta}` : 'todas', ok: !falta },
       { label: 'Fecha de emisión cargada',
         detail: results.fechaEmision ? fmtFecha(results.fechaEmision) : 'falta completarla en el Paso 2',
         ok: !!results.fechaEmision },

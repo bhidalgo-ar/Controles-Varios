@@ -7,6 +7,12 @@
 > Creado por el documentalista (2026-08-18) a partir de `ROADMAP.md`, specs y los últimos commits — lo
 > marcado con `?` es deducido y falta que Willy lo confirme.
 
+## Correcciones de la auditoría del código (24/12) — tanda 1 hecha, faltan seis
+- Qué es: corregir por tandas lo que encontró la auditoría del código. La 1 es «el verde sólo sale si de verdad se comparó».
+- Punto: tanda 1 hecha en 16 controles y el Paso 2, probada con datos inventados. Falta correrla con archivos reales y que Guille confirme cuatro criterios (D-140).
+- Próximo paso, en este orden: 2 (resultados viejos o tapados), 3 (configuración y datos), 4 y 5 (lectura, archivos repetidos o de otro mes), 6 (Paquete Meta4), 7 (ajustes por control).
+- Detalle: D-140, `docs/pruebas-pendientes.md` §10 quinquies.
+
 ## Rediseño de resultados y pantallas — aprobado por Willy el 24/12; se pasa a la app de a un cambio
 - Qué es: dos mockups con 31 bloques (resultados de los 48 controles y las 12 pantallas), todos aprobados menos la tabla de cobertura, que quedó sin revisar.
 - Punto: en la app están el corte de Variación de netos en 10 % (D-131) y la planilla con el total alineado y una sola barra (D-132). Probado en el navegador con el paquete inventado; falta que lo use un analista.

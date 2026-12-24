@@ -523,12 +523,16 @@ assert('GTN anterior: una página web sin datos también corta con un mensaje cl
     && sDif2.headline.includes('1 no cierra') && sDif2.headline.includes('1 sin comparar'));
 
   // Ningún empleado con ER Net Paid: no se comparó nada, el semáforo no puede
-  // salir verde (decisión de Willy, 2026-11-26). Con alguno comparado, el color
-  // sigue saliendo sólo del neto.
+  // salir verde (decisión de Willy, 2026-11-26, D-107). Con alguno sin comparar
+  // tampoco: de ese neto no se sabe nada (AXT-16, 2026-12-24).
   const { semaforoTierOf } = await import('./js/controls/semaforo.js');
   const sNinguno = summarizeGtnGsma(correr([liq('1', 'SANGUINETTI JAVIER', 1000, { sinEr: true }), liq('2', 'ALBELLA GUSTAVO', 500, { sinEr: true })]));
   assert('semáforo: ninguno comparado → amarillo, no verde', semaforoTierOf(sNinguno, 2) === 'warn');
-  assert('semáforo: uno sin ER y el resto cierra → verde (los avisos no pintan)', semaforoTierOf(s, 2) === 'ok');
+  assert('semáforo: uno sin ER y el resto cierra → amarillo, y dice cuántos', semaforoTierOf(s, 2) === 'warn'
+    && s.unitsWithDiff === 0 && s.warnText === '1 sin comparar');
+  assert('semáforo: ninguno comparado no dice "1 sin comparar" sino que no se comparó ninguno', !sNinguno.warnText);
+  const conNuevo = summarizeGtnGsma(correr([...rowsOk, liq('9', 'URZI AGUSTIN', 700)]));
+  assert('semáforo: los demás avisos (empleado nuevo) siguen sin pintar', semaforoTierOf(conNuevo, 2) === 'ok');
   assert('semáforo: todos cierran → verde', semaforoTierOf(summarizeGtnGsma(correr(rowsOk)), 2) === 'ok');
   assert('semáforo: el piso no baja un rojo', semaforoTierOf({ status: 'warning', unitsTotal: 2, unitsWithDiff: 2, semaforoFloor: 'warn' }, 2) === 'error');
 }

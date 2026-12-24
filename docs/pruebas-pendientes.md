@@ -880,6 +880,37 @@ No necesita archivos de cliente. En una PC con Windows:
 - [ ] Con una planilla ancha, tocá el botón de las flechas (al lado de Exportar): se amplía a toda la pantalla y vuelve con Escape.
 - [ ] En Variación de netos del Paquete Meta4, con el corte en 10 %: fijate si marca legajos que no hace falta mirar.
 
+## 10 quinquies · El verde sólo si de verdad se comparó (D-140) — nuevo al 2026-12-24
+
+**Qué cambió.** Quien está en un solo archivo cuenta como diferencia; lo que quedó sin comparar impide el verde; si no se
+comparó nada, sale «Sin controlar». Se probó con datos inventados: **ningún control se corrió todavía con archivos reales**.
+
+**Cómo probarlo.** Corré cada control con un mes ya cerrado y compará contra la corrida guardada de ese mes. Todo cambio de
+color tiene que poder explicarse con el titular.
+
+| Control | Qué mirar | Cómo se ve si está bien | Si está mal |
+|---|---|---|---|
+| **Los que cruzan contra el Tabulado** | Subir a propósito el reporte de otra empresa | «Sin controlar», y el titular dice que nadie coincide y qué revisar | Verde, o rojo con toda la nómina |
+| **Brutos** | Los empleados que faltan en un archivo | La columna «Falta en» de la Planilla dice en cuál no están, y es cierto en los dos archivos | Aparece gente que no corresponde al reporte: decinos quiénes son, puede faltar una regla |
+| **GS Pers** | El color de un mes normal | El porcentaje se mide sobre los que tienen gastos o cochera. Con pocos, uno solo da rojo | Un rojo todos los meses por casos que no hace falta mirar: hay que revisar el umbral del cliente |
+| **NR** | Un mes con pocas bajas, y reabrir una corrida vieja | Ídem GS Pers. La corrida vieja abre | La pantalla no abre, o un concepto marcado con «⊘» cambia el color |
+| **EE x CATEG** | «Diferencia neta» en un mes con bajas que cobraron su final | Las bajas se nombran aparte y no se restan. La fecha de alta es la del archivo | La fecha sale un día antes |
+| **Control de Netos** | Un legajo con licencia en el mes, y las tres empresas juntas | Si cobró el básico proporcional se lista como «Básico fuera de escala» y el control sigue verde. Amarillo sólo si es la mitad o más de una categoría | Amarillo todos los meses por categorías de uno o dos empleados: es el criterio 3 a confirmar en D-140 |
+| **Control de Netos** | Las categorías «sin verificar» | Son categorías que de verdad no están en la escala que subiste | La categoría está en la escala y dice que no |
+| **Variación entre quincenas (POP)** | Con el reporte de Axton cargado, los legajos «sin comparar» | Son los que Axton deja afuera de su reporte. El control queda en amarillo | Aparecen legajos que están en los dos archivos |
+| **Rendimiento vs Tabulado** | Los centros «Falta en el Rendimiento» y el chequeo del COSTO TOTAL | Con 12-2026 y las dos empresas, ninguno de más, y sigue sin diferencias | Un centro que está en los dos aparece como faltante: pasar el código y el nombre de cada lado |
+| **Rendimiento vs Asiento** | Correr con y sin el listado de CC x Empleado | Sin el listado, Directores dice «Sin repartir por persona» y el control no sale en verde | Directores cuenta como diferencia |
+| **Rendimiento x EE** | Correr con uno y con los dos Tabulados | Con uno, los de la otra empresa salen «Sin comparar» y queda en amarillo. Con los dos, el que falta es diferencia | Con los dos Tabulados siguen saliendo muchos faltantes |
+| **Importador de Novedades** | Una planilla con un total al pie | Dice «es un total al pie» y no cambia el color | Queda en amarillo por esa fila: pasanos cómo está escrita |
+| **Novedades vs Liquidación** | Los conceptos que liquidan en otra unidad | Marcados en el Paso 2, no cambian el color. Sin marcar, amarillo | Una novedad no liquidada no sale como diferencia |
+| **Asiento Piano y FINADIET** | La lista de conceptos sin cuenta, en el Resumen | Son cantidades o bases. No cambian el color y no están en el Excel | Hay un concepto que tendría que ir al asiento: falta cargarle la cuenta |
+| **Desglosada (COTY)** | La misma lista, con el mes real | Ídem. En 05/2026 eran muchas filas: fijate si la lista por concepto se puede leer | Es tan larga que nadie la va a mirar: decinos |
+| **GTN GSMA** | Un mes con todos los ER Net Paid | Verde si el neto cierra. Con uno que falte, amarillo | Amarillo sin nombrar a quién le falta |
+| **Dotación (Paquete Meta4)** | Un mes con ingresos después del pago | El que ingresó antes del último pago y no cobró sale «Alta sin liquidar este mes». El que ingresó después, «Alta posterior a la liquidación del mes», sin marcar | Marca a alguien que se liquida el mes que viene por costumbre del cliente: es el criterio 1 a confirmar en D-140 |
+| **Paso 2 (Brutos, GS Pers, NR)** | Un Tabulado donde cambió el título de una columna ya elegida | «Para ejecutar te falta» la nombra y no deja avanzar hasta elegir otra o tocar «⊘» | Deja avanzar, o pide una columna que está en el archivo |
+
+**Detalle:** D-140.
+
 ## 11 · Lo que NO deja nada para probar (para que no lo busques)
 
 Varios de los PRs recientes son documentación o andamiaje interno. **Ninguno cambia lo que ves en la

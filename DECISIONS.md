@@ -4892,3 +4892,76 @@ activo baja a una línea chica y se saca el cartel «N con diferencias» donde y
 
 **Dos Exportar en la misma pantalla:** bajan cosas distintas, así que se quedan los dos. El de la barra superior se llama
 «Exportar corrida» (el veredicto, una fila por control) y el de la planilla sigue siendo «Exportar» (el detalle).
+
+## D-140 — El verde sólo sale si de verdad se comparó
+
+**Fecha:** 24/12/2026 · **Decidió:** Guille, al aprobar las recomendaciones del informe de auditoría del código. Lo que
+eligió Claude está aparte, abajo. Cita D-043, D-107, D-118, D-090, D-020 y D-036.
+
+**El problema:** varios controles salían en verde, o decían «todos coinciden», sin haber comparado: el empleado que faltaba
+en un archivo no se nombraba, una columna sin asignar se leía como vacía y un archivo de otra empresa daba cero diferencias.
+
+**Las reglas:**
+1. **El empleado o centro de costo que está en un solo archivo es una diferencia.** Cuenta para el color y se lista diciendo
+   de qué lado falta. Del Tabulado sólo cuenta el que tiene importe en lo que el control mira: si no, sería toda la nómina.
+2. **Lo que quedó sin comparar por otro motivo** (columna sin asignar, importe vacío o ilegible, categoría que no está en la
+   escala) no es diferencia, pero impide el verde: amarillo si se comparó una parte, «Sin controlar» si no se comparó nada.
+   No comparar nada manda sobre la regla 1: con el archivo de otra empresa el titular dice que nadie coincide y qué revisar,
+   en vez de un rojo con toda la nómina.
+3. **Un control que corrió y no pudo comparar nada sale «Sin controlar»**, aunque por dentro termine en error.
+4. **El titular, el veredicto y los contadores dicen lo mismo que el color.** Nunca «todos coinciden» si algo quedó afuera:
+   cuántos y por qué.
+5. **Lo que el cliente no usa no es «sin comparar».** El concepto declarado ausente (⊘) en Brutos, GS Pers y NR no se
+   controla, y la novedad marcada como «otra unidad» en Novedades vs Liquidación no cambia el color.
+
+**El porcentaje de Brutos, GS Pers y NR** se mide sobre los empleados que tienen algún concepto del control en cualquiera de
+los dos archivos, no sobre todas las filas. Con pocos empleados, uno solo alcanza para el rojo.
+
+**Cómo queda en el código:** cada control declara cuánto comparó con `coverageFlags({ compared, uncompared })`
+(`js/controls/semaforo.js`), que devuelve «Sin controlar», piso amarillo o nada. Como red de contención, `semaforoTierOf` da
+«Sin controlar» si el control contó cero unidades, sin diferencias ni piso declarado. Brutos, GS Pers y NR comparten la
+cuenta en `js/controls/cruceDosLados.js`. `tests/verdeSoloSiComparo.test.js` recorre el registry: un control nuevo tiene
+que probarse ahí o decir por qué no.
+
+**Qué cambia de decisiones anteriores:**
+- **D-043:** «nada evaluado» en Brutos y GS Pers pasa de rojo a «Sin controlar». La cobertura parcial, que no cambiaba el
+  color, ahora sale en amarillo.
+- **D-107:** el GTN de GSMA sale en amarillo también si falta el ER Net Paid de algún empleado, no sólo si falta el de todos.
+  Con ninguno comparable sigue en amarillo y no «Sin controlar», porque el GTN se genera igual. Los demás avisos siguen sin
+  cambiar el color.
+- **D-118:** «Sin controlar» deja de ser sólo del paquete Meta4. Los dos controles de Novedades lo usan también cuando
+  frenan con un error; en los demás de afuera del paquete, frenar por un dato que falta sigue en rojo.
+- **D-090:** queda resuelta su limitación. Rendimiento vs Tabulado lista los centros que están sólo en el Tabulado.
+
+**Excepciones:**
+- **Variación entre quincenas (POP):** el legajo que está en un solo archivo es «sin comparar», no diferencia. Axton deja
+  legajos afuera de su reporte con un criterio que todavía no se conoce (§8 de su spec).
+- **EE x CATEG:** el que está en un solo archivo cuenta como diferencia, y el chip sigue diciendo «Sin comparar» (D-082).
+- **Rendimiento x EE con un solo Tabulado:** el legajo del reporte que falta ahí puede ser de la otra empresa: sin comparar.
+  Lo mismo los RETIROS de Rendimiento vs Tabulado sin el archivo de la otra empresa (D-127).
+- **Rendimiento vs Asiento:** el centro que se reparte persona por persona y no se pudo repartir impide el verde y no cuenta
+  como diferencia: faltan sus legajos en el listado (D-101).
+- **Conceptos sin cuenta contable** (Piano, FINADIET y Desglosada): se siguen excluyendo a propósito. Se listan en pantalla
+  con filas e importe, no cambian el color y no van al Excel del asiento, que lo recibe Finanzas (D-020). La fila que sí tiene
+  cuenta y no trae un importe legible impide el verde, porque el asiento cierra igual sin ella.
+
+**Criterios que tomé yo (a confirmar con Guille):**
+1. **Dotación, alta del mes sin liquidar:** se espera que cobre quien ingresó hasta el último pago del mes, sin pasar del
+   último mes liquidado. El que ingresó después se informa y no se marca.
+2. **Novedades, fila con datos y sin legajo:** baja a amarillo. El total al pie («Total», «Subtotal», «TOTAL GENERAL») se
+   reconoce y sólo se informa.
+3. **Netos, básico fuera de escala con el neto bien:** amarillo sólo si en alguna categoría la mitad o más de los legajos
+   verificados está fuera de escala, que es la señal de una paritaria sin aplicar. El caso suelto se lista y se nombra sin
+   cambiar el color, porque suele ser un proporcional por licencia, alta o baja: con un amarillo por cada uno, el control
+   quedaría amarillo todos los meses y nadie lo miraría. No cuentan los fuera de convenio ni quien no liquidó nada.
+4. **Empleado en los dos archivos con el importe vacío en uno** (Brutos, GS Pers, NR): sin comparar, no diferencia.
+
+**Alternativas descartadas:** listar en amarillo al que falta en un archivo, sin contarlo como diferencia; medir el
+porcentaje sobre toda la nómina, que esconde los casos cuando el concepto lo cobran pocos; y pedir amarillo sólo si lo que
+quedó sin comparar supera el monto de diferencia del cliente.
+
+**Consecuencia:** las corridas guardadas se vuelven a resumir con estas reglas, así que al reabrir una vieja puede cambiar de
+color. Lo que esa corrida no guardó (por ejemplo, un centro que estaba sólo en el Tabulado) no se inventa.
+
+**Qué no cubre:** lo que se lee mal sin que nadie se entere. En el Importador de Novedades un `#N/D` se toma como celda vacía
+y un texto con números se convierte en número; las dos cosas pueden salir en verde.
