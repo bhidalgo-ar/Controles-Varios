@@ -108,7 +108,7 @@ export const GUIDE_PACKAGE_A = {
       'Si la base del cliente no tiene SAC imponible, compara los tres aportes sobre el SAC. En ese caso la diferencia es de aportes y no de base.',
       'En un mes sin SAC pagado avisa que no hay nada que medir y queda en amarillo. No es un error.',
       'Si falta el tope de una sola sociedad con SAC, no corre para ninguna. Con más del 2 % de los legajos con SAC marcados, sale en rojo.',
-      'Si los días del semestre vienen en más de una paga del mes y suman más de 180, el legajo sale "A confirmar" y el control queda en amarillo: el tope puede estar calculado de más. Contalos a mano.',
+      'Si los días del semestre vienen iguales en dos pagas del mes, los cuenta una vez. Si vienen distintos y suman más de 180, el legajo sale "A confirmar" y el control no queda en verde: contalos a mano.',
     ],
   },
 
@@ -244,7 +244,7 @@ export const GUIDE_PACKAGE_A = {
     },
     onDiff: [
       'Abrí la solapa "Resumen": en "Chequeos y notas" está la cuenta completa, con las bajas, las altas y los pases.',
-      'Alta sin liquidar o baja sin liquidación final: confirmá si se paga el mes que viene, si no cobra por nómina o si faltó liquidarla.',
+      'Alta sin liquidar o baja sin final: confirmá si se paga el mes que viene, si no cobra por nómina o si faltó liquidarla. El alta que está bien se puede aceptar en "Avisos que podés aceptar": deja de contar para el color de ese mes.',
       'Liquidado el mes anterior y no este: revisá si está de licencia o si se escapó de la liquidación. Si tuvo una baja y volvió a ingresar, la observación lo dice.',
       'Liquidado este mes sin estar el anterior: puede ser un reingreso, la vuelta de una licencia o una final pagada tarde. Verificá las fechas.',
     ],
@@ -289,7 +289,7 @@ export const GUIDE_PACKAGE_A = {
       'Un contrato que venció antes de este mes y sigue cargado no se avisa.',
       'Una prueba vencida que sigue cargada sale como aviso y no cuenta para el semáforo. Si la modalidad todavía es de prueba, no sale nada hasta el mes siguiente a cumplir 6 meses del alta: revisá esas fechas aparte.',
       'La prueba sin fecha se calcula a los indeterminados, a los que están en modalidad de prueba y a quien no tiene modalidad. En las demás no se calcula.',
-      'Si la tabla de contratos vino sin filas, no hay contratos para mirar y no sale en verde. Si tampoco hay altas para calcular la prueba, sale "Sin controlar".',
+      'Sin contratos cargados no sale en verde. Si el cliente no los usa, tocá "Aceptar" en "Avisos que podés aceptar": vale para ese cliente de ahí en más. Si tampoco hay altas para calcular la prueba, sale "Sin controlar".',
     ],
   },
 

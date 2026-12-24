@@ -27,6 +27,7 @@ import { periodToLabel } from '../utils/dates.js';
 import { makeLegajoKey } from '../utils/legajo.js';
 import { unreadableText } from '../parsers/importesIlegibles.js';
 import { resumenStats } from './resumenStats.js';
+import { CHEQUEO_AUSENTES } from './aceptados.js';
 
 // ── Códigos de acumulador (Nro) ───────────────────────────────────────────────
 // Matcheo por Nro, no por texto: el origen mezcla acentuación
@@ -622,7 +623,7 @@ function computeChecks({ mesRows, datosRows, ausentes, sacDe, ilegiblesDe, filas
   }
   if (ausentes.length > 0) {
     coherenceChecks.unshift({
-      label: 'Los empleados de los crudos anteriores del año están en el último',
+      label: CHEQUEO_AUSENTES,
       detail: ausentes.length === 1 ? 'falta 1' : `faltan ${ausentes.length}`,
       ok: false,
     });
@@ -964,13 +965,15 @@ export function summarizeAcumuladoresGanancias(results) {
   if (ausentes) insights.push({ type: 'warning', label: 'legajos que faltan en el último crudo', value: ausentes });
   if (ilegibles) insights.push({ type: 'warning', label: 'legajos con importes que no se pueden leer', value: ilegibles });
   if (results.alerts.length) insights.push({ type: 'warning', label: 'avisos sobre los meses cargados', value: results.alerts.length });
-  if (results.checks?.issues.length) insights.push({ type: 'warning', label: 'casos para revisar', value: results.checks.issues.length });
+  const paraRevisar = (results.checks?.issues || []).filter(i => !i.aceptado).length;
+  if (paraRevisar) insights.push({ type: 'warning', label: 'casos para revisar', value: paraRevisar });
 
   return {
     // Arma un archivo, así que normalmente no lleva color. Si falta gente que ya estaba en el año, amarillo.
     status:   ausentes ? 'warning' : 'info',
     headline: (ausentes ? `${textoAusentes(results)} · ` : '') + `${totalLegajos} legajos · ${conMovimiento} con movimiento en ${periodToLabel(results.mesProceso)} · ${regimenLabel}`
-      + (ilegibles ? ` · ${ilegibles} con importes que no se pueden leer` : ''),
+      + (ilegibles ? ` · ${ilegibles} con importes que no se pueden leer` : '')
+      + (results.notasAceptadas || []).map(t => ` · ${t}`).join(''),
     insights,
     unit: null, unitsTotal: null, unitsWithDiff: null,
     diffTotalAmount: null, worstCase: null, contextNote: null,
@@ -1054,7 +1057,8 @@ export function renderAcumuladoresResults(results, container) {
   // El titular es siempre sobre el SAC teórico: es lo que este reporte calcula.
   const reconciliaOk = reconciliation.total === 0 || reconciliation.ok === reconciliation.total;
   const sinCalcular  = (sacStats?.total ?? 0) - (sacStats?.calculados ?? 0);
-  const tone = !reconciliaOk || legajosIlegibles > 0 || sinCalcular > 0 ? 'warn' : issues.length > 0 ? 'warn' : 'ok';
+  const paraRevisar  = issues.filter(i => !i.aceptado).length;
+  const tone = !reconciliaOk || legajosIlegibles > 0 || sinCalcular > 0 ? 'warn' : paraRevisar > 0 ? 'warn' : 'ok';
   const title = legajosIlegibles > 0
     ? `${legajosIlegibles} legajo(s) con importes que no se pueden leer: salen incompletos en el .xlsx`
     : !reconciliaOk
@@ -1063,8 +1067,8 @@ export function renderAcumuladoresResults(results, container) {
     ? `${textoAusentes(results)}: no ${results.ausentes.length === 1 ? 'sale' : 'salen'} en el .xlsx`
     : sinCalcular > 0
       ? `SAC teórico calculado para ${sacStats.calculados} de ${sacStats.total} legajos — ${sinCalcular} sin calcular`
-      : issues.length > 0
-        ? `SAC teórico calculado para los ${sacStats.total} legajos, con ${issues.length} caso(s) para revisar`
+      : paraRevisar > 0
+        ? `SAC teórico calculado para los ${sacStats.total} legajos, con ${paraRevisar} caso(s) para revisar`
         : `SAC teórico calculado para los ${sacStats.total} legajos, sin casos para revisar`;
   renderVerdict(container, {
     tone, title,
@@ -1147,7 +1151,7 @@ function renderResumenTab(panel, { datos, mesRows, sinMovCount, sacTeoricoTotal,
 
   if (minorIssues.length > 0) {
     renderMinorObservations(panel, minorIssues.map(i => ({
-      who: quienEs(i), what: i.what, why: i.why,
+      who: quienEs(i), sub: i.sub, what: i.what, why: i.why,
     })));
   }
 

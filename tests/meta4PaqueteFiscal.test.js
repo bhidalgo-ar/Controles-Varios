@@ -781,15 +781,29 @@ const HIST = [{ ID_EMPLEADO: '1', FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: ''
 // ── Lo que quedaba en verde o se comparaba contra la fila equivocada ─────────
 
 {
-  // 03: los días del semestre vienen en dos pagas y suman más de 180. La cuenta no cambia; se avisa, a confirmar.
-  const dosPagas = (impo, dias = [180, 180]) => correr(runM4pAportesSac, { conceptos: CONC_SAC, val_sociedad: TOPE, acumulado_largo: [
+  // 03: los días del semestre en dos pagas. Iguales: Meta4 los repitió y valen una vez. Distintos: se suman, y si pasan de 180 se avisa.
+  const dosPagas = (impo, dias) => correr(runM4pAportesSac, { conceptos: CONC_SAC, val_sociedad: TOPE, acumulado_largo: [
     ...sac('1', 900000, dias[0], impo - 50000, '2026-06-18'), ...sac('1', 100000, dias[1], 50000, '2026-06-28')] }, { period: '2026-06' });
-  const sinTope = dosPagas(1000000), conTope = dosPagas(500000);
-  assert('03: días en dos pagas que suman 360: la cuenta es la de siempre, pero avisa "a confirmar" y no queda verde',
-    sinTope.filas[0].dias === 360 && !sinTope.filas[0].alerta && sinTope.filas[0].aviso && /^A confirmar: los días del semestre vienen en 2 pagas del mes y suman 360/.test(sinTope.filas[0].obs)
-    && semaforoTierOf(summarizeM4pAportesSac(sinTope)) === 'warn', sinTope.filas);
-  assert('03: y si Meta4 sí aplicó el tope de 180 días, sigue marcado pero ya no como "probablemente real"',
-    conTope.filas[0].alerta && !conTope.filas[0].aviso && conTope.filas[0].sugerencia === null && /con 180 días la base esperada sería 500\.000,00 y Meta4 tomó 500\.000,00/.test(conTope.filas[0].obs), conTope.filas);
+  const conTope = dosPagas(500000, [180, 180]), sinTope = dosPagas(1000000, [180, 180]);
+  assert('03: 180 días repetidos en dos pagas son 180 y no 360: con el tope bien aplicado queda verde, y dice que los contó una vez',
+    conTope.filas[0].dias === 180 && conTope.filas[0].baseEsp === 500000 && !conTope.filas[0].alerta && !conTope.fueraDeLegajo
+    && /igual en 2 pagas del mes: se cuenta una vez/.test(conTope.filas[0].fuente) && semaforoTierOf(summarizeM4pAportesSac(conTope)) === 'ok', conTope.filas);
+  assert('03: y si Meta4 no aplicó el tope, ahora se marca (con 360 días no se veía)',
+    sinTope.filas[0].alerta && sinTope.filas[0].sugerencia === 'real' && sinTope.filas[0].dif === 500000, sinTope.filas);
+  // Una baja con la final en dos pagas: las unidades de egreso vienen enteras en las dos.
+  const final = correr(runM4pAportesSac, { conceptos: CONC_SAC, val_sociedad: TOPE, acumulado_largo: [
+    ...sac('1', 600000, null, 250000, '2026-06-18'), fila('1', '2026-06-18', 'U_SAC_EGR_1', '0.5000'), fila('1', '2026-06-28', 'U_SAC_EGR_1', '0.5000'),
+    ...sac('2', 100000, 180, 100000, '2026-06-18')] }, { period: '2026-06' });
+  assert('03: liquidación final en dos pagas: 90 días y no 180', final.filas[0].dias === 90 && final.filas[0].baseEsp === 250000 && !final.filas[0].alerta, final.filas);
+  const unidades = (...us) => correr(runM4pAportesSac, { conceptos: CONC_SAC, val_sociedad: TOPE, acumulado_largo: [
+    ...sac('1', 600000, null, 500000, '2026-06-18'), ...us.map(([dia, u]) => fila('1', `2026-06-${dia}`, 'U_SAC_EGR_1', u)), ...sac('2', 100000, 180, 100000, '2026-06-18')] },
+  { period: '2026-06' }).filas[0];
+  assert('03: unidades distintas que pasan de un semestre: 180 días y avisa', unidades(['18', '0.6000'], ['28', '0.7000']).dias === 180
+    && /A confirmar: los días del semestre vienen en 2 pagas del mes y suman 234/.test(unidades(['18', '0.6000'], ['28', '0.7000']).obs));
+  const distintos = dosPagas(1000000, [150, 100]);
+  assert('03: valores distintos que suman más de 180: avisa "a confirmar" y no queda verde',
+    distintos.filas[0].dias === 250 && distintos.filas[0].diasRepetidos && /A confirmar: los días del semestre vienen en 2 pagas del mes y suman 250/.test(distintos.filas[0].obs)
+    && semaforoTierOf(summarizeM4pAportesSac(distintos)) !== 'ok', distintos.filas);
   const repartidos = dosPagas(1000000, [100, 80]);
   assert('03: dos pagas con 100 y 80 días (180 en total) es lo normal: sin aviso', !repartidos.filas[0].diasRepetidos && !repartidos.fueraDeLegajo, repartidos.filas);
 }

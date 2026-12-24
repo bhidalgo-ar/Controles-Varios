@@ -14,6 +14,7 @@
 // corre en el navegador y en los tests de Node, que no tienen DOM.
 
 import { esTextoDeTotal, pareceLegajo } from './filasPorTitulo.js';
+import { columnasDeImporte } from './cantidadEImporte.js';
 
 const NBSP = / /g;
 
@@ -82,6 +83,29 @@ function celdas(filaHtml, tag) {
 }
 
 /**
+ * Los títulos y lo que dice abajo de cada uno, alineados con las columnas de datos: un concepto con Cantidad e
+ * Importe ocupa dos (`colspan`) y la fila de abajo sólo trae celdas donde el título no la tapa (`rowspan`).
+ * Si las cuentas no dan, abajo queda vacío: no se adivina a qué columna corresponde cada subtítulo.
+ */
+function titulosAlineados(filaTitulos, filaDebajo = '') {
+  const leer = (filaHtml, tag) => [...filaHtml.matchAll(new RegExp(`<(${tag})\\b([^>]*)>([\\s\\S]*?)</\\1\\s*>`, 'gi'))]
+    .map(([, , atributos, html]) => {
+      const ocupa = nombre => Number(atributos.match(new RegExp(`\\b${nombre}\\s*=\\s*["']?(\\d+)`, 'i'))?.[1]) || 1;
+      return { texto: textoDeCelda(html), columnas: ocupa('colspan'), filas: ocupa('rowspan') };
+    });
+  const expandir = lista => lista.flatMap(c => Array.from({ length: c.columnas }, (_, n) => ({ ...c, texto: n === 0 ? c.texto : '' })));
+
+  const titulos = expandir(leer(filaTitulos, 'th'));
+  const abajo   = expandir(leer(filaDebajo, 't[hd]'));
+  const libres  = titulos.filter(t => t.filas === 1).length;
+  let k = 0;
+  return {
+    titulos: titulos.map(t => t.texto),
+    debajo:  titulos.map(t => (abajo.length === libres && t.filas === 1 ? abajo[k++].texto : '')),
+  };
+}
+
+/**
  * ¿El archivo es el "cascarón" que genera Excel al guardar como *página web*?
  * Ese formato es un <frameset> que apunta a una carpeta `<nombre>.files/` con
  * los datos reales; el .xls que se sube no tiene ninguna fila. Se detecta para
@@ -107,6 +131,8 @@ const ERROR_CASCARON =
  * - Los encabezados están en <th> con el formato "CÓDIGO - Nombre del concepto",
  *   más una segunda fila de <th> con "Imp" repetido que no corresponde a ninguna
  *   columna de datos: se corta la lista de headers en el ancho real de las filas.
+ * - Si cada concepto trae Cantidad e Importe, sale sólo el importe, con el título del concepto
+ *   (`cantidadEImporte.js`): títulos, filas y total quedan como en el Tabulado de una columna.
  * - La cantidad de columnas varía entre períodos según qué conceptos se liquidaron,
  *   así que el ancho se deduce de las propias filas (el más frecuente).
  * - La fila "TOTAL GENERAL" tiene colspan=3 en su primera celda (fusiona
@@ -117,8 +143,8 @@ const ERROR_CASCARON =
  *
  * @param {ArrayBuffer} arrayBuffer
  * @returns {{ headers: string[], rows: string[][], totalRow: string[]|null, totalRowOffset: number, meta: object,
- *   filasSinLeer: number[] }} `filasSinLeer` son las filas del archivo que tienen algo en el legajo que no parece ni un
- *   legajo ni un total: quedan afuera y se avisan.
+ *   filasSinLeer: number[], avisos: string[] }} `filasSinLeer` son las filas del archivo que tienen algo en el
+ *   legajo que no parece ni un legajo ni un total: quedan afuera y se avisan.
  */
 export function parseHtmlTabulado(arrayBuffer) {
   const html = decodeHtmlTabulado(arrayBuffer);
@@ -161,13 +187,14 @@ export function parseHtmlTabulado(arrayBuffer) {
   if (filaHeaders === undefined) {
     throw new Error('El Tabulado no tiene fila de encabezados (<th>). Verificá que sea el archivo exportado por el sistema de liquidación.');
   }
-  const headers = celdas(filaHeaders, 'th');
-  if (headers.length !== ancho) {
-    throw new Error(
-      `El Tabulado tiene ${ancho} columnas de datos pero la fila de encabezados trae ${headers.length}. ` +
-      'No se puede saber qué columna es cada concepto. Verificá que el archivo no esté editado.'
-    );
-  }
+  const encabezados = celdas(filaHeaders, 'th');
+  const errorDeAncho = () => new Error(
+    `El Tabulado tiene ${ancho} columnas de datos pero la fila de encabezados trae ${encabezados.length}. ` +
+    'No se puede saber qué columna es cada concepto. Verificá que el archivo no esté editado.'
+  );
+  const alineados = titulosAlineados(filaHeaders, filas[filas.indexOf(filaHeaders) + 1]);
+  const unidas = encabezados.length !== ancho;
+  if (unidas && alineados.titulos.length !== ancho) throw errorDeAncho();
 
   const rows = [];
   const filasSinLeer = [];
@@ -187,7 +214,20 @@ export function parseHtmlTabulado(arrayBuffer) {
     rows.push(tds);
   }
 
-  return { headers, rows, filasSinLeer, totalRow, totalRowOffset: TOTAL_ROW_OFFSET, meta: extraerMetadata(html) };
+  const { columnas, avisos } = columnasDeImporte({
+    titulos: unidas ? alineados.titulos : encabezados,
+    debajo:  alineados.titulos.length === ancho ? alineados.debajo : [],
+    datos:   rows,
+    unidas,
+  });
+  if (unidas && columnas.some(c => c.titulo === '')) throw errorDeAncho();
+  const headers = columnas.map(c => c.titulo);
+  if (columnas.length !== ancho) {
+    rows.forEach((fila, i) => { rows[i] = columnas.map(c => fila[c.col]); });
+    totalRow = totalRow && columnas.filter(c => c.col >= TOTAL_ROW_OFFSET).map(c => totalRow[c.col - TOTAL_ROW_OFFSET]);
+  }
+
+  return { headers, rows, filasSinLeer, avisos, totalRow, totalRowOffset: TOTAL_ROW_OFFSET, meta: extraerMetadata(html) };
 }
 
 /**

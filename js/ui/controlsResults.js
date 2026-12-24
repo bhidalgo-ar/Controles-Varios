@@ -18,7 +18,7 @@ import { controlCardText } from './controlCardText.js';
 import { originNoticesHtml } from './tabOrigin.js';
 import {
   getControlRun, updateControlRun, getClientByCode, getControlRunResults, getControlRunFiles, getControlRuns, getConfig,
-  getControlConfig, saveControlConfig, deleteControlRun, updateRunDecisions,
+  getControlConfig, saveControlConfig, deleteControlRun, updateRunDecisions, updateRunAceptados,
 } from '../db.js';
 import { PARAMETROS_CONFIG_ID } from '../controls/meta4Parametros.js';
 import { CONTROL_REGISTRY } from '../controls/registry.js';
@@ -50,12 +50,18 @@ import { compararCorridas, corridasAnteriores, corteDeCorrida } from '../control
 import { renderDesdeLaAnterior } from './desdeLaAnterior.js';
 import { colaDeRevision, avance, filasDeDecisiones } from '../controls/decisiones.js';
 import { montarModoRevision, cerrarModoRevision, textoDelBoton } from './modoRevision.js';
+import { avisosAceptables, conMarcas } from '../controls/aceptados.js';
+import { montarAvisosAceptables, enfocarAviso } from './avisosAceptados.js';
 
 // 'unchecked' = "Sin controlar" (D-118): el control no corrió o no pudo comparar a nadie. No es rojo ni aprobado.
 const TIER_RANK = { error: 0, unchecked: 1, warn: 2, ok: 3, info: 4 };
 const TIER_DOT  = { error: 'error', unchecked: 'unchecked', warn: 'warn', ok: 'ok', info: 'neutral' };
 
-export async function renderControlsResults(root, runId) {
+/**
+ * @param {object|null} [volver]  cómo estaba la pantalla cuando se aceptó un aviso: se vuelve a armar entera, porque el
+ *   color cambia en el tablero, la barra y el detalle, y queda donde estaba.
+ */
+export async function renderControlsResults(root, runId, volver = null) {
   const run = await getControlRun(Number(runId));
   if (!run) {
     root.innerHTML = `
@@ -124,7 +130,8 @@ export async function renderControlsResults(root, runId) {
   // El modo revisión: una decisión por motivo y una por cada legajo suelto. Se guardan con la corrida.
   let cola = [];
   let decisiones = run.decisiones || [];
-  const notasSinResponder = new Map();
+  const notasSinResponder = volver?.notasSinResponder ?? new Map();
+  const notasSinAceptar = volver?.notasSinAceptar ?? new Map();
   let tabsCtl = null;
   function mountHeader(tier, verdictLine, exportItems) {
     lastHeaderArgs = [tier, verdictLine, exportItems];
@@ -171,7 +178,7 @@ export async function renderControlsResults(root, runId) {
       }
       isDefinitive = newValue;
       mountHeader(tier, verdictLine, exportItems);
-      if (resultsRows.length > 0) paintBoard();
+      if (resultsRows.length > 0) { paintBoard(); montarAceptablesDelDetalle(); }
       tabsCtl?.setMeta(runMetaLabel({ createdAtLabel: createdAt, isQuickRun: false, isDefinitive }));
       showToast(newValue ? 'Marcado como definitivo' : 'Vuelto a borrador', 'success');
     } catch (err) {
@@ -253,7 +260,7 @@ export async function renderControlsResults(root, runId) {
     { controlId: row.controlId, label: ctrl.label.replace(/ — Controlar$/, ''), tier, summary, motivos,
       aparte: Array.isArray(row.results?.fueraDeLegajo) ? row.results.fueraDeLegajo.map(String) : [] })));
   const previas = cola.length ? await decisionesDeLaAnterior(run) : [];
-  let revisando = false;
+  let revisando = !!volver?.revisando && cola.length > 0;
   function montarRevision() {
     const host = heroEl.querySelector('[data-revision]');
     if (!host) return;
@@ -274,6 +281,32 @@ export async function renderControlsResults(root, runId) {
         heroEl.querySelector('[data-hero-revisar]').focus();
       },
     });
+  }
+
+  /** Los avisos que el liquidador puede aceptar, por control. Lo aceptado sigue en la lista. */
+  const aceptables = controlSummaries
+    .map(({ row, ctrl, summary }) => ({ controlId: row.controlId, label: ctrl.label,
+      avisos: summary.broken || summary.unreadable ? [] : avisosAceptables(row.controlId, row.results) }))
+    .filter(g => g.avisos.length);
+  const montarAceptables = (host, grupos, enDetalle) => montarAvisosAceptables(host, {
+    grupos, run, soloLectura: isDefinitive, borradores: notasSinAceptar,
+    guardar: async (marcas, foco) => {
+      await updateRunAceptados(run.id, aceptados => conMarcas(aceptados, marcas));
+      marcas.forEach(m => notasSinAceptar.delete(`${m.controlId}|${m.id}`));
+      const abiertos = [...sectionsEl.querySelectorAll('[data-ctrl-toggle][aria-expanded="true"]')].map(t => t.closest('[data-control-id]').dataset.controlId);
+      root.style.minHeight = `${root.offsetHeight}px`;   // mientras se arma, la página no se achica y no salta
+      try {
+        await renderControlsResults(root, runId, { revisando, notasSinResponder, notasSinAceptar, abiertos, enDetalle, controlId: marcas[0].controlId, foco,
+          scroll: document.scrollingElement.scrollTop });
+      } catch {
+        showToast('El cambio se guardó, pero la pantalla no se pudo actualizar. Recargá la página.', 'warning', 0);
+      } finally {
+        root.style.minHeight = '';
+      }
+    },
+  });
+  function montarAceptablesDelDetalle() {
+    for (const g of aceptables) montarAceptables(sectionsEl.querySelector(`[data-aceptar-control="${CSS.escape(g.controlId)}"]`), [g], true);
   }
 
   /** El bloque de motivos de un control. Tocar un legajo lo busca en el Detalle de ese control. */
@@ -307,7 +340,8 @@ export async function renderControlsResults(root, runId) {
   // del run entero, no de un bloque del tablero.
   warningsEl.innerHTML = originNoticesHtml(run.warnings) + buildMissingControlsHtml(run, resultsRows) + buildColumnWarningsHtml(columnWarningsOf(runFiles));
 
-  const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  // Al volver de aceptar un aviso las tarjetas no entran de nuevo.
+  const reduceMotion = !!volver || window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
   // El modo de clave de legajo es del CLIENTE (D-038): no viaja en tab.mapping,
   // sale del registro que esta pantalla ya cargó.
@@ -321,12 +355,15 @@ export async function renderControlsResults(root, runId) {
       prevTierByControlId, historyByControlId, reduceMotion,
       period: run.period, isDefinitive,
       textoRevisar: cola.length ? textoDelBoton(cola, decisiones, isDefinitive) : null,
+      hayAceptables: aceptables.length > 0,
     });
     overallTier = board.overallTier;
     heroEl.innerHTML = board.html;
     const hostMotivos = heroEl.querySelector('[data-motivos]');
     if (hostMotivos) montarMotivos(hostMotivos, controlSummaries[0]);
     montarRevision();
+    const hostAceptar = heroEl.querySelector('[data-aceptar]');
+    if (hostAceptar) montarAceptables(hostAceptar, aceptables, false);
     const hostVista = heroEl.querySelector('[data-vista]');
     if (hostVista) montarVista(hostVista, vistaDelTablero(controlSummaries));
     const hostCambio = heroEl.querySelector('[data-cambio]');
@@ -455,6 +492,7 @@ export async function renderControlsResults(root, runId) {
       <div class="ctrl-detail-grid">
         <div class="ctrl-detail-grid__inner">
           <button type="button" class="guide-link control-card__guide" data-guide="${esc(row.controlId)}">▶ Guía: qué cruza y qué hacer si marca algo</button>
+          ${aceptables.some(g => g.controlId === row.controlId) ? `<div class="control-card__vista" data-aceptar-control="${esc(row.controlId)}"></div>` : ''}
           ${item.vista ? '<div class="control-card__vista" data-vista-control></div>' : ''}
           ${item.motivos?.motivos.length ? `
             <details class="control-card__motivos"${controlSummaries.length > 1 ? ' open' : ''}>
@@ -476,6 +514,7 @@ export async function renderControlsResults(root, runId) {
 
     initCtrlToggle(card);
   }
+  montarAceptablesDelDetalle();
 
   // Las acciones del tablero, por DELEGACIÓN: el tablero se vuelve a pintar
   // cuando cambia el estado del run, y un listener colgado de cada botón se
@@ -515,6 +554,13 @@ export async function renderControlsResults(root, runId) {
     applyDetailPrefilter(card, filtro);
     const destino = filtro.search || filtro.alCuerpo ? card.querySelector('.control-card__detail') || card : card;
     destino.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  if (volver) {
+    volver.abiertos.forEach(id => openCtrlToggle(sectionsEl.querySelector(`[data-control-id="${CSS.escape(id)}"]`)));
+    if (volver.enDetalle) tabsCtl.setActive('detalle');
+    enfocarAviso(volver.enDetalle ? sectionsEl.querySelector(`[data-aceptar-control="${CSS.escape(volver.controlId)}"]`) : heroEl.querySelector('[data-aceptar]'), volver.foco);
+    document.scrollingElement.scrollTop = volver.scroll;
   }
 }
 
@@ -983,6 +1029,7 @@ function vistaDelTablero(controlSummaries) {
  * @param {string} [opts.period]       el período de ESTE run, para la última barra de la evolución
  * @param {boolean} [opts.isDefinitive] si el run ya está marcado como definitivo (el label del toggle)
  * @param {string|null} [opts.textoRevisar] el botón del modo revisión; `null` si no hay nada que decidir
+ * @param {boolean} [opts.hayAceptables] algún control tiene avisos que el liquidador puede aceptar
  * @returns {{ html: string, overallTier: 'ok'|'warn'|'error'|'info' }}
  */
 export function buildHeroHtml(controlSummaries, runFiles, thresholdPct, legajoKeyMode, opts = {}) {
@@ -993,6 +1040,7 @@ export function buildHeroHtml(controlSummaries, runFiles, thresholdPct, legajoKe
     period = null,
     isDefinitive = false,
     textoRevisar = null,
+    hayAceptables = false,
   } = opts;
 
   // "Legajos cruzados": EMPLEADOS del Tabulado de esta corrida, no filas. El
@@ -1037,7 +1085,7 @@ export function buildHeroHtml(controlSummaries, runFiles, thresholdPct, legajoKe
   const ctx = {
     controlSummaries, thresholdPct, unitGroups, mainGroup, totalLegajosCruzados,
     okCount, warnCount, errorCount, uncheckedCount, totalChecked, overallTier, totalDiffAmount,
-    prevTierByControlId, historyByControlId, reduceMotion, period, isDefinitive, textoRevisar,
+    prevTierByControlId, historyByControlId, reduceMotion, period, isDefinitive, textoRevisar, hayAceptables,
   };
 
   const html = controlSummaries.length > 1 ? buildBoard3b(ctx) : buildBoard3a(ctx);
@@ -1642,6 +1690,7 @@ function buildBoard3a(ctx) {
         </div>
       </section>
       <div data-revision></div>
+      ${ctx.hayAceptables ? '<div class="rsm-card" data-aceptar></div>' : ''}
       ${only?.vista ? '<div class="rsm-card" data-vista></div>' : ''}
       ${only?.motivos?.motivos.length ? '<div class="rsm-card" data-motivos></div>' : ''}
       <div data-cambio></div>
@@ -1811,6 +1860,7 @@ function buildBoard3b(ctx) {
         </div>
       </section>
       <div data-revision></div>
+      ${ctx.hayAceptables ? '<div class="rsm-card" data-aceptar></div>' : ''}
       ${buildEstadosHtml(controlSummaries, prevTierByControlId, reduceMotion, { historyByControlId, period, thresholdPct })}
       <div data-cambio></div>
       ${vistaDelTablero(controlSummaries) ? '<div class="rsm-card" data-vista></div>' : ''}

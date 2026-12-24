@@ -6,6 +6,10 @@
 > Novedades — ver D-072). Ningún control consume ninguna de las dos piezas todavía: falta cablearlas
 > control por control y sumar el aviso de columnas a la pantalla de resultados. Del lado Meta4
 > (`meta4_h`) el lector robusto **no** existe: hoy lo lee `tabuladoControl.js` como siempre.
+>
+> **[24/12/2026]** `tabAxtonReader.js` ya lo usan Novedades vs Liquidación, el GTN de GSMA y la Planilla de Perfumistas. Los controles que cruzan
+> contra el Tabulado siguen con `tabuladoControl.js`, que ahora también lee el formato `axton` (Cant/Imp): toma sólo el importe, según el
+> subtítulo, y sin subtítulos no lo lee (`js/parsers/cantidadEImporte.js`, D-167).
 
 Complementa la "Pieza común T — Lector de tabulado" descripta en
 `.claude/skills/relevamiento-controles/references/catalogo-controles.md` (consumida, cuando se cablee,
