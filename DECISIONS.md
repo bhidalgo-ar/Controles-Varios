@@ -5735,7 +5735,7 @@ acuerdo, que el recibo teórico no contempla, y son los únicos. Siguen saliendo
 anticipo descontado sin fila de pago no se marca: con el Tabulado que trae sólo la mensual es lo normal, y el control no sabe cuál de los dos es.
 En 05/2026 no hay ningún caso de los dos.
 
-## D-170 — Paquete Meta4 con más clientes reales: cuenta partida, archivo de banco de Bonafide y totales que copian otro concepto
+## D-171 — Paquete Meta4 con más clientes reales: cuenta partida, archivo de banco de Bonafide y totales que copian otro concepto
 
 **Fecha:** 24/12/2026 · **Decidió:** la sesión, al corregir lo que marcó mal con paquetes reales. A confirmar con Willy.
 

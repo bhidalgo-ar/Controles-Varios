@@ -937,7 +937,7 @@ nada para mirar. Cuando salga el primer Excel:
 1. Está en la carpeta de las corridas, con cliente, mes, tipo y versión en el nombre.
 2. Corré el mismo paquete en la app: los mismos controles en el mismo color y los mismos legajos marcados. Si algo difiere, está mal.
 3. Que Florencia diga si con la hoja «Legajos para revisar» le alcanza para empezar, o si igual tiene que abrir la app.
-4. La planilla (Piano, GSMA) y el archivo del banco (Piano, PGI, Bonafide) adentro del paquete ya se probaron con archivos reales (D-170).
+4. La planilla (Piano, GSMA) y el archivo del banco (Piano, PGI, Bonafide) adentro del paquete ya se probaron con archivos reales (D-171).
    Falta el ZIP de ARCA.
 5. AYSA, Ford, PGI y TPA no están en la configuración: sus controles no corren hasta darlos de alta.
 

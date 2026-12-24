@@ -9,7 +9,7 @@
 
 ### fix(paquete-meta4): lo que falló al correr los controles con más clientes reales — 2026-12-24
 
-Los controles que corren solos se probaron con ocho paquetes reales de seis clientes, con sus planillas y archivos de banco (D-170).
+Los controles que corren solos se probaron con ocho paquetes reales de seis clientes, con sus planillas y archivos de banco (D-171).
 
 - **Acreditación bancaria.** Un empleado con dos pagas en el mes, cada una cobrada en dos cuentas, ya no sale marcado. Se lee el archivo de
   banco de Bonafide (renglones de 130 caracteres), que salía como «formato no reconocido»; como el de Credicoop, no trae el total al final, y
