@@ -957,7 +957,7 @@ export function summarizeNrReporte(results) {
 }
 
 // En "Generar Reporte" cada fila trae los conceptos como r[c.key] (número o null).
-function reporteRowHasValue(r) {
+export function reporteRowHasValue(r) {
   return NR_CONCEPTS.some(c => tieneValor(r[c.key]));
 }
 

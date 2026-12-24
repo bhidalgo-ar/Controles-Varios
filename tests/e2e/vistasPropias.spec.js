@@ -72,3 +72,25 @@ test('vencimientos: el calendario agrupa por día y abre quiénes son', async ({
   await vista.locator('.cal__dia').getByRole('button', { name: '1002' }).click();
   await expect(page.locator('#js-tab-detalle')).toBeVisible();
 });
+
+test('novedades: con los dos controles en la corrida, el recorrido va de la planilla a lo liquidado', async ({ page }) => {
+  await abrir(page, guardarCorridaPorTipo, 'novedades');
+  const vista = page.locator('#js-hero [data-vista]');
+  await expect(vista.locator('.recorrido__paso')).toHaveCount(3);
+  await expect(vista.locator('.recorrido__paso strong')).toHaveText(['126', '121', '117']);
+  await expect(vista.locator('.recorrido__paso').nth(2).locator('.recorrido__c--falta')).toHaveCount(3);
+  await expect(vista.locator('[data-grupo]')).toHaveText(['Pedidas y sin cargar: 5', 'Cargadas con otro valor: 1', 'Cargadas y sin liquidar: 3',
+    'Cargadas que nadie pidió: 1', 'Otras cargadas y sin liquidar: 2', 'Cargadas que no se pudo ver si se liquidaron: 1']);
+  await vista.getByRole('button', { name: 'Cargadas que nadie pidió' }).click();
+  await expect(vista.locator('.cal__dia [data-caso]')).toHaveText(['1200']);
+});
+
+test('un control que arma un archivo dice qué mirar antes de mandarlo y lleva a bajarlo', async ({ page }) => {
+  await abrir(page, guardarCorridaPorTipo, 'archivo');
+  const vista = page.locator('#js-hero [data-vista]');
+  await expect(vista).toContainText('Hay 1 punto para mirar');
+  await expect(vista.locator('.entrega li').first()).toHaveText(/Legajos sin FECHA_ALTA\s*2/);
+  await expect(vista.locator('.entrega li', { hasText: 'Total SAL_BASE' })).toContainText('10.000,00');
+  await vista.getByRole('button', { name: 'Ver el archivo y bajarlo' }).click();
+  await expect(page.locator('#js-tab-detalle table').first()).toBeVisible();
+});

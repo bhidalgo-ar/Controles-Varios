@@ -1790,6 +1790,47 @@ function fichaHtml(r, tol) {
   `;
 }
 
+/**
+ * El recibo del legajo con las dos columnas, la que debería ser y la que salió. Las retenciones de lo liquidado no se
+ * leen del Tabulado: son lo que falta entre los haberes y el neto, así que ahí adentro cae cualquier otro descuento.
+ *
+ * `explica` es el renglón que, al centavo, da lo que quedó sin explicar, y por qué camino: entró al neto dos veces, no
+ * entró, o entró sin aportes. Se mide con su efecto en el neto, que es contra lo que se mide el residuo. Si lo dan
+ * varios no se marca ninguno (`varios`): elegir uno sería adivinar.
+ *
+ * @returns {{ lineas: { label:string, nota?:string, teo:number|null, liq:number|null, dif:number|null, sub?:boolean }[], explica: object|null, causa: string, varios: number }}
+ */
+export function reciboDelLegajo(r, cfg) {
+  const linea = (label, nota, teo, liq, { sub = false, code = null } = {}) => ({ label, nota, code, teo: teo ?? null, liq: liq ?? null, dif: (liq ?? null) === null ? null : liq - (teo ?? 0), sub });
+  const detalle = r.detalle || [], suma = (xs) => xs.reduce((s, x) => s + x.importe, 0);
+  const remu = detalle.filter(d => d.remunerativo), noRemu = detalle.filter(d => !d.remunerativo);
+  const acuerdoLiq = (r.noRemuLiquidado ?? null) === null ? null : r.noRemuLiquidado - suma(noRemu);
+  const delMes = (d) => linea(d.label, d.code, null, d.importe, { code: d.code });
+  const c = cfg.codigos || {}, tiene = (v) => Math.abs(v ?? 0) > REDONDEO_EPS;
+  const haberes = (r.remuLiquidado ?? null) === null || (r.noRemuLiquidado ?? null) === null ? null : r.remuLiquidado + r.noRemuLiquidado;
+  const conceptos = [
+    linea('Sueldo + a cuenta de futuros aumentos', [...(c.sueldo || []), ...(c.aCuentaFutAumen || [])].join(' + '), r.base, r.base),
+    linea('Antigüedad', tiene(r.antiguedadTeo) ? `${r.aniosAntiguedad} ${r.aniosAntiguedad === 1 ? 'año' : 'años'} × ${fmt(cfg.antiguedadPorAnio)} %` : null, r.antiguedadTeo, r.antiguedadLiq, { code: c.antiguedad?.[0] }),
+    linea('Presentismo', tiene(r.presentismoTeo) ? `${fmt(cfg.presentismo)} %` : null, r.presentismoTeo, r.presentismoLiq, { code: c.presentismo?.[0] }),
+    ...remu.map(delMes),
+    linea('Remunerativo', null, r.remuTeo, r.remuLiquidado, { sub: true }),
+    linea('No remunerativo del acuerdo', null, r.noRemuTeo, acuerdoLiq),
+    ...noRemu.map(delMes),
+  ];
+  const tasa = r.tasas ? `${fmt(r.tasas.jubilacion + r.tasas.ley19032 + r.tasas.obraSocial + r.tasas.anssal)} % + gremiales` : null;
+  const lineas = [...conceptos, linea('Retenciones y otros descuentos', tasa, -r.retencionesTeo, haberes === null || r.netoAjustado === null ? null : r.netoAjustado - haberes)];
+  const da = (v) => tiene(v) && Math.abs(r.residuo - v) <= REDONDEO_EPS;
+  const causas = !tiene(r.residuo) ? [] : (r.cascada || []).flatMap(x => {
+    const l = x.code ? conceptos.find(y => y.code === x.code) : null;
+    if (!l) return [];
+    if (da(x.efecto)) return [[l, 'entró al neto dos veces']];
+    if (da(-x.efecto)) return [[l, 'no entró al neto']];
+    return da(x.importe - x.efecto) ? [[l, 'no se le hicieron los aportes']] : [];
+  });
+  const [explica, causa] = causas.length === 1 ? causas[0] : [null, ''];
+  return { lineas, explica, causa, varios: causas.length };
+}
+
 /** El cuerpo de la ficha: la cascada del residuo, en el orden en que se lee. */
 function fichaBodyHtml(r, tol, results) {
   const cfg = results.config;
@@ -1801,32 +1842,16 @@ function fichaBodyHtml(r, tol, results) {
     { label: 'Sin explicar',            valor: r.residuo === null ? 'sin comparar' : fmt(r.residuo), tone: 'error' },
   ];
 
-  const teorico = [
-    ['Sueldo + a cuenta de futuros aumentos', '1003 + 1017', r.base],
-    [`Antigüedad ${r.aniosAntiguedad} ${r.aniosAntiguedad === 1 ? 'año' : 'años'} × ${fmt(cfg.antiguedadPorAnio)} %`, null, r.antiguedadTeo],
-    [`Presentismo ${fmt(cfg.presentismo)} %`, null, r.presentismoTeo],
-    ['Remunerativo', null, r.remuTeo, 'sub'],
-    ['No remunerativo del acuerdo', null, r.noRemuTeo],
-    [`Retenciones ${fmt(r.tasas.jubilacion + r.tasas.ley19032 + r.tasas.obraSocial + r.tasas.anssal)} % + gremiales`, null, -r.retencionesTeo],
-  ];
-
-  const liquidado = [
-    ['Neto a pagar del recibo', null, r.netoLiquidado],
-    ...r.devueltoDetalle.map(d => [`+ ${d.label}`, d.code, d.importe]),
-    ['Neto liquidado ajustado', null, r.netoAjustado, 'sub'],
-    ['Neto esperado', 'teórico + conceptos del mes', r.netoEsperado],
-    ['Base de aportes', r.excedenteTope > REDONDEO_EPS ? 'topeó este mes' : 'sin tope este mes', r.remuLiquidado - r.excedenteTope],
-  ];
-
-  const fila = ([label, sub, valor, cls]) => `
-    <tr${cls ? ` class="netos-t__row--${cls}"` : ''}>
-      <th scope="row">${esc(label)}${sub ? ` <span class="netos-t__code">(${esc(sub)})</span>` : ''}</th>
-      <td class="num">${valor === null || valor === undefined ? '—' : fmt(valor)}</td>
-    </tr>`;
-
-  const prev = r.netoTeoricoPrev === null
-    ? '<tr><th scope="row">Neto teórico del mes anterior</th><td class="num netos-t__ausente">sin Tabulado cargado</td></tr>'
-    : fila(['Neto teórico del mes anterior', null, r.netoTeoricoPrev]);
+  const recibo = reciboDelLegajo(r, cfg), { lineas, explica } = recibo;
+  const celda = (v) => (v === null || v === undefined ? '—' : fmt(v));
+  const conSigno = (v) => (v === null || Math.abs(v) <= REDONDEO_EPS ? '' : `${v > 0 ? '+' : ''}${fmt(v)}`);
+  const difNeto = r.netoAjustado === null ? null : r.netoAjustado - r.netoTeorico;
+  const pie = [
+    difNeto === null || Math.max(Math.abs(r.residuo), Math.abs(r.explicado)) <= REDONDEO_EPS ? '' : `De los ${conSigno(difNeto) || fmt(0)} de diferencia, los conceptos del mes explican ${fmt(r.explicado)} y quedan ${fmt(r.residuo)} sin explicar.`,
+    r.devueltoDetalle?.length ? `El recibo pagó ${fmt(r.netoLiquidado)}. Para comparar no se cuenta lo que no es sueldo del mes: ${r.devueltoDetalle.map(d => `${d.label} ${fmt(Math.abs(d.importe))} ${d.importe < 0 ? 'devuelto' : 'descontado'}`).join(', ')}.` : '',
+    r.excedenteTope > REDONDEO_EPS && !r.sinAportes ? `Con el tope cargado tendría que haber aportado sobre ${fmt(r.remuLiquidado - r.excedenteTope)}${(r.baseJubLiquidada ?? null) === null ? '' : `; por la jubilación retenida, aportó sobre ${fmt(r.baseJubLiquidada)}`}.` : '',
+    r.netoTeoricoPrev === null ? (results.tienePrev ? 'Neto teórico del mes anterior: este legajo no estaba en el Tabulado del mes anterior, o es de otra empresa.' : 'Neto teórico del mes anterior: sin Tabulado cargado.') : `Neto teórico del mes anterior: ${fmt(r.netoTeoricoPrev)}.`,
+  ].filter(Boolean).join(' ');
 
   return `
     <div class="netos-tira">
@@ -1837,26 +1862,21 @@ function fichaBodyHtml(r, tol, results) {
         </span>`).join('')}
     </div>
 
-    <div class="netos-cols">
-      <div class="netos-col">
-        <div class="rb-section-h">Recibo teórico del mes</div>
-        <table class="netos-t">
-          <tbody>${teorico.map(fila).join('')}</tbody>
-          <tfoot><tr><th scope="row">Neto teórico</th><td class="num">${fmt(r.netoTeorico)}</td></tr></tfoot>
-        </table>
-      </div>
-      <div class="netos-col">
-        <div class="rb-section-h">Lo que se liquidó</div>
-        <table class="netos-t">
-          <tbody>${liquidado.map(fila).join('')}${prev}</tbody>
-          <tfoot class="netos-t__foot--dif"><tr><th scope="row">Sin explicar</th>
-            <td class="num">${r.residuo === null ? 'sin comparar' : fmt(r.residuo)}</td></tr></tfoot>
-        </table>
-      </div>
-    </div>
+    <div class="rb-section-h">El recibo, renglón por renglón</div>
+    <div class="netos-recibo"><table class="netos-t">
+      <thead><tr><th>Concepto</th><th class="num">Debería ser</th><th class="num">Salió</th><th class="num">Diferencia</th></tr></thead>
+      <tbody>${lineas.map(l => `
+        <tr class="${l === explica ? 'netos-t__row--explica' : l.sub ? 'netos-t__row--sub' : ''}">
+          <th scope="row">${esc(l.label)}${l.nota ? ` <span class="netos-t__code">(${esc(l.nota)})</span>` : ''}</th>
+          <td class="num">${celda(l.teo)}</td><td class="num">${celda(l.liq)}</td><td class="num">${conSigno(l.dif)}</td>
+        </tr>`).join('')}</tbody>
+      <tfoot><tr><th scope="row">Neto</th><td class="num">${fmt(r.netoTeorico)}</td><td class="num">${celda(r.netoAjustado)}</td>
+        <td class="num">${difNeto === null ? 'sin comparar' : conSigno(difNeto) || fmt(0)}</td></tr></tfoot>
+    </table></div>
+    <p class="netos-recibo__pie">${esc(pie)}</p>
 
     ${r.cascada.length === 0 ? '' : `
-    <div class="rb-section-h">Conceptos del mes y su efecto en el neto</div>
+    <details class="netos-recibo__mes"><summary>Cuánto movió el neto cada concepto del mes: ${fmt(r.explicado)} en total</summary>
     <table class="netos-t netos-t--cascada">
       <thead><tr>
         <th>Concepto</th><th>Tipo</th><th class="num">Importe</th>
@@ -1878,9 +1898,9 @@ function fichaBodyHtml(r, tol, results) {
         <td></td>
         <td class="num">${fmt(r.explicado)}</td>
       </tr></tfoot>
-    </table>`}
+    </table></details>`}
 
-    ${conclusionHtml(r, tol)}
+    ${conclusionHtml(r, tol, recibo)}
   `;
 }
 
@@ -1891,7 +1911,7 @@ function fichaBodyHtml(r, tol, results) {
  * dónde seguir. Sin esto la ficha explica muy bien una diferencia y lo deja
  * igual de solo que antes para resolverla.
  */
-function conclusionHtml(r, tol) {
+function conclusionHtml(r, tol, { explica, causa, varios }) {
   if (r.residuo === null) {
     return `<div class="netos-conclusion netos-conclusion--warn">
       <span aria-hidden="true">⚠</span>
@@ -1903,7 +1923,7 @@ function conclusionHtml(r, tol) {
     return `<div class="netos-conclusion netos-conclusion--ok">
       <span aria-hidden="true">✓</span>
       <span>El neto liquidado coincide con el recibo teórico una vez descontados los conceptos del
-      mes${Math.abs(r.residuo) > REDONDEO_EPS ? `, con ${fmt(Math.abs(r.residuo))} de diferencia por el redondeo de cada concepto` : ''}.
+      mes${Math.abs(r.residuo) > REDONDEO_EPS ? `, con ${fmt(Math.abs(r.residuo))} de diferencia, dentro de la tolerancia de ${fmt(tol)}` : ''}.
       ${fueraDeEscala(r) ? `Pero su básico no es el de la escala de la categoría "${esc(r.categoria)}": ${SUELE_SER_PROPORCIONAL}. Miralo.`
         : escalaSinVerificar(r) ? 'Falta verificar el básico contra la escala del convenio.'
         : 'No hay nada que revisar.'}</span>
@@ -1911,6 +1931,8 @@ function conclusionHtml(r, tol) {
   }
 
   const pistas = [];
+  if (explica) pistas.push(`el renglón marcado, ${explica.label}, lo explica al centavo si ${causa}: verificalo en el recibo`);
+  if (varios > 1) pistas.push(`hay ${varios} renglones del recibo que lo explican al centavo, así que no se sabe cuál es: miralos en el recibo`);
   if (r.perfilJubilado && !r.jubilado) {
     pistas.push('tiene perfil de jubilado que sigue trabajando (le retuvieron sólo jubilación '
       + 'teniendo las cuatro alícuotas declaradas): si lo es, tildalo en el Paso 2');
@@ -1919,13 +1941,13 @@ function conclusionHtml(r, tol) {
     pistas.push('su básico no coincide con ninguna columna de la escala de la categoría '
       + `"${r.categoria}", así que la diferencia puede venir de ahí`);
   }
-  if (r.excedenteTope > REDONDEO_EPS) {
+  if (r.excedenteTope > REDONDEO_EPS && !r.sinAportes) {
     pistas.push(`superó el tope de la base de aportes en ${fmt(r.excedenteTope)}, verificá que el `
       + 'tope cargado sea el del mes');
   }
   if (pistas.length === 0) {
-    pistas.push('los conceptos del mes ya están descontados, así que la diferencia no viene de ahí: '
-      + 'revisá el a cuenta de futuros aumentos y las alícuotas de retención de este legajo');
+    pistas.push('ningún renglón la explica solo. Puede ser un concepto del recibo que no está en la configuración del control, o las '
+      + 'retenciones: fijate si el recibo trae alguno que acá no aparece, y revisá el a cuenta de futuros aumentos y las alícuotas de retención de este legajo');
   }
 
   // La primera pista arranca la oración, así que va en mayúscula: se arma con

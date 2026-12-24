@@ -897,6 +897,9 @@ No necesita archivos de cliente. En una PC con Windows:
 - [ ] En Rendimiento vs Tabulado, si dos centros de costo se compensan: ¿era una mala imputación?
 - [ ] En un asiento que no cierre, mirá «Por qué no cierra»: ¿alguna de las tres pruebas dio con la causa?
 - [ ] En Vencimientos o en Acreditaciones, tocá un día del calendario y comparalo con la Planilla.
+- [ ] Con la planilla del cliente y el paquete en la misma corrida: ¿«El recorrido de cada novedad» nombra las que faltó cargar o liquidar?
+- [ ] En un reporte que mandes todos los meses (Brutos, un asiento), leé «Antes de mandarlo»: ¿avisa lo que vos revisás a mano?
+- [ ] En Control de Netos, abrí la ficha de un legajo con diferencia y comparala con el recibo real, renglón por renglón.
 
 ## 10 quinquies · Configuración que llega sola y comparador de versiones — nuevo al 2026-12-24
 

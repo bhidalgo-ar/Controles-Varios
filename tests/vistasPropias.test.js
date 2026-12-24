@@ -5,7 +5,7 @@
 
 globalThis.document = { addEventListener: () => {} };
 
-const { partesDeLaDiferencia, grillaDeCentros, pistasDelAsiento, calendarioDe, franjaDeVariacion, marcadosConCorte } = await import('./js/controls/vistasPropias.js');
+const { partesDeLaDiferencia, grillaDeCentros, pistasDelAsiento, calendarioDe, franjaDeVariacion, marcadosConCorte, recorridoDeNovedades } = await import('./js/controls/vistasPropias.js');
 const { motivosDe } = await import('./js/controls/motivos.js');
 const { runRendVsTabu, summarizeRendVsTabu } = await import('./js/controls/rendVsTabu.js');
 const { escaleraHtml, vistaPropiaDe } = await import('./js/ui/vistasPropias.js');
@@ -129,6 +129,36 @@ const suma = (d) => Math.round(d.partes.reduce((s, p) => s + p.amount, 0) * 100)
   const paga = calendarioDe('m4p_acreditacion', { filas: [{ legajo: '', pago: '2026-11-15', alerta: true }, { legajo: '1', pago: '2026-11-15', alerta: true }] });
   assert('calendario: lo que es del archivo entero no se cuenta como un legajo', iguales(paga.meses[0].dias[14].eventos.map(e => [e.que, e.ids.length]), [['Observación del archivo', 0], ['Para revisar', 1]]), paga.meses[0].dias[14].eventos);
   assert('calendario: sin ninguna fecha no hay calendario', calendarioDe('acreditaciones_reporte', { listas: [] }) === null);
+}
+
+// ── El recorrido de una novedad ──────────────────────────────────────────────
+{
+  const pl = (legajo, idc, caso, extra) => ({ legajo, idc, concepto: `${idc} C${idc}`, caso, ...extra });
+  const planilla = { filas: [pl('1', 10, 'Igual'), pl('2', 10, 'En la planilla y no cargado'), pl('3', 10, 'Cargado con otro valor'), pl('4', 10, 'Igual'), pl('5', 10, 'Cargado sin estar en la planilla'),
+    pl('6', 10, 'Novedad de otro mes'), { legajo: '', caso: 'Aviso', aviso: true }] };
+  const nov = (legajo, novedad, valor, alerta) => ({ legajo, novedad, valor, alerta });
+  const cargadas = { filas: [nov('1', '10 C10', 5, false), nov('3', '10 C10', 5, true), nov('9', '10 C10, 20 C, con coma', null, true), nov('8', '30 X', 1, false)] };
+  const r = recorridoDeNovedades('m4p_novedades', new Map([['m4p_planilla_novedades', planilla], ['m4p_novedades', cargadas]]));
+  assert('recorrido: une los dos controles por legajo y concepto; la que se quedó antes no vuelve a contar',
+    iguales(r.pasos.map(p => p.n), [4, 3, 1]) && iguales(r.novedades.map(x => x.estados), [[true, true, true], [true, false, false], [true, true, false], [true, true, null]]) && r.notas.length === 2, r);
+  assert('recorrido: lo que quedó sin liquidar fuera de la planilla se dice igual, una por concepto',
+    iguales(r.grupos.map(g => [g.que, g.casos.length]), [['Pedidas y sin cargar', 1], ['Cargadas con otro valor', 1], ['Cargadas y sin liquidar', 1], ['Cargadas que nadie pidió', 1],
+      ['Otras cargadas y sin liquidar', 2], ['Cargadas que no se pudo ver si se liquidaron', 1]]), r.grupos.map(g => [g.que, g.casos.length]));
+  const dos = recorridoDeNovedades('m4p_planilla_novedades', new Map([
+    ['m4p_planilla_novedades', { filas: [pl('1', 10, 'Igual'), pl('2', 10, 'Cargado sin estar en la planilla'), pl('99', null, 'Legajo que no está en Meta4')] }],
+    ['m4p_planilla_ausencias', { filas: [pl('1', 10, 'Cargado con otro valor'), pl('2', 10, 'Cargado sin estar en la planilla'), pl('99', null, 'Legajo que no está en Meta4')] }]]));
+  assert('recorrido: lo que traen los dos controles de planilla se cuenta una vez, y si uno lo marca queda marcado', dos.novedades.length === 1
+    && iguales(dos.grupos.map(g => [g.que, g.casos.length]), [['De un legajo que no está en Meta4', 1], ['Cargadas con otro valor', 1], ['Cargadas que nadie pidió', 1]]), dos.grupos);
+  const sinNombre = recorridoDeNovedades('m4p_novedades', new Map([['m4p_novedades', { filas: [{ legajo: '9', valor: null, alerta: true, novedad: '1600 EXTRAS 50, 100 POR CIENTO, 1700', cuales: ['1600 EXTRAS 50, 100 POR CIENTO', '1700'] }] }]]));
+  assert('recorrido: las novedades del legajo sin paga no se cortan por la coma del nombre', iguales(sinNombre.novedades.map(x => x.concepto), ['1600 EXTRAS 50, 100 POR CIENTO', '1700']), sinNombre.novedades);
+  const sola = recorridoDeNovedades('m4p_novedades', new Map([['m4p_novedades', cargadas]]));
+  assert('recorrido: con un solo control se ve la parte que hay', iguales(sola.pasos, [{ label: 'Se cargó en Meta4', n: 5 }, { label: 'Se liquidó', n: 2 }]), sola.pasos);
+  const pedido = recorridoDeNovedades('m4p_planilla_novedades', new Map([['m4p_planilla_novedades', planilla], ['m4p_novedades', { error: 'no corrió' }]]));
+  assert('recorrido: un control que no corrió no cuenta como «no se liquidó»', iguales(pedido.pasos.map(p => p.label), ['La pidió el cliente', 'Se cargó en Meta4']), pedido.pasos);
+  const ax = (legajo, banda, lado, motivo) => ({ legajo, codigo: '10', rotulo: 'Extra', banda, lado, motivo });
+  const axton = recorridoDeNovedades('novedades_liquidacion', new Map([['novedades_liquidacion', { filas: [ax('1', 'coincide', null, null), ax('2', 'difiere', null, null), ax('3', 'sin_contraparte', 'solo_novedad', 'no_liquidado'),
+    ax('4', 'sin_contraparte', 'solo_novedad', 'no_determinable_sin_totalizador'), ax('5', 'sin_contraparte', 'solo_liquidacion', 'liquidado_sin_novedad'), ax('6', 'sin_contraparte', 'solo_novedad', 'sin_liquidacion_esperada')] }]]));
+  assert('recorrido de Axton: lo que no se puede saber no se da por perdido', iguales(axton.pasos.map(p => p.n), [4, 2]) && iguales(axton.grupos.map(g => g.casos.length), [1, 1, 1, 1]) && /1 novedad es de un concepto que declaraste/.test(axton.notas[0]), axton);
 }
 
 // ── El dibujo ────────────────────────────────────────────────────────────────

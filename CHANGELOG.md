@@ -7,6 +7,18 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(resultados): el recorrido de cada novedad, la ficha antes de mandar un archivo y el recibo de dos columnas — 2026-12-24
+
+Noveno paso del rediseño (D-161). Con esto están todas las vistas por tipo de control que Willy aprobó.
+- Novedades: un cuadradito por novedad en cada paso (la pidió el cliente, se cargó, se liquidó), uniendo los controles de la misma
+  corrida. Debajo, las que se perdieron en cada paso, con sus legajos. En Axton, del importador a la liquidación.
+- Los controles que arman un archivo dicen, antes de mandarlo, qué quedó para mirar: legajos sin fecha de alta, columnas vacías,
+  totales de control y los avisos del propio control.
+- Control de Netos: la ficha es un solo recibo con «Debería ser», «Salió» y «Diferencia». Si un renglón explica al centavo lo que
+  falta, lo marca y dice por qué.
+- Control de Netos: la ficha ya no dice que no se cargó el Tabulado del mes anterior cuando el legajo no estaba en él, ni manda a
+  mirar sólo las retenciones cuando puede faltar declarar un concepto.
+
 ### feat(resultados): una vista para lo que cada control tiene de distinto — 2026-12-24
 
 Octavo paso del rediseño (D-160).

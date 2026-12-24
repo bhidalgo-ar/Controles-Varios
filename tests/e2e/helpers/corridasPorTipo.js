@@ -1,6 +1,8 @@
 // corridasPorTipo.js — Deja guardada una corrida inventada de los controles que tienen una vista propia (D-160).
 //   · centros:  Rendimiento vs Tabulado. Prensa y Sede social se compensan en Precio; Utilería entre Precio y Cargas SS.
 //   · franja, dotacion, fechas: tres controles del Paquete Meta4, con el resultado ya armado (100 legajos).
+//   · novedades: la planilla del cliente contra lo cargado y lo cargado contra lo liquidado, en la misma corrida.
+//   · archivo:  Reporte de Brutos, con dos legajos sin fecha de alta.
 //   · asiento:  Asiento de Remuneraciones, con el SAC cargado sólo en el Debe.
 export async function guardarCorridaPorTipo(page, tipo) {
   return page.evaluate(async (tipo) => {
@@ -41,6 +43,26 @@ export async function guardarCorridaPorTipo(page, tipo) {
         return ['m4p_vencimientos', { controlId: 'm4p_vencimientos', period: '2026-11', filas, notas: [], mesesPrueba: 6, parametrosCliente: [], legajosAlerta: filas.map(x => x.legajo),
           conteos: { evaluados: 180, alertas: 6, avisos: 0 } }];
       },
+      async novedades() {
+        const pedidas = [...Array(126).keys()].map(i => {
+          const falta = [17, 44, 71, 90, 113].includes(i), otro = i === 30, idc = i % 3 ? 1210 : 1330, concepto = `${idc} ${i % 3 ? 'Horas extra 50%' : 'Premio'}`;
+          return { legajo: String(1000 + i), concepto, idc, caso: falta ? 'En la planilla y no cargado' : otro ? 'Cargado con otro valor' : 'Igual', planilla: 10, cargado: falta ? null : otro ? 8 : 10,
+            diferencia: falta ? null : otro ? -2 : 0, origen: '', alerta: falta || otro, sugerencia: null, obs: '' };
+        });
+        const cargadas = pedidas.filter(f => f.cargado !== null).map((f, i) => ({ legajo: f.legajo, novedad: f.concepto, valor: f.cargado, vigencia: '', buscados: '', liquidado: '',
+          alerta: [8, 60, 100].includes(i), sugerencia: null, obs: '' })).filter(f => f.legajo !== '1050');
+        cargadas.push({ legajo: '1300', novedad: '1210 Horas extra 50%, 1330 Premio', valor: null, vigencia: '', buscados: '', liquidado: '', alerta: true, sugerencia: null, obs: 'Sin paga' });
+        pedidas.push({ ...pedidas[0], legajo: '1200', caso: 'Cargado sin estar en la planilla', planilla: null, alerta: true });
+        const base = (controlId, filas) => ({ controlId, period: '2026-11', filas, notas: [], parametrosCliente: [], legajosAlerta: filas.filter(f => f.alerta).map(f => f.legajo),
+          conteos: { evaluados: filas.length, alertas: filas.filter(f => f.alerta).length, comparados: filas.length } });
+        return [['m4p_planilla_novedades', base('m4p_planilla_novedades', pedidas)], ['m4p_novedades', base('m4p_novedades', cargadas)]];
+      },
+      async archivo() {
+        const { runBrutosReporte } = await import('/js/controls/brutos.js');
+        const nombres = ['SANGUINETTI JAVIER', 'ALBELLA GUSTAVO', 'ERVITI WALTER', 'URZI AGUSTIN'];
+        return ['brutos_reporte', runBrutosReporte([], nombres.map((n, i) => ({ L: String(i + 1), N: n, A: i > 1 ? '' : '01/03/2020', B: 1000 * (i + 1), F: 10, P: '30/11/2026' })),
+          { period: '2026-11', tab: { empleadoColumn: 'L', apellidoNombreColumn: 'N', tabFecAltaColumn: 'A', tabFecPagoColumn: 'P', tabSalBaseColumn: 'B', tabACuFutAumenColumn: 'F' } })];
+      },
       async asiento() {
         const { runFinadietAsiento } = await import('/js/controls/finadietAsiento.js');
         const mov = (importe, debe, haber, nro, concepto) => ({ centro: 'ADMINISTRACION', importe, cuenta_debe: debe, cuenta_debe_nombre: '',
@@ -49,10 +71,10 @@ export async function guardarCorridaPorTipo(page, tipo) {
           mov(96000, '521101', '', '1200', 'SAC')], [], { period: '2026-11', finadietAsientoConfig: null })];
       },
     };
-    const [controlId, results] = await armar[tipo]();
+    const armada = await armar[tipo](), controles = Array.isArray(armada[0]) ? armada : [armada];
     if (!(await db.getClientByCode('BANFIELD'))) await db.createClient('Club Atlético Banfield', '', { code: 'BANFIELD' });
-    const id = await db.createControlRun('BANFIELD', '2026-11', [controlId]);
-    await db.saveControlRunResults(id, controlId, stampTolerance(results, 0.01));
+    const id = await db.createControlRun('BANFIELD', '2026-11', controles.map(([c]) => c));
+    for (const [controlId, results] of controles) await db.saveControlRunResults(id, controlId, stampTolerance(results, 0.01));
     return `/#/control-results/${id}`;
   }, tipo);
 }
