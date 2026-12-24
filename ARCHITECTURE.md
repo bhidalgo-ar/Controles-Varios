@@ -154,11 +154,11 @@ El texto de ayuda ("Bajá el Reporte de Brutos de M4") pasa del control al adapt
 
 ## 6. Seed de configuración
 
-Archivo `hya-controles-config.json`, generado desde modo admin, distribuido por fuera del repo (SharePoint). Contiene `schemaVersion`, `configVersion`, `clients[]`, `controlConfigs[]`, `catalogs[]`.
+Archivo `hya-controles-config.seed.json`, generado desde modo admin y publicado con la app en la raíz del repo mientras el repo sea público (D-010; cuando pase a privado se muda a SharePoint). Contiene `schemaVersion`, `configVersion`, `clients[]`, `controlConfigs[]`, `catalogs[]`.
 
-**Carga:** intento silencioso de `fetch('./config/hya-controles-config.json')` (útil cuando se sirva desde infraestructura propia de H&A); si falla, cae a import manual de archivo — el único camino real mientras el hosting sea GitHub Pages.
+**Carga:** al abrir el inicio, la app compara la versión publicada con la del navegador. Si es más nueva, muestra un aviso y la aplica cuando el analista aprieta el botón (D-150). El import a mano de un archivo sigue en «Datos ▾».
 
-**Merge:** autoritativo sobre clientes y `controlConfigs`; nunca toca `controlRuns` locales. Si un analista modificó un parámetro local respecto del seed, queda marcado como override visible en la UI, no se pisa en silencio.
+**Merge:** autoritativo sobre clientes y `controlConfigs`; nunca toca `controlRuns` locales. Se decide dato por dato contra lo que trajo el último seed aplicado (`js/seed/fusionSeed.js`, D-150): lo que nadie tocó recibe el valor nuevo; lo que cambió el analista queda, y se avisa si el seed traía otro.
 
 ---
 

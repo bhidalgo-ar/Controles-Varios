@@ -46,8 +46,7 @@ export const FAQ = [
     answer: [
       'Bajá hasta el final de la lista: si dice que hay clientes ocultos, tocá «Verlos» y después «Reactivar». Vuelve con todas sus corridas, porque ocultar no borra nada.',
       'Cuidado con «Borrar definitivamente», que está al lado: elimina el cliente y su historial, y no se puede deshacer.',
-      'Si no está entre los ocultos, puede ser que estés en otra PC o en otro navegador: cada uno tiene su propia lista. Traé los clientes del equipo con «Datos» y después «Importar cartera».',
-      'Si tenés clientes ocultos, reactivalos antes de importar la cartera: si no, la app crea un segundo cliente con el mismo nombre y sin las corridas.',
+      'Si no está entre los ocultos, puede ser que estés en otra PC o en otro navegador: cada uno tiene su propia lista. Traé los clientes del equipo con el botón «Cargar cartera» que aparece arriba de la lista.',
     ],
     keywords: ['oculto', 'ocultar cliente', 'reactivar', 'perdí un cliente', 'borrado', 'lista de clientes'],
   },
@@ -359,13 +358,24 @@ export const FAQ = [
     keywords: ['privacidad', 'nube', 'servidor', 'confidencial', 'seguridad', 'historial', 'se borró todo', 'subir'],
   },
   {
+    id: 'configuracion-nueva',
+    topic: 'data',
+    question: '¿Qué es el aviso «Hay una configuración nueva de los clientes»?',
+    answer: [
+      'Se corrigió o agregó algo en la configuración compartida, por ejemplo un parámetro de un cliente. Tocá «Actualizar» antes de correr el próximo control.',
+      'Lo que ajustaste vos en este navegador no se pisa. Si lo publicado trae otro valor, la app te dice en qué control, para que veas cuál corresponde.',
+      'Las corridas que ya hiciste no cambian: si el dato corregido las afectaba, hay que volver a correrlas.',
+    ],
+    keywords: ['actualizar', 'seed', 'versión', 'configuración nueva', 'ajuste propio', 'parámetros', 'aviso'],
+  },
+  {
     id: 'cambio-de-maquina',
     topic: 'data',
     question: '¿Qué hago si cambio de PC o de navegador?',
     answer: [
       'En la PC vieja, entrá a «Datos» y «Respaldo»: baja un archivo con todo. En la nueva, «Datos» y «Restaurar», y elegí ese archivo.',
       'Ojo: restaurar reemplaza todo lo que haya en la PC nueva y no se puede deshacer. Hacelo antes de empezar a trabajar ahí.',
-      'Si sólo necesitás los clientes y su configuración, usá «Importar cartera» con el archivo del equipo. No trae corridas, pero tampoco toca las que ya tenés.',
+      'Si sólo necesitás los clientes y su configuración, tocá «Cargar cartera» en el inicio. No trae corridas, pero tampoco toca las que ya tenés.',
       'El respaldo lleva datos de empleados. Pasalo por una carpeta de la empresa y borralo cuando termines.',
     ],
     keywords: ['respaldo', 'backup', 'copia', 'restaurar', 'importar cartera', 'computadora nueva', 'máquina', 'chrome', 'edge', 'vacío'],

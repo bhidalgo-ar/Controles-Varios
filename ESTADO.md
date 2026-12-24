@@ -14,7 +14,7 @@
 - Detalle: D-131 y D-132, `docs/pruebas-pendientes.md` §10 quater.
 
 ## Guía de los controles — en la app para los 47 controles visibles; falta que la use el equipo
-- Qué es: botón «▶ Guía» con el paso a paso animado de cada control, 29 dudas frecuentes y buscador (`js/guide/`).
+- Qué es: botón «▶ Guía» con el paso a paso animado de cada control, 30 dudas frecuentes y buscador (`js/guide/`).
 - Punto: contenido escrito leyendo el código y revisado por seis auditores contra el código, sin ver la app con datos reales. La voz se probó con una voz simulada: falta oírla en una PC con Windows.
 - Próximo paso: que Willy la mire y que un analista corra un control siguiéndola. Abierto: el equipo no tiene acceso al tablero «Extracciones Meta4», que la Guía nombra en los controles del paquete.
 - Detalle: D-130, `js/guide/content.js` (cómo se escribe una entrada), `docs/pruebas-pendientes.md` §10 ter.

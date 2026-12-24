@@ -4892,3 +4892,30 @@ activo baja a una línea chica y se saca el cartel «N con diferencias» donde y
 
 **Dos Exportar en la misma pantalla:** bajan cosas distintas, así que se quedan los dos. El de la barra superior se llama
 «Exportar corrida» (el veredicto, una fila por control) y el de la planilla sigue siendo «Exportar» (el detalle).
+
+## D-150 — La configuración publicada se ofrece sola en el inicio, y se fusiona dato por dato contra la última aplicada
+
+**Fecha:** 2026-12-24. **Decidió:** la sesión, dentro de la primera tanda de mejoras funcionales propuesta a Willy; falta su
+visto. Se puede deshacer sin tocar datos.
+
+**Contexto:** la carga automática buscaba el seed en una dirección que no existe en el sitio publicado, así que cada analista
+lo importaba a mano. Y al importar, una configuración local distinta nunca se pisaba: como la app no sabía si era un ajuste
+del analista o el valor viejo del seed, una corrección no le llegaba a quien ya lo tenía, y la versión que mostraba era la
+nueva.
+
+**Decisión:**
+1. El inicio compara la versión publicada (`hya-controles-config.seed.json`, D-010) con la del navegador y, si es más nueva,
+   lo dice con un botón para aplicarla. **No se aplica sola**: qué parámetros usa un control no puede cambiar sin que el
+   analista se entere.
+2. Al aplicar un seed se guarda lo que trajo (`appConfig.seedBase`). En el siguiente, si el valor local es igual a esa base,
+   nadie lo tocó y entra el nuevo. Si es distinto, lo cambió el analista: queda el suyo, y se avisa sólo si el seed trae otro.
+3. Se decide por dato y no por control entero: un ajuste en un parámetro no frena la corrección de otro. Vale igual para los
+   atributos del cliente, incluidos el modo de legajo y el monto de diferencia, que antes se pisaban sin avisar.
+4. Quien importó antes de esto no tiene base. Si la versión publicada es la misma que ya tiene, se toma como base al abrir el
+   inicio. Si abre la app cuando ya hay una más nueva, no se puede saber qué tocó: queda lo local y se avisa.
+5. Un cliente oculto no se duplica al importar ni vuelve a aparecer (D-037).
+
+**Alternativas descartadas:** pisar siempre con lo publicado (borra ajustes del analista, contra D-110 y `PRD.md`);
+aplicar sin avisar; preguntar control por control (nadie lee 20 preguntas).
+
+**Es una solución de paso:** si se hace la plataforma con base de datos, la configuración vive ahí y esto se saca.

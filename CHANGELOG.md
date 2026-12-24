@@ -7,6 +7,15 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(config): la configuración publicada llega sola a cada analista — 2026-12-24
+
+D-150. Antes, si se corregía un parámetro de un cliente, a quien ya había importado la cartera no le llegaba nunca y la app
+igual decía tener la versión nueva.
+- El inicio avisa cuando hay una configuración nueva (o la cartera, la primera vez) y se aplica con un botón.
+- Entra todo lo que el analista no tocó, parámetro por parámetro. Lo que ajustó queda, y si lo publicado trae otro valor se
+  nombra cuál. Al lado de la versión se ve cuántos controles tienen un ajuste propio.
+- Importar ya no pisa el monto de diferencia que puso el analista ni duplica los clientes ocultos.
+
 ### feat(resultados): planilla con el total alineado y una sola barra — 2026-12-24
 
 Primer paso del rediseño aprobado por Willy (D-132). Vale para todas las planillas de resultados.

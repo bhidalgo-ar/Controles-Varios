@@ -7,6 +7,9 @@ import Dexie from 'dexie';
 globalThis.Dexie = Dexie;
 
 const { createClient, createControlRun, getControlRuns, getClientByCode, getControlConfig, saveControlConfig, getConfig } = await import('./js/db.js');
+const { hideClient, updateClient, setConfig, getClients, getInactiveClients } = await import('./js/db.js');
+const { fusionarConfig } = await import('./js/seed/fusionSeed.js');
+const { revisarSeedPublicado, getAjustesPropios } = await import('./js/seed/importSeed.js');
 const { inspectSeed, applySeed, getLoadedSeedMeta, tryLoadKnownCompanies, tryLoadKnownConsultants, SEED_SCHEMA_VERSION } = await import('./js/seed/importSeed.js');
 
 let ok = 0, fail = 0;
@@ -179,6 +182,94 @@ function baseSeed(overrides = {}) {
   await applySeed(seed);
   const stored = await getConfig('seedConsultants');
   assert('seedConsultants queda guardado tras el import', stored?.length === 2 && stored.some(c => c.name === 'Erviti'));
+}
+
+// 11) Lo que nadie tocó recibe la corrección; lo que cambió el analista queda,
+//     dato por dato (D-150). El caso que lo originó: una corrección de
+//     parámetros publicada no le llegaba a quien ya había importado.
+{
+  const conParams = (configVersion, empresaA, extra = {}) => baseSeed({
+    configVersion,
+    controlConfigs: [{
+      clientCode: 'ACME', controlId: 'm4p_parametros', status: 'activo', overrideReason: null,
+      params: { cliente: { tope: true, ...extra }, empresas: { A: empresaA }, motivos: {} },
+    }],
+  });
+  await applySeed(conParams(10, { neto_por_concepto: 9000, sin_acreditacion: true }));
+
+  const r1 = await applySeed(conParams(11, { neto_por_concepto: 8450, sin_acreditacion: true }));
+  let cfg = await getControlConfig('ACME', 'm4p_parametros');
+  assert('la corrección llega si el analista no tocó nada', cfg.params.empresas.A.neto_por_concepto === 8450);
+  assert('…y se informa como cambio, no como ajuste propio', r1.configUpdated.length === 1 && r1.configOverrides.length === 0);
+  assert('…sin contar ajustes propios', (await getAjustesPropios()).length === 0);
+
+  // El analista apaga el tope y carga legajos (que no viajan en el seed, D-110).
+  cfg.params.cliente = { tope: false, cuenta_sueldo_excepciones: ['1', '2'] };
+  await saveControlConfig('ACME', 'm4p_parametros', { params: cfg.params });
+  assert('un ajuste del analista se cuenta', (await getAjustesPropios()).length === 1);
+
+  const r2 = await applySeed(conParams(12, { neto_por_concepto: 7000 }));
+  cfg = await getControlConfig('ACME', 'm4p_parametros');
+  assert('un ajuste en un parámetro no frena la corrección de otro', cfg.params.empresas.A.neto_por_concepto === 7000);
+  assert('lo que el seed sacó, se va', !('sin_acreditacion' in cfg.params.empresas.A));
+  assert('el ajuste del analista queda', cfg.params.cliente.tope === false);
+  assert('…sin avisar si el seed no trajo otro valor', r2.configOverrides.length === 0);
+  assert('los legajos cargados acá quedan', cfg.params.cliente.cuenta_sueldo_excepciones.length === 2);
+
+  const r3 = await applySeed(conParams(13, { neto_por_concepto: 7000 }, { tope: 'auto' }));
+  cfg = await getControlConfig('ACME', 'm4p_parametros');
+  assert('si los dos lo cambiaron, queda el del analista', cfg.params.cliente.tope === false);
+  assert('…y se avisa cuál', r3.configOverrides[0]?.claves.join() === 'tope');
+}
+
+// 12) Quien importó antes de D-150 no tiene base: si la versión publicada es la
+//     misma que ya tiene, se toma como base sin tocar nada.
+{
+  const meta = await getLoadedSeedMeta();
+  const misma = baseSeed({ configVersion: meta.configVersion, controlConfigs: [{ clientCode: 'ACME', controlId: 'brutos', status: 'activo', params: { SUELDO: 'COL_SEED' } }] });
+  await setConfig('seedBase', null);
+  const r = await revisarSeedPublicado(misma);
+  assert('misma versión → sin novedad', r.hayNovedad === false && r.primeraVez === false);
+  const nueva = { ...misma, configVersion: meta.configVersion + 1, controlConfigs: [{ ...misma.controlConfigs[0], params: { SUELDO: 'COL_NUEVA' } }] };
+  assert('versión más nueva → hay novedad', (await revisarSeedPublicado(nueva)).hayNovedad === true);
+  assert('versión más vieja → no se ofrece', (await revisarSeedPublicado({ ...misma, configVersion: 1 })).hayNovedad === false);
+  assert('mismo número con otro contenido → hay novedad', (await revisarSeedPublicado({ ...nueva, configVersion: meta.configVersion })).hayNovedad === true);
+  assert('un archivo que la app no entiende → no se ofrece', (await revisarSeedPublicado({ ...nueva, schemaVersion: 999 })).hayNovedad === false);
+  await applySeed(nueva);
+  assert('con la base tomada, la corrección llega', (await getControlConfig('ACME', 'brutos')).params.SUELDO === 'COL_NUEVA');
+
+  await setConfig('seedBase', null);
+  await updateClient((await getClientByCode('ACME')).id, { diffTolerance: 100 });
+  const sinBase = await applySeed({ ...nueva, configVersion: meta.configVersion + 2, clients: nueva.clients.map(c => ({ ...c, diffTolerance: 0.01 })), controlConfigs: [{ ...misma.controlConfigs[0], params: { SUELDO: 'COL_OTRA' } }] });
+  assert('sin base y versión nueva → no se pisa y se avisa', sinBase.configOverrides[0]?.claves.join() === 'SUELDO' && (await getControlConfig('ACME', 'brutos')).params.SUELDO === 'COL_NUEVA');
+  assert('sin base, el monto de diferencia del analista no se pisa y se avisa', (await getClientByCode('ACME')).diffTolerance === 100 && sinBase.clientOverrides[0]?.campos.join() === 'diffTolerance');
+}
+
+// 13) Los atributos del cliente siguen la misma regla, y un cliente oculto no
+//     se duplica ni vuelve solo.
+{
+  const v = (await getLoadedSeedMeta()).configVersion;
+  await applySeed(baseSeed({ configVersion: v + 1 }));
+  const demo = await getClientByCode('DEMOCORP');
+  await updateClient(demo.id, { diffTolerance: 50 });
+  await hideClient(demo.id);
+  const seed = baseSeed({ configVersion: v + 2 });
+  seed.clients[1].pays = 210;
+  const r = await applySeed(seed);
+  const todos = [...await getClients(), ...await getInactiveClients()];
+  assert('un cliente oculto no se duplica al importar', todos.filter(c => c.code.startsWith('DEMOCORP')).length === 1 && r.created.length === 0);
+  const despues = await getClientByCode('DEMOCORP');
+  assert('…y sigue oculto', despues.active === false);
+  assert('el dato que cambió el seed entra', despues.pays === 210);
+  assert('el monto de diferencia que puso el analista queda', despues.diffTolerance === 50 && r.clientOverrides.length === 0);
+}
+
+// 14) Un parámetro que sólo tiene el navegador no se pierde ni se avisa cuando
+//     hay base (p. ej. los legajos por área, que no tienen que viajar).
+{
+  const base = { status: 'activo', overrideReason: null, params: { reglas: [1] } };
+  const r = fusionarConfig('rend_vs_asiento', { ...base, params: { reglas: [1], propio: ['x'] } }, { ...base, params: { reglas: [2] } }, base);
+  assert('entra lo nuevo y queda lo propio', r.config.params.reglas[0] === 2 && r.config.params.propio[0] === 'x' && r.avisos.length === 0);
 }
 
 console.log(`\n${ok} ✓  ${fail} ✗`);
