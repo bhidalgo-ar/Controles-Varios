@@ -154,17 +154,24 @@ test('al scrollear a la derecha, las columnas congeladas y el rótulo de la band
     const izq = el.getBoundingClientRect().left;
     const finCongeladas = el.querySelector('tbody tr td:nth-child(2)').getBoundingClientRect().right;
     const primeraColumna = el.querySelector('thead tr:nth-child(2) th').getBoundingClientRect().left;
-    const rotulos = [...el.querySelectorAll('thead tr:first-child .rb-grid__band')]
-      .map(s => s.getBoundingClientRect().left);
+    const rotulos = [...el.querySelectorAll('thead tr:first-child .rb-grid__band')].map(s => {
+      const th = s.parentElement;
+      const finBanda = th.getBoundingClientRect().right - parseFloat(getComputedStyle(th).paddingRight);
+      return { left: s.getBoundingClientRect().left, alBorde: finBanda - s.getBoundingClientRect().right };
+    });
     return { izq, finCongeladas, primeraColumna, rotulos };
   });
 
   // La 1ª columna del encabezado sigue pegada a la izquierda (antes se iba con
   // el scroll y quedaba "Legajo" arriba de un importe).
   expect(Math.round(pos.primeraColumna - pos.izq)).toBeLessThanOrEqual(1);
-  // Y ningún rótulo de banda quedó abajo de las columnas congeladas.
+  // Y ningún rótulo de banda quedó abajo de las columnas congeladas, salvo el de una banda que ya se está
+  // yendo: ése viaja pegado al borde derecho de su banda, y cuánto asoma depende de la tipografía de la máquina.
   expect(pos.rotulos.length).toBeGreaterThan(0);
-  for (const left of pos.rotulos) expect(left).toBeGreaterThanOrEqual(pos.finCongeladas - 1);
+  for (const { left, alBorde } of pos.rotulos) {
+    if (Math.abs(alBorde) > 1) expect(left).toBeGreaterThanOrEqual(pos.finCongeladas - 1);
+  }
+  expect(pos.rotulos.some(r => r.left >= pos.finCongeladas - 1)).toBe(true);
 });
 
 test('la preferencia de solapa se guarda por control Y por estado', async ({ page }) => {
