@@ -947,15 +947,17 @@ texto y abre el formulario de la Ticketera (pide entrar a monday). Falta cargar 
 **El comparador (D-151).** No está en la app: lo corre Claude Code en la PC donde están los paquetes, antes de subir un cambio de
 cálculo. Falta la primera corrida con paquetes reales, en Windows. Cómo se corre: `README.md`, «Comparar dos versiones».
 
-**Los controles que corren solos (D-152).** Piloto con Sportline (Florencia) y Piano. Hasta engancharlos en la PC del portero no hay
-nada para mirar. Cuando salga el primer Excel:
+**Los controles que corren solos (D-152).** Piloto con Sportline (Florencia) y Piano. Enganchados en la PC de Willy el 24/12: falta
+una extracción real. Cuando salga el primer Excel:
 
 1. Está en la carpeta de las corridas, con cliente, mes, tipo y versión en el nombre.
 2. Corré el mismo paquete en la app: los mismos controles en el mismo color y los mismos legajos marcados. Si algo difiere, está mal.
 3. Que Florencia diga si con la hoja «Legajos para revisar» le alcanza para empezar, o si igual tiene que abrir la app.
 4. La planilla (Piano, GSMA) y el archivo del banco (Piano, PGI, Bonafide) adentro del paquete ya se probaron con archivos reales (D-172).
    Falta el ZIP de ARCA.
-5. AYSA, Ford, PGI y TPA no están en la configuración: sus controles no corren hasta darlos de alta.
+5. DLA, Sportline y Carrier: en Valores forzados, un aviso por concepto en lugar de una marca por legajo (D-174). Confirmar con un legajo que
+   Meta4 calcula ese concepto con otros.
+6. AYSA, Ford, PGI y TPA no están en la configuración: sus controles no corren hasta darlos de alta.
 
 ## 10 sexies · El verde sólo si de verdad se comparó (D-140) — nuevo al 2026-12-24
 

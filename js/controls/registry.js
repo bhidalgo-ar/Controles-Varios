@@ -2112,7 +2112,7 @@ export const CONTROL_REGISTRY = {
         + 'está vigente, sin retroactivos, y pide que alguna tenga ese mismo importe en el concepto. Compara paga por '
         + 'paga, nunca contra la suma del mes: con dos quincenas la suma da el doble del sueldo. Un valor cargado cuyo '
         + 'concepto no tiene importe en ninguna paga sale como aviso por concepto (valor que no se usa), no como alerta '
-        + 'de cada legajo.',
+        + 'de cada legajo. Lo mismo el que Meta4 calcula con otros conceptos y no coincide en ningún legajo.',
       how: [
         'Corré el paquete Meta4 del período desde el menú del cliente.',
         'Revisá los legajos marcados: la columna "Liquidado por paga" muestra lo que salió en cada paga.',
