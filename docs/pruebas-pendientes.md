@@ -903,6 +903,9 @@ No necesita archivos de cliente. En una PC con Windows:
 - [ ] En el modo admin, mirá la columna «Para mirar» de tus clientes: ¿lo que nombra es lo que falta configurar de verdad?
 - [ ] En el inicio, mirá si cada cliente cae en el grupo que esperás (para empezar, en revisión, cerrado) y si el botón de la fila es lo que ibas a hacer.
 - [ ] En una PC con varios meses corridos, contá cuánto tardan en pintarse los cuadraditos de los seis meses.
+- [ ] En el Paso 1 de un cliente que ya corriste, mirá si los controles que vienen marcados son los que ibas a elegir, y si cada uno está en el
+      grupo donde lo buscarías.
+- [ ] Corré varios controles juntos y abrí el primero que termine: mirá que no se te mueva mientras terminan los demás.
 - [ ] Escribí otro monto de diferencia en un cliente con corridas: ¿lo que dice que habría marcado coincide con volver a ejecutarla?
 
 ## 10 quinquies · Configuración que llega sola y comparador de versiones — nuevo al 2026-12-24

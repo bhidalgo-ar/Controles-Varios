@@ -5094,6 +5094,19 @@ los controles del cliente salen de ahí.
 **Cliente parecido:** mismo nombre sin acentos, puntuación ni tipo de sociedad, o uno adentro del otro desde cinco letras. Avisa y
 no frena, porque puede ser otra empresa del mismo grupo.
 
+## D-164 — Asistente: qué controles vienen marcados y por qué el grupo no está en el registry
+
+**Fecha:** 24/12/2026 · **Decidió:** Willy las pantallas (mockup aprobado); los criterios de abajo, la sesión.
+
+**Vienen marcados** todos los controles elegidos en el último mes anterior al actual que tenga corridas del asistente, junten una o
+varias. Los del Paquete Meta4 no cuentan: se corren en su pantalla. Si el último no fue el mes pasado, la pantalla dice cuál fue.
+
+**El grupo de cada control** está en `js/controls/elegirControles.js` y no en el registry porque no cambia cómo corre: es dónde se lo
+busca. Un control sin grupo aparece en «Otros» y un test lo frena. La frase de cada renglón es la de la Guía, para no escribirla dos veces.
+
+**Abrir un resultado antes de que termine la corrida** muestra lo mismo que se va a guardar. Se guarda igual que antes, todo junto al
+final: si se cancela, lo que se estaba mirando no queda.
+
 ## D-140 — El verde sólo sale si de verdad se comparó
 
 **Fecha:** 24/12/2026 · **Decidió:** Guille, al aprobar las recomendaciones del informe de auditoría del código. Lo que

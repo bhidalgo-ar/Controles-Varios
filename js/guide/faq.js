@@ -33,7 +33,7 @@ export const FAQ = [
     topic: 'start',
     question: '¿Por qué no me aparece un control en un cliente?',
     answer: [
-      'Mirá los filtros de «Controles»: borrá la búsqueda y tocá «Todos», el que tiene un número al lado. No lo confundas con «✓ Todos», a la derecha: ese marca todos los controles y saca los archivos que ya habías cargado.',
+      'Borrá lo que haya en el buscador de «Controles»: la lista muestra sólo los que coinciden. Los controles están agrupados por lo que miran, así que puede estar más abajo.',
       'Si el que buscás es del paquete de Meta4, no está ahí. Volvé al inicio y, en la fila del cliente, entrá por «⋯» y después «Paquete Meta4».',
       'Si sigue sin aparecer, ese control no está asignado al cliente. Cada cliente ve los suyos y los de su sistema de liquidación, Meta4 o Axton. Avisale a quien administra la app para que lo active o corrija el sistema de origen.',
     ],
