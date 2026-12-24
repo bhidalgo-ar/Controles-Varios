@@ -514,20 +514,31 @@ const pagoDelAnticipo = { ID_EMPLEADO: '1', 'APELLIDO Y NOMBRE': 'Sanguinetti Ja
 const cierraCon = (filas) => Math.abs(runControlNetos(escalaRows, filas, mapping).rows[0].residuo) < 0.01;
 assert('el anticipo cierra igual con la fila del pago y sin ella',
   cierraCon([mensualConAnticipo]) && cierraCon([mensualConAnticipo, pagoDelAnticipo]));
-assert('el anticipo pagado que todavía no se descontó tampoco es sueldo del mes',
-  cierraCon([fila('1', { '3024-ACRED_ANTIC': null, NETO: NETO_TEO }), pagoDelAnticipo]));
 const rPago = runControlNetos(escalaRows, [mensualConAnticipo, pagoDelAnticipo], mapping).rows[0];
 assert('el ajuste muestra el pago y el descuento del anticipo, y suman el total',
   rPago.devueltoDetalle.map(d => `${d.code}:${d.importe}`).join(' ') === '8500:300000 3024:-300000'
   && Math.abs(rPago.devuelto) < 0.01);
-const avisoAnticipo = (filas) => runControlNetos(escalaRows, filas, mapping).avisos.filter(a => a.includes('anticipo pagado'));
-assert('si el anticipo pagado y el descontado coinciden, o no hay fila del pago, no avisa',
-  avisoAnticipo([mensualConAnticipo, pagoDelAnticipo]).length === 0 && avisoAnticipo([mensualConAnticipo]).length === 0);
-assert('si se pagó más de lo que se descontó, avisa y nombra el legajo, sin marcar diferencia',
-  avisoAnticipo([mensualConAnticipo, { ...pagoDelAnticipo, '3024-ACRED_ANTIC': 350000, NETO: 350000 }])[0]?.includes('el legajo 1 ')
-  && cierraCon([mensualConAnticipo, { ...pagoDelAnticipo, '3024-ACRED_ANTIC': 350000, NETO: 350000 }]));
-assert('el anticipo pagado y nunca descontado también se avisa',
-  avisoAnticipo([fila('1', { '3024-ACRED_ANTIC': null, NETO: NETO_TEO }), pagoDelAnticipo]).length === 1);
+// Lo pagado y lo descontado tienen que coincidir: es una diferencia (Willy, 2026-12-24).
+const conAnticipo = (pagado, descontado, extra = 0) => {
+  const r = runControlNetos(escalaRows, [
+    fila('1', { '8500-ANTICIPO': descontado, '3024-ACRED_ANTIC': null, NETO: NETO_TEO - descontado + extra }),
+    { ...pagoDelAnticipo, '3024-ACRED_ANTIC': pagado, NETO: pagado },
+  ], mapping);
+  return { r, fila: r.rows[0], detalle: r.rows[0].devueltoDetalle.map(d => `${d.code}:${d.importe}`).join(' ') };
+};
+const faltaDescontar = conAnticipo(350000, 300000), descontoDeMas = conAnticipo(300000, 350000), sinDescontar = conAnticipo(300000, 0);
+assert('anticipo pagado por 350.000 y descontado por 300.000: 50.000 de diferencia',
+  Math.abs(faltaDescontar.fila.residuo - 50000) < 0.01 && faltaDescontar.detalle === '8500:300000 3024:-300000');
+assert('descontado de más: la diferencia sale en negativo',
+  Math.abs(descontoDeMas.fila.residuo + 50000) < 0.01 && descontoDeMas.detalle === '8500:300000 3024:-300000');
+assert('pagado y nunca descontado: la diferencia es el anticipo entero',
+  Math.abs(sinDescontar.fila.residuo - 300000) < 0.01 && sinDescontar.detalle === '');
+assert('el legajo lleva la marca del anticipo, y el que coincide no',
+  [faltaDescontar, descontoDeMas, sinDescontar].every(x => x.fila.marcas.some(m => /^Anticipo pagado y descontado/.test(m.label)))
+  && !rPago.marcas.some(m => /^Anticipo/.test(m.label)) && rPago.anticipoDistinto === undefined);
+assert('cuenta como diferencia en el resumen y sus motivos coinciden',
+  summarizeControlNetos(faltaDescontar.r).unitsWithDiff === 1
+  && motivosNoCoinciden('control_netos', faltaDescontar.r, summarizeControlNetos(faltaDescontar.r)) === null);
 assert('un importe pagado de más sigue saliendo aunque haya anticipo',
   Math.abs(runControlNetos(escalaRows, [{ ...mensualConAnticipo, NETO: NETO_TEO - 250000 }, pagoDelAnticipo], mapping)
     .rows[0].residuo - 50000) < 0.01);

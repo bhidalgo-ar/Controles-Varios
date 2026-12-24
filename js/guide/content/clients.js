@@ -300,7 +300,7 @@ export const GUIDE_CLIENTS = {
     },
     onDiff: [
       'Abrí la ficha del empleado: muestra el recibo teórico, lo que se liquidó y cuánto movió el neto cada concepto del mes. Al pie te dice qué mirar.',
-      'Fijate en las marcas: básico fuera de escala, tope de aportes o perfil de jubilado. El tope y el jubilado se cargan en el panel del Paso 2 y se vuelve a ejecutar.',
+      'Fijate en las marcas: básico fuera de escala, tope de aportes, perfil de jubilado o anticipo pagado y descontado por importes distintos. El tope y el jubilado se cargan en el panel del Paso 2 y se vuelve a ejecutar.',
       'Si no hay ninguna marca que lo explique, revisá las alícuotas de ese empleado en el Tabulado y buscá un concepto del mes que no figure en la ficha.',
       'En positivo se pagó de más y hay que recuperarlo. En negativo se pagó de menos y el empleado lo puede reclamar.',
     ],

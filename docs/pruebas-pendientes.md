@@ -90,7 +90,7 @@ explicar bajaron de 206 a 17 y de ahí a 0.
 | El **filtro de 4 categorías** | Los cuatro números **suman el total de legajos** | Si "con diferencia" te muestra un caso que está dentro de tu tolerancia, el filtro quedó midiendo con $0,01 — ése era el bug de fondo |
 | La corrida de los tres Tabulados de Comercio | **0 con diferencia sobre 619** | Cualquier número distinto de 0 es algo que cambió después de la verificación |
 | **El tilde de jubilado** | El analista lo marca y el legajo deja de exigir la ley 19.032. Tienen que aparecer los de las tres empresas, en cualquier orden de carga | Corrido el 24/12 en una pantalla de celular simulada y cierra. Falta que lo vea un analista |
-| **Los Tabulados completos**, con la fila del pago del anticipo (D-168) | 12 con diferencia sobre 631, todos bajas | Si salen más, hay anticipos contados dos veces |
+| **Los Tabulados completos**, con la fila del pago del anticipo (D-168) | 12 con diferencia sobre 631, los 12 con conceptos de egreso. Un anticipo pagado por 100 y descontado por 80 sale con 20 de diferencia y su marca | Si salen más, hay anticipos contados dos veces |
 | El KPI "Legajos cruzados" del hero | Debería decir lo mismo que la tarjeta | **Hoy no coinciden y se sabe:** el hero cuenta 380 y la tarjeta informa 619. Está identificado y sin arreglar — no te asustes, pero confirmá que es sólo el número del hero |
 
 **Cómo probarlo.** Cliente Sportline → Control de Netos → los Tabulados reales + el archivo de la

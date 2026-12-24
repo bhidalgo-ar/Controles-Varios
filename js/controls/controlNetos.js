@@ -579,7 +579,6 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
 
   const rows = [];
   const avisos = [];
-  const anticiposDistintos = [];
 
   // Las empresas que se cargaron y no se pudieron mirar, con el motivo: van al
   // color y al titular, no sólo a la lista de avisos.
@@ -713,30 +712,35 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
       const netoTeorico    = teo.neto;
 
       // ── El cruce ───────────────────────────────────────────────────────────
-      const devuelto = sum0(group, c.devolverAlNeto, colByCode) - sum0(group, c.anticipoPagado, colByCode);
+      // El anticipo no es sueldo del mes, así que no cuenta: se devuelve lo descontado y se
+      // resta lo pagado. Con los dos en el Tabulado, sólo hasta el menor: lo que uno tiene de
+      // más queda en el residuo, porque es una diferencia (Willy, 2026-12-24, D-168).
+      const anticipoPagado     = sum0(group, c.anticipoPagado, colByCode);
+      const anticipoDescontado = sum0(group, c.anticipoDescontado, colByCode);
+      const hayPago      = isDiff(anticipoPagado, REDONDEO_EPS);
+      const anticipoFuera = hayPago ? Math.min(anticipoPagado, anticipoDescontado) : anticipoDescontado;
+      const anticipoDistinto = hayPago && isDiff(anticipoPagado - anticipoDescontado, REDONDEO_EPS)
+        ? { pagado: anticipoPagado, descontado: anticipoDescontado } : null;
+      const parte = (total) => (total === 0 ? 0 : anticipoFuera / total);
+      const ajustesAlNeto = [
+        ...(c.devolverAlNeto || []).map(code => ({ code,
+          factor: (c.anticipoDescontado || []).includes(code) ? parte(anticipoDescontado) : 1 })),
+        ...(c.anticipoPagado || []).map(code => ({ code, factor: -parte(anticipoPagado) })),
+      ];
       // Qué descuentos se sumaron de vuelta, uno por uno: el analista tiene que
       // poder ver que el anticipo que le falta al neto es el que él cargó.
-      const ajustesAlNeto = [
-        ...(c.devolverAlNeto || []).map(code => ({ code, signo: 1 })),
-        ...(c.anticipoPagado || []).map(code => ({ code, signo: -1 })),
-      ];
-      const devueltoDetalle = ajustesAlNeto.map(({ code, signo }) => {
+      const devueltoDetalle = ajustesAlNeto.map(({ code, factor }) => {
         const col = colByCode[code];
         if (!col || esColumnaDeUnidades(col)) return null;
-        const v = sumColumn(group, col);
-        if (v === null || Math.abs(v) <= REDONDEO_EPS) return null;
-        return { code, label: CODE_LABELS[code] || String(col).replace(/^\d+[-_]/, ''), importe: v * signo,
-          ...(signo < 0 ? { pagado: true } : {}) };
+        const v = (sumColumn(group, col) ?? 0) * factor;
+        if (Math.abs(v) <= REDONDEO_EPS) return null;
+        return { code, label: CODE_LABELS[code] || String(col).replace(/^\d+[-_]/, ''), importe: v,
+          ...((c.anticipoPagado || []).includes(code) ? { pagado: true } : {}) };
       }).filter(Boolean);
+      const devuelto = sum0(group, (c.devolverAlNeto || []).filter(x => !(c.anticipoDescontado || []).includes(x)), colByCode)
+        + ((c.devolverAlNeto || []).some(x => (c.anticipoDescontado || []).includes(x)) ? anticipoFuera : 0)
+        - (hayPago ? anticipoFuera : 0);
       const netoAjustado = netoLiquidado === null ? null : netoLiquidado + devuelto;
-
-      // Restar el pago y devolver el descuento deja el anticipo afuera de la cuenta: si
-      // los dos importes no coinciden, el residuo no lo muestra. Se avisa (D-168).
-      const anticipoPagado = sum0(group, c.anticipoPagado, colByCode);
-      if (isDiff(anticipoPagado, REDONDEO_EPS)
-          && isDiff(anticipoPagado - sum0(group, c.anticipoDescontado, colByCode), REDONDEO_EPS)) {
-        anticiposDistintos.push(`${legajo} (${empresa.label})`);
-      }
 
       // El excedente del tope no aportó, así que sube el neto en esa proporción.
       const efectoTope = excedenteExtra * teo.tasaAportes;
@@ -789,6 +793,7 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
         retencionesTeo, netoTeorico,
         netoLiquidado, devuelto, netoAjustado,
         explicado, residuo, netoEsperado, cascada, devueltoDetalle,
+        ...(anticipoDistinto ? { anticipoDistinto } : {}),
         excedenteTope, efectoTope,
         baseJubLiquidada,
         escalaEsperada: escala ? escala.categoria : null,
@@ -829,12 +834,6 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
       + 'sin tope, así que esos legajos van a mostrar diferencia. Cargá el tope en la configuración '
       + 'del control y volvé a ejecutar.'
     );
-  }
-
-  if (anticiposDistintos.length > 0) {
-    avisos.push(`El anticipo pagado en el mes no coincide con el descontado en ${anticiposDistintos.length === 1
-      ? 'el legajo' : `${anticiposDistintos.length} legajos:`} ${anticiposDistintos.join(', ')}. No cuenta como `
-      + 'diferencia, porque el anticipo no es sueldo del mes: fijate si falta descontar o se descontó de más.');
   }
 
   if (prevRows.length === 0) {
@@ -1005,6 +1004,11 @@ function cascadaDelMes(group, colByCode, cfg, ctx) {
   return out;
 }
 
+const ANTICIPO_DISTINTO = 'Anticipo pagado y descontado por importes distintos';
+
+const textoDelAnticipo = ({ anticipoDistinto: a }) => `Se le pagó un anticipo de ${fmt(a.pagado)} y se le descontó ${fmt(a.descontado)}: `
+  + (a.pagado > a.descontado ? `faltan descontar ${fmt(a.pagado - a.descontado)}` : `se descontaron ${fmt(a.descontado - a.pagado)} de más`);
+
 /** Las marcas de la ficha: lo que hay que saber del legajo antes de mirar los números. */
 function marcasDelLegajo(r, cfg) {
   const m = [];
@@ -1016,6 +1020,7 @@ function marcasDelLegajo(r, cfg) {
   if (!r.aplicaAcuerdo)     m.push({ label: `Fuera del convenio de ${cfg.convenio}`, tone: 'info' });
   if (r.sinAportes)         m.push({ label: 'Sin aportes por su puesto', tone: 'info' });
   if (r.jubilado)           m.push({ label: 'Jubilado confirmado',       tone: 'info' });
+  if (r.anticipoDistinto)   m.push({ label: ANTICIPO_DISTINTO, tone: 'warn' });
   if (r.perfilJubilado && !r.jubilado) m.push({ label: 'Perfil de jubilado sin confirmar', tone: 'warn' });
   if (r.afiliado)           m.push({ label: `Afiliado ${fmt(r.tasas.afiliado)} %`, tone: 'info' });
   const n = r.cascada.length;
@@ -1231,10 +1236,13 @@ export function summarizeControlNetos(results) {
  * control no, un perfil de jubilado sin confirmar. El resto va entero a "Sin
  * identificar", con su banda rayada, y se abre a mano en Fichas.
  *
- * El orden es de más determinante a menos: un legajo con el básico fuera de
+ * El anticipo va primero porque su importe se conoce. Después, de más determinante a menos: un legajo con el básico fuera de
  * escala tiene ahí su causa, aunque además haya topeado.
  */
 function rubroCausante(r, results) {
+  if (r.anticipoDistinto) {
+    return { key: 'anticipo', label: ANTICIPO_DISTINTO, base: 'pagado contra descontado' };
+  }
   if (fueraDeEscala(r)) {
     return { key: 'escala', label: 'Básico fuera de escala', base: 'escala del convenio' };
   }
@@ -1371,6 +1379,7 @@ const MARCAS_FILTRO = [
   { id: 'tope',     label: 'Topeó aportes',                 test: (r) => r.excedenteTope > REDONDEO_EPS },
   { id: 'vacaciones', label: 'Vacaciones en el mes',        test: (r) => (r.cascada || []).some(x => VACACIONES_CODES.includes(x.code)) },
   { id: 'jubilado', label: 'Perfil de jubilado sin confirmar', test: (r) => r.perfilJubilado && !r.jubilado },
+  { id: 'anticipo', label: ANTICIPO_DISTINTO,               test: (r) => !!r.anticipoDistinto },
   { id: 'fueraConv', label: 'Fuera del convenio',           test: (r) => r.aplicaAcuerdo === false },
   { id: 'sinPrev',  label: 'Sin mes anterior cargado',      test: (r) => r.netoTeoricoPrev === null },
 ];
@@ -1504,6 +1513,7 @@ function renderResumen(results, host) {
           what: `Quedan ${fmt(r.residuo)} sin explicar`,
           why: `Neto liquidado ajustado ${fmt(r.netoAjustado)} contra teórico ${fmt(r.netoTeorico)}. `
             + `Los conceptos del mes explican ${fmt(r.explicado)}.`
+            + (r.anticipoDistinto ? ` ${textoDelAnticipo(r)}.` : '')
             + (r.perfilJubilado && !r.jubilado
                 ? ' Tiene perfil de jubilado que sigue trabajando: le retuvieron sólo jubilación '
                   + 'teniendo las cuatro alícuotas declaradas. Si lo es, tildalo en el Paso 2.'
@@ -1962,6 +1972,7 @@ function conclusionHtml(r, tol, { explica, causa, varios }) {
   }
 
   const pistas = [];
+  if (r.anticipoDistinto) pistas.push(textoDelAnticipo(r));
   if (explica) pistas.push(`el renglón marcado, ${explica.label}, lo explica al centavo si ${causa}: verificalo en el recibo`);
   if (varios > 1) pistas.push(`hay ${varios} renglones del recibo que lo explican al centavo, así que no se sabe cuál es: miralos en el recibo`);
   if (r.perfilJubilado && !r.jubilado) {

@@ -7,6 +7,12 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(control-netos): el anticipo pagado y descontado por importes distintos es una diferencia — 2026-12-24
+
+En **Control de Netos**, si a un legajo se le pagó un anticipo de 100 y se le descontaron 80, los 20 salen como diferencia, con la marca «Anticipo
+pagado y descontado por importes distintos». Hasta ahora era un aviso. También sale el anticipo pagado que no se descontó en el mes. Hace falta el
+Tabulado que trae la fila del pago (D-168). Los Tabulados de Sportline 05/2026 dan lo mismo que antes: ninguno tiene un caso.
+
 ### fix(controles): tres fallas vistas al probar con archivos reales — 2026-12-24
 
 - **Control de Netos, anticipos.** Con un Tabulado que trae también la fila del pago del anticipo, el control lo contaba dos veces y marcaba a
