@@ -158,7 +158,7 @@ Archivo `hya-controles-config.seed.json`, generado desde modo admin y publicado 
 
 **Carga:** al abrir el inicio, la app compara la versión publicada con la del navegador. Si es más nueva, muestra un aviso y la aplica cuando el analista aprieta el botón (D-150). El import a mano de un archivo sigue en «Datos ▾».
 
-**Merge:** autoritativo sobre clientes y `controlConfigs`; nunca toca `controlRuns` locales. Se decide dato por dato contra lo que trajo el último seed aplicado (`js/seed/fusionSeed.js`, D-150): lo que nadie tocó recibe el valor nuevo; lo que cambió el analista queda, y se avisa si el seed traía otro.
+**Merge:** autoritativo sobre clientes y `controlConfigs`; nunca toca `controlRuns` locales. Se compara contra lo que trajo el último seed aplicado (`js/seed/fusionSeed.js`, D-150): lo que nadie tocó recibe el valor nuevo; lo que cambió el analista queda, y se avisa si el seed traía otro.
 
 ---
 

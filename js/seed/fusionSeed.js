@@ -40,43 +40,48 @@ export function elegirValor({ local, seed, base, hayBase }) {
   return { valor: local, avisar: !mismoValor(seed, base) };
 }
 
-const esObjeto = (x) => !!x && typeof x === 'object' && !Array.isArray(x);
+// ── En qué partes se decide ─────────────────────────────────────────────────
+// Los parámetros del paquete Meta4 son independientes entre sí: se decide uno
+// por uno, y un ajuste en uno no frena la corrección de otro. Cada parámetro va
+// entero —su valor en la capa del cliente y en la de cada empresa, con su
+// motivo—, porque mezclar capas de dos orígenes hace correr un valor que nadie
+// eligió (la de la empresa pisa a la del cliente).
+//
+// Las demás configuraciones van enteras: sus claves dependen unas de otras. En
+// la agrupación de conceptos, tomar una lista del seed y dejar otra local puede
+// poner el mismo código en las dos, y el control lo suma dos veces.
 
-// Una config como lista de datos sueltos, para que un ajuste del analista en un
-// parámetro no frene la corrección de otro. En casi todas, un dato es una clave
-// de `params`; en los parámetros del paquete Meta4, es un parámetro dentro de su
-// capa (cliente, empresa o motivo), porque ahí la primera clave es la capa.
-function aplanar(controlId, cfg) {
-  const out = new Map();
-  if (!cfg) return out;
-  const poner = (ruta, valor) => out.set(JSON.stringify(ruta), valor);
-  poner(['status'], cfg.status || 'activo');
-  poner(['overrideReason'], cfg.overrideReason ?? null);
-  for (const [k, v] of Object.entries(cfg.params || {})) {
-    if (controlId !== PARAMETROS_CONFIG_ID || !esObjeto(v)) { poner(['params', k], v); continue; }
-    if (k !== 'empresas') {
-      for (const [p, x] of Object.entries(v)) poner(['params', k, p], x);
-      continue;
-    }
-    for (const [empresa, capa] of Object.entries(v)) {
-      for (const [p, x] of Object.entries(capa || {})) poner(['params', k, empresa, p], x);
-    }
+const ESTADO = 'estado';
+const CONTENIDO = 'configuración';
+
+function partir(controlId, cfg) {
+  const out = new Map([[ESTADO, { status: cfg?.status || 'activo', overrideReason: cfg?.overrideReason ?? null }]]);
+  const params = cfg?.params || {};
+  if (controlId !== PARAMETROS_CONFIG_ID) return out.set(CONTENIDO, params);
+  const de = (nombre) => {
+    if (!out.has(nombre)) out.set(nombre, { empresas: {} });
+    return out.get(nombre);
+  };
+  for (const [nombre, v] of Object.entries(params.cliente || {})) de(nombre).cliente = v;
+  for (const [empresa, capa] of Object.entries(params.empresas || {})) {
+    for (const [nombre, v] of Object.entries(capa || {})) de(nombre).empresas[empresa] = v;
   }
   return out;
 }
 
-function armar(datos, paramsLocales) {
-  const cfg = { params: {} };
-  // Las capas que ya existían vacías se conservan (el editor las espera).
-  for (const [k, v] of Object.entries(paramsLocales || {})) if (esObjeto(v) && !Object.keys(v).length) cfg.params[k] = {};
-  for (const [clave, valor] of datos) {
-    if (valor === undefined) continue;
-    const ruta = JSON.parse(clave);
-    let nodo = cfg;
-    for (const paso of ruta.slice(0, -1)) nodo = (nodo[paso] ??= {});
-    nodo[ruta.at(-1)] = valor;
+const motivoDe = (cfg, nombre) => cfg?.params?.motivos?.[nombre];
+
+function armarParametros(partes, motivos, paramsLocales) {
+  const params = { ...paramsLocales, cliente: {}, empresas: {}, motivos: {} };
+  // Las empresas que ya estaban se conservan aunque queden sin parámetros.
+  for (const e of Object.keys(paramsLocales?.empresas || {})) params.empresas[e] = {};
+  for (const [nombre, parte] of partes) {
+    if (nombre === ESTADO || parte === undefined) continue;
+    if (parte.cliente !== undefined) params.cliente[nombre] = parte.cliente;
+    for (const [e, v] of Object.entries(parte.empresas)) (params.empresas[e] ??= {})[nombre] = v;
   }
-  return cfg;
+  for (const [nombre, m] of Object.entries(motivos)) if (m !== undefined) params.motivos[nombre] = m;
+  return params;
 }
 
 /**
@@ -85,32 +90,66 @@ function armar(datos, paramsLocales) {
  * @param {object} local  { status, overrideReason, params }
  * @param {object} seed   ídem
  * @param {object|undefined} base  ídem, la del último seed aplicado
- * @returns {{config: object, cambio: boolean, avisos: string[]}}  `avisos`: los
- *   datos en los que el seed trae otro valor y quedó el local.
+ * @returns {{config: object, cambio: boolean, avisos: string[]}}  `avisos`: lo
+ *   que el seed trae distinto y quedó como estaba en este navegador.
  */
 export function fusionarConfig(controlId, local, seed, base) {
-  const l = aplanar(controlId, local);
-  const s = aplanar(controlId, seed);
-  const b = aplanar(controlId, base);
+  const l = partir(controlId, local);
+  const s = partir(controlId, seed);
+  const b = partir(controlId, base);
+  const esParametros = controlId === PARAMETROS_CONFIG_ID;
   const out = new Map();
-  const avisos = new Set();
-  let cambio = false;
-  for (const clave of new Set([...l.keys(), ...s.keys()])) {
-    const ruta = JSON.parse(clave);
-    const nombre = ruta.at(-1);
+  const motivos = { ...(local?.params?.motivos || {}) };
+  const avisos = [];
+  for (const nombre of new Set([...l.keys(), ...s.keys()])) {
     // Los parámetros que son legajos no viajan en el seed (D-110): que el
     // navegador los tenga no es una diferencia con él.
-    if (controlId === PARAMETROS_CONFIG_ID && PARAMS_SOLO_LOCALES.has(nombre)) {
-      out.set(clave, l.get(clave));
+    if (esParametros && PARAMS_SOLO_LOCALES.has(nombre)) {
+      out.set(nombre, l.get(nombre));
       continue;
     }
-    const r = elegirValor({ local: l.get(clave), seed: s.get(clave), base: b.get(clave), hayBase: !!base });
-    out.set(clave, r.valor);
-    if (r.avisar) avisos.add(nombre);
-    if (!mismoValor(r.valor, l.get(clave))) cambio = true;
+    const r = elegirValor({ local: l.get(nombre), seed: s.get(nombre), base: b.get(nombre), hayBase: !!base });
+    out.set(nombre, r.valor);
+    if (r.avisar) avisos.push(nombre);
+    if (!esParametros || nombre === ESTADO) continue;
+    // El motivo explica al valor: si entró el del seed, viene con el suyo; si
+    // quedó el del analista, queda el que escribió. Con el mismo valor en los dos
+    // lados, el texto se decide por la misma regla.
+    if (!mismoValor(r.valor, l.get(nombre))) motivos[nombre] = motivoDe(seed, nombre);
+    else if (mismoValor(l.get(nombre), s.get(nombre))) {
+      motivos[nombre] = elegirValor({ local: motivoDe(local, nombre), seed: motivoDe(seed, nombre), base: motivoDe(base, nombre), hayBase: !!base }).valor;
+    }
   }
-  return { config: armar(out, local.params), cambio, avisos: [...avisos] };
+  const config = {
+    ...out.get(ESTADO),
+    params: esParametros ? armarParametros(out, motivos, local?.params) : out.get(CONTENIDO),
+  };
+  const forma = (cfg) => ({ status: cfg.status || 'activo', overrideReason: cfg.overrideReason ?? null, params: sinCapasVacias(controlId, cfg.params) });
+  return { config, cambio: !mismoValor(forma(config), forma(local)), avisos };
 }
+
+// Que una capa falte o esté vacía es lo mismo para quien la lee.
+function sinCapasVacias(controlId, params) {
+  if (controlId !== PARAMETROS_CONFIG_ID) return params || {};
+  const { cliente = {}, empresas = {}, motivos = {}, ...resto } = params || {};
+  return {
+    ...resto,
+    cliente,
+    empresas: Object.fromEntries(Object.entries(empresas).filter(([, capa]) => Object.keys(capa || {}).length)),
+    motivos: Object.fromEntries(Object.entries(motivos).filter(([, m]) => m)),
+  };
+}
+
+/** ¿La config local tiene algo distinto de lo que trajo el último seed? (el texto de un motivo no cuenta) */
+export function tieneAjustes(controlId, local, base) {
+  const l = partir(controlId, local);
+  const b = partir(controlId, base);
+  return [...new Set([...l.keys(), ...b.keys()])].some(nombre =>
+    !(controlId === PARAMETROS_CONFIG_ID && PARAMS_SOLO_LOCALES.has(nombre)) && !mismoValor(l.get(nombre), b.get(nombre)));
+}
+
+/** Lo que queda cuando el seed deja de traer una configuración. */
+export const CONFIG_VACIA = { status: 'activo', overrideReason: null, params: {} };
 
 /** La parte de un seed que se guarda como base: lo que `applySeed` puede pisar. */
 export function baseDelSeed(seed) {

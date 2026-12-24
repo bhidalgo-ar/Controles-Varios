@@ -112,35 +112,47 @@ export async function renderClientsList(root) {
 // navegador, lo dice y la aplica con un clic (D-150). Nunca la aplica sola: qué
 // parámetros usa un control no puede cambiar sin que el analista se entere.
 async function avisarSeedPublicado(root, state) {
-  const seed = await tryAutoLoadSeed();
-  if (!seed) return;
-  const { hayNovedad, primeraVez, inspection } = await revisarSeedPublicado(seed);
-  // Al guardar la base recién ahora se puede contar qué ajustó el analista.
-  await updateSeedVersionLabel(root);
-  const aviso = root.querySelector('#js-seed-aviso');
-  if (!aviso || !hayNovedad) return;
+  try {
+    const seed = await tryAutoLoadSeed();
+    if (!seed) return;
+    const { hayNovedad, primeraVez, inspection } = await revisarSeedPublicado(seed);
+    await updateSeedVersionLabel(root);
+    const aviso = root.querySelector('#js-seed-aviso');
+    if (!aviso) return;   // cambió de pantalla mientras cargaba
 
-  const version = `v${inspection.seedConfigVersion}${seed.updatedAt ? `, del ${String(seed.updatedAt).split('-').reverse().join('/')}` : ''}`;
-  aviso.innerHTML = `
-    <div class="alert alert--info" style="align-items:center;margin-bottom:var(--sp-4);">
-      <div style="flex:1;">
-        <strong>${primeraVez
-          ? `Podés cargar la cartera de H&amp;A (${esc(inspection.clientCount)} clientes, ${esc(version)}).`
-          : `Hay una configuración nueva de los clientes (${esc(version)}).`}</strong>
-        No se toca lo que hayas ajustado en este navegador ni tus corridas guardadas.
+    aviso.hidden = inspection.compatible && !hayNovedad;
+    if (!inspection.compatible) {
+      aviso.innerHTML = `
+        <div class="alert alert--warning" style="margin-bottom:var(--sp-4);">
+          <div>No se pudo leer la configuración publicada de los clientes. Seguís trabajando con la que ya tenías; avisale a quien administra la app.</div>
+        </div>
+      `;
+      return;
+    }
+    if (!hayNovedad) { aviso.innerHTML = ''; return; }
+
+    const version = `v${inspection.seedConfigVersion}${seed.updatedAt ? `, del ${String(seed.updatedAt).split('-').reverse().join('/')}` : ''}`;
+    aviso.innerHTML = `
+      <div class="alert alert--info" style="align-items:center;margin-bottom:var(--sp-4);">
+        <div style="flex:1;">
+          <strong>${primeraVez
+            ? `Podés cargar la cartera de H&amp;A (${esc(inspection.clientCount)} clientes, ${esc(version)}).`
+            : `Hay una configuración nueva de los clientes (${esc(version)}).`}</strong>
+          No se toca lo que hayas ajustado en este navegador ni tus corridas guardadas.
+        </div>
+        <button type="button" class="btn btn--primary btn--sm" id="js-seed-aplicar">${primeraVez ? 'Cargar cartera' : 'Actualizar'}</button>
       </div>
-      <button type="button" class="btn btn--primary btn--sm" id="js-seed-aplicar">${primeraVez ? 'Cargar cartera' : 'Actualizar'}</button>
-    </div>
-  `;
-  aviso.hidden = false;
-  aviso.querySelector('#js-seed-aplicar').addEventListener('click', async (e) => {
-    e.currentTarget.disabled = true;
-    await aplicarSeed(seed, root, state);
-    // Si falló, el error ya quedó dicho y el aviso sigue para reintentar.
-    const { hayNovedad: sigue } = await revisarSeedPublicado(seed);
-    if (sigue) aviso.querySelector('#js-seed-aplicar').disabled = false;
-    else aviso.hidden = true;
-  });
+    `;
+    aviso.querySelector('#js-seed-aplicar').addEventListener('click', async (e) => {
+      e.currentTarget.disabled = true;
+      // En otra pestaña se pudo aplicar una más nueva mientras ésta estaba abierta.
+      if ((await revisarSeedPublicado(seed)).hayNovedad) await aplicarSeed(seed, root, state);
+      await avisarSeedPublicado(root, state);
+    });
+  } catch (err) {
+    // El aviso es una ayuda: si falla, el inicio tiene que seguir andando.
+    showToast(`No se pudo revisar si hay una configuración nueva de los clientes: ${err.message}`, 'warning');
+  }
 }
 
 // El selector de mes y el menú "Datos ▾" se cuelgan de la barra superior, así
@@ -199,7 +211,7 @@ async function updateSeedVersionLabel(root) {
     : 'Sin seed importado')
     + (ajustes.length ? ` · ${ajustes.length} ${ajustes.length === 1 ? 'control' : 'controles'} con ajuste propio` : '');
   label.title = ajustes.length
-    ? `En este navegador están configurados distinto de la versión publicada: ${ajustes.map(nombreConfig).join(', ')}`
+    ? `En este navegador están configurados distinto de la última versión que aplicaste: ${ajustes.map(nombreConfig).join(', ')}`
     : '';
 }
 
@@ -217,6 +229,7 @@ function updateMonthLabel(root, state) {
 
 async function reloadList(root, state) {
   const container = root.querySelector('#js-clients-container');
+  if (!container) return;   // cambió de pantalla mientras cargaba
   const [clients, hiddenCount] = await Promise.all([
     getClients(),
     getInactiveClients().then(l => l.length),
@@ -628,13 +641,17 @@ async function handleSeedFile(seed, root, state) {
   });
   if (!ok) return;
   await aplicarSeed(seed, root, state);
+  await avisarSeedPublicado(root, state);
 }
 
 // "MARVAL / Brutos": el nombre que ve el analista, no el id interno.
 function nombreConfig({ clientCode, controlId }) {
   const nombre = controlId === PARAMETROS_CONFIG_ID
     ? 'Parámetros del paquete Meta4'
-    : CONTROL_REGISTRY.find(c => c.id === controlId)?.label || controlId;
+    : CONTROL_REGISTRY[controlId]?.label
+      // Las configuraciones se guardan con una clave propia (`config[].key`), que a veces comparten varios controles.
+      || Object.values(CONTROL_REGISTRY).filter(c => c.config?.some(k => k.key === controlId)).map(c => c.label).join(' y ')
+      || controlId;
   return `${clientCode} / ${nombre}`;
 }
 
@@ -656,19 +673,24 @@ async function aplicarSeed(seed, root, state) {
   try {
     const result = await applySeed(seed);
     showToast(`Seed importado: ${result.created.length} clientes nuevos, ${result.updated.length} actualizados.`, 'success');
+    const campos = c => `${c.code} (${c.campos.map(f => NOMBRE_CAMPO_CLIENTE[f] || f).join(', ')})`;
+    if (result.updated.length) {
+      showToast(`Cambiaron los datos de ${result.updated.length} cliente(s): ${result.updated.map(campos).join(' · ')}`, 'info', 0);
+    }
     if (result.configUpdated.length) {
       showToast(`Cambió la configuración de ${result.configUpdated.length} control(es): ${result.configUpdated.map(nombreConfig).join(', ')}. Las próximas corridas ya la usan.`, 'info', 0);
     }
     if (result.clientOverrides.length) {
-      const detail = result.clientOverrides.map(c => `${c.code} (${c.campos.map(f => NOMBRE_CAMPO_CLIENTE[f] || f).join(', ')})`).join(' · ');
-      showToast(`${result.clientOverrides.length} cliente(s) tienen en este navegador un valor distinto del publicado y quedó el tuyo: ${detail}`, 'warning', 0);
+      showToast(`${result.clientOverrides.length} cliente(s) tienen en este navegador un valor distinto del publicado y quedó el tuyo: ${result.clientOverrides.map(campos).join(' · ')}`, 'warning', 0);
     }
     if (result.nameConflicts.length) {
       const detail = result.nameConflicts.map(c => `${c.code}: local="${c.localName}" vs seed="${c.seedName}"`).join(' · ');
       showToast(`${result.nameConflicts.length} cliente(s) con nombre distinto al del seed (no se pisó automáticamente): ${detail}`, 'warning', 0);
     }
     if (result.configOverrides.length) {
-      const detail = result.configOverrides.map(c => `${nombreConfig(c)} (${c.claves.map(k => PARAM_DEFS[k]?.label || k).join(', ')})`).join(' · ');
+      // Sólo en los parámetros del paquete se puede decir cuál: las demás configuraciones van enteras.
+      const detail = result.configOverrides.map(c => nombreConfig(c)
+        + (c.controlId === PARAMETROS_CONFIG_ID ? ` (${c.claves.map(k => PARAM_DEFS[k]?.label || k).join(', ')})` : '')).join(' · ');
       showToast(`${result.configOverrides.length} control(es) tienen en este navegador un valor distinto del publicado y quedó el tuyo. Revisá cuál corresponde: ${detail}`, 'warning', 0);
     }
     await updateSeedVersionLabel(root);

@@ -49,7 +49,7 @@ assert('el segundo export ya incluye el cliente agregado después del primero', 
 // 3) Re-importar el export (como haría el segundo navegador) no duplica
 //    clientes ni pierde la corrida real ya guardada.
 const result = await applySeed(seed2);
-assert('re-importar el propio export no crea clientes de más (upsert por code)', result.created.length === 0 && result.updated.length >= 1);
+assert('re-importar el propio export no crea clientes de más ni cambia nada', result.created.length === 0 && result.updated.length === 0);
 
 const runsAfter = await getControlRuns(acmeId);
 assert('la corrida real de ACME sigue intacta después del roundtrip', runsAfter.length === 1 && runsAfter[0].notes === 'corrida real de ACME');

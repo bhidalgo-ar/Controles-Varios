@@ -7,10 +7,10 @@
 // historial local (controlRuns / controlRunFiles / controlRunResults /
 // clientCatalogs — ver ARCHITECTURE.md §6).
 
-import { getClients, getInactiveClients, createClient, updateClient, getConfig, setConfig, getControlConfig, saveControlConfig } from '../db.js';
-import { DEFAULT_DIFF_TOLERANCE, normalizeTolerance } from '../controls/tolerance.js';
+import { getClients, getInactiveClients, createClient, updateClient, getConfig, setConfig, getControlConfig, saveControlConfig, deleteControlConfig, enTransaccion } from '../db.js';
+import { normalizeTolerance } from '../controls/tolerance.js';
 import { DEFAULT_LEGAJO_KEY_MODE, isValidLegajoKeyMode } from '../utils/legajo.js';
-import { baseDelSeed, claveConfig, elegirValor, fusionarConfig, mismoValor } from './fusionSeed.js';
+import { baseDelSeed, claveConfig, CONFIG_VACIA, elegirValor, fusionarConfig, mismoValor, tieneAjustes } from './fusionSeed.js';
 
 export const SEED_SCHEMA_VERSION = 1;
 
@@ -32,7 +32,9 @@ export async function tryAutoLoadSeed(url = './hya-controles-config.seed.json') 
   try {
     const res = await fetch(url, { cache: 'no-cache' });
     if (!res.ok) return null;
-    return await res.json();
+    // Un archivo que está pero no se puede leer no es lo mismo que no tener
+    // archivo: `inspectSeed` lo rechaza y la pantalla lo dice.
+    return await res.json().catch(() => ({ ilegible: true }));
   } catch {
     return null;
   }
@@ -149,24 +151,15 @@ export async function getAjustesPropios() {
   for (const [clave, cfg] of Object.entries(base?.controlConfigs || {})) {
     const [clientCode, controlId] = clave.split('|');
     const local = await getControlConfig(clientCode, controlId);
-    // Fusionar contra un seed igual al local no cambia nada: si contra la base
-    // cambiaría, es que hay un ajuste.
-    if (local && fusionarConfig(controlId, local, cfg, local).cambio) out.push({ clientCode, controlId });
+    if (local && tieneAjustes(controlId, local, cfg)) out.push({ clientCode, controlId });
   }
   return out;
 }
 
-// Lo que define cómo se calcula: si el seed trae otro valor y no se sabe quién
-// puso el local, no se pisa.
-const ATRIBUTOS_DE_CALCULO = {
-  legajoKeyMode: { normalizar: v => (isValidLegajoKeyMode(v) ? v : DEFAULT_LEGAJO_KEY_MODE), porDefecto: DEFAULT_LEGAJO_KEY_MODE },
-  diffTolerance: { normalizar: normalizeTolerance, porDefecto: DEFAULT_DIFF_TOLERANCE },
-};
-
 function atributosDelSeed(sc) {
   return {
-    sourceSystem: sc.sourceSystem,
-    legajoKeyMode: ATRIBUTOS_DE_CALCULO.legajoKeyMode.normalizar(sc.legajoKeyMode),
+    sourceSystem: sc.sourceSystem || 'meta4',
+    legajoKeyMode: isValidLegajoKeyMode(sc.legajoKeyMode) ? sc.legajoKeyMode : DEFAULT_LEGAJO_KEY_MODE,
     diffTolerance: normalizeTolerance(sc.diffTolerance),
     meta4Clave: String(sc.meta4Clave || '').trim(),
     team: sc.team || '',
@@ -179,27 +172,26 @@ function atributosDelSeed(sc) {
   };
 }
 
+// Un cliente sin tocar: contra esto se sabe si un atributo local lo cargó alguien
+// cuando todavía no hay base con qué comparar.
+const CLIENTE_SIN_TOCAR = atributosDelSeed({});
+
 function fusionarCliente(local, sc, scBase) {
   const nuevo = atributosDelSeed(sc);
+  const actual = atributosDelSeed(local);
   const base = scBase ? atributosDelSeed(scBase) : null;
   const cambios = {};
   const avisos = [];
-  for (const [campo, valorSeed] of Object.entries(nuevo)) {
-    const calculo = ATRIBUTOS_DE_CALCULO[campo];
-    const valorLocal = calculo ? calculo.normalizar(local[campo]) : local[campo];
-    if (mismoValor(valorLocal, valorSeed)) continue;
-    if (!base) {
-      // Que el archivo no traiga el dato no es una novedad.
-      if (calculo && sc[campo] === undefined) continue;
-      if (calculo && !mismoValor(valorLocal, calculo.porDefecto)) { avisos.push(campo); continue; }
-      // Un cliente oculto lo ocultó alguien en este navegador: sigue oculto.
-      if (campo === 'active' && valorLocal === false) continue;
-      cambios[campo] = valorSeed;
-      continue;
-    }
-    const r = elegirValor({ local: valorLocal, seed: valorSeed, base: base[campo], hayBase: true });
-    if (r.avisar) avisos.push(campo);
-    if (!mismoValor(r.valor, valorLocal)) cambios[campo] = r.valor;
+  for (const [campo, seed] of Object.entries(nuevo)) {
+    // Que el archivo no traiga el dato no es una novedad.
+    if (sc[campo] === undefined && scBase?.[campo] === undefined) continue;
+    const sinTocar = !base && mismoValor(actual[campo], CLIENTE_SIN_TOCAR[campo]);
+    const r = sinTocar
+      ? { valor: seed, avisar: false }
+      : elegirValor({ local: actual[campo], seed, base: base?.[campo], hayBase: !!base });
+    if (!mismoValor(r.valor, actual[campo])) cambios[campo] = r.valor;
+    // Ocultar un cliente es de cada navegador: no hace falta avisar que sigue así.
+    else if (r.avisar && campo !== 'active') avisos.push(campo);
   }
   return { cambios, avisos };
 }
@@ -215,13 +207,21 @@ function fusionarCliente(local, sc, scBase) {
  *
  * No procesa todavía `catalogs` del seed (T6).
  *
- * @returns {{ created: string[], updated: string[],
+ * Es todo o nada: si algo falla a mitad de camino no queda nada aplicado, así la
+ * versión y la base que se guardan son siempre las de lo que hay.
+ *
+ * @returns {Promise<{ created: string[],
+ *             updated: {code:string, campos:string[]}[],
  *             nameConflicts: {code:string, localName:string, seedName:string}[],
  *             clientOverrides: {code:string, campos:string[]}[],
  *             configUpdated: {clientCode:string, controlId:string}[],
- *             configOverrides: {clientCode:string, controlId:string, claves:string[]}[] }}
+ *             configOverrides: {clientCode:string, controlId:string, claves:string[]}[] }>}
  */
 export async function applySeed(seed) {
+  return enTransaccion(() => aplicar(seed));
+}
+
+async function aplicar(seed) {
   // Los ocultos también: su `code` sigue ocupado (D-037), y sin verlos cada
   // import creaba un cliente duplicado.
   const existing = [...await getClients(), ...await getInactiveClients()];
@@ -252,28 +252,38 @@ export async function applySeed(seed) {
     }
 
     const { cambios, avisos } = fusionarCliente(local, sc, base?.clients?.[sc.code]);
-    await updateClient(local.id, cambios);
+    const campos = Object.keys(cambios);
+    if (campos.length) {
+      await updateClient(local.id, cambios);
+      updated.push({ code: sc.code, campos });
+    }
     if (avisos.length) clientOverrides.push({ code: sc.code, campos: avisos });
-    updated.push(sc.code);
   }
 
-  for (const cc of (seed.controlConfigs || [])) {
-    const local = await getControlConfig(cc.clientCode, cc.controlId);
-    const nueva = { status: cc.status || 'activo', overrideReason: cc.overrideReason ?? null, params: cc.params || {} };
+  const nuevas = baseDelSeed(seed);
+  // Las que el seed anterior traía y éste no: sacarlas también es una corrección.
+  const claves = new Set([...Object.keys(nuevas.controlConfigs), ...Object.keys(base?.controlConfigs || {})]);
+  for (const clave of claves) {
+    const [clientCode, controlId] = clave.split('|');
+    const nueva = nuevas.controlConfigs[clave];
+    const local = await getControlConfig(clientCode, controlId);
     if (!local) {
-      await saveControlConfig(cc.clientCode, cc.controlId, nueva);
+      if (!nueva) continue;
+      await saveControlConfig(clientCode, controlId, nueva);
+      // En un cliente recién creado no es un cambio: viene con él.
+      if (byCode.has(clientCode)) configUpdated.push({ clientCode, controlId });
       continue;
     }
-    const quien = { clientCode: cc.clientCode, controlId: cc.controlId };
-    const { config, cambio, avisos } = fusionarConfig(cc.controlId, local, nueva, base?.controlConfigs?.[claveConfig(cc)]);
+    const { config, cambio, avisos } = fusionarConfig(controlId, local, nueva || CONFIG_VACIA, base?.controlConfigs?.[clave]);
     if (cambio) {
-      await saveControlConfig(cc.clientCode, cc.controlId, config);
-      configUpdated.push(quien);
+      if (!nueva && mismoValor(config.params, {})) await deleteControlConfig(clientCode, controlId);
+      else await saveControlConfig(clientCode, controlId, config);
+      configUpdated.push({ clientCode, controlId });
     }
-    if (avisos.length) configOverrides.push({ ...quien, claves: avisos });
+    if (avisos.length) configOverrides.push({ clientCode, controlId, claves: avisos });
   }
 
-  await setConfig(SEED_BASE_KEY, baseDelSeed(seed));
+  await setConfig(SEED_BASE_KEY, nuevas);
   await setConfig(SEED_META_KEY, {
     schemaVersion: seed.schemaVersion,
     configVersion: seed.configVersion,

@@ -76,7 +76,7 @@ function baseSeed(overrides = {}) {
   const seedV2 = baseSeed({ configVersion: 2 });
   seedV2.clients[0].pays = 55; // Willy actualizó la dotación
   const result = await applySeed(seedV2);
-  assert('el segundo import actualiza en vez de duplicar', result.created.length === 0 && result.updated.length === 2);
+  assert('el segundo import actualiza en vez de duplicar', result.created.length === 0 && result.updated.length === 1 && result.updated[0].campos.join() === 'pays');
 
   const acmeAfter = await getClientByCode('ACME');
   assert('el campo actualizado del seed se aplicó', acmeAfter.pays === 55);
@@ -241,7 +241,7 @@ function baseSeed(overrides = {}) {
   await setConfig('seedBase', null);
   await updateClient((await getClientByCode('ACME')).id, { diffTolerance: 100 });
   const sinBase = await applySeed({ ...nueva, configVersion: meta.configVersion + 2, clients: nueva.clients.map(c => ({ ...c, diffTolerance: 0.01 })), controlConfigs: [{ ...misma.controlConfigs[0], params: { SUELDO: 'COL_OTRA' } }] });
-  assert('sin base y versión nueva → no se pisa y se avisa', sinBase.configOverrides[0]?.claves.join() === 'SUELDO' && (await getControlConfig('ACME', 'brutos')).params.SUELDO === 'COL_NUEVA');
+  assert('sin base y versión nueva → no se pisa y se avisa', sinBase.configOverrides[0]?.controlId === 'brutos' && (await getControlConfig('ACME', 'brutos')).params.SUELDO === 'COL_NUEVA');
   assert('sin base, el monto de diferencia del analista no se pisa y se avisa', (await getClientByCode('ACME')).diffTolerance === 100 && sinBase.clientOverrides[0]?.campos.join() === 'diffTolerance');
 }
 
@@ -264,12 +264,64 @@ function baseSeed(overrides = {}) {
   assert('el monto de diferencia que puso el analista queda', despues.diffTolerance === 50 && r.clientOverrides.length === 0);
 }
 
-// 14) Un parámetro que sólo tiene el navegador no se pierde ni se avisa cuando
-//     hay base (p. ej. los legajos por área, que no tienen que viajar).
+// 14) Fuera de los parámetros del paquete, una configuración va entera: mezclar
+//     sus claves puede dejar el mismo código en dos listas y sumarlo dos veces.
 {
-  const base = { status: 'activo', overrideReason: null, params: { reglas: [1] } };
-  const r = fusionarConfig('rend_vs_asiento', { ...base, params: { reglas: [1], propio: ['x'] } }, { ...base, params: { reglas: [2] } }, base);
-  assert('entra lo nuevo y queda lo propio', r.config.params.reglas[0] === 2 && r.config.params.propio[0] === 'x' && r.avisos.length === 0);
+  const cfg = (params) => ({ status: 'activo', overrideReason: null, params });
+  const base = cfg({ cargas: ['6134'], provCcss: [] });
+  const local = cfg({ cargas: ['6134', '7000'], provCcss: [] });
+  const r = fusionarConfig('rendvstabu_concept_grouping', local, cfg({ cargas: [], provCcss: ['6134'] }), base);
+  assert('con un ajuste propio no se mezclan las listas', r.config.params.provCcss.length === 0 && r.cambio === false);
+  assert('…y se avisa', r.avisos.length === 1);
+}
+
+// 15) Un parámetro del paquete va con todas sus capas y con su motivo.
+{
+  const cfg = (cliente, empresas, motivos) => ({ status: 'activo', overrideReason: null, params: { cliente, empresas, motivos } });
+  const base = cfg({}, {}, {});
+  const local = cfg({ neto: 9100 }, {}, { neto: 'lo puso el analista' });
+  const r = fusionarConfig('m4p_parametros', local, cfg({}, { T1: { neto: 8450 } }, { neto: 'publicado' }), base);
+  assert('el valor publicado para una empresa no tapa el del analista', !r.config.params.empresas.T1 && r.config.params.cliente.neto === 9100);
+  assert('…queda su motivo, y se avisa', r.config.params.motivos.neto === 'lo puso el analista' && r.avisos.join() === 'neto');
+  const n = fusionarConfig('m4p_parametros', cfg({}, {}, {}), cfg({}, { T1: { neto: 8450 } }, { neto: 'publicado' }), base);
+  assert('sin ajuste, entran el valor y su motivo', n.config.params.empresas.T1.neto === 8450 && n.config.params.motivos.neto === 'publicado');
+}
+
+// 16) Lo que cambia siempre se informa, también lo nuevo y lo que se saca.
+{
+  const v = (await getLoadedSeedMeta()).configVersion;
+  const conf = { clientCode: 'ACME', controlId: 'rva_config', status: 'activo', overrideReason: null, params: { a: 1 } };
+  const r1 = await applySeed(baseSeed({ configVersion: v + 1, controlConfigs: [conf] }));
+  assert('una configuración nueva de un cliente que ya estaba se informa', r1.configUpdated.some(c => c.controlId === 'rva_config'));
+  const r2 = await applySeed(baseSeed({ configVersion: v + 2 }));
+  assert('una que se saca del seed se saca acá, y se informa', !(await getControlConfig('ACME', 'rva_config')) && r2.configUpdated.some(c => c.controlId === 'rva_config'));
+
+  await applySeed(baseSeed({ configVersion: v + 3, controlConfigs: [conf] }));
+  await saveControlConfig('ACME', 'rva_config', { params: { a: 5 } });
+  const r3 = await applySeed(baseSeed({ configVersion: v + 4 }));
+  assert('si el analista la ajustó, queda y se avisa', (await getControlConfig('ACME', 'rva_config')).params.a === 5 && r3.configOverrides.length === 1);
+}
+
+// 17) Sin base, lo que cargó alguien en el cliente queda y se avisa.
+{
+  const v = (await getLoadedSeedMeta()).configVersion;
+  await setConfig('seedBase', null);
+  const acme = await getClientByCode('ACME');
+  await updateClient(acme.id, { meta4Clave: 'CLAVE_LOCAL', consultant: 'Otro' });
+  const r = await applySeed(baseSeed({ configVersion: v + 1 }));
+  const despues = await getClientByCode('ACME');
+  assert('un dato que el seed no trae no se toca', despues.meta4Clave === 'CLAVE_LOCAL');
+  assert('uno que trae distinto queda como estaba y se avisa', despues.consultant === 'Otro' && r.clientOverrides[0]?.campos.join() === 'consultant');
+}
+
+// 18) Todo o nada: si falla a la mitad, no queda nada aplicado.
+{
+  const v = (await getLoadedSeedMeta()).configVersion;
+  const seed = baseSeed({ configVersion: v + 1, controlConfigs: [{ clientCode: 'ACME', controlId: 'x', params: { f: () => {} } }] });
+  seed.clients[0].pays = 999;
+  const err = await applySeed(seed).catch(e => e);
+  assert('un error al guardar se informa', err instanceof Error);
+  assert('…y no deja nada a medias', (await getClientByCode('ACME')).pays !== 999 && (await getLoadedSeedMeta()).configVersion === v);
 }
 
 console.log(`\n${ok} ✓  ${fail} ✗`);

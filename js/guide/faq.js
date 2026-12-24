@@ -46,7 +46,7 @@ export const FAQ = [
     answer: [
       'Bajá hasta el final de la lista: si dice que hay clientes ocultos, tocá «Verlos» y después «Reactivar». Vuelve con todas sus corridas, porque ocultar no borra nada.',
       'Cuidado con «Borrar definitivamente», que está al lado: elimina el cliente y su historial, y no se puede deshacer.',
-      'Si no está entre los ocultos, puede ser que estés en otra PC o en otro navegador: cada uno tiene su propia lista. Traé los clientes del equipo con el botón «Cargar cartera» que aparece arriba de la lista.',
+      'Si no está entre los ocultos, puede ser que estés en otra PC o en otro navegador: cada uno tiene su propia lista. Traé los clientes del equipo con el botón «Cargar cartera», que aparece arriba de la lista la primera vez que abrís la app en ese navegador.',
     ],
     keywords: ['oculto', 'ocultar cliente', 'reactivar', 'perdí un cliente', 'borrado', 'lista de clientes'],
   },
@@ -375,7 +375,7 @@ export const FAQ = [
     answer: [
       'En la PC vieja, entrá a «Datos» y «Respaldo»: baja un archivo con todo. En la nueva, «Datos» y «Restaurar», y elegí ese archivo.',
       'Ojo: restaurar reemplaza todo lo que haya en la PC nueva y no se puede deshacer. Hacelo antes de empezar a trabajar ahí.',
-      'Si sólo necesitás los clientes y su configuración, tocá «Cargar cartera» en el inicio. No trae corridas, pero tampoco toca las que ya tenés.',
+      'Si sólo necesitás los clientes y su configuración, tocá «Cargar cartera», que aparece en el inicio la primera vez. No trae corridas, pero tampoco toca las que ya tenés.',
       'El respaldo lleva datos de empleados. Pasalo por una carpeta de la empresa y borralo cuando termines.',
     ],
     keywords: ['respaldo', 'backup', 'copia', 'restaurar', 'importar cartera', 'computadora nueva', 'máquina', 'chrome', 'edge', 'vacío'],

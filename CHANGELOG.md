@@ -12,8 +12,9 @@
 D-150. Antes, si se corregía un parámetro de un cliente, a quien ya había importado la cartera no le llegaba nunca y la app
 igual decía tener la versión nueva.
 - El inicio avisa cuando hay una configuración nueva (o la cartera, la primera vez) y se aplica con un botón.
-- Entra todo lo que el analista no tocó, parámetro por parámetro. Lo que ajustó queda, y si lo publicado trae otro valor se
-  nombra cuál. Al lado de la versión se ve cuántos controles tienen un ajuste propio.
+- Entra todo lo que el analista no tocó, y se dice qué cambió. Lo que ajustó queda, y si lo publicado trae otro valor se
+  nombra en qué control. Al lado de la versión se ve cuántos controles tienen un ajuste propio.
+- Desde admin no se puede exportar si falta aplicar la última configuración publicada.
 - Importar ya no pisa el monto de diferencia que puso el analista ni duplica los clientes ocultos.
 
 ### feat(resultados): planilla con el total alineado y una sola barra — 2026-12-24

@@ -4893,7 +4893,7 @@ activo baja a una línea chica y se saca el cartel «N con diferencias» donde y
 **Dos Exportar en la misma pantalla:** bajan cosas distintas, así que se quedan los dos. El de la barra superior se llama
 «Exportar corrida» (el veredicto, una fila por control) y el de la planilla sigue siendo «Exportar» (el detalle).
 
-## D-150 — La configuración publicada se ofrece sola en el inicio, y se fusiona dato por dato contra la última aplicada
+## D-150 — La configuración publicada se ofrece sola en el inicio, y no pisa lo que ajustó el analista
 
 **Fecha:** 2026-12-24. **Decidió:** la sesión, dentro de la primera tanda de mejoras funcionales propuesta a Willy; falta su
 visto. Se puede deshacer sin tocar datos.
@@ -4909,11 +4909,16 @@ nueva.
    analista se entere.
 2. Al aplicar un seed se guarda lo que trajo (`appConfig.seedBase`). En el siguiente, si el valor local es igual a esa base,
    nadie lo tocó y entra el nuevo. Si es distinto, lo cambió el analista: queda el suyo, y se avisa sólo si el seed trae otro.
-3. Se decide por dato y no por control entero: un ajuste en un parámetro no frena la corrección de otro. Vale igual para los
-   atributos del cliente, incluidos el modo de legajo y el monto de diferencia, que antes se pisaban sin avisar.
+3. Los **parámetros del paquete Meta4 se deciden uno por uno** (con todas sus capas y su motivo): un ajuste en uno no frena
+   la corrección de otro. **Las demás configuraciones van enteras**, porque sus claves dependen unas de otras: mezclar dos
+   agrupaciones de conceptos puede dejar el mismo código en dos listas y sumarlo dos veces. Los atributos del cliente van uno
+   por uno, incluidos el modo de legajo y el monto de diferencia, que antes se pisaban sin avisar.
 4. Quien importó antes de esto no tiene base. Si la versión publicada es la misma que ya tiene, se toma como base al abrir el
    inicio. Si abre la app cuando ya hay una más nueva, no se puede saber qué tocó: queda lo local y se avisa.
 5. Un cliente oculto no se duplica al importar ni vuelve a aparecer (D-037).
+6. Lo que el seed deja de traer también se saca, si nadie lo tocó. Todo cambio se informa, y aplicar es todo o nada.
+7. Desde admin no se exporta si hay una configuración publicada que ese navegador no aplicó: saldría sin lo que se corrigió
+   después, y ahora ese archivo se le ofrece a todos.
 
 **Alternativas descartadas:** pisar siempre con lo publicado (borra ajustes del analista, contra D-110 y `PRD.md`);
 aplicar sin avisar; preguntar control por control (nadie lee 20 preguntas).
