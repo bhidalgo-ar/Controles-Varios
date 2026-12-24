@@ -943,6 +943,9 @@ compara contra el archivo que se le manda al banco (uno o varios: quincenas, var
 
 ### 15.2 La zona "Archivos del período"
 
+> **Desde el 24/12/2026 (D-137)** los archivos también se sueltan en la zona de arriba, junto con la carpeta, y cada control que
+> espera uno tiene su botón. El control que espera un archivo arranca tildado: si se corre sin él, entra como «sin controlar».
+
 La pantalla del paquete tiene una zona nueva con un casillero por tipo de archivo que no viene en el paquete:
 la **planilla del cliente** (Excel; se pueden soltar varias: quincenas, V1 y V2, la planilla de una baja), el
 **archivo del banco** (TXT o Excel; uno por quincena o por banco) y, desde el 05/12/2026, el **ZIP del F.572 de

@@ -37,9 +37,72 @@ test.describe('Paso 1 · los archivos que la app no usó se nombran', () => {
     await soltarPaquete(page, { mas: { 'notas.txt': 'no es del paquete', 'resumen-reunion.pdf': 'x' } });
     const aviso = page.locator('.js-no-usados');
     await expect(aviso).toBeVisible();
-    await expect(aviso).toContainText('No usé estos archivos');
+    await expect(aviso).toContainText('No usé este archivo: resumen-reunion.pdf');
+    // Un .txt podría ser el archivo del banco: la app no lo adivina, lo pregunta.
+    const duda = page.locator('.js-sin-reconocer');
+    await expect(duda).toContainText('notas.txt');
+    await duda.getByRole('button', { name: 'No es del mes' }).click();
+    await expect(page.locator('.js-sin-reconocer')).toHaveCount(0);
     await expect(aviso).toContainText('notas.txt');
-    await expect(aviso).toContainText('resumen-reunion.pdf');
+  });
+
+  test('un archivo suelto se suma al paquete: se dice qué es y el control que lo esperaba deja de pedirlo', async ({ page }) => {
+    await crearCliente(page, 'Banfield Suelto', 'BANFIELD');
+    await abrirPaquete(page, 'Banfield Suelto');
+    await soltarPaquete(page);
+    const control = page.locator('.js-control[data-control="m4p_acreditacion"]');
+    await expect(control).toContainText('Falta:');
+    await expect(page.locator('.paq-barra')).toContainText('va a salir «sin controlar»');
+    await page.locator('.js-input-sueltos').setInputFiles({ name: 'sueldos.txt', mimeType: 'text/plain', buffer: Buffer.from('x') });
+    await page.locator('.js-sin-reconocer').getByRole('button', { name: 'Es del banco' }).click();
+    await expect(page.locator('.js-archivo[data-kind="acreditacion"]')).toContainText('sueldos.txt');
+    await expect(control).not.toContainText('Falta: ');
+    await expect(page.locator('.paq-barra')).not.toContainText('sin controlar');
+    await expect(page.locator('.js-identificacion')).toContainText('BANFIELD');
+  });
+
+  test('el control que espera un archivo y se destilda no entra a la corrida', async ({ page }) => {
+    await crearCliente(page, 'Banfield Destilda', 'BANFIELD');
+    await abrirPaquete(page, 'Banfield Destilda');
+    await soltarPaquete(page);
+    await page.locator('.js-control[data-control="m4p_acreditacion"] input[type="checkbox"]').uncheck();
+    await expect(page.locator('.paq-barra')).not.toContainText('sin controlar');
+    await page.locator('.js-run').click();
+    await expect(page.locator('.results-ctrl-card').first()).toBeAttached();
+    await expect(page.locator('.results-ctrl-card', { hasText: 'Acreditación bancaria' })).toHaveCount(0);
+  });
+
+  test('un CSV suelto no borra el paquete cargado, y un doble clic contesta una sola pregunta', async ({ page }) => {
+    await crearCliente(page, 'Banfield Csv', 'BANFIELD');
+    await abrirPaquete(page, 'Banfield Csv');
+    await soltarPaquete(page);
+    const barra = page.locator('.paq-barra');
+    const antes = await barra.locator('b').innerText();
+    const txt = (name) => ({ name, mimeType: 'text/plain', buffer: Buffer.from('x') });
+    await page.locator('.js-input-sueltos').setInputFiles([txt('conceptos.csv'), txt('uno.txt'), txt('dos.txt')]);
+    await expect(page.locator('.alert', { hasText: 'No sumé conceptos.csv' })).toBeVisible();
+    await expect(barra.locator('b')).toHaveText(antes);
+    await expect(barra).toContainText('falta decir qué son 2 archivos');
+    await page.locator('.js-sin-reconocer').first().getByRole('button', { name: 'Es del banco' }).dblclick();
+    await expect(page.locator('.js-sin-reconocer')).toHaveCount(1);
+    await expect(page.locator('.js-sin-reconocer')).toContainText('dos.txt');
+    // Lo que quedó sin contestar sigue ahí al volver de los resultados.
+    await page.locator('.js-run').click();
+    await page.getByRole('link', { name: '← Volver al paquete' }).click();
+    await expect(page.locator('.js-sin-reconocer')).toContainText('dos.txt');
+  });
+
+  test('cambiar el período y volver deja los controles como estaban', async ({ page }) => {
+    await crearCliente(page, 'Banfield Periodo', 'BANFIELD');
+    await abrirPaquete(page, 'Banfield Periodo');
+    await soltarPaquete(page);
+    const cuenta = page.locator('.paq-barra b');
+    const antes = await cuenta.innerText();
+    const periodo = await page.locator('#js-period').inputValue();
+    await page.locator('#js-period').fill('2026-07');
+    await expect(cuenta).not.toHaveText(antes);
+    await page.locator('#js-period').fill(periodo);
+    await expect(cuenta).toHaveText(antes);
   });
 
   test('con la carpeta limpia no sale ningún aviso de archivos no usados', async ({ page }) => {
@@ -71,7 +134,7 @@ test.describe('Paso 3 · volver al paquete desde los resultados, con todo cargad
     await expect(page.locator('.js-identificacion')).toBeVisible();
     await expect(page.locator('.file-drop__text')).toContainText('BANFIELD 2026-11 Mensual v1');
     // Se puede sumar el archivo que faltaba (acá uno cualquiera) sin volver a soltar la carpeta.
-    await page.locator('.js-archivo-input[data-kind="acreditacion"]').setInputFiles({ name: 'banco-noviembre.txt', mimeType: 'text/plain', buffer: Buffer.from('x') });
+    await page.locator('.js-control[data-control="m4p_acreditacion"] .js-archivo-input').setInputFiles({ name: 'banco-noviembre.txt', mimeType: 'text/plain', buffer: Buffer.from('x') });
     await expect(page.locator('.js-archivo[data-kind="acreditacion"]')).toContainText('banco-noviembre.txt');
     // Se puede correr otra vez sin volver a soltar nada.
     await expect(page.locator('.js-run')).toBeEnabled();
@@ -100,7 +163,7 @@ test.describe('Paso 3 · volver al paquete desde los resultados, con todo cargad
     await expect(page.locator('h1', { hasText: 'Paquete Meta4' })).toBeVisible();
     await expect(page.locator('.js-identificacion')).toHaveCount(0);
     await expect(page.locator('.js-sigue-cargado')).toHaveCount(0);
-    await expect(page.locator('.file-drop__text')).toContainText('Soltá la carpeta acá');
+    await expect(page.locator('.file-drop__text')).toContainText('Soltá acá todo lo del mes');
   });
 });
 
@@ -134,15 +197,16 @@ test.describe('Paso 5 · «sin controlar» no es rojo ni aprobado, en las pantal
     await expect(veredicto).toContainText('No liberar');
     await expect(veredicto).toContainText('sin controlar');
     await expect(veredicto).not.toContainText('Listo para liberar');
-    await expect(page.locator('.rsm-strip__block--unchecked')).toHaveCount(1);
+    // Contribuciones no pudo comparar y Acreditación bancaria esperaba el archivo del banco: los dos quedan en la corrida.
+    await expect(page.locator('.rsm-strip__block--unchecked')).toHaveCount(2);
     // El sin controlar no suma al rojo: los bloques rojos son los controles con diferencias.
     const rojos = await page.locator('.rsm-strip__block--error').count();
     const tarjetasConDif = await page.locator('.results-ctrl-card--error').count();
     expect(rojos).toBe(tarjetasConDif);
     const tarjeta = page.locator('.results-ctrl-card--unchecked');
-    await expect(tarjeta).toHaveCount(1);
-    await expect(tarjeta).toContainText('Contribuciones');
-    await expect(tarjeta).toContainText('No cuenta como aprobado');
+    await expect(tarjeta).toHaveCount(2);
+    await expect(tarjeta.filter({ hasText: 'Contribuciones' })).toContainText('No cuenta como aprobado');
+    await expect(tarjeta.filter({ hasText: 'Acreditación bancaria' })).toContainText('Sin controlar:');
     // «Marcar como revisado» queda como estaba: no se bloquea.
     await expect(page.locator('[data-hero-definitive]')).toBeEnabled();
 
@@ -153,7 +217,7 @@ test.describe('Paso 5 · «sin controlar» no es rojo ni aprobado, en las pantal
       await page.locator('#js-month-prev').click();
     }
     const fila = page.locator('.home-table__row', { hasText: 'Banfield Sin Controlar' });
-    await expect(fila.locator('.status-dot--unchecked')).toHaveCount(1);
+    await expect(fila.locator('.status-dot--unchecked')).toHaveCount(2);
 
     // Checklist del cliente: la celda del control dice «sin controlar», no rojo.
     const clienteId = await fila.getAttribute('data-client-id');
@@ -171,6 +235,7 @@ test.describe('Paso 6 · los textos en idioma del analista', () => {
     await crearCliente(page, 'Banfield Textos', 'BANFIELD');
     await abrirPaquete(page, 'Banfield Textos');
     await soltarPaquete(page);
+    await page.locator('.js-ver-tablas').click();
     const carga = page.locator('main, #app, body').first();
     await expect(carga).toContainText('No vino en este paquete. Si lo necesitás, pedilo de nuevo en monday.');
     await expect(carga).not.toContainText('portero');
@@ -183,7 +248,7 @@ test.describe('Paso 6 · los textos en idioma del analista', () => {
     await expect(resultados).not.toContainText('(paquete Meta4)');
     await expect(resultados).not.toContainText('Hallazgos "a revisar"');
     await expect(resultados).toContainText('Variación de netos');
-    await expect(page.locator('.results-ctrl-card--unchecked')).toContainText('Sin controlar:');
+    await expect(page.locator('.results-ctrl-card--unchecked').first()).toContainText('Sin controlar:');
     // Una sola marca, con un solo nombre.
     await page.locator('.run-details > summary').click();
     await expect(page.locator('.run-details')).toContainText('Marcar como revisado');
