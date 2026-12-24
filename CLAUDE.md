@@ -167,8 +167,9 @@ ejecutable en `tests/consolidate.test.js` y `tests/gsPersControl.test.js`. Excep
 valor); `0` = hay dato y vale cero. La diferencia se calcula sólo si los dos lados son distintos de
 `null`, y se compara con tolerancia (`Math.abs(diff) > 0.01`): los floats de Excel no dan igualdad
 exacta. Para leer un importe usá `toNum()` de
-`js/utils/currency.js` — no `Number(v)`, que da `null` para `"1.234,56"`, ni `parseAmount()`, que devuelve
-`0` para una celda vacía (sirve para totalizar, no para decidir si un concepto se liquidó).
+`js/utils/currency.js` — no `Number(v)`, que da `NaN` para `"1.234,56"`. `toNum()` da `null` tanto para una celda
+vacía como para una que no se pudo leer (`"S/D"`, `#N/D`, una fecha): `isUnreadableAmount()` las distingue, y la
+ilegible se avisa (D-143).
 
 **Un default silencioso es un bug.** Si un control no puede resolver una columna o un concepto, no lo
 completa con 0,00: lo pide explícitamente y no deja avanzar, o sale como aviso en resultados. Igual
