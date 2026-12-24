@@ -23,11 +23,11 @@ globalThis.document = { addEventListener: () => {} };
 import * as XLSXmod from 'xlsx';
 globalThis.XLSX = XLSXmod;
 
-const { parseExpNov } = await import('./js/parsers/expNovParser.js');
+const { parseExpNov, mergeExpNov } = await import('./js/parsers/expNovParser.js');
 const {
   runNovedadesImportador, summarizeNovedadesImportador,
   buildF2Aoa, celdaF2, normalizarRotulo, DEFAULT_NOVEDADES_CONFIG,
-  chequeosDelArmado,
+  chequeosDelArmado, f2FileName,
 } = await import('./js/controls/novedadesImportador.js');
 const { CONTROL_REGISTRY } = await import('./js/controls/registry.js');
 const { sugerirCodigo } = await import('./js/ui/novedadesImportadorConfigEditor.js');
@@ -497,6 +497,116 @@ const conSinCodigo = [
   const v = deci.filas[0].valores;
   assert('la suma de dos filas no arrastra decimales de más',
     celdaF2(v.get('1100')) === 0.3 && celdaF2(v.get('2500')) === '2$1236,4');
+}
+
+// ── Varias planillas juntas: una por unidad organizativa (D-175) ──────────────
+
+{
+  const { semaforoTierOf } = await import('./js/controls/semaforo.js');
+  const RAIZ = 'EMPRESA INVENTADA SA » Unidad Principal » ';
+  const planilla = (nro, uo, ...filas) => [
+    ['Unidad Organizativa', nro, uo && RAIZ + uo], ['Legajo', 'Apellido y Nombres', '1100', '2500', null], ...filas,
+  ];
+  const leer = (fileName, aoa) => ({ fileName, ...parseExpNov(xlsxDe(aoa)) });
+  const juntas = (entries, { armados = [], config = {} } = {}) => {
+    const { parsedRows, parseMetadata } = mergeExpNov(entries);
+    const f2 = armados.length ? mergeExpNov(armados) : null;
+    return runNovedadesImportador(parsedRows, [], {
+      period: '2026-07', novedadesMeta: parseMetadata,
+      novedadesConfig: { ...DEFAULT_NOVEDADES_CONFIG(), ...config },
+      f2ArmadoRows: f2?.parsedRows, f2ArmadoMeta: f2?.parseMetadata,
+    });
+  };
+
+  const convenio = leer('convenio.xlsx', planilla(null, 'CONVENIO', ['1', 'Sanguinetti', 8, '1$100'], ['2', 'Falcioni', 4, null]));
+  const fuera    = leer('fuera.xlsx', planilla('77', 'FUERA DE CONVENIO', ['3', 'Erviti', 5, '1$250,5']));
+  const f2Conv   = leer('F2 convenio.xlsx', planilla('55', 'Convenio', ['1', 'Sanguinetti', 8, '1$100'], ['2', 'Falcioni', 4, null]));
+  const f2Fuera  = leer('F2 fuera.xlsx', planilla('77', 'FUERA DE CONVENIO', ['3', 'Erviti', 6, '1$250,5']));
+
+  const uno = mergeExpNov([convenio]);
+  assert('una sola planilla se lee igual que siempre', uno.parsedRows === convenio.parsedRows
+    && uno.parseMetadata.unidadOrganizativa.nombre === RAIZ + 'CONVENIO' && uno.parseMetadata.planillas === undefined
+    && juntas([convenio]).porUo === undefined);
+
+  const r = juntas([convenio, fuera], { armados: [f2Fuera, f2Conv] });
+  assert('entran los legajos de las dos planillas', r.filas.length === 3 && r.summary.celdasEnF2 === 5);
+  assert('sale un importador por planilla, cada uno con su gente', r.porUo.length === 2
+    && r.porUo.map(p => p.filas.map(f => f.legajo).join()).join('|') === '1,2|3');
+  assert('…y su unidad: el número que la planilla no trae sale del importador ya armado',
+    r.porUo.map(p => p.uo.nro).join() === '55,77');
+  assert('…y su nombre de archivo, con lo que distingue a la unidad',
+    r.porUo.map(p => f2FileName(p)).join() === 'F2_Consolidada_CONVENIO_072026.xlsx,F2_Consolidada_FUERA_DE_CONVENIO_072026.xlsx');
+  const vuelta = parseExpNov(xlsxDe(buildF2Aoa(r.porUo[1])));
+  assert('ida y vuelta: el importador de la segunda planilla lleva sólo lo suyo',
+    vuelta.parsedRows.length === 2 && vuelta.parsedRows.every(x => x.legajo === '3')
+    && vuelta.parseMetadata.unidadOrganizativa.numero === '77');
+  assert('los totales suman las dos y cuadran', r.summary.cuadraImporte && r.summary.cuadraCantidad
+    && Math.abs(r.summary.importeTotal - 350.5) < 0.001);
+  assert('contra los importadores ya armados, sin importar el orden en que se cargaron',
+    r.contra.coincide.length === 4 && r.contra.difiere.length === 1 && r.contra.difiere[0].legajo === '3'
+    && r.contra.soloArmado.length === 0 && r.contra.soloGenerado.length === 0);
+  const sr = summarizeNovedadesImportador(r);
+  assert('el corte por unidad organizativa dice en cuál está la diferencia',
+    sr.resumen.byGroup.uo.map(g => g.key).join() === 'FUERA DE CONVENIO');
+
+  // El mismo número de fila de otra planilla es otra persona, y la misma letra, otra columna.
+  const suelta = leer('a.xlsx', planilla('1', 'A', ['1', 'Sanguinetti', 'pendiente', null], [null, null, 9, null]));
+  const otra   = leer('b.xlsx', planilla('2', 'B', ['2', 'Falcioni', 3, 1]));
+  const f = juntas([otra, suelta]);
+  assert('lo que quedó afuera dice de qué archivo es, y es del legajo que corresponde',
+    f.afuera.some(a => a.motivo === 'valor_no_parseable' && a.legajo === '1' && a.archivo === 'a.xlsx')
+    && f.afuera.some(a => a.motivo === 'fila_sin_legajo' && a.fila === 4 && a.archivo === 'a.xlsx'));
+
+  const cruzadas = juntas([
+    leer('a.xlsx', [['Unidad Organizativa', '1', 'A'], ['Legajo', 'Apellido y Nombres', '1100'], ['1', 'Sanguinetti', 8]]),
+    leer('b.xlsx', [['Unidad Organizativa', '2', 'B'], ['Legajo', 'Apellido y Nombres', '2500', '1100'], ['1', 'Sanguinetti', 1, 2]]),
+  ]);
+  assert('un legajo en dos planillas se avisa y no sale en verde',
+    cruzadas.legajosEnVarias.length === 1 && cruzadas.legajosEnVarias[0].archivos.join() === 'a.xlsx,b.xlsx'
+    && semaforoTierOf(summarizeNovedadesImportador(cruzadas), 2) === 'warn');
+  assert('…y no se confunde con dos columnas del mismo código ni con una fila repetida',
+    cruzadas.summary.novedadesSumadas === 0 && cruzadas.summary.legajosConsolidados === 0);
+  assert('…pero cada importador lleva lo suyo',
+    cruzadas.porUo.map(p => p.filas[0].valores.get('1100').cantidad).join() === '8,2');
+
+  const dosVeces = mergeExpNov([fuera, fuera]);
+  assert('la misma planilla subida dos veces se avisa al cargarla', dosVeces.parseMetadata.duplicates.length === 1);
+  const mismaUo = juntas([fuera, { ...convenio, parseMetadata: { ...convenio.parseMetadata, unidadOrganizativa: fuera.parseMetadata.unidadOrganizativa } }]);
+  assert('dos planillas de la misma unidad no pisan el archivo',
+    new Set(mismaUo.porUo.map(p => f2FileName(p))).size === 2);
+
+  // El código que se confirma en el Paso 2 vale en cualquier planilla, no sólo en la primera.
+  const conRotulo = leer('rot.xlsx', [['Unidad Organizativa', '9', 'Z'], [null, null, null, 'Licencia por ART'],
+    ['Legajo', 'Apellido y Nombres', '1100', null], ['8', 'Datolo', 2, 5]]);
+  const rot = juntas([convenio, conRotulo], { config: { codigoPorRotulo: { [normalizarRotulo('Licencia por ART')]: '3000' } } });
+  assert('una columna resuelta por rótulo en la segunda planilla entra a su importador',
+    !rot.error && rot.porUo[1].filas[0].valores.get('3000').cantidad === 5 && !rot.porUo[0].conceptos.some(c => c.codigo === '3000')
+    && rot.legajosEnVarias.length === 0 && rot.afuera.length === 0);
+
+  // Mismas novedades, pero en el importador de la otra unidad: coincide todo y está mal igual.
+  const f2Mal  = leer('F2 mal.xlsx', planilla('55', 'CONVENIO', ['1', 'Sanguinetti', 8, '1$100']));
+  const f2Mal2 = leer('F2 mal 2.xlsx', planilla('77', 'FUERA DE CONVENIO', ['3', 'Erviti', 5, '1$250,5'], ['2', 'Falcioni', 4, null]));
+  const corrido = juntas([convenio, fuera], { armados: [f2Mal, f2Mal2] });
+  assert('un legajo armado en la unidad equivocada se marca y no sale en verde',
+    corrido.contra.otraUnidad.map(l => l.legajo).join() === '2' && corrido.contra.difiere.length === 0
+    && semaforoTierOf(summarizeNovedadesImportador(corrido), 2) !== 'ok'
+    && chequeosDelArmado(corrido).some(c => /Coincide con el importador/.test(c.label) && !c.ok));
+  assert('…y el que está bien, no', r.contra.otraUnidad.length === 0);
+
+  const dosNros = juntas([convenio, fuera], { armados: [f2Conv, leer('otro.xlsx', planilla('56', 'CONVENIO', ['2', 'Falcioni', 4, null])), f2Fuera] });
+  assert('con dos números para la misma unidad no se elige uno', dosNros.porUo[0].uo.nro === '');
+
+  const vacia = juntas([convenio, leer('vacia.xlsx', planilla('5', 'VACIA', ['9', 'Silva', null, null]))]);
+  assert('la planilla sin ninguna novedad se nombra', vacia.avisos.some(a => /vacia\.xlsx.*no trae ninguna novedad/.test(a)));
+
+  const limpia = juntas([convenio, fuera]);
+  assert('sin nada afuera, varias planillas salen en verde',
+    semaforoTierOf(summarizeNovedadesImportador(limpia), 2) === 'ok');
+  assert('la unidad escrita en el Paso 2 no pisa la de cada planilla',
+    juntas([convenio, fuera], { config: { uoNro: '99', uoNombre: 'OTRA' } }).porUo[1].uo.nro === '77');
+  const sinUo = juntas([convenio, leer('sinuo.xlsx', [['Legajo', 'Apellido y Nombres', '1100'], ['5', 'Urzi', 1]])]);
+  assert('la planilla sin unidad se nombra en los chequeos',
+    chequeosDelArmado(sinUo).some(c => !c.ok && /sinuo\.xlsx/.test(c.detail || '')));
 }
 
 console.log(`\n${ok} OK, ${fail} FAIL`);

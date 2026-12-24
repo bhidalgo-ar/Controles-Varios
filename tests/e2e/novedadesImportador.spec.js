@@ -124,3 +124,21 @@ for (const tema of ['sobrio', 'intenso', 'oscuro']) {
     expect(bg.startsWith('rgba(0, 0, 0, 0)')).toBe(false);
   });
 }
+
+test('con una planilla por unidad organizativa, sale un importador por cada una', async ({ page }) => {
+  await page.goto(`${FIXTURE}?varias`);
+  await page.waitForFunction(() => window.__listo);
+
+  // Un botón por unidad, con lo que lleva y de qué planilla sale: a Axton se suben de a uno.
+  const botones = page.locator('[data-f2-download]');
+  await expect(botones).toHaveText(['Descargar CHOFERES', 'Descargar FUERA DE CONVENIO']);
+  await expect(page.locator('#host')).toContainText('sin número de unidad');
+  await expect(page.locator('.rb-issue').filter({ hasText: 'en los dos importadores' })).toContainText('choferes.xlsx y fuera de convenio.xlsx');
+
+  // La planilla dice de qué unidad es cada legajo y deja quedarse con una sola.
+  await page.locator('[role="tab"]', { hasText: 'Planilla' }).click();
+  const tabla = page.locator('table.data-table:visible');
+  await expect(tabla.locator('thead')).toContainText('Unidad');
+  await expect(tabla.locator('tbody')).toContainText('CHOFERES y FUERA DE CONVENIO');
+  expect(page.__errores).toEqual([]);
+});

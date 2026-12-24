@@ -39,6 +39,9 @@
 // por qué— y por eso sale marcada y no escondida. Sin ese archivo no hay
 // comparación, y el resultado lo dice: no es "todo coincide".
 //
+// **Varias planillas en una corrida** (D-175). SIASA carga una por unidad organizativa. Se controlan todas juntas y sale
+// un importador por planilla: Axton los recibe por unidad organizativa, así que juntarlos en un archivo no sirve.
+//
 // Lo que este control NO hace: no cruza nada contra la liquidación (eso es N2),
 // no convierte unidades (D-065) y no deduce el período — lo declara el analista
 // en el selector de la app.
@@ -55,7 +58,7 @@ import { initTabs } from '../ui/tabs.js';
 import { renderExportMenu } from '../ui/exportMenu.js';
 import { loadExcelJS, downloadWorkbook, downloadCsv, copyRowsToClipboard } from '../utils/exportData.js';
 import { periodSuffix } from '../utils/dates.js';
-import { MOTIVO_PARCIAL } from '../parsers/expNovParser.js';
+import { MOTIVO_PARCIAL, uoCorta, nombresDeUnidad } from '../parsers/expNovParser.js';
 
 /**
  * Config del control, guardada por cliente en `controlConfigs` (D-035).
@@ -154,8 +157,9 @@ function sinRuido(n) {
  * @param {object[]} novRows  parsedRows del lector ExpNov (una fila por celda cargada)
  * @param {object[]} _tabRows sin uso: este control no depende del Tabulado
  * @param {object}   mapping  { period, legajoKeyMode, novedadesMeta, novedadesConfig,
- *   f2ArmadoRows? } — `f2ArmadoRows` son las filas del importador ya armado, el
- *   archivo opcional contra el que se controla lo generado.
+ *   f2ArmadoRows?, f2ArmadoMeta? } — `f2ArmadoRows` son las filas del importador ya armado, el
+ *   archivo opcional contra el que se controla lo generado. Con más de un archivo, los dos lados vienen
+ *   juntados por `mergeExpNov`.
  */
 export function runNovedadesImportador(novRows, _tabRows, mapping) {
   const meta = mapping.novedadesMeta || {};
@@ -165,6 +169,11 @@ export function runNovedadesImportador(novRows, _tabRows, mapping) {
   if (!novRows?.length && !(meta.celdasSinCodigo || []).length && !(meta.noParseables || []).length) {
     return { error: 'La planilla de novedades no trae ninguna novedad cargada: todas las celdas de concepto están vacías.' };
   }
+
+  const planillas = meta.planillas || [];
+  const varias    = planillas.length > 1;
+  /** El lugar de una fila: el mismo número de fila de otra planilla es otra fila. */
+  const lugar = (x) => `${x.planilla ?? 0}|${x.fila}`;
 
   const keyFn = makeLegajoKey(mapping.legajoKeyMode);
   const excluidos = new Set((cfg.rotulosExcluidos || []).map(normalizarRotulo));
@@ -225,14 +234,14 @@ export function runNovedadesImportador(novRows, _tabRows, mapping) {
     if (c.noParseable || c.parcial || (c.cantidad === null && c.importe === null)) {
       afuera.push({
         motivo: 'valor_no_parseable', legajo: c.legajo, rotulo: c.rotulo, codigo,
-        letraCol: c.letraCol, fila: c.fila, texto: c.texto,
+        letraCol: c.letraCol, fila: c.fila, archivo: c.archivo, texto: c.texto,
         detalle: c.noParseable || (c.parcial ? MOTIVO_PARCIAL : 'no se pudo leer como número'),
       });
       continue;
     }
     celdas.push({
       legajo: c.legajo, codigo, cantidad: c.cantidad, importe: c.importe,
-      unidadDeclarada: c.unidadDeclarada, fila: c.fila, col: c.col, letraCol: c.letraCol,
+      unidadDeclarada: c.unidadDeclarada, fila: c.fila, col: c.col, letraCol: c.letraCol, planilla: c.planilla,
     });
   }
 
@@ -240,24 +249,24 @@ export function runNovedadesImportador(novRows, _tabRows, mapping) {
   // lector: viajan tal cual, con su motivo.
   // El lector los ubica por fila y columna; el legajo sale de esa misma fila, para que el empleado cuente en el
   // semáforo como el que tiene algo afuera (spec de la familia de novedades) y no quede en verde.
-  const legajoPorFila = new Map((meta.empleados || []).map(e => [e.fila, e.legajo]));
+  const legajoPorFila = new Map((meta.empleados || []).map(e => [lugar(e), e.legajo]));
   for (const v of (meta.noParseables || [])) {
     afuera.push({
-      motivo: 'valor_no_parseable', legajo: legajoPorFila.get(v.fila) ?? null, rotulo: null, codigo: v.codigo || null,
-      letraCol: v.letraCol, fila: v.fila, texto: v.texto, detalle: v.motivo,
+      motivo: 'valor_no_parseable', legajo: legajoPorFila.get(lugar(v)) ?? null, rotulo: null, codigo: v.codigo || null,
+      letraCol: v.letraCol, fila: v.fila, archivo: v.archivo, texto: v.texto, detalle: v.motivo,
     });
   }
   for (const c of columnasAfuera) {
     afuera.push({
       motivo: 'columna_sin_codigo', legajo: null, rotulo: c.rotulo || '(sin rótulo)', codigo: null,
-      letraCol: c.letra, fila: null, texto: null, celdas: c.celdasCargadas,
+      letraCol: c.letra, fila: null, archivo: c.archivo, texto: null, celdas: c.celdasCargadas,
       detalle: `${c.celdasCargadas} celda${c.celdasCargadas === 1 ? '' : 's'} cargada${c.celdasCargadas === 1 ? '' : 's'} sin código de concepto`,
     });
   }
   for (const f of (meta.filasSinLegajo || [])) {
     afuera.push({
       motivo: 'fila_sin_legajo', legajo: null, rotulo: null, codigo: null,
-      letraCol: null, fila: f, texto: null,
+      letraCol: null, fila: f?.fila ?? f, archivo: f?.archivo, texto: null,
       detalle: 'la fila trae datos pero no tiene legajo: fijate si es una nota o un empleado al que le falta el número',
     });
   }
@@ -279,14 +288,19 @@ export function runNovedadesImportador(novRows, _tabRows, mapping) {
   // Novedades que salen de sumar dos columnas con el mismo código (existe en planillas reales). Puede estar bien o
   // ser la misma novedad cargada dos veces: eso lo sabe el analista.
   const sumadasPorCodigo = new Map();   // codigo → { codigo, columnas: Set, legajos: [] }
+  // Un legajo en dos planillas viaja en dos importadores: puede haber cambiado de unidad en el mes, o estar cargado dos
+  // veces. No se elige por el analista.
+  const legajosEnVarias = [];
 
   for (const [clave, group] of grupos) {
     // El legajo se escribe en el F2 tal como lo trae la planilla, no
     // normalizado: Axton lo espera como lo conoce el cliente. Si la planilla lo
     // escribe de dos formas distintas ('007' y '7'), se avisa — se consolidó
     // igual, pero alguien tiene que mirarlo.
+    // Entre planillas distintas no cuenta: cada importador lo lleva como lo escribe la suya.
     const literales = [...new Set(group.map(r => String(r.legajo)))];
-    if (literales.length > 1) {
+    const porPlanilla = new Set(group.map(r => `${r.planilla ?? 0}|${r.legajo}`)).size;
+    if (literales.length > 1 && porPlanilla > new Set(group.map(r => r.planilla ?? 0)).size) {
       avisosControl.push(
         `El mismo empleado aparece escrito de ${literales.length} formas distintas en la planilla `
         + `(${literales.map(l => `"${l}"`).join(', ')}): se consolidó como uno solo. `
@@ -302,12 +316,15 @@ export function runNovedadesImportador(novRows, _tabRows, mapping) {
     const valores = new Map();
     let repetido = false;
     for (const [codigo, rows] of porConcepto) {
-      if (new Set(rows.map(r => r.fila)).size > 1) repetido = true;
-      const letras = [...new Set(rows.map(r => r.letraCol))];
-      if (letras.length > 1) {
+      const lugares = [...new Set(rows.map(lugar))].map(l => l.split('|')[0]);
+      if (new Set(lugares).size < lugares.length) repetido = true;
+      // Dos columnas de la MISMA planilla: la misma letra de otra planilla no es la misma columna.
+      const letras = [...new Set(rows.map(r => `${r.planilla ?? 0}|${r.letraCol}`))].map(l => l.split('|'));
+      const deVariasColumnas = new Set(letras.map(l => l[0])).size < letras.length;
+      if (deVariasColumnas) {
         if (!sumadasPorCodigo.has(codigo)) sumadasPorCodigo.set(codigo, { codigo, columnas: new Set(), legajos: [] });
         const suma = sumadasPorCodigo.get(codigo);
-        letras.forEach(l => suma.columnas.add(l));
+        letras.forEach(([p, l]) => suma.columnas.add(varias ? `${l} de ${planillas[p].archivo}` : l));
         suma.legajos.push(literales[0]);
       }
       valores.set(codigo, {
@@ -317,16 +334,24 @@ export function runNovedadesImportador(novRows, _tabRows, mapping) {
         // informa la de la última celda leída, que es la que gana el formato.
         unidadDeclarada: rows[rows.length - 1].unidadDeclarada,
         celdas: rows.length,
-        ...(letras.length > 1 ? { deVariasColumnas: true } : {}),
+        ...(deVariasColumnas ? { deVariasColumnas: true } : {}),
       });
     }
     if (repetido) legajosConsolidados++;
+
+    const enPlanillas = [...new Set(group.map(r => r.planilla ?? 0))];
+    if (enPlanillas.length > 1) {
+      legajosEnVarias.push({
+        legajo: literales[0], nombre: nombrePorLegajo.get(clave) || '', archivos: enPlanillas.map(p => planillas[p].archivo),
+      });
+    }
 
     filas.push({
       legajo: literales[0],
       clave,
       nombre: nombrePorLegajo.get(clave) || '',
       valores,
+      ...(varias ? { planillas: enPlanillas } : {}),
     });
   }
 
@@ -350,22 +375,60 @@ export function runNovedadesImportador(novRows, _tabRows, mapping) {
   const conceptosSinCarga = conceptosOrdenados
     .filter(c => !totales.some(t => t.codigo === c.codigo) && !conIlegible.has(c.codigo));
 
+  // ── Un importador por planilla ──────────────────────────────────────────────
+  // Se arma cada uno con su planilla sola: así lleva sólo sus conceptos y su gente, y cuadra contra lo que ella trae.
+  const unidades = varias ? nombresDeUnidad(planillas) : [];
+  const porUo = !varias ? null : planillas.map((p, i) => {
+    // Sin `planilla`: para esa corrida es la única, y sus celdas resueltas tampoco la llevan.
+    const propias = novRows.filter(r => r.planilla === i).map(({ planilla, ...r }) => r);
+    const uno = runNovedadesImportador(propias, null, {
+      ...mapping,
+      novedadesMeta:   p.meta,
+      // La unidad que se escribe en el Paso 2 es una sola: con varias planillas vale la que declara cada una.
+      novedadesConfig: { ...cfg, uoNro: '', uoNombre: '' },
+      f2ArmadoRows:    [],
+    });
+    return {
+      archivo:       p.archivo,
+      unidad:        unidades[i],
+      uo:            uno.error ? resolverUo(p.meta, DEFAULT_NOVEDADES_CONFIG(), mapping.f2ArmadoMeta) : uno.uo,
+      period:        mapping.period || '',
+      conceptos:     uno.conceptos || [],
+      filas:         uno.filas || [],
+      celdasEnF2:    uno.summary?.celdasEnF2 ?? 0,
+      importeTotal:  uno.summary?.importeTotal ?? null,
+      cantidadTotal: uno.summary?.cantidadTotal ?? null,
+    };
+  });
+  // Dos planillas de la misma unidad darían dos archivos con el mismo nombre.
+  for (const p of porUo || []) {
+    const iguales = porUo.filter(x => f2FileName(x) === f2FileName(p));
+    if (iguales.length > 1) iguales.forEach((x, n) => { x.parte = n + 1; });
+  }
+
   // ── Cuadre: ¿entró todo lo que se leyó? ─────────────────────────────────────
-  const celdasEnF2   = filas.reduce((acc, f) => acc + f.valores.size, 0);
+  const celdasEnF2   = porUo ? porUo.reduce((acc, p) => acc + p.celdasEnF2, 0) : filas.reduce((acc, f) => acc + f.valores.size, 0);
   const celdasLeidas = celdas.length;
   const importeLeido = sumaNullable(celdas.map(r => r.importe));
-  const importeF2    = sumaNullable(totales.map(t => t.importeTotal));
+  const importeF2    = sumaNullable((porUo || totales).map(t => t.importeTotal));
   const cantidadLeida = sumaNullable(celdas.map(r => r.cantidad));
-  const cantidadF2    = sumaNullable(totales.map(t => t.cantidadTotal));
+  const cantidadF2    = sumaNullable((porUo || totales).map(t => t.cantidadTotal));
 
   // ── Contra el importador ya armado, si el analista lo cargó ─────────────────
   const contra = compararContraF2(filas, mapping.f2ArmadoRows || [], keyFn);
+  if (contra) {
+    contra.otraUnidad = legajosEnOtraUnidad(filas, varias ? planillas.map(p => p.meta) : [meta], mapping.f2ArmadoRows, mapping.f2ArmadoMeta, keyFn);
+    for (const l of contra.otraUnidad) contra.legajosConDif.add(l.clave);
+  }
 
   const columnasSumadas = [...sumadasPorCodigo.values()].map(c => ({
     ...c, columnas: [...c.columnas], rotulo: conceptos.get(c.codigo)?.rotulo || '',
   }));
 
-  const uo = resolverUo(meta, cfg);
+  const uo = !porUo ? resolverUo(meta, cfg, mapping.f2ArmadoMeta) : {
+    nro: '', nombre: '', etiqueta: 'Unidad Organizativa', cantidad: porUo.length,
+    origen: porUo.some(p => p.uo.origen === 'sin_declarar') ? 'sin_declarar' : 'varias',
+  };
   const legajosConAfuera = new Set(afuera.filter(a => a.legajo).map(a => keyFn(a.legajo)));
   // Una columna sin código con datos afecta a todos los legajos que tengan algo
   // cargado ahí: no se sabe a quién sin mirar las celdas, y para eso están.
@@ -393,7 +456,8 @@ export function runNovedadesImportador(novRows, _tabRows, mapping) {
     // la planilla necesita para poder decir en qué estado cerró cada uno. Va
     // como array (no como Set) para que una corrida guardada se relea igual.
     legajosConAfuera: [...legajosConAfuera],
-    columnasExcluidas: columnasExcluidas.map(c => ({ letra: c.letra, rotulo: c.rotulo, celdas: c.celdasCargadas })),
+    ...(porUo ? { porUo, legajosEnVarias } : {}),
+    columnasExcluidas: columnasExcluidas.map(c => ({ letra: c.letra, archivo: c.archivo, rotulo: c.rotulo, celdas: c.celdasCargadas })),
     columnasSumadas,
     contra,
     avisos: [...(meta.avisos || []), ...avisosControl],
@@ -412,6 +476,7 @@ export function runNovedadesImportador(novRows, _tabRows, mapping) {
       celdasSinCodigo:    columnasAfuera.reduce((acc, c) => acc + (c.celdasCargadas || 0), 0),
       filasSinLegajo:     (meta.filasSinLegajo || []).length,
       novedadesSumadas:   columnasSumadas.reduce((acc, c) => acc + c.legajos.length, 0),
+      legajosEnVarias:    legajosEnVarias.length,
       importeTotal:       importeF2,
       cantidadTotal:      cantidadF2,
       cuadraImporte:      cuadra(importeLeido, importeF2),
@@ -421,6 +486,7 @@ export function runNovedadesImportador(novRows, _tabRows, mapping) {
       // Contra el importador ya armado (sólo si se cargó).
       contraLegajosConDif: contra ? contra.legajosConDif.size : null,
       contraDifiere:       contra ? contra.difiere.length : null,
+      contraOtraUnidad:    contra ? contra.otraUnidad.length : null,
       contraSoloGenerado:  contra ? contra.soloGenerado.length : null,
       contraSoloArmado:    contra ? contra.soloArmado.length : null,
     },
@@ -540,7 +606,7 @@ function porCodigo(a, b) {
  * el analista en el Paso 2; si no la declara nadie, el F2 se genera igual pero
  * lo dice — no se inventa un número de UO.
  */
-function resolverUo(meta, cfg) {
+function resolverUo(meta, cfg, f2Meta = null) {
   const delAnalista = String(cfg.uoNombre || '').trim() || String(cfg.uoNro || '').trim();
   if (delAnalista) {
     return {
@@ -554,7 +620,7 @@ function resolverUo(meta, cfg) {
   // Empresa: son las dos formas que trae la fila 1 según el cliente.
   if (meta.unidadOrganizativa) {
     return {
-      nro:      String(meta.unidadOrganizativa.numero ?? '').trim(),
+      nro:      String(meta.unidadOrganizativa.numero ?? '').trim() || numeroSegunArmado(meta.unidadOrganizativa.nombre, f2Meta),
       nombre:   String(meta.unidadOrganizativa.nombre ?? '').trim(),
       origen:   'archivo',
       etiqueta: 'Unidad Organizativa',
@@ -564,6 +630,43 @@ function resolverUo(meta, cfg) {
     return { nro: '', nombre: String(meta.empresa).trim(), origen: 'archivo', etiqueta: 'Empresa' };
   }
   return { nro: '', nombre: '', origen: 'sin_declarar', etiqueta: 'Unidad Organizativa' };
+}
+
+/** La planilla de SIASA trae el nombre de la unidad y no el número; el importador que baja de Axton trae los dos. */
+function numeroSegunArmado(nombre, f2Meta) {
+  const clave = normalizarRotulo(nombre);
+  if (!clave) return '';
+  const nros = unidadesDelArmado(f2Meta).filter(u => normalizarRotulo(u?.nombre) === clave)
+    .map(u => String(u.numero ?? '').trim()).filter(Boolean);
+  // Dos importadores con el mismo nombre y distinto número: no se elige uno.
+  return new Set(nros).size === 1 ? nros[0] : '';
+}
+
+const unidadesDelArmado = (f2Meta) =>
+  (f2Meta?.planillas ? f2Meta.planillas.map(p => p.meta) : [f2Meta]).map(m => m?.unidadOrganizativa || null);
+
+/**
+ * Los legajos que en el importador ya armado están en otra unidad que en la planilla. Sus novedades coinciden, pero
+ * Axton recibe un importador por unidad: el de la suya sale sin ellos. Sólo se afirma cuando la unidad de la planilla
+ * está también entre las del armado: si el nombre viene escrito de otra forma no hay con qué comparar.
+ */
+function legajosEnOtraUnidad(filas, novMetas, f2Rows, f2Meta, keyFn) {
+  const delArmado = unidadesDelArmado(f2Meta).map(u => normalizarRotulo(u?.nombre));
+  const deLaPlanilla = novMetas.map(m => normalizarRotulo(m?.unidadOrganizativa?.nombre));
+  const dondeEsta = new Map();
+  for (const r of f2Rows) {
+    const clave = keyFn(r.legajo);
+    if (!dondeEsta.has(clave)) dondeEsta.set(clave, new Set());
+    dondeEsta.get(clave).add(delArmado[r.planilla ?? 0]);
+  }
+  return filas.filter((f) => {
+    const suyas = (f.planillas || [0]).map(i => deLaPlanilla[i]);
+    const enElArmado = dondeEsta.get(f.clave);
+    return enElArmado && !enElArmado.has('') && suyas.every(u => u && delArmado.includes(u) && !enElArmado.has(u));
+  }).map(f => ({
+    legajo: f.legajo, clave: f.clave, nombre: f.nombre,
+    armado: unidadesDelArmado(f2Meta).filter(u => dondeEsta.get(f.clave).has(normalizarRotulo(u?.nombre))).map(uoCorta).join(' y '),
+  }));
 }
 
 // ── El archivo generado ───────────────────────────────────────────────────────
@@ -602,9 +705,18 @@ export function buildF2Aoa(results, { fecha = '' } = {}) {
 
 /** Nombre del archivo: el que usa el analista para archivarlo por UO y período. */
 export function f2FileName(results) {
-  const uo = (results.uo.nombre || results.uo.nro || 'SIN_UO')
+  const uo = (uoCorta(results.uo) || 'SIN_UO')
     .replace(/[^A-Za-z0-9 _-]/g, '').trim().replace(/\s+/g, '_').toUpperCase();
-  return `F2_Consolidada_${uo}_${periodSuffix(results.period)}.xlsx`;
+  return `F2_Consolidada_${uo}_${periodSuffix(results.period)}${results.parte ? `_${results.parte}` : ''}.xlsx`;
+}
+
+/** Los importadores de la corrida: uno, o uno por planilla (los que quedaron sin ninguna novedad no se bajan). */
+function importadores(results) {
+  return results.porUo ? results.porUo.filter(p => p.celdasEnF2 > 0) : [results];
+}
+
+async function descargarTodos(results) {
+  for (const uno of importadores(results)) await descargarF2(uno);
 }
 
 async function descargarF2(results) {
@@ -656,6 +768,12 @@ export function summarizeNovedadesImportador(results) {
   if (s.novedadesSumadas > 0) {
     insights.push({ type: 'warning', label: 'novedades que suman dos columnas con el mismo código', value: s.novedadesSumadas });
   }
+  if (s.contraOtraUnidad > 0) {
+    insights.push({ type: 'warning', label: 'legajos que en el importador armado están en otra unidad organizativa', value: s.contraOtraUnidad });
+  }
+  if (s.legajosEnVarias > 0) {
+    insights.push({ type: 'warning', label: s.legajosEnVarias === 1 ? 'legajo está en más de una planilla' : 'legajos están en más de una planilla', value: s.legajosEnVarias });
+  }
   if (s.legajosConsolidados > 0) {
     insights.push({ type: 'info', label: 'legajos que venían repetidos y se sumaron', value: s.legajosConsolidados });
   }
@@ -691,7 +809,10 @@ export function summarizeNovedadesImportador(results) {
   const sumadas = s.novedadesSumadas > 0
     ? `${s.novedadesSumadas} ${s.novedadesSumadas === 1 ? 'novedad suma' : 'novedades suman'} dos columnas con el mismo código`
     : '';
-  const cobertura = coverageFlags({ compared: s.celdasEnF2, uncompared: afuera || sumadas ? 1 : 0 });
+  const enVarias = s.legajosEnVarias > 0
+    ? `${s.legajosEnVarias} ${s.legajosEnVarias === 1 ? 'legajo está' : 'legajos están'} en más de una planilla`
+    : '';
+  const cobertura = coverageFlags({ compared: s.celdasEnF2, uncompared: afuera || sumadas || enVarias ? 1 : 0 });
 
   // Los legajos que hay que mirar, como filas y no sólo como conteo: es lo que
   // `resumenStats` necesita para el corte de la escala y para las claves
@@ -708,14 +829,15 @@ export function summarizeNovedadesImportador(results) {
     : results.filas;
 
   return {
-    status:   (cuadra && unitsWithDiff === 0 && !afuera && !sumadas && results.uo.origen !== 'sin_declarar') ? 'success' : 'warning',
+    status:   (cuadra && unitsWithDiff === 0 && !afuera && !sumadas && !enVarias && results.uo.origen !== 'sin_declarar') ? 'success' : 'warning',
     ...cobertura,
-    warnText: !cobertura.semaforoFloor ? null : afuera ? 'quedó algo afuera' : 'hay columnas repetidas',
+    warnText: !cobertura.semaforoFloor ? null : afuera ? 'quedó algo afuera' : sumadas ? 'hay columnas repetidas' : 'hay legajos en dos planillas',
     headline: cobertura.sinControlar
       ? `Ninguna novedad entró al importador${afuera ? `: quedó afuera ${afuera}` : ''}. Revisá si es la planilla correcta.`
-      : `${s.legajos} legajo${s.legajos === 1 ? '' : 's'} · ${s.conceptos} concepto${s.conceptos === 1 ? '' : 's'} · importador F2 generado`
+      : `${s.legajos} legajo${s.legajos === 1 ? '' : 's'} · ${s.conceptos} concepto${s.conceptos === 1 ? '' : 's'} · ${results.porUo ? `${importadores(results).length} importadores F2 generados` : 'importador F2 generado'}`
         + (afuera ? ` · quedó afuera: ${afuera}.` : '')
-        + (sumadas ? ` · ${sumadas}.` : ''),
+        + (sumadas ? ` · ${sumadas}.` : '')
+        + (enVarias ? ` · ${enVarias}.` : ''),
     insights,
     unit: 'legajo',
     unitsTotal,
@@ -723,14 +845,14 @@ export function summarizeNovedadesImportador(results) {
     diffTotalAmount: null,
     worstCase: null,
     contextNote: cuadra
-      ? `entran ${s.celdasEnF2} novedades de las ${s.celdasLeidas} leídas en la planilla${afuera ? ' y quedó algo afuera' : ''}`
+      ? `entran ${s.celdasEnF2} novedades de las ${s.celdasLeidas} leídas en ${results.porUo ? `las ${results.porUo.length} planillas` : 'la planilla'}${afuera ? ' y quedó algo afuera' : ''}`
       : 'el importador no cuadra contra la planilla leída — no lo subas sin revisar',
     // El puente de este control no es un cruce de dos totales: es qué entró al
     // F2 y qué quedó afuera, con motivo — ya lo calcula `run()` (afuera[]).
     // byGroup es la UO del archivo: la tarjeta compartida del tablero ("En qué
     // empresa") sólo lee la clave `empresa` de `byGroup` — se declara con ese
     // nombre a propósito, aunque acá el grupo es la UO y no una razón social.
-    // Con un único valor por corrida se dibuja como una sola barra al 100 %:
+    // Con una sola planilla hay un único valor y se dibuja como una sola barra al 100 %:
     // es cierto y no estorba (mismo criterio que Netos con un solo Tabulado).
     // Sin signo ni magnitud (S=no del mapa): no hay "para qué lado" ni tramos
     // que declarar, y la barra de este corte se escala por legajos, no por
@@ -741,7 +863,7 @@ export function summarizeNovedadesImportador(results) {
       allRows: results.filas,
       key: (f) => f.clave,
       unitLabel: (f) => f.nombre,
-      group: { empresa: () => results.uo.nombre || results.uo.nro || null },
+      group: results.porUo ? { uo: (f) => unidadesDe(results, f) } : { empresa: () => results.uo.nombre || results.uo.nro || null },
       bridge: novedadesImportadorBridge(results),
       notApplicable: ['signed', 'buckets', 'cause', 'top'],
     }),
@@ -809,22 +931,27 @@ export function renderNovedadesImportadorResults(results, container) {
       const contraDif = results.contra
         ? results.contra.difiere.length + results.contra.soloGenerado.length + results.contra.soloArmado.length
         : 0;
+      const armado = results.porUo ? `${importadores(results).length} importadores armados` : 'Importador armado';
       renderVerdict(panel, s.celdasEnF2 === 0 ? {
         tone: 'warn',
         title: `Ninguna novedad entró al importador: ${problemas} ${problemas === 1 ? 'cosa quedó' : 'cosas quedaron'} afuera.`,
         body: 'El archivo saldría vacío. Revisá abajo el motivo de cada una, y si es la planilla correcta.',
       } : {
-        tone: !s.cuadraImporte || !s.cuadraCantidad ? 'error' : (problemas > 0 || contraDif > 0 || s.novedadesSumadas > 0) ? 'warn' : 'info',
+        tone: !s.cuadraImporte || !s.cuadraCantidad ? 'error' : (problemas > 0 || contraDif > 0 || s.contraOtraUnidad > 0 || s.novedadesSumadas > 0 || s.legajosEnVarias > 0) ? 'warn' : 'info',
         title: !s.cuadraImporte || !s.cuadraCantidad
           ? 'El importador no cuadra contra la planilla: no lo subas sin revisar.'
           : problemas > 0
-            ? `Importador armado, con ${problemas} ${problemas === 1 ? 'cosa que quedó' : 'cosas que quedaron'} afuera.`
+            ? `${armado}, con ${problemas} ${problemas === 1 ? 'cosa que quedó' : 'cosas que quedaron'} afuera.`
             : contraDif > 0
-              ? `Importador armado, pero ${contraDif} novedad${contraDif === 1 ? '' : 'es'} no coincide${contraDif === 1 ? '' : 'n'} con el que ya estaba armado.`
+              ? `${armado}, pero ${contraDif} novedad${contraDif === 1 ? '' : 'es'} no coincide${contraDif === 1 ? '' : 'n'} con ${results.porUo ? 'los que ya estaban armados' : 'el que ya estaba armado'}.`
+              : s.contraOtraUnidad > 0
+                ? `${armado}, pero ${s.contraOtraUnidad} legajo${s.contraOtraUnidad === 1 ? ' está en otra unidad' : 's están en otra unidad'} en el que ya estaba armado.`
               : s.novedadesSumadas > 0
-                ? `Importador armado, con ${s.novedadesSumadas} novedad${s.novedadesSumadas === 1 ? '' : 'es'} que ${s.novedadesSumadas === 1 ? 'suma' : 'suman'} dos columnas con el mismo código.`
-            : `Importador armado: ${s.legajos} legajo${s.legajos === 1 ? '' : 's'} y ${s.conceptos} concepto${s.conceptos === 1 ? '' : 's'}, sin nada afuera.`,
-        body: `${uoTexto(results)} · ${s.celdasEnF2} novedad${s.celdasEnF2 === 1 ? '' : 'es'} entran al F2. `
+                ? `${armado}, con ${s.novedadesSumadas} novedad${s.novedadesSumadas === 1 ? '' : 'es'} que ${s.novedadesSumadas === 1 ? 'suma' : 'suman'} dos columnas con el mismo código.`
+                : s.legajosEnVarias > 0
+                  ? `${armado}, con ${s.legajosEnVarias} legajo${s.legajosEnVarias === 1 ? '' : 's'} en más de una planilla.`
+            : `${armado}: ${s.legajos} legajo${s.legajos === 1 ? '' : 's'} y ${s.conceptos} concepto${s.conceptos === 1 ? '' : 's'}, sin nada afuera.`,
+        body: `${esc(uoTexto(results))} · ${s.celdasEnF2} novedad${s.celdasEnF2 === 1 ? '' : 'es'} entran al F2. `
           + (results.contra
             ? `Comparado contra el importador ya armado: ${contraDif} novedad${contraDif === 1 ? '' : 'es'} no coincide${contraDif === 1 ? '' : 'n'}. `
             : '')
@@ -832,20 +959,33 @@ export function renderNovedadesImportadorResults(results, container) {
       });
 
       const acciones = document.createElement('div');
-      acciones.style.cssText = 'padding:var(--sp-3) 0;';
-      acciones.innerHTML = `
+      acciones.style.cssText = 'padding:var(--sp-3);';
+      if (results.porUo) {
+        // Uno por renglón, con su unidad: a Axton se suben de a uno y el nombre solo no alcanza para no confundirlos.
+        acciones.innerHTML = results.porUo.map((p, i) => `
+          <div style="display:flex;flex-wrap:wrap;align-items:center;gap:var(--sp-2) var(--sp-3);padding:var(--sp-1) 0;">
+            <button type="button" class="btn btn--primary btn--sm" data-f2-download="${i}"${p.celdasEnF2 ? '' : ' disabled'}>Descargar ${esc(p.unidad)}</button>
+            <span class="text-muted" style="font-size:var(--text-sm);">${p.celdasEnF2
+              ? `${p.filas.length} legajo${p.filas.length === 1 ? '' : 's'} · ${p.celdasEnF2} novedad${p.celdasEnF2 === 1 ? '' : 'es'} · ${p.uo.nro ? `unidad ${esc(p.uo.nro)}` : 'sin número de unidad'} · de ${esc(p.archivo)}`
+              : `sin ninguna novedad para importar · ${esc(p.archivo)}`}</span>
+          </div>`).join('');
+      } else {
+        acciones.innerHTML = `
         <button type="button" class="btn btn--primary" data-f2-download>Descargar importador F2 (.xlsx)</button>
         <span class="text-muted" style="font-size:var(--text-sm);margin-left:var(--sp-3);">${esc(f2FileName(results))}</span>
       `;
-      acciones.querySelector('[data-f2-download]').addEventListener('click', () => descargarF2(results));
+      }
+      for (const btn of acciones.querySelectorAll('[data-f2-download]')) {
+        btn.addEventListener('click', () => descargarF2(results.porUo ? results.porUo[Number(btn.dataset.f2Download)] : results));
+      }
       panel.appendChild(acciones);
 
       renderTiles(panel, [
         { label: 'Legajos en el importador', value: s.legajos,
-          sub: s.legajosConsolidados > 0 ? `${s.legajosConsolidados} venían repetidos y se sumaron` : null },
+          sub: s.legajosConsolidados > 0 ? s.legajosConsolidados === 1 ? '1 venía repetido y se sumó' : `${s.legajosConsolidados} venían repetidos y se sumaron` : null },
         { label: 'Conceptos', value: s.conceptos,
           sub: s.conceptosDelCatalogo > 0 ? `${s.conceptosDelCatalogo} resuelto${s.conceptosDelCatalogo === 1 ? '' : 's'} con el catálogo del cliente` : null },
-        { label: 'Novedades que entran', value: s.celdasEnF2, sub: `de ${s.celdasLeidas} leídas en la planilla` },
+        { label: 'Novedades que entran', value: s.celdasEnF2, sub: `de ${s.celdasLeidas} leídas en ${results.porUo ? 'las planillas' : 'la planilla'}` },
         { label: 'Quedó afuera', value: problemas, sub: problemas > 0 ? 'con el motivo, abajo' : 'nada' },
         ...(results.contra ? [{
           label: 'Difiere del F2 armado',
@@ -879,8 +1019,26 @@ export function renderNovedadesImportadorResults(results, container) {
         });
       }
 
+      if (results.legajosEnVarias?.length > 0) {
+        renderIssues(panel, {
+          heading: 'Legajos en más de una planilla',
+          items: results.legajosEnVarias.map(l => ({
+            who:  `Legajo ${l.legajo}${l.nombre ? ` — ${l.nombre}` : ''}`,
+            sev:  'hi',
+            what: `está en ${l.archivos.join(' y ')}: sus novedades salen en los dos importadores`,
+            why:  'si cambió de unidad en el mes, está bien; si es la misma novedad cargada dos veces, Axton la liquidaría dos veces',
+          })),
+        });
+      }
+
       if (results.contra) {
         const casos = [
+          ...(results.contra.otraUnidad || []).map(x => ({
+            who:  `Legajo ${x.legajo}${x.nombre ? ` — ${x.nombre}` : ''}`,
+            sev:  'hi',
+            what: `en el importador armado está en ${x.armado}, y en la planilla no`,
+            why:  'cada unidad se sube con su importador: fijate en cuál va',
+          })),
           ...results.contra.soloGenerado.map(x => ({
             who:  `Legajo ${x.legajo}${x.nombre ? ` — ${x.nombre}` : ''}`,
             sev:  'hi',
@@ -908,7 +1066,7 @@ export function renderNovedadesImportadorResults(results, container) {
         renderIssues(panel, {
           heading: 'Dejado afuera a propósito',
           items: results.columnasExcluidas.map(c => ({
-            who:  `Columna ${c.letra} — ${c.rotulo || '(sin rótulo)'}`,
+            who:  `Columna ${c.letra} — ${c.rotulo || '(sin rótulo)'}${c.archivo ? ` (${c.archivo})` : ''}`,
             what: `${c.celdas} celda${c.celdas === 1 ? '' : 's'} cargada${c.celdas === 1 ? '' : 's'}, no viajan al importador`,
             why:  'la marcaste como "no va al importador" en el Paso 2',
           })),
@@ -990,8 +1148,9 @@ function renderDetalle(container, results) {
 
 /** Los tres del estándar, iguales en las cuatro vistas: el archivo es uno solo. */
 function mountExportMenu(exportEl, results) {
-  const csvHeaders = ['Legajo', 'Apellido y Nombres', ...results.conceptos.map(c => c.codigo)];
+  const csvHeaders = [...(results.porUo ? ['Unidad'] : []), 'Legajo', 'Apellido y Nombres', ...results.conceptos.map(c => c.codigo)];
   const csvRows = () => results.filas.map(f => [
+    ...(results.porUo ? [unidadesDe(results, f)] : []),
     f.legajo, f.nombre,
     ...results.conceptos.map(c => {
       const v = f.valores.get(c.codigo);
@@ -1000,8 +1159,9 @@ function mountExportMenu(exportEl, results) {
     }),
   ]);
   renderExportMenu(exportEl, {
-    onExcel: () => descargarF2(results),
-    onCsv:   () => downloadCsv(csvHeaders, csvRows(), f2FileName(results).replace(/\.xlsx$/, '.csv')),
+    onExcel: () => descargarTodos(results),
+    onCsv:   () => downloadCsv(csvHeaders, csvRows(), results.porUo
+      ? `F2_Consolidada_TODAS_${periodSuffix(results.period)}.csv` : f2FileName(results).replace(/\.xlsx$/, '.csv')),
     onCopy:  () => copyRowsToClipboard(csvHeaders, csvRows()),
   });
 }
@@ -1014,6 +1174,7 @@ function vistaF2(panel, results) {
   const columns = [
     { key: 'legajo', label: 'Legajo',             band: 'Identificación' },
     { key: 'nombre', label: 'Apellido y Nombres', band: 'Identificación' },
+    ...(results.porUo ? [{ key: 'unidad', label: 'Unidad', band: 'Identificación', cell: f => esc(unidadesDe(results, f)) }] : []),
     ...results.conceptos.map(c => ({
       key: `c_${c.codigo}`, label: c.codigo, sub: c.rotulo || null,
       band: 'Novedades que viajan al F2', num: true, total: false,
@@ -1037,6 +1198,9 @@ function vistaF2(panel, results) {
       : { margen: SIN_ARMADO, centavo: SIN_ARMADO },
     marcas: [
       { value: 'afuera', label: 'Tiene algo que quedó afuera', match: f => conAfuera.has(f.clave) },
+      ...(results.porUo || []).map((p, i) => ({
+        value: `uo${i}`, label: p.unidad, match: f => f.planillas.includes(i),
+      })),
       ...(results.summary.novedadesSumadas > 0
         ? [{ value: 'sumada', label: 'Suma dos columnas con el mismo código',
              match: f => [...f.valores.values()].some(v => v.deVariasColumnas) }]
@@ -1213,11 +1377,21 @@ function dondeTexto(a) {
   const partes = [];
   if (a.letraCol) partes.push(`columna ${a.letraCol}${a.rotulo ? ` "${a.rotulo}"` : ''}${a.codigo ? ` (${a.codigo})` : ''}`);
   if (a.fila)     partes.push(`fila ${a.fila}`);
+  if (a.archivo)  partes.push(`de ${a.archivo}`);
   return partes.length ? partes.join(', ') : '—';
+}
+
+/** La unidad (o las unidades) de un legajo, cuando la corrida junta varias planillas. */
+function unidadesDe(results, f) {
+  return f.planillas.map(i => results.porUo[i].unidad).join(' y ');
 }
 
 function uoTexto(results) {
   const { nro, nombre, origen } = results.uo;
+  if (results.porUo) {
+    const sin = results.porUo.filter(p => p.uo.origen === 'sin_declarar').map(p => p.archivo);
+    return sin.length ? `no la trae ${enumerar(sin)}` : `${results.porUo.length} unidades organizativas, una por planilla`;
+  }
   if (origen === 'sin_declarar') return 'sin unidad organizativa declarada';
   const quien = origen === 'analista' ? 'la cargaste en el Paso 2' : 'la trae la planilla';
   return `${[nro, nombre].filter(Boolean).join(' — ')} (${quien})`;
@@ -1250,11 +1424,15 @@ export function chequeosDelArmado(results) {
       detail: s.novedadesSumadas > 0 ? `${s.novedadesSumadas} sumada${s.novedadesSumadas === 1 ? '' : 's'}, están listadas arriba` : null,
     }]),
     { label: 'La unidad organizativa está declarada', ok: results.uo.origen !== 'sin_declarar',
-      detail: results.uo.origen === 'sin_declarar' ? 'cargala en el Paso 2' : uoTexto(results) },
+      detail: results.uo.origen === 'sin_declarar' && !results.porUo ? 'cargala en el Paso 2' : uoTexto(results) },
+    ...(results.porUo ? [{
+      label: 'Ningún legajo está en más de una planilla', ok: s.legajosEnVarias === 0,
+      detail: s.legajosEnVarias > 0 ? `${s.legajosEnVarias}, están listados arriba` : null,
+    }] : []),
     ...(results.contra ? [{
       label: 'Coincide con el importador ya armado',
       ok: results.contra.difiere.length === 0 && results.contra.soloGenerado.length === 0
-          && results.contra.soloArmado.length === 0,
+          && results.contra.soloArmado.length === 0 && !results.contra.otraUnidad?.length,
       detail: `${results.contra.coincide.length} novedades coinciden`,
     }] : [{
       label: 'Comparado contra el importador ya armado',

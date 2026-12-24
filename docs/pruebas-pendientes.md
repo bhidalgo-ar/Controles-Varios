@@ -269,6 +269,16 @@ un legajo**, con el criterio de D-064. Qué mirar, en este orden:
 4. **Lo que quedó afuera y por qué.** Cada exclusión tiene que tener un motivo que entiendas. Si dice
    "sin código" y el concepto sí existe, es un problema de catálogo, no del control.
 
+### Con varias unidades organizativas (D-175, 24/12)
+
+Las cuatro planillas y los cuatro importadores de SIASA 11/2026 se sueltan juntos y cada uno va a su lugar. Falta que lo haga un analista:
+
+| Qué hacer | Qué tiene que pasar | Está mal si |
+|---|---|---|
+| Soltar las cuatro planillas y los cuatro importadores juntos, elegir Importador de Novedades | Cuatro botones de descarga, uno por unidad, con su número | Falta una unidad, o un legajo aparece en el archivo de otra |
+| Exportar, Excel | Bajan los cuatro archivos. El navegador puede pedir permiso para bajar varios | Baja uno solo y no dice nada |
+| Soltar los cuatro importadores y el Tabulado, elegir Novedades vs Liquidación | Los empleados de las cuatro unidades se cruzan. Pide el Totales de Concepto con legajos | Una unidad entera sale «liquidado sin novedad» |
+
 ### Un caso que ya está esperando
 
 En SIASA Aguas y Gaseosas 07/2026 hay **un legajo que está en la planilla que mandó el cliente y no

@@ -78,11 +78,11 @@ export const GUIDE_AXTON = {
   novedades_importador: {
     crosses: {
       sentence: 'Convierte la planilla de novedades del cliente en el importador de Axton y muestra qué entra y qué queda afuera.',
-      a: { name: 'Planilla de novedades', detail: 'Del cliente, una fila por empleado y una columna por concepto' },
+      a: { name: 'Planilla de novedades', detail: 'Del cliente. Si hay una por unidad organizativa, van todas juntas' },
       b: { name: 'Importador F2 ya armado (opcional)', detail: 'El que se armó a mano, para comparar' },
       key: 'Legajo y código de concepto',
       compares: ['Cantidad', 'Importe', 'Novedades que faltan de un lado', 'Columnas sin código', 'Filas sin legajo', 'Valores que no son un número'],
-      output: 'Importador F2_Consolidada en Excel, listo para subir a Axton',
+      output: 'Importador F2_Consolidada en Excel, listo para subir a Axton: uno por unidad organizativa',
     },
     screens: ['files', 'config', 'files', 'result', 'export'],
     config: {
@@ -110,14 +110,14 @@ export const GUIDE_AXTON = {
       'Sin el importador ya armado no compara nada. Genera el archivo y, si nada quedó afuera, el control sale en verde: ese verde no dice que la carga esté bien.',
       'Si algo quedó afuera, no sale en verde. Lo que no es un número claro no se convierte: un #N/D, «5 HS 100%» o «USD 500» quedan afuera y se listan para que los cargues a mano.',
       'El período es el que elegiste en la app. La fecha escrita en la planilla puede ser la de una plantilla vieja.',
-      'Si un empleado viene en dos filas, sus novedades se suman: una cargada dos veces por error sale al doble. Dos columnas con el mismo código también se suman, pero ahí avisa y no sale en verde.',
+      'Un empleado en dos filas suma sus novedades: una cargada dos veces sale al doble. Si se suman dos columnas con el mismo código, o el legajo está en dos planillas, avisa y no sale en verde.',
     ],
   },
 
   novedades_liquidacion: {
     crosses: {
       sentence: 'Compara lo que se pidió liquidar con lo que se liquidó, legajo por legajo y concepto por concepto.',
-      a: { name: 'Importador de novedades', detail: 'El mismo que se subió a Axton en el período' },
+      a: { name: 'Importador de novedades', detail: 'El que se subió a Axton. Si hay uno por unidad organizativa, van todos juntos' },
       b: { name: 'Tabulado y Totales de Concepto', detail: 'Axton, todas las liquidaciones del mes sumadas por legajo' },
       key: 'Legajo y código de concepto',
       compares: ['Cantidad', 'Importe', 'Pedido y no liquidado', 'Liquidado sin novedad', 'Período de Tabulado y Totales'],
@@ -142,7 +142,7 @@ export const GUIDE_AXTON = {
     onDiff: [
       'Empezá por «Con diferencia»: la ficha muestra lo pedido, lo liquidado y de qué archivo salió. Con signo más se liquidó de menos; con signo menos, de más.',
       'Pedido y no liquidado: está en «Sin comparar». Fijate si el legajo tuvo liquidación en el mes y si la novedad se importó en Axton.',
-      'Liquidado sin novedad: puede ser una carga hecha directo en Axton. Confirmá quién la pidió.',
+      'Liquidado sin novedad: puede ser una carga hecha directo en Axton. Confirmá quién la pidió. Si son todos los de una unidad organizativa, falta cargar su importador.',
       'Si un concepto entero no se puede comparar, mirá si viene en otra unidad o si es informativo y marcalo en el Paso 2.',
     ],
     limits: [

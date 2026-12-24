@@ -121,6 +121,7 @@ import {
 import { parseVariacAxton, detectHeaders as detectHeadersVariacAxton } from '../parsers/popVariacParser.js';
 import {
   parseExpNov,
+  mergeExpNov,
   detectHeaders as detectHeadersExpNov,
 } from '../parsers/expNovParser.js';
 import {
@@ -211,6 +212,13 @@ const metaContaNeteo = (m) =>
 // La planilla de novedades informa legajos y conceptos, y además las columnas
 // que quedaron SIN código: es lo primero que el analista tiene que resolver en
 // el Paso 2, así que se ve desde que sube el archivo (D-070).
+// Lo mismo, en la casilla que recibe varios archivos: es lo que le confirma al analista que subió los correctos.
+const loLeidoNovedades = (n, m) => {
+  const sinCodigo = new Set((m?.columnasSinCodigo || []).filter(c => (c.celdasCargadas || 0) > 0).map(c => c.rotulo)).size;
+  return `${m?.uniqueLegajos ?? 0} legajos · ${m?.conceptos?.length ?? 0} conceptos · ${n} novedades`
+    + (sinCodigo > 0 ? ` · ${sinCodigo} columna${sinCodigo === 1 ? '' : 's'} sin código` : '');
+};
+
 const metaNovedades = (m) => {
   const sinCodigo = (m?.columnasSinCodigo || []).filter(c => (c.celdasCargadas || 0) > 0).length;
   return `${m?.uniqueLegajos ?? 0} legajos · ${m?.conceptos?.length ?? 0} conceptos`
@@ -848,6 +856,16 @@ export const FILE_TYPES = {
     siglasDebiles: ['F2', 'IMPORTADOR'],
     siglasAjenas: ['F2', 'IMPORTADOR', 'IMPO', 'IMPORT', 'IMPORTAR'],
     parse: parseExpNov,
+    // Una por unidad organizativa, todas juntas (D-175): `merge` deja anotado de qué archivo salió cada cosa.
+    merge: mergeExpNov,
+    multiCopy: {
+      article:   'la',
+      hint:      'Si el cliente tiene varias unidades organizativas, soltá todas las planillas juntas.',
+      note:      'Va una planilla por unidad organizativa, todas del mismo mes. Sale un importador por cada una.',
+      rowsLabel: loLeidoNovedades,
+      avisaNombre: true,
+      dupHint:   'revisá que no sea la misma planilla subida dos veces.',
+    },
     detectHeaders: detectHeadersExpNov,
     autoDetect: null,
     meta: metaNovedades,
@@ -1049,6 +1067,16 @@ FILE_TYPES.tab_otra_empresa_file = {
   aliasOf: 'tab_control',
 };
 
+// Los dos casilleros que reciben el importador lo piden igual: uno por unidad organizativa, todos juntos (D-175).
+const MULTI_IMPORTADOR = {
+  article:   'el',
+  hint:      'Si el cliente tiene varias unidades organizativas, soltá todos los importadores juntos.',
+  note:      'Va un importador por unidad organizativa, todos del mismo mes.',
+  rowsLabel: loLeidoNovedades,
+  avisaNombre: true,
+  dupHint:   'revisá que no sea el mismo importador subido dos veces.',
+};
+
 // Importador F2 ya armado (generador de importador de novedades, D-070): el
 // MISMO formato que la planilla de novedades —es un archivo de la familia
 // ExpNov— pero en el otro extremo del circuito. Es opcional: sin él el control
@@ -1061,6 +1089,7 @@ FILE_TYPES.f2_armado_file = {
   ...FILE_TYPES.novedades_axton_file,
   label: 'Importador F2 ya armado (para controlar lo generado)',
   aliasOf: 'novedades_axton_file',
+  multiCopy: MULTI_IMPORTADOR,
   siglasDebiles: ['NOVEDADES', 'EXPNOV'],
   siglasAjenas: [],
   reporte: 'importador_novedades',
@@ -1078,6 +1107,7 @@ FILE_TYPES.f2_cruce_file = {
   ...FILE_TYPES.novedades_axton_file,
   label: 'Importador de novedades del período (el que se subió a Axton)',
   aliasOf: 'novedades_axton_file',
+  multiCopy: MULTI_IMPORTADOR,
   siglasDebiles: ['NOVEDADES', 'EXPNOV'],
   siglasAjenas: [],
   reporte: 'importador_novedades',
