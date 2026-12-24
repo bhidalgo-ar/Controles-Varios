@@ -526,7 +526,7 @@ export const FILE_TYPES = {
   rend_file: {
     label: 'Reporte de Rendimiento',
     siglas: ['RENDIMIENTO', 'REND'],
-    siglasAjenas: ['EMPLEADO', 'EMPLEADOS', 'EE', 'LEGAJO'],
+    siglasAjenas: ['EMPLEADO', 'EMPLEADOS', 'EMPLE', 'EE', 'LEGAJO'],
     parse: parseRendimiento,
     detectHeaders: detectHeadersRendimiento,
     autoDetect: autoDetectRendimientoMapping,
@@ -560,7 +560,8 @@ export const FILE_TYPES = {
 
   costo_total_file: {
     label: 'Reporte de Costo Total (por empleado)',
-    siglas: ['COSTO_TOTAL', 'COSTO'],
+    // Meta4 lo baja como `rendimiento_x_emple`, sin la palabra "costo".
+    siglas: ['COSTO_TOTAL', 'COSTO', 'RENDIMIENTO_X_EMPLE'],
     siglasDebiles: ['COSTO'],
     siglasAjenas: ['CENTRO', 'CENTROS', 'CC'],
     parse: parseCostoTotal,

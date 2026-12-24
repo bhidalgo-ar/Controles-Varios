@@ -41,6 +41,8 @@ assert('el primer archivo adicional es la escala del convenio',
   && entry.additionalFiles[0].fileType === 'escala_comercio_file');
 assert('los Tabulados 2 y 3 son opcionales',
   entry.additionalFiles[1].optional === true && entry.additionalFiles[2].optional === true);
+assert('al cargarlos se redibuja el panel: lista los jubilados y las empresas de los tres',
+  ['tab2', 'tab3'].every(k => entry.additionalFiles.find(f => f.key === k).rerenderOnLoad === true));
 assert('se ofrece sólo a Sportline',
   entry.scope === 'cliente' && entry.scopeMeta.clients.includes('SPORTLINE'));
 assert('la config declara mappingKey (si no, el control nunca la ve)',
@@ -502,6 +504,25 @@ const rDevuelve = runControlNetos(escalaRows, [fila('1', {
 assert('anticipo, ganancias y retención judicial vuelven al neto',
   Math.abs(rDevuelve.rows[0].residuo) < 0.01);
 assert('el importe devuelto se informa', Math.abs(rDevuelve.rows[0].devuelto - 370000) < 0.01);
+
+// El anticipo se paga en una liquidación aparte y se descuenta en la mensual. Con el
+// Tabulado que trae las dos filas, el NETO sumado ya lo incluye: devolver el 8500 sin
+// restar el 3024 lo contaba dos veces y todo el que pidió un anticipo salía con diferencia.
+const mensualConAnticipo = fila('1', { '8500-ANTICIPO': 300000, '3024-ACRED_ANTIC': null, NETO: NETO_TEO - 300000 });
+const pagoDelAnticipo = { ID_EMPLEADO: '1', 'APELLIDO Y NOMBRE': 'Sanguinetti Javier', CATEGORIA: 'Vendedor B',
+  OBRA_SOCIAL: '3009', '3024-ACRED_ANTIC': 300000, NETO: 300000 };
+const cierraCon = (filas) => Math.abs(runControlNetos(escalaRows, filas, mapping).rows[0].residuo) < 0.01;
+assert('el anticipo cierra igual con la fila del pago y sin ella',
+  cierraCon([mensualConAnticipo]) && cierraCon([mensualConAnticipo, pagoDelAnticipo]));
+assert('el anticipo pagado que todavía no se descontó tampoco es sueldo del mes',
+  cierraCon([fila('1', { '3024-ACRED_ANTIC': null, NETO: NETO_TEO }), pagoDelAnticipo]));
+const rPago = runControlNetos(escalaRows, [mensualConAnticipo, pagoDelAnticipo], mapping).rows[0];
+assert('el ajuste muestra el pago y el descuento del anticipo, y suman el total',
+  rPago.devueltoDetalle.map(d => `${d.code}:${d.importe}`).join(' ') === '8500:300000 3024:-300000'
+  && Math.abs(rPago.devuelto) < 0.01);
+assert('un importe pagado de más sigue saliendo aunque haya anticipo',
+  Math.abs(runControlNetos(escalaRows, [{ ...mensualConAnticipo, NETO: NETO_TEO - 250000 }, pagoDelAnticipo], mapping)
+    .rows[0].residuo - 50000) < 0.01);
 
 // ── Conceptos del mes que explican la diferencia ─────────────────────────────
 //

@@ -7,6 +7,17 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(controles): tres fallas vistas al probar con archivos reales — 2026-12-24
+
+- **Control de Netos, anticipos.** Con un Tabulado que trae también la fila del pago del anticipo, el control lo contaba dos veces y marcaba a
+  todos los que habían pedido uno. Ahora lo cuenta una sola vez (D-168). Con los Tabulados de 05/2026 completos pasa de 226 a 12 legajos con
+  diferencia, sobre 631. Los 12 son bajas, con conceptos de liquidación final que este control no contempla. Con los Tabulados que traen sólo la
+  mensual no cambia nada: 0 de 619. **Una corrida vieja con esos archivos puede dar distinto al volver a correrla.**
+- **Control de Netos, jubilados.** Si se cargaba primero el Tabulado principal, el jubilado de la segunda o la tercera empresa no aparecía para
+  tildar. Ahora aparece en cualquier orden, y también el nombre de cada empresa.
+- **Rendimiento x EE.** La app reconoce `rendimiento_x_emple`, que es como lo baja Meta4, y lo pone sola en Reporte de Costo Total. Por eso
+  tampoco pregunta más por `rendimiento_ccosto`.
+
 ### fix(paquete-meta4): la licencia que cruza de mes vuelve a ser un aviso — 2026-12-24
 
 En **Ausentismo**, una novedad que cruza de mes con más liquidado que cargado había pasado a marcarse como diferencia (PR 300). Vuelve a salir como

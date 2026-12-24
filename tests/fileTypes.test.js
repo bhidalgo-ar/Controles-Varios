@@ -179,8 +179,10 @@ for (const [controlId, ctrl] of Object.entries(CONTROL_REGISTRY)) {
 // en otra área (D-103): el editor ofrece las áreas del Rendimiento cargado.
 // El `tabAxton` de `gtn_gsma` se sumó con el GTN de GSMA: la tabla de
 // asignaciones del Paso 2 lista los conceptos del Tabulado cargado.
-assert(`redibujan el paso o tienen hueco propio exactamente los 10 declarados (hoy: ${specsDeclarados.sort().join(', ')})`,
-  specsDeclarados.sort().join(', ') === 'gtn_gsma.tabAxton, novedades_importador.novedades, '
+// Los 2 de `control_netos` son los Tabulados de la segunda y la tercera empresa: el
+// panel lista sus legajos con perfil de jubilado y pide el nombre de cada empresa.
+assert(`redibujan el paso o tienen hueco propio exactamente los 12 declarados (hoy: ${specsDeclarados.sort().join(', ')})`,
+  specsDeclarados.sort().join(', ') === 'control_netos.tab2, control_netos.tab3, gtn_gsma.tabAxton, novedades_importador.novedades, '
     + 'novedades_liquidacion.importador, novedades_liquidacion.tabAxton, '
     + 'pop_variaciones.tab_act, pop_variaciones.tab_prev, '
     + 'rend_vs_asiento.conta, rend_vs_asiento.rend, variaciones_conceptos.tab_prev, variaciones_sueldos.tab_prev');
