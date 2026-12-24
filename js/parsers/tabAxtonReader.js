@@ -54,7 +54,7 @@
 /* global XLSX */
 import { makeLegajoKey } from '../utils/legajo.js';
 import { leerLibro } from '../utils/leerExcel.js';
-import { extraerMetadata } from './tabuladoHtml.js';
+import { extraerMetadata, periodoDeLasLiquidaciones } from './tabuladoHtml.js';
 import { sheetRows, firstRowWithData, isHiddenSheet } from './leerHoja.js';
 import { amountReader, unreadableText } from './importesIlegibles.js';
 
@@ -326,7 +326,7 @@ export function readTabAxton(arrayBuffer) {
       cantidadesDisponibles: variante === 'axton',
       reporte:         preambulo.reporte,
       empresa:         preambulo.empresa,
-      periodo:         preambulo.periodo,
+      periodo:         preambulo.periodo || periodoDeLasLiquidaciones(liquidaciones),
       tipoLiquidacion: preambulo.tipoLiquidacion,
       filasPreambulo:  filaEncabezado,
       filaEncabezado:  filaEncabezado + 1,

@@ -7,6 +7,25 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(asistente): cargar todo junto, corregido con los archivos reales de nueve clientes — 2026-12-24
+
+Se soltaron juntos los archivos del mes de cada cliente, con el nombre con el que los guarda el equipo, y se corrió hasta el resultado (D-171).
+
+- **Menos preguntas.** La app reconoce más nombres. El Tabulado de este mes y el del anterior (o las dos quincenas) se ordenan solos cuando el
+  nombre dice la fecha. Lo que contestás sobre un nombre queda para el mes que viene, en ese navegador. Los archivos que no pide ningún control
+  elegido ya no se preguntan uno por uno: quedan nombrados en un renglón. Cuando un archivo va a su lugar por lo que contestaste otra vez, lo
+  dice, y «No es ése» lo deshace. «No usar ninguno de estos» contesta todas juntas.
+- **Un mismo reporte para dos controles** se entrega a los dos y sus columnas se contestan una sola vez. Si después corregís una columna, se
+  corrige también en el otro.
+- **El mes del archivo.** Los Tabulados que se guardan sin el encabezado dicen el mes en la columna de la liquidación: ahora se lee de ahí. Si los
+  archivos son de otro mes que el de la corrida, el paso Ejecutar lo dice y ofrece pasarla a ese mes con un botón.
+- **Variación de sueldos y conceptos.** Un concepto que no está en ninguno de los dos Tabulados decía «no bloquea» y no dejaba seguir. Ahora dice
+  qué hay que hacer.
+- **Legajos cruzados** cuenta los Tabulados de todas las empresas. En Marval 12/2026 decía 73 y son 605.
+- **Asiento Piano.** Si cierra, ya no muestra de dónde sale un descuadre que no existe.
+- **Pantallas.** El resumen del paso Ejecutar se veía desarmado en columnas. En «No comparan» el titular pisaba el nombre del control. En el
+  celular, el porcentaje se salía de la tarjeta, la barra de arriba ocupaba media pantalla y el pie quedaba cortado.
+
 ### fix(controles): lo que apareció al correr los controles con meses cerrados reales — 2026-12-24
 
 Se corrieron con archivos reales casi todos los controles (la lista está en `docs/pruebas-pendientes.md` §10 terdecies). Los cálculos dieron bien en

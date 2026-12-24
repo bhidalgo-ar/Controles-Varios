@@ -88,6 +88,15 @@ function kpiLegajosCruzados(html) {
   assert('y ese número es 4', kpiLegajosCruzados(sinTab.html) === '4');
 }
 
+// ── 2 bis. Un cliente con dos empresas sube dos Tabulados: cuentan los dos ───
+{
+  const otra = { ...tabFile, fileType: 'tab_otra_empresa_file', parsedRows: [{ LEGAJO: '1' }, { LEGAJO: '91' }, { LEGAJO: '92' }] };
+  const anterior = { ...tabFile, fileType: 'tab_prev_file', parsedRows: [{ LEGAJO: '95' }] };
+  assert('la otra empresa suma sus empleados, y el que está en las dos cuenta una vez',
+    kpiLegajosCruzados(buildHeroHtml([brutosOk], [tabFile, otra], 5).html) === '6');
+  assert('el Tabulado del mes anterior no suma', kpiLegajosCruzados(buildHeroHtml([brutosOk], [tabFile, anterior], 5).html) === '4');
+}
+
 // ── 3. La clave de legajo es la del cliente (D-038) ──────────────────────────
 {
   const rowsConCeros = [{ LEGAJO: '007' }, { LEGAJO: '7' }, { LEGAJO: '8' }];

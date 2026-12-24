@@ -62,7 +62,11 @@
 //   siglasAjenas   {string[]}  palabras que, junto con la sigla, dicen que es OTRO
 //                              reporte («Rendimiento por empleado» no es el de
 //                              centros de costo): el archivo se pregunta (D-165)
+//   reporte        {string}    dos fichas con el mismo valor leen el MISMO archivo del
+//                              mes, cada una con su lector: si los dos controles
+//                              están elegidos, va a los dos lugares sin preguntar (D-165)
 //   aliasOf        {string}    comparte la ficha de otro tipo (ver tab_prev_file)
+//   anteriorDe     {string}    es ese mismo archivo, del mes o la quincena de antes
 //   extensions     {string[]}  qué archivos acepta la zona de drop, en minúscula y
 //                              con el punto (`['.csv']`). Sin declarar,
 //                              `['.xlsx', '.xls']`: es el caso de todas las fichas
@@ -284,6 +288,15 @@ const metaLiquidacionesVac = (m) => {
 
 // ── Las fichas ───────────────────────────────────────────────────────────────
 
+// El Tabulado de Axton se baja como `Liquidaciones.<fecha>`, igual que el reporte de Liquidaciones: el nombre no alcanza
+// para mandarlo solo, pero dice que puede ser éste y se pregunta.
+const SIGLAS_TAB_AXTON = { siglas: ['TABULADO', 'TAB', 'LIQUIDACIONES'], siglasDebiles: ['LIQUIDACIONES'] };
+
+// El export crudo se llama `totalesconcepto.<fecha>`; el equipo lo guarda de cualquiera de las otras formas. El resumen
+// por concepto, que no trae legajos, se guarda con el mismo nombre: lo rechaza el lector y dice cuál hay que bajar.
+const SIGLAS_TOTALES_CONCEPTO = ['TOTALESCONCEPTO', 'TOTALES CONCEPTO', 'TOTALES CONCEPTOS', 'TOTALESDECONCEPTO',
+  'TOTALES DE CONCEPTO', 'TOTALES DE CONCEPTOS', 'TOTALES POR CONCEPTO', 'TOTALES POR CONCEPTOS'];
+
 export const FILE_TYPES = {
   nomina_maestra: {
     label: 'Nómina Maestra',
@@ -329,7 +342,8 @@ export const FILE_TYPES = {
   // tabuladoControl.js. El detector plano de nominaMaestra.js no lo lee.
   tab_control: {
     label: 'Tabulado (Controles)',
-    siglas: ['TABULADO', 'TAB'],
+    siglas: ['TABULADO', 'TAB', 'TABU', 'LIQUIDACIONES'],
+    siglasDebiles: ['LIQUIDACIONES'],   // así baja el de Axton
     siglasAjenas: ['CATEGORIA', 'CATEGORIAS'],
     parse: parseTabuladoControl,
     detectHeaders: detectHeadersTabulado,
@@ -442,6 +456,8 @@ export const FILE_TYPES = {
 
   cat_empleados: {
     label: 'Reporte de Categorías',
+    siglas: ['REPORT CATEGORIA', 'REPORTE CATEGORIA', 'REPORTE CATEGORIAS', 'REPORTE DE CATEGORIA', 'REPORTE DE CATEGORIAS', 'CATEGORIA', 'CATEGORIAS', 'CATEG'],
+    siglasDebiles: ['CATEGORIA', 'CATEGORIAS', 'CATEG'],
     parse: parseCatEmpleados,
     detectHeaders: detectHeadersXlsx,
     autoDetect: autoDetectCatMapping,
@@ -463,7 +479,9 @@ export const FILE_TYPES = {
 
   brutos_file: {
     label: 'Reporte de Brutos',
-    siglas: ['BRUTOS'],
+    siglas: ['BRUTOS', 'REPORTE BRUTO', 'REPORTE DE BRUTO', 'BRUTO'],
+    siglasDebiles: ['BRUTO'],
+    siglasAjenas: ['NETO', 'NETOS'],   // «Neto a bruto» es una planilla de cálculo
     parse: parseBrutos,
     detectHeaders: detectHeadersXlsx,
     autoDetect: autoDetectBrutosMapping,
@@ -478,7 +496,7 @@ export const FILE_TYPES = {
 
   gs_pers_file: {
     label: 'Reporte de GS Pers (Gastos Personales y Cochera)',
-    siglas: ['GS_PERS', 'GSPERS'],
+    siglas: ['GS_PERS', 'GSPERS', 'GASTOS PERSONALES', 'GTOS_PERSONALES'],
     parse: parseGsPers,
     detectHeaders: detectHeadersXlsx,
     autoDetect: autoDetectGsPersMapping,
@@ -599,6 +617,8 @@ export const FILE_TYPES = {
   conta_file: {
     label: 'Contabilidad Desglosada',
     siglas: ['CONTA', 'CONTABILIDAD'],
+    siglasAjenas: ['CONTROL'],
+    reporte: 'contabilidad_desglosada',
     parse: parseConta,
     detectHeaders: detectHeadersXlsx,
     autoDetect: null,
@@ -630,6 +650,8 @@ export const FILE_TYPES = {
   conta_neteo_file: {
     label: 'Contabilidad Desglosada de Meta4',
     siglas: ['CONTA', 'CONTABILIDAD'],
+    siglasAjenas: ['CONTROL'],
+    reporte: 'contabilidad_desglosada',
     parse: parseContaNeteo,
     detectHeaders: detectHeadersContaNeteo,
     autoDetect: null,
@@ -676,7 +698,7 @@ export const FILE_TYPES = {
   // que ya usa CONTA (`dropLabelFor` → `fileTypeLabel`).
   acumuladores_file: {
     label: 'Acumuladores (export de Axton)',
-    siglas: ['ACUMULADORES'],
+    siglas: ['ACUMULADORES', 'REPACUMULADORES'],
     dropHint: ' (uno por mes)',
     parse: parseAcumuladores,
     detectHeaders: detectHeadersXlsx,
@@ -699,7 +721,7 @@ export const FILE_TYPES = {
   // llaman casi igual). Mismo criterio que `acreditaciones_file`.
   tab_axton_file: {
     label: 'Tabulado de Axton — quincena actual',
-    siglas: ['TABULADO', 'TAB'],
+    ...SIGLAS_TAB_AXTON,
     parse: parseTabAxton,
     detectHeaders: detectHeadersTabAxton,
     autoDetect: null,
@@ -730,7 +752,8 @@ export const FILE_TYPES = {
   // del mapeo listarían el texto del título en vez de las columnas.
   asiento_conceptos_file: {
     label: 'Conceptos liquidados de FINADIET (Meta4)',
-    siglas: ['FINADIET'],
+    siglas: ['FINADIET CONCEPTOS', 'FINADIET'],
+    siglasDebiles: ['FINADIET'],   // lo lleva cualquier archivo del cliente
     parse: parseFinadietAsiento,
     detectHeaders: detectHeadersFinadietAsiento,
     autoDetect: autoDetectFinadietAsientoMapping,
@@ -758,7 +781,8 @@ export const FILE_TYPES = {
   // `acreditaciones_file`).
   totales_concepto_file: {
     label: 'Totales de Concepto (export de Axton)',
-    siglas: ['TOTALESCONCEPTO', 'TOTALES DE CONCEPTO', 'TOTALESDECONCEPTO'],
+    siglas: SIGLAS_TOTALES_CONCEPTO,
+    reporte: 'totales_concepto',
     parse: parseTotalesConcepto,
     detectHeaders: detectHeadersTotalesConcepto,
     autoDetect: null,
@@ -775,7 +799,9 @@ export const FILE_TYPES = {
   // por la vista previa, igual que `totales_concepto_file`.
   totales_concepto_asiento_file: {
     label: 'Totales de Concepto (export de Axton, con los códigos de cuenta)',
-    siglas: ['TOTALESCONCEPTO', 'TOTALES DE CONCEPTO', 'TOTALESDECONCEPTO'],
+    // En Piano se guarda como «Conta Desglosada Axton».
+    siglas: [...SIGLAS_TOTALES_CONCEPTO, 'CONTA DESGLOSADA'],
+    reporte: 'totales_concepto',
     parse: parseTotalesConceptoAsiento,
     detectHeaders: detectHeadersTotalesConceptoCruce,
     autoDetect: null,
@@ -818,6 +844,9 @@ export const FILE_TYPES = {
   novedades_axton_file: {
     label: 'Planilla de novedades del cliente (Axton)',
     siglas: ['EXPNOV', 'NOVEDADES', 'F2', 'IMPORTADOR'],
+    // La planilla y el importador tienen el mismo formato y el lector acepta los dos: los separa el nombre.
+    siglasDebiles: ['F2', 'IMPORTADOR'],
+    siglasAjenas: ['F2', 'IMPORTADOR', 'IMPO', 'IMPORT', 'IMPORTAR'],
     parse: parseExpNov,
     detectHeaders: detectHeadersExpNov,
     autoDetect: null,
@@ -838,7 +867,8 @@ export const FILE_TYPES = {
   // que el analista ya ve hoy en el control de POP.
   tab_axton_cruce_file: {
     label: 'Tabulado de Axton del período (para cruzar novedades)',
-    siglas: ['TABULADO', 'TAB'],
+    ...SIGLAS_TAB_AXTON,
+    reporte: 'tabulado_axton_mes',
     parse: readTabAxton,
     detectHeaders: detectHeadersTabAxton,
     autoDetect: null,
@@ -854,7 +884,8 @@ export const FILE_TYPES = {
   // la del tipo, y "para cruzar novedades" acá confundiría.
   tab_axton_gtn_file: {
     label: 'Tabulado de Axton del mes (.xls o .xlsx)',
-    siglas: ['TABULADO', 'TAB'],
+    ...SIGLAS_TAB_AXTON,
+    reporte: 'tabulado_axton_mes',
     parse: readTabuladoAxtonGtn,
     detectHeaders: detectHeadersTabuladoAxtonGtn,
     autoDetect: null,
@@ -868,6 +899,7 @@ export const FILE_TYPES = {
   // y no otro Excel (mismo criterio que `acreditaciones_file`).
   gtn_gsma_prev_file: {
     label: 'GTN del mes anterior (.xls de Meta4 o el .xlsx que generó la app)',
+    anteriorDe: 'gtn',
     dropLabel: 'GTN del mes anterior',
     siglas: ['GTN', 'GROSS'],
     siglasAjenas: ['ACTUAL'],
@@ -886,7 +918,8 @@ export const FILE_TYPES = {
   // Contabilidad Desglosada las necesita y devuelve strings crudos.
   totales_concepto_cruce_file: {
     label: 'Totales de Concepto del período (para cruzar novedades)',
-    siglas: ['TOTALESCONCEPTO', 'TOTALES DE CONCEPTO', 'TOTALESDECONCEPTO'],
+    siglas: SIGLAS_TOTALES_CONCEPTO,
+    reporte: 'totales_concepto',
     parse: readTotalesConcepto,
     // La vista previa tiene que mirar la MISMA hoja que el lector: con la de
     // `totales_concepto_file` lee la primera hoja del libro, y un export con una
@@ -967,6 +1000,7 @@ export const FILE_TYPES = {
 FILE_TYPES.tab_prev_file = {
   ...FILE_TYPES.tab_control,
   label: 'Tabulado del período anterior',
+  anteriorDe: 'tab_control',
   aliasOf: 'tab_control',
 };
 
@@ -979,6 +1013,7 @@ FILE_TYPES.tab_prev_file = {
 FILE_TYPES.tab_axton_prev_file = {
   ...FILE_TYPES.tab_axton_file,
   label: 'Tabulado de Axton — quincena anterior',
+  anteriorDe: 'tab_axton_file',
   aliasOf: 'tab_axton_file',
 };
 
@@ -1026,6 +1061,9 @@ FILE_TYPES.f2_armado_file = {
   ...FILE_TYPES.novedades_axton_file,
   label: 'Importador F2 ya armado (para controlar lo generado)',
   aliasOf: 'novedades_axton_file',
+  siglasDebiles: ['NOVEDADES', 'EXPNOV'],
+  siglasAjenas: [],
+  reporte: 'importador_novedades',
 };
 
 // Importador de novedades del período, entrada del cruce contra la liquidación
@@ -1040,6 +1078,9 @@ FILE_TYPES.f2_cruce_file = {
   ...FILE_TYPES.novedades_axton_file,
   label: 'Importador de novedades del período (el que se subió a Axton)',
   aliasOf: 'novedades_axton_file',
+  siglasDebiles: ['NOVEDADES', 'EXPNOV'],
+  siglasAjenas: [],
+  reporte: 'importador_novedades',
 };
 
 // Tabulado del mes anterior del Control de Netos. **No es `tab_prev_file`**: ése
@@ -1051,6 +1092,7 @@ FILE_TYPES.f2_cruce_file = {
 FILE_TYPES.tab_netos_prev_file = {
   ...FILE_TYPES.tab_control,
   label: 'Tabulado del mes anterior',
+  anteriorDe: 'tab_control',
   aliasOf: 'tab_control',
 };
 
@@ -1063,6 +1105,23 @@ FILE_TYPES.tab_netos_prev_file = {
 /** Campos de mapeo de un tipo, o `[]` si el formato es fijo o el tipo no existe. */
 export function fieldsFor(fileType) {
   return FILE_TYPES[fileType]?.fields || [];
+}
+
+/** Los otros tipos que comparten la ficha de éste (`aliasOf`): el mismo reporte de otro mes o de otra empresa. */
+export function mismoReporteQue(fileType) {
+  const base = FILE_TYPES[fileType]?.aliasOf || fileType;
+  return Object.keys(FILE_TYPES).filter(k => k !== fileType && (k === base || FILE_TYPES[k].aliasOf === base));
+}
+
+/** De una lista de archivos cargados, los Tabulados de este mes: uno, o uno por empresa si el cliente tiene más de una. */
+export function tabuladosDelMes(files) {
+  const tipos = ['tab_control', ...mismoReporteQue('tab_control')].filter(t => !anteriorDe(t));
+  return (files || []).filter(f => tipos.includes(f?.fileType));
+}
+
+/** De qué tipo es el mes anterior, o `null`. */
+export function anteriorDe(fileType) {
+  return FILE_TYPES[fileType]?.anteriorDe || null;
 }
 
 /** Lo que ve el analista en la zona de drop. */
@@ -1128,6 +1187,17 @@ export function dudosasFor(fileType, headers, mapping, catalogRows) {
 /** Las palabras que desmienten a la sigla de este tipo. */
 export function siglasAjenasFor(fileType) {
   return FILE_TYPES[fileType]?.siglasAjenas || [];
+}
+
+/** Qué reporte es, para saber si dos casilleros piden el mismo archivo. */
+export function reporteDe(fileType) {
+  return FILE_TYPES[fileType]?.reporte || fileType;
+}
+
+/** ¿El nombre es de un reporte conocido que no está entre los `tipos` que se piden? */
+export function esDeOtroReporte(fileName, tipos) {
+  const dicen = (siglas) => siglas.length > 0 && nameMatchesSiglas(fileName, siglas);
+  return Object.keys(FILE_TYPES).some(t => !tipos.includes(t) && dicen(siglasFuertesFor(t)) && !dicen(siglasAjenasFor(t)));
 }
 
 /** Las siglas que alcanzan solas para saber a qué casillero va un archivo. */

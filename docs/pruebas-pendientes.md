@@ -914,6 +914,7 @@ texto y abre el formulario de la Ticketera (pide entrar a monday). Falta cargar 
       veredicto. Cerrá, volvé a entrar y fijate que siga donde estaba. En el Excel de «Exportar corrida» tiene que estar la hoja «Decisiones».
 - [ ] En un cliente que corras todos los meses, soltá todos los archivos juntos con el nombre con el que bajan: ¿cuántos fueron solos a su
       renglón? Si uno no se reconoce, anotá cómo se llama: se agrega a los nombres que la app conoce.
+- [ ] Al mes siguiente, soltá los archivos del mismo cliente: los que contestaste a mano la vez pasada tienen que ir solos a su renglón.
 - [ ] En esa misma carga, desplegá las columnas de cada renglón y mirá que sean las que vos hubieras elegido. Es la prueba más importante: ahora
       no hace falta confirmarlas.
 - [ ] En el Rendimiento, fijate si te pregunta el código de centro. Si la primera columna es el código y pregunta igual, anotá su título.

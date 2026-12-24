@@ -12,6 +12,7 @@ import {
   htmlTabuladoToObjects,
   extraerMetadata,
   clavesUnicas,
+  periodoDeLasLiquidaciones,
 } from './tabuladoHtml.js';
 import { leerLibro } from '../utils/leerExcel.js';
 import { filasPorTitulo, filasConLegajo, esTextoDeTotal, textoFilasSinLeer } from './filasPorTitulo.js';
@@ -206,6 +207,18 @@ export function autoDetectTabMapping(headers) {
  * @returns {{ parsedRows: object[], parseMetadata: object }}
  */
 export function parseTabuladoControl(arrayBuffer, mapping) {
+  const leido = leerTabulado(arrayBuffer, mapping);
+  // Sin el preámbulo, el mes lo dice la columna de la liquidación: sin él no se avisa que el archivo es de otro mes, y
+  // Variaciones no puede ordenar los dos por fecha.
+  if (!leido.parseMetadata.period) {
+    const col = Object.keys(leido.parsedRows[0] || {}).find(h => /^liquidaci[oó]n$/i.test(String(h).trim()));
+    const period = col ? periodoDeLasLiquidaciones(new Set(leido.parsedRows.map(r => r[col]))) : null;
+    if (period) leido.parseMetadata.period = period;
+  }
+  return leido;
+}
+
+function leerTabulado(arrayBuffer, mapping) {
   if (isHtmlTabulado(arrayBuffer)) return parseTabuladoControlHtml(arrayBuffer, mapping);
 
   const { sheet, aoa, headerRowIdx, sinCantidades, warnings: deLaHoja } = abrirTabulado(arrayBuffer);

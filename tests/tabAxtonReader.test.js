@@ -559,5 +559,17 @@ assertThrows('un totalizador sin la columna Importe corta nombrándola',
     parsedRows[0].imp_1000 === null && parseMetadata.avisos.some(a => /1 importe que no se puede leer \(celda D3 «S\/D»\)/.test(a)), parseMetadata.avisos);
 }
 
+// El equipo guarda el Tabulado sin el preámbulo: el mes sale de lo que dice cada liquidación.
+{
+  const conLiquidaciones = (...liqs) => readTabAxton(xlsxDe('Liquidaciones.20261201.031428.5', [
+    ['Legajo', 'Apellido y Nombre', 'liquidacion', '1000 - Sueldo Basico', ''], ['', '', '', 'Cant', 'Imp'],
+    ...liqs.map((l, i) => [String(i + 1), 'SANGUINETTI JAVIER', l, 30, 100])])).parseMetadata.periodo;
+  assert('sin preámbulo, el período es el mes que nombran las liquidaciones, no el del paréntesis del ajuste',
+    conLiquidaciones('Mensual c/sobregiro Noviembre 2026 (Mensuales 11-2026) - (c)', 'Liq. Ajuste Noviembre 2026 (Ajustes Mens. 10-2026) - (c)', 'Ajuste sueldo Octubre - (c)') === '2026-11');
+  assert('con dos meses distintos no se elige ninguno', conLiquidaciones('Mensual Noviembre 2026', 'Liq. Final Octubre 2026') === null);
+  assertThrows('el Totales de Concepto sin legajos dice cuál hay que bajar', () => readTotalesConcepto(xlsxDe('totalesconcepto.20261127', [
+    ['----'], ['Nro', 'Concepto', 'Cantidad', 'Remunerativos', 'Retenciones'], ['1000', 'Sueldo Basico', 30, 100, 0]])), 'detalle por legajo');
+}
+
 console.log(`\n${ok} OK, ${fail} FAIL`);
 if (fail > 0) process.exit(1);

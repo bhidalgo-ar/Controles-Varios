@@ -106,14 +106,19 @@ export function unirLegajos(repGroups, tabByLegajo, cuentaDelTabulado) {
  *
  * @returns {number} cantidad de claves de legajo distintas (0 si no hay con qué contar)
  */
-export function countUniqueLegajos(rows, legajoColumn, { keyFn = makeLegajoKey() } = {}) {
-  if (!Array.isArray(rows) || !legajoColumn) return 0;
+export function countUniqueLegajos(rows, legajoColumn, opts) {
+  return uniqueLegajos(rows, legajoColumn, opts).length;
+}
+
+/** Los legajos distintos de un set de filas, con la misma regla que `countUniqueLegajos`. */
+export function uniqueLegajos(rows, legajoColumn, { keyFn = makeLegajoKey() } = {}) {
+  if (!Array.isArray(rows) || !legajoColumn) return [];
   const ids = new Set();
   for (const row of rows) {
     const id = keyFn(row[legajoColumn]);
     if (id) ids.add(id);
   }
-  return ids.size;
+  return [...ids];
 }
 
 /**

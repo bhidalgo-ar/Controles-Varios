@@ -2140,6 +2140,7 @@ a.anio__celda:focus-visible { outline: 2px solid var(--celeste); outline-offset:
 .zona:focus-visible { outline: 2px solid var(--celeste); outline-offset: 2px; }
 .zona__titulo { font-size: 16px; font-weight: 800; color: var(--ink); }
 .zona__ayuda  { margin-top: 2px; font-size: 12.5px; color: var(--t2); }
+.zona-resto { margin: var(--sp-2) 0 var(--sp-3); font-size: 12.5px; color: var(--t2); overflow-wrap: anywhere; }
 .zona-pregunta {
   margin-bottom: var(--sp-3); padding: var(--sp-3) var(--sp-4);
   border: 1px solid var(--warn-bd); border-radius: 12px; background: var(--warn-bg);

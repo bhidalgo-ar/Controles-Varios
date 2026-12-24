@@ -5165,6 +5165,8 @@ algo sobre él, los otros esperan. Cargarlo después no vuelve a leer lo que ya 
 
 **La pantalla y lo que corre no se separan.** Un archivo compartido por dos controles es uno solo, se destilde lo que se destilde.
 
+*(Ampliada por D-171, después de probarla con archivos reales.)*
+
 ## D-139 — Modo revisión: qué es una decisión y contra qué se guarda
 
 **Fecha:** 24/12/2026 · **Decidió:** Willy el modo, las cuatro respuestas, que los motivos vayan primero y que se sume al Excel; los
@@ -5774,3 +5776,36 @@ acuerdo, que el recibo teórico no contempla, y son los únicos. Siguen saliendo
 **Consecuencias que fija la sesión:** el anticipo pagado y sin ningún descuento en el mes también sale como diferencia, por el importe entero. Un
 anticipo descontado sin fila de pago no se marca: con el Tabulado que trae sólo la mensual es lo normal, y el control no sabe cuál de los dos es.
 En 05/2026 no hay ningún caso de los dos.
+
+---
+
+## D-171 — Cargar todos los archivos juntos: lo que cambió al probarlo con archivos reales
+
+**Fecha:** 24/12/2026 · **Decidió:** la sesión, sobre D-165. Willy pidió probar con los archivos reales y corregir lo que fallara. Se usaron los
+de nueve clientes, con el nombre con el que los guarda el equipo. Dos auditorías buscaron después archivos mal ubicados sin preguntar.
+
+**El criterio de D-165 no cambia:** ante la duda se pregunta. Lo que cambia es qué cuenta como duda.
+
+- **El de ahora y el anterior.** Con dos Tabulados y esos dos lugares, el más viejo es el anterior. Vale sólo si los dos se llaman
+  igual salvo la fecha, son de dos meses (o quincenas) seguidos y no hay un tercero: el «ajuste» de octubre o el Tabulado de otra empresa no son
+  el mes pasado. Una fecha con día es de cuándo se bajó el archivo y no se usa.
+- **Lo que ya se contestó.** Un nombre que la app no reconoce se pregunta una vez. Se guarda sin la fecha ni la versión, por cliente y en ese
+  navegador: la configuración del cliente se exporta y se comparte, y el nombre de un archivo lo escribe una persona. Un número que no
+  sea el mes con su año queda en el nombre, porque puede ser la empresa. Se vuelve a preguntar si vienen dos con el mismo nombre, si el lugar ya
+  tiene un archivo o si está el lugar del mes anterior. El nombre que ya dice qué reporte es pesa más que lo guardado. Cuando un archivo va a su
+  lugar por esto, un renglón lo dice y «No es ése» lo olvida.
+- **Lo que nadie pidió.** Al soltar la carpeta del mes, la mayoría de los archivos son de otros controles. Si el nombre dice que es un reporte
+  conocido que ningún control elegido pide, no se pregunta: se nombra en un renglón y se puede recuperar. Si nombra aunque sea a medias uno de los
+  que se piden, se pregunta: el Tabulado de Axton se baja como `Liquidaciones.<fecha>`.
+- **El mismo reporte en dos controles** se entrega a los dos. Una planilla que compara dos reportes («VS», «CRUCE») no se entrega sola a ninguno.
+  Contestar por un lugar libre no toca el archivo que ya tiene otro control: ése va en un botón aparte, que dice que lo cambia o que se suma.
+- **Las columnas del mismo reporte se contestan una vez**, sea en otro control, en otra empresa o en el mes anterior, siempre que el archivo
+  traiga todas las que se confirmaron. Un formulario que alguien ya empezó a contestar no se completa solo. Corregir una columna corrige también
+  a los que usaban la misma, y se avisa.
+- **El mes que dicen las liquidaciones** (cuando falta el encabezado) vale si todas nombran el mismo. Si una no dice ninguno, no se elige.
+
+**El mes de la corrida se ofrece, no se cambia solo.** El período sigue arrancando en el mes actual: elegirlo por el nombre de un archivo
+guardaría una corrida en otro mes sin que nadie lo haya dicho.
+
+**Alternativa descartada:** abrir cada archivo y decidir por el contenido. Dos reportes de Meta4 comparten títulos, y el Tabulado de una empresa
+es igual al de otra.
