@@ -53,6 +53,10 @@ test('editar y exportar desde admin en un navegador llega a otro sin perder sus 
   const seedPath = testInfo.outputPath('test-seed.json');
   await writeFile(seedPath, JSON.stringify(testSeed()));
 
+  // El export se frena si hay una configuración publicada más nueva (D-150), y
+  // la del repo lo es frente al seed de prueba.
+  await page.route('**/hya-controles-config.seed.json', route => route.fulfill({ status: 404, body: '' }));
+
   // ── Navegador A ──────────────────────────────────────────────────────────
   await page.goto('/');
   await importSeedFile(page, seedPath);
@@ -98,6 +102,23 @@ test('editar y exportar desde admin en un navegador llega a otro sin perder sus 
   await expect(pageB.locator('.home-table__row')).toHaveCount(2);
 
   await contextB.close();
+});
+
+test('no se exporta desde un navegador que no tiene la última configuración publicada', async ({ page }, testInfo) => {
+  const seedPath = testInfo.outputPath('test-seed.json');
+  await writeFile(seedPath, JSON.stringify(testSeed()));
+  const publicado = { ...testSeed(), configVersion: 2 };
+  publicado.clients[0].pays = 60;
+  await page.route('**/hya-controles-config.seed.json', route => route.fulfill({
+    contentType: 'application/json', body: JSON.stringify(publicado),
+  }));
+  await page.goto('/');
+  await importSeedFile(page, seedPath);
+  await page.goto('/#/admin');
+  await page.fill('#js-admin-password', ADMIN_PASSWORD);
+  await page.click('#js-admin-password-form button[type="submit"]');
+  await page.click('#js-admin-export-btn');
+  await expect(page.locator('.toast--warning')).toContainText('no tiene la última configuración publicada');
 });
 
 test('una contraseña incorrecta no entra al modo admin', async ({ page }) => {
