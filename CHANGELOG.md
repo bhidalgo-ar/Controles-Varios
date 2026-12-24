@@ -7,6 +7,17 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(resultados): qué se arregló desde la última corrida — 2026-12-24
+
+Quinto paso del rediseño (D-136). Aparece al correr de nuevo el mismo cliente y período.
+- Una barra y una frase dicen cuántos se corrigieron, cuántos siguen y cuántos son nuevos. Los nuevos van primero: puede ser algo
+  que se rompió al corregir. Tocando un legajo se lo ve en el Detalle.
+- «Corregido» se dice sólo si la cuenta se volvió a hacer y cierra. El que no vino en el archivo o no se pudo comparar sale como
+  «ya no se marca». Hoy lo pueden comprobar Brutos, GS Pers, NR, Rendimiento x EE, Control de Netos, GTN y Variación de netos.
+- Un mapa con un cuadradito por legajo muestra la corrida anterior o ésta. Con varios controles se puede abrir control por control.
+- Si entre las dos cambió el monto mínimo o los parámetros del cliente, se avisa.
+- El color anterior de cada control ahora se toma de la misma empresa: antes, en una base con varias, se podía comparar con otra.
+
 ### feat(herramientas): comparar dos versiones de los controles antes de subir un cambio — 2026-12-24
 
 D-151. `scripts/comparar-versiones.mjs` corre los controles del Paquete Meta4 con la versión publicada y con la nueva

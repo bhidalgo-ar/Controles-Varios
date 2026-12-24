@@ -9,9 +9,9 @@
 
 ## Rediseño de resultados y pantallas — aprobado por Willy el 24/12; se pasa a la app de a un cambio
 - Qué es: dos mockups con 31 bloques (resultados de los 48 controles y las 12 pantallas), todos aprobados menos la tabla de cobertura, que quedó sin revisar.
-- Punto: en la app están el corte de Variación de netos en 10 % (D-131) la planilla con el total alineado y una sola barra (D-132), la barra de arriba con el aviso de privacidad en un renglón (D-133) y los motivos que juntan las diferencias que se repiten (D-134, 33 controles), y los controles agrupados por estado con la tabla de legajos por control (D-135). Probado en el navegador con el paquete inventado; falta que lo use un analista.
-- Próximo paso, en este orden: qué se arregló desde la última corrida, Paquete Meta4 corto, inicio y pasos del asistente, modo revisión, pantallas de configuración, vistas por tipo de control.
-- Detalle: D-131 a D-135, `docs/pruebas-pendientes.md` §10 quater.
+- Punto: en la app están el corte de Variación de netos en 10 % (D-131) la planilla con el total alineado y una sola barra (D-132), la barra de arriba con el aviso de privacidad en un renglón (D-133) y los motivos que juntan las diferencias que se repiten (D-134, 33 controles), los controles agrupados por estado con la tabla de legajos por control (D-135) y la comparación con la corrida anterior (D-136). Probado en el navegador con el paquete inventado; falta que lo use un analista.
+- Próximo paso, en este orden: Paquete Meta4 corto, inicio y pasos del asistente, modo revisión, pantallas de configuración, vistas por tipo de control.
+- Detalle: D-131 a D-136, `docs/pruebas-pendientes.md` §10 quater.
 
 ## Guía de los controles — en la app para los 47 controles visibles; falta que la use el equipo
 - Qué es: botón «▶ Guía» con el paso a paso animado de cada control, 30 dudas frecuentes y buscador (`js/guide/`).
