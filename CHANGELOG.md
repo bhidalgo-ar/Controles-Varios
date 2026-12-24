@@ -7,6 +7,12 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(paquete-meta4): la licencia que cruza de mes vuelve a ser un aviso — 2026-12-24
+
+En **Ausentismo**, una novedad que cruza de mes con más liquidado que cargado había pasado a marcarse como diferencia (PR 300). Vuelve a salir como
+aviso en amarillo: en los paquetes reales la licencia prolongada se carga en una novedad por mes, así que la cantidad puede ser la de cada mes
+(D-167). Ningún cliente mirado tiene un caso.
+
 ### fix(asistente): lo ya aceptado se ve igual apenas termina la corrida — 2026-12-24
 
 La tarjeta de la corrida terminada y la ejecución rápida mostraban en amarillo un aviso que ya se había aceptado en otra corrida (D-167). Ahora
@@ -28,7 +34,6 @@ Lo que contestó Willy sobre el informe de la auditoría (D-167). **Un archivo y
   abajo de los títulos no dice cuál es cuál, no se lee y explica qué hacer. El concepto que trae sólo cantidad no se ofrece, y se avisa.
 - **Aportes sobre SAC:** si los días del semestre vienen iguales en dos pagas del mes, se cuentan una vez. Antes se sumaban y el tope quedaba
   más alto. Si vienen distintos se suman, y si pasan de 180 se avisa como antes.
-- **Ausentismo:** la licencia que cruza de mes y se liquidó de más entre todos los meses ahora se marca. Antes era un aviso en amarillo.
 
 Tests: `tests/aceptados.test.js`, `tests/lecturaComun.test.js`, `tests/meta4PaqueteFiscal.test.js`, `tests/meta4PaqueteAusentismo.test.js` y
 `tests/e2e/aceptarAvisos.spec.js`, con datos inventados. Aportes sobre SAC se probó además con paquetes reales de tres clientes. Falta
