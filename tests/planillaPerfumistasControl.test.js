@@ -55,7 +55,7 @@ function tabulado(filas, { sinColumna = null, conceptos = CONCEPTOS } = {}) {
   const enc = [...ficha];
   const sub = ficha.map(() => null);
   // `600000__2`: el mismo código en una segunda columna. Al archivo va con el mismo encabezado.
-  const grupos = [...(sinColumna === 'Bruto' ? [] : ['Bruto']), ...conceptos.map(c => `${c} - ${NOMBRES[c.split('__')[0]]}`)];
+  const grupos = [...(sinColumna === 'Bruto' ? [] : ['Bruto']), ...(filas.some(f => f.imp?.retenciones) ? ['Retenciones'] : []), ...conceptos.map(c => `${c} - ${NOMBRES[c.split('__')[0]]}`)];
   for (const g of grupos) { enc.push(g.replace('__2', ''), null); sub.push('Cant', 'Imp'); }
   const aoa = [enc, sub];
   const total = ficha.map((_, i) => (i === 0 ? 'TOTAL GENERAL' : null));
@@ -66,10 +66,10 @@ function tabulado(filas, { sinColumna = null, conceptos = CONCEPTOS } = {}) {
       Convenio: f.convenio, 'Categoría': f.categoria, liquidacion: f.liq || 'Mensual 11-2026',
     })[c] ?? null);
     grupos.forEach((g, i) => {
-      const cod = g === 'Bruto' ? 'bruto' : g.split(' - ')[0];
+      const cod = { Bruto: 'bruto', Retenciones: 'retenciones' }[g] || g.split(' - ')[0];
       const v = f.imp?.[cod] ?? null;
       fila.push(null, v);
-      sumas[i] += v ?? 0;
+      sumas[i] += Number(v) || 0;
     });
     aoa.push(fila);
   }
@@ -83,21 +83,21 @@ function tabulado(filas, { sinColumna = null, conceptos = CONCEPTOS } = {}) {
 const filasBase = [
   // Afiliado, dos liquidaciones (mensual + SAC proporcional de la baja), legajo con ceros.
   { legajo: '007', nombre: 'SANGUINETTI JAVIER', cuil: '99 11111111 2', ingreso: '2010-03-01', convenio: PERF, categoria: 'Vendedor A',
-    imp: { bruto: 1000, 1000: 800, 3513: 100, 600000: -20, 600015: -10, 880104: 15, 2250: 50 } },
+    imp: { bruto: 1000, 1000: 800, 3513: 100, 600000: 20, 600015: 10, 880104: 15, 2250: 50 } },
   { legajo: '7', nombre: 'SANGUINETTI JAVIER', cuil: '99 11111111 2', ingreso: '2010-03-01', convenio: PERF, categoria: 'Vendedor A',
-    liq: 'Bajas 11-2026', imp: { bruto: 500, 2805: 400, 600000: -5 } },
+    liq: 'Bajas 11-2026', imp: { bruto: 500, 2805: 400, 600000: 5 } },
   // Con S.A.C. y cuota pero sin 600004 → aviso.
   { legajo: '2', nombre: 'ALBELLA GUSTAVO', cuil: '99222222223', ingreso: '2015-06-15', convenio: PERF, categoria: 'Vendedor B',
-    imp: { bruto: 2000, 1000: 2000, 600000: -40, 600015: -20, 880104: 30, 2804: 1000 } },
+    imp: { bruto: 2000, 1000: 2000, 600000: 40, 600015: 20, 880104: 30, 2804: 1000 } },
   // Bruto 0 y sin categoría → entra, con aviso de ficha.
   { legajo: '3', nombre: 'FALCIONI JULIO CESAR', cuil: '99333333334', ingreso: '2020-01-10', convenio: PERF, categoria: '',
     imp: { bruto: 0 } },
   // Con 600004 → sin aviso; trae un 2806 (aguinaldo fuera de la lista) → aviso general.
   { legajo: '4', nombre: 'SILVA SANTIAGO', cuil: '99444444445', ingreso: '2018-09-01', convenio: PERF, categoria: 'Vendedor A',
-    imp: { bruto: 3000, 1000: 3000, 600000: -60, 600004: -12, 2804: 1500, 2806: 7 } },
+    imp: { bruto: 3000, 1000: 3000, 600000: 60, 600004: 12, 2804: 1500, 2806: 7 } },
   // Viajantes: tiene 600000 y no tiene que entrar.
   { legajo: '9', nombre: 'LUCCHETTI CRISTIAN', cuil: '99999999990', ingreso: '2012-02-02', convenio: VIAJ, categoria: 'Viajante',
-    imp: { bruto: 5000, 1000: 5000, 600000: -999 } },
+    imp: { bruto: 5000, 1000: 5000, 600000: 999 } },
 ];
 
 function correr(filas = filasBase, opts = {}, mapping = {}) {
@@ -152,24 +152,42 @@ assert('summarize: informa, no falla, con los avisos como insights', s.status ==
 {
   // Un código en dos columnas: suman las dos, en la planilla y en el total de control.
   const dos = correr([
-    { ...filasBase[0], imp: { bruto: 1000, 600000: -20 } },
-    { ...filasBase[3], categoria: 'Vendedor A', imp: { bruto: 1000, '600000__2': -25 } },
+    { ...filasBase[0], imp: { bruto: 1000, 600000: 20 } },
+    { ...filasBase[3], categoria: 'Vendedor A', imp: { bruto: 1000, '600000__2': 25 } },
   ], { conceptos: [...CONCEPTOS, '600000__2'] });
   assert('600000 en dos columnas: entran las dos (20 + 25 = 45)', casi(dos.totales.cuotaSindical, 45)
     && casi(dos.totalesTabulado.cuotaSindical, 45) && casi(dos.filas.find(f => f.legajo === 3).cuotaSindical, 25), dos.totales);
   assert('600000 en dos columnas: se avisa', dos.avisos.generales.some(g => g.includes('más de una columna') && g.includes('600000')), dos.avisos.generales);
-  const sacDoble = correr([{ ...filasBase[4], imp: { bruto: 1, 600004: -1, 2804: 10, '2804__2': 5 } }], { conceptos: [...CONCEPTOS, '2804__2'] });
+  const sacDoble = correr([{ ...filasBase[4], imp: { bruto: 1, 600004: 1, 2804: 10, '2804__2': 5 } }], { conceptos: [...CONCEPTOS, '2804__2'] });
   assert('2804 en dos columnas: el S.A.C. las suma y no lo da por desconocido', casi(sacDoble.totales.sac, 15) && sacDoble.avisos.sacDesconocidos.length === 0);
 
   // Una devolución: no es una cuota cobrada.
   const dev = correr([
-    { ...filasBase[0], imp: { bruto: 1000, 600000: -20, 880104: 15 } },
-    { ...filasBase[3], categoria: 'Vendedor A', imp: { bruto: 1000, 600000: 30, 880104: 5 } },
+    { ...filasBase[0], imp: { bruto: 1000, 600000: 20, 880104: 15 } },
+    { ...filasBase[3], categoria: 'Vendedor A', imp: { bruto: 1000, 600000: -30, 880104: 5 } },
   ]);
   assert('cuota devuelta: sale en negativo, no como cobrada', dev.filas.find(f => f.legajo === 3).cuotaSindical === -30, dev.filas);
   assert('cuota devuelta: el total cierra con el Tabulado (20 − 30 = −10)', casi(dev.totales.cuotaSindical, -10) && casi(dev.totalesTabulado.cuotaSindical, -10));
   assert('cuota devuelta: nombra al empleado, en el aviso y en la tarjeta', dev.avisos.devoluciones.length === 1
     && dev.avisos.devoluciones[0].legajo === 3 && summarizePlanillaPerfumistas(dev).insights.some(i => /devuelta/.test(i.label)), dev.avisos);
+  // El signo lo dice el archivo: el de COTY los trae en positivo; el mismo mes en negativo da la misma planilla.
+  const conRetenciones = (signo) => correr([
+    { ...filasBase[0], imp: { bruto: 1000, retenciones: 200 * signo, 600000: 20 * signo, 600015: 10 * signo } },
+    { ...filasBase[3], categoria: 'Vendedor A', imp: { bruto: 1000, retenciones: 90 * signo, 600000: -30 * signo } },
+    { ...filasBase[4], imp: { bruto: 1000, retenciones: 80 * signo, 600000: -5 * signo } },
+  ]);
+  for (const signo of [1, -1]) {
+    const x = conRetenciones(signo);
+    assert(`descuentos en ${signo > 0 ? 'positivo' : 'negativo'}: la cuota cobrada en positivo y las dos devueltas en negativo`,
+      x.filas.find(f => f.legajo === 7).cuotaSindical === 20 && x.filas.find(f => f.legajo === 7).cuotaSolidaria === 10
+      && x.filas.find(f => f.legajo === 3).cuotaSindical === -30 && x.avisos.devoluciones.length === 2, x.filas);
+  }
+  assert('sin la columna Retenciones y con los descuentos en negativo también los da vuelta', casi(correr([
+    { ...filasBase[0], imp: { bruto: 1000, 600000: -20, 600015: -10 } }]).totales.cuotaSindical, 20));
+  const conSD = correr([{ ...filasBase[0], imp: { bruto: 1000, 600000: 'S/D' } }, { ...filasBase[4], imp: { bruto: 10, 600000: 3 } }]);
+  const sSD = summarizePlanillaPerfumistas(conSD);
+  assert('un importe ilegible: no dice «lista para descargar», frena el verde y nombra la celda', /No la subas todavía/.test(sSD.headline)
+    && sSD.semaforoFloor === 'warn' && conSD.avisos.generales.some(g => g.includes('«S/D»')), [sSD.headline, conSD.avisos.generales]);
   const contribNeg = correr([{ ...filasBase[0], imp: { bruto: 1, 880104: -15 } }]);
   assert('la contribución sale en positivo aunque la columna venga en negativo', casi(contribNeg.totales.contribucion, 15) && contribNeg.avisos.devoluciones.length === 0);
   assert('sin devoluciones no hay aviso', r.avisos.devoluciones.length === 0);

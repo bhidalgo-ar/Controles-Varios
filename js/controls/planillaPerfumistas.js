@@ -22,6 +22,7 @@ import { downloadBlob, downloadCsv, copyRowsToClipboard } from '../utils/exportD
 import { formatAmount as fmtNum } from '../utils/currency.js';
 import { makeLegajoKey } from '../utils/legajo.js';
 import { groupRowsByLegajo, sumColumn } from './consolidate.js';
+import { unreadableText } from '../parsers/importesIlegibles.js';
 import { resumenStats } from './resumenStats.js';
 import { armarXlsBiff8 } from '../exports/xlsBiff8.js';
 
@@ -72,7 +73,7 @@ const COLUMNAS = [
   { key: 'obs',            label: 'Observaciones' },
 ];
 
-// Las columnas que salen de un concepto, y los descuentos entre ellas: vienen en negativo en el Tabulado.
+// Las columnas que salen de un concepto, y los descuentos entre ellas.
 const GRUPOS_CONCEPTO = ['basico', 'cuotaSindical', 'cuotaSolidaria', 'contribucion', 'optativoSac', 'vacaciones', 'sac'];
 const DESCUENTOS = ['cuotaSindical', 'cuotaSolidaria', 'optativoSac'];
 
@@ -126,6 +127,19 @@ function legajoDePlanilla(v) {
 function cuilDePlanilla(v) {
   const d = normTexto(v).replace(/[^\d]/g, '');
   return d.length === 11 ? Number(d) : null;
+}
+
+/**
+ * Con qué signo trae el archivo los descuentos: 1 en positivo, -1 en negativo. Manda la columna Retenciones de todo el
+ * Tabulado, que suma los aportes de toda la nómina y una cuota devuelta no la da vuelta. Sin esa columna, el signo de la
+ * mayoría de los importes de las cuotas; empatados, positivo, que es como los trae COTY.
+ */
+function signoDeLosDescuentos(rows, meta, keysCuotas) {
+  const retenciones = (meta.totalizadores || []).find(t => t.key === 'retenciones' && t.keyImp);
+  const total = retenciones ? sumColumn(rows, retenciones.keyImp) : null;
+  if (total) return Math.sign(total);
+  const balance = rows.reduce((s, row) => s + keysCuotas.reduce((n, k) => n + Math.sign(row[k] ?? 0), 0), 0);
+  return balance < 0 ? -1 : 1;
 }
 
 // ── run() ─────────────────────────────────────────────────────────────────────
@@ -200,11 +214,14 @@ function armarPlanilla(rows, mapping) {
   const keyFn = makeLegajoKey(mapping.legajoKeyMode);
   const porLegajo = groupRowsByLegajo(perf, 'legajo', { keyFn });
   const sumar = (grupo, keys) => keys.reduce((s, k) => s + (sumColumn(grupo, k) ?? 0), 0);
-  // El descuento se da vuelta en vez de sacarle el signo: una devolución queda en negativo y no como una cuota cobrada.
-  const enPositivo = (n) => (n === 0 ? 0 : round2(-n));
+  // La planilla lleva los descuentos en positivo y la devolución en negativo, para que no se lea como una cuota cobrada.
+  // El Tabulado de COTY ya los trae en positivo; otro export puede traerlos en negativo. Lo dice el archivo entero
+  // (`signoDeLosDescuentos`), nunca cada importe: mirando de a uno, una devolución pasaría por cobrada.
+  const alReves = signoDeLosDescuentos(rows, meta, DESCUENTOS.flatMap(k => grupos[k])) < 0;
+  const descuento = (n) => round2(alReves ? -n : n) || 0;
   // La contribución no es un descuento y el signo con el que viene no está confirmado: manda el del total de la columna.
   const contribucionAlReves = sumar(perf, grupos.contribucion) < 0;
-  const contribucionDe = (g) => (contribucionAlReves ? enPositivo(sumar(g, grupos.contribucion)) : round2(sumar(g, grupos.contribucion)));
+  const contribucionDe = (g) => (round2(sumar(g, grupos.contribucion)) * (contribucionAlReves ? -1 : 1)) || 0;
   const primerValor = (grupo, campo) => grupo.map(r => normTexto(r[campo])).find(Boolean) || null;
 
   const filas = [];
@@ -221,11 +238,10 @@ function armarPlanilla(rows, mapping) {
       bruto: round2(sumColumn(grupo, bruto.keyImp) ?? 0),
       basico: round2(sumar(grupo, grupos.basico)),
       ingreso,
-      // Los descuentos vienen en negativo en el Tabulado; la planilla los lleva en positivo.
-      cuotaSindical: enPositivo(sumar(grupo, grupos.cuotaSindical)),
-      cuotaSolidaria: enPositivo(sumar(grupo, grupos.cuotaSolidaria)),
+      cuotaSindical: descuento(sumar(grupo, grupos.cuotaSindical)),
+      cuotaSolidaria: descuento(sumar(grupo, grupos.cuotaSolidaria)),
       contribucion: contribucionDe(grupo),
-      optativoSac: enPositivo(sumar(grupo, grupos.optativoSac)),
+      optativoSac: descuento(sumar(grupo, grupos.optativoSac)),
       vacaciones: round2(sumar(grupo, grupos.vacaciones)),
       sac: round2(sumar(grupo, grupos.sac)),
       obs: null,
@@ -268,7 +284,7 @@ function armarPlanilla(rows, mapping) {
   for (const k of IMPORTES) totales[k] = round2(filas.reduce((s, f) => s + f[k], 0));
   totalesTabulado.bruto = round2(sumColumn(perf, bruto.keyImp) ?? 0);
   totalesTabulado.basico = round2(sumar(perf, grupos.basico));
-  for (const k of DESCUENTOS) totalesTabulado[k] = enPositivo(sumar(perf, grupos[k]));
+  for (const k of DESCUENTOS) totalesTabulado[k] = descuento(sumar(perf, grupos[k]));
   totalesTabulado.contribucion = contribucionDe(perf);
   totalesTabulado.vacaciones = round2(sumar(perf, grupos.vacaciones));
   totalesTabulado.sac = round2(sumar(perf, grupos.sac));
@@ -283,6 +299,11 @@ function armarPlanilla(rows, mapping) {
     generales.push(`El Tabulado es de ${periodoAR(periodoTab)} y la corrida es de ${periodoAR(mapping.period)}: la planilla sale con el período del Tabulado.`);
   }
   if (!period) generales.push('No se pudo saber el período: el archivo sale sin mes en el nombre.');
+  const ilegibles = meta.importesIlegibles || [];
+  if (ilegibles.length) {
+    generales.push(`El Tabulado trae ${unreadableText(ilegibles)}: en la planilla no ${ilegibles.length === 1 ? 'está sumado' : 'están sumados'}. `
+      + 'Corregilo en el Tabulado y volvé a cargarlo.');
+  }
   if ((meta.totalesQueNoCierran || []).length) {
     generales.push(`En el Tabulado hay columnas que no cierran contra su TOTAL GENERAL: `
       + `${[...new Set(meta.totalesQueNoCierran.map(x => x.label))].join(', ')}. Puede ser una fila editada a mano.`);
@@ -315,6 +336,7 @@ function armarPlanilla(rows, mapping) {
       legajos: filas.length,
       conVariasLiquidaciones: filas.filter(f => f.liquidaciones > 1).length,
       brutoCero: filas.filter(f => f.bruto === 0).length,
+      importesIlegibles: ilegibles.length,
     },
     totales,
     totalesTabulado,
@@ -372,15 +394,20 @@ export function summarizePlanillaPerfumistas(results) {
   if (a.devoluciones?.length) insights.push({ type: 'warning', label: 'legajos con una cuota devuelta (sale en negativo)', value: a.devoluciones.length });
   const noCierran = totalesQueNoCierran(results).length;
   if (noCierran) insights.push({ type: 'danger', label: 'totales de la planilla que no coinciden con el Tabulado', value: noCierran });
+  const ilegibles = c.importesIlegibles || 0;   // una corrida vieja no lo trae
+  if (ilegibles) insights.push({ type: 'danger', label: 'importes del Tabulado que no se pudieron leer', value: ilegibles });
   if (a.sacDesconocidos.length) insights.push({ type: 'warning', label: 'conceptos de aguinaldo fuera de la columna S.A.C.', value: a.sacDesconocidos.length });
   if (a.faltaFicha.length) insights.push({ type: 'warning', label: 'legajos sin categoría, ingreso o CUIL', value: a.faltaFicha.length });
 
   return {
-    // Genera un archivo, no cruza nada: no hay diferencias que contar. Con un total que no cierra, no va en verde.
-    status: noCierran ? 'warning' : 'info',
-    ...(noCierran ? { semaforoFloor: 'warn' } : {}),
+    // Genera un archivo, no cruza nada: no hay diferencias que contar. Con un total que no cierra o un importe que no se
+    // pudo leer, no va en verde.
+    status: noCierran || ilegibles ? 'warning' : 'info',
+    ...(noCierran || ilegibles ? { semaforoFloor: 'warn' } : {}),
     headline: `Planilla Sindicato Perfumistas ${results.mesNombre} ${results.anio} generada — ${c.legajos} legajo${c.legajos === 1 ? '' : 's'}`
-      + (noCierran ? `. No la subas todavía: ${noCierran === 1 ? 'un total no coincide' : `${noCierran} totales no coinciden`} con el Tabulado.` : ', lista para descargar.'),
+      + (noCierran ? `. No la subas todavía: ${noCierran === 1 ? 'un total no coincide' : `${noCierran} totales no coinciden`} con el Tabulado.`
+        : ilegibles ? `. No la subas todavía: ${ilegibles === 1 ? 'un importe del Tabulado no se pudo leer' : `${ilegibles} importes del Tabulado no se pudieron leer`}.`
+          : ', lista para descargar.'),
     insights,
     unit: null,
     unitsTotal: null,

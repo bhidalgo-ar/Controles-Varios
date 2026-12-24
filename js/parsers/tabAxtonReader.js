@@ -352,6 +352,7 @@ export function readTabAxton(arrayBuffer) {
       totalesQueNoCierran,
       filasPostTotal,
       filasSinLegajo,
+      importesIlegibles: layout.ilegibles,
       avisos,
       parsedAt: new Date().toISOString(),
     },

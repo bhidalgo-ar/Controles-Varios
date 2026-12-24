@@ -5692,6 +5692,17 @@ legajos: «Está ok». El mismo día se aceleró igual.
 referencia, fuera del repo, sigue sumando los días del 03. **En el código:**
 `js/controls/aceptados.js`, `js/ui/avisosAceptados.js` y `js/parsers/cantidadEImporte.js`.
 
+## D-169 — Planilla de Perfumistas: el signo de los descuentos lo dice el archivo
+
+**Fecha:** 24/12/2026 · **Decidió:** la sesión, con los Tabulados reales de COTY de 10 y 11/2026. Cierra lo que D-145 había dejado a confirmar.
+
+D-145 daba vuelta el signo de las cuotas suponiendo que el Tabulado trae los descuentos en negativo. **COTY los trae en positivo:** en los dos
+meses no hay ninguna cuota negativa, y Bruto menos Retenciones más Exento da el Neto del TOTAL GENERAL. Los tests no lo vieron porque su archivo
+inventado tenía el mismo supuesto.
+
+**Regla:** el signo lo da la columna Retenciones de todo el archivo, que una devolución no da vuelta. Si no viene, el de la mayoría de los importes
+de las cuotas. Nunca se mira importe por importe: una devolución pasaría por una cuota cobrada.
+
 ## D-168 — Control de Netos: el anticipo que se paga en el mismo Tabulado se resta del neto
 
 **Fecha:** 24/12/2026 · **Decidió:** la sesión que no se cuente dos veces, y Willy qué pasa si no coincide. Completa el punto 4 de D-067.
@@ -5723,3 +5734,33 @@ acuerdo, que el recibo teórico no contempla, y son los únicos. Siguen saliendo
 **Consecuencias que fija la sesión:** el anticipo pagado y sin ningún descuento en el mes también sale como diferencia, por el importe entero. Un
 anticipo descontado sin fila de pago no se marca: con el Tabulado que trae sólo la mensual es lo normal, y el control no sabe cuál de los dos es.
 En 05/2026 no hay ningún caso de los dos.
+
+## D-171 — Variación de netos: el feriado y la suspensión se miran de las dos formas
+
+**Fecha:** 24/12/2026 · **Decidió:** Willy que cuentan como habituales, en Axton y en Meta4; la sesión, cómo. Completa D-119 y D-144.
+
+El control saca del neto lo que el legajo no cobró en alguno de los tres meses anteriores. Con el feriado y la suspensión eso marca de más: cuando
+reemplazan horas, sacarlos deja un agujero en el sueldo. Como en 09/2026 no hubo feriado, pasa en octubre, noviembre y diciembre.
+
+**Por qué no se cuentan siempre como habituales:** en varios clientes de Meta4 el feriado se paga además del sueldo entero, y contarlo siempre
+marca legajos nuevos. En Finadiet 11/2026 pasa de 38 a 53, y en Sportline, si se cuenta también el feriado trabajado, de 38 a 54.
+
+**Regla:** si un legajo se marca y tiene un feriado o una suspensión no habitual, se vuelve a medir contándolo como habitual. Si así no varía más del
+umbral, no se marca y el legajo lo dice. Nunca suma marcas. Se reconoce por el nombre del concepto. Quedan afuera el feriado trabajado, el plus por
+feriado y el descuento por suspensión: son plata de más o de menos y se sacan siempre.
+
+**Verificado** con archivos reales, antes y después:
+
+| Paquete | Antes | Después |
+| --- | --- | --- |
+| POP 10/2026 (302 legajos) | 202 | 90 |
+| POP 11/2026 (303) | 69 | 26 |
+| Copetro, julio a noviembre (5 meses) | 248 | 235 |
+| Finadiet, julio a noviembre | 204 | 199 |
+| Carrier, julio a noviembre | 402 | 401 |
+| Sportline, PGI, Ford y Lowsedo, julio a noviembre | igual | igual |
+
+Los demás clientes de Meta4 con paquete (Aysa, Bonafide, Campari, DLA, GSMA, TIM y TPA) no pagaron esos conceptos en los meses comparados.
+
+**Lo que se resigna:** un feriado que se paga aparte puede tapar una baja apenas mayor que el umbral. Las 19 que salen en Meta4
+variaban entre 10 y 17 %; 13 son de Copetro, con jornalizados: en la mayoría el jornal baja cuando sube el feriado. El script de Python no tiene esta regla.
