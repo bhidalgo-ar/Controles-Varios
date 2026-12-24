@@ -48,20 +48,33 @@ export function montarZonaDeArchivos(host, { huecos, preguntas, alCambiar = () =
     }
   };
 
-  // El catálogo propio dice cómo se llaman las columnas de los demás: si viene en la misma tanda, se lee primero.
+  // El catálogo propio dice cómo se llaman las columnas de los demás: si viene en la misma tanda, se lee primero, y
+  // si hay que contestar algo sobre él, los demás esperan (`preguntas.esperan`).
   const repartirEntregas = (entregas) => {
     const delCatalogo = entregas.filter(e => e.huecos.includes('catalogo'));
     const resto = entregas.filter(e => !delCatalogo.includes(e));
-    if (!delCatalogo.length || !resto.length) { entregar(entregas, false); return; }
+    if (!resto.length || (!delCatalogo.length && !preguntaPorCatalogo())) { entregar(entregas, false); return; }
+    preguntas.esperan = [...(preguntas.esperan || []), ...resto.map(e => e.file)];
+    if (delCatalogo.length) entregarCatalogo(delCatalogo, false);
+    else pintarPreguntas();
+  };
+  const preguntaPorCatalogo = () => preguntas.some(p => p.candidatos.includes('catalogo') && p.motivo !== 'nombre');
+  const entregarCatalogo = (entregas, elegido) => {
     const { el } = porId.get('catalogo');
+    entregar(entregas, elegido);
     const alTerminar = ({ detail }) => {
       if (detail === 'leyendo') return;
       el.removeEventListener('estado-casillero', alTerminar);
       // Después de que el asistente guarde el catálogo: el aviso sale un instante antes.
-      queueMicrotask(() => entregar(resto, false));
+      queueMicrotask(soltarLosQueEsperan);
     };
-    entregar(delCatalogo, false);
     el.addEventListener('estado-casillero', alTerminar);
+  };
+  // Se vuelven a repartir y no se entregan directo: en el medio pudo entrar otro archivo en ese lugar.
+  const soltarLosQueEsperan = () => {
+    const files = preguntas.esperan || [];
+    preguntas.esperan = [];
+    recibir(files);
   };
 
   const recibir = (files) => {
@@ -82,8 +95,11 @@ export function montarZonaDeArchivos(host, { huecos, preguntas, alCambiar = () =
     preguntas.splice(0, preguntas.length, ...r.preguntas);
     r.sobrantes.forEach(f => showToast(`"${f.name}" no se usó: ese lugar ya lo ocupó otro archivo.`, 'info'));
     pintarPreguntas();
-    if (id) entregar([{ file: pregunta.file, huecos: [id] }], true);
-    repartirEntregas(r.entregas);
+    const respuesta = [{ file: pregunta.file, huecos: [id] }];
+    if (id === 'catalogo') entregarCatalogo(respuesta, true);
+    else if (id) entregar(respuesta, true);
+    entregar(r.entregas, false);
+    if (id !== 'catalogo' && preguntas.esperan?.length && !preguntaPorCatalogo()) soltarLosQueEsperan();
   };
 
   const extensiones = [...new Set(huecos.flatMap(h => extensionsFor(h.fileType)))];
@@ -125,7 +141,8 @@ export function montarZonaDeArchivos(host, { huecos, preguntas, alCambiar = () =
           ${p.candidatos.filter(id => porId.has(id)).map(id => `<button type="button" class="legxctrl__chip" data-zona-es="${i}" data-hueco-id="${esc(id)}">${esc(nombre(id, p.candidatos))}</button>`).join('')}
           <button type="button" class="ctrl-link" data-zona-es="${i}">No usarlo</button>
         </div>
-      </div>`).join('');
+      </div>`).join('') + (preguntas.esperan?.length && preguntaPorCatalogo()
+      ? `<p class="text-muted" data-zona-esperan style="font-size:var(--text-sm);">Los otros archivos se leen cuando contestes: el catálogo dice cómo se llaman sus columnas.</p>` : '');
     lista.querySelectorAll('[data-zona-es]').forEach(btn => btn.addEventListener('click', () => {
       const p = preguntas[Number(btn.dataset.zonaEs)];
       if (p) responder(p, btn.dataset.huecoId || null);
@@ -136,7 +153,8 @@ export function montarZonaDeArchivos(host, { huecos, preguntas, alCambiar = () =
   // Si cambiaron los controles elegidos, un archivo que esperaba respuesta puede tener otros lugares, o ninguno.
   const lugares = huecos.map(h => h.id).sort().join('|');
   if (preguntas.length && preguntas.lugares !== lugares) {
-    const r = repartir(preguntas.map(p => p.file), huecos.map(comoEsta));
+    const r = repartir([...preguntas.map(p => p.file), ...(preguntas.esperan || [])], huecos.map(comoEsta));
+    preguntas.esperan = [];
     preguntas.splice(0, preguntas.length, ...r.preguntas,
       ...r.entregas.map(e => ({ file: e.file, motivo: 'nombre', candidatos: e.huecos })));
   }

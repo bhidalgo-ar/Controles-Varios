@@ -89,6 +89,18 @@ export function autoDetectRendimientoMapping(headers) {
 }
 
 /**
+ * El código de centro se toma por posición (la primera columna, que suele venir sin título). Si trae un título que no
+ * habla de un centro de costo («EMPRESA»), se muestra antes de usarla: agruparía por otra cosa y juntaría centros (D-165).
+ */
+export function dudosasRendimiento(headers, mapping) {
+  const titulo = String(mapping?.ccCodeColumn ?? '').trim();
+  const esCodigoDeCentro = !titulo || /^__EMPTY(_\d+)?$/.test(titulo)
+    || /^(ID|COD|COD\.|C[OÓ]DIGO|N[UÚ]MERO|NRO\.?)?[\s_]*(DE[L]?[\s_]+)?(CC|CENTRO([\s_]+DE)?[\s_]+COSTOS?)([\s_]+C[OÓ]DIGO)?$/i.test(titulo);
+  // El nombre del centro en la primera columna: no hay código, y el nombre no puede ocupar su lugar sin que se vea.
+  return esCodigoDeCentro && titulo !== mapping?.ccNameColumn ? [] : ['ccCodeColumn'];
+}
+
+/**
  * Con dos columnas del mismo título, `sheet_to_json` se queda con la última. Si es una de las
  * que se usan, no hay forma de saber cuál va: corta y la nombra. Una que no se usa no molesta.
  */

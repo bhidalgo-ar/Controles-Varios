@@ -87,6 +87,10 @@ test('una columna del Tabulado que falta se contesta con un toque', async ({ pag
 
 // ── Lo que encontró la auditoría: archivos o columnas equivocadas sin que nadie lo viera ──
 
+const catalogo = (name, alias) => planilla(name, [
+  { CODIGO: 'SAL_BASE', DESCRIPCION: 'SUELDO', CLASIFICACION: 'remu', ALIAS: alias },
+  { CODIGO: 'A_CTA_FUT_AUMEN', DESCRIPCION: 'A_CTA_FUT_AUMEN', CLASIFICACION: 'remu', ALIAS: 'A_CTA_FUT_AUMEN' },
+]);
 const rend = (name, sufijo = '', extra = {}) => planilla(name, [1, 2].map(i => ({ CC: `C${i}`, 'CENTRO DE COSTO': `AREA ${i}${sufijo}`, PRECIO: 100 * i, ...extra })));
 const ilegible = (name) => ({ name, mimeType: 'application/vnd.ms-excel', buffer: Buffer.from([0x50, 0x4b, 3, 4, 9, 9, 9, 9, 1, 2, 3]) });
 const soltar = async (page, selector, archivos) => {
@@ -287,16 +291,16 @@ test('irse del paso apenas se sueltan los archivos no los pierde ni redibuja la 
 
 test('el catálogo soltado junto con los reportes se lee primero', async ({ page }) => {
   await hastaArchivos(page, ['brutos']);
-  const catalogo = planilla('CATALOGO.xlsx', [{ 'Código': '7777', 'Descripción': 'BASICO_DEL_MES', 'Nombre': 'BASICO_DEL_MES' }]);
   const orden = await page.evaluateHandle(() => {
     const visto = [];
     document.addEventListener('estado-casillero', e => visto.push(`${e.target.dataset.hueco} ${e.detail}`), true);
     return visto;
   });
-  await zona(page).setInputFiles([tabulado('TAB_dic.xlsx'), brutos('BRUTOS_dic.xlsx'), catalogo]);
+  await zona(page).setInputFiles([tabulado('TAB_dic.xlsx'), brutos('BRUTOS_dic.xlsx', 'BASICO_DEL_MES'), catalogo('CATALOGO.xlsx', 'BASICO_DEL_MES')]);
+  // Esa columna sólo la reconoce el catálogo propio: si se leyera con el estándar, preguntaría.
   await expect(cargados(page)).toHaveCount(2);
   const pasos = await orden.jsonValue();
-  const termina = pasos.findIndex(p => /^catalogo (cargado|error)$/.test(p));
+  const termina = pasos.findIndex(p => /^catalogo cargado$/.test(p));
   expect(termina).toBeGreaterThan(-1);
   expect(termina).toBeLessThan(pasos.indexOf('tab leyendo'));
 });
@@ -332,4 +336,101 @@ test('destildar un control y volver a elegirlo no obliga a subir sus archivos de
   await page.locator('#js-next-btn').click();
   await expect(cargados(page)).toHaveCount(3);
   await expect(page.locator('#js-next-btn')).toBeEnabled();
+});
+
+// ── Lo que encontró la tercera auditoría ──
+
+const config = (page) => page.evaluate(async () => (await (await import('/js/db.js')).getControlConfig('MARVAL', 'brutos_tab_config'))?.params || null);
+const otroMesDe = (page, params) => page.evaluate(async p => (await import('/js/db.js')).saveControlConfig('MARVAL', 'brutos_tab_config', { params: p }), params);
+async function volverAEntrar(page, control) {
+  await page.evaluate(() => { const h = location.hash; location.hash = '#/'; setTimeout(() => { location.hash = h; }, 300); });
+  await expect(page.locator('#js-control-rows')).toBeVisible();
+  if (await page.locator('#js-next-btn').isDisabled()) await page.locator(`#js-control-rows [data-ctrl="${control}"]`).click();
+  await page.locator('#js-next-btn').click();
+}
+
+test('un archivo que comparten dos controles es el mismo para los dos, aunque uno se haya destildado', async ({ page }) => {
+  await hastaArchivos(page, ['rend_vs_tabu']);
+  const otra = page.locator('[data-hueco="compartido:tab_otra_empresa_file"]');
+  await soltar(page, '[data-zona]', [tabulado('TAB_dic.xlsx')]);
+  await page.locator('[data-zona-pregunta] [data-hueco-id="tab"]').click();
+  await expect(page.locator('#js-tab-upload .dropzone--loaded')).toBeVisible();
+  await soltar(page, '[data-zona]', [tabulado('TAB_03.xlsx')]);
+  await page.locator('[data-zona-pregunta] [data-hueco-id="compartido:tab_otra_empresa_file"]').click();
+  await expect(otra).toContainText('TAB_03.xlsx');
+  await page.locator('#js-prev-btn').click();
+  for (const c of ['rend_vs_tabu', 'rend_x_ee', 'rend_vs_tabu']) await page.locator(`#js-control-rows [data-ctrl="${c}"]`).click();
+  await page.locator('#js-next-btn').click();
+  await expect(otra).toHaveCount(1);
+  await expect(otra).toContainText('TAB_03.xlsx');
+});
+
+test('una columna del Tabulado confirmada que ya no viene se pregunta, no se reemplaza sola', async ({ page }) => {
+  await hastaArchivos(page, ['brutos_reporte']);
+  await otroMesDe(page, { tabSalBaseColumn: '1500-SUELDO_CONFORMADO', tabACuFutAumenColumn: '1017-A_CTA_VIEJO', tabFecAltaColumn: 'INGRESO_REAL' });
+  await volverAEntrar(page, 'brutos_reporte');
+  await page.locator('#js-tab-upload #js-file-input').setInputFiles([planilla('TAB_dic.xlsx', NOMBRES.map((n, i) => ({ EMPLEADO: String(i + 1), 'APELLIDO Y NOMBRE': n, '1003-SUELDO': 1000, '1017-A_CTA_FUT_AUMEN': 0, FECHA_ALTA: '01/02/2020' })))]);
+  const panel = page.locator('[data-tab-extra-panel]');
+  await expect(panel).toContainText('1500-SUELDO_CONFORMADO');
+  await expect(panel).toContainText('INGRESO_REAL');
+  await expect(page.locator('#js-next-btn')).toBeDisabled();
+  // El mismo concepto con otro nombre sí se sigue: lo identifica el código.
+  await expect(panel.locator('[data-tab-extra-key="tabACuFutAumenColumn"]')).toHaveValue('1017-A_CTA_FUT_AUMEN');
+  await panel.locator('[data-tab-extra-candidata="1003-SUELDO"]').click();
+  await panel.locator('[data-tab-extra-candidata="FECHA_ALTA"]').click();
+  await expect(page.locator('#js-next-btn')).toBeEnabled();
+  expect(await config(page)).toEqual({ tabSalBaseColumn: '1003-SUELDO', tabACuFutAumenColumn: '1017-A_CTA_FUT_AUMEN', tabFecAltaColumn: 'FECHA_ALTA' });
+});
+
+test('las columnas del Tabulado que la app reconoce sola no quedan guardadas como confirmadas', async ({ page }) => {
+  await hastaArchivos(page, ['brutos_reporte']);
+  await page.locator('#js-tab-upload #js-file-input').setInputFiles([tabulado('TAB_dic.xlsx')]);
+  await expect(page.locator('[data-tab-extra-panel]')).toContainText('Está todo lo que pide');
+  await page.locator('#js-next-btn').click();
+  await page.locator('#js-execute-btn').click();
+  await expect(page.getByRole('button', { name: /Ver resultados/ }).first()).toBeVisible();
+  expect(await config(page)).toBe(null);
+});
+
+test('un Rendimiento que no entró sigue dicho aunque enseguida llegue otra tanda', async ({ page }) => {
+  await hastaArchivos(page, ['rend_vs_asiento']);
+  const casillero = page.locator('[data-hueco="rend_vs_asiento:rend"]');
+  await zona(page).setInputFiles([rend('REND 1.xlsx')]);
+  await casillero.locator('#js-mapping-form button[type=submit]').click();
+  await expect(casillero.locator('.dropzone__count')).toHaveText('1 archivo');
+  const lotes = [[planilla('REND 2.xlsx', [{ X: 1, 'CENTRO DE COSTO': 'A', PRECIO: 3 }])], [ilegible('REND 3.xlsx')], [rend('REND 4.xlsx', ' D')]]
+    .map(l => l.map(f => ({ name: f.name, b: f.buffer.toString('base64') })));
+  await page.evaluate(ls => {
+    const input = document.querySelector('[data-zona-input]');
+    for (const l of ls) {
+      const d = new DataTransfer();
+      l.forEach(f => d.items.add(new File([Uint8Array.from(atob(f.b), c => c.charCodeAt(0))], f.name)));
+      input.files = d.files;
+      input.dispatchEvent(new Event('change'));
+    }
+  }, lotes);
+  await expect(casillero.locator('.dropzone__count')).toHaveText('2 archivos');
+  await expect(casillero.locator('[data-multi-rejected]')).toHaveCount(2);
+  await expect(casillero.locator('[data-multi-rejected]').nth(1)).toContainText('REND 3.xlsx');
+});
+
+test('si hay que contestar por el catálogo, los reportes esperan y se leen con el elegido', async ({ page }) => {
+  await hastaArchivos(page, ['brutos']);
+  await zona(page).setInputFiles([catalogo('CATALOGO_1.xlsx', 'SAL_BASE')]);
+  await expect(page.locator('#js-catalog-status')).toContainText('CATALOGO_1.xlsx');
+  await zona(page).setInputFiles([catalogo('CATALOGO_2.xlsx', 'BASICO_DEL_MES'), tabulado('TAB_dic.xlsx'), brutos('BRUTOS_dic.xlsx', 'BASICO_DEL_MES')]);
+  await expect(page.locator('[data-zona-pregunta]')).toHaveCount(1);
+  await expect(page.locator('[data-zona-esperan]')).toBeVisible();
+  await expect(cargados(page)).toHaveCount(0);
+  await expect(page.locator('#js-next-btn')).toBeDisabled();
+  await page.locator('[data-zona-pregunta] [data-hueco-id="catalogo"]').click();
+  await expect(cargados(page)).toHaveCount(2);
+  await expect(page.locator('#js-catalog-status')).toContainText('CATALOGO_2.xlsx');
+  await expect(page.locator('#js-next-btn')).toBeEnabled();
+  // Y si la respuesta es que no, entran igual con el que estaba.
+  await zona(page).setInputFiles([catalogo('CATALOGO_3.xlsx', 'OTRO'), brutos('BRUTOS_bis.xlsx', 'BASICO_DEL_MES')]);
+  await page.locator('[data-zona-pregunta]', { hasText: 'CATALOGO_3' }).getByText('No usarlo').click();
+  await expect(page.locator('#js-catalog-status')).toContainText('CATALOGO_2.xlsx');
+  await page.locator('[data-zona-pregunta] [data-hueco-id="brutos:brutos"]').click();
+  await expect(page.locator('[data-hueco="brutos:brutos"] .dropzone--loaded')).toContainText('BRUTOS_bis.xlsx');
 });

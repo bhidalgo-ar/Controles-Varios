@@ -91,7 +91,7 @@ import { parseCatEmpleados, autoDetectCatMapping } from '../parsers/catEmpleados
 import { parseBrutos, autoDetectBrutosMapping, dudosasBrutos } from '../parsers/brutosParser.js';
 import { parseGsPers, autoDetectGsPersMapping, dudosasGsPers } from '../parsers/gsPersParser.js';
 import { parseNr, autoDetectNrMapping, dudosasNr } from '../parsers/nrParser.js';
-import { parseRendimiento, autoDetectRendimientoMapping, detectHeadersRendimiento } from '../parsers/rendimientoParser.js';
+import { parseRendimiento, autoDetectRendimientoMapping, detectHeadersRendimiento, dudosasRendimiento } from '../parsers/rendimientoParser.js';
 import { parseCostoTotal, autoDetectCostoTotalMapping, detectHeadersCostoTotal, dudosasCostoTotal } from '../parsers/costoTotalParser.js';
 import { parseConta, mergeContaFiles } from '../parsers/contaExcel.js';
 import { parseContaNeteo, detectHeaders as detectHeadersContaNeteo } from '../parsers/contaNeteoParser.js';
@@ -528,6 +528,7 @@ export const FILE_TYPES = {
     parse: parseRendimiento,
     detectHeaders: detectHeadersRendimiento,
     autoDetect: autoDetectRendimientoMapping,
+    dudosas: dudosasRendimiento,
     meta: metaRegistros,
     // Rendimiento vs Asiento lo pide en una casilla multi-archivo (D-109): el
     // mes puede venir partido en varios reportes, uno por empresa o convenio.

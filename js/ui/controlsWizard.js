@@ -182,6 +182,17 @@ function valeGuardar(value) {
   return typeof value !== 'object' || Object.keys(value).length > 0;
 }
 
+/** Lo que se guarda de una config. De las columnas del Tabulado, sin las que la app reconoció sola: nadie las confirmó (D-039). */
+function loQueAlguienEligio(state, stateKey) {
+  const value = state[stateKey];
+  if (stateKey !== 'tabExtraConfig' || !state.tabReconocidasSolas?.size) return value;
+  return Object.fromEntries(Object.entries(value).filter(([k]) => !state.tabReconocidasSolas.has(k)));
+}
+
+/** Las columnas del Tabulado como las usan los controles: una opcional dejada sin columna es lo mismo que no tenerla. */
+const columnasDelTabulado = (cfg) => Object.fromEntries(Object.entries(cfg || {})
+  .filter(([k, v]) => !esOmitido(v) || necessityOfKey('tab_control', k) === NECESSITY.OBLIGATORIA));
+
 // ── Mientras el asistente está en pantalla ───────────────────────────────────
 
 let _screen = null;   // AbortController de la pantalla del asistente que está a la vista
@@ -853,10 +864,21 @@ function highlightMatch(text, query) {
   return out + esc(str.slice(from));
 }
 
+/** ¿Este control pide ese archivo en común con otros? */
+const comparteArchivo = (id, fileType) => (CONTROL_REGISTRY[id]?.additionalFiles || []).some(f => f.shared && f.fileType === fileType);
+
 function elegirControles(state, ids) {
   state.selectedControls = [...ids];
   // Los archivos ya cargados quedan aunque se destilde el control: volver a elegirlo no obliga a subirlos de nuevo.
-  for (const id of ids) state.controlFiles[id] ??= {};
+  // El que comparte un archivo con otro ya elegido arranca con ése: si no, uno correría con el archivo y otro sin él.
+  for (const id of ids) {
+    if (state.controlFiles[id]) continue;
+    state.controlFiles[id] = {};
+    for (const f of (CONTROL_REGISTRY[id]?.additionalFiles || []).filter(x => x.shared)) {
+      const sibling = Object.keys(state.controlFiles).find(other => other !== id && comparteArchivo(other, f.fileType));
+      if (sibling && state.controlFiles[sibling][f.key]) state.controlFiles[id][f.key] = state.controlFiles[sibling][f.key];
+    }
+  }
 }
 
 function renderStepControls(container, state, root) {
@@ -1601,12 +1623,13 @@ function renderStepFiles(container, state, root) {
       // Se mira al terminar de leer: en el medio se pudo volver al paso anterior y sumar otro. Van también los que se
       // destildaron, que conservan sus archivos: si no, al volver a elegirlos traerían el anterior.
       const destinos = () => fileSpec.shared
-        ? Object.keys(state.controlFiles).filter(id =>
-            (CONTROL_REGISTRY[id]?.additionalFiles || []).some(f => f.fileType === fileSpec.fileType && f.shared))
+        ? Object.keys(state.controlFiles).filter(id => comparteArchivo(id, fileSpec.fileType))
         : [controlId];
 
       montarHueco(uploadDiv, {
-        id: `${controlId}:${fileSpec.key}`, fileType: fileSpec.fileType, nombre: fileTypeLabel(fileSpec.fileType), para: ctrl.label,
+        // El compartido es uno solo aunque cambie cuál de los controles lo pide.
+        id: fileSpec.shared ? `compartido:${fileSpec.fileType}` : `${controlId}:${fileSpec.key}`,
+        fileType: fileSpec.fileType, nombre: fileTypeLabel(fileSpec.fileType), para: ctrl.label,
         varios: flowFor(fileSpec.fileType, fileSpec.flow) !== 'single',
       }, {
         clientCode:  state.client.code,
@@ -1824,6 +1847,13 @@ const TAB_ID_WORDS = {
   tabIdCategoriaColumn:  ['id_categoria', 'categoria'],
 };
 
+/** Solas no alcanzan: «CATEGORIA» suele ser el nombre de la categoría y no su código, y «ALTA» puede ser cualquier cosa. */
+const PALABRAS_SUELTAS = new Set(['alta', 'baja', 'pago', 'centro_trab', 'categoria']);
+/** El título como para compararlo: «Fecha de Alta» es «fecha_alta». */
+const limpio = (h) => String(h ?? '').trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[\s_]+(de[\s_]+)?/g, '_');
+const esNombreDePersona = (h) => /^(nombres?|(primer_)?nombre_?1?|apellidos?_y_nombres?|apellidos?_nombres?|nombres?_y_apellidos?)$/.test(limpio(h).replace(/,/g, ''));
+const esApellido = (h) => /^(primer_)?apellidos?(_?1)?$/.test(limpio(h)) || esNombreDePersona(h);
+
 /** Las columnas que cumplen con la palabra más precisa que aparezca. Un concepto nunca: «2010-FALTAS» dice «alta». */
 function columnasDe(tabHeaders, words) {
   const columnas = tabHeaders.filter(h => !codeOfColumn(h)).map(h => ({ h, lc: String(h).trim().toLowerCase() }));
@@ -1842,7 +1872,7 @@ export function autoDetectTabExtraConfig(tabHeaders, catalogRows) {
   const find = (...kws) => tabHeaders.find(h => kws.some(kw => lc(h).includes(lc(kw)))) || '';
   const deId = key => columnasDe(tabHeaders, TAB_ID_WORDS[key])[0] || '';
 
-  const nombre   = find('nombre');
+  const nombre   = tabHeaders.find(esNombreDePersona) || find('nombre');
   const apellido = find('apellido');
 
   const conceptMapping = buildParserMapping(tabHeaders, catalog, conceptCodeToKeyFor('tab_control'));
@@ -1878,8 +1908,17 @@ export function autoDetectTabExtraConfig(tabHeaders, catalogRows) {
 
 /** De lo que propone `autoDetectTabExtraConfig`, lo que no se usa solo: se ofrece para que alguien lo confirme (D-165). */
 export function dudosasDelTabulado(tabHeaders, catalogRows, detected) {
-  const varias = Object.entries(TAB_ID_WORDS).filter(([key, words]) => detected[key] && columnasDe(tabHeaders, words).length > 1);
-  return new Set([...clavesDudosas(tabHeaders, catalogRows, conceptCodeToKeyFor('tab_control'), detected), ...varias.map(([key]) => key)]);
+  // Se llama como el campo, o sólo contiene la palabra: «MOTIVO_BAJA» no es la fecha de baja.
+  const seLlamaAsi = (key, words) => words.includes(limpio(detected[key])) && !PALABRAS_SUELTAS.has(limpio(detected[key]));
+  const sueltas = Object.entries(TAB_ID_WORDS)
+    .filter(([key, words]) => detected[key] && (!seLlamaAsi(key, words) || columnasDe(tabHeaders, words).length > 1)).map(([key]) => key);
+  const personas = [['tabNombreColumn', esNombreDePersona], ['tabApellido1Column', esApellido]]
+    .filter(([key, vale]) => detected[key] && !vale(detected[key])).map(([key]) => key);
+  // Un catálogo propio que no dice con qué número se liquida un concepto no contradice al estándar, que sí lo dice.
+  const estandar = new Map(CATALOGO_SEED.map(c => [c.codigo, c.alias]));
+  const catalogo = catalogRows.map(c => ((c.alias || []).some(a => /^\d+[-_]?$/.test(String(a).trim())) ? c
+    : { ...c, alias: [...(c.alias || []), ...(estandar.get(c.codigo) || [])] }));
+  return new Set([...clavesDudosas(tabHeaders, catalogo, conceptCodeToKeyFor('tab_control'), detected), ...sueltas, ...personas]);
 }
 
 /**
@@ -1944,16 +1983,26 @@ export function renderTabExtraConfig(container, state, root, { hasBrutos, hasGsP
   const catalogRows = state.catalog?.rows || CATALOGO_SEED;
 
   const sugeridas = {};
+  const solas = state.tabReconocidasSolas ??= new Set();
   if (tabHeaders.length > 0) {
     state.tabExtraConfig = alignTabConfig(state.tabExtraConfig, tabHeaders);
     const detected = autoDetectTabExtraConfig(tabHeaders, catalogRows);
     const dudosas = dudosasDelTabulado(tabHeaders, catalogRows, detected);
+    // Lo que reconoció la app se vuelve a reconocer con cada Tabulado: no es una respuesta de nadie (D-039).
+    for (const k of solas) delete state.tabExtraConfig[k];
+    solas.clear();
     let anyNew = false;
     for (const [k, v] of Object.entries(detected)) {
       const actual = state.tabExtraConfig[k];
       if (dudosas.has(k)) { sugeridas[k] = v; continue; }
       if (v && shouldAutoFillTabValue(actual, tabHeaders)) {
+        // La que alguien eligió y ya no viene se pregunta, con ésta ofrecida. Salvo que sea el mismo concepto con
+        // otro nombre: el código es lo que lo identifica.
+        const codigo = codeOfColumn(actual);
+        const elMismo = !!codigo && codigo === codeOfColumn(v);
+        if (actual && !elMismo) { sugeridas[k] = v; continue; }
         state.tabExtraConfig[k] = v;
+        if (!elMismo) solas.add(k);
         anyNew = true;
       }
     }
@@ -2031,7 +2080,8 @@ export function renderTabExtraConfig(container, state, root, { hasBrutos, hasGsP
         // La que se usaba y este Tabulado no trae: aunque sea opcional se dice, o pasa a salir sin dato y nadie se entera.
         vieja:        (!omitido && !val && rawVal) || '',
         level:        matchLevel(omitido ? '' : val, { autoDetected, hasSavedMapping: hasSavedConfig }),
-        puedeOmitir:  necessity === NECESSITY.OBLIGATORIA,
+        // Una opcional dejada sin columna también se puede volver a elegir.
+        puedeOmitir:  necessity === NECESSITY.OBLIGATORIA || omitido,
         esBloqueante: necessity === NECESSITY.CLAVE || necessity === NECESSITY.OBLIGATORIA,
         // "Lista" = resuelta: tiene columna, o el analista declaró que el
         // archivo no la trae. Las dos son decisiones tomadas.
@@ -2044,9 +2094,8 @@ export function renderTabExtraConfig(container, state, root, { hasBrutos, hasGsP
   // Arriba, sólo lo que hay que contestar: lo que bloquea y no está, y lo que tiene columna pero trae otra cosa.
   // Lo demás queda plegado (D-165). Lo recién contestado no se va de la vista hasta que se redibuja el paso.
   const recien    = state.tabRecienRespondidas ??= new Set();
-  const dejadas   = state.tabDejadasSinColumna ??= new Set();
   const raroDe    = r => !!r.val && !!checkColumnType(columnValues(state.tab?.parsedRows, r.val), typeOfKey('tab_control', r.f.key));
-  const aPedir    = new Set(resueltos.filter(r => (r.esBloqueante && !r.lista) || r.vieja || (!r.lista && sugeridas[r.f.key] && !dejadas.has(r.f.key)) || raroDe(r) || recien.has(r.f.key)).map(r => r.f.key));
+  const aPedir    = new Set(resueltos.filter(r => (r.esBloqueante && !r.lista) || r.vieja || (!r.lista && sugeridas[r.f.key]) || raroDe(r) || recien.has(r.f.key)).map(r => r.f.key));
   const faltan    = resueltos.filter(r => r.esBloqueante && !r.lista).length;
   const ocupadas  = resueltos.map(r => r.val).filter(Boolean);
   const conTitulo = lista => lista.filter((f, i) => !f.groupHeader || (lista[i + 1] && !lista[i + 1].groupHeader));
@@ -2139,8 +2188,8 @@ export function renderTabExtraConfig(container, state, root, { hasBrutos, hasGsP
       ${faltan === 0
         ? (arriba.some(f => !f.groupHeader && !recien.has(f.key))
             ? `Está lo que ${esc(headerTitle)} necesita para correr, pero mirá esto antes de seguir.`
-            : `Está todo lo que pide ${esc(headerTitle)}. Queda guardado para el mes que viene.`)
-        : `Lo demás ya lo reconocí. Decime qué columna es ${faltan === 1 ? 'ésta' : 'cada una'}, o marcá ⊘ si este Tabulado no la trae.`}
+            : `Está todo lo que pide ${esc(headerTitle)}.`)
+        : `Decime qué columna es ${faltan === 1 ? 'ésta' : 'cada una'}, o marcá ⊘ si este Tabulado no la trae.`}
     </p>
     ${arriba.length ? camposHtml(arriba) : ''}
     ${nPlegadas ? `
@@ -2152,8 +2201,9 @@ export function renderTabExtraConfig(container, state, root, { hasBrutos, hasGsP
   const guardarConfig = async () => {
     renderWizardNav(root, state);
     // Guardar inmediatamente para no perder la config si no se ejecuta el control
-    if (Object.keys(state.tabExtraConfig).length > 0) {
-      await saveControlConfig(state.client.code, 'brutos_tab_config', { params: state.tabExtraConfig }).catch(() => {});
+    const elegidas = loQueAlguienEligio(state, 'tabExtraConfig');
+    if (Object.keys(elegidas).length > 0) {
+      await saveControlConfig(state.client.code, 'brutos_tab_config', { params: elegidas }).catch(() => {});
     }
   };
 
@@ -2164,6 +2214,7 @@ export function renderTabExtraConfig(container, state, root, { hasBrutos, hasGsP
       const estaba = !!state.tabExtraConfig[k] && !isStaleTabValue(state.tabExtraConfig[k], tabHeaders);
       if (sel.value) state.tabExtraConfig[k] = sel.value;
       else delete state.tabExtraConfig[k];
+      solas.delete(k);
       if (aPedir.has(k)) recien.add(k);
       await guardarConfig();
       // Pasar de "sin asignar" a asignada (o al revés) cambia el badge, el
@@ -2203,6 +2254,7 @@ export function renderTabExtraConfig(container, state, root, { hasBrutos, hasGsP
       const k = btn.dataset.tabExtraOmit;
       if (esOmitido(state.tabExtraConfig[k])) delete state.tabExtraConfig[k];
       else state.tabExtraConfig[k] = OMITIDO;
+      solas.delete(k);
       if (aPedir.has(k)) recien.add(k);
       await guardarConfig();
       // Re-renderiza el panel entero para que el <select> deshabilitado/
@@ -2213,8 +2265,9 @@ export function renderTabExtraConfig(container, state, root, { hasBrutos, hasGsP
   });
 
   panel.querySelectorAll('[data-tab-extra-vaciar]').forEach(btn => btn.addEventListener('click', async () => {
-    delete state.tabExtraConfig[btn.dataset.tabExtraVaciar];
-    dejadas.add(btn.dataset.tabExtraVaciar);
+    // Queda dicho para los meses que vienen: borrarla sola haría que la app la vuelva a ofrecer siempre.
+    state.tabExtraConfig[btn.dataset.tabExtraVaciar] = OMITIDO;
+    solas.delete(btn.dataset.tabExtraVaciar);
     await guardarConfig();
     renderTabExtraConfig(container, state, root, { hasBrutos, hasGsPers, hasNr });
   }));
@@ -2388,7 +2441,7 @@ async function runOneControl(ctrl, state, clientTolerance) {
   const tab       = state.tab;
 
   const mapping = {
-    tab:    { ...(tab?.mapping || {}), ...state.tabExtraConfig },
+    tab:    { ...(tab?.mapping || {}), ...columnasDelTabulado(state.tabExtraConfig) },
     period: state.period,
     // Cómo se decide si dos legajos son el mismo empleado, para ESTE cliente
     // (D-038). Se resuelve una vez por corrida y viaja en el mapping para
@@ -2569,7 +2622,7 @@ async function executeControls(state, container, root) {
       // Un dato de la corrida (el tipo de cambio del GTN de GSMA) no se guarda:
       // precargado el mes siguiente sería un dato viejo con cara de nuevo.
       if (cfg.perRun) continue;
-      const value = state[cfg.stateKey];
+      const value = loQueAlguienEligio(state, cfg.stateKey);
       if (valeGuardar(value)) {
         await saveControlConfig(state.client.code, cfg.key, { params: value });
       }
@@ -2803,7 +2856,7 @@ function runWarningSources(state) {
     files.push({
       fileType:   'tab_control',
       parsedRows: state.tab.parsedRows,
-      mapping:    state.tabExtraConfig,
+      mapping:    columnasDelTabulado(state.tabExtraConfig),
     });
   }
 

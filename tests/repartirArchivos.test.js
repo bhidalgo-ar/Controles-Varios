@@ -1,10 +1,15 @@
 // repartirArchivos.test.js — Qué archivo va a qué casillero, y qué columnas se preguntan (D-165)
 import assert from 'node:assert/strict';
+import 'fake-indexeddb/auto';
+import Dexie from 'dexie';
 globalThis.document = { addEventListener: () => {} };
+globalThis.Dexie = Dexie;
 const { repartir, trasResponder } = await import('./js/ui/repartirArchivos.js');
 const { columnasPorResolver, candidatas } = await import('./js/ui/columnasPorResolver.js');
 const { fieldsFor, autoDetectFor, dudosasFor } = await import('./js/ui/fileTypes.js');
+const { autoDetectTabExtraConfig, dudosasDelTabulado } = await import('./js/ui/controlsWizard.js');
 const { OMITIDO } = await import('./js/exports/contracts.js');
+const { CATALOGO_SEED } = await import('./js/data/catalogoSeed.js');
 
 let ok = 0;
 const test = (nombre, fn) => { fn(); ok++; console.log(`✓ ${nombre}`); };
@@ -149,6 +154,19 @@ test('una palabra que dice que es otro reporte pesa más que la sigla', () => {
 test('una columna que se había dejado vacía y ahora viene se pregunta', () => {
   const { aCuFutAumenColumn, ...sin } = bien;
   assert.deepEqual(resolver({ mapping: sin, aparecidas: { aCuFutAumenColumn: 'A_CTA_FUT_AUMEN' } }), [['aCuFutAumenColumn', 'aparecio']]);
+});
+test('en el Rendimiento, la primera columna sólo es el código de centro si no dice otra cosa', () => {
+  const resto = ['CENTRO DE COSTO', 'PRECIO', 'RETIROS'];
+  for (const primera of ['', '__EMPTY', 'CC', 'ID_CENTRO_COSTO', 'Código CC', 'COD_CENTRO_DE_COSTO']) assert.deepEqual(dudosasFor('rend_file', [primera, ...resto], autoDetectFor('rend_file')([primera, ...resto])), [], primera);
+  for (const primera of ['EMPRESA', 'CONVENIO', 'CENTRO DE TRABAJO']) assert.deepEqual(dudosasFor('rend_file', [primera, ...resto], autoDetectFor('rend_file')([primera, ...resto])), ['ccCodeColumn'], primera);
+  assert.deepEqual(dudosasFor('rend_file', resto, autoDetectFor('rend_file')(resto)), ['ccCodeColumn'], 'el nombre del centro no es el código');
+});
+test('del Tabulado, lo que sólo contiene la palabra se ofrece y no se usa solo', () => {
+  const dudosas = (h) => [...dudosasDelTabulado(h, CATALOGO_SEED, autoDetectTabExtraConfig(h))].filter(k => /Nombre|Apellido|Fec|Id/.test(k)).sort();
+  assert.deepEqual(dudosas(['EMPLEADO', 'APELLIDO Y NOMBRE', 'FECHA_ALTA', 'Fecha de Baja', 'FEC_PAGO', 'ID_CENTRO_TRAB', 'ID_CATEGORIA']), []);
+  assert.deepEqual(dudosas(['EMPLEADO', 'NOMBRE', 'APELLIDO_1', 'NOMBRE_CATEGORIA', 'DESC_CENTRO_TRAB', 'MOTIVO_BAJA']), ['tabFecBajaColumn', 'tabIdCategoriaColumn', 'tabIdCentroTrabColumn']);
+  assert.equal(autoDetectTabExtraConfig(['EMPLEADO', 'NOMBRE_EMPRESA', 'NOMBRE', 'APELLIDO']).tabNombreColumn, 'NOMBRE');
+  assert.deepEqual(dudosas(['EMPLEADO', 'NOMBRE_EMPRESA', 'APELLIDO']), ['tabNombreColumn']);
 });
 test('lo que alguien confirmó no se vuelve a mostrar por parecido', () => {
   assert.deepEqual([...columnasPorResolver({ fileType: 'brutos_file', fields: campos, headers: ['LEGAJO', 'BASICO', 'A_CTA_FUT_AUMEN'], preview: [], mapping: { ...bien, salBaseColumn: 'BASICO' }, autoDetected: false, dudosas: ['salBaseColumn'] })], []);

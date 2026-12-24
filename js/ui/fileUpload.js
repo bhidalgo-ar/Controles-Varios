@@ -174,7 +174,13 @@ export async function initFileUploadStep(container, { clientCode, fileType, exis
       return;
     }
 
-    const initial = await resolveInitialMapping(clientCode, fileType, headers, autoDetect);
+    let initial;
+    try {
+      initial = await resolveInitialMapping(clientCode, fileType, headers, autoDetect);
+    } catch (err) {
+      if (sigue()) renderError(container, `No se pudieron leer las columnas guardadas de este cliente: ${err.message}`, vaciar);
+      return;
+    }
     if (!sigue()) return;
 
     const preguntar = asistido
@@ -380,6 +386,8 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
   let preguntando  = false;
 
   const refFileName = () => entries[0]?.fileName || '';
+  // En el casillero y no en un aviso que se va solo: el control correría sin ese archivo y no quedaría dicho.
+  const noSeLeyo = (file, err) => rejected.push({ fileName: file.name, motivo: err.message });
 
   const commit = (newEntries) => {
     entries = newEntries;
@@ -437,6 +445,8 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
     });
     if (files.length === 0) return;
     if (!preguntando) renderLoadingProgress(container, 'parsing');
+    // Los avisos de la carga anterior se van; los de una tanda que llegó pegada a ésta, no.
+    if (!preguntando && !sinTerminar) rejected = [];
     sinTerminar++;
     cola = cola.then(() => leer(files)).catch(err => () => {
       preguntando = false; enEspera = [];
@@ -447,15 +457,13 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
 
   /** Lee una tanda y devuelve cómo se cierra: sumar lo leído, preguntar las columnas o dejar todo como estaba. */
   const leer = async (files) => {
-    if (!preguntando) rejected = [];
-
     if (!needsMapping) {
       const newEntries = [];
       for (const file of files) {
         try {
           newEntries.push(parseEntry(file, await readFileAsArrayBuffer(file)));
         } catch (err) {
-          showToast(`Error al procesar "${file.name}": ${err.message}`, 'danger');
+          noSeLeyo(file, err);
         }
       }
       return () => commit([...entries, ...newEntries]);
@@ -471,7 +479,7 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
         arrayBuffer = await readFileAsArrayBuffer(file);
         ({ headers, preview } = detectHeadersFor(fileType, arrayBuffer));
       } catch (err) {
-        showToast(`No se pudo leer "${file.name}": ${err.message}`, 'danger');
+        noSeLeyo(file, err);
         continue;
       }
       if (!refHeaders) {
@@ -503,7 +511,7 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
         try {
           newEntries.push(parseEntry(file, arrayBuffer, map));
         } catch (err) {
-          showToast(`Error al procesar "${file.name}": ${err.message}`, 'danger');
+          noSeLeyo(file, err);
         }
       }
       return newEntries;
@@ -595,10 +603,10 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
   function rejectedHtml() {
     return rejected.map(r => `
       <div class="alert alert--danger" data-multi-rejected style="margin-bottom:var(--sp-2);padding:var(--sp-2) var(--sp-3);font-size:var(--text-sm);">
-        <div>✕ <strong>${escHtml(r.fileName)}</strong> no se sumó: sus columnas no son las mismas que las de
+        <div>✕ <strong>${escHtml(r.fileName)}</strong> no se sumó: ${r.motivo ? `no se pudo leer. ${escHtml(r.motivo)}` : `sus columnas no son las mismas que las de
         <strong>${escHtml(r.refName)}</strong>. En la columna ${r.position} se esperaba
         «${escHtml(colName(r.expected))}» y vino «${escHtml(colName(r.found))}».
-        Todos los archivos de esta casilla tienen que traer las mismas columnas, en el mismo orden.</div>
+        Todos los archivos de esta casilla tienen que traer las mismas columnas, en el mismo orden.`}</div>
       </div>
     `).join('');
   }
@@ -613,7 +621,8 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
   // dejar deshacer.
   function render(data) {
     currentData = data;
-    marcar(container, sinTerminar ? 'leyendo' : entries.length ? 'cargado' : 'vacio');
+    // Vacío pero con algo para decir: el redibujo del paso no se lo puede llevar.
+    marcar(container, sinTerminar ? 'leyendo' : entries.length ? 'cargado' : rejected.length ? 'error' : 'vacio');
     receptores.set(container, addFiles);
     const dupWarningsHtml = (data?.parseMetadata?.duplicates || []).map(d => `
       <div class="alert alert--warning" style="margin-top:var(--sp-2);padding:var(--sp-2) var(--sp-3);font-size:var(--text-sm);">
@@ -764,6 +773,8 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
 // distintas (`otraEmpresa` en el archivo, `_otraEmpresa` en sus filas).
 function initAcumuladoresMultiUpload(container, { fileType, existingData, onComplete }) {
   let entries = existingData?.entries ? [...existingData.entries] : [];
+  // Los que no se pudieron leer quedan dichos en el casillero hasta la próxima carga: falta ese mes.
+  let noLeidos = existingData?.noLeidos ? [...existingData.noLeidos] : [];
 
   let sinTerminar = 0;   // tandas que faltan leer: mientras haya, el casillero no se da por cargado
   const commit = (newEntries) => {
@@ -783,6 +794,7 @@ function initAcumuladoresMultiUpload(container, { fileType, existingData, onComp
         ? entries[0].fileName
         : `${entries.length} archivos · ${parsedRows.length} filas`,
       entries,
+      noLeidos,
     };
     render(data);
     onComplete(data);
@@ -800,6 +812,7 @@ function initAcumuladoresMultiUpload(container, { fileType, existingData, onComp
     if (files.length === 0) return;
 
     renderLoadingProgress(container, 'parsing');
+    if (!sinTerminar) noLeidos = [];
     sinTerminar++;
     const newEntries = [];
     for (const file of files) {
@@ -808,7 +821,7 @@ function initAcumuladoresMultiUpload(container, { fileType, existingData, onComp
         const { parsedRows, parseMetadata } = parseFor(fileType, arrayBuffer);
         newEntries.push({ fileName: file.name, period: inferPeriodFromFileName(file.name), parsedRows, parseMetadata });
       } catch (err) {
-        showToast(`Error al procesar "${file.name}": ${err.message}`, 'danger');
+        noLeidos.push({ fileName: file.name, motivo: err.message });
       }
     }
     sinTerminar--;
@@ -816,7 +829,7 @@ function initAcumuladoresMultiUpload(container, { fileType, existingData, onComp
   };
 
   function render(data) {
-    marcar(container, sinTerminar ? 'leyendo' : entries.length ? 'cargado' : 'vacio');
+    marcar(container, sinTerminar ? 'leyendo' : entries.length ? 'cargado' : noLeidos.length ? 'error' : 'vacio');
     receptores.set(container, addFiles);
     const repeats = repeatedPeriods(entries);
     const entriesHtml = entries.map((e, i) => {
@@ -849,6 +862,7 @@ function initAcumuladoresMultiUpload(container, { fileType, existingData, onComp
       : '';
 
     container.innerHTML = `
+      ${noLeidos.map(r => `<div class="alert alert--danger" data-multi-rejected style="margin-bottom:var(--sp-2);padding:var(--sp-2) var(--sp-3);font-size:var(--text-sm);"><div>✕ <strong>${escHtml(r.fileName)}</strong> no se sumó: no se pudo leer. ${escHtml(r.motivo)}</div></div>`).join('')}
       ${entries.length ? `<div style="display:flex;flex-direction:column;gap:var(--sp-2);margin-bottom:var(--sp-2);">${entriesHtml}</div>${warningHtml}${parserWarningsHtml(data?.parseMetadata?.warnings)}` : ''}
       <div class="file-drop" id="js-acum-drop">
         <div class="file-drop__icon">${icon('carpeta')}</div>
