@@ -16,6 +16,7 @@ const PREGUNTA = {
   nombre:    'El nombre no dice qué archivo es. ¿Cuál es?',
   varios:    'Por el nombre puede ser más de uno. ¿Cuál es?',
   repetido:  'Hay más de un archivo para el mismo lugar. ¿Usás éste?',
+  cambio:    'Cambiaste los controles mientras se preguntaba por éste. ¿Es para acá?',
   reemplaza: 'Ese lugar ya tiene un archivo. ¿Lo cambiás por éste?',
 };
 
@@ -77,11 +78,13 @@ export function montarZonaDeArchivos(host, { huecos, preguntas, alCambiar = () =
     recibir(files);
   };
 
+  const extensiones = [...new Set(huecos.flatMap(h => extensionsFor(h.fileType)))];
+  const noSirve = (f) => showToast(`"${f.name}" no sirve para ninguno de estos controles: esperan un Excel${extensiones.includes('.csv') ? ' o un .csv' : ''}.`, 'warning');
   const recibir = (files) => {
     if (!files.length) return;
     if (enPantalla.get(preguntas) !== recibir) { enPantalla.get(preguntas)(files); return; }
     const r = repartir(files, huecos.map(comoEsta));
-    r.rechazados.forEach(f => showToast(`"${f.name}" no sirve para ninguno de estos controles: esperan un Excel${extensiones.includes('.csv') ? ' o un .csv' : ''}.`, 'warning'));
+    r.rechazados.forEach(noSirve);
     preguntas.push(...r.preguntas);
     // Primero lo que se pregunta: entregar un archivo puede redibujar el paso entero.
     pintarPreguntas();
@@ -102,7 +105,6 @@ export function montarZonaDeArchivos(host, { huecos, preguntas, alCambiar = () =
     if (id !== 'catalogo' && preguntas.esperan?.length && !preguntaPorCatalogo()) soltarLosQueEsperan();
   };
 
-  const extensiones = [...new Set(huecos.flatMap(h => extensionsFor(h.fileType)))];
   host.innerHTML = `
     <div class="zona" data-zona ${huecos.length > 1 ? '' : 'hidden'} role="button" tabindex="0" aria-label="Elegir todos los archivos juntos">
       <span class="dropzone__icon" aria-hidden="true">${icon('subir')}</span>
@@ -153,12 +155,14 @@ export function montarZonaDeArchivos(host, { huecos, preguntas, alCambiar = () =
   // Si cambiaron los controles elegidos, un archivo que esperaba respuesta puede tener otros lugares, o ninguno.
   const lugares = huecos.map(h => h.id).sort().join('|');
   if (preguntas.length && preguntas.lugares !== lugares) {
-    const r = repartir([...preguntas.map(p => p.file), ...(preguntas.esperan || [])], huecos.map(comoEsta));
-    preguntas.esperan = [];
+    const r = repartir(preguntas.map(p => p.file), huecos.map(comoEsta));
+    r.rechazados.forEach(noSirve);
     preguntas.splice(0, preguntas.length, ...r.preguntas,
-      ...r.entregas.map(e => ({ file: e.file, motivo: 'nombre', candidatos: e.huecos })));
+      ...r.entregas.map(e => ({ file: e.file, motivo: 'cambio', candidatos: e.huecos })));
   }
   preguntas.lugares = lugares;
   pintarPreguntas();
+  // Si con estos controles ya no hay nada que contestar del catálogo, los que esperaban siguen.
+  if (preguntas.esperan?.length && !preguntaPorCatalogo() && porId.get('catalogo')?.el.dataset.estado !== 'leyendo') soltarLosQueEsperan();
   return { recibir };
 }

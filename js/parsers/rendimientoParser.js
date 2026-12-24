@@ -88,14 +88,16 @@ export function autoDetectRendimientoMapping(headers) {
   return mapping;
 }
 
+const PALABRAS_DE_CODIGO_CC = new Set(['ID', 'COD', 'CODIGO', 'N', 'NRO', 'NUMERO', 'DE', 'DEL', 'C', 'CC', 'CECO', 'CENTRO', 'CENTROS', 'COSTO', 'COSTOS']);
+
 /**
  * El código de centro se toma por posición (la primera columna, que suele venir sin título). Si trae un título que no
  * habla de un centro de costo («EMPRESA»), se muestra antes de usarla: agruparía por otra cosa y juntaría centros (D-165).
  */
 export function dudosasRendimiento(headers, mapping) {
   const titulo = String(mapping?.ccCodeColumn ?? '').trim();
-  const esCodigoDeCentro = !titulo || /^__EMPTY(_\d+)?$/.test(titulo)
-    || /^(ID|COD|COD\.|C[OÓ]DIGO|N[UÚ]MERO|NRO\.?)?[\s_]*(DE[L]?[\s_]+)?(CC|CENTRO([\s_]+DE)?[\s_]+COSTOS?)([\s_]+C[OÓ]DIGO)?$/i.test(titulo);
+  const palabras = titulo.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^A-Z0-9]+/).filter(Boolean);
+  const esCodigoDeCentro = !titulo || /^__EMPTY(_\d+)?$/.test(titulo) || palabras.every(p => PALABRAS_DE_CODIGO_CC.has(p));
   // El nombre del centro en la primera columna: no hay código, y el nombre no puede ocupar su lugar sin que se vea.
   return esCodigoDeCentro && titulo !== mapping?.ccNameColumn ? [] : ['ccCodeColumn'];
 }

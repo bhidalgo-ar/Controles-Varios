@@ -434,3 +434,33 @@ test('si hay que contestar por el catálogo, los reportes esperan y se leen con 
   await page.locator('[data-zona-pregunta] [data-hueco-id="brutos:brutos"]').click();
   await expect(page.locator('[data-hueco="brutos:brutos"] .dropzone--loaded')).toContainText('BRUTOS_bis.xlsx');
 });
+
+test('deshacer lo único que se había elegido también borra lo guardado', async ({ page }) => {
+  await hastaArchivos(page, ['brutos_reporte']);
+  await page.locator('#js-tab-upload #js-file-input').setInputFiles([tabulado('TAB_dic.xlsx')]);
+  const panel = page.locator('[data-tab-extra-panel]');
+  await panel.locator('[data-tab-extra-resueltas] summary').click();
+  const noViene = panel.locator('[aria-pressed][data-tab-extra-omit="tabSalBaseColumn"]');
+  await noViene.click();
+  await expect(noViene).toHaveAttribute('aria-pressed', 'true');
+  await expect.poll(() => config(page)).toEqual({ tabSalBaseColumn: '__omitido__' });
+  await noViene.click();
+  await expect(panel.locator('[data-tab-extra-key="tabSalBaseColumn"]')).toHaveValue('1003-SUELDO');
+  await expect.poll(() => config(page)).toEqual({});
+  await expect(page.locator('#js-next-btn')).toBeEnabled();
+});
+
+test('sumar un control con la pregunta del catálogo abierta no pierde los archivos que esperan', async ({ page }) => {
+  await hastaArchivos(page, ['brutos']);
+  await zona(page).setInputFiles([catalogo('CATALOGO_1.xlsx', 'SAL_BASE')]);
+  await expect(page.locator('#js-catalog-status')).toContainText('CATALOGO_1.xlsx');
+  await zona(page).setInputFiles([catalogo('CATALOGO_2.xlsx', 'BASICO_DEL_MES'), tabulado('TAB_dic.xlsx'), brutos('BRUTOS_dic.xlsx', 'BASICO_DEL_MES')]);
+  await expect(page.locator('[data-zona-pregunta]')).toHaveCount(1);
+  await page.locator('#js-prev-btn').click();
+  await page.locator('#js-control-rows [data-ctrl="gs_pers"]').click();
+  await page.locator('#js-next-btn').click();
+  await expect(page.locator('[data-zona-pregunta]')).toHaveCount(1);
+  await expect(page.locator('[data-zona-esperan]')).toBeVisible();
+  await page.locator('[data-zona-pregunta] [data-hueco-id="catalogo"]').click();
+  await expect(cargados(page)).toHaveCount(2);
+});

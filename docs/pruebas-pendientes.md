@@ -908,6 +908,11 @@ No necesita archivos de cliente. En una PC con Windows:
 - [ ] Corré varios controles juntos y abrí el primero que termine: mirá que no se te mueva mientras terminan los demás.
 - [ ] En una corrida real con diferencias, tocá «Empezar a revisar» y respondé con las teclas 1 a 4: la cuenta tiene que llegar al total del
       veredicto. Cerrá, volvé a entrar y fijate que siga donde estaba. En el Excel de «Exportar corrida» tiene que estar la hoja «Decisiones».
+- [ ] En un cliente que corras todos los meses, soltá todos los archivos juntos con el nombre con el que bajan: ¿cuántos fueron solos a su
+      renglón? Si uno no se reconoce, anotá cómo se llama: se agrega a los nombres que la app conoce.
+- [ ] En esa misma carga, desplegá las columnas de cada renglón y mirá que sean las que vos hubieras elegido. Es la prueba más importante: ahora
+      no hace falta confirmarlas.
+- [ ] En el Rendimiento, fijate si te pregunta el código de centro. Si la primera columna es el código y pregunta igual, anotá su título.
 - [ ] Escribí otro monto de diferencia en un cliente con corridas: ¿lo que dice que habría marcado coincide con volver a ejecutarla?
 
 ## 10 quinquies · Configuración que llega sola y comparador de versiones — nuevo al 2026-12-24

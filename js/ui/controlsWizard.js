@@ -547,6 +547,7 @@ function nextStepHint(state) {
         faltan.columna  && `${faltan.columna} ${faltan.columna === 1 ? 'columna' : 'columnas'}`,
         faltan.concepto && `${faltan.concepto} ${faltan.concepto === 1 ? 'concepto' : 'conceptos'}`,
         faltan.dato     && `${faltan.dato} ${faltan.dato === 1 ? 'dato' : 'datos'}`,
+        faltan.pregunta && `${faltan.pregunta} ${faltan.pregunta === 1 ? 'respuesta' : 'respuestas'}`,
       ].filter(Boolean);
       return partes.length
         ? `Falta: ${partes.join(' · ')}`
@@ -567,11 +568,11 @@ function nextStepHint(state) {
  * esta lista es su espejo en palabras. Si alguna vez discrepan, la que manda es
  * `canGoNext`.
  *
- * @returns {{ items: Array, faltan: { archivo: number, columna: number, concepto: number, dato: number } }}
+ * @returns {{ items: Array, faltan: { archivo: number, columna: number, concepto: number, dato: number, pregunta: number } }}
  */
 export function step2Checklist(state) {
   const items  = [];
-  const faltan = { archivo: 0, columna: 0, concepto: 0, dato: 0 };
+  const faltan = { archivo: 0, columna: 0, concepto: 0, dato: 0, pregunta: 0 };
   const push = (item) => {
     items.push(item);
     if (item.tone !== 'done') faltan[item.kind]++;
@@ -675,9 +676,9 @@ export function step2Checklist(state) {
   }
 
   for (const b of pendingControlBlockers(state)) {
-    const kind = b.kind === 'dato' ? 'dato' : 'concepto';
+    const kind = ['dato', 'pregunta', 'archivo'].includes(b.kind) ? b.kind : 'concepto';
     items.push({ kind, tone: 'warn', label: b.label, detail: b.detail || '' });
-    faltan[kind] += b.count || 1;
+    faltan[kind] += b.count ?? 1;
   }
 
   return { items, faltan };
@@ -735,10 +736,10 @@ function pendingControlBlockers(state) {
   // Un archivo que alguien soltó y todavía no entró: seguir ahora correría sin él, o con él a medio elegir.
   for (const h of (state.huecos || [])) {
     const estado = h.el.dataset.estado;
-    if (estado === 'leyendo')     out.push({ kind: 'dato', label: `Se está leyendo: ${h.nombre}` });
-    if (estado === 'preguntando') out.push({ kind: 'dato', label: `Contestar lo que pregunta: ${h.nombre}` });
+    if (estado === 'leyendo')     out.push({ kind: 'pregunta', count: 0, label: `Se está leyendo: ${h.nombre}` });
+    if (estado === 'preguntando') out.push({ kind: 'pregunta', label: `Contestar lo que pregunta: ${h.nombre}` });
   }
-  for (const p of (state.sinRepartir || [])) out.push({ kind: 'dato', label: `Decir qué es «${p.file.name}»` });
+  for (const p of (state.sinRepartir || [])) out.push({ kind: 'pregunta', label: `Decir qué es «${p.file.name}»` });
   for (const id of state.selectedControls) {
     const ctrl = CONTROL_REGISTRY[id];
     if (typeof ctrl?.blockers !== 'function') continue;
@@ -2202,7 +2203,8 @@ export function renderTabExtraConfig(container, state, root, { hasBrutos, hasGsP
     renderWizardNav(root, state);
     // Guardar inmediatamente para no perder la config si no se ejecuta el control
     const elegidas = loQueAlguienEligio(state, 'tabExtraConfig');
-    if (Object.keys(elegidas).length > 0) {
+    // Vacío también se guarda si había algo: deshacer lo único elegido tiene que borrar lo que quedó de antes.
+    if (Object.keys(elegidas).length > 0 || await getControlConfig(state.client.code, 'brutos_tab_config').catch(() => null)) {
       await saveControlConfig(state.client.code, 'brutos_tab_config', { params: elegidas }).catch(() => {});
     }
   };
@@ -2224,6 +2226,7 @@ export function renderTabExtraConfig(container, state, root, { hasBrutos, hasGsP
       // no se redibuja nada — el analista no pierde el foco por gusto.
       if (estaba !== !!sel.value) {
         renderTabExtraConfig(container, state, root, { hasBrutos, hasGsPers, hasNr });
+        renderWizardNav(root, state);
       }
     });
   });
@@ -2261,6 +2264,8 @@ export function renderTabExtraConfig(container, state, root, { hasBrutos, hasGsP
       // habilitado y el badge "⊘ declarada ausente" se vean sin esperar al
       // próximo re-render completo del paso.
       renderTabExtraConfig(container, state, root, { hasBrutos, hasGsPers, hasNr });
+      // Al redibujar, la app pudo volver a reconocer la columna: ya no falta nada.
+      renderWizardNav(root, state);
     });
   });
 

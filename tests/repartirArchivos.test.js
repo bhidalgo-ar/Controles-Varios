@@ -157,7 +157,7 @@ test('una columna que se había dejado vacía y ahora viene se pregunta', () => 
 });
 test('en el Rendimiento, la primera columna sólo es el código de centro si no dice otra cosa', () => {
   const resto = ['CENTRO DE COSTO', 'PRECIO', 'RETIROS'];
-  for (const primera of ['', '__EMPTY', 'CC', 'ID_CENTRO_COSTO', 'Código CC', 'COD_CENTRO_DE_COSTO']) assert.deepEqual(dudosasFor('rend_file', [primera, ...resto], autoDetectFor('rend_file')([primera, ...resto])), [], primera);
+  for (const primera of ['', '__EMPTY', 'CC', 'ID_CENTRO_COSTO', 'Código CC', 'COD_CENTRO_DE_COSTO', 'CECO', 'C.C.', 'N° CC', 'Código']) assert.deepEqual(dudosasFor('rend_file', [primera, ...resto], autoDetectFor('rend_file')([primera, ...resto])), [], primera);
   for (const primera of ['EMPRESA', 'CONVENIO', 'CENTRO DE TRABAJO']) assert.deepEqual(dudosasFor('rend_file', [primera, ...resto], autoDetectFor('rend_file')([primera, ...resto])), ['ccCodeColumn'], primera);
   assert.deepEqual(dudosasFor('rend_file', resto, autoDetectFor('rend_file')(resto)), ['ccCodeColumn'], 'el nombre del centro no es el código');
 });

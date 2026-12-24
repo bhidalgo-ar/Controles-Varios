@@ -450,7 +450,7 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
     sinTerminar++;
     cola = cola.then(() => leer(files)).catch(err => () => {
       preguntando = false; enEspera = [];
-      showToast(`Error al procesar: ${err.message}`, 'danger');
+      files.filter(f => !rejected.some(r => r.fileName === f.name)).forEach(f => noSeLeyo(f, err));
       commit(entries);
     }).then(cerrar => { sinTerminar--; return cerrar?.(); });
   };

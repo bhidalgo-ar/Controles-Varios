@@ -82,6 +82,8 @@
 // la pantalla de confirmación (vista previa + "Confirmar y procesar"), porque el
 // analista tiene que ver que subió el archivo correcto antes de procesarlo.
 // Derivarlo le sacaría esa pantalla sin que nadie lo pidiera.
+// En el Paso 2 esa pantalla se saltea si el nombre del archivo ya dice qué es
+// (D-165): las primeras filas se ven igual desplegando el renglón.
 
 import { detectHeaders as detectHeadersXlsx, parseNominaMaestra } from '../parsers/nominaMaestra.js';
 import { parseResumenLargo } from '../parsers/resumenLargoExcel.js';

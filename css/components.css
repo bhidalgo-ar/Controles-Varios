@@ -2130,7 +2130,7 @@ a.anio__celda:focus-visible { outline: 2px solid var(--celeste); outline-offset:
 
 .zona {
   display: flex; align-items: center; gap: var(--sp-4);
-  margin-bottom: var(--sp-3); padding: var(--sp-6) var(--sp-5);
+  margin: var(--sp-3) 0; padding: var(--sp-6) var(--sp-5);
   border: 2px dashed var(--celeste-border); border-radius: 14px;
   background: var(--celeste-dim); cursor: pointer;
 }

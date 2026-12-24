@@ -5139,6 +5139,32 @@ comparar todo (D-107). En la grilla ese lleva un signo de exclamación.
 
 **El año que se abre** es el de la última corrida guardada, no el del calendario: en enero se está mirando el que cerró.
 
+## D-165 — Cargar todos los archivos juntos: qué decide la app y qué pregunta
+
+**Fecha:** 24/12/2026 · **Decidió:** Willy la zona única, que la app reconozca cada archivo y que pregunte sólo lo que no pudo resolver; los
+criterios de abajo, la sesión. Cuatro auditorías lo probaron en el navegador para refutarlo: cada una encontró caminos por los que un
+control corría con otro archivo u otra columna sin que se viera, y de ahí sale casi todo lo que sigue.
+
+**El criterio:** un archivo o una columna equivocada no da un error, da un número coherente. Ante la duda se pregunta.
+
+**Qué archivo es.** Lo dice la sigla del nombre, y tiene que haber un solo lugar posible. No se decide por descarte ni por el contenido. Una
+palabra común («costo», «sueldos») no alcanza, y una que dice que es otro reporte pesa más que la sigla («Rendimiento por empleado» no es el
+de centros). Un lugar ocupado no se pisa: se pregunta.
+
+**Qué columna es.** Se usa sin preguntar la que se llama igual que el concepto, o la que trae su código con un nombre parecido. La que sólo se
+parece se muestra antes. En el Tabulado queda ofrecida y sin asignar.
+- En el Rendimiento, la primera columna es el código de centro sólo si no tiene título o si su título habla de un centro.
+- Una columna confirmada que ya no viene se pregunta siempre, con la nueva ofrecida. La excepción es el mismo código con otro nombre (D-039).
+
+**Qué se guarda.** Lo que alguien eligió. Lo que la app reconoció sola se reconoce de nuevo cada mes; guardarlo lo haría pasar por una
+decisión del analista, que siempre gana. Al contestar una columna de un reporte se guarda el formulario entero, con las que estaban
+plegadas. Una opcional del Tabulado que se deja sin columna queda dicha y no se vuelve a ofrecer; se deshace con «⊘».
+
+**El catálogo propio se lee primero** cuando viene en la misma tanda, porque dice cómo se llaman las columnas de los demás. Si hay que contestar
+algo sobre él, los otros esperan. Cargarlo después no vuelve a leer lo que ya estaba.
+
+**La pantalla y lo que corre no se separan.** Un archivo compartido por dos controles es uno solo, se destilde lo que se destilde.
+
 ## D-139 — Modo revisión: qué es una decisión y contra qué se guarda
 
 **Fecha:** 24/12/2026 · **Decidió:** Willy el modo, las cuatro respuestas, que los motivos vayan primero y que se sume al Excel; los
