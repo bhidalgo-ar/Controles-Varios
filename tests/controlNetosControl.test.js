@@ -527,7 +527,7 @@ assert('si se pagó más de lo que se descontó, avisa y nombra el legajo, sin m
   avisoAnticipo([mensualConAnticipo, { ...pagoDelAnticipo, '3024-ACRED_ANTIC': 350000, NETO: 350000 }])[0]?.includes('el legajo 1 ')
   && cierraCon([mensualConAnticipo, { ...pagoDelAnticipo, '3024-ACRED_ANTIC': 350000, NETO: 350000 }]));
 assert('el anticipo pagado y nunca descontado también se avisa',
-  avisoAnticipo([fila('1', { NETO: NETO_TEO }), pagoDelAnticipo]).length === 1);
+  avisoAnticipo([fila('1', { '3024-ACRED_ANTIC': null, NETO: NETO_TEO }), pagoDelAnticipo]).length === 1);
 assert('un importe pagado de más sigue saliendo aunque haya anticipo',
   Math.abs(runControlNetos(escalaRows, [{ ...mensualConAnticipo, NETO: NETO_TEO - 250000 }, pagoDelAnticipo], mapping)
     .rows[0].residuo - 50000) < 0.01);
