@@ -404,7 +404,7 @@ img { max-width: 100%; height: auto; display: block; }
 
 /* En el celular la barra se llevaba cuatro renglones: los botones van más chicos y «← Volver a…» se corta con puntos. */
 @media (max-width: 600px) {
-  .app-header { gap: 6px var(--sp-2); padding-inline: var(--sp-3); }
+  .app-header { gap: 6px var(--sp-2); padding-block: 6px; }
   .app-header__spacer { display: none; }
   .app-header .btn { padding: 5px 10px; font-size: 12.5px; min-height: 0; }
   .app-header__nav .btn { display: block; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

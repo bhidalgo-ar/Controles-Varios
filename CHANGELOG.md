@@ -7,6 +7,17 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(resultados): el Detalle, mirado con archivos reales en la compu y en el celular — 2026-12-24
+
+- **Legajos largos.** En la Planilla, un legajo de siete cifras salía cortado («10002…») y no se distinguía del siguiente. La columna toma ahora el
+  ancho del legajo más largo.
+- **Planilla en el celular.** Quedaban fijos el legajo y el nombre, y no quedaba lugar para los importes. Queda fijo sólo el legajo.
+- **Fichas en el celular.** El importe baja a su propio renglón: al lado, dejaba el nombre en una palabra por línea. La barra de filtros ya no se
+  sale de la pantalla.
+- **Barra de arriba en el celular.** El veredicto se muestra entero o no se muestra (se veía un «1…»), y los botones ya no quedan pegados al borde.
+- **Variación de sueldos y conceptos, Acumuladores Ganancias:** los textos en singular cuando es un solo legajo.
+- **Fichas de los asientos y de Acumuladores Ganancias:** la conclusión mandaba a «la tabla de abajo», que está arriba.
+
 ### fix(asistente): cargar todo junto, corregido con los archivos reales de nueve clientes — 2026-12-24
 
 Se soltaron juntos los archivos del mes de cada cliente, con el nombre con el que los guarda el equipo, y se corrió hasta el resultado (D-171).

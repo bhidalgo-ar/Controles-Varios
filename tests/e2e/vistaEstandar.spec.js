@@ -174,6 +174,54 @@ test('al scrollear a la derecha, las columnas congeladas y el rótulo de la band
   expect(pos.rotulos.some(r => r.left >= pos.finCongeladas - 1)).toBe(true);
 });
 
+test('en el celular la planilla deja fijo sólo el legajo, y los importes se ven', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('[role="tab"]', { hasText: /^Planilla$/ }).click();
+  const wrap = page.locator('.rb-grid-wrap').first();
+  await expect(wrap).toBeVisible();
+  await wrap.evaluate(el => { el.scrollLeft = 200; });
+
+  const pos = await wrap.evaluate(el => {
+    const izq = el.getBoundingClientRect().left;
+    const x = sel => el.querySelector(sel).getBoundingClientRect().left - izq;
+    return {
+      corrido: el.scrollLeft,
+      legajo: [x('thead tr:nth-child(2) th'), x('tbody tr td')],
+      nombre: [x('thead tr:nth-child(2) th:nth-child(2)'), x('tbody tr td:nth-child(2)')],
+    };
+  });
+  expect(pos.corrido).toBe(200);
+  for (const v of pos.legajo) expect(Math.abs(v)).toBeLessThanOrEqual(1.5);
+  for (const v of pos.nombre) expect(v).toBeLessThan(0);
+});
+
+test('en el celular el importe de la ficha baja a su renglón y nada se sale de la pantalla', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.locator('.results-chip', { hasText: 'Todos' }).click();
+  const ficha = page.locator('.ficha').first();
+  await expect(ficha).toBeVisible();
+  const nombre = await ficha.locator('.ficha__main').boundingBox();
+  const importe = await ficha.locator('.ficha__right').boundingBox();
+  expect(importe.y).toBeGreaterThanOrEqual(nombre.y + nombre.height - 1);
+  const barra = await page.locator('.results-toolbar').first().evaluate(el => [el.scrollWidth, el.clientWidth]);
+  expect(barra[0]).toBeLessThanOrEqual(barra[1] + 1);
+});
+
+test('un legajo largo se lee entero en la columna congelada', async ({ page }) => {
+  const [necesita, tiene] = await page.evaluate(async () => {
+    const { renderRubroGrid } = await import('/js/ui/resultBlocks.js');
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const { tableEl } = renderRubroGrid(host, {
+      columns: [{ key: 'legajo', label: 'Legajo', band: 'ID' }, { key: 'nombre', label: 'Nombre', band: 'ID' }],
+      rows: [{ legajo: '9000001', nombre: 'ERVITI WALTER' }],
+    });
+    const td = tableEl.tBodies[0].rows[0].cells[0];
+    return [td.scrollWidth, td.clientWidth];
+  });
+  expect(necesita).toBeLessThanOrEqual(tiene);
+});
+
 test('la preferencia de solapa se guarda por control Y por estado', async ({ page }) => {
   await page.locator('[role="tab"]', { hasText: /^Planilla$/ }).click();
   const guardado = await page.evaluate(() => ({
