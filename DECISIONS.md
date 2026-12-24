@@ -5179,8 +5179,11 @@ mañana la app agrupa distinto, lo respondido sigue valiendo; si el importe camb
 **Nada queda afuera sin decirlo.** Un control que no junta motivos entra de a un legajo, o entero si no dice a quiénes marcó. Lo que
 marcó y no es de un legajo (un archivo que no se pudo leer) también espera respuesta. Los que quedaron sin controlar se nombran al pie.
 
-**«Dejar para después» no resuelve.** Con decisiones sin resolver la corrida se puede marcar como revisada, y se pregunta antes: el
-mockup lo dejaba abierto y **falta que Willy lo confirme**. A quien no usó el modo no se le pregunta nada.
+**«Dejar para después» no resuelve.** Con decisiones sin resolver la corrida se puede marcar como revisada, y se pregunta antes: Willy
+lo confirmó el 24/12/2026, por ahora así. A quien no usó el modo no se le pregunta nada.
+
+**El Excel de «Exportar corrida» lleva la hoja «Decisiones»**, con legajo y sin nombre (Willy, 24/12/2026). Si ese archivo va a un cliente, hay
+que sacarla antes.
 
 **Con la corrida marcada como revisada** las respuestas se ven y no se cambian. Dos pestañas no se pisan: la segunda avisa.
 
