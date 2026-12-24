@@ -968,7 +968,7 @@ probar el borrado.
 | **Inicio, dos corridas del mismo mes** | Corré un control que dé rojo y después, en otra corrida, uno distinto que dé verde | El mes sigue en rojo y dice cuántos controles tienen diferencias. «Seguir revisando» abre la que está en rojo | El mes pasa a verde, o «Resultados» abre la otra |
 | **Inicio, repetir uno definitivo** | Marcá como revisado un control con diferencias, corregí el archivo y corrélo de nuevo | El mes mejora recién cuando marcás la corrida nueva | Mejora antes de marcarla, o no mejora después |
 | **Inicio, meses ya corridos** | Recorré los meses anteriores con las flechas | Todo color que no era el que recordabas se explica con lo que abre el botón de la fila | Un color que no se explica: pasanos el cliente y el mes |
-| **«Estado mensual»** | Mirá las columnas de un cliente que conozcas | Están los controles que usa ese cliente, y son legibles | Son tantas que no se puede leer: decinos |
+| **«Estado mensual»** (D-166) | Abrilo en un cliente con varios meses corridos | Cada control que usa está en un renglón, el número coincide con el de esa corrida y un toque la abre | Falta un control que ese cliente corre, o el número es otro |
 | **Resultados, borrar una corrida** | Borrá un borrador de prueba y mirá el inicio y «Estado mensual» | Esa corrida no está y las demás siguen igual. En una definitiva, el botón está apagado | Falta otra corrida |
 
 **Sin resolver:** si corrés el mismo control para dos empresas del mismo cliente y mes, el inicio muestra sólo la última. Fijate si te

@@ -7,6 +7,14 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(estado-mensual): el año entero de un cliente sin desplazarse — 2026-12-24
+
+Decimotercer paso del rediseño (D-166).
+- Los controles van en renglones y los doce meses en columnas. Aparecen los que ese cliente corrió alguna vez; los demás se nombran abajo.
+- El número de cada celda es cuántos no cerraron y el color es el de siempre, con el mismo umbral. Un toque abre esa corrida.
+- Un mes que tiene sólo un borrador se ve con borde punteado: hay algo corrido y falta marcarlo como revisado.
+- Una frase dice cómo cerró el último mes y cuál fue el peor del año. Se puede dejar sólo los controles que tuvieron diferencias.
+
 ### feat(asistente): los controles del mes pasado ya vienen marcados y cada resultado se abre apenas termina — 2026-12-24
 
 Duodécimo paso del rediseño (D-164).

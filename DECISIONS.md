@@ -5107,6 +5107,22 @@ busca. Un control sin grupo aparece en «Otros» y un test lo frena. La frase de
 **Abrir un resultado antes de que termine la corrida** muestra lo mismo que se va a guardar. Se guarda igual que antes, todo junto al
 final: si se cancela, lo que se estaba mirando no queda.
 
+## D-166 — Estado mensual: qué controles aparecen y qué dice cada celda
+
+**Fecha:** 24/12/2026 · **Decidió:** Willy la grilla (controles en renglones, meses en columnas, sólo los que el cliente usa, el
+número y el color); los criterios de abajo, la sesión.
+
+**«Los que usa»** son los que ese cliente corrió alguna vez, en cualquier año, borrador o definitivo. No los que se le ofrecen: un
+cliente de Meta4 tendría veintiuno en blanco. Los ofrecidos que nadie corrió se nombran abajo, porque también es una respuesta.
+
+**Un borrador no se pinta.** La grilla cuenta definitivos, como siempre. Donde hay sólo un borrador la celda lo dice con borde
+punteado, sin color ni número: antes se veía igual que un mes sin correr.
+
+**«Con diferencias»** en la frase de arriba y en el filtro no incluye al amarillo sin ninguna diferencia, que es un control que no pudo
+comparar todo (D-107). En la grilla ese lleva un signo de exclamación.
+
+**El año que se abre** es el de la última corrida guardada, no el del calendario: en enero se está mirando el que cerró.
+
 ## D-140 — El verde sólo sale si de verdad se comparó
 
 **Fecha:** 24/12/2026 · **Decidió:** Guille, al aprobar las recomendaciones del informe de auditoría del código. Lo que

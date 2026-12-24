@@ -1,10 +1,5 @@
-// checklistHeaderContrast.spec.js — La pantalla "Estado de controles"
-// (js/ui/checklistView.js) pinta sus dos tablas con `.data-table`, no con
-// `table.rb-grid`: el fix de #108/#110 (table.rb-grid thead th) no la
-// alcanza. Sus <th> ponen background:var(--color-bg-subtle) sin poner color,
-// así que heredaban el color:white de `.data-table thead` — texto blanco
-// sobre gris claro, ilegible en modo claro (mismo bug que #108, acá sin
-// arreglar hasta ahora).
+// checklistHeaderContrast.spec.js — Los encabezados de «Estado mensual» se leen en los dos temas. Sus dos tablas
+// (js/ui/checklistView.js) no usan `table.rb-grid`, así que el arreglo de contraste de #108/#110 no las alcanza.
 
 import { test, expect } from '@playwright/test';
 
@@ -54,12 +49,12 @@ for (const colorScheme of ['light', 'dark']) {
   test.describe(`tema ${colorScheme}`, () => {
     test.use({ colorScheme });
 
-    test('el encabezado de la grilla mensual se lee', async ({ page }) => {
+    test('el encabezado de la grilla del año se lee', async ({ page }) => {
       await page.goto(FIXTURE);
-      const periodo = await headerColors(page, 'table.data-table thead th');
-      expect(periodo.texto).toBe('Período');
-      expect(contrastRatio(periodo.color, periodo.fondo),
-        `"Período": ${periodo.color} sobre ${periodo.fondo}`).toBeGreaterThanOrEqual(4.5);
+      const control = await headerColors(page, 'table.anio thead th');
+      expect(control.texto).toBe('Control');
+      expect(contrastRatio(control.color, control.fondo),
+        `"Control": ${control.color} sobre ${control.fondo}`).toBeGreaterThanOrEqual(4.5);
     });
 
     test('el encabezado de "Borradores pendientes" se lee', async ({ page }) => {

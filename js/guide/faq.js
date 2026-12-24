@@ -373,11 +373,11 @@ export const FAQ = [
     question: '¿Por qué corrí un control y no lo veo en la lista ni en «Estado mensual»?',
     answer: [
       'En el inicio, fijate el mes de arriba: la lista arranca en el actual. Si corriste otro período, cambialo con las flechas. Los cuadraditos de cada fila dicen cómo cerraron los últimos seis meses: apoyá el mouse y leés cuál es.',
-      'En «Estado mensual» la grilla cuenta sólo las corridas definitivas. Abrí la tuya y tocá «Marcar como revisado», o tildá «Incluir borradores». Los borradores también están listados abajo de la grilla.',
-      'En esa grilla, «Generar Reporte» de Brutos, GS Pers y NR tiene columna recién cuando hay una corrida para mostrar. El botón de cada fila del inicio también sigue al mes que estás mirando.',
+      'En «Estado mensual» la grilla cuenta sólo las corridas definitivas. Si la tuya es un borrador, la celda tiene el borde punteado: tocala para abrirla y marcala con «Marcar como revisado», o tildá «Incluir borradores». También están listados abajo.',
+      'La grilla muestra los controles que ese cliente corrió alguna vez; los que nunca se corrieron se nombran abajo. Si hay más de un año, elegilo arriba. El botón de cada fila del inicio también sigue al mes que estás mirando.',
       'Si no está en ningún lado, puede haber sido una «Ejecución rápida», que no se guarda, o haberse hecho en otra PC u otro navegador. Tampoco se guarda si cerraste la página antes de que terminara.',
     ],
-    keywords: ['sin correr este mes', 'no quedó guardado', 'checklist', 'estado de controles', 'período', 'incluir borradores', 'se perdió'],
+    keywords: ['sin correr este mes', 'no quedó guardado', 'checklist', 'estado de controles', 'estado mensual', 'período', 'incluir borradores', 'se perdió'],
   },
   {
     id: 'volver-a-correr',

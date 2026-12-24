@@ -85,8 +85,10 @@ test('una corrida vieja ilegible no impide abrir la de este mes ni el checklist'
   const cliente = await page.evaluate(async () => (await (await import('/js/db.js')).getClientByCode('BANFIELD')).id);
   await irA(page, `/checklist/${cliente}`);
   await page.locator('#js-include-drafts').check();
-  await expect(page.locator('.data-table').first().locator('td[data-runid]')).toHaveCount(2);
-  await expect(page.locator('.data-table').first().locator('td[title^="Sin controlar"]')).toHaveCount(1);
+  await expect(page.locator('a.anio__celda--ok')).toHaveCount(1);
+  // En enero el mes anterior está en la grilla del otro año.
+  if (mes(1).slice(0, 4) !== mes(0).slice(0, 4)) await page.locator(`[data-anio="${mes(1).slice(0, 4)}"]`).click();
+  await expect(page.locator('a.anio__celda--unchecked')).toHaveCount(1);
 });
 
 test('el JSON dice «Definitivo» si se marcó antes de exportar, y una definitiva no se puede borrar', async ({ page }) => {
