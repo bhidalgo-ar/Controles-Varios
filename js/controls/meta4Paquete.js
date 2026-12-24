@@ -53,6 +53,9 @@ import {
 import {
   NECESIDADES_PLANILLAS, TITULOS_PLANILLAS, COLUMNAS_PLANILLAS, ARCHIVOS_PLANILLAS, calcularPlanilla10, calcularPlanilla12,
 } from './meta4PaquetePlanillas.js';
+import {
+  NECESIDADES_HABERES, TITULOS_HABERES, COLUMNAS_HABERES, calcularSac, calcularConceptoFalta, calcularAumentoSinRetro,
+} from './meta4PaqueteHaberes.js';
 import { resumenStats, resumenPorLegajo } from './resumenStats.js';
 import { renderResumenDetalle, renderVerdict, renderTiles, renderIssues, renderChecks } from '../ui/resultBlocks.js';
 import { renderPlanillaPanel } from '../ui/planillaPanel.js';
@@ -389,7 +392,7 @@ export function armarPaquete(tablas, { legajoKeyMode, empresas = [], parametros 
     const leg = keyFn(r.ID_EMPLEADO);
     if (filtraEmpresa && !estuvoEnLaEmpresa(leg) && histEmp.size) continue;
     if (!fases.has(leg)) fases.set(leg, []);
-    fases.get(leg).push({ alta: fechaPaquete(r.FEC_ALTA_EMPLEADO), baja: fechaPaquete(r.FEC_BAJA) });
+    fases.get(leg).push({ alta: fechaPaquete(r.FEC_ALTA_EMPLEADO), baja: fechaPaquete(r.FEC_BAJA), antiguedad: fechaPaquete(r.FEC_ANTIGUEDAD) });
   }
 
   const tpEmpl = new Map();
@@ -877,6 +880,8 @@ export const NECESIDADES = {
         sinElla: 'no lee un CBU cargado en el número de cuenta ni reconoce una cuenta sueldo por número' },
       { tabla: 'datos_pago', columna: 'FEC_ULT_ACTUALIZAC', falta: p => !tieneColumna(p, 'datos_pago', 'FEC_ULT_ACTUALIZAC'),
         sinElla: 'no ve los cambios de CBU del mes' },
+      { tabla: 'empleados', falta: p => !p.tablas.empleados,
+        sinElla: 'no ve un CUIL repetido, ni si dos legajos con el mismo CBU son la misma persona' },
     ],
     pide: [], archivos: [],
   },
@@ -938,6 +943,7 @@ export const NECESIDADES = {
   ...NECESIDADES_AUSENTISMO,
   ...NECESIDADES_PLANILLAS,
   ...NECESIDADES_ACREDITACION,
+  ...NECESIDADES_HABERES,
 };
 
 /**
@@ -1912,6 +1918,53 @@ const sinBanco = (b) => { const s = String(b ?? '').trim(); return !s || (/^\d+$
 /** 06: un código de banco propio de la base se traduce a la entidad de la mayoría de sus cuentas (≥ 60 % y ≥ 3). */
 const MAYORIA_BANCO = 0.6;
 
+/**
+ * 06: el mismo CBU o el mismo CUIL en dos legajos (D-175). Una persona con dos
+ * legajos (pluriempleo, reingreso) repite las dos cosas y está bien: lo que se
+ * marca es la misma cuenta en personas distintas, y el mismo CUIL cobrando dos
+ * veces en la misma empresa. Se mira a quien cobró en el mes contra todos los
+ * datos de pago vigentes, también los de quien no cobró.
+ *
+ * @param {Map<string, Set<string>>} cbus - legajo → sus CBU vigentes al cierre del mes
+ * @returns {{ hallazgos: { leg, cbu, sugerencia, obs }[], mismaPersona: number, hayCuil: boolean }}
+ */
+function repetidosBancarios(p, period, legs, cbus) {
+  const cuil = new Map();
+  for (const r of p.tablas.empleados || []) {
+    const c = String(r.CUIL ?? '').replace(/\D/g, '');
+    if (c.length === 11 && !/^0+$/.test(c)) cuil.set(p.keyFn(r.ID_EMPLEADO), c);
+  }
+  const agrupar = (pares) => {
+    const m = new Map();
+    for (const [k, leg] of pares) { if (!m.has(k)) m.set(k, new Set()); m.get(k).add(leg); }
+    return [...m].filter(([, ls]) => ls.size > 1);
+  };
+  const cobro = new Set(legs);
+  const lista = (ls) => ls.map(l => `${l}${cobro.has(l) ? '' : ' (no cobró en el mes)'}`).join(', ');
+  const hallazgos = [];
+  const mismaPersona = new Set();
+  for (const [cbu, ls] of agrupar([...cbus].flatMap(([leg, xs]) => [...xs].map(c => [c, leg])))) {
+    for (const leg of ls) {
+      if (!cobro.has(leg)) continue;
+      const otros = [...ls].filter(o => o !== leg && !(cuil.has(leg) && cuil.get(o) === cuil.get(leg))).sort();
+      if (!otros.length) { mismaPersona.add(leg); continue; }
+      const seSabe = cuil.has(leg) && otros.every(o => cuil.has(o));
+      hallazgos.push({ leg, cbu, sugerencia: seSabe ? 'real' : null,
+        obs: `El mismo CBU está en ${otros.length === 1 ? 'el legajo' : 'los legajos'} ${lista(otros)}, ${seSabe ? 'con otro CUIL: los dos pagos van a la misma cuenta y son personas distintas' : 'y no se pudo ver si es la misma persona (falta el CUIL)'}. Confirmar la cuenta con el empleado.` });
+    }
+  }
+  for (const [, ls] of agrupar(legs.filter(l => cuil.has(l)).map(l => [cuil.get(l), l]))) {
+    for (const leg of ls) {
+      const lugar = (l) => `${p.sociedad.get(l) ?? ''}|${p.empresaDe(l, period) ?? ''}`;
+      const otros = [...ls].filter(o => o !== leg && lugar(o) === lugar(leg)).sort();
+      if (!otros.length) { mismaPersona.add(leg); continue; }
+      hallazgos.push({ leg, cbu: '', sugerencia: null,
+        obs: `El mismo CUIL cobró en el mes con otro legajo de la misma empresa (${otros.join(', ')}): puede ser una persona con dos puestos, o un pago duplicado.` });
+    }
+  }
+  return { hallazgos, mismaPersona: mismaPersona.size, hayCuil: cuil.size > 0 };
+}
+
 function runM4pBancariosCalculo(_primaryRows, _tabRows, mapping) {
   const e = sinPaquete(mapping); if (e) return e;
   const { paquete: p, period } = mapping;
@@ -1938,13 +1991,17 @@ function runM4pBancariosCalculo(_primaryRows, _tabRows, mapping) {
   const legs = p.liquidados(period);
   const legSet = new Set(legs);
   const vig = new Map();
+  const cbus = new Map();                // todos los legajos con dato vigente, hayan cobrado o no
   for (const r of p.tablas.datos_pago || []) {
     const leg = p.keyFn(r.ID_EMPLEADO);
     // Vigente al cierre del mes: una fila que terminó después (el CBU cambió más tarde) es la que se usó para pagarlo.
     const hasta = fechaPaquete(r.FEC_FIN);
-    if (!legSet.has(leg) || (hasta && hasta < fin)) continue;
+    if (hasta && hasta < fin) continue;
     const desde = fechaPaquete(r.FEC_INICIO);
     if (desde && desde > fin) continue;
+    const { cbu } = cbuDe(r, p.param('cbu_en_numero_de_cuenta', leg, period));
+    if (cbu && cbuValido(cbu)) { if (!cbus.has(leg)) cbus.set(leg, new Set()); cbus.get(leg).add(cbu); }
+    if (!legSet.has(leg)) continue;
     if (!vig.has(leg)) vig.set(leg, []);
     vig.get(leg).push(r);
   }
@@ -2059,9 +2116,20 @@ function runM4pBancariosCalculo(_primaryRows, _tabRows, mapping) {
       }
     }
   }
+  const repetidos = repetidosBancarios(p, period, legs, cbus);
+  for (const h of repetidos.hallazgos) {
+    const r = (vig.get(h.leg) || []).find(x => !h.cbu || cbuDe(x, pNcDe(h.leg)).cbu === h.cbu);
+    const fp = String(r?.ID_FORMA_PAGO ?? '').trim();
+    const colNeto = colNetoDe(h.leg);
+    filas.push({ legajo: h.leg, forma: fp, nombreForma: formas.get(fp) || '', cbu: h.cbu, banco: String(r?.ID_BANCO ?? '').trim(),
+      neto: colNeto ? centavos(p.suma(h.leg, period, [colNeto])) : null, alerta: true, sugerencia: h.sugerencia, repetido: h.cbu ? 'cbu' : 'cuil', obs: h.obs });
+  }
   filas.sort((a, b) => Number(b.alerta) - Number(a.alerta) || String(a.legajo).localeCompare(String(b.legajo)));
   const conAlerta = new Set(filas.filter(f => f.alerta).map(f => f.legajo));
   const notas = contexto(p);
+  notas.push(`Mismo CBU en dos legajos: se compara a quien cobró en el mes contra todos los datos de pago vigentes. ${repetidos.hayCuil
+    ? `Mismo CUIL: entre los que cobraron. ${repetidos.mismaPersona} legajo${repetidos.mismaPersona === 1 ? '' : 's'} repite${repetidos.mismaPersona === 1 ? '' : 'n'} CBU o CUIL porque son la misma persona con más de un legajo: no se marca${repetidos.mismaPersona === 1 ? '' : 'n'}.`
+    : 'El paquete no trae el CUIL (tabla empleados): no se controla el CUIL repetido.'}`);
   notas.push(`Exige CBU la forma de pago cuyo nombre dice "transferencia"; un CBU de sólo ceros cuenta como vacío y un CBU válido cargado en el número de cuenta se acepta (${nCbuCuenta} datos de pago).`);
   const pedidos = parametrosCliente.filter(x => x.nombre === 'banco_maestro_es_pagador');
   if (!hayBanco) {
@@ -2769,6 +2837,10 @@ export const runM4pPlanillaAusencias = deOtroArchivo('m4p_planilla_ausencias',
   (p, period, notas, mapping) => calcularPlanilla12(p, period, contextoPlanilla(notas, mapping), mapping.archivos?.planilla || []));
 export const runM4pAcreditacion = deOtroArchivo('m4p_acreditacion',
   (p, period, notas, mapping) => calcularAcreditacion(p, period, notas, mapping.archivos?.acreditacion || []));
+// 23, 24 y 25 (D-175).
+export const runM4pSac = deOtroArchivo('m4p_sac', calcularSac);
+export const runM4pConceptoFalta = deOtroArchivo('m4p_concepto_falta', calcularConceptoFalta);
+export const runM4pAumentoSinRetro = deOtroArchivo('m4p_aumento_sin_retro', calcularAumentoSinRetro);
 
 // ── summarize: uno para todos ───────────────────────────────────────────
 
@@ -2787,6 +2859,7 @@ const TITULOS = {
   ...TITULOS_AUSENTISMO,
   ...TITULOS_PLANILLAS,
   ...TITULOS_ACREDITACION,
+  ...TITULOS_HABERES,
 };
 
 /** "Específico del cliente": un renglón por parámetro que el control usó con un valor distinto del de la norma. */
@@ -2921,6 +2994,9 @@ export const summarizeM4pAusentismo = summarizeM4p;
 export const summarizeM4pPlanillaNovedades = summarizeM4p;
 export const summarizeM4pPlanillaAusencias = summarizeM4p;
 export const summarizeM4pAcreditacion = summarizeM4p;
+export const summarizeM4pSac = summarizeM4p;
+export const summarizeM4pConceptoFalta = summarizeM4p;
+export const summarizeM4pAumentoSinRetro = summarizeM4p;
 
 // ── Pantalla de resultados ───────────────────────────────────────────────────
 
@@ -2940,7 +3016,7 @@ export function columnasDe(results) {
   const obs = { key: 'obs', label: 'Observación', band: 'Revisión', cell: f => esc(f.obs || '—'), csv: f => f.obs || '' };
   const sug = { key: 'sugerencia', label: 'Sugerencia del control', band: 'Revisión', close: true,
     cell: f => esc(SUGERENCIA[f.sugerencia] || '—'), csv: f => SUGERENCIA[f.sugerencia] || '' };
-  for (const tabla of [COLUMNAS_ENTREGABLES, COLUMNAS_CONTRIBUCIONES, COLUMNAS_AUSENTISMO, COLUMNAS_PLANILLAS, COLUMNAS_ACREDITACION]) {
+  for (const tabla of [COLUMNAS_ENTREGABLES, COLUMNAS_CONTRIBUCIONES, COLUMNAS_AUSENTISMO, COLUMNAS_PLANILLAS, COLUMNAS_ACREDITACION, COLUMNAS_HABERES]) {
     if (tabla[id]) return tabla[id]({ legajo, obs, sug });
   }
   if (id === 'm4p_netos') {
@@ -3186,3 +3262,6 @@ export const renderM4pAusentismoResults = renderM4p;
 export const renderM4pPlanillaNovedadesResults = renderM4p;
 export const renderM4pPlanillaAusenciasResults = renderM4p;
 export const renderM4pAcreditacionResults = renderM4p;
+export const renderM4pSacResults = renderM4p;
+export const renderM4pConceptoFaltaResults = renderM4p;
+export const renderM4pAumentoSinRetroResults = renderM4p;

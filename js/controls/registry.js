@@ -294,6 +294,9 @@ import {
   runM4pPlanillaNovedades, summarizeM4pPlanillaNovedades, renderM4pPlanillaNovedadesResults,
   runM4pPlanillaAusencias, summarizeM4pPlanillaAusencias, renderM4pPlanillaAusenciasResults,
   runM4pAcreditacion, summarizeM4pAcreditacion, renderM4pAcreditacionResults,
+  runM4pSac, summarizeM4pSac, renderM4pSacResults,
+  runM4pConceptoFalta, summarizeM4pConceptoFalta, renderM4pConceptoFaltaResults,
+  runM4pAumentoSinRetro, summarizeM4pAumentoSinRetro, renderM4pAumentoSinRetroResults,
   UMBRAL_NETOS_PCT, MESES_PRUEBA, MESES_SOBREGIRO, MESES_HABITUAL, columnasDe,
 } from './meta4Paquete.js';
 import {
@@ -1851,11 +1854,13 @@ export const CONTROL_REGISTRY = {
     ...META4_PAQUETE,
     ownTolerance: { note: NOTA_PAQUETE },
     label: 'Datos bancarios',
-    description: 'Controla que cada legajo liquidado en el mes tenga forma de pago y, si cobra por transferencia, un CBU válido.',
+    description: 'Controla que cada legajo liquidado en el mes tenga forma de pago y, si cobra por transferencia, un CBU válido, y que dos personas no cobren en la misma cuenta.',
     help: {
       what: 'Para cada legajo liquidado en el mes, busca el dato de pago vigente: que exista, que tenga forma de '
         + 'pago y, si es transferencia, que el CBU tenga 22 dígitos con los dígitos verificadores correctos (un CBU de '
-        + 'ceros cuenta como vacío). '
+        + 'ceros cuenta como vacío). También marca el mismo CBU en dos legajos con distinto CUIL (se mira contra '
+        + 'todos los datos de pago vigentes, también los de quien no cobró), el mismo CUIL cobrando con dos legajos de '
+        + 'la misma empresa y el CBU que cambió en el mes. '
         + 'Lo que el cliente hace distinto (CBU dentro del número de cuenta, acreditación por CUIL, cuenta sueldo por '
         + 'número, cruce del banco con el CBU) se carga como parámetro del cliente. En pantalla el CBU se muestra sólo '
         + 'con los últimos cuatro dígitos.',
@@ -2140,6 +2145,74 @@ export const CONTROL_REGISTRY = {
     run: runM4pDesglosada,
     summarize: summarizeM4pDesglosada,
     renderResults: renderM4pDesglosadaResults,
+  },
+
+  m4p_sac: {
+    id: 'm4p_sac',
+    ...META4_PAQUETE,
+    ownTolerance: { note: 'Tolera un peso por el redondeo, y un día del semestre por cómo se cuenta la baja: esos se cuentan en las notas. ' + NOTA_PAQUETE },
+    label: 'SAC liquidado contra recalculado',
+    description: 'Recalcula el aguinaldo de cada legajo con la mejor remuneración del semestre y los días trabajados, y lo compara contra lo que se pagó.',
+    help: {
+      what: 'Para cada legajo que cobró SAC en el mes, y en junio y diciembre para todos los que cobraron sueldo, toma la '
+        + 'mejor remuneración mensual del semestre (la base del SAC que guarda Meta4, con los retroactivos en el mes al que '
+        + 'corresponden), la divide por 360 y la multiplica por los días trabajados del semestre (LCT, art. 121 a 123). '
+        + 'Compara contra todo el SAC del semestre pagado hasta ese mes: la mensual, la liquidación final y los ajustes. '
+        + 'Si no da, prueba las explicaciones más comunes rehaciendo la cuenta y dice cuál coincide. También mira a quien '
+        + 'cobró un retroactivo de un semestre cerrado, porque el SAC de ese semestre se tiene que ajustar.',
+      how: [
+        'Corré el paquete Meta4 del período desde el menú del cliente. Necesita los meses del semestre: si faltan, avisa cuál.',
+        'Empezá por los que dicen "Probablemente real": la observación trae la cuenta, para rehacerla a mano.',
+        'Lo que está mal se corrige con un ajuste de SAC, casi siempre en la liquidación siguiente.',
+      ],
+    },
+    run: runM4pSac,
+    summarize: summarizeM4pSac,
+    renderResults: renderM4pSacResults,
+  },
+
+  m4p_concepto_falta: {
+    id: 'm4p_concepto_falta',
+    ...META4_PAQUETE,
+    ownTolerance: { note: 'Mira si el concepto está o no está, no el importe. ' + NOTA_PAQUETE },
+    label: 'Concepto que falta',
+    description: 'Marca a quien cobró un concepto los tres meses anteriores y este mes no.',
+    help: {
+      what: 'Para cada legajo que sigue en la empresa, busca los haberes que cobró en cada uno de los tres meses '
+        + 'anteriores y que este mes no están. No mira lo que va y viene por su naturaleza: horas extras, vacaciones, '
+        + 'enfermedad, licencias, feriados, francos, suspensiones, SAC, anticipos, retroactivos y descuentos. Si un '
+        + 'concepto le falta a la mitad o más de los que lo cobraban, sale un solo aviso por concepto y no uno por legajo.',
+      how: [
+        'Corré el paquete Meta4 del período desde el menú del cliente.',
+        'Empezá por los que dicen "Probablemente real": el concepto le falta a muy pocos de los que lo cobran.',
+        'Si un concepto de ese cliente se cobra un mes sí y otro no (guardias, nocturno), cargalo en el parámetro del cliente "Conceptos que van y vienen" y no se marca más.',
+      ],
+    },
+    run: runM4pConceptoFalta,
+    summarize: summarizeM4pConceptoFalta,
+    renderResults: renderM4pConceptoFaltaResults,
+  },
+
+  m4p_aumento_sin_retro: {
+    id: 'm4p_aumento_sin_retro',
+    ...META4_PAQUETE,
+    ownTolerance: { note: 'Un importe que se movió menos de 0,1 % cuenta como que no se movió. ' + NOTA_PAQUETE },
+    label: 'Aumento sin retroactivo',
+    description: 'Marca los aumentos cargados con vigencia desde un mes que ya se pagó, sin que se haya pagado la diferencia.',
+    help: {
+      what: 'Toma los valores cargados en la fase de alta (sueldo, compensación total) con vigencia en el mes o en los tres '
+        + 'anteriores, y mira si lo liquidado para el mes de la vigencia se movió respecto del mes anterior, sumando los '
+        + 'retroactivos pagados después. Si quedó igual, el aumento está cargado y la diferencia no se pagó. Pasa cuando se '
+        + 'carga después de liquidar, o cuando la paga sube en un mes posterior y nadie liquida la diferencia de los anteriores.',
+      how: [
+        'Corré el paquete Meta4 del período desde el menú del cliente.',
+        'Si el aumento es del mes controlado, la diferencia tiene que salir como retroactivo en la próxima liquidación: guardá la lista.',
+        'La diferencia estimada es lo pagado en el mes por el porcentaje del aumento, en bruto y de un solo mes: sirve para ordenar, no para pagar.',
+      ],
+    },
+    run: runM4pAumentoSinRetro,
+    summarize: summarizeM4pAumentoSinRetro,
+    renderResults: renderM4pAumentoSinRetroResults,
   },
 
   m4p_contribuciones: {

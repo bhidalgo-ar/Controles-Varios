@@ -74,8 +74,10 @@ const controls = Object.values(CONTROL_REGISTRY);
 // Se agregó "planilla_perfumistas" (48º), la Planilla del Sindicato de
 // Perfumistas de COTY: arma desde el Tabulado de Axton el .xls que se sube al
 // portal del sindicato — ver specs/planilla-sindicato-perfumistas-coty.md.
-assert('el registry tiene los 10 de siempre + agrupadores (T9) + acreditaciones (D-021) + las 2 de variaciones (D-023) + acumuladores ganancias + el asiento de FINADIET + la variación entre quincenas de POP + la contabilidad desglosada de COTY + el Control de Netos + el generador de importador de novedades + Novedades vs Liquidación + el Saldo de vacaciones de COTY + el GTN de GSMA + el Neteo del asiento de Marval + los 9 del paquete de Meta4 + el Asiento Piano + los 4 fiscales del paquete (03, 13, 14 y 19) + 09, 11 y 22 + los 5 de contribuciones, ausentismo, planillas y acreditación + el Reporte Oxbow de COPETRO + la Planilla del Sindicato de Perfumistas de COTY',
-  controls.length === 48);
+// Se agregaron "m4p_sac", "m4p_concepto_falta" y "m4p_aumento_sin_retro", los 23,
+// 24 y 25 del paquete de Meta4 (D-175): 49º a 51º.
+assert('el registry tiene los 10 de siempre + agrupadores (T9) + acreditaciones (D-021) + las 2 de variaciones (D-023) + acumuladores ganancias + el asiento de FINADIET + la variación entre quincenas de POP + la contabilidad desglosada de COTY + el Control de Netos + el generador de importador de novedades + Novedades vs Liquidación + el Saldo de vacaciones de COTY + el GTN de GSMA + el Neteo del asiento de Marval + los 9 del paquete de Meta4 + el Asiento Piano + los 4 fiscales del paquete (03, 13, 14 y 19) + 09, 11 y 22 + los 5 de contribuciones, ausentismo, planillas y acreditación + el Reporte Oxbow de COPETRO + la Planilla del Sindicato de Perfumistas de COTY + el SAC recalculado, el concepto que falta y el aumento sin retroactivo',
+  controls.length === 51);
 
 for (const c of controls) {
   assert(`${c.id}: tiene scope`, typeof c.scope === 'string');

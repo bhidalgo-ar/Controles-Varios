@@ -475,7 +475,12 @@ const ADAPTADORES = {
   m4p_acreditacion: deM4p({ a: 'lo acreditado', b: 'el neto' }, null, { casos: casosDeAcreditacion }),
   m4p_bancarios: deM4p({}, null, { caso: f => (/^Forma de pago "/.test(f.obs || '') ? 'forma de pago incorrecta o no configurada'
     : /^Transferencia con CBU de la entidad/.test(f.obs || '') ? 'transferencia con CBU y sin banco en el maestro'
-      : /^Banco del maestro/.test(f.obs || '') ? 'el banco del maestro no es el de la entidad del CBU' : null) }),
+      : /^Banco del maestro/.test(f.obs || '') ? 'el banco del maestro no es el de la entidad del CBU'
+        : f.repetido === 'cbu' ? 'el mismo CBU en otro legajo'
+          : f.repetido === 'cuil' ? 'el mismo CUIL cobró con dos legajos de la misma empresa' : null) }),
+  m4p_sac: deM4p({}, null, { concepto: () => 'SAC', caso: f => f.caso || null }),
+  m4p_concepto_falta: deM4p({}, null, { concepto: f => f.concepto || '', caso: f => f.caso || null }),
+  m4p_aumento_sin_retro: deM4p({}, null, { concepto: f => f.concepto || '', caso: f => f.caso || null }),
   m4p_dotacion: deM4p({}),
   m4p_sobregiros: deM4p({}, null, { caso: f => (f.saldo < 0 ? 'se recuperó de más' : null) }),
   m4p_vencimientos: deM4p({}),

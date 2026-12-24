@@ -1,0 +1,249 @@
+// meta4PaqueteHaberes.test.js — Controles 23 (SAC liquidado contra recalculado), 24 (concepto que falta) y
+// 25 (aumento sin retroactivo) del paquete Meta4, y el CBU o CUIL repetido del 06 (D-175). Un caso por regla.
+// Correr desde la raíz del proyecto:
+//   node --input-type=module < tests/meta4PaqueteHaberes.test.js
+//
+// Datos inventados: legajos 1 a 25, importes redondos, jugadores de Banfield.
+
+globalThis.document = { addEventListener: () => {} };
+globalThis.window   = { matchMedia: () => ({ matches: false }), addEventListener: () => {} };
+
+const {
+  armarPaquete, NECESIDADES, evaluarNecesidades,
+  runM4pSac, runM4pConceptoFalta, runM4pAumentoSinRetro, runM4pBancarios,
+} = await import('./js/controls/meta4Paquete.js');
+const { NECESIDADES_HABERES, TITULOS_HABERES, COLUMNAS_HABERES } = await import('./js/controls/meta4PaqueteHaberes.js');
+const { PARAM_DEFS } = await import('./js/controls/meta4Parametros.js');
+const { CONTROL_REGISTRY } = await import('./js/controls/registry.js');
+const { legajosAlertaIncoherente, corridasRevisadas } = await import('./tests/helpers/legajosAlerta.js');
+
+let ok = 0, fail = 0;
+function assert(desc, val, detalle) {
+  if (val) { console.log('✓', desc); ok++; }
+  else      { console.error('✗', desc, detalle !== undefined ? `\n    ${JSON.stringify(detalle)}` : ''); fail++; }
+}
+const correr = (fn, tablas, { period, ...opts }) => {
+  const r = fn([], [], { paquete: armarPaquete(tablas, opts), period, carga: { tablas } });
+  const problema = legajosAlertaIncoherente(r);
+  if (problema) assert(`legajosAlerta de ${r?.controlId || 'un control'} coincide con sus alertas`, false, problema);
+  return r;
+};
+const del = (r, leg) => (r.filas || []).filter(f => f.legajo === leg);
+
+const COLS = {
+  1002: ['PRECIO SUELDO', 'PR_SUELDO'], 1000: ['SUELDO', 'SUELDO'], 1100: ['ANTIGUEDAD', 'ANTIG'], 1200: ['PRESENTISMO', 'PRESEN'],
+  1300: ['ADICIONAL ZONA', 'ZONA'], 1310: ['ADICIONAL ZONA NUEVO', 'ZONA2'], 1400: ['HORAS EXTRAS 50%', 'HE50'], 1500: ['RETROACTIVO SUELDO', 'RETRO'],
+  4110: ['ENFERMEDAD', 'ENFER'], 1600: ['COMISIONES', 'COMIS'],
+  3600: ['TOTAL PRECIOS PAGAS EXTRAS', 'BASE_SAC'], 580: ['DIAS DESCUENTO AGUINALDO', 'DTO_AGUI'], 5840: ['TOTAL REMUNERATIVO', 'TOT_REM'],
+  3613: ['S.A.C. 1er. SEMESTRE', 'SAC1'], 3623: ['S.A.C. 2do. SEMESTRE', 'SAC2'], 3813: ['EGRESO S.A.C. 1er. SEMESTRE', 'SACE1'],
+  3633: ['AJUSTE SAC 2do SEMESTRE', 'AJU'], 3643: ['AJUSTE SAC 1er SEMESTRE', 'AJU1'], 3556: ['PLUS VACACIONAL', 'PLUS_VAC'], 9000: ['LIQUIDO', 'NETO'],
+};
+const HABERES = ['1000', '1100', '1200', '1300', '1310', '1400', '1500', '4110', '1600', '3613', '3623', '3813', '3633', '3643'];
+const BASE = {
+  conceptos: Object.entries(COLS).map(([ID_CONCEPTO, [NOMBRE_LARGO, N_ACUMULADO]]) => ({ ID_CONCEPTO, NOMBRE_LARGO, N_ACUMULADO })),
+  rl_columnas: Object.values(COLS).map(([, columna]) => ({ tabla: 'RL', columna })),
+  totales: [{ ID_TOTAL: '1', N_TOTAL: 'Haberes' }],
+  normas: HABERES.map(ID_CONCEPTO => ({ ID_CONCEPTO, SALIDA_TOTAL: '1', ID_TOTAL: '' })),
+};
+const finDe = (mes) => `${mes}-${{ '02': 28, '04': 30, '06': 30, '09': 30, 11: 30 }[mes.slice(5)] || 31}`;
+/** Una paga: { columna: valor } de un legajo en un mes, imputada a ese mes o a otro. */
+const paga = (legajo, mes, valores, imput = mes, dia = finDe(mes)) => Object.entries(valores).map(([columna, valor]) => ({
+  legajo, fec_pago: `${dia} 00:00:00`, fec_imputacion: `${finDe(imput)} 00:00:00`, columna, valor: String(valor) }));
+const fase = (ID_EMPLEADO, alta, baja = '', antiguedad = alta) => ({ ID_EMPLEADO, FEC_ALTA_EMPLEADO: `${alta} 00:00:00`, FEC_BAJA: baja && `${baja} 00:00:00`, FEC_ANTIGUEDAD: `${antiguedad} 00:00:00` });
+const SEM = ['2026-01', '2026-02', '2026-03', '2026-04', '2026-05', '2026-06'];
+/** Un semestre entero con la misma remuneración, salvo los meses de `otros`. */
+const semestre = (leg, v, otros = {}) => SEM.flatMap(m => (otros[m] === null ? [] : paga(leg, m, { BASE_SAC: otros[m] ?? v, TOT_REM: otros[m] ?? v, SUELDO: otros[m] ?? v })));
+
+// ── Registro ────────────────────────────────────────────────────────────────
+for (const id of ['m4p_sac', 'm4p_concepto_falta', 'm4p_aumento_sin_retro']) {
+  const c = CONTROL_REGISTRY[id];
+  assert(`${id}: en el registry, con run, summarize y render`, c?.paquete === true && [c.run, c.summarize, c.renderResults].every(f => typeof f === 'function'));
+  assert(`${id}: necesidades, título y columnas`, NECESIDADES[id] === NECESIDADES_HABERES[id] && c.label === TITULOS_HABERES[id] && typeof COLUMNAS_HABERES[id] === 'function');
+}
+
+// ── 23 SAC ──────────────────────────────────────────────────────────────────
+{
+  const acumulado_largo = [
+    // 1: mejor mes abril (1.200.000), SAC 600.000: cierra.
+    ...semestre('1', 1000000, { '2026-04': 1200000 }), ...paga('1', '2026-06', { SAC1: 600000 }),
+    // 2: el SAC salió con junio y no con abril.
+    ...semestre('2', 1000000, { '2026-04': 1200000 }), ...paga('2', '2026-06', { SAC1: 500000 }),
+    // 3: cobró sueldo todo el semestre y no tiene SAC.
+    ...semestre('3', 1000000),
+    // 4: 15 días trabajados, mes mínimo.
+    ...semestre('4', 600000, { '2026-01': null, '2026-02': null, '2026-03': null, '2026-04': null, '2026-05': null }), ...paga('4', '2026-06', { SAC1: 50000 }),
+    // 5: ingresó el 1/4 (90 días): 1.000.000 / 360 × 90.
+    ...semestre('5', 1000000, { '2026-01': null, '2026-02': null, '2026-03': null }), ...paga('5', '2026-06', { SAC1: 250000 }),
+    // 6: 30 días de descuento de aguinaldo: 150 días.
+    ...semestre('6', 1200000), ...paga('6', '2026-03', { DTO_AGUI: 30 }), ...paga('6', '2026-06', { SAC1: 500000 }),
+    // 7: no se le descontaron.
+    ...semestre('7', 1200000), ...paga('7', '2026-03', { DTO_AGUI: 30 }), ...paga('7', '2026-06', { SAC1: 600000 }),
+    // 8: liquidación final el 28/2 con su SAC y reingreso el 1/3: cada tramo con su mejor mes.
+    ...semestre('8', 900000, { '2026-01': 1200000, '2026-02': 900000 }), ...paga('8', '2026-02', { SACE1: 200000 }), ...paga('8', '2026-06', { SAC1: 300000 }),
+    // 9: vino de otra empresa del grupo: el alta es de junio y le pagaron desde la antigüedad.
+    ...paga('9', '2026-06', { BASE_SAC: 1000000, TOT_REM: 1000000, SUELDO: 1000000, SAC1: 500000 }),
+    // 10: el plus vacacional está en la base y el cliente no lo lleva al SAC.
+    ...semestre('10', 1000000, { '2026-02': 1300000 }), ...paga('10', '2026-02', { PLUS_VAC: 300000 }), ...paga('10', '2026-06', { SAC1: 500000 }),
+    // 11: el SAC se pagó el 20 y la mensual del 30 quedó mejor: falta el ajuste.
+    ...semestre('11', 1000000, { '2026-06': 1100000 }), ...paga('11', '2026-06', { SAC1: 500000 }, '2026-06', '2026-06-20'),
+    // 12: SAC sin explicación.
+    ...semestre('12', 1000000), ...paga('12', '2026-06', { SAC1: 400000 }),
+    // 13: medio día de diferencia, por el redondeo de las unidades.
+    ...semestre('13', 1000000), ...paga('13', '2026-06', { SAC1: 501000 }),
+    // 14: todo lo remunerativo, con comisiones que no suman a la base.
+    ...SEM.flatMap(m => paga('14', m, { BASE_SAC: 1000000, TOT_REM: 1500000, SUELDO: 1000000 })), ...paga('14', '2026-06', { SAC1: 750000, TOT_REM: 750000 }),
+  ];
+  const tablas = { ...BASE, acumulado_largo, fases_alta: [
+    ...['1', '2', '3', '6', '7', '10', '11', '12', '13', '14'].map(l => fase(l, '2020-01-01')),
+    fase('4', '2026-06-16'), fase('5', '2026-04-01'), fase('8', '2020-01-01', '2026-02-28'), fase('8', '2026-03-01', '', '2020-01-01'), fase('9', '2026-06-01', '', '2023-04-01'),
+  ] };
+  const r = correr(runM4pSac, tablas, { period: '2026-06' });
+  const f = (l) => del(r, l)[0] || {};
+  assert('SAC: la mejor remuneración del semestre / 360 × días cierra al peso', !f('1').alerta && f('1').esperado === 600000 && f('1').mejorMes === '2026-04' && f('1').dias === 180, f('1'));
+  assert('SAC: calculado sobre un mes que no es el mejor, y dice cuál tomó', f('2').alerta && f('2').dif === -100000 && f('2').caso === 'calculado sobre un mes que no es el mejor' && /01\/2026|05\/2026|06\/2026/.test(f('2').obs), f('2'));
+  assert('SAC: en junio, quien cobró sueldo y no tiene SAC', f('3').caso === 'no cobró SAC' && f('3').sugerencia === 'real' && f('3').dif === -500000, f('3'));
+  assert('SAC: el mínimo de un mes se explica', f('4').caso === 'mínimo de un mes' && f('4').sugerencia === 'explicado' && f('4').dias === 15, f('4'));
+  assert('SAC: un ingreso del semestre, proporcional', !f('5').alerta && f('5').dias === 90, f('5'));
+  assert('SAC: resta los días de descuento de aguinaldo', !f('6').alerta && f('6').dias === 150, f('6'));
+  assert('SAC: sin descontar los días es una diferencia', f('7').caso === 'sin descontar los días' && f('7').sugerencia === 'real' && f('7').dif === 100000, f('7'));
+  assert('SAC: liquidación final y reingreso pegado, cada tramo con su mejor mes', !f('8').alerta && f('8').esperado === 500000, f('8'));
+  assert('SAC: contado desde la antigüedad reconocida', f('9').caso === 'contado desde la antigüedad reconocida' && f('9').sugerencia === 'explicado', f('9'));
+  assert('SAC: sin el plus vacacional en la base', f('10').caso === 'sin las vacaciones en la base' && f('10').dif === -150000, f('10'));
+  assert('SAC: el último mes quedó mejor después de pagar el SAC', f('11').caso === 'falta el ajuste del SAC' && f('11').sugerencia === 'explicado' && f('11').dif === -50000, f('11'));
+  assert('SAC: sin ninguna explicación, probablemente real y con la cuenta', f('12').caso === 'SAC de menos' && f('12').sugerencia === 'real' && f('12').obs.includes('800.000,00'), f('12'));
+  assert('SAC: un día o menos no se marca y se cuenta en las notas', !f('13').alerta && r.notas.some(n => n.includes('1 legajo difiere en 1 día')), r.notas);
+  assert('SAC: todo lo remunerativo, sin contar el propio SAC', f('14').caso === 'calculado sobre todo lo remunerativo', f('14'));
+  assert('SAC: cuenta legajos', r.conteos.evaluados === 14 && r.conteos.alertas === 9, r.conteos);
+
+  // El ajuste de un semestre cerrado: un retroactivo de mayo pagado en agosto sube el mejor mes.
+  const con = (ajuste) => ({ ...BASE, fases_alta: [fase('1', '2020-01-01')], acumulado_largo: [
+    ...semestre('1', 1000000), ...paga('1', '2026-06', { SAC1: 500000 }), ...paga('1', '2026-07', { BASE_SAC: 1000000 }),
+    ...paga('1', '2026-08', { BASE_SAC: 1000000 }), ...paga('1', '2026-08', { BASE_SAC: 200000, ...ajuste }, '2026-05') ] });
+  const sin = correr(runM4pSac, con({}), { period: '2026-08' });
+  assert('SAC: retroactivo de un semestre cerrado sin el ajuste del SAC', del(sin, '1')[0]?.caso === 'falta el ajuste del SAC' && del(sin, '1')[0].sugerencia === 'real' && del(sin, '1')[0].dif === -100000, sin.filas);
+  assert('SAC: ...y con el ajuste cierra', correr(runM4pSac, con({ AJU1: 100000 }), { period: '2026-08' }).conteos.alertas === 0);
+
+  // El ajuste del segundo semestre pagado en enero es del año anterior.
+  const S2 = ['2025-07', '2025-08', '2025-09', '2025-10', '2025-11', '2025-12'];
+  const enero = { ...BASE, fases_alta: [fase('1', '2020-01-01')], acumulado_largo: [...S2.flatMap(m => paga('1', m, { BASE_SAC: 1000000 })),
+    ...paga('1', '2025-12', { SAC2: 450000 }), ...paga('1', '2026-01', { BASE_SAC: 1000000, AJU: 50000 })] };
+  const rE = correr(runM4pSac, enero, { period: '2026-01' });
+  assert('SAC: el ajuste del 2.º semestre que se paga en enero es del año anterior', rE.filas.length === 1 && rE.filas[0].semestre === '2.º semestre 2025' && !rE.filas[0].alerta, rE.filas);
+
+  // Un cambio de empresa sin SAC de egreso es la misma relación, aunque después se vaya.
+  const pase = { ...BASE, fases_alta: [fase('1', '2020-01-01', '2026-02-28'), fase('1', '2026-03-01', '2026-05-31')], acumulado_largo: [
+    ...semestre('1', 900000, { '2026-01': 1200000, '2026-06': null }), ...paga('1', '2026-05', { SACE1: 500000 })] };
+  assert('SAC: fases seguidas sin liquidación final en el medio son un solo tramo', correr(runM4pSac, pase, { period: '2026-05' }).conteos.alertas === 0);
+
+  const corto = { ...tablas, acumulado_largo: acumulado_largo.filter(x => x.fec_pago > '2026-03') };
+  assert('SAC: sin un mes del semestre no corre, y dice cuál', evaluarNecesidades('m4p_sac', { tablas: corto }, armarPaquete(corto), '2026-06').motivos.join().includes('2026-01')
+    && correr(runM4pSac, corto, { period: '2026-06' }).error?.startsWith('Sin controlar'));
+  const nadie = correr(runM4pSac, { ...tablas, acumulado_largo: semestre('1', 1000000) }, { period: '2026-05' });
+  assert('SAC: un mes sin SAC es sin dato, no verde', !!nadie.sinDato && nadie.conteos.evaluados === 0, nadie);
+}
+
+// ── 24 Concepto que falta ───────────────────────────────────────────────────
+{
+  const M = ['2026-08', '2026-09', '2026-10', '2026-11'];
+  const quienes = Array.from({ length: 25 }, (_, i) => String(i + 1));
+  const sinEl = (l, m, c) => m === '2026-11' && ({ '1': 'ANTIG', '2': 'PRESEN', '3': 'ANTIG' }[l] === c || (c === 'ZONA' && Number(l) <= 14));
+  const acumulado_largo = quienes.flatMap(l => M.flatMap(m => paga(l, m, Object.fromEntries(
+    Object.entries({ SUELDO: 1000000, ANTIG: 100000, PRESEN: 80000, ZONA: 50000, HE50: m === '2026-11' ? 0 : 30000 }).filter(([c, v]) => v && !sinEl(l, m, c))))));
+  acumulado_largo.push(...paga('2', '2026-11', { ENFER: 200000 }), ...paga('3', '2026-11', { ZONA2: 100000 }));
+  // 4: la antigüedad de noviembre se pagó en otra paga del mismo mes, partida en dos.
+  acumulado_largo.push(...paga('4', '2026-11', { ANTIG: -100000 }), ...paga('4', '2026-11', { ANTIG: 100000 }, '2026-11', '2026-11-15'));
+  const tablas = { ...BASE, acumulado_largo, fases_alta: quienes.map(l => fase(l, '2020-01-01', l === '20' ? '2026-11-10' : '')) };
+  const r = correr(runM4pConceptoFalta, tablas, { period: '2026-11' });
+  if (r.error) console.error(r.error);
+  assert('falta: a uno de muchos, probablemente real', del(r, '1')[0]?.concepto === '1100 ANTIGUEDAD' && del(r, '1')[0].sugerencia === 'real' && del(r, '1')[0].ultimo === 100000, del(r, '1'));
+  assert('falta: el presentismo en un mes con ausencias se explica', del(r, '2')[0]?.caso === 'premio perdido en un mes con ausencias' && del(r, '2')[0].sugerencia === 'explicado', del(r, '2'));
+  assert('falta: con otro concepto del mismo importe en su lugar', del(r, '3')[0]?.caso === 'aparece otro concepto en su lugar' && del(r, '3')[0].sugerencia === 'explicado', del(r, '3'));
+  assert('falta: suma todas las pagas del mes', del(r, '4').length === 0, del(r, '4'));
+  const general = r.filas.filter(f => f.aviso);
+  assert('falta: lo que le falta a la mitad o más es un aviso por concepto y no cuenta legajos', general.length === 1 && general[0].concepto === '1300 ADICIONAL ZONA' && !general[0].alerta && r.fueraDeLegajo.length === 1, general);
+  assert('falta: las horas extras no se miran', !r.filas.some(f => f.concepto?.includes('HORAS')));
+  assert('falta: el egreso del mes no se mira', r.conteos.evaluados === 24 && r.conteos.alertas === 3, r.conteos);
+  const conParam = correr(runM4pConceptoFalta, tablas, { period: '2026-11', parametros: { cliente: { conceptos_que_pueden_faltar: [1100] } } });
+  assert('falta: el parámetro del cliente saca un concepto que va y viene', !conParam.filas.some(f => f.concepto?.includes('ANTIGUEDAD')) && conParam.conteos.alertas === 1 && conParam.parametrosCliente.length > 0, conParam);
+  assert('falta: el parámetro está declarado para este control', PARAM_DEFS.conceptos_que_pueden_faltar.controles.join() === 'm4p_concepto_falta');
+  // Comisiones que se pagan siempre imputadas al mes anterior: se miran por mes de pago.
+  const comis = (ult) => ({ ...BASE, fases_alta: [fase('1', '2020-01-01')], acumulado_largo: M.flatMap((m, i) => [...paga('1', m, { SUELDO: 1000000 }),
+    ...(i < 3 || ult ? paga('1', m, { COMIS: 70000 }, ['2026-07', '2026-08', '2026-09', '2026-10'][i]) : [])]) });
+  assert('falta: comisiones imputadas al mes anterior, pagadas: nada', correr(runM4pConceptoFalta, comis(true), { period: '2026-11' }).conteos.alertas === 0);
+  assert('falta: ...y si este mes no se pagaron, las marca', correr(runM4pConceptoFalta, comis(false), { period: '2026-11' }).conteos.alertas === 1);
+}
+
+// ── 25 Aumento sin retroactivo ──────────────────────────────────────────────
+{
+  const M = ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11'];
+  const sueldos = {
+    1: [1000, 1000, 1000, 1000, 1100],       // aumento de noviembre, pagado
+    2: [1000, 1000, 1000, 1000, 1000],       // aumento de noviembre, cargado después de la paga
+    3: [1000, 1000, 1000, 1100, 1100],       // vigencia septiembre, cobrado desde octubre, sin la diferencia
+    4: [1000, 1000, 1000, 1100, 1100],       // igual, con el retroactivo imputado a septiembre
+    5: [1000, 1000, 1000, 1000, 1000],       // baja del valor: no es un aumento
+    6: [null, null, null, null, 1000],       // ingreso
+  };
+  const acumulado_largo = Object.entries(sueldos).flatMap(([l, xs]) => M.flatMap((m, i) => (xs[i] === null ? [] : paga(l, m, { SUELDO: xs[i] * 1000, PR_SUELDO: xs[i] * 1000 }))));
+  acumulado_largo.push(...paga('4', '2026-10', { SUELDO: 100000 }, '2026-09'));
+  const val = (ID_EMPLEADO, valor, desde, hasta = '', modificado = desde) => ({ ID_EMPLEADO, FEC_ALTA_EMPLEADO: '2020-01-01 00:00:00', ID_CONCEPTO: '1002', FEC_INICIO: `${desde} 00:00:00`, FEC_FIN: hasta && `${hasta} 00:00:00`, VALOR: String(valor), FEC_ULT_ACTUALIZAC: `${modificado} 00:00:00` });
+  const tablas = { ...BASE, acumulado_largo,
+    formulas_vigentes: [{ ID_CONCEPTO: '1000', LONG_INFO: 'acaba(@1002)' }],
+    fases_alta: Object.keys(sueldos).map(l => fase(l, l === '6' ? '2026-11-01' : '2020-01-01')),
+    val_fase_alta: [
+      ...['1', '2'].flatMap(l => [val(l, 1000000, '2025-01-01', '2026-10-31'), val(l, 1100000, '2026-11-01', '', l === '2' ? '2026-12-02' : '2026-11-05')]),
+      ...['3', '4'].flatMap(l => [val(l, 1000000, '2025-01-01', '2026-08-31'), val(l, 1100000, '2026-09-01')]),
+      val('5', 1000000, '2025-01-01', '2026-10-31'), val('5', 900000, '2026-11-01'), val('6', 1000000, '2026-11-01'),
+    ] };
+  const r = correr(runM4pAumentoSinRetro, tablas, { period: '2026-11' });
+  assert('aumento: pagado en el mes, no se marca', del(r, '1').length === 1 && !del(r, '1')[0].alerta, del(r, '1'));
+  assert('aumento: cargado después de la paga, con la fecha y la diferencia estimada', del(r, '2')[0]?.alerta && del(r, '2')[0].caso === 'aumento del mes que no está en la paga'
+    && del(r, '2')[0].obs.includes('después de la paga del 2026-11-30') && Math.abs(del(r, '2')[0].estimada - 100000) < 0.02, del(r, '2'));
+  assert('aumento: de un mes anterior que se empezó a pagar tarde', del(r, '3')[0]?.caso === 'aumento anterior sin la diferencia pagada' && del(r, '3')[0].sugerencia === 'real', del(r, '3'));
+  assert('aumento: con el retroactivo imputado al mes, no se marca', del(r, '4').length === 1 && !del(r, '4')[0].alerta, del(r, '4'));
+  assert('aumento: una baja del valor y un ingreso no son aumentos', !del(r, '5').length && !del(r, '6').length);
+  assert('aumento: cuenta los legajos con aumento', r.conteos.evaluados === 4 && r.conteos.alertas === 2, r.conteos);
+  const sinFormulas = { ...tablas }; delete sinFormulas.formulas_vigentes;
+  const sf = correr(runM4pAumentoSinRetro, sinFormulas, { period: '2026-11' });
+  assert('aumento: sin fórmulas no puede seguir el sueldo cargado, y no sale en verde', !!sf.sinDato && sf.notas.some(n => n.includes('no llevan a ningún haber')), sf);
+}
+
+// ── 06 CBU o CUIL repetido ──────────────────────────────────────────────────
+{
+  function armarCbu(b1, b2) {
+    const dv = (b, w) => (10 - (w.reduce((a, x, i) => a + Number(b[i]) * x, 0) % 10)) % 10;
+    return b1 + dv(b1, [7, 1, 3, 9, 7, 1, 3]) + b2 + dv(b2, [3, 9, 7, 1, 3, 9, 7, 1, 3, 9, 7, 1, 3]);
+  }
+  const cbu = (n) => armarCbu('0000003', String(n).padStart(13, '0'));
+  const cuil = (n) => String(n).repeat(11);
+  const pago = (ID_EMPLEADO, CBU, extra = {}) => ({ ID_EMPLEADO, FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: '', ID_BANCO: '3', ID_FORMA_PAGO: '1', CBU, ...extra });
+  const legs = ['1', '2', '3', '4', '5', '6', '8', '9'];
+  const tablas = { ...BASE, rl_columnas: BASE.rl_columnas,
+    acumulado_largo: legs.flatMap(l => ['2026-10', '2026-11'].flatMap(m => paga(l, m, { SUELDO: 1000000, NETO: 800000 }))),
+    fases_alta: [...legs, '7'].map(l => fase(l, '2020-01-01')),
+    hist_empresas: [...legs, '7'].map(l => ({ ID_EMPLEADO: l, FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: '', ID_EMPRESA: l === '6' ? 'B' : 'A' })),
+    formas_pago: [{ ID_FORMA_PAGO: '1', N_FORMA_PAGO: 'TRANSFERENCIA' }],
+    empleados: [['1', 1], ['2', 2], ['3', 3], ['4', 3], ['5', 5], ['6', 5], ['7', 7], ['8', 8]].map(([ID_EMPLEADO, c]) => ({ ID_EMPLEADO, CUIL: cuil(c) })),
+    datos_pago: [
+      pago('1', cbu(1)), pago('2', cbu(1)),          // dos personas, la misma cuenta
+      pago('3', cbu(3)), pago('4', cbu(4)),          // el mismo CUIL cobrando dos veces en la misma empresa
+      pago('5', cbu(5)), pago('6', cbu(5)),          // pluriempleo: otra empresa, misma persona
+      pago('7', cbu(8)), pago('8', cbu(8)),          // la cuenta es de alguien que no cobró en el mes
+      pago('9', cbu(9)), pago('1', cbu(9), { FEC_FIN: '2025-12-31 00:00:00' }),   // un dato viejo no cuenta
+    ] };
+  const r = correr(runM4pBancarios, tablas, { period: '2026-11' });
+  const rep = r.filas.filter(f => f.repetido);
+  assert('bancarios: el mismo CBU en dos personas se marca en las dos', ['1', '2'].every(l => rep.some(f => f.legajo === l && f.repetido === 'cbu' && f.sugerencia === 'real' && /otro CUIL/.test(f.obs))), rep);
+  assert('bancarios: el mismo CUIL con dos legajos de la misma empresa', ['3', '4'].every(l => rep.some(f => f.legajo === l && f.repetido === 'cuil' && f.sugerencia === null)), rep);
+  assert('bancarios: el pluriempleo (otra empresa) no se marca y queda en la nota', !rep.some(f => ['5', '6'].includes(f.legajo)) && r.notas.some(n => n.includes('2 legajos repiten')), r.notas);
+  assert('bancarios: la cuenta de quien no cobró en el mes, y lo dice', rep.some(f => f.legajo === '8' && f.obs.includes('7 (no cobró en el mes)')) && !rep.some(f => f.legajo === '7'), rep);
+  assert('bancarios: un dato de pago vencido no cuenta', !rep.some(f => f.legajo === '9') && rep.filter(f => f.legajo === '1').length === 1, rep);
+  assert('bancarios: la observación no muestra el CBU', !r.filas.some(f => /\d{10}/.test(f.obs)));
+  const sinCuil = { ...tablas }; delete sinCuil.empleados;
+  const s = correr(runM4pBancarios, sinCuil, { period: '2026-11' });
+  assert('bancarios: sin la tabla empleados, el CBU repetido se marca sin decir que son dos personas', s.filas.some(f => f.legajo === '1' && f.repetido === 'cbu' && f.sugerencia === null) && s.notas.some(n => n.includes('no trae el CUIL')), s.filas);
+}
+
+assert('las corridas pasaron por la regla de legajosAlerta', corridasRevisadas() > 10);
+console.log(`\n${ok} ok, ${fail} fallaron`);
+if (fail) process.exit(1);

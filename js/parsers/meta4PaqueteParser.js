@@ -113,6 +113,7 @@ export const PAQUETE_TABLAS = {
   val_fase_alta: {
     label: 'Valores cargados a mano en la fase de alta, como el sueldo (el 11 los compara por paga)',
     columnas: ['ID_EMPLEADO', 'FEC_ALTA_EMPLEADO', 'ID_CONCEPTO', 'FEC_INICIO', 'FEC_FIN', 'VALOR'],
+    opcionales: ['FEC_ULT_ACTUALIZAC'],
   },
   contab_desg: {
     label: 'Contabilidad desglosada (líneas del asiento por legajo y concepto)',

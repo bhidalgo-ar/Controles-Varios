@@ -64,7 +64,7 @@ function armarCbu(bloque1, bloque2) {
 
 {
   assert('parámetros: se guardan en controlConfigs con la clave m4p_parametros', PARAMETROS_CONFIG_ID === 'm4p_parametros');
-  assert('parámetros: los 23 que usan los controles de la app (13 de siempre, el umbral de variación del neto del 01, con los 3 conceptos del total de aportes del 02 + sin_acreditacion del 20, el del 08, el del 12 y los 6 de la planilla del 10 y el 12)', Object.keys(PARAM_DEFS).length === 23, Object.keys(PARAM_DEFS));
+  assert('parámetros: los 24 que usan los controles de la app (13 de siempre, el umbral de variación del neto del 01, con los 3 conceptos del total de aportes del 02 + sin_acreditacion del 20, el del 08, el del 12 los 6 de la planilla del 10 y el 12, y los conceptos que van y vienen del 24)', Object.keys(PARAM_DEFS).length === 24, Object.keys(PARAM_DEFS));
   const d = resolverParametros(null);
   assert('parámetros: sin nada guardado, todos en el valor de la norma y sin avisos',
     d.valores.tope_proporcional_ingreso_baja === false && d.valores.obra_social_en_dos_columnas === 'auto'
@@ -421,7 +421,7 @@ const faseAlta = (l, alta = '2020-01-01', baja = '') => ({ ID_EMPLEADO: l, FEC_A
   const tablas = { acumulado_largo: acum, conceptos, formas_pago, datos_pago, fases_alta };
   const r = correr(runM4pBancarios, tablas);
   const de = (res, l) => res.filas.filter(x => x.legajo === l);
-  const alerta = (res, l) => de(res, l).some(x => x.alerta && !x.cambio);
+  const alerta = (res, l) => de(res, l).some(x => x.alerta && !x.cambio && !x.repetido);      // el CBU de prueba se repite a propósito
   assert('bancarios v3: un CBU de sólo ceros cuenta como vacío', de(r, '1').some(x => x.alerta && x.obs.includes('sin CBU')), de(r, '1'));
   assert('bancarios v3: un CBU válido cargado en el número de cuenta se acepta', !alerta(r, '2'), de(r, '2'));
   assert('bancarios v3: cambio del dato de pago en el mes sale aparte', de(r, '2').some(x => x.cambio), de(r, '2'));

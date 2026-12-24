@@ -83,7 +83,7 @@ try {
   assert('termina bien', r.codigo === 0, r.todo);
   assert('deja el Excel en la carpeta de las corridas: cliente, mes, tipo y versión', excels(dir).join() === 'SPORTLINE 2026-11 Mensual v1.xlsx', excels(dir));
   assert('en la carpeta del paquete no toca nada', !readdirSync(dir).some(n => n.endsWith('.xlsx')));
-  assert('la consola es una sola línea, la que copia el portero', /^CONTROLES: corrieron \d+ de 21, 2 en rojo y \d+ en amarillo \(2 legajos para revisar\), \d+ sin controlar\. Detalle: SPORTLINE 2026-11 Mensual v1\.xlsx$/.test(r.todo.trim()), r.todo);
+  assert('la consola es una sola línea, la que copia el portero', /^CONTROLES: corrieron \d+ de 24, 2 en rojo y \d+ en amarillo \(2 legajos para revisar\), \d+ sin controlar\. Detalle: SPORTLINE 2026-11 Mensual v1\.xlsx$/.test(r.todo.trim()), r.todo);
 
   const x = await leer(join(corridasDe(dir), excels(dir)[0]));
   const res = x.Resumen;
