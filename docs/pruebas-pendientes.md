@@ -1082,7 +1082,7 @@ con esta tabla. Si vas a tocar un archivo, hacelo en una copia.
 |---|---|---|---|
 | **Todos** | Un mes con diferencias: compará la pantalla con el Excel y con el CSV | Marcan a los mismos empleados. El que difiere justo en tu monto no se marca | El Excel pinta a alguien que la pantalla da por bueno, o al revés |
 | **Todos** | Corré sin uno de los archivos | «Sin controlar», y dice cuál falta | Rojo |
-| **Brutos, GS Pers y NR** | El Excel y el CSV, y toda macro que los use | Está la columna «Falta en», y los legajos conservan los ceros de adelante | Una macro toma la columna de al lado: hay que ajustarla |
+| **Brutos, GS Pers y NR** | El Excel y el CSV | Está la columna «Falta en», y los legajos conservan los ceros de adelante | Falta la columna, o un legajo pierde los ceros |
 | **Brutos, GS Pers y NR** | Con «Con diferencia» puesto, buscá a un empleado que cierra | Aparece igual. Al limpiar la búsqueda vuelve el filtro | La tabla queda vacía |
 | **Acumuladores Ganancias** | Los crudos del año, con una baja en el medio | La baja sale nombrada con sus acumulados, en amarillo, y no está en la hoja DATOS | No aparece, o nombra a alguien que está en el último crudo |
 | **Rendimiento vs Tabulado** | Un reporte con el mismo centro en dos renglones | Un solo renglón con la suma, y una nota que lo dice | Dos diferencias que se compensan |
