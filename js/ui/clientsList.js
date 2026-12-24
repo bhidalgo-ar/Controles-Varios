@@ -656,7 +656,7 @@ async function handleSeedFile(seed, root, state) {
 }
 
 // "MARVAL / Brutos": el nombre que ve el analista, no el id interno.
-function nombreConfig({ clientCode, controlId }) {
+export function nombreConfig({ clientCode, controlId }) {
   const nombre = controlId === PARAMETROS_CONFIG_ID
     ? 'Parámetros del paquete Meta4'
     : CONTROL_REGISTRY[controlId]?.label
@@ -666,7 +666,7 @@ function nombreConfig({ clientCode, controlId }) {
   return `${clientCode} / ${nombre}`;
 }
 
-const NOMBRE_CAMPO_CLIENTE = {
+export const NOMBRE_CAMPO_CLIENTE = {
   legajoKeyMode: 'cómo se compara el legajo',
   diffTolerance: 'monto de diferencia',
   meta4Clave: 'clave del paquete Meta4',

@@ -270,9 +270,8 @@ export function renderRendVsAsientoConfigEditor(container, opts = {}) {
             <span class="field__spacer"></span>
             ${badge}
           </div>
-          <input type="text" class="form-input rva-input${inputCls}" data-rva-codes="${esc(c.key)}"
-            value="${esc(codes.join(', '))}" placeholder="ej: 5208001, 5208002"
-            aria-label="Códigos de ${esc(c.name)}">
+          <textarea class="form-input rva-input rva-input--lista${inputCls}" data-rva-codes="${esc(c.key)}" rows="${Math.max(1, Math.ceil(codes.length / 2))}"
+            placeholder="ej: 5208001, 5208002" aria-label="Códigos de ${esc(c.name)}">${esc(codes.join(', '))}</textarea>
           ${ayuda}
           ${hint}
         </div>`;

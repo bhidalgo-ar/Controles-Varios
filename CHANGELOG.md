@@ -7,6 +7,17 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(admin): toda la cartera en una tabla, qué cambió sin publicar y qué pasa si subís el monto — 2026-12-24
+
+Décimo paso del rediseño (D-162).
+- El modo admin abre con una tabla de todos los clientes: cuántos controles ve cada uno, cuántos paneles tienen configuración propia y
+  qué queda para mirar. Se toca un cliente y se edita debajo, como antes.
+- Arriba dice qué cambió desde la última configuración publicada, con nombre: clientes nuevos, datos y controles. El botón que baja
+  el archivo para el equipo está ahí mismo.
+- Al escribir el monto de diferencia de un cliente se ve qué habría marcado la última corrida con ese número, y avisa si varios de los
+  que dejarían de verse tienen la misma diferencia. No guarda nada hasta apretar «Guardar cliente».
+- Clasificación por cuenta contable: las listas largas de códigos se leen enteras.
+
 ### fix(corridas): lo que se ve es de esta corrida, de este cliente y de este mes — 2026-12-24
 
 Segunda tanda de correcciones de la auditoría del código (D-141). **En el inicio, un mes ya corrido puede cambiar de color.**

@@ -429,6 +429,11 @@ export async function getFileProfile(clientCode, fileType) {
     .where('[clientCode+fileType]').equals([clientCode, fileType]).first();
 }
 
+/** Los archivos de un cliente cuyas columnas ya se confirmaron alguna vez en este navegador. */
+export async function getFileProfiles(clientCode) {
+  return db.fileProfiles.where('clientCode').equals(clientCode).toArray();
+}
+
 export async function saveFileProfile(clientCode, fileType, mapping) {
   const now = new Date().toISOString();
   const existing = await getFileProfile(clientCode, fileType);

@@ -2480,6 +2480,8 @@ table.rb-grid.rb-grid--stick2 thead tr:first-child > [colspan]:not([colspan="1"]
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-variant-numeric: tabular-nums;
 }
+/* Una lista larga de códigos se lee entera: el campo crece en vez de cortarla. */
+.rva-input--lista { height: auto; resize: vertical; line-height: 1.5; field-sizing: content; }
 .rva-input--ok   { border-color: var(--ok-bd); }
 .rva-input--warn { border-color: var(--warn-bd); }
 
@@ -2636,3 +2638,29 @@ details[open] > summary .gtn-card__caret { transform: rotate(90deg); }
 .paq .js-parametros { margin-top: var(--sp-4); }
 .paq-barra { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-4); margin-top: var(--sp-5); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-radius: 10px; background: var(--color-surface); box-shadow: var(--shadow-lg); font-size: 13px; color: var(--t2); }
 .paq-barra b { color: var(--ink); }
+
+/* Modo admin: la cartera, lo que falta publicar y el efecto de un monto (D-162) */
+.cartera { padding: 0; overflow: clip; }
+.cartera__scroll { overflow-x: auto; }
+.cartera table { width: 100%; min-width: 860px; border-collapse: collapse; font-size: 13px; }
+.cartera th { padding: var(--sp-3) var(--sp-4); text-align: left; font-size: 12px; font-weight: var(--fw-semibold); color: var(--t2); background: var(--color-bg-subtle); white-space: nowrap; }
+.cartera td { padding: var(--sp-3) var(--sp-4); border-top: 1px solid var(--line-soft); vertical-align: top; color: var(--t2); }
+.cartera tbody tr { cursor: pointer; }
+.cartera tbody tr:hover { background: var(--color-bg-subtle); }
+.cartera__fila--elegida { background: var(--color-bg-subtle); box-shadow: inset 3px 0 0 var(--celeste); }
+.cartera .cartera__num { text-align: right; font-variant-numeric: tabular-nums; }
+.cartera__cliente { display: block; padding: 0; border: 0; background: none; font: inherit; font-weight: var(--fw-semibold); color: var(--ink); text-align: left; cursor: pointer; }
+.cartera__falta { min-width: 300px; line-height: 1.5; }
+.cartera__nota { margin: 0; padding: var(--sp-3) var(--sp-4); border-top: 1px solid var(--line-soft); }
+.cartera__cambios { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--sp-4); margin-bottom: var(--sp-4); padding: var(--sp-4) var(--sp-5); }
+.cartera__cambios > div { flex: 1 1 360px; }
+.cartera__cambios h3 { margin: 0 0 var(--sp-2); font-size: 16px; }
+.cartera__cambios ul { max-height: 220px; margin: 0; padding-left: var(--sp-4); overflow-y: auto; font-size: 13.5px; line-height: 1.6; color: var(--t2); }
+.cartera__cambios p { margin: 0; }
+.cartera__cambios ul + p { margin-top: var(--sp-2); }
+.efecto { margin-top: var(--sp-2); padding: var(--sp-3); border-radius: var(--radius-md); background: var(--color-bg-subtle); font-size: 13px; line-height: 1.5; color: var(--t2); }
+.efecto p { margin: 0; }
+.efecto__lista { margin: var(--sp-1) 0; padding-left: var(--sp-4); }
+.efecto b, .efecto strong { color: var(--ink); }
+.efecto .efecto__nota { margin-top: var(--sp-1); font-size: 12.5px; }
+.efecto__nota--ojo { color: var(--warn-tx); font-weight: var(--fw-semibold); }

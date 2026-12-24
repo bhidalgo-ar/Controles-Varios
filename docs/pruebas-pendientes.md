@@ -900,6 +900,8 @@ No necesita archivos de cliente. En una PC con Windows:
 - [ ] Con la planilla del cliente y el paquete en la misma corrida: ¿«El recorrido de cada novedad» nombra las que faltó cargar o liquidar?
 - [ ] En un reporte que mandes todos los meses (Brutos, un asiento), leé «Antes de mandarlo»: ¿avisa lo que vos revisás a mano?
 - [ ] En Control de Netos, abrí la ficha de un legajo con diferencia y comparala con el recibo real, renglón por renglón.
+- [ ] En el modo admin, mirá la columna «Para mirar» de tus clientes: ¿lo que nombra es lo que falta configurar de verdad?
+- [ ] Escribí otro monto de diferencia en un cliente con corridas: ¿lo que dice que habría marcado coincide con volver a ejecutarla?
 
 ## 10 quinquies · Configuración que llega sola y comparador de versiones — nuevo al 2026-12-24
 

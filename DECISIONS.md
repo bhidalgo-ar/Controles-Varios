@@ -5060,6 +5060,21 @@ vacía es para mirar; una opcional sin asignar suele ser a propósito y sólo se
 los haberes y el neto, así que ahí cae cualquier concepto sin declarar en la configuración, y el texto lo dice. Se marca un renglón
 sólo si su efecto en el neto da al centavo lo que falta (entró dos veces, no entró, o sin aportes) y es el único que lo da.
 
+## D-162 — Modo admin: qué cuenta como «para mirar» y cómo se mide el efecto de un monto
+
+**Fecha:** 24/12/2026 · **Decidió:** Willy las pantallas (mockup aprobado); los criterios de abajo, la sesión.
+
+**Un panel sin guardar no es un error.** El control corre igual, con los valores de fábrica. Se nombra porque esos códigos salieron
+de la liquidación que había a mano cuando se armó el control. El catálogo de conceptos no se cuenta: sin uno propio vale el estándar.
+
+**Lo que cambió sin publicar** se compara contra la última configuración publicada que aplicó ese navegador (la base de D-150). Sin
+base no se dice nada. Una fila guardada sin nada adentro no es un cambio, y un cliente oculto se avisa aparte: no va en el archivo,
+pero tampoco se le borra a nadie.
+
+**El efecto de un monto** vuelve a medir la corrida guardada, no la recalcula ni la modifica. Vale porque los controles que usan el
+monto del cliente cuentan sus diferencias al mostrar el resultado; Novedades vs Liquidación las decide al correr y por eso se
+nombra aparte. Un test frena si un control nuevo hace lo mismo y nadie lo anotó.
+
 ## D-140 — El verde sólo sale si de verdad se comparó
 
 **Fecha:** 24/12/2026 · **Decidió:** Guille, al aprobar las recomendaciones del informe de auditoría del código. Lo que

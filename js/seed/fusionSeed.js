@@ -15,6 +15,8 @@
 // Módulo puro: no toca la base de datos ni la pantalla.
 
 import { PARAMETROS_CONFIG_ID, PARAMS_SOLO_LOCALES } from '../controls/meta4Parametros.js';
+import { normalizeTolerance } from '../controls/tolerance.js';
+import { DEFAULT_LEGAJO_KEY_MODE, isValidLegajoKeyMode } from '../utils/legajo.js';
 
 /** Igualdad por contenido, sin que importe el orden de las claves de un objeto. */
 export function mismoValor(a, b) {
@@ -150,6 +152,23 @@ export function tieneAjustes(controlId, local, base) {
 
 /** Lo que queda cuando el seed deja de traer una configuración. */
 export const CONFIG_VACIA = { status: 'activo', overrideReason: null, params: {} };
+
+/** Los datos de un cliente que viajan en el seed, completos: un archivo que no trae uno vale lo mismo que su valor de siempre. */
+export function atributosDelSeed(sc) {
+  return {
+    sourceSystem: sc.sourceSystem || 'meta4',
+    legajoKeyMode: isValidLegajoKeyMode(sc.legajoKeyMode) ? sc.legajoKeyMode : DEFAULT_LEGAJO_KEY_MODE,
+    diffTolerance: normalizeTolerance(sc.diffTolerance),
+    meta4Clave: String(sc.meta4Clave || '').trim(),
+    team: sc.team || '',
+    consultant: sc.consultant || '',
+    ccts: sc.ccts || [],
+    pays: sc.pays ?? null,
+    entityCount: sc.entityCount || 1,
+    active: sc.active !== undefined ? sc.active : true,
+    attributes: sc.attributes || {},
+  };
+}
 
 /** La parte de un seed que se guarda como base: lo que `applySeed` puede pisar. */
 export function baseDelSeed(seed) {
