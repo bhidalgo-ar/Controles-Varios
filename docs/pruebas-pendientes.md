@@ -887,6 +887,18 @@ No necesita archivos de cliente. En una PC con Windows:
 - [ ] En «Por qué hay diferencias», tocá un legajo: se tiene que abrir la Planilla con ese legajo buscado.
 - [ ] En Variación de netos del Paquete Meta4, con el corte en 10 %: fijate si marca legajos que no hace falta mirar.
 
+## 10 quinquies · Configuración que llega sola y comparador de versiones — nuevo al 2026-12-24
+
+**La configuración (D-150).** Se ve recién cuando se publica una configuración nueva; hoy la publicada es la 3.
+
+1. En un navegador que nunca abrió la app, el inicio ofrece cargar la cartera con un botón. Al apretarlo aparecen los clientes.
+2. En el tuyo, que ya la tiene, el inicio no avisa nada. Si al lado de la versión dice «N controles con ajuste propio», pasá el
+   mouse: nombra en cuáles cambiaste algo respecto de lo publicado.
+3. Cuando publiques la 4: el inicio la ofrece, y al aplicarla dice qué cambió y qué ajuste tuyo quedó.
+
+**El comparador (D-151).** No está en la app: lo corre Claude Code en la PC donde están los paquetes, antes de subir un cambio de
+cálculo. Falta la primera corrida con paquetes reales, en Windows. Cómo se corre: `README.md`, «Comparar dos versiones».
+
 ## 11 · Lo que NO deja nada para probar (para que no lo busques)
 
 Varios de los PRs recientes son documentación o andamiaje interno. **Ninguno cambia lo que ves en la
