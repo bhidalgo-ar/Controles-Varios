@@ -5683,7 +5683,7 @@ los egresados es una inferencia, sin probar.
 
 **7. Confirmado sin cambios** («Ok»): el estado del mes con borrador y definitivo (D-141), el 17 % y el 35 % de Variación de netos (D-144), el
 Neteo de Marval, la cuota devuelta en negativo de Perfumistas y la coma y el punto y coma de Oxbow (D-145). La Planilla lenta con miles de
-legajos: «Está ok».
+legajos: «Está ok». El mismo día se aceleró igual.
 
 **Qué no cubre:** la ejecución rápida, el resultado que se abre mientras la corrida termina y la corrida automática (D-152) no toman lo aceptado. El script de
 referencia, fuera del repo, sigue sumando los días del 03. **En el código:**

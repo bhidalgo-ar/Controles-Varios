@@ -1117,16 +1117,7 @@ con esta tabla. Si vas a tocar un archivo, hacelo en una copia.
 | **Variaciones (OPmobility)** | Un mes en que se liquida un concepto marcado «no se liquidó» | Amarillo, y lo nombra | Verde |
 | **EE x CATEG** | Un mes con alguien que reingresó | Cuenta como activo, una sola vez | Falta o cuenta dos veces |
 
-<<<<<<< HEAD
-**A confirmar:** el signo con que el Tabulado de COTY trae los descuentos. Lo demás lo contestó Willy el 24/12 (D-167), también que la Planilla
-tarde unos segundos con unos 7.000 legajos o más.
-=======
-**A confirmar:**
-- La devolución en negativo en la planilla del sindicato: ¿la aceptan?
-- Acumuladores queda en amarillo mientras haya bajas en el año: ¿va así?
-- El signo con que el Tabulado de COTY trae los descuentos.
-- El separador y el decimal que exige el portal de Oxbow.
->>>>>>> origin/main
+**A confirmar:** el signo con que el Tabulado de COTY trae los descuentos. Lo demás lo contestó Willy el 24/12 (D-167).
 
 **Detalle:** D-145.
 
