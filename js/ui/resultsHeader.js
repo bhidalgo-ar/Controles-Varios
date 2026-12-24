@@ -170,6 +170,8 @@ function buildRunDetailsNode(run) {
  *   ejecutar (ver js/ui/runWarnings.js). Un run guardado antes de que el campo
  *   existiera no los trae: la sección sale vacía, no rota.
  * @param {() => void} [run.onToggleDefinitive] - sólo si !isQuickRun
+ * @param {() => void} [run.onDelete] - borrar la corrida. Sólo en borrador: una definitiva
+ *   muestra el botón apagado y dice que primero hay que volverla a borrador
  * @param {() => void} [run.onReconfigure]
  * @param {() => void} [run.onRerun]
  */
@@ -202,11 +204,20 @@ function renderRunPopover(el, run) {
       ${run.onReconfigure ? `<button type="button" class="btn btn--ghost btn--sm" data-run-reconfigure>← Reconfigurar</button>` : ''}
       ${run.onRerun ? `<button type="button" class="btn btn--secondary btn--sm" data-run-rerun>↺ Ejecutar de nuevo</button>` : ''}
     </div>
+    ${!isQuickRun && run.onDelete ? `
+      <div class="results-popover__actions">
+        <button type="button" class="btn btn--ghost btn--sm" data-run-delete ${isDefinitive ? 'disabled' : ''}>
+          ${icon('borrar')} Borrar esta corrida
+        </button>
+      </div>
+      ${isDefinitive ? '<div class="results-popover__meta">Para borrarla, primero volvela a borrador.</div>' : ''}
+    ` : ''}
   `;
 
   el.querySelector('[data-run-toggle-def]')?.addEventListener('click', run.onToggleDefinitive);
   el.querySelector('[data-run-reconfigure]')?.addEventListener('click', run.onReconfigure);
   el.querySelector('[data-run-rerun]')?.addEventListener('click', run.onRerun);
+  el.querySelector('[data-run-delete]')?.addEventListener('click', run.onDelete);
 }
 
 /**

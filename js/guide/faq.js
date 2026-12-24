@@ -67,7 +67,7 @@ export const FAQ = [
     topic: 'start',
     question: '¿Qué es «Ejecución rápida» y cuándo la uso?',
     answer: [
-      'Usala para probar: corre los controles y muestra el resultado, pero no guarda nada en el historial. Si cerrás la página, se pierde.',
+      'Usala para probar: corre los controles y muestra el resultado, pero no guarda nada en el historial. Si cerrás la página o volvés para cambiar algo, el resultado se pierde y hay que correr de nuevo.',
       'Para el control del mes dejala sin tildar. Una corrida rápida no aparece en la lista de clientes ni en «Estado mensual», y no se puede marcar como revisada.',
     ],
     keywords: ['prueba', 'no guardar', 'no quedó guardado', 'perdí la corrida', 'historial'],
@@ -289,7 +289,7 @@ export const FAQ = [
     answer: [
       '«Sin comparar» es de un renglón: le falta el dato de uno de los dos lados, porque la columna no está asignada, la celda vino vacía o el período no lo trae. El resto sí se comparó, pero el control no sale en verde.',
       'Si el empleado falta entero en un archivo, en casi todos los controles es una diferencia y no un «Sin comparar». Las excepciones están en la duda «¿Por qué hay empleados que figuran en un solo archivo?».',
-      '«Sin controlar» es del control entero: no corrió o no pudo comparar nada. Puede ser el archivo de otra empresa, la columna de legajo equivocada o un mes en que nadie tiene ese concepto. Leé el motivo en su tarjeta, corregí lo que falta y volvé a correrlo.',
+      '«Sin controlar» es del control entero: no corrió, se cortó o no comparó nada. Puede ser el archivo de otra empresa, la columna de legajo equivocada o un mes en que nadie tiene ese concepto. Leé el motivo en su tarjeta, corregí lo que falta y volvé a correrlo.',
       'Ninguno de los dos es un aprobado. Antes de liberar, filtrá por «Sin comparar» y revisá esos casos. En los del paquete de Meta4 ese filtro no se usa: esos legajos salen con su observación.',
     ],
     keywords: ['gris', 'falta controlar', 'no corrió', 'vacío', 'guion', 'sin dato', 'no se pudo comparar'],
@@ -359,9 +359,9 @@ export const FAQ = [
     topic: 'finish',
     question: '¿Qué diferencia hay entre «Borrador» y «Definitivo»?',
     answer: [
-      'Cuando terminaste de revisar, tocá «Marcar como revisado». La corrida pasa de «Borrador» a «Definitivo», que es la que cuenta para el mes.',
-      'Toda corrida arranca en «Borrador», así podés repetirla las veces que haga falta. Si hay varias del mismo mes, la lista de clientes muestra la definitiva; si no hay ninguna, la más nueva.',
-      'Ojo: «Resultados», en la lista, abre siempre la última corrida del cliente, aunque sea un borrador o de otro mes. Para abrir la definitiva de un mes, entrá por «Estado mensual».',
+      'Cuando terminaste de revisar, tocá «Marcar como revisado». La corrida pasa de «Borrador» a «Definitivo», que es la que cuenta en «Estado mensual».',
+      'Toda corrida arranca en «Borrador», así podés repetirla las veces que haga falta. En el inicio, el color del mes junta el último resultado de cada control, aunque los hayas corrido en días distintos.',
+      'Ojo: si la definitiva tiene diferencias y la repetís con mejor resultado, el mes mejora recién cuando marcás la nueva. Si da peor, se ve enseguida, aunque sea un borrador. «Resultados» abre la corrida que explica el color del mes.',
       'Marcarla no corrige ni borra diferencias: deja asentado que alguien las miró. Si te equivocaste, tocá «Volver a borrador».',
     ],
     keywords: ['marcar como revisado', 'cerrar el mes', 'aprobar', 'finalizar', 'run', 'estado', 'volver a borrador'],
@@ -373,8 +373,8 @@ export const FAQ = [
     answer: [
       'En el inicio, fijate el mes de arriba: la lista muestra uno solo y arranca en el actual. Si corriste otro período, cambialo con las flechas.',
       'En «Estado mensual» la grilla cuenta sólo las corridas definitivas. Abrí la tuya y tocá «Marcar como revisado», o tildá «Incluir borradores». Los borradores también están listados abajo de la grilla.',
-      'Los controles que generan un reporte y los de Variaciones no tienen columna en esa grilla, aunque estén revisados. A la última corrida del cliente llegás desde «Resultados», en el inicio.',
-      'Si no está en ningún lado, puede haber sido una «Ejecución rápida», que no se guarda, o haberse hecho en otra PC u otro navegador.',
+      'En esa grilla, «Generar Reporte» de Brutos, GS Pers y NR tiene columna recién cuando hay una corrida para mostrar. «Resultados», en el inicio, abre sólo corridas del mes que estás mirando.',
+      'Si no está en ningún lado, puede haber sido una «Ejecución rápida», que no se guarda, o haberse hecho en otra PC u otro navegador. Tampoco se guarda si cerraste la página antes de que terminara.',
     ],
     keywords: ['sin correr este mes', 'no quedó guardado', 'checklist', 'estado de controles', 'período', 'incluir borradores', 'se perdió'],
   },
@@ -384,10 +384,22 @@ export const FAQ = [
     question: '¿Cómo vuelvo a correr sin cargar todo de nuevo?',
     answer: [
       'Desde los resultados, tocá «Volver a la configuración»: volvés con los controles y los archivos cargados. Cambiá sólo el que corregiste y ejecutá. En el paquete de Meta4 el botón es «Volver al paquete».',
-      'Funciona con la última corrida, mientras no cierres ni recargues la página. El Tabulado se borra solo a las 2 horas y hay que volver a cargarlo. Antes de ejecutar, mirá qué archivos quedaron: puede estar puesto el Tabulado de la corrida anterior.',
+      'Funciona con la última corrida, mientras no cierres ni recargues la página. Vuelve el Tabulado con que la corriste; a las 2 horas se borra solo y lo pide de nuevo. Si entrás por «▶ Ejecutar», puede estar puesto el último que cargaste: miralo.',
       'Las columnas que asignaste sí quedan guardadas para el cliente. Cada corrida se guarda aparte: la nueva no pisa la anterior. En el Resumen, «Qué se arregló desde la última corrida» dice a quién corregiste, quién sigue y quién es nuevo.',
     ],
     keywords: ['repetir', 'reprocesar', 'ejecutar de nuevo', 'corregir un archivo', 'cargar otra vez', 'reconfigurar', 'recargar'],
+  },
+
+  {
+    id: 'borrar-una-corrida',
+    topic: 'finish',
+    question: '¿Cómo borro una corrida?',
+    answer: [
+      'Abrila, tocá «Detalles del run» y después «Borrar esta corrida». Se van sus resultados y la copia de sus archivos, y no se puede deshacer. Las demás corridas del cliente no se tocan.',
+      'Sólo se borran las que están en borrador. Si es definitiva, primero tocá «Volver a borrador».',
+      'Para encontrar una vieja, en la fila del cliente entrá por «⋯» y «Estado mensual»: los borradores están listados abajo de la grilla.',
+    ],
+    keywords: ['eliminar', 'borrar corrida', 'sacar una prueba', 'corrida repetida', 'corrida cancelada', 'corrida vieja'],
   },
 
   // ── Dónde quedan los datos ────────────────────────────────────────────────
@@ -401,6 +413,17 @@ export const FAQ = [
       'Lo que descargás, sea un Excel o el respaldo, sí sale de la app y lleva datos de empleados. Cuidalo como cualquier archivo de nómina y usá la app sólo en equipos de la empresa.',
     ],
     keywords: ['privacidad', 'nube', 'servidor', 'confidencial', 'seguridad', 'historial', 'se borró todo', 'subir'],
+  },
+  {
+    id: 'navegador-sin-espacio',
+    topic: 'data',
+    question: '¿Qué hago si dice que el navegador se quedó sin espacio?',
+    answer: [
+      'Esa corrida no se guardó, pero lo que ya tenías sigue igual. Primero bajá una copia con «Datos» y después «Respaldo».',
+      'Después borrá las corridas viejas que ya no uses: abrí cada una y tocá «Borrar esta corrida» en «Detalles del run». Volvé a ejecutar la que no se guardó.',
+      'No borres los datos del navegador para hacer lugar: se pierden los clientes y todas las corridas.',
+    ],
+    keywords: ['espacio', 'lleno', 'memoria', 'no se guardó', 'disco', 'cuota', 'hacer lugar'],
   },
   {
     id: 'configuracion-nueva',

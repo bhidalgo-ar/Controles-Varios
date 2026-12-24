@@ -15,16 +15,20 @@
 // presentación: no cambia ningún dato. Ver D-057.
 
 import { controlCardText } from './controlCardText.js';
-import { getControlRun, updateControlRun, getClientByCode, getControlRunResults, getControlRunFiles, getControlRuns, getConfig, getControlConfig, saveControlConfig } from '../db.js';
+import {
+  getControlRun, updateControlRun, getClientByCode, getControlRunResults, getControlRunFiles, getControlRuns, getConfig,
+  getControlConfig, saveControlConfig, deleteControlRun,
+} from '../db.js';
 import { PARAMETROS_CONFIG_ID } from '../controls/meta4Parametros.js';
 import { CONTROL_REGISTRY } from '../controls/registry.js';
 import { computeSemaforoStatus, semaforoTierOf, DEFAULT_SEMAFORO_THRESHOLD_PCT } from '../controls/semaforo.js';
-import { summarizeWithTolerance, renderResultsWithTolerance } from '../controls/tolerance.js';
+import { safeSummarize, safeRenderResults } from '../controls/safeSummarize.js';
+import { latestResultByControl, missingControls, withMissingControls } from '../controls/runCompleteness.js';
 import { countUniqueLegajos }  from '../controls/consolidate.js';
 import { makeLegajoKey }       from '../utils/legajo.js';
 import { periodToLabel, periodToShortLabel } from '../utils/dates.js';
 import { formatAmount }     from '../utils/currency.js';
-import { showToast }        from './toast.js';
+import { showToast, showConfirm } from './toast.js';
 import { renderHelpPopover, CONTROL_HELP } from './helpPopover.js';
 import { mountResultsHeader, renderResultsTabs, runMetaLabel } from './resultsHeader.js';
 import { buildRunExportItems, EXPORT_PRIVACY_NOTE } from './runExport.js';
@@ -131,6 +135,7 @@ export async function renderControlsResults(root, runId) {
         // antes de que el campo existiera no los trae y la sección sale vacía.
         warnings: run.warnings || [],
         onToggleDefinitive: () => toggleDefinitive(tier, verdictLine, exportItems),
+        onDelete: borrarCorrida,
         onReconfigure: () => { window.location.hash = configHref; },
         onRerun:       () => {
           if (esPaquete) pedirCorrerDeNuevo(client.id, runId);   // si el paquete ya no está en memoria, sólo abre la pantalla
@@ -148,14 +153,40 @@ export async function renderControlsResults(root, runId) {
   async function toggleDefinitive(tier, verdictLine, exportItems) {
     const newValue = !isDefinitive;
     try {
-      await updateControlRun(run.id, { isDefinitive: newValue });
+      if (!await updateControlRun(run.id, { isDefinitive: newValue })) {
+        showToast('Esta corrida ya no está guardada: se borró, seguramente desde otra pestaña. No se marcó nada.', 'warning');
+        return;
+      }
       isDefinitive = newValue;
       mountHeader(tier, verdictLine, exportItems);
-      paintBoard();
+      if (resultsRows.length > 0) paintBoard();
       tabsCtl?.setMeta(runMetaLabel({ createdAtLabel: createdAt, isQuickRun: false, isDefinitive }));
       showToast(newValue ? 'Marcado como definitivo' : 'Vuelto a borrador', 'success');
     } catch (err) {
       showToast(`Error: ${err.message}`, 'danger');
+    }
+  }
+
+  async function borrarCorrida() {
+    const n = resultsRows.length;
+    const ok = await showConfirm(
+      `¿Borrar esta corrida de ${periodLabel}${createdAt ? `, ejecutada el ${createdAt}` : ''}? `
+      + (n === 0 ? 'Se pierde la copia de los archivos con los que se corrió. '
+        : `Se pierden ${n === 1 ? 'el resultado de 1 control' : `los resultados de ${n} controles`} y la copia de los archivos con los que se corrió. `)
+      + 'No se puede deshacer. Las demás corridas del cliente no se tocan.',
+      { type: 'danger', confirmLabel: 'Borrar corrida' });
+    if (!ok) return;
+    try {
+      // Se vuelve a mirar el estado: pudo marcarse como definitiva en otra pestaña mientras ésta estaba abierta.
+      if ((await getControlRun(run.id))?.isDefinitive) {
+        showToast('Esta corrida está marcada como definitiva. Para borrarla, primero volvela a borrador.', 'warning');
+        return;
+      }
+      await deleteControlRun(run.id);
+      showToast('Corrida borrada.', 'success');
+      window.location.hash = client ? `#/checklist/${client.id}` : '#/';
+    } catch (err) {
+      showToast(`No se pudo borrar la corrida: ${err.message}`, 'danger');
     }
   }
 
@@ -166,7 +197,8 @@ export async function renderControlsResults(root, runId) {
       <div class="empty-state">
         <div class="empty-state__icon">${icon('vacio')}</div>
         <div class="empty-state__title">Sin resultados</div>
-        <p class="empty-state__text">Este run no tiene resultados guardados.</p>
+        <p class="empty-state__text">Este run no tiene resultados guardados.${run.selectedControls?.length
+          ? ` Se habían elegido: ${esc(run.selectedControls.map(id => CONTROL_REGISTRY[id]?.label || id).join(', '))}.` : ''}</p>
       </div>
     `;
     detalleEl.remove();
@@ -176,21 +208,21 @@ export async function renderControlsResults(root, runId) {
   // Un resumen por control — se calcula una sola vez y alimenta tanto el hero
   // como las tarjetas de detalle de abajo (mismo criterio de color en las dos).
   const porControl = new Map(resultsRows.map(r => [r.controlId, r.results]));
-  const controlSummaries = resultsRows
+  // Los controles elegidos que no tienen resultado guardado entran como «Sin controlar»: el veredicto no puede
+  // salir de una parte de la corrida como si fuera entera.
+  const controlSummaries = withMissingControls(run, resultsRows)
     .map(row => {
       const ctrl = CONTROL_REGISTRY[row.controlId];
       if (!ctrl) return null;
       // Con el monto de diferencia con el que se corrió, no con el que el
       // cliente tenga hoy (D-069): una corrida ya revisada no cambia de
-      // resultado sola. `summarizeWithTolerance` lo saca de los propios
-      // resultados guardados.
-      const summary = ctrl.summarize
-        ? summarizeWithTolerance(ctrl, row.results)
-        : { status: 'info', headline: '', insights: [] };
+      // resultado sola. `safeSummarize` lo saca de los propios resultados
+      // guardados, y si no los puede leer lo dice en vez de tirar la pantalla.
+      const summary = safeSummarize(ctrl, row.results);
       const tier = semaforoTierOf(summary, thresholdPct);
       // Las diferencias juntadas por lo que se repite; `null` si el control no se agrupa.
-      const motivos = motivosDe(row.controlId, row.results, summary);
-      return { row, ctrl, summary, tier, motivos, vista: vistaPropiaDe(row.controlId, row.results, motivos, porControl, summary) };
+      const motivos = motivosSeguros(row, summary);
+      return { row, ctrl, summary, tier, motivos, vista: vistaSegura(row, summary, motivos, porControl) };
     })
     .filter(Boolean)
     .sort((a, b) => TIER_RANK[a.tier] - TIER_RANK[b.tier]);
@@ -234,7 +266,7 @@ export async function renderControlsResults(root, runId) {
 
   // El aviso de columnas va ARRIBA del veredicto: es un aviso sobre la validez
   // del run entero, no de un bloque del tablero.
-  warningsEl.innerHTML = buildColumnWarningsHtml(columnWarningsOf(runFiles));
+  warningsEl.innerHTML = buildMissingControlsHtml(run, resultsRows) + buildColumnWarningsHtml(columnWarningsOf(runFiles));
 
   const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -296,7 +328,8 @@ export async function renderControlsResults(root, runId) {
       periodo: periodLabel,
       period: run.period,
       createdAtLabel: createdAt,
-      estadoLabel: isDefinitive ? 'Definitivo' : 'Borrador',
+      // Se lee al exportar, no al abrir la pantalla: lo normal es marcar como revisado y exportar enseguida.
+      get estadoLabel() { return isDefinitive ? 'Definitivo' : 'Borrador'; },
       notes: run.notes || null,
       warnings: run.warnings || [],
       controles: controlSummaries.map(({ row, ctrl, summary, tier }) => ({
@@ -392,7 +425,7 @@ export async function renderControlsResults(root, runId) {
     sectionsEl.appendChild(card);
 
     const detailEl = card.querySelector(`#js-ctrl-${CSS.escape(row.controlId)}`);
-    renderResultsWithTolerance(ctrl, row.results, detailEl);
+    safeRenderResults(ctrl, row.results, detailEl);
     const hostMotivos = card.querySelector('[data-motivos-control]');
     if (hostMotivos) montarMotivos(hostMotivos, item);
     const hostVista = card.querySelector('[data-vista-control]');
@@ -434,6 +467,18 @@ export async function renderControlsResults(root, runId) {
     const destino = filtro.search || filtro.alCuerpo ? card.querySelector('.control-card__detail') || card : card;
     destino.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+}
+
+/** Los motivos son una ayuda: si un resultado viejo no se puede agrupar, la pantalla sigue sin ellos. */
+function motivosSeguros(row, summary) {
+  if (summary.broken || summary.unreadable) return null;
+  try { return motivosDe(row.controlId, row.results, summary); } catch { return null; }
+}
+
+/** Ídem para la vista propia del control. */
+function vistaSegura(row, summary, motivos, porControl) {
+  if (summary.broken || summary.unreadable) return null;
+  try { return vistaPropiaDe(row.controlId, row.results, motivos, porControl, summary); } catch { return null; }
 }
 
 const capitalizar = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -500,7 +545,8 @@ async function compararConLaAnterior(run, controlSummaries, thresholdPct) {
     for (const row of await getControlRunResults(previa.id)) {
       const ctrl = CONTROL_REGISTRY[row.controlId];
       if (!ctrl?.summarize) continue;
-      const summary = summarizeWithTolerance(ctrl, row.results);
+      const summary = safeSummarize(ctrl, row.results);
+      if (summary.broken || summary.unreadable) continue;   // no hay de qué mejorar ni contra qué comparar
       // El color sólo se compara con la inmediata anterior.
       if (i === 0) prevTierByControlId[row.controlId] = semaforoTierOf(summary, thresholdPct);
       previos.push({ controlId: row.controlId, label: ctrl.label, results: row.results, summary });
@@ -530,9 +576,9 @@ async function compararConLaAnterior(run, controlSummaries, thresholdPct) {
 // corridas hermanas del MISMO período, las de los períodos anteriores. Tres
 // cuidados que el bloque no perdona:
 //
-//   1. De cada período se toma la corrida **DEFINITIVA** (o la última si
-//      ninguna está marcada): comparar contra un borrador a medio revisar
-//      dibuja una historia que nadie firmó. (Es la pendiente 3 del §7 de la
+//   1. De cada período y control se toma el resultado **DEFINITIVO** (o el
+//      último si ninguno está marcado): comparar contra un borrador a medio
+//      revisar dibuja una historia que nadie firmó. (Es la pendiente 3 del §7 de la
 //      spec: arranca en definitiva, como asume el handoff.)
 //   2. Se compara el **porcentaje**, no la cantidad: la dotación cambia mes a
 //      mes y 40 diferencias sobre 200 empleados no son las mismas que sobre 800.
@@ -546,35 +592,19 @@ async function getHistoryByControlId(run, thresholdPct) {
   if (!run?.period) return {};
   const siblingRuns = await getControlRuns(run.clientCode);
 
-  // La corrida que representa a cada período anterior: gana la definitiva; entre
-  // dos definitivas (o dos borradores), la más reciente.
-  const porPeriodo = new Map();
-  for (const r of siblingRuns) {
-    if (!r.period || r.period >= run.period) continue;
-    const actual = porPeriodo.get(r.period);
-    if (!actual) { porPeriodo.set(r.period, r); continue; }
-    const mejor = (a, b) => {
-      if (!!a.isDefinitive !== !!b.isDefinitive) return a.isDefinitive ? a : b;
-      return (a.createdAt || '') >= (b.createdAt || '') ? a : b;
-    };
-    porPeriodo.set(r.period, mejor(actual, r));
-  }
-
-  const periodos = [...porPeriodo.keys()].sort().slice(-HISTORY_PERIODS);
+  const previas = siblingRuns.filter(r => r.period && r.period < run.period);
+  const periodos = [...new Set(previas.map(r => r.period))].sort().slice(-HISTORY_PERIODS);
   const out = {};
   for (const period of periodos) {
-    const prevRun = porPeriodo.get(period);
-    const rows = await getControlRunResults(prevRun.id);
-    for (const row of rows) {
-      const ctrl = CONTROL_REGISTRY[row.controlId];
-      if (!ctrl?.summarize) continue;
-      const summary = summarizeWithTolerance(ctrl, row.results);
+    const delPeriodo = await Promise.all(previas.filter(r => r.period === period)
+      .map(async r => ({ run: r, rows: await getControlRunResults(r.id) })));
+    const ultimos = latestResultByControl(delPeriodo, { registry: CONTROL_REGISTRY, thresholdPct, preferDefinitive: true });
+    for (const [controlId, { summary, tier }] of ultimos) {
       // Sin unidades que contar no hay porcentaje que dibujar: ese período se
       // omite para ese control (no entra en cero).
       if (summary?.status === 'error' || summary?.sinControlar || summary?.unitsTotal == null || !summary.unitsTotal) continue;
       const pctDiff = ((summary.unitsWithDiff || 0) / summary.unitsTotal) * 100;
-      const tier = semaforoTierOf(summary, thresholdPct);
-      (out[row.controlId] ||= []).push({ period, pctDiff, tier });
+      (out[controlId] ||= []).push({ period, pctDiff, tier });
     }
   }
   return out;
@@ -713,6 +743,21 @@ function showPrefilterHint(card) {
 // recalcula acá y para el que se registra al ejecutar. Se re-exporta porque
 // esta pantalla era su lugar original.
 export { columnWarningsOf };
+
+/** Los controles que se eligieron y no tienen resultado guardado, con nombre: el veredicto no los incluye. */
+function buildMissingControlsHtml(run, resultsRows) {
+  const faltan = missingControls(run, resultsRows, CONTROL_REGISTRY).map(id => CONTROL_REGISTRY[id].label);
+  if (!faltan.length) return '';
+  const elegidos = [...new Set(run.selectedControls)].filter(id => CONTROL_REGISTRY[id]).length;
+  return `
+    <div class="alert alert--warning" style="margin-bottom:var(--sp-4);">
+      <div>
+        <strong>${faltan.length === 1 ? 'Falta 1' : `Faltan ${faltan.length}`} de los ${elegidos} controles que elegiste: ${esc(faltan.join(', '))}.</strong>
+        ${faltan.length === 1 ? 'Su resultado no quedó guardado' : 'Sus resultados no quedaron guardados'}: volvé a correr${faltan.length === 1 ? 'lo' : 'los'} antes de liberar.
+      </div>
+    </div>
+  `;
+}
 
 function buildColumnWarningsHtml(avisos) {
   if (!avisos.length) return '';
@@ -1529,7 +1574,7 @@ function buildBoard3a(ctx) {
     <div class="rsm-board rsm-board--single">
       <section class="rsm-verdict rsm-verdict--${esc(overallTier)}">
         <div class="rsm-verdict__main">
-          <p class="rsm-verdict__eyebrow">${esc(verdictEyebrow(totalChecked, controlSummaries.length))}</p>
+          <p class="rsm-verdict__eyebrow">${esc(verdictEyebrow(totalChecked, controlSummaries))}</p>
           <h2 class="rsm-verdict__title">${esc(VERDICT_TITLE_3A[verdictTitleKey(ctx)])}</h2>
           <p class="rsm-verdict__subline">${verdict3aSubline(ctx)}</p>
           ${verdictActionsHtml(ctx)}
@@ -1551,8 +1596,11 @@ function buildBoard3a(ctx) {
 }
 
 /** "VEREDICTO · 1 CONTROL EJECUTADO" — el conteo de controles va siempre. */
-function verdictEyebrow(totalChecked, totalControls) {
-  const n = totalControls;
+function verdictEyebrow(totalChecked, controlSummaries) {
+  const n = controlSummaries.length;
+  // El que se cortó o no dejó resultado no se cuenta como ejecutado.
+  const noCorrieron = controlSummaries.filter(c => c.summary.broken).length;
+  if (noCorrieron > 0) return `Veredicto · ${fmtInt(n - noCorrieron)} de ${fmtInt(n)} ${n === 1 ? 'control ejecutado' : 'controles ejecutados'}`;
   return `Veredicto · ${fmtInt(n)} ${n === 1 ? 'control ejecutado' : 'controles ejecutados'}`;
 }
 
@@ -1685,7 +1733,7 @@ function buildBoard3b(ctx) {
     <div class="rsm-board rsm-board--multi">
       <section class="rsm-verdict rsm-verdict--${esc(overallTier)} rsm-verdict--compact">
         <div class="rsm-verdict__main">
-          <p class="rsm-verdict__eyebrow">${esc(verdictEyebrow(totalChecked, controlSummaries.length))}</p>
+          <p class="rsm-verdict__eyebrow">${esc(verdictEyebrow(totalChecked, controlSummaries))}</p>
           <h2 class="rsm-verdict__title rsm-verdict__title--compact">${esc(VERDICT_TITLE_3B[verdictTitleKey(ctx)])}</h2>
           <p class="rsm-verdict__subline">${esc([verdict3bSubline(errorCount, warnCount, okCount, totalChecked, uncheckedCount), motivosDeLaCorrida(controlSummaries)].filter(Boolean).join(' '))}</p>
         </div>

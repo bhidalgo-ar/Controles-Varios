@@ -7,6 +7,36 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(corridas): lo que se ve es de esta corrida, de este cliente y de este mes — 2026-12-24
+
+Segunda tanda de correcciones de la auditoría del código (D-141). **En el inicio, un mes ya corrido puede cambiar de color.**
+- **Inicio:** el color del mes junta el último resultado de cada control, aunque se hayan corrido en días distintos. Antes miraba
+  una sola corrida: correr después otro control podía tapar un rojo. Repetir en borrador un control que quedó definitivo con
+  diferencias no mejora el mes hasta marcar la corrida nueva; si da peor, se ve enseguida.
+- **Botón «Resultados»:** abre la corrida que explica el color del mes que estás mirando. Antes abría la última del cliente,
+  aunque fuera de otro mes. Si el mes no tiene corridas, queda apagado.
+- **«Estado mensual»:** tienen columna todos los controles que se le ofrecen al cliente, también los que arman un archivo y los de
+  Variaciones. «Generar Reporte» de Brutos, GS Pers y NR aparece sólo si hay una corrida para mostrar.
+- **Un control que se rompe ya no corta la corrida:** queda «Sin controlar», dice qué hacer, y los demás se guardan.
+- **Si a una corrida le falta el resultado de algún control elegido**, lo nombra arriba y no dice «Listo para liberar».
+- **La corrida se guarda entera o no se guarda.** Si el navegador se queda sin espacio, dice cómo hacer lugar. Antes podía quedar
+  una corrida vacía tapando la anterior.
+- **Se puede borrar una corrida en borrador**, desde «Detalles del run». Una definitiva primero se vuelve a borrador.
+- **Ejecución rápida:** si volvés a cambiar un archivo, hay que correr de nuevo. Antes «Siguiente» mostraba el resultado de los
+  archivos anteriores.
+- **Cambiar de cliente con una corrida en curso:** termina y se guarda en su cliente, sin aparecer en la pantalla del otro. Las
+  flechas del teclado del cliente anterior ya no mueven los pasos del nuevo.
+- **«Volver a la configuración»** trae el Tabulado con que se corrió. Antes podía traer el último cargado, de otro mes.
+- **Un resultado guardado por una versión vieja que ya no se puede leer** no impide abrir los demás: sale «Sin controlar».
+- **Evolución mes a mes:** de cada control toma el resultado definitivo de cada mes, aunque estén en corridas distintas.
+- **«Exportar corrida»** dice «Definitivo» si la marcaste antes de exportar. Antes decía el estado de cuando abriste la pantalla.
+- **Un Tabulado cargado justo antes de que venciera el anterior** ya no se borra al minuto.
+- Al guardar, la app le pide al navegador que no borre los datos por su cuenta cuando le falta lugar. Alguno puede preguntarlo.
+- La Guía suma cómo borrar una corrida y qué hacer si el navegador se queda sin espacio.
+- Tests: `tests/runCompleteness.test.js`, `tests/controlRunStorage.test.js`, `tests/e2e/corridaVigente.spec.js` y
+  `tests/e2e/corridaIncompleta.spec.js`, con datos inventados. Falta probarlo con archivos reales: `docs/pruebas-pendientes.md`
+  §10 septies.
+
 ### feat(resultados): el recorrido de cada novedad, la ficha antes de mandar un archivo y el recibo de dos columnas — 2026-12-24
 
 Noveno paso del rediseño (D-161). Con esto están todas las vistas por tipo de control que Willy aprobó.

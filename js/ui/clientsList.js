@@ -7,8 +7,8 @@
 import { getClients, getInactiveClients, createClient, hideClient, unhideClient, deleteClient, getControlRuns, getControlRunResults, exportDbBackup, importDbBackup, getConfig } from '../db.js';
 import { showToast, showConfirm } from './toast.js';
 import { CONTROL_REGISTRY } from '../controls/registry.js';
-import { semaforoTierOf, DEFAULT_SEMAFORO_THRESHOLD_PCT } from '../controls/semaforo.js';
-import { summarizeWithTolerance } from '../controls/tolerance.js';
+import { DEFAULT_SEMAFORO_THRESHOLD_PCT } from '../controls/semaforo.js';
+import { latestResultByControl } from '../controls/runCompleteness.js';
 import { periodToLabel, currentPeriod, previousPeriod, nextPeriod } from '../utils/dates.js';
 import { renderHelpPopover, CONTROL_HELP } from './helpPopover.js';
 import { downloadBlob } from '../utils/exportData.js';
@@ -410,25 +410,34 @@ async function showHiddenClientsModal(root, state) {
 // Deriva, para un cliente y un período, el estado del mes + mini-dots por
 // control + fecha de la última corrida (de ese período, o la más reciente
 // de cualquier período si este mes no se corrió nada).
-async function buildClientRowData(client, period, thresholdPct) {
+//
+// El estado sale del último resultado de CADA control del mes, no de una sola
+// corrida: correr después otro control no puede tapar un rojo.
+const TIER_WEIGHT = { error: 0, warn: 1, unchecked: 2, ok: 3, info: 4 };
+
+export async function buildClientRowData(client, period, thresholdPct) {
   const allRuns = await getControlRuns(client.code); // ya viene ordenado desc por createdAt
   const runsForPeriod = allRuns.filter(r => r.period === period);
-  const statusRun = runsForPeriod.find(r => r.isDefinitive) || runsForPeriod[0] || null;
+  const runsWithRows = await Promise.all(
+    runsForPeriod.map(async run => ({ run, rows: await getControlRunResults(run.id) })));
+  const summaries = [...latestResultByControl(runsWithRows, { registry: CONTROL_REGISTRY, thresholdPct }).values()];
+  // La última que dejó resultados; una cancelada sólo se nombra si no hay otra.
+  const statusRun = runsWithRows.find(r => r.rows.length > 0)?.run || runsForPeriod[0] || null;
   const lastRunOverall = allRuns[0] || null;
 
   let status = { tier: 'neutral', label: 'Sin correr este mes' };
   let miniDots = [];
 
-  if (statusRun) {
-    const resultsRows = await getControlRunResults(statusRun.id);
-    const summaries = resultsRows.map(row => {
-      const ctrl = CONTROL_REGISTRY[row.controlId];
-      if (!ctrl) return null;
-      const summary = ctrl.summarize ? summarizeWithTolerance(ctrl, row.results) : { status: 'info' };
-      const tier = semaforoTierOf(summary, thresholdPct);
-      return { ctrl, tier, unitsWithDiff: summary.unitsWithDiff || 0 };
-    }).filter(Boolean);
+  // «Resultados» abre la corrida que explica el color del mes: la del peor control y, a igual color, la última.
+  const resultsRun = summaries.reduce((worst, s) => {
+    const diff = worst ? TIER_WEIGHT[s.tier] - TIER_WEIGHT[worst.tier] : -1;
+    return diff < 0 || (diff === 0 && (s.run.createdAt || '') > (worst.run.createdAt || '')) ? s : worst;
+  }, null)?.run || statusRun;
 
+  if (statusRun && !runsWithRows.some(r => r.rows.length > 0)) {
+    status = { tier: 'neutral', label: 'Corrida sin resultados' };
+  } else if (statusRun) {
+    const isDefinitive = summaries.length > 0 && summaries.every(s => s.run.isDefinitive);
     miniDots = summaries.map(s => ({ label: s.ctrl.label, tier: s.tier }));
 
     const checked = summaries.filter(s => s.tier !== 'info');
@@ -437,12 +446,12 @@ async function buildClientRowData(client, period, thresholdPct) {
       : checked.some(s => s.tier === 'warn') ? 'warn'
       : checked.some(s => s.tier === 'unchecked') ? 'unchecked'
       : checked.length > 0 ? 'ok' : 'neutral';
-    const totalDiffUnits = checked.reduce((sum, s) => sum + s.unitsWithDiff, 0);
+    const totalDiffUnits = checked.reduce((sum, s) => sum + (s.summary.unitsWithDiff || 0), 0);
     const nSinControlar = checked.filter(s => s.tier === 'unchecked').length;
     const sufijoSinControlar = nSinControlar > 0 ? ` · ${nSinControlar} sin controlar` : '';
 
     if (overallTier === 'ok') {
-      status = { tier: 'ok', label: statusRun.isDefinitive ? 'Definitivo · sin difs' : 'Sin diferencias · borrador' };
+      status = { tier: 'ok', label: isDefinitive ? 'Definitivo · sin difs' : 'Sin diferencias · borrador' };
     } else if (overallTier === 'error') {
       status = { tier: 'error', label: `${totalDiffUnits} dif${totalDiffUnits === 1 ? '' : 's'} · revisar${sufijoSinControlar}` };
     } else if (overallTier === 'unchecked') {
@@ -452,7 +461,7 @@ async function buildClientRowData(client, period, thresholdPct) {
         ? `sin comparar · en revisión${sufijoSinControlar}`   // amarillo sin difs: no se comparó nada (D-107)
         : `${totalDiffUnits} dif${totalDiffUnits === 1 ? '' : 's'} · en revisión${sufijoSinControlar}` };
     } else {
-      status = { tier: 'neutral', label: statusRun.isDefinitive ? 'Definitivo' : 'Borrador' };
+      status = { tier: 'neutral', label: isDefinitive ? 'Definitivo' : 'Borrador' };
     }
   }
 
@@ -462,13 +471,13 @@ async function buildClientRowData(client, period, thresholdPct) {
       + (dateSourceRun.period !== period ? ` (${periodToLabel(dateSourceRun.period)})` : '')
     : '—';
 
-  return { client, period, statusRun, lastRunOverall, status, miniDots, lastRunText };
+  return { client, period, resultsRun, status, miniDots, lastRunText };
 }
 
 const SOURCE_SYSTEM_LABEL = { meta4: 'M4', axton: 'Axton' };
 
 function renderClientRow(r) {
-  const { client, status, miniDots, lastRunText, lastRunOverall } = r;
+  const { client, period, status, miniDots, lastRunText, resultsRun } = r;
 
   const miniDotsHtml = miniDots.length
     ? miniDots.map(d => `<span class="status-dot status-dot--sm status-dot--${TIER_DOT[d.tier]}" title="${esc(d.label)}"></span>`).join('')
@@ -495,7 +504,9 @@ function renderClientRow(r) {
       <span class="home-table__last-run">${esc(lastRunText)}</span>
       <div class="home-table__actions">
         <button class="btn btn--primary btn--sm btn--pill js-run-btn">▶ Ejecutar</button>
-        <button class="btn btn--ghost btn--sm btn--pill js-results-btn" ${lastRunOverall ? '' : 'disabled'}>Resultados</button>
+        <button class="btn btn--ghost btn--sm btn--pill js-results-btn" ${resultsRun
+          ? `title="${esc(`Abre la corrida: ${fmtRelativeShort(resultsRun.createdAt)}, ${resultsRun.isDefinitive ? 'definitiva' : 'en borrador'}`)}"`
+          : `disabled title="${esc(`No hay corridas de ${periodToLabel(period)}`)}"`}>Resultados</button>
         <div class="row-menu">
           <button class="btn btn--ghost btn--sm btn--pill js-menu-btn" aria-label="Más acciones">⋯</button>
           <div class="row-menu__panel" hidden>
@@ -519,9 +530,9 @@ function attachRowEvents(container, r, root, state) {
   });
 
   const resultsBtn = row.querySelector('.js-results-btn');
-  if (r.lastRunOverall) {
+  if (r.resultsRun) {
     resultsBtn.addEventListener('click', () => {
-      window.location.hash = `#/control-results/${r.lastRunOverall.id}`;
+      window.location.hash = `#/control-results/${r.resultsRun.id}`;
     });
   }
 

@@ -7,16 +7,16 @@
 
 import {
   getClient,
-  createControlRun,
-  saveControlRunFile,
-  saveControlRunResults,
+  saveCompleteControlRun,
+  assertClientExists,
+  saveErrorMessage,
+  askPersistentStorage,
   getControlConfig,
   saveControlConfig,
   getClientCatalog,
   saveClientCatalog,
   deleteClientCatalog,
   getConfig,
-  updateControlRun,
   getGroupers,
   getGrouperConcepts,
   getControlConfigsForClient,
@@ -36,8 +36,8 @@ import { semaforoTierOf, DEFAULT_SEMAFORO_THRESHOLD_PCT } from '../controls/sema
 import {
   resolveClientTolerance, resolveControlTolerance, normalizeTolerance,
   formatTolerance, withTolerance, stampTolerance, summarizeWithTolerance,
-  renderResultsWithTolerance,
 } from '../controls/tolerance.js';
+import { safeSummarize, safeRenderResults } from '../controls/safeSummarize.js';
 import { buildParserMapping }           from '../parsers/conceptMatcher.js';
 import { TAB_CODE_SEEDS, buildColByCode } from '../controls/tabCodes.js';
 import { DEFAULT_LEGAJO_KEY_MODE, makeLegajoKey } from '../utils/legajo.js';
@@ -58,7 +58,7 @@ import { showToast, showConfirm }          from './toast.js';
 import { renderHelpPopover, CONTROL_HELP }  from './helpPopover.js';
 import { mountResultsHeader }      from './resultsHeader.js';
 import { setHeader }               from './appHeader.js';
-import { saveRunSession, getRunSession } from './runSession.js';
+import { saveRunSession, getRunSession, dropRunSessionTab } from './runSession.js';
 
 // ── Caché de sesión del Tabulado ─────────────────────────────────────────────
 // Evita re-subir el Tabulado entre runs mientras la página esté activa.
@@ -75,7 +75,8 @@ function setTabSessionCache(data, clientId) {
   _tabSessionCache = { data: { ...data }, clientId };
   _tabSessionTimer = setTimeout(() => {
     showToast('⏳ El Tabulado en memoria expira en 1 minuto y será eliminado por seguridad.', 'warning');
-    setTimeout(clearTabSessionCache, TAB_SESSION_WARN_MS);
+    // Guardado en `_tabSessionTimer` para que un Tabulado nuevo cancele también este último minuto.
+    _tabSessionTimer = setTimeout(() => { clearTabSessionCache(); dropRunSessionTab(); }, TAB_SESSION_WARN_MS);
   }, TAB_SESSION_TTL_MS - TAB_SESSION_WARN_MS);
 }
 
@@ -173,8 +174,33 @@ function valeGuardar(value) {
   return typeof value !== 'object' || Object.keys(value).length > 0;
 }
 
+// ── Mientras el asistente está en pantalla ───────────────────────────────────
+
+let _screen = null;   // AbortController de la pantalla del asistente que está a la vista
+
+/**
+ * Abre una pantalla del asistente y devuelve la señal que avisa cuándo se fue.
+ * Al cambiar de pantalla —otro cliente, el Inicio— se apagan las flechas y lo
+ * que todavía esté andando deja de dibujar: si no, los pasos o la corrida de un
+ * cliente aparecían abajo del nombre de otro.
+ */
+function openWizardScreen() {
+  _screen?.abort();
+  const screen = new AbortController();
+  _screen = screen;
+  window.addEventListener('hashchange', () => screen.abort(), { signal: screen.signal });
+  return screen.signal;
+}
+
+/** ¿El analista ya se fue de esta pantalla? */
+function leftScreen(state) {
+  return state.screen?.aborted === true;
+}
+
 export async function renderControlsWizard(root, clientId, { volverDeRun = null } = {}) {
+  const screen = openWizardScreen();
   const client = await getClient(clientId);
+  if (screen.aborted) return;
   if (!client) {
     root.innerHTML = `
       <div class="page-content">
@@ -199,6 +225,7 @@ export async function renderControlsWizard(root, clientId, { volverDeRun = null 
     allControlConfigs: getControlConfigsForClient(client.code),
     ...Object.fromEntries(declaradas.map(cfg => [cfg.key, getControlConfig(client.code, cfg.key)])),
   });
+  if (screen.aborted) return;
   const { savedCatalog, groupers, allControlConfigs } = loaded;
 
   // `||` y no `??`, igual que antes: una config guardada como `null` cae al
@@ -220,6 +247,7 @@ export async function renderControlsWizard(root, clientId, { volverDeRun = null 
     : null;
 
   const state = {
+    screen,
     step:             0,
     clientId:         Number(clientId),
     client,
@@ -275,6 +303,8 @@ export async function renderControlsWizard(root, clientId, { volverDeRun = null 
   const previa = volverDeRun != null ? getRunSession(clientId, volverDeRun) : null;
   if (previa) {
     state.selectedControls = [...previa.selectedControls];
+    // El de ESA corrida, no el último que se cargó: si ya no está, queda vacío y lo pide de nuevo.
+    state.tab              = previa.tab;
     state.controlFiles     = { ...previa.controlFiles };
     state.period           = previa.period;
     state.notes            = previa.notes;
@@ -333,6 +363,7 @@ const WIZARD_STEP_LABELS = ['Controles', 'Archivos', 'Ejecutar'];
  * select del Paso 2 y `canGoNext` pasa a ser verdadero.
  */
 function syncWizardHeader(root, state) {
+  if (leftScreen(state)) return;
   const isLast  = state.step === 2;
   const canNext = canGoNext(state);
   const hint    = !canNext && !isLast ? nextStepHint(state) : '';
@@ -357,8 +388,26 @@ function syncWizardHeader(root, state) {
 
 // ── Render central ────────────────────────────────────────────────────────────
 
+/** Olvida el resultado de la ejecución rápida: el que se vea después tiene que salir de correr de nuevo. */
+function discardRunResults(state) {
+  state.lastRunId              = null;
+  state.lastRunResults         = null;
+  state.lastRunIsDefinitive    = false;
+  state.lastRunTierOrder       = null;
+  state.lastRunTierByControlId = null;
+  state.lastRunWarnings        = null;
+}
+
 function render(root, state) {
+  if (leftScreen(state)) return;
   const showResultsPage = state.step === 2 && !!state.lastRunResults;
+
+  // El resultado vive sólo mientras se lo mira. Para cambiar un archivo, un
+  // control, una columna o el período hay que salir de él, así que se descarta
+  // acá, en el único lugar por donde pasan todas las salidas («Reconfigurar»,
+  // «Volver a los controles», las flechas): si quedara, "Siguiente" volvería a
+  // mostrar el veredicto de los archivos anteriores.
+  if (!showResultsPage) discardRunResults(state);
 
   // Pantalla de resultados (1C): sólo el contenido, sin el shell del wizard
   // (título/card/nav) — mismo criterio que controlsResults.js. El contexto, el
@@ -407,14 +456,16 @@ function render(root, state) {
       state.step++;
       render(root, state);
     } else if (e.key === 'ArrowLeft' && state.step > 0) {
-      if (state.step === 2) state.lastRunResults = null;
       state.step--;
       render(root, state);
     }
   }, { signal: state._navController.signal });
+  state.screen?.addEventListener('abort', () => state._navController?.abort(), { once: true, signal: state._navController.signal });
 }
 
 function renderWizardNav(root, state) {
+  // Un archivo que termina de leerse después de irse no toca la pantalla nueva.
+  if (leftScreen(state)) return;
   // "Siguiente →" y el hint de qué falta viven en la barra superior desde el
   // rediseño; acá abajo queda sólo el "← Anterior" y el atajo de teclado.
   syncWizardHeader(root, state);
@@ -452,8 +503,6 @@ function renderWizardNav(root, state) {
   if (kbdHint && window.innerWidth > 720) kbdHint.style.display = 'inline';
 
   nav.querySelector('#js-prev-btn')?.addEventListener('click', () => {
-    // Volver desde resultados → limpiar para forzar nueva ejecución
-    if (state.step === 2) state.lastRunResults = null;
     state.step--;
     render(root, state);
   });
@@ -2124,14 +2173,12 @@ function renderInlineResults(container, state, root) {
     verdictLine,
     back: { label: '← Volver a los controles', onClick: () => { state.step = 0; render(root, state); } },
     run: {
-      createdAtLabel: new Date().toLocaleString('es-AR', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
+      createdAtLabel: (state.lastRunAt || new Date()).toLocaleString('es-AR', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
       isQuickRun: true,
       warnings: state.lastRunWarnings || [],
       onReconfigure: () => { state.step = 1; render(root, state); },
       onRerun: () => {
-        state.lastRunResults = null;
-        state.lastRunId = null;
-        state.lastRunIsDefinitive = false;
+        discardRunResults(state);
         render(root, state);
       },
     },
@@ -2158,13 +2205,113 @@ function renderInlineResults(container, state, root) {
     // El detalle se dibuja con el monto que midió ese control (D-069): la
     // celda Δ pinta como hallazgo lo que está por encima, y como "sin
     // diferencia" lo que quedó adentro del margen.
-    renderResultsWithTolerance(ctrl, state.lastRunResults[controlId], wrapper);
+    safeRenderResults(ctrl, state.lastRunResults[controlId], wrapper);
   });
 }
 
 // ── Ejecución ─────────────────────────────────────────────────────────────────
 
 const EXEC_TIER_RANK  = { error: 0, unchecked: 1, warn: 2, ok: 3, info: 4 };
+
+/**
+ * Arma lo que un control necesita ver y lo corre. Separado del bucle de la
+ * corrida para poder atajar todo lo que se rompa acá adentro sin que se lleve
+ * puestos a los demás controles.
+ */
+async function runOneControl(ctrl, state, clientTolerance) {
+  const controlId = ctrl.id;
+  const tab       = state.tab;
+
+  const mapping = {
+    tab:    { ...(tab?.mapping || {}), ...state.tabExtraConfig },
+    period: state.period,
+    // Cómo se decide si dos legajos son el mismo empleado, para ESTE cliente
+    // (D-038). Se resuelve una vez por corrida y viaja en el mapping para
+    // que los dos lados de cada cruce usen la misma clave — con criterios
+    // distintos por lado, el control informa faltantes que no faltan.
+    legajoKeyMode: state.client?.legajoKeyMode || DEFAULT_LEGAJO_KEY_MODE,
+  };
+  // Lo que cada control declaró que necesita ver en `run()`. Una config sin
+  // `mappingKey` no viaja: es la que se arma a mano más abajo (el merge de
+  // `mapping.tab`, el compuesto de Variaciones).
+  for (const cfg of (ctrl.config || [])) {
+    if (!cfg.mappingKey) continue;
+    // Con `mappingValue` la config viaja SIEMPRE, incluso como `null` — es
+    // el caso del asiento de FINADIET, donde `null` significa "nunca se
+    // configuró" y el `run()` lo distingue de una config igual a la semilla
+    // (D-035). Sin `mappingValue`, viaja sólo si tiene valor: es el caso de
+    // la agrupación de conceptos y de rvaConfig, que sin configurar no le
+    // dicen nada al control.
+    if (cfg.mappingValue) {
+      mapping[cfg.mappingKey] = cfg.mappingValue(state);
+    } else if (state[cfg.stateKey]) {
+      mapping[cfg.mappingKey] = state[cfg.stateKey];
+    }
+  }
+  if (controlId === 'agrupadores') {
+    const cfg           = state.agrupadoresConfig || {};
+    const allGroupers   = state.groupers || [];
+    const selectedIds   = cfg.selectedGrouperIds ?? allGroupers.map(g => g.id);
+    const grouperDefs   = allGroupers.filter(g => selectedIds.includes(g.id));
+    const grouperConceptsMap = {};
+    for (const g of grouperDefs) {
+      const concepts = await getGrouperConcepts(g.id);
+      grouperConceptsMap[g.id] = concepts.map(c => c.conceptCode);
+    }
+    // `agrupadoresConfig` ya lo puso el loop de arriba desde la declaración;
+    // acá sólo quedan los dos que hay que ir a buscar a la base.
+    mapping.grouperDefs        = grouperDefs;
+    mapping.grouperConceptsMap = grouperConceptsMap;
+  }
+  for (const fileSpec of ctrl.additionalFiles) {
+    const fileData = state.controlFiles[controlId]?.[fileSpec.key];
+    if (fileData) {
+      mapping[fileSpec.key]         = fileData.mapping || {};
+      mapping[`${fileSpec.key}Rows`] = fileData.parsedRows || [];
+      // La metadata de lo leído, no sólo las filas. Hay formatos donde lo
+      // que el parser NO pudo asignar es parte del resultado —las columnas
+      // sin código de la planilla de novedades (D-070)— y sin esto el
+      // control no tiene con qué informarlo: quedaría ignorado en silencio.
+      mapping[`${fileSpec.key}Meta`] = fileData.parseMetadata || {};
+      // El nombre del archivo, para los controles que lo dejan escrito en el
+      // entregable (la hoja de notas del Saldo de vacaciones).
+      mapping[`${fileSpec.key}FileName`] = fileData.fileName || null;
+    }
+  }
+
+  // Variaciones compara dos Tabulados que se suben los dos, siempre: el
+  // período y la quincena salen del encabezado de cada archivo, nunca del
+  // selector de período de la app. Antes se reusaba el Tabulado de la
+  // corrida del mes anterior, pero sin una regla cerrada de qué quincena
+  // compara contra cuál eso armaba comparaciones mal sin avisar (ver D-026).
+  if (VARIACIONES_IDS.includes(controlId)) {
+    const prev = state.controlFiles[controlId]?.tab_prev;
+    mapping.variaciones = {
+      config:   state.variacionesConfig || null,
+      anterior: {
+        meta:     metadataDeTabulado(prev),
+        columnas: aColumnasDelControl(state.variacionesMap?.anterior),
+      },
+      actual: {
+        meta:     metadataDeTabulado(tab),
+        columnas: aColumnasDelControl(state.variacionesMap?.actual),
+      },
+    };
+  }
+
+  const tabRows     = tab?.parsedRows || [];
+  const primaryKey  = ctrl.additionalFiles[0]?.key;
+  const primaryRows = state.controlFiles[controlId]?.[primaryKey]?.parsedRows || [];
+
+  // Con qué monto mide ESTE control: el suyo si lo declara en el registry,
+  // si no el del cliente (D-069). Se fija para todo lo que el control haga
+  // —calcular, resumir y después dibujar— y se estampa en los resultados,
+  // que es lo que van a leer las otras tres pantallas y la corrida de
+  // mañana. Un control nuevo no escribe nada de esto: lo hereda.
+  const controlTolerance = resolveControlTolerance(ctrl, mapping, clientTolerance);
+  const results = withTolerance(controlTolerance, () => ctrl.run(primaryRows, tabRows, mapping));
+  return stampTolerance(results, controlTolerance);
+}
 
 /**
  * La corrida en vivo: una barra general + una tarjeta por control (terminado /
@@ -2183,7 +2330,14 @@ const EXEC_TIER_RANK  = { error: 0, unchecked: 1, warn: 2, ok: 3, info: 4 };
  */
 async function executeControls(state, container, root) {
   const quickRun = state.quickRun === true;
-  const tab = state.tab;
+  // La foto de lo que se corre. Un archivo que termine de leerse con la corrida
+  // ya empezada no puede cambiarle el Tabulado a la mitad de los controles, ni
+  // quedar guardado como si fuera el que se usó.
+  const input = {
+    ...state,
+    selectedControls: [...state.selectedControls],
+    controlFiles: Object.fromEntries(Object.entries(state.controlFiles).map(([id, files]) => [id, { ...files }])),
+  };
   const totalLegajos = tabEmpleadosCount(state);
 
   // Ceder el hilo para que el navegador pinte y para que el clic en "Cancelar"
@@ -2216,7 +2370,9 @@ async function executeControls(state, container, root) {
     },
     onRerun: () => executeControls(state, container, root),
   };
-  const paint = () => renderRunScreen(container, state, ui, root);
+  // Si el analista se fue, la corrida termina y se guarda en su cliente sin
+  // dibujar nada: la pantalla que hay ahora puede ser la de otro.
+  const paint = () => { if (!leftScreen(state)) renderRunScreen(container, state, ui, root); };
 
   // Mientras corre, las flechas ← → no cambian de paso: el wizard se movería
   // abajo de la corrida. Se vuelven a enganchar en el próximo render().
@@ -2236,6 +2392,9 @@ async function executeControls(state, container, root) {
     const clientTolerance = resolveClientTolerance(state.client);
 
     // ── Preparación · configs y archivos de la corrida ───────────────────────
+    // Si al cliente lo borraron desde otra pestaña, se corta antes de guardar nada.
+    await assertClientExists(state.client.code);
+
     // Las preferencias del usuario (mapeos de columnas) se guardan siempre,
     // sean borrador o quick — son configuración que el usuario reusa.
     // Se guarda lo que declaró algún control seleccionado, salvo lo `readOnly`
@@ -2256,35 +2415,20 @@ async function executeControls(state, container, root) {
     // ejecutar, que es la única oportunidad de verlos completos — los de las
     // columnas del Paso 2 no quedan en el mapeo que se guarda de cada archivo.
     // La corrida rápida no se guarda, pero los muestra igual en su pantalla.
-    const runWarnings = collectRunWarnings(runWarningSources(state));
+    const runWarnings = collectRunWarnings(runWarningSources(input));
     state.lastRunWarnings = runWarnings;
 
-    // El run en sí se crea sólo si NO es quickRun
-    let runId = null;
-    if (!quickRun) {
-      runId = await createControlRun(
-        state.client.code, state.period, state.selectedControls, state.notes, runWarnings,
-        clientTolerance,
-      );
-      if (tab) {
-        await saveControlRunFile(
-          runId, 'tab_control', tab.fileName, tab.parsedRows, tab.parseMetadata, tab.mapping
-        );
-      }
-      for (const controlId of state.selectedControls) {
-        const ctrl = CONTROL_REGISTRY[controlId];
-        if (!ctrl) continue;
-        for (const fileSpec of ctrl.additionalFiles) {
-          const fileData = state.controlFiles[controlId]?.[fileSpec.key];
-          if (fileData) {
-            await saveControlRunFile(
-              runId, fileSpec.fileType,
-              fileData.fileName, fileData.parsedRows, fileData.parseMetadata, fileData.mapping
-            );
-          }
-        }
-      }
-    }
+    // La corrida se guarda recién al final y entera (corrida, archivos y
+    // resultados juntos): si algo falla o se cierra la pestaña a mitad de camino,
+    // no queda una corrida vacía en el historial tapando la anterior.
+    const saveRun = async ({ notes, results }) => {
+      askPersistentStorage();   // sin esperarlo: en algún navegador pregunta, y no tiene que frenar el guardado
+      return saveCompleteControlRun({
+        clientCode: input.client.code, period: input.period, selectedControls: input.selectedControls,
+        notes, warnings: runWarnings, diffTolerance: clientTolerance,
+        files: runFilesToSave(input), results,
+      });
+    };
 
     // ── Los controles, uno por uno ───────────────────────────────────────────
     const runResults = {};
@@ -2303,101 +2447,19 @@ async function executeControls(state, container, root) {
       await yieldToPaint();
       const tCtrl = performance.now();
 
-      const mapping = {
-        tab:    { ...(tab?.mapping || {}), ...state.tabExtraConfig },
-        period: state.period,
-        // Cómo se decide si dos legajos son el mismo empleado, para ESTE cliente
-        // (D-038). Se resuelve una vez por corrida y viaja en el mapping para
-        // que los dos lados de cada cruce usen la misma clave — con criterios
-        // distintos por lado, el control informa faltantes que no faltan.
-        legajoKeyMode: state.client?.legajoKeyMode || DEFAULT_LEGAJO_KEY_MODE,
-      };
-      // Lo que cada control declaró que necesita ver en `run()`. Una config sin
-      // `mappingKey` no viaja: es la que se arma a mano más abajo (el merge de
-      // `mapping.tab`, el compuesto de Variaciones).
-      for (const cfg of (ctrl.config || [])) {
-        if (!cfg.mappingKey) continue;
-        // Con `mappingValue` la config viaja SIEMPRE, incluso como `null` — es
-        // el caso del asiento de FINADIET, donde `null` significa "nunca se
-        // configuró" y el `run()` lo distingue de una config igual a la semilla
-        // (D-035). Sin `mappingValue`, viaja sólo si tiene valor: es el caso de
-        // la agrupación de conceptos y de rvaConfig, que sin configurar no le
-        // dicen nada al control.
-        if (cfg.mappingValue) {
-          mapping[cfg.mappingKey] = cfg.mappingValue(state);
-        } else if (state[cfg.stateKey]) {
-          mapping[cfg.mappingKey] = state[cfg.stateKey];
-        }
+      // Un control que se rompe no corta la corrida: queda «Sin controlar» con su
+      // nombre y los demás siguen. El resumen va adentro porque también es del
+      // control: sale del MISMO cálculo que ordena la cascada de resultados
+      // (computeSemaforoStatus sobre la unidad declarada), no de `summary.status`,
+      // que marca amarillo con una sola diferencia.
+      try {
+        runResults[controlId] = await runOneControl(ctrl, input, clientTolerance);
+        u.summary = summarizeWithTolerance(ctrl, runResults[controlId]);
+      } catch (err) {
+        logWithoutData(`El control ${controlId} se rompió al correr`, err);
+        runResults[controlId] = { error: BROKEN_CONTROL_TEXT, roto: true };
+        u.summary = safeSummarize(ctrl, runResults[controlId]);
       }
-      if (controlId === 'agrupadores') {
-        const cfg           = state.agrupadoresConfig || {};
-        const allGroupers   = state.groupers || [];
-        const selectedIds   = cfg.selectedGrouperIds ?? allGroupers.map(g => g.id);
-        const grouperDefs   = allGroupers.filter(g => selectedIds.includes(g.id));
-        const grouperConceptsMap = {};
-        for (const g of grouperDefs) {
-          const concepts = await getGrouperConcepts(g.id);
-          grouperConceptsMap[g.id] = concepts.map(c => c.conceptCode);
-        }
-        // `agrupadoresConfig` ya lo puso el loop de arriba desde la declaración;
-        // acá sólo quedan los dos que hay que ir a buscar a la base.
-        mapping.grouperDefs        = grouperDefs;
-        mapping.grouperConceptsMap = grouperConceptsMap;
-      }
-      for (const fileSpec of ctrl.additionalFiles) {
-        const fileData = state.controlFiles[controlId]?.[fileSpec.key];
-        if (fileData) {
-          mapping[fileSpec.key]         = fileData.mapping || {};
-          mapping[`${fileSpec.key}Rows`] = fileData.parsedRows || [];
-          // La metadata de lo leído, no sólo las filas. Hay formatos donde lo
-          // que el parser NO pudo asignar es parte del resultado —las columnas
-          // sin código de la planilla de novedades (D-070)— y sin esto el
-          // control no tiene con qué informarlo: quedaría ignorado en silencio.
-          mapping[`${fileSpec.key}Meta`] = fileData.parseMetadata || {};
-          // El nombre del archivo, para los controles que lo dejan escrito en el
-          // entregable (la hoja de notas del Saldo de vacaciones).
-          mapping[`${fileSpec.key}FileName`] = fileData.fileName || null;
-        }
-      }
-
-      // Variaciones compara dos Tabulados que se suben los dos, siempre: el
-      // período y la quincena salen del encabezado de cada archivo, nunca del
-      // selector de período de la app. Antes se reusaba el Tabulado de la
-      // corrida del mes anterior, pero sin una regla cerrada de qué quincena
-      // compara contra cuál eso armaba comparaciones mal sin avisar (ver D-026).
-      if (VARIACIONES_IDS.includes(controlId)) {
-        const prev = state.controlFiles[controlId]?.tab_prev;
-        mapping.variaciones = {
-          config:   state.variacionesConfig || null,
-          anterior: {
-            meta:     metadataDeTabulado(prev),
-            columnas: aColumnasDelControl(state.variacionesMap?.anterior),
-          },
-          actual: {
-            meta:     metadataDeTabulado(tab),
-            columnas: aColumnasDelControl(state.variacionesMap?.actual),
-          },
-        };
-      }
-
-      const tabRows     = tab?.parsedRows || [];
-      const primaryKey  = ctrl.additionalFiles[0]?.key;
-      const primaryRows = state.controlFiles[controlId]?.[primaryKey]?.parsedRows || [];
-
-      // Con qué monto mide ESTE control: el suyo si lo declara en el registry,
-      // si no el del cliente (D-069). Se fija para todo lo que el control haga
-      // —calcular, resumir y después dibujar— y se estampa en los resultados,
-      // que es lo que van a leer las otras tres pantallas y la corrida de
-      // mañana. Un control nuevo no escribe nada de esto: lo hereda.
-      const controlTolerance = resolveControlTolerance(ctrl, mapping, clientTolerance);
-      runResults[controlId] = withTolerance(controlTolerance, () =>
-        ctrl.run(primaryRows, tabRows, mapping));
-      stampTolerance(runResults[controlId], controlTolerance);
-
-      // El semáforo de la tarjeta sale del MISMO cálculo que ordena la cascada
-      // de resultados (computeSemaforoStatus sobre la unidad declarada) — no de
-      // `summary.status`, que marca amarillo con una sola diferencia.
-      u.summary = summarizeWithTolerance(ctrl, runResults[controlId]);
       u.tier = semaforoTierOf(u.summary, thresholdPct);
       u.ms     = performance.now() - tCtrl;
       u.status = 'done';
@@ -2405,13 +2467,13 @@ async function executeControls(state, container, root) {
     }
 
     // ── Cancelada: lo que ya se calculó no se guarda ─────────────────────────
-    // El run creado arriba queda con sus archivos pero sin resultados, y lo dice
+    // La corrida queda con sus archivos pero sin resultados, y lo dice
     // en sus notas: media corrida guardada como si fuera una corrida es la clase
     // de número que después nadie revisa.
     if (ui.cancelRequested) {
-      if (runId != null) {
+      if (!quickRun) {
         const nota = 'Corrida cancelada por el analista — sin resultados guardados.';
-        await updateControlRun(runId, { notes: state.notes ? `${state.notes} · ${nota}` : nota });
+        await saveRun({ notes: state.notes ? `${state.notes} · ${nota}` : nota, results: [] });
       }
       ui.phase = 'cancelled';
       ui.elapsedMs = performance.now() - t0;
@@ -2420,13 +2482,16 @@ async function executeControls(state, container, root) {
     }
 
     // ── Guardado de resultados ───────────────────────────────────────────────
+    let runId = null;
     if (!quickRun) {
-      for (const u of units) {
-        if (runResults[u.id] !== undefined) {
-          await saveControlRunResults(runId, u.id, runResults[u.id]);
-        }
-      }
+      runId = await saveRun({
+        notes: state.notes,
+        results: units
+          .filter(u => runResults[u.id] !== undefined)
+          .map(u => ({ controlId: u.id, results: runResults[u.id] })),
+      });
     }
+    const ranAt = new Date();
 
     // Errores primero: el orden de la cascada de resultados y el de las tarjetas
     // de la corrida terminada salen de la misma lista.
@@ -2444,8 +2509,10 @@ async function executeControls(state, container, root) {
       if (runId != null) {
         saveRunSession({
           clientId: state.clientId, runId,
-          selectedControls: state.selectedControls, controlFiles: state.controlFiles,
-          period: state.period, notes: state.notes,
+          selectedControls: input.selectedControls, controlFiles: input.controlFiles,
+          // Sin la caché, el Tabulado ya cumplió su tiempo en memoria: no se lo revive.
+          tab: _tabSessionCache ? input.tab : null,
+          period: input.period, notes: input.notes,
         });
         window.location.hash = `#/control-results/${runId}`;
         return;
@@ -2455,6 +2522,7 @@ async function executeControls(state, container, root) {
       // popover "Detalles del run" avisa que no se guardó.
       state.lastRunId              = runId;
       state.lastRunResults         = runResults;
+      state.lastRunAt              = ranAt;
       state.lastRunIsDefinitive    = false;
       state.lastRunTierOrder       = tierOrder;
       state.lastRunTierByControlId = Object.fromEntries(units.map(u => [u.id, u.tier]));
@@ -2463,12 +2531,46 @@ async function executeControls(state, container, root) {
     paint();
 
   } catch (err) {
-    console.error('[controlsWizard] Error al ejecutar:', err);
+    logWithoutData('La corrida no se pudo guardar', err);
     ui.phase        = 'error';
     ui.elapsedMs    = performance.now() - t0;
-    ui.errorMessage = err.message;
+    ui.errorMessage = saveErrorMessage(err);
     paint();
+    // Si ya está en otra pantalla, igual tiene que enterarse de que no se guardó.
+    if (leftScreen(state)) {
+      showToast(`Corrida de ${state.client.name}: ${ui.errorMessage}`, 'danger', 0);
+    }
   }
+}
+
+// Lo que lee el analista cuando un control se rompe. El nombre del control lo pone
+// cada pantalla; el detalle técnico va a la consola.
+const BROKEN_CONTROL_TEXT = 'No se pudo ejecutar: algo de los archivos o de la configuración hizo fallar el cálculo, '
+  + 'así que no se comparó nada. Revisá los archivos y las columnas de este control y volvé a correrlo; si sigue pasando, avisá.';
+
+/**
+ * Deja en la consola dónde falló, sin el mensaje del error: el mensaje puede
+ * traer el valor que lo provocó, y ese valor puede ser un nombre o un sueldo.
+ */
+function logWithoutData(what, err) {
+  const where = String(err?.stack || '').split('\n').filter(l => /^\s*at |@(https?|file):/.test(l)).join('\n');
+  console.error(`[controlsWizard] ${what} (${err?.name || 'Error'})\n${where}`);
+}
+
+/** Los archivos de la corrida, como se guardan. El que comparten dos controles va una sola vez. */
+function runFilesToSave(state) {
+  const byType = new Map();
+  const push = (fileType, f) => {
+    if (!f) return;
+    byType.set(fileType, {
+      fileType, fileName: f.fileName, parsedRows: f.parsedRows, parseMetadata: f.parseMetadata, mapping: f.mapping,
+    });
+  };
+  push('tab_control', state.tab);
+  for (const id of state.selectedControls) {
+    for (const f of (CONTROL_REGISTRY[id]?.additionalFiles || [])) push(f.fileType, state.controlFiles[id]?.[f.key]);
+  }
+  return [...byType.values()];
 }
 
 // ── Pantalla de la corrida ────────────────────────────────────────────────────
@@ -2672,7 +2774,7 @@ function runCardHtml(u, ui) {
         <span class="run-card__mark" aria-hidden="true">${sinControlar ? '◌' : '✓'}</span>
         <div class="run-card__body">
           <div class="run-card__title">${esc(u.label)}</div>
-          <span class="run-card__meta">${esc(cruzados)}terminado en ${esc(formatSeconds(u.ms ?? 0))}</span>
+          <span class="run-card__meta">${u.summary?.broken ? esc(BROKEN_CONTROL_TEXT) : `${esc(cruzados)}terminado en ${esc(formatSeconds(u.ms ?? 0))}`}</span>
         </div>
         ${badge ? `<span class="run-card__badge run-card__badge--${esc(badge.tone)}">${esc(badge.text)}</span>` : ''}
       </div>`;
@@ -2717,7 +2819,7 @@ function renderRunBar(el, state, ui, root, { done, total }) {
     return;
   }
 
-  const volver = () => { state.lastRunResults = null; state.step = 1; render(root, state); };
+  const volver = () => { state.step = 1; render(root, state); };
 
   if (ui.phase === 'error') {
     el.innerHTML = `

@@ -71,7 +71,7 @@ function baseSeed(overrides = {}) {
 // 4) Historial real de un cliente sobrevive a un re-import (nunca se toca controlRuns)
 {
   const acme = await getClientByCode('ACME');
-  await createControlRun(acme.id, '2026-06', ['brutos'], 'corrida real de ACME');
+  await createControlRun(acme.code, '2026-06', ['brutos'], 'corrida real de ACME');
 
   const seedV2 = baseSeed({ configVersion: 2 });
   seedV2.clients[0].pays = 55; // Willy actualizó la dotación
@@ -82,7 +82,7 @@ function baseSeed(overrides = {}) {
   assert('el campo actualizado del seed se aplicó', acmeAfter.pays === 55);
   assert('sigue siendo el mismo cliente (mismo id)', acmeAfter.id === acme.id);
 
-  const runs = await getControlRuns(acme.id);
+  const runs = await getControlRuns(acme.code);
   assert('la corrida real de ACME no se perdió con el re-import', runs.length === 1 && runs[0].notes === 'corrida real de ACME');
 }
 

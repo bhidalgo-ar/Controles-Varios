@@ -22,7 +22,7 @@ import Dexie from 'dexie';
 globalThis.Dexie = Dexie;
 
 const { collectRunWarnings, columnWarningsOf } = await import('./js/ui/runWarnings.js');
-const { createControlRun, getControlRun, getControlRuns, createClient, db } = await import('./js/db.js');
+const { createControlRun, getControlRun, getControlRuns, createClient, getClient, db } = await import('./js/db.js');
 
 let ok = 0, fail = 0;
 function assert(desc, val) {
@@ -77,30 +77,30 @@ assert('una clave de mapeo que no es una columna del archivo no genera aviso',
 
 // ── El campo `warnings` del run ──────────────────────────────────────────────
 
-const clientId = await createClient('Cliente Demo', 'CUIT 20-12345678-9');
+const clientCode = (await getClient(await createClient('Cliente Demo', 'CUIT 20-12345678-9'))).code;
 
-const runConAvisos = await createControlRun(clientId, '2026-08', ['brutos'], '', completo);
+const runConAvisos = await createControlRun(clientCode, '2026-08', ['brutos'], '', completo);
 assert('el run guarda los avisos con los que se corrió',
   (await getControlRun(runConAvisos)).warnings?.length === 2);
 
-const runSinAvisos = await createControlRun(clientId, '2026-07', ['brutos'], 'sin avisos');
+const runSinAvisos = await createControlRun(clientCode, '2026-07', ['brutos'], 'sin avisos');
 assert('crear un run como siempre (sin pasar avisos) sigue funcionando',
   Array.isArray((await getControlRun(runSinAvisos)).warnings)
   && (await getControlRun(runSinAvisos)).warnings.length === 0);
 
-const runBasura = await createControlRun(clientId, '2026-05', ['brutos'], '', ['   ', null, 'un aviso']);
+const runBasura = await createControlRun(clientCode, '2026-05', ['brutos'], '', ['   ', null, 'un aviso']);
 assert('no se guardan avisos vacíos ni basura', (await getControlRun(runBasura)).warnings.length === 1);
 
 // Un run guardado ANTES de que el campo existiera: la pantalla lo lee como
 // "sin avisos", no se rompe.
 const idViejo = await db.controlRuns.add({
-  clientCode: clientId, period: '2026-04', selectedControls: ['brutos'], notes: '',
+  clientCode, period: '2026-04', selectedControls: ['brutos'], notes: '',
   isDefinitive: false, createdAt: '2026-04-30T10:00:00.000Z', updatedAt: '2026-04-30T10:00:00.000Z',
 });
 const viejo = await getControlRun(idViejo);
 assert('un run viejo no tiene el campo y se sigue leyendo', viejo.warnings === undefined);
 assert('un run viejo se muestra como "sin avisos"', (viejo.warnings || []).length === 0);
-assert('los runs del cliente se listan igual que antes', (await getControlRuns(clientId)).length === 4);
+assert('los runs del cliente se listan igual que antes', (await getControlRuns(clientCode)).length === 4);
 
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail > 0) process.exit(1);

@@ -5133,6 +5133,55 @@ color. Lo que esa corrida no guardó (por ejemplo, un centro que estaba sólo en
 **Qué no cubre:** lo que se lee mal sin que nadie se entere. En el Importador de Novedades un `#N/D` se toma como celda vacía
 y un texto con números se convierte en número; las dos cosas pueden salir en verde.
 
+## D-141 — Ningún resultado viejo, parcial o tapado se lee como el actual
+
+**Fecha:** 24/12/2026 · Tanda 2 de la auditoría del código (la 1 es D-140). Willy aprobó el 24/12 las recomendaciones del
+informe. El punto del borrador que no tapa un definitivo con diferencias salió al corregir y falta que lo confirme. Cita D-056, D-069, D-089, D-098 y D-118.
+
+**El problema:** el asistente podía mostrar el resultado de los archivos anteriores, o la corrida de un cliente en la pantalla
+de otro. Un control que se rompía cortaba la corrida y dejaba guardada una vacía. Y el inicio miraba una sola corrida del mes:
+correr después otro control ponía en verde un mes que tenía un rojo.
+
+**Las reglas:**
+1. **La corrida se guarda entera al final, o no se guarda.** La corrida, sus archivos y sus resultados van en una sola
+   transacción. Si el navegador se queda sin espacio, o el cliente se borró en otra pestaña, no queda nada a medias y la pantalla
+   dice qué hacer. La cancelada se guarda con sus archivos y su nota, sin resultados, como en D-056.
+2. **Un control que se rompe no corta a los demás.** Se guarda `{ roto: true, error }` y sale «Sin controlar». Lo mismo un
+   resultado viejo que esta versión ya no puede leer. Toda pantalla que lea resultados guardados usa `safeSummarize` y
+   `safeRenderResults`: con una sola que no lo haga, un resultado ilegible de un mes impide abrir otro.
+3. **El estado del mes sale del último resultado de cada control entre todas las corridas del mes**
+   (`latestResultByControl`), no de una sola corrida:
+   - Un «Sin controlar» más nuevo no tapa un rojo: no controló nada, así que no lo desmiente. A un verde o un amarillo sí lo
+     reemplaza.
+   - Un borrador que da mejor no tapa un definitivo con diferencias: el mes mejora al marcar la corrida nueva. Un borrador que
+     da peor sí se muestra.
+   - Una corrida sin ningún resultado no cuenta.
+   - «Resultados», en el inicio, abre la corrida del peor control del mes; a igual color, la última. Nunca la de otro mes.
+   - «Estado mensual» usa la misma regla sobre las definitivas, y sobre todas si se tilda «Incluir borradores».
+   - La evolución mes a mes toma, de cada control, el definitivo; el borrador, sólo si no hay otro.
+4. **Qué falta de una corrida se pregunta en un solo lugar** (`missingControls`): el control que se eligió y no tiene resultado
+   guardado sale «Sin controlar», con su nombre, y la corrida no dice «Listo para liberar».
+5. **Al salir del asistente se apagan sus flechas y su dibujo.** La corrida en curso termina y se guarda en su cliente. Si no se
+   pudo guardar, el aviso aparece igual en la pantalla donde esté el analista.
+6. **Se pueden borrar corridas en borrador**, desde «Detalles del run». Las definitivas primero vuelven a borrador.
+
+**Además:** el resultado de una ejecución rápida se descarta al salir de él, así que para verlo de nuevo hay que correr. «Volver
+a la configuración» trae el Tabulado de esa corrida y no el último cargado; pasadas las 2 horas en memoria lo pide de nuevo.
+
+**Qué cambia de decisiones anteriores:**
+- **D-089:** la evolución elegía una corrida por período; ahora elige por control.
+- **D-098:** la configuración que se retoma incluye el Tabulado. Antes salía de la memoria del asistente y podía ser de otro mes.
+- **D-118:** el control que se rompe sale «Sin controlar» también fuera del paquete. El que frena por un dato que falta sigue como
+  dice D-140.
+
+**Cómo queda en el código:** `js/controls/runCompleteness.js`, `js/controls/safeSummarize.js` y `saveCompleteControlRun` en
+`js/db.js`. Tests: `tests/runCompleteness.test.js`, `tests/controlRunStorage.test.js`, `tests/e2e/corridaVigente.spec.js` y
+`tests/e2e/corridaIncompleta.spec.js`.
+
+**Límite conocido:** dos corridas del mismo control para empresas distintas del mismo mes cuentan como una sola: vale la última.
+Si la primera quedó en rojo, en borrador, y la segunda, de otra empresa, da verde, el inicio no muestra ese rojo. Las dos siguen
+guardadas.
+
 ## D-150 — La configuración publicada se ofrece sola en el inicio, y no pisa lo que ajustó el analista
 
 **Fecha:** 2026-12-24. **Decidió:** la sesión, dentro de la primera tanda de mejoras funcionales propuesta a Willy; falta su
