@@ -7,6 +7,18 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(resultados): una vista para lo que cada control tiene de distinto — 2026-12-24
+
+Octavo paso del rediseño (D-160).
+- Cruces por concepto y Control de Netos: «De dónde sale la diferencia» se abre por concepto, a su propia escala.
+- Rendimiento por centro de costo: la grilla de centros con diferencia, con los pares que se compensan. Una celda sin un lado dice
+  «sin comparar».
+- Asientos que no cierran: las tres pruebas de la calculadora (el importe exacto, la mitad, dos dígitos cambiados).
+- Variación de netos: la nómina en una franja y el corte para probarlo ahí mismo. Se puede guardar para el cliente.
+- Dotación: la cuenta de un mes al otro, paso por paso.
+- Vencimientos y acreditaciones: el calendario del mes, con fines de semana y feriados de fecha fija.
+- El mapa de la nómina ya no aparece en Dotación, que guarda sólo los movimientos, ni cuenta los egresos en Variación de netos.
+
 ### feat(resultados): dónde caen las diferencias, qué forma tienen, y un resumen para pegar — 2026-12-24
 
 Séptimo paso del rediseño (D-138).

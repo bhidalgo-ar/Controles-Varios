@@ -374,6 +374,12 @@ const catRend = (suf, label) => ({ label, d: `d${suf}`, r: `r${suf}`, t: `t${suf
 const CATS_COMUNES = [catRend('Precio', 'Precio'), catRend('Estimulo', 'Asig. estímulo'), catRend('Cargas', 'Cargas SS'),
   catRend('ProvMes', 'Prov. mes'), catRend('ProvCcss', 'Prov. CCSS mes')];
 
+/** Las categorías de cada control por centro de costo, con el campo de cada lado y el de la diferencia. */
+export const CATEGORIAS_POR_CENTRO = {
+  rend_vs_tabu: [...CATS_COMUNES, catRend('Retiros', 'Retiros'), catRend('Fal', 'FAL')].map(c => ({ label: c.label, dif: c.d, a: c.t, b: c.r })),
+  rend_vs_asiento: CATS_COMUNES.map(c => ({ label: c.label, dif: c.d, a: c.c, b: c.r })),
+};
+
 const deLegajo = (results) => {
   const keyFn = makeLegajoKey(results.legajoKeyMode);
   return (r) => ({ key: keyFn(r.legajo), id: String(r.legajo ?? ''), nombre: r.nombre || '' });
@@ -387,7 +393,7 @@ const FALTA_EN_REPORTE = 'Está en el Tabulado y falta en el Reporte';
 const FALTA_EN_TAB = 'Está en el Reporte y falta en el Tabulado';
 const empleadosDeUnLado = (results, solos) => solos.map(r => ({ ...deLegajo(results)(r),
   caso: ladoUnico(r) === 'tabulado' ? FALTA_EN_REPORTE : FALTA_EN_TAB }));
-const unidadCentro = (r) => ({ key: `${r.ccCode ?? ''}|${r.ccName ?? ''}`, id: r.ccCode || r.ccName, nombre: r.ccName });
+export const unidadCentro = (r) => ({ key: `${r.ccCode ?? ''}|${r.ccName ?? ''}`, id: r.ccCode || r.ccName, nombre: r.ccName });
 
 const deVariacion = {
   lados: { a: 'este período', b: 'el anterior', pistas: {

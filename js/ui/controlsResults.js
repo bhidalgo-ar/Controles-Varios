@@ -15,7 +15,8 @@
 // presentación: no cambia ningún dato. Ver D-057.
 
 import { controlCardText } from './controlCardText.js';
-import { getControlRun, updateControlRun, getClientByCode, getControlRunResults, getControlRunFiles, getControlRuns, getConfig } from '../db.js';
+import { getControlRun, updateControlRun, getClientByCode, getControlRunResults, getControlRunFiles, getControlRuns, getConfig, getControlConfig, saveControlConfig } from '../db.js';
+import { PARAMETROS_CONFIG_ID } from '../controls/meta4Parametros.js';
 import { CONTROL_REGISTRY } from '../controls/registry.js';
 import { computeSemaforoStatus, semaforoTierOf, DEFAULT_SEMAFORO_THRESHOLD_PCT } from '../controls/semaforo.js';
 import { summarizeWithTolerance, renderResultsWithTolerance } from '../controls/tolerance.js';
@@ -34,6 +35,7 @@ import { addToolbarHint } from './tableTools.js';
 import { pedirCorrerDeNuevo } from './paqueteSession.js';
 import { icon } from './icons.js';
 import { motivosDe } from '../controls/motivos.js';
+import { vistaPropiaDe, escaleraHtml } from './vistasPropias.js';
 import { nominaDelControl } from '../controls/nomina.js';
 import { textoParaPegar, renderResumenParaPegar } from './resumenParaPegar.js';
 import { renderMotivosPanel, resumenDeMotivos } from './motivosPanel.js';
@@ -186,7 +188,7 @@ export async function renderControlsResults(root, runId) {
       const tier = semaforoTierOf(summary, thresholdPct);
       // Las diferencias juntadas por lo que se repite; `null` si el control no se agrupa.
       const motivos = motivosDe(row.controlId, row.results, summary);
-      return { row, ctrl, summary, tier, motivos };
+      return { row, ctrl, summary, tier, motivos, vista: vistaPropiaDe(row.controlId, row.results, motivos) };
     })
     .filter(Boolean)
     .sort((a, b) => TIER_RANK[a.tier] - TIER_RANK[b.tier]);
@@ -212,6 +214,21 @@ export async function renderControlsResults(root, runId) {
     });
   }
 
+  /** Lo que se mira distinto según qué cruza el control: centros de costo, asientos, períodos, fechas. */
+  function montarVista(host, item) {
+    item.vista(host, {
+      onCaso: (id) => irAlDetalle(item.row.controlId, { tab: 'planilla', search: id }),
+      // El corte queda como parámetro del cliente; esta corrida no cambia (D-069).
+      onGuardarCorte: async (pct) => {
+        const cfg = structuredClone((await getControlConfig(client.code, PARAMETROS_CONFIG_ID))?.params || {});
+        const propias = Object.entries(cfg.empresas || {}).filter(([, p]) => p?.umbral_neto_pct !== undefined).map(([e]) => e);
+        if (propias.length) throw new Error(`la empresa ${propias.join(', ')} tiene su propio corte y manda ese. Cambialo en Paquete Meta4, en los parámetros del cliente.`);
+        cfg.cliente = { ...cfg.cliente, umbral_neto_pct: pct };
+        await saveControlConfig(client.code, PARAMETROS_CONFIG_ID, { params: cfg });
+      },
+    });
+  }
+
   // El aviso de columnas va ARRIBA del veredicto: es un aviso sobre la validez
   // del run entero, no de un bloque del tablero.
   warningsEl.innerHTML = buildColumnWarningsHtml(columnWarningsOf(runFiles));
@@ -234,6 +251,8 @@ export async function renderControlsResults(root, runId) {
     heroEl.innerHTML = board.html;
     const hostMotivos = heroEl.querySelector('[data-motivos]');
     if (hostMotivos) montarMotivos(hostMotivos, controlSummaries[0]);
+    const hostVista = heroEl.querySelector('[data-vista]');
+    if (hostVista) montarVista(hostVista, controlSummaries[0]);
     const hostCambio = heroEl.querySelector('[data-cambio]');
     if (hostCambio && cambio) {
       renderDesdeLaAnterior(hostCambio, cambio, {
@@ -357,6 +376,7 @@ export async function renderControlsResults(root, runId) {
       <div class="ctrl-detail-grid">
         <div class="ctrl-detail-grid__inner">
           <button type="button" class="guide-link control-card__guide" data-guide="${esc(row.controlId)}">▶ Guía: qué cruza y qué hacer si marca algo</button>
+          ${item.vista ? '<div class="control-card__vista" data-vista-control></div>' : ''}
           ${item.motivos?.motivos.length ? `
             <details class="control-card__motivos"${controlSummaries.length > 1 ? ' open' : ''}>
               <summary>${esc(capitalizar(resumenDeMotivos(item.motivos)))}</summary>
@@ -372,6 +392,8 @@ export async function renderControlsResults(root, runId) {
     renderResultsWithTolerance(ctrl, row.results, detailEl);
     const hostMotivos = card.querySelector('[data-motivos-control]');
     if (hostMotivos) montarMotivos(hostMotivos, item);
+    const hostVista = card.querySelector('[data-vista-control]');
+    if (hostVista) montarVista(hostVista, item);
 
     initCtrlToggle(card);
   }
@@ -1121,7 +1143,7 @@ function verdictActionsHtml(ctx) {
 const BRIDGE_TONES = new Set(['ink', 'accent', 'error', 'warn', 'neutral']);
 const bridgeTone = (tone) => (BRIDGE_TONES.has(tone) ? tone : 'ink');
 
-function buildBridgeHtml(bridge) {
+function buildBridgeHtml(bridge, escalera = '') {
   if (!bridge || !Array.isArray(bridge.steps) || bridge.steps.length === 0) return '';
 
   const steps = bridge.steps.filter(s => s && typeof s.amount === 'number' && Number.isFinite(s.amount));
@@ -1142,7 +1164,7 @@ function buildBridgeHtml(bridge) {
           </div>
         `).join('')}
       </div>
-      ${buildProportionHtml(bridge.proportion, counts)}
+      ${escalera || buildProportionHtml(bridge.proportion, counts)}
       ${bridge.uncompared ? `
         <p class="rsm-bridge__uncompared">
           <strong>${esc(bridge.uncompared.label)}</strong>
@@ -1488,7 +1510,7 @@ function buildBoard3a(ctx) {
     buildCauseCardHtml(resumen?.byCause, resumen?.unidentifiedCause, unit, only?.row?.controlId),
   ].filter(Boolean);
 
-  const bridge = buildBridgeHtml(resumen?.bridge);
+  const bridge = buildBridgeHtml(resumen?.bridge, only ? escaleraHtml(only.row.controlId, only.row.results, resumen?.bridge, only.motivos) : '');
   const sides  = buildSidesHtml(resumen?.diffSigned, unit);
   const historyCard = buildHistoryCardHtml(history, thresholdPct);
   const topCard = buildTopUnitsCardHtml(resumen?.topUnits, unit, only?.row?.controlId, nDiff);
@@ -1507,6 +1529,7 @@ function buildBoard3a(ctx) {
           ${kpisHtml(verdictKpis(ctx, { compact: true }))}
         </div>
       </section>
+      ${only?.vista ? '<div class="rsm-card" data-vista></div>' : ''}
       ${only?.motivos?.motivos.length ? '<div class="rsm-card" data-motivos></div>' : ''}
       <div data-cambio></div>
       ${bridge || sides ? `<div class="rsm-row rsm-row--money">${bridge}${sides}</div>` : ''}

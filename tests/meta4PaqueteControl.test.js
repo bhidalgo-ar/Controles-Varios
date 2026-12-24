@@ -574,6 +574,19 @@ const HISTORIA = ['2026-07', '2026-08', '2026-09'].map(m => ({ legajo: '9', fec_
 // ── Fase 6A y 04: controles de una sola tabla ────────────────────────────────
 
 const fila = (legajo, pago, imput, columna, valor) => ({ legajo, fec_pago: `${pago} 00:00:00`, fec_imputacion: `${imput} 00:00:00`, columna, valor: String(valor) });
+// La franja, la cuenta de la dotación y el calendario (js/controls/vistasPropias.js) leen estos mismos resultados.
+{
+  const { franjaDeVariacion, marcadosConCorte, rielDeDotacion } = await import('./js/controls/vistasPropias.js');
+  const casos = [mapping, { paquete: armarPaquete(carga.tablas, {}), period: PERIODO, carga }].map(m => runM4pNetos([], [], m));
+  assert('franja: con el corte de la corrida marca a los mismos que el control', casos.every(r => {
+    const f = franjaDeVariacion(r);
+    return f.corte === 10 && !f.cortePorEmpresa && marcadosConCorte(f, f.corte).length + f.sinAnteriorMarcados === r.conteos.alertas && f.puntos.length + f.sinAnterior === r.filas.length;
+  }), casos.map(r => [r.conteos, franjaDeVariacion(r)]));
+  const d = runM4pDotacion([], [], mapping), riel = rielDeDotacion(d);
+  const [sale, llega] = [riel.pasos.filter(x => !x.tipo).reduce((t, x) => t + x.n, riel.pasos[0].n), riel.pasos.at(-2).n];
+  assert('dotación: los pasos suman lo que tendría que dar', sale === llega && llega === d.cuenta.esperado, riel);
+}
+
 const correr = (fn, tablas, period = '2026-11', opts = {}) => revisar(fn([], [], { paquete: armarPaquete(tablas, opts), period, carga: { tablas } }));
 
 {
@@ -661,6 +674,10 @@ const correr = (fn, tablas, period = '2026-11', opts = {}) => revisar(fn([], [],
   assert('vencimientos v3: modalidad de prueba sin ninguna fecha de fin se avisa', de('13').some(x => x.caso === 'Prueba sin fecha de fin'), de('13'));
   assert('vencimientos v3: la prueba calculada es sólo para indeterminados (al plazo fijo no se le calcula)', de('14').length === 0, de('14'));
   assert('vencimientos: cuenta por legajo, sin egresos ni pasantes; los avisos no cuentan como alerta', r.conteos.evaluados === 12 && r.conteos.alertas === 7 && r.conteos.avisos === 3, r.conteos);
+  const { calendarioDe } = await import('./js/controls/vistasPropias.js');
+  const cal = calendarioDe('m4p_vencimientos', r), enCal = cal.meses.flatMap(m => m.dias).flatMap(d => d.eventos), n = (es) => es.reduce((t, e) => t + e.n, 0);
+  assert('calendario: cada fila cae en un día o queda nombrada aparte, y la prueba de más de 6 meses no usa la fecha de alta',
+    n(enCal) + n(cal.sinFecha) === r.filas.length && cal.meses.every(m => ['2026-11', '2026-12'].includes(m.mes)) && cal.sinFecha.some(e => e.que === 'Prueba de más de 6 meses'), cal.sinFecha);
   const s = summarizeM4pVencimientos(r);
   assert('vencimientos v3: avisa sin frenar: con 7 de 12 el semáforo queda en amarillo, no en rojo',
     s.semaforoCeiling === 'warn' && semaforoTierOf(s) === 'warn' && s.status !== 'error', s);

@@ -263,6 +263,16 @@ export const FAQ = [
     keywords: ['cuadraditos', 'mapa', 'gráfico', 'puntos', 'dónde caen', 'qué forma tienen', 'juntos', 'repartidos'],
   },
   {
+    id: 'corte-de-variacion-de-netos',
+    topic: 'results',
+    question: '¿Cómo cambio el porcentaje desde el que avisa Variación de netos?',
+    answer: [
+      'En el resultado del control, arriba a la derecha de la franja de puntos, está «Avisar si varía más de». Cambialo y mirá qué legajos quedan marcados: es una prueba y no modifica la corrida.',
+      'Si te sirve, tocá «Usar ese porcentaje para este cliente desde la próxima corrida». Si el cliente tiene un corte distinto por empresa, se cambia en Paquete Meta4, en los parámetros del cliente.',
+    ],
+    keywords: ['corte', 'umbral', 'porcentaje', 'variación', 'netos', '10 %', 'franja', 'avisar'],
+  },
+  {
     id: 'resumen-para-pegar',
     topic: 'results',
     question: '¿Cómo le cuento a otra persona cómo dio la corrida?',
