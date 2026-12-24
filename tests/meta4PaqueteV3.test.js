@@ -62,7 +62,7 @@ function armarCbu(bloque1, bloque2) {
 
 {
   assert('parámetros: se guardan en controlConfigs con la clave m4p_parametros', PARAMETROS_CONFIG_ID === 'm4p_parametros');
-  assert('parámetros: los 22 que usan los controles de la app (13 de siempre, con los 3 conceptos del total de aportes del 02 + sin_acreditacion del 20, el del 08, el del 12 y los 6 de la planilla del 10 y el 12)', Object.keys(PARAM_DEFS).length === 22, Object.keys(PARAM_DEFS));
+  assert('parámetros: los 23 que usan los controles de la app (13 de siempre, el umbral de variación del neto del 01, con los 3 conceptos del total de aportes del 02 + sin_acreditacion del 20, el del 08, el del 12 y los 6 de la planilla del 10 y el 12)', Object.keys(PARAM_DEFS).length === 23, Object.keys(PARAM_DEFS));
   const d = resolverParametros(null);
   assert('parámetros: sin nada guardado, todos en el valor de la norma y sin avisos',
     d.valores.tope_proporcional_ingreso_baja === false && d.valores.obra_social_en_dos_columnas === 'auto'

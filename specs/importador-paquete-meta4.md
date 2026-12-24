@@ -138,7 +138,7 @@ CSV nuevo (propio, sin dependencias nuevas). Es una ficha nueva de `fileTypes.js
   legajos evaluados, no filas del acumulado.
 - El color sale de `semaforoTierOf`, nunca del estado crudo, como en el resto de la app.
 - Los criterios del script quedan como constantes visibles y editables, no enterradas en el código: umbral
-  de netos 20 %, meses para decidir qué es "habitual" 3 (y se sacan los anticipos), tolerancia de aportes
+  de netos 10 % (parámetro `umbral_neto_pct`, D-131; hasta el 24/12/2026 era 20 %), meses para decidir qué es "habitual" 3 (y se sacan los anticipos), tolerancia de aportes
   1 peso. Los dos primeros son lectura del script que Guille aceptó por defecto, no una decisión suya.
 - **Consolidar por legajo, siempre:** el acumulado largo trae una fila por pago e imputación. Se suma por
   legajo con `groupRowsByLegajo`/`sumColumn` y la clave `makeLegajoKey`, igual que en los demás controles.
@@ -249,7 +249,7 @@ dice qué cambió en la app. La referencia sigue siendo la v3: donde la app hace
 
 | Control | Antes (versión anterior) | Ahora (v3) |
 | --- | --- | --- |
-| 01 Variación de netos | "No habitual" mirado en los 3 meses antes del mes anterior, por mes de pago; el anticipo descontado se devolvía entero; los egresos entraban. | Los egresos con liquidación final del mes quedan fuera (salen en la planilla, sin alerta). La ventana de habitualidad son los 3 meses antes del **controlado**, por **mes de imputación** (el pago atrasado cuenta como cobro de su mes); un ajuste de menos del 10 % no cuenta como cobro y se avisa en el hallazgo. El mes anterior se busca en todas las empresas de la base (pases entre empresas). El anticipo descontado se neutraliza sólo hasta lo pagado (en el mes y antes, sin descontar); un anticipo descontado sin pagar de más de 1 peso se marca siempre como probablemente real. Sigue midiendo el neto (umbral 20 %) y suma como **contexto** la variación de los haberes habituales sin horas extras, vacaciones ni enfermedad (por nombre del concepto). Necesita 4 meses (antes 5). |
+| 01 Variación de netos | "No habitual" mirado en los 3 meses antes del mes anterior, por mes de pago; el anticipo descontado se devolvía entero; los egresos entraban. | Los egresos con liquidación final del mes quedan fuera (salen en la planilla, sin alerta). La ventana de habitualidad son los 3 meses antes del **controlado**, por **mes de imputación** (el pago atrasado cuenta como cobro de su mes); un ajuste de menos del 10 % no cuenta como cobro y se avisa en el hallazgo. El mes anterior se busca en todas las empresas de la base (pases entre empresas). El anticipo descontado se neutraliza sólo hasta lo pagado (en el mes y antes, sin descontar); un anticipo descontado sin pagar de más de 1 peso se marca siempre como probablemente real. Sigue midiendo el neto (umbral 20 %; 10 % desde D-131) y suma como **contexto** la variación de los haberes habituales sin horas extras, vacaciones ni enfermedad (por nombre del concepto). Necesita 4 meses (antes 5). |
 | 02 Aportes con tope | No estaba. | Nuevo, ver 12.2. |
 | 04 Sobregiros | 13 meses, signos fijos. | 12 meses (Guille, salvo un plan de recupero pactado más largo: `[FALTA: dónde guarda Meta4 el plan]`). El signo del recupero sale de la base (positivo o negativo según la suma). Si se recuperó de más, busca en lo que trae el paquete el sobregiro anterior que lo cierra: si se recuperó en 12 meses o menos, está explicado y no sale. El sobregiro del mes todavía sin recuperar sale como probablemente explicado. |
 | 05 Vacaciones | Todo junto. | Compara sólo en los **tipos de pago** donde la base descuenta días (el 450 tiene valor); lo pagado en otros (jornalizados) sale como no comparable y no cuenta para el semáforo. Para esto el acumulado guarda el tipo de pago en la clave de cada paga. |
@@ -302,6 +302,7 @@ distinto es un **parámetro del cliente**, que sale en resultados como "específ
 | `cuenta_sueldo_excepciones` | ninguno | 06 | Legajos que la cuenta sueldo por número no explica. |
 | `banco_maestro_es_pagador` | no | 06 | Cruza el banco del maestro con los 3 primeros dígitos del CBU. |
 | `neto_por_concepto` | vacío (el 9000) | 01, 17 | El neto se paga por otro concepto. |
+| `umbral_neto_pct` | 10 | 01 | Desde qué variación del neto habitual, en %, se marca al legajo. Sólo en la app: el script tiene el 20 fijo. |
 | `columnas_negativas_por_diseno` | ninguna | 18 | Columnas que pueden quedar negativas. |
 | `ausencias_en_liquidacion` | no | 18 | Los conceptos de días no trabajados, ausencia o inasistencia cuentan como ausencia para el presentismo. |
 

@@ -7,6 +7,12 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(paquete-meta4): Variación de netos marca desde el 10 %, ajustable por cliente — 2026-12-24
+
+Decisión de Willy al revisar el mockup de resultados (D-131). Antes marcaba desde el 20 %. El porcentaje se cambia en
+"Parámetros del cliente", para todo el cliente o por empresa, y sale en el resultado cuando no es el de siempre. Las
+corridas ya guardadas no cambian. El script de Python sigue en 20 %.
+
 ### feat(guia): paso a paso animado de cada control y dudas frecuentes, dentro de la app — 2026-12-24
 
 Pedido de Willy: «un paso a paso tipo video de cómo ejecutar cada control y una guía para ayudar al equipo». Botón

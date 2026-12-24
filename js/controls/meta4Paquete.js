@@ -33,7 +33,7 @@
 import { makeLegajoKey } from '../utils/legajo.js';
 import { legajosDeFilas } from './consolidate.js';
 import { fechaPaquete, acumularFilas, numPaquete, columnasFaltantes } from '../parsers/meta4PaqueteParser.js';
-import { resolverParametros, usarParametro, parametrosDistintos, textoValor, textoAplica } from './meta4Parametros.js';
+import { PARAM_DEFS, resolverParametros, usarParametro, parametrosDistintos, textoValor, textoAplica } from './meta4Parametros.js';
 import { NECESIDADES_FISCAL, ARCHIVOS_FISCAL } from './meta4PaqueteFiscal.js';
 import {
   NECESIDADES_ENTREGABLES, TITULOS_ENTREGABLES, COLUMNAS_ENTREGABLES,
@@ -60,8 +60,8 @@ import { formatAmount as fmtNum } from '../utils/currency.js';
 
 // ── Criterios (a la vista, para cambiarlos en un solo lugar) ─────────────────
 
-/** Umbral de variación del neto, en %. Decisión de Guille del 03/12/2026. */
-export const UMBRAL_NETOS_PCT = 20;
+/** Umbral de variación del neto, en %, si el cliente no cargó el suyo (`umbral_neto_pct`). D-131; antes era 20. */
+export const UMBRAL_NETOS_PCT = PARAM_DEFS.umbral_neto_pct.default;
 
 /** Meses antes del controlado que miran la habitualidad de un haber (MESES_HABITUAL del script). */
 export const MESES_HABITUAL = 3;
@@ -148,7 +148,7 @@ const centavos = (v) => {
   const s = v < 0 ? -1 : 1;
   return (s * Math.round(Number((Math.abs(v) * 100).toPrecision(12)))) / 100 || 0;
 };
-/** Porcentaje sin el ruido del float, para que un 20 % justo no supere el umbral de 20. */
+/** Porcentaje sin el ruido del float, para que un 10 % justo no supere el umbral de 10. */
 const redondoPct = (v) => Math.round(v * 1e6) / 1e6;
 function ultimoDia(period) {
   const [a, m] = period.split('-').map(Number);
@@ -1117,6 +1117,7 @@ function runM4pNetosCalculo(_primaryRows, _tabRows, mapping) {
   if (motivos.length) return noCorrio(period, motivos);
 
   const parametrosCliente = [];
+  const umbrales = new Set();
   // El neto de cada legajo: el 9000, o el concepto del parámetro de su empresa.
   const netoDe = new Map();
   const colNetoDe = (leg) => {
@@ -1297,7 +1298,9 @@ function runM4pNetosCalculo(_primaryRows, _tabRows, mapping) {
     }
     fila.varPct = redondoPct((na / nb - 1) * 100);
     fila.varHabPct = hb > 0 ? redondoPct((ha / hb - 1) * 100) : null;
-    const fuera = (v) => v !== null && Math.abs(v) > UMBRAL_NETOS_PCT;
+    const umbral = p.usarParam('umbral_neto_pct', parametrosCliente, leg, period);
+    umbrales.add(umbral);
+    const fuera = (v) => v !== null && Math.abs(v) > umbral;
     // Manda la variación sin retroactivos, anticipos cubiertos ni no habituales (Guille, 03/12 y 09/12/2026): un neto
     // que sube sólo por el SAC, un retroactivo o un no habitual se informa y no se marca. Sin neto habitual el mes
     // anterior, la variación cruda.
@@ -1320,8 +1323,10 @@ function runM4pNetosCalculo(_primaryRows, _tabRows, mapping) {
   const colNeto = colsNeto.join(' / ') || p.col('neto');
   const deDonde = colsNeto.map(c => (c === p.col('neto') ? `columna ${c} (concepto 9000)`
     : `columna ${c} (específico del cliente: parámetro neto_por_concepto)`)).join('; ') || `columna ${p.col('neto')} (concepto 9000)`;
+  // Más de uno sólo si una empresa del cliente tiene el suyo.
+  const umbralTxt = [...(umbrales.size ? umbrales : [p.usarParam('umbral_neto_pct', parametrosCliente)])].sort((a, b) => a - b).map(textoValor).join(' / ');
   const base = {
-    controlId: 'm4p_netos', period, mesAnterior: P, columnaNeto: colNeto, deDonde, umbralPct: UMBRAL_NETOS_PCT,
+    controlId: 'm4p_netos', period, mesAnterior: P, columnaNeto: colNeto, deDonde, umbralPct: umbralTxt,
     mesesHabitual: MESES_HABITUAL, anticipos: [...antPag, ...antDesc], conGanancias: !!colIg, notas: contexto(p),
     parametrosCliente,
   };
@@ -1331,7 +1336,7 @@ function runM4pNetosCalculo(_primaryRows, _tabRows, mapping) {
     return { ...base, filas: [], conteos: { evaluados: 0, alertas: 0 },
       sinDato: `El neto (${deDonde}) está en cero para todos los legajos en los dos meses: el cliente no paga el neto por ese concepto.` };
   }
-  base.notas.push(`Se marca si el neto sin retroactivos, anticipos cubiertos ni no habituales (el SAC es no habitual) varía más del ${UMBRAL_NETOS_PCT} % (sin ese neto el mes anterior, el neto entero), o si hay un anticipo descontado sin pagar (eso siempre, aunque se repita todos los meses). Si sólo el neto entero pasa el umbral, se informa en el legajo y no se marca.`);
+  base.notas.push(`Se marca si el neto sin retroactivos, anticipos cubiertos ni no habituales (el SAC es no habitual) varía más del ${umbralTxt} % (sin ese neto el mes anterior, el neto entero), o si hay un anticipo descontado sin pagar (eso siempre, aunque se repita todos los meses). Si sólo el neto entero pasa el umbral, se informa en el legajo y no se marca.`);
   base.notas.push(`No habitual = haber (de los que suman al total "Haberes") que el legajo no cobró en alguno de los ${MESES_HABITUAL} meses anteriores al controlado, mirado por mes de imputación; `
     + `un ajuste de menos del ${Math.round(AJUSTE_CHICO * 100)} % no cuenta, y si eso lo vuelve no habitual se avisa en el legajo. Se saca de los dos meses.`);
   base.notas.push(`Anticipos pagados: ${antPag.join(', ') || 'ninguno'}; descontados: ${antDesc.join(', ') || 'ninguno'}. El descuento se neutraliza sólo hasta lo pagado en el mes más lo pagado antes y no descontado (en los meses que trae el paquete).`);
