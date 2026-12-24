@@ -5882,8 +5882,9 @@ rojo tapaba los 96 legajos que sí hay que mirar.
 para revisar y el control no queda en verde. Cada legajo conserva su fila, con lo cargado y lo liquidado. Tienen que darse las tres condiciones; si
 falta una, se marca por legajo como antes:
 
-- **La fórmula vigente calcula el importe con otros conceptos y sin el valor cargado.** No alcanza con que otro concepto decida si paga, ni con que
-  el valor cargado se proporcione por días. Sin las fórmulas en el paquete no se sabe, y se marca.
+- **La fórmula vigente calcula el importe con otros conceptos y ningún camino paga el valor cargado.** No alcanza con que otro concepto decida si
+  paga, ni vale si el valor cargado se proporciona por días o se paga cuando existe. Sin las fórmulas en el paquete, o si la fórmula no se entiende
+  entera, se marca. La lee `js/controls/meta4FormulaPago.js`, renglón por renglón.
 - **Son al menos tres legajos.** Con uno o dos, que ninguno coincida no dice nada. Un valor cargado en cero que no se pagó no cuenta como coincidencia.
 - **Esos tres tienen el valor cargado desde antes del mes.** Los cargados en el mes se marcan siempre: puede ser un aumento que no llegó a la
   liquidación.
@@ -5891,7 +5892,8 @@ falta una, se marca por legajo como antes:
 **Verificado** con lo comparado en las corridas de 11/2026 y las fórmulas reales: DLA baja de 267 a 96 legajos (el sueldo), Sportline de 12 a 4 (Viáticos y
 Comida) y Carrier de 9 a 3 (Valor REM Ley 26341). Finadiet queda igual, porque son dos legajos.
 
-**Auditado** por una sesión aparte: la primera versión tomaba por calculadas fórmulas que pagan lo cargado y dejaba fuera del Excel a los legajos
-desde el 41. Corregido. La lectura de la fórmula se miró después una por una en los conceptos con valores cargados de siete clientes.
+**Auditado** dos veces por sesiones aparte. Las dos encontraron fórmulas que pagan lo cargado tomadas por calculadas, y la primera, que los legajos
+desde el 41 no quedaban en el Excel. Por eso la lectura de la fórmula se rehízo como un recorrido y no con búsquedas de texto. El test prueba 20.000
+fórmulas al azar: cuando dice «calculada», cambiar el valor cargado nunca cambia lo que se paga.
 
 **Lo que se resigna:** si a todos los legajos les falta pagar un valor viejo y la fórmula lo calcula con otros conceptos, sale en un aviso y no en rojo.
