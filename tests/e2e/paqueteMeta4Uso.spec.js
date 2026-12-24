@@ -223,7 +223,7 @@ test.describe('Paso 5 · «sin controlar» no es rojo ni aprobado, en las pantal
     const clienteId = await fila.getAttribute('data-client-id');
     await page.goto(`/#/checklist/${clienteId}`);
     await page.locator('#js-include-drafts').check();
-    await expect(page.locator('td[title^="Sin controlar"]').first()).toBeVisible();
+    await expect(page.locator('a.anio__celda--unchecked').first()).toBeVisible();
     expect(errores).toEqual([]);
   });
 });
