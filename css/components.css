@@ -2120,6 +2120,40 @@ a.anio__celda:focus-visible { outline: 2px solid var(--celeste); outline-offset:
 .dz-grid__slot--wide { grid-column: 1 / -1; }
 @media (max-width: 900px) { .dz-grid { grid-template-columns: 1fr; } }
 
+/* En la lista del Paso 2 cada archivo es un renglón: la zona para soltar todo junto va arriba (D-165). */
+.dz-grid--lista { grid-template-columns: 1fr; gap: var(--sp-2); }
+.dz-grid--lista .dropzone { min-height: 0; padding: 10px var(--sp-4); }
+.dz-grid--lista .dropzone--empty { border-style: solid; border-color: var(--line); }
+.dz-grid--lista .dropzone--empty .dropzone__title { color: var(--t1); }
+.dz-grid--lista .dropzone--empty .dropzone__icon { background: var(--line-soft); color: var(--t3); }
+@media (max-width: 600px) { .dropzone { flex-wrap: wrap; } }
+
+.zona {
+  display: flex; align-items: center; gap: var(--sp-4);
+  margin-bottom: var(--sp-3); padding: var(--sp-6) var(--sp-5);
+  border: 2px dashed var(--celeste-border); border-radius: 14px;
+  background: var(--celeste-dim); cursor: pointer;
+}
+.zona[hidden] { display: none; }
+.zona:hover, .zona--encima { border-color: var(--celeste); }
+.zona--encima { box-shadow: var(--focus-ring); }
+.zona:focus-visible { outline: 2px solid var(--celeste); outline-offset: 2px; }
+.zona__titulo { font-size: 16px; font-weight: 800; color: var(--ink); }
+.zona__ayuda  { margin-top: 2px; font-size: 12.5px; color: var(--t2); }
+.zona-pregunta {
+  margin-bottom: var(--sp-3); padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--warn-bd); border-radius: 12px; background: var(--warn-bg);
+}
+.zona-pregunta__que { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px var(--sp-3); font-size: 13px; color: var(--warn-tx); }
+
+/* Una pregunta puntual sobre una columna, y lo que ya está resuelto, plegado. */
+.pregunta__motivo { margin-top: 4px; font-size: 12px; line-height: 1.45; color: var(--t2); }
+.pregunta__listo  { margin-top: 4px; font-size: 12px; font-weight: 700; color: var(--ok-tx); }
+.pregunta__chips .ctrl-link { font-size: 12.5px; }
+.dz-grid--lista > [data-estado="preguntando"] { padding: var(--sp-4); border: 1px solid var(--celeste-border); border-radius: 12px; background: var(--color-surface); }
+.dz-grid--lista > [data-estado="preguntando"]:has(> .dropzone) { padding: 0; border: 0; }
+.pregunta__chips  { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 8px; }
+
 .dropzone {
   display: flex;
   align-items: center;
@@ -2192,6 +2226,7 @@ a.anio__celda:focus-visible { outline: 2px solid var(--celeste); outline-offset:
   color: var(--celeste-deeper); background: var(--celeste-dim);
   border-radius: var(--radius-full); padding: 4px 10px;
 }
+.dropzone__tag--falta { color: var(--warn-tx); background: var(--warn-bg); }
 .dropzone__tag--optional { color: var(--t3); background: var(--line-soft); }
 .dropzone__tag--plain    { background: transparent; color: var(--t3); letter-spacing: .08em; }
 .dropzone__actions { flex-shrink: 0; display: flex; align-items: center; gap: var(--sp-2); }

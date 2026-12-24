@@ -25,6 +25,7 @@ import {
   fileFormatFor,
 } from './fileTypes.js';
 import { icon } from './icons.js';
+import { candidatas, columnasPorResolver } from './columnasPorResolver.js';
 
 // Qué pantalla de carga le toca a cada `flow` declarado en la ficha (o en el
 // slot del registry, D-109). Las dos siguen siendo funciones distintas porque
@@ -41,6 +42,37 @@ const MULTI_UPLOADS = {
   'multi-periodo': initAcumuladoresMultiUpload,
 };
 
+// Cómo se le entrega un archivo a cada casillero desde afuera: la zona única del Paso 2 reparte lo que se
+// soltó junto (D-165). Cada pantalla del casillero deja acá qué hace con un archivo que llega.
+const receptores = new WeakMap();
+const escuchas = new WeakMap();
+// Qué lectura manda en cada casillero. Si llega otro archivo mientras se lee uno, el primero termina después y
+// pisaría al que el analista eligió último.
+const lecturas = new WeakMap();
+const nuevaLectura = (container) => {
+  const turno = Symbol('lectura');
+  lecturas.set(container, turno);
+  return () => lecturas.get(container) === turno;
+};
+
+/**
+ * El casillero que está hoy en pantalla en el lugar de éste. El paso se redibuja cuando otro archivo termina de
+ * cargar, y un selector de archivos abierto en ese momento le entrega lo elegido a un casillero que ya no se ve.
+ */
+const enPantalla = (container) => (container.isConnected || !container.dataset.hueco ? container
+  : [...document.querySelectorAll('[data-hueco]')].find(el => el.dataset.hueco === container.dataset.hueco) || container);
+
+/**
+ * Le entrega archivos a un casillero ya montado, como si se los hubieran soltado encima.
+ * `elegido`: el analista ya dijo que es éste, así que no se le vuelve a preguntar por la sigla del nombre.
+ */
+export function entregarArchivos(container, files, { elegido = false } = {}) {
+  receptores.get(enPantalla(container))?.(files, { elegido });
+}
+
+/** En qué está un casillero: 'vacio' | 'leyendo' | 'preguntando' | 'cargado' | 'error'. */
+const marcar = (container, estado) => { container.dataset.estado = estado; };
+
 /**
  * Inicializa el paso de carga de archivo dentro de un contenedor.
  *
@@ -54,8 +86,12 @@ const MULTI_UPLOADS = {
  *                                   tag de la zona de drop (quién bloquea el avance
  *                                   lo sigue decidiendo `canGoNext` del wizard).
  *                                   Sin declarar, no se pinta ningún tag
+ *   dudosas      {function}       - (headers, mapping) → claves que la auto-detección no puede
+ *                                   dar por buenas (`dudosasFor`); sólo se mira con `asistido`
+ *   asistido     {boolean}        - el casillero es un renglón de la lista del Paso 2 y sólo
+ *                                   pregunta las columnas que no pudo resolver (D-165)
  */
-export async function initFileUploadStep(container, { clientCode, fileType, existingData, onComplete, autoDetect, required, flow: slotFlow = null }) {
+export async function initFileUploadStep(container, { clientCode, fileType, existingData, onComplete, autoDetect, dudosas = null, required, asistido = false, flow: slotFlow = null }) {
   // Cómo se sube este tipo lo declara su ficha, no un `if` por nombre de
   // archivo: un tipo multi-archivo nuevo declara su `flow` y funciona sin tocar
   // nada de acá. Un `flow` sin implementación corta con un error que lo nombra
@@ -70,31 +106,34 @@ export async function initFileUploadStep(container, { clientCode, fileType, exis
         () => {});
       return;
     }
-    initMultiUpload(container, { clientCode, fileType, existingData, onComplete, autoDetect, required });
+    initMultiUpload(container, { clientCode, fileType, existingData, onComplete, autoDetect, dudosas, required, asistido });
     return;
   }
 
+  const vaciar = () => initFileUploadStep(container, { clientCode, fileType, existingData: null, onComplete, autoDetect, dudosas, required, asistido });
+  // Cambiar un archivo saca el que estaba también para el asistente: si el nuevo no se puede leer o queda a medio
+  // contestar, el control no puede salir con el anterior mientras la pantalla muestra otra cosa.
+  const cambiar = () => { onComplete(null); if (container.isConnected) vaciar(); };
+
   if (existingData) {
-    renderAlreadyLoaded(container, existingData,
-      () => initFileUploadStep(container, { clientCode, fileType, existingData: null, onComplete, autoDetect, required }),
-      onComplete
-    );
+    renderAlreadyLoaded(container, existingData, cambiar, onComplete);
     return;
   }
 
   renderDropZone(container, fileType, async (file, { siglaMismatch = false } = {}) => {
+    const sigue = nuevaLectura(container);
     renderLoadingProgress(container, 'reading', 0, { fileName: file.name });
 
     let arrayBuffer;
     try {
       arrayBuffer = await readFileAsArrayBuffer(file, (pct) => {
-        updateReadingProgress(container, pct);
+        if (sigue()) updateReadingProgress(container, pct);
       });
     } catch (err) {
-      renderError(container, err.message,
-        () => initFileUploadStep(container, { clientCode, fileType, existingData, onComplete, autoDetect, required }));
+      if (sigue()) renderError(container, err.message, vaciar);
       return;
     }
+    if (!sigue()) return;
 
     renderLoadingProgress(container, 'parsing', 0, { fileName: file.name });
 
@@ -103,7 +142,7 @@ export async function initFileUploadStep(container, { clientCode, fileType, exis
       ({ headers, preview } = detectHeadersFor(fileType, arrayBuffer));
     } catch (err) {
       renderError(container, `No se pudo leer el ${fileFormatFor(fileType).corto}: ${err.message}`,
-        () => initFileUploadStep(container, { clientCode, fileType, existingData, onComplete, autoDetect, required }));
+        vaciar);
       return;
     }
 
@@ -118,60 +157,86 @@ export async function initFileUploadStep(container, { clientCode, fileType, exis
         renderAlreadyLoaded(
           container,
           data,
-          () => initFileUploadStep(container, { clientCode, fileType, existingData: null, onComplete, autoDetect, required }),
+          cambiar,
           onComplete
         );
       } catch (err) {
         renderError(container, `Error al procesar: ${err.message}`,
-          () => initFileUploadStep(container, { clientCode, fileType, existingData: null, onComplete, autoDetect, required }));
+          vaciar);
       }
       return;
     }
 
     const { savedMapping, autoDetected, omitCandidates } =
       await resolveInitialMapping(clientCode, fileType, headers, autoDetect);
+    if (!sigue()) return;
 
+    const preguntar = asistido
+      ? columnasPorResolver({ fileType, fields: fieldsFor(fileType), headers, preview, mapping: savedMapping, autoDetected, omitCandidates, dudosas: dudosas?.(headers, savedMapping) })
+      : null;
+    const procesar = async (mapping, { confirmado }) => {
+      renderLoadingProgress(container, 'parsing', 0, { fileName: file.name });
+      try {
+        const result = parseFor(fileType, arrayBuffer, mapping);
+        // Se guarda lo que alguien confirmó. Lo que la app reconoció sola se vuelve a reconocer el mes que
+        // viene: guardarlo lo haría pasar por una decisión del analista, que siempre gana (D-039).
+        if (confirmado) await saveFileProfile(clientCode, fileType, mapping);
+        if (!sigue()) return;
+
+        // `preview` viaja junto con `headers` para que el panel de remapeo
+        // pueda mostrar la muestra de valores de cada columna sin volver a
+        // parsear el workbook. Vive en memoria y no se persiste (igual que
+        // `arrayBuffer`): son filas de un archivo con datos de empleados.
+        // `siglaMismatch` viaja con los datos del archivo: el aviso no
+        // desaparece al confirmar el mapeo — sigue visible en el casillero
+        // cargado, que es donde el analista lo va a volver a ver antes de
+        // ejecutar (D-036: avisa, no traba).
+        const data = { ...result, mapping, fileName: file.name, fileType, headers, preview, arrayBuffer, clientCode, siglaMismatch };
+
+        renderAlreadyLoaded(
+          container,
+          data,
+          cambiar,
+          onComplete
+        );
+
+      } catch (err) {
+        renderError(container, `Error al procesar: ${err.message}`, () => showMappingForm(null));
+      }
+    };
     // El formulario se vuelve a mostrar a sí mismo cuando el parseo falla. Antes
     // la rama de error reimplementaba el handler un nivel más adentro, y la
     // copia perdía dos cosas: `autoDetected` (después de un error los campos que
     // decían "✓ auto" pasaban a "↺ sesión anterior", informando un perfil
     // guardado que no existe) y `autoDetect` (al cancelar y volver a subir el
     // mismo archivo había que mapear las columnas a mano).
-    const showMappingForm = () => renderMappingForm(container, {
+    const showMappingForm = (soloEstas) => renderMappingForm(container, {
       headers, preview, fileType, savedMapping, autoDetected, omitCandidates,
-      fileName: file.name,
-      onConfirm: async (mapping) => {
-        renderLoadingProgress(container, 'parsing', 0, { fileName: file.name });
-        try {
-          const result = parseFor(fileType, arrayBuffer, mapping);
-          await saveFileProfile(clientCode, fileType, mapping);
-
-          // `preview` viaja junto con `headers` para que el panel de remapeo
-          // pueda mostrar la muestra de valores de cada columna sin volver a
-          // parsear el workbook. Vive en memoria y no se persiste (igual que
-          // `arrayBuffer`): son filas de un archivo con datos de empleados.
-          // `siglaMismatch` viaja con los datos del archivo: el aviso no
-          // desaparece al confirmar el mapeo — sigue visible en el casillero
-          // cargado, que es donde el analista lo va a volver a ver antes de
-          // ejecutar (D-036: avisa, no traba).
-          const data = { ...result, mapping, fileName: file.name, fileType, headers, preview, arrayBuffer, clientCode, siglaMismatch };
-
-          renderAlreadyLoaded(
-            container,
-            data,
-            () => initFileUploadStep(container, { clientCode, fileType, existingData: null, onComplete, autoDetect, required }),
-            onComplete
-          );
-
-        } catch (err) {
-          renderError(container, `Error al procesar: ${err.message}`, showMappingForm);
-        }
-      },
-      onCancel: () => initFileUploadStep(container, { clientCode, fileType, existingData, onComplete, autoDetect, required }),
+      fileName: file.name, preguntar: soloEstas,
+      onConfirm: (mapping) => procesar(mapping, { confirmado: true }),
+      onCancel: vaciar,
     });
 
-    showMappingForm();
-  }, { required });
+    if (nadaQuePreguntar(fileType, preguntar, { siglaMismatch })) await procesar(mapeoResuelto(fileType, savedMapping), { confirmado: false });
+    else showMappingForm(preguntar);
+  }, { required, asistido });
+}
+
+/**
+ * ¿El archivo se puede procesar sin mostrarle nada al analista? Si el tipo tiene columnas, cuando no quedó
+ * ninguna por resolver. Si no tiene (los exports de Axton, que se leen por su forma), la pantalla de
+ * confirmación sólo servía para ver que fuera el archivo correcto: se saltea si el nombre ya lo dice, y las
+ * primeras filas se pueden ver igual una vez cargado.
+ */
+function nadaQuePreguntar(fileType, preguntar, { siglaMismatch }) {
+  if (!preguntar || preguntar.size) return false;
+  return fieldsFor(fileType).length > 0 || (siglasFor(fileType).length > 0 && !siglaMismatch);
+}
+
+/** El mapeo tal como lo devolvería el formulario sin tocar nada: sólo los campos del tipo que tienen valor. */
+function mapeoResuelto(fileType, mapping) {
+  const claves = [...fieldsFor(fileType).map(f => f.key), ...(hasNameMapping(fileType) ? ['nombreApellidoColumn', 'apellidoColumn', 'nombreColumn'] : [])];
+  return Object.fromEntries(claves.filter(k => mapping?.[k]).map(k => [k, mapping[k]]));
 }
 
 /**
@@ -260,7 +325,7 @@ export async function resolveInitialMapping(clientCode, fileType, headers, autoD
 // (`parsedRows`, `parseMetadata`, `mapping`, `fileName`): el resto del pipeline
 // no sabe que hubo más de uno. Sumar lo que corresponda es trabajo del control.
 
-function initMultiUpload(container, { clientCode, fileType, existingData, onComplete, autoDetect, required }) {
+function initMultiUpload(container, { clientCode, fileType, existingData, onComplete, autoDetect, dudosas = null, required, asistido = false }) {
   const needsMapping = fieldsFor(fileType).length > 0 && !isFixedFormat(fileType);
   const copy  = multiCopyFor(fileType);
   const merge = mergeFor(fileType) || mergeParsedFiles;
@@ -274,6 +339,9 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
   // Viajan en `data` porque el wizard vuelve a montar la casilla al recibir un
   // archivo (`rerenderOnLoad`), y sin eso el aviso se borraría al instante.
   let rejected   = existingData?.rejected ? [...existingData.rejected] : [];
+  // Leídos y esperando que se confirmen las columnas. Los que llegan con el formulario abierto se suman acá.
+  let enEspera     = [];
+  let preguntando  = false;
 
   const refFileName = () => entries[0]?.fileName || '';
 
@@ -319,7 +387,10 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
       : { fileName: file.name, parsedRows, parseMetadata };
   };
 
-  const addFiles = async (fileList) => {
+  // De a una tanda por vez: dos que llegan juntas compartirían las columnas de referencia y se pisarían.
+  let cola = Promise.resolve();
+  const addFiles = (fileList) => {
+    if (enPantalla(container) !== container) { entregarArchivos(container, [...fileList]); return; }
     const files = [...fileList].filter(f => {
       if (!isAcceptedFile(fileType, f)) {
         showToast(`"${f.name}" no es ${fileFormatFor(fileType).noun}. Se lo ignoró.`, 'warning');
@@ -328,9 +399,15 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
       return true;
     });
     if (files.length === 0) return;
-    rejected = [];
+    if (!preguntando) renderLoadingProgress(container, 'parsing');
+    cola = cola.then(() => sumar(files)).catch(err => {
+      preguntando = false; enEspera = [];
+      renderError(container, `Error al procesar: ${err.message}`, () => render(entries.length ? currentData : null));
+    });
+  };
 
-    renderLoadingProgress(container, 'parsing');
+  const sumar = async (files) => {
+    if (!preguntando) rejected = [];
 
     if (!needsMapping) {
       const newEntries = [];
@@ -348,7 +425,7 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
     // Con mapeo: se leen los encabezados de cada archivo y se comparan contra
     // los del primero (el ya cargado, o el primero de esta tanda).
     const accepted = [];
-    let pendingRefName = refFileName();
+    let pendingRefName = refFileName() || enEspera[0]?.file.name || '';
     for (const file of files) {
       let arrayBuffer, headers, preview;
       try {
@@ -370,9 +447,18 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
       accepted.push({ file, arrayBuffer });
     }
 
+    // Con el formulario abierto no se toca la pantalla: borraría lo que el analista ya contestó.
+    if (preguntando) {
+      enEspera.push(...accepted);
+      if (accepted.length) showToast(`${accepted.map(a => `"${a.file.name}"`).join(', ')}: se ${accepted.length === 1 ? 'suma' : 'suman'} cuando confirmes las columnas.`, 'info');
+      if (rejected.length) mostrarRechazados();
+      return;
+    }
+    enEspera = accepted;
+
     const parseAll = (map) => {
       const newEntries = [];
-      for (const { file, arrayBuffer } of accepted) {
+      for (const { file, arrayBuffer } of enEspera) {
         try {
           newEntries.push(parseEntry(file, arrayBuffer, map));
         } catch (err) {
@@ -390,7 +476,7 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
       commit([...entries, ...newEntries]);
       return;
     }
-    if (accepted.length === 0) {
+    if (enEspera.length === 0) {
       // Ninguno se pudo leer: la casilla vuelve a quedar vacía.
       refHeaders = null; refPreview = null;
       render(null);
@@ -400,23 +486,31 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
     // Primera carga: el formulario de columnas, una vez, con el primer archivo.
     const { savedMapping, autoDetected, omitCandidates } =
       await resolveInitialMapping(clientCode, fileType, refHeaders, autoDetect);
+    const preguntar = asistido
+      ? columnasPorResolver({ fileType, fields: fieldsFor(fileType), headers: refHeaders, preview: refPreview, mapping: savedMapping, autoDetected, omitCandidates, dudosas: dudosas?.(refHeaders, savedMapping) })
+      : null;
+    const procesar = async (map, { confirmado }) => {
+      preguntando = false;
+      renderLoadingProgress(container, 'parsing');
+      const newEntries = parseAll(map);
+      enEspera = [];
+      if (newEntries.length === 0) {
+        refHeaders = null; refPreview = null;
+        render(null);
+        return;
+      }
+      mapping = map;
+      if (confirmado) await saveFileProfile(clientCode, fileType, map).catch(() => {});
+      commit([...entries, ...newEntries]);
+    };
+    if (preguntar && !preguntar.size) { await procesar(mapeoResuelto(fileType, savedMapping), { confirmado: false }); return; }
+    preguntando = true;
     showMultiMappingForm({
-      savedMapping, autoDetected, omitCandidates,
-      fileName: accepted.length === 1 ? accepted[0].file.name : `${accepted[0].file.name} (y ${accepted.length - 1} más)`,
-      onConfirm: async (map) => {
-        renderLoadingProgress(container, 'parsing');
-        const newEntries = parseAll(map);
-        if (newEntries.length === 0) {
-          refHeaders = null; refPreview = null;
-          render(null);
-          return;
-        }
-        mapping = map;
-        await saveFileProfile(clientCode, fileType, map).catch(() => {});
-        commit(newEntries);
-      },
+      savedMapping, autoDetected, omitCandidates, preguntar,
+      fileName: enEspera.length === 1 ? enEspera[0].file.name : `${enEspera[0].file.name} (y ${enEspera.length - 1} más)`,
+      onConfirm: (map) => procesar(map, { confirmado: true }),
       onCancel: () => {
-        refHeaders = null; refPreview = null; rejected = [];
+        refHeaders = null; refPreview = null; rejected = []; enEspera = []; preguntando = false;
         render(null);
       },
     });
@@ -425,12 +519,17 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
   // El formulario de mapeo de siempre, con los rechazos arriba: si en la misma
   // tanda vino un archivo de otro formato, el analista lo tiene que ver antes
   // de confirmar las columnas.
-  function showMultiMappingForm({ savedMapping, autoDetected, omitCandidates, fileName, onConfirm, onCancel }) {
+  function showMultiMappingForm({ savedMapping, autoDetected, omitCandidates, preguntar = null, fileName, onConfirm, onCancel }) {
     renderMappingForm(container, {
       headers: refHeaders, preview: refPreview, fileType,
-      savedMapping, autoDetected, omitCandidates, fileName, onConfirm, onCancel,
+      savedMapping, autoDetected, omitCandidates, preguntar, fileName, onConfirm, onCancel,
     });
-    if (rejected.length) container.insertAdjacentHTML('afterbegin', rejectedHtml());
+    if (rejected.length) mostrarRechazados();
+  }
+
+  function mostrarRechazados() {
+    container.querySelector('[data-multi-rechazados]')?.remove();
+    container.insertAdjacentHTML('afterbegin', `<div data-multi-rechazados>${rejectedHtml()}</div>`);
   }
 
   // Cambiar las columnas con archivos ya cargados: se vuelven a leer todos con
@@ -483,6 +582,8 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
   // dejar deshacer.
   function render(data) {
     currentData = data;
+    marcar(container, entries.length ? 'cargado' : 'vacio');
+    receptores.set(container, addFiles);
     const dupWarningsHtml = (data?.parseMetadata?.duplicates || []).map(d => `
       <div class="alert alert--warning" style="margin-top:var(--sp-2);padding:var(--sp-2) var(--sp-3);font-size:var(--text-sm);">
         <div>⚠ <strong>${escHtml(d.fileName)}</strong> tiene ${d.count} fila(s) idénticas a otro archivo ya cargado
@@ -509,10 +610,12 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
              aria-label="Cargar ${escHtml(label)}">
           <span class="dropzone__icon" aria-hidden="true">${icon('subir')}</span>
           <div class="dropzone__body">
-            <div class="dropzone__title">Arrastrá ${escHtml(copy.article)} ${escHtml(label)}${escHtml(dropHintFor(fileType))}</div>
-            <div class="dropzone__hint">o hacé clic para ${buscar} — .xlsx. ${escHtml(copy.hint)}</div>
+            ${asistido
+              ? `<div class="dropzone__title">${escHtml(tituloDe(label))}</div><div class="dropzone__hint">${escHtml(copy.hint)}</div>`
+              : `<div class="dropzone__title">Arrastrá ${escHtml(copy.article)} ${escHtml(label)}${escHtml(dropHintFor(fileType))}</div>
+            <div class="dropzone__hint">o hacé clic para ${buscar} — .xlsx. ${escHtml(copy.hint)}</div>`}
           </div>
-          <span class="dropzone__tag${tagCls}" ${tag ? '' : 'hidden'}>${escHtml(tag)}</span>
+          ${asistido ? faltaHtml(required) : `<span class="dropzone__tag${tagCls}" ${tag ? '' : 'hidden'}>${escHtml(tag)}</span>`}
           <input type="file" accept="${escHtml(fileFormatFor(fileType).accept)}" multiple style="display:none" id="js-multi-file-input">
         </div>
         ${rejectedBlock}
@@ -649,6 +752,7 @@ function initAcumuladoresMultiUpload(container, { fileType, existingData, onComp
   };
 
   const addFiles = async (fileList) => {
+    if (enPantalla(container) !== container) { entregarArchivos(container, [...fileList]); return; }
     const files = [...fileList].filter(f => {
       if (!isAcceptedFile(fileType, f)) {
         showToast(`"${f.name}" no es ${fileFormatFor(fileType).noun}. Se lo ignoró.`, 'warning');
@@ -673,6 +777,8 @@ function initAcumuladoresMultiUpload(container, { fileType, existingData, onComp
   };
 
   function render(data) {
+    marcar(container, entries.length ? 'cargado' : 'vacio');
+    receptores.set(container, addFiles);
     const entriesHtml = entries.map((e, i) => `
       <div style="display:flex;align-items:center;flex-wrap:wrap;gap:var(--sp-3);padding:var(--sp-2) var(--sp-3);border:1px solid ${e.period ? 'var(--color-match-exact)' : 'var(--color-warning)'};background:${e.period ? 'var(--color-match-exact-bg)' : 'var(--color-warning-bg)'};border-radius:var(--radius-md);font-size:var(--text-sm);">
         <span style="color:${e.period ? 'var(--color-match-exact)' : 'var(--color-warning)'};font-weight:600;">${e.period ? '✓' : '⚠'}</span>
@@ -762,12 +868,22 @@ function inferPeriodFromFileName(name) {
 // sigla → cargado. Los cinco son la misma caja `.dropzone` con un modificador,
 // para que la pantalla no salte mientras se cargan los archivos.
 
-function renderDropZone(container, fileType, onFile, { required } = {}) {
+/** «Falta» y el botón de elegirlo, en el renglón de un archivo que todavía no está (D-165). El renglón entero abre el selector. */
+const faltaHtml = (required) => `
+  ${required ? '<span class="dropzone__tag dropzone__tag--falta" data-dz-tag>Falta</span>' : '<span class="dropzone__tag" data-dz-tag hidden></span>'}
+  <span class="btn btn--secondary btn--sm" aria-hidden="true">Elegir archivo</span>`;
+const tituloDe = (label) => label.charAt(0).toUpperCase() + label.slice(1);
+
+function renderDropZone(container, fileType, onFile, { required, asistido = false } = {}) {
+  marcar(container, 'vacio');
   const label   = dropLabelFor(fileType);
   const hint    = dropHintFor(fileType);
   const tag     = required === true ? 'OBLIGATORIO' : required === false ? 'OPCIONAL' : '';
   const tagCls  = required === false ? ' dropzone__tag--optional' : '';
-  const titulo  = `Arrastrá el ${label}${hint}`;
+  const titulo  = asistido ? tituloDe(label) : `Arrastrá el ${label}${hint}`;
+  const ayuda   = asistido
+    ? `${fileFormatFor(fileType).hint}${hint}`
+    : `o hacé clic para buscarlo — ${fileFormatFor(fileType).hint}`;
 
   container.innerHTML = `
     <div class="dropzone dropzone--empty" id="js-drop-zone" role="button" tabindex="0"
@@ -775,9 +891,9 @@ function renderDropZone(container, fileType, onFile, { required } = {}) {
       <span class="dropzone__icon" aria-hidden="true">${icon('subir')}</span>
       <div class="dropzone__body">
         <div class="dropzone__title" data-dz-title>${escHtml(titulo)}</div>
-        <div class="dropzone__hint">o hacé clic para buscarlo — ${escHtml(fileFormatFor(fileType).hint)}</div>
+        <div class="dropzone__hint">${escHtml(ayuda)}</div>
       </div>
-      <span class="dropzone__tag${tagCls}" data-dz-tag ${tag ? '' : 'hidden'}>${escHtml(tag)}</span>
+      ${asistido ? faltaHtml(required) : `<span class="dropzone__tag${tagCls}" data-dz-tag ${tag ? '' : 'hidden'}>${escHtml(tag)}</span>`}
       <input type="file" accept="${escHtml(fileFormatFor(fileType).accept)}" style="display:none" id="js-file-input">
     </div>
   `;
@@ -792,12 +908,26 @@ function renderDropZone(container, fileType, onFile, { required } = {}) {
   const setDragging = (on) => {
     dropZone.classList.toggle('dropzone--dragover', on);
     tituloEl.textContent = on ? `Soltá acá — ${label}` : titulo;
-    tagEl.textContent = on ? 'ARRASTRANDO' : tag;
+    tagEl.textContent = on ? 'ARRASTRANDO' : (asistido && required ? 'Falta' : tag);
     tagEl.classList.toggle('dropzone__tag--plain', on);
     tagEl.hidden = on ? false : !tag;
   };
 
-  const tomar = (file) => { if (file) handleFile(file, onFile, container, fileType, { required }); };
+  const tomar = (file) => {
+    if (!file) return;
+    if (enPantalla(container) !== container) entregarArchivos(container, [file]);
+    else handleFile(file, onFile, container, fileType, { required, asistido });
+  };
+  receptores.set(container, ([file], { elegido }) => {
+    if (elegido && isAcceptedFile(fileType, file)) onFile(file, { siglaMismatch: !nameMatchesSiglas(file.name, siglasFor(fileType)) });
+    else tomar(file);
+  });
+
+  // En la lista del Paso 2, varios soltados sobre un renglón se reparten en vez de quedarse con el primero.
+  const soltar = (files) => {
+    if (asistido && files.length > 1) container.dispatchEvent(new CustomEvent('varios-archivos', { bubbles: true, detail: [...files] }));
+    else tomar(files[0]);
+  };
 
   dropZone.addEventListener('click', () => fileInput.click());
   dropZone.addEventListener('keydown', (e) => {
@@ -817,30 +947,36 @@ function renderDropZone(container, fileType, onFile, { required } = {}) {
   dropZone.addEventListener('drop', (e) => {
     e.preventDefault(); e.stopPropagation();
     setDragging(false);
-    tomar(e.dataTransfer.files[0]);
+    soltar(e.dataTransfer.files);
   });
 
-  // Expandir el área de drop al contenedor completo (captura drops fuera del ícono)
+  // Expandir el área de drop al contenedor completo (captura drops fuera del ícono). El contenedor es el mismo
+  // entre un archivo y el siguiente: sin cortar los avisos anteriores, un archivo soltado ahí entraba varias veces.
+  escuchas.get(container)?.abort();
+  const escucha = new AbortController();
+  escuchas.set(container, escucha);
+  const { signal } = escucha;
   container.addEventListener('dragover', (e) => {
     e.preventDefault();
     setDragging(true);
-  });
+  }, { signal });
   container.addEventListener('dragleave', (e) => {
     if (!container.contains(e.relatedTarget)) setDragging(false);
-  });
+  }, { signal });
   container.addEventListener('drop', (e) => {
     e.preventDefault();
     setDragging(false);
-    tomar(e.dataTransfer.files[0]);
-  });
+    soltar(e.dataTransfer.files);
+  }, { signal });
 }
 
-function handleFile(file, onFile, container, fileType, { required } = {}) {
+function handleFile(file, onFile, container, fileType, { required, asistido } = {}) {
+  nuevaLectura(container);
   if (!isAcceptedFile(fileType, file)) {
     const formato = fileFormatFor(fileType);
     renderError(container,
       `"${file.name}" no es ${formato.noun}. Elegí ${formato.elegir}.`,
-      () => renderDropZone(container, fileType, onFile, { required }));
+      () => renderDropZone(container, fileType, onFile, { required, asistido }));
     return;
   }
 
@@ -850,7 +986,7 @@ function handleFile(file, onFile, container, fileType, { required } = {}) {
   if (!nameMatchesSiglas(file.name, siglasFor(fileType))) {
     renderSiglaWarning(container, file, fileType, {
       onKeep:  () => onFile(file, { siglaMismatch: true }),
-      onOther: () => renderDropZone(container, fileType, onFile, { required }),
+      onOther: () => renderDropZone(container, fileType, onFile, { required, asistido }),
     });
     return;
   }
@@ -864,6 +1000,7 @@ function handleFile(file, onFile, container, fileType, { required } = {}) {
  * deja marcado el archivo para que el aviso se siga viendo después.
  */
 function renderSiglaWarning(container, file, fileType, { onKeep, onOther }) {
+  marcar(container, 'preguntando');
   container.innerHTML = `
     <div class="dropzone dropzone--warn" data-dz-sigla-warning>
       <span class="dropzone__icon" aria-hidden="true">⚠</span>
@@ -890,6 +1027,7 @@ function renderSiglaWarning(container, file, fileType, { onKeep, onOther }) {
  *                      y una barra que sube sola sería progreso inventado)
  */
 function renderLoadingProgress(container, phase, pct = 0, { fileName = '' } = {}) {
+  marcar(container, 'leyendo');
   const indet = phase === 'parsing';
   const label = indet
     ? `Procesando ${fileName || 'el archivo'}…`
@@ -922,6 +1060,7 @@ function updateReadingProgress(container, pct) {
 }
 
 function renderError(container, msg, onRetry) {
+  marcar(container, 'error');
   container.innerHTML = `
     <div class="alert alert--danger" style="margin-bottom:var(--sp-4);">⚠️ ${escHtml(msg)}</div>
     <button class="btn btn--secondary" id="js-retry-btn">← Volver a intentar</button>
@@ -1092,7 +1231,28 @@ export function parserWarningsHtml(warnings) {
     </div>`;
 }
 
+const tablaDeFilas = (headers, preview) => `
+  <div style="overflow-x:auto;">
+    <table class="data-table data-table--compact">
+      <thead><tr>${headers.map(h => `<th>${escHtml(headerLabel(h, headers))}</th>`).join('')}</tr></thead>
+      <tbody>
+        ${preview.slice(0, 3).map(row =>
+          `<tr>${headers.map((_, i) => `<td>${escHtml(fmtPreviewCell(row[i]))}</td>`).join('')}</tr>`
+        ).join('')}
+      </tbody>
+    </table>
+  </div>`;
+
+/** «7 de 7 resueltas» / «6 de 7 resueltas, 1 no viene». */
+function resumenColumnas(fields, mapping, headers) {
+  const omitidas = fields.filter(f => esOmitido(mapping?.[f.key])).length;
+  const conColumna = fields.filter(f => !esOmitido(mapping?.[f.key]) && headers.includes(mapping?.[f.key])).length;
+  return `${conColumna} de ${fields.length} resueltas${omitidas ? `, ${omitidas} no ${omitidas === 1 ? 'viene' : 'vienen'}` : ''}`;
+}
+
 function renderAlreadyLoaded(container, existingData, onReplace, onComplete) {
+  marcar(container, 'cargado');
+  receptores.set(container, (files, opts) => { onReplace(); entregarArchivos(container, files, opts); });
   const { fileName, parseMetadata, fileType, mapping, headers, preview, arrayBuffer, clientCode: dataClientCode } = existingData;
   const nAvisos = parseMetadata?.warnings?.length || 0;
   const warns = nAvisos
@@ -1136,7 +1296,7 @@ function renderAlreadyLoaded(container, existingData, onReplace, onComplete) {
   const remapHtml = canRemap ? `
     <details style="margin-top:var(--sp-1);">
       <summary style="cursor:pointer;font-size:var(--text-sm);color:var(--color-primary);list-style:none;display:flex;align-items:center;gap:var(--sp-2);user-select:none;padding:var(--sp-1) 0;">
-        <span>▸</span> Ver / ajustar mapeo de columnas
+        <span>▸</span> Ver / ajustar mapeo de columnas <span class="text-muted">(${resumenColumnas(fields, mapping, headers)})</span>
       </summary>
       <div style="margin-top:var(--sp-2);padding:var(--sp-3);background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-md);">
         <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:var(--sp-2) var(--sp-3);margin-bottom:var(--sp-3);">
@@ -1178,6 +1338,9 @@ function renderAlreadyLoaded(container, existingData, onReplace, onComplete) {
     </details>
   ` : '';
 
+  const filasHtml = fields.length === 0 && headers?.length && preview?.length ? `
+    <details class="resueltas" data-fu-filas><summary>Ver las primeras filas</summary>${tablaDeFilas(headers, preview)}</details>` : '';
+
   container.innerHTML = `
     <div class="dropzone dropzone--loaded">
       <span class="dropzone__icon" aria-hidden="true">✓</span>
@@ -1196,7 +1359,7 @@ function renderAlreadyLoaded(container, existingData, onReplace, onComplete) {
       <button class="btn btn--ghost btn--sm" id="js-replace-btn">Cambiar</button>
     </div>
     ${parserWarningsHtml(parseMetadata?.warnings)}
-    ${remapHtml}
+    ${remapHtml}${filasHtml}
   `;
   // El archivo ya está confirmado — avisamos al wizard sin esperar click adicional
   onComplete(existingData);
@@ -1247,16 +1410,39 @@ function renderAlreadyLoaded(container, existingData, onReplace, onComplete) {
   }
 }
 
-function renderMappingForm(container, { headers, preview, fileType, savedMapping, autoDetected, omitCandidates, fileName, onConfirm, onCancel }) {
+const preguntaHtml = (n, total) => (n === total
+  ? 'Es la primera vez con este archivo: decime qué columna es cada una.'
+  : `Ya están ${total - n} de ${total} columnas. ${n === 1 ? 'Falta una sola respuesta.' : `Faltan ${n} respuestas.`}`);
+
+/** Por qué se pregunta esta columna, y las que más se parecen para elegirla de un toque. */
+function motivoHtml(motivo, { era, esBloqueante, puedeOmitir, opciones }) {
+  const salida = puedeOmitir ? ' Si este archivo no la trae, tocá ⊘.' : esBloqueante ? '' : ' Es optativa: si no viene, dejala vacía.';
+  const texto = {
+    'no-esta': `La última vez era «${era}» y este archivo no la trae.${salida}`,
+    contenido: 'Se reconoció por el título, pero lo que trae no parece lo que va acá. Miralo antes de confirmar.',
+    volvio: '',
+    parecida: 'La elegí porque el nombre se parece, no porque sea el mismo. Miralo antes de confirmar.',
+    falta: `No la reconocí.${salida}`,
+  }[motivo];
+  return `
+    ${texto ? `<div class="pregunta__motivo" data-fu-motivo="${motivo}">${escHtml(texto)}</div>` : ''}
+    ${!['contenido', 'parecida'].includes(motivo) && opciones.length ? `<div class="pregunta__chips">${opciones.map(h => `<button type="button" class="legxctrl__chip" data-fu-candidata="${escHtml(h)}">${escHtml(headerLabel(h, null))}</button>`).join('')}</div>` : ''}`;
+}
+
+function renderMappingForm(container, { headers, preview, fileType, savedMapping, autoDetected, omitCandidates, preguntar = null, fileName, onConfirm, onCancel }) {
+  marcar(container, 'preguntando');
   const fields    = fieldsFor(fileType);
   const conNombre = hasNameMapping(fileType);
+  // Con `preguntar` (D-165) arriba van sólo las columnas por resolver y las demás quedan plegadas. Siguen
+  // siendo el mismo formulario: lo que se confirma es todo, se lo haya mirado o no.
+  const acotado = !!preguntar && fields.length > 0;
 
   // Omisiones declaradas (⊘): arranca de lo que traiga el perfil guardado —
   // sin esto, un OMITIDO persistido se perdería en silencio al reconfirmar
   // (el select no tiene option que matchee y cae a "— Seleccioná —"). Vive en
   // este Set mientras el formulario está abierto; al confirmar viaja dentro
   // de `mapping`.
-  const omitted = new Set(fields.filter(f => esOmitido(savedMapping?.[f.key])).map(f => f.key));
+  const omitted = new Set(fields.filter(f => esOmitido(savedMapping?.[f.key]) && puedeOmitirse(fileType, f)).map(f => f.key));
 
   // Detectar el modo de nombre guardado previamente
   let savedNombreMode = 'junto'; // 'junto' = una columna, 'separado' = dos columnas
@@ -1267,18 +1453,9 @@ function renderMappingForm(container, { headers, preview, fileType, savedMapping
   const previewHtml = preview?.length ? `
     <details style="margin-bottom:var(--sp-3);">
       <summary style="cursor:pointer;font-size:var(--text-sm);color:var(--color-primary);margin-bottom:var(--sp-2);">
-        ▸ Vista previa del archivo (${preview.slice(0, 3).length} filas)
+        Vista previa del archivo (${preview.slice(0, 3).length} filas)
       </summary>
-      <div style="overflow-x:auto;">
-        <table class="data-table data-table--compact">
-          <thead><tr>${headers.map(h => `<th>${escHtml(headerLabel(h, headers))}</th>`).join('')}</tr></thead>
-          <tbody>
-            ${(preview || []).slice(0, 3).map(row =>
-              `<tr>${headers.map((_, i) => `<td>${escHtml(fmtPreviewCell(row[i]))}</td>`).join('')}</tr>`
-            ).join('')}
-          </tbody>
-        </table>
-      </div>
+      ${tablaDeFilas(headers, preview)}
     </details>
   ` : '';
 
@@ -1306,11 +1483,15 @@ function renderMappingForm(container, { headers, preview, fileType, savedMapping
   const fieldLevel = (val) => matchLevel(val, { autoDetected, hasSavedMapping });
 
   // Campos estándar en grid horizontal
-  const stdFieldsHtml = fields.length === 0 ? '' : `
+  const ocupadas = Object.values(savedMapping || {}).filter(v => typeof v === 'string' && headers.includes(v));
+  const camposHtml = (lista) => `
     <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:var(--sp-2) var(--sp-3);margin-bottom:var(--sp-3);">
-      ${fields.map(f => {
+      ${lista.map(f => {
+        const motivo  = acotado ? preguntar.get(f.key) : null;
         const omitido = omitted.has(f.key);
-        const val   = omitido ? '' : (savedMapping?.[f.key] || '');
+        // Una columna guardada que este archivo no trae es una sin asignar: el select ya la dibuja vacía.
+        const era   = esOmitido(savedMapping?.[f.key]) ? '' : (savedMapping?.[f.key] || '');
+        const val   = headers.includes(era) ? era : '';
         const level = fieldLevel(val);
         const style = matchSelectStyle(level);
         const esBloqueante = blocksProgress(fileType, f.key, f.required);
@@ -1329,6 +1510,7 @@ function renderMappingForm(container, { headers, preview, fileType, savedMapping
             ${puedeOmitir
               ? `<div style="display:flex;gap:var(--sp-2);align-items:center;">${selectHtml}${omitButtonHtml(f.key, omitido)}</div>${omitHintHtml(omitido)}`
               : selectHtml}
+            ${motivo ? motivoHtml(motivo, { era, esBloqueante, puedeOmitir, opciones: motivo === 'volvio' ? [] : candidatas([f.label, f.key.replace(/([A-Z])/g, ' $1')], headers, ocupadas) }) : ''}
             ${candidata ? `<div class="text-muted" style="font-size:var(--text-xs);margin-top:2px;">${icon('auto')} Este archivo trae una columna candidata («${escHtml(candidata)}») — destildá el ⊘ si el cliente empezó a liquidarla.</div>` : ''}
             <div data-fu-col-hint>${omitido ? '' : hintFor(f.key, val)}</div>
           </div>
@@ -1336,6 +1518,14 @@ function renderMappingForm(container, { headers, preview, fileType, savedMapping
       }).join('')}
     </div>
   `;
+  const resueltas = acotado ? fields.filter(f => !preguntar.has(f.key)) : [];
+  const stdFieldsHtml = fields.length === 0 ? '' : !acotado ? camposHtml(fields) : `
+    ${camposHtml(fields.filter(f => preguntar.has(f.key)))}
+    ${resueltas.length ? `
+      <details class="resueltas" data-fu-resueltas>
+        <summary>${resueltas.length === 1 ? 'Ver la columna que ya está' : `Ver las ${resueltas.length} columnas que ya están`}</summary>
+        ${camposHtml(resueltas)}
+      </details>` : ''}`;
 
   // Sección especial de nombre (solo para formatos tabulados)
   const valNAC = savedMapping?.nombreApellidoColumn || '';
@@ -1401,8 +1591,9 @@ function renderMappingForm(container, { headers, preview, fileType, savedMapping
 
   container.innerHTML = `
     <div class="alert alert--info" style="margin-bottom:var(--sp-2);padding:var(--sp-2) var(--sp-3);font-size:var(--text-sm);">
-      ${icon('hoja')} <strong>${escHtml(fileName)}</strong> — ${headers.length} columnas detectadas.
-      ${hasSaved ? savedMsg : 'Primera vez: indicá qué columna corresponde a cada campo.'}
+      ${icon('hoja')} <strong>${escHtml(fileName)}</strong>${acotado ? ` (${escHtml(fileTypeLabel(fileType))}).` : ` — ${headers.length} columnas detectadas.`}
+      ${acotado && preguntar.size ? preguntaHtml(preguntar.size, fields.length)
+        : hasSaved ? savedMsg : fields.length ? 'Primera vez: indicá qué columna corresponde a cada campo.' : 'Mirá las primeras filas y confirmá que sea el archivo correcto.'}
     </div>
     ${previewHtml}
     <form id="js-mapping-form">
@@ -1417,6 +1608,12 @@ function renderMappingForm(container, { headers, preview, fileType, savedMapping
 
   wireOmitToggles(container.querySelector('#js-mapping-form'), omitted);
   wireColumnHints(container.querySelector('#js-mapping-form'), hintFor);
+  container.querySelectorAll('[data-fu-candidata]').forEach(btn => btn.addEventListener('click', () => {
+    const sel = btn.closest('[data-fu-field-group]').querySelector('select');
+    if (sel.disabled) return;
+    sel.value = btn.dataset.fuCandidata;
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+  }));
 
   // Toggle para mostrar/ocultar las secciones de nombre
   if (conNombre) {

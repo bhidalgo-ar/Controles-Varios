@@ -8,10 +8,11 @@
 //
 // Estrategia de matching (en orden):
 //   1. Exact match (normalizado) contra CODIGO o cualquier ALIAS
-//   2. Contains — el header contiene el CODIGO/ALIAS como substring (para headers
+//   2. Lo mismo, sin el número de concepto adelante ("8805-DTO_COCHERA")
+//   3. Contains — el header contiene el CODIGO/ALIAS como substring (para headers
 //      descriptivos completos, ej. "Sueldo Bruto" contiene el alias "sueldo")
-//   3. Levenshtein distance ≤ 1 contra CODIGO (para typos como "SAL BASE" vs "SAL_BASE")
-//   4. Sin match → header queda "huérfano"
+//   4. Levenshtein distance ≤ 1 contra CODIGO (para typos como "SAL BASE" vs "SAL_BASE")
+//   5. Sin match → header queda "huérfano"
 
 /**
  * Normaliza un string para comparación robusta:
@@ -72,6 +73,14 @@ export function findHeaderForConcept(concept, headers) {
   // 2. Exact match contra cualquier ALIAS
   const exactAlias = nHeaders.find(h => nAliases.includes(h.norm));
   if (exactAlias) return { header: exactAlias.raw, strategy: 'alias' };
+
+  // El Tabulado escribe el concepto con su número adelante ("8805-DTO_COCHERA"). Va antes que el parecido: sin
+  // este paso, "cochera" se quedaba con "4899-COCHERA_IG" aunque la columna del descuento estuviera al lado.
+  const sinNumero = nHeaders.map(h => ({ raw: h.raw, norm: normalizeName(String(h.raw).trim().replace(/^\d+[-_ ]+/, '')) }));
+  const numeradoCodigo = sinNumero.find(h => h.norm === nCodigo);
+  if (numeradoCodigo) return { header: numeradoCodigo.raw, strategy: 'exact' };
+  const numeradoAlias = sinNumero.find(h => nAliases.includes(h.norm));
+  if (numeradoAlias) return { header: numeradoAlias.raw, strategy: 'alias' };
 
   // 3. Contains — el header del archivo trae palabras de más (ej. "Sueldo Bruto"
   //    en vez de "Sueldo", o "A cuenta futuros aumentos" en vez del alias abreviado).
@@ -177,4 +186,32 @@ export function buildParserMapping(headers, catalogRows, codigoToKey) {
   }
 
   return mapping;
+}
+
+/**
+ * De lo que propuso `buildParserMapping`, las claves que conviene mostrarle a alguien antes de usarlas: la columna
+ * se eligió por parecido y no por nombre, o hay otra que se llama igual de bien. Una columna equivocada no da un
+ * vacío, da un número coherente (D-165).
+ *
+ * @returns {string[]} claves del mapeo
+ */
+export function clavesDudosas(headers, catalogRows, codigoToKey, mapping) {
+  const catalogo = new Map(catalogRows.map(c => [c.codigo, c]));
+  return Object.entries(codigoToKey).filter(([codigo, key]) => {
+    const elegida = mapping?.[key];
+    if (!elegida) return false;
+    const concepto = catalogo.get(codigo) || { codigo, alias: [] };
+    const { strategy } = findHeaderForConcept(concepto, [elegida]) || {};
+    if (strategy !== 'exact' && strategy !== 'alias') return true;
+    return headers.some(h => h !== elegida && findHeaderForConcept(concepto, [h])?.strategy === strategy);
+  }).map(([, key]) => key);
+}
+
+/** Las claves dudosas de un reporte por legajo: las de sus conceptos, y la del legajo si hay dos columnas que podrían serlo. */
+export function dudosasPorLegajo(headers, mapping, catalogRows, codigoToKey, legajoAliases) {
+  const esLegajo = h => legajoAliases.some(a => a.toLowerCase() === String(h).toLowerCase());
+  return [
+    ...(mapping?.legajoColumn && headers.filter(esLegajo).length > 1 ? ['legajoColumn'] : []),
+    ...clavesDudosas(headers, catalogRows, codigoToKey, mapping),
+  ];
 }

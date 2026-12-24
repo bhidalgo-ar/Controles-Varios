@@ -22,6 +22,11 @@
 //                              eso queda `undefined`, indistinguible de haberlo
 //                              olvidado, y el analista mapea a mano un archivo
 //                              que la app sabía leer sola
+//   dudosas        {function}  (headers, mapping, catalogRows) → claves que la
+//                              auto-detección resolvió por parecido y no por
+//                              nombre: el Paso 2 las muestra en vez de darlas
+//                              por buenas. Sin declarar = `autoDetect` sólo
+//                              acepta títulos exactos (D-165)
 //   meta           {function}  (parseMetadata) → HTML de la línea "N registros"
 //   nameMapping    {boolean}   muestra el selector especial de apellido/nombre
 //                              (una columna vs. dos) — sólo formatos con una
@@ -50,6 +55,10 @@
 //                              `siglas` no se chequea nunca — preferimos no
 //                              avisar a avisar de más, porque un aviso que
 //                              salta siempre se ignora a la tercera vez
+//   siglasDebiles  {string[]}  de las `siglas`, las que son una palabra común
+//                              («Centro de Costo x Empleado» no es el Costo
+//                              Total): evitan el aviso, pero no alcanzan para
+//                              mandar el archivo solo a su casillero (D-165)
 //   aliasOf        {string}    comparte la ficha de otro tipo (ver tab_prev_file)
 //   extensions     {string[]}  qué archivos acepta la zona de drop, en minúscula y
 //                              con el punto (`['.csv']`). Sin declarar,
@@ -76,11 +85,11 @@ import { parseResumenLargo } from '../parsers/resumenLargoExcel.js';
 import { parseResumenTabulado } from '../parsers/resumenTabuladoHorizontalExcel.js';
 import { parseTabuladoControl, detectHeaders as detectHeadersTabulado, autoDetectTabMapping } from '../parsers/tabuladoControl.js';
 import { parseCatEmpleados, autoDetectCatMapping } from '../parsers/catEmpleados.js';
-import { parseBrutos, autoDetectBrutosMapping } from '../parsers/brutosParser.js';
-import { parseGsPers, autoDetectGsPersMapping } from '../parsers/gsPersParser.js';
-import { parseNr, autoDetectNrMapping } from '../parsers/nrParser.js';
+import { parseBrutos, autoDetectBrutosMapping, dudosasBrutos } from '../parsers/brutosParser.js';
+import { parseGsPers, autoDetectGsPersMapping, dudosasGsPers } from '../parsers/gsPersParser.js';
+import { parseNr, autoDetectNrMapping, dudosasNr } from '../parsers/nrParser.js';
 import { parseRendimiento, autoDetectRendimientoMapping, detectHeadersRendimiento } from '../parsers/rendimientoParser.js';
-import { parseCostoTotal, autoDetectCostoTotalMapping, detectHeadersCostoTotal } from '../parsers/costoTotalParser.js';
+import { parseCostoTotal, autoDetectCostoTotalMapping, detectHeadersCostoTotal, dudosasCostoTotal } from '../parsers/costoTotalParser.js';
 import { parseConta, mergeContaFiles } from '../parsers/contaExcel.js';
 import { parseContaNeteo, detectHeaders as detectHeadersContaNeteo } from '../parsers/contaNeteoParser.js';
 import { parseAcreditaciones } from '../parsers/acreditacionesParser.js';
@@ -452,6 +461,7 @@ export const FILE_TYPES = {
     parse: parseBrutos,
     detectHeaders: detectHeadersXlsx,
     autoDetect: autoDetectBrutosMapping,
+    dudosas: dudosasBrutos,
     meta: metaRegistros,
     fields: [
       { key: 'legajoColumn',          label: 'Columna de Legajo',                  required: true  },
@@ -466,6 +476,7 @@ export const FILE_TYPES = {
     parse: parseGsPers,
     detectHeaders: detectHeadersXlsx,
     autoDetect: autoDetectGsPersMapping,
+    dudosas: dudosasGsPers,
     meta: metaRegistros,
     fields: [
       { key: 'legajoColumn',          label: 'Columna de Legajo',                  required: true  },
@@ -480,6 +491,7 @@ export const FILE_TYPES = {
     parse: parseNr,
     detectHeaders: detectHeadersXlsx,
     autoDetect: autoDetectNrMapping,
+    dudosas: dudosasNr,
     meta: metaRegistros,
     fields: [
       { key: 'legajoColumn',          label: 'Columna de Legajo',                  required: true  },
@@ -541,11 +553,13 @@ export const FILE_TYPES = {
   costo_total_file: {
     label: 'Reporte de Costo Total (por empleado)',
     siglas: ['COSTO_TOTAL', 'COSTO'],
+    siglasDebiles: ['COSTO'],
     parse: parseCostoTotal,
     // Trae el legajo en la primera columna, sin título: el detector la nombra
     // para que el Paso 2 la pueda ofrecer (mismo caso que `rend_file`).
     detectHeaders: detectHeadersCostoTotal,
     autoDetect: autoDetectCostoTotalMapping,
+    dudosas: dudosasCostoTotal,
     meta: metaRegistros,
     fields: [
       { key: 'legajoColumn',     label: 'Columna de Legajo (ID Empleado, suele ser la 1ª col., sin título)', required: true },
@@ -905,6 +919,7 @@ export const FILE_TYPES = {
     // (pedido de Willy, 2026-08-19) y la frase de la zona de drop se lee bien.
     dropLabel: 'archivo de la escala salarial del convenio de Comercio',
     siglas: ['ESCALA', 'FORMULA', 'SUELDOS'],
+    siglasDebiles: ['FORMULA', 'SUELDOS'],
     parse: parseEscalaComercio,
     detectHeaders: detectHeadersEscalaComercio,
     autoDetect: null,
@@ -1091,6 +1106,17 @@ export function multiCopyFor(fileType) {
  */
 export function autoDetectFor(fileType) {
   return FILE_TYPES[fileType]?.autoDetect || null;
+}
+
+/** De un mapeo auto-detectado, las claves que hay que mostrarle al analista antes de usarlas. */
+export function dudosasFor(fileType, headers, mapping, catalogRows) {
+  return FILE_TYPES[fileType]?.dudosas?.(headers, mapping, catalogRows) || [];
+}
+
+/** Las siglas que alcanzan solas para saber a qué casillero va un archivo. */
+export function siglasFuertesFor(fileType) {
+  const debiles = FILE_TYPES[fileType]?.siglasDebiles || [];
+  return siglasFor(fileType).filter(s => !debiles.includes(s));
 }
 
 /**
