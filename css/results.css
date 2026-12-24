@@ -1796,3 +1796,52 @@ button.rva-drill:focus-visible { color: var(--celeste); text-decoration-style: s
   font-weight: var(--fw-semibold);
   font-size: var(--text-sm);
 }
+
+/* ══════════════════════════════════════════════════════════════
+   Motivos — las diferencias de un control juntadas por lo que se repite
+   (js/ui/motivosPanel.js, D-134)
+   ══════════════════════════════════════════════════════════════ */
+.motivos { font-family: var(--font-tool); }
+.motivos__title { margin: 0; font-size: 15px; font-weight: var(--fw-bold); color: var(--ink); }
+.motivos__sub { margin: 2px 0 var(--sp-4); font-size: 12.5px; color: var(--t2); }
+.motivos__grid { display: grid; grid-template-columns: minmax(0, 0.7fr) minmax(0, 1.3fr); gap: var(--sp-4); align-items: start; }
+.motivos__lista { display: grid; gap: var(--sp-2); }
+.motivo {
+  display: grid;
+  grid-template-columns: 58px minmax(0, 1fr);
+  gap: var(--sp-3);
+  padding: 10px 14px;
+  text-align: left;
+  font: inherit;
+  color: var(--t1);
+  background: var(--color-surface);
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  cursor: pointer;
+}
+.motivo:hover { border-color: var(--t3); }
+.motivo[aria-pressed="true"] { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.motivo--suelto { background: var(--color-bg-subtle); }
+.motivo__n { font-size: 24px; font-weight: 800; line-height: 1; color: var(--ink); font-variant-numeric: tabular-nums; }
+.motivo__n span { display: block; margin-top: 3px; font-size: 11px; font-weight: var(--fw-semibold); line-height: 1.25; color: var(--t2); }
+.motivo__texto { min-width: 0; overflow-wrap: anywhere; }
+.motivo__texto strong { display: block; font-size: 13px; line-height: 1.4; color: var(--ink); }
+.motivo__texto small { display: block; margin-top: 2px; font-size: 12px; line-height: 1.45; color: var(--t2); }
+
+.motivos__scroll { overflow-x: auto; border: 1px solid var(--line); border-radius: 10px; }
+.motivos__tabla { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+.motivos__tabla th, .motivos__tabla td { padding: 7px 12px; text-align: left; border-bottom: 1px solid var(--line-soft); vertical-align: top; }
+.motivos__tabla th { font-size: 11.5px; font-weight: var(--fw-bold); color: var(--t2); background: var(--color-bg-subtle); white-space: nowrap; }
+.motivos__tabla .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.motivos__dif { font-weight: var(--fw-semibold); color: var(--color-danger); }
+.motivos__tabla tfoot td { border-bottom: 0; border-top: 2px solid var(--line); font-weight: var(--fw-bold); color: var(--ink); }
+.motivos__detalle { min-width: 220px; line-height: 1.45; color: var(--t2); }
+.motivos__caso { padding: 0; border: 0; background: none; font: inherit; font-weight: var(--fw-semibold); color: var(--celeste-deeper); cursor: pointer; }
+.motivos__caso:hover { text-decoration: underline; }
+.motivos__mas { display: flex; align-items: center; gap: var(--sp-3); margin: var(--sp-2) 0 0; font-size: 12px; color: var(--t2); }
+
+.control-card__motivos { margin: 0 0 var(--sp-4); }
+.control-card__motivos > summary { padding: var(--sp-2) 0; font-size: 13px; font-weight: var(--fw-bold); color: var(--ink); cursor: pointer; }
+.control-card__motivos .motivos__head { display: none; }
+
+@media (max-width: 1000px) { .motivos__grid { grid-template-columns: minmax(0, 1fr); } }
