@@ -349,11 +349,11 @@ export const GUIDE_PACKAGE_B = {
       'Si una paga entera no aparece, cargá su archivo en "Archivos del período" y volvé a correr antes de mirar los legajos.',
       'Si el CBU no coincide, la Observación dice cuántos dígitos difieren o cuáles. Confirmá con el cliente cuál es el correcto: puede que el empleado haya cambiado de cuenta.',
       'Si un neto no tiene acreditación, mirá la forma de pago que aparece en la Observación: puede cobrar en cheque o en efectivo.',
-      'Si el detalle no coincide con el registro de control, o el control avisa que falta, generalo de nuevo antes de mandarlo: puede estar cortado. Credicoop y los Excel nunca lo traen.',
+      'Si el detalle no coincide con el registro de control, o el control avisa que falta, generalo de nuevo antes de mandarlo: puede estar cortado. Credicoop, el de Bonafide y los Excel nunca lo traen.',
     ],
     limits: [
       'La diferencia es acreditado menos neto: en negativo, el banco paga de menos. Se tolera un centavo, o un peso si el banco manda pesos enteros.',
-      'Lee los formatos de Santander, BBVA, Provincia, Credicoop, Piano y el de CUIL e importe, y los Excel con encabezados. Otro formato no se controla, y lo avisa.',
+      'Lee los formatos de Santander, BBVA, Provincia, Credicoop, Piano, Bonafide y el de CUIL e importe, y los Excel con encabezados. Otro formato no se controla, y lo avisa.',
       'El CBU se compara sólo si viene en el archivo. Si falta en Meta4, lo dicen las notas; si el archivo no lo trae, no avisa.',
       'Si la fecha del archivo de Santander o BBVA parece de otro mes, avisa, compara igual y no sale en verde. Un TXT vuelto a guardar no se lee, salvo el de Santander que sólo perdió los espacios del final.',
       'El resultado es para vos: no arma ningún archivo para Finanzas.',

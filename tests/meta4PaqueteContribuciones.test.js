@@ -357,6 +357,31 @@ const alertados = (r) => [...new Set(r.filas.filter(f => f.alerta && f.legajo !=
 }
 
 {
+  // Bonafide: el 8850 se llama "Total ART Fijo" y su fórmula copia la ART VARIABLE. Se sumaba a la fija y marcaba a toda la nómina.
+  const con8850 = (formula) => {
+    const e = escenario({ formulas: { ...FORMULAS, ...(formula ? { 8850: formula } : {}) } });
+    e.t.conceptos.push({ ID_CONCEPTO: '8850', NOMBRE_LARGO: 'Total ART Fijo', N_ACUMULADO: 'IMP_ART_TF' });
+    e.t.rl_columnas.push({ tabla: 'RL', columna: 'IMP_ART_TF' });
+    for (const l of e.legs) { e.poner(l, OCT, { IMP_ART_TF: 2100 }); e.poner(l, NOV, { IMP_ART_TF: 2100 + Number(l) }); }
+    return e;
+  };
+  const deLaFija = (r) => r.filas.filter(f => f.alerta && f.legajo !== '' && (f.concepto === 'ART fija' || /8850/.test(f.concepto)));
+  for (const f of ['\r\nACABA(#6093)\r\nacaba(RedonCent(RESULTADO))', 'valor=#6093\nacaba(valor)', "acaba(@6093 + @6050) ' total"]) {
+    const r = correr(con8850(f));
+    assert(`un "Total ART Fijo" que sólo repite o suma otros conceptos no se compara, y se dice (${JSON.stringify(f)})`,
+      deLaFija(r).length === 0 && r.notas.some(n => /^No se compara porque la fórmula de Meta4 sólo repite o suma.*8850.*6093/.test(n)), [deLaFija(r), r.notas]);
+  }
+  const mal = con8850('ACABA(#6093)');
+  mal.poner('2', NOV, { IMP_ART_FIJA: 1971 });
+  assert('…y una ART fija mal liquidada se sigue marcando', correr(mal).filas.some(f => f.legajo === '2' && f.alerta && f.concepto === 'ART fija' && f.liquidado === 1971));
+  assert('sin fórmula, o con una que hace otra cuenta, se sigue comparando: no se adivina',
+    [null, 'base=#5811\nvalor=base*#6090/10000\nacaba(valor)', 'acaba(#6093*2)'].every(f => deLaFija(correr(con8850(f))).length > 0));
+  const copiaTabla = escenario({ formulas: { ...FORMULAS, 6050: 'si @@74 <> 1 entonces acaba(0)\nacaba(@6049)' } });
+  copiaTabla.poner('3', NOV, { IMP_ART_FIJA: 1971 });
+  assert('el 6050 que copia el valor cargado (6049) es el que se controla: no se saca', correr(copiaTabla).filas.some(f => f.legajo === '3' && f.alerta && f.concepto === 'ART fija'));
+}
+
+{
   // Sportline: la base general y otra para un convenio ("si #221 = "0045" entonces base = …"). Antes de la rama
   // por convenio se tomaba sólo la primera; descartar la fórmula entera marcaba a casi todos contra la base supuesta.
   const e = escenario({ formulas: { ...FORMULAS,

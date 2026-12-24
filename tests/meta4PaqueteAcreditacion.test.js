@@ -89,6 +89,8 @@ const prov2 = (n, pesos, c = cbu(n)) => renglon(100, [[1, '2'], [2, c], [24, num
 const prov3 = (renglones, pesos) => renglon(100, [[1, '3'], [2, num(renglones, 6)], [8, num(cts(pesos), 11)]]);
 // Credicoop 173: importe 16-30, CUIL 71-81, CBU 152-173.
 const cred = (n, pesos, c = cbu(n)) => renglon(173, [[1, '2'], [16, num(cts(pesos), 15)], [71, cuil(n)], [152, c]]);
+// 130 (Bonafide): banco 1-4, C, CBU 26-47, nombre 48, '1' en la 80, importe 81-97, '6' y CUIL 99-109.
+const r130 = (n, pesos, c = cbu(n)) => renglon(130, [[1, `0${c.slice(0, 3)}C`], [26, c], [48, 'SANGUINETTI JAVIER'], [80, '1'], [81, num(cts(pesos), 17)], [98, '6'], [99, cuil(n)]]);
 // CUIL + TAB: cabecera con el CUIT de la empresa y la cantidad.
 const tabCab = (cant) => `${cuilGuiones(99)}\t${cant}`;
 const tabRen = (n, importeTxt) => `${cuilGuiones(n)}\t${importeTxt}`;
@@ -109,8 +111,8 @@ const sinLegajo = (r) => r.filas.filter(x => x.legajo === '');
   assert('el archivo que pide tiene el texto que ve el analista', /acreditación del banco/.test(ARCHIVOS_ACREDITACION.acreditacion.label) && ARCHIVOS_ACREDITACION.acreditacion.multiple === true);
   assert('título, columnas y parámetros (ninguno propio)', TITULOS_ACREDITACION.m4p_acreditacion === 'Acreditación bancaria'
     && typeof COLUMNAS_ACREDITACION.m4p_acreditacion === 'function' && Object.keys(PARAMETROS_ACREDITACION).length === 0);
-  assert('seis formatos de banco; sólo el de Piano tolera 1 peso', FORMATOS_ACREDITACION.length === 6
-    && FORMATOS_ACREDITACION.filter(f => f.tol === TOL_PESOS_ENTEROS).map(f => f.nombre).join() === 'PAY 1023 (Piano)' && FORMATOS_ACREDITACION.filter(f => f.tol === 0.01).length === 5);
+  assert('siete formatos de banco; sólo el de Piano tolera 1 peso', FORMATOS_ACREDITACION.length === 7
+    && FORMATOS_ACREDITACION.filter(f => f.tol === TOL_PESOS_ENTEROS).map(f => f.nombre).join() === 'PAY 1023 (Piano)' && FORMATOS_ACREDITACION.filter(f => f.tol === 0.01).length === 6);
   const cols = COLUMNAS_ACREDITACION.m4p_acreditacion({ legajo: { key: 'legajo' }, obs: { key: 'obs' }, sug: { key: 'sugerencia' } });
   const colCbu = cols.find(c => c.key === 'cbu');
   assert('la planilla muestra el CBU sólo con los últimos 4 dígitos', colCbu.cell({ cbu: '1234' }) === '…1234' && colCbu.csv({ cbu: '' }) === '');
@@ -160,6 +162,22 @@ const sinLegajo = (r) => r.filas.filter(x => x.legajo === '');
   assert('Credicoop 173: un renglón por acreditación y sin registro de control (no es un archivo cortado)',
     a.formato === 'Credicoop 173' && a.renglones.length === 2 && a.renglones[1].cuil === cuil(2) && a.renglones[1].cbu[0][2] === cbu(2)
     && a.renglones[0].centavos === 100000 && a.control === null && a.sinCola === false, a);
+}
+{
+  const r = leerAcreditaciones([archivo('sueldos.txt', [r130(1, 1000.25), r130(2, 2000)])]);
+  const [a] = r.archivos;
+  assert('130 caracteres (Bonafide): CBU, importe en centavos y CUIL; no trae registro de control ni legajo',
+    a?.formato === '130 caracteres (Bonafide)' && a.renglones.length === 2 && a.renglones[0].centavos === 100025 && a.renglones[1].cuil === cuil(2)
+    && a.renglones[1].cbu[0][2] === cbu(2) && a.renglones[0].legajo === null && a.control === null && a.sinCola === false, r);
+  const corrido = r130(1, 1000);
+  for (const [cual, mal] of [['un carácter de más', `${corrido.slice(0, 60)} ${corrido.slice(60)}`], ['un carácter corrido y el mismo largo', `${corrido.slice(0, 60)} ${corrido.slice(60, 129)}`],
+    ['un CBU que no es del banco del renglón', r130(1, 1000).replace(/^0017/, '0072')]]) {
+    const x = leerAcreditaciones([archivo('mal.txt', [mal, r130(2, 2000)])]);
+    assert(`130 caracteres con ${cual}: no se lee`, x.renglones.length === 0 && x.errores.length === 1, x);
+  }
+  const c = calcularAcreditacion(paquete([fila('1', P28, 'IMP_NETO', 1000), fila('2', P28, 'IMP_NETO', 2000)], { legs: [1, 2] }), PERIODO, [], [archivo('sueldos.txt', [r130(1, 1000), r130(2, 2000)])]);
+  assert('…los dos cierran y se dice que no se puede saber si el archivo está completo', c.conteos.alertas === 0 && c.conteos.cbuComparados === 2
+    && c.notas.some(n => /130 caracteres \(Bonafide\) no trae registro de control/.test(n)), c.notas);
 }
 {
   const r = leerAcreditaciones([archivo('campari.txt', [tabCab(2), tabRen(1, '1.000,50'), tabRen(2, '2000,00')], '\n')]);
@@ -245,6 +263,22 @@ const santander = (ds, { cola = true, cant = ds.length, total = null, nombre = '
   const f3 = delLegajo(r, 3);
   assert('cuenta partida: dos renglones del mismo legajo se suman antes de comparar contra el neto de la paga',
     f3.length === 1 && !f3[0].alerta && f3[0].acreditado === 3000 && f3[0].diferencia === 0 && /Cuenta partida/.test(f3[0].obs) && f3[0].renglones === '4, 5' && r.conteos.alertas === 0, f3);
+}
+{
+  // PGI: el legajo 3 tiene dos pagas en el mes y cobra cada una en dos mitades iguales, a dos CBU.
+  const datos = [datoPago(1), datoPago(2), datoPago(3), datoPago(3, { ID_DATO_PAGO: '2', CBU: cbu(7) })];
+  const acum = [...ACUM, fila('3', '2026-11-13', 'IMP_NETO', 1300)];
+  const mitad = { c: cbu(7) };
+  const q1 = santander([[3, 650], [3, 650, mitad]], { nombre: 'q1.txt' });
+  const r = calcularAcreditacion(paquete(acum, { datos }), PERIODO, [], [q1, santander([[1, 1000], [2, 2000], [3, 1500], [3, 1500, mitad]], { nombre: 'mes.txt' })]);
+  const f3 = delLegajo(r, 3);
+  assert('dos pagas en el mes, las dos partidas en mitades iguales: cada una cierra con sus dos renglones',
+    f3.length === 2 && f3.every(f => !f.alerta && f.diferencia === 0 && /Cuenta partida/.test(f.obs)) && f3.map(f => `${f.acreditado}:${f.archivo}`).sort().join() === '1300:q1.txt,3000:mes.txt' && r.conteos.alertas === 0, f3);
+  const una = delLegajo(calcularAcreditacion(paquete(acum, { datos }), PERIODO, [], [q1, santander([[1, 1000], [2, 2000], [3, 1500], [3, 1400, mitad]], { nombre: 'mes.txt' })]), 3);
+  assert('…y si una mitad viene por otro importe, esa paga se marca y la otra cierra',
+    una.filter(f => f.pago === '2026-11-13' && !f.alerta && f.acreditado === 1300).length === 1 && una.some(f => f.alerta && f.pago === P28), una);
+  const demas = delLegajo(calcularAcreditacion(paquete(ACUM, { datos }), PERIODO, [], [santander([[1, 1000], [2, 2000], [3, 1500], [3, 1500, mitad], [3, 1500]])]), 3);
+  assert('una mitad repetida: la paga cierra con dos y el renglón de más se marca', demas.filter(f => !f.alerta && f.acreditado === 3000).length === 1 && demas.filter(f => f.alerta && f.acreditado === 1500).length === 1, demas);
 }
 {
   // Dos quincenas: dos pagas del mes del mismo legajo, cada una con su acreditación (no se suman en el mes).

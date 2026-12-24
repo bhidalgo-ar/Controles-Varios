@@ -321,6 +321,9 @@ const ACABA_SUMA_RE = /acaba[ \t]*\([ \t]*((?:[#@]\d+[ \t]*\+[ \t]*)+[#@]\d+)[ \
 /** "valor = @6093 + @6094 + @6095": un total de otros conceptos (TIM, 8852 Total ART Variable), no un cálculo con base. */
 const VALOR_SUMA_RE = /^[ \t]*valor[ \t]*=[ \t]*((?:[#@]\d+[ \t]*\+[ \t]*)+[#@]\d+)[ \t]*$/gim;
 const VALOR_USA_RE = /valor[ \t]*=[ \t]*(?:base[ \t]*\*[ \t]*[#@](\d+)|[#@](\d+)[ \t]*\*[ \t]*base)[ \t]*\//gi;
+const ACABA_RE = /acaba[ \t]*\(((?:[^()\n]|\([^()\n]*\))*)\)/gi;
+/** Uno o más conceptos sumados y nada más: "#6093", "@6093 + @6094". */
+const SOLO_CONCEPTOS_RE = /^[ \t]*[#@]\d+(?:[ \t]*\+[ \t]*[#@]\d+)*[ \t]*$/;
 const todas = (re, texto) => [...texto.matchAll(re)];
 const num = (digitos) => String(Number(digitos));
 const escRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -336,6 +339,19 @@ function textosDeFormulas(p) {
   }
   for (const [id, t] of out) out.set(id, t.replace(/\r\n?/g, '\n').replace(/'[^\n]*/g, ' '));
   return out;
+}
+
+/**
+ * Los conceptos que la fórmula repite o suma sin hacer otra cuenta ("ACABA(#6093)",
+ * "valor = @6093 + @6094"); vacío si hace cualquier otra cosa.
+ */
+function conceptosQueRepite(texto) {
+  if (/^[ \t]*base[ \t]*=/im.test(texto)) return [];
+  const valores = todas(/^[ \t]*valor[ \t]*=(.*)$/gim, texto).map(m => m[1]);
+  const salidas = [...valores, ...todas(ACABA_RE, texto).map(m => m[1])]
+    .filter(s => !/^\s*(?:0|valor|redoncent[ \t]*\([ \t]*(?:resultado|valor)[ \t]*\))\s*$/i.test(s));
+  if (!salidas.length || !salidas.every(s => SOLO_CONCEPTOS_RE.test(s))) return [];
+  return [...new Set(salidas.flatMap(s => todas(/[#@](\d+)/g, s).map(m => num(m[1]))))];
 }
 
 /**
@@ -434,6 +450,7 @@ function formaDeFormula(texto) {
     restaAcum: /acaba[ \t]*\([ \t]*valor[ \t]*-[ \t]*[a-z_]/i.test(texto),
     /** La fórmula es sólo la suma de otros conceptos (un total). */
     esTotal: todas(VALOR_SUMA_RE, texto).length === 1 && todas(VALOR_LINEA_RE, texto).length === 1,
+    repite: conceptosQueRepite(texto),
     directo: todas(ACABA_DIRECTO_RE, texto).map(m => [num(m[1]), num(m[2]), Number(m[3])]),
     fijo: todas(VALOR_FIJO_RE, texto).map(m => num(m[1])),
     numero: todas(VALOR_NUMERO_RE, texto).map(m => [Number(m[1] || m[2]), Number(m[3])]),
@@ -667,9 +684,20 @@ export function calcularContribuciones(p, period, notasBase = []) {
   leerValores(p, b, 'val_sociedad', 'ID_SOCIEDAD', 'sociedad', tab, ilegiblesTab);
   const buscar = (nombres, re) => [...nombres].filter(([, n]) => re.test(n)).map(([i]) => i);
   const nomTab = new Map([...tab].map(([i, f]) => [i, f[0].nombre]));
+  /**
+   * ¿El concepto sólo repite o suma otras contribuciones que ya se liquidan aparte? Sumarlo contaría dos veces, o
+   * compararía la ART variable contra el valor de la fija (Bonafide: "Total ART Fijo" es "ACABA(#6093)"). El que copia
+   * el valor cargado en la tabla (6050 = 6049) no es una copia: es el que se controla.
+   */
+  const esCopia = (i) => {
+    const de = formasArt.get(i)?.repite || [];
+    return de.length > 0 && de.every(c => c !== i && !tab.has(c) && b.conColumna(c) && !ALICUOTA_RE.test(b.nombre(c)) && !T_ART_FIJA_RE.test(b.nombre(c))
+      && (CONTRIB_RE.test(b.nombre(c)) || SCVO_RE.test(b.nombre(c))));
+  };
+  const copias = usados.filter(i => tipoDe.get(i) === 'fijo' && esCopia(i));
   const x = {
     tFijo: buscar(nomTab, T_ART_FIJA_RE), tVar: buscar(nomTab, T_ART_VARIABLE_RE), tScvo: buscar(nomTab, T_SCVO_RE),
-    rFijo: buscar(b.nomRl, R_ART_FIJA_RE), rScvo: buscar(b.nomRl, SCVO_RE), rBase: buscar(b.nomRl, R_BASE_RE),
+    rFijo: buscar(b.nomRl, R_ART_FIJA_RE).filter(i => !esCopia(i)), rScvo: buscar(b.nomRl, SCVO_RE).filter(i => !esCopia(i)), rBase: buscar(b.nomRl, R_BASE_RE),
     // Sin fórmula, la ART variable se reconoce por el nombre; la del SAC tiene otra base y no entra.
     // Un total de la ART variable (fórmula "valor = @6093 + @6094 + …", TIM 8852) tampoco: sumaría el SAC y
     // repetiría lo que ya se compara concepto por concepto.
@@ -692,6 +720,7 @@ export function calcularContribuciones(p, period, notasBase = []) {
   const resumenConc = [], noSonPorcentaje = [], noLiquidados = [];
   let mirados = 0, cambiosGenerales = 0;
   for (const i of usados) {
+    if (copias.includes(i)) continue;
     const act = valMes.get(`${i}|${period}`) || new Map(), ant = valMes.get(`${i}|${pa}`) || new Map();
     const nom = conNombre(i);
     const esPorcentaje = tipoDe.get(i) === 'alicuota';
@@ -795,6 +824,10 @@ export function calcularContribuciones(p, period, notasBase = []) {
   notas.push('Se reconocen por el nombre: porcentajes de contribuciones y aportes, ART fija y seguro de vida obligatorio. Avisa cuando el valor general cambia de un mes al otro, '
     + `cuando un legajo cambia el suyo, cuando un legajo nuevo entra con uno distinto del que tiene al menos el ${Math.round(MODA_MINIMA * 100)} % de los legajos y cuando un legajo que tenía ART fija o seguro de vida el mes anterior no lo tiene en sus pagas de este mes.`);
   if (noSonPorcentaje.length) notas.push(`No se toman como alícuota porque su valor más común pasa de 100 (no es un porcentaje): ${noSonPorcentaje.join('; ')}.`);
+  if (copias.length) {
+    notas.push(`No se ${copias.length === 1 ? 'compara' : 'comparan'} porque la fórmula de Meta4 sólo repite o suma conceptos que ya se liquidan aparte: `
+      + `${copias.map(i => `${conNombre(i)}, que es ${formasArt.get(i).repite.map(conNombre).join(' más ')}`).join('; ')}.`);
+  }
   if (noLiquidados.length) notas.push(`Se liquidaron el mes anterior y este mes no los tiene ningún legajo (no se marcan uno por uno): ${noLiquidados.join('; ')}.`);
   if (persistentes.length) {
     notas.push(`Legajos que ya tenían un valor distinto del resto el mes anterior y lo mantienen (no se marcan): ${persistentes.slice(0, MAX_PERSISTENTES).join('; ')}`
