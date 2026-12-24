@@ -4,6 +4,7 @@
 // que esté elegido, con su total. Quién entra en cada motivo lo decide js/controls/motivos.js: acá sólo se dibuja.
 
 import { formatAmount } from '../utils/currency.js';
+import { difDeCaso } from '../controls/motivos.js';
 
 const esc = (str) => String(str ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -18,6 +19,13 @@ const encabezado = (s) => mayuscula(String(s || '').replace(/^(el|la|los|las|lo)
 const VISIBLES = 8;
 /** Cuántos motivos se ven de entrada. */
 const MOTIVOS_VISIBLES = 6;
+
+/** El título ya dice de qué lado está el "más": acá va cuánto. Con signo sólo si adentro hay para los dos lados. */
+function textoDeSuma(m) {
+  const difs = m.casos.map(difDeCaso);
+  const unSentido = difs.every(d => d >= 0) || difs.every(d => d <= 0);
+  return unSentido ? `Suman ${formatAmount(Math.abs(m.suma))}` : `Suma neta ${conSigno(m.suma)}`;
+}
 
 /** "3 motivos y 2 casos sueltos" · "1 motivo" · "4 casos sueltos". */
 export function resumenDeMotivos({ motivos, unidadesSueltas }) {
@@ -70,7 +78,7 @@ export function renderMotivosPanel(host, grupo, { unidad, onCaso } = {}) {
         <span class="motivo__texto">
           <strong>${esc(m.titulo)}</strong>
           ${m.pista ? `<small>${esc(m.pista)}</small>` : ''}
-          ${m.suma ? `<small>Suma ${esc(conSigno(m.suma))}</small>` : ''}
+          ${m.suma ? `<small>${esc(textoDeSuma(m))}</small>` : ''}
         </span>
       </button>`).join('')
       + (todosLosMotivos ? '' : `<button type="button" class="btn btn--sm" data-mas-motivos>Ver los ${ent(items.length - MOTIVOS_VISIBLES)} que faltan</button>`);
@@ -81,11 +89,11 @@ export function renderMotivosPanel(host, grupo, { unidad, onCaso } = {}) {
     const conNombre = m.casos.some(c => c.nombre);
     const conConcepto = m.suelto ? m.casos.some(c => c.concepto) : (m.conceptos || []).length > 1;
     const conValores = m.casos.some(c => c.a != null || c.b != null);
-    const conCaso = m.casos.some(c => c.caso);
+    const conCaso = m.casos.some(c => c.caso || c.detalle);
     const ver = todosLosCasos || m.casos.length <= VISIBLES + 2 ? m.casos : m.casos.slice(0, VISIBLES);
     const monto = (v) => (v == null ? '—' : esc(formatAmount(v)));
-    const suma = (f) => m.casos.reduce((s, c) => s + (f(c) ?? 0), 0);
-    const dif = (c) => (c.a != null && c.b != null ? c.a - c.b : null);
+    const suma = (f) => (m.casos.some(c => f(c) != null) ? m.casos.reduce((s, c) => s + (f(c) ?? 0), 0) : null);
+    const dif = difDeCaso;
     // Días y pesos no se suman entre conceptos distintos: el total sólo va cuando todos miden lo mismo.
     const conTotal = conValores && !conConcepto;
     const textos = 1 + (conNombre ? 1 : 0) + (conConcepto ? 1 : 0) + (conCaso ? 1 : 0);
@@ -112,7 +120,7 @@ export function renderMotivosPanel(host, grupo, { unidad, onCaso } = {}) {
         <tfoot><tr>
           <td colspan="${textos}">Total · ${ent(m.casos.length)} ${m.casos.length === 1 ? 'fila' : 'filas'}</td>
           ${conValores ? (conTotal
-            ? `<td class="num">${esc(formatAmount(suma(c => c.a)))}</td><td class="num">${esc(formatAmount(suma(c => c.b)))}</td><td class="num">${esc(conSigno(suma(dif)))}</td>`
+            ? `<td class="num">${monto(suma(c => c.a))}</td><td class="num">${monto(suma(c => c.b))}</td><td class="num">${suma(dif) === null ? '—' : esc(conSigno(suma(dif)))}</td>`
             : '<td colspan="3"></td>') : ''}
         </tr></tfoot>
       </table>

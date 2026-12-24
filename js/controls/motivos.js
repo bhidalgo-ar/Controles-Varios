@@ -11,8 +11,8 @@
 // · No afirma la causa. "Todos con +12,00 %" es un hecho; "falta un aumento" es una pista y se escribe como tal.
 //
 // ── Cómo agrupa ─────────────────────────────────────────────────────────────
-// Dentro del mismo concepto: mismo importe al centavo, o mismo porcentaje (con dos decimales), en 3 casos o más
-// (con dos, la coincidencia puede ser casualidad). Los controles que no comparan importes se agrupan por el caso
+// Dentro del mismo concepto: mismo importe al centavo, o mismo porcentaje (con dos decimales), en 3 casos o más, y en
+// más si hay tantos casos parecidos alrededor que 3 iguales pueden ser casualidad (`esCasualidad`). Los controles que no comparan importes se agrupan por el caso
 // que informa el propio control ("Transferencia sin CBU"), desde 2: ahí la repetición no es casualidad, es el
 // nombre del caso. Se arma primero el grupo más grande, así un mismo aumento no queda partido porque tres de los
 // legajos tienen además el mismo sueldo.
@@ -28,6 +28,11 @@ export const MIN_MISMO_VALOR = 3;
 export const MIN_MISMO_CASO = 2;
 /** Dos porcentajes son "el mismo" si difieren en no más que esto (puntos porcentuales): lo que se ve con dos decimales. */
 const ANCHO_PCT = 0.01;
+/** Un grupo se informa si, repartiendo los mismos casos al azar, se esperaría ver menos de esto: con 1.000 legajos que
+ *  varían cada uno lo suyo, tres coinciden en el porcentaje de pura casualidad y no son un motivo. */
+const MAX_AZAR = 0.1;
+/** Alrededor de un porcentaje, qué tan lejos se mira (puntos) para saber cuántos casos hay por la zona. */
+const RADIO_PCT = 1;
 /** Un par de importes sin diferencia de centavos no explica por qué el control marcó al legajo. Sólo elige el texto. */
 const REDONDEO_PAR = 0.005;
 /** El mismo redondeo con que Netos decide si un legajo topeó (su REDONDEO_EPS). */
@@ -46,6 +51,7 @@ const centavos = (v) => Math.round(v * 100) / 100;
  * @property {string} [concepto]
  * @property {number|null} [a]  los dos importes comparados; la diferencia es a − b
  * @property {number|null} [b]
+ * @property {number|null} [dif]  la diferencia que calculó el control, cuando existe aunque un lado no traiga dato
  * @property {string|null} [caso]  lo que el control ya sabe decir de este caso; si está, manda sobre los importes
  * @property {string} [detalle]    el texto completo de la fila, para mostrarlo cuando no hay importes
  */
@@ -80,12 +86,15 @@ export function agruparMotivos(casos) {
 
 const contar = (casos) => new Set(casos.map(c => c.key)).size;
 
+/** La diferencia de un caso, o null si no se puede restar (falta un lado y el control no dio la suya). */
+export const difDeCaso = (c) => (isNum(c.a) && isNum(c.b) ? c.a - c.b : isNum(c.dif) ? c.dif : null);
+
 const armar = (tipo, casos, extra = {}) => {
-  const conDif = casos.filter(c => isNum(c.a) && isNum(c.b));
+  const difs = casos.map(difDeCaso).filter(isNum);
   return {
     tipo, casos, conceptos: [casos[0].concepto ?? ''],
     unidades: contar(casos),
-    suma: conDif.length ? centavos(conDif.reduce((s, c) => s + (c.a - c.b), 0)) : null,
+    suma: difs.length ? centavos(difs.reduce((s, d) => s + d, 0)) : null,
     ...extra,
   };
 };
@@ -106,13 +115,14 @@ function porCaso(casos) {
 
 function porValor(casos) {
   const motivos = [];
-  let resto = casos.filter(c => isNum(c.a) && isNum(c.b));
-  const sinImportes = casos.filter(c => !(isNum(c.a) && isNum(c.b)));
+  const comparables = (c) => difDeCaso(c) !== null;
+  let resto = casos.filter(comparables);
+  const sinImportes = casos.filter(c => !comparables(c));
 
-  while (resto.length) {
+  while (resto.length >= MIN_MISMO_VALOR) {
     const grupo = [mejorPorFalta(resto), mejorPorImporte(resto), mejorPorPorcentaje(resto)]
       .reduce((m, g) => (g && (!m || contar(g.casos) > contar(m.casos)) ? g : m), null);
-    if (!grupo || contar(grupo.casos) < MIN_MISMO_VALOR) break;
+    if (!grupo) break;
     motivos.push(armar(grupo.tipo, grupo.casos, grupo.extra));
     const dentro = new Set(grupo.casos);
     resto = resto.filter(c => !dentro.has(c));
@@ -120,38 +130,75 @@ function porValor(casos) {
   return { motivos, sueltos: [...resto, ...sinImportes] };
 }
 
-/** De un lado hay importe y del otro cero: no es "100 % menos", es que ese lado no lo tiene. */
+/**
+ * ¿`k` casos juntos pueden ser casualidad? `vecinos` son los demás casos de la zona y `ancho` la parte de la zona que
+ * ocupa el grupo. Cuenta cuántos grupos así se esperarían si cada caso cayera en cualquier lado (Poisson).
+ */
+function esCasualidad(k, vecinos, ancho, total) {
+  const media = vecinos * ancho;
+  let termino = Math.exp(-media), acumulado = 0;
+  for (let i = 0; i < k - 1; i++) { acumulado += termino; termino *= media / (i + 1); }
+  return total * Math.max(0, 1 - acumulado) > MAX_AZAR;
+}
+
+const enCero = (v) => v === null || v === undefined || centavos(v) === 0;
+
+/** De un lado hay importe y del otro cero o nada: no es "100 % menos", es que ese lado no lo tiene. */
 function mejorPorFalta(casos) {
-  const faltaA = casos.filter(c => centavos(c.a) === 0 && centavos(c.b) !== 0);
-  const faltaB = casos.filter(c => centavos(c.b) === 0 && centavos(c.a) !== 0);
-  const xs = faltaA.length >= faltaB.length ? faltaA : faltaB;
-  return xs.length ? { tipo: 'falta', casos: xs, extra: { lado: xs === faltaA ? 'a' : 'b' } } : null;
+  const faltaA = casos.filter(c => enCero(c.a) && !enCero(c.b));
+  const faltaB = casos.filter(c => enCero(c.b) && !enCero(c.a));
+  const xs = contar(faltaA) >= contar(faltaB) ? faltaA : faltaB;
+  if (contar(xs) < MIN_MISMO_VALOR) return null;
+  const lado = xs === faltaA ? 'a' : 'b';
+  const sinDato = xs.filter(c => !isNum(c[lado])).length;
+  return { tipo: 'falta', casos: xs, extra: { lado, sinDato: sinDato === 0 ? 'no' : sinDato === xs.length ? 'todos' : 'algunos' } };
 }
 
 function mejorPorImporte(casos) {
   const grupos = new Map();
   for (const c of casos) {
-    const d = centavos(c.a - c.b);
-    if (!grupos.has(d)) grupos.set(d, []);
-    grupos.get(d).push(c);
+    if (!isNum(c.a) || !isNum(c.b)) continue;
+    // Con descuentos en negativo, "trae más" se lee al revés: van aparte y se dicen de otra forma.
+    const d = centavos(difDeCaso(c)), positivos = c.a >= 0 && c.b >= 0, k = `${d}|${positivos}`;
+    if (!grupos.has(k)) grupos.set(k, { importe: d, casos: [], positivos });
+    grupos.get(k).casos.push(c);
   }
   let mejor = null;
-  for (const [importe, xs] of grupos) if (!mejor || contar(xs) > contar(mejor.casos)) mejor = { tipo: 'importe', casos: xs, extra: { importe } };
+  for (const { importe, casos: xs, positivos } of grupos.values()) {
+    const n = contar(xs);
+    if (n < MIN_MISMO_VALOR || (mejor && n <= contar(mejor.casos))) continue;
+    const radio = Math.max(1, Math.abs(importe) * 0.05);
+    const vecinos = casos.reduce((s, c) => s + (Math.abs(difDeCaso(c) - importe) <= radio ? 1 : 0), 0) - xs.length;
+    if (!esCasualidad(n, vecinos, 0.01 / (2 * radio), casos.length)) mejor = { tipo: 'importe', casos: xs, extra: { importe, positivos } };
+  }
   return mejor;
 }
 
-/** La ventana de `ANCHO_PCT` con más casos: con cortes fijos, 12,004 % y 12,006 % caerían en grupos distintos. */
+/** El mismo porcentaje, por separado en importes positivos y en negativos; con signos opuestos no hay porcentaje que valga. */
 function mejorPorPorcentaje(casos) {
-  const xs = casos.filter(c => centavos(c.a) !== 0 && centavos(c.b) !== 0)
-    .map(c => ({ c, p: (c.a / c.b - 1) * 100 })).sort((x, y) => x.p - y.p);
-  let desde = 0, mejor = [0, 0];
+  const de = (signo) => ventanaDePorcentaje(casos.filter(c => isNum(c.a) && isNum(c.b)
+    && Math.sign(centavos(c.a)) === signo && Math.sign(centavos(c.b)) === signo), signo < 0);
+  const pos = de(1), neg = de(-1);
+  return !neg || (pos && contar(pos.casos) >= contar(neg.casos)) ? pos : neg;
+}
+
+/** La ventana de `ANCHO_PCT` con más casos: con cortes fijos, 12,004 % y 12,006 % caerían en grupos distintos. */
+function ventanaDePorcentaje(casos, negativos) {
+  if (casos.length < MIN_MISMO_VALOR) return null;
+  const xs = casos.map(c => ({ c, p: (c.a / c.b - 1) * 100 })).sort((x, y) => x.p - y.p);
+  let desde = 0, cerca = 0, lejos = 0, mejor = null, n = 0;
   for (let i = 0; i < xs.length; i++) {
     while (xs[i].p - xs[desde].p > ANCHO_PCT) desde++;
-    if (i - desde + 1 > mejor[1] - mejor[0]) mejor = [desde, i + 1];
+    while (xs[i].p - xs[cerca].p > RADIO_PCT) cerca++;
+    while (lejos < xs.length && xs[lejos].p - xs[i].p <= RADIO_PCT) lejos++;
+    const k = i - desde + 1;
+    if (k < MIN_MISMO_VALOR || k <= n) continue;
+    if (!esCasualidad(k, lejos - cerca - k, ANCHO_PCT / (2 * RADIO_PCT), xs.length)) { mejor = [desde, i + 1]; n = k; }
   }
+  if (!mejor) return null;
   const g = xs.slice(...mejor);
-  if (!g.length) return null;
-  return { tipo: 'porcentaje', casos: g.map(x => x.c), extra: { razon: razonDe(g) } };
+  if (contar(g.map(x => x.c)) < MIN_MISMO_VALOR) return null;
+  return { tipo: 'porcentaje', casos: g.map(x => x.c), extra: { razon: razonDe(g), negativos } };
 }
 
 /** La razón a/b del grupo, tomada del caso de mayor importe: es el que menos ruido de centavos trae. */
@@ -167,14 +214,14 @@ const razonDe = (g) => {
 function juntarConceptos(motivos) {
   const out = new Map();
   for (const m of motivos) {
-    const valor = m.tipo === 'porcentaje' ? (m.razon * 100 - 100).toFixed(2) : m.tipo === 'falta' ? m.lado : null;
+    const valor = m.tipo === 'porcentaje' ? `${m.negativos}${(m.razon * 100 - 100).toFixed(2)}` : m.tipo === 'falta' ? `${m.lado}${m.sinDato}` : null;
     const claves = [...new Set(m.casos.map(c => c.key))].sort().join('|');
     const k = valor === null ? Symbol('solo') : `${m.tipo}|${valor}|${claves}`;
     const previo = out.get(k);
     if (!previo) { out.set(k, m); continue; }
     previo.conceptos.push(...m.conceptos);
     previo.casos.push(...m.casos);
-    previo.suma = centavos((previo.suma ?? 0) + (m.suma ?? 0));
+    previo.suma = null;   // un concepto puede estar en pesos y el otro en días: juntos no se suman
   }
   return [...out.values()];
 }
@@ -200,16 +247,20 @@ export function describirPorcentaje(razon) {
 
 /**
  * @param {object} motivo  uno de `agruparMotivos().motivos`
- * @param {{ a:string, b:string, sujeto?:'a'|'b', entrePeriodos?:boolean }} lados  cómo se llaman los dos importes
- *        ("el Tabulado"), y de cuál se habla primero cuando la frase vale para los dos
+ * @param {object} lados
+ * @param {string} lados.a  cómo se llaman los dos importes ("el Tabulado")
+ * @param {string} lados.b
+ * @param {'a'|'b'} [lados.sujeto]  de cuál se habla primero cuando la frase vale para los dos
+ * @param {object} [lados.pistas]   `{ sube, baja, doceavo, importe, falta }`: lo que puede haber detrás en ESE control.
+ *        Sin pista declarada no se dice nada: un aumento explica un sueldo distinto, pero no un aporte ni unos días.
  * @returns {{ titulo:string, valor:string, pista:string|null }}
  */
 export function textoDeMotivo(motivo, lados = {}) {
   const concepto = enumerar(motivo.conceptos.filter(Boolean));
   const pre = concepto ? `${concepto}: ` : '';
-  const A = lados.a || 'un archivo', B = lados.b || 'el otro';
+  const A = lados.a || 'un archivo', B = lados.b || 'el otro', pistas = lados.pistas || {};
   const May = (s) => s.charAt(0).toUpperCase() + s.slice(1);
-  const frase = (s) => (pre ? pre + s : May(s));
+  const frase = (s) => { const t = s.replace(/ de el /g, ' del '); return pre ? pre + t : May(t); };
 
   if (motivo.tipo === 'caso') {
     // Si el caso ya nombra al concepto, no se repite adelante.
@@ -218,25 +269,27 @@ export function textoDeMotivo(motivo, lados = {}) {
   }
   if (motivo.tipo === 'falta') {
     const [falta, tiene] = motivo.lado === 'a' ? [A, B] : [B, A];
-    return { titulo: frase(`${falta} viene en cero y ${tiene} trae importe`), valor: 'en cero',
-      pista: lados.entrePeriodos ? 'Un concepto que aparece o desaparece de un mes al otro.' : 'Puede ser un concepto que quedó sin cargar o sin informar de ese lado.' };
+    const como = { todos: 'no lo trae', algunos: 'lo trae en cero o no lo trae' }[motivo.sinDato] || 'está en cero';
+    return { titulo: frase(`${falta} ${como} y ${tiene} ${motivo.sinDato === 'no' || !motivo.sinDato ? 'no' : 'sí'}`), valor: 'un solo lado', pista: pistas.falta || null };
   }
   if (motivo.tipo === 'importe') {
-    const d = motivo.importe;
-    const desdeB = lados.sujeto === 'b', mas = desdeB ? d < 0 : d > 0;
-    return { titulo: frase(`${desdeB ? B : A} trae ${fmt(d)} ${mas ? 'más' : 'menos'} que ${desdeB ? A : B}`), valor: `${mas ? '+' : '−'}${fmt(d)} fijo`,
-      pista: lados.entrePeriodos ? 'El mismo importe en todos: puede ser una suma fija del mes.'
-        : 'El mismo importe en todos: fijate si falta una suma fija de un solo lado.' };
+    const d = motivo.importe, desdeB = lados.sujeto === 'b', mas = desdeB ? d < 0 : d > 0;
+    return {
+      titulo: frase(motivo.positivos === false ? `la misma diferencia de ${fmt(d)} entre ${A} y ${B}`
+        : `${desdeB ? B : A} trae ${fmt(d)} ${mas ? 'más' : 'menos'} que ${desdeB ? A : B}`),
+      valor: `${fmt(d)} fijo`, pista: pistas.importe || null,
+    };
   }
   const { lado, pct } = describirPorcentaje(motivo.razon);
   const [quien, otro] = lado === 'a' ? [A, B] : [B, A];
   const doceavo = Math.abs(Math.abs(pct) - 100 / 12) <= ANCHO_PCT;
+  // Entre períodos importa si sube o baja lo de ahora, no cómo quedó dicho.
+  const sube = motivo.razon > 1;
   return {
-    titulo: frase(`${quien} trae ${fmt(pct)} % ${pct > 0 ? 'más' : 'menos'} que ${otro}`),
+    titulo: frase(motivo.negativos ? `en negativo, el importe de ${quien} es ${fmt(pct)} % ${pct > 0 ? 'más grande' : 'más chico'} que el de ${otro}`
+      : `${quien} trae ${fmt(pct)} % ${pct > 0 ? 'más' : 'menos'} que ${otro}`),
     valor: `${pct > 0 ? '+' : '−'}${fmt(pct)} %`,
-    pista: doceavo ? 'Es justo un doceavo: mirá si es un presentismo o un proporcional.'
-      : lados.entrePeriodos ? 'El mismo porcentaje en todos: un aumento general da exactamente esto.'
-        : 'El mismo porcentaje en todos: un aumento aplicado de un solo lado da exactamente esto.',
+    pista: (doceavo && pistas.doceavo) || (sube ? pistas.sube : pistas.baja) || null,
   };
 }
 
@@ -246,6 +299,11 @@ export function textoDeMotivo(motivo, lados = {}) {
 // simplemente no ofrece el bloque: no hay un default que agrupe mal.
 
 const TAB_REP = { a: 'el Tabulado', b: 'el Reporte', sujeto: 'b' };
+const FALTA_CARGAR = 'Puede ser un concepto que quedó sin cargar o sin informar de ese lado.';
+const UN_AUMENTO = 'El mismo porcentaje en todos: un aumento aplicado de un solo lado da exactamente esto.';
+const PISTAS_SUELDO = { sube: UN_AUMENTO, baja: UN_AUMENTO, falta: FALTA_CARGAR,
+  doceavo: 'Es justo un doceavo: mirá si es un presentismo o un proporcional.',
+  importe: 'El mismo importe en todos: fijate si falta una suma fija de un solo lado.' };
 const conDif = (v) => isDiff(v);
 
 /** El texto de una fila sin lo que cambia de legajo en legajo (importes, fechas, aclaraciones): queda el caso. */
@@ -274,6 +332,8 @@ const deM4p = (lados, importes, opts = {}) => ({
       const base = { key: String(f.legajo), id: String(f.legajo), concepto: opts.concepto?.(f) ?? '', detalle: f.obs || '' };
       // Sin la tolerancia del cliente a propósito: a quién marcar ya lo decidió este control con la suya, y el
       // mismo par puede ser en días.
+      const propios = opts.casos?.(f);
+      if (propios?.length) return propios.map(c => ({ ...base, ...c }));
       const pares = (importes?.(f) || []).filter(p => isNum(p.a) && isNum(p.b) && Math.abs(p.a - p.b) > REDONDEO_PAR);
       if (pares.length) return pares.map(p => ({ ...base, concepto: p.concepto ?? base.concepto, a: p.a, b: p.b }));
       return [{ ...base, caso: opts.caso?.(f) || f.caso || casoDeTexto(f.obs) || 'Para revisar' }];
@@ -299,24 +359,27 @@ const pares = (rows, unidad, defs) => rows.flatMap(r => defs
   .map(d => ({ ...unidad(r), concepto: d.concepto, a: d.a(r), b: d.b(r) })));
 
 const deVariacion = {
-  lados: { a: 'este período', b: 'el anterior', entrePeriodos: true },
+  lados: { a: 'este período', b: 'el anterior', pistas: {
+    sube: 'El mismo porcentaje en todos: un aumento general da exactamente esto.',
+    importe: 'El mismo importe en todos: puede ser una suma fija del mes.',
+    falta: 'Un concepto que aparece o desaparece de un período al otro.' } },
   casos: (results) => (results.rows || []).flatMap(r => (results.grupos || []).filter(g => conDif(r.valores[g.key]?.diff)).map(g => {
     const v = r.valores[g.key];
-    return { key: String(r.legajo), id: String(r.legajo), nombre: r.nombre || '', concepto: g.label, a: v.actual ?? 0, b: v.anterior ?? 0 };
+    return { key: String(r.legajo), id: String(r.legajo), nombre: r.nombre || '', concepto: g.label, a: v.actual, b: v.anterior, dif: v.diff };
   })),
 };
 
 /** controlId → `{ lados, casos(results) }`. */
 const ADAPTADORES = {
-  brutos: { lados: TAB_REP, casos: (results) => pares(results.rows, deLegajo(results), [
+  brutos: { lados: { ...TAB_REP, pistas: PISTAS_SUELDO }, casos: (results) => pares(results.rows, deLegajo(results), [
     { concepto: 'Sueldo básico (SAL_BASE)', dif: r => r.ctrlSalBase, a: r => r.tabValSal, b: r => r.salBase },
     { concepto: 'A cuenta de futuros aumentos', dif: r => r.ctrlACuFutAumen, a: r => r.tabValAcu, b: r => r.aCuFutAumen },
   ]) },
-  gs_pers: { lados: TAB_REP, casos: (results) => pares(results.rows, deLegajo(results), [
+  gs_pers: { lados: { ...TAB_REP, pistas: { falta: FALTA_CARGAR } }, casos: (results) => pares(results.rows, deLegajo(results), [
     { concepto: 'Gastos personales', dif: r => r.ctrlGtos, a: r => r.tabValGtos, b: r => r.gtos },
     { concepto: 'Descuento cochera', dif: r => r.ctrlDto, a: r => r.tabValDto, b: r => r.dto },
   ]) },
-  nr: { lados: TAB_REP, casos: (results) => pares(results.rows, deLegajo(results), NR_CONCEPTS.map(c => ({
+  nr: { lados: { ...TAB_REP, pistas: { falta: FALTA_CARGAR } }, casos: (results) => pares(results.rows, deLegajo(results), NR_CONCEPTS.map(c => ({
     concepto: c.label, dif: r => r.valores[c.key]?.ctrl ?? null, a: r => r.valores[c.key].tabVal, b: r => r.valores[c.key].nrVal,
   }))) },
   rend_x_ee: { lados: { a: 'el Reporte', b: 'lo calculado' }, casos: (results) => pares(results.rows, deLegajo(results), [
@@ -336,16 +399,15 @@ const ADAPTADORES = {
   }))) },
   cat_x_empleados: { lados: {}, casos: casosDeCategorias },
 
-  m4p_netos: deM4p({ a: 'este mes', b: 'el mes anterior', entrePeriodos: true },
-    f => (f.netoAnt ? [{ concepto: 'Neto', a: f.netoAct, b: f.netoAnt }] : [])),
+  m4p_netos: deM4p({ a: 'este mes', b: 'el mes anterior' }, null, { casos: casosDeVariacionDeNetos }),
   m4p_aportes: deM4p({ a: 'lo liquidado', b: 'lo esperado' }, f => (f.real && f.esp ? [
     { concepto: 'Jubilación', a: f.real.jub, b: f.esp.jub }, { concepto: 'Ley 19.032', a: f.real.ley, b: f.esp.ley },
     { concepto: 'Obra social', a: f.real.os, b: f.esp.os }].filter(p => Math.abs(p.a - p.b) > 1) : [])),
   m4p_vacaciones: deM4p({ a: 'lo pagado', b: 'lo descontado' }, f => [{ concepto: 'Días de vacaciones', a: f.pag, b: f.des }]),
   m4p_aportes_sac: deM4p({ a: 'Meta4', b: 'lo esperado' }, f => [{ concepto: 'Base del SAC', a: f.baseM4, b: f.baseEsp }],
-    { caso: f => (f.dias ? null : 'SAC sin días del semestre para calcular la base') }),
+    { caso: f => (f.dias ? 'aportes del SAC distintos de los esperados' : 'SAC sin días del semestre para calcular la base') }),
   m4p_siradig: deM4p({}, null, { concepto: f => f.rubro || '' }),
-  m4p_cargas_familia: deM4p({ a: 'lo computado', b: 'lo que corresponde' }),
+  m4p_cargas_familia: deM4p({ a: 'lo computado', b: 'lo que corresponde' }, null, { casos: casosDeCargas }),
   m4p_novedades: deM4p({}, null, { concepto: f => f.novedad || '',
     caso: f => (f.valor === null ? 'novedad cargada a un legajo sin ninguna paga en el mes' : 'novedad cargada y no liquidada') }),
   m4p_forzados: deM4p({}, null, { concepto: f => f.concepto || '',
@@ -355,24 +417,53 @@ const ADAPTADORES = {
   m4p_contribuciones: deM4p({ a: 'lo liquidado', b: 'lo esperado' }, f => [{ a: f.liquidado, b: f.esperado }], { concepto: f => f.concepto || '',
     // Los que pasaron del mismo porcentaje al mismo porcentaje son un cambio, no varios: acá los dos valores SON el motivo.
     caso: f => (/: (.+ el mes anterior y .+? este mes)/.exec(f.obs || '')?.[1]
-      ?? (/entra este mes con/.test(f.obs || '') ? 'entra este mes con otro porcentaje que el resto' : casoSinConcepto(f))) }),
+      ?? (/entra este mes con/.test(f.obs || '') ? 'entra este mes con otro porcentaje que el resto'
+        : /no tiene valor de .+ en la tabla de convenios/.test(f.obs || '') ? 'liquidado y el convenio del legajo no lo tiene en la tabla de convenios de Meta4'
+          : casoSinConcepto(f))) }),
   m4p_ausentismo: deM4p({ a: 'lo liquidado', b: 'lo cargado' }, f => [{ a: f.liquidado, b: f.cargado }], { concepto: f => f.novedad || '',
     caso: f => (f.noComparable ? 'cargado y no se pudo comparar contra lo liquidado'
       : f.liquidado === null ? (f.sugerencia === 'real' ? 'cargado y la liquidación del mes no lo tomó' : 'cargado y el legajo no tiene pagas en el mes')
         : f.cargado === null ? `liquidado sin novedad cargada${f.sugerencia === 'explicado' ? ', probablemente explicado' : ''}` : null) }),
   m4p_planilla_novedades: deM4p({ a: 'lo cargado', b: 'la planilla' }, f => (f.diferencia ? [{ a: f.cargado, b: f.planilla }] : []), { concepto: f => f.concepto || '' }),
   m4p_planilla_ausencias: deM4p({ a: 'lo cargado', b: 'la planilla' }, f => (f.diferencia ? [{ a: f.cargado, b: f.planilla }] : []), { concepto: f => f.concepto || '' }),
-  m4p_acreditacion: deM4p({ a: 'lo acreditado', b: 'el neto' }, f => (f.diferencia ? [{ concepto: 'Neto', a: f.acreditado, b: f.neto }] : [])),
-  m4p_bancarios: deM4p({}),
+  m4p_acreditacion: deM4p({ a: 'lo acreditado', b: 'el neto' }, null, { casos: casosDeAcreditacion }),
+  m4p_bancarios: deM4p({}, null, { caso: f => (/^Forma de pago "/.test(f.obs || '') ? 'forma de pago incorrecta o no configurada' : null) }),
   m4p_dotacion: deM4p({}),
   m4p_sobregiros: deM4p({}, null, { caso: f => (f.saldo < 0 ? 'se recuperó de más' : null) }),
   m4p_vencimientos: deM4p({}),
-  m4p_netos_imposibles: deM4p({}),
+  m4p_netos_imposibles: deM4p({}, null, { caso: f => (/^Neto mayor que los haberes/.test(f.obs || '') ? 'neto mayor que los haberes' : null) }),
 };
+
+/** Variación de netos marca por el neto sin retroactivos ni no habituales, y aparte por un anticipo sin pagar: son dos motivos. */
+function casosDeVariacionDeNetos(f) {
+  const out = f.anticipoSinPagar ? [{ concepto: '', caso: 'anticipo descontado sin un anticipo pagado que lo cubra' }] : [];
+  if (!f.netoAnt) return [...out, { concepto: '', caso: 'sin neto el mes anterior' }];
+  // El control no guarda aparte cuál de las dos cosas lo marcó: lo dice en la observación.
+  if (/^La variación queda dentro del umbral/.test(f.obs || '')) return out;
+  return [...out, f.varHabPct === null || f.varHabPct === undefined ? { concepto: 'Neto', a: f.netoAct, b: f.netoAnt }
+    : { concepto: 'Neto sin retroactivos ni no habituales', a: f.habAct, b: f.habAnt }];
+}
+
+/** Una misma paga puede tener el CBU equivocado y además otro importe. */
+function casosDeAcreditacion(f) {
+  const out = [];
+  if (/El CBU del archivo .+ no es ninguno de/.test(f.obs || '')) out.push({ caso: 'el CBU del archivo no es ninguno de los vigentes en Meta4' });
+  if (/Acreditado en la cuenta en dólares/.test(f.obs || '')) out.push({ caso: 'acreditado en la cuenta en dólares del legajo y no en la de pesos' });
+  if (f.diferencia && isNum(f.neto) && isNum(f.acreditado)) out.push({ concepto: 'Neto', a: f.acreditado, b: f.neto });
+  return out;
+}
+
+/** Cargas de familia: los importes de cónyuge e hijos van como importes; lo demás, con el texto del control. */
+function casosDeCargas(f) {
+  const par = (concepto, esp, dif) => (isNum(esp) && isNum(dif) && Math.abs(dif) > 1 ? [{ concepto, a: centavos(esp + dif), b: esp }] : []);
+  const otra = String(f.obs || '').split(/(?<=[a-záéíóúñ)]{2})\. /).find(x => !/^(Sin comparar|La presentación|Deducción por (cónyuge|hijos): corresponde)/.test(x));
+  const caso = otra ? casoDeTexto(otra) : null;
+  return [...(caso ? [{ caso }] : []), ...par('Deducción por cónyuge', f.espC, f.difC), ...par('Deducción por hijos', f.espH, f.difH)];
+}
 
 /** EE x CATEG compara textos: el motivo es el par de valores que se repite ("Convenio: dice A y el Tabulado B"). */
 function casosDeCategorias(results) {
-  const persona = (r) => ({ key: String(r.id), id: String(r.id), nombre: [r.apellido, r.nombre].filter(Boolean).join(' ') });
+  const persona = (r) => ({ key: String(r.id), id: String(r.id), nombre: r.apellidoNombre || [r.apellido, r.nombre].filter(Boolean).join(' ') });
   const dice = (v) => (v ? `"${v}"` : 'nada');
   return [
     ...(results.fieldDiscrepancies || []).flatMap(r => (r.diffs || []).map(d => ({
@@ -399,7 +490,7 @@ function casosDeNetos(results) {
 function casosDeNovedades(results) {
   const nada = new Set(results.legajosSinNadaComparado || []);
   return (results.filas || []).flatMap(f => {
-    const base = { key: f.clave, id: f.clave, nombre: f.nombre || '', concepto: f.rotulo || f.codigo };
+    const base = { key: f.clave, id: String(f.legajo ?? f.clave), nombre: f.nombre || '', concepto: f.rotulo || f.codigo };
     if (f.banda === 'difiere') {
       if (isDiff(f.difImporte)) return [{ ...base, a: f.novImporte, b: f.liqImporte }];
       return [{ ...base, concepto: `${base.concepto} (cantidad)`, a: f.novCantidad, b: f.liqCantidad }];

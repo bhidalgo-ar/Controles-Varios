@@ -7,6 +7,16 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(resultados): por qué hay diferencias, agrupado en motivos — 2026-12-24
+
+Tercer paso del rediseño (D-134). Vale para los 33 controles que cruzan legajos, centros de costo o casos con nombre.
+- Debajo del veredicto, «Por qué hay diferencias» junta lo que se repite: los que tienen el mismo porcentaje, el mismo importe,
+  un lado en cero o el mismo problema. Cada motivo muestra cuántos legajos explica, y al tocarlo se ven con el total.
+- El veredicto dice «18 de 80 legajos con diferencia, pero son 3 motivos y 2 casos sueltos» y suma el botón «Ver los motivos».
+- Al tocar un legajo se abre la Planilla del control con ese legajo buscado.
+- Con varios controles corridos, los motivos están adentro de la tarjeta de cada uno, en Detalle.
+- No cambia qué legajos se marcan, los totales ni los colores.
+
 ### feat(ui): una barra más liviana, una sola tipografía e íconos de línea — 2026-12-24
 
 Segundo paso del rediseño (D-133). Vale para todas las pantallas.

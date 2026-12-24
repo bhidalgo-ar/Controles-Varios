@@ -51,7 +51,38 @@ const ids = (m) => m.casos.map(c => c.id).join(',');
   assert('un lado en cero se informa como falta, no como −100 %', r.motivos.length === 1 && r.motivos[0].tipo === 'falta'
     && r.motivos[0].lado === 'a' && r.motivos[0].unidades === 3, r);
   assert('…y dice de qué lado falta', textoDeMotivo(r.motivos[0], { a: 'el Tabulado', b: 'el Reporte' }).titulo
-    === 'Básico: el Tabulado viene en cero y el Reporte trae importe');
+    === 'Básico: el Tabulado está en cero y el Reporte no');
+}
+
+// ── Negativos, signos opuestos y lados sin dato ──────────────────────────────
+{
+  const L = { a: 'el Tabulado', b: 'el Reporte', sujeto: 'b' };
+  const neg = agruparMotivos([caso(1, -1000, -1120), caso(2, -2000, -2240), caso(3, -500, -560)]).motivos[0];
+  assert('dos descuentos con el mismo porcentaje no se dicen con "más"', textoDeMotivo(neg, L).titulo
+    === 'Básico: en negativo, el importe del Reporte es 12,00 % más grande que el del Tabulado', textoDeMotivo(neg, L).titulo);
+  const imp = agruparMotivos([caso(1, -1000, -1100), caso(2, -2000, -2100), caso(3, -500, -600)]).motivos[0];
+  assert('…ni un importe fijo', textoDeMotivo(imp, L).titulo === 'Básico: la misma diferencia de 100,00 entre el Tabulado y el Reporte');
+  assert('con signos opuestos no hay porcentaje', agruparMotivos([caso(1, 1000, -1000), caso(2, 2000, -2000), caso(3, 50, -50)]).motivos.length === 0);
+  const alta = (id, b) => ({ ...caso(id, b, null), dif: b });
+  const altas = agruparMotivos([alta(1, 100), alta(2, 250), alta(3, 480)]).motivos[0];
+  assert('un lado sin dato se dice sin dato, no en cero', textoDeMotivo(altas, { a: 'este período', b: 'el anterior' }).titulo
+    === 'Básico: el anterior no lo trae y este período sí', altas);
+  assert('…y suma la diferencia que calculó el control', altas.suma === 830 && altas.casos[0].b === null);
+}
+
+// ── Con muchos casos, coincidir no alcanza ───────────────────────────────────
+{
+  // Generador fijo: variaciones de ±15 % sin ningún patrón.
+  let x = 7; const azar = () => { x = (x * 16807) % 2147483647; return x / 2147483647; };
+  const disperso = (n) => Array.from({ length: n }, (_, i) => { const b = 500000 + Math.round(azar() * 1e8) / 100; return caso(i + 1, Math.round(b * (0.85 + azar() * 0.3) * 100) / 100, b); });
+  for (const n of [100, 500, 1000, 5000]) {
+    const t = Date.now(), r = agruparMotivos(disperso(n));
+    assert(`${n} variaciones al azar no arman motivos`, r.motivos.length === 0, r.motivos.map(m => [m.tipo, m.unidades]));
+    assert(`…y ${n} se resuelven en el momento`, Date.now() - t < 400, Date.now() - t);
+  }
+  const conAumento = [...disperso(1000), ...Array.from({ length: 25 }, (_, i) => caso(`z${i}`, (900000 + i * 13000) * 1.12, 900000 + i * 13000))];
+  const r = agruparMotivos(conAumento);
+  assert('un aumento de verdad se sigue viendo entre 1.000 que varían', r.motivos.length === 1 && r.motivos[0].unidades >= 25 && r.motivos[0].unidades <= 28, r.motivos.map(m => m.unidades));
 }
 
 // ── Entre conceptos ──────────────────────────────────────────────────────────
@@ -61,6 +92,7 @@ const ids = (m) => m.casos.map(c => c.id).join(',');
   assert('los mismos legajos con el mismo porcentaje en dos conceptos son un motivo',
     juntos.motivos.length === 1 && juntos.motivos[0].unidades === 3 && juntos.motivos[0].casos.length === 6, juntos);
   assert('…que nombra a los dos', textoDeMotivo(juntos.motivos[0]).titulo.startsWith('Jubilación y Obra social: '));
+  assert('…y no suma pesos de un concepto con días del otro', juntos.motivos[0].suma === null);
   const separados = agruparMotivos([...de('Jubilación', [1, 2, 3]), ...de('Obra social', [1, 2, 4])]);
   assert('si los legajos no son exactamente los mismos, quedan separados', separados.motivos.length === 2);
   assert('un legajo en dos motivos se cuenta una vez en el total', separados.unidades === 4);
@@ -83,9 +115,9 @@ assert('sin importe de un lado el caso queda suelto y no como diferencia de cero
 }
 {
   const m = (razon) => textoDeMotivo({ tipo: 'porcentaje', razon, conceptos: ['Neto'], casos: [] }, { a: 'Tab', b: 'Rep' });
-  assert('un doceavo se reconoce y se dice', /doceavo/.test(m(11 / 12).pista), m(11 / 12));
-  assert('entre períodos la pista habla de un aumento general',
-    /aumento general/.test(textoDeMotivo({ tipo: 'porcentaje', razon: 1.08, conceptos: [], casos: [] }, { entrePeriodos: true }).pista));
+  assert('sin pista declarada por el control no se sugiere ninguna causa', m(1.1).pista === null && m(11 / 12).pista === null);
+  const p = (razon) => textoDeMotivo({ tipo: 'porcentaje', razon, conceptos: [], casos: [] }, { pistas: { sube: 'S', doceavo: 'D' } }).pista;
+  assert('la pista depende del sentido: la de un aumento no sale cuando baja', p(1.08) === 'S' && p(0.9) === null && p(11 / 12) === 'D');
 }
 {
   const imp = (sujeto) => textoDeMotivo({ tipo: 'importe', importe: -450, conceptos: ['Básico'], casos: [] }, { a: 'el Tabulado', b: 'el Reporte', sujeto }).titulo;
@@ -108,6 +140,25 @@ assert('la frase del veredicto en singular', resumenDeMotivos({ motivos: [1], un
   assert('si la cuenta no es la del control, no se muestra nada', motivosDe('brutos', res, { ...sum, unitsWithDiff: 5 }) === null);
   assert('sin diferencias no hay motivos', motivosDe('brutos', res, { ...sum, unitsWithDiff: 0 }) === null);
   assert('un control sin adaptador no ofrece el bloque', motivosDe('acreditaciones', res, sum) === null);
+}
+
+// ── Lo que marcó al legajo no se tapa ────────────────────────────────────────
+{
+  const de = (id, filas) => motivosDe(id, { filas: filas.map(f => ({ alerta: true, ...f })) }, { unit: 'legajo', unitsWithDiff: new Set(filas.map(f => f.legajo)).size });
+  const titulos = (m) => m.motivos.map(x => `${x.unidades} ${x.titulo}`);
+  const anticipo = (l, neto) => ({ legajo: l, netoAnt: neto, netoAct: neto * 1.01, habAnt: neto, habAct: neto * 1.01, varHabPct: 1, anticipoSinPagar: 500,
+    obs: 'La variación queda dentro del umbral, pero hay un anticipo descontado sin pagar.' });
+  assert('Variación de netos: si lo marcó el anticipo, el motivo es el anticipo y no la variación chica',
+    titulos(de('m4p_netos', [anticipo('1', 1000), anticipo('2', 2000), anticipo('3', 3000)])).join() === '3 Anticipo descontado sin un anticipo pagado que lo cubra');
+  const cbu = (l) => ({ legajo: l, neto: 1000, acreditado: 990, diferencia: -10, obs: 'El CBU del archivo b.txt (renglón 2) no es ninguno de los 1 vigentes en Meta4 para el legajo; difiere. Acreditado 990 contra neto 1000: diferencia -10.' });
+  const m = titulos(de('m4p_acreditacion', [cbu('1'), cbu('2'), cbu('3')]));
+  assert('Acreditación: el CBU equivocado y el importe distinto son dos motivos del mismo legajo', m.length === 2 && m.some(t => /CBU/.test(t)) && m.some(t => /10,00 menos/.test(t)), m);
+  const fam = (l, dif) => ({ legajo: l, espC: 1000 * l, difC: dif * l, espH: 0, difH: 0, obs: `Deducción por cónyuge: corresponde ${1000 * l} por lo declarado en ARCA y Meta4 computó otra cosa.` });
+  const f = titulos(de('m4p_cargas_familia', [fam('1', 100), fam('2', 100), fam('3', 100), fam('4', -500), fam('5', -500), fam('6', -500)]));
+  assert('Cargas de familia: los que computaron de más y los de menos quedan separados', f.length === 2 && f.every(t => t.startsWith('3 Deducción por cónyuge')), f);
+  const pasante = (l) => ({ legajo: l, real: { jub: 110, ley: 30, os: 30 }, esp: { jub: 0, ley: 0, os: 0 }, obs: 'Pasantía: no lleva aportes.' });
+  const a = de('m4p_aportes', [pasante('1'), pasante('2'), pasante('3')]).motivos[0];
+  assert('Aportes: el que no lleva aportes no sugiere un concepto sin cargar', a.pista === null && /lo esperado está en cero y lo liquidado no/.test(a.titulo), a);
 }
 
 // ── El catálogo ──────────────────────────────────────────────────────────────
