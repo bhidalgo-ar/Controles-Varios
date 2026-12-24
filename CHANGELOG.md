@@ -18,6 +18,12 @@ Quinto paso del rediseño (D-136). Aparece al correr de nuevo el mismo cliente y
 - Si entre las dos cambió el monto mínimo o los parámetros del cliente, se avisa.
 - El color anterior de cada control ahora se toma de la misma empresa: antes, en una base con varias, se podía comparar con otra.
 
+### feat(herramientas): comparar dos versiones de los controles antes de subir un cambio — 2026-12-24
+
+D-151. `scripts/comparar-versiones.mjs` corre los controles del Paquete Meta4 con la versión publicada y con la nueva
+sobre los mismos paquetes, y arma un Excel con lo que cambió: legajos que se marcan ahora, los que dejaron de marcarse y qué
+dato es distinto. Lo que ningún paquete llegó a probar sale como SIN PROBAR. No cambia nada de la app.
+
 ### feat(resultados): controles por estado y cada legajo con sus controles — 2026-12-24
 
 Cuarto paso del rediseño (D-135). Se ve cuando la corrida tiene más de un control.
