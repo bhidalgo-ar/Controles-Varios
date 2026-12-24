@@ -11,7 +11,8 @@
 
 - **Control de Netos, anticipos.** Con un Tabulado que trae también la fila del pago del anticipo, el control lo contaba dos veces y marcaba a
   todos los que habían pedido uno. Ahora lo cuenta una sola vez (D-168). Con los Tabulados de 05/2026 completos pasa de 226 a 12 legajos con
-  diferencia, sobre 631. Los 12 son bajas, con conceptos de liquidación final que este control no contempla. Con los Tabulados que traen sólo la
+  diferencia, sobre 631. Los 12 cobran conceptos de egreso que este control no contempla. Si el
+  anticipo pagado y el descontado no coinciden, sale un aviso con el legajo. Con los Tabulados que traen sólo la
   mensual no cambia nada: 0 de 619. **Una corrida vieja con esos archivos puede dar distinto al volver a correrla.**
 - **Control de Netos, jubilados.** Si se cargaba primero el Tabulado principal, el jubilado de la segunda o la tercera empresa no aparecía para
   tildar. Ahora aparece en cualquier orden, y también el nombre de cada empresa.

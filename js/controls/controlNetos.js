@@ -198,7 +198,8 @@ export const DEFAULT_CONCEPT_CODES = {
   // El pago del anticipo. Sale en una liquidación aparte, con su propio neto: en
   // el Tabulado que trae esa fila, el anticipo está sumado en el NETO y además
   // vuelve por el 8500. Se resta para no contarlo dos veces (D-168).
-  anticipoPagado:   ['3024'],  // 3024-ACRED_ANTIC
+  anticipoPagado:     ['3024'],  // 3024-ACRED_ANTIC
+  anticipoDescontado: ['8500'],  // 8500-ANTICIPO: el mismo de arriba, para comparar los dos
 
   // No remunerativos del acuerdo (los que el recibo teórico ya contempla).
   noRemuAcuerdo:    ['4566', '4567', '4568', '4569', '4612', '4613', '4614', '4615'],
@@ -578,6 +579,7 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
 
   const rows = [];
   const avisos = [];
+  const anticiposDistintos = [];
 
   // Las empresas que se cargaron y no se pudieron mirar, con el motivo: van al
   // color y al titular, no sólo a la lista de avisos.
@@ -728,6 +730,14 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
       }).filter(Boolean);
       const netoAjustado = netoLiquidado === null ? null : netoLiquidado + devuelto;
 
+      // Restar el pago y devolver el descuento deja el anticipo afuera de la cuenta: si
+      // los dos importes no coinciden, el residuo no lo muestra. Se avisa (D-168).
+      const anticipoPagado = sum0(group, c.anticipoPagado, colByCode);
+      if (isDiff(anticipoPagado, REDONDEO_EPS)
+          && isDiff(anticipoPagado - sum0(group, c.anticipoDescontado, colByCode), REDONDEO_EPS)) {
+        anticiposDistintos.push(`${legajo} (${empresa.label})`);
+      }
+
       // El excedente del tope no aportó, así que sube el neto en esa proporción.
       const efectoTope = excedenteExtra * teo.tasaAportes;
       // Los no remunerativos sin aportes entran enteros: no se les descuenta
@@ -819,6 +829,12 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
       + 'sin tope, así que esos legajos van a mostrar diferencia. Cargá el tope en la configuración '
       + 'del control y volvé a ejecutar.'
     );
+  }
+
+  if (anticiposDistintos.length > 0) {
+    avisos.push(`El anticipo pagado en el mes no coincide con el descontado en ${anticiposDistintos.length === 1
+      ? 'el legajo' : `${anticiposDistintos.length} legajos:`} ${anticiposDistintos.join(', ')}. No cuenta como `
+      + 'diferencia, porque el anticipo no es sueldo del mes: fijate si falta descontar o se descontó de más.');
   }
 
   if (prevRows.length === 0) {

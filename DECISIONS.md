@@ -5711,8 +5711,12 @@ descontó: tampoco es sueldo del mes. El detalle del legajo muestra los dos impo
 | Completos (631 legajos) | 226 | 12 |
 
 En los 215 legajos con anticipo, lo pagado y lo descontado son iguales. En 214 la diferencia que salía era exactamente el anticipo; el restante es
-además una baja. **Los 12 que quedan son bajas**: cobran conceptos de liquidación final (vacaciones no gozadas, SAC, indemnizaciones) que
-el recibo teórico no contempla. Siguen saliendo con diferencia.
+además una baja. **Los 12 que quedan parecen bajas** (el Tabulado no lo dice, se deduce de los conceptos): los 12 cobran `3813-EGRESO_EXTRA_1` y SAC del
+acuerdo, que el recibo teórico no contempla, y son los únicos. Siguen saliendo con diferencia.
 
-**Alternativa descartada:** no devolver el `8500` cuando aparece el `3024`. Con un anticipo pagado y descontado por importes distintos, taparía la
-diferencia entre los dos.
+**Lo que la regla no ve, y por eso se avisa:** el anticipo queda afuera de la cuenta, así que un anticipo pagado y descontado por importes
+distintos no aparece como diferencia. El control nombra esos legajos en un aviso. En 05/2026 no hay ninguno. **A confirmar por Willy:** si tiene
+que contar como diferencia.
+
+**Alternativa descartada:** no devolver el `8500` cuando aparece el `3024`. Mostraría esa resta como diferencia, pero también marcaría al que
+cobra el anticipo un mes y lo devuelve al siguiente, que no es un error de liquidación.
