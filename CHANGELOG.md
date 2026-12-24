@@ -7,6 +7,15 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(perfumistas): las cuotas salen en positivo — 2026-12-24
+
+En **Planilla Sindicato Perfumistas** (COTY), desde esta mañana todas las cuotas salían en negativo y cada afiliado figuraba con una «cuota
+devuelta», con el titular «lista para descargar». **Una planilla bajada el 24/12 hay que generarla de nuevo.** El Tabulado de COTY trae los
+descuentos en positivo, y el control suponía lo contrario. Ahora el signo lo dice el archivo, y una cuota devuelta sigue saliendo en negativo y con
+el empleado nombrado (D-169). Con los Tabulados reales de 10 y 11/2026, los importes son los del archivo.
+
+Si el Tabulado trae un importe que no se puede leer, el titular dice «No la subas todavía» y nombra la celda. Antes decía «lista para descargar».
+
 ### feat(control-netos): el anticipo pagado y descontado por importes distintos es una diferencia — 2026-12-24
 
 En **Control de Netos**, si a un legajo se le pagó un anticipo de 100 y se le descontaron 80, los 20 salen como diferencia, con la marca «Anticipo
