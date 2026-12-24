@@ -730,8 +730,9 @@ sólo tiene filas por concepto.
 - Si ninguna de esas pagas tiene importe en el concepto, el valor no se usa: sale como **un aviso por
   concepto**, con los legajos adentro, y no como una alerta por legajo. No cuenta en los legajos para revisar,
   pero el control no queda verde.
-- Lo mismo si el valor no coincide con lo liquidado en **ningún** legajo y la fórmula vigente calcula el concepto
-  con otros, con al menos tres legajos cargados desde antes del mes (D-174, no está en el script).
+- También es un aviso por concepto el valor que no coincide con lo liquidado en **ningún** legajo, si la fórmula
+  vigente lo calcula con otros conceptos y sin el valor cargado, y son al menos tres legajos cargados desde antes
+  del mes. Cada legajo conserva su fila, sin marca; los cargados en el mes se marcan (D-174, no está en el script).
 - Lo que no se compara queda contado en las notas: no vigente en el mes, legajo sin paga, fase de alta vieja,
   concepto sin columna en el acumulado, sin paga dentro de la vigencia, valor vacío o ilegible.
 - Tablas: `acumulado_largo`, `conceptos`, `val_fase_alta`. Opcional: `fases_alta` (sin ella compara también

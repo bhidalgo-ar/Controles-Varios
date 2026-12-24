@@ -350,22 +350,56 @@ export function calcularNovedades(p, period, notasBase = []) {
 // ── 11 Valores forzados y permanentes ───────────────────────────────────────
 
 /**
- * Los conceptos cuya fórmula vigente usa otros conceptos para la cuenta, no sólo
- * para decidir si paga (las líneas `si … entonces`): Meta4 puede calcular el
- * importe en vez de pagar el valor cargado. Sin fórmulas en el paquete, ninguno.
+ * Los conceptos que Meta4 calcula con OTROS conceptos en vez de pagar el valor
+ * cargado (11). Se sigue lo que la fórmula devuelve (`acaba(…)`) por sus
+ * variables, y alcanza con un camino que llegue a otro concepto sin pasar por el
+ * valor cargado: la de DLA arranca con él y después lo pisa. Lo que sólo decide si
+ * paga (`si … entonces`, `mientras`) no cuenta, y una cuenta sobre el propio valor
+ * (proporcional a días) tampoco. Sin fórmulas en el paquete, ninguno.
  */
-function calculadosConOtros(p) {
+export function calculadosConOtros(p) {
   const textos = new Map();
   for (const r of p.tablas.formulas_vigentes || []) {
     const id = idNum(r.ID_CONCEPTO);
-    if (esNumero(id)) textos.set(id, `${textos.get(id) || ''} ${String(r.LONG_INFO ?? '')}`);
+    if (esNumero(id)) textos.set(String(Number(id)), `${textos.get(String(Number(id))) || ''}${String(r.LONG_INFO ?? '')}`);
   }
-  const out = new Set();
-  for (const [id, crudo] of textos) {
-    const cuenta = crudo.replace(/\r\n?/g, '\n').replace(/'[^\n]*/g, ' ').replace(/##\d+|@@\d+/g, ' ').replace(/\b(?:si|if)\b[^\n]*?\b(?:entonces|then)\b/gi, ' ');
-    if ([...cuenta.matchAll(/[#@](\d+)/g)].some(m => String(Number(m[1])) !== id)) out.add(id);
-  }
-  return out;
+  return new Set([...textos].filter(([id, texto]) => devuelveOtro(texto, id)).map(([id]) => id));
+}
+
+/** Lo que hay desde `desde` hasta el paréntesis que cierra (dos `acaba(…)` pueden venir pegados en un renglón). */
+function entreParentesis(texto, desde) {
+  let abiertos = 1, i = desde;
+  for (; i < texto.length && abiertos; i++) abiertos += texto[i] === '(' ? 1 : texto[i] === ')' ? -1 : 0;
+  return texto.slice(desde, abiertos ? i : i - 1);
+}
+
+/** ¿Algún camino de la fórmula devuelve una cuenta con otro concepto y sin el propio? */
+function devuelveOtro(texto, id) {
+  const cuenta = texto.replace(/\r\n?/g, '\n').replace(/'[^\n]*/g, ' ').replace(/##\d+|@@\d+/g, ' ').toLowerCase()
+    .replace(/(?<![\p{L}\w])(?:fin|end)[ \t]*(?:si|if)(?![\p{L}\w])/gu, '\n')     // antes que nada: `fin si` no abre una condición
+    .replace(/(?<![\p{L}\w])(?:si|if)(?![\p{L}\w])[\s\S]*?(?<![\p{L}\w])(?:entonces|then)(?![\p{L}\w])/gu, '\n')
+    .replace(/(?<![\p{L}\w])(?:mientras|desde|hasta)(?![\p{L}\w])[^\n]*/gu, '\n');
+  const asignado = new Map();        // variable → lo que se le asigna, una vez por renglón
+  for (const m of cuenta.matchAll(/(?<![\p{L}\w.#@\]])([\p{L}_][\p{L}\w]*)[ \t]*=([^\n]*)/gu)) asignado.set(m[1], [...(asignado.get(m[1]) || []), m[2]]);
+  // `sin`: hay un camino que no pasa por el valor cargado; `otro`: y ese camino usa otro concepto.
+  const mirar = (expr, vistas) => {
+    const refs = [...expr.matchAll(/[#@](\d+)/g)].map(m => String(Number(m[1])));
+    if (refs.includes(id) || expr.includes('val_fase_alta')) return { sin: false, otro: false };
+    let otro = refs.length > 0;
+    for (const [v] of expr.matchAll(/(?<![\p{L}\w.#@])[\p{L}_][\p{L}\w]*/gu)) {
+      if (v === 'resultado' && !asignado.has(v)) return { sin: false, otro: false };   // lo que ya valía: el valor cargado
+      if (!asignado.has(v)) continue;                                   // una función o un dato de otra tabla
+      if (vistas.includes(v)) return { sin: false, otro: false };       // se rehace desde ella misma: arrastra lo que valía
+      const caminos = asignado.get(v).map(e => mirar(e, [...vistas, v]));
+      if (!caminos.some(c => c.sin)) return { sin: false, otro: false };
+      otro ||= caminos.some(c => c.otro);
+    }
+    return { sin: true, otro };
+  };
+  // Lo que devuelve: cada `acaba(…)` y lo que se asigna al resultado o al propio concepto.
+  const propio = new RegExp(`[#@]0*${id}[ \\t]*=([^\\n]*)`, 'g');
+  const acabas = [...cuenta.matchAll(/(?<![\p{L}\w])acaba[ \t]*\(/gu)].map(m => entreParentesis(cuenta, m.index + m[0].length));
+  return [...acabas, ...[...cuenta.matchAll(propio)].map(m => m[1])].concat(asignado.get('resultado') || []).some(e => mirar(e, []).otro);
 }
 
 /**
@@ -378,8 +412,9 @@ function calculadosConOtros(p) {
  * También es un aviso por concepto, y no una alerta por legajo, el valor que
  * Meta4 calcula con otros conceptos y no coincide en NINGÚN legajo (DLA: el
  * sueldo cargado, que la fórmula rehace desde la Compensación Total). Tienen que
- * ser al menos MIN_LEGAJOS_CALCULADO con el valor cargado desde antes del mes: si
- * sólo hay valores nuevos, puede ser un aumento que no llegó a la liquidación.
+ * ser al menos MIN_LEGAJOS_CALCULADO con el valor cargado desde antes del mes. Los
+ * cargados en el mes se siguen marcando: puede ser un aumento que no llegó a la
+ * liquidación. Cada legajo conserva su fila, con lo cargado y lo liquidado.
  */
 export function calcularForzados(p, period, notasBase = []) {
   const ini = `${period}-01`, fin = ultimoDia(period);
@@ -460,20 +495,18 @@ export function calcularForzados(p, period, notasBase = []) {
   }
   // El valor que Meta4 calcula con otros conceptos y no coincide en ningún legajo: un aviso por concepto.
   const calculados = calculadosConOtros(p);
-  const nuncaCoincide = [...distintosDe].filter(([idc, fs]) => calculados.has(idc) && !coincide.has(idc)
-    && new Set(fs.filter(x => x.desde < ini).map(x => x.legajo)).size >= MIN_LEGAJOS_CALCULADO).sort((a, b) => porNumero(a[0], b[0]));
+  const nuncaCoincide = [...distintosDe].map(([idc, fs]) => [idc, fs.filter(x => x.desde < ini)])
+    .filter(([idc, fs]) => calculados.has(String(Number(idc))) && !coincide.has(idc) && new Set(fs.map(x => x.legajo)).size >= MIN_LEGAJOS_CALCULADO)
+    .sort((a, b) => porNumero(a[0], b[0]));
   let enAvisos = 0;
   for (const [idc, fs] of nuncaCoincide) {
     enAvisos += fs.length;
-    const sacar = new Set(fs);
-    for (let k = filas.length - 1; k >= 0; k--) if (sacar.has(filas[k])) filas.splice(k, 1);
-    fs.sort((a, b) => String(a.legajo).localeCompare(String(b.legajo), 'es', { numeric: true }));
-    const legs = new Set(fs.map(x => x.legajo)).size;
+    for (const x of fs) Object.assign(x, { alerta: false, obs: 'Distinto de lo liquidado, como en todos los legajos: ver el aviso de este concepto.' });
     filas.push({
       legajo: '', quien: `Concepto ${conNombre(p, idc)}`, concepto: conNombre(p, idc), cargado: null, desde: fs.map(x => x.desde).sort()[0],
       liquidado: 'distinto de lo cargado en todos los legajos', alerta: false, aviso: true, sugerencia: null,
-      obs: `Valor cargado a ${plural(legs, 'legajo', 'legajos')} y no coincide con lo liquidado en ninguno. La fórmula de Meta4 calcula este concepto con otros, así que el valor cargado puede no ser el que se paga: `
-        + `confirmalo con un legajo. ${fs.slice(0, MAX_LEGAJOS_AVISO).map(x => `${x.legajo} (cargado ${fmtNum(x.cargado)}; ${x.liquidado})`).join(', ')}${fs.length > MAX_LEGAJOS_AVISO ? ' y otros' : ''}.`,
+      obs: `Valor cargado a ${new Set(fs.map(x => x.legajo)).size} legajos desde antes de este mes y no coincide con lo liquidado en ninguno. La fórmula de Meta4 calcula este concepto con otros, `
+        + 'así que el valor cargado puede no ser el que se paga: confirmalo con un legajo. Cada uno está en la lista, con lo cargado y lo liquidado.',
     });
   }
   // Un valor cargado que no se usa en el mes es un aviso por concepto: suele
