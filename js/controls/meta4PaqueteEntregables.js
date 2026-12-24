@@ -269,7 +269,7 @@ export function calcularNovedades(p, period, notasBase = []) {
   for (const [leg, ids] of [...sinPaga].sort((a, b) => String(a[0]).localeCompare(String(b[0]), 'es', { numeric: true }))) {
     evaluados.add(leg);
     filas.push({
-      legajo: leg, novedad: [...ids].sort(porNumero).map(i => conNombre(p, i)).join(', '), valor: null, vigencia: '', buscados: '', liquidado: '',
+      legajo: leg, novedad: [...ids].sort(porNumero).map(i => conNombre(p, i)).join(', '), cuales: [...ids].sort(porNumero).map(i => conNombre(p, i)), valor: null, vigencia: '', buscados: '', liquidado: '',
       alerta: true, sugerencia: null, obs: 'Novedad cargada para el mes a un legajo sin ninguna paga en el mes.',
     });
   }

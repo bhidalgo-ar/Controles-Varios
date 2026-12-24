@@ -39,6 +39,8 @@ test('el Detalle abre en Fichas y la ficha muestra la cascada del residuo', asyn
   await ficha.locator('summary').click();
   await expect(ficha.locator('.netos-t--cascada tbody tr')).toHaveCount(3);
   await expect(ficha.locator('.netos-tira__p')).toHaveCount(5);
+  // Un solo recibo, con lo que debería ser y lo que salió (D-161).
+  await expect(ficha.locator('.netos-recibo thead th')).toHaveText(['Concepto', 'Debería ser', 'Salió', 'Diferencia']);
   await expect(ficha.locator('.netos-conclusion')).toContainText('arriba de la tolerancia');
   // El concepto sin aportes entra entero: 0 % de aportes y el efecto = importe.
   const sinAporte = ficha.locator('.netos-t--cascada tbody tr', { hasText: '1684' });
@@ -81,10 +83,10 @@ test('una corrida vieja, guardada sin el desglose, se dibuja igual y lo dice', a
   await expect(page.locator('.netos-ficha').first()).toBeVisible();
   await expect(page.locator('.netos-nota')).toContainText('Volvé a ejecutar');
   await page.locator('.netos-ficha').first().locator('summary').click();
-  // Sin cascada no se dibuja la tabla de conceptos, pero la ficha abre y las
-  // dos tablas del recibo siguen estando: los campos viejos alcanzan para eso.
+  // Sin cascada no se dibuja la tabla de conceptos, pero la ficha abre y el
+  // recibo sigue estando: los campos viejos alcanzan para eso.
   await expect(page.locator('.netos-t--cascada')).toHaveCount(0);
-  await expect(page.locator('.netos-ficha').first().locator('.netos-t')).toHaveCount(2);
+  await expect(page.locator('.netos-ficha').first().locator('.netos-t')).toHaveCount(1);
   expect(errores).toEqual([]);
 });
 

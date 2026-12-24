@@ -18,7 +18,7 @@
 globalThis.document = { addEventListener: () => {} };
 
 const { runControlNetos, summarizeControlNetos, DEFAULT_NETOS_CONFIG, detectarPerfilJubilado,
-        BANDAS, RUBROS, renderControlNetosResults } = await import('./js/controls/controlNetos.js');
+        BANDAS, RUBROS, renderControlNetosResults, reciboDelLegajo } = await import('./js/controls/controlNetos.js');
 const { semaforoTierOf } = await import('./js/controls/semaforo.js');
 const { CONTROL_REGISTRY } = await import('./js/controls/registry.js');
 const { categoriaKey } = await import('./js/parsers/escalaComercioParser.js');
@@ -887,6 +887,31 @@ const rPrevDos = conEmpresa2([okFila('1')], 'ID_EMPLEADO', { tab_prevRows: prevR
 assert('el mismo número de legajo en otra empresa es otra persona: no se compara contra ese mes anterior',
   rPrevDos.rows[0].variacionMes !== null && rPrevDos.rows[1].variacionMes === null);
 assert('…y se avisa', rPrevDos.avisos.some(a => /mes anterior se comparó sólo contra Empresa 1/.test(a)));
+
+// ── La ficha como recibo (D-161) ─────────────────────────────────────────────
+{
+  const suma = (r, lado) => reciboDelLegajo(r, BASE_CFG).lineas.filter(l => !l.sub).reduce((s, l) => s + (l[lado] ?? 0), 0);
+  const todas = [rOk, rDif, rAfiliado, rAmecys, rCec, rSinOs, rSinAporte, rFuera, rDirector, rJubSinTilde, rJubTildado].flatMap(x => x.rows).filter(r => r.netoAjustado !== null);
+  assert('recibo: los renglones suman el neto teórico de un lado y el liquidado del otro',
+    todas.length >= 11 && todas.every(r => Math.abs(suma(r, 'teo') - r.netoTeorico) < 0.01 && Math.abs(suma(r, 'liq') - r.netoAjustado) < 0.01));
+
+  const noPagado = runControlNetos(escalaRows, [fila('1', { '1684-ANTIC_INCENTIVO': anticipo, NETO: Math.round(NETO_TEO * 100) / 100 })], mapping).rows[0];
+  assert('recibo: marca el renglón que es, al centavo, lo que quedó sin explicar', reciboDelLegajo(noPagado, BASE_CFG).explica?.nota === '1684', noPagado.residuo);
+  const con = (extra, neto) => reciboDelLegajo(runControlNetos(escalaRows, [fila('1', { '1684-ANTIC_INCENTIVO': 50000, ...extra, NETO: Math.round(neto * 100) / 100 })], mapping).rows[0], BASE_CFG);
+  const extra = { '4096-PREMIO': 50000 }, delPremio = 50000 * (1 - TASA_AP - TASA_GREM);
+  const base = NETO_TEO + 50000 + delPremio, causaDe = (x) => `${x.explica?.nota}: ${x.causa}`;
+  if (runControlNetos(escalaRows, [fila('1', extra)], mapping).rows[0].detalle.some(d => d.code === '4096')) {
+    assert('recibo: con aportes mide el efecto en el neto, y dice por qué camino da',
+      causaDe(con(extra, base + delPremio)) === '4096: entró al neto dos veces' && causaDe(con(extra, base - delPremio)) === '4096: no entró al neto'
+      && causaDe(con(extra, base + 50000 - delPremio)) === '4096: no se le hicieron los aportes', [causaDe(con(extra, base + delPremio)), causaDe(con(extra, base - delPremio))]);
+    assert('recibo: el importe bruto de un concepto con aportes no explica nada', con({ ...extra, '1684-ANTIC_INCENTIVO': 0 }, NETO_TEO + delPremio - 50000).explica === null);
+  } else assert('el 4096 es un concepto del mes en la configuración de fábrica', false);
+  assert('recibo: si ninguno lo es, no marca nada', reciboDelLegajo(rDif.rows[0], BASE_CFG).explica === null);
+  assert('recibo: si cierra, no marca nada', reciboDelLegajo(rOk.rows[0], BASE_CFG).explica === null);
+  const vieja = { ...rOk.rows[0] };
+  for (const k of ['detalle', 'antiguedadLiq', 'presentismoLiq', 'noRemuLiquidado']) delete vieja[k];
+  assert('recibo: una corrida sin esos datos los deja en blanco, no en cero', reciboDelLegajo(vieja, BASE_CFG).lineas.filter(l => l.liq === null).length === 4, reciboDelLegajo(vieja, BASE_CFG).lineas);
+}
 
 console.log(`\n${ok} ok, ${fail} fail`);
 if (fail > 0) process.exit(1);

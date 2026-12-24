@@ -174,6 +174,14 @@ const largo = (nombre, novedades, fijo = LARGO_FIJO, extra) => libro(nombre, { N
   const p = paquete(tablas);
   const r = calcularPlanilla10(p, P, { clientCode: 'FINADIET', notas: ['nota de contexto'] }, [v1]);
   assert('largo: corre y devuelve la forma de los controles del paquete', !r.error && r.controlId === 'm4p_planilla_novedades' && r.period === P && Array.isArray(r.filas) && Array.isArray(r.notas) && Array.isArray(r.parametrosCliente) && Array.isArray(r.fichas), r.error);
+  {
+    const { calcularNovedades } = await import('./js/controls/meta4PaqueteEntregables.js');
+    const { recorridoDeNovedades } = await import('./js/controls/vistasPropias.js');
+    const c = r.conteos, rec = recorridoDeNovedades(r.controlId, new Map([[r.controlId, r], ['m4p_novedades', calcularNovedades(p, P)]]));
+    assert('el recorrido cuenta lo mismo que el control: pedidas = iguales, con otro valor y sin cargar; las que faltan cargar son las del control',
+      rec.pasos[0].n === c.iguales + c.otroValor + c.noCargados - c.noCargadosBaja && rec.pasos[0].n - rec.pasos[1].n === c.noCargados - c.noCargadosBaja && rec.pasos[2].n <= rec.pasos[1].n
+      && rec.grupos.find(g => g.que === 'Cargadas que nadie pidió')?.casos.length === c.sinPlanilla, { pasos: rec.pasos, c });
+  }
   assert('largo: las notas de contexto que llegan se conservan', r.notas.includes('nota de contexto'));
   assert('largo: igual a lo cargado no es alerta', de(r, 1, 1500).length === 1 && !de(r, 1, 1500)[0].alerta && de(r, 1, 1500)[0].diferencia === 0);
   // Guille, 07/12/2026: las ausencias de la planilla se comparan sólo en el 12. El 10 no las cruza ni las cuenta como "cargado sin planilla".
