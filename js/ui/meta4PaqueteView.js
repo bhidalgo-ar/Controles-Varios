@@ -733,8 +733,15 @@ export async function renderMeta4PaqueteView(root, clientId) {
         render();
       }
     });
+    // Escrito con el teclado, el «1» de «12» ya es un mes válido: el período se toma en el momento, y la pantalla se
+    // rearma cuando se deja de escribir para no sacarle el foco al campo por la mitad.
+    let espera = null;
     root.querySelector('#js-period')?.addEventListener('change', (e) => {
-      if (/^\d{4}-\d{2}$/.test(e.target.value)) { state.period = e.target.value; render(); }
+      const campo = e.target;
+      if (!/^\d{4}-\d{2}$/.test(campo.value)) return;
+      state.period = campo.value;
+      clearTimeout(espera);
+      espera = setTimeout(() => { if (campo.isConnected) render(); }, 700);
     });
     root.querySelectorAll('.js-empresa').forEach(cb => cb.addEventListener('change', () => {
       state.empresas = [...root.querySelectorAll('.js-empresa:checked')].map(x => x.value);

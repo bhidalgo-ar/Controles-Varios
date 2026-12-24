@@ -106,6 +106,10 @@ test.describe('Paso 1 · los archivos que la app no usó se nombran', () => {
     await expect(cuenta).not.toHaveText(antes);
     await page.locator('#js-period').fill(periodo);
     await expect(cuenta).toHaveText(antes);
+    // Con el teclado, «12» no se corta en «1»: el campo sigue siendo el mismo hasta que se termina de escribir.
+    await page.locator('#js-period').focus();
+    await page.keyboard.type('12', { delay: 60 });
+    await expect(page.locator('#js-period')).toHaveValue(`${periodo.slice(0, 4)}-12`);
   });
 
   test('con la carpeta limpia no sale ningún aviso de archivos no usados', async ({ page }) => {

@@ -5685,6 +5685,6 @@ los egresados es una inferencia, sin probar.
 Neteo de Marval, la cuota devuelta en negativo de Perfumistas y la coma y el punto y coma de Oxbow (D-145). La Planilla lenta con miles de
 legajos: «Está ok». El mismo día se aceleró igual.
 
-**Qué no cubre:** la ejecución rápida, el resultado que se abre mientras la corrida termina y la corrida automática (D-152) no toman lo aceptado. El script de
+**Qué no cubre:** la corrida automática (D-152) no toma lo aceptado. El script de
 referencia, fuera del repo, sigue sumando los días del 03. **En el código:**
 `js/controls/aceptados.js`, `js/ui/avisosAceptados.js` y `js/parsers/cantidadEImporte.js`.

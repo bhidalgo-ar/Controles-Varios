@@ -1140,8 +1140,6 @@ color. Se probó con datos inventados: **falta hacerlo con una corrida real**.
 
 **A confirmar:** cuánto dura cada uno. Dotación vale por el mes, Vencimientos para ese cliente de ahí en más y Acumuladores hasta fin de año.
 
-**Tené en cuenta:** la ejecución rápida, y el resultado que abrís mientras la corrida termina, no toman lo ya aceptado.
-
 **Detalle:** D-167.
 
 ## 11 · Lo que NO deja nada para probar (para que no lo busques)

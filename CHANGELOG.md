@@ -7,6 +7,14 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(asistente): lo ya aceptado se ve igual apenas termina la corrida — 2026-12-24
+
+La tarjeta de la corrida terminada y la ejecución rápida mostraban en amarillo un aviso que ya se había aceptado en otra corrida (D-167). Ahora
+toman lo aceptado, como el resto de las pantallas. Se sigue guardando lo que calculó el control.
+
+En Paquete Meta4, escribir el período con el teclado ya no se corta en la primera cifra del mes («12» quedaba en enero), y en la planilla de
+Variación de netos los porcentajes van alineados con los importes. Tests: `avisoAceptadoEnLaCorrida.spec.js` y `paqueteMeta4Uso.spec.js`.
+
 ### feat(controles): se puede aceptar un aviso, y el Tabulado de Axton con Cantidad e Importe se lee — 2026-12-24
 
 Lo que contestó Willy sobre el informe de la auditoría (D-167). **Un archivo ya corrido puede dar distinto al volver a correrlo.**

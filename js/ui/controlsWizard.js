@@ -45,6 +45,7 @@ import {
   formatTolerance, withTolerance, stampTolerance, summarizeWithTolerance,
 } from '../controls/tolerance.js';
 import { safeSummarize, safeRenderResults } from '../controls/safeSummarize.js';
+import { conAceptados, heredarAceptados } from '../controls/aceptados.js';
 import { buildParserMapping, clavesDudosas } from '../parsers/conceptMatcher.js';
 import { TAB_CODE_SEEDS, buildColByCode, codeOfColumn } from '../controls/tabCodes.js';
 import { DEFAULT_LEGAJO_KEY_MODE, makeLegajoKey } from '../utils/legajo.js';
@@ -2658,6 +2659,10 @@ async function executeControls(state, container, root) {
 
     // ── Los controles, uno por uno ───────────────────────────────────────────
     const runResults = {};
+    // Lo que el liquidador ya aceptó en otra corrida vale para ésta: la tarjeta tiene que salir del color que después
+    // muestran los resultados. Es sólo para mostrar: se guarda lo que calculó el control.
+    const aceptados = heredarAceptados(await getControlRuns(input.client.code), { period: input.period });
+    const paraMostrar = {};
     ui.phase = 'running';
     paint();
     await yieldToPaint();
@@ -2680,13 +2685,15 @@ async function executeControls(state, container, root) {
       // que marca amarillo con una sola diferencia.
       try {
         runResults[controlId] = await runOneControl(ctrl, input, clientTolerance);
-        u.summary = summarizeWithTolerance(ctrl, runResults[controlId]);
+        paraMostrar[controlId] = conAceptados(controlId, runResults[controlId], aceptados);
+        u.summary = summarizeWithTolerance(ctrl, paraMostrar[controlId]);
       } catch (err) {
         logWithoutData(`El control ${controlId} se rompió al correr`, err);
         runResults[controlId] = { error: BROKEN_CONTROL_TEXT, roto: true };
+        paraMostrar[controlId] = runResults[controlId];
         u.summary = safeSummarize(ctrl, runResults[controlId]);
       }
-      u.results = runResults[controlId];
+      u.results = paraMostrar[controlId];
       u.tier = semaforoTierOf(u.summary, thresholdPct);
       u.ms     = performance.now() - tCtrl;
       u.status = 'done';
@@ -2748,7 +2755,7 @@ async function executeControls(state, container, root) {
       // los resultados inline (cascada errores-primero) bajo la cabecera 1C — el
       // popover "Detalles del run" avisa que no se guardó.
       state.lastRunId              = runId;
-      state.lastRunResults         = runResults;
+      state.lastRunResults         = paraMostrar;
       state.lastRunAt              = ranAt;
       state.lastRunIsDefinitive    = false;
       state.lastRunTierOrder       = tierOrder;
