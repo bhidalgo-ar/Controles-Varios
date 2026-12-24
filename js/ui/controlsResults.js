@@ -1745,13 +1745,10 @@ function verdict3aSubline(ctx) {
       + `${esc(fmtParticipio('evaluad', total, mainGroup.unit))}: ninguna diferencia arriba de la tolerancia.`;
   }
 
-  // Amarillo sin ninguna diferencia: quedó algo sin comparar
-  // (`semaforoFloor`, D-107; FAL en Rendimiento, D-126). El porcentaje sobre el umbral no explica nada acá;
-  // lo explica el titular del propio control.
+  // Amarillo sin ninguna diferencia: lo puso el piso del control (`semaforoFloor`, D-107): algo sin comparar, o una
+  // diferencia que ya está explicada. El porcentaje sobre el umbral no explica nada acá; lo explica el titular del control.
   if (nDiff === 0 && overallTier === 'warn') {
-    return `${esc(controlSummaries[0]?.summary?.headline || '')} `
-      + (controlSummaries[0]?.summary?.warnText
-        ? 'Por eso no sale en verde.' : 'Quedó sin comparar: por eso no sale en verde.');
+    return `${esc((controlSummaries[0]?.summary?.headline || '').replace(/\.$/, ''))}. Por eso no sale en verde.`;
   }
 
   const base = `<strong>${fmtInt(nDiff)}</strong> de <strong>${fmtInt(total)}</strong> `

@@ -16,6 +16,8 @@
   sale de la pantalla.
 - **Barra de arriba en el celular.** El veredicto se muestra entero o no se muestra (se veía un «1…»), y los botones ya no quedan pegados al borde.
 - **Variación de sueldos y conceptos, Acumuladores Ganancias:** los textos en singular cuando es un solo legajo.
+- **Reporte Oxbow.** Con la diferencia de Contribuciones explicada por el ART fijo, el Resumen decía «Quedó sin comparar», y no era eso. Además un
+  grupo que cierra ya no muestra «-0,00».
 - **Fichas de los asientos y de Acumuladores Ganancias:** la conclusión mandaba a «la tabla de abajo», que está arriba.
 
 ### fix(asistente): cargar todo junto, corregido con los archivos reales de nueve clientes — 2026-12-24
