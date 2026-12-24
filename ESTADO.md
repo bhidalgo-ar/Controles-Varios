@@ -7,11 +7,11 @@
 > Creado por el documentalista (2026-08-18) a partir de `ROADMAP.md`, specs y los últimos commits — lo
 > marcado con `?` es deducido y falta que Willy lo confirme.
 
-## Correcciones de la auditoría del código (24/12) — tandas 1 a 3 hechas, faltan cuatro
-- Qué es: corregir por tandas lo que encontró la auditoría. La 1 es «el verde sólo sale si de verdad se comparó»; la 2, «ningún resultado viejo, parcial o tapado se lee como el actual»; la 3, «lo que se comparte no lleva datos de empleados».
-- Punto: las tres probadas con datos inventados. Falta correr la 1 y la 2 con archivos reales y abrir la 3 en la red de la oficina. A confirmar: cuatro criterios de la 1 (D-140), uno de la 2 (el borrador que no tapa un definitivo, D-141) y uno de la 3 (el mail del PAF se carga en cada navegador, D-142).
-- Próximo paso, en este orden: 4 y 5 (lectura, archivos repetidos o de otro mes), 6 (Paquete Meta4), 7 (ajustes por control).
-- Detalle: D-140 a D-142, `docs/pruebas-pendientes.md` §10 sexies a §10 octies.
+## Correcciones de la auditoría del código (24/12) — las siete tandas en la app; falta probarlas con archivos reales
+- Qué es: corregir por tandas lo que encontró la auditoría. La 1 es «el verde sólo sale si de verdad se comparó»; la 2, «ningún resultado viejo, parcial o tapado se lee como el actual»; la 3, «lo que se comparte no lleva datos de empleados»; la 4 y la 5, importes que no se leen y archivos repetidos, de otro mes o de otra empresa; la 6, Paquete Meta4; la 7, arreglos por control y una sola regla para decir «hay diferencia».
+- Punto: las siete probadas con datos inventados. Falta correrlas con archivos reales y abrir la 3 en la red de la oficina. A confirmar: cuatro criterios de la 1 (D-140), uno de la 2 (el borrador que no tapa un definitivo, D-141), uno de la 3 (el mail del PAF, D-142), dos números de la 6 (D-144) y cuatro de la 7: la devolución en negativo de Perfumistas, las bajas del año en Acumuladores, el signo de los descuentos de COTY y el formato del portal de Oxbow (D-145). Quedó sin resolver que la Planilla tarda unos segundos con 7.000 legajos o más. Ocho casos de la 6 dependen de cómo guarda Meta4 el dato: sólo los contesta un paquete real.
+- Próximo paso: que Willy conteste lo que está a confirmar y que un analista corra un mes cerrado con los archivos reales. Avisar a quien tenga una macro sobre el Excel de Brutos, GS Pers o NR: la columna «Falta en» corre las que siguen.
+- Detalle: D-140 a D-145, `docs/pruebas-pendientes.md` §10 sexies a §10 undecies.
 
 ## Rediseño de resultados y pantallas — aprobado por Willy el 24/12; se pasa a la app de a un cambio
 - Qué es: dos mockups con 31 bloques (resultados de los 48 controles y las 12 pantallas), todos aprobados menos la tabla de cobertura, que quedó sin revisar.

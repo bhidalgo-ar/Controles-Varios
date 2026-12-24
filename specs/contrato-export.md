@@ -38,9 +38,14 @@
 > Control NR.
 >
 > El párrafo del Paso 4b que describe `writeGroupedContractSheet` y NR más abajo describe el layout
-> viejo de NR Controlar (18 columnas, sin fila de TOTAL) — ver `tests/nrExportFormulas.test.js` y los
+> viejo de NR Controlar (18 columnas, sin fila de TOTAL; desde el 24/12/2026, ver la nota de abajo) — ver `tests/nrExportFormulas.test.js` y los
 > merges actualizados en `tests/contractSheet.test.js` para el layout real. El modo "Generar Reporte" de
 > NR no cambió de estructura, salvo por la 19ª columna de conceptos.
+>
+> **24/12/2026 (D-145):** Brutos, GS Pers y NR en modo Controlar suman la columna **«Falta en»**, en el `.xlsx` y en el CSV: en Brutos,
+> después de Apellido y Nombre; en GS Pers, después de Legajo; en NR, después de # Difs. NR Controlar pasa de 59 a **60 columnas**. Corre de
+> lugar a las que siguen: una macro que las busque por posición hay que ajustarla. El rojo de una diferencia usa el **monto de la
+> corrida** y no 0,01 fijo: donde el Paso 4b dice `|valor| > 0.01`, vale el monto. La única que sigue en 0,01 es «# Difs», que es un conteo.
 >
 > **Detalle histórico:** los Pasos 4b y 6 el 2026-08-12; los writers del Paso 6 el 2026-08-13
 > (D-047, 4 de los 5: Rend vs Tabulado, Rend vs Asiento, Rend x EE, EE x CATEG ×2 hojas), y el 5º

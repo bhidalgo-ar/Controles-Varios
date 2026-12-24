@@ -235,33 +235,37 @@ for (const exportId of ['brutos', 'gs_pers', 'nr', 'nr_reporte']) {
 const hasMerge = (ws, r1, c1, r2, c2) => ws.merges.some(m => m.join(',') === [r1, c1, r2, c2].join(','));
 
 const wsBrutos = writeGroupedContractSheet(new FakeWorkbook(), EXPORT_CONTRACTS.brutos, []);
+// La columna "Falta en" va con la identificación (merge vertical) y corre un lugar a los bloques.
 assert('Brutos: A1:A2 (Legajo)',                hasMerge(wsBrutos, 1, 1, 2, 1));
 assert('Brutos: B1:B2 (Apellido y Nombre)',     hasMerge(wsBrutos, 1, 2, 2, 2));
-assert('Brutos: C1:D1 (Salario Base)',          hasMerge(wsBrutos, 1, 3, 1, 4));
-assert('Brutos: E1:F1 (A Cta Fut Aumen)',       hasMerge(wsBrutos, 1, 5, 1, 6));
-assert('Brutos: G1:I1 (Valores Tabulado)',      hasMerge(wsBrutos, 1, 7, 1, 9));
-assert('Brutos: exactamente 5 merges (ni uno de más ni de menos)', wsBrutos.merges.length === 5);
+assert('Brutos: C1:C2 (Falta en)',              hasMerge(wsBrutos, 1, 3, 2, 3));
+assert('Brutos: D1:E1 (Salario Base)',          hasMerge(wsBrutos, 1, 4, 1, 5));
+assert('Brutos: F1:G1 (A Cta Fut Aumen)',       hasMerge(wsBrutos, 1, 6, 1, 7));
+assert('Brutos: H1:J1 (Valores Tabulado)',      hasMerge(wsBrutos, 1, 8, 1, 10));
+assert('Brutos: exactamente 6 merges (ni uno de más ni de menos)', wsBrutos.merges.length === 6);
 
 const wsGsPers = writeGroupedContractSheet(new FakeWorkbook(), EXPORT_CONTRACTS.gs_pers, []);
 assert('GS Pers: A1:A2 (Legajo)',               hasMerge(wsGsPers, 1, 1, 2, 1));
-assert('GS Pers: B1:C1 (GTOS_PERSONALES)',      hasMerge(wsGsPers, 1, 2, 1, 3));
-assert('GS Pers: D1:E1 (DTO_COCHERA)',          hasMerge(wsGsPers, 1, 4, 1, 5));
-assert('GS Pers: F1:H1 (Valores Tabulado)',     hasMerge(wsGsPers, 1, 6, 1, 8));
-assert('GS Pers: exactamente 4 merges',         wsGsPers.merges.length === 4);
+assert('GS Pers: B1:B2 (Falta en)',             hasMerge(wsGsPers, 1, 2, 2, 2));
+assert('GS Pers: C1:D1 (GTOS_PERSONALES)',      hasMerge(wsGsPers, 1, 3, 1, 4));
+assert('GS Pers: E1:F1 (DTO_COCHERA)',          hasMerge(wsGsPers, 1, 5, 1, 6));
+assert('GS Pers: G1:I1 (Valores Tabulado)',     hasMerge(wsGsPers, 1, 7, 1, 9));
+assert('GS Pers: exactamente 5 merges',         wsGsPers.merges.length === 5);
 
 const wsNr = writeGroupedContractSheet(new FakeWorkbook(), EXPORT_CONTRACTS.nr, []);
 // NR Controlar pasó de headerRows:1 (una columna de diferencia por concepto,
 // coloreada por concepto) a headerRows:2 con TRES bloques de 19: Reporte de NR,
-// Tabulado y CTRL. Los merges esperados son A1:A2, B1:B2 y un banner por bloque.
-assert('NR Controlar: A1:A2 (Legajo)',  hasMerge(wsNr, 1, 1, 2, 1));
-assert('NR Controlar: B1:B2 (# Difs)',  hasMerge(wsNr, 1, 2, 2, 2));
-assert('NR Controlar: C1:U1 (Reporte de NR, 19 columnas)',        hasMerge(wsNr, 1, 3, 1, 21));
-assert('NR Controlar: V1:AN1 (Tabulado, 19 columnas)',            hasMerge(wsNr, 1, 22, 1, 40));
-assert('NR Controlar: AO1:BG1 (CTRL, 19 columnas)',               hasMerge(wsNr, 1, 41, 1, 59));
-assert('NR Controlar: exactamente 5 merges (2 verticales + 3 bloques)',
-  wsNr.merges.length === 5);
-assert('NR Controlar: 59 columnas — Legajo + # Difs + 3 bloques de 19',
-  EXPORT_CONTRACTS.nr.columns.length === 59);
+// Tabulado y CTRL. Los merges esperados son A1:A2, B1:B2, C1:C2 y un banner por bloque.
+assert('NR Controlar: A1:A2 (Legajo)',   hasMerge(wsNr, 1, 1, 2, 1));
+assert('NR Controlar: B1:B2 (# Difs)',   hasMerge(wsNr, 1, 2, 2, 2));
+assert('NR Controlar: C1:C2 (Falta en)', hasMerge(wsNr, 1, 3, 2, 3));
+assert('NR Controlar: D1:V1 (Reporte de NR, 19 columnas)',        hasMerge(wsNr, 1, 4, 1, 22));
+assert('NR Controlar: W1:AO1 (Tabulado, 19 columnas)',            hasMerge(wsNr, 1, 23, 1, 41));
+assert('NR Controlar: AP1:BH1 (CTRL, 19 columnas)',               hasMerge(wsNr, 1, 42, 1, 60));
+assert('NR Controlar: exactamente 6 merges (3 verticales + 3 bloques)',
+  wsNr.merges.length === 6);
+assert('NR Controlar: 60 columnas — Legajo + # Difs + Falta en + 3 bloques de 19',
+  EXPORT_CONTRACTS.nr.columns.length === 60);
 {
   const colorDe = grupo => wsNr.rows[0].cells[
     EXPORT_CONTRACTS.nr.columns.findIndex(c => c.group === grupo)
@@ -492,6 +496,137 @@ assert('NR Reporte: la columna spacer (A) sigue sin ningún estilo con el contra
     ws.rows[3].cells[1].border.top.style === 'medium');
   assert('EE x CATEG: TOTAL — Dif. en rojo (2 !== 0) con la fórmula del TOTAL',
     ws.rows[3].cells[3].font.color.argb === 'FFCC0000' && ws.rows[3].cells[3].value.formula === 'B4-C4');
+}
+
+// ── Con qué monto se pinta en rojo (PAN-4) ──────────────────────────────────
+
+{
+  const rojo = cell => cell.font?.color?.argb === 'FFCC0000';
+  const c = {
+    sheet: 'T', headerRows: 1, layout: 'fijo', audience: 'payroll',
+    columns: [
+      { label: 'Dif',    key: 'dif', from: [], necessity: 'obligatoria', type: 'num', diffHighlight: true },
+      { label: '# Difs', key: 'n',   from: [], necessity: 'obligatoria', type: 'num', diffHighlight: true, numFmt: false },
+    ],
+  };
+  const filas = [{ dif: 50, n: 1 }, { dif: 150, n: 0 }, { dif: { formula: 'A1-B1', result: -100 }, n: 2 }];
+  for (const [nombre, writer] of [['writeContractSheet', writeContractSheet], ['writeGroupedContractSheet', writeGroupedContractSheet]]) {
+    const ws = writer(new FakeWorkbook(), c, filas, { tolerance: 100, totalRow: { dif: 200, n: 3 } });
+    assert(`${nombre}: con el monto en $ 100 sólo va en rojo lo que lo supera`,
+      !rojo(ws.rows[1].cells[0]) && rojo(ws.rows[2].cells[0]) && !rojo(ws.rows[3].cells[0]) && rojo(ws.rows[4].cells[0]));
+    assert(`${nombre}: una columna que cuenta no se mide en pesos — 1 sigue en rojo, 0 no`,
+      rojo(ws.rows[1].cells[1]) && !rojo(ws.rows[2].cells[1]) && rojo(ws.rows[3].cells[1]));
+    assert(`${nombre}: un centavo exacto no va en rojo aunque la resta traiga ruido`,
+      !rojo(writer(new FakeWorkbook(), c, [{ dif: 100.01 - 100, n: 0 }]).rows[1].cells[0]));
+  }
+}
+
+// ── Los números del .csv y de lo copiado (CRU-11d) ──────────────────────────
+
+{
+  const { textoDeCelda, downloadCsv } = await import('./js/utils/exportData.js');
+  assert('un número con decimales sale con coma y sin la cola de la cuenta',
+    textoDeCelda(1234.5600000000002) === '1234,56' && textoDeCelda(-0.1 - 0.2) === '-0,3' && textoDeCelda(8.3333333) === '8,3333');
+  assert('sin dato sale vacío, y un cero sale como 0',
+    textoDeCelda(null) === '' && textoDeCelda(undefined) === '' && textoDeCelda(0) === '0' && textoDeCelda(-0.00001) === '0');
+  assert('un texto (un legajo, un importe ya armado) no se toca',
+    textoDeCelda('12.5') === '12.5' && textoDeCelda('1.234,56') === '1.234,56' && textoDeCelda('007') === '007');
+  const bajado = await capturarDescarga(() => downloadCsv(['Legajo', 'Dif'], [['1', 0.1 + 0.2]], 't.csv'));
+  assert('el .csv se escribe así', (await bajado.text()).endsWith('1;"0,3"'));
+}
+
+// ── Los .xlsx de verdad: Brutos, GS Pers y NR (PAN-4 y de qué lado falta) ───
+// Acá sí con ExcelJS: se corre el control, se baja el archivo y se leen las celdas.
+
+/** Corre `fn` con un navegador de mentira y devuelve el archivo que se bajó. */
+async function capturarDescarga(fn) {
+  const antes = { createElement: document.createElement, body: document.body, crear: URL.createObjectURL };
+  let blob = null;
+  document.createElement = () => ({ click() {} });
+  document.body = { appendChild() {}, removeChild() {} };
+  URL.createObjectURL = (b) => { blob = b; return 'blob:x'; };
+  try { await fn(); } finally {
+    document.createElement = antes.createElement; document.body = antes.body; URL.createObjectURL = antes.crear;
+  }
+  return blob;
+}
+
+{
+  const { default: ExcelJS } = await import('exceljs');
+  globalThis.window = { ExcelJS };
+  const { runBrutos, exportBrutosToXlsx } = await import('./js/controls/brutos.js');
+  const { runGsPers, exportGsPersToXlsx } = await import('./js/controls/gsPers.js');
+  const { runNr, exportNrToXlsx, NR_CONCEPTS } = await import('./js/controls/nr.js');
+  const { stampTolerance } = await import('./js/controls/tolerance.js');
+
+  /** La hoja del archivo bajado, como filas de { valor, rojo } por encabezado. */
+  const leer = async (fn, headerRows) => {
+    const blob = await capturarDescarga(fn);
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(await blob.arrayBuffer());
+    const ws = wb.worksheets[0];
+    const valor = cell => (cell.value !== null && typeof cell.value === 'object' ? cell.value.result : cell.value);
+    const porLegajo = {};
+    ws.eachRow((row, n) => {
+      if (n <= headerRows) return;
+      const fila = {};
+      for (let i = 1; i <= ws.columnCount; i++) {
+        const enc = valor(ws.getRow(headerRows).getCell(i)) || valor(ws.getRow(1).getCell(i));
+        const cell = row.getCell(i);
+        // Un rótulo puede repetirse (el concepto de NR está en los tres bloques): queda el último, el CTRL.
+        fila[enc] = { valor: valor(cell), rojo: cell.font?.color?.argb === 'FFCC0000' };
+      }
+      porLegajo[String(valor(row.getCell(1)))] = fila;
+    });
+    return porLegajo;
+  };
+
+  const mBrutos = {
+    brutos: { legajoColumn: 'Legajo', salBaseColumn: 'SAL', aCuFutAumenColumn: 'ACFA' },
+    tab:    { empleadoColumn: 'Legajo', tabSalBaseColumn: 'SAL', tabACuFutAumenColumn: 'ACFA' },
+  };
+  const rB = stampTolerance(runBrutos(
+    [{ Legajo: '1', SAL: 1000, ACFA: 0 }, { Legajo: '2', SAL: 1000, ACFA: 0 }, { Legajo: '3', SAL: 900, ACFA: 0 }],
+    [{ Legajo: '1', SAL: 1050, ACFA: 0 }, { Legajo: '2', SAL: 1500, ACFA: 0 }, { Legajo: '4', SAL: 800, ACFA: 0 }],
+    mBrutos), 100);
+  const xB = await leer(() => exportBrutosToXlsx(rB), 2);
+  assert('Brutos .xlsx: $ 50 con el monto en $ 100 no va en rojo; $ 500 sí',
+    xB['1']['CTRL SALARIO BASE'].valor === 50 && !xB['1']['CTRL SALARIO BASE'].rojo && xB['2']['CTRL SALARIO BASE'].rojo);
+  assert('Brutos .xlsx: dice en qué archivo falta el empleado, y nada si está en los dos',
+    xB['3']['Falta en'].valor === 'Tabulado' && xB['4']['Falta en'].valor === 'Reporte de Brutos' && !xB['1']['Falta en'].valor);
+
+  const mGs = {
+    gs_pers: { legajoColumn: 'Legajo', gtosPersonalesColumn: 'G', dtoCocheraColumn: 'D' },
+    tab:    { empleadoColumn: 'Legajo', tabGtosPersonalesColumn: 'G', tabDtoCocheraColumn: 'D' },
+  };
+  const rG = stampTolerance(runGsPers(
+    [{ Legajo: '1', G: 1000, D: 10 }, { Legajo: '2', G: 1000, D: 10 }, { Legajo: '3', G: 900, D: 10 }],
+    [{ Legajo: '1', G: 1050, D: 10 }, { Legajo: '2', G: 1500, D: 10 }, { Legajo: '4', G: 800, D: 10 }],
+    mGs), 100);
+  const xG = await leer(() => exportGsPersToXlsx(rG), 2);
+  assert('GS Pers .xlsx: el rojo sale del monto de la corrida',
+    xG['1']['CTRL GTOS_PERSONALES'].valor === 50 && !xG['1']['CTRL GTOS_PERSONALES'].rojo && xG['2']['CTRL GTOS_PERSONALES'].rojo);
+  assert('GS Pers .xlsx: dice en qué archivo falta el empleado',
+    xG['3']['Falta en'].valor === 'Tabulado' && xG['4']['Falta en'].valor === 'Reporte de GS Pers' && !xG['1']['Falta en'].valor);
+
+  const [cA, cB] = NR_CONCEPTS;
+  const mNr = {
+    nr:  { legajoColumn: 'Legajo', [cA.nrKey]: 'A', [cB.nrKey]: 'B' },
+    tab: { empleadoColumn: 'Legajo', [cA.tabKey]: 'A', [cB.tabKey]: 'B' },
+  };
+  const rN = stampTolerance(runNr(
+    [{ Legajo: '1', A: 1000, B: 100 }, { Legajo: '2', A: 1000, B: 100 }, { Legajo: '3', A: 900, B: 100 }],
+    [{ Legajo: '1', A: 1050, B: 100 }, { Legajo: '2', A: 1500, B: 150 }, { Legajo: '4', A: 800, B: 100 }],
+    mNr), 100);
+  const xN = await leer(() => exportNrToXlsx(rN), 2);
+  assert('NR .xlsx: "# Difs" cuenta con el monto de la corrida (0 y 1, no 1 y 2)',
+    xN['1']['# Difs'].valor === 0 && xN['2']['# Difs'].valor === 1, `${xN['1']['# Difs'].valor} ${xN['2']['# Difs'].valor}`);
+  assert('NR .xlsx: "# Difs" en rojo si es 1, aunque el monto sea $ 100',
+    xN['2']['# Difs'].rojo && !xN['1']['# Difs'].rojo);
+  assert('NR .xlsx: la resta de $ 50 no va en rojo y la de $ 500 sí',
+    !xN['1'][cA.label].rojo && xN['2'][cA.label].rojo);
+  assert('NR .xlsx: dice en qué archivo falta el empleado',
+    xN['3']['Falta en'].valor === 'Tabulado' && xN['4']['Falta en'].valor === 'Reporte de NR' && !xN['1']['Falta en'].valor);
 }
 
 console.log(`\n${ok} ✓  ${fail} ✗`);

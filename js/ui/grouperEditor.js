@@ -183,16 +183,25 @@ function showNewGrouperModal(root, clientCode) {
   overlay.querySelector('#js-cancel').addEventListener('click', close);
   overlay.addEventListener('click', (e) => { if (e.target === overlay) close(); });
 
-  overlay.querySelector('#js-confirm').addEventListener('click', async () => {
+  const confirmBtn = overlay.querySelector('#js-confirm');
+  confirmBtn.addEventListener('click', async () => {
     const name = overlay.querySelector('#js-grouper-name').value.trim();
     if (!name) { showToast('El nombre del agrupador es obligatorio.', 'warning'); return; }
-    await createGrouper(clientCode, name);
+    // Mientras se guarda no se puede volver a apretar (tampoco con Enter): el doble clic creaba dos iguales.
+    confirmBtn.disabled = true;
+    try {
+      await createGrouper(clientCode, name);
+    } catch (err) {
+      showToast(`No se pudo crear el agrupador: ${err.message}. Probá de nuevo.`, 'danger');
+      confirmBtn.disabled = false;
+      return;
+    }
     close();
     await reloadGroupers(root, clientCode);
   });
 
   overlay.querySelector('#js-grouper-name').addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') overlay.querySelector('#js-confirm').click();
+    if (e.key === 'Enter') confirmBtn.click();
   });
 }
 

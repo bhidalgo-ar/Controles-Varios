@@ -72,6 +72,10 @@ const COLUMNAS = [
   { key: 'obs',            label: 'Observaciones' },
 ];
 
+// Las columnas que salen de un concepto, y los descuentos entre ellas: vienen en negativo en el Tabulado.
+const GRUPOS_CONCEPTO = ['basico', 'cuotaSindical', 'cuotaSolidaria', 'contribucion', 'optativoSac', 'vacaciones', 'sac'];
+const DESCUENTOS = ['cuotaSindical', 'cuotaSolidaria', 'optativoSac'];
+
 // Los importes que se totalizan y se controlan contra el Tabulado.
 const IMPORTES = COLUMNAS.filter(c => c.importe).map(c => c.key);
 
@@ -165,8 +169,9 @@ function armarPlanilla(rows, mapping) {
 
   // ── Conceptos, por código ──────────────────────────────────────────────────
   const conceptos = meta.conceptos || [];
-  const keyDe = (codigo) => conceptos.find(c => c.codigo === codigo)?.keyImp || null;
-  const keysDe = (codigos) => codigos.map(keyDe).filter(Boolean);
+  // Todas las columnas del código: si Axton lo repite, la segunda llega como `600000__2` y también suma.
+  const columnasDe = (codigo) => conceptos.filter(c => (c.codigoBase || c.codigo) === codigo && c.keyImp);
+  const keysDe = (codigos) => codigos.flatMap(columnasDe).map(c => c.keyImp);
   const grupos = {
     basico: keysDe(cfg.basico),
     cuotaSindical: keysDe(cfg.cuotaSindical),
@@ -176,7 +181,8 @@ function armarPlanilla(rows, mapping) {
     vacaciones: keysDe(cfg.vacaciones),
     sac: keysDe(cfg.sac),
   };
-  const ausentes = Object.keys(grupos).flatMap(k => cfg[k].filter(c => !keyDe(c)));
+  const ausentes = Object.keys(grupos).flatMap(k => cfg[k].filter(c => !columnasDe(c).length));
+  const repetidos = [...new Set(GRUPOS_CONCEPTO.flatMap(k => cfg[k]))].filter(c => columnasDe(c).length > 1);
 
   // ── Filtro de convenio, ANTES de sumar ────────────────────────────────────
   const convenioBuscado = normConvenio(cfg.convenio);
@@ -194,6 +200,11 @@ function armarPlanilla(rows, mapping) {
   const keyFn = makeLegajoKey(mapping.legajoKeyMode);
   const porLegajo = groupRowsByLegajo(perf, 'legajo', { keyFn });
   const sumar = (grupo, keys) => keys.reduce((s, k) => s + (sumColumn(grupo, k) ?? 0), 0);
+  // El descuento se da vuelta en vez de sacarle el signo: una devolución queda en negativo y no como una cuota cobrada.
+  const enPositivo = (n) => (n === 0 ? 0 : round2(-n));
+  // La contribución no es un descuento y el signo con el que viene no está confirmado: manda el del total de la columna.
+  const contribucionAlReves = sumar(perf, grupos.contribucion) < 0;
+  const contribucionDe = (g) => (contribucionAlReves ? enPositivo(sumar(g, grupos.contribucion)) : round2(sumar(g, grupos.contribucion)));
   const primerValor = (grupo, campo) => grupo.map(r => normTexto(r[campo])).find(Boolean) || null;
 
   const filas = [];
@@ -211,10 +222,10 @@ function armarPlanilla(rows, mapping) {
       basico: round2(sumar(grupo, grupos.basico)),
       ingreso,
       // Los descuentos vienen en negativo en el Tabulado; la planilla los lleva en positivo.
-      cuotaSindical: round2(Math.abs(sumar(grupo, grupos.cuotaSindical))),
-      cuotaSolidaria: round2(Math.abs(sumar(grupo, grupos.cuotaSolidaria))),
-      contribucion: round2(Math.abs(sumar(grupo, grupos.contribucion))),
-      optativoSac: round2(Math.abs(sumar(grupo, grupos.optativoSac))),
+      cuotaSindical: enPositivo(sumar(grupo, grupos.cuotaSindical)),
+      cuotaSolidaria: enPositivo(sumar(grupo, grupos.cuotaSolidaria)),
+      contribucion: contribucionDe(grupo),
+      optativoSac: enPositivo(sumar(grupo, grupos.optativoSac)),
       vacaciones: round2(sumar(grupo, grupos.vacaciones)),
       sac: round2(sumar(grupo, grupos.sac)),
       obs: null,
@@ -228,9 +239,12 @@ function armarPlanilla(rows, mapping) {
 
   // ── Avisos (no frenan la descarga) ─────────────────────────────────────────
   const sinOptativo = [];
+  const devoluciones = [];
   const faltaFicha = [];
   for (const f of filas) {
     if (f.sac > 0 && f.cuotaSindical > 0 && f.optativoSac === 0) { sinOptativo.push(f); f.marcas.push('sinOptativo'); }
+    const aFavor = [...DESCUENTOS, 'contribucion'].filter(k => f[k] < 0).map(k => ({ key: k, importe: f[k] }));
+    if (aFavor.length) { devoluciones.push({ legajo: f.legajo, nombre: f.nombre, conceptos: aFavor }); f.marcas.push('devolucion'); }
     const falta = [
       f.categoria ? null : 'categoría',
       f.ingreso ? null : 'fecha de ingreso',
@@ -240,7 +254,7 @@ function armarPlanilla(rows, mapping) {
   }
 
   const sacDesconocidos = conceptos
-    .filter(c => SAC_RE.test(c.codigoBase || c.codigo) && !cfg.sac.includes(c.codigo))
+    .filter(c => SAC_RE.test(c.codigoBase || c.codigo) && !cfg.sac.includes(c.codigoBase || c.codigo))
     .map(c => ({ codigo: c.codigo, label: c.label || `${c.codigo} - ${c.nombre || ''}`.trim(),
       importe: round2(sumColumn(perf, c.keyImp) ?? 0) }))
     .filter(c => c.importe !== 0);
@@ -254,9 +268,8 @@ function armarPlanilla(rows, mapping) {
   for (const k of IMPORTES) totales[k] = round2(filas.reduce((s, f) => s + f[k], 0));
   totalesTabulado.bruto = round2(sumColumn(perf, bruto.keyImp) ?? 0);
   totalesTabulado.basico = round2(sumar(perf, grupos.basico));
-  for (const k of ['cuotaSindical', 'cuotaSolidaria', 'contribucion', 'optativoSac']) {
-    totalesTabulado[k] = round2(Math.abs(sumar(perf, grupos[k])));
-  }
+  for (const k of DESCUENTOS) totalesTabulado[k] = enPositivo(sumar(perf, grupos[k]));
+  totalesTabulado.contribucion = contribucionDe(perf);
   totalesTabulado.vacaciones = round2(sumar(perf, grupos.vacaciones));
   totalesTabulado.sac = round2(sumar(perf, grupos.sac));
 
@@ -273,6 +286,10 @@ function armarPlanilla(rows, mapping) {
   if ((meta.totalesQueNoCierran || []).length) {
     generales.push(`En el Tabulado hay columnas que no cierran contra su TOTAL GENERAL: `
       + `${[...new Set(meta.totalesQueNoCierran.map(x => x.label))].join(', ')}. Puede ser una fila editada a mano.`);
+  }
+  if (repetidos.length) {
+    generales.push(`El Tabulado trae en más de una columna ${repetidos.length === 1 ? 'el concepto' : 'los conceptos'} ${repetidos.join(', ')}: `
+      + 'la planilla suma todas. Verificá que las dos correspondan.');
   }
   if (ausentes.length) {
     generales.push(`Conceptos que no vinieron en el Tabulado y van en 0: ${[...new Set(ausentes)].join(', ')}.`);
@@ -301,7 +318,7 @@ function armarPlanilla(rows, mapping) {
     },
     totales,
     totalesTabulado,
-    avisos: { sinOptativo, sacDesconocidos, faltaFicha, generales },
+    avisos: { sinOptativo, devoluciones, sacDesconocidos, faltaFicha, generales },
   };
 }
 
@@ -333,12 +350,17 @@ function exportarXls(results) {
   downloadBlob(new Blob([bytes], { type: 'application/vnd.ms-excel' }), results.fileName);
 }
 
+/** Los totales de control que no dan lo mismo en la planilla y en el Tabulado. */
+function totalesQueNoCierran(results) {
+  return IMPORTES.filter(k => Math.abs(results.totales[k] - results.totalesTabulado[k]) > TOL + EPS_FLOAT);
+}
+
 // ── summarize() ───────────────────────────────────────────────────────────────
 
 export function summarizePlanillaPerfumistas(results) {
   if (results.error) {
     return {
-      status: 'error', headline: results.error, insights: [],
+      status: 'error', sinControlar: true, headline: results.error, insights: [],
       unit: null, unitsTotal: null, unitsWithDiff: null,
       diffTotalAmount: null, worstCase: null, contextNote: null,
     };
@@ -347,13 +369,18 @@ export function summarizePlanillaPerfumistas(results) {
   const c = results.conteos;
   const insights = [];
   if (a.sinOptativo.length) insights.push({ type: 'warning', label: 'afiliados con S.A.C. sin cuota s/SAC (600004)', value: a.sinOptativo.length });
+  if (a.devoluciones?.length) insights.push({ type: 'warning', label: 'legajos con una cuota devuelta (sale en negativo)', value: a.devoluciones.length });
+  const noCierran = totalesQueNoCierran(results).length;
+  if (noCierran) insights.push({ type: 'danger', label: 'totales de la planilla que no coinciden con el Tabulado', value: noCierran });
   if (a.sacDesconocidos.length) insights.push({ type: 'warning', label: 'conceptos de aguinaldo fuera de la columna S.A.C.', value: a.sacDesconocidos.length });
   if (a.faltaFicha.length) insights.push({ type: 'warning', label: 'legajos sin categoría, ingreso o CUIL', value: a.faltaFicha.length });
 
   return {
-    // Genera un archivo, no cruza nada: no hay diferencias que contar.
-    status: 'info',
-    headline: `Planilla Sindicato Perfumistas ${results.mesNombre} ${results.anio} generada — ${c.legajos} legajo${c.legajos === 1 ? '' : 's'}, lista para descargar.`,
+    // Genera un archivo, no cruza nada: no hay diferencias que contar. Con un total que no cierra, no va en verde.
+    status: noCierran ? 'warning' : 'info',
+    ...(noCierran ? { semaforoFloor: 'warn' } : {}),
+    headline: `Planilla Sindicato Perfumistas ${results.mesNombre} ${results.anio} generada — ${c.legajos} legajo${c.legajos === 1 ? '' : 's'}`
+      + (noCierran ? `. No la subas todavía: ${noCierran === 1 ? 'un total no coincide' : `${noCierran} totales no coinciden`} con el Tabulado.` : ', lista para descargar.'),
     insights,
     unit: null,
     unitsTotal: null,
@@ -414,7 +441,9 @@ function renderResumenTab(panel, results) {
   const c = results.conteos;
   const a = results.avisos;
   const t = results.totales;
-  const hayAvisos = a.sinOptativo.length || a.sacDesconocidos.length || a.faltaFicha.length || a.generales.length;
+  const noCierran = totalesQueNoCierran(results);
+  const devoluciones = a.devoluciones || [];   // una corrida vieja no lo trae
+  const hayAvisos = noCierran.length || devoluciones.length || a.sinOptativo.length || a.sacDesconocidos.length || a.faltaFicha.length || a.generales.length;
 
   renderVerdict(panel, {
     tone: hayAvisos ? 'warn' : 'ok',
@@ -433,6 +462,23 @@ function renderResumenTab(panel, results) {
   ]);
 
   const items = [];
+  if (noCierran.length) {
+    items.push({
+      sev: 'hi', who: 'Totales de control',
+      what: `La planilla no suma lo mismo que el Tabulado en: ${noCierran.map(k => ETIQUETAS_TOTALES[k]).join(', ')}.`,
+      why: 'No la subas al portal hasta saber por qué. Los dos importes están abajo, en los totales de control.',
+    });
+  }
+  if (devoluciones.length) {
+    items.push({
+      sev: 'hi', who: 'Cuotas devueltas',
+      what: `${devoluciones.length} legajo${devoluciones.length === 1 ? '' : 's'} con un importe a favor en vez de un descuento: `
+        + devoluciones.slice(0, 12).map(d => `${d.legajo}${d.nombre ? ` ${d.nombre}` : ''} (${d.conceptos
+          .map(x => `${ETIQUETAS_TOTALES[x.key]}: ${fmtNum(x.importe)}`).join(', ')})`).join(' · ')
+        + (devoluciones.length > 12 ? ` · y ${devoluciones.length - 12} más` : '') + '.',
+      why: 'En la planilla sale en negativo, para que no se lea como una cuota cobrada. Confirmá cómo lo quiere informar el sindicato antes de subirla.',
+    });
+  }
   if (a.sinOptativo.length) {
     items.push({
       sev: 'hi', who: 'Cuota sobre el aguinaldo',
@@ -459,11 +505,10 @@ function renderResumenTab(panel, results) {
   for (const g of a.generales) items.push({ sev: 'lo', who: 'Período y archivo', what: g });
   if (items.length) renderIssues(panel, { heading: 'Para revisar antes de subirla', items });
 
-  const cierra = (x, y) => Math.abs(x - y) <= TOL + EPS_FLOAT;
   renderChecks(panel, {
     heading: 'Totales de control: planilla contra el Tabulado (convenio 157/91)',
     items: IMPORTES.map(k => ({
-      ok: cierra(t[k], results.totalesTabulado[k]),
+      ok: !noCierran.includes(k),
       label: ETIQUETAS_TOTALES[k],
       detail: `${fmtNum(t[k])} en la planilla · ${fmtNum(results.totalesTabulado[k])} en el Tabulado`,
     })),
@@ -499,6 +544,7 @@ function renderPlanillaTab(panel, results) {
     noAplica: NO_APLICA_REPORTE,
     marcas: [
       { value: 'sinOptativo', label: 'Sin cuota s/SAC', match: f => f.marcas.includes('sinOptativo') },
+      { value: 'devolucion', label: 'Cuota devuelta', match: f => f.marcas.includes('devolucion') },
       { value: 'faltaFicha', label: 'Falta ficha', match: f => f.marcas.includes('faltaFicha') },
     ],
     getLabel: f => `${f.legajo} ${f.nombre ?? ''}`,

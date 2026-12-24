@@ -75,13 +75,25 @@ export function downloadCsv(headers, rows, fileName) {
  * @param {Array<Array<string|number|null>>} rows
  */
 export async function copyRowsToClipboard(headers, rows) {
-  const tsvLine = cells => cells.map(v => String(v ?? '')).join('\t');
+  const tsvLine = cells => cells.map(textoDeCelda).join('\t');
   const text = [tsvLine(headers), ...rows.map(tsvLine)].join('\n');
   await navigator.clipboard.writeText(text);
 }
 
+/**
+ * El texto de una celda del .csv o de lo copiado. Un número con decimales sale con coma, que es lo que entiende el Excel
+ * de acá: con punto lo toma como texto, o corre los miles. Y sin la cola de la cuenta (1234.5600000000002): hasta
+ * 4 decimales, que alcanzan para una cantidad o un porcentaje. Sin dato, vacío: no es lo mismo que 0.
+ */
+export function textoDeCelda(v) {
+  if (v === null || v === undefined) return '';
+  if (typeof v !== 'number') return String(v);
+  if (!Number.isFinite(v)) return '';
+  return String(Number(v.toFixed(4)) || 0).replace('.', ',');
+}
+
 function escCsv(v) {
-  const s = v === null || v === undefined ? '' : String(v);
+  const s = textoDeCelda(v);
   return /[",;\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 

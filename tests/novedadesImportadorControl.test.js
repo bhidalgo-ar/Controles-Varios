@@ -27,6 +27,7 @@ const { parseExpNov } = await import('./js/parsers/expNovParser.js');
 const {
   runNovedadesImportador, summarizeNovedadesImportador,
   buildF2Aoa, celdaF2, normalizarRotulo, DEFAULT_NOVEDADES_CONFIG,
+  chequeosDelArmado,
 } = await import('./js/controls/novedadesImportador.js');
 const { CONTROL_REGISTRY } = await import('./js/controls/registry.js');
 const { sugerirCodigo } = await import('./js/ui/novedadesImportadorConfigEditor.js');
@@ -451,6 +452,51 @@ const conSinCodigo = [
     && summarizeNovedadesImportador(nada).headline.includes('1 valor ilegible'));
   assert('…ni dice que el concepto "no tiene ninguna celda cargada": la tenía y no se leyó',
     !nada.conceptosSinCarga.some(c => c.codigo === '1100') && nada.conceptosSinCarga.some(c => c.codigo === '2500'));
+}
+
+// ── El importador nunca lleva un valor adivinado, y lo sumado se dice ─────────
+{
+  const { semaforoTierOf } = await import('./js/controls/semaforo.js');
+  const enc = [['Unidad Organizativa', '1132', 'PLANTA NORTE'], ['Legajo', 'Apellido y Nombres', '1100', '2500']];
+  const enElF2 = (r) => JSON.stringify(buildF2Aoa(r).slice(2));
+
+  const media = correr([...enc, ['1', 'Sanguinetti', 8, 1], ['2', 'Falcioni', '2$pendiente', 1]]);
+  const sm = summarizeNovedadesImportador(media);
+  assert('una celda leída a medias queda entera afuera del importador',
+    media.filas.find(f => f.legajo === '2').valores.size === 1 && !enElF2(media).includes('2$'));
+  assert('…con su motivo, y sin verde',
+    media.afuera.some(a => a.legajo === '2' && a.motivo === 'valor_no_parseable' && /mitad/.test(a.detalle)) && semaforoTierOf(sm, 2) !== 'ok');
+
+  const horas = correr([...enc, ['1', 'Sanguinetti', 8, 1], ['2', 'Falcioni', '8hs', 1]]);
+  assert('"8hs" no viaja como 8', horas.filas.find(f => f.legajo === '2').valores.size === 1
+    && semaforoTierOf(summarizeNovedadesImportador(horas), 2) !== 'ok');
+
+  const encDup = [['Unidad Organizativa', '1132', null, null], ['Legajo', 'Apellido y Nombres', '2500', '2500']];
+  const dup = correr([...encDup, ['1', 'Sanguinetti', '1$100', '1$250'], ['2', 'Falcioni', '1$100', null]]);
+  const sd = summarizeNovedadesImportador(dup);
+  assert('dos columnas con el mismo código se suman en una novedad',
+    dup.summary.novedadesSumadas === 1 && celdaF2(dup.filas.find(f => f.legajo === '1').valores.get('2500')) === '2$350');
+  assert('…se dice, y el control no sale verde',
+    semaforoTierOf(sd, 2) === 'warn' && sd.status === 'warning'
+    && sd.insights.some(i => /mismo código/.test(i.label) && i.value === 1));
+  assert('…y no se cuenta como un empleado con varias filas', dup.summary.legajosConsolidados === 0);
+  const sinCruce = correr([...encDup, ['1', 'Sanguinetti', '1$100', null], ['2', 'Falcioni', null, '1$250']]);
+  assert('si nadie tiene las dos cargadas no se sumó nada: verde',
+    sinCruce.summary.novedadesSumadas === 0 && semaforoTierOf(summarizeNovedadesImportador(sinCruce), 2) === 'ok');
+
+  const vieja = { ...dup, columnasSumadas: undefined, summary: { ...dup.summary, novedadesSumadas: undefined } };
+  const sv = summarizeNovedadesImportador(vieja);
+  assert('una corrida guardada antes de este aviso no inventa ninguno',
+    semaforoTierOf(sv, 2) === 'ok' && !/undefined|NaN/.test(JSON.stringify(sv)));
+  const sumaDos = res => chequeosDelArmado(res).find(c => /suma dos columnas/.test(c.label));
+  assert('…ni muestra con tilde un chequeo que en ese momento no se hacía', sumaDos(vieja) === undefined
+    && sumaDos({ ...vieja, summary: { ...vieja.summary, novedadesSumadas: 0 } }).ok === true
+    && sumaDos({ ...vieja, summary: { ...vieja.summary, novedadesSumadas: 2 } }).ok === false);
+
+  const deci = correr([...enc, ['1', 'Sanguinetti', 0.1, '1$1236,3'], ['1', 'Sanguinetti', 0.2, '1$0,1']]);
+  const v = deci.filas[0].valores;
+  assert('la suma de dos filas no arrastra decimales de más',
+    celdaF2(v.get('1100')) === 0.3 && celdaF2(v.get('2500')) === '2$1236,4');
 }
 
 console.log(`\n${ok} OK, ${fail} FAIL`);

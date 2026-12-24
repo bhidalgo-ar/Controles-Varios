@@ -21,6 +21,8 @@ const {
   estadoInicial,
   sinResolverEnNinguno,
   precargar,
+  columnaQueReaparecio,
+  renderConceptMap,
   NO_LIQUIDADO,
 } = await import('./js/ui/variacionesConceptMap.js');
 
@@ -140,6 +142,30 @@ assert('precargar cae al fallback por código si el guardado ya no está en los 
   // La config es por cliente: otro cliente no hereda el mapeo.
   const deOtroCliente = await getControlConfig('OTROPOF', 'variaciones_concept_map');
   assert('el mapeo no se filtra a otro cliente', !deOtroCliente);
+}
+
+// ── El concepto marcado "no se liquidó" que volvió a aparecer ────────────────
+
+{
+  const [mensuales] = grupos[0].entradas.filter(e => e.codigo === '1000');
+  assert('marcado "no se liquidó" y el archivo trae la columna: se detecta',
+    columnaQueReaparecio(HEADERS_MENSUALIZADOS, mensuales, NO_LIQUIDADO) === '1000 - Sueldo mensual');
+  assert('si el archivo no la trae, no', columnaQueReaparecio(HEADERS_JORNALIZADOS, mensuales, NO_LIQUIDADO) === null);
+  assert('si no está marcado, tampoco', columnaQueReaparecio(HEADERS_MENSUALIZADOS, mensuales, '1000 - Sueldo mensual') === null);
+
+  const lado = headers => ({ headers, label: 'un período' });
+  const dibujar = (headers) => {
+    const host = { innerHTML: '', addEventListener() {} };
+    const estado = estadoInicial({ grupos, headersAnterior: headers, headersActual: headers,
+      guardado: { anterior: { 1000: NO_LIQUIDADO, 899999: NO_LIQUIDADO }, actual: { 1000: NO_LIQUIDADO, 899999: NO_LIQUIDADO } } });
+    renderConceptMap(host, { grupos, anterior: lado(headers), actual: lado(headers), estado });
+    return { html: host.innerHTML, estado };
+  };
+  const volvio = dibujar(HEADERS_MENSUALIZADOS);
+  assert('la fila queda abierta y avisa qué columna trae el archivo',
+    volvio.html.includes('Marcado «no se liquidó», pero la columna está en el archivo') && volvio.html.includes('Este archivo trae la columna "1000 - Sueldo mensual"'));
+  assert('no se cambia sola la marca del analista', volvio.estado.actual['1000'] === NO_LIQUIDADO);
+  assert('sin la columna, sigue plegada y sin aviso', !dibujar(HEADERS_SIN_NINGUNO).html.includes('Este archivo trae la columna'));
 }
 
 console.log(`\n${ok} ✓  ${fail} ✗`);

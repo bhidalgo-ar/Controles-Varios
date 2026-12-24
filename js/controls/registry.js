@@ -918,7 +918,7 @@ export const CONTROL_REGISTRY = {
     // El reporte tiene que cerrar EXACTO contra el archivo de origen — es plata
     // que el banco va a acreditar. Ese cuadre mide siempre al centavo (D-069).
     ownTolerance: {
-      note: 'Cierra al centavo contra la suma de las filas leídas del archivo de Axton: es lo que el banco va a acreditar.',
+      note: 'Cierra al centavo contra el TOTAL GENERAL del archivo de Axton: es lo que el banco va a acreditar.',
     },
     label:       'Acreditaciones — Generar Reporte',
     scope:       'sistema',
@@ -926,12 +926,12 @@ export const CONTROL_REGISTRY = {
     appliesWhen: () => true,
     description: 'Ordena las acreditaciones del mes del export de Axton en un archivo limpio: '
       + 'una hoja por acreditación (tipo de liquidación × fecha) más una hoja CONTROL que las '
-      + 'lista con su total y cierra contra la suma de las filas leídas del archivo.',
+      + 'lista con su total y cierra contra el TOTAL GENERAL del archivo.',
     help: {
       what: 'Toma el export de Acreditaciones de Axton (una fila por legajo y liquidación) y lo '
         + 'parte en una hoja por acreditación real: cada tipo de liquidación en cada fecha de '
         + 'acreditación, mergeando los listados del mismo pago. La hoja CONTROL numera las listas '
-        + 'con su fecha y total, y cierra con fórmulas contra la suma de las filas leídas del archivo de Axton.',
+        + 'con su fecha y total, y cierra con fórmulas contra el TOTAL GENERAL del archivo de Axton.',
       how: [
         'Bajá el export de Acreditaciones (contacred) del período desde Axton.',
         'Cargalo en el Paso 2 cuando te lo pida.',
@@ -1773,18 +1773,17 @@ export const CONTROL_REGISTRY = {
   m4p_netos: {
     id: 'm4p_netos',
     ...META4_PAQUETE,
-    ownTolerance: { note: `Marca la variación del neto habitual de más de ${UMBRAL_NETOS_PCT} % contra el mes anterior, o del porcentaje cargado en "Parámetros del cliente". ` + NOTA_PAQUETE },
+    ownTolerance: { note: `Marca la variación del neto habitual, o de los haberes habituales, de más de ${UMBRAL_NETOS_PCT} % contra el mes anterior, o del porcentaje cargado en "Parámetros del cliente". ` + NOTA_PAQUETE },
     label: 'Variación de netos',
-    description: `Compara el neto de cada legajo contra el del mes anterior, sin contar retroactivos, anticipos ni haberes no habituales, y marca las variaciones de más de ${UMBRAL_NETOS_PCT} % (o del porcentaje que tenga cargado el cliente).`,
+    description: `Compara el neto de cada legajo contra el del mes anterior, sin contar retroactivos, anticipos ni haberes no habituales, y también sus haberes habituales; marca las variaciones de más de ${UMBRAL_NETOS_PCT} % (o del porcentaje que tenga cargado el cliente).`,
     help: {
       what: 'Suma por legajo el neto (concepto 9000, o el que el cliente tenga cargado como parámetro) de todas las '
         + 'pagas del mes y del anterior; los pagos imputados a un mes anterior entran en el neto del mes y se muestran '
         + 'aparte como retroactivo. Los egresos del mes quedan fuera. Además arma el neto "habitual": sin retroactivo, '
         + 'sin los anticipos que se cubren con lo pagado y sin los haberes que el legajo no cobró en alguno de los '
         + `${MESES_HABITUAL} meses anteriores al controlado. Marca si el habitual varía más del umbral (o el neto entero, `
-        + `si el legajo no tiene habitual), y `
-        + 'siempre un anticipo descontado sin pagar. Al lado muestra la variación de los haberes habituales (sin horas '
-        + 'extras, vacaciones ni enfermedad) como contexto.',
+        + `si el legajo no tiene habitual), si los haberes habituales (sin horas extras, vacaciones ni enfermedad) `
+        + 'varían más del umbral aunque el neto no se mueva, y siempre un anticipo descontado sin pagar.',
       how: [
         'Pedí la extracción del cliente y el período en el tablero de Extracciones Meta4.',
         'Cuando esté Lista, abrí "Paquete Meta4" desde el menú del cliente y soltá la carpeta.',
@@ -2238,7 +2237,8 @@ export const CONTROL_REGISTRY = {
     help: {
       what: 'Lee el archivo que se le manda al banco (TXT con el formato de cada banco, o un Excel) y busca a cada empleado '
         + 'por CUIL o legajo, empareja cada acreditación con una paga por el importe y marca la que no coincide con el '
-        + 'neto. No controla la fecha de acreditación que trae el archivo. También compara el CBU del archivo contra el '
+        + 'neto. Si el archivo trae la fecha de acreditación (Santander, BBVA) y no cae en el mes ni cerca de una de sus '
+        + 'pagas, avisa que puede ser el archivo de otro mes. También compara el CBU del archivo contra el '
         + 'vigente en el maestro. '
         + 'Suma las cuentas partidas por legajo, marca los netos sin acreditación, los acreditados sin neto, los duplicados '
         + 'de otro mes, las cuentas en dólares y el archivo que no trae su registro de control al final. El resultado es '

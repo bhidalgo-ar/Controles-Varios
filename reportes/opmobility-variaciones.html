@@ -620,7 +620,15 @@ function parseTabulado(buffer, conceptos, nombreArchivo) {
       const idx = idxPorCodigo[cod];
       valores[cod] = idx === undefined ? 0 : toNumber(limpiarCelda(celdas[idx]));
     });
-    empleados[legajo] = { legajo, nombre: limpiarCelda(celdas[1]), valores };
+    // El tabulado trae una fila por liquidación: el que tiene la mensual y otro pago
+    // del mismo período aparece dos veces, y las dos se suman.
+    const previo = empleados[legajo];
+    if (previo) {
+      codigos.forEach(cod => { previo.valores[cod] += valores[cod]; });
+      previo.liquidaciones++;
+      return;
+    }
+    empleados[legajo] = { legajo, nombre: limpiarCelda(celdas[1]), valores, liquidaciones: 1 };
   });
 
   const cantidadEmpleados = Object.keys(empleados).length;
@@ -1062,14 +1070,28 @@ function juntarAvisos(reporte, periodoAnterior, periodoActual) {
     if (p.faltantes.length) {
       avisos.push(`En <b>${esc(p.periodLabel)}</b> no se liquidaron los conceptos ${p.faltantes.map(c => `<code>${esc(c)}</code>`).join(', ')} — se computan en 0,00.`);
     }
-    p.validaciones.filter(v => !v.coincide).forEach(v => {
-      avisos.push(`En <b>${esc(p.periodLabel)}</b> el total del concepto <code>${esc(v.codigo)}</code> no coincide con la fila TOTAL GENERAL del tabulado: archivo ${fmtMoney(v.totalArchivo)} vs calculado ${fmtMoney(v.totalCalculado)}.`);
-    });
+    // Un período guardado antes no trae la cuenta de liquidaciones: de ése no se dice nada.
+    const conVarias = Object.keys(p.empleados).filter(leg => p.empleados[leg].liquidaciones > 1).length;
+    if (conVarias) {
+      avisos.push(`En <b>${esc(p.periodLabel)}</b> ${fmtInt(conVarias)} ${conVarias === 1 ? 'empleado vino' : 'empleados vinieron'} con más de una liquidación: se sumaron.`);
+    }
   });
   if (periodoAnterior.cantidadEmpleados !== periodoActual.cantidadEmpleados) {
     avisos.push(`La dotación cambió entre períodos: ${fmtInt(periodoAnterior.cantidadEmpleados)} empleados en ${esc(periodoAnterior.periodLabel)} vs ${fmtInt(periodoActual.cantidadEmpleados)} en ${esc(periodoActual.periodLabel)}.`);
   }
   return avisos;
+}
+
+/**
+ * Los conceptos que no dan el TOTAL GENERAL del tabulado. Con alguno, el reporte no
+ * sale: es un PDF para el cliente y un aviso arriba no viaja con él.
+ */
+function totalesQueNoCierran(periodos) {
+  const lista = [];
+  periodos.forEach(p => (p.validaciones || []).filter(v => !v.coincide).forEach(v => {
+    lista.push(`<b>${esc(p.periodLabel)}</b>, concepto <code>${esc(v.codigo)}</code>: el tabulado dice ${fmtMoney(v.totalArchivo)} y la suma de los empleados da ${fmtMoney(v.totalCalculado)}.`);
+  }));
+  return lista;
 }
 
 async function generar(reporte) {
@@ -1102,6 +1124,14 @@ async function generar(reporte) {
     // El período más viejo va siempre a la izquierda, sin importar en qué orden se cargaron.
     let anterior = periodoAnterior, actual = periodoActual;
     if (anterior.periodKey > actual.periodKey) { anterior = periodoActual; actual = periodoAnterior; }
+
+    const noCierran = totalesQueNoCierran([anterior, actual]);
+    if (noCierran.length) {
+      // Se esconde el reporte anterior: si queda a la vista, parece el de estos archivos.
+      el(`res-${reporte.id}`).classList.remove('show');
+      mostrarMensaje(reporte.id, 'error', `No se generó el reporte: hay totales que no cierran contra la fila TOTAL GENERAL.<ul>${noCierran.map(t => `<li>${t}</li>`).join('')}</ul>Volvé a bajar el tabulado de ese período y cargalo de nuevo. Si es un período que estaba guardado en este navegador, cargá su archivo en lugar de elegirlo de la lista.`);
+      return;
+    }
 
     const ocultarSinValor = el(`chk-${reporte.id}`).checked;
     const secciones = construirSecciones(reporte, anterior, actual, ocultarSinValor);

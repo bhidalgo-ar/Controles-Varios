@@ -38,6 +38,7 @@ import { legajosDeFilas } from './consolidate.js';
 import { readSiradigZip, choosePresentations, totalByType, totalOtherJobs, onlyDigits, AVISOS_XML } from '../parsers/siradigXmlParser.js';
 import { RUBROS_SIRADIG, COLS_SIN_RUBRO, OTROS_EMPLEOS, NO_DEDUCIBLE_POR_ANIO, PARENTESCOS_ARCA, LETRAS_META4, NOMBRE_CATEGORIA,
   CARGAS_POR_ANIO, expectedDependents } from './siradigArca.js';
+import { legajosDudosos, textoVariasSociedades } from './meta4PaqueteSociedades.js';
 import { resumenStats, resumenPorLegajo } from './resumenStats.js';
 import { renderResumenDetalle, renderVerdict, renderTiles, renderIssues, renderChecks } from '../ui/resultBlocks.js';
 import { renderPlanillaPanel } from '../ui/planillaPanel.js';
@@ -53,6 +54,9 @@ const TOL_PESO = 1;
 const TOL_IGUAL = 0.01;
 /** Ruido del float: lo que el script hace exacto en Decimal, acá se compara con este margen. */
 const EPS = 1e-7;
+
+/** Un semestre tiene como máximo 180 días para el tope del SAC. */
+const DIAS_SEMESTRE = 180;
 
 /** Alícuotas de aportes personales: son de la ley (24.241 art. 11, 19.032 y 23.660). */
 const ALICUOTAS = { jub: 0.11, ley: 0.03, os: 0.03 };
@@ -397,6 +401,9 @@ function colsSac(p) {
  *   3. los días de egreso (3814/3824, DIAS_SAC_EGR_1/_2).
  * Si no hay ninguna, los días desde el inicio del semestre (o el alta) hasta la
  * baja del mes, con un máximo de 180.
+ * `repetidos`: en cuántas pagas del mes vinieron los días cuando entre todas
+ * suman más de 180 (un semestre no tiene más); 0 si no pasa. No cambia los días:
+ * si Meta4 los repite en la segunda paga falta confirmarlo con un paquete real.
  */
 function diasSac(p, leg, period) {
   const [a, m] = period.split('-').map(Number);
@@ -417,8 +424,11 @@ function diasSac(p, leg, period) {
       if (!col || !p.colsRl.has(col)) continue;
       let v = Math.round(p.suma(leg, period, [col]) * factor * 1e4) / 1e4;
       // las unidades vienen con 4 decimales; un semestre tiene como máximo 180 días
-      if (factor !== 1) v = Math.min(Math.round(v), 180);
-      if (v > 0) return { dias: v, fuente: texto(col) + otro, tipo: tipo + otro };
+      if (factor !== 1) v = Math.min(Math.round(v), DIAS_SEMESTRE);
+      if (v > 0) {
+        const pagas = new Set(p.entradas(leg, period).filter(t => t.cols.get(col)).map(t => `${t.pago}|${t.imput}`)).size;
+        return { dias: v, fuente: texto(col) + otro, tipo: tipo + otro, repetidos: v > DIAS_SEMESTRE && pagas > 1 ? pagas : 0 };
+      }
     }
   }
   const semIni = `${a}-${sem === 1 ? '01' : '07'}-01`;
@@ -462,13 +472,24 @@ function runM4pAportesSacCalculo(_primaryRows, _tabRows, mapping) {
 
   const filas = [];
   const porFuente = new Map();
+  /**
+   * Los días del semestre vienen en dos pagas y suman más de 180: el tope se calculó con más días que los de un
+   * semestre, así que ni la coincidencia ni la diferencia valen. No se corrige la cuenta: se avisa, a confirmar.
+   */
+  const avisarDiasRepetidos = (fila, repetidos) => {
+    if (!repetidos) return;
+    const con180 = Math.min(fila.sac, centavos(fila.tope * DIAS_SEMESTRE / 360));
+    Object.assign(fila, { ...(fila.alerta ? {} : { aviso: true }), diasRepetidos: true, sugerencia: null,
+      obs: `${fila.obs ? `${fila.obs} ` : ''}A confirmar: los días del semestre vienen en ${repetidos} pagas del mes y suman ${cant(fila.dias)}, más de los 180 de un semestre. `
+        + `Si Meta4 los repitió en cada paga, el tope quedó más alto de lo que corresponde: con 180 días la base esperada sería ${pesos(con180)}${fila.baseM4 === null ? '' : ` y Meta4 tomó ${pesos(fila.baseM4)}`}.` });
+  };
   for (const l of legs) {
     const soc = p.sociedad.get(l);
     const { valor: tope, nota } = valorSociedad(p, PARAM_SOCIEDAD.tope, soc, p.fechaPago(l, period));
     if (tope === null) return noCorrio(period, [`tope de aportes: ${nota}`]);
     const sac = centavos(p.suma(l, period, cSac));
     // v3: en una liquidación final los días van en la columna de egreso (o salen de la fecha de baja)
-    const { dias, fuente, tipo } = diasSac(p, l, period);
+    const { dias, fuente, tipo, repetidos } = diasSac(p, l, period);
     const fila = { legajo: l, sac, dias: dias || null, fuente, tope, baseEsp: null, baseM4: null, dif: null, alerta: false, sugerencia: null, obs: '' };
     filas.push(fila);
     if (dias <= 0) {
@@ -487,6 +508,7 @@ function runM4pAportesSacCalculo(_primaryRows, _tabRows, mapping) {
         Object.assign(fila, { alerta: true, sugerencia: 'real',
           obs: `SAC ${pesos(sac)}, ${dias} días (${fuente}), tope ${pesos(tope)}: base del SAC esperada ${pesos(baseEsp)} y Meta4 tomó ${pesos(impo)} (columna ${colImpo}).` });
       }
+      avisarDiasRepetidos(fila, repetidos);
       continue;
     }
     const real = {}, esp = {}, dif = {};
@@ -501,6 +523,7 @@ function runM4pAportesSacCalculo(_primaryRows, _tabRows, mapping) {
         obs: `SAC ${pesos(sac)}, ${dias} días (${fuente}), tope ${pesos(tope)}, base esperada ${pesos(baseEsp)}. Aportes SAC liquidados `
           + `${pesos(real.jub)} / ${pesos(real.ley)} / ${pesos(real.os)}; esperados ${pesos(esp.jub)} / ${pesos(esp.ley)} / ${pesos(esp.os)}.` });
     }
+    avisarDiasRepetidos(fila, repetidos);
   }
   const notas = contexto(p);
   notas.push(colImpo
@@ -509,7 +532,10 @@ function runM4pAportesSacCalculo(_primaryRows, _tabRows, mapping) {
   notas.push('Días del semestre: columna del semestre; en liquidaciones finales, unidades de egreso (3811/3821) × 180 como en la fórmula del SAC imponible, '
     + 'o los días de egreso (DIAS_SAC_EGR_1/_2); después lo mismo del otro semestre; si no hay nada, desde el inicio del semestre hasta la baja (máximo 180). '
     + `Legajos por fuente: ${[...porFuente].sort().map(([k, n]) => `${k} ${n}`).join(', ') || 'ninguno'}.`);
+  const conDiasRepetidos = filas.filter(f => f.diasRepetidos).length;
   return { ...base, filas, notas, conBaseMeta4: !!colImpo, legajosAlerta: legajosDeFilas(filas),
+    // Con el tope calculado sobre más de 180 días la coincidencia no prueba nada: el control no sale verde.
+    ...(conDiasRepetidos ? { fueraDeLegajo: [`${plural(conDiasRepetidos, 'legajo con los días del semestre repetidos', 'legajos con los días del semestre repetidos')} en dos o más pagas del mes (suman más de 180): a confirmar, el tope puede estar mal calculado`] } : {}),
     conteos: { evaluados: legs.length, alertas: filas.filter(f => f.alerta).length } };
 }
 
@@ -532,6 +558,7 @@ const T_SIR = {
   cuilDesconocido: 'CUIL que no está en Meta4',
   otroAgente: 'Eligió otro agente de retención (sección B)',
   otraImportacion: 'Meta4 tiene otra importación en otra empresa',
+  importacionRepetida: 'Dos importaciones con la misma fecha: no se sabe cuál vale',
   zipViejo: 'El ZIP es más viejo que la importación',
   masNueva: 'Meta4 tiene una presentación más nueva que el ZIP',
   presDistintas: 'Presentaciones distintas: no se compara',
@@ -591,6 +618,19 @@ function importadoPorLegajo(p, tabla, anio) {
     out.get(l).push(r);
   }
   return out;
+}
+
+/**
+ * La fila importada más nueva por fecha de proceso (y, si empatan, por la de
+ * presentación): la tabla puede traer más de una importación del mismo legajo y
+ * la que vale es la última, venga en el orden que venga. `dudosa`: hay otra con
+ * las mismas dos fechas y otros importes, y no se puede saber cuál vale.
+ */
+function ultimaImportacion(filas) {
+  const orden = (r) => `${txt(r.FEC_PROCESO)}|${txt(r.FEC_ULT_PRES)}`;
+  const xs = [...filas].sort((a, b) => (orden(a) < orden(b) ? 1 : orden(a) > orden(b) ? -1 : 0));
+  const importes = (r) => [...Object.values(RUBROS_SIRADIG).flatMap(x => x.cols), ...COLS_SIN_RUBRO].map(c => numSir(r[c]) || 0).join('|');
+  return { row: xs[0] || null, varias: xs.length > 1, dudosa: xs.some(r => orden(r) === orden(xs[0]) && importes(r) !== importes(xs[0])) };
 }
 
 const fechaMax = (filas, col) => (filas || []).map(r => fechaPaquete(r[col])).filter(Boolean).sort().pop() || null;
@@ -728,6 +768,7 @@ function cruceSiradig(mapping) {
   return cruce;
 }
 
+const NO_SE_PUDO_LEER = 'No se pudo leer:';
 /** Notas comunes al 13 y al 14 sobre lo que se leyó del ZIP, y lo que quedó fuera de la cuenta de legajos. */
 function notasDelZip(cruce, notas, fueraDeLegajo) {
   const { zip, anio } = cruce;
@@ -738,7 +779,7 @@ function notasDelZip(cruce, notas, fueraDeLegajo) {
   if (zip.sinFecha) notas.push(`${plural(zip.sinFecha, 'ZIP no trae', 'ZIP no traen')} la fecha en que se bajó de ARCA: no se puede saber si es más viejo que la importación.`);
   if (zip.errores.length) {
     fueraDeLegajo.push(`${plural(zip.errores.length, 'archivo del F.572 que no se pudo leer', 'archivos del F.572 que no se pudieron leer')}`);
-    notas.push(`No se pudo leer: ${zip.errores.join('; ')}.`);
+    notas.push(`${NO_SE_PUDO_LEER} ${zip.errores.join('; ')}.`);
   }
 }
 
@@ -778,7 +819,7 @@ function runM4pSiradigCalculo(_primaryRows, _tabRows, mapping) {
   }
 
   const filas = [];
-  const cuenta = { coinciden: 0, conDiferencia: 0, sinComparar: 0, unSoloLado: 0, otroAgente: 0 };
+  const cuenta = { coinciden: 0, conDiferencia: 0, sinComparar: 0, unSoloLado: 0, otroAgente: 0, variasImportaciones: 0 };
   for (const P of personas) {
     const x = P.x;
     const comun = { legajo: P.legajo ?? '', presentacion: x ? textoPres(x) : null, importada: P.pres?.importada ?? null, sugerencia: null };
@@ -827,7 +868,11 @@ function runM4pSiradigCalculo(_primaryRows, _tabRows, mapping) {
             : `Meta4 tiene la presentación del ${pres.importada} y el ZIP trae la del ${x.date}, más vieja. Hay que conseguir la bajada que se usó.`, cmpPres);
       }
       // Los rubros: total del año de cada tipo contra la suma de sus columnas.
-      const tot = totalByType(x), row = m.ded[0] || null;
+      const tot = totalByType(x), { row, varias, dudosa } = ultimaImportacion(m.ded);
+      if (varias) cuenta.variasImportaciones++;
+      if (dudosa) {
+        sin(T_SIR.importacionRepetida, `Meta4 tiene ${m.ded.length} filas de deducciones de ${anio} para el legajo y las más nuevas tienen la misma fecha de proceso: no se sabe cuál vale. Los importes se compararon contra una de ellas.`);
+      }
       const noDedAviso = new Set();
       for (const [tipo, rub] of Object.entries(RUBROS_SIRADIG)) {
         const vx = tot[tipo] || 0;
@@ -908,6 +953,9 @@ function runM4pSiradigCalculo(_primaryRows, _tabRows, mapping) {
   notas.push('La presentación: si el empleado presentó después de la importación, falta reimportar; si la importación es posterior y quedó una presentación más vieja, importó una vieja; '
     + 'si Meta4 tiene una presentación más nueva que la del ZIP, no se compara (hay que conseguir la bajada que se usó).');
   notas.push(`${cuenta.coinciden} coinciden, ${cuenta.conDiferencia} con diferencia, ${cuenta.sinComparar} sin comparar, ${cuenta.unSoloLado} de un solo lado (ZIP o Meta4), ${cuenta.otroAgente} con otro agente de retención.`);
+  if (cuenta.variasImportaciones) {
+    notas.push(`${plural(cuenta.variasImportaciones, 'legajo tiene', 'legajos tienen')} más de una importación de deducciones de ${anio} en Meta4: se comparó la de fecha de proceso más nueva.`);
+  }
   if (!noDed) notas.push(`[FALTA: lista de lo que no se deduce en ${anio}] No se avisa qué rubros declarados no se deducen ese año.`);
   const conLegajo = personas.filter(P => P.legajo !== null);
   // "Sin comparar" se muestra como hallazgo pero no cuenta como legajo para revisar: deja el control en amarillo (Guille, 06/12/2026).
@@ -932,20 +980,26 @@ const categoriaArca = (cod) => PARENTESCOS_ARCA[String(cod ?? '').trim()]?.categ
  * `siradig_familiares`. Se busca al familiar por su documento (columna CUIL_F,
  * si el paquete la trae) o por su fecha de nacimiento; si no hay ninguna de las
  * dos, por lo declarado (categoría, meses y porcentaje). Devuelve los hallazgos
- * en castellano: { graves: string[], sinComparar: string[] }.
+ * en castellano: { graves: string[], sinComparar: string[], avisos: string[] }.
  */
 function compararCargas(x, filasFam, motivoSin) {
   const filasM = filasFam.filter(r => txt(r.PARENTESCO) !== '');
-  const graves = [], sinComparar = [];
+  const graves = [], sinComparar = [], avisos = [];
   if (motivoSin) {
     if (x.dependents.length || filasM.length) sinComparar.push(`${motivoSin} (cargas de familia: ${x.dependents.length} en el XML, ${filasM.length} en Meta4)`);
-    return { graves, sinComparar };
+    return { graves, sinComparar, avisos };
   }
   const catM = (r) => { const pm = txt(r.PARENTESCO).toUpperCase(); return /^\d+$/.test(pm) ? categoriaArca(pm) : LETRAS_META4[pm] || null; };
+  const mismosMeses = (cx, r) => numSir(r.MES_DESDE) === cx.monthFrom && numSir(r.MES_HASTA) === cx.monthTo
+    && (cx.percentage === null || numSir(r.PORCENTAJE) === cx.percentage);
+  // El 103 (hijo de 18 a 24) se declara pero no es carga: no tiene letra en Meta4, así que se reconoce por el mismo número.
+  const mismoSinCategoria = (cx, r) => {
+    const cod = String(cx.relationship ?? '').trim();
+    return !!PARENTESCOS_ARCA[cod] && !categoriaArca(cod) && txt(r.PARENTESCO) === cod;
+  };
   const iguales = (cx, r) => {
     const cat = categoriaArca(cx.relationship);
-    return !!cat && catM(r) === cat && numSir(r.MES_DESDE) === cx.monthFrom && numSir(r.MES_HASTA) === cx.monthTo
-      && (cx.percentage === null || numSir(r.PORCENTAJE) === cx.percentage);
+    return ((!!cat && catM(r) === cat) || mismoSinCategoria(cx, r)) && mismosMeses(cx, r);
   };
   const usadas = new Set(), pares = new Map();
   const emparejar = (criterio) => {
@@ -962,6 +1016,7 @@ function compararCargas(x, filasFam, motivoSin) {
   const sinClave = (cx, r) => !(cx.birthDate && fechaPaquete(r.FEC_NAC)) && !(cx.document && onlyDigits(r.CUIL_F));
   emparejar((cx, r) => sinClave(cx, r) && iguales(cx, r));
   emparejar((cx, r) => sinClave(cx, r) && !!categoriaArca(cx.relationship) && catM(r) === categoriaArca(cx.relationship));
+  emparejar((cx, r) => sinClave(cx, r) && mismoSinCategoria(cx, r));
   x.dependents.forEach((cx, i) => {
     const cat = categoriaArca(cx.relationship);
     const rotulo = `${NOMBRE_CATEGORIA[cat] || `parentesco ${cx.relationship}`} (${textoCarga(cx.relationship, cx.monthFrom, cx.monthTo, cx.percentage)})`;
@@ -969,12 +1024,13 @@ function compararCargas(x, filasFam, motivoSin) {
     const r = filasM[pares.get(i)];
     const pm = txt(r.PARENTESCO);
     if (!iguales(cx, r)) graves.push(`${T_SIR.cargaDistinta}: en ARCA ${rotulo}; en Meta4 ${textoCarga(pm, numSir(r.MES_DESDE), numSir(r.MES_HASTA), numSir(r.PORCENTAJE))}`);
+    else if (mismoSinCategoria(cx, r)) avisos.push(`${rotulo}: es un hijo de 18 a 24 años, que no suma importe, y quedó importado con el número de ARCA. No se pudo confirmar cómo lo guarda Meta4`);
     else if (/^\d+$/.test(pm)) graves.push(`${T_SIR.numero}: ${rotulo}. Meta4 no la va a computar: hay que reimportar`);
   });
   filasM.forEach((r, k) => {
     if (!usadas.has(k)) graves.push(`${T_SIR.cargaDeMas}: ${textoCarga(txt(r.PARENTESCO), numSir(r.MES_DESDE), numSir(r.MES_HASTA), numSir(r.PORCENTAJE))}`);
   });
-  return { graves, sinComparar };
+  return { graves, sinComparar, avisos };
 }
 
 /**
@@ -1030,7 +1086,7 @@ function runM4pCargasFamiliaCalculo(_primaryRows, _tabRows, mapping) {
     const fila = { legajo: l, familiares: esA ? cargasXml.length : null, enMeta4: famM4.length, mesTope: null, final: false,
       espC: null, compC: comp?.C ?? null, difC: null, espH: null, compH: comp?.H ?? null, difH: null,
       pago: k?.pago ?? null, presentacion: x ? textoPres(x) : null, alerta: false, sugerencia: null, obs: '' };
-    const hallazgos = [], sinComp = [];
+    const hallazgos = [], sinComp = [], avisosFila = [];
     declarados += cargasXml.length;
 
     // (a) familiar por familiar
@@ -1038,6 +1094,7 @@ function runM4pCargasFamiliaCalculo(_primaryRows, _tabRows, mapping) {
       const r = compararCargas(x, P.m.fam, P.pres.motivoSin);
       hallazgos.push(...r.graves);
       sinComp.push(...r.sinComparar.map(s => `Sin comparar. ${s}`));
+      avisosFila.push(...r.avisos);
     } else if (P?.tipo === 'A_sin_importar' && cargasXml.length) {
       hallazgos.push(`${T_SIR.noImportado}: declaró ${plural(cargasXml.length, 'carga de familia', 'cargas de familia')} en el F.572 (${textoPres(x)}) y Meta4 no tiene nada importado`);
     } else if (P?.tipo === 'solo_meta4' && famM4.length) {
@@ -1087,7 +1144,8 @@ function runM4pCargasFamiliaCalculo(_primaryRows, _tabRows, mapping) {
         }
       }
     }
-    if (hallazgos.length || sinComp.length) Object.assign(fila, { alerta: true, obs: `${[...hallazgos, ...sinComp].join('. ')}.` });
+    if (hallazgos.length || sinComp.length) Object.assign(fila, { alerta: true, obs: `${[...hallazgos, ...sinComp, ...avisosFila].join('. ')}.` });
+    else if (avisosFila.length) Object.assign(fila, { aviso: true, obs: `${avisosFila.join('. ')}.` });
     // Sólo "sin comparar": se muestra, pero no cuenta como legajo para revisar y deja el control en amarillo (Guille, 06/12/2026).
     if (!hallazgos.length && sinComp.length) fila.sinComparar = true;
     filas.push(fila);
@@ -1447,7 +1505,11 @@ function conLoQueNoMiro(controlId, calcular) {
     const res = calcular(primaryRows, tabRows, mapping);
     if (!res || res.error || !mapping?.carga) return res;
     const sinMirar = sinMirarDe(controlId, mapping);
-    return sinMirar.length ? { ...res, sinMirar } : res;
+    // El mismo número de legajo en dos sociedades: acá se tomó como una sola persona. El 19 no agrupa por
+    // legajo (cuenta parámetros por sociedad), así que no le toca. El 13 no exige pagos: se mira el mes, si vino.
+    const variasSociedades = UNIDAD[controlId].unit === 'legajo'
+      ? legajosDudosos(mapping.paquete, mapping.period, Math.max(1, NECESIDADES_FISCAL[controlId].meses)) : [];
+    return { ...res, ...(sinMirar.length ? { sinMirar } : {}), ...(variasSociedades.length ? { variasSociedades } : {}) };
   };
 }
 
@@ -1514,15 +1576,17 @@ function summarizeM4pFiscal(results) {
   }
   const { evaluados, alertas, avisos } = results.conteos;
   const fuera = textoFuera(results);
+  const sociedades = textoVariasSociedades(results);
   const headline = evaluados === 0
     ? `${titulo}: nada para evaluar en el período.`
     : `${titulo}: ${alertas} de ${plural(evaluados, u.uno, u.muchos)} para revisar`
       + (results.conteos.sinComparar ? ` y ${results.conteos.sinComparar} sin poder comparar.` : '.');
   return {
-    status: alertas || fuera || results.conteos.sinComparar ? 'warning' : 'success',
+    status: alertas || fuera || sociedades || results.conteos.sinComparar ? 'warning' : 'success',
     headline: fuera ? `${headline} ${fuera}` : headline,
     insights: [
       ...(fuera ? [{ type: 'warning', label: fuera }] : []),
+      ...(sociedades ? [{ type: 'warning', label: sociedades }] : []),
       ...insightsSinMirar,
       ...(results.conteos.sinComparar ? [{ type: 'warning', label: `${plural(results.conteos.sinComparar, u.uno, u.muchos)} sin poder comparar: se muestran, no cuentan como para revisar y dejan el control en amarillo.` }] : []),
       ...(avisos ? [{ type: 'info', label: `${plural(avisos, u.uno, u.muchos)} con aviso, que no cuenta para el semáforo.` }] : []),
@@ -1535,7 +1599,7 @@ function summarizeM4pFiscal(results) {
     // Un control que no evaluó nada, que dejó algo sin controlar o con hallazgos que no son de un legajo no sale verde (D-107).
     // El CUIL del ZIP que Meta4 no conoce pinta rojo por sí solo (13, criterio del Control IG).
     ...(results.pisoRojo ? { semaforoFloor: 'error' }
-      : evaluados === 0 || results.sinControlar || fuera ? { semaforoFloor: 'warn' } : {}),
+      : evaluados === 0 || results.sinControlar || fuera || sociedades ? { semaforoFloor: 'warn' } : {}),
     diffTotalAmount: null,
     worstCase: null,
     contextNote: '',   // sin nota repetida en cada tarjeta
@@ -1628,13 +1692,14 @@ const quien = (results, f) => (results.controlId === 'm4p_parametros_vigencia'
   : f.legajo ? `Legajo ${f.legajo}` : f.quien || 'Sin legajo');
 
 function renderResumenTab(panel, results) {
-  const { evaluados, alertas, avisos } = results.conteos;
+  const { evaluados, alertas, avisos, sinComparar } = results.conteos;
   const id = results.controlId;
   const u = UNIDAD[id];
   const fuera = textoFuera(results);
   renderVerdict(panel, {
-    tone: alertas || fuera ? 'warn' : 'ok',
-    title: `${TITULOS[id]}: ${alertas} para revisar de ${plural(evaluados, u.uno, u.muchos)}`,
+    // Los que no se pudieron comparar no están bien ni mal: el cartel no puede salir con el tilde verde (igual que la tarjeta).
+    tone: alertas || fuera || sinComparar || results.variasSociedades?.length ? 'warn' : 'ok',
+    title: `${TITULOS[id]}: ${alertas} para revisar de ${plural(evaluados, u.uno, u.muchos)}${sinComparar ? ` y ${sinComparar} sin poder comparar` : ''}`,
     body: (fuera ? `${esc(fuera)} ` : '') + 'Todos los hallazgos salen "a revisar". La sugerencia del control (probablemente explicado o '
       + 'probablemente real) es una pista, no una clasificación: la decide el analista.',
   });
@@ -1660,13 +1725,16 @@ function renderResumenTab(panel, results) {
     sev: f.sugerencia === 'explicado' || (f.aviso && !f.alerta) || f.sinComparar ? 'lo' : 'hi',
     who: quien(results, f),
     what: f.obs || 'Para revisar',
-    why: f.aviso && !f.alerta ? 'Aviso: no cuenta para el semáforo'
+    why: f.diasRepetidos ? 'A confirmar: deja el control en amarillo'
+      : f.aviso && !f.alerta ? 'Aviso: no cuenta para el semáforo'
       : f.sinComparar ? 'Sin poder comparar: no cuenta como para revisar, deja el control en amarillo'
       : SUGERENCIA[f.sugerencia] || 'Sin sugerencia del control',
   }));
   if (items.length) renderIssues(panel, { heading: 'Por dónde empezar', items });
 
   const checks = [];
+  const sociedades = textoVariasSociedades(results);
+  if (sociedades) checks.push({ ok: false, label: sociedades });
   const sinMirar = textoSinMirar(results);
   if (sinMirar) checks.push({ ok: false, label: sinMirar });
   for (const n of results.notas || []) checks.push({ ok: true, label: n });
@@ -1712,18 +1780,27 @@ function renderM4pFiscal(results, container) {
     return;
   }
   container.innerHTML = '';
+  // Lo que quedó afuera (un archivo del ZIP que no se pudo leer) se dice también acá adentro, no sólo en la tarjeta.
+  const fuera = textoFuera(results);
+  const sociedades = textoVariasSociedades(results);
+  const chequeos = () => {
+    const checks = [];
+    if (sociedades) checks.push({ ok: false, label: sociedades });
+    const sinMirar = textoSinMirar(results);
+    if (sinMirar) checks.push({ ok: false, label: sinMirar });
+    for (const n of results.notas || []) checks.push({ ok: !n.startsWith(NO_SE_PUDO_LEER), label: n });
+    if (checks.length) renderChecks(container, { heading: 'Chequeos y notas', items: checks });
+  };
   if (results.sinDato) {
-    renderVerdict(container, { tone: 'warn', title: `${TITULOS[results.controlId]}: no hay nada que medir`, body: esc(results.sinDato) });
+    renderVerdict(container, { tone: 'warn', title: `${TITULOS[results.controlId]}: ${fuera ? 'no se pudo medir nada, y quedó algo sin leer' : 'no hay nada que medir'}`,
+      body: esc(`${results.sinDato}${fuera ? ` ${fuera}` : ''}`) });
+    chequeos();
     return;
   }
   if (results.filas.length === 0) {
-    renderVerdict(container, { tone: 'ok', title: `${TITULOS[results.controlId]}: nada para revisar`,
-      body: `Ningún ${UNIDAD[results.controlId].uno} quedó marcado.` });
-    const checks = [];
-    const sinMirar = textoSinMirar(results);
-    if (sinMirar) checks.push({ ok: false, label: sinMirar });
-    for (const n of results.notas || []) checks.push({ ok: true, label: n });
-    if (checks.length) renderChecks(container, { heading: 'Chequeos y notas', items: checks });
+    renderVerdict(container, { tone: fuera || sociedades ? 'warn' : 'ok', title: `${TITULOS[results.controlId]}: ${fuera || sociedades ? 'nada marcado, pero quedó algo para mirar' : 'nada para revisar'}`,
+      body: `Ningún ${UNIDAD[results.controlId].uno} quedó marcado.${fuera ? ` ${esc(fuera)}` : ''}` });
+    chequeos();
     return;
   }
   renderResumenDetalle(container, {

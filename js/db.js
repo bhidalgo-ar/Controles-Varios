@@ -564,9 +564,13 @@ export async function setConfig(key, value) {
  *   está indexado, así que no hace falta subir la versión de Dexie, y un run
  *   guardado antes de que existiera simplemente no lo trae — la pantalla lo lee
  *   como "sin avisos" en vez de romperse.
+ * @param {string[]} [empresas] - las empresas de la base que cubrió la corrida
+ *   (paquete Meta4). También aditivo: sin el dato no se guarda nada, y la corrida
+ *   vale para todo el cliente, como siempre (ver js/controls/runCompleteness.js).
  */
-export async function createControlRun(clientCode, period, selectedControls, notes = '', warnings = [], diffTolerance = undefined) {
+export async function createControlRun(clientCode, period, selectedControls, notes = '', warnings = [], diffTolerance = undefined, empresas = undefined) {
   const now = new Date().toISOString();
+  const cubre = [...new Set((Array.isArray(empresas) ? empresas : []).map(e => String(e ?? '').trim()).filter(Boolean))].sort();
   // La pregunta y el guardado van juntos: si no, otra pestaña podría borrar al
   // cliente justo en el medio y la corrida quedaría suelta, con sus datos adentro.
   return db.transaction('rw', db.clients, db.controlRuns, async () => {
@@ -580,6 +584,7 @@ export async function createControlRun(clientCode, period, selectedControls, not
       warnings: Array.isArray(warnings)
         ? warnings.filter(w => typeof w === 'string' && w.trim() !== '')
         : [],
+      ...(cubre.length ? { empresas: cubre } : {}),
       isDefinitive: false, createdAt: now, updatedAt: now,
     });
   });
@@ -609,13 +614,14 @@ export async function assertClientExists(clientCode) {
  * @param {object}   run
  * @param {Array<{fileType, fileName, parsedRows, parseMetadata, mapping}>} [run.files]
  * @param {Array<{controlId: string, results: any}>} [run.results]
+ * @param {string[]} [run.empresas]  las empresas que cubrió, si se sabe (ver `createControlRun`)
  * @returns {Promise<number>} el id de la corrida
  */
 export async function saveCompleteControlRun({
-  clientCode, period, selectedControls, notes = '', warnings = [], diffTolerance, files = [], results = [],
+  clientCode, period, selectedControls, notes = '', warnings = [], diffTolerance, files = [], results = [], empresas,
 }) {
   return db.transaction('rw', db.clients, db.controlRuns, db.controlRunFiles, db.controlRunResults, async () => {
-    const runId = await createControlRun(clientCode, period, selectedControls, notes, warnings, diffTolerance);
+    const runId = await createControlRun(clientCode, period, selectedControls, notes, warnings, diffTolerance, empresas);
     for (const f of files) {
       await saveControlRunFile(runId, f.fileType, f.fileName, f.parsedRows, f.parseMetadata, f.mapping);
     }

@@ -73,8 +73,11 @@ El archivo llega como `.xls` pero es **HTML disfrazado** (export del sistema de 
 - Toma como fila de empleado la que tiene la **cantidad de celdas más frecuente** y un legajo numérico en la primera.
 - La fila `TOTAL GENERAL` tiene `colspan=3` en su primera celda, así que sus índices están corridos 2 columnas.
   **No se usa para mapear columnas**, sólo para validar sumas: el total calculado de cada concepto se compara
-  contra el del archivo y cualquier diferencia > 0,05 sale como aviso en pantalla.
-- Un concepto que no se liquidó en el período **no es un error**: se computa 0,00 y se avisa en pantalla.
+  contra el del archivo y cualquier diferencia > 0,05 sale como aviso en pantalla. **[24/12/2026: en el HTML standalone, si un
+  total no cierra no se genera el reporte; ver D-145]**
+- Un concepto que no se liquidó en el período **no es un error**: se computa 0,00 y se avisa en pantalla. **[24/12/2026: si se
+  marcó «No se liquidó» y la columna trae importe, o si la columna confirmada no está en ninguno de los dos archivos, el
+  control no sale en verde; ver D-145]**
 
 ## 3. Salida
 
@@ -87,6 +90,8 @@ El archivo llega como `.xls` pero es **HTML disfrazado** (export del sistema de 
   `Modificación`, pero **el encabezado queda el de la app** (confirmado con Guillermo el 2026-08-10).
 - Acento `#00ACD4`, filas alternadas, variación positiva en verde, negativa en rojo, cero en gris.
 - Cuando el período anterior es 0 el porcentaje no existe: se muestra **`s/base`**, no 100%.
+- **[24/12/2026, ver D-145]** Si el Tabulado no trae la razón social, el PDF dice `[FALTA: razón social]`. El escalón de cada período
+  se mide contra la base de ese período: si la base cambió se avisa, y si no se puede saber no se muestran porcentajes.
 
 ## 4. Persistencia entre períodos
 
@@ -147,7 +152,7 @@ Con los dos tabulados reales de muestra (2ª quincena marzo 2025 y 2ª quincena 
 | El tabulado de marzo llegando como `.xlsx` (guardado desde Excel) | Se detecta la fila de encabezados y se lee período, quincena, tipo, empresa y `TOTAL GENERAL` igual que en el HTML |
 | "Cascarón" de Excel guardado como *página web* (sin la carpeta `.files`) | Corta con un error que explica qué archivo subir |
 | Escalones de `2517` | 4 escalones detectados sobre datos reales |
-| Acentos en nombres (`ACUÑA`, `MORENO JUAN JOSÉ`) | Correctos (decodificación Windows-1252) |
+| Acentos y eñes en los nombres | Correctos (decodificación Windows-1252) |
 | Orden de carga invertido (anterior en el slot de actual) | Se ordena por período: el más viejo siempre queda a la izquierda |
 | Impresión a PDF A4 horizontal, 2 secciones | Salto de página entre secciones, `thead` repetido |
 | Lectura del tabulado por la app (`detectHeaders` + `parseTabuladoControl`) | 83/84 encabezados, 71 empleados, período, quincena, tipo de liquidación y empresa detectados del propio archivo |
@@ -178,6 +183,8 @@ anterior desde IndexedDB está en `ROADMAP.md`, y depende de cerrar esa regla co
 | Empleado sin el concepto en un período | `—` en pantalla (convención del proyecto), `0,00` en el PDF | `0,00` |
 | Salidas | .xlsx, CSV, portapapeles y PDF | PDF |
 | Requiere servidor | Sí (la app usa ES modules) | No |
+| Empleado con dos liquidaciones | Se suman | Se suman y se avisa cuántos son (desde el 24/12/2026, D-145) |
+| Un total que no cierra | Aviso | No genera el reporte (desde el 24/12/2026, D-145) |
 
 ## 9. Pendiente
 

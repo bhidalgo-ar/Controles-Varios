@@ -148,6 +148,36 @@ await guardar('2026-08', { m4p_vacaciones: vacVerde, brutos: {} });
 f = await fila('2026-08');
 assert('un resultado ilegible no rompe el inicio ni deja el mes en verde', f.status.tier === 'unchecked', f.status);
 
+// ── Un mes controlado empresa por empresa (hueco de D-141) ───────────────────
+{
+  const vacRojo = { ...vacVerde, conteos: { evaluados: 2, alertas: 1 }, filas: [{ legajo: '1', alerta: true }] };
+  assert('[ancla] Vacaciones con uno de dos para revisar da rojo', semaforoTierOf(safeSummarize(CONTROL_REGISTRY.m4p_vacaciones, vacRojo), 2) === 'error');
+  let n = 0;
+  const corrida = (empresas, resultado, extra = {}) => ({
+    run: { id: ++n, createdAt: `2026-12-02T10:${String(n).padStart(2, '0')}:00.000Z`, selectedControls: ['m4p_vacaciones'], ...(empresas ? { empresas } : {}), ...extra },
+    rows: [{ controlId: 'm4p_vacaciones', results: resultado }],
+  });
+  const vale = (runs, opts = {}) => latestResultByControl(runs, { registry: CONTROL_REGISTRY, thresholdPct: 2, ...opts }).get('m4p_vacaciones');
+  const aRoja = corrida(['A'], vacRojo), bVerde = corrida(['B'], vacVerde);
+  let v = vale([aRoja, bVerde]);
+  assert('la empresa A en rojo y después la B en verde: el control sigue en rojo, y es el de la A', v.tier === 'error' && v.run.id === aRoja.run.id, v);
+  const aVerde = corrida(['A'], vacVerde);
+  v = vale([aRoja, bVerde, aVerde]);
+  assert('cuando se vuelve a correr la A en verde, el mes queda en verde y muestra la última corrida', v.tier === 'ok' && v.run.id === aVerde.run.id, v);
+  assert('una corrida nueva con las dos juntas reemplaza a las dos', vale([aRoja, bVerde, corrida(['A', 'B'], vacVerde)]).tier === 'ok');
+  assert('una corrida nueva sólo de la A no reemplaza lo que se vio de la B en una corrida de las dos', vale([corrida(['A', 'B'], vacRojo), corrida(['A'], vacVerde)]).tier === 'error');
+  assert('una corrida vieja, sin empresas, la reemplaza cualquiera más nueva de cada empresa que se controló',
+    vale([corrida(null, vacRojo), corrida(['A'], vacVerde), corrida(['B'], vacVerde)]).tier === 'ok');
+  assert('sin empresas guardadas vale la última, como siempre', vale([corrida(null, vacRojo), corrida(null, vacVerde)]).tier === 'ok' && vale([corrida([], vacRojo), corrida(undefined, vacVerde)]).tier === 'ok');
+  assert('«Sin controlar» en una empresa no queda tapado por el verde de la otra', vale([corrida(['A'], { error: 'Sin controlar: falta el archivo.' }), corrida(['B'], vacVerde)]).tier === 'unchecked');
+  const firmada = corrida(['A'], vacRojo, { isDefinitive: true });
+  assert('en la evolución, el definitivo de una empresa no tapa al de la otra', vale([firmada, corrida(['B'], vacVerde, { isDefinitive: true })], { preferDefinitive: true }).run.id === firmada.run.id);
+  const dos = latestResultByControl([
+    { run: { id: 90, createdAt: '2026-12-03T10:00:00Z', selectedControls: ['brutos'] }, rows: [{ controlId: 'brutos', results: brutosRes(0) }] }, aRoja, bVerde],
+  { registry: CONTROL_REGISTRY, thresholdPct: 2 });
+  assert('los demás controles no cambian, y sigue habiendo un resultado por control en el orden de siempre', [...dos.keys()].join() === 'brutos,m4p_vacaciones' && dos.get('brutos').tier === 'ok', [...dos.keys()]);
+}
+
 // ── 5. Las columnas del checklist ────────────────────────────────────────────
 const cols = (client, ran) => checklistControls(client, new Map(), ran).map(c => c.id);
 const todos = Object.values(CONTROL_REGISTRY);
@@ -172,7 +202,27 @@ assert('la variante secundaria sólo tiene columna si se corrió',
   const hero = buildHeroHtml(summaries, [], 2);
   assert('con controles sin resultado el veredicto no es «Listo para liberar»', !hero.html.includes('Listo para liberar') && hero.html.includes('Falta controlar') && hero.overallTier === 'warn');
   assert('ni los cuenta como ejecutados', hero.html.includes('1 de 3 controles ejecutados'));
+  assert('y dice cuántos se controlaron y cuántos no', hero.html.includes('1 controlado · 2 sin controlar'));
   assert('y nombra a los que faltan', hero.html.includes(CONTROL_REGISTRY.brutos.label) && hero.html.includes(CONTROL_REGISTRY.gs_pers.label));
+}
+{
+  // Los que corrieron y no pudieron comparar a nadie: ejecutados sí, controlados no.
+  const correr = (resultados) => {
+    const summaries = Object.entries(resultados).map(([controlId, results]) => {
+      const ctrl = CONTROL_REGISTRY[controlId];
+      const summary = safeSummarize(ctrl, results);
+      return { row: { controlId, results }, ctrl, summary, tier: semaforoTierOf(summary, 2) };
+    });
+    return buildHeroHtml(summaries, [], 2).html.match(/rsm-verdict__eyebrow">([^<]*)</)[1];
+  };
+  const nada = { error: 'Sin controlar: falta el archivo.' };
+  const varios = correr({ m4p_vacaciones: vacVerde, m4p_netos: nada, m4p_dotacion: nada });
+  assert('el veredicto separa los controlados de los que quedaron sin controlar',
+    varios === 'Veredicto · 3 controles ejecutados · 1 controlado · 2 sin controlar', varios);
+  const solo = correr({ m4p_netos: nada });
+  assert('con un solo control sin controlar, lo dice', solo === 'Veredicto · 1 control ejecutado · sin controlar', solo);
+  const todo = correr({ m4p_vacaciones: vacVerde });
+  assert('si se controló todo, no agrega nada', todo === 'Veredicto · 1 control ejecutado', todo);
 }
 {
   // El JSON baja como archivo: se intercepta el Blob para leer lo que dice.

@@ -1,6 +1,6 @@
 // rendVsTabu.js — Control 5: Rendimiento vs Tabulado (RendvsTabu)
 import { diffStats, coverageFlags } from './semaforo.js';
-import { isDiff, currentTolerance } from './tolerance.js';
+import { isDiff, currentTolerance, toleranceOfResults } from './tolerance.js';
 import { renderExportMenu } from '../ui/exportMenu.js';
 import { estadoDeFila } from '../ui/tableTools.js';
 import { renderPlanillaPanel } from '../ui/planillaPanel.js';
@@ -10,6 +10,7 @@ import { buildColByCode } from './tabCodes.js';
 import { formatAmount as fmt, diffOrNull, toNum } from '../utils/currency.js';
 import { periodSuffix, periodToLabel } from '../utils/dates.js';
 import { resumenStats } from './resumenStats.js';
+import { sumColumn } from './consolidate.js';
 import {
   renderVerdict, renderTiles, renderIssues, renderChecks, renderResumenDetalle,
   mvClass, mvArrow, fmtSigned,
@@ -359,6 +360,52 @@ export function summarizeRendVsTabu(results) {
   };
 }
 
+// ── El Rendimiento, un renglón por centro ─────────────────────────────────────
+//
+// El Tabulado ya viene sumado por centro, así que el reporte también se suma antes de
+// comparar: un centro abierto en dos renglones se restaba dos veces contra el total entero.
+
+/**
+ * Junta los renglones del mismo centro: los que tienen el mismo código, el mismo nombre si alguno no
+ * trae código, o que corresponden al mismo centro del Tabulado.
+ * @param {(codeKey: string|null, nameKey: string|null) => object|null} buscarTab
+ * @returns {{ ccCode: string, ccName: string, tab: object|null, filas: object[] }[]}  en el orden del archivo
+ */
+function agruparRendPorCentro(rendRows, rm, buscarTab) {
+  const renglones = [];
+  const codeByName = new Map();
+  for (const row of rendRows) {
+    const ccCode = norm(row[rm.ccCodeColumn]);
+    const ccName = norm(row[rm.ccNameColumn]);
+    if (!ccName && !ccCode) continue;
+    if (ccName.toLowerCase().startsWith('total')) continue;
+    const codeKey = normCCCode(ccCode);
+    const nameKey = normCCName(ccName);
+    if (codeKey && nameKey && !codeByName.has(nameKey)) codeByName.set(nameKey, codeKey);
+    renglones.push({ row, ccCode, ccName, codeKey, nameKey });
+  }
+
+  const centros = new Map();
+  for (const { row, ccCode, ccName, codeKey: propio, nameKey } of renglones) {
+    const codeKey = propio || codeByName.get(nameKey) || null;
+    const tab = buscarTab(codeKey, nameKey);
+    // Con el prefijo, el código «3» y un centro que se llama «3» no se mezclan.
+    const clave = tab || (codeKey ? `código|${codeKey}` : `nombre|${nameKey}`);
+    if (!centros.has(clave)) centros.set(clave, { ccCode: '', ccName: '', tab, filas: [] });
+    const c = centros.get(clave);
+    c.ccCode ||= ccCode;
+    c.ccName ||= ccName;
+    c.filas.push(row);
+  }
+  return [...centros.values()];
+}
+
+/** La suma de una columna en los renglones del centro. `null` si ninguno trae dato, o si alguno no se puede leer. */
+function sumaDelCentro(filas, col) {
+  if (filas.some(f => toNum(f[col]) === null && norm(f[col]) !== '')) return null;
+  return sumColumn(filas, col);
+}
+
 // ── runRendVsTabu ─────────────────────────────────────────────────────────────
 
 export function runRendVsTabu(rendRows, tabRows, mapping) {
@@ -501,28 +548,21 @@ export function runRendVsTabu(rendRows, tabRows, mapping) {
   const rows = [];
   const usados = new Set();   // grupos del Tabulado que tienen su centro en el reporte
 
-  for (const rRow of rendRows) {
-    const ccCode = norm(rRow[rm.ccCodeColumn]);
-    const ccName = norm(rRow[rm.ccNameColumn]);
-    if (!ccName && !ccCode) continue;
-    if (ccName.toLowerCase().startsWith('total')) continue;
+  const centros = agruparRendPorCentro(rendRows, rm,
+    (codeKey, nameKey) => (codeKey && tabByCode.get(codeKey)) || (nameKey && tabByName.get(nameKey)) || null);
 
-    const rPrecio   = toNum(rRow[rm.precioColumn]);
-    const rEstimulo = toNum(rRow[rm.estimuloColumn]);
-    const rRetiros  = toNum(rRow[rm.retirosColumn]);
-    const rCargas   = toNum(rRow[rm.cargasColumn]);
-    const rProvMes  = toNum(rRow[rm.provMesColumn]);
-    const rProvCcss = toNum(rRow[rm.provCcssColumn]);
-    const rFal      = toNum(rRow[rm.falColumn]);
+  for (const { ccCode, ccName, tab, filas: delCentro } of centros) {
+    const suma = campo => sumaDelCentro(delCentro, rm[campo]);
+    const rPrecio   = suma('precioColumn');
+    const rEstimulo = suma('estimuloColumn');
+    const rRetiros  = suma('retirosColumn');
+    const rCargas   = suma('cargasColumn');
+    const rProvMes  = suma('provMesColumn');
+    const rProvCcss = suma('provCcssColumn');
+    const rFal      = suma('falColumn');
     const rTotal    = (rPrecio ?? 0) + (rEstimulo ?? 0) + (rRetiros ?? 0) + (rCargas ?? 0) + (rProvMes ?? 0)
       + (rProvCcss ?? 0) + (rFal ?? 0);
 
-    // Matching: código primero, nombre como fallback
-    const codeKey = normCCCode(ccCode);
-    const nameKey = normCCName(ccName);
-    const tab = (codeKey && tabByCode.get(codeKey))
-             || (nameKey && tabByName.get(nameKey))
-             || null;
     if (tab) usados.add(tab);
 
     // El reporte trae retiros, el Tabulado no, y no está el de la otra empresa:
@@ -602,6 +642,11 @@ export function runRendVsTabu(rendRows, tabRows, mapping) {
     if (n > 0) avisos.push(avisoCategoriaSinComparar({ cat: c, n, lado: 'el Tabulado', rend: rm }));
   }
   const notas = [];
+  const repetidos = centros.filter(c => c.filas.length > 1).length;
+  if (repetidos > 0) {
+    notas.push(`${cuantosCentros(repetidos)} ${repetidos === 1 ? 'viene' : 'vienen'} en más de un renglón del Reporte de `
+      + 'Rendimiento: se sumaron antes de comparar.');
+  }
   const costoTotal = notaCostoTotal(rendRows, rm);
   if (costoTotal) notas.push(costoTotal);
 
@@ -1208,7 +1253,7 @@ function renderRendVsTabuPlanilla(container, { rows, results }) {
   const cols = COLS;
   const cruce = huboCruce(rows);
 
-  const suma = (key) => rows.reduce((acc, r) => acc + (r[key] ?? 0), 0);
+  const suma = (filas, key) => filas.reduce((acc, r) => acc + (r[key] ?? 0), 0);
 
   const columns = [
     { key: 'ccCode', label: 'CC',              band: 'Identificación' },
@@ -1224,7 +1269,7 @@ function renderRendVsTabuPlanilla(container, { rows, results }) {
         absentLabel: 'sin comparar',
         // La resta de los totales, no la suma de la columna: un CC que está en un
         // solo archivo suma de un lado y de ninguno del otro.
-        total: () => suma(c.tKey) - suma(c.rKey) },
+        total: (filas) => suma(filas, c.tKey) - suma(filas, c.rKey) },
     ]),
   ];
 
@@ -1290,6 +1335,7 @@ async function exportRendVsTabuToXlsx(results) {
   }
 
   writeGroupedContractSheet(wb, EXPORT_CONTRACTS.rend_vs_tabu, rows, {
+    tolerance: toleranceOfResults(results),   // el monto de la corrida, no $ 0,01: el rojo del Excel es el de la pantalla
     totalRow,
     dimIf: r => r.sinTabData || r.soloEnTab,
   });

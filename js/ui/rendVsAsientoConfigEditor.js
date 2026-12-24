@@ -13,6 +13,7 @@
 import { DEFAULT_RVA_CONFIG, resolveRvaConfig } from '../controls/rendVsAsiento.js';
 import { renderHelpPopover }  from './helpPopover.js';
 import { makeLegajoKey }      from '../utils/legajo.js';
+import { showConfirm }        from './toast.js';
 
 function esc(str) {
   return String(str ?? '')
@@ -59,14 +60,28 @@ const TEXTO_SIN_MATCH_CORTO = 'No encontrado en la Contabilidad cargada.';
 
 const parseList = s => String(s || '').split(/[,\s]+/).map(t => t.trim()).filter(Boolean);
 
-const parseRedirects = s => String(s || '').split(/\r?\n/)
-  .map(line => line.trim())
-  .filter(Boolean)
-  .map(line => {
-    const m = line.match(/^(.+?)\s*(?:→|->|=>)\s*(.+)$/);
-    return m ? { from: m[1].trim(), to: m[2].trim() } : null;
-  })
-  .filter(Boolean);
+const lineasDe = s => String(s || '').split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+
+const parseRedirect = line => {
+  const m = line.match(/^(.+?)\s*(?:→|->|=>)\s*(.+)$/);
+  return m ? { from: m[1].trim(), to: m[2].trim() } : null;
+};
+
+const parseRedirects = s => lineasDe(s).map(parseRedirect).filter(Boolean);
+
+/** Las líneas sin flecha no se guardan: se dicen, porque si no parecen cargadas. */
+const sinFlechaHtml = s => {
+  const malas = lineasDe(s).filter(l => !parseRedirect(l));
+  return malas.length === 0 ? '' : `⚠ ${malas.length === 1 ? 'Esta línea no se guardó' : 'Estas líneas no se guardaron'} porque
+    ${malas.length === 1 ? 'le' : 'les'} falta la flecha (→): ${malas.map(l => `«${esc(l)}»`).join(', ')}.`;
+};
+
+/** Las cuentas cargadas en más de una categoría: el control las suma en una sola. */
+const cuentasRepetidas = cuentaCats => {
+  const vistas = new Map();
+  for (const codes of Object.values(cuentaCats || {})) for (const c of new Set(codes || [])) vistas.set(c, (vistas.get(c) || 0) + 1);
+  return [...vistas].filter(([, n]) => n > 1).map(([c]) => c);
+};
 
 /** `04 → Asesoramiento`, una por línea → `[{ code, to }]` (mismo formato que los redirects). */
 const parseCodeMap = s => parseRedirects(s).map(({ from, to }) => ({ code: from, to }));
@@ -277,6 +292,7 @@ export function renderRendVsAsientoConfigEditor(container, opts = {}) {
         </div>`;
     }).join('');
 
+    const repetidas = cuentasRepetidas(current.cuentaCats);
     const addCard = agregando ? `
       <div class="rva-add">
         <div class="rva-add__row">
@@ -311,6 +327,11 @@ export function renderRendVsAsientoConfigEditor(container, opts = {}) {
       <p class="wizard-panel__sub">
         Cada código define cómo se clasifica una fila de la Contabilidad. Se guardan por cliente y se aplican al ejecutar.
       </p>
+      ${repetidas.length === 0 ? '' : `
+        <div class="alert alert--warning" data-rva-repetidas style="margin-bottom:var(--sp-3);">
+          ${repetidas.length === 1 ? `La cuenta ${esc(repetidas[0])} está` : `Las cuentas ${esc(repetidas.join(', '))} están`} en más de una
+          categoría y el control ${repetidas.length === 1 ? 'la' : 'las'} suma en una sola. Dejá cada cuenta en la que corresponde.
+        </div>`}
       <div class="rva-grid">
         ${cards}
         ${addCard}
@@ -346,6 +367,7 @@ export function renderRendVsAsientoConfigEditor(container, opts = {}) {
           rows="${Math.max(current.ccRedirects.length + 1, 3)}"
           placeholder="Uno por línea — formato: CONTA → Rendimiento"
           aria-label="Redirecciones de centro de costo">${esc(ccRedirText)}</textarea>
+        <div class="field__help" style="color:var(--color-warning);" data-rva-sin-flecha="cc" role="alert"></div>
         <div class="field__help field__help--muted">
           Uno por línea, para los CC que en la Contabilidad se llaman distinto. Ejemplo: <code>Finanzas → Servicios Legales</code>
         </div>
@@ -359,6 +381,7 @@ export function renderRendVsAsientoConfigEditor(container, opts = {}) {
           rows="${Math.max(current.ccCodeMap.length + 1, 3)}"
           placeholder="Uno por línea — formato: código → área del Rendimiento"
           aria-label="Centro de costo por código">${esc(codeMapText)}</textarea>
+        <div class="field__help" style="color:var(--color-warning);" data-rva-sin-flecha="codigo" role="alert"></div>
         <div class="field__help field__help--muted">
           Uno por línea. El código toma también sus sub-centros: <code>04 → Asesoramiento</code> junta
           el 04.01, el 04.02… (y el 4), pero el 1 no toma al 10 ni al 13. Si un sub-centro va a otra área,
@@ -414,11 +437,13 @@ export function renderRendVsAsientoConfigEditor(container, opts = {}) {
 
     panel.querySelector('[data-rva-cc-redirects]')?.addEventListener('change', e => {
       current.ccRedirects = parseRedirects(e.target.value);
+      panel.querySelector('[data-rva-sin-flecha="cc"]').innerHTML = sinFlechaHtml(e.target.value);
       onChange(current);
     });
 
     panel.querySelector('[data-rva-cc-codes]')?.addEventListener('change', e => {
       current.ccCodeMap = parseCodeMap(e.target.value);
+      panel.querySelector('[data-rva-sin-flecha="codigo"]').innerHTML = sinFlechaHtml(e.target.value);
       onChange(current);
     });
 
@@ -487,8 +512,14 @@ export function renderRendVsAsientoConfigEditor(container, opts = {}) {
       if (e.key === 'Enter') { e.preventDefault(); confirmarAgregado(); }
     });
 
-    panel.querySelector('[data-rva-reset]')?.addEventListener('click', () => {
-      current = JSON.parse(JSON.stringify(DEFAULT_RVA_CONFIG));
+    panel.querySelector('[data-rva-reset]')?.addEventListener('click', async () => {
+      const personas = current.legajoAreas.length;
+      const ok = await showConfirm(
+        'Se borra lo que cargaste para este cliente en este panel (cuentas, conceptos, centros de costo'
+        + `${personas ? ` y ${personas === 1 ? 'la persona asignada' : `las ${personas} personas asignadas`} a otra área` : ''}) y vuelven los valores de fábrica.`,
+        { type: 'danger', confirmLabel: 'Restaurar' });
+      if (!ok) return;
+      current = { legajoAreas: [], ...JSON.parse(JSON.stringify(DEFAULT_RVA_CONFIG)) };
       onChange(current);
       renderInner();
     });

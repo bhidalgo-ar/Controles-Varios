@@ -52,10 +52,11 @@
 // parser estricto.
 //
 /* global XLSX */
-import { toNum } from '../utils/currency.js';
 import { makeLegajoKey } from '../utils/legajo.js';
 import { leerLibro } from '../utils/leerExcel.js';
 import { extraerMetadata } from './tabuladoHtml.js';
+import { sheetRows, firstRowWithData, isHiddenSheet } from './leerHoja.js';
+import { amountReader, unreadableText } from './importesIlegibles.js';
 
 /** Firma del nombre de hoja de Axton: `Liquidaciones.20260728.035742.6`. */
 export const HOJA_AXTON_RE = /^Liquidaciones\.\d{8}\.\d{6}\.\d+$/;
@@ -158,6 +159,8 @@ export function readTabAxton(arrayBuffer) {
   const avisos = [];
   const { nombre: sheetName, rows, maxCol } = elegirHoja(workbook, avisos);
   const layout = layoutTabAxton({ sheetName, rows, maxCol });
+  layout.ilegibles  = [];
+  layout.readAmount = amountReader(workbook.Sheets[sheetName]);
 
   const { filaEncabezado, filaSub, variante, preambulo, colIdx, conceptos, totalizadores } = layout;
   // La clave de legajo del CLIENTE (`clients.legajoKeyMode`, D-038) la resuelve el
@@ -294,6 +297,10 @@ export function readTabAxton(arrayBuffer) {
 
   if (totalGeneralFilas.length === 0) {
     avisos.push('No encontré la fila TOTAL GENERAL: no se pudieron validar las sumas contra el archivo.');
+  }
+
+  if (layout.ilegibles.length > 0) {
+    avisos.push(`El Tabulado trae ${unreadableText(layout.ilegibles)}: ${layout.ilegibles.length === 1 ? 'quedó' : 'quedaron'} sin dato, no en cero.`);
   }
 
   const totalesQueNoCierran = validarTotales(parsedRows, totalGeneral, conceptos, totalizadores);
@@ -452,7 +459,7 @@ function elegirHoja(workbook, avisos) {
       diagnostico.push(`"${nombre}": hoja vacía (el archivo no declara celdas en ella)`);
       continue;
     }
-    const rows   = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null, blankrows: true });
+    const rows   = sheetRows(sheet);
     const maxCol = XLSX.utils.decode_range(sheet['!ref']).e.c;
     if (buscarFilaEncabezado(rows, maxCol) === null) {
       diagnostico.push(diagnosticoDeHoja(nombre, sheet['!ref'], rows, maxCol));
@@ -469,7 +476,7 @@ function elegirHoja(workbook, avisos) {
     if (noLeidas.length > 0) {
       avisos.push(
         `El archivo trae ${workbook.SheetNames.length} hojas y se leyó sólo "${nombre}". No se leyeron: `
-        + noLeidas.map(n => `"${n}"`).join(', ') + '.'
+        + noLeidas.map(n => `"${n}"${isHiddenSheet(workbook, n) ? ' (oculta)' : ''}`).join(', ') + '.'
       );
     }
     return { nombre, rows, maxCol };
@@ -493,7 +500,8 @@ function elegirHoja(workbook, avisos) {
  */
 function diagnosticoDeHoja(nombre, ref, rows, maxCol) {
   const filas = [];
-  for (let f = 0; f < Math.min(rows.length, MAX_FILAS_PREAMBULO) && filas.length < 4; f++) {
+  const desde = firstRowWithData(rows);
+  for (let f = desde; f < Math.min(rows.length, desde + MAX_FILAS_PREAMBULO) && filas.length < 4; f++) {
     const fila = rows[f];
     if (!Array.isArray(fila) || fila.every(v => texto(v) === '')) continue;
     // Fila de datos = alguna celda es un número o un importe ("1.000,25", "CUIL con guiones" no,
@@ -515,7 +523,8 @@ function diagnosticoDeHoja(nombre, ref, rows, maxCol) {
  */
 function buscarFilaEncabezado(rows, maxCol) {
   if (!Array.isArray(rows)) return null;
-  for (let f = 0; f < Math.min(rows.length, MAX_FILAS_PREAMBULO); f++) {
+  const desde = firstRowWithData(rows);
+  for (let f = desde; f < Math.min(rows.length, desde + MAX_FILAS_PREAMBULO); f++) {
     const fila = rows[f];
     if (!Array.isArray(fila)) continue;
     for (let c = 0; c <= maxCol; c++) {
@@ -655,6 +664,7 @@ function parDeColumnas(c, subs) {
 function armarFila(fila, f, layout, { esTotalGeneral }) {
   const { colIdx, conceptos, totalizadores } = layout;
   const row = { fila: f + 1, esTotalGeneral };
+  const amount = col => layout.readAmount(fila[col], f + 1, col + 1, layout.ilegibles);
 
   for (const [field, key] of Object.entries(ROW_KEYS)) {
     if (colIdx[field] === undefined) continue;
@@ -668,8 +678,8 @@ function armarFila(fila, f, layout, { esTotalGeneral }) {
   for (const grupo of [...totalizadores, ...conceptos]) {
     // La celda vacía de un concepto es "no se liquidó", que no es cero: viaja
     // como `null`. La clave `cant_` sólo existe si el archivo trae la columna.
-    if (grupo.idxCant !== null) row[grupo.keyCant] = toNum(fila[grupo.idxCant]);
-    if (grupo.idxImp  !== null) row[grupo.keyImp]  = toNum(fila[grupo.idxImp]);
+    if (grupo.idxCant !== null) row[grupo.keyCant] = amount(grupo.idxCant);
+    if (grupo.idxImp  !== null) row[grupo.keyImp]  = amount(grupo.idxImp);
   }
 
   return row;

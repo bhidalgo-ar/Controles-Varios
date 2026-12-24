@@ -14,7 +14,9 @@ import {
   clavesUnicas,
 } from './tabuladoHtml.js';
 import { leerLibro } from '../utils/leerExcel.js';
-import { filasPorTitulo, filasConLegajo } from './filasPorTitulo.js';
+import { filasPorTitulo, filasConLegajo, esTextoDeTotal, textoFilasSinLeer } from './filasPorTitulo.js';
+import { sheetWarnings } from './leerHoja.js';
+import { toNum } from '../utils/currency.js';
 
 // Columnas estándar del Tabulado (nombre exacto → clave de mapping).
 // Cada clave admite varios nombres posibles: el Tabulado de Meta4 los trae en
@@ -59,10 +61,8 @@ const TAB_PRIMERA_COLUMNA = /^(legajo|empleado|id_empleado)$/i;
 // el margen cubre variantes sin obligar a recorrer un archivo entero.
 const MAX_FILAS_PREAMBULO = 10;
 
-function hojaTabulado(arrayBuffer) {
-  const workbook = leerLibro(arrayBuffer, { type: 'array', cellDates: false });
-  return workbook.Sheets[workbook.SheetNames[0]];
-}
+const abrirLibro = arrayBuffer => leerLibro(arrayBuffer, { type: 'array', cellDates: false });
+const primeraHoja = workbook => workbook.Sheets[workbook.SheetNames[0]];
 
 /** Filas crudas de la hoja como array de arrays. Números como números (ver `toNum` del control). */
 function filasDeHoja(sheet) {
@@ -77,6 +77,40 @@ function ubicarFilaEncabezados(aoa) {
     if (primera != null && TAB_PRIMERA_COLUMNA.test(String(primera).trim())) return i;
   }
   return 0;
+}
+
+const CONCEPTO_CON_CODIGO = /^\d+\s*[-_]\s*\S/;
+
+/**
+ * El Tabulado completo de Axton trae dos columnas por concepto —Cantidad e Importe— y el título sólo en la
+ * primera: leído como los demás, "1000 - Sueldo Básico" valdría 30 (los días) y el importe quedaría en una
+ * columna sin nombre. Este lector no lo separa, así que corta.
+ *
+ * Se reconoce porque lo dice la fila de abajo de los títulos («Cant») o porque se repite en la mayoría de los
+ * conceptos. Una columna suelta sin título —una cuenta que alguien dejó al costado— no es eso: se sigue y se avisa.
+ *
+ * @returns {string[]} los avisos
+ */
+function exigirUnaColumnaPorConcepto(sheet, aoa, headerRowIdx) {
+  const texto = v => String(v ?? '').trim();
+  const titulos = (aoa[headerRowIdx] || []).map(texto);
+  const debajo  = aoa[headerRowIdx + 1] || [];
+  const datos   = aoa.slice(headerRowIdx + 1);
+  const conceptos = titulos.flatMap((t, i) => (CONCEPTO_CON_CODIGO.test(t) ? [i] : []));
+  const diceCantidad = i => /^cant/i.test(texto(debajo[i])) || /^cant/i.test(texto(debajo[i + 1]));
+  const dobles = conceptos.filter(i => !titulos[i + 1]
+    && (diceCantidad(i) || datos.some(fila => toNum(fila?.[i + 1]) !== null)));
+  if (dobles.length === 0) return [];
+
+  const conSubtitulo = dobles.find(diceCantidad);
+  if (conSubtitulo !== undefined || (dobles.length > 1 && dobles.length > conceptos.length / 2)) {
+    throw new Error(`El Tabulado trae dos columnas en «${titulos[conSubtitulo ?? dobles[0]]}» y la segunda no tiene título: suele ser `
+      + 'el de Axton con Cantidad e Importe. Así, las cantidades se leerían como si fueran pesos. Bajalo con una sola '
+      + 'columna de importe por concepto y volvé a subirlo.');
+  }
+  const { c: primeraCol } = XLSX.utils.decode_range(sheet['!ref']).s;
+  return dobles.map(i => `La columna ${XLSX.utils.encode_col(primeraCol + i + 1)} del Tabulado, a la derecha de «${titulos[i]}», `
+    + `trae números y no tiene título: no se cuenta en ese concepto. Fijate que «${titulos[i]}» traiga el importe y no la cantidad.`);
 }
 
 const esTotalGeneral = fila => /TOTAL\s+GENERAL/i.test(String(fila?.[0] ?? ''));
@@ -96,7 +130,8 @@ function leerTabuladoConPreambulo(aoa, headerRowIdx) {
   for (let i = headerRowIdx + 1; i < aoa.length; i++) {
     const fila = aoa[i];
     if (!fila || esTotalGeneral(fila) || esFilaImp(fila)) continue;
-    if (fila[0] === null || fila[0] === undefined || String(fila[0]).trim() === '') continue;
+    const legajo = String(fila[0] ?? '').trim();
+    if (legajo === '' || legajo === headers[0] || esTextoDeTotal(legajo)) continue;
     rows.push(fila);
   }
 
@@ -131,8 +166,10 @@ export function detectHeaders(arrayBuffer) {
     return { headers, preview: rows.slice(0, 3) };
   }
 
-  const aoa = filasDeHoja(hojaTabulado(arrayBuffer));
+  const sheet = primeraHoja(abrirLibro(arrayBuffer));
+  const aoa = filasDeHoja(sheet);
   const headerRowIdx = ubicarFilaEncabezados(aoa);
+  exigirUnaColumnaPorConcepto(sheet, aoa, headerRowIdx);
   if (headerRowIdx === 0) return detectHeadersXlsx(arrayBuffer);
 
   const { headers, rows } = leerTabuladoConPreambulo(aoa, headerRowIdx);
@@ -171,21 +208,25 @@ export function autoDetectTabMapping(headers) {
 export function parseTabuladoControl(arrayBuffer, mapping) {
   if (isHtmlTabulado(arrayBuffer)) return parseTabuladoControlHtml(arrayBuffer, mapping);
 
-  const sheet = hojaTabulado(arrayBuffer);
+  const workbook = abrirLibro(arrayBuffer);
+  const sheet = primeraHoja(workbook);
+  const deLaHoja = sheetWarnings(workbook);
 
   const aoa = filasDeHoja(sheet);
   const headerRowIdx = ubicarFilaEncabezados(aoa);
-  if (headerRowIdx > 0) return parseTabuladoControlXlsxConPreambulo(aoa, headerRowIdx, mapping);
+  deLaHoja.push(...exigirUnaColumnaPorConcepto(sheet, aoa, headerRowIdx));
+  if (headerRowIdx > 0) return parseTabuladoControlXlsxConPreambulo(sheet, aoa, headerRowIdx, mapping, deLaHoja);
 
   // La primera fila son las claves de los objetos
   const { rows: rawRows, warnings } = filasPorTitulo(sheet, mapping);
+  warnings.push(...deLaHoja);
 
   const empCol = mapping.empleadoColumn?.trim();
   if (!empCol) throw new Error('No se configuró la columna de Empleado.');
 
   // IDs como "0870" pueden venir como número 870 con formato "0000". Recuperamos
   // el texto formateado de Excel para preservar los ceros a la izquierda.
-  preserveFormattedTextColumn(sheet, rawRows, empCol);
+  preserveFormattedTextColumn(sheet, rawRows, empCol, { soloCeros: true });
 
   // Solo incluir filas que tengan un ID de empleado válido
   const parsedRows = filasConLegajo(rawRows, empCol);
@@ -205,7 +246,7 @@ export function parseTabuladoControl(arrayBuffer, mapping) {
  * Devuelve la misma forma que las otras dos ramas, con la metadata que el
  * archivo trae en sus primeras filas.
  */
-function parseTabuladoControlXlsxConPreambulo(aoa, headerRowIdx, mapping) {
+function parseTabuladoControlXlsxConPreambulo(sheet, aoa, headerRowIdx, mapping, warnings = []) {
   const empCol = mapping.empleadoColumn;
   if (!empCol) throw new Error('No se configuró la columna de Empleado.');
 
@@ -227,6 +268,7 @@ function parseTabuladoControlXlsxConPreambulo(aoa, headerRowIdx, mapping) {
   if (parsedRows.length === 0) {
     throw new Error('El archivo está vacío o no tiene filas de datos.');
   }
+  preserveFormattedTextColumn(sheet, parsedRows, empCol, { headerRow: headerRowIdx, soloCeros: true });
 
   return {
     parsedRows,
@@ -236,12 +278,14 @@ function parseTabuladoControlXlsxConPreambulo(aoa, headerRowIdx, mapping) {
       format:    'xlsx-preambulo',
       empresa:   parsed.meta.empresa,
       period:    parsed.meta.period,
+      periodTo:  parsed.meta.periodTo,
       quincena:  parsed.meta.quincena,
       tipoLiquidacion: parsed.meta.tipoLiquidacion,
       liquidacion:     parsed.meta.liquidacion,
       totalRow:        parsed.totalRow,
       totalRowOffset:  parsed.totalRowOffset,
       headers:         parsed.headers,
+      ...(warnings.length ? { warnings } : {}),
     },
   };
 }
@@ -275,29 +319,42 @@ function parseTabuladoControlHtml(arrayBuffer, mapping) {
       format:    'html',
       empresa:   parsed.meta.empresa,
       period:    parsed.meta.period,
+      periodTo:  parsed.meta.periodTo,
       quincena:  parsed.meta.quincena,
       tipoLiquidacion: parsed.meta.tipoLiquidacion,
       liquidacion:     parsed.meta.liquidacion,
       totalRow:        parsed.totalRow,
       totalRowOffset:  parsed.totalRowOffset,
       headers:         parsed.headers,
+      ...(parsed.filasSinLeer.length ? { warnings: [textoFilasSinLeer(parsed.filasSinLeer)] } : {}),
     },
   };
 }
 
 /**
- * Recupera el texto formateado de Excel (cell.w) para una columna numérica.
+ * Recupera el texto formateado de Excel (cell.w) para la columna del legajo.
  * Útil cuando el ID está guardado como número (870) pero formateado con ceros
  * a la izquierda ("0000" → "0870"). Sin este paso, sheet_to_json devuelve 870
- * y se pierde el cero adelante necesario para hacer match contra el reporte.
+ * y se pierde el cero adelante, que con la clave «Tal cual viene en el archivo»
+ * es parte del legajo. La usan los dos lados del cruce —el Tabulado y los
+ * reportes—: si uno solo conserva el cero, no coincide nadie.
+ *
+ * @param {object} sheet
+ * @param {object[]} rawRows   filas ya leídas; se corrigen en el lugar
+ * @param {string} columnName
+ * @param {object} [opts]
+ * @param {number} [opts.headerRow] fila de los títulos dentro de la hoja (default: la primera)
+ * @param {boolean} [opts.soloCeros=false] tomar el texto sólo si agrega ceros adelante, y no un
+ *   prefijo u otro adorno del formato
  */
-function preserveFormattedTextColumn(sheet, rawRows, columnName) {
+export function preserveFormattedTextColumn(sheet, rawRows, columnName, { headerRow, soloCeros = false } = {}) {
   if (!columnName || !sheet['!ref']) return;
   const range = XLSX.utils.decode_range(sheet['!ref']);
+  const titulos = range.s.r + (headerRow ?? 0);
 
   let colIdx = -1;
   for (let c = range.s.c; c <= range.e.c; c++) {
-    const headerCell = sheet[XLSX.utils.encode_cell({ r: range.s.r, c })];
+    const headerCell = sheet[XLSX.utils.encode_cell({ r: titulos, c })];
     if (headerCell && String(headerCell.v).trim() === columnName) {
       colIdx = c;
       break;
@@ -305,10 +362,13 @@ function preserveFormattedTextColumn(sheet, rawRows, columnName) {
   }
   if (colIdx < 0) return;
 
+  // Con separador de miles o decimales ("1,234") el formato no es parte del legajo: queda el número.
+  const sirve = soloCeros ? w => /^0\d+$/.test(w) : w => !/[.,\s]/.test(w);
+
   const map = new Map();
-  for (let r = range.s.r + 1; r <= range.e.r; r++) {
+  for (let r = titulos + 1; r <= range.e.r; r++) {
     const cell = sheet[XLSX.utils.encode_cell({ r, c: colIdx })];
-    if (cell && cell.t === 'n' && cell.w && cell.w !== String(cell.v)) {
+    if (cell && cell.t === 'n' && cell.w && cell.w !== String(cell.v) && sirve(cell.w)) {
       map.set(String(cell.v), cell.w);
     }
   }

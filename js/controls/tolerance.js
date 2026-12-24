@@ -79,7 +79,30 @@ export function withTolerance(value, fn) {
 }
 
 /**
+ * Congela en `fn` el monto con el que se está midiendo ahora. Para lo que corre
+ * DESPUÉS de dibujar la pantalla —el botón de exportar, un filtro—: a esa altura
+ * `withTolerance` ya salió y el monto volvió a $ 0,01, así que el Excel marcaba
+ * en rojo lo que la pantalla daba por bueno. Si `fn` es async cubre hasta su
+ * primer `await`: lo de después recibe el monto por parámetro.
+ */
+export function keepTolerance(fn) {
+  const tol = current;
+  return (...args) => withTolerance(tol, () => fn(...args));
+}
+
+/**
+ * Un importe en centavos enteros, redondeado como se lo ve en pantalla. El
+ * sumando ínfimo es para el ruido de los decimales: 1000,01 − 1000 da
+ * 0,00999999… y 100,01 − 100 da 0,0100000005; los dos son un centavo.
+ */
+const enCentavos = (n) => Math.round(Math.abs(n) * 100 + 1e-5);
+
+/**
  * ¿Este número es una diferencia? La pregunta que hacen los controles.
+ *
+ * La regla, una sola para toda la app: se compara en centavos, como se ve en
+ * pantalla, y es diferencia lo que está ARRIBA del monto. Justo el monto no lo es
+ * ("Al centavo: hasta $ 0,01").
  *
  * `null`/`undefined` NO son diferencia: significan "no hay dato" (la columna no
  * está mapeada, o ninguna liquidación trajo valor), que es distinto de "hay
@@ -92,7 +115,7 @@ export function isDiff(value, tol) {
   if (value === null || value === undefined) return false;
   const n = typeof value === 'number' ? value : toNum(value);
   if (n === null || !Number.isFinite(n)) return false;
-  return Math.abs(n) > (tol === undefined ? current : normalizeTolerance(tol));
+  return enCentavos(n) > enCentavos(tol === undefined ? current : normalizeTolerance(tol));
 }
 
 /** El monto del cliente (`clients.diffTolerance`), o el default si no puso nada. */

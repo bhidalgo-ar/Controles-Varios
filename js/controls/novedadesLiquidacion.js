@@ -46,7 +46,8 @@ import { renderPlanillaPanel } from '../ui/planillaPanel.js';
 import { renderFichasPanel } from '../ui/fichaList.js';
 import { renderExportMenu } from '../ui/exportMenu.js';
 import { loadExcelJS, downloadWorkbook, downloadCsv, copyRowsToClipboard } from '../utils/exportData.js';
-import { periodSuffix } from '../utils/dates.js';
+import { periodSuffix, periodToLabel } from '../utils/dates.js';
+import { periodMismatch, periodMismatchText } from './otroMes.js';
 import { enumerar } from '../utils/conceptosExcluidos.js';
 
 /**
@@ -635,10 +636,10 @@ export function runNovedadesLiquidacion(novRows, _tabRows, mapping = {}) {
 }
 
 /**
- * Los tres archivos tienen que ser del mismo mes: cruzar el Tabulado de julio
+ * Los archivos tienen que ser del mismo mes: cruzar el Tabulado de julio
  * contra el importador de agosto da un resultado entero coherente y entero
  * equivocado. El importador no declara período (D-070), así que se comparan el
- * del selector con los que sí lo declaran.
+ * del selector con los que sí lo declaran: nunca son los tres.
  */
 function periodosCoinciden(periodApp, periodoTabulado, periodoTotalizador) {
   const declarados = [periodoTabulado, periodoTotalizador].filter(Boolean);
@@ -646,6 +647,38 @@ function periodosCoinciden(periodApp, periodoTabulado, periodoTotalizador) {
   if (declarados.some(p => p !== declarados[0])) return false;
   if (!periodApp) return null;
   return declarados[0] === periodApp;
+}
+
+/** Qué archivos son de otro mes, uno por renglón. Vacío si coinciden o si ninguno dice de qué mes es. */
+function avisosDeOtroMes(results) {
+  if (results.summary.periodosCoinciden !== false) return [];
+  const archivos = [['Tabulado de Axton', results.periodoTabulado], ['Totales de Concepto', results.periodoTotalizador]];
+  const avisos = archivos.map(([fileLabel, declarado]) => {
+    const otro = periodMismatch(declarado, results.period);
+    return otro && periodMismatchText({ fileLabel, ...otro, period: results.period });
+  }).filter(Boolean);
+  return avisos.length ? avisos
+    : [`El Tabulado de Axton es de ${periodToLabel(results.periodoTabulado)} y el Totales de Concepto, de ${periodToLabel(results.periodoTotalizador)}.`];
+}
+
+/** El renglón de «Chequeos» sobre el mes: dice qué archivos se miraron, porque el importador no declara el suyo. */
+export function chequeoDelMes(results) {
+  const ok = results.summary.periodosCoinciden;
+  const elegido = results.period ? periodToLabel(results.period) : 'el mes que estás controlando';
+  if (ok === null || ok === undefined) {
+    return { ok: false, label: 'No se pudo chequear de qué mes son los archivos',
+      detail: `ninguno lo dice: fijate vos que los tres sean de ${elegido}` };
+  }
+  if (ok === false) {
+    return { ok: false, label: 'Hay un archivo de otro mes', detail: avisosDeOtroMes(results).join(' ') };
+  }
+  const miran = [results.periodoTabulado && 'El Tabulado', results.periodoTotalizador && 'el Totales de Concepto'].filter(Boolean);
+  const callan = ['el importador', !results.periodoTabulado && 'el Tabulado',
+    results.totalizadorCargado && !results.periodoTotalizador && 'el Totales de Concepto'].filter(Boolean);
+  const sujeto = enumerar(miran);
+  return { ok: true,
+    label: `${sujeto.charAt(0).toUpperCase()}${sujeto.slice(1)} ${miran.length === 1 ? 'es' : 'son'} de ${elegido}`,
+    detail: `${enumerar(callan)} no ${callan.length === 1 ? 'dice' : 'dicen'} de qué mes ${callan.length === 1 ? 'es' : 'son'}: fijate vos` };
 }
 
 // ── Resumen para la tarjeta colapsada y el semáforo ──────────────────────────
@@ -670,12 +703,14 @@ function cobertura(results) {
     n(filas.filter(f => f.banda === 'no_comparable' && f.motivo !== 'unidad_distinta_declarada').length,
       'novedad sin una medida en común', 'novedades sin una medida en común'),
   ]);
-  const flags = coverageFlags({ compared: controladas, uncompared: pendiente ? 1 : 0 });
+  // Con un archivo de otro mes se comparó, pero contra lo que no era: no puede salir en verde.
+  const otroMes = avisosDeOtroMes(results);
+  const flags = coverageFlags({ compared: controladas, uncompared: pendiente || otroMes.length ? 1 : 0 });
   const sinControlar = !flags.sinControlar ? null
     : results.summary.legajosEnComun === 0
       ? 'Ningún legajo del importador está en la liquidación: revisá si los archivos son de la misma empresa o la columna de legajo.'
       : `No se pudo comparar ninguna novedad contra la liquidación${pendiente ? `: ${pendiente}` : ''}.`;
-  return { flags, pendiente, sinControlar };
+  return { flags, pendiente, sinControlar, otroMes };
 }
 
 export function summarizeNovedadesLiquidacion(results) {
@@ -710,18 +745,22 @@ export function summarizeNovedadesLiquidacion(results) {
   const unitsTotal = s.legajos;
   const unitsWithDiff = s.legajosParaRevisar;
 
-  const { flags, pendiente, sinControlar } = cobertura(results);
+  const { flags, pendiente, sinControlar, otroMes } = cobertura(results);
+  if (otroMes.length > 0) {
+    insights.unshift({ type: 'warning', label: otroMes.length === 1 ? 'archivo de otro mes' : 'archivos de otro mes', value: otroMes.length });
+  }
 
   const limpio = unitsWithDiff === 0 && !pendiente && !sinControlar && s.periodosCoinciden !== false;
 
   return {
     status: limpio ? 'success' : 'warning',
     ...flags,
-    warnText: flags.semaforoFloor ? 'quedó algo sin comparar' : null,
+    warnText: !flags.semaforoFloor ? null : otroMes.length ? 'hay un archivo de otro mes' : 'quedó algo sin comparar',
     headline: sinControlar
       || `${s.legajos} legajo${s.legajos === 1 ? '' : 's'} · ${s.pares} novedad${s.pares === 1 ? '' : 'es'} cruzada${s.pares === 1 ? '' : 's'} `
         + `· ${s.difiere} con diferencia${s.sinContraparte > 0 ? ` · ${s.sinContraparte} sin contraparte` : ''}`
-        + (pendiente ? ` · quedó sin comparar: ${pendiente}.` : ''),
+        + (pendiente ? ` · quedó sin comparar: ${pendiente}.` : '')
+        + (otroMes.length ? ` · ${otroMes.join(' ')}` : ''),
     insights,
     unit: 'legajo',
     unitsTotal,
@@ -884,10 +923,14 @@ export function renderNovedadesLiquidacionResults(results, container) {
 function renderResumen(results, panel) {
   const s = results.summary;
 
-  const { pendiente, sinControlar } = cobertura(results);
+  const { pendiente, sinControlar, otroMes } = cobertura(results);
   const tone = (sinControlar || pendiente || s.difiere > 0 || s.sinContraparte > 0 || s.periodosCoinciden === false)
     ? 'warn'
     : (s.legajosSinNadaComparado > 0 ? 'warn' : 'ok');
+
+  if (otroMes.length) {
+    renderVerdict(panel, { tone: 'error', title: 'Hay un archivo de otro mes', body: esc(otroMes.join(' ')) });
+  }
 
   renderVerdict(panel, {
     tone,
@@ -1026,14 +1069,7 @@ function renderResumen(results, panel) {
   renderChecks(panel, {
     heading: 'Chequeos del cruce',
     items: [
-      {
-        label: 'Los tres archivos son del mismo período',
-        ok: s.periodosCoinciden !== false,
-        detail: s.periodosCoinciden === null
-          ? 'ningún archivo declara período: se usó el del selector de la app'
-          : `período de la app ${results.period || '(sin declarar)'} · Tabulado ${results.periodoTabulado || '—'} · `
-            + `Totales de Concepto ${results.periodoTotalizador || '—'}`,
-      },
+      chequeoDelMes(results),
       {
         label: 'Todas las columnas del importador tienen código de concepto',
         ok: s.columnasSinCodigo === 0,

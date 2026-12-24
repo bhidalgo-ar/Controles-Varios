@@ -134,3 +134,38 @@ test.skip('Cruce por Agrupadores: configurar un agrupador, cargar Nómina + Resu
   await expect(chip).toContainText('+$ 100,00');
   await expect(chip).not.toContainText('<span');
 });
+
+// La pantalla de agrupadores sí se puede abrir hoy, desde el menú de cada cliente.
+test('doble clic en «Crear» deja un solo agrupador, y si no se pudo guardar lo dice', async ({ page }) => {
+  await page.goto('/');
+  await page.locator('#js-first-client-btn, #js-new-client-btn').first().waitFor();
+  const id = await page.evaluate(async () => {
+    const db = await import('/js/db.js');
+    await db.createClient('Club Atlético Banfield', '', { code: 'BANFIELD' });
+    return (await db.getClientByCode('BANFIELD')).id;
+  });
+  await page.goto(`/#/client/${id}/groupers`);
+  await page.click('#js-new-grouper-btn');
+  await page.fill('#js-grouper-name', 'Remunerativos');
+  await page.locator('#js-confirm').dblclick();
+  await expect(page.locator('.card[data-grouper-id]')).toHaveCount(1);
+  await expect(page.locator('.modal-overlay')).toHaveCount(0);
+  expect(await page.evaluate(async () => (await (await import('/js/db.js')).getGroupers('BANFIELD')).length)).toBe(1);
+
+  // Enter dos veces seguidas es lo mismo que el doble clic.
+  await page.click('#js-new-grouper-btn');
+  await page.fill('#js-grouper-name', 'Descuentos');
+  await page.locator('#js-grouper-name').evaluate(el => {
+    for (let i = 0; i < 2; i++) el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  });
+  await expect(page.locator('.card[data-grouper-id]')).toHaveCount(2);
+
+  // Si el guardado falla: se avisa y el formulario queda para reintentar.
+  await page.click('#js-new-grouper-btn');
+  await page.fill('#js-grouper-name', 'Aportes');
+  await page.evaluate(() => { IDBObjectStore.prototype.add = () => { throw new Error('sin espacio'); }; });
+  await page.locator('#js-confirm').click();
+  await expect(page.locator('.toast', { hasText: 'No se pudo crear el agrupador' })).toBeVisible();
+  await expect(page.locator('#js-confirm')).toBeEnabled();
+  await expect(page.locator('#js-grouper-name')).toHaveValue('Aportes');
+});

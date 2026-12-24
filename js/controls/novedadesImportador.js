@@ -55,6 +55,7 @@ import { initTabs } from '../ui/tabs.js';
 import { renderExportMenu } from '../ui/exportMenu.js';
 import { loadExcelJS, downloadWorkbook, downloadCsv, copyRowsToClipboard } from '../utils/exportData.js';
 import { periodSuffix } from '../utils/dates.js';
+import { MOTIVO_PARCIAL } from '../parsers/expNovParser.js';
 
 /**
  * Config del control, guardada por cliente en `controlConfigs` (D-035).
@@ -130,11 +131,21 @@ function numeroF2(n) {
 /** Suma que respeta `null`: si ninguna fila trajo dato, el total es `null`, no `0`. */
 function sumaNullable(valores) {
   let total = null;
+  let sumandos = 0;
   for (const v of valores) {
     if (v === null || v === undefined) continue;
     total = (total ?? 0) + v;
+    sumandos++;
   }
-  return total;
+  return sumandos > 1 ? sinRuido(total) : total;
+}
+
+/**
+ * Saca el ruido que deja sumar decimales (0,1 + 0,2 = 0,30000000000000004), que iría escrito tal cual en el
+ * importador. Diez decimales alcanzan; un valor que no se sumó con nada sale con todos los que traía.
+ */
+function sinRuido(n) {
+  return Number(Number(n.toFixed(10)).toPrecision(15));
 }
 
 // ── El control ────────────────────────────────────────────────────────────────
@@ -203,17 +214,19 @@ export function runNovedadesImportador(novRows, _tabRows, mapping) {
   // "quedó afuera": ahí sí importa, porque la columna ya tiene concepto.
   const codigoPorRotuloResuelto = new Map(columnasResueltas.map(c => [normalizarRotulo(c.rotulo), c.codigo]));
   const afuera = [];
-  const celdas = novRows.map(r => ({ ...r }));
+  // La celda leída a medias ("2$pend") no entra: el 2 solo es otra novedad, y Axton le calcularía el importe. Ya
+  // figura en `noParseables` con su motivo.
+  const celdas = novRows.filter(r => !r.parcial).map(r => ({ ...r }));
 
   for (const c of (meta.celdasSinCodigo || [])) {
     const clave  = normalizarRotulo(c.rotulo);
     const codigo = codigoPorRotuloResuelto.get(clave);
     if (!codigo) continue;                              // sin código o excluida: ya está contado por columna
-    if (c.noParseable || (c.cantidad === null && c.importe === null)) {
+    if (c.noParseable || c.parcial || (c.cantidad === null && c.importe === null)) {
       afuera.push({
         motivo: 'valor_no_parseable', legajo: c.legajo, rotulo: c.rotulo, codigo,
         letraCol: c.letraCol, fila: c.fila, texto: c.texto,
-        detalle: c.noParseable || 'no se pudo leer como número',
+        detalle: c.noParseable || (c.parcial ? MOTIVO_PARCIAL : 'no se pudo leer como número'),
       });
       continue;
     }
@@ -263,6 +276,9 @@ export function runNovedadesImportador(novRows, _tabRows, mapping) {
   const avisosControl = [];
   const filas = [];
   let legajosConsolidados = 0;
+  // Novedades que salen de sumar dos columnas con el mismo código (existe en planillas reales). Puede estar bien o
+  // ser la misma novedad cargada dos veces: eso lo sabe el analista.
+  const sumadasPorCodigo = new Map();   // codigo → { codigo, columnas: Set, legajos: [] }
 
   for (const [clave, group] of grupos) {
     // El legajo se escribe en el F2 tal como lo trae la planilla, no
@@ -286,7 +302,14 @@ export function runNovedadesImportador(novRows, _tabRows, mapping) {
     const valores = new Map();
     let repetido = false;
     for (const [codigo, rows] of porConcepto) {
-      if (rows.length > 1) repetido = true;
+      if (new Set(rows.map(r => r.fila)).size > 1) repetido = true;
+      const letras = [...new Set(rows.map(r => r.letraCol))];
+      if (letras.length > 1) {
+        if (!sumadasPorCodigo.has(codigo)) sumadasPorCodigo.set(codigo, { codigo, columnas: new Set(), legajos: [] });
+        const suma = sumadasPorCodigo.get(codigo);
+        letras.forEach(l => suma.columnas.add(l));
+        suma.legajos.push(literales[0]);
+      }
       valores.set(codigo, {
         cantidad: sumaNullable(rows.map(r => r.cantidad)),
         importe:  sumaNullable(rows.map(r => r.importe)),
@@ -294,6 +317,7 @@ export function runNovedadesImportador(novRows, _tabRows, mapping) {
         // informa la de la última celda leída, que es la que gana el formato.
         unidadDeclarada: rows[rows.length - 1].unidadDeclarada,
         celdas: rows.length,
+        ...(letras.length > 1 ? { deVariasColumnas: true } : {}),
       });
     }
     if (repetido) legajosConsolidados++;
@@ -337,6 +361,10 @@ export function runNovedadesImportador(novRows, _tabRows, mapping) {
   // ── Contra el importador ya armado, si el analista lo cargó ─────────────────
   const contra = compararContraF2(filas, mapping.f2ArmadoRows || [], keyFn);
 
+  const columnasSumadas = [...sumadasPorCodigo.values()].map(c => ({
+    ...c, columnas: [...c.columnas], rotulo: conceptos.get(c.codigo)?.rotulo || '',
+  }));
+
   const uo = resolverUo(meta, cfg);
   const legajosConAfuera = new Set(afuera.filter(a => a.legajo).map(a => keyFn(a.legajo)));
   // Una columna sin código con datos afecta a todos los legajos que tengan algo
@@ -366,6 +394,7 @@ export function runNovedadesImportador(novRows, _tabRows, mapping) {
     // como array (no como Set) para que una corrida guardada se relea igual.
     legajosConAfuera: [...legajosConAfuera],
     columnasExcluidas: columnasExcluidas.map(c => ({ letra: c.letra, rotulo: c.rotulo, celdas: c.celdasCargadas })),
+    columnasSumadas,
     contra,
     avisos: [...(meta.avisos || []), ...avisosControl],
     summary: {
@@ -382,6 +411,7 @@ export function runNovedadesImportador(novRows, _tabRows, mapping) {
       columnasAfuera:     columnasAfuera.length,
       celdasSinCodigo:    columnasAfuera.reduce((acc, c) => acc + (c.celdasCargadas || 0), 0),
       filasSinLegajo:     (meta.filasSinLegajo || []).length,
+      novedadesSumadas:   columnasSumadas.reduce((acc, c) => acc + c.legajos.length, 0),
       importeTotal:       importeF2,
       cantidadTotal:      cantidadF2,
       cuadraImporte:      cuadra(importeLeido, importeF2),
@@ -623,6 +653,9 @@ export function summarizeNovedadesImportador(results) {
   if (s.filasSinLegajo > 0) {
     insights.push({ type: 'warning', label: 'filas con datos sin legajo', value: s.filasSinLegajo });
   }
+  if (s.novedadesSumadas > 0) {
+    insights.push({ type: 'warning', label: 'novedades que suman dos columnas con el mismo código', value: s.novedadesSumadas });
+  }
   if (s.legajosConsolidados > 0) {
     insights.push({ type: 'info', label: 'legajos que venían repetidos y se sumaron', value: s.legajosConsolidados });
   }
@@ -655,7 +688,10 @@ export function summarizeNovedadesImportador(results) {
   // Lo que no se pudo leer no siempre tiene un legajo al que cargárselo (la fila
   // sin legajo): el piso amarillo es lo que impide el verde en ese caso (D-073).
   const afuera = quedoAfuera(s);
-  const cobertura = coverageFlags({ compared: s.celdasEnF2, uncompared: afuera ? 1 : 0 });
+  const sumadas = s.novedadesSumadas > 0
+    ? `${s.novedadesSumadas} ${s.novedadesSumadas === 1 ? 'novedad suma' : 'novedades suman'} dos columnas con el mismo código`
+    : '';
+  const cobertura = coverageFlags({ compared: s.celdasEnF2, uncompared: afuera || sumadas ? 1 : 0 });
 
   // Los legajos que hay que mirar, como filas y no sólo como conteo: es lo que
   // `resumenStats` necesita para el corte de la escala y para las claves
@@ -672,13 +708,14 @@ export function summarizeNovedadesImportador(results) {
     : results.filas;
 
   return {
-    status:   (cuadra && unitsWithDiff === 0 && !afuera && results.uo.origen !== 'sin_declarar') ? 'success' : 'warning',
+    status:   (cuadra && unitsWithDiff === 0 && !afuera && !sumadas && results.uo.origen !== 'sin_declarar') ? 'success' : 'warning',
     ...cobertura,
-    warnText: cobertura.semaforoFloor ? 'quedó algo afuera' : null,
+    warnText: !cobertura.semaforoFloor ? null : afuera ? 'quedó algo afuera' : 'hay columnas repetidas',
     headline: cobertura.sinControlar
       ? `Ninguna novedad entró al importador${afuera ? `: quedó afuera ${afuera}` : ''}. Revisá si es la planilla correcta.`
       : `${s.legajos} legajo${s.legajos === 1 ? '' : 's'} · ${s.conceptos} concepto${s.conceptos === 1 ? '' : 's'} · importador F2 generado`
-        + (afuera ? ` · quedó afuera: ${afuera}.` : ''),
+        + (afuera ? ` · quedó afuera: ${afuera}.` : '')
+        + (sumadas ? ` · ${sumadas}.` : ''),
     insights,
     unit: 'legajo',
     unitsTotal,
@@ -777,13 +814,15 @@ export function renderNovedadesImportadorResults(results, container) {
         title: `Ninguna novedad entró al importador: ${problemas} ${problemas === 1 ? 'cosa quedó' : 'cosas quedaron'} afuera.`,
         body: 'El archivo saldría vacío. Revisá abajo el motivo de cada una, y si es la planilla correcta.',
       } : {
-        tone: !s.cuadraImporte || !s.cuadraCantidad ? 'error' : (problemas > 0 || contraDif > 0) ? 'warn' : 'info',
+        tone: !s.cuadraImporte || !s.cuadraCantidad ? 'error' : (problemas > 0 || contraDif > 0 || s.novedadesSumadas > 0) ? 'warn' : 'info',
         title: !s.cuadraImporte || !s.cuadraCantidad
           ? 'El importador no cuadra contra la planilla: no lo subas sin revisar.'
           : problemas > 0
             ? `Importador armado, con ${problemas} ${problemas === 1 ? 'cosa que quedó' : 'cosas que quedaron'} afuera.`
             : contraDif > 0
               ? `Importador armado, pero ${contraDif} novedad${contraDif === 1 ? '' : 'es'} no coincide${contraDif === 1 ? '' : 'n'} con el que ya estaba armado.`
+              : s.novedadesSumadas > 0
+                ? `Importador armado, con ${s.novedadesSumadas} novedad${s.novedadesSumadas === 1 ? '' : 'es'} que ${s.novedadesSumadas === 1 ? 'suma' : 'suman'} dos columnas con el mismo código.`
             : `Importador armado: ${s.legajos} legajo${s.legajos === 1 ? '' : 's'} y ${s.conceptos} concepto${s.conceptos === 1 ? '' : 's'}, sin nada afuera.`,
         body: `${uoTexto(results)} · ${s.celdasEnF2} novedad${s.celdasEnF2 === 1 ? '' : 'es'} entran al F2. `
           + (results.contra
@@ -827,6 +866,19 @@ export function renderNovedadesImportadorResults(results, container) {
         });
       }
 
+      if (results.columnasSumadas?.length > 0) {
+        renderIssues(panel, {
+          heading: 'Dos columnas con el mismo código: van sumadas',
+          items: results.columnasSumadas.map(c => ({
+            who:  `${c.codigo}${c.rotulo ? ` — ${c.rotulo}` : ''}`,
+            sev:  'hi',
+            what: `columnas ${c.columnas.join(' y ')}: ${c.legajos.length} ${c.legajos.length === 1 ? 'legajo tiene' : 'legajos tienen'} las dos cargadas `
+              + `(${c.legajos.slice(0, 8).join(', ')}${c.legajos.length > 8 ? ', …' : ''}) y al importador va una sola novedad con la suma`,
+            why:  'si son dos novedades distintas o la misma cargada dos veces, corregí la planilla y volvé a ejecutar',
+          })),
+        });
+      }
+
       if (results.contra) {
         const casos = [
           ...results.contra.soloGenerado.map(x => ({
@@ -865,26 +917,7 @@ export function renderNovedadesImportadorResults(results, container) {
 
       renderChecks(panel, {
         heading: 'Chequeos del armado',
-        items: [
-          { label: 'Los importes del F2 suman lo mismo que la planilla', ok: s.cuadraImporte,
-            detail: s.cuadraImporte ? null : `planilla ${fmtNum(s.importeLeido)} · F2 ${fmtNum(s.importeTotal)}` },
-          { label: 'Las cantidades del F2 suman lo mismo que la planilla', ok: s.cuadraCantidad,
-            detail: s.cuadraCantidad ? null : `planilla ${fmtNum(s.cantidadLeida)} · F2 ${fmtNum(s.cantidadTotal)}` },
-          { label: 'Todas las columnas con datos tienen concepto', ok: s.columnasAfuera === 0,
-            detail: s.columnasAfuera === 0 ? null : `${s.columnasAfuera} sin código (${s.celdasSinCodigo} celdas)` },
-          { label: 'La unidad organizativa está declarada', ok: results.uo.origen !== 'sin_declarar',
-            detail: results.uo.origen === 'sin_declarar' ? 'cargala en el Paso 2' : uoTexto(results) },
-          ...(results.contra ? [{
-            label: 'Coincide con el importador ya armado',
-            ok: results.contra.difiere.length === 0 && results.contra.soloGenerado.length === 0
-                && results.contra.soloArmado.length === 0,
-            detail: `${results.contra.coincide.length} novedades coinciden`,
-          }] : [{
-            label: 'Comparado contra el importador ya armado',
-            ok: true,
-            detail: 'no cargaste ninguno: el control generó el importador y no comparó nada',
-          }]),
-        ],
+        items: chequeosDelArmado(results),
       });
 
       if (s.conceptosSinCarga > 0) {
@@ -1004,6 +1037,10 @@ function vistaF2(panel, results) {
       : { margen: SIN_ARMADO, centavo: SIN_ARMADO },
     marcas: [
       { value: 'afuera', label: 'Tiene algo que quedó afuera', match: f => conAfuera.has(f.clave) },
+      ...(results.summary.novedadesSumadas > 0
+        ? [{ value: 'sumada', label: 'Suma dos columnas con el mismo código',
+             match: f => [...f.valores.values()].some(v => v.deVariasColumnas) }]
+        : []),
       ...(results.contra
         ? [{ value: 'contra', label: 'Difiere del F2 armado', match: f => conDifF2.has(f.clave) }]
         : []),
@@ -1195,4 +1232,34 @@ function fmtNum(v) {
 function esc(str) {
   return String(str ?? '')
     .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+}
+
+/** Los chequeos que se muestran al pie del resumen. Exportada para `tests/novedadesImportadorControl.test.js`. */
+export function chequeosDelArmado(results) {
+  const s = results.summary;
+  return [
+    { label: 'Los importes del F2 suman lo mismo que la planilla', ok: s.cuadraImporte,
+      detail: s.cuadraImporte ? null : `planilla ${fmtNum(s.importeLeido)} · F2 ${fmtNum(s.importeTotal)}` },
+    { label: 'Las cantidades del F2 suman lo mismo que la planilla', ok: s.cuadraCantidad,
+      detail: s.cuadraCantidad ? null : `planilla ${fmtNum(s.cantidadLeida)} · F2 ${fmtNum(s.cantidadTotal)}` },
+    { label: 'Todas las columnas con datos tienen concepto', ok: s.columnasAfuera === 0,
+      detail: s.columnasAfuera === 0 ? null : `${s.columnasAfuera} sin código (${s.celdasSinCodigo} celdas)` },
+    // Una corrida guardada antes de que esto se mirara no trae el dato: no se da por bueno lo que no se controló.
+    ...(s.novedadesSumadas === undefined ? [] : [{
+      label: 'Ninguna novedad suma dos columnas con el mismo código', ok: s.novedadesSumadas === 0,
+      detail: s.novedadesSumadas > 0 ? `${s.novedadesSumadas} sumada${s.novedadesSumadas === 1 ? '' : 's'}, están listadas arriba` : null,
+    }]),
+    { label: 'La unidad organizativa está declarada', ok: results.uo.origen !== 'sin_declarar',
+      detail: results.uo.origen === 'sin_declarar' ? 'cargala en el Paso 2' : uoTexto(results) },
+    ...(results.contra ? [{
+      label: 'Coincide con el importador ya armado',
+      ok: results.contra.difiere.length === 0 && results.contra.soloGenerado.length === 0
+          && results.contra.soloArmado.length === 0,
+      detail: `${results.contra.coincide.length} novedades coinciden`,
+    }] : [{
+      label: 'Comparado contra el importador ya armado',
+      ok: true,
+      detail: 'no cargaste ninguno: el control generó el importador y no comparó nada',
+    }]),
+  ];
 }

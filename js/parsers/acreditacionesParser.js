@@ -3,8 +3,12 @@
 // Formato esperado (fijo — igual en todas las cuentas de Axton):
 //   Hoja: la primera del workbook (ej: "contacred.20260804.033924.513").
 //   Fila 1: separador ("----"). Fila 2: encabezados. Fila 3+: datos.
-//   Última fila: "TOTAL GENERAL" (se descarta, no tiene legajo).
+//   Última fila: "TOTAL GENERAL". No es una acreditación, pero su Neto es el
+//   ancla del cierre: se lee aparte y va en `parseMetadata.totalGeneral`.
 //   Una fila por legajo × liquidación.
+//
+// Un importe que no se puede leer queda en `null` y la fila lo dice en
+// `neto_texto`: el control la marca, nunca la descarta ni la cuenta como 0.
 //
 // El parser no interpreta nada: sólo normaliza nombres de columna, tipos y el
 // CBU (que viene con un espacio duro adelante). Qué filas son acreditaciones
@@ -13,6 +17,9 @@
 //
 /* global XLSX */
 import { leerLibro } from '../utils/leerExcel.js';
+import { toNum, isUnreadableAmount } from '../utils/currency.js';
+import { sheetRows, firstRowWithData, severalSheetsText } from './leerHoja.js';
+import { esTextoDeTotal } from './filasPorTitulo.js';
 export { detectHeaders } from './nominaMaestra.js';
 
 // Columna → alias aceptados. El primero es el nombre canónico del export.
@@ -49,7 +56,8 @@ export function parseAcreditaciones(arrayBuffer) {
   const sheet    = workbook.Sheets[workbook.SheetNames[0]];
   if (!sheet) throw new Error('El archivo no tiene hojas.');
 
-  const rawRows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null });
+  // La celda con error de Excel vuelve con su texto, para que no pase por vacía.
+  const rawRows = sheetRows(sheet, { errorTexts: true });
   if (rawRows.length === 0) throw new Error('La hoja de Acreditaciones está vacía.');
 
   const headerIdx = findHeaderRow(rawRows);
@@ -73,18 +81,33 @@ export function parseAcreditaciones(arrayBuffer) {
   }
 
   const parsedRows = [];
-  let totalOrigen  = 0;   // suma de Neto de todas las filas, para el cierre del reporte
+  let totalGeneral = null;           // el Neto de la fila TOTAL GENERAL, tal como lo informa Axton
+  let totalIlegible = false;
+  let hayTotalGeneral = false;
+  const ilegibles = [];              // filas con un Neto escrito que no es un importe
+  const sinLegajo = [];              // filas con importe y sin legajo que no son el total
+  const totales = [];                // las que dicen sólo "Total", sin decir "general"
 
-  for (const raw of rawRows.slice(headerIdx + 1)) {
+  for (let i = headerIdx + 1; i < rawRows.length; i++) {
+    const raw = rawRows[i];
     if (!raw) continue;
+    const fila = i + 1;
     const cell = field => (colIdx[field] === undefined ? null : raw[colIdx[field]]);
 
-    // Sin legajo válido no es una fila de datos: separadores y "TOTAL GENERAL".
+    // Sin legajo válido no es una fila de datos: separadores y "TOTAL GENERAL". El rótulo del total puede traer
+    // un número ("Total general (2 legajos)") y sigue sin ser un legajo.
     const legajo = norm(cell('legajo'));
-    if (!legajo || !/\d/.test(legajo)) continue;
-
     const neto = toNum(cell('neto'));
-    if (neto !== null) totalOrigen += neto;
+    const ilegible = isUnreadableAmount(cell('neto'));
+    if (!legajo || !/\d/.test(legajo) || esTextoDeTotal(legajo)) {
+      // Una persona de apellido Total a la que le falta el legajo trae su CUIT o su CBU; el total, no.
+      const esPersona = !legajo && (norm(cell('cuit')) !== '' || norm(cell('cbu')) !== '');
+      if (!esPersona && raw.some(c => TOTAL_GENERAL.test(norm(c)))) { totalGeneral = neto; totalIlegible = ilegible; hayTotalGeneral = true; }
+      else if (!esPersona && raw.some(c => TOTAL_SOLO.test(norm(c)))) totales.push({ neto, ilegible, desde: parsedRows.length });
+      else if (neto !== null && (esPersona || !raw.some(c => ES_TOTAL.test(norm(c))))) sinLegajo.push(fila);
+      continue;
+    }
+    if (ilegible) ilegibles.push(fila);
 
     parsedRows.push({
       legajo,
@@ -94,6 +117,7 @@ export function parseAcreditaciones(arrayBuffer) {
       uo_cliente:          norm(cell('uoCliente')),
       liquidacion:         norm(cell('liquidacion')),
       neto,
+      ...(ilegible ? { neto_texto: norm(cell('neto')) } : {}),
       listado:             norm(cell('listado')),
       descripcion:         norm(cell('descripcion')),
       fecha_acreditacion:  toIsoDate(cell('fechaAcreditacion')),
@@ -107,24 +131,54 @@ export function parseAcreditaciones(arrayBuffer) {
     throw new Error('El archivo de Acreditaciones no tiene filas con legajo.');
   }
 
+  // "Total" a secas es el total del archivo sólo si es uno y cierra la hoja: varios, o uno a mitad de camino, son
+  // los de cada listado, y tomar uno haría que el reporte no cierre contra nada.
+  if (!hayTotalGeneral && totales.length === 1 && totales[0].desde === parsedRows.length) {
+    totalGeneral = totales[0].neto;
+    totalIlegible = totales[0].ilegible;
+  }
+
+  const filas = (lista) => `fila ${lista.slice(0, 5).join(', ')}${lista.length > 5 ? ', …' : ''}`;
+  const varias = severalSheetsText(workbook, workbook.SheetNames[0]);
+  const warnings = [
+    ilegibles.length > 0 && `${ilegibles.length} ${ilegibles.length === 1 ? 'importe no se pudo' : 'importes no se pudieron'} leer `
+      + `en la columna Neto (${filas(ilegibles)}): ${ilegibles.length === 1 ? 'queda marcado' : 'quedan marcados'} para revisar.`,
+    sinLegajo.length > 0 && `${sinLegajo.length} ${sinLegajo.length === 1 ? 'fila tiene' : 'filas tienen'} importe y no `
+      + `${sinLegajo.length === 1 ? 'tiene' : 'tienen'} legajo (${filas(sinLegajo)}): no ${sinLegajo.length === 1 ? 'entra' : 'entran'} al reporte.`,
+    totalGeneral === null && (totalIlegible
+      ? 'El importe de la fila TOTAL GENERAL no se pudo leer: el reporte no se puede cerrar contra el total de Axton.'
+      : 'El archivo no trae la fila TOTAL GENERAL con su importe: el reporte no se puede cerrar contra el total de Axton. Fijate si se bajó completo.'),
+    varias,
+  ].filter(Boolean);
+
   return {
     parsedRows,
     parseMetadata: {
       totalRows:   parsedRows.length,
-      // Ancla del cierre: el total del archivo tal como lo informa Axton, antes
-      // de que el control descarte una sola fila.
-      totalOrigen: round2(totalOrigen),
+      // Ancla del cierre: el total que informa Axton en su propia fila, y `null`
+      // si el archivo no lo trae. No se reemplaza por la suma de las filas
+      // leídas: compararía el reporte contra sí mismo (D-021, punto 7).
+      totalGeneral: totalGeneral === null ? null : round2(totalGeneral),
+      filasSinLegajo: sinLegajo.length,
+      ...(warnings.length ? { warnings } : {}),
       parsedAt:    new Date().toISOString(),
     },
   };
 }
 
+// La celda entera, no un texto que la contenga: "Total" también puede ser parte de una descripción. Al final puede
+// decir cuántos son: "Total General (12 legajos)".
+const TOTAL_GENERAL = /^total(es)?\s+general(es)?\s*:?\s*(\([^)]*\))?\s*:?$/i;
+const TOTAL_SOLO    = /^total(es)?\s*:?\s*(\([^)]*\))?\s*:?$/i;
+const ES_TOTAL      = /^(sub[\s-]?)?total(es)?\b/i;
+
 // ── Helpers ───────────────────────────────────────────────────────────────────
 
 // La fila de encabezados no es la primera: el export abre con un separador.
 function findHeaderRow(rawRows) {
-  const limit = Math.min(rawRows.length, 10);
-  for (let i = 0; i < limit; i++) {
+  const firstRow = firstRowWithData(rawRows);
+  const limit = Math.min(rawRows.length, firstRow + 10);
+  for (let i = firstRow; i < limit; i++) {
     const cells = (rawRows[i] || []).map(c => hdrKey(c));
     if (cells.includes('legajo') && cells.includes('neto')) return i;
   }
@@ -161,14 +215,6 @@ function norm(v) {
 // conserva como string (con ceros a la izquierda), nunca como número.
 function normCbu(v) {
   return norm(v).replace(/\s+/g, '');
-}
-
-function toNum(v) {
-  if (v === null || v === undefined) return null;
-  const s = String(v).replace(/\u00a0/g, '').trim();
-  if (s === '') return null;
-  const n = Number(s);
-  return isNaN(n) ? null : n;
 }
 
 /**

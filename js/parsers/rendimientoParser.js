@@ -9,6 +9,7 @@
 /* global XLSX */
 import { detectHeaders } from './nominaMaestra.js';
 import { leerLibro } from '../utils/leerExcel.js';
+import { sheetWarnings } from './leerHoja.js';
 export { detectHeaders };
 
 /**
@@ -88,6 +89,19 @@ export function autoDetectRendimientoMapping(headers) {
 }
 
 /**
+ * Con dos columnas del mismo título, `sheet_to_json` se queda con la última. Si es una de las
+ * que se usan, no hay forma de saber cuál va: corta y la nombra. Una que no se usa no molesta.
+ */
+function assertSinTitulosRepetidos(encabezados, mapping, primeraCol) {
+  const usadas = new Set(Object.values(mapping || {}).filter(v => typeof v === 'string'));
+  const titulo = encabezados.find((h, i) => h !== '' && usadas.has(h) && encabezados.indexOf(h) !== i);
+  if (titulo === undefined) return;
+  const columnas = encabezados.flatMap((h, i) => (h === titulo ? [XLSX.utils.encode_col(primeraCol + i)] : []));
+  throw new Error(`El Reporte de Rendimiento trae más de una columna «${titulo}» (${columnas.join(' y ')}) y no se `
+    + 'puede saber cuál usar. Dejá una sola, o cambiale el nombre a la que sobra, y volvé a subirlo.');
+}
+
+/**
  * Parsea el Reporte de Rendimiento.
  * Excluye filas sin nombre de CC (cabeceras vacías, subtotales "Total general…").
  */
@@ -100,8 +114,11 @@ export function parseRendimiento(arrayBuffer, mapping) {
   // `__EMPTY`, y el código de CC elegido en el Paso 2 no se encontraba.
   const encabezados = (XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null })[0] || [])
     .map(h => (h !== null ? String(h).trim() : ''));
+  const { r: filaTitulos, c: primeraCol } = XLSX.utils.decode_range(sheet['!ref'] || 'A1').s;
+  assertSinTitulosRepetidos(encabezados, mapping, primeraCol);
+  // Los datos arrancan debajo de los títulos, que pueden no estar en la fila 1.
   const rawRows  = XLSX.utils.sheet_to_json(sheet, {
-    header: nombrarColumnasSinTitulo(encabezados), range: 1, defval: null,
+    header: nombrarColumnasSinTitulo(encabezados), range: filaTitulos + 1, defval: null,
   });
 
   if (rawRows.length === 0) throw new Error('El archivo está vacío o no tiene filas de datos.');
@@ -116,11 +133,14 @@ export function parseRendimiento(arrayBuffer, mapping) {
     return true;
   });
 
+  const warnings = sheetWarnings(workbook);
+
   return {
     parsedRows,
     parseMetadata: {
       totalRows: parsedRows.length,
       parsedAt:  new Date().toISOString(),
+      ...(warnings.length ? { warnings } : {}),
     },
   };
 }

@@ -551,5 +551,13 @@ assertThrows('un totalizador sin la columna Importe corta nombrándola',
     !!ajuste && ajuste.celdasConImporte === 1 && ajuste.importe === 1500);
 }
 
+{
+  const { parsedRows, parseMetadata } = readTabAxton(xlsxDe('Liquidaciones.20260728.035742.6', [
+    ['Legajo', 'Apellido y Nombre', '1000 - Sueldo Basico', ''], ['', '', 'Cant', 'Imp'],
+    ['1', 'SANGUINETTI JAVIER', 30, 'S/D'], ['2', 'FALCIONI JULIO CESAR', 30, 100]]));
+  assert('un importe que no se puede leer queda sin dato y se avisa con su celda',
+    parsedRows[0].imp_1000 === null && parseMetadata.avisos.some(a => /1 importe que no se puede leer \(celda D3 «S\/D»\)/.test(a)), parseMetadata.avisos);
+}
+
 console.log(`\n${ok} OK, ${fail} FAIL`);
 if (fail > 0) process.exit(1);

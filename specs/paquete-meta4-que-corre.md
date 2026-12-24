@@ -27,6 +27,8 @@ Datos nuevos en `NECESIDADES` de cada control:
 - `pide`: lo que se puede completar en pantalla. Por ahora uno solo: el concepto del neto (01 y 17), que se guarda como el parámetro `neto_por_concepto` que ya existe (P3). Otros conceptos faltantes (jubilación, ley, obra social del 02) siguen siendo "no puede": no hay parámetro para ellos y no se inventa uno.
 - `archivos`: archivos del período que no vienen en el paquete. Vacío para los nueve controles de hoy; el primero sería el TXT de SICORE del 15. **Desde el 05/12/2026** lo usan el 10, el 12 de la planilla (`planilla`) y el 20 (`acreditacion`): sin el archivo el control queda en "necesita un dato" y la pantalla lo pide en la zona "Archivos del período" (spec del importador §15.2).
 
+**Desde el 24/12/2026 (D-144):** una tabla que llegó cortada, o que siempre tiene datos y vino vacía, cuenta como que no vino. Los controles que la necesitan no corren.
+
 `evaluarNecesidades` pasa de devolver una lista de motivos a devolver `{ estado, motivos, sinMirar, pide }`. Al correr, cada control sigue revalidando como hoy.
 
 ## Qué usa cada control (los nueve de hoy)
@@ -39,7 +41,7 @@ Datos nuevos en `NECESIDADES` de cada control:
 | 05 Vacaciones | tipo de pago en el acumulado (compara todo junto) | | |
 | 06 Datos bancarios | bancos (banco sin nombre); ID_BANCO, NUM_CUENTA, FEC_ULT_ACTUALIZAC en datos de pago | | los 5 de bancos (las excepciones de cuenta sueldo marcadas "sólo en esta PC") y neto_por_concepto (el 06 toma el neto igual que el 01 y el 17) |
 | 07 Dotación | netos y empresas de toda la base; sociedad en historia de empresas | | |
-| 16 Vencimientos | fases de alta (no excluye egresos); tipo de empleado + modalidad (calcula prueba a todos) | | |
+| 16 Vencimientos | fases de alta (no excluye egresos); tipo de empleado + modalidad (calcula prueba a todos). Desde el 24/12/2026: contratos sin filas (no mira contratos; corre con una salvedad y no sale en verde) | | |
 | 17 Netos imposibles | | concepto del neto | neto_por_concepto |
 | 18 Negativos | ausentismos (presentismo negativo sólo contra el egreso) | | columnas_negativas_por_diseno, ausencias_en_liquidacion |
 

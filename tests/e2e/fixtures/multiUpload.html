@@ -37,7 +37,8 @@
     ['', 'CENTRO COSTO', 'CARGAS SOCIALES', 'PRECIO'],
     ['30', 'Sistemas', 50, 700],
   ];
-  const AOAS = { CONTA, ACUM, REND_A, REND_B, REND_OTRO };
+  const ACUM_2 = [ACUM[0], ...ACUM.slice(1).map(f => f.map(v => (typeof v === 'number' ? v + 500 : v)))];
+  const AOAS = { CONTA, ACUM, ACUM_2, REND_A, REND_B, REND_OTRO };
 
   const xlsxFile = (aoa, name) => {
     const wb = XLSX.utils.book_new();

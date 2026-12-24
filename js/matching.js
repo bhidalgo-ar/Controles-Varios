@@ -5,6 +5,8 @@
 // por empleado, calcula la diferencia y marca si supera los umbrales.
 
 import { redondear } from './utils/currency.js';
+import { groupRowsByLegajo, lastRow, sumColumn } from './controls/consolidate.js';
+import { makeLegajoKey } from './utils/legajo.js';
 
 /**
  * Ejecuta el cruce.
@@ -13,15 +15,21 @@ import { redondear } from './utils/currency.js';
  * @param {object[]} resumenRows   - Filas parseadas del resumen
  * @param {object}   grouperConceptsMap - { [grouperId]: string[] } - códigos de concepto por grupo
  * @param {object}   thresholds    - { absoluteAmount, percentage, flagMissing }
+ * @param {object}   [opts]
+ * @param {Function} [opts.keyFn]  - la clave de legajo del cliente (`makeLegajoKey(modo)`), la misma para
+ *                                   los dos archivos
  *
- * @returns {object} { [grouperId]: RowResult[] }
+ * @returns {object} { [grouperId]: RowResult[] }. Si ninguno de los dos archivos trae un concepto del
+ *   agrupador, sus filas van con los importes en `null` y `sinComparar: true`: no hubo nada que cruzar,
+ *   que no es lo mismo que cero contra cero.
  */
-export function runMatching(nominaRows, resumenRows, grouperConceptsMap, thresholds) {
+export function runMatching(nominaRows, resumenRows, grouperConceptsMap, thresholds, { keyFn = makeLegajoKey() } = {}) {
   const { absoluteAmount = 1, percentage = 0.1, flagMissing = true } = thresholds;
 
-  // Indexamos por legajo para búsqueda rápida (O(1) en vez de O(n) por búsqueda)
-  const nominaIdx  = indexarPorLegajo(nominaRows);
-  const resumenIdx = indexarPorLegajo(resumenRows);
+  // Los dos archivos se consolidan por legajo: el que tiene dos liquidaciones en el mes trae dos filas, y
+  // vale la suma de las dos.
+  const nominaIdx  = groupRowsByLegajo(nominaRows,  'legajo', { keyFn });
+  const resumenIdx = groupRowsByLegajo(resumenRows, 'legajo', { keyFn });
 
   // Unión de todos los legajos que aparecen en alguno de los dos archivos
   const todosLosLegajos = new Set([...nominaIdx.keys(), ...resumenIdx.keys()]);
@@ -30,14 +38,32 @@ export function runMatching(nominaRows, resumenRows, grouperConceptsMap, thresho
 
   for (const [grouperId, concepts] of Object.entries(grouperConceptsMap)) {
     const conceptSet = new Set(concepts.map(String));
+    const hayConceptos = [...conceptSet].some(c => traeConcepto(nominaRows, c) || traeConcepto(resumenRows, c));
     const filas = [];
 
-    for (const legajo of todosLosLegajos) {
-      const filaNomina  = nominaIdx.get(legajo);
-      const filaResumen = resumenIdx.get(legajo);
+    for (const clave of todosLosLegajos) {
+      const grupoNomina  = nominaIdx.get(clave);
+      const grupoResumen = resumenIdx.get(clave);
+      const filaNomina   = lastRow(grupoNomina);
+      const filaResumen  = lastRow(grupoResumen);
+      const quien = {
+        // Como viene escrito en el archivo, no la clave con la que se cruza.
+        legajo:    filaNomina?.legajo ?? filaResumen?.legajo ?? clave,
+        apellido:  filaNomina?.apellido  || filaResumen?.apellido  || '',
+        nombre:    filaNomina?.nombre    || filaResumen?.nombre    || '',
+      };
+      const lados = {
+        soloEnNomina:  !!filaNomina  && !filaResumen,
+        soloEnResumen: !filaNomina  && !!filaResumen,
+      };
 
-      const sumNom = sumarConceptos(filaNomina,  conceptSet);
-      const sumRes = sumarConceptos(filaResumen, conceptSet);
+      if (!hayConceptos) {
+        filas.push({ ...quien, sumNom: null, sumRes: null, diffAbs: null, diffPct: null, tieneDiff: false, ...lados, sinComparar: true });
+        continue;
+      }
+
+      const sumNom = sumarConceptos(grupoNomina,  conceptSet);
+      const sumRes = sumarConceptos(grupoResumen, conceptSet);
       const diffAbs = redondear(sumNom - sumRes);
 
       // Diferencia porcentual respecto al total de nómina (evitamos dividir por cero)
@@ -48,16 +74,13 @@ export function runMatching(nominaRows, resumenRows, grouperConceptsMap, thresho
       const tieneDiff = detectarDiferencia(sumNom, sumRes, diffAbs, diffPct, absoluteAmount, percentage, flagMissing);
 
       filas.push({
-        legajo,
-        apellido:  filaNomina?.apellido  || filaResumen?.apellido  || '',
-        nombre:    filaNomina?.nombre    || filaResumen?.nombre    || '',
+        ...quien,
         sumNom,
         sumRes,
         diffAbs,
         diffPct,
         tieneDiff,
-        soloEnNomina:  !!filaNomina  && !filaResumen,
-        soloEnResumen: !filaNomina  && !!filaResumen,
+        ...lados,
       });
     }
 
@@ -67,23 +90,15 @@ export function runMatching(nominaRows, resumenRows, grouperConceptsMap, thresho
   return resultadosPorGrupo;
 }
 
-/** Convierte un array de filas en un Map legajo→fila para búsqueda rápida */
-function indexarPorLegajo(rows) {
-  const map = new Map();
-  for (const row of rows) {
-    if (row.legajo != null) map.set(String(row.legajo).trim(), row);
-  }
-  return map;
+/** ¿El archivo trae el concepto? Alcanza con que alguna fila lo tenga, aunque valga cero. */
+function traeConcepto(rows, code) {
+  return rows.some(row => row[code] !== null && row[code] !== undefined);
 }
 
-/** Suma los importes de los conceptos del agrupador para una fila */
-function sumarConceptos(row, conceptSet) {
-  if (!row) return 0;
+/** Suma los importes de los conceptos del agrupador en todas las liquidaciones de un legajo */
+function sumarConceptos(group, conceptSet) {
   let suma = 0;
-  for (const code of conceptSet) {
-    const val = row[code];
-    if (typeof val === 'number') suma += val;
-  }
+  for (const code of conceptSet) suma += sumColumn(group, code) ?? 0;
   return redondear(suma);
 }
 

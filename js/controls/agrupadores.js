@@ -16,6 +16,8 @@
 import { runMatching } from '../matching.js';
 import { computeInsights } from '../insights.js';
 import { resumenStats } from './resumenStats.js';
+import { coverageFlags } from './semaforo.js';
+import { makeLegajoKey } from '../utils/legajo.js';
 import { formatAmount, formatDiff, formatDiffText, formatPct, redondear } from '../utils/currency.js';
 import {
   renderVerdict, renderTiles, renderChecks, renderIssues, renderResumenDetalle, diffBadgeHtml,
@@ -50,8 +52,9 @@ export function runAgrupadores(nominaRows, _tabRows, mapping) {
   if (!resumenRows.length) return { error: 'No hay datos del Resumen — cargá el formato Largo o el Tabulado Horizontal.' };
   if (!grouperDefs.length) return { error: 'No hay agrupadores seleccionados. Elegí al menos uno en "Agrupadores y umbrales".' };
 
-  const resultsPorGrupo = runMatching(nominaRows, resumenRows, grouperConceptsMap, thresholds);
-  const insights = computeInsights(resultsPorGrupo, grouperDefs, nominaRows, resumenRows);
+  const keyFn = makeLegajoKey(mapping.legajoKeyMode);
+  const resultsPorGrupo = runMatching(nominaRows, resumenRows, grouperConceptsMap, thresholds, { keyFn });
+  const insights = computeInsights(resultsPorGrupo, grouperDefs, nominaRows, resumenRows, keyFn);
 
   // Los umbrales viajan en el resultado: son la base de cálculo que la planilla
   // escribe abajo del título de cada columna de diferencia y que la ficha nombra
@@ -129,10 +132,18 @@ function legajoStats(results) {
   return { unitsTotal: legajosEvaluados.size, unitsWithDiff: legajosConDiff.size, diffTotalAmount, worstCase };
 }
 
+/** Los agrupadores que no se pudieron comparar: ninguno de los dos archivos trae un concepto suyo. */
+function sinConceptos(results) {
+  return (results.grouperDefs || []).filter(g => (results.resultsPorGrupo?.[g.id] || []).some(f => f.sinComparar));
+}
+
+const textoSinConceptos = (gs) => `Sin comparar: ${gs.map(g => g.name).join(', ')} `
+  + `(${gs.length === 1 ? 'no tiene ningún concepto' : 'no tienen ningún concepto'} en los archivos)`;
+
 export function summarizeAgrupadores(results) {
   if (results?.error) {
     return {
-      status: 'error', headline: results.error, insights: [],
+      status: 'error', sinControlar: true, headline: results.error, insights: [],
       unit: null, unitsTotal: null, unitsWithDiff: null, diffTotalAmount: null, worstCase: null, contextNote: null,
     };
   }
@@ -140,11 +151,13 @@ export function summarizeAgrupadores(results) {
   const { byGrouper, missingInResumen, missingInNomina } = results;
   const { unitsTotal, unitsWithDiff, diffTotalAmount, worstCase } = legajoStats(results);
   const missingCount = missingInResumen.length + missingInNomina.length;
+  const sinComparar = sinConceptos(results);
 
   return {
     status: (unitsWithDiff > 0 || missingCount > 0) ? 'warning' : 'success',
     headline: `${byGrouper.length} agrupador${byGrouper.length === 1 ? '' : 'es'} · ${unitsTotal} legajo(s) evaluados`
-      + (missingCount > 0 ? ` · ${missingCount} legajo(s) faltantes en alguno de los dos archivos` : ''),
+      + (missingCount > 0 ? ` · ${missingCount} legajo(s) faltantes en alguno de los dos archivos` : '')
+      + (sinComparar.length > 0 ? ` · ${textoSinConceptos(sinComparar)}` : ''),
     insights: byGrouper.map(g => ({
       type:  g.rowsWithDiff > 0 ? 'warning' : 'success',
       label: `diferencias en ${g.grouperName}`,
@@ -156,6 +169,7 @@ export function summarizeAgrupadores(results) {
     diffTotalAmount,
     worstCase,
     contextNote: null,
+    ...coverageFlags({ compared: byGrouper.length - sinComparar.length, uncompared: sinComparar.length }),
     resumen: resumenDelControl(results),
   };
 }
@@ -225,6 +239,7 @@ export function renderAgrupadoresResults(results, container) {
   const { byGrouper, missingInResumen, missingInNomina, topDifferences } = results;
   const { unitsTotal, unitsWithDiff } = legajoStats(results);
   const missingCount  = missingInResumen.length + missingInNomina.length;
+  const sinComparar   = sinConceptos(results);
 
   container.innerHTML = '';
 
@@ -238,13 +253,16 @@ export function renderAgrupadoresResults(results, container) {
     // se recalcula acá: sale del mismo `legajoStats()` que alimenta el semáforo.
     conDiferencias: unitsWithDiff > 0 || missingCount > 0,
     resumen(panel) {
-      const tone = (unitsWithDiff === 0 && missingCount === 0) ? 'ok' : 'warn';
+      const tone = (unitsWithDiff === 0 && missingCount === 0 && sinComparar.length === 0) ? 'ok' : 'warn';
       renderVerdict(panel, {
         tone,
         title: tone === 'ok'
           ? 'Nómina Maestra y Resumen coinciden en todos los agrupadores.'
+          : unitsWithDiff === 0 && missingCount === 0
+          ? 'No se compararon todos los agrupadores.'
           : `${unitsWithDiff} legajo(s) con diferencia en algún agrupador${missingCount > 0 ? `, ${missingCount} faltante(s)` : ''}.`,
-        body: `${byGrouper.length} agrupador${byGrouper.length === 1 ? '' : 'es'} · ${unitsTotal} legajo(s) evaluados.`,
+        body: `${byGrouper.length} agrupador${byGrouper.length === 1 ? '' : 'es'} · ${unitsTotal} legajo(s) evaluados.`
+          + (sinComparar.length > 0 ? ` ${esc(textoSinConceptos(sinComparar))}.` : ''),
       });
 
       renderTiles(panel, [
@@ -256,7 +274,10 @@ export function renderAgrupadoresResults(results, container) {
 
       renderChecks(panel, {
         heading: 'Totales por agrupador — Nómina vs Resumen',
-        items: byGrouper.map(g => ({
+        items: byGrouper.map(g => sinComparar.some(s => s.id === g.grouperId) ? {
+          label: g.grouperName, ok: false,
+          detail: 'sin comparar: ninguno de los dos archivos trae un concepto de este agrupador',
+        } : ({
           label: g.grouperName,
           ok: g.rowsWithDiff === 0,
           detail: `$ ${formatAmount(g.totalNomina)} vs $ ${formatAmount(g.totalResumen)}`
@@ -335,6 +356,7 @@ export function estadoDeLegajo(r, grouperDefs) {
   if (r.soloEnNomina || r.soloEnResumen) return 'sinComparar';
   const filas = (grouperDefs || []).map(g => r.porGrupo[g.id]).filter(Boolean);
   if (filas.some(f => f.tieneDiff)) return 'conDif';
+  if (filas.some(f => f.sinComparar)) return 'sinComparar';
   const max = filas.reduce((m, f) => Math.max(m, Math.abs(f.diffAbs ?? 0)), 0);
   return max <= CENTAVO ? 'centavo' : 'margen';
 }
@@ -410,6 +432,7 @@ function fichaDeLegajo(r, defs, results) {
       r.soloEnNomina  ? 'Sólo en la Nómina Maestra'
         : r.soloEnResumen ? 'Sólo en el archivo Resumen'
         : conDif.length ? `${conDif.length} agrupador${conDif.length === 1 ? '' : 'es'} con diferencia`
+        : estado === 'sinComparar' ? 'Quedó algún agrupador sin comparar'
         : estado === 'margen' ? `Todos cierran — la mayor diferencia, ${formatAmount(mayor)}, queda abajo del umbral`
         : 'Todos los agrupadores cierran al centavo',
     ],
@@ -497,6 +520,13 @@ function conclusionDeLegajo(r, { estado, conDif, difTotal, mayor, results }) {
       text: `Mirá los conceptos de ${nombres} para este legajo en los dos archivos: el cruce suma los mismos `
         + 'códigos de concepto de cada lado, así que la diferencia es un concepto que está en uno y no en el '
         + `otro, o que viene con otro importe. El resto de los agrupadores de este legajo ya cierran.`,
+    };
+  }
+  if (estado === 'sinComparar') {
+    return {
+      tone: 'warn',
+      title: textoSinConceptos(sinConceptos(results)),
+      text: 'Revisá los códigos de concepto de ese agrupador en «Agrupadores»: tienen que ser los que trae el Excel.',
     };
   }
   if (estado === 'margen') {

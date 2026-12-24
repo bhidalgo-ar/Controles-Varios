@@ -255,6 +255,40 @@ const grupo = (r, id) => r.grupos.find(g => g.id === id);
   assert('el número de fila es el del archivo (encabezado = 1)', plano.parsedRows[0]._fila === 2);
 }
 
+// ── El formato con el que sale: separador, coma decimal, orden y filas sin legajo ─
+{
+  const conComa = (miles) => filasBase().map(f => f.map((v, i) => (OXBOW_COLS[i] === 'Debit Amount' || OXBOW_COLS[i] === 'Credit Amount'
+    ? Number(v).toLocaleString('es-AR', { minimumFractionDigits: 2, useGrouping: miles }) : v)));
+  for (const miles of [false, true]) {
+    const r = correr(csvDe(conComa(miles), { sep: ';' }), totalesExactos());
+    const h = r.hallazgos.find(x => x.titulo === 'Los importes no vienen con punto decimal');
+    assert(`Excel en castellano${miles ? ' con miles' : ''}: cierra igual, pero no sale en verde`,
+      r.grupos.every(g => g.estado === 'cierra') && semaforoTierOf(summarizeReporteOxbow(r)) === 'warn');
+    assert(`Excel en castellano${miles ? ' con miles' : ''}: avisa la coma decimal con todas las filas`,
+      h && h.sev === 'warn' && h.n === filasBase().length && h.datos[0][1] === 'Debit Amount', h);
+    assert(`Excel en castellano${miles ? ' con miles' : ''}: avisa el punto y coma`,
+      r.hallazgos.some(x => x.sev === 'warn' && x.titulo === 'El archivo viene separado por punto y coma'));
+  }
+  const plano = correr(csvDe(filasBase()), totalesExactos());
+  assert('formato de Oxbow: ninguno de estos avisos aparece',
+    !titulos(plano).some(t => /punto decimal|punto y coma|orden del layout|sin legajo/.test(t)), titulos(plano));
+
+  const orden = [...OXBOW_COLS];
+  const a = orden.indexOf('LOC'), b = orden.indexOf('DEPT');
+  [orden[a], orden[b]] = [orden[b], orden[a]];
+  const r2 = correr(csvDe(filasBase().map(f => orden.map(c => f[OXBOW_COLS.indexOf(c)])), { header: orden }), totalesExactos());
+  const h2 = r2.hallazgos.find(x => x.titulo === 'Las columnas no están en el orden del layout');
+  assert('columnas cambiadas de lugar: error que nombra las dos', h2 && h2.sev === 'error'
+    && JSON.stringify(h2.datos) === '[[7,"LOC","DEPT"],[8,"DEPT","LOC"]]', h2);
+  assert('columnas cambiadas de lugar: rojo', semaforoTierOf(summarizeReporteOxbow(r2)) === 'error');
+
+  const sin = filasBase();
+  sin[0][OXBOW_COLS.indexOf('EEID')] = '';
+  const r3 = correr(csvDe(sin), totalesExactos());
+  const h3 = r3.hallazgos.find(x => x.titulo === 'Hay filas sin legajo');
+  assert('fila sin legajo: error con la fila', h3 && h3.sev === 'error' && h3.n === 1 && h3.datos[0][0] === 2, h3);
+}
+
 // ── 7. Party desconocido ─────────────────────────────────────────────────────
 {
   const filas = filasBase();
@@ -297,8 +331,8 @@ const grupo = (r, id) => r.grupos.find(g => g.id === id);
   const r2 = runReporteOxbow(parsedRows, [], { oxbowTotales: totalesPreliDe({ haberes: '1', retenciones: '', contribuciones: 'x' }) });
   assert('sin totales: run() devuelve { error } que nombra los que faltan',
     /Total retenciones \/ descuentos, Total contribuciones/.test(r2.error || ''), r2.error);
-  assert('con error: summarize no pinta verde', summarizeReporteOxbow(r2).status === 'error'
-    && semaforoTierOf(summarizeReporteOxbow(r2)) === 'error');
+  assert('con error: queda «Sin controlar», ni verde ni rojo', summarizeReporteOxbow(r2).status === 'error'
+    && semaforoTierOf(summarizeReporteOxbow(r2)) === 'unchecked');
   assert('sin filas: { error }', !!runReporteOxbow([], [], { oxbowTotales: totalesPreliDe(totalesExactos()) }).error);
 }
 

@@ -8,6 +8,7 @@
 import { detectHeaders } from './nominaMaestra.js';
 import { nombrarColumnasSinTitulo } from './rendimientoParser.js';
 import { leerLibro } from '../utils/leerExcel.js';
+import { sheetWarnings } from './leerHoja.js';
 export { detectHeaders };
 
 /**
@@ -25,6 +26,18 @@ export function detectHeadersCostoTotal(arrayBuffer) {
 // Variantes de encabezado conocidas (uppercase) para cada campo
 const LEGAJO_VARIANTS = ['ID_EMPLEADO', 'ID EMPLEADO', 'LEGAJO', 'EMPLEADO', 'ID'];
 const COSTO_VARIANTS  = ['COSTO TOTAL', 'COSTO_TOTAL', 'COSTOTOTAL'];
+
+/**
+ * La única columna que habla de un costo, si el título no es uno de los conocidos: la que además dice
+ * "TOTAL" o, si ninguna, la que quede. El centro de costo no es un importe, y entre dos posibles elige
+ * el analista.
+ */
+function costoPorParecido(headers) {
+  const candidatas = headers.filter(h => /COSTO/i.test(h) && !/CENTRO|\bCC\b/i.test(h));
+  const conTotal   = candidatas.filter(h => /TOTAL/i.test(h));
+  const posibles   = conTotal.length ? conTotal : candidatas;
+  return posibles.length === 1 ? posibles[0] : null;
+}
 
 /** Una columna sin título, ya nombrada como la nombra el parser. */
 const esSinTitulo = h => /^__EMPTY(_\d+)?$/.test(String(h ?? ''));
@@ -55,7 +68,7 @@ export function autoDetectCostoTotalMapping(headers) {
 
   mapping.costoTotalColumn =
     normalizedHeaders.find(h => COSTO_VARIANTS.includes(uc(h)))
-    || normalizedHeaders.find(h => uc(h).includes('COSTO'))
+    || costoPorParecido(normalizedHeaders)
     || null;
 
   if (!mapping.legajoColumn || !mapping.costoTotalColumn) return null;
@@ -88,6 +101,7 @@ export function parseCostoTotal(arrayBuffer, mapping) {
   const legajoCol = mapping.legajoColumn;
   if (!legajoCol) throw new Error('No se configuró la columna de Legajo.');
 
+  const warnings = sheetWarnings(workbook);
   const parsedRows = rawRows.filter(row => {
     const legajo = String(row[legajoCol] ?? '').trim();
     if (!legajo) return false;
@@ -100,6 +114,7 @@ export function parseCostoTotal(arrayBuffer, mapping) {
     parseMetadata: {
       totalRows: parsedRows.length,
       parsedAt:  new Date().toISOString(),
+      ...(warnings.length ? { warnings } : {}),
     },
   };
 }

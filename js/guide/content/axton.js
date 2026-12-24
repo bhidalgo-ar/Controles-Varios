@@ -7,7 +7,7 @@ export const GUIDE_AXTON = {
       a: { name: 'Acreditaciones', detail: 'Axton (contacred), una fila por legajo y liquidación' },
       b: null,
       key: 'Tipo de liquidación y fecha',
-      compares: ['Listas contra las filas leídas', 'Listados sin fecha', 'Filas sin importe', 'Importes en cero o negativos', 'Acreditaciones repetidas', 'CBU vacío o incompleto', 'CBU compartido entre legajos'],
+      compares: ['Listas contra el TOTAL GENERAL', 'Listados sin fecha', 'Filas sin importe', 'Importes en cero o negativos', 'Acreditaciones repetidas', 'CBU vacío o incompleto', 'CBU compartido entre legajos'],
       output: 'Excel para Finanzas: una hoja por lista más la hoja CONTROL con los totales',
     },
     screens: ['download', 'files', 'config', 'export'],
@@ -20,10 +20,10 @@ export const GUIDE_AXTON = {
         { cells: ['2', 'Mensual', '31/08/2026', '12.000.000', 'CBU inválido: 1'], state: 'diff' },
         { cells: ['SIN ASIGNAR', 'Liquidación Final', 'sin fecha', '1.500.000', 'Sin asignar'], state: 'warn' },
       ],
-      reading: 'La lista de mensuales tiene un CBU para corregir. La liquidación final vino sin fecha de acreditación y espera que se la pongas. Las tres suman 14 millones, igual que el archivo de Axton.',
+      reading: 'La lista de mensuales tiene un CBU para corregir. La liquidación final vino sin fecha de acreditación y espera que se la pongas. Las tres suman 14 millones, igual que el TOTAL GENERAL de Axton.',
     },
     onDiff: [
-      'Si dice que el reporte no cierra contra el archivo, no mandes ninguna lista. Que cierre no alcanza: comparalo a mano con el TOTAL GENERAL de Axton, porque la app suma sólo las filas que leyó.',
+      'Si dice que no cierra contra el TOTAL GENERAL de Axton, no mandes ninguna lista: volvé a bajar el archivo. Si dice que no se pudo cerrar, al archivo le falta esa fila («Total General» o «Total») o no se puede leer: comparalo a mano.',
       'Si hay grupos sin fecha, asignala en el recuadro de arriba del resultado y bajá el Excel en ese momento: la fecha no queda guardada con la corrida. El grupo va a la lista de ese tipo y fecha, o arma una nueva.',
       'Abrí la ficha de cada lista marcada: dice en qué legajo está la alerta. El CBU o el importe se corrige en Axton y se vuelve a bajar el archivo.',
       'Antes de mandar el Excel, fijate que no tenga la hoja SIN ASIGNAR: la app lo descarga igual aunque queden grupos sin fecha.',
@@ -32,7 +32,7 @@ export const GUIDE_AXTON = {
       'No cruza contra el Tabulado: dice que la plata está bien repartida, no que el neto de cada uno sea el correcto.',
       'La fecha que falta se completa sola si las filas del mismo listado tienen una sola fecha. Si la fila no trae número de listado, toma la fecha de su mismo tipo de liquidación, si es una sola: revisala.',
       'Las alertas y la cantidad de empleados se ven en la pantalla. El Excel no las lleva, porque lo recibe Finanzas.',
-      'Subí el archivo como .xlsx. En el .xls de Axton, un importe puede quedar vacío o leerse mal (2.000 pasa a ser 2) y el total cierra igual.',
+      'Un importe que no se puede leer entra marcado y no suma. Si el archivo parece de otro mes, por el texto de la liquidación o por las fechas, avisa. En los dos casos arma el Excel igual y no sale en verde.',
     ],
   },
 
@@ -42,7 +42,7 @@ export const GUIDE_AXTON = {
       a: { name: 'Acumuladores', detail: 'Axton (repacumuladores), un archivo por mes de la ventana' },
       b: null,
       key: 'Legajo',
-      compares: ['SAC teórico calculado', 'SAC teórico negativo', 'Meses que faltan', 'Doceava atípica', 'Suma del TOTAL del año', 'Sin movimiento en el mes', 'CUIL faltante'],
+      compares: ['SAC teórico calculado', 'SAC teórico negativo', 'Meses que faltan', 'Doceava atípica', 'DATOS contra el archivo crudo', 'Sin movimiento en el mes', 'CUIL faltante', 'Legajos que faltan en el último'],
       output: 'Excel con dos hojas: la del mes de proceso y DATOS, con el acumulado del año',
     },
     screens: ['config', 'download', 'files', 'export'],
@@ -67,10 +67,10 @@ export const GUIDE_AXTON = {
       'Doceava atípica: compará ese mes con los otros y buscá un retroactivo o una liquidación extra. Con sólo dos meses la app señala siempre el más bajo, así que el importe raro puede estar en el otro.',
     ],
     limits: [
-      'El período de cada archivo se propone por la fecha en que se bajó, que puede no ser el mes de los datos. Un mes mal puesto cambia el cálculo.',
-      'Dos archivos con el mismo período se suman. Si subiste dos veces el mismo mes, la doceava sale al doble.',
-      'No calcula el impuesto ni controla topes. Sólo salen los legajos del archivo del último mes: uno que está en un mes anterior y no en el último no aparece, y no hay aviso.',
-      'Subí los archivos como .xlsx. En el .xls de Axton, un importe con punto de miles se puede leer mal o quedar vacío.',
+      'El período de cada archivo se propone por la fecha en que se bajó, que puede no ser el mes de los datos. Si ya lo tiene otro archivo, queda vacío. Un mes mal puesto cambia el cálculo.',
+      'No corre con dos archivos del mismo mes, ni con el mismo archivo en dos meses. Si son de empresas distintas, tildá en uno «Es del mismo mes, pero de otra empresa»: el mismo legajo en las dos se cuenta como dos personas.',
+      'No calcula el impuesto ni controla topes. Al Excel van sólo los legajos del último mes. Quien estaba en un mes anterior del año y no en el último sale nombrado con sus acumulados y deja el control en amarillo, aunque sea una baja.',
+      'Compara el TOTAL de DATOS contra las filas del archivo: dice si la app leyó bien, no si Axton calculó bien. Con un importe que no se puede leer, el concepto y el SAC teórico salen vacíos y el legajo queda «Sin comparar».',
     ],
   },
 
@@ -107,9 +107,9 @@ export const GUIDE_AXTON = {
     limits: [
       'No mira si la novedad se liquidó. Y un número solo en la planilla viaja como cantidad, aunque sea plata: para que Axton lo tome como importe tiene que venir con el signo pesos, como 1$50000.',
       'Sin el importador ya armado no compara nada. Genera el archivo y, si nada quedó afuera, el control sale en verde: ese verde no dice que la carga esté bien.',
-      'Si algo quedó afuera, no sale en verde. Pero hay dos casos que no avisa: un #N/D se toma como celda vacía, y un texto con números se convierte. «5 HS 100%» entra como 5100.',
+      'Si algo quedó afuera, no sale en verde. Lo que no es un número claro no se convierte: un #N/D, «5 HS 100%» o «USD 500» quedan afuera y se listan para que los cargues a mano.',
       'El período es el que elegiste en la app. La fecha escrita en la planilla puede ser la de una plantilla vieja.',
-      'Si un empleado viene en dos filas, sus novedades se suman. Una novedad cargada dos veces por error sale al doble.',
+      'Si un empleado viene en dos filas, sus novedades se suman: una cargada dos veces por error sale al doble. Dos columnas con el mismo código también se suman, pero ahí avisa y no sale en verde.',
     ],
   },
 
@@ -149,7 +149,7 @@ export const GUIDE_AXTON = {
       'Si una novedad del cliente nunca llegó al importador, acá no se ve: eso lo muestra el Importador de Novedades.',
       'Lo que quedó sin comparar no deja salir en verde: un valor ilegible, una fila sin legajo, una columna sin código o una medida que no está en los dos lados. Lo que marcaste en el Paso 2 no cambia el color.',
       'No convierte horas en días. Si el Tabulado viene sólo con importes, usa las cantidades de Totales de Concepto si las trae; si no, quedan sin comparar.',
-      'Si el Tabulado o el Totales son de otro mes, avisa en los chequeos y corre igual. El importador no dice de qué mes es: si te equivocaste de archivo no hay aviso, así que fijate vos.',
+      'Si el Tabulado o el Totales son de otro mes, avisa, corre igual y no sale en verde. El importador no dice de qué mes es: si te equivocaste de archivo no hay aviso, así que fijate vos.',
     ],
   },
 
@@ -221,7 +221,7 @@ export const GUIDE_AXTON = {
       'Si el Debe y el Haber no dan igual, no lo mandes y consultá: es un error de la app, no del archivo.',
     ],
     limits: [
-      'Que cierre no prueba que las cuentas estén bien ni que el archivo sea del mes: el asiento lleva el mes que elegiste en la app, sin compararlo. Fijate en el Paso 2 el período que trae el archivo.',
+      'Que cierre no prueba que las cuentas estén bien. Si el archivo es de otro mes, avisa y no sale en verde. Guardado de nuevo como .xlsx puede perder el período, y ahí no se compara: fijate en el Paso 2.',
       'Las filas sin cuenta no van al asiento y no cambian el color, porque casi siempre son cantidades o bases. El Resumen las lista por concepto: ahí se ve un concepto nuevo a medio configurar en Axton.',
       'Las cuentas que empiezan con 1, 2 o 3 llevan función 00 Desconocido y departamento vacío. Es la regla de Piano, no un faltante.',
       'Si bajaste el reporte sin «Liquidación: Todas», las provisiones no entran y el asiento cierra igual. En el Resumen mirá qué liquidaciones se incluyeron.',
@@ -262,7 +262,7 @@ export const GUIDE_AXTON = {
       'Si alguien del mes anterior no vino, confirmá que sea una baja: no se incluye en el GTN nuevo.',
     ],
     limits: [
-      'El color mira sólo el neto. Un empleado sin ER Net Paid queda sin comparar y lo pone en amarillo. Los demás avisos, como un Employee Number que falta, no lo cambian: leelos antes de mandar el archivo.',
+      'El color mira el neto. Un empleado sin ER Net Paid, o un concepto que no cierra contra el TOTAL GENERAL, lo ponen en amarillo. Los demás avisos, como un Employee Number que falta, no lo cambian: leelos antes de mandar el archivo.',
       'No detecta un código en la columna equivocada si sigue siendo un haber, una deducción o una contribución: el neto da igual. Revisá en el Resumen «Cómo se armó cada columna del GTN».',
       'El cruce con el GTN anterior es por nombre, porque ese archivo no trae el número de Axton. Si hay dudas entre dos personas, no elige.',
       'El .xls de Axton se sube directo. Si la app avisa que no trae los datos, abrilo en Excel y guardalo como .xlsx.',

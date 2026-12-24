@@ -87,6 +87,8 @@ Tres capas, de una sola escritura cada una:
    `unidentifiedCause`, `topUnits`, y las claves de unidad para `crossControl`. **La pieza agrupa y
    suma; nunca decide quién tiene diferencia** — eso ya lo decidió el control con su tolerancia. Un
    corte que el control declara como no aplicable queda declarado, no ausente por accidente.
+   **[24/12/2026, ver D-145]** Cuenta unidades (legajos o centros) y no filas: cada una cae en un solo tramo de tamaño, por la suma de sus
+   diferencias. Como puede estar en los dos lados o en dos rubros, esos conteos no se suman entre sí.
 3. **Cada control** — su `summarize` llama al helper con sus filas y su declaración, y su `run()`
    aporta los números del puente si le faltan (derivados de lo que ya calcula, dicho en el PR — la
    regla de la tanda 4 de Fichas). Ningún cálculo ni conteo existente cambia.
@@ -131,7 +133,7 @@ La unidad viene del §8 de la spec madre; los datos disponibles se relevaron sob
 | Variación Conceptos | sí | temporal | — | concepto | |
 | Variación entre quincenas (POP) | sí | temporal | — | — | el valor hora fuera de todo total (D-081). **Implementado (tanda 3, D-091) distinto de lo previsto acá**: sin Axton no hay `resumen`; con Axton, el puente terminó siendo de **conteos** (legajos comparados/con diferencia/coinciden), no temporal, y S no aplica (no hay un número en pesos que resuma valor hora + MOD + altas/bajas + neto sin inventar un criterio) |
 | EE x CATEG | no | **conteos**: comparados → coinciden → difieren → sin comparar (D-082) | — | por campo — ya lo contesta su solapa "Por campo": el corte del tablero linkea, no duplica | sin signo ni buckets |
-| Acumuladores Ganancias | no | la reconciliación de D-077: TOTAL del crudo → componentes | — | — | sin unidades de cruce: sin escala; veredicto de la reconciliación |
+| Acumuladores Ganancias | no | la reconciliación de D-077: TOTAL del crudo → componentes (desde D-143, el TOTAL contra la suma de lo leído del crudo) | — | — | sin unidades de cruce: sin escala; veredicto de la reconciliación |
 | Asiento de Remuneraciones | sí (DEBE > / < HABER), sólo si no cierra — con el asiento cerrado las únicas unidades con diferencia (sin clasificar) no tienen importe cargado | DEBE → HABER → descuadre | — | centro de costo — sólo las cuentas de Resultado lo tienen; Patrimoniales y sin clasificar van a "Sin identificar" | unidad cuenta; cuadra al centavo, la escala muestra % de cuentas que no cuadran |
 | Contabilidad Desglosada + Asiento | sí (DEBE > / < HABER) | DEBE → HABER → descuadre | — | tipo (resultado / patrimonial); la cuenta sin código no tiene tipo asignable sin inventarlo → "Sin identificar" | «Sin comparar» para la cuenta sin código (D-085); byCause por rubro no aplica: la unidad ya es la cuenta |
 | Acreditaciones | sólo el grupo pendiente (D-093): lo que todavía no se acreditó, siempre "de menos" | Total liquidación → Diferencia → Total acreditado | empresa (si la config separa) — sólo si es la MISMA para toda la lista/grupo | banco — ídem, sólo si no es ambiguo (D-093) | unidad lista (D-021); el archivo de Finanzas no gana ni un dato (D-020) |

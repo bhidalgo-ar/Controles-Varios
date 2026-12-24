@@ -13,10 +13,12 @@ globalThis.document = { addEventListener: () => {} };
 globalThis.window   = { matchMedia: () => ({ matches: false }), addEventListener: () => {} };
 
 const {
-  armarPaquete, evaluarNecesidades,
+  armarPaquete, evaluarNecesidades, columnasDe,
   runM4pNetos, runM4pAportes, runM4pVacaciones, runM4pBancarios, runM4pDotacion, summarizeM4pDotacion,
   runM4pSobregiros, runM4pNetosImposibles, runM4pNegativos,
   summarizeM4pNetos, summarizeM4pAportes, renderM4pSobregirosResults,
+  runM4pVencimientos, summarizeM4pVencimientos, summarizeM4pVacaciones, summarizeM4pBancarios, summarizeM4pSobregiros,
+  summarizeM4pNetosImposibles, renderM4pNetosImposiblesResults, renderM4pVencimientosResults,
 } = await import('./js/controls/meta4Paquete.js');
 const {
   PARAM_DEFS, PARAMETROS_CONFIG_ID, resolverParametros, usarParametro, parametrosDistintos, parametroValido, textoValor,
@@ -866,6 +868,293 @@ const faseAlta = (l, alta = '2020-01-01', baja = '') => ({ ID_EMPLEADO: l, FEC_A
   assert('semáforo: con techo de aviso queda amarillo', semaforoTierOf({ ...base, semaforoCeiling: 'warn' }) === 'warn');
   assert('semáforo: el techo no tapa un control que no corrió', semaforoTierOf({ ...base, status: 'error', semaforoCeiling: 'warn' }) === 'error');
   assert('semáforo: el techo no pinta de amarillo lo que está bien', semaforoTierOf({ ...base, unitsWithDiff: 0, semaforoCeiling: 'warn' }) === 'ok');
+}
+
+// ── Auditoría del 24/12/2026: lo que daba verde o decía otra cosa (PQA-1 a 14) ──
+
+{
+  // PQA-1. Neto 1000 → 1000 y sueldo 1200 → 2000: un descuento tapa el aumento.
+  const T01 = {
+    ...NETOS_TABLAS,
+    conceptos: [...NETOS_TABLAS.conceptos,
+      { ID_CONCEPTO: '5845', NOMBRE_LARGO: 'SAC', N_ACUMULADO: 'IMP_SAC' },
+      { ID_CONCEPTO: '1300', NOMBRE_LARGO: 'VACACIONES', N_ACUMULADO: 'IMP_VAC' },
+      { ID_CONCEPTO: '5010', NOMBRE_LARGO: 'GANANCIAS', N_ACUMULADO: 'IMP_IG' }],
+    normas: ['1000', '1500', '1100', '5845', '1300'].map(id => ({ ID_CONCEPTO: id, SALIDA_TOTAL: '10', ID_TOTAL: '' })),
+  };
+  T01.rl_columnas = [...new Set(T01.conceptos.map(c => c.N_ACUMULADO).filter(Boolean))].map(columna => ({ tabla: 'RL', columna }));
+  const armar = (l, period, porMes) => Object.entries(porMes).flatMap(([k, cols]) => Object.entries(cols).map(([c, v]) => mes(l, mesDe(period, Number(k)), c, v)));
+  const mesDe = (period, k) => { const [a, m] = period.split('-').map(Number); const t = a * 12 + m - 1 + k; return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`; };
+  const igual = (sueldo) => ({ [-3]: { IMP_SUELDO: sueldo }, [-2]: { IMP_SUELDO: sueldo } });
+  const neto83 = (b) => Math.round(b * 83) / 100;
+
+  const r = correr(runM4pNetos, { ...T01, acumulado_largo: [
+    ...armar('1', '2026-11', { ...igual(1200), [-1]: { IMP_SUELDO: 1200, IMP_NETO: 1000 }, 0: { IMP_SUELDO: 2000, IMP_NETO: 1000 } }),
+    // 2: se tomó vacaciones: el sueldo baja y las vacaciones lo reemplazan. No cambió nada.
+    ...armar('2', '2026-11', { ...igual(1000), [-1]: { IMP_SUELDO: 1000, IMP_NETO: 830 }, 0: { IMP_SUELDO: 600, IMP_VAC: 400, IMP_NETO: 830 } }),
+    // 3: todo igual.
+    ...armar('3', '2026-11', { ...igual(1000), [-1]: { IMP_SUELDO: 1000, IMP_NETO: 830 }, 0: { IMP_SUELDO: 1000, IMP_NETO: 830 } }),
+  ] }, { period: '2026-11' });
+  const f = porLegajo(r);
+  assert('PQA-1: los haberes habituales suben más que el umbral y el neto no se mueve: sale para revisar y dice por qué',
+    f['1'].alerta && f['1'].marcaPorHaberes && f['1'].varPct === 0 && cerca(f['1'].varHhPct, 66.67) && f['1'].obs.startsWith('Los haberes habituales varían'), f['1']);
+  assert('PQA-1: a quien cambió sueldo por vacaciones no lo marcan sus haberes', !f['2'].marcaPorHaberes, f['2']);
+  assert('PQA-1: sin cambios no se marca', !f['3'].alerta && !f['3'].marcaPorHaberes);
+
+  // Un mes de SAC sano, con el umbral de 10 %: el sueldo no cambió y al SAC le descontaron el 17 % (y a 5, Ganancias).
+  const dic = correr(runM4pNetos, { ...T01, acumulado_largo: [
+    ...armar('4', '2026-12', { ...igual(1000), [-1]: { IMP_SUELDO: 1000, IMP_NETO: 830 }, 0: { IMP_SUELDO: 1000, IMP_SAC: 500, IMP_NETO: neto83(1500) } }),
+    ...armar('5', '2026-12', { ...igual(4000), [-1]: { IMP_SUELDO: 4000, IMP_IG: 100, IMP_NETO: 3220 }, 0: { IMP_SUELDO: 4000, IMP_SAC: 2000, IMP_IG: 700, IMP_NETO: 4280 } }),
+    // 6: además del SAC le bajaron el sueldo a la mitad: se marca igual.
+    ...armar('6', '2026-12', { ...igual(1000), [-1]: { IMP_SUELDO: 1000, IMP_NETO: 830 }, 0: { IMP_SUELDO: 500, IMP_SAC: 500, IMP_NETO: neto83(1000) } }),
+    // 7: además del SAC le aparecieron 300 de un descuento nuevo: los aportes del SAC no lo explican.
+    ...armar('7', '2026-12', { ...igual(1000), [-1]: { IMP_SUELDO: 1000, IMP_NETO: 830 }, 0: { IMP_SUELDO: 1000, IMP_SAC: 500, IMP_NETO: neto83(1500) - 300 } }),
+  ] }, { period: '2026-12' });
+  const d = porLegajo(dic);
+  assert('PQA-1: en un mes de SAC sano no se marca a nadie, con el umbral de 10 %', !d['4'].alerta && d['4'].varHabPct === 0 && !d['5'].alerta && d['5'].varHabPct === 0, { 4: d['4'], 5: d['5'] });
+  assert('PQA-1: lo que se estimó de descuentos del SAC se dice en "Sacado del mes"', d['4'].cualesAct.includes('aportes de eso, estimados: 85,00'), d['4'].cualesAct);
+  assert('PQA-1: sin las columnas de aportes en el paquete se estima el 17 %, y se dice en el legajo y en las notas',
+    d['4'].obs.includes('85,00 de aportes (estimados: el paquete no trae') && dic.notas.some(n => n.includes('no trae jubilación, ley 19.032, obra social')), { o: d['4'].obs, n: dic.notas });
+  assert('PQA-1: con SAC y el sueldo a la mitad se marca igual', d['6'].alerta, d['6']);
+  assert('PQA-1: con SAC y un descuento que los aportes no explican se marca igual', d['7'].alerta && cerca(d['7'].varHabPct, -36.144578), d['7']);
+
+  // El mes siguiente al SAC: el que trae los descuentos de más es el mes anterior.
+  const ene = porLegajo(correr(runM4pNetos, { ...T01, acumulado_largo:
+    armar('4', '2027-01', { ...igual(1000), [-1]: { IMP_SUELDO: 1000, IMP_SAC: 500, IMP_NETO: neto83(1500) }, 0: { IMP_SUELDO: 1000, IMP_NETO: 830 } }) }, { period: '2027-01' }));
+  assert('PQA-1: el mes siguiente al SAC tampoco se marca', !ene['4'].alerta && ene['4'].varHabPct === 0, ene['4']);
+  assert('PQA-1: la nota del control dice que también marcan los haberes habituales', r.notas.some(n => n.startsWith('Se marca si') && n.includes('si los haberes habituales varían')), r.notas[0]);
+}
+
+const CTO_NETO = [{ ID_CONCEPTO: '9000', NOMBRE_LARGO: 'LIQUIDO', N_ACUMULADO: 'IMP_NETO' }];
+{
+  // PQA-2. El CBU cambió después del mes: vale la fila con la que se pagó noviembre.
+  const cbuA = armarCbu('0070123', '4567890123456'), cbuB = armarCbu('0170123', '4567890123456');
+  const dato = (l, ini, fin, CBU) => ({ ID_EMPLEADO: l, ID_DATO_PAGO: '1', FEC_INICIO: ini, FEC_FIN: fin, ID_FORMA_PAGO: '1', CBU, ID_BANCO: CBU.slice(0, 3) });
+  const tablas = {
+    conceptos: CTO_NETO, formas_pago: [{ ID_FORMA_PAGO: '1', N_FORMA_PAGO: 'Transferencia' }],
+    acumulado_largo: ['1', '2', '3'].map(l => mes(l, '2026-11', 'IMP_NETO', 1000)),
+    datos_pago: [
+      dato('1', '2020-01-01', '2026-12-04', cbuA), dato('1', '2026-12-05', '', cbuB),
+      dato('2', '2020-01-01', '4000-01-01', cbuA),
+      dato('3', '2020-01-01', '2026-11-10', cbuA),
+    ],
+  };
+  const f = porLegajo(correr(runM4pBancarios, tablas));
+  assert('PQA-2: el CBU cambiado el mes siguiente no deja al legajo "sin dato de pago"', !f['1']?.alerta, f['1']);
+  assert('PQA-2: una fecha de fin lejana (4000) es una fila vigente', !f['2']?.alerta, f['2']);
+  assert('PQA-2: la fila que terminó durante el mes, sin otra que la siga, sigue saliendo', f['3']?.alerta, f['3']);
+}
+{
+  // PQA-3. El mismo número en dos sociedades en el mismo pago: se avisa, no sale verde, no se cambia la suma.
+  const tablas = {
+    conceptos: [...CTO_NETO, { ID_CONCEPTO: '8900', NOMBRE_LARGO: 'TOTAL HABERES', N_ACUMULADO: 'TOT_HAB' }],
+    totales: [{ ID_TOTAL: '1', N_TOTAL: 'Haberes' }], normas: [{ ID_CONCEPTO: '8900', SALIDA_TOTAL: '', ID_TOTAL: '1' }],
+    hist_empresas: hist(['1', '2']),
+    acumulado_largo: [
+      mes('1', '2026-11', 'IMP_NETO', -500, { sociedad: 'S1' }), mes('1', '2026-11', 'TOT_HAB', 1000, { sociedad: 'S1' }),
+      mes('1', '2026-11', 'IMP_NETO', 900, { sociedad: 'S2' }), mes('1', '2026-11', 'TOT_HAB', 1000, { sociedad: 'S2' }),
+      mes('2', '2026-11', 'IMP_NETO', 900, { sociedad: 'S1' }), mes('2', '2026-11', 'TOT_HAB', 1000, { sociedad: 'S1' }),
+    ],
+  };
+  const r = correr(runM4pNetosImposibles, tablas), s = summarizeM4pNetosImposibles(r);
+  assert('PQA-3: nombra al legajo con pagos de dos sociedades y dice que no se pudo confirmar quién es',
+    r.variasSociedades?.length === 1 && r.variasSociedades[0].legajo === '1' && s.insights.some(i => i.type === 'warning' && i.label.includes('1 (sociedades S1 y S2)') && i.label.includes('No se pudo confirmar')), s.insights);
+  assert('PQA-3: con ese aviso no sale verde, y la cuenta de legajos no cambia', semaforoTierOf(s) === 'warn' && s.unitsWithDiff === 0 && s.unitsTotal === 2, s);
+  const cont = { innerHTML: '', insertAdjacentHTML(_p, h) { this.innerHTML += h; }, appendChild(x) { this.innerHTML += x.innerHTML || ''; } };
+  const antesDoc = globalThis.document;
+  globalThis.document = { ...antesDoc, createElement: () => ({ innerHTML: '', className: '', classList: { add() {} }, appendChild() {}, querySelector: () => null, querySelectorAll: () => [] }) };
+  try { renderM4pNetosImposiblesResults(r, cont); } finally { globalThis.document = antesDoc; }
+  assert('PQA-3: el panel tampoco dice "nada para revisar"', !cont.innerHTML.includes('nada para revisar') && cont.innerHTML.includes('más de una sociedad'), cont.innerHTML.slice(0, 400));
+  const una = correr(runM4pNetosImposibles, { ...tablas, acumulado_largo: tablas.acumulado_largo.filter(x => x.sociedad === 'S1' && x.legajo === '2') });
+  assert('PQA-3: con una sola sociedad por legajo no hay aviso y sigue verde', !una.variasSociedades && semaforoTierOf(summarizeM4pNetosImposibles(una)) === 'ok');
+  assert('PQA-3: una corrida guardada antes de este campo se resume igual', semaforoTierOf(summarizeM4pNetosImposibles({ ...una, variasSociedades: undefined, pisoAmarillo: undefined })) === 'ok');
+}
+{
+  // PQA-8. Baja y reingreso en el mismo mes: sigue en la empresa.
+  const fase = (l, alta, baja = '') => ({ ID_EMPLEADO: l, FEC_ALTA_EMPLEADO: alta, FEC_BAJA: baja });
+  const acum = [];
+  for (const m of MESES_01) acum.push(mes('1', m, 'IMP_SUELDO', 1000), mes('2', m, 'IMP_SUELDO', 1000));
+  acum.push(mes('1', '2026-10', 'IMP_NETO', 1000), mes('1', '2026-11', 'IMP_NETO', 5000), mes('2', '2026-10', 'IMP_NETO', 1000), mes('2', '2026-11', 'IMP_NETO', 5000));
+  const fases_alta = [fase('1', '2020-01-01', '2026-11-10'), fase('1', '2026-11-11'), fase('2', '2020-01-01', '2026-11-10')];
+  const f = porLegajo(correr(runM4pNetos, { ...NETOS_TABLAS, acumulado_largo: acum, fases_alta }));
+  assert('PQA-8: quien egresó y reingresó en el mes entra en la comparación de netos, y se dice que tuvo una baja',
+    !f['1'].baja && f['1'].alerta && f['1'].obs.includes('volvió a ingresar'), f['1']);
+  assert('PQA-8: quien egresó y no volvió sigue afuera', f['2'].baja === true, f['2']);
+  // La final en conceptos no habituales no marca, pero la baja con reingreso queda a la vista y no cambia el color.
+  const conFinal = [...acum.filter(x => !(x.legajo === '1' && x.columna === 'IMP_NETO' && x.fec_pago.startsWith('2026-11'))),
+    mes('1', '2026-11', 'IMP_NETO', 2410), mes('1', '2026-11', 'IMP_BONO', 1410)];
+  const T8 = { ...NETOS_TABLAS, acumulado_largo: conFinal, fases_alta };
+  T8.conceptos = [...T8.conceptos, { ID_CONCEPTO: '1430', NOMBRE_LARGO: 'VACACIONES NO GOZADAS', N_ACUMULADO: 'IMP_BONO' }];
+  T8.normas = [...T8.normas, { ID_CONCEPTO: '1430', SALIDA_TOTAL: '10', ID_TOTAL: '' }];
+  T8.rl_columnas = [...new Set(T8.conceptos.map(c => c.N_ACUMULADO).filter(Boolean))].map(columna => ({ tabla: 'RL', columna }));
+  const rf = correr(runM4pNetos, T8), sf = summarizeM4pNetos(rf), f1 = porLegajo(rf)['1'];
+  assert('PQA-8: el reingresado cuya final son conceptos no habituales no se marca, y el aviso lo nombra',
+    !f1.alerta && f1.aviso && f1.varPct === 141 && rf.reingresos.join() === '1' && sf.insights.some(i => i.type === 'warning' && i.label.startsWith('1 legajo con baja y reingreso en el mes: 1.')), { f1, i: sf.insights });
+  assert('PQA-8: ese aviso no cambia el color', semaforoTierOf(sf) === 'ok' && sf.unitsWithDiff === 0, sf);
+  const dot = (period, extra) => correr(runM4pDotacion, { acumulado_largo: [...acum, mes('1', '2026-12', 'IMP_NETO', 1000)], hist_empresas: hist(['1', '2']), fases_alta }, { period, ...extra });
+  const d12 = dot('2026-12');
+  assert('PQA-8: en Dotación del mes siguiente no aparece como liquidación final tardía y la cuenta cierra',
+    !d12.filas.some(x => x.legajo === '1' && x.alerta) && d12.cuenta.cuadra && d12.cuenta.bajasAnt === 1, { c: d12.cuenta, f: d12.filas });
+  assert('PQA-8: en Dotación del mes no cuenta como baja', dot('2026-11').cuenta.bajasMes === 1, dot('2026-11').cuenta);
+}
+{
+  // PQA-9 y PQA-10. Sobregiros.
+  const conceptos = [...CTO_NETO, { ID_CONCEPTO: '8508', NOMBRE_LARGO: 'AJUSTE NETO NEGATIVO', N_ACUMULADO: 'SOB' }, { ID_CONCEPTO: '8505', NOMBRE_LARGO: 'RECUPERO NETO NEGATIVO', N_ACUMULADO: 'REC' }];
+  const meses14 = ['2025-10', '2025-11', '2025-12', ...Array.from({ length: 12 }, (_, i) => `2026-${String(i + 1).padStart(2, '0')}`)];
+  const base = ['1', '2', '3'].flatMap(l => meses14.map(m => mes(l, m, 'IMP_NETO', 100)));
+  const acum = [...base,
+    mes('1', '2025-10', 'SOB', 1200), mes('1', '2026-02', 'REC', 300), mes('1', '2026-03', 'REC', 300),   // debe 600
+    mes('2', '2025-10', 'SOB', 600), mes('2', '2026-02', 'REC', 600),                                      // cierra
+    mes('3', '2026-11', 'SOB', 500), mes('3', '2026-12', 'REC', 500),                                      // el recupero es del mes que viene
+  ];
+  const corre = (extra = {}) => correr(runM4pSobregiros, { conceptos, acumulado_largo: acum, ...extra });
+  for (const [cual, r] of [['con lo que trae el acumulado', corre()],
+    ['con la historia completa', corre({ sobregiros_historia: acum.filter(x => x.columna !== 'IMP_NETO').map(x => ({ ...x, sociedad: 'S1', importe: x.valor })) })]]) {
+    const f = porLegajo(r);
+    assert(`PQA-9 (${cual}): el sobregiro viejo a medio recuperar sale como deuda, por lo que falta`,
+      f['1']?.saldo === 600 && f['1'].sobregiros === 1200 && f['1'].recuperos === 600 && f['1'].obs.startsWith('Queda deuda') && !f['1'].obs.includes('favor del empleado'), f['1']);
+    assert(`PQA-9 (${cual}): el que cierra en plazo no sale`, !f['2'], f['2']);
+    assert(`PQA-10 (${cual}): un recupero posterior al mes controlado no tapa el sobregiro del mes`, f['3']?.saldo === 500, f['3']);
+  }
+}
+{
+  // PQA-12. Tablas que siempre tienen datos y llegaron con el encabezado solo.
+  const tablas = { ...NETOS_TABLAS, acumulado_largo: MESES_01.flatMap(m => [mes('1', m, 'IMP_SUELDO', 1000), mes('1', m, 'IMP_NETO', 830)]), fases_alta: [] };
+  const e = evaluarNecesidades('m4p_netos', { tablas }, armarPaquete(tablas), '2026-11');
+  assert('PQA-12: altas y bajas vacías valen como si no hubieran venido: listo con menos, y dice qué no mira', e.estado === 'listo_con_menos' && e.sinMirar[0].includes('altas'), e);
+  const r = correr(runM4pNetos, tablas);
+  assert('PQA-12: al correr no dice "0 egresos" sin avisar que no los puede reconocer', r.notas.some(n => n.includes('no trae fases_alta')), r.notas);
+  const sinCat = { ...tablas, conceptos: [] };
+  const e2 = evaluarNecesidades('m4p_netos', { tablas: sinCat }, armarPaquete(sinCat), '2026-11');
+  assert('PQA-12: una tabla obligatoria vacía no deja correr, y dice que vino vacía', e2.estado === 'no_puede' && e2.pedirDeNuevo && e2.motivos[0].includes('conceptos vino vacía'), e2);
+
+  const venc = (hist_contratos, fases_alta) => correr(runM4pVencimientos, { acumulado_largo: [mes('1', '2026-11', 'IMP_NETO', 1000)], hist_contratos, ...(fases_alta ? { fases_alta } : {}) });
+  const alta = [{ ID_EMPLEADO: '1', FEC_ALTA_EMPLEADO: '2020-01-01', FEC_BAJA: '' }];
+  const cto = [{ ID_EMPLEADO: '1', FEC_INI_CONTRATO: '2020-01-01', FEC_FIN_CONTRATO: '', FEC_FIN_PER_PRUEBA: '' }];
+  const tier = (x) => semaforoTierOf(summarizeM4pVencimientos(x));
+  assert('PQA-12: Vencimientos sin un solo contrato corre con las altas, pero no sale verde y lo dice',
+    tier(venc([], alta)) === 'warn' && summarizeM4pVencimientos(venc([], alta)).insights.some(i => i.type === 'warning' && i.label.includes('contratos vino sin filas')), summarizeM4pVencimientos(venc([], alta)));
+  assert('PQA-12: sin contratos y sin altas no miró a nadie: «Sin controlar»', tier(venc([], [])) === 'unchecked' && tier(venc([])) === 'unchecked', summarizeM4pVencimientos(venc([], [])));
+  assert('PQA-12: con contratos y altas, sin vencimientos, sigue verde', tier(venc(cto, alta)) === 'ok');
+}
+{
+  // PQA-1, segunda vuelta. Lo que se le devuelve al neto habitual es lo que se comprueba en el legajo: un descuento
+  // nuevo no se tapa con el premio, el bono o el SAC del mes. Los importes son los del auditor (netos.mjs).
+  const cto = [['9000', 'NETO', 'NETO'], ['1000', 'SUELDO BASICO', 'SUELDO'], ['5845', 'SAC', 'SAC'], ['1400', 'GRATIFICACION NO REMUNERATIVA', 'BONONR'], ['1410', 'PREMIO ANUAL', 'PREMIO'],
+    ['6005', 'JUBILACION', 'JUB'], ['6018', 'LEY 19032', 'LEY'], ['6041', 'OBRA SOCIAL', 'OS'], ['5010', 'GANANCIAS', 'IG'], ['7100', 'EMBARGO', 'EMB'], ['7018', 'CUOTA SINDICAL', 'SIND'], ['7019', 'PRESTAMO CUOTA SINDICATO', 'PSIND']]
+    .map(([ID_CONCEPTO, NOMBRE_LARGO, N_ACUMULADO]) => ({ ID_CONCEPTO, NOMBRE_LARGO, N_ACUMULADO }));
+  const hab = ['1000', '5845', '1400', '1410'], des = ['6005', '6018', '6041', '5010', '7100', '7018', '7019'];
+  const T1 = { conceptos: cto, rl_columnas: cto.map(c => ({ tabla: 'RL', columna: c.N_ACUMULADO })), totales: [{ ID_TOTAL: '1', N_TOTAL: 'Haberes' }, { ID_TOTAL: '2', N_TOTAL: 'Descuentos' }],
+    normas: [...hab.map(id => ({ ID_CONCEPTO: id, SALIDA_TOTAL: '10', ID_TOTAL: '' })), ...des.map(id => ({ ID_CONCEPTO: id, SALIDA_TOTAL: '01', ID_TOTAL: '' }))] };
+  // El recibo: 17 % sobre lo remunerativo (con tope, y la mitad del tope para el SAC), salvo quien no aporta.
+  const recibo = ({ sueldo = 1000, premio = 0, sac = 0, bononr = 0, ig = 0, emb = 0, sind = 0, psind = 0, aporta = true, tope = Infinity }) => {
+    const ap = aporta ? (Math.min(sueldo + premio, tope) + Math.min(sac, tope / 2)) * 0.17 : 0;
+    return { SUELDO: sueldo, PREMIO: premio, SAC: sac, BONONR: bononr, IG: ig, EMB: emb, SIND: sind, PSIND: psind, JUB: ap * 11 / 17, LEY: ap * 3 / 17, OS: ap * 3 / 17,
+      NETO: Math.round((sueldo + premio + sac + bononr - ap - ig - emb - sind - psind) * 100) / 100 };
+  };
+  const MESES = ['2026-08', '2026-09', '2026-10', '2026-11', '2026-12'];
+  const emp = (l, deSiempre, delMes, delAnterior = {}) => MESES.flatMap(m => Object.entries(recibo({ ...deSiempre, ...(m === '2026-12' ? delMes : m === '2026-11' ? delAnterior : {}) }))
+    .filter(([, v]) => v).map(([c, v]) => mes(l, m, c, v)));
+  const acum = [
+    // Marcan: hay un descuento de verdad.
+    ...emp('1', {}, { premio: 100, ig: 300 }), ...emp('2', {}, { bononr: 1000, emb: 120 }), ...emp('3', { aporta: false }, { sac: 500, emb: 150 }),
+    ...emp('4', { sueldo: 10000, tope: 4000 }, { sac: 5000, emb: 1100 }), ...emp('5', { aporta: false, emb: 120 }, { emb: 0 }, { sac: 500 }),
+    // No marcan: el mes trae SAC o un bono, y nada más.
+    ...emp('6', {}, { sac: 500 }), ...emp('7', { sueldo: 4000, ig: 100 }, { sac: 2000, ig: 700 }), ...emp('8', { sueldo: 10000, tope: 4000 }, { sac: 5000 }),
+    ...emp('9', {}, { bononr: 1000 }), ...emp('10', { aporta: false }, { sac: 500 }), ...emp('11', {}, {}, { sac: 500 }),
+    // El sindicato: la cuota que sube con el bono se comprueba; el préstamo es un descuento nuevo.
+    ...emp('12', { sind: 25 }, { bononr: 5000, sind: 150 }), ...emp('13', { sind: 25 }, { bononr: 5000, psind: 125 }),
+    // Un descuento que cambia en el otro mes no se tapa con lo que se devuelve del SAC.
+    ...emp('14', { sueldo: 4000, ig: 100 }, { emb: 600 }, { sac: 2000, ig: 700 }), ...emp('15', { sueldo: 4000, ig: 100 }, { sac: 2000, ig: 700 }, { emb: 600 }),
+  ];
+  const r = correr(runM4pNetos, { ...T1, acumulado_largo: acum }, { period: '2026-12' }), f = porLegajo(r);
+  const caso = (l) => ({ alerta: f[l].alerta, hab: [f[l].habAnt, f[l].habAct], v: f[l].varHabPct, c: f[l].cualesAct, o: f[l].obs });
+  for (const [l, que, habAct] of [['1', 'premio de 100 con Ganancias 300 más alta', 565], ['2', 'bono no remunerativo con un embargo nuevo', 710], ['3', 'pasante sin aportes con SAC y un embargo nuevo', 850], ['4', 'topeado con SAC y un embargo nuevo', 8220]]) {
+    assert(`PQA-1: ${que}: se marca, el descuento nuevo no queda tapado`, f[l].alerta && f[l].habAct === habAct, caso(l));
+  }
+  assert('PQA-1: sin aportes, SAC el mes anterior y un embargo que terminó: se marca', f['5'].alerta && f['5'].habAnt === 880 && f['5'].habAct === 1000, caso('5'));
+  for (const [l, que] of [['6', 'SAC'], ['7', 'SAC que paga Ganancias'], ['8', 'topeado con SAC'], ['9', 'bono no remunerativo'], ['10', 'pasante con SAC'], ['11', 'SAC el mes anterior'], ['12', 'cuota sindical que sube con el bono']]) {
+    assert(`PQA-1: ${que}, sin otro cambio: no se marca y el neto habitual queda igual`, !f[l].alerta && f[l].varHabPct === 0, caso(l));
+  }
+  assert('PQA-1: el embargo que empieza el mes siguiente al SAC, o que termina el mes del SAC, se marca',
+    f['14'].alerta && f['14'].habAnt === 3220 && f['14'].habAct === 2620 && f['15'].alerta && f['15'].habAnt === 2620 && f['15'].habAct === 3220, [caso('14'), caso('15')]);
+  assert('PQA-1: un préstamo del sindicato no es un aporte: se marca', f['13'].alerta && f['13'].cualesAct === 'BONONR 5.000,00', caso('13'));
+  assert('PQA-1: el legajo dice cuánto se devolvió y por qué, separado en aportes y Ganancias',
+    f['7'].cualesAct === 'SAC 2.000,00, aportes de eso: 340,00, Ganancias de eso: 600,00' && f['7'].obs.includes('se le devolvieron 940,00 de lo que descontaron los 2.000,00 no habituales: 340,00 de aportes (lo que subieron en su recibo por eso) y 600,00 de Ganancias'), caso('7'));
+  assert('PQA-1: Ganancias se devuelve hasta el 35 % de lo no habitual, y dice que el resto cuenta',
+    f['1'].cualesAct.includes('Ganancias de eso: 35,00') && f['1'].obs.includes('Ganancias del mes tiene 265,00 más de lo que explica eso'), caso('1'));
+  assert('PQA-1: con las columnas de aportes no se estima nada', !r.notas.some(n => n.includes('no se pueden comprobar')) && !r.filas.some(x => /estimados/.test(x.obs + x.cualesAct)), r.notas);
+  // El mes anterior se cobró en otra empresa: sus aportes no están, así que se estima y se dice.
+  const enB = (l, ...tramos) => tramos.map(([FEC_INICIO, FEC_FIN, ID_EMPRESA]) => ({ ID_EMPLEADO: l, FEC_INICIO, FEC_FIN, ID_EMPRESA }));
+  const vuelta = porLegajo(correr(runM4pNetos, { ...T1, acumulado_largo: acum.filter(x => ['6', '10'].includes(x.legajo)),
+    hist_empresas: [...enB('10', ['2020-01-01', '', 'B']), ...enB('6', ['2020-01-01', '2026-10-31', 'B'], ['2026-11-01', '2026-11-30', 'A'], ['2026-12-01', '', 'B'])] }, { period: '2026-12', empresas: ['B'] }))['6'];
+  assert('PQA-1: con el mes anterior en otra empresa los aportes se estiman, y dice por qué',
+    !vuelta.alerta && vuelta.varHabPct === 0 && vuelta.obs.includes('85,00 de aportes (estimados: el mes anterior se cobró en otra empresa)'), vuelta);
+
+  const bandas = (res) => columnasDe(res).filter(c => c.key.startsWith('hh') || c.key === 'varHhPct').map(c => c.band);
+  assert('PQA-1: la planilla dice "Haberes habituales"; en una corrida vieja, donde no marcaban, "(contexto)"',
+    bandas(r).every(b => b === 'Haberes habituales') && bandas({ ...r, haberesMarcan: undefined }).every(b => b === 'Haberes habituales (contexto)') && bandas(r).length === 3, bandas(r));
+  assert('parámetros: la ayuda del umbral dice que también marcan los haberes habituales', PARAM_DEFS.umbral_neto_pct.ayuda.includes('haberes habituales'));
+  assert('parámetros: los conceptos del total de aportes declaran que también los usa la variación de netos', ['jub', 'ley', 'os'].every(k => PARAM_DEFS[`concepto_total_${k}`].controles.includes('m4p_netos')));
+}
+{
+  // Dotación: quien reingresó en el mes y no cobró no "se fue a otra empresa", aunque Meta4 le haya cerrado la fila.
+  const fase = (l, alta, baja = '') => ({ ID_EMPLEADO: l, FEC_ALTA_EMPLEADO: alta, FEC_BAJA: baja });
+  const fEmp = (l, FEC_INICIO, FEC_FIN, ID_EMPRESA) => ({ ID_EMPLEADO: l, FEC_INICIO, FEC_FIN, ID_EMPRESA });
+  const pago = (l, m, v = 1000) => mes(l, m, 'IMP_NETO', v);
+  const tablas = {
+    acumulado_largo: [...['1', '2', '3', '4', '5'].map(l => pago(l, '2026-10')), pago('1', '2026-11'), pago('4', '2026-11'), pago('5', '2026-11')],
+    fases_alta: [fase('1', '2020-01-01'), fase('2', '2020-01-01', '2026-11-10'), fase('2', '2026-11-11'), fase('3', '2020-01-01', '2026-10-15'), fase('3', '2026-10-20'), fase('4', '2020-01-01'),
+      fase('5', '2020-01-01', '2026-11-15'), fase('5', '2026-11-16')],
+    hist_empresas: [fEmp('1', '2020-01-01', '', 'A'), fEmp('2', '2020-01-01', '2026-11-10', 'A'), fEmp('2', '2026-11-11', '', 'A'), fEmp('3', '2020-01-01', '2026-10-15', 'A'), fEmp('3', '2026-10-20', '', 'A'),
+      fEmp('4', '2020-01-01', '2026-10-31', 'A'), fEmp('4', '2026-11-01', '', 'B'), fEmp('5', '2020-01-01', '2026-11-15', 'A'), fEmp('5', '2026-11-16', '', 'B')],
+  };
+  for (const empresas of [[], ['A']]) {
+    const r = correr(runM4pDotacion, tablas, { empresas }), f = porLegajo(r), con = empresas.length ? 'con corte por empresa' : 'sin corte';
+    assert(`07 (${con}): baja y reingreso en el mes sin liquidar no es un pase ni queda "explicado"`,
+      f['2'].alerta && f['2'].sugerencia === null && f['2'].obs === 'Tuvo una baja en el mes, volvió a ingresar y no se liquidó este mes' && !r.cuenta.cuadra, f['2']);
+    assert(`07 (${con}): si la baja y el reingreso fueron el mes anterior, tampoco`,
+      f['3'].alerta && f['3'].sugerencia === null && f['3'].obs === 'Tuvo una baja el mes anterior, volvió a ingresar y no se liquidó este mes', f['3']);
+    if (empresas.length) {
+      assert('07: un pase de verdad a otra empresa sigue saliendo como pase, probablemente explicado', f['4'].sugerencia === 'explicado' && f['4'].obs.includes('pase a otra empresa') && r.cuenta.pasesOut === 2, { f: f['4'], c: r.cuenta });
+      assert('07: el pase hecho con baja y alta, si cobró en la otra empresa, también', f['5'].sugerencia === 'explicado', f['5']);
+    }
+  }
+}
+{
+  // PQA-3, segunda vuelta. Un pase de una sociedad a otra a mitad de mes no deja todo en amarillo.
+  const fEmp = (FEC_INICIO, FEC_FIN, ID_EMPRESA, ID_SOCIEDAD) => ({ ID_EMPLEADO: '1', FEC_INICIO, FEC_FIN, ID_EMPRESA, ID_SOCIEDAD });
+  const neto = (v, sociedad) => mes('1', '2026-11', 'IMP_NETO', v, { sociedad });
+  const varias = (hist_empresas) => armarPaquete({ conceptos: CTO_NETO, hist_empresas, acumulado_largo: [neto(400, 'S1'), neto(500, 'S2')] }).legajosEnVariasSociedades('2026-11').length;
+  const s1 = (fin) => fEmp('2020-01-01', fin, 'A', 'S1');
+  assert('PQA-3: la historia muestra que pasó de una sociedad a la otra: no se avisa', varias([s1('2026-11-15'), fEmp('2026-11-16', '', 'B', 'S2')]) === 0);
+  assert('PQA-3: si una fila termina el mismo día en que empieza la otra, tampoco', varias([s1('2026-11-16'), fEmp('2026-11-16', '', 'B', 'S2')]) === 0);
+  assert('PQA-3: si las sociedades se superponen, se avisa', varias([s1('2026-11-20'), fEmp('2026-11-16', '', 'B', 'S2')]) === 1 && varias([s1(''), fEmp('2021-01-01', '', 'B', 'S2')]) === 1);
+  assert('PQA-3: sin historia, sin la de una de las dos o sin la sociedad en la historia, se avisa',
+    varias([]) === 1 && varias([s1('2026-11-15')]) === 1 && varias([s1('2026-11-15'), fEmp('2026-11-16', '', 'B', '')]) === 1);
+}
+{
+  // PQA-13. Días descontados de signo contrario en otra paga: se avisa, no se decide.
+  const conceptos = [{ ID_CONCEPTO: '3550', NOMBRE_LARGO: 'DIAS VACACIONES', N_ACUMULADO: 'CANT_VACP' }, { ID_CONCEPTO: '450', NOMBRE_LARGO: 'DIAS DESC VACACIONES', N_ACUMULADO: 'CANT_VACD' }];
+  const v = (l, dia, col, valor) => fila(l, `2026-11-${dia}`, '2026-11-01', col, valor, { tp_pago: '1' });
+  const base = ['1', '2', '3'].map(l => fila(l, '2026-10-28', '2026-10-01', 'IMP_SUELDO', 1000, { tp_pago: '1' }));
+  const corre = (filas) => correr(runM4pVacaciones, { conceptos, acumulado_largo: [...base, ...filas] });
+  const anulada = corre([v('1', '28', 'CANT_VACP', 14), v('1', '28', 'CANT_VACD', -7), v('1', '20', 'CANT_VACD', 7)]);
+  const s = summarizeM4pVacaciones(anulada), f1 = porLegajo(anulada)['1'];
+  assert('PQA-13: días descontados y devueltos que hoy cierran no salen en verde: aviso con el saldo que darían con signo',
+    !f1.alerta && f1.aviso && f1.obs.includes('no se pudo confirmar') && f1.obs.includes('el saldo 14') && semaforoTierOf(s) === 'warn' && s.unitsWithDiff === 0, { f1, h: s.headline });
+  const corregida = porLegajo(corre([v('2', '28', 'CANT_VACP', 14), v('2', '28', 'CANT_VACD', -14), v('2', '20', 'CANT_VACD', -7), v('2', '21', 'CANT_VACD', 7)]))['2'];
+  assert('PQA-13: si con signo cierra, sigue marcado con la sugerencia "probablemente explicado"', corregida.alerta && corregida.saldo === -14 && corregida.sugerencia === 'explicado' && corregida.obs.includes('el saldo 0'), corregida);
+  const normal = corre([v('3', '28', 'CANT_VACP', 14), v('3', '28', 'CANT_VACD', -7), v('3', '20', 'CANT_VACD', -7)]);
+  assert('PQA-13: con un solo signo no cambia nada', semaforoTierOf(summarizeM4pVacaciones(normal)) === 'ok' && !porLegajo(normal)['3'].aviso);
+}
+{
+  // PQA-14. Un anticipo suelto el 30 no corre el cierre del 25.
+  const pago = (l, dia, col = 'IMP_NETO', v = 1000) => fila(l, dia, `${dia.slice(0, 7)}-01`, col, v);
+  const acum = [...['1', '2', '3'].flatMap(l => [pago(l, '2026-10-25'), pago(l, '2026-11-25')]), pago('1', '2026-10-30', 'IMP_NETO', 100), pago('4', '2026-11-25')];
+  const alta = (l, d) => ({ ID_EMPLEADO: l, FEC_ALTA_EMPLEADO: d, FEC_BAJA: '' });
+  const r = correr(runM4pDotacion, { acumulado_largo: acum, hist_empresas: hist(['1', '2', '3', '4']), fases_alta: [alta('1', '2020-01-01'), alta('2', '2020-01-01'), alta('3', '2020-01-01'), alta('4', '2026-10-27')] });
+  assert('PQA-14: quien ingresó después de la mensual y antes de un pago suelto es un alta del mes', r.conteos.alertas === 0 && r.cuenta.cuadra && r.notas.some(n => n.includes('(2026-10-25')), { f: r.filas, n: r.notas });
 }
 
 assert(`legajosAlerta: ${corridasRevisadas()} corridas revisadas, ninguna con conteo incoherente`, corridasRevisadas() > 0, corridasRevisadas());

@@ -186,6 +186,7 @@ function fila({ legajo = '1', nro = '100', concepto = 'Sueldo', importe, ceco = 
   ], [], MAPPING);
   assert('ninguna fila imputable → { error }, no un asiento vacío que cierra', !!r.error);
   assert('el summary del error es status error', summarizePianoAsiento(r).status === 'error');
+  assert('…y sale «Sin controlar»: no es una diferencia', summarizePianoAsiento(r).sinControlar === true);
   assert('sin filas → { error }', !!runPianoAsiento([], [], MAPPING).error);
 }
 
@@ -277,6 +278,35 @@ const ENC = ['Legajo', 'Centro de Costo', 'Sector Interno', 'Cal. Profesional', 
   const s2 = summarizePianoAsiento(sinHaber);
   assert('sin cuenta en un lado: se informa y no cambia el color (spec §3.1)',
     semaforoTierOf(s2, 2) === 'ok' && s2.insights.some(i => i.label.includes('sin cuenta') && i.value === 1));
+}
+
+// ── El importe se toma de la celda, no de cómo se ve; y el mes del archivo ───
+{
+  const { semaforoTierOf } = await import('./js/controls/semaforo.js');
+  const dato = (importe) => ['1', '2', 'Ventas', 'Analista', '100', 'Sueldo', importe, 'Sueldos', '511000', 'Sueldos a pagar', '211000', 'Mensual'];
+  const ws = XLSX.utils.aoa_to_sheet([ENC, dato(851234.56), dato(130.15), dato(1)]);
+  ws.G2.z = '#,##0'; ws.G3.z = '0';
+  ws.G4 = { t: 'e', v: 42, w: '#N/A' };
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Hoja1');
+  const { parsedRows, parseMetadata } = parseTotalesConceptoAsiento(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }));
+  const r = runPianoAsiento(parsedRows, [], { ...MAPPING, totales_conceptoMeta: parseMetadata });
+  assert('una celda que muestra los importes sin centavos o con coma de miles entra con su valor entero',
+    r.totalDebe === 851364.71 && r.totalHaber === 851364.71);
+  assert('…y la que tiene un error de Excel queda sin importe, a la vista y sin verde',
+    (await import('./js/controls/pianoAsiento.js')).excluidasSinImporte(r).length === 1 && semaforoTierOf(summarizePianoAsiento(r), 2) !== 'ok'
+    && parseMetadata.warnings.some(w => w.includes('fila 4')));
+
+  const conMenos = v => runPianoAsiento([fila({ importe: '1.000,00' }), fila({ importe: v })], [], MAPPING).totalDebe;
+  assert('"400,00-" resta y "400.-" suma: el guion después del punto dice que no hay centavos', conMenos('400,00-') === 600 && conMenos('400.-') === 1400);
+
+  const base = [fila({ importe: '1.000,00' })];
+  const bien = summarizePianoAsiento(runPianoAsiento(base, [], { ...MAPPING, totales_conceptoMeta: { periodo: '2026-11' } }));
+  const mal  = summarizePianoAsiento(runPianoAsiento(base, [], { ...MAPPING, totales_conceptoMeta: { periodo: '2026-10' } }));
+  const nada = summarizePianoAsiento(runPianoAsiento(base, [], MAPPING));
+  assert('el archivo de otro mes avisa y no sale verde', semaforoTierOf(mal, 2) === 'warn' && /otro mes/.test(mal.warnText + JSON.stringify(mal.insights)));
+  assert('…y si coincide, o no declara el mes, no se inventa un aviso',
+    [bien, nada].every(s => semaforoTierOf(s, 2) === 'ok' && !/otro mes/.test(JSON.stringify(s.insights))));
 }
 
 console.log(`\n${ok} ✓  ${fail} ✗`);

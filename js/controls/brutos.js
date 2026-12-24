@@ -1,6 +1,6 @@
 // brutos.js — Controles del Reporte de Brutos
 import { diffStats } from './semaforo.js';
-import { isDiff, currentTolerance } from './tolerance.js';
+import { isDiff, currentTolerance, toleranceOfResults } from './tolerance.js';
 import { renderExportMenu } from '../ui/exportMenu.js';
 import { renderPlanillaPanel, reporteColumns, NO_APLICA_REPORTE } from '../ui/planillaPanel.js';
 import { loadExcelJS, downloadWorkbook, downloadCsv, copyRowsToClipboard } from '../utils/exportData.js';
@@ -340,10 +340,14 @@ function sumaDe(rows, key) {
   return rows.reduce((acc, r) => acc + (r[key] ?? 0), 0);
 }
 
+/** En qué archivo no está el empleado, con las mismas palabras que la columna de la pantalla. '' si está en los dos. */
+const faltaEn = r => columnaDeFaltantes([r], REPORTE)[0]?.cell(r) ?? '';
+
 function renderBrutosPlanilla(container, { relevantRows, results, m }) {
+  const tolerance = currentTolerance();   // el del momento en que se dibuja: el botón se aprieta después
   // Exportar siempre incluye todos los legajos evaluados, sin importar el filtro de pantalla.
-  const csvHeaders = ['Legajo', 'Nombre', 'SAL_BASE', 'CTRL SALARIO BASE', 'A_CTA_FUT_AUMEN', 'CTRL A_CTA_FUT_AUMEN', 'SAL_BASE (Tab)', 'A_CTA_FUT (Tab)'];
-  const csvRows = () => relevantRows.map(r => [r.legajo, r.nombre, fmt(r.salBase), fmt(r.ctrlSalBase), fmt(r.aCuFutAumen), fmt(r.ctrlACuFutAumen), fmt(r.tabValSal), fmt(r.tabValAcu)]);
+  const csvHeaders = ['Legajo', 'Nombre', 'Falta en', 'SAL_BASE', 'CTRL SALARIO BASE', 'A_CTA_FUT_AUMEN', 'CTRL A_CTA_FUT_AUMEN', 'SAL_BASE (Tab)', 'A_CTA_FUT (Tab)'];
+  const csvRows = () => relevantRows.map(r => [r.legajo, r.nombre, faltaEn(r), fmt(r.salBase), fmt(r.ctrlSalBase), fmt(r.aCuFutAumen), fmt(r.ctrlACuFutAumen), fmt(r.tabValSal), fmt(r.tabValAcu)]);
 
   renderPlanillaPanel(container, {
     columns: [...COLS_BRUTOS.slice(0, 2), ...columnaDeFaltantes(relevantRows, REPORTE), ...COLS_BRUTOS.slice(2)],
@@ -354,7 +358,7 @@ function renderBrutosPlanilla(container, { relevantRows, results, m }) {
     getLabel: r => `${r.legajo} — ${r.nombre}`,
     empty: 'Ningún legajo tiene valor real en SAL_BASE o A_CTA_FUT_AUMEN.',
     onExport: (exportEl) => renderExportMenu(exportEl, {
-      onExcel: () => exportBrutosToXlsx({ ...results, rows: relevantRows }),
+      onExcel: () => exportBrutosToXlsx({ ...results, rows: relevantRows }, tolerance),
       onCsv:   () => downloadCsv(csvHeaders, csvRows(), `Brutos_Control_${periodSuffix(results.period)}.csv`),
       onCopy:  () => copyRowsToClipboard(csvHeaders, csvRows()),
     }),
@@ -554,12 +558,13 @@ function renderBrutosReportePlanilla(container, { rows, cols, colDefs, sinColumn
 
 // ── Exports a Excel ───────────────────────────────────────────────────────────
 
-async function exportBrutosToXlsx(results) {
+export async function exportBrutosToXlsx(results, tolerance = toleranceOfResults(results)) {
   await loadExcelJS();
   const wb = new window.ExcelJS.Workbook();
   wb.creator = 'H&A Controles Nómina';
   wb.created = new Date();
-  writeGroupedContractSheet(wb, BRUTOS_CONTROLAR_CONTRACT, results.rows);
+  const rows = results.rows.map(r => ({ ...r, faltaEn: faltaEn(r) || null }));
+  writeGroupedContractSheet(wb, BRUTOS_CONTROLAR_CONTRACT, rows, { tolerance });
   await downloadWorkbook(wb, `Brutos_Control_${periodSuffix(results.period)}.xlsx`);
 }
 

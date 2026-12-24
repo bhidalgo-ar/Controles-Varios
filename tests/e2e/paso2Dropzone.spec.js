@@ -178,3 +178,42 @@ test('elegir una columna actualiza el badge y el contador', async ({ page }) => 
   await expect(page.locator('[data-fu-field-group="tabACuFutAumenColumn"] .field__help'))
     .toHaveCount(0);
 });
+
+test('cancelar y volver a soltar el archivo lo lee una sola vez', async ({ page }) => {
+  await abrirFixture(page);
+  await page.evaluate(() => window.__mountDrop());
+  await page.evaluate(() => {
+    window.__lecturas = 0;
+    const leer = FileReader.prototype.readAsArrayBuffer;
+    FileReader.prototype.readAsArrayBuffer = function (...a) { window.__lecturas++; return leer.apply(this, a); };
+  });
+  for (let vuelta = 1; vuelta <= 3; vuelta++) {
+    await page.evaluate(() => {
+      const wb = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([['LEGAJO', 'SAL_BASE'], ['1', 1000]]), 'Hoja1');
+      const dt = new DataTransfer();
+      dt.items.add(new File([XLSX.write(wb, { bookType: 'xlsx', type: 'array' })], 'Reporte de Brutos.xlsx'));
+      document.querySelector('#js-drop-zone').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: dt }));
+    });
+    await expect(page.locator('#js-mapping-form')).toBeVisible();
+    expect(await page.evaluate(() => window.__lecturas)).toBe(vuelta);
+    await page.getByRole('button', { name: /Cancelar|Elegir otro/ }).first().click();
+    await expect(page.locator('#js-drop-zone')).toHaveClass(/dropzone--empty/);
+  }
+});
+
+test('si la columna guardada ya no viene en el archivo, el campo dice cuál era', async ({ page }) => {
+  await abrirFixture(page);
+  await page.evaluate(async () => {
+    const { saveFileProfile } = await import('/js/db.js');
+    await saveFileProfile('TEST-DZ', 'brutos_file', { legajoColumn: 'LEGAJO', salBaseColumn: 'SUELDO VIEJO', aCuFutAumenColumn: 'A CUENTA VIEJO' });
+    await window.__mountDrop();
+    await window.__drop('Reporte de Brutos.xlsx', [['LEGAJO', 'SAL_BASE', 'OTRA'], ['1', 1000, 5]]);
+  });
+  const avisos = page.locator('#js-mapping-form [data-fu-missing-column]');
+  await expect(avisos).toHaveCount(2);
+  await expect(avisos.nth(0)).toContainText('«SUELDO VIEJO»');
+  await expect(avisos.nth(0)).toContainText('Fijate si es ésta');
+  await expect(avisos.nth(1)).toContainText('«A CUENTA VIEJO»');
+  await expect(avisos.nth(1)).toContainText('no se va a comparar');
+});

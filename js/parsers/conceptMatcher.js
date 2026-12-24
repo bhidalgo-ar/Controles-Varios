@@ -7,11 +7,17 @@
 //   - matchHeadersToCatalog(...)  — cruza todos los headers contra el catálogo
 //
 // Estrategia de matching (en orden):
-//   1. Exact match (normalizado) contra CODIGO o cualquier ALIAS
+//   1. Exact match (normalizado) contra CODIGO, contra un ALIAS que es un código de
+//      concepto ("1003-" es la columna 1003, se llame como se llame) o contra otro ALIAS.
+//      En "1003-SUELDO" se compara también el nombre solo ("SUELDO").
 //   2. Contains — el header contiene el CODIGO/ALIAS como substring (para headers
-//      descriptivos completos, ej. "Sueldo Bruto" contiene el alias "sueldo")
+//      descriptivos completos, ej. "Sueldo Bruto" contiene el alias "sueldo"). Con más
+//      de un candidato no se elige ninguno, y una columna con código de concepto no entra
+//      por parecido: "4899-COCHERA_IG" contiene "cochera" y no es el descuento (D-039).
 //   3. Levenshtein distance ≤ 1 contra CODIGO (para typos como "SAL BASE" vs "SAL_BASE")
 //   4. Sin match → header queda "huérfano"
+
+import { codeOfColumn } from '../controls/tabCodes.js';
 
 /**
  * Normaliza un string para comparación robusta:
@@ -63,25 +69,40 @@ export function levenshtein(a, b) {
 export function findHeaderForConcept(concept, headers) {
   const nCodigo = normalizeName(concept.codigo);
   const nAliases = (concept.alias || []).map(normalizeName);
-  const nHeaders = headers.map(h => ({ raw: h, norm: normalizeName(h) }));
+  const nHeaders = headers.map(h => {
+    const code = codeOfColumn(h);
+    return { raw: h, norm: normalizeName(h), code, name: code ? normalizeName(String(h).trim().slice(code.length)) : '' };
+  });
 
   // 1. Exact match contra CODIGO
   const exactCodigo = nHeaders.find(h => h.norm === nCodigo);
   if (exactCodigo) return { header: exactCodigo.raw, strategy: 'exact' };
 
-  // 2. Exact match contra cualquier ALIAS
+  // 2. Por código de concepto: el nombre lo cambia el cliente, el código no (D-039)
+  const codes = [concept.codigo, ...(concept.alias || [])]
+    .map(a => String(a ?? '').trim().match(/^(\d+)[-_]?$/)?.[1]).filter(Boolean);
+  const byCode = nHeaders.find(h => h.code && codes.includes(h.code));
+  if (byCode) return { header: byCode.raw, strategy: 'alias' };
+
+  // 3. Exact match contra cualquier ALIAS, o del nombre que sigue al código del concepto
   const exactAlias = nHeaders.find(h => nAliases.includes(h.norm));
   if (exactAlias) return { header: exactAlias.raw, strategy: 'alias' };
+  for (const names of [[nCodigo], nAliases]) {
+    const same = nHeaders.filter(h => h.name && names.includes(h.name));
+    if (same.length === 1) return { header: same[0].raw, strategy: 'alias' };
+    if (same.length > 1) return null;   // dos conceptos con el mismo nombre: elige el analista
+  }
 
-  // 3. Contains — el header del archivo trae palabras de más (ej. "Sueldo Bruto"
+  // 4. Contains — el header del archivo trae palabras de más (ej. "Sueldo Bruto"
   //    en vez de "Sueldo", o "A cuenta futuros aumentos" en vez del alias abreviado).
   //    Solo se compara contra tokens de longitud ≥ 4 para evitar falsos positivos
   //    con códigos/alias muy cortos (ej. "CC", "1017").
-  const containsTokens = [nCodigo, ...nAliases].filter(t => t.length >= 4);
-  const contains = nHeaders.find(h => containsTokens.some(t => h.norm.includes(t)));
-  if (contains) return { header: contains.raw, strategy: 'contains' };
+  const containsTokens = [nCodigo, ...nAliases].filter(t => t.length >= 4 && !/^\d+$/.test(t));
+  const contains = nHeaders.filter(h => !h.code && containsTokens.some(t => h.norm.includes(t)));
+  if (contains.length === 1) return { header: contains[0].raw, strategy: 'contains' };
+  if (contains.length > 1) return null;
 
-  // 4. Fuzzy contra CODIGO con distance ≤ 1 (sólo para CODIGOs de longitud ≥ 4
+  // 5. Fuzzy contra CODIGO con distance ≤ 1 (sólo para CODIGOs de longitud ≥ 4
   //    para evitar matches absurdos en strings muy cortos)
   if (nCodigo.length >= 4) {
     const fuzzy = nHeaders
@@ -155,9 +176,8 @@ export function buildParserMapping(headers, catalogRows, codigoToKey) {
   // un 'contains' de este.
   //
   // Sin esto, con un archivo que trae SAC_INDEM_INTEG y NO trae INDEM_INTEG, el
-  // paso "contains" de INDEM_INTEG (único de los 18 conceptos NR con `alias: []`,
-  // así que su token es el código crudo, y 'sacindeminteg'.includes('indeminteg')
-  // es true) se quedaba con la columna de SAC_INDEM_INTEG, y los DOS conceptos
+  // paso "contains" de INDEM_INTEG (el único concepto NR sin otro nombre, así que
+  // su token es el código crudo, y 'sacindeminteg'.includes('indeminteg') es true) se quedaba con la columna de SAC_INDEM_INTEG, y los DOS conceptos
   // terminaban apuntando ahí. El control comparaba INDEM_INTEG contra la columna
   // equivocada: un número mal, no un vacío — y por eso ningún aviso de "columna
   // sin asignar" lo agarra. `matchHeadersToCatalog` ya tenía este Set; acá no.
@@ -165,14 +185,20 @@ export function buildParserMapping(headers, catalogRows, codigoToKey) {
   const esFuerte = s => s === 'exact' || s === 'alias';
 
   for (const buscandoFuertes of [true, false]) {
-    for (const [codigo, key] of Object.entries(codigoToKey)) {
-      if (mapping[key]) continue;
-      const concept    = catalogByCodigo.get(codigo) || { codigo, alias: [] };
-      const disponibles = headers.filter(h => !usados.has(h));
-      const m = findHeaderForConcept(concept, disponibles);
-      if (!m || esFuerte(m.strategy) !== buscandoFuertes) continue;
-      mapping[key] = m.header;
-      usados.add(m.header);
+    // Se repite mientras aparezca alguno: con una columna menos en juego, un concepto
+    // que tenía dos candidatas puede quedar con una sola.
+    for (let hayNuevos = true; hayNuevos;) {
+      hayNuevos = false;
+      for (const [codigo, key] of Object.entries(codigoToKey)) {
+        if (mapping[key]) continue;
+        const concept    = catalogByCodigo.get(codigo) || { codigo, alias: [] };
+        const disponibles = headers.filter(h => !usados.has(h));
+        const m = findHeaderForConcept(concept, disponibles);
+        if (!m || esFuerte(m.strategy) !== buscandoFuertes) continue;
+        mapping[key] = m.header;
+        usados.add(m.header);
+        hayNuevos = true;
+      }
     }
   }
 
