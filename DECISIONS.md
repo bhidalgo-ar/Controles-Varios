@@ -5692,6 +5692,17 @@ legajos: «Está ok». El mismo día se aceleró igual.
 referencia, fuera del repo, sigue sumando los días del 03. **En el código:**
 `js/controls/aceptados.js`, `js/ui/avisosAceptados.js` y `js/parsers/cantidadEImporte.js`.
 
+## D-169 — Planilla de Perfumistas: el signo de los descuentos lo dice el archivo
+
+**Fecha:** 24/12/2026 · **Decidió:** la sesión, con los Tabulados reales de COTY de 10 y 11/2026. Cierra lo que D-145 había dejado a confirmar.
+
+D-145 daba vuelta el signo de las cuotas suponiendo que el Tabulado trae los descuentos en negativo. **COTY los trae en positivo:** en los dos
+meses no hay ninguna cuota negativa, y Bruto menos Retenciones más Exento da el Neto del TOTAL GENERAL. Los tests no lo vieron porque su archivo
+inventado tenía el mismo supuesto.
+
+**Regla:** el signo lo da la columna Retenciones de todo el archivo, que una devolución no da vuelta. Si no viene, el de la mayoría de los importes
+de las cuotas. Nunca se mira importe por importe: una devolución pasaría por una cuota cobrada.
+
 ## D-168 — Control de Netos: el anticipo que se paga en el mismo Tabulado se resta del neto
 
 **Fecha:** 24/12/2026 · **Decidió:** la sesión que no se cuente dos veces, y Willy qué pasa si no coincide. Completa el punto 4 de D-067.

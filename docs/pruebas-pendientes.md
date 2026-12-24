@@ -1109,7 +1109,7 @@ con esta tabla. Si vas a tocar un archivo, hacelo en una copia.
 | **Rendimiento x EE** | Un reporte con un empleado en dos renglones | Se compara la suma y dice cuántos son | Sale con diferencia en cada renglón |
 | **Reporte Oxbow** | El archivo tal como se sube al portal | Sin errores. El punto y coma y la coma decimal son sólo una advertencia (confirmado por Willy) | Un error de orden de columnas con un archivo que el portal acepta |
 | **Planilla de Perfumistas** | Un mes con una cuota devuelta | Sale en negativo y con el empleado nombrado (confirmado por Willy) | Sale en positivo |
-| **Planilla de Perfumistas** | El Tabulado de COTY del mes, tal como baja | Todas las cuotas salen en positivo y los totales cierran | Todas en negativo: el Tabulado trae los descuentos con el otro signo, avisanos |
+| **Planilla de Perfumistas** | **Verificado el 24/12 con los Tabulados reales de 10 y 11/2026:** los descuentos vienen en positivo (D-169). Falta comparar con la planilla que se subió al portal | Cuotas en positivo y totales que cierran | Una cuota en negativo de alguien a quien no se le devolvió nada |
 | **Saldo de vacaciones** | Un mes sin bajas | No frena. La hoja Notas dice que la columna no vino en el mes | Pide la columna y no deja seguir |
 | **Reporte suelto de OPmobility** | Un Tabulado con alguien que tiene dos liquidaciones | Una sola fila con la suma, y dice cuántos son | Dos filas de la misma persona |
 | **GTN GSMA** | El Tabulado del mes | Verde si todo cierra. La Planilla tiene cada importe debajo de su título | Amarillo por un concepto que sí cierra: decinos cuál |
@@ -1118,7 +1118,7 @@ con esta tabla. Si vas a tocar un archivo, hacelo en una copia.
 | **Variaciones (OPmobility)** | Un mes en que se liquida un concepto marcado «no se liquidó» | Amarillo, y lo nombra | Verde |
 | **EE x CATEG** | Un mes con alguien que reingresó | Cuenta como activo, una sola vez | Falta o cuenta dos veces |
 
-**A confirmar:** el signo con que el Tabulado de COTY trae los descuentos. Lo demás lo contestó Willy el 24/12 (D-167).
+**Confirmado con archivos reales (24/12):** el Tabulado de COTY trae los descuentos en positivo (D-169). Lo demás lo contestó Willy el 24/12 (D-167).
 
 **Detalle:** D-145.
 
