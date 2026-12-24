@@ -13,7 +13,7 @@
 
 import {
   getClients, getClient, updateClient, getControlConfigsForClient, getFileProfiles, saveControlConfig,
-  getConfig, setConfig,
+  getConfig, setConfig, ADMIN_PASSWORD_CONFIG_KEY,
 } from '../db.js';
 import { resolveClientTolerance, normalizeTolerance } from '../controls/tolerance.js';
 import {
@@ -22,13 +22,13 @@ import {
 import { buildClientCatalogs, nombreConfig, NOMBRE_CAMPO_CLIENTE } from './clientsList.js';
 import { montarEfectoDelMonto } from './efectoDelMonto.js';
 import { FILE_TYPES } from './fileTypes.js';
-import { PARAM_DEFS } from '../controls/meta4Parametros.js';
-import { buildSeedExport } from '../seed/exportSeed.js';
+import { buildSeedExport, textosLibres } from '../seed/exportSeed.js';
 import { cambiosSinPublicar, estadoDelCliente } from '../seed/cartera.js';
-import { SEED_BASE_KEY, tryAutoLoadSeed, revisarSeedPublicado } from '../seed/importSeed.js';
+import { leerBase, tryAutoLoadSeed, revisarSeedPublicado } from '../seed/importSeed.js';
 import { downloadBlob } from '../utils/exportData.js';
 import { showToast, showConfirm } from './toast.js';
 import { CONTROL_REGISTRY } from '../controls/registry.js';
+import { PARAM_DEFS } from '../controls/meta4Parametros.js';
 import { scopeLabel, controlAppliesToClient } from '../controls/scope.js';
 import { setHeader } from './appHeader.js';
 import { icon } from './icons.js';
@@ -44,7 +44,6 @@ import { icon } from './icons.js';
 // use, la pantalla avisa en pantalla que hay que cambiarla. En cuanto se guarda
 // una propia, esta deja de servir.
 const BOOTSTRAP_PASSWORD_HASH = '84c88b598db066db85f30cc6b48a64fdf731e6adac8654e567df125a3c170ccc';
-const ADMIN_PASSWORD_CONFIG_KEY = 'adminPasswordHash';
 const MIN_PASSWORD_LENGTH = 12;
 const UNLOCK_SESSION_KEY = 'admin-unlocked';
 
@@ -55,6 +54,12 @@ const CONTROL_CONFIG_STATUSES = [
   { value: 'forzado_activo',      label: 'Forzado activo (override)' },
   { value: 'forzado_no_aplica',   label: 'Forzado no aplica (override)' },
 ];
+
+// El navegador sólo calcula la contraseña en una página con https o abierta desde
+// la propia máquina. Sin eso no hay forma de entrar, y la pantalla lo dice.
+const puedeCalcularContrasena = () => !!globalThis.crypto?.subtle;
+const SIN_HTTPS = 'El navegador no puede revisar la contraseña porque esta página no está abierta con https. '
+  + 'Entrá con la dirección que empieza con https://, o abrí la app desde tu propia máquina (localhost).';
 
 async function sha256Hex(text) {
   const bytes = new TextEncoder().encode(text);
@@ -75,6 +80,25 @@ async function currentPasswordHash() {
   };
 }
 
+/** Saca la contraseña propia de este navegador. Devuelve si se hizo. */
+async function volverALaDeArranque() {
+  const ok = await showConfirm(
+    'Se borra la contraseña guardada en este navegador y vuelve a servir la de arranque, la que ya conoce el equipo. '
+    + 'No se pierde ningún dato. La contraseña es una traba para no entrar acá sin querer, no una medida de seguridad: '
+    + 'por eso cualquiera que use este navegador puede hacer esto. ¿Volver a la de arranque?',
+    { confirmLabel: 'Volver a la de arranque' }
+  );
+  if (!ok) return false;
+  try {
+    await setConfig(ADMIN_PASSWORD_CONFIG_KEY, null);
+  } catch (err) {
+    showToast(`No se pudo borrar la contraseña guardada: ${err.message}`, 'danger');
+    return false;
+  }
+  showToast('Listo: en este navegador vuelve a servir la contraseña de arranque.', 'success');
+  return true;
+}
+
 export async function renderAdminView(root) {
   // Con el footer institucional dado de baja, esta pantalla se abre escribiendo
   // la URL — el "← Inicio" de la barra es la única salida que le queda.
@@ -93,6 +117,7 @@ export async function renderAdminView(root) {
 
 async function renderPasswordGate(root) {
   const { usandoArranque } = await currentPasswordHash();
+  const sinHttps = !puedeCalcularContrasena();
   root.innerHTML = `
     <div class="page-content" style="max-width:420px;margin:0 auto;">
       <div class="card" style="padding:var(--sp-5);">
@@ -106,13 +131,18 @@ async function renderPasswordGate(root) {
             ${icon('aviso')} Estás usando la contraseña de arranque, que está a la vista en el repo.
             Cuando entres, cambiala desde «Cambiar contraseña».
           </p>` : ''}
+        ${sinHttps ? `<div class="alert alert--warning" role="alert" style="margin-bottom:var(--sp-4);"><div>${esc(SIN_HTTPS)}</div></div>` : ''}
         <form id="js-admin-password-form">
           <div class="form-group">
             <label class="form-label">Contraseña</label>
             <input type="password" class="form-input" id="js-admin-password" autofocus autocomplete="off">
           </div>
-          <button type="submit" class="btn btn--primary" style="width:100%;">Entrar</button>
+          <button type="submit" class="btn btn--primary" style="width:100%;" ${sinHttps ? 'disabled' : ''}>Entrar</button>
         </form>
+        ${usandoArranque ? '' : `
+          <p class="text-sm" style="margin:var(--sp-4) 0 0;">¿No te acordás la contraseña?
+            <button type="button" class="btn btn--ghost btn--sm" id="js-admin-password-reset">Volver a la contraseña de arranque</button>
+          </p>`}
         <p style="margin-top:var(--sp-4);"><a href="#/">← Volver al inicio</a></p>
       </div>
     </div>
@@ -121,6 +151,7 @@ async function renderPasswordGate(root) {
   const form = root.querySelector('#js-admin-password-form');
   form.addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (!puedeCalcularContrasena()) return;
     const input = root.querySelector('#js-admin-password');
     const hash = await sha256Hex(input.value);
     const { hash: esperado } = await currentPasswordHash();
@@ -130,6 +161,10 @@ async function renderPasswordGate(root) {
     }
     sessionStorage.setItem(UNLOCK_SESSION_KEY, '1');
     await renderAdminPanel(root);
+  });
+
+  root.querySelector('#js-admin-password-reset')?.addEventListener('click', async () => {
+    if (await volverALaDeArranque()) await renderPasswordGate(root);
   });
 }
 
@@ -170,7 +205,7 @@ async function renderAdminPanel(root) {
   });
 
   const { usandoArranque } = await currentPasswordHash();
-  if (usandoArranque) renderPasswordChangePanel(root, { aviso: true });
+  if (usandoArranque) await renderPasswordChangePanel(root, { aviso: true });
 
   root.querySelector('#js-admin-cartera')?.addEventListener('click', async (e) => {
     const fila = e.target.closest('[data-client-id]');
@@ -230,7 +265,7 @@ async function renderCartera(root, state) {
 async function renderCambios(root) {
   const host = root.querySelector('#js-admin-cambios');
   if (!host) return;
-  const cambios = cambiosSinPublicar(await buildSeedExport('admin'), await getConfig(SEED_BASE_KEY));
+  const cambios = cambiosSinPublicar(await buildSeedExport('admin'), await leerBase());
   const lineas = !cambios ? [] : [
     cambios.nuevos.length && `${cambios.nuevos.length === 1 ? 'Cliente nuevo' : 'Clientes nuevos'}: ${cambios.nuevos.join(', ')}.`,
     ...cambios.clientes.map(c => `${c.code}: cambió ${listar(c.campos.map(f => (f === 'name' ? 'el nombre' : NOMBRE_CAMPO_CLIENTE[f] || f)))}.`),
@@ -264,6 +299,7 @@ async function handleExport() {
       return;
     }
     const seed = await buildSeedExport('admin');
+    if (!await confirmarTextosLibres(textosLibres(seed))) return;
     downloadBlob(
       new Blob([JSON.stringify(seed, null, 2)], { type: 'application/json' }),
       `hya-controles-config.seed.v${seed.configVersion}.json`
@@ -275,13 +311,66 @@ async function handleExport() {
 }
 
 /**
+ * El archivo lo ve todo el equipo y se publica con la app. Los campos de empleados
+ * no salen, pero un motivo es texto libre y puede nombrar a alguien: se muestran
+ * todos para que quien exporta los lea antes de bajar el archivo.
+ * @returns {Promise<boolean>} si se sigue con el export
+ */
+function confirmarTextosLibres(textos) {
+  if (!textos.length) return Promise.resolve(true);
+  const nombreDe = (donde) => PARAM_DEFS[donde]?.label || CONTROL_REGISTRY[donde]?.label || donde;
+  return new Promise(resolve => {
+    const overlay = document.createElement('div');
+    overlay.className = 'modal-overlay';
+    overlay.innerHTML = `
+      <div class="modal" role="dialog" aria-modal="true" aria-label="Revisar los motivos antes de exportar" style="max-width:640px;">
+        <div class="modal__header"><h3>Revisá los motivos antes de exportar</h3></div>
+        <div class="modal__body">
+          <p style="margin-top:0;">
+            ${textos.length === 1 ? 'El archivo lleva un motivo escrito a mano' : `El archivo lleva ${textos.length} motivos escritos a mano`}
+            y lo ve todo el equipo. Fijate que ninguno nombre a un empleado ni traiga su legajo. Si hay que corregir
+            uno, cancelá, cambialo y volvé a exportar.
+          </p>
+          <p class="text-sm text-muted">
+            Los legajos y mails cargados en las configuraciones no salen: quedan en este navegador.
+          </p>
+          <ul id="js-export-textos" style="max-height:40vh;overflow:auto;margin:0;padding-left:var(--sp-5);">
+            ${textos.map(t => `
+              <li style="margin-bottom:var(--sp-2);">
+                <span class="text-sm text-muted">${esc(t.cliente)} · ${esc(nombreDe(t.donde))}</span><br>${esc(t.texto)}
+              </li>`).join('')}
+          </ul>
+        </div>
+        <div class="modal__footer">
+          <button type="button" class="btn btn--ghost" id="js-export-cancel">Cancelar</button>
+          <button type="button" class="btn btn--primary" id="js-export-ok">Ya los revisé, exportar</button>
+        </div>
+      </div>
+    `;
+    const cerrar = (seguir) => {
+      document.removeEventListener('keydown', onKey);
+      overlay.remove();
+      resolve(seguir);
+    };
+    const onKey = (e) => { if (e.key === 'Escape') cerrar(false); };
+    document.addEventListener('keydown', onKey);
+    overlay.querySelector('#js-export-ok').addEventListener('click', () => cerrar(true));
+    overlay.querySelector('#js-export-cancel').addEventListener('click', () => cerrar(false));
+    overlay.addEventListener('click', (e) => { if (e.target === overlay) cerrar(false); });
+    document.body.appendChild(overlay);
+    overlay.querySelector('#js-export-cancel').focus();
+  });
+}
+
+/**
  * Panel para cambiar la contraseña. El hash queda en IndexedDB de ESTE
  * navegador: no hay servidor donde guardarlo ni a quién mandarlo por mail, así
  * que cada navegador del equipo la define una vez (ver D-013).
  */
-function renderPasswordChangePanel(root, { aviso = false } = {}) {
+async function renderPasswordChangePanel(root, { aviso = false } = {}) {
   const panel = root.querySelector('#js-admin-password-panel');
   if (!panel) return;
+  const { usandoArranque } = await currentPasswordHash();
 
   panel.innerHTML = `
     <div class="card" style="padding:var(--sp-4);margin-bottom:var(--sp-4);">
@@ -293,9 +382,10 @@ function renderPasswordChangePanel(root, { aviso = false } = {}) {
         </p>` : ''}
       <p class="text-sm text-muted" style="margin-top:0;">
         Mínimo ${MIN_PASSWORD_LENGTH} caracteres — usá una frase, no una palabra. Se guarda sólo el
-        hash, en este navegador. Si la olvidás, la contraseña de arranque vuelve a servir recién si
-        borrás la guardada, así que anotala donde guardes las claves del estudio.
+        hash, en este navegador. Si la olvidás, desde la pantalla de entrada podés volver a la de
+        arranque: es una traba para no entrar sin querer, no una medida de seguridad.
       </p>
+      ${puedeCalcularContrasena() ? '' : `<div class="alert alert--warning" role="alert" style="margin-bottom:var(--sp-3);"><div>${esc(SIN_HTTPS)}</div></div>`}
       <form id="js-admin-password-change-form" style="display:grid;gap:var(--sp-3);max-width:420px;">
         <div class="form-group" style="margin:0;">
           <label class="form-label">Contraseña nueva</label>
@@ -305,9 +395,10 @@ function renderPasswordChangePanel(root, { aviso = false } = {}) {
           <label class="form-label">Repetila</label>
           <input type="password" class="form-input" id="js-admin-new-password-2" autocomplete="new-password">
         </div>
-        <div style="display:flex;gap:var(--sp-2);">
-          <button type="submit" class="btn btn--primary">Guardar contraseña</button>
+        <div style="display:flex;flex-wrap:wrap;gap:var(--sp-2);">
+          <button type="submit" class="btn btn--primary" ${puedeCalcularContrasena() ? '' : 'disabled'}>Guardar contraseña</button>
           <button type="button" class="btn btn--ghost" id="js-admin-password-cancel">Cancelar</button>
+          ${usandoArranque ? '' : '<button type="button" class="btn btn--ghost" id="js-admin-password-reset">Volver a la contraseña de arranque</button>'}
         </div>
       </form>
     </div>
@@ -315,6 +406,9 @@ function renderPasswordChangePanel(root, { aviso = false } = {}) {
 
   panel.querySelector('#js-admin-password-cancel').addEventListener('click', () => {
     panel.innerHTML = '';
+  });
+  panel.querySelector('#js-admin-password-reset')?.addEventListener('click', async () => {
+    if (await volverALaDeArranque()) await renderPasswordChangePanel(root, { aviso: true });
   });
 
   panel.querySelector('#js-admin-password-change-form').addEventListener('submit', async (e) => {
@@ -387,7 +481,7 @@ async function renderClientDetail(root, state) {
       </div>
       <div class="form-group">
         <label class="form-label">Dotación</label>
-        <input type="number" class="form-input" id="js-admin-pays" min="0" value="${client.pays ?? ''}">
+        <input type="number" class="form-input" id="js-admin-pays" min="0" value="${esc(client.pays ?? '')}">
       </div>
       <div class="form-group" style="grid-column:1/-1;">
         <label class="form-label">Diferencia a partir de ($)</label>

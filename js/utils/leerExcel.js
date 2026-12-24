@@ -38,6 +38,10 @@
  * @returns {object} el workbook de SheetJS
  */
 export function leerLibro(arrayBuffer, opciones = { type: 'array' }) {
+  if (typeof XLSX === 'undefined') {
+    throw new Error('No se cargó la librería que lee los Excel (SheetJS). Revisá la conexión a internet, recargá la '
+      + 'página y volvé a subir el archivo.');
+  }
   const html = htmlDelArchivo(arrayBuffer);
   if (html !== null) return XLSX.read(html, { type: 'string', raw: true });
   return XLSX.read(arrayBuffer, opciones);

@@ -53,5 +53,12 @@ assert('un .xlsx de verdad se lee como siempre: el importe sigue siendo número'
 const bytesTipados = new Uint8Array(xlsx);
 assert('acepta también un Uint8Array', filas(leerLibro(bytesTipados, { type: 'array' }))[1]?.[1] === 1000.25);
 
+// ── 3. Sin la librería, el analista lee qué pasó ─────────────────────────────
+delete globalThis.XLSX;
+let sinLibreria = '';
+try { leerLibro(xlsx); } catch (e) { sinLibreria = e.message; }
+globalThis.XLSX = XLSXmod;
+assert('si SheetJS no cargó, el error dice qué pasó y qué hacer', /No se cargó la librería que lee los Excel/.test(sinLibreria) && /recargá la página/.test(sinLibreria));
+
 console.log(`\n${ok} OK, ${fail} FAIL`);
 if (fail > 0) process.exit(1);

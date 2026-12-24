@@ -100,6 +100,10 @@ Algunos entregables no son un control de la batería sino un HTML aparte que se 
 
 `#/admin` habilita editar clientes y la configuración de controles (`controlConfigs`), y exportar el seed que se distribuye al resto del equipo: al reemplazar `hya-controles-config.seed.json` en `main`, a cada analista le aparece en el inicio el aviso de que hay una configuración nueva (D-150). Está protegido por contraseña (hash SHA-256 local) — es una barrera contra el acceso accidental, no un control de seguridad real (ver `ARCHITECTURE.md` §7 y `DECISIONS.md` D-013). La primera vez se entra con la contraseña de arranque (pedísela a Willy); la pantalla avisa que hay que cambiarla y desde ahí se define una propia, que queda guardada en ese navegador y no en el repo. Es por navegador: cada uno la define una vez.
 
+Si la olvidaste, en la pantalla de entrada tocá «Volver a la contraseña de arranque»: borra la guardada en ese navegador y no se pierde ningún dato. `#/admin` necesita https, o la app abierta en `localhost`.
+
+Antes de exportar, la pantalla muestra los motivos escritos a mano para que los revises: el archivo lo ve todo el equipo. Los legajos y mails cargados en una configuración no salen, quedan en cada navegador (D-142).
+
 ---
 
 ## Privacidad

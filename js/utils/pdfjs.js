@@ -9,10 +9,16 @@
 // versiones no coinciden, pdf.js se niega a arrancar: por eso salen las dos de
 // la misma base.
 //
-// `scripts/servir-local.mjs` reemplaza la base de jsdelivr por /vendor/pdfjs/ al servir
+// La huella (integridad) de la librería está en el <script type="importmap"> de
+// index.html, que es donde el navegador la mira para un import(); el que no lo
+// conoce la ignora y carga igual. El worker lo pide pdf.js por su cuenta, sin
+// forma de darle una huella: lo cubren la versión fija y la política de
+// index.html, que sólo lo deja conectarse con el sitio de la app.
+//
+// `scripts/servir-local.mjs` reemplaza la base de jsdelivr por una local al servir
 // este archivo, para usar la copia de node_modules (devDependency
 // `pdfjs-dist@4.10.38`) en un entorno sin internet. Si se cambia la versión acá,
-// hay que cambiarla también en package.json.
+// hay que cambiarla también en package.json y en index.html.
 
 export const PDFJS_VERSION = '4.10.38';
 export const PDFJS_BASE = `https://cdn.jsdelivr.net/npm/pdfjs-dist@${PDFJS_VERSION}/build/`;

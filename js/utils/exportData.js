@@ -4,6 +4,14 @@
 // tenía su propia copia de loadExcelJS()/downloadXlsx() — 7 veces el mismo
 // código. Ahora viven acá una sola vez, más CSV y copiar al portapapeles.
 
+// Versión fija, de jsdelivr, con huella (integridad): si el archivo que llega no
+// es exactamente el de esta versión, el navegador no lo ejecuta. Al cambiar la
+// versión hay que recalcular la huella, tocar la política de index.html y dejar la
+// misma en node_modules (lo mira tests/libreriasCdn.test.js).
+export const EXCELJS_VERSION = '4.4.0';
+export const EXCELJS_URL = `https://cdn.jsdelivr.net/npm/exceljs@${EXCELJS_VERSION}/dist/exceljs.min.js`;
+export const EXCELJS_SRI = 'sha384-Pqp51FUN2/qzfxZxBCtF0stpc9ONI6MYZpVqmo8m20SoaQCzf+arZvACkLkirlPz';
+
 let exceljsPromise = null;
 
 /**
@@ -22,7 +30,9 @@ export function loadExcelJS() {
   if (!exceljsPromise) {
     exceljsPromise = new Promise((resolve, reject) => {
       const s = document.createElement('script');
-      s.src = 'https://cdn.jsdelivr.net/npm/exceljs/dist/exceljs.min.js';
+      s.src = EXCELJS_URL;
+      s.integrity = EXCELJS_SRI;
+      s.crossOrigin = 'anonymous';
       s.onload = () => resolve(window.ExcelJS);
       s.onerror = () => {
         exceljsPromise = null; // permitir reintentar si falló por conexión

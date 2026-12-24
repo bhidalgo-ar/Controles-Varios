@@ -61,7 +61,7 @@ del §4.
 | **Qué tan grande es cada una** | Los cortes de magnitud; el corte más chico arranca en la **tolerancia del control**, no en un número fijo | `diffBuckets` | Ídem anterior |
 | **En qué empresa** | % de unidades con diferencia por empresa/UN, **cada grupo contra su propio total**, plata abajo | `byGroup.empresa` — sólo si la corrida trae más de una empresa | Casi todos los Meta4 (una empresa por corrida) |
 | **Qué rubro la causa** | El rubro causante con su base, más **"Sin identificar" con barra rayada — obligatorio si la atribución es parcial**: un corte que se muestra como completo sin serlo es el default silencioso de siempre | `byCause` + `unidentifiedCause` | Donde la unidad ya es el rubro (los dos contables: la cuenta) o hay un solo importe (Rendimiento x EE) |
-| **Cómo venía este control** | 6 períodos de % con su tier, el umbral punteado, y la lectura ("venía en 4,2 % y saltó a 30,5 %") | Nada nuevo en el control: es una consulta a las corridas guardadas (patrón `getPrevTierByControlId()`), comparando **%**, no cantidades. Sin historia, no se dibuja | Cliente nuevo o control sin corridas anteriores |
+| **Cómo venía este control** | 6 períodos de % con su tier, el umbral punteado, y la lectura ("venía en 4,2 % y saltó a 30,5 %") | Nada nuevo en el control: es una consulta a las corridas guardadas (`latestResultByControl`, D-141), comparando **%**, no cantidades. Sin historia, no se dibuja | Cliente nuevo o control sin corridas anteriores |
 | **Por dónde empezar** | Los 5 de mayor \|diferencia\| con nombre, empresa, rubro causante e ir a la ficha | `topUnits` (con `esc()`: los nombres vienen de un Excel de un tercero) | Los que no cruzan |
 | **3b: grilla + tira de semáforos** | Una card por control (%, sparkline, "venía en"), los verdes agrupados en una sola card | `unitsTotal`/`unitsWithDiff` + historia — nada más: **todo control del registry entra a la grilla gratis** | — |
 | **3b: cortes cruzados** | Empresa cruzando controles, "tocados por algún rojo" (una **unión** de claves de legajo, jamás una suma de conteos), y los legajos que aparecen en varios controles | `crossControl` — exige que el summarize exponga las **claves** de las unidades con diferencia, con la clave del cliente (`makeLegajoKey`) | Runs de un solo control; controles cuya unidad no es el legajo no entran a "repetidos" entre unidades distintas |
@@ -91,10 +91,11 @@ Tres capas, de una sola escritura cada una:
    aporta los números del puente si le faltan (derivados de lo que ya calcula, dicho en el PR — la
    regla de la tanda 4 de Fichas). Ningún cálculo ni conteo existente cambia.
 
-La **historia mes a mes** es una consulta nueva con el patrón de `getPrevTierByControlId()`
-(corrida definitiva de cada período anterior, o la última si ninguna; el tier se recalcula con
-`summarizeWithTolerance` + `computeSemaforoStatus`; un período sin corrida se omite, no se dibuja
-en cero). Va en `controlsResults.js` o como función propia de `js/db.js` — lo decide la tanda 1.
+La **historia mes a mes** toma, de cada control, el resultado definitivo de cada período anterior, o el
+último borrador si no hay definitivo, aunque estén en corridas distintas (`latestResultByControl`,
+D-141). Cada resultado guardado se lee con `safeSummarize`, así uno viejo que ya no se puede leer no
+rompe el resto. Un período sin resultado se omite, no se dibuja en cero. Vive en
+`getHistoryByControlId()`, en `controlsResults.js`.
 
 ### Reglas que no se negocian (las que ya mordieron)
 
@@ -235,8 +236,8 @@ commit, el número de la decisión se reparte antes de arrancar.
    el tablero andando.
 3. **La historia**: ¿la comparación es contra la corrida **definitiva** de cada período (lo que
    asume el handoff) o contra la última? (Riesgo 2 del handoff.) **La tanda 1 arrancó con
-   definitiva** (entre dos definitivas o dos borradores gana la más reciente): cambiarlo es una
-   línea en `getHistoryByControlId()`.
+   definitiva**, y desde D-141 se elige por control y no por corrida: cambiarlo es el
+   `preferDefinitive` de `getHistoryByControlId()`.
 4. **El ancho**: el tablero está diseñado a 1352 px y el Resumen respeta el tope de 1280 (D-060) —
    ¿tres columnas apretadas a 1fr, o el Resumen pasa a ancho completo? (Riesgo 4 del handoff.) **La
    tanda 1 arrancó respetando D-060**: el Resumen dejó de ser la columna de lectura de 880 px y usa

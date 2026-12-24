@@ -200,6 +200,41 @@ assert('…tiene editor y le llega al control', perRun.every(c => typeof c.edito
   assert('…ni las carga de la base al entrar', /!cfg\.perRun && loaded\[cfg\.key\]/.test(wizardSrc));
 }
 
+// ── `personalFields`: qué campos son de empleados y no salen en el seed ──────
+// El seed se comparte con todo el equipo. Toda config dice qué campos son de
+// personas (`[]` si ninguno), y una clave cuyo nombre sugiere personas tiene que
+// estar declarada o figurar acá abajo con el porqué.
+{
+  const SUENA_A_PERSONA = /legajo|jubilad|mail|cuil|cuit|cbu|dni|apellido|nombre|persona|empleado/i;
+  const NO_ES_DE_PERSONAS = {
+    'rva_config.ccPorPersona': 'códigos de centros de costo',
+    'acumuladores_config.checksEnabled.cuil': 'si el chequeo de CUIL está prendido',
+    'novedades_importador_config.uoNombre': 'nombre de la unidad organizativa',
+  };
+  const claves = (valor, ruta = []) => (valor && typeof valor === 'object'
+    ? Object.entries(valor).flatMap(([k, v]) => [[...ruta, k], ...claves(v, [...ruta, k])])
+    : []);
+  const vistas = new Set();
+  for (const cfg of todas) {
+    const n = `${cfg.controlId}.${cfg.key}`;
+    assert(`${n}: dice qué campos son de empleados`, Array.isArray(cfg.personalFields));
+    const sueltas = claves(cfg.default())
+      .filter(ruta => SUENA_A_PERSONA.test(ruta.at(-1)) && !(cfg.personalFields || []).includes(ruta[0]))
+      .map(ruta => [cfg.key, ...ruta].join('.'));
+    sueltas.forEach(r => vistas.add(r));
+    const sinDeclarar = sueltas.filter(r => !(r in NO_ES_DE_PERSONAS));
+    assert(`${n}: ninguna clave que suene a personas sin declarar${sinDeclarar.length ? ` (${sinDeclarar.join(', ')})` : ''}`, sinDeclarar.length === 0);
+  }
+  assert('las excepciones de la lista siguen existiendo', Object.keys(NO_ES_DE_PERSONAS).every(r => vistas.has(r)));
+  for (const [key, decls] of porClave) {
+    assert(`${key}: todos los controles que la usan declaran los mismos campos de empleados`,
+      new Set(decls.map(d => JSON.stringify(d.personalFields))).size === 1);
+  }
+  const { PARAM_DEFS, PARAMS_SOLO_LOCALES } = await import('./js/controls/meta4Parametros.js');
+  assert('los parámetros del paquete Meta4 que son legajos quedan en el navegador',
+    Object.entries(PARAM_DEFS).every(([k, d]) => d.tipo !== 'legajos' || PARAMS_SOLO_LOCALES.has(k)));
+}
+
 // ── Toda config declarada tiene un control que la use ───────────────────────
 // Una clave huérfana se carga en cada entrada al wizard y no la lee nadie.
 

@@ -443,8 +443,8 @@ export const FAQ = [
     question: '¿Qué hago si cambio de PC o de navegador?',
     answer: [
       'En la PC vieja, entrá a «Datos» y «Respaldo»: baja un archivo con todo. En la nueva, «Datos» y «Restaurar», y elegí ese archivo.',
-      'Ojo: restaurar reemplaza todo lo que haya en la PC nueva y no se puede deshacer. Hacelo antes de empezar a trabajar ahí.',
-      'Si sólo necesitás los clientes y su configuración, tocá «Cargar cartera», que aparece en el inicio la primera vez. No trae corridas, pero tampoco toca las que ya tenés.',
+      'Antes de restaurar, la app te dice cuántos clientes y corridas trae el archivo y de qué fecha es. Reemplaza todo lo que haya en la PC nueva: si ya había algo, primero baja solo un respaldo de eso, por si necesitás volver atrás.',
+      'Si sólo necesitás los clientes y su configuración, tocá «Cargar cartera», que aparece en el inicio la primera vez. No trae corridas, pero tampoco toca las que ya tenés. Los legajos y mails que hayas cargado en la configuración de un control no vienen ahí: cargalos de nuevo.',
       'El respaldo lleva datos de empleados. Pasalo por una carpeta de la empresa y borralo cuando termines.',
     ],
     keywords: ['respaldo', 'backup', 'copia', 'restaurar', 'importar cartera', 'computadora nueva', 'máquina', 'chrome', 'edge', 'vacío'],

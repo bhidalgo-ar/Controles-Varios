@@ -818,11 +818,29 @@ export async function askPersistentStorage() {
 // y como forma de mover el historial local de un navegador a otro.
 // Importar es todo-o-nada: reemplaza la base completa, no fusiona.
 
+// El respaldo más viejo que se puede restaurar. Antes de la versión 6 las corridas
+// se guardaban atadas al número interno del cliente y no a su código: restauradas
+// tal cual quedarían en la base sin que ninguna pantalla las encuentre.
+const MIN_BACKUP_SCHEMA_VERSION = 6;
+
+// Las tablas que trae todo respaldo desde la versión 6. Si falta una, el archivo
+// está incompleto, y restaurarlo borraría lo que hay sin poner nada en su lugar.
+const BACKUP_TABLES = [
+  'clients', 'groupers', 'grouperConcepts', 'fileProfiles', 'clientCatalogs',
+  'sessions', 'sessionFiles', 'sessionResults', 'appConfig',
+  'controlRuns', 'controlRunFiles', 'controlRunResults', 'controlConfigs',
+];
+
+/** Dónde se guarda la huella de la contraseña de #/admin (D-013). */
+export const ADMIN_PASSWORD_CONFIG_KEY = 'adminPasswordHash';
+
 export async function exportDbBackup() {
   const tables = {};
   for (const table of db.tables) {
     tables[table.name] = await table.toArray();
   }
+  // La contraseña de admin es de cada navegador: no viaja.
+  tables.appConfig = tables.appConfig.filter(row => row.key !== ADMIN_PASSWORD_CONFIG_KEY);
   return {
     kind: 'controles-nomina-backup',
     schemaVersion: db.verno,
@@ -831,16 +849,57 @@ export async function exportDbBackup() {
   };
 }
 
-export async function importDbBackup(backup) {
-  if (!backup || backup.kind !== 'controles-nomina-backup' || !backup.tables) {
-    throw new Error('El archivo no es un respaldo válido de Controles Nómina.');
+/**
+ * Mira un respaldo sin tocar la base: si se puede restaurar y, si no, por qué.
+ * @returns {Promise<{restorable: boolean, reason: string, clientCount: number, runCount: number, exportedAt: string|null}>}
+ */
+export async function inspectDbBackup(backup) {
+  const no = (reason) => ({ restorable: false, reason, clientCount: 0, runCount: 0, exportedAt: null });
+  if (!backup || backup.kind !== 'controles-nomina-backup' || !backup.tables || typeof backup.tables !== 'object') {
+    return no('El archivo no es un respaldo válido de Controles Nómina.');
   }
+  if (!db.isOpen()) await db.open();
+  const version = backup.schemaVersion;
+  if (!Number.isInteger(version)) {
+    return no('El respaldo no dice con qué versión de la app se hizo, así que no se puede saber si se va a leer bien.');
+  }
+  if (version < MIN_BACKUP_SCHEMA_VERSION) {
+    return no('El respaldo es de una versión vieja de la app, que guardaba las corridas de otra forma: si se restaurara, no se verían.');
+  }
+  if (version > db.verno) {
+    return no('El respaldo se hizo con una versión más nueva de la app que la que tenés abierta. Recargá la página para actualizarla y volvé a probar.');
+  }
+  if (BACKUP_TABLES.some(name => !Array.isArray(backup.tables[name]))) {
+    return no('El respaldo está incompleto: le falta una parte de los datos. Puede haberse cortado al bajarlo o al copiarlo.');
+  }
+  return {
+    restorable: true,
+    reason: '',
+    clientCount: backup.tables.clients.length,
+    runCount: backup.tables.controlRuns.length,
+    exportedAt: backup.exportedAt || null,
+  };
+}
+
+/** Cuántos clientes (con los ocultos) y cuántas corridas hay guardados acá. */
+export async function countStoredData() {
+  return { clientCount: await db.clients.count(), runCount: await db.controlRuns.count() };
+}
+
+export async function importDbBackup(backup) {
+  const inspection = await inspectDbBackup(backup);
+  if (!inspection.restorable) throw new Error(inspection.reason);
   await db.transaction('rw', db.tables, async () => {
+    const ownPassword = await db.appConfig.get(ADMIN_PASSWORD_CONFIG_KEY);
     for (const table of db.tables) {
       await table.clear();
       const rows = backup.tables[table.name];
       if (rows && rows.length) await table.bulkAdd(rows);
     }
+    // Un respaldo de antes puede traer la contraseña de otro navegador: queda la
+    // de éste, o ninguna si no tenía.
+    await db.appConfig.delete(ADMIN_PASSWORD_CONFIG_KEY);
+    if (ownPassword) await db.appConfig.put(ownPassword);
   });
 }
 

@@ -5,6 +5,8 @@
 import 'fake-indexeddb/auto';
 import Dexie from 'dexie';
 globalThis.Dexie = Dexie;
+// El registry de controles, que dice qué campos son de empleados, trae pantallas.
+globalThis.document = { addEventListener: () => {} };
 
 const { createClient, createControlRun, getControlRuns, getClientByCode, getControlConfig, saveControlConfig, getConfig } = await import('./js/db.js');
 const { hideClient, updateClient, setConfig, getClients, getInactiveClients } = await import('./js/db.js');
@@ -314,7 +316,7 @@ function baseSeed(overrides = {}) {
   assert('uno que trae distinto queda como estaba y se avisa', despues.consultant === 'Otro' && r.clientOverrides[0]?.campos.join() === 'consultant');
 }
 
-// 19) Que el seed no traiga un cliente (el export de admin saltea los ocultos) no
+// 19) Que el seed no traiga un cliente (un export de antes salteaba los ocultos) no
 //     le saca la configuración a nadie, y cuando vuelve se retoma donde estaba.
 {
   let v = (await getLoadedSeedMeta()).configVersion;
@@ -346,6 +348,72 @@ function baseSeed(overrides = {}) {
   propio.configVersion++;
   propio.controlConfigs.find(c => c.controlId === 'brutos' && c.clientCode === 'ACME').params = { SUELDO: 'OTRA' };
   assert('con un cambio, sí lo es', (await revisarSeedPublicado(propio)).hayNovedad);
+}
+
+// 21) Los datos de empleados de una configuración son del navegador: importar no
+//     los cambia, no los cuenta como diferencia y no toma los de otro.
+{
+  let v = (await getLoadedSeedMeta()).configVersion;
+  const conf = (controlId, params) => ({ clientCode: 'ACME', controlId, status: 'activo', overrideReason: null, params });
+  const con = (...controlConfigs) => baseSeed({ configVersion: ++v, controlConfigs });
+  const guardada = async (id) => (await getControlConfig('ACME', id))?.params;
+  const mios = [{ legajo: '9001', to: 'Legales', motivo: '' }];
+
+  // Un archivo de antes que los traía: entra lo demás, y se dice.
+  const r0 = await applySeed(con(conf('rva_config', { cuentaCats: { precio: ['1'] }, legajoAreas: [{ legajo: '9009' }] }),
+    conf('m4p_parametros', { cliente: { umbral_neto_pct: 5, cuenta_sueldo_excepciones: ['9008'] }, empresas: {}, motivos: {} })));
+  assert('los legajos que trae un archivo no se toman', !('legajoAreas' in await guardada('rva_config'))
+    && !JSON.stringify(await guardada('m4p_parametros')).includes('9008'));
+  assert('…el resto sí', (await guardada('rva_config')).cuentaCats.precio[0] === '1' && (await guardada('m4p_parametros')).cliente.umbral_neto_pct === 5);
+  assert('…y se informa dónde venían', r0.personalesIgnorados.map(c => c.controlId).sort().join() === 'm4p_parametros,rva_config');
+
+  await saveControlConfig('ACME', 'rva_config', { params: { cuentaCats: { precio: ['1'] }, legajoAreas: mios } });
+  await saveControlConfig('ACME', 'm4p_parametros', { params: { cliente: { umbral_neto_pct: 5, cuenta_sueldo_excepciones: ['9001'] }, empresas: {}, motivos: { cuenta_sueldo_excepciones: 'mío' } } });
+  assert('cargar legajos no es un ajuste propio', (await getAjustesPropios()).length === 0);
+
+  const r1 = await applySeed(con(conf('rva_config', { cuentaCats: { precio: ['2'] } }), conf('m4p_parametros', { cliente: { umbral_neto_pct: 7 }, empresas: {}, motivos: {} })));
+  assert('con legajos cargados acá, la corrección publicada entra igual', (await guardada('rva_config')).cuentaCats.precio[0] === '2' && r1.configOverrides.length === 0);
+  assert('…y los legajos quedan', (await guardada('rva_config')).legajoAreas[0].legajo === '9001');
+  assert('…con su motivo, en los parámetros del paquete', (await guardada('m4p_parametros')).motivos.cuenta_sueldo_excepciones === 'mío' && (await guardada('m4p_parametros')).cliente.umbral_neto_pct === 7);
+
+  // El seed deja de traer la configuración: lo demás vuelve a lo de fábrica.
+  await applySeed(con());
+  const { DEFAULT_RVA_CONFIG } = await import('./js/controls/rendVsAsiento.js');
+  let rva = await guardada('rva_config');
+  assert('si el seed saca la configuración, los legajos quedan', rva.legajoAreas[0].legajo === '9001');
+  assert('…y el control no corre a medias: el resto es lo de fábrica', JSON.stringify(rva.cuentaCats) === JSON.stringify(DEFAULT_RVA_CONFIG.cuentaCats));
+  const { buildSeedExport } = await import('./js/seed/exportSeed.js');
+  assert('…que no se exporta como si alguien lo hubiera elegido', !(await buildSeedExport('admin')).controlConfigs.some(c => c.clientCode === 'ACME' && c.controlId === 'rva_config'));
+  const r2 = await applySeed(con(conf('rva_config', { cuentaCats: { precio: ['3'] } })));
+  rva = await guardada('rva_config');
+  assert('cuando el seed la vuelve a traer, entra, y los legajos siguen', rva.cuentaCats.precio[0] === '3' && rva.legajoAreas[0].legajo === '9001' && r2.configOverrides.length === 0);
+
+  // Una lista vacía no es lo mismo que no tenerla: se conserva como estaba.
+  await saveControlConfig('ACME', 'rva_config', { params: { cuentaCats: { precio: ['3'] }, legajoAreas: [] } });
+  await applySeed(con(conf('rva_config', { cuentaCats: { precio: ['4'] } })));
+  assert('la lista vacía sigue vacía', JSON.stringify((await guardada('rva_config')).legajoAreas) === '[]');
+
+  // La base guardada antes de que se sacaran no inventa una novedad.
+  const conLegajos = con(conf('rva_config', { cuentaCats: { precio: ['5'] }, legajoAreas: [{ legajo: '9009' }] }));
+  await applySeed(conLegajos);
+  const base = await getConfig('seedBase');
+  assert('lo que se guarda para comparar tampoco los lleva', !JSON.stringify(base).includes('9009'));
+  base.controlConfigs['ACME|rva_config'].params.legajoAreas = [{ legajo: '9009' }];
+  await setConfig('seedBase', base);
+  assert('una base de antes, con legajos, no hace aparecer una configuración nueva', !(await revisarSeedPublicado(conLegajos)).hayNovedad);
+}
+
+// 22) La dotación tiene que ser un número.
+{
+  let v = (await getLoadedSeedMeta()).configVersion;
+  const seed = baseSeed({ configVersion: ++v });
+  seed.clients[0].pays = '"><b>50</b>';
+  seed.clients.push({ code: 'NUEVO_PAYS', name: 'Nuevo', pays: 'muchos' });
+  const r = await applySeed(seed);
+  assert('una dotación que no es número queda vacía', (await getClientByCode('ACME')).pays === null && (await getClientByCode('NUEVO_PAYS')).pays === null);
+  assert('…y se informa de qué clientes', r.dotacionInvalida.join() === 'ACME,NUEVO_PAYS');
+  await applySeed(baseSeed({ configVersion: ++v }));
+  assert('cuando el archivo se corrige, entra', (await getClientByCode('ACME')).pays === 50);
 }
 
 // 18) Todo o nada: si falla a la mitad, no queda nada aplicado.

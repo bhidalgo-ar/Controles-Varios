@@ -17,6 +17,7 @@
 import { PARAMETROS_CONFIG_ID, PARAMS_SOLO_LOCALES } from '../controls/meta4Parametros.js';
 import { normalizeTolerance } from '../controls/tolerance.js';
 import { DEFAULT_LEGAJO_KEY_MODE, isValidLegajoKeyMode } from '../utils/legajo.js';
+import { configDeFabrica, sinPersonales, soloPersonales } from './camposPersonales.js';
 
 /** Igualdad por contenido, sin que importe el orden de las claves de un objeto. */
 export function mismoValor(a, b) {
@@ -52,6 +53,10 @@ export function elegirValor({ local, seed, base, hayBase }) {
 // Las demás configuraciones van enteras: sus claves dependen unas de otras. En
 // la agrupación de conceptos, tomar una lista del seed y dejar otra local puede
 // poner el mismo código en las dos, y el control lo suma dos veces.
+//
+// Los campos de empleados (`personalFields` en el registry) quedan afuera de la
+// comparación: no viajan, así que tenerlos acá no es una diferencia con el seed,
+// y lo que traiga un archivo en esos campos no se toma.
 
 const ESTADO = 'estado';
 const CONTENIDO = 'configuración';
@@ -59,7 +64,9 @@ const CONTENIDO = 'configuración';
 function partir(controlId, cfg) {
   const out = new Map([[ESTADO, { status: cfg?.status || 'activo', overrideReason: cfg?.overrideReason ?? null }]]);
   const params = cfg?.params || {};
-  if (controlId !== PARAMETROS_CONFIG_ID) return out.set(CONTENIDO, params);
+  if (controlId !== PARAMETROS_CONFIG_ID) {
+    return out.set(CONTENIDO, cfg?.restoDeFabrica ? {} : sinPersonales(controlId, params));
+  }
   const de = (nombre) => {
     if (!out.has(nombre)) out.set(nombre, { empresas: {} });
     return out.get(nombre);
@@ -84,6 +91,20 @@ function armarParametros(partes, motivos, paramsLocales) {
   }
   for (const [nombre, m] of Object.entries(motivos)) if (m !== undefined) params.motivos[nombre] = m;
   return params;
+}
+
+// La configuración decidida, con los campos de empleados que ya había en el
+// navegador. Si no queda nada más que ellos (el seed dejó de traer la
+// configuración), lo demás se completa con lo de fábrica —un control no puede
+// correr con la mitad de su configuración— y se marca con `restoDeFabrica`, para
+// que el próximo seed no lo tome por un ajuste del analista. La marca se va sola
+// en cuanto él guarda algo.
+function conPersonales(controlId, contenido, paramsLocales) {
+  const propios = soloPersonales(controlId, paramsLocales);
+  if (Object.keys(contenido).length) return { params: { ...contenido, ...propios } };
+  const deFabrica = configDeFabrica(controlId);
+  if (Object.entries(propios).every(([k, v]) => mismoValor(v, deFabrica[k]))) return { params: contenido };
+  return { params: { ...deFabrica, ...propios }, restoDeFabrica: true };
 }
 
 /**
@@ -124,7 +145,9 @@ export function fusionarConfig(controlId, local, seed, base) {
   }
   const config = {
     ...out.get(ESTADO),
-    params: esParametros ? armarParametros(out, motivos, local?.params) : out.get(CONTENIDO),
+    ...(esParametros
+      ? { params: armarParametros(out, motivos, local?.params) }
+      : conPersonales(controlId, out.get(CONTENIDO), local?.params)),
   };
   const forma = (cfg) => ({ status: cfg.status || 'activo', overrideReason: cfg.overrideReason ?? null, params: sinCapasVacias(controlId, cfg.params) });
   return { config, cambio: !mismoValor(forma(config), forma(local)), avisos };
@@ -153,6 +176,11 @@ export function tieneAjustes(controlId, local, base) {
 /** Lo que queda cuando el seed deja de traer una configuración. */
 export const CONFIG_VACIA = { status: 'activo', overrideReason: null, params: {} };
 
+/** La dotación, si es un número; `null` si no hay o si el archivo trae otra cosa. */
+export function dotacion(pays) {
+  return Number.isFinite(pays) && pays >= 0 ? pays : null;
+}
+
 /** Los datos de un cliente que viajan en el seed, completos: un archivo que no trae uno vale lo mismo que su valor de siempre. */
 export function atributosDelSeed(sc) {
   return {
@@ -163,30 +191,51 @@ export function atributosDelSeed(sc) {
     team: sc.team || '',
     consultant: sc.consultant || '',
     ccts: sc.ccts || [],
-    pays: sc.pays ?? null,
+    pays: dotacion(sc.pays),
     entityCount: sc.entityCount || 1,
     active: sc.active !== undefined ? sc.active : true,
     attributes: sc.attributes || {},
   };
 }
 
-/** La parte de un seed que se guarda como base: lo que `applySeed` puede pisar. */
+/**
+ * La parte de un seed que se guarda como base: lo que `applySeed` puede pisar.
+ * El cliente se guarda entero, también con los datos que la app no usa: de ahí
+ * los toma el export para no perderlos.
+ */
 export function baseDelSeed(seed) {
   return {
     configVersion: seed.configVersion,
-    clients: Object.fromEntries((seed.clients || []).map(c => [c.code, c])),
+    clients: Object.fromEntries((seed.clients || []).map(c => [c.code, 'pays' in c ? { ...c, pays: dotacion(c.pays) } : c])),
     controlConfigs: Object.fromEntries((seed.controlConfigs || []).map(c => [claveConfig(c), {
       status: c.status || 'activo',
       overrideReason: c.overrideReason ?? null,
-      params: c.params || {},
+      params: sinPersonales(c.controlId, c.params),
     }])),
   };
 }
 
+/** Las configuraciones de un seed que traen datos de empleados (un archivo armado antes de que se sacaran). */
+export function configsConPersonales(seed) {
+  return (seed.controlConfigs || [])
+    .filter(c => !mismoValor(c.params || {}, sinPersonales(c.controlId, c.params)))
+    .map(({ clientCode, controlId }) => ({ clientCode, controlId }));
+}
+
+// Lo que la app lee del nivel superior del seed. El resto (notas, pendientes) se
+// guarda aparte y vuelve a salir en el export tal como vino.
+const CLAVES_DEL_SEED = new Set(['schemaVersion', 'configVersion', 'updatedAt', 'updatedBy',
+  'sourceSystems', 'teams', 'consultants', 'clients', 'controlConfigs']);
+
+export function restoDelSeed(seed) {
+  return Object.fromEntries(Object.entries(seed).filter(([k]) => !CLAVES_DEL_SEED.has(k)));
+}
+
 /**
  * La base que queda después de aplicar un seed. Un cliente que el seed no trae
- * conserva la suya: el export desde admin no lleva los clientes ocultos, y
- * ocultar es de cada navegador, no una orden de borrarle la configuración a todos.
+ * conserva la suya: que falte en un archivo (borrado en el navegador de quien
+ * exportó, o un export de antes, que salteaba los ocultos) no es una orden de
+ * borrarle la configuración a todos.
  */
 export function baseSiguiente(seed, anterior) {
   const nueva = baseDelSeed(seed);

@@ -1,9 +1,9 @@
 // main.js — El portero de la app
 //
-// Este archivo hace tres cosas:
-//   1. Verifica que las librerías externas (SheetJS y Dexie) cargaron bien
-//   2. Configura el banner de privacidad
-//   3. Escucha los cambios de URL (navegación) y muestra la pantalla correcta
+// Este archivo hace dos cosas:
+//   1. Configura el banner de privacidad
+//   2. Escucha los cambios de URL (navegación) y muestra la pantalla correcta
+// (Que las librerías externas hayan cargado lo mira js/ui/externos.js, que corre antes.)
 //
 // La navegación usa el "hash" de la URL (lo que viene después del #):
 //   #/                      → lista de clientes
@@ -209,26 +209,6 @@ function setupGuide() {
 // ── Init ──────────────────────────────────────────────────────────────────────
 async function init() {
   console.log(`[Controles Nómina] v${APP_VERSION} — iniciando`);
-
-  // Verificamos que las librerías CDN cargaron correctamente
-  /* global XLSX, Dexie */
-  if (typeof XLSX === 'undefined') {
-    console.warn('[main] SheetJS no está disponible. El parsing de Excel no funcionará.');
-    showToast('No se pudo cargar SheetJS. Verificá tu conexión a internet.', 'danger', 8000);
-  }
-  if (typeof Dexie === 'undefined') {
-    console.error('[main] Dexie.js no está disponible. La base de datos no funcionará.');
-    showToast('No se pudo cargar Dexie.js. Verificá tu conexión a internet.', 'danger', 8000);
-    root.innerHTML = `
-      <div class="page-content">
-        <div class="alert alert--danger">
-          ❌ <strong>La app no puede funcionar sin la librería de base de datos (Dexie.js).</strong><br>
-          Verificá que tenés conexión a internet (se necesita para descargar las librerías la primera vez).
-        </div>
-      </div>
-    `;
-    return;
-  }
 
   initTheme();
   setupPrivacyBanner();
