@@ -1813,7 +1813,11 @@ function renderMetadataTabulado(host, fileData) {
   if (!fileData) { host.innerHTML = ''; return; }
 
   const meta = fileData.parseMetadata || {};
-  if (!meta.period && !meta.tipoLiquidacion) { host.innerHTML = ''; return; }
+  if (!meta.period && !meta.tipoLiquidacion) {
+    host.innerHTML = '<p class="text-muted" style="margin:var(--sp-2) 0 0;font-size:var(--text-sm);">'
+      + 'Este archivo no dice de qué período es: fijate que sea el que va en este casillero.</p>';
+    return;
+  }
 
   const etiqueta = meta.period
     ? (meta.quincena
@@ -2838,9 +2842,12 @@ function runFilesUsed(state) {
  * Los archivos de la corrida, con lo que `collectRunWarnings` necesita mirar:
  * si la sigla del nombre no coincidía y qué columna quedó mapeada a cada clave.
  */
-function runWarningSources(state) {
+export function runWarningSources(state) {
   const files = [];
-  const push = (fileType, fileData) => {
+  // Los conceptos de Variaciones se eligen en su propio panel, uno por archivo: no están en el mapeo.
+  const conceptos = lado => (hayVariaciones(state.selectedControls)
+    ? Object.values(aColumnasDelControl(state.variacionesMap?.[lado])).filter(Boolean) : []);
+  const push = (fileType, fileData, amountColumns = []) => {
     if (!fileData) return;
     files.push({
       fileType:      fileType || fileData.fileType,
@@ -2849,14 +2856,17 @@ function runWarningSources(state) {
       readerWarnings: fileData.parseMetadata?.warnings,
       parsedRows:    fileData.parsedRows,
       mapping:       fileData.mapping,
+      amountColumns,
     });
   };
 
-  push('tab_control', state.tab);
+  push('tab_control', state.tab, conceptos('actual'));
   for (const id of state.selectedControls) {
     const ctrl = CONTROL_REGISTRY[id];
     if (!ctrl) continue;
-    for (const f of ctrl.additionalFiles) push(f.fileType, state.controlFiles[id]?.[f.key]);
+    for (const f of ctrl.additionalFiles) {
+      push(f.fileType, state.controlFiles[id]?.[f.key], VARIACIONES_IDS.includes(id) ? conceptos('anterior') : []);
+    }
   }
 
   // Las columnas que se eligen en el Paso 2 (SUELDO, GTOS_PERSONALES, los 18

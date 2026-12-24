@@ -7,11 +7,11 @@
 > Creado por el documentalista (2026-08-18) a partir de `ROADMAP.md`, specs y los últimos commits — lo
 > marcado con `?` es deducido y falta que Willy lo confirme.
 
-## Correcciones de la auditoría del código (24/12) — las siete tandas y las respuestas de Willy en la app; falta probarlas con archivos reales
+## Correcciones de la auditoría del código (24/12) — en la app y corridas con archivos reales; faltan los `.xls` que hay que bajar a mano
 - Qué es: corregir por tandas lo que encontró la auditoría (D-140 a D-145) y lo que Willy contestó punto por punto (D-167): aceptar un aviso en tres controles, leer el Tabulado de Axton con Cantidad e Importe, los días repetidos en Aportes sobre SAC y la licencia pagada de más en Ausentismo.
-- Punto: probado con datos inventados; con paquetes reales, sólo Aportes sobre SAC, y se miró cómo vienen los legajos repetidos entre sociedades y las novedades de ausencia. A confirmar: cuatro criterios de D-140, el mail del PAF (D-142), dos números del 20 y el 12 (D-144) y cuánto dura cada aviso aceptado (D-167).
-- Próximo paso: que un analista corra un mes cerrado con archivos reales, y abrir la app en la red de la oficina.
-- Detalle: D-140 a D-145, D-167, `docs/pruebas-pendientes.md` §10 sexies a §10 duodecies.
+- Punto: el 24/12 se corrieron casi todos los controles con meses cerrados reales, rehaciendo cada cuenta aparte; lo que falló se corrigió (D-169, D-170). A confirmar: cuatro criterios de D-140, el mail del PAF (D-142), dos números del 20 y el 12 (D-144), cuánto dura cada aviso aceptado (D-167) y las preguntas de `docs/pruebas-pendientes.md` §10 terdecies.
+- Próximo paso: subir los archivos que faltan (§10 terdecies), que Willy conteste las preguntas y que un analista corra su mes en pantalla, en la red de la oficina.
+- Detalle: D-140 a D-145, D-167, D-169, D-170, `docs/pruebas-pendientes.md` §10 sexies a §10 terdecies.
 
 ## Rediseño de resultados y pantallas — aprobado por Willy el 24/12; se pasa a la app de a un cambio
 - Qué es: dos mockups con 31 bloques (resultados de los 48 controles y las 12 pantallas), todos aprobados.
@@ -27,7 +27,7 @@
 
 ## Mejoras para trabajar más rápido — los controles que corren solos están listos para el piloto; falta engancharlos en la PC
 - Qué es: la configuración publicada se ofrece sola en el inicio (D-150), un comparador que dice qué cambia en paquetes reales antes de subir un cambio de cálculo (D-151) y los controles del Paquete Meta4 que corren al terminar la extracción y dejan un Excel en una carpeta común (D-152).
-- Punto: D-152 da lo mismo que la pantalla en ocho paquetes reales de seis clientes, con planillas y archivos de banco, y corrió en la PC de Willy con Piano; de ahí salieron tres correcciones (D-171). Sin probar: un paquete de Sportline y el ZIP de ARCA. AYSA, Ford, PGI y TPA no están en la configuración publicada, así que no corren.
+- Punto: D-152 da lo mismo que la pantalla en ocho paquetes reales de seis clientes, con planillas y archivos de banco, y corrió en la PC de Willy con Piano, Sportline y otros siete clientes grandes; de ahí salieron tres correcciones (D-171). Sin probar: el ZIP de ARCA. A definir por Willy: en DLA, Valores forzados marca de más a 171 legajos (el sueldo sale de la Compensación Total). AYSA, Ford, PGI y TPA no están en la configuración publicada, así que no corren.
 - Próximo paso: piloto con Sportline (Florencia) y Piano (Willy, 24/12). Antes: que el portero llame al script en la PC de Willy (con su OK), sumar a Florencia al tablero «Extracciones Meta4», crear la carpeta de las corridas y pedir Piano de diciembre como v2, porque la v1 es una prueba anterior a la liquidación. Willy define en qué carpeta va cada cliente: pidió una para todos, y también que no cualquiera vea toda la cartera.
 - La Guía tiene «Pedir ayuda»: arma el texto y abre la Ticketera de Soporte; falta cargar un pedido real. El pedido de extracción desde el Cronograma quedó descartado.
 - Detalle: D-150 a D-152, D-171, `docs/pruebas-pendientes.md` §10 quinquies.

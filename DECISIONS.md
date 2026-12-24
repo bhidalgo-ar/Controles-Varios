@@ -5692,6 +5692,46 @@ legajos: «Está ok». El mismo día se aceleró igual.
 referencia, fuera del repo, sigue sumando los días del 03. **En el código:**
 `js/controls/aceptados.js`, `js/ui/avisosAceptados.js` y `js/parsers/cantidadEImporte.js`.
 
+## D-170 — Lo que enseñaron los archivos reales de meses cerrados
+
+**Fecha:** 24/12/2026 · **Decidió:** la sesión, corriendo los controles con archivos reales de la cartera y rehaciendo cada cuenta aparte. Lo que
+cambia un criterio no se tocó y quedó como pregunta (`docs/pruebas-pendientes.md` §10 terdecies).
+
+**1. Netos: el concepto que el control no conoce se nombra y lo asigna el analista.** En Sportline 11/2026, un no remunerativo nuevo puso en rojo a
+611 de 634 legajos y nada decía por qué. El control no propone el tratamiento, porque el Tabulado no dice si el concepto aporta. Qué es un importe
+del recibo sale del orden de las columnas de Meta4; lo que no se puede ubicar así se lista aparte, sin afirmar nada. Se guarda por cliente en
+`netosConfig.conceptosAsignados`. Descartado: sumar los códigos nuevos a la semilla, que sería decidir sin saber.
+
+**2. Netos: las categorías se comparan sin el plural de cada palabra.** Si dos categorías de la escala quedan iguales y tienen distinto básico, no se
+elige ninguna y se avisa.
+
+**3. Novedades del paquete (09): se sigue la cadena sólo si no hay otro lugar donde mirar.** Si ni la novedad ni ninguno de los conceptos que la usan
+se guarda en el acumulado, se busca en los que usan a esos. Con uno guardado se para ahí, y nunca se
+llega a un total ni al neto. Sin `rl_columnas` no se sigue. Límite: por la cadena se puede llegar a otro concepto que se pagó por otro motivo, y la
+observación dice por dónde se llegó para poder mirarlo. Descartado: seguir siempre, que llega a un concepto
+general (un total, el básico) y tapa la novedad que no se pagó.
+
+**4. Contribuciones (08): la ART de una paga puede llevar la base de otra anterior del mes** que no tuvo ART propia, por ningún concepto. Se acepta sólo si cierra, todo o
+nada, y cada paga explica a una sola. La nota dice cuáles son. Amplía lo de los retroactivos del mismo día.
+
+**5. Un Totales de Concepto con dos meses no se lee para armar un asiento** (Desglosada y Piano). Hay una columna Importe por mes y ninguna razón para elegir una.
+
+**6. El mismo Tabulado en los dos casilleros de Variaciones es un error, y no «0 con variación» en verde.** Si los dos dicen de qué período son y no
+coincide, se comparan: puede no haber cambiado nada. Sin período se avisa y el color no cambia.
+
+**7. El nombre del centro es `CC_NOMBRE`; `NOMBRE` sólo si está pegada a `ID_CENTRO_COSTO` o si hay otra `NOMBRE` antes.** Meta4 baja la desglosada
+con los dos títulos. Una `NOMBRE` suelta puede ser la del empleado y no se adivina. Lo comparten los dos lectores (`centerNameColumn`).
+
+**8. Una fila sin legajo ni nombre que suma al centavo dos o más columnas, cada una con más de un valor, es un total al pie**, aunque no diga «Total». Si una sola no da, se avisa como antes.
+
+**9. NR: los renglones idénticos se siguen sumando y se avisan.** En Marval 11/2025 el reporte de Meta4 los trajo repetidos y la analista los borró. Pueden
+ser dos pagas iguales de verdad, así que no se descartan solos. Los que no tienen importe no se avisan.
+
+**10. Una tabla cortada frena a todo control que la lee**, también si la lee sin declararla obligatoria u opcional (`tambienLee`). Completa D-144.
+
+**Corrige a:** D-075 (el jubilado confirmado tampoco paga la obra social sobre lo no remunerativo), D-143 (el aviso de otra hoja con datos no cuenta el
+asiento armado) y D-167 (el Tabulado con Cantidad e Importe vale también para el reporte suelto de OPmobility).
+
 ## D-169 — Planilla de Perfumistas: el signo de los descuentos lo dice el archivo
 
 **Fecha:** 24/12/2026 · **Decidió:** la sesión, con los Tabulados reales de COTY de 10 y 11/2026. Cierra lo que D-145 había dejado a confirmar.
@@ -5755,4 +5795,8 @@ comparando. En Bonafide la ART variable no se recalcula, porque su base no se gu
 archivo o tabla que no se use se sigue avisando.
 
 **Verificado** con los ocho paquetes, antes y después: cambian sólo Bonafide (noviembre y SAC de junio) y PGI. El Excel y la pantalla dan lo
-mismo en los ocho. Quedan sin probar los clientes con tablas grandes, Sportline entre ellos.
+mismo en los ocho. En la PC de Willy corrieron además, con la versión anterior a estos arreglos, ocho clientes con tablas grandes (Sportline,
+Campari, Copetro, Finadiet, TIM, DLA, Carrier y Lowsedo): 16 de 21 controles cada uno, en menos de diez segundos. De esos no se comparó la pantalla.
+
+**Queda para que lo defina Willy:** en DLA, Valores forzados marca a 171 legajos porque el sueldo cargado no es el que se paga: la fórmula de
+Meta4 lo calcula desde la Compensación Total. Es un aviso de más; no se tocó porque cambia el criterio del control.

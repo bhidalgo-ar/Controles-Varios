@@ -944,7 +944,7 @@ nada para mirar. Cuando salga el primer Excel:
 ## 10 sexies · El verde sólo si de verdad se comparó (D-140) — nuevo al 2026-12-24
 
 **Qué cambió.** Quien está en un solo archivo cuenta como diferencia; lo que quedó sin comparar impide el verde; si no se
-comparó nada, sale «Sin controlar». Se probó con datos inventados: **ningún control se corrió todavía con archivos reales**.
+comparó nada, sale «Sin controlar». Qué se corrió ya con archivos reales: §10 terdecies.
 
 **Cómo probarlo.** Corré cada control con un mes ya cerrado y compará contra la corrida guardada de ese mes. Todo cambio de
 color tiene que poder explicarse con el titular.
@@ -1022,7 +1022,7 @@ mails, y la página sólo carga las librerías de su lista. Se probó con datos 
 ## 10 nonies · Importes que no se leen, y archivos repetidos o de otro mes (D-143) — nuevo al 2026-12-24
 
 **Qué cambió.** Un importe que no se puede leer queda sin dato y se avisa. El archivo de otro mes o de otra empresa se avisa y deja
-seguir. El mismo archivo dos veces se detecta. Se probó con archivos inventados: **falta hacerlo con archivos reales**.
+seguir. El mismo archivo dos veces se detecta. Qué se corrió ya con archivos reales: §10 terdecies.
 
 **Cómo probarlo.** Primero, cada control con los archivos de un mes ya cerrado, sin tocarlos: no tienen que aparecer avisos nuevos.
 Después, los casos de la tabla. Si vas a escribir algo en un archivo, hacelo en una copia.
@@ -1094,7 +1094,7 @@ Para comparar las dos versiones de una vez, el comparador de `README.md` («Comp
 ## 10 undecies · Arreglos por control (D-145) — nuevo al 2026-12-24
 
 **Qué cambió.** Una sola regla dice qué es una diferencia, en la pantalla y en los archivos. Los renglones repetidos se suman y se avisa, y
-ningún empleado queda afuera sin nombrarlo. Se probó con archivos inventados: **falta hacerlo con archivos reales**.
+ningún empleado queda afuera sin nombrarlo. Qué se corrió ya con archivos reales: §10 terdecies.
 
 **Cómo probarlo.** Cada control con los archivos de un mes ya cerrado. Lo que cambie respecto de la corrida anterior tiene que explicarse
 con esta tabla. Si vas a tocar un archivo, hacelo en una copia.
@@ -1144,6 +1144,61 @@ color. Se probó con datos inventados: **falta hacerlo con una corrida real**.
 **A confirmar:** cuánto dura cada uno. Dotación vale por el mes, Vencimientos para ese cliente de ahí en más y Acumuladores hasta fin de año.
 
 **Detalle:** D-167.
+
+## 10 terdecies · Qué se corrió con archivos reales de meses cerrados (D-170) — 2026-12-24
+
+**Cómo se probó.** Cada control se corrió con los lectores de la app, fuera de la pantalla, y la cuenta se rehízo aparte desde el archivo crudo, contra su
+total general. **Falta que un analista lo corra en pantalla.** Los resultados con números quedaron fuera del repo.
+
+| Control | Con qué | Resultado |
+|---|---|---|
+| **Rendimiento vs Tabulado y x EE** | Marval 12/2026, las dos empresas | Bien, sin diferencias |
+| **Brutos, GS Pers y NR** | Marval 05/2026 y 11/2025 | Bien. NR 11/2025 tiene renglones repetidos en el reporte de Meta4: ver pregunta 1 |
+| **Rendimiento vs Asiento** | Marval 11/2026 y 12/2025 | Bien. En 11/2026 quedan centavos: ver pregunta 2 |
+| **Neteo del asiento** | Marval 11/2026 y 05/2026 | Bien: mismas líneas y mismos totales que el asiento corregido por el equipo |
+| **Acreditaciones, Tabulado con Cantidad e Importe** | POP y Epiroc 11/2026 | Bien, contra el TOTAL GENERAL |
+| **Variación entre quincenas** | POP 10 y 11/2026 | Bien, con los arreglos de D-170 |
+| **Importador y Novedades vs Liquidación** | POP y Epiroc 11/2026 | Bien |
+| **Acumuladores Ganancias** | Epiroc 07 a 11/2026 | Igual al crudo. No coincide con el SAC teórico de Axton: ver pregunta 4 |
+| **Asiento Piano** | Piano 11/2026 | Bien. El asiento enviado difiere en las líneas de provisiones: parece que se reprocesaron después |
+| **Saldo de vacaciones y Planilla de Perfumistas** | COTY 10 y 11/2026 | Bien. Perfumistas, con el arreglo de D-169 |
+| **Control de Netos** | Sportline 05 y 11/2026 | 05: 0 con diferencia. 11: casi todos, por conceptos nuevos sin asignar: ver pregunta 3 |
+| **Variación Sueldos y Conceptos, reporte suelto** | OPmobility 10 y 11/2026 | Bien. El reporte suelto se probó con un `.xls` armado, no con el que baja de Axton |
+| **GTN GSMA** | GSMA 11/2026 | Bien, con el Tabulado copiado en una planilla del equipo |
+| **Reporte Oxbow** | Copetro 11/2026 | Bien |
+| **Paquete Meta4** | Piano, AYSA y PGI 11/2026, y los meses de atrás del mismo paquete | 18 de los 21 controles, bien. Sobregiros no tuvo ningún caso |
+
+**Lo que falta, y el archivo que lo destraba.** El conector no baja `.xls`, `.zip` ni archivos de más de 10 MB: hay que subirlos a mano.
+
+| Control | Archivo |
+|---|---|
+| **FINADIET** | El Excel de conceptos y el asiento de 11/2026 |
+| **Contabilidad Desglosada (COTY)** | El Totales de Concepto de 11/2026, tal como baja. Se probó con uno rearmado desde la desglosada del equipo |
+| **Planilla de Perfumistas** | La planilla que se subió al portal del sindicato |
+| **EE x CATEG** | El reporte de categorías por centro de costo de 04/2026 o 05/2026 |
+| **Rendimiento vs Asiento** | La Contabilidad de Marval de 12/2026 |
+| **GTN GSMA** | El Tabulado de 11/2026 y el GTN de 10/2026, originales |
+| **OPmobility, reporte suelto** | Un Tabulado `.xls` tal como baja |
+| **Control de Netos** | La escala de Comercio de 11/2026 sin contraseña |
+| **SIRADIG y Cargas de familia** | El ZIP del F.572 |
+| **Acreditación bancaria** | Archivos de bancos que no sean el de Piano |
+
+**Preguntas de criterio.** Mientras no se contesten, la app hace lo que dice la última columna.
+
+| # | Pregunta | Hoy |
+|---|---|---|
+| 1 | NR: dos renglones idénticos en el reporte de Meta4, ¿se cuentan una vez o se suman? | Se suman y se avisa |
+| 2 | Rendimiento vs Asiento: ¿con $ 1 de tolerancia? ¿El SAC pagado en diciembre entra en provisiones? | $ 0,01, y entra |
+| 3 | Netos (Sportline): ¿cómo se trata cada concepto nuevo de 11/2026? ¿El anticipo descontado sin pago en el Tabulado se marca? ¿La cuarta empresa va afuera? | Se listan para asignar. No se marca. Va afuera |
+| 4 | Acumuladores (Epiroc): ¿se suma el 1103 y se toma el mes por el salto del acumulado? Con eso cierran casi todos contra Axton | No |
+| 5 | Asiento Piano: un concepto con una sola de las dos cuentas, ¿amarillo? | Verde, y se lista |
+| 6 | Saldo de vacaciones: ¿las bajas llevan los días no gozados, como las pone el equipo? | Quedan vacías, con observación |
+| 7 | Paquete Meta4: ¿la sociedad sin ART de AYSA y los directores sin aportes son a propósito? | La ART, una nota. Los aportes, una diferencia |
+| 8 | Paquete Meta4: las hojas auxiliares de la planilla de Piano, ¿se ignoran? | Amarillo por hojas sin leer |
+| 9 | Variaciones: si un Tabulado no dice de qué mes es, ¿amarillo? | Verde con aviso |
+| 10 | GTN GSMA: sin la fila TOTAL GENERAL, ¿amarillo? ¿El crédito fiscal de IVA va fuera del GTN? | Verde con aviso. Lo pregunta la primera vez |
+
+**Detalle:** D-169, D-170.
 
 ## 11 · Lo que NO deja nada para probar (para que no lo busques)
 

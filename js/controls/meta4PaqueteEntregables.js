@@ -192,11 +192,51 @@ export function mapeoNovedades(p) {
   return { mapa, sinNumero };
 }
 
+/** Los conceptos que son un total (los que las normas ligan a uno) y los del neto, los aportes y el SAC del mes. */
+const idsDeTotales = (p) => new Set([
+  ...(p.tablas.normas || []).filter(r => String(r.ID_TOTAL ?? '').trim()).map(r => idNum(r.ID_CONCEPTO)),
+  ...['neto', 'ganancias', 'jub', 'ley', 'os', 'sac'].flatMap(a => p.idsAncla(a)),
+]);
+
+/**
+ * Dónde se busca lo liquidado de una novedad: en ella misma y en los conceptos
+ * que la usan. Si uno de ésos no se guarda en el acumulado (un precio
+ * intermedio), se sigue a los que lo usan a él hasta uno que sí se guarde (PGI:
+ * indicador → precio de la guardia, sin columna → guardia pasiva). Sólo se sigue
+ * si ni ella ni ninguno de los que la usan se guarda: con uno guardado ya hay
+ * dónde mirar, y seguir de largo llegaría a un concepto general y taparía una
+ * novedad sin liquidar. Por lo mismo no se llega a un total ni al neto, que tienen
+ * importe siempre, y sin `rl_columnas` no se sigue: ahí no se distingue el
+ * concepto que no se guarda del que no cobró nadie.
+ *
+ * @returns {Map<string, string[]>} concepto → los conceptos sin guardar por los que se llegó (vacío = directo)
+ */
+function dondeBuscar(p, mapa, idn) {
+  const out = new Map([[idn, []]]);
+  let paso = [idn];
+  const seguir = !p.colsRlDerivadas && ![idn, ...(mapa.get(idn) || [])].some(c => seGuarda(p, c));
+  const totales = seguir ? idsDeTotales(p) : null;
+  while (paso.length) {
+    const sigue = [];
+    for (const desde of paso) {
+      const camino = desde === idn ? [] : [...out.get(desde), desde];
+      for (const c of mapa.get(desde) || []) {
+        if (out.has(c)) continue;              // ya visto: una fórmula puede volver a un concepto anterior
+        if (desde !== idn && totales.has(c)) continue;
+        out.set(c, camino);
+        if (seguir && !seGuarda(p, c)) sigue.push(c);
+      }
+    }
+    paso = sigue;
+  }
+  return out;
+}
+
 /**
  * 09: cada novedad cargada para el mes (vigencia que toca el mes, valor
  * distinto de cero) tiene que tener importe en alguno de los conceptos que la
- * usan en su fórmula, o en ella misma, sumando todas las pagas del mes del
- * legajo. Una novedad cargada a un legajo sin ninguna paga en el mes sale
+ * usan en su fórmula (`dondeBuscar`), o en ella misma, sumando todas las pagas
+ * del mes del legajo. Una novedad cargada a un legajo sin ninguna paga en el mes sale
  * aparte.
  */
 export function calcularNovedades(p, period, notasBase = []) {
@@ -248,22 +288,26 @@ export function calcularNovedades(p, period, notasBase = []) {
     }
     novedades++;
     evaluados.add(x.leg);
-    const buscados = [...new Set([...(usan || []), x.idn])].sort(porNumero);
-    const conImporte = [];
+    const caminos = dondeBuscar(p, mapa, x.idn);
+    const buscados = [...caminos.keys()].sort(porNumero);
+    const conImporte = [], encontrados = [];
     const pagasLeg = pagasDelMes(p, x.leg, period);
     for (const c of buscados) {
       const col = p.colConcepto(c);
       const v = exacto(pagasLeg.reduce((s, paga) => s + (importeEnPaga(paga, col, c) || 0), 0));
-      if (Math.abs(v) > TOL_LIQUIDADO) conImporte.push(`${c}: ${fmtNum(centavos(v))}`);
+      if (Math.abs(v) > TOL_LIQUIDADO) { conImporte.push(`${c}: ${fmtNum(centavos(v))}`); encontrados.push(c); }
     }
     const falta = conImporte.length === 0;
     if (falta) sinLiquidar++;
+    // Si no está en ninguno de los que la usan directo, se dice por qué concepto se la encontró.
+    const porOtro = encontrados.every(c => caminos.get(c).length) ? encontrados : [];
     filas.push({
       legajo: x.leg, novedad: conNombre(p, x.idn), valor: centavos(x.valor),
       vigencia: `${x.ini} a ${x.sinFin ? 'sin fin' : x.fin}`,
       buscados: buscados.join(', '), liquidado: conImporte.join('; '),
       alerta: falta, sugerencia: falta ? 'real' : null,
-      obs: falta ? `Novedad ${conNombre(p, x.idn)} cargada y no liquidada: ninguno de sus conceptos (${buscados.join(', ')}) tiene importe en las pagas del mes.` : '',
+      obs: falta ? `Novedad ${conNombre(p, x.idn)} cargada y no liquidada: ninguno de sus conceptos (${buscados.join(', ')}) tiene importe en las pagas del mes.`
+        : porOtro.map(c => `Se encontró liquidada en ${conNombre(p, c)}, que la toma a través de ${caminos.get(c).map(i => conNombre(p, i)).join(' y ')} (no se guarda en el acumulado).`).join(' '),
     });
   }
   for (const [leg, ids] of [...sinPaga].sort((a, b) => String(a[0]).localeCompare(String(b[0]), 'es', { numeric: true }))) {
@@ -277,7 +321,7 @@ export function calcularNovedades(p, period, notasBase = []) {
   const notas = [...notasBase];
   notas.push(`${plural(novedades, 'novedad cargada', 'novedades cargadas')} para el mes en ${plural(new Set(orden.map(x => x.leg)).size, 'legajo liquidado', 'legajos liquidados')}; `
     + `${sinLiquidar} sin liquidar; ${plural(sinPaga.size, 'legajo', 'legajos')} con novedad y sin paga.`);
-  notas.push('La novedad se busca en los conceptos que la usan en su fórmula vigente (formulas_vigentes) y en ella misma, sumando todas las pagas del mes. '
+  notas.push('La novedad se busca en los conceptos que la usan en su fórmula vigente (formulas_vigentes) y en ella misma, sumando todas las pagas del mes; si uno de esos conceptos no se guarda en el acumulado, en los que lo usan a él. '
     + `Novedades sin ningún concepto que las use ni columna propia (no evaluables): ${[...sinMapeo].sort((a, b) => porNumero(a[0], b[0])).map(([i, n]) => `${conNombre(p, i)} (${n})`).join(', ') || 'ninguna'}.`);
   notas.push(`De val_incidencia no entraron: ${cont.fueraDelMes} con vigencia fuera del mes, ${cont.enCero} con valor cero o vacío, `
     + `${cont.sinInicio} sin fecha de inicio (vacía o ilegible) y ${cont.ilegibles} con el concepto o el valor ilegible.`);

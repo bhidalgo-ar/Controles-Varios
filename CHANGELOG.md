@@ -18,6 +18,46 @@ Los controles que corren solos se probaron con ocho paquetes reales de seis clie
   nómina. Ya no se compara, y una nota dice cuál es y qué copia.
 - **Corrida automática.** El Excel ya no avisa en cada corrida los archivos que la extracción deja siempre y ningún control usa.
 
+### fix(controles): lo que apareció al correr los controles con meses cerrados reales — 2026-12-24
+
+Se corrieron con archivos reales casi todos los controles (la lista está en `docs/pruebas-pendientes.md` §10 terdecies). Los cálculos dieron bien en
+casi todos. Lo que estaba mal, o avisaba de más o de menos, se corrigió (D-170). **Un archivo ya corrido puede dar distinto al volver a correrlo.**
+
+**Daban un resultado equivocado**
+- **Contabilidad Desglosada y Asiento Piano:** con un Totales de Concepto de dos meses tomaban el primero sin decirlo. Ahora no lo leen y piden
+  bajarlo de a un período.
+- **Variación entre quincenas (POP):** si las dos quincenas son de meses distintos, el reporte de Axton trae los títulos con el mes y el control leía
+  invertidas la actual y la anterior. Salían diferencias que no existían.
+- **Reporte suelto de OPmobility:** con el Tabulado de Cantidad e Importe sumaba cantidades como si fueran pesos. Además deja de ofrecer el
+  `.xlsx`, que no sabe leer.
+- **Novedades cargadas contra liquidadas (Paquete Meta4):** marcaba como no pagada una guardia pasiva que se pagó en un concepto al que la novedad
+  llega a través de otro.
+- **Contribuciones (Paquete Meta4):** marcaba la ART variable de quien cobró dos veces en el mes y tiene la ART de las dos en la segunda paga. El
+  seguro de vida de AYSA no se controlaba porque se llama «Seguro Obligatorio».
+- **Control de Netos:** al jubilado confirmado le descontaba una obra social que no se le retiene.
+
+**No se podían leer, o no reconocían una columna**
+- **Neteo del asiento y Rendimiento vs Asiento (Marval):** el nombre del centro de costo se acepta como `CC_NOMBRE` o como `NOMBRE`.
+- **NR (Marval):** la app reconoce sola la columna `ASIG1_2010` del reporte.
+
+**Avisaban de más**
+- **Control de Netos:** «Cajeros B» en la escala y «CAJERO B» en el Tabulado son la misma categoría. Sportline 05/2026 vuelve a salir en verde.
+- **Importador de Novedades y Novedades vs Liquidación:** la fila de sumas al pie sin la palabra «Total» ya no se toma como un empleado sin legajo.
+- **Rendimiento vs Asiento:** la hoja con el asiento armado que trae el archivo real ya no se avisa como «otra hoja con datos».
+- **Variación entre quincenas (POP):** no avisa más porque la columna se llame «Netos».
+
+**No avisaban**
+- **Control de Netos:** un concepto con importe que el control no conoce se nombra, con cuántos legajos y cuánto suma, y **en el Paso 2 se dice cómo
+  se trata**. Queda guardado para los meses que siguen.
+- **Variación Sueldos y Variación Conceptos:** el mismo archivo en los dos casilleros es un error. Si un Tabulado no dice de qué mes es, se avisa.
+  Un importe ilegible se nombra, y el total se controla también en los `.xlsx`.
+- **Novedades vs Liquidación:** si uno de los archivos no tiene ningún legajo del importador, dice que parece de otra empresa.
+- **NR:** los renglones idénticos en todas las columnas se siguen sumando y ahora se avisan. Un concepto marcado «⊘» que tiene importe se nombra.
+- **Neteo del asiento:** cuando frena por un importe ilegible, dice en qué fila está.
+- **Acreditación bancaria (Paquete Meta4):** avisa si el archivo de Piano es de otro mes.
+- **Paquete Meta4:** una tabla cortada frena a todos los controles que la leen. Contribuciones cuenta a quienes no tienen ninguna ART, sin cambiar
+  el color.
+
 ### fix(perfumistas): las cuotas salen en positivo — 2026-12-24
 
 En **Planilla Sindicato Perfumistas** (COTY), desde esta mañana todas las cuotas salían en negativo y cada afiliado figuraba con una «cuota

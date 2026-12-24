@@ -296,6 +296,16 @@ function avisoDeIlegibles(rows, filasArchivo, col) {
 }
 
 /**
+ * El reporte de varios meses trae una columna "Importe" por mes, y buscar el encabezado por nombre se queda con la
+ * primera: el asiento saldría con un mes solo, cuadrado y sin decirlo. La segunda puede llamarse "Importe2", que es como
+ * la renombra Excel, o llevar el mes ("Importe 11/2026").
+ */
+function exigirUnSoloMes(headers) {
+  const n = headers.filter(h => /^importe([ _]?\d.*)?$/.test(normHeader(h))).length;
+  if (n > 1) throw new Error(`El reporte trae ${n} columnas "Importe", una por mes: bajalo de a un período.`);
+}
+
+/**
  * Encabezados y muestra para la pantalla de confirmación del archivo.
  *
  * @param {ArrayBuffer} arrayBuffer
@@ -358,6 +368,8 @@ export function parseTotalesConcepto(arrayBuffer) {
       + 'Verificá que sea el reporte "Totales de Concepto" de Axton, con las columnas contables incluidas.'
     );
   }
+
+  exigirUnSoloMes(headers);
 
   // El encabezado tiene que medir lo mismo que las filas: si mide distinto, no
   // hay forma de saber qué columna es cada cosa, y las cuentas contables —que
@@ -643,6 +655,8 @@ export function parseTotalesConceptoAsiento(arrayBuffer) {
       + 'Verificá que sea el "Totales de Concepto" de Axton con las columnas contables incluidas.'
     );
   }
+
+  exigirUnSoloMes(headers);
 
   if (headers.length !== ancho) {
     throw new Error(

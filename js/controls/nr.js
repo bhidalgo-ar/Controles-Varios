@@ -5,13 +5,15 @@ import { renderExportMenu } from '../ui/exportMenu.js';
 import { renderPlanillaPanel, NO_APLICA_REPORTE } from '../ui/planillaPanel.js';
 import { renderFichasPanel } from '../ui/fichaList.js';
 import { codeOfColumn } from './tabCodes.js';
+import { findHeaderForConcept } from '../parsers/conceptMatcher.js';
+import { CATALOGO_SEED } from '../data/catalogoSeed.js';
 import { loadExcelJS, downloadWorkbook, downloadCsv, copyRowsToClipboard } from '../utils/exportData.js';
 import { formatAmount as fmtNum, toNum } from '../utils/currency.js';
 import { makeLegajoKey } from '../utils/legajo.js';
 import { groupRowsByLegajo, sumColumn, lastRow, unirLegajos } from './consolidate.js';
 import {
   conceptosFuera, medirCruce, resumirCruce, insightsDelCruce, puenteDelCruce, conClavesDeFaltantes, tieneValorReal,
-  SIN_LOS_SOLOS, plural, ladoUnico, textoFaltantes, textoSinComparar, textoNada, textoLado, marcasDeFaltantes, columnaDeFaltantes,
+  MARCA_OMITIDO, SIN_LOS_SOLOS, plural, ladoUnico, textoFaltantes, textoSinComparar, textoNada, textoLado, marcasDeFaltantes, columnaDeFaltantes,
 } from './cruceDosLados.js';
 import { writeGroupedContractSheet, colLetter } from '../exports/contractSheet.js';
 import { periodSuffix } from '../utils/dates.js';
@@ -97,6 +99,66 @@ function controlados(results) {
     && (results.rows.length === 0 || results.rows.some(r => r.valores?.[c.key])));
 }
 
+/**
+ * Los conceptos declarados ausentes (⊘) que igual traen importe en alguno de los dos archivos. No se controlan —fue
+ * decisión del analista—, pero que el importe existe tiene que verse. Si la columna del otro lado también quedó en ⊘,
+ * se la busca por su nombre o su código exactos.
+ */
+function omitidosConImporte(nrRows, tabRows, nm, tm, omitidos) {
+  const importe = (rows, elegida, c) => {
+    const conocida = () => {
+      const concepto = CATALOGO_SEED.find(x => x.codigo === c.label) || { codigo: c.label };
+      const m = findHeaderForConcept(concepto, Object.keys(rows?.[0] || {}));
+      return m && (m.strategy === 'exact' || m.strategy === 'alias') ? m.header : null;
+    };
+    const col = elegida && elegida !== MARCA_OMITIDO ? elegida : conocida();
+    return col && rows.some(r => tieneValorReal(toNum(r[col]))) ? sumColumn(rows, col) : null;
+  };
+  return NR_CONCEPTS.filter(c => omitidos.includes(c.key))
+    .map(c => ({ label: c.label, rep: importe(nrRows, nm[c.nrKey], c), tab: importe(tabRows, tm[c.tabKey], c) }))
+    .filter(c => c.rep !== null || c.tab !== null);
+}
+
+/** "AJUSTE_NR (Reporte de NR 1.000,00 · Tabulado 1.000,00)". '' si no hay ninguno, o en una corrida vieja. */
+const textoOmitidos = results => (results.omitidosConImporte || [])
+  .map(c => `${c.label} (${[c.rep !== null && `${REPORTE} ${fmtNum(c.rep)}`, c.tab !== null && `Tabulado ${fmtNum(c.tab)}`]
+    .filter(Boolean).join(' · ')})`).join(', ');
+
+/** Cuántos renglones del reporte con algún importe repiten a otro en TODAS las columnas, y de qué legajos. `null` si ninguno. */
+function renglonesRepetidos(nrRows, nm) {
+  const vistos = new Set(), legajos = new Set();
+  let cantidad = 0;
+  for (const r of nrRows) {
+    // Sin ningún importe de NR, contarlo dos veces no cambia nada: son las pagas en cero del mismo legajo.
+    if (!NR_CONCEPTS.some(c => tieneValorReal(toNum(r[nm[c.nrKey]])))) continue;
+    const k = JSON.stringify(Object.values(r));
+    if (vistos.has(k)) { cantidad++; legajos.add(String(r[nm.legajoColumn])); }
+    vistos.add(k);
+  }
+  return cantidad ? { cantidad, legajos: [...legajos] } : null;
+}
+
+/** "9 renglones del Reporte de NR son idénticos a otro en todas las columnas (legajos … y 4 más): …" */
+function textoRepetidos(results) {
+  const { cantidad: n = 0, legajos = [] } = results.renglonesRepetidos || {};
+  if (n === 0) return '';
+  const resto = legajos.length - MAX_LEGAJOS_NOMBRADOS;
+  return `${plural(n, 'renglón', 'renglones')} del ${REPORTE} ${n === 1 ? 'es idéntico' : 'son idénticos'} a otro en todas las columnas `
+    + `(${legajos.length === 1 ? 'legajo' : 'legajos'} ${legajos.slice(0, MAX_LEGAJOS_NOMBRADOS).join(', ')}${resto > 0 ? ` y ${resto} más` : ''}): `
+    + `${n === 1 ? 'se sumó' : 'se sumaron'}. Fijate si son pagas distintas o el mismo renglón repetido.`;
+}
+
+const MAX_LEGAJOS_NOMBRADOS = 5;
+
+/** Lo que el resultado dice sin cambiar el color: los renglones repetidos se suman y lo ausente lo decidió el analista. */
+export function paraSaberNr(results) {
+  const ausentes = textoOmitidos(results);
+  return [
+    ausentes ? `No se controló por estar declarado ausente (⊘) en el Paso 2, y tiene importe: ${ausentes}.` : '',
+    textoRepetidos(results),
+  ].filter(Boolean);
+}
+
 export function summarizeNr(results) {
   const s = results.summary;
   const m = medir(results);
@@ -114,15 +176,19 @@ export function summarizeNr(results) {
     .map(c => ({ label: c.label, count: results.rows.filter(r => isDif(valorDe(r, c).ctrl)).length }))
     .filter(c => c.count > 0)
     .sort((a, b) => b.count - a.count);
+  const cruce = resumirCruce(m, {
+    nombreReporte: REPORTE,
+    conceptos: conceptos.length ? ['los conceptos no remunerativos'] : [],
+    notaDif: conceptCounts.length
+      ? `concepto más afectado: ${conceptCounts[0].label}${conceptCounts.length > 1 ? ` (+${conceptCounts.length - 1} más)` : ''}`
+      : '',
+    notaOk: `${conceptos.length} conceptos NR verificados`,
+  });
+  const ausentes = (results.omitidosConImporte || []).map(c => c.label).join(', ');
   return {
-    ...resumirCruce(m, {
-      nombreReporte: REPORTE,
-      conceptos: conceptos.length ? ['los conceptos no remunerativos'] : [],
-      notaDif: conceptCounts.length
-        ? `concepto más afectado: ${conceptCounts[0].label}${conceptCounts.length > 1 ? ` (+${conceptCounts.length - 1} más)` : ''}`
-        : '',
-      notaOk: `${conceptos.length} conceptos NR verificados`,
-    }),
+    ...cruce,
+    headline: ausentes ? `${cruce.headline.replace(/\.$/, '')} · no se controló por estar declarado ausente (⊘), y tiene importe: ${ausentes}`
+      : cruce.headline,
     insights: [
       {
         type:  s.conDif > 0 ? 'warning' : (m.nada ? 'info' : 'success'),
@@ -130,6 +196,8 @@ export function summarizeNr(results) {
         value: s.conDif,
       },
       ...insightsDelCruce(m, REPORTE),
+      ...(results.renglonesRepetidos ? [{ type: 'warning', value: results.renglonesRepetidos.cantidad,
+        label: `renglones del ${REPORTE} idénticos a otro en todas las columnas` }] : []),
     ],
     diffTotalAmount,
     worstCase,
@@ -205,6 +273,8 @@ export function runNr(nrRows, tabRows, mapping) {
     legajoKeyMode: mapping.legajoKeyMode || null,
     // Qué concepto no se cruza por cómo se asignaron las columnas en el Paso 2.
     fuera,
+    omitidosConImporte: omitidosConImporte(nrRows, tabRows, nm, tm, fuera.omitidos),
+    renglonesRepetidos: renglonesRepetidos(nrRows, nm),
     // El puente del Resumen: Total Tabulado → Diferencia comparada → Total
     // Reporte NR. Es EL caso que motivó D-086: un concepto liquidado de un solo
     // lado no resta contra cero del otro, se informa aparte.
@@ -268,6 +338,9 @@ function resumenDelNr(results, m) {
   return conClavesDeFaltantes(resumen, m.solos, { key: r => legajoKey(r.legajo) });
 }
 
+const esc = (s) => String(s ?? '')
+  .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
 export function renderNrResults(results, container) {
   const { rows } = results;
 
@@ -306,8 +379,8 @@ export function renderNrResults(results, container) {
           : diffRows.length === 0
           ? 'No hay diferencias en lo que se pudo comparar, pero algo quedó afuera.'
           : `${diffRows.length} de ${relevantRows.length} empleados con NR tienen alguna diferencia.`,
-        body: m.nada
-          ? textoNada(m, { nombreReporte: REPORTE, conceptos: conceptos.length ? ['los conceptos no remunerativos'] : [] })
+        body: (m.nada
+          ? [textoNada(m, { nombreReporte: REPORTE, conceptos: conceptos.length ? ['los conceptos no remunerativos'] : [] })]
           : [
             limpio ? `${plural(relevantRows.length, 'empleado', 'empleados')} con valores no remunerativos, verificados contra el Tabulado sin diferencias.` : '',
             faltantes ? `<strong>${faltantes}</strong>.` : '',
@@ -315,7 +388,7 @@ export function renderNrResults(results, container) {
             totalDiffAmount > 0
               ? `Diferencia total de <strong>${fmtNum(totalDiffAmount)}</strong> entre los ${conceptos.length} conceptos no remunerativos. El detalle completo está en la solapa «Planilla».`
               : '',
-          ].filter(Boolean).join(' '),
+          ]).concat(paraSaberNr(results).map(esc)).filter(Boolean).join(' '),
       });
 
       renderTiles(panel, [

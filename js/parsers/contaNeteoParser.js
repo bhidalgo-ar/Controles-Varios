@@ -8,10 +8,9 @@
 //     las que vienen sin nombre de centro de costo (las provisiones y las
 //     cuentas de pasivo de Marval vienen así) — para el asiento son la mitad de
 //     las líneas;
-//   · el nombre del centro de costo (la columna NOMBRE2 del asiento) es la
-//     SEGUNDA columna titulada "NOMBRE" de la desglosada, la que sigue a
-//     ID_CENTRO_COSTO. La primera "NOMBRE" es el nombre del empleado y acá no se
-//     lee;
+//   · el nombre del centro de costo (la columna NOMBRE2 del asiento) es la que
+//     sigue a ID_CENTRO_COSTO, titulada "CC_NOMBRE" o "NOMBRE" según la bajada.
+//     La otra "NOMBRE" es el nombre del empleado y acá no se lee;
 //   · la hoja se busca por sus títulos de columna y no por su nombre ni por su
 //     posición: el libro de Marval trae además una hoja con el asiento armado.
 //
@@ -23,6 +22,7 @@
 import { leerLibro } from '../utils/leerExcel.js';
 import { toNum } from '../utils/currency.js';
 import { sheetRows, firstRowWithData } from './leerHoja.js';
+import { centerNameColumn } from './contaExcel.js';
 
 // Las columnas que el asiento necesita, por su título exacto en la desglosada.
 const TITULOS = {
@@ -33,10 +33,6 @@ const TITULOS = {
   debe:     'DEBE',
   haber:    'HABER',
 };
-// El nombre del centro de costo: la primera columna "NOMBRE" a la derecha de
-// ID_CENTRO_COSTO.
-const TITULO_NOMBRE_CENTRO = 'NOMBRE';
-
 // Hasta qué fila se busca la de títulos. En el archivo real es la primera; se
 // dan unas filas de margen por si el export trae un título arriba.
 const MAX_PREAMBULO = 10;
@@ -87,9 +83,9 @@ function columnasDeLaFila(fila) {
     col[clave] = i;
   }
   if (faltan.length) return { incompleta: true, faltan };
-  // El nombre del centro: la "NOMBRE" que sigue a ID_CENTRO_COSTO (puede no
-  // estar; eso se informa más abajo con un error claro).
-  col.nombreCentro = titulos.findIndex((t, i) => i > col.centro && t === TITULO_NOMBRE_CENTRO);
+  // El nombre del centro: la que sigue a ID_CENTRO_COSTO (puede no estar; eso se
+  // informa más abajo con un error claro).
+  col.nombreCentro = centerNameColumn(titulos);
   return col;
 }
 
@@ -173,7 +169,7 @@ export function parseContaNeteo(arrayBuffer) {
   if (col.nombreCentro === -1) {
     throw new Error(
       `En la hoja «${nombreHoja}» no está la columna con el nombre del centro de costo: se esperaba una `
-      + 'columna titulada NOMBRE a la derecha de ID_CENTRO_COSTO. Sin ella el asiento no puede llevar '
+      + 'columna titulada CC_NOMBRE o NOMBRE a la derecha de ID_CENTRO_COSTO. Sin ella el asiento no puede llevar '
       + 'la columna NOMBRE2. Revisá que la desglosada se haya bajado completa.',
     );
   }
@@ -206,6 +202,7 @@ export function parseContaNeteo(arrayBuffer) {
       // control frena con esto, no lo suma como cero.
       debeError:  debe.error,
       haberError: haber.error,
+      ...(debe.error || haber.error ? { filaExcel: f + 1 } : {}),
     });
   }
 

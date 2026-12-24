@@ -150,7 +150,7 @@ export const GUIDE_CLIENTS = {
       'Si avisa conceptos sin equivalencia en Meta4, cargá el número en el mismo panel. No descuadra nada, pero la columna sale vacía en el archivo que recibe el cliente.',
     ],
     limits: [
-      'Que cierre no dice que los importes estén bien: controla que el Debe sea igual al Haber, no lo que Axton liquidó. Si el Totales trae su período y es de otro mes, avisa y no sale en verde.',
+      'Que cierre no dice que los importes estén bien: controla que el Debe sea igual al Haber, no lo que Axton liquidó. Si el Totales trae su período y es de otro mes, avisa y no sale en verde. Uno con más de un mes no se lee.',
       'Una fila con la misma cuenta en el Debe y en el Haber no aparece en ningún archivo, porque entra y sale del mismo lugar.',
       'El neto a pagar sale en un solo renglón por empleado. Si se reparte entre dos centros de costo, el renglón muestra el primero y te lo avisa.',
       'Las filas sin importe salen en cero en el .xlsx, iguales a las que valen cero. Se distinguen sólo en la pantalla: el aviso dice cuántas son y en la Planilla tienen un guion en Importe. Con una sola, el control no sale en verde.',
@@ -286,7 +286,7 @@ export const GUIDE_CLIENTS = {
     },
     config: {
       panel: 'Datos del mes y alícuotas de retención',
-      fields: ['Acuerdo no remunerativo del mes', 'Tope de la base de aportes', 'Tolerancia por legajo, en pesos ($)', 'Jubilados que siguen trabajando'],
+      fields: ['Acuerdo no remunerativo del mes', 'Tope de la base de aportes', 'Jubilados que siguen trabajando', 'Conceptos que el control no contempla'],
     },
     example: {
       title: 'Un neto que los conceptos del mes no explican',
@@ -301,7 +301,7 @@ export const GUIDE_CLIENTS = {
     onDiff: [
       'Abrí la ficha del empleado: muestra el recibo teórico, lo que se liquidó y cuánto movió el neto cada concepto del mes. Al pie te dice qué mirar.',
       'Fijate en las marcas: básico fuera de escala, tope de aportes, perfil de jubilado o anticipo pagado y descontado por importes distintos. El tope y el jubilado se cargan en el panel del Paso 2 y se vuelve a ejecutar.',
-      'Si no hay ninguna marca que lo explique, revisá las alícuotas de ese empleado en el Tabulado y buscá un concepto del mes que no figure en la ficha.',
+      'Si no hay marca que lo explique, mirá «Conceptos con importe que el control no contempla»: un código nuevo queda afuera de la cuenta hasta que digas en el Paso 2 cómo se trata. Si no hay ninguno, revisá las alícuotas de ese empleado.',
       'En positivo se pagó de más y hay que recuperarlo. En negativo se pagó de menos y el empleado lo puede reclamar.',
     ],
     limits: [

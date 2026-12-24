@@ -523,6 +523,17 @@ const conExcel = (hojas) => calcularAcreditacion(paquete(TRES), PERIODO, [], [{ 
   assert('acreditar la paga del 28/11 el 1/12 es normal: sin aviso', !dic.fueraDeLegajo?.length && dic.conteos.alertas === 0, dic.fueraDeLegajo);
 }
 {
+  // El de Piano no trae fecha: cada renglón dice de qué mes es el sueldo ("SUELDO 11-2026").
+  const conSueldo = (...meses) => calcularAcreditacion(paquete(ACUM), PERIODO, [], [archivo('piano.txt',
+    [...meses.map((m, i) => { const l = pay(i + 1, (i + 1) * 1000); return `${l.slice(0, 25)}SUELDO ${m}${l.slice(39)}`; }), trl(3, 6000)])]);
+  const oct = conSueldo('10-2026', '10-2026', '10-2026');
+  assert('el archivo de Piano con los sueldos de otro mes: se compara igual, pero lo dice y no queda verde',
+    oct.conteos.evaluados === 3 && oct.fueraDeLegajo.some(t => /1 archivo del banco con fecha de otro mes/.test(t))
+    && oct.filas.some(x => /Todas las acreditaciones .*sueldo de 2026-10 y se está controlando 2026-11: puede ser el archivo de otro mes/.test(x.obs || '')), [oct.fueraDeLegajo, oct.filas]);
+  assert('…un sueldo atrasado mezclado con los del mes no avisa', !conSueldo('11-2026', '10-2026', '11-2026').fueraDeLegajo.length);
+  assert('…y el del mes tampoco', !conSueldo('11-2026', '11-2026', '11-2026').fueraDeLegajo.length);
+}
+{
   // Guardado de nuevo en UTF-8, la Ñ ocupa dos lugares y el importe se lee corrido.
   const conEnie = renglon(650, [[1, 'D'], [3, num(1, 16)], [30, 'ESPAÑA'], [224, cuil(1)], [403, cbu(1).slice(0, 8)], [414, cbu(1).slice(8, 22)], [436, '20261128'], [444, num(cts(1000), 15)]]);
   const texto = [sanH(), conEnie, sanT(1, 1000)].join('\r\n');

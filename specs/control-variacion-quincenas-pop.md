@@ -80,8 +80,11 @@ serial en las dos cuando la comparación es dentro del mismo mes), las dos de Pu
 frágil que contar columnas. Las 6 columnas con encabezado estable se verifican y, si no coinciden,
 **avisan** (no traban).
 
-`0 Legajo · 1 Apellido y Nombre · 2 VH anterior · 3 VH actual · 4 MOD · 5 Variación · 6 % Varicación ·
-7 MOD CBU · 8 Puesto ant · 9 Puesto act · 10 MOD Puesto · 11 Alta · 12 Baja · 13 Neto`
+`0 Legajo · 1 Apellido y Nombre · 2 VH actual · 3 VH anterior · 4 MOD · 5 Variación · 6 % Varicación ·
+7 MOD CBU · 8 Puesto actual · 9 Puesto anterior · 10 MOD Puesto · 11 Alta · 12 Baja · 13 Neto (o Netos)`
+
+Axton escribe primero el período actual. Cuando los dos títulos del par traen meses distintos, manda el
+título y no el lugar (D-170, verificado con el reporte real de POP 11/2026).
 
 ## 3. Qué se compara contra qué
 

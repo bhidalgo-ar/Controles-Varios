@@ -27,8 +27,9 @@ Es el mismo Excel que lee Rendimiento vs Asiento (`conta_file`), pero con **su p
 
 - El asiento necesita **todas** las filas con cuenta. `contaExcel.js` descarta las que vienen sin
   nombre de centro de costo, y en Marval esas son las de pasivo y provisiones.
-- La columna **NOMBRE2** del asiento es la **segunda** columna titulada `NOMBRE` de la desglosada, la
-  que sigue a `ID_CENTRO_COSTO`. La primera `NOMBRE` es la del empleado y no se lee.
+- La columna **NOMBRE2** del asiento es el nombre del centro de costo: la titulada `CC_NOMBRE` o, en la
+  otra bajada de Meta4, la `NOMBRE` a la derecha de `ID_CENTRO_COSTO`. La primera `NOMBRE` es la del
+  empleado y no se lee (D-170, punto 7).
 - La hoja se busca **por sus títulos de columna** (`CUENTA_CONTAB`, `N_CUENTA_CONTABLE`, `ID_CONTA`,
   `ID_CENTRO_COSTO`, `DEBE`, `HABER`), no por su nombre: el libro de Marval trae además una hoja con
   el asiento armado.

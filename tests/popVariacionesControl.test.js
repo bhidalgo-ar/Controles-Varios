@@ -22,9 +22,12 @@ globalThis.document = { addEventListener: () => {} };
 import 'fake-indexeddb/auto';
 import Dexie from 'dexie';
 globalThis.Dexie = Dexie;
+import * as XLSX from 'xlsx';
+globalThis.XLSX = XLSX;
 
 const { runPopVariaciones, summarizePopVariaciones, DEFAULT_POP_VARIACIONES_CONFIG } =
   await import('./js/controls/popVariaciones.js');
+const { parseVariacAxton } = await import('./js/parsers/popVariacParser.js');
 const { CONTROL_REGISTRY } = await import('./js/controls/registry.js');
 const { semaforoTierOf } = await import('./js/controls/semaforo.js');
 
@@ -318,6 +321,36 @@ const axtonRow = (o) => ({
   const r = correr(prev, act, { variacRows: [axtonRow({ legajo: '0007' })] });
   assert('los ceros a la izquierda no parten un legajo en dos ni en el cruce ni contra Axton',
     r.rows.length === 1 && r.control.comparados === 1 && r.control.soloAxton.length === 0);
+}
+
+// ── 9a. El lector del reporte de Axton: primero viene la quincena ACTUAL ─────
+
+{
+  const serial = (anio, mes) => Date.UTC(anio, mes - 1, 1) / 86400000 + 25569;
+  const leer = (p1, p2, neto = 'Neto') => {
+    const mm = ([anio, mes]) => `Puesto ${String(mes).padStart(2, '0')}/${anio}`;
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
+      ['Legajo', 'Apellido y Nombre', serial(...p1), serial(...p2), 'MOD', 'Variación', '% Varicación', 'MOD CBU',
+        mm(p1), mm(p2), 'MOD Puesto', 'Alta', 'Baja', neto],
+      ['1', 'SANGUINETTI JAVIER', 1200, 1000, 'S', -200, -20, 'N', 'M200', 'M100', 'S', 'N', 'N', 600000],
+    ]), 'Variac');
+    return parseVariacAxton(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }));
+  };
+  const par = ({ parsedRows: [f] }) => [f.vh_anterior, f.vh_actual, f.puesto_anterior, f.puesto_actual].join();
+  const real = leer([2026, 11], [2026, 10]);
+  assert('el reporte de Axton trae primero lo actual: valor hora y puesto', par(real) === '1000,1200,M100,M200');
+  assert('…y los períodos salen igual', real.parseMetadata.periodoAnterior === '10/2026' && real.parseMetadata.periodoActual === '11/2026');
+  assert('las dos quincenas del mismo mes: vale el mismo orden', par(leer([2026, 11], [2026, 11])) === '1000,1200,M100,M200');
+  assert('si el encabezado dice que lo anterior viene primero, manda el encabezado',
+    par(leer([2025, 12], [2026, 1])) === '1200,1000,M200,M100');
+  assert('"Neto" y "Netos" son la misma columna: no se avisa', !real.parseMetadata.warnings
+    && !leer([2026, 11], [2026, 10], 'Netos').parseMetadata.warnings);
+  assert('…y otro título en su lugar sí se avisa', /columna 14 .*"Bruto"/.test(leer([2026, 11], [2026, 10], 'Bruto').parseMetadata.warnings.join()));
+
+  const r = correr([fila({ legajo: '1', cant: 80, imp: 80000, liq: LIQ_1RA })],
+    [fila({ legajo: '1', cant: 90, imp: 108000, neto: 600000 })], { variacRows: real.parsedRows });
+  assert('un aumento bien informado por Axton no es una diferencia', r.control.comparados === 1 && r.control.difs.length === 0);
 }
 
 // ── 9b. Verde sólo si se compararon todos ────────────────────────────────────

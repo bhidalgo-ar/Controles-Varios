@@ -18,7 +18,7 @@
 globalThis.document = { addEventListener: () => {} };
 
 const { runControlNetos, summarizeControlNetos, DEFAULT_NETOS_CONFIG, detectarPerfilJubilado,
-        BANDAS, RUBROS, renderControlNetosResults, reciboDelLegajo, exportRowsTexto } = await import('./js/controls/controlNetos.js');
+        conceptosSinContemplar, BANDAS, RUBROS, renderControlNetosResults, reciboDelLegajo, exportRowsTexto } = await import('./js/controls/controlNetos.js');
 const { semaforoTierOf } = await import('./js/controls/semaforo.js');
 const { CONTROL_REGISTRY } = await import('./js/controls/registry.js');
 const { categoriaKey } = await import('./js/parsers/escalaComercioParser.js');
@@ -1014,6 +1014,100 @@ assert('…y se avisa', rPrevDos.avisos.some(a => /mes anterior se comparó sól
   assert('$ 1,00 con la tolerancia en $ 1 queda dentro del margen; $ 1,01 es diferencia',
     summarizeControlNetos(r).resumen.unitKeys?.map(u => u.key).join() === '2',
     r.rows.map(x => x.residuo));
+}
+
+// ── La categoría en singular y en plural ─────────────────────────────────────
+{
+  const cat = (categoria, basico) => ({ categoria, categoriaKey: categoriaKey(categoria), basicos: { 'Basico mayo': basico } });
+  assert('singular y plural son la misma categoría; otra letra u otra palabra, no',
+    categoriaKey('CAJERO B') === categoriaKey('Cajeros B') && categoriaKey('VENDEDOR C') === categoriaKey('Vendedores  C')
+    && categoriaKey('Clase A') === categoriaKey('CLASES A') && categoriaKey('Cajero A') !== categoriaKey('Cajero B')
+    && categoriaKey('Cajero B') !== categoriaKey('Vendedor B'));
+  const correr = (escala) => runControlNetos(escala, [okFila('1', { CATEGORIA: 'CAJERO B' })], mapping);
+  assert('«CAJERO B» se verifica contra «Cajeros B»: verde y sin nada sin verificar',
+    correr([cat('Cajeros B', 1000000)]).rows[0].escalaOk === true && color(correr([cat('Cajeros B', 1000000)])) === 'ok');
+  assert('dos filas de la escala que son la misma categoría, con el mismo básico, sirven igual',
+    correr([cat('Cajeros B', 1000000), cat('Cajero B', 1000000)]).rows[0].escalaOk === true);
+  const dudosa = correr([cat('Cajeros B', 1000000), cat('Cajero B', 900000)]);
+  assert('…con básicos distintos no se elige ninguna: queda sin verificar, y se dice por qué',
+    dudosa.rows[0].escalaOk === null && color(dudosa) === 'warn' && /está dos veces con básicos distintos/.test(titular(dudosa))
+    && dudosa.avisos.some(a => /«Cajeros B» y «Cajero B»/.test(a)));
+}
+
+// ── El jubilado no paga la obra social sobre lo no remunerativo ──────────────
+{
+  const retenido = REMU_TEO * p(T.jubilacion) + (REMU_TEO + NR_TEO) * TASA_GREM;
+  const extra = 50000;
+  const conObraSocial = fila('1', { OBRA_SOCIAL: '126205', '4558-VAC_NOREM_NOS': extra,
+    NETO: REMU_TEO + NR_TEO - retenido + extra * (1 - TASA_GREM) });
+  const correr = (tab) => runControlNetos(escalaRows, [conObraSocial], { ...mapping, netosConfig: { ...CFG, jubilados: { tab } } }).rows[0];
+  assert('jubilado confirmado con la obra social 126205: no se le descuenta el 3% y el neto cierra al centavo',
+    Math.abs(correr(['1']).residuo) < 0.01);
+  assert('…y sin confirmar se le sigue calculando', correr([]).residuo > (NR_TEO + extra) * 0.03);
+}
+
+// ── Sólo cobró un anticipo ───────────────────────────────────────────────────
+{
+  const cero = Object.fromEntries(Object.keys(fila('1')).filter(k => /^\d+-/.test(k)).map(k => [k, 0]));
+  const anticipo = (extra) => runControlNetos(escalaRows,
+    [okFila('1', { '3024-ACRED_ANTIC': 0, '8500-ANTICIPO': 0 }), fila('2', { ...cero, '3024-ACRED_ANTIC': 300000, '8500-ANTICIPO': 0, NETO: 300000, ...extra })], mapping).rows[1];
+  const marcas = (r) => r.marcas.map(m => m.label);
+  assert('al que sólo cobró un anticipo no se le marca el básico, y sí el anticipo',
+    !marcas(anticipo()).includes('Básico fuera de escala') && marcas(anticipo()).some(m => /Anticipo pagado y descontado/.test(m)));
+  assert('…si cobró algo más sin sueldo, se le marca', marcas(anticipo({ NETO: 350000 })).includes('Básico fuera de escala'));
+}
+
+// ── Los conceptos que el control no contempla ────────────────────────────────
+{
+  // Como lo trae Meta4: cantidades, haberes desde el sueldo, descuentos, NETO y las contribuciones del empleador.
+  const NUEVO = 25000;
+  const enOrden = (legajo, extra = {}) => {
+    const { NETO, '6005-TOT_JUB': jub, '8536-FAECYS': faecys, '8520-RET_VOL': vol, '1050-ANIOS_ANTI': anios, '678-AFILIADO_PORC': afi,
+      ...haberes } = okFila(legajo);
+    const { ID_EMPLEADO, 'APELLIDO Y NOMBRE': nombre, CATEGORIA, OBRA_SOCIAL, ...conceptos } = haberes;
+    return { ID_EMPLEADO, 'APELLIDO Y NOMBRE': nombre, CATEGORIA, OBRA_SOCIAL,
+      '472-R_PTO_ENF_ST': 27, '475-OTRO_DATO': 0, '678-AFILIADO_PORC': afi, '1050-ANIOS_ANTI': anios, '4459-CANT_GUARDIA': 2,
+      ...conceptos, '4460-UN_ADIC': 14, '4999-SUMA_NUEVA': NUEVO, '6005-TOT_JUB': jub, '8520-RET_VOL': vol, '8536-FAECYS': faecys,
+      '8990-DESC_NUEVO': 0, NETO: NETO + NUEVO, '6093-PAT_ART': 90000, '6100-JUBILACION_PAT': 150000, ...extra };
+  };
+  const correr = (rows, conceptosAsignados) => runControlNetos(escalaRows, rows, { ...mapping, netosConfig: { ...CFG, conceptosAsignados } });
+  const dos = [enOrden('1'), enOrden('2')];
+
+  const r = correr(dos);
+  assert('avisa el concepto nuevo con cuántos legajos y cuánto suma, y ni cantidades ni contribuciones del empleador',
+    r.sinContemplar.length === 1 && r.sinContemplar[0].titulo === '4999-SUMA_NUEVA' && r.sinContemplar[0].legajos === 2
+    && r.sinContemplar[0].total === 2 * NUEVO && r.sinContemplar[0].para === 'haber' && !r.sinContemplar[0].dudoso,
+    r.sinContemplar);
+  assert('…lo dice el titular y la pantalla, con el importe',
+    /1 concepto con importe que el control no contempla: 4999-SUMA_NUEVA/.test(titular(r))
+    && /4999-SUMA_NUEVA/.test(pantalla(r)) && /50\.000,00 en total/.test(pantalla(r)));
+  const compensado = correr([enOrden('1', { NETO: NETO_TEO })]);
+  assert('…y no cambia el color por sí solo', color(compensado) === 'ok' && compensado.sinContemplar.length === 1);
+  assert('las liquidaciones de un mismo legajo cuentan una vez y suman',
+    correr([enOrden('1'), enOrden('1')]).sinContemplar.every(x => x.legajos === 1 && x.total === 2 * NUEVO));
+
+  const residuo = (tratamiento) => correr(dos, { 4999: tratamiento }).rows[0].residuo;
+  assert('asignado como no remunerativo sin aportes, el neto cierra y deja de avisar',
+    Math.abs(residuo('noRemuSinAporte')) < 0.01 && correr(dos, { 4999: 'noRemuSinAporte' }).sinContemplar.length === 0
+    && color(correr(dos, { 4999: 'noRemuSinAporte' })) === 'ok');
+  assert('…cada tratamiento descuenta lo suyo',
+    Math.abs(residuo('noRemuOtros') - NUEVO * TASA_GREM) < 0.01 && Math.abs(residuo('noRemuAcuerdo') - NUEVO * TASA_GREM) < 0.01
+    && Math.abs(residuo('remuOtros') - NUEVO * (TASA_AP + TASA_GREM)) < 0.01);
+  assert('«no tenerlo en cuenta» calla el aviso y deja la diferencia',
+    Math.abs(residuo('noCuenta') - NUEVO) < 0.01 && correr(dos, { 4999: 'noCuenta' }).sinContemplar.length === 0);
+  const conDescuento = [enOrden('1', { '4999-SUMA_NUEVA': 0, '8990-DESC_NUEVO': 5000, NETO: NETO_TEO - 5000 })];
+  assert('un descuento nuevo se reconoce como descuento y, asignado, se suma de vuelta',
+    correr(conDescuento).sinContemplar[0].para === 'descuento'
+    && Math.abs(correr(conDescuento, { 8990: 'devolverAlNeto' }).rows[0].residuo) < 0.01);
+  assert('lo que asignó el analista le gana a la lista del control',
+    correr([enOrden('1', { '4999-SUMA_NUEVA': 0, '1684-ANTIC_INCENTIVO': 1000 })], { 1684: 'remuOtros' }).config.codigos.noRemuSinAporte.includes('1684') === false);
+
+  assert('un importe metido entre las cantidades sale aparte, como dudoso, y no va al titular',
+    (x => x.sinContemplar.some(c => c.code === '475' && c.dudoso) && !/475-/.test(titular(x)) && /no se sabe si son un importe/.test(pantalla(x)))(
+      correr([enOrden('1', { '475-OTRO_DATO': 45000 })])));
+  const { NETO, ...resto } = enOrden('1');
+  assert('si el Tabulado no tiene el orden de Meta4, todo lo que no se conoce sale como dudoso',
+    conceptosSinContemplar([{ label: 'A', rows: [{ NETO, ...resto }], legajoCol: 'ID_EMPLEADO' }]).every(x => x.dudoso));
 }
 
 console.log(`\n${ok} ok, ${fail} fail`);

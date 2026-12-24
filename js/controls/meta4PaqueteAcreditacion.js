@@ -113,21 +113,27 @@ const fecha8 = (s) => {
   const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
   return d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3] ? `${m[1]}-${m[2]}-${m[3]}` : null;
 };
-const renglonDe = (renglon, x) => ({ renglon, cuil: null, legajo: null, centavos: 0, cbu: [], fecha: null, ...x });
+const renglonDe = (renglon, x) => ({ renglon, cuil: null, legajo: null, centavos: 0, cbu: [], fecha: null, periodo: null, ...x });
 
 // Diseños de registro (posiciones como las del script: `l.slice(a, b)` es la
 // posición a+1 a b). Cada lector devuelve los renglones y el registro de control
 // (`{ cantidad, centavos }`) o null. El CBU puede venir partido: se guarda como
 // tramos `[desde, hasta, texto]` sobre los 22 dígitos, para comparar sólo esos.
 
-/** Piano: 'PAY' por acreditación, 1023 caracteres; 'TRL' con cantidad (4-18) y total en centavos (19-33). */
+/** "SUELDO 11-2026" → '2026-11', o null si el texto no trae un período. */
+const periodoDe = (s) => {
+  const m = /\b(0[1-9]|1[0-2])-(\d{4})\b/.exec(s);
+  return m ? `${m[2]}-${m[1]}` : null;
+};
+
+/** Piano: 'PAY' por acreditación, 1023 caracteres (qué se paga, "SUELDO MM-AAAA", en 26-39); 'TRL' con cantidad (4-18) y total en centavos (19-33). */
 function leerPay1023(L) {
   const det = []; let control = null;
   L.forEach((l, i) => {
     const n = i + 1;
     if (l.startsWith('PAY')) {
       det.push(renglonDe(n, { cuil: dig(l.slice(48, 59)), centavos: cent(l.slice(91, 106), n),
-        cbu: [[0, 7, l.slice(451, 458)], [8, 22, l.slice(462, 476)]] }));
+        cbu: [[0, 7, l.slice(451, 458)], [8, 22, l.slice(462, 476)]], periodo: periodoDe(l.slice(25, 39)) }));
     } else if (l.startsWith('TRL')) {
       control = { cantidad: entero(l.slice(3, 18), n, 'una cantidad'), centavos: cent(l.slice(18, 33), n) };
     }
@@ -369,7 +375,7 @@ function leerExcel(bytes) {
  *
  * @param {{ nombre: string, bytes: Uint8Array }[]} archivos
  * @returns {{
- *   renglones: object[],   // { archivo, renglon, cuil, legajo, centavos, importe, cbu: [desde, hasta, texto][], fecha, tol }
+ *   renglones: object[],   // { archivo, renglon, cuil, legajo, centavos, importe, cbu: [desde, hasta, texto][], fecha, periodo, tol }
  *   archivos: object[],    // { nombre, formato, renglones, control: { cantidad, centavos }|null, sinCola }
  *   avisos: string[],      // lo que no frena: copias, archivos vacíos, filas de Excel sin identificar
  *   hojasSinLeer: string[],  // hojas de un Excel con datos y sin los encabezados que se buscan
@@ -697,14 +703,23 @@ export function calcularAcreditacion(p, period, notasBase = [], archivos = []) {
   }
 
   // La fecha que trae el archivo (Santander, BBVA): si no cae en el mes ni cerca de una de sus pagas, puede ser el
-  // archivo de otro mes, y con los mismos netos cerraría igual. Se avisa y se compara.
+  // archivo de otro mes, y con los mismos netos cerraría igual. Se avisa y se compara. El de Piano no trae fecha sino
+  // el período de cada sueldo: se avisa si es otro en la mayoría, porque con el mes puede ir un sueldo atrasado.
   const pagasDelMes = [...new Set([...delMes.keys()].map(k => partes(k)[1]))];
   let deOtraFecha = 0;
   for (const a of leidos) {
+    const cuantas = (xs) => (xs.length === a.renglones.length ? 'Todas las acreditaciones' : `${xs.length} de las ${a.renglones.length} acreditaciones`);
+    const deOtroPeriodo = a.renglones.filter(r => r.periodo && r.periodo !== period);
+    if (deOtroPeriodo.length > a.renglones.length / 2) {
+      deOtraFecha++;
+      deArchivo(a.nombre, `${cuantas(deOtroPeriodo)} de este archivo dicen ser del sueldo de ${[...new Set(deOtroPeriodo.map(r => r.periodo))].sort().join(', ')} y se está controlando ${period}: `
+        + 'puede ser el archivo de otro mes. Fijate si es el que corresponde; se comparó igual.', null, { archivo: a.nombre });
+      continue;
+    }
     const lejos = a.renglones.filter(r => r.fecha && r.fecha.slice(0, 7) !== period && !pagasDelMes.some(f => diasEntre(f, r.fecha) <= DIAS_CERCA_DE_LA_PAGA));
     if (!lejos.length) continue;
     deOtraFecha++;
-    deArchivo(a.nombre, `${lejos.length === a.renglones.length ? 'Todas las acreditaciones' : `${lejos.length} de las ${a.renglones.length} acreditaciones`} de este archivo tienen fecha ${[...new Set(lejos.map(r => r.fecha))].sort().join(', ')}, `
+    deArchivo(a.nombre, `${cuantas(lejos)} de este archivo tienen fecha ${[...new Set(lejos.map(r => r.fecha))].sort().join(', ')}, `
       + `lejos de las pagas del mes${pagasDelMes.length ? ` (${[...pagasDelMes].sort().join(', ')})` : ''}: puede ser el archivo de otro mes. Fijate si es el que corresponde; se comparó igual.`, null, { archivo: a.nombre });
   }
   if (deOtraFecha) fueraDeLegajo.push(`${plural(deOtraFecha, 'archivo', 'archivos')} del banco con fecha de otro mes`);
