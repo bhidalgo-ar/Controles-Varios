@@ -2923,10 +2923,10 @@ export function columnasDe(results) {
       { key: 'netoAnt', label: 'Neto mes anterior', band: 'Neto', num: true, csv: f => fmtNum(f.netoAnt) },
       { key: 'netoAct', label: 'Neto del mes', sub: 'con retroactivos', band: 'Neto', num: true, csv: f => fmtNum(f.netoAct) },
       { key: 'retro', label: 'Retroactivo', sub: 'incluido en el neto del mes', band: 'Neto', num: true, csv: f => fmtNum(f.retro) },
-      { key: 'varPct', label: 'Variación', band: 'Neto', close: true, cell: f => esc(f.baja ? 'egreso' : pctOSin(f.varPct)), csv: f => (f.baja ? 'egreso' : pctOSin(f.varPct)) },
+      { key: 'varPct', label: 'Variación', band: 'Neto', close: true, num: true, total: false, cell: f => esc(f.baja ? 'egreso' : pctOSin(f.varPct)), csv: f => (f.baja ? 'egreso' : pctOSin(f.varPct)) },
       { key: 'habAnt', label: 'Habitual mes anterior', band: 'Sin retro, anticipos ni no habituales', num: true, csv: f => fmtNum(f.habAnt) },
       { key: 'habAct', label: 'Habitual del mes', band: 'Sin retro, anticipos ni no habituales', num: true, csv: f => fmtNum(f.habAct) },
-      { key: 'varHabPct', label: 'Variación', band: 'Sin retro, anticipos ni no habituales', close: true, cell: f => esc(f.baja ? '—' : pctOSin(f.varHabPct)), csv: f => (f.baja ? '' : pctOSin(f.varHabPct)) },
+      { key: 'varHabPct', label: 'Variación', band: 'Sin retro, anticipos ni no habituales', close: true, num: true, total: false, cell: f => esc(f.baja ? '—' : pctOSin(f.varHabPct)), csv: f => (f.baja ? '' : pctOSin(f.varHabPct)) },
       { key: 'cualesAct', label: 'Sacado del mes', band: 'Qué se sacó', cell: f => esc(f.cualesAct || '—'), csv: f => f.cualesAct },
       { key: 'cualesAnt', label: 'Sacado del mes anterior', band: 'Qué se sacó', close: true, cell: f => esc(f.cualesAnt || '—'), csv: f => f.cualesAnt },
     ];
