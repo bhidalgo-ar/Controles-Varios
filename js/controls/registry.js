@@ -1765,9 +1765,9 @@ export const CONTROL_REGISTRY = {
   m4p_netos: {
     id: 'm4p_netos',
     ...META4_PAQUETE,
-    ownTolerance: { note: `Marca la variación del neto habitual de más de ${UMBRAL_NETOS_PCT} % contra el mes anterior. ` + NOTA_PAQUETE },
+    ownTolerance: { note: `Marca la variación del neto habitual de más de ${UMBRAL_NETOS_PCT} % contra el mes anterior, o del porcentaje cargado en "Parámetros del cliente". ` + NOTA_PAQUETE },
     label: 'Variación de netos',
-    description: `Compara el neto de cada legajo contra el del mes anterior, sin contar retroactivos, anticipos ni haberes no habituales, y marca las variaciones de más de ${UMBRAL_NETOS_PCT} %.`,
+    description: `Compara el neto de cada legajo contra el del mes anterior, sin contar retroactivos, anticipos ni haberes no habituales, y marca las variaciones de más de ${UMBRAL_NETOS_PCT} % (o del porcentaje que tenga cargado el cliente).`,
     help: {
       what: 'Suma por legajo el neto (concepto 9000, o el que el cliente tenga cargado como parámetro) de todas las '
         + 'pagas del mes y del anterior; los pagos imputados a un mes anterior entran en el neto del mes y se muestran '

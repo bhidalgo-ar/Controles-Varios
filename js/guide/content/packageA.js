@@ -11,7 +11,7 @@ export const GUIDE_PACKAGE_A = {
       output: null,
     },
     screens: [null, null, 'result'],
-    config: { panel: 'Parámetros del cliente', fields: ['El neto se paga por otro concepto'] },
+    config: { panel: 'Parámetros del cliente', fields: ['El neto se paga por otro concepto', 'Desde qué variación se marca el neto, en %'] },
     example: {
       title: 'Un neto que baja y otro que sube por el SAC',
       columns: ['Legajo', 'Neto del mes', 'Habitual mes anterior', 'Habitual del mes', 'Variación'],
@@ -30,7 +30,7 @@ export const GUIDE_PACKAGE_A = {
       'Si el legajo no tuvo neto el mes anterior, confirmá el alta, el reingreso o la vuelta de licencia.',
     ],
     limits: [
-      'Se marca cuando el habitual varía más del 20 %. Si sólo se mueve el neto entero, queda informado y no cuenta. En un mes con SAC, sus descuentos pueden bajar el habitual y marcar legajos que están bien.',
+      'Se marca si el habitual varía más del 10 %, o del cargado en "Parámetros del cliente". Si sólo se mueve el neto entero, se informa y no cuenta. Con SAC, sus descuentos pueden bajar el habitual y marcar legajos que están bien.',
       'Los egresos con liquidación final del mes quedan fuera. Quien cobró el mes anterior y no este tampoco aparece: eso lo mira Dotación.',
       'Un haber es no habitual si faltó en alguno de los 3 meses anteriores al controlado. Un premio trimestral, por ejemplo, se saca de los dos meses.',
       'El semáforo pasa a rojo cuando queda marcado más del 2 % de los legajos comparados.',
@@ -296,7 +296,7 @@ export const GUIDE_PACKAGE_A = {
       output: null,
     },
     screens: [null, 'result'],
-    config: { panel: 'Parámetros del cliente', fields: ['El neto se paga por otro concepto'] },
+    config: { panel: 'Parámetros del cliente', fields: ['El neto se paga por otro concepto', 'Desde qué variación se marca el neto, en %'] },
     example: {
       title: 'Los tres casos que marca',
       columns: ['Legajo', 'Neto del mes', 'Haberes del mes', 'Observación', 'Sugerencia del control'],

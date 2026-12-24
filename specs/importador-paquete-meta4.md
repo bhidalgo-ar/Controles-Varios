@@ -138,7 +138,7 @@ CSV nuevo (propio, sin dependencias nuevas). Es una ficha nueva de `fileTypes.js
   legajos evaluados, no filas del acumulado.
 - El color sale de `semaforoTierOf`, nunca del estado crudo, como en el resto de la app.
 - Los criterios del script quedan como constantes visibles y editables, no enterradas en el código: umbral
-  de netos 20 %, meses para decidir qué es "habitual" 3 (y se sacan los anticipos), tolerancia de aportes
+  de netos 10 % (parámetro `umbral_neto_pct`, D-131; hasta el 24/12/2026 era 20 %), meses para decidir qué es "habitual" 3 (y se sacan los anticipos), tolerancia de aportes
   1 peso. Los dos primeros son lectura del script que Guille aceptó por defecto, no una decisión suya.
 - **Consolidar por legajo, siempre:** el acumulado largo trae una fila por pago e imputación. Se suma por
   legajo con `groupRowsByLegajo`/`sumColumn` y la clave `makeLegajoKey`, igual que en los demás controles.
@@ -302,6 +302,7 @@ distinto es un **parámetro del cliente**, que sale en resultados como "específ
 | `cuenta_sueldo_excepciones` | ninguno | 06 | Legajos que la cuenta sueldo por número no explica. |
 | `banco_maestro_es_pagador` | no | 06 | Cruza el banco del maestro con los 3 primeros dígitos del CBU. |
 | `neto_por_concepto` | vacío (el 9000) | 01, 17 | El neto se paga por otro concepto. |
+| `umbral_neto_pct` | 10 | 01 | Desde qué variación del neto habitual, en %, se marca al legajo. Sólo en la app: el script tiene el 20 fijo. |
 | `columnas_negativas_por_diseno` | ninguna | 18 | Columnas que pueden quedar negativas. |
 | `ausencias_en_liquidacion` | no | 18 | Los conceptos de días no trabajados, ausencia o inasistencia cuentan como ausencia para el presentismo. |
 

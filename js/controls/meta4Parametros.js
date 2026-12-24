@@ -23,7 +23,7 @@ export const PARAMETROS_CONFIG_ID = 'm4p_parametros';
 /**
  * Los parámetros que usan los controles de la app, con su valor por defecto (el
  * de la norma). `tipo`: 'bool' | 'auto' (true/false/"auto") | 'concepto'
- * (número de concepto o null) | 'columnas' (lista de nombres de columna) |
+ * (número de concepto o null) | 'porcentaje' (número mayor que 0 y hasta 100) | 'columnas' (lista de nombres de columna) |
  * 'legajos' (lista de legajos, como texto).
  */
 /**
@@ -102,6 +102,11 @@ export const PARAM_DEFS = {
     label: 'El neto se paga por otro concepto',
     ayuda: 'Número de concepto que reemplaza al neto 9000 en la variación de netos, en netos imposibles, en datos bancarios, en la línea del neto de la contabilidad desglosada y en la acreditación bancaria. Vacío: el 9000.',
   },
+  umbral_neto_pct: {
+    default: 10, tipo: 'porcentaje', controles: ['m4p_netos'],
+    label: 'Desde qué variación se marca el neto, en %',
+    ayuda: 'Variación de netos marca al legajo cuyo neto habitual cambia más que este porcentaje contra el mes anterior. Un número entre 0 y 100, por ejemplo 15 o 12,5. Vacío: 10 %.',
+  },
   concepto_total_jub: {
     default: [], tipo: 'conceptos', controles: ['m4p_aportes'],
     label: 'Conceptos del total de jubilación (mes + SAC)',
@@ -149,6 +154,7 @@ export function parametroValido(nombre, valor) {
   if (!def) return false;
   if (def.tipo === 'auto') return valor === true || valor === false || valor === 'auto';
   if (def.tipo === 'concepto') return valor === null || (Number.isInteger(valor) && valor > 0);
+  if (def.tipo === 'porcentaje') return typeof valor === 'number' && valor > 0 && valor <= 100;
   if (def.tipo === 'opcion') return (def.opciones || []).includes(valor);
   if (def.tipo === 'conceptos') return Array.isArray(valor) && valor.every(x => Number.isInteger(x) && x > 0);
   if (def.tipo === 'columnas' || def.tipo === 'legajos') return Array.isArray(valor) && valor.every(x => typeof x === 'string');
@@ -238,5 +244,5 @@ export function textoValor(valor) {
   if (valor === 'auto') return 'automático';
   if (valor === null || valor === undefined) return '—';
   if (Array.isArray(valor)) return valor.length ? valor.join(', ') : 'ninguna';
-  return String(valor);
+  return typeof valor === 'number' ? String(valor).replace('.', ',') : String(valor);
 }

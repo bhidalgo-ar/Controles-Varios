@@ -4863,3 +4863,18 @@ app promete que nada sale de la máquina. Sin voz quedan los subtítulos.
 
 **Qué obliga:** un control nuevo suma su entrada en el archivo de su familia; `tests/guide.test.js` falla si falta. Los
 límites que cuenta cada guía son los del código de hoy: si se arregla uno, se saca de ahí.
+
+## D-131 — Variación de netos marca desde el 10 %, y el porcentaje se puede cambiar por cliente
+
+**Fecha:** 24/12/2026 · **Decidió:** Willy, al revisar el mockup de resultados: «Lo haría hasta el 10% o a definir por el
+analista».
+
+**Qué:** el umbral pasa de 20 % a 10 % y es el parámetro `umbral_neto_pct` de "Parámetros del cliente" (Paquete Meta4), con
+la opción de uno distinto por empresa. Un valor propio sale en el resultado como "específico del cliente", con su motivo.
+
+**Por qué como parámetro del cliente y no una casilla en cada corrida (lo eligió Claude):** queda escrito quién lo cambió y
+por qué, y dos analistas que corren el mismo cliente con la misma configuración ven lo mismo.
+
+**Qué obliga:** con 10 % se marcan más legajos que antes. Lo que no cambia es sobre qué se mide: el neto sin retroactivos,
+anticipos cubiertos ni no habituales (D-119). Una corrida ya guardada conserva el resultado con el 20 %. El script de
+Python sigue en 20 % hasta que se lo cambie: comparar la app contra el script va a dar diferencias por eso.

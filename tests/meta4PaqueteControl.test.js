@@ -21,6 +21,7 @@ const {
 } = await import('./js/controls/meta4Paquete.js');
 const { leerCarga, clienteCoincide, leerNombreCarpeta, motivoFrenoCliente } = await import('./js/parsers/meta4PaqueteParser.js');
 const { semaforoTierOf } = await import('./js/controls/semaforo.js');
+const { resolverParametros } = await import('./js/controls/meta4Parametros.js');
 
 let ok = 0, fail = 0;
 function assert(desc, val, detalle) {
@@ -477,15 +478,24 @@ assert('nombre de carpeta: mes imposible no matchea', leerNombreCarpeta('2026-13
 // 5 meses que pide el 01 (los tests de abajo arman su propio acumulado).
 const HISTORIA = ['2026-07', '2026-08', '2026-09'].map(m => ({ legajo: '9', fec_pago: `${m}-28`, fec_imputacion: `${m}-01`, columna: 'IMP_SUELDO', valor: '0' }));
 {
-  // 01: una suba de 20 % justo, con centavos, no supera el umbral de 20.
+  // 01: una suba de 10 % justo, con centavos, no supera el umbral de 10 (D-131).
   const filas = [...HISTORIA,
-    { legajo: '1', fec_pago: '2026-10-28', fec_imputacion: '2026-10-01', columna: 'IMP_NETO', valor: '1000.15' },
-    { legajo: '1', fec_pago: '2026-11-28', fec_imputacion: '2026-11-01', columna: 'IMP_NETO', valor: '1200.18' },
+    { legajo: '1', fec_pago: '2026-10-28', fec_imputacion: '2026-10-01', columna: 'IMP_NETO', valor: '1000.10' },
+    { legajo: '1', fec_pago: '2026-11-28', fec_imputacion: '2026-11-01', columna: 'IMP_NETO', valor: '1100.11' },
+    { legajo: '2', fec_pago: '2026-10-28', fec_imputacion: '2026-10-01', columna: 'IMP_NETO', valor: '1000' },
+    { legajo: '2', fec_pago: '2026-11-28', fec_imputacion: '2026-11-01', columna: 'IMP_NETO', valor: '1125' },
   ];
   const tablas = { ...carga.tablas, acumulado_largo: filas };
   const r = runM4pNetos([], [], { paquete: armarPaquete(tablas, {}), period: PERIODO, carga: { ...carga, tablas } });
   const f1 = r.filas.find(f => f.legajo === '1');
-  assert('netos: 20 % justo no se marca (sin ruido del float)', f1 && !f1.alerta && f1.varPct === 20, f1);
+  assert('netos: 10 % justo no se marca (sin ruido del float)', f1 && !f1.alerta && f1.varPct === 10, f1);
+  assert('netos: 12,5 % se marca con el umbral de siempre', r.filas.find(f => f.legajo === '2')?.alerta === true && r.umbralPct === '10' && !r.parametrosCliente.length, r);
+  // El porcentaje lo puede cargar el analista para el cliente: 12,5 % justo deja de marcarse y queda declarado.
+  const pc = armarPaquete(tablas, { parametros: { cliente: { umbral_neto_pct: 12.5 } } });
+  const rc = runM4pNetos([], [], { paquete: pc, period: PERIODO, carga: { ...carga, tablas } });
+  assert('netos: con el umbral del cliente en 12,5 el legajo no se marca', rc.filas.find(f => f.legajo === '2')?.alerta === false && rc.umbralPct === '12,5', rc);
+  assert('netos: el umbral del cliente se declara en el resultado', rc.parametrosCliente.some(x => x.nombre === 'umbral_neto_pct' && x.valor === 12.5), rc.parametrosCliente);
+  assert('netos: un umbral de cero o de texto no vale y se avisa', [0, -5, 101, '15'].every(v => resolverParametros({ cliente: { umbral_neto_pct: v } }).valores.umbral_neto_pct === 10 && resolverParametros({ cliente: { umbral_neto_pct: v } }).avisos.length === 1));
 }
 {
   // 01 de los scripts: un premio que no se cobró en los meses anteriores es no
