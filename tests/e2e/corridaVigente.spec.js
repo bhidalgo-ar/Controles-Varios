@@ -28,13 +28,17 @@ const crearCliente = (page, name, code) => page.evaluate(async ([name, code]) =>
 
 const ir = (page, hash) => page.evaluate(h => { location.hash = h; }, hash);
 
-/** Sube un archivo en el primer casillero libre, confirma las columnas y espera a que quede cargado. */
+/** Suelta un archivo en la zona del Paso 2, contesta las columnas si pregunta alguna y espera a que quede cargado. */
 async function subir(page, archivo) {
   // El botón de cambiar el archivo aparece recién cuando quedó cargado; el nombre se ve antes, mientras se lee.
   const cargados = page.locator('#js-step-content #js-replace-btn');
   const antes = await cargados.count();
   await page.locator('#js-step-content input[type=file]').first().setInputFiles(archivo);
-  await page.locator('#js-mapping-form button[type=submit]').click();
+  const confirmar = page.locator('#js-mapping-form button[type=submit]');
+  await expect(async () => {
+    if (await confirmar.count()) await confirmar.click();
+    expect(await cargados.count()).toBe(antes + 1);
+  }).toPass();
   await expect(cargados).toHaveCount(antes + 1);
   await expect(page.locator('#js-step-content').getByText(archivo.name).first()).toBeVisible();
 }

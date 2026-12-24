@@ -7,6 +7,19 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(asistente): todos los archivos juntos, y sólo se pregunta lo que la app no reconoció — 2026-12-24
+
+Decimoquinto paso del rediseño (D-165).
+- **Una sola zona para soltar todo.** Cada archivo va a su renglón por el nombre. Lo que el nombre no dice, o dice de dos reportes a la vez,
+  se pregunta con un botón por opción. Cada renglón sigue teniendo su lugar para cargarlo a mano.
+- **Las columnas reconocidas ya no se confirman una por una.** Se pregunta la que falta, la que sólo se parece, la que se usaba otro mes y
+  no viene, y la que trae otra cosa. Las demás se ven y se cambian desplegando el renglón.
+- **Lo que la app reconoce sola no queda guardado como confirmado.** Se vuelve a reconocer cada mes.
+- **No se puede avanzar con un archivo a medio leer** o con una pregunta sin contestar, y el costado dice cuál.
+- **Destildar un control ya no suelta sus archivos.** Tampoco ir y volver de paso mientras se está leyendo.
+- «Cambiar» un archivo saca el anterior en el momento: si el nuevo no se puede leer, el control no corre con el viejo.
+- En los renglones de varios archivos, el que no entró queda dicho en el renglón y no en un aviso que se va solo.
+
 ### feat(guia): pedir ayuda en la Ticketera sin salir de la app — 2026-12-24
 
 La Guía suma «Pedir ayuda». Arma el texto del pedido con el cliente, el mes y el control que estabas mirando; vos completás qué

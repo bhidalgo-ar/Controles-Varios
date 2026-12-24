@@ -46,8 +46,12 @@ async function subir(page, archivo) {
   const cargados = page.locator('#js-step-content #js-replace-btn');
   const antes = await cargados.count();
   await page.locator('#js-step-content input[type=file]').first().setInputFiles(archivo);
-  await page.locator('#js-mapping-form button[type=submit]').click();
-  await expect(cargados).toHaveCount(antes + 1);
+  // La pregunta por las columnas aparece sólo si alguna no se reconoció (D-165).
+  const confirmar = page.locator('#js-mapping-form button[type=submit]');
+  await expect(async () => {
+    if (await confirmar.count()) await confirmar.click();
+    expect(await cargados.count()).toBe(antes + 1);
+  }).toPass();
 }
 
 /** Elige un ítem del menú Exportar y devuelve los bytes que se bajaron. */

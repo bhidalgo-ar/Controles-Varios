@@ -76,6 +76,20 @@ export function autoDetectCostoTotalMapping(headers) {
 }
 
 /**
+ * De lo que propone la auto-detección, lo que hay que mostrar antes de usarlo (D-165): lo que se eligió porque el
+ * título CONTIENE la palabra («ID_CENTRO_COSTO» dice COSTO y no es el costo total), o con dos títulos que valen igual.
+ */
+export function dudosasCostoTotal(headers, mapping) {
+  const uc = h => String(h ?? '').trim().toUpperCase();
+  const conTitulo = variantes => headers.filter(h => variantes.includes(uc(h))).length;
+  const legajoSeguro = conTitulo(LEGAJO_VARIANTS) === 1 || (conTitulo(LEGAJO_VARIANTS) === 0 && esSinTitulo(mapping?.legajoColumn));
+  return [
+    ...(legajoSeguro ? [] : ['legajoColumn']),
+    ...(conTitulo(COSTO_VARIANTS) === 1 ? [] : ['costoTotalColumn']),
+  ];
+}
+
+/**
  * Parsea el Reporte de Costo Total por empleado.
  * Excluye filas sin legajo y filas de subtotales ("Total general…").
  */
