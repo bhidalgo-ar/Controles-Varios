@@ -8,11 +8,9 @@
 // clientCatalogs — ver ARCHITECTURE.md §6).
 
 import { getClients, getInactiveClients, createClient, updateClient, getConfig, setConfig, getControlConfig, saveControlConfig, deleteControlConfig, enTransaccion } from '../db.js';
-import { normalizeTolerance } from '../controls/tolerance.js';
-import { DEFAULT_LEGAJO_KEY_MODE, isValidLegajoKeyMode } from '../utils/legajo.js';
 import {
-  baseDelSeed, baseSiguiente, CONFIG_VACIA, configsConPersonales, dotacion, elegirValor, fusionarConfig, mismoValor,
-  restoDelSeed, tieneAjustes,
+  atributosDelSeed, baseDelSeed, baseSiguiente, CONFIG_VACIA, configsConPersonales, dotacion, elegirValor, fusionarConfig,
+  mismoValor, restoDelSeed, tieneAjustes,
 } from './fusionSeed.js';
 import { sinPersonales } from './camposPersonales.js';
 
@@ -22,7 +20,7 @@ const SEED_META_KEY = 'seedMeta';
 
 // Lo que trajo el último seed aplicado, para saber después qué cambió el
 // analista y qué quedó como vino (D-150, ver fusionSeed.js).
-const SEED_BASE_KEY = 'seedBase';
+export const SEED_BASE_KEY = 'seedBase';
 
 // Lo que el último seed traía y la app no usa (notas, pendientes): se guarda para
 // que exportar desde admin no lo pierda.
@@ -220,22 +218,6 @@ export async function getAjustesPropios() {
     if (local && tieneAjustes(controlId, local, cfg)) out.push({ clientCode, controlId });
   }
   return out;
-}
-
-function atributosDelSeed(sc) {
-  return {
-    sourceSystem: sc.sourceSystem || 'meta4',
-    legajoKeyMode: isValidLegajoKeyMode(sc.legajoKeyMode) ? sc.legajoKeyMode : DEFAULT_LEGAJO_KEY_MODE,
-    diffTolerance: normalizeTolerance(sc.diffTolerance),
-    meta4Clave: String(sc.meta4Clave || '').trim(),
-    team: sc.team || '',
-    consultant: sc.consultant || '',
-    ccts: sc.ccts || [],
-    pays: dotacion(sc.pays),
-    entityCount: sc.entityCount || 1,
-    active: sc.active !== undefined ? sc.active : true,
-    attributes: sc.attributes || {},
-  };
 }
 
 // Un cliente sin tocar: contra esto se sabe si un atributo local lo cargó alguien

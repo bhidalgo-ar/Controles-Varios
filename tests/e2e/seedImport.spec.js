@@ -100,7 +100,7 @@ test('la configuración publicada se carga con un clic y una versión nueva se a
   publicado.clients[0].sourceSystem = 'axton';
   await page.reload();
   await expect(aviso).toContainText('Hay una configuración nueva');
-  await expect(page.locator('.home-table__row', { hasText: 'Acme Demo SA' })).toContainText('M4');
+  await expect(page.locator('.home-table__row', { hasText: 'Acme Demo SA' })).toContainText('Meta4');
   await page.click('#js-seed-aplicar');
   await expect(page.locator('.home-table__row', { hasText: 'Acme Demo SA' })).toContainText('Axton');
   await expect(page.locator('#js-seed-version')).toContainText('Seed v2');

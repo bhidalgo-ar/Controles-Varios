@@ -20,6 +20,7 @@ import {
   getGroupers,
   getGrouperConcepts,
   getControlConfigsForClient,
+  getControlRuns,
   updateClient,
 } from '../db.js';
 import { CATALOGO_SEED } from '../data/catalogoSeed.js';
@@ -31,7 +32,9 @@ import { autoDetectFor, extraFieldGroupsFor, conceptCodeToKeyFor, fileTypeLabel,
 import { tabFieldParts, necessityHelp, fieldBadgeHtml } from './fieldHelp.js';
 import { renderTabuladoAnalysis } from './tabuladoAnalysis.js';
 import { CONTROL_REGISTRY }        from '../controls/registry.js';
-import { controlAppliesToClient, controlOrigin } from '../controls/scope.js';
+import { controlAppliesToClient } from '../controls/scope.js';
+import { enGrupos, losDeLaUltimaVez } from '../controls/elegirControles.js';
+import { GUIDE_CONTENT } from '../guide/content.js';
 import { semaforoTierOf, DEFAULT_SEMAFORO_THRESHOLD_PCT } from '../controls/semaforo.js';
 import {
   resolveClientTolerance, resolveControlTolerance, normalizeTolerance,
@@ -58,6 +61,7 @@ import { showToast, showConfirm }          from './toast.js';
 import { renderHelpPopover, CONTROL_HELP }  from './helpPopover.js';
 import { mountResultsHeader }      from './resultsHeader.js';
 import { setHeader }               from './appHeader.js';
+import { icon }                    from './icons.js';
 import { saveRunSession, getRunSession, dropRunSessionTab } from './runSession.js';
 
 // ── Caché de sesión del Tabulado ─────────────────────────────────────────────
@@ -223,10 +227,11 @@ export async function renderControlsWizard(root, clientId, { volverDeRun = null 
     savedCatalog:      getClientCatalog(client.code),
     groupers:          getGroupers(client.code),
     allControlConfigs: getControlConfigsForClient(client.code),
+    corridas:          getControlRuns(client.code),
     ...Object.fromEntries(declaradas.map(cfg => [cfg.key, getControlConfig(client.code, cfg.key)])),
   });
   if (screen.aborted) return;
-  const { savedCatalog, groupers, allControlConfigs } = loaded;
+  const { savedCatalog, groupers, allControlConfigs, corridas } = loaded;
 
   // `||` y no `??`, igual que antes: una config guardada como `null` cae al
   // default en vez de quedar en null.
@@ -289,7 +294,7 @@ export async function renderControlsWizard(root, clientId, { volverDeRun = null 
     // Las 9 configs declaradas por los controles (ver registry.js)
     ...configState,
 
-    originFilter:              null,       // label del chip de origen activo en Paso 1 (null = "Todos")
+    ultimaVez:                 null,       // { period, ids } de lo último que se corrió antes de este mes
     controlQuery:              '',         // texto del buscador de controles en Paso 1
     lastRunId:                 null,       // runId del último execute exitoso (null si quickRun)
     lastRunResults:            null,       // { [controlId]: results } del último execute exitoso
@@ -310,6 +315,9 @@ export async function renderControlsWizard(root, clientId, { volverDeRun = null 
     state.notes            = previa.notes;
     state.step             = 1;
   }
+
+  state.ultimaVez = losDeLaUltimaVez(corridas, state.period, computeSelectableUnits(state).map(u => u.ctrl.id));
+  if (!previa && state.ultimaVez) elegirControles(state, state.ultimaVez.ids);
 
   mountWizardShell(root, client);
   render(root, state);
@@ -794,7 +802,7 @@ function computeSelectableUnits(state) {
       ctrl,
       name:   ctrl.group ? ctrl.group.label : ctrl.label,
       mode:   ctrl.group ? ctrl.group.mode  : null,
-      origin: controlOrigin(ctrl, state.client),
+      mira:   GUIDE_CONTENT[ctrl.id]?.crosses.sentence || ctrl.description,
     }));
 }
 
@@ -814,14 +822,6 @@ function unitFiles(ctrl) {
   return files;
 }
 
-// Badges de archivos a la derecha de la card: los requeridos en celeste, los
-// opcionales apagados. El contenido sale del registry — acá sólo se pinta.
-function unitFileBadgesHtml(ctrl) {
-  return unitFiles(ctrl).map(f => `
-    <span class="ctrl-row__file ${f.optional ? 'ctrl-row__file--optional' : ''}">${esc(f.label)}</span>
-  `).join('');
-}
-
 // Escapa `text` y envuelve en <mark> cada tramo que coincide con la búsqueda,
 // para que el analista vea por qué una card quedó en la lista. `query` ya viene
 // en minúscula y sin espacios de borde (lo normaliza renderStepControls).
@@ -839,46 +839,41 @@ function highlightMatch(text, query) {
   return out + esc(str.slice(from));
 }
 
+function elegirControles(state, ids) {
+  state.selectedControls = [...ids];
+  state.controlFiles = Object.fromEntries(ids.map(id => [id, state.controlFiles[id] || {}]));
+}
+
 function renderStepControls(container, state, root) {
   // Sólo los controles que aplican a este cliente. Los que no aplican no se
   // muestran de ninguna forma (decisión de Guillermo, 2026-07-31): la vía para
   // ejecutar uno que el scope excluye es forzarlo desde #/admin con motivo.
   const units = computeSelectableUnits(state);
 
-  // Chips de filtro por origen — sólo los orígenes que efectivamente tiene
-  // este cliente (con 1 control general nunca va a aparecer un chip "Meta4").
-  const originCounts = new Map();  // label del origen → { tier, count }
-  for (const u of units) {
-    if (!originCounts.has(u.origin.label)) originCounts.set(u.origin.label, { tier: u.origin.tier, count: 0 });
-    originCounts.get(u.origin.label).count++;
-  }
-
   const query = state.controlQuery.trim().toLowerCase();
-  // Mismo filtrado que antes, en dos pasos para poder decir cuántos esconde la
-  // búsqueda (el chip de origen no cuenta como "oculto por la búsqueda").
-  const inOriginFilter = units.filter(u => !state.originFilter || u.origin.label === state.originFilter);
-  const visibleUnits = inOriginFilter.filter(u => {
-    if (query) {
-      const haystack = `${u.name} ${u.mode || ''} ${u.ctrl.description}`.toLowerCase();
-      if (!haystack.includes(query)) return false;
-    }
-    return true;
-  });
-  const hiddenByQuery = inOriginFilter.length - visibleUnits.length;
+  const visibleUnits = units.filter(u => !query || `${u.name} ${u.mode || ''} ${u.mira} ${u.ctrl.description}`.toLowerCase().includes(query));
+  const hiddenByQuery = units.length - visibleUnits.length;
 
-  const filterChipsHtml = [
-    `<button class="ctrl-filter ${!state.originFilter ? 'is-active' : ''}" data-origin-filter="">
-       Todos <b>${units.length}</b>
-     </button>`,
-    ...[...originCounts.entries()].map(([label, { count }]) => `
-       <button class="ctrl-filter ${state.originFilter === label ? 'is-active' : ''}" data-origin-filter="${esc(label)}">
-         ${esc(label)} <b>${count}</b>
-       </button>`),
-  ].join('');
+  // Lo del mes anterior ya viene marcado: es la misma elección todos los meses. El chip encendido dice qué selección es ésta.
+  const { ultimaVez } = state;
+  const principales = units.filter(u => !u.ctrl.group || u.ctrl.group.primary).map(u => u.ctrl.id);
+  const esMesPasado = ultimaVez?.period === previousPeriod(state.period);
+  const nombreMes = ultimaVez ? periodToLabel(ultimaVez.period).split(' ')[0].toLowerCase() : '';
+  const atajos = [
+    ultimaVez && ['ultima', esMesPasado ? 'Los del mes pasado' : `Los de ${nombreMes}`, ultimaVez.ids],
+    ['todos', 'Todos', principales],
+    ['ninguno', 'Ninguno', []],
+  ].filter(Boolean);
+  const sonLosMismos = (ids) => ids.length === state.selectedControls.length && ids.every(id => state.selectedControls.includes(id));
+  const encendido = atajos.find(([, , ids]) => sonLosMismos(ids))?.[0];
+  const atajosHtml = atajos.map(([id, texto]) => `
+    <button type="button" class="legxctrl__chip" data-atajo="${id}" aria-pressed="${id === encendido}">${esc(texto)}</button>`).join('');
 
-  const rowsHtml = visibleUnits.map(u => {
-    const isOn = state.selectedControls.includes(u.ctrl.id);
-    return `
+  const rowsHtml = enGrupos(visibleUnits, u => u.ctrl.id).map(([grupo, lista]) => `
+    <p class="wizard-section-label ctrl-rows__grupo">${esc(grupo)}</p>
+    ${lista.map(u => {
+      const isOn = state.selectedControls.includes(u.ctrl.id);
+      return `
       <div class="ctrl-row-wrap">
       <button type="button" class="ctrl-row ${isOn ? 'ctrl-row--active' : ''}"
               data-ctrl="${esc(u.ctrl.id)}" aria-pressed="${isOn}">
@@ -887,15 +882,14 @@ function renderStepControls(container, state, root) {
           <span class="ctrl-row__name">
             <span class="ctrl-row__label">${highlightMatch(u.name, query)}</span>
             ${u.mode ? `<span class="ctrl-row__mode">${highlightMatch(u.mode, query)}</span>` : ''}
-            <span class="origin-badge origin-badge--${u.origin.tier}">${esc(u.origin.label)}</span>
+            ${ultimaVez?.ids.includes(u.ctrl.id) ? `<span class="ctrl-row__antes">${esMesPasado ? 'Mes pasado' : esc(nombreMes)}</span>` : ''}
           </span>
-          <span class="ctrl-row__desc">${highlightMatch(u.ctrl.description, query)}</span>
+          <span class="ctrl-row__desc">${highlightMatch(u.mira, query)}</span>
         </span>
-        <span class="ctrl-row__files">${unitFileBadgesHtml(u.ctrl)}</span>
       </button>
       <button type="button" class="guide-link" data-guide="${esc(u.ctrl.id)}" aria-label="Ver la guía de ${esc(u.name)}">▶ Guía</button>
       </div>`;
-  }).join('');
+    }).join('')}`).join('');
 
   // Estado vacío y aviso de ocultos: los dos con salida (link que borra la
   // búsqueda) — un estado sin salida deja al analista mirando una lista vacía
@@ -905,16 +899,16 @@ function renderStepControls(container, state, root) {
          Ningún control coincide con «${esc(state.controlQuery.trim())}»
          <span class="ctrl-rows__empty-hint">
            Revisá el nombre o <button type="button" class="ctrl-link" id="js-ctrl-search-reset-empty">borrá la búsqueda</button>
-           ${inOriginFilter.length === 1 ? 'para ver el único disponible.' : `para ver los ${inOriginFilter.length} disponibles.`}
+           ${units.length === 1 ? 'para ver el único disponible.' : `para ver los ${units.length} disponibles.`}
          </span>
        </div>`
-    : `<div class="ctrl-rows__empty">Ningún control coincide con el filtro.</div>`;
+    : '';
 
   const hiddenNoteHtml = hiddenByQuery > 0 && visibleUnits.length
     ? `<p class="ctrl-hidden-note">
          ${hiddenByQuery === 1 ? '1 control oculto' : `${hiddenByQuery} controles ocultos`} por la búsqueda —
          <button type="button" class="ctrl-link" id="js-ctrl-search-reset">borrala</button>
-         para ver los ${inOriginFilter.length}.
+         para ver los ${units.length}.
        </p>`
     : '';
 
@@ -944,14 +938,14 @@ function renderStepControls(container, state, root) {
   container.innerHTML = `
     <h3 class="wizard-step-title">Elegí los controles a correr</h3>
     <p class="text-muted" style="margin:0 0 var(--sp-4);font-size:var(--text-sm);">
-      Marcá uno o más. Los archivos que necesita cada uno se cargan en el paso siguiente.
+      ${state.ultimaVez ? 'Vienen marcados los que corriste la última vez. Cambialos si este mes es distinto.' : 'Marcá uno o más.'}
     </p>
 
     ${units.length ? `
       <div class="ctrl-toolbar">
-        ${filterChipsHtml}
+        ${atajosHtml}
         <span class="ctrl-toolbar__end">
-          ${query ? `<span class="ctrl-toolbar__count">${visibleUnits.length} de ${inOriginFilter.length} controles</span>` : ''}
+          ${query ? `<span class="ctrl-toolbar__count">${visibleUnits.length} de ${units.length} controles</span>` : ''}
           <span class="ctrl-search-box ${query ? 'is-filled' : ''}">
             <svg class="ctrl-search-box__icon" viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
               <circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.5"></circle>
@@ -963,8 +957,6 @@ function renderStepControls(container, state, root) {
             ${query ? `<button type="button" class="ctrl-search-box__clear" id="js-ctrl-search-clear"
                                aria-label="Borrar la búsqueda">✕</button>` : ''}
           </span>
-          <button class="btn btn--ghost btn--sm" id="js-select-all-ctrls">✓ Todos</button>
-          <button class="btn btn--ghost btn--sm" id="js-clear-ctrls">✕ Limpiar</button>
         </span>
       </div>
 
@@ -975,16 +967,16 @@ function renderStepControls(container, state, root) {
           </div>
           ${hiddenNoteHtml}
         </div>
-        <div class="wizard-onepane__side">
+        <div class="wizard-onepane__side wizard-onepane__side--fija">
           <div>
             <span class="wizard-section-label">Vas a ejecutar (${selectedUnits.length})</span>
             ${asideSelectedHtml}
           </div>
           <div>
-            <span class="wizard-section-label">Archivos que te va a pedir</span>
+            <span class="wizard-section-label">Archivos que vas a necesitar</span>
             <div class="control-recap-pills">${asideFilesHtml}</div>
-            ${asideFiles.length ? '<p class="wizard-section-hint" style="margin-top:var(--sp-2);">Se cargan en el paso siguiente.</p>' : ''}
           </div>
+          <button type="button" class="btn btn--primary" id="js-seguir-archivos" ${selectedUnits.length ? '' : 'disabled'}>Seguir con los archivos</button>
         </div>
       </div>
     ` : `
@@ -998,13 +990,14 @@ function renderStepControls(container, state, root) {
     `}
   `;
 
-  // Chips de filtro por origen
-  container.querySelectorAll('[data-origin-filter]').forEach(btn => {
-    btn.addEventListener('click', () => {
-      state.originFilter = btn.dataset.originFilter || null;
-      renderStepControls(container, state, root);
-    });
-  });
+  // Los atajos. «Todos» marca la variante principal de cada control, la que declara el registry con `group.primary` (D-040).
+  // Lo que ya se había cargado para un control que sigue marcado no se pierde.
+  container.querySelectorAll('[data-atajo]').forEach(btn => btn.addEventListener('click', () => {
+    elegirControles(state, atajos.find(([id]) => id === btn.dataset.atajo)[2]);
+    renderStepControls(container, state, root);
+    renderWizardNav(root, state);
+  }));
+  container.querySelector('#js-seguir-archivos')?.addEventListener('click', () => { state.step = 1; render(root, state); });
 
   // Buscador — re-render controlado, con foco y cursor restaurados
   container.querySelector('#js-ctrl-search')?.addEventListener('input', (e) => {
@@ -1024,30 +1017,6 @@ function renderStepControls(container, state, root) {
   container.querySelector('#js-ctrl-search-clear')?.addEventListener('click', clearQuery);
   container.querySelector('#js-ctrl-search-reset')?.addEventListener('click', clearQuery);
   container.querySelector('#js-ctrl-search-reset-empty')?.addEventListener('click', clearQuery);
-
-  // Botón "Seleccionar todos": selecciona la variante principal de cada control
-  // que aplica a este cliente (ignora el filtro/búsqueda activos). Qué variante
-  // es la principal lo declara el registry con `group.primary` — antes se
-  // infería de `group.mode === 'Controlar'`, que dejaba afuera a POF y a
-  // Acreditaciones y hacía que el botón no seleccionara nada (D-040).
-  container.querySelector('#js-select-all-ctrls')?.addEventListener('click', () => {
-    const allControlarIds = units
-      .filter(u => !u.ctrl.group || u.ctrl.group.primary)
-      .map(u => u.ctrl.id);
-    state.selectedControls = [...allControlarIds];
-    state.controlFiles = {};
-    for (const id of allControlarIds) state.controlFiles[id] = {};
-    renderStepControls(container, state, root);
-    renderWizardNav(root, state);
-  });
-
-  // Botón "Limpiar selección"
-  container.querySelector('#js-clear-ctrls')?.addEventListener('click', () => {
-    state.selectedControls = [];
-    state.controlFiles = {};
-    renderStepControls(container, state, root);
-    renderWizardNav(root, state);
-  });
 
   // Click en una fila: activa/desactiva ese control
   container.querySelectorAll('[data-ctrl]').forEach(row => {
@@ -2119,7 +2088,7 @@ function renderStepExecute(container, state, root) {
     <label style="display:flex;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-3);cursor:pointer;padding:var(--sp-2) var(--sp-3);background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-md);max-width:680px;">
       <input type="checkbox" id="js-quick-run" ${state.quickRun ? 'checked' : ''}>
       <div>
-        <strong>⚡ Ejecución rápida</strong> — no guarda nada en el historial
+        <strong>${icon('rayo')} Ejecución rápida</strong> — no guarda nada en el historial
         <p class="text-sm text-muted" style="margin:var(--sp-1) 0 0;">Útil para probar mapeos o configuraciones sin que este run aparezca después en el checklist o en la lista de runs.</p>
       </div>
     </label>
@@ -2460,6 +2429,7 @@ async function executeControls(state, container, root) {
         runResults[controlId] = { error: BROKEN_CONTROL_TEXT, roto: true };
         u.summary = safeSummarize(ctrl, runResults[controlId]);
       }
+      u.results = runResults[controlId];
       u.tier = semaforoTierOf(u.summary, thresholdPct);
       u.ms     = performance.now() - tCtrl;
       u.status = 'done';
@@ -2691,41 +2661,22 @@ function runCardBadge(u) {
   };
 }
 
-function renderRunScreen(container, state, ui, root) {
-  const total    = ui.units.length;
-  const doneList = ui.units.filter(u => u.status === 'done');
-  const done     = doneList.length;
-  const terminada = ui.phase === 'done' || ui.phase === 'cancelled' || ui.phase === 'error';
-
-  // Errores primero cuando terminó; mientras corre, el orden de ejecución (que
-  // es el que el analista está mirando avanzar).
-  const cards = terminada
-    ? ui.units.slice().sort((a, b) => EXEC_TIER_RANK[a.tier ?? 'info'] - EXEC_TIER_RANK[b.tier ?? 'info'])
-    : ui.units;
-
-  const titulo = ui.phase === 'cancelled' ? 'Corrida cancelada'
-    : ui.phase === 'error' ? 'La corrida se cortó por un error'
-    : ui.phase === 'done'  ? 'Listo'
-    : 'Ejecutando los controles…';
-
-  container.innerHTML = `
-    <h3 class="wizard-step-title">${esc(titulo)}</h3>
-    <p class="text-muted" style="margin:0 0 var(--sp-4);font-size:var(--text-sm);">
-      ${terminada
-        ? 'Todo corrió en tu navegador — los datos de los empleados no salieron de acá.'
-        : 'Todo corre en tu navegador — no cierres la pestaña hasta que termine.'}
-    </p>
-
+/** Lo que no cambia mientras corre: título, barra, una tarjeta por control y el costado. */
+function armazonDeCorridaHtml(state, ui) {
+  const total = ui.units.length;
+  return `
+    <h3 class="wizard-step-title" id="js-run-title" aria-live="polite"></h3>
+    <p class="text-muted" id="js-run-nota" style="margin:0 0 var(--sp-4);font-size:var(--text-sm);"></p>
     <div class="wizard-onepane">
       <div class="wizard-onepane__main">
         <div id="js-run-bar"></div>
-        <div class="exec-progress ${!terminada && done === 0 ? 'exec-progress--indeterminate' : ''}"
-             role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="${done}"
+        <div class="exec-progress"
+             role="progressbar" aria-valuemin="0" aria-valuemax="${total}" aria-valuenow="0"
              aria-label="Controles terminados">
-          <div class="exec-progress__fill" style="width:${total ? Math.round((done / total) * 100) : 0}%;"></div>
+          <div class="exec-progress__fill" style="width:0%;"></div>
         </div>
         <div class="run-cards">
-          ${cards.map(u => runCardHtml(u, ui)).join('')}
+          ${ui.units.map(u => `<div class="run-item" data-unidad="${esc(u.id)}"><div data-tarjeta></div><div class="run-item__detalle" hidden></div></div>`).join('')}
         </div>
       </div>
       <div class="wizard-onepane__side">
@@ -2749,6 +2700,69 @@ function renderRunScreen(container, state, ui, root) {
       </div>
     </div>
   `;
+}
+
+/** Abre o cierra el resultado de un control que ya terminó, debajo de su tarjeta. Se dibuja la primera vez que se abre. */
+function abrirEnLaCorrida(lista, u) {
+  const item = lista.querySelector(`[data-unidad="${u.id}"]`);
+  const host = item.querySelector('.run-item__detalle');
+  u.abierto = !u.abierto;
+  host.hidden = !u.abierto;
+  if (u.abierto && !host.childElementCount) safeRenderResults(u.ctrl, u.results, host);
+  const btn = item.querySelector('[data-abrir]');
+  btn.setAttribute('aria-expanded', String(u.abierto));
+  btn.textContent = u.abierto ? 'Cerrar' : 'Abrir';
+}
+
+function renderRunScreen(container, state, ui, root) {
+  const total    = ui.units.length;
+  const doneList = ui.units.filter(u => u.status === 'done');
+  const done     = doneList.length;
+  const terminada = ui.phase === 'done' || ui.phase === 'cancelled' || ui.phase === 'error';
+
+  // Errores primero cuando terminó; mientras corre, el orden de ejecución (que
+  // es el que el analista está mirando avanzar).
+  const cards = terminada
+    ? ui.units.slice().sort((a, b) => EXEC_TIER_RANK[a.tier ?? 'info'] - EXEC_TIER_RANK[b.tier ?? 'info'])
+    : ui.units;
+
+  const titulo = ui.phase === 'cancelled' ? 'Corrida cancelada'
+    : ui.phase === 'error' ? 'La corrida se cortó por un error'
+    : ui.phase === 'done'  ? 'Listo'
+    : done === 0 ? 'Ejecutando los controles…'
+    : done < total ? `Van ${done} de ${total} controles. Ya podés abrir ${done === 1 ? 'el que terminó' : 'los que terminaron'}.`
+    : 'Guardando la corrida…';
+
+  // El armazón se dibuja una vez y después se tocan sólo las partes que cambian: si se rehiciera con cada control que
+  // termina, el resultado que el analista tiene abierto perdería dónde iba leyendo.
+  if (ui.armazon !== container.firstElementChild) {
+    container.innerHTML = `<div>${armazonDeCorridaHtml(state, ui)}</div>`;
+    ui.armazon = container.firstElementChild;
+  }
+  const pintar = (sel, html) => { const el = container.querySelector(sel); if (el.innerHTML !== html) el.innerHTML = html; };
+  pintar('#js-run-title', esc(titulo));
+  pintar('#js-run-nota', terminada
+    ? 'Todo corrió en tu navegador, los datos de los empleados no salieron de acá.'
+    : 'Todo corre en tu navegador, no cierres la pestaña hasta que termine.');
+
+  const barra = container.querySelector('.exec-progress');
+  barra.classList.toggle('exec-progress--indeterminate', !terminada && done === 0);
+  barra.setAttribute('aria-valuenow', String(done));
+  barra.firstElementChild.style.width = `${total ? Math.round((done / total) * 100) : 0}%`;
+
+  const lista = container.querySelector('.run-cards');
+  for (const u of ui.units) {
+    const item = lista.querySelector(`[data-unidad="${u.id}"]`);
+    const html = runCardHtml(u, ui);
+    if (u.html !== html) { item.querySelector('[data-tarjeta]').innerHTML = html; u.html = html; }
+  }
+  // Con un resultado abierto no se reordena: se movería lo que se está leyendo.
+  if (terminada && !ui.units.some(u => u.abierto)) cards.forEach(u => lista.appendChild(lista.querySelector(`[data-unidad="${u.id}"]`)));
+  lista.querySelectorAll('[data-abrir]:not([data-listo])').forEach(btn => {
+    btn.dataset.listo = '1';
+    btn.addEventListener('click', () => abrirEnLaCorrida(lista, ui.units.find(u => u.id === btn.dataset.abrir)));
+  });
+
 
   // El "← Anterior" del pie se va mientras dura la corrida: el paso no puede
   // cambiar abajo de un control que está corriendo. Vuelve solo en el próximo
@@ -2777,6 +2791,7 @@ function runCardHtml(u, ui) {
           <span class="run-card__meta">${u.summary?.broken ? esc(BROKEN_CONTROL_TEXT) : `${esc(cruzados)}terminado en ${esc(formatSeconds(u.ms ?? 0))}`}</span>
         </div>
         ${badge ? `<span class="run-card__badge run-card__badge--${esc(badge.tone)}">${esc(badge.text)}</span>` : ''}
+        ${u.summary?.broken ? '' : `<button type="button" class="btn btn--secondary btn--sm" data-abrir="${esc(u.id)}" aria-expanded="${!!u.abierto}">${u.abierto ? 'Cerrar' : 'Abrir'}</button>`}
       </div>`;
   }
 

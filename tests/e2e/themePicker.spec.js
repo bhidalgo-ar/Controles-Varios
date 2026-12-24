@@ -8,6 +8,7 @@
 // seguir al token y este test lo marca.
 
 import { test, expect } from '@playwright/test';
+import { desdeElMenu } from './helpers/desdeElMenu.js';
 
 const TEMAS = ['sobrio', 'intenso', 'oscuro'];
 
@@ -108,7 +109,7 @@ test.skip('el texto sobre el celeste se da vuelta en Oscuro, donde el celeste se
   await page.locator('#js-first-client-btn, #js-new-client-btn').first().click();
   await page.fill('#js-client-name', 'Cliente Tema E2E');
   await page.click('#js-confirm-create');
-  await page.locator('.home-table__row', { hasText: 'Cliente Tema E2E' }).locator('.js-run-btn').click();
+  await desdeElMenu(page, 'Cliente Tema E2E', '.js-run-btn');
 
   const chip = page.locator('.ctrl-filter.is-active').first();
   await expect(chip).toBeVisible();

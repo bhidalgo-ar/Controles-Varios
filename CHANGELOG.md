@@ -34,6 +34,35 @@ commit que se sube, y frena también documentos, comprimidos, DNI y respaldos de
 interceptarlo. Tests: `tests/libreriasCdn.test.js` y `tests/e2e/politicaSeguridad.spec.js`, con datos inventados. Falta probarlo en
 una PC de la oficina: `docs/pruebas-pendientes.md` §10 octies.
 
+### feat(asistente): los controles del mes pasado ya vienen marcados y cada resultado se abre apenas termina — 2026-12-24
+
+Duodécimo paso del rediseño (D-164).
+- **Paso 1:** vienen marcados los controles que corriste la última vez y dice de qué mes son. Con un toque marcás todos o ninguno.
+- Los controles están agrupados por lo que miran, en un renglón cada uno, con una frase sin nombres de columnas.
+- **Al ejecutar:** cada control se puede abrir apenas termina, sin esperar a los demás. Lo que abriste sigue abierto cuando termina la corrida.
+
+### feat(inicio): con quién seguís, los últimos seis meses y un solo botón por cliente — 2026-12-24
+
+Undécimo paso del rediseño (D-163).
+- Cada fila del inicio dice con palabras cómo está el mes («2 controles con diferencias, 1 sin controlar») y tiene un botón con lo que
+  sigue: empezar, seguir revisando o ver los resultados. Lo demás está en «⋯».
+- Seis cuadraditos por cliente dicen cómo cerraron los últimos meses. Se completan solos después de que aparece la lista.
+- Arriba se filtra por «Para empezar», «En revisión» y «Cerrados», con cuántos hay de cada uno, y se busca por nombre.
+- Al crear un cliente se ve con qué código queda y avisa si ya hay uno que se llama casi igual, también entre los ocultos. El sistema
+  de liquidación está a la vista. Se cierra con Escape.
+- «Detalles del run»: los botones ya no se salen del recuadro.
+
+### feat(admin): toda la cartera en una tabla, qué cambió sin publicar y qué pasa si subís el monto — 2026-12-24
+
+Décimo paso del rediseño (D-162).
+- El modo admin abre con una tabla de todos los clientes: cuántos controles ve cada uno, cuántos paneles tienen configuración propia y
+  qué queda para mirar. Se toca un cliente y se edita debajo, como antes.
+- Arriba dice qué cambió desde la última configuración publicada, con nombre: clientes nuevos, datos y controles. El botón que baja
+  el archivo para el equipo está ahí mismo.
+- Al escribir el monto de diferencia de un cliente se ve qué habría marcado la última corrida con ese número, y avisa si varios de los
+  que dejarían de verse tienen la misma diferencia. No guarda nada hasta apretar «Guardar cliente».
+- Clasificación por cuenta contable: las listas largas de códigos se leen enteras.
+
 ### fix(corridas): lo que se ve es de esta corrida, de este cliente y de este mes — 2026-12-24
 
 Segunda tanda de correcciones de la auditoría del código (D-141). **En el inicio, un mes ya corrido puede cambiar de color.**

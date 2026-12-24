@@ -94,7 +94,7 @@ function wizardScenes(ctrl, content) {
   const at = scenes.findIndex(s => s.screen !== 'download');
   scenes.splice(at === -1 ? scenes.length : at, 0, {
     screen: 'pick', title: 'Elegí el control',
-    text: `Entrá al cliente con «Ejecutar», marcá «${name}» y tocá «Siguiente».`,
+    text: `En la fila del cliente, tocá «Elegir controles» (si no está a la vista, abrí «⋯»). Dejá marcado «${name}» y tocá «Siguiente».`,
     data: { name, files },
   });
 

@@ -121,6 +121,31 @@ test('una corrida en curso termina en su cliente y no toca la pantalla del otro'
   await expect(page.locator('#js-run-results-header')).toHaveCount(0);
 });
 
+test('un control que terminó se abre sin esperar a los demás, y sigue abierto cuando termina la corrida', async ({ page }) => {
+  const a = await crearCliente(page, 'Banfield A', 'MARVAL');
+  await hastaArchivos(page, a, ['brutos', 'gs_pers'], [tabulado('TAB_dic.xlsx'), brutos('BRUTOS_dic.xlsx', 750), gsPers('GS_PERS_dic.xlsx')]);
+  await page.locator('#js-next-btn').click();
+  // El segundo control se queda esperando hasta que la prueba lo suelta, y ahí se rompe.
+  await page.evaluate(async () => {
+    const { CONTROL_REGISTRY } = await import('/js/controls/registry.js');
+    CONTROL_REGISTRY.gs_pers.run = () => new Promise((_, mal) => { window.__romper = () => mal(new Error('prueba')); });
+  });
+  await page.locator('#js-execute-btn').click();
+  await expect(page.locator('#js-run-title')).toHaveText('Van 1 de 2 controles. Ya podés abrir el que terminó.');
+  await page.locator('[data-abrir="brutos"]').click();
+  const abierto = page.locator('[data-unidad="brutos"] .run-item__detalle');
+  await expect(abierto).toContainText('SANGUINETTI JAVIER');
+
+  await page.evaluate(() => window.__romper());
+  await expect(page.locator('#js-run-title')).toHaveText('Listo');
+  await expect(abierto).toBeVisible();
+  await expect(page.locator('[data-unidad="gs_pers"]')).toContainText('No se pudo ejecutar');
+  await expect(page.locator('[data-abrir="gs_pers"]')).toHaveCount(0);
+  await page.locator('[data-abrir="brutos"]').click();
+  await expect(abierto).toBeHidden();
+  await expect.poll(async () => (await guardado(page, 'MARVAL'))[0]?.controles.length).toBe(2);
+});
+
 test('volver a la configuración trae el Tabulado con que se corrió, no el último cargado', async ({ page }) => {
   const a = await crearCliente(page, 'Banfield A', 'MARVAL');
   await hastaArchivos(page, a, ['brutos'], [tabulado('TAB_NOVIEMBRE.xlsx'), brutos('BRUTOS_NOVIEMBRE.xlsx')]);

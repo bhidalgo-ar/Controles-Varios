@@ -63,7 +63,7 @@ test('se recorre la app entera y la política no bloquea nada', async ({ page, c
   const errores = [];
   page.on('pageerror', (e) => errores.push(e.message));
 
-  // Inicio, vacío (con el logo grande de la bienvenida) y con un cliente.
+  // Inicio, vacío y con un cliente.
   await page.goto('/');
   await expect(page.locator('#js-first-client-btn')).toBeVisible();
   await expect(page.locator('meta[http-equiv="Content-Security-Policy"]')).toHaveCount(1);
@@ -71,6 +71,7 @@ test('se recorre la app entera y la política no bloquea nada', async ({ page, c
   await crearCliente(page, 'Banfield Politica', 'MARVAL');
 
   // Asistente: leer dos Excel y ejecutar.
+  await page.locator('.home-table__row', { hasText: 'Banfield Politica' }).locator('.js-menu-btn').click();
   await page.locator('.home-table__row', { hasText: 'Banfield Politica' }).locator('.js-run-btn').click();
   await page.locator('#js-control-rows [data-ctrl="brutos"]').click();
   await page.locator('#js-next-btn').click();
@@ -219,5 +220,4 @@ test('si el logo no carga, queda el isotipo dibujado', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('#js-first-client-btn')).toBeVisible();
   await expect(page.locator('.app-header__logo .app-header__iso')).toHaveText('H&A');
-  await expect(page.locator('.empty-state__icon .app-header__iso')).toHaveCSS('width', '64px');
 });

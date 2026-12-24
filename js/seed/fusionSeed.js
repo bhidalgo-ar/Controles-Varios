@@ -15,6 +15,8 @@
 // Módulo puro: no toca la base de datos ni la pantalla.
 
 import { PARAMETROS_CONFIG_ID, PARAMS_SOLO_LOCALES } from '../controls/meta4Parametros.js';
+import { normalizeTolerance } from '../controls/tolerance.js';
+import { DEFAULT_LEGAJO_KEY_MODE, isValidLegajoKeyMode } from '../utils/legajo.js';
 import { configDeFabrica, sinPersonales, soloPersonales } from './camposPersonales.js';
 
 /** Igualdad por contenido, sin que importe el orden de las claves de un objeto. */
@@ -177,6 +179,23 @@ export const CONFIG_VACIA = { status: 'activo', overrideReason: null, params: {}
 /** La dotación, si es un número; `null` si no hay o si el archivo trae otra cosa. */
 export function dotacion(pays) {
   return Number.isFinite(pays) && pays >= 0 ? pays : null;
+}
+
+/** Los datos de un cliente que viajan en el seed, completos: un archivo que no trae uno vale lo mismo que su valor de siempre. */
+export function atributosDelSeed(sc) {
+  return {
+    sourceSystem: sc.sourceSystem || 'meta4',
+    legajoKeyMode: isValidLegajoKeyMode(sc.legajoKeyMode) ? sc.legajoKeyMode : DEFAULT_LEGAJO_KEY_MODE,
+    diffTolerance: normalizeTolerance(sc.diffTolerance),
+    meta4Clave: String(sc.meta4Clave || '').trim(),
+    team: sc.team || '',
+    consultant: sc.consultant || '',
+    ccts: sc.ccts || [],
+    pays: dotacion(sc.pays),
+    entityCount: sc.entityCount || 1,
+    active: sc.active !== undefined ? sc.active : true,
+    attributes: sc.attributes || {},
+  };
 }
 
 /**

@@ -15,6 +15,7 @@
 // js/ui/adminView.js.
 import { test, expect } from '@playwright/test';
 import { readFile, writeFile } from 'node:fs/promises';
+import { guardarCorridaBrutos } from './helpers/corridaBrutos.js';
 
 const ADMIN_PASSWORD = 'KjZiorNwZ8hyfS';
 
@@ -62,20 +63,25 @@ test('editar y exportar desde admin en un navegador llega a otro sin perder sus 
   // ── Navegador A ──────────────────────────────────────────────────────────
   await page.goto('/');
   await importSeedFile(page, seedPath);
-  await expect(page.locator('.home-table__row', { hasText: 'Acme Demo SA' })).toContainText('M4');
+  await expect(page.locator('.home-table__row', { hasText: 'Acme Demo SA' })).toContainText('Meta4');
 
   await page.goto('/#/admin');
   await page.fill('#js-admin-password', ADMIN_PASSWORD);
   await page.click('#js-admin-password-form button[type="submit"]');
-  await expect(page.locator('#js-admin-client-select')).toBeVisible();
+  await expect(page.locator('#js-admin-cambios')).toContainText('No hay cambios sin publicar');
+  const acme = page.locator('#js-admin-cartera tr', { hasText: 'Acme Demo SA' });
+  await expect(acme).toContainText('Con valores de fábrica: Parámetros del paquete Meta4.');
 
-  await page.selectOption('#js-admin-client-select', { label: 'Acme Demo SA (ACME)' });
+  await acme.getByRole('button', { name: 'Acme Demo SA' }).click();
   await page.selectOption('#js-admin-source-system', 'axton');
   await page.click('#js-admin-save-client-btn');
   // Por texto y no por clase sola: el toast de "Seed importado" dura 4,5s y
   // puede seguir en pantalla acá, y dos `.toast--success` a la vez rompen el
   // locator en strict mode (test flaky, sin relación con lo que se prueba).
   await expect(page.locator('.toast--success', { hasText: 'Cliente actualizado' })).toBeVisible();
+
+  await expect(page.locator('#js-admin-cambios')).toContainText('ACME: cambió sistema de origen.');
+  await expect(acme).toContainText('Axton');
 
   const downloadPromise = page.waitForEvent('download');
   await page.click('#js-admin-export-btn');
@@ -91,7 +97,7 @@ test('editar y exportar desde admin en un navegador llega a otro sin perder sus 
 
   await pageB.goto('/');
   await importSeedFile(pageB, seedPath);
-  await expect(pageB.locator('.home-table__row', { hasText: 'Acme Demo SA' })).toContainText('M4');
+  await expect(pageB.locator('.home-table__row', { hasText: 'Acme Demo SA' })).toContainText('Meta4');
 
   // Dato propio de este navegador, que ningún seed trae — tiene que sobrevivir.
   await pageB.click('#js-new-client-btn');
@@ -125,12 +131,28 @@ test('no se exporta desde un navegador que no tiene la última configuración pu
   await expect(page.locator('.toast--warning')).toContainText('no tiene la última configuración publicada');
 });
 
+test('el monto de diferencia muestra qué habría marcado la última corrida, sin guardar ni tocar nada', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#js-new-client-btn')).toBeVisible();
+  await guardarCorridaBrutos(page);
+  await page.goto('/#/admin');
+  await page.fill('#js-admin-password', ADMIN_PASSWORD);
+  await page.click('#js-admin-password-form button[type="submit"]');
+  await page.getByRole('button', { name: 'Club Atlético Banfield' }).click();
+  const efecto = page.locator('#js-admin-efecto');
+  await expect(efecto).toContainText('habría marcado lo mismo');
+  await page.fill('#js-admin-diff-tolerance', '50.000');
+  await expect(efecto).toContainText('Brutos — Controlar: 12 legajos, y marcó 18');
+  await expect(efecto).toContainText('4 de los que dejarías de ver tienen la misma diferencia');
+  expect(await page.evaluate(async () => (await (await import('/js/db.js')).getClientByCode('BANFIELD')).diffTolerance)).toBe(0.01);
+});
+
 test('una contraseña incorrecta no entra al modo admin', async ({ page }) => {
   await page.goto('/#/admin');
   await page.fill('#js-admin-password', 'contraseña-incorrecta');
   await page.click('#js-admin-password-form button[type="submit"]');
   await expect(page.locator('.toast--danger')).toBeVisible();
-  await expect(page.locator('#js-admin-client-select')).not.toBeVisible();
+  await expect(page.locator('#js-admin-cartera')).toHaveCount(0);
 });
 
 async function entrar(page, clave = ADMIN_PASSWORD) {
@@ -185,6 +207,7 @@ test('la dotación se muestra como texto y una que no es número queda vacía', 
   }, seed.clients[0].pays);
   await page.goto('/#/admin');
   await entrar(page);
+  await page.locator('.cartera__cliente', { hasText: 'ACME' }).click();
   await expect(page.locator('#js-admin-pays')).toBeVisible();
   await expect(page.locator('#js-admin-client-detail img')).toHaveCount(0);
   expect(await page.evaluate(() => window.corrio)).toBeUndefined();

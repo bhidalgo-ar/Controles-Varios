@@ -900,6 +900,13 @@ No necesita archivos de cliente. En una PC con Windows:
 - [ ] Con la planilla del cliente y el paquete en la misma corrida: ¿«El recorrido de cada novedad» nombra las que faltó cargar o liquidar?
 - [ ] En un reporte que mandes todos los meses (Brutos, un asiento), leé «Antes de mandarlo»: ¿avisa lo que vos revisás a mano?
 - [ ] En Control de Netos, abrí la ficha de un legajo con diferencia y comparala con el recibo real, renglón por renglón.
+- [ ] En el modo admin, mirá la columna «Para mirar» de tus clientes: ¿lo que nombra es lo que falta configurar de verdad?
+- [ ] En el inicio, mirá si cada cliente cae en el grupo que esperás (para empezar, en revisión, cerrado) y si el botón de la fila es lo que ibas a hacer.
+- [ ] En una PC con varios meses corridos, contá cuánto tardan en pintarse los cuadraditos de los seis meses.
+- [ ] En el Paso 1 de un cliente que ya corriste, mirá si los controles que vienen marcados son los que ibas a elegir, y si cada uno está en el
+      grupo donde lo buscarías.
+- [ ] Corré varios controles juntos y abrí el primero que termine: mirá que no se te mueva mientras terminan los demás.
+- [ ] Escribí otro monto de diferencia en un cliente con corridas: ¿lo que dice que habría marcado coincide con volver a ejecutarla?
 
 ## 10 quinquies · Configuración que llega sola y comparador de versiones — nuevo al 2026-12-24
 
@@ -958,9 +965,9 @@ probar el borrado.
 | **Asistente, ejecución rápida** | Corré, tocá «Reconfigurar» en «Detalles del run», cambiá un archivo y tocá «Siguiente» | Vuelve a pedir «Ejecutar», y el resultado es el del archivo nuevo | Muestra el resultado anterior sin correr |
 | **Asistente, «Volver a la configuración»** | Corré un mes. Entrá de nuevo al cliente, cargá el Tabulado de otro mes, volvé a esa corrida (con «Atrás» del navegador) y tocá el botón | Están el Tabulado y los archivos de esa corrida | Está el Tabulado del otro mes |
 | **Asistente, cambiar de cliente** | Con varios controles corriendo, andá a otro cliente | La pantalla es la del segundo. La corrida aparece terminada en el primero | Se ve algo del primero en el segundo, o la corrida no está |
-| **Inicio, dos corridas del mismo mes** | Corré un control que dé rojo y después, en otra corrida, uno distinto que dé verde | El mes sigue en rojo, con un punto por control. «Resultados» abre la que está en rojo | El mes pasa a verde, o «Resultados» abre la otra |
+| **Inicio, dos corridas del mismo mes** | Corré un control que dé rojo y después, en otra corrida, uno distinto que dé verde | El mes sigue en rojo y dice cuántos controles tienen diferencias. «Seguir revisando» abre la que está en rojo | El mes pasa a verde, o «Resultados» abre la otra |
 | **Inicio, repetir uno definitivo** | Marcá como revisado un control con diferencias, corregí el archivo y corrélo de nuevo | El mes mejora recién cuando marcás la corrida nueva | Mejora antes de marcarla, o no mejora después |
-| **Inicio, meses ya corridos** | Recorré los meses anteriores con las flechas | Todo color que no era el que recordabas se explica con lo que abre «Resultados» | Un color que no se explica: pasanos el cliente y el mes |
+| **Inicio, meses ya corridos** | Recorré los meses anteriores con las flechas | Todo color que no era el que recordabas se explica con lo que abre el botón de la fila | Un color que no se explica: pasanos el cliente y el mes |
 | **«Estado mensual»** | Mirá las columnas de un cliente que conozcas | Están los controles que usa ese cliente, y son legibles | Son tantas que no se puede leer: decinos |
 | **Resultados, borrar una corrida** | Borrá un borrador de prueba y mirá el inicio y «Estado mensual» | Esa corrida no está y las demás siguen igual. En una definitiva, el botón está apagado | Falta otra corrida |
 

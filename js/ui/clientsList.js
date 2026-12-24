@@ -4,17 +4,24 @@
 // corrió y cuándo. Desde acá el usuario ejecuta controles, ve resultados,
 // o entra al menú "⋯" para agrupadores / checklist / borrar.
 
-import { getClients, getInactiveClients, createClient, hideClient, unhideClient, deleteClient, getControlRuns, getControlRunResults, exportDbBackup, importDbBackup, inspectDbBackup, countStoredData, getConfig, isStorageFullError } from '../db.js';
+import {
+  getClients, getInactiveClients, createClient, hideClient, unhideClient, deleteClient, getControlRuns, getControlRunResults,
+  getControlConfigsForClient, exportDbBackup, importDbBackup, inspectDbBackup, countStoredData, getConfig, isStorageFullError,
+  previewClientCode,
+} from '../db.js';
 import { showToast, showConfirm } from './toast.js';
 import { CONTROL_REGISTRY } from '../controls/registry.js';
 import { DEFAULT_SEMAFORO_THRESHOLD_PCT } from '../controls/semaforo.js';
 import { latestResultByControl } from '../controls/runCompleteness.js';
+import { estadoDelMes, GRUPOS, porDondeEmpieza, tierDelMes } from '../controls/carteraDelMes.js';
+import { clienteParecido } from '../utils/clienteParecido.js';
 import { periodToLabel, currentPeriod, previousPeriod, nextPeriod } from '../utils/dates.js';
 import { renderHelpPopover, CONTROL_HELP } from './helpPopover.js';
 import { downloadBlob } from '../utils/exportData.js';
 import { EXPORT_PRIVACY_NOTE } from './runExport.js';
 import { tryAutoLoadSeed, getLoadedSeedMeta, inspectSeed, applySeed, revisarSeedPublicado, getAjustesPropios, tryLoadKnownCompanies, tryLoadKnownConsultants } from '../seed/importSeed.js';
 import { setHeader } from './appHeader.js';
+import { icon } from './icons.js';
 import { PARAMETROS_CONFIG_ID, PARAM_DEFS } from '../controls/meta4Parametros.js';
 
 const TIER_DOT = { ok: 'ok', warn: 'warn', error: 'error', neutral: 'neutral', info: 'neutral', unchecked: 'unchecked' };
@@ -47,7 +54,7 @@ function positionRowMenuPanel(btn, panel) {
  * @param {HTMLElement} root
  */
 export async function renderClientsList(root) {
-  const state = { period: currentPeriod() };
+  const state = { period: currentPeriod(), grupo: 'todos', busca: '' };
 
   root.innerHTML = `
     <div class="page-content">
@@ -179,9 +186,9 @@ function buildDataMenu() {
     <button type="button" class="btn btn--ghost btn--sm btn--pill" id="js-data-menu-btn"
             aria-haspopup="true" aria-expanded="false">Datos ▾</button>
     <div class="row-menu__panel" hidden>
-      <button class="row-menu__item" id="js-seed-import-btn" title="Importa la cartera de clientes desde un archivo de seed">📥 Importar cartera</button>
-      <button class="row-menu__item" id="js-backup-export-btn" title="Descarga un archivo con todos los clientes, sesiones y corridas guardadas en este navegador">⬇ Respaldo</button>
-      <button class="row-menu__item" id="js-backup-import-btn" title="Reemplaza todos los datos de este navegador por los de un archivo de respaldo">⬆ Restaurar</button>
+      <button class="row-menu__item" id="js-seed-import-btn" title="Importa la cartera de clientes desde un archivo de seed">Importar cartera</button>
+      <button class="row-menu__item" id="js-backup-export-btn" title="Descarga un archivo con todos los clientes, sesiones y corridas guardadas en este navegador">Respaldo</button>
+      <button class="row-menu__item" id="js-backup-import-btn" title="Reemplaza todos los datos de este navegador por los de un archivo de respaldo">Restaurar</button>
     </div>
   `;
 
@@ -239,7 +246,7 @@ async function reloadList(root, state) {
   // Va abajo de la tabla: es una salida, no una acción de la pantalla.
   const hiddenLinkHtml = hiddenCount > 0
     ? `<p class="home-hidden-note">
-         🙈 ${hiddenCount} cliente${hiddenCount === 1 ? '' : 's'} oculto${hiddenCount === 1 ? '' : 's'} — nada se borró, ${hiddenCount === 1 ? 'está' : 'están'} fuera de esta lista.
+         ${hiddenCount} cliente${hiddenCount === 1 ? '' : 's'} oculto${hiddenCount === 1 ? '' : 's'} — nada se borró, ${hiddenCount === 1 ? 'está' : 'están'} fuera de esta lista.
          <button type="button" class="home-hidden-note__link" id="js-hidden-clients-btn">Verlos</button>
        </p>`
     : '';
@@ -250,7 +257,7 @@ async function reloadList(root, state) {
     if (hiddenCount > 0) {
       container.innerHTML = `
         <div class="empty-state" style="max-width:480px;margin:0 auto;">
-          <div class="empty-state__icon" style="margin-bottom:var(--sp-3);font-size:2.4em;">🙈</div>
+          <div class="empty-state__icon" style="margin-bottom:var(--sp-3);font-size:2.4em;">${icon('ocultar')}</div>
           <div class="empty-state__title">No hay clientes activos</div>
           <p class="empty-state__text" style="margin-bottom:var(--sp-5);">
             Tenés ${hiddenCount} cliente${hiddenCount === 1 ? '' : 's'} oculto${hiddenCount === 1 ? '' : 's'} — nada se borró, sólo están fuera de esta lista.
@@ -264,12 +271,7 @@ async function reloadList(root, state) {
     container.innerHTML = `
       <div class="empty-state" style="max-width:680px;margin:0 auto;">
         <div class="empty-state__icon" style="margin-bottom:var(--sp-3);">
-          <img
-            src="https://hidalgoyasociados.com.ar/wp-content/uploads/2023/10/ha-iso.png"
-            alt="Hidalgo &amp; Asociados"
-            width="64" height="64"
-            style="display:block;margin:0 auto;border-radius:50%;"
-            data-logo-fallback="app-header__iso">
+          <div class="home-isotipo">H&amp;A</div>
         </div>
         <div class="empty-state__title">Bienvenido a Controles Nómina</div>
         <p class="empty-state__text" style="margin-bottom:var(--sp-5);">
@@ -282,17 +284,17 @@ async function reloadList(root, state) {
           gap:var(--sp-3);text-align:left;margin-bottom:var(--sp-5);
         ">
           <div style="padding:var(--sp-3);background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-md);">
-            <div style="font-size:1.4em;margin-bottom:var(--sp-1);">1️⃣</div>
+            <div class="home-paso">1</div>
             <strong style="font-size:var(--text-sm);">Creá un cliente</strong>
             <p class="text-sm text-muted" style="margin:var(--sp-1) 0 0;">Cada cliente guarda su propio catálogo de conceptos y sus perfiles de columnas.</p>
           </div>
           <div style="padding:var(--sp-3);background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-md);">
-            <div style="font-size:1.4em;margin-bottom:var(--sp-1);">2️⃣</div>
+            <div class="home-paso">2</div>
             <strong style="font-size:var(--text-sm);">Cargá los archivos</strong>
             <p class="text-sm text-muted" style="margin:var(--sp-1) 0 0;">Tabulado, Cat. Empleados, Brutos, NR, Rendimiento — solo los que necesite cada control.</p>
           </div>
           <div style="padding:var(--sp-3);background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-md);">
-            <div style="font-size:1.4em;margin-bottom:var(--sp-1);">3️⃣</div>
+            <div class="home-paso">3</div>
             <strong style="font-size:var(--text-sm);">Ejecutá los controles</strong>
             <p class="text-sm text-muted" style="margin:var(--sp-1) 0 0;">Mirás los resultados, descargás un Excel con las diferencias y listo.</p>
           </div>
@@ -300,7 +302,7 @@ async function reloadList(root, state) {
 
         <button class="btn btn--primary btn--lg" id="js-first-client-btn">+ Crear primer cliente</button>
         <p class="text-sm text-muted" style="margin-top:var(--sp-3);">
-          🔒 Todos los datos quedan guardados localmente en este navegador.
+          ${icon('candado')} Todos los datos quedan guardados localmente en este navegador.
         </p>
       </div>
     `;
@@ -313,22 +315,36 @@ async function reloadList(root, state) {
 
   const monthName = periodToLabel(state.period).split(' ')[0];
   container.innerHTML = `
+    <div class="home-filtros">
+      <div class="home-filtros__grupos" role="group" aria-label="Filtrar por estado del mes">
+        ${GRUPOS.map(([id, texto]) => `<button type="button" class="legxctrl__chip" data-filtro-grupo="${id}">${texto} <span class="count">${id === 'todos' ? rows.length : rows.filter(r => r.grupo === id).length}</span></button>`).join('')}
+      </div>
+      <input type="search" class="form-input" id="js-home-buscar" placeholder="Buscar cliente" aria-label="Buscar cliente" value="${esc(state.busca)}">
+    </div>
     <div class="card home-table-card">
       <div class="home-table">
         <div class="home-table__head">
           <span>Cliente</span>
-          <span>Estado ${esc(monthName)}</span>
-          <span>Controles del mes</span>
-          <span>Última corrida</span>
-          <span style="text-align:right;">Acciones</span>
+          <span>Últimos seis meses</span>
+          <span>${esc(monthName)}</span>
+          <span style="text-align:right;">Lo que sigue</span>
         </div>
         ${rows.map(renderClientRow).join('')}
+        <p class="home-table__nadie" id="js-home-nadie" hidden>Ningún cliente coincide.</p>
       </div>
     </div>
+    <p class="home-leyenda">
+      ${['ok', 'warn', 'error', 'unchecked'].map(t => `<span><span class="home-mes home-mes--${t}"></span>${TEXTO_TIER[t]}</span>`).join('')}
+      <span><span class="home-mes"></span>sin correr</span>
+    </p>
+    <p class="home-hidden-note">Ves lo que se corrió en este navegador: es tu cartera, no la del equipo.</p>
     ${hiddenLinkHtml}
   `;
 
   rows.forEach(r => attachRowEvents(container, r, root, state));
+  wireFiltros(container, rows, state);
+  const dibujo = state.dibujo = {};
+  pintarHistorial(container, rows, thresholdPct, () => state.dibujo === dibujo && container.isConnected);
   container.querySelector('#js-hidden-clients-btn')?.addEventListener('click', () => showHiddenClientsModal(root, state));
 }
 
@@ -356,7 +372,7 @@ async function showHiddenClientsModal(root, state) {
             </div>
             <div style="display:flex;gap:var(--sp-2);flex-shrink:0;">
               <button class="btn btn--ghost btn--sm js-unhide-btn">↩ Reactivar</button>
-              <button class="btn btn--danger btn--sm js-hard-delete-btn">🗑 Borrar definitivamente</button>
+              <button class="btn btn--danger btn--sm js-hard-delete-btn">Borrar definitivamente</button>
             </div>
           </div>
         `).join('');
@@ -408,26 +424,24 @@ async function showHiddenClientsModal(root, state) {
   await renderBody();
 }
 
-// Deriva, para un cliente y un período, el estado del mes + mini-dots por
-// control + fecha de la última corrida (de ese período, o la más reciente
-// de cualquier período si este mes no se corrió nada).
+// Deriva, para un cliente y un período, el estado del mes, con qué se sigue y la fecha de la última corrida (de ese
+// período, o la más reciente de cualquiera si este mes no se corrió nada).
 //
-// El estado sale del último resultado de CADA control del mes, no de una sola
-// corrida: correr después otro control no puede tapar un rojo.
+// El estado sale del último resultado de CADA control del mes, no de una sola corrida: correr después otro control no
+// puede tapar un rojo.
 const TIER_WEIGHT = { error: 0, warn: 1, unchecked: 2, ok: 3, info: 4 };
 
-export async function buildClientRowData(client, period, thresholdPct) {
-  const allRuns = await getControlRuns(client.code); // ya viene ordenado desc por createdAt
-  const runsForPeriod = allRuns.filter(r => r.period === period);
-  const runsWithRows = await Promise.all(
-    runsForPeriod.map(async run => ({ run, rows: await getControlRunResults(run.id) })));
-  const summaries = [...latestResultByControl(runsWithRows, { registry: CONTROL_REGISTRY, thresholdPct }).values()];
-  // La última que dejó resultados; una cancelada sólo se nombra si no hay otra.
-  const statusRun = runsWithRows.find(r => r.rows.length > 0)?.run || runsForPeriod[0] || null;
-  const lastRunOverall = allRuns[0] || null;
+async function resultadosDelMes(allRuns, period, thresholdPct) {
+  const runsWithRows = await Promise.all(allRuns.filter(r => r.period === period)
+    .map(async run => ({ run, rows: await getControlRunResults(run.id) })));
+  return { runsWithRows, summaries: [...latestResultByControl(runsWithRows, { registry: CONTROL_REGISTRY, thresholdPct }).values()] };
+}
 
-  let status = { tier: 'neutral', label: 'Sin correr este mes' };
-  let miniDots = [];
+export async function buildClientRowData(client, period, thresholdPct) {
+  const [allRuns, configs] = await Promise.all([getControlRuns(client.code), getControlConfigsForClient(client.code)]); // corridas: desc por createdAt
+  const { runsWithRows, summaries } = await resultadosDelMes(allRuns, period, thresholdPct);
+  // La última que dejó resultados; una cancelada sólo se nombra si no hay otra.
+  const statusRun = runsWithRows.find(r => r.rows.length > 0)?.run || runsWithRows[0]?.run || null;
 
   // «Resultados» abre la corrida que explica el color del mes: la del peor control y, a igual color, la última.
   const resultsRun = summaries.reduce((worst, s) => {
@@ -435,55 +449,69 @@ export async function buildClientRowData(client, period, thresholdPct) {
     return diff < 0 || (diff === 0 && (s.run.createdAt || '') > (worst.run.createdAt || '')) ? s : worst;
   }, null)?.run || statusRun;
 
-  if (statusRun && !runsWithRows.some(r => r.rows.length > 0)) {
-    status = { tier: 'neutral', label: 'Corrida sin resultados' };
-  } else if (statusRun) {
-    const isDefinitive = summaries.length > 0 && summaries.every(s => s.run.isDefinitive);
-    miniDots = summaries.map(s => ({ label: s.ctrl.label, tier: s.tier }));
-
-    const checked = summaries.filter(s => s.tier !== 'info');
-    // "Sin controlar" (D-118) no cuenta como rojo ni como aprobado: si es lo único que hay, el mes queda así.
-    const overallTier = checked.some(s => s.tier === 'error') ? 'error'
-      : checked.some(s => s.tier === 'warn') ? 'warn'
-      : checked.some(s => s.tier === 'unchecked') ? 'unchecked'
-      : checked.length > 0 ? 'ok' : 'neutral';
-    const totalDiffUnits = checked.reduce((sum, s) => sum + (s.summary.unitsWithDiff || 0), 0);
-    const nSinControlar = checked.filter(s => s.tier === 'unchecked').length;
-    const sufijoSinControlar = nSinControlar > 0 ? ` · ${nSinControlar} sin controlar` : '';
-
-    if (overallTier === 'ok') {
-      status = { tier: 'ok', label: isDefinitive ? 'Definitivo · sin difs' : 'Sin diferencias · borrador' };
-    } else if (overallTier === 'error') {
-      status = { tier: 'error', label: `${totalDiffUnits} dif${totalDiffUnits === 1 ? '' : 's'} · revisar${sufijoSinControlar}` };
-    } else if (overallTier === 'unchecked') {
-      status = { tier: 'unchecked', label: nSinControlar === 1 ? '1 control sin controlar' : `${nSinControlar} controles sin controlar` };
-    } else if (overallTier === 'warn') {
-      status = { tier: 'warn', label: totalDiffUnits === 0
-        ? `sin comparar · en revisión${sufijoSinControlar}`   // amarillo sin difs: no se comparó nada (D-107)
-        : `${totalDiffUnits} dif${totalDiffUnits === 1 ? '' : 's'} · en revisión${sufijoSinControlar}` };
-    } else {
-      status = { tier: 'neutral', label: isDefinitive ? 'Definitivo' : 'Borrador' };
-    }
-  }
-
-  const dateSourceRun = statusRun || lastRunOverall;
+  const { grupo, tier, texto } = estadoDelMes(summaries, runsWithRows.length > 0);
+  const dateSourceRun = statusRun || allRuns[0] || null;
   const lastRunText = dateSourceRun
-    ? `${fmtRelativeShort(dateSourceRun.createdAt)} · ${dateSourceRun.isDefinitive ? 'definitivo' : 'borrador'}`
-      + (dateSourceRun.period !== period ? ` (${periodToLabel(dateSourceRun.period)})` : '')
-    : '—';
+    ? `Última corrida: ${dateSourceRun.period !== period ? `${periodToLabel(dateSourceRun.period)}, ` : ''}`
+      + `${fmtRelativeShort(dateSourceRun.createdAt)}, ${dateSourceRun.isDefinitive ? 'definitiva' : 'en borrador'}`
+    : '';
 
-  return { client, period, resultsRun, status, miniDots, lastRunText };
+  return { client, period, resultsRun, grupo, status: { tier, label: texto }, lastRunText, allRuns,
+    empieza: porDondeEmpieza(client, allRuns, new Map(configs.map(c => [c.controlId, c]))) };
 }
 
-const SOURCE_SYSTEM_LABEL = { meta4: 'M4', axton: 'Axton' };
+// ── Los últimos seis meses ──────────────────────────────────────────────────
+// Se leen después de dibujar la lista: son los resultados de seis meses de toda la cartera, y no se puede hacer esperar al
+// inicio por eso. Lo ya leído queda en memoria mientras la app esté abierta; si cambian las corridas del mes, se lee de nuevo.
+
+const HISTORIAL = 6;
+const TEXTO_TIER = { ok: 'sin diferencias', warn: 'dentro del umbral', error: 'con diferencias', unchecked: 'sin controlar', neutral: 'sólo reportes' };
+const mesesLeidos = new Map();
+
+function periodosDelHistorial(period) {
+  const out = [period];
+  while (out.length < HISTORIAL) out.unshift(previousPeriod(out[0]));
+  return out;
+}
+
+async function tierDeUnMes(allRuns, period, thresholdPct) {
+  const runs = allRuns.filter(r => r.period === period);
+  if (!runs.length) return null;
+  const clave = `${thresholdPct}|${runs.map(r => `${r.id}:${r.updatedAt}:${r.isDefinitive}`).join('|')}`;
+  if (!mesesLeidos.has(clave)) {
+    const { summaries } = await resultadosDelMes(runs, period, thresholdPct);
+    mesesLeidos.set(clave, summaries.length ? tierDelMes(summaries.map(s => s.tier)) : null);
+  }
+  return mesesLeidos.get(clave);
+}
+
+async function pintarHistorial(container, rows, thresholdPct, sigueVigente) {
+  for (const r of rows) {
+    for (const p of periodosDelHistorial(r.period)) {
+      const tier = p === r.period && r.grupo !== 'empezar' ? r.status.tier : await tierDeUnMes(r.allRuns, p, thresholdPct).catch(() => null);
+      if (!sigueVigente()) return;
+      const celda = container.querySelector(`[data-client-id="${r.client.id}"] [data-mes="${p}"]`);
+      if (!celda) return;
+      const texto = `${periodToLabel(p)}: ${tier ? TEXTO_TIER[tier] : 'sin correr'}`;
+      celda.className = `home-mes${tier ? ` home-mes--${tier}` : ''}`;
+      celda.title = texto;
+      celda.setAttribute('aria-label', texto);
+    }
+  }
+}
+
+const SOURCE_SYSTEM_LABEL = { meta4: 'Meta4', axton: 'Axton' };
+
+/** El botón de la fila: lo que sigue en este cliente. */
+function proximoPaso({ client, grupo, empieza, resultsRun }) {
+  if (grupo === 'cerrado') return { texto: 'Ver resultados', href: `#/control-results/${resultsRun.id}`, secundario: true };
+  if (grupo === 'revision') return { texto: 'Seguir revisando', href: `#/control-results/${resultsRun.id}` };
+  return empieza === 'paquete' ? { texto: 'Subir el paquete', href: `#/paquete-meta4/${client.id}` } : { texto: 'Elegir controles', href: `#/controls/${client.id}` };
+}
 
 function renderClientRow(r) {
-  const { client, period, status, miniDots, lastRunText, resultsRun } = r;
-
-  const miniDotsHtml = miniDots.length
-    ? miniDots.map(d => `<span class="status-dot status-dot--sm status-dot--${TIER_DOT[d.tier]}" title="${esc(d.label)}"></span>`).join('')
-    : '<span style="font-size:12px;color:var(--t3);">—</span>';
-
+  const { client, period, status, lastRunText, resultsRun, grupo } = r;
+  const sigue = proximoPaso(r);
   const metaParts = [
     client.sourceSystem ? SOURCE_SYSTEM_LABEL[client.sourceSystem] || client.sourceSystem : null,
     client.team || null,
@@ -491,35 +519,56 @@ function renderClientRow(r) {
   ].filter(Boolean);
 
   return `
-    <div class="home-table__row" data-client-id="${client.id}">
+    <div class="home-table__row" data-client-id="${client.id}" data-grupo="${grupo}">
       <div>
         <strong class="home-table__client-name">${esc(client.name)}</strong>
         ${metaParts.length ? `<span class="home-table__client-sub">${esc(metaParts.join(' · '))}</span>` : ''}
         ${client.notes ? `<span class="home-table__client-sub">${esc(client.notes)}</span>` : ''}
       </div>
-      <span class="home-table__status home-table__status--${TIER_DOT[status.tier]}">
-        <span class="status-dot status-dot--sm status-dot--${TIER_DOT[status.tier]}"></span>
-        ${esc(status.label)}
+      <span class="home-meses">${periodosDelHistorial(period).map(p => `<span class="home-mes" data-mes="${p}" role="img">${esc(periodToLabel(p)[0])}</span>`).join('')}</span>
+      <span>
+        <span class="home-table__status home-table__status--${TIER_DOT[status.tier]}">
+          <span class="status-dot status-dot--sm status-dot--${TIER_DOT[status.tier]}"></span>
+          ${esc(status.label)}
+        </span>
+        ${lastRunText ? `<span class="home-table__last-run">${esc(lastRunText)}</span>` : ''}
       </span>
-      <span class="home-mini-dots">${miniDotsHtml}</span>
-      <span class="home-table__last-run">${esc(lastRunText)}</span>
       <div class="home-table__actions">
-        <button class="btn btn--primary btn--sm btn--pill js-run-btn">▶ Ejecutar</button>
-        <button class="btn btn--ghost btn--sm btn--pill js-results-btn" ${resultsRun
-          ? `title="${esc(`Abre la corrida: ${fmtRelativeShort(resultsRun.createdAt)}, ${resultsRun.isDefinitive ? 'definitiva' : 'en borrador'}`)}"`
-          : `disabled title="${esc(`No hay corridas de ${periodToLabel(period)}`)}"`}>Resultados</button>
+        <a class="btn ${sigue.secundario ? 'btn--ghost' : 'btn--primary'} btn--sm btn--pill js-next-btn" href="${sigue.href}">${sigue.texto}</a>
         <div class="row-menu">
-          <button class="btn btn--ghost btn--sm btn--pill js-menu-btn" aria-label="Más acciones">⋯</button>
+          <button class="btn btn--ghost btn--sm btn--pill js-menu-btn" aria-label="Más acciones de ${esc(client.name)}">⋯</button>
           <div class="row-menu__panel" hidden>
-            <button class="row-menu__item js-groupers-btn">⚙ Agrupadores</button>
-            <button class="row-menu__item js-checklist-btn">📊 Estado mensual</button>
-            ${r.client.sourceSystem === 'meta4' ? '<button class="row-menu__item js-paquete-btn">📦 Paquete Meta4</button>' : ''}
-            <button class="row-menu__item js-hide-btn">🙈 Ocultar cliente</button>
+            <button class="row-menu__item js-run-btn">Elegir controles</button>
+            ${client.sourceSystem === 'meta4' ? '<button class="row-menu__item js-paquete-btn">Paquete Meta4</button>' : ''}
+            <button class="row-menu__item js-results-btn" ${resultsRun
+              ? `title="${esc(`Abre la corrida: ${fmtRelativeShort(resultsRun.createdAt)}, ${resultsRun.isDefinitive ? 'definitiva' : 'en borrador'}`)}"`
+              : `disabled title="${esc(`No hay corridas de ${periodToLabel(period)}`)}"`}>Resultados del mes</button>
+            <button class="row-menu__item js-checklist-btn">Estado mensual</button>
+            <button class="row-menu__item js-groupers-btn">Agrupadores</button>
+            <button class="row-menu__item js-hide-btn">Ocultar cliente</button>
           </div>
         </div>
       </div>
     </div>
   `;
+}
+
+/** Los filtros por estado y el buscador. Esconden filas ya dibujadas: no vuelven a leer nada. */
+function wireFiltros(container, rows, state) {
+  const aplicar = () => {
+    const busca = state.busca.trim().toLowerCase();
+    let ven = 0;
+    for (const r of rows) {
+      const va = (state.grupo === 'todos' || r.grupo === state.grupo) && `${r.client.name} ${r.client.code}`.toLowerCase().includes(busca);
+      container.querySelector(`[data-client-id="${r.client.id}"]`).hidden = !va;
+      if (va) ven++;
+    }
+    container.querySelectorAll('[data-filtro-grupo]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.filtroGrupo === state.grupo)));
+    container.querySelector('#js-home-nadie').hidden = ven > 0;
+  };
+  container.querySelectorAll('[data-filtro-grupo]').forEach(b => b.addEventListener('click', () => { state.grupo = b.dataset.filtroGrupo; aplicar(); }));
+  container.querySelector('#js-home-buscar').addEventListener('input', (e) => { state.busca = e.target.value; aplicar(); });
+  aplicar();
 }
 
 function attachRowEvents(container, r, root, state) {
@@ -706,7 +755,7 @@ async function handleSeedFile(seed, root, state) {
 }
 
 // "MARVAL / Brutos": el nombre que ve el analista, no el id interno.
-function nombreConfig({ clientCode, controlId }) {
+export function nombreConfig({ clientCode, controlId }) {
   const nombre = controlId === PARAMETROS_CONFIG_ID
     ? 'Parámetros del paquete Meta4'
     : CONTROL_REGISTRY[controlId]?.label
@@ -716,7 +765,7 @@ function nombreConfig({ clientCode, controlId }) {
   return `${clientCode} / ${nombre}`;
 }
 
-const NOMBRE_CAMPO_CLIENTE = {
+export const NOMBRE_CAMPO_CLIENTE = {
   legajoKeyMode: 'cómo se compara el legajo',
   diffTolerance: 'monto de diferencia',
   meta4Clave: 'clave del paquete Meta4',
@@ -825,6 +874,7 @@ async function showCreateModal(root, state) {
             <label class="form-label form-label--required">Nombre del cliente</label>
             <input type="text" class="form-input" id="js-client-name" placeholder="Ej: ACME SA" autofocus
                    list="js-known-companies" autocomplete="off">
+            <p class="cliente-codigo" id="js-client-code-preview" aria-live="polite" hidden></p>
             <datalist id="js-known-companies">
               ${knownCompanies.map(c => `<option value="${esc(c.name)}">`).join('')}
             </datalist>
@@ -832,6 +882,11 @@ async function showCreateModal(root, state) {
               ? `<p class="text-sm text-muted" style="margin:var(--sp-1) 0 0;">Si el nombre coincide con una de las ${knownCompanies.length} compañías conocidas, el resto de los datos se completa solo (podés cambiarlo después).</p>`
               : ''}
           </div>
+          <div class="cliente-parecido" id="js-client-parecido" role="status" hidden></div>
+          <fieldset class="form-group chips-opcion">
+            <legend class="form-label">Sistema con el que se liquida</legend>
+            ${Object.entries(SOURCE_SYSTEM_LABEL).map(([id, texto], i) => `<label class="chips-opcion__item"><input type="radio" name="js-client-source-system" value="${id}" ${i ? '' : 'checked'}><span>${texto}</span></label>`).join('')}
+          </fieldset>
           <div class="form-group">
             <label class="form-label">Notas internas (opcional)</label>
             <input type="text" class="form-input" id="js-client-notes" placeholder="Ej: CUIT, contacto, observaciones...">
@@ -842,13 +897,6 @@ async function showCreateModal(root, state) {
               <div class="form-group">
                 <label class="form-label">Código</label>
                 <input type="text" class="form-input" id="js-client-code" placeholder="Se genera solo a partir del nombre si lo dejás vacío" style="text-transform:uppercase;">
-              </div>
-              <div class="form-group">
-                <label class="form-label">Sistema de origen</label>
-                <select class="form-input" id="js-client-source-system">
-                  <option value="meta4">Meta4 / PeopleNet</option>
-                  <option value="axton">Axton IT</option>
-                </select>
               </div>
               <div class="form-group">
                 <label class="form-label">Equipo</label>
@@ -902,13 +950,16 @@ async function showCreateModal(root, state) {
       </div>
       <div class="modal__footer">
         <button class="btn btn--ghost" id="js-cancel-create">Cancelar</button>
-        <button class="btn btn--primary" id="js-confirm-create">Guardar</button>
+        <button class="btn btn--primary" id="js-confirm-create" disabled>Crear cliente</button>
       </div>
     </div>
   `;
   document.body.appendChild(overlay);
 
-  const close = () => overlay.remove();
+  const alTeclear = (e) => { if (e.key === 'Escape') close(); };
+  const close = () => { overlay.remove(); document.removeEventListener('keydown', alTeclear); };
+  document.addEventListener('keydown', alTeclear);
+  const sistema = (valor) => overlay.querySelector(`[name="js-client-source-system"][value="${valor}"]`);
 
   overlay.querySelector('#js-close-modal').addEventListener('click', close);
   overlay.querySelector('#js-cancel-create').addEventListener('click', close);
@@ -927,7 +978,7 @@ async function showCreateModal(root, state) {
     lastAutofilledName = match.name;
 
     overlay.querySelector('#js-client-code').value = match.code || '';
-    overlay.querySelector('#js-client-source-system').value = match.sourceSystem || 'meta4';
+    (sistema(match.sourceSystem) || sistema('meta4')).checked = true;
     overlay.querySelector('#js-client-team').value = match.team || '';
     overlay.querySelector('#js-client-consultant').value = match.consultant || '';
     overlay.querySelector('#js-client-pays').value = match.pays ?? '';
@@ -943,6 +994,29 @@ async function showCreateModal(root, state) {
     showToast(`Datos de "${match.name}" completados automáticamente. Podés cambiar lo que necesites.`, 'info');
   });
 
+  // Con qué código queda y si ya hay uno que se llama casi igual, antes de crearlo: el código no se cambia después, y dos
+  // altas del mismo cliente le parten el historial. Un parecido avisa y no frena: puede ser otra empresa del grupo.
+  const existentes = (await Promise.all([getClients(), getInactiveClients()])).flat();
+  const codigoInput = overlay.querySelector('#js-client-code');
+  const mostrarCodigo = async () => {
+    const nombre = nameInput.value.trim();
+    const base = codigoInput.value.trim() || nombre;
+    overlay.querySelector('#js-confirm-create').disabled = !nombre;
+    const parecido = clienteParecido(nombre, existentes);
+    const aviso = overlay.querySelector('#js-client-parecido');
+    aviso.hidden = !parecido;
+    aviso.textContent = parecido
+      ? `Ya tenés un cliente parecido: ${parecido.name}${parecido.active === false ? ' (está oculto)' : ''}. Si es el mismo, usá ese y no se parte el historial.` : '';
+    const linea = overlay.querySelector('#js-client-code-preview');
+    const codigo = nombre ? await previewClientCode(base) : '';
+    if (nombre !== nameInput.value.trim() || base !== (codigoInput.value.trim() || nombre)) return;   // siguió escribiendo
+    linea.hidden = !codigo;
+    linea.textContent = `Código: ${codigo}`;
+  };
+  nameInput.addEventListener('input', mostrarCodigo);
+  codigoInput.addEventListener('input', mostrarCodigo);
+  mostrarCodigo();
+
   overlay.querySelector('#js-confirm-create').addEventListener('click', async () => {
     const name = overlay.querySelector('#js-client-name').value.trim();
     const notes = overlay.querySelector('#js-client-notes').value.trim();
@@ -953,7 +1027,7 @@ async function showCreateModal(root, state) {
 
     const extra = {
       code:         overlay.querySelector('#js-client-code').value,
-      sourceSystem: overlay.querySelector('#js-client-source-system').value,
+      sourceSystem: overlay.querySelector('[name="js-client-source-system"]:checked').value,
       team:         overlay.querySelector('#js-client-team').value,
       consultant:   overlay.querySelector('#js-client-consultant').value,
       ccts,

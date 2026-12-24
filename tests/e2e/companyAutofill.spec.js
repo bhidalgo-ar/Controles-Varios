@@ -23,7 +23,7 @@ test('escribir el nombre de una compañía conocida completa el resto de los cam
   expect(detailsIsOpen).toBe(true);
 
   await expect(page.locator('#js-client-code')).toHaveValue('SIASA');
-  await expect(page.locator('#js-client-source-system')).toHaveValue('axton');
+  await expect(page.locator('[name="js-client-source-system"][value="axton"]')).toBeChecked();
   await expect(page.locator('#js-client-team')).toHaveValue('EQ_CANDELA');
   await expect(page.locator('#js-client-consultant')).toHaveValue('Celeste');
   await expect(page.locator('#js-client-pays')).toHaveValue('130');

@@ -12,16 +12,19 @@
 // importSeed.js sabe leer — no un formato paralelo.
 
 import {
-  getClients, getClient, updateClient, getControlConfigsForClient, saveControlConfig,
+  getClients, getClient, updateClient, getControlConfigsForClient, getFileProfiles, saveControlConfig,
   getConfig, setConfig, ADMIN_PASSWORD_CONFIG_KEY,
 } from '../db.js';
 import { resolveClientTolerance, normalizeTolerance } from '../controls/tolerance.js';
 import {
   LEGAJO_KEY_MODES, LEGAJO_KEY_MODE_LABELS, DEFAULT_LEGAJO_KEY_MODE, isValidLegajoKeyMode,
 } from '../utils/legajo.js';
-import { buildClientCatalogs } from './clientsList.js';
+import { buildClientCatalogs, nombreConfig, NOMBRE_CAMPO_CLIENTE } from './clientsList.js';
+import { montarEfectoDelMonto } from './efectoDelMonto.js';
+import { FILE_TYPES } from './fileTypes.js';
 import { buildSeedExport, textosLibres } from '../seed/exportSeed.js';
-import { tryAutoLoadSeed, revisarSeedPublicado } from '../seed/importSeed.js';
+import { cambiosSinPublicar, estadoDelCliente } from '../seed/cartera.js';
+import { leerBase, tryAutoLoadSeed, revisarSeedPublicado } from '../seed/importSeed.js';
 import { downloadBlob } from '../utils/exportData.js';
 import { showToast, showConfirm } from './toast.js';
 import { CONTROL_REGISTRY } from '../controls/registry.js';
@@ -125,7 +128,7 @@ async function renderPasswordGate(root) {
         </p>
         ${usandoArranque ? `
           <p class="text-sm" style="color:var(--color-warning);">
-            ⚠ Estás usando la contraseña de arranque, que está a la vista en el repo.
+            ${icon('aviso')} Estás usando la contraseña de arranque, que está a la vista en el repo.
             Cuando entres, cambiala desde «Cambiar contraseña».
           </p>` : ''}
         ${sinHttps ? `<div class="alert alert--warning" role="alert" style="margin-bottom:var(--sp-4);"><div>${esc(SIN_HTTPS)}</div></div>` : ''}
@@ -167,7 +170,7 @@ async function renderPasswordGate(root) {
 
 async function renderAdminPanel(root) {
   const clients = await getClients();
-  const state = { selectedClientId: clients[0]?.id ?? null };
+  const state = { selectedClientId: null };
 
   root.innerHTML = `
     <div class="page-content">
@@ -178,25 +181,15 @@ async function renderAdminPanel(root) {
         <div class="page-actions__buttons">
           <button class="btn btn--ghost btn--pill" id="js-admin-password-btn">${icon('llave')} Cambiar contraseña</button>
           <button class="btn btn--ghost btn--pill" id="js-admin-lock-btn">${icon('candado')} Salir del modo admin</button>
-          <button class="btn btn--primary btn--pill" id="js-admin-export-btn">${icon('bajar')} Exportar seed actualizado</button>
         </div>
       </div>
 
       <div id="js-admin-password-panel"></div>
 
-      ${clients.length === 0 ? `
-        <div class="empty-state"><p>Todavía no hay clientes cargados.</p></div>
-      ` : `
-        <div class="card" style="display:grid;grid-template-columns:240px 1fr;gap:var(--sp-4);padding:var(--sp-4);">
-          <div>
-            <label class="form-label">Cliente</label>
-            <select class="form-input" id="js-admin-client-select" size="12" style="height:auto;">
-              ${clients.map(c => `<option value="${c.id}">${esc(c.name)} (${esc(c.code || '—')})</option>`).join('')}
-            </select>
-          </div>
-          <div id="js-admin-client-detail"></div>
-        </div>
-      `}
+      <div id="js-admin-cambios"></div>
+      ${clients.length === 0
+        ? '<div class="empty-state"><p>Todavía no hay clientes cargados.</p></div>'
+        : '<div class="card cartera" id="js-admin-cartera"></div><div id="js-admin-client-detail"></div>'}
 
       <p style="margin-top:var(--sp-4);"><a href="#/">← Volver al inicio</a></p>
     </div>
@@ -207,7 +200,6 @@ async function renderAdminPanel(root) {
     window.location.hash = '#/';
   });
 
-  root.querySelector('#js-admin-export-btn').addEventListener('click', handleExport);
   root.querySelector('#js-admin-password-btn').addEventListener('click', () => {
     renderPasswordChangePanel(root);
   });
@@ -215,16 +207,87 @@ async function renderAdminPanel(root) {
   const { usandoArranque } = await currentPasswordHash();
   if (usandoArranque) await renderPasswordChangePanel(root, { aviso: true });
 
-  const select = root.querySelector('#js-admin-client-select');
-  if (select) {
-    select.addEventListener('change', () => {
-      state.selectedClientId = Number(select.value);
-      renderClientDetail(root, state);
-    });
-    select.value = String(state.selectedClientId);
+  root.querySelector('#js-admin-cartera')?.addEventListener('click', async (e) => {
+    const fila = e.target.closest('[data-client-id]');
+    if (!fila) return;
+    state.selectedClientId = Number(fila.dataset.clientId);
+    marcarElegido(root, state);
     await renderClientDetail(root, state);
-  }
+    root.querySelector('#js-admin-client-detail').scrollIntoView({ block: 'start', behavior: 'smooth' });
+  });
+  await refrescarResumen(root, state);
 }
+
+/** Lo que cambia cuando se guarda algo: la tabla de la cartera y lo que falta publicar. */
+async function refrescarResumen(root, state) {
+  await Promise.all([renderCartera(root, state), renderCambios(root)]);
+}
+
+const marcarElegido = (root, state) => root.querySelectorAll('#js-admin-cartera tr[data-client-id]').forEach(tr => {
+  tr.classList.toggle('cartera__fila--elegida', Number(tr.dataset.clientId) === state.selectedClientId);
+});
+
+const SISTEMA = { meta4: 'Meta4', axton: 'Axton' };
+
+async function renderCartera(root, state) {
+  const host = root.querySelector('#js-admin-cartera');
+  if (!host) return;
+  const filas = await Promise.all((await getClients()).map(async c => {
+    const [configs, perfiles] = await Promise.all([getControlConfigsForClient(c.code), getFileProfiles(c.code)]);
+    return { c, e: estadoDelCliente(c, { configs, perfiles }) };
+  }));
+  const cuenta = (listos, total) => (total
+    ? `<span class="status-dot status-dot--sm status-dot--${listos === total ? 'ok' : 'warn'}"></span> ${listos} de ${total}`
+    : '<span class="text-muted">No usa</span>');
+  host.innerHTML = `
+    <div class="cartera__scroll"><table>
+      <thead><tr><th>Cliente</th><th>Sistema</th><th class="cartera__num">Controles</th><th>Configuración propia</th><th>Columnas confirmadas</th><th>Para mirar</th></tr></thead>
+      <tbody>${filas.map(({ c, e }) => {
+        const falta = [e.datos.length && `Cargar ${listar(e.datos)}.`,
+          e.paneles.deFabrica.length && `Con valores de fábrica: ${listar(e.paneles.deFabrica.map(nombreDelPanel))}.`,
+          e.archivos.faltan.length && `Sin confirmar columnas: ${listar(e.archivos.faltan.map(t => FILE_TYPES[t]?.label || t))}.`].filter(Boolean);
+        return `
+        <tr data-client-id="${c.id}">
+          <td><button type="button" class="cartera__cliente">${esc(c.name)}</button><span class="text-sm text-muted">${esc(c.code || '')}</span></td>
+          <td>${esc(SISTEMA[c.sourceSystem] || c.sourceSystem || '—')}</td>
+          <td class="cartera__num">${e.controles}</td>
+          <td>${cuenta(e.paneles.propios, e.paneles.total)}</td>
+          <td>${cuenta(e.archivos.listos, e.archivos.total)}</td>
+          <td class="cartera__falta">${falta.length ? esc(falta.join(' ')) : '<span class="text-muted">Nada</span>'}</td>
+        </tr>`; }).join('')}</tbody>
+    </table></div>
+    <p class="text-sm text-muted cartera__nota">Tocá un cliente para editarlo. «Configuración propia» cuenta los paneles que se guardaron alguna vez; los demás corren con los
+      valores de fábrica, que no siempre son los de ese cliente. «Columnas confirmadas» se mira en este navegador: lo que confirmó otra persona en el suyo no se ve acá.</p>`;
+  marcarElegido(root, state);
+}
+
+/** Lo que cambió desde la última configuración publicada, y el botón que la baja. */
+async function renderCambios(root) {
+  const host = root.querySelector('#js-admin-cambios');
+  if (!host) return;
+  const cambios = cambiosSinPublicar(await buildSeedExport('admin'), await leerBase());
+  const lineas = !cambios ? [] : [
+    cambios.nuevos.length && `${cambios.nuevos.length === 1 ? 'Cliente nuevo' : 'Clientes nuevos'}: ${cambios.nuevos.join(', ')}.`,
+    ...cambios.clientes.map(c => `${c.code}: cambió ${listar(c.campos.map(f => (f === 'name' ? 'el nombre' : NOMBRE_CAMPO_CLIENTE[f] || f)))}.`),
+    ...cambios.configs.map(c => `${nombreConfig(c)}: ${c.sacada ? 'se sacó la configuración propia' : c.nueva ? 'configuración nueva' : 'configuración cambiada'}${
+      c.claves.length ? ` (${c.claves.map(k => PARAM_DEFS[k]?.label || k).join(', ')})` : ''}.`),
+  ].filter(Boolean);
+  host.innerHTML = `
+    <div class="card cartera__cambios">
+      <div>
+        <h3>${!cambios ? 'Configuración para el equipo' : lineas.length ? `Cambios sin publicar: ${lineas.length}` : 'No hay cambios sin publicar'}</h3>
+        ${!cambios ? '<p class="text-sm text-muted">Este navegador todavía no aplicó ninguna configuración publicada, así que no hay contra qué comparar para decir qué cambió.</p>'
+          : lineas.length ? `<ul>${lineas.map(l => `<li>${esc(l)}</li>`).join('')}</ul>`
+            : '<p class="text-sm text-muted">Lo que tiene este navegador es lo mismo que la última configuración que aplicó.</p>'}
+        ${cambios?.ausentes.length ? `<p class="text-sm text-muted">No van en el archivo porque están ocultos en este navegador: ${esc(cambios.ausentes.join(', '))}. A los demás no se les borran.</p>` : ''}
+      </div>
+      <button class="btn ${lineas.length ? 'btn--primary' : 'btn--ghost'} btn--pill" id="js-admin-export-btn">${icon('bajar')} Bajar la configuración para el equipo</button>
+    </div>`;
+  host.querySelector('#js-admin-export-btn').addEventListener('click', handleExport);
+}
+
+const listar = (xs) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} y ${xs.at(-1)}` : xs[0]);
+const nombreDelPanel = (clave) => nombreConfig({ clientCode: '', controlId: clave }).replace(/^ \/ /, '');
 
 async function handleExport() {
   try {
@@ -314,7 +377,7 @@ async function renderPasswordChangePanel(root, { aviso = false } = {}) {
       <h3 style="margin-top:0;">Cambiar contraseña de #/admin</h3>
       ${aviso ? `
         <p class="text-sm" style="color:var(--color-warning);margin-top:0;">
-          ⚠ Estás usando la contraseña de arranque, que está escrita en el código de un repo
+          ${icon('aviso')} Estás usando la contraseña de arranque, que está escrita en el código de un repo
           público. Cambiala por una tuya: queda guardada en este navegador y nunca se sube al repo.
         </p>` : ''}
       <p class="text-sm text-muted" style="margin-top:0;">
@@ -391,6 +454,7 @@ async function renderClientDetail(root, state) {
     : DEFAULT_LEGAJO_KEY_MODE;
 
   container.innerHTML = `
+    <div class="card" style="padding:var(--sp-5);margin-top:var(--sp-4);">
     <h3 style="margin-top:0;">${esc(client.name)} <span class="text-sm text-muted">(${esc(client.code || '—')})</span></h3>
 
     <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:var(--sp-3);">
@@ -419,15 +483,16 @@ async function renderClientDetail(root, state) {
         <label class="form-label">Dotación</label>
         <input type="number" class="form-input" id="js-admin-pays" min="0" value="${esc(client.pays ?? '')}">
       </div>
-      <div class="form-group">
+      <div class="form-group" style="grid-column:1/-1;">
         <label class="form-label">Diferencia a partir de ($)</label>
-        <input type="text" class="form-input" id="js-admin-diff-tolerance"
+        <input type="text" class="form-input" id="js-admin-diff-tolerance" style="max-width:240px;"
                inputmode="decimal" autocomplete="off"
                value="${esc(String(resolveClientTolerance(client)))}">
         <p class="text-sm text-muted" style="margin:var(--sp-1) 0 0;">
           Debajo de este monto no se marca diferencia en ningún control de este
-          cliente. También se edita en el panel "Umbrales" del wizard.
+          cliente. También se edita al cargar los archivos, en «Umbrales».
         </p>
+        <div id="js-admin-efecto"></div>
       </div>
       <div class="form-group">
         <label class="form-label">Clave en la extracción de Meta4</label>
@@ -523,7 +588,9 @@ async function renderClientDetail(root, state) {
       </table>
     </div>
     <button class="btn btn--primary" id="js-admin-save-configs-btn" style="margin-top:var(--sp-3);">Guardar configuración de controles</button>
+    </div>
   `;
+  montarEfectoDelMonto(container.querySelector('#js-admin-diff-tolerance'), container.querySelector('#js-admin-efecto'), client.code);
 
   container.querySelector('#js-admin-save-client-btn').addEventListener('click', async () => {
     const ccts = Array.from(container.querySelector('#js-admin-ccts').selectedOptions).map(o => o.value);
@@ -547,6 +614,7 @@ async function renderClientDetail(root, state) {
         },
       });
       showToast('Cliente actualizado.', 'success');
+      await refrescarResumen(root, state);
     } catch (err) {
       showToast(`Error al guardar el cliente: ${err.message}`, 'danger');
     }
@@ -574,6 +642,7 @@ async function renderClientDetail(root, state) {
         await saveControlConfig(client.code, controlId, { status, overrideReason });
       }
       showToast('Configuración de controles guardada.', 'success');
+      await refrescarResumen(root, state);
     } catch (err) {
       showToast(`Error al guardar la configuración: ${err.message}`, 'danger');
     }

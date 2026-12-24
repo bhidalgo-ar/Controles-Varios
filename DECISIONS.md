@@ -5060,6 +5060,53 @@ vacía es para mirar; una opcional sin asignar suele ser a propósito y sólo se
 los haberes y el neto, así que ahí cae cualquier concepto sin declarar en la configuración, y el texto lo dice. Se marca un renglón
 sólo si su efecto en el neto da al centavo lo que falta (entró dos veces, no entró, o sin aportes) y es el único que lo da.
 
+## D-162 — Modo admin: qué cuenta como «para mirar» y cómo se mide el efecto de un monto
+
+**Fecha:** 24/12/2026 · **Decidió:** Willy las pantallas (mockup aprobado); los criterios de abajo, la sesión.
+
+**Un panel sin guardar no es un error.** El control corre igual, con los valores de fábrica. Se nombra porque esos códigos salieron
+de la liquidación que había a mano cuando se armó el control. El catálogo de conceptos no se cuenta: sin uno propio vale el estándar.
+
+**Lo que cambió sin publicar** se compara contra la última configuración publicada que aplicó ese navegador (la base de D-150). Sin
+base no se dice nada. Una fila guardada sin nada adentro no es un cambio, y un cliente oculto se avisa aparte: no va en el archivo,
+pero tampoco se le borra a nadie.
+
+**El efecto de un monto** vuelve a medir la corrida guardada, no la recalcula ni la modifica. Vale porque los controles que usan el
+monto del cliente cuentan sus diferencias al mostrar el resultado; Novedades vs Liquidación las decide al correr y por eso se
+nombra aparte. Un test frena si un control nuevo hace lo mismo y nadie lo anotó.
+
+## D-163 — Inicio: en qué grupo cae un cliente y con qué botón sigue
+
+**Fecha:** 24/12/2026 · **Decidió:** Willy la pantalla (mockup aprobado); los criterios de abajo, la sesión.
+
+**Los grupos.** «Para empezar» es no tener ningún resultado en el mes. «Cerrados» es que la corrida que vale de todos los controles
+corridos esté marcada como revisada, tenga o no diferencias: revisar es haberlas mirado. El resto está «En revisión». Los controles que
+el cliente tiene y nadie eligió este mes no cuentan, porque la app no sabe cuáles tocaban.
+
+**Un amarillo sin diferencias** es un control que no comparó nada (D-107): dice «sin comparar», nunca «dentro del umbral».
+
+**El botón de un mes sin correr** repite lo de la última vez: Paquete Meta4 o elegir controles. Sin historial, va al paquete si todos
+los controles del cliente salen de ahí.
+
+**Los meses anteriores** se leen después de mostrar la lista, porque son los resultados de toda la cartera. Un mes sin corridas dice
+«sin correr»: desde cuándo es cliente no está guardado y no se supone.
+
+**Cliente parecido:** mismo nombre sin acentos, puntuación ni tipo de sociedad, o uno adentro del otro desde cinco letras. Avisa y
+no frena, porque puede ser otra empresa del mismo grupo.
+
+## D-164 — Asistente: qué controles vienen marcados y por qué el grupo no está en el registry
+
+**Fecha:** 24/12/2026 · **Decidió:** Willy las pantallas (mockup aprobado); los criterios de abajo, la sesión.
+
+**Vienen marcados** todos los controles elegidos en el último mes anterior al actual que tenga corridas del asistente, junten una o
+varias. Los del Paquete Meta4 no cuentan: se corren en su pantalla. Si el último no fue el mes pasado, la pantalla dice cuál fue.
+
+**El grupo de cada control** está en `js/controls/elegirControles.js` y no en el registry porque no cambia cómo corre: es dónde se lo
+busca. Un control sin grupo aparece en «Otros» y un test lo frena. La frase de cada renglón es la de la Guía, para no escribirla dos veces.
+
+**Abrir un resultado antes de que termine la corrida** muestra lo mismo que se va a guardar. Se guarda igual que antes, todo junto al
+final: si se cancela, lo que se estaba mirando no queda.
+
 ## D-140 — El verde sólo sale si de verdad se comparó
 
 **Fecha:** 24/12/2026 · **Decidió:** Guille, al aprobar las recomendaciones del informe de auditoría del código. Lo que
