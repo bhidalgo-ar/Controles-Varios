@@ -496,7 +496,8 @@ const HISTORIA = ['2026-07', '2026-08', '2026-09'].map(m => ({ legajo: '9', fec_
   assert('netos: con el umbral del cliente en 12,5 el legajo no se marca', rc.filas.find(f => f.legajo === '2')?.alerta === false && rc.umbralPct === '12,5', rc);
   assert('netos: el umbral del cliente se declara en el resultado', rc.parametrosCliente.some(x => x.nombre === 'umbral_neto_pct' && x.valor === 12.5), rc.parametrosCliente);
   // Sin nadie para comparar (nadie cobró el mes anterior), el resultado igual dice el umbral del cliente.
-  const altas = { ...tablas, acumulado_largo: filas.filter(f => f.fec_pago !== '2026-10-28') };
+  const altas = { ...tablas, acumulado_largo: [...filas.filter(f => f.fec_pago !== '2026-10-28'),
+    { legajo: '9', fec_pago: '2026-10-28', fec_imputacion: '2026-10-01', columna: 'IMP_SUELDO', valor: '0' }] };
   const ra = runM4pNetos([], [], { paquete: armarPaquete(altas, { parametros: { cliente: { umbral_neto_pct: 12.5 } } }), period: PERIODO, carga: { ...carga, tablas: altas } });
   assert('netos: sin nadie para comparar, se informa el umbral del cliente', ra.umbralPct === '12,5' && ra.parametrosCliente.some(x => x.nombre === 'umbral_neto_pct'), ra);
   assert('netos: un umbral de cero o de texto no vale y se avisa', [0, -5, 101, '15'].every(v => resolverParametros({ cliente: { umbral_neto_pct: v } }).valores.umbral_neto_pct === 10 && resolverParametros({ cliente: { umbral_neto_pct: v } }).avisos.length === 1));
