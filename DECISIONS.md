@@ -5837,3 +5837,34 @@ Campari, Copetro, Finadiet, TIM, DLA, Carrier y Lowsedo): 16 de 21 controles cad
 
 **Queda para que lo defina Willy:** en DLA, Valores forzados marca a 171 legajos porque el sueldo cargado no es el que se paga: la fórmula de
 Meta4 lo calcula desde la Compensación Total. Es un aviso de más; no se tocó porque cambia el criterio del control.
+
+## D-173 — Variación de netos: el feriado y la suspensión se miran de las dos formas
+
+**Fecha:** 24/12/2026 · **Decidió:** Willy que cuentan como habituales, en Axton y en Meta4; la sesión, cómo. Completa D-119 y D-144.
+
+El control saca del neto lo que el legajo no cobró en alguno de los tres meses anteriores. Con el feriado y la suspensión eso marca de más: cuando
+reemplazan horas, sacarlos deja un agujero en el sueldo. Como en 09/2026 no hubo feriado, pasa en octubre, noviembre y diciembre.
+
+**Por qué no se cuentan siempre como habituales:** en varios clientes de Meta4 el feriado se paga además del sueldo entero, y contarlo siempre
+marca legajos nuevos: en Finadiet 11/2026 pasa de 38 a 53.
+
+**Regla:** si un legajo se marca y tiene un feriado o una suspensión no habitual, se vuelve a medir contándolo como habitual. Si así no varía más del
+umbral, no se marca y el legajo lo dice. Nunca suma marcas. Se reconoce por el nombre del concepto; el feriado trabajado, el plus y los adicionales
+quedan afuera. La suspensión son dos conceptos, las horas que se descuentan y lo que se paga por ellas (en POP, 1694 y 503818): se cuentan
+juntos. Un descuento por suspensión sin su pago queda afuera, para que no tape un aumento.
+
+**Verificado** con archivos reales, antes y después:
+
+| Paquete | Antes | Después |
+| --- | --- | --- |
+| POP 10/2026 (302 legajos) | 202 | 90 |
+| POP 11/2026 (303) | 69 | 26 |
+| Copetro, julio a noviembre (5 meses) | 248 | 235 |
+| Finadiet, julio a noviembre | 204 | 199 |
+| Carrier, julio a noviembre | 402 | 401 |
+| Sportline, PGI, Ford y Lowsedo, julio a noviembre | igual | igual |
+
+Los demás clientes de Meta4 con paquete (Aysa, Bonafide, Campari, DLA, GSMA, TIM y TPA) no pagaron esos conceptos en los meses comparados.
+
+**Lo que se resigna:** un feriado que se paga aparte puede tapar una baja del sueldo, hasta por lo que vale el feriado. Las 19 que salen en Meta4
+variaban entre 10 y 17 %; 13 son de Copetro, con jornalizados: en la mayoría el jornal baja cuando sube el feriado. El script de Python no tiene esta regla.

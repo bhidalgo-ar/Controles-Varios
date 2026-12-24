@@ -223,7 +223,7 @@ function normCbu(v) {
  * Se usa UTC en todos los casos para que el resultado no dependa de la zona
  * horaria del navegador.
  */
-function toIsoDate(v) {
+export function toIsoDate(v) {
   if (v === null || v === undefined || String(v).trim() === '') return null;
 
   if (v instanceof Date && !isNaN(v)) return v.toISOString().slice(0, 10);

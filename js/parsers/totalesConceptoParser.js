@@ -58,7 +58,22 @@ const COLUMNS = {
   codigoHaber:    ['Codigo Haber', 'Código Haber'],
   sectorInterno:  ['Sector Interno'],
   calProfesional: ['Cal. Profesional', 'Calificacion Profesional', 'Calificación Profesional'],
+  // Las dos de abajo las usa sólo `readTotalesConcepto`: el paquete de Axton necesita saber si
+  // un concepto suma, descuenta o es de la empresa, y la fecha de egreso.
+  grupo:  ['Grupo'],
+  egreso: ['Egreso', 'Fecha Egreso'],
 };
+
+/**
+ * El Listado Tabular guardado en una sola fila de encabezados trae el mes pegado al nombre de la
+ * columna: "Importe 11/2026", "Cant 11/2026" (visto en un export real, 24/12/2026). Devuelve
+ * [nombre sin el mes, 'AAAA-MM'] o [encabezado, null]. "ImporteFac 11/2026" y "DifImporte
+ * 11/2026" son otras columnas y quedan con su nombre.
+ */
+function sinMes(header) {
+  const m = String(header ?? '').replace(/\u00a0/g, ' ').trim().match(/^(.*\S)\s+(\d{2})\/(\d{4})$/);
+  return m ? [m[1], `${m[3]}-${m[2]}`] : [header, null];
+}
 
 // Columna → clave de la fila que sale del parser.
 const ROW_KEYS = {
@@ -275,7 +290,7 @@ function leerTablaXlsx(arrayBuffer, { preferSheet = null } = {}) {
   const primeraDatos = idxLegajo + (haySubfila ? 2 : 1);
   const rows = [];
   const filasArchivo = [];
-  const esNumero = headers.map(h => [...COLUMNS.importe, ...COLUMNS.cantidad].some(n => normHeader(n) === normHeader(h)));
+  const esNumero = headers.map(h => [...COLUMNS.importe, ...COLUMNS.cantidad].some(n => normHeader(n) === normHeader(sinMes(h)[0])));
   aoa.slice(primeraDatos).forEach((f, i) => {
     if (!Array.isArray(f)) return;
     const cruda = crudas[primeraDatos + i] || [];
@@ -491,6 +506,22 @@ export function readTotalesConcepto(arrayBuffer) {
     }
   }
 
+  // Con el mes en la fila de arriba, un archivo de dos meses trae dos columnas "Importe" iguales: tampoco se elige una.
+  const importes = headers.filter(h => COLUMNS.importe.some(n => normHeader(n) === normHeader(h))).length;
+  if (importes > 1) throw new Error(`El reporte trae ${importes} columnas "Importe", una por mes: bajalo de a un período.`);
+
+  // "Importe 11/2026": la columna del mes. Con más de un mes en el archivo no se elige uno.
+  let mesDeColumna = null;
+  for (const col of ['importe', 'cantidad']) {
+    if (idx[col] !== undefined) continue;
+    const delMes = headers.map((h, i) => [i, ...sinMes(h)])
+      .filter(([, nombre, mes]) => mes && COLUMNS[col].some(n => normHeader(n) === normHeader(nombre)));
+    if (delMes.length > 1) {
+      throw new Error(`El reporte trae más de un mes (${delMes.map(([i]) => `"${headers[i]}"`).join(', ')}): bajalo de a un período.`);
+    }
+    if (delMes.length) { idx[col] = delMes[0][0]; mesDeColumna = delMes[0][2]; }
+  }
+
   const faltantes = REQUIRED_CRUCE.filter(col => idx[col] === undefined);
   if (faltantes.length) {
     throw new Error(
@@ -540,6 +571,9 @@ export function readTotalesConcepto(arrayBuffer) {
       centroCosto: idx.centroCosto === undefined ? null : (celdas[idx.centroCosto] ?? null),
       fila: nroFila,
     };
+    for (const col of ['grupo', 'ingreso', 'egreso']) {
+      if (idx[col] !== undefined) row[col] = String(celdas[idx[col]] ?? '').trim() || null;
+    }
     // La clave `cantidad` sólo existe si el reporte trae la columna: así el
     // control distingue "no está en el archivo" de "vino vacía" (D-065).
     if (idx.cantidad !== undefined) row.cantidad = toNum(celdas[idx.cantidad]);
@@ -598,7 +632,7 @@ export function readTotalesConcepto(arrayBuffer) {
       conceptos: [...rotulosPorCodigo.keys()],
       codigosConVariosRotulos,
       liquidaciones: [...liquidaciones],
-      periodo:      meta?.period || periodoDeLasLiquidaciones(liquidaciones),
+      periodo:      meta?.period || mesDeColumna || periodoDeLasLiquidaciones(liquidaciones),
       empresa:      meta?.empresa || null,
       filasIgnoradas,
       filasSinCodigo,

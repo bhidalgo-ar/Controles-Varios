@@ -1128,6 +1128,13 @@ const EXCLUIDOS_HABITUALES = [
   ['enfermedad', /enfermedad|accidente/],
 ];
 
+/**
+ * Feriado y suspensión que pueden reemplazar horas del sueldo (D-173), por el nombre del concepto. El feriado
+ * trabajado, el plus y los adicionales no: se suman al sueldo.
+ */
+const SUSPENSION_RE = /suspen|\bsusp\b|\b223\b/;
+const FERIADO_O_SUSPENSION = (n) => (/feriad/.test(n) || SUSPENSION_RE.test(n)) && !/trab|plus|adic|recarg|\bdif|\b(50|100)\b/.test(n);
+
 const g = (dic, mes, col) => dic.get(mes)?.get(col) || 0;
 
 /** ¿Cobró la columna ese mes, por mes de imputación? Lo liquidado en el mes, o un ajuste que no sea chico. */
@@ -1195,6 +1202,8 @@ function runM4pNetosCalculo(_primaryRows, _tabRows, mapping) {
     const hit = EXCLUIDOS_HABITUALES.find(([, re]) => nombres(col).some(n => re.test(n)));
     if (hit) excl.set(col, hit[0]);
   }
+  const feriados = new Set(colsEval.filter(col => nombres(col).length && nombres(col).every(FERIADO_O_SUSPENSION)));
+  const suspensiones = new Set([...feriados].filter(col => nombres(col).every(n => SUSPENSION_RE.test(n))));
   const colIg = p.col('ganancias');
   const M = period, P = mesMas(period, -1);
   // Los aportes de cada legajo, para saber cuánto le descontaron por lo no habitual. Una columna que no
@@ -1331,7 +1340,7 @@ function runM4pNetosCalculo(_primaryRows, _tabRows, mapping) {
     // saca de los dos meses. Habitual = lo cobró en cada uno de los meses
     // anteriores en que cobró algo (un ingreso reciente tiene menos historia).
     const previos = ventana.filter(x => [...(nor.get(x)?.values() || [])].some(v => v));
-    const nh = [];
+    const faltaron = [];
     const avisosChicos = [];
     if (previos.length) {
       for (const col of colsEval) {
@@ -1339,47 +1348,81 @@ function runM4pNetosCalculo(_primaryRows, _tabRows, mapping) {
         if (!vm && !vp) continue;
         const ref = Math.max(Math.abs(vm), Math.abs(vp));
         if (previos.some(x => !presente(nor, rimp, x, col, ref))) {
-          nh.push(col);
+          faltaron.push(col);
           const chicos = ajustesChicos(nor, rimp, previos, col, ref);
           if (chicos.length) {
             const quien = p.conceptosDeColumna(col).map(c => `${idNum(c.ID_CONCEPTO)} "${String(c.NOMBRE_LARGO ?? '').trim()}"`).join(' / ') || 'sin concepto en el catálogo';
-            avisosChicos.push(`${quien} (columna ${col}): ${chicos.map(([x, v]) => `${fmtNum(centavos(v))} imputado a ${x}`).join(', ')}`);
+            avisosChicos.push([col, `${quien} (columna ${col}): ${chicos.map(([x, v]) => `${fmtNum(centavos(v))} imputado a ${x}`).join(', ')}`]);
           }
         }
       }
     }
-    const txtChico = avisosChicos.length
-      ? ` Aviso: pago de ajuste chico, no cuenta como cobro del concepto (menos del ${Math.round(AJUSTE_CHICO * 100)} % de lo que vale en los meses comparados), y por eso el concepto se toma como no habitual: ${avisosChicos.join('; ')}.`
-      : '';
-    const nhA = sumar(nh.map(x => g(nor, M, x)));
-    const nhB = sumar(nh.map(x => g(nor, P, x)));
     const antA = anticipos(nor, rpag, M);
     const antB = anticipos(nor, rpag, P);
     const sinPagar = centavos(antA.des - antA.cub);
-    let ha = centavos(na - ra - nhA - antA.neutraliza);
-    let hb = centavos(nbEmp - rbEmp - nhB - antB.neutraliza + (o.neto - o.retro));
-    // De lo no habitual se sacó el bruto, pero sus descuentos siguen adentro del
-    // neto: sin esto, un SAC sano baja el habitual cerca de un 10 % y al mes
-    // siguiente lo sube. Se devuelve lo que se puede comprobar en el propio
-    // legajo; lo que no se puede comprobar se estima, y sólo hasta emparejar los
-    // dos meses. Lo que sobra es un descuento de verdad (un embargo, un préstamo) y cuenta.
-    const dev = devolucion({ nor, nh, nhA, nhB, otraEmpresa: !!o.neto });
-    const devA = dev.dar('A', hb - ha), devB = dev.dar('B', ha - hb);
-    ha = centavos(ha + devA.total);
-    hb = centavos(hb + devB.total);
-    // Haberes habituales (Guille, 04/12/2026): sin horas extras, vacaciones,
-    // enfermedad ni lo no habitual. También marcan (PQA-1): el neto puede quedar
-    // quieto porque un aumento y un descuento se tapan.
-    const colsHH = colsEval.filter(x => !excl.has(x) && !nh.includes(x));
-    const hhA = centavos(sumar(colsHH.map(x => g(nor, M, x))));
-    const hhB = o.neto ? null : centavos(sumar(colsHH.map(x => g(nor, P, x))));
-    const varHh = hhB && hhB > 0 ? Math.round((hhA / hhB - 1) * 10000) / 100 : null;
-    // Los mismos haberes con vacaciones y enfermedad: quien se toma vacaciones
-    // cobra menos sueldo y no le cambió nada; ése no se marca por sus haberes.
+    // Sin neto el mes anterior no se compara: su umbral no se usa y no se lista entre los parámetros del cliente.
+    const umbral = centavos(nb) ? p.usarParam('umbral_neto_pct', parametrosCliente, leg, period) : p.param('umbral_neto_pct', leg, period);
+    const fuera = (v) => v !== null && Math.abs(v) > umbral;
+    const varPct = centavos(nb) ? redondoPct((na / nb - 1) * 100) : null;
     const colsAus = colsEval.filter(x => ['vacaciones', 'enfermedad'].includes(excl.get(x)));
-    const hvA = hhA + sumar(colsAus.map(x => g(nor, M, x)));
-    const hvB = hhB === null ? 0 : hhB + sumar(colsAus.map(x => g(nor, P, x)));
-    const varHv = hvB > 0 ? (hvA / hvB - 1) * 100 : null;
+
+    /** Las variaciones del legajo sacando de los dos meses las columnas `nh`. */
+    const medir = (nh) => {
+      const nhA = sumar(nh.map(x => g(nor, M, x)));
+      const nhB = sumar(nh.map(x => g(nor, P, x)));
+      let ha = centavos(na - ra - nhA - antA.neutraliza);
+      let hb = centavos(nbEmp - rbEmp - nhB - antB.neutraliza + (o.neto - o.retro));
+      // De lo no habitual se sacó el bruto, pero sus descuentos siguen adentro del
+      // neto: sin esto, un SAC sano baja el habitual cerca de un 10 % y al mes
+      // siguiente lo sube. Se devuelve lo que se puede comprobar en el propio
+      // legajo; lo que no se puede comprobar se estima, y sólo hasta emparejar los
+      // dos meses. Lo que sobra es un descuento de verdad (un embargo, un préstamo) y cuenta.
+      const dev = devolucion({ nor, nh, nhA, nhB, otraEmpresa: !!o.neto });
+      const devA = dev.dar('A', hb - ha), devB = dev.dar('B', ha - hb);
+      ha = centavos(ha + devA.total);
+      hb = centavos(hb + devB.total);
+      // Haberes habituales (Guille, 04/12/2026): sin horas extras, vacaciones,
+      // enfermedad ni lo no habitual. También marcan (PQA-1): el neto puede quedar
+      // quieto porque un aumento y un descuento se tapan.
+      const colsHH = colsEval.filter(x => !excl.has(x) && !nh.includes(x));
+      const hhA = centavos(sumar(colsHH.map(x => g(nor, M, x))));
+      const hhB = o.neto ? null : centavos(sumar(colsHH.map(x => g(nor, P, x))));
+      const varHh = hhB && hhB > 0 ? Math.round((hhA / hhB - 1) * 10000) / 100 : null;
+      // Los mismos haberes con vacaciones y enfermedad: quien se toma vacaciones
+      // cobra menos sueldo y no le cambió nada; ése no se marca por sus haberes.
+      const hvA = hhA + sumar(colsAus.map(x => g(nor, M, x)));
+      const hvB = hhB === null ? 0 : hhB + sumar(colsAus.map(x => g(nor, P, x)));
+      const varHv = hvB > 0 ? (hvA / hvB - 1) * 100 : null;
+      const varHabPct = hb > 0 ? redondoPct((ha / hb - 1) * 100) : null;
+      // Manda la variación sin retroactivos, anticipos cubiertos ni no habituales (Guille, 03/12 y 09/12/2026): un neto
+      // que sube sólo por el SAC, un retroactivo o un no habitual se informa y no se marca. Sin neto habitual el mes
+      // anterior, la variación cruda.
+      const varia = varHabPct !== null ? fuera(varHabPct) : fuera(varPct);
+      const variaHh = varHh !== null && fuera(varHh) && fuera(varHv) && (varHh > 0) === (varHv > 0);
+      return { nh, nhA, nhB, ha, hb, devA, devB, hhA, hhB, varHh, varHabPct, varia, variaHh };
+    };
+    let medido = medir(faltaron);
+    // El feriado y la suspensión reemplazan horas en unos clientes y se suman al sueldo en otros (D-173). Sacarlos
+    // marca de más en los primeros y contarlos marca de más en los segundos: se marca lo que varía de las dos formas.
+    // La suspensión son dos conceptos, las horas que se descuentan y lo que se paga por ellas: el descuento cuenta
+    // sólo si vino el pago. Uno suelto (una sanción, una inasistencia) se sigue sacando.
+    const seCobro = (c) => g(nor, M, c) > 0 || g(nor, P, c) > 0;
+    const suspensionPaga = [...suspensiones].some(seCobro);
+    const conFeriado = centavos(nb) === 0 ? [] : faltaron.filter(c => feriados.has(c) && (seCobro(c) || (suspensionPaga && suspensiones.has(c))));
+    let txtFeriado = '';
+    if (conFeriado.length && (medido.varia || medido.variaHh)) {
+      const contandolo = medir(faltaron.filter(c => !conFeriado.includes(c)));
+      if (!contandolo.varia && !contandolo.variaHh) {
+        medido = contandolo;
+        txtFeriado = ` El feriado o la suspensión (${conFeriado.join(', ')}) se cuenta como habitual: así el neto no varía más del umbral`
+          + `${fuera(contandolo.varHh) ? ', y lo que se mueve en los haberes es sueldo que pasó a vacaciones o enfermedad, o al revés' : ''}.`;
+      }
+    }
+    const { nh, nhA, nhB, ha, hb, devA, devB, hhA, hhB, varHh, varia, variaHh } = medido;
+    const chicosFuera = avisosChicos.filter(([col]) => nh.includes(col)).map(([, t]) => t);
+    const txtChico = chicosFuera.length
+      ? ` Aviso: pago de ajuste chico, no cuenta como cobro del concepto (menos del ${Math.round(AJUSTE_CHICO * 100)} % de lo que vale en los meses comparados), y por eso el concepto se toma como no habitual: ${chicosFuera.join('; ')}.`
+      : '';
     const txtCtx = hhB !== null
       ? ` Haberes habituales (sin horas extras, vacaciones, enfermedad ni no habituales): ${fmtNum(hhA)} contra ${fmtNum(hhB)} (${varHh === null ? 'sin base' : pct(varHh)}).`
       : ` Haberes habituales del mes (sin horas extras, vacaciones, enfermedad ni no habituales): ${fmtNum(hhA)}; el mes anterior se cobró en otra empresa y no hay detalle de haberes.`;
@@ -1425,16 +1468,9 @@ function runM4pNetosCalculo(_primaryRows, _tabRows, mapping) {
       filas.push(fila);
       continue;
     }
-    fila.varPct = redondoPct((na / nb - 1) * 100);
-    fila.varHabPct = hb > 0 ? redondoPct((ha / hb - 1) * 100) : null;
-    const umbral = p.usarParam('umbral_neto_pct', parametrosCliente, leg, period);
+    fila.varPct = varPct;
+    fila.varHabPct = medido.varHabPct;
     umbrales.add(umbral);
-    const fuera = (v) => v !== null && Math.abs(v) > umbral;
-    // Manda la variación sin retroactivos, anticipos cubiertos ni no habituales (Guille, 03/12 y 09/12/2026): un neto
-    // que sube sólo por el SAC, un retroactivo o un no habitual se informa y no se marca. Sin neto habitual el mes
-    // anterior, la variación cruda.
-    const varia = fila.varHabPct !== null ? fuera(fila.varHabPct) : fuera(fila.varPct);
-    const variaHh = varHh !== null && fuera(varHh) && fuera(varHv) && (varHh > 0) === (varHv > 0);
     if (variaHh && !varia) fila.marcaPorHaberes = true;
     fila.alerta = varia || variaHh || conAnt;
     if (fila.alerta) {
@@ -1444,11 +1480,11 @@ function runM4pNetosCalculo(_primaryRows, _tabRows, mapping) {
         : !varia ? 'La variación queda dentro del umbral, pero hay un anticipo descontado sin pagar.'
         : fila.varHabPct === null ? 'Sin neto habitual el mes anterior para comparar.'
           : 'La variación sigue sin retroactivos, anticipos cubiertos ni no habituales.';
-      fila.obs = `${base}${txtDev}${txtOtra}${txtAnt}${txtReingreso}${txtCtx}${txtChico}`;
+      fila.obs = `${base}${txtFeriado}${txtDev}${txtOtra}${txtAnt}${txtReingreso}${txtCtx}${txtChico}`;
     } else if (fuera(fila.varPct)) {
       fila.sugerencia = 'explicado';
-      fila.obs = `Informativo: el neto varía ${pct(fila.varPct)}, pero sin retroactivos, anticipos cubiertos ni no habituales (SAC incluido) queda en ${pct(fila.varHabPct)}, dentro del umbral: no se marca.${txtDev}${txtOtra}${txtReingreso}${txtCtx}${txtChico}`;
-    } else if (reingreso) fila.obs = `${txtReingreso}${txtCtx}`.trim();
+      fila.obs = `Informativo: el neto varía ${pct(fila.varPct)}, pero sin retroactivos, anticipos cubiertos ni no habituales (SAC incluido) queda en ${pct(fila.varHabPct)}, dentro del umbral: no se marca.${txtFeriado}${txtDev}${txtOtra}${txtReingreso}${txtCtx}${txtChico}`;
+    } else if (reingreso || txtFeriado) fila.obs = `${txtFeriado}${txtReingreso}${txtCtx}`.trim();
     if (reingreso && !fila.alerta) fila.aviso = true;
     filas.push(fila);
   }
@@ -1475,6 +1511,7 @@ function runM4pNetosCalculo(_primaryRows, _tabRows, mapping) {
   base.notas.push(`Se marca si el neto sin retroactivos, anticipos cubiertos ni no habituales (el SAC es no habitual) varía más del ${umbralTxt} % (sin ese neto el mes anterior, el neto entero), si los haberes habituales varían más de ese porcentaje (y no es sólo sueldo que pasó a vacaciones o enfermedad, o al revés), o si hay un anticipo descontado sin pagar (eso siempre, aunque se repita todos los meses). Si sólo el neto entero pasa el umbral, se informa en el legajo y no se marca.`);
   base.notas.push(`No habitual = haber (de los que suman al total "Haberes") que el legajo no cobró en alguno de los ${MESES_HABITUAL} meses anteriores al controlado, mirado por mes de imputación; `
     + `un ajuste de menos del ${Math.round(AJUSTE_CHICO * 100)} % no cuenta, y si eso lo vuelve no habitual se avisa en el legajo. Se saca de los dos meses. `
+    + 'Con el feriado y la suspensión se mira de las dos formas, porque pueden reemplazar horas del sueldo: si contándolos como habituales el legajo no varía, no se marca y se dice en el legajo. No vale para el feriado trabajado, el plus por feriado ni un descuento por suspensión que vino sin su pago. '
     + 'Lo que descontó no puede parecer una baja del neto habitual, así que se le devuelve: los aportes que subieron en el propio legajo por eso (hasta el 17 % de lo no habitual) y lo que subió Ganancias (hasta el 35 %, su alícuota máxima). '
     + 'Lo que pasa de ahí es un descuento de verdad y cuenta. En cada legajo dice cuánto se devolvió.');
   if (aportesSinDato.length) {

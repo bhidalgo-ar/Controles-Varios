@@ -79,6 +79,7 @@ const COLUMNS = {
   cuil:           ['CUIL', 'CUIT'],
   ingreso:        ['Ingreso', 'Fecha Ingreso', 'F. Ingreso'],
   egreso:         ['Egreso', 'Fecha Egreso', 'F. Egreso'],
+  fechaPago:      ['F.R.P.'],   // fecha real de pago: sale sólo con algunos diseños del reporte
   convenio:       ['Convenio'],
   categoria:      ['Categoría', 'Categoria'],
   cargo:          ['Cargo'],
@@ -99,6 +100,7 @@ const ROW_KEYS = {
   cuil:           'cuil',
   ingreso:        'ingreso',
   egreso:         'egreso',
+  fechaPago:      'fecha_pago',
   convenio:       'convenio',
   categoria:      'categoria',
   cargo:          'cargo',
@@ -113,7 +115,7 @@ const ROW_KEYS = {
 };
 
 // Fechas de ficha: se normalizan a 'YYYY-MM-DD'. El resto sale como texto.
-const FECHAS = new Set(['ingreso', 'egreso']);
+const FECHAS = new Set(['ingreso', 'egreso', 'fechaPago']);
 
 // Los grupos Cant/Imp que NO son un concepto: totalizadores de la liquidación.
 const TOTALIZADORES = {

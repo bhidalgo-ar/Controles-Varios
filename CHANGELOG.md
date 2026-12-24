@@ -7,6 +7,22 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(paquete-meta4): Variación de netos no marca al legajo cuando el cambio lo explica un feriado o una suspensión — 2026-12-24
+
+El feriado y la suspensión pueden reemplazar horas del sueldo, y sacarlos por no habituales marcaba de más. Si contándolos como habituales el
+legajo no varía, no se marca y se dice en el legajo. En POP 10/2026 baja de 202 a 90 y en 11/2026 de 69 a 26; en siete clientes de Meta4, de julio a
+noviembre, dejan de marcarse 19 y no se suma ninguno (D-173).
+
+### feat(paquete-axton): lector de los reportes de Axton para los controles del paquete — 2026-12-24
+
+Los reportes que se bajan a mano de Axton (Totales de Concepto, Tabulado, Reporte de Legajos y Listado de Acreditación) se pasan a la forma del
+paquete de Meta4 y corren los mismos controles. **Todavía no hay pantalla**: corre con `scripts/correr-paquete-local.mjs --sistema axton`.
+Con POP 11/2026 corren nueve con resultado útil. Ver `specs/importador-paquete-axton.md`.
+
+En la app cambian cuatro cosas chicas. **Acreditación bancaria** acepta el listado de Axton cuando un recibo da cero, que viene con el neto en
+blanco, usa la fecha de cada renglón y aclara que ese listado no es del banco.
+Novedades vs Liquidación corta si el Totales de Concepto trae dos columnas «Importe», una por mes: antes tomaba la primera. El Totales de Concepto se lee también con el mes en el encabezado («Importe 11/2026»). El Tabulado de Axton lee la fecha de pago (F.R.P.).
+
 ### fix(paquete-meta4): lo que falló al correr los controles con más clientes reales — 2026-12-24
 
 Los controles que corren solos se probaron con ocho paquetes reales de seis clientes, con sus planillas y archivos de banco (D-172).
@@ -1916,7 +1932,6 @@ Respuestas de Guille del 06 y 07/12. Detalle en la spec del importador §15.10 y
 - Ver `specs/vista-estandar-resultados.md` (§8 y §9 al día), `specs/finadiet-asiento-remuneraciones.md`,
   `specs/conta-desglosada-asiento.md`, **D-084, D-085**.
 
-
 ### feat(ui): barra estándar y planilla con bandas en el lote Axton/general — 2026-08-20
 
 - **Es la tanda 3 de `specs/vista-estandar-resultados.md`** (§9, punto 3): nueve pantallas pasan a la vista
@@ -2057,7 +2072,6 @@ Respuestas de Guille del 06 y 07/12. Detalle en la spec del importador §15.10 y
 - Ver `specs/vista-estandar-resultados.md` (§8 y §9 al día), D-073, **D-087**. Integrada a `main` el
   2026-08-21 junto con las otras siete tandas paralelas (D-088); sigue pendiente que Willy mire las dos
   pantallas en el navegador.
-
 
 ### feat(ui): arranca la vista estándar — piezas compartidas + Acumuladores Ganancias migrado de punta a punta — 2026-08-20
 
