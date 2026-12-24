@@ -732,9 +732,12 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
       const devueltoDetalle = ajustesAlNeto.map(({ code, factor }) => {
         const col = colByCode[code];
         if (!col || esColumnaDeUnidades(col)) return null;
-        const v = (sumColumn(group, col) ?? 0) * factor;
+        const total = sumColumn(group, col) ?? 0;
+        const v = total * factor;
         if (Math.abs(v) <= REDONDEO_EPS) return null;
-        return { code, label: CODE_LABELS[code] || String(col).replace(/^\d+[-_]/, ''), importe: v,
+        const label = (CODE_LABELS[code] || String(col).replace(/^\d+[-_]/, ''))
+          + (isDiff(Math.abs(v) - Math.abs(total), REDONDEO_EPS) ? ` (de un total de ${fmt(total)})` : '');
+        return { code, label, importe: v,
           ...((c.anticipoPagado || []).includes(code) ? { pagado: true } : {}) };
       }).filter(Boolean);
       const devuelto = sum0(group, (c.devolverAlNeto || []).filter(x => !(c.anticipoDescontado || []).includes(x)), colByCode)

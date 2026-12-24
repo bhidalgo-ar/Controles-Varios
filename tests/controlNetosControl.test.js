@@ -529,6 +529,8 @@ const conAnticipo = (pagado, descontado, extra = 0) => {
 const faltaDescontar = conAnticipo(350000, 300000), descontoDeMas = conAnticipo(300000, 350000), sinDescontar = conAnticipo(300000, 0);
 assert('anticipo pagado por 350.000 y descontado por 300.000: 50.000 de diferencia',
   Math.abs(faltaDescontar.fila.residuo - 50000) < 0.01 && faltaDescontar.detalle === '8500:300000 3024:-300000');
+assert('el ajuste dice que del pago se tomó una parte',
+  faltaDescontar.fila.devueltoDetalle.map(d => d.label).join(' | ') === 'ANTICIPO | Anticipo pagado en el mes (de un total de 350.000,00)');
 assert('descontado de más: la diferencia sale en negativo',
   Math.abs(descontoDeMas.fila.residuo + 50000) < 0.01 && descontoDeMas.detalle === '8500:300000 3024:-300000');
 assert('pagado y nunca descontado: la diferencia es el anticipo entero',
