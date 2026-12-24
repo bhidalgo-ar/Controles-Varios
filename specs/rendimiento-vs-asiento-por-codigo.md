@@ -97,7 +97,8 @@ semáforo (unidad sigue siendo 'cc').
 
 ## Cambio 4 — Legajos que el Rendimiento pone en otra área (2026-10-29, D-103)
 Config `legajoAreas: [{ legajo, to, motivo }]`, semilla `[]` (el repo es público: el analista carga el legajo
-una vez en el Paso 2). Las filas de la CONTA de ese legajo se comparan en el área `to`, con el legajo comparado
+una vez en el Paso 2). Queda en su navegador: no sale en la configuración compartida, y al importar una se conserva
+(D-142). Las filas de la CONTA de ese legajo se comparan en el área `to`, con el legajo comparado
 por la clave del cliente. Precedencia por fila: en un centro de `ccPorPersona` manda el listado y la regla no se
 aplica; en cualquier otro centro la regla gana sobre la tabla por código y sobre el nombre, sin pasar por los
 redirects. Resumen: aviso celeste con lo movido por categoría y total, y aviso de regla sin uso (no aparece en la

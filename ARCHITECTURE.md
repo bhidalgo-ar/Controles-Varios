@@ -171,13 +171,19 @@ Archivo `hya-controles-config.seed.json`, generado desde modo admin y publicado 
 
 **Merge:** autoritativo sobre clientes y `controlConfigs`; nunca toca `controlRuns` locales. Se compara contra lo que trajo el último seed aplicado (`js/seed/fusionSeed.js`, D-150): lo que nadie tocó recibe el valor nuevo; lo que cambió el analista queda, y se avisa si el seed traía otro.
 
+**Qué no viaja (D-142):** los campos de personas. Cada `config` del registry los declara en `personalFields`, y los parámetros del paquete Meta4 en `PARAMS_SOLO_LOCALES`. `js/seed/camposPersonales.js` los saca al exportar; al importar se conservan los del navegador.
+
+**Qué se conserva al exportar:** lo que el último seed traía y la app no conoce (`appConfig.seedBase` por cliente, `appConfig.seedResto` para el nivel raíz) y los clientes ocultos que ya estaban publicados, con su `active` publicado.
+
 ---
 
 ## 7. Modo admin
 
 Pantalla dentro de la misma app, protegida por contraseña cuyo hash (SHA-256) se compara del lado del cliente. El hash **no está en el código**: se define desde `#/admin` y vive en `appConfig.adminPasswordHash` (IndexedDB), por navegador. La constante que queda en `adminView.js` es sólo la contraseña de arranque, para que ningún navegador del equipo quede afuera mientras no defina la suya (D-013). Como el código corre en GitHub Pages, esto es una barrera contra el acceso accidental, no un control de seguridad real — cualquiera con acceso al código fuente puede leer el hash y, con esfuerzo, evadirlo. El control de seguridad real es el permiso de escritura sobre la carpeta de SharePoint donde vive el seed: un analista que accede al modo admin puede editar su copia local, pero no puede publicar cambios que afecten a los demás. Ver `DECISIONS.md` para el registro de esta decisión.
 
-El modo admin habilita: editar atributos de cliente, editar `controlConfigs`, y exportar el seed actualizado.
+El modo admin habilita: editar atributos de cliente, editar `controlConfigs`, y exportar el seed actualizado. Antes de exportar muestra los motivos de texto libre para revisarlos (D-142).
+
+La contraseña no viaja en el seed ni en el respaldo. Quien la olvidó vuelve a la de arranque desde la pantalla de entrada. El navegador sólo puede revisarla con https o en `localhost`.
 
 ---
 

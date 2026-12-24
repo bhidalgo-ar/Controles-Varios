@@ -11,6 +11,7 @@ import Dexie from 'dexie';
 
 globalThis.Dexie = Dexie;
 
+const { inspectDbBackup, countStoredData, setConfig, getConfig, ADMIN_PASSWORD_CONFIG_KEY } = await import('./js/db.js');
 const { exportDbBackup, importDbBackup, createClient, getClient, getClients, createControlRun, getControlRuns, db } =
   await import('./js/db.js');
 
@@ -54,6 +55,54 @@ assert('las notas de la corrida se preservaron', runsAfter.some(r => r.notes ===
   try { await importDbBackup({ foo: 'bar' }); }
   catch (e) { threw = e; }
   assert('importDbBackup rechaza un archivo inválido', threw !== null && /respaldo válido/.test(threw.message));
+}
+
+// Lo que se le muestra al analista antes de confirmar
+{
+  const i = await inspectDbBackup(backup);
+  assert('un respaldo de esta versión se puede restaurar', i.restorable === true);
+  assert('dice cuántos clientes y corridas trae, y de cuándo es', i.clientCount === 1 && i.runCount === 2 && i.exportedAt === backup.exportedAt);
+  const hay = await countStoredData();
+  assert('y cuántos hay ahora en el navegador', hay.clientCount === 1 && hay.runCount === 2);
+}
+
+// Un respaldo que no se va a leer bien no se restaura, y la base queda como estaba
+{
+  const { sessions, ...sinUnaTabla } = backup.tables;
+  const casos = [
+    ['de una versión vieja', { ...backup, schemaVersion: 5 }, /versión vieja/],
+    ['de una versión más nueva', { ...backup, schemaVersion: db.verno + 1 }, /más nueva/],
+    ['que no dice de qué versión es', { ...backup, schemaVersion: undefined }, /no dice con qué versión/],
+    ['sin tablas', { ...backup, tables: {} }, /incompleto/],
+    ['con una tabla de menos', { ...backup, tables: sinUnaTabla }, /incompleto/],
+    ['con una tabla que no es una lista', { ...backup, tables: { ...backup.tables, controlRuns: 'x' } }, /incompleto/],
+  ];
+  for (const [nombre, malo, motivo] of casos) {
+    const i = await inspectDbBackup(malo);
+    assert(`un respaldo ${nombre} no se ofrece para restaurar, y dice por qué`, i.restorable === false && motivo.test(i.reason));
+    const err = await importDbBackup(malo).catch(e => e);
+    assert(`…y no se restaura (${nombre})`, err instanceof Error && (await getClients()).length === 1 && (await getControlRuns(clientCode)).length === 2);
+  }
+  const repetida = { ...backup, tables: { ...backup.tables, clients: [backup.tables.clients[0], backup.tables.clients[0]] } };
+  const err = await importDbBackup(repetida).catch(e => e);
+  assert('si falla a mitad de camino, queda todo como estaba', err instanceof Error && (await getControlRuns(clientCode)).length === 2);
+}
+
+// La contraseña de admin es de cada navegador
+{
+  await setConfig(ADMIN_PASSWORD_CONFIG_KEY, 'huella-de-otro');
+  await setConfig('otra', 1);
+  const conClave = await exportDbBackup();
+  assert('el respaldo no lleva la contraseña de admin, y sí el resto de la configuración',
+    !JSON.stringify(conClave).includes('huella-de-otro') && conClave.tables.appConfig.some(r => r.key === 'otra'));
+
+  const deAntes = { ...conClave, tables: { ...conClave.tables, appConfig: [...conClave.tables.appConfig, { key: ADMIN_PASSWORD_CONFIG_KEY, value: 'huella-de-otro' }] } };
+  await setConfig(ADMIN_PASSWORD_CONFIG_KEY, 'huella-propia');
+  await importDbBackup(deAntes);
+  assert('al restaurar queda la contraseña propia', (await getConfig(ADMIN_PASSWORD_CONFIG_KEY)) === 'huella-propia');
+  await db.appConfig.delete(ADMIN_PASSWORD_CONFIG_KEY);
+  await importDbBackup(deAntes);
+  assert('…y si no había una propia, no entra la del archivo', (await getConfig(ADMIN_PASSWORD_CONFIG_KEY)) === null);
 }
 
 console.log(`\n${ok} ✓  ${fail} ✗`);

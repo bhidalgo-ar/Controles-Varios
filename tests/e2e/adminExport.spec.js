@@ -14,7 +14,7 @@
 // no llegó a elegir una propia) — puede rotarla cambiando el hash en
 // js/ui/adminView.js.
 import { test, expect } from '@playwright/test';
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 
 const ADMIN_PASSWORD = 'KjZiorNwZ8hyfS';
 
@@ -28,7 +28,7 @@ function testSeed() {
     teams: [{ code: 'EQ_TEST', lead: 'Alguien' }],
     consultants: [{ name: 'Alguien' }],
     clients: [
-      { code: 'ACME', name: 'Acme Demo SA', team: 'EQ_TEST', consultant: 'Alguien', pays: 50, ccts: ['Comercio'], entityCount: 1, sourceSystem: 'meta4', active: true, attributes: {} },
+      { code: 'ACME', name: 'Acme Demo SA', team: 'EQ_TEST', consultant: 'Alguien', pays: 50, ccts: ['Comercio'], entityCount: 1, sourceSystem: 'meta4', active: true, attributes: { confidential: true } },
     ],
     controlConfigs: [],
     catalogs: [],
@@ -40,7 +40,9 @@ async function importSeedFile(page, path) {
   await page.click('#js-data-menu-btn');
   await page.click('#js-seed-import-btn');
   const fileChooser = await fileChooserPromise;
-  await fileChooser.setFiles(path);
+  // El contenido y no la ruta: la carpeta del test lleva su título, y donde el
+  // sistema no está en UTF-8 el navegador no abre una ruta con tildes.
+  await fileChooser.setFiles({ name: 'seed.json', mimeType: 'application/json', buffer: await readFile(path) });
   await expect(page.locator('.modal__footer')).toBeVisible();
   await page.click('#js-confirm-ok');
   // `.last()` y no el locator pelado: los toasts duran 4,5s y dos imports
@@ -80,6 +82,8 @@ test('editar y exportar desde admin en un navegador llega a otro sin perder sus 
   const download = await downloadPromise;
   const exportedPath = testInfo.outputPath('exported-seed.json');
   await download.saveAs(exportedPath);
+  // «Guardar cliente» no toca los atributos que la pantalla no muestra.
+  expect(JSON.parse(await readFile(exportedPath, 'utf8')).clients[0].attributes.confidential).toBe(true);
 
   // ── Navegador B (storage completamente separado) ────────────────────────
   const contextB = await browser.newContext();
@@ -127,4 +131,90 @@ test('una contraseña incorrecta no entra al modo admin', async ({ page }) => {
   await page.click('#js-admin-password-form button[type="submit"]');
   await expect(page.locator('.toast--danger')).toBeVisible();
   await expect(page.locator('#js-admin-client-select')).not.toBeVisible();
+});
+
+async function entrar(page, clave = ADMIN_PASSWORD) {
+  await page.fill('#js-admin-password', clave);
+  await page.click('#js-admin-password-form button[type="submit"]');
+}
+
+test('los motivos escritos a mano se muestran antes de exportar, y los legajos no salen', async ({ page }, testInfo) => {
+  await page.route('**/hya-controles-config.seed.json', route => route.fulfill({ status: 404, body: '' }));
+  const seed = testSeed();
+  seed.controlConfigs.push({ clientCode: 'ACME', controlId: 'm4p_parametros', status: 'activo', overrideReason: null,
+    params: { cliente: { acredita_por_cuil: true }, empresas: {}, motivos: { acredita_por_cuil: 'el banco <b>acredita</b> así' } } });
+  const seedPath = testInfo.outputPath('seed.json');
+  await writeFile(seedPath, JSON.stringify(seed));
+  await page.goto('/');
+  await importSeedFile(page, seedPath);
+  await page.evaluate(async () => {
+    const { saveControlConfig } = await import('/js/db.js');
+    await saveControlConfig('ACME', 'control_netos_config', { params: { tolerancia: 5, jubilados: { tab: ['9002'] } } });
+  });
+
+  await page.goto('/#/admin');
+  await entrar(page);
+  await page.click('#js-admin-export-btn');
+  await expect(page.locator('#js-export-textos li')).toHaveCount(1);
+  await expect(page.locator('#js-export-textos')).toContainText('Acme Demo SA · El banco acredita por CUIL');
+  await expect(page.locator('#js-export-textos')).toContainText('el banco <b>acredita</b> así');
+  if (process.env.CAPTURAS) await page.screenshot({ path: `${process.env.CAPTURAS}/motivos.png` });
+  await page.click('#js-export-cancel');
+  await expect(page.locator('.modal-overlay')).toHaveCount(0);
+
+  await page.click('#js-admin-export-btn');
+  const downloadPromise = page.waitForEvent('download');
+  await page.click('#js-export-ok');
+  const texto = await readFile(await (await downloadPromise).path(), 'utf8');
+  expect(texto).toContain('"tolerancia": 5');
+  expect(texto).not.toContain('jubilados');
+});
+
+test('la dotación se muestra como texto y una que no es número queda vacía', async ({ page }, testInfo) => {
+  const seed = testSeed();
+  seed.clients[0].pays = '"><img src=x onerror="window.corrio=1">';
+  const seedPath = testInfo.outputPath('seed.json');
+  await writeFile(seedPath, JSON.stringify(seed));
+  await page.goto('/');
+  await importSeedFile(page, seedPath);
+  await expect(page.locator('.toast--warning', { hasText: 'La dotación de ACME' })).toBeVisible();
+  // Una guardada antes de que se validara.
+  await page.evaluate(async (pays) => {
+    const { getClients, updateClient } = await import('/js/db.js');
+    await updateClient((await getClients())[0].id, { pays });
+  }, seed.clients[0].pays);
+  await page.goto('/#/admin');
+  await entrar(page);
+  await expect(page.locator('#js-admin-pays')).toBeVisible();
+  await expect(page.locator('#js-admin-client-detail img')).toHaveCount(0);
+  expect(await page.evaluate(() => window.corrio)).toBeUndefined();
+});
+
+test('quien olvidó su contraseña puede volver a la de arranque', async ({ page }) => {
+  await page.goto('/#/admin');
+  await expect(page.locator('#js-admin-password-reset')).toHaveCount(0);
+  await entrar(page);
+  await page.fill('#js-admin-new-password', 'una frase bien larga');
+  await page.fill('#js-admin-new-password-2', 'una frase bien larga');
+  await page.click('#js-admin-password-change-form button[type="submit"]');
+  await expect(page.locator('.toast--success', { hasText: 'Contraseña actualizada' })).toBeVisible();
+  await page.click('#js-admin-lock-btn');
+  await page.goto('/#/admin');
+  await entrar(page);
+  await expect(page.locator('.toast--danger', { hasText: 'Contraseña incorrecta' })).toBeVisible();
+
+  await page.click('#js-admin-password-reset');
+  await expect(page.locator('.modal__body')).toContainText('no una medida de seguridad');
+  if (process.env.CAPTURAS) await page.screenshot({ path: `${process.env.CAPTURAS}/arranque.png` });
+  await page.click('#js-confirm-ok');
+  await expect(page.locator('#js-admin-password-reset')).toHaveCount(0);
+  await entrar(page);
+  await expect(page.locator('#js-admin-password-change-form')).toBeVisible();
+});
+
+test('sin https la pantalla dice por qué no se puede entrar', async ({ page }) => {
+  await page.addInitScript(() => { Object.defineProperty(globalThis.crypto, 'subtle', { value: undefined }); });
+  await page.goto('/#/admin');
+  await expect(page.locator('.alert--warning')).toContainText('no está abierta con https');
+  await expect(page.locator('#js-admin-password-form button[type="submit"]')).toBeDisabled();
 });

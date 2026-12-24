@@ -5182,6 +5182,47 @@ a la configuración» trae el Tabulado de esa corrida y no el último cargado; p
 Si la primera quedó en rojo, en borrador, y la segunda, de otra empresa, da verde, el inicio no muestra ese rojo. Las dos siguen
 guardadas.
 
+## D-142 — La configuración compartida no lleva datos de empleados, y la página sólo carga lo que está en su lista
+
+**Fecha:** 24/12/2026 · Tanda 3 de la auditoría del código (la 1 es D-140; la 2, D-141). Willy aprobó el 24/12 las
+recomendaciones del informe. Cita D-013, D-037, D-110, D-125 y D-150.
+
+**Para qué:** la configuración que se exporta desde `#/admin` la recibe todo el equipo y se publica con la app. Lo que es de una
+persona se queda en el navegador de quien lo cargó.
+
+**Las reglas:**
+1. **Cada configuración declara qué campos son de personas** (`personalFields` en el registry; `[]` si ninguno). Hoy son los
+   legajos que el Rendimiento pone en otra área, los jubilados del Control de Netos y el mail de contacto del PAF. Los parámetros
+   del paquete Meta4 que son legajos siguen en `PARAMS_SOLO_LOCALES`.
+   - El export los saca. Si no queda nada más, esa configuración no sale.
+   - El import conserva los del navegador, no los cuenta como diferencia y, si el archivo los trae, no los toma y lo avisa.
+   - Si la configuración publicada se saca y quedan sólo esos campos, el resto vuelve a lo de fábrica.
+2. **Los motivos se leen antes de exportar.** Son texto libre y viajan: la pantalla los muestra todos y pide confirmar.
+3. **El export no pierde lo que ya estaba publicado:** los campos que la app no conoce, las notas y los clientes ocultos, con el
+   `active` publicado. Ocultar sigue siendo de cada navegador: el que existe sólo ahí y está oculto no sale.
+4. **Restaurar un respaldo primero lo revisa.** Tiene que ser de la versión 6 de la base o posterior, no más nuevo que la app
+   abierta, y traer todas las tablas. Antes de reemplazar dice cuántos clientes y corridas trae y de qué fecha, y baja un respaldo
+   de lo que hay. La contraseña de admin no viaja: queda la de cada navegador.
+5. **Las librerías entran con versión exacta y huella** (Dexie, ExcelJS, jsPDF y pdf.js). Si una no llega o no es la esperada, el
+   navegador no la usa y la pantalla lo dice.
+6. **`index.html` lleva una política de seguridad.** Se ejecutan los archivos de la app y las librerías de la lista, y la página sólo
+   se conecta con el sitio donde está publicada (`connect-src 'self'`). Los eventos se conectan desde el JS: el navegador no
+   ejecuta un `onclick="…"` escrito en el HTML.
+7. **El chequeo de datos lee de git y revisa commit por commit,** con su mensaje, al subir y en CI. Lo que no puede leer, frena.
+
+**Qué cambia de decisiones anteriores:**
+- **D-110:** el motivo de un parámetro que es de legajos tampoco viaja.
+- **D-150, punto 6:** el export ahora lleva los clientes ocultos que ya estaban publicados.
+- **D-013:** quien olvidó la contraseña de `#/admin` puede volver a la de arranque desde la entrada. Sigue siendo una traba para no
+  entrar sin querer.
+
+**A confirmar por Willy:** que el mail de contacto del PAF (GTN GSMA) se cargue en cada navegador y no viaje. No es de un empleado,
+pero es de una persona. Mientras falte, el Resumen lo avisa.
+
+**Cómo queda en el código:** `js/seed/camposPersonales.js`, `inspectDbBackup` en `js/db.js`, `js/ui/externos.js` y
+`scripts/check-datos-sensibles.mjs`. `tests/controlConfigRegistry.test.js` exige `personalFields`; `tests/libreriasCdn.test.js` dice
+qué actualizar al cambiar una librería; `tests/e2e/politicaSeguridad.spec.js` recorre la app con la política puesta.
+
 ## D-150 — La configuración publicada se ofrece sola en el inicio, y no pisa lo que ajustó el analista
 
 **Fecha:** 2026-12-24. **Decidió:** la sesión, dentro de la primera tanda de mejoras funcionales propuesta a Willy; falta su
@@ -5207,6 +5248,7 @@ nueva.
 5. Un cliente oculto no se duplica al importar ni vuelve a aparecer (D-037).
 6. Lo que el seed deja de traer de un cliente también se saca, si nadie lo tocó. Un cliente entero que no viene no es una
    baja: el export no lleva los ocultos, y ocultar es de cada navegador. Todo cambio se informa, y aplicar es todo o nada.
+   *(Nota del 24/12/2026: desde D-142 el export lleva los ocultos que ya estaban publicados. Lo demás de este punto sigue igual.)*
 7. Desde admin no se exporta si hay una configuración publicada que ese navegador no aplicó: saldría sin lo que se corrigió
    después, y ahora ese archivo se le ofrece a todos.
 

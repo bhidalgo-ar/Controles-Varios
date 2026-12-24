@@ -7,6 +7,33 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(datos): la configuración compartida no lleva datos de empleados, y las librerías quedan con versión fija — 2026-12-24
+
+Tercera tanda de correcciones de la auditoría del código (D-142).
+
+**Para el analista:**
+- **«Datos ▾» → Restaurar** dice cuántos clientes y corridas trae el respaldo y de qué fecha, y compara con lo que hay en el
+  navegador. Antes de reemplazar baja solo un respaldo de lo actual, así se puede volver atrás. Un archivo incompleto, de una
+  versión vieja o de una más nueva que la app abierta no se restaura, y dice por qué.
+- **«Datos ▾» → Respaldo** avisa, antes de bajarlo, que lleva los datos de los empleados de todos los clientes.
+- **Al aplicar una configuración compartida** quedan como estaban los legajos y mails que cargaste vos: los legajos de otra área de
+  Rendimiento vs Asiento, los jubilados del Control de Netos y el mail de contacto del PAF de GSMA. Se cargan en cada navegador.
+- **Si no carga una librería,** el aviso queda fijo arriba y dice qué hacer.
+
+**Para quien administra la configuración:**
+- **Exportar desde `#/admin`** muestra los motivos escritos a mano para revisarlos antes de bajar el archivo, que sale sin
+  legajos ni mails.
+- El archivo conserva las notas, los datos que la app no usa (complejidad, fecha de migración) y los clientes ocultos que ya
+  estaban publicados. Que alguien oculte un cliente en su navegador no se lo oculta al resto.
+- **Contraseña olvidada:** la entrada de `#/admin` permite volver a la de arranque. No viaja en el respaldo. Si la página no está
+  abierta con https, lo dice.
+- Si un archivo trae una dotación que no es un número, queda vacía y se avisa.
+
+**Por dentro:** las librerías entran con versión exacta y `index.html` lleva una política de seguridad. El chequeo de datos revisa cada
+commit que se sube, y frena también documentos, comprimidos, DNI y respaldos de la app. `npm run servir:local` ya sirve ExcelJS sin
+interceptarlo. Tests: `tests/libreriasCdn.test.js` y `tests/e2e/politicaSeguridad.spec.js`, con datos inventados. Falta probarlo en
+una PC de la oficina: `docs/pruebas-pendientes.md` §10 octies.
+
 ### fix(corridas): lo que se ve es de esta corrida, de este cliente y de este mes — 2026-12-24
 
 Segunda tanda de correcciones de la auditoría del código (D-141). **En el inicio, un mes ya corrido puede cambiar de color.**

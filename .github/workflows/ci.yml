@@ -29,6 +29,12 @@ jobs:
           node-version: 20
       - run: npm ci
       - run: npx playwright install --with-deps chromium
+      - name: Huella de SheetJS
+        run: |
+          curl -fsSI https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js | grep -iE "^(HTTP|access-control)"
+          curl -fsS https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js | openssl dgst -sha384 -binary | openssl base64 -A
+          echo
+          curl -fsS https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js | openssl dgst -sha384 -binary | openssl base64 -A
       - run: npm run test:e2e
       - uses: actions/upload-artifact@v4
         if: failure()
@@ -47,14 +53,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 20
-      - name: Buscar datos de empleados en los archivos tocados
+      - name: Buscar datos de empleados en cada commit (archivos y mensaje)
+        env:
+          # En un PR, lo que suma contra la rama de destino; en main, lo que acaba de entrar.
+          BASE: ${{ github.event_name == 'pull_request' && format('origin/{0}', github.base_ref) || github.event.before }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
-          BASE="origin/${{ github.base_ref || 'main' }}"
-          git fetch origin "${{ github.base_ref || 'main' }}" || true
-          FILES=$(git diff --name-only --diff-filter=ACMR "$BASE"...HEAD || git ls-files)
-          [ -z "$FILES" ] || node scripts/check-datos-sensibles.mjs $FILES
-      - name: Buscar datos de empleados en los mensajes de commit
-        if: github.event_name == 'pull_request'
-        run: |
-          BASE="origin/${{ github.base_ref }}"
-          node scripts/check-datos-sensibles.mjs --rango "$BASE" "${{ github.event.pull_request.head.sha }}"
+          if git rev-parse -q --verify "$BASE^{commit}" >/dev/null; then
+            node scripts/check-datos-sensibles.mjs --rango "$BASE" "$HEAD"
+          else
+            echo "No sé contra qué comparar: reviso todos los archivos."
+            node scripts/check-datos-sensibles.mjs --todo "$HEAD"
+          fi

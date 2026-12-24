@@ -2,6 +2,31 @@
 <html lang="es">
 <head>
   <meta charset="UTF-8">
+  <!-- Política de seguridad: la página sólo ejecuta sus propios archivos y las librerías de esta
+       lista (dirección exacta, con versión), y sólo pide o manda datos al sitio donde está publicada.
+       No alcanza a los links que abren otra página. Si se cambia una librería o alguno
+       de los dos bloques de código escritos acá abajo, hay que actualizarla: tests/libreriasCdn.test.js dice qué falta.
+       Los estilos en línea se permiten porque las pantallas los usan en todos lados. -->
+  <meta http-equiv="Content-Security-Policy" content="
+    default-src 'none';
+    script-src 'self'
+      'sha256-fMByF0zrA2MxhARQNQQRyV4G6kCqfU4/I41JMemc4Jc='
+      'sha256-j40RnXtETUpYGHFvOV6VTpC1DZnv40RB3mlgmdVk4pU='
+      https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js
+      https://unpkg.com/dexie@4.4.7/dist/dexie.min.js
+      https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js
+      https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js
+      https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs
+      https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.worker.min.mjs;
+    worker-src blob:;
+    connect-src 'self';
+    style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
+    font-src https://fonts.gstatic.com;
+    img-src 'self' data: https://hidalgoyasociados.com.ar https://www.hidalgoyasociados.com.ar;
+    form-action 'none';
+    base-uri 'none';
+    object-src 'none'">
+
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>Controles de Nómina — Hidalgo &amp; Asociados</title>
   <meta name="description" content="Herramienta interna de validación de nóminas. Datos procesados 100% en el navegador.">
@@ -18,11 +43,24 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=DM+Serif+Display&display=swap" rel="stylesheet">
 
+  <!-- Librerías: versión fija y huella (integridad). Si el archivo que llega no es exactamente
+       ése, el navegador no lo ejecuta y la pantalla lo avisa (js/ui/externos.js). -->
   <!-- SheetJS para parsing de Excel -->
-  <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+  <script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
 
   <!-- Dexie.js para IndexedDB -->
-  <script src="https://unpkg.com/dexie@4/dist/dexie.min.js"></script>
+  <script src="https://unpkg.com/dexie@4.4.7/dist/dexie.min.js"
+          integrity="sha384-FbvaV6FowjWBJPWGMA+t9JW6+e1uwJjMrXJzHzPzPLZHnCw8bjydTuKw1Gw3Of27"
+          crossorigin="anonymous"></script>
+
+  <!-- Huella de pdf.js, que se trae recién al subir un PDF (js/utils/pdfjs.js) -->
+  <script type="importmap">
+    {
+      "integrity": {
+        "https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/pdf.min.mjs": "sha384-+0ti2moQlmLN7WZHE2RHIf5lV8hHxhxEalN0il3YZceG26fUPyOkR0hp9daxk1i7"
+      }
+    }
+  </script>
 
   <!-- Tema: aplicado antes del primer paint para evitar flash blanco/negro.
        Valores: sobrio (default) | intenso | oscuro. Los navegadores que
@@ -57,17 +95,14 @@
        ─────────────────────────────────────────────────────────────── -->
   <header class="app-header">
     <a href="#" class="app-header__logo" id="js-home-link" title="Ir al inicio">
-      <!--
-        Logo con fallback: si la URL no carga (offline o red bloqueada),
-        el onerror reemplaza la imagen con el isotipo CSS equivalente.
-      -->
+      <!-- Si la imagen no carga, js/ui/externos.js pone el isotipo dibujado en su lugar. -->
       <img
         src="https://hidalgoyasociados.com.ar/wp-content/uploads/2023/10/ha-iso.png"
         alt="Hidalgo &amp; Asociados"
         width="30"
         height="30"
         class="app-header__iso-img"
-        onerror="this.outerHTML='<div class=&quot;app-header__iso&quot;>H&amp;A</div>'">
+        data-logo-fallback="app-header__iso">
     </a>
 
     <span class="app-header__app-name">Controles Nómina</span>
@@ -201,6 +236,7 @@
        escribiendo la URL, hasta que el rediseño del home le dé un lugar. -->
 
   <!-- ── Bootstrap de la app ─────────────────────────────────── -->
+  <script type="module" src="js/ui/externos.js"></script>
   <script type="module" src="js/main.js"></script>
 
 </body>

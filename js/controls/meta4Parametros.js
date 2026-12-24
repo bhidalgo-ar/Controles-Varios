@@ -36,7 +36,8 @@ export const PARAMS_SOLO_LOCALES = new Set(['cuenta_sueldo_excepciones']);
 /**
  * La config de parámetros tal como viaja en el seed: sin los parámetros que son
  * legajos (`PARAMS_SOLO_LOCALES`), ni en la capa del cliente ni en la de cada
- * empresa. El motivo se queda (no tiene datos de personas). No modifica `params`.
+ * empresa, y sin su motivo, que es texto libre sobre esas personas. No modifica
+ * `params`.
  */
 export function parametrosParaSeed(params) {
   if (!params || typeof params !== 'object') return params || {};
@@ -48,6 +49,7 @@ export function parametrosParaSeed(params) {
   if (out.empresas && typeof out.empresas === 'object') {
     out.empresas = Object.fromEntries(Object.entries(out.empresas).map(([e, capa]) => [e, limpiar(capa)]));
   }
+  for (const k of ['motivos', '_motivos']) if (k in out) out[k] = limpiar(out[k]);
   return out;
 }
 

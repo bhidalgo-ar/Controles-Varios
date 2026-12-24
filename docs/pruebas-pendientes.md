@@ -969,6 +969,28 @@ pasa: hay que mirar las dos corridas por separado.
 
 **Detalle:** D-141.
 
+## 10 octies · Respaldo, configuración compartida y librerías (D-142) — nuevo al 2026-12-24
+
+**Qué cambió.** Restaurar un respaldo dice qué trae y guarda antes lo que hay, la configuración que se exporta no lleva legajos ni
+mails, y la página sólo carga las librerías de su lista. Se probó con datos inventados: **falta abrirla en la red de la oficina**.
+
+**Cómo probarlo.** No necesita archivos de cliente nuevos: alcanza con un cliente que ya tenga corridas. Empezá por la primera fila.
+
+| Pantalla | Qué hacer | Cómo se ve si está bien | Si está mal |
+|---|---|---|---|
+| **Inicio, en la red de la oficina** | Abrí la app y recargá la página | Abre como siempre, con el logo, y se puede subir un Excel | Un aviso fijo arriba dice qué librería no cargó: pasanos el texto y desde qué PC |
+| **Bajar un Excel** | En cualquier resultado, exportá la planilla | Baja y abre bien | Un error al exportar, o no pasa nada |
+| **PDF** | En GTN GSMA bajá «PAF para firmar (.pdf)», y en Reporte Oxbow subí el PDF de la preli | El PAF baja, y los tres totales de la preli se completan solos | No baja, o dice que no pudo leer el PDF |
+| **Imprimir** | En Variación Sueldos, «Exportar ▾» → «Imprimir / PDF» | La ventana de impresión se abre con el formato de siempre | Sale sin formato o no se abre |
+| **«Datos ▾», Respaldo** | Bajá uno | Primero avisa que lleva datos de empleados de todos los clientes | Baja sin avisar |
+| **«Datos ▾», Restaurar** | Restaurá el que bajaste recién | Dice cuántos clientes y corridas trae y de qué fecha, baja otro respaldo de lo actual y, al recargar, está todo | Los números no son los tuyos, o falta una corrida |
+| **`#/admin`, exportar** | Exportá la configuración | Muestra los motivos escritos a mano con su cliente. Ninguno nombra a una persona | Falta un motivo, o alguno hay que corregirlo |
+| **El archivo exportado** | Abrilo con el Bloc de notas y buscá un legajo que tengas cargado en el Control de Netos o en Rendimiento vs Asiento | No está. Los clientes que ocultaste y ya estaban publicados, sí | Está el legajo, o falta un cliente: no lo publiques y decinos |
+
+**A confirmar:** el mail de contacto del PAF de GSMA se carga en cada navegador y no viaja en la configuración compartida. ¿Va así?
+
+**Detalle:** D-142.
+
 ## 11 · Lo que NO deja nada para probar (para que no lo busques)
 
 Varios de los PRs recientes son documentación o andamiaje interno. **Ninguno cambia lo que ves en la

@@ -10,7 +10,11 @@
 import { getClients, getInactiveClients, createClient, updateClient, getConfig, setConfig, getControlConfig, saveControlConfig, deleteControlConfig, enTransaccion } from '../db.js';
 import { normalizeTolerance } from '../controls/tolerance.js';
 import { DEFAULT_LEGAJO_KEY_MODE, isValidLegajoKeyMode } from '../utils/legajo.js';
-import { baseDelSeed, baseSiguiente, CONFIG_VACIA, elegirValor, fusionarConfig, mismoValor, tieneAjustes } from './fusionSeed.js';
+import {
+  baseDelSeed, baseSiguiente, CONFIG_VACIA, configsConPersonales, dotacion, elegirValor, fusionarConfig, mismoValor,
+  restoDelSeed, tieneAjustes,
+} from './fusionSeed.js';
+import { sinPersonales } from './camposPersonales.js';
 
 export const SEED_SCHEMA_VERSION = 1;
 
@@ -19,6 +23,33 @@ const SEED_META_KEY = 'seedMeta';
 // Lo que trajo el último seed aplicado, para saber después qué cambió el
 // analista y qué quedó como vino (D-150, ver fusionSeed.js).
 const SEED_BASE_KEY = 'seedBase';
+
+// Lo que el último seed traía y la app no usa (notas, pendientes): se guarda para
+// que exportar desde admin no lo pierda.
+const SEED_RESTO_KEY = 'seedResto';
+
+/**
+ * La base guardada, sin campos de empleados aunque se haya guardado antes de que
+ * se sacaran: si no, el mismo archivo de siempre parecería traer una novedad.
+ */
+export async function leerBase() {
+  return limpiarBase(await getConfig(SEED_BASE_KEY));
+}
+
+// Aparte de `leerBase` porque adentro de una transacción sólo se puede esperar a
+// la base directamente.
+function limpiarBase(base) {
+  if (!base) return base;
+  return {
+    ...base,
+    controlConfigs: Object.fromEntries(Object.entries(base.controlConfigs || {})
+      .map(([clave, cfg]) => [clave, { ...cfg, params: sinPersonales(clave.split('|')[1], cfg.params) }])),
+  };
+}
+
+export async function leerResto() {
+  return (await getConfig(SEED_RESTO_KEY)) || {};
+}
 
 /**
  * Trae la configuración publicada junto con la app (el seed de la raíz del
@@ -128,7 +159,11 @@ export async function revisarSeedPublicado(seed) {
   const inspection = inspectSeed(seed, meta);
   if (!inspection.compatible) return { hayNovedad: false, primeraVez: false, inspection };
   if (!meta) return { hayNovedad: true, primeraVez: true, inspection };
-  const base = await getConfig(SEED_BASE_KEY);
+  const base = await leerBase();
+  // Quien importó antes de que se guardara: se anota una vez, y nada más.
+  if (inspection.seedConfigVersion <= meta.configVersion && !await getConfig(SEED_RESTO_KEY)) {
+    await setConfig(SEED_RESTO_KEY, restoDelSeed(seed));
+  }
   if (inspection.seedConfigVersion !== meta.configVersion) {
     const nueva = inspection.seedConfigVersion > meta.configVersion;
     // Es el caso de quien exportó y publicó: ya tiene todo lo que el archivo
@@ -156,7 +191,11 @@ async function yaTieneTodo(seed, base) {
     if (!local) return false;
     const actual = atributosDelSeed(local);
     const nuevo = atributosDelSeed(sc);
-    if (Object.keys(nuevo).some(campo => sc[campo] !== undefined && !mismoValor(actual[campo], nuevo[campo]))) return false;
+    const deBase = base?.clients?.[sc.code] && atributosDelSeed(base.clients[sc.code]);
+    // Un dato que el archivo trae igual que el anterior no es una novedad, aunque
+    // acá sea otro: es un ajuste de este navegador (un cliente oculto, por ejemplo).
+    const sinCambios = campo => deBase && mismoValor(deBase[campo], nuevo[campo]);
+    if (Object.keys(nuevo).some(campo => sc[campo] !== undefined && !sinCambios(campo) && !mismoValor(actual[campo], nuevo[campo]))) return false;
   }
   for (const [clave, cfg] of Object.entries(baseSiguiente(seed, base).controlConfigs)) {
     const local = await getControlConfig(...clave.split('|'));
@@ -173,7 +212,7 @@ async function yaTieneTodo(seed, base) {
  * @returns {Promise<{clientCode:string, controlId:string}[]>}
  */
 export async function getAjustesPropios() {
-  const base = await getConfig(SEED_BASE_KEY);
+  const base = await leerBase();
   const out = [];
   for (const [clave, cfg] of Object.entries(base?.controlConfigs || {})) {
     const [clientCode, controlId] = clave.split('|');
@@ -192,7 +231,7 @@ function atributosDelSeed(sc) {
     team: sc.team || '',
     consultant: sc.consultant || '',
     ccts: sc.ccts || [],
-    pays: sc.pays ?? null,
+    pays: dotacion(sc.pays),
     entityCount: sc.entityCount || 1,
     active: sc.active !== undefined ? sc.active : true,
     attributes: sc.attributes || {},
@@ -243,7 +282,10 @@ function fusionarCliente(local, sc, scBase) {
  *             nameConflicts: {code:string, localName:string, seedName:string}[],
  *             clientOverrides: {code:string, campos:string[]}[],
  *             configUpdated: {clientCode:string, controlId:string, sacada?:boolean}[],
- *             configOverrides: {clientCode:string, controlId:string, claves:string[]}[] }>}
+ *             configOverrides: {clientCode:string, controlId:string, claves:string[]}[],
+ *             dotacionInvalida: string[],
+ *             personalesIgnorados: {clientCode:string, controlId:string}[] }>}  los dos
+ *   últimos: lo que el archivo traía y no se tomó, para decirlo en pantalla.
  */
 export async function applySeed(seed) {
   return enTransaccion(() => aplicar(seed));
@@ -254,7 +296,7 @@ async function aplicar(seed) {
   // import creaba un cliente duplicado.
   const existing = [...await getClients(), ...await getInactiveClients()];
   const byCode = new Map(existing.filter(c => c.code).map(c => [c.code, c]));
-  const base = await getConfig(SEED_BASE_KEY);
+  const base = limpiarBase(await getConfig(SEED_BASE_KEY));
 
   const created = [];
   const updated = [];
@@ -316,6 +358,7 @@ async function aplicar(seed) {
   }
 
   await setConfig(SEED_BASE_KEY, nuevas);
+  await setConfig(SEED_RESTO_KEY, restoDelSeed(seed));
   await setConfig(SEED_META_KEY, {
     schemaVersion: seed.schemaVersion,
     configVersion: seed.configVersion,
@@ -327,5 +370,9 @@ async function aplicar(seed) {
   if (Array.isArray(seed.teams))         await setConfig('seedTeams', seed.teams);
   if (Array.isArray(seed.consultants))   await setConfig('seedConsultants', seed.consultants);
 
-  return { created, updated, nameConflicts, clientOverrides, configUpdated, configOverrides };
+  return {
+    created, updated, nameConflicts, clientOverrides, configUpdated, configOverrides,
+    dotacionInvalida: seed.clients.filter(c => c.pays != null && dotacion(c.pays) === null).map(c => c.code),
+    personalesIgnorados: configsConPersonales(seed),
+  };
 }

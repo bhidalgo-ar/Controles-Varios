@@ -273,7 +273,7 @@ const sinRepetidos = (items) => items.filter((it, i, a) => a.findIndex(o => o.st
     PDFJS_VERSION === '4.10.38' && pkg.devDependencies['pdfjs-dist'] === PDFJS_VERSION);
   assert('pdf.js: sale de jsdelivr con la versión en la URL', PDFJS_BASE === 'https://cdn.jsdelivr.net/npm/pdfjs-dist@4.10.38/build/');
   const index = readFileSync('index.html', 'utf8');
-  assert('pdf.js: no va como script fijo en index.html', !/pdfjs|pdf\.min/i.test(index));
+  assert('pdf.js: no va como script fijo en index.html', !/<script[^>]+src="[^"]*pdf/i.test(index));
   const servir = readFileSync('scripts/servir-local.mjs', 'utf8');
   assert('servir-local: sirve las dos piezas de pdf.js desde node_modules',
     servir.includes('node_modules/pdfjs-dist/build/pdf.min.mjs') && servir.includes('node_modules/pdfjs-dist/build/pdf.worker.min.mjs'));
