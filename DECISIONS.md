@@ -5734,3 +5734,25 @@ acuerdo, que el recibo teórico no contempla, y son los únicos. Siguen saliendo
 **Consecuencias que fija la sesión:** el anticipo pagado y sin ningún descuento en el mes también sale como diferencia, por el importe entero. Un
 anticipo descontado sin fila de pago no se marca: con el Tabulado que trae sólo la mensual es lo normal, y el control no sabe cuál de los dos es.
 En 05/2026 no hay ningún caso de los dos.
+
+## D-170 — Paquete Meta4 con más clientes reales: cuenta partida, archivo de banco de Bonafide y totales que copian otro concepto
+
+**Fecha:** 24/12/2026 · **Decidió:** la sesión, al corregir lo que marcó mal con paquetes reales. A confirmar con Willy.
+
+**1. Cuenta partida con más de una paga en el mes** (Acreditación bancaria). Antes se reconocía sólo si al empleado le quedaba una paga sin
+pareja. Ahora cada paga busca los renglones que juntos dan su neto, si hay más renglones que pagas. Con más de una paga valen sólo los de una
+misma acreditación (la misma fecha o, si el formato no la trae, el mismo archivo): si no, dos importes mal que se compensan saldrían en verde.
+
+**2. Archivo de banco de 130 caracteres** (Bonafide). El banco no nos pasó el diseño: las posiciones se dedujeron de tres archivos reales, en los
+que los 27 renglones coinciden con el CUIL, el CBU y el neto de Meta4. Se lee sólo si cada renglón tiene cada dato en su lugar y el CBU es del
+banco que dice el renglón. Los archivos de honorarios del mismo largo vienen con otra forma: no se leen, y se avisa.
+
+**3. Un total que copia otro concepto no se compara** (Contribuciones). Si la fórmula de un concepto de ART fija o seguro de vida sólo repite o
+suma otros, liquidados en el mes y que el control ya mira, queda afuera con una nota. Si alguna parte de la fórmula no se pudo leer, se sigue
+comparando. En Bonafide la ART variable no se recalcula, porque su base no se guarda en el acumulado: ya se avisaba y sigue en amarillo.
+
+**4. Lo que la extracción deja siempre no se avisa** (corrida automática): siete nombres fijos en `scripts/abrirPaquete.mjs`. Cualquier otro
+archivo o tabla que no se use se sigue avisando.
+
+**Verificado** con los ocho paquetes, antes y después: cambian sólo Bonafide (noviembre y SAC de junio) y PGI. El Excel y la pantalla dan lo
+mismo en los ocho. Quedan sin probar los clientes con tablas grandes, Sportline entre ellos.

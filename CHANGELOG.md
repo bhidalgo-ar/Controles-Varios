@@ -7,6 +7,17 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(paquete-meta4): lo que falló al correr los controles con más clientes reales — 2026-12-24
+
+Los controles que corren solos se probaron con ocho paquetes reales de seis clientes, con sus planillas y archivos de banco (D-170).
+
+- **Acreditación bancaria.** Un empleado con dos pagas en el mes, cada una cobrada en dos cuentas, ya no sale marcado. Se lee el archivo de
+  banco de Bonafide (renglones de 130 caracteres), que salía como «formato no reconocido»; como el de Credicoop, no trae el total al final, y
+  una nota dice que no se puede saber si está completo.
+- **Contribuciones.** En Bonafide el «Total ART Fijo» copia la ART variable en Meta4, y el control lo sumaba a la ART fija: marcaba a toda la
+  nómina. Ya no se compara, y una nota dice cuál es y qué copia.
+- **Corrida automática.** El Excel ya no avisa en cada corrida los archivos que la extracción deja siempre y ningún control usa.
+
 ### fix(perfumistas): las cuotas salen en positivo — 2026-12-24
 
 En **Planilla Sindicato Perfumistas** (COTY), desde esta mañana todas las cuotas salían en negativo y cada afiliado figuraba con una «cuota
