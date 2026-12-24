@@ -12,6 +12,7 @@ import { filterControlsForClient } from '../controls/scope.js';
 import { NECESIDADES, ARCHIVOS_PERIODO } from '../controls/meta4Paquete.js';
 import { getClient, getControlRun } from '../db.js';
 import { GUIDE_CONTENT } from './content.js';
+import { periodToLabel } from '../utils/dates.js';
 import { FAQ, FAQ_TOPICS } from './faq.js';
 import { buildScript, controlFiles, controlName } from './script.js';
 import { mountPlayer } from './player.js';
@@ -55,14 +56,17 @@ export function searchGuide(query) {
 
 // ── Lista ────────────────────────────────────────────────────────────────────
 
-// De qué cliente es la pantalla de atrás: sus controles van primero.
-async function clientBehind() {
+// De qué cliente es la pantalla de atrás (sus controles van primero) y, si es un resultado, de qué mes.
+async function screenBehind() {
   const [route, id] = window.location.hash.replace('#/', '').split('/');
   try {
-    if (['controls', 'paquete-meta4', 'checklist'].includes(route)) return await getClient(Number(id));
-    if (route === 'control-results') return await getClient((await getControlRun(Number(id)))?.clientId);
+    if (['controls', 'paquete-meta4', 'checklist'].includes(route)) return { client: await getClient(Number(id)), period: null };
+    if (route === 'control-results') {
+      const run = await getControlRun(Number(id));
+      return { client: await getClient(run?.clientId), period: run?.period || null };
+    }
   } catch (err) { console.warn('[guía] no se pudo leer el cliente de la pantalla:', err); }
-  return null;
+  return { client: null, period: null };
 }
 
 function groupsFor(client) {
@@ -132,9 +136,41 @@ const faqHtml = (f) => `
   <header class="g-head"><small>${esc(FAQ_TOPICS[f.topic])}</small><h3>${esc(f.question)}</h3></header>
   <div class="g-answer">${f.answer.map(p => `<p>${esc(p)}</p>`).join('')}</div>`;
 
+// ── Pedir ayuda ──────────────────────────────────────────────────────────────
+
+// El formulario de la Ticketera de Soporte de monday. Es interno: pide iniciar sesión.
+const TICKETERA_URL = 'https://wkf.ms/4bu6hNR';
+
+/** El texto del pedido. La app pone sólo dónde pasó: lo que vio lo escribe el analista. */
+export function helpText({ control, client, period }) {
+  return [`Cliente: ${client || ''}`, `Mes: ${period ? periodToLabel(period) : ''}`, `Control de la app: ${control || ''}`,
+    'Qué esperaba: ', 'Qué salió: '].join('\n');
+}
+
+const helpHtml = (text) => `
+  <header class="g-head"><h3>Pedir ayuda en la Ticketera</h3></header>
+  <div class="g-answer">
+    <p>Completá lo que falta. Si es de un empleado, alcanza con el legajo: no pongas su nombre ni su sueldo.</p>
+    <textarea class="form-input g-help" rows="8" aria-label="Texto del pedido">${esc(text)}</textarea>
+    <p><button type="button" class="btn btn--primary" data-act="ask">Copiar y abrir la Ticketera</button></p>
+    <p>En el formulario pegá el texto en Descripción y elegí <b>Claude</b> en Software. Los archivos no se adjuntan solos.</p>
+    <p role="status"></p>
+  </div>`;
+
 // ── Ventana ──────────────────────────────────────────────────────────────────
 
 let openDialog = null;
+
+async function askForHelp(detail) {
+  const text = detail.querySelector('.g-help'), status = detail.querySelector('[role="status"]');
+  let copied = true;
+  try { await navigator.clipboard.writeText(text.value); }
+  catch { copied = false; text.select(); }
+  // Sin copiar no se abre: el analista llegaría al formulario con las manos vacías.
+  if (!copied) { status.innerHTML = `No se pudo copiar solo. Copiá el texto marcado y <a href="${TICKETERA_URL}" target="_blank" rel="noopener">abrí la Ticketera</a>.`; return; }
+  window.open(TICKETERA_URL, '_blank', 'noopener');
+  status.innerHTML = `Copiado. Si la Ticketera no se abrió, <a href="${TICKETERA_URL}" target="_blank" rel="noopener">abrila acá</a>.`;
+}
 
 /** @param {string} [controlId] - abre directo en ese control; vacío, en la lista */
 export async function openGuide(controlId) {
@@ -146,6 +182,7 @@ export async function openGuide(controlId) {
   dialog.innerHTML = `
     <div class="g-top"><strong>Guía</strong>
       <input type="search" class="form-input g-search" placeholder="Buscá un control o una duda: sin comparar, falta columna, exportar…" aria-label="Buscar en la Guía">
+      <button type="button" class="btn btn--ghost btn--sm" data-act="help">Pedir ayuda</button>
       <button type="button" class="modal__close g-close" aria-label="Cerrar la Guía">✕</button></div>
     <div class="g-main">
       <nav class="g-nav" aria-label="Índice de la Guía">
@@ -155,9 +192,10 @@ export async function openGuide(controlId) {
     </div>`;
   document.body.appendChild(dialog);
 
-  const state = { tab: 'controls', query: '', client: null };
+  const state = { tab: 'controls', query: '', client: null, period: null };
   const list = dialog.querySelector('.g-list'), detail = dialog.querySelector('.g-detail');
   let player = null, current = null;
+  let picked = !!GUIDE_CONTENT[controlId];   // sin elegir, el control que se ve es sólo el primero de la lista
 
   function paintList() {
     list.innerHTML = listHtml(state);
@@ -185,10 +223,18 @@ export async function openGuide(controlId) {
 
   dialog.addEventListener('click', (e) => {
     if (e.target === dialog || e.target.closest('.g-close')) { dialog.close(); return; }
+    if (e.target.closest('[data-act="help"]')) {
+      if (current === 'ayuda') return;   // ya está abierta: rehacerla borraría lo escrito
+      const control = picked && CONTROL_REGISTRY[current];
+      show('ayuda', helpHtml(helpText({ control: control && controlName(control), client: state.client?.name, period: state.period })));
+      return;
+    }
+    if (e.target.closest('[data-act="ask"]')) { askForHelp(detail); return; }
     const tab = e.target.closest('[data-tab]');
     if (tab) { state.tab = tab.dataset.tab; state.query = ''; dialog.querySelector('.g-search').value = ''; paintList(); return; }
     const item = e.target.closest('.g-item');
     if (!item) return;
+    picked = true;
     if (item.dataset.control) showControl(item.dataset.control);
     else show(item.dataset.faq, faqHtml(FAQ.find(f => f.id === item.dataset.faq)));
   });
@@ -204,7 +250,7 @@ export async function openGuide(controlId) {
   dialog.addEventListener('close', () => { player?.destroy(); dialog.remove(); openDialog = null; });
 
   dialog.showModal();
-  state.client = await clientBehind();
+  Object.assign(state, await screenBehind());
   if (!dialog.isConnected) return;       // se cerró mientras se leía el cliente
   const first = GUIDE_CONTENT[controlId] && !CONTROL_REGISTRY[controlId]?.hidden
     ? controlId : groupsFor(state.client)[0].controls[0].id;

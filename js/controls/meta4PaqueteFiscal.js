@@ -1633,8 +1633,8 @@ function esc(str) {
 const SUGERENCIA = { explicado: 'Probablemente explicado', real: 'Probablemente real' };
 const cant = (v) => (v === null || v === undefined ? '—' : v.toLocaleString('es-AR', { maximumFractionDigits: 2 }));
 
-/** Columnas de la planilla y del CSV por control. */
-function columnasFiscal(results) {
+/** Columnas de la planilla y del CSV por control. También las usa el Excel de la corrida automática (D-152). */
+export function columnasFiscal(results) {
   const id = results.controlId;
   const legajo = { key: 'legajo', label: 'Legajo', band: 'Legajo', cell: f => esc(f.legajo), csv: f => f.legajo };
   const obs = { key: 'obs', label: 'Observación', band: 'Revisión', cell: f => esc(f.obs || '—'), csv: f => f.obs || '' };

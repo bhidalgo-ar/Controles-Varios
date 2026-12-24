@@ -873,6 +873,9 @@ No necesita archivos de cliente. En una PC con Windows:
 - [ ] Buscá una duda con tus palabras y fijate si aparece.
 - [ ] Que un analista corra un control que nunca corrió, siguiéndola.
 
+**Pedir ayuda (24/12).** En la Guía, abierta desde un resultado: «Pedir ayuda» trae el cliente, el mes y el control. El botón copia el
+texto y abre el formulario de la Ticketera (pide entrar a monday). Falta cargar un pedido de verdad y ver qué contesta Claude.
+
 ## 10 quater · Rediseño de resultados — desde el 2026-12-24
 
 - [ ] Abrí la Planilla de un control que uses siempre: cada total tiene que caer debajo de su columna y la barra tiene que
@@ -926,6 +929,14 @@ No necesita archivos de cliente. En una PC con Windows:
 
 **El comparador (D-151).** No está en la app: lo corre Claude Code en la PC donde están los paquetes, antes de subir un cambio de
 cálculo. Falta la primera corrida con paquetes reales, en Windows. Cómo se corre: `README.md`, «Comparar dos versiones».
+
+**Los controles que corren solos (D-152).** Piloto con Sportline (Florencia) y Piano. Hasta engancharlos en la PC del portero no hay
+nada para mirar. Cuando salga el primer Excel:
+
+1. Está en la carpeta de las corridas, con cliente, mes, tipo y versión en el nombre.
+2. Corré el mismo paquete en la app: los mismos controles en el mismo color y los mismos legajos marcados. Si algo difiere, está mal.
+3. Que Florencia diga si con la hoja «Legajos para revisar» le alcanza para empezar, o si igual tiene que abrir la app.
+4. Falta probar con archivos reales la planilla del cliente, el del banco y el ZIP de ARCA adentro del paquete.
 
 ## 10 sexies · El verde sólo si de verdad se comparó (D-140) — nuevo al 2026-12-24
 
