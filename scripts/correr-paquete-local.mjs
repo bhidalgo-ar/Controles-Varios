@@ -6,7 +6,7 @@
 //        [--parametros <parametros_cliente.json>] [--empresa <ID_EMPRESA>[,<ID_EMPRESA>]]
 //        [--clave-legajo <modo>] [--planilla <archivo o carpeta>] [--acreditacion <archivo o carpeta>]
 //        [--solo m4p_contribuciones,m4p_acreditacion]
-//        [--sistema axton [--mes periodo|pago] [--topes <archivo.json>]]
+//        [--sistema axton [--topes <archivo.json>]]
 //
 // - <carpeta>: la carpeta que deja el portero (los CSV y resumen.json).
 // - <CLIENTE>: el código del cliente en la app. Sin --parametros, se usan los
@@ -19,8 +19,7 @@
 //   (se leen todos los archivos de adentro). Sin ellos esos controles salen "no corrió".
 // - --solo: sólo esos controles (ids separados por coma).
 // - --sistema axton: la carpeta trae los reportes de Axton tal como se bajan, no los CSV del
-//   portero (specs/importador-paquete-axton.md). --mes: a qué mes va un recibo pagado fuera de
-//   su período. --topes: [{ "desde": "AAAA-MM-DD", "hasta": "AAAA-MM-DD", "valor": 0 }].
+//   portero (specs/importador-paquete-axton.md). --topes: [{ "desde": "AAAA-MM-DD", "hasta": "AAAA-MM-DD", "valor": 0 }].
 // - --salida: dónde escribir el resultado. Tiene que quedar FUERA del repo: el
 //   resultado lleva legajos e importes de un cliente y el repo es público.
 //
@@ -147,14 +146,17 @@ if (args.sistema === 'axton') {
   const { armarTablasAxton } = await import('../js/controls/axtonPaquete.js');
   const carpetaAxton = leerCarpetaAxton(nombres.map(n => ({ name: n, bytes: new Uint8Array(readFileSync(join(args.carpeta, n))) })));
   const topes = args.topes ? JSON.parse(readFileSync(resolve(args.topes), 'utf8')) : [];
-  const armado = armarTablasAxton(carpetaAxton, { period: args.period, legajoKeyMode: args['clave-legajo'], mes: args.mes || 'periodo', topes });
+  const armado = armarTablasAxton(carpetaAxton, { period: args.period, legajoKeyMode: args['clave-legajo'], topes });
   carga = { tablas: armado.tablas, faltantesPorTabla: armado.faltantesPorTabla, cortadas: {}, errores: carpetaAxton.errores, resumen: null };
-  // Se suman a los del cliente: los que arma el lector no pisan los suyos ni se pierden.
-  const propios = armado.parametros.cliente.columnas_negativas_por_diseno;
-  parametros = { ...parametros, cliente: { ...parametros?.cliente, columnas_negativas_por_diseno: [...new Set([...(parametros?.cliente?.columnas_negativas_por_diseno || []), ...propios])] },
-    motivos: { ...armado.parametros.motivos, ...parametros?.motivos } };
+  // La columna que arma el lector se suma a las del cliente, en cada capa que las cargue. Un valor inválido queda como vino: lo avisa `resolverParametros`.
+  const K = 'columnas_negativas_por_diseno', propias = armado.parametros.cliente[K];
+  const conPropias = (capa) => (capa?.[K] === undefined || Array.isArray(capa[K]) ? { ...capa, [K]: [...new Set([...(capa?.[K] || []), ...propias])] } : capa);
+  parametros = { ...parametros, cliente: conPropias(parametros?.cliente),
+    empresas: Object.fromEntries(Object.entries(parametros?.empresas || {}).map(([e, capa]) => [e, capa?.[K] === undefined ? capa : conPropias(capa)])),
+    motivos: { ...armado.parametros.motivos, ...(parametros?.motivos || parametros?._motivos) } };
+  parametrosDe += ', más el total que arma el lector de Axton';
   for (const a of armado.avisos) console.log(`  · ${a}`);
-  axton = { leidos: carpetaAxton.leidos, avisos: armado.avisos, meses: armado.meses, acreditacion: carpetaAxton.acreditacion };
+  axton = { leidos: carpetaAxton.leidos, avisos: armado.avisos, meses: armado.meses, noCorren: armado.noCorren, acreditacion: carpetaAxton.acreditacion };
 } else if (args.sistema && args.sistema !== 'meta4') salir(`--sistema puede ser meta4 o axton; vino "${args.sistema}".`);
 else carga = await leerCarga(files);
 const empresas = args.empresa ? String(args.empresa).split(',').map(s => s.trim()).filter(Boolean) : [];
@@ -199,7 +201,8 @@ const soloIds = args.solo ? new Set(String(args.solo).split(',').map(x => x.trim
 for (const [id, run, summarize, importe] of CONTROLES) {
   if (soloIds && !soloIds.has(id)) continue;
   let res;
-  try { res = run([], [], mapping); }
+  if (axton?.noCorren[id]) res = { error: `Sin controlar: ${axton.noCorren[id]}.`, filas: [] };
+  else try { res = run([], [], mapping); }
   catch (err) { res = { error: `El control falló al calcular: ${err.message}` }; }
   const s = summarize(res);
   const filas = res.filas || [];

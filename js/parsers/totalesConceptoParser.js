@@ -485,6 +485,10 @@ export function readTotalesConcepto(arrayBuffer) {
     }
   }
 
+  // Con el mes en la fila de arriba, un archivo de dos meses trae dos columnas "Importe" iguales: tampoco se elige una.
+  const importes = headers.filter(h => COLUMNS.importe.some(n => normHeader(n) === normHeader(h))).length;
+  if (importes > 1) throw new Error(`El reporte trae ${importes} columnas "Importe", una por mes: bajalo de a un período.`);
+
   // "Importe 11/2026": la columna del mes. Con más de un mes en el archivo no se elige uno.
   let mesDeColumna = null;
   for (const col of ['importe', 'cantidad']) {

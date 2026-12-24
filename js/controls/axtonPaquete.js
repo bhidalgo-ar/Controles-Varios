@@ -53,7 +53,7 @@ const ART_VARIABLE = '880022';
 /** Los totales del recibo que el Tabulado tiene que traer: sin uno, un cero se confunde con "no vino". */
 const TOTALES_RECIBO = { bruto: 'Bruto', exento: 'Exento', retenciones: 'Retenciones', neto: 'Neto' };
 /** Un haber que por el nombre es SAC. */
-const ES_SAC = /\bs\.? ?a\.? ?c\b|aguinaldo/i;
+const ES_SAC = /\bs\.? ?a\.? ?c(\b|prop)|aguinaldo|sueldo anual comp/i;
 
 /** Los totales de la liquidación: [columna, id, nombre]. El concepto que ES cada total lleva el mismo nombre. */
 const TOTALES = [
@@ -69,6 +69,10 @@ const CORRIDO = 1000000;
 const ultimoDia = (period) => {
   const [a, m] = period.split('-').map(Number);
   return `${period}-${String(new Date(Date.UTC(a, m, 0)).getUTCDate()).padStart(2, '0')}`;
+};
+const mesMenos = (period, n) => {
+  const [a, m] = period.split('-').map(Number);
+  return new Date(Date.UTC(a, m - 1 - n, 1)).toISOString().slice(0, 7);
 };
 const redondo = (v) => Number(v.toFixed(4));
 const fechaIso = (v) => {
@@ -92,18 +96,14 @@ const grupoPorRango = (cod) => { const n = Number(cod); return n >= 700000 ? 'pa
  * @param {object} opts
  * @param {string} opts.period el mes controlado ('AAAA-MM')
  * @param {string} [opts.legajoKeyMode]
- * @param {'periodo'|'pago'} [opts.mes] a qué mes va un recibo que se paga fuera de su período. 'periodo' (por
- *   defecto): al del período, que es como Axton filtra todos sus reportes; la fecha se lleva al último día del
- *   mes. 'pago': al de la fecha, como el paquete de Meta4.
  * @param {{ desde: string, hasta?: string, valor: number }[]} [opts.topes] tope de aportes por mes (pantalla Período)
- * @returns {{ tablas: object, faltantesPorTabla: object, avisos: string[], meses: object[], parametros: object }}
+ * @returns {{ tablas: object, faltantesPorTabla: object, avisos: string[], meses: object[], parametros: object, noCorren: object }}
+ *   `noCorren`: control → por qué no puede correr con estos archivos, aunque las tablas alcancen
  */
-export function armarTablasAxton({ meses, legajos = null }, { period, legajoKeyMode, mes = 'periodo', topes = [] } = {}) {
-  if (!['periodo', 'pago'].includes(mes)) throw new Error(`el mes de un recibo puede ser "periodo" o "pago"; vino "${mes}"`);
+export function armarTablasAxton({ meses, legajos = null }, { period, legajoKeyMode, topes = [] } = {}) {
   const keyFn = makeLegajoKey(legajoKeyMode);
   const avisos = [];
   const incompletos = [];                 // meses sin Totales: { period, grupos sin cerrar, códigos que trae }
-  const mesesConReporte = new Set(meses.filter(m => m.tabulado).map(m => m.period));
   const resumenMeses = [];
   const acum = new Map();                 // 'legajo|pago|imputación|tipo' → { ..., cols: Map }
   const catalogo = new Map();             // código → { nombre, grupo }
@@ -218,27 +218,22 @@ export function armarTablasAxton({ meses, legajos = null }, { period, legajoKeyM
     const noCierran = [], sinFilas = [];
     const alicuotas = new Map(), distintas = new Set();
     const legs = new Set();
-    const enMesSinReporte = [];
     for (const rec of recibos.values()) {
       const s = { rem: 0, exe: 0, ret: 0, pat: 0 };
       for (const d of detalle.get(rec) || []) { const g = catalogo.get(d.cod)?.grupo; if (g) s[g] += d.imp || 0; }
       if (m.totales) {
-        if (Math.abs(s.rem + s.exe - s.ret - rec.neto) > TOL) noCierran.push(rec.legajo);
+        if ([s.rem - rec.rem, s.exe - rec.exe, s.ret - rec.ret, s.rem + s.exe - s.ret - rec.neto].some(d => Math.abs(d) > TOL)) noCierran.push(rec.legajo);
         else if (!detalle.has(rec)) sinFilas.push(rec.legajo);
       } else {
         if (Math.abs(rec.rem + rec.exe - rec.ret - rec.neto) > TOL) noCierran.push(rec.legajo);
         for (const g of ['rem', 'exe', 'ret']) { const d = rec[g] - s[g]; if (Math.abs(d) > TOL) { falta[g][0]++; falta[g][1] += d; } }
       }
-      // 4. Al acumulado. Los totales salen del recibo del Tabulado.
-      let pago = rec.pago;
-      let imput = pago;
-      if (pago.slice(0, 7) !== m.period) {
-        info.corridos++;
-        if (mes === 'pago' && !mesesConReporte.has(pago.slice(0, 7))) { enMesSinReporte.push(rec.legajo); continue; }
-        if (mes === 'periodo') { pago = pago > m.period ? ultimoDia(m.period) : `${m.period}-01`; imput = pago; } else imput = pago > m.period ? ultimoDia(m.period) : pago;
-      }
-      const k = [rec.legajo, pago, imput, rec.tipo].join('|');
-      if (!acum.has(k)) acum.set(k, { legajo: rec.legajo, pago, imput, tipo: rec.tipo, cols: new Map() });
+      // 4. Al acumulado. Los totales salen del recibo del Tabulado. Un recibo pagado en otro mes queda en su período, que es
+      // como Axton filtra todos los reportes: la fecha se lleva al primer o al último día.
+      let { pago } = rec;
+      if (pago.slice(0, 7) !== m.period) { info.corridos++; pago = pago > m.period ? ultimoDia(m.period) : `${m.period}-01`; }
+      const k = [rec.legajo, pago, rec.tipo].join('|');
+      if (!acum.has(k)) acum.set(k, { legajo: rec.legajo, pago, tipo: rec.tipo, cols: new Map() });
       const { cols } = acum.get(k);
       const sumar = (col, v) => { if (v === null || v === undefined) return; columnas.add(col); cols.set(col, (cols.get(col) || 0) + v); };
       sumar('T_NETO', rec.neto); sumar('T_HAB', rec.rem + rec.exe); sumar('T_DES', rec.ret);
@@ -264,7 +259,7 @@ export function armarTablasAxton({ meses, legajos = null }, { period, legajoKeyM
     info.noCierran = noCierran.length;
     info.sinDetalle = Object.fromEntries(Object.entries(falta).map(([g, [n, v]]) => [g, { recibos: n, importe: redondo(v) }]));
     resumenMeses.push(info);
-    if (noCierran.length) avisos.push(`${m.period}: REVISAR, ${plural(noCierran.length, 'recibo', 'recibos')} ${m.totales ? 'donde los conceptos no suman' : 'donde Bruto más Exento menos Retenciones no da'} el Neto del Tabulado: legajos ${lista(noCierran)}.`);
+    if (noCierran.length) avisos.push(`${m.period}: REVISAR, ${plural(noCierran.length, 'recibo', 'recibos')} ${m.totales ? 'donde los conceptos no suman el Bruto, el Exento, las Retenciones o el Neto' : 'donde Bruto más Exento menos Retenciones no da el Neto'} del Tabulado: legajos ${lista(noCierran)}.`);
     if (sinFilas.length) avisos.push(`${m.period}: REVISAR, ${plural(sinFilas.length, 'recibo', 'recibos')} del Tabulado sin ningún concepto en el Totales: legajos ${lista(sinFilas)}.`);
     if (distintas.size) avisos.push(`${m.period}: dos recibos del mismo día con alícuota distinta, queda la del primero: ${lista([...distintas])}.`);
     const nombresGrupo = { rem: 'remunerativos', exe: 'exentos', ret: 'retenciones' };
@@ -273,28 +268,29 @@ export function armarTablasAxton({ meses, legajos = null }, { period, legajoKeyM
       avisos.push(`${m.period}: vino sólo el Tabulado y su diseño deja conceptos afuera (${partes.join('; ')}). El neto y los haberes salen de los totales del recibo; `
         + `el detalle por concepto de ese mes está incompleto${falta.ret[0] ? ', y ahí puede haber un recupero de sobregiro que no se ve' : ''}.`);
     }
-    if (enMesSinReporte.length) avisos.push(`${m.period}: ${plural(enMesSinReporte.length, 'recibo pagado', 'recibos pagados')} en un mes del que no vino ningún reporte, afuera: legajos ${lista(enMesSinReporte)}.`);
     if (info.corridos) {
-      avisos.push(`${m.period}: ${plural(info.corridos, 'recibo se pagó', 'recibos se pagaron')} en otro mes. ${mes === 'periodo'
-        ? 'Quedan en el período de Axton.' : 'Van al mes en que se pagaron.'}`);
+      avisos.push(`${m.period}: ${plural(info.corridos, 'recibo se pagó', 'recibos se pagaron')} en otro mes. ${info.corridos === 1 ? 'Queda' : 'Quedan'} en el período de Axton.`);
     }
   }
 
   // Un sobregiro o un recupero que no se ve se lee como deuda cancelada o como deuda de más: con un mes sin Totales no se arma.
-  const conTabuladoSolo = resumenMeses.filter(x => x.fuente === 'tabulado').map(x => x.period);
+  const noCorren = {};
+  const conTabuladoSolo = resumenMeses.filter(x => x.fuente === 'tabulado' && x.period <= period && x.period > mesMenos(period, 12)).map(x => x.period);
   if (conTabuladoSolo.length) {
     const cols = new Set(['E8508', 'E8505']);
     for (const e of acum.values()) for (const c of cols) e.cols.delete(c);
     cols.forEach(c => columnas.delete(c));
-    avisos.push(`Sobregiros no se controla: necesita el Totales de Concepto de los doce meses y de ${lista(conTabuladoSolo, 12)} vino sólo el Tabulado.`);
+    noCorren.m4p_sobregiros = `necesita el Totales de Concepto de los doce meses y de ${lista(conTabuladoSolo, 12)} vino sólo el Tabulado, que puede no traer el recupero`;
+    avisos.push(`Sobregiros no se controla: ${noCorren.m4p_sobregiros}.`);
   }
-  // Un haber del mes controlado que en un mes anterior no tiene columna, cuando a ese mes le falta algo de su grupo: "no vino" se
+  // Un haber del mes controlado o del anterior (el control compara los dos) que en uno de los tres meses previos no tiene columna, cuando a ese mes le falta algo de su grupo: "no vino" se
   // va a leer como "no lo cobró". No se deduce cuál es el que falta: puede ser uno que hoy ya no se liquida.
-  const delMes = new Set([...acum.values()].filter(e => e.pago.startsWith(period)).flatMap(e => [...e.cols.keys()]));
-  const previos = incompletos.filter(x => x.period < period).slice(-3);
-  const sinHistoria = [...catalogo].filter(([cod, c]) => ['rem', 'exe'].includes(c.grupo) && delMes.has(`C${cod}`) && previos.some(x => x.grupos.has(c.grupo) && !x.trae.has(cod)));
+  const columnasDe = (...ms) => new Set([...acum.values()].filter(e => ms.includes(e.pago.slice(0, 7))).flatMap(e => [...e.cols.keys()]));
+  const delMes = columnasDe(period), delMesYElAnterior = columnasDe(period, mesMenos(period, 1));
+  const previos = incompletos.filter(x => x.period < period && x.period >= mesMenos(period, 3) && (x.grupos.has('rem') || x.grupos.has('exe')));
+  const sinHistoria = [...catalogo].filter(([cod, c]) => ['rem', 'exe'].includes(c.grupo) && delMesYElAnterior.has(`C${cod}`) && previos.some(x => x.grupos.has(c.grupo) && !x.trae.has(cod)));
   if (sinHistoria.length) {
-    avisos.push(`REVISAR Variación de netos: ${lista(sinHistoria.map(([cod, c]) => `${cod} ${c.nombre}`))}. Se liquidaron este mes y el Tabulado de un mes anterior no trae la columna, `
+    avisos.push(`REVISAR Variación de netos: ${lista(sinHistoria.map(([cod, c]) => `${cod} ${c.nombre}`), 40)}. Se liquidaron este mes o el anterior y el Tabulado de un mes previo no trae la columna, `
       + `así que el control los toma como no habituales aunque se cobren siempre. Se resuelve con el Totales de Concepto de ${lista(previos.map(x => x.period))}.`);
   }
   const conocidos = new Set(EQUIVALENCIAS_AXTON.flatMap(e => e.codigos));
@@ -305,7 +301,7 @@ export function armarTablasAxton({ meses, legajos = null }, { period, legajoKeyM
   if (acum.size) {
     tablas.acumulado_largo = [];
     for (const e of acum.values()) for (const [columna, v] of e.cols) {
-      tablas.acumulado_largo.push({ legajo: e.legajo, fec_pago: e.pago, fec_imputacion: e.imput, tp_pago: e.tipo, sociedad: '1', columna, valor: String(redondo(v)) });
+      tablas.acumulado_largo.push({ legajo: e.legajo, fec_pago: e.pago, fec_imputacion: e.pago, tp_pago: e.tipo, sociedad: '1', columna, valor: String(redondo(v)) });
     }
     tablas.rl_columnas = [...columnas].sort().map(columna => ({ tabla: 'axton', columna }));
     tablas.conceptos = [];
@@ -388,5 +384,5 @@ export function armarTablasAxton({ meses, legajos = null }, { period, legajoKeyM
   if (porRango.length) avisos.push(`Conceptos que sólo se vieron en un Tabulado (sin grupo): se clasificaron por el rango de su número y así cierran o no contra los totales del recibo: ${lista(porRango, 30)}.`);
   // El total armado acá para la obra social no es un acumulador del cliente: una suspensión que se corrige lo deja negativo y está bien.
   const parametros = { cliente: { columnas_negativas_por_diseno: ['T_EXE_OS'] }, motivos: { columnas_negativas_por_diseno: 'Total armado por la app a partir de Axton: baja cuando se corrige una suspensión' } };
-  return { tablas, faltantesPorTabla: {}, avisos, meses: resumenMeses, parametros };
+  return { tablas, faltantesPorTabla: {}, avisos, meses: resumenMeses, parametros, noCorren };
 }

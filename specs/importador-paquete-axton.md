@@ -23,7 +23,7 @@ Dos Totales o dos Tabulados del mismo mes son un error: no se suman ni se elige 
 
 - **El recibo es legajo más liquidación.** Los dos reportes escriben la liquidación distinto ("Liquidación: Mensual - Mensuales 11-2026 - (c)" y "Mensual Noviembre 2026 (Mensuales 11-2026) - (c)"); `leerLiquidacion` los lleva a la misma clave. En POP coinciden todos: 565 recibos en octubre y 583 en noviembre.
 - **Sólo cuenta lo que está en el Tabulado.** El Totales trae también la liquidación de provisiones, que no se paga. Lo que no está en el Tabulado queda afuera con un aviso, y si tiene haberes el aviso dice REVISAR.
-- **Cada recibo se prueba:** remunerativo más exento menos retenciones tiene que dar el Neto del Tabulado. El que no cierra se dice con su legajo. En POP cierran todos los de los dos meses.
+- **Cada recibo se prueba:** remunerativo más exento menos retenciones tiene que dar el Neto del Tabulado. El que no cierra se dice con su legajo. Se prueban también Bruto, Exento y Retenciones por separado. Un recibo pagado en otro mes queda en su período, que es como filtra Axton. En POP cierran todos los de los dos meses.
 - **Un Tabulado sin F.R.P. no entra**, porque sin fecha de pago no se arma el mes. Tampoco uno sin Bruto, Exento, Retenciones o Neto: sin esos totales no se puede probar el recibo.
 
 **Un mes con el Tabulado solo** sirve para el neto y los haberes, no para el detalle: el diseño del Tabulado puede dejar conceptos afuera. En el de POP faltan la suspensión (1694) y el recupero de sobregiro (600011). Los totales del recibo cierran igual en los diez meses. Se avisa mes por mes qué grupo quedó incompleto.
@@ -92,7 +92,7 @@ El tope de aportes tampoco sale de un reporte: por ahora se carga con `--topes`.
 
 ## 7. Qué tiene que confirmar Guille
 
-1. **A qué mes va un recibo pagado fuera de su período.** Hoy queda en el período, que es como filtra Axton. `--mes pago` lo lleva al mes de la fecha, como en Meta4, y deja afuera el que cae en un mes del que no vino ningún reporte. En POP cambia poco: en 11/2026 pasa de 69 a 70 en Variación de netos, suma dos en Dotación y Acreditación bancaria marca 12 legajos que por período cierran.
+1. **A qué mes va un recibo pagado fuera de su período.** Hoy queda en el período, que es como filtra Axton; Meta4 lo lleva al mes de la fecha. Se probó de las dos formas con POP 11/2026. Por fecha pasa de 69 a 70 en Variación de netos, suma dos en Dotación y Acreditación bancaria marca 12 legajos que por período cierran.
 2. **Si el feriado y la suspensión son habituales** en Variación de netos, y si vale también para Meta4.
 3. **Si Axton tiene que bajar el tope por accidente.** Es un criterio previsional (Ley 24.241, art. 9): lo valida un profesional.
 4. **Si 503818 es la suspensión con obra social** en todos los clientes de Axton o sólo en POP.

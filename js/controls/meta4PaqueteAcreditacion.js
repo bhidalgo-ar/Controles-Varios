@@ -300,7 +300,7 @@ function leerHojaExcel(ws, hoja, vistos) {
     // que acreditar. Sólo ahí el renglón se saltea, y se avisa. Si ese recibo tenía neto, sale igual: queda una paga sin acreditar.
     const esContacred = enc.includes('procesado en movimiento') && enc.includes('fecha acreditacion');
     const cProc = esContacred ? enc.indexOf('procesado en movimiento') : -1, cFecha = esContacred ? enc.indexOf('fecha acreditacion') : -1;
-    const det = []; let sinQuien = 0, enBlanco = 0, sinProcesar = 0;
+    const det = []; let sinQuien = 0, enBlanco = 0, sinProcesar = 0, sinFecha = 0;
     for (let j = i + 1; j < aoa.length; j++) {
       const f = aoa[j] || [];
       const cuilTxt = cCuil >= 0 ? soloDigitos(f[cCuil]) : '';
@@ -315,9 +315,10 @@ function leerHojaExcel(ws, hoja, vistos) {
       if (imp === null) throw new LecturaError(`la fila ${j + 1} de la hoja "${hoja}" tiene legajo o CUIL y un importe que no se puede leer`);
       const cbuTxt = cCbu >= 0 ? soloDigitos(f[cCbu]) : '';
       det.push(renglonDe(j + 1, { cuil, legajo, hoja, centavos: Math.round(Number((imp * 100).toPrecision(15))), cbu: cbuTxt ? [[0, 22, cbuTxt]] : [], fecha: cFecha >= 0 ? toIsoDate(f[cFecha]) : null }));
+      if (cFecha >= 0 && !det.at(-1).fecha) sinFecha++;
       if (cProc >= 0 && ['', '0', 'no', 'false'].includes(normTxt(f[cProc]))) sinProcesar++;
     }
-    return { hoja, det, sinQuien, enBlanco, sinProcesar, esContacred };
+    return { hoja, det, sinQuien, enBlanco, sinProcesar, sinFecha, esContacred };
   }
   return null;
 }
@@ -349,7 +350,7 @@ function leerExcel(bytes) {
     throw new LecturaError('no se encontró una fila de encabezados con una columna de importe ("Importe", "Neto" o "Monto") y una de "Legajo" o "CUIL"'
       + (vistos.length ? `; lo primero que trae es: ${vistos.join(' / ')}` : '; las hojas están vacías'));
   }
-  return { det: leidas.flatMap(x => x.det), control: null, sinQuien: leidas.reduce((n, x) => n + x.sinQuien, 0), enBlanco: leidas.reduce((n, x) => n + x.enBlanco, 0), sinProcesar: leidas.reduce((n, x) => n + x.sinProcesar, 0), esContacred: leidas.some(x => x.esContacred), hojas: leidas.map(x => x.hoja), copias, sinLeer };
+  return { det: leidas.flatMap(x => x.det), control: null, sinQuien: leidas.reduce((n, x) => n + x.sinQuien, 0), enBlanco: leidas.reduce((n, x) => n + x.enBlanco, 0), sinProcesar: leidas.reduce((n, x) => n + x.sinProcesar, 0), sinFecha: leidas.reduce((n, x) => n + x.sinFecha, 0), esContacred: leidas.some(x => x.esContacred), hojas: leidas.map(x => x.hoja), copias, sinLeer };
 }
 
 /**
@@ -388,6 +389,7 @@ export function leerAcreditaciones(archivos) {
           avisos.push(`${nombre} es el listado de Axton, no un archivo del banco: prueba lo que se mandó a acreditar, no que se haya acreditado${lectura.sinProcesar
             ? ` (${plural(lectura.sinProcesar, 'renglón dice', 'renglones dicen')} que no está procesado en un movimiento)` : ''}.`);
         }
+        if (lectura.sinFecha) avisos.push(`${nombre}: ${plural(lectura.sinFecha, 'renglón', 'renglones')} sin una fecha de acreditación que se pueda leer: no se pudo comprobar que ${lectura.sinFecha === 1 ? 'sea' : 'sean'} de este mes.`);
         const comillas = (xs) => xs.map(x => `"${x}"`).join(', ');
         if (lectura.hojas.length > 1) avisos.push(`${nombre}: se leyeron y se sumaron las hojas ${comillas(lectura.hojas)}.`);
         for (const x of lectura.copias) avisos.push(`${nombre}: la hoja "${x}" trae las mismas acreditaciones que otra hoja del archivo: no se suma dos veces.`);
