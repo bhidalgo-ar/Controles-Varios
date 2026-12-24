@@ -49,6 +49,7 @@ const filas = (tol) => [{ controlId: 'brutos', results: correr(tol) }];
   assert('con el mismo monto no dice que subirlo no ahorra', !/no ahorra trabajo/.test(efectoHtml({ run: { period: '2026-11' }, filas: filas(0.01) }, '0,01')));
   assert('sin corrida, lo dice', /Todavía no hay una corrida guardada/.test(efectoHtml(null, 1)));
   const solo = efectoHtml({ run: { period: '2026-11' }, filas: [{ controlId: 'novedades_liquidacion', results: { filas: [] } }] }, 100);
+  assert('un resultado viejo que no se puede leer se nombra y no rompe', efectoDelMonto([{ controlId: 'brutos', results: {} }], 5).sinContar.length === 1);
   assert('el que decide al correr se nombra y no se cuenta', /Novedades vs Liquidación: para verlo con otro monto hay que volver a ejecutarlo/.test(solo) && !/habría marcado/.test(solo), solo);
 }
 {

@@ -30,8 +30,11 @@ export function efectoDelMonto(filas, monto) {
     if (!usaElMontoDelCliente(ctrl) || !results || results.error) continue;
     if (CUENTAN_AL_CORRER.has(controlId)) { sinContar.push(ctrl.label); continue; }
     const conQue = toleranceOfResults(results);
-    const antes = withTolerance(conQue, () => ctrl.summarize(results));
-    const despues = withTolerance(nuevo, () => ctrl.summarize(results));
+    let antes, despues;
+    try {
+      antes = withTolerance(conQue, () => ctrl.summarize(results));
+      despues = withTolerance(nuevo, () => ctrl.summarize(results));
+    } catch { sinContar.push(ctrl.label); continue; }   // lo guardó una versión anterior de la app
     if (antes.sinControlar || typeof antes.unitsWithDiff !== 'number') { sinContar.push(ctrl.label); continue; }
     antesCon = conQue;
     controles.push({ id: controlId, label: ctrl.label, unit: antes.unit || null, antes: antes.unitsWithDiff, despues: despues.unitsWithDiff });
