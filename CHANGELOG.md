@@ -7,6 +7,15 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(resultados): controles por estado y cada legajo con sus controles — 2026-12-24
+
+Cuarto paso del rediseño (D-135). Se ve cuando la corrida tiene más de un control.
+- Las tarjetas van en grupos: con diferencias, sin controlar, sin diferencias y no comparan. Los dos últimos quedan plegados en
+  una línea, así con 21 controles se ve primero lo que hay que mirar.
+- «Legajos por control» muestra cada legajo una sola vez, con un cuadradito por control. Reemplaza a la lista que sólo decía en
+  cuántos controles salía y mostraba importes en 0,00.
+- Al tocar un legajo se abre un panel con lo que marcó cada control y su motivo, y de ahí se va al Detalle.
+
 ### feat(resultados): por qué hay diferencias, agrupado en motivos — 2026-12-24
 
 Tercer paso del rediseño (D-134). Vale para los 33 controles que cruzan legajos, centros de costo o casos con nombre.

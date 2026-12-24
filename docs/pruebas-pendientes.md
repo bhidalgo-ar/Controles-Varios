@@ -882,7 +882,9 @@ No necesita archivos de cliente. En una PC con Windows:
 - [ ] Mirá si la letra nueva te resulta cómoda en una planilla larga, en tu monitor.
 - [ ] Corré un control que sepas que marca legajos y mirá «Por qué hay diferencias»: ¿los motivos que junta son los que vos
       dirías? Elegí uno y fijate que los legajos y el total cierren con la Planilla.
-- [ ] Tocá un legajo de esa lista: se tiene que abrir la Planilla con ese legajo buscado.
+- [ ] Con varios controles en la misma corrida: ¿lo primero que ves es lo que hay que mirar? «Sin diferencias» va plegado.
+- [ ] En «Legajos por control», tocá un legajo que salga en dos o más: el panel dice qué marcó cada control. ¿Te evita investigarlo dos veces?
+- [ ] En «Por qué hay diferencias», tocá un legajo: se tiene que abrir la Planilla con ese legajo buscado.
 - [ ] En Variación de netos del Paquete Meta4, con el corte en 10 %: fijate si marca legajos que no hace falta mirar.
 
 ## 11 · Lo que NO deja nada para probar (para que no lo busques)

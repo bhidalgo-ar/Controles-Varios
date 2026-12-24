@@ -257,7 +257,7 @@ export const FAQ = [
     question: '¿Qué diferencia hay entre «Sin comparar» y «Sin controlar»?',
     answer: [
       '«Sin comparar» es de un renglón: a ese legajo le falta el dato de uno de los dos lados, porque no está en el otro archivo, la columna no está asignada o el período no lo trae. El resto sí se comparó.',
-      '«Sin controlar» es del control entero y sale en los del paquete de Meta4: no corrió o no pudo comparar a nadie. En los demás, ese mismo caso suele salir en rojo. Leé el motivo en su tarjeta, completá lo que falta y volvé a correrlo.',
+      '«Sin controlar» es del control entero y sale en los del paquete de Meta4: no corrió o no pudo comparar a nadie. En los demás sale en rojo, en el grupo «Sin controlar» del Resumen. Leé el motivo en su tarjeta, completá lo que falta y volvé a correrlo.',
       'Ninguno de los dos es un aprobado. Antes de liberar, filtrá por «Sin comparar» y revisá esos casos: pueden quedar aunque el control esté en verde. En los del paquete ese filtro no se usa: esos legajos salen con su observación.',
     ],
     keywords: ['gris', 'falta controlar', 'no corrió', 'vacío', 'guion', 'sin dato', 'no se pudo comparar'],

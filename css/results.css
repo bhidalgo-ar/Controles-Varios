@@ -206,6 +206,7 @@
 .rsm-verdict--compact .rsm-verdict__main { flex: 1 1 320px; }
 .rsm-verdict__aside { flex: 0 0 480px; }
 .rsm-verdict__aside--compact { flex: 0 0 300px; }
+.rsm-verdict__aside--compact .rsm-verdict__actions { margin-top: var(--sp-4); }
 .rsm-verdict__strip { flex: 1 1 260px; min-width: 0; }
 
 /* El eyebrow lleva el color del estado: es lo único de la banda que lo dice
@@ -667,26 +668,14 @@
 .rsm-top__amount--under { color: var(--warn-tx); }
 .rsm-top__go { text-align: right; width: 56px; }
 
-.rsm-repeated__badge-cell { text-align: right; width: 74px; }
-.rsm-badge {
-  display: inline-block;
-  padding: 2px 9px;
-  border-radius: var(--radius-full);
-  font-size: 10.5px;
-  font-weight: var(--fw-bold);
-  white-space: nowrap;
-}
-.rsm-badge--error { background: var(--error-bg); border: 1px solid var(--error-bd); color: var(--error-tx); }
-.rsm-badge--warn  { background: var(--warn-bg);  border: 1px solid var(--warn-bd);  color: var(--warn-tx); }
-
 /* ── La grilla de 3b: una tarjeta por control ─────────────────── */
 
 .rsm-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; align-items: start; }
 
 /* ── Tarjeta de resumen por control ──────────────────────────────
    Una por control, en el orden que ya trae la pantalla: errores
-   primero. En 3b entra a la grilla; los verdes van agrupados en una
-   sola card, así el ojo va sólo a lo que falla. */
+   primero. En 3b van agrupadas por estado (.rsm-estado), y lo que
+   cerró queda en una lista plegada. */
 .results-ctrl-cards { display: flex; flex-direction: column; gap: var(--sp-3); }
 
 .results-ctrl-card {
@@ -709,10 +698,6 @@
 .results-ctrl-card--ok      { border-left-color: var(--ok); }
 .results-ctrl-card--neutral { border-left-color: var(--neutral); }
 .results-ctrl-card--unchecked { border-left-color: var(--neutral); border-left-style: dashed; }
-.results-ctrl-card--group {
-  background: var(--conclusion-bg);
-  border-left-color: var(--ok);
-}
 
 .results-ctrl-card__row { display: flex; align-items: center; gap: var(--sp-2); min-width: 0; }
 .results-ctrl-card__name {
@@ -750,22 +735,6 @@
   gap: var(--sp-3);
 }
 .results-ctrl-card__trend { font-size: 11px; color: var(--neutral); }
-
-.results-ctrl-card__list { list-style: none; margin: 0; padding: 0; }
-.results-ctrl-card__list li {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: 3px 0;
-}
-.results-ctrl-card__list-name { flex: 1; min-width: 0; font-size: 12.5px; color: var(--t1); }
-.results-ctrl-card__list-count { font-size: 11.5px; color: var(--t3); white-space: nowrap; }
-.results-ctrl-card__group-note {
-  margin: var(--sp-2) 0 0;
-  font-size: 11.5px;
-  line-height: 1.5;
-  color: var(--t2);
-}
 
 /* Herramienta de escritorio: abajo de ~1200px los tres cortes pasan a dos
    columnas y la grilla de 3b también; el veredicto apila la escala. */
@@ -1845,3 +1814,63 @@ button.rva-drill:focus-visible { color: var(--celeste); text-decoration-style: s
 .control-card__motivos .motivos__head { display: none; }
 
 @media (max-width: 1000px) { .motivos__grid { grid-template-columns: minmax(0, 1fr); } }
+
+/* ══════════════════════════════════════════════════════════════
+   Los controles de la corrida, agrupados por lo que piden (D-135)
+   ══════════════════════════════════════════════════════════════ */
+.rsm-estado__title { display: flex; align-items: center; gap: var(--sp-2); margin: 0; font-size: 14px; font-weight: var(--fw-bold); color: var(--ink); }
+.rsm-estado__n { padding: 1px 8px; border-radius: var(--radius-full); background: var(--color-bg-subtle); font-size: 12px; color: var(--t2); font-variant-numeric: tabular-nums; }
+.rsm-estado__nota { margin: 2px 0 0; font-size: 12.5px; color: var(--t2); }
+.rsm-estado .rsm-grid { margin-top: var(--sp-3); }
+.rsm-estado--plegado { padding: var(--sp-3) var(--sp-5); background: var(--color-surface); border: 1px solid var(--line); border-radius: 12px; }
+.rsm-estado--plegado > summary { cursor: pointer; list-style: none; }
+.rsm-estado--plegado > summary::-webkit-details-marker { display: none; }
+.rsm-estado--plegado > summary::before { content: '▸'; color: var(--t3); }
+.rsm-estado--plegado[open] > summary::before { content: '▾'; }
+.rsm-estado__lista { list-style: none; margin: var(--sp-3) 0 0; padding: 0; columns: 2; column-gap: var(--sp-8); }
+.rsm-estado__lista li { display: flex; align-items: baseline; gap: var(--sp-2); padding: 5px 0; break-inside: avoid; border-bottom: 1px solid var(--line-soft); font-size: 12.5px; }
+.rsm-estado__ctrl { flex: 1; min-width: 0; color: var(--t1); }
+.rsm-estado__cuenta { color: var(--t2); font-variant-numeric: tabular-nums; }
+
+/* ══════════════════════════════════════════════════════════════
+   Legajos por control: cada legajo una vez, un cuadradito por control
+   (js/ui/legajosPorControl.js, D-135)
+   ══════════════════════════════════════════════════════════════ */
+.legxctrl__head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-3); margin-bottom: var(--sp-3); }
+.legxctrl__head .rsm-card__title { margin: 0; }
+.legxctrl__chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.legxctrl__chip { padding: 5px 12px; border: 1px solid var(--line); border-radius: var(--radius-full); background: var(--color-surface); font: inherit; font-size: 12.5px; color: var(--t2); cursor: pointer; }
+.legxctrl__chip[aria-pressed="true"] { border-color: var(--ink); color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+.legxctrl__chip:disabled { opacity: 0.5; cursor: default; }
+.legxctrl__scroll { overflow-x: auto; }
+.legxctrl__tabla { width: auto; border-collapse: separate; border-spacing: 0; font-size: 12.5px; }
+.legxctrl__tabla th, .legxctrl__tabla td { padding: 6px 8px; text-align: center; border-bottom: 1px solid var(--line-soft); }
+.legxctrl__tabla thead th { font-size: 11.5px; line-height: 1.3; font-weight: var(--fw-semibold); color: var(--t2); vertical-align: bottom; }
+.legxctrl__ctrl { min-width: 92px; max-width: 130px; }
+/* El legajo queda a la vista al correr la tabla para el costado. */
+.legxctrl__tabla th:first-child { position: sticky; left: 0; z-index: 1; min-width: 90px; text-align: left; white-space: nowrap; background: var(--color-surface); }
+.legxctrl__leg { padding: 4px 0; border: 0; background: none; font: inherit; font-weight: var(--fw-bold); color: var(--celeste-deeper); text-align: left; cursor: pointer; }
+.legxctrl__leg span { font-weight: var(--fw-regular, 400); color: var(--t1); }
+.legxctrl__leg:hover { text-decoration: underline; }
+.legxctrl__n { font-weight: var(--fw-bold); color: var(--ink); font-variant-numeric: tabular-nums; }
+.legxctrl__c { display: inline-block; width: 18px; height: 18px; border-radius: 5px; background: var(--color-bg-subtle); border: 1px solid var(--line); vertical-align: middle; }
+.legxctrl__c--si { background: var(--error); border-color: var(--error); }
+.legxctrl__pie { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-4); margin-top: var(--sp-3); font-size: 12px; color: var(--t2); }
+.legxctrl__ley { display: inline-flex; align-items: center; gap: 6px; }
+.legxctrl__ley .legxctrl__c { width: 13px; height: 13px; border-radius: 4px; }
+.legxctrl__nota { margin: var(--sp-3) 0 0; font-size: 12.5px; line-height: 1.5; color: var(--t2); }
+
+.leg-panel { position: fixed; inset: 0 0 0 auto; width: min(420px, 100vw); height: 100%; max-height: none; margin: 0; padding: var(--sp-6); overflow-y: auto; border: 0; border-left: 1px solid var(--line); background: var(--color-surface); color: var(--t1); font-family: var(--font-tool); box-shadow: var(--shadow-lg); }
+.leg-panel::backdrop { background: var(--overlay-bg); }
+.leg-panel__head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--sp-3); }
+.leg-panel__head h3 { margin: 0; font-size: 17px; color: var(--ink); }
+.leg-panel__head p { margin: 2px 0 0; font-size: 12.5px; color: var(--t2); }
+.leg-panel__n { margin: var(--sp-4) 0 var(--sp-2); font-size: 13.5px; }
+.leg-panel__lista { list-style: none; margin: 0; padding: 0; }
+.leg-panel__lista li { padding: var(--sp-3) 0; border-top: 1px solid var(--line-soft); font-size: 13px; }
+.leg-panel__lista p { margin: 3px 0 6px; font-size: 12.5px; line-height: 1.45; color: var(--t2); }
+.leg-panel__ctrl { display: flex; justify-content: space-between; gap: var(--sp-3); color: var(--ink); }
+.leg-panel__ctrl span { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.leg-panel__no { margin: var(--sp-3) 0 0; padding-top: var(--sp-3); border-top: 1px solid var(--line-soft); font-size: 12.5px; line-height: 1.5; color: var(--t2); }
+
+@media (max-width: 768px) { .rsm-estado__lista { columns: 1; } }
