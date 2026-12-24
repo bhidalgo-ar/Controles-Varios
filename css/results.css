@@ -1907,7 +1907,39 @@ button.rva-drill:focus-visible { color: var(--celeste); text-decoration-style: s
 /* ══════════════════════════════════════════════════════════════
    Qué se arregló desde la última corrida (js/ui/desdeLaAnterior.js, D-136)
    ══════════════════════════════════════════════════════════════ */
-[data-cambio]:empty { display: none; }
+[data-cambio]:empty, [data-revision]:empty { display: none; }
+
+/* ── Modo revisión: una diferencia por vez (js/ui/modoRevision.js) ── */
+[data-revision] { scroll-margin-top: var(--sp-4); }
+.revision:focus { outline: none; }
+.revision:focus-visible { outline: 2px solid var(--celeste); outline-offset: 2px; }
+.revision__head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-1) var(--sp-3); }
+.revision__head .rsm-card__title { margin: 0; }
+.revision__cuenta { font-size: 12.5px; color: var(--t2); }
+.revision__botones { display: flex; gap: var(--sp-2); margin-left: auto; }
+.revision__barra { height: 6px; margin: var(--sp-3) 0 var(--sp-4); border-radius: var(--radius-full); background: var(--line-soft); overflow: hidden; }
+.revision__barra i { display: block; height: 100%; background: var(--celeste); transition: width var(--transition); }
+.revision__que { margin: 0; font-size: 12.5px; color: var(--t2); }
+.revision__titulo { margin: 2px 0; font-size: 17px; line-height: 1.35; font-weight: var(--fw-bold); color: var(--ink); overflow-wrap: anywhere; }
+.revision__pista { margin: 0 0 var(--sp-3); font-size: 13px; color: var(--t2); }
+.revision__previa { margin: 0 0 var(--sp-3); padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-md); background: var(--color-bg-subtle); font-size: 13px; color: var(--ink); }
+.revision__nota { display: block; margin: var(--sp-4) 0 var(--sp-3); font-size: 12.5px; font-weight: var(--fw-semibold); color: var(--ink); }
+.revision__nota small { font-weight: var(--fw-regular); color: var(--t2); }
+.revision__nota textarea { display: block; width: 100%; box-sizing: border-box; margin-top: var(--sp-1); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--color-surface); color: var(--ink); font: inherit; font-weight: var(--fw-regular); resize: vertical; }
+.revision__opciones { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--sp-2); }
+.revision__opciones button { display: flex; align-items: center; gap: var(--sp-2); min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--color-surface); color: var(--ink); font: inherit; font-size: 13px; font-weight: var(--fw-semibold); text-align: left; cursor: pointer; }
+.revision__opciones button:hover { border-color: var(--celeste); }
+.revision__opciones button[aria-pressed="true"] { border-color: var(--celeste); box-shadow: inset 0 0 0 1px var(--celeste); }
+.revision kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; border: 1px solid var(--line); border-radius: 5px; font-family: inherit; font-size: 11px; font-weight: var(--fw-bold); color: var(--t2); }
+.revision .btn kbd { border-color: currentColor; color: inherit; }
+.revision__grupo h5 { margin: var(--sp-4) 0 var(--sp-1); font-size: 13px; font-weight: var(--fw-bold); color: var(--ink); }
+.revision__grupo ul { margin: 0; padding: 0; list-style: none; }
+.revision__grupo li { display: flex; justify-content: space-between; gap: var(--sp-3); padding: 7px 0; border-bottom: 1px solid var(--line-soft); font-size: 13px; }
+.revision__grupo li > span { min-width: 0; overflow-wrap: anywhere; }
+.revision__grupo small { color: var(--t2); }
+.revision__grupo em { display: block; font-style: normal; color: var(--t2); }
+.revision__pie { margin: var(--sp-4) 0 0; font-size: 12.5px; line-height: 1.5; color: var(--t2); }
+@media (prefers-reduced-motion: reduce) { .revision__barra i { transition: none; } }
 .cambio__head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--sp-2) var(--sp-4); margin-bottom: var(--sp-3); }
 .cambio__head .rsm-card__title { margin: 0; }
 .cambio__barra { display: flex; gap: 2px; height: 28px; border-radius: 8px; overflow: hidden; }

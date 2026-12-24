@@ -17,7 +17,7 @@
 import { controlCardText } from './controlCardText.js';
 import {
   getControlRun, updateControlRun, getClientByCode, getControlRunResults, getControlRunFiles, getControlRuns, getConfig,
-  getControlConfig, saveControlConfig, deleteControlRun,
+  getControlConfig, saveControlConfig, deleteControlRun, updateRunDecisions,
 } from '../db.js';
 import { PARAMETROS_CONFIG_ID } from '../controls/meta4Parametros.js';
 import { CONTROL_REGISTRY } from '../controls/registry.js';
@@ -47,6 +47,8 @@ import { renderMotivosPanel, resumenDeMotivos } from './motivosPanel.js';
 import { matrizDeLegajos, renderLegajosPorControl } from './legajosPorControl.js';
 import { compararCorridas, corridasAnteriores, corteDeCorrida } from '../controls/compararCorridas.js';
 import { renderDesdeLaAnterior } from './desdeLaAnterior.js';
+import { colaDeRevision, avance, filasDeDecisiones } from '../controls/decisiones.js';
+import { montarModoRevision, cerrarModoRevision, textoDelBoton } from './modoRevision.js';
 
 // 'unchecked' = "Sin controlar" (D-118): el control no corrió o no pudo comparar a nadie. No es rojo ni aprobado.
 const TIER_RANK = { error: 0, unchecked: 1, warn: 2, ok: 3, info: 4 };
@@ -118,6 +120,10 @@ export async function renderControlsResults(root, runId) {
   // define la barra completa en cada llamada): el toggle Borrador/Definitivo
   // la vuelve a escribir, no re-renderiza el contenido.
   let isDefinitive = run.isDefinitive === true;
+  // El modo revisión: una decisión por motivo y una por cada legajo suelto. Se guardan con la corrida.
+  let cola = [];
+  let decisiones = run.decisiones || [];
+  const notasSinResponder = new Map();
   let tabsCtl = null;
   function mountHeader(tier, verdictLine, exportItems) {
     lastHeaderArgs = [tier, verdictLine, exportItems];
@@ -152,6 +158,11 @@ export async function renderControlsResults(root, runId) {
   let lastHeaderArgs = null;
   async function toggleDefinitive(tier, verdictLine, exportItems) {
     const newValue = !isDefinitive;
+    // Sólo se pregunta a quien usó el modo revisión: no usarlo no es dejar algo pendiente.
+    const faltan = newValue && (decisiones.length || [...notasSinResponder.values()].some(n => n.trim())) ? avance(cola, decisiones).pendientes : 0;
+    if (faltan && !await showConfirm(
+      `${faltan === 1 ? 'Queda 1 decisión' : `Quedan ${fmtInt(faltan)} decisiones`} sin resolver en el modo revisión. ¿Marcar la corrida como revisada igual?`,
+      { confirmLabel: 'Marcar igual' })) return;
     try {
       if (!await updateControlRun(run.id, { isDefinitive: newValue })) {
         showToast('Esta corrida ya no está guardada: se borró, seguramente desde otra pestaña. No se marcó nada.', 'warning');
@@ -237,6 +248,33 @@ export async function renderControlsResults(root, runId) {
   // cambiando el filtro de período (ver el comentario de la función).
   const historyByControlId = await getHistoryByControlId(run, thresholdPct);
 
+  cola = colaDeRevision(controlSummaries.map(({ row, ctrl, summary, tier, motivos }) => (
+    { controlId: row.controlId, label: ctrl.label.replace(/ — Controlar$/, ''), tier, summary, motivos,
+      aparte: Array.isArray(row.results?.fueraDeLegajo) ? row.results.fueraDeLegajo.map(String) : [] })));
+  const previas = cola.length ? await decisionesDeLaAnterior(run) : [];
+  let revisando = false;
+  function montarRevision() {
+    const host = heroEl.querySelector('[data-revision]');
+    if (!host) return;
+    if (!revisando) { cerrarModoRevision(host); return; }
+    const rotular = () => { heroEl.querySelector('[data-hero-revisar]').textContent = textoDelBoton(cola, decisiones, isDefinitive); };
+    montarModoRevision(host, {
+      cola, decisiones, previas, borradores: notasSinResponder, soloLectura: isDefinitive, unidades: unitNames,
+      sinControlar: controlSummaries.filter(c => c.tier === 'unchecked').map(c => c.ctrl.label),
+      guardar: async (cambiar) => {
+        decisiones = await updateRunDecisions(run.id, cambiar);
+        rotular();
+        return decisiones;
+      },
+      onDetalle: (i) => irAlDetalle(i.controlId, { tab: 'planilla', search: i.unidades.length === 1 && i.tipo !== 'control' ? i.casos[0]?.id || i.unidades[0].split('|').at(-1) : null }),
+      onCerrar: () => {
+        revisando = false;
+        montarRevision();
+        heroEl.querySelector('[data-hero-revisar]').focus();
+      },
+    });
+  }
+
   /** El bloque de motivos de un control. Tocar un legajo lo busca en el Detalle de ese control. */
   function montarMotivos(host, item) {
     if (!item.motivos?.motivos.length) return;
@@ -281,11 +319,13 @@ export async function renderControlsResults(root, runId) {
     const board = buildHeroHtml(controlSummaries, runFiles, thresholdPct, client?.legajoKeyMode, {
       prevTierByControlId, historyByControlId, reduceMotion,
       period: run.period, isDefinitive,
+      textoRevisar: cola.length ? textoDelBoton(cola, decisiones, isDefinitive) : null,
     });
     overallTier = board.overallTier;
     heroEl.innerHTML = board.html;
     const hostMotivos = heroEl.querySelector('[data-motivos]');
     if (hostMotivos) montarMotivos(hostMotivos, controlSummaries[0]);
+    montarRevision();
     const hostVista = heroEl.querySelector('[data-vista]');
     if (hostVista) montarVista(hostVista, vistaDelTablero(controlSummaries));
     const hostCambio = heroEl.querySelector('[data-cambio]');
@@ -330,6 +370,8 @@ export async function renderControlsResults(root, runId) {
       createdAtLabel: createdAt,
       // Se lee al exportar, no al abrir la pantalla: lo normal es marcar como revisado y exportar enseguida.
       get estadoLabel() { return isDefinitive ? 'Definitivo' : 'Borrador'; },
+      // Ídem: se decide después de abrirla.
+      get decisiones() { return filasDeDecisiones(cola, decisiones).map(f => ({ ...f, unidad: f.unit ? unitNames(f.unit)[f.unidades === 1 ? 'one' : 'many'] : '' })); },
       notes: run.notes || null,
       warnings: run.warnings || [],
       controles: controlSummaries.map(({ row, ctrl, summary, tier }) => ({
@@ -443,6 +485,12 @@ export async function renderControlsResults(root, runId) {
       return;
     }
 
+    if (e.target.closest('[data-hero-revisar]')) {
+      if (!revisando) { revisando = true; montarRevision(); }
+      heroEl.querySelector('[data-revision]').scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
+      return;
+    }
+
     if (e.target.closest('[data-hero-motivos]')) {
       heroEl.querySelector('[data-motivos]')?.scrollIntoView({ behavior: reduceMotion ? 'auto' : 'smooth', block: 'start' });
       return;
@@ -467,6 +515,11 @@ export async function renderControlsResults(root, runId) {
     const destino = filtro.search || filtro.alCuerpo ? card.querySelector('.control-card__detail') || card : card;
     destino.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
+}
+
+/** Lo que se decidió en la corrida anterior del mismo mes que tenga algo decidido, para mostrarlo al lado. */
+async function decisionesDeLaAnterior(run) {
+  return corridasAnteriores(run, await getControlRuns(run.clientCode)).find(r => r.decisiones?.length)?.decisiones ?? [];
 }
 
 /** Los motivos son una ayuda: si un resultado viejo no se puede agrupar, la pantalla sigue sin ellos. */
@@ -928,6 +981,7 @@ function vistaDelTablero(controlSummaries) {
  * @param {boolean} [opts.reduceMotion]
  * @param {string} [opts.period]       el período de ESTE run, para la última barra de la evolución
  * @param {boolean} [opts.isDefinitive] si el run ya está marcado como definitivo (el label del toggle)
+ * @param {string|null} [opts.textoRevisar] el botón del modo revisión; `null` si no hay nada que decidir
  * @returns {{ html: string, overallTier: 'ok'|'warn'|'error'|'info' }}
  */
 export function buildHeroHtml(controlSummaries, runFiles, thresholdPct, legajoKeyMode, opts = {}) {
@@ -937,6 +991,7 @@ export function buildHeroHtml(controlSummaries, runFiles, thresholdPct, legajoKe
     reduceMotion = true,
     period = null,
     isDefinitive = false,
+    textoRevisar = null,
   } = opts;
 
   // "Legajos cruzados": EMPLEADOS del Tabulado de esta corrida, no filas. El
@@ -981,7 +1036,7 @@ export function buildHeroHtml(controlSummaries, runFiles, thresholdPct, legajoKe
   const ctx = {
     controlSummaries, thresholdPct, unitGroups, mainGroup, totalLegajosCruzados,
     okCount, warnCount, errorCount, uncheckedCount, totalChecked, overallTier, totalDiffAmount,
-    prevTierByControlId, historyByControlId, reduceMotion, period, isDefinitive,
+    prevTierByControlId, historyByControlId, reduceMotion, period, isDefinitive, textoRevisar,
   };
 
   const html = controlSummaries.length > 1 ? buildBoard3b(ctx) : buildBoard3a(ctx);
@@ -1150,7 +1205,7 @@ function kpisHtml(kpis) {
   `;
 }
 
-/** Las dos acciones del veredicto: ir al Detalle y marcar como revisado. */
+/** Las acciones del veredicto: revisar de a una, ir al Detalle y marcar como revisado. */
 function verdictActionsHtml(ctx) {
   const { mainGroup, controlSummaries } = ctx;
   const nDiff = mainGroup?.unitsWithDiff || 0;
@@ -1165,13 +1220,14 @@ function verdictActionsHtml(ctx) {
   // hay una ficha sola que abrir, así que el botón se omite y cada tarjeta de la
   // grilla tiene el suyo.
   const detailBtn = only
-    ? `<button type="button" class="rsm-btn rsm-btn--primary"
+    ? `<button type="button" class="rsm-btn rsm-btn--${ctx.textoRevisar ? 'ghost' : 'primary'}"
                data-hero-detail="${esc(only.row.controlId)}"
                ${nDiff > 0 ? 'data-hero-prefilter="conDif"' : ''}>${esc(detailLabel)}</button>`
     : '';
 
   return `
     <div class="rsm-verdict__actions">
+      ${ctx.textoRevisar ? `<button type="button" class="rsm-btn rsm-btn--primary" data-hero-revisar>${esc(ctx.textoRevisar)}</button>` : ''}
       ${detailBtn}
       ${only?.motivos?.motivos.length ? '<button type="button" class="rsm-btn rsm-btn--ghost" data-hero-motivos>Ver los motivos</button>' : ''}
       <button type="button" class="rsm-btn rsm-btn--ghost" data-hero-definitive>${
@@ -1584,6 +1640,7 @@ function buildBoard3a(ctx) {
           ${kpisHtml(verdictKpis(ctx, { compact: true }))}
         </div>
       </section>
+      <div data-revision></div>
       ${only?.vista ? '<div class="rsm-card" data-vista></div>' : ''}
       ${only?.motivos?.motivos.length ? '<div class="rsm-card" data-motivos></div>' : ''}
       <div data-cambio></div>
@@ -1747,6 +1804,7 @@ function buildBoard3b(ctx) {
           ${verdictActionsHtml(ctx)}
         </div>
       </section>
+      <div data-revision></div>
       ${buildEstadosHtml(controlSummaries, prevTierByControlId, reduceMotion, { historyByControlId, period, thresholdPct })}
       <div data-cambio></div>
       ${vistaDelTablero(controlSummaries) ? '<div class="rsm-card" data-vista></div>' : ''}
