@@ -648,21 +648,25 @@ export function calcularAcreditacion(p, period, notasBase = [], archivos = []) {
     }
   }
   /**
-   * Los renglones (dos o más) que juntos dan el neto de una paga: todos los que
-   * quedaron o, si no, los menos posibles, primero los del mismo archivo. Un
-   * legajo puede tener dos pagas en el mes y las dos partidas (PGI).
+   * Los renglones (dos o más) que juntos dan el neto de una paga. Un legajo puede
+   * tener dos pagas en el mes y las dos partidas (PGI). Con una sola paga sin
+   * pareja valen todos los que quedaron, vengan como vengan; si no, sólo los de
+   * una misma acreditación (la misma fecha o, si el formato no la trae, el mismo
+   * archivo): juntar los de dos taparía dos importes mal que se compensan. Entre
+   * varios grupos, el que da más justo y con menos renglones.
    */
-  function cuentaPartida(rs, netoPaga) {
-    const suman = (xs) => xs.length >= 2 && igual(xs.reduce((s, r) => s + r.centavos, 0) / 100, netoPaga, xs.reduce((s, r) => s + r.tol, 0));
-    if (suman(rs)) return rs;
+  function cuentaPartida(rs, netoPaga, unaSola) {
+    const total = (xs) => xs.reduce((s, r) => s + r.centavos, 0) / 100;
+    const suman = (xs) => xs.length >= 2 && igual(total(xs), netoPaga, xs.reduce((s, r) => s + r.tol, 0));
+    if (unaSola && suman(rs)) return rs;
     if (rs.length > MAX_PARTIDA) return null;
     const grupos = [];
     for (let m = 1; m < 2 ** rs.length; m++) {
       const xs = rs.filter((_, i) => m & (1 << i));
-      if (suman(xs)) grupos.push(xs);
+      if (suman(xs) && new Set(xs.map(r => r.fecha || r.archivo)).size === 1) grupos.push(xs);
     }
-    const archivosDe = (xs) => new Set(xs.map(r => r.archivo)).size;
-    return grupos.sort((a, b) => archivosDe(a) - archivosDe(b) || a.length - b.length)[0] || null;
+    const falta = (xs) => Math.abs(exacto(total(xs) - netoPaga));
+    return grupos.sort((a, b) => falta(a) - falta(b) || a.length - b.length)[0] || null;
   }
   for (const [l, rs] of porLeg) {
     let libres = [...(pagasLeg.get(l) || [])].sort();
@@ -672,7 +676,8 @@ export function calcularAcreditacion(p, period, notasBase = [], archivos = []) {
       if (f) { libres = libres.filter(x => x !== f); acreditada.set(clave(l, f), [r]); } else resto.push(r);
     }
     for (const f of [...libres]) {
-      const juntos = cuentaPartida(resto, delMes.get(clave(l, f)));
+      if (resto.length <= libres.length) break;   // un renglón por paga: son importes distintos, no una partida
+      const juntos = cuentaPartida(resto, delMes.get(clave(l, f)), libres.length === 1);
       if (!juntos) continue;
       acreditada.set(clave(l, f), juntos);
       resto = resto.filter(r => !juntos.includes(r)); libres = libres.filter(x => x !== f);

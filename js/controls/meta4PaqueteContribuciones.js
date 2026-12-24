@@ -322,6 +322,8 @@ const ACABA_SUMA_RE = /acaba[ \t]*\([ \t]*((?:[#@]\d+[ \t]*\+[ \t]*)+[#@]\d+)[ \
 const VALOR_SUMA_RE = /^[ \t]*valor[ \t]*=[ \t]*((?:[#@]\d+[ \t]*\+[ \t]*)+[#@]\d+)[ \t]*$/gim;
 const VALOR_USA_RE = /valor[ \t]*=[ \t]*(?:base[ \t]*\*[ \t]*[#@](\d+)|[#@](\d+)[ \t]*\*[ \t]*base)[ \t]*\//gi;
 const ACABA_RE = /acaba[ \t]*\(((?:[^()\n]|\([^()\n]*\))*)\)/gi;
+/** Dónde sale o se asigna el resultado, esté como esté escrito ("si … entonces valor = …"). */
+const SALIDA_RE = /\bacaba\b|\bvalor[ \t]*=(?!=)/gi;
 /** Uno o más conceptos sumados y nada más: "#6093", "@6093 + @6094". */
 const SOLO_CONCEPTOS_RE = /^[ \t]*[#@]\d+(?:[ \t]*\+[ \t]*[#@]\d+)*[ \t]*$/;
 const todas = (re, texto) => [...texto.matchAll(re)];
@@ -343,13 +345,13 @@ function textosDeFormulas(p) {
 
 /**
  * Los conceptos que la fórmula repite o suma sin hacer otra cuenta ("ACABA(#6093)",
- * "valor = @6093 + @6094"); vacío si hace cualquier otra cosa.
+ * "valor = @6093 + @6094"); vacío si hace cualquier otra cosa o si hay una parte
+ * de la fórmula que no se pudo leer entera.
  */
 function conceptosQueRepite(texto) {
-  if (/^[ \t]*base[ \t]*=/im.test(texto)) return [];
-  const valores = todas(/^[ \t]*valor[ \t]*=(.*)$/gim, texto).map(m => m[1]);
-  const salidas = [...valores, ...todas(ACABA_RE, texto).map(m => m[1])]
-    .filter(s => !/^\s*(?:0|valor|redoncent[ \t]*\([ \t]*(?:resultado|valor)[ \t]*\))\s*$/i.test(s));
+  const leidas = [...todas(/^[ \t]*valor[ \t]*=(.*)$/gim, texto), ...todas(ACABA_RE, texto)].map(m => m[1]);
+  if (leidas.length !== todas(SALIDA_RE, texto).length) return [];
+  const salidas = leidas.filter(s => !/^\s*(?:0|valor|redoncent[ \t]*\([ \t]*(?:resultado|valor)[ \t]*\))\s*$/i.test(s));
   if (!salidas.length || !salidas.every(s => SOLO_CONCEPTOS_RE.test(s))) return [];
   return [...new Set(salidas.flatMap(s => todas(/[#@](\d+)/g, s).map(m => num(m[1]))))];
 }
@@ -685,18 +687,21 @@ export function calcularContribuciones(p, period, notasBase = []) {
   const buscar = (nombres, re) => [...nombres].filter(([, n]) => re.test(n)).map(([i]) => i);
   const nomTab = new Map([...tab].map(([i, f]) => [i, f[0].nombre]));
   /**
-   * ¿El concepto sólo repite o suma otras contribuciones que ya se liquidan aparte? Sumarlo contaría dos veces, o
-   * compararía la ART variable contra el valor de la fija (Bonafide: "Total ART Fijo" es "ACABA(#6093)"). El que copia
-   * el valor cargado en la tabla (6050 = 6049) no es una copia: es el que se controla.
+   * ¿El concepto sólo repite o suma otros que se liquidaron en el mes y que este control ya mira aparte? Sumarlo
+   * contaría dos veces, o compararía la ART variable contra el valor de la fija (Bonafide: "Total ART Fijo" es
+   * "ACABA(#6093)"). El que copia el valor cargado en la tabla (6050 = 6049) no es una copia: es el que se controla.
    */
+  const tVar = buscar(nomTab, T_ART_VARIABLE_RE);
+  const conFormulaArt = armarFormulas(p).sobre(new Set(tVar));
+  const miradoAparte = (c) => conFormulaArt.has(c) || (!ALICUOTA_RE.test(b.nombre(c)) && !T_ART_FIJA_RE.test(b.nombre(c))
+    && (R_ART_FIJA_RE.test(b.nombre(c)) || R_ART_VARIABLE_RE.test(b.nombre(c)) || SCVO_RE.test(b.nombre(c))));
   const esCopia = (i) => {
     const de = formasArt.get(i)?.repite || [];
-    return de.length > 0 && de.every(c => c !== i && !tab.has(c) && b.conColumna(c) && !ALICUOTA_RE.test(b.nombre(c)) && !T_ART_FIJA_RE.test(b.nombre(c))
-      && (CONTRIB_RE.test(b.nombre(c)) || SCVO_RE.test(b.nombre(c))));
+    return de.length > 0 && de.every(c => c !== i && !tab.has(c) && b.liquidadoEnMes.has(c) && miradoAparte(c));
   };
   const copias = usados.filter(i => tipoDe.get(i) === 'fijo' && esCopia(i));
   const x = {
-    tFijo: buscar(nomTab, T_ART_FIJA_RE), tVar: buscar(nomTab, T_ART_VARIABLE_RE), tScvo: buscar(nomTab, T_SCVO_RE),
+    tFijo: buscar(nomTab, T_ART_FIJA_RE), tVar, tScvo: buscar(nomTab, T_SCVO_RE),
     rFijo: buscar(b.nomRl, R_ART_FIJA_RE).filter(i => !esCopia(i)), rScvo: buscar(b.nomRl, SCVO_RE).filter(i => !esCopia(i)), rBase: buscar(b.nomRl, R_BASE_RE),
     // Sin fórmula, la ART variable se reconoce por el nombre; la del SAC tiene otra base y no entra.
     // Un total de la ART variable (fórmula "valor = @6093 + @6094 + …", TIM 8852) tampoco: sumaría el SAC y

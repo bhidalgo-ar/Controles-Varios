@@ -376,6 +376,16 @@ const alertados = (r) => [...new Set(r.filas.filter(f => f.alerta && f.legajo !=
   assert('…y una ART fija mal liquidada se sigue marcando', correr(mal).filas.some(f => f.legajo === '2' && f.alerta && f.concepto === 'ART fija' && f.liquidado === 1971));
   assert('sin fórmula, o con una que hace otra cuenta, se sigue comparando: no se adivina',
     [null, 'base=#5811\nvalor=base*#6090/10000\nacaba(valor)', 'acaba(#6093*2)'].every(f => deLaFija(correr(con8850(f))).length > 0));
+  assert('una fórmula que no se puede leer entera (el "si" en la misma línea, paréntesis anidados) tampoco se toma como copia',
+    ['valor = #6093\nsi ##74 = 1 entonces valor = @6049\nacaba(valor)', 'valor = #6093\nacaba(RedonCent((valor * 2) / 3))'].every(f => deLaFija(correr(con8850(f))).length > 0));
+  const sinMirar = con8850('acaba(@6051)');
+  sinMirar.t.conceptos.push({ ID_CONCEPTO: '6051', NOMBRE_LARGO: 'Contribucion A.R.T. fija', N_ACUMULADO: 'IMP_ART_51' });
+  sinMirar.t.rl_columnas.push({ tabla: 'RL', columna: 'IMP_ART_51' });
+  for (const l of sinMirar.legs) sinMirar.poner(l, NOV, { IMP_ART_51: 2100 });
+  assert('si el concepto que copia no lo mira ninguna parte del control, se sigue comparando', deLaFija(correr(sinMirar)).length > 0);
+  const sinLiquidar = con8850('ACABA(#6093)');
+  for (const l of sinLiquidar.legs) sinLiquidar.poner(l, NOV, { IMP_ART_VAR: null });
+  assert('…y si el que copia no se liquidó en el mes, también', deLaFija(correr(sinLiquidar)).length > 0);
   const copiaTabla = escenario({ formulas: { ...FORMULAS, 6050: 'si @@74 <> 1 entonces acaba(0)\nacaba(@6049)' } });
   copiaTabla.poner('3', NOV, { IMP_ART_FIJA: 1971 });
   assert('el 6050 que copia el valor cargado (6049) es el que se controla: no se saca', correr(copiaTabla).filas.some(f => f.legajo === '3' && f.alerta && f.concepto === 'ART fija'));

@@ -277,6 +277,18 @@ const santander = (ds, { cola = true, cant = ds.length, total = null, nombre = '
   const una = delLegajo(calcularAcreditacion(paquete(acum, { datos }), PERIODO, [], [q1, santander([[1, 1000], [2, 2000], [3, 1500], [3, 1400, mitad]], { nombre: 'mes.txt' })]), 3);
   assert('…y si una mitad viene por otro importe, esa paga se marca y la otra cierra',
     una.filter(f => f.pago === '2026-11-13' && !f.alerta && f.acreditado === 1300).length === 1 && una.some(f => f.alerta && f.pago === P28), una);
+  // Dos acreditaciones mal que se compensan no son una cuenta partida, traiga fecha el archivo o no.
+  const dosPagas = [fila('1', '2026-11-13', 'IMP_NETO', 1000), fila('1', P28, 'IMP_NETO', 1100)];
+  for (const [cual, archivos] of [
+    ['con fecha', [santander([[1, 600, { fecha: '20261113' }], [1, 700, { fecha: '20261113' }]], { nombre: 'q1.txt' }), santander([[1, 400], [1, 400]], { nombre: 'mes.txt' })]],
+    ['sin fecha', [archivo('q1.txt', [cred(1, 600), cred(1, 700)]), archivo('mes.txt', [cred(1, 400), cred(1, 400)])]],
+  ]) {
+    const x = calcularAcreditacion(paquete(dosPagas, { legs: [1] }), PERIODO, [], archivos);
+    assert(`dos acreditaciones mal que se compensan entre sí se marcan (${cual})`, x.conteos.alertas === 1 && !delLegajo(x, 1).some(f => /Cuenta partida/.test(f.obs)), delLegajo(x, 1));
+  }
+  const unoYuno = calcularAcreditacion(paquete([fila('1', '2026-11-13', 'IMP_NETO', 500), fila('1', P28, 'IMP_NETO', 1000)], { legs: [1] }), PERIODO, [], [santander([[1, 450], [1, 550]])]);
+  assert('dos pagas y dos renglones que suman una de ellas: son dos importes distintos, no una cuenta partida',
+    delLegajo(unoYuno, 1).length === 2 && delLegajo(unoYuno, 1).every(f => f.alerta && f.diferencia !== null), delLegajo(unoYuno, 1));
   const demas = delLegajo(calcularAcreditacion(paquete(ACUM, { datos }), PERIODO, [], [santander([[1, 1000], [2, 2000], [3, 1500], [3, 1500, mitad], [3, 1500]])]), 3);
   assert('una mitad repetida: la paga cierra con dos y el renglón de más se marca', demas.filter(f => !f.alerta && f.acreditado === 3000).length === 1 && demas.filter(f => f.alerta && f.acreditado === 1500).length === 1, demas);
 }
