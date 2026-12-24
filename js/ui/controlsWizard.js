@@ -808,6 +808,7 @@ function renderStepControls(container, state, root) {
   const rowsHtml = visibleUnits.map(u => {
     const isOn = state.selectedControls.includes(u.ctrl.id);
     return `
+      <div class="ctrl-row-wrap">
       <button type="button" class="ctrl-row ${isOn ? 'ctrl-row--active' : ''}"
               data-ctrl="${esc(u.ctrl.id)}" aria-pressed="${isOn}">
         <span class="ctrl-row__box" aria-hidden="true">✓</span>
@@ -820,7 +821,9 @@ function renderStepControls(container, state, root) {
           <span class="ctrl-row__desc">${highlightMatch(u.ctrl.description, query)}</span>
         </span>
         <span class="ctrl-row__files">${unitFileBadgesHtml(u.ctrl)}</span>
-      </button>`;
+      </button>
+      <button type="button" class="guide-link" data-guide="${esc(u.ctrl.id)}" aria-label="Ver la guía de ${esc(u.name)}">▶ Guía</button>
+      </div>`;
   }).join('');
 
   // Estado vacío y aviso de ocultos: los dos con salida (link que borra la

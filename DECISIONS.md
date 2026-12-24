@@ -4843,3 +4843,23 @@ trae, el control no sale en verde. Si ninguno lo trae (un mes anterior), no se d
 
 **Verificado:** en la Contabilidad real de 12-2026, el debe del 6097 en la 1230013 suma lo mismo que la columna FAL del
 Rendimiento, al centavo, y sus filas vienen sin centro de costo (la suma la hizo la analista en su Excel). Con la Contabilidad real de 11-2026, que no trae FAL, el resultado es idéntico al de antes del cambio.
+
+## D-130 — La Guía vive en la app, con pantallas dibujadas y no con videos ni capturas
+
+**Fecha:** 24/12/2026 · **Pidió:** Willy, «un paso a paso tipo video» por control. **El formato lo eligió Claude;** Willy
+todavía no lo vio funcionando.
+
+**Qué:** la Guía es una ventana encima de la app. El paso a paso se arma solo con `help.how` y `additionalFiles` del
+registry más una entrada por control en `js/guide/content/`, y lo dibuja `js/guide/screens.js`.
+
+**Por qué no un MP4 ni capturas:** con 47 controles, un cambio de pantalla obliga a volver a grabar todo. Dibujada, se
+toca una función. Y una captura de una corrida real no puede estar en un repo público.
+
+**Por qué una ventana y no una pantalla con su dirección:** el analista la necesita con los archivos ya cargados en el
+Paso 2, y cambiar de pantalla los pierde.
+
+**Voz:** sólo voces instaladas en la PC (`localService`). Las «en línea» del navegador mandan el texto a un servidor, y la
+app promete que nada sale de la máquina. Sin voz quedan los subtítulos.
+
+**Qué obliga:** un control nuevo suma su entrada en el archivo de su familia; `tests/guide.test.js` falla si falta. Los
+límites que cuenta cada guía son los del código de hoy: si se arregla uno, se saca de ahí.

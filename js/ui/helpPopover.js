@@ -36,15 +36,17 @@ export const CONTROL_HELP = {
   bodyHtml: `
     <ol class="help-popover__steps">
       <li><strong>Elegí los controles</strong> que querés correr para este cliente.</li>
-      <li><strong>Cargá los archivos</strong> que piden: el Tabulado y los reportes de Meta4. Se reconocen por la sigla en el nombre.</li>
-      <li><strong>Ejecutá</strong> — al terminar ves el veredicto con un semáforo por control.</li>
+      <li><strong>Cargá cada archivo</strong> en su casillero. Si el nombre no trae la palabra del reporte, la app te avisa.</li>
+      <li><strong>Ejecutá</strong> y, cuando termine, tocá «Ver resultados»: ahí está el semáforo de cada control.</li>
     </ol>
     <p class="help-popover__note">
-      Semáforo por % de legajos con diferencia:
+      Semáforo por % con diferencia (de legajos, centros de costo o lo que cuente cada control):
       <b style="color:var(--ok-tx);">verde</b> 0% ·
       <b style="color:var(--warn-tx);">amarillo</b> ≤2% ·
       <b style="color:var(--error-tx);">rojo</b> &gt;2%.
+      El color no cuenta todo: un control en verde puede tener casos «Sin comparar».
     </p>
+    <button type="button" class="guide-link" data-guide="">▶ Ver la guía de cada control</button>
   `,
 };
 

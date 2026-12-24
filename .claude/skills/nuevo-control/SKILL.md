@@ -220,8 +220,10 @@ Para `renderResults` → leé `ui-resultados.md`, en esta misma carpeta.
 ### 4 — el registry
 
 Los campos están documentados en el encabezado de `js/controls/registry.js`. Lo que se olvida:
-`help: { what, how[] }` es el popover "?" que ve el analista — `what` en una o dos oraciones, `how`
-como pasos imperativos ("Bajá el Reporte de X de M4."). Y en variantes agrupadas, el `group.id` tiene
+`help: { what, how[] }` es lo que lee la Guía («▶ Guía») — `what` en una o dos oraciones, `how`
+como pasos imperativos ("Bajá el Reporte de X de M4."), que se escuchan en voz alta. El control suma además su
+entrada en el archivo de su familia de `js/guide/content/` (qué cruza, un ejemplo, qué hacer si marca algo y qué no
+mira; la forma está en `js/guide/content.js`): sin ella, `tests/guide.test.js` falla (D-130). Y en variantes agrupadas, el `group.id` tiene
 que ser idéntico en las dos entradas o se renderizan como pills sueltas.
 
 **Si tu control tiene configuración propia del cliente** (una tabla de cuentas, un régimen, umbrales),
@@ -338,6 +340,7 @@ Todo lo demás de acá es criterio con su porqué: si en tu caso no aplica, deci
 [ ] parser · ficha en fileTypes.js · módulo · registry · test · summary.resumen (resumenStats)
 [ ] "es diferencia" resuelto con isDiff()/diffStats(), sin 0,01 sueltos (D-069)
 [ ] columnas nuevas del Tabulado → su entrada en TAB_FIELD_LABELS (js/ui/fieldHelp.js)
+[ ] entrada en la Guía (js/guide/content/), escrita leyendo el módulo y no el `help`
 [ ] test agregado a la cadena test:unit de package.json, y `npm run test:unit` pasa
 [ ] tests/resumenContract.test.js en verde (el candado del tablero del Resumen)
 [ ] probado en el navegador con un archivo real, en los tres temas (para servir la app, ver README.md)

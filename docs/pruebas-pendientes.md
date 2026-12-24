@@ -864,6 +864,15 @@ nuevo.
 
 ---
 
+## 10 ter · La Guía («▶ Guía») — nueva al 2026-12-24
+
+No necesita archivos de cliente. En una PC con Windows:
+
+- [ ] Abrila en un control que conozcas y dale play: que la voz se entienda y que los pasos sean los que hacés de verdad.
+- [ ] Con los archivos ya cargados en el Paso 2, abrila y cerrala: los archivos tienen que seguir ahí.
+- [ ] Buscá una duda con tus palabras y fijate si aparece.
+- [ ] Que un analista corra un control que nunca corrió, siguiéndola.
+
 ## 11 · Lo que NO deja nada para probar (para que no lo busques)
 
 Varios de los PRs recientes son documentación o andamiaje interno. **Ninguno cambia lo que ves en la

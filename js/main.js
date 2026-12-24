@@ -187,6 +187,25 @@ function setupThemePicker() {
   });
 }
 
+// ── Guía ──────────────────────────────────────────────────────────────────────
+// Cualquier elemento con `data-guide` abre la Guía: con el id de un control, en ese control;
+// vacío, en el índice. Se escucha en la captura porque algún contenedor (el popover del "?")
+// corta el click antes de que llegue a document. El módulo se carga recién al abrirla.
+function setupGuide() {
+  document.addEventListener('click', async (e) => {
+    const link = e.target.closest?.('[data-guide]');
+    if (!link) return;
+    e.preventDefault();
+    try {
+      const { openGuide } = await import('./guide/guideView.js');
+      await openGuide(link.dataset.guide);
+    } catch (err) {
+      console.error('[main] No se pudo abrir la Guía:', err);
+      showToast('No se pudo abrir la Guía. Recargá la página y probá de nuevo.', 'danger');
+    }
+  }, true);
+}
+
 // ── Init ──────────────────────────────────────────────────────────────────────
 async function init() {
   console.log(`[Controles Nómina] v${APP_VERSION} — iniciando`);
@@ -214,6 +233,7 @@ async function init() {
   initTheme();
   setupPrivacyBanner();
   setupThemePicker();
+  setupGuide();
 
   // Escuchar cambios de URL (clicks en links con href="#/...")
   window.addEventListener('hashchange', handleRoute);

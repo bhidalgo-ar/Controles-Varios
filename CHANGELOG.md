@@ -7,6 +7,19 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(guia): paso a paso animado de cada control y dudas frecuentes, dentro de la app — 2026-12-24
+
+Pedido de Willy: «un paso a paso tipo video de cómo ejecutar cada control y una guía para ayudar al equipo». Botón
+**«▶ Guía»** en la barra de arriba, al lado de cada control (Paso 1 y Paquete Meta4) y adentro de la tarjeta de resultados.
+- Se abre encima de la pantalla, sin perder los archivos cargados. Los 47 controles visibles tienen su paso a paso con
+  play, pausa, subtítulos y voz (la de Windows, si hay una en español instalada), un ejemplo con números inventados, qué
+  hacer si marca algo y qué **no** mira ese control. Más 29 dudas frecuentes y un buscador.
+- Las pantallas son dibujos, no capturas (D-130): si cambia la app se tocan en `js/guide/screens.js` y sirve para todos.
+- Se corrigieron los textos viejos de `description` y `help` del registry que ya no decían lo que hace el código (18 → 19
+  conceptos de NR, «no aplica» → amarillo, el orden de los pasos del paquete, entre otros) y el popover «?».
+- El contenido lo revisaron seis auditores contra el código. No lo usó todavía ningún analista.
+- Tests: `tests/guide.test.js` (falla si un control nuevo no tiene su guía) y `tests/e2e/guia.spec.js`.
+
 ### fix(rend-vs-asiento): el FAL se ve también en la Planilla — 2026-12-23
 
 La diferencia del FAL estaba sólo en la solapa Resumen, y la app reabre la última solapa usada: quien trabaja en la

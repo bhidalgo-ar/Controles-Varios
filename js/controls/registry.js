@@ -413,10 +413,10 @@ export const CONTROL_REGISTRY = {
       + 'valida activos, diferencias de cantidad, discrepancias de campo y distribución por puesto y centro de costo.',
     help: {
       what: 'Compara la lista de empleados del sistema de RRHH contra el Tabulado. '
-        + 'Detecta empleados que están en uno y no en el otro, y diferencias en campos como puesto y centro de costo.',
+        + 'Detecta empleados que están en uno y no en el otro, y diferencias en puesto, centro de costo y departamento.',
       how: [
-        'Bajá el reporte de Empleados por Categoría de M4.',
-        'Cargalo en el Paso 2 cuando te lo pida.',
+        'Bajá de M4 el Tabulado y el reporte de Empleados por Categoría.',
+        'Cargalos en el Paso 2, cada uno en su casillero.',
         'Ejecutá. El sistema cruza automáticamente los legajos.',
       ],
     },
@@ -441,9 +441,9 @@ export const CONTROL_REGISTRY = {
         + 'SAL_BASE y A_CTA_FUT_AUMEN coincidan con las columnas del Tabulado. '
         + 'Muestra en rojo los empleados con diferencias.',
       how: [
-        'Bajá el Reporte de Brutos de M4.',
-        'Cargalo en el Paso 2 cuando te lo pida.',
-        'En el panel de configuración indicá qué columnas del Tabulado corresponden a Sueldo y A_CTA_FUT_AUMEN.',
+        'Bajá de M4 el Tabulado y el Reporte de Brutos.',
+        'Cargalos en el Paso 2, cada uno en su casillero.',
+        'En el panel de configuración indicá qué columnas del Tabulado corresponden a Sueldo básico y A cuenta de futuros aumentos.',
         'Ejecutá.',
       ],
     },
@@ -472,9 +472,9 @@ export const CONTROL_REGISTRY = {
     help: {
       what: 'Genera el archivo de Brutos directamente desde el Tabulado, '
         + 'sin necesitar bajar el reporte de M4. '
-        + 'Útil para armar el archivo en el formato estándar o comparar períodos.',
+        + 'Útil para armar el archivo en el formato estándar.',
       how: [
-        'En el panel de configuración del Paso 2 indicá qué columnas del Tabulado corresponden a Sueldo y A_CTA_FUT_AUMEN.',
+        'En el panel de configuración del Paso 2 indicá qué columnas del Tabulado corresponden a Sueldo básico y A cuenta de futuros aumentos.',
         'Ejecutá.',
         'Descargá el .xlsx generado desde el resultado.',
       ],
@@ -504,8 +504,8 @@ export const CONTROL_REGISTRY = {
         + 'GTOS_PERSONALES y DTO_COCHERA contra las columnas del Tabulado. '
         + 'Muestra en rojo los empleados con diferencias.',
       how: [
-        'Bajá el Reporte de Gastos Personales y Cochera de M4.',
-        'Cargalo en el Paso 2 cuando te lo pida.',
+        'Bajá de M4 el Tabulado y el Reporte de Gastos Personales y Cochera.',
+        'Cargalos en el Paso 2, cada uno en su casillero.',
         'En el panel de configuración indicá qué columnas del Tabulado corresponden a GTOS_PERSONALES y DTO_COCHERA.',
         'Ejecutá.',
       ],
@@ -558,16 +558,16 @@ export const CONTROL_REGISTRY = {
     label:       'Control NR — Controlar',
     ...MARVAL_ONLY,
     appliesWhen: () => true,
-    description: 'Cruza los 18 conceptos No Remunerativos del Reporte de M4 contra '
+    description: 'Cruza los 19 conceptos No Remunerativos del Reporte de M4 contra '
       + 'las columnas configuradas en el Tabulado (Indemnizatorios y Otros NR).',
     help: {
-      what: 'Controla que todos los 18 conceptos no remunerativos queden cargados '
+      what: 'Controla que los 19 conceptos no remunerativos queden cargados '
         + 'correctamente en el Tabulado, comparando el Reporte de M4 contra los valores '
         + 'del Tabulado. Agrupa los conceptos en Indemnizatorios y Otros NR.',
       how: [
-        'Bajá el Reporte de NR de M4.',
-        'Cargalo en el Paso 2 cuando te lo pida.',
-        'En el panel de configuración indicá las columnas del Tabulado para cada uno de los 18 conceptos.',
+        'Bajá de M4 el Tabulado y el Reporte de NR.',
+        'Cargalos en el Paso 2, cada uno en su casillero.',
+        'En el panel de configuración indicá la columna del Tabulado de cada uno de los 19 conceptos, o marcá ⊘ si tu Tabulado no lo trae.',
         'Ejecutá. Las diferencias se muestran en rojo.',
       ],
     },
@@ -594,11 +594,11 @@ export const CONTROL_REGISTRY = {
     description: 'Genera el Reporte de No Remunerativos directamente desde el Tabulado, '
       + 'sin necesitar el archivo de M4.',
     help: {
-      what: 'Genera el archivo de NR directamente desde el Tabulado con los 18 conceptos '
-        + 'no remunerativos. Ningún concepto es obligatorio: el que no tenga columna '
-        + 'asignada queda vacío en el reporte.',
+      what: 'Genera el archivo de NR directamente desde el Tabulado con los 19 conceptos '
+        + 'no remunerativos. Para ejecutar, cada concepto necesita su columna: el que tu Tabulado no trae '
+        + 'se marca con ⊘ y sale vacío en el reporte.',
       how: [
-        'En el panel de configuración del Paso 2 indicá las columnas del Tabulado para cada uno de los 18 conceptos.',
+        'En el panel de configuración del Paso 2 indicá la columna del Tabulado de cada uno de los 19 conceptos, o marcá ⊘ si tu Tabulado no lo trae.',
         'Ejecutá.',
         'Descargá el .xlsx generado desde el resultado.',
       ],
@@ -629,8 +629,8 @@ export const CONTROL_REGISTRY = {
         + 'contra el Tabulado agrupado por centro de costo. Muestra diferencia por columna y por CC. '
         + 'FAL sale del concepto 6097 y RETIROS de 9200 + 9205.',
       how: [
-        'Bajá el Reporte de Rendimiento de M4.',
-        'Cargalo en el Paso 2 cuando te lo pida.',
+        'Bajá de M4 el Tabulado y el Reporte de Rendimiento.',
+        'Cargalos en el Paso 2, cada uno en su casillero.',
         '(Opcional) Cargá el Tabulado de la otra empresa en su casillero: el reporte trae a las dos '
           + 'juntas, y sin ese Tabulado sus RETIROS salen sin comparar.',
         'Ejecutá. Las diferencias se muestran en rojo.',
@@ -661,15 +661,16 @@ export const CONTROL_REGISTRY = {
       + 'Agrupa CONTA por CC × categoría (Σ Debe − Σ Haber) y compara contra el Rendimiento.',
     help: {
       what: 'Toma el Reporte de Rendimiento (resumen de costos por CC de M4) y lo contrasta '
-        + 'contra la Contabilidad Desglosada. Cada fila de CONTA se clasifica por ID_CONCEPTO en '
-        + 'PRECIO / ASIG. ESTÍMULO / CARGAS SS / PROV. MES / PROV. CCSS MES, se suma DEBE − HABER '
-        + 'y se agrupa por CC_NOMBRE. Opcionalmente se puede sobrescribir el CC con un archivo '
-        + 'CC x Empleado (cuando los CC de CONTA están desactualizados). El FAL se compara por total: el '
+        + 'contra la Contabilidad Desglosada. Cada fila de CONTA se clasifica por su cuenta contable '
+        + '(la PROV. CCSS MES, por su concepto) en PRECIO / ASIG. ESTÍMULO / CARGAS SS / PROV. MES / PROV. CCSS MES, '
+        + 'se suma DEBE − HABER y se junta por centro de costo: primero por código y después por nombre. '
+        + 'Opcionalmente, un archivo CC x Empleado dice de qué área es cada persona de los centros que el '
+        + 'Rendimiento reparte entre varias. El FAL se compara por total: el '
         + 'asiento lo carga sin centro de costo.',
       how: [
         'Bajá el Reporte de Rendimiento de M4.',
-        'Bajá o exportá la Contabilidad Desglosada del período.',
-        '(Opcional) cargá el archivo CC x Empleado si los CC de CONTA están desactualizados.',
+        'Bajá de M4 la Contabilidad Desglosada del período.',
+        'Cargá los dos en el Paso 2. El CC x Empleado es opcional: sirve si hay centros de costo que se reparten persona por persona.',
         'Ejecutá. Las diferencias (CONTA − Rend) se muestran en rojo.',
       ],
     },
@@ -808,11 +809,11 @@ export const CONTROL_REGISTRY = {
       what: 'Toma el Reporte de Costo Total por empleado de M4 (Legajo + Costo Total) y lo contrasta '
         + 'contra el Costo Total calculado desde el Tabulado: por cada legajo suma los 6 totalizadores '
         + 'de Rend vs Tabulado usando la misma agrupación de conceptos, más RETIROS (conceptos 9200 + 9205, '
-        + 'lo que cobra la gente de la empresa 03). La columna Dif (verde) muestra '
+        + 'lo que cobra la gente de la empresa 03). La columna Dif muestra '
         + 'Reporte − Calculado; las diferencias se pintan en rojo.',
       how: [
-        'Bajá el Reporte de Costo Total por empleado de M4.',
-        'Cargalo en el Paso 2 cuando te lo pida.',
+        'Bajá de M4 el Tabulado y el Reporte de Costo Total por empleado.',
+        'Cargalos en el Paso 2, cada uno en su casillero.',
         '(Opcional) Cargá el Tabulado de la otra empresa en su casillero: el reporte trae a la gente '
           + 'de las dos empresas juntas, y sin ese Tabulado sus legajos salen sin comparar.',
         '(Opcional) Ajustá la agrupación de conceptos — es la misma que usa Rend vs Tabulado.',
@@ -911,7 +912,7 @@ export const CONTROL_REGISTRY = {
     // El reporte tiene que cerrar EXACTO contra el archivo de origen — es plata
     // que el banco va a acreditar. Ese cuadre mide siempre al centavo (D-069).
     ownTolerance: {
-      note: 'Cierra al centavo contra el archivo de origen: es lo que el banco va a acreditar.',
+      note: 'Cierra al centavo contra la suma de las filas leídas del archivo de Axton: es lo que el banco va a acreditar.',
     },
     label:       'Acreditaciones — Generar Reporte',
     scope:       'sistema',
@@ -919,12 +920,12 @@ export const CONTROL_REGISTRY = {
     appliesWhen: () => true,
     description: 'Ordena las acreditaciones del mes del export de Axton en un archivo limpio: '
       + 'una hoja por acreditación (tipo de liquidación × fecha) más una hoja CONTROL que las '
-      + 'lista con su total y cierra contra el total del archivo de origen.',
+      + 'lista con su total y cierra contra la suma de las filas leídas del archivo.',
     help: {
       what: 'Toma el export de Acreditaciones de Axton (una fila por legajo y liquidación) y lo '
         + 'parte en una hoja por acreditación real: cada tipo de liquidación en cada fecha de '
         + 'acreditación, mergeando los listados del mismo pago. La hoja CONTROL numera las listas '
-        + 'con su fecha y total, y cierra con fórmulas contra el total del archivo de Axton.',
+        + 'con su fecha y total, y cierra con fórmulas contra la suma de las filas leídas del archivo de Axton.',
       how: [
         'Bajá el export de Acreditaciones (contacred) del período desde Axton.',
         'Cargalo en el Paso 2 cuando te lo pida.',
@@ -967,8 +968,9 @@ export const CONTROL_REGISTRY = {
       + 'de Axton (uno por mes de la ventana del SAC teórico), con la doceava parte y el acumulado del año.',
     help: {
       what: 'Reemplaza las dos tablas dinámicas encadenadas y el VLOOKUP que hoy arma el analista a mano: '
-        + 'toma un crudo repacumuladores por cada mes que entra en el cálculo del SAC teórico (2 para RG 4030, '
-        + 'hasta 8 para RG 4003) y arma la hoja del mes de proceso más la hoja DATOS con el acumulado del año.',
+        + 'toma un crudo repacumuladores por cada mes que entra en el cálculo del SAC teórico (con RG 4030, desde el '
+        + 'inicio del semestre; con RG 4003, desde enero) y arma la hoja del mes de proceso más la hoja DATOS con el '
+        + 'acumulado del año.',
       how: [
         'Elegí el régimen (RG 4003 o RG 4030) en "Régimen y códigos de acumulador".',
         'Bajá de Axton un crudo repacumuladores por cada mes de la ventana y subilos todos juntos.',
@@ -1019,7 +1021,7 @@ export const CONTROL_REGISTRY = {
         + 'vos en el selector de la app: la fecha del archivo puede ser la de la plantilla original.',
       how: [
         'Cargá la planilla de novedades del cliente en el Paso 2.',
-        'En «Conceptos y unidad organizativa» resolvé las columnas que no traen código y confirmá la unidad organizativa.',
+        'En «Conceptos y unidad organizativa del importador» resolvé las columnas que no traen código y confirmá la unidad organizativa.',
         '(Opcional) Si el importador ya se armó a mano, cargalo también: el control te dice qué difiere contra el que arma la app.',
         'Ejecutá y revisá en el resultado qué entra al importador y qué quedó afuera.',
         'Descargá el .xlsx del importador desde el resultado.',
@@ -1086,16 +1088,16 @@ export const CONTROL_REGISTRY = {
       what: 'Compara lo que se pidió liquidar —el importador de novedades del mes— contra lo que '
         + 'efectivamente se liquidó. Cada legajo y concepto cae en una de cuatro bandas: coincide, '
         + 'difiere, no comparable (por ejemplo, la novedad vino en horas y el Tabulado no trae '
-        + 'cantidades) o sin contraparte. En «sin contraparte», el reporte de Totales de Concepto es '
-        + 'lo que permite distinguir «no se liquidó» de «se liquidó y el Tabulado no lo muestra en '
-        + 'columna propia». Lo que no se puede comparar no bloquea el control, pero tampoco lo '
-        + 'aprueba: sale listado con el motivo.',
+        + 'cantidades) o sin contraparte. Si el Tabulado no trae el concepto en una columna propia, lo compara '
+        + 'contra el reporte de Totales de Concepto; si tampoco está ahí, sale «sin contraparte». Lo que no se puede '
+        + 'comparar sale listado con el motivo y no cambia el color si el legajo tiene otra novedad que coincide: el '
+        + 'control puede salir en verde con novedades sin comparar.',
       how: [
         'Cargá el importador de novedades del período: el mismo que se subió a Axton.',
         'Cargá el Tabulado de Axton del mismo período. Si el export trae los pares Cant/Imp, también se comparan las cantidades.',
         'Cargá el reporte de Totales de Concepto del mismo período (Axton, el mismo que usa la Contabilidad Desglosada).',
         'En «Conceptos que no se comparan» marcá los que liquidan en otra unidad y los informativos que no llegan a la liquidación.',
-        'Ejecutá y revisá las cuatro bandas del Detalle, empezando por «Con diferencia».',
+        'Ejecutá y revisá las Fichas o la Planilla, empezando por «Con diferencia» y siguiendo por «Sin comparar».',
       ],
     },
     group:       { id: 'novedades_liquidacion', label: 'Novedades vs Liquidación', mode: 'Controlar', primary: true },
@@ -1148,7 +1150,7 @@ export const CONTROL_REGISTRY = {
       + 'por empleado, la variación del sueldo (concepto 899999 de jornales + 1000 de mensuales '
       + 'sumados en una sola columna).',
     help: {
-      what: 'Único control que cruza el Tabulado contra el Tabulado de otro período. Se suben siempre los '
+      what: 'Cruza el Tabulado contra el Tabulado de otro período. Se suben siempre los '
         + 'dos archivos y el período y la quincena salen de cada archivo, no del selector de la app. Suma '
         + 'los conceptos 899999 (jornales) y 1000 (mensuales) por empleado — cada uno liquida por uno de los '
         + 'dos — y muestra la variación en pesos y en porcentaje, con total general.',
@@ -1156,7 +1158,7 @@ export const CONTROL_REGISTRY = {
         'Cargá los dos Tabulados en el Paso 2: el del período anterior y el del actual.',
         'Confirmá en "Conceptos a comparar" qué columna es cada concepto en cada archivo.',
         'Ejecutá y revisá los empleados con variación en la pantalla de resultados.',
-        'Usá "Imprimir / PDF" para el entregable A4 horizontal, o "Exportar" para el .xlsx.',
+        'Abrí «Exportar» y elegí «Imprimir / PDF» para el entregable A4 horizontal, o el .xlsx.',
       ],
     },
     group:       { id: 'variaciones', label: 'Variación entre períodos', mode: 'Sueldos', primary: true },
@@ -1201,8 +1203,8 @@ export const CONTROL_REGISTRY = {
       how: [
         'Cargá los dos Tabulados en el Paso 2: el del período anterior y el del actual.',
         'Confirmá en "Conceptos a comparar" qué columna es cada concepto en cada archivo.',
-        'Ejecutá y revisá cada concepto en su sección.',
-        'Usá "Imprimir / PDF" para el entregable A4 horizontal, o "Exportar" para el .xlsx.',
+        'Ejecutá y revisá los premios: en Fichas, empleado por empleado; en la Planilla, cada premio tiene su grupo de columnas.',
+        'Abrí «Exportar» y elegí «Imprimir / PDF» para el entregable A4 horizontal, o el .xlsx.',
       ],
     },
     group:       { id: 'variaciones', label: 'Variación entre períodos', mode: 'Conceptos', primary: true },
@@ -1329,7 +1331,7 @@ export const CONTROL_REGISTRY = {
       how: [
         'Bajá de Meta4 el excel "FINADIET CONCEPTOS" del período.',
         'Cargalo en el Paso 2 y confirmá el mapeo de columnas (importe, códigos de cuenta Debe/Haber, centro de costo).',
-        'Completá la fecha de emisión en "Cuentas contables y centros de costo", y revisá ahí la tabla de cuentas si el cliente agregó alguna.',
+        'Completá o actualizá la fecha de emisión en "Cuentas contables y centros de costo", y revisá ahí la tabla de cuentas si el cliente agregó alguna.',
         'Ejecutá, revisá que el asiento cierre y descargá el .xlsx de 3 solapas desde el resultado.',
       ],
     },
@@ -1372,8 +1374,8 @@ export const CONTROL_REGISTRY = {
       + 'y arma con ella el Asiento Contable agrupado por cuenta y centro de costo, controlando que '
       + 'DEBE y HABER cierren.',
     help: {
-      what: 'Reemplaza el armado a mano de la contabilidad del mes. Cada concepto liquidado trae en el '
-        + 'Tabulado su cuenta al Debe y su cuenta al Haber: el control genera una línea por cada lado, '
+      what: 'Reemplaza el armado a mano de la contabilidad del mes. Cada concepto liquidado trae en los '
+        + 'Totales de Concepto su cuenta al Debe y su cuenta al Haber: el control genera una línea por cada lado, '
         + 'descarta las que entran y salen de la misma cuenta, netea por empleado la cuenta de sueldos a '
         + 'pagar y controla que el total del Debe sea igual al del Haber. Con el reporte de cuentas del '
         + 'cliente le pone además el código a cada cuenta y agrupa el asiento. Una cuenta que no esté en '
@@ -1568,7 +1570,7 @@ export const CONTROL_REGISTRY = {
         + 'deducciones) cierre con ER Net Paid en cada empleado. Si aparece un concepto que nunca se asignó, '
         + 'no deja ejecutar hasta que le elijas la columna.',
       how: [
-        'Bajá de Axton el Tabulado del mes (Resumen de Liquidacion). Si baja como .xls, abrilo en Excel y guardalo como .xlsx.',
+        'Bajá de Axton el Tabulado del mes (Resumen de Liquidacion). El .xls se sube tal como baja: si la app avisa que no trae los datos, abrilo en Excel y guardalo como .xlsx.',
         'Cargalo en el Paso 2, junto con el GTN que se mandó el mes anterior (el .xls de Meta4 o el .xlsx que generó la app).',
         'Escribí el tipo de cambio del mes (ARS por USD).',
         'Si la tabla de asignaciones marca algún concepto sin asignar, elegí su columna del GTN (o «Fuera del GTN»).',
@@ -1646,13 +1648,14 @@ export const CONTROL_REGISTRY = {
       + 'abierto por grupo (haberes, retenciones y contribuciones) y que el formato del archivo esté bien.',
     help: {
       what: 'Reemplaza al Validador Reporte Oxbow. Suma el reporte por grupo según la columna Party y lo compara '
-        + 'contra los tres totales de la preli: mira cada grupo por separado, porque un importe del lado equivocado '
+        + 'contra los tres totales de la preli, con un margen de $1: mira cada grupo por separado, porque un importe del '
+        + 'lado equivocado '
         + 'compensa y el total cierra igual. Fiscal Credit y OSDE Plan Difference se apartan solos. Si Contribuciones '
-        + 'da de más exactamente el ART fijo de la nómina mensual (Meta4 no lo suma al pie de la preli), lo marca '
+        + 'da de más el ART fijo de la nómina mensual, con hasta $1 de margen (Meta4 no lo suma al pie de la preli), lo marca '
         + 'como explicado, en amarillo. Además revisa el formato: 20 columnas, UTF-8, fechas, períodos del mes, '
         + 'columna A, Debit igual a Credit, conceptos sin nombre en inglés y ceros a la izquierda.',
       how: [
-        'Sacá de Meta4 el PDF de la preliquidación completa del mes (la «Liquidación TOTAL» o sólo los «TOTALES», los dos sirven).',
+        'Bajá de Meta4 el CSV del reporte Oxbow y el PDF de la preliquidación completa del mes (la «Liquidación TOTAL» o sólo los «TOTALES», los dos sirven).',
         'Cargá en el Paso 2 el CSV del reporte Oxbow (el crudo de Meta4 o el archivo final, los dos sirven).',
         'Subí el PDF de la preli en el Paso 2: los tres totales se completan solos. Si el PDF no se puede leer, tipealos tal como salen al pie.',
         'Ejecutá. Resolvé lo que salga en rojo; el amarillo se revisa y el informativo es sólo para mirar.',
@@ -1703,7 +1706,7 @@ export const CONTROL_REGISTRY = {
         'Cargá el primero como Tabulado y los otros dos en sus casilleros, en la misma corrida.',
         'Cargá la planilla de la escala salarial del convenio de Comercio.',
         'En el panel de configuración indicá el acuerdo no remunerativo del mes y revisá el tope de aportes.',
-        'Ejecutá. Los legajos con diferencia sin explicar salen en la solapa Resumen, con el desglose en Detalle.',
+        'Ejecutá. Los legajos con diferencia sin explicar salen en la solapa Resumen, y en Fichas está el desglose de cada uno.',
       ],
     },
     tabRequired: true,
@@ -1762,15 +1765,16 @@ export const CONTROL_REGISTRY = {
   m4p_netos: {
     id: 'm4p_netos',
     ...META4_PAQUETE,
-    ownTolerance: { note: `Marca la variación del neto de más de ${UMBRAL_NETOS_PCT} % contra el mes anterior. ` + NOTA_PAQUETE },
+    ownTolerance: { note: `Marca la variación del neto habitual de más de ${UMBRAL_NETOS_PCT} % contra el mes anterior. ` + NOTA_PAQUETE },
     label: 'Variación de netos',
-    description: `Compara el neto de cada legajo contra el del mes anterior, con y sin retroactivos, anticipos y haberes no habituales, y marca las variaciones de más de ${UMBRAL_NETOS_PCT} %.`,
+    description: `Compara el neto de cada legajo contra el del mes anterior, sin contar retroactivos, anticipos ni haberes no habituales, y marca las variaciones de más de ${UMBRAL_NETOS_PCT} %.`,
     help: {
       what: 'Suma por legajo el neto (concepto 9000, o el que el cliente tenga cargado como parámetro) de todas las '
         + 'pagas del mes y del anterior; los pagos imputados a un mes anterior entran en el neto del mes y se muestran '
         + 'aparte como retroactivo. Los egresos del mes quedan fuera. Además arma el neto "habitual": sin retroactivo, '
         + 'sin los anticipos que se cubren con lo pagado y sin los haberes que el legajo no cobró en alguno de los '
-        + `${MESES_HABITUAL} meses anteriores al controlado. Marca si el neto o el habitual varían más del umbral, y `
+        + `${MESES_HABITUAL} meses anteriores al controlado. Marca si el habitual varía más del umbral (o el neto entero, `
+        + `si el legajo no tiene habitual), y `
         + 'siempre un anticipo descontado sin pagar. Al lado muestra la variación de los haberes habituales (sin horas '
         + 'extras, vacaciones ni enfermedad) como contexto.',
       how: [
@@ -1832,10 +1836,11 @@ export const CONTROL_REGISTRY = {
     ...META4_PAQUETE,
     ownTolerance: { note: NOTA_PAQUETE },
     label: 'Datos bancarios',
-    description: 'Controla que cada legajo con neto a cobrar tenga forma de pago y un CBU válido.',
+    description: 'Controla que cada legajo liquidado en el mes tenga forma de pago y, si cobra por transferencia, un CBU válido.',
     help: {
-      what: 'Para cada legajo con neto en el mes, busca el dato de pago vigente: que exista, que tenga forma de '
-        + 'pago y que el CBU tenga 22 dígitos con los dígitos verificadores correctos (un CBU de ceros cuenta como vacío). '
+      what: 'Para cada legajo liquidado en el mes, busca el dato de pago vigente: que exista, que tenga forma de '
+        + 'pago y, si es transferencia, que el CBU tenga 22 dígitos con los dígitos verificadores correctos (un CBU de '
+        + 'ceros cuenta como vacío). '
         + 'Lo que el cliente hace distinto (CBU dentro del número de cuenta, acreditación por CUIL, cuenta sueldo por '
         + 'número, cruce del banco con el CBU) se carga como parámetro del cliente. En pantalla el CBU se muestra sólo '
         + 'con los últimos cuatro dígitos.',
@@ -1854,12 +1859,13 @@ export const CONTROL_REGISTRY = {
     ...META4_PAQUETE,
     ownTolerance: { note: 'Cuadra la dotación en cantidad de legajos, sin tolerancia. ' + NOTA_PAQUETE },
     label: 'Dotación',
-    description: 'Cuadra los liquidados del mes contra los del anterior más altas, menos bajas, más o menos pases de empresa.',
+    description: 'Cuadra los liquidados del mes contra los del anterior: menos las bajas de ese mes, más las altas de este, más o menos los pases de empresa.',
     help: {
       what: 'Cuenta los legajos liquidados en el mes y en el anterior y explica la diferencia con las altas, las '
         + 'bajas y los pases entre empresas (la empresa de cada legajo es la vigente al último día del mes de '
         + 'imputación). Alta del mes es la que ingresó después del cierre del mes anterior. Marca a quien se liquidó '
-        + 'sin estar de alta, al alta que no se liquidó y a quien dejó de liquidarse sin baja.',
+        + 'sin ser alta ni venir del mes anterior, a quien dejó de liquidarse sin baja y a la baja del mes sin liquidación '
+        + 'final. Un alta que no se liquidó no la detecta.',
       how: [
         'Corré el paquete Meta4 del período desde el menú del cliente.',
         'Si la cuenta no cuadra, empezá por los legajos marcados.',
@@ -1880,9 +1886,10 @@ export const CONTROL_REGISTRY = {
       what: `Para cada legajo con movimiento, suma en los últimos ${MESES_SOBREGIRO} meses lo ajustado por neto negativo `
         + '(concepto 8508) y lo recuperado (8505), y marca a quien le queda saldo. Si se recuperó de más, busca el sobregiro '
         + `anterior que lo cierra y lo da por explicado si se recuperó en ${MESES_SOBREGIRO} meses o menos; el sobregiro del mes `
-        + 'todavía sin recuperar sale como probablemente explicado. Si el cliente no tiene esos conceptos, el control dice que no aplica.',
+        + 'todavía sin recuperar sale como probablemente explicado. Si el cliente no tiene esos conceptos, avisa que no '
+        + 'hay nada que medir y queda en amarillo.',
       how: [
-        'Corré el paquete Meta4 del período desde el menú del cliente (el paquete trae 14 meses).',
+        'Corré el paquete Meta4 del período desde el menú del cliente (necesita 12 meses de pagos).',
         'Revisá los saldos marcados: un saldo a favor del empleado puede venir de antes de la ventana.',
       ],
     },
@@ -1901,7 +1908,8 @@ export const CONTROL_REGISTRY = {
       what: 'Para cada legajo liquidado sin egreso mira su último contrato. Avisa el fin de contrato y el fin de prueba '
         + 'que vencen este mes o el próximo (no el fin de contrato que coincide con la baja), un plazo fijo sin fecha de fin, '
         + `una prueba de más de ${MESES_PRUEBA} meses y una modalidad de prueba sin fecha de fin. Sin fecha de prueba cargada, a los `
-        + `indeterminados la calcula como el alta + ${MESES_PRUEBA} meses. A los pasantes no los mira. Es un aviso: el semáforo no pasa de amarillo.`,
+        + `indeterminados, a los que están en modalidad de prueba y a quien no tiene modalidad la calcula como el alta + `
+        + `${MESES_PRUEBA} meses. A los pasantes no los mira. Es un aviso: el semáforo no pasa de amarillo.`,
       how: [
         'Corré el paquete Meta4 del período desde el menú del cliente.',
         'Actualizá en Meta4 las fechas vencidas que siguen cargadas.',
@@ -1941,8 +1949,9 @@ export const CONTROL_REGISTRY = {
     help: {
       what: 'Para cada legajo suma en el mes, con todas las imputaciones, cada columna que es un total de la liquidación '
         + 'o un concepto que se llama "acumulado", y marca las que dan negativo. Un retroactivo negativo solo no se '
-        + 'marca: se suma con el resto del mes. No marca los totales de licencias, la retención de Ganancias negativa por '
-        + 'devolución ni el presentismo descontado a quien tuvo ausencias; las columnas que el cliente deja negativas por '
+        + 'marca: se suma con el resto del mes. No marca los totales de licencias, los totales de retenciones o descuentos '
+        + 'que explica una devolución de Ganancias ni el presentismo descontado a quien egresó o tuvo ausencias; las '
+        + 'columnas que el cliente deja negativas por '
         + 'diseño se cargan como parámetro.',
       how: [
         'Corré el paquete Meta4 del período desde el menú del cliente.',
@@ -1966,7 +1975,8 @@ export const CONTROL_REGISTRY = {
         + 'de aportes (concepto 606 de la sociedad, a la fecha de pago) por los días del semestre sobre 360. La compara '
         + 'con el SAC imponible que tomó Meta4 (concepto 5820) y marca la diferencia de más de 1 peso. En una liquidación '
         + 'final los días salen de los conceptos de egreso o de la fecha de baja. Si la base no tiene el SAC imponible, '
-        + 'compara los aportes de jubilación, ley 19032 y obra social sobre el SAC. En un mes sin SAC dice que no aplica.',
+        + 'compara los aportes de jubilación, ley 19032 y obra social sobre el SAC. En un mes sin SAC avisa que no hay '
+        + 'nada que medir y queda en amarillo.',
       how: [
         'Corré el paquete Meta4 del mes del aguinaldo (o de una liquidación final) desde el menú del cliente.',
         'Revisá cada legajo marcado contra el recibo: días del semestre y tope aplicado.',
@@ -2036,7 +2046,8 @@ export const CONTROL_REGISTRY = {
       what: 'Agrupa los parámetros con vigencia por sociedad y concepto. Marca dos filas con el mismo período y distinto '
         + 'valor, vigencias superpuestas con distinto valor y la falta de valor en una paga que lo lee (las pagas que '
         + 'calculan aportes, su fecha de pago de Ganancias y las pagas donde se calculó una fórmula que usa el parámetro). '
-        + 'Si el parámetro se carga con vigencia de un día, pide valor en cada fecha de pago del mes. El hueco en el que no '
+        + 'Si el parámetro se carga con vigencia de un día, pide valor en las pagas del mes que lo leen, sólo si el mes '
+        + 'anterior lo tenía. El hueco en el que no '
         + 'cayó ninguna paga y el parámetro que ninguna fórmula usa salen como aviso. No cuenta legajos: cuenta parámetros. '
         + 'Es un aviso: el semáforo no pasa de amarillo.',
       how: [
@@ -2108,7 +2119,7 @@ export const CONTROL_REGISTRY = {
         + 'aviso. Todavía no lee el asiento que se le entrega al cliente: controla sólo la desglosada de la base.',
       how: [
         'Corré el paquete Meta4 del período desde el menú del cliente.',
-        'Si una paga no balancea, empezá por ahí: el resto de las diferencias suele salir de lo mismo.',
+        'Si una paga no balancea, empezá por ahí y fijate si alguna diferencia de neto de esa misma fecha tiene el mismo importe.',
       ],
     },
     run: runM4pDesglosada,
@@ -2119,12 +2130,14 @@ export const CONTROL_REGISTRY = {
   m4p_contribuciones: {
     id: 'm4p_contribuciones',
     ...META4_PAQUETE,
-    ownTolerance: { note: 'Compara al centavo contra las tablas de Meta4; lo que no se puede recalcular se avisa. ' + NOTA_PAQUETE },
+    ownTolerance: { note: 'Compara al centavo contra las tablas de Meta4, salvo la ART variable cuando falta su fórmula, que tolera un peso; lo que no se puede recalcular se avisa. ' + NOTA_PAQUETE },
     label: 'Contribuciones: ART, seguro de vida y sindicales',
     description: 'Controla que la ART, el seguro de vida obligatorio y los aportes sindicales liquidados sean los que dicen las tablas de Meta4, y marca los cambios de un mes al otro.',
     help: {
-      what: 'Reconoce por nombre las contribuciones con porcentaje o importe fijo y mira tres cosas: si cambió el valor de todos '
-        + 'de un mes al otro, si cambió el de un legajo, y si un legajo tiene un valor distinto del que tiene la gran mayoría. '
+      what: 'Reconoce por nombre la ART, el seguro de vida obligatorio y lo sindical con porcentaje o importe fijo y mira '
+        + 'tres cosas: si cambió el valor de todos '
+        + 'de un mes al otro, si cambió el de un legajo, y si un legajo que entra este mes tiene un valor distinto del de '
+        + 'la gran mayoría (el que ya lo tenía queda nombrado en las notas). '
         + 'Después compara la ART fija, la ART variable y el seguro de vida contra los valores cargados en Meta4 (la empresa gana '
         + 'sobre la sociedad) y, con las tablas de convenio y de sindicato, recalcula los aportes sindicales: primero vale el '
         + 'del sindicato del legajo y después el de su convenio. Avisa la cuota solidaria APM liquidada cuando la excepción '
@@ -2144,12 +2157,13 @@ export const CONTROL_REGISTRY = {
     ...META4_PAQUETE,
     ownTolerance: { note: 'Compara cantidades de la novedad contra lo liquidado. ' + NOTA_PAQUETE },
     label: 'Ausentismo cargado contra liquidado',
-    description: 'Marca las ausencias cargadas que no se liquidaron y lo liquidado por ausencia que nadie cargó.',
+    description: 'Marca las ausencias cargadas que no se liquidaron o se liquidaron con otra cantidad, y lo liquidado por ausencia que nadie cargó (en los conceptos que alguna vez se cargaron como novedad).',
     help: {
       what: 'Toma las novedades de ausencia cargadas para el mes (por el nombre del concepto, sin vacaciones) y las busca en lo '
         + 'liquidado en el mismo concepto y en los conceptos que siempre se liquidan junto con ella, que el control deduce de '
-        + 'los últimos meses del acumulado. Marca la ausencia cargada sin liquidar y lo liquidado sin ausencia cargada, y '
-        + 'usa la tabla de ausentismos para explicar lo segundo cuando el paquete la trae.',
+        + 'los últimos meses del acumulado. Marca la ausencia cargada sin liquidar, la cantidad distinta y lo liquidado '
+        + 'sin ausencia cargada, y '
+        + 'usa la tabla de ausentismos para explicar lo liquidado sin carga cuando el paquete la trae.',
       how: [
         'Corré el paquete Meta4 del período desde el menú del cliente.',
         'Si una novedad sale como no liquidada, mirá primero si el concepto se paga por otro nombre en este cliente.',
@@ -2169,12 +2183,14 @@ export const CONTROL_REGISTRY = {
     help: {
       what: 'Lee la planilla del cliente con el formato que tiene cargado (cada cliente manda la suya), suma por legajo y concepto '
         + 'y la compara contra las novedades cargadas en Meta4. Marca lo informado y no cargado, lo cargado y no informado, y las '
-        + 'diferencias de cantidad o importe. Una planilla que no coincide con el formato no se lee y se avisa; un cliente sin '
+        + 'diferencias de cantidad o importe. Las ausencias van en su propio control. Una planilla que no coincide con el '
+        + 'formato no se lee y se avisa; un cliente sin '
         + 'formato cargado no corre. Si la planilla no trae novedades de las empresas de la corrida, dice que no aplica. '
         + 'Se carga desde "Archivos del período".',
       how: [
+        'Soltá la planilla del cliente en "Archivos del período". Si mandó una corrección, mirá antes "Dos planillas con la misma novedad" en "Parámetros del cliente": salvo que tenga que vale la última, las dos se suman.',
         'Corré el paquete Meta4 del período desde el menú del cliente.',
-        'Soltá la planilla del cliente (o las dos versiones, si mandó una corrección) en "Archivos del período".',
+        'Con la columna «Dónde está en la planilla», abrí cada celda marcada antes de corregir la carga.',
       ],
     },
     run: runM4pPlanillaNovedades,
@@ -2187,15 +2203,17 @@ export const CONTROL_REGISTRY = {
     ...META4_PAQUETE,
     ownTolerance: { note: 'Compara las cantidades de ausencias de la planilla contra lo cargado. ' + NOTA_PAQUETE },
     label: 'Ausencias de la planilla del cliente contra lo cargado',
-    description: 'Compara las ausencias que el cliente informó en su planilla contra las cargadas en Meta4. Las fechas van a la nota, no se comparan.',
+    description: 'Compara las ausencias que el cliente informó en su planilla contra las cargadas en Meta4. Las fechas van a la nota, salvo que el cliente tenga prendido compararlas.',
     help: {
       what: 'De la planilla del cliente toma las novedades que son ausencias (con las vacaciones, salvo que el cliente decida sacarlas) y '
         + 'las compara contra lo cargado en Meta4: lo que importa es la cantidad, las fechas que trae la planilla van a la nota. '
-        + 'Las ausencias se comparan sólo acá: el control de la planilla de novedades no las cruza. Si el mes no tiene ausencias en la planilla, el control dice que no aplica; si las tiene y ninguna se puede '
-        + 'comparar contra lo cargado, sale en rojo para que se mire. Se carga desde "Archivos del período".',
+        + 'Las ausencias se comparan sólo acá: el control de la planilla de novedades no las cruza. Si no hay ausencias en '
+        + 'la planilla ni cargadas de más en Meta4, el control dice que no aplica; si las hay y ninguna se puede '
+        + 'comparar contra lo cargado, sale «Sin controlar». Se carga desde "Archivos del período".',
       how: [
-        'Corré el paquete Meta4 del período desde el menú del cliente.',
         'Soltá la planilla del cliente en "Archivos del período".',
+        'Corré el paquete Meta4 del período desde el menú del cliente.',
+        'Revisá las cantidades marcadas: la columna «Dónde está en la planilla» dice de qué celda sale cada una.',
       ],
     },
     run: runM4pPlanillaAusencias,
@@ -2210,14 +2228,18 @@ export const CONTROL_REGISTRY = {
     label: 'Acreditación bancaria',
     description: 'Compara el archivo de acreditación del banco contra el neto liquidado y el CBU cargado de cada legajo.',
     help: {
-      what: 'Lee el archivo que se le manda al banco (TXT con el formato de cada banco, o un Excel) y compara, por legajo y fecha '
-        + 'de pago, el importe acreditado contra el neto liquidado, y el CBU del archivo contra el vigente en el maestro. '
+      what: 'Lee el archivo que se le manda al banco (TXT con el formato de cada banco, o un Excel) y busca a cada empleado '
+        + 'por CUIL o legajo, empareja cada acreditación con una paga por el importe y marca la que no coincide con el '
+        + 'neto. No controla la fecha de acreditación que trae el archivo. También compara el CBU del archivo contra el '
+        + 'vigente en el maestro. '
         + 'Suma las cuentas partidas por legajo, marca los netos sin acreditación, los acreditados sin neto, los duplicados '
-        + 'de otro mes, las cuentas en dólares y el archivo sin registro de cola. El resultado es para el analista: no genera '
+        + 'de otro mes, las cuentas en dólares y el archivo que no trae su registro de control al final. El resultado es '
+        + 'para el analista: no genera '
         + 'ningún archivo para Finanzas.',
       how: [
-        'Corré el paquete Meta4 del período desde el menú del cliente.',
         'Soltá el archivo de acreditación (o todos, si hay quincenas o más de un banco) en "Archivos del período".',
+        'Corré el paquete Meta4 del período desde el menú del cliente.',
+        'Mirá primero si falta una paga entera y después los importes y los CBU marcados.',
       ],
     },
     run: runM4pAcreditacion,
