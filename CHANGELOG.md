@@ -7,6 +7,12 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(guia): pedir ayuda en la Ticketera sin salir de la app — 2026-12-24
+
+La Guía suma «Pedir ayuda». Arma el texto del pedido con el cliente, el mes y el control que estabas mirando; vos completás qué
+esperabas y qué salió. Un botón lo copia y abre el formulario de la Ticketera de Soporte, donde se pega. La app no manda nada sola y
+no pone legajos ni importes.
+
 ### feat(paquete-meta4): los controles corren solos al terminar la extracción y dejan un Excel — 2026-12-24
 
 Todavía no lo ve el analista: falta engancharlo en la PC donde está el portero (D-152).
