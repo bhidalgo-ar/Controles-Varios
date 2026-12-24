@@ -562,16 +562,70 @@ export async function setConfig(key, value) {
  */
 export async function createControlRun(clientCode, period, selectedControls, notes = '', warnings = [], diffTolerance = undefined) {
   const now = new Date().toISOString();
-  return db.controlRuns.add({
-    clientCode, period, selectedControls, notes,
-    // El monto de diferencia vigente al ejecutar. Se guarda con la corrida para
-    // que cambiar el del cliente hoy no reescriba lo que ya se revisó (D-069);
-    // el de cada control queda estampado además en sus propios resultados.
-    diffTolerance: normalizeTolerance(diffTolerance),
-    warnings: Array.isArray(warnings)
-      ? warnings.filter(w => typeof w === 'string' && w.trim() !== '')
-      : [],
-    isDefinitive: false, createdAt: now, updatedAt: now,
+  // La pregunta y el guardado van juntos: si no, otra pestaña podría borrar al
+  // cliente justo en el medio y la corrida quedaría suelta, con sus datos adentro.
+  return db.transaction('rw', db.clients, db.controlRuns, async () => {
+    await assertClientExists(clientCode);
+    return db.controlRuns.add({
+      clientCode, period, selectedControls, notes,
+      // El monto de diferencia vigente al ejecutar. Se guarda con la corrida para
+      // que cambiar el del cliente hoy no reescriba lo que ya se revisó (D-069);
+      // el de cada control queda estampado además en sus propios resultados.
+      diffTolerance: normalizeTolerance(diffTolerance),
+      warnings: Array.isArray(warnings)
+        ? warnings.filter(w => typeof w === 'string' && w.trim() !== '')
+        : [],
+      isDefinitive: false, createdAt: now, updatedAt: now,
+    });
+  });
+}
+
+/** Un error cuyo texto ya está escrito para el analista (ver `saveErrorMessage`). */
+function userError(message) {
+  return Object.assign(new Error(message), { userMessage: message });
+}
+
+/**
+ * Corta si el cliente ya no está (se borró desde otra pestaña). Una corrida
+ * guardada igual quedaría suelta y la heredaría, con los datos de los empleados
+ * adentro, el próximo cliente que se cree con el mismo nombre.
+ */
+export async function assertClientExists(clientCode) {
+  if (await db.clients.where('code').equals(String(clientCode ?? '')).count()) return;
+  throw userError('Este cliente ya no está en la app: se borró, seguramente desde otra pestaña. '
+    + 'La corrida no se guardó. Volvé al Inicio para ver los clientes que hay.');
+}
+
+/**
+ * Guarda una corrida entera —la corrida, sus archivos y sus resultados— como
+ * todo o nada. Si algo falla (lo típico: el navegador se quedó sin espacio) no
+ * queda una corrida vacía ni a medias tapando la anterior.
+ *
+ * @param {object}   run
+ * @param {Array<{fileType, fileName, parsedRows, parseMetadata, mapping}>} [run.files]
+ * @param {Array<{controlId: string, results: any}>} [run.results]
+ * @returns {Promise<number>} el id de la corrida
+ */
+export async function saveCompleteControlRun({
+  clientCode, period, selectedControls, notes = '', warnings = [], diffTolerance, files = [], results = [],
+}) {
+  return db.transaction('rw', db.clients, db.controlRuns, db.controlRunFiles, db.controlRunResults, async () => {
+    const runId = await createControlRun(clientCode, period, selectedControls, notes, warnings, diffTolerance);
+    for (const f of files) {
+      await saveControlRunFile(runId, f.fileType, f.fileName, f.parsedRows, f.parseMetadata, f.mapping);
+    }
+    await saveControlRunResultsBatch(runId, results);
+    return runId;
+  });
+}
+
+/** Borra una corrida con sus archivos y sus resultados, todo o nada. */
+export async function deleteControlRun(runId) {
+  const rid = Number(runId);
+  await db.transaction('rw', db.controlRuns, db.controlRunFiles, db.controlRunResults, async () => {
+    await db.controlRunFiles.where('controlRunId').equals(rid).delete();
+    await db.controlRunResults.where('controlRunId').equals(rid).delete();
+    await db.controlRuns.delete(rid);
   });
 }
 
@@ -649,6 +703,22 @@ export async function saveControlRunResults(controlRunId, controlId, results) {
   return db.controlRunResults.add(data);
 }
 
+/**
+ * Guarda los resultados de varios controles juntos, todo o nada: con una parte
+ * sola, la corrida se leería como completa y podría salir en verde.
+ */
+export async function saveControlRunResultsBatch(controlRunId, items) {
+  const rid = Number(controlRunId);
+  await db.transaction('rw', db.controlRuns, db.controlRunResults, async () => {
+    if (!await db.controlRuns.get(rid)) {
+      throw userError('La corrida ya no está guardada: se borró, seguramente desde otra pestaña. Los resultados no se guardaron.');
+    }
+    for (const { controlId, results } of items || []) {
+      await saveControlRunResults(rid, controlId, results);
+    }
+  });
+}
+
 export async function getControlRunResults(controlRunId) {
   return db.controlRunResults.where('controlRunId').equals(Number(controlRunId)).toArray();
 }
@@ -691,6 +761,50 @@ export async function deleteControlConfig(clientCode, controlId) {
  */
 export function enTransaccion(fn) {
   return db.transaction('rw', db.clients, db.controlConfigs, db.appConfig, fn);
+}
+
+// ── CUANDO NO SE PUEDE GUARDAR ──────────────────────────────────────────
+
+/**
+ * ¿El navegador se quedó sin espacio? El motivo puede venir envuelto: cuando el
+ * disco se llena al cerrar el guardado, la base informa "se canceló" y deja el
+ * motivo de verdad en `inner`.
+ */
+export function isStorageFullError(err) {
+  for (let e = err, i = 0; e && i < 5; e = e.inner || e.cause, i++) {
+    if (e.name === 'QuotaExceededError' || e.name === 'NS_ERROR_DOM_QUOTA_REACHED') return true;
+    if (/quota|full disk|disk full|no space/i.test(String(e.message || ''))) return true;
+  }
+  return false;
+}
+
+/** Qué decirle al analista cuando una corrida no se pudo guardar. */
+export function saveErrorMessage(err) {
+  if (err?.userMessage) return err.userMessage;
+  if (isStorageFullError(err)) {
+    return 'El navegador se quedó sin espacio y esta corrida no se guardó. Lo que ya tenías guardado sigue como estaba. '
+      + 'Para hacer lugar, bajá primero un respaldo desde el Inicio (menú «Datos», opción «Respaldo»), borrá las corridas '
+      + 'viejas que ya no uses (abrí cada una y buscá «Borrar esta corrida» en «Detalles del run») y volvé a ejecutar.';
+  }
+  return 'La corrida no se pudo completar y no se guardó nada. Volvé a ejecutarla; si sigue pasando, recargá la página y avisá.';
+}
+
+let persistenceAsked = false;
+
+/**
+ * Le pide al navegador que no borre la base por su cuenta cuando le falta
+ * lugar. Una sola vez por visita, y sin frenar nada si dice que no.
+ */
+export async function askPersistentStorage() {
+  if (persistenceAsked) return;
+  persistenceAsked = true;
+  try {
+    const storage = globalThis.navigator?.storage;
+    if (!storage?.persist || await storage.persisted?.()) return;
+    await storage.persist();
+  } catch {
+    // El navegador no lo ofrece o no quiso: se sigue igual que siempre.
+  }
 }
 
 // ── RESPALDO COMPLETO (export/import de toda la base) ───────────────────

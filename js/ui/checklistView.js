@@ -1,6 +1,6 @@
 // checklistView.js — Grilla de meses × controles para un cliente
 //
-// Muestra qué controles "Controlar" se ejecutaron en cada período. Por
+// Muestra qué controles se ejecutaron en cada período. Por
 // default sólo cuenta los runs marcados como definitivos — los borradores
 // quedan ocultos pero se pueden ver con un toggle.
 
@@ -8,21 +8,21 @@ import { getClient, getControlRuns, getControlRunResults, getControlConfigsForCl
 import { CONTROL_REGISTRY }              from '../controls/registry.js';
 import { filterControlsForClient }       from '../controls/scope.js';
 import { periodToLabel, periodOptions }  from '../utils/dates.js';
-import { semaforoTierOf, DEFAULT_SEMAFORO_THRESHOLD_PCT } from '../controls/semaforo.js';
-import { summarizeWithTolerance } from '../controls/tolerance.js';
+import { DEFAULT_SEMAFORO_THRESHOLD_PCT } from '../controls/semaforo.js';
+import { latestResultByControl } from '../controls/runCompleteness.js';
 import { setHeader } from './appHeader.js';
 
-// Columnas del checklist: sólo "Controlar" (los de Generar Reporte no son
-// controles propiamente dichos) y sólo los que aplican a este cliente — no
-// tiene sentido pedirle a un cliente Axton que complete controles de Marval.
-// Ojo: esto filtra las *columnas*; los resultados históricos ya guardados se
-// resuelven por `controlId` más abajo y se siguen viendo igual.
-function checklistControls(client, configByControlId) {
-  return filterControlsForClient(
-    Object.values(CONTROL_REGISTRY).filter(c => !c.group || c.group.mode === 'Controlar'),
-    client,
-    configByControlId
-  );
+// Columnas del checklist: los controles que se le ofrecen a este cliente, con el
+// mismo criterio que el botón "Todos" del Paso 1 (`group.primary`) — no tiene
+// sentido pedirle a un cliente Axton que complete controles de Marval. La
+// variante secundaria de un control (Generar Reporte de Brutos) no pide columna.
+// Además, todo control que ya tenga un resultado en pantalla: algo que se corrió
+// no puede faltar porque hoy no se ofrezca.
+export function checklistControls(client, configByControlId, ranIds = new Set()) {
+  const all = Object.values(CONTROL_REGISTRY);
+  const offered = new Set(
+    filterControlsForClient(all.filter(c => !c.group || c.group.primary), client, configByControlId));
+  return all.filter(c => offered.has(c) || ranIds.has(c.id));
 }
 
 export async function renderChecklist(root, clientId) {
@@ -45,10 +45,10 @@ export async function renderChecklist(root, clientId) {
   const thresholdPct = (await getConfig('semaforoThresholdPct')) ?? DEFAULT_SEMAFORO_THRESHOLD_PCT;
 
   // Pre-cargo los resultados de cada run (para conocer status por control)
-  const runDataById = new Map();  // runId → { run, results }
+  const runDataById = new Map();  // runId → { run, rows }
   for (const run of allRuns) {
     const results = await getControlRunResults(run.id);
-    runDataById.set(run.id, { run, results });
+    runDataById.set(run.id, { run, rows: results });
   }
 
   // Estado local de la vista
@@ -60,37 +60,17 @@ export async function renderChecklist(root, clientId) {
 
     // periodMap: period → Map(controlId → { runId, status, headline, isDraft })
     const periodMap = new Map();
-    for (const run of runs) {
-      const { results } = runDataById.get(run.id);
-      if (!periodMap.has(run.period)) periodMap.set(run.period, new Map());
-      const m = periodMap.get(run.period);
-      for (const r of results) {
-        // Conservamos el más reciente (runs vienen ordenados desc)
-        if (m.has(r.controlId)) continue;
-        const ctrl = CONTROL_REGISTRY[r.controlId];
-        let status = 'success';
-        let headline = '';
-        if (r.results?.error) {
-          status = 'error';
-          headline = r.results.error;
-          // Un control del paquete que no corrió no está en rojo: está sin controlar (D-118).
-          if (ctrl?.summarize && summarizeWithTolerance(ctrl, r.results)?.sinControlar) status = 'unchecked';
-        } else if (ctrl?.summarize) {
-          // Con el monto de diferencia de esa corrida (D-069) — mismo criterio
-          // que la pantalla de resultados y la lista de clientes.
-          const s = summarizeWithTolerance(ctrl, r.results);
-          headline = s.headline || '';
-          // Mismo criterio que la pantalla de resultados, el wizard y la
-          // lista de clientes: el % de legajos con diferencia contra el
-          // umbral configurado — no el status crudo de summarize(), que da
-          // 'warning' con UNA sola diferencia sin mirar el porcentaje (el
-          // mismo control podía salir verde en las otras tres pantallas y
-          // amarillo acá).
-          const tier = semaforoTierOf(s, thresholdPct);
-          status = tier === 'ok' ? 'success' : tier === 'warn' ? 'warning' : tier;
-        }
-        m.set(r.controlId, { runId: run.id, status, headline, isDraft: !run.isDefinitive });
-      }
+    for (const period of new Set(runs.map(r => r.period))) {
+      const latest = latestResultByControl(
+        runs.filter(r => r.period === period).map(r => runDataById.get(r.id)),
+        { registry: CONTROL_REGISTRY, thresholdPct });
+      if (!latest.size) continue;
+      periodMap.set(period, new Map([...latest].map(([controlId, { run, summary, tier }]) => [controlId, {
+        runId: run.id,
+        status: tier === 'ok' ? 'success' : tier === 'warn' ? 'warning' : tier,
+        headline: summary.headline || '',
+        isDraft: !run.isDefinitive,
+      }])));
     }
 
     // Borradores pendientes: todos los runs con isDefinitive=false
@@ -99,7 +79,8 @@ export async function renderChecklist(root, clientId) {
     const last12 = periodOptions(12).map(p => p.value);
     const allPeriods = new Set([...last12, ...periodMap.keys()]);
     const periods = [...allPeriods].sort().reverse();
-    const controls = checklistControls(client, controlConfigsByControlId);
+    const controls = checklistControls(client, controlConfigsByControlId,
+      new Set([...periodMap.values()].flatMap(m => [...m.keys()])));
 
     // Volver, el cliente y la acción primaria van a la barra superior — el
     // link es el mismo de siempre, sólo cambió de lugar.

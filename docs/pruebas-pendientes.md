@@ -946,6 +946,31 @@ color tiene que poder explicarse con el titular.
 
 **Detalle:** D-140.
 
+## 10 septies · Lo que se ve es de esta corrida, de este cliente y de este mes (D-141) — nuevo al 2026-12-24
+
+**Qué cambió.** El asistente no muestra resultados de archivos anteriores, el inicio junta el último resultado de cada control
+del mes, la corrida se guarda entera o no se guarda, y se pueden borrar borradores. Se probó con datos inventados: **falta hacerlo
+con archivos reales**.
+
+**Cómo probarlo.** Un cliente con dos controles que uses siempre y sus archivos del mes. Conviene bajar un respaldo antes de
+probar el borrado.
+
+| Pantalla | Qué hacer | Cómo se ve si está bien | Si está mal |
+|---|---|---|---|
+| **Asistente, ejecución rápida** | Corré, tocá «Reconfigurar» en «Detalles del run», cambiá un archivo y tocá «Siguiente» | Vuelve a pedir «Ejecutar», y el resultado es el del archivo nuevo | Muestra el resultado anterior sin correr |
+| **Asistente, «Volver a la configuración»** | Corré un mes. Entrá de nuevo al cliente, cargá el Tabulado de otro mes, volvé a esa corrida (con «Atrás» del navegador) y tocá el botón | Están el Tabulado y los archivos de esa corrida | Está el Tabulado del otro mes |
+| **Asistente, cambiar de cliente** | Con varios controles corriendo, andá a otro cliente | La pantalla es la del segundo. La corrida aparece terminada en el primero | Se ve algo del primero en el segundo, o la corrida no está |
+| **Inicio, dos corridas del mismo mes** | Corré un control que dé rojo y después, en otra corrida, uno distinto que dé verde | El mes sigue en rojo, con un punto por control. «Resultados» abre la que está en rojo | El mes pasa a verde, o «Resultados» abre la otra |
+| **Inicio, repetir uno definitivo** | Marcá como revisado un control con diferencias, corregí el archivo y corrélo de nuevo | El mes mejora recién cuando marcás la corrida nueva | Mejora antes de marcarla, o no mejora después |
+| **Inicio, meses ya corridos** | Recorré los meses anteriores con las flechas | Todo color que no era el que recordabas se explica con lo que abre «Resultados» | Un color que no se explica: pasanos el cliente y el mes |
+| **«Estado mensual»** | Mirá las columnas de un cliente que conozcas | Están los controles que usa ese cliente, y son legibles | Son tantas que no se puede leer: decinos |
+| **Resultados, borrar una corrida** | Borrá un borrador de prueba y mirá el inicio y «Estado mensual» | Esa corrida no está y las demás siguen igual. En una definitiva, el botón está apagado | Falta otra corrida |
+
+**Sin resolver:** si corrés el mismo control para dos empresas del mismo cliente y mes, el inicio muestra sólo la última. Fijate si te
+pasa: hay que mirar las dos corridas por separado.
+
+**Detalle:** D-141.
+
 ## 11 · Lo que NO deja nada para probar (para que no lo busques)
 
 Varios de los PRs recientes son documentación o andamiaje interno. **Ninguno cambia lo que ves en la

@@ -7,11 +7,11 @@
 > Creado por el documentalista (2026-08-18) a partir de `ROADMAP.md`, specs y los últimos commits — lo
 > marcado con `?` es deducido y falta que Willy lo confirme.
 
-## Correcciones de la auditoría del código (24/12) — tanda 1 hecha, faltan seis
-- Qué es: corregir por tandas lo que encontró la auditoría del código. La 1 es «el verde sólo sale si de verdad se comparó».
-- Punto: tanda 1 hecha en 16 controles y el Paso 2, probada con datos inventados. Falta correrla con archivos reales y que Guille confirme cuatro criterios (D-140).
-- Próximo paso, en este orden: 2 (resultados viejos o tapados), 3 (configuración y datos), 4 y 5 (lectura, archivos repetidos o de otro mes), 6 (Paquete Meta4), 7 (ajustes por control).
-- Detalle: D-140, `docs/pruebas-pendientes.md` §10 sexies.
+## Correcciones de la auditoría del código (24/12) — tandas 1 y 2 hechas, faltan cinco
+- Qué es: corregir por tandas lo que encontró la auditoría. La 1 es «el verde sólo sale si de verdad se comparó»; la 2, «ningún resultado viejo, parcial o tapado se lee como el actual».
+- Punto: las dos probadas con datos inventados. Falta correrlas con archivos reales, y confirmar cuatro criterios de la 1 (D-140) y uno de la 2 (el borrador que no tapa un definitivo, D-141).
+- Próximo paso, en este orden: 3 (configuración y datos), 4 y 5 (lectura, archivos repetidos o de otro mes), 6 (Paquete Meta4), 7 (ajustes por control).
+- Detalle: D-140, D-141, `docs/pruebas-pendientes.md` §10 sexies y §10 septies.
 
 ## Rediseño de resultados y pantallas — aprobado por Willy el 24/12; se pasa a la app de a un cambio
 - Qué es: dos mockups con 31 bloques (resultados de los 48 controles y las 12 pantallas), todos aprobados menos la tabla de cobertura, que quedó sin revisar.
@@ -20,7 +20,7 @@
 - Detalle: D-131 a D-138, D-160 a D-162, `docs/pruebas-pendientes.md` §10 quater.
 
 ## Guía de los controles — en la app para los 47 controles visibles; falta que la use el equipo
-- Qué es: botón «▶ Guía» con el paso a paso animado de cada control, 30 dudas frecuentes y buscador (`js/guide/`).
+- Qué es: botón «▶ Guía» con el paso a paso animado de cada control, 33 dudas frecuentes y buscador (`js/guide/`).
 - Punto: contenido escrito leyendo el código y revisado por seis auditores contra el código, sin ver la app con datos reales. La voz se probó con una voz simulada: falta oírla en una PC con Windows.
 - Próximo paso: que Willy la mire y que un analista corra un control siguiéndola. Abierto: el equipo no tiene acceso al tablero «Extracciones Meta4», que la Guía nombra en los controles del paquete.
 - Detalle: D-130, `js/guide/content.js` (cómo se escribe una entrada), `docs/pruebas-pendientes.md` §10 ter.

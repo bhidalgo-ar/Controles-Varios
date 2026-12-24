@@ -19,7 +19,7 @@
 // guarda son los resultados de cada control (no el paquete). Ver
 // specs/importador-paquete-meta4.md y specs/paquete-meta4-que-corre.md.
 
-import { getClient, createControlRun, saveControlRunResults, getControlConfig, saveControlConfig } from '../db.js';
+import { getClient, saveCompleteControlRun, saveErrorMessage, getControlConfig, saveControlConfig } from '../db.js';
 import { CONTROL_REGISTRY } from '../controls/registry.js';
 import { filterControlsForClient } from '../controls/scope.js';
 import { resolveClientTolerance, stampTolerance } from '../controls/tolerance.js';
@@ -662,25 +662,27 @@ export async function renderMeta4PaqueteView(root, clientId) {
       const tol = resolveClientTolerance(client);
       const notes = `Paquete Meta4${state.carga.carpeta ? `: ${state.carga.carpeta}` : ''}`
         + (state.empresas.length ? ` · empresa ${state.empresas.join(', ')}` : '');
-      const runId = await createControlRun(client.code, state.period, ids, notes, avisos(), tol);
+      const mapping = { paquete: state.paquete, period: state.period, carga: state.carga, archivos: state.archivos, clientCode: client.code };
+      const results = ids.map(controlId => {
+        let res;
+        if (esperan.has(controlId)) res = { error: `Sin controlar: ${esperan.get(controlId)}.`, controlId, period: state.period };
+        else try { res = CONTROL_REGISTRY[controlId].run([], [], mapping); }
+        catch { res = { roto: true, error: 'No se pudo ejecutar: algo del paquete o de la configuración hizo fallar el cálculo, así que no se comparó nada. Revisalo y volvé a correrlo; si sigue pasando, avisá.' }; }
+        return { controlId, results: stampTolerance(res, tol) };
+      });
+      // Todo junto: si no se puede guardar, no queda una corrida a medias tapando la anterior.
+      const runId = await saveCompleteControlRun({
+        clientCode: client.code, period: state.period, selectedControls: ids, notes, warnings: avisos(), diffTolerance: tol, results,
+      });
       // El paquete queda en memoria para "Volver al paquete" desde los resultados (no se guarda en disco).
       savePaqueteSession({ clientId: client.id, runId, carga: state.carga, nombre: state.nombre, period: state.period,
         empresas: state.empresas, avisoEmpresas: state.avisoEmpresas, archivos: state.archivos,
         sinReconocer: state.sinReconocer, noUsados: state.noUsados, destildados: state.destildados });
-      const mapping = { paquete: state.paquete, period: state.period, carga: state.carga, archivos: state.archivos, clientCode: client.code };
-      for (const id of ids) {
-        let res;
-        if (esperan.has(id)) res = { error: `Sin controlar: ${esperan.get(id)}.`, controlId: id, period: state.period };
-        else try { res = CONTROL_REGISTRY[id].run([], [], mapping); }
-        catch (err) { res = { error: `El control falló al calcular: ${err.message}` }; }
-        stampTolerance(res, tol);
-        await saveControlRunResults(runId, id, res);
-      }
       window.location.hash = `#/control-results/${runId}`;
     } catch (err) {
       state.corriendo = false;
       render();
-      showToast(`No se pudo guardar la corrida: ${err.message}`, 'error');
+      showToast(saveErrorMessage(err), 'danger', 0);
     }
   }
 

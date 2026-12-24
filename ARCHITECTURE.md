@@ -131,6 +131,17 @@ La obligatoriedad de una columna de entrada **se deriva** de los contratos de ex
 (`blocksProgress(fileType, key, legacyRequired)`), y el contrato es un piso: puede sumar obligación
 sobre el `required` de la ficha, nunca sacarla (D-041, D-045).
 
+### Cómo se guarda y se lee una corrida (D-141)
+
+Una pantalla nueva que guarde o lea corridas usa estas funciones, y no las tablas directo:
+
+| Para | Función | Dónde |
+|---|---|---|
+| Guardar una corrida con sus archivos y resultados, todo o nada | `saveCompleteControlRun` | `js/db.js` |
+| Resumir o dibujar un resultado guardado, aunque esté roto o sea de una versión vieja | `safeSummarize`, `safeRenderResults` | `js/controls/safeSummarize.js` |
+| Saber qué controles elegidos no tienen resultado | `missingControls`, `withMissingControls` | `js/controls/runCompleteness.js` |
+| Saber qué resultado vale de cada control en un mes | `latestResultByControl` | `js/controls/runCompleteness.js` |
+
 ## 5. Seam de adaptadores por sourceSystem
 
 Los controles no vuelven a ver una columna cruda de Meta4 o Axton. Cada control declara `inputs` en forma lógica (`tabulado`, `reporte_brutos`, `reporte_nr`); un índice de adaptadores resuelve, según el `sourceSystem` del cliente, cómo parsear el archivo real a esa forma lógica.

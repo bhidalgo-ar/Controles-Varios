@@ -22,12 +22,12 @@ function assert(desc, val) {
 }
 
 // 1) Un cliente con datos completos + una config de control guardada.
-const acmeId = await createClient('Acme Demo SA', '', {
+await createClient('Acme Demo SA', '', {
   code: 'ACME', sourceSystem: 'meta4', team: 'EQ_TEST', consultant: 'Alguien',
   ccts: ['Comercio'], pays: 50, attributes: { pluriempleo: true },
 });
 await saveControlConfig('ACME', 'brutos', { status: 'activo', params: { SUELDO: 'COL_A' } });
-await createControlRun(acmeId, '2026-06', ['brutos'], 'corrida real de ACME');
+await createControlRun('ACME', '2026-06', ['brutos'], 'corrida real de ACME');
 
 const seed = await buildSeedExport('willy');
 
@@ -51,7 +51,7 @@ assert('el segundo export ya incluye el cliente agregado después del primero', 
 const result = await applySeed(seed2);
 assert('re-importar el propio export no crea clientes de más ni cambia nada', result.created.length === 0 && result.updated.length === 0);
 
-const runsAfter = await getControlRuns(acmeId);
+const runsAfter = await getControlRuns('ACME');
 assert('la corrida real de ACME sigue intacta después del roundtrip', runsAfter.length === 1 && runsAfter[0].notes === 'corrida real de ACME');
 
 const acmeCfgAfter = await getControlConfig('ACME', 'brutos');

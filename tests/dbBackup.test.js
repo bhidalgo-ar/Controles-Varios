@@ -11,7 +11,7 @@ import Dexie from 'dexie';
 
 globalThis.Dexie = Dexie;
 
-const { exportDbBackup, importDbBackup, createClient, getClients, createControlRun, getControlRuns, db } =
+const { exportDbBackup, importDbBackup, createClient, getClient, getClients, createControlRun, getControlRuns, db } =
   await import('./js/db.js');
 
 let ok = 0, fail = 0;
@@ -21,12 +21,12 @@ function assert(desc, val) {
 }
 
 // Un cliente con dos corridas guardadas, como tendría un analista real.
-const clientId = await createClient('Cliente Demo', 'CUIT 20-12345678-9');
-await createControlRun(clientId, '2026-06', ['brutos', 'nr'], 'corrida de prueba');
-await createControlRun(clientId, '2026-07', ['brutos'], '');
+const clientCode = (await getClient(await createClient('Cliente Demo', 'CUIT 20-12345678-9'))).code;
+await createControlRun(clientCode, '2026-06', ['brutos', 'nr'], 'corrida de prueba');
+await createControlRun(clientCode, '2026-07', ['brutos'], '');
 
 assert('hay 1 cliente antes de exportar', (await getClients()).length === 1);
-assert('hay 2 corridas antes de exportar', (await getControlRuns(clientId)).length === 2);
+assert('hay 2 corridas antes de exportar', (await getControlRuns(clientCode)).length === 2);
 
 // Exportar
 const backup = await exportDbBackup();
@@ -42,7 +42,7 @@ assert('ahora hay 2 clientes (el real + el de prueba)', (await getClients()).len
 // Importar debe reemplazar todo por lo que había en el backup
 await importDbBackup(backup);
 const clientsAfter = await getClients();
-const runsAfter = await getControlRuns(clientId);
+const runsAfter = await getControlRuns(clientCode);
 assert('después de importar hay 1 solo cliente', clientsAfter.length === 1);
 assert('el cliente restaurado es el correcto', clientsAfter[0].name === 'Cliente Demo');
 assert('las 2 corridas siguen intactas después de importar', runsAfter.length === 2);
