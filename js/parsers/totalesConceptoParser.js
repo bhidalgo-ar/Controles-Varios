@@ -31,8 +31,9 @@
 /* global XLSX */
 import { isHtmlTabulado, decodeHtmlTabulado, extraerMetadata } from './tabuladoHtml.js';
 import { legajoKey } from '../utils/legajo.js';
-import { toNum } from '../utils/currency.js';
+import { toNum, isUnreadableAmount } from '../utils/currency.js';
 import { leerLibro } from '../utils/leerExcel.js';
+import { sheetRows, firstColumn, severalSheetsText } from './leerHoja.js';
 
 // Columna → cómo la nombra el export. El primero es el nombre canónico de Axton;
 // los alias existen para el mismo reporte exportado con acento o sin él.
@@ -226,7 +227,13 @@ function leerTablaXlsx(arrayBuffer, { preferSheet = null } = {}) {
   const ws = wb.Sheets[nombre];
   if (!ws) throw new Error('El archivo no tiene ninguna hoja para leer.');
 
-  const aoa = XLSX.utils.sheet_to_json(ws, { header: 1, raw: false, defval: null, blankrows: true });
+  // Las filas quedan con el número del Excel. De las columnas no se informa la letra, así que las vacías de la izquierda
+  // no van: aparecerían como columnas sin nombre en la vista previa.
+  const leer = (opciones) => sheetRows(ws, { ...opciones, errorTexts: true }).map(f => f.slice(firstColumn(ws)));
+  const aoa = leer({ raw: false });
+  // El texto sirve para el legajo y los códigos; el importe sale del número de la celda. Como se ve en pantalla,
+  // 123,456 dice "123.456" y 850.000 con formato de miles dice "850,000": leídos así, quedaban mil veces corridos.
+  const crudas = leer({ raw: true });
 
   const idxLegajo = aoa.findIndex(fila =>
     Array.isArray(fila) && fila.some(c => COLUMNS.legajo.some(n => normHeader(c) === normHeader(n)))
@@ -260,9 +267,12 @@ function leerTablaXlsx(arrayBuffer, { preferSheet = null } = {}) {
   const primeraDatos = idxLegajo + (haySubfila ? 2 : 1);
   const rows = [];
   const filasArchivo = [];
+  const esNumero = headers.map(h => [...COLUMNS.importe, ...COLUMNS.cantidad].some(n => normHeader(n) === normHeader(h)));
   aoa.slice(primeraDatos).forEach((f, i) => {
     if (!Array.isArray(f)) return;
-    rows.push(Array.from({ length: ancho }, (_, c) => (f[c] === null || f[c] === undefined ? '' : f[c])));
+    const cruda = crudas[primeraDatos + i] || [];
+    const valor = (c) => (esNumero[c] && typeof cruda[c] === 'number' && !ES_FECHA.test(f[c]) ? cruda[c] : f[c]);
+    rows.push(Array.from({ length: ancho }, (_, c) => valor(c) ?? ''));
     filasArchivo.push(primeraDatos + i + 1);
   });
 
@@ -270,7 +280,19 @@ function leerTablaXlsx(arrayBuffer, { preferSheet = null } = {}) {
   // arriba del encabezado: se junta todo y se lee igual que en la rama HTML.
   const preambulo = aoa.slice(0, idxLegajo).flat().filter(Boolean).join(' | ');
 
-  return { headers, rows, ancho, filasArchivo, meta: extraerMetadata(preambulo), formato: 'xlsx', sheetName: nombre };
+  return { headers, rows, ancho, filasArchivo, meta: extraerMetadata(preambulo), formato: 'xlsx', sheetName: nombre,
+    variasHojas: severalSheetsText(wb, nombre) };
+}
+
+// Una celda con formato de fecha también es un número para Excel, y no es un importe.
+const ES_FECHA = /^\d{1,4}[/-]\d{1,2}[/-]\d{1,4}$/;
+
+/** El aviso de los importes que no se pudieron leer, con las filas para encontrarlos; `null` si se leyeron todos. */
+function avisoDeIlegibles(rows, filasArchivo, col) {
+  const filas = filasArchivo.filter((_, i) => isUnreadableAmount(rows[i][col]));
+  if (filas.length === 0) return null;
+  return `${filas.length} ${filas.length === 1 ? 'importe no se pudo leer y queda' : 'importes no se pudieron leer y quedan'} `
+    + `sin dato (columna Importe, fila ${filas.slice(0, 5).join(', ')}${filas.length > 5 ? ', …' : ''}).`;
 }
 
 /**
@@ -314,7 +336,7 @@ export function detectHeadersCruce(arrayBuffer) {
  * @returns {{ parsedRows: object[], parseMetadata: object }}
  */
 export function parseTotalesConcepto(arrayBuffer) {
-  const { headers, rows, ancho, meta, formato } = isHtmlTabulado(arrayBuffer)
+  const { headers, rows, ancho, filasArchivo, meta, formato, variasHojas } = isHtmlTabulado(arrayBuffer)
     ? leerTablaHtml(arrayBuffer)
     : leerTablaXlsx(arrayBuffer);
 
@@ -378,9 +400,12 @@ export function parseTotalesConcepto(arrayBuffer) {
     );
   }
 
+  const warnings = [avisoDeIlegibles(rows, filasArchivo, idx.importe), variasHojas].filter(Boolean);
+
   return {
     parsedRows,
     parseMetadata: {
+      ...(warnings.length ? { warnings } : {}),
       totalRows:     parsedRows.length,
       uniqueLegajos: legajos.size,
       formato,
@@ -433,7 +458,7 @@ const REQUIRED_CRUCE = ['legajo', 'nroConcepto', 'importe'];
  * @throws {Error} con mensaje en español si el archivo no tiene la forma esperada
  */
 export function readTotalesConcepto(arrayBuffer) {
-  const { headers, rows, ancho, filasArchivo, meta, formato, sheetName } = isHtmlTabulado(arrayBuffer)
+  const { headers, rows, ancho, filasArchivo, meta, formato, sheetName, variasHojas } = isHtmlTabulado(arrayBuffer)
     ? leerTablaHtml(arrayBuffer)
     : leerTablaXlsx(arrayBuffer, { preferSheet: HOJA_TOTALES_CONCEPTO_RE });
 
@@ -512,6 +537,7 @@ export function readTotalesConcepto(arrayBuffer) {
     );
   }
 
+  avisos.push(...[avisoDeIlegibles(rows, filasArchivo, idx.importe), variasHojas].filter(Boolean));
   if (idx.cantidad === undefined) {
     avisos.push(
       'El reporte no trae columna "Cantidad": del totalizador sólo se pueden comparar importes. '
@@ -596,7 +622,7 @@ const REQUIRED_ASIENTO = [
  * @throws {Error} con mensaje en español si el archivo no tiene la forma esperada
  */
 export function parseTotalesConceptoAsiento(arrayBuffer) {
-  const { headers, rows, ancho, filasArchivo, meta, formato } = isHtmlTabulado(arrayBuffer)
+  const { headers, rows, ancho, filasArchivo, meta, formato, variasHojas } = isHtmlTabulado(arrayBuffer)
     ? leerTablaHtml(arrayBuffer)
     : leerTablaXlsx(arrayBuffer, { preferSheet: HOJA_TOTALES_CONCEPTO_RE });
 
@@ -675,9 +701,12 @@ export function parseTotalesConceptoAsiento(arrayBuffer) {
     );
   }
 
+  const warnings = [avisoDeIlegibles(rows, filasArchivo, idx.importe), variasHojas].filter(Boolean);
+
   return {
     parsedRows,
     parseMetadata: {
+      ...(warnings.length ? { warnings } : {}),
       formato,
       totalRows:     parsedRows.length,
       uniqueLegajos: legajos.size,

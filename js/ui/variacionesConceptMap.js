@@ -102,6 +102,17 @@ export function precargar(headers, entrada, guardado) {
 }
 
 /**
+ * La columna del concepto que el archivo trae aunque esté marcado "no se liquidó". El ⊘ se guarda de un mes al otro:
+ * si el concepto vuelve a liquidarse, el control lo seguía salteando sin decir nada. No se cambia solo —puede haber sido
+ * a propósito—: la fila queda abierta y con el aviso.
+ *
+ * @returns {string|null}
+ */
+export function columnaQueReaparecio(headers, entrada, valor) {
+  return valor === NO_LIQUIDADO ? precargar(headers, entrada, null) : null;
+}
+
+/**
  * Estado inicial del mapeo: { anterior: {id: col|NO_LIQUIDADO|null}, actual: {...} }
  *
  * @param {object} opts
@@ -192,6 +203,7 @@ export function renderConceptMap(container, { grupos, anterior, actual, estado, 
     const v = estado[lado][id];
     const err = errores[`${lado}:${id}`];
     const noLiq = v === NO_LIQUIDADO;
+    const reaparecio = columnaQueReaparecio(info.headers, entrada, v);
     const clase = err ? 'is-error' : noLiq ? 'is-none' : v ? 'is-ok' : '';
     return `
       <div class="varmap__pick">
@@ -206,6 +218,8 @@ export function renderConceptMap(container, { grupos, anterior, actual, estado, 
                   aria-pressed="${noLiq}" title="No se liquidó en este período">⊘</button>
         </div>
         ${noLiq ? '<div class="varmap__hint">No se liquidó en este período — se computa 0,00.</div>' : ''}
+        ${reaparecio ? `<div class="varmap__error">Este archivo trae la columna "${esc(reaparecio)}". Si tiene importe, `
+          + 'sacale el ⊘ y elegila: marcado así no se compara.</div>' : ''}
         ${err ? `<div class="varmap__error">${esc(err)}</div>` : ''}
       </div>`;
   }
@@ -215,12 +229,14 @@ export function renderConceptMap(container, { grupos, anterior, actual, estado, 
     const vAnt = estado.anterior[id];
     const vAct = estado.actual[id];
     const hayError = errores[`anterior:${id}`] || errores[`actual:${id}`];
-    const resuelto = !hayError && vAnt && vAct;
+    const reaparecio = columnaQueReaparecio(anterior.headers, entrada, vAnt) || columnaQueReaparecio(actual.headers, entrada, vAct);
+    const resuelto = !hayError && !reaparecio && vAnt && vAct;
     const abierto = abiertos.has(id) || !resuelto;
 
     const nNoLiq = [vAnt, vAct].filter(v => v === NO_LIQUIDADO).length;
     let estadoTxt;
     if (hayError) estadoTxt = 'Esa columna no está en el archivo';
+    else if (reaparecio) estadoTxt = 'Marcado «no se liquidó», pero la columna está en el archivo (no bloquea)';
     else if (!resuelto) estadoTxt = 'No se encontró en el archivo — se va a computar en 0,00 (no bloquea)';
     else if (nNoLiq === 2) estadoTxt = 'No se liquidó en ninguno de los dos';
     else if (nNoLiq === 1) estadoTxt = 'No se liquidó en uno de los dos';

@@ -15,6 +15,7 @@
 // presentación: no cambia ningún dato. Ver D-057.
 
 import { controlCardText } from './controlCardText.js';
+import { originNoticesHtml } from './tabOrigin.js';
 import {
   getControlRun, updateControlRun, getClientByCode, getControlRunResults, getControlRunFiles, getControlRuns, getConfig,
   getControlConfig, saveControlConfig, deleteControlRun, updateRunDecisions,
@@ -304,7 +305,7 @@ export async function renderControlsResults(root, runId) {
 
   // El aviso de columnas va ARRIBA del veredicto: es un aviso sobre la validez
   // del run entero, no de un bloque del tablero.
-  warningsEl.innerHTML = buildMissingControlsHtml(run, resultsRows) + buildColumnWarningsHtml(columnWarningsOf(runFiles));
+  warningsEl.innerHTML = originNoticesHtml(run.warnings) + buildMissingControlsHtml(run, resultsRows) + buildColumnWarningsHtml(columnWarningsOf(runFiles));
 
   const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
 
@@ -1657,8 +1658,13 @@ function verdictEyebrow(totalChecked, controlSummaries) {
   const n = controlSummaries.length;
   // El que se cortó o no dejó resultado no se cuenta como ejecutado.
   const noCorrieron = controlSummaries.filter(c => c.summary.broken).length;
-  if (noCorrieron > 0) return `Veredicto · ${fmtInt(n - noCorrieron)} de ${fmtInt(n)} ${n === 1 ? 'control ejecutado' : 'controles ejecutados'}`;
-  return `Veredicto · ${fmtInt(n)} ${n === 1 ? 'control ejecutado' : 'controles ejecutados'}`;
+  const ejecutados = `Veredicto · ${noCorrieron > 0 ? `${fmtInt(n - noCorrieron)} de ` : ''}${fmtInt(n)} ${n === 1 ? 'control ejecutado' : 'controles ejecutados'}`;
+  // Haber corrido no es haber controlado: el que no pudo comparar a nadie se cuenta aparte.
+  const sinControlar = controlSummaries.filter(c => c.tier === 'unchecked').length;
+  if (sinControlar === 0) return ejecutados;
+  if (n === 1) return `${ejecutados} · sin controlar`;
+  const controlados = totalChecked - sinControlar;
+  return `${ejecutados} · ${fmtInt(controlados)} ${controlados === 1 ? 'controlado' : 'controlados'} · ${fmtInt(sinControlar)} sin controlar`;
 }
 
 /**

@@ -12,7 +12,7 @@
 // y el apply combina ambos criterios.
 
 import { enhanceGrid, diffBadgeHtml } from './resultBlocks.js';
-import { currentTolerance } from '../controls/tolerance.js';
+import { currentTolerance, isDiff } from '../controls/tolerance.js';
 
 const PAGE_SIZE_DEFAULT = 50;
 
@@ -69,10 +69,9 @@ const CENTAVO = 0.01;
  */
 export function estadoDeDiferencia(diff, tol = currentTolerance()) {
   if (diff === null || diff === undefined || !Number.isFinite(diff)) return 'sinComparar';
-  const abs = Math.abs(diff);
-  if (abs <= CENTAVO) return 'centavo';
-  if (abs <= tol) return 'margen';
-  return 'conDif';
+  // Con la regla de `isDiff` (en centavos, como se ve en pantalla): 100,01 − 100 es un centavo, no "arriba del monto".
+  if (!isDiff(diff, CENTAVO)) return 'centavo';
+  return isDiff(diff, tol) ? 'conDif' : 'margen';
 }
 
 /**
@@ -440,13 +439,15 @@ export function initShowMorePagination(tbodyEl, { pageSize = PAGE_SIZE_DEFAULT }
  * @param {boolean} [opts.sticky=true] - false para saltear `enhanceGrid` (variaciones.js no lo usa en esta tabla)
  * @param {0|1|2} [opts.stickyCols=1]
  * @param {number} [opts.col1Width]
+ * @param {object[]} [opts.columns] - los descriptores con los que se dibujó la tabla: el TOTAL de la
+ *   selección se calcula entonces con los datos y con la misma cuenta que el TOTAL sin filtro.
  * @returns {{ dataRows: HTMLTableRowElement[], setFilter: (s: Set|null) => void }} el resultado de `initShowMorePagination`
  */
 export function wireTableTools(tableEl, {
   rows, getLabel, searchEl,
   pageSize = PAGE_SIZE_DEFAULT,
   label, placeholder,
-  sticky = true, stickyCols = 1, col1Width,
+  sticky = true, stickyCols = 1, col1Width, columns,
 } = {}) {
   const tbodyEl = tableEl.querySelector('tbody');
   const pagination = initShowMorePagination(tbodyEl, { pageSize });
@@ -456,7 +457,7 @@ export function wireTableTools(tableEl, {
   // correcto (paginar no cambia lo que se está mirando), pero dejar el total
   // global cuando el filtro dejó una sola fila es un número que no cierra con
   // nada de lo que se ve.
-  const totals = initSelectionTotals(tableEl, pagination.dataRows);
+  const totals = initSelectionTotals(tableEl, pagination.dataRows, { columns, rows });
   const kpis   = initToolbarKpis(searchEl, tableEl, pagination.dataRows);
 
   // El buscador y los filtros de la barra (los chips de estado, "Marcas ▾")
@@ -678,11 +679,17 @@ export function wireListTools(listEl, {
  *
  * @param {HTMLTableElement} tableEl
  * @param {HTMLTableRowElement[]} dataRows
+ * @param {{ columns?: object[], rows?: any[] }} [datos] - con los descriptores de columna, se suma
+ *   sobre los datos; sin ellos (una tabla armada a mano), sobre lo que dicen las celdas
  */
-function initSelectionTotals(tableEl, dataRows) {
+function initSelectionTotals(tableEl, dataRows, { columns, rows } = {}) {
   const footRow = tableEl.tFoot?.rows?.[0];
   if (!footRow) return { update() {} };
+  // Se arma ahora, con las dos listas en el mismo orden: ordenar por un encabezado mueve sólo las <tr>.
+  const datoDe = columns && rows ? new Map(dataRows.map((tr, i) => [tr, rows[i]])) : null;
 
+  // El monto de la corrida, tomado al dibujar: cuando se toca el filtro ya no está puesto.
+  const eps = currentTolerance();
   const cells    = [...footRow.cells];
   const original = cells.map(c => c.innerHTML);
   const origText = cells.map(c => c.textContent);
@@ -715,25 +722,9 @@ function initSelectionTotals(tableEl, dataRows) {
     }
 
     const matched = dataRows.filter(tr => filterSet.has(tr));
-    const sums = new Map();
-    // `undefined` = todavía no sumó nada. Arrancar en `0` hacía que una columna
-    // sin ningún dato en la selección cerrara en "0,00" —un cero afirmado sobre
-    // un dato que no existe—, y con un concepto por columna (Control NR: 19) eso
-    // es la mayoría de la fila del total en cuanto se filtra un legajo.
-    // `null` es otra cosa: había algo y no se pudo leer como número.
-    for (const c of sumCol) if (c !== null) sums.set(c, undefined);
-
-    for (const tr of matched) {
-      const byCol = cellsByColumn(tr);
-      for (const c of [...sums.keys()]) {
-        const acc = sums.get(c);
-        if (acc === null) continue;
-        const txt = byCol[c]?.textContent ?? '';
-        if (!/\d/.test(txt)) continue;              // vacío, "—" o un badge de ausencia: no suma
-        const v = parseARNumber(txt);
-        sums.set(c, v === null ? null : (acc ?? 0) + v);
-      }
-    }
+    const sums = datoDe
+      ? selectionSums(sumCol, columns, matched.map(tr => datoDe.get(tr)))
+      : sumsFromCells(sumCol, matched);
 
     cells.forEach((cell, i) => {
       const c = sumCol[i];
@@ -744,13 +735,59 @@ function initSelectionTotals(tableEl, dataRows) {
       const v = sums.get(c);
       if (v === null || v === undefined) { cell.textContent = '—'; return; }
       cell.innerHTML = cell.classList.contains('rb-magcell')
-        ? diffBadgeHtml(v, { decimals: decimals[i] })
+        ? diffBadgeHtml(v, { decimals: decimals[i], eps })
         : esc(fmtAmount(v, decimals[i]));
     });
     footRow.classList.add('rb-total--selection');
   }
 
   return { update };
+}
+
+/**
+ * Los totales de la selección sobre los datos, con la misma cuenta que el TOTAL sin filtro. En una columna
+ * de diferencia ese total es la resta de los totales (Σ Tab − Σ Reporte) y no la suma de lo que se ve:
+ * sumando las celdas, el que está en un solo archivo no entraba y las tres celdas del TOTAL no cerraban.
+ *
+ * Si en la selección no se pudo comparar a nadie no hay resta que mostrar: queda sin valor, no en cero.
+ */
+export function selectionSums(sumCol, columns, seleccion) {
+  const sums = new Map();
+  for (const c of sumCol) {
+    if (c === null) continue;
+    const col = columns[c];
+    const valores = seleccion.map(r => r?.[col?.key]).filter(v => Number.isFinite(v));
+    // Un `total` que no recibe las filas da siempre el de toda la tabla: con un filtro puesto no sirve.
+    const propio = typeof col?.total === 'function' && col.total.length > 0;
+    sums.set(c, valores.length === 0 ? undefined
+      : propio ? col.total(seleccion)
+      : valores.reduce((a, b) => a + b, 0));
+  }
+  return sums;
+}
+
+/** Lo mismo para una tabla que no declara sus columnas: se suma lo que dicen las celdas. */
+function sumsFromCells(sumCol, matched) {
+  const sums = new Map();
+  // `undefined` = todavía no sumó nada. Arrancar en `0` hacía que una columna
+  // sin ningún dato en la selección cerrara en "0,00" —un cero afirmado sobre
+  // un dato que no existe—, y con un concepto por columna (Control NR: 19) eso
+  // es la mayoría de la fila del total en cuanto se filtra un legajo.
+  // `null` es otra cosa: había algo y no se pudo leer como número.
+  for (const c of sumCol) if (c !== null) sums.set(c, undefined);
+
+  for (const tr of matched) {
+    const byCol = cellsByColumn(tr);
+    for (const c of [...sums.keys()]) {
+      const acc = sums.get(c);
+      if (acc === null) continue;
+      const txt = byCol[c]?.textContent ?? '';
+      if (!/\d/.test(txt)) continue;              // vacío, "—" o un badge de ausencia: no suma
+      const v = parseARNumber(txt);
+      sums.set(c, v === null ? null : (acc ?? 0) + v);
+    }
+  }
+  return sums;
 }
 
 /**
@@ -847,7 +884,8 @@ function decimalsOf(txt) {
 }
 
 function fmtAmount(n, decimals) {
-  return n.toLocaleString('es-AR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  // Redondeado antes: un resto de −0,0000001 de sumar decimales salía "-0,00".
+  return (Number(n.toFixed(decimals)) || 0).toLocaleString('es-AR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 }
 
 function fmtInt(n) {
@@ -855,6 +893,9 @@ function fmtInt(n) {
 }
 
 let comboIdCounter = 0;
+
+/** Cuántas coincidencias se ofrecen. */
+const MAX_OPCIONES = 10;
 
 /**
  * Combobox accesible (patrón WAI-ARIA "Combobox with Listbox Popup") para
@@ -878,6 +919,8 @@ let comboIdCounter = 0;
  * @param {{ setFilter: (s: Set|null) => void }} [opts.pagination] - resultado de initShowMorePagination
  * @param {string} [opts.label='Buscar legajo o nombre']
  * @param {string} [opts.placeholder='Buscá por legajo o nombre…']
+ * @param {(tr: HTMLElement) => boolean} [opts.isShown] - si lo elegido quedó a la vista. Por default lo
+ *   dice el propio elemento; lo pasa el control que busca sobre elementos que no están en la pantalla.
  */
 export function initSearchCombobox(container, {
   rows, trEls, getLabel, pagination,
@@ -885,6 +928,7 @@ export function initSearchCombobox(container, {
   // Regla 5 del rediseño (textos que orientan): el placeholder dice POR QUÉ se
   // puede buscar, no que hay que escribir.
   placeholder = 'Buscá por legajo o nombre…',
+  isShown = estaALaVista,
 } = {}) {
   const id = `combo-${++comboIdCounter}`;
   const items = rows.map((row, i) => ({ tr: trEls[i], text: getLabel(row) })).filter(it => it.tr);
@@ -916,8 +960,11 @@ export function initSearchCombobox(container, {
   const clearBtn = container.querySelector(`#${id}-clear`);
   const statusEl = container.querySelector(`#${id}-status`);
 
+  const filtros = filtrosDeLaBarra(container.closest('.results-toolbar'));
+
   let activeIndex = -1;
   let visibleOptions = [];
+  let exactas = 0;
 
   function closeListbox() {
     listbox.setAttribute('hidden', '');
@@ -930,7 +977,9 @@ export function initSearchCombobox(container, {
     const q = query.trim().toLowerCase();
     if (q === '') { closeListbox(); listbox.innerHTML = ''; return; }
 
-    visibleOptions = items.filter(it => it.text.toLowerCase().includes(q)).slice(0, 10);
+    const { found, exact } = rankMatches(items, q);
+    visibleOptions = found.slice(0, MAX_OPCIONES);
+    exactas = exact;
     activeIndex = -1;
     input.removeAttribute('aria-activedescendant');
 
@@ -943,7 +992,9 @@ export function initSearchCombobox(container, {
 
     listbox.innerHTML = visibleOptions.map((it, i) => `
       <li role="option" id="${id}-opt-${i}" class="table-search__option" data-index="${i}">${esc(it.text)}</li>
-    `).join('');
+    `).join('') + (found.length > MAX_OPCIONES
+      ? `<li class="table-search__empty" role="presentation">Hay ${fmtInt(found.length - MAX_OPCIONES)} más: seguí escribiendo para achicar la lista.</li>`
+      : '');
     listbox.removeAttribute('hidden');
     input.setAttribute('aria-expanded', 'true');
 
@@ -974,9 +1025,13 @@ export function initSearchCombobox(container, {
     if (!opt) return;
     input.value = opt.text;
     closeListbox();
+    filtros.devolver();   // el que se hubiera sacado para mostrar la búsqueda anterior
     if (pagination) pagination.setFilter(new Set([opt.tr]));
+    const seSacaron = !isShown(opt.tr) && filtros.quitar(opt.text);
     clearBtn.removeAttribute('hidden');
-    statusEl.textContent = `Mostrando 1 resultado para "${opt.text}"`;
+    statusEl.textContent = isShown(opt.tr)
+      ? `Mostrando 1 resultado para "${opt.text}"${seSacaron ? ', con el filtro en Todos' : ''}`
+      : `"${opt.text}" está en la lista, pero el filtro puesto no lo muestra`;
   }
 
   function clearFilter({ focusInput = false } = {}) {
@@ -984,6 +1039,7 @@ export function initSearchCombobox(container, {
     closeListbox();
     listbox.innerHTML = '';
     if (pagination) pagination.setFilter(null);
+    filtros.devolver();
     clearBtn.setAttribute('hidden', '');
     statusEl.textContent = '';
     if (focusInput) input.focus();
@@ -1006,7 +1062,8 @@ export function initSearchCombobox(container, {
     } else if (e.key === 'Enter') {
       if (!isOpen) return;
       if (activeIndex >= 0) { e.preventDefault(); selectOption(activeIndex); }
-      else if (visibleOptions.length === 1) { e.preventDefault(); selectOption(0); }
+      // Con una sola coincidencia, o una sola exacta (que va primera), no hay nada que elegir.
+      else if (visibleOptions.length === 1 || exactas === 1) { e.preventDefault(); selectOption(0); }
     } else if (e.key === 'Escape') {
       if (isOpen) { e.preventDefault(); closeListbox(); }
       else if (input.value) { e.preventDefault(); clearFilter({ focusInput: true }); }
@@ -1020,6 +1077,68 @@ export function initSearchCombobox(container, {
   clearBtn.addEventListener('click', () => clearFilter({ focusInput: true }));
 
   // Sin autofocus al montar — el usuario decide cuándo buscar.
+}
+
+/**
+ * Las filas que coinciden con lo tipeado, la exacta primero: el 13 antes que el 113 y el 130. La
+ * lista muestra pocas, así que sin este orden el legajo buscado podía quedar afuera de ella.
+ *
+ * @returns {{ found: { text: string }[], exact: number }} `exact`: cuántas empiezan justo con eso
+ */
+export function rankMatches(items, query) {
+  const q = query.trim().toLowerCase();
+  const peso = (texto) => {
+    const palabras = texto.split(/[\s—]+/);
+    return texto === q || palabras[0] === q ? 0 : palabras.includes(q) ? 1 : texto.startsWith(q) ? 2 : 3;
+  };
+  const conPeso = items
+    .map(it => ({ it, texto: it.text.trim().toLowerCase() }))
+    .filter(x => x.texto.includes(q))
+    .map(x => ({ it: x.it, peso: peso(x.texto) }))
+    .sort((a, b) => a.peso - b.peso);   // estable: a igual peso queda el orden de la tabla
+  return { found: conPeso.map(x => x.it), exact: conPeso.filter(x => x.peso === 0).length };
+}
+
+/** ¿La fila o la ficha quedó a la vista? */
+const estaALaVista = (el) => !el.hidden && el.style.display !== 'none';
+
+/**
+ * Los filtros de la barra, para cuando tapan lo que se buscó: `quitar()` los pasa a «Todos» con el mismo
+ * aviso que si los tocara el analista, y `devolver()` los deja como estaban, salvo que él haya elegido otro.
+ */
+function filtrosDeLaBarra(toolbar) {
+  const selects = toolbar
+    ? [...toolbar.querySelectorAll('select[data-chips], select[data-marca-filter]')] : [];
+  let previos = null;
+  let hint = null;
+  let propio = false;
+
+  const poner = (pares) => {
+    propio = true;
+    for (const { sel, value } of pares) { sel.value = value; sel.dispatchEvent(new Event('change', { bubbles: true })); }
+    propio = false;
+  };
+  const olvidar = () => { previos = null; hint?.remove(); hint = null; };
+  selects.forEach(sel => sel.addEventListener('change', () => { if (!propio) olvidar(); }));
+
+  return {
+    quitar(texto) {
+      // La primera opción de cada filtro es la que no filtra ("Todos", "Marcas ▾").
+      const puestos = selects.filter(sel => sel.selectedIndex > 0);
+      if (puestos.length === 0) return false;
+      const antes = puestos.map(sel => ({ sel, value: sel.value }));
+      poner(puestos.map(sel => ({ sel, value: sel.options[0].value })));
+      previos = antes;
+      hint = addToolbarHint(toolbar, `«${texto}» no entra en el filtro que estaba puesto: se pasó a «Todos». `
+        + 'Al limpiar la búsqueda vuelve el filtro.');
+      return true;
+    },
+    devolver() {
+      const pares = previos;
+      olvidar();
+      if (pares) poner(pares);
+    },
+  };
 }
 
 function esc(str) {

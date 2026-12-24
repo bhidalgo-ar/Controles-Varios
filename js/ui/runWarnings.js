@@ -1,11 +1,14 @@
 // runWarnings.js — Los avisos de una corrida, en una sola frase cada uno.
 //
-// Son los dos avisos de "avisa, no traba" (D-036) que el analista vio en el
+// Son los avisos de "avisa, no traba" (D-036) que el analista vio en el
 // Paso 2 y decidió pasar por alto:
 //
 //   1. El nombre del archivo no trae la sigla del reporte (`siglaMismatch`).
-//   2. El contenido de una columna elegida no se parece a lo que ahí va
+//   2. Lo que avisó el lector del archivo (varias hojas, celdas con error).
+//   3. El contenido de una columna elegida no se parece a lo que ahí va
 //      (`checkColumnType`, ver js/ui/columnHints.js).
+//   4. Una columna de importes trae celdas que no se pueden leer: quedaron sin
+//      dato, y el que mira el resultado tiene que saber cuántas.
 //
 // Hasta acá se veían al elegir y se recalculaban en la pantalla de resultados
 // (`columnWarningsOf`), pero el de la sigla no quedaba en ningún lado y los
@@ -21,6 +24,7 @@
 import { columnValues, checkColumnType } from './columnHints.js';
 import { typeOfKey } from '../exports/contracts.js';
 import { fileTypeLabel } from './fileTypes.js';
+import { isUnreadableAmount } from '../utils/currency.js';
 
 /**
  * Los avisos de tipo de todas las columnas mapeadas de un conjunto de archivos.
@@ -49,11 +53,35 @@ export function columnWarningsOf(files) {
 }
 
 /**
+ * Las columnas de importe donde algunas celdas tienen algo escrito que no es un
+ * importe. La que no trae ninguno legible no entra: ésa ya sale como columna mal
+ * elegida. La fila se dice si el archivo la conserva (los HTML no).
+ *
+ * @returns {{fileType: string, columna: string, mensaje: string}[]}
+ */
+export function unreadableAmountsOf(files) {
+  const out = [];
+  for (const f of (files || [])) {
+    const rows = f?.parsedRows;
+    if (!Array.isArray(rows) || rows.length === 0) continue;
+    for (const [key, col] of Object.entries(f.mapping || {})) {
+      if (typeof col !== 'string' || typeOfKey(f.fileType, key) !== 'num') continue;
+      const bad = rows.filter(r => isUnreadableAmount(r?.[col]));
+      if (bad.length === 0 || checkColumnType(columnValues(rows, col), 'num')) continue;
+      const examples = bad.slice(0, 3).map(r => `${Number.isInteger(r.__rowNum__) ? `fila ${r.__rowNum__ + 1} ` : ''}«${String(r[col]).trim().slice(0, 30)}»`);
+      out.push({ fileType: f.fileType, columna: col, mensaje: `${bad.length} ${bad.length === 1 ? 'importe no se puede' : 'importes no se pueden'} leer `
+        + `(${examples.join(', ')}${bad.length > 3 ? ` y ${bad.length - 3} más` : ''}): ${bad.length === 1 ? 'quedó' : 'quedaron'} sin dato.` });
+    }
+  }
+  return out;
+}
+
+/**
  * Los avisos de la corrida, ya redactados para mostrarse tal cual en el popover
  * "Detalles del run" y en el export. Una frase por aviso, sin HTML: lo que se
  * guarda es texto y quien lo pinta lo escapa.
  *
- * @param {{fileType: string, fileName?: string, siglaMismatch?: boolean,
+ * @param {{fileType: string, fileName?: string, siglaMismatch?: boolean, readerWarnings?: string[],
  *          parsedRows?: object[], mapping?: object}[]} files
  * @returns {string[]}
  */
@@ -66,8 +94,9 @@ export function collectRunWarnings(files) {
     if (f?.siglaMismatch) {
       avisos.push(`${fileTypeLabel(f.fileType)}: la sigla del nombre no coincide — lo usaste bajo tu criterio.`);
     }
+    for (const texto of (f?.readerWarnings || [])) avisos.push(`${fileTypeLabel(f.fileType)}: ${texto}`);
   }
-  for (const a of columnWarningsOf(files)) {
+  for (const a of [...columnWarningsOf(files), ...unreadableAmountsOf(files)]) {
     avisos.push(`«${a.columna}» en ${fileTypeLabel(a.fileType)}: ${a.mensaje}`);
   }
 

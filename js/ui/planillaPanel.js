@@ -211,7 +211,7 @@ export function renderPlanillaPanel(panel, {
   // TOTAL, que `enhanceGrid()` fija abajo. `sticky: false` porque los
   // superpoderes ya se los puso `renderRubroGrid()`.
   const tools = wireTableTools(tableEl, {
-    rows, getLabel, searchEl, sticky: false,
+    rows, getLabel, searchEl, sticky: false, columns: cols,
     ...(searchLabel !== undefined ? { label: searchLabel } : {}),
     ...(searchPlaceholder !== undefined ? { placeholder: searchPlaceholder } : {}),
     ...(pageSize !== undefined ? { pageSize } : {}),
@@ -224,9 +224,10 @@ export function renderPlanillaPanel(panel, {
 
   /** Las filas que pasan el chip de estado y la marca — sin el buscador, que es
    *  el otro eje y lo cruza `wireTableTools`. `null` = ningún filtro puesto, que
-   *  es lo que le devuelve a la fila de TOTAL su valor original: con un filtro
-   *  activo el TOTAL se recalcula sumando lo que se ve, y una columna cuyo total
-   *  no es la suma (`total: () => …`) sólo puede mostrar ese valor sin filtro. */
+   *  es lo que le devuelve a la fila de TOTAL su valor original. Con un filtro
+   *  activo el TOTAL se recalcula sobre la selección, con el `total` de la
+   *  columna si recibe las filas (`(filas) => …`); uno que no las recibe
+   *  (`() => …`) sólo vale sin filtro, y con él se suma la columna. */
   function seleccion() {
     const estado = estadoSel?.value || 'todos';
     const marcaDef = marcas.find(m => m.value === marcaSel?.value) || null;

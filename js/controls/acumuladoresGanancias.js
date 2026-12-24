@@ -24,6 +24,8 @@ import { renderFichasPanel } from '../ui/fichaList.js';
 import { loadExcelJS, downloadWorkbook, downloadCsv, copyRowsToClipboard } from '../utils/exportData.js';
 import { formatAmount as fmtNum } from '../utils/currency.js';
 import { periodToLabel } from '../utils/dates.js';
+import { makeLegajoKey } from '../utils/legajo.js';
+import { unreadableText } from '../parsers/importesIlegibles.js';
 import { resumenStats } from './resumenStats.js';
 
 // ── Códigos de acumulador (Nro) ───────────────────────────────────────────────
@@ -62,7 +64,7 @@ const EXTRAS_GANANCIAS_HABILITADOS = false;
 // un dato que existe o no existe, y una suma que cierra o no cierra.
 /** "Este acumulador tiene valor / a este legajo se le retuvo algo." */
 const VALOR_REAL_EPS = 0.01;
-/** El TOTAL guardado contra la suma de sus componentes: cierra al centavo. */
+/** El TOTAL que va al Excel contra lo leído del crudo: cierra al centavo. */
 const RECONCILIACION_EPS = 0.01;
 
 export const DEFAULT_ACUMULADORES_CONFIG = {
@@ -147,6 +149,20 @@ const DATOS_CONCEPTS = [
   { key: 'impuesto',       label: 'IMPUESTO',                    band: 'Impuesto',          sub: '1150 · retenciones efectuadas', close: true },
 ];
 
+// Columna de cada hoja → concepto de ACUMULADORES del que sale.
+const MES_CODES = [
+  ['brutoGanancias', 'brutoGanancias'], ['retribNoHabit', 'retribNoHabituales'], ['noRemGravado', 'noRemGravado'],
+  ['sacSegunda', 'sacSegunda'], ['excluyeSac', 'excluyeSac'], ['retJubilacion', 'jubilacion'],
+  ['retObraSocial', 'obraSocial'], ['retSindicato', 'sindicato'], ['retenciones', 'retenciones'],
+];
+const DATOS_CODES = [
+  ...MES_CODES.filter(([col]) => col !== 'retenciones'), ['sacPrimera', 'sacPrimera'], ['impuesto', 'retenciones'],
+];
+/** Los que suman en el TOTAL de DATOS. */
+const TOTAL_KEYS = ['brutoGanancias', 'noRemGravado', 'retribNoHabituales', 'sacPrimera', 'sacSegunda'];
+/** Los que entran en la doceava del SAC teórico. */
+const DOCEAVA_KEYS = ['brutoGanancias', 'retribNoHabituales', 'noRemGravado', 'sacSegunda', 'excluyeSac', 'jubilacion', 'obraSocial', 'sindicato'];
+
 // Conceptos que definen si un legajo "tuvo movimiento" en el mes de proceso
 // (todos los de MES_CONCEPTS salvo el SAC teórico, que es acumulado de la ventana).
 const MOVEMENT_KEYS = MES_CONCEPTS.filter(c => c.key !== 'sacTeorico').map(c => c.key);
@@ -155,9 +171,11 @@ const MOVEMENT_KEYS = MES_CONCEPTS.filter(c => c.key !== 'sacTeorico').map(c => 
 
 /**
  * @param {object[]} primaryRows - filas de TODOS los crudos subidos, cada una
- *   tageada con `_period` ('YYYY-MM') por initAcumuladoresMultiUpload.
+ *   tageada con `_period` ('YYYY-MM'), `_fileName`, `_fileIndex` (su lugar en la lista) y
+ *   `_otraEmpresa` (el analista dijo que ese crudo es de otra empresa) por
+ *   initAcumuladoresMultiUpload.
  * @param {object[]} _tabRows - sin uso (tabRequired: false)
- * @param {object}   mapping  - { period, acumuladoresConfig }
+ * @param {object}   mapping  - { period, acumuladoresConfig, legajoKeyMode }
  */
 export function runAcumuladoresGanancias(primaryRows, _tabRows, mapping) {
   if (!primaryRows?.length) {
@@ -193,32 +211,52 @@ export function runAcumuladoresGanancias(primaryRows, _tabRows, mapping) {
   const periods    = [...byPeriod.keys()].sort();
   const mesProceso = periods[periods.length - 1];
 
+  // Un mes, un crudo: con dos, todo se suma dos veces y el Excel sale inflado sin que se
+  // note. Sólo se aceptan dos si son de empresas distintas.
+  const legajoKeyOf = makeLegajoKey(mapping.legajoKeyMode);
+  const filesByPeriod = new Map([...byPeriod].map(([period, rows]) => [period, splitFiles(rows)]));
+  const variasEmpresas = [...filesByPeriod.values()].some(files => files.length > 1);
+  // Con más de una empresa, el mismo número de legajo en cada una son dos personas.
+  const { nombres: otrasEmpresas, error: sinEmparejar } = nombrarOtrasEmpresas(filesByPeriod, legajoKeyOf);
+  const empresas = variasEmpresas ? empresaPorFila([...filesByPeriod.values()].flat(), legajoKeyOf, otrasEmpresas) : null;
+  const personaDe = r => (empresas ? `${empresas.get(r).toUpperCase()}|${legajoKeyOf(r.legajo)}` : legajoKeyOf(r.legajo));
+  for (const period of periods) {
+    const error = errorDeRepetidos(filesByPeriod.get(period), period, personaDe);
+    if (error) return { error };
+  }
+  const entreMeses = repetidosEntreMeses(filesByPeriod);
+  if (entreMeses.error || sinEmparejar) return { error: entreMeses.error || sinEmparejar };
+
   // Por archivo: consolidar por legajo (SUMA = acumulado a mes anterior, mes =
   // valores propios del mes, sumando todas las liquidaciones del legajo).
   const perFile = new Map();
-  for (const [period, rows] of byPeriod) perFile.set(period, consolidateFile(rows, CODES));
+  for (const [period, rows] of byPeriod) perFile.set(period, consolidateFile(rows, personaDe, empresas));
 
-  const alerts = validateWindow(periods, mesProceso, cfg.regimen);
+  const alerts = [
+    ...entreMeses.alerts,
+    ...(variasEmpresas ? ventanaPorEmpresa(empresas, mesProceso, cfg.regimen) : validateWindow(periods, mesProceso, cfg.regimen)),
+  ];
 
   // ── Tabla MM-AAAA: valores del mes de proceso + SAC teórico acumulado ───────
   const mesData    = perFile.get(mesProceso);
-  const mesRows = [...mesData.porLegajo.entries()].map(([legajo, entry]) => {
-    const val = key => entry.mes[CODES[key]] ?? null;
+  // `persona` sólo viaja con varias empresas: ahí el legajo solo no alcanza para saber quién es.
+  const identidad = (persona, entry) => ({
+    legajo: entry.legajo,
+    nombre: entry.nombre,
+    cuil:   entry.cuil,
+    ...(variasEmpresas ? { persona, empresa: entry.empresa } : {}),
+  });
+  const mesRows = [...mesData.porLegajo.entries()].map(([persona, entry]) => {
+    const val = key => (entry.mesSinLeer.has(CODES[key]) ? null : entry.mes[CODES[key]] ?? null);
 
     const row = {
-      legajo,
-      nombre:          entry.nombre,
-      cuil:            entry.cuil,
-      brutoGanancias:  val('brutoGanancias'),
-      retribNoHabit:   val('retribNoHabituales'),
-      noRemGravado:    val('noRemGravado'),
-      sacSegunda:      val('sacSegunda'),
-      excluyeSac:      val('excluyeSac'),
-      retJubilacion:   val('jubilacion'),
-      retObraSocial:   val('obraSocial'),
-      retSindicato:    val('sindicato'),
-      retenciones:     val('retenciones'),
+      ...identidad(persona, entry),
+      ...Object.fromEntries(MES_CODES.map(([col, key]) => [col, val(key)])),
     };
+    // Las columnas que quedaron sin dato porque el importe del crudo no se puede leer: no son
+    // un cero, y en el Excel salen vacías.
+    const sinLeer = MES_CODES.filter(([, key]) => entry.mesSinLeer.has(CODES[key])).map(([col]) => col);
+    if (sinLeer.length) row.sinLeer = sinLeer;
     return row;
   });
 
@@ -226,20 +264,26 @@ export function runAcumuladoresGanancias(primaryRows, _tabRows, mapping) {
   // Se guarda además el desglose por período: los chequeos del SAC teórico
   // (parcial, doceava atípica) lo necesitan, y sin él no se puede explicar de
   // dónde sale el número que el analista está por mandar.
-  const sacPorLegajo = new Map();  // legajo -> { total, porPeriodo: Map<period, doceava> }
+  // Con un importe ilegible en cualquiera de los meses no hay SAC teórico: con lo que sí se
+  // leyó daría un número más chico que el real.
+  const sacPorPersona = new Map();  // persona -> { total, porPeriodo: Map<period, doceava>, sinLeer: period[] }
   for (const [period, data] of perFile) {
-    for (const [legajo, entry] of data.porLegajo) {
-      const doceava = calcDoceava(entry.mes, CODES);
-      if (doceava === null) continue;
-      if (!sacPorLegajo.has(legajo)) sacPorLegajo.set(legajo, { total: 0, porPeriodo: new Map() });
-      const sac = sacPorLegajo.get(legajo);
-      sac.total = round2(sac.total + doceava);
+    for (const [persona, entry] of data.porLegajo) {
+      const ilegible = DOCEAVA_KEYS.some(k => entry.mesSinLeer.has(CODES[k]));
+      const doceava = ilegible ? null : calcDoceava(entry.mes, CODES);
+      if (doceava === null && !ilegible) continue;
+      if (!sacPorPersona.has(persona)) sacPorPersona.set(persona, { total: 0, porPeriodo: new Map(), sinLeer: [] });
+      const sac = sacPorPersona.get(persona);
+      if (ilegible) { sac.sinLeer.push(period); sac.total = null; continue; }
+      if (sac.total !== null) sac.total = round2(sac.total + doceava);
       sac.porPeriodo.set(period, doceava);
     }
   }
+  const sacDe = row => sacPorPersona.get(row.persona ?? legajoKeyOf(row.legajo));
   for (const row of mesRows) {
-    const sac = sacPorLegajo.get(row.legajo);
+    const sac = sacDe(row);
     row.sacTeorico = sac?.total ?? null;
+    if (sac?.sinLeer.length) row.sinLeer = [...(row.sinLeer || []), 'sacTeorico'];
     // El desglose por mes viaja con la fila (objeto plano, no Map): es lo que la
     // ficha muestra para explicar de dónde sale el SAC teórico de ese legajo.
     // No entra al .xlsx ni al CSV, que se arman con las columnas declaradas.
@@ -248,14 +292,17 @@ export function runAcumuladoresGanancias(primaryRows, _tabRows, mapping) {
 
   // ── Tabla DATOS: acumulado del año, SOLO del crudo más nuevo (SUMA + sus
   // propias filas de mes) — no se suman los crudos entre sí. ─────────────────
-  const datosRows = [...mesData.porLegajo.entries()].map(([legajo, entry]) => {
-    const val = key => {
+  const acumuladoDe = ([persona, entry]) => {
+    const ilegible = key => entry.mesSinLeer.has(CODES[key]) || entry.sumaSinLeer.has(CODES[key]);
+    const crudo = key => {
+      if (ilegible(key)) return null;
       const nro = CODES[key];
       const s = entry.suma[nro];
       const m = entry.mes[nro];
       if (s === undefined && m === undefined) return null;
-      return round2((s ?? 0) + (m ?? 0));
+      return (s ?? 0) + (m ?? 0);
     };
+    const val = key => { const n = crudo(key); return n === null ? null : round2(n); };
 
     const brutoGanancias = val('brutoGanancias');
     const noRemGravado   = val('noRemGravado');
@@ -263,26 +310,73 @@ export function runAcumuladoresGanancias(primaryRows, _tabRows, mapping) {
     const sacPrimera     = val('sacPrimera');
     const sacSegunda     = val('sacSegunda');
 
+    const sinLeer = DATOS_CODES.filter(([, key]) => ilegible(key)).map(([col]) => col);
+    const totalIlegible = TOTAL_KEYS.some(ilegible);
+    if (totalIlegible) sinLeer.push('total');
+
     return {
-      legajo,
-      nombre:         entry.nombre,
-      cuil:           entry.cuil,
+      ...identidad(persona, entry),
       brutoGanancias,
       excluyeSac:     val('excluyeSac'),
       noRemGravado,
       retribNoHabit,
       sacPrimera,
       sacSegunda,
-      // TOTAL = 1100 + 1101 + 1107 + 1108 + 1109 — sin 1137 (Excluye del SAC teórico).
-      total:          round2(sumOrNull([brutoGanancias, noRemGravado, retribNoHabit, sacPrimera, sacSegunda])),
+      // TOTAL = 1100 + 1101 + 1107 + 1108 + 1109 — sin 1137 (Excluye del SAC teórico). Se redondea una sola vez,
+      // al final: redondear cada componente corre centavos y el TOTAL no da lo que suman las filas del crudo.
+      total:          totalIlegible ? null : round2(sumOrNull(TOTAL_KEYS.map(crudo))),
       retJubilacion:  val('jubilacion'),
       retObraSocial:  val('obraSocial'),
       retSindicato:   val('sindicato'),
       impuesto:       val('retenciones'),
+      ...(sinLeer.length ? { sinLeer } : {}),
     };
-  });
+  };
+  const datosRows = [...mesData.porLegajo.entries()].map(acumuladoDe);
 
-  const checks = computeChecks({ mesRows, datosRows, sacPorLegajo, periods, mesProceso, cfg });
+  // Quien estaba en un crudo anterior del mismo año y no en el último (una baja, o un crudo bajado con
+  // un filtro): no sale en ninguna de las dos hojas, y con él se pierden su acumulado y su SAC teórico.
+  // No se agrega solo: se lo nombra con lo último que trajo, y qué hacer lo decide el analista.
+  const ausentes = new Map();
+  for (const period of periods.filter(p => p !== mesProceso && p.slice(0, 4) === mesProceso.slice(0, 4))) {
+    for (const [persona, entry] of perFile.get(period).porLegajo) {
+      if (mesData.porLegajo.has(persona)) continue;
+      const row = acumuladoDe([persona, entry]);
+      ausentes.set(persona, { ...row, ultimoPeriodo: period, sacTeorico: sacDe(row)?.total ?? null });
+    }
+  }
+
+  // Lo leído del crudo, sumado aparte y directo de las filas: es contra lo que se compara el
+  // TOTAL. Cada fila cuenta una sola vez, aunque dos conceptos tengan cargado el mismo código.
+  const crudoDelMes = byPeriod.get(mesProceso);
+  const leidoPorPersona = new Map();
+  const codigosDelTotal = new Set(TOTAL_KEYS.map(k => CODES[k]));
+  for (const r of crudoDelMes) {
+    if (r.valor === null || !codigosDelTotal.has(r.nro)) continue;
+    const persona = personaDe(r);
+    leidoPorPersona.set(persona, (leidoPorPersona.get(persona) ?? 0) + r.valor);
+  }
+  for (const row of datosRows) row.leidoCrudo = round2(leidoPorPersona.get(row.persona ?? legajoKeyOf(row.legajo)) ?? 0);
+
+  // Los importes ilegibles que pesan en lo que se genera: del último crudo, todos los
+  // conceptos; de los meses anteriores, sólo los que entran en la doceava.
+  const ilegibles = new Map();  // persona -> celdas
+  const variosArchivos = periods.length > 1 || variasEmpresas;
+  const enUso   = new Set([...MES_CODES, ...DATOS_CODES].map(([, k]) => CODES[k]));
+  const doceava = new Set(DOCEAVA_KEYS.map(k => CODES[k]));
+  for (const r of primaryRows) {
+    if (!r.unreadable?.length) continue;
+    const pesa = r._period === mesProceso ? enUso.has(r.nro) : (r.operacion !== 'SUMA' && doceava.has(r.nro));
+    const persona = personaDe(r);
+    if (!pesa || !mesData.porLegajo.has(persona)) continue;
+    if (!ilegibles.has(persona)) ilegibles.set(persona, []);
+    ilegibles.get(persona).push(...r.unreadable.map(c => (variosArchivos ? { ...c, file: r._fileName } : c)));
+  }
+
+  const checks = computeChecks({
+    mesRows, datosRows, ausentes: [...ausentes.values()], sacDe, periods, mesProceso, cfg, filasLeidas: crudoDelMes.length,
+    ilegiblesDe: row => ilegibles.get(row.persona ?? legajoKeyOf(row.legajo)) || [],
+  });
 
   // Referencia aproximada para el scatter: bruto mensual (soltero sin cargas) x
   // 12. Es un caso base, no un cálculo real de Ganancias — se documenta en
@@ -294,6 +388,7 @@ export function runAcumuladoresGanancias(primaryRows, _tabRows, mapping) {
   return {
     mes:       { rows: mesRows },
     datos:     { rows: datosRows },
+    ausentes:  [...ausentes.values()],
     period:    mapping.period || mesProceso,
     mesProceso,
     periods,
@@ -309,31 +404,65 @@ export function runAcumuladoresGanancias(primaryRows, _tabRows, mapping) {
  * teórico, que es lo que este reporte existe para calcular:
  * - SAC teórico: no se pudo calcular / quedó parcial / dio negativo / una de
  *   las doceavas se sale de la línea de las otras del mismo legajo.
- * - reconciliación: TOTAL de DATOS recalculado independientemente vs. el ya
- *   almacenado — si algo raro pasó en el parseo/consolidación, esto lo marca.
+ * - importes ilegibles: qué legajos quedaron con algo sin calcular, y en qué celda.
+ * - lectura del crudo: el TOTAL de DATOS contra lo que suman las filas del
+ *   archivo. El crudo no trae ningún total propio: esto dice que lo leído y lo
+ *   generado son lo mismo, no que Axton haya calculado bien.
  * - CUIL faltante y "sin movimiento en el mes": calidad del crudo de origen.
  * Los de tope previsional y tributación de Ganancias quedan detrás de
  * EXTRAS_GANANCIAS_HABILITADOS (ver D-033).
  */
-function computeChecks({ mesRows, datosRows, sacPorLegajo, periods, mesProceso, cfg }) {
+function computeChecks({ mesRows, datosRows, ausentes, sacDe, ilegiblesDe, filasLeidas, periods, mesProceso, cfg }) {
   const enabled = { ...DEFAULT_ACUMULADORES_CONFIG.checksEnabled, ...(cfg.checksEnabled || {}) };
   const issues = [];
+  const quien = row => ({
+    legajo: row.legajo, nombre: row.nombre,
+    ...(row.persona ? { persona: row.persona, empresa: row.empresa } : {}),
+  });
 
-  // ── Reconciliación aritmética (DATOS.total independiente del guardado) ─────
+  // ── Importes que no se pudieron leer ───────────────────────────────────────
+  // No se apaga desde la configuración: sin esto, un legajo sale incompleto en el Excel.
+  let celdasIlegibles = 0, legajosIlegibles = 0;
+  for (const row of datosRows) {
+    const celdas = ilegiblesDe(row);
+    if (celdas.length === 0) continue;
+    celdasIlegibles += celdas.length;
+    legajosIlegibles++;
+    issues.push({
+      type: 'importeIlegible', sev: 'hi', ...quien(row),
+      what: `Trae ${unreadableText(celdas)}.`,
+      why:  'Lo que depende de ese importe no se calculó y sale vacío en el .xlsx, no en cero. Corregilo en el crudo y volvé a subirlo.',
+    });
+  }
+
+  // ── Estaba en un crudo anterior del año y no en el último ──────────────────
+  // Tampoco se apaga: es gente que falta en el archivo que se está por mandar.
+  for (const a of ausentes) {
+    const montos = DATOS_CONCEPTS.filter(c => isVal(a[c.key] ?? null)).map(c => `${c.label} ${fmtNum(a[c.key])}`);
+    issues.push({
+      type: 'ausenteUltimoCrudo', sev: 'hi', ...quien(a),
+      what: `Está en el crudo de ${periodToLabel(a.ultimoPeriodo)} y no en el de ${periodToLabel(mesProceso)}: no sale en el .xlsx.`,
+      why:  `Acumulado del año hasta ${periodToLabel(a.ultimoPeriodo)}: ${montos.join(' · ') || 'sin importes'}`
+        + `${a.sacTeorico === null ? '' : ` · SAC teórico ${fmtNum(a.sacTeorico)}`}. `
+        + 'Puede ser una baja o un crudo bajado con un filtro. Si tiene que ir, bajá de nuevo el último crudo con todos o agregalo a mano.',
+    });
+  }
+
+  // ── Lectura del crudo: lo que suman sus filas contra el TOTAL de DATOS ─────
   let reconciliation = { total: 0, ok: 0 };
   if (enabled.reconciliacion) {
-    reconciliation.total = datosRows.length;
+    reconciliation = { total: datosRows.length, ok: 0, filas: filasLeidas, leido: 0, generado: 0 };
     for (const row of datosRows) {
-      const expected = round2(sumOrNull([row.brutoGanancias, row.noRemGravado, row.retribNoHabit, row.sacPrimera, row.sacSegunda]));
-      const stored   = row.total;
-      const bothNull = expected === null && stored === null;
-      if (bothNull || (expected !== null && stored !== null && Math.abs(expected - stored) <= RECONCILIACION_EPS)) {
+      reconciliation.leido = round2(reconciliation.leido + row.leidoCrudo);
+      reconciliation.generado = round2(reconciliation.generado + (row.total ?? 0));
+      if (row.total === null) continue;   // ya está arriba, como importe ilegible
+      if (round2(Math.abs(row.leidoCrudo - row.total)) <= RECONCILIACION_EPS) {
         reconciliation.ok++;
       } else {
         issues.push({
-          type: 'reconciliacion', sev: 'hi', legajo: row.legajo, nombre: row.nombre,
-          what: 'El TOTAL de DATOS no coincide con la suma de sus componentes.',
-          why:  `Calculado: ${fmtNum(expected)} · Guardado: ${fmtNum(stored)}.`,
+          type: 'reconciliacion', sev: 'hi', ...quien(row),
+          what: 'El TOTAL de DATOS no coincide con lo que suman sus filas en el crudo.',
+          why:  `En el crudo: ${fmtNum(row.leidoCrudo)} · En DATOS: ${fmtNum(row.total)}. Mirá si dos conceptos tienen cargado el mismo código de acumulador en el Paso 2.`,
         });
       }
     }
@@ -346,7 +475,7 @@ function computeChecks({ mesRows, datosRows, sacPorLegajo, periods, mesProceso, 
         issues.push({
           // 'minor': calidad del dato de origen, no una diferencia a revisar —
           // va a "Observaciones menores", no al listado principal (ver D-027 / spec §2).
-          type: 'cuil', sev: 'minor', legajo: row.legajo, nombre: row.nombre,
+          type: 'cuil', sev: 'minor', ...quien(row),
           what: 'No trae CUIL en el crudo de Axton.',
           why:  'Puede ser un dato faltante en el origen — no bloquea el reporte.',
         });
@@ -359,7 +488,7 @@ function computeChecks({ mesRows, datosRows, sacPorLegajo, periods, mesProceso, 
     for (const row of mesRows) {
       if (!hasMovement(row)) {
         issues.push({
-          type: 'sinMovimiento', sev: 'lo', legajo: row.legajo, nombre: row.nombre,
+          type: 'sinMovimiento', sev: 'lo', ...quien(row),
           what: 'Sin movimiento en el mes de proceso.',
           why:  'Puede deberse a una licencia, un egreso o una liquidación aún no cargada — revisar con el Tabulado, que este control no usa.',
         });
@@ -375,12 +504,15 @@ function computeChecks({ mesRows, datosRows, sacPorLegajo, periods, mesProceso, 
     const mult = cfg.saltoGrandeMultiplicador || DEFAULT_ACUMULADORES_CONFIG.saltoGrandeMultiplicador;
 
     for (const row of mesRows) {
-      const sac = sacPorLegajo.get(row.legajo);
+      const sac = sacDe(row);
+
+      // Ya está avisado como importe ilegible: queda sin calcular.
+      if (sac?.sinLeer.length) continue;
 
       // No liquidó en ningún mes de la ventana: no hay doceava de dónde sacarlo.
       if (!sac || sac.porPeriodo.size === 0) {
         issues.push({
-          type: 'sacNoCalculado', sev: 'hi', legajo: row.legajo, nombre: row.nombre,
+          type: 'sacNoCalculado', sev: 'hi', ...quien(row),
           what: 'No se pudo calcular el SAC teórico.',
           why:  'No tiene valores propios del mes en ninguno de los crudos subidos, así que no hay doceava que acumular. Sale en cero en el .xlsx.',
         });
@@ -391,7 +523,7 @@ function computeChecks({ mesRows, datosRows, sacPorLegajo, periods, mesProceso, 
       // Negativo: las deducciones del mes superaron al gravado.
       if (sac.total < -0.01) {
         issues.push({
-          type: 'sacNegativo', sev: 'hi', legajo: row.legajo, nombre: row.nombre,
+          type: 'sacNegativo', sev: 'hi', ...quien(row),
           what: `SAC teórico negativo: ${fmtNum(sac.total)}.`,
           why:  'En algún mes las deducciones (jubilación, obra social, sindicato, excluidos) superaron al gravado. Revisar ese mes antes de mandar el archivo.',
         });
@@ -403,7 +535,7 @@ function computeChecks({ mesRows, datosRows, sacPorLegajo, periods, mesProceso, 
       const faltan = periods.filter(p => p !== mesProceso && !sac.porPeriodo.has(p));
       if (faltan.length > 0) {
         issues.push({
-          type: 'sacParcial', sev: 'lo', legajo: row.legajo, nombre: row.nombre,
+          type: 'sacParcial', sev: 'lo', ...quien(row),
           what: `SAC teórico armado con ${sac.porPeriodo.size} de ${periods.length} meses de la ventana.`,
           why:  `Sin doceava en: ${faltan.map(periodToLabel).join(', ')}. Puede ser un alta posterior o una licencia — el SAC teórico queda proporcional a lo que sí liquidó.`,
         });
@@ -419,7 +551,7 @@ function computeChecks({ mesRows, datosRows, sacPorLegajo, periods, mesProceso, 
             const ratio = v / mediana;
             if (ratio > mult || ratio < 1 / mult) {
               issues.push({
-                type: 'doceavaAtipica', sev: 'lo', legajo: row.legajo, nombre: row.nombre,
+                type: 'doceavaAtipica', sev: 'lo', ...quien(row),
                 what: `La doceava de ${periodToLabel(period)} se sale de la línea de los otros meses.`,
                 why:  `${periodToLabel(period)}: ${fmtNum(v)} · mediana de sus meses: ${fmtNum(mediana)}. Puede ser un retroactivo o una liquidación extra — mirar que el SAC teórico no quede inflado.`,
               });
@@ -479,10 +611,27 @@ function computeChecks({ mesRows, datosRows, sacPorLegajo, periods, mesProceso, 
     }
   }
   if (enabled.reconciliacion) {
+    const { ok, total, filas, leido, generado } = reconciliation;
     coherenceChecks.unshift({
-      label: 'Reconciliación aritmética',
-      detail: `${reconciliation.ok}/${reconciliation.total}`,
-      ok: reconciliation.ok === reconciliation.total,
+      label: 'Lectura del crudo contra la hoja DATOS',
+      detail: `${ok}/${total} · ${filas} filas de ${periodToLabel(mesProceso)} · `
+        + (Math.abs(leido - generado) <= RECONCILIACION_EPS
+          ? `TOTAL ${fmtNum(leido)} en los dos` : `TOTAL ${fmtNum(leido)} en el crudo y ${fmtNum(generado)} en DATOS`),
+      ok: ok === total,
+    });
+  }
+  if (ausentes.length > 0) {
+    coherenceChecks.unshift({
+      label: 'Los empleados de los crudos anteriores del año están en el último',
+      detail: ausentes.length === 1 ? 'falta 1' : `faltan ${ausentes.length}`,
+      ok: false,
+    });
+  }
+  if (celdasIlegibles > 0) {
+    coherenceChecks.unshift({
+      label: 'Importes que no se pueden leer',
+      detail: `${celdasIlegibles} en ${legajosIlegibles} legajo${legajosIlegibles === 1 ? '' : 's'}`,
+      ok: false,
     });
   }
   // El del SAC teórico va primero: es lo que este reporte viene a hacer.
@@ -494,18 +643,226 @@ function computeChecks({ mesRows, datosRows, sacPorLegajo, periods, mesProceso, 
     });
   }
 
-  return { reconciliation, sacStats, issues, coherenceChecks };
+  return { reconciliation, sacStats, issues, coherenceChecks, legajosIlegibles };
 }
 
-/** Consolida las filas de un crudo por legajo: { suma: {nro: total}, mes: {nro: total}, nombre, cuil }. */
-function consolidateFile(rows) {
+// ── Un mes, un crudo ───────────────────────────────────────────────────────────
+
+/** Los crudos de un período, cada uno con sus filas. */
+function splitFiles(rows) {
+  const files = new Map();
+  for (const r of rows) {
+    const id = `${r._fileIndex ?? ''}|${r._fileName ?? ''}`;
+    if (!files.has(id)) files.set(id, { name: r._fileName || '(archivo sin nombre)', otraEmpresa: false, rows: [] });
+    const file = files.get(id);
+    file.rows.push(r);
+    if (r._otraEmpresa === true) file.otraEmpresa = true;
+  }
+  return [...files.values()];
+}
+
+/** La fila sin lo que le agregó la carga: lo que decía el archivo. */
+const firmaDeFila = r => JSON.stringify(Object.entries(r).filter(([k]) => !k.startsWith('_')));
+
+/** ¿La lista es un mismo tramo repetido de punta a punta? */
+const seRepiteEntero = xs => xs.some((x, n) => n > 0 && x === xs[0] && xs.length % n === 0
+  && xs.every((y, i) => i < n || y === xs[i - n]));
+
+/**
+ * De qué empresa es cada fila. Axton la escribe sólo en las filas `SUMA`: las del mes toman la de
+ * su legajo en ese archivo, y si el legajo no la trae, la del archivo. Si el archivo no dice
+ * ninguna, queda si el analista lo marcó como de otra empresa (`otrasEmpresas`).
+ *
+ * @returns {Map<object, string>} fila -> empresa
+ */
+function empresaPorFila(files, legajoKeyOf, otrasEmpresas) {
+  const out = new Map();
+  for (const f of files) {
+    const porLegajo = new Map();
+    let delArchivo = '';
+    for (const r of f.rows) {
+      const empresa = String(r.empresa ?? '').trim();
+      if (!empresa) continue;
+      delArchivo ||= empresa;
+      const k = legajoKeyOf(r.legajo);
+      if (!porLegajo.has(k)) porLegajo.set(k, empresa);
+    }
+    const sinDato = otrasEmpresas.get(f) ?? 'Empresa sin nombre';
+    for (const r of f.rows) out.set(r, porLegajo.get(legajoKeyOf(r.legajo)) || delArchivo || sinDato);
+  }
+  return out;
+}
+
+/** ¿El archivo no dice en ninguna fila de qué empresa es? */
+const sinEmpresa = file => file.rows.every(r => String(r.empresa ?? '').trim() === '');
+
+/**
+ * Cómo se llama cada crudo marcado «de otra empresa» que no trae el nombre. Con uno por mes alcanza con «Otra empresa».
+ * Con dos o más en el mismo mes cada uno es una empresa distinta, y hay que saber cuál es cuál de un mes a otro: se
+ * emparejan por la gente (legajo y CUIL). Si no queda claro, no se adivina: mezclarlas daría un SAC teórico de otro.
+ *
+ * @returns {{ nombres: Map<object, string>, error: string|null }}
+ */
+function nombrarOtrasEmpresas(filesByPeriod, legajoKeyOf) {
+  const nombres = new Map();
+  const porMes = [...filesByPeriod].map(([period, files]) => ({ period, files: files.filter(f => f.otraEmpresa && sinEmpresa(f)) }));
+  const masLargo = porMes.reduce((a, b) => (b.files.length > a.files.length ? b : a));
+  if (masLargo.files.length < 2) {
+    for (const { files } of porMes) for (const f of files) nombres.set(f, 'Otra empresa');
+    return { nombres, error: null };
+  }
+
+  const genteDe = f => new Set(f.rows.map(r => `${legajoKeyOf(r.legajo)}|${r.cuil || r.apellido_nombre || ''}`));
+  const grupos = [];   // { nombre, gente }
+  const nuevoGrupo = (f) => {
+    const grupo = { nombre: `Otra empresa ${grupos.length + 1} (${f.name})`, gente: genteDe(f) };
+    grupos.push(grupo);
+    nombres.set(f, grupo.nombre);
+  };
+  masLargo.files.forEach(nuevoGrupo);
+  let error = null;
+
+  for (const { period, files } of porMes) {
+    if (period === masLargo.period) continue;
+    const usados = new Set();
+    for (const f of files) {
+      const gente = genteDe(f);
+      const enComun = grupos.map(g => [...gente].filter(p => g.gente.has(p)).length);
+      const max = Math.max(...enComun);
+      if (max === 0) { nuevoGrupo(f); usados.add(grupos.at(-1)); continue; }
+      const grupo = grupos[enComun.indexOf(max)];
+      if (enComun.filter(n => n === max).length > 1 || usados.has(grupo)) {
+        error ??= `No se puede saber de qué empresa es «${f.name}» (${periodToLabel(period)}): hay más de un crudo de otra `
+          + `empresa en ${periodToLabel(masLargo.period)}, ninguno trae la columna Empresa y la gente no alcanza para distinguirlos. `
+          + 'Volvé a bajar los crudos de Axton con la columna Empresa y subilos de nuevo.';
+        nuevoGrupo(f);
+        continue;
+      }
+      usados.add(grupo);
+      nombres.set(f, grupo.nombre);
+      for (const p of gente) grupo.gente.add(p);
+    }
+  }
+  return { nombres, error };
+}
+
+/**
+ * El mismo crudo cargado en dos meses. Dos meses sanos pueden traer el mismo sueldo, pero no el mismo acumulado: el de
+ * junio (la fila `SUMA`) ya incluye lo que se liquidó en mayo. Entonces, con el contenido idéntico dentro del mismo año
+ * y algún concepto que tenga importe del mes y acumulado, es el mismo archivo y frena. Si el archivo no trae el
+ * acumulado, o los meses son de años distintos, no se puede asegurar y sólo avisa.
+ *
+ * @returns {{ error: string|null, alerts: object[] }}
+ */
+function repetidosEntreMeses(filesByPeriod) {
+  const vistos = new Map();   // contenido -> { file, period }
+  const alerts = [];
+  for (const [period, files] of [...filesByPeriod].sort(([a], [b]) => a.localeCompare(b))) {
+    for (const file of files) {
+      const contenido = file.rows.map(firmaDeFila).sort().join('\n');
+      const antes = vistos.get(contenido);
+      vistos.set(contenido, { file, period });
+      if (!antes || antes.period === period) continue;
+      const cuales = `«${antes.file.name}» (${periodToLabel(antes.period)}) y «${file.name}» (${periodToLabel(period)})`;
+      const mov = movimientoDelMes(file.rows);
+      if (mov.conAcumulado && antes.period.slice(0, 4) === period.slice(0, 4)) {
+        return { error: `${cuales} traen exactamente lo mismo, también el acumulado del año, que de un mes a otro tiene que cambiar: `
+          + 'es el mismo crudo cargado en dos meses. Corregí el período o subí el que falta, y volvé a ejecutar.', alerts };
+      }
+      if (mov.hay) {
+        alerts.push({ type: 'warning', text: `${cuales} traen los mismos importes: fijate que no sea el mismo crudo cargado en dos meses.` });
+      }
+    }
+  }
+  return { error: null, alerts };
+}
+
+/** ¿Hay importes propios del mes, y alguno tiene además su acumulado (`SUMA`) para el mismo legajo y acumulador? */
+function movimientoDelMes(rows) {
+  const mes = new Map();
+  const acumulados = new Set();
+  for (const r of rows) {
+    const k = `${r.legajo}|${r.nro}`;
+    if (r.operacion === 'SUMA') acumulados.add(k);
+    else mes.set(k, (mes.get(k) ?? 0) + (r.valor ?? 0));
+  }
+  const conImporte = [...mes].filter(([, v]) => Math.abs(v) > VALOR_REAL_EPS).map(([k]) => k);
+  return { hay: conImporte.length > 0, conAcumulado: conImporte.some(k => acumulados.has(k)) };
+}
+
+/**
+ * Por qué dos crudos no pueden convivir en el mismo mes, o `null` si pueden: uno solo sin
+ * marcar, y el resto marcado como de otra empresa y con gente que no se repite.
+ */
+function errorDeRepetidos(files, period, personaDe) {
+  const mes = periodToLabel(period);
+  const nombres = fs => fs.map(f => `«${f.name}»`).join(' y ');
+
+  const contenidos = new Map();
+  for (const f of files) {
+    const firmas = f.rows.map(firmaDeFila);
+    // El mismo archivo con el mismo nombre puede llegar pegado, sin nada que separe uno del otro.
+    if (f.rows.some(r => r.operacion === 'SUMA') && seRepiteEntero(firmas)) {
+      return `«${f.name}» (${mes}) trae todas sus filas repetidas: es el mismo crudo subido más de una vez. Dejá uno solo y volvé a ejecutar.`;
+    }
+    const contenido = firmas.join('\n');
+    if (contenidos.has(contenido)) {
+      return `${nombres([contenidos.get(contenido), f])} traen exactamente lo mismo (${mes}): es el mismo crudo subido dos veces. `
+        + 'Quitá uno y volvé a ejecutar.';
+    }
+    contenidos.set(contenido, f);
+  }
+
+  const sinMarcar = files.filter(f => !f.otraEmpresa);
+  if (sinMarcar.length > 1) {
+    return `Hay ${sinMarcar.length} crudos de ${mes}: ${nombres(sinMarcar)}. Va uno solo por mes: con dos, los importes se suman `
+      + 'dos veces. Si alguno es de otro mes, corregile el período; si sobra, quitalo; y si son de empresas distintas, tildá en uno «Es del mismo mes, pero de otra empresa».';
+  }
+
+  const archivoDe = new Map();   // persona -> el primer crudo donde está
+  for (const f of files) {
+    const repetidas = new Set(f.rows.map(personaDe).filter(p => archivoDe.has(p) && archivoDe.get(p) !== f));
+    if (repetidas.size > 0) {
+      const otro = archivoDe.get([...repetidas][0]);
+      return `${nombres([otro, f])} (${mes}) están marcados como de empresas distintas, pero ${repetidas.size} `
+        + `legajo${repetidas.size === 1 ? ' está' : 's están'} en los dos con la misma empresa: los importes se sumarían dos veces. `
+        + 'Revisá si son del mismo mes o si uno sobra.';
+    }
+    for (const r of f.rows) if (!archivoDe.has(personaDe(r))) archivoDe.set(personaDe(r), f);
+  }
+  return null;
+}
+
+/** Con varias empresas, la ventana se mira empresa por empresa: a una le puede faltar un mes que la otra trae. */
+function ventanaPorEmpresa(empresas, mesProceso, regimen) {
+  const meses = new Map();   // empresa -> { nombre, periods }
+  for (const [r, nombre] of empresas) {
+    const k = nombre.toUpperCase();
+    if (!meses.has(k)) meses.set(k, { nombre, periods: new Set() });
+    meses.get(k).periods.add(r._period);
+  }
+  return [...meses.values()].flatMap(({ nombre, periods }) => validateWindow([...periods].sort(), mesProceso, regimen)
+    .map(a => ({ ...a, text: `${nombre}: ${a.text}` })));
+}
+
+/**
+ * Consolida las filas de un crudo por persona: { suma: {nro: total}, mes: {nro: total}, legajo,
+ * nombre, cuil, empresa } y, en `sumaSinLeer` / `mesSinLeer`, los acumuladores con un importe ilegible.
+ */
+function consolidateFile(rows, personaDe, empresas) {
   const porLegajo = new Map();
   for (const r of rows) {
-    if (!porLegajo.has(r.legajo)) porLegajo.set(r.legajo, { suma: {}, mes: {}, nombre: '', cuil: '' });
-    const entry = porLegajo.get(r.legajo);
+    const persona = personaDe(r);
+    if (!porLegajo.has(persona)) {
+      porLegajo.set(persona, {
+        legajo: r.legajo, empresa: empresas?.get(r) ?? '', suma: {}, mes: {}, sumaSinLeer: new Set(), mesSinLeer: new Set(), nombre: '', cuil: '',
+      });
+    }
+    const entry = porLegajo.get(persona);
     if (!entry.nombre && r.apellido_nombre) entry.nombre = r.apellido_nombre;
     if (!entry.cuil && r.cuil) entry.cuil = r.cuil;
 
+    if (r.unreadable?.length) (r.operacion === 'SUMA' ? entry.sumaSinLeer : entry.mesSinLeer).add(r.nro);
     if (r.valor === null) continue;  // sin valor: no aporta ni marca el concepto como presente
     const bucket = r.operacion === 'SUMA' ? entry.suma : entry.mes;
     bucket[r.nro] = (bucket[r.nro] ?? 0) + r.valor;
@@ -521,8 +878,7 @@ function consolidateFile(rows) {
  * no se cuenta como cero.
  */
 function calcDoceava(mesBucket, CODES) {
-  const keys = ['brutoGanancias', 'retribNoHabituales', 'noRemGravado', 'sacSegunda', 'excluyeSac', 'jubilacion', 'obraSocial', 'sindicato'];
-  const hasAny = keys.some(k => mesBucket[CODES[k]] !== undefined);
+  const hasAny = DOCEAVA_KEYS.some(k => mesBucket[CODES[k]] !== undefined);
   if (!hasAny) return null;
 
   const g = k => mesBucket[CODES[k]] ?? 0;
@@ -564,7 +920,7 @@ function validateWindow(periods, mesProceso, regimen) {
 }
 
 function hasMovement(row) {
-  return MOVEMENT_KEYS.some(k => row[k] !== null && Math.abs(row[k]) > VALOR_REAL_EPS);
+  return MOVEMENT_KEYS.some(k => (row[k] !== null && Math.abs(row[k]) > VALOR_REAL_EPS) || row.sinLeer?.includes(k));
 }
 
 function isVal(v) {
@@ -580,12 +936,18 @@ function round2(n) {
   return Math.round(n * 100) / 100;
 }
 
+/** "2 legajos de crudos anteriores no están en el de agosto 2026": el mismo texto en la tarjeta y adentro. */
+function textoAusentes({ ausentes, mesProceso }) {
+  const n = ausentes.length;
+  return `${n} legajo${n === 1 ? '' : 's'} de crudos anteriores del año no ${n === 1 ? 'está' : 'están'} en el de ${periodToLabel(mesProceso)}`;
+}
+
 // ── summarize() ────────────────────────────────────────────────────────────────
 
 export function summarizeAcumuladoresGanancias(results) {
   if (results.error) {
     return {
-      status: 'error', headline: results.error, insights: [],
+      status: 'error', sinControlar: true, headline: results.error, insights: [],
       unit: null, unitsTotal: null, unitsWithDiff: null,
       diffTotalAmount: null, worstCase: null, contextNote: null,
       resumen: null,
@@ -596,16 +958,26 @@ export function summarizeAcumuladoresGanancias(results) {
   const conMovimiento = results.mes.rows.filter(hasMovement).length;
   const regimenLabel  = results.regimen === 'RG4003' ? 'RG 4003' : 'RG 4030';
 
+  const ilegibles = results.checks?.legajosIlegibles || 0;
+  const ausentes = results.ausentes?.length || 0;   // una corrida vieja no lo trae
   const insights = [];
-  if (results.alerts.length) insights.push({ type: 'warning', label: 'alertas de ventana de meses', value: results.alerts.length });
+  if (ausentes) insights.push({ type: 'warning', label: 'legajos que faltan en el último crudo', value: ausentes });
+  if (ilegibles) insights.push({ type: 'warning', label: 'legajos con importes que no se pueden leer', value: ilegibles });
+  if (results.alerts.length) insights.push({ type: 'warning', label: 'avisos sobre los meses cargados', value: results.alerts.length });
   if (results.checks?.issues.length) insights.push({ type: 'warning', label: 'casos para revisar', value: results.checks.issues.length });
 
   return {
-    status:   'info',
-    headline: `${totalLegajos} legajos · ${conMovimiento} con movimiento en ${periodToLabel(results.mesProceso)} · ${regimenLabel}`,
+    // Arma un archivo, así que normalmente no lleva color. Si falta gente que ya estaba en el año, amarillo.
+    status:   ausentes ? 'warning' : 'info',
+    headline: (ausentes ? `${textoAusentes(results)} · ` : '') + `${totalLegajos} legajos · ${conMovimiento} con movimiento en ${periodToLabel(results.mesProceso)} · ${regimenLabel}`
+      + (ilegibles ? ` · ${ilegibles} con importes que no se pueden leer` : ''),
     insights,
     unit: null, unitsTotal: null, unitsWithDiff: null,
     diffTotalAmount: null, worstCase: null, contextNote: null,
+    ...(ausentes ? {
+      unit: 'legajo', unitsTotal: totalLegajos + ausentes, unitsWithDiff: 0, semaforoFloor: 'warn',
+      warnText: 'quedaron empleados afuera', contextNote: textoAusentes(results),
+    } : {}),
     resumen: resumenDeAcumuladores(results),
   };
 }
@@ -615,8 +987,8 @@ export function summarizeAcumuladoresGanancias(results) {
 // Control de generación (D-026), sin unidades de cruce: no hay legajo "de más" o
 // "de menos" para medir con signo, ni una empresa contra otra, ni un rubro que
 // cause la diferencia — todo eso se declara `notApplicable`. Lo único que este
-// control verifica es la reconciliación del TOTAL del crudo contra sus
-// componentes y el SAC teórico (D-077), así que el puente cuenta eso: los
+// control verifica es que el TOTAL de DATOS sea lo que suman las filas del
+// crudo y el SAC teórico (D-077), así que el puente cuenta eso: los
 // mismos tres estados que ya definió `estadoDeFicha()` para el chip de cada
 // ficha (D-082 aplicado acá) — un legajo no puede cerrar distinto en la ficha
 // y en el puente del Resumen.
@@ -625,17 +997,20 @@ function resumenDeAcumuladores(results) {
   const fichas = buildFichas({ mes, datos, issues: checks?.issues || [], periods, mesProceso });
   const total = fichas.length;
 
+  const ausentes = results.ausentes?.length || 0;
+
   return resumenStats({
-    unit: null,
+    unit: ausentes ? 'legajo' : null,
     rows: [],
     bridge: total > 0 ? {
       kind: 'counts',
-      title: 'La reconciliación de este reporte',
+      title: 'Cómo salió cada legajo',
       steps: [
         { label: 'Legajos evaluados',  amount: total,                                                   tone: 'ink' },
-        { label: 'Cierran al centavo', amount: fichas.filter(f => f.estado === 'centavo').length,       tone: 'ink' },
+        { label: 'Completos', amount: fichas.filter(f => f.estado === 'centavo').length,       tone: 'ink' },
         { label: 'Sin comparar',       amount: fichas.filter(f => f.estado === 'sinComparar').length,   tone: 'warn' },
         { label: 'Con diferencia',     amount: fichas.filter(f => f.estado === 'conDif').length,        tone: 'error' },
+        ...(ausentes ? [{ label: 'Faltan en el último crudo', amount: ausentes, tone: 'warn', note: 'no salen en el .xlsx' }] : []),
       ],
     } : null,
     notApplicable: ['signed', 'buckets', 'group', 'cause', 'top', 'keys'],
@@ -671,7 +1046,7 @@ export function renderAcumuladoresResults(results, container) {
   const sinMovCount = mes.rows.length - mesConMov.length;
   const sacTeoricoTotal = mes.rows.reduce((acc, r) => acc + (r.sacTeorico ?? 0), 0);
   const regimenLabel = regimen === 'RG4003' ? 'RG 4003' : 'RG 4030';
-  const { reconciliation, sacStats, issues, coherenceChecks } = checks;
+  const { reconciliation, sacStats, issues, coherenceChecks, legajosIlegibles = 0 } = checks;
 
   container.innerHTML = '';
 
@@ -679,9 +1054,13 @@ export function renderAcumuladoresResults(results, container) {
   // El titular es siempre sobre el SAC teórico: es lo que este reporte calcula.
   const reconciliaOk = reconciliation.total === 0 || reconciliation.ok === reconciliation.total;
   const sinCalcular  = (sacStats?.total ?? 0) - (sacStats?.calculados ?? 0);
-  const tone = !reconciliaOk || sinCalcular > 0 ? 'warn' : issues.length > 0 ? 'warn' : 'ok';
-  const title = !reconciliaOk
-    ? `${reconciliation.total - reconciliation.ok} reconciliación(es) no cierran — revisar antes de usar este reporte`
+  const tone = !reconciliaOk || legajosIlegibles > 0 || sinCalcular > 0 ? 'warn' : issues.length > 0 ? 'warn' : 'ok';
+  const title = legajosIlegibles > 0
+    ? `${legajosIlegibles} legajo(s) con importes que no se pueden leer: salen incompletos en el .xlsx`
+    : !reconciliaOk
+    ? `El TOTAL de ${reconciliation.total - reconciliation.ok} legajo(s) no coincide con lo leído del crudo — revisar antes de usar este reporte`
+    : results.ausentes?.length > 0
+    ? `${textoAusentes(results)}: no ${results.ausentes.length === 1 ? 'sale' : 'salen'} en el .xlsx`
     : sinCalcular > 0
       ? `SAC teórico calculado para ${sacStats.calculados} de ${sacStats.total} legajos — ${sinCalcular} sin calcular`
       : issues.length > 0
@@ -702,7 +1081,7 @@ export function renderAcumuladoresResults(results, container) {
 
   // ── Solapas Resumen · Fichas · Planilla ────────────────────────────────────
   const fichas = buildFichas({ mes, datos, issues, periods, mesProceso });
-  // "Con diferencia" acá es lo que no cierra: la reconciliación que no da o el
+  // "Con diferencia" acá es lo que no cierra: el TOTAL que no es lo leído del crudo o el
   // SAC teórico negativo (ver estadoDeFicha). Es lo que decide qué solapa abre.
   const conDiferencias = fichas.some(f => f.estado === 'conDif');
 
@@ -742,7 +1121,7 @@ function renderResumenTab(panel, { datos, mesRows, sinMovCount, sacTeoricoTotal,
     { label: 'Legajos', value: datos.rows.length },
     { label: 'SAC teórico total', value: fmtNum(sacTeoricoTotal) },
     { label: 'Sin SAC teórico', value: sinCalcular ?? 0, tone: (sinCalcular ?? 0) > 0 ? 'warn' : undefined,
-      sub: 'no liquidaron en ningún mes' },
+      sub: issues.some(i => i.type === 'importeIlegible') ? 'no liquidaron, o tienen un importe que no se puede leer' : 'no liquidaron en ningún mes' },
     { label: 'Sin movimiento en el mes', value: sinMovCount, tone: sinMovCount > 0 ? 'warn' : undefined },
     { label: 'Meses en ventana', value: periods.length, sub: regimenLabel },
   ]);
@@ -755,7 +1134,7 @@ function renderResumenTab(panel, { datos, mesRows, sinMovCount, sacTeoricoTotal,
     renderIssues(panel, {
       heading: `Casos para revisar · ${mainLegajos} legajo${mainLegajos === 1 ? '' : 's'}`,
       items: mainIssues.map(i => ({
-        sev: i.sev, who: `Legajo ${i.legajo} — ${i.nombre}`, what: i.what, why: i.why,
+        sev: i.sev, who: quienEs(i), what: i.what, why: i.why,
       })),
     });
   } else {
@@ -768,7 +1147,7 @@ function renderResumenTab(panel, { datos, mesRows, sinMovCount, sacTeoricoTotal,
 
   if (minorIssues.length > 0) {
     renderMinorObservations(panel, minorIssues.map(i => ({
-      who: `Legajo ${i.legajo} — ${i.nombre}`, what: i.what, why: i.why,
+      who: quienEs(i), what: i.what, why: i.why,
     })));
   }
 
@@ -891,29 +1270,34 @@ function renderScatter(panel, datosRows, pisoGananciasAnualAprox = null) {
   panel.appendChild(wrap);
 }
 
+/** Con varias empresas el número de legajo se repite: se dice de cuál es. */
+const quienEs = x => `Legajo ${x.legajo} — ${x.nombre}${x.empresa ? ` (${x.empresa})` : ''}`;
+
 // ── Dirección B — Fichas por legajo ──────────────────────────────────────────
 //
 // **En qué estado cerró cada legajo, para este control.** Los cinco chips son
 // los mismos en los 21 controles, pero qué significa cada uno lo define el
 // control: acá no hay dos archivos que se crucen, así que "cómo cerró" es la
-// pregunta que este reporte sí se hace — ¿el TOTAL del crudo coincide con la
-// suma de sus componentes, y salió el SAC teórico?
+// pregunta que este reporte sí se hace — ¿el TOTAL que va a DATOS es lo que
+// suman las filas del crudo, y salió el SAC teórico?
 //
-//   Con diferencia   → la reconciliación no cierra, o el SAC teórico dio negativo
+//   Con diferencia   → el TOTAL no es lo leído, o el SAC teórico dio negativo
 //   Dentro del margen→ NO APLICA: este control no usa el monto de diferencia del
-//                      cliente (D-069). La reconciliación cierra al centavo o no
-//                      cierra; no hay una zona gris que tolerar.
-//   Al centavo       → la reconciliación cierra y el SAC teórico salió completo
-//   Sin comparar     → falta un lado: no hay doceava en ningún mes de la ventana,
-//                      o el SAC teórico quedó armado con menos meses de los que
-//                      la ventana pide
+//                      cliente (D-069). El TOTAL es lo leído o no lo es; no hay
+//                      una zona gris que tolerar.
+//   Al centavo       → el TOTAL es lo leído y el SAC teórico salió completo
+//   Sin comparar     → hay un importe que no se puede leer, no hay doceava en
+//                      ningún mes de la ventana, o el SAC teórico quedó armado
+//                      con menos meses de los que la ventana pide
 //
 // Lo demás que le puede pasar a un legajo —sin movimiento en el mes, una doceava
 // que se sale de la línea, que no traiga CUIL— no es un grado de cierre: es el
 // segundo eje, y va en Marcas ▾ (§3).
 const ESTADO_POR_ISSUE = {
+  ausenteUltimoCrudo: 'sinComparar',
   reconciliacion:  'conDif',
   sacNegativo:     'conDif',
+  importeIlegible: 'sinComparar',
   sacNoCalculado:  'sinComparar',
   sacParcial:      'sinComparar',
   // Estos no dicen cómo cerró — son marcas (ver MARCAS_ACUM).
@@ -927,7 +1311,7 @@ const ESTADO_POR_ISSUE = {
 
 const NO_APLICA_ACUM = {
   margen: 'no cruza dos archivos, así que no usa el monto de diferencia del '
-    + 'cliente — la reconciliación cierra al centavo o no cierra',
+    + 'cliente — el TOTAL es lo que suma el crudo o no lo es',
 };
 
 /** Peor primero: si un legajo tiene varios, gana el que más importa. */
@@ -961,18 +1345,19 @@ const MARCAS_ACUM = [
 
 /** Los descriptores de ficha del control (§4). Uno por legajo de DATOS. */
 function buildFichas({ mes, datos, issues, periods, mesProceso }) {
+  const idDe = x => x.persona ?? x.legajo;   // `persona` sólo con varias empresas
   const issuesByLegajo = new Map();
   for (const i of issues) {
-    if (!issuesByLegajo.has(i.legajo)) issuesByLegajo.set(i.legajo, []);
-    issuesByLegajo.get(i.legajo).push(i);
+    if (!issuesByLegajo.has(idDe(i))) issuesByLegajo.set(idDe(i), []);
+    issuesByLegajo.get(idDe(i)).push(i);
   }
-  const mesByLegajo = new Map(mes.rows.map(r => [r.legajo, r]));
+  const mesByLegajo = new Map(mes.rows.map(r => [idDe(r), r]));
 
   return datos.rows.map(d => {
-    const legajoIssues = issuesByLegajo.get(d.legajo) || [];
-    const mesRow = mesByLegajo.get(d.legajo) || null;
+    const legajoIssues = issuesByLegajo.get(idDe(d)) || [];
+    const mesRow = mesByLegajo.get(idDe(d)) || null;
     const base = {
-      id: d.legajo,
+      id: idDe(d),
       name: d.nombre,
       datos: d,
       mes: mesRow,
@@ -994,10 +1379,12 @@ function presentacionDeFicha(f, { periods, mesProceso }) {
   const deEstado = f.issues.filter(i => ESTADO_POR_ISSUE[i.type]);
   const principal = deEstado.find(i => i.sev === 'hi') || deEstado[0];
 
-  // Reconciliación: la misma cuenta que hace computeChecks — la suma de los
-  // componentes contra el TOTAL que trae el crudo. Acá no se recalcula nada
-  // distinto: se muestra de dónde sale el resultado que el chequeo ya dio.
-  const calculado = round2(sumOrNull([d.brutoGanancias, d.noRemGravado, d.retribNoHabit, d.sacPrimera, d.sacSegunda]));
+  // La misma cuenta que hace computeChecks: lo que suman las filas del crudo
+  // contra el TOTAL de DATOS. Una corrida guardada antes no trae lo leído del
+  // crudo: ahí se muestra la suma de los componentes, que es lo que tenía.
+  const calculado = d.leidoCrudo ?? round2(sumOrNull([d.brutoGanancias, d.noRemGravado, d.retribNoHabit, d.sacPrimera, d.sacSegunda]));
+  const calculadoLabel = d.leidoCrudo === undefined ? 'Suma de los componentes'
+    : d.sinLeer?.includes('total') ? 'Suma de lo que se pudo leer' : 'Suma de las filas del crudo';
   const residuo = (calculado === null || d.total === null) ? null : round2(calculado - d.total);
   const hayResiduo = residuo !== null && Math.abs(residuo) > RECONCILIACION_EPS;
 
@@ -1027,6 +1414,7 @@ function presentacionDeFicha(f, { periods, mesProceso }) {
       ? { text: tituloCorto(principal.what), title: principal.what, tone: principal.sev === 'hi' ? 'error' : 'warn' }
       : undefined,
     context: [
+      ...(d.empresa ? [d.empresa] : []),
       f.tieneMovimiento ? 'Con movimiento en el mes' : 'Sin movimiento en el mes',
       `${doceavas.length} de ${periods.length} mes${periods.length === 1 ? '' : 'es'} con doceava`,
     ],
@@ -1045,10 +1433,10 @@ function presentacionDeFicha(f, { periods, mesProceso }) {
         { label: '÷ 12 = doceava del mes', value: doceavaMes },
         { label: 'SAC teórico', value: sacTeorico, residuo: sacNegativo },
       ],
-      // 2. Las dos tablas: a la izquierda cómo debería ser, a la derecha cómo salió.
+      // 2. Las dos tablas: a la izquierda los componentes y lo que suma el crudo, a la derecha lo que se generó.
       tables: [
         {
-          title: 'Cómo debería ser — los componentes del TOTAL',
+          title: 'Lo que trae el crudo — los componentes del TOTAL',
           rows: [
             { label: 'Bruto para ganancias',        code: '1100', value: d.brutoGanancias },
             { label: 'No Rem. gravado IIGG',        code: '1101', value: d.noRemGravado },
@@ -1056,10 +1444,10 @@ function presentacionDeFicha(f, { periods, mesProceso }) {
             { label: 'SAC primera cuota',           code: '1108', value: d.sacPrimera },
             { label: 'SAC segunda cuota',           code: '1109', value: d.sacSegunda },
           ],
-          foot: { label: 'TOTAL calculado', value: calculado, tone: 'ink' },
+          foot: { label: calculadoLabel, value: calculado, tone: 'ink' },
         },
         {
-          title: 'Cómo salió — lo que trae el crudo de Axton',
+          title: 'Lo que va al .xlsx — hoja DATOS',
           rows: [
             { label: 'TOTAL acumulado del año', code: '1100…1109', value: d.total },
             { label: 'Excluye del SAC teórico', code: '1137', value: d.excluyeSac },
@@ -1096,12 +1484,13 @@ function conclusionDeFicha(f, { residuo, hayResiduo, periods, doceavas, sacTeori
   if (hayResiduo) {
     return {
       tone: 'error',
-      title: `El TOTAL del crudo no cierra por ${fmtNum(residuo)}`,
-      text: 'La suma de los acumuladores 1100, 1101, 1107, 1108 y 1109 no da el TOTAL que trae el archivo. '
-        + 'Mirá esos cinco acumuladores de este legajo en el crudo más nuevo antes de mandar el reporte: '
-        + 'el SAC teórico se calcula sobre los mismos valores.',
+      title: `El TOTAL de DATOS difiere del crudo en ${fmtNum(residuo)}`,
+      text: 'Las filas de este legajo en el crudo más nuevo no suman el TOTAL que va al .xlsx. Mirá en «Códigos de '
+        + 'acumulador» del Paso 2 si dos conceptos tienen cargado el mismo número: el SAC teórico se calcula con los mismos valores.',
     };
   }
+  const ilegible = f.issues.find(i => i.type === 'importeIlegible');
+  if (ilegible) return { tone: 'warn', title: 'Hay un importe que no se puede leer', text: `${ilegible.what} ${ilegible.why}` };
   if (f.issues.some(i => i.type === 'sacNegativo')) {
     return {
       tone: 'error',
@@ -1136,9 +1525,11 @@ function conclusionDeFicha(f, { residuo, hayResiduo, periods, doceavas, sacTeori
   }
   return {
     tone: 'ok',
-    title: 'Cierra al centavo',
-    text: 'El TOTAL del crudo coincide con la suma de sus componentes y el SAC teórico salió con todos los meses '
-      + 'de la ventana. No hay nada para revisar en este legajo.',
+    title: 'Salió completo',
+    text: f.datos.leidoCrudo === undefined
+      ? 'El SAC teórico salió con todos los meses de la ventana. No hay nada para revisar en este legajo.'
+      : 'El TOTAL de DATOS es lo que suman sus filas en el crudo y el SAC teórico salió con todos los meses de la '
+        + 'ventana. El crudo no trae un total propio, así que esto no dice si Axton lo calculó bien.',
   };
 }
 
@@ -1158,10 +1549,10 @@ function renderFichasTab(panel, { fichas, results }) {
     ordenes: [
       { value: 'sacTeorico', label: 'Mayor SAC teórico', compare: (a, b) => (b.mes?.sacTeorico ?? 0) - (a.mes?.sacTeorico ?? 0) },
       { value: 'bruto',      label: 'Mayor bruto (DATOS)', compare: (a, b) => (b.datos.total ?? 0) - (a.datos.total ?? 0) },
-      { value: 'legajo',     label: 'Legajo', compare: (a, b) => String(a.id).localeCompare(String(b.id), undefined, { numeric: true }) },
+      { value: 'legajo',     label: 'Legajo', compare: (a, b) => String(a.unit).localeCompare(String(b.unit), undefined, { numeric: true }) },
       { value: 'nombre',     label: 'Nombre', compare: (a, b) => String(a.name).localeCompare(String(b.name)) },
     ],
-    getLabel: f => `${f.id} — ${f.name}`,
+    getLabel: f => `${f.unit} — ${f.name}`,
     getAmount: f => f.mes?.sacTeorico ?? null,
     amountLabel: 'Σ SAC teórico',
     onExport: (exportEl) => mountExportMenu(exportEl, results),
@@ -1197,6 +1588,9 @@ const COLS_IDENTIFICACION = [
   { key: 'nombre', label: 'Apellido y Nombre', band: 'Identificación' },
 ];
 
+/** Sólo con crudos de más de una empresa. */
+const COL_EMPRESA = { key: 'empresa', label: 'Empresa', band: 'Identificación' };
+
 /**
  * Una hoja de la planilla: oculta las columnas sin valor real, y el resto lo
  * pone la pieza compartida (bandas, base de cálculo, columnas congeladas, TOTAL
@@ -1211,7 +1605,7 @@ function renderConceptTable(panel, { rows, concepts, emptyMessage, footnote, res
   // Un concepto que no se liquidó en el período no se muestra como una columna
   // de ceros: se oculta y se dice cuántos abajo (que un dato no exista ES un
   // resultado válido, y se informa — D-036).
-  const shownConcepts = concepts.filter(c => rows.some(r => isVal(r[c.key])));
+  const shownConcepts = concepts.filter(c => rows.some(r => isVal(r[c.key]) || r.sinLeer?.includes(c.key)));
   const hiddenCols = concepts.length - shownConcepts.length;
 
   const { searchEl, exportEl } = createResultsToolbar(panel);
@@ -1223,7 +1617,7 @@ function renderConceptTable(panel, { rows, concepts, emptyMessage, footnote, res
   panel.appendChild(tableHost);
 
   const { tableEl } = renderRubroGrid(tableHost, {
-    columns: [...COLS_IDENTIFICACION, ...shownConcepts.map(c => ({ ...c, num: true }))],
+    columns: [...COLS_IDENTIFICACION, ...(rows.some(r => r.empresa) ? [COL_EMPRESA] : []), ...shownConcepts.map(c => ({ ...c, num: true }))],
     rows,
     unitLabel: 'legajos',
     stickyCols: 2,
@@ -1256,6 +1650,16 @@ function toMesAnio(period) {
   return `${m}-${y}`;
 }
 
+/**
+ * Lo que va a la celda: el concepto que el legajo no tiene sale en 0, como siempre; el que
+ * tiene y no se pudo leer sale vacío, porque un 0 ahí es un dato inventado.
+ */
+const importeXlsx = (row, key) => (row.sinLeer?.includes(key) ? null : row[key] ?? 0);
+
+/** El total de la columna, vacío si le falta algún importe: sumar el resto daría de menos sin que se note. */
+const totalXlsx = (rows, key) => (rows.some(r => r.sinLeer?.includes(key))
+  ? null : round2(rows.reduce((acc, r) => acc + (r[key] ?? 0), 0)));
+
 export async function exportAcumuladoresToXlsx(results) {
   await loadExcelJS();
   const { mes, datos, mesProceso } = results;
@@ -1285,7 +1689,7 @@ export async function exportAcumuladoresToXlsx(results) {
     }
 
     for (const r of rows) {
-      const dr = ws.addRow([toNumOrText(r.legajo), r.nombre, ...concepts.map(c => r[c.key] ?? 0)]);
+      const dr = ws.addRow([toNumOrText(r.legajo), r.nombre, ...concepts.map(c => importeXlsx(r, c.key))]);
       dr.getCell(1).font = { ...base };
       dr.getCell(2).font = { ...base };
       concepts.forEach((c, i) => {
@@ -1297,7 +1701,7 @@ export async function exportAcumuladoresToXlsx(results) {
     }
 
     if (rows.length > 0) {
-      const totalRow = ws.addRow([null, 'TOTAL', ...concepts.map(c => round2(rows.reduce((acc, r) => acc + (r[c.key] ?? 0), 0)))]);
+      const totalRow = ws.addRow([null, 'TOTAL', ...concepts.map(c => totalXlsx(rows, c.key))]);
       totalRow.getCell(2).font = { ...bold };
       concepts.forEach((c, i) => {
         const cell = totalRow.getCell(3 + i);
@@ -1442,7 +1846,7 @@ export function renderAcumuladoresConfigEditor(container, opts = {}) {
         <div style="display:flex;gap:var(--sp-4);flex-wrap:wrap;">
           ${Object.entries({
             sacTeorico: 'SAC teórico (no calculado, parcial, atípico)',
-            reconciliacion: 'Reconciliación aritmética',
+            reconciliacion: 'Lectura del crudo contra la hoja DATOS',
             cuil: 'CUIL faltante',
             sinMovimiento: 'Sin movimiento en el mes',
             ...(EXTRAS_GANANCIAS_HABILITADOS ? {

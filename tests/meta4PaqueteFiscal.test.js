@@ -142,6 +142,19 @@ const sac = (leg, total, dias, impo, pago = '2026-06-28') => [
   assert('03: resumen en legajos, 3 de 10', s.unit === 'legajo' && s.unitsTotal === 10 && s.unitsWithDiff === 3 && !!s.resumen, s);
   assert('03: con todo lo que usa, la pantalla lo da por listo', estado('m4p_aportes_sac', tablas, '2026-06').estado === 'listo', estado('m4p_aportes_sac', tablas, '2026-06'));
 
+  // El mismo número de legajo en dos sociedades: se tomó como una sola persona, y ahora se avisa también acá.
+  const sana = { conceptos: CONC_SAC, val_sociedad: ['S1', 'S2'].map(ID_SOCIEDAD => ({ ...TOPE[0], ID_SOCIEDAD })), acumulado_largo: [
+    ...sac('1', 600000, 180, 500000), fila('2', '2026-06-18', 'SUELDO', 100, { sociedad: 'S1' }), fila('2', '2026-06-28', 'SUELDO', 100, { sociedad: 'S2' })] };
+  const dudoso = correr(runM4pAportesSac, sana, { period: '2026-06' }), sd = summarizeM4pAportesSac(dudoso);
+  assert('03: el mismo legajo en dos sociedades avisa en amarillo, sin contarlo para revisar',
+    !dudoso.error && dudoso.variasSociedades?.length === 1 && dudoso.variasSociedades[0].legajo === '2' && dudoso.conteos.alertas === 0
+    && semaforoTierOf(sd) === 'warn' && sd.unitsWithDiff === 0 && sd.insights.some(i => i.type === 'warning' && i.label.includes('S1 y S2')), dudoso.error || sd);
+  const vieja = summarizeM4pAportesSac({ ...dudoso, variasSociedades: undefined });
+  assert('03: una corrida guardada antes de ese aviso se resume igual', semaforoTierOf(vieja) === 'ok' && vieja.unitsTotal === sd.unitsTotal, vieja);
+  const hs = (ID_SOCIEDAD, FEC_INICIO, FEC_FIN) => ({ ID_EMPLEADO: '2', ID_EMPRESA: 'A', ID_SOCIEDAD, FEC_INICIO, FEC_FIN });
+  const conPase = correr(runM4pAportesSac, { ...sana, hist_empresas: [hs('S1', '2020-01-01', '2026-06-20'), hs('S2', '2026-06-21', '')] }, { period: '2026-06' });
+  assert('03: si la historia muestra que pasó de una sociedad a la otra, no avisa', !conPase.error && !conPase.variasSociedades, conPase.error || conPase.variasSociedades);
+
   const sinFases = { ...tablas, fases_alta: undefined };
   delete sinFases.fases_alta;
   const e = estado('m4p_aportes_sac', sinFases, '2026-06');
@@ -407,6 +420,10 @@ const imp = (leg, importes = {}, { anio = '2026', proc = '2026-11-10', ult = '20
     soloDesconocido.conteos.alertas === 0 && semaforoTierOf(summarizeM4pSiradig(soloDesconocido)) === 'error', soloDesconocido.conteos);
   const todoBien = correrConZip(runM4pSiradig, { empleados: empleados([1]), siradig_deducciones: [imp(1, { CUOTMED: 10 })] }, [zipF572([f572(1, { ded: [[1, 10]] })])]);
   assert('13: todos coinciden: verde', semaforoTierOf(summarizeM4pSiradig(todoBien)) === 'ok' && todoBien.conteos.evaluados === 1, summarizeM4pSiradig(todoBien));
+  const enDos = [['S1', '2026-11-18'], ['S2', '2026-11-28']].map(([sociedad, dia]) => fila('1', dia, 'SUELDO', 100, { sociedad }));
+  const dudoso = correrConZip(runM4pSiradig, { empleados: empleados([1]), siradig_deducciones: [imp(1, { CUOTMED: 10 })], acumulado_largo: enDos }, [zipF572([f572(1, { ded: [[1, 10]] })])]);
+  assert('13: con el mismo legajo en dos sociedades avisa en amarillo, sin contarlo',
+    dudoso.variasSociedades?.length === 1 && dudoso.conteos.alertas === 0 && semaforoTierOf(summarizeM4pSiradig(dudoso)) === 'warn', dudoso.error || summarizeM4pSiradig(dudoso));
 
   // El ZIP es un archivo del período: sin él, el control lo pide.
   const sinZip = estadoConZip('m4p_siradig', tablas, []);
@@ -551,6 +568,11 @@ const imp = (leg, importes = {}, { anio = '2026', proc = '2026-11-10', ult = '20
   // Sin rl_fechas: meses hasta el mes del pago, y se avisa.
   const sinFechas = { ...tablas }; delete sinFechas.rl_fechas;
   const r2 = correrConZip(runM4pCargasFamilia, sinFechas, [zip]);
+  const enDos = [['S1', '2026-11-18'], ['S2', '2026-11-28']].map(([sociedad, dia]) => fila('1', dia, 'SUELDO', 100, { sociedad }));
+  const dudoso = correrConZip(runM4pCargasFamilia, { ...tablas, acumulado_largo: [...tablas.acumulado_largo, ...enDos] }, [zip]);
+  assert('14: el mismo legajo en dos sociedades se avisa y no cambia la cuenta',
+    !r.variasSociedades && dudoso.variasSociedades?.[0]?.legajo === '1' && dudoso.conteos.alertas === r.conteos.alertas
+    && summarizeM4pCargasFamilia(dudoso).insights.some(i => i.label.includes('S1 y S2')), dudoso.error || dudoso.variasSociedades);
   const e2 = estadoConZip('m4p_cargas_familia', sinFechas, [zip]);
   assert('14: sin las fechas del acumulado cuenta hasta el mes del pago (y quien cobra con fecha de Ganancias de diciembre sale marcado)',
     porLegajo(r2)['11'].mesTope === 11 && porLegajo(r2)['11'].alerta, porLegajo(r2)['11']);
@@ -563,6 +585,17 @@ const imp = (leg, importes = {}, { anio = '2026', proc = '2026-11-10', ult = '20
   const masNueva = { ...tablas, siradig_familiares: [famM4(1, 'C', 1, 6, 100, { FEC_ULT_PRES: '2026-11-19 00:00:00', FEC_PROCESO: '2026-11-25 00:00:00' })] };
   const r3 = porLegajo(correrConZip(runM4pCargasFamilia, masNueva, [zip]))['1'];
   assert('14: si Meta4 tiene una presentación más nueva que el ZIP, las cargas no se comparan y se marca', r3.alerta && r3.obs.includes('Sin comparar') && !r3.obs.includes('Carga distinta'), r3);
+
+  // OTR-5: el hijo de 18 a 24 (103) importado como 103 con los mismos datos no es una carga distinta.
+  {
+    const corre103 = (fam, cargas) => porLegajo(correrConZip(runM4pCargasFamilia, { ...tablas, empleados: empleados([4]), acumulado_largo: ded('4', 0, HIJO_NOV), siradig_familiares: fam }, [zipF572([f572(4, { cargas })])]))['4'];
+    const con = corre103([famM4(4, 'H', 1, 12, 100, { FEC_NAC: '2014-04-04' }), famM4(4, '103', 1, 12, 100, { FEC_NAC: '2005-05-05' })], [{ par: 3, nac: '2014-04-04' }, { par: 103, nac: '2005-05-05' }]);
+    assert('14: el 103 importado como 103, con los mismos datos, es un aviso y no una carga distinta', !con.alerta && con.aviso && con.obs.includes('18 a 24') && con.obs.includes('No se pudo confirmar'), con);
+    const sin = corre103([famM4(4, 'H', 1, 12, 100), famM4(4, '103', 1, 12, 100)], [{ par: 3 }, { par: 103 }]);
+    assert('14: sin fecha de nacimiento tampoco sale "no importada" y "de más"', !sin.alerta && sin.aviso, sin);
+    const otros = corre103([famM4(4, 'H', 1, 12, 100), famM4(4, '103', 1, 6, 100)], [{ par: 3 }, { par: 103 }]);
+    assert('14: el 103 con otros meses que los declarados sigue siendo una carga distinta', otros.alerta && otros.obs.includes('Carga distinta'), otros);
+  }
 
   // Con el documento del familiar en el paquete (CUIL_F) se empareja por él.
   const conDoc = { ...tablas, siradig_familiares: [famM4(12, 'H', 1, 12, 100, { CUIL_F: cuil(602) }), famM4(12, 'H', 1, 11, 100, { CUIL_F: cuil(601) })] };
@@ -607,6 +640,8 @@ const HIST = [{ ID_EMPLEADO: '1', FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: ''
 {
   const tablas = { conceptos: CONC_PAR, acumulado_largo: PAGAS, val_sociedad: VAL_PAR, hist_empresas: HIST };
   const r = correr(runM4pParametrosVigencia, tablas);
+  assert('19: cuenta parámetros por sociedad, no legajos: el aviso de dos sociedades no le toca',
+    !correr(runM4pParametrosVigencia, { ...tablas, acumulado_largo: [...tablas.acumulado_largo, fila('1', '2026-11-28', 'SUELDO', 1, { sociedad: 'S2' })] }).variasSociedades);
   const de = (c) => r.filas.filter(x => x.concepto === String(c));
   assert('19: corre', !r.error, r.error);
   assert('19: un parámetro sin defectos no aparece', de(606).length === 0 && de(709).length === 0, [de(606), de(709)]);
@@ -741,6 +776,75 @@ const HIST = [{ ID_EMPLEADO: '1', FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: ''
   const nada = correr(runM4pParametrosVigencia, { conceptos: CONC_PAR, acumulado_largo: PAGAS, val_sociedad: [vs(606, 'Tope', '2026-01-01', '', 1, 'S9')] });
   assert('19: sin parámetros de la sociedad liquidada no hay nada que medir, y no sale verde',
     !!nada.sinDato && semaforoTierOf(summarizeM4pParametrosVigencia(nada)) === 'warn', nada);
+}
+
+// ── Lo que quedaba en verde o se comparaba contra la fila equivocada ─────────
+
+{
+  // 03: los días del semestre vienen en dos pagas y suman más de 180. La cuenta no cambia; se avisa, a confirmar.
+  const dosPagas = (impo, dias = [180, 180]) => correr(runM4pAportesSac, { conceptos: CONC_SAC, val_sociedad: TOPE, acumulado_largo: [
+    ...sac('1', 900000, dias[0], impo - 50000, '2026-06-18'), ...sac('1', 100000, dias[1], 50000, '2026-06-28')] }, { period: '2026-06' });
+  const sinTope = dosPagas(1000000), conTope = dosPagas(500000);
+  assert('03: días en dos pagas que suman 360: la cuenta es la de siempre, pero avisa "a confirmar" y no queda verde',
+    sinTope.filas[0].dias === 360 && !sinTope.filas[0].alerta && sinTope.filas[0].aviso && /^A confirmar: los días del semestre vienen en 2 pagas del mes y suman 360/.test(sinTope.filas[0].obs)
+    && semaforoTierOf(summarizeM4pAportesSac(sinTope)) === 'warn', sinTope.filas);
+  assert('03: y si Meta4 sí aplicó el tope de 180 días, sigue marcado pero ya no como "probablemente real"',
+    conTope.filas[0].alerta && !conTope.filas[0].aviso && conTope.filas[0].sugerencia === null && /con 180 días la base esperada sería 500\.000,00 y Meta4 tomó 500\.000,00/.test(conTope.filas[0].obs), conTope.filas);
+  const repartidos = dosPagas(1000000, [100, 80]);
+  assert('03: dos pagas con 100 y 80 días (180 en total) es lo normal: sin aviso', !repartidos.filas[0].diasRepetidos && !repartidos.fueraDeLegajo, repartidos.filas);
+}
+{
+  // 13: con más de una importación del mismo legajo vale la más nueva, vengan en el orden que vengan.
+  const vieja = imp(1, { CUOTMED: 400 }, { proc: '2026-10-10', ult: '2026-10-05' }), nueva = imp(1, { CUOTMED: 1000 });
+  const cruzar = (filas) => correrConZip(runM4pSiradig, { empleados: empleados([1]), siradig_deducciones: filas }, [zipF572([f572(1, { ded: [[1, 1000]] })])]);
+  for (const [t, filas] of [['la vieja primero', [vieja, nueva]], ['la nueva primero', [nueva, vieja]]]) {
+    const r = cruzar(filas);
+    assert(`13: dos importaciones, ${t}: se compara contra la de proceso más nuevo, y la nota lo dice`, r.conteos.alertas === 0 && r.conteos.sinComparar === 0 && r.notas.some(n => /más de una importación de deducciones de 2026/.test(n)), r.filas);
+  }
+  const empate = cruzar([nueva, imp(1, { CUOTMED: 400 })]);
+  assert('13: dos importaciones con la misma fecha y distinto importe: "sin comparar", no se elige en silencio',
+    empate.filas.some(x => x.sinComparar && /misma fecha de proceso/.test(x.obs)) && semaforoTierOf(summarizeM4pSiradig(empate)) !== 'ok', empate.filas);
+  assert('13: dos filas idénticas no son un problema', cruzar([nueva, imp(1, { CUOTMED: 1000 })]).conteos.sinComparar === 0);
+}
+{
+  // Lo que se ve al abrir el control: un container mínimo que guarda el HTML que se escribe. La solapa Resumen se dibuja al abrirla.
+  const clicks = [];
+  class El {
+    constructor() { this.h = []; this.children = []; this.rows = []; this.cells = []; this.tHead = { rows: [] }; this.tBodies = [{ rows: [] }]; this.style = {}; this.dataset = {}; this.classList = { add() {}, remove() {}, toggle() {}, contains: () => false }; }
+    set innerHTML(v) { this.h.push(String(v)); } get innerHTML() { return this.h.join(''); }
+    set className(v) { this.h.push(`<${v}>`); } get className() { return ''; }
+    set textContent(v) { this.h.push(String(v)); } get textContent() { return ''; }
+    appendChild(c) { this.children.push(c); return c; } append(...c) { this.children.push(...c); }
+    insertAdjacentHTML(_, v) { this.h.push(v); } insertAdjacentElement(_, c) { this.children.push(c); return c; } replaceWith() {} replaceChildren() {} remove() {}
+    setAttribute() {} getAttribute() { return null; } removeAttribute() {} addEventListener(t, fn) { if (t === 'click') clicks.push([this, fn]); } querySelector() { return new El(); } querySelectorAll() { return []; } closest() { return null; }
+    todo() { return this.h.join('') + this.children.map(c => (c.todo ? c.todo() : '')).join(''); }
+  }
+  const { renderM4pSiradigResults } = await import('./js/controls/meta4PaqueteFiscal.js');
+  const antes = { createElement: globalThis.document.createElement, localStorage: globalThis.localStorage };
+  globalThis.document.createElement = () => new El();
+  globalThis.localStorage = { getItem: () => null, setItem() {} };
+  const pintar = (r) => {
+    clicks.length = 0;
+    const c = new El();
+    renderM4pSiradigResults(r, c);
+    for (const [el, fn] of clicks.filter(([el]) => /Resumen/.test(el.todo()))) fn({ target: el, preventDefault() {} });
+    return c.todo();
+  };
+
+  const masNuevo = { ult: '2026-11-22', proc: '2026-11-25' };
+  const soloSin = correrConZip(runM4pSiradig, { empleados: empleados([1, 2]), siradig_deducciones: [imp(1, { CUOTMED: 1000 }, masNuevo), imp(2, { CUOTMED: 10 }, masNuevo)] },
+    [zipF572([f572(1, { ded: [[1, 5000]] }), f572(2, { ded: [[1, 700]] })])]);
+  assert('13: el caso arma dos legajos sin comparar y ninguno para revisar', soloSin.conteos.alertas === 0 && soloSin.conteos.sinComparar === 2, soloSin.conteos);
+  const adentro = pintar(soloSin);
+  assert('13: adentro, el cartel de "sin comparar" no tiene el tilde verde y dice cuántos son',
+    /rb-verdict--warn/.test(adentro) && !/rb-verdict--ok/.test(adentro) && /0 para revisar de 2 legajos y 2 sin poder comparar/.test(adentro), adentro.slice(0, 600));
+
+  const roto = { nombre: 'roto.zip', bytes: zipF572([f572(1, { anio: 2025 })]).bytes };
+  const conRoto = correrConZip(runM4pSiradig, { empleados: empleados([1]), siradig_deducciones: [] }, [roto, { nombre: 'ilegible.zip', bytes: new TextEncoder().encode('no es un zip') }]);
+  const vista = pintar(conRoto);
+  assert('13: "no hay nada que medir" con un archivo ilegible: al abrirlo también se ve cuál no se pudo leer',
+    !!conRoto.sinDato && /quedó algo sin leer/.test(vista) && /ilegible\.zip/.test(vista), [conRoto.sinDato, vista.slice(0, 600)]);
+  Object.assign(globalThis.document, { createElement: antes.createElement }); globalThis.localStorage = antes.localStorage;
 }
 
 assert(`legajosAlerta: ${corridasRevisadas()} corridas revisadas, ninguna con conteo incoherente`, corridasRevisadas() > 0, corridasRevisadas());

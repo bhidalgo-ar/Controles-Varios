@@ -151,5 +151,32 @@ assert('run() sin resumen devuelve error', typeof noResumen.error === 'string');
 const noGroupers = ctrl.run(nominaRows, [], { resumenLargoRows, grouperDefs: [], grouperConceptsMap: {} });
 assert('run() sin agrupadores seleccionados devuelve error', typeof noGroupers.error === 'string');
 
+// ── Dos liquidaciones, la clave del cliente y el agrupador sin conceptos ─────
+{
+  const { makeLegajoKey } = await import('./js/utils/legajo.js');
+  const sueldo = { 1: ['100'] };
+  // El legajo 1 cobró la mensual y la baja: dos filas en la Nómina, el total en el Resumen.
+  const dosPagas = runMatching(
+    [{ legajo: '1', apellido: 'Albella', '100': 1000 }, { legajo: '1', apellido: 'Albella', '100': 250 }],
+    [{ legajo: '1', '100': 1250 }], sueldo, thresholds)[1];
+  assert('con dos liquidaciones en el mes se comparan sumadas, no la última',
+    dosPagas.length === 1 && dosPagas[0].sumNom === 1250 && dosPagas[0].tieneDiff === false);
+
+  assert('el legajo se muestra como viene en el archivo, no como la clave del cruce',
+    runMatching([{ legajo: '007', '100': 10 }], [{ legajo: '7', '100': 10 }], sueldo, thresholds)[1][0].legajo === '007');
+  const con = (modo) => runMatching([{ legajo: '007', '100': 10 }], [{ legajo: '7', '100': 10 }], sueldo, thresholds,
+    modo ? { keyFn: makeLegajoKey(modo) } : undefined)[1];
+  assert('007 y 7 son el mismo empleado con la clave por defecto', con().length === 1 && !con()[0].tieneDiff);
+  assert('…y dos empleados distintos si el cliente eligió «Tal cual viene en el archivo»', con('trim').length === 2);
+
+  const sinConceptos = runMatching(nominaRows, resumenLargoRows, { 1: ['100'], 2: ['999'], 3: [] }, thresholds);
+  assert('un agrupador sin ningún concepto en los archivos queda sin comparar, no en cero contra cero',
+    [2, 3].every(g => sinConceptos[g].every(f => f.sinComparar && f.sumNom === null && f.diffAbs === null && !f.tieneDiff)));
+  assert('…y el que sí trae conceptos se compara como siempre',
+    sinConceptos[1].every(f => !f.sinComparar) && sinConceptos[1].find(f => f.legajo === '2').diffAbs === 100);
+  const unLado = runMatching([{ legajo: '1', '100': 5 }], [{ legajo: '1', '200': 5 }], sueldo, thresholds)[1];
+  assert('el concepto que está en un solo archivo es una diferencia', unLado[0].tieneDiff && !unLado[0].sinComparar);
+}
+
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail) process.exit(1);

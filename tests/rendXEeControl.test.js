@@ -251,6 +251,18 @@ const baseMapping = () => ({
   assert('si no se pudo leer ninguno: «Sin controlar»',
     correr([['1', '#N/A']], [T('1', 1000)]).tier === 'unchecked');
 
+  const dosFilas = correr([['1', 400], ['001', 600], ['2', 500]], [T('1', 1000), T('2', 500)]);
+  assert('un empleado en dos filas del reporte se suma y se compara una vez: 400 + 600 contra 1.000 cierra',
+    dosFilas.tier === 'ok' && dosFilas.s.unitsTotal === 2 && dosFilas.res.rows[0].repTotal === 1000 && dosFilas.res.rows[0].dif === 0, dosFilas.res.rows);
+  assert('y se dice cuántos venían así', dosFilas.s.insights.some(i => i.type === 'info' && i.value === 1 && /más de una fila/.test(i.label)));
+  const difEnDos = correr([['1', 400], ['1', 650]], [T('1', 1000)]);
+  assert('si la suma no da, es una sola diferencia (50)', difEnDos.s.unitsWithDiff === 1 && difEnDos.res.rows[0].dif === 50);
+  const mitad = correr([['1', 400], ['1', '#N/A'], ['2', 500]], [T('1', 1000), T('2', 500)]);
+  assert('si una de sus filas no se puede leer, queda sin comparar y no como diferencia',
+    mitad.tier === 'warn' && mitad.s.unitsWithDiff === 0 && mitad.res.rows[0].dif === null, mitad.s);
+  const vacia = correr([['1', 1000], ['1', '']], [T('1', 1000)]);
+  assert('una fila vacía del mismo empleado no molesta', vacia.tier === 'ok' && vacia.res.rows[0].repTotal === 1000);
+
   const sinUsar = correr([['1', 1000]], [T('1', 1000)], { ...baseMapping(), tab2: {}, tab2Rows: [T('2', 50)] });
   assert('un Tabulado que no se pudo usar impide el verde', sinUsar.tier === 'warn', sinUsar.s);
 }

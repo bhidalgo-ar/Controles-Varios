@@ -129,14 +129,26 @@ test('el descuento de cochera no se confunde con la cochera de Ganancias', () =>
   const r = detectar('gs_pers_file', ['LEGAJO', '4830-GTOS_PERSONALES', '4899-COCHERA_IG', '8805-DTO_COCHERA']);
   assert.equal(r.mapping.dtoCocheraColumn, '8805-DTO_COCHERA');
   assert.deepEqual(r.pide, []);
-  assert.deepEqual(detectar('gs_pers_file', ['LEGAJO', 'GTOS_PERSONALES', '4899-COCHERA_IG']).pide, [['dtoCocheraColumn', 'parecida']]);
+  assert.deepEqual(detectar('gs_pers_file', ['LEGAJO', 'GTOS_PERSONALES', '4899-COCHERA_IG']).pide, [['dtoCocheraColumn', 'falta']], 'el código dice que es otro concepto: ni se propone');
 });
 test('una columna elegida por parecido se muestra; una por su nombre, no', () => {
   assert.deepEqual(detectar('brutos_file', ['LEGAJO', 'SUELDO ANTERIOR', 'A_CTA_FUT_AUMEN']).pide, [['salBaseColumn', 'parecida']]);
-  assert.deepEqual(detectar('brutos_file', ['LEGAJO', '1003-SUELDO', '1503-SUELDO', 'A_CTA_FUT_AUMEN']).pide, [['salBaseColumn', 'parecida']], 'dos que se llaman igual de bien');
-  assert.deepEqual(detectar('costo_total_file', ['EMPLEADO', 'APELLIDO Y NOMBRE', 'ID_CENTRO_COSTO', 'CENTRO_COSTO']).pide, [['costoTotalColumn', 'parecida']]);
+  assert.deepEqual(detectar('brutos_file', ['LEGAJO', '1003-SUELDO', '1503-SUELDO', 'A_CTA_FUT_AUMEN']).pide, [], 'el código del catálogo desempata');
+  assert.deepEqual(detectar('brutos_file', ['LEGAJO', '1993-SUELDO', '1503-SUELDO', 'A_CTA_FUT_AUMEN']).pide, [['salBaseColumn', 'falta']], 'dos con código ajeno: ninguno se propone');
+  assert.deepEqual(detectar('costo_total_file', ['EMPLEADO', 'APELLIDO Y NOMBRE', 'CENTRO_COSTO', 'COSTO MENSUAL']).pide, [['costoTotalColumn', 'parecida']]);
+  assert.ok(detectar('costo_total_file', ['EMPLEADO', 'ID_CENTRO_COSTO', 'CENTRO_COSTO']).pide.some(([k, m]) => k === 'costoTotalColumn' && m === 'falta'), 'el centro de costo no es el costo');
   assert.deepEqual(detectar('costo_total_file', ['__EMPTY', 'NOMBRE', 'COSTO TOTAL']).pide, []);
   assert.deepEqual(detectar('brutos_file', ['LEGAJO', 'ID_EMPLEADO', 'SAL_BASE', 'A_CTA_FUT_AUMEN']).pide, [['legajoColumn', 'parecida']]);
+});
+test('una palabra que dice que es otro reporte pesa más que la sigla', () => {
+  assert.deepEqual(va(repartir([f('Rendimiento dic.xlsx')], [TAB, REND])), [['Rendimiento dic.xlsx', REND.id]]);
+  for (const n of ['Rendimiento por Empleado dic.xlsx', 'REND x EE.xlsx', 'Tabulado Categorias.xlsx']) {
+    assert.deepEqual(pide(repartir([f(n)], [TAB, REND])), [[n, 'nombre', TAB.id, REND.id]]);
+  }
+});
+test('una columna que se había dejado vacía y ahora viene se pregunta', () => {
+  const { aCuFutAumenColumn, ...sin } = bien;
+  assert.deepEqual(resolver({ mapping: sin, aparecidas: { aCuFutAumenColumn: 'A_CTA_FUT_AUMEN' } }), [['aCuFutAumenColumn', 'aparecio']]);
 });
 test('lo que alguien confirmó no se vuelve a mostrar por parecido', () => {
   assert.deepEqual([...columnasPorResolver({ fileType: 'brutos_file', fields: campos, headers: ['LEGAJO', 'BASICO', 'A_CTA_FUT_AUMEN'], preview: [], mapping: { ...bien, salBaseColumn: 'BASICO' }, autoDetected: false, dudosas: ['salBaseColumn'] })], []);

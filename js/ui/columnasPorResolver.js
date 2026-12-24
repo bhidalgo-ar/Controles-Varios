@@ -11,12 +11,13 @@ import { checkColumnType, columnValuesFromMatrix } from './columnHints.js';
  *   'contenido' la columna está, pero lo que trae no parece lo que se espera ahí
  *   'volvio'    se había declarado ausente y este archivo trae una que podría ser
  *   'parecida'  la reconoció la app, pero por parecido y no por el nombre exacto (`dudosas` de la ficha)
+ *   'aparecio'  se había dejado vacía y este archivo sí la trae: seguir sin ella cambia el total sin avisar
  *   'falta'     no hay columna. Si es optativa se pregunta sólo la primera vez: con un perfil guardado, haberla
  *               dejado vacía ya fue la respuesta
  *
- * @returns {Map<string, 'no-esta'|'contenido'|'volvio'|'parecida'|'falta'>}
+ * @returns {Map<string, 'no-esta'|'contenido'|'volvio'|'parecida'|'aparecio'|'falta'>}
  */
-export function columnasPorResolver({ fileType, fields, headers, preview, mapping, autoDetected, omitCandidates, dudosas = [] }) {
+export function columnasPorResolver({ fileType, fields, headers, preview, mapping, autoDetected, omitCandidates, dudosas = [], missingColumns = {}, aparecidas = {} }) {
   const preguntar = new Map();
   const conPerfil = !!mapping && !autoDetected;
   for (const f of fields) {
@@ -27,7 +28,12 @@ export function columnasPorResolver({ fileType, fields, headers, preview, mappin
       else if (omitCandidates?.[f.key]) preguntar.set(f.key, 'volvio');
       continue;
     }
-    if (!val) {
+    if (missingColumns[f.key]) {
+      // Aunque se haya encontrado otra que podría ser: el sistema le cambió el nombre, y eso lo confirma alguien.
+      preguntar.set(f.key, 'no-esta');
+    } else if (!val && aparecidas[f.key]) {
+      preguntar.set(f.key, 'aparecio');
+    } else if (!val) {
       if (blocksProgress(fileType, f.key, f.required) || !conPerfil) preguntar.set(f.key, 'falta');
     } else if (!headers.includes(val)) {
       preguntar.set(f.key, 'no-esta');
@@ -40,7 +46,8 @@ export function columnasPorResolver({ fileType, fields, headers, preview, mappin
   // Apellido y nombre van aparte de los demás campos (una columna o dos), pero una que desapareció se pregunta igual.
   for (const key of ['nombreApellidoColumn', 'apellidoColumn', 'nombreColumn']) {
     const val = mapping?.[key];
-    if (val && !esOmitido(val) && !fields.some(f => f.key === key) && !headers.includes(val)) preguntar.set(key, 'no-esta');
+    if (fields.some(f => f.key === key)) continue;
+    if (missingColumns[key] || (val && !esOmitido(val) && !headers.includes(val))) preguntar.set(key, 'no-esta');
   }
   return preguntar;
 }

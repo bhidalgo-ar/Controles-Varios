@@ -17,8 +17,12 @@
 // prueba el básico contra TODAS las columnas de mes e informa cuál matcheó — si un
 // legajo matchea con un mes distinto al del resto, eso mismo es el hallazgo.
 //
+// La categoría que queda sin básico no desaparece callada: sale en `warnings`, que se ve al subir el archivo.
+//
 /* global XLSX */
 import { leerLibro } from '../utils/leerExcel.js';
+import { toNum, isUnreadableAmount } from '../utils/currency.js';
+import { errorCells } from './leerHoja.js';
 export { detectHeaders } from './nominaMaestra.js';
 
 // Alias aceptados para las dos columnas de identificación. El resto de las
@@ -48,18 +52,20 @@ export function parseEscalaComercio(arrayBuffer) {
   // La escala puede venir en un libro con varias pestañas (la de Sportline trae
   // además el cálculo de sueldos y los tabulados). Se busca la que tenga las dos
   // columnas de identificación; si ninguna las tiene, se corta diciendo qué se
-  // esperaba, en vez de leer la primera hoja y mapear cualquier cosa.
+  // esperaba, en vez de leer la primera hoja y mapear cualquier cosa. Entre
+  // varias gana la que más se parece a una escala: un tabulado también trae
+  // "Descripcion", y hasta "Categoria", pero al lado tiene un legajo.
   let sheet = null;
   let sheetName = '';
+  let puntaje = -1;
   for (const name of workbook.SheetNames) {
     const rows = XLSX.utils.sheet_to_json(workbook.Sheets[name], { defval: null });
     if (rows.length === 0) continue;
     const headers = Object.keys(rows[0]).map(normalize);
-    if (headers.some(h => CATEGORIA_ALIASES.includes(h))) {
-      sheet = workbook.Sheets[name];
-      sheetName = name;
-      break;
-    }
+    if (!headers.some(h => CATEGORIA_ALIASES.includes(h))) continue;
+    const p = (/escala/i.test(name) ? 4 : 0) + (headers.includes('categoria') ? 2 : 0)
+      + (headers.some(h => h.includes('legajo')) ? 0 : 3);
+    if (p > puntaje) { sheet = workbook.Sheets[name]; sheetName = name; puntaje = p; }
   }
 
   if (!sheet) {
@@ -73,15 +79,20 @@ export function parseEscalaComercio(arrayBuffer) {
   const fileHeaders = Object.keys(rawRows[0]);
 
   const codCatHeader    = fileHeaders.find(h => COD_CAT_ALIASES.includes(normalize(h))) || null;
-  const categoriaHeader = fileHeaders.find(h => CATEGORIA_ALIASES.includes(normalize(h)));
+  const categoriaHeader = fileHeaders.find(h => normalize(h) === 'categoria')
+    ?? fileHeaders.find(h => CATEGORIA_ALIASES.includes(normalize(h)));
 
   // Las columnas de escala son todas las que no son de identificación y traen
-  // al menos un número. Un encabezado vacío no cuenta: sheet_to_json le pone
+  // al menos un importe, escrito como número o como texto ("850.000,00"). El
+  // texto cuenta sólo si toda la columna son importes con separador: un "Nivel"
+  // con 1, 2 y 3 no es un básico. Un encabezado vacío no cuenta: sheet_to_json le pone
   // "__EMPTY" y una columna sin nombre no se puede informar después.
   const escalaHeaders = fileHeaders.filter(h => {
     if (h === codCatHeader || h === categoriaHeader) return false;
     if (/^__EMPTY/.test(h)) return false;
-    return rawRows.some(r => typeof r[h] === 'number' && r[h] > 0);
+    if (rawRows.some(r => typeof r[h] === 'number' && r[h] > 0)) return true;
+    const escritas = rawRows.map(r => r[h]).filter(v => v !== null && String(v).trim() !== '');
+    return escritas.some(v => /\d[.,]\d/.test(v) && toNum(v) > 0) && escritas.every(v => !isUnreadableAmount(v));
   });
 
   if (escalaHeaders.length === 0) {
@@ -92,16 +103,19 @@ export function parseEscalaComercio(arrayBuffer) {
   }
 
   const parsedRows = [];
+  const sinBasico  = [];   // categorías que quedan afuera de la escala
+  const ilegibles  = [];   // básicos escritos que no son un importe
   for (const raw of rawRows) {
     const categoria = raw[categoriaHeader];
     if (categoria === null || categoria === undefined || String(categoria).trim() === '') continue;
 
     const basicos = {};
     for (const h of escalaHeaders) {
-      const v = raw[h];
-      if (typeof v === 'number' && v > 0) basicos[h] = v;
+      const v = toNum(raw[h]);
+      if (v !== null && v > 0) basicos[h] = v;
+      else if (isUnreadableAmount(raw[h])) ilegibles.push(`${String(categoria).trim()}, «${h}»: "${raw[h]}"`);
     }
-    if (Object.keys(basicos).length === 0) continue;
+    if (Object.keys(basicos).length === 0) { sinBasico.push(String(categoria).trim()); continue; }
 
     parsedRows.push({
       codCategoria: codCatHeader ? raw[codCatHeader] : null,
@@ -118,9 +132,24 @@ export function parseEscalaComercio(arrayBuffer) {
     );
   }
 
+  // Las celdas con error de Excel llegan vacías de `sheet_to_json`: el básico falta y hay que decirlo igual.
+  // Sólo las de las columnas de básico: el resto de la planilla del estudio no se usa.
+  const filaTitulos = XLSX.utils.decode_range(sheet['!ref']).s.r;
+  const tituloDe = (col) => { const c = sheet[XLSX.utils.encode_cell({ r: filaTitulos, c: col - 1 })]; return String(c?.w ?? c?.v ?? ''); };
+  for (const e of errorCells(sheet)) {
+    if (escalaHeaders.includes(tituloDe(e.col))) ilegibles.push(`celda ${e.ref}: "${e.value}"`);
+  }
+  const lista = (items) => `${items.slice(0, 5).join(', ')}${items.length > 5 ? ', …' : ''}`;
+  const warnings = [
+    sinBasico.length > 0 && `${sinBasico.length} ${sinBasico.length === 1 ? 'categoría no tiene' : 'categorías no tienen'} ningún básico `
+      + `y ${sinBasico.length === 1 ? 'queda' : 'quedan'} afuera de la escala: ${lista(sinBasico)}.`,
+    ilegibles.length > 0 && `${ilegibles.length} ${ilegibles.length === 1 ? 'básico no se pudo' : 'básicos no se pudieron'} leer: ${lista(ilegibles)}.`,
+  ].filter(Boolean);
+
   return {
     parsedRows,
     parseMetadata: {
+      ...(warnings.length ? { warnings } : {}),
       totalRows:     parsedRows.length,
       sheetName,
       escalaColumns: escalaHeaders,

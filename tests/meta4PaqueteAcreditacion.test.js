@@ -406,6 +406,101 @@ const santander = (ds, { cola = true, cant = ds.length, total = null, nombre = '
     delLegajo(r, 3).length === 1 && delLegajo(r, 3)[0].alerta && /desde dos meses antes del período/.test(delLegajo(r, 3)[0].obs) && delLegajo(r, 3)[0].neto === null && r.conteos.evaluados === 2, { filas: r.filas, c: r.conteos });
 }
 
+// ── Lo que hacía marcar a gente que estaba bien (o dejaba pasar lo que no) ───
+
+const libroXls = (hojas) => {
+  const X = globalThis.XLSX, wb = X.utils.book_new();
+  for (const [n, filas] of hojas) X.utils.book_append_sheet(wb, X.utils.aoa_to_sheet(filas), n);
+  return new Uint8Array(X.write(wb, { type: 'array', bookType: 'xlsx' }));
+};
+const TRES = [fila('1', P28, 'IMP_NETO', 1000), fila('2', P28, 'IMP_NETO', 2000), fila('3', P28, 'IMP_NETO', 3000)];
+const conExcel = (hojas) => calcularAcreditacion(paquete(TRES), PERIODO, [], [{ nombre: 'banco.xlsx', bytes: libroXls(hojas) }]);
+
+{
+  // El .xls que es HTML (como los de Axton): con <html> SheetJS leía 1.000,00 como 1.
+  const tabla = '<table><tr><th>Legajo</th><th>Importe</th></tr><tr><td>1</td><td>1.000,00</td></tr><tr><td>2</td><td>2.000,00</td></tr><tr><td>3</td><td>3.000,00</td></tr></table>';
+  for (const [t, txt] of [['con <html>', `<html><body>${tabla}</body></html>`], ['sin <html>', tabla]]) {
+    const r = calcularAcreditacion(paquete(TRES), PERIODO, [], [{ nombre: 'banco.xls', bytes: enc(txt) }]);
+    assert(`Excel que en realidad es HTML (${t}): 1.000,00 son mil pesos y los tres cierran`, !r.error && r.conteos.alertas === 0 && r.conteos.evaluados === 3, r.error || r.filas);
+  }
+}
+{
+  const r = conExcel([['Santander', [['Legajo', 'Importe'], [1, 1000], [2, 2000]]], ['Galicia', [['Legajo', 'Importe'], [3, 3000], [9, 99999]]]]);
+  assert('Excel con una hoja por banco: se leen todas; el que está en la segunda no sale como "sin acreditar" y el que sobra se ve',
+    !delLegajo(r, 3).some(x => x.alerta) && r.filas.some(x => x.alerta && x.acreditado === 99999), r.filas);
+  assert('…y la nota dice qué hojas se sumaron', r.notas.some(n => /se leyeron y se sumaron las hojas "Santander", "Galicia"/.test(n)), r.notas);
+
+  const sin = conExcel([['Banco', [['Legajo', 'Importe'], [1, 1000], [2, 2000], [3, 3000]]], ['Otros', [['Empleado', 'Detalle'], ['SILVA SANTIAGO', 500]]]]);
+  assert('Excel con una hoja que no se entendió: se dice cuál y el control no queda limpio',
+    sin.conteos.alertas === 0 && sin.fueraDeLegajo?.some(t => /1 hoja de un Excel con datos que no se leyó.*hoja "Otros"/.test(t)) && sin.notas.some(n => /la hoja "Otros" tiene datos y no se leyó/.test(n)), [sin.fueraDeLegajo, sin.notas]);
+
+  const datos = [['Legajo', 'Importe'], [1, 1000], [2, 2000], [3, 3000]];
+  const copia = conExcel([['Hoja1', datos], ['Copia', datos]]);
+  assert('Excel con la misma hoja repetida: no se suma dos veces, y se dice', copia.conteos.alertas === 0 && copia.notas.some(n => /la hoja "Copia" trae las mismas acreditaciones/.test(n)), copia.filas);
+}
+{
+  const r = conExcel([['H', [['Legajo', 'Importe bruto', 'Importe neto'], [1, 1300, 1000], [2, 2600, 2000], [3, 3900, 3000]]]]);
+  assert('Excel con bruto y neto: se compara el neto', !r.error && r.conteos.alertas === 0, r.error || r.filas);
+  const r2 = conExcel([['H', [['Legajo', 'Importe', 'Monto'], [1, 1300, 1000]]]]);
+  assert('Excel con dos columnas de importe y sin forma de saber cuál: no se elige una, no corre y dice cuáles son',
+    /más de una columna de importe \("importe", "monto"\)/.test(r2.error || ''), r2.error);
+  const r3 = conExcel([['H', [['Legajo', 'Importe'], [1, 1000], [2, 2000], [3, 3000], ['TOTAL', 6000]]]]);
+  assert('Excel con "TOTAL" en la columna del legajo: es la fila de total, no un legajo', r3.conteos.alertas === 0 && sinLegajo(r3).every(x => !x.alerta), r3.filas);
+}
+{
+  // Un CUIL con dos legajos (reingreso, dos empresas): manda el legajo del renglón, no el orden de la tabla.
+  const emp = (...ls) => ls.map(l => ({ ID_EMPLEADO: String(l), CUIL: cuilGuiones(7) }));
+  const santanderDe = (...xs) => archivo('s.txt', [sanH(), ...xs.map(([l, pesos]) => renglon(650, [[1, 'D'], [3, num(l, 16)], [224, cuil(7)], [403, cbu(7).slice(0, 8)], [414, cbu(7).slice(8, 22)], [436, '20261128'], [444, num(cts(pesos), 15)]])),
+    sanT(xs.length, xs.reduce((t, x) => t + x[1], 0))]);
+  const datos = [1, 2].map(l => datoPago(l, { CBU: cbu(7) }));
+  for (const orden of [[1, 2], [2, 1]]) {
+    const r = calcularAcreditacion(paquete([fila('2', P28, 'IMP_NETO', 1000)], { emp: emp(...orden), datos }), PERIODO, [], [santanderDe([2, 1000])]);
+    assert(`un reingreso (el mismo CUIL en dos legajos, tabla en orden ${orden.join()}) va a su legajo vigente`, r.conteos.alertas === 0 && delLegajo(r, 2).length === 1, r.filas);
+    const dos = calcularAcreditacion(paquete([fila('1', P28, 'IMP_NETO', 1000), fila('2', P28, 'IMP_NETO', 500)], { emp: emp(...orden), datos }), PERIODO, [], [santanderDe([1, 1000], [2, 500])]);
+    assert(`dos legajos activos de la misma persona, cada uno con su acreditación (orden ${orden.join()}): los dos cierran`, dos.conteos.alertas === 0 && dos.conteos.evaluados === 2, dos.filas);
+    // El PAY no trae legajo: decide la paga que tenga ese neto.
+    const pay7 = (pesos) => renglon(1023, [[1, 'PAY'], [49, cuil(7)], [92, num(cts(pesos), 15)], [452, cbu(7).slice(0, 7)], [463, cbu(7).slice(8, 22)]]);
+    const sinLeg = calcularAcreditacion(paquete([fila('1', P28, 'IMP_NETO', 1000), fila('2', P28, 'IMP_NETO', 500)], { emp: emp(...orden), datos }), PERIODO, [], [archivo('p.txt', [pay7(500), pay7(1000), trl(2, 1500)])]);
+    assert(`sin legajo en el renglón (orden ${orden.join()}): cada acreditación va al legajo que tiene ese neto`, sinLeg.conteos.alertas === 0, sinLeg.filas);
+  }
+}
+{
+  // El archivo de octubre con los mismos netos cerraba perfecto contra noviembre.
+  const conFecha = (fecha) => calcularAcreditacion(paquete([fila('1', P28, 'IMP_NETO', 1000)], { legs: [1] }), PERIODO, [], [archivo('s.txt', [sanH(), sanD(1, 1000, { fecha }), sanT(1, 1000)])]);
+  const oct = conFecha('20261028');
+  assert('el archivo del banco con fecha de otro mes se compara igual, pero lo dice y no queda verde',
+    oct.conteos.evaluados === 1 && oct.fueraDeLegajo?.some(t => /1 archivo del banco con fecha de otro mes/.test(t)) && oct.filas.some(x => /tienen fecha 2026-10-28.*puede ser el archivo de otro mes/.test(x.obs || '')), [oct.fueraDeLegajo, oct.filas]);
+  const dic = conFecha('20261201');
+  assert('acreditar la paga del 28/11 el 1/12 es normal: sin aviso', !dic.fueraDeLegajo?.length && dic.conteos.alertas === 0, dic.fueraDeLegajo);
+}
+{
+  // Guardado de nuevo en UTF-8, la Ñ ocupa dos lugares y el importe se lee corrido.
+  const conEnie = renglon(650, [[1, 'D'], [3, num(1, 16)], [30, 'ESPAÑA'], [224, cuil(1)], [403, cbu(1).slice(0, 8)], [414, cbu(1).slice(8, 22)], [436, '20261128'], [444, num(cts(1000), 15)]]);
+  const texto = [sanH(), conEnie, sanT(1, 1000)].join('\r\n');
+  const mal = leerAcreditaciones([{ nombre: 'u.txt', bytes: new TextEncoder().encode(texto) }]);
+  assert('TXT vuelto a guardar en otra codificación: no se lee corrido, y pide el original', mal.renglones.length === 0 && /renglón 2 tiene una Ñ o una tilde guardada en otra codificación.*Usá el archivo original/.test(mal.errores[0] || ''), mal);
+  assert('…y el original, con la misma Ñ, se lee', leerAcreditaciones([{ nombre: 'o.txt', bytes: enc(texto) }]).renglones[0]?.importe === 1000);
+  const corrido = leerAcreditaciones([archivo('c.txt', [sanH(), `${sanD(1, 1000).slice(0, 100)} ${sanD(1, 1000).slice(100)}`, sanT(1, 1000)])]);
+  assert('TXT con un renglón de otro largo: no se lee, y dice cuál y cuánto mide', /renglón 2 tiene 651 caracteres y en este formato son 650/.test(corrido.errores[0] || ''), corrido.errores);
+  const colaCorta = leerAcreditaciones([archivo('t.txt', [sanH(), sanD(1, 1000), sanT(1, 1000).trimEnd()])]);
+  // Santander guardado con un editor que saca los espacios del final: los datos están todos.
+  const recortado = [sanH(), sanD(1, 1000), sanD(2, 2000.5), sanT(2, 3000.5)].map(l => l.trimEnd());
+  for (const [cual, L] of [['todos los renglones, también la cabecera', recortado], ['todos menos la cabecera', [sanH(), ...recortado.slice(1)]]]) {
+    const x = leerAcreditaciones([archivo('r.txt', L)]);
+    assert(`Santander sin los espacios del final (${cual}): se lee normal`, x.errores.length === 0 && x.archivos[0]?.formato === 'Santander 650'
+      && x.renglones.map(d => d.importe).join() === '1000,2000.5' && x.renglones[1].cuil === cuil(2) && x.archivos[0].control?.cantidad === 2, x);
+  }
+  const cortado = leerAcreditaciones([archivo('x.txt', [sanH(), sanD(1, 1000).slice(0, 450), sanT(1, 1000)])]);
+  assert('Santander con un renglón cortado antes del importe: no se lee, y dice que faltan datos (no que está corrido)',
+    cortado.renglones.length === 0 && /renglón 2 tiene 450 caracteres y el importe termina en la posición 458: le faltan datos del final/.test(cortado.errores[0] || ''), cortado.errores);
+  const sinUno = (l, i) => l.slice(0, i) + l.slice(i + 1);
+  for (const [cual, l] of [['con sus espacios', sinUno(`${sanD(1, 1000).slice(0, 470)}X${sanD(1, 1000).slice(471)}`, 100)], ['y sin espacios al final', sinUno(`${sanD(1, 1000).slice(0, 470)}X`, 100)]]) {
+    const y = leerAcreditaciones([archivo('y.txt', [sanH(), l, sanT(1, 1000)])]);
+    assert(`Santander con un carácter de menos en el medio, ${cual}: no se lee`, y.renglones.length === 0 && /posiciones pueden estar corridas/.test(y.errores[0] || ''), y);
+  }
+  assert('un registro de control sin los espacios del final se lee igual', colaCorta.errores.length === 0 && colaCorta.archivos[0]?.control?.centavos === 100000, colaCorta);
+}
+
 assert(`legajosAlerta: ${corridasRevisadas()} corridas revisadas, ninguna con conteo incoherente`, corridasRevisadas() > 0, corridasRevisadas());
 
 console.log(`\n${ok} ok, ${fail} con falla`);

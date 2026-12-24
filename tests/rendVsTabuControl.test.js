@@ -342,6 +342,24 @@ const fila = (over = {}) => ({
   assert('el centro con y sin código se suma entero, vengan las filas en el orden que vengan',
     ordenes.every(o => { const { res } = correr([R('5', 'Legales', 4000)], o); return res.rows.length === 1 && res.rows[0].dPrecio === 0; }));
 
+  // El centro abierto en más de un renglón del Reporte de Rendimiento.
+  const tab3 = [T('3', 'Administración', 1000), T('3', 'Administración', 2000), T('8', 'Patentes', 5000)];
+  const dos = correr([R('3', 'Administración', 1000), R('8', 'Patentes', 5000), R('3', 'Administración', 2000)], tab3);
+  assert('un centro en dos renglones del reporte se suma antes de comparar: 1.000 + 2.000 contra 3.000 cierra',
+    dos.tier === 'ok' && dos.s.unitsTotal === 2 && dos.res.rows[0].rPrecio === 3000 && dos.res.rows[0].dTotal === 0);
+  assert('y se dice', dos.res.notas.some(t => /1 centro de costo viene en más de un renglón/.test(t)));
+  assert('también si el segundo renglón no trae código, con otra grafía y en cualquier orden',
+    [[R('3', 'Administración', 1000), R('', 'ADMINISTRACION', 2000)], [R('', 'ADMINISTRACION', 2000), R('0003', 'Administración', 1000)]]
+      .every(rs => { const c = correr([...rs, R('8', 'Patentes', 5000)], tab3); return c.tier === 'ok' && c.res.rows.length === 2 && c.res.rows[0].ccCode !== ''; }));
+  const noEsta = correr([R('8', 'Patentes', 5000), R('4', 'Legales', 10), R('4', 'Legales', 20)], tab3.slice(2));
+  assert('si el centro no está en el Tabulado, también es uno solo', noEsta.s.unitsWithDiff === 1 && noEsta.res.rows[1].rPrecio === 30);
+  assert('dos códigos distintos con el mismo nombre siguen siendo dos centros',
+    correr([R('3', 'Deposito', 1), R('4', 'Deposito', 2)], [T('3', 'Deposito', 1), T('4', 'Deposito', 2)]).res.rows.length === 2);
+  const mitad = correr([R('3', 'Administración', 1000), R('3', 'Administración', '#N/A'), R('8', 'Patentes', 5000)], tab3);
+  assert('si uno de los renglones no se puede leer, la categoría queda sin comparar y no como diferencia',
+    mitad.tier === 'warn' && mitad.s.unitsWithDiff === 0 && mitad.res.rows[0].dPrecio === null);
+  assert('un solo renglón por centro: ninguna nota', !correr([R('8', 'Patentes', 5000)], tab3.slice(2)).res.notas.length);
+
   // Una corrida guardada antes de este cambio.
   const vieja = correr([R('1', 'Administracion', 1000)], tabOk).res;
   delete vieja.notas; delete vieja.sinCentro; delete vieja.summary.soloEnTab;

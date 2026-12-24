@@ -18,7 +18,7 @@
 globalThis.document = { addEventListener: () => {} };
 
 const { runControlNetos, summarizeControlNetos, DEFAULT_NETOS_CONFIG, detectarPerfilJubilado,
-        BANDAS, RUBROS, renderControlNetosResults, reciboDelLegajo } = await import('./js/controls/controlNetos.js');
+        BANDAS, RUBROS, renderControlNetosResults, reciboDelLegajo, exportRowsTexto } = await import('./js/controls/controlNetos.js');
 const { semaforoTierOf } = await import('./js/controls/semaforo.js');
 const { CONTROL_REGISTRY } = await import('./js/controls/registry.js');
 const { categoriaKey } = await import('./js/parsers/escalaComercioParser.js');
@@ -633,6 +633,14 @@ assert('sin el acuerdo no remunerativo del mes: corta con un error, no asume cer
 assert('ese error llega a la tarjeta como status error',
   summarizeControlNetos(rSinNr).status === 'error');
 
+assert('sale "Sin controlar", no en rojo: no hay ninguna diferencia, falta un dato',
+  semaforoTierOf(summarizeControlNetos(rSinNr)) === 'unchecked');
+{
+  const host = { innerHTML: '' };
+  renderControlNetosResults(rSinNr, host);
+  assert('y la pantalla lo dice en amarillo', host.innerHTML.includes('alert--warning') && host.innerHTML.includes('no remunerativo'));
+}
+
 const rSinTab = runControlNetos(escalaRows, [], mapping);
 assert('sin Tabulado: corta con un error', !!rSinTab.error);
 
@@ -911,6 +919,46 @@ assert('…y se avisa', rPrevDos.avisos.some(a => /mes anterior se comparó sól
   const vieja = { ...rOk.rows[0] };
   for (const k of ['detalle', 'antiguedadLiq', 'presentismoLiq', 'noRemuLiquidado']) delete vieja[k];
   assert('recibo: una corrida sin esos datos los deja en blanco, no en cero', reciboDelLegajo(vieja, BASE_CFG).lineas.filter(l => l.liq === null).length === 4, reciboDelLegajo(vieja, BASE_CFG).lineas);
+}
+
+// ── La escala del convenio: la hoja correcta y ninguna categoría perdida callada ──
+{
+  const XLSXmod = await import('xlsx');
+  globalThis.XLSX = XLSXmod;
+  const { parseEscalaComercio } = await import('./js/parsers/escalaComercioParser.js');
+  const libro = (hojas) => {
+    const wb = XLSXmod.utils.book_new();
+    for (const [n, aoa] of hojas) XLSXmod.utils.book_append_sheet(wb, XLSXmod.utils.aoa_to_sheet(aoa), n);
+    return XLSXmod.write(wb, { type: 'array', bookType: 'xlsx' });
+  };
+  const e = parseEscalaComercio(libro([
+    ['TABULADO', [['Legajo', 'Descripcion', 'Neto'], ['1', 'Mensual', 500]]],
+    ['ESCALA COM', [['Cod Cat', 'Categoria', 'Basico mayo'], [1, 'VENDEDOR A', 900000], [2, 'VENDEDOR B', '850.000,50'], [3, 'CAJERO A', 'a definir'], [4, 'CAJERO B', null]]],
+  ]));
+  assert('escala: entre varias hojas toma la escala, no el tabulado que está antes', e.parseMetadata.sheetName === 'ESCALA COM', e.parseMetadata);
+  assert('escala: el básico escrito como texto se lee', e.parsedRows.find(r => r.categoria === 'VENDEDOR B')?.basicos['Basico mayo'] === 850000.5, e.parsedRows);
+  const avisos = (e.parseMetadata.warnings || []).join(' ');
+  assert('escala: las categorías sin básico se avisan al subir el archivo',
+    e.parsedRows.length === 2 && avisos.includes('CAJERO A') && avisos.includes('CAJERO B') && avisos.includes('a definir'), avisos);
+}
+
+// ── El .csv y lo que se copia (CRU-11d) ──────────────────────────────────────
+{
+  const r = runControlNetos(escalaRows, [fila('1', { NETO: NETO_TEO + 0.1 + 0.2 })], mapping);
+  const [texto] = exportRowsTexto(r);
+  assert('ningún importe sale con punto decimal ni con la cola de la cuenta',
+    texto.every(v => typeof v !== 'number' || Number.isInteger(v)) && !texto.some(v => /^-?\d+\.\d{1,2}$|\d{5,}$/.test(String(v))), texto);
+  assert('el sin explicar sale con coma y dos decimales', texto[18] === '0,30', texto[18]);
+  assert('los años de antigüedad son una cantidad, no un importe', texto[7] === 10, texto[7]);
+  assert('sin mes anterior, la celda queda sin dato (no 0,00)', texto[22] === null);
+}
+
+// ── Justo el monto no es diferencia (CRU-11e) ────────────────────────────────
+{
+  const r = runControlNetos(escalaRows, [fila('1', { NETO: NETO_TEO + 1 }), fila('2', { NETO: NETO_TEO + 1.01 })], mapping);
+  assert('$ 1,00 con la tolerancia en $ 1 queda dentro del margen; $ 1,01 es diferencia',
+    summarizeControlNetos(r).resumen.unitKeys?.map(u => u.key).join() === '2',
+    r.rows.map(x => x.residuo));
 }
 
 console.log(`\n${ok} ok, ${fail} fail`);

@@ -27,6 +27,7 @@ import { CATALOGO_SEED } from '../data/catalogoSeed.js';
 import { necessityOfKey, typeOfKey, NECESSITY, OMITIDO, esOmitido } from '../exports/contracts.js';
 import { checkColumnType, columnValues, columnHintHtml } from './columnHints.js';
 import { collectRunWarnings } from './runWarnings.js';
+import { originNoticesHtml, renderTabOrigin, tabOriginNotices } from './tabOrigin.js';
 import { initFileUploadStep, matchLevel, matchSelectStyle, wireColumnHints } from './fileUpload.js';
 import { montarZonaDeArchivos } from './zonaDeArchivos.js';
 import { candidatas } from './columnasPorResolver.js';
@@ -45,7 +46,7 @@ import {
 } from '../controls/tolerance.js';
 import { safeSummarize, safeRenderResults } from '../controls/safeSummarize.js';
 import { buildParserMapping, clavesDudosas } from '../parsers/conceptMatcher.js';
-import { TAB_CODE_SEEDS, buildColByCode } from '../controls/tabCodes.js';
+import { TAB_CODE_SEEDS, buildColByCode, codeOfColumn } from '../controls/tabCodes.js';
 import { DEFAULT_LEGAJO_KEY_MODE, makeLegajoKey } from '../utils/legajo.js';
 import { countUniqueLegajos }          from '../controls/consolidate.js';
 import { currentPeriod, periodOptions, previousPeriod, periodToLabel } from '../utils/dates.js';
@@ -714,12 +715,19 @@ export function pendingTabRequirements(cfg, { hasBrutos, hasGsPers, hasNr }, tab
 }
 
 /**
- * Los motivos que declaran los controles seleccionados (`blockers` del
- * registry), con el control de cada uno. Lo leen `canGoNext` (decide) y
+ * Los archivos a medio entrar y los motivos que declaran los controles seleccionados
+ * (`blockers` del registry), con el control de cada uno. Lo leen `canGoNext` (decide) y
  * `step2Checklist` (lo dice en palabras): la misma lista para los dos.
  */
 function pendingControlBlockers(state) {
   const out = [];
+  // Un archivo que alguien soltó y todavía no entró: seguir ahora correría sin él, o con él a medio elegir.
+  for (const h of (state.huecos || [])) {
+    const estado = h.el.dataset.estado;
+    if (estado === 'leyendo')     out.push({ kind: 'dato', label: `Se está leyendo: ${h.nombre}` });
+    if (estado === 'preguntando') out.push({ kind: 'dato', label: `Contestar lo que pregunta: ${h.nombre}` });
+  }
+  for (const p of (state.sinRepartir || [])) out.push({ kind: 'dato', label: `Decir qué es «${p.file.name}»` });
   for (const id of state.selectedControls) {
     const ctrl = CONTROL_REGISTRY[id];
     if (typeof ctrl?.blockers !== 'function') continue;
@@ -847,7 +855,8 @@ function highlightMatch(text, query) {
 
 function elegirControles(state, ids) {
   state.selectedControls = [...ids];
-  state.controlFiles = Object.fromEntries(ids.map(id => [id, state.controlFiles[id] || {}]));
+  // Los archivos ya cargados quedan aunque se destilde el control: volver a elegirlo no obliga a subirlos de nuevo.
+  for (const id of ids) state.controlFiles[id] ??= {};
 }
 
 function renderStepControls(container, state, root) {
@@ -1030,11 +1039,9 @@ function renderStepControls(container, state, root) {
       const id  = row.dataset.ctrl;
       const idx = state.selectedControls.indexOf(id);
       if (idx >= 0) {
-        state.selectedControls.splice(idx, 1);
-        delete state.controlFiles[id];
+        elegirControles(state, state.selectedControls.filter(c => c !== id));
       } else {
-        state.selectedControls.push(id);
-        state.controlFiles[id] = {};
+        elegirControles(state, [...state.selectedControls, id]);
       }
       renderStepControls(container, state, root);
       renderWizardNav(root, state);
@@ -1304,10 +1311,17 @@ function abrirOpcional(host) {
   row.querySelector('[data-optional-open]').hidden = true;
 }
 
+/** ¿Algún control elegido usa el Tabulado? Puede haber uno en memoria que esta corrida no mira. */
+function usesTab(state) {
+  return state.selectedControls.some(id => CONTROL_REGISTRY[id]?.tabRequired !== false);
+}
+
 function renderStepFiles(container, state, root) {
-  const anyTabRequired = state.selectedControls.some(
-    id => CONTROL_REGISTRY[id]?.tabRequired !== false
-  );
+  const anyTabRequired = usesTab(state);
+  // Un archivo puede terminar de leerse cuando el paso ya se volvió a dibujar, o cuando se está en otro: se redibuja
+  // el que está en pantalla, o ninguno.
+  state.pasoArchivos = container;
+  const redibujar = () => { if (state.pasoArchivos.isConnected) renderStepFiles(state.pasoArchivos, state, root); };
 
   // El default, dicho (regla 5): "(opcional)" no le dice al analista qué va a
   // pasar si no lo carga, y lo que va a pasar es que se usa el estándar.
@@ -1325,11 +1339,17 @@ function renderStepFiles(container, state, root) {
 
   // El paso se redibuja entero cuando un archivo cambia lo que otro panel ofrece (el Tabulado trae las columnas).
   // Con varios archivos entrando juntos, un casillero que está leyendo o preguntando no se puede volver a montar:
-  // se perdería el archivo, o lo que el analista ya contestó. Se conserva el mismo nodo (D-165).
-  const enCurso = new Map([...container.querySelectorAll('[data-hueco]')]
-    .filter(el => ['leyendo', 'preguntando', 'error'].includes(el.dataset.estado))
-    .map(el => [el.dataset.hueco, el]));
-  const huecos = [];
+  // se perdería el archivo, o lo que el analista ya contestó. Se conserva el mismo nodo (D-165), también si en el medio
+  // se fue a otro paso y volvió: por eso se guardan en el state y no se buscan en la pantalla.
+  const nodos = state.nodosHuecos ??= new Map();
+  const enCurso = new Map([...nodos].filter(([, el]) => ['leyendo', 'preguntando', 'error'].includes(el.dataset.estado)));
+  // El de ahora y no el que había al dibujar: el catálogo propio puede entrar en la misma tanda que los reportes.
+  const catalogoVigente = () => state.catalog?.rows || CATALOGO_SEED;
+  const huecos = state.huecos = [];
+  const escucharCasillero = (el, alLlegar) => {
+    el.addEventListener('llega-archivo', alLlegar);
+    el.addEventListener('estado-casillero', () => renderWizardNav(root, state));
+  };
   const montarHueco = (el, hueco, opciones) => {
     const vivo = enCurso.get(hueco.id);
     if (vivo) {
@@ -1340,9 +1360,11 @@ function renderStepFiles(container, state, root) {
     }
     const final = vivo || el;
     final.dataset.hueco = hueco.id;
-    huecos.push({ ...hueco, el: final, abrir: () => abrirOpcional(final) });
-    if (vivo) abrirOpcional(vivo);
-    else initFileUploadStep(el, { ...opciones, asistido: true });
+    nodos.set(hueco.id, final);
+    huecos.push({ ...hueco, el: final });
+    if (vivo) { abrirOpcional(vivo); return; }
+    escucharCasillero(final, () => abrirOpcional(final));
+    initFileUploadStep(el, { ...opciones, asistido: true });
   };
 
   // Obligatorio arriba, opcional abajo (regla 4): los casilleros de los archivos
@@ -1368,6 +1390,7 @@ function renderStepFiles(container, state, root) {
             <div class="varfiles__slot">
               <h4>Tabulado del período actual</h4>
               <div id="js-tab-upload"></div>
+              <div id="js-tab-origin"></div>
               <div id="js-var-act-meta"></div>
             </div>
           </div>
@@ -1376,7 +1399,7 @@ function renderStepFiles(container, state, root) {
           <div id="js-var-conceptmap" style="margin-bottom:var(--sp-3);"></div>
         ` : `
           <div class="dz-grid dz-grid--lista" id="js-file-dropzones">
-            ${anyTabRequired ? '<div class="dz-grid__slot" id="js-tab-upload"></div>' : ''}
+            ${anyTabRequired ? '<div class="dz-grid__slot"><div id="js-tab-upload"></div><div id="js-tab-origin"></div></div>' : ''}
           </div>
           <div id="js-tab-analysis"></div>
         `}
@@ -1431,7 +1454,7 @@ function renderStepFiles(container, state, root) {
           if (!data) return;
           state.catalog = { rows: data.rows, fileName: data.fileName, parseMetadata: data.parseMetadata };
           await saveClientCatalog(state.client.code, state.catalog);
-          renderStepFiles(container, state, root);
+          redibujar();
         },
       });
     };
@@ -1443,6 +1466,10 @@ function renderStepFiles(container, state, root) {
       catalogUploadEl.dataset.hueco = 'catalogo';
       const vivo = enCurso.get('catalogo');
       if (vivo) { catalogUploadEl.replaceWith(vivo); mostrarCarga(); }
+      else {
+        nodos.set('catalogo', catalogUploadEl);
+        escucharCasillero(catalogUploadEl, () => { if (catalogUploadEl.hidden) abrirCatalogo(); });
+      }
     }
 
     // Estado vacío con salida (regla 5): del catálogo propio siempre se puede
@@ -1459,12 +1486,17 @@ function renderStepFiles(container, state, root) {
         return;
       }
       state.catalog = null;
-      renderStepFiles(container, state, root);
+      redibujar();
     });
 
     if (state.tab) {
       renderTabuladoAnalysis(analysisEl, state.tab, catalogRows, state.selectedControls);
     }
+
+    renderTabOrigin(container.querySelector('#js-tab-origin'), {
+      tab: state.tab, period: state.period, client: state.client,
+      periodHint: 'Si es el correcto, cambiá el período en el paso siguiente, antes de ejecutar.',
+    });
 
     montarHueco(container.querySelector('#js-tab-upload'), {
       id: 'tab', fileType: 'tab_control', nombre: esVariaciones ? 'Tabulado del período actual' : 'Tabulado del mes',
@@ -1473,8 +1505,8 @@ function renderStepFiles(container, state, root) {
       fileType:    'tab_control',
       existingData: state.tab,
       required:    true,
-      autoDetect:  (headers) => autoDetectFor('tab_control')(headers, catalogRows),
-      dudosas:     (headers, mapping) => dudosasFor('tab_control', headers, mapping, catalogRows),
+      autoDetect:  (headers) => autoDetectFor('tab_control')(headers, catalogoVigente()),
+      dudosas:     (headers, mapping) => dudosasFor('tab_control', headers, mapping, catalogoVigente()),
       onComplete:  (data) => {
         const prev = state.tab;
         state.tab = data;
@@ -1490,7 +1522,7 @@ function renderStepFiles(container, state, root) {
         // onComplete de forma sincrónica al re-mostrar un archivo ya cargado — sin este
         // chequeo, el re-render volvería a dispararlo y entraría en bucle infinito.
         if (prev !== data) {
-          renderStepFiles(container, state, root);
+          redibujar();
         }
       },
     });
@@ -1561,14 +1593,15 @@ function renderStepFiles(container, state, root) {
       // archivo, no un mapa acá. Las que no usan el catálogo del cliente
       // ignoran el segundo argumento, así que se pasa siempre.
       const baseDetect  = autoDetectFor(fileSpec.fileType);
-      const catalogRows = state.catalog?.rows || CATALOGO_SEED;
       const autoDetect  = baseDetect
-        ? (headers) => baseDetect(headers, catalogRows)
+        ? (headers) => baseDetect(headers, catalogoVigente())
         : null;
 
       // Controles que comparten este archivo — se les espeja el resultado.
-      const destinos = fileSpec.shared
-        ? state.selectedControls.filter(id =>
+      // Se mira al terminar de leer: en el medio se pudo volver al paso anterior y sumar otro. Van también los que se
+      // destildaron, que conservan sus archivos: si no, al volver a elegirlos traerían el anterior.
+      const destinos = () => fileSpec.shared
+        ? Object.keys(state.controlFiles).filter(id =>
             (CONTROL_REGISTRY[id]?.additionalFiles || []).some(f => f.fileType === fileSpec.fileType && f.shared))
         : [controlId];
 
@@ -1585,12 +1618,12 @@ function renderStepFiles(container, state, root) {
         // explica el checklist del panel): sin tag antes que con uno que miente.
         required:    fileSpec.optional ? undefined : true,
         autoDetect,
-        dudosas:     (headers, mapping) => dudosasFor(fileSpec.fileType, headers, mapping, catalogRows),
+        dudosas:     (headers, mapping) => dudosasFor(fileSpec.fileType, headers, mapping, catalogoVigente()),
         // El slot puede pedir otro flujo que el de la ficha (D-109).
         flow:        fileSpec.flow,
         onComplete:  (data) => {
           const prev = state.controlFiles[controlId]?.[fileSpec.key];
-          for (const destino of destinos) {
+          for (const destino of destinos()) {
             if (!state.controlFiles[destino]) state.controlFiles[destino] = {};
             state.controlFiles[destino][fileSpec.key] = data;
           }
@@ -1607,7 +1640,7 @@ function renderStepFiles(container, state, root) {
           // dispara onComplete otra vez y entra en bucle re-entrante — rompía y
           // escondía el panel de mapeo.
           if (fileSpec.rerenderOnLoad && prev !== data) {
-            renderStepFiles(container, state, root);
+            redibujar();
           }
         },
       });
@@ -1724,12 +1757,13 @@ function renderStepFiles(container, state, root) {
       const el = container.querySelector('#js-catalog-upload');
       huecos.push({
         id: 'catalogo', fileType: 'concept_catalog', nombre: 'Catálogo de conceptos', el,
-        abrir: () => container.querySelector('#js-catalog-open')?.click(),
         ocupado: () => !!state.catalog || ['leyendo', 'preguntando'].includes(el.dataset.estado),
       });
     }
     state.sinRepartir ??= [];
-    const zona = montarZonaDeArchivos(container.querySelector('#js-zona-archivos'), { huecos, preguntas: state.sinRepartir });
+    const zona = montarZonaDeArchivos(container.querySelector('#js-zona-archivos'), {
+      huecos, preguntas: state.sinRepartir, alCambiar: () => renderWizardNav(root, state),
+    });
     // Soltaron varios sobre un casillero de uno solo: se pregunta cuál, en vez de quedarse con el primero.
     container.querySelector('.wizard-onepane').addEventListener('varios-archivos', e => zona.recibir(e.detail));
   }
@@ -1781,63 +1815,71 @@ function renderMetadataTabulado(host, fileData) {
 
 // ── Configuración de columnas del Tabulado para Brutos / GS Pers ────────────
 
-/**
- * Qué columna del Tabulado parece ser cada una de las que piden Brutos, GS Pers y NR.
- * `sugeridas` son las que se eligieron por parecido: no se usan solas, se ofrecen para que alguien las confirme.
- *
- * @returns {{ valores: Object<string, string>, sugeridas: Object<string, string> }}
- */
-function autoDetectTabExtraConfig(tabHeaders, catalogRows) {
+/** Cómo se llaman las columnas del Tabulado que no son un concepto, de la palabra más precisa a la más suelta. */
+const TAB_ID_WORDS = {
+  tabFecAltaColumn:      ['fecha_alta', 'fec_alta', 'f_alta', 'alta'],
+  tabFecBajaColumn:      ['fecha_baja', 'fec_baja', 'f_baja', 'baja'],
+  tabFecPagoColumn:      ['fec_pago', 'fecha_pago', 'pago'],
+  tabIdCentroTrabColumn: ['id_centro_trab', 'centro_trab'],
+  tabIdCategoriaColumn:  ['id_categoria', 'categoria'],
+};
+
+/** Las columnas que cumplen con la palabra más precisa que aparezca. Un concepto nunca: «2010-FALTAS» dice «alta». */
+function columnasDe(tabHeaders, words) {
+  const columnas = tabHeaders.filter(h => !codeOfColumn(h)).map(h => ({ h, lc: String(h).trim().toLowerCase() }));
+  for (const w of words) {
+    const exacta = columnas.filter(c => c.lc === w);
+    const hits = exacta.length ? exacta : columnas.filter(c => c.lc.includes(w));
+    if (hits.length) return hits.map(c => c.h);
+  }
+  return [];
+}
+
+// Exportada para `tests/conceptMatcher.test.js`: el camino real por el que el Paso 2 propone cada columna.
+export function autoDetectTabExtraConfig(tabHeaders, catalogRows) {
   const catalog = catalogRows || CATALOGO_SEED;
   const lc = h => String(h).toLowerCase();
   const find = (...kws) => tabHeaders.find(h => kws.some(kw => lc(h).includes(lc(kw)))) || '';
+  const deId = key => columnasDe(tabHeaders, TAB_ID_WORDS[key])[0] || '';
 
   const nombre   = find('nombre');
   const apellido = find('apellido');
-  const idCentroTrab = find('id_centro_trab', 'centro_trab');
-  const idCategoria  = find('id_categoria', 'categoria');
 
-  const codeToKey = conceptCodeToKeyFor('tab_control');
-  const conceptMapping = buildParserMapping(tabHeaders, catalog, codeToKey);
-  const dudosas = new Set(clavesDudosas(tabHeaders, catalog, codeToKey, conceptMapping));
+  const conceptMapping = buildParserMapping(tabHeaders, catalog, conceptCodeToKeyFor('tab_control'));
 
   // Lo que el catálogo del cliente no pudo resolver por nombre, se intenta por
   // **código** de concepto (D-039): el nombre del encabezado lo renombra el
   // cliente, el código es estable. Va después del catálogo y no antes porque el
   // catálogo es dato del cliente y los códigos son sólo semilla — así esto no
   // cambia nada de lo que ya resolvía bien, y sólo completa lo que quedaba vacío.
+  // El catálogo estándar no es dato del cliente: trae esos mismos códigos como
+  // alias y también resuelve por código primero.
   //
   // Es lo que le faltaba a GS Pers y a NR: hasta acá el único con fallback era
   // Brutos, y encima el suyo era letra muerta contra un Tabulado real, porque
   // buscaba una columna llamada `'1003'` cuando Meta4 la exporta
   // `'1003-SUELDO'`. `buildColByCode` cubre los dos formatos.
   const colByCode = buildColByCode(tabHeaders);
-  // El código también le gana a un parecido: «8805» es el descuento de cochera, «COCHERA_IG» sólo se le parece.
-  const porCodigo = new Set();
   for (const [key, code] of Object.entries(TAB_CODE_SEEDS)) {
-    if ((!conceptMapping[key] || dudosas.has(key)) && colByCode[code]) {
-      conceptMapping[key] = colByCode[code];
-      dudosas.delete(key);
-      porCodigo.add(colByCode[code]);
-    }
-  }
-  const sugeridas = {};
-  for (const key of dudosas) {
-    if (!porCodigo.has(conceptMapping[key])) sugeridas[key] = conceptMapping[key];
-    delete conceptMapping[key];
+    if (!conceptMapping[key] && colByCode[code]) conceptMapping[key] = colByCode[code];
   }
 
-  const valores = {
+  return {
     ...conceptMapping,
     tabNombreColumn:      (nombre && nombre !== apellido) ? nombre : '',
     tabApellido1Column:   (apellido && apellido !== nombre) ? apellido : '',
-    tabFecAltaColumn:     find('fecha_alta', 'fec_alta', 'f_alta', 'alta'),
-    tabFecBajaColumn:     find('fecha_baja', 'fec_baja', 'f_baja', 'baja'),
-    tabFecPagoColumn:     find('fec_pago', 'fecha_pago', 'pago'),
-    tabIdCentroTrabColumn: idCentroTrab,
-    tabIdCategoriaColumn:  idCategoria,
+    tabFecAltaColumn:     deId('tabFecAltaColumn'),
+    tabFecBajaColumn:     deId('tabFecBajaColumn'),
+    tabFecPagoColumn:     deId('tabFecPagoColumn'),
+    tabIdCentroTrabColumn: deId('tabIdCentroTrabColumn'),
+    tabIdCategoriaColumn:  deId('tabIdCategoriaColumn'),
   };
-  return { valores, sugeridas };
+}
+
+/** De lo que propone `autoDetectTabExtraConfig`, lo que no se usa solo: se ofrece para que alguien lo confirme (D-165). */
+export function dudosasDelTabulado(tabHeaders, catalogRows, detected) {
+  const varias = Object.entries(TAB_ID_WORDS).filter(([key, words]) => detected[key] && columnasDe(tabHeaders, words).length > 1);
+  return new Set([...clavesDudosas(tabHeaders, catalogRows, conceptCodeToKeyFor('tab_control'), detected), ...varias.map(([key]) => key)]);
 }
 
 /**
@@ -1901,14 +1943,15 @@ export function renderTabExtraConfig(container, state, root, { hasBrutos, hasGsP
 
   const catalogRows = state.catalog?.rows || CATALOGO_SEED;
 
-  let sugeridas = {};
+  const sugeridas = {};
   if (tabHeaders.length > 0) {
     state.tabExtraConfig = alignTabConfig(state.tabExtraConfig, tabHeaders);
     const detected = autoDetectTabExtraConfig(tabHeaders, catalogRows);
-    sugeridas = detected.sugeridas;
+    const dudosas = dudosasDelTabulado(tabHeaders, catalogRows, detected);
     let anyNew = false;
-    for (const [k, v] of Object.entries(detected.valores)) {
+    for (const [k, v] of Object.entries(detected)) {
       const actual = state.tabExtraConfig[k];
+      if (dudosas.has(k)) { sugeridas[k] = v; continue; }
       if (v && shouldAutoFillTabValue(actual, tabHeaders)) {
         state.tabExtraConfig[k] = v;
         anyNew = true;
@@ -2001,8 +2044,9 @@ export function renderTabExtraConfig(container, state, root, { hasBrutos, hasGsP
   // Arriba, sólo lo que hay que contestar: lo que bloquea y no está, y lo que tiene columna pero trae otra cosa.
   // Lo demás queda plegado (D-165). Lo recién contestado no se va de la vista hasta que se redibuja el paso.
   const recien    = state.tabRecienRespondidas ??= new Set();
+  const dejadas   = state.tabDejadasSinColumna ??= new Set();
   const raroDe    = r => !!r.val && !!checkColumnType(columnValues(state.tab?.parsedRows, r.val), typeOfKey('tab_control', r.f.key));
-  const aPedir    = new Set(resueltos.filter(r => (r.esBloqueante && !r.lista) || r.vieja || (!r.lista && sugeridas[r.f.key]) || raroDe(r) || recien.has(r.f.key)).map(r => r.f.key));
+  const aPedir    = new Set(resueltos.filter(r => (r.esBloqueante && !r.lista) || r.vieja || (!r.lista && sugeridas[r.f.key] && !dejadas.has(r.f.key)) || raroDe(r) || recien.has(r.f.key)).map(r => r.f.key));
   const faltan    = resueltos.filter(r => r.esBloqueante && !r.lista).length;
   const ocupadas  = resueltos.map(r => r.val).filter(Boolean);
   const conTitulo = lista => lista.filter((f, i) => !f.groupHeader || (lista[i + 1] && !lista[i + 1].groupHeader));
@@ -2170,6 +2214,7 @@ export function renderTabExtraConfig(container, state, root, { hasBrutos, hasGsP
 
   panel.querySelectorAll('[data-tab-extra-vaciar]').forEach(btn => btn.addEventListener('click', async () => {
     delete state.tabExtraConfig[btn.dataset.tabExtraVaciar];
+    dejadas.add(btn.dataset.tabExtraVaciar);
     await guardarConfig();
     renderTabExtraConfig(container, state, root, { hasBrutos, hasGsPers, hasNr });
   }));
@@ -2223,6 +2268,7 @@ function renderStepExecute(container, state, root) {
                placeholder="Observaciones del analista...">
       </div>
     </div>
+    <div id="js-tab-origin" style="max-width:680px;margin-bottom:var(--sp-3);"></div>
     <div class="alert alert--info" style="margin-bottom:var(--sp-3);">
       <strong>Cliente:</strong> ${esc(state.client.name)}<br>
       <strong>Controles:</strong> ${esc(ctrlList)}<br>
@@ -2242,8 +2288,13 @@ function renderStepExecute(container, state, root) {
     <p class="text-sm text-muted" style="text-align:center;margin-top:var(--sp-2);">Sin salir de esta pantalla</p>
   `;
 
+  const paintTabOrigin = () => renderTabOrigin(container.querySelector('#js-tab-origin'), {
+    tab: usesTab(state) ? state.tab : null, period: state.period, client: state.client,
+  });
+  paintTabOrigin();
   container.querySelector('#js-period-select').addEventListener('change', e => {
     state.period = e.target.value;
+    paintTabOrigin();
   });
   container.querySelector('#js-notes-input').addEventListener('input', e => {
     state.notes = e.target.value;
@@ -2260,7 +2311,7 @@ function renderStepExecute(container, state, root) {
 }
 
 function renderInlineResults(container, state, root) {
-  container.innerHTML = `<div id="js-inline-results"></div>`;
+  container.innerHTML = `${originNoticesHtml(state.lastRunWarnings)}<div id="js-inline-results"></div>`;
 
   const tiers = Object.values(state.lastRunTierByControlId || {});
   // "Sin controlar" (D-118): ni rojo ni aprobado. Si es lo único que queda, la barra va en amarillo.
@@ -2529,7 +2580,10 @@ async function executeControls(state, container, root) {
     // ejecutar, que es la única oportunidad de verlos completos — los de las
     // columnas del Paso 2 no quedan en el mapeo que se guarda de cada archivo.
     // La corrida rápida no se guarda, pero los muestra igual en su pantalla.
-    const runWarnings = collectRunWarnings(runWarningSources(input));
+    const runWarnings = [
+      ...(usesTab(input) ? await tabOriginNotices(input) : []),
+      ...collectRunWarnings(runWarningSources(input)),
+    ];
     state.lastRunWarnings = runWarnings;
 
     // La corrida se guarda recién al final y entera (corrida, archivos y
@@ -2727,6 +2781,7 @@ function runWarningSources(state) {
       fileType:      fileType || fileData.fileType,
       fileName:      fileData.fileName ?? null,
       siglaMismatch: fileData.siglaMismatch === true,
+      readerWarnings: fileData.parseMetadata?.warnings,
       parsedRows:    fileData.parsedRows,
       mapping:       fileData.mapping,
     });

@@ -7,6 +7,8 @@ import { buildParserMapping, dudosasPorLegajo } from './conceptMatcher.js';
 import { CATALOGO_SEED } from '../data/catalogoSeed.js';
 import { leerLibro } from '../utils/leerExcel.js';
 import { filasPorTitulo, filasConLegajo } from './filasPorTitulo.js';
+import { sheetWarnings } from './leerHoja.js';
+import { preserveFormattedTextColumn } from './tabuladoControl.js';
 
 const LEGAJO_ALIASES = ['LEGAJO', 'ID_EMPLEADO', 'LEGAJO_SAP'];
 
@@ -44,10 +46,13 @@ export function parseBrutos(arrayBuffer, mapping) {
   const workbook = leerLibro(arrayBuffer, { type: 'array', cellDates: false });
   const sheet = workbook.Sheets[workbook.SheetNames[0]];
   const { rows, warnings } = filasPorTitulo(sheet, mapping);
+  warnings.push(...sheetWarnings(workbook));
 
   const legajoCol = mapping.legajoColumn?.trim();
   if (!legajoCol) throw new Error('No se configuró la columna de Legajo.');
 
+  // El legajo como se ve en el archivo ("0870"), igual que en el Tabulado.
+  preserveFormattedTextColumn(sheet, rows, legajoCol, { soloCeros: true });
   const parsedRows = filasConLegajo(rows, legajoCol);
 
   return {

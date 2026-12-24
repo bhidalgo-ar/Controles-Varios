@@ -59,6 +59,9 @@
 //                              («Centro de Costo x Empleado» no es el Costo
 //                              Total): evitan el aviso, pero no alcanzan para
 //                              mandar el archivo solo a su casillero (D-165)
+//   siglasAjenas   {string[]}  palabras que, junto con la sigla, dicen que es OTRO
+//                              reporte («Rendimiento por empleado» no es el de
+//                              centros de costo): el archivo se pregunta (D-165)
 //   aliasOf        {string}    comparte la ficha de otro tipo (ver tab_prev_file)
 //   extensions     {string[]}  qué archivos acepta la zona de drop, en minúscula y
 //                              con el punto (`['.csv']`). Sin declarar,
@@ -325,6 +328,7 @@ export const FILE_TYPES = {
   tab_control: {
     label: 'Tabulado (Controles)',
     siglas: ['TABULADO', 'TAB'],
+    siglasAjenas: ['CATEGORIA', 'CATEGORIAS'],
     parse: parseTabuladoControl,
     detectHeaders: detectHeadersTabulado,
     autoDetect: autoDetectTabMapping,
@@ -520,6 +524,7 @@ export const FILE_TYPES = {
   rend_file: {
     label: 'Reporte de Rendimiento',
     siglas: ['RENDIMIENTO', 'REND'],
+    siglasAjenas: ['EMPLEADO', 'EMPLEADOS', 'EE', 'LEGAJO'],
     parse: parseRendimiento,
     detectHeaders: detectHeadersRendimiento,
     autoDetect: autoDetectRendimientoMapping,
@@ -554,6 +559,7 @@ export const FILE_TYPES = {
     label: 'Reporte de Costo Total (por empleado)',
     siglas: ['COSTO_TOTAL', 'COSTO'],
     siglasDebiles: ['COSTO'],
+    siglasAjenas: ['CENTRO', 'CENTROS', 'CC'],
     parse: parseCostoTotal,
     // Trae el legajo en la primera columna, sin título: el detector la nombra
     // para que el Paso 2 la pueda ofrecer (mismo caso que `rend_file`).
@@ -860,6 +866,7 @@ export const FILE_TYPES = {
     label: 'GTN del mes anterior (.xls de Meta4 o el .xlsx que generó la app)',
     dropLabel: 'GTN del mes anterior',
     siglas: ['GTN', 'GROSS'],
+    siglasAjenas: ['ACTUAL'],
     parse: parseGtnGsma,
     detectHeaders: detectHeadersGtnGsma,
     autoDetect: null,
@@ -894,6 +901,7 @@ export const FILE_TYPES = {
   vacaciones_axton_file: {
     label: 'Reporte de Vacaciones (export de Axton)',
     siglas: ['VACACIONES'],
+    siglasAjenas: ['LIQUIDADAS', 'LIQUIDACION', 'LIQUIDACIONES'],
     parse: parseVacaciones,
     detectHeaders: detectHeadersVacaciones,
     autoDetect: null,
@@ -1111,6 +1119,11 @@ export function autoDetectFor(fileType) {
 /** De un mapeo auto-detectado, las claves que hay que mostrarle al analista antes de usarlas. */
 export function dudosasFor(fileType, headers, mapping, catalogRows) {
   return FILE_TYPES[fileType]?.dudosas?.(headers, mapping, catalogRows) || [];
+}
+
+/** Las palabras que desmienten a la sigla de este tipo. */
+export function siglasAjenasFor(fileType) {
+  return FILE_TYPES[fileType]?.siglasAjenas || [];
 }
 
 /** Las siglas que alcanzan solas para saber a qué casillero va un archivo. */

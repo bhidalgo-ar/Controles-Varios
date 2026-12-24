@@ -14,7 +14,7 @@
 
 import { initTabs } from './tabs.js';
 import { getViewPreference, setViewPreference } from './viewPreference.js';
-import { currentTolerance, withTolerance } from '../controls/tolerance.js';
+import { DEFAULT_DIFF_TOLERANCE, currentTolerance, isDiff, withTolerance } from '../controls/tolerance.js';
 
 function esc(str) {
   return String(str ?? '')
@@ -25,10 +25,13 @@ function esc(str) {
 // La variación nunca se codifica sólo por color (verde/rojo no alcanza para
 // daltonismo) — siempre va acompañada de una flecha y un signo.
 
+/** ¿Supera `eps`? Los importes, con la regla de `isDiff`; un `eps` menor al centavo es de cantidades (o 0/Infinity) y va directo. */
+const supera = (v, eps) => (Number.isFinite(eps) && eps >= DEFAULT_DIFF_TOLERANCE ? isDiff(v, eps) : Math.abs(v) > eps);
+
 /** @returns {'up'|'dn'|'eq'} */
 export function mvDir(diff, eps = 0.01) {
   if (diff === null || diff === undefined || !Number.isFinite(diff)) return 'eq';
-  return diff > eps ? 'up' : diff < -eps ? 'dn' : 'eq';
+  return !supera(diff, eps) ? 'eq' : diff > 0 ? 'up' : 'dn';
 }
 
 export function mvArrow(diff, eps = 0.01) {
@@ -44,7 +47,7 @@ export function mvClass(diff, eps = 0.01) {
 /** Número con signo explícito ("+1.234,56" / "−832,10" / "—" si no hay dato). */
 export function fmtSigned(v, { decimals = 2, eps = 0.01 } = {}) {
   if (v === null || v === undefined || !Number.isFinite(v)) return '—';
-  const sign = v > eps ? '+' : '';
+  const sign = v > 0 && supera(v, eps) ? '+' : '';
   return sign + v.toLocaleString('es-AR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
 }
 
@@ -717,7 +720,7 @@ export function diffBadgeHtml(value, { max = 0, decimals = 2, eps = currentToler
   if (value === null || value === undefined || !Number.isFinite(value)) {
     return `<span class="rb-diffbadge rb-diffbadge--warn">${esc(absentLabel || 'sin comparar')}</span>`;
   }
-  const hasDiff = Math.abs(value) > eps;
+  const hasDiff = supera(value, eps);
   if (!hasDiff) return `<span class="rb-diffzero">${fmtSigned(value, { decimals, eps })}</span>`;
   return `<span class="rb-diffbadge rb-diffbadge--error">${fmtSigned(value, { decimals, eps })}</span>${magnitudeBarHtml(value, max)}`;
 }

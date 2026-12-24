@@ -104,6 +104,13 @@ queda **editable por archivo** (`initAcumuladoresMultiUpload` en
 de generación no siempre cae en el mes de los datos, así que el analista lo
 corrige antes de ejecutar. Un archivo sin período asignado hace que `run()`
 devuelva `{ error }` en vez de ejecutar con datos ambiguos.
+**[cambió el 24/12/2026: si el mes propuesto ya lo tiene otro archivo, el período queda vacío. Dos crudos del mismo mes no
+dejan correr, salvo que se tilde «Es del mismo mes, pero de otra empresa». El mismo crudo cargado en dos meses tampoco,
+salvo que no traiga los acumulados o los meses sean de años distintos: ahí sólo avisa. Con dos o más «otra empresa» sin
+columna Empresa se separan por archivo; ver D-143]**
+
+**[cambió el 24/12/2026: quien estaba en un crudo anterior del mismo año y no en el último sale nombrado con sus acumulados y
+deja el control en amarillo. No entra a DATOS; ver D-145]**
 
 ## Entrada múltiple: N crudos, uno por mes
 

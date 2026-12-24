@@ -71,6 +71,18 @@ assert('sin nada raro no hay avisos que inventar', collectRunWarnings([
 ]).length === 0);
 assert('sin archivos no rompe', collectRunWarnings(undefined).length === 0);
 
+// Lo que avisó el lector del archivo (varias hojas, celdas con error) queda con la corrida.
+const delLector = collectRunWarnings([{ fileType: 'tab_control', fileName: 'TAB.xlsx', readerWarnings: ['El archivo trae varias hojas'] }]);
+assert('lo que avisó el lector viaja con la corrida, con el nombre del archivo',
+  delLector.length === 1 && /^Tabulado.*: El archivo trae varias hojas/.test(delLector[0]));
+
+// Un importe suelto que no se puede leer: la columna es la correcta, pero esa celda quedó sin dato.
+const conIlegibles = [100, 200, 'S/D', null, '-', '1.234,56-', '12-B'].map((v, i) => ({ ID_EMPLEADO: String(i + 1), '1003-SUELDO': v }));
+const ilegibles = collectRunWarnings([{ fileType: 'tab_control', parsedRows: conIlegibles, mapping: { tabSalBaseColumn: '1003-SUELDO' } }]);
+assert('los importes ilegibles se cuentan y se muestran; lo vacío y el menos al final no son ilegibles',
+  ilegibles.length === 1 && /1003-SUELDO/.test(ilegibles[0]) && /2 importes no se pueden leer/.test(ilegibles[0])
+  && ilegibles[0].includes('«S/D»') && ilegibles[0].includes('«12-B»') && /sin dato/.test(ilegibles[0]));
+
 // Una columna declarada ausente (⊘) o una clave que no es columna no son avisos.
 assert('una clave de mapeo que no es una columna del archivo no genera aviso',
   columnWarningsOf([{ fileType: 'tab_control', parsedRows: tabRows, mapping: { period: '2026-08' } }]).length === 0);

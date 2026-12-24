@@ -21,6 +21,8 @@
 //
 /* global XLSX */
 import { leerLibro } from '../utils/leerExcel.js';
+import { toNum } from '../utils/currency.js';
+import { sheetRows, firstRowWithData } from './leerHoja.js';
 
 // Las columnas que el asiento necesita, por su título exacto en la desglosada.
 const TITULOS = {
@@ -39,6 +41,9 @@ const TITULO_NOMBRE_CENTRO = 'NOMBRE';
 // dan unas filas de margen por si el export trae un título arriba.
 const MAX_PREAMBULO = 10;
 
+// Una celda con error de Excel: "#N/D", "#¡REF!", "#VALUE!".
+const EXCEL_ERROR = /^#[¡¿]?[A-ZÁÉÍÓÚÑ/0-9_]+[!?]?$/;
+
 const texto = (v) => (v === null || v === undefined ? '' : String(v).trim());
 
 // Con cuántos de los seis títulos una hoja ya se reconoce como la desglosada.
@@ -50,8 +55,7 @@ const MIN_TITULOS_RECONOCIBLE = 4;
  * Lee un importe de Debe o Haber. Devuelve `{ valor, error }`:
  *   · celda vacía → valor `null`, sin error (el control la suma como cero);
  *   · número → ese número;
- *   · texto con formato argentino ("1.234,56", "1234,56") o plano ("1234.56")
- *     → el número que dice;
+ *   · texto → lo que lee `toNum()`, igual que en el resto de los controles;
  *   · texto con un solo punto y tres dígitos detrás ("1.234") → error
  *     'ambiguo': puede ser mil doscientos treinta y cuatro o uno con 234;
  *   · cualquier otro texto ("abc", "Null") → error 'texto'.
@@ -62,18 +66,11 @@ export function leerImporte(v) {
   if (typeof v === 'number') return Number.isFinite(v) ? { valor: v, error: null } : { valor: null, error: 'texto' };
   const s = String(v).replace(/\u00a0/g, ' ').trim();
   if (s === '') return { valor: null, error: null };
-  const signo = s.startsWith('-') ? -1 : 1;
-  const cuerpo = s.replace(/^[-+]/, '');
-  // Un solo punto con exactamente tres dígitos detrás y sin coma: no se sabe si
-  // es separador de miles o decimal.
-  if (/^\d{1,3}\.\d{3}$/.test(cuerpo)) return { valor: null, error: 'ambiguo' };
-  // Argentino: miles con punto (en grupos de tres) y decimales con coma.
-  if (/^\d{1,3}(\.\d{3})+(,\d+)?$/.test(cuerpo) || /^\d+,\d+$/.test(cuerpo)) {
-    return { valor: signo * Number(cuerpo.replace(/\./g, '').replace(',', '.')), error: null };
-  }
-  // Plano: dígitos con o sin punto decimal.
-  if (/^\d+(\.\d+)?$/.test(cuerpo)) return { valor: signo * Number(cuerpo), error: null };
-  return { valor: null, error: 'texto' };
+  const n = toNum(s);
+  // Un solo punto con exactamente tres dígitos detrás y sin coma: `toNum()` lo toma como miles, pero acá va
+  // derecho a un asiento y se le pregunta a quien lo subió. Se mira sin el signo ni la moneda.
+  if (n !== null && /^\d{1,3}\.\d{3}$/.test(s.replace(/[^\d.,]/g, ''))) return { valor: null, error: 'ambiguo' };
+  return n === null ? { valor: null, error: 'texto' } : { valor: n, error: null };
 }
 
 /**
@@ -103,8 +100,10 @@ function columnasDeLaFila(fila) {
 function ubicarDesglosada(workbook) {
   let casi = null;   // la hoja que más se parece a la desglosada, si le falta algo
   for (const nombreHoja of workbook.SheetNames) {
-    const filas = XLSX.utils.sheet_to_json(workbook.Sheets[nombreHoja], { header: 1, defval: null });
-    for (let f = 0; f < Math.min(MAX_PREAMBULO, filas.length); f++) {
+    // Con el texto de los errores ("#N/D"): si vinieran vacíos, el importe se sumaría como cero y la línea sin cuenta se saltearía.
+    const filas = sheetRows(workbook.Sheets[nombreHoja], { errorTexts: true });
+    const primera = firstRowWithData(filas);
+    for (let f = primera; f < Math.min(primera + MAX_PREAMBULO, filas.length); f++) {
       const col = columnasDeLaFila(filas[f]);
       if (!col.incompleta) return { nombreHoja, filas, filaTitulos: f, col };
       const encontrados = Object.keys(TITULOS).length - col.faltan.length;
@@ -188,6 +187,10 @@ export function parseContaNeteo(arrayBuffer) {
     const cuenta = fila[col.cuenta];
     // Sin cuenta no hay línea de asiento: es un renglón vacío o un separador.
     if (texto(cuenta) === '') { sinCuenta++; continue; }
+    if (EXCEL_ERROR.test(texto(cuenta))) {
+      throw new Error(`En la hoja «${nombreHoja}», fila ${f + 1}, la cuenta contable es un error de Excel (${texto(cuenta)}): `
+        + 'esa línea no se puede ubicar en el asiento. Corregí la celda y volvé a subir el archivo.');
+    }
     cuentas.add(texto(cuenta));
     const debe = leerImporte(fila[col.debe]);
     const haber = leerImporte(fila[col.haber]);

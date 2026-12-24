@@ -7,6 +7,7 @@
 // (e-11, 07/12/2026): así el formato de un cliente se puede comparar entre los
 // dos lados. Única diferencia a propósito: de un `como_se_dedujo` se sacó el
 // valor del tipo de cambio de un mes, que es un dato de la planilla del cliente.
+// Y una clave que sólo usa la app: `hojas_ignoradas`.
 //
 // Un cliente nuevo = agregar su bloque acá, con su `como_se_dedujo` en cada
 // mapeo hecho a mano. Deuda anotada: más adelante, un editor en pantalla.
@@ -40,6 +41,7 @@ export const FORMATOS_PLANILLAS = {
     '\'rango_columnas\' (\'B:D\'): cuando en una hoja hay dos tablas lado a lado, cada una se describe como una hoja aparte con su rango.',
     '\'equivalencia_legajo\': cuando la planilla trae el número de empleado del cliente y no el legajo de Meta4, de qué hoja y columnas de la misma planilla sale la equivalencia (\'hoja\', \'col_clave\', \'col_legajo\', \'fila_desde\'). Si la equivalencia no está en la planilla sino en Meta4, se escribe {\'tabla\': nombre del csv de los datos de la corrida sin \'.csv\', \'col_clave\': columna con el número del cliente, \'col_legajo\': columna con el legajo de Meta4, \'origen_meta4\': tabla y campo de Meta4}: se lee en cada corrida, nunca se copia a mano. Si la tabla o la columna no vinieron en los datos, la planilla no se lee y el control dice qué columna falta.',
     '\'mes\': dónde dice la planilla de qué mes es, para compararlo con el período de la corrida (si no coincide o no se puede leer, sale como hallazgo). Dentro de una hoja: {\'donde\': \'nombre_hoja\'} (la hoja se llama NOVIEMBRE) o {\'donde\': \'celda\', \'celda\': \'B2\'}, con \'patron\' y \'rotulo\' opcionales para verificar el rótulo que acompaña al mes (\'rotulo\' es la celda del rótulo; sin \'rotulo\', el patrón se busca en la misma celda). A nivel del formato: {\'donde\': \'nombre_archivo\'}. El mes se lee de una fecha, de un nombre de mes (\'Noviembre 2026\', \'Nov26\') o de números con año (\'2026_11\', \'11-2026\'). Si el formato no declara \'mes\', la nota dice que no se comparó: nunca se adivina.',
+    '\'hojas_ignoradas\' (al lado de \'hojas\'; sólo la usa la app): hojas del libro que no se leen a propósito, cada una con su \'porque\'. Cualquier otra hoja con una tabla que ningún patrón tomó sale como aviso, porque puede ser una hoja de novedades a la que le cambiaron el nombre.',
     '\'criterios\': decisiones de criterio que se pueden cambiar sin tocar el código. Se escriben en tres lugares y gana el más específico: dentro de un formato ("criterios" al lado de "hojas"), dentro del cliente ("criterios" al lado de "formatos") o en "criterios_generales" (para todos los clientes). Lo que no está escrito en ningún lado toma el valor de "criterios_generales". Cada criterio lleva al lado, con un guion bajo adelante, la explicación de qué hace. \'ausencias_incluyen_vacaciones\', \'comparar_fechas_ausencia\' y \'ausencias_en_planilla_novedades\' se leen del cliente o de los generales (no por formato). Un criterio con un nombre o un valor que el script no conoce frena la lectura de la planilla y lo avisa: no se ignora.',
   ],
   criterios_generales: {
@@ -380,6 +382,9 @@ export const FORMATOS_PLANILLAS = {
       {
         nombre: 'GSMA AR inputs (ancho, sin códigos, con el Employee ID del cliente)',
         archivo: 'inputs',
+        hojas_ignoradas: [
+          { hoja: '^hoja1$', porque: 'La carga que arma el analista (legajo de Meta4, código 4013 y valor): repite los importes de teletrabajo de la Input Sheet, no trae novedades propias.' },
+        ],
         _estado: 'Armado el 06/12/2026 por pedido de Guille; el 07/12/2026 se sumaron las columnas en dólares (K y L) con el tipo de cambio de la misma planilla. Probado en una carpeta de prueba con una tabla de equivalencia DE PRUEBA (no es dato de Meta4). Con los datos reales de hoy no corre: falta la columna ID_LEGAJO_SAP en fases_alta.csv (ver _GSMA_pendiente).',
         hojas: [
           {
@@ -446,6 +451,10 @@ export const FORMATOS_PLANILLAS = {
           donde: 'nombre_archivo',
           como_se_dedujo: 'Las hojas NOVEDADES y VACACIONES no dicen el mes en una celda fija; el archivo se llama \'novedades piano november 2026\'.',
         },
+        hojas_ignoradas: [
+          { hoja: '^feriados$', porque: 'El detalle de los feriados trabajados: trae los mismos días que la columna L de la hoja NOVEDADES.' },
+          { hoja: '^bono$', porque: 'La cuenta del bono con el SAC (el 3119): el importe sale de la columna H de la hoja NOVEDADES.' },
+        ],
         hojas: [
           {
             hoja: '^novedades$',

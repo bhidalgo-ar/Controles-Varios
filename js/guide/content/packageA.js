@@ -3,11 +3,11 @@
 export const GUIDE_PACKAGE_A = {
   m4p_netos: {
     crosses: {
-      sentence: 'Compara el neto de cada legajo contra el del mes anterior, sin contar aguinaldo, retroactivos ni pagos fuera de lo común.',
+      sentence: 'Compara el neto y los haberes habituales de cada legajo contra el mes anterior, sin contar aguinaldo, retroactivos ni pagos fuera de lo común.',
       a: { name: 'Neto del mes', detail: 'Todas las pagas del mes, sumadas por legajo' },
       b: { name: 'Neto del mes anterior', detail: 'Mismo legajo, aunque haya cobrado en otra empresa de la base' },
       key: 'Legajo',
-      compares: ['Neto habitual', 'Neto entero, si no hay habitual', 'Anticipo descontado sin pagar', 'Sin neto el mes anterior'],
+      compares: ['Neto habitual', 'Haberes habituales', 'Neto entero, si no hay habitual', 'Anticipo descontado sin pagar', 'Sin neto el mes anterior'],
       output: null,
     },
     screens: [null, null, 'result'],
@@ -26,13 +26,14 @@ export const GUIDE_PACKAGE_A = {
     onDiff: [
       'Empezá por los anticipos descontados sin pagar: salen como probablemente reales. La observación dice cuánto se descontó de más.',
       'En el resto, mirá las columnas "Sacado del mes" y "Sacado del mes anterior": muestran qué haberes y anticipos quedaron fuera del habitual.',
-      'Del aguinaldo y de lo no habitual se saca el bruto, pero sus descuentos quedan y bajan el habitual. Si los haberes habituales casi no se movieron, buscá la causa en los descuentos y en las columnas de Ganancias.',
+      'Si los haberes habituales casi no se movieron, buscá la causa en los descuentos y en las columnas de Ganancias. Si es al revés, y el neto no se movió, hay un descuento o un haber que lo tapa: fijate cuál.',
       'Si el legajo no tuvo neto el mes anterior, confirmá el alta, el reingreso o la vuelta de licencia.',
     ],
     limits: [
-      'Se marca si el habitual varía más del 10 %, o del cargado en "Parámetros del cliente". Si sólo se mueve el neto entero, se informa y no cuenta. Con SAC, sus descuentos pueden bajar el habitual y marcar legajos que están bien.',
-      'Los egresos con liquidación final del mes quedan fuera. Quien cobró el mes anterior y no este tampoco aparece: eso lo mira Dotación.',
+      'Se marca si el neto o los haberes habituales varían más del 10 %, o del cargado en "Parámetros del cliente". Si sólo se mueve el neto entero, se informa y no cuenta.',
+      'Los egresos con liquidación final del mes quedan fuera; quien tuvo una baja y reingresó, no. Quien cobró el mes anterior y no este tampoco aparece: eso lo mira Dotación.',
       'Un haber es no habitual si faltó en alguno de los 3 meses anteriores al controlado. Un premio trimestral, por ejemplo, se saca de los dos meses.',
+      'Lo que un SAC subió de aportes y Ganancias se le devuelve al neto habitual, con un tope. Se mide en el propio legajo y la observación dice cuánto fue. Lo que descuenta de más sigue contando.',
       'El semáforo pasa a rojo cuando queda marcado más del 2 % de los legajos comparados.',
     ],
   },
@@ -107,6 +108,7 @@ export const GUIDE_PACKAGE_A = {
       'Si la base del cliente no tiene SAC imponible, compara los tres aportes sobre el SAC. En ese caso la diferencia es de aportes y no de base.',
       'En un mes sin SAC pagado avisa que no hay nada que medir y queda en amarillo. No es un error.',
       'Si falta el tope de una sola sociedad con SAC, no corre para ninguna. Con más del 2 % de los legajos con SAC marcados, sale en rojo.',
+      'Si los días del semestre vienen en más de una paga del mes y suman más de 180, el legajo sale "A confirmar" y el control queda en amarillo: el tope puede estar calculado de más. Contalos a mano.',
     ],
   },
 
@@ -116,7 +118,7 @@ export const GUIDE_PACKAGE_A = {
       a: { name: 'Sobregiros', detail: 'Lo ajustado por neto negativo en 12 meses' },
       b: { name: 'Recuperos', detail: 'Lo descontado después para recuperarlo, en los mismos 12 meses' },
       key: 'Legajo',
-      compares: ['Sobregiro sin recuperar', 'Recupero de más', 'Recupero en más de 12 meses'],
+      compares: ['Sobregiro sin recuperar', 'Sobregiro viejo con deuda', 'Recupero de más', 'Recupero en más de 12 meses'],
       output: null,
     },
     screens: [null, 'result'],
@@ -134,6 +136,7 @@ export const GUIDE_PACKAGE_A = {
     onDiff: [
       'Saldo positivo: falta recuperar. Fijate si hay un plan de cuotas acordado o si el descuento se cortó.',
       'Saldo negativo: leé la observación. Si nombra un sobregiro viejo, se recuperó en más de 12 meses: verificá el plan acordado. Si no encontró ninguno, se descontó de más, salvo que sea anterior al mes desde el que buscó.',
+      'Si dice "Queda deuda", un sobregiro de hace más de 12 meses todavía no se recuperó del todo. El saldo es lo que falta, y los importes de esa fila cuentan desde el mes del sobregiro.',
       'Si es el sobregiro de este mes, no hay nada para corregir ahora: anotalo y verificá el recupero el mes que viene.',
     ],
     limits: [
@@ -175,6 +178,7 @@ export const GUIDE_PACKAGE_A = {
       'Compara cantidades de días, no importes: un valor por día mal calculado no salta acá.',
       'Lo pagado en tipos de pago donde no se descuentan días, como las quincenas de jornalizados, queda en una columna aparte y no se compara.',
       'El porcentaje es sobre quienes tuvieron vacaciones y se pudieron comparar. En un mes con pocas, un solo caso puede dejarlo en rojo.',
+      'Si un legajo tiene días descontados en una paga y devueltos en otra, puede ser una anulación: lo avisa y el control no sale en verde. Confirmalo en los recibos.',
     ],
   },
 
@@ -213,6 +217,7 @@ export const GUIDE_PACKAGE_A = {
       'Que el CBU sea válido no prueba que sea del empleado: el control mira el largo y los dígitos verificadores.',
       'No compara el banco cargado con el del CBU, salvo que prendas "El banco del maestro es el banco donde se acredita el sueldo" en los parámetros del cliente.',
       'Un legajo con dos observaciones cuenta una sola vez. Los "Probablemente explicado" también cuentan, aunque prendas el parámetro. Con más del 2 % de los liquidados marcados, sale en rojo.',
+      'Mira el dato de pago vigente al último día del mes controlado, aunque el paquete se haya bajado después y la cuenta ya haya cambiado.',
     ],
   },
 
@@ -240,7 +245,7 @@ export const GUIDE_PACKAGE_A = {
     onDiff: [
       'Abrí la solapa "Resumen": en "Chequeos y notas" está la cuenta completa, con las bajas, las altas y los pases.',
       'Alta sin liquidar o baja sin liquidación final: confirmá si se paga el mes que viene, si no cobra por nómina o si faltó liquidarla.',
-      'Liquidado el mes anterior y no este, sin baja: revisá si está de licencia o si se escapó de la liquidación.',
+      'Liquidado el mes anterior y no este: revisá si está de licencia o si se escapó de la liquidación. Si tuvo una baja y volvió a ingresar, la observación lo dice.',
       'Liquidado este mes sin estar el anterior: puede ser un reingreso, la vuelta de una licencia o una final pagada tarde. Verificá las fechas.',
     ],
     limits: [
@@ -248,6 +253,7 @@ export const GUIDE_PACKAGE_A = {
       'Las bajas que se restan son las del mes anterior. Las de este mes todavía cobran su final, por eso siguen en la cuenta.',
       'Los pases también cuentan como legajos para revisar, aunque digan "Probablemente explicado" y la cuenta cuadre.',
       'Mira cantidades y legajos, no importes. Pasa a rojo con más del 2 % de los liquidados marcados.',
+      'Toma como alta del mes a quien ingresó después de la última fecha en que cobró más de la mitad de los liquidados del mes anterior. Un anticipo o una final sueltos no mueven esa fecha.',
     ],
   },
 
@@ -283,6 +289,7 @@ export const GUIDE_PACKAGE_A = {
       'Un contrato que venció antes de este mes y sigue cargado no se avisa.',
       'Una prueba vencida que sigue cargada sale como aviso y no cuenta para el semáforo. Si la modalidad todavía es de prueba, no sale nada hasta el mes siguiente a cumplir 6 meses del alta: revisá esas fechas aparte.',
       'La prueba sin fecha se calcula a los indeterminados, a los que están en modalidad de prueba y a quien no tiene modalidad. En las demás no se calcula.',
+      'Si la tabla de contratos vino sin filas, no hay contratos para mirar y no sale en verde. Si tampoco hay altas para calcular la prueba, sale "Sin controlar".',
     ],
   },
 

@@ -1,0 +1,337 @@
+// lecturaComun.test.js — Cómo se lee un importe, una hoja y el mes de un archivo, en un solo lugar.
+//
+// Un importe que no se puede leer nunca vale 0 ni se adivina: queda sin dato. La tabla
+// de casos es el contrato de `toNum()`, que usan todos los controles. Datos inventados.
+
+import * as XLSXmod from 'xlsx';
+import 'fake-indexeddb/auto';
+import Dexie from 'dexie';
+globalThis.XLSX = XLSXmod;
+globalThis.Dexie = Dexie;
+globalThis.document = { addEventListener: () => {} };
+
+const { toNum, isUnreadableAmount } = await import('./js/utils/currency.js');
+const { errorCells, sheetsWithData, severalSheetsText } = await import('./js/parsers/leerHoja.js');
+const { periodMismatch, periodMismatchText } = await import('./js/controls/otroMes.js');
+
+let ok = 0, fail = 0;
+function assert(desc, val) {
+  if (val) { console.log('✓', desc); ok++; }
+  else     { console.error('✗', desc); fail++; }
+}
+const eq = (desc, got, want) => assert(`${desc} → ${JSON.stringify(want)}${Object.is(got, want) ? '' : ` (dio ${JSON.stringify(got)})`}`, Object.is(got, want));
+
+// ── 1. toNum(): la tabla ─────────────────────────────────────────────────────
+const NB = '\u00a0';
+const LEGIBLES = [
+  // [celda, importe]
+  [1234.56, 1234.56], [0, 0], [-5, -5],
+  ['1.234,56', 1234.56], ['1234,56', 1234.56], ['0,00', 0], [',50', 0.5], ['1.234.567,89', 1234567.89],
+  ['1,234.56', 1234.56], ['1,234,567.89', 1234567.89], ['1,234,567', 1234567],
+  ['1234.56', 1234.56], ['1.5', 1.5], ['1,5', 1.5], ['1234', 1234], ['007', 7],
+  // tres decimales con punto: son miles, salvo que adelante haya un cero solo
+  ['1.234', 1234], ['980.000', 980000], ['12.345.678', 12345678], ['0.125', 0.125], ['-0.125', -0.125], ['1,234', 1.234],
+  // negativos: adelante, atrás, después de la moneda, contables y con menos tipográfico
+  ['-1.234,56', -1234.56], ['1.234,56-', -1234.56], ['1.234,56 -', -1234.56], ['- 1.234,56', -1234.56],
+  ['$ -1.234,56', -1234.56], ['-$ 1.234,56', -1234.56], ['$ 1.234,56-', -1234.56],
+  ['\u22121.234,56', -1234.56], ['\u20131.234,56', -1234.56],
+  ['(1.234,56)', -1234.56], ['($ 1.234,56)', -1234.56], ['$ (1.234,56)', -1234.56], ['(-1.234,56)', -1234.56], ['+1.234,56', 1234.56],
+  // sin centavos: el guion que sigue al punto o a la coma del final no es un menos
+  ['500.-', 500], ['1.234,-', 1234], ['1.234.-', 1234], ['1,234.-', 1234], ['1.234.567.-', 1234567], ['$ 500.-', 500], ['500,--', 500], ['500.- $', 500], ['1.234,\u2013', 1234],
+  ['-500.-', -500], ['(500.-)', -500], ['500-', -500], ['1.234-', -1234],
+  // moneda, espacios y porcentaje
+  ['$ 1.234', 1234], ['$1.234,56', 1234.56], ['ARS 1.234,56', 1234.56], ['U$S 1.234,56', 1234.56], ['1.234,56 USD', 1234.56],
+  [`1${NB}234,56`, 1234.56], [`${NB}1.234,56${NB}`, 1234.56], ['1 234 567,89', 1234567.89], ['8,5%', 8.5], ['21 %', 21],
+  // notación científica
+  ['1,5E+06', 1500000], ['1.23E+11', 123000000000], ['5E-2', 0.05], ['-1,5E+03', -1500],
+];
+for (const [celda, importe] of LEGIBLES) {
+  eq(`toNum(${JSON.stringify(celda)})`, toNum(celda), importe);
+  if (isUnreadableAmount(celda)) assert(`isUnreadableAmount(${JSON.stringify(celda)}) tiene que ser false`, false);
+}
+
+// Sin dato: la celda está vacía o dice que no hay nada. No se avisa.
+for (const celda of [null, undefined, '', '   ', NB, '-', ' - ', '--', '\u2013', 'Null', 'null']) {
+  eq(`toNum(${JSON.stringify(celda)})`, toNum(celda), null);
+  eq(`  …y no es ilegible: ${JSON.stringify(celda)}`, isUnreadableAmount(celda), false);
+}
+
+// Algo escrito que no es un importe: sin dato, y se avisa. Antes varios salían como un número inventado.
+for (const celda of [
+  'S/D', 'abc', '#N/A', '#N/D', '12-B', 'A12', 'Sector 12', '12 días', '1E5', '03-12-2026', '03/12/2026', '2026-12-03', '8:30',
+  ['20', '12345678', '3'].join('-'), '20 345678', '1.234.56', '1,234,56', '12.34,56', '1.2.3', '.', ',', '$', '()', "1'234",
+  true, false, new Date(2026, 11, 3), NaN, Infinity,
+]) {
+  eq(`toNum(${String(celda)})`, toNum(celda), null);
+  eq(`  …y es ilegible: ${String(celda)}`, isUnreadableAmount(celda), true);
+}
+
+// ── 2. La hoja: celdas con error y hojas con datos ───────────────────────────
+const libro = (hojas) => {
+  const wb = XLSXmod.utils.book_new();
+  for (const [nombre, aoa] of hojas) XLSXmod.utils.book_append_sheet(wb, XLSXmod.utils.aoa_to_sheet(aoa), nombre);
+  return wb;
+};
+const deIdaYVuelta = wb => XLSXmod.read(XLSXmod.write(wb, { type: 'array', bookType: 'xlsx' }), { type: 'array' });
+
+const conError = libro([['Hoja1', [['LEGAJO', 'IMPORTE'], ['1', 100], ['2', 200]]]]);
+conError.Sheets.Hoja1.B3 = { t: 'e', v: 0x2A };
+const leido = deIdaYVuelta(conError);
+eq('sheet_to_json devuelve vacía la celda con error (por eso hace falta errorCells)',
+  XLSXmod.utils.sheet_to_json(leido.Sheets.Hoja1, { defval: null })[1].IMPORTE, null);
+const errores = errorCells(leido.Sheets.Hoja1);
+assert('errorCells la encuentra, con fila y columna contadas desde 1', errores.length === 1
+  && errores[0].row === 3 && errores[0].col === 2 && errores[0].ref === 'B3' && errores[0].value === '#N/A');
+eq('una hoja sana no trae ninguna', errorCells(libro([['A', [['X'], [1]]]]).Sheets.A).length, 0);
+eq('una hoja vacía tampoco rompe', errorCells({}).length, 0);
+
+const varias = deIdaYVuelta(libro([['Mayo', [['LEGAJO'], ['1']]], ['Notas', [['Recordatorio']]], ['Junio', [['LEGAJO'], ['1']]]]));
+eq('sheetsWithData: sólo las que tienen más de una fila', sheetsWithData(varias).join(), 'Mayo,Junio');
+assert('severalSheetsText dice cuál se leyó y cuál no', /«Mayo».*No se leyó: «Junio»/.test(severalSheetsText(varias, 'Mayo')));
+eq('…y con una sola hoja con datos no dice nada', severalSheetsText(libro([['A', [['X'], [1]]], ['Notas', [['y']]]]), 'A'), null);
+
+// ── 3. El mes del archivo contra el de la corrida ────────────────────────────
+for (const [fuente, periodo, esperado] of [
+  ['2026-05', '2026-05', null], ['2026-05', '2026-06', '2026-05'],
+  ['Periodo: 05/2026 - 05/2026', '2026-06', '2026-05'], ['Periodo: 05/2026 - 05/2026', '2026-05', null],
+  ['del 01/05/2026 al 31/05/2026', '2026-06', '2026-05'], ['Mayo 2026', '2026-06', '2026-05'], ['may-26', '2026-05', null],
+  ['Liquidación de Septiembre de 2026', '2026-09', null], ['SETIEMBRE 2026', '2026-10', '2026-09'],
+  [{ desde: '01/05/2026', hasta: '31/05/2026' }, '2026-05', null], [{ desde: '2026-05-01', hasta: '2026-05-31' }, '2026-06', '2026-05'],
+  // abarca varios meses: coincide si el de la corrida está adentro
+  [{ desde: '2026-01-01', hasta: '2026-06-30' }, '2026-05', null], [{ desde: '2026-01', hasta: '2026-04' }, '2026-05', '2026-04'],
+  // no se sabe: no se avisa
+  [null, '2026-05', null], ['', '2026-05', null], ['Todas', '2026-05', null], [{ desde: null, hasta: null }, '2026-05', null],
+  ['2026-05', null, null], ['99/2026', '2026-05', null],
+]) {
+  eq(`periodMismatch(${JSON.stringify(fuente)}, ${periodo})`, periodMismatch(fuente, periodo)?.filePeriod ?? null, esperado);
+}
+const texto = periodMismatchText({ fileLabel: 'Tabulado', filePeriod: '2026-05', period: '2026-06' });
+assert('el aviso nombra el archivo y los dos meses', /^Tabulado: .*Mayo 2026.*Junio 2026/.test(texto));
+
+// ── 4. Los lectores ──────────────────────────────────────────────────────────
+const { parseTabuladoControl, detectHeaders } = await import('./js/parsers/tabuladoControl.js');
+const { parseNominaMaestra } = await import('./js/parsers/nominaMaestra.js');
+const { parseResumenLargo } = await import('./js/parsers/resumenLargoExcel.js');
+const { parseTabAxton } = await import('./js/parsers/tabAxtonParser.js');
+
+const xlsx = (...hojas) => XLSXmod.write(libro(hojas.map((aoa, i) => [`Hoja${i + 1}`, aoa])), { type: 'array', bookType: 'xlsx' });
+const htmlXls = (...filas) => new TextEncoder().encode(
+  `<html><body><span>EA: Banfield S.A. | Periodo: 05/2026 - 06/2026 | Tipo: Mensual |</span><table>${filas.join('')}</table></body></html>`).buffer;
+const tr = (tag, celdas) => `<tr>${celdas.map(c => `<${tag}>${c}</${tag}>`).join('')}</tr>`;
+const corta = (fn, re) => { try { fn(); return false; } catch (e) { return re.test(e.message); } };
+const avisosDe = r => (r.parseMetadata.warnings || []).join(' | ');
+
+// Nómina: una columna sin título no corre los importes de las que siguen.
+{
+  const mapping = { legajoColumn: 'LEGAJO', conceptColumnsStartAt: '100' };
+  const r = parseNominaMaestra(xlsx([
+    ['LEGAJO', '100', null, '200', '300', '300'],
+    ['1', 10, 999, 20, 30, 5],
+    ['2', 'S/D', null, null, 0, null],
+    ['Total general', 10, 999, 20, 30, 5],
+  ]), mapping);
+  const [uno, dos] = r.parsedRows;
+  assert('nómina: cada concepto trae su propio importe aunque haya una columna sin título antes', uno['100'] === 10 && uno['200'] === 20);
+  assert('nómina: dos columnas con el mismo título se suman, y se dice', uno['300'] === 35 && /mismo título \(«300»\).*se sumaron/.test(avisosDe(r)));
+  assert('nómina: vacío es "sin dato" y cero es cero', dos['200'] === null && dos['300'] === 0);
+  assert('nómina: lo ilegible no vale 0 y se avisa con la celda', dos['100'] === null && /S\/D/.test(avisosDe(r)) && /B3/.test(avisosDe(r)));
+  assert('nómina: la fila de totales no es un empleado', r.parsedRows.length === 2);
+}
+
+// Resumen largo
+{
+  const r = parseResumenLargo(xlsx([
+    ['LEGAJO', 'CONCEPTO', 'IMPORTE'],
+    ['1', '100', '1.234,56'], ['1', '100', 100], ['1', '200', 'S/D'], ['2', '200', null], ['TOTAL', '100', 1334.56],
+  ]), { legajoColumnLong: 'LEGAJO', conceptCodeColumn: 'CONCEPTO', importColumn: 'IMPORTE' });
+  assert('resumen largo: suma lo legible y deja sin dato lo que no se puede leer', r.parsedRows.length === 2
+    && r.parsedRows[0]['100'] === 1334.56 && r.parsedRows[0]['200'] === null && r.parsedRows[1]['200'] === null);
+  assert('resumen largo: avisa lo ilegible', /S\/D/.test(avisosDe(r)) && /C4/.test(avisosDe(r)));
+}
+
+// Tabulado: el de Axton con Cantidad e Importe por concepto
+{
+  const conCantidad = xlsx([
+    ['Legajo', 'Apellido y Nombre', '1000 - Sueldo Básico', null],
+    [null, null, 'Cant', 'Imp'],
+    ['1', 'SANGUINETTI JAVIER', 30, 500000],
+  ]);
+  assert('Tabulado con Cantidad e Importe: corta al leer los títulos, y nombra la columna',
+    corta(() => detectHeaders(conCantidad), /dos columnas en «1000 - Sueldo Básico»/));
+  assert('…y también al leer las filas', corta(() => parseTabuladoControl(conCantidad, { empleadoColumn: 'Legajo' }), /dos columnas/));
+  assert('una columna sin título y sin datos no frena nada', !corta(() => detectHeaders(xlsx([
+    ['EMPLEADO', '1003-SUELDO', null, 'NETO'], ['1', 100, null, 100]])), /./));
+}
+
+// Tabulado: totales, encabezado repetido, varias hojas, celdas con error
+{
+  const wb = libro([['Mayo', [['EMPLEADO', '1003-SUELDO'], ['1', 100], ['A12', 200], ['EMPLEADO', '1003-SUELDO'], ['3', 0], ['Total general', 300]]],
+    ['Junio', [['EMPLEADO', '1003-SUELDO'], ['1', 999]]]]);
+  wb.Sheets.Mayo.B5 = { t: 'e', v: 0x2A };
+  const r = parseTabuladoControl(XLSXmod.write(wb, { type: 'array', bookType: 'xlsx' }), { empleadoColumn: 'EMPLEADO' });
+  eq('Tabulado: ni el total ni el encabezado repetido son empleados', r.parsedRows.map(f => f.EMPLEADO).join(), '1,A12,3');
+  assert('Tabulado: dice qué hoja leyó y qué celda trae un error de Excel', /«Mayo»/.test(avisosDe(r)) && /«Junio»/.test(avisosDe(r)) && /B5/.test(avisosDe(r)));
+}
+
+// Los demás reportes de una sola hoja también dicen cuál leyeron
+{
+  const { parseCuentasRedefinicion } = await import('./js/parsers/cuentasRedefinicionParser.js');
+  const { parseVacaciones } = await import('./js/parsers/saldoVacacionesParser.js');
+  const cuentas = [['Nombre', 'Codigo'], ['Sueldos', 610101]];
+  const vacaciones = [['Legajo', 'Apellido y Nombre', 'Ingreso', 'Egreso', 'Dias', 'Gozados'], ['1', 'SANGUINETTI JAVIER', '01/01/2020', '', 14, 0]];
+  for (const [nombre, leer, hoja] of [['cuentas de redefinición', parseCuentasRedefinicion, cuentas], ['vacaciones', parseVacaciones, vacaciones]]) {
+    eq(`${nombre}: con una sola hoja no hay aviso`, avisosDe(leer(xlsx(hoja))), '');
+    assert(`${nombre}: con dos, dice cuál leyó y cuál no`, /«Hoja1».*No se leyó: «Hoja2»/.test(avisosDe(leer(xlsx(hoja, hoja)))));
+  }
+}
+
+// Tabulado en HTML: un legajo con letras es un empleado
+{
+  const ancho = 8, relleno = Array(ancho - 3).fill('0,00');
+  const buf = htmlXls(
+    tr('th', ['Legajo', 'Apellido y Nombre', 'CUIL', ...relleno.map((_, i) => `${1000 + i} - C${i}`)]),
+    tr('td', ['1', 'SANGUINETTI JAVIER', '', ...relleno]), tr('td', ['A12', 'FALCIONI JULIO CESAR', '', ...relleno]),
+    tr('td', ['Sucursal Sur', '', '', ...relleno]), tr('td', ['Total sector', '', '', ...relleno]));
+  const r = parseTabuladoControl(buf, { empleadoColumn: 'Legajo' });
+  eq('Tabulado HTML: entra el legajo con letras', r.parsedRows.map(f => f.Legajo).join(), '1,A12');
+  assert('…y la fila que no se pudo ubicar se avisa (el total no)', /\b1 fila/.test(avisosDe(r)));
+  assert('…y dice hasta qué mes abarca', r.parseMetadata.period === '2026-05' && r.parseMetadata.periodTo === '2026-06');
+}
+
+// Tabulado de Axton (cantidad e importe)
+{
+  const r = parseTabAxton(xlsx([
+    ['Legajo', 'Apellido y Nombre', '1000 - Sueldo', null, 'Neto', null],
+    [null, null, 'Cant', 'Imp', 'Cant', 'Imp'],
+    ['A12', 'SANGUINETTI JAVIER', 30, 'S/D', null, 100], ['Subtotal', null, 30, 1, null, 1], ['Sucursal Sur', null, null, null, null, null],
+    ['TOTAL GENERAL', null, 30, 1, null, 100],
+  ]));
+  const filas = r.parsedRows.filter(f => !f.esTotalGeneral);
+  assert('Tabulado de Axton: ni subtotales ni separadores son empleados; el legajo con letras sí', filas.length === 1 && filas[0].legajo === 'A12');
+  assert('…lo ilegible queda sin dato y se avisa', filas[0].imp_1000 === null && filas[0].cant_1000 === 30 && /S\/D/.test(avisosDe(r)));
+}
+
+// ── 5. El Tabulado de otro mes o de otra empresa ─────────────────────────────
+const { tabPeriodNotice, tabCompanyNotice } = await import('./js/ui/tabOrigin.js');
+const { db } = await import('./js/db.js');
+{
+  const tab = (parseMetadata) => ({ parseMetadata });
+  assert('Tabulado de otro mes: avisa', /Mayo 2026.*Junio 2026/.test(tabPeriodNotice(tab({ period: '2026-05' }), '2026-06')));
+  eq('…si abarca el mes de la corrida, no', tabPeriodNotice(tab({ period: '2026-05', periodTo: '2026-06' }), '2026-06'), null);
+  eq('…y si no dice de qué mes es, tampoco', tabPeriodNotice(tab({}), '2026-06'), null);
+
+  const cliente = { code: 'BANFIELD', name: 'Banfield' };
+  eq('Tabulado del cliente: no avisa', await tabCompanyNotice(tab({ empresa: 'Club Banfield S.A.' }), cliente), null);
+  const otra = tab({ empresa: 'Taladro del Sur S.A.' });
+  assert('Tabulado de otra empresa: avisa', /«Taladro del Sur S\.A\.».*Banfield/.test(await tabCompanyNotice(otra, cliente)));
+  const runId = await db.controlRuns.add({ clientCode: 'BANFIELD', period: '2026-05', runAt: '2026-06-01T00:00:00Z' });
+  await db.controlRunFiles.add({ controlRunId: runId, fileType: 'tab_control', fileName: 't.xls', parsedRows: [], parseMetadata: otra.parseMetadata });
+  eq('…y si esa razón social ya vino en una corrida guardada, no vuelve a avisar', await tabCompanyNotice(otra, cliente), null);
+}
+
+// Una columna suelta sin título no es el Tabulado de Axton
+{
+  const suelta = xlsx([['EMPLEADO', '1003-SUELDO', null, '8805-DTO_COCHERA'], ['1', 1500, 30, -10], ['2', 1000, 30, -20]]);
+  const r = parseTabuladoControl(suelta, { empleadoColumn: 'EMPLEADO' });
+  assert('Tabulado: una columna suelta sin título, con números, no frena y se avisa cuál es',
+    r.parsedRows.length === 2 && r.parsedRows[0]['1003-SUELDO'] === 1500 && /columna C .*«1003-SUELDO»/.test(avisosDe(r)) && !corta(() => detectHeaders(suelta), /./));
+  assert('…y si se repite en la mayoría de los conceptos, frena aunque no diga Cant', corta(() => detectHeaders(xlsx([
+    ['EMPLEADO', '1003-SUELDO', null, '8805-DTO_COCHERA', null, '9000-NETO'], ['1', 30, 1500, 1, -10, 1490]])), /dos columnas en «1003-SUELDO»/));
+  assert('…y con la fila que dice Cant alcanza con un concepto', corta(() => detectHeaders(xlsx([
+    ['EMPLEADO', '1003-SUELDO', null, '8805-DTO_COCHERA', '9000-NETO'], [null, 'Cant', 'Imp', 'Imp', 'Imp'], ['1', 30, 1500, -10, 1490]])), /dos columnas/));
+}
+
+// La tabla que no empieza en A1. SheetJS escribe siempre desde A1, así que el archivo se arma con ExcelJS.
+{
+  const { default: ExcelJS } = await import('exceljs');
+  const { parseAcreditaciones } = await import('./js/parsers/acreditacionesParser.js');
+  const { parseTotalesConcepto } = await import('./js/parsers/totalesConceptoParser.js');
+  const { parseExpNov, detectHeaders: titulosExpNov } = await import('./js/parsers/expNovParser.js');
+  const { readTabAxton } = await import('./js/parsers/tabAxtonReader.js');
+  const { parseRendimiento } = await import('./js/parsers/rendimientoParser.js');
+  const { sheetRows } = await import('./js/parsers/leerHoja.js');
+  const NA = { error: '#N/A' };
+  const desdeC2 = async (filas, hoja = 'Hoja1') => {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet(hoja);
+    filas.forEach((f, i) => f.forEach((v, j) => { if (v !== null) ws.getCell(2 + i, 3 + j).value = v; }));
+    const b = await wb.xlsx.writeBuffer();
+    return new Uint8Array(b).buffer;
+  };
+
+  const chica = await desdeC2([['a', NA]]);
+  const hoja = XLSXmod.read(chica, { type: 'array' }).Sheets.Hoja1;
+  eq('el archivo de prueba empieza de verdad en C2', hoja['!ref'], 'C2:D2');
+  assert('sheetRows: cada celda queda en su lugar del Excel, y el error con su texto',
+    JSON.stringify(sheetRows(hoja, { errorTexts: true })) === JSON.stringify([[null, null, null, null], [null, null, 'a', '#N/A']]));
+
+  const a = parseAcreditaciones(await desdeC2([['----'], ['Legajo', 'Apellido y Nombre', 'Liquidacion', 'Neto', 'Listado', 'Fecha Acreditacion'],
+    ['1', 'SANGUINETTI JAVIER', 'Mensual', NA, '10', '05/06/2026'], ['2', 'ALBELLA GUSTAVO', 'Mensual', 1000, '10', '05/06/2026'], ['TOTAL GENERAL', null, null, 2500]]));
+  assert('acreditaciones: el error queda en el Neto, no pisa la fecha, y se dice la fila del Excel',
+    a.parsedRows[0].neto_texto === '#N/A' && a.parsedRows[0].fecha_acreditacion === '2026-06-05' && /fila 4\)/.test(avisosDe(a)));
+
+  const t = parseTotalesConcepto(await desdeC2([['Legajo', 'Centro de Costo', 'Nro', 'Concepto', 'Importe', 'Cuenta Debe', 'Cuenta Haber', 'Liquidacion'],
+    ['1', 'ADMIN', '1000', 'Sueldo', NA, '5101', '2101', 'Mensual'], ['2', 'ADMIN', '1000', 'Sueldo', 1000, '5101', '2101', 'Mensual']]));
+  assert('totales de concepto: el error queda en el Importe y no pisa la cuenta', t.parsedRows[0].importe === '#N/A'
+    && t.parsedRows[0].cuenta_haber === '2101' && /fila 3\)/.test(avisosDe(t)));
+
+  const planilla = await desdeC2([['Legajo', 'Apellido y Nombres', 'Sueldo', 'Premio', 'Horas'], [null, null, 1000, 2000, 3000],
+    ['1', 'SANGUINETTI JAVIER', NA, 500, 8], ['2', 'ALBELLA GUSTAVO', 100, 200, NA]], 'HidalgoExpNov_1');
+  const n = parseExpNov(planilla);
+  eq('novedades: cada error en su concepto, con la fila y la columna del Excel',
+    n.parseMetadata.noParseables.map(x => `${x.codigo}:${x.letraCol}${x.fila}`).join(), '1000:E4,3000:G5');
+  eq('…las novedades sanas no se pisan', n.parsedRows.map(x => `${x.legajo}/${x.codigo}=${x.cantidad}@${x.letraCol}${x.fila}`).join(),
+    '1/2000=500@F4,1/3000=8@G4,2/1000=100@E5,2/2000=200@F5');
+  assert('…ni aparecen columnas de más', n.parseMetadata.columnasSinCodigo.length === 0 && titulosExpNov(planilla).headers.length === 5
+    && titulosExpNov(planilla).preview[0][0] === '1');
+
+  const x = readTabAxton(await desdeC2([['Legajo', 'Apellido y Nombre', 'liquidacion', '1000 - Sueldo', null], [null, null, null, 'Cant', 'Imp'],
+    ['1', 'SANGUINETTI JAVIER', 'Mensual', 30, 1000], [null, 'suelta', null, null, 5], ['TOTAL GENERAL', null, null, 30, 1000]]));
+  assert('Tabulado de Axton: la fila y la letra son las del Excel', x.parsedRows[0].fila === 4 && x.parsedRows[0].imp_1000 === 1000
+    && x.parseMetadata.conceptos[0].letra === 'F' && x.parseMetadata.avisos.some(v => /fila 5\)/.test(v)));
+
+  const mapa = { ccNameColumn: 'CC', precioColumn: 'PRECIO' };
+  assert('rendimiento: los títulos no entran como una fila más',
+    parseRendimiento(await desdeC2([['CC', 'PRECIO'], ['ADMIN', 100]]), mapa).parsedRows.map(f => f.CC).join() === 'ADMIN');
+  const repetido = await desdeC2([['CC', 'PRECIO', 'PRECIO'], ['ADMIN', 100, 5]]);
+  assert('…y las columnas repetidas se nombran con su letra', corta(() => parseRendimiento(repetido, mapa), /\(D y E\)/));
+}
+
+// La hoja que no se leyó, o la que sí, puede estar oculta: el analista no la ve y hay que decírselo.
+{
+  const wb = libro([['Mayo', [['a'], ['1']]], ['Junio', [['a'], ['1']]], ['Julio', [['a'], ['1']]]]);
+  wb.Workbook = { Sheets: [{ name: 'Mayo', Hidden: 0 }, { name: 'Junio', Hidden: 1 }, { name: 'Julio', Hidden: 2 }] };
+  const leido = deIdaYVuelta(wb);
+  const aviso = severalSheetsText(leido, 'Mayo');
+  assert('varias hojas: dice cuál está oculta', /sólo «Mayo»\./.test(aviso) && /«Junio» \(oculta\), «Julio» \(oculta\)/.test(aviso));
+  assert('…también si la oculta es la que se leyó', /sólo «Junio» \(oculta\)/.test(severalSheetsText(leido, 'Junio')) && /No se leyó: «Mayo», «Julio»/.test(severalSheetsText(leido, 'Junio')));
+}
+
+// ── 6. Dos crudos del mismo mes ──────────────────────────────────────────────
+const { repeatedPeriods, withoutRepeatedPeriods } = await import('./js/ui/fileUpload.js');
+{
+  const crudo = (fileName, period, v, extra) => ({ fileName, period, parsedRows: [{ legajo: '1', v }], ...extra });
+  const dicen = entries => repeatedPeriods(entries).map(t => (t === null ? '-' : /mismo archivo/.test(t) ? 'gemelo' : 'repetido')).join();
+  eq('dos meses distintos: nada que decir', dicen([crudo('a', '2026-05', 1), crudo('b', '2026-06', 2)]), '-,-');
+  eq('el mismo mes dos veces: se marcan los dos', dicen([crudo('a', '2026-05', 1), crudo('b', '2026-05', 2)]), 'repetido,repetido');
+  eq('declarado de otra empresa: conviven', dicen([crudo('a', '2026-05', 1), crudo('b', '2026-05', 2, { otraEmpresa: true })]), '-,-');
+  eq('el mismo archivo dos veces no convive aunque se declare', dicen([crudo('a', '2026-05', 1), crudo('a', '2026-05', 1, { otraEmpresa: true })]), '-,gemelo');
+  eq('sin período todavía no hay nada que repetir', dicen([crudo('a', '', 1), crudo('b', '', 2)]), '-,-');
+
+  const propuestos = (ya, nuevos) => withoutRepeatedPeriods(ya, nuevos).map(e => e.period || '-').join();
+  eq('no se propone el mes que ya tiene otro archivo', propuestos([crudo('a', '2026-07', 1)], [crudo('b', '2026-07', 2)]), '-');
+  eq('ni el mismo para dos que se suben juntos', propuestos([], [crudo('a', '2026-07', 1), crudo('b', '2026-07', 2), crudo('c', '2026-06', 3)]), '-,-,2026-06');
+}
+
+// ── 7. Un solo lector de importes ────────────────────────────────────────────
+// Una copia local vuelve a leer "1.234,56-" en positivo o "S/D" como 0.
+{
+  const { readdirSync, readFileSync } = await import('node:fs');
+  const js = readdirSync('js', { recursive: true }).map(String).filter(f => f.endsWith('.js'));
+  const copias = js.filter(f => f.replaceAll('\\', '/') !== 'utils/currency.js'
+    && /(?:function|const|let)\s+(?:toNum|parseAmount)\b\s*(?:\(|=)/.test(readFileSync(`js/${f}`, 'utf8')));
+  assert(`nadie define su propio toNum()${copias.length ? `: ${copias.join()}` : ''}`, copias.length === 0);
+}
+
+console.log(`\n${ok} OK, ${fail} FAIL`);
+if (fail > 0) process.exit(1);

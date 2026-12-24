@@ -19,6 +19,11 @@ const {
   runVariacionesConceptos,
   summarizeVariacionesSueldos,
   gruposParaImprimir,
+  escalaDeLosDosPeriodos,
+  filasCsvVariaciones,
+  htmlParaImprimir,
+  exportVariacionesXlsx,
+  renderVariacionesConceptosResults,
 } = await import('./js/controls/variaciones.js');
 const {
   isHtmlTabulado,
@@ -629,6 +634,13 @@ assert('una columna confirmada que SÍ existe en el archivo no genera huérfanas
     columnas: { anterior: { '2517': 'Otra columna' }, actual: { '2517': 'Otra columna' } },
   }).huerfanas.length === 0);
 
+{
+  const vieja = { '2517': 'Columna Vieja Que Ya No Existe' };
+  const s = summarizeVariacionesSueldos(runConceptos(actHuerfana, prevHuerfana, { columnas: { anterior: vieja, actual: vieja } }));
+  assert('la columna confirmada que no está en NINGUNO de los dos archivos no deja el control en verde',
+    s.status === 'warning' && s.semaforoFloor === 'warn' && s.headline.includes('1 concepto sin comparar'));
+}
+
 // ── Filtro de secciones fantasma en el PDF (gruposParaImprimir) ──────────────
 
 const rConceptoAusenteEnLosDos = runConceptos([
@@ -656,6 +668,148 @@ assert('899999 queda faltante en los dos lados (no existe en ningún Tabulado)',
   rSueldosParcial.faltantes.some(f => f.codigo === '899999' && !f.enPrev && !f.enAct));
 assert('el grupo combinado de Sueldos SÍ entra al PDF porque 1000 tiene dato real',
   gruposParaImprimir(rSueldosParcial.grupos, rSueldosParcial.faltantes).length === 1);
+
+// ── La base del premio cambió entre los dos períodos (OTR-3) ─────────────────
+
+const { htmlDelResumen } = await import('./tests/helpers/solapaResumen.js');
+const { withTolerance, keepTolerance, stampTolerance } = await import('./js/controls/tolerance.js');
+const { semaforoTierOf } = await import('./js/controls/semaforo.js');
+const NOMBRES = ['SANGUINETTI JAVIER', 'FALCIONI JULIO CESAR', 'LUCCHETTI CRISTIAN', 'DATOLO JESUS', 'SILVA SANTIAGO', 'URZI AGUSTIN',
+  'ALBELLA GUSTAVO', 'PALACIO RODRIGO', 'ERVITI WALTER', 'CARRANZA JULIAN', 'RODRIGUEZ JAMES', 'CVITANICH DARIO'];
+/** Corre Conceptos con un importe de 2517 por legajo en cada período (null: presente, sin el concepto). */
+const conPremio = (anteriores, actuales) => {
+  const filas = lista => lista.map((v, i) => fila(String(i + 1), NOMBRES[i], v === null ? {} : { [C2517]: v }));
+  return runConceptos(filas(actuales), filas(anteriores));
+};
+const escalones = (r, legajo) => {
+  const v = r.rows.find(x => x.legajo === String(legajo)).valores['2517'];
+  return `${v.escalonAnterior}→${v.escalonActual}`;
+};
+const grupo2517 = r => r.grupos.find(g => g.key === '2517');
+
+{
+  // La base subió 10 %: 100/70/50 % de 10.000 y después de 11.000. El 4 baja de 100 a 70 de verdad.
+  const r = conPremio([10000, 10000, 7000, 10000, 5000, 5000], [11000, 11000, 7700, 7700, 5500, 5500]);
+  assert('el que siempre estuvo en el 100 % sigue en el 100 %, aunque la base haya subido', escalones(r, 1) === '100→100');
+  assert('los demás escalones tampoco se mueven por el aumento', escalones(r, 3) === '70→70' && escalones(r, 5) === '50→50');
+  assert('el que bajó de verdad, baja', escalones(r, 4) === '100→70');
+  assert('queda dicho de cuánto a cuánto pasó el 100 %',
+    grupo2517(r).cambioDeBase.anterior === 10000 && grupo2517(r).cambioDeBase.actual === 11000);
+  const html = htmlDelResumen(renderVariacionesConceptosResults, r);
+  assert('la pantalla avisa que cambió la base, con los dos importes',
+    /La base de .*2517.* cambió entre los dos períodos/.test(html) && html.includes('10.000,00') && html.includes('11.000,00'));
+}
+{
+  // Con la base redondeada al centavo y un escalón que aparece en un solo período.
+  const r = conPremio([8333.33, 8333.33, 5833.33, 4166.67, 4166.67], [9166.66, 9166.66, 9166.66, 4583.34, 0]);
+  assert('con importes redondeados y un escalón que ya no usa nadie, se reconoce igual',
+    escalones(r, 1) === '100→100' && escalones(r, 3) === '70→100' && escalones(r, 4) === '50→50' && escalones(r, 5) === '50→0');
+}
+{
+  // La base bajó, y en el actual hay más escalones que en el anterior.
+  const r = conPremio([10000, 10000, 5000, 5000], [8000, 5600, 4000, 4000]);
+  assert('sirve también si la base bajó', escalones(r, 1) === '100→100' && escalones(r, 2) === '100→70' && escalones(r, 3) === '50→50');
+}
+{
+  const igual = conPremio([10000, 10000, 5000, 5000], [10000, 7000, 7000, 5000]);
+  assert('sin cambio de base, un escalón que aparece en un solo período no confunde',
+    escalones(igual, 2) === '100→70' && !grupo2517(igual).cambioDeBase && !grupo2517(igual).escalaDudosa);
+  const distintos = conPremio([10000, 10000, 5000, 5000], [10000, 10000, 7000, 7000]);
+  assert('importes en común y ninguna proporción: es la misma escala', escalones(distintos, 3) === '50→70');
+}
+for (const [caso, ant, act] of [
+  ['un solo importe en cada período', [10000, 10000, 10000], [11000, 11000, 11000]],
+  ['importes sin ninguna relación', [10000, 10000, 5000, 5000], [11000, 11000, 7700, 7700]],
+  ['¿se duplicó la base o apareció un escalón?', [10000, 10000, 5000, 5000], [20000, 20000, 10000, 10000]],
+]) {
+  const r = conPremio(ant, act);
+  const html = htmlDelResumen(renderVariacionesConceptosResults, r);
+  assert(`no se puede saber (${caso}): no se muestra porcentaje de escalón`,
+    grupo2517(r).escala === null && r.rows.every(x => x.valores['2517'].escalonAnterior === undefined)
+    && !html.includes('Cómo se movieron los escalones') && !html.includes('Bajaron de escalón'));
+  assert(`no se puede saber (${caso}): y se dice`, html.includes('no se puede saber si cambió la base'));
+}
+assert('un importe libre (uno por empleado) no es una escala ni una duda',
+  (e => e.escala === null && !e.dudosa)(escalaDeLosDosPeriodos([100, 230, 370, 410], [120, 260, 390, 450])));
+{
+  // Una corrida guardada antes de esto no trae los campos nuevos: se dibuja sin avisos inventados.
+  const vieja = structuredClone(rEscala);
+  delete vieja.reaparecidos;
+  const html = htmlDelResumen(renderVariacionesConceptosResults, vieja);
+  assert('una corrida vieja se dibuja igual', html.includes('bajaron de escalón') && !html.includes('cambió la base') && !html.includes('undefined'));
+}
+{
+  // Más de 10 casos: el texto manda a una solapa que existe.
+  const r = conPremio(Array(12).fill(10000), [...Array(11).fill(7000), 10000]);
+  const html = htmlDelResumen(renderVariacionesConceptosResults, r);
+  assert('"+1 más" manda a la solapa Planilla (no hay ninguna que se llame Detalle)',
+    html.includes('+1 más — en la solapa «Planilla»') && !html.includes('«Detalle»'));
+}
+
+// ── Un concepto marcado "no se liquidó" que vuelve a traer importe ───────────
+
+{
+  const igual = [fila('1', 'SANGUINETTI JAVIER', { [C2517]: '1.000,00', [C2519]: '300,00' }),
+                 fila('2', 'FALCIONI JULIO CESAR', { [C2517]: '1.000,00', [C2519]: '200,00' })];
+  const marcado = { '2517': C2517, '2519': null };
+  const r = runConceptos(igual, igual, { columnas: { anterior: marcado, actual: marcado } });
+  assert('se informa de qué lado, qué columna, cuánto y en cuántos legajos',
+    r.reaparecidos.length === 2 && r.reaparecidos.every(c => c.id === '2519' && c.col === C2519 && c.total === 500 && c.legajos === 2));
+  assert('se respeta lo que marcó el analista: queda sin computar', r.rows.every(x => x.valores['2519'].actual === null));
+  const s = summarizeVariacionesSueldos(r);
+  assert('sin ninguna variación, igual no sale en verde', s.unitsWithDiff === 0 && semaforoTierOf(s) === 'warn');
+  assert('y la tarjeta lo dice', s.headline.includes('1 concepto sin comparar'));
+  assert('la pantalla dice qué hacer',
+    /2519.*está marcado como «no se liquidó».*"Conceptos a comparar"/.test(htmlDelResumen(renderVariacionesConceptosResults, r)));
+
+  const enCero = igual.map(f => ({ ...f, [C2519]: '0,00' }));
+  assert('si la columna viene en cero no se avisa nada',
+    runConceptos(enCero, enCero, { columnas: { anterior: marcado, actual: marcado } }).reaparecidos.length === 0);
+  assert('sin nada marcado tampoco', runConceptos(igual, igual).reaparecidos.length === 0);
+  const vieja = structuredClone(r); delete vieja.reaparecidos;
+  assert('una corrida vieja sin el dato conserva su color', semaforoTierOf(summarizeVariacionesSueldos(vieja)) === 'ok');
+}
+assert('si falta un archivo sale "Sin controlar", no en rojo',
+  semaforoTierOf(summarizeVariacionesSueldos(runSueldos(iguales, []))) === 'unchecked');
+
+// ── Lo que se exporta (PAN-4, CRU-11c y CRU-11d) ─────────────────────────────
+
+{
+  const r = stampTolerance(runConceptos([
+    fila('1', 'SANGUINETTI JAVIER', { [C2517]: 1050.1 }), fila('2', 'FALCIONI JULIO CESAR', { [C2517]: 1500.3 }), fila('3', 'LUCCHETTI CRISTIAN', { [C2517]: 700 }),
+  ], [
+    fila('1', 'SANGUINETTI JAVIER', { [C2517]: 1000 }), fila('2', 'FALCIONI JULIO CESAR', { [C2517]: 1000.1 }),
+  ]), 100);
+  const g = r.grupos.filter(x => x.key === '2517');
+  // Como el botón: se arma al dibujar y se aprieta después.
+  const csv = withTolerance(100, () => keepTolerance(() => filasCsvVariaciones(r.rows, g)))();
+  assert('CSV: sólo lo que supera el monto de la corrida ($ 50 no entra con el monto en $ 100)', csv.map(f => f[1]).join() === '2,3');
+  assert('CSV: importes con coma y dos decimales, sin la cola de la cuenta',
+    csv[0].slice(3).join('|') === '1.000,10|1.500,30|S|500,20|50,01');
+  assert('CSV: el período sin el concepto va vacío y el porcentaje dice "s/base"', csv[1][3] === '' && csv[1][7] === 's/base');
+
+  const { default: ExcelJS } = await import('exceljs');
+  const antes = { window: globalThis.window, crear: URL.createObjectURL };
+  let blob = null;
+  globalThis.window = { ExcelJS };
+  document.createElement = () => ({ click() {} });
+  document.body = { appendChild() {}, removeChild() {} };
+  URL.createObjectURL = b => { blob = b; return 'blob:x'; };
+  await exportVariacionesXlsx(r, r.rows);
+  globalThis.window = antes.window; URL.createObjectURL = antes.crear; delete document.createElement; delete document.body;
+  const wb = new ExcelJS.Workbook();
+  await wb.xlsx.load(await blob.arrayBuffer());
+  const hoja = wb.getWorksheet('2517');
+  assert('Excel: la columna Modificación usa el monto de la corrida',
+    [6, 7, 8].map(n => hoja.getRow(n).getCell(5).value).join() === 'N,S,S');
+  assert('Excel: los importes siguen siendo números', typeof hoja.getRow(7).getCell(6).value === 'number');
+
+  const pdf = htmlParaImprimir(r, r.rows);
+  assert('PDF: sin razón social en el Tabulado se marca que falta, no se inventa una',
+    pdf.includes('<h1>[FALTA: razón social — el Tabulado no la declara]</h1>') && !/OPmobility/.test(pdf));
+  assert('PDF: con razón social va la del archivo',
+    htmlParaImprimir({ ...r, empresa: 'Empresa Demo S.A.' }, r.rows).includes('<h1>Empresa Demo S.A.</h1>'));
+}
 
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail > 0) process.exit(1);

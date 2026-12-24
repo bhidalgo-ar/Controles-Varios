@@ -23,6 +23,9 @@
 //
 /* global XLSX */
 import { leerLibro } from '../utils/leerExcel.js';
+import { amountReader, unreadableText } from './importesIlegibles.js';
+import { esTextoDeTotal, pareceLegajo, textoFilasSinLeer } from './filasPorTitulo.js';
+import { severalSheetsText } from './leerHoja.js';
 export { detectHeaders } from './nominaMaestra.js';
 
 const COLS = 14;
@@ -71,32 +74,46 @@ export function parseVariacAxton(arrayBuffer) {
   }
 
   const parsedRows = [];
-  for (const raw of rawRows.slice(1)) {
+  const ilegibles  = [];
+  const sinLeer    = [];
+  const leerImporte = amountReader(sheet);
+  const { r: fila0, c: col0 } = XLSX.utils.decode_range(sheet['!ref']).s;
+  for (let i = 1; i < rawRows.length; i++) {
+    const raw = rawRows[i];
     if (!raw) continue;
+    const importe = c => leerImporte(raw[c], fila0 + i + 1, col0 + c + 1, ilegibles);
     const legajo = norm(raw[0]);
     if (legajo === '') continue;                 // la fila vacía del cierre
-    if (!/^\d+$/.test(legajo)) continue;         // cualquier fila de leyenda
+    if (!pareceLegajo(legajo)) {                 // cualquier fila de leyenda
+      if (!esTextoDeTotal(legajo)) sinLeer.push(fila0 + i + 1);
+      continue;
+    }
     parsedRows.push({
       legajo,
       apellido_nombre: norm(raw[1]),
-      vh_anterior:     toNum(raw[2]),
-      vh_actual:       toNum(raw[3]),
+      vh_anterior:     importe(2),
+      vh_actual:       importe(3),
       mod:             flag(raw[4]),
-      variacion:       toNum(raw[5]),
-      pct_variacion:   toNum(raw[6]),
+      variacion:       importe(5),
+      pct_variacion:   importe(6),
       mod_cbu:         flag(raw[7]),
       puesto_anterior: norm(raw[8]),
       puesto_actual:   norm(raw[9]),
       mod_puesto:      flag(raw[10]),
       alta:            flag(raw[11]),
       baja:            flag(raw[12]),
-      neto:            toNum(raw[13]),
+      neto:            importe(13),
     });
   }
 
   if (parsedRows.length === 0) {
     throw new Error('El reporte de variaciones de Axton no tiene filas con legajo.');
   }
+
+  if (ilegibles.length) avisos.push(`El reporte de Axton trae ${unreadableText(ilegibles)}: quedaron sin dato.`);
+  if (sinLeer.length) avisos.push(textoFilasSinLeer(sinLeer));
+  const variasHojas = severalSheetsText(workbook, workbook.SheetNames[0]);
+  if (variasHojas) avisos.push(variasHojas);
 
   return {
     parsedRows,
@@ -108,6 +125,7 @@ export function parseVariacAxton(arrayBuffer) {
       periodoAnterior: fmtHeaderPeriod(rawRows[0]?.[2]),
       periodoActual:   fmtHeaderPeriod(rawRows[0]?.[3]),
       avisos,
+      ...(avisos.length ? { warnings: avisos } : {}),
       parsedAt: new Date().toISOString(),
     },
   };
@@ -132,15 +150,6 @@ function norm(v) {
 
 function hdrKey(v) {
   return norm(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ');
-}
-
-function toNum(v) {
-  if (v === null || v === undefined) return null;
-  if (typeof v === 'number') return Number.isFinite(v) ? v : null;
-  const s = String(v).replace(/\u00a0/g, '').trim();
-  if (s === '' || s === '-') return null;
-  const n = Number(s.replace(/\./g, '').replace(',', '.'));
-  return isNaN(n) ? null : n;
 }
 
 /** El encabezado de período de Axton llega como serial de Excel: 46204 → '07/2026'. */

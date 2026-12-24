@@ -5,9 +5,10 @@
 // ya tiene un archivo— se pregunta. Un archivo puesto en el casillero equivocado corre igual y da números
 // coherentes: no lo detecta nadie.
 
-import { isAcceptedFile, nameMatchesSiglas, siglasFuertesFor } from './fileTypes.js';
+import { isAcceptedFile, nameMatchesSiglas, siglasAjenasFor, siglasFuertesFor } from './fileTypes.js';
 
-const lleva = (hueco, file) => siglasFuertesFor(hueco.fileType).length > 0 && nameMatchesSiglas(file.name, siglasFuertesFor(hueco.fileType));
+const dice = (file, siglas) => siglas.length > 0 && nameMatchesSiglas(file.name, siglas);
+const lleva = (hueco, file) => dice(file, siglasFuertesFor(hueco.fileType)) && !dice(file, siglasAjenasFor(hueco.fileType));
 
 /**
  * @param {Array<{ name: string }>} files

@@ -28,7 +28,7 @@ export const GUIDE_MARVAL = {
       'Si dos centros difieren por el mismo importe y con signo contrario, buscá en el Tabulado el legajo que cambió de centro de costo en el mes.',
     ],
     limits: [
-      'Compara centros de costo, no personas: dos errores que se compensan adentro del mismo centro y del mismo rubro no se ven.',
+      'Compara centros de costo, no personas: dos errores que se compensan adentro del mismo centro y rubro no se ven. Si un centro viene repetido en el reporte, suma sus renglones y lo avisa.',
       'Sin el Tabulado de la otra empresa, en los centros con retiros quedan sin comparar los retiros y también el costo total.',
       'Un centro con importe que está en un solo archivo cuenta como diferencia. Antes de darlo por faltante, fijate si no figura en el otro con otro código y otro nombre.',
       'Si al reporte le falta indicar una columna, o la celda vino vacía, ese rubro y el costo total quedan sin comparar en los centros donde el Tabulado trae importe. El control no sale en verde.',
@@ -64,7 +64,7 @@ export const GUIDE_MARVAL = {
     ],
     limits: [
       'Los textos tienen que ser iguales letra por letra: «Ventas» y «VENTAS» salen como diferencia.',
-      'Cualquier fecha en F. BAJA cuenta como baja, aunque sea futura. Una baja que todavía liquida no se marca ni entra en la diferencia neta: el Resumen dice cuántas son.',
+      'Cualquier fecha en F. BAJA cuenta como baja, aunque sea futura, salvo que el mismo legajo tenga otra fila activa: es un reingreso. Una baja que todavía liquida no se marca ni entra en la diferencia neta: el Resumen dice cuántas son.',
       'Si un legajo tiene varias liquidaciones en el mes, compara el puesto, el centro y el departamento de la última. En las cantidades por puesto y por centro, si cambió, cuenta en los dos.',
       'El que está en un solo archivo lleva el chip «Sin comparar», pero cuenta como diferencia. Si una columna del Tabulado quedó sin asignar, ese campo no se compara para nadie y el control no sale en verde.',
       'El Excel trae las cantidades por puesto y por centro de costo y, donde no coinciden, los empleados que están de un solo lado, con legajo y nombre. No trae la lista de casos de la Planilla.',
@@ -326,7 +326,7 @@ export const GUIDE_MARVAL = {
       'El FAL se compara por total y no por centro: el asiento lo carga sin centro de costo. Las demás filas sin centro quedan afuera.',
       'Los retiros no se comparan acá: están en Rendimiento vs Tabulado. El costo total no incluye retiros ni FAL, así que puede no coincidir con el que trae el reporte.',
       'Un centro con importe que está en un solo archivo cuenta como diferencia y está en la Planilla con los demás. El que se reparte persona por persona y no se pudo repartir no cuenta, pero el control no sale en verde.',
-      'Si al Rendimiento le falta indicar una columna que la Contabilidad trae, ese rubro y el costo total quedan sin comparar en esos centros, y el control tampoco sale en verde.',
+      'Si al Rendimiento le falta indicar una columna que la Contabilidad trae, o un importe no se puede leer, ese rubro y el costo total quedan sin comparar en esos centros, y el control tampoco sale en verde.',
       'El listado CC x Empleado mueve sólo a la gente de los centros que se reparten persona por persona. Si esa lista está vacía, mueve a todos los que trae.',
     ],
   },
@@ -358,7 +358,7 @@ export const GUIDE_MARVAL = {
     },
     onDiff: [
       'Si frena por centros de costo, el Resumen lista cada dimensión con sus centros. Corregilo en Meta4 y volvé a bajar la desglosada.',
-      'Si frena por importes que no se pudieron leer, revisá esas celdas de Debe o Haber en el archivo y cargalo de nuevo.',
+      'Si frena por importes que no se pudieron leer, revisá esas celdas de Debe o Haber y cargalo de nuevo. Frena con un #N/D y con «1.234», que puede ser mil o uno con decimales.',
       'Si avisa que el detalle viene descuadrado, la diferencia ya estaba en Meta4. Revisala antes de mandar el asiento.',
       'Si quedaron líneas en cero, confirmá si Marval las quiere en el asiento.',
     ],
@@ -402,7 +402,7 @@ export const GUIDE_MARVAL = {
     ],
     limits: [
       'Compara un solo importe, el costo total: no dice en qué rubro está la diferencia, y dos errores que se compensan no se ven.',
-      'Espera un renglón por empleado en el reporte. Si un legajo viene repetido, cada renglón se compara contra su costo total entero.',
+      'Si un legajo viene repetido en el reporte, suma sus renglones antes de comparar y avisa cuántos son. Si uno no se puede leer, queda sin comparar.',
       'La agrupación de conceptos es la misma de Rendimiento vs Tabulado: si la cambiás acá, cambia allá. Los retiros se suman siempre y no figuran en ese panel.',
       'El legajo que está en un solo archivo cuenta como diferencia. La excepción: si cargaste un solo Tabulado, el que falta ahí queda «sin comparar», porque puede ser de la otra empresa.',
       'Un costo total vacío o que no se puede leer queda sin comparar. Con cualquiera de esos casos, el control no sale en verde.',

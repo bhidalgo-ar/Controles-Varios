@@ -84,5 +84,7 @@ escriben acá: Piano es confidencial y el repo es público.
   con "Liquidación: Todas") van en el asiento, como dice la guía del equipo.
 - Si el sistema contable de Piano necesita el `.xls` viejo o el formato de importe con "$", en vez del
   `.xlsx` actual.
-- Si el analista vuelve a guardar el Totales como `.xlsx` con formato de miles sin decimales, el lector
-  compartido toma el texto formateado (deuda del parser común, también de COTY).
+- ~~Si el analista vuelve a guardar el Totales como `.xlsx` con formato de miles sin decimales, el lector
+  compartido toma el texto formateado (deuda del parser común, también de COTY).~~ **[resuelto el 24/12/2026: el
+  lector toma el número de la celda; ver D-143]**. Ese `.xlsx` puede no traer el período, y ahí la app no puede avisar
+  si es de otro mes.

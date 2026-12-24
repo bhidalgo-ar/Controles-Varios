@@ -121,14 +121,15 @@ test('un Rendimiento con otras columnas no se suma y se dice cuál', async ({ pa
   await expect(casillero.locator('[data-multi-rejected]')).toContainText('REND 2.xlsx');
 });
 
-test('una columna que sólo se parece se muestra antes de usarla', async ({ page }) => {
+test('la cochera de Ganancias no se toma por el descuento de cochera: se pregunta', async ({ page }) => {
   await hastaArchivos(page, ['gs_pers']);
   await zona(page).setInputFiles([
     planilla('TAB_dic.xlsx', NOMBRES.map((n, i) => ({ EMPLEADO: String(i + 1), 'APELLIDO Y NOMBRE': n, '4830-GTOS_PERSONALES': 100, '4899-COCHERA_IG': 77 }))),
     planilla('GS_PERS_dic.xlsx', NOMBRES.map((_, i) => ({ LEGAJO: String(i + 1), GTOS_PERSONALES: 100, '4899-COCHERA_IG': 77 }))),
   ]);
   const cochera = page.locator('#js-mapping-form [data-fu-field-group="dtoCocheraColumn"]');
-  await expect(cochera.locator('[data-fu-motivo="parecida"]')).toBeVisible();
+  await expect(cochera).toBeVisible();
+  await expect(cochera.locator('[name="dtoCocheraColumn"]')).toHaveValue('');
   // En el Tabulado queda sin elegir, ofrecida: sin contestar no se sigue.
   await expect(page.locator('[data-tab-extra-panel]')).toContainText('Una sola pregunta');
   await expect(page.locator('[data-tab-extra-key="tabDtoCocheraColumn"]')).toHaveValue('');
@@ -176,7 +177,7 @@ test('cambiar un archivo por uno que no se puede leer no deja el anterior en uso
   await expect(page.locator('#js-next-btn')).toBeEnabled();
   await zona(page).setInputFiles([ilegible('BRUTOS_nuevo.xlsx')]);
   await expect(page.locator('[data-zona-pregunta]')).toContainText('Ese lugar ya tiene un archivo');
-  await expect(page.locator('#js-next-btn')).toBeEnabled();
+  await expect(page.locator('#js-next-btn')).toBeDisabled();
   await page.locator('[data-zona-pregunta] [data-hueco-id="brutos:brutos"]').click();
   await expect(page.locator('[data-hueco="brutos:brutos"] .alert--danger')).toBeVisible();
   await expect(page.locator('#js-next-btn')).toBeDisabled();
@@ -207,4 +208,128 @@ test('una columna opcional que se usaba y ya no viene se dice, y se puede dejar 
   await expect(panel).toContainText('INGRESO_REAL');
   await panel.locator('[data-tab-extra-vaciar="tabFecAltaColumn"]').click();
   await expect(panel).not.toContainText('INGRESO_REAL');
+});
+
+// ── Lo que encontró la segunda auditoría ──
+
+test('soltar un archivo encima de uno cargado lo cambia', async ({ page }) => {
+  await hastaArchivos(page, ['brutos']);
+  await zona(page).setInputFiles([tabulado('TAB_nov.xlsx'), brutos('BRUTOS_dic.xlsx')]);
+  await expect(cargados(page)).toHaveCount(2);
+  await soltar(page, '#js-tab-upload .dropzone--loaded', [tabulado('TAB_dic.xlsx')]);
+  await expect(page.locator('#js-tab-upload .dropzone--loaded')).toContainText('TAB_dic.xlsx');
+  await expect(cargados(page)).toHaveCount(2);
+  // Uno que no se puede leer no saca al que estaba.
+  await soltar(page, '#js-tab-upload .dropzone--loaded', [{ name: 'nota.pdf', buffer: Buffer.from('x') }]);
+  await expect(page.locator('.toast').last()).toContainText('nota.pdf');
+  await expect(page.locator('#js-tab-upload .dropzone--loaded')).toContainText('TAB_dic.xlsx');
+});
+
+test('dos tandas de Rendimientos seguidas entran enteras', async ({ page }) => {
+  await hastaArchivos(page, ['rend_vs_asiento']);
+  const casillero = page.locator('[data-hueco="rend_vs_asiento:rend"]');
+  await zona(page).setInputFiles([rend('REND 1.xlsx')]);
+  await casillero.locator('#js-mapping-form button[type=submit]').click();
+  await expect(casillero.locator('.dropzone__count')).toHaveText('1 archivo');
+  // Sin esperar entre una y otra.
+  const lote = (n) => [rend(`REND ${n}.xlsx`, ` ${n}`)].map(f => ({ name: f.name, b: f.buffer.toString('base64') }));
+  await page.evaluate(lotes => {
+    const input = document.querySelector('[data-zona-input]');
+    for (const lote of lotes) {
+      const d = new DataTransfer();
+      lote.forEach(f => d.items.add(new File([Uint8Array.from(atob(f.b), c => c.charCodeAt(0))], f.name)));
+      input.files = d.files;
+      input.dispatchEvent(new Event('change'));
+    }
+  }, [lote(2), lote(3)]);
+  await expect(casillero.locator('.dropzone__count')).toHaveText('3 archivos');
+  await expect(casillero).toHaveAttribute('data-estado', 'cargado');
+});
+
+test('irse del paso con una pregunta abierta y volver no pierde el archivo', async ({ page }) => {
+  await hastaArchivos(page, ['brutos']);
+  await zona(page).setInputFiles([brutos('BRUTOS_dic.xlsx', 'BASICO_MES'), tabulado('TAB_dic.xlsx')]);
+  const form = page.locator('#js-mapping-form');
+  await form.locator('[name="salBaseColumn"]').selectOption('BASICO_MES');
+  await expect(page.locator('#js-tab-upload .dropzone--loaded')).toBeVisible();
+  await expect(page.locator('#js-next-btn')).toBeDisabled();
+  await page.locator('#js-prev-btn').click();
+  await expect(page.locator('#js-control-rows')).toBeVisible();
+  await page.locator('#js-next-btn').click();
+  await expect(form.locator('[name="salBaseColumn"]')).toHaveValue('BASICO_MES');
+  await form.locator('button[type=submit]').click();
+  await expect(cargados(page)).toHaveCount(2);
+  await expect(page.locator('#js-next-btn')).toBeEnabled();
+});
+
+test('irse del paso apenas se sueltan los archivos no los pierde ni redibuja la pantalla de atrás', async ({ page }) => {
+  await hastaArchivos(page, ['brutos']);
+  const fs = [tabulado('TAB_dic.xlsx'), brutos('BRUTOS_dic.xlsx')].map(f => ({ name: f.name, b: f.buffer.toString('base64') }));
+  await page.evaluate(lote => {
+    const d = new DataTransfer();
+    lote.forEach(f => d.items.add(new File([Uint8Array.from(atob(f.b), c => c.charCodeAt(0))], f.name)));
+    const input = document.querySelector('[data-zona-input]');
+    input.files = d.files;
+    input.dispatchEvent(new Event('change'));
+    document.querySelector('#js-prev-btn').click();
+  }, fs);
+  await expect(page.locator('#js-control-rows')).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect(page.locator('#js-control-rows')).toBeVisible();
+  await page.locator('#js-next-btn').click();
+  await expect(cargados(page)).toHaveCount(2);
+  await expect(page.locator('#js-next-btn')).toBeEnabled();
+  // El paso sigue siendo uno solo y la zona recibe.
+  await page.locator('[data-hueco="brutos:brutos"] #js-replace-btn').click();
+  await zona(page).setInputFiles([brutos('BRUTOS_bis.xlsx')]);
+  await expect(page.locator('[data-hueco="brutos:brutos"] .dropzone--loaded')).toContainText('BRUTOS_bis.xlsx');
+});
+
+test('el catálogo soltado junto con los reportes se lee primero', async ({ page }) => {
+  await hastaArchivos(page, ['brutos']);
+  const catalogo = planilla('CATALOGO.xlsx', [{ 'Código': '7777', 'Descripción': 'BASICO_DEL_MES', 'Nombre': 'BASICO_DEL_MES' }]);
+  const orden = await page.evaluateHandle(() => {
+    const visto = [];
+    document.addEventListener('estado-casillero', e => visto.push(`${e.target.dataset.hueco} ${e.detail}`), true);
+    return visto;
+  });
+  await zona(page).setInputFiles([tabulado('TAB_dic.xlsx'), brutos('BRUTOS_dic.xlsx'), catalogo]);
+  await expect(cargados(page)).toHaveCount(2);
+  const pasos = await orden.jsonValue();
+  const termina = pasos.findIndex(p => /^catalogo (cargado|error)$/.test(p));
+  expect(termina).toBeGreaterThan(-1);
+  expect(termina).toBeLessThan(pasos.indexOf('tab leyendo'));
+});
+
+test('una columna que se dejó sin asignar no se vuelve a ofrecer en la misma sesión', async ({ page }) => {
+  await hastaArchivos(page, ['brutos']);
+  await zona(page).setInputFiles([
+    planilla('TAB_dic.xlsx', NOMBRES.map((n, i) => ({ EMPLEADO: String(i + 1), 'APELLIDO Y NOMBRE': n, '1003-SUELDO': 1000, '1017-A_CTA_FUT_AUMEN': 0, FECHA_ALTA_REC: '01/02/2020', FECHA_ALTA_ANT: '01/02/2010' }))),
+    brutos('BRUTOS_dic.xlsx')]);
+  await expect(cargados(page)).toHaveCount(2);
+  const panel = page.locator('[data-tab-extra-panel]');
+  const dejar = panel.locator('[data-tab-extra-vaciar]');
+  await expect(dejar.first()).toBeVisible();
+  const cuantas = await dejar.count();
+  for (let i = 0; i < cuantas; i++) await dejar.first().click();
+  await expect(dejar).toHaveCount(0);
+  await page.locator('[data-hueco="brutos:brutos"] #js-replace-btn').click();
+  await zona(page).setInputFiles([brutos('BRUTOS_bis.xlsx')]);
+  await expect(cargados(page)).toHaveCount(2);
+  await expect(dejar).toHaveCount(0);
+});
+
+test('destildar un control y volver a elegirlo no obliga a subir sus archivos de nuevo', async ({ page }) => {
+  await hastaArchivos(page, ['brutos', 'gs_pers']);
+  await zona(page).setInputFiles([tabulado('TAB_dic.xlsx'), brutos('BRUTOS_dic.xlsx'), gsPers('GS_PERS_dic.xlsx')]);
+  await expect(cargados(page)).toHaveCount(3);
+  await page.locator('#js-prev-btn').click();
+  await page.locator('#js-control-rows [data-ctrl="brutos"]').click();
+  await page.locator('#js-next-btn').click();
+  await expect(cargados(page)).toHaveCount(2);
+  await page.locator('#js-prev-btn').click();
+  await page.locator('#js-control-rows [data-ctrl="brutos"]').click();
+  await page.locator('#js-next-btn').click();
+  await expect(cargados(page)).toHaveCount(3);
+  await expect(page.locator('#js-next-btn')).toBeEnabled();
 });

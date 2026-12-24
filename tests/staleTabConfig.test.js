@@ -89,6 +89,11 @@ assert('sin encabezados cargados todavía, ningún valor es obsoleto',
 
   const omitida = { tabSalBaseColumn: '1003-SUELDO', tabACuFutAumenColumn: OMITIDO };
   assert('OMITIDO sigue contando como resuelto', claves(omitida, HEADERS) === '' && canGoNext(estado(omitida)) === true);
+  const conCasillero = (estadoDelCasillero) => ({ ...estado(omitida), huecos: [{ nombre: 'Brutos', el: { dataset: { estado: estadoDelCasillero } } }] });
+  assert('un archivo que se está leyendo no deja avanzar', canGoNext(conCasillero('leyendo')) === false);
+  assert('uno con una pregunta abierta tampoco', canGoNext(conCasillero('preguntando')) === false);
+  assert('uno ya cargado sí', canGoNext(conCasillero('cargado')) === true);
+  assert('un archivo sin repartir no deja avanzar', canGoNext({ ...estado(omitida), sinRepartir: [{ file: { name: 'diciembre.xlsx' } }] }) === false);
   assert('sin Tabulado cargado no se da por vieja ninguna columna', claves(vieja, []) === '');
 
   // Los lectores recortan los espacios de los títulos: lo guardado con el espacio sigue valiendo.
@@ -126,7 +131,30 @@ assert('sin encabezados cargados todavía, ningún valor es obsoleto',
   await saveFileProfile('BANFIELD', 'brutos', { legajoColumn: 'LEGAJO ', salBaseColumn: 'NO_ESTA' });
   const { savedMapping } = await resolveInitialMapping('BANFIELD', 'brutos', ['LEGAJO', 'SAL_BASE'], null);
   assert('al subir un reporte, el perfil guardado con espacios arranca con la columna de este archivo',
-    savedMapping.legajoColumn === 'LEGAJO' && savedMapping.salBaseColumn === 'NO_ESTA');
+    savedMapping.legajoColumn === 'LEGAJO');
+
+  // La columna que el sistema renombró no queda en blanco diciendo "sesión anterior": se vuelve a
+  // detectar y, si no aparece, se dice cuál era. Lo demás del perfil no se toca.
+  const { autoDetectFor } = await import('./js/ui/fileTypes.js');
+  const sinDetectar = await resolveInitialMapping('BANFIELD', 'brutos', ['LEGAJO', 'SAL_BASE'], null);
+  assert('una columna guardada que ya no está queda sin asignar, y se dice cuál era',
+    !sinDetectar.savedMapping.salBaseColumn && sinDetectar.missingColumns.salBaseColumn === 'NO_ESTA');
+  const detectada = await resolveInitialMapping('BANFIELD', 'brutos', ['LEGAJO', 'SAL_BASE'], autoDetectFor('brutos_file'));
+  assert('…si la detección la encuentra, viene propuesta y marcada como tal',
+    detectada.savedMapping.salBaseColumn === 'SAL_BASE' && detectada.autoKeys.join() === 'salBaseColumn'
+      && detectada.missingColumns.salBaseColumn === 'NO_ESTA' && detectada.autoDetected === false);
+
+  await saveFileProfile('BANFIELD', 'rend_file', { ccNameColumn: 'CENTRO COSTO', precioColumn: 'PRECIO', provMesColumn: 'PROVISIÓN MES', falColumn: OMITIDO });
+  const rend = ['__EMPTY', 'CENTRO COSTO', 'PRECIO', 'PROVISIÓN SAC MES'];
+  const mes2 = await resolveInitialMapping('BANFIELD', 'rend_file', rend, autoDetectFor('rend_file'));
+  assert('Rendimiento: «PROVISIÓN MES» pasó a llamarse «PROVISIÓN SAC MES» y se propone sola',
+    mes2.savedMapping.provMesColumn === 'PROVISIÓN SAC MES' && mes2.missingColumns.provMesColumn === 'PROVISIÓN MES');
+  assert('…y lo declarado ausente sigue ausente', mes2.savedMapping.falColumn === OMITIDO);
+
+  await saveFileProfile('BANFIELD', 'brutos', { legajoColumn: 'LEGAJO', salBaseColumn: 'VIEJA', aCuFutAumenColumn: 'SAL_BASE' });
+  const tomada = await resolveInitialMapping('BANFIELD', 'brutos', ['LEGAJO', 'SAL_BASE'], autoDetectFor('brutos_file'));
+  assert('una columna que ya usa otro campo no se propone de nuevo',
+    !tomada.savedMapping.salBaseColumn && tomada.savedMapping.aCuFutAumenColumn === 'SAL_BASE');
 }
 
 // ── Los avisos del lector se leen, no sólo se cuentan ────────────────────────

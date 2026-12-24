@@ -204,6 +204,25 @@ test('el buscador encuentra un legajo que quedó fuera de la primera página', a
   await expect(page.locator('table.rb-rubro tfoot')).toContainText('TOTAL de la selección');
 });
 
+test('el buscador ofrece primero el legajo exacto y dice si quedaron más afuera de la lista', async ({ page }) => {
+  await page.goto('/tests/e2e/fixtures/planillaLarga.html');
+  await page.waitForFunction(() => window.__listo);
+  const input = page.locator('.table-search__input');
+  const opciones = page.locator('.table-search__option');
+
+  // El 12 está también en el 112 y en el 120: el que se buscó va primero, y Enter lo elige.
+  await input.fill('12');
+  await expect(opciones.first()).toHaveText(/^12 — /);
+  await input.fill('2');
+  await expect(opciones).toHaveCount(10);
+  await expect(opciones.first()).toHaveText(/^2 — /);
+  await expect(page.locator('.table-search__empty')).toContainText(/Hay \d+ más/);
+  await input.press('Enter');
+  const visibles = page.locator('table.rb-rubro tbody tr:visible:not(.table-show-more-row)');
+  await expect(visibles).toHaveCount(1);
+  await expect(visibles.first()).toContainText('ALBELLA 2');
+});
+
 // ── El buscador y el chip son dos criterios sobre la MISMA selección ─────────
 //
 // Este es el punto de comportamiento que cambió al unificar las dos piezas de la

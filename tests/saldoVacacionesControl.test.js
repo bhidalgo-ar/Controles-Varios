@@ -235,6 +235,46 @@ const rCodigoEditado = correr({ conceptoBaja: '999999 - Otro concepto', mapping:
 assert('el código es semilla: mapping.saldoVacacionesConfig lo pisa', !rCodigoEditado.error, rCodigoEditado.error);
 assert('las semillas son 800172 y 503310', DEFAULT_SALDO_VAC_CONFIG.codigoProvision === '800172' && DEFAULT_SALDO_VAC_CONFIG.codigoBaja === '503310');
 
+// ── 4 bis. Las columnas de la baja: ninguna, o más de una ────────────────────
+// La misma tabla de Axton, con las columnas de concepto que se le pidan.
+function correrConColumnas(conceptos, filas, total, vac) {
+  const pares = (vals) => vals.map(([c, i]) => td(c) + td(i)).join('');
+  const tot = `<tr><td colspan='3'>TOTAL GENERAL</td>${td('')}${pares(total)}${td('')}</tr>`;
+  const html = `<table>${tot}<tr>${['Legajo', 'Apellido y Nombre', 'CUIL', 'Mov.'].map(h => th(h, " rowspan='2'")).join('')}`
+    + `${conceptos.map(c => th(c, " colspan='2'")).join('')}${th('liquidacion', " rowspan='2'")}</tr>`
+    + `<tr>${conceptos.map(() => th('Cant') + th('Imp')).join('')}</tr>`
+    + filas.map(f => `<tr>${td(f.legajo)}${td(f.nombre)}${td('SIN CUIL')}${td('0')}${pares(f.vals)}${td(f.liq)}</tr>`).join('') + `${tot}</table>`;
+  const l = parseLiquidacionesVac(enc(html));
+  return runSaldoVacaciones(parseVacaciones(enc(htmlVacaciones(vac))).parsedRows, [], {
+    legajoKeyMode: 'sin_ceros', liquidacionesRows: l.parsedRows, liquidacionesMeta: l.parseMetadata,
+  });
+}
+{
+  const PROV = '800172 - Provision Vacaciones';
+  const sinBajas = correrConColumnas([PROV], [{ legajo: '1', nombre: 'SANGUINETTI JAVIER', vals: [['10,00', '1.000,00']], liq: LIQ_PROV }],
+    [['10,00', '1.000,00']], [vacRows()[0]]);
+  assert('mes sin bajas (no vino la 503310): genera igual, con la baja en 0',
+    !sinBajas.error && de(sinBajas, 1).bajaDias === 0 && de(sinBajas, 1).saldo === 10, sinBajas.error);
+  assert('mes sin bajas: avisa que la columna no vino, en la pantalla y en la tarjeta',
+    sinBajas.avisos.generales.some(g => g.includes('503310') && g.includes('no hubo bajas'))
+    && summarizeSaldoVacaciones(sinBajas).insights.some(i => i.value === 'No vino'), sinBajas.avisos);
+  assert('mes sin bajas: el .xlsx se arma y las Notas lo dicen',
+    JSON.stringify(armarLibroSaldoVac(ExcelJS, sinBajas).getWorksheet('Notas').getSheetValues()).includes('503310 (no vino en el mes)'));
+
+  const COLS = [PROV, '503310 - Vac. no gozadas 2025', '503310 - Vac. no gozadas 2026'];
+  const filas = [
+    { legajo: '1', nombre: 'SANGUINETTI JAVIER', vals: [['10,00', '1.000,00'], ['', ''], ['', '']], liq: LIQ_PROV },
+    { legajo: '2', nombre: 'FALCIONI JULIO CESAR', vals: [['8,00', '800,00'], ['5,00', '2.500,00'], ['7,00', '3.500,00']], liq: LIQ_BAJA },
+  ];
+  const dos = correrConColumnas(COLS, filas, [['18,00', '1.800,00'], ['5,00', '2.500,00'], ['7,00', '3.500,00']], [vacRows()[0], vacRows()[2]]);
+  assert('503310 en dos columnas: los días de la baja son la suma (5 + 7 = 12)', !dos.error && de(dos, 2).bajaDias === 12
+    && de(dos, 2).importeNoGozadas === 6000 && de(dos, 1).bajaDias === 0, dos.error || dos.filas);
+  assert('503310 en dos columnas: el total de control suma las dos y se avisa',
+    dos.totales.general.bajaCant === 12 && dos.totales.bajaCant === 12 && dos.avisos.generales.some(g => g.includes('2 columnas')));
+  const dosMal = correrConColumnas(COLS, filas, [['18,00', '1.800,00'], ['5,00', '2.500,00'], ['9,00', '3.500,00']], [vacRows()[0], vacRows()[2]]);
+  assert('503310 en dos columnas: si la segunda no cierra con el TOTAL GENERAL, corta', /503310/.test(dosMal.error || ''), dosMal);
+}
+
 const rMezcla = correr({ liq: liqRows().map((f, i) => (i === 4 ? { ...f, liq: 'Liq. Final (Bajas 10-2026)' } : f)) });
 assert('dos períodos en Liquidaciones: error, no adivina', rMezcla.error && rMezcla.error.includes('mezcla períodos'), rMezcla.error);
 const rSinPeriodo = correr({ liq: liqRows().map(f => ({ ...f, liq: 'Provisiones de Septiembre' })) });

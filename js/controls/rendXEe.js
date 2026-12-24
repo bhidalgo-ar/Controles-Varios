@@ -16,13 +16,14 @@
 
 import { COLS, agrupacionDeCorrida, leyendaDeConceptos, conUnidadesDeUnSoloLado } from './rendVsTabu.js';
 import { diffStats, coverageFlags } from './semaforo.js';
-import { isDiff, currentTolerance } from './tolerance.js';
+import { isDiff, currentTolerance, toleranceOfResults } from './tolerance.js';
 import { renderExportMenu } from '../ui/exportMenu.js';
 import { estadoDeFila } from '../ui/tableTools.js';
 import { renderPlanillaPanel } from '../ui/planillaPanel.js';
 import { loadExcelJS, downloadWorkbook, downloadCsv, copyRowsToClipboard } from '../utils/exportData.js';
 import { buildColByCode } from './tabCodes.js';
 import { makeLegajoKey } from '../utils/legajo.js';
+import { groupRowsByLegajo, sumColumn } from './consolidate.js';
 import { formatAmount as fmt, toNum } from '../utils/currency.js';
 import { periodSuffix } from '../utils/dates.js';
 import { resumenStats } from './resumenStats.js';
@@ -152,6 +153,9 @@ export function summarizeRendXEe(results) {
     insights: [
       ...insightTabulados,
       ...avisos.map(a => ({ type: 'warning', label: a, value: '' })),
+      ...(results.legajosRepetidos > 0 ? [{
+        type: 'info', label: 'legajos en más de una fila del reporte: se sumaron', value: results.legajosRepetidos,
+      }] : []),
       ...(n.ilegibles.length > 0 ? [{
         type: 'warning', label: 'legajos con el Costo Total del reporte vacío o ilegible, sin comparar', value: n.ilegibles.length,
       }] : []),
@@ -282,18 +286,22 @@ export function runRendXEe(ctRows, tabRows, mapping) {
   const rows    = [];
   const matched = new Set();
 
-  for (const ctRow of ctRows) {
-    const legajo = norm(ctRow[cm.legajoColumn]);
-    if (!legajo) continue;
-    if (legajo.toLowerCase().startsWith('total')) continue;
+  // El reporte también se consolida: un empleado abierto en dos filas (dos centros de costo) se compara una
+  // vez, por la suma. Con cada fila contra el total del Tabulado, las dos daban una diferencia que no existe.
+  const repPorLegajo = groupRowsByLegajo(
+    (ctRows || []).filter(row => !norm(row[cm.legajoColumn]).toLowerCase().startsWith('total')),
+    cm.legajoColumn, { keyFn: normId });
+  const legajosRepetidos = [...repPorLegajo.values()].filter(g => g.length > 1).length;
 
-    const repTotal = toNum(ctRow[cm.costoTotalColumn]);
-    // Trae algo que no es un importe (un #N/A de Excel): no es lo mismo que vacío.
-    const repIlegible = repTotal === null && norm(ctRow[cm.costoTotalColumn]) !== '';
+  for (const [key, grupo] of repPorLegajo) {
+    const legajo = norm(grupo[0][cm.legajoColumn]);
+    // Trae algo que no es un importe (un #N/A de Excel): no es lo mismo que vacío. Si pasa en una de sus filas,
+    // la suma de las otras no es su Costo Total.
+    const repIlegible = grupo.some(row => toNum(row[cm.costoTotalColumn]) === null && norm(row[cm.costoTotalColumn]) !== '');
+    const repTotal = repIlegible ? null : sumColumn(grupo, cm.costoTotalColumn);
 
-    const key = normId(legajo);
-    const tab = key ? (tabByLegajo.get(key) || null) : null;
-    if (tab && key) matched.add(key);
+    const tab = tabByLegajo.get(key) || null;
+    if (tab) matched.add(key);
 
     rows.push({
       legajo,
@@ -350,6 +358,7 @@ export function runRendXEe(ctRows, tabRows, mapping) {
     // de acá en vez de deducirlo.
     tabulados: tabulados.length,
     avisos,
+    legajosRepetidos,
     // El modo de clave de legajo del cliente (D-038), para los cortes cruzados
     // del Resumen.
     legajoKeyMode: mapping.legajoKeyMode || null,
@@ -505,6 +514,8 @@ export function renderRendXEeResults(results, container) {
                 ? 'Se cruzó uno solo. El Tabulado de la otra empresa es opcional, pero sin él sus legajos quedan sin comparar.'
                 : 'No entró ningún Tabulado al cruce.' },
           ...(results.avisos || []).map(a => ({ label: 'Aviso', ok: false, detail: a })),
+          ...(results.legajosRepetidos > 0 ? [{ label: 'Nota', ok: true,
+            detail: `${legajos(results.legajosRepetidos)} en más de una fila del reporte: se sumaron antes de comparar.` }] : []),
         ];
         renderChecks(panel, { heading: 'Chequeos', items: checks });
       }
@@ -578,7 +589,7 @@ function renderRendXEePlanilla(container, { rows, totDif, results }) {
       diff: true, close: true, absentLabel: 'sin comparar',
       // La resta de los totales, no la suma de la columna: los legajos que están
       // de un solo lado suman de un lado y de ninguno del otro.
-      total: () => totDif },
+      total: (filas) => (filas ? filas.reduce((a, r) => a + (r.repTotal ?? 0) - (r.calcTotal ?? 0), 0) : totDif) },
   ];
 
   const csvHeaders = ['Legajo', 'Nombre', 'COSTO TOTAL (Reporte)', ...CATS.map(c => c.label), 'COSTO TOTAL (Calculado)', 'Dif (Reporte - Calculado)'];
@@ -629,6 +640,7 @@ async function exportRendXEeToXlsx(results) {
   };
 
   writeGroupedContractSheet(wb, EXPORT_CONTRACTS.rend_x_ee, rows, {
+    tolerance: toleranceOfResults(results),   // el monto de la corrida, no $ 0,01: el rojo del Excel es el de la pantalla
     totalRow,
     dimIf: r => r.sinTabData || r.soloEnTab,
   });

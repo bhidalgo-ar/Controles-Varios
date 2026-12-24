@@ -29,12 +29,13 @@ const enPantalla = new WeakMap();
 /**
  * @param {HTMLElement} host
  * @param {object} opts
- *   huecos    {Array} casilleros en pantalla: { id, fileType, nombre, para, varios, el, abrir?, ocupado? }
+ *   huecos    {Array} casilleros en pantalla: { id, fileType, nombre, para, varios, el, ocupado? }
  *             Con uno solo la zona no se dibuja (no hay qué repartir), pero las preguntas sí
  *   preguntas {Array} lo que quedó sin repartir; vive en el state del asistente porque el paso se redibuja
  *             cada vez que un archivo cambia lo que otro panel puede ofrecer. Se modifica en el lugar.
+ *   alCambiar {function} avisa que cambiaron las preguntas pendientes
  */
-export function montarZonaDeArchivos(host, { huecos, preguntas }) {
+export function montarZonaDeArchivos(host, { huecos, preguntas, alCambiar = () => {} }) {
   const porId = new Map(huecos.map(h => [h.id, h]));
   // Todo lo de un casillero va de una vez: el que junta varios archivos los lee como una sola tanda.
   const entregar = (entregas, elegido) => {
@@ -43,9 +44,24 @@ export function montarZonaDeArchivos(host, { huecos, preguntas }) {
     for (const [id, files] of porHueco) {
       const h = porId.get(id);
       if (!h) continue;
-      h.abrir?.();
       entregarArchivos(h.el, files, { elegido });
     }
+  };
+
+  // El catálogo propio dice cómo se llaman las columnas de los demás: si viene en la misma tanda, se lee primero.
+  const repartirEntregas = (entregas) => {
+    const delCatalogo = entregas.filter(e => e.huecos.includes('catalogo'));
+    const resto = entregas.filter(e => !delCatalogo.includes(e));
+    if (!delCatalogo.length || !resto.length) { entregar(entregas, false); return; }
+    const { el } = porId.get('catalogo');
+    const alTerminar = ({ detail }) => {
+      if (detail === 'leyendo') return;
+      el.removeEventListener('estado-casillero', alTerminar);
+      // Después de que el asistente guarde el catálogo: el aviso sale un instante antes.
+      queueMicrotask(() => entregar(resto, false));
+    };
+    entregar(delCatalogo, false);
+    el.addEventListener('estado-casillero', alTerminar);
   };
 
   const recibir = (files) => {
@@ -56,7 +72,7 @@ export function montarZonaDeArchivos(host, { huecos, preguntas }) {
     preguntas.push(...r.preguntas);
     // Primero lo que se pregunta: entregar un archivo puede redibujar el paso entero.
     pintarPreguntas();
-    entregar(r.entregas, false);
+    repartirEntregas(r.entregas);
   };
   enPantalla.set(preguntas, recibir);
 
@@ -67,7 +83,7 @@ export function montarZonaDeArchivos(host, { huecos, preguntas }) {
     r.sobrantes.forEach(f => showToast(`"${f.name}" no se usó: ese lugar ya lo ocupó otro archivo.`, 'info'));
     pintarPreguntas();
     if (id) entregar([{ file: pregunta.file, huecos: [id] }], true);
-    entregar(r.entregas, false);
+    repartirEntregas(r.entregas);
   };
 
   const extensiones = [...new Set(huecos.flatMap(h => extensionsFor(h.fileType)))];
@@ -114,6 +130,7 @@ export function montarZonaDeArchivos(host, { huecos, preguntas }) {
       const p = preguntas[Number(btn.dataset.zonaEs)];
       if (p) responder(p, btn.dataset.huecoId || null);
     }));
+    alCambiar();
   }
 
   // Si cambiaron los controles elegidos, un archivo que esperaba respuesta puede tener otros lugares, o ninguno.

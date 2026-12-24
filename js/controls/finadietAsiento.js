@@ -264,6 +264,7 @@ export function runFinadietAsiento(primaryRows, _tabRows, mapping) {
     filasMismaCuenta:    meta.descartadasIguales ?? 0,
     conceptosSinImporte: meta.conceptosSinImporte || [],
     conceptosSinCuenta:  meta.conceptosSinCodigo || [],
+    conceptosMismaCuenta: meta.conceptosMismaCuenta || [],
   };
 }
 
@@ -476,7 +477,8 @@ function faltaEnElAsiento(results) {
 export function summarizeFinadietAsiento(results) {
   if (results.error) {
     return {
-      status: 'error', headline: results.error, insights: [],
+      // Falta el archivo o un dato: no se armó nada, no es una diferencia.
+      status: 'error', sinControlar: true, headline: results.error, insights: [],
       unit: null, unitsTotal: null, unitsWithDiff: null,
       diffTotalAmount: null, worstCase: null, contextNote: null,
     };
@@ -506,6 +508,10 @@ export function summarizeFinadietAsiento(results) {
   }
   if (results.filasSinCuenta > 0) {
     insights.push({ type: 'info', label: 'filas sin cuenta contable, excluidas a propósito', value: results.filasSinCuenta });
+  }
+  // No cambia el color: la misma cuenta al Debe y al Haber no mueve ningún saldo.
+  if (results.filasMismaCuenta > 0) {
+    insights.push({ type: 'info', label: 'filas con la misma cuenta al Debe y al Haber, que no van al asiento', value: results.filasMismaCuenta });
   }
 
   return {
@@ -679,6 +685,19 @@ function renderResumenTab(panel, results) {
         why: 'Normalmente son cantidades o bases informativas. Si alguno es un concepto nuevo que debería asentarse, '
           + 'cargale las cuentas en Meta4 y volvé a bajar el archivo.',
       }),
+    });
+  }
+
+  if (results.filasMismaCuenta > 0) {
+    const why = 'Se anula sola: no mueve el saldo de ninguna cuenta. Normalmente son conceptos base o informativos. Si '
+      + 'alguno debería asentarse, corregile una de las dos cuentas en Meta4 y volvé a bajar el archivo.';
+    // Una corrida guardada antes sabe cuántas filas fueron, pero no de qué conceptos.
+    const items = results.conceptosMismaCuenta?.length
+      ? itemsDeExcluidos(results.conceptosMismaCuenta, { who: 'Misma cuenta en los dos lados', fmt: fmtNum, why })
+      : [{ sev: 'lo', who: 'Misma cuenta en los dos lados', what: `${results.filasMismaCuenta} fila(s) del archivo.`, why }];
+    renderIssues(panel, {
+      heading: `Misma cuenta al Debe y al Haber: ${results.filasMismaCuenta} fila(s) que no van al asiento (informativo, no cambia el color)`,
+      items,
     });
   }
 

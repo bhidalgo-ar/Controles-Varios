@@ -7,17 +7,19 @@
 // El comparativo mes a mes se agrega en bloque 1.10.
 
 import { redondear } from './utils/currency.js';
+import { makeLegajoKey } from './utils/legajo.js';
 
 /**
  * @param {object}   resultsPorGrupo - salida de runMatching()
  * @param {object[]} grouperDefs     - array de agrupadores con { id, name }
  * @param {object[]} nominaRows      - filas originales de la nómina
  * @param {object[]} resumenRows     - filas originales del resumen
+ * @param {Function} [keyFn]         - la clave de legajo del cliente, la misma que usó runMatching()
  */
-export function computeInsights(resultsPorGrupo, grouperDefs, nominaRows, resumenRows) {
+export function computeInsights(resultsPorGrupo, grouperDefs, nominaRows, resumenRows, keyFn = makeLegajoKey()) {
   // Legajos faltantes
-  const legajosNomina  = new Set(nominaRows.map(r => String(r.legajo)));
-  const legajosResumen = new Set(resumenRows.map(r => String(r.legajo)));
+  const legajosNomina  = new Set(nominaRows.map(r => keyFn(r.legajo)).filter(Boolean));
+  const legajosResumen = new Set(resumenRows.map(r => keyFn(r.legajo)).filter(Boolean));
   const missingInResumen = [...legajosNomina].filter(l => !legajosResumen.has(l));
   const missingInNomina  = [...legajosResumen].filter(l => !legajosNomina.has(l));
 

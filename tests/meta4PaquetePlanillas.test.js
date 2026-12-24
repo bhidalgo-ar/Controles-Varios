@@ -845,6 +845,55 @@ const ANCHO = (filas) => ({ 'Novedades Quincena': {
   assert('el formato de prueba no queda cargado', !clientesConFormato().includes('PRUEBA'));
 }
 
+// ── Lo que la planilla trae y no se leía: hojas con otro nombre y filas sin legajo ──
+
+{
+  const avisos = (r) => r.filas.filter(f => f.aviso).map(f => f.obs).join(' | ');
+  const mes = (extra = {}) => ({ ...tabla('A', 1, [[null, null, null, 1500, null, null, null, 4400, 311]]),
+    ...tabla('A', 2, [['CID', 'Leg.', 'CC', 'Bono', 'ID', 'Nombre', 'Vendor', 'Enfermedad', 'Asistencia perfecta'],
+      [901, 1, 'V01', 100, 'x1', 'SILVA SANTIAGO', 'p1', 2, 'SI'], [902, 2, 'V01', null, 'x2', 'ERVITI WALTER', 'p1', null, 'NO']]), ...extra });
+  const vac = tabla('B', 3, [['Leg.', 'Nombre', 'Días a gozar'], [1, 'SILVA SANTIAGO', 14], [2, 'ERVITI WALTER', 7]]);
+  const p = paquete({ val_incidencia: [inc(1, 1500, 100), inc(1, 4400, 2), inc(1, 311, 1), inc(1, 3550, 14), inc(2, 3550, 21)], fases_alta: [fase(1), fase(2)] });
+  const campari = (hojas, calc = calcularPlanilla10) => calc(p, P, { clientCode: 'CAMPARI' }, [libro('Novedades Efectivos.xlsx', hojas)]);
+
+  // El legajo 2 pidió 7 días y le cargaron 21: con la hoja renombrada no se veía en ningún lado.
+  assert('hoja opcional con su nombre: la diferencia de vacaciones se ve', de(campari({ NOVIEMBRE: mes(), Vacaciones: vac }, calcularPlanilla12), 2, 3550)[0]?.alerta);
+  const r = campari({ NOVIEMBRE: mes(), 'Vacaciones Nov': vac });
+  assert('hoja opcional con otro nombre: sale como aviso con el nombre, dice qué hoja falta y el control no queda limpio',
+    /la hoja "Vacaciones Nov" \(3 filas con datos\) no se leyó/.test(avisos(r)) && /ni "vacaciones"/.test(avisos(r)) && r.conteos.avisosLectura === 1 && !!r.fueraDeLegajo?.length, avisos(r));
+  assert('…y el control de ausencias, que es el que la necesitaba, tampoco', campari({ NOVIEMBRE: mes(), 'Vacaciones Nov': vac }, calcularPlanilla12).fueraDeLegajo?.length === 1);
+  const dos = campari({ NOVIEMBRE: mes(), Vacaciones: vac, 'VACACIONES ': vac });
+  assert('dos hojas que pueden ser la misma opcional: no se elige ninguna y se dice', /"Vacaciones" y "VACACIONES " pueden ser la hoja de vacaciones\. No se leyó ninguna/.test(avisos(dos)), avisos(dos));
+  const texto = campari({ NOVIEMBRE: mes(), Aclaraciones: { A1: 'Cualquier duda, avisar', A2: 'Gracias' } });
+  assert('una hoja de texto suelto no es un aviso: sólo la nombra la nota', texto.conteos.avisosLectura === 0 && texto.notas.some(n => /la hoja "Aclaraciones" no se lee como novedades/.test(n)), avisos(texto));
+
+  // Las que no se leen a propósito están declaradas en el formato, cada una con su porqué.
+  assert('formatos: cada hoja ignorada a propósito dice por qué', clientesConFormato().every(c => FORMATOS_PLANILLAS[c].formatos.every(f => (f.hojas_ignoradas || []).every(h => h.hoja && h.porque))));
+  const piano = { NOVEDADES: { ...tabla('A', 1, [['Employee Number', 'Name', 'Department']]), H1: 'Bono', I1: 'On call', L1: 'Feriado trabajado (hs)', M1: 'Bono transporte', N1: 'Vacaciones', S1: 'Extra Salary', A2: 5001, B2: 'URZI AGUSTIN', L2: 16 },
+    SALARIOS: { A1: 'Employee Number', B1: 'Name', A2: 5001, R2: 1 } };
+  const pP = paquete({ val_incidencia: [inc(1, 4450, 2)], fases_alta: [fase(1)] });
+  const correrPiano = (hojas) => calcularPlanilla10(pP, P, { clientCode: 'PIANO' }, [libro('Novedades Piano November 2026.xlsx', hojas)]);
+  const conDetalle = tabla('A', 1, [['Employee Number', 'Horas'], [5001, 16]]);
+  assert('hojas ignoradas a propósito (Feriados y Bono de PIANO) y la de la equivalencia: sin aviso', correrPiano({ ...piano, Feriados: conDetalle, Bono: conDetalle }).conteos.avisosLectura === 0, avisos(correrPiano({ ...piano, Feriados: conDetalle })));
+  assert('…y otra hoja con una tabla sí avisa', /la hoja "Premios" .* no se leyó/.test(avisos(correrPiano({ ...piano, Premios: conDetalle }))));
+
+  // Una novedad de alguien a quien el cliente no le puso el legajo no es un total.
+  const pU = paquete({ val_incidencia: [inc(1, 1500, 100)], fases_alta: [fase(1), fase(2)] });
+  const sinLeg = calcularPlanilla10(pU, P, { clientCode: 'FINADIET' }, [libro('Plantilla Novedades Incidencia V1.xlsx', { Novedades: { ...LARGO_FIJO, C77: 1, H77: 1500, K77: 100, D78: 'ERVITI WALTER', H78: 1500, K78: 250000 } })]);
+  assert('largo: una fila con código y valor y el legajo vacío es un aviso con la fila, y no nombra a la persona',
+    /hoja "Novedades": 1 fila trae una novedad y tiene el legajo vacío \(fila 78\)\. Esa novedad no se comparó/.test(avisos(sinLeg)) && !/ERVITI/.test(JSON.stringify(sinLeg)) && sinLeg.conteos.avisosLectura === 1, avisos(sinLeg));
+  const totalLargo = calcularPlanilla10(pU, P, { clientCode: 'FINADIET' }, [libro('Plantilla Novedades Incidencia V1.xlsx', { Novedades: { ...LARGO_FIJO, C77: 1, H77: 1500, K77: 100, K78: 100 } })]);
+  assert('largo: un total (valor sin código) sigue siendo una nota, no un aviso', totalLargo.conteos.avisosLectura === 0, avisos(totalLargo));
+
+  const ancho = (filas) => calcularPlanilla10(pU, P, { clientCode: 'COPETRO' }, [libro('NOVEDADES JORNALIZ 1 Q Noviembre 2026.xlsx', ANCHO(filas))]);
+  const anchoSin = ancho([[3, 1, 'SILVA SANTIAGO', null, 100], [4, null, 'ERVITI WALTER', 88], [5, null, 'TOTAL', 88, 100], [6, null, null, 88, 100]]);
+  assert('ancho: con nombre y horas y sin legajo es un aviso; el TOTAL y el total sin rótulo, no',
+    /1 fila trae una novedad y tiene el legajo vacío \(fila 4\)/.test(avisos(anchoSin)) && anchoSin.conteos.avisosLectura === 1, avisos(anchoSin));
+  // La fila sin legajo no puede hacer de "total": correría el corte y lo de abajo pasaría por estar debajo del total.
+  const sinCorte = campari({ NOVIEMBRE: mes({ B4: '', D4: 50, A5: 903, B5: 3, D5: 70, F5: 'CVITANICH DARIO' }) });
+  assert('la fila sin legajo no hace de total: lo que sigue no queda "debajo del total"', /legajo vacío/.test(avisos(sinCorte)) && !sinCorte.notas.some(n => /debajo del total/.test(n)), sinCorte.notas);
+}
+
 assert(`legajosAlerta: ${corridasRevisadas()} corridas revisadas, ninguna con conteo incoherente`, corridasRevisadas() > 0, corridasRevisadas());
 
 console.log(`\n${ok} ok, ${fail} fallaron`);

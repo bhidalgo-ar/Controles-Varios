@@ -505,7 +505,7 @@ const NINGUNO_COINCIDE = 'Ningún legajo del reporte de Axton está en los Tabul
 export function summarizePopVariaciones(results) {
   if (results?.error) {
     return {
-      status: 'error', headline: results.error, insights: [],
+      status: 'error', sinControlar: true, headline: results.error, insights: [],
       unit: null, unitsTotal: null, unitsWithDiff: null, diffTotalAmount: null, worstCase: null, contextNote: null,
     };
   }

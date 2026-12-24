@@ -17,11 +17,12 @@
 // Correr desde la raíz del proyecto:
 //   node --input-type=module < tests/vistaEstandar.test.js
 
+const { readdirSync, readFileSync } = await import('node:fs');
 globalThis.document = { addEventListener() {} };
 
 const { rubroGridHtml } = await import('./js/ui/resultBlocks.js');
 const {
-  ESTADOS, estadoOptionsHtml, estadoInicial, estadoDeDiferencia, estadoDeFila, contarEstados,
+  ESTADOS, estadoOptionsHtml, estadoInicial, estadoDeDiferencia, estadoDeFila, contarEstados, rankMatches, selectionSums,
 } = await import('./js/ui/tableTools.js');
 const { reporteColumns } = await import('./js/ui/planillaPanel.js');
 const { fichaCardHtml, fichaBodyHtml } = await import('./js/ui/fichaList.js');
@@ -440,6 +441,39 @@ assert('una columna de tipo num se totaliza; una de texto, no',
 
 assert('una columna sin banda declarada no rompe: queda sin banda, no en `undefined`',
   colsReporte[2].band === '');
+
+// ══════════════════════════════════════════════════════════════════════
+// El buscador y el TOTAL de la selección
+// ══════════════════════════════════════════════════════════════════════
+{
+  const items = [...Array(140)].map((_, i) => ({ text: `${140 - i} — ERVITI WALTER` }));
+  const { found, exact } = rankMatches(items, '13');
+  assert('el legajo exacto va primero, aunque haya más de diez que lo contienen',
+    found.length > 10 && found[0].text.startsWith('13 ') && exact === 1, found.slice(0, 3).map(f => f.text).join(' | '));
+  assert('las demás quedan en el orden de la tabla: primero las que empiezan así',
+    found[1].text.startsWith('139 ') && found[found.length - 1].text.startsWith('113 '));
+  const nombres = rankMatches([{ text: '5 — SILVA SANTIAGO' }, { text: '51 — SILVA SANTIAGO' }], 'silva');
+  assert('buscar por nombre no elige a nadie por su cuenta', nombres.found.length === 2 && nombres.exact === 0);
+}
+{
+  // Un legajo comparado y otro que está sólo en el reporte.
+  const cols = [
+    { key: 'legajo' }, { key: 'rep', num: true }, { key: 'tab', num: true },
+    { key: 'dif', diff: true, total: (rs) => rs.reduce((a, r) => a + (r.tab ?? 0) - (r.rep ?? 0), 0) },
+    { key: 'dif', diff: true, total: () => 999 },
+  ];
+  const filas = [{ rep: 100, tab: 90, dif: -10 }, { rep: 50, tab: null, dif: null }];
+  // `(filas = rows) =>` tiene `length` 0 y se tomaría por un total que no mira la selección.
+  const conDefault = readdirSync('js/controls').filter(f => /total: \(\w+ = /.test(readFileSync(`js/controls/${f}`, 'utf8')));
+  assert('ningún control declara el total de una columna con las filas por defecto', conDefault.length === 0, conDefault);
+  const de = (sel) => Object.fromEntries(selectionSums([null, 1, 2, 3, 4], cols, sel));
+  const t = de(filas);
+  assert('con un filtro puesto la diferencia del TOTAL es la resta de los dos totales que se ven al lado',
+    t[1] === 150 && t[2] === 90 && t[3] === t[2] - t[1], JSON.stringify(t));
+  assert('un total que no mira las filas no se muestra como si fuera el de la selección', t[4] === -10);
+  const solo = de([filas[1]]);
+  assert('sin nadie comparado en la selección no hay diferencia que mostrar, ni en cero', solo[3] === undefined && solo[2] === undefined && solo[1] === 50);
+}
 
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail > 0) process.exit(1);

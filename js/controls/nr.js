@@ -1,6 +1,6 @@
 // nr.js — Control No Remunerativos (Control NR)
 import { diffStats } from './semaforo.js';
-import { isDiff, currentTolerance } from './tolerance.js';
+import { isDiff, currentTolerance, keepTolerance, toleranceOfResults, withTolerance } from './tolerance.js';
 import { renderExportMenu } from '../ui/exportMenu.js';
 import { renderPlanillaPanel, NO_APLICA_REPORTE } from '../ui/planillaPanel.js';
 import { renderFichasPanel } from '../ui/fichaList.js';
@@ -386,6 +386,9 @@ function difsDeLegajo(r, m) {
   return m.esSolo(r) ? m.cuantosConceptos(r) : NR_CONCEPTS.filter(c => isDif(valorDe(r, c).ctrl)).length;
 }
 
+/** En qué archivo no está el empleado, con las mismas palabras que la columna de la pantalla. '' si está en los dos. */
+const faltaEn = r => columnaDeFaltantes([r], REPORTE)[0]?.cell(r) ?? '';
+
 /**
  * La planilla lee filas planas y `runNr` guarda cada concepto anidado en
  * `valores[key] = { nrVal, tabVal, ctrl }`, así que se aplana acá —una vez, como
@@ -463,15 +466,16 @@ function renderNrPlanilla(container, { relevantRows, results, m, controlados }) 
   // Exportar sigue trayendo los 19 conceptos y todos los legajos evaluados: el
   // filtro de pantalla recorta lo que se ve, no lo que se archiva. Las tres
   // columnas por concepto son las mismas que la pantalla y que el `.xlsx`.
-  const csvHeaders = ['Legajo', '# Difs', ...NR_CONCEPTS.flatMap(c => [
+  const csvHeaders = ['Legajo', '# Difs', 'Falta en', ...NR_CONCEPTS.flatMap(c => [
     `${c.label} (NR)`, `${c.label} (Tab)`, `${c.label} (Dif)`,
   ])];
-  const csvRows = () => relevantRows.map(r => [
-    r.legajo, difsDeLegajo(r, m), ...NR_CONCEPTS.flatMap(c => {
+  const tolerance = currentTolerance();
+  const csvRows = keepTolerance(() => relevantRows.map(r => [
+    r.legajo, difsDeLegajo(r, m), faltaEn(r), ...NR_CONCEPTS.flatMap(c => {
       const { nrVal, tabVal, ctrl } = valorDe(r, c);
       return [fmtNum(nrVal), fmtNum(tabVal), fmtNum(ctrl)];
     }),
-  ]);
+  ]));
 
   renderPlanillaPanel(container, {
     columns,
@@ -511,7 +515,7 @@ function renderNrPlanilla(container, { relevantRows, results, m, controlados }) 
       host.appendChild(pie);
     },
     onExport: (exportEl) => renderExportMenu(exportEl, {
-      onExcel: () => exportNrToXlsx({ ...results, rows: relevantRows }, m),
+      onExcel: () => exportNrToXlsx({ ...results, rows: relevantRows }, m, tolerance),
       onCsv:   () => downloadCsv(csvHeaders, csvRows(), `NR_Control_${periodSuffix(results.period)}.csv`),
       onCopy:  () => copyRowsToClipboard(csvHeaders, csvRows()),
     }),
@@ -876,14 +880,16 @@ function renderNrFichas(panel, { relevantRows, results, m, conceptos: controlado
  *  conceptos y todos los legajos evaluados: el filtro de pantalla recorta lo que
  *  se ve, no lo que se archiva. */
 function mountNrExportMenu(exportEl, { rows, results, m }) {
-  const csvHeaders = ['Legajo', '# Difs', ...NR_CONCEPTS.map(c => c.label)];
-  const csvRows = () => rows.map(r => [
+  const csvHeaders = ['Legajo', '# Difs', 'Falta en', ...NR_CONCEPTS.map(c => c.label)];
+  const tolerance = currentTolerance();
+  const csvRows = keepTolerance(() => rows.map(r => [
     r.legajo,
     difsDeLegajo(r, m),
+    faltaEn(r),
     ...NR_CONCEPTS.map(c => fmtNum(valorDe(r, c).ctrl)),
-  ]);
+  ]));
   renderExportMenu(exportEl, {
-    onExcel: () => exportNrToXlsx({ ...results, rows }, m),
+    onExcel: () => exportNrToXlsx({ ...results, rows }, m, tolerance),
     onCsv:   () => downloadCsv(csvHeaders, csvRows(), `NR_Control_${periodSuffix(results.period)}.csv`),
     onCopy:  () => copyRowsToClipboard(csvHeaders, csvRows()),
   });
@@ -1110,7 +1116,7 @@ export function nrControlarRows(rows, contract, m = medir({ rows })) {
 
   return rows.map((r, i) => {
     const filaExcel = primeraFilaDatos + i;
-    const flat = { legajo: r.legajo, difs: difsDeLegajo(r, m) };
+    const flat = { legajo: r.legajo, difs: difsDeLegajo(r, m), faltaEn: faltaEn(r) || null };
     for (const c of NR_CONCEPTS) {
       const { nrVal, tabVal, ctrl } = valorDe(r, c);
       flat[`nr_${c.key}`]  = nrVal;
@@ -1173,7 +1179,7 @@ export function nrControlarTotalRow(flat, contract) {
   return total;
 }
 
-async function exportNrToXlsx(results, m) {
+export async function exportNrToXlsx(results, m, tolerance = toleranceOfResults(results)) {
   await loadExcelJS();
 
   const { EXPORT_CONTRACTS } = await import('../exports/contracts.js');
@@ -1182,9 +1188,10 @@ async function exportNrToXlsx(results, m) {
   const wb = new window.ExcelJS.Workbook();
   wb.creator = 'H&A Controles Nómina';
   wb.created = new Date();
-  const flat     = nrControlarRows(results.rows, contract, m);
+  // El "# Difs" se cuenta acá, después de los `await`: hay que decirle con qué monto.
+  const flat     = withTolerance(tolerance, () => nrControlarRows(results.rows, contract, m));
   const totalRow = nrControlarTotalRow(flat, contract);
-  writeGroupedContractSheet(wb, contract, flat, { ...(totalRow ? { totalRow } : {}) });
+  writeGroupedContractSheet(wb, contract, flat, { tolerance, ...(totalRow ? { totalRow } : {}) });
   await downloadWorkbook(wb, `NR_Control_${periodSuffix(results.period)}.xlsx`);
 }
 
