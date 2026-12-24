@@ -164,6 +164,9 @@ const brutoMal = armarTablasAxton(leerCarpetaAxton([archivos[0], { name: 'b.xlsx
   const wb = XLSXmod.read(archivos[1].bytes, { type: 'array' }); const aoa = XLSXmod.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: null });
   aoa[2][aoa[0].indexOf('Bruto') + 1] = 'S/D'; return xlsx('Liquidaciones', aoa); })() }]), { period: '2026-11' });
 assert('con Totales, un Bruto ilegible en el Tabulado se marca para revisar', brutoMal.avisos.some(a => /REVISAR/.test(a) && /legajos 1\./.test(a)), brutoMal.avisos);
+const ficha = (...cols) => reconocerReporte([['Legajo', 'Apellido', 'F. Ingreso', ...cols]]).reporte;
+assert('un Reporte de Legajos con columnas de más se reconoce', ficha('F. Egreso', 'Dias vacaciones', 'Horario desde') === 'legajos');
+assert('familiares, licencias y conceptos no se toman como Reporte de Legajos', [['F. Egreso', 'Familiar', 'Vinculo'], ['Tipo', 'F. Comienzo', 'F. Final'], ['F. Egreso', 'Ausencia'], ['F. Egreso', 'Cod. Concepto']].every(c => ficha(...c) === null));
 const listadoLicencias = leerCarpetaAxton([{ name: 'x.xlsx', bytes: xlsx('h', [['Legajo', 'F. Ingreso', 'Licencia', 'Desde', 'Hasta'], [1, '01/03/2020', 'X', '01/11/2026', '02/11/2026']]) }]);
 assert('un listado de licencias no se toma como Reporte de Legajos', listadoLicencias.legajos === null && listadoLicencias.errores.length === 1, listadoLicencias);
 

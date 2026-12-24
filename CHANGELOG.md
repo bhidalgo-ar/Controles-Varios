@@ -13,8 +13,9 @@ Los reportes que se bajan a mano de Axton (Totales de Concepto, Tabulado, Report
 paquete de Meta4 y corren los mismos controles, sin tocarlos. **Todavía no hay pantalla**: corre con `scripts/correr-paquete-local.mjs --sistema axton`.
 Con POP 11/2026 corren nueve con resultado útil. Ver `specs/importador-paquete-axton.md`.
 
-En la app cambian tres cosas chicas. **Acreditación bancaria** acepta el listado de Axton cuando un recibo da cero, que viene con el neto en
-blanco, usa la fecha de cada renglón y aclara que ese listado no es del banco. El Totales de Concepto se lee también con el mes en el encabezado («Importe 11/2026»). El Tabulado de Axton lee la fecha de pago (F.R.P.).
+En la app cambian cuatro cosas chicas. **Acreditación bancaria** acepta el listado de Axton cuando un recibo da cero, que viene con el neto en
+blanco, usa la fecha de cada renglón y aclara que ese listado no es del banco.
+Novedades vs Liquidación corta si el Totales de Concepto trae dos columnas «Importe», una por mes: antes tomaba la primera. El Totales de Concepto se lee también con el mes en el encabezado («Importe 11/2026»). El Tabulado de Axton lee la fecha de pago (F.R.P.).
 
 ### feat(control-netos): el anticipo pagado y descontado por importes distintos es una diferencia — 2026-12-24
 

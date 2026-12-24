@@ -45,6 +45,9 @@ export function leerLiquidacion(texto) {
   return { clave: norm(s.replace(/^liquidaci[oó]n:\s*/i, '')), tipo: null, period: null };
 }
 
+const DE_LA_FICHA = ['f. antiguedad', 'f. egreso', 'mod de contr. legajo', 'f. vto. per. prueba'];
+const DE_OTRO_REPORTE = /concepto|^nro$|licencia|ausencia|novedad|parentesco|familiar|vinculo/;
+
 /** Qué reporte es, por la primera fila que tiene una columna "Legajo". `encontrado` va al mensaje si no se reconoce. */
 export function reconocerReporte(rows) {
   const desde = firstRowWithData(rows);
@@ -55,7 +58,8 @@ export function reconocerReporte(rows) {
     if (tiene('grupo', 'nro', 'concepto')) return { reporte: 'totales', encontrado: h };
     if (tiene('fecha acreditacion', 'cbu')) return { reporte: 'acreditacion', encontrado: h };
     if (h.some(x => /^\d+ ?- ?\S/.test(x)) && tiene('neto')) return { reporte: 'tabulado', encontrado: h };
-    if (tiene('f. ingreso') && tiene('apellido') && !h.some(x => /^(concepto|nro)$|desde|hasta|dias|licencia|novedad|parentesco|inicio|\bfin\b/.test(x))) return { reporte: 'legajos', encontrado: h };
+    // El Reporte de Legajos tiene un dato que es sólo de la ficha. Uno de licencias, de familiares o de conceptos también puede traer el ingreso.
+    if (tiene('f. ingreso') && h.some(x => DE_LA_FICHA.includes(x)) && !h.some(x => DE_OTRO_REPORTE.test(x))) return { reporte: 'legajos', encontrado: h };
     return { reporte: null, encontrado: h };
   }
   return { reporte: null, encontrado: [] };

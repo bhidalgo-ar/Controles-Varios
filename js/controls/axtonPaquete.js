@@ -105,7 +105,7 @@ export function armarTablasAxton({ meses, legajos = null }, { period, legajoKeyM
   const avisos = [];
   const incompletos = [];                 // meses sin Totales: { period, grupos sin cerrar, códigos que trae }
   const resumenMeses = [];
-  const acum = new Map();                 // 'legajo|pago|imputación|tipo' → { ..., cols: Map }
+  const acum = new Map();                 // 'legajo|pago|tipo' → { ..., cols: Map }
   const catalogo = new Map();             // código → { nombre, grupo }
   const columnas = new Set();
   const personas = new Map();             // clave de legajo → { legajo, cuil, fases: Map(ingreso → egreso) }
@@ -274,13 +274,14 @@ export function armarTablasAxton({ meses, legajos = null }, { period, legajoKeyM
   }
 
   // Un sobregiro o un recupero que no se ve se lee como deuda cancelada o como deuda de más: con un mes sin Totales no se arma.
+  // También cuenta uno más viejo que los doce meses: el control busca hacia atrás de dónde viene cada saldo.
   const noCorren = {};
-  const conTabuladoSolo = resumenMeses.filter(x => x.fuente === 'tabulado' && x.period <= period && x.period > mesMenos(period, 12)).map(x => x.period);
+  const conTabuladoSolo = resumenMeses.filter(x => x.fuente === 'tabulado' && x.period <= period).map(x => x.period);
   if (conTabuladoSolo.length) {
     const cols = new Set(['E8508', 'E8505']);
     for (const e of acum.values()) for (const c of cols) e.cols.delete(c);
     cols.forEach(c => columnas.delete(c));
-    noCorren.m4p_sobregiros = `necesita el Totales de Concepto de los doce meses y de ${lista(conTabuladoSolo, 12)} vino sólo el Tabulado, que puede no traer el recupero`;
+    noCorren.m4p_sobregiros = `necesita el Totales de Concepto de los doce meses y de ${lista(conTabuladoSolo, 24)} vino sólo el Tabulado, que puede no traer el recupero`;
     avisos.push(`Sobregiros no se controla: ${noCorren.m4p_sobregiros}.`);
   }
   // Un haber del mes controlado o del anterior (el control compara los dos) que en uno de los tres meses previos no tiene columna, cuando a ese mes le falta algo de su grupo: "no vino" se
@@ -289,6 +290,10 @@ export function armarTablasAxton({ meses, legajos = null }, { period, legajoKeyM
   const delMes = columnasDe(period), delMesYElAnterior = columnasDe(period, mesMenos(period, 1));
   const previos = incompletos.filter(x => x.period < period && x.period >= mesMenos(period, 3) && (x.grupos.has('rem') || x.grupos.has('exe')));
   const sinHistoria = [...catalogo].filter(([cod, c]) => ['rem', 'exe'].includes(c.grupo) && delMesYElAnterior.has(`C${cod}`) && previos.some(x => x.grupos.has(c.grupo) && !x.trae.has(cod)));
+  const anteriorIncompleto = previos.some(x => x.period === mesMenos(period, 1));
+  if (anteriorIncompleto) {
+    avisos.push(`REVISAR Variación de netos: ${mesMenos(period, 1)}, el mes contra el que se compara, vino sólo con el Tabulado y le faltan conceptos. Puede marcar de más o de menos.`);
+  }
   if (sinHistoria.length) {
     avisos.push(`REVISAR Variación de netos: ${lista(sinHistoria.map(([cod, c]) => `${cod} ${c.nombre}`), 40)}. Se liquidaron este mes o el anterior y el Tabulado de un mes previo no trae la columna, `
       + `así que el control los toma como no habituales aunque se cobren siempre. Se resuelve con el Totales de Concepto de ${lista(previos.map(x => x.period))}.`);
