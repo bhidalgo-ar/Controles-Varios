@@ -44,7 +44,7 @@
 
 import { renderRubroGrid } from './resultBlocks.js';
 import {
-  createResultsToolbar, createEstadoFilter, createMarcasFilter, contarEstados, wireTableTools,
+  createResultsToolbar, createEstadoFilter, createMarcasFilter, contarEstados, wireTableTools, PAGE_SIZE_DEFAULT,
 } from './tableTools.js';
 
 function esc(str) {
@@ -191,6 +191,7 @@ export function renderPlanillaPanel(panel, {
   const cols = resolve(columns, rows) || [];
   const { tableEl, wrap } = renderRubroGrid(tableHost, {
     columns: cols, rows, unitLabel, totals, bands, stickyCols,
+    visibles: pageSize ?? PAGE_SIZE_DEFAULT,
     ...(col1Width !== undefined ? { col1Width } : {}),
   });
   marcarCeldasDeDiferencia(tableEl, cols);

@@ -26,6 +26,13 @@ Tests: `tests/aceptados.test.js`, `tests/lecturaComun.test.js`, `tests/meta4Paqu
 `tests/e2e/aceptarAvisos.spec.js`, con datos inventados. Aportes sobre SAC se probó además con paquetes reales de tres clientes. Falta
 probar el resto con archivos reales: `docs/pruebas-pendientes.md` §10 nonies a §10 duodecies.
 
+### perf(planilla): abre rápido con miles de legajos — 2026-12-24
+
+La Planilla de Brutos con 7.000 legajos inventados abre en 0,3 segundos y antes tardaba 2,1 en la misma máquina. Se acomodan sólo las filas de la
+primera página y las demás aparecen al buscar, filtrar o tocar «Mostrar todas». Los totales siguen contando a todos.
+
+Además, el aviso «Todavía no hay controles asignados» del Paso 1 se lee corrido y no partido en columnas.
+
 ### feat(asistente): todos los archivos juntos, y sólo se pregunta lo que la app no reconoció — 2026-12-24
 
 Decimoquinto paso del rediseño (D-165).
@@ -88,7 +95,7 @@ que buscan por posición hay que ajustarlas.
   porcentajes. Queda en amarillo si un concepto marcado «no se liquidó» trae importe, o si una columna confirmada no está en ninguno de los dos archivos.
 - **EE x CATEG:** quien tuvo una baja y reingresó cuenta como activo.
 
-Con unos 7.000 legajos o más, la Planilla todavía tarda unos segundos en dibujarse. Tests: los de cada control, con datos inventados. Falta
+Tests: los de cada control, con datos inventados. Falta
 probarlo con archivos reales: `docs/pruebas-pendientes.md` §10 undecies.
 
 ### fix(paquete-meta4): el paquete incompleto no se controla, y lo que no se sabe cómo guarda Meta4 se avisa — 2026-12-24

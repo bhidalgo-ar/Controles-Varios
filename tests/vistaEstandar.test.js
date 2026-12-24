@@ -271,6 +271,12 @@ assert('la fila de TOTAL totaliza TODAS las columnas de importe, no sólo las de
 assert('el TOTAL dice en qué unidad cuenta — de ahí sale "TOTAL de la selección" al filtrar',
   grid.includes('<strong>TOTAL</strong> — 2 legajos'));
 
+// Con miles de filas, las que no entran en la primera página nacen escondidas (si no, el navegador las acomoda todas para nada).
+{
+  const html = rubroGridHtml({ columns: columnas, rows: filas, unitLabel: 'legajos', visibles: 1 });
+  assert('las filas de más nacen escondidas y siguen estando', (html.match(/<tr style="display:none">/g) || []).length === filas.length - 1
+    && html.replaceAll(' style="display:none"', '') === rubroGridHtml({ columns: columnas, rows: filas, unitLabel: 'legajos' }));
+}
 assert('y la pone en singular cuando queda una sola',
   rubroGridHtml({ columns: columnas, rows: [filas[0]], unitLabel: 'legajos' })
     .includes('— 1 legajo<'));

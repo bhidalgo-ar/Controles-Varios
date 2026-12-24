@@ -14,7 +14,7 @@
 import { enhanceGrid, diffBadgeHtml } from './resultBlocks.js';
 import { currentTolerance, isDiff } from '../controls/tolerance.js';
 
-const PAGE_SIZE_DEFAULT = 50;
+export const PAGE_SIZE_DEFAULT = 50;
 
 /** **Qué se chipifica se declara, no se adivina** (§3 de
  *  specs/vista-estandar-resultados.md). Hasta acá se dibujaba como chips
