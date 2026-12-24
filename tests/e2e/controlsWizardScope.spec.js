@@ -11,6 +11,7 @@
 // colapsada).
 
 import { test, expect } from '@playwright/test';
+import { desdeElMenu } from './helpers/desdeElMenu.js';
 
 test('un cliente nuevo no ve ningún control — los que hay son de Marval o están pendientes', async ({ page }) => {
   await page.goto('/');
@@ -18,7 +19,7 @@ test('un cliente nuevo no ve ningún control — los que hay son de Marval o est
   await page.fill('#js-client-name', 'Cliente Scope E2E');
   await page.click('#js-confirm-create');
 
-  await page.locator('.home-table__row', { hasText: 'Cliente Scope E2E' }).locator('.js-run-btn').click();
+  await desdeElMenu(page, 'Cliente Scope E2E', '.js-run-btn');
 
   // Sin controles que ofrecer, el Paso 1 no llega a mostrarse: el aviso lo dice
   // directamente (ver renderStepControls en controlsWizard.js).

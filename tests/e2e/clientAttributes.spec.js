@@ -48,7 +48,7 @@ test('el equipo/consultor/CCTs del alta de cliente salen de lo ya cargado (seed)
   await page.click('#js-new-client-btn');
   await page.fill('#js-client-name', 'Cliente Axton E2E');
   await page.click('#js-create-client-form details summary'); // despliega "Más datos del cliente"
-  await page.selectOption('#js-client-source-system', 'axton');
+  await page.locator('.chips-opcion__item', { hasText: 'Axton' }).click();
   await page.selectOption('#js-client-team', 'EQ_TEST');
   await page.selectOption('#js-client-consultant', 'Alguien');
   await page.selectOption('#js-client-ccts', ['Comercio']);

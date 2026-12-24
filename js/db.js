@@ -232,6 +232,11 @@ function slugifyClientCode(name) {
 
 // Encuentra un `code` libre a partir de uno candidato, contra la tabla real
 // (a diferencia del backfill de la migración, esto corre en vivo).
+/** El código que le quedaría a un cliente con ese nombre, para mostrarlo antes de crearlo. */
+export async function previewClientCode(nameOrCode) {
+  return uniqueClientCode(slugifyClientCode(nameOrCode));
+}
+
 async function uniqueClientCode(candidate) {
   let code = candidate;
   let n = 2;

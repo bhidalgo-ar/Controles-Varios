@@ -52,8 +52,7 @@ test('el inicio no pierde un rojo por correr después otro control, y no abre ot
   ]);
   await irA(page, '/');
   const fila = page.locator('.home-table__row');
-  await expect(fila.locator('.home-table__status')).toHaveText(/1 dif · revisar/);
-  await expect(fila.locator('.home-mini-dots .status-dot')).toHaveCount(2);
+  await expect(fila.locator('.home-table__status')).toHaveText(/1 control con diferencias/);
 
   await page.locator('#js-month-prev').click();
   await expect(fila.locator('.home-table__status')).toHaveText(/Sin correr este mes/);
@@ -62,8 +61,8 @@ test('el inicio no pierde un rojo por correr después otro control, y no abre ot
   await expect(boton).toHaveAttribute('title', /^No hay corridas de /);
 
   await page.locator('#js-month-next').click();
-  await expect(fila.locator('.home-table__status')).toHaveText(/revisar/);
-  await boton.click();
+  await expect(fila.locator('.home-table__status')).toHaveText(/con diferencias/);
+  await fila.locator('.js-next-btn').click();
   await expect(page).toHaveURL(new RegExp(`#/control-results/${rojo}$`));
 });
 
@@ -123,4 +122,47 @@ test('el JSON dice «Definitivo» si se marcó antes de exportar, y una definiti
     return { runs: runs.map(r => r.id) };
   });
   expect(quedan.runs).toEqual([otra]);
+});
+
+test('el inicio junta por estado, busca y pinta los meses anteriores', async ({ page }) => {
+  await guardar(page, [
+    { period: mes(0), res: ['brutosRojo'] },
+    { period: mes(1), res: ['brutosVerde'] },
+  ]);
+  await page.evaluate(async () => { const db = await import('/js/db.js'); await db.createClient('Taladro', '', { sourceSystem: 'axton' }); });
+  await irA(page, '/');
+  const fila = (nombre) => page.locator('.home-table__row', { hasText: nombre });
+  await expect(page.locator('.home-table__row')).toHaveCount(2);
+  await expect(fila('Banfield').locator('.js-next-btn')).toHaveText('Seguir revisando');
+  await expect(fila('Taladro').locator('.js-next-btn')).toHaveText('Elegir controles');
+
+  // El mes pasado cerró sin diferencias, éste no, y los de antes no se corrieron.
+  await expect(fila('Banfield').locator('.home-mes--ok')).toHaveCount(1);
+  await expect(fila('Banfield').locator('.home-mes').nth(4)).toHaveAttribute('title', /: sin diferencias$/);
+  await expect(fila('Banfield').locator('.home-mes').nth(5)).toHaveClass(/home-mes--error/);
+  await expect(fila('Banfield').locator('.home-mes').nth(3)).toHaveAttribute('title', /: sin correr$/);
+
+  await page.locator('[data-filtro-grupo="empezar"]').click();
+  await expect(fila('Banfield')).toBeHidden();
+  await expect(fila('Taladro')).toBeVisible();
+  await page.fill('#js-home-buscar', 'banf');
+  await expect(page.locator('#js-home-nadie')).toBeVisible();
+  await page.locator('[data-filtro-grupo="todos"]').click();
+  await expect(fila('Banfield')).toBeVisible();
+  await expect(fila('Taladro')).toBeHidden();
+});
+
+test('el alta muestra el código, avisa si ya hay un cliente parecido y se cierra con Escape', async ({ page }) => {
+  await guardar(page, []);
+  await irA(page, '/');
+  await page.click('#js-new-client-btn');
+  await expect(page.locator('#js-confirm-create')).toBeDisabled();
+  await page.fill('#js-client-name', 'Banfield S.A.');
+  await expect(page.locator('#js-client-code-preview')).toHaveText('Código: BANFIELD_S_A');
+  await expect(page.locator('#js-client-parecido')).toContainText('Ya tenés un cliente parecido: Banfield.');
+  await page.fill('#js-client-name', 'Banfield');
+  await expect(page.locator('#js-client-code-preview')).toHaveText('Código: BANFIELD_2');
+  await expect(page.locator('#js-confirm-create')).toBeEnabled();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('.modal-overlay')).toHaveCount(0);
 });

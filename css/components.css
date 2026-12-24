@@ -1452,7 +1452,7 @@ table.rb-grid.rb-grid--stick2 thead tr:first-child > [colspan]:not([colspan="1"]
 .home-table { font-family: var(--font-tool); }
 .home-table__head, .home-table__row {
   display: grid;
-  grid-template-columns: 1fr 210px 190px 170px 250px;
+  grid-template-columns: minmax(180px, 1fr) 176px minmax(200px, 1fr) 210px;
   gap: var(--sp-3);
   align-items: center;
 }
@@ -1478,8 +1478,49 @@ table.rb-grid.rb-grid--stick2 thead tr:first-child > [colspan]:not([colspan="1"]
 .home-table__status--error   { color: var(--error-tx); }
 .home-table__status--neutral { color: var(--neutral-tx); }
 .home-table__status--unchecked { color: var(--neutral-tx); }
-.home-mini-dots { display: flex; gap: 5px; align-items: center; flex-wrap: wrap; }
-.home-table__last-run { font-size: 12px; color: var(--t2); }
+.home-table__row[hidden] { display: none; }
+.home-table__last-run { display: block; font-size: 12px; color: var(--t3); }
+.home-table__nadie { margin: 0; padding: var(--sp-5) var(--sp-6); font-size: 13px; color: var(--t2); }
+
+/* Un cuadradito por mes, con su inicial. El color dice cómo cerró y el globo lo dice con palabras. */
+.home-meses { display: inline-flex; gap: 4px; }
+.home-mes {
+  width: 24px; height: 24px; border-radius: 5px; display: grid; place-items: center;
+  font-size: 11px; font-weight: 700; color: var(--t3); border: 1px dashed var(--color-border);
+}
+.home-mes--ok        { background: var(--ok-bg);      border: 1px solid var(--ok-bd);      color: var(--ok-tx); }
+.home-mes--warn      { background: var(--warn-bg);    border: 1px solid var(--warn-bd);    color: var(--warn-tx); }
+.home-mes--error     { background: var(--error-bg);   border: 1px solid var(--error-bd);   color: var(--error-tx); }
+.home-mes--unchecked, .home-mes--neutral { background: var(--neutral-bg); border: 1px solid var(--neutral-bd); color: var(--neutral-tx); }
+
+.home-filtros { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: center; justify-content: space-between; margin-bottom: var(--sp-3); }
+.home-filtros__grupos { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.home-filtros .form-input { width: 220px; }
+.home-leyenda { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); margin: var(--sp-3) 0 0; font-size: 12px; color: var(--t2); }
+.home-leyenda span { display: inline-flex; align-items: center; gap: 6px; }
+.home-leyenda .home-mes { width: 14px; height: 14px; border-radius: 4px; }
+.home-isotipo {
+  width: 64px; height: 64px; margin: 0 auto; border-radius: 50%; display: grid; place-items: center;
+  background: var(--color-primary); color: var(--color-white); font-weight: 700; font-size: 22px;
+}
+.home-paso { font-size: 18px; font-weight: 700; color: var(--celeste-deeper); margin-bottom: var(--sp-1); }
+
+/* ── Cliente nuevo ── */
+.cliente-codigo { margin: var(--sp-1) 0 0; font-size: 12px; font-weight: 700; color: var(--t2); }
+.cliente-parecido {
+  margin-bottom: var(--sp-4); padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-md); font-size: 13px;
+  border: 1px solid var(--warn-bd); background: var(--warn-bg); color: var(--warn-tx);
+}
+.cliente-parecido[hidden] { display: none; }
+.chips-opcion { border: 0; padding: 0; margin-inline: 0; min-inline-size: 0; }
+.chips-opcion__item { display: inline-block; margin-right: var(--sp-2); cursor: pointer; }
+.chips-opcion__item input { position: absolute; opacity: 0; }
+.chips-opcion__item span {
+  display: inline-block; padding: 7px 16px; border: 1px solid var(--color-border); border-radius: 999px;
+  font-size: 13px; font-weight: 600; color: var(--t2); background: var(--color-surface);
+}
+.chips-opcion__item input:checked + span { border-color: var(--celeste-border); background: var(--celeste-dim); color: var(--celeste-deeper); }
+.chips-opcion__item input:focus-visible + span { outline: 2px solid var(--celeste); outline-offset: 2px; }
 .home-table__actions { display: flex; gap: var(--sp-2); justify-content: flex-end; }
 
 /* La card de la tabla recorta el head sticky contra sus esquinas redondeadas
@@ -1515,6 +1556,7 @@ table.rb-grid.rb-grid--stick2 thead tr:first-child > [colspan]:not([colspan="1"]
   .home-table__head { display: none; }
   .home-table__row { grid-template-columns: 1fr; row-gap: var(--sp-2); }
   .home-table__actions { justify-content: flex-start; }
+  .home-filtros .form-input { width: 100%; }
 }
 
 /* ── Wizard — casilleros de archivo + panel lateral (pantalla 1e) ─ */
@@ -1908,7 +1950,7 @@ table.rb-grid.rb-grid--stick2 thead tr:first-child > [colspan]:not([colspan="1"]
 }
 .results-popover__status--quick { border-color: var(--warn-bd); background: var(--warn-bg); color: var(--warn-tx); }
 .results-popover__status--def   { border-color: var(--ok-bd);   background: var(--ok-bg);   color: var(--ok-tx); }
-.results-popover__actions { display: flex; gap: var(--sp-2); margin-top: var(--sp-3); }
+.results-popover__actions { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-3); }
 .results-popover__actions .btn { flex: 1; }
 
 /* ── Observaciones menores — sev:'minor' agrupadas por texto (ver renderIssues

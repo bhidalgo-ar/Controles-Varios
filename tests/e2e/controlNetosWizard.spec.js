@@ -6,6 +6,7 @@
 // uno, los tres dirían lo mismo y el analista no sabría cuál es cuál).
 
 import { test, expect } from '@playwright/test';
+import { desdeElMenu } from './helpers/desdeElMenu.js';
 
 /**
  * Crea un cliente con un `code` fijo.
@@ -27,17 +28,17 @@ async function crearCliente(page, nombre, code) {
 
 test('el Control de Netos se ofrece a Sportline y no a otro cliente', async ({ page }) => {
   await crearCliente(page, 'Sportline E2E', 'SPORTLINE');
-  await page.locator('.home-table__row', { hasText: 'Sportline E2E' }).locator('.js-run-btn').click();
+  await desdeElMenu(page, 'Sportline E2E', '.js-run-btn');
   await expect(page.locator('#js-control-rows [data-ctrl="control_netos"]')).toBeVisible();
 
   await crearCliente(page, 'Otro Cliente E2E', 'OTROE2E');
-  await page.locator('.home-table__row', { hasText: 'Otro Cliente E2E' }).locator('.js-run-btn').click();
+  await desdeElMenu(page, 'Otro Cliente E2E', '.js-run-btn');
   await expect(page.locator('#js-control-rows [data-ctrl="control_netos"]')).toHaveCount(0);
 });
 
 test('los tres casilleros de Tabulado se distinguen entre sí', async ({ page }) => {
   await crearCliente(page, 'Sportline Slots E2E', 'SPORTLINE');
-  await page.locator('.home-table__row', { hasText: 'Sportline Slots E2E' }).locator('.js-run-btn').click();
+  await desdeElMenu(page, 'Sportline Slots E2E', '.js-run-btn');
 
   // El aparte "Archivos que te va a pedir" del Paso 1 ya lista los casilleros del
   // control seleccionado: alcanza para verificar que los tres Tabulados se

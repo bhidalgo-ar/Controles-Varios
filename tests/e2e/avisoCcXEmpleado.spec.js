@@ -8,6 +8,7 @@
 // de la lista (ahí el listado vuelve a ser opcional de verdad).
 
 import { test, expect } from '@playwright/test';
+import { desdeElMenu } from './helpers/desdeElMenu.js';
 
 test('con un centro por persona, el casillero de CC x Empleado avisa que hace falta', async ({ page }) => {
   await page.goto('/');
@@ -16,7 +17,7 @@ test('con un centro por persona, el casillero de CC x Empleado avisa que hace fa
   await page.locator('details', { has: page.locator('#js-client-code') }).locator('summary').click();
   await page.fill('#js-client-code', 'MARVAL');
   await page.click('#js-confirm-create');
-  await page.locator('.home-table__row', { hasText: 'Banfield Aviso E2E' }).locator('.js-run-btn').click();
+  await desdeElMenu(page, 'Banfield Aviso E2E', '.js-run-btn');
 
   await page.locator('#js-control-rows [data-ctrl="rend_vs_asiento"]').click();
   await page.getByRole('button', { name: /Siguiente/ }).first().click();

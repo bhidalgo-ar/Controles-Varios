@@ -8,6 +8,7 @@
 // Datos 100% inventados.
 
 import { test, expect } from '@playwright/test';
+import { desdeElMenu } from './helpers/desdeElMenu.js';
 
 async function crearCliente(page, nombre, code) {
   await page.goto('/');
@@ -20,7 +21,7 @@ async function crearCliente(page, nombre, code) {
 }
 
 async function irAlPasoDeArchivos(page, nombre) {
-  await page.locator('.home-table__row', { hasText: nombre }).locator('.js-run-btn').click();
+  await desdeElMenu(page, nombre, '.js-run-btn');
   await page.locator('#js-control-rows [data-ctrl="control_netos"]').click();
   await page.locator('#js-next-btn').click();
   await expect(page.locator('#js-diff-tolerance')).toBeVisible();
