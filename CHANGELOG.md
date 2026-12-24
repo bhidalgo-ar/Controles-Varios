@@ -11,7 +11,7 @@
 
 El feriado y la suspensión pueden reemplazar horas del sueldo, y sacarlos por no habituales marcaba de más. Si contándolos como habituales el
 legajo no varía, no se marca y se dice en el legajo. En POP 10/2026 baja de 202 a 90 y en 11/2026 de 69 a 26; en siete clientes de Meta4, de julio a
-noviembre, dejan de marcarse 19 y no se suma ninguno (D-172).
+noviembre, dejan de marcarse 19 y no se suma ninguno (D-173).
 
 ### feat(paquete-axton): lector de los reportes de Axton para los controles del paquete — 2026-12-24
 
@@ -22,6 +22,17 @@ Con POP 11/2026 corren nueve con resultado útil. Ver `specs/importador-paquete-
 En la app cambian cuatro cosas chicas. **Acreditación bancaria** acepta el listado de Axton cuando un recibo da cero, que viene con el neto en
 blanco, usa la fecha de cada renglón y aclara que ese listado no es del banco.
 Novedades vs Liquidación corta si el Totales de Concepto trae dos columnas «Importe», una por mes: antes tomaba la primera. El Totales de Concepto se lee también con el mes en el encabezado («Importe 11/2026»). El Tabulado de Axton lee la fecha de pago (F.R.P.).
+
+### fix(paquete-meta4): lo que falló al correr los controles con más clientes reales — 2026-12-24
+
+Los controles que corren solos se probaron con ocho paquetes reales de seis clientes, con sus planillas y archivos de banco (D-172).
+
+- **Acreditación bancaria.** Un empleado con dos pagas en el mes, cada una cobrada en dos cuentas, ya no sale marcado. Se lee el archivo de
+  banco de Bonafide (renglones de 130 caracteres), que salía como «formato no reconocido»; como el de Credicoop, no trae el total al final, y
+  una nota dice que no se puede saber si está completo.
+- **Contribuciones.** En Bonafide el «Total ART Fijo» copia la ART variable en Meta4, y el control lo sumaba a la ART fija: marcaba a toda la
+  nómina. Ya no se compara, y una nota dice cuál es y qué copia.
+- **Corrida automática.** El Excel ya no avisa en cada corrida los archivos que la extracción deja siempre y ningún control usa.
 
 ### fix(resultados): el Detalle, mirado con archivos reales en la compu y en el celular — 2026-12-24
 

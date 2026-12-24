@@ -1152,7 +1152,7 @@ const CTO_NETO = [{ ID_CONCEPTO: '9000', NOMBRE_LARGO: 'LIQUIDO', N_ACUMULADO: '
   assert('PQA-13: con un solo signo no cambia nada', semaforoTierOf(summarizeM4pVacaciones(normal)) === 'ok' && !porLegajo(normal)['3'].aviso);
 }
 {
-  // D-172. El feriado y la suspensión: se marca lo que varía sacándolos y también contándolos como habituales.
+  // D-173. El feriado y la suspensión: se marca lo que varía sacándolos y también contándolos como habituales.
   const cto = [['9000', 'NETO', 'NETO'], ['1000', 'HORAS NORMALES', 'HORAS'], ['1206', 'FERIADO HORAS', 'FERIADO'], ['1694', 'SUSPENSIÓN', 'SUSP'], ['4461', 'FERIADO TRABAJADO', 'FERTRAB'], ['4093', 'DESCUENTO SUSPENSIÓN', 'DTOSUSP']]
     .map(([ID_CONCEPTO, NOMBRE_LARGO, N_ACUMULADO]) => ({ ID_CONCEPTO, NOMBRE_LARGO, N_ACUMULADO }));
   const T = { conceptos: cto, rl_columnas: cto.map(c => ({ tabla: 'RL', columna: c.N_ACUMULADO })), totales: [{ ID_TOTAL: '1', N_TOTAL: 'Haberes' }],
@@ -1167,14 +1167,14 @@ const CTO_NETO = [{ ID_CONCEPTO: '9000', NOMBRE_LARGO: 'LIQUIDO', N_ACUMULADO: '
     ...emp('5', { HORAS: 800, FERTRAB: 200 }), ...emp('6', { HORAS: 1150, DTOSUSP: -150 }), ...emp('7', { HORAS: 1300, DTOSUSP: -600, SUSP: 300 }),
   ] }), f = porLegajo(r);
   for (const [l, que, col] of [['1', 'feriado', 'FERIADO'], ['2', 'suspensión', 'SUSP']]) {
-    assert(`D-172: ${que} que reemplaza horas: no se marca y el legajo dice por qué`, !f[l].alerta && f[l].habAct === 1000 && f[l].varHabPct === 0 && f[l].cualesAct === '' && f[l].obs.includes(`(${col}) se cuenta como habitual`), f[l]);
+    assert(`D-173: ${que} que reemplaza horas: no se marca y el legajo dice por qué`, !f[l].alerta && f[l].habAct === 1000 && f[l].varHabPct === 0 && f[l].cualesAct === '' && f[l].obs.includes(`(${col}) se cuenta como habitual`), f[l]);
   }
-  assert('D-172: feriado que se suma al sueldo entero: tampoco se marca, se sigue sacando', !f['3'].alerta && f['3'].habAct === 1000 && f['3'].cualesAct === 'FERIADO 150,00', f['3']);
-  assert('D-172: si el feriado no alcanza a explicar la baja, se marca', f['4'].alerta && !f['4'].obs.includes('se cuenta como habitual'), f['4']);
-  assert('D-172: el feriado trabajado no tapa una baja del sueldo', f['5'].alerta && f['5'].cualesAct.startsWith('FERTRAB 200,00'), f['5']);
-  assert('D-172: un descuento por suspensión sin su pago no tapa un aumento', f['6'].alerta && f['6'].cualesAct.startsWith('DTOSUSP -150,00'), f['6']);
-  assert('D-172: el descuento y el pago de la suspensión se cuentan juntos', !f['7'].alerta && f['7'].habAct === 1000 && f['7'].obs.includes('(DTOSUSP, SUSP)'), f['7']);
-  assert('D-172: la nota del control lo explica', r.notas.some(n => n.includes('Con el feriado y la suspensión se mira de las dos formas')), r.notas);
+  assert('D-173: feriado que se suma al sueldo entero: tampoco se marca, se sigue sacando', !f['3'].alerta && f['3'].habAct === 1000 && f['3'].cualesAct === 'FERIADO 150,00', f['3']);
+  assert('D-173: si el feriado no alcanza a explicar la baja, se marca', f['4'].alerta && !f['4'].obs.includes('se cuenta como habitual'), f['4']);
+  assert('D-173: el feriado trabajado no tapa una baja del sueldo', f['5'].alerta && f['5'].cualesAct.startsWith('FERTRAB 200,00'), f['5']);
+  assert('D-173: un descuento por suspensión sin su pago no tapa un aumento', f['6'].alerta && f['6'].cualesAct.startsWith('DTOSUSP -150,00'), f['6']);
+  assert('D-173: el descuento y el pago de la suspensión se cuentan juntos', !f['7'].alerta && f['7'].habAct === 1000 && f['7'].obs.includes('(DTOSUSP, SUSP)'), f['7']);
+  assert('D-173: la nota del control lo explica', r.notas.some(n => n.includes('Con el feriado y la suspensión se mira de las dos formas')), r.notas);
 }
 {
   // PQA-14. Un anticipo suelto el 30 no corre el cierre del 25.

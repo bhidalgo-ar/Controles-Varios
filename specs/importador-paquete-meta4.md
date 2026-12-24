@@ -1550,7 +1550,7 @@ un retroactivo, un premio nuevo o un anticipo cubierto queda en la tabla con sug
 «Informativo» con las dos variaciones; no cuenta en el semáforo. El anticipo descontado sin pagar se sigue marcando
 siempre. El script sigue con la regla anterior. Cubierto en `tests/meta4PaqueteControl.test.js`.
 **[cambió el 24/12/2026: al neto habitual se le devuelve lo que el SAC subió de aportes y Ganancias, y también se marca si los haberes
-habituales varían más del umbral; ver D-144]** **[y el feriado y la suspensión se miran de las dos formas; ver D-172]**
+habituales varían más del umbral; ver D-144]** **[y el feriado y la suspensión se miran de las dos formas; ver D-173]**
 
 
 ### 15.19 Contribuciones (08): retroactivos pagados con el mes (09/12/2026, tanda 5)
@@ -1589,3 +1589,9 @@ El 07 sacaba las altas de los liquidados, así que un ingreso que faltó liquida
 - El liquidador puede aceptar el alta sin liquidar: deja de contar para el color de ese mes (D-167).
 - **A confirmar con Guille:** la fecha hasta la que se espera que un alta cobre. No se corrió con paquetes reales ni se comparó
   con el script. Cubierto en `tests/meta4PaqueteV3.test.js`.
+
+### 15.21 Ocho paquetes reales con planillas y archivos de banco (24/12/2026)
+
+AYSA, Bonafide (noviembre y SAC de junio), Ford, GSMA, PGI y Piano (noviembre y SAC de junio), corridos con `scripts/controles-automaticos.mjs`.
+Se verificaron por primera vez con archivos reales los formatos **PAY 1023** (Piano) y **BBVA 250** (PGI), y se agregó el de 130 caracteres de
+Bonafide. Siguen sin archivo real Provincia, Credicoop, el Excel y la cuenta en dólares. Reglas nuevas del 08 y del 20: D-172.

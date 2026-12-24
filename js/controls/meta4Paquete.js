@@ -1129,7 +1129,7 @@ const EXCLUIDOS_HABITUALES = [
 ];
 
 /**
- * Feriado y suspensión que pueden reemplazar horas del sueldo (D-172), por el nombre del concepto. El feriado
+ * Feriado y suspensión que pueden reemplazar horas del sueldo (D-173), por el nombre del concepto. El feriado
  * trabajado, el plus y los adicionales no: se suman al sueldo.
  */
 const SUSPENSION_RE = /suspen|\bsusp\b|\b223\b/;
@@ -1402,7 +1402,7 @@ function runM4pNetosCalculo(_primaryRows, _tabRows, mapping) {
       return { nh, nhA, nhB, ha, hb, devA, devB, hhA, hhB, varHh, varHabPct, varia, variaHh };
     };
     let medido = medir(faltaron);
-    // El feriado y la suspensión reemplazan horas en unos clientes y se suman al sueldo en otros (D-172). Sacarlos
+    // El feriado y la suspensión reemplazan horas en unos clientes y se suman al sueldo en otros (D-173). Sacarlos
     // marca de más en los primeros y contarlos marca de más en los segundos: se marca lo que varía de las dos formas.
     // La suspensión son dos conceptos, las horas que se descuentan y lo que se paga por ellas: el descuento cuenta
     // sólo si vino el pago. Uno suelto (una sanción, una inasistencia) se sigue sacando.

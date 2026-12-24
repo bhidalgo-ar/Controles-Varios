@@ -134,6 +134,8 @@ try {
   mkdirSync(join(conArchivos, 'planilla', 'noviembre'), { recursive: true });
   mkdirSync(join(conArchivos, 'banco'));
   for (const n of ['planilla/~$Novedades.xlsx', 'planilla/desktop.ini', 'planilla/notas.txt', 'Novedades sueltas.xlsx', 'conceptos (1).csv']) writeFileSync(join(conArchivos, n), 'x');
+  // Lo que la extracción deja siempre y ningún control usa no se avisa: repetido en cada corrida, tapa lo demás.
+  for (const n of ['extraccion.log', 'val_contrato.csv', 'i_acumulado.csv']) writeFileSync(join(conArchivos, n), 'x');
   const rc = correr(conArchivos);
   const c = (await leer(join(corridasDe(conArchivos), excels(conArchivos)[0]))).Resumen;
   const quedaron = c.map(f => f[0]).filter(t => /^Quedó afuera/.test(t));
