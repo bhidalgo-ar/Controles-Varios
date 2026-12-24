@@ -1,7 +1,7 @@
 // badgeContrast.test.js — Las etiquetas de estado se leen (paso 7 del plan de uso del paquete Meta4).
 //
-// Mide el contraste de cada par texto/fondo de las etiquetas (`.badge--*` en css/components.css y los cuadros de
-// estado de la pantalla del paquete), en modo claro y en oscuro, leyendo los valores reales de css/tokens.css.
+// Mide el contraste de cada par texto/fondo de las etiquetas (`.badge--*` en css/components.css y las marcas de
+// los grupos de la pantalla del paquete), en modo claro y en oscuro, leyendo los valores reales de css/tokens.css.
 // El mínimo es 4,5 (WCAG AA para texto normal). Antes las etiquetas usaban el color pleno sobre su fondo claro y
 // daban entre 2,4 y 3,7. Los fondos con transparencia se aplanan sobre el fondo de la página y sobre el de las
 // tarjetas: tiene que pasar en los dos.
@@ -68,16 +68,20 @@ function contraste(a, b) {
   return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
 }
 
-// Los pares a medir: cada `.badge--X { background: var(--a); color: var(--b); }` y cada cuadro de estado de la vista.
+// Los pares a medir: cada `.badge--X { background: var(--a); color: var(--b); }` y la marca de cada grupo de la vista.
 const pares = [];
 for (const m of components.matchAll(/\.badge--(\w+)\s*\{\s*background:\s*([^;]+);\s*color:\s*([^;]+);\s*\}/g)) {
   pares.push({ nombre: `etiqueta ${m[1]}`, bg: m[2].trim(), fg: m[3].trim() });
 }
-for (const m of vista.matchAll(/(\w+): \{ titulo: '([^']+)'[^}]*?bg: '([^']+)', fg: '([^']+)'/gs)) {
-  pares.push({ nombre: `cuadro «${m[2]}»`, bg: m[3], fg: m[4] });
+// La marca de cada grupo de la pantalla del paquete: `.paq-marca` (neutra) y `.paq-grupo--<tono> .paq-marca`.
+const tonos = [...vista.matchAll(/titulo: '([^']+)'[^}]*?marca: '([^']+)', tono: '(\w+)'/g)].map(m => ({ titulo: m[1], marca: m[2], tono: m[3] }));
+for (const t of tonos) {
+  const sel = t.tono === 'neutral' ? '\\n\\.paq-marca' : `\\.paq-grupo--${t.tono} \\.paq-marca`;
+  const m = components.match(new RegExp(`${sel} \\{[^}]*?background: ([^;]+); color: ([^;]+);`));
+  if (m) pares.push({ nombre: `marca «${t.titulo}»`, bg: m[1], fg: m[2] });
 }
 
-assert('encontré las 5 etiquetas y los 4 cuadros de estado', pares.length === 9, pares.map(p => p.nombre));
+assert('encontré las 5 etiquetas y las marcas de los 4 grupos de la pantalla del paquete', pares.length === 9, pares.map(p => p.nombre));
 
 for (const [tema, vars] of [['claro', claro], ['oscuro', oscuro]]) {
   for (const sup of ['--color-bg', '--color-surface']) {
@@ -91,13 +95,10 @@ for (const [tema, vars] of [['claro', claro], ['oscuro', oscuro]]) {
   }
 }
 
-// El tamaño: la etiqueta de estado de un control ya no mide 11 px.
+// El tamaño, y que el estado no dependa sólo del color.
 const tamano = (sel) => Number((components.match(new RegExp(`${sel}\\s*\\{[^}]*font-size:\\s*(\\d+(?:\\.\\d+)?)px`))?.[1]) ?? 0);
 assert('la etiqueta mide más de 11 px', tamano('\\.badge') >= 12, tamano('\\.badge'));
-assert('la etiqueta de estado de un control mide 13 px o más', tamano('\\.badge--estado') >= 13, tamano('\\.badge--estado'));
-assert('la etiqueta de estado lleva un símbolo (no depende sólo del color)',
-  /\.badge--estado\.badge--warning::before\s*\{\s*content:\s*'!'/.test(components) && /\.badge--estado\.badge--success::before\s*\{\s*content:\s*'✓'/.test(components));
-assert('la pantalla del paquete usa la etiqueta de estado', /class="badge badge--estado badge--\$\{meta\.badge\}"/.test(vista));
+assert('cada grupo de la pantalla del paquete lleva un símbolo y su nombre', tonos.length === 4 && tonos.every(t => t.marca && t.titulo) && /paq-marca" aria-hidden="true">\$\{g\.marca\}/.test(vista));
 
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail > 0) process.exit(1);

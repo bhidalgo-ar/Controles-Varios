@@ -179,7 +179,7 @@ const SCREEN = {
     const facts = [['Cliente', CLIENT], ['Período', 'Noviembre 2026'], ['Tipo', 'Mensual'], ['Versión', 'v1']];
     return {
       html: app({ meta: '· Paquete Meta4', body: `
-        <div class="gs-drop gs-drop--wide" data-t="zone"><i class="gs-drop__icon"></i><span><b>Soltá la carpeta acá</b><small>BANFIELD 2026-11 Mensual v1</small></span></div>
+        <div class="gs-drop gs-drop--wide" data-t="zone"><i class="gs-drop__icon"></i><span><b>Soltá acá todo lo del mes</b><small>BANFIELD 2026-11 Mensual v1</small></span></div>
         <div class="gs-facts">${facts.map(([k, v], i) => `<span class="gs-fact" data-t="k${i}"><small>${k}</small><b>${v}</b></span>`).join('')}</div>` }),
       beats: [[0.12, 'point', 'zone'], [0.32, 'click', 'zone'], ...facts.map((_, i) => [0.46 + i * 0.1, 'on', `k${i}`])],
     };
@@ -198,7 +198,7 @@ const SCREEN = {
   runPackage(d) {
     return {
       html: app({ meta: '· Paquete Meta4', body: `
-        <h4>Qué controlar</h4>
+        <h4>Qué va a correr</h4>
         <div class="gs-ctrl is-on" data-t="ctrl"><i class="gs-box"></i><b>${esc(d.name)}</b><span class="gs-tags"><em>listo</em></span></div>
         <div class="gs-ctrl gs-ctrl--ghost"><i class="gs-box"></i><span></span></div>
         <div class="gs-runline">${button('▶ Correr', 'go', 'gs-btn--main gs-btn--big')}<span class="gs-progress" data-t="bar"><i></i></span></div>` }),

@@ -4980,6 +4980,28 @@ tener algo para mirar se nombran, y la frase habla sólo por los que se pudieron
 
 **No se guarda nada nuevo:** sale de las corridas que ya están en el navegador, vueltas a resumir con el monto con que se corrieron.
 
+## D-137 — Paquete Meta4: lo que falta a la vista, lo completo plegado, y lo que no se cargó queda «sin controlar»
+
+**Fecha:** 24/12/2026 · **Decidió:** Willy la pantalla (09/12 y 24/12); los detalles de abajo, la sesión.
+
+**Qué queda afuera de la vista:** las tablas del paquete, los parámetros iguales a la regla general, el número de catálogo de cada
+control y los controles listos, que van plegados con su cuenta. De cada control se dice sólo lo que le falta o su salvedad.
+
+**Archivos sueltos:** se suman al paquete cargado y no lo reemplazan; sólo lo reemplaza otra carpeta con sus CSV. Un ZIP sólo puede
+ser el de ARCA y se toma solo. Un Excel o un TXT puede ser la planilla o el del banco: se pregunta, no se adivina por el nombre.
+Un CSV solo tampoco reemplaza el paquete: dejaría todo sin poder correr. Lo reemplaza una carpeta, o archivos que traigan el
+resumen o el acumulado. Lo que no se usó o no se contestó queda nombrado, también al volver de los resultados.
+
+**Lo que se guarda es qué destildó el analista**, no lo tildado: al cambiar el período y volver, los controles quedan como estaban.
+Al control que esperaba un archivo y lo recibe se lo vuelve a tildar.
+
+**El control tildado que sigue esperando algo entra a la corrida como «sin controlar»**, con el motivo. Sin eso, un mes sin el
+archivo del banco se veía igual que uno controlado. Para dejarlo afuera hay que destildarlo. Los que no se pueden con el paquete no
+entran: hay que pedirlo de nuevo, y la barra dice cuántos son.
+
+**Falta del mockup:** la cuenta de los que no aplicaron en la última corrida, los otros controles del cliente en la misma pantalla y
+el Excel de particularidades.
+
 ## D-140 — El verde sólo sale si de verdad se comparó
 
 **Fecha:** 24/12/2026 · **Decidió:** Guille, al aprobar las recomendaciones del informe de auditoría del código. Lo que

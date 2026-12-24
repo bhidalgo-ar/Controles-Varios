@@ -887,6 +887,8 @@ No necesita archivos de cliente. En una PC con Windows:
 - [ ] En «Por qué hay diferencias», tocá un legajo: se tiene que abrir la Planilla con ese legajo buscado.
 - [ ] Corregí algo y volvé a correr el mismo control: «Qué se arregló desde la última corrida» tiene que nombrar a los que tocaste
       en «corregidos». Si sacaste a alguien del archivo, tiene que salir en «ya no se marca».
+- [ ] En Paquete Meta4, soltá la carpeta y la planilla del cliente juntas: tiene que preguntar qué es la planilla y, al contestar, pasar el control a «Listos».
+- [ ] Corré sin el archivo del banco: Acreditación bancaria tiene que salir «sin controlar» en los resultados, con el motivo.
 - [ ] En Variación de netos del Paquete Meta4, con el corte en 10 %: fijate si marca legajos que no hace falta mirar.
 
 ## 10 quinquies · Configuración que llega sola y comparador de versiones — nuevo al 2026-12-24
