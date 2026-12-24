@@ -36,6 +36,8 @@ import { icon } from './icons.js';
 import { motivosDe } from '../controls/motivos.js';
 import { renderMotivosPanel, resumenDeMotivos } from './motivosPanel.js';
 import { matrizDeLegajos, renderLegajosPorControl } from './legajosPorControl.js';
+import { compararCorridas, corridasAnteriores } from '../controls/compararCorridas.js';
+import { renderDesdeLaAnterior } from './desdeLaAnterior.js';
 
 // 'unchecked' = "Sin controlar" (D-118): el control no corrió o no pudo comparar a nadie. No es rojo ni aprobado.
 const TIER_RANK = { error: 0, unchecked: 1, warn: 2, ok: 3, info: 4 };
@@ -190,10 +192,10 @@ export async function renderControlsResults(root, runId) {
   // A4 — tier de cada control en la corrida inmediatamente anterior (mismo
   // cliente/período), para detectar mejoras (rojo→amarillo/verde) y aplicar
   // el pulso de "esto se arregló". Sin corrida previa, no hay pulso.
-  const prevTierByControlId = await getPrevTierByControlId(run, thresholdPct);
+  const { prevTierByControlId, cambio } = await compararConLaAnterior(run, controlSummaries, thresholdPct);
 
   // La evolución mes a mes: las corridas de los períodos ANTERIORES del mismo
-  // cliente, con el tier recalculado. Es el patrón de getPrevTierByControlId
+  // cliente, con el tier recalculado. Es el patrón de compararConLaAnterior
   // cambiando el filtro de período (ver el comentario de la función).
   const historyByControlId = await getHistoryByControlId(run, thresholdPct);
 
@@ -228,6 +230,18 @@ export async function renderControlsResults(root, runId) {
     heroEl.innerHTML = board.html;
     const hostMotivos = heroEl.querySelector('[data-motivos]');
     if (hostMotivos) montarMotivos(hostMotivos, controlSummaries[0]);
+    const hostCambio = heroEl.querySelector('[data-cambio]');
+    if (hostCambio && cambio) {
+      renderDesdeLaAnterior(hostCambio, cambio, {
+        unidad: unitNames(cambio.unit),
+        previa: { titulo: cambio.previaTitulo, previaId: cambio.previaId },
+        actual: cambio.actualTitulo,
+        // El legajo se busca en el primer control que lo marca, de los más graves a los más leves.
+        onCaso: (key) => irAlDetalle(
+          controlSummaries.find(c => c.summary.resumen?.unitKeys?.some(u => String(u.key) === key)).row.controlId,
+          { tab: 'planilla', search: key.split('|').at(-1) }),
+      });
+    }
     const hostLegajos = heroEl.querySelector('[data-legajos-por-control]');
     if (hostLegajos) {
       const unit = hostLegajos.dataset.legajosPorControl;
@@ -429,30 +443,53 @@ function openCtrlToggle(card) {
 
 // ── A4 — tier de cada control en la corrida previa (mismo cliente/período) ──
 
-async function getPrevTierByControlId(run, thresholdPct) {
-  const siblingRuns = await getControlRuns(run.clientCode);
-  const samePeriod = siblingRuns
-    .filter(r => r.period === run.period)
-    .sort((a, b) => (a.createdAt || '').localeCompare(b.createdAt || ''));
-  const idx = samePeriod.findIndex(r => r.id === run.id);
-  if (idx <= 0) return {};
-  const prevRun = samePeriod[idx - 1];
+/** Cuántas corridas para atrás se busca una comparable: la anterior puede haber sido de otro control. */
+const CORRIDAS_ATRAS = 5;
 
-  const prevResultsRows = await getControlRunResults(prevRun.id);
+/**
+ * La corrida anterior del mismo cliente, período y empresa: el color que tenía cada control, y quiénes se corrigieron,
+ * siguen o son nuevos (`cambio`, o `null` si no hay ninguna comparable; ver js/controls/compararCorridas.js).
+ */
+async function compararConLaAnterior(run, controlSummaries, thresholdPct) {
+  const todas = await getControlRuns(run.clientCode);
+  const anteriores = corridasAnteriores(run, todas);
+  const unit = groupSummariesByUnit(controlSummaries)[0]?.unit ?? null;
+  const actuales = controlSummaries.map(c => ({ controlId: c.row.controlId, label: c.ctrl.label, results: c.row.results, summary: c.summary }));
+
   const prevTierByControlId = {};
-  for (const row of prevResultsRows) {
-    const ctrl = CONTROL_REGISTRY[row.controlId];
-    if (!ctrl?.summarize) continue;
-    const summary = summarizeWithTolerance(ctrl, row.results);
-    const tier = semaforoTierOf(summary, thresholdPct);
-    prevTierByControlId[row.controlId] = tier;
+  let cambio = null;
+  for (const [i, previa] of anteriores.slice(0, CORRIDAS_ATRAS).entries()) {
+    const previos = [];
+    for (const row of await getControlRunResults(previa.id)) {
+      const ctrl = CONTROL_REGISTRY[row.controlId];
+      if (!ctrl?.summarize) continue;
+      const summary = summarizeWithTolerance(ctrl, row.results);
+      // El color sólo se compara con la inmediata anterior.
+      if (i === 0) prevTierByControlId[row.controlId] = semaforoTierOf(summary, thresholdPct);
+      previos.push({ controlId: row.controlId, label: ctrl.label, results: row.results, summary });
+    }
+    cambio = compararCorridas(actuales, previos, unit);
+    if (!cambio) continue;
+    const dia = (r) => new Date(r.createdAt).toDateString();   // el día de acá, no el de UTC
+    const mismoDia = dia(previa) === dia(run);
+    const cuando = (r) => new Date(r.createdAt).toLocaleString('es-AR', {
+      ...(mismoDia ? {} : { day: '2-digit', month: '2-digit' }), hour: '2-digit', minute: '2-digit', hour12: false,
+    });
+    Object.assign(cambio, {
+      unit, previaId: previa.id,
+      previaTitulo: `Corrida ${anteriores.length - i} · ${cuando(previa)}`,
+      actualTitulo: `Corrida ${anteriores.length + 1} · ${cuando(run)}`,
+    });
+    break;
   }
-  return prevTierByControlId;
+  // Sin nadie marcado en ninguna de las dos no hay nada que contar.
+  if (cambio && !['corregidos', 'salieron', 'siguen', 'nuevos'].some(l => cambio[l].length)) cambio = null;
+  return { prevTierByControlId, cambio };
 }
 
 // ── La evolución mes a mes: los períodos ANTERIORES del mismo control ───────
 //
-// Mismo patrón que getPrevTierByControlId, cambiando el filtro: en vez de las
+// Mismo patrón que compararConLaAnterior, cambiando el filtro: en vez de las
 // corridas hermanas del MISMO período, las de los períodos anteriores. Tres
 // cuidados que el bloque no perdona:
 //
@@ -1459,6 +1496,7 @@ function buildBoard3a(ctx) {
         </div>
       </section>
       ${only?.motivos?.motivos.length ? '<div class="rsm-card" data-motivos></div>' : ''}
+      <div data-cambio></div>
       ${bridge || sides ? `<div class="rsm-row rsm-row--money">${bridge}${sides}</div>` : ''}
       ${cuts.length ? `<div class="rsm-row rsm-row--cuts rsm-row--cuts-${cuts.length}">${cuts.join('')}</div>` : ''}
       ${historyCard || topCard ? `<div class="rsm-row rsm-row--tail">${historyCard}${topCard}</div>` : ''}
@@ -1616,6 +1654,7 @@ function buildBoard3b(ctx) {
         </div>
       </section>
       ${buildEstadosHtml(controlSummaries, prevTierByControlId, reduceMotion, { historyByControlId, period, thresholdPct })}
+      <div data-cambio></div>
       ${matrizDeLegajos(controlSummaries, mainGroup?.unit ?? null) ? `<div data-legajos-por-control="${esc(mainGroup.unit)}"></div>` : ''}
       ${porGrupo ? `<div class="rsm-row rsm-row--cross">${porGrupo}</div>` : ''}
     </div>
@@ -1804,7 +1843,7 @@ function buildCrossGroupCardHtml(groups, unit, thresholdPct, nControls) {
 // compara nada. Los dos últimos van plegados en una línea: con 21 controles el ojo tiene que ir a lo que falla.
 //
 // A1/A4 — la cascada de entrada (stagger capado a 6) y el pulso de mejora respecto de la corrida anterior siguen
-// aplicando (ver getPrevTierByControlId).
+// aplicando (ver compararConLaAnterior).
 
 /** En qué grupo va un control. Un rojo sin nadie marcado es un control que no pudo correr, no una diferencia. */
 export function estadoDe({ tier, summary }) {

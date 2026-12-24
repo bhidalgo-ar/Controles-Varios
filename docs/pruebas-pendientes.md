@@ -885,9 +885,23 @@ No necesita archivos de cliente. En una PC con Windows:
 - [ ] Con varios controles en la misma corrida: ¿lo primero que ves es lo que hay que mirar? «Sin diferencias» va plegado.
 - [ ] En «Legajos por control», tocá un legajo que salga en dos o más: el panel dice qué marcó cada control. ¿Te evita investigarlo dos veces?
 - [ ] En «Por qué hay diferencias», tocá un legajo: se tiene que abrir la Planilla con ese legajo buscado.
+- [ ] Corregí algo y volvé a correr el mismo control: «Qué se arregló desde la última corrida» tiene que nombrar a los que tocaste
+      en «corregidos». Si sacaste a alguien del archivo, tiene que salir en «ya no se marca».
 - [ ] En Variación de netos del Paquete Meta4, con el corte en 10 %: fijate si marca legajos que no hace falta mirar.
 
-## 10 quinquies · El verde sólo si de verdad se comparó (D-140) — nuevo al 2026-12-24
+## 10 quinquies · Configuración que llega sola y comparador de versiones — nuevo al 2026-12-24
+
+**La configuración (D-150).** Se ve recién cuando se publica una configuración nueva; hoy la publicada es la 3.
+
+1. En un navegador que nunca abrió la app, el inicio ofrece cargar la cartera con un botón. Al apretarlo aparecen los clientes.
+2. En el tuyo, que ya la tiene, el inicio no avisa nada. Si al lado de la versión dice «N controles con ajuste propio», pasá el
+   mouse: nombra en cuáles cambiaste algo respecto de lo publicado.
+3. Cuando publiques la 4: el inicio la ofrece, y al aplicarla dice qué cambió y qué ajuste tuyo quedó.
+
+**El comparador (D-151).** No está en la app: lo corre Claude Code en la PC donde están los paquetes, antes de subir un cambio de
+cálculo. Falta la primera corrida con paquetes reales, en Windows. Cómo se corre: `README.md`, «Comparar dos versiones».
+
+## 10 sexies · El verde sólo si de verdad se comparó (D-140) — nuevo al 2026-12-24
 
 **Qué cambió.** Quien está en un solo archivo cuenta como diferencia; lo que quedó sin comparar impide el verde; si no se
 comparó nada, sale «Sin controlar». Se probó con datos inventados: **ningún control se corrió todavía con archivos reales**.

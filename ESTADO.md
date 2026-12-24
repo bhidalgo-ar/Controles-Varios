@@ -11,19 +11,25 @@
 - Qué es: corregir por tandas lo que encontró la auditoría del código. La 1 es «el verde sólo sale si de verdad se comparó».
 - Punto: tanda 1 hecha en 16 controles y el Paso 2, probada con datos inventados. Falta correrla con archivos reales y que Guille confirme cuatro criterios (D-140).
 - Próximo paso, en este orden: 2 (resultados viejos o tapados), 3 (configuración y datos), 4 y 5 (lectura, archivos repetidos o de otro mes), 6 (Paquete Meta4), 7 (ajustes por control).
-- Detalle: D-140, `docs/pruebas-pendientes.md` §10 quinquies.
+- Detalle: D-140, `docs/pruebas-pendientes.md` §10 sexies.
 
 ## Rediseño de resultados y pantallas — aprobado por Willy el 24/12; se pasa a la app de a un cambio
 - Qué es: dos mockups con 31 bloques (resultados de los 48 controles y las 12 pantallas), todos aprobados menos la tabla de cobertura, que quedó sin revisar.
-- Punto: en la app están el corte de Variación de netos en 10 % (D-131) la planilla con el total alineado y una sola barra (D-132), la barra de arriba con el aviso de privacidad en un renglón (D-133) y los motivos que juntan las diferencias que se repiten (D-134, 33 controles), y los controles agrupados por estado con la tabla de legajos por control (D-135). Probado en el navegador con el paquete inventado; falta que lo use un analista.
-- Próximo paso, en este orden: qué se arregló desde la última corrida, Paquete Meta4 corto, inicio y pasos del asistente, modo revisión, pantallas de configuración, vistas por tipo de control.
-- Detalle: D-131 a D-135, `docs/pruebas-pendientes.md` §10 quater.
+- Punto: en la app están el corte de Variación de netos en 10 % (D-131) la planilla con el total alineado y una sola barra (D-132), la barra de arriba con el aviso de privacidad en un renglón (D-133) y los motivos que juntan las diferencias que se repiten (D-134, 33 controles), los controles agrupados por estado con la tabla de legajos por control (D-135) y la comparación con la corrida anterior (D-136). Probado en el navegador con el paquete inventado; falta que lo use un analista.
+- Próximo paso, en este orden: Paquete Meta4 corto, inicio y pasos del asistente, modo revisión, pantallas de configuración, vistas por tipo de control.
+- Detalle: D-131 a D-136, `docs/pruebas-pendientes.md` §10 quater.
 
 ## Guía de los controles — en la app para los 47 controles visibles; falta que la use el equipo
 - Qué es: botón «▶ Guía» con el paso a paso animado de cada control, 30 dudas frecuentes y buscador (`js/guide/`).
 - Punto: contenido escrito leyendo el código y revisado por seis auditores contra el código, sin ver la app con datos reales. La voz se probó con una voz simulada: falta oírla en una PC con Windows.
 - Próximo paso: que Willy la mire y que un analista corra un control siguiéndola. Abierto: el equipo no tiene acceso al tablero «Extracciones Meta4», que la Guía nombra en los controles del paquete.
 - Detalle: D-130, `js/guide/content.js` (cómo se escribe una entrada), `docs/pruebas-pendientes.md` §10 ter.
+
+## Mejoras para trabajar más rápido — las dos primeras hechas el 24/12; el piloto espera analista
+- Qué es: la configuración publicada se ofrece sola en el inicio (D-150) y un comparador que dice qué cambia en paquetes reales antes de subir un cambio de cálculo (D-151).
+- Punto: probadas con datos inventados y auditadas dos veces cada una. Falta verlas en una PC del equipo; el comparador, además, con paquetes reales y en Windows.
+- Próximo paso: piloto de controles que corren solos al terminar la extracción. El cliente es Piano (Willy, 24/12). Falta el analista y saber si diciembre se liquida en Meta4 o en Axton: esos controles leen sólo Meta4.
+- Detalle: D-150, D-151, `docs/pruebas-pendientes.md` §10 quinquies.
 
 ## Paquete Meta4 — 21 controles en la pantalla, la mayoría ya comparada con el script en paquetes reales; faltan los bancos, las planillas de Campari y las decisiones de Guille
 - Qué es: la pantalla `#/paquete-meta4/:clientId` lee la carpeta del portero y corre 21 controles (`js/controls/meta4Paquete*.js`): 01 a 07, 16 a 18, 03, 13, 14, 19, 09, 11, 22 y, desde el 2026-12-05, 08, 10, 12 (base y planilla) y 20. Zona "Archivos del período" para la planilla del cliente y el archivo del banco: sin ellos el 10, el 12 de la planilla y el 20 quedan en "necesita un dato". Lo que un cliente liquida distinto de la norma es un parámetro del cliente (D-110, D-112). Faltan el 15 (SICORE) y el 21 (recibos, para el final: Guille 08/12). El 13 y el 14 siguen el criterio del Control IG (ZIP del F.572 de ARCA como tercer archivo; verificados con PIANO de noviembre, spec §13.6).

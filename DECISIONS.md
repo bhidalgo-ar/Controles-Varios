@@ -4956,6 +4956,30 @@ diferencias queda a la vista, porque avisa que algo no se miró.
 alguien; los demás se cuentan abajo. El cuadradito gris dice «No lo marcó» y no «Sin diferencia»: los controles informan a quién
 marcaron, no a quién no pudieron comparar. Si un control no informa a quién marcó, se nombra.
 
+## D-136 — Comparar con la corrida anterior: quién se corrigió, quién sigue y quién es nuevo
+
+**Fecha:** 24/12/2026 · **Decidió:** Willy el bloque y sus tres números; los criterios de abajo, la sesión.
+
+**Con cuál se compara:** la última corrida anterior del mismo cliente, el mismo período y la misma empresa (en el Paquete Meta4) que
+tenga algún control en común. Se buscan hasta cinco corridas para atrás.
+
+**«Corregido» es que hoy se comparó y cierra.** Que un legajo no se marque no alcanza: pudo no venir en el archivo, venir sin el dato,
+pasar a egreso o faltar una columna. Esos salen como «ya no se marcan», con la aclaración. Para afirmarlo, el control tiene que guardar
+la cuenta de todos los que miró (`DIFERENCIAS` en `js/controls/compararCorridas.js`): Brutos, GS Pers, NR, Rendimiento x EE, Control
+de Netos, GTN y Variación de netos del paquete. En los demás, el que sale de la lista es siempre «ya no se marca».
+
+**Con varios controles, cada legajo cae en un solo lugar.** Es nuevo si algún control lo marca y antes no lo marcaba, aunque ya saliera
+en otro. Es corregido sólo si hoy no lo marca ninguno y no estaba marcado en uno que hoy no se pudo comparar.
+
+**No se compara** si una de las dos falló o quedó sin controlar, si el control no informa a quién marcó, si cambió la quincena, la
+empresa o la forma de leer el legajo, o si las dos nóminas comparten menos de la mitad de la gente. Si el mismo legajo aparece escrito
+distinto en las dos (con ceros adelante) tampoco, porque saldría corregido y nuevo a la vez. Los controles que quedan afuera y pueden
+tener algo para mirar se nombran, y la frase habla sólo por los que se pudieron comparar.
+
+**Sin cubrir:** Novedades vs Liquidación no guarda la quincena, así que dos quincenas del mismo mes se comparan. No dice «corregido».
+
+**No se guarda nada nuevo:** sale de las corridas que ya están en el navegador, vueltas a resumir con el monto con que se corrieron.
+
 ## D-140 — El verde sólo sale si de verdad se comparó
 
 **Fecha:** 24/12/2026 · **Decidió:** Guille, al aprobar las recomendaciones del informe de auditoría del código. Lo que
@@ -5061,3 +5085,29 @@ nueva.
 aplicar sin avisar; preguntar control por control (nadie lee 20 preguntas).
 
 **Es una solución de paso:** si se hace la plataforma con base de datos, la configuración vive ahí y esto se saca.
+
+## D-151 — Antes de subir un cambio de cálculo se comparan las dos versiones sobre paquetes reales
+
+**Fecha:** 2026-12-24. **Decidió:** la sesión, dentro de la primera tanda de mejoras funcionales propuesta a Willy; falta su
+visto. Es una herramienta aparte: no cambia nada de lo que ve el analista.
+
+**Contexto:** los tests corren con datos inventados. Un arreglo puede pasarlos todos y mover legajos en un cliente que nadie
+miró, y hasta ahora eso se descubría corriendo a mano la versión vieja y la nueva.
+
+**Decisión:**
+1. `scripts/comparar-versiones.mjs` corre los controles del Paquete Meta4 con la versión publicada y con la de la carpeta,
+   sobre los mismos paquetes. **Cada versión corre entera con lo suyo**: controles, lectores y seed. Usar los lectores nuevos
+   para las dos escondería justo el error de lectura que se quiere ver.
+2. Se compara **todo lo que devuelve el control**, no un resumen: el importe principal puede quedar igual y cambiar el motivo.
+3. **Lo que no se probó se dice**: un control sin sus tablas o sin su archivo sale SIN PROBAR, no "sin cambios". Lo mismo un
+   paquete que no se pudo leer. Y si las dos versiones son el mismo código, corta: compararía algo contra sí mismo.
+4. No decide si el cambio está bien: muestra qué se movió. El criterio es de quien lo revisa.
+5. Los legajos y los importes van sólo al Excel, que no se puede guardar adentro del repo. Por consola salen conteos.
+
+**Alternativas descartadas:** correrlo en CI (los paquetes son datos de clientes y no pueden salir de la PC); reusar la salida
+de `correr-paquete-local.mjs` (resume cada hallazgo en un texto y un importe, y ahí se pierden cambios); guardar resultados
+de referencia en el repo (llevan datos de personas).
+
+**Quedan afuera a propósito:** los controles que cruzan el Tabulado contra un reporte. Necesitan que alguien elija las
+columnas de cada archivo, y eso hoy sólo se hace en pantalla. Tampoco se compara cómo se arman las columnas en pantalla y en el
+archivo que se baja: un error que esté sólo ahí no se ve.

@@ -44,7 +44,24 @@ Primera tanda de correcciones de la auditoría del código (D-140). **Al reabrir
 - **Carga de archivos:** los avisos del lector se leen enteros; antes decía sólo «1 aviso(s)».
 - La Guía y las dudas frecuentes dicen lo que pasa ahora.
 - Tests: `tests/verdeSoloSiComparo.test.js` (falla si un control nuevo no se prueba ahí), `tests/nrControl.test.js` y
-  `tests/filasPorTitulo.test.js`. Falta probarlo con archivos reales: `docs/pruebas-pendientes.md` §10 quinquies.
+  `tests/filasPorTitulo.test.js`. Falta probarlo con archivos reales: `docs/pruebas-pendientes.md` §10 sexies.
+
+### feat(resultados): qué se arregló desde la última corrida — 2026-12-24
+
+Quinto paso del rediseño (D-136). Aparece al correr de nuevo el mismo cliente y período.
+- Una barra y una frase dicen cuántos se corrigieron, cuántos siguen y cuántos son nuevos. Los nuevos van primero: puede ser algo
+  que se rompió al corregir. Tocando un legajo se lo ve en el Detalle.
+- «Corregido» se dice sólo si la cuenta se volvió a hacer y cierra. El que no vino en el archivo o no se pudo comparar sale como
+  «ya no se marca». Hoy lo pueden comprobar Brutos, GS Pers, NR, Rendimiento x EE, Control de Netos, GTN y Variación de netos.
+- Un mapa con un cuadradito por legajo muestra la corrida anterior o ésta. Con varios controles se puede abrir control por control.
+- Si entre las dos cambió el monto mínimo o los parámetros del cliente, se avisa.
+- El color anterior de cada control ahora se toma de la misma empresa: antes, en una base con varias, se podía comparar con otra.
+
+### feat(herramientas): comparar dos versiones de los controles antes de subir un cambio — 2026-12-24
+
+D-151. `scripts/comparar-versiones.mjs` corre los controles del Paquete Meta4 con la versión publicada y con la nueva
+sobre los mismos paquetes, y arma un Excel con lo que cambió: legajos que se marcan ahora, los que dejaron de marcarse y qué
+dato es distinto. Lo que ningún paquete llegó a probar sale como SIN PROBAR. No cambia nada de la app.
 
 ### feat(resultados): controles por estado y cada legajo con sus controles — 2026-12-24
 
