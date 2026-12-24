@@ -126,6 +126,12 @@ test('una palabra común no alcanza para mandar un archivo solo', () => {
   assert.deepEqual(pide(repartir([f('Sueldos diciembre.xlsx')], [TAB, ESC])), [['Sueldos diciembre.xlsx', 'nombre', TAB.id, ESC.id]]);
   assert.deepEqual(va(repartir([f('Costo Total dic.xlsx'), f('Escala dic.xlsx')], [TAB, COSTO, ESC])), [['Costo Total dic.xlsx', COSTO.id], ['Escala dic.xlsx', ESC.id]]);
 });
+test('los dos Rendimientos de Meta4 van solos, cada uno a su casillero', () => {
+  const COSTO = { id: 'rend_x_ee:costo', fileType: 'costo_total_file' };
+  assert.deepEqual(va(repartir([f('rendimiento_x_emple 12-2026.xls'), f('rendimiento_ccosto 12-2026.xls')], [TAB, REND, COSTO])),
+    [['rendimiento_x_emple 12-2026.xls', COSTO.id], ['rendimiento_ccosto 12-2026.xls', REND.id]]);
+  assert.deepEqual(pide(repartir([f('rendimiento_x_emple 12-2026.xls')], [TAB, REND])), [['rendimiento_x_emple 12-2026.xls', 'nombre', TAB.id, REND.id]]);
+});
 const detectar = (fileType, headers, preview = []) => {
   const mapping = autoDetectFor(fileType)(headers);
   return { mapping, pide: [...columnasPorResolver({ fileType, fields: fieldsFor(fileType), headers, preview, mapping, autoDetected: !!mapping, dudosas: dudosasFor(fileType, headers, mapping) })] };

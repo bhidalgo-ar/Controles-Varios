@@ -5691,3 +5691,32 @@ legajos: «Está ok». El mismo día se aceleró igual.
 **Qué no cubre:** la corrida automática (D-152) no toma lo aceptado. El script de
 referencia, fuera del repo, sigue sumando los días del 03. **En el código:**
 `js/controls/aceptados.js`, `js/ui/avisosAceptados.js` y `js/parsers/cantidadEImporte.js`.
+
+## D-168 — Control de Netos: el anticipo que se paga en el mismo Tabulado se resta del neto
+
+**Fecha:** 24/12/2026 · **Decidió:** la sesión, sin consultar a Willy; se puede revertir. Completa el punto 4 de D-067.
+
+El control suma al neto el anticipo descontado (`8500`), porque no es un descuento del sueldo del mes. Eso cierra con el Tabulado que trae sólo la
+mensual. El Tabulado completo trae además la liquidación donde el anticipo se pagó (`3024`), con su propio neto: al consolidar por legajo, ese
+pago ya está sumado, y devolver el `8500` lo contaba otra vez.
+
+**Regla:** neto ajustado = neto + descuentos que se devuelven − anticipo pagado (`3024`). Vale también para el anticipo pagado que todavía no se
+descontó: tampoco es sueldo del mes. El detalle del legajo muestra los dos importes.
+
+**Verificado** con los Tabulados reales de Comercio de 05/2026, tope y jubilados cargados:
+
+| Tabulados | Antes | Después |
+| --- | --- | --- |
+| Sólo la mensual (619 legajos) | 0 con diferencia | 0, idéntico campo por campo |
+| Completos (631 legajos) | 226 | 12 |
+
+En los 215 legajos con anticipo, lo pagado y lo descontado son iguales. En 214 la diferencia que salía era exactamente el anticipo; el restante es
+además una baja. **Los 12 que quedan parecen bajas** (el Tabulado no lo dice, se deduce de los conceptos): los 12 cobran `3813-EGRESO_EXTRA_1` y SAC del
+acuerdo, que el recibo teórico no contempla, y son los únicos. Siguen saliendo con diferencia.
+
+**Lo que la regla no ve, y por eso se avisa:** el anticipo queda afuera de la cuenta, así que un anticipo pagado y descontado por importes
+distintos no aparece como diferencia. El control nombra esos legajos en un aviso. En 05/2026 no hay ninguno. **A confirmar por Willy:** si tiene
+que contar como diferencia.
+
+**Alternativa descartada:** no devolver el `8500` cuando aparece el `3024`. Mostraría esa resta como diferencia, pero también marcaría al que
+cobra el anticipo un mes y lo devuelve al siguiente, que no es un error de liquidación.

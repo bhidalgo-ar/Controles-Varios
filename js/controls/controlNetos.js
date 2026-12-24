@@ -195,6 +195,12 @@ export const DEFAULT_CONCEPT_CODES = {
   //                 anticipo, ganancias, ret. alimentaria, ret. judicial,
   //                 descuento de préstamo, imp. adicional de obra social
 
+  // El pago del anticipo. Sale en una liquidación aparte, con su propio neto: en
+  // el Tabulado que trae esa fila, el anticipo está sumado en el NETO y además
+  // vuelve por el 8500. Se resta para no contarlo dos veces (D-168).
+  anticipoPagado:     ['3024'],  // 3024-ACRED_ANTIC
+  anticipoDescontado: ['8500'],  // 8500-ANTICIPO: el mismo de arriba, para comparar los dos
+
   // No remunerativos del acuerdo (los que el recibo teórico ya contempla).
   noRemuAcuerdo:    ['4566', '4567', '4568', '4569', '4612', '4613', '4614', '4615'],
 
@@ -234,6 +240,7 @@ const CODE_LABELS = {
   '4559': 'Desc. vacaciones no rem. (sin obra social)',
   '4660': 'Adicional del mes no rem.', '4661': 'Adicional del mes no rem. (sin obra social)',
   '1684': 'Anticipo de incentivo (sin aportes)',
+  '3024': 'Anticipo pagado en el mes',
 };
 
 // La columna del neto no tiene código de concepto: viene con su nombre.
@@ -572,6 +579,7 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
 
   const rows = [];
   const avisos = [];
+  const anticiposDistintos = [];
 
   // Las empresas que se cargaron y no se pudieron mirar, con el motivo: van al
   // color y al titular, no sólo a la lista de avisos.
@@ -608,7 +616,7 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
     // Un código de importe que cae en una columna de unidades sumaría cantidades
     // como si fueran pesos. El Tabulado marca esas columnas con el prefijo `UN_`
     // o `U_` después del código, así que se puede avisar en vez de sumarlas.
-    for (const familia of ['remuOtros', 'noRemuOtros', 'noRemuSinAporte', 'noRemuAcuerdo', 'devolverAlNeto']) {
+    for (const familia of ['remuOtros', 'noRemuOtros', 'noRemuSinAporte', 'noRemuAcuerdo', 'devolverAlNeto', 'anticipoPagado']) {
       for (const code of c[familia] || []) {
         const col = colByCode[code];
         if (col && esColumnaDeUnidades(col)) {
@@ -705,17 +713,30 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
       const netoTeorico    = teo.neto;
 
       // ── El cruce ───────────────────────────────────────────────────────────
-      const devuelto = sum0(group, c.devolverAlNeto, colByCode);
+      const devuelto = sum0(group, c.devolverAlNeto, colByCode) - sum0(group, c.anticipoPagado, colByCode);
       // Qué descuentos se sumaron de vuelta, uno por uno: el analista tiene que
       // poder ver que el anticipo que le falta al neto es el que él cargó.
-      const devueltoDetalle = (c.devolverAlNeto || []).map(code => {
+      const ajustesAlNeto = [
+        ...(c.devolverAlNeto || []).map(code => ({ code, signo: 1 })),
+        ...(c.anticipoPagado || []).map(code => ({ code, signo: -1 })),
+      ];
+      const devueltoDetalle = ajustesAlNeto.map(({ code, signo }) => {
         const col = colByCode[code];
         if (!col || esColumnaDeUnidades(col)) return null;
         const v = sumColumn(group, col);
         if (v === null || Math.abs(v) <= REDONDEO_EPS) return null;
-        return { code, label: CODE_LABELS[code] || String(col).replace(/^\d+[-_]/, ''), importe: v };
+        return { code, label: CODE_LABELS[code] || String(col).replace(/^\d+[-_]/, ''), importe: v * signo,
+          ...(signo < 0 ? { pagado: true } : {}) };
       }).filter(Boolean);
       const netoAjustado = netoLiquidado === null ? null : netoLiquidado + devuelto;
+
+      // Restar el pago y devolver el descuento deja el anticipo afuera de la cuenta: si
+      // los dos importes no coinciden, el residuo no lo muestra. Se avisa (D-168).
+      const anticipoPagado = sum0(group, c.anticipoPagado, colByCode);
+      if (isDiff(anticipoPagado, REDONDEO_EPS)
+          && isDiff(anticipoPagado - sum0(group, c.anticipoDescontado, colByCode), REDONDEO_EPS)) {
+        anticiposDistintos.push(`${legajo} (${empresa.label})`);
+      }
 
       // El excedente del tope no aportó, así que sube el neto en esa proporción.
       const efectoTope = excedenteExtra * teo.tasaAportes;
@@ -808,6 +829,12 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
       + 'sin tope, así que esos legajos van a mostrar diferencia. Cargá el tope en la configuración '
       + 'del control y volvé a ejecutar.'
     );
+  }
+
+  if (anticiposDistintos.length > 0) {
+    avisos.push(`El anticipo pagado en el mes no coincide con el descontado en ${anticiposDistintos.length === 1
+      ? 'el legajo' : `${anticiposDistintos.length} legajos:`} ${anticiposDistintos.join(', ')}. No cuenta como `
+      + 'diferencia, porque el anticipo no es sueldo del mes: fijate si falta descontar o se descontó de más.');
   }
 
   if (prevRows.length === 0) {
@@ -1852,7 +1879,7 @@ function fichaBodyHtml(r, tol, results) {
   const difNeto = r.netoAjustado === null ? null : r.netoAjustado - r.netoTeorico;
   const pie = [
     difNeto === null || Math.max(Math.abs(r.residuo), Math.abs(r.explicado)) <= REDONDEO_EPS ? '' : `De los ${conSigno(difNeto) || fmt(0)} de diferencia, los conceptos del mes explican ${fmt(r.explicado)} y quedan ${fmt(r.residuo)} sin explicar.`,
-    r.devueltoDetalle?.length ? `El recibo pagó ${fmt(r.netoLiquidado)}. Para comparar no se cuenta lo que no es sueldo del mes: ${r.devueltoDetalle.map(d => `${d.label} ${fmt(Math.abs(d.importe))} ${d.importe < 0 ? 'devuelto' : 'descontado'}`).join(', ')}.` : '',
+    r.devueltoDetalle?.length ? `El recibo pagó ${fmt(r.netoLiquidado)}. Para comparar no se cuenta lo que no es sueldo del mes: ${r.devueltoDetalle.map(d => `${d.label} ${fmt(Math.abs(d.importe))}${d.pagado ? '' : d.importe < 0 ? ' devuelto' : ' descontado'}`).join(', ')}.` : '',
     r.excedenteTope > REDONDEO_EPS && !r.sinAportes ? `Con el tope cargado tendría que haber aportado sobre ${fmt(r.remuLiquidado - r.excedenteTope)}${(r.baseJubLiquidada ?? null) === null ? '' : `; por la jubilación retenida, aportó sobre ${fmt(r.baseJubLiquidada)}`}.` : '',
     r.netoTeoricoPrev === null ? (results.tienePrev ? 'Neto teórico del mes anterior: este legajo no estaba en el Tabulado del mes anterior, o es de otra empresa.' : 'Neto teórico del mes anterior: sin Tabulado cargado.') : `Neto teórico del mes anterior: ${fmt(r.netoTeoricoPrev)}.`,
   ].filter(Boolean).join(' ');

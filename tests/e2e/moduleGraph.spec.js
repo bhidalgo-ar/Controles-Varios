@@ -37,7 +37,9 @@ test('el wizard y la ficha cargan juntos en un navegador real, sin ciclo de mód
   // El `rend` de `rend_vs_asiento` se sumó con los legajos en otra área (D-103).
   // El `tabAxton` de `gtn_gsma` se sumó con el GTN de GSMA: la tabla de
   // asignaciones del Paso 2 lista los conceptos del Tabulado cargado.
+  // Los 2 de `control_netos`: el panel lista los jubilados y las empresas de los tres Tabulados.
   expect(r.specs).toEqual([
+    'control_netos.tab2', 'control_netos.tab3',
     'gtn_gsma.tabAxton',
     'novedades_importador.novedades',
     'novedades_liquidacion.importador', 'novedades_liquidacion.tabAxton',
