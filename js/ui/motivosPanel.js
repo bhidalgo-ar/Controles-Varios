@@ -37,6 +37,57 @@ export function resumenDeMotivos({ motivos, unidadesSueltas }) {
 }
 
 /**
+ * La tabla de los casos de un motivo, con el total de TODOS al pie aunque se vean menos.
+ *
+ * @param {object[]} casos
+ * @param {object} opts
+ * @param {{a:string, b:string}} opts.lados
+ * @param {{one:string}} opts.unidad
+ * @param {boolean} opts.conConcepto   si los casos son de más de un concepto (y entonces no se suman)
+ * @param {number} opts.visibles
+ * @param {boolean} [opts.conLink]     el legajo como botón `[data-caso]`; el click lo atiende quien la dibuja
+ */
+export function tablaDeCasosHtml(casos, { lados, unidad, conConcepto, visibles, conLink = false }) {
+  const conNombre = casos.some(c => c.nombre);
+  const conValores = casos.some(c => c.a != null || c.b != null);
+  const conCaso = casos.some(c => c.caso || c.detalle);
+  const monto = (v) => (v == null ? '—' : esc(formatAmount(v)));
+  const suma = (f) => (casos.some(c => f(c) != null) ? casos.reduce((s, c) => s + (f(c) ?? 0), 0) : null);
+  const dif = difDeCaso;
+  // Días y pesos no se suman entre conceptos distintos: el total sólo va cuando todos miden lo mismo.
+  const conTotal = conValores && !conConcepto;
+  const textos = 1 + (conNombre ? 1 : 0) + (conConcepto ? 1 : 0) + (conCaso ? 1 : 0);
+
+  return `
+    <div class="motivos__scroll" tabindex="0" role="region" aria-label="Casos">
+    <table class="motivos__tabla">
+      <thead><tr>
+        <th>${esc(mayuscula(unidad.one))}</th>
+        ${conNombre ? '<th>Nombre</th>' : ''}
+        ${conConcepto ? '<th>Concepto</th>' : ''}
+        ${conCaso ? '<th>Qué informó el control</th>' : ''}
+        ${conValores ? `<th class="num">${esc(encabezado(lados.a))}</th><th class="num">${esc(encabezado(lados.b))}</th><th class="num">Diferencia</th>` : ''}
+      </tr></thead>
+      <tbody>${casos.slice(0, visibles).map(c => `
+        <tr>
+          <td>${conLink ? `<button type="button" class="motivos__caso" data-caso="${esc(c.id)}">${esc(c.id)}</button>` : esc(c.id)}</td>
+          ${conNombre ? `<td>${esc(c.nombre || '—')}</td>` : ''}
+          ${conConcepto ? `<td>${esc(c.concepto || '—')}</td>` : ''}
+          ${conCaso ? `<td class="motivos__detalle">${esc(c.detalle || (c.caso ? mayuscula(c.caso) : '—'))}</td>` : ''}
+          ${conValores ? `<td class="num">${monto(c.a)}</td><td class="num">${monto(c.b)}</td><td class="num motivos__dif">${dif(c) === null ? '—' : esc(conSigno(dif(c)))}</td>` : ''}
+        </tr>`).join('')}
+      </tbody>
+      <tfoot><tr>
+        <td colspan="${textos}">Total · ${ent(casos.length)} ${casos.length === 1 ? 'fila' : 'filas'}</td>
+        ${conValores ? (conTotal
+          ? `<td class="num">${monto(suma(c => c.a))}</td><td class="num">${monto(suma(c => c.b))}</td><td class="num">${suma(dif) === null ? '—' : esc(conSigno(suma(dif)))}</td>`
+          : '<td colspan="3"></td>') : ''}
+      </tr></tfoot>
+    </table>
+    </div>`;
+}
+
+/**
  * @param {HTMLElement} host
  * @param {object} grupo   lo que devuelve `motivosDe()`, con al menos un motivo
  * @param {object} opts
@@ -91,46 +142,12 @@ export function renderMotivosPanel(host, grupo, { unidad, nomina = null, onCaso 
 
   function pintarCasos() {
     const m = items.find(x => x.id === elegido);
-    const conNombre = m.casos.some(c => c.nombre);
     const conConcepto = m.suelto ? m.casos.some(c => c.concepto) : (m.conceptos || []).length > 1;
-    const conValores = m.casos.some(c => c.a != null || c.b != null);
-    const conCaso = m.casos.some(c => c.caso || c.detalle);
-    const ver = todosLosCasos || m.casos.length <= VISIBLES + 2 ? m.casos : m.casos.slice(0, VISIBLES);
-    const monto = (v) => (v == null ? '—' : esc(formatAmount(v)));
-    const suma = (f) => (m.casos.some(c => f(c) != null) ? m.casos.reduce((s, c) => s + (f(c) ?? 0), 0) : null);
-    const dif = difDeCaso;
-    // Días y pesos no se suman entre conceptos distintos: el total sólo va cuando todos miden lo mismo.
-    const conTotal = conValores && !conConcepto;
-    const textos = 1 + (conNombre ? 1 : 0) + (conConcepto ? 1 : 0) + (conCaso ? 1 : 0);
+    const visibles = todosLosCasos || m.casos.length <= VISIBLES + 2 ? m.casos.length : VISIBLES;
 
     casosEl.innerHTML = `
-      <div class="motivos__scroll" tabindex="0" role="region" aria-label="Casos del motivo elegido">
-      <table class="motivos__tabla">
-        <thead><tr>
-          <th>${esc(mayuscula(unidad.one))}</th>
-          ${conNombre ? '<th>Nombre</th>' : ''}
-          ${conConcepto ? '<th>Concepto</th>' : ''}
-          ${conCaso ? '<th>Qué informó el control</th>' : ''}
-          ${conValores ? `<th class="num">${esc(encabezado(grupo.lados.a))}</th><th class="num">${esc(encabezado(grupo.lados.b))}</th><th class="num">Diferencia</th>` : ''}
-        </tr></thead>
-        <tbody>${ver.map(c => `
-          <tr>
-            <td>${onCaso ? `<button type="button" class="motivos__caso" data-caso="${esc(c.id)}">${esc(c.id)}</button>` : esc(c.id)}</td>
-            ${conNombre ? `<td>${esc(c.nombre || '—')}</td>` : ''}
-            ${conConcepto ? `<td>${esc(c.concepto || '—')}</td>` : ''}
-            ${conCaso ? `<td class="motivos__detalle">${esc(c.detalle || (c.caso ? mayuscula(c.caso) : '—'))}</td>` : ''}
-            ${conValores ? `<td class="num">${monto(c.a)}</td><td class="num">${monto(c.b)}</td><td class="num motivos__dif">${dif(c) === null ? '—' : esc(conSigno(dif(c)))}</td>` : ''}
-          </tr>`).join('')}
-        </tbody>
-        <tfoot><tr>
-          <td colspan="${textos}">Total · ${ent(m.casos.length)} ${m.casos.length === 1 ? 'fila' : 'filas'}</td>
-          ${conValores ? (conTotal
-            ? `<td class="num">${monto(suma(c => c.a))}</td><td class="num">${monto(suma(c => c.b))}</td><td class="num">${suma(dif) === null ? '—' : esc(conSigno(suma(dif)))}</td>`
-            : '<td colspan="3"></td>') : ''}
-        </tr></tfoot>
-      </table>
-      </div>
-      ${ver.length < m.casos.length ? `<p class="motivos__mas"><button type="button" class="btn btn--sm" data-mas-casos>Ver las ${ent(m.casos.length)} filas</button>
+      ${tablaDeCasosHtml(m.casos, { lados: grupo.lados, unidad, conConcepto, visibles, conLink: !!onCaso })}
+      ${visibles < m.casos.length ? `<p class="motivos__mas"><button type="button" class="btn btn--sm" data-mas-casos>Ver las ${ent(m.casos.length)} filas</button>
         <span>El total ya es el de todas.</span></p>` : ''}`;
   }
 

@@ -5123,6 +5123,27 @@ comparar todo (D-107). En la grilla ese lleva un signo de exclamación.
 
 **El año que se abre** es el de la última corrida guardada, no el del calendario: en enero se está mirando el que cerró.
 
+## D-139 — Modo revisión: qué es una decisión y contra qué se guarda
+
+**Fecha:** 24/12/2026 · **Decidió:** Willy el modo, las cuatro respuestas, que los motivos vayan primero y que se sume al Excel; los
+criterios de abajo, la sesión. Una auditoría aparte lo probó en el navegador para refutarlo y de ahí salieron varias reglas.
+
+**Responder no cambia el control.** Una diferencia explicada sigue siendo una diferencia: el conteo, el color y el veredicto no se tocan.
+
+**La respuesta se guarda contra la diferencia, no contra el motivo:** legajo, concepto, los dos importes y lo que dijo el control. Si
+mañana la app agrupa distinto, lo respondido sigue valiendo; si el importe cambió, es otra diferencia y hay que mirarla.
+
+**Nada queda afuera sin decirlo.** Un control que no junta motivos entra de a un legajo, o entero si no dice a quiénes marcó. Lo que
+marcó y no es de un legajo (un archivo que no se pudo leer) también espera respuesta. Los que quedaron sin controlar se nombran al pie.
+
+**«Dejar para después» no resuelve.** Con decisiones sin resolver la corrida se puede marcar como revisada, y se pregunta antes: el
+mockup lo dejaba abierto y **falta que Willy lo confirme**. A quien no usó el modo no se le pregunta nada.
+
+**Con la corrida marcada como revisada** las respuestas se ven y no se cambian. Dos pestañas no se pisan: la segunda avisa.
+
+**Entre corridas sólo se recuerda,** y sólo dentro del mismo mes. Llevar una explicación de un mes a otro es parte de la plataforma del
+equipo, que está en diseño.
+
 ## D-140 — El verde sólo sale si de verdad se comparó
 
 **Fecha:** 24/12/2026 · **Decidió:** Guille, al aprobar las recomendaciones del informe de auditoría del código. Lo que

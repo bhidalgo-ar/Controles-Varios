@@ -7,6 +7,18 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(resultados): modo revisión, una diferencia por vez y lo decidido queda guardado — 2026-12-24
+
+Decimocuarto paso del rediseño (D-139).
+- **«Empezar a revisar»** en el veredicto abre las diferencias de a una, con cuatro respuestas: corregir en el sistema, está bien, preguntar
+  al cliente o dejar para después. Se responde con el mouse o con las teclas 1 a 4; la Z deshace.
+- Un motivo que se repite es una sola respuesta para todos sus legajos. Cada caso suelto es otra.
+- Lo respondido, con su nota, se guarda con la corrida: podés cerrar y seguir después. Al correr de nuevo el mes, si aparece la
+  misma diferencia se muestra qué habías respondido, sin darlo por respondido.
+- El Excel de la corrida suma la hoja «Decisiones», sin nombres de empleados.
+- Si quedan decisiones sin resolver, «Marcar como revisado» pregunta antes.
+- **De paso:** al ir a un bloque de los resultados ya no se corre la barra de arriba.
+
 ### feat(estado-mensual): el año entero de un cliente sin desplazarse — 2026-12-24
 
 Decimotercer paso del rediseño (D-166).

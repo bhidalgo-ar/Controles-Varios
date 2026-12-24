@@ -11,6 +11,8 @@
 //      hoja con su propio contrato de export (js/exports/contracts.js) y esa
 //      es la única fuente de esa hoja.
 //
+//      Si se usó el modo revisión, una segunda hoja lleva lo decidido (sin nombres).
+//
 //   { } JSON — la corrida entera tal cual quedó guardada, para archivarla o
 //      pasársela a otro analista. **Lleva datos de empleados**: por eso el
 //      menú muestra el recordatorio de confidencialidad al pie (CLAUDE.md
@@ -41,6 +43,7 @@ const DIFF_COLOR  = 'FFCC0000';
  * @param {string[]} [run.warnings] - los avisos registrados al ejecutar (ver
  *   js/ui/runWarnings.js). Van al export porque el archivo que se manda por mail
  *   tiene que decir con qué se corrió, no sólo qué dio.
+ * @param {object[]} [run.decisiones] - lo respondido en el modo revisión, ver `filasDeDecisiones()`
  * @param {object[]} run.controles - uno por control, ya con el veredicto resuelto:
  *   `{ controlId, label, tier, unitLabel, unitsTotal, unitsWithDiff, diffTotalAmount,
  *      headline, results }`
@@ -150,7 +153,25 @@ async function exportRunSummaryXlsx(run) {
     }
   }
 
+  if (run.decisiones?.length) agregarHojaDecisiones(wb, run.decisiones);
+
   await downloadWorkbook(wb, `Corrida_${fileBase(run)}.xlsx`);
+}
+
+function agregarHojaDecisiones(wb, decisiones) {
+  const ws = wb.addWorksheet('Decisiones');
+  ws.columns = [{ width: 34 }, { width: 58 }, { width: 28 }, { width: 10 }, { width: 18 }, { width: 24 }, { width: 50 }, { width: 18 }];
+  const hdr = ws.addRow(['Control', 'Motivo o caso', 'Concepto', 'Cuántos', 'Unidad', 'Decisión', 'Nota', 'Cuándo']);
+  hdr.eachCell(cell => {
+    cell.font      = { name: 'Calibri', size: 10, bold: true };
+    cell.alignment = { horizontal: 'center', vertical: 'middle' };
+    cell.fill      = { type: 'pattern', pattern: 'solid', fgColor: { argb: HEADER_FILL } };
+  });
+  for (const d of decisiones) {
+    const row = ws.addRow([d.control, d.que, d.conceptos, d.unidades, d.unidad, d.decision, d.nota,
+      new Date(d.at).toLocaleString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })]);
+    row.eachCell(cell => { cell.font = { name: 'Calibri', size: 10 }; cell.alignment = { vertical: 'top', wrapText: true }; });
+  }
 }
 
 function exportRunJson(run) {
@@ -164,6 +185,7 @@ function exportRunJson(run) {
       estado:      run.estadoLabel ?? null,
       nota:        run.notes ?? null,
       avisos:      (run.warnings || []).filter(Boolean),
+      decisiones:  run.decisiones || [],
     },
     controles: run.controles.map(c => ({
       controlId:       c.controlId,

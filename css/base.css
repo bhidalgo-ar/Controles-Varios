@@ -138,6 +138,9 @@ img { max-width: 100%; height: auto; display: block; }
 
 .app-main > .page-content {
   grid-row: 3;
+  /* Contiene a los textos ocultos para lectores de pantalla (posición absoluta): sin esto alargaban la página entera y
+     al ir a un bloque se corría también la barra de arriba. */
+  position: relative;
   overflow-y: auto;
   min-height: 0;
 }

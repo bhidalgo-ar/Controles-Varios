@@ -906,6 +906,8 @@ No necesita archivos de cliente. En una PC con Windows:
 - [ ] En el Paso 1 de un cliente que ya corriste, mirá si los controles que vienen marcados son los que ibas a elegir, y si cada uno está en el
       grupo donde lo buscarías.
 - [ ] Corré varios controles juntos y abrí el primero que termine: mirá que no se te mueva mientras terminan los demás.
+- [ ] En una corrida real con diferencias, tocá «Empezar a revisar» y respondé con las teclas 1 a 4: la cuenta tiene que llegar al total del
+      veredicto. Cerrá, volvé a entrar y fijate que siga donde estaba. En el Excel de «Exportar corrida» tiene que estar la hoja «Decisiones».
 - [ ] Escribí otro monto de diferencia en un cliente con corridas: ¿lo que dice que habría marcado coincide con volver a ejecutarla?
 
 ## 10 quinquies · Configuración que llega sola y comparador de versiones — nuevo al 2026-12-24

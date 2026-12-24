@@ -647,6 +647,24 @@ export async function updateControlRun(id, changes) {
   return db.controlRuns.update(Number(id), { ...changes, updatedAt: new Date().toISOString() });
 }
 
+/**
+ * Cambia las decisiones del modo revisión de una corrida (js/controls/decisiones.js). Lee y escribe en la misma
+ * transacción: con la corrida abierta en dos pestañas, una no pisa lo que decidió la otra.
+ *
+ * @param {(decisiones:object[]) => object[]} cambiar
+ * @returns {Promise<object[]>} cómo quedaron guardadas
+ */
+export async function updateRunDecisions(id, cambiar) {
+  return db.transaction('rw', db.controlRuns, async () => {
+    const run = await db.controlRuns.get(Number(id));
+    if (!run) throw userError('La corrida ya no está guardada: se borró, seguramente desde otra pestaña.');
+    if (run.isDefinitive) throw userError('La corrida está marcada como revisada. Para cambiar una respuesta, volvela a borrador.');
+    const decisiones = cambiar(run.decisiones || []);
+    await db.controlRuns.update(run.id, { decisiones, updatedAt: new Date().toISOString() });
+    return decisiones;
+  });
+}
+
 // ── ARCHIVOS DE CONTROL RUN ─────────────────────────────────────────────────
 
 export async function saveControlRunFile(controlRunId, fileType, fileName, parsedRows, parseMetadata, mapping) {
