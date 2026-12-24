@@ -92,7 +92,7 @@ El tope de aportes tampoco sale de un reporte: por ahora se carga con `--topes`.
 
 ## 7. Qué tiene que confirmar Guille
 
-1. **A qué mes va un recibo pagado fuera de su período.** Hoy queda en el período, que es como filtra Axton. `--mes pago` lo lleva al mes de la fecha, como en Meta4, y deja afuera el que cae en un mes del que no vino ningún reporte. En POP cambia poco: ver la corrida en §5.
+1. **A qué mes va un recibo pagado fuera de su período.** Hoy queda en el período, que es como filtra Axton. `--mes pago` lo lleva al mes de la fecha, como en Meta4, y deja afuera el que cae en un mes del que no vino ningún reporte. En POP cambia poco: en 11/2026 pasa de 69 a 70 en Variación de netos, suma dos en Dotación y Acreditación bancaria marca 12 legajos que por período cierran.
 2. **Si el feriado y la suspensión son habituales** en Variación de netos, y si vale también para Meta4.
 3. **Si Axton tiene que bajar el tope por accidente.** Es un criterio previsional (Ley 24.241, art. 9): lo valida un profesional.
 4. **Si 503818 es la suspensión con obra social** en todos los clientes de Axton o sólo en POP.
