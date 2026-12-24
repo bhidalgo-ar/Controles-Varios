@@ -213,6 +213,9 @@ código** — son mapeos por empresa:
 
 ---
 
+**Conceptos que el control no contempla (24/12/2026, D-170):** la columna de concepto con importe que no está en ninguna familia se lista en el Paso 2 y
+en los resultados, con cuántos legajos y cuánto suma. El analista elige el tratamiento (`TRATAMIENTOS`) y queda en `conceptosAsignados`, que gana a la semilla.
+
 ## 5. Algoritmo (por legajo)
 
 ```

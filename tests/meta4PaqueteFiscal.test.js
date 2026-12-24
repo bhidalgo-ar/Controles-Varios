@@ -140,6 +140,8 @@ const sac = (leg, total, dias, impo, pago = '2026-06-28') => [
   assert('03: cuenta legajos (3 y 5 por la base, 7 sin días)', r.conteos.alertas === 3, r.conteos);
   const s = summarizeM4pAportesSac(r);
   assert('03: resumen en legajos, 3 de 10', s.unit === 'legajo' && s.unitsTotal === 10 && s.unitsWithDiff === 3 && !!s.resumen, s);
+  assert('03: con el acumulado cortado no corre por ningún camino, y lo dice',
+    runM4pAportesSac([], [], { paquete: armarPaquete(tablas, {}), period: '2026-06', carga: { tablas, cortadas: { acumulado_largo: 'la última fila está incompleta' } } }).error?.includes('la tabla acumulado_largo llegó cortada'));
   assert('03: con todo lo que usa, la pantalla lo da por listo', estado('m4p_aportes_sac', tablas, '2026-06').estado === 'listo', estado('m4p_aportes_sac', tablas, '2026-06'));
 
   // El mismo número de legajo en dos sociedades: se tomó como una sola persona, y ahora se avisa también acá.
@@ -657,6 +659,14 @@ const HIST = [{ ID_EMPLEADO: '1', FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: ''
   assert('19: de un pago puntual (el mes anterior no lo tenía): no se pide', de(706).length === 0 && r.notas.some(n => n.includes('De pago puntual') && n.includes('706')), r.notas);
   assert('19: el que se carga sólo en diciembre no se pide el resto del año', de(707).length === 0 && r.notas.some(n => n.includes('sólo en diciembre') && n.includes('707')), r.notas);
   assert('19: el que se dejó de cargar hace tiempo no se pide ni se cuenta', de(708).length === 0 && r.notas.some(n => n.includes('se dejaron de cargar') && n.includes('708')), r.notas);
+  const conFuturo = correr(runM4pParametrosVigencia, { ...tablas, val_sociedad: [...VAL_PAR, vs(710, 'Recién en diciembre', '2026-12-01', '2026-12-31', 1), vs(711, 'Vuelve en diciembre', '2020-01-01', '2020-12-31', 1), vs(711, 'Vuelve en diciembre', '2026-12-01', '', 1)] });
+  const dejaron = conFuturo.notas.find(n => n.includes('se dejaron de cargar')) || '';
+  assert('19: el que empieza después del mes no dice que se dejó de cargar',
+    dejaron.includes('708') && !dejaron.includes('710') && !dejaron.includes('711') && conFuturo.conteos.evaluados === r.conteos.evaluados
+    && conFuturo.notas.some(n => n.includes('empieza después del mes') && n.includes('710 (desde el 2026-12-01)') && n.includes('711 (desde el 2026-12-01; antes, hasta el 2020-12-31)')), conFuturo.notas);
+  const cortado = (tabla) => runM4pParametrosVigencia([], [], { paquete: armarPaquete(tablas, {}), period: '2026-11', carga: { tablas, cortadas: { [tabla]: 'la última fila está incompleta' } } });
+  assert('19: con el acumulado o una tabla opcional cortada no corre, y dice cuál', ['acumulado_largo', 'hist_empresas', 'hist_empresas_base'].every(t => cortado(t).error?.includes(`la tabla ${t} llegó cortada`)), cortado('acumulado_largo').error);
+  assert('19: una tabla cortada que no usa no lo frena', !cortado('datos_pago').error);
   assert('19: la sociedad sin legajos se informa aparte y no se controla',
     r.filas.every(x => x.sociedad === 'S1') && r.notas.some(n => n.includes('Sociedad S9 (sin legajos): 2 filas')), r.notas);
   assert('19: cuenta parámetros (sociedad + concepto): 10 evaluados, 4 para revisar, 1 con aviso',

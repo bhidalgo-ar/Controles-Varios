@@ -6,6 +6,7 @@
 // uno, los tres dirían lo mismo y el analista no sabría cuál es cuál).
 
 import { test, expect } from '@playwright/test';
+import * as XLSX from 'xlsx';
 import { desdeElMenu } from './helpers/desdeElMenu.js';
 
 /**
@@ -49,4 +50,68 @@ test('los tres casilleros de Tabulado se distinguen entre sí', async ({ page })
   await expect(side).toContainText('Escala salarial del convenio de Comercio');
   await expect(side).toContainText('segunda empresa');
   await expect(side).toContainText('tercera empresa');
+});
+
+// ── Un concepto nuevo se asigna desde el Paso 2 ──────────────────────────────
+//
+// Básico 1.000.000 y acuerdo de 100.000: remunerativo 1.083.300 (con el presentismo) y no remunerativo 108.330.
+// Retenciones: 17 % del remunerativo y 2,5 % de los dos = 213.951,75. Neto teórico: 977.678,25. El 4999 suma 25.000 sin
+// ningún aporte: el neto cierra sólo cuando se lo asigna así.
+
+const libro = (hoja, filas) => {
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(filas), hoja);
+  return { mimeType: 'application/octet-stream', buffer: XLSX.write(wb, { bookType: 'xlsx', type: 'buffer' }) };
+};
+const TITULOS = ['ID_EMPLEADO', 'APELLIDO Y NOMBRE', 'CONVENIO', 'PUESTO', 'CATEGORIA', 'OBRA_SOCIAL', '1003-SUELDO', '1011-PRESENTISMO',
+  '4567-INCRE_ADO', '4613-PRES_ADO', '4999-SUMA_NUEVA', '6005-TOT_JUB', 'NETO', '6100-JUBILACION_PAT'];
+const persona = (legajo, nombre) => [legajo, nombre, 'Comercio', 'Vendedor', 'CAJERO B', '3009', 1000000, 83300, 100000, 8330, 25000, 119163, 1002678.25, 90000];
+
+async function cargarNetos(page) {
+  await desdeElMenu(page, 'Sportline Conceptos E2E', '.js-run-btn');
+  await page.locator('#js-control-rows [data-ctrl="control_netos"]').click();
+  await page.getByRole('button', { name: /Siguiente/ }).first().click();
+  await page.locator('#js-tab-upload input[type=file]').setInputFiles({ name: 'Tabulado.xlsx',
+    ...libro('Hoja1', [TITULOS, persona('1', 'SANGUINETTI JAVIER'), persona('2', 'FALCIONI JULIO CESAR')]) });
+  const confirmar = page.locator('#js-tab-upload #js-mapping-form button[type=submit]');
+  await expect(confirmar.or(page.locator('#js-tab-upload .dropzone--loaded'))).toBeVisible();
+  if (await confirmar.isVisible()) await confirmar.click();
+  await page.locator('.dropzone--empty input[type=file]').first().setInputFiles({ name: 'Escala.xlsx',
+    ...libro('ESCALA COM', [['Cod Cat', 'Categoria', 'Basico mayo'], [1, 'Cajeros B', 1000000]]) });
+  await expect(page.locator('.dropzone--loaded', { hasText: 'Escala.xlsx' })).toBeVisible();
+}
+
+async function ejecutar(page) {
+  await page.getByRole('button', { name: /Siguiente/ }).first().click();
+  await page.locator('#js-execute-btn').click();
+  await expect(page.locator('#js-run-results')).toBeVisible();
+}
+
+test('un concepto que el control no contempla se avisa, se asigna en el Paso 2, cambia el resultado y queda guardado', async ({ page }) => {
+  await crearCliente(page, 'Sportline Conceptos E2E', 'SPORTLINE');
+  await cargarNetos(page);
+  const concepto = page.locator('[data-netos-concepto="4999"]');
+  await expect(concepto).toBeVisible();
+  await expect(page.locator('[data-netos-concepto]')).toHaveCount(1);   // ni el aporte ni la contribución del empleador
+  await expect(page.locator('label', { has: concepto })).toContainText('2 legajos · 50.000,00');
+  // A un haber no se le ofrece devolverlo al neto como si fuera un descuento.
+  await expect(concepto.locator('option[value="devolverAlNeto"]')).toHaveCount(0);
+  await page.locator('[data-netos-nr]').fill('100000');
+
+  await ejecutar(page);
+  const tarjeta = page.locator('[data-unidad="control_netos"]');
+  await expect(tarjeta).toContainText('2 legajos con diferencia');
+
+  // Con el control ya corrido se vuelve a entrar desde el cliente, igual que lo hace el analista.
+  await page.goto('/');
+  await cargarNetos(page);
+  await concepto.selectOption('noRemuSinAporte');
+  await ejecutar(page);
+  await expect(tarjeta).toContainText('sin diferencias');
+
+  // Otra corrida del mismo cliente, desde cero: lo asignado sigue.
+  await page.goto('/');
+  await cargarNetos(page);
+  await page.locator('details', { has: concepto }).first().evaluate(d => { d.open = true; });
+  await expect(concepto).toHaveValue('noRemuSinAporte');
 });

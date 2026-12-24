@@ -150,7 +150,7 @@ export const GUIDE_AXTON = {
       'Si una novedad del cliente nunca llegó al importador, acá no se ve: eso lo muestra el Importador de Novedades.',
       'Lo que quedó sin comparar no deja salir en verde: un valor ilegible, una fila sin legajo, una columna sin código o una medida que no está en los dos lados. Lo que marcaste en el Paso 2 no cambia el color.',
       'No convierte horas en días. Si el Tabulado viene sólo con importes, usa las cantidades de Totales de Concepto si las trae; si no, quedan sin comparar.',
-      'Si el Tabulado o el Totales son de otro mes, avisa, corre igual y no sale en verde. El importador no dice de qué mes es: si te equivocaste de archivo no hay aviso, así que fijate vos.',
+      'Si el Tabulado o el Totales son de otro mes, o no tienen ningún legajo del importador, avisa, corre igual y no sale en verde. El importador no dice de qué mes es: fijate vos.',
     ],
   },
 

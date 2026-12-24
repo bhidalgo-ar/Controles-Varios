@@ -561,7 +561,7 @@ export function summarizeAcreditacionesReporte(results) {
     status:   (cierraOk && unitsWithDiff === 0 && !paraRevisar) ? 'success' : 'warning',
     ...(paraRevisar ? { semaforoFloor: 'warn' } : {}),
     warnText: results.otroMes ? 'el archivo parece de otro mes' : sinTotal(s) ? 'no se pudo cerrar contra Axton' : null,
-    headline: `${s.listas} acreditación${s.listas === 1 ? '' : 'es'} · ${fmtNum(s.totalAcreditado)} acreditado`
+    headline: `${s.listas} ${s.listas === 1 ? 'acreditación' : 'acreditaciones'} · ${fmtNum(s.totalAcreditado)} acreditado`
       + (results.otroMes ? ` · ${textoOtroMes(results)}` : ''),
     insights,
     unit: 'lista',

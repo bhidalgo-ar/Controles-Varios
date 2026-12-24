@@ -15,8 +15,9 @@
 //   2. Contra los valores cargados en Meta4 (por empresa y por sociedad; el de
 //      la empresa gana): ART fija, seguro de vida obligatorio y ART variable.
 //      La ART variable se recalcula con la FÓRMULA de cada concepto (su base y
-//      su divisor); sin la fórmula, sobre la remuneración imponible para
-//      contribuciones, que es una base supuesta, y se dice.
+//      su divisor); sin la fórmula, o si tiene condiciones que la app no lee,
+//      sobre la remuneración imponible para contribuciones, que es una base
+//      supuesta, y se dice.
 //   3. Sindical. Cada concepto liquidado cuya fórmula es "base por valor
 //      dividido divisor" o "valor fijo" contra el valor del convenio vigente
 //      del legajo a la fecha de pago, o el de su sindicato si el paquete trae
@@ -68,8 +69,9 @@ const MAX_ILEGIBLES = 10;
 // Conceptos que se reconocen por el nombre (los mismos patrones del script).
 const ALICUOTA_RE = /^\s*%|porcentaje|^porc/i;
 const CONTRIB_RE = /patronal|a\.?\s?r\.?\s?t\b|sindic|empleo|anssal|obra soc|jubilac|19032|23660|casfec|art\.? ?44|solid/i;
-const FIJO_RE = /seguro\s+(de\s+)?vida\s+oblig|art\s+fijo|^aporte\s+a\.?r\.?t\.?\s*$/i;
-const SCVO_RE = /seguro\s+(de\s+)?vida\s+oblig/i;
+const FIJO_RE = /seguro\s+(de\s+)?vida\s+oblig|^\s*seguro\s+obligatorio\s*$|art\s+fijo|^aporte\s+a\.?r\.?t\.?\s*$/i;
+// "Seguro Obligatorio" a secas (AYSA) es el de vida; el nombre va entero para no tomar su precio ni otros seguros.
+const SCVO_RE = /seguro\s+(de\s+)?vida\s+oblig|^\s*seguro\s+obligatorio\s*$/i;
 // Valores sindicales de la tabla por convenio o por sindicato.
 const SINDICAL_RE = /sindic|solidari|contrib|\bcontr\b|gremial|mutual|sepelio|faecys|uecara|inacap|art\.?\s*70/i;
 const NO_SINDICAL_RE = /d[ií]a\s+del\s+gremio/i;
@@ -80,7 +82,7 @@ const NO_APORTE_RE = /^\s*%|porcentaje|^\s*porc|^\s*total|^\s*i\.?\s?g\.?\s|marc
 // En las tablas de valores de Meta4 y en lo liquidado.
 const T_ART_FIJA_RE = /valor\s+art\s+fijo/i;
 const T_ART_VARIABLE_RE = /aporte\s+patronal\s+a\.r\.t/i;
-const T_SCVO_RE = /precio\s+del\s+seguro\s+oblig/i;
+const T_SCVO_RE = /precio\s+del\s+seguro\s+oblig|^\s*seguro\s+obligatorio\s*$/i;
 const R_ART_FIJA_RE = /^\s*aporte\s+a\.?r\.?t\.?\s*$|art\s+fijo/i;
 const R_BASE_RE = /remuneraci[oó]n\s+imponible\s+para\s+contrib/i;
 const R_ART_VARIABLE_RE = /aporte\s+patronal\s+a\.r\.t|art\s+variable/i;
@@ -130,7 +132,7 @@ const haySindicatos = (p) => tablaUsable(p, 'val_sindicato') && tablaUsable(p, '
  */
 export const NECESIDADES_CONTRIBUCIONES = {
   [CONTROL_ID]: {
-    tablas: ['acumulado_largo', 'conceptos'], meses: 1, anclas: [],
+    tablas: ['acumulado_largo', 'conceptos'], meses: 1, anclas: [], tambienLee: ['val_empresa', 'hist_convenios', 'hist_sindicato'],
     opcionales: [
       { tabla: 'val_sociedad', falta: p => !hayValoresMeta4(p),
         sinElla: 'no compara la ART fija, la ART variable ni el seguro de vida obligatorio contra los valores cargados en Meta4 (faltan val_sociedad y val_empresa): sólo avisa los cambios de un mes al otro' },
@@ -215,6 +217,31 @@ const sumarSet = (mapa, k, v) => { if (!mapa.has(k)) mapa.set(k, new Set()); map
 const sumar = (xs) => exacto(xs.reduce((s, y) => s + y, 0));
 /** Otras pagas del mes del legajo con la misma fecha de pago y otra imputación (un retroactivo) que no liquidan ninguno de `ids`. */
 const hermanas = (b, k, ids) => b.pm.filter(y => y !== k && y.leg === k.leg && y.pago === k.pago && y.imput !== k.imput && !b.suma(y, ids));
+
+/** Pagas anteriores del mes del legajo que no llevaron ninguna ART variable (`idsArt`), tampoco por otro concepto. */
+const anterioresDelMes = (b, k, idsArt) => b.pm.filter(y => y.leg === k.leg && y.pago < k.pago && !b.suma(y, idsArt));
+
+/**
+ * Las pagas sin ART propia que hay que sumar a la base de `k` para que cierre, o null: primero las del mismo día
+ * (retroactivo) y, si no alcanza, también las anteriores del mes. Todo o nada: no se busca qué combinación cierra. Una
+ * paga entra en la base de una sola (`tomadas`).
+ */
+function queCierran(b, k, ids, idsArt, tomadas, baseDe, cierra) {
+  // Las que no tienen base no aportan nada: nombrarlas en la nota diría que explican la diferencia.
+  const libres = (xs) => xs.filter(y => !tomadas.has(y) && baseDe(y));
+  const mismoDia = libres(hermanas(b, k, ids)), antes = libres(anterioresDelMes(b, k, idsArt));
+  for (const otras of [mismoDia, antes.length ? [...antes, ...mismoDia] : []]) {
+    const extra = sumar(otras.map(baseDe));
+    if (extra && cierra(extra)) {
+      for (const y of otras) tomadas.add(y);
+      return { otras, delMes: otras !== mismoDia };
+    }
+  }
+  return null;
+}
+/** Qué pagas cierran juntas, para la nota: el legajo, la fecha de la paga con ART y las de las que no la llevaron. */
+const conQueCierra = (k, otras) => `legajo ${k.leg}: la del ${k.pago} con ${otras.length === 1 ? 'la' : 'las'} del ${[...new Set(otras.map(y => y.pago))].join(' y ')}`;
+const notaDelMes = (xs) => `${plural(xs.length, 'paga cierra', 'pagas cierran')} sumando a la base la de otra paga del mes que no llevó ART propia (${xs.slice(0, MAX_PERSISTENTES).join('; ')}${xs.length > MAX_PERSISTENTES ? ` y ${xs.length - MAX_PERSISTENTES} más` : ''})`;
 
 // ── Las pagas del paquete, por concepto ─────────────────────────────────────
 
@@ -897,6 +924,7 @@ function contraTablas({ p, b, x, tab, vigente, h, notasTabla: notas, parte, fuer
   // fórmula y el porcentaje real es el de la tabla dividido por el divisor de la fórmula.
   const F = armarFormulas(p);
   const formulas = new Map([...F.sobre(new Set(x.tVar))].filter(([i]) => b.nomRl.has(i)).sort((y, z) => porNumero(y[0], z[0])));
+  const idsArt = [...new Set([...formulas.keys(), ...x.rVar])];
   let pagasFormula = 0, pagasSinRama = 0;
   for (const [i, { ramas, pct, divisor }] of formulas) {
     const nom = conNombre(i);
@@ -908,6 +936,7 @@ function contraTablas({ p, b, x, tab, vigente, h, notasTabla: notas, parte, fuer
       continue;
     }
     let n = 0, nOk = 0, sinTabla = 0, sinRama = 0, conRetro = 0;
+    const conOtras = [], tomadas = new Set();
     const porcentajes = new Set();
     for (const k of b.pm) {
       const imp = b.val(k, i);
@@ -920,8 +949,9 @@ function contraTablas({ p, b, x, tab, vigente, h, notasTabla: notas, parte, fuer
       porcentajes.add(real);
       const { bs, esperado, dif, base: rama, sumandos: ramaS, sinCalcular } = porRamas(b, k, ramas, imp, (y) => aCentavosPar((y * t.valor) / divisor));
       if (sinCalcular) { n--; sinRama++; continue; }
-      const extra = Math.abs(dif) > TOL ? sumar(hermanas(b, k, [i]).map(y => b.baseFormula(y, ramaS))) : 0;
-      if (extra && Math.abs(exacto(imp - aCentavosPar(((bs + extra) * t.valor) / divisor))) <= TOL) { nOk++; conRetro++; continue; }
+      const con = Math.abs(dif) > TOL && queCierran(b, k, [i], idsArt, tomadas, y => b.baseFormula(y, ramaS),
+        extra => Math.abs(exacto(imp - aCentavosPar(((bs + extra) * t.valor) / divisor))) <= TOL);
+      if (con) { nOk++; if (con.delMes) conOtras.push(conQueCierra(k, con.otras)); else conRetro++; continue; }
       if (Math.abs(dif) > TOL) {
         h(k.leg, 'revisar', `${nom} de la paga ${k.pago}: liquidado ${pesos(imp)}; por su fórmula de Meta4 (base ${rama} = ${pesos(bs)}${ramas.length > 1 ? `, la más cercana de ${ramas.length} ramas` : ''}, por el ${porc(real)} % cargado, ${NIVEL_TXT[t.nivel]} ${t.id}) daría ${pesos(esperado)} (diferencia ${pesos(dif)}).`,
           { parte: 'Contra lo cargado', concepto: nom, pago: k.pago, liquidado: centavos(imp), esperado, diferencia: dif });
@@ -932,16 +962,22 @@ function contraTablas({ p, b, x, tab, vigente, h, notasTabla: notas, parte, fuer
     if (sinTabla) sinValor(sinTabla, nom, i);
     notas.push(`${nom}: ${plural(n, 'paga', 'pagas')} contra su fórmula de Meta4 (base ${base}, por ${[...porcentajes].sort((y, z) => y - z).map(porc).join(' o ') || '?'} %: el valor cargado en ${pct} dividido ${divisor}); ${plural(nOk, 'igual', 'iguales')}`
       + `${conRetro ? ` (${plural(conRetro, 'cierra', 'cierran')} sumando a la base la de otra imputación pagada el mismo día sin el concepto: retroactivo)` : ''}`
+      + `${conOtras.length ? `; ${notaDelMes(conOtras)}` : ''}`
       + `${sinRama ? `; ${plural(sinRama, 'paga no se recalculó', 'pagas no se recalcularon')}: no cierran con la base que se puede calcular y la fórmula tiene otra rama con términos que el paquete no trae` : ''}.`);
   }
 
-  // Sin fórmula (el paquete no trae formulas_vigentes, o la fórmula no es base por porcentaje): importe liquidado
-  // sobre la remuneración imponible, contra el porcentaje cargado. La escala cambia por cliente (hay bases que
+  // Sin fórmula que se pueda leer (el paquete no trae formulas_vigentes, o la fórmula no es base por porcentaje):
+  // importe liquidado sobre la remuneración imponible, contra el porcentaje cargado. La escala cambia por cliente (hay bases que
   // guardan 54 para 0,54 %): se toma la que explica la mayoría de las pagas y se informa. La base es SUPUESTA.
   const rVar = x.rVar.filter(i => !formulas.has(i));
+  // Por qué no se usó la fórmula: no vino, o vino y tiene algo que la app no lee. No es lo mismo pedir el paquete de nuevo.
+  const sinTexto = rVar.filter(i => !F.textos.get(i)?.trim());
+  const porQueSupuesta = sinTexto.length ? `no está la fórmula ${sinTexto.length === rVar.length ? 'del concepto' : `de ${sinTexto.join(', ')}`}`
+    : 'la fórmula del concepto está en el paquete, pero tiene condiciones o cuentas que la app no lee';
   let supuesta = null;
   if (x.tVar.length && rVar.length && x.rBase.length) {
     let conRetroMismoDia = 0;
+    const conOtras = [], tomadas = new Set();
     const comparables = [];
     for (const k of b.pm) {
       const imp = b.suma(k, rVar), base = b.suma(k, x.rBase);
@@ -962,20 +998,22 @@ function contraTablas({ p, b, x, tab, vigente, h, notasTabla: notas, parte, fuer
         if (Math.abs(dif) <= TOL_SUPUESTA) continue;
         // Meta4 calcula la ART una vez por fecha de pago: un retroactivo pagado el mismo día con otra imputación y sin
         // ART propia entra en la base de la paga que la liquida (PGI, retroactivo de octubre pagado con noviembre).
-        const extra = sumar(hermanas(b, k, rVar).map(y => b.suma(y, x.rBase)));
-        if (extra && Math.abs(exacto(((base + extra) * t.valor) / e / 100 - imp)) <= TOL_SUPUESTA) { conRetroMismoDia++; continue; }
+        // Lo mismo con una paga anterior del mes que no llevó ART (PGI, julio).
+        const con = queCierran(b, k, rVar, idsArt, tomadas, y => b.suma(y, x.rBase), extra => Math.abs(exacto(((base + extra) * t.valor) / e / 100 - imp)) <= TOL_SUPUESTA);
+        if (con) { if (con.delMes) conOtras.push(conQueCierra(k, con.otras)); else conRetroMismoDia++; continue; }
         // Pista: un solo concepto de la paga que, sumado a la base supuesta, cierra la cuenta.
         const cierran = [...b.valores(k)].filter(([c, w]) => w && !rVar.includes(c) && !x.rBase.includes(c)
           && Math.abs(exacto(((base + w) * t.valor) / e / 100 - imp)) <= TOL_SUPUESTA).map(([c]) => c).sort(porNumero);
         h(k.leg, 'revisar', `ART variable de la paga ${k.pago}: liquidado ${pesos(imp)}; con lo cargado en Meta4 (${NIVEL_TXT[t.nivel]} ${t.id}: ${porc(t.valor / e)} %) sobre la remuneración imponible ${pesos(base)} daría ${pesos(esperado)} (diferencia ${pesos(dif)}). `
-          + 'La base es supuesta: no está la fórmula del concepto.'
+          + `La base es supuesta: ${porQueSupuesta}.`
           + `${cierran.length ? ` La diferencia se cierra si a la base se le suma ${cierran.map(conNombre).join(' o ')}: puede ser parte de la base de la ART de este cliente.` : ''}`,
         { parte: 'Contra lo cargado', concepto: 'ART variable', pago: k.pago, liquidado: centavos(imp), esperado, diferencia: dif, sugerencia: cierran.length ? 'explicado' : null });
       }
       supuesta = { pagas: comparables.length, escala: e };
-      notas.push(`ART variable (${rVar.join(', ')}) sin fórmula de Meta4 en los datos: la base es SUPUESTA (remuneración imponible para contribuciones, ${x.rBase.join(', ')}) y la escala se deduce de las pagas `
+      notas.push(`ART variable (${rVar.join(', ')}): ${porQueSupuesta}; la base es SUPUESTA (remuneración imponible para contribuciones, ${x.rBase.join(', ')}) y la escala se deduce de las pagas `
         + `(lo cargado guarda el porcentaje multiplicado por ${e}); ${plural(comparables.length, 'paga', 'pagas')}, ${plural(nEscala, 'igual', 'iguales')}`
-        + `${conRetroMismoDia ? `; ${plural(conRetroMismoDia, 'paga cierra', 'pagas cierran')} sumando a la base la de otra imputación pagada el mismo día sin ART propia (retroactivo)` : ''}. [FALTA: formulas_vigentes para controlar cada concepto contra su propia base]`);
+        + `${conRetroMismoDia ? `; ${plural(conRetroMismoDia, 'paga cierra', 'pagas cierran')} sumando a la base la de otra imputación pagada el mismo día sin ART propia (retroactivo)` : ''}`
+        + `${conOtras.length ? `; ${notaDelMes(conOtras)}` : ''}.${sinTexto.length ? ' [FALTA: formulas_vigentes para controlar cada concepto contra su propia base]' : ''}`);
     } else if (comparables.length) {
       notas.push('ART variable: ninguna paga se explica con el porcentaje cargado en Meta4 en ninguna escala; revisar la base de cálculo de la ART de este cliente.');
       h(null, 'revisar', `ART variable: ninguna de las ${plural(comparables.length, 'paga', 'pagas')} se explica con el porcentaje cargado en Meta4 en ninguna escala. Revisar la base de cálculo de la ART de este cliente.`,
@@ -987,16 +1025,27 @@ function contraTablas({ p, b, x, tab, vigente, h, notasTabla: notas, parte, fuer
     const falta = [['el porcentaje en los valores cargados en Meta4', x.tVar], ['el importe liquidado', rVar], ['la remuneración imponible', x.rBase]].filter(([, ok]) => !ok.length).map(([y]) => y);
     notas.push(`ART variable: falta ${falta.join(', ')}.`);
   }
+  const porQueNoSePudo = !sinTexto.length ? `${porQueSupuesta}, y ${x.rBase.length ? 'ninguna paga tiene la remuneración imponible y un porcentaje vigente' : 'no se reconoció la remuneración imponible'}` : 'falta la fórmula del concepto o la remuneración imponible';
   const liquidaVariable = liquida([...formulas.keys(), ...x.rVar]);
   if (formulas.size) {
     parte('art_variable', 'ART variable', supuesta || pagasSinRama ? 'con_menos' : 'corrio', `${plural(pagasFormula, 'paga', 'pagas')} por la fórmula de cada concepto`
       + `${pagasSinRama ? `; ${plural(pagasSinRama, 'paga', 'pagas')} sin recalcular (no cierran con la base que se puede calcular y la fórmula tiene otra rama que el paquete no trae)` : ''}${supuesta ? '; otros conceptos, sobre una base supuesta' : ''}`);
   }
-  else if (supuesta?.escala) parte('art_variable', 'ART variable', 'con_menos', `sin la fórmula del concepto: ${plural(supuesta.pagas, 'paga', 'pagas')} sobre una base supuesta`);
+  else if (supuesta?.escala) parte('art_variable', 'ART variable', 'con_menos', `${porQueSupuesta}: ${plural(supuesta.pagas, 'paga', 'pagas')} sobre una base supuesta`);
   else if (!liquidaVariable) parte('art_variable', 'ART variable', 'no_aplica', 'no se liquida en el mes');
   else {
-    parte('art_variable', 'ART variable', 'no_corrio', !x.tVar.length ? 'el porcentaje no está en los valores cargados en Meta4' : 'no se pudo armar la cuenta (falta la fórmula o la base)');
-    if (!supuesta) fueraDeLegajo.push(`ART variable: se liquidó y no se pudo recalcular (${!x.tVar.length ? 'el porcentaje no está en los valores cargados en Meta4' : 'falta la fórmula del concepto o la remuneración imponible'})`);
+    parte('art_variable', 'ART variable', 'no_corrio', !x.tVar.length ? 'el porcentaje no está en los valores cargados en Meta4' : `no se pudo armar la cuenta (${porQueNoSePudo})`);
+    if (!supuesta) fueraDeLegajo.push(`ART variable: se liquidó y no se pudo recalcular (${!x.tVar.length ? 'el porcentaje no está en los valores cargados en Meta4' : porQueNoSePudo})`);
+  }
+  // Quién no tiene ninguna ART en el mes y su sociedad (o su empresa) tiene un valor cargado. Se cuenta en una nota y no
+  // cambia el color: puede ser a propósito (AYSA, sociedad 10) y el criterio no está definido.
+  const conceptosArt = [...b.nomRl].filter(([, y]) => (R_ART_FIJA_RE.test(y) || R_ART_VARIABLE_RE.test(y)) && !ALICUOTA_RE.test(y)).map(([i]) => i);
+  const conArt = new Set(b.pm.filter(k => conceptosArt.some(i => b.val(k, i))).map(k => k.leg));
+  const sinArt = new Set(b.pm.filter(k => !conArt.has(k.leg) && [x.tFijo, x.tVar].some(tcods => vigente(tcods, k.leg, k.pago)?.valor)).map(k => k.leg));
+  if (sinArt.size) {
+    const xs = [...sinArt].sort(porLegajo);
+    notas.push(`${plural(xs.length, 'legajo liquidado', 'legajos liquidados')} en el mes sin ninguna ART, ni fija ni variable, y Meta4 tiene valores de ART cargados para su sociedad: `
+      + `${xs.slice(0, MAX_PERSISTENTES).join(', ')}${xs.length > MAX_PERSISTENTES ? ` y ${xs.length - MAX_PERSISTENTES} más` : ''}. Este aviso no cambia el color: confirmá si es a propósito.`);
   }
   notas.push(FALTA_CONTRATO_ART);
   return legs;

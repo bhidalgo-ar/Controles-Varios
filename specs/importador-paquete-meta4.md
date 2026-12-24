@@ -572,7 +572,7 @@ Reglas:
 - **Un parámetro cargado con vigencia de un día** (la fecha de pago) pide valor en cada fecha de pago del mes, sólo
   si el mes anterior lo tenía. Si no, es de un pago puntual y no se pide.
 - **El que se carga sólo en diciembre** no se pide el resto del año. **El que se dejó de cargar hace tiempo** no se
-  pide ni se cuenta.
+  pide ni se cuenta. El que empieza después del mes tampoco, y una nota dice desde cuándo.
 - **Un hueco en el que no cayó ninguna paga** y **un parámetro que ninguna fórmula usa** se muestran como aviso y
   no cuentan para el semáforo.
 - **Avisa sin frenar:** el semáforo del 19 nunca pasa de amarillo, como el 16.
@@ -712,6 +712,9 @@ sólo tiene filas por concepto.
   en `formulas_vigentes`, sin comentarios ni datos del sistema `##` / `@@`) y en ella misma, sumando todas las
   pagas del mes del legajo, retroactivos incluidos. Si ninguno tiene importe: "cargada y no liquidada",
   probablemente real.
+- Si ni la novedad ni ninguno de ésos se guarda en el acumulado (PGI: indicador → precio de la guardia → guardia
+  pasiva), se sigue a los que usan a ésos hasta uno que se guarde, y la observación dice por dónde se llegó. Con uno
+  guardado no se sigue: taparía una novedad sin liquidar (D-170).
 - La novedad que ningún concepto usa y que no graba en el acumulado no se puede evaluar: se lista en las notas.
 - La novedad cargada a un legajo sin ninguna paga en el mes sale aparte, un hallazgo por legajo.
 - **Sin `formulas_vigentes` no corre** y lo dice (la pantalla lo deja en "no puede": hay que pedir el paquete
@@ -877,7 +880,10 @@ siempre por paga (legajo, fecha de pago, imputación):
   convenio vigente del legajo (`val_convenio`, `hist_convenios`) o el de su sindicato (`val_sindicato`,
   `hist_sindicato`). Cambio del valor de un convenio de un mes al otro. Cuota solidaria: fórmula "si #R = 1
   entonces valor = 0" liquidada con la excepción vigente = para revisar; el importe no se recalcula.
-- *Seguro de vida obligatorio:* legajo liquidado sin el concepto en el mes ("probablemente real").
+- *Seguro de vida obligatorio:* legajo liquidado sin el concepto en el mes ("probablemente real"). También si el
+  concepto se llama «Seguro Obligatorio» a secas (AYSA).
+- *Sin ninguna ART:* una nota cuenta a los legajos sin ART fija ni variable cuya sociedad tiene valores cargados. No
+  cambia el color: falta confirmar si es a propósito.
 Una fila por **hallazgo**, no por comparación (lo comparado y cerrado va contado en las notas). Partes que
 informa: `cambios`, `art_fija`, `seguro_vida`, `art_variable`, `sindical`, `seguro_vida_falta`, cada una
 "corrió", "corrió con menos", "no aplica" o "no corrió".
@@ -1557,7 +1563,8 @@ los dos por retroactivos:
   600.593,97, igual a lo liquidado. La app comparaba sólo con la base de noviembre (550.927,81, diferencia 49.666,16 = 2,3 %
   del retroactivo). **Ahora**, si una paga no cierra, se le suma la base de las otras pagas del legajo con la misma fecha de
   pago, otra imputación y sin el concepto; si así cierra, es igual y se cuenta en la nota. Vale para la base supuesta y para
-  la fórmula.
+  la fórmula. **Desde el 24/12/2026** se prueba también con las pagas anteriores del mes sin ART propia (PGI julio), todo o
+  nada, y cada paga explica a una sola (D-170).
 - **Valor fijo que la fórmula liquida como "valor menos lo ya pagado" (TIM noviembre, INACAP 6155):** la fórmula es
   `acum = …CONT_CTO6155`, `valor = #6154`, `acaba(valor - acum)`. El precio de octubre se cargó en noviembre y la paga del
   20/11 con imputación octubre liquidó sólo la diferencia (6.043,37 − 5.919,51 = 123,86). La app (y el script) comparaban

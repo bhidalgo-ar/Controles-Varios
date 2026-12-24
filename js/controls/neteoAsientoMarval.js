@@ -62,6 +62,9 @@ const DIMENSION_VACIA = ['', 'null', 'none'];
 // que trae el asiento que hoy se arma a mano.
 const FORMATO_CONTABLE = '_-* #,##0.00_-;\\-* #,##0.00_-;_-* "-"??_-;_-@_-';
 
+// Cuántas filas con un importe ilegible se nombran, para ir a buscarlas al Excel.
+const MAX_FILAS_NOMBRADAS = 5;
+
 const texto = (v) => (v === null || v === undefined ? '' : String(v).trim());
 
 /** Pasa un importe a centavos enteros. Una celda vacía cuenta como cero. */
@@ -148,12 +151,17 @@ export function runNeteoAsientoMarval(primaryRows, _tabRows, mapping = {}) {
   }
 
   // 0. Importes que no se pudieron leer: no se suman como cero, se frena.
-  const malos = new Map();   // 'DEBE|texto' → cantidad de filas
+  const malos = new Map();   // 'DEBE|texto' → cuántas filas y cuáles son las primeras
   let filasMasDecimales = 0;
   for (const r of primaryRows) {
     for (const [columna, valor, err] of [['DEBE', r.debe, r.debeError], ['HABER', r.haber, r.haberError]]) {
       const tipo = errorDeImporte(valor, err);
-      if (tipo) malos.set(`${columna}|${tipo}`, (malos.get(`${columna}|${tipo}`) || 0) + 1);
+      if (!tipo) continue;
+      const clave = `${columna}|${tipo}`;
+      if (!malos.has(clave)) malos.set(clave, { filas: 0, primeras: [] });
+      const m = malos.get(clave);
+      m.filas++;
+      if (r.filaExcel && m.primeras.length < MAX_FILAS_NOMBRADAS) m.primeras.push(r.filaExcel);
     }
     if (masDeDosDecimales(r.debe) || masDeDosDecimales(r.haber)) filasMasDecimales++;
   }
@@ -164,9 +172,9 @@ export function runNeteoAsientoMarval(primaryRows, _tabRows, mapping = {}) {
       filasDetalle: primaryRows.length,
       freno: {
         tipo: 'importes',
-        problemas: [...malos.entries()].map(([k, filas]) => {
+        problemas: [...malos.entries()].map(([k, { filas, primeras }]) => {
           const [columna, tipo] = k.split('|');
-          return { columna, tipo, filas };
+          return { columna, tipo, filas, primeras };
         }),
       },
       lineas: [],
@@ -406,10 +414,17 @@ function tituloDelFreno(results) {
       + `tiene${filas === 1 ? '' : 'n'} en Debe o Haber algo que no se puede leer como importe.`;
   }
   if (f.tipo === 'centros') {
-    return `No se puede netear: ${f.problemas.length} dimensión${f.problemas.length === 1 ? '' : 'es'} `
+    return `No se puede netear: ${f.problemas.length} ${f.problemas.length === 1 ? 'dimensión' : 'dimensiones'} `
       + `no cumple${f.problemas.length === 1 ? '' : 'n'} la regla de centros de costo.`;
   }
   return 'No se puede descargar: al netear cambió la diferencia entre Debe y Haber.';
+}
+
+/** " En el Excel: fila 5, 8 y 3 más." Vacío si la corrida se guardó antes de anotar las filas. */
+export function dondeEstan({ filas, primeras }) {
+  if (!primeras?.length) return '';
+  const resto = filas - primeras.length;
+  return ` En el Excel: ${filas === 1 ? 'fila' : 'filas'} ${primeras.join(', ')}${resto > 0 ? ` y ${resto} más` : ''}.`;
 }
 
 // ── Pantalla de resultados ────────────────────────────────────────────────────
@@ -445,9 +460,9 @@ function renderResumenTab(panel, results) {
       items: f.problemas.map(p => ({
         sev: 'hi',
         who: `Columna ${p.columna}`,
-        what: p.tipo === 'ambiguo'
+        what: (p.tipo === 'ambiguo'
           ? `${p.filas} fila(s) con un número escrito como texto que se puede leer de dos formas (por ejemplo "1.234": mil doscientos treinta y cuatro o uno con 234).`
-          : `${p.filas} fila(s) con un texto que no es un importe.`,
+          : `${p.filas} fila(s) con un texto que no es un importe.`) + dondeEstan(p),
         why: 'Mientras esto no se corrija el asiento no se arma ni se puede descargar.',
       })),
     });

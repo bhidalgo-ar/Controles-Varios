@@ -221,7 +221,7 @@ export function parseTabuladoControl(arrayBuffer, mapping) {
 function leerTabulado(arrayBuffer, mapping) {
   if (isHtmlTabulado(arrayBuffer)) return parseTabuladoControlHtml(arrayBuffer, mapping);
 
-  const { sheet, aoa, headerRowIdx, warnings: deLaHoja } = abrirTabulado(arrayBuffer);
+  const { sheet, aoa, headerRowIdx, sinCantidades, warnings: deLaHoja } = abrirTabulado(arrayBuffer);
   if (headerRowIdx > 0) return parseTabuladoControlXlsxConPreambulo(sheet, aoa, headerRowIdx, mapping, deLaHoja);
 
   // La primera fila son las claves de los objetos
@@ -238,11 +238,15 @@ function leerTabulado(arrayBuffer, mapping) {
   // Solo incluir filas que tengan un ID de empleado válido
   const parsedRows = filasConLegajo(rawRows, empCol);
 
+  // El de Axton con Cantidad e Importe también trae su TOTAL GENERAL, aunque los títulos estén en la primera fila.
+  const totalRow = (sinCantidades && aoa.find(esTotalGeneral)) || null;
+
   return {
     parsedRows,
     parseMetadata: {
       totalRows: parsedRows.length,
       parsedAt:  new Date().toISOString(),
+      ...(totalRow ? { totalRow, totalRowOffset: 0, headers: aoa[0].map(h => String(h ?? '').trim()) } : {}),
       ...(warnings.length ? { warnings } : {}),
     },
   };

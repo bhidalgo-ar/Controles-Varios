@@ -448,14 +448,32 @@ function runVariaciones(prevRowsFile, tabRows, mapping, reporte) {
     };
   }
 
+  // Con todas las filas iguales es el mismo archivo subido dos veces, y daba "0 con variación" en verde. Si los dos
+  // dicen de cuándo son y no coincide, son dos liquidaciones en las que no cambió nada.
+  const diceSerOtro = (slotAnterior.meta.period && slotActual.meta.period && !mismoPeriodo)
+    || (quincenaAnterior && quincenaActual && quincenaAnterior !== quincenaActual);
+  if (!diceSerOtro && JSON.stringify(prevRowsFile) === JSON.stringify(tabRows)) {
+    return {
+      error: 'No se puede comparar: los dos Tabulados tienen exactamente los mismos datos. Parece el mismo archivo '
+        + 'subido en los dos casilleros. Revisá cuál falta y volvé a subirlo en el Paso 2.',
+    };
+  }
+
   const avisos = [];
+  const [anterior, actual] = ordenarCronologico(slotAnterior, slotActual);
+  const seSubieronAlReves = anterior === slotActual;
+  const sinPeriodo = [!slotAnterior.meta.period && 'anterior', !slotActual.meta.period && 'actual'].filter(Boolean);
+  if (sinPeriodo.length > 0) {
+    avisos.push(`${sinPeriodo.length === 2 ? 'Ninguno de los dos Tabulados dice' : `El Tabulado del período ${sinPeriodo[0]} no dice`} `
+      + 'de qué período es, así que no se pudo verificar que sean los que corresponden. '
+      + (seSubieronAlReves ? '' : 'Se compararon en el orden en que se subieron: si están cambiados, los aumentos salen como bajas. ')
+      + 'Confirmá que cada uno esté en su casillero.');
+  }
   if (mismoPeriodo && (!quincenaAnterior || !quincenaActual)) {
     avisos.push('Los dos tabulados son del mismo período y al menos uno no declara la quincena, '
       + 'así que no se pudo verificar que sean liquidaciones distintas. Se comparó en el orden en que se subieron.');
   }
 
-  const [anterior, actual] = ordenarCronologico(slotAnterior, slotActual);
-  const seSubieronAlReves = anterior === slotActual;
   if (seSubieronAlReves) {
     avisos.push('Los archivos se subieron en el orden inverso: el del slot "período actual" es el más viejo. '
       + 'El reporte igual los ordena por fecha — el más viejo queda a la izquierda.');
@@ -685,6 +703,7 @@ function runVariaciones(prevRowsFile, tabRows, mapping, reporte) {
     reaparecidos,
     totalesQueNoCierran,
     avisos,
+    ...(sinPeriodo.length > 0 ? { sinPeriodo } : {}),
     bruto: (brutoAnterior !== null && brutoActual !== null)
       ? { anterior: brutoAnterior, actual: brutoActual, diff: brutoActual - brutoAnterior, pct: calcularPct(brutoAnterior, brutoActual) }
       : null,
@@ -807,7 +826,9 @@ function summarizeVariaciones(results) {
     ...(sinComparar > 0 ? { semaforoFloor: 'warn' } : {}),
     headline: `${relevantes.length} empleado${relevantes.length === 1 ? '' : 's'} · `
       + `${conDif.length} con variación · ${etiquetaPeriodos}`
-      + (sinComparar > 0 ? ` · ${sinComparar} concepto${sinComparar === 1 ? '' : 's'} sin comparar` : ''),
+      + (sinComparar > 0 ? ` · ${sinComparar} concepto${sinComparar === 1 ? '' : 's'} sin comparar` : '')
+      + (results.sinPeriodo ? ` · ${results.sinPeriodo.length === 2 ? 'los Tabulados no dicen de qué período son'
+        : `el Tabulado del período ${results.sinPeriodo[0]} no dice de cuándo es`}: confirmá que sean los correctos` : ''),
     insights: [
       ...(reaparecidos > 0
         ? [{ type: 'warning', label: 'Conceptos marcados «no se liquidó» que traen importe', value: reaparecidos }] : []),
@@ -1026,7 +1047,7 @@ function renderVariacionesResults(results, container) {
       + `"Conceptos a comparar".`);
   }
   for (const t of results.totalesQueNoCierran || []) {
-    avisos.push(`El total de <strong>${esc(t.label)}</strong> en ${esc(periodQuincenaLabel(t.period, t.quincena))} `
+    avisos.push(`El total de <strong>${esc(t.label)}</strong> en ${t.period ? esc(periodQuincenaLabel(t.period, t.quincena)) : `el período ${t.lado}`} `
       + `no cierra contra la fila TOTAL GENERAL del archivo: el archivo dice `
       + `<strong>${fmtNum(t.archivo)}</strong> y la suma de los empleados da <strong>${fmtNum(t.calculado)}</strong>. `
       + `No bloquea la corrida y no va al PDF.`);

@@ -567,6 +567,12 @@ export function runNovedadesLiquidacion(novRows, _tabRows, mapping = {}) {
   // Cuántos legajos del importador están además en la liquidación. Con cero, lo más probable es que uno de los
   // archivos sea de otra empresa, y eso se dice así en vez de listar toda la nómina como diferencia.
   const legajosEnComun = [...nov.keys()].filter(k => tabPorLegajo.has(k) || tot.has(k)).length;
+  // Y archivo por archivo: con uno bueno alcanza para que todo coincida, y el que es de otra empresa pasaría sin que
+  // nadie lo note. Al que no trajo ningún legajo no se le puede pedir que los tenga en común.
+  const archivosSinLegajosEnComun = nov.size === 0 ? []
+    : [['el Tabulado de Axton', tabPorLegajo], ['el Totales de Concepto', tot]]
+      .filter(([, porLegajo]) => porLegajo.size > 0 && ![...nov.keys()].some(k => porLegajo.has(k)))
+      .map(([archivo]) => archivo);
   // De qué empleado es cada valor ilegible: el lector da la fila, y la fila tiene el legajo.
   const legajoPorFila = new Map((novMeta.empleados || []).map(e => [e.fila, e.legajo]));
 
@@ -607,6 +613,7 @@ export function runNovedadesLiquidacion(novRows, _tabRows, mapping = {}) {
     summary: {
       legajos: legajosConCruce.size,
       legajosEnComun,
+      archivosSinLegajosEnComun,
       pares: filas.length,
       coincide: cuenta.coincide,
       difiere: cuenta.difiere,
@@ -705,12 +712,16 @@ function cobertura(results) {
   ]);
   // Con un archivo de otro mes se comparó, pero contra lo que no era: no puede salir en verde.
   const otroMes = avisosDeOtroMes(results);
-  const flags = coverageFlags({ compared: controladas, uncompared: pendiente || otroMes.length ? 1 : 0 });
+  // Si no hay ninguno en común con ninguno de los dos, ya lo dice `sinControlar`.
+  const [ajeno] = results.summary.legajosEnComun > 0 ? results.summary.archivosSinLegajosEnComun || [] : [];
+  const otraEmpresa = ajeno
+    ? `Ningún legajo del importador está en ${ajeno}: revisá si ese archivo es de la misma empresa o la columna de legajo.` : null;
+  const flags = coverageFlags({ compared: controladas, uncompared: pendiente || otroMes.length || otraEmpresa ? 1 : 0 });
   const sinControlar = !flags.sinControlar ? null
     : results.summary.legajosEnComun === 0
       ? 'Ningún legajo del importador está en la liquidación: revisá si los archivos son de la misma empresa o la columna de legajo.'
       : `No se pudo comparar ninguna novedad contra la liquidación${pendiente ? `: ${pendiente}` : ''}.`;
-  return { flags, pendiente, sinControlar, otroMes };
+  return { flags, pendiente, sinControlar, otroMes, otraEmpresa };
 }
 
 export function summarizeNovedadesLiquidacion(results) {
@@ -745,22 +756,26 @@ export function summarizeNovedadesLiquidacion(results) {
   const unitsTotal = s.legajos;
   const unitsWithDiff = s.legajosParaRevisar;
 
-  const { flags, pendiente, sinControlar, otroMes } = cobertura(results);
+  const { flags, pendiente, sinControlar, otroMes, otraEmpresa } = cobertura(results);
   if (otroMes.length > 0) {
     insights.unshift({ type: 'warning', label: otroMes.length === 1 ? 'archivo de otro mes' : 'archivos de otro mes', value: otroMes.length });
   }
 
-  const limpio = unitsWithDiff === 0 && !pendiente && !sinControlar && s.periodosCoinciden !== false;
+  if (otraEmpresa) insights.unshift({ type: 'warning', label: 'archivo sin ningún legajo en común', value: 1 });
+
+  const limpio = unitsWithDiff === 0 && !pendiente && !sinControlar && !otraEmpresa && s.periodosCoinciden !== false;
 
   return {
     status: limpio ? 'success' : 'warning',
     ...flags,
-    warnText: !flags.semaforoFloor ? null : otroMes.length ? 'hay un archivo de otro mes' : 'quedó algo sin comparar',
+    warnText: !flags.semaforoFloor ? null : otroMes.length ? 'hay un archivo de otro mes'
+      : otraEmpresa ? 'un archivo parece de otra empresa' : 'quedó algo sin comparar',
     headline: sinControlar
       || `${s.legajos} legajo${s.legajos === 1 ? '' : 's'} · ${s.pares} novedad${s.pares === 1 ? '' : 'es'} cruzada${s.pares === 1 ? '' : 's'} `
         + `· ${s.difiere} con diferencia${s.sinContraparte > 0 ? ` · ${s.sinContraparte} sin contraparte` : ''}`
         + (pendiente ? ` · quedó sin comparar: ${pendiente}.` : '')
-        + (otroMes.length ? ` · ${otroMes.join(' ')}` : ''),
+        + (otroMes.length ? ` · ${otroMes.join(' ')}` : '')
+        + (otraEmpresa ? ` · ${otraEmpresa}` : ''),
     insights,
     unit: 'legajo',
     unitsTotal,
@@ -923,13 +938,16 @@ export function renderNovedadesLiquidacionResults(results, container) {
 function renderResumen(results, panel) {
   const s = results.summary;
 
-  const { pendiente, sinControlar, otroMes } = cobertura(results);
-  const tone = (sinControlar || pendiente || s.difiere > 0 || s.sinContraparte > 0 || s.periodosCoinciden === false)
+  const { pendiente, sinControlar, otroMes, otraEmpresa } = cobertura(results);
+  const tone = (sinControlar || pendiente || otraEmpresa || s.difiere > 0 || s.sinContraparte > 0 || s.periodosCoinciden === false)
     ? 'warn'
     : (s.legajosSinNadaComparado > 0 ? 'warn' : 'ok');
 
   if (otroMes.length) {
     renderVerdict(panel, { tone: 'error', title: 'Hay un archivo de otro mes', body: esc(otroMes.join(' ')) });
+  }
+  if (otraEmpresa) {
+    renderVerdict(panel, { tone: 'error', title: 'Un archivo parece de otra empresa', body: esc(otraEmpresa) });
   }
 
   renderVerdict(panel, {

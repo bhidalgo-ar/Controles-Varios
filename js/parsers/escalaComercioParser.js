@@ -34,9 +34,12 @@ const normalize = (s) => String(s ?? '')
   .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   .trim().replace(/\s+/g, ' ').toLowerCase();
 
-/** Clave de comparación de una categoría: sin acentos, sin dobles espacios, en minúscula. */
+/**
+ * Clave de comparación de una categoría: sin acentos, sin dobles espacios, en minúscula y sin distinguir singular
+ * de plural. El Tabulado dice «CAJERO B» y la escala, «Cajeros B». Las palabras de tres letras o menos quedan enteras.
+ */
 export function categoriaKey(value) {
-  return normalize(value);
+  return normalize(value).replace(/\p{L}{4,}/gu, palabra => palabra.replace(/e?s?$/, ''));
 }
 
 /**

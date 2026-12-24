@@ -26,7 +26,7 @@ globalThis.XLSX = XLSX;
 
 const {
   runNeteoAsientoMarval, summarizeNeteoAsientoMarval, lineasDelArchivo, escribirAsientoNeteado,
-  legajoDeDimension, sinDimension, DEFAULT_NETEO_ASIENTO_CONFIG, exportAsientoNeteado,
+  legajoDeDimension, sinDimension, DEFAULT_NETEO_ASIENTO_CONFIG, exportAsientoNeteado, dondeEstan,
 } = await import('./js/controls/neteoAsientoMarval.js');
 const { parseContaNeteo, detectHeaders, leerImporte } = await import('./js/parsers/contaNeteoParser.js');
 const { CONTROL_REGISTRY } = await import('./js/controls/registry.js');
@@ -279,6 +279,14 @@ assert('…y «Sin controlar»: falta el archivo, no es una diferencia',
   assert('lee todas las filas con cuenta, también las sin centro', parsedRows.length === 3 && parseMetadata.sinCuenta === 1);
   assert('NOMBRE2 es la NOMBRE que sigue a ID_CENTRO_COSTO, no la del empleado',
     parsedRows[0].nombre2 === 'CENTRO FICTICIO' && parsedRows[2].nombre2 === 'Null');
+  {
+    const libro = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(libro, XLSX.utils.aoa_to_sheet([
+      ['ID_EMPLEADO', 'NOMBRE', 'CUENTA_CONTAB', 'ID_CONTA', 'ID_CENTRO_COSTO', 'CC_NOMBRE', 'DEBE', 'HABER', 'N_CUENTA_CONTABLE'],
+      ['1', 'JAVIER', 5100001, DIM('1001'), 4, 'CENTRO FICTICIO', 1000, null, 'CUENTA FICTICIA']]), 'Hoja');
+    assert('la bajada que titula CC_NOMBRE al nombre del centro se lee igual',
+      parseContaNeteo(XLSX.write(libro, { type: 'array', bookType: 'xlsx' })).parsedRows[0].nombre2 === 'CENTRO FICTICIO');
+  }
   assert('la cuenta queda como número y el importe vacío como null', parsedRows[0].cuenta === 5100001 && parsedRows[1].debe === null);
   assert('la vista previa muestra los títulos de la hoja que se lee', detectHeaders(ab).headers.includes('ID_CONTA'));
   const r = runNeteoAsientoMarval(parsedRows, [], {});
@@ -368,6 +376,19 @@ assert('…y «Sin controlar»: falta el archivo, no es una diferencia',
     rm.freno?.tipo === 'importes' && rm.freno.problemas.length === 2
     && rm.freno.problemas.some(p => p.columna === 'DEBE' && p.tipo === 'texto' && p.filas === 1)
     && rm.freno.problemas.some(p => p.columna === 'HABER' && p.tipo === 'ambiguo' && p.filas === 1));
+
+  // El freno dice en qué fila del Excel están, contando las vacías; con muchas, las primeras cinco.
+  const filaMala = [5100001, 'X', DIM('1001'), 4, 'C', 'S/D', null];
+  const muchas = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(muchas, XLSX.utils.aoa_to_sheet([
+    ['CUENTA_CONTAB', 'N_CUENTA_CONTABLE', 'ID_CONTA', 'ID_CENTRO_COSTO', 'NOMBRE', 'DEBE', 'HABER'],
+    filaMala, [], [5100001, 'X', DIM('1001'), 4, 'C', 10, null], ...Array(6).fill(filaMala)]), 'Hoja');
+  const donde = (libro) => {
+    const { parsedRows: filas } = parseContaNeteo(XLSX.write(libro, { type: 'array', bookType: 'xlsx' }));
+    return runNeteoAsientoMarval(filas, [], {}).freno.problemas.map(dondeEstan).join('|');
+  };
+  assert('un importe ilegible dice su fila', /En el Excel: fila 2\./.test(donde(malos)) && /En el Excel: fila 3\./.test(donde(malos)));
+  assert('…y con siete, las primeras cinco y cuántas más', /En el Excel: filas 2, 5, 6, 7, 8 y 2 más\./.test(donde(muchas)));
 }
 
 // ── Importes que no se pueden leer: freno ───────────────────────────────────

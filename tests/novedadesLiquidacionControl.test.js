@@ -773,12 +773,27 @@ const filaDe = (res, legajo, codigo) =>
   assert('ningún legajo en común: sin controlar y no rojo, y dice qué revisar', color(otraEmpresa) === 'unchecked'
     && summarizeNovedadesLiquidacion(otraEmpresa).headline.includes('Ningún legajo del importador'));
 
+  // Con el Totales de Concepto bueno, todo coincide igual: el Tabulado ajeno no puede pasar en verde (y al revés).
+  const tabAjeno = tabuladoConCantidades(['4400 - Otro Concepto'], [['901', 'Silva', 'Mensual', 30, 1000, 1, 1000]],
+    ['TOTAL GENERAL', null, null, 30, 1000, 1, 1000]);
+  const totDe = (codigo, ...legajos) => xlsxDe(HOJA_TOT, [
+    ['EA: Empresa Inventada | Reporte: Totales de Concepto | Periodo: 07/2026 - 07/2026 |'],
+    ['Legajo', 'Nro', 'Concepto', 'Cantidad', 'Importe'],
+    ...legajos.map(l => [l, codigo, 'Un concepto', 30, l === '2' ? 120000 : 150000])]);
+  for (const [archivo, extra] of [['el Tabulado de Axton', { tab: tabAjeno, tot: totDe('1000', '1', '2') }], ['el Totales de Concepto', { tot: totDe('4400', '902') }]]) {
+    const r = de([ok1, ok2], extra);
+    const sr = summarizeNovedadesLiquidacion(r);
+    assert(`${archivo} sin ningún legajo en común: no hay verde y dice cuál es`, r.summary.coincide === 2
+      && color(r) === 'warn' && sr.status === 'warning' && sr.headline.includes(`Ningún legajo del importador está en ${archivo}`));
+  }
+  assert('con los dos archivos de la empresa no se avisa nada', color(de([ok1, ok2], { tot: totDe('1000', '1', '2') })) === 'ok');
+
   // Se buscó y no está liquidada: eso sí es un resultado, no "sin controlar".
   assert('una novedad que no se liquidó sigue siendo diferencia', color(de([['1', 'Sanguinetti', null, '5$8000']])) === 'error');
   assert('la rama de error es sin controlar, no rojo (D-118)', color({ error: 'algo' }) === 'unchecked');
 
   const vieja = de([ok1, ok2]);
-  delete vieja.summary.legajosEnComun; delete vieja.noParseables; delete vieja.filasSinLegajoImportador;
+  delete vieja.summary.legajosEnComun; delete vieja.summary.archivosSinLegajosEnComun; delete vieja.noParseables; delete vieja.filasSinLegajoImportador;
   assert('una corrida vieja sin esos campos se resume igual', color(vieja) === 'ok');
 }
 
