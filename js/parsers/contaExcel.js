@@ -5,6 +5,8 @@
 //   Encabezados: FEC_PAGO, ID_EMPLEADO, NOMBRE, APELLIDO_1, ID_CONCEPTO,
 //                NOMBRE_LARGO, CUENTA_CONTAB, ID_CONTA, ID_CENTRO_COSTO,
 //                CC_NOMBRE, DEBE, HABER, N_CUENTA_CONTABLE, DEBE_HABER.
+//   En otra bajada, el nombre del centro se titula NOMBRE, como el del empleado:
+//   es el que está a la derecha de ID_CENTRO_COSTO.
 //   Una fila por (empleado, concepto, asiento). CC_NOMBRE = "Null" / vacío
 //   son las cuentas que el asiento no abre por centro: no entran en el cruce por
 //   CC. No se pierden: se devuelven sumadas por cuenta y concepto, marcadas con
@@ -14,13 +16,37 @@
 import { mergeParsedFiles } from './mergeFiles.js';
 import { leerLibro } from '../utils/leerExcel.js';
 import { amountReader, unreadableText } from './importesIlegibles.js';
-import { severalSheetsText } from './leerHoja.js';
+import { sheetRows, severalSheetsText } from './leerHoja.js';
 
 // La cuenta decide la categoría y el código de centro, el área: sin una de las dos, todo
 // saldría sin categorizar o en otro centro sin que nadie diga que falta una columna.
 const REQUIRED_HEADERS = ['ID_EMPLEADO', 'ID_CONCEPTO', 'CUENTA_CONTAB', 'ID_CENTRO_COSTO', 'CC_NOMBRE', 'DEBE', 'HABER'];
 
+// Los títulos del asiento ya armado, que la Contabilidad real trae en otra hoja: tiene los importes sumados y no se
+// confunde con la desglosada, así que no hay nada que elegir.
+const ASIENTO_HEADERS = ['CUENTA_CONTAB', 'Suma de DEBE', 'Suma de HABER'];
+
+/** ¿La hoja es ese asiento? Los títulos están arriba de todo o debajo de unas filas de tabla dinámica. */
+const isAsientoSheet = sheet => sheetRows(sheet).slice(0, 10)
+  .some(row => ASIENTO_HEADERS.every(h => row.some(c => norm(c) === h)));
+
 function norm(v) { return v == null ? '' : String(v).trim(); }
+
+/**
+ * En qué columna está el nombre del centro de costo: CC_NOMBRE, en cualquier lugar. La bajada que lo titula NOMBRE, igual
+ * que al del empleado, lo trae a la derecha de ID_CENTRO_COSTO: se toma si está pegado, o si hay otro NOMBRE a la
+ * izquierda. Uno suelto más a la derecha puede ser el del empleado, y no se adivina.
+ *
+ * @param {string[]} titles los encabezados, en el orden del archivo
+ * @returns {number} -1 si no está
+ */
+export function centerNameColumn(titles) {
+  const named = titles.indexOf('CC_NOMBRE');
+  if (named !== -1) return named;
+  const center = titles.indexOf('ID_CENTRO_COSTO');
+  const right  = titles.indexOf('NOMBRE', center + 1);
+  return right === center + 1 || titles.lastIndexOf('NOMBRE', center) !== -1 ? right : -1;
+}
 
 /**
  * Parsea el Excel de Contabilidad Desglosada.
@@ -41,7 +67,10 @@ export function parseConta(arrayBuffer) {
 
   // Validar columnas obligatorias contra los headers de la primera fila
   const headers = Object.keys(rawRows[0]);
-  const missing = REQUIRED_HEADERS.filter(h => !headers.includes(h));
+  // SheetJS le pone `_1` al título repetido: con el NOMBRE del empleado adelante, el del centro llega como NOMBRE_1.
+  const ccCol = headers.includes('CC_NOMBRE') ? 'CC_NOMBRE'
+    : headers[centerNameColumn(headers.map(h => h.replace(/^NOMBRE_\d+$/, 'NOMBRE')))];
+  const missing = REQUIRED_HEADERS.filter(h => !headers.includes(h) && !(h === 'CC_NOMBRE' && ccCol));
   if (missing.length > 0) {
     throw new Error(
       `Faltan columnas obligatorias en CONTA: ${missing.join(', ')}. `
@@ -70,7 +99,7 @@ export function parseConta(arrayBuffer) {
     const haber = amount(haberCol, 'HABER');
     allUnreadable.push(...unreadable);
 
-    const cc = norm(row['CC_NOMBRE']);
+    const cc = norm(row[ccCol]);
     // CC nulo, vacío o literal "Null": fuera del cruce por centro, sumadas aparte.
     if (!cc || cc.toLowerCase() === 'null') {
       descartadasSinCC++;
@@ -95,7 +124,7 @@ export function parseConta(arrayBuffer) {
 
     parsedRows.push({
       id_empleado:       norm(row['ID_EMPLEADO']),
-      nombre:            norm(row['NOMBRE']),
+      nombre:            ccCol === 'NOMBRE' ? '' : norm(row['NOMBRE']),
       apellido_1:        norm(row['APELLIDO_1']),
       id_concepto:       norm(row['ID_CONCEPTO']),
       nombre_largo:      norm(row['NOMBRE_LARGO']),
@@ -111,7 +140,8 @@ export function parseConta(arrayBuffer) {
   }
 
   const warnings = [
-    severalSheetsText(workbook, workbook.SheetNames[0]),
+    severalSheetsText({ ...workbook, SheetNames: workbook.SheetNames.filter((n, i) => i === 0 || !isAsientoSheet(workbook.Sheets[n])) },
+      workbook.SheetNames[0]),
     allUnreadable.length > 0 && `La Contabilidad trae ${unreadableText(allUnreadable)}.`,
   ].filter(Boolean);
 

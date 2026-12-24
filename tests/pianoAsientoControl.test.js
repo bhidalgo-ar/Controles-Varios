@@ -217,6 +217,13 @@ const ENC = ['Legajo', 'Centro de Costo', 'Sector Interno', 'Cal. Profesional', 
   } catch (e) { msg = e.message; }
   assert('un Totales sin códigos de cuenta corta con un error que lo dice', /c[oó]digos de cuenta/i.test(msg));
 
+  for (const otra of ['Importe', 'Importe2', 'Importe 11/2026']) {
+    msg = '';
+    try { parseTotalesConceptoAsiento(aBuffer([[...ENC, otra], ['1', '2', 'Ventas', 'Analista', '100', 'Sueldo', '900', 'Sueldos', '511000', 'Sueldos a pagar', '211000', 'Mensual', '1000']])); }
+    catch (e) { msg = e.message; }
+    assert(`un Totales de dos meses corta, con la segunda columna "${otra}": no se elige una`, /trae 2 columnas "Importe", una por mes/.test(msg));
+  }
+
   const sinLegajo = parseTotalesConceptoAsiento(aBuffer([
     ENC,
     ['1', '2', 'Ventas', 'Analista', '100', 'Sueldo', '1000', 'Sueldos', '511000', 'Sueldos a pagar', '211000', 'Mensual'],

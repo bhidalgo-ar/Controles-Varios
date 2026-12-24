@@ -7,10 +7,11 @@
 
 globalThis.document = { addEventListener: () => {} };
 
-const { runNr, summarizeNr, buildFichasNr, nrControlarRows, nrControlarTotalRow, NR_CONCEPTS } =
+const { runNr, summarizeNr, buildFichasNr, paraSaberNr, nrControlarRows, nrControlarTotalRow, NR_CONCEPTS } =
   await import('./js/controls/nr.js');
 const { MARCA_OMITIDO } = await import('./js/controls/cruceDosLados.js');
 const { EXPORT_CONTRACTS, OMITIDO } = await import('./js/exports/contracts.js');
+const { autoDetectNrMapping, dudosasNr } = await import('./js/parsers/nrParser.js');
 const { semaforoTierOf } = await import('./js/controls/semaforo.js');
 
 let ok = 0, fail = 0;
@@ -98,6 +99,57 @@ const correr = (rep, tab, m = mapeo()) => {
   const { s } = correr(...iguales, mapeo({ tab: { tabAjusteNrColumn: '' } }));
   assert('un concepto sin columna asignada: amarillo, y dice cuál',
     semaforoTierOf(s, 5) === 'warn' && s.headline.includes('AJUSTE_NR sin comparar'), s.headline);
+}
+
+{
+  // El 4418 se llama ASIG1_2010 en el reporte de Meta4.
+  const headers = ['ID_EMPLEADO', 'ASIG_PAS', 'ASIG1_2010'];
+  const m = autoDetectNrMapping(headers);
+  assert('ASIG1_2010 se reconoce como AJUSTE_NR, sin preguntarlo y sin confundirlo con ASIG_PAS',
+    m.ajusteNrColumn === 'ASIG1_2010' && m.asigPasColumn === 'ASIG_PAS' && dudosasNr(headers, m).length === 0);
+}
+{
+  // Cinco sin columna en el Tabulado: el titular nombra dos, y tienen que ser los que traen importe.
+  const sinCol = { tabReinHomeOficeColumn: '', tabIndemPreavisoColumn: '', tabSacPreavisoColumn: '', tabAjusteNrColumn: '' };
+  const nr = { reinHomeOficeColumn: 'RH', indemPreavisoColumn: 'IP', sacPreavisoColumn: 'SP' };
+  const { s } = correr(enRep(['1', 100, 7]), enTab(['1', 100]), mapeo({ nr, tab: sinCol }));
+  assert('de los conceptos sin columna se nombra primero el que tiene importe',
+    s.headline.includes('AJUSTE_NR, REIN_HOME_OFICE y 2 más sin comparar'), s.headline);
+}
+{
+  const iguales = [enRep(['1', 100, 7], ['2', 50, 3]), enTab(['1', 100, 7], ['2', 50, 3])];
+  const { res, s } = correr(...iguales, mapeo({ nr: { ajusteNrColumn: OMITIDO } }));
+  assert('un concepto en ⊘ con importe se nombra, con cuánto, y no cambia el color', semaforoTierOf(s, 5) === 'ok'
+    && s.headline.includes('declarado ausente (⊘), y tiene importe: AJUSTE_NR')
+    && paraSaberNr(res).some(t => t.includes('AJUSTE_NR (Tabulado 10,00)')), s.headline);
+  const conNombre = correr(enRep(['1', 100]).map(r => ({ ...r, ASIG1_2010: 9 })), enTab(['1', 100]),
+    mapeo({ nr: { ajusteNrColumn: OMITIDO }, tab: { tabAjusteNrColumn: OMITIDO } }));
+  assert('…también si se marcó ⊘ de los dos lados y la columna está en el archivo',
+    paraSaberNr(conNombre.res).some(t => t.includes('AJUSTE_NR (Reporte de NR 9,00)')));
+  assert('sin importe no se nombra', paraSaberNr(correr(enRep(['1', 100]), enTab(['1', 100]),
+    mapeo({ tab: { tabAjusteNrColumn: OMITIDO } })).res).length === 0);
+}
+{
+  const { s } = correr(enRep(['1', 100, 7]), enTab(['1', 100, 'S/D']));
+  assert('un importe con el otro lado ilegible no se da por vacío', semaforoTierOf(s, 5) === 'warn'
+    && s.headline.includes('1 con un importe que en el otro archivo está vacío o no se puede leer')
+    && s.insights.some(i => /vacío o no se puede leer/.test(i.label)), s.headline);
+}
+
+// ── El mismo renglón dos veces en el reporte ─────────────────────────────────
+{
+  const legajos = ['1', '2', '3', '4', '5', '6', '7'];
+  const rep = enRep(...legajos.map(l => [l, 100]), ...legajos.map(l => [l, 100]));
+  const { res, s } = correr(rep, enTab(...legajos.map(l => [l, 100])));
+  assert('los renglones idénticos se siguen sumando', res.rows.every(r => r.valores.asigPas.nrVal === 200));
+  assert('…y se avisa cuántos son y de qué legajos, los primeros cinco',
+    paraSaberNr(res).some(t => t.startsWith('7 renglones del Reporte de NR son idénticos') && t.includes('legajos 1, 2, 3, 4, 5 y 2 más'))
+    && s.insights.some(i => i.value === 7 && /idénticos/.test(i.label)), paraSaberNr(res).join());
+  const enCero = correr(enRep(['1', 100], ['1', 0], ['1', 0]), enTab(['1', 100]));
+  assert('dos pagas sin ningún importe no son un renglón repetido', paraSaberNr(enCero.res).length === 0, paraSaberNr(enCero.res).join());
+  const pagas = enRep(['1', 60], ['1', 60]).map((r, i) => ({ ...r, FEC_PAGO: i }));
+  assert('dos pagas del mismo importe en fechas distintas no son un renglón repetido',
+    paraSaberNr(correr(pagas, enTab(['1', 120])).res).length === 0);
 }
 
 // ── Una corrida guardada cuando AJUSTE_NR no existía ─────────────────────────

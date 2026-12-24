@@ -200,11 +200,9 @@ const avisosDe = r => (r.parseMetadata.warnings || []).join(' | ');
     assert(`${rama}: el importe ilegible llega tal cual, para que se avise`, tres[SUELDO] === 'S/D' && isUnreadableAmount(tres[SUELDO]));
     eq(`${rama}: ningún aviso de más`, avisosDe(r), '');
     const { totalRow, totalRowOffset, headers: enMeta } = r.parseMetadata;
-    if (rama !== 'Excel') {
-      eq(`${rama}: el TOTAL GENERAL queda alineado con los títulos`,
-        [SUELDO, COCHERA, 'Neto'].map(t => toNum(totalRow[enMeta.indexOf(t) - totalRowOffset])).join(), '900000,-4000,1196000');
-      eq(`${rama}: y se lee el período`, r.parseMetadata.period, '2026-05');
-    }
+    eq(`${rama}: el TOTAL GENERAL queda alineado con los títulos`,
+      [SUELDO, COCHERA, 'Neto'].map(t => toNum(totalRow?.[enMeta.indexOf(t) - totalRowOffset])).join(), '900000,-4000,1196000');
+    if (rama !== 'Excel') eq(`${rama}: y se lee el período`, r.parseMetadata.period, '2026-05');
 
     const unoSolo = armar({
       titulos: ['Legajo', 'Apellido y Nombre', 'CUIL', SUELDO, null, COCHERA], subs: [null, null, null, 'Cant', 'Imp', 'Imp'],

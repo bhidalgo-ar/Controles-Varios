@@ -751,7 +751,7 @@ export function runReporteOxbow(rows, _tabRows, mapping = {}) {
       + `${e.periodos.length} ${plural(e.periodos.length, 'período', 'períodos')} (${e.periodos.join(' · ')}): `
       + `${e.filas} filas de ${fmt(e.importe)}, ${fmt(e.total)} en total. Meta4 no suma el ART fijo (concepto 6050) de `
       + 'la nómina mensual al «Total Contribuciones» de la preli, y el reporte sí lo lleva. Confirmá que es eso antes de enviar.'
-      + (e.alternativas ? ` Otra${e.alternativas === 1 ? '' : 's'} ${e.alternativas} combinación${e.alternativas === 1 ? '' : 'es'} `
+      + (e.alternativas ? ` Otra${e.alternativas === 1 ? '' : 's'} ${e.alternativas} ${e.alternativas === 1 ? 'combinación' : 'combinaciones'} `
         + 'de períodos da el mismo importe: se muestra la de menos períodos.' : ''),
       e.filas, ['Período', 'Filas de ART fijo', 'Importe'],
       art.porPeriodo.filter(p => e.periodos.includes(p.periodo)).map(p => [p.periodo, p.filas, fmt(p.total)]));

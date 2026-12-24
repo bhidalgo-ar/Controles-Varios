@@ -72,6 +72,8 @@ celda con `colspan=6` para el período, abajo los seis subencabezados de ese gru
 Importe, Cant. Facturable, Imp. Facturable, Dif. Cant., Dif. Imp.). El parser las aplana y **valida
 que el encabezado aplanado mida exactamente lo mismo que las filas de datos**: si se corriera una
 columna, las cuentas contables —que están al final— saldrían cruzadas y el archivo cerraría igual.
+Un reporte de más de un mes trae un grupo por mes, cada uno con su Importe: **no se lee**, y pide bajarlo
+de a un período (D-170). Lo mismo en el Asiento Piano.
 
 En el reporte de cuentas, el encabezado repite "Codigo" tres veces (una por cada cuenta que nombra la
 fila), así que la columna de código se busca como **la primera "Codigo" que viene después de

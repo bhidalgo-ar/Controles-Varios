@@ -35,7 +35,7 @@ import { legajosDeFilas } from './consolidate.js';
 import { CASO_ALTA_SIN_LIQUIDAR, FALTAN_CONTRATOS } from './aceptados.js';
 import { fechaPaquete, acumularFilas, numPaquete, columnasFaltantes, vinoVacia } from '../parsers/meta4PaqueteParser.js';
 import { PARAM_DEFS, resolverParametros, usarParametro, parametrosDistintos, textoValor, textoAplica } from './meta4Parametros.js';
-import { NECESIDADES_FISCAL, ARCHIVOS_FISCAL } from './meta4PaqueteFiscal.js';
+import { NECESIDADES_FISCAL, ARCHIVOS_FISCAL, motivosCortadas } from './meta4PaqueteFiscal.js';
 import { esPaseEntreSociedades, legajosDudosos, textoVariasSociedades, MAX_LEGAJOS_AVISO } from './meta4PaqueteSociedades.js';
 import {
   NECESIDADES_ENTREGABLES, TITULOS_ENTREGABLES, COLUMNAS_ENTREGABLES,
@@ -846,7 +846,7 @@ export const NECESIDADES = {
     pide: ['neto'], archivos: [],
   },
   m4p_aportes: {
-    tablas: ['acumulado_largo', 'conceptos', 'totales', 'normas', 'val_sociedad', 'fases_alta'], meses: 1, anclas: ['jub', 'ley', 'os'], sociedad: true,
+    tablas: ['acumulado_largo', 'conceptos', 'totales', 'normas', 'val_sociedad', 'fases_alta'], meses: 1, anclas: ['jub', 'ley', 'os'], sociedad: true, tambienLee: ['situa_revis'],
     opcionales: [
       { tabla: 'hist_tp_empl', falta: p => !p.tablas.hist_tp_empl,
         sinElla: 'no reconoce las pasantías ni los jubilados (falta la situación de revista de cada legajo)' },
@@ -958,16 +958,6 @@ function opcionalesFaltantes(nec, carga, paquete) {
 }
 
 /**
- * Las tablas que un control lee: las obligatorias, las opcionales y las dos que
- * usan todos (las columnas del acumulado y, si importa la empresa de cada legajo,
- * su historia). Si una llegó cortada el control no corre: con media tabla da un
- * resultado que parece completo.
- */
-function tablasQueUsa(nec, paquete) {
-  return new Set([...nec.tablas, ...(nec.opcionales || []).map(o => o.tabla), 'rl_columnas', ...(paquete?.usaEmpresas ? ['hist_empresas'] : [])]);
-}
-
-/**
  * El estado de un control con este paquete y este período:
  *   · 'listo': tiene todo;
  *   · 'listo_con_menos': tiene lo obligatorio, pero falta algo opcional
@@ -1008,9 +998,7 @@ export function evaluarNecesidades(controlId, carga, paquete, period, archivos =
       motivos.push(`a la tabla ${t} le faltan las columnas ${carga.faltantesPorTabla[t].join(', ')}`);
     }
   }
-  for (const t of tablasQueUsa(nec, paquete)) {
-    if (carga.cortadas?.[t]) motivos.push(`la tabla ${t} llegó cortada: ${carga.cortadas[t]}`);
-  }
+  motivos.push(...motivosCortadas(nec, carga, paquete));
   if (motivos.length) pedirDeNuevo = true;
   if (motivos.length || !paquete) return cerrar();
   for (let k = 0; k < nec.meses; k++) {
@@ -1768,7 +1756,8 @@ function runM4pAportesCalculo(_primaryRows, _tabRows, mapping) {
     }
     if ((rem > 0 || baseSac > 0) && Object.values(real).every(v => v === 0)) {
       const mod = tp ? ` Modalidad ${tp.ID_MOD_CONTRAT} (${nombreEnTabla(p.tablas.mod_contrat, 'ID_MOD_CONTRAT', tp.ID_MOD_CONTRAT) || 'sin nombre'}), situación de revista ${tp.ID_SITUA_REVIS ?? '—'} (${nombreEnTabla(p.tablas.situa_revis, 'ID_SITUA_REVIS', tp.ID_SITUA_REVIS) || 'sin nombre'}), condición SICOSS ${tp.ID_COD_CONDICI ?? '—'}.` : '';
-      fila.obs = `Remuneración con aporte y ningún aporte liquidado.${mod} Si es un régimen sin aportes, va como parámetro del cliente.`;
+      fila.obs = `Remuneración con aporte y ningún aporte liquidado.${mod} Si es un régimen sin aportes (un director, por ejemplo), revisá que la modalidad y la condición SICOSS estén bien cargadas en Meta4. `
+        + 'Si están bien, respondé «Está bien, explicado» en el modo revisión de la corrida. El legajo sigue contando para el color y va a volver a salir el mes que viene: la app todavía no tiene dónde guardarlo para el cliente.';
       continue;
     }
     // Una liquidación final no se cruza con esta regla: queda para mirar a mano.

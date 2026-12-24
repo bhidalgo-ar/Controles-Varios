@@ -60,7 +60,12 @@ export function ladoUnico(row) {
  * @param {object} [fuera]  lo que devolvió `conceptosFuera()`; una corrida vieja no lo trae
  */
 export function medirCruce(rows, paresDe, fuera) {
-  const { omitidos, sinAsignar } = fuera || SIN_FUERA;
+  const { omitidos } = fuera || SIN_FUERA;
+  // Primero los que tienen importe en alguno de los dos archivos: el titular nombra dos y cuenta el resto.
+  const traeImporte = c => rows.some(r => paresDe(r).some(p => p.key === c.key && (tieneValorReal(p.rep) || tieneValorReal(p.tab))));
+  const [conValor, sinValor] = [[], []];
+  for (const c of (fuera || SIN_FUERA).sinAsignar) (traeImporte(c) ? conValor : sinValor).push(c);
+  const sinAsignar = [...conValor, ...sinValor];
   const omitido = new Set(omitidos);
   const sinColumna = new Set(sinAsignar.map(c => c.key));
 
@@ -154,7 +159,7 @@ function motivoSinColumna(m, nombreReporte) {
 /** Lo que quedó sin comparar y por qué. */
 export function textoSinComparar(m, nombreReporte) {
   return [
-    m.sinPar.length ? `${m.sinPar.length} ${m.ladoConocido ? 'con un importe que está vacío en el otro archivo' : 'con dato de un solo lado'}` : '',
+    m.sinPar.length ? `${m.sinPar.length} ${m.ladoConocido ? 'con un importe que en el otro archivo está vacío o no se puede leer' : 'con dato de un solo lado'}` : '',
     motivoSinColumna(m, nombreReporte),
   ].filter(Boolean).join(' · ');
 }
@@ -294,7 +299,7 @@ export function insightsDelCruce(m, nombreReporte) {
   return [
     { label: `empleados del Tabulado que no están en el ${nombreReporte}`, value: m.soloTabulado.length },
     { label: `empleados del ${nombreReporte} que no están en el Tabulado`, value: m.soloReporte.length },
-    { label: m.ladoConocido ? 'empleados con un importe que está vacío en el otro archivo' : 'empleados con dato de un solo lado', value: m.nada ? 0 : m.sinPar.length },
+    { label: m.ladoConocido ? 'empleados con un importe que en el otro archivo está vacío o no se puede leer' : 'empleados con dato de un solo lado', value: m.nada ? 0 : m.sinPar.length },
   ].filter(i => i.value > 0).map(i => ({ type: 'warning', ...i }));
 }
 

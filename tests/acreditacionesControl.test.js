@@ -284,6 +284,7 @@ assert('detecta importe menor o igual a cero',
 
 const summary = ctrl.summarize(results);
 assert('la unidad del semáforo es la lista', summary.unit === 'lista');
+assert('el titular dice "acreditaciones", sin la tilde del singular', summary.headline.startsWith('4 acreditaciones ·'), summary.headline);
 assert('unitsTotal suma listas formadas + grupos pendientes', summary.unitsTotal === results.summary.listas + results.summary.pendingGroups);
 assert('cuenta las listas con alerta + los grupos pendientes', summary.unitsWithDiff === results.summary.listasConAlerta + 2);
 assert('el estado es warning porque hay grupos pendientes', summary.status === 'warning');

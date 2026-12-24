@@ -313,6 +313,24 @@ const base = xlsxDe('d  axFiles HidalgoExpNov_1132_2', [
       perdidas.filasSinLegajo.join() === '3,4,5' && perdidas.filasDeTotal.length === 0
       && perdidas.avisos.some(a => a.includes('no tienen legajo')));
   }
+  {
+    const leer = (...pie) => parseExpNov(xlsxDe('HidalgoExpNov_8', [
+      ['Legajo', 'Apellido y Nombres', '1000', '1100', '1200'],
+      ['1', 'SANGUINETTI JAVIER', 8, 2.5, '1$500'], ['2', 'ALBELLA GUSTAVO', 6, 1.25, null], [], ...pie])).parseMetadata;
+    const suma = leer([null, null, 14, 3.75, 0]);
+    assert('la fila al pie sin rótulo que suma todas sus columnas es un total, no una fila perdida',
+      suma.filasDeTotal.join() === '5' && suma.filasSinLegajo.length === 0);
+    assert('…y con el empleado sin legajo arriba, se avisa sólo ese',
+      leer([null, 'SILVA SANTIAGO', 4, 1], [null, null, 18, 4.75]).filasSinLegajo.join() === '5');
+    assert('si una sola columna no da la suma, o hay un nombre, o suma una sola columna, se sigue avisando',
+      [[null, null, 14, 3.75, 9], [null, null, 14, 3], [null, 'SILVA SANTIAGO', 14, 3.75], [null, null, 14]]
+        .every(pie => leer(pie).filasSinLegajo.join() === '5'));
+    assert('una fila igual a la de la única persona que tiene novedad no es una suma', parseExpNov(xlsxDe('HidalgoExpNov_8', [['Legajo', 'Apellido y Nombres', '1000', '1100'],
+      ['1', 'SANGUINETTI JAVIER', 1, 500], [null, null, 1, 500]])).parseMetadata.filasSinLegajo.join() === '3');
+    assert('un cero no cuenta como columna que suma', leer([null, null, 14, null, 0]).filasSinLegajo.join() === '5');
+    assert('…y arriba del último empleado no es un total al pie',
+      leer([null, null, 14, 3.75], ['3', 'ERVITI WALTER', 1, 1]).filasSinLegajo.join() === '5');
+  }
   assert('el valor que no es número no se emite como novedad', parsedRows.length === 1);
   assert('el valor no parseable sale listado con su fila y su columna',
     m.noParseables.length === 1 && m.noParseables[0].fila === 4 && m.noParseables[0].letraCol === 'C');
