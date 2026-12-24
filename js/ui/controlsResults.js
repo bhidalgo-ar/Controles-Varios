@@ -40,6 +40,7 @@ import { pedirCorrerDeNuevo } from './paqueteSession.js';
 import { icon } from './icons.js';
 import { motivosDe } from '../controls/motivos.js';
 import { vistaPropiaDe, escaleraHtml } from './vistasPropias.js';
+import { CONTROLES_DE_NOVEDADES } from '../controls/vistasPropias.js';
 import { nominaDelControl } from '../controls/nomina.js';
 import { textoParaPegar, renderResumenParaPegar } from './resumenParaPegar.js';
 import { renderMotivosPanel, resumenDeMotivos } from './motivosPanel.js';
@@ -206,6 +207,7 @@ export async function renderControlsResults(root, runId) {
 
   // Un resumen por control — se calcula una sola vez y alimenta tanto el hero
   // como las tarjetas de detalle de abajo (mismo criterio de color en las dos).
+  const porControl = new Map(resultsRows.map(r => [r.controlId, r.results]));
   // Los controles elegidos que no tienen resultado guardado entran como «Sin controlar»: el veredicto no puede
   // salir de una parte de la corrida como si fuera entera.
   const controlSummaries = withMissingControls(run, resultsRows)
@@ -220,7 +222,7 @@ export async function renderControlsResults(root, runId) {
       const tier = semaforoTierOf(summary, thresholdPct);
       // Las diferencias juntadas por lo que se repite; `null` si el control no se agrupa.
       const motivos = motivosSeguros(row, summary);
-      return { row, ctrl, summary, tier, motivos, vista: vistaSegura(row, summary, motivos) };
+      return { row, ctrl, summary, tier, motivos, vista: vistaSegura(row, summary, motivos, porControl) };
     })
     .filter(Boolean)
     .sort((a, b) => TIER_RANK[a.tier] - TIER_RANK[b.tier]);
@@ -250,6 +252,7 @@ export async function renderControlsResults(root, runId) {
   function montarVista(host, item) {
     item.vista(host, {
       onCaso: (id) => irAlDetalle(item.row.controlId, { tab: 'planilla', search: id }),
+      onArchivo: () => irAlDetalle(item.row.controlId, { tab: 'planilla', alCuerpo: true }),
       // El corte queda como parámetro del cliente; esta corrida no cambia (D-069).
       onGuardarCorte: async (pct) => {
         const cfg = structuredClone((await getControlConfig(client.code, PARAMETROS_CONFIG_ID))?.params || {});
@@ -284,7 +287,7 @@ export async function renderControlsResults(root, runId) {
     const hostMotivos = heroEl.querySelector('[data-motivos]');
     if (hostMotivos) montarMotivos(hostMotivos, controlSummaries[0]);
     const hostVista = heroEl.querySelector('[data-vista]');
-    if (hostVista) montarVista(hostVista, controlSummaries[0]);
+    if (hostVista) montarVista(hostVista, vistaDelTablero(controlSummaries));
     const hostCambio = heroEl.querySelector('[data-cambio]');
     if (hostCambio && cambio) {
       renderDesdeLaAnterior(hostCambio, cambio, {
@@ -461,7 +464,7 @@ export async function renderControlsResults(root, runId) {
     tabsCtl.setActive('detalle');
     openCtrlToggle(card);
     applyDetailPrefilter(card, filtro);
-    const destino = filtro.search ? card.querySelector('.control-card__detail') || card : card;
+    const destino = filtro.search || filtro.alCuerpo ? card.querySelector('.control-card__detail') || card : card;
     destino.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }
 }
@@ -473,9 +476,9 @@ function motivosSeguros(row, summary) {
 }
 
 /** Ídem para la vista propia del control. */
-function vistaSegura(row, summary, motivos) {
+function vistaSegura(row, summary, motivos, porControl) {
   if (summary.broken || summary.unreadable) return null;
-  try { return vistaPropiaDe(row.controlId, row.results, motivos); } catch { return null; }
+  try { return vistaPropiaDe(row.controlId, row.results, motivos, porControl, summary); } catch { return null; }
 }
 
 const capitalizar = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -906,6 +909,13 @@ function groupSummariesByUnit(controlSummaries) {
 //
 // Las barras son `div`s con `width:%`. No hay SVG, ni canvas, ni librería de
 // gráficos — la misma decisión que el resto del repo.
+
+/** El control cuya vista propia va en el tablero: el único que corrió, o el recorrido si corrió más de uno de novedades. */
+function vistaDelTablero(controlSummaries) {
+  if (controlSummaries.length === 1) return controlSummaries[0].vista ? controlSummaries[0] : null;
+  const novedades = controlSummaries.filter(c => c.vista && CONTROLES_DE_NOVEDADES.includes(c.row.controlId));
+  return novedades.length > 1 ? novedades.find(c => c.row.controlId === 'm4p_planilla_novedades') ?? novedades[0] : null;
+}
 
 /**
  * @param {object[]} controlSummaries  `{ row, ctrl, summary, tier }`, ya ordenados
@@ -1739,6 +1749,7 @@ function buildBoard3b(ctx) {
       </section>
       ${buildEstadosHtml(controlSummaries, prevTierByControlId, reduceMotion, { historyByControlId, period, thresholdPct })}
       <div data-cambio></div>
+      ${vistaDelTablero(controlSummaries) ? '<div class="rsm-card" data-vista></div>' : ''}
       ${matrizDeLegajos(controlSummaries, mainGroup?.unit ?? null) ? `<div data-legajos-por-control="${esc(mainGroup.unit)}"></div>` : ''}
       ${porGrupo ? `<div class="rsm-row rsm-row--cross">${porGrupo}</div>` : ''}
       <div data-pegar></div>

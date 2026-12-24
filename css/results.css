@@ -1539,9 +1539,13 @@ table.rb-grid.rb-grid--stick2 thead tr.rb-rubro__bands > th:first-child {
 .netos-tira__p--error .netos-tira__l,
 .netos-tira__p--error b { color: var(--error-tx); }
 
-.netos-cols { display: grid; grid-template-columns: 1fr 1fr; }
-.netos-cols > .netos-col:first-child { border-right: 1px solid var(--line); }
-.netos-col > .rb-section-h { margin: var(--sp-3) 18px var(--sp-1); }
+.netos-ficha__body > .rb-section-h { margin: var(--sp-3) 18px var(--sp-1); }
+.netos-recibo { overflow-x: auto; }
+.netos-recibo__pie { margin: var(--sp-2) 18px var(--sp-3); font-size: 12.5px; line-height: 1.5; color: var(--t2); }
+.netos-recibo__mes > summary { padding: var(--sp-2) 18px var(--sp-3); font-size: 13px; font-weight: var(--fw-semibold); color: var(--celeste-deeper); cursor: pointer; }
+table.netos-t thead th { font-size: 11.5px; color: var(--t2); }
+table.netos-t thead th.num { text-align: right; }
+table.netos-t .netos-t__row--explica th, table.netos-t .netos-t__row--explica td { background: var(--error-bg); color: var(--error-tx); font-weight: var(--fw-bold); }
 
 table.netos-t { width: 100%; border-collapse: collapse; font-size: var(--text-sm); }
 table.netos-t th,
@@ -1559,7 +1563,6 @@ table.netos-t td.num {
   color: var(--t1);
 }
 .netos-t__code { color: var(--neutral); }
-.netos-t__ausente { color: var(--warn-tx); }
 table.netos-t .netos-t__row--sub th,
 table.netos-t .netos-t__row--sub td {
   background: var(--color-bg-subtle);
@@ -1576,12 +1579,6 @@ table.netos-t tfoot td.num {
   color: var(--invert-fg);
   font-weight: var(--fw-bold);
   border-bottom: none;
-}
-table.netos-t tfoot.netos-t__foot--dif th,
-table.netos-t tfoot.netos-t__foot--dif td,
-table.netos-t tfoot.netos-t__foot--dif td.num {
-  background: var(--solid-error-bg);
-  color: var(--solid-error-fg);
 }
 
 /* La cascada: cada renglón dice qué efecto tuvo en el neto, que es lo único
@@ -1990,6 +1987,20 @@ button.cambio__caso:hover { border-color: var(--t3); }
 .riel li { flex: 1 1 120px; display: flex; flex-direction: column; justify-content: space-between; gap: 4px; padding: var(--sp-3); border: 1px solid var(--line); border-radius: var(--radius-md); font-size: 12px; color: var(--t2); }
 .riel strong { font-size: 20px; color: var(--ink); font-variant-numeric: tabular-nums; }
 .riel .riel__punta { background: var(--color-bg-subtle); border-color: transparent; }
+.vista-doble + .vista-doble { margin-top: var(--sp-5); padding-top: var(--sp-4); border-top: 1px solid var(--line-soft); }
+.entrega { margin: 0; padding: 0; list-style: none; }
+.entrega li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--sp-3); padding: 9px 0; border-bottom: 1px solid var(--line-soft); font-size: 13.5px; color: var(--t2); }
+.entrega li:last-child { border-bottom: 0; }
+.entrega strong { color: var(--ink); font-variant-numeric: tabular-nums; }
+.recorrido { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: var(--sp-3); }
+.recorrido__paso { padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-radius: var(--radius-md); }
+.recorrido__paso h4 { margin: 0; font-size: 12.5px; font-weight: var(--fw-semibold); color: var(--t2); }
+.recorrido__paso strong { display: block; margin-bottom: var(--sp-2); font-size: 22px; color: var(--ink); font-variant-numeric: tabular-nums; }
+.recorrido__c { flex: none; width: 10px; height: 10px; border-radius: 3px; background: var(--celeste); }
+.recorrido__c--falta { background: var(--error); }
+.recorrido__c--antes { background: none; box-shadow: inset 0 0 0 1px var(--line); }
+.recorrido__c--nose { background: none; box-shadow: inset 0 0 0 2px var(--warn); }
+.recorrido__chips { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-4); }
 .cal__meses { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: var(--sp-5); }
 .cal__meses h4, .cal__dia h4 { margin: 0 0 var(--sp-2); font-size: 13px; color: var(--ink); }
 .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }

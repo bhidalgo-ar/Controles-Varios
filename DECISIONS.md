@@ -5044,6 +5044,22 @@ empresa), no se dibuja. Mover el corte no cambia la corrida (D-069): se guarda c
 dice al pie. Una fecha que no existe queda nombrada abajo. Parámetros con vigencia no tiene calendario porque guarda la fecha
 dentro de un texto. Contabilidad desglosada del Paquete y el reporte Oxbow no guardan sus líneas y no tienen las pruebas.
 
+## D-161 — Recorrido de la novedad, ficha de entrega y recibo: qué afirma cada uno
+
+**Fecha:** 24/12/2026 · **Decidió:** Willy las tres vistas; los criterios de abajo, la sesión. Una auditoría aparte corrió los
+controles con datos inventados y varias reglas salieron de ahí.
+
+**El recorrido** une por legajo y concepto lo que ya guardó cada control; si uno no corrió, se ve la parte que haya. Una novedad
+que no se pudo ver no se da por perdida. Lo que no entra al dibujo (de otro mes, lo que no se pudo leer) se nombra abajo, y con eso
+la pantalla no dice que no se perdió ninguna.
+
+**La ficha de entrega** no dice que el archivo está bien: dice qué revisó la app y qué quedó para mirar. Una columna obligatoria
+vacía es para mirar; una opcional sin asignar suele ser a propósito y sólo se nombra.
+
+**El recibo de Control de Netos** compara lo que debería ser con lo que salió. Las retenciones de lo liquidado son lo que falta entre
+los haberes y el neto, así que ahí cae cualquier concepto sin declarar en la configuración, y el texto lo dice. Se marca un renglón
+sólo si su efecto en el neto da al centavo lo que falta (entró dos veces, no entró, o sin aportes) y es el único que lo da.
+
 ## D-140 — El verde sólo sale si de verdad se comparó
 
 **Fecha:** 24/12/2026 · **Decidió:** Guille, al aprobar las recomendaciones del informe de auditoría del código. Lo que

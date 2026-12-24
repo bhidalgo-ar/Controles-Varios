@@ -3,9 +3,11 @@
 
 import { formatAmount } from '../utils/currency.js';
 import { periodToLabel } from '../utils/dates.js';
+import { fichaDeEntrega } from '../controls/fichaDeEntrega.js';
 import {
   partesDeLaDiferencia, grillaDeCentros, pistasDelAsiento, CONTROLES_DE_ASIENTO,
   franjaDeVariacion, marcadosConCorte, rielDeDotacion, calendarioDe, CONTROLES_CON_FECHAS,
+  recorridoDeNovedades, CONTROLES_DE_NOVEDADES,
 } from '../controls/vistasPropias.js';
 
 const esc = (str) => String(str ?? '')
@@ -187,11 +189,68 @@ function renderCalendario(host, c, { onCaso }) {
   });
 }
 
+// ── El recorrido de una novedad ──────────────────────────────────────────────
+
+/** Con más cuadraditos que esto por paso, quedan sólo los números. */
+const MAX_CUADRADOS = 1500;
+
+function renderRecorrido(host, r, { onCaso }) {
+  const ent = (n) => n.toLocaleString('es-AR');
+  const clase = (estados, i) => (estados[i] ? '' : estados[i] === null ? 'recorrido__c--nose' : i && !estados[i - 1] ? 'recorrido__c--antes' : 'recorrido__c--falta');
+  const DICE = { '': 'sí', 'recorrido__c--nose': 'no se pudo ver', 'recorrido__c--antes': 'no: se quedó en el paso anterior', 'recorrido__c--falta': 'no' };
+  host.innerHTML = `
+    <div class="motivos__head"><h3 class="motivos__title">El recorrido de cada novedad</h3>
+      <p class="motivos__sub">Cada cuadradito es una novedad de un legajo, en el mismo lugar en todos los pasos.</p></div>
+    <div class="recorrido">${r.pasos.map((p, i) => `
+      <div class="recorrido__paso"><h4>${esc(p.label)}</h4><strong>${ent(p.n)}</strong>${r.novedades.length <= MAX_CUADRADOS ? `
+        <div class="forma__mapa" aria-hidden="true">${r.novedades.map(x => { const c = clase(x.estados, i); return `<i class="recorrido__c ${c}" title="${esc(`${x.id} · ${x.concepto}\n${p.label}: ${DICE[c]}`)}"></i>`; }).join('')}</div>` : ''}</div>`).join('')}</div>
+    ${r.grupos.length ? `<div class="recorrido__chips">${r.grupos.map((g, i) => `<button type="button" class="results-chip" data-grupo="${i}" aria-pressed="false">${esc(g.que)}: <strong>${ent(g.casos.length)}</strong></button>`).join('')}</div>
+    <div class="cal__dia" aria-live="polite"></div>` : r.notas.length ? '' : '<p class="motivos__sub">Ninguna se perdió en el camino.</p>'}
+    ${r.notas.map(t => `<p class="escalera__nota">${esc(t)}</p>`).join('')}`;
+  const ver = (i) => {
+    host.querySelectorAll('[data-grupo]').forEach(b => { b.setAttribute('aria-pressed', String(Number(b.dataset.grupo) === i)); b.classList.toggle('results-chip--active', Number(b.dataset.grupo) === i); });
+    const porConcepto = new Map();
+    for (const c of r.grupos[i].casos) porConcepto.set(c.concepto, [...(porConcepto.get(c.concepto) || []), c.id]);
+    host.querySelector('.cal__dia').innerHTML = `<ul>${[...porConcepto].sort((a, b) => b[1].length - a[1].length).map(([c, ids]) => `<li><strong>${ent(ids.length)}</strong> ${esc(c)}: ${
+      ids.slice(0, 20).map(id => `<button type="button" class="motivos__caso" data-caso="${esc(id)}">${esc(id)}</button>`).join(', ')}${ids.length > 20 ? ` y ${ent(ids.length - 20)} más en la Planilla` : ''}</li>`).join('')}</ul>`;
+  };
+  host.addEventListener('click', (e) => {
+    const caso = e.target.closest('[data-caso]'), grupo = e.target.closest('[data-grupo]');
+    if (caso) onCaso(caso.dataset.caso);
+    else if (grupo) ver(Number(grupo.dataset.grupo));
+  });
+  if (r.grupos.length) ver(0);
+}
+
+// ── Antes de mandar el archivo ───────────────────────────────────────────────
+
+function renderEntrega(host, f, { onArchivo }) {
+  const PUNTO = { ok: ['ok', 'Bien'], warn: ['warn', 'Para mirar'], info: ['neutral', 'Dato'] };
+  host.innerHTML = `
+    <div class="motivos__head franja__head"><div><h3 class="motivos__title">Antes de mandarlo</h3>
+      <p class="motivos__sub">${f.paraMirar ? `<strong>Hay ${f.paraMirar === 1 ? '1 punto' : `${f.paraMirar} puntos`} para mirar.</strong>` : 'De lo que revisa la app, no quedó nada para mirar.'}</p></div>
+      <button type="button" class="btn btn--ghost btn--sm" data-archivo>Ver el archivo y bajarlo</button></div>
+    <ul class="entrega">${f.puntos.map(p => `<li><span class="status-dot status-dot--${PUNTO[p.tono][0]}" role="img" aria-label="${PUNTO[p.tono][1]}"></span><span>${esc(p.que)}</span><strong>${esc(p.valor)}</strong></li>`).join('')}</ul>`;
+  host.querySelector('[data-archivo]').addEventListener('click', onArchivo);
+}
+
+/** Dos vistas en el mismo lugar, una abajo de la otra. */
+const juntas = (a, b) => (a && b ? (host, opts) => {
+  for (const vista of [a, b]) { const d = document.createElement('div'); d.className = 'vista-doble'; host.append(d); vista(d, opts); }
+} : a || b);
+
 /**
  * La vista propia de un control, o `null` si no tiene una que sume algo en esta corrida.
- * @returns {null | ((host:HTMLElement, opts:{onCaso:(id:string)=>void, onGuardarCorte:(pct:number)=>Promise<void>}) => void)}
+ * @param {Map<string, object>} [resultados]  los de toda la corrida: el recorrido de las novedades une más de un control
+ * @param {object} [summary]  el `summarize` del control, para la ficha de los que arman un archivo
+ * @returns {null | ((host:HTMLElement, opts:{onCaso:(id:string)=>void, onArchivo:()=>void, onGuardarCorte:(pct:number)=>Promise<void>}) => void)}
  */
-export function vistaPropiaDe(controlId, results, grupo) {
+export function vistaPropiaDe(controlId, results, grupo, resultados = new Map([[controlId, results]]), summary = null) {
+  const f = fichaDeEntrega(controlId, results, summary);
+  return juntas(f && ((host, opts) => renderEntrega(host, f, opts)), vistaDelCruce(controlId, results, grupo, resultados));
+}
+
+function vistaDelCruce(controlId, results, grupo, resultados) {
   if (!results || results.error) return null;
   if (CONTROLES_DE_ASIENTO.includes(controlId)) {
     const d = pistasDelAsiento(controlId, results);
@@ -212,6 +271,10 @@ export function vistaPropiaDe(controlId, results, grupo) {
   if (CONTROLES_CON_FECHAS.includes(controlId)) {
     const c = calendarioDe(controlId, results);
     return c && ((host, opts) => renderCalendario(host, c, opts));
+  }
+  if (CONTROLES_DE_NOVEDADES.includes(controlId)) {
+    const r = recorridoDeNovedades(controlId, resultados);
+    return r && ((host, opts) => renderRecorrido(host, r, opts));
   }
   return null;
 }
