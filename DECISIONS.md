@@ -6304,6 +6304,21 @@ otras del mes siguiente, se ven sólo al controlar el primero.
 
 ---
 
+## D-202 — Ganancias: el pago que la final salteó entero
+
+**Fecha:** 25/12/2026 · **Decidió:** la sesión, con una revisión aparte; no cambia ningún criterio de liquidación.
+
+Hay liquidaciones finales en las que Meta4 no contó el pago anterior: faltan sus haberes, sus aportes y lo que retuvo. El control miraba sólo lo retenido, y concluía que
+se había vuelto a retener. En los seis casos reales, cinco eran al revés: se había retenido de menos.
+
+**Se reconoce por el efecto:** el bruto sin el SAC, los aportes y lo retenido salen los tres iguales que si el pago anterior no hubiera existido. Ahí se rehace la cuenta con
+ese pago adentro y la diferencia es el error; si da lo mismo, no se marca nada. Por qué Meta4 lo saltea no se sabe con el paquete, y la pantalla no lo dice.
+
+**Sólo donde el importe es seguro.** Sale como antes, con lo retenido que falta, si no es una final, si ese pago trajo SAC, si falta algo más que ese pago, si la retención
+tampoco sale de la cuenta que hizo el sistema, y con Axton, donde la explicación puede ser un archivo viejo.
+
+**Lo que se resigna:** la cuenta usa las deducciones que tomó la final; si el pago salteado también traía cuota sindical u otra deducción del recibo, no se suma.
+
 ## D-200 — Ganancias: a quién no le calcula Meta4, y de qué año es el pago de diciembre
 
 **Fecha:** 25/12/2026 · **Decidió:** la sesión, con la revisión de otra aparte; no cambia ningún criterio de liquidación.
@@ -6407,7 +6422,7 @@ nómina «sin seguro de vida obligatorio», y otro con toda «sin dato de pago»
 
 **Lo que se resigna:** si de verdad nadie tiene el seguro de vida, el control sale amarillo y no rojo. El aviso lo dice con el número de legajos.
 
-## D-202 — Tabulado de Axton de sólo importes: los centavos del «Redondeo» no lo invalidan
+## D-203 — Tabulado de Axton de sólo importes: los centavos del «Redondeo» no lo invalidan
 
 **Fecha:** 25/12/2026 · **Decidió:** la sesión, con un Tabulado real de diciembre.
 

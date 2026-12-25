@@ -1725,6 +1725,7 @@ sistemas (D-188). `js/controls/meta4GananciasFilas.js` arma con las tablas del p
 | Dos pagos por mes y retención en uno | Copetro hace la cuenta el 15 y el 20 y retiene sólo el 15. Se controla el que retiene (D-191); del otro, la cuenta sola |
 | El orden de los pagos del mes | el de la fecha de pago para Ganancias, no el de la fecha de pago (D-194) |
 | El pago de diciembre a mes vencido | es de enero del año que viene: no se compara con las tablas de este año, y se marca si dedujo el mínimo del año entero. Si en el mes hay otro que es de este año, se controla ése (D-195) |
+| La final que salteó el pago anterior | si el bruto, los aportes y lo retenido acumulados salen iguales que sin ese pago, se rehace la cuenta con él adentro: seis finales de un cliente, cinco con retención de menos (D-202) |
 | La cuota sindical acumulada | en TIM le falta la del mes, y el control la suma (D-195) |
 | La indumentaria y el seguro mixto | `IG_INDUMENTARIA` o `IG_INDUMEN`; `IG_SEGURO_MIXTO` o `IG_SEGURO_MIXT` (D-196) |
 | Lo retenido por otro empleador | `IMP_ANT_EMP`. Si la base no tiene la columna, no se sabe |

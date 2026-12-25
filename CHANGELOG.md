@@ -13,7 +13,13 @@
   Es el que guardan varios equipos como «Control de acreditación». Si no dice de qué mes es, se avisa. Probado con 29 archivos: cierran los 25 que traen un total.
 - **SIRADIG:** lo aportado a una caja profesional o provincial ya no sale como falta de importar. Axton lo guarda en «Aportes voluntarios afjp» (2F5).
 - **Tabulado de sólo importes:** se acepta aunque al Exento de cada recibo le falten centavos, que son el concepto «Redondeo» que ese diseño no trae, y lo
-  avisa (D-202). El Paquete de Axton le sigue pidiendo la columna de la liquidación, para saber de qué mes es.
+  avisa (D-203). El Paquete de Axton le sigue pidiendo la columna de la liquidación, para saber de qué mes es.
+
+### fix(paquete-meta4): la final que salteó el sueldo del mes se explica con el importe correcto — 2026-12-25
+
+**Ganancias: el impuesto recalculado** (D-202). Cuando una liquidación final se calcula como si el pago anterior no existiera, la app miraba sólo lo
+retenido y casi siempre decía «lo que no contó lo volvió a retener». Faltaban también los haberes de ese pago, y lo común es lo contrario: se retuvo de menos. Ahora rehace la cuenta con el pago adentro y dice cuánto
+quedó retenido de más o de menos.
 
 ### fix(paquete-meta4): Ganancias en Tierra del Fuego y el aguinaldo de diciembre a mes vencido — 2026-12-25
 
