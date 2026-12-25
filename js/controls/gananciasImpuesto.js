@@ -21,7 +21,7 @@
 
 import { accumulatedToMonth, onlyDigits } from '../parsers/siradigXmlParser.js';
 import { RUBROS_SIRADIG, expectedDependents } from './siradigArca.js';
-import { ANUAL, FINAL_PRIMER_SEMESTRE, GANANCIAS_POR_ANIO, JULIO_SIN_TABLA_NUEVA, TABLAS, deduccionesDeTabla, esAnual, impuestoDeEscala, ultimoMes } from './gananciasTablas.js';
+import { ANUAL, FINAL_PRIMER_SEMESTRE, GANANCIAS_POR_ANIO, JULIO_SIN_TABLA_NUEVA, TABLAS, deduccionesDeTabla, enOrdenDeCuenta, esAnual, impuestoDeEscala, ultimoMes } from './gananciasTablas.js';
 import { presentacionesDelZip } from './siradigZip.js';
 import { legajosDeFilas } from './consolidate.js';
 import { formatAmount as fmtNum } from '../utils/currency.js';
@@ -260,20 +260,22 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
   const delPago = new Map();             // pago → cuántos lo cobraron y a cuántos se les retuvo o devolvió
   for (const r of tig) {
     const d = delPago.get(r.FEC_PAGO) || { n: 0, conImpuesto: 0 };
-    delPago.set(r.FEC_PAGO, { n: d.n + 1, conImpuesto: d.conImpuesto + (difiere(r.IMPUESTO || 0) ? 1 : 0) });
+    delPago.set(r.FEC_PAGO, { FEC_PAGO: r.FEC_PAGO, CUENTA: r.CUENTA || d.CUENTA, n: d.n + 1, conImpuesto: d.conImpuesto + (difiere(r.IMPUESTO || 0) ? 1 : 0) });
   }
   const nadieRetuvo = (pago) => delPago.get(pago).n > 2 && !delPago.get(pago).conImpuesto;
   /**
    * Un cliente que paga dos veces por mes puede hacer la cuenta en los dos pagos y retener en uno solo. El otro se reconoce porque en
-   * todos los meses anteriores del archivo el pago de esa altura del mes tampoco retuvo, y en el mes hubo antes uno que sí. Una
-   * devolución suelta no lo cambia: a ése se lo controla con el pago que se la hizo.
+   * todos los meses anteriores del año el pago de esa altura del mes tampoco retuvo, y en el mes hubo antes uno que sí. Diciembre
+   * del año anterior sólo se mira en enero: ahí se cierra el año y puede retener cualquiera de los dos. Una devolución suelta no lo
+   * cambia: a ése se lo controla con el pago que se la hizo.
    */
   const deTodos = [...delPago.keys()].filter(pago => delPago.get(pago).n > 2), dia = (pago) => String(pago).slice(8, 10), mes7 = (pago) => String(pago).slice(0, 7);
   const casiNadie = (pago) => delPago.get(pago).conImpuesto / delPago.get(pago).n <= CASI_NADIE;
   const delAltura = (pago, m) => { const lejos = (o) => Math.abs(dia(o) - dia(pago)); return deTodos.filter(o => mes7(o) === m && lejos(o) <= DIAS_DE_CORRIMIENTO).sort((a, b) => lejos(a) - lejos(b))[0]; };
   const soloCuenta = new Set(deTodos.filter(pago => {
-    const anteriores = [...new Set(deTodos.map(mes7))].filter(m => m < mes7(pago)).map(m => delAltura(pago, m));
-    return casiNadie(pago) && anteriores.length && anteriores.every(o => o && casiNadie(o)) && deTodos.some(o => mes7(o) === mes7(pago) && o < pago && !casiNadie(o));
+    const meses = [...new Set(deTodos.map(mes7))].filter(m => m < mes7(pago)), delAnio = meses.filter(m => m.startsWith(`${anio}-`));
+    const anteriores = (delAnio.length ? delAnio : meses).map(m => delAltura(pago, m));
+    return casiNadie(pago) && anteriores.length && anteriores.every(o => o && casiNadie(o) && delAltura(o, mes7(pago)) === pago) && deTodos.some(o => mes7(o) === mes7(pago) && enOrdenDeCuenta(delPago.get(o), delPago.get(pago)) < 0 && !casiNadie(o));
   }));
 
   const archivos = mapping.archivos?.siradig || [];
@@ -283,7 +285,7 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
   const filas = [];
   const cuenta = { evaluados: 0, enElQueRetiene: [], sinRetener: [], quedaRetener: 0, quedaDevolver: 0, sinCalculo: [], noControladas: [], sinCorrida: [], sinF572: [], sinRetOtros: [], sinAnteriores: [], mesVencido: false, otroAgente: 0, comparados: 0 };
   for (const { cuil, filas: suyas } of personas.values()) {
-    suyas.sort((a, b) => String(a.FEC_PAGO).localeCompare(String(b.FEC_PAGO)) || (a.ORDEN || 0) - (b.ORDEN || 0));
+    suyas.sort(enOrdenDeCuenta);
     const todasDelMes = suyas.filter(r => String(r.FEC_PAGO).slice(0, 7) === period);
     // Se controla el pago que retiene. Si sólo cobró en el otro, se rehace la cuenta y no se le pide una retención. A una baja le tienen
     // que devolver lo que sobra en su último pago, sea cual sea.
@@ -486,7 +488,7 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
     const aportesF572 = ba.aportes + (aportesOtros === null ? 0 : oe.aportes - aportesOtros);
     const brutoF572 = ba.bruto - anterior + oe.bruto;
     const recibo = { 1: r.RECIBO_1 ?? null, 2: r.RECIBO_2 ?? null, 5: r.RECIBO_5 ?? null };
-    const sindical = r.SINDICAL_ACUM ?? (desdeElPrincipio(suyas[0], anio, r) ? suyas.filter(f => mesFiscal(f) <= mesF && f.FEC_PAGO <= r.FEC_PAGO).reduce((a, f) => (a === null || (f.TOT_OTRAS_DED ?? null) === null ? null : a + f.TOT_OTRAS_DED), 0) : null);
+    const sindical = r.SINDICAL_ACUM ?? (desdeElPrincipio(suyas[0], anio, r) ? suyas.filter(f => mesFiscal(f) <= mesF && enOrdenDeCuenta(f, r) <= 0).reduce((a, f) => (a === null || (f.TOT_OTRAS_DED ?? null) === null ? null : a + f.TOT_OTRAS_DED), 0) : null);
     const ded = deduccionesDeclaradas(x, { anio, mes, final, baseAntes: brutoF572 - aportesF572, tomado: g => tomadoDe(r, g), recibo, sindical: sindical === null ? null : sindical + oe.sindical });
     faltas.push(...ded.faltas);
     const suma = Object.values(cargasF572).reduce((a, v) => a + v, 0);
@@ -547,7 +549,7 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
   if (modo !== 'normal') notas.push(`En estos archivos, ${modo === 'sin_corrida' ? 'al bruto y a los aportes acumulados les falta lo del mes' : 'a los aportes acumulados les falta lo del mes'}, y el control se lo suma: así cierra la mayoría. Si a todos les hubieran tomado mal los aportes de la misma manera, no se vería.`);
   const delOtroPago = [...soloCuenta].filter(pago => mes7(pago) === period);
   if (delOtroPago.length) {
-    notas.push(`En el pago del ${lista(delOtroPago.map(pago => `${dia(pago)}/${period.slice(5)}`))} el sistema hace la cuenta y no le retiene a nadie, y en los meses anteriores del archivo tampoco. ${plural(cuenta.enElQueRetiene.length, 'legajo se controló', 'legajos se controlaron')} con el pago del mes que sí retiene; del otro se miró la cuenta y no la retención.${cuenta.quedaRetener || cuenta.quedaDevolver ? ` En ese otro pago la cuenta da para retener más a ${plural(cuenta.quedaRetener, 'legajo', 'legajos')} y para devolver a ${plural(cuenta.quedaDevolver, 'legajo', 'legajos')}: el sistema lo deja para el próximo pago que retiene.` : ''}${cuenta.sinRetener.length ? ` A ${plural(cuenta.sinRetener.length, 'legajo que sólo tiene la cuenta en ése', 'legajos que sólo tienen la cuenta en ése')} se le rehízo la cuenta y tampoco se le miró la retención (${lista(cuenta.sinRetener.sort(porNumero), 10)}).` : ''}`);
+    notas.push(`En el pago del ${lista(delOtroPago.map(pago => `${dia(pago)}/${period.slice(5)}`))} el sistema hace la cuenta y no le retiene a nadie, y en ${period.endsWith('-01') ? 'diciembre' : 'los meses anteriores del año'} tampoco. ${plural(cuenta.enElQueRetiene.length, 'legajo se controló', 'legajos se controlaron')} con el pago del mes que sí retiene; del otro se miró la cuenta y no la retención.${cuenta.quedaRetener || cuenta.quedaDevolver ? ` En ese otro pago la cuenta da para retener más a ${plural(cuenta.quedaRetener, 'legajo', 'legajos')} y para devolver a ${plural(cuenta.quedaDevolver, 'legajo', 'legajos')}: el sistema lo deja para el próximo pago que retiene.` : ''}${cuenta.sinRetener.length ? ` A ${plural(cuenta.sinRetener.length, 'legajo que sólo tiene la cuenta en ése', 'legajos que sólo tienen la cuenta en ése')} se le rehízo la cuenta y tampoco se le miró la retención (${lista(cuenta.sinRetener.sort(porNumero), 10)}).` : ''}`);
   }
   const fueraDeLegajo = [];
   if (!archivos.length) fueraDeLegajo.push('falta el ZIP del F.572: sin él no se comprueban las deducciones, las cargas de familia ni los otros empleos');
@@ -602,7 +604,7 @@ function retenidoAfuera({ suyas, r, contaba, anio, period, acumAntes, mesesConPa
   let completo = !!delAnio.length && desdeElPrincipio(delAnio[0], anio, r) && delAnio.every(f => f.DESDE_EL_PRINCIPIO !== false || f.legajo === r.legajo);
   if (completo && r.DESDE_EL_PRINCIPIO === undefined) for (let m = mesDe(delAnio[0].FEC_PAGO); m < mesDe(r.FEC_PAGO); m++) completo &&= mesesConPagos.has(`${anio}-${String(m).padStart(2, '0')}`);
   const nada = { afuera: null, completo };
-  let previas = delAnio.filter(f => f !== r && String(f.FEC_PAGO) <= String(r.FEC_PAGO));
+  let previas = delAnio.filter(f => f !== r && enOrdenDeCuenta(f, r) <= 0);
   // Lo que el sistema informa como retenido antes trae sumados los pagos a cuenta (impuesto al cheque, percepciones).
   const deAfuera = (f) => (f.RET_OTROS_EMP || 0) + (f.RETENIDO_ANTES === undefined ? 0 : f.PAGOS_A_CUENTA || 0);
   let venia = 0, otros = deAfuera(r);

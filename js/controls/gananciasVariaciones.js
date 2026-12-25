@@ -20,7 +20,7 @@
 
 import { onlyDigits } from '../parsers/siradigXmlParser.js';
 import { legajosDeFilas } from './consolidate.js';
-import { JULIO_SIN_TABLA_NUEVA, TABLAS, deduccionesDeTabla, esAnual } from './gananciasTablas.js';
+import { JULIO_SIN_TABLA_NUEVA, TABLAS, deduccionesDeTabla, enOrdenDeCuenta, esAnual } from './gananciasTablas.js';
 import { formatAmount as fmtNum } from '../utils/currency.js';
 
 const UMBRAL = 0.30;
@@ -177,7 +177,7 @@ export function calcularVariaciones(p, period, notasBase = []) {
   const conSac = [], anuales = [], dosMeses = [], reiniciado = [], dudosos = [], dudaAntes = [];
   let evaluados = 0;
   for (const [quien, suyas] of personas) {
-    suyas.sort((a, b) => String(a.FEC_PAGO).localeCompare(String(b.FEC_PAGO)) || (a.ORDEN || 0) - (b.ORDEN || 0));
+    suyas.sort(enOrdenDeCuenta);
     const r = suyas.at(-1), legajo = p.keyFn(r.legajo), alta = r.FEC_ALTA_EMPLEADO || null, baja = r.FECHA_BAJA && !(alta && r.FECHA_BAJA < alta) ? r.FECHA_BAJA : null;
     const serie = serieDe(suyas, alta, anio, p.keyFn);
     for (const [m, s] of serie) if (!esCero(s.corridas.reduce((a, x) => a + (x.TOT_CON_IMP || 0), 0))) cobraron.set(m, (cobraron.get(m) || 0) + 1);

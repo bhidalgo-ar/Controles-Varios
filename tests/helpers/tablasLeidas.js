@@ -15,7 +15,7 @@ const DE_TABLA = {
   netosBase: ['netos_base'], netosBaseIlegibles: ['netos_base'], netosBaseFuera: ['netos_base'],
   sobregirosHistoria: ['sobregiros_historia'], sobregirosIlegibles: ['sobregiros_historia'],
   hayFormulas: ['formulas_vigentes'], referencias: ['formulas_vigentes'], valorSociedad: ['val_sociedad'],
-  col: CATALOGO, colsAncla: CATALOGO, colConcepto: CATALOGO, faltaAncla: CATALOGO, faltaConcepto: CATALOGO,
+  col: CATALOGO, colsAncla: CATALOGO, idsPartes: CATALOGO, notaPartes: CATALOGO, colConcepto: CATALOGO, faltaAncla: CATALOGO, faltaConcepto: CATALOGO,
   conceptosDeColumna: CATALOGO, conceptos: CATALOGO, nombreConcepto: CATALOGO,
   totalesPorNombre: ['totales'], nombreTotal: ['totales'],
   colsQueSumanA: ['normas', 'conceptos'], colsDeTotales: ['normas', 'conceptos'], colsTotalesYAcumulados: ['normas', 'conceptos'],

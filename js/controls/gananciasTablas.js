@@ -77,3 +77,10 @@ export function impuestoDeEscala(anio, mes, sujeta) {
   const [desde, fijo] = escala[i];
   return Math.round((fijo + (sujeta - desde) * PORCENTAJES[i] / 100) * 100) / 100;
 }
+
+/**
+ * El orden en que se encadenan los pagos de una persona. En Meta4, dentro del mes, es el de la fecha de pago para Ganancias (`CUENTA`) y
+ * no el de la fecha de pago: el SAC del 18 se puede haber calculado antes que la quincena del 15.
+ */
+export const enOrdenDeCuenta = (a, b) => String(a.FEC_PAGO).slice(0, 7).localeCompare(String(b.FEC_PAGO).slice(0, 7))
+  || String(a.CUENTA || a.FEC_PAGO).localeCompare(String(b.CUENTA || b.FEC_PAGO)) || String(a.FEC_PAGO).localeCompare(String(b.FEC_PAGO)) || (a.ORDEN || 0) - (b.ORDEN || 0);

@@ -148,6 +148,11 @@ const SAC_COLS = { JUBILACION_SAC: 55000, LEY_19032_SAC: 15000, OBRA_SOCIAL_SAC:
   const aMedias = correr([], { cambio: () => ({ ...enDos, acumulado_largo: [...enDos.acumulado_largo.filter(f => !(f.legajo === '3' && f.columna === 'TOT_JUBILACION')),
     ...[['2026-11-25', 'TOT_JUBILACION', 110000 + 20000], ['2025-06-25', 'TOT_JUB_SAC', 35000], ['2025-06-25', 'TOT_JUBILACION', 5000]].map(([imput, columna, v]) => ({ legajo: '3', fec_pago: `${DIA} 00:00:00`, fec_imputacion: `${imput} 00:00:00`, columna, valor: String(v) }))] }) }).marcadas;
   assert('si esa fila tomó una parte, lo que falta es el resto', aMedias.length === 1 && aMedias[0].dif === -30000 && /imputado a 06\/2025/.test(aMedias[0].caso) && /30\.000,00/.test(aMedias[0].obs), aMedias);
+  const porLaOtra = correr([], { cambio: () => ({ ...enDos, acumulado_largo: [...enDos.acumulado_largo.filter(f => !(f.legajo === '3' && f.columna === 'TOT_JUBILACION')),
+    ...[['2026-11-25', 'TOT_JUBILACION', 165000], ['2025-06-25', 'TOT_JUB_SAC', 35000]].map(([imput, columna, v]) => ({ legajo: '3', fec_pago: `${DIA} 00:00:00`, fec_imputacion: `${imput} 00:00:00`, columna, valor: String(v) }))] }) }).marcadas;
+  assert('D-194: si lo de esa fila lo tomó la de este año del mismo pago, no falta nada', !porLaOtra.length, porLaOtra);
+  const nada = correr([enRecibo('1'), enRecibo('2'), enRecibo('3', { TOT_JUBILACION: 110000, TOT_LEY_19032: 30000 })]).marcadas;
+  assert('D-194: si a la mayoría se lo tomó en el mes y a uno nada, se dice que es el aporte sobre el SAC', nada.length === 1 && nada[0].dif === -70000 && nada[0].caso === 'aporte sobre el SAC: Ganancias no lo tomó' && /Son los 70\.000,00/.test(nada[0].obs), nada);
   const enParte = correr([enRecibo('1'), enRecibo('2'), enRecibo('3', { TOT_JUBILACION: 121000, TOT_JUB_SAC: 11000 })]).marcadas;
   assert('si tomó menos que lo descontado en el mes no es el de todo el año: se marca que lo tomó en parte', enParte.length === 1 && enParte[0].dif === -44000 && enParte[0].caso === 'aporte sobre el SAC: Ganancias lo tomó en parte' && /De los 55\.000,00 .*tomó 11\.000,00/.test(enParte[0].obs), enParte);
   const DIC = '2026-11-30';
@@ -171,6 +176,13 @@ const SAC_COLS = { JUBILACION_SAC: 55000, LEY_19032_SAC: 15000, OBRA_SOCIAL_SAC:
   const parcial = final({ ...ANUAL, TOT_JUBILACION: 160000, TOT_JUB_SAC: 50000 });
   assert('si tomó otro importe, también', parcial.marcadas.length === 1 && parcial.marcadas[0].caso === 'aporte sobre el SAC del año: no coincide' && parcial.marcadas[0].dif === -5000, parcial.marcadas);
   assert('al que sigue activo no se le reclama antes de fin de año', !final({}, BASE).marcadas.length);
+  // Parte del aporte de junio quedó imputada a 2025. Si la fila de 2026 de ese pago lo tomó igual, a la baja no le falta nada.
+  const deJunio = (tomoDeMas) => correr([], { base: fases, cambio: () => {
+    const t = tablasDe([...ENERO, pago('1', JUN, conSac({ 6000: 110000 }), tomado(1000000, { ...SAC_COLS, JUBILACION: 110000, TOT_JUBILACION: 130000 + tomoDeMas, TOT_JUB_SAC: 20000, TOT_LEY_19032: 45000, TOT_LEY_SAC: 15000, TOT_OBRA_SOC: 45000, TOT_OS_SAC: 15000 })), ANUALES, ...EN_REGLA], fases);
+    return { ...t, acumulado_largo: [...t.acumulado_largo, { legajo: '1', fec_pago: `${JUN} 00:00:00`, fec_imputacion: '2025-06-25 00:00:00', columna: 'TOT_JUB_SAC', valor: '35000' }] };
+  } }).marcadas;
+  assert('D-194: en el cierre, lo imputado a otro año que tomó la fila de este no falta', !deJunio(35000).length, deJunio(35000));
+  assert('D-194: si no lo tomó, o tomó otro importe, se marca', [0, 34000].every(x => deJunio(x).length === 1 && deJunio(x)[0].legajo === '1' && deJunio(x)[0].dif === -35000), [deJunio(0), deJunio(34000)]);
   // Diciembre bajado antes del pago que cierra el año: la final de uno no quiere decir que el año esté cerrado.
   const D12 = '2026-12-18', todos = (d, x, a) => ['1', '2', '3'].map(l => pago(l, d, x, a));
   const antes = correr([...ENERO, ...todos(JUN, conSac(), tomado(1000000, SAC_COLS)), pago('1', D12, recibo(1000000), tomado(1000000, ANUAL)), ...['2', '3'].map(l => pago(l, D12, conSac(), tomado(1000000, SAC_COLS)))], { base: fases, period: '2026-12' });

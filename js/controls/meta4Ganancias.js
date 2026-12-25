@@ -199,8 +199,20 @@ function calcularConMeta4(p, period, notasBase) {
 
   const legajo = new Map();              // legajo → { porConcepto, liq, tom, sac, anio, enOtroAnio, sinItems, sinRecibo }: los importes van por renglón o por su parte
   const nombresDeSac = new Set(), prorrateados = new Set();
-  /** Lo imputado a un año anterior puede llevarse parte del aporte sobre el SAC: queda guardado ahí, y lo que esa fila no tomó no lo toma Ganancias de este año. */
-  const sinTomar = (x, y) => (x.imput && x.imput.slice(0, 4) < period.slice(0, 4) ? Math.max(0, delAnio(x, y) - (x.cols.get(col(y.tomado)) || 0)) : 0);
+  /** Los conceptos de una parte que son del mes y no del SAC. */
+  const delMes = (y) => [...y.componentes, ...(y.aparte || []).filter(c => esAnssal(p, c))].filter(c => !(y.sac || []).flat().includes(c));
+  /**
+   * Lo imputado a un año anterior puede llevarse parte del aporte sobre el SAC: queda guardado ahí, y lo que esa fila no tomó no lo toma
+   * Ganancias de este año. Salvo que la fila de este año del mismo pago haya tomado, además de lo suyo, justo ese importe.
+   */
+  const sinTomar = (x, y, k = x.legajo) => {
+    const anio = period.slice(0, 4), esDeAntes = (e) => !!e.imput && e.imput.slice(0, 4) < anio;
+    const quedo = (e) => Math.max(0, delAnio(e, y) - (e.cols.get(col(y.tomado)) || 0)), v = esDeAntes(x) ? quedo(x) : 0;
+    if (!difiere(v) || !y.componentes) return v;
+    const delPago = p.entradas(k, x.pago.slice(0, 7)).filter(e => e.pago === x.pago);
+    const deMas = delPago.filter(e => !esDeAntes(e)).reduce((t, e) => t + (e.cols.get(col(y.tomado)) || 0) - delAnio(e, y) - delMes(y).reduce((u, c) => u + (e.cols.get(col(c)) || 0), 0), 0);
+    return difiere(deMas - delPago.filter(esDeAntes).reduce((t, e) => t + quedo(e), 0)) ? v : 0;
+  };
   const deOtroAnio = (x) => comparados.flatMap(partes).some(y => difiere(sinTomar(x, y)));
   for (const x of pagos) {
     if (!x.items && !deOtroAnio(x) && (noCompara.has(x.pago) || !tomoAlgo(x) || soloSacDelAnio(x))) continue;
@@ -327,6 +339,8 @@ function calcularConMeta4(p, period, notasBase) {
         const afuera = mal.flatMap(x => l.enOtroAnio.get(x) || []), v = centavos(afuera.reduce((t, x) => t + x.v, 0)), meses = lista([...new Set(afuera.map(x => x.mes))]);
         if (v && mal.every(x => !difiere(difDe(l, x) + (l.enOtroAnio.get(x) || []).reduce((t, o) => t + o.v, 0)))) return { caso: `aporte sobre el SAC imputado a ${meses}: Ganancias no lo tomó`,
           obs: `Del aporte sobre el SAC que se le descontó en este pago, ${pesos(v)} quedó guardado con imputación a ${meses}. Ganancias de ${period.slice(0, 4)} no lo dedujo. Fijate si se corrige en otro pago del año.` };
+        if (mal.every(x => !hay(l.anio.get(x)) && sacDe(l, x).some(sac => hay(sac) && !difiere(difDe(l, x) + sac)))) return { caso: 'aporte sobre el SAC: Ganancias no lo tomó',
+          obs: `Son los ${pesos(-mal.reduce((t, x) => t + difDe(l, x), 0))} de aporte sobre el SAC que se le descontaron en este mes. A la mayoría Ganancias se los tomó en el mismo mes. Fijate si se toman en otro pago del año.` };
         const tomado = mal.reduce((t, x) => t + (l.anio.get(x) || 0), 0);
         return mal.every(x => hay(l.anio.get(x)) && sacDe(l, x).some(sac => !difiere(difDe(l, x) - l.anio.get(x) + sac))) ? { caso: 'aporte sobre el SAC: Ganancias lo tomó en parte',
           obs: `De los ${pesos(tomado - mal.reduce((t, x) => t + difDe(l, x), 0))} de aporte sobre el SAC que se le descontaron en este mes, Ganancias tomó ${pesos(tomado)}. Fijate si el resto se toma en otro pago del año.` } : null;
@@ -345,7 +359,7 @@ function calcularConMeta4(p, period, notasBase) {
   const ultimoMes = p.mesesConPagos.at(-1), anioEntero = p.mesesConPagos[0] <= `${anioDe}-01`;
   const enElAnio = (k, cods) => mesesDelAnio.reduce((t, m) => t + p.suma(k, m, cods.map(col).filter(Boolean)), 0);
   /** El aporte sobre el SAC tomado en el año, sin lo que quedó imputado a un año anterior y no se dedujo. */
-  const tomadoEnElAnio = (k, parte) => mesesDelAnio.reduce((t, m) => t + p.entradas(k, m).reduce((u, e) => u + delAnio(e, parte) - sinTomar(e, parte), 0), 0);
+  const tomadoEnElAnio = (k, parte) => mesesDelAnio.reduce((t, m) => t + p.entradas(k, m).reduce((u, e) => u + delAnio(e, parte) - sinTomar(e, parte, k), 0), 0);
   const conSac = comparados.flatMap(r => partes(r).filter(x => x.sac?.length && col(x.sacDelAnio)).map(parte => ({ r, parte })));
   const loTomo = (k) => conSac.some(({ parte }) => hay(enElAnio(k, [parte.sacDelAnio])));
   const activosConSac = p.liquidados(ultimoMes).filter(k => !seFue(k) && conSac.some(({ parte }) => hay(enElAnio(k, parte.sac[0]))));

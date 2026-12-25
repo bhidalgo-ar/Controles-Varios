@@ -10,6 +10,7 @@
 
 import { NECESIDADES_IMPUESTO } from './gananciasImpuesto.js';
 import { NECESIDADES_VARIACIONES } from './gananciasVariaciones.js';
+import { enOrdenDeCuenta } from './gananciasTablas.js';
 import { RENGLONES, chequeoTotales, conceptosDeParte, leerRecibos, marcas, partes } from './meta4Ganancias.js';
 import { fechaPaquete } from '../parsers/meta4PaqueteParser.js';
 
@@ -104,9 +105,12 @@ export function filasDeGanancias(p, anio) {
     const tipo = new Set(filas.map(f => f.legajo)).size <= LEGAJOS_DE_UNA_INDIVIDUAL ? 'individual' : filas.some(f => f.IMPUESTO || f.IMPUESTO_TOTAL || f.BASE_IMPUESTO || f.IG_G_NO_IMP) ? 'principal' : 'sin impuesto';
     for (const f of filas) { f.TIPO_CORRIDA = tipo; f.ORDEN = orden.get(mes); }
   }
+  // La fecha que ordena los pagos del mes. Si a uno le falta la de Ganancias, ese mes de esa persona va por fecha de pago: son dos escalas distintas.
+  const sinFecha = new Set(tig.filter(f => !f.FECHA_PAGO_IG_ST).map(f => `${f.legajo}|${f.FEC_PAGO.slice(0, 7)}`));
+  for (const f of tig) f.CUENTA = sinFecha.has(`${f.legajo}|${f.FEC_PAGO.slice(0, 7)}`) ? null : f.FECHA_PAGO_IG_ST;
 
   // Los pagos en orden, y si de cada uno se conoce el año desde el principio: si no, lo acumulado antes de él no se sabe.
-  const enOrden = [...filaDe].sort(([, a], [, b]) => a.FEC_PAGO.localeCompare(b.FEC_PAGO) || String(a.FEC_IMPUTACION).localeCompare(String(b.FEC_IMPUTACION)));
+  const enOrden = [...filaDe].sort(([, a], [, b]) => enOrdenDeCuenta(a, b) || String(a.FEC_IMPUTACION).localeCompare(String(b.FEC_IMPUTACION)));
   // El año está completo si en cada mes de pago hubo una corrida con la cuenta, desde enero (a mes vencido, desde diciembre) o desde el que
   // ingresó, hasta el anterior al pago. Uno especial de un par de legajos no alcanza, salvo que la empresa tuviera sólo esos.
   const pagoDe = (f) => f.FEC_PAGO.slice(0, 7), principales = tig.filter(f => f.TIPO_CORRIDA === 'principal'), mira = principales.length ? principales : tig;
