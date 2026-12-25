@@ -1715,6 +1715,8 @@ sistemas (D-188). `js/controls/meta4GananciasFilas.js` arma con las tablas del p
 | Prepaga, seguro de vida y sepelio del recibo | el 7545 (sólo si la base tiene el total «IG Total diferencia plan de salud») y lo que suma a «Seguro Vida» y «Seguro Sepelio», acumulado en el año. Si falta el total, un recibo o el principio del año, no se sabe; salvo para quien ingresó después. Piano y GSMA no tienen el 7545 sino el 7110: si nadie lo tuvo, ni otro concepto de prepaga en el recibo, es cero; si alguien lo tuvo, no se sabe |
 | Dos pagos por mes y retención en uno | Copetro hace la cuenta el 15 y el 20 y retiene sólo el 15. Se controla el que retiene (D-191); del otro, la cuenta sola |
 | El orden de los pagos del mes | el de la fecha de pago para Ganancias, no el de la fecha de pago (D-194) |
+| El pago de diciembre a mes vencido | es de enero del año que viene: no se compara con las tablas de este año, y se marca si dedujo el mínimo del año entero. Si en el mes hay otro que es de este año, se controla ése (D-195) |
+| La cuota sindical acumulada | en TIM le falta la del mes, y el control la suma (D-195) |
 | Lo retenido por otro empleador | `IMP_ANT_EMP`. Si la base no tiene la columna, no se sabe |
 | El año | el de la fecha de pago de Ganancias: a mes vencido entra el pago de diciembre, que es de enero. El año está completo si hubo una corrida con la cuenta en cada mes de pago desde enero (a mes vencido, desde diciembre), o desde el que ingresó: uno especial no alcanza |
 
@@ -1733,6 +1735,8 @@ las variaciones.
 | Campari | de 1 a 2 por mes, y 7 en abril y 6 en junio (sobre todo, más del 35 %) | sin revisar |
 | Coty, enero a julio | julio 2, bajas con la tabla del primer semestre; el resto, 0 | sin revisar |
 | Plastic Florida (D-194) | enero 38 (el pago del 20 no retiene y no hay un mes anterior con qué compararlo), julio 19 con la tabla del semestre anterior; el resto, de 1 a 3 | sin revisar |
+| TIM (D-195) | junio 39: los ajustes de aportes figuran como tomados y no se dedujeron; diciembre 1; el resto, 0 o 1. La base guarda los conceptos del recibo sólo de los últimos siete meses: de enero a mayo no se mira el tope ni lo liquidado contra lo tomado | diciembre 15 de 170 |
+| Bonafide, diciembre (D-195) | 9 de 9: dedujo el mínimo del año anterior | 3 de 9 |
 | AYSA, Ford, TPA, Lowsedo | Ford 2 y Lowsedo 1, desde febrero; AYSA y TPA, 0 | sin revisar |
 
 **Sin verificar:** el F.572 real contra Meta4 (sólo con un ZIP inventado; en Bonafide a un legajo se le toma más prepaga que el 5 % de su ganancia neta), una base que se llame distinto en los renglones de la cuenta (el control lo dice y no

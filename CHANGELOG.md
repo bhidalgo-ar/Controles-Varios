@@ -7,6 +7,18 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(paquete-meta4): Ganancias en diciembre a mes vencido, y los ajustes de aportes y la cuota sindical — 2026-12-25
+
+Más de lo que apareció al correr todo 2026 con el paquete de Meta4 (D-195):
+
+- **Ganancias, el impuesto recalculado:** en un cliente que paga a mes vencido, el pago de diciembre es de enero para Ganancias. Si dedujo el mínimo no
+  imponible del año anterior entero, ahora se marca: el impuesto sale de menos, o en cero. Pasó en un cliente real, con toda la nómina, y no se avisaba.
+- **También en diciembre:** si además hubo un pago que todavía es de este año (el aguinaldo), se controla ése. Antes quedaba toda la nómina sin comparar.
+- **Ganancias, contra los meses anteriores:** la cuenta que arranca en enero ya no se compara contra la de noviembre. En diciembre marcaba a casi todos.
+- **Ganancias, lo liquidado contra lo tomado:** un ajuste de jubilación, ley 19.032 u obra social con número propio cuenta como parte del aporte.
+- **Una base que guarda la cuota sindical acumulada sin la del mes:** el control la suma. Marcaba a los afiliados todos los meses.
+- **El tope del 35 %** se mira también en la base que llama con otras palabras a lo que se paga en cuotas.
+
 ### fix(paquete-meta4): vacaciones con anticipo, aportes en AYSA y Ford, y el orden de los pagos en Ganancias — 2026-12-25
 
 Más de lo que apareció al correr todo 2026 con el paquete de Meta4:

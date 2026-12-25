@@ -154,7 +154,7 @@ export function filasDeGanancias(p, anio) {
     const renglonDe = (cod) => {
       for (const [i, r] of RENGLONES.entries()) {
         if (r.total) { if (m.suma(cod, i)) return RENGLON_DE[r.tomado]; continue; }
-        const parte = partes(r).find(x => conceptosDeParte(p, x, items).includes(cod));
+        const parte = partes(r).find(x => conceptosDeParte(p, x, items, (c, y) => tipos.get(c) === 'D' && m.esAjuste(c, y)).includes(cod));
         if (parte) return RENGLON_DE[parte.tomado];
       }
       return null;

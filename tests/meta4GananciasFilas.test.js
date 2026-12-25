@@ -98,6 +98,7 @@ const nov = (cambios = {}) => TODOS.map(l => mes(l, 11, ...(cambios[l] || [])));
 // ── El tope: lo cobrado en cada pago ────────────────────────────────────────
 {
   const tope = (recibo) => filas([mes('1', 11, { recibo })]).ganancias_tig[0].BRUTO_TOPE;
+  assert('el total de lo que se prorratea, con el nombre completo', filas([mes('1', 11)], { cambio: t => ({ ...t, totales: t.totales.map(x => (/Prorr/.test(x.N_TOTAL) ? { ...x, N_TOTAL: 'Haberes imponibles Prorr. con aportes' } : x)) }) }).ganancias_tig[0].BRUTO_TOPE === 5000000);
   assert('el bono y el aguinaldo entran enteros en la base del tope, y el reintegro por trabajo en casa también', tope({ 1141: 900000 }) === 5900000 && tope({ 3613: 700000 }) === 5700000 && tope({ 1700: 50000 }) === 5050000);
   assert('otro exento no entra', tope({ 1710: 50000 }) === 5000000);
   const dos = filas([{ ...mes('1', 11), imput: DIA(9), acum: { TOT_CON_IMP: 100000, TOTAL_P_SAC: 100000 }, recibo: { 1003: 100000 } }, mes('1', 11)]).ganancias_tig;
@@ -251,6 +252,16 @@ const nov = (cambios = {}) => TODOS.map(l => mes(l, 11, ...(cambios[l] || [])));
   const vencido = (m, x, rompe) => { const q = mes('1', m, x, rompe); const s = q.acum.TOT_CON_IMP; return { ...q, dia: DIA(m - 1), gan: DIA(m), acum: { ...q.acum, IG_TOT_C_IM_ST: q.acum.IG_TOT_C_IM_ST - s, IG_TOT_JUB_ST: r2(q.acum.IG_TOT_JUB_ST - s * 0.11), IG_T_19032_ST: r2(q.acum.IG_T_19032_ST - s * 0.03), IG_TOT_OB_S_ST: r2(q.acum.IG_TOT_OB_S_ST - s * 0.03) } }; };
   const de = (m, x, rompe) => TODOS.map(legajo => ({ ...vencido(m, x, rompe), legajo }));
   assert('cierra con las tablas del mes de Ganancias', !correr('impuesto', de(11), { period: '2026-10' }).marcadas.length, correr('impuesto', de(11), { period: '2026-10' }).res);
+  // Y a la cuota sindical acumulada le puede faltar también la del mes: 20.000 por mes, con lo de los meses anteriores en su columna.
+  const conCuota = (falta) => TODOS.map(legajo => { const b = vencido(11, { seguro: 220000 }); return { ...b, legajo, acum: { ...b.acum, IG_SEGURO_REMUN: 0, IG_O_DEDUC_REM: falta ? 200000 : 220000, TOT_OTRAS_DED: 20000 } }; });
+  const conCol = { period: '2026-10', cambio: t => ({ ...t, conceptos: [...t.conceptos, { ID_CONCEPTO: '6070', NOMBRE_LARGO: 'Total Otras Deducciones', N_ACUMULADO: 'TOT_OTRAS_DED' }], rl_columnas: [...t.rl_columnas, { tabla: 'RL', columna: 'IG_O_DEDUC_REM' }, { tabla: 'RL', columna: 'TOT_OTRAS_DED' }] }) };
+  const leFalta = correr('impuesto', conCuota(true), conCol), laTrae = correr('impuesto', conCuota(false), conCol);
+  assert('a la cuota sindical acumulada le falta la del mes: se la suma, cierra y lo dice', !leFalta.marcadas.length && leFalta.res.conteos.evaluados === 3 && /al bruto, a la cuota sindical y a los aportes acumulados/.test(leFalta.res.notas.join()), leFalta.res);
+  const otroMes = vencido(10, { seguro: 200000 }), sinCuotaEseMes = TODOS.map(legajo => ({ ...otroMes, legajo, acum: { ...otroMes.acum, IG_SEGURO_REMUN: 0, IG_O_DEDUC_REM: 200000, TOT_OTRAS_DED: 0 } }));
+  assert('un mes en el que el afiliado cierra de las dos maneras no le quita la prueba', !correr('impuesto', [...sinCuotaEseMes, ...conCuota(true)], conCol).marcadas.some(f => !f.sinComparar && f.paso !== 'Retención del mes'));
+  const uno = correr('impuesto', conCuota(true).map(q => (q.legajo === '1' ? q : { ...q, acum: { ...q.acum, IG_O_DEDUC_REM: 220000, TOT_OTRAS_DED: 0 } })), conCol);
+  assert('si le falta a uno solo no es la manera de la base: se marca', uno.marcadas.length === 1 && uno.marcadas[0].legajo === '1', uno.res.filas);
+  assert('si ya la trae, no la suma', !laTrae.marcadas.length && /al bruto y a los aportes acumulados/.test(laTrae.res.notas.join()), laTrae.res);
   // El pago de diciembre es de enero para Ganancias: lo que se retuvo y se descontó ahí es de este año.
   const conDic = (m) => { const q = vencido(m, { recibo: { 8100: 1000 } }); return m === 1 ? { ...q, dia: '2025-12-25' } : q; };
   const dic = Array.from({ length: 6 }, (_, i) => conDic(i + 1));
@@ -321,6 +332,46 @@ const nov = (cambios = {}) => TODOS.map(l => mes(l, 11, ...(cambios[l] || [])));
   const enero = correr('variaciones', anio(1), { period: '2026-01' });
   assert('en enero no corre, y dice por qué', enero.estado.estado === 'no_puede' && /primer mes del año/.test(enero.estado.motivos.join()), enero.estado);
   assert('sin meses anteriores del año tampoco', /ningún mes anterior/.test(correr('variaciones', nov()).estado.motivos.join()));
+}
+// ── A mes vencido: el pago de diciembre es de enero del año que viene ───────
+{
+  const DE_ENERO = { gan: '2027-01-04' }, fiscal = (k) => (k < 12 ? { dia: DIA(k - 1), gan: DIA(k) } : { dia: DIA(11), gan: '2026-12-01' });
+  const anioVencido = (l) => Array.from({ length: 11 }, (_, i) => ({ ...mes(l, i + 2), ...fiscal(i + 2) }));
+  const minimo = (k) => deduccionesDeTabla(2026, k).minimo;
+  const diciembre = (k, x = {}) => TODOS.map(l => { const q = mes(l, 1, x); return { ...q, dia: DIA(12), ...DE_ENERO, acum: { ...q.acum, IG_G_NO_IMP: minimo(k), IMPUESTO: k === 12 ? 0 : q.acum.IMPUESTO } }; });
+  const base = TODOS.flatMap(anioVencido);
+  const bien = correr('impuesto', [...base, ...diciembre(1)], { period: '2026-12' });
+  assert('si dedujo lo de un mes no marca: dice que va con las tablas del año que viene', bien.res.filas.length === 3 && bien.res.filas.every(f => f.sinComparar && /es de 2027/.test(f.obs)), bien.res.filas);
+  const mal = correr('impuesto', [...base, ...diciembre(12)], { period: '2026-12' });
+  assert('si dedujo el año anterior entero se marca, con lo que dedujo y lo que retuvo', mal.res.conteos.alertas === 3 && mal.marcadas.every(f => f.caso === 'dedujo el mínimo del año anterior' && f.sistema === Math.round(minimo(12) * 100) / 100 && /es de 01\/2027.*lo de 12 meses de 2026.*lo de 1\. Se le retuvo 0,00/.test(f.obs)), mal.res.filas);
+
+  const conBaja = correr('impuesto', [...base, ...diciembre(12)], { period: '2026-12', bajas: { 2: '2026-12-23' } });
+  assert('una baja sí deduce el año entero: no se marca por eso', conBaja.marcadas.filter(f => f.caso === 'dedujo el mínimo del año anterior').map(f => f.legajo).join() === '1,3', conBaja.res.filas);
+  // El aguinaldo se paga el 18 y para Ganancias es de este año: ése se controla, y del de enero se dice que va con otras tablas.
+  const sac = (cambio = {}) => TODOS.map(l => { const q = anioVencido(l).at(-1); return { ...q, dia: '2026-12-18', gan: '2026-12-18', recibo: { 3613: 1000 }, acum: { ...q.acum, TOT_CON_IMP: 0, IMPUESTO: 0, ...(cambio[l] || {}) } }; });
+  const delAnio = correr('impuesto', [...base, ...sac({ 1: { IMPUESTO: 300 }, 2: { BASE_IMPUESTO: 1 } }), ...diciembre(1)], { period: '2026-12' });
+  assert('en diciembre controla el pago que todavía es de este año', delAnio.marcadas.map(f => f.legajo).join() === '1,2' && /3 legajos cobraron también un pago que para Ganancias es del año que viene/.test(delAnio.fuera), [delAnio.res.filas, delAnio.fuera]);
+  const nadie = correr('impuesto', [...base, ...sac({ 2: { ACM_IMPUESTO: base.filter(q => q.legajo === '2').at(-1).acum.ACM_IMPUESTO + 5000 } }), ...diciembre(1)], { period: '2026-12' });
+  assert('si ese pago no le retiene ni le devuelve a nadie, lo que falta se dice y queda para la anual', !nadie.res.conteos.alertas && /pago del 18\/12 es el último de 2026 .* a 1 legajo \(2\)\. Se ajusta en la liquidación anual/.test(nadie.fuera), [nadie.res.filas, nadie.fuera]);
+
+  assert('dice de más y de menos con la frase entera', /ese pago le retuvieron de más a 1 legajo/.test(nadie.fuera), nadie.fuera);
+  // Al 2 le retuvieron 300.000 de más el 10 y el pago del 18 no le retuvo a nadie: eso no se deja para la anual.
+  const conError = correr('impuesto', [...base, { ...sac()[1], dia: '2026-12-10', gan: '2026-12-10', acum: { ...sac()[1].acum, IMPUESTO: 300000 } }, ...sac(), ...diciembre(1)], { period: '2026-12' });
+  assert('a quien le retuvieron en el mes se lo controla igual', conError.marcadas.some(f => f.legajo === '2'), [conError.res.filas, conError.fuera]);
+  const finalDeEnero = correr('impuesto', [...base, ...sac({ 2: { IMPUESTO_TOTAL: 1 } }), ...diciembre(1)], { period: '2026-12', bajas: { 2: '2026-12-23' } });
+  assert('de una baja con la final fechada en enero no se controla el aguinaldo como si fuera la final', finalDeEnero.res.filas.some(f => f.legajo === '2' && f.sinComparar && /es de 2027/.test(f.obs)) && !finalDeEnero.marcadas.some(f => f.legajo === '2' && !f.sinComparar), finalDeEnero.res.filas);
+
+  const v = correr('variaciones', [...base, ...diciembre(1)], { period: '2026-12' });
+  assert('contra los meses anteriores no compara la cuenta que arranca de nuevo, y lo dice', !v.marcadas.length && /3 legajos cobraron este mes un pago que para Ganancias es del año que viene/.test(v.fuera) && !/un solo mes anterior/.test(v.fuera) && semaforoTierOf(v.s) !== 'ok', [v.marcadas, v.fuera]);
+  const aportes = (x) => TODOS.flatMap(l => [...anioVencido(l).map(q => ({ ...q, acum: { ...q.acum, TOT_SAC_PRORRA: 0 } })), ...diciembre(1).filter(q => q.legajo === l).map(q => ({ ...q, acum: { ...q.acum, TOT_JUBILACION: q.acum.TOT_JUBILACION * 1.5, TOT_SAC_PRORRA: x } }))]);
+  const conSac = (x) => correr('variaciones', aportes(x), { period: '2026-12', cambio: t => ({ ...t, rl_columnas: [...t.rl_columnas, { tabla: 'RL', columna: 'TOT_SAC_PRORRA' }] }) });
+  assert('si el pago de enero trae el aguinaldo, sus aportes no se comparan y se dice', !conSac(2500000).marcadas.length && /3 legajos cobraron aguinaldo/.test(conSac(2500000).fuera), conSac(2500000).marcadas);
+  assert('un ajuste de dos pesos del aguinaldo no tapa un aporte que cambió', conSac(2).marcadas.filter(f => f.renglon === 'Jubilación').length === 3, conSac(2).marcadas);
+  const viejo = TODOS.flatMap(l => Array.from({ length: 3 }, (_, i) => mes(l, i + 1, l === '2' && i === 2 ? { sueldo: 9000000, bruto: 19000000 } : {})));
+  const conViejo = correr('variaciones', [...viejo, { ...mes('2', 1), dia: '2026-01-05', gan: '2025-12-29', acum: { TOT_CON_IMP: 0 } }], { period: '2026-03' });
+  assert('un pago de enero que para Ganancias es del año pasado no saca a enero de la comparación', JSON.stringify(conViejo.marcadas) === JSON.stringify(correr('variaciones', viejo, { period: '2026-03' }).marcadas) && conViejo.marcadas.length > 0, conViejo.marcadas);
+  const sube = correr('variaciones', [...base, ...diciembre(1, { sueldo: 9000000, bruto: 9000000 })], { period: '2026-12' });
+  assert('pero el bruto que cambia se marca igual, y sólo eso', sube.marcadas.length >= 3 && sube.marcadas.every(f => f.renglon === 'Bruto gravado' || f.renglon === 'Jubilación' || f.renglon === 'Ley 19.032' || f.renglon === 'Obra social') && sube.marcadas.filter(f => f.renglon === 'Bruto gravado').length === 3, sube.marcadas);
 }
 // ── Lo que hace falta ───────────────────────────────────────────────────────
 {
