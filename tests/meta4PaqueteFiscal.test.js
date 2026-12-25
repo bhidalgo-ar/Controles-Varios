@@ -325,6 +325,18 @@ const estadoConZip = (id, tablas, zips, period = '2026-11') => evaluarNecesidade
   assert('tabla ARCA: no hay incremento por zona patagónica (no existe desde 2024)', !JSON.stringify(CARGAS_POR_ANIO).includes('1.22'));
 }
 
+// El SAC sobre acuerdos no remunerativos entra en la base si la fórmula del SAC imponible lo suma.
+{
+  const tablas = (formula) => ({
+    conceptos: [...CONC_SAC, conc(4488, 'SAC S/ Acuerdos no Remun', 'SAC_ACUERDOS')], val_sociedad: TOPE, formulas_vigentes: [{ ID_CONCEPTO: '5820', LONG_INFO: formula }],
+    acumulado_largo: [['1', 340000], ['2', 300000], ['3', 320000]].flatMap(([l, impo]) => [...sac(l, 300000, 180, impo), fila(l, '2026-06-28', 'SAC_ACUERDOS', 40000)]),
+  });
+  const con = correr(runM4pAportesSac, tablas('sac = #5845 + #4488'), { period: '2026-06' }), alertas = (r) => r.filas.filter(f => f.alerta).map(f => f.legajo).join();
+  assert('03: con el SAC sobre acuerdos en la fórmula, vale la base que lo incluye y la que no (una final), y lo dice', alertas(con) === '3' && con.notas.some(n => /lo incluye en 1 legajo y en 2 no/.test(n)), [con.filas, con.notas]);
+  assert('03: si la fórmula no lo suma, la base que lo incluye se marca', alertas(correr(runM4pAportesSac, tablas('sac = #5845'), { period: '2026-06' })) === '1,3');
+  assert('03: tampoco si la fórmula lo resta o sólo lo nombra', ['sac = #5845 - #4488', 'si #4488 > 0 entonces sac = #5845'].every(f => alertas(correr(runM4pAportesSac, tablas(f), { period: '2026-06' })) === '1,3'));
+}
+
 // ── 13 SIRADIG: el F.572 de ARCA contra lo importado ─────────────────────────
 
 const imp = (leg, importes = {}, { anio = '2026', proc = '2026-11-10', ult = '2026-11-05', empresa = 'A' } = {}) => ({

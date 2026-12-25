@@ -1653,6 +1653,12 @@ control se cayó. Lo que marcaba de más se corrigió en D-179 (03) y D-182 (08)
 - **Artefacto de correr un mes viejo:** la ART variable de Lowsedo de enero a marzo (el porcentaje cambió de escala en abril y la fórmula es la de noviembre).
 - **Sin corregir, ya pasaba:** la misma ART fija pagada dos veces en dos pagas distintas, cada una con el valor bien, no se marca.
 
+### 15.24 Contribuciones y Aportes sobre SAC con dos zonas y varias finales (25/12/2026)
+
+Diciembre de un cliente de 437 legajos, con finales y dos juegos de porcentajes patronales. Contribuciones pasa de 423 marcados a 11 y Aportes sobre SAC de 101 a 5
+(D-204). Los 11 que quedan: ART fija de la final con el valor del mes anterior (5), ART variable distinta de su fórmula (5) y un porcentaje que no siguió a su grupo (1).
+Los 5 de Aportes sobre SAC son el tope gastado por un ajuste del semestre anterior, que ya era un criterio abierto.
+
 ## 16. Ganancias: lo liquidado contra lo tomado (25/12/2026)
 
 Control `m4p_ganancias`, el mismo que con Axton (`importador-paquete-axton.md` §6 bis): mismas columnas, misma pantalla y otra cuenta (D-187). Vive en

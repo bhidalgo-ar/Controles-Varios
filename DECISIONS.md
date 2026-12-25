@@ -6304,6 +6304,23 @@ otras del mes siguiente, se ven sólo al controlar el primero.
 
 ---
 
+## D-204 — Contribuciones y Aportes sobre SAC: lo que cambia para un grupo no es de cada persona
+
+**Fecha:** 25/12/2026 · **Decidió:** la sesión, con una revisión aparte; no cambia ningún criterio de liquidación.
+
+**Dos porcentajes en la misma base.** El cambio de un porcentaje salía una sola vez si el 80 % de los legajos tenía el mismo valor. Con dos zonas ninguna llega, y salía
+persona por persona. Ahora se mira por grupo: si cambió igual el 80 % o más de los que tenían ese valor, y son al menos 5 personas y el 10 % de los legajos, es un aviso
+con cada grupo y cuántos son. Cada legajo se compara con lo cargado para su propia empresa: los que tienen cargado otro valor salen aparte (con su legajo, o en
+un aviso si son 5 o más), y también el que se quedó en el porcentaje viejo. Lo mismo vale cuando el cambio es para todos. Igual que antes, el aviso queda para revisar si lo cargado en Meta4 no lo confirma.
+
+**El sindicato de una baja.** Un sindicato cerrado no vale para quien sigue trabajando. En una baja, Meta4 cierra el mismo día el sindicato y el convenio: si los dos están
+cerrados a la fecha de pago y con la misma fecha, vale el último de cada uno.
+
+**El SAC sobre acuerdos (4488).** Hay un cliente cuya fórmula del SAC imponible (5820) lo suma, salvo en la liquidación final. Si la fórmula lo suma, la base vale con él o sin él,
+y una nota dice en cuántos legajos entró y en cuántos no. Si la fórmula no lo suma, no se acepta.
+
+**Lo que se resigna:** una final que lo sumó sin corresponder, o una mensual que no lo sumó, ya no salen con su legajo; queda la cantidad en la nota.
+
 ## D-202 — Ganancias: el pago que la final salteó entero
 
 **Fecha:** 25/12/2026 · **Decidió:** la sesión, con una revisión aparte; no cambia ningún criterio de liquidación.
