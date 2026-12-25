@@ -199,13 +199,14 @@ function calcularConMeta4(p, period, notasBase) {
 
   const legajo = new Map();              // legajo → { porConcepto, liq, tom, sac, anio, enOtroAnio, sinItems, sinRecibo }: los importes van por renglón o por su parte
   const nombresDeSac = new Set(), prorrateados = new Set();
-  /** Lo imputado a un año anterior puede llevarse parte del aporte sobre el SAC: queda guardado ahí y Ganancias de este año no lo toma. */
-  const deOtroAnio = (x) => !!x.imput && x.imput.slice(0, 4) < period.slice(0, 4) && !tomoAlgo(x) && comparados.flatMap(partes).some(y => hay(delAnio(x, y)));
+  /** Lo imputado a un año anterior puede llevarse parte del aporte sobre el SAC: queda guardado ahí, y lo que esa fila no tomó no lo toma Ganancias de este año. */
+  const sinTomar = (x, y) => (x.imput && x.imput.slice(0, 4) < period.slice(0, 4) ? Math.max(0, delAnio(x, y) - (x.cols.get(col(y.tomado)) || 0)) : 0);
+  const deOtroAnio = (x) => comparados.flatMap(partes).some(y => difiere(sinTomar(x, y)));
   for (const x of pagos) {
     if (!x.items && !deOtroAnio(x) && (noCompara.has(x.pago) || !tomoAlgo(x) || soloSacDelAnio(x))) continue;
     if (!legajo.has(x.legajo)) legajo.set(x.legajo, { porConcepto: new Map(), liq: new Map(), tom: new Map(), sac: new Map(), anio: new Map(), enOtroAnio: new Map(), sinItems: [], sinRecibo: [] });
     const l = legajo.get(x.legajo);
-    if (!x.items && !deOtroAnio(x)) l.sinItems.push(x.pago);
+    if (!x.items && !(deOtroAnio(x) && !tomoAlgo(x))) l.sinItems.push(x.pago);
     const items = new Map(x.items || []);
     for (const y of porColumna) {
       const v = x.cols.get(y.col);
@@ -225,7 +226,7 @@ function calcularConMeta4(p, period, notasBase) {
         for (const cod of parte.componentes) if (!usa.includes(cod)) items.delete(cod);
         sumar(l.tom, parte, x.cols.get(col(parte.tomado)) || 0);
         sumar(l.anio, parte, delAnio(x, parte));
-        if (deOtroAnio(x) && hay(delAnio(x, parte))) l.enOtroAnio.set(parte, [...(l.enOtroAnio.get(parte) || []), { mes: `${x.imput.slice(5, 7)}/${x.imput.slice(0, 4)}`, v: delAnio(x, parte) }]);
+        if (difiere(sinTomar(x, parte))) l.enOtroAnio.set(parte, [...(l.enOtroAnio.get(parte) || []), { mes: `${x.imput.slice(5, 7)}/${x.imput.slice(0, 4)}`, v: sinTomar(x, parte) }]);
         for (const c of new Set((parte.sac || []).flat())) sumar(l.sac, c, x.cols.get(col(c)) || 0);
       }
     }
@@ -343,8 +344,8 @@ function calcularConMeta4(p, period, notasBase) {
   const anioDe = period.slice(0, 4), mesesDelAnio = p.mesesConPagos.filter(m => m.startsWith(anioDe));
   const ultimoMes = p.mesesConPagos.at(-1), anioEntero = p.mesesConPagos[0] <= `${anioDe}-01`;
   const enElAnio = (k, cods) => mesesDelAnio.reduce((t, m) => t + p.suma(k, m, cods.map(col).filter(Boolean)), 0);
-  /** Lo tomado en el año, sin lo que quedó imputado a un año anterior: eso Ganancias de este año no lo dedujo. */
-  const tomadoEnElAnio = (k, parte) => mesesDelAnio.reduce((t, m) => t + p.entradas(k, m).filter(e => !deOtroAnio({ imput: e.imput, cols: e.cols })).reduce((u, e) => u + delAnio(e, parte), 0), 0);
+  /** El aporte sobre el SAC tomado en el año, sin lo que quedó imputado a un año anterior y no se dedujo. */
+  const tomadoEnElAnio = (k, parte) => mesesDelAnio.reduce((t, m) => t + p.entradas(k, m).reduce((u, e) => u + delAnio(e, parte) - sinTomar(e, parte), 0), 0);
   const conSac = comparados.flatMap(r => partes(r).filter(x => x.sac?.length && col(x.sacDelAnio)).map(parte => ({ r, parte })));
   const loTomo = (k) => conSac.some(({ parte }) => hay(enElAnio(k, [parte.sacDelAnio])));
   const activosConSac = p.liquidados(ultimoMes).filter(k => !seFue(k) && conSac.some(({ parte }) => hay(enElAnio(k, parte.sac[0]))));

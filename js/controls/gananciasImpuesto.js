@@ -281,7 +281,7 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
   const hayZip = !!zip?.leidos;
 
   const filas = [];
-  const cuenta = { evaluados: 0, enElQueRetiene: [], sinRetener: [], sinCalculo: [], noControladas: [], sinCorrida: [], sinF572: [], sinRetOtros: [], sinAnteriores: [], mesVencido: false, otroAgente: 0, comparados: 0 };
+  const cuenta = { evaluados: 0, enElQueRetiene: [], sinRetener: [], quedaRetener: 0, quedaDevolver: 0, sinCalculo: [], noControladas: [], sinCorrida: [], sinF572: [], sinRetOtros: [], sinAnteriores: [], mesVencido: false, otroAgente: 0, comparados: 0 };
   for (const { cuil, filas: suyas } of personas.values()) {
     suyas.sort((a, b) => String(a.FEC_PAGO).localeCompare(String(b.FEC_PAGO)) || (a.ORDEN || 0) - (b.ORDEN || 0));
     const todasDelMes = suyas.filter(r => String(r.FEC_PAGO).slice(0, 7) === period);
@@ -378,6 +378,7 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
     const retencion = (c, ya = antes) => { const v = c.determinado - ya; return centavos(tope !== null && v > tope ? tope : v); };
     const topeDesconocido = !final && cobrado === null && (retencion(sis) > TOL || retenido > TOL);
     if (topeDesconocido) faltas.push('no se sabe cuánto cobró en el mes, y sin eso no se puede mirar el tope del 35 %');
+    if (noRetiene && difiere(retencion(sis) - retenido)) faltas.push(`sólo tiene la cuenta en el pago del ${dia(r.FEC_PAGO)}/${period.slice(5)}, en el que el sistema no retiene, y según esa cuenta le correspondía ${retencion(sis) > 0 ? 'una retención' : 'una devolución'} de ${pesos(Math.abs(retencion(sis)))}`);
     /** El primer paso donde la cuenta se separa de la del sistema, o null. `ya`: lo que tenía que figurar como retenido antes. */
     const seSepara = (c, ya = antes) => {
       const pasos = [['Ganancia sujeta a impuesto', c.sujeta, Math.max(0, r.BASE_IMPUESTO)], ['Impuesto determinado', c.determinado, r.IMPUESTO_TOTAL], ['Retención del mes', retencion(c, ya), retenido]];
@@ -437,7 +438,11 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
     } else if (propia) { const [caso, obs] = porQuePropia(); poner({ ...propia, caso, obs }); }
     // La cuenta del pago que no retiene también se rehace: lo único que no se le pide es la retención. Con dos imputaciones en ese pago
     // la cuenta queda partida entre las dos y no se puede rehacer.
-    const otra = !propia && !noRetiene && enElOtro.filter(f => todasDelMes.filter(o => o.FEC_PAGO === f.FEC_PAGO).length === 1).map(f => ({ f, c: conLoTomado(f, tablaDelMes(f, anio), anio, modo) })).find(({ f, c }) => c && (difiere(c.sujeta - Math.max(0, f.BASE_IMPUESTO)) || difiere(c.determinado - f.IMPUESTO_TOTAL)));
+    // De un pago que para Ganancias es del año que viene no hay tabla, y en diciembre vale la del mes o la del año entero.
+    const noCierra = (f, m) => { const c = conLoTomado(f, m, anio, modo); return c && (difiere(c.sujeta - Math.max(0, f.BASE_IMPUESTO)) || difiere(c.determinado - f.IMPUESTO_TOTAL)) ? { f, c } : null; };
+    const deUnaImputacion = enElOtro.filter(f => !faltantes(f).length && delMesFiscal(f).startsWith(`${anio}-`) && todasDelMes.filter(o => o.FEC_PAGO === f.FEC_PAGO).length === 1);
+    const otra = propia || noRetiene ? null : deUnaImputacion.map(f => (mesFiscal(f) === 12 && !noCierra(f, ANUAL) ? null : noCierra(f, tablaDelMes(f, anio)))).find(Boolean);
+    for (const f of noRetiene ? [] : deUnaImputacion) { const queda = f.IMPUESTO_TOTAL - f.ACM_IMPUESTO; if (queda > TOL) cuenta.quedaRetener++; else if (queda < -TOL) cuenta.quedaDevolver++; }
     if (otra) {
       const enSujeta = difiere(otra.c.sujeta - Math.max(0, otra.f.BASE_IMPUESTO)), [corresponde, sistema] = enSujeta ? [otra.c.sujeta, otra.f.BASE_IMPUESTO] : [otra.c.determinado, otra.f.IMPUESTO_TOTAL];
       poner({ paso: enSujeta ? 'Ganancia sujeta a impuesto' : 'Impuesto determinado', corresponde: centavos(corresponde), sistema: centavos(sistema), dif: centavos(sistema - corresponde), efecto: 0, caso: 'la cuenta del pago que no retiene no da',
@@ -542,7 +547,7 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
   if (modo !== 'normal') notas.push(`En estos archivos, ${modo === 'sin_corrida' ? 'al bruto y a los aportes acumulados les falta lo del mes' : 'a los aportes acumulados les falta lo del mes'}, y el control se lo suma: así cierra la mayoría. Si a todos les hubieran tomado mal los aportes de la misma manera, no se vería.`);
   const delOtroPago = [...soloCuenta].filter(pago => mes7(pago) === period);
   if (delOtroPago.length) {
-    notas.push(`En el pago del ${lista(delOtroPago.map(pago => `${dia(pago)}/${period.slice(5)}`))} el sistema hace la cuenta y no le retiene a nadie, y en los meses anteriores del archivo tampoco. ${plural(cuenta.enElQueRetiene.length, 'legajo se controló', 'legajos se controlaron')} con el pago del mes que sí retiene; del otro se miró la cuenta y no la retención.${cuenta.sinRetener.length ? ` A ${plural(cuenta.sinRetener.length, 'legajo que sólo tiene la cuenta en ése', 'legajos que sólo tienen la cuenta en ése')} se le rehízo la cuenta y tampoco se le miró la retención (${lista(cuenta.sinRetener.sort(porNumero), 10)}).` : ''}`);
+    notas.push(`En el pago del ${lista(delOtroPago.map(pago => `${dia(pago)}/${period.slice(5)}`))} el sistema hace la cuenta y no le retiene a nadie, y en los meses anteriores del archivo tampoco. ${plural(cuenta.enElQueRetiene.length, 'legajo se controló', 'legajos se controlaron')} con el pago del mes que sí retiene; del otro se miró la cuenta y no la retención.${cuenta.quedaRetener || cuenta.quedaDevolver ? ` En ese otro pago la cuenta da para retener más a ${plural(cuenta.quedaRetener, 'legajo', 'legajos')} y para devolver a ${plural(cuenta.quedaDevolver, 'legajo', 'legajos')}: el sistema lo deja para el próximo pago que retiene.` : ''}${cuenta.sinRetener.length ? ` A ${plural(cuenta.sinRetener.length, 'legajo que sólo tiene la cuenta en ése', 'legajos que sólo tienen la cuenta en ése')} se le rehízo la cuenta y tampoco se le miró la retención (${lista(cuenta.sinRetener.sort(porNumero), 10)}).` : ''}`);
   }
   const fueraDeLegajo = [];
   if (!archivos.length) fueraDeLegajo.push('falta el ZIP del F.572: sin él no se comprueban las deducciones, las cargas de familia ni los otros empleos');

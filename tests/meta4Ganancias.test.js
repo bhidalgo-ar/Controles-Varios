@@ -145,6 +145,9 @@ const SAC_COLS = { JUBILACION_SAC: 55000, LEY_19032_SAC: 15000, OBRA_SOCIAL_SAC:
   const enDos = tablasDe(['1', '2', '3'].map(l => enRecibo(l, l === '3' ? { TOT_JUBILACION: 130000, TOT_JUB_SAC: 20000, TOT_LEY_19032: 45000, TOT_LEY_SAC: 15000, TOT_OS_SAC: 15000 } : {})));
   const deOtro = correr([], { cambio: () => ({ ...enDos, acumulado_largo: [...enDos.acumulado_largo, { legajo: '3', fec_pago: `${DIA} 00:00:00`, fec_imputacion: '2025-06-25 00:00:00', columna: 'TOT_JUB_SAC', valor: '35000' }] }) }).marcadas;
   assert('el aporte del SAC que quedó imputado a otro año se marca y se dice', deOtro.length === 1 && deOtro[0].legajo === '3' && deOtro[0].dif === -35000 && /imputado a 06\/2025/.test(deOtro[0].caso) && /35\.000,00/.test(deOtro[0].obs), deOtro);
+  const aMedias = correr([], { cambio: () => ({ ...enDos, acumulado_largo: [...enDos.acumulado_largo.filter(f => !(f.legajo === '3' && f.columna === 'TOT_JUBILACION')),
+    ...[['2026-11-25', 'TOT_JUBILACION', 110000 + 20000], ['2025-06-25', 'TOT_JUB_SAC', 35000], ['2025-06-25', 'TOT_JUBILACION', 5000]].map(([imput, columna, v]) => ({ legajo: '3', fec_pago: `${DIA} 00:00:00`, fec_imputacion: `${imput} 00:00:00`, columna, valor: String(v) }))] }) }).marcadas;
+  assert('si esa fila tomó una parte, lo que falta es el resto', aMedias.length === 1 && aMedias[0].dif === -30000 && /imputado a 06\/2025/.test(aMedias[0].caso) && /30\.000,00/.test(aMedias[0].obs), aMedias);
   const enParte = correr([enRecibo('1'), enRecibo('2'), enRecibo('3', { TOT_JUBILACION: 121000, TOT_JUB_SAC: 11000 })]).marcadas;
   assert('si tomó menos que lo descontado en el mes no es el de todo el año: se marca que lo tomó en parte', enParte.length === 1 && enParte[0].dif === -44000 && enParte[0].caso === 'aporte sobre el SAC: Ganancias lo tomó en parte' && /De los 55\.000,00 .*tomó 11\.000,00/.test(enParte[0].obs), enParte);
   const DIC = '2026-11-30';

@@ -6233,4 +6233,5 @@ que validar la lectura de la RG 4003.
 
 **Lo que se resigna:** en enero alcanza con diciembre como antecedente, porque el archivo no trae más.
 
-**A confirmar por Willy:** que en Copetro esté bien no devolver en el segundo pago. La cuenta de ese pago da de menos y se compensa en el primero del mes siguiente.
+**A confirmar por Willy:** que en Copetro esté bien no retener ni devolver en el segundo pago. A la mayoría esa cuenta le da para devolver, y a unos pocos para
+retener más; se arregla en el primer pago del mes siguiente. El control dice a cuántos.

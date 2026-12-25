@@ -200,11 +200,20 @@ const nov = (cambios = {}) => TODOS.map(l => mes(l, 11, ...(cambios[l] || [])));
   assert('al que se fue se le mira la final aunque salga en ese pago', seVa.marcadas.length === 1 && seVa.marcadas[0].legajo === '4', seVa.res.filas);
   const cuentaMal = correr('impuesto', [...quincenal(9), ...quincenal(10), ...quincenal(11).map(q => (q.legajo === '2' && q.dia.endsWith('20') ? { ...q, acum: { ...q.acum, IMPUESTO_TOTAL: q.acum.IMPUESTO_TOTAL + 9000 } } : q))]);
   assert('si la cuenta de ese pago no da, se marca sin efecto en la retención', cuentaMal.marcadas.length === 1 && cuentaMal.marcadas[0].caso === 'la cuenta del pago que no retiene no da' && cerca(cuentaMal.marcadas[0].dif, 9000) && cuentaMal.marcadas[0].efecto === 0, cuentaMal.res.filas);
+  assert('dice a cuántos les queda algo para el próximo pago que retiene', /para retener más a 0 legajos y para devolver a 4 legajos/.test(siempre.res.notas.join()), siempre.res.notas);
+  // En diciembre: el segundo pago ya es de enero para Ganancias, o los dos van con la tabla del año entero.
+  const dic = (x) => correr('impuesto', [...quincenal(10), ...quincenal(11), ...x], { period: '2026-12' });
+  assert('en diciembre, el pago que para Ganancias es del año que viene no se compara', !dic(quincenal(12).map(q => (q.dia.endsWith('20') ? { ...q, gan: '2027-01-05', acum: { ...q.acum, IG_G_NO_IMP: 1 } } : q))).marcadas.length);
+  const anual = quincenal(12).map(q => {
+    const t = deduccionesDeTabla(2026, 13), cuenta = (bruto) => recalcular({ anio: 2026, mes: 13, bruto, aportes: r2(bruto * 0.17), generales: 0, cargas: 0 }), c = cuenta(q.acum.IG_TOT_C_IM_ST), retenido = cuenta(60000000).determinado;
+    return { ...q, acum: { ...q.acum, IG_G_NO_IMP: t.minimo, IG_DED_ESP: t.dedEspecial, BASE_IMPUESTO: c.sujeta, IMPUESTO_TOTAL: c.determinado, ACM_IMPUESTO: retenido, IMPUESTO: q.dia.endsWith('15') ? r2(retenido - mes('1', 11).acum.IMPUESTO_TOTAL) : 0 } };
+  });
+  assert('ni se marca si los dos pagos de diciembre van con la tabla del año entero', !dic(anual).marcadas.length, dic(anual).marcadas);
   assert('y si no hay un mes anterior que lo muestre, también', correr('impuesto', quincenal(11)).marcadas.length === 4);
   const mal = correr('impuesto', [...quincenal(9), ...quincenal(10), ...quincenal(11).map(q => (q.legajo === '2' && q.dia.endsWith('15') ? { ...q, acum: { ...q.acum, IMPUESTO: r2(q.acum.IMPUESTO + 40000) } } : q))]);
   assert('un error en el pago que retiene se sigue viendo', mal.marcadas.length === 1 && mal.marcadas[0].legajo === '2' && mal.marcadas[0].efecto === 40000, mal.res.filas);
   const solo = correr('impuesto', [...quincenal(9), ...quincenal(10), ...quincenal(11).filter(q => q.legajo !== '3' || q.dia.endsWith('20'))]);
-  assert('al que sólo tiene la cuenta en el otro pago no se le pide la retención, y se nombra', !solo.marcadas.length && /A 1 legajo que sólo tiene la cuenta en ése.*\(3\)/.test(solo.res.notas.join()), [solo.res.filas, solo.res.notas]);
+  assert('el que sólo tiene la cuenta en el otro pago, y ahí le sobra o le falta, queda sin comparar y se nombra', solo.marcadas.length === 1 && solo.marcadas[0].sinComparar && /le correspondía una devolución de/.test(solo.marcadas[0].obs) && /A 1 legajo que sólo tiene la cuenta en ése.*\(3\)/.test(solo.res.notas.join()), [solo.res.filas, solo.res.notas]);
 }
 {
   const anio = (rompe) => Array.from({ length: 11 }, (_, i) => mes('1', i + 1, {}, i === 9 ? rompe(mes('1', 10)) : {}));
