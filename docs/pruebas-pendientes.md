@@ -1315,6 +1315,14 @@ de arriba en «Paquete Meta4».
 | Uno de los marcados, contra Axton | El importe tomado es el del acumulador del mes | Es otro |
 | Soltar el Reporte de Acumuladores de otro mes | No corre, o avisa que no pudo confirmar el mes | Sale en verde sin decir nada |
 
+**Lo mismo en el Paquete Meta4 (D-187), nuevo al 2026-12-25.** Con la carpeta que ya deja el portero, sin pedir nada más.
+
+| Probá | Está bien si | Está mal si |
+| --- | --- | --- |
+| Piano, GSMA o Bonafide 11/2026 | Corre, sin legajos marcados, y las notas dan los totales de los dos lados | Pide un archivo o marca a todos |
+| PGI 12/2025 | Marca cinco bajas de diciembre por el aporte sobre el SAC, y lista el 3316 para revisar | Marca a los que siguen |
+| Uno de esos cinco, contra Meta4 | El aporte sobre el SAC está descontado y no figura en el acumulado de Ganancias | Figura tomado en otro pago |
+
 **Lo que espera una decisión.** Spec `importador-paquete-axton.md` §7.
 
 ## 11 · Lo que NO deja nada para probar (para que no lo busques)

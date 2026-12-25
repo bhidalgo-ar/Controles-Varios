@@ -25,8 +25,7 @@ function assert(desc, val) {
 // Los controles del paquete de Meta4 (`paquete: true`) son `sistema` meta4 y no
 // se eligen en el wizard: tienen su propio bloque al final. Las aserciones de
 // clasificación de abajo son sobre el resto del catálogo.
-const deCualquierPaquete = Object.values(CONTROL_REGISTRY).filter(c => c.paquete);
-const paqueteControls = deCualquierPaquete.filter(c => !c.scopeMeta.soloPaqueteAxton);
+const paqueteControls = Object.values(CONTROL_REGISTRY).filter(c => c.paquete);
 const allControls = Object.values(CONTROL_REGISTRY).filter(c => !c.paquete);
 const marval  = { code: 'MARVAL',  sourceSystem: 'meta4', ccts: [], attributes: {} };
 const nuevoM4 = { code: 'NUEVOM4', sourceSystem: 'meta4', ccts: [], attributes: {} };
@@ -115,20 +114,15 @@ assert('scopeLabel de un control general', scopeLabel(CONTROL_REGISTRY.agrupador
 assert('scopeLabel de un control de cliente incluye MARVAL', scopeLabel(brutos).includes('MARVAL'));
 
 // ── Paquete de extracción de Meta4 (specs/importador-paquete-meta4.md) ─────
-assert('los controles del paquete son 24 (los 16 de antes + 08, 10, 12, 12 de la planilla y 20, + 23, 24 y 25) y todos sistema meta4',
-  paqueteControls.length === 24
+assert('los controles del paquete son 25 (los 16 de antes + 08, 10, 12, 12 de la planilla y 20, + 23 a 26) y todos sistema meta4',
+  paqueteControls.length === 25
   && paqueteControls.every(c => c.scope === 'sistema' && c.scopeMeta.sourceSystems?.join(',') === 'meta4'));
-assert('un cliente Meta4 nuevo ve los 24 del paquete',
-  filterControlsForClient(paqueteControls, nuevoM4).length === 24);
+assert('un cliente Meta4 nuevo ve los 25 del paquete',
+  filterControlsForClient(paqueteControls, nuevoM4).length === 25);
 assert('un cliente Axton no ve ninguno del paquete',
   filterControlsForClient(paqueteControls, nuevoAx).length === 0);
-// Los que sólo existen con los reportes de Axton los ofrece la pantalla «Paquete de Axton», no el alcance.
-const soloAxton = deCualquierPaquete.filter(c => c.scopeMeta.soloPaqueteAxton);
-assert('el de Ganancias es el único que corre sólo con Axton, y no se le ofrece a nadie fuera de esa pantalla',
-  soloAxton.map(c => c.id).join() === 'm4p_ganancias' && [nuevoM4, nuevoAx].every(c => filterControlsForClient(soloAxton, c).length === 0));
-assert('su alcance se lee en castellano', scopeLabel(soloAxton[0]) === 'Sólo en el Paquete de Axton');
 assert('ninguno del paquete pide archivos del Paso 2 ni el Tabulado',
-  deCualquierPaquete.every(c => c.tabRequired === false && (c.additionalFiles || []).length === 0));
+  paqueteControls.every(c => c.tabRequired === false && (c.additionalFiles || []).length === 0));
 
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail) process.exit(1);

@@ -56,7 +56,8 @@ import {
 import {
   NECESIDADES_HABERES, TITULOS_HABERES, COLUMNAS_HABERES, calcularSac, calcularConceptoFalta, calcularAumentoSinRetro, dia30, DIAS_SEMESTRE, TOL_DIAS_SAC,
 } from './meta4PaqueteHaberes.js';
-import { NECESIDADES_GANANCIAS, TITULOS_GANANCIAS, COLUMNAS_GANANCIAS, calcularGanancias } from './axtonGanancias.js';
+import { TITULOS_GANANCIAS, COLUMNAS_GANANCIAS } from './axtonGanancias.js';
+import { NECESIDADES_GANANCIAS, calcularGananciasDelPaquete } from './meta4Ganancias.js';
 import { resumenStats, resumenPorLegajo } from './resumenStats.js';
 import { renderResumenDetalle, renderVerdict, renderTiles, renderIssues, renderChecks } from '../ui/resultBlocks.js';
 import { renderPlanillaPanel } from '../ui/planillaPanel.js';
@@ -954,6 +955,12 @@ export const NECESIDADES = {
   ...NECESIDADES_GANANCIAS,
 };
 
+/** Lo que necesita un control según de qué sistema es la carga: `enAxton` es para el que lee otra cosa con los reportes de Axton. */
+export function necesidadesDe(controlId, sistema) {
+  const nec = NECESIDADES[controlId];
+  return (sistema === 'axton' && nec?.enAxton) || nec;
+}
+
 /**
  * Lo que el control no va a mirar con esta carga: el texto de cada opcional que
  * falta, sin repetir. Sin paquete armado no se puede saber (y el control no
@@ -983,13 +990,13 @@ function opcionalesFaltantes(nec, carga, paquete) {
  * `motivos` vacío = puede correr. Cada motivo está en castellano y dice qué pedir.
  *
  * @param {string} controlId
- * @param {{ tablas: Record<string, object[]>, faltantesPorTabla?: Record<string, string[]>, cortadas?: Record<string, string> }} carga
+ * @param {{ tablas: Record<string, object[]>, faltantesPorTabla?: Record<string, string[]>, cortadas?: Record<string, string>, sistema?: 'axton' }} carga
  * @param {object|null} paquete - el modelo de `armarPaquete`, o null si no se pudo armar
  * @param {string} period - 'AAAA-MM'
  * @returns {{ estado: 'listo'|'listo_con_menos'|'necesita_dato'|'no_puede', motivos: string[], sinMirar: string[], pide: string[], pedirDeNuevo: boolean }}
  */
 export function evaluarNecesidades(controlId, carga, paquete, period, archivos = {}) {
-  const nec = NECESIDADES[controlId];
+  const nec = necesidadesDe(controlId, carga?.sistema);
   if (!nec) return { estado: 'no_puede', motivos: [`no hay definición de qué necesita el control ${controlId}`], sinMirar: [], pide: [], faltanArchivos: [], pedirDeNuevo: false };
   const sinMirar = opcionalesFaltantes(nec, carga, paquete);
   const motivos = [];
@@ -2923,8 +2930,8 @@ export const runM4pAcreditacion = deOtroArchivo('m4p_acreditacion',
 export const runM4pSac = deOtroArchivo('m4p_sac', calcularSac);
 export const runM4pConceptoFalta = deOtroArchivo('m4p_concepto_falta', calcularConceptoFalta);
 export const runM4pAumentoSinRetro = deOtroArchivo('m4p_aumento_sin_retro', calcularAumentoSinRetro);
-// 26: sólo con los reportes de Axton (D-186).
-export const runM4pGanancias = deOtroArchivo('m4p_ganancias', calcularGanancias);
+// 26: el mismo control con los reportes de Axton (D-186) y con el paquete de Meta4 (D-187).
+export const runM4pGanancias = deOtroArchivo('m4p_ganancias', calcularGananciasDelPaquete);
 
 // ── summarize: uno para todos ───────────────────────────────────────────
 

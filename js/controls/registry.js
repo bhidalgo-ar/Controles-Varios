@@ -356,9 +356,6 @@ const META4_PAQUETE = {
   // Las columnas de sus hallazgos, para el Excel que se arma sin pantalla (D-152).
   columnas: columnasDe,
 };
-// Los que sólo existen con los reportes de Axton: la pantalla «Paquete de Axton» los ofrece a cualquier cliente y ninguna
-// otra parte de la app los lista (con `sourceSystems` vacío no son de nadie).
-const SOLO_PAQUETE_AXTON = { ...META4_PAQUETE, scopeMeta: { sourceSystems: [], soloPaqueteAxton: true } };
 const META4_PAQUETE_FISCAL = { ...META4_PAQUETE, columnas: columnasFiscal };
 const NOTA_PAQUETE = 'No compara importes contra el monto de diferencia del cliente: marca o no marca un legajo con su propio criterio, y todo sale "a revisar".';
 
@@ -2237,21 +2234,22 @@ export const CONTROL_REGISTRY = {
 
   m4p_ganancias: {
     id: 'm4p_ganancias',
-    ...SOLO_PAQUETE_AXTON,
-    ownTolerance: { note: 'Compara al centavo: los dos lados salen de Axton. ' + NOTA_PAQUETE },
+    ...META4_PAQUETE,
+    ownTolerance: { note: 'Compara al centavo con Axton y tolera hasta un peso de redondeo con Meta4. ' + NOTA_PAQUETE },
     label: 'Ganancias: lo liquidado contra lo tomado',
-    description: 'Compara, legajo por legajo, lo que suman los conceptos liquidados contra lo que tomó Ganancias: bruto, no remunerativo, SAC, aportes y retención.',
+    description: 'Compara, legajo por legajo, lo que suman los conceptos liquidados contra lo que tomó Ganancias: bruto, aportes, cuota sindical, retención y, en Axton, también el SAC.',
     help: {
-      what: 'Para cada legajo suma los conceptos del mes según a qué renglón de Ganancias manda Axton cada uno (lo dice el Reporte '
-        + 'de conceptos ganancias) y lo compara contra lo que Ganancias tomó: bruto, no remunerativo gravado, retribuciones no '
-        + 'habituales, SAC, jubilación, cuota sindical, obra social y la retención. Si un solo concepto explica la diferencia, dice '
-        + 'cuál. También lista los conceptos que conviene mirar aunque no haya diferencia, porque Axton usa esa misma '
-        + 'configuración: los que no están en el reporte, un SAC que no va al renglón del SAC, un remunerativo que no entra a '
-        + 'Ganancias. No recalcula el impuesto. Es la parte «Acumulados» del Control IG.',
+      what: 'Para cada legajo suma los conceptos del mes según a qué renglón de Ganancias va cada uno y lo compara contra lo que '
+        + 'Ganancias tomó: bruto, jubilación, cuota sindical, obra social y la retención. Con Axton compara también el no '
+        + 'remunerativo gravado, las retribuciones no habituales y el SAC; Meta4 reparte el SAC en el año y no guarda lo que tomó '
+        + 'en cada mes, pero sí controla, en el último pago del año o de la baja, que haya tomado el aporte sobre el SAC. Si un solo concepto explica la diferencia, dice cuál. También lista los conceptos que conviene mirar '
+        + 'aunque no haya diferencia, porque el sistema usa esa misma configuración: un haber que no entra a Ganancias y, en '
+        + 'Axton, un concepto que no está en el reporte o un SAC que no va al renglón del SAC. No recalcula el impuesto. Es la '
+        + 'parte «Acumulados» del Control IG.',
       how: [
-        'Bajá de Axton, además del Tabulado y el Totales de Concepto del mes, el Reporte de Acumuladores del mismo mes con todas sus liquidaciones. Si no lo tenés, sirve el Control de Ganancias.',
-        'Una vez por cliente, y de nuevo cuando se cambia un concepto, bajá el Reporte de conceptos ganancias.',
-        'Si un concepto aparece en muchos legajos, mirá primero si el Reporte de conceptos ganancias quedó viejo.',
+        'Con Meta4, corré el paquete del período desde el menú del cliente: no hay que bajar nada más.',
+        'Con Axton, sumá al Tabulado y al Totales de Concepto el Reporte de Acumuladores del mismo mes con todas sus liquidaciones (si no lo tenés, el Control de Ganancias) y, una vez por cliente, el Reporte de conceptos ganancias.',
+        'Si un mismo concepto aparece en muchos legajos, mirá primero su configuración, y en Axton si el Reporte de conceptos ganancias quedó viejo.',
       ],
     },
     run: runM4pGanancias,

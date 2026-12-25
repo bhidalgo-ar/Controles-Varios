@@ -1652,3 +1652,39 @@ control se cayó. Lo que marcaba de más se corrigió en D-179 (03) y D-182 (08)
 - **No es falla:** Variación de netos en junio (horas extras, premios, comisiones, altas con el mes incompleto).
 - **Artefacto de correr un mes viejo:** la ART variable de Lowsedo de enero a marzo (el porcentaje cambió de escala en abril y la fórmula es la de noviembre).
 - **Sin corregir, ya pasaba:** la misma ART fija pagada dos veces en dos pagas distintas, cada una con el valor bien, no se marca.
+
+## 16. Ganancias: lo liquidado contra lo tomado (25/12/2026)
+
+Control `m4p_ganancias`, el mismo que con Axton (`importador-paquete-axton.md` §6 bis): mismas columnas, misma pantalla y otra cuenta (D-187). Vive en
+`js/controls/meta4Ganancias.js`; `calcularGananciasDelPaquete` elige la de cada sistema. Es la parte «Acumulados» del Control IG de Guille.
+
+**No hay que extraer nada nuevo.** Usa `i_acumulado`, `acumulado_largo`, `conceptos`, `totales`, `normas` y `fases_alta`, que el portero ya baja.
+
+| | De dónde sale |
+| --- | --- |
+| Lo liquidado | los conceptos del recibo (`i_acumulado`, sin las unidades), sólo de pagos que están en el acumulado largo |
+| A qué renglón va cada concepto | los totales a los que suma según su norma del mes, buscados por el nombre del total («Conceptos Tributables», «Total Mensual Otras Deducciones») |
+| Los aportes | el concepto del recibo (6005, 6018, 6041) o, si el pago no lo trae, sus componentes. Nunca los dos |
+| Lo tomado | las columnas que graban 4999, 6015, 6017, 6070, 6040 y 5010 |
+
+Renglones: Bruto, Jubilación y ley 19.032, Cuota sindical, Obra social y Retención de Ganancias. Tolera hasta un peso de redondeo.
+
+**El aporte sobre el SAC.** Hay bases que lo toman con el recibo (Piano) y bases que lo toman junto, el de todo el año, en la última liquidación o en la
+final (GSMA, Bonafide, PGI). En las segundas, la diferencia del mes no se marca. En el último pago del año o de la baja se controla que lo tomado en el año
+(4992 a 4994) sea lo descontado (6002, 6012, 6034 y, si la base lo llama Anssal, 6043). Si el paquete no trae enero, sólo se ve si lo tomó. El año se da
+por cerrado cuando el paquete llega al siguiente o cuando en diciembre ya se le tomó a la mitad o más de los que siguen.
+
+**Qué más marca:** el que cobró y Ganancias no le tomó nada, y al revés; el que cobró algo que entra en cuotas y no tiene ninguna cuota tomada en el mes.
+
+**Qué avisa en amarillo, sin contarlo como legajo:** un haber que no entra a Ganancias ni está exento; un pago sin conceptos para la mitad o más de los que
+lo cobraron; conceptos de un pago que a ese legajo le falta en el acumulado; un renglón que la base no guarda; un diciembre sin el pago que cierra el año.
+
+**Qué no controla, y lo dice en las notas:** el SAC pagado, que Meta4 reparte en el año; de cuánto es la cuota; y lo que no sale en el recibo y se lee del
+acumulado (en PGI, toda la cuota sindical).
+
+**Verificación.** Piano, GSMA, Bonafide y PGI, de 10/2025 a 11/2026 (56 meses de cliente): los renglones cierran en todos y quedan marcados cinco legajos,
+todos en PGI 12/2025, por el aporte sobre el SAC que Ganancias no tomó antes de la baja. Con el paquete cortado en el mes que se controla da lo mismo, salvo
+un legajo de PGI 10/2025 con un concepto que aparece por primera vez. Se auditó dos veces, metiendo errores a propósito en los datos reales.
+
+**Límites conocidos, sin caso real:** la baja con la final pagada el mes siguiente se marca hasta que esté esa final (la fila lo dice); al legajo sin fila en
+`fases_alta` no se le controla la final; y dos legajos que sean los únicos de un pago sin acumulado se toman como liquidación borrada.
