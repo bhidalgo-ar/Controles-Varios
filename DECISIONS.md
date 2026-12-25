@@ -6073,3 +6073,14 @@ trescientos legajos uno por uno, porque ningún valor de marzo llegaba al 80 %.
   al 10 % y viene de un valor que alguna vez estuvo cargado. El resto sale con su legajo.
 
 **Lo que se resigna:** en el aviso agrupado no se nombra cada legajo.
+
+## D-183 — Paquete de Axton: un recibo pagado en otro mes queda en el mes de su período
+
+**Fecha:** 24/12/2026 · **Decidió:** Willy (tarjeta: «Al mes de su período»).
+
+Axton filtra sus reportes por período y Meta4 lleva cada recibo al mes en que se pagó. Con los reportes de Axton manda el período, y la pantalla avisa
+cuántos recibos se pagaron en otro mes.
+
+**Verificado** con POP 11/2026 de las dos formas: por fecha de pago, Acreditación bancaria marca 12 legajos que por período cierran y Dotación suma dos.
+
+**Lo que se resigna:** en un cliente que está pasando de un sistema a otro, un recibo así cae en meses distintos según con cuál se mire.
