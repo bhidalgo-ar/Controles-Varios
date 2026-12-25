@@ -240,7 +240,8 @@ export const GUIDE_PACKAGE_B = {
       'No recalcula el impuesto ni mira las deducciones personales: sólo que Ganancias haya tomado lo que se liquidó.',
       'Mira el mes, no lo acumulado del año.',
       'En Axton, el Reporte de Acumuladores no dice de qué mes es. Si la jubilación no coincide en al menos la mitad de los legajos, el control no corre; si coincide en menos del 90 %, avisa.',
-      'En Meta4 no compara el SAC, que se reparte en el año, ni marca el aporte sobre el SAC, que se toma junto en la última liquidación.',
+      'En Meta4 no compara el SAC pagado, que se reparte en el año. El aporte sobre el SAC lo controla en el último pago del año o de la baja: hay bases que lo toman recién ahí.',
+      'En Meta4, de lo que se paga una vez y entra en cuotas mira que Ganancias haya tomado una cuota en el mes, no de cuánto es.',
     ],
   },
 

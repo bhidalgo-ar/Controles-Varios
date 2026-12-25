@@ -2242,7 +2242,7 @@ export const CONTROL_REGISTRY = {
       what: 'Para cada legajo suma los conceptos del mes según a qué renglón de Ganancias va cada uno y lo compara contra lo que '
         + 'Ganancias tomó: bruto, jubilación, cuota sindical, obra social y la retención. Con Axton compara también el no '
         + 'remunerativo gravado, las retribuciones no habituales y el SAC; Meta4 reparte el SAC en el año y no guarda lo que tomó '
-        + 'en cada mes. Si un solo concepto explica la diferencia, dice cuál. También lista los conceptos que conviene mirar '
+        + 'en cada mes, pero sí controla, en el último pago del año o de la baja, que haya tomado el aporte sobre el SAC. Si un solo concepto explica la diferencia, dice cuál. También lista los conceptos que conviene mirar '
         + 'aunque no haya diferencia, porque el sistema usa esa misma configuración: un haber que no entra a Ganancias y, en '
         + 'Axton, un concepto que no está en el reporte o un SAC que no va al renglón del SAC. No recalcula el impuesto. Es la '
         + 'parte «Acumulados» del Control IG.',
