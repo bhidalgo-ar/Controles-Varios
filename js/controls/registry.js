@@ -2150,16 +2150,17 @@ export const CONTROL_REGISTRY = {
   m4p_sac: {
     id: 'm4p_sac',
     ...META4_PAQUETE,
-    ownTolerance: { note: 'Tolera un peso por el redondeo, y un día del semestre por cómo se cuenta la baja: esos se cuentan en las notas. ' + NOTA_PAQUETE },
+    ownTolerance: { note: 'Tolera un peso por el redondeo y, a quien no tiene el semestre entero, un día por cómo se cuentan el alta y la baja: esos se cuentan en las notas. ' + NOTA_PAQUETE },
     label: 'SAC liquidado contra recalculado',
     description: 'Recalcula el aguinaldo de cada legajo con la mejor remuneración del semestre y los días trabajados, y lo compara contra lo que se pagó.',
     help: {
-      what: 'Para cada legajo que cobró SAC en el mes, y en junio y diciembre para todos los que cobraron sueldo, toma la '
+      what: 'Para cada legajo que cobró SAC en el mes o se fue, y en junio y diciembre para todos los que cobraron sueldo, toma la '
         + 'mejor remuneración mensual del semestre (la base del SAC que guarda Meta4, con los retroactivos en el mes al que '
         + 'corresponden), la divide por 360 y la multiplica por los días trabajados del semestre (LCT, art. 121 a 123). '
         + 'Compara contra todo el SAC del semestre pagado hasta ese mes: la mensual, la liquidación final y los ajustes. '
         + 'Si no da, prueba las explicaciones más comunes rehaciendo la cuenta y dice cuál coincide. También mira a quien '
-        + 'cobró un retroactivo de un semestre cerrado, porque el SAC de ese semestre se tiene que ajustar.',
+        + 'cobró un retroactivo de un semestre cerrado, porque el SAC de ese semestre se tiene que ajustar, y en enero y julio '
+        + 'avisa a quién le quedó pendiente el ajuste del semestre que cerró.',
       how: [
         'Corré el paquete Meta4 del período desde el menú del cliente. Necesita los meses del semestre: si faltan, avisa cuál.',
         'Empezá por los que dicen "Probablemente real": la observación trae la cuenta, para rehacerla a mano.',
@@ -2180,7 +2181,7 @@ export const CONTROL_REGISTRY = {
     help: {
       what: 'Para cada legajo que sigue en la empresa, busca los haberes que cobró en cada uno de los tres meses '
         + 'anteriores y que este mes no están. No mira lo que va y viene por su naturaleza: horas extras, vacaciones, '
-        + 'enfermedad, licencias, feriados, francos, suspensiones, SAC, anticipos, retroactivos y descuentos. Si un '
+        + 'enfermedad, licencias, feriados, francos, suspensiones, SAC, anticipos de sueldo, retroactivos y descuentos. Si un '
         + 'concepto le falta a la mitad o más de los que lo cobraban, sale un solo aviso por concepto y no uno por legajo.',
       how: [
         'Corré el paquete Meta4 del período desde el menú del cliente.',
@@ -2196,13 +2197,14 @@ export const CONTROL_REGISTRY = {
   m4p_aumento_sin_retro: {
     id: 'm4p_aumento_sin_retro',
     ...META4_PAQUETE,
-    ownTolerance: { note: 'Un importe que se movió menos de 0,1 % cuenta como que no se movió. ' + NOTA_PAQUETE },
+    ownTolerance: { note: 'Cuenta como pagado si la paga es el valor nuevo o subió al menos la mitad del aumento. ' + NOTA_PAQUETE },
     label: 'Aumento sin retroactivo',
     description: 'Marca los aumentos cargados con vigencia desde un mes que ya se pagó, sin que se haya pagado la diferencia.',
     help: {
       what: 'Toma los valores cargados en la fase de alta (sueldo, compensación total) con vigencia en el mes o en los tres '
-        + 'anteriores, y mira si lo liquidado para el mes de la vigencia se movió respecto del mes anterior, sumando los '
-        + 'retroactivos pagados después. Si quedó igual, el aumento está cargado y la diferencia no se pagó. Pasa cuando se '
+        + 'anteriores, y mira si lo liquidado para el mes de la vigencia, sumando los retroactivos pagados después, ya es el '
+        + 'valor nuevo o subió respecto del mes anterior. Si bajó o subió menos de la mitad del aumento, lo lista en las notas '
+        + 'para mirarlo a mano. Si quedó igual, el aumento está cargado y la diferencia no se pagó. Pasa cuando se '
         + 'carga después de liquidar, o cuando la paga sube en un mes posterior y nadie liquida la diferencia de los anteriores.',
       how: [
         'Corré el paquete Meta4 del período desde el menú del cliente.',

@@ -39,6 +39,9 @@ const TOL_PESO = 1;
 export const TOL_DIAS_SAC = 1;
 /** 23: hay clientes que pagan como mínimo un mes de SAC a quien trabajó menos de 30 días del semestre. */
 const PISO_DIAS_SAC = 30;
+const DIAS_SEMESTRE = 180;
+/** Meta4 guarda las unidades con dos decimales. */
+const REDONDEO_DIAS = 0.005;
 /** 24: meses seguidos en los que se tuvo que cobrar un concepto para decir que falta. */
 export const MESES_CONCEPTO = 3;
 /** 24: si le falta a esta parte o más de los que lo cobraban, es una decisión sobre el concepto y no un olvido. */
@@ -64,6 +67,8 @@ const BASE_SAC = '3600', DIAS_DESCUENTO_SAC = '580', REMUNERATIVO = '5840';
 const VACACIONES_EN_BASE = ['3556', '3560'];
 /** El SAC de una liquidación final: si está pagado, la relación terminó ahí aunque el reingreso sea al día siguiente. */
 const SAC_DE_EGRESO = ['3813', '3823'];
+/** Los casos del SAC que el control necesita reconocer después de marcarlos. */
+const SIN_VACACIONES = 'sin las vacaciones en la base', FALTA_AJUSTE = 'falta el ajuste del SAC';
 /** El SAC pagado y su semestre. Los ajustes (3633 y 3643) lo dicen en el nombre, que cambia por cliente. */
 const PAGOS_SAC = { 3613: 1, 3813: 1, 3623: 2, 3823: 2, 3633: null, 3643: null };
 
@@ -104,6 +109,11 @@ function meses(desde, hasta) {
   for (let m = desde; m <= hasta; m = mesMas(m, 1)) out.push(m);
   return out;
 }
+/** Hasta 40 legajos, ordenados, para una nota. */
+const nombrar = (legajos) => {
+  const xs = [...legajos].sort((a, b) => String(a).localeCompare(String(b), 'es', { numeric: true }));
+  return `Legajos: ${xs.slice(0, 40).join(', ')}${xs.length > 40 ? ' y otros' : ''}`;
+};
 /** ¿Terminó su relación a esa fecha y no volvió? */
 const egresado = (p, leg, fin) => {
   const fases = p.fases.get(leg) || [];
@@ -193,13 +203,15 @@ function columnasDeSac(p) {
     if (semestre) { out.push({ id, col, semestre }); continue; }
     const n = norm(p.nombreConcepto(id));
     if (!/\bs ?a ?c\b|aguinald/.test(n)) continue;          // la "paga extra" que el cliente usa para otra cosa
-    out.push({ id, col, semestre: /\b1 ?(er|ro|°|º)|primer|semestre 1/.test(n) ? 1 : /\b2 ?(do|°|º)|\bsdo\b|segundo|semestre 2/.test(n) ? 2 : null });
+    out.push({ id, col, ajuste: /ajuste/.test(n), semestre: /\b1 ?(er|ro|°|º)|primer|semestre 1/.test(n) ? 1 : /\b2 ?(do|°|º)|\bsdo\b|segundo|semestre 2/.test(n) ? 2 : null });
   }
   return out;
 }
 
 /** A qué semestre corresponde un pago de SAC: el ajuste del segundo se paga e imputa muchas veces en enero. */
-function claveDelPago(semestre, imput) {
+function claveDelPago({ semestre, ajuste }, imput) {
+  // Un ajuste que no dice el semestre, en enero o en julio, es del que acaba de cerrar.
+  if (ajuste && !semestre && /-0[17]$/.test(imput)) return semestreDe(mesMas(imput, -1)).clave;
   const a = Number(imput.slice(0, 4)), s = Number(imput.slice(5)) <= 6 ? 1 : 2;
   return `${semestre === 2 && s === 1 ? a - 1 : a}-${semestre || s}`;
 }
@@ -227,7 +239,7 @@ function recalcularSac(p, leg, sem, period, cols) {
       const v = t.cols.get(c.col) || 0;
       if (!v) continue;
       sac += v;
-      if (claveDelPago(c.semestre, imput) !== sem.clave) continue;
+      if (claveDelPago(c, imput) !== sem.clave) continue;
       pagado += v;
       if (mesPago(t) === period) delMes += v;
       if (SAC_DE_EGRESO.includes(c.id) && imput < mesEgreso) mesEgreso = imput;
@@ -258,13 +270,14 @@ function recalcularSac(p, leg, sem, period, cols) {
     const ult = tramos.at(-1);
     if (ult && dia30(desde) - dia30(ult.hasta) <= 1) { if (hasta > ult.hasta) ult.hasta = hasta; } else tramos.push({ desde, hasta });
   }
-  for (const t of [...tramos, ...sueltos]) {
-    t.dto = [...descuento].filter(([m]) => m >= t.desde.slice(0, 7) && m <= t.hasta.slice(0, 7)).reduce((s, [, d]) => s + d, 0);
+  for (const lista of [tramos, sueltos]) for (const t of lista) {
+    // Un mes con baja y reingreso toca dos tramos: sus días de descuento se restan una sola vez, en el que termina.
+    t.dto = [...descuento].filter(([m]) => lista.find(x => m >= x.desde.slice(0, 7) && m <= x.hasta.slice(0, 7)) === t).reduce((s, [, d]) => s + d, 0);
     t.dias = Math.max(0, dia30(t.hasta) - dia30(t.desde) + 1 - t.dto);
   }
   // La liquidación final cuenta como corte sólo si después de ella siguió otra fase.
   const conCorte = sueltos.length > tramos.length && mesEgreso < sueltos.at(-1).hasta.slice(0, 7);
-  return { pagado: centavos(pagado), delMes: centavos(delMes), fechaSac, tramos, sueltos: conCorte ? sueltos : null,
+  return { pagado: centavos(pagado), delMes: centavos(delMes), fechaSac, egreso: '', tramos, sueltos: conCorte ? sueltos : null,
     antiguedad: sueltos[0]?.antiguedad || '', mejor, porMes,
     remunerativo: Math.max(0, ...remun.values()), conRemun: !!colRem };
 }
@@ -290,28 +303,33 @@ function veredictoSac(r, sem, period) {
   const dif = centavos(pagado - esperado);
   const base = { mejorMes: top.mes, mejorRemun: centavos(top.v), dias, esperado, pagado, delMes: r.delMes, dif };
   const da = (v) => Math.abs(pagado - v) <= TOL_PESO + 1e-6;
+  /** Con días que Meta4 redondea a dos decimales, el importe puede correrse unos pesos. */
+  const casi = (v) => Math.abs(pagado - v) <= Math.max(TOL_PESO, (top.v / 360) * REDONDEO_DIAS);
   const marcar = (caso, sugerencia, obs) => ({ ...base, alerta: true, caso, sugerencia, obs });
   if (!tramos.length) return marcar('sin fechas de alta y baja en el semestre', null, 'El paquete no trae una fase de alta de este legajo que caiga en el semestre: no se pueden contar los días.');
-  if (da(esperado)) return { ...base, alerta: false, caso: '', sugerencia: null, obs: '' };
+  // Las otras lecturas de la remuneración: sin el plus vacacional, sin las vacaciones devengadas, sin los dos.
+  const sinVac = [b => b.v - (b.vac[0] || 0), b => b.v - (b.vac[1] || 0), b => b.v - b.vac.reduce((x, y) => x + y, 0)]
+    .map(valor => (tramos.length === 1 ? (mejor(undefined, valor).v / 360) * dias : esperado));
+  if (da(esperado)) return { ...base, alerta: false, conVacaciones: sinVac.some(v => !da(v)), caso: '', sugerencia: null, obs: '' };
   // Con reingreso, también vale que el SAC de este mes sea sólo el del último tramo.
   if (tramos.length > 1 && da(centavos((top.v / 360) * dias))) return { ...base, alerta: false, caso: '', sugerencia: null, obs: '' };
   const cuentaTexto = tramos.length > 1 ? tramos.map(t => { const m = enTramo(t); return `${pesos(m.v)} de ${mesCorto(m.mes || sem.ini)} / 360 × ${cant(t.dias)} días`; }).join(' + ') : `${pesos(top.v)} de ${mesCorto(top.mes || sem.ini)} / 360 × ${cant(dias)} días`;
-  if (!pagado) return marcar('no cobró SAC', 'real', `No tiene SAC pagado del ${sem.nombre}: recalculado da ${pesos(esperado)} (${cuentaTexto}).`);
+  if (!pagado) {
+    const seFue = r.egreso && period !== sem.fin;
+    return marcar('no cobró SAC', seFue ? null : 'real', `No tiene SAC pagado del ${sem.nombre}: recalculado da ${pesos(esperado)} (${cuentaTexto}).`
+      + (r.egreso ? ` Se fue el ${r.egreso} y la liquidación final no lo trae: está bien sólo si pasó a otra empresa que le reconoce la antigüedad.` : ''));
+  }
 
   const antes = cuenta(b => b.pago < r.fechaSac), hasta = cuenta(b => b.pago <= r.fechaSac);
   // El SAC se pagó con lo que había a esa fecha, y después el mejor mes quedó más alto.
   if (hasta < esperado && (da(hasta) || da(antes)) || (da(antes) && antes < esperado)) {
-    return marcar('falta el ajuste del SAC', period === sem.fin ? 'explicado' : 'real',
+    return marcar(FALTA_AJUSTE, period === sem.fin ? 'explicado' : 'real',
       `Coincide con la mejor remuneración hasta la fecha en que se pagó el SAC (${r.fechaSac}). Después quedó un mes mejor (${mesCorto(top.mes)}, ${pesos(top.v)}): falta un ajuste de ${pesos(-dif)}`
         + (period === sem.fin ? ', que suele salir en la liquidación siguiente.' : '.'));
   }
-  const valorDia = top.v / 360;
-  if (valorDia && Math.abs(dif) <= valorDia * TOL_DIAS_SAC + TOL_PESO) {
-    return { ...base, alerta: false, porDias: true, caso: '', sugerencia: null, obs: `Difiere en ${cant(Math.abs(dif) / valorDia)} días o menos: redondeo de las unidades o cómo se cuenta el día de la baja.` };
-  }
   // El mínimo de un mes, en cada tramo corto por separado: hay quien lo paga sólo en la liquidación final.
-  const corto = tramos.find(x => x.dias < PISO_DIAS_SAC && da(cuenta(undefined, t => (t === x ? PISO_DIAS_SAC : t.dias))));
-  if (corto || (tramos.length > 1 && da(cuenta(undefined, t => Math.max(t.dias, PISO_DIAS_SAC))))) {
+  const corto = tramos.find(x => x.dias < PISO_DIAS_SAC && casi(cuenta(undefined, t => (t === x ? PISO_DIAS_SAC : t.dias))));
+  if (corto || (tramos.length > 1 && casi(cuenta(undefined, t => Math.max(t.dias, PISO_DIAS_SAC))))) {
     const t = corto || tramos[0];
     return marcar('mínimo de un mes', 'explicado', `Trabajó ${cant(t.dias)} ${t.dias === 1 ? 'día' : 'días'} ${tramos.length > 1 ? `entre el ${t.desde} y el ${t.hasta}` : 'del semestre'} y se le pagó un mes entero de SAC (30 días). La ley manda el proporcional; hay clientes que pagan ese mínimo.`);
   }
@@ -334,15 +352,20 @@ function veredictoSac(r, sem, period) {
   if (tramos.length === 1) {
     // Otra lectura de la mejor remuneración que da justo lo pagado.
     const nombres = ['el plus vacacional', 'las vacaciones devengadas', 'el plus vacacional y las vacaciones devengadas'];
-    const sinVacaciones = [b => b.v - (b.vac[0] || 0), b => b.v - (b.vac[1] || 0), b => b.v - b.vac.reduce((x, y) => x + y, 0)]
-      .findIndex(valor => da((mejor(undefined, valor).v / 360) * dias));
-    if (sinVacaciones >= 0) {
-      return marcar('sin las vacaciones en la base', 'explicado', `Coincide si de la remuneración de cada mes se saca lo que suman ${nombres[sinVacaciones]}, que están en la base que guarda Meta4 (${mesCorto(top.mes)}, ${pesos(top.v)}). Confirmá que ese cliente no los lleva al SAC.`);
-    }
+    const cual = sinVac.findIndex(da);
     const otro = [...porMes()].find(([mes, v]) => mes !== top.mes && da((v / 360) * dias));
+    if (cual >= 0) {
+      return marcar(SIN_VACACIONES, 'explicado', `Coincide si de la remuneración de cada mes se saca lo que suman ${nombres[cual]}, que están en la base que guarda Meta4 (${mesCorto(top.mes)}, ${pesos(top.v)}).`
+        + (otro ? ` También coincide con la remuneración de ${mesCorto(otro[0])} (${pesos(otro[1])}).` : ''));
+    }
     if (otro) {
       return marcar('calculado sobre un mes que no es el mejor', null, `Coincide con la remuneración de ${mesCorto(otro[0])} (${pesos(otro[1])}), y la más alta es la de ${mesCorto(top.mes)} (${pesos(top.v)}): ${pesos(-dif)} menos. Pasa cuando la fórmula del cliente elige el mes sumando también lo no remunerativo.`);
     }
+  }
+  // El redondeo de un día vale sólo si hay días para contar: con el semestre entero, la diferencia es de importe.
+  const valorDia = top.v / 360;
+  if (dias < DIAS_SEMESTRE && valorDia && Math.abs(dif) <= valorDia * TOL_DIAS_SAC + TOL_PESO) {
+    return { ...base, alerta: false, porDias: true, caso: '', sugerencia: null, obs: `Difiere en ${cant(Math.abs(dif) / valorDia)} días: redondeo de las unidades o cómo se cuenta el día de la baja.` };
   }
   const conDto = tramos.reduce((s, t) => s + t.dto, 0);
   if (conDto && da(cuenta(undefined, t => t.dias + t.dto))) {
@@ -355,36 +378,54 @@ function veredictoSac(r, sem, period) {
 /**
  * 23: a quién se mira en el mes.
  *   · Quien tiene SAC pagado en el mes, del semestre que sea.
- *   · En junio y en diciembre, además, todo el que cobró en el mes y tiene remuneración en el semestre.
+ *   · En junio y en diciembre, además, todo el que cobró en el mes y tiene remuneración en el semestre; y en
+ *     cualquier mes, quien se fue y cobró: la liquidación final lleva el SAC proporcional.
+ *   · En enero y en julio, a todos por el semestre que cerró, pero sólo para ver si quedó pendiente un ajuste.
  *   · Quien cobró en el mes un retroactivo imputado a un semestre ya cerrado: si le subió el mejor mes, el SAC se ajusta.
  */
 export function calcularSac(p, period, notasBase = []) {
   const cols = columnasDeSac(p);
   const colBase = p.colConcepto(BASE_SAC);
+  const colRem = p.colConcepto(REMUNERATIVO);
   const actual = semestreDe(period);
   const filas = [];
-  let sinHistoria = 0, conSac = 0, porDias = 0;
+  const sinBase = [];
+  let sinHistoria = 0, conSac = 0, porDias = 0, conVacaciones = 0;
   const evaluados = new Set();
   for (const leg of p.liquidados(period)) {
     const claves = new Set();
-    let cobroSac = false, remunera = false;
+    let cobroSac = false, remunera = false, remunerativo = 0;
     for (const t of p.entradas(leg, period)) {
       const imput = mesImput(t);
-      for (const c of cols) if (Math.abs(t.cols.get(c.col) || 0) > CASI_CERO) { claves.add(claveDelPago(c.semestre, imput)); cobroSac = true; }
+      for (const c of cols) if (Math.abs(t.cols.get(c.col) || 0) > CASI_CERO) { claves.add(claveDelPago(c, imput)); cobroSac = true; }
       const b = t.cols.get(colBase) || 0;
       if (b > CASI_CERO) remunera = true;
+      if (colRem) remunerativo += t.cols.get(colRem) || 0;
       if (Math.abs(b) > CASI_CERO && imput < actual.ini) claves.add(semestreDe(imput).clave);
     }
-    if (period === actual.fin && remunera) claves.add(actual.clave);
+    const egreso = egresado(p, leg, ultimoDia(period)) ? p.fases.get(leg).map(f => f.baja).filter(Boolean).sort().at(-1) : '';
+    if (remunera && (period === actual.fin || egreso >= `${actual.ini}-01`)) claves.add(actual.clave);
     if (cobroSac) conSac++;
+    else if (!remunera && remunerativo > CASI_CERO && (period === actual.fin || egreso >= `${actual.ini}-01`)) sinBase.push(leg);
+    // El mes siguiente al cierre se vuelve a mirar el semestre, sólo por el ajuste que quedó pendiente.
+    const cerrado = semestreDe(mesMas(period, -1)).clave;
+    const porElAjuste = period === actual.ini && !claves.has(cerrado) ? cerrado : null;
+    if (porElAjuste) claves.add(porElAjuste);
     for (const clave of [...claves].sort()) {
       const sem = deClave(clave);
-      if (!meses(sem.ini, sem.fin < period ? sem.fin : period).every(m => p.tieneMes(m))) { sinHistoria++; continue; }
-      const v = veredictoSac(recalcularSac(p, leg, sem, period, cols), sem, period);
+      if (!meses(sem.ini, sem.fin < period ? sem.fin : period).every(m => p.tieneMes(m))) { if (clave !== porElAjuste) sinHistoria++; continue; }
+      const v = veredictoSac({ ...recalcularSac(p, leg, sem, period, cols), egreso }, sem, period);
+      if (clave === porElAjuste && v.caso !== FALTA_AJUSTE) continue;
       if (v.porDias) porDias++;
+      if (v.conVacaciones) conVacaciones++;
       evaluados.add(leg);
       filas.push({ legajo: leg, semestre: sem.nombre, ...v });
     }
+  }
+  // Si a otros les pagaron el SAC con las vacaciones adentro, no es el criterio del cliente: lo tiene que mirar alguien.
+  if (conVacaciones) for (const f of filas) if (f.caso === SIN_VACACIONES) {
+    f.sugerencia = null;
+    f.obs += ` A ${conVacaciones === 1 ? 'otro legajo' : `otros ${conVacaciones} legajos`} de este mes sí se ${conVacaciones === 1 ? 'le' : 'les'} pagó con las vacaciones adentro.`;
   }
   const notas = [...notasBase];
   const nombres = cols.map(c => `${c.id} ${p.nombreConcepto(c.id)}`.trim()).join(', ');
@@ -396,7 +437,8 @@ export function calcularSac(p, period, notasBase = []) {
   notas.push(`SAC recalculado = mejor remuneración mensual del semestre / 360 × días (LCT, art. 121 a 123; la validación legal es de un profesional). La remuneración de cada mes es la base del SAC que guarda Meta4 (concepto ${BASE_SAC}), con los retroactivos en el mes al que se imputaron. `
     + `Si a esa base le falta sumar un concepto, este control no lo ve.`);
   notas.push(`SAC pagado: todo lo del semestre hasta el mes controlado (${nombres}). Días: de las fechas de alta y baja, con meses de 30, menos los días de descuento de aguinaldo (concepto ${DIAS_DESCUENTO_SAC}).`);
-  if (porDias) notas.push(`${plural(porDias, 'legajo difiere', 'legajos difieren')} en ${TOL_DIAS_SAC} día o menos y no se ${porDias === 1 ? 'marca' : 'marcan'}: redondeo de las unidades o cómo cuenta el cliente el día de la baja.`);
+  if (porDias) notas.push(`${plural(porDias, 'legajo difiere', 'legajos difieren')} en ${TOL_DIAS_SAC} día o menos, sin tener el semestre entero, y no se ${porDias === 1 ? 'marca' : 'marcan'}: redondeo de las unidades o cómo cuenta el cliente el día de la baja.`);
+  if (sinBase.length) notas.push(`Para mirar a mano: ${plural(sinBase.length, 'legajo cobró haberes', 'legajos cobraron haberes')} con aporte en ${period === actual.fin ? 'el mes' : 'el mes en que se ' + (sinBase.length === 1 ? 'fue' : 'fueron')}, y no hay SAC ni base de SAC guardada en Meta4. Está bien si se trata de pasantes. ${nombrar(sinBase)}.`);
   if (sinHistoria) notas.push(`${plural(sinHistoria, 'legajo cobró', 'legajos cobraron')} SAC o un retroactivo de un semestre que el paquete no trae entero: no se pudo recalcular.`);
   const alertas = new Set(filas.filter(f => f.alerta).map(f => f.legajo)).size;
   return {
@@ -416,14 +458,16 @@ export function calcularSac(p, period, notasBase = []) {
 /**
  * Lo que va y viene por su naturaleza, por el nombre del concepto: horas extras,
  * vacaciones y enfermedad (los mismos que Variación de netos saca de lo
- * habitual), feriados, suspensiones, licencias, SAC, anticipos, retroactivos y
+ * habitual), feriados, suspensiones, licencias, SAC, anticipos de sueldo, retroactivos y
  * los descuentos que restan dentro de los haberes.
  */
-const NO_ES_HABITUAL = /\b(horas?|hs)\b.*\b(50|100|200)\b|horas? extra|\bhs ?extra|suplementari|esfuerzo extraord|sobretiempo|vacacion|enfermedad|accidente|\bart\b(?! ?\d)|feriad|franco|horas? caida|suspen|\bsusp\b|\b223\b|licencia|excedencia|matern|\bs ?a ?c\b|aguinald|anticip|retroact|\bajuste|^dto|descuento|dias no trab|inasist|ausen/;
+const NO_ES_HABITUAL = /\b(horas?|hs)\b.*\b(50|100|200)\b|horas? extra|\bhs ?extra|suplementari|esfuerzo extraord|sobretiempo|vacacion|enfermedad|accidente|\bart\b(?! ?\d)|feriad|franco|horas? caida|suspen|\bsusp\b|\b223\b|licencia|excedencia|(?<!sala )matern|\bs ?a ?c\b|aguinald|anticip(?!\w* (de )?(comision|paritari|suma))|retroact|\bajuste|^dto|descuento|dias no trab|inasist|ausen/;
 /** El premio por presentismo se pierde con una ausencia: no es un olvido. */
-const DEPENDE_DE_ASISTIR = /present|asist|puntual/;
+const DEPENDE_DE_ASISTIR = /\bpresent|asist|puntual/;
+/** Lo que depende de lo que se trabajó o se vendió en el mes: puede no haber correspondido. */
+const ES_VARIABLE = /guardia|nocturn|comision|disponibilidad|\bbono|premio|incentiv|productiv/;
 /** Haberes que dicen que el legajo no trabajó parte del mes. */
-const DICE_AUSENCIA = /enfermedad|accidente|licencia|excedencia|matern|suspen|inasist|ausen|dias no trab|\bart\b(?! ?\d)/;
+const DICE_AUSENCIA = /enfermedad|accidente|licencia|excedencia|(?<!sala )matern|suspen|inasist|ausen|dias no trab|\bart\b(?! ?\d)/;
 
 /**
  * 24: para cada legajo que sigue en la empresa, los haberes que cobró en los
@@ -509,6 +553,7 @@ export function calcularConceptoFalta(p, period, notasBase = []) {
         obs += ` En su lugar puede estar ${conNumero(reemplazo.col)} (${pesos(reemplazo.v)}), que no cobraba.`;
       } else {
         if (d.ausente.length) { sugerencia = null; obs += ` En el mes tiene ausencias (${d.ausente.slice(0, 2).join(', ')}).`; }
+        if (ES_VARIABLE.test(nombre)) { sugerencia = null; obs += ' Es un concepto variable: puede no haberle correspondido.'; }
         if (n > 1) obs += n - xs.length ? ` Otros ${n - xs.length} lo siguen cobrando.` : ` Le pasó a los ${n} que lo cobraban.`;
       }
       filas.push({ legajo: leg, concepto, ultimo: centavos(ultimo), faltaA: `${xs.length} de ${n}`, parte: xs.length / n, alerta: true, sugerencia, caso, obs });
@@ -519,7 +564,7 @@ export function calcularConceptoFalta(p, period, notasBase = []) {
     || (a.parte ?? 1) - (b.parte ?? 1) || String(a.legajo).localeCompare(String(b.legajo), 'es', { numeric: true }));
   const notas = [...notasBase];
   notas.push(`Haberes que el legajo cobró en ${previos.map(mesCorto).reverse().join(', ')} y no en ${mesCorto(period)}. Se miran ${seMiran.length} conceptos que suman al total "Haberes"; `
-    + `por su nombre quedan afuera los que van y vienen: horas extras, vacaciones, enfermedad, licencias, feriados, francos, suspensiones, SAC, anticipos, retroactivos y descuentos (${haberes.length - seMiran.length}).`);
+    + `por su nombre quedan afuera los que van y vienen: horas extras, vacaciones, enfermedad, licencias, feriados, francos, suspensiones, SAC, anticipos de sueldo, retroactivos y descuentos (${haberes.length - seMiran.length}).`);
   notas.push(`Un concepto que le falta a la mitad o más de los que lo cobraban (con ${MIN_GENERAL} o más) sale como un solo aviso y no cuenta por legajo.`);
   if (egresos || sinHistoria) notas.push(`No se miran: ${plural(egresos, 'egreso', 'egresos')} y ${plural(sinHistoria, 'legajo', 'legajos')} sin haberes en el mes o sin pagos en los ${MESES_CONCEPTO} meses anteriores (ingresos).`);
   const alertas = new Set(filas.filter(f => f.alerta).map(f => f.legajo)).size;
@@ -556,7 +601,9 @@ const PAGA_DIFERENCIA = /retroact|\bretro\b|\bdif\b|diferencia|\bajuste/;
  * 25: valores cargados en la fase de alta (sueldo, compensación total) con
  * vigencia en el mes o en los tres anteriores. El aumento está pagado si lo
  * liquidado para el mes de la vigencia, con los retroactivos pagados hasta hoy,
- * se movió respecto del mes anterior. Si quedó igual, hay dos casos: el mes
+ * es el valor nuevo o subió al menos la mitad del aumento. Si bajó o subió
+ * menos (días, horas, ausencias) no se puede saber y se cuenta aparte. Si quedó
+ * igual al mes anterior, hay dos casos: el mes
  * controlado (se cargó después de liquidar) y un mes anterior cuya paga subió
  * después sin que nadie pagara la diferencia.
  */
@@ -582,7 +629,7 @@ export function calcularAumentoSinRetro(p, period, notasBase = []) {
   const diferencias = [...haberes].filter(c => p.conceptosDeColumna(c).some(x => PAGA_DIFERENCIA.test(norm(x.NOMBRE_LARGO))));
 
   const cargados = new Map();            // legajo|concepto → filas con vigencia
-  const cont = { ilegibles: 0, sinHaber: new Map(), nuncaSeVio: 0 };
+  const cont = { ilegibles: 0, sinHaber: new Map(), sinPrevio: new Set(), seMovioDistinto: new Set() };
   const liquidados = new Set(p.liquidados(period));
   for (const r of p.tablas.val_fase_alta || []) {
     const leg = p.keyFn(r.ID_EMPLEADO), idc = idNum(r.ID_CONCEPTO), desde = fechaPaquete(r.FEC_INICIO), valor = numPaquete(r.VALOR);
@@ -613,23 +660,34 @@ export function calcularAumentoSinRetro(p, period, notasBase = []) {
       if ((p.fases.get(leg) || []).some(f => f.alta && f.alta.slice(0, 7) === mes)) continue;       // ingreso o reingreso
       const viejo = xs.filter(x => x !== nuevo && x.desde < nuevo.desde && (!x.hasta || x.hasta.slice(0, 7) >= anterior)).sort((a, b) => b.desde.localeCompare(a.desde))[0];
       if (viejo && nuevo.valor <= viejo.valor) continue;
-      // Sin el valor anterior (el paquete trae sólo los de los últimos dos meses) no se sabe si es un aumento: lo dice la paga.
-      if (!viejo && mes === period) continue;
       const cols = haberesDe(idc);
       if (!cols.length) { cont.sinHaber.set(idc, (cont.sinHaber.get(idc) || 0) + 1); continue; }
       if (!p.tieneMes(anterior)) continue;
       const pagoAntes = imputadoA(leg, anterior, cols), pagoMes = imputadoA(leg, mes, cols);
       if (pagoAntes <= CASI_CERO || pagoMes <= CASI_CERO) continue;
-      const seMovio = Math.abs(pagoMes / pagoAntes - 1) >= NO_SE_MOVIO;
       const pagoHoy = mes === period ? pagoMes : imputadoA(leg, period, cols);
-      const subioDespues = pagoHoy / pagoMes - 1;
-      if (!seMovio && !viejo && subioDespues < NO_SE_MOVIO * 5) { cont.nuncaSeVio++; continue; }
+      // El valor nuevo ya está en la paga: no hay nada que reclamar, aunque el mes anterior también lo haya cobrado.
+      const esElNuevo = (v) => Math.abs(v - nuevo.valor) <= TOL_PESO;
+      let pagado = null, pct = null;                    // pagado: true, false o null (no se puede saber)
+      if (esElNuevo(pagoMes)) pagado = true;
+      else if (viejo?.valor > 0) {
+        pct = nuevo.valor / viejo.valor - 1;
+        const subio = pagoMes / pagoAntes - 1;
+        if (pagoAntes * pct <= TOL_PESO || subio >= pct / 2) pagado = true;
+        else if (Math.abs(subio) < Math.min(NO_SE_MOVIO, pct / 2)) pagado = false;
+      } else if (mes !== period && esElNuevo(pagoHoy)) {
+        // Sin el valor anterior (el paquete trae sólo los últimos) lo dice la paga: hoy cobra el valor nuevo y ese mes no.
+        if (Math.abs(pagoMes / pagoAntes - 1) < NO_SE_MOVIO && pagoHoy > pagoMes) { pagado = false; pct = pagoHoy / pagoMes - 1; }
+      }
+      if (pagado === null) {
+        if (viejo) cont.seMovioDistinto.add(leg); else cont.sinPrevio.add(leg);
+        continue;
+      }
       conAumento.add(leg);
-      const pct = viejo?.valor > 0 ? nuevo.valor / viejo.valor - 1 : !seMovio ? subioDespues : null;
       const base = { legajo: leg, concepto: `${idc} ${p.nombreConcepto(idc)}`.trim(), vigencia: nuevo.desde, modificado: nuevo.modificado || '',
         valorAnterior: viejo ? centavos(viejo.valor) : null, valorNuevo: centavos(nuevo.valor), pct: pct === null ? null : pct * 100,
         pagoAntes: centavos(pagoAntes), pagoMes: centavos(pagoMes), estimada: null };
-      if (seMovio) { filas.push({ ...base, alerta: false, sugerencia: null, caso: '', obs: '' }); continue; }
+      if (pagado) { filas.push({ ...base, alerta: false, sugerencia: null, caso: '', obs: '' }); continue; }
       const conDiferencia = entradasDe(leg).filter(t => mesPago(t) > mes).flatMap(t => diferencias.filter(c => (t.cols.get(c) || 0) > CASI_CERO));
       const cuando = nuevo.modificado ? ` El valor se modificó por última vez el ${nuevo.modificado}${p.fechaPago(leg, mes) && nuevo.modificado > p.fechaPago(leg, mes) ? `, después de la paga del ${p.fechaPago(leg, mes)}` : ''}.` : '';
       const estimada = centavos(pagoMes * (pct || 0));
@@ -638,20 +696,21 @@ export function calcularAumentoSinRetro(p, period, notasBase = []) {
           obs: `Aumento con vigencia ${nuevo.desde} y la paga del mes salió igual que la anterior.${cuando} La diferencia tiene que salir como retroactivo en la próxima liquidación.` });
       } else {
         filas.push({ ...base, estimada, alerta: true, sugerencia: conDiferencia.length ? 'explicado' : 'real', caso: 'aumento anterior sin la diferencia pagada',
-          obs: `Aumento con vigencia ${nuevo.desde}: ${mesCorto(mes)} se liquidó igual que ${mesCorto(anterior)}${viejo && subioDespues < NO_SE_MOVIO * 5 ? ' y en las pagas siguientes tampoco se ve' : ', la suba se ve recién después'}, y no hay un retroactivo de ese mes pagado hasta ${mesCorto(period)}.${cuando}`
+          obs: `Aumento con vigencia ${nuevo.desde}: ${mesCorto(mes)} se liquidó igual que ${mesCorto(anterior)}${pagoHoy / pagoMes - 1 < NO_SE_MOVIO ? ' y en las pagas siguientes tampoco se ve' : ', la suba se ve recién después'}, y no hay un retroactivo de ese mes pagado hasta ${mesCorto(period)}.${cuando}`
             + (conDiferencia.length ? ` Cobró ${[...new Set(conDiferencia)].slice(0, 2).map(c => p.conceptosDeColumna(c).map(x => `${idNum(x.ID_CONCEPTO)} ${String(x.NOMBRE_LARGO ?? '').trim()}`)[0]).join(', ')}: puede ser la diferencia.` : '') });
       }
     }
   }
   filas.sort((a, b) => Number(b.alerta) - Number(a.alerta) || a.vigencia.localeCompare(b.vigencia) || String(a.legajo).localeCompare(String(b.legajo), 'es', { numeric: true }));
   const notas = [...notasBase];
-  const nota = `Valores cargados en la fase de alta con vigencia entre ${mesCorto(ventana.at(-1))} y ${mesCorto(period)}. El aumento cuenta como pagado si lo liquidado para el mes de la vigencia, con los retroactivos pagados hasta ${mesCorto(period)}, cambió respecto del mes anterior. No controla que el importe del retroactivo esté bien.`;
+  const nota = `Valores cargados en la fase de alta con vigencia entre ${mesCorto(ventana.at(-1))} y ${mesCorto(period)}. El aumento cuenta como pagado si lo liquidado para el mes de la vigencia, con los retroactivos pagados hasta ${mesCorto(period)}, es el valor nuevo o subió al menos la mitad del aumento. No controla que el importe del retroactivo esté bien.`;
   notas.push(nota);
   if (cont.sinHaber.size) notas.push(`Conceptos cargados que no llevan a ningún haber (indicadores, cantidades), no se miran: ${[...cont.sinHaber].sort((a, b) => Number(a[0]) - Number(b[0])).map(([id, n]) => `${id} ${p.nombreConcepto(id)}`.trim() + ` (${n})`).join(', ')}.`);
-  if (cont.nuncaSeVio) notas.push(`${plural(cont.nuncaSeVio, 'valor cargado', 'valores cargados')} con vigencia en un mes anterior sin efecto en ninguna paga y sin el valor previo en el paquete: no se sabe si era un aumento y no se ${cont.nuncaSeVio === 1 ? 'marca' : 'marcan'}.`);
+  if (cont.seMovioDistinto.size) notas.push(`Para mirar a mano: ${plural(cont.seMovioDistinto.size, 'legajo tiene', 'legajos tienen')} un aumento cargado y la paga de ese mes bajó o subió menos de la mitad (días, horas o ausencias); no se sabe si el aumento está pagado. ${nombrar(cont.seMovioDistinto)}.`);
+  if (cont.sinPrevio.size) notas.push(`${plural(cont.sinPrevio.size, 'legajo tiene', 'legajos tienen')} un valor cargado sin el valor anterior en el paquete: no se sabe si es un aumento y no se ${cont.sinPrevio.size === 1 ? 'mira' : 'miran'}.`);
   if (cont.ilegibles) notas.push(`${plural(cont.ilegibles, 'fila', 'filas')} de val_fase_alta con la fecha o el valor ilegible quedaron afuera (no se toman como cero).`);
   const base = { controlId: 'm4p_aumento_sin_retro', period, filas, notas, parametrosCliente: [] };
-  if (!conAumento.size) return { ...base, conteos: { evaluados: 0, alertas: 0 }, sinDato: `no hay aumentos cargados en la fase de alta con vigencia entre ${mesCorto(ventana.at(-1))} y ${mesCorto(period)}.` };
+  if (!conAumento.size && !cont.seMovioDistinto.size) return { ...base, conteos: { evaluados: 0, alertas: 0 }, sinDato: `no hay aumentos cargados en la fase de alta con vigencia entre ${mesCorto(ventana.at(-1))} y ${mesCorto(period)}.` };
   const marcadas = filas.filter(f => f.alerta);
   return {
     ...base, legajosAlerta: legajosDeFilas(filas),

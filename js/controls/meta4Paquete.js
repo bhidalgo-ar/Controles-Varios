@@ -1950,7 +1950,7 @@ function repetidosBancarios(p, period, legs, cbus) {
       if (!otros.length) { mismaPersona.add(leg); continue; }
       const seSabe = cuil.has(leg) && otros.every(o => cuil.has(o));
       hallazgos.push({ leg, cbu, sugerencia: seSabe ? 'real' : null,
-        obs: `El mismo CBU está en ${otros.length === 1 ? 'el legajo' : 'los legajos'} ${lista(otros)}, ${seSabe ? 'con otro CUIL: los dos pagos van a la misma cuenta y son personas distintas' : 'y no se pudo ver si es la misma persona (falta el CUIL)'}. Confirmar la cuenta con el empleado.` });
+        obs: `El mismo CBU está en ${otros.length === 1 ? 'el legajo' : 'los legajos'} ${lista(otros)}, ${seSabe ? 'con otro CUIL: son personas distintas con la misma cuenta' : 'y no se pudo ver si es la misma persona (falta el CUIL)'}. Confirmar la cuenta con el empleado.` });
     }
   }
   for (const [, ls] of agrupar(legs.filter(l => cuil.has(l)).map(l => [cuil.get(l), l]))) {
