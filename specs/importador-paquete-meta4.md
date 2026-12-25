@@ -587,8 +587,8 @@ Reglas:
 - **El documento del familiar** (`CUIL_F`) en `siradig_familiares`: la columna `CUIL` que baja el portero es la del
   empleado. El 14 empareja por la fecha de nacimiento.
 - **`sociedades`** (los nombres): el 19 no puede decir si una sociedad sin legajos es la de cierre anual o un modelo.
-- **`val_empresa` sin `ID_SOCIEDAD` ni `ID_TIPO_APLICACION`:** el 19 mira sólo los parámetros por sociedad, no lo
-  cargado por empresa, y lo dice.
+- **`val_empresa` sin `ID_SOCIEDAD` ni `ID_TIPO_APLICACION`:** el 19 controla sólo los parámetros por sociedad y lo
+  dice. Lo cargado por empresa lo usa para no marcar un hueco que está cubierto ahí (D-197).
 - **`rl_fechas` y `formulas_vigentes`** no vienen en los paquetes viejos: el 14 cuenta los meses hasta el mes del
   pago y el 19 controla todos los parámetros.
 - **`empleados`** (legajo y CUIL) no viene en los paquetes anteriores al 05/12/2026: sin ella el 13 y el 14 no
