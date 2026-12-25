@@ -1862,7 +1862,8 @@ export const CONTROL_REGISTRY = {
         + 'todos los datos de pago vigentes, también los de quien no cobró), el mismo CUIL cobrando con dos legajos de '
         + 'la misma empresa y el CBU que cambió en el mes. '
         + 'Lo que el cliente hace distinto (CBU dentro del número de cuenta, acreditación por CUIL, cuenta sueldo por '
-        + 'número, cruce del banco con el CBU) se carga como parámetro del cliente. En pantalla el CBU se muestra sólo '
+        + 'número, cruce del banco con el CBU) se carga como parámetro del cliente. Si el banco acredita por CUIL, los '
+        + 'legajos sin CBU salen en un solo aviso: no frenan el pago y hay que cargarlo antes de migrar. En pantalla el CBU se muestra sólo '
         + 'con los últimos cuatro dígitos.',
       how: [
         'Corré el paquete Meta4 del período desde el menú del cliente.',

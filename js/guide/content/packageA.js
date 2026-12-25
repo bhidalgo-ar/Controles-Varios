@@ -217,7 +217,7 @@ export const GUIDE_PACKAGE_A = {
       'El CBU se exige sólo cuando el nombre de la forma de pago dice "transferencia". A quien cobra en efectivo, cheque o depósito no se le revisa.',
       'Que el CBU sea válido no prueba que sea del empleado: el control mira el largo y los dígitos verificadores.',
       'No compara el banco cargado con el del CBU, salvo que prendas "El banco del maestro es el banco donde se acredita el sueldo" en los parámetros del cliente.',
-      'Un legajo con dos observaciones cuenta una sola vez. Los "Probablemente explicado" también cuentan, aunque prendas el parámetro. Con más del 2 % de los liquidados marcados, sale en rojo.',
+      'Un legajo con dos observaciones cuenta una vez. Si el banco acredita por CUIL (parámetro del cliente), los que no tienen CBU salen en un solo aviso y no cuentan. Con más del 2 % de los liquidados marcados, sale en rojo.',
       'Mira el dato de pago vigente al último día del mes controlado, aunque el paquete se haya bajado después y la cuenta ya haya cambiado.',
     ],
   },

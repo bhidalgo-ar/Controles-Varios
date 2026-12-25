@@ -10,7 +10,7 @@
 //
 // Controles: 01 Variación de netos, 02 Aportes con tope, 04 Sobregiros, 05
 // Vacaciones, 06 Datos bancarios, 07 Dotación, 16 Vencimientos, 17 Netos
-// imposibles y 18 Acumuladores negativos. Todo hallazgo sale "a revisar" (D3):
+// imposibles y 18 Acumuladores negativos. Todo hallazgo sale "a revisar" (D3, con la excepción de D-177):
 // el script deja una sugerencia y la pantalla la muestra al lado, pero no
 // clasifica sola.
 //
@@ -2039,6 +2039,10 @@ function runM4pBancariosCalculo(_primaryRows, _tabRows, mapping) {
   const filas = [];
   let nCbuCuenta = 0, nCruce = 0, nCruzados = 0, cambios = 0, ingresos = 0;
   const hallazgo = (base, sugerencia, obs, extra = {}) => filas.push({ ...base, alerta: true, sugerencia, obs, ...extra });
+  // Sin CBU en un cliente donde el banco acredita por CUIL (parámetro): no frena el pago, así que sale un aviso y no
+  // un legajo para revisar por cada uno (D-177). La cuenta sueldo por número sí se sigue contando: tiene
+  // excepciones, y sólo las conoce el navegador donde se cargaron.
+  const cobranPorCuil = new Set();
   for (const leg of legs) {
     const colNeto = colNetoDe(leg);
     const neto = colNeto ? centavos(p.suma(leg, period, [colNeto])) : null;
@@ -2073,8 +2077,9 @@ function runM4pBancariosCalculo(_primaryRows, _tabRows, mapping) {
         if (!cbu) {
           if (pNc && nc.length >= 22) {
             hallazgo(base, 'real', `Forma de pago por transferencia: el número de cuenta (${nc.length} caracteres) no da un CBU válido con el formato del cliente (CBU dentro del número de cuenta${ESP})`, { especifico: true });
-          } else if (pCuil) {
-            hallazgo(base, 'explicado', `Transferencia sin CBU${sb ? ' ni banco' : ''}: el banco acredita por CUIL${ESP}, no es un error de pago; falta cargar el CBU para migrar`, { especifico: true });
+          } else if (pCuil && !exceptuado) {
+            cobranPorCuil.add(leg);
+            hallazgo(base, 'explicado', `Transferencia sin CBU${sb ? ' ni banco' : ''}: el banco acredita por CUIL${ESP}, no es un error de pago; falta cargar el CBU para migrar`, { especifico: true, alerta: false });
           } else if (pCs && !sb && nc && exceptuado) {
             hallazgo(base, 'real', `Transferencia sin CBU: cuenta sueldo${delBanco}, pero el legajo está en las excepciones del cliente (cuenta_sueldo_excepciones${ESP}): la cuenta sueldo por número no lo explica${motivoExcep ? ` (${motivoExcep})` : ''}`, { especifico: true });
           } else if (pCs && !sb && nc) {
@@ -2124,7 +2129,14 @@ function runM4pBancariosCalculo(_primaryRows, _tabRows, mapping) {
     filas.push({ legajo: h.leg, forma: fp, nombreForma: formas.get(fp) || '', cbu: h.cbu, banco: String(r?.ID_BANCO ?? '').trim(),
       neto: colNeto ? centavos(p.suma(h.leg, period, [colNeto])) : null, alerta: true, sugerencia: h.sugerencia, repetido: h.cbu ? 'cbu' : 'cuil', obs: h.obs });
   }
-  filas.sort((a, b) => Number(b.alerta) - Number(a.alerta) || String(a.legajo).localeCompare(String(b.legajo)));
+  const fueraDeLegajo = [];
+  if (cobranPorCuil.size) {
+    const cuantos = `${cobranPorCuil.size} legajo${cobranPorCuil.size === 1 ? '' : 's'}`;
+    filas.push({ legajo: '', quien: 'Sin CBU, se acredita por CUIL', forma: '', nombreForma: '', cbu: '', banco: '', neto: null, alerta: false, aviso: true, sugerencia: null, especifico: true,
+      obs: `${cuantos} con transferencia y sin CBU cargado: el banco acredita por CUIL${ESP}, así que no frena el pago. Falta cargar el CBU antes de migrar. Cada uno está en la lista, con su observación.` });
+    fueraDeLegajo.push(`${cuantos} sin CBU que el banco acredita por CUIL (falta cargarlo para migrar)`);
+  }
+  filas.sort((a, b) => Number(b.alerta) - Number(a.alerta) || Number(!!b.aviso) - Number(!!a.aviso) || String(a.legajo).localeCompare(String(b.legajo)));
   const conAlerta = new Set(filas.filter(f => f.alerta).map(f => f.legajo));
   const notas = contexto(p);
   notas.push(`Mismo CBU en dos legajos: se compara a quien cobró en el mes contra todos los datos de pago vigentes. ${repetidos.hayCuil
@@ -2148,7 +2160,7 @@ function runM4pBancariosCalculo(_primaryRows, _tabRows, mapping) {
     ? `Cambios de dato de pago por fecha de última modificación: ${cambios}; no se cuentan ${ingresos} ingresos del mes (primera carga).`
     : 'El paquete no trae la fecha de última modificación de los datos de pago (FEC_ULT_ACTUALIZAC): no se pueden ver los cambios de CBU del mes.');
   return {
-    controlId: 'm4p_bancarios', period, filas, notas, parametrosCliente, legajosAlerta: [...conAlerta].map(String),
+    controlId: 'm4p_bancarios', period, filas, notas, parametrosCliente, fueraDeLegajo, legajosAlerta: [...conAlerta].map(String),
     conteos: { evaluados: legs.length, alertas: conAlerta.size },
   };
 }
