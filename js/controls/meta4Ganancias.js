@@ -114,7 +114,7 @@ export function leerRecibos(p, period) {
 export function marcas(p, period) {
   const ids = (prueba) => p.totalesPorNombre(prueba);
   const quiere = {
-    haberes: ids(n => n === 'haberes'), prorratea: ids(n => /^haberes imp prorr/.test(n)), sac: ids(n => /^s ?a ?c pagados/.test(n)), exento: ids(n => /^conceptos exentos/.test(n)),
+    haberes: ids(n => n === 'haberes'), prorratea: ids(n => /^haberes imp prorr/.test(n)), sac: ids(n => /^s ?a ?c pagados?\b/.test(n)), exento: ids(n => /^conceptos exentos/.test(n)),
     seguro: ids(n => /^total mensual seguro vida/.test(n)), sepelio: ids(n => /^total mensual seguro sepelio/.test(n)),
     prepaga: ids(n => /^ig total diferencia plan de salud/.test(n)),
   };

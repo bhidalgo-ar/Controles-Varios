@@ -19,6 +19,7 @@ Más de lo que apareció al correr todo 2026 con el paquete de Meta4:
   cliente hizo todo el año (D-194).
 - **Ganancias, lo liquidado contra lo tomado:** si el aporte sobre el SAC guardado con fecha de un año anterior lo tomó la fila de este año, no se marca; y si
   a uno no se lo tomó y al resto sí, lo dice con esas palabras (D-194).
+- **Ganancias en Coty:** el total del SAC se llama en singular y no se encontraba; a unos 55 legajos por mes no se les miraba el tope del 35 %.
 
 ### fix(paquete-meta4): Ganancias en AYSA, Ford, TPA y Copetro, que marcaba a casi todos — 2026-12-25
 

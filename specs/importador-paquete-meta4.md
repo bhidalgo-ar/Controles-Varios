@@ -1690,6 +1690,9 @@ un legajo de PGI 10/2025 con un concepto que aparece por primera vez. Se auditó
 todos por el Anssal y ahora cierran, menos: un legajo en AYSA en septiembre, octubre y diciembre (el aporte del SAC al irse) y 31 de 49 en TPA en junio, cuando se
 liquidó a la vez algo de junio de 2025 y parte del aporte sobre el SAC quedó con esa fecha o no se tomó. Lowsedo marca 2 o 3 por mes.
 
+**Campari no deduce la cuota sindical.** Marca a los 43 a 47 legajos que la tienen, todos los meses. No es el control: la fórmula del 6070 en esa base corta en cero
+salvo para un tipo de empleado, y lo descontado queda sólo en el 7530. Falta que Willy diga si es a propósito.
+
 **Límites conocidos, sin caso real:** una base que imprima el 6041 completo y además el Anssal marcaría a todos; la baja con la final pagada el mes siguiente se marca hasta que esté esa final (la fila lo dice); al legajo sin fila en
 `fases_alta` no se le controla la final; y dos legajos que sean los únicos de un pago sin acumulado se toman como liquidación borrada.
 
@@ -1727,6 +1730,8 @@ las variaciones.
 | Bonafide | junio 1: un seguro de vida que no entró en la cuenta y se corrige en julio | 0 a 6 de 9 |
 | PGI | 0 marcados | 3 a 13 de 11 a 20 |
 | Copetro (D-191) | marzo 20 de 118 (el pago del bono no devolvió, se compensa en abril), julio 47 con la tabla del semestre anterior, junio, agosto y diciembre 1; el resto, 0 | sin revisar |
+| Campari | de 1 a 2 por mes, y 7 en abril y 6 en junio (sobre todo, más del 35 %) | sin revisar |
+| Coty, enero a julio | julio 2, bajas con la tabla del primer semestre; el resto, 0 | sin revisar |
 | Plastic Florida (D-194) | enero 38 (el pago del 20 no retiene y no hay un mes anterior con qué compararlo), julio 19 con la tabla del semestre anterior; el resto, de 1 a 3 | sin revisar |
 | AYSA, Ford, TPA, Lowsedo | Ford 2 y Lowsedo 1, desde febrero; AYSA y TPA, 0 | sin revisar |
 

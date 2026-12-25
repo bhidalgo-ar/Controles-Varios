@@ -130,6 +130,8 @@ const SAC_COLS = { JUBILACION_SAC: 55000, LEY_19032_SAC: 15000, OBRA_SOCIAL_SAC:
 {
   const r = correr(con(pago('1', DIA, conSac(), tomado(1000000, SAC_COLS))));
   assert('el aporte sobre el SAC que Meta4 no toma con el recibo no se marca (con el Anssal aparte), y se dice', !r.marcadas.length && /1 legajo tiene una diferencia en los aportes que es, justa, la del SAC/.test(r.notas), [r.marcadas, r.notas]);
+  const uno = correr(con(pago('1', DIA, conSac(), tomado(1000000, SAC_COLS))), { base: { ...BASE, totales: BASE.totales.map(t => (t.N_TOTAL === 'S.A.C. Pagados' ? { ...t, N_TOTAL: 'S.A.C. Pagado' } : t)) } });
+  assert('D-194: el total del SAC en singular es el mismo', /El SAC pagado \(3613/.test(uno.notas) && !uno.res.filas.length, [uno.res.filas, uno.notas]);
   assert('el SAC pagado no se compara, y se dice cuál es', /El SAC pagado \(3613 S\.A\.C\. 1er\. Semestre\) no se compara/.test(r.notas));
   const otra = correr(con(pago('1', DIA, conSac(), tomado(1000000, { ...SAC_COLS, TOT_JUBILACION: 109000 }))));
   assert('si la diferencia no es justa la del SAC, se marca', otra.marcadas.length === 1 && otra.marcadas[0].renglon === 'Jubilación y ley 19.032' && /De la diferencia, -15\.000,00 es el aporte sobre el SAC/.test(otra.marcadas[0].obs), otra.marcadas);
