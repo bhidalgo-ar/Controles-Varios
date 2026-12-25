@@ -172,11 +172,24 @@ const nov = (cambios = {}) => TODOS.map(l => mes(l, 11, ...(cambios[l] || [])));
   const dos = (acumula) => correr('impuesto', nov().flatMap(q => {
     if (q.legajo !== '2') return [q];
     const mitad = 50000, antes = r2(q.acum.IMPUESTO_TOTAL - q.acum.IMPUESTO);
-    return [{ ...q, dia: '2026-11-18', acum: { ...q.acum, IMPUESTO: mitad, ACM_IMPUESTO: antes } }, { ...q, acum: { ...q.acum, IMPUESTO: r2(q.acum.IMPUESTO - (acumula ? mitad : 0)), ACM_IMPUESTO: antes + (acumula ? mitad : 0) } }];
+    return [{ ...q, dia: '2026-11-18', acum: { ...q.acum, TOT_CON_IMP: 2500000, IG_TOT_C_IM_ST: 52500000, IMPUESTO: mitad, ACM_IMPUESTO: antes } }, { ...q, acum: { ...q.acum, TOT_CON_IMP: 2500000, IMPUESTO: r2(q.acum.IMPUESTO - (acumula ? mitad : 0)), ACM_IMPUESTO: antes + (acumula ? mitad : 0) } }];
   }).map(q => (q.legajo === '2' ? q : { ...q, acum: { ...q.acum, ACM_IMPUESTO: r2(q.acum.IMPUESTO_TOTAL - q.acum.IMPUESTO) } })));
   assert('dos liquidaciones que se encadenan bien no se marcan', !dos(true).marcadas.length, dos(true).res.filas);
   const [olvido] = dos(false).marcadas;
   assert('si la segunda retiene de nuevo lo que ya retuvo la primera, se marca con el efecto', olvido?.caso === 'no contó todo lo retenido antes' && olvido.efecto === 50000, dos(false).res.filas);
+  // La final se calculó como si la mensual, pagada tres días antes, no existiera: ni sus haberes ni lo que retuvo.
+  const salteo = (retuvo, sac = 0, previos = 0) => {
+    const oct = mes('2', 10), mensual = mes('2', 11), final = mes('2', 11, { bruto: 58000000, sueldo: 8000000, antes: oct.acum.IMPUESTO_TOTAL });
+    const previo = { ACM_IMPUESTO: r2(oct.acum.IMPUESTO_TOTAL - previos) }, resto = [1, 3].flatMap(l => [mes(String(l), 10), mes(String(l), 11)]).map(q => ({ ...q, acum: { ...q.acum, ACM_IMPUESTO: r2(q.acum.IMPUESTO_TOTAL - q.acum.IMPUESTO) } }));
+    return correr('impuesto', [...resto, { ...oct, acum: { ...oct.acum, IMPUESTO: oct.acum.IMPUESTO_TOTAL, ACM_IMPUESTO: 0 } }, { ...mensual, acum: { ...mensual.acum, ACM_IMPUESTO: oct.acum.IMPUESTO_TOTAL, TOT_SAC_PRORRA: sac } },
+      { ...final, dia: '2026-11-28', acum: { ...final.acum, ...previo, IMPUESTO: retuvo ?? r2(final.acum.IMPUESTO + previos) } }], { cambio: t => ({ ...t, rl_columnas: [...t.rl_columnas, { tabla: 'RL', columna: 'TOT_SAC_PRORRA' }] }), altas: { 2: '2026-10-01' }, bajas: { 2: '2026-11-28' } });
+  };
+  const [salto] = salteo().marcadas, impuestoDe = (bruto) => recalcular({ anio: 2026, mes: 11, bruto, aportes: r2(bruto * 0.17), generales: 0, cargas: 0 }).determinado;
+  const deMenos = r2(impuestoDe(58000000) - impuestoDe(63000000) + mes('2', 11).acum.IMPUESTO);
+  assert('si la final salteó el pago anterior entero, lo dice y cuenta también sus haberes: se retuvo de menos, no de más',
+    salto?.caso === 'no contó el pago anterior' && deMenos < 0 && cerca(salto.efecto, deMenos) && /25\/11/.test(salto.obs) && /de menos/.test(salto.obs), [salteo().res.filas, deMenos]);
+  assert('si la retención tampoco sale de la cuenta que hizo, no se lo atribuye a ese pago', salteo(0).marcadas.length > 0 && !salteo(0).marcadas.some(f => f.caso === 'no contó el pago anterior'), salteo(0).res.filas);
+  for (const [que, x] of [['ese pago trajo aguinaldo', [undefined, 1000000]], ['falta contar algo más que ese pago', [undefined, 0, 300000]]]) assert(`si ${que}, no da un importe`, salteo(...x).marcadas.length > 0 && !salteo(...x).marcadas.some(f => f.caso === 'no contó el pago anterior'), salteo(...x).res.filas);
   // Un pago especial con la cuenta hecha y sin retener ni devolver a nadie: lo que se marca es que puede faltar la mensual.
   const especial = correr('impuesto', TODOS.map(l => { const q = mes(l, 11); return { ...q, acum: { ...q.acum, IMPUESTO: 0, ACM_IMPUESTO: q.acum.IMPUESTO_TOTAL + 1000 } }; }));
   assert('si a nadie se le retuvo ni devolvió, dice que puede faltar la liquidación del mes', especial.marcadas.length === 3 && especial.marcadas.every(f => /puede faltar la liquidación del mes/.test(f.obs)), especial.marcadas);

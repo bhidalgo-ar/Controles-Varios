@@ -477,7 +477,18 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
     // Cuando el sistema informa lo retenido antes, alcanza con el mes anterior: cada mes se mira contra el que lo precede.
     if (informado ? previo.afuera === null : !previo.completo) cuenta.sinAnteriores.push(legajo);
     let afuera = previo.afuera;
-    if (afuera !== null && afuera < -TOL) {
+    // Si la final salteó el pago anterior entero, tampoco contó sus haberes: devolver sólo lo retenido sería otro error. Vale si la
+    // retención sale de la cuenta que hizo; si no, el problema es otro. Donde el sistema informa lo retenido antes puede ser un archivo viejo.
+    const salteado = !final || informado || afuera === null || difiere(r.IMPUESTO_TOTAL - contaba - r.IMPUESTO) ? null : pagoSalteado(suyas, r, anio, enModo, afuera);
+    if (salteado) {
+      const conPago = conLoTomado({ ...r, IG_TOT_C_IM_ST: r.IG_TOT_C_IM_ST + salteado.TOT_CON_IMP, IG_TOT_JUB_ST: r.IG_TOT_JUB_ST + aportesDelPago(salteado) }, mes, anio, enModo);
+      const debia = retencion(conPago, centavos(contaba - afuera - conCalculo.slice(0, -1).reduce((a, f) => a + f.IMPUESTO, 0)));
+      const efecto = centavos(retenido - debia), delPago = `${dia(salteado.FEC_PAGO)}/${String(salteado.FEC_PAGO).slice(5, 7)}`;
+      if (difiere(efecto)) poner({ paso: 'Retención del mes', corresponde: debia, sistema: centavos(retenido), dif: efecto, efecto, caso: 'no contó el pago anterior',
+        obs: `No contó el pago del ${delPago}: ni sus haberes (${pesos(salteado.TOT_CON_IMP)}), ni sus aportes, ni ${salteado.IMPUESTO < 0 ? 'lo que devolvió' : 'lo que retuvo'} (${pesos(Math.abs(salteado.IMPUESTO))}). Contándolo, en el mes correspondía ${debia < 0 ? 'devolver' : 'retener'} ${pesos(Math.abs(debia))} y se ${retenido < 0 ? 'devolvió' : 'retuvo'} ${pesos(Math.abs(retenido))}. Le quedaron retenidos ${pesos(Math.abs(efecto))} de ${efecto < 0 ? 'menos' : 'más'}.` });
+      afuera = null;                      // ya está dicho
+      if (propia && propia.i !== 2) { const [caso, obs] = porQuePropia(); poner({ ...propia, caso, obs }); }
+    } else if (afuera !== null && afuera < -TOL) {
       const deberia = centavos(contaba - afuera), delMesAntes = conCalculo.slice(0, -1).reduce((a, f) => a + f.IMPUESTO, 0);
       const pasoElTope = tope !== null && retenido > tope + TOL ? ` Además pasó el 35 % de lo que cobró: el tope es ${pesos(tope)}.` : '';
       const correspondia = retencion(sis, centavos(deberia - delMesAntes));
@@ -643,6 +654,23 @@ function porPersonaLiquidado(p, period) {
 
 /** ¿Están los pagos del año hasta `r`? Si el sistema no lo dice: la primera fila es de enero, para Ganancias, o del mes en que ingresó. */
 const desdeElPrincipio = (primera, anio, r) => r.DESDE_EL_PRINCIPIO ?? (delMesFiscal(primera) === `${anio}-01` || String(primera.FEC_ALTA_EMPLEADO || '').slice(0, 7) === String(primera.FEC_PAGO).slice(0, 7));
+
+/** Los aportes de un pago. Si falta uno no se sabe. */
+const aportesDelPago = (f) => { const v = [f.TOT_JUBILACION, f.TOT_LEY_19032, f.TOT_OBRA_SOC]; return v.some(x => (x ?? null) === null) ? null : v.reduce((a, x) => a + x, 0); };
+/**
+ * El pago anterior del mismo año, si la final lo salteó entero: el bruto, los aportes y lo retenido acumulados (`afuera`) salen iguales que si
+ * no hubiera existido. Sin eso exacto, o si ese pago trajo SAC, que se reparte en el año y no se sabe cómo le habría tocado, null.
+ */
+function pagoSalteado(suyas, r, anio, modo, afuera) {
+  const [previo, antes] = [null, null, ...suyas.filter(f => f !== r && delMesFiscal(f).startsWith(`${anio}-`) && enOrdenDeCuenta(f, r) <= 0 && controlable(f) && !faltantes(f).length && calculo(f))].slice(-2);
+  if (!antes || antes.FEC_PAGO >= r.FEC_PAGO || !difiere(antes.TOT_CON_IMP || 0) || (r.TOT_CON_IMP ?? null) === null || difiere(afuera + antes.IMPUESTO)) return null;
+  if (difiere((antes.TOT_SAC_PRORRA || 0) - (previo?.TOT_SAC_PRORRA || 0))) return null;
+  // El SAC cambia de un pago a otro: se compara sin él.
+  const acum = (f) => { const ba = brutoYAportes(f, modo); return ba && { bruto: ba.bruto - (f.TOT_SAC_PRORRA || 0) - (f.IG_SAC_PRES || 0), aportes: ba.aportes - f.IG_RET_PRES }; };
+  const a = acum(antes), b = acum(r), [suyos, deR] = [antes, r].map(aportesDelPago);
+  if (!a || !b || suyos === null || deR === null) return null;
+  return !difiere(a.bruto + r.TOT_CON_IMP - b.bruto - antes.TOT_CON_IMP) && !difiere(a.aportes + deR - b.aportes - suyos) ? antes : null;
+}
 
 /**
  * Lo que el sistema cuenta como ya retenido (`contaba`) y no sale de los pagos anteriores ni de otro empleo: en negativo, le falta contar.
