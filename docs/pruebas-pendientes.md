@@ -1320,7 +1320,7 @@ de arriba en «Paquete Meta4».
 | Probá | Está bien si | Está mal si |
 | --- | --- | --- |
 | Piano, GSMA o Bonafide 11/2026 | Corre, sin legajos marcados, y las notas dan los totales de los dos lados | Pide un archivo o marca a todos |
-| PGI 12/2025 | Marca cinco bajas de diciembre por el aporte sobre el SAC, y lista el 3316 para revisar | Marca a los que siguen |
+| PGI 12/2025 | Marca cinco bajas de diciembre por el aporte sobre el SAC (para Guille, error de liquidación), y lista el 3316 para revisar | Marca a los que siguen |
 | Uno de esos cinco, contra Meta4 | El aporte sobre el SAC está descontado y no figura en el acumulado de Ganancias | Figura tomado en otro pago |
 
 **Ganancias recalculado, contra los meses anteriores, y SIRADIG (D-188), nuevo al 2026-12-25.** Hace falta el ZIP del F.572 de Piano o de Florida.
