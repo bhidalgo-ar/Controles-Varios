@@ -291,6 +291,19 @@ const nov = (cambios = {}) => TODOS.map(l => mes(l, 11, ...(cambios[l] || [])));
   assert('declaró un hijo y Meta4 no lo dedujo', marcadas.length === 1 && f.legajo === '2' && f.paso === 'Ganancia sujeta a impuesto' && cerca(f.dif, r2(NOV.hijo * 13 / 12)) && /Hijos: corresponde 2\.414\.706,87 y se tomó 0,00/.test(f.obs), marcadas);
   const otroEmpleo = correr('impuesto', anio.map(q => (q.legajo === '3' ? { ...q, acum: { ...q.acum, IMP_ANT_EMP: 40000, IMPUESTO: r2(q.acum.IMPUESTO - (q.dia === DIA(1) ? 40000 : 0)) } } : q)));
   assert('lo que retuvo un empleador anterior, si la base lo dice, no se avisa como de origen desconocido', !otroEmpleo.res.filas.length, otroEmpleo.res.filas);
+  // Otra base lo guarda aparte: lo retenido en el año no lo trae, y la retención sale de restar los dos.
+  const aparte = (r) => anio.map(q => (q.legajo === '3' ? { ...q, acum: { ...q.acum, IMP_ANT_EMP: 40000, ACM_IMPUESTO: r2(q.acum.ACM_IMPUESTO - 40000 - (q.dia === DIA(11) ? r : 0)), IMPUESTO: r2(q.acum.IMPUESTO - (q.dia === DIA(1) ? 40000 : 0) - (q.dia === DIA(11) ? r : 0)) } } : q));
+  const queda = correr('impuesto', aparte(0));
+  assert('una base que guarda aparte lo que retuvo otro empleador no marca a nadie', !queda.marcadas.length, queda.res.filas);
+  assert('y si la retención está mal la marca igual', correr('impuesto', aparte(7000)).marcadas.map(f => f.legajo).join() === '3', correr('impuesto', aparte(7000)).res.filas);
+  const anual = aparte(0).map(q => (q.legajo === '3' && q.dia === DIA(11) ? { ...q, acum: { ...q.acum, ACM_IMPUESTO: r2(q.acum.ACM_IMPUESTO + 40000) } } : q));
+  assert('en esa base, un pago que ya lo trae adentro no lo suma dos veces', !correr('impuesto', anual).marcadas.length, correr('impuesto', anual).res.filas);
+  // La indumentaria y el seguro mixto se llaman distinto según la base.
+  for (const [columna, nombre] of [['IG_INDUMEN', 'indumentaria'], ['IG_INDUMENTARIA', 'indumentaria'], ['IG_SEGURO_MIXT', 'seguro mixto'], ['IG_SEGURO_MIXTO', 'seguro mixto']]) {
+    const conDed = nov().map(q => { const c = mes(q.legajo, 11, { seguro: 300000 }).acum; return { ...q, acum: { ...c, IG_SEGURO_REMUN: 0, [columna]: c.IG_SEGURO_REMUN } }; });
+    const d = correr('impuesto', conDed, { cambio: t => ({ ...t, rl_columnas: [...t.rl_columnas, { tabla: 'RL3', columna }] }) });
+    assert(`lee ${nombre} de la columna ${columna}`, !d.marcadas.length && d.res.conteos?.evaluados === conDed.length, d.res);
+  }
   // El sistema se olvida de contar 100.000 que ya retuvo, y los retiene de nuevo.
   const deNuevo = (pagos, x = 100000) => pagos.map(q => (q.legajo === '3' && q.dia === DIA(11) ? { ...q, acum: { ...q.acum, IMPUESTO: r2(q.acum.IMPUESTO + x) } } : q));
   const desde = (m) => anio.filter(q => q.dia >= DIA(m));

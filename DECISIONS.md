@@ -6301,3 +6301,16 @@ otras del mes siguiente, se ven sólo al controlar el primero.
   si está adentro: va aparte sólo si así da justo lo que Ganancias tomó, y sale una nota.
 
 **Lo que se resigna:** si un cliente se olvidó de retener en el último pago del año a toda la nómina, sale como aviso y no como diferencia.
+
+---
+
+## D-196 — Lo que retuvo el empleador anterior: adentro o aparte, según la base
+
+**Fecha:** 25/12/2026 · **Decidió:** la sesión, con la fórmula de Meta4 de catorce bases a la vista.
+
+La fórmula del impuesto resta dos cosas: lo retenido en el año y lo que retuvo el empleador anterior (concepto 5015). La columna con lo retenido en el año
+(5011) en nueve bases ya trae sumado al empleador anterior y en otras cinco no, y una de éstas lo suma sólo en la liquidación anual. **Se mira con cuál de las dos maneras cierran más filas,** como se hace para saber si
+el acumulado incluye la corrida, y si va aparte se suma antes de hacer la cuenta, salvo
+en el pago que ya cierra sin sumarlo. No se lee de la fórmula porque cada cliente la tiene escrita distinto.
+
+Los nombres de columna que cambian de una base a otra se agregan a la lista de equivalencias cuando aparecen; no se buscan por parecido.
