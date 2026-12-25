@@ -5869,8 +5869,6 @@ Los demás clientes de Meta4 con paquete (Aysa, Bonafide, Campari, DLA, GSMA, TI
 **Lo que se resigna:** un feriado que se paga aparte puede tapar una baja del sueldo, hasta por lo que vale el feriado. Las 19 que salen en Meta4
 variaban entre 10 y 17 %; 13 son de Copetro, con jornalizados: en la mayoría el jornal baja cuando sube el feriado. El script de Python no tiene esta regla.
 
----
-
 ## D-174 — Valores forzados: el valor cargado que Meta4 calcula con otros conceptos es un aviso, no una marca por legajo
 
 **Fecha:** 24/12/2026 · **Decidió:** Willy (tarjeta: «Sí, un aviso por concepto, y publicalo»).
@@ -5897,6 +5895,38 @@ desde el 41 no quedaban en el Excel. Por eso la lectura de la fórmula se rehíz
 fórmulas al azar: cuando dice «calculada», cambiar el valor cargado nunca cambia lo que se paga.
 
 **Lo que se resigna:** si a todos los legajos les falta pagar un valor viejo y la fórmula lo calcula con otros conceptos, sale en un aviso y no en rojo.
+
+---
+
+## D-175 — Novedades de Axton: un archivo por unidad organizativa, todos en la misma corrida
+
+**Fecha:** 24/12/2026 · **Decidió:** Willy, que los tome todos juntos; la sesión, cómo. Reemplaza «una UO por corrida» de D-070.
+
+SIASA carga cuatro planillas y cuatro importadores por mes, uno por unidad organizativa, y un solo Tabulado con toda la gente. De a uno, el cruce contra
+la liquidación marcaba como «liquidado sin novedad» a todos los de las otras tres unidades.
+
+**Cómo queda**
+
+- La planilla, el importador ya armado y el importador del período reciben varios archivos. Con uno solo, todo sigue igual.
+- **El control es uno y los importadores son varios.** Axton los recibe por unidad: juntarlos en un archivo no sirve. Cada uno se arma con su planilla
+  sola, así lleva sólo sus conceptos y su gente, y los totales de la corrida son la suma de esos archivos.
+- **Cada cosa lleva de qué archivo salió.** La fila 4 y la columna R están en las cuatro planillas, y la misma letra es otro concepto en cada una.
+- **El número de la unidad** no está en la planilla de SIASA. Se toma del importador ya armado que lleve el mismo nombre de unidad. Si hay dos con el
+  mismo nombre y distinto número, queda sin número.
+- **Un legajo en dos planillas** no se junta en una sola: sale en los dos importadores, con aviso y sin verde. Puede haber cambiado de unidad o estar
+  cargado dos veces, y eso lo sabe el analista.
+- **Un legajo que en el importador armado está en otra unidad** cuenta como diferencia aunque sus novedades coincidan.
+- **Una planilla sin novedades** se informa y no cambia el color: puede ser una unidad sin novedades en el mes.
+- La unidad que se escribe a mano en el Paso 2 vale para una planilla sola. Con varias, manda la que trae cada una.
+
+**Descartado:** un importador único con todas las unidades (Axton no lo recibe así) y adivinar a qué unidad pertenece un legajo por el Tabulado.
+
+**Verificado** con SIASA 11/2026: 1.465 novedades leídas, las mismas juntas que de a una; los cuatro números de unidad salen bien; en Novedades vs
+Liquidación, 36 coinciden y 2 difieren de las dos formas, y las 213 «liquidado sin novedad» falsas desaparecen. Ese cruce se hizo sin el Totales de
+Concepto, porque el que guarda el equipo es el resumen sin legajos.
+
+**Lo que falta para que el generador le sirva a SIASA:** en su planilla la plata viene como número suelto y viaja como cantidad, los ceros viajan como
+novedad, y hay columnas con código que no van al importador y no se pueden sacar.
 
 ---
 

@@ -19,6 +19,7 @@
 import { runNovedadesImportador, renderNovedadesImportadorResults, summarizeNovedadesImportador,
          DEFAULT_NOVEDADES_CONFIG }
   from '../../../js/controls/novedadesImportador.js';
+import { mergeExpNov } from '../../../js/parsers/expNovParser.js';
 
 const celda = (legajo, codigo, cantidad, importe, fila, letraCol) => ({
   legajo, codigo, cantidad, importe,
@@ -84,10 +85,24 @@ const f2ArmadoRows = novedades
   .filter(n => n.legajo !== '12')
   .map(n => (n.legajo === '2' && n.codigo === '1000' ? { ...n, importe: n.importe - 900 } : n));
 
-const results = runNovedadesImportador(novedades, [], {
+// `?varias`: dos planillas juntas, una por unidad organizativa (D-175). Al legajo 12 lo cargaron en las dos.
+const deLaPlanilla = (fileName, nro, nombre, esDeEsta) => ({
+  fileName,
+  parsedRows: novedades.filter(n => esDeEsta(Number(n.legajo))),
+  parseMetadata: {
+    ...parseMetadata, unidadOrganizativa: { numero: nro, nombre: `EMPRESA INVENTADA SA » Unidad Principal » ${nombre}` },
+    empleados: empleados.filter(e => esDeEsta(Number(e.legajo))), avisos: [], filasSinLegajo: [], noParseables: [],
+  },
+});
+const entrada = !new URLSearchParams(location.search).has('varias')
+  ? { parsedRows: novedades, parseMetadata }
+  : mergeExpNov([deLaPlanilla('choferes.xlsx', '4', 'CHOFERES', l => l <= 6 || l === 12),
+    deLaPlanilla('fuera de convenio.xlsx', null, 'FUERA DE CONVENIO', l => l > 6)]);
+
+const results = runNovedadesImportador(entrada.parsedRows, [], {
   period: '2026-07',
   legajoKeyMode: 'sin_ceros',
-  novedadesMeta: parseMetadata,
+  novedadesMeta: entrada.parseMetadata,
   novedadesConfig: DEFAULT_NOVEDADES_CONFIG(),
   f2ArmadoRows,
 });

@@ -506,7 +506,7 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
     // El nombre sin la sigla del reporte no frena la carga de varios (sería un
     // diálogo por archivo), pero se avisa en la casilla y en la corrida, como
     // en la carga de uno solo (D-036). CONTA nunca lo tuvo y sigue sin tenerlo.
-    const sinSigla = needsMapping
+    const sinSigla = needsMapping || copy.avisaNombre
       ? entries.filter(e => !nameMatchesSiglas(e.fileName, siglasFor(fileType))).map(e => e.fileName)
       : [];
     const data = {
@@ -810,7 +810,7 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
               ${archivosHtml}
             </div>
             <div class="dropzone__meta">
-              <span>${escHtml(copy.rowsLabel(filas))}</span>
+              <span>${escHtml(copy.rowsLabel(filas, data?.parseMetadata))}</span>
               ${descartadas > 0
                 ? `<span>·</span><span class="dropzone__warnchip">${descartadas} sin CC descartadas</span>`
                 : ''}

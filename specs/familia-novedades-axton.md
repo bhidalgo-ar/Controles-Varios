@@ -290,12 +290,12 @@ al que cargárselo (una fila sin legajo, una columna sin código), el control no
 sale en verde; si no entró ninguna novedad, sale «Sin controlar» (D-140). Si el archivo generado no cuadra
 contra la planilla leída, se marcan todos: el importador entero es sospechoso.
 
-**Una UO por corrida.** La planilla del cliente cubre una unidad organizativa
-—así están guardadas las de SIASA, una carpeta por UO— y el `F2` sale por UO. Con
-4 UOs son 4 corridas, una por planilla. La UO sale de la fila 1 del archivo o de
-lo que el analista carga en el Paso 2; si no la declara nadie, el importador se
-genera igual y se avisa. Una planilla con varias UOs adentro necesitaría que el
-lector devuelva la UO por empleado, que hoy no existe.
+**Un importador por UO, todas en la misma corrida** (24/12/2026, D-175; antes era una corrida por UO). La planilla del cliente
+cubre una unidad organizativa y el `F2` sale por UO. Con 4 UOs se sueltan las 4 planillas juntas en el mismo casillero y el
+control arma 4 archivos. La UO sale de la fila 1 de cada archivo; con una sola planilla también se puede escribir en el Paso 2.
+Si el archivo trae el nombre y no el número, el número se toma del importador ya armado de la misma UO. Si no la declara
+nadie, el importador se genera igual y se avisa. Una planilla con varias UOs adentro necesitaría que el lector devuelva la UO
+por empleado, que hoy no existe. Novedades vs Liquidación recibe los importadores de la misma manera.
 
 Contrato escrito como test ejecutable en `tests/novedadesImportadorControl.test.js`
 (72 asserts, datos inventados), en la cadena de `package.json`, más
@@ -311,6 +311,9 @@ y un contrato describe un juego fijo de columnas. Mismo caso que
 
 #### Lo que N1 espera de un archivo real (D-064 — no se generaliza sin confirmación)
 
+0. **Visto con SIASA 11/2026 (24/12):** el F2 que baja Axton lleva en la fila 1 la etiqueta «Fecha» antes de la fecha, y en la
+   fila 2 nueve columnas fijas antes de los conceptos: Legajo, LNodNro, Apellido y Nombres, Cliente, U.O. Cliente, Sueldo, Fecha
+   Ingreso, Fecha Egreso y Fecha Ultimo Pago. El que arma la app lleva sólo Legajo y Apellido y Nombres.
 1. **Un F2 real de una UO de SIASA 07/2026** (o de Merz) para confirmar el layout
    de arriba: si Axton espera otra cosa —otra fila de metadata, otro rótulo de
    encabezado, la fila de criollo presente— el archivo generado se rechaza al
