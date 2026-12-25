@@ -43,9 +43,9 @@ export function estadoDelMes(resultados, hayCorrida) {
  * @returns {'paquete'|'controles'}
  */
 export function porDondeEmpieza(client, corridas, configPorControl = new Map()) {
-  if (client.sourceSystem !== 'meta4') return 'controles';
   const ultima = corridas.find(r => r.selectedControls?.some(id => CONTROL_REGISTRY[id]));
   if (ultima) return ultima.selectedControls.some(id => CONTROL_REGISTRY[id]?.paquete) ? 'paquete' : 'controles';
+  if (client.sourceSystem !== 'meta4') return 'controles';
   const suyos = Object.values(CONTROL_REGISTRY).filter(c => controlAppliesToClient(c, client, configPorControl.get(c.id)));
   return suyos.some(c => !c.paquete) ? 'controles' : 'paquete';
 }

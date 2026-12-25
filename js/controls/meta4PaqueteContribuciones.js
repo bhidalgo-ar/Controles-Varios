@@ -1576,7 +1576,7 @@ export const COLUMNAS_CONTRIBUCIONES = {
     texto('concepto', 'Concepto', 'Contribución'),
     texto('pago', 'Fecha de pago', 'Contribución', { close: true }),
     importe('liquidado', 'Liquidado', 'Importe'),
-    importe('esperado', 'Esperado', 'Importe', { sub: 'según lo cargado en Meta4 o el mes anterior' }),
+    importe('esperado', 'Esperado', 'Importe', { sub: 'según lo cargado en el sistema o el mes anterior' }),
     importe('diferencia', 'Diferencia', 'Importe', { close: true }),
     obs, sug],
 };

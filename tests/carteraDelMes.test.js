@@ -30,7 +30,8 @@ const meta4 = { code: 'BANFIELD', sourceSystem: 'meta4', ccts: [], attributes: {
 assert('como la última vez: paquete', porDondeEmpieza(meta4, [{ selectedControls: ['m4p_netos'] }, { selectedControls: ['brutos'] }]) === 'paquete');
 assert('como la última vez: controles', porDondeEmpieza(meta4, [{ selectedControls: ['brutos'] }, { selectedControls: ['m4p_netos'] }]) === 'controles');
 assert('una corrida de un control que ya no existe no decide', porDondeEmpieza(meta4, [{ selectedControls: ['no_existe'] }, { selectedControls: ['m4p_netos'] }]) === 'paquete');
-assert('Axton nunca arranca por el Paquete Meta4', porDondeEmpieza({ ...meta4, sourceSystem: 'axton' }, [{ selectedControls: ['m4p_netos'] }]) === 'controles');
+assert('Axton sin corridas arranca eligiendo controles', porDondeEmpieza({ ...meta4, sourceSystem: 'axton' }, []) === 'controles');
+assert('Axton que ya corrió su paquete vuelve a su paquete', porDondeEmpieza({ ...meta4, sourceSystem: 'axton' }, [{ selectedControls: ['m4p_netos'] }]) === 'paquete');
 assert('sin historial y sin controles propios va al paquete', porDondeEmpieza(meta4, []) === 'paquete');
 assert('sin historial y con un control propio, a elegir', porDondeEmpieza(meta4, [], new Map([['brutos', { status: 'forzado_activo' }]])) === 'controles');
 
