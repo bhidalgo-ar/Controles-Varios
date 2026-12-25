@@ -62,7 +62,9 @@ const PASOS_FORMULA = 3;
  * la columna sale del catálogo del paquete. Los mismos números están en las 15
  * bases que se miraron el 24/12/2026.
  */
-const BASE_SAC = '3600', DIAS_DESCUENTO_SAC = '580', REMUNERATIVO = '5840';
+const BASE_SAC = '3600', DIAS_DESCUENTO_SAC = '580', REMUNERATIVO = '5840', NETO = '9000';
+/** El total de jubilación del empleado y, para las bases que no lo guardan, sus partes. */
+const JUBILACION = ['6005', '6000', '6002', '6003'];
 /** Lo que hay clientes que dejan afuera del SAC: el plus vacacional y las vacaciones devengadas, que en el mes de las vacaciones pueden estar dos veces en la base. */
 const VACACIONES_EN_BASE = ['3556', '3560'];
 /** El SAC de una liquidación final: si está pagado, la relación terminó ahí aunque el reingreso sea al día siguiente. */
@@ -70,7 +72,9 @@ const SAC_DE_EGRESO = ['3813', '3823'];
 /** Los casos del SAC que el control necesita reconocer después de marcarlos. */
 const SIN_VACACIONES = 'sin las vacaciones en la base', FALTA_AJUSTE = 'falta el ajuste del SAC';
 /** El SAC pagado y su semestre. Los ajustes (3633 y 3643) lo dicen en el nombre, que cambia por cliente. */
-const PAGOS_SAC = { 3613: 1, 3813: 1, 3623: 2, 3823: 2, 3633: null, 3643: null };
+const PAGOS_SAC = { 3613: 1, 3813: 1, 3623: 2, 3823: 2, 3633: null, 3643: null, 3854: null, 3855: null, 3857: null };
+/** El mismo número es "Sac Ajuste" en unas bases y la contingencia del SAC en otras: cuentan sólo si el nombre dice ajuste (D-206). */
+const SOLO_SI_ES_AJUSTE = ['3854', '3855', '3857'];
 
 // ── Utilidades ───────────────────────────────────────────────────────────────
 
@@ -203,6 +207,7 @@ function columnasDeSac(p) {
     if (semestre) { out.push({ id, col, semestre }); continue; }
     const n = norm(p.nombreConcepto(id));
     if (!/\bs ?a ?c\b|aguinald/.test(n)) continue;          // la "paga extra" que el cliente usa para otra cosa
+    if (SOLO_SI_ES_AJUSTE.includes(id) && !/ajuste/.test(n)) continue;
     out.push({ id, col, ajuste: /ajuste/.test(n), semestre: /\b1 ?(er|ro|°|º)|primer|semestre 1/.test(n) ? 1 : /\b2 ?(do|°|º)|\bsdo\b|segundo|semestre 2/.test(n) ? 2 : null });
   }
   return out;
@@ -262,7 +267,19 @@ function recalcularSac(p, leg, sem, period, cols) {
   // Los tramos trabajados del semestre: uno, o más si hubo un reingreso. Una fase que empieza al
   // día siguiente de otra (cambio de convenio, pase de empresa) es la misma relación.
   const tramos = [], sueltos = [];       // sueltos: cada fase por su lado, sin unir las seguidas
-  for (const f of [...(p.fases.get(leg) || [])].filter(x => x.alta).sort((a, b) => a.alta.localeCompare(b.alta))) {
+  const fases = [...(p.fases.get(leg) || [])].filter(x => x.alta).sort((a, b) => a.alta.localeCompare(b.alta));
+  // Una contratación anterior que no lleva SAC (una pasantía): la fase nueva arranca la antigüedad de cero (un cambio de convenio la
+  // conserva), y en los meses de antes cobró sin base de SAC y sin descuento de jubilación. Con jubilación era un empleado: lo que falta es la base.
+  const sinSacAntesDe = (f) => {
+    const alta = f.alta.slice(0, 7), colNeto = p.colConcepto(NETO), jub = p.colConcepto(JUBILACION[0]) ? JUBILACION.slice(0, 1) : JUBILACION.slice(1);
+    const colsJub = jub.map(id => p.colConcepto(id)).filter(Boolean);
+    if (f.antiguedad !== f.alta || alta <= sem.ini || alta > sem.fin || !colNeto || !colsJub.length) return false;
+    const antes = meses(sem.ini, mesMas(alta, -1)).flatMap(m => p.entradas(leg, m));
+    return antes.some(t => t.cols.get(colNeto) > 0) && !antes.some(t => colsJub.some(c => t.cols.get(c))) && !base.some(b => b.mes < alta);
+  };
+  const nueva = fases.slice(1).findLast(sinSacAntesDe);
+  for (const f of fases) {
+    if (nueva && f.alta < nueva.alta) continue;
     const desde = f.alta > `${sem.ini}-01` ? f.alta : `${sem.ini}-01`;
     const hasta = f.baja && f.baja < ultimoDia(sem.fin) ? f.baja : ultimoDia(sem.fin);
     if (desde > hasta) continue;
@@ -277,7 +294,7 @@ function recalcularSac(p, leg, sem, period, cols) {
   }
   // La liquidación final cuenta como corte sólo si después de ella siguió otra fase.
   const conCorte = sueltos.length > tramos.length && mesEgreso < sueltos.at(-1).hasta.slice(0, 7);
-  return { pagado: centavos(pagado), delMes: centavos(delMes), fechaSac, egreso: '', tramos, sueltos: conCorte ? sueltos : null,
+  return { pagado: centavos(pagado), delMes: centavos(delMes), fechaSac, egreso: '', desdeNueva: !!nueva, tramos, sueltos: conCorte ? sueltos : null,
     antiguedad: sueltos[0]?.antiguedad || '', mejor, porMes,
     remunerativo: Math.max(0, ...remun.values()), conRemun: !!colRem };
 }
@@ -393,6 +410,7 @@ export function calcularSac(p, period, notasBase = []) {
   const sinBase = [];
   let sinAjuste = '';
   let sinHistoria = 0, conSac = 0, porDias = 0;
+  const desdeNueva = new Set();            // a quiénes no se les cuentan los días de una contratación anterior sin SAC
   const conVacaciones = [0, 0, 0];         // cuántos cobraron el SAC con el plus, con las devengadas o con alguno de los dos adentro
   const evaluados = new Set();
   for (const leg of p.liquidados(period)) {
@@ -419,8 +437,10 @@ export function calcularSac(p, period, notasBase = []) {
     for (const clave of [...claves].sort()) {
       const sem = deClave(clave);
       if (!meses(sem.ini, sem.fin < period ? sem.fin : period).every(m => p.tieneMes(m))) { if (clave === porElAjuste) sinAjuste = sem.nombre; else sinHistoria++; continue; }
-      const v = veredictoSac({ ...recalcularSac(p, leg, sem, period, cols), egreso }, sem, period);
+      const r = recalcularSac(p, leg, sem, period, cols);
+      const v = veredictoSac({ ...r, egreso }, sem, period);
       if (clave === porElAjuste && v.caso !== FALTA_AJUSTE) continue;
+      if (r.desdeNueva) desdeNueva.add(leg);
       if (v.porDias) porDias++;
       (v.conVacaciones || []).forEach((x, i) => { if (x) conVacaciones[i]++; });
       evaluados.add(leg);
@@ -445,6 +465,7 @@ export function calcularSac(p, period, notasBase = []) {
     + `Si a esa base le falta sumar un concepto, este control no lo ve.`);
   notas.push(`SAC pagado: todo lo del semestre hasta el mes controlado (${nombres}). Días: de las fechas de alta y baja, con meses de 30, menos los días de descuento de aguinaldo (concepto ${DIAS_DESCUENTO_SAC}).`);
   if (porDias) notas.push(`${plural(porDias, 'legajo difiere', 'legajos difieren')} en ${TOL_DIAS_SAC} día o menos, sin tener el semestre entero, y no se ${porDias === 1 ? 'marca' : 'marcan'}: redondeo de las unidades o cómo cuenta el cliente el día de la baja.`);
+  if (desdeNueva.size) notas.push(`${plural(desdeNueva.size, 'legajo empezó', 'legajos empezaron')} en el semestre una contratación nueva, con la antigüedad de cero, después de otra sin jubilación ni base de SAC (por ejemplo, una pasantía): los días se cuentan desde la nueva. ${nombrar(desdeNueva)}.`);
   if (sinAjuste) notas.push(`No se miró si quedó pendiente algún ajuste de SAC del ${sinAjuste}: el paquete no trae todos los meses.`);
   if (sinBase.length) notas.push(`Para mirar a mano: ${plural(sinBase.length, 'legajo cobró haberes', 'legajos cobraron haberes')} con aporte en ${period === actual.fin ? 'el mes' : 'el mes en que se ' + (sinBase.length === 1 ? 'fue' : 'fueron')}, y no hay SAC ni base de SAC guardada en Meta4. Está bien si se trata de pasantes. ${nombrar(sinBase)}.`);
   if (sinHistoria) notas.push(`${plural(sinHistoria, 'legajo cobró', 'legajos cobraron')} SAC o un retroactivo de un semestre que el paquete no trae entero: no se pudo recalcular.`);

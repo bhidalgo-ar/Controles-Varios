@@ -109,6 +109,10 @@ const nov = (cambios = {}) => TODOS.map(l => mes(l, 11, ...(cambios[l] || [])));
     && filas([mes('1', 11)], { cambio: t => ({ ...t, normas: t.normas.filter(n => n.ID_CONCEPTO !== '1003') }) }).ganancias_tig[0].BRUTO_TOPE === null);
   const futura = filas([{ ...mes('1', 10), imput: DIA(11), acum: { TOT_CON_IMP: 1 }, recibo: { 1003: 1000 } }, mes('1', 10)]).ganancias_tig;
   assert('algo imputado a un mes posterior no se lleva la base del que retiene', futura.find(f => f.FEC_IMPUTACION === DIA(10)).BRUTO_TOPE === 5001000, futura);
+  const retro = filas([{ ...mes('1', 11), imput: DIA(9), gan: '2026-11-30', acum: { TOT_CON_IMP: 100000 }, recibo: { 1003: 100000 } }, { ...mes('1', 11), gan: '2026-11-29' }]).ganancias_tig;
+  const soloAtras = filas([{ ...mes('1', 11), imput: DIA(9), acum: { TOT_CON_IMP: 1 }, recibo: { 1003: 1000 } }, { ...mes('1', 11), imput: DIA(12), acum: { TOT_CON_IMP: 1 }, recibo: { 1003: 1000 } }]).ganancias_tig;
+  assert('sin nada del mes de pago, la base va en la imputación anterior y no en la futura', soloAtras.find(f => f.FEC_IMPUTACION === DIA(9)).BRUTO_TOPE === 2000, soloAtras);
+  assert('un retroactivo que Ganancias ordena después no se lleva la base del mes', retro.find(f => f.FEC_IMPUTACION === DIA(9)).BRUTO_TOPE === 0 && retro.find(f => f.FEC_IMPUTACION === DIA(11)).BRUTO_TOPE === 5100000, retro);
   assert('un pago sin sus conceptos no tiene base del tope: no vale cero', filas([{ ...mes('1', 11), recibo: null }, mes('2', 11)]).ganancias_tig.find(f => f.legajo === '1').BRUTO_TOPE === null);
 }
 // ── El bono en cuotas, según cómo lo guarda cada base ───────────────────────

@@ -381,12 +381,14 @@ const faseAlta = (l, alta = '2020-01-01', baja = '') => ({ ID_EMPLEADO: l, FEC_A
   acum.push(mes('2', '2025-11', 'SOBREG', 200), mes('2', '2026-02', 'RECUP', 200));   // sobregiro de antes de la ventana, recuperado en 3 meses
   acum.push(mes('3', '2025-10', 'SOBREG', 300), mes('3', '2026-11', 'RECUP', 300));   // recuperado en 13 meses
   acum.push(mes('4', '2026-11', 'SOBREG', 50));                                        // sobregiro del mes
+  acum.push(mes('5', '2026-04', 'SOBREG', -80));                                       // sobregiro guardado en negativo
   const r = correr(runM4pSobregiros, { acumulado_largo: acum, conceptos });
   const f = porLegajo(r);
   assert('sobregiros v3: el signo del recupero sale de la base (positivo acá): recuperado entero no se marca', !f['1'] && r.notas.some(n => n.includes('signo positivo')), r.notas);
   assert('sobregiros v3: recuperado de más lo cierra un sobregiro anterior recuperado en 12 meses o menos: explicado, no sale', !f['2'], f['2']);
   assert('sobregiros v3: si ese recupero tardó más de 12 meses, sale', f['3'] && f['3'].obs.includes('13 meses'), f['3']);
   assert('sobregiros v3: el sobregiro del mes todavía sin recuperar sale como probablemente explicado', f['4']?.sugerencia === 'explicado', f['4']);
+  assert('sobregiros v3: un sobregiro guardado en negativo se sigue marcando y dice de qué mes es', f['5']?.saldo === -80 && f['5'].obs.includes('2026-04 está guardado en negativo') && !f['3'].obs.includes('en negativo'), f['5']);
   assert('sobregiros v3: plan de recupero pactado como [FALTA]', r.notas.some(n => n.includes('[FALTA:')));
 }
 
