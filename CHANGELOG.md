@@ -7,6 +7,17 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(paquete-meta4): Aportes sobre SAC no marca finales, ajustes ni redondeos que Meta4 topeó bien — 2026-12-25
+
+En una final valen primero las unidades de egreso, que es lo que usa Meta4: hay clientes que dejan la columna de días en 1 y el tope daba casi cero.
+Lo ya tomado en el semestre se descuenta del tope, y un SAC sin días que no llega al tope de los días corridos es un aviso (D-179). Cuando la
+diferencia se explica por un ajuste de otro semestre, lo dice y queda para revisar. Avisa si la paga trae días que se contradicen.
+
+### fix(paquete-meta4): Contribuciones entiende la ART y el seguro de vida pagados en dos partes — 2026-12-25
+
+Un ajuste que completa el valor cargado para el mes al que se imputa ya no sale como diferencia, y ese mes no queda valiendo sólo el ajuste. Si casi
+todos pasan al valor cargado en Meta4 viniendo de dos valores, sale un aviso y no uno por legajo (D-180).
+
 ### fix(paquete-meta4): Datos bancarios junta en un aviso a los que cobran por CUIL y no tienen CBU — 2026-12-24
 
 En los clientes donde el banco acredita por CUIL, a quien le falta el CBU ya no se lo cuenta para revisar: sale **un aviso** con la cantidad y cada

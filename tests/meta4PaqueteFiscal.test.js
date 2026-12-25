@@ -893,6 +893,10 @@ const HIST = [{ ID_EMPLEADO: '1', FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: ''
   assert('03: en un reingreso no se descuenta lo tomado en el ingreso anterior', !reingreso.alerta && reingreso.baseEsp === 222222.22, reingreso);
   const finalTarde = una(conFases([alta('1', '2020-01-01', '2026-02-09'), alta('1', '2026-03-01')], '2026-06', ajuste('1', '2026-03-05', '2026-02-09', 111111.11, 111111.11), sac('1', 600000, 120, 333333.33)));
   assert('03: …tampoco si la final del ingreso anterior se pagó después del reingreso', !finalTarde.alerta && finalTarde.baseEsp === 333333.33, finalTarde);
+  const mismoMes = (impo) => una(conFases([alta('1', '2020-01-01', '2026-03-05'), alta('1', '2026-03-20')], '2026-06', ajuste('1', '2026-03-10', '2026-03-05', 100000, 100000), sac('1', 600000, 101, impo)));
+  assert('03: …aunque la baja y el reingreso sean del mismo mes', !mismoMes(280555.56).alerta && mismoMes(180555.56).alerta, mismoMes(280555.56));
+  const pasado = una(mes('2026-06', ajuste('1', '2026-03-15', '2026-03-15', 600000, 600000), sac('1', 50000, 180, 0)));
+  assert('03: si antes ya se había tomado más que el tope del semestre, avisa aunque este mes Meta4 no tome nada', !pasado.alerta && pasado.aviso && /ya se habían tomado 600\.000,00/.test(pasado.obs), pasado);
   const ajusteViejo = una(conFases([alta('1', '2020-01-01', '2026-02-09'), alta('1', '2026-03-01')], '2026-04', ajuste('1', '2026-02-10', '2026-02-10', 111111.11, 111111.11), ajuste('1', '2026-04-15', '2026-02-10', 50000, 50000)));
   assert('03: …y un ajuste sin días del ingreso anterior se revisa: no se mide con los días del nuevo', ajusteViejo.alerta, ajusteViejo);
   const deNov = una(conFases([alta('1', '2020-01-01', '2025-12-31'), alta('1', '2026-01-15')], '2026-01', ajuste('1', '2025-12-18', '2025-12-18', 450000, 450000), ajuste('1', '2026-01-31', '2025-11-30', 100000, 100000)));

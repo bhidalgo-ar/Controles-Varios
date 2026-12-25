@@ -259,7 +259,7 @@ export const NECESIDADES_FISCAL = {
     sociedad: 'el tope de aportes es por sociedad',
     opcionales: [
       { tabla: 'fases_alta', falta: p => !p.tablas.fases_alta,
-        sinElla: 'en una liquidación final sin días de SAC cargados no calcula los días desde la fecha de baja, y todo SAC sin días sale para revisar' },
+        sinElla: 'en una liquidación final sin días de SAC cargados no calcula los días desde la fecha de baja, todo SAC sin días sale para revisar y en un reingreso no separa lo del ingreso anterior' },
       { tabla: 'formulas_vigentes', falta: p => !p.colConcepto('5845') && !p.hayFormulas,
         sinElla: 'no reconoce el SAC pagado por conceptos propios del cliente (sale de la fórmula del SAC imponible)' },
     ],
@@ -497,7 +497,7 @@ function sacYaTomado(p, leg, period, desde, sem, colImpo, alta = faseA(p, leg, u
       if (!v || (soc && t.sociedad && t.sociedad !== soc)) continue;
       const imput = t.imput || t.pago;
       if (semestreDe(imput) !== sem) { otro += v; imputaciones.add(imput.slice(0, 7)); }
-      else if (!alta || ultimoDia(imput.slice(0, 7)) >= alta) mismo += v;
+      else if (!alta || (t.pago >= alta && ultimoDia(imput.slice(0, 7)) >= alta)) mismo += v;
     }
   }
   return { mismo: Math.max(0, centavos(mismo)), otro: centavos(otro), imputaciones: [...imputaciones].sort() };
@@ -585,11 +585,11 @@ function runM4pAportesSacCalculo(_primaryRows, _tabRows, mapping) {
   };
   /**
    * La paga trae los días en más de una columna, no coinciden y el tope cambia según cuál valga: aunque la base de Meta4
-   * salga de una, se avisa. La columna en 1 de una final no cuenta: es un relleno (Finadiet, Lowsedo). Un día de más
-   * tampoco: es el semestre de 181.
+   * salga de una, se avisa. La columna en 1 de una final no cuenta: es un relleno (Finadiet, Lowsedo). Un día entre
+   * las unidades y los días tampoco: es el semestre de 181.
    */
   const avisarDiasDistintos = (fila, elegida, opciones, baseCon) => {
-    const otras = opciones.filter(o => o !== elegida && o.dias > 1 && Math.abs(o.dias - fila.dias) > 1 && !igual(baseCon(o.dias), fila.baseEsp, Math.max(TOL_PESO, fila.tope / 2 * REDONDEO_UNIDADES)));
+    const otras = opciones.filter(o => o !== elegida && o.dias > 1 && (o.enUnidades === elegida.enUnidades || Math.abs(o.dias - fila.dias) > 1) && !igual(baseCon(o.dias), fila.baseEsp, Math.max(TOL_PESO, fila.tope / 2 * REDONDEO_UNIDADES)));
     if (fila.alerta || !otras.length) return;
     Object.assign(fila, { aviso: true, diasDistintos: true, sugerencia: null,
       obs: `A confirmar: Meta4 topeó con ${cant(fila.dias)} días (${elegida.fuente}) y la paga también trae ${otras.map(o => `${cant(o.dias)} (${o.fuente})`).join(' y ')}. `
@@ -648,6 +648,11 @@ function runM4pAportesSacCalculo(_primaryRows, _tabRows, mapping) {
       }
       avisarDiasRepetidos(fila, repetidos, ya.mismo);
       if (!repetidos) avisarDiasDistintos(fila, elegida, opciones, d => baseCon(d, ya.mismo));
+      const topeDias = centavos(tope * dias / 360);
+      if (!fila.alerta && !fila.aviso && ya.mismo > topeDias + TOL_PESO) {
+        Object.assign(fila, { aviso: true, yaPasado: true, sugerencia: null,
+          obs: `A confirmar: antes de este mes ya se habían tomado ${pesos(ya.mismo)} en el semestre, más que el tope de ${pesos(topeDias)} (${cant(fila.dias)} días). Este mes Meta4 tomó ${pesos(impo)}.` });
+      }
       continue;
     }
     const real = {}, esp = {}, dif = {};
@@ -672,10 +677,12 @@ function runM4pAportesSacCalculo(_primaryRows, _tabRows, mapping) {
   notas.push('Días del semestre: en liquidaciones finales, unidades de egreso (3811/3821) × 180 como en la fórmula del SAC imponible; si no, la columna del semestre '
     + 'o los días de egreso (DIAS_SAC_EGR_1/_2); después lo mismo del otro semestre; si no hay nada, desde el inicio del semestre hasta la baja (máximo 180). Los días que vienen iguales en dos o más pagas del mes se cuentan una vez. Fuera de junio y diciembre, un SAC sin días que Meta4 tomó entero sale como aviso si, con lo ya tomado, no llega al tope de los días corridos. '
     + `Legajos por fuente: ${[...porFuente].sort().map(([k, n]) => `${k} ${n}`).join(', ') || 'ninguno'}.`);
-  const conDiasRepetidos = filas.filter(f => f.diasRepetidos).length, conDiasDistintos = filas.filter(f => f.diasDistintos).length, conSinDias = filas.filter(f => f.sinDias).length;
+  const conDiasRepetidos = filas.filter(f => f.diasRepetidos).length, conDiasDistintos = filas.filter(f => f.diasDistintos).length, conSinDias = filas.filter(f => f.sinDias).length,
+    conYaPasado = filas.filter(f => f.yaPasado).length;
   const fueraDeLegajo = [
     ...(conDiasRepetidos ? [`${plural(conDiasRepetidos, 'legajo con días del semestre distintos', 'legajos con días del semestre distintos')} en dos o más pagas del mes (suman más de 180): a confirmar, el tope puede estar mal calculado`] : []),
     ...(conDiasDistintos ? [`${plural(conDiasDistintos, 'legajo con días de SAC que no coinciden', 'legajos con días de SAC que no coinciden')} entre una columna y otra: a confirmar con cuál va el tope`] : []),
+    ...(conYaPasado ? [`${plural(conYaPasado, 'legajo que ya había', 'legajos que ya habían')} pasado el tope del SAC del semestre en un mes anterior`] : []),
     ...(conSinDias ? [`${plural(conSinDias, 'legajo con SAC sin días del semestre que no llega', 'legajos con SAC sin días del semestre que no llegan')} al tope de los días corridos`] : []),
   ];
   return { ...base, filas, notas, conBaseMeta4: !!colImpo, legajosAlerta: legajosDeFilas(filas),
@@ -1875,7 +1882,7 @@ function renderResumenTab(panel, results) {
     sev: f.sugerencia === 'explicado' || (f.aviso && !f.alerta) || f.sinComparar ? 'lo' : 'hi',
     who: quien(results, f),
     what: f.obs || 'Para revisar',
-    why: f.diasRepetidos || f.diasDistintos || f.sinDias ? 'A confirmar: deja el control en amarillo'
+    why: f.diasRepetidos || f.diasDistintos || f.sinDias || f.yaPasado ? 'A confirmar: deja el control en amarillo'
       : f.aviso && !f.alerta ? 'Aviso: no cuenta para el semáforo'
       : f.sinComparar ? 'Sin poder comparar: no cuenta como para revisar, deja el control en amarillo'
       : SUGERENCIA[f.sugerencia] || 'Sin sugerencia del control',
