@@ -6199,7 +6199,8 @@ que validar la lectura de la RG 4003.
   descontó ahí parecía venir de otro empleo.
 - **Un pago entero sin ninguna retención se controla igual si el sistema hizo la cuenta.** El Control IG lo saltea, y podía cerrar en verde.
 - **Lo retenido en el año se compara con los meses anteriores aunque falte el F.572.** Si el sistema cuenta de más, es un aviso: puede ser de otro empleo. Si
-  cuenta de menos, es una diferencia: vuelve a retener lo que ya retuvo, y la cuenta sola cerraba en verde. También entre dos liquidaciones del mismo mes.
+  cuenta de menos, es una diferencia: vuelve a retener lo que ya retuvo, y la cuenta sola cerraba en verde. También entre dos liquidaciones del mismo mes, y, si los archivos
+  no arrancan en enero, desde el primer pago que traen: lo anterior se dice que no se sabe.
 - **Quien cobró algo gravado en un pago sin la cuenta de Ganancias se nombra siempre,** aunque además tenga la liquidación mensual.
 
 **Lo que se resigna:** en Variaciones, una tabla equivocada para todos no se ve en las deducciones. La marca el impuesto recalculado.

@@ -1705,9 +1705,9 @@ sistemas (D-188). `js/controls/meta4GananciasFilas.js` arma con las tablas del p
 | El bono en cuotas | en GSMA la cuota viene en cada pago; en Bonafide y PGI, sólo en el pago del bono, y después se suma a un acumulado. Queda siempre la cuota del mes y el acumulado con ella adentro |
 | Lo acumulado, con o sin la corrida | Piano y GSMA la incluyen; Bonafide y PGI, no. Lo decide la cuenta: la manera con la que cierran más legajos |
 | La base del tope del 35 % | lo que suma a gravados, a aguinaldo o a lo que entra en cuotas, más el reintegro por trabajo en casa (se reconoce por el nombre). Con dos imputaciones en un pago va toda en la del mes. Si falta uno de esos totales, la norma de un haber o los conceptos del pago, no se sabe |
-| Prepaga, seguro de vida y sepelio del recibo | el 7545 (sólo si la base tiene el total «IG Total diferencia plan de salud») y lo que suma a «Seguro Vida» y «Seguro Sepelio», acumulado en el año. Si falta el total, un recibo o el principio del año, no se sabe; salvo para quien ingresó después. Piano y GSMA no tienen el 7545 sino el 7110: si nadie lo tuvo es cero, y si alguien lo tuvo no se sabe |
+| Prepaga, seguro de vida y sepelio del recibo | el 7545 (sólo si la base tiene el total «IG Total diferencia plan de salud») y lo que suma a «Seguro Vida» y «Seguro Sepelio», acumulado en el año. Si falta el total, un recibo o el principio del año, no se sabe; salvo para quien ingresó después. Piano y GSMA no tienen el 7545 sino el 7110: si nadie lo tuvo, ni otro concepto de prepaga en el recibo, es cero; si alguien lo tuvo, no se sabe |
 | Lo retenido por otro empleador | `IMP_ANT_EMP`. Si la base no tiene la columna, no se sabe |
-| El año | el de la fecha de pago de Ganancias: a mes vencido entra el pago de diciembre, que es de enero. Sin ese pago el año no está completo, aunque haya uno especial de enero |
+| El año | el de la fecha de pago de Ganancias: a mes vencido entra el pago de diciembre, que es de enero. El año está completo si hay una corrida con la cuenta en cada mes desde enero, o desde el que ingresó: uno especial de enero no alcanza |
 
 **Lo que se corrigió en la cuenta común al probarla** está en D-189: el tope por pago, el tope propio de Meta4, las tablas antes de julio, y el cambio de tabla en
 las variaciones.

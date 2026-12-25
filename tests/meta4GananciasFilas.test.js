@@ -115,7 +115,7 @@ const nov = (cambios = {}) => TODOS.map(l => mes(l, 11, ...(cambios[l] || [])));
   assert('la cuota que viene sólo en el pago del bono y después se suma a un acumulado queda en cada mes',
     JSON.stringify(cuotas([{ IG_CUOT_PRORRA: 100, IG_PROR_AC: 0 }, { IG_PROR_AC: 200 }, { IG_PROR_AC: 300 }])) === '[[100,100],[100,200],[100,300]]', cuotas([{ IG_CUOT_PRORRA: 100, IG_PROR_AC: 0 }, { IG_PROR_AC: 200 }, { IG_PROR_AC: 300 }]));
   const anulado = [{ IG_CUOT_PRORRA: 100 }, { IG_PROR_AC: 200 }, { IG_PROR_AC: 0 }, { IG_CUOT_PRORRA: 50 }];
-  assert('un bono anulado y después otro', JSON.stringify(cuotas(anulado)) === '[[100,100],[100,200],[0,0],[50,50]]', cuotas(anulado));
+  assert('un bono anulado y después otro', JSON.stringify(cuotas(anulado)) === '[[100,100],[100,200],[-200,0],[50,50]]', cuotas(anulado));
   const tarde = filas([mes('1', 5, {}, { IG_PROR_AC: 500 }), mes('1', 6, {}, { IG_PROR_AC: 600 })]).ganancias_tig;
   assert('si el paquete arranca con el bono ya empezado, la primera cuota no se sabe', tarde[0].IG_CUOT_PRORRA === null && tarde[1].IG_CUOT_PRORRA === 100, tarde.map(f => [f.IG_CUOT_PRORRA, f.IG_PROR_AC]));
   assert('la que ya viene todos los meses no se toca', JSON.stringify(cuotas([{ IG_CUOT_PRORRA: 100 }, { IG_CUOT_PRORRA: 100 }])) === '[[100,0],[100,0]]', cuotas([{ IG_CUOT_PRORRA: 100 }, { IG_CUOT_PRORRA: 100 }]));
@@ -219,10 +219,23 @@ const nov = (cambios = {}) => TODOS.map(l => mes(l, 11, ...(cambios[l] || [])));
   assert('declaró un hijo y Meta4 no lo dedujo', marcadas.length === 1 && f.legajo === '2' && f.paso === 'Ganancia sujeta a impuesto' && cerca(f.dif, r2(NOV.hijo * 13 / 12)) && /Hijos: corresponde 2\.414\.706,87 y se tomó 0,00/.test(f.obs), marcadas);
   const otroEmpleo = correr('impuesto', anio.map(q => (q.legajo === '3' ? { ...q, acum: { ...q.acum, IMP_ANT_EMP: 40000, IMPUESTO: r2(q.acum.IMPUESTO - (q.dia === DIA(1) ? 40000 : 0)) } } : q)));
   assert('lo que retuvo un empleador anterior, si la base lo dice, no se avisa como de origen desconocido', !otroEmpleo.res.filas.length, otroEmpleo.res.filas);
+  // El sistema se olvida de contar 100.000 que ya retuvo, y los retiene de nuevo.
+  const deNuevo = (pagos, x = 100000) => pagos.map(q => (q.legajo === '3' && q.dia === DIA(11) ? { ...q, acum: { ...q.acum, IMPUESTO: r2(q.acum.IMPUESTO + x) } } : q));
+  const desde = (m) => anio.filter(q => q.dia >= DIA(m));
+  for (const m of [1, 3, 10]) {
+    const c = correr('impuesto', deNuevo(desde(m)), { zips });
+    assert(`lo retenido antes de menos se marca, con los archivos desde el mes ${m}`, c.marcadas.length === 1 && c.marcadas[0].caso === 'no contó todo lo retenido antes' && c.marcadas[0].efecto === 100000, c.res.filas);
+  }
+  const cortado = correr('impuesto', desde(3), { zips });
+  assert('sin los primeros pagos del año no cierra en verde: dice qué no se sabe', !cortado.marcadas.length && /3 legajos sin los primeros pagos del año/.test(cortado.fuera) && semaforoTierOf(cortado.s) === 'warn', cortado.fuera);
+  assert('ni si falta uno del medio', /3 legajos sin los primeros pagos/.test(correr('impuesto', anio.filter(q => q.dia !== DIA(3)), { zips }).fuera));
+  const deDiciembre = TODOS.map(l => { const q = mes(l, 1); return { ...q, dia: '2026-01-05', gan: '2025-12-31', acum: { ...q.acum, IMPUESTO: 80000 } }; });
+  assert('un pago de enero que para Ganancias es de diciembre no cuenta en el año', !correr('impuesto', [...deDiciembre, ...anio], { zips }).res.filas.length);
+  const suelto = correr('impuesto', [...anio, { legajo: '2', dia: '2026-11-10', recibo: { 1003: 2000000 }, acum: { TOT_CON_IMP: 2000000 } }], { zips });
+  assert('lo gravado de un pago de un solo legajo sin la cuenta se nombra', /1 legajo cobró algo.*\(2\)/.test(suelto.fuera), suelto.fuera);
   const aCuenta = correr('impuesto', anio.map(q => ({ ...q, acum: { ...q.acum, IG_DEB_CRED_BAN: q.legajo === '3' ? 500000 : 0 } })), { zips });
   assert('un pago a cuenta que tomó el sistema y nadie declaró no cierra en verde', aCuenta.marcadas.some(f => f.legajo === '3' && f.sinComparar && /500\.000,00/.test(f.obs)), aCuenta.res.filas);
-  const seguro = { 2: [{ seguro: 50000, recibo: { 8100: 50000 } }] };
-  const meses = [...TODOS.map(l => mes(l, 1)), ...nov(seguro)];
+  const meses = Array.from({ length: 11 }, (_, i) => TODOS.map(l => (l === '2' && i === 10 ? mes(l, 11, { seguro: 50000, recibo: { 8100: 50000 }, antes: mes(l, 10).acum.IMPUESTO_TOTAL }) : mes(l, i + 1)))).flat();
   const s = correr('impuesto', meses, { zips: zip([xml(1), xml(2), xml(3)]) });
   assert('el seguro de vida que sale del recibo se deduce aunque no lo haya declarado', !s.marcadas.length, s.res.filas);
 }
