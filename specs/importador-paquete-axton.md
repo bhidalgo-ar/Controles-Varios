@@ -4,7 +4,7 @@
 
 **Qué es:** el equipo baja a mano los reportes de Axton, los deja en una carpeta y la app corre con eso los mismos controles que hoy corren con el paquete de Meta4. No se automatiza la bajada (decisión de Guille, 24/12).
 
-**Qué no es:** no hay controles nuevos ni una copia de los 21 para Axton. Los reportes se pasan a la forma de las tablas de Meta4 y los controles corren sin enterarse.
+**Qué no es:** una copia de los controles para Axton. El único propio es el de Ganancias (§6 bis). Los reportes se pasan a la forma de las tablas de Meta4 y los controles corren sin enterarse.
 
 ## 1. Qué archivos entran
 
@@ -16,8 +16,11 @@ Cada archivo se reconoce por sus encabezados, nunca por el nombre.
 | Tabulado (Resumen de Liquidación), mejor con la columna F.R.P. | Legajo, Neto y columnas "1000 - …" | qué recibos se pagaron, cuándo, el neto, el CBU |
 | Reporte de Legajos | Legajo y F. Ingreso, sin concepto | altas, bajas, modalidad, fin de prueba |
 | Listado de Acreditación | Legajo, CBU y Fecha Acreditacion o Neto a Acreditar | contra qué se compara el neto |
+| Reporte de conceptos ganancias | Numero, Concepto y Tipo Ing/Ded, sin legajo | a qué renglón de Ganancias va cada concepto (uno por cliente) |
+| Reporte de Acumuladores | Legajo, Nro, Acumulador, Operacion y Valor | qué tomó Ganancias en el mes |
+| Control de Ganancias (4ta. categoría) | su título | lo mismo, si no está el de Acumuladores |
 
-Dos Totales o dos Tabulados del mismo mes son un error: no se suman ni se elige uno. Dos Reportes de Legajos sí se juntan, porque el de altas y bajas es el mismo reporte con otro diseño. Un archivo que no es ninguno de los cuatro sale como error con los encabezados que trae.
+Dos Totales o dos Tabulados del mismo mes son un error: no se suman ni se elige uno. Dos Reportes de Legajos sí se juntan, porque el de altas y bajas es el mismo reporte con otro diseño. Un archivo que no es ninguno de éstos sale como error con los encabezados que trae.
 
 **De qué mes es cada uno.** El Tabulado lo dice en la liquidación y el Totales en el encabezado del importe. Un Totales que no lo dice (Piano) toma el mes del único Tabulado que da el mismo neto al centavo, con aviso; si no hay uno, es un error. El Listado de Acreditación toma el de la mayoría de sus renglones, y no se cruza si no es del mes controlado ni del siguiente.
 
@@ -109,6 +112,45 @@ Es la misma del Paquete Meta4 (`meta4PaqueteView.js` con `sistema: 'axton'`), en
 - De los parámetros del cliente valen sólo los que significan lo mismo en los dos sistemas (`PARAMETROS_EN_AXTON`). Los demás nombran conceptos o empresas de Meta4.
 - La corrida queda como de «Axton»: en un cliente que liquida el mismo mes en los dos sistemas no reemplaza a la de Meta4, siempre que ésa haya guardado de qué empresa era.
 
+## 6 bis. Ganancias: lo liquidado contra lo tomado
+
+Control `m4p_ganancias`, sólo en esta pantalla (D-186). Es la parte «Acumulados» del Control IG de Guille. Impuesto, Variaciones y SIRADIG no están.
+
+**Qué compara.** Por legajo y renglón, lo que suman los conceptos liquidados del mes contra lo que Ganancias tomó. Lo liquidado sale del Totales de Concepto con el Tabulado del mes. Lo tomado, del Reporte de Acumuladores (las filas sin «SUMA» son las del mes) o, si no vino, de la columna «Actual» del Control de Ganancias.
+
+**A qué renglón va cada concepto** lo dice el Reporte de conceptos ganancias:
+
+| En el reporte | Va a |
+| --- | --- |
+| «Ac1100 o Ac1101» | remunerativo a 1100, exento a 1101 |
+| «Ac1108 o AC1109» | SAC, las dos cuotas juntas |
+| otro Ac | ese |
+| Ganancias «Si» sin tipo | por el grupo: 1100, 1101 o, si es retención, 1121 |
+| «Excluye SAC T.» en «Si» | además, a 1137 |
+
+**Qué marca.** El legajo con un renglón distinto, con el concepto que explica la diferencia si es uno solo. No marca la obra social que pasó a medicina prepaga (1123) por el mismo importe.
+
+**Qué avisa en amarillo, sin contarlo como legajo:**
+
+- el concepto que no está en el reporte, la retención de ley en otro renglón, el SAC que no va a SAC, el remunerativo que no entra;
+- lo que Ganancias tomó en un renglón al que no va ningún concepto;
+- los recibos donde el Totales no suma lo que dice el Tabulado. Si son la mitad o más, el control no corre;
+- que no se haya podido probar el mes. El Reporte de Acumuladores no lo dice: se mira en cuántos legajos coincide la jubilación. Menos de la mitad no corre; menos del 90 %, o menos de tres legajos, avisa.
+
+**Qué frena el archivo:** un importe ilegible o vacío, un Control de Ganancias con dos meses o con dos formularios del mismo legajo, y un concepto repetido con marcas distintas.
+
+**Con archivos reales de 11/2026.** De los tres había un solo Reporte de conceptos, el de SIASA de marzo: los marcados no son todavía errores de liquidación.
+
+| Cliente | Legajos | Marcados | Por qué |
+| --- | --- | --- | --- |
+| POP | 305 | 55 | 33 por la suspensión (1694), que no está en ese reporte; 20 por la 1005; 2 para mirar. Jubilación igual en 285 de 285 |
+| SIASA | 93 | 70 | 64 por el 600050 y 6 por el 520399, cambiados después de marzo |
+| Piano, con el Control de Ganancias | 22 | 18 | la retención del Totales no es la del formulario; 5 además por el 2498. El Tabulado se armó desde el Totales |
+
+**Sin verificar:** los conceptos con «Prorratea» en «Si» (Axton podría tomar sólo una parte en el mes) y un Control de Ganancias de un cliente con quincenas.
+
+**Falta bajar:** el Reporte de conceptos ganancias de POP y de Piano (Conceptos, Reporte general, tipo «Datos ganancias») y el Tabulado de Piano 11/2026.
+
 ## 7. Qué tiene que confirmar Guille
 
 1. **[Contestado el 24/12/2026]** Un recibo pagado fuera de su período queda en su período, que es como filtra Axton (D-183); Meta4 lo lleva al mes de la fecha. Se probó de las dos formas con POP 11/2026. Por fecha sumaba uno en Variación de netos (medido antes de D-173), suma dos en Dotación y Acreditación bancaria marca 12 legajos que por período cierran.
@@ -120,6 +162,7 @@ Es la misma del Paquete Meta4 (`meta4PaqueteView.js` con `sistema: 'axton'`), en
 ## 8. Dónde está
 
 - `js/parsers/axtonPaqueteParser.js` reconoce y lee los archivos.
+- `js/parsers/axtonGananciasParser.js` lee los tres reportes de Ganancias y `js/controls/axtonGanancias.js` los controla; contrato en `tests/axtonGanancias.test.js`.
 - `js/controls/axtonPaquete.js` arma las tablas, dice qué puede correr y traduce los textos.
 - `js/ui/meta4PaqueteView.js` es la pantalla.
 - `tests/axtonPaquete.test.js` es el contrato, con datos inventados; `tests/e2e/paqueteAxton.spec.js`, el de la pantalla.

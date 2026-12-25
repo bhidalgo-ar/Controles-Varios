@@ -19,6 +19,7 @@
 import { makeLegajoKey } from '../utils/legajo.js';
 import { leerLiquidacion, mesTxt } from '../parsers/axtonPaqueteParser.js';
 import { NECESIDADES, META4_ANCLAS, evaluarNecesidades } from './meta4Paquete.js';
+import { ES_SAC } from './axtonGanancias.js';
 
 /** Qué suma cada grupo de Axton. */
 const GRUPOS = [[/^remunerativ/, 'rem'], [/^exent/, 'exe'], [/^retenci/, 'ret'], [/^salario familiar/, 'exe'], [/^patronal/, 'pat']];
@@ -54,8 +55,6 @@ const CON_ALICUOTA = new Set(['880011', '880012', '880013', '880014', '880015', 
 const ART_VARIABLE = '880022';
 /** Los totales del recibo que el Tabulado tiene que traer: sin uno, un cero se confunde con "no vino". */
 const TOTALES_RECIBO = { bruto: 'Bruto', exento: 'Exento', retenciones: 'Retenciones', neto: 'Neto' };
-/** Un haber que por el nombre es SAC. */
-const ES_SAC = /\bs\.? ?a\.? ?c(\b|prop)|aguinaldo|sueldo anual comp/i;
 
 /** Los totales de la liquidación: [columna, id, nombre]. El concepto que ES cada total lleva el mismo nombre. */
 const TOTALES = [
@@ -91,6 +90,9 @@ const FALTA_TABLA = {
   hist_empresas: 'la fecha de ingreso (columna «Ingreso» del Tabulado o el Reporte de Legajos)',
   datos_pago: 'el banco y el CBU (columnas del Tabulado)', formas_pago: 'el banco y el CBU (columnas del Tabulado)',
   hist_contratos: 'el Reporte de Legajos con la columna «F. vto. per. prueba»',
+  ganancias_liquidado: 'el Totales de Concepto del mes, con todos los conceptos',
+  ganancias_conceptos: 'el Reporte de conceptos ganancias (uno por cliente)',
+  ganancias_tomado: 'el Reporte de Acumuladores del mes, o el Control de Ganancias',
 };
 /** Los parámetros del cliente que valen igual en Axton. Los demás nombran conceptos, columnas o empresas de Meta4. */
 export const PARAMETROS_EN_AXTON = ['umbral_neto_pct', 'tope_proporcional_ingreso_baja', 'acredita_por_cuil'];
@@ -126,7 +128,7 @@ const grupoPorRango = (cod) => { const n = Number(cod); return n >= 700000 ? 'pa
 /**
  * Arma las tablas del paquete.
  *
- * @param {{ meses: object[], legajos: object|null }} carpeta lo que devuelve `leerCarpetaAxton`
+ * @param {{ meses: object[], legajos: object|null, ganancias?: object }} carpeta lo que devuelve `leerCarpetaAxton`
  * @param {object} opts
  * @param {string} opts.period el mes controlado ('AAAA-MM')
  * @param {string} [opts.legajoKeyMode]
@@ -135,7 +137,7 @@ const grupoPorRango = (cod) => { const n = Number(cod); return n >= 700000 ? 'pa
  * @returns {{ tablas: object, faltantesPorTabla: object, avisos: string[], meses: object[], parametros: object, noCorren: object }}
  *   `noCorren`: control → por qué no puede correr con estos archivos, aunque las tablas alcancen
  */
-export function armarTablasAxton({ meses, legajos = null }, { period, legajoKeyMode, cliente, topes = [] } = {}) {
+export function armarTablasAxton({ meses, legajos = null, ganancias = null }, { period, legajoKeyMode, cliente, topes = [] } = {}) {
   const conObraSocial = new Set(EXENTOS_CON_OBRA_SOCIAL[cliente] || []);
   const keyFn = makeLegajoKey(legajoKeyMode);
   const avisos = [];
@@ -146,6 +148,8 @@ export function armarTablasAxton({ meses, legajos = null }, { period, legajoKeyM
   const columnas = new Set();
   const personas = new Map();             // clave de legajo → { legajo, cuil, fases: Map(ingreso → egreso) }
   const cuentas = new Map();              // clave de legajo → [{ pago, period, cbu, banco }]
+  const liquidado = [];                   // el mes controlado, para Ganancias: { legajo, codigo, importe }, y una fila sin código por recibo
+  let sinCerrar = null;                   // del mes controlado: { recibos, de }, los que no suman lo que dice el Tabulado
 
   const persona = (legajo) => {
     const k = keyFn(legajo);
@@ -262,6 +266,7 @@ export function armarTablasAxton({ meses, legajos = null }, { period, legajoKeyM
     const alicuotas = new Map(), distintas = new Set();
     const legs = new Set();
     for (const rec of recibos.values()) {
+      const malos = noCierran.length + sinFilas.length;
       const s = { rem: 0, exe: 0, ret: 0, pat: 0 };
       for (const d of detalle.get(rec) || []) { const g = catalogo.get(d.cod)?.grupo; if (g) s[g] += d.imp || 0; }
       if (m.totales) {
@@ -271,6 +276,7 @@ export function armarTablasAxton({ meses, legajos = null }, { period, legajoKeyM
         if (Math.abs(rec.rem + rec.exe - rec.ret - rec.neto) > TOL) noCierran.push(rec.legajo);
         for (const g of ['rem', 'exe', 'ret']) { const d = rec[g] - s[g]; if (Math.abs(d) > TOL) { falta[g][0]++; falta[g][1] += d; } }
       }
+      if (m.period === period) liquidado.push({ legajo: rec.legajo, codigo: '', importe: 0, incompleto: noCierran.length + sinFilas.length > malos });
       // 4. Al acumulado. Los totales salen del recibo del Tabulado. Un recibo pagado en otro mes queda en su período, que es
       // como Axton filtra todos los reportes: la fecha se lleva al primer o al último día.
       let { pago } = rec;
@@ -290,6 +296,7 @@ export function armarTablasAxton({ meses, legajos = null }, { period, legajoKeyM
       sumar('T_REM', rec.rem - (detalle.get(rec) || []).reduce((t, d) => t + (sac.has(d.cod) ? d.imp || 0 : 0), 0));
       for (const d of detalle.get(rec) || []) {
         sumar(`C${d.cod}`, d.imp);
+        if (m.period === period && d.imp) liquidado.push({ legajo: rec.legajo, codigo: d.cod, importe: d.imp });
         if (conObraSocial.has(d.cod)) sumar('T_EXE_OS', d.imp);
         if (CON_ALICUOTA.has(d.cod)) alicuota(`P${d.cod}`, d.cant);
         for (const e of EQUIVALENCIAS_AXTON) if (e.codigos.includes(d.cod)) sumar(`E${e.meta4}`, e.campo === 'cant' ? d.cant : d.imp);
@@ -300,6 +307,7 @@ export function armarTablasAxton({ meses, legajos = null }, { period, legajoKeyM
     if (!m.totales) incompletos.push({ period: m.period, grupos: new Set(Object.keys(falta).filter(g => falta[g][0])), trae: new Set(meta.conceptos.map(c => c.codigoBase)) });
     info.legajos = legs.size; info.neto = redondo(info.neto);
     info.noCierran = noCierran.length;
+    if (m.period === period) sinCerrar = { recibos: noCierran.length + sinFilas.length, de: recibos.size };
     info.sinDetalle = Object.fromEntries(Object.entries(falta).map(([g, [n, v]]) => [g, { recibos: n, importe: redondo(v) }]));
     resumenMeses.push(info);
     if (noCierran.length) avisos.push(`${mesTxt(m.period)}: REVISAR, ${plural(noCierran.length, 'recibo', 'recibos')} ${m.totales ? 'donde los conceptos no suman el Bruto, el Exento, las Retenciones o el Neto' : 'donde Bruto más Exento menos Retenciones no da el Neto'} del Tabulado: legajos ${lista(noCierran)}.`);
@@ -330,6 +338,9 @@ export function armarTablasAxton({ meses, legajos = null }, { period, legajoKeyM
   // Los tres de D-180. Un haber que el Tabulado deja afuera se leería como un concepto que falta.
   if (incompletos.some(x => x.period === period && (x.grupos.has('rem') || x.grupos.has('exe')))) {
     noCorren.m4p_concepto_falta = `de ${mesTxt(period)} vino sólo el Tabulado y su diseño deja haberes afuera: necesita el Totales de Concepto del mes`;
+  }
+  if (sinCerrar && sinCerrar.recibos * 2 >= sinCerrar.de) {
+    noCorren.m4p_ganancias = `en ${sinCerrar.recibos} de ${sinCerrar.de} recibos de ${mesTxt(period)} los conceptos no suman lo que dice el Tabulado: bajá de nuevo el Totales de Concepto, con todos los conceptos`;
   }
   noCorren.m4p_sac = 'ningún reporte de Axton de los que se leen trae la base del SAC de cada mes ni los días del semestre';
   noCorren.m4p_aumento_sin_retro = 'el valor cargado y su vigencia salen del Reporte de Conceptos de Axton, que todavía no se lee';
@@ -434,6 +445,16 @@ export function armarTablasAxton({ meses, legajos = null }, { period, legajoKeyM
   if (topes.length) {
     tablas.val_sociedad = topes.map(t => ({ ID_SOCIEDAD: '1', ID_CONCEPTO: '606', NOMBRE_LARGO: 'Tope de aportes', FEC_INICIO: t.desde, FEC_FIN: t.hasta || '', VALOR: String(t.valor) }));
   }
+  // Ganancias: lo liquidado, a qué acumulador va cada concepto y lo que tomó. Con un concepto afuera, lo liquidado daría de menos.
+  if (liquidado.some(x => x.codigo) && !incompletos.some(x => x.period === period && x.grupos.size)) {
+    tablas.ganancias_liquidado = liquidado.map(x => ({ ...x, nombre: catalogo.get(x.codigo)?.nombre || '', grupo: catalogo.get(x.codigo)?.grupo || null }));
+  }
+  if (ganancias?.conceptosGanancias) {
+    tablas.ganancias_conceptos = ganancias.conceptosGanancias.filas.map(c => ({ ...c, grupo: grupoDe(c.grupo), bajado: ganancias.conceptosGanancias.fecha }));
+  }
+  const tomado = ganancias?.acumuladores || ganancias?.control[period];
+  if (tomado) tablas.ganancias_tomado = tomado.filas.map(f => ({ ...f, fuente: ganancias.acumuladores ? 'acumuladores' : 'control' }));
+
   const porRango = [...catalogo].filter(([, c]) => c.porRango).map(([cod]) => cod);
   if (porRango.length) avisos.push(`Conceptos que sólo se vieron en un Tabulado (sin grupo): se clasificaron por el rango de su número y así cierran o no contra los totales del recibo: ${lista(porRango, 30)}.`);
   // El total armado acá para la obra social no es un acumulador del cliente: una suspensión que se corrige lo deja negativo y está bien.

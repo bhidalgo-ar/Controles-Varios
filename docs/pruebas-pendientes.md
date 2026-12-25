@@ -1307,6 +1307,14 @@ de arriba en «Paquete Meta4».
 | Leer los controles que no corren | Dice qué reporte de Axton falta y de qué mes | Habla de Meta4 o de una tabla |
 | Soltar un mes sin la columna F.R.P. | Corre y avisa que tomó el último día del mes | No avisa |
 
+**Ganancias: lo liquidado contra lo tomado (D-186), nuevo al 2026-12-25.** Hace falta bajar el Reporte de conceptos ganancias del cliente.
+
+| Probá | Está bien si | Está mal si |
+| --- | --- | --- |
+| POP 11/2026 con su propio Reporte de conceptos | 305 legajos; ya no salen los 33 de la suspensión y quedan pocos para mirar | Siguen los 33 |
+| Uno de los marcados, contra Axton | El importe tomado es el del acumulador del mes | Es otro |
+| Soltar el Reporte de Acumuladores de otro mes | No corre, o avisa que no pudo confirmar el mes | Sale en verde sin decir nada |
+
 **Lo que espera una decisión.** Spec `importador-paquete-axton.md` §7.
 
 ## 11 · Lo que NO deja nada para probar (para que no lo busques)

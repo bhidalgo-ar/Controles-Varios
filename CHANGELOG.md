@@ -7,6 +7,14 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(paquete-axton): Ganancias, lo liquidado contra lo tomado — 2026-12-25
+
+Control nuevo en el Paquete de Axton, tomado del Control IG de Guille (D-186). Por legajo y renglón, compara lo que suman los conceptos del mes
+contra lo que tomó Ganancias, y nombra el concepto que explica la diferencia. Avisa además los conceptos que entran mal o no están en el reporte.
+Pide tres cosas: Totales de Concepto con su Tabulado, Reporte de conceptos ganancias, y Reporte de Acumuladores o Control de Ganancias.
+
+El aviso de reportes de empresas distintas ya no salta cuando es la misma escrita de otra forma.
+
 ### fix(controles): lo que mostraron los archivos reales de junio, un mes con SAC — 2026-12-25
 
 - **Control de Netos:** el SAC tiene su propio tope, la mitad del mensual. **Si en junio guardaste la suma de los dos, cambiala por el tope del mes.** La

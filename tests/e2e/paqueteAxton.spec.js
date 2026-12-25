@@ -112,3 +112,35 @@ test('correr apenas se cambia el período usa las tablas de ese mes, y un archiv
   });
   expect(evaluados).toEqual(['2026-10', 3]);
 });
+
+test('con los reportes de Ganancias corre «lo liquidado contra lo tomado» y nombra el concepto que falta', async ({ page }) => {
+  await abrirPaquete(page);
+  const sueltos = page.locator('.js-input-sueltos');
+  await sueltos.setInputFiles([tabulado('tab.xlsx', 'Noviembre', '11', '30'), totales('tot.xlsx', '11')]);
+  const ganancias = page.locator('.paq-ctrl', { hasText: 'Ganancias: lo liquidado contra lo tomado' }).first();
+  await expect(ganancias).toContainText('Reporte de conceptos ganancias');
+  await expect(ganancias).toContainText('Reporte de Acumuladores');
+
+  await sueltos.setInputFiles([
+    excel('conceptos.xlsx', 'h', [['Reporte de conceptos ganancias'], ['Empresa Administrada:', 'BANFIELD', 'Usuario', 'erviti', 'Fecha', '01/12/2026'],
+      ['Numero', 'Concepto', 'Reducido', 'Tipo', 'Grupo', 'Ganancias', 'Tipo Ing/Ded', 'Excluye SAC T.', 'Prorratea'],
+      ['1000', 'Sueldo Basico', '', 'Directo', 'Remunerativos', 'Si', 'Rem. Gravada por Gcias (Ac1100 o Ac1101)', 'No', 'No'],
+      ['605110', 'JUBILACION', '', 'Directo', 'Retención', 'Si', 'Aportes a fondos de jub (Ac1120)', 'No', 'No'],
+      ['605120', 'INSSJ Y P', '', 'Directo', 'Retención', 'Si', 'Aportes a fondos de jub (Ac1120)', 'No', 'No'],
+      ['605130', 'OBRA SOCIAL', '', 'Directo', 'Retención', 'Si', 'Aportes a obra sociales (Ac1122)', 'No', 'No']]),
+    // A Erviti no le tomó la obra social.
+    excel('acumuladores.xlsx', 'h', [['Legajo', 'Apellido y Nombre', 'CUIL', 'Ingreso', 'Egreso', 'Nro', 'Acumulador', 'Operacion', 'Valor', 'Empresa'],
+      ...GENTE.flatMap(([leg, nombre, s]) => [[1100, 'Bruto para ganancias', s], [1120, 'jubilación', s * 0.14], ...(leg === 2 ? [] : [[1122, 'obra social', s * 0.03]])]
+        .flatMap(([nro, acum, v]) => [[leg, nombre, null, null, null, nro, acum, 'SUMA', v * 10, 'B'], [leg, nombre, null, null, null, nro, acum, null, v, 'B']]))]),
+  ]);
+  await expect(page.locator('.js-identificacion')).toContainText('Reporte de Acumuladores: 1');
+  await page.locator('.js-ver-tablas').click();
+  await expect(page.locator('.js-tablas')).toContainText('conceptos.xlsx');
+  await expect(ganancias).not.toContainText('Falta');
+
+  await page.locator('.js-run').click();
+  const tarjeta = page.locator('.results-ctrl-card', { hasText: 'Ganancias: lo liquidado contra lo tomado' }).first();
+  await expect(tarjeta).toContainText('1 de 3 legajos');
+  await tarjeta.getByText('Ver la diferencia').click();
+  await expect(page.locator('body')).toContainText('Coincide con el importe de 605130 OBRA SOCIAL');
+});

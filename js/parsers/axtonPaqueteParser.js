@@ -13,13 +13,19 @@ import { leerLibro } from '../utils/leerExcel.js';
 import { sheetRows, firstRowWithData } from './leerHoja.js';
 import { readTabAxton } from './tabAxtonReader.js';
 import { readTotalesConcepto } from './totalesConceptoParser.js';
+import { reconocerGanancias, leerConceptosGanancias, leerAcumuladoresDelMes, leerControlGanancias } from './axtonGananciasParser.js';
 
 export const REPORTES_AXTON = {
   totales:      'Totales de Concepto (Listado Tabular)',
   tabulado:     'Tabulado (Resumen de Liquidación)',
   legajos:      'Reporte de Legajos',
   acreditacion: 'Listado de Acreditación',
+  conceptosGanancias: 'Reporte de conceptos ganancias',
+  acumuladores: 'Reporte de Acumuladores',
+  controlGanancias: 'Control de Ganancias',
 };
+/** Los que se leen de una sola vez y no dicen de qué mes son: dos no se pueden distinguir ni sumar. */
+const UNO_SOLO = new Set(['conceptosGanancias', 'acumuladores']);
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const norm = (v) => String(v ?? '').replace(/\u00a0/g, ' ').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -54,9 +60,11 @@ export function leerLiquidacion(texto) {
 const DE_LA_FICHA = ['f. antiguedad', 'f. egreso', 'mod de contr. legajo', 'f. vto. per. prueba'];
 const DE_OTRO_REPORTE = /concepto|^nro$|licencia|ausencia|novedad|parentesco|familiar|vinculo/;
 
-/** Qué reporte es, por la primera fila que tiene una columna "Legajo". `encontrado` va al mensaje si no se reconoce. */
+/** Qué reporte es: los de Ganancias por su título o sus columnas; los demás, por la primera fila que tiene una columna "Legajo". `encontrado` va al mensaje si no se reconoce. */
 export function reconocerReporte(rows) {
   const desde = firstRowWithData(rows);
+  const deGanancias = reconocerGanancias(rows.slice(desde));
+  if (deGanancias) return { reporte: deGanancias, encontrado: [] };
   for (const fila of rows.slice(desde, desde + 12)) {
     const h = (fila || []).map(norm).filter(Boolean);
     if (!h.includes('legajo')) continue;
@@ -149,14 +157,18 @@ export function leerArchivoAxton(f) {
           ? `Encabezados que trae: ${hoja.encontrado.slice(0, 8).join(', ')}` : 'No se encontró una columna "Legajo"'}`);
     }
     let period = null, dato = null;
+    const filasDeLaHoja = () => sheetRows(leerLibro(f.bytes, { type: 'array', cellDates: true }).Sheets[hoja.nombre]);
     if (reporte === 'tabulado') { dato = readTabAxton(f.bytes); period = mesDelTabulado(dato); }
     if (reporte === 'totales') {
       dato = readTotalesConcepto(f.bytes);
       period = dato.parseMetadata.periodo || null;
       if (!dato.parsedRows.some(r => r.grupo)) throw new Error('no trae la columna "Grupo": sin ella no se sabe qué concepto suma y cuál descuenta');
     }
-    if (reporte === 'legajos') dato = leerReporteLegajos(sheetRows(leerLibro(f.bytes, { type: 'array', cellDates: true }).Sheets[hoja.nombre]));
-    if (reporte === 'acreditacion') period = mesDelListado(sheetRows(leerLibro(f.bytes, { type: 'array', cellDates: true }).Sheets[hoja.nombre]));
+    if (reporte === 'legajos') dato = leerReporteLegajos(filasDeLaHoja());
+    if (reporte === 'acreditacion') period = mesDelListado(filasDeLaHoja());
+    if (reporte === 'conceptosGanancias') dato = leerConceptosGanancias(filasDeLaHoja());
+    if (reporte === 'acumuladores') dato = leerAcumuladoresDelMes(f.bytes);
+    if (reporte === 'controlGanancias') { dato = leerControlGanancias(filasDeLaHoja()); ({ period } = dato); }
     return { nombre: f.name, reporte, period, dato, ...(reporte === 'acreditacion' ? { bytes: f.bytes } : {}) };
   } catch (err) {
     return { nombre: f.name, reporte, error: `${f.name}: ${err.message}.` };
@@ -185,17 +197,18 @@ function mesPorElNeto(totales, leidos) {
  *
  * @param {object[]} archivos lo que devuelve `leerArchivoAxton`, uno por archivo
  * @returns {{ meses: { period: string, totales?: object, tabulado?: object }[], legajos: object|null,
- *             acreditacion: { nombre: string, bytes: Uint8Array }[], leidos: object[], errores: string[] }}
+ *             acreditacion: { nombre: string, bytes: Uint8Array }[],
+ *             ganancias: { conceptosGanancias: object|null, acumuladores: object|null, control: { [period: string]: object } }, leidos: object[], errores: string[] }}
  *   Un archivo que no se reconoce o no se puede leer va a `errores` con el motivo: nunca se saltea callado.
  */
 export function juntarArchivosAxton(archivos) {
   const porMes = new Map();
-  const out = { meses: [], legajos: null, acreditacion: [], leidos: [], errores: [] };
+  const out = { meses: [], legajos: null, acreditacion: [], ganancias: { conceptosGanancias: null, acumuladores: null, control: {} }, leidos: [], errores: [] };
   const deCadaUno = new Map();            // 'reporte|mes' → archivo ya leído
   for (const a of archivos) {
     if (a.error) { out.errores.push(a.error); continue; }
     const { nombre, reporte, dato } = a;
-    const avisos = [...(dato?.parseMetadata?.avisos || [])];
+    const avisos = [...(dato?.parseMetadata?.avisos || dato?.avisos || [])];
     let { period } = a;
     if (reporte === 'totales' && !period) {
       period = mesPorElNeto(dato, archivos);
@@ -206,19 +219,23 @@ export function juntarArchivosAxton(archivos) {
       avisos.push(`${nombre}: no dice de qué mes es. Se toma como ${mesTxt(period)} porque da el mismo neto que el Tabulado de ese mes.`);
     }
     const clave = `${reporte}|${period ?? ''}`;
-    if (period && dato && deCadaUno.has(clave)) {
-      // Tampoco se usa el que ya estaba: con uno solo de los dos se controlaría media nómina.
+    if (((period && dato) || UNO_SOLO.has(reporte)) && deCadaUno.has(clave)) {
+      // Tampoco se usa el que ya estaba: con uno solo de los dos se controlaría media nómina, u otro mes.
       const mes = porMes.get(period);
       if (mes) delete mes[reporte];
       if (mes && !mes.tabulado && !mes.totales) porMes.delete(period);
-      out.leidos = out.leidos.filter(l => l.reporte !== reporte || l.period !== period);
-      out.errores.push(`${nombre}: hay dos ${REPORTES_AXTON[reporte]} de ${mesTxt(period)} (el otro es ${deCadaUno.get(clave)}). No se suman ni se usa ninguno: dejá uno solo.`);
+      if (UNO_SOLO.has(reporte)) out.ganancias[reporte] = null;
+      if (reporte === 'controlGanancias') delete out.ganancias.control[period];
+      out.leidos = out.leidos.filter(l => l.reporte !== reporte || l.period !== (period ?? null));
+      out.errores.push(`${nombre}: hay dos ${REPORTES_AXTON[reporte]}${period ? ` de ${mesTxt(period)}` : ''} (el otro es ${deCadaUno.get(clave)}). No se suman ni se usa ninguno: dejá uno solo${reporte === 'acumuladores' ? ', el del mes que controlás' : ''}.`);
       continue;
     }
     deCadaUno.set(clave, nombre);
     out.leidos.push({ archivo: nombre, reporte, period: period ?? null, filas: dato?.parsedRows?.length ?? dato?.filas?.length ?? null,
-      empresa: dato?.parseMetadata?.empresa || null, avisos });
+      empresa: dato?.parseMetadata?.empresa || dato?.empresa || null, avisos });
     if (reporte === 'acreditacion') out.acreditacion.push({ nombre, bytes: a.bytes, mes: period ?? null });
+    else if (UNO_SOLO.has(reporte)) out.ganancias[reporte] = dato;
+    else if (reporte === 'controlGanancias') out.ganancias.control[period] = dato;
     else if (reporte === 'legajos') {
       // Más de uno se junta: el de altas y bajas es el mismo reporte con otro diseño.
       out.legajos = { filas: [...(out.legajos?.filas || []), ...dato.filas], columnas: [...new Set([...(out.legajos?.columnas || []), ...dato.columnas])] };
@@ -228,6 +245,22 @@ export function juntarArchivosAxton(archivos) {
     }
   }
   out.meses = [...porMes.values()].sort((a, b) => a.period.localeCompare(b.period));
+  return out;
+}
+
+/**
+ * Las empresas distintas que nombran los reportes. Cada reporte la escribe a su manera («S.R.L.» o «SRL», con el código corto
+ * del cliente al final o sin él): si un nombre está contenido en el otro es la misma.
+ * @param {{ empresa: string|null }[]} leidos
+ * @returns {string[]}
+ */
+export function empresasDe(leidos) {
+  const clave = (e) => ` ${norm(e).replace(/\./g, '').replace(/[^a-z0-9]+/g, ' ').trim().replace(/\b([a-z]) (?=[a-z]\b)/g, '$1')} `;
+  const out = [];
+  for (const e of leidos.map(l => l.empresa).filter(Boolean)) {
+    const i = out.findIndex(o => clave(o).includes(clave(e)) || clave(e).includes(clave(o)));
+    if (i < 0) out.push(e); else if (e.length > out[i].length) out[i] = e;
+  }
   return out;
 }
 

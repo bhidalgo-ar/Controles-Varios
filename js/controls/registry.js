@@ -299,6 +299,7 @@ import {
   runM4pSac, summarizeM4pSac, renderM4pSacResults,
   runM4pConceptoFalta, summarizeM4pConceptoFalta, renderM4pConceptoFaltaResults,
   runM4pAumentoSinRetro, summarizeM4pAumentoSinRetro, renderM4pAumentoSinRetroResults,
+  runM4pGanancias, summarizeM4pGanancias, renderM4pGananciasResults,
   UMBRAL_NETOS_PCT, MESES_PRUEBA, MESES_SOBREGIRO, MESES_HABITUAL, columnasDe,
 } from './meta4Paquete.js';
 import {
@@ -355,6 +356,9 @@ const META4_PAQUETE = {
   // Las columnas de sus hallazgos, para el Excel que se arma sin pantalla (D-152).
   columnas: columnasDe,
 };
+// Los que sólo existen con los reportes de Axton: la pantalla «Paquete de Axton» los ofrece a cualquier cliente y ninguna
+// otra parte de la app los lista (con `sourceSystems` vacío no son de nadie).
+const SOLO_PAQUETE_AXTON = { ...META4_PAQUETE, scopeMeta: { sourceSystems: [], soloPaqueteAxton: true } };
 const META4_PAQUETE_FISCAL = { ...META4_PAQUETE, columnas: columnasFiscal };
 const NOTA_PAQUETE = 'No compara importes contra el monto de diferencia del cliente: marca o no marca un legajo con su propio criterio, y todo sale "a revisar".';
 
@@ -2229,6 +2233,30 @@ export const CONTROL_REGISTRY = {
     run: runM4pAumentoSinRetro,
     summarize: summarizeM4pAumentoSinRetro,
     renderResults: renderM4pAumentoSinRetroResults,
+  },
+
+  m4p_ganancias: {
+    id: 'm4p_ganancias',
+    ...SOLO_PAQUETE_AXTON,
+    ownTolerance: { note: 'Compara al centavo: los dos lados salen de Axton. ' + NOTA_PAQUETE },
+    label: 'Ganancias: lo liquidado contra lo tomado',
+    description: 'Compara, legajo por legajo, lo que suman los conceptos liquidados contra lo que tomó Ganancias: bruto, no remunerativo, SAC, aportes y retención.',
+    help: {
+      what: 'Para cada legajo suma los conceptos del mes según a qué renglón de Ganancias manda Axton cada uno (lo dice el Reporte '
+        + 'de conceptos ganancias) y lo compara contra lo que Ganancias tomó: bruto, no remunerativo gravado, retribuciones no '
+        + 'habituales, SAC, jubilación, cuota sindical, obra social y la retención. Si un solo concepto explica la diferencia, dice '
+        + 'cuál. También lista los conceptos que conviene mirar aunque no haya diferencia, porque Axton usa esa misma '
+        + 'configuración: los que no están en el reporte, un SAC que no va al renglón del SAC, un remunerativo que no entra a '
+        + 'Ganancias. No recalcula el impuesto. Es la parte «Acumulados» del Control IG.',
+      how: [
+        'Bajá de Axton, además del Tabulado y el Totales de Concepto del mes, el Reporte de Acumuladores del mismo mes con todas sus liquidaciones. Si no lo tenés, sirve el Control de Ganancias.',
+        'Una vez por cliente, y de nuevo cuando se cambia un concepto, bajá el Reporte de conceptos ganancias.',
+        'Si un concepto aparece en muchos legajos, mirá primero si el Reporte de conceptos ganancias quedó viejo.',
+      ],
+    },
+    run: runM4pGanancias,
+    summarize: summarizeM4pGanancias,
+    renderResults: renderM4pGananciasResults,
   },
 
   m4p_contribuciones: {
