@@ -39,6 +39,10 @@ acumulador.** Encabezados en la fila 1, datos desde la 2:
 | `SUMA` | acumulado **hasta el mes anterior**, una fila por legajo y acumulador | trae `CUIL`, `Ingreso`, `Empresa` |
 | vacía | valores **del mes propio del archivo**, **una fila por liquidación** | vienen vacías |
 
+**El export solo no alcanza.** Baja nada más que las filas `SUMA`. Las del mes salen de otro export de Axton, el detalle de
+acumuladores por liquidación, y se pegan abajo del crudo (Legajo, Nro y Valor, con `Operacion` vacía). Si un crudo trae sólo
+`SUMA`, el control no corre y dice de qué mes falta. Si en ese mes no se liquidó nada, se pega una fila con Valor 0 (D-185).
+
 Verificado en el archivo de POP de julio:
 
 - Legajo de referencia (una liquidación en el mes), Bruto para ganancias: `SUMA` 24.346.073,30 + mes 5.375.194,53 =

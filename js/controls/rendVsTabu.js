@@ -685,10 +685,7 @@ export function runRendVsTabu(rendRows, tabRows, mapping) {
     // Cuántos Tabulados entraron de verdad (D-036).
     tabulados: tabulados.length,
     // El puente del Resumen: Total Rendimiento → Diferencia comparada → Total
-    // Tabulado. Reutiliza `dTotal` (ya D-086: `diffOrNull` sale `null` si falta
-    // un lado, así que la suma de esta corrida NO cuenta como cero al CC que no
-    // está en el Tabulado — ver `sinTabData`) y es EL MISMO número que ya
-    // totaliza la tile "Dif. COSTO TOTAL" del Resumen (`totalsAll.dTotal`).
+    // Tabulado. Lo que está de un solo lado no se resta contra cero (D-086).
     bridge: bridgeDelRunRendVsTabu(rows),
   };
 }
@@ -696,19 +693,26 @@ export function runRendVsTabu(rendRows, tabRows, mapping) {
 /**
  * El puente del Resumen (D-086). Los totales son los de cada archivo; lo que está
  * de un solo lado o no se pudo comparar se informa aparte, con su importe, y no
- * se resta contra cero.
+ * se resta contra cero. Del centro con una categoría sin comparar entra lo que sí se
+ * comparó, igual que en la Δ acumulada, y aparte va sólo el importe de esa categoría (D-185).
  */
 function bridgeDelRunRendVsTabu(rows) {
   if (rows.length === 0) return null;
 
-  const totalRend = rows.reduce((s, r) => s + (r.rTotal ?? 0), 0);
-  const totalTab  = rows.reduce((s, r) => s + (r.tTotal ?? 0), 0);
-  const diffComparada = rows.reduce((s, r) => s + (r.dTotal ?? 0), 0);
+  // Con un importe ilegible el total del centro no se conoce: entra lo que se pudo leer.
+  const leido = (r, lado) => COMPONENT_COLS.reduce((s, c) => s + (r[c[lado]] ?? 0), 0);
+  const totalRend = rows.reduce((s, r) => s + (r.rTotal ?? leido(r, 'rKey')), 0);
+  const totalTab  = rows.reduce((s, r) => s + (r.tTotal ?? leido(r, 'tKey')), 0);
+  // Con el centro de un solo lado todas las diferencias están vacías: suma cero.
+  const comparadoDe = r => COMPONENT_COLS.reduce((s, c) => s + (r[c.dKey] ?? 0), 0);
+  const sinCompararDe = r => (r.sinTabData ? r.rTotal ?? leido(r, 'rKey') : r.soloEnTab ? r.tTotal ?? leido(r, 'tKey')
+    : categoriasSinComparar(r).reduce((s, c) => s + (r[c.rKey] ?? r[c.tKey] ?? 0), 0));
+  const diffComparada = rows.reduce((s, r) => s + (r.dTotal ?? comparadoDe(r)), 0);
   const sinPar = rows.filter(r => r.dTotal === null);
   const motivos = [
     [sinPar.filter(r => r.sinTabData).length, 'sin datos en el Tabulado'],
     [sinPar.filter(r => r.soloEnTab).length, 'sólo en el Tabulado'],
-    [sinPar.filter(r => !r.sinTabData && !r.soloEnTab).length, 'sin comparar'],
+    [sinPar.filter(r => !r.sinTabData && !r.soloEnTab).length, 'con categorías sin comparar'],
   ].filter(([n]) => n > 0);
 
   return {
@@ -725,7 +729,7 @@ function bridgeDelRunRendVsTabu(rows) {
     },
     uncompared: motivos.length === 0 ? null : {
       label: `${motivos.map(([n, motivo], i) => `${i === 0 ? cuantosCentros(n) : n} ${motivo}`).join(' y ')}, por`,
-      amount: sinPar.reduce((s, r) => s + (r.soloEnTab ? r.tTotal : r.rTotal ?? 0), 0),
+      amount: sinPar.reduce((s, r) => s + sinCompararDe(r), 0),
     },
   };
 }

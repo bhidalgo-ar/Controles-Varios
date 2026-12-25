@@ -440,6 +440,9 @@ function notasDelReporte(rows, rango, code) {
 /**
  * Campo a campo, sólo para los legajos que están en los dos lados. Puesto y MOD
  * Puesto quedan afuera: no se generan, así que no hay contra qué compararlos.
+ *
+ * En quien liquidó en una sola quincena, su único valor hora va contra el «actual» de Axton, que lo escribe ahí sea de
+ * la quincena que sea. El otro valor hora, el MOD y la Baja no se comparan: Axton los deja sin dato (D-185).
  */
 function controlarContraAxton(rows, variacRows, keyFn) {
   const gen = new Map(rows.map(r => [r.legajo, r]));
@@ -451,29 +454,36 @@ function controlarContraAxton(rows, variacRows, keyFn) {
 
   const difs = [];
   const sinLeer = [];   // sin diferencias a la vista, pero con un importe que no se pudo leer: tampoco coincide
+  const unaQuincena = [];   // ídem: liquidó en una sola quincena y no se comparó entero
   let comparados = 0;
   for (const [legajo, axRow] of ax) {
     const g = gen.get(legajo);
     if (!g) continue;
     comparados++;
     const campos = [];
-    cmpNum(campos,  'VH anterior', axRow.vh_anterior, g.vhAnterior, TOL_CTRL_VH);
-    cmpNum(campos,  'VH actual',   axRow.vh_actual,   g.vhActual,   TOL_CTRL_VH);
-    cmpFlag(campos, 'MOD',         axRow.mod,         g.mod);
+    const enLasDos = g.soloEn === null;
+    if (!enLasDos) cmpNum(campos, 'VH actual', axRow.vh_actual, g.vhActual ?? g.vhAnterior, TOL_CTRL_VH);
+    else {
+      cmpNum(campos,  'VH anterior', axRow.vh_anterior, g.vhAnterior, TOL_CTRL_VH);
+      cmpNum(campos,  'VH actual',   axRow.vh_actual,   g.vhActual,   TOL_CTRL_VH);
+      cmpFlag(campos, 'MOD',         axRow.mod,         g.mod);
+    }
     cmpFlag(campos, 'MOD CBU',     axRow.mod_cbu,     g.modCbu);
     cmpFlag(campos, 'Alta',        axRow.alta,        g.alta);
-    cmpFlag(campos, 'Baja',        axRow.baja,        g.baja);
+    if (enLasDos) cmpFlag(campos, 'Baja', axRow.baja, g.baja);
     cmpNum(campos,  'Neto',        axRow.neto,        g.neto,       TOL_CTRL_NETO);
     if (campos.length) difs.push({ legajo, nombre: g.nombre, campos });
     else if (g.horasIlegibles || g.netoIlegible) sinLeer.push(legajo);
+    else if (!enLasDos) unaQuincena.push(legajo);
   }
 
   const numerico = (a, b) => (Number(a) || 0) - (Number(b) || 0);
   return {
     comparados,
-    coinciden:   comparados - difs.length - sinLeer.length,
+    coinciden:   comparados - difs.length - sinLeer.length - unaQuincena.length,
     difs,
     ...(sinLeer.length ? { sinLeer } : {}),
+    ...(unaQuincena.length ? { unaQuincena: unaQuincena.sort(numerico) } : {}),
     soloAxton:   [...ax.keys()].filter(k => !gen.has(k)).sort(numerico),
     soloGenerado: [...gen.keys()].filter(k => !ax.has(k)).sort(numerico),
   };
@@ -500,8 +510,21 @@ function cmpFlag(out, campo, axVal, genVal) {
   if (ax !== String(genVal)) out.push({ campo, axton: ax, generado: String(genVal) });
 }
 
-/** Cuántos quedaron sin comparar: los que están en un solo archivo y los que tienen un importe que no se pudo leer. */
-const cuantosSueltos = c => c.soloAxton.length + c.soloGenerado.length + (c.sinLeer?.length ?? 0);
+/** Los que están en los dos lados y no se compararon enteros. Una corrida vieja no trae estas listas. */
+const incompletos = c => [...(c.sinLeer ?? []), ...(c.unaQuincena ?? [])];
+
+/** Cuántos quedaron sin comparar: los que están en un solo archivo y los que no se compararon enteros. */
+const cuantosSueltos = c => c.soloAxton.length + c.soloGenerado.length + incompletos(c).length;
+
+/** Por qué quedaron sin comparar, y cuántos de cada motivo. */
+function motivosSueltos({ soloAxton, soloGenerado, sinLeer = [], unaQuincena = [] }) {
+  return [
+    soloGenerado.length ? `${soloGenerado.length} ${soloGenerado.length === 1 ? 'no está' : 'no están'} en el reporte de Axton` : '',
+    soloAxton.length ? `${soloAxton.length} sólo en el reporte de Axton` : '',
+    sinLeer.length ? `${sinLeer.length} con un importe que no se puede leer` : '',
+    unaQuincena.length ? `${unaQuincena.length} ${unaQuincena.length === 1 ? 'liquidó' : 'liquidaron'} en una sola quincena` : '',
+  ].filter(Boolean).join(', ');
+}
 
 /**
  * Los legajos que quedaron sin comparar, dicho para el analista. Los que están en un solo archivo **no cuentan
@@ -509,15 +532,8 @@ const cuantosSueltos = c => c.soloAxton.length + c.soloGenerado.length + (c.sinL
  * todavía no se conocen (§8 de la spec). Quedan sin comparar, y con eso no hay verde.
  */
 function textoSueltos(c) {
-  const { soloAxton, soloGenerado, sinLeer = [] } = c;
   const n = cuantosSueltos(c);
-  if (n === 0) return '';
-  const lados = [
-    soloGenerado.length ? `${soloGenerado.length} ${soloGenerado.length === 1 ? 'no está' : 'no están'} en el reporte de Axton` : '',
-    soloAxton.length ? `${soloAxton.length} sólo en el reporte de Axton` : '',
-    sinLeer.length ? `${sinLeer.length} con un importe que no se puede leer` : '',
-  ].filter(Boolean).join(', ');
-  return `${n} sin comparar (${lados})`;
+  return n === 0 ? '' : `${n} sin comparar (${motivosSueltos(c)})`;
 }
 
 const NINGUNO_COINCIDE = 'Ningún legajo del reporte de Axton está en los Tabulados. '
@@ -572,7 +588,7 @@ export function summarizePopVariaciones(results) {
       { type: c.difs.length > 0 ? 'warning' : 'success',
         label: 'legajos con alguna diferencia contra el reporte de Axton',
         value: c.difs.length },
-      ...(sueltos > 0 ? [{ type: 'warning', label: c.sinLeer ? 'sin comparar' : 'sin comparar: están en un solo archivo', value: sueltos }] : []),
+      ...(sueltos > 0 ? [{ type: 'warning', label: incompletos(c).length ? 'sin comparar' : 'sin comparar: están en un solo archivo', value: sueltos }] : []),
     ],
     unit: 'legajo',
     unitsTotal:    c.comparados,
@@ -618,7 +634,7 @@ function bridgeDeConteos(c) {
       { label: 'Con alguna diferencia', amount: c.difs.length,  tone: 'error',
         note: 'contra el reporte de variaciones de Axton' },
       { label: 'Coinciden',             amount: c.coinciden,    tone: 'accent' },
-      ...(sueltos > 0 ? [{ label: 'Sin comparar', amount: sueltos, tone: 'warn', note: c.sinLeer ? 'en un solo archivo, o con un importe que no se puede leer' : 'están en un solo archivo' }] : []),
+      ...(sueltos > 0 ? [{ label: 'Sin comparar', amount: sueltos, tone: 'warn', note: motivosSueltos(c) }] : []),
     ],
   };
 }
@@ -677,7 +693,7 @@ function renderResumen(panel, results) {
   } else {
     const faltaMirar = textoSueltos(c);
     const tone = c.difs.length === 0 && !faltaMirar && c.comparados > 0 ? 'ok' : 'warn';
-    const comparados = c.sinLeer ? `${c.coinciden} de ${c.comparados} legajos coinciden`
+    const comparados = incompletos(c).length ? `${c.coinciden} de ${c.comparados} legajos coinciden`
       : c.comparados === 1 ? 'El legajo comparado coincide' : `Los ${c.comparados} legajos comparados coinciden`;
     renderVerdict(panel, {
       tone,
@@ -732,6 +748,10 @@ function renderResumen(panel, results) {
     ...(c?.soloGenerado || []).map(l => ({ who: `Legajo ${l}`,
       what: 'Está en los Tabulados y no en el reporte de Axton',
       why: 'si es una exclusión intencional de Axton, confirmá el criterio con el analista' })),
+    ...(c?.unaQuincena || []).map(l => ({ who: `Legajo ${l}`,
+      what: 'Sin comparar contra Axton: liquidó en una sola de las dos quincenas',
+      why: 'Axton muestra su único valor hora como «actual», sea de la quincena que sea. No se comparan el valor hora de la otra, el MOD ni la Baja. '
+        + 'Ese valor hora, el CBU, el Alta y el Neto coinciden' })),
   ]);
 
   // Las notas del reporte entero no son observaciones "de N legajos": van como
@@ -784,7 +804,7 @@ function renderPlanilla(container, results) {
   const { rows, control } = results;
 
   const conDifAxton  = new Set((control?.difs || []).map(d => d.legajo));
-  const soloGenerado = new Set([...(control?.soloGenerado || []), ...(control?.sinLeer || [])]);   // los que no se cotejaron
+  const soloGenerado = new Set([...(control?.soloGenerado || []), ...(control ? incompletos(control) : [])]);   // los que no se cotejaron
   const difsPorLegajo = new Map((control?.difs || []).map(d => [d.legajo, d.campos.length]));
 
   const qAnterior = results.periodos.anterior.corta || 'quincena anterior';
@@ -873,13 +893,13 @@ const esMovimiento = r => r.alta === 'S' || r.baja === 'S' || r.modCbu === 'S';
 
 /**
  * La celda "vs Axton": cuántos campos difieren, `ok` si coincide, y `—` si ese
- * legajo no está en el reporte de Axton, o su importe no se pudo leer — no se
- * comparó, que no es lo mismo que coincidir.
+ * legajo no está en el reporte de Axton o no se comparó entero, que no es lo
+ * mismo que coincidir.
  */
 function celdaVsAxton(r, difsPorLegajo, control) {
   const n = difsPorLegajo.get(r.legajo);
   if (n) return `<span class="badge badge--warning">${n} dif${n === 1 ? '' : 's'}</span>`;
-  if (control.soloGenerado.includes(r.legajo) || control.sinLeer?.includes(r.legajo)) return `<span class="text-muted">${SIN_DATO}</span>`;
+  if (control.soloGenerado.includes(r.legajo) || incompletos(control).includes(r.legajo)) return `<span class="text-muted">${SIN_DATO}</span>`;
   return '<span class="text-muted">ok</span>';
 }
 

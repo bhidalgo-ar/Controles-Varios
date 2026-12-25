@@ -14,7 +14,8 @@
 //      que se pueda cambiar y volver a ejecutar (2026-08-19). El panel propone el
 //      tope que el propio archivo delata —al empleado que lo superó le
 //      retuvieron sobre una base menor que sus haberes— pero no lo aplica solo:
-//      el número oficial lo pone el analista.
+//      el número oficial lo pone el analista. Es el del mes: el SAC se topea con
+//      la mitad, y el panel nunca propone la suma de los dos (D-185).
 //
 //   3. **Las alícuotas de retención.** Son el RESPALDO: el control usa las que
 //      el Tabulado declara para cada empleado (Willy, 2026-08-20), y estas
@@ -40,8 +41,8 @@
 //      que lo cobran. El panel los lista y el analista dice cómo se trata cada
 //      uno; el control no lo propone, porque el Tabulado no dice si aporta.
 
-import { DEFAULT_NETOS_CONFIG, TRATAMIENTOS, codigosDe, conceptosSinContemplar,
-         detectarPerfilJubilado } from '../controls/controlNetos.js';
+import { DEFAULT_NETOS_CONFIG, TRATAMIENTOS, conceptosSinContemplar,
+         detectarPerfilJubilado, topeDelTabulado } from '../controls/controlNetos.js';
 import { makeLegajoKey } from '../utils/legajo.js';
 import { toNum } from '../utils/currency.js';
 
@@ -103,7 +104,7 @@ export function renderControlNetosConfigEditor(container, opts = {}) {
     { key: 'tab3', label: 'Tercera empresa',     rows: tab3Rows, legajoColumn: legajoColumn3 || legajoColumn },
   ].filter(s => s.rows.length > 0);
 
-  let sugerido = sugerirTope(tabRows, current);
+  let sugerido = topeDelTabulado(tabRows, current);
 
   // Los legajos con perfil de jubilado, por casillero. Se detectan con la misma
   // función que usa el control, así el analista tilda exactamente la lista que
@@ -292,18 +293,30 @@ export function renderControlNetosConfigEditor(container, opts = {}) {
 
   function pintarHint() {
     const declarado = num(topeEl.value);
-    if (sugerido === null) {
+    const { tope, conSac, sinIdentificar, enFinal } = sugerido;
+    if (tope === null && sinIdentificar.length > 0) {
+      hintEl.innerHTML = linea(`El Tabulado trae ${sinIdentificar.slice(0, 3).join(', ')} y no encontré el concepto que paga el SAC. `
+        + 'Decí cuál es más abajo: sin eso no se puede saber el tope del mes.', 'warn');
+      return;
+    }
+    if (tope === null && enFinal) {
+      hintEl.innerHTML = linea(`Sólo llegó al tope quien cobró el SAC en una final, y de ahí no sale el tope del mes.${declarado === null ? ' Cargalo a mano.' : ''}`,
+        declarado === null ? 'warn' : 'muted');
+      return;
+    }
+    if (tope === null) {
       hintEl.innerHTML = linea('Ningún legajo llegó al tope en este archivo, así que este mes no afecta el resultado.', 'muted');
       return;
     }
+    const elSac = conSac ? ' Es el del mes: para el SAC, el control usa la mitad.' : '';
     if (declarado === null) {
       hintEl.innerHTML = linea(
-        `La liquidación aplicó un tope de ${fmt(sugerido)}. Cargalo acá para que el control lo use.`, 'warn');
+        `La liquidación aplicó un tope de ${fmt(tope)}. Cargalo acá para que el control lo use.${elSac}`, 'warn');
       return;
     }
-    hintEl.innerHTML = Math.abs(declarado - sugerido) <= 1
-      ? linea(`Coincide con el tope que aplicó la liquidación (${fmt(sugerido)}).`, 'ok')
-      : linea(`Ojo: la liquidación aplicó ${fmt(sugerido)} y acá está cargado ${fmt(declarado)}.`, 'warn');
+    hintEl.innerHTML = Math.abs(declarado - tope) <= 1
+      ? linea(`Coincide con el tope que aplicó la liquidación (${fmt(tope)}).${elSac}`, 'ok')
+      : linea(`Ojo: la liquidación aplicó ${fmt(tope)} y acá está cargado ${fmt(declarado)}.${elSac}`, 'warn');
   }
 
   const emitir = () => {
@@ -346,7 +359,7 @@ export function renderControlNetosConfigEditor(container, opts = {}) {
     el.addEventListener('change', () => {
       emitir();
       // Un remunerativo nuevo cambia los haberes contra los que se busca el tope.
-      sugerido = sugerirTope(tabRows, current);
+      sugerido = topeDelTabulado(tabRows, current);
       pintarHint();
     });
   }
@@ -355,10 +368,14 @@ export function renderControlNetosConfigEditor(container, opts = {}) {
   container.appendChild(editor);
 }
 
-/** Los conceptos de una lista, cada uno con su desplegable. A un haber no se le ofrece devolverlo como descuento, ni al revés. */
+/**
+ * Los conceptos de una lista, cada uno con su desplegable. A un haber no se le ofrece devolverlo como descuento, ni al
+ * revés; al que ya se sabe que es SAC, tampoco el remunerativo común, que lo dejaría sin su tope.
+ */
 function listaDeConceptos(titulo, conceptos, ayuda) {
   if (conceptos.length === 0) return '';
   const opciones = (x) => TRATAMIENTOS.filter(t => !t.para || !x.para || t.para === x.para || t.id === x.tratamiento)
+    .filter(t => !(x.sac && t.id === 'remuOtros'))
     .map(t => `<option value="${esc(t.id)}"${t.id === x.tratamiento ? ' selected' : ''}>${esc(t.label)}</option>`).join('');
   return `
     <div style="margin-top:var(--sp-3);">
@@ -377,53 +394,6 @@ function listaDeConceptos(titulo, conceptos, ayuda) {
       `).join('')}
     </div>
   `;
-}
-
-/**
- * El tope que delata el propio Tabulado: si a alguien le retuvieron jubilación
- * sobre una base menor que sus haberes remunerativos, esa base es el techo.
- *
- * Se calcula acá y no en el control porque es una ayuda de pantalla —el control
- * lo recalcula por su cuenta sobre lo que efectivamente corrió—, y porque el
- * panel tiene que poder mostrarlo antes de ejecutar.
- */
-function sugerirTope(tabRows, cfg) {
-  if (!Array.isArray(tabRows) || tabRows.length === 0) return null;
-
-  const colByCode = {};
-  for (const col of Object.keys(tabRows[0])) {
-    const m = String(col).trim().match(/^(\d+)[-_]/);
-    if (m && !colByCode[m[1]]) colByCode[m[1]] = col;
-  }
-
-  const tasaJub = (cfg.tasas.jubilacion ?? 0) / 100;
-  if (!tasaJub) return null;
-
-  const jubCol = colByCode[(cfg.codigos.apJubilacion || [])[0]];
-  if (!jubCol) return null;
-
-  // Los haberes remunerativos de la fila, con los mismos códigos que usa el
-  // control. No hace falta que sea exacto: alcanza con detectar que la base
-  // sobre la que se retuvo quedó por debajo.
-  const remuCodes = [
-    ...(cfg.codigos.sueldo || []), ...(cfg.codigos.aCuentaFutAumen || []),
-    ...(cfg.codigos.antiguedad || []), ...(cfg.codigos.presentismo || []),
-    ...(codigosDe(cfg).remuOtros || []),
-  ];
-
-  let tope = null;
-  for (const row of tabRows) {
-    const jub = toNum(row[jubCol]);
-    if (jub === null || jub === 0) continue;
-    const baseRetenida = jub / tasaJub;
-    const remu = remuCodes.reduce((a, c) => {
-      const col = colByCode[c];
-      return a + (col ? (toNum(row[col]) ?? 0) : 0);
-    }, 0);
-    if (baseRetenida >= remu - 1) continue;
-    if (tope === null || baseRetenida > tope) tope = baseRetenida;
-  }
-  return tope === null ? null : Math.round(tope * 100) / 100;
 }
 
 /**

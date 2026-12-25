@@ -6111,3 +6111,29 @@ otro concepto sólo si coincide al centavo en cada paga; donde no coincide, se m
 Novedades. La app nueva abre los dos formatos; una copia vieja de la app no abre bien el nuevo.
 
 **Lo que se resigna:** aparecen amarillos donde antes había verdes, y en Dotación cuenta como mirado también el que no cobró, así que el porcentaje baja.
+
+## D-185 — Meses con SAC: el SAC tiene su propio tope, y lo que el archivo no trae no se marca ni se da por bueno
+
+**Fecha:** 25/12/2026 · **Decidió:** la sesión, al correr con archivos reales de junio de 2026 los controles que no son del Paquete Meta4.
+
+**Control de Netos.** Se carga un solo dato, el tope del mes. El SAC se topea aparte con la mitad, por los días del semestre sobre 180 (D-033, punto 4).
+- Los días salen de la columna de días del SAC. Si no está, en junio y diciembre, de la fecha de ingreso, con meses de 30 días. Si no hay ninguna, o es
+  el SAC de una final, se toma el semestre entero y se avisa.
+- Es SAC lo que dice el código de Meta4 o el título (SAC, AGUINALDO). El resto lo elige el analista en el Paso 2.
+- El tope sugerido nunca es la suma de los dos: esa suma tapaba a unos, marcaba a otros y dejaba mal julio.
+- Con Sportline 06/2026 pasa de 39 legajos con diferencia a 3, que son de perfil de jubilado sin confirmar.
+
+**Aportes con tope, con reportes de Axton.** Sin los días del semestre el SAC se comparaba entero y salían marcados los sueldos altos. Ahora va con medio
+tope. A quien entró o salió en el semestre se le cuentan los días por las fechas. Si no se pueden saber y cambian el resultado, queda «Sin comparar».
+Con la columna de días, como en Meta4, no cambia nada.
+
+**Acumuladores Ganancias.** Un crudo que trae sólo el acumulado queda «Sin controlar» y dice qué export falta: sin los valores del mes el SAC teórico
+daba cero sin aviso.
+
+**Variación entre quincenas.** A quien cobró en una sola no se le comparan MOD ni Baja. El valor hora se compara contra el único que tiene, porque Axton lo
+escribe siempre como «actual».
+
+**Lo que se resigna:** si una licencia achicó los días del SAC y el archivo no trae esos días, ese legajo puede salir con diferencia. Y si el analista dejó
+afuera los descuentos del SAC y el haber que lo paga quedó como remunerativo común, el tope sugerido sigue siendo la suma.
+
+La regla del tope (Ley 24.241, art. 9) la tiene que validar un profesional.

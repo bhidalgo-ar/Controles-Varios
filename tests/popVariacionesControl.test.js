@@ -25,7 +25,7 @@ globalThis.Dexie = Dexie;
 import * as XLSX from 'xlsx';
 globalThis.XLSX = XLSX;
 
-const { runPopVariaciones, summarizePopVariaciones, DEFAULT_POP_VARIACIONES_CONFIG } =
+const { runPopVariaciones, summarizePopVariaciones, estadoDePop, DEFAULT_POP_VARIACIONES_CONFIG } =
   await import('./js/controls/popVariaciones.js');
 const { parseVariacAxton } = await import('./js/parsers/popVariacParser.js');
 const { CONTROL_REGISTRY } = await import('./js/controls/registry.js');
@@ -381,6 +381,40 @@ const axtonRow = (o) => ({
 
   assert('sin el reporte de Axton, que es opcional, no se penaliza',
     semaforoTierOf(summarizePopVariaciones(correr(prev, act))) === 'info');
+}
+
+// ── 9c. Quien liquidó en una sola quincena (D-185) ───────────────────────────
+//
+// Axton escribe su único valor hora como «actual» aunque sea de la quincena anterior, y la Baja con un guión.
+
+{
+  const prev = ['1', '2'].map(l => fila({ legajo: l, cant: 80, imp: 80000, liq: LIQ_1RA }));
+  const act  = [fila({ legajo: '1', cant: 90, imp: 90000, neto: 600000 })];
+  const deAxton = o => axtonRow({ legajo: '2', vh_anterior: null, mod: null, baja: null, neto: null, ...o });
+  const con = o => correr(prev, act, { variacRows: [axtonRow({}), deAxton({ mod_cbu: null, ...o })] });
+
+  const r = con({});
+  const s = summarizePopVariaciones(r);
+  assert('el que cobró sólo la quincena anterior no es una diferencia por el valor hora ni por la Baja', r.control.difs.length === 0);
+  assert('…queda sin comparar: ni diferencia ni coincidencia', r.control.unaQuincena?.join() === '2' && r.control.coinciden === 1
+    && semaforoTierOf(s) === 'warn' && s.unitsWithDiff === 0 && s.unitsUncompared === 1);
+  assert('…con el motivo en el titular y en el tablero', /1 sin comparar \(1 liquidó en una sola quincena\)/.test(s.headline)
+    && s.resumen.bridge.steps.find(x => x.label === 'Sin comparar')?.note === '1 liquidó en una sola quincena');
+  assert('…y en la planilla sale en «Sin comparar»', estadoDePop(r.rows.find(x => x.legajo === '2'),
+    { control: r.control, conDifAxton: new Set(), soloGenerado: new Set(r.control.unaQuincena) }) === 'sinComparar');
+
+  const conDif = con({ alta: 'S' }).control;
+  assert('lo demás se sigue comparando: un Alta distinta es diferencia, y es la única', !conDif.unaQuincena
+    && conDif.difs.length === 1 && conDif.difs[0].campos.map(c => c.campo).join() === 'Alta');
+
+  const soloActual = vh_actual => correr([prev[0]], [act[0], fila({ legajo: '2', cant: 80, imp: 80000, neto: 600000 })],
+    { variacRows: [axtonRow({}), deAxton({ vh_actual, neto: 600000, mod_cbu: null })] }).control;
+  assert('al que cobró sólo la quincena actual se le compara ese valor hora', soloActual(1300).difs[0]?.campos.map(c => c.campo).join() === 'VH actual'
+    && soloActual(1000).difs.length === 0 && soloActual(1000).unaQuincena?.join() === '2');
+  assert('…y al que cobró sólo la anterior, el mismo «actual» de Axton', con({ vh_actual: 1300 }).control.difs[0]?.campos.map(c => c.campo).join() === 'VH actual');
+
+  const vieja = structuredClone(r); delete vieja.control.unaQuincena;
+  assert('una corrida guardada sin esa lista se sigue leyendo', summarizePopVariaciones(vieja).unitsUncompared === 0);
 }
 
 // ── 10. Las ramas de error ───────────────────────────────────────────────────

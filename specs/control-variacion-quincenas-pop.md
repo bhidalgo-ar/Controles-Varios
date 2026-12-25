@@ -139,7 +139,8 @@ cliente se arregla desde la pantalla y no con un commit.
   - La **columna** ausente del archivo → `—` y aviso: no se puede afirmar nada.
   - Sin período legible no hay rango contra el cual evaluar → `—` y aviso.
   - Los legajos que liquidaron en una sola de las dos quincenas **se listan aparte** y no se marcan ni
-    alta ni baja.
+    alta ni baja. Contra Axton, su único valor hora se compara con el «actual», que es donde Axton lo escribe; el de la
+    otra quincena, el MOD y la Baja no se comparan. Si lo demás coincide, quedan **sin comparar** (D-185).
 - **El Neto es la sub-columna `Imp` del par Neto.** El par es igual al de cualquier concepto
   (`Cant`/`Imp`); el `Cant` es Axton sumando la columna de cantidades, que para el Neto no significa
   nada. Verificado: `Imp` cierra como `Bruto − Retenciones + Exento` en los 202 legajos de la 2ª
@@ -193,7 +194,7 @@ Las 9 diferencias: **4** legajos sin `1010` en una quincena (Axton muestra el va
 del empleado, que el Tabulado no trae) · **3** con neto negativo (Axton informa 0, el Tabulado no trae
 valor) · **1** con el CBU vacío en una quincena (Axton dice `N`, el control dice `—`) · **1** que
 liquidó sólo en la 1ª quincena y para el que Axton no evalúa `Baja` (dice `-`, el control dice `N`
-porque no tiene fecha de egreso).
+porque no tiene fecha de egreso; desde D-185 ese legajo queda sin comparar y no como diferencia).
 
 ## 8. ASUMIDOS
 

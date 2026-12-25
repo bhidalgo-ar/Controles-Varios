@@ -477,8 +477,8 @@ function fuentesDeDias(p, leg, period) {
 }
 
 /** 'AAAA-1' o 'AAAA-2': el semestre de un mes o de una fecha. */
-const semestreDe = (x) => `${x.slice(0, 4)}-${Number(x.slice(5, 7)) <= 6 ? 1 : 2}`;
-const inicioSemestre = (sem) => `${sem.slice(0, 4)}-${sem.endsWith('1') ? '01' : '07'}`;
+export const semestreDe = (x) => `${x.slice(0, 4)}-${Number(x.slice(5, 7)) <= 6 ? 1 : 2}`;
+export const inicioSemestre = (sem) => `${sem.slice(0, 4)}-${sem.endsWith('1') ? '01' : '07'}`;
 
 /** Alta y baja que valen para el legajo a una fecha: la última que empezó antes. null si no hay (o no vino la tabla). */
 const faseA = (p, leg, fecha) => (p.fases.get(leg) || []).filter(f => f.alta && f.alta <= fecha).sort((x, y) => x.alta.localeCompare(y.alta)).at(-1) || null;
@@ -488,7 +488,7 @@ const faseA = (p, leg, fecha) => (p.fases.get(leg) || []).filter(f => f.alta && 
  * semestre al que se imputó: el de `sem` y los demás (un ajuste de otro semestre pagado en éste). No cuenta lo de otra
  * sociedad ni, en un reingreso, lo del ingreso anterior: cada uno tiene su tope. Una devolución no agranda el tope.
  */
-function sacYaTomado(p, leg, period, desde, sem, colImpo, alta = faseA(p, leg, ultimoDia(period))?.alta) {
+export function sacYaTomado(p, leg, period, desde, sem, colImpo, alta = faseA(p, leg, ultimoDia(period))?.alta) {
   let mismo = 0, otro = 0;
   const imputaciones = new Set();
   const soc = p.sociedad.get(leg);

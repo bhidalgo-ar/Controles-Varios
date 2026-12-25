@@ -374,6 +374,15 @@ const grupo = (r, id) => r.grupos.find(g => g.id === id);
   const r2 = correr(csvDe(raras), totalesExactos());
   const t = titulos(r2);
   assert('serial de Excel → error', t.includes('Las fechas salieron como número de Excel'));
+  // 46327 es el 01/11/2026: coincide con el período. 46296 es el 01/10/2026.
+  const noCoincide = res => res.hallazgos.find(h => h.titulo === 'La fecha no coincide con el período');
+  assert('el número de Excel que es la fecha del período no se marca como distinto', !noCoincide(r2));
+  const otroMes = filasBase();
+  otroMes.push(fila(P_MENSUAL, 4, 'Meal Allowance', 'Employer-Employee-Payment', 0, { 'Pay Date GO_IG': '46296' }));
+  const r3 = correr(csvDe(otroMes), totalesExactos());
+  assert('el número de Excel de otra fecha avisa las dos cosas: el formato y que no coincide',
+    titulos(r3).includes('Las fechas salieron como número de Excel') && noCoincide(r3)?.n === 1
+    && noCoincide(r3).datos[0].slice(2).join() === '01/10/2026,01/11/2026', noCoincide(r3));
   assert('período en dd/mm/aaaa → advertencia', r2.hallazgos.some(h => h.sev === 'warn' && h.titulo === 'La fecha de la columna C viene en dd/mm/aaaa'));
   assert('Debit ≠ Credit → error con la fila', r2.hallazgos.some(h => h.titulo === 'Debit Amount distinto de Credit Amount' && h.n === 1));
   assert('concepto con el código adelante → advertencia', t.includes('Conceptos sin nombre en inglés'));

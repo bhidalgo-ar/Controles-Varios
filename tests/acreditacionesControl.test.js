@@ -66,6 +66,12 @@ assert('"SAC Julio 2026 (SAC 07-2026) (C)" → SAC', t('SAC Julio 2026 (SAC 07-2
 assert('"Bono extraordinario Julio 2026 (C)" → B', t('Bono extraordinario Julio 2026 (C)').code === 'B');
 assert('un tipo desconocido no se descarta: cae en fallback con etiqueta limpia',
   t('Reintegro especial Julio 2026 (Reintegros 07-2026) (C)').label === 'Reintegro especial');
+assert('"Anticipo SAC Junio 2026 (Anticipos SAC 06-2026) (C)" → Anticipo de SAC, no Anticipos de sueldo (D-185)',
+  t('Anticipo SAC Junio 2026 (Anticipos SAC 06-2026) (C)').label === 'Anticipo de SAC' && t('Anticipo de aguinaldo Diciembre 2026').code === 'ASAC');
+assert('un anticipo de sueldo o de vacaciones que nombra al SAC sólo en su descripción sigue siendo el mismo',
+  t('Anticipo de sueldo Junio 2026 (Sueldo y SAC) (C)').code === 'A' && t('Anticipo vacaciones Enero 2026 (SAC y vac) (C)').code === 'AV');
+assert('"Anticipo de sueldo + SAC" es un anticipo de sueldo; "SAC Anticipo" y "Anticipos S.A.C." son de SAC (D-185)',
+  t('Anticipo de sueldo + SAC Junio 2026 (C)').code === 'A' && t('SAC Anticipo Junio 2026 (C)').code === 'ASAC' && t('Anticipos S.A.C. Junio 2026 (C)').code === 'ASAC');
 assert('el orden de los anticipos es anterior al de las quincenas', t('Anticipo de sueldo').order < t('1er Quincena').order);
 assert('el orden de la liquidación final es el último de los conocidos',
   t('Liq. Final').order > t('Mensual c/sobregiro').order);

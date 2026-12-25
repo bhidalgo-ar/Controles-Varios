@@ -1261,6 +1261,39 @@ total general. **Falta que un analista lo corra en pantalla.** Los resultados co
 5. Contribuciones: si el total de ART fija o del seguro de vida no da lo que repite, ¿se marca al legajo? Hoy es una nota sin color.
 6. Una diferencia ya revisada y un borrador nuevo que da bien: ¿el mes vuelve a «En revisión»?
 
+## 10 sexdecies · Un mes con SAC: junio de 2026 (D-185) — 2026-12-25
+
+Mismo método que §10 terdecies: la cuenta se rehízo aparte desde el archivo crudo. Los resultados con números quedaron fuera del repo.
+
+| Control | Con qué | Resultado |
+|---|---|---|
+| **Brutos, NR y Neteo del asiento** | Marval, empresa 01 | Bien, sin diferencias |
+| **Rendimiento vs Asiento** | Marval, con un Rendimiento rearmado | La contabilidad cierra contra el Tabulado, provisión y reversión del SAC incluidas. Falta el reporte real |
+| **Control de Netos** | Sportline, tres Tabulados; escala de mayo | Con el arreglo quedan 3, por perfil de jubilado sin confirmar |
+| **Variación Sueldos y Conceptos** | OPmobility, SIASA y POP mensuales | Bien: el SAC en filas aparte no infla nada |
+| **Variación entre quincenas** | POP | Bien, con el arreglo: 3 y 4 legajos |
+| **Importador y Novedades vs Liquidación** | POP, SIASA y Merz | Bien. Hay diferencias reales entre lo pedido y lo liquidado |
+| **Acumuladores Ganancias** | POP 03 a 06 y Epiroc 04 a 06 | Igual al crudo |
+| **Acreditaciones** | POP, con el listado rearmado | Bien, con el arreglo del anticipo de SAC. Falta el listado real |
+| **Aportes con tope (Paquete de Axton)** | POP | Con el arreglo salen los 47 marcados de más. Quedan 208 por un solo concepto: ver pregunta 1 |
+| **Reporte Oxbow** | Copetro | Rojo correcto: un descuento cargado como retención |
+| **Asiento Piano y Contabilidad Desglosada** | Piano y COTY, con el reporte rearmado | La cuenta de la app está bien. Falta el reporte real |
+
+**Probá en pantalla:** Control de Netos de junio con el tope del mes cargado. El Paso 2 tiene que sugerir ese tope y no la suma con el del SAC, y la ficha
+muestra los dos topes al pie.
+
+**Faltan:** el listado de acreditación de Axton de junio; el Totales de Concepto con detalle por legajo; el Rendimiento de Marval; la escala de junio
+de Sportline sin contraseña; el Excel de conceptos con cuentas de FINADIET; el Tabulado con la columna Ingreso de Epiroc, SIASA, Merz y Geopagos.
+
+**Preguntas de criterio, sin apuro:**
+
+1. POP, 502032: el recibo le descuenta obra social y la app no lo tiene en su lista. ¿Se carga en el cliente, como el 503818 (D-181)?
+2. Sportline: ¿están bien asignados los 18 conceptos nuevos de junio? Sin asignarlos, todo el mes sale en rojo.
+3. Un haber «SAC sobre vacaciones», ¿lleva el tope del SAC o el del mes? Hoy, el del SAC.
+4. Acumuladores: ¿el 1109 entra en la doceava y el 1108 no, a propósito? ¿El TOTAL de la hoja DATOS incluye el SAC?
+5. Copetro: ¿el portal aceptó el CSV de junio con las fechas como número y 21 columnas? Si lo aceptó, no deberían ser error.
+6. Piano: el SAC pagado va a la cuenta «Bono» y la reversión a «SAC». ¿Es así?
+
 ## 10 quaterdecies · Paquete de Axton (D-178) — nuevo al 2026-12-24
 
 **Qué es.** Los controles del paquete, con los reportes que se bajan a mano de Axton. Menú ⋯ del cliente, «Paquete de Axton»; en Piano, el enlace

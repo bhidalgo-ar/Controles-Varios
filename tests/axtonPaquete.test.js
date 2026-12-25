@@ -12,7 +12,7 @@ globalThis.document = { addEventListener: () => {} };
 
 const { leerLiquidacion, reconocerReporte, leerCarpetaAxton, leerArchivoAxton } = await import('./js/parsers/axtonPaqueteParser.js');
 const { armarTablasAxton, evaluarAxton, parametrosParaAxton, resultadoEnAxton } = await import('./js/controls/axtonPaquete.js');
-const { armarPaquete, runM4pAportes, runM4pVacaciones, runM4pNegativos, NECESIDADES } = await import('./js/controls/meta4Paquete.js');
+const { armarPaquete, runM4pAportes, runM4pVacaciones, runM4pNegativos, summarizeM4pAportes, NECESIDADES } = await import('./js/controls/meta4Paquete.js');
 const { leerAcreditaciones } = await import('./js/controls/meta4PaqueteAcreditacion.js');
 
 let ok = 0, fail = 0;
@@ -31,7 +31,7 @@ const cbu = (n) => String(n).repeat(22);
 // ── Fixtures ────────────────────────────────────────────────────────────────
 
 const CONCEPTOS = {
-  1000: ['Sueldo Basico', 'Remunerativo'], 1694: ['Suspensión', 'Remunerativo'], 2250: ['Vacaciones', 'Remunerativo'],
+  1000: ['Sueldo Basico', 'Remunerativo'], 2804: ['SAC 1er semestre', 'Remunerativo'], 1694: ['Suspensión', 'Remunerativo'], 2250: ['Vacaciones', 'Remunerativo'],
   2251: ['Descuento Vacaciones', 'Remunerativo'], 503818: ['Suspension al 75% NR', 'Exento'],
   605110: ['JUBILACION', 'Retenciones'], 605120: ['INSSJ Y P', 'Retenciones'], 605130: ['OBRA SOCIAL', 'Retenciones'],
   600011: ['Desc Sobregiro anterior', 'Retenciones'], 880011: ['Contribucion Jubilacion', 'Patronal'],
@@ -43,7 +43,7 @@ function totales(mes, recibos, extra = []) {
   const filas = [['Legajo', 'Apellido y Nombre', 'Ingreso', 'Egreso', 'Grupo', 'Nro', 'Concepto', `Cant ${col}`, `Importe ${col}`, 'Liquidacion']];
   for (const r of [...recibos, ...extra]) for (const [cod, v] of Object.entries(r.items)) {
     const [cant, imp] = Array.isArray(v) ? v : [1, v];
-    filas.push([r.legajo, r.nombre, '01/03/2020', r.egreso ?? null, CONCEPTOS[cod][1], Number(cod), CONCEPTOS[cod][0], cant, imp, `Liquidación: ${r.tipo} - ${r.desc} - (c)`]);
+    filas.push([r.legajo, r.nombre, r.ingreso ?? '01/03/2020', r.egreso ?? null, CONCEPTOS[cod][1], Number(cod), CONCEPTOS[cod][0], cant, imp, `Liquidación: ${r.tipo} - ${r.desc} - (c)`]);
   }
   return xlsx('ConceptosTabular', filas);
 }
@@ -57,7 +57,7 @@ function tabulado(mesTexto, recibos, { sinConceptos = [], sinFecha = false } = {
   const filas = [h1, h2];
   for (const r of recibos) {
     const rem = suma(r, 'Remunerativo'), exe = suma(r, 'Exento'), ret = suma(r, 'Retenciones');
-    const f = [r.legajo, r.nombre, ...(sinFecha ? [] : [r.pago]), '01/03/2020', r.egreso ?? null, 'BANCO UNO', r.cbu ?? cbu(1), 1, rem, 1, ret, 1, exe, 1, rem + exe - ret];
+    const f = [r.legajo, r.nombre, ...(sinFecha ? [] : [r.pago]), r.ingreso ?? '01/03/2020', r.egreso ?? null, 'BANCO UNO', r.cbu ?? cbu(1), 1, rem, 1, ret, 1, exe, 1, rem + exe - ret];
     for (const c of cods) { const v = r.items[c]; f.push(...(v === undefined ? [null, null] : Array.isArray(v) ? v : [1, v])); }
     f.push(`${r.tipo} ${mesTexto} (${r.desc}) - (c)`);
     filas.push(f);
@@ -193,6 +193,54 @@ assert('Aportes con tope: la suspensión lleva obra social y no jubilación, nad
 const enOtro = armarTablasAxton(carpeta, { period: '2026-11', cliente: 'MERZ', topes: [{ desde: '2026-11-01', valor: 5000000 }] });
 const apoOtro = runM4pAportes(null, null, { ...mapping, paquete: armarPaquete(enOtro.tablas, { parametros: enOtro.parametros }), carga: { ...mapping.carga, tablas: enOtro.tablas } });
 assert('Aportes con tope: el 503818 lleva obra social sólo en POP', !enOtro.tablas.acumulado_largo.some(r => r.columna === 'T_EXE_OS') && apoOtro.filas.some(f => f.alerta && f.legajo === '2'), apoOtro.filas);
+{
+  // Junio, con SAC: Axton no trae los días del semestre (D-185). Tope 3.000.000: el del SAC es 1.500.000 con el semestre entero.
+  const T = 3000000;
+  const conSac = (legajo, nombre, sac, baseSac, extra = {}, rem = 4000000) => ({ legajo, nombre, tipo: 'Mensual', desc: `Mensuales ${extra.mes ?? '06'}-2026`, pago: `30/${extra.mes ?? '06'}/2026`, ...extra,
+    items: { 1000: [30, rem], 2804: [1, sac], ...(baseSac === null ? {} : aportes(Math.min(rem, T) + baseSac)) } });
+  const correrMes = (recibos, mes = 'Junio 2026', period = '2026-06') => {
+    const arm = armarTablasAxton(leerCarpetaAxton([{ name: 'a.xlsx', bytes: totales(period, recibos) }, { name: 'b.xlsx', bytes: tabulado(mes, recibos) }]), { period, topes: [{ desde: '2026-01-01', valor: T }] });
+    const res = runM4pAportes(null, null, { paquete: armarPaquete(arm.tablas, { parametros: arm.parametros }), period, carga: { tablas: arm.tablas, faltantesPorTabla: {}, cortadas: {}, errores: [] }, archivos: {} });
+    return { res, f: Object.fromEntries(res.filas.map(x => [x.legajo, x])), s: summarizeM4pAportes(res), enAxton: resultadoEnAxton('m4p_aportes', res, arm, period) };
+  };
+  const tope = (dias) => (T * dias) / 360;
+  const { res, f, s, enAxton } = correrMes([
+    conSac(1, 'SANGUINETTI JAVIER', 2000000, 1500000),                                    // semestre entero
+    conSac(2, 'ALBELLA GUSTAVO', 500000, tope(43), { ingreso: '18/05/2026' }),            // 43 días con meses de 30
+    conSac(3, 'FALCIONI JULIO CESAR', 500000, 500000, { ingreso: '18/05/2026' }),         // ingresó y aportó por el SAC entero
+    conSac(4, 'SILVA SANTIAGO', 2000000, tope(100)),                                      // semestre entero, topeado con 100 días
+    conSac(5, 'ERVITI WALTER', 500000, tope(44), { ingreso: '18/05/2026' }),              // el mismo ingreso contado con días corridos
+    conSac(6, 'CVITANICH DARIO', 1000000, tope(80), { egreso: '20/03/2026' }),            // egreso: 80 días
+    conSac(8, 'URZI AGUSTIN', 200000, 200000, {}, 1000000),                               // no llega a ningún tope
+  ]);
+  assert('Axton, SAC: con el semestre entero el SAC se topea en medio tope', !f['1'].alerta && f['1'].baseSac === 1500000, f['1']);
+  assert('Axton, SAC: a quien ingresó en el semestre se le cuentan los días desde el ingreso', !f['2'].alerta && Math.abs(f['2'].baseSac - tope(43)) < 0.01, f['2']);
+  assert('Axton, SAC: quien ingresó y aportó por el SAC entero sale marcado, con el tope que le toca', f['3'].alerta && /tope de 43 días del semestre/.test(f['3'].obs), f['3']);
+  assert('Axton, SAC: si lo retenido cierra con otros días, los dice', f['4'].alerta && f['4'].sugerencia === null && /es de 100 días del semestre/.test(f['4'].obs), f['4']);
+  assert('Axton, SAC: un día de diferencia no se marca y se dice', !f['5'].alerta && res.notas.some(n => /1 legajo cierra con un día más o un día menos/.test(n)), [f['5'], res.notas]);
+  assert('Axton, SAC: a quien salió en el semestre se le cuentan los días hasta la baja', !f['6'].alerta && f['6'].topeEf === T, f['6']);
+  assert('Axton, SAC: el que no llega al tope se compara como siempre', !f['8'].alerta && f['8'].baseSac === 200000, f['8']);
+  assert('Axton, SAC: la nota dice lo que se hizo y no nombra a Meta4', enAxton.notas.some(n => /no traen los días del semestre: el tope del SAC es la mitad/.test(n) && /Ley 24\.241, art\. 9/.test(n) && /profesional/.test(n) && !/Meta4|E5820/.test(n))
+    && !res.notas.some(n => /topeada por tope × días/.test(n)), enAxton.notas);
+  assert('Axton, SAC: sin dudas, el control no agrega avisos', !res.fueraDeLegajo && s.unitsTotal === 7 && s.unitsWithDiff === 2, s);
+
+  // Dos ingresos en el semestre: no se sabe qué días tomó Axton. Ni bien ni mal.
+  const reingreso = (legajo, nombre, sac, base) => [
+    { ...conSac(legajo, nombre, sac, base, { ingreso: '01/05/2026' }) },
+    { legajo, nombre, tipo: 'Ajuste', desc: 'Ajuste 06-2026', pago: '30/06/2026', ingreso: '01/03/2020', egreso: '15/02/2026', items: { 1000: [1, 0] } }];
+  const dudas = correrMes([conSac(1, 'SANGUINETTI JAVIER', 2000000, 1500000), ...reingreso(2, 'ALBELLA GUSTAVO', 900000, tope(100)), ...reingreso(3, 'FALCIONI JULIO CESAR', 300000, 300000), ...reingreso(4, 'SILVA SANTIAGO', 900000, null)]);
+  assert('Axton, SAC: con dos ingresos en el semestre no se marca ni se da por bueno', !dudas.f['2'].alerta && dudas.f['2'].aviso && dudas.f['2'].esp.jub === null && /^Sin comparar/.test(dudas.f['2'].obs) && /más de un ingreso/.test(dudas.f['2'].obs), dudas.f['2']);
+  assert('Axton, SAC: el que queda sin comparar no cuenta como evaluado y el control no sale verde', dudas.s.unitsTotal === 3 && dudas.res.sinControlar === 1 && dudas.s.semaforoFloor === 'warn' && /1 legajo con SAC sin comparar/.test(dudas.s.headline), dudas.s);
+  assert('Axton, SAC: si el SAC no llega al tope con ningún ingreso, se compara', !dudas.f['3'].alerta && !dudas.f['3'].aviso && dudas.f['3'].esp.jub !== null, dudas.f['3']);
+  assert('Axton, SAC: sin ningún aporte se marca igual, con cualquier tope', dudas.f['4'].alerta && /ningún aporte liquidado/.test(dudas.f['4'].obs), dudas.f['4']);
+  const dosFechas = correrMes([conSac(1, 'SANGUINETTI JAVIER', 2000000, 1500000, { ingreso: '01/05/2021' }),
+    { legajo: 1, nombre: 'SANGUINETTI JAVIER', tipo: 'Ajuste', desc: 'Ajuste 06-2026', pago: '30/06/2026', items: { 1000: [1, 0] } }]);
+  assert('Axton, SAC: con dos fechas de ingreso anteriores al semestre el tope es uno solo, y se compara', !dosFechas.f['1'].alerta && !dosFechas.f['1'].aviso && dosFechas.f['1'].esp.jub !== null, dosFechas.f['1']);
+  const solo = correrMes(reingreso(2, 'ALBELLA GUSTAVO', 900000, tope(100)));
+  assert('Axton, SAC: si nadie se pudo comparar, el control queda sin controlar', solo.s.sinControlar === true, solo.s);
+  const marzo = correrMes([conSac(1, 'SANGUINETTI JAVIER', 1400000, 1400000, { mes: '03' }), conSac(2, 'ALBELLA GUSTAVO', 700000, 700000, { mes: '03' })], 'Marzo 2026', '2026-03');
+  assert('Axton, SAC: fuera de junio y diciembre, el que puede pasar el tope queda sin comparar y el que no, se compara', marzo.f['1'].aviso && !marzo.f['1'].alerta && !marzo.f['2'].alerta && !marzo.f['2'].aviso, marzo.f);
+}
 const vac = runM4pVacaciones(null, null, mapping);
 assert('Vacaciones corre con las cantidades de Axton', !vac.error && !vac.filas.some(f => f.alerta), vac);
 const negativo = NOV.map(r => (r.legajo === 2 ? { ...r, items: { 1000: [30, 800000], 503818: [-2, -30000], ...aportes(800000, -30000) } } : r));

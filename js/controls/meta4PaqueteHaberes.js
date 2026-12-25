@@ -39,7 +39,7 @@ const TOL_PESO = 1;
 export const TOL_DIAS_SAC = 1;
 /** 23: hay clientes que pagan como mínimo un mes de SAC a quien trabajó menos de 30 días del semestre. */
 const PISO_DIAS_SAC = 30;
-const DIAS_SEMESTRE = 180;
+export const DIAS_SEMESTRE = 180;
 /** Meta4 guarda las unidades con dos decimales. */
 const REDONDEO_DIAS = 0.005;
 /** 24: meses seguidos en los que se tuvo que cobrar un concepto para decir que falta. */
@@ -87,7 +87,7 @@ const ultimoDia = (period) => {
   return `${period}-${String(diasDelMes(a, m)).padStart(2, '0')}`;
 };
 /** Fecha → número de día con meses de 30 (el último día del mes es siempre el 30). */
-function dia30(iso) {
+export function dia30(iso) {
   const [a, m, d] = iso.split('-').map(Number);
   return a * 360 + m * 30 + (d === diasDelMes(a, m) ? 30 : d);
 }
