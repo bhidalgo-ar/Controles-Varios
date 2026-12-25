@@ -10,16 +10,17 @@ import { toNum, isUnreadableAmount } from '../utils/currency.js';
 const texto = (v) => String(v ?? '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
 const norm = (v) => texto(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
 
-/** Código del renglón en Axton → columna de la tabla de deducciones. Los de «Otras» van juntos: el F.572 los declara en un solo tipo (99). */
+/** Código del renglón en Axton → columna de la tabla de deducciones. Los de «Otras» van juntos: el F.572 los declara en un solo tipo (99).
+ * El 2F5 se llama «Aportes voluntarios afjp», pero ahí deja Axton las cajas provinciales y profesionales (99, motivo 2): comprobado con dos formularios reales. */
 const DEDUCCIONES = {
   '2B2': 'CUOTMED', '2C': 'SEGVIDA', '4': 'DONAC', '2F3': 'HIPOT', '2D': 'SEPEL', '2F2': 'HONOR', '2F6': 'PERDOM', '2F18': 'SOCGAR',
   '2F10': 'AMORT', '2F9': 'VIATICOS', '2F11': 'INDUMEN', '2F8': 'ALQUILER', '2F14': 'SEGMIX', '2F1': 'SEGRETPRIV', '2F12': 'FONDCOMINV',
-  '2F19': 'GTOSEDU', '2F20': 'ALQINQUI', '2F21': 'ALQPROP', '2F15': 'ANSES', '2F13': 'CAJAS', '2F16': 'OTRAS', '2F17': 'OTRAS', '2F7': 'OTRAS',
+  '2F19': 'GTOSEDU', '2F20': 'ALQINQUI', '2F21': 'ALQPROP', '2F15': 'ANSES', '2F13': 'CAJAS', '2F5': 'CAJAS', '2F16': 'OTRAS', '2F17': 'OTRAS', '2F7': 'OTRAS',
 };
 /** Lo del otro empleo → columna de la tabla de retenciones. */
 const OTRO_EMPLEO = { '1B1': 'GAN_BRUTA', '1B6': 'SAC', '1B7': 'SAC', '9A': 'RET_GAN' };
 /** Importes del reporte que el control no compara: si traen plata, se muestran sin comparar en vez de saltearlos. */
-const SIN_RUBRO = ['1135', '1136', '1B2', '1B3', '1B4', '1B5', '1B9', '1B10', '2A1', '2A2', '2B1', '2F4', '2F5', '9B', '9C'];
+const SIN_RUBRO = ['1135', '1136', '1B2', '1B3', '1B4', '1B5', '1B9', '1B10', '2A1', '2A2', '2B1', '2F4', '9B', '9C'];
 /** Columna de la tabla → los códigos del reporte, para nombrarlos en las observaciones. */
 const NOMBRES = Object.fromEntries([...new Set(Object.values(DEDUCCIONES))].map(c => [c, Object.keys(DEDUCCIONES).filter(k => DEDUCCIONES[k] === c).join(', ')]));
 const FICHA = { legajo: 'legajo', cuil: 'cuil', anio: 'ano', presentacion: 'presentacion', numero: 'numero' };
