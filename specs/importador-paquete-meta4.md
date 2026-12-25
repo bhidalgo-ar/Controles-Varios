@@ -1664,14 +1664,14 @@ Control `m4p_ganancias`, el mismo que con Axton (`importador-paquete-axton.md` �
 | --- | --- |
 | Lo liquidado | los conceptos del recibo (`i_acumulado`, sin las unidades), sólo de pagos que están en el acumulado largo |
 | A qué renglón va cada concepto | los totales a los que suma según su norma del mes, buscados por el nombre del total («Conceptos Tributables», «Total Mensual Otras Deducciones») |
-| Los aportes | el concepto del recibo (6005, 6018, 6041) o, si el pago no lo trae, sus componentes. Nunca los dos |
+| Los aportes | el concepto del recibo (6005, 6018, 6041) o, si el pago no lo trae, sus componentes. Nunca los dos. En la obra social se suma además el Anssal que el recibo trae en un renglón propio (6039, 6043 o 6044, si se llama así) |
 | Lo tomado | las columnas que graban 4999, 6015, 6017, 6070, 6040 y 5010 |
 
 Renglones: Bruto, Jubilación y ley 19.032, Cuota sindical, Obra social y Retención de Ganancias. Tolera hasta un peso de redondeo.
 
 **El aporte sobre el SAC.** Hay bases que lo toman con el recibo (Piano) y bases que lo toman junto, el de todo el año, en la última liquidación o en la
 final (GSMA, Bonafide, PGI). En las segundas, la diferencia del mes no se marca. En el último pago del año o de la baja se controla que lo tomado en el año
-(4992 a 4994) sea lo descontado (6002, 6012, 6034 y, si la base lo llama Anssal, 6043). Si el paquete no trae enero, sólo se ve si lo tomó. El año se da
+(4992 a 4994) sea lo descontado (6002, 6012, 6034 y, si la base lo llama Anssal, 6043 o 6044), sin contar lo que quedó imputado a un año anterior. Si el paquete no trae enero, sólo se ve si lo tomó. El año se da
 por cerrado cuando el paquete llega al siguiente o cuando en diciembre ya se le tomó a la mitad o más de los que siguen.
 
 **Qué más marca:** el que cobró y Ganancias no le tomó nada, y al revés; el que cobró algo que entra en cuotas y no tiene ninguna cuota tomada en el mes.
@@ -1686,7 +1686,11 @@ acumulado (en PGI, toda la cuota sindical).
 todos en PGI 12/2025, por el aporte sobre el SAC que Ganancias no tomó antes de la baja. Con el paquete cortado en el mes que se controla da lo mismo, salvo
 un legajo de PGI 10/2025 con un concepto que aparece por primera vez. Se auditó dos veces, metiendo errores a propósito en los datos reales.
 
-**Límites conocidos, sin caso real:** la baja con la final pagada el mes siguiente se marca hasta que esté esa final (la fila lo dice); al legajo sin fila en
+**Segunda vuelta, todo 2026 (D-191).** AYSA (12 meses), Ford (3), TPA (6), Copetro (11), Lowsedo (6), Piano y Bonafide (12). AYSA, Ford y TPA marcaban a casi
+todos por el Anssal y ahora cierran, menos: un legajo en AYSA en septiembre, octubre y diciembre (el aporte del SAC al irse) y 31 de 49 en TPA en junio, cuando se
+liquidó a la vez algo de junio de 2025 y parte del aporte sobre el SAC quedó con esa fecha o no se tomó. Lowsedo marca 2 o 3 por mes.
+
+**Límites conocidos, sin caso real:** una base que imprima el 6041 completo y además el Anssal marcaría a todos; la baja con la final pagada el mes siguiente se marca hasta que esté esa final (la fila lo dice); al legajo sin fila en
 `fases_alta` no se le controla la final; y dos legajos que sean los únicos de un pago sin acumulado se toman como liquidación borrada.
 
 ## 17. Ganancias: el impuesto recalculado y contra los meses anteriores (25/12/2026)
@@ -1700,12 +1704,13 @@ sistemas (D-188). `js/controls/meta4GananciasFilas.js` arma con las tablas del p
 | | Qué se hace |
 | --- | --- |
 | Un renglón que la base no tiene | si es una deducción vale cero, porque no la usa; si es de la cuenta, no se sabe. Sin `rl_columnas` no se distingue y no se sabe ninguno |
-| Una columna con otro nombre | personal doméstico, educación, préstamo hipotecario y alquiler: vale la primera que exista |
+| Una columna con otro nombre | personal doméstico, educación (tres nombres), préstamo hipotecario y alquiler: vale la primera que exista |
 | Pagos a cuenta | `IG_DEB_CRED_BAN`: si hay, el legajo queda sin comparar |
-| El bono en cuotas | en GSMA la cuota viene en cada pago; en Bonafide y PGI, sólo en el pago del bono, y después se suma a un acumulado. Queda siempre la cuota del mes y el acumulado con ella adentro |
+| El bono en cuotas | en GSMA la cuota viene en cada pago; en Bonafide y PGI, sólo en el pago del bono, y después se suma a un acumulado. El mes del bono todavía no se sabe cuál es y la cuota va también al acumulado. Queda siempre la cuota del mes y el acumulado con ella adentro |
 | Lo acumulado, con o sin la corrida | Piano y GSMA la incluyen en el bruto y los aportes, y Bonafide y PGI no; en lo retenido, sólo Piano. Lo decide la cuenta: la manera con la que cierran más legajos |
 | La base del tope del 35 % | lo que suma a gravados, a aguinaldo o a lo que entra en cuotas, más el reintegro por trabajo en casa (se reconoce por el nombre). Con dos imputaciones en un pago va toda en la del mes. Si falta uno de esos totales, la norma de un haber o los conceptos del pago, no se sabe |
 | Prepaga, seguro de vida y sepelio del recibo | el 7545 (sólo si la base tiene el total «IG Total diferencia plan de salud») y lo que suma a «Seguro Vida» y «Seguro Sepelio», acumulado en el año. Si falta el total, un recibo o el principio del año, no se sabe; salvo para quien ingresó después. Piano y GSMA no tienen el 7545 sino el 7110: si nadie lo tuvo, ni otro concepto de prepaga en el recibo, es cero; si alguien lo tuvo, no se sabe |
+| Dos pagos por mes y retención en uno | Copetro hace la cuenta el 15 y el 20 y retiene sólo el 15. Se controla el que retiene (D-191); del otro, la cuenta sola |
 | Lo retenido por otro empleador | `IMP_ANT_EMP`. Si la base no tiene la columna, no se sabe |
 | El año | el de la fecha de pago de Ganancias: a mes vencido entra el pago de diciembre, que es de enero. El año está completo si hubo una corrida con la cuenta en cada mes de pago desde enero (a mes vencido, desde diciembre), o desde el que ingresó: uno especial no alcanza |
 
@@ -1720,6 +1725,8 @@ las variaciones.
 | GSMA | enero 10 de 10 y julio 11 de 11, con la tabla del semestre anterior; abril 1, retuvo más del 35 % | 2 a 8 de 11, y los 11 en marzo, cuando pagó el bono |
 | Bonafide | junio 1: un seguro de vida que no entró en la cuenta y se corrige en julio | 0 a 6 de 9 |
 | PGI | 0 marcados | 3 a 13 de 11 a 20 |
+| Copetro (D-191) | marzo 20 de 118 (el pago del bono no devolvió, se compensa en abril), julio 47 con la tabla del semestre anterior, junio y agosto 1; el resto, 0 | sin revisar |
+| AYSA, Ford, TPA, Lowsedo | Ford 2 y Lowsedo 1, desde febrero; AYSA y TPA, 0 | sin revisar |
 
 **Sin verificar:** el F.572 real contra Meta4 (sólo con un ZIP inventado; en Bonafide a un legajo se le toma más prepaga que el 5 % de su ganancia neta), una base que se llame distinto en los renglones de la cuenta (el control lo dice y no
 corre), la liquidación anual, y diciembre de 2025, que no tiene tablas cargadas.

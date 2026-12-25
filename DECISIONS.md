@@ -6215,3 +6215,23 @@ que validar la lectura de la RG 4003.
 - **El aviso de «el asiento no balancea» no alcanza:** si lo escrito a mano se compensa, no aparece.
 
 **Lo que se resigna:** hay que tocar el Excel antes de seguir. Un cálculo a mano que tenga algo en la columna del concepto no se detecta.
+
+---
+
+## D-191 — Ganancias en Meta4: el Anssal aparte se suma, y se controla el pago que retiene
+
+**Fecha:** 25/12/2026 · **Decidió:** la sesión, al correr todo 2026 en siete clientes.
+
+- **El Anssal que el recibo trae en un renglón propio (6039, 6043 o 6044) es parte de la obra social.** Vale el que se llama Anssal: con esos números otras bases
+  tienen vales de comedor o el plan de salud. Al que lo tiene descontado sobre el SAC le corresponde con él: sin el Anssal, lo tomado no está completo.
+- **En un cliente que paga dos veces por mes se controla el pago que retiene.** El otro se reconoce porque en todos los meses anteriores del archivo tampoco
+  retuvo. No alcanza con que pase un mes: ahí puede ser un error. De ese pago se rehace la cuenta igual, y al que se fue se le mira la final salga donde salga.
+- **El aporte sobre el SAC tomado por menos de lo que se descontó en el mes es una diferencia,** no el cierre del año. También el que quedó imputado a un año
+  anterior: está guardado, y Ganancias de este año no lo dedujo.
+
+**Alternativa descartada:** dejar de mirar los pagos sin retención de cualquier cliente. Taparía el mes en que a nadie se le retuvo por error.
+
+**Lo que se resigna:** en enero alcanza con diciembre como antecedente, porque el archivo no trae más.
+
+**A confirmar por Willy:** que en Copetro esté bien no retener ni devolver en el segundo pago. A la mayoría esa cuenta le da para devolver, y a unos pocos para
+retener más; se arregla en el primer pago del mes siguiente. El control dice a cuántos.
