@@ -831,14 +831,18 @@ export function calcularContribuciones(p, period, notasBase = []) {
     // 2. Por legajo: cambio respecto de su mes anterior (si hubo cambio general, sólo el que no es ese cambio), o
     // alta con un valor distinto del resto.
     // El fijo en el que casi todos quedaron en el valor cargado en Meta4, viniendo de más de un valor (DLA: unos con el
-    // ajuste del mes anterior y otros todavía no): es el cambio general, y sale en un aviso. Uno suelto sale con su legajo.
+    // ajuste del mes anterior y otros todavía no): es el cambio general, y sale en un aviso. Uno suelto, o el que venía de un
+    // valor que nunca estuvo cargado, sale con su legajo.
     const tAct = !esPorcentaje && !cambioGeneral && mAct !== null && sAct >= MODA_MINIMA && conceptosTabla(i).length
       ? (l => vigente(conceptosTabla(i), l, b.fin)) : null;
     const pasaron = new Map();           // valor anterior → legajos que pasaron de ese valor al cargado en Meta4
     for (const [l, v] of tAct ? act : []) {
       if (v === mAct && ant.has(l) && ant.get(l) !== v && Math.abs(exacto((tAct(l)?.valor ?? NaN) - v)) <= TOL) agregar(pasaron, ant.get(l), l);
     }
-    for (const [desde, ls] of pasaron) if (ls.length < 2 || ls.length < act.size * GRUPO_MINIMO) pasaron.delete(desde);
+    const cargados = tAct ? conceptosTabla(i).flatMap(c => tab.get(c) || []).map(f => f.valor) : [];
+    for (const [desde, ls] of pasaron) {
+      if (ls.length < 2 || ls.length < act.size * GRUPO_MINIMO || !cargados.some(v => Math.abs(exacto(v - desde)) <= TOL)) pasaron.delete(desde);
+    }
     const alVigente = new Set([...pasaron.values()].flat());
     for (const [l, v] of [...act].sort((y, z) => porLegajo(y[0], z[0]))) {
       if (ant.has(l) && ant.get(l) !== v) {
@@ -987,7 +991,11 @@ function contraTablas({ p, b, x, tab, vigente, h, notasTabla: notas, parte, fuer
     // 13 en abril son los 1.637 de marzo. Comparado solo contra el mes en que se paga, el ajuste salía como diferencia.
     // Si el paquete no trae las pagas del mes imputado no se puede saber qué se pagó antes: se sigue marcando.
     const enDosPartes = (k, v) => {
-      if (k.imput.slice(0, 7) < k.pago.slice(0, 7) && !p.mesesConPagos.includes(k.imput.slice(0, 7))) return false;
+      const deOtroMes = k.imput.slice(0, 7) < k.pago.slice(0, 7);
+      if (deOtroMes && !p.mesesConPagos.includes(k.imput.slice(0, 7))) return false;
+      // Cobró el mes sin el concepto y sólo tiene el ajuste de otro: falta el del mes, y el ajuste no lo puede tapar.
+      const delMes = deOtroMes ? b.pm.filter(y => y.leg === k.leg && y.imput.slice(0, 7) === b.period) : [];
+      if (delMes.length && !delMes.some(y => b.suma(y, rcods))) return false;
       const total = b.imputadoAlMes(k, rcods);
       const t = Math.abs(total - v) > TOL || k.imput.slice(0, 7) < k.pago.slice(0, 7) ? vigente(tcods, k.leg, k.imput) : null;
       return t !== null && Math.abs(exacto(total - t.valor)) <= TOL;

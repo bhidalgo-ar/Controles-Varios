@@ -805,19 +805,26 @@ const alertados = (r) => [...new Set(r.filas.filter(f => f.alerta && f.legajo !=
 
 {
   // Ningún valor llega al 80 % en octubre (dos con 1.900 y tres con 1.971) y todos pasan al cargado.
+  const viejo = soc('6049', 'Valor ART fijo', '2025-12-01', '2025-12-31', '1900.0000');
   const e = escenario();
+  e.t.val_sociedad.push(viejo);
   for (const l of ['1', '2']) e.poner(l, OCT, { IMP_ART_FIJA: 1900 });
   const r = correr(e);
   const aviso = r.filas.find(f => f.legajo === '' && /es el valor vigente cargado en Meta4\. Venían de/.test(f.obs));
   assert('los que pasan al valor cargado en Meta4 salen en un aviso con los grupos, no uno por legajo',
     r.conteos.alertas === 0 && aviso?.aviso === true && !aviso.alerta && /Venían de 1\.971,00 \(3 legajos\) y 1\.900,00 \(2 legajos\)/.test(aviso.obs), r.filas);
   const e2 = escenario({ legs: ['1', '2', '3', '4', '5', '6'] });
+  e2.t.val_sociedad.push(viejo);
   for (const l of ['1', '2']) e2.poner(l, OCT, { IMP_ART_FIJA: 1900 });
   e2.poner('5', NOV, { IMP_ART_FIJA: 1999 });
   e2.poner('4', OCT, { IMP_ART_FIJA: 30 });
   const r2 = correr(e2);
   assert('…y el que pasa a un valor que no es el cargado, o venía él solo de otro valor, sigue saliendo con su legajo', alertados(r2) === '4,5' && delLegajo(r2, '5').some(f => /1\.999,00 este mes/.test(f.obs))
     && delLegajo(r2, '4').some(f => /30,00 el mes anterior/.test(f.obs)), r2.filas);
+  const e3 = escenario();
+  for (const l of ['1', '2']) e3.poner(l, OCT, { IMP_ART_FIJA: 19710 });
+  const r3 = correr(e3);
+  assert('…y los que venían de un valor que nunca estuvo cargado (19.710) también, aunque sean varios', alertados(r3) === '1,2', r3.filas);
 }
 
 {
@@ -837,6 +844,13 @@ const alertados = (r) => [...new Set(r.filas.filter(f => f.alerta && f.legajo !=
   e.poner('2', '2026-11-14', { IMP_SCVO: 20 }, '2026-10-01');
   const r = correr(e);
   assert('si en el mes sólo se pagó el ajuste del seguro de vida del mes anterior, sale "sin seguro de vida"', delLegajo(r, '2').some(f => f.alerta && /Sin seguro de vida obligatorio/.test(f.obs)), delLegajo(r, '2'));
+  // Lo mismo con la ART: septiembre se completa en noviembre, y ni octubre ni noviembre la tienen.
+  const e3 = escenario();
+  for (const pago of [OCT, NOV]) e3.poner('2', pago, { IMP_ART_FIJA: null });
+  e3.poner('2', '2026-09-30', { IMP_NETO: 80000, IMP_ART_FIJA: 1950 });
+  e3.poner('2', '2026-11-14', { IMP_ART_FIJA: 21 }, '2026-09-01');
+  const r3 = correr(e3);
+  assert('un ajuste de ART de otro mes no tapa que la del mes no se liquidó', delLegajo(r3, '2').some(f => f.alerta && f.liquidado === 21), delLegajo(r3, '2'));
   // La ART de agosto: el paquete no trae agosto y no se puede saber qué se había pagado.
   const e2 = escenario();
   e2.poner('2', '2026-11-14', { IMP_ART_FIJA: 1971 }, '2026-08-01');

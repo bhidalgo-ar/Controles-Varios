@@ -487,17 +487,17 @@ const faseA = (p, leg, fecha) => (p.fases.get(leg) || []).filter(f => f.alta && 
  * semestre al que se imputó: el de `sem` y los demás (un ajuste de otro semestre pagado en éste). No cuenta lo de otra
  * sociedad ni, en un reingreso, lo del ingreso anterior: cada uno tiene su tope. Una devolución no agranda el tope.
  */
-function sacYaTomado(p, leg, period, desde, sem, colImpo) {
+function sacYaTomado(p, leg, period, desde, sem, colImpo, alta = faseA(p, leg, ultimoDia(period))?.alta) {
   let mismo = 0, otro = 0;
   const imputaciones = new Set();
-  const soc = p.sociedad.get(leg), alta = faseA(p, leg, ultimoDia(period))?.alta;
+  const soc = p.sociedad.get(leg);
   for (let mes = desde; mes < period; mes = mesMas(mes, 1)) {
     for (const t of p.entradas(leg, mes)) {
       const v = t.cols.get(colImpo);
       if (!v || (soc && t.sociedad && t.sociedad !== soc)) continue;
       const imput = t.imput || t.pago;
       if (semestreDe(imput) !== sem) { otro += v; imputaciones.add(imput.slice(0, 7)); }
-      else if (!alta || t.pago >= alta) mismo += v;
+      else if (!alta || ultimoDia(imput.slice(0, 7)) >= alta) mismo += v;
     }
   }
   return { mismo: Math.max(0, centavos(mismo)), otro: centavos(otro), imputaciones: [...imputaciones].sort() };
@@ -506,7 +506,8 @@ function sacYaTomado(p, leg, period, desde, sem, colImpo) {
 /**
  * SAC sin días del semestre (un ajuste, o el SAC que se paga con cada quincena) que Meta4 tomó entero: los días que
  * hubo como máximo, desde el inicio del semestre al que se imputa (o el alta) hasta la paga o la baja. Si el SAC, con lo
- * ya tomado en ese semestre, no llega al tope de esos días, la base está bien. null si no se puede decir, y se revisa.
+ * ya tomado en ese semestre, no llega al tope de esos días, es un aviso y no una diferencia: los días siguen faltando.
+ * null si no se puede decir (sin fecha de alta, un ajuste del ingreso anterior, otra sociedad en el semestre), y se revisa.
  */
 function sinDiasEntero(p, leg, period, cSac, colImpo, sac, impo, topeDelMes) {
   if (!igual(impo, sac, TOL_PESO)) return null;
@@ -519,16 +520,20 @@ function sinDiasEntero(p, leg, period, cSac, colImpo, sac, impo, topeDelMes) {
   const ultimaPaga = pagas.map(t => t.pago).sort().at(-1);
   const finSem = [ultimoDia(mesMas(desde, 5)), ultimaPaga].sort()[0];
   const fase = faseA(p, leg, finSem);
-  if (!fase) return null;
+  if (!fase || ultimoDia(imputs[0].slice(0, 7)) < fase.alta) return null;
+  const soc = p.sociedad.get(leg);
+  for (let mes = desde; mes <= period; mes = mesMas(mes, 1)) {
+    if ((soc && p.entradas(leg, mes).some(t => t.sociedad && t.sociedad !== soc)) || p.entradasFuera(leg, mes).length) return null;
+  }
   const fin = fase.baja && fase.baja < finSem ? fase.baja : finSem;
   // Los meses que el paquete no trae no se ven: ni sus días ni lo que se tomó en ellos entran en la cuenta.
   const ini = [primerDia(desde), fase.alta, primerDia(p.mesesConPagos[0])].sort().at(-1);
   if (fin < ini) return null;
   const deOtro = sem !== semestreDe(period);
-  const tope = deOtro ? valorSociedad(p, PARAM_SOCIEDAD.tope, p.sociedad.get(leg), imputs.at(-1)).valor : topeDelMes;
+  const tope = deOtro ? valorSociedad(p, PARAM_SOCIEDAD.tope, soc, imputs.at(-1)).valor : topeDelMes;
   if (tope === null) return null;
   const dias = Math.min(diasEntre(ini, fin) + 1, DIAS_SEMESTRE);
-  const ya = sacYaTomado(p, leg, period, desde, sem, colImpo).mismo;
+  const ya = sacYaTomado(p, leg, period, desde, sem, colImpo, fase.alta).mismo;
   // El SAC de junio o de diciembre pagado después no es un ajuste si antes no se tomó nada: también tiene que traer los días.
   if (!ya && imputs.some(i => ['06', '12'].includes(i.slice(5, 7)))) return null;
   const techo = centavos(tope * dias / 360);
@@ -580,14 +585,15 @@ function runM4pAportesSacCalculo(_primaryRows, _tabRows, mapping) {
   };
   /**
    * La paga trae los días en más de una columna, no coinciden y el tope cambia según cuál valga: aunque la base de Meta4
-   * salga de una, se avisa. La columna en 1 de una final no cuenta: es un relleno (Finadiet, Lowsedo).
+   * salga de una, se avisa. La columna en 1 de una final no cuenta: es un relleno (Finadiet, Lowsedo). Un día de más
+   * tampoco: es el semestre de 181.
    */
   const avisarDiasDistintos = (fila, elegida, opciones, baseCon) => {
-    const otras = opciones.filter(o => o !== elegida && o.dias > 1 && !igual(baseCon(o.dias), fila.baseEsp, Math.max(TOL_PESO, fila.tope / 2 * REDONDEO_UNIDADES)));
+    const otras = opciones.filter(o => o !== elegida && o.dias > 1 && Math.abs(o.dias - fila.dias) > 1 && !igual(baseCon(o.dias), fila.baseEsp, Math.max(TOL_PESO, fila.tope / 2 * REDONDEO_UNIDADES)));
     if (fila.alerta || !otras.length) return;
     Object.assign(fila, { aviso: true, diasDistintos: true, sugerencia: null,
       obs: `A confirmar: Meta4 topeó con ${cant(fila.dias)} días (${elegida.fuente}) y la paga también trae ${otras.map(o => `${cant(o.dias)} (${o.fuente})`).join(' y ')}. `
-        + `Con ${otras.length === 1 ? 'esos días' : 'los primeros'} la base sería ${pesos(baseCon(otras[0].dias))} y Meta4 tomó ${pesos(fila.baseM4)}.` });
+        + `Con ${otras.length === 1 ? 'esos días' : 'los primeros'} la base sería ${pesos(baseCon(otras[0].dias))}${fila.baseM4 === null ? ` y no ${pesos(fila.baseEsp)}` : ` y Meta4 tomó ${pesos(fila.baseM4)}`}.` });
   };
   for (const l of legs) {
     const soc = p.sociedad.get(l);
@@ -603,7 +609,8 @@ function runM4pAportesSacCalculo(_primaryRows, _tabRows, mapping) {
       const x = colImpo ? sinDiasEntero(p, l, period, cSac, colImpo, sac, impo, tope) : null;
       if (x?.entra) {
         porFuente.set('sin días, no llega al tope', (porFuente.get('sin días, no llega al tope') || 0) + 1);
-        Object.assign(fila, { baseEsp: sac, dif: centavos(impo - sac), fuente: 'sin días cargados: el SAC no llega al tope de los días transcurridos' });
+        Object.assign(fila, { baseEsp: sac, dif: centavos(impo - sac), fuente: 'sin días cargados', aviso: true, sinDias: true, sugerencia: 'explicado',
+          obs: `SAC ${pesos(sac)} sin días del semestre, imputado a ${x.imput}. Meta4 lo tomó entero, y ${x.ya ? `con ${pesos(x.ya)} ya tomado ` : ''}no llega al tope de ${pesos(x.techo)} de los ${x.dias} días corridos. Con una licencia sin goce el tope sería menor.` });
         continue;
       }
       Object.assign(fila, { alerta: true,
@@ -656,18 +663,20 @@ function runM4pAportesSacCalculo(_primaryRows, _tabRows, mapping) {
           + `${pesos(real.jub)} / ${pesos(real.ley)} / ${pesos(real.os)}; esperados ${pesos(esp.jub)} / ${pesos(esp.ley)} / ${pesos(esp.os)}.` });
     }
     avisarDiasRepetidos(fila, repetidos);
+    if (!repetidos) avisarDiasDistintos(fila, elegida, opciones, d => baseCon(d, 0));
   }
   const notas = contexto(p);
   notas.push(colImpo
     ? `SAC pagado: ${txtSac}. Base esperada = menor entre SAC pagado y tope × días del semestre / 360 menos el SAC ya tomado en pagas anteriores del semestre, contra ${colImpo} (concepto 5820). Los aportes sobre el SAC se controlan en el 02, dentro del total de cada aporte. Tolerancia de 1 peso.`
     : `SAC pagado: ${txtSac}. Base = menor entre SAC pagado y tope × días del semestre / 360; aportes de las columnas de SAC (4992 a 4994). Tolerancia de 1 peso.`);
   notas.push('Días del semestre: en liquidaciones finales, unidades de egreso (3811/3821) × 180 como en la fórmula del SAC imponible; si no, la columna del semestre '
-    + 'o los días de egreso (DIAS_SAC_EGR_1/_2); después lo mismo del otro semestre; si no hay nada, desde el inicio del semestre hasta la baja (máximo 180). Los días que vienen iguales en dos o más pagas del mes se cuentan una vez. Fuera del SAC de junio y diciembre, uno sin días que Meta4 tomó entero está bien si, con lo ya tomado, no llega al tope de los días transcurridos. '
+    + 'o los días de egreso (DIAS_SAC_EGR_1/_2); después lo mismo del otro semestre; si no hay nada, desde el inicio del semestre hasta la baja (máximo 180). Los días que vienen iguales en dos o más pagas del mes se cuentan una vez. Fuera de junio y diciembre, un SAC sin días que Meta4 tomó entero sale como aviso si, con lo ya tomado, no llega al tope de los días corridos. '
     + `Legajos por fuente: ${[...porFuente].sort().map(([k, n]) => `${k} ${n}`).join(', ') || 'ninguno'}.`);
-  const conDiasRepetidos = filas.filter(f => f.diasRepetidos).length, conDiasDistintos = filas.filter(f => f.diasDistintos).length;
+  const conDiasRepetidos = filas.filter(f => f.diasRepetidos).length, conDiasDistintos = filas.filter(f => f.diasDistintos).length, conSinDias = filas.filter(f => f.sinDias).length;
   const fueraDeLegajo = [
     ...(conDiasRepetidos ? [`${plural(conDiasRepetidos, 'legajo con días del semestre distintos', 'legajos con días del semestre distintos')} en dos o más pagas del mes (suman más de 180): a confirmar, el tope puede estar mal calculado`] : []),
     ...(conDiasDistintos ? [`${plural(conDiasDistintos, 'legajo con días de SAC que no coinciden', 'legajos con días de SAC que no coinciden')} entre una columna y otra: a confirmar con cuál va el tope`] : []),
+    ...(conSinDias ? [`${plural(conSinDias, 'legajo con SAC sin días del semestre que no llega', 'legajos con SAC sin días del semestre que no llegan')} al tope de los días corridos`] : []),
   ];
   return { ...base, filas, notas, conBaseMeta4: !!colImpo, legajosAlerta: legajosDeFilas(filas),
     // Con días que se contradicen o suman más de 180 la coincidencia no prueba nada: el control no sale verde.
@@ -1866,7 +1875,7 @@ function renderResumenTab(panel, results) {
     sev: f.sugerencia === 'explicado' || (f.aviso && !f.alerta) || f.sinComparar ? 'lo' : 'hi',
     who: quien(results, f),
     what: f.obs || 'Para revisar',
-    why: f.diasRepetidos || f.diasDistintos ? 'A confirmar: deja el control en amarillo'
+    why: f.diasRepetidos || f.diasDistintos || f.sinDias ? 'A confirmar: deja el control en amarillo'
       : f.aviso && !f.alerta ? 'Aviso: no cuenta para el semáforo'
       : f.sinComparar ? 'Sin poder comparar: no cuenta como para revisar, deja el control en amarillo'
       : SUGERENCIA[f.sugerencia] || 'Sin sugerencia del control',

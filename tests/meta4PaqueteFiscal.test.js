@@ -213,6 +213,9 @@ const sac = (leg, total, dias, impo, pago = '2026-06-28') => [
   assert('03: sin SAC imponible compara los aportes sobre el SAC (11 %, 3 % y 3 % de la base topeada)',
     !r.error && !f['1'].alerta && f['2'].alerta && cerca(f['2'].dif, 11000) && f['2'].baseM4 === null, r.error || f);
   const sinCol = correr(runM4pAportesSac, { ...tablas, conceptos: conceptos.filter(c => c.ID_CONCEPTO !== '4993') }, { period: '2026-06' });
+  const chocan = correr(runM4pAportesSac, { conceptos: [...conceptos, conc(3811, 'Unidades SAC egreso 1er semestre', 'U_SAC_EGR_1')], val_sociedad: TOPE,
+    acumulado_largo: [...ap('1', 55000, 15000, 15000), fila('1', '2026-06-28', 'U_SAC_EGR_1', '0.5000')] }, { period: '2026-06' });
+  assert('03: sin SAC imponible, los días que se contradicen también salen (180 en la columna, 90 en las unidades)', chocan.filas[0].alerta || chocan.filas[0].aviso, chocan.filas);
   assert('03: sin SAC imponible y sin una columna de aportes del SAC no corre', /4993/.test(sinCol.error || ''), sinCol);
 }
 
@@ -851,7 +854,9 @@ const HIST = [{ ID_EMPLEADO: '1', FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: ''
   assert('03: …y una diferencia que ese ajuste no explica sigue siendo real', deOtro(300000).sugerencia === 'real' && !/ajuste de/.test(deOtro(300000).obs), deOtro(300000));
 
   const quincena = una(mes('2026-04', ajuste('1', '2026-04-15', '2026-04-15', 50000, 50000)));
-  assert('03: SAC pagado con la quincena, sin días y tomado entero: no llega al tope de los días transcurridos, está bien', !quincena.alerta && quincena.baseEsp === 50000, quincena);
+  assert('03: SAC pagado con la quincena, sin días y tomado entero: si no llega al tope de los días corridos es un aviso, no una diferencia', !quincena.alerta && quincena.aviso && quincena.baseEsp === 50000
+    && /no llega al tope de 291\.666,67 de los 105 días corridos/.test(quincena.obs), quincena);
+  assert('03: …y el control queda en amarillo, no en verde', semaforoTierOf(summarizeM4pAportesSac(mes('2026-04', ajuste('1', '2026-04-15', '2026-04-15', 50000, 50000)))) === 'warn');
   const quincenaPasa = una(mes('2026-04', ajuste('1', '2026-02-15', '2026-02-15', 250000, 250000), ajuste('1', '2026-04-15', '2026-04-15', 50000, 50000)));
   assert('03: …pero si con lo ya tomado pasa el tope, sale con la cuenta', quincenaPasa.alerta && quincenaPasa.baseEsp === null
     && /con 250\.000,00 ya tomado en ese semestre pasa el tope de 291\.666,67 \(105 días\)/.test(quincenaPasa.obs), quincenaPasa);
@@ -886,6 +891,14 @@ const HIST = [{ ID_EMPLEADO: '1', FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: ''
   assert('03: una devolución de SAC en el semestre no agranda el tope', devolucion.alerta && devolucion.baseEsp === 500000, devolucion);
   const reingreso = una(conFases([alta('1', '2020-01-01', '2026-02-09'), alta('1', '2026-04-10')], '2026-06', ajuste('1', '2026-02-10', '2026-02-10', 111111.11, 111111.11), sac('1', 600000, 80, 222222.22)));
   assert('03: en un reingreso no se descuenta lo tomado en el ingreso anterior', !reingreso.alerta && reingreso.baseEsp === 222222.22, reingreso);
+  const finalTarde = una(conFases([alta('1', '2020-01-01', '2026-02-09'), alta('1', '2026-03-01')], '2026-06', ajuste('1', '2026-03-05', '2026-02-09', 111111.11, 111111.11), sac('1', 600000, 120, 333333.33)));
+  assert('03: …tampoco si la final del ingreso anterior se pagó después del reingreso', !finalTarde.alerta && finalTarde.baseEsp === 333333.33, finalTarde);
+  const ajusteViejo = una(conFases([alta('1', '2020-01-01', '2026-02-09'), alta('1', '2026-03-01')], '2026-04', ajuste('1', '2026-02-10', '2026-02-10', 111111.11, 111111.11), ajuste('1', '2026-04-15', '2026-02-10', 50000, 50000)));
+  assert('03: …y un ajuste sin días del ingreso anterior se revisa: no se mide con los días del nuevo', ajusteViejo.alerta, ajusteViejo);
+  const deNov = una(conFases([alta('1', '2020-01-01', '2025-12-31'), alta('1', '2026-01-15')], '2026-01', ajuste('1', '2025-12-18', '2025-12-18', 450000, 450000), ajuste('1', '2026-01-31', '2025-11-30', 100000, 100000)));
+  assert('03: …y si es de otro semestre, se le suma lo que el ingreso anterior ya había tomado', deNov.alerta && /con 450\.000,00 ya tomado/.test(deNov.obs), deNov);
+  const otraSoc = [fila('1', '2026-03-15', 'TOT_SAC', 190000, { sociedad: 'S2' }), fila('1', '2026-03-15', 'SAC_IMPO', 190000, { sociedad: 'S2' })];
+  assert('03: un ajuste sin días de quien cobró en otra sociedad en el semestre se revisa', una(mes('2026-04', otraSoc, ajuste('1', '2026-04-15', '2026-04-15', 50000, 50000))).alerta);
 }
 {
   // 13: con más de una importación del mismo legajo vale la más nueva, vengan en el orden que vengan.
