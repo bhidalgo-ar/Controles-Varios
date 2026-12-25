@@ -42,6 +42,20 @@ test('la Planilla lista los legajos y "—" no se lee como un cero', async ({ pa
   expect(heads.some(h => h.includes('2ª quinc. 07/2026'))).toBe(true);
 });
 
+test('la nota al pie cuenta lo que quedó a la vista, también al buscar', async ({ page }) => {
+  await page.click('text=Planilla');
+  const panel = page.locator('.tabs__panel:not([hidden])');
+  const pie = panel.locator('p.text-muted', { hasText: /^Mostrando / });
+  const antes = await pie.textContent();
+  const primera = await panel.locator('table.rb-grid tbody tr:visible').first().locator('td').first().textContent();
+  await panel.locator('.table-search__input').fill(primera.trim());
+  await panel.locator('.table-search__input').press('Enter');
+  await expect(panel.locator('table.rb-grid tbody tr:visible')).toHaveCount(1);
+  await expect(pie).toHaveText(/^Mostrando 1 de /);
+  await panel.locator('.table-search__clear').click();
+  await expect(pie).toHaveText(antes);
+});
+
 test('"Marcas ▾" deja ver sólo los movimientos y el total sigue a la selección', async ({ page }) => {
   await page.locator('[role="tab"]', { hasText: 'Planilla' }).click();
   // Filas VISIBLES: el `Marcas ▾` de la planilla estándar oculta las que no

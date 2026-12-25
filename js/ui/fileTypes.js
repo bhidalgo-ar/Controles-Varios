@@ -67,6 +67,7 @@
 //                              están elegidos, va a los dos lugares sin preguntar (D-165)
 //   aliasOf        {string}    comparte la ficha de otro tipo (ver tab_prev_file)
 //   anteriorDe     {string}    es ese mismo archivo, del mes o la quincena de antes
+//   aceptaDeLaApp  {boolean}   acá va justamente un archivo que armó la app: no se pregunta por eso (D-184)
 //   extensions     {string[]}  qué archivos acepta la zona de drop, en minúscula y
 //                              con el punto (`['.csv']`). Sin declarar,
 //                              `['.xlsx', '.xls']`: es el caso de todas las fichas
@@ -89,10 +90,11 @@
 // En el Paso 2 esa pantalla se saltea si el nombre del archivo ya dice qué es
 // (D-165): las primeras filas se ven igual desplegando el renglón.
 
+import { leerLibro } from '../utils/leerExcel.js';
 import { detectHeaders as detectHeadersXlsx, parseNominaMaestra } from '../parsers/nominaMaestra.js';
 import { parseResumenLargo } from '../parsers/resumenLargoExcel.js';
 import { parseResumenTabulado } from '../parsers/resumenTabuladoHorizontalExcel.js';
-import { parseTabuladoControl, detectHeaders as detectHeadersTabulado, autoDetectTabMapping } from '../parsers/tabuladoControl.js';
+import { parseTabuladoControl, detectHeaders as detectHeadersTabulado, autoDetectTabMapping, dudosasTabulado } from '../parsers/tabuladoControl.js';
 import { parseCatEmpleados, autoDetectCatMapping } from '../parsers/catEmpleados.js';
 import { parseBrutos, autoDetectBrutosMapping, dudosasBrutos } from '../parsers/brutosParser.js';
 import { parseGsPers, autoDetectGsPersMapping, dudosasGsPers } from '../parsers/gsPersParser.js';
@@ -356,6 +358,7 @@ export const FILE_TYPES = {
     parse: parseTabuladoControl,
     detectHeaders: detectHeadersTabulado,
     autoDetect: autoDetectTabMapping,
+    dudosas: dudosasTabulado,
     meta: metaRegistros,
     fields: [
       { key: 'empleadoColumn',        label: 'Columna de Empleado (ID)',           required: true  },
@@ -607,6 +610,7 @@ export const FILE_TYPES = {
   concept_catalog: {
     label: 'Catálogo de Conceptos',
     siglas: ['CATALOGO'],
+    siglasAjenas: ['EMPLEADO', 'EMPLEADOS'],   // «Catalogo de Empleados» es el Reporte de Categorías
     parse: parseConceptCatalog,
     detectHeaders: detectHeadersXlsx,
     autoDetect: null,
@@ -648,9 +652,8 @@ export const FILE_TYPES = {
   // Excel que `conta_file`, pero leído entero: `parseConta` descarta las filas
   // sin nombre de centro de costo (en Marval son las de pasivo y provisiones,
   // la mitad del asiento) y no lee el nombre del centro, que el asiento lleva
-  // como NOMBRE2. Tipo aparte y no una opción de `conta_file` porque un run
-  // guarda un archivo por tipo, y con el mismo tipo el lector de uno pisaría al
-  // del otro (Rendimiento vs Asiento también es de Marval).
+  // como NOMBRE2. Tipo aparte y no una opción de `conta_file`: cada tipo tiene
+  // un solo lector, y Rendimiento vs Asiento (también de Marval) usa el otro.
   //
   // No hay columnas que mapear —el lector busca la hoja y las columnas por sus
   // títulos— pero pasa por la vista previa: es lo que le muestra al analista que
@@ -918,6 +921,7 @@ export const FILE_TYPES = {
   gtn_gsma_prev_file: {
     label: 'GTN del mes anterior (.xls de Meta4 o el .xlsx que generó la app)',
     anteriorDe: 'gtn',
+    aceptaDeLaApp: true,
     dropLabel: 'GTN del mes anterior',
     siglas: ['GTN', 'GROSS'],
     siglasAjenas: ['ACTUAL'],
@@ -1056,11 +1060,9 @@ FILE_TYPES.tab_empresa3_file = {
 // Tabulado de la otra empresa del cliente para los dos Rendimientos (Marval liquida
 // por dos empresas y el Reporte de Costo Total trae a las dos juntas). Es el
 // MISMO archivo que el Tabulado, de la otra empresa: comparte la ficha como
-// `tab_empresa2_file`, y no reusa ése por dos motivos. La zona de drop se rotula
-// con la etiqueta del TIPO, y "segunda empresa" no es como lo dice este control
-// (acá no hay primera ni segunda: da igual cuál va en cada casillero). Y un run
-// guarda un archivo por tipo: si Netos y Rend x EE corrieran juntos con el mismo
-// tipo, el segundo pisaría al primero en la corrida guardada.
+// `tab_empresa2_file`, y no reusa ése porque la zona de drop se rotula con la
+// etiqueta del TIPO, y "segunda empresa" no es como lo dice este control (acá no
+// hay primera ni segunda: da igual cuál va en cada casillero).
 FILE_TYPES.tab_otra_empresa_file = {
   ...FILE_TYPES.tab_control,
   label: 'Tabulado — la otra empresa (01 o 03)',
@@ -1083,12 +1085,12 @@ const MULTI_IMPORTADOR = {
 // genera el importador y no compara nada; con él, el control dice qué difiere
 // entre lo que arma la app y lo que se subió a mano. Existe como tipo aparte
 // —y no como un segundo casillero del mismo tipo— porque la zona de drop se
-// rotula con la etiqueta del TIPO, y porque un run guarda un archivo por tipo:
-// con un solo tipo, el segundo pisaría al primero en la corrida guardada.
+// rotula con la etiqueta del TIPO.
 FILE_TYPES.f2_armado_file = {
   ...FILE_TYPES.novedades_axton_file,
   label: 'Importador F2 ya armado (para controlar lo generado)',
   aliasOf: 'novedades_axton_file',
+  aceptaDeLaApp: true,
   multiCopy: MULTI_IMPORTADOR,
   siglasDebiles: ['NOVEDADES', 'EXPNOV'],
   siglasAjenas: [],
@@ -1100,13 +1102,12 @@ FILE_TYPES.f2_armado_file = {
 // ExpNov— pero es otro papel en el circuito: acá el importador es el punto de
 // partida y no la salida. Tipo aparte y no un tercer casillero del mismo tipo,
 // por el mismo motivo que `f2_armado_file`: la zona de drop se rotula con la
-// etiqueta del TIPO, y un run guarda un archivo por tipo, así que compartirlo con
-// N1 haría que el segundo control pise el archivo del primero en la corrida
-// guardada.
+// etiqueta del TIPO.
 FILE_TYPES.f2_cruce_file = {
   ...FILE_TYPES.novedades_axton_file,
   label: 'Importador de novedades del período (el que se subió a Axton)',
   aliasOf: 'novedades_axton_file',
+  aceptaDeLaApp: true,
   multiCopy: MULTI_IMPORTADOR,
   siglasDebiles: ['NOVEDADES', 'EXPNOV'],
   siglasAjenas: [],
@@ -1324,6 +1325,30 @@ const EXTENSIONES_EXCEL = ['.xlsx', '.xls'];
 export function extensionsFor(fileType) {
   const ext = FILE_TYPES[fileType]?.extensions;
   return Array.isArray(ext) && ext.length > 0 ? ext : EXTENSIONES_EXCEL;
+}
+
+const AUTOR_DE_LA_APP = 'H&A Controles Nómina';
+/** Como los bajan Brutos, GS Pers y NR. Un «(1)» es del navegador. */
+const NOMBRE_DE_LA_APP = /^(Brutos|GsPers|NR)_(Reporte|Control)_\d{6}( ?\(\d+\))?\.xlsx?$/i;
+
+/** ¿Es un .xlsx o un .xls de verdad? Los que son HTML o XML no los armó la app, y para mirarles el autor habría que leerlos enteros. */
+const esExcelPorDentro = (arrayBuffer) => {
+  const [a, b] = new Uint8Array(arrayBuffer.slice(0, 2));
+  return (a === 0x50 && b === 0x4b) || (a === 0xd0 && b === 0xcf);
+};
+
+/**
+ * ¿El archivo lo armó la propia app? Cargarlo como el reporte del cliente compara el Tabulado consigo mismo y da verde (D-184).
+ * Lo dice el autor que la app deja escrito adentro. El nombre solo es una sospecha: un reporte real puede llamarse parecido.
+ *
+ * @returns {'autor'|'nombre'|null} `null` también donde se pide justamente uno de la app (`aceptaDeLaApp`)
+ */
+export function loArmoLaApp(fileType, fileName, arrayBuffer) {
+  if (FILE_TYPES[fileType]?.aceptaDeLaApp || !extensionsFor(fileType).includes('.xlsx')) return null;
+  try {
+    if (esExcelPorDentro(arrayBuffer) && leerLibro(arrayBuffer, { type: 'array', bookProps: true }).Props?.Author === AUTOR_DE_LA_APP) return 'autor';
+  } catch { /* si no se puede abrir, lo dice el lector */ }
+  return NOMBRE_DE_LA_APP.test(String(fileName ?? '')) ? 'nombre' : null;
 }
 
 /** ¿El archivo tiene una de las extensiones del tipo? (por nombre, como siempre) */

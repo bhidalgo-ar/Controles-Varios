@@ -252,5 +252,37 @@ assert('la columna salBase (sí mapeada) trae el dato real',
     htmlViejaNada.includes('Ninguno se pudo comparar') && !htmlViejaNada.includes('están en los dos archivos'));
 }
 
+// ── Un importe ilegible en una de dos liquidaciones (D-184) y el TOTAL sin nada comparado ──
+{
+  const { semaforoTierOf } = await import('./js/controls/semaforo.js');
+  const enRep = (...xs) => xs.map(([Legajo, SAL_BASE]) => ({ Legajo, SAL_BASE, A_CTA_FUT_AUMEN: 0 }));
+  const enTab = (...xs) => xs.map(([Legajo, SAL_BASE_TAB]) => ({ Legajo, SAL_BASE_TAB, ACFA_TAB: 0 }));
+  const correr = (rep, tab, m = mapping) => {
+    const res = runBrutos(rep, tab, m);
+    const s = summarizeBrutos(res);
+    return { res, s, tier: semaforoTierOf(s, 5) };
+  };
+  for (const v of ['S/D', '#N/A']) {
+    const uno = correr(enRep(['1', 100], ['2', 200]), enTab(['1', v], ['2', 200]));
+    const dos = correr(enRep(['1', 100], ['2', 200]), enTab(['1', 100], ['1', v], ['2', 200]));
+    assert(`${v} en una de dos liquidaciones: sin comparar, igual que con una sola`,
+      dos.tier === 'warn' && dos.tier === uno.tier && dos.s.headline === uno.s.headline && dos.s.unitsWithDiff === 0
+      && dos.res.rows[0].tabValSal === null && dos.res.rows[0].ctrlSalBase === null);
+    const rep = correr(enRep(['1', 100], ['1', v], ['2', 200]), enTab(['1', 100], ['2', 200]));
+    assert(`${v} en una de dos filas del reporte: tampoco da verde`, rep.tier === 'warn' && rep.res.rows[0].salBase === null);
+  }
+  const vacia = correr(enRep(['1', 100]), enTab(['1', 100], ['1', '']));
+  assert('una celda vacía en una de las dos se suma como hoy: cierra', vacia.tier === 'ok' && vacia.res.rows[0].tabValSal === 100);
+  const falta = correr(enRep(['1', 100]), enTab(['1', 100], ['2', 50], ['2', 'S/D']));
+  assert('el que sólo está en el Tabulado con un importe ilegible no desaparece: falta en el reporte',
+    falta.res.rows.length === 2 && falta.s.unitsWithDiff === 1);
+
+  const gen = summarizeBrutosReporte(runBrutosReporte([], enTab(['1', 100], ['1', 'S/D'], ['2', 200]), { tab: mapping.tab, period: '2026-11' }));
+  assert('Generar Reporte dice que un importe sale vacío',
+    gen.headline.includes('1 legajo sale con un importe vacío porque el del Tabulado no se puede leer.'));
+  assert('…y sin ilegibles no agrega nada', !/no se puede leer/.test(
+    summarizeBrutosReporte(runBrutosReporte([], enTab(['1', 100]), { tab: mapping.tab, period: '2026-11' })).headline));
+}
+
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail > 0) process.exit(1);

@@ -39,9 +39,9 @@ import {
 } from '../ui/resultBlocks.js';
 import { renderPlanillaPanel } from '../ui/planillaPanel.js';
 import { loadExcelJS, downloadWorkbook, downloadCsv, copyRowsToClipboard } from '../utils/exportData.js';
-import { formatAmount as fmtNum, toNum, redondear } from '../utils/currency.js';
+import { formatAmount as fmtNum, toNum, redondear, isUnreadableAmount } from '../utils/currency.js';
 import { makeLegajoKey } from '../utils/legajo.js';
-import { groupRowsByLegajo, sumColumn } from './consolidate.js';
+import { groupRowsByLegajo, sumColumn, sumReadable, hasUnreadable } from './consolidate.js';
 import { periodToLabel, periodSuffix } from '../utils/dates.js';
 import { clavesUnicas } from '../parsers/tabuladoHtml.js';
 import { renderFichasPanel } from '../ui/fichaList.js';
@@ -215,14 +215,35 @@ function resolverColumnaBruto(rows) {
 /**
  * Suma las entradas de un grupo para un legajo (Sueldos combina jornales +
  * mensuales en una sola columna del reporte; Conceptos tiene una entrada por grupo).
+ * Si algún importe no se puede leer, el total no se conoce: `null` (se distingue con `ilegible`).
  */
 function sumEntradas(group, columnas, entradas) {
   let total = null;
+  if (ilegible(group, columnas, entradas)) return null;
   for (const e of entradas) {
     const v = sumColumn(group, columnas[entryId(e)]);
     if (v !== null) total = (total ?? 0) + v;
   }
   return total;
+}
+
+/** ¿El legajo trae en alguno de estos conceptos algo escrito que no es un importe? No es "no liquidó": no se sabe. */
+const ilegible = (group, columnas, entradas) => entradas.some(e => hasUnreadable(group, columnas[entryId(e)]));
+
+/**
+ * Los dos períodos de un legajo y su variación. El período sin el concepto cuenta como cero; el que no se pudo leer deja
+ * la variación sin dato, y `sinLeer` dice qué período fue.
+ */
+function compararPeriodos(grupoPrev, grupoAct, colsPrev, colsAct, entradas) {
+  const anterior = sumEntradas(grupoPrev, colsPrev, entradas);
+  const actual   = sumEntradas(grupoAct, colsAct, entradas);
+  const sinLeer  = [
+    ilegible(grupoPrev, colsPrev, entradas) && 'anterior',
+    ilegible(grupoAct, colsAct, entradas) && 'actual',
+  ].filter(Boolean);
+  if (sinLeer.length > 0) return { anterior, actual, diff: null, pct: null, sinLeer };
+  const diff = (anterior === null && actual === null) ? null : (actual ?? 0) - (anterior ?? 0);
+  return { anterior, actual, diff, pct: calcularPct(anterior, actual ?? 0) };
 }
 
 /**
@@ -329,12 +350,7 @@ function escalonDe(valor, escala) {
 
 /** Suma los conceptos de licencia/ausencia configurados para un legajo y período. */
 function sumaAusencias(group, columnasAusencia) {
-  let total = 0;
-  for (const col of columnasAusencia) {
-    const v = sumColumn(group, col);
-    if (v !== null) total += v;
-  }
-  return total;
+  return columnasAusencia.reduce((total, col) => total + sumReadable(group, col), 0);
 }
 
 /**
@@ -543,12 +559,7 @@ function runVariaciones(prevRowsFile, tabRows, mapping, reporte) {
 
     const valores = {};
     for (const g of grupos) {
-      const anterior = sumEntradas(grupoPrev, colsPrev, g.entradas);
-      const actual   = sumEntradas(grupoAct, colsAct, g.entradas);
-      const diff = (anterior === null && actual === null)
-        ? null
-        : (actual ?? 0) - (anterior ?? 0);
-      valores[g.key] = { anterior, actual, diff, pct: calcularPct(anterior, actual ?? 0) };
+      valores[g.key] = compararPeriodos(grupoPrev, grupoAct, colsPrev, colsAct, g.entradas);
     }
 
     // El desglose por concepto ORIGINAL — sólo para el corte por causa del
@@ -557,10 +568,8 @@ function runVariaciones(prevRowsFile, tabRows, mapping, reporte) {
     // sigue siendo la cuenta combinada contra la que se mide la tolerancia.
     const porConcepto = reporte.combinar
       ? reporte.conceptos.map(c => {
-          const ant = sumEntradas(grupoPrev, colsPrev, [c]);
-          const act = sumEntradas(grupoAct, colsAct, [c]);
-          const diff = (ant === null && act === null) ? null : (act ?? 0) - (ant ?? 0);
-          return { codigo: c.codigo || c.label, label: c.label, anterior: ant, actual: act, diff };
+          const { anterior, actual, diff } = compararPeriodos(grupoPrev, grupoAct, colsPrev, colsAct, [c]);
+          return { codigo: c.codigo || c.label, label: c.label, anterior, actual, diff };
         })
       : null;
 
@@ -592,17 +601,19 @@ function runVariaciones(prevRowsFile, tabRows, mapping, reporte) {
     // Tabulado (presente): un null por alta/baja no es "liquidó 0", es "no
     // corresponde", y no tiene que contaminar la detección de la escala.
     if (g.entradas.length !== 1) { g.escala = null; continue; }
+    // El importe que no se pudo leer tampoco entra: su null no es "liquidó 0".
+    const sinLeer = (r, lado) => r.valores[g.key].sinLeer?.includes(lado);
     const { escala, factor, dudosa } = escalaDeLosDosPeriodos(
-      rows.filter(r => r.presenteAnterior).map(r => r.valores[g.key].anterior),
-      rows.filter(r => r.presenteActual).map(r => r.valores[g.key].actual));
+      rows.filter(r => r.presenteAnterior && !sinLeer(r, 'anterior')).map(r => r.valores[g.key].anterior),
+      rows.filter(r => r.presenteActual && !sinLeer(r, 'actual')).map(r => r.valores[g.key].actual));
     g.escala = escala;
     if (dudosa) g.escalaDudosa = true;
     if (factor) g.cambioDeBase = { anterior: redondear(escala[escala.length - 1] / factor), actual: escala[escala.length - 1] };
     if (escala) {
       for (const r of rows) {
         const v = r.valores[g.key];
-        v.escalonAnterior = r.presenteAnterior ? escalonDe(enLaBaseActual(v.anterior, escala, factor), escala) : null;
-        v.escalonActual   = r.presenteActual   ? escalonDe(v.actual, escala) : null;
+        v.escalonAnterior = r.presenteAnterior && !sinLeer(r, 'anterior') ? escalonDe(enLaBaseActual(v.anterior, escala, factor), escala) : null;
+        v.escalonActual   = r.presenteActual && !sinLeer(r, 'actual') ? escalonDe(v.actual, escala) : null;
       }
     }
   }
@@ -647,10 +658,23 @@ function runVariaciones(prevRowsFile, tabRows, mapping, reporte) {
       const col = porDefecto[id];
       if (cols[id] !== null || !col || usadas[lado].has(col)) continue;
       if (!archivo.columnas || archivo.columnas[id]) continue;   // sin marcar, o con una columna que ya no está (huérfana)
-      const importes = [...grupoDe.values()].map(g => sumColumn(g, col)).filter(v => v !== null && Math.abs(v) > TOL);
+      const importes = [...grupoDe.values()]
+        .filter(g => Math.abs(sumReadable(g, col)) > TOL || hasUnreadable(g, col)).map(g => sumReadable(g, col));
       if (importes.length === 0) continue;
       reaparecidos.push({ id, codigo: c.codigo || null, label: c.label, lado, col,
         legajos: importes.length, total: redondear(importes.reduce((t, v) => t + v, 0)) });
+    }
+  }
+
+  // Los importes que no se pudieron leer, uno por uno, para que el analista los encuentre en su archivo.
+  const ilegibles = [];
+  for (const [lado, filas, cols, leg] of [['anterior', prevRows, colsPrev, legPrev], ['actual', actRows, colsAct, legAct]]) {
+    for (const c of reporte.conceptos) {
+      const col = cols[entryId(c)];
+      if (!col) continue;
+      for (const f of filas) {
+        if (isUnreadableAmount(f[col])) ilegibles.push({ lado, col, legajo: norm(f[leg]), valor: norm(f[col]) });
+      }
     }
   }
 
@@ -667,7 +691,7 @@ function runVariaciones(prevRowsFile, tabRows, mapping, reporte) {
         if (!col) continue;
         const calculado = rows.reduce((s, r) => {
           const grupoFilas = (lado === 'anterior' ? gPrev : gAct).get(r.legajo) || [];
-          return s + (sumColumn(grupoFilas, col) ?? 0);
+          return s + sumReadable(grupoFilas, col);
         }, 0);
         const desvio = chequearTotalDelArchivo(meta, col, calculado);
         if (desvio) {
@@ -677,8 +701,9 @@ function runVariaciones(prevRowsFile, tabRows, mapping, reporte) {
     }
   }
 
-  const brutoAnterior = brutoPrevCol ? rows.reduce((s, r) => s + (r.bruto.anterior ?? 0), 0) : null;
-  const brutoActual   = brutoActCol  ? rows.reduce((s, r) => s + (r.bruto.actual ?? 0), 0) : null;
+  // Con un bruto que no se puede leer, el total del período tampoco se conoce: no se muestra.
+  const brutoAnterior = brutoPrevCol ? sumColumn(prevRows, brutoPrevCol) : null;
+  const brutoActual   = brutoActCol  ? sumColumn(actRows, brutoActCol) : null;
 
   const tipoAnterior = anterior.meta.tipoLiquidacion || null;
   const tipoActual   = actual.meta.tipoLiquidacion || null;
@@ -704,6 +729,7 @@ function runVariaciones(prevRowsFile, tabRows, mapping, reporte) {
     totalesQueNoCierran,
     avisos,
     ...(sinPeriodo.length > 0 ? { sinPeriodo } : {}),
+    ...(ilegibles.length > 0 ? { ilegibles } : {}),
     bruto: (brutoAnterior !== null && brutoActual !== null)
       ? { anterior: brutoAnterior, actual: brutoActual, diff: brutoActual - brutoAnterior, pct: calcularPct(brutoAnterior, brutoActual) }
       : null,
@@ -746,14 +772,22 @@ export function runVariacionesConceptos(primaryRows, tabRows, mapping) {
 
 // ── summarize() ──────────────────────────────────────────────────────────────
 
-/** Una fila es evaluable si tiene algún valor distinto de cero en algún grupo. */
+/** Una fila es evaluable si tiene algún valor distinto de cero en algún grupo, o uno que no se pudo leer. */
 function tieneValor(row, grupos) {
   return grupos.some(g => {
     const v = row.valores[g.key];
     return (v.anterior !== null && Math.abs(v.anterior) > TOL)
-        || (v.actual !== null && Math.abs(v.actual) > TOL);
+        || (v.actual !== null && Math.abs(v.actual) > TOL)
+        || tieneIlegible(v);
   });
 }
+
+/** ¿Alguno de los dos períodos trae un importe que no se pudo leer? Ese concepto queda sin comparar. */
+const tieneIlegible = v => Boolean(v.sinLeer?.length);
+const rowIlegible = (row, grupos) => grupos.some(g => tieneIlegible(row.valores[g.key]));
+
+/** Los que no variaron en nada y se compararon enteros. */
+const sinVariacion = (relevantes, grupos) => relevantes.filter(r => !rowTieneDif(r, grupos) && !rowIlegible(r, grupos));
 
 function rowTieneDif(row, grupos) {
   return grupos.some(g => isDif(row.valores[g.key].diff));
@@ -820,13 +854,17 @@ function summarizeVariaciones(results) {
   const actuales = lados('actual');
   const sinColumna = [...lados('anterior')].filter(id => actuales.has(id)).length;
   const sinComparar = reaparecidos + sinColumna;
+  // Ni el legajo con un importe que no se pudo leer: no se sabe si varió.
+  const conIlegible = relevantes.filter(r => rowIlegible(r, grupos)).length;
+  const falta = sinComparar + conIlegible > 0;
 
   return {
-    status: conDif.length > 0 || sinComparar > 0 ? 'warning' : 'success',
-    ...(sinComparar > 0 ? { semaforoFloor: 'warn' } : {}),
+    status: conDif.length > 0 || falta ? 'warning' : 'success',
+    ...(falta ? { semaforoFloor: 'warn' } : {}),
     headline: `${relevantes.length} empleado${relevantes.length === 1 ? '' : 's'} · `
       + `${conDif.length} con variación · ${etiquetaPeriodos}`
       + (sinComparar > 0 ? ` · ${sinComparar} concepto${sinComparar === 1 ? '' : 's'} sin comparar` : '')
+      + (conIlegible > 0 ? ` · ${conIlegible} sin comparar por un importe que no se puede leer` : '')
       + (results.sinPeriodo ? ` · ${results.sinPeriodo.length === 2 ? 'los Tabulados no dicen de qué período son'
         : `el Tabulado del período ${results.sinPeriodo[0]} no dice de cuándo es`}: confirmá que sean los correctos` : ''),
     insights: [
@@ -834,8 +872,10 @@ function summarizeVariaciones(results) {
         ? [{ type: 'warning', label: 'Conceptos marcados «no se liquidó» que traen importe', value: reaparecidos }] : []),
       ...(sinColumna > 0
         ? [{ type: 'warning', label: 'Conceptos cuya columna ya no está en ninguno de los dos Tabulados', value: sinColumna }] : []),
+      ...(conIlegible > 0
+        ? [{ type: 'warning', label: 'Empleados con un importe que no se puede leer', value: conIlegible }] : []),
       { type: conDif.length > 0 ? 'warning' : 'info', label: 'Empleados con variación', value: conDif.length },
-      { type: 'info', label: 'Empleados sin variación', value: relevantes.length - conDif.length },
+      { type: 'info', label: 'Empleados sin variación', value: sinVariacion(relevantes, grupos).length },
     ],
     unit: 'legajo',
     unitsTotal: relevantes.length,
@@ -881,10 +921,11 @@ function causaDeFila(row, grupos, reporte) {
  */
 function bridgeTemporal(relevantes, grupos) {
   if (relevantes.length === 0) return null;
-  let anterior = 0, actual = 0;
+  let anterior = 0, actual = 0, afuera = 0;
   for (const r of relevantes) {
     for (const g of grupos) {
       const v = r.valores[g.key];
+      if (tieneIlegible(v)) { afuera++; continue; }   // sin un período no hay variación: queda afuera de los tres pasos
       anterior += v.anterior ?? 0;
       actual   += v.actual ?? 0;
     }
@@ -896,7 +937,7 @@ function bridgeTemporal(relevantes, grupos) {
     steps: [
       { label: 'Período anterior', amount: anterior,  tone: 'ink' },
       { label: 'Variación',        amount: variacion, tone: variacion >= 0 ? 'accent' : 'error',
-        note: 'actual menos anterior' },
+        note: afuera > 0 ? 'actual menos anterior, sin lo que no se pudo leer' : 'actual menos anterior' },
       { label: 'Período actual',   amount: actual,     tone: 'ink' },
     ],
   };
@@ -972,7 +1013,6 @@ function renderVariacionesResults(results, container) {
   // §11.1 — solo filas con valor real; nunca listar legajos en cero de punta a punta.
   const relevantes = rows.filter(r => tieneValor(r, grupos));
   const conDif     = relevantes.filter(r => rowTieneDif(r, grupos));
-  const okCount    = relevantes.length - conDif.length;
   const sinValor   = rows.length - relevantes.length;
 
   const labelAnterior = etiquetaAnterior(results);
@@ -986,7 +1026,8 @@ function renderVariacionesResults(results, container) {
   // Antes acá había un hero propio con los contadores, que repetía lo que ya
   // dicen la card de la pantalla de resultados y su fila de insights.
   const gruposConEscala = grupos.filter(g => g.escala);
-  const verdictWarn = sinCausa.length > 0 || (gruposConEscala.length === 0 && conDif.length > 0);
+  const conIlegible = relevantes.filter(r => rowIlegible(r, grupos)).length;
+  const verdictWarn = conIlegible > 0 || sinCausa.length > 0 || (gruposConEscala.length === 0 && conDif.length > 0);
   let tituloVeredicto;
   if (casos.length > 0) {
     tituloVeredicto = sinCausa.length > 0
@@ -996,6 +1037,8 @@ function renderVariacionesResults(results, container) {
         : `${casos.length} legajos bajaron de escalón, y todos se explican con una licencia, ausencia, franco o permiso.`;
   } else if (conDif.length > 0) {
     tituloVeredicto = `${conDif.length} de ${relevantes.length} empleados tuvieron variación en ${results.reporte.titulo}.`;
+  } else if (conIlegible > 0) {
+    tituloVeredicto = `Ningún empleado de los que se pudieron comparar tuvo variación en ${results.reporte.titulo}.`;
   } else {
     tituloVeredicto = `Los ${relevantes.length} empleados no tuvieron variación en ${results.reporte.titulo} entre los dos períodos.`;
   }
@@ -1003,6 +1046,7 @@ function renderVariacionesResults(results, container) {
   const contexto = [
     `${esc(labelAnterior)} → ${esc(labelActual)}`,
     tipoLiquidacionLinea(results) ? esc(tipoLiquidacionLinea(results)) : null,
+    conIlegible > 0 ? `${conIlegible} sin comparar por un importe que no se puede leer` : null,
     sinValor > 0 ? `${sinValor} sin valores en ningún período (no se muestran)` : null,
   ].filter(Boolean).join(' · ');
 
@@ -1014,6 +1058,15 @@ function renderVariacionesResults(results, container) {
 
   // ── Avisos ────────────────────────────────────────────────────────────────
   const avisos = (results.avisos || []).map(a => esc(a));
+  for (const lado of ['anterior', 'actual']) {
+    const celdas = (results.ilegibles || []).filter(i => i.lado === lado);
+    if (celdas.length === 0) continue;
+    const cuales = celdas.slice(0, 3).map(i => `«${esc(i.valor)}» en <strong>${esc(i.col)}</strong>, legajo ${esc(i.legajo)}`).join('; ');
+    avisos.push(`El Tabulado de ${esc(lado === 'anterior' ? labelAnterior : labelActual)} trae `
+      + `${celdas.length === 1 ? 'un importe que no se puede leer' : `${celdas.length} importes que no se pueden leer`}: `
+      + `${cuales}${celdas.length > 3 ? ` y ${celdas.length - 3} más` : ''}. `
+      + 'Eso quedó sin comparar. Corregilo en el archivo y volvé a ejecutar.');
+  }
   for (const f of results.faltantes) {
     const donde = !f.enPrev && !f.enAct
       ? 'en ninguno de los dos períodos'
@@ -1093,17 +1146,21 @@ function renderVariacionesResults(results, container) {
   });
 }
 
+/** La columna «Modificación». Lo que no se pudo leer no es ni S ni N. */
+const modificacion = (v, tolerance) => (tieneIlegible(v) ? 'sin comparar' : isDiff(v.diff, tolerance) ? 'S' : 'N');
+const pctTexto = v => (tieneIlegible(v) ? '—' : fmtPct(v.pct));
+
 /**
- * Las filas del .csv y de lo copiado: las que tienen variación con el monto de la corrida. Los importes van formateados
- * como en pantalla (coma decimal, dos decimales); un período sin el concepto va vacío, no en 0,00.
+ * Las filas del .csv y de lo copiado: las mismas de la planilla y del Excel, con o sin variación. Los importes van
+ * formateados como en pantalla (coma decimal, dos decimales); un período sin el concepto va vacío, no en 0,00.
  */
 export function filasCsvVariaciones(relevantes, grupos) {
   const importe = v => (v === null || v === undefined ? '' : fmtNum(v));
   return grupos.flatMap(g =>
-    relevantes.filter(r => isDif(r.valores[g.key].diff)).map(r => {
+    relevantes.map(r => {
       const v = r.valores[g.key];
-      return [g.nombreReal || g.label, r.legajo, r.nombre, importe(v.anterior), importe(v.actual), 'S', importe(v.diff),
-        v.pct === null ? 's/base' : fmtNum(v.pct)];
+      return [g.nombreReal || g.label, r.legajo, r.nombre, importe(v.anterior), importe(v.actual), modificacion(v), importe(v.diff),
+        tieneIlegible(v) ? '' : v.pct === null ? 's/base' : fmtNum(v.pct)];
     })
   );
 }
@@ -1280,15 +1337,12 @@ function estadoDeFichaVariacion(r, grupos) {
   const difs = grupos.map(g => r.valores[g.key].diff);
   if (difs.every(d => d === null || d === undefined)) return 'sinComparar';
   if (difs.some(d => isDif(d))) return 'conDif';
+  if (rowIlegible(r, grupos)) return 'sinComparar';
   const max = difs.reduce((m, d) => Math.max(m, Math.abs(d ?? 0)), 0);
   return max <= TOL ? 'centavo' : 'margen';
 }
 
 const SEVERIDAD_VAR = { conDif: 'error', sinComparar: 'warn', margen: 'info', centavo: 'ok' };
-
-const NO_APLICA_FICHA_VAR = {
-  sinComparar: 'los dos períodos salen de un Tabulado, así que siempre están los dos lados',
-};
 
 /**
  * El segundo eje: qué MÁS le pasa al legajo. De acá salen las pills de cada
@@ -1325,6 +1379,7 @@ export function buildFichasConceptos(relevantes, grupos, ctx) {
   return relevantes.map(r => {
     const movidos = grupos.filter(g => isDif(r.valores[g.key].diff));
     const tieneVal = (v) => v !== null && Math.abs(v) > TOL;
+    const leidos = grupos.filter(g => !tieneIlegible(r.valores[g.key]));
 
     const base = {
       id: r.legajo,
@@ -1342,8 +1397,9 @@ export function buildFichasConceptos(relevantes, grupos, ctx) {
         return v.escalonAnterior !== null && v.escalonActual !== null
           && v.escalonActual > v.escalonAnterior;
       }),
-      nuevos:  grupos.filter(g => !tieneVal(r.valores[g.key].anterior) && tieneVal(r.valores[g.key].actual)),
-      dejados: grupos.filter(g => tieneVal(r.valores[g.key].anterior) && !tieneVal(r.valores[g.key].actual)),
+      sinLeer: grupos.filter(g => tieneIlegible(r.valores[g.key])),
+      nuevos:  leidos.filter(g => !tieneVal(r.valores[g.key].anterior) && tieneVal(r.valores[g.key].actual)),
+      dejados: leidos.filter(g => tieneVal(r.valores[g.key].anterior) && !tieneVal(r.valores[g.key].actual)),
       conAusencia: r.ausenciaActual > TOL,
       sumAnterior: sumaGrupos(r, grupos, 'anterior'),
       sumActual:   sumaGrupos(r, grupos, 'actual'),
@@ -1355,16 +1411,17 @@ export function buildFichasConceptos(relevantes, grupos, ctx) {
     // alta liquidó cero el mes anterior porque no existía, y el control ya cuenta
     // esa variación completa—, a diferencia de un cruce entre dos archivos, donde
     // un lado que falta significa "no se sabe" (ver la ficha de NR).
-    base.variacion = (base.sumAnterior === null && base.sumActual === null)
+    base.variacion = base.sinLeer.length > 0 || (base.sumAnterior === null && base.sumActual === null)
       ? null : (base.sumActual ?? 0) - (base.sumAnterior ?? 0);
     base.estado = estadoDeFichaVariacion(r, grupos);
     return { ...base, ...presentacionVariacion(base, ctx) };
   });
 }
 
-/** Suma de un lado de todos los conceptos, respetando `null`. */
+/** Suma de un lado de todos los conceptos, respetando `null`. Con uno que no se pudo leer, el total no se conoce. */
 function sumaGrupos(r, grupos, lado) {
   let total = null;
+  if (grupos.some(g => r.valores[g.key].sinLeer?.includes(lado))) return null;
   for (const g of grupos) {
     const v = r.valores[g.key][lado];
     if (v === null || v === undefined) continue;
@@ -1427,7 +1484,7 @@ function presentacionVariacion(f, { labelAnterior, labelActual }) {
             concepto: etiquetaGrupo(g),
             escalon: textoEscalon(g, v),
             anterior: v.anterior, actual: v.actual, variacion: v.diff,
-            pct: fmtPct(v.pct),
+            pct: pctTexto(v),
             tone: (v.diff === null || Math.abs(v.diff) <= TOL)
               ? undefined : (v.diff > 0 ? 'pos' : 'neg'),
           };
@@ -1477,6 +1534,7 @@ function badgeVariacion(f, labelAnterior, labelActual) {
     const d = r.valores[g.key].diff;
     return { text: `${etiquetaGrupo(g)} ${fmtSignedVar(d)}`, tone: 'error' };
   }
+  if (f.sinLeer.length > 0) return { text: 'Un importe no se puede leer', tone: 'warn' };
   if (f.estado === 'margen') return { text: 'Dentro del monto de diferencia', tone: 'info' };
   return { text: 'Sin variación', tone: 'ok' };
 }
@@ -1489,11 +1547,22 @@ function fmtSignedVar(v) {
 /** No un resumen: una instrucción, y lo que se explica solo se descuenta. */
 function conclusionVariacion(f, labelAnterior, labelActual) {
   const r = f.row;
-  const quietos = f.grupos.length - f.movidos.length;
+  const quietos = f.grupos.length - f.movidos.length - f.sinLeer.length;
   const yaCierran = quietos === 0 ? ''
     : quietos === 1
       ? ' El otro concepto de este legajo no se movió: no hace falta mirarlo.'
       : ` Los otros ${quietos} conceptos de este legajo no se movieron: no hace falta mirarlos.`;
+
+  if (f.sinLeer.length > 0) {
+    const cuales = f.sinLeer.map(etiquetaGrupo).join(', ');
+    return {
+      tone: 'warn',
+      title: 'Hay un importe que no se puede leer',
+      text: `${cuales}: en el Tabulado hay algo escrito que no es un importe, así que no se sabe si varió. `
+        + 'Corregilo en el archivo y volvé a ejecutar.'
+        + (f.movidos.length > 0 ? ` Aparte, varió: ${f.movidos.map(g => `${etiquetaGrupo(g)} ${fmtSignedVar(r.valores[g.key].diff)}`).join(', ')}.` : ''),
+    };
+  }
 
   if (f.bajoEscalon.length > 0 && !f.conAusencia) {
     const cuales = f.bajoEscalon.map(g => {
@@ -1586,7 +1655,6 @@ function renderVariacionesFichas(container, ctx) {
     fichas,
     unitLabel: 'legajos',
     estadoDe: f => f.estado,
-    noAplica: NO_APLICA_FICHA_VAR,
     marcas: MARCAS_VARIACION,
     ordenes: [
       { value: 'variacion', label: 'Mayor variación', compare: (a, b) => Math.abs(b.variacion ?? 0) - Math.abs(a.variacion ?? 0) },
@@ -1629,6 +1697,7 @@ function filaPlana(r, grupos) {
     o[`act_${g.key}`] = v.actual;
     o[`dif_${g.key}`] = v.diff;
     o[`pct_${g.key}`] = v.pct;
+    o[`pctTexto_${g.key}`] = pctTexto(v);
     o[`esc_${g.key}`] = (v.escalonAnterior === null || v.escalonAnterior === undefined)
       ? null
       : `${v.escalonAnterior}% → ${v.escalonActual === null ? '—' : `${v.escalonActual}%`}`;   // una baja no tiene actual
@@ -1649,13 +1718,10 @@ function estadoDeVariacion(r, grupos) {
   const difs = grupos.map(g => r.valores[g.key].diff);
   if (difs.every(d => d === null || d === undefined)) return 'sinComparar';
   if (difs.some(d => isDif(d))) return 'conDif';
+  if (rowIlegible(r, grupos)) return 'sinComparar';
   const max = difs.reduce((m, d) => Math.max(m, Math.abs(d ?? 0)), 0);
   return max <= TOL ? 'centavo' : 'margen';
 }
-
-const NO_APLICA_VARIACION = {
-  sinComparar: 'los dos períodos salen de un Tabulado, así que siempre hay los dos lados',
-};
 
 function renderPlanilla(container, ctx) {
   const { results, relevantes, grupos, casos, labelAnterior, labelActual } = ctx;
@@ -1686,7 +1752,7 @@ function renderPlanilla(container, ctx) {
             : `<span class="${mvClass(r[`dif_${g.key}`])}">${mvArrow(r[`dif_${g.key}`])} ${esc(fmtSigned(r[`dif_${g.key}`]))}</span>`) },
         { key: `pct_${g.key}`, label: 'Variación %', sub: 'sobre el período anterior',
           num: true, band: banda, close: true, total: false,
-          cell: r => esc(fmtPct(r[`pct_${g.key}`])) },
+          cell: r => esc(r[`pctTexto_${g.key}`]) },
       ];
     }),
   ];
@@ -1714,7 +1780,6 @@ function renderPlanilla(container, ctx) {
     columns,
     unitLabel: 'legajos',
     estadoDe: r => estadoDeVariacion(r._row, gruposVisibles),
-    noAplica: NO_APLICA_VARIACION,
     marcas,
     getLabel: r => (r.nombre ? `${r.legajo} — ${r.nombre}` : `${r.legajo}`),
     searchLabel: 'Buscar legajo o nombre',
@@ -1726,6 +1791,7 @@ function renderPlanilla(container, ctx) {
     footnote: (shown) => `Mostrando ${shown.length} de ${rows.length} empleado${rows.length === 1 ? '' : 's'} `
       + `con valor en alguno de los dos períodos. Clickeá un encabezado para ordenar. `
       + `«—» es que ese período no trae el concepto para ese legajo, no un cero.`
+      + (relevantes.some(r => rowIlegible(r, grupos)) ? ' El total de «Variación» suma sólo lo que se pudo comparar.' : '')
       + (ocultos > 0 ? ` Se ocultan ${ocultos} concepto${ocultos === 1 ? '' : 's'} sin variación.` : ''),
   });
 }
@@ -1763,8 +1829,8 @@ export async function exportVariacionesXlsx(results, relevantes, tolerance = tol
       const v = r.valores[g.key];
       const fila = ws.addRow([
         r.legajo, r.nombre, v.anterior, v.actual,
-        isDiff(v.diff, tolerance) ? 'S' : 'N',
-        v.diff, v.pct === null ? 's/base' : v.pct / 100,
+        modificacion(v, tolerance),
+        v.diff, tieneIlegible(v) ? null : v.pct === null ? 's/base' : v.pct / 100,
       ]);
       fila.getCell(3).numFmt = '#,##0.00';
       fila.getCell(4).numFmt = '#,##0.00';
@@ -1775,14 +1841,13 @@ export async function exportVariacionesXlsx(results, relevantes, tolerance = tol
 
     const primeraFilaDatos = 6;
     const ultimaFilaDatos  = primeraFilaDatos + relevantes.length - 1;
-    const total = ws.addRow([
-      'TOTAL GENERAL', '',
-      { formula: `SUM(C${primeraFilaDatos}:C${ultimaFilaDatos})` },
-      { formula: `SUM(D${primeraFilaDatos}:D${ultimaFilaDatos})` },
-      null,
-      { formula: `SUM(F${primeraFilaDatos}:F${ultimaFilaDatos})` },
-      null,
-    ]);
+    // Con el resultado guardado: quien lea el archivo sin recalcular también ve el total. Sin filas, la fórmula se
+    // incluiría a sí misma.
+    const suma = (columna, campo) => (relevantes.length === 0 ? 0 : {
+      formula: `SUM(${columna}${primeraFilaDatos}:${columna}${ultimaFilaDatos})`,
+      result: redondear(relevantes.reduce((t, r) => t + (r.valores[g.key][campo] ?? 0), 0)),
+    });
+    const total = ws.addRow(['TOTAL GENERAL', '', suma('C', 'anterior'), suma('D', 'actual'), null, suma('F', 'diff'), null]);
     total.font = { bold: true };
     [3, 4, 6].forEach(c => { total.getCell(c).numFmt = '#,##0.00'; });
 
@@ -1845,18 +1910,24 @@ export function htmlParaImprimir(results, relevantes) {
     : gruposImprimibles.map((g, i) => {
     const totAnt = relevantes.reduce((s, r) => s + (r.valores[g.key].anterior ?? 0), 0);
     const totAct = relevantes.reduce((s, r) => s + (r.valores[g.key].actual ?? 0), 0);
-    const totDif = totAct - totAnt;
+    // Lo que no se pudo leer no tiene variación: el total suma la de los demás, sobre la base de los demás.
+    const comparadas = relevantes.map(r => r.valores[g.key]).filter(v => !tieneIlegible(v));
+    const baseAnt = comparadas.reduce((s, v) => s + (v.anterior ?? 0), 0);
+    const baseAct = comparadas.reduce((s, v) => s + (v.actual ?? 0), 0);
+    const totDif = baseAct - baseAnt;
+    const sinLeer = relevantes.length - comparadas.length;
+    const importe = (v, lado) => (v.sinLeer?.includes(lado) ? 'sin dato' : fmtNum0(v[lado]));
     const filas = relevantes.map(r => {
       const v = r.valores[g.key];
       const cls = isDif(v.diff) ? (v.diff > 0 ? 'pos' : 'neg') : 'zero';
       return `<tr>
         <td class="c">${esc(r.legajo)}</td>
         <td>${esc(r.nombre)}</td>
-        <td class="r">${fmtNum0(v.anterior)}</td>
-        <td class="r">${fmtNum0(v.actual)}</td>
-        <td class="c ${cls}">${isDif(v.diff) ? 'S' : 'N'}</td>
-        <td class="r ${cls}">${fmtNum0(v.diff)}</td>
-        <td class="r ${cls}">${fmtPct(v.pct)}</td>
+        <td class="r">${importe(v, 'anterior')}</td>
+        <td class="r">${importe(v, 'actual')}</td>
+        <td class="c ${cls}">${modificacion(v)}</td>
+        <td class="r ${cls}">${tieneIlegible(v) ? '—' : fmtNum0(v.diff)}</td>
+        <td class="r ${cls}">${pctTexto(v)}</td>
       </tr>`;
     }).join('');
 
@@ -1880,10 +1951,11 @@ export function htmlParaImprimir(results, relevantes) {
               <td class="r">${fmtNum0(totAct)}</td>
               <td class="c">—</td>
               <td class="r">${fmtNum0(totDif)}</td>
-              <td class="r">${fmtPct(calcularPct(totAnt, totAct))}</td>
+              <td class="r">${fmtPct(calcularPct(baseAnt, baseAct))}</td>
             </tr>
           </tfoot>
         </table>
+        ${sinLeer > 0 ? `<div class="foot">La variación total no incluye ${sinLeer === 1 ? 'el empleado' : `los ${sinLeer} empleados`} sin dato.</div>` : ''}
       </div>`;
   }).join('');
 

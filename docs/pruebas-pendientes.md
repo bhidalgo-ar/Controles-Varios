@@ -1240,6 +1240,27 @@ total general. **Falta que un analista lo corra en pantalla.** Los resultados co
 
 **Detalle:** D-169, D-170.
 
+## 10 quindecies · Segunda auditoría (D-184) — nuevo al 2026-12-25
+
+| Probá | Está bien si | Está mal si |
+| --- | --- | --- |
+| Escribir «S/D» en un importe del Tabulado de un legajo con dos liquidaciones y correr Brutos | Ese dato sale «Sin comparar», dice la celda y el control queda en amarillo | Verde, o un importe parcial |
+| Soltar en «Brutos» el Excel que bajó «Generar Reporte» de Brutos | Pregunta antes de usarlo | Entra solo |
+| Cargar la Contabilidad de tres meses y volver a soltar uno corregido con el mismo nombre | Cambia ése y quedan los otros dos | Quedan menos de tres |
+| Correr un mes, corregir una columna y entrar a «Volver a la configuración» de la corrida vieja | Están los archivos y las columnas con que se corrió | La columna nueva |
+| Buscar un legajo en el Detalle con un filtro puesto | Aparece ese legajo, o dice que el filtro no lo muestra | Aparece otro |
+| Con una búsqueda puesta en Contabilidad Desglosada, bajar el CSV | El nombre termina en `_filtrado` | Se llama igual que el completo |
+| Bajar el respaldo y abrirlo en otra compu con la app actualizada | Están todas las corridas, con los importes de Novedades | Falta algo |
+
+**Preguntas de criterio, sin apuro:**
+
+1. Un legajo que está en un solo lado y cuyo único importe no se puede leer cuenta como diferencia. ¿Está bien, o es «Sin comparar»?
+2. «Generar Reporte» con un importe ilegible: hoy gris en Brutos, GS Pers y NR, amarillo en Perfumistas. ¿Los igualamos en amarillo?
+3. Un concepto marcado «no la trae» que vuelve con importe: ¿el control puede salir verde? Hoy avisa y no cambia el color.
+4. Archivos de meses distintos: ¿frena la corrida o alcanza con el aviso?
+5. Contribuciones: si el total de ART fija o del seguro de vida no da lo que repite, ¿se marca al legajo? Hoy es una nota sin color.
+6. Una diferencia ya revisada y un borrador nuevo que da bien: ¿el mes vuelve a «En revisión»?
+
 ## 10 quaterdecies · Paquete de Axton (D-178) — nuevo al 2026-12-24
 
 **Qué es.** Los controles del paquete, con los reportes que se bajan a mano de Axton. Menú ⋯ del cliente, «Paquete de Axton»; en Piano, el enlace

@@ -41,8 +41,8 @@ export const claveDeCaso = (c) => {
   return `${c.key}|${huella(JSON.stringify([c.concepto || null, c.caso || null, c.detalle || null, importe(c.a), importe(c.b), importe(c.dif)]))}`;
 };
 
-/** Con varias empresas la clave es «Empresa|legajo». */
-const nombreDeClave = (key) => String(key).split('|').reverse().join(' · ');
+/** Con varias empresas la clave es «Empresa|legajo»: se muestra y se busca como «7 · Banfield SA». */
+export const nombreDeClave = (key) => String(key).split('|').reverse().join(' · ');
 
 /**
  * La cola de decisiones de una corrida, en el orden en que llegan los controles. En cada uno, primero los motivos.
@@ -131,6 +131,13 @@ export function avance(cola, decisiones) {
     resueltas: [...unidades.values()].filter(Boolean).length,
   };
 }
+
+/**
+ * Lo respondido en todas estas corridas, de la más vieja a la más nueva: si una diferencia se respondió más de una vez,
+ * vale la última.
+ */
+export const decisionesPrevias = (corridas) => corridas.flatMap(r => r.decisiones || [])
+  .sort((a, b) => (a.at || '').localeCompare(b.at || ''));
 
 /** Los ítems que respondieron a la misma diferencia en otra corrida. Sin importes con qué compararla no se afirma nada. */
 export const respondidoAntes = (cola, previas) => decidido(cola.filter(i => i.casos.length), previas);

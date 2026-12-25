@@ -7,7 +7,7 @@ import { CONTROL_REGISTRY } from '../controls/registry.js';
 import { controlAppliesToClient } from '../controls/scope.js';
 import { PARAMETROS_CONFIG_ID, PARAMS_SOLO_LOCALES } from '../controls/meta4Parametros.js';
 import { fieldsFor } from '../ui/fileTypes.js';
-import { atributosDelSeed, CONFIG_VACIA, claveConfig, mismoValor, tieneAjustes } from './fusionSeed.js';
+import { atributosDelSeed, CONFIG_VACIA, claveConfig, mismoDato, mismoValor, tieneAjustes } from './fusionSeed.js';
 
 const conContenido = (cfg) => !!cfg && Object.keys(cfg.params || {}).length > 0;
 
@@ -63,8 +63,8 @@ export function cambiosSinPublicar(seed, base) {
   for (const c of seed.clients) {
     const publicado = base.clients?.[c.code];
     if (!publicado) { nuevos.push(c.code); continue; }
-    const hoy = datosDe(c), antes = datosDe(publicado);
-    const campos = Object.keys(hoy).filter(k => !mismoValor(hoy[k], antes[k]));
+    const hoy = atributosDelSeed(c), antes = atributosDelSeed(publicado);
+    const campos = Object.keys(hoy).filter(k => !mismoDato(k, hoy[k], antes[k]));
     if (c.name !== publicado.name) campos.unshift('name');
     if (campos.length) clientes.push({ code: c.code, campos });
   }
@@ -73,31 +73,18 @@ export function cambiosSinPublicar(seed, base) {
   const publicadas = Object.entries(base.controlConfigs || {}).filter(([clave]) => van.has(clave.split('|')[0]));
   for (const [clave, cfg] of deHoy) {
     const antes = base.controlConfigs?.[clave];
-    // Guardar la tabla de controles del admin deja una fila por control, casi todas sin nada adentro.
-    if (!tieneAjustes(cfg.controlId, sinEfecto(cfg), sinEfecto(antes))) continue;
+    if (!tieneAjustes(cfg.controlId, cfg, antes || CONFIG_VACIA)) continue;
     configs.push({ clientCode: cfg.clientCode, controlId: cfg.controlId, nueva: !conContenido(antes) && !antes, sacada: false,
       claves: cfg.controlId === PARAMETROS_CONFIG_ID ? parametrosDistintos(cfg.params, antes?.params) : [] });
   }
   for (const [clave, antes] of publicadas) {
-    if (deHoy.has(clave) || !tieneAjustes(clave.split('|')[1], CONFIG_VACIA, sinEfecto(antes))) continue;
+    if (deHoy.has(clave) || !tieneAjustes(clave.split('|')[1], CONFIG_VACIA, antes)) continue;
     const [clientCode, controlId] = clave.split('|');
     configs.push({ clientCode, controlId, nueva: false, sacada: true, claves: [] });
   }
-  // Un cliente oculto no viaja en el archivo, y no llevarlo no se lo saca a nadie: se avisa y no cuenta como cambio.
+  // Los borrados en este navegador: no van en el archivo, y no llevarlos no se los saca a nadie. Se avisa y no cuenta como cambio.
   const ausentes = Object.keys(base.clients || {}).filter(c => !van.has(c));
   return { nuevos, clientes, configs, ausentes, total: nuevos.length + clientes.length + configs.length };
-}
-
-// Guardar la ficha deja los atributos destildados como `false`: es lo mismo que no tenerlos.
-function datosDe(c) {
-  const d = atributosDelSeed(c);
-  return { ...d, attributes: Object.fromEntries(Object.entries(d.attributes).filter(([, v]) => v !== false)) };
-}
-
-// «Activo» y «Sin configurar» son lo mismo para la app: los dos dejan que decida el alcance del control.
-function sinEfecto(cfg) {
-  if (!cfg) return CONFIG_VACIA;
-  return { ...cfg, status: cfg.status === 'sin_configurar' ? 'activo' : cfg.status };
 }
 
 function parametrosDistintos(hoy = {}, antes = {}) {

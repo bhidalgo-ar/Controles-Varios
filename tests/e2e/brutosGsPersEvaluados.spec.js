@@ -47,3 +47,11 @@ test('con datos reales y coincidentes, los tiles siguen mostrando los legajos ve
   await expect(tiles.nth(1)).toContainText('Sin diferencia');
   await expect(tiles.nth(1)).toContainText('2');
 });
+
+test('sin nada comparado, el TOTAL de CTRL va sin dato y no con la plata de un solo lado (D-184)', async ({ page }) => {
+  await page.goto(`${FIXTURE}?caso=nada`);
+  await page.getByRole('tab', { name: /Planilla/ }).click();
+  const total = page.locator('table.rb-grid tfoot');
+  await expect(total).toContainText('1.770.000,00');   // el del Tabulado sigue estando
+  await expect(total).not.toContainText('1.768.002,00');
+});

@@ -241,3 +241,19 @@ test('sin https la pantalla dice por qué no se puede entrar', async ({ page }) 
   await expect(page.locator('.alert--warning')).toContainText('no está abierta con https');
   await expect(page.locator('#js-admin-password-form button[type="submit"]')).toBeDisabled();
 });
+
+test('un cliente borrado se nombra como borrado y dice quién no lo va a recibir; uno oculto sí va en el archivo', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#js-first-client-btn')).toBeVisible();
+  await page.evaluate(async () => {
+    const db = await import('/js/db.js');
+    const { applySeed } = await import('/js/seed/importSeed.js');
+    await applySeed({ schemaVersion: 1, configVersion: 1, updatedAt: '2026-12-01', controlConfigs: [], clients: ['Banfield', 'Oculto', 'Borrado'].map(name => ({ code: name.toUpperCase(), name, sourceSystem: 'meta4' })) });
+    await db.hideClient((await db.getClientByCode('OCULTO')).id);
+    await db.deleteClient((await db.getClientByCode('BORRADO')).id);
+    sessionStorage.setItem('admin-unlocked', '1');
+    location.hash = '#/admin';
+  });
+  await expect(page.locator('#js-admin-cambios')).toContainText('No van en el archivo porque se borraron en este navegador: BORRADO.');
+  await expect(page.locator('#js-admin-cambios')).not.toContainText('OCULTO');
+});

@@ -6,11 +6,11 @@ import { renderPlanillaPanel, reporteColumns, NO_APLICA_REPORTE } from '../ui/pl
 import { loadExcelJS, downloadWorkbook, downloadCsv, copyRowsToClipboard } from '../utils/exportData.js';
 import { formatAmount as fmt, toNum } from '../utils/currency.js';
 import { makeLegajoKey } from '../utils/legajo.js';
-import { groupRowsByLegajo, sumColumn, lastRow, unirLegajos } from './consolidate.js';
+import { groupRowsByLegajo, sumColumn, unreadableKeys, totalDeControl, lastRow, unirLegajos } from './consolidate.js';
 import {
   conceptosFuera, medirCruce, resumirCruce, insightsDelCruce, puenteDelCruce, conClavesDeFaltantes, tieneValorReal,
   estadoDeConcepto, TEXTO_CONCEPTO, medirConcepto, tileDeConcepto, textoDiferencia, plural,
-  textoFaltantes, textoSinComparar, textoNada, textoLado, marcasDeFaltantes, columnaDeFaltantes,
+  avisoDeIlegibles, textoFaltantes, textoSinComparar, textoNada, textoLado, marcasDeFaltantes, columnaDeFaltantes,
 } from './cruceDosLados.js';
 import { EXPORT_CONTRACTS } from '../exports/contracts.js';
 import { writeContractSheet, writeGroupedContractSheet, contractColDefs } from '../exports/contractSheet.js';
@@ -37,7 +37,8 @@ const CONCEPTOS = [
   { key: 'salBase',     label: 'SAL_BASE',        rep: 'salBase',     tab: 'tabValSal', ctrl: 'ctrlSalBase' },
   { key: 'aCuFutAumen', label: 'A_CTA_FUT_AUMEN', rep: 'aCuFutAumen', tab: 'tabValAcu', ctrl: 'ctrlACuFutAumen' },
 ];
-const paresDe = r => CONCEPTOS.map(c => ({ key: c.key, rep: r[c.rep], tab: r[c.tab], ctrl: r[c.ctrl] }));
+const paresDe = r => CONCEPTOS.map(c => ({ key: c.key, rep: r[c.rep], tab: r[c.tab], ctrl: r[c.ctrl],
+  ilegible: r.ilegibles?.includes(c.key) }));
 
 /** La cuenta del cruce: la comparten la tarjeta, el Detalle, la planilla y el semáforo. */
 const medir = results => medirCruce(results.rows, paresDe, results.fuera);
@@ -108,7 +109,8 @@ export function runBrutos(brutosRows, tabRows, mapping) {
     const valSal = sumColumn(group, salBaseTabCol);
     const valAcu = sumColumn(group, aCuFutAuTabCol);
     const nombre = tm.apellidoNombreColumn ? norm(last[tm.apellidoNombreColumn]) : '';
-    tabByLegajo.set(id, { valSal, valAcu, nombre });
+    const ilegibles = unreadableKeys(group, { salBase: salBaseTabCol, aCuFutAumen: aCuFutAuTabCol });
+    tabByLegajo.set(id, { valSal, valAcu, nombre, ilegibles });
   }
 
   const fuera = conceptosFuera([
@@ -120,11 +122,14 @@ export function runBrutos(brutosRows, tabRows, mapping) {
   const rows = unirLegajos(
     groupRowsByLegajo(brutosRows, bm.legajoColumn, { keyFn }),
     tabByLegajo,
-    t => (seControla('salBase') && tieneValorReal(t.valSal)) || (seControla('aCuFutAumen') && tieneValorReal(t.valAcu)),
+    t => (seControla('salBase') && tieneValorReal(t.valSal)) || (seControla('aCuFutAumen') && tieneValorReal(t.valAcu))
+      || t.ilegibles.some(seControla),
   ).map(({ legajo, group, tab: delTab, soloEn }) => {
     const salBase     = sumColumn(group, bm.salBaseColumn);
     const aCuFutAumen = sumColumn(group, bm.aCuFutAumenColumn);
     const tab         = delTab ?? { valSal: null, valAcu: null };
+    // Los conceptos con algún importe que no se pudo leer, en cualquiera de los dos archivos.
+    const ilegibles   = [...(tab.ilegibles || []), ...unreadableKeys(group, { salBase: bm.salBaseColumn, aCuFutAumen: bm.aCuFutAumenColumn })];
 
     const ctrlSalBase     = tab.valSal !== null && salBase !== null
       ? tab.valSal - salBase : null;
@@ -141,6 +146,7 @@ export function runBrutos(brutosRows, tabRows, mapping) {
       tabValAcu:    tab.valAcu,
       ctrlSalBase,
       ctrlACuFutAumen,
+      ...(ilegibles.length ? { ilegibles } : {}),
     };
   });
 
@@ -281,7 +287,7 @@ export function renderBrutosResults(results, container) {
                 sub: `Legajo ${r.legajo}`,
                 what: textoLado(r, REPORTE),
                 why: 'Está en un solo archivo: el importe es el que trae ése.',
-                right: fmt(m.importeDeUnLado(r)),
+                right: fmt(m.importeDeUnLado(r) || null),
               };
             }
             const bits = [];
@@ -319,26 +325,14 @@ const COLS_BRUTOS = [
   { key: 'tabValSal',   label: 'Tab',    sub: 'la columna de sueldo del Tabulado', band: 'Salario Base', num: true },
   { key: 'ctrlSalBase', label: 'CTRL',   sub: 'Tab − Brutos',                      band: 'Salario Base', diff: true, close: true,
     absentLabel: 'sin comparar',
-    total: (rows) => sumaDe(rows, 'tabValSal') - sumaDe(rows, 'salBase') },
+    total: (rows) => totalDeControl(rows, 'tabValSal', 'salBase', 'ctrlSalBase') },
 
   { key: 'aCuFutAumen',     label: 'Brutos', sub: 'lo que informa el reporte',              band: 'A Cta Fut Aumen', num: true },
   { key: 'tabValAcu',       label: 'Tab',    sub: 'la columna A_CTA_FUT_AUMEN del Tabulado', band: 'A Cta Fut Aumen', num: true },
   { key: 'ctrlACuFutAumen', label: 'CTRL',   sub: 'Tab − Brutos',                            band: 'A Cta Fut Aumen', diff: true, close: true,
     absentLabel: 'sin comparar',
-    total: (rows) => sumaDe(rows, 'tabValAcu') - sumaDe(rows, 'aCuFutAumen') },
+    total: (rows) => totalDeControl(rows, 'tabValAcu', 'aCuFutAumen', 'ctrlACuFutAumen') },
 ];
-
-/**
- * El TOTAL de una columna CTRL es la **resta de los totales** (Σ Tab − Σ Brutos)
- * y no la suma de la columna: en la fila del TOTAL las tres celdas tienen que
- * cerrar entre sí. Son números distintos en cuanto un legajo no se pudo comparar
- * —el que está en un solo archivo suma de un lado y de ninguno del otro—. La
- * tarjeta "Dif. SAL_BASE" del Resumen muestra sólo lo comparado y dice que
- * esos van aparte.
- */
-function sumaDe(rows, key) {
-  return rows.reduce((acc, r) => acc + (r[key] ?? 0), 0);
-}
 
 /** En qué archivo no está el empleado, con las mismas palabras que la columna de la pantalla. '' si está en los dos. */
 const faltaEn = r => columnaDeFaltantes([r], REPORTE)[0]?.cell(r) ?? '';
@@ -390,6 +384,7 @@ export function runBrutosReporte(_primaryRows, tabRows, mapping) {
   });
   const rows = [...tabGroups.entries()].map(([legajo, group]) => {
     const last = lastRow(group);
+    const ilegibles = unreadableKeys(group, { salBase: tm.tabSalBaseColumn, aCuFutAumen: tm.tabACuFutAumenColumn });
     return {
       fecIni:      fecIniStr,
       fecFin:      fecFinStr,
@@ -402,6 +397,7 @@ export function runBrutosReporte(_primaryRows, tabRows, mapping) {
       salBase:     sumColumn(group, tm.tabSalBaseColumn),
       aCuFutAumen: sumColumn(group, tm.tabACuFutAumenColumn),
       puesto:      tm.puestoColumn ? norm(last[tm.puestoColumn]) : null,
+      ...(ilegibles.length ? { ilegibles } : {}),
     };
   });
 
@@ -433,7 +429,7 @@ export function summarizeBrutosReporte(results) {
     status:   sinColumnas ? 'warning' : 'info',
     headline: sinColumnas
       ? 'No hay columnas configuradas en el Tabulado para el Reporte de Brutos — no se puede descargar.'
-      : `Reporte de Brutos generado — ${total} registro${total === 1 ? '' : 's'}, listo para descargar.`,
+      : `Reporte de Brutos generado — ${total} registro${total === 1 ? '' : 's'}, listo para descargar.${avisoDeIlegibles(results.rows)}`,
     insights: [],
     // Genera el reporte desde el Tabulado — no hay una segunda fuente contra
     // la cual cruzar, así que no aplica un semáforo de diferencias (D-077/D-078).

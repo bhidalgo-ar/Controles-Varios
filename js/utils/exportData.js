@@ -67,6 +67,9 @@ export function downloadCsv(headers, rows, fileName) {
   downloadBlob(new Blob(['﻿' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' }), fileName);
 }
 
+/** El nombre del archivo que baja lo que se está viendo: con menos filas que la tabla entera, lo dice (D-184). */
+export const nombreSegunFiltro = (nombre, filas, total) => (filas < total ? nombre.replace(/(?=\.\w+$)/, '_filtrado') : nombre);
+
 /**
  * Copia filas al portapapeles como TSV (tab-separated) — se pega directo en
  * Excel/Sheets respetando columnas.

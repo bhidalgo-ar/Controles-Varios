@@ -32,15 +32,28 @@ function canonico(v) {
 }
 
 /**
+ * Igualdad de un dato de un cliente. Guardar la ficha en admin sin cambiar nada deja los convenios ordenados y los atributos
+ * destildados en `false`: no es un ajuste, y tomarlo por uno frenaría la próxima corrección (D-184).
+ */
+export function mismoDato(campo, a, b) {
+  const parejo = (v) => {
+    if (campo === 'ccts') return [...(v || [])].sort();
+    if (campo === 'attributes') return Object.fromEntries(Object.entries(v || {}).filter(([, x]) => x !== false));
+    return v;
+  };
+  return mismoValor(parejo(a), parejo(b));
+}
+
+/**
  * Elige entre el valor local y el del seed para UN dato.
- * @param {{local: any, seed: any, base: any, hayBase: boolean}} v  `undefined` = no está
+ * @param {{local: any, seed: any, base: any, hayBase: boolean, igual?: Function}} v  `undefined` = no está
  * @returns {{valor: any, avisar: boolean}}
  */
-export function elegirValor({ local, seed, base, hayBase }) {
-  if (mismoValor(local, seed)) return { valor: local, avisar: false };
+export function elegirValor({ local, seed, base, hayBase, igual = mismoValor }) {
+  if (igual(local, seed)) return { valor: local, avisar: false };
   if (!hayBase) return { valor: local, avisar: true };
-  if (mismoValor(local, base)) return { valor: seed, avisar: false };
-  return { valor: local, avisar: !mismoValor(seed, base) };
+  if (igual(local, base)) return { valor: seed, avisar: false };
+  return { valor: local, avisar: !igual(seed, base) };
 }
 
 // ── En qué partes se decide ─────────────────────────────────────────────────
@@ -77,6 +90,13 @@ function partir(controlId, cfg) {
   }
   return out;
 }
+
+// «Sin configurar» es lo mismo que «Activo»: los dos dejan que decida el alcance del control. Guardar la tabla de controles en
+// admin deja una fila así por cada control que nadie tocó.
+const mismaParte = (nombre) => (nombre !== ESTADO ? mismoValor : (a, b) => {
+  const parejo = (e) => (e?.status === 'sin_configurar' ? { ...e, status: 'activo' } : e);
+  return mismoValor(parejo(a), parejo(b));
+});
 
 const motivoDe = (cfg, nombre) => cfg?.params?.motivos?.[nombre];
 
@@ -131,7 +151,7 @@ export function fusionarConfig(controlId, local, seed, base) {
       out.set(nombre, l.get(nombre));
       continue;
     }
-    const r = elegirValor({ local: l.get(nombre), seed: s.get(nombre), base: b.get(nombre), hayBase: !!base });
+    const r = elegirValor({ local: l.get(nombre), seed: s.get(nombre), base: b.get(nombre), hayBase: !!base, igual: mismaParte(nombre) });
     out.set(nombre, r.valor);
     if (r.avisar) avisos.push(nombre);
     if (!esParametros || nombre === ESTADO) continue;
@@ -170,7 +190,7 @@ export function tieneAjustes(controlId, local, base) {
   const l = partir(controlId, local);
   const b = partir(controlId, base);
   return [...new Set([...l.keys(), ...b.keys()])].some(nombre =>
-    !(controlId === PARAMETROS_CONFIG_ID && PARAMS_SOLO_LOCALES.has(nombre)) && !mismoValor(l.get(nombre), b.get(nombre)));
+    !(controlId === PARAMETROS_CONFIG_ID && PARAMS_SOLO_LOCALES.has(nombre)) && !mismaParte(nombre)(l.get(nombre), b.get(nombre)));
 }
 
 /** Lo que queda cuando el seed deja de traer una configuración. */

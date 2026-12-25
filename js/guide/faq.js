@@ -132,7 +132,7 @@ export const FAQ = [
       'Tocá el botón «⊘» al lado de esa columna. Queda como «no viene» y podés seguir. En los resultados sale sin dato, que no es lo mismo que cero. La excepción es Variaciones: ahí significa «No se liquidó en este período» y cuenta como 0,00.',
       'Antes, buscala por el código del concepto y no por el nombre: puede venir escrita distinto. Si la encontrás, elegila de la lista.',
       'Sólo las obligatorias, marcadas con asterisco, ofrecen ese botón. Las opcionales las podés dejar vacías. La del legajo no se puede saltear.',
-      'La marca queda para los próximos meses. En las columnas del Tabulado la app no te avisa si un día aparece, salvo en Variaciones: revisalas cada mes y tocá «Deshacer» en la que se empezó a liquidar. En los otros archivos avisa, y se saca tocando «⊘» de nuevo.',
+      'La marca queda para los próximos meses. Si un día la columna aparece con importe, la app lo avisa en el Paso 2 y arriba del resultado: tocá «Deshacer» en la que se empezó a liquidar. En los otros archivos avisa, y se saca tocando «⊘» de nuevo.',
     ],
     keywords: ['no viene', 'sin asignar', 'columna ausente', 'concepto que no existe', 'no se liquida', 'mapeo', 'asignar columna', 'cero'],
   },
@@ -141,7 +141,7 @@ export const FAQ = [
     topic: 'files',
     question: '¿Qué hago si dice que los valores de una columna no parecen importes?',
     answer: [
-      'Fijate qué columna quedó elegida y cambiala por la del importe. Si es del Tabulado, está en «¿Qué columna del Tabulado corresponde a cada campo?» y se guarda sola. Si es de otro archivo, abrí «Ver / ajustar mapeo de columnas» y tocá «Aplicar cambios».',
+      'Fijate qué columna quedó elegida y cambiala por la del importe. Si es del Tabulado, abrí «Ver las … columnas» en el panel «Columnas del Tabulado» del Paso 2; se guarda sola. Si es de otro archivo, abrí «Ver / ajustar mapeo de columnas» y tocá «Aplicar cambios».',
       'Suele pasar cuando hay dos conceptos de nombre parecido o cuando quedó elegida la cantidad en vez del importe. Guiate por el código del concepto.',
       'La app corre igual, así que no lo dejes pasar: con la columna equivocada los números del resultado no sirven.',
     ],
@@ -426,7 +426,7 @@ export const FAQ = [
     question: '¿Cómo vuelvo a correr sin cargar todo de nuevo?',
     answer: [
       'Desde los resultados, tocá «Volver a la configuración»: volvés con los controles y los archivos cargados. Cambiá sólo el que corregiste y ejecutá. En el paquete de Meta4 el botón es «Volver al paquete».',
-      'Funciona con la última corrida, mientras no cierres ni recargues la página. Vuelve el Tabulado con que la corriste; a las 2 horas se borra solo y lo pide de nuevo. Si entrás por «▶ Ejecutar», puede estar puesto el último que cargaste: miralo.',
+      'Funciona con la última corrida, mientras no cierres ni recargues la página. Vuelve el Tabulado con que la corriste; a las 2 horas se borra solo y lo pide de nuevo. Si entrás por «Elegir controles», puede estar puesto el último que cargaste: miralo.',
       'Las columnas que asignaste sí quedan guardadas para el cliente. Cada corrida se guarda aparte: la nueva no pisa la anterior. En el Resumen, «Qué se arregló desde la última corrida» dice a quién corregiste, quién sigue y quién es nuevo.',
     ],
     keywords: ['repetir', 'reprocesar', 'ejecutar de nuevo', 'corregir un archivo', 'cargar otra vez', 'reconfigurar', 'recargar'],

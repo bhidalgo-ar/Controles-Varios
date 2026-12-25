@@ -64,6 +64,7 @@ export async function renderChecklist(root, clientId) {
   const anios = [...new Set([...todos.keys()].map(p => p.slice(0, 4)))].sort();
   const state = { includeDrafts: false, soloDiferencias: false, anio: anios.at(-1) || currentPeriod().slice(0, 4) };
 
+  if (!root.isConnected) return;   // se fue mientras cargaba
   setHeader({
     back:    { label: '← Inicio', href: '#/' },
     context: { name: client.name, meta: 'Estado mensual' },
@@ -101,7 +102,7 @@ export async function renderChecklist(root, clientId) {
           </div></div>
           <p class="anio__leyenda">
             <span><i class="anio__celda anio__celda--ok"></i> Sin diferencias</span>
-            <span><i class="anio__celda anio__celda--warn"></i> Dentro del umbral, o no se pudo comparar todo</span>
+            <span><i class="anio__celda anio__celda--warn"></i> Dentro del umbral, con avisos, o no se pudo comparar todo</span>
             <span><i class="anio__celda anio__celda--error"></i> Con diferencias</span>
             <span><i class="anio__celda anio__celda--unchecked"></i> Sin controlar, o sólo un reporte</span>
             <span><i class="anio__celda anio__celda--borrador"></i> En borrador</span>
@@ -137,6 +138,7 @@ function conBorradores(definitivos, todos) {
 
 function vistazoHtml(v, anio) {
   if (!v) return `En ${esc(anio)} todavía no hay ninguna corrida marcada como revisada.`;
+  if (v.soloReportes) return `En ${esc(anio)} sólo se generaron reportes: no hay ningún control revisado.`;
   const mes = (p) => periodToLabel(p).split(' ')[0].toLowerCase();
   const { ultimo: u, peor } = v;
   const como = `${u.con ? `${u.con} de ${u.total} ${u.total === 1 ? 'control' : 'controles'} con diferencias` : `${u.total} ${u.total === 1 ? 'control' : 'controles'}, ninguno con diferencias`}${u.sin ? ` y ${u.sin} sin controlar` : ''}`;

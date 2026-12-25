@@ -48,8 +48,8 @@ const resumen = (x = {}) => JSON.stringify({ cliente: 'SPORTLINE', periodo: '202
 
 const raiz = mkdtempSync(join(tmpdir(), 'controles-automaticos-'));
 let nro = 0;
-function carpeta(res, archivos = ARCHIVOS) {
-  const dir = join(raiz, `${++nro}`, '2026-11 Mensual v1');
+function carpeta(res, archivos = ARCHIVOS, nombre = '2026-11 Mensual v1') {
+  const dir = join(raiz, `${++nro}`, nombre);
   mkdirSync(dir, { recursive: true });
   for (const [n, t] of Object.entries(archivos)) writeFileSync(join(dir, n), t);
   if (res) writeFileSync(join(dir, 'resumen.json'), res);
@@ -121,6 +121,16 @@ try {
   const z = (await leer(join(corridasDe(ausente), excels(ausente)[0]))).Resumen.map(f => f[0]);
   assert('una empresa que no está en el paquete y un error de la extracción salen como avisos',
     z.some(t => /empresa Z, pero Z no aparece/.test(t)) && z.some(t => /La extracción informó un error.*bancos/.test(t)) && /2 avisos/.test(rz.salida), rz.salida);
+
+  // ── Lo que se perdió en el camino, y la carpeta de otro mes (D-184) ───────
+  const { 'fases_alta.csv': _fa, ...sinFases } = ARCHIVOS;
+  const incompleta = carpeta(resumen({ tablas: [{ tabla: 'fases_alta', filas: 3 }] }), sinFases, '2026-10 Mensual v1');
+  const ri = correr(incompleta);
+  const inc = (await leer(join(corridasDe(incompleta), excels(incompleta)[0]))).Resumen;
+  assert('una tabla que la extracción bajó y no está en la carpeta sale como aviso', inc.some(f => /La tabla fases_alta no llegó: la extracción bajó 3 filas/.test(f[0])), inc.map(f => f[0]));
+  assert('…y los controles que la usan quedan sin controlar', ['Variación de netos', 'Datos bancarios'].every(n => { const f = inc.find(y => y[0] === n); return f[1] === 'Sin controlar' && /fases_alta no llegó/.test(f[4]); }));
+  assert('la carpeta dice octubre y el paquete es de noviembre: se avisa y corre igual',
+    ri.codigo === 0 && inc.some(f => /La carpeta se llama "2026-10 Mensual v1" y el paquete de adentro es de Noviembre 2026/.test(f[0])) && /, 2 avisos\. Detalle:/.test(ri.salida), ri.salida);
 
   // ── Un mes que todavía no se liquidó ──────────────────────────────────────
   const sinMes = carpeta(resumen({ periodo: '202612' }));

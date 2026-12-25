@@ -1,7 +1,7 @@
 // decisiones.test.js — La cola del modo revisión y lo que se guarda de cada respuesta.
 import assert from 'node:assert/strict';
 globalThis.document = { addEventListener: () => {} };
-const { colaDeRevision, decidido, avance, conDecision, filasDeDecisiones, claveDeCaso, respondidoAntes } = await import('./js/controls/decisiones.js');
+const { colaDeRevision, decidido, avance, conDecision, filasDeDecisiones, claveDeCaso, respondidoAntes, decisionesPrevias } = await import('./js/controls/decisiones.js');
 
 const caso = (key, a, b, extra = {}) => ({ key, id: key, nombre: 'ERVITI WALTER', concepto: 'Sueldo básico', a, b, ...extra });
 const aumento = { titulo: 'El Reporte trae 12,00 % más', pista: 'Un aumento.', conceptos: ['Sueldo básico'], casos: [caso('1', 100, 112), caso('2', 200, 224), caso('3', 300, 336)] };
@@ -97,6 +97,16 @@ test('lo respondido antes sólo se recuerda si hay con qué comparar la diferenc
   assert.equal(respondidoAntes(cola, conDecision([], cola[0], 'bien')).get(cola[0].id).opcion, 'bien');
   const entero = colaDeRevision([{ controlId: 'x', label: 'X', tier: 'error', motivos: null, summary: { unit: 'legajo', unitsWithDiff: 2 } }]);
   assert.equal(respondidoAntes(entero, conDecision([], entero[0], 'bien')).get(entero[0].id), undefined);
+});
+
+test('lo respondido vale mientras la diferencia sea la misma, venga de la corrida que venga', () => {
+  const cola = colaDeRevision([brutos]);
+  const [a, b] = cola;
+  const primera = conDecision(conDecision([], a, 'bien', '', '2026-11-01T10:00'), b, 'corregir', '', '2026-11-01T10:01');
+  const segunda = conDecision([], a, 'preguntar', '', '2026-11-02T10:00');
+  // Llegan de la más nueva a la más vieja, y una corrida puede no tener ninguna.
+  const m = respondidoAntes(cola, decisionesPrevias([{ decisiones: segunda }, {}, { decisiones: primera }]));
+  assert.deepEqual([m.get(a.id).opcion, m.get(b.id).opcion], ['preguntar', 'corregir']);
 });
 
 test('un control que no se agrupa entra de a un legajo, o entero si no dice a quiénes marcó', () => {

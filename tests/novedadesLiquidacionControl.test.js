@@ -24,6 +24,7 @@ const { readTotalesConcepto } = await import('./js/parsers/totalesConceptoParser
 const {
   runNovedadesLiquidacion, summarizeNovedadesLiquidacion,
   claveConcepto, buildCrucePlano, DEFAULT_NOV_LIQ_CONFIG, chequeoDelMes,
+  notaDelTotal, estadoDeNovedad, buildFichasNovLiq,
 } = await import('./js/controls/novedadesLiquidacion.js');
 const { CONTROL_REGISTRY } = await import('./js/controls/registry.js');
 const { computeSemaforoStatus } = await import('./js/controls/semaforo.js');
@@ -851,6 +852,49 @@ const filaDe = (res, legajo, codigo) =>
   assert('el mismo importador cargado dos veces se dice en el resultado',
     doble.avisos.some(x => /más de un importador/.test(x)) && !r.avisos.some(x => /más de un importador/.test(x)));
   assert('una sola unidad sigue saliendo como antes', solo.unidadPorLegajo === undefined && solo.unidadOrganizativa.numero === '1');
+}
+
+// ── Un valor de la liquidación que no se puede leer, y el TOTAL de Δ (F-1, C-2, D-184) ─────────
+{
+  const { semaforoTierOf } = await import('./js/controls/semaforo.js');
+  const color = r => semaforoTierOf(summarizeNovedadesLiquidacion(r), 50);
+  const CON = ['1000 - Sueldo Basico', '1100 - Horas Extras'];
+  const TOTAL = ['TOTAL GENERAL', null, null, 60, 270000, 5, 8000, 2, 278000];
+  const nov = importador([['Legajo', 'Apellido y Nombres', '1000', '1100'],
+    ['1', 'Sanguinetti', '30$150000', '5$8000'], ['2', 'Falcioni', '30$120000', null]]);
+  const uno = ['1', 'Sanguinetti', 'Mensual', 30, 150000, 5, 8000, 1, 158000];
+  const dos = ['2', 'Falcioni', 'Mensual', 30, 120000, null, null, 1, 120000];
+  const extra = (cant, imp, cant2 = null, imp2 = null) => ['1', 'Sanguinetti', 'Ajuste', cant, imp, cant2, imp2, null, null];
+  const de = (filas, mas = {}) => correr({ nov, tab: tabuladoConCantidades(CON, filas, TOTAL), ...mas });
+
+  assert('una segunda liquidación con las celdas vacías no molesta', color(de([uno, extra(null, null), dos])) === 'ok');
+  const medio = de([uno, extra(0, 'S/D'), dos]);
+  const f = filaDe(medio, '1', '1000');
+  assert('importe ilegible en una de las dos liquidaciones: no se compara contra el parcial, y no sale verde',
+    f.liqImporte === null && f.difImporte === null && f.difCantidad === 0 && color(medio) === 'warn'
+    && /quedó sin comparar: 1 valor ilegible de la liquidación/.test(summarizeNovedadesLiquidacion(medio).headline));
+  assert('…la novedad queda «Sin comparar» en la planilla y en la ficha, que lo explica', estadoDeNovedad(f) === 'sinComparar'
+    && (x => x.estado === 'sinComparar' && /no se puede leer como número/.test(x.body.conclusion.text))(buildFichasNovLiq(medio)[0]));
+  const nada = de([uno, extra('S/D', '#N/D'), dos]);
+  assert('sin poder leer ninguna medida es «no comparable» con su motivo, no «no se liquidó»',
+    filaDe(nada, '1', '1000').banda === 'no_comparable' && filaDe(nada, '1', '1000').motivo === 'liquidacion_ilegible' && color(nada) === 'warn');
+  const sola = de([['1', 'Sanguinetti', 'Mensual', 'S/D', 'S/D', 5, 8000, 1, 158000], dos]);
+  assert('con una sola liquidación se comporta igual', filaDe(sola, '1', '1000').motivo === 'liquidacion_ilegible' && color(sola) === 'warn');
+  const sinNov = de([uno, ['2', 'Falcioni', 'Mensual', 30, 120000, null, 'S/D', 1, 120000]]);
+  assert('algo ilegible en un concepto sin novedad tampoco pasa callado',
+    filaDe(sinNov, '2', '1100')?.motivo === 'liquidacion_ilegible' && color(sinNov) === 'warn');
+
+  const tot = (...filas) => xlsxDe(HOJA_TOT, [['EA: Empresa Inventada | Reporte: Totales de Concepto | Periodo: 07/2026 - 07/2026 |'],
+    ['Legajo', 'Nro', 'Concepto', 'Cantidad', 'Importe'], ...filas]);
+  assert('si el Totales de Concepto trae el dato, se compara con ése',
+    (r => filaDe(r, '1', '1000').difImporte === 0 && color(r) === 'ok')(de([uno, extra(0, 'S/D'), dos], { tot: tot(['1', '1000', 'Sueldo', 30, 150000], ['2', '1000', 'Sueldo', 30, 120000]) })));
+  assert('…salvo que también tenga una fila ilegible',
+    color(de([uno, extra(0, 'S/D'), dos], { tot: tot(['1', '1000', 'Sueldo', 30, 150000], ['1', '1000', 'Sueldo', 0, 'S/D'], ['2', '1000', 'Sueldo', 30, 120000]) })) === 'warn');
+
+  assert('si la suma de Δ da la resta de los dos totales, no se agrega nada', notaDelTotal(de([uno, dos]).filas) === '');
+  const sueltos = de([uno, ['3', 'Lucchetti', 'Mensual', 30, 90000, null, null, 1, 90000]]);
+  assert('si no la da, la nota lo dice, y el TOTAL no cambia', /suma sólo lo comparado/.test(notaDelTotal(sueltos.filas))
+    && sueltos.filas.reduce((t, x) => t + (x.difImporte ?? 0), 0) === 0);
 }
 
 console.log(`\n${ok} OK, ${fail} FAIL`);

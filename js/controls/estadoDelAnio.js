@@ -42,20 +42,23 @@ export function celda(e) {
   if (e.tier === 'unchecked') return { clase: 'unchecked', texto: '', dice: 'sin controlar' };
   if (e.tier === 'info') return { clase: 'neutral', texto: '', dice: 'reporte generado' };
   if (!n) return { clase: e.tier, texto: '!', dice: e.tier === 'error' ? 'no pasó el control' : 'no se pudo comparar todo' };
+  // El que nunca llega al rojo (Vencimientos) puede estar muy por encima del umbral.
+  if (e.tier === 'warn' && e.summary.semaforoCeiling === 'warn') return { clase: 'warn', texto: String(n), dice: `${n} con avisos` };
   return { clase: e.tier, texto: String(n), dice: `${n} con diferencia${e.tier === 'warn' ? ', dentro del umbral' : ''}` };
 }
 
 /**
  * Lo que se lee de un vistazo, contado: cómo cerró el último mes con corridas y cuál fue el peor del año.
- * @returns {{ ultimo: { mes, con, sin, total }, peor: { mes, con, sin, total } | null } | null}  `peor` sólo si hay más de un mes
+ * @returns {{ soloReportes: true } | { ultimo: { mes, con, sin, total }, peor: { mes, con, sin, total } | null } | null}  `peor` sólo si hay más de un mes
  *   con diferencias y uno solo es el que más tuvo
  */
 export function deUnVistazo(meses, porMes) {
+  const revisadas = (mes) => [...(porMes.get(mes)?.values() || [])].filter(e => !e.borrador);
   const cuenta = meses.map(mes => {
-    const celdas = [...(porMes.get(mes)?.values() || [])].filter(e => !e.borrador && e.tier !== 'info');
+    const celdas = revisadas(mes).filter(e => e.tier !== 'info');
     return { mes, con: celdas.filter(conDiferencias).length, sin: celdas.filter(e => e.tier === 'unchecked').length, total: celdas.length };
   }).filter(m => m.total > 0);
-  if (!cuenta.length) return null;
+  if (!cuenta.length) return meses.some(m => revisadas(m).length) ? { soloReportes: true } : null;
   const max = Math.max(...cuenta.map(m => m.con)), peores = cuenta.filter(m => m.con === max);
   return { ultimo: cuenta.at(-1), peor: max > 0 && peores.length === 1 && cuenta.filter(m => m.con > 0).length > 1 ? peores[0] : null };
 }

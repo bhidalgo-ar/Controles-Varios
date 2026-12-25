@@ -37,6 +37,8 @@ const publicado = { configVersion: 3, clients: [cli('A'), cli('B'), cli('C')], c
 const base = baseDelSeed(publicado);
 {
   // El export completa los datos que el archivo publicado no traía: eso no es un cambio.
+  const reordenado = { clients: [cli('A', { ccts: ['APM', 'Sanidad'] })], controlConfigs: [] };
+  assert('los mismos convenios en otro orden no son un cambio', !cambiosSinPublicar(reordenado, baseDelSeed({ configVersion: 3, clients: [cli('A', { ccts: ['Sanidad', 'APM'] })], controlConfigs: [] })).total);
   const igual = { clients: [cli('A', { legajoKeyMode: undefined, diffTolerance: 0.01, attributes: { holding: false }, ccts: [], active: true }), cli('B'), cli('C')], controlConfigs: publicado.controlConfigs };
   assert('sin tocar nada, no hay cambios', cambiosSinPublicar(igual, base).total === 0, cambiosSinPublicar(igual, base));
   assert('sin base no se inventa', cambiosSinPublicar(igual, undefined) === null);

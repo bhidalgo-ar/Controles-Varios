@@ -325,5 +325,30 @@ assert('cobertura parcial: el insight de DTO_COCHERA (el que falta) avisa igual'
     htmlViejaNada.includes('Ninguno se pudo comparar') && !htmlViejaNada.includes('están en los dos archivos'));
 }
 
+// ── Un importe ilegible en una de dos liquidaciones (D-184) ──────────────────
+{
+  const { summarizeGsPersReporte } = await import('./js/controls/gsPers.js');
+  const enRep = (...xs) => xs.map(([Legajo, g]) => ({ Legajo, GTOS_PERSONALES: g, DTO_COCHERA: 0 }));
+  const enTab = (...xs) => xs.map(([Legajo, g]) => ({ Legajo, GTOS_PERS_TAB: g, DTO_COCHERA_TAB: 0 }));
+  const correr = (rep, tab) => {
+    const res = runGsPers(rep, tab, mapping);
+    const s = summarizeGsPers(res);
+    return { res, s, tier: semaforoTierOf(s, 5) };
+  };
+  for (const v of ['S/D', '#N/A']) {
+    const uno = correr(enRep(['1', 100], ['2', 200]), enTab(['1', v], ['2', 200]));
+    const dos = correr(enRep(['1', 100], ['2', 200]), enTab(['1', 100], ['1', v], ['2', 200]));
+    assert(`${v} en una de dos liquidaciones: sin comparar, igual que con una sola`,
+      dos.tier === 'warn' && dos.tier === uno.tier && dos.s.headline === uno.s.headline
+      && dos.res.rows[0].tabValGtos === null && dos.res.rows[0].ctrlGtos === null);
+    const rep = correr(enRep(['1', 100], ['1', v], ['2', 200]), enTab(['1', 100], ['2', 200]));
+    assert(`${v} en una de dos filas del reporte: tampoco da verde`, rep.tier === 'warn' && rep.s.unitsWithDiff === 0);
+  }
+  assert('una celda vacía en una de las dos se suma como hoy: cierra',
+    correr(enRep(['1', 100]), enTab(['1', 100], ['1', ''])).tier === 'ok');
+  const gen = summarizeGsPersReporte(runGsPersReporte([], enTab(['1', 100], ['1', 'S/D'], ['2', 200]), { tab: mapping.tab, period: '2026-11' }));
+  assert('Generar Reporte dice que un importe sale vacío', /1 legajo sale con un importe vacío/.test(gen.headline));
+}
+
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail > 0) process.exit(1);

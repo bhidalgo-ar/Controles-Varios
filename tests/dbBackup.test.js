@@ -105,5 +105,85 @@ assert('las notas de la corrida se preservaron', runsAfter.some(r => r.notes ===
   assert('…y si no había una propia, no entra la del archivo', (await getConfig(ADMIN_PASSWORD_CONFIG_KEY)) === null);
 }
 
+// El archivo que baja el analista: se escribe y se lee por partes, y vuelve todo igual
+{
+  const { exportDbBackupFile, readBackupFile, saveCompleteControlRun, getControlRunResults, getControlRunFiles } = await import('./js/db.js');
+  globalThis.document = { addEventListener: () => {} };
+  globalThis.XLSX = await import('xlsx');
+  const { parseExpNov } = await import('./js/parsers/expNovParser.js');
+  const { DEFAULT_NOVEDADES_CONFIG, runNovedadesImportador, summarizeNovedadesImportador } = await import('./js/controls/novedadesImportador.js');
+  const { isDeepStrictEqual } = await import('node:util');
+  const { codificar, decodificar, escritorDeRespaldo, leerRespaldo } = await import('./js/utils/respaldo.js');
+
+  // El Importador guarda sus importes en un Map y los legajos en un Set.
+  const libro = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(libro, XLSX.utils.aoa_to_sheet([['Unidad Organizativa', '1132', 'PLANTA NORTE'], ['Legajo', 'Apellido y Nombres', '1000', '1100'],
+    ['1', 'SANGUINETTI JAVIER', '1$500', 4], ['2', 'FALCIONI JULIO CESAR', '1$100,50', null]]), 'd  axFiles HidalgoExpNov_1132_2');
+  const { parsedRows, parseMetadata } = parseExpNov(XLSX.write(libro, { type: 'array', bookType: 'xlsx' }));
+  const novedades = runNovedadesImportador(parsedRows, [], { period: '2026-11', novedadesMeta: parseMetadata, novedadesConfig: DEFAULT_NOVEDADES_CONFIG() });
+  const raros = {
+    mapa: new Map([['1003', { importe: 1500.55, sin: undefined }], [7, new Map([['a', new Set([1, NaN])]])]]), lista: new Set(['1', '2']), vacio: new Map(),
+    dia: new Date('2026-12-24T03:00:00Z'), nan: NaN, infinito: -Infinity, menosCero: -0, nada: undefined, nulo: null, cero: 0,
+    arreglo: [undefined, null, 0, ''], $tipo: 'una columna que se llama así', texto: 'comillas " barra \\ llave } corchete ] ñ 😀 \u2028 \ud83d', '': 1,
+  };
+  const correr = (results) => saveCompleteControlRun({ clientCode, period: '2026-11', selectedControls: ['novedades_importador'],
+    files: [{ fileType: 'tab_control', fileName: 'tab.xlsx', parsedRows: [{ LEGAJO: '1', ALTA: new Date('2020-03-01T00:00:00Z'), IMPORTE: undefined }], parseMetadata: raros, mapping: {} }],
+    results: [{ controlId: 'novedades_importador', results }] });
+  const idNov = await correr(novedades), idRaros = await correr(raros);
+  await setConfig(ADMIN_PASSWORD_CONFIG_KEY, 'huella-propia');
+  const antes = await exportDbBackup();
+
+  const archivo = await exportDbBackupFile();
+  const leido = await readBackupFile(archivo);
+  const i = await inspectDbBackup(leido);
+  assert('el archivo se puede restaurar y dice qué trae', i.restorable && i.clientCount === 1 && i.runCount === 4 && i.exportedAt === leido.exportedAt, i);
+  await createClient('Uno que no va a quedar');
+  await importDbBackup(leido);
+  const despues = await exportDbBackup();
+  assert('lo restaurado es igual a lo que había, campo por campo', isDeepStrictEqual(despues.tables, antes.tables));
+  assert('…y queda la contraseña propia', (await getConfig(ADMIN_PASSWORD_CONFIG_KEY)) === 'huella-propia');
+  assert('una columna sin valor sigue siendo «sin valor» y no desaparece', 'IMPORTE' in (await getControlRunFiles(idRaros))[0].parsedRows[0]);
+  // Para node dos fechas inválidas son distintas entre sí: va aparte.
+  assert('una fecha inválida vuelve como fecha inválida', Number.isNaN(decodificar(JSON.parse(JSON.stringify(codificar(new Date(NaN))))).getTime()));
+  const vuelta = (await getControlRunResults(idNov))[0].results;
+  assert('el Importador de Novedades vuelve con sus importes', vuelta.filas[0].valores instanceof Map && vuelta.filas[0].valores.size > 0
+    && summarizeNovedadesImportador(vuelta).headline === summarizeNovedadesImportador(novedades).headline);
+
+  const texto = await archivo.text();
+  assert('es un JSON de punta a punta y no lleva la contraseña de admin', JSON.parse(texto).tables.controlRuns.length === 4 && !texto.includes('huella-propia'));
+
+  // Un respaldo de antes: con sangría y sin marcas. Lo que parezca una marca es un dato.
+  const deAntes = JSON.parse(JSON.stringify(backup));
+  deAntes.tables.appConfig.push({ key: 'columna', value: { $tipo: 'Map', valor: [['a', 1]] } });
+  await importDbBackup(await readBackupFile(new Blob([`\ufeff${JSON.stringify(deAntes, null, 2)}\n`])));
+  assert('un respaldo de antes se restaura igual que siempre', isDeepStrictEqual((await exportDbBackup()).tables, deAntes.tables));
+
+  for (const [nombre, malo] of [['cortado', texto.slice(0, -200)], ['cortado justo antes del final', texto.trimEnd().slice(0, -1)], ['con algo pegado al final', `${texto}x`], ['vacío', ''],
+    ['que no es JSON', 'hola'], ['con una fila mal armada', texto.replace('"code"', 'code')], ['sin una coma', texto.replace(',"exportedAt"', '"exportedAt"')]]) {
+    assert(`un archivo ${nombre} no se lee a medias`, await readBackupFile(new Blob([malo])).then(() => false, () => true));
+  }
+  const masNuevo = await readBackupFile(new Blob([texto.replace('"formato":2', '"formato":3')]));
+  assert('uno de una versión más nueva se rechaza y dice por qué', /más nueva/.test((await inspectDbBackup(masNuevo)).reason));
+  // Se rompe a mitad de la restauración: el archivo cambió después de mirarlo.
+  const seCorta = { ...await readBackupFile(archivo), file: new Blob([texto.slice(0, -200)]) };
+  assert('si falla al restaurar, queda todo como estaba', await importDbBackup(seCorta).then(() => false, () => true)
+    && isDeepStrictEqual((await exportDbBackup()).tables, deAntes.tables));
+
+  await setConfig('raro', /x/);
+  assert('un dato que el archivo no sabe guardar frena el respaldo: no se baja con un hueco', await exportDbBackupFile().then(() => false, () => true));
+  await db.appConfig.delete('raro');
+
+  // El corte entre una parte y la otra cae en cualquier lado: en el medio de una letra con tilde, de una comilla o de un número.
+  const w = escritorDeRespaldo({ kind: 'x' });
+  w.tabla('t');
+  const filas = Array.from({ length: 300 }, (_, k) => ({ k, texto: `${'ñ"\\😀'.repeat(k % 7)}\\`, n: k / 7, m: new Map([[k, [k]]]) }));
+  filas.forEach(f => w.fila(f));
+  const bytes = new Uint8Array(await w.terminar().arrayBuffer());
+  const dePocos = { size: bytes.length, slice: (a) => new Blob([bytes.slice(a, a + 13)]) };
+  const vistas = [];
+  for await (const d of leerRespaldo(dePocos)) if ('fila' in d) vistas.push(d.fila);
+  assert('no importa dónde se corte cada parte', isDeepStrictEqual(vistas, filas));
+}
+
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail) process.exit(1);

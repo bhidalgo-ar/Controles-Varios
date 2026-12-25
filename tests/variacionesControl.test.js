@@ -18,8 +18,10 @@ const {
   runVariacionesSueldos,
   runVariacionesConceptos,
   summarizeVariacionesSueldos,
+  summarizeVariacionesConceptos,
   gruposParaImprimir,
   escalaDeLosDosPeriodos,
+  buildFichasConceptos,
   filasCsvVariaciones,
   htmlParaImprimir,
   exportVariacionesXlsx,
@@ -783,10 +785,13 @@ assert('si falta un archivo sale "Sin controlar", no en rojo',
   const g = r.grupos.filter(x => x.key === '2517');
   // Como el botón: se arma al dibujar y se aprieta después.
   const csv = withTolerance(100, () => keepTolerance(() => filasCsvVariaciones(r.rows, g)))();
-  assert('CSV: sólo lo que supera el monto de la corrida ($ 50 no entra con el monto en $ 100)', csv.map(f => f[1]).join() === '2,3');
+  assert('CSV: van todos, como en la pantalla y en el Excel (C-6)', csv.map(f => f[1]).join() === '1,2,3');
+  assert('CSV: «Modificación» sale con el monto de la corrida ($ 50 es N con el monto en $ 100)', csv.map(f => f[5]).join() === 'N,S,S');
+  assert('CSV: la suma de la variación da la de la pantalla',
+    Math.abs(csv.reduce((t, f) => t + Number(f[6].replace(/\./g, '').replace(',', '.')), 0) - r.rows.reduce((t, x) => t + (x.valores['2517'].diff ?? 0), 0)) < 0.01);
   assert('CSV: importes con coma y dos decimales, sin la cola de la cuenta',
-    csv[0].slice(3).join('|') === '1.000,10|1.500,30|S|500,20|50,01');
-  assert('CSV: el período sin el concepto va vacío y el porcentaje dice "s/base"', csv[1][3] === '' && csv[1][7] === 's/base');
+    csv[1].slice(3).join('|') === '1.000,10|1.500,30|S|500,20|50,01');
+  assert('CSV: el período sin el concepto va vacío y el porcentaje dice "s/base"', csv[2][3] === '' && csv[2][7] === 's/base');
 
   const { default: ExcelJS } = await import('exceljs');
   const antes = { window: globalThis.window, crear: URL.createObjectURL };
@@ -795,13 +800,21 @@ assert('si falta un archivo sale "Sin controlar", no en rojo',
   document.createElement = () => ({ click() {} });
   document.body = { appendChild() {}, removeChild() {} };
   URL.createObjectURL = b => { blob = b; return 'blob:x'; };
+  await exportVariacionesXlsx(r, []);
+  const sinFilas = blob;
   await exportVariacionesXlsx(r, r.rows);
   globalThis.window = antes.window; URL.createObjectURL = antes.crear; delete document.createElement; delete document.body;
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(await blob.arrayBuffer());
   const hoja = wb.getWorksheet('2517');
+  const vacio = new ExcelJS.Workbook();
+  await vacio.xlsx.load(await sinFilas.arrayBuffer());
+  assert('Excel: sin ningún legajo el total es 0, no una suma que se incluye a sí misma',
+    vacio.getWorksheet('2517').getCell('C6').value === 0);
   assert('Excel: la columna Modificación usa el monto de la corrida',
     [6, 7, 8].map(n => hoja.getRow(n).getCell(5).value).join() === 'N,S,S');
+  assert('Excel: los totales llevan el resultado guardado, además de la fórmula (C-8)',
+    ['C9', 'D9', 'F9'].map(c => hoja.getCell(c).formula && hoja.getCell(c).result).join() === '2000.1,3250.4,1250.3');
   assert('Excel: los importes siguen siendo números', typeof hoja.getRow(7).getCell(6).value === 'number');
 
   const pdf = htmlParaImprimir(r, r.rows);
@@ -809,6 +822,58 @@ assert('si falta un archivo sale "Sin controlar", no en rojo',
     pdf.includes('<h1>[FALTA: razón social — el Tabulado no la declara]</h1>') && !/OPmobility/.test(pdf));
   assert('PDF: con razón social va la del archivo',
     htmlParaImprimir({ ...r, empresa: 'Empresa Demo S.A.' }, r.rows).includes('<h1>Empresa Demo S.A.</h1>'));
+}
+
+// ── Un importe que no se puede leer (F-1, F-4, D-184) ───────────────────────
+{
+  const sano = [fila('1', 'SANGUINETTI JAVIER', { [C2517]: 100 }), fila('2', 'FALCIONI JULIO CESAR', { [C2517]: 200 })];
+  const correr = (prev, act) => runConceptos(act, prev);
+  const casos = {
+    'una liquidación': [fila('1', 'SANGUINETTI JAVIER', { [C2517]: 'S/D' }), sano[1]],
+    'una de sus dos liquidaciones': [sano[0], fila('1', 'SANGUINETTI JAVIER', { [C2517]: '#N/A' }), sano[1]],
+  };
+  for (const [caso, malo] of Object.entries(casos)) {
+    for (const [lado, r] of [['actual', correr(sano, malo)], ['anterior', correr(malo, sano)]]) {
+      const v = r.rows.find(x => x.legajo === '1').valores['2517'];
+      const s = summarizeVariacionesConceptos(r);
+      assert(`ilegible en ${caso}, período ${lado}: sin variación, ni −100 % ni el parcial`,
+        v.diff === null && v.pct === null && v[lado] === null && v.sinLeer.join() === lado);
+      assert(`…y el control queda en amarillo, con el legajo contado y dicho en el titular`,
+        semaforoTierOf(s) === 'warn' && s.unitsTotal === 2 && s.unitsWithDiff === 0 && /1 sin comparar por un importe que no se puede leer/.test(s.headline));
+      assert('…y la celda queda identificada', r.ilegibles.length === 1 && r.ilegibles[0].lado === lado && r.ilegibles[0].legajo === '1' && r.ilegibles[0].col === C2517);
+    }
+  }
+  const vacio = correr(sano, [fila('1', 'SANGUINETTI JAVIER', { [C2517]: null }), sano[1]]);
+  assert('la celda vacía sigue valiendo cero: es una baja del 100 %',
+    vacio.rows[0].valores['2517'].diff === -100 && vacio.rows[0].valores['2517'].pct === -100 && !vacio.ilegibles
+    && summarizeVariacionesConceptos(vacio).semaforoFloor === undefined);
+
+  const r = correr(sano, casos['una liquidación']);
+  const g = r.grupos.filter(x => x.key === '2517');
+  const ficha = buildFichasConceptos(r.rows, g, { labelAnterior: 'Octubre', labelActual: 'Noviembre' })[0];
+  assert('la ficha queda «sin comparar», sin variación y lo explica',
+    ficha.estado === 'sinComparar' && ficha.variacion === null && /no se puede leer/.test(ficha.body.conclusion.title)
+    && ficha.dejados.length === 0 && ficha.body.detail.rows[0].pct === '—');
+  assert('el CSV dice «sin comparar» y no trae variación', filasCsvVariaciones(r.rows, g)[0].slice(3).join('|') === '100,00||sin comparar||');
+  const pdf = htmlParaImprimir(r, r.rows);
+  assert('el PDF no muestra el importe como 0,00 ni la caída', /sin dato/.test(pdf) && !/-100/.test(pdf) && /no incluye el empleado sin dato/.test(pdf));
+  assert('el puente del Resumen deja afuera al legajo sin un período',
+    summarizeVariacionesConceptos(r).resumen.bridge.steps.map(p => p.amount).join() === '200,0,200');
+
+  const html = htmlDelResumen(renderVariacionesConceptosResults, r);
+  assert('la pantalla nombra la celda y no dice que nadie varió',
+    /trae un importe que no se puede leer: «S\/D» en <strong>2517/.test(html) && /de los que se pudieron comparar/.test(html));
+
+  const suma = runSueldos([fila('1', 'SANGUINETTI JAVIER', { [C899]: 100, [C1000]: 'S/D' })],
+    [fila('1', 'SANGUINETTI JAVIER', { [C899]: 100, [C1000]: 50 })]);
+  assert('Sueldos: si no se lee uno de los dos conceptos, la suma tampoco se conoce', suma.rows[0].valores.total.diff === null
+    && semaforoTierOf(summarizeVariacionesSueldos(suma)) === 'warn');
+
+  const premio = (importes) => importes.map((v, i) => fila(String(i + 1), 'ERVITI WALTER', { [C2517]: v }));
+  const escala = correr(premio([1000, 1000, 700, 700, 500]), premio(['S/D', 1000, 700, 700, 500]));
+  const v1 = escala.rows[0].valores['2517'];
+  assert('premio por escalón: lo que no se lee no es el escalón 0', v1.escalonAnterior === 100 && v1.escalonActual === null
+    && escala.grupos.find(x => x.key === '2517').escala[0] === 500);
 }
 
 // ── El mismo archivo dos veces, y los que no dicen de qué período son ───────

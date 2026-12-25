@@ -10,7 +10,7 @@
 import { getClients, getInactiveClients, createClient, updateClient, getConfig, setConfig, getControlConfig, saveControlConfig, deleteControlConfig, enTransaccion } from '../db.js';
 import {
   atributosDelSeed, baseDelSeed, baseSiguiente, CONFIG_VACIA, configsConPersonales, dotacion, elegirValor, fusionarConfig,
-  mismoValor, restoDelSeed, tieneAjustes,
+  mismoDato, mismoValor, restoDelSeed, tieneAjustes,
 } from './fusionSeed.js';
 import { sinPersonales } from './camposPersonales.js';
 
@@ -192,8 +192,9 @@ async function yaTieneTodo(seed, base) {
     const deBase = base?.clients?.[sc.code] && atributosDelSeed(base.clients[sc.code]);
     // Un dato que el archivo trae igual que el anterior no es una novedad, aunque
     // acá sea otro: es un ajuste de este navegador (un cliente oculto, por ejemplo).
-    const sinCambios = campo => deBase && mismoValor(deBase[campo], nuevo[campo]);
-    if (Object.keys(nuevo).some(campo => sc[campo] !== undefined && !sinCambios(campo) && !mismoValor(actual[campo], nuevo[campo]))) return false;
+    const sinCambios = campo => deBase && mismoDato(campo, deBase[campo], nuevo[campo]);
+    if (Object.keys(nuevo).some(campo => sc[campo] !== undefined && !sinCambios(campo) && !mismoDato(campo, actual[campo], nuevo[campo]))) return false;
+    if (sc.name && sc.name !== local.name && sc.name !== base?.clients?.[sc.code]?.name) return false;
   }
   for (const [clave, cfg] of Object.entries(baseSiguiente(seed, base).controlConfigs)) {
     const local = await getControlConfig(...clave.split('|'));
@@ -237,8 +238,8 @@ function fusionarCliente(local, sc, scBase) {
     const sinTocar = !base && campo !== 'sourceSystem' && mismoValor(actual[campo], CLIENTE_SIN_TOCAR[campo]);
     const r = sinTocar
       ? { valor: seed, avisar: false }
-      : elegirValor({ local: actual[campo], seed, base: base?.[campo], hayBase: !!base });
-    if (!mismoValor(r.valor, actual[campo])) cambios[campo] = r.valor;
+      : elegirValor({ local: actual[campo], seed, base: base?.[campo], hayBase: !!base, igual: (a, b) => mismoDato(campo, a, b) });
+    if (!mismoDato(campo, r.valor, actual[campo])) cambios[campo] = r.valor;
     // Ocultar un cliente es de cada navegador: no hace falta avisar que sigue así.
     else if (r.avisar && campo !== 'active') avisos.push(campo);
   }
@@ -295,15 +296,14 @@ async function aplicar(seed) {
       continue;
     }
 
-    // Un `code` que ya existe local con un `name` distinto es un conflicto de
-    // datos real (no un tema de versión) — se avisa, no se pisa en silencio
-    // el nombre a favor de ninguno de los dos lados (ver T3 en
-    // specs/plan-v2-t0-t6.md, sección Autonomía).
-    if (local.name !== sc.name) {
-      nameConflicts.push({ code: sc.code, localName: local.name, seedName: sc.name });
-    }
+    // El nombre se decide como los demás datos: entra el publicado si acá nadie lo cambió. Si no se sabe o los dos
+    // cambiaron, queda el local y se avisa (T3 en specs/plan-v2-t0-t6.md, sección Autonomía).
+    const deBase = base?.clients?.[sc.code];
+    const nombre = elegirValor({ local: local.name, seed: sc.name || local.name, base: deBase?.name, hayBase: !!deBase });
+    if (nombre.avisar) nameConflicts.push({ code: sc.code, localName: local.name, seedName: sc.name });
 
-    const { cambios, avisos } = fusionarCliente(local, sc, base?.clients?.[sc.code]);
+    const { cambios, avisos } = fusionarCliente(local, sc, deBase);
+    if (nombre.valor !== local.name) cambios.name = nombre.valor;
     const campos = Object.keys(cambios);
     if (campos.length) {
       await updateClient(local.id, cambios);

@@ -200,7 +200,7 @@ function exportRunJson(run) {
   };
 
   downloadBlob(
-    new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json;charset=utf-8' }),
+    new Blob([JSON.stringify(payload, (_, v) => (v instanceof Map ? Object.fromEntries(v) : v instanceof Set ? [...v] : v), 2)], { type: 'application/json;charset=utf-8' }),
     `Corrida_${fileBase(run)}.json`,
   );
 }

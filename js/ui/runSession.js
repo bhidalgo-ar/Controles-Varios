@@ -13,16 +13,17 @@
 // Vive sólo en memoria, igual que la caché del Tabulado: no se escribe en
 // IndexedDB y se pierde al recargar la página.
 
-let _last = null;   // { clientId, runId, selectedControls, tab, controlFiles, period, notes }
+let _last = null;   // { clientId, runId, selectedControls, tab, controlFiles, period, notes, columnas }
 
-export function saveRunSession({ clientId, runId, selectedControls, tab, controlFiles, period, notes }) {
+/** `columnas`: las que se eligen aparte de cada archivo. Se guardan por cliente, y pudieron cambiar después de la corrida. */
+export function saveRunSession({ clientId, runId, selectedControls, tab, controlFiles, period, notes, columnas = null }) {
   _last = {
     clientId: Number(clientId),
     runId:    Number(runId),
     selectedControls: [...(selectedControls || [])],
     tab:              tab || null,
     controlFiles:     { ...(controlFiles || {}) },
-    period, notes,
+    period, notes, columnas,
   };
 }
 

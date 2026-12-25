@@ -524,7 +524,7 @@ assert('NR Reporte: la columna spacer (A) sigue sin ningún estilo con el contra
 // ── Los números del .csv y de lo copiado (CRU-11d) ──────────────────────────
 
 {
-  const { textoDeCelda, downloadCsv } = await import('./js/utils/exportData.js');
+  const { textoDeCelda, downloadCsv, nombreSegunFiltro } = await import('./js/utils/exportData.js');
   assert('un número con decimales sale con coma y sin la cola de la cuenta',
     textoDeCelda(1234.5600000000002) === '1234,56' && textoDeCelda(-0.1 - 0.2) === '-0,3' && textoDeCelda(8.3333333) === '8,3333');
   assert('sin dato sale vacío, y un cero sale como 0',
@@ -533,6 +533,8 @@ assert('NR Reporte: la columna spacer (A) sigue sin ningún estilo con el contra
     textoDeCelda('12.5') === '12.5' && textoDeCelda('1.234,56') === '1.234,56' && textoDeCelda('007') === '007');
   const bajado = await capturarDescarga(() => downloadCsv(['Legajo', 'Dif'], [['1', 0.1 + 0.2]], 't.csv'));
   assert('el .csv se escribe así', (await bajado.text()).endsWith('1;"0,3"'));
+  assert('el que baja menos filas que la tabla lo dice en el nombre, y el completo no',
+    nombreSegunFiltro('Asiento_052026.csv', 1, 6) === 'Asiento_052026_filtrado.csv' && nombreSegunFiltro('Asiento_052026.csv', 6, 6) === 'Asiento_052026.csv');
 }
 
 // ── Los .xlsx de verdad: Brutos, GS Pers y NR (PAN-4 y de qué lado falta) ───

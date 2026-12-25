@@ -180,5 +180,23 @@ const correr = (rep, tab, m = mapeo()) => {
     semaforoTierOf(sl, 5) === 'ok' && sl.contextNote === '18 conceptos NR verificados', sl.contextNote);
 }
 
+// ── Un importe ilegible en una de dos liquidaciones (D-184) ──────────────────
+{
+  const nr = await import('./js/controls/nr.js');
+  for (const v of ['S/D', '#N/A']) {
+    const uno = correr(enRep(['1', 100], ['2', 200]), enTab(['1', v], ['2', 200]));
+    const dos = correr(enRep(['1', 100], ['2', 200]), enTab(['1', 100], ['1', v], ['2', 200]));
+    assert(`${v} en una de dos liquidaciones: sin comparar, igual que con una sola`,
+      semaforoTierOf(dos.s, 5) === 'warn' && dos.s.headline === uno.s.headline && dos.s.unitsWithDiff === 0
+      && dos.res.rows[0].valores.asigPas.tabVal === null, dos.s.headline);
+    const rep = correr(enRep(['1', 100], ['1', v], ['2', 200]), enTab(['1', 100], ['2', 200]));
+    assert(`${v} en una de dos filas del reporte: tampoco da verde`, semaforoTierOf(rep.s, 5) === 'warn', rep.s.headline);
+  }
+  assert('una celda vacía en una de las dos se suma como hoy: cierra',
+    semaforoTierOf(correr(enRep(['1', 100]), enTab(['1', 100], ['1', ''])).s, 5) === 'ok');
+  const gen = nr.summarizeNrReporte(nr.runNrReporte([], enTab(['1', 100], ['1', 'S/D'], ['2', 200]), { ...mapeo(), period: '2026-11' }));
+  assert('Generar Reporte dice que un importe sale vacío', /1 legajo sale con un importe vacío/.test(gen.headline), gen.headline);
+}
+
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail > 0) process.exit(1);

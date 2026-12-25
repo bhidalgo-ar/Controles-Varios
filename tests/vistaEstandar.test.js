@@ -20,7 +20,7 @@
 const { readdirSync, readFileSync } = await import('node:fs');
 globalThis.document = { addEventListener() {} };
 
-const { rubroGridHtml } = await import('./js/ui/resultBlocks.js');
+const { rubroGridHtml, enSingular } = await import('./js/ui/resultBlocks.js');
 const {
   ESTADOS, estadoOptionsHtml, estadoInicial, estadoDeDiferencia, estadoDeFila, contarEstados, rankMatches, selectionSums,
 } = await import('./js/ui/tableTools.js');
@@ -448,6 +448,10 @@ assert('una columna de tipo num se totaliza; una de texto, no',
 assert('una columna sin banda declarada no rompe: queda sin banda, no en `undefined`',
   colsReporte[2].band === '');
 
+assert('la unidad en singular, también la que no se forma sacando la última letra',
+  ['legajos', 'novedades', 'cuentas contables', 'centros de costo', 'líneas del asiento'].map(enSingular).join() === 'legajo,novedad,cuenta contable,centro de costo,línea del asiento',
+  ['legajos', 'novedades', 'cuentas contables', 'centros de costo', 'líneas del asiento'].map(enSingular).join());
+
 // ══════════════════════════════════════════════════════════════════════
 // El buscador y el TOTAL de la selección
 // ══════════════════════════════════════════════════════════════════════
@@ -460,6 +464,14 @@ assert('una columna sin banda declarada no rompe: queda sin banda, no en `undefi
     found[1].text.startsWith('139 ') && found[found.length - 1].text.startsWith('113 '));
   const nombres = rankMatches([{ text: '5 — SILVA SANTIAGO' }, { text: '51 — SILVA SANTIAGO' }], 'silva');
   assert('buscar por nombre no elige a nadie por su cuenta', nombres.found.length === 2 && nombres.exact === 0);
+
+  const de = (textos, q) => { const r = rankMatches(textos.map(text => ({ text })), q); return [r.exact, ...r.found.map(f => f.text)].join(' | '); };
+  assert('se busca sin mirar tildes ni mayúsculas',
+    de(['1 — Administración', '2 — Ventas'], 'administracion') === '1 | 1 — Administración' && de(['3 — DATOLO JESUS'], 'Datóló') === '0 | 3 — DATOLO JESUS');
+  assert('«7 · Banfield SA» busca el legajo de esa empresa',
+    de(['7 URZI AGUSTIN — Taladro SA', '7 ERVITI WALTER — Banfield SA', '17 PALACIO RODRIGO — Banfield SA'], '7 · Banfield SA').startsWith('1 | 7 ERVITI WALTER — Banfield SA'));
+  assert('un legajo escrito con ceros adelante se encuentra igual', de(['017 — SILVA', '007 — URZI'], '7') === '1 | 007 — URZI | 017 — SILVA');
+  assert('con varias filas del mismo legajo, todas son exactas', de(['2 — SILVA', '2 — SILVA', '12 — URZI'], '2').startsWith('2 | 2 — SILVA | 2 — SILVA'));
 }
 {
   // Un legajo comparado y otro que está sólo en el reporte.

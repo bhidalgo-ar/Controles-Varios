@@ -16,7 +16,7 @@
 // parámetros rompía a Variaciones, que necesita su propia lectura de importes
 // (hoy la de `toNum` compartido) y su propia clave de legajo por cliente.
 
-import { toNum as defaultToNum } from '../utils/currency.js';
+import { toNum as defaultToNum, isUnreadableAmount } from '../utils/currency.js';
 import { makeLegajoKey } from '../utils/legajo.js';
 
 /**
@@ -52,6 +52,10 @@ export function groupRowsByLegajo(rows, legajoColumn, { keyFn = makeLegajoKey() 
  * liquidó y dio cero". Un `0` en lugar de `null` es un default silencioso, que
  * es un bug (CLAUDE.md).
  *
+ * También `null` si alguna liquidación trae algo escrito que no se puede leer ("S/D", "#N/D"): la suma de las
+ * otras es un parcial, no el total del legajo (D-184). La celda vacía no molesta. Para distinguir los dos
+ * `null`, `hasUnreadable()`.
+ *
  * @param {object[]} group  filas de un legajo (una por liquidación)
  * @param {string}   col    nombre de la columna a sumar
  * @param {object}  [opts]
@@ -62,9 +66,35 @@ export function sumColumn(group, col, { toNum = defaultToNum } = {}) {
   let total = null;
   for (const row of group) {
     const v = toNum(row[col]);
+    if (v === null && isUnreadableAmount(row[col])) return null;
     total = (total === null && v === null) ? null : (total ?? 0) + (v ?? 0);
   }
   return total;
+}
+
+/** ¿Alguna liquidación del grupo trae en esa columna algo escrito que no se puede leer como importe? */
+export function hasUnreadable(group, col) {
+  return Boolean(col) && Array.isArray(group) && group.some(row => isUnreadableAmount(row[col]));
+}
+
+/** De un `{ clave: columna }`, las claves con algún importe que no se puede leer en el grupo. */
+export function unreadableKeys(group, columns) {
+  return Object.keys(columns).filter(key => hasUnreadable(group, columns[key]));
+}
+
+/** La suma de lo que se puede leer. Sólo para avisar cuánta plata hay; para comparar, `sumColumn`. */
+export function sumReadable(rows, col) {
+  return rows.reduce((total, row) => total + (defaultToNum(row[col]) ?? 0), 0);
+}
+
+/**
+ * El TOTAL de una columna de control en la planilla y en el Excel: la resta de los totales de los dos lados (`a` − `b`),
+ * no la suma de la columna, para que las tres celdas del TOTAL cierren entre sí. `null` si no se comparó ninguna fila:
+ * restar contra una columna sin datos muestra una diferencia que no existe (D-184).
+ */
+export function totalDeControl(rows, a, b, ctrl) {
+  if (!rows.some(r => Number.isFinite(r[ctrl]))) return null;
+  return (sumColumn(rows, a) ?? 0) - (sumColumn(rows, b) ?? 0);
 }
 
 /**

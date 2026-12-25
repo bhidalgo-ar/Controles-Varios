@@ -389,15 +389,15 @@ function textosDeFormulas(p) {
 
 /**
  * Los conceptos que la fórmula repite o suma sin hacer otra cuenta ("ACABA(#6093)",
- * "valor = @6093 + @6094"); vacío si hace cualquier otra cosa o si hay una parte
- * de la fórmula que no se pudo leer entera.
+ * "valor = @6093 + @6094"), un grupo por cada resultado posible (uno por rama de un "si");
+ * vacío si hace cualquier otra cosa o si hay una parte de la fórmula que no se pudo leer entera.
  */
 function conceptosQueRepite(texto) {
   const leidas = [...todas(/^[ \t]*valor[ \t]*=(.*)$/gim, texto), ...todas(ACABA_RE, texto)].map(m => m[1]);
   if (leidas.length !== todas(SALIDA_RE, texto).length || /\bresultado[ \t]*=(?!=)/i.test(texto)) return [];
   const salidas = leidas.filter(s => !/^\s*(?:0|valor|redoncent[ \t]*\([ \t]*(?:resultado|valor)[ \t]*\))\s*$/i.test(s));
   if (!salidas.length || !salidas.every(s => SOLO_CONCEPTOS_RE.test(s))) return [];
-  return [...new Set(salidas.flatMap(s => todas(/[#@](\d+)/g, s).map(m => num(m[1]))))];
+  return salidas.map(s => [...new Set(todas(/[#@](\d+)/g, s).map(m => num(m[1])))]);
 }
 
 /**
@@ -485,6 +485,7 @@ function formaDeFormula(texto) {
   const porVariable = todas(VALOR_VARIABLE_RE, texto).map(m => [conceptoDeVariable(texto, m[1] || m[2]), Number(m[3])]);
   // El porcentaje pasado por una variable vale sólo si no hay una línea con el concepto directo.
   if (!valor.length) valor = porVariable.filter(x => x[0] !== null);
+  const resultados = conceptosQueRepite(texto);
   const usados = new Set([...todas(VALOR_USA_RE, texto).map(m => num(m[1] || m[2])), ...porVariable.map(x => x[0]).filter(x => x !== null)]);
   return {
     bases, valor,
@@ -496,7 +497,7 @@ function formaDeFormula(texto) {
     restaAcum: /acaba[ \t]*\([ \t]*valor[ \t]*-[ \t]*[a-z_]/i.test(texto),
     /** La fórmula es sólo la suma de otros conceptos (un total). */
     esTotal: todas(VALOR_SUMA_RE, texto).length === 1 && todas(VALOR_LINEA_RE, texto).length === 1,
-    repite: conceptosQueRepite(texto),
+    resultados, repite: [...new Set(resultados.flat())],
     directo: todas(ACABA_DIRECTO_RE, texto).map(m => [num(m[1]), num(m[2]), Number(m[3])]),
     fijo: todas(VALOR_FIJO_RE, texto).map(m => num(m[1])),
     numero: todas(VALOR_NUMERO_RE, texto).map(m => [Number(m[1] || m[2]), Number(m[3])]),
@@ -737,8 +738,8 @@ export function calcularContribuciones(p, period, notasBase = []) {
   // Sin fórmula, la ART variable se reconoce por el nombre; la del SAC tiene otra base y no entra.
   // Un total de la ART variable (fórmula "valor = @6093 + @6094 + …", TIM 8852) tampoco: sumaría el SAC y
   // repetiría lo que ya se compara concepto por concepto.
-  const rVar = buscar(b.nomRl, R_ART_VARIABLE_RE).filter(i => !ALICUOTA_RE.test(b.nomRl.get(i)) && !/\bsac\b/i.test(b.nomRl.get(i))
-    && !formasArt.get(i)?.esTotal);
+  const variables = buscar(b.nomRl, R_ART_VARIABLE_RE).filter(i => !ALICUOTA_RE.test(b.nomRl.get(i)) && !/\bsac\b/i.test(b.nomRl.get(i)));
+  const varPorNombre = variables.filter(i => !formasArt.get(i)?.esTotal);
   /**
    * ¿El concepto sólo repite o suma otros que se liquidaron en el mes y que este control ya mira aparte? Sumarlo
    * contaría dos veces, o compararía la ART variable contra el valor de la fija (Bonafide: "Total ART Fijo" es
@@ -746,14 +747,21 @@ export function calcularContribuciones(p, period, notasBase = []) {
    */
   const tVar = buscar(nomTab, T_ART_VARIABLE_RE);
   const conFormulaArt = armarFormulas(p).sobre(new Set(tVar));
-  const miradoAparte = (c) => conFormulaArt.has(c) || rVar.includes(c)
+  const miradoAparte = (c) => conFormulaArt.has(c) || varPorNombre.includes(c)
     || (!T_ART_FIJA_RE.test(b.nombre(c)) && (R_ART_FIJA_RE.test(b.nombre(c)) || SCVO_RE.test(b.nombre(c))));
   const esCopia = (i) => {
     const de = formasArt.get(i)?.repite || [];
     return de.length > 0 && de.every(c => c !== i && !formasArt.get(c)?.repite.includes(i) && !tab.has(c) && b.liquidadoEnMes.has(c) && miradoAparte(c));
   };
-  const copias = usados.filter(i => tipoDe.get(i) === 'fijo' && esCopia(i));
+  // En la ART variable, sumarlo hace que ninguna paga cierre con el porcentaje cargado y tapa al mal liquidado (D-184).
+  const rVar = varPorNombre.filter(i => !esCopia(i));
+  const copias = [...new Set([...usados.filter(i => tipoDe.get(i) === 'fijo'), ...varPorNombre])].filter(esCopia).sort(porNumero);
+  // Los totales de la ART variable. En la paga que no trae el concepto que repite, el total va en su lugar.
+  const totalesVar = variables.filter(i => !rVar.includes(i));
+  const enLugarDe = (k, i) => (b.val(k, i) || !(conFormulaArt.has(i) || rVar.includes(i)) ? undefined
+    : totalesVar.find(t => formasArt.get(t).repite.join() === i && b.val(k, t)));
   const x = {
+    totalesVar, enLugarDe,
     tFijo: buscar(nomTab, T_ART_FIJA_RE), tVar, tScvo: buscar(nomTab, T_SCVO_RE),
     rFijo: buscar(b.nomRl, R_ART_FIJA_RE).filter(i => !esCopia(i)), rScvo: buscar(b.nomRl, SCVO_RE).filter(i => !esCopia(i)), rBase: buscar(b.nomRl, R_BASE_RE),
     rVar,
@@ -870,6 +878,8 @@ export function calcularContribuciones(p, period, notasBase = []) {
   const notasTabla = [];
   const legsTabla = contraTablas({ p, b, x, tab, vigente, h, notasTabla, parte, fueraDeLegajo, conNombre });
   for (const l of legsTabla) legajos.add(l);
+  const totales = totalesContraFormula({ b, x, copias, formas: formasArt, h, fueraDeLegajo, conNombre });
+  for (const l of totales.legs) legajos.add(l);
   if (ilegiblesTab.length) {
     notasTabla.push(`${plural(ilegiblesTab.length, 'fila', 'filas')} de los valores cargados en Meta4 (val_empresa, val_sociedad) con el concepto o el valor vacío o ilegible no se ${ilegiblesTab.length === 1 ? 'usa' : 'usan'} (no se toman como cero): `
       + `${ilegiblesTab.slice(0, MAX_ILEGIBLES).map(y => `concepto ${y.concepto}, ${y.tabla === 'val_empresa' ? 'empresa' : 'sociedad'} ${y.id} (dice "${y.dice}")`).join('; ')}${ilegiblesTab.length > MAX_ILEGIBLES ? ` y ${ilegiblesTab.length - MAX_ILEGIBLES} más` : ''}.`);
@@ -908,9 +918,11 @@ export function calcularContribuciones(p, period, notasBase = []) {
   notas.push('Se reconocen por el nombre: porcentajes de contribuciones y aportes, ART fija y seguro de vida obligatorio. Avisa cuando el valor general cambia de un mes al otro, '
     + `cuando un legajo cambia el suyo, cuando un legajo nuevo entra con uno distinto del que tiene al menos el ${Math.round(MODA_MINIMA * 100)} % de los legajos y cuando un legajo que tenía ART fija o seguro de vida el mes anterior no lo tiene en sus pagas de este mes.`);
   if (noSonPorcentaje.length) notas.push(`No se toman como alícuota porque su valor más común pasa de 100 (no es un porcentaje): ${noSonPorcentaje.join('; ')}.`);
-  if (copias.length) {
-    notas.push(`No se ${copias.length === 1 ? 'compara' : 'comparan'} porque la fórmula de Meta4 sólo repite o suma conceptos que ya se liquidan aparte: `
-      + `${copias.map(i => `${conNombre(i)}, que es ${formasArt.get(i).repite.map(conNombre).join(' más ')}`).join('; ')}.`);
+  notas.push(...totales.notas);
+  const soloRepiten = copias.filter(i => !totales.conNota.has(i));
+  if (soloRepiten.length) {
+    notas.push(`No se ${soloRepiten.length === 1 ? 'compara' : 'comparan'} porque la fórmula de Meta4 sólo repite o suma conceptos que ya se liquidan aparte: `
+      + `${soloRepiten.map(i => `${conNombre(i)}, que es ${formasArt.get(i).repite.map(conNombre).join(' más ')}`).join('; ')}.`);
   }
   if (noLiquidados.length) notas.push(`Se liquidaron el mes anterior y este mes no los tiene ningún legajo (no se marcan uno por uno): ${noLiquidados.join('; ')}.`);
   if (persistentes.length) {
@@ -951,6 +963,57 @@ export function calcularContribuciones(p, period, notasBase = []) {
     conteos: { evaluados: legajos.size, alertas: conAlerta.size, mirados, cambiosGenerales, sinSeguroDeVida: sinScvo.length,
       pagasSindical: sind.pagas, alertasSindical, distintos },
   };
+}
+
+/**
+ * Los totales que sólo repiten o suman otros conceptos no se recalculan, pero en cada paga tienen que dar, al centavo,
+ * lo que repiten (con un "si", cualquiera de sus resultados). El de la ART variable que no da se marca en su legajo; si
+ * no da en ninguna paga no se sabe cuál está mal, y sale en un solo aviso. El de la ART fija o del seguro de vida va en
+ * una nota, sin cambiar el color (D-184).
+ */
+function totalesContraFormula({ b, x, copias, formas, h, fueraDeLegajo, conNombre }) {
+  const legs = new Set(), conNota = new Set(), notas = [];
+  for (const i of [...new Set([...copias, ...x.totalesVar])].sort(porNumero)) {
+    const { resultados, repite } = formas.get(i);
+    if (!repite.length || !repite.every(b.conColumna)) continue;
+    const nom = conNombre(i), deQue = repite.map(conNombre).join(' y ');
+    const distintas = [];
+    let iguales = 0, solo = 0;
+    for (const k of b.pm) {
+      const v = b.val(k, i);
+      if (!v) continue;
+      const enSuLugar = repite.length === 1 ? x.enLugarDe(k, repite[0]) : undefined;
+      if (enSuLugar === i) { solo++; continue; }
+      const da = resultados.map(ids => b.suma(k, enSuLugar ? [enSuLugar] : ids));
+      const esperado = da.reduce((m, y) => (Math.abs(v - y) < Math.abs(v - m) ? y : m));
+      if (Math.abs(exacto(v - esperado)) <= TOL) iguales++;
+      else distintas.push({ k, v, esperado });
+    }
+    if (solo) { conNota.add(i); notas.push(`${nom}: en ${plural(solo, 'paga', 'pagas')} no está ${deQue}, que es lo que repite su fórmula de Meta4. Ahí se toma el total en su lugar.`); }
+    if (!distintas.length) continue;
+    const cuenta = `${plural(iguales, 'paga igual', 'pagas iguales')} y ${plural(distintas.length, 'distinta', 'distintas')}`;
+    if (!x.totalesVar.includes(i)) {
+      const ls = [...new Set(distintas.map(y => y.k.leg))];
+      notas.push(`${nom} no siempre da lo que repite su fórmula de Meta4 (${deQue}): ${cuenta} (${ls.slice(0, MAX_PERSISTENTES).join(', ')}${ls.length > MAX_PERSISTENTES ? ` y ${ls.length - MAX_PERSISTENTES} más` : ''}). `
+        + 'Este aviso no cambia el color: confirmá si es a propósito.');
+      continue;
+    }
+    conNota.add(i);
+    notas.push(`${nom} contra lo que repite su fórmula de Meta4 (${deQue}): ${cuenta}.`);
+    const base = { parte: 'Total contra su fórmula', concepto: nom };
+    if (!iguales && distintas.length > 1) {
+      h(null, 'revisar', `${nom}: en ninguna de las ${distintas.length} pagas da lo que repite su fórmula de Meta4 (${deQue}). Revisá cómo se calcula ese total en este cliente.`,
+        { ...base, quien: `Sin comparar · ${nom}`, clave: `total-${i}` });
+      fueraDeLegajo.push(`${nom}: en ninguna paga da lo que repite su fórmula de Meta4 (${deQue})`);
+      continue;
+    }
+    for (const { k, v, esperado } of distintas) {
+      legs.add(k.leg);
+      h(k.leg, 'revisar', `${nom}: liquidado ${pesos(v)} en la paga ${k.pago}. Su fórmula de Meta4 sólo repite o suma ${deQue}, y en esa paga eso da ${pesos(esperado)}.`,
+        { ...base, pago: k.pago, liquidado: centavos(v), esperado: centavos(esperado), diferencia: exacto(v - esperado) });
+    }
+  }
+  return { legs, conNota, notas };
 }
 
 // ── 2. ART fija, ART variable y seguro de vida contra lo cargado en Meta4 ───
@@ -1028,7 +1091,7 @@ function contraTablas({ p, b, x, tab, vigente, h, notasTabla: notas, parte, fuer
   // fórmula y el porcentaje real es el de la tabla dividido por el divisor de la fórmula.
   const F = armarFormulas(p);
   const formulas = new Map([...F.sobre(new Set(x.tVar))].filter(([i]) => b.nomRl.has(i)).sort((y, z) => porNumero(y[0], z[0])));
-  const idsArt = [...new Set([...formulas.keys(), ...x.rVar])];
+  const idsArt = [...new Set([...formulas.keys(), ...x.rVar, ...x.totalesVar])];
   let pagasFormula = 0, pagasSinRama = 0;
   for (const [i, { ramas, pct, divisor }] of formulas) {
     const nom = conNombre(i);
@@ -1043,8 +1106,9 @@ function contraTablas({ p, b, x, tab, vigente, h, notasTabla: notas, parte, fuer
     const conOtras = [], tomadas = new Set();
     const porcentajes = new Set();
     for (const k of b.pm) {
-      const imp = b.val(k, i);
-      if (!imp) continue;                    // no liquidado en la paga: no se compara
+      const cual = b.val(k, i) ? i : x.enLugarDe(k, i);
+      if (!cual) continue;                   // no liquidado en la paga: no se compara
+      const imp = b.val(k, cual);
       legs.add(k.leg);
       const t = vigente([pct], k.leg, k.pago);
       if (t === null) { sinTabla++; continue; }
@@ -1053,12 +1117,12 @@ function contraTablas({ p, b, x, tab, vigente, h, notasTabla: notas, parte, fuer
       porcentajes.add(real);
       const { bs, esperado, dif, base: rama, sumandos: ramaS, sinCalcular } = porRamas(b, k, ramas, imp, (y) => aCentavosPar((y * t.valor) / divisor));
       if (sinCalcular) { n--; sinRama++; continue; }
-      const con = Math.abs(dif) > TOL && queCierran(b, k, [i], idsArt, tomadas, y => b.baseFormula(y, ramaS),
+      const con = Math.abs(dif) > TOL && queCierran(b, k, [i, ...x.totalesVar], idsArt, tomadas, y => b.baseFormula(y, ramaS),
         extra => Math.abs(exacto(imp - aCentavosPar(((bs + extra) * t.valor) / divisor))) <= TOL);
       if (con) { nOk++; if (con.delMes) conOtras.push(conQueCierra(k, con.otras)); else conRetro++; continue; }
       if (Math.abs(dif) > TOL) {
-        h(k.leg, 'revisar', `${nom} de la paga ${k.pago}: liquidado ${pesos(imp)}; por su fórmula de Meta4 (base ${rama} = ${pesos(bs)}${ramas.length > 1 ? `, la más cercana de ${ramas.length} ramas` : ''}, por el ${porc(real)} % cargado, ${NIVEL_TXT[t.nivel]} ${t.id}) daría ${pesos(esperado)} (diferencia ${pesos(dif)}).`,
-          { parte: 'Contra lo cargado', concepto: nom, pago: k.pago, liquidado: centavos(imp), esperado, diferencia: dif });
+        h(k.leg, 'revisar', `${conNombre(cual)} de la paga ${k.pago}: liquidado ${pesos(imp)}; por su fórmula de Meta4 (base ${rama} = ${pesos(bs)}${ramas.length > 1 ? `, la más cercana de ${ramas.length} ramas` : ''}, por el ${porc(real)} % cargado, ${NIVEL_TXT[t.nivel]} ${t.id}) daría ${pesos(esperado)} (diferencia ${pesos(dif)}).`,
+          { parte: 'Contra lo cargado', concepto: conNombre(cual), pago: k.pago, liquidado: centavos(imp), esperado, diferencia: dif });
       } else nOk++;
     }
     pagasFormula += n;
@@ -1084,7 +1148,7 @@ function contraTablas({ p, b, x, tab, vigente, h, notasTabla: notas, parte, fuer
     const conOtras = [], tomadas = new Set();
     const comparables = [];
     for (const k of b.pm) {
-      const imp = b.suma(k, rVar), base = b.suma(k, x.rBase);
+      const imp = b.suma(k, rVar.map(i => x.enLugarDe(k, i) || i)), base = b.suma(k, x.rBase);
       if (!imp || !base) continue;
       const t = vigente(x.tVar, k.leg, k.pago);
       if (t !== null) comparables.push({ k, imp, base, t });
@@ -1103,7 +1167,7 @@ function contraTablas({ p, b, x, tab, vigente, h, notasTabla: notas, parte, fuer
         // Meta4 calcula la ART una vez por fecha de pago: un retroactivo pagado el mismo día con otra imputación y sin
         // ART propia entra en la base de la paga que la liquida (PGI, retroactivo de octubre pagado con noviembre).
         // Lo mismo con una paga anterior del mes que no llevó ART (PGI, julio).
-        const con = queCierran(b, k, rVar, idsArt, tomadas, y => b.suma(y, x.rBase), extra => Math.abs(exacto(((base + extra) * t.valor) / e / 100 - imp)) <= TOL_SUPUESTA);
+        const con = queCierran(b, k, [...rVar, ...x.totalesVar], idsArt, tomadas, y => b.suma(y, x.rBase), extra => Math.abs(exacto(((base + extra) * t.valor) / e / 100 - imp)) <= TOL_SUPUESTA);
         if (con) { if (con.delMes) conOtras.push(conQueCierra(k, con.otras)); else conRetroMismoDia++; continue; }
         // Pista: un solo concepto de la paga que, sumado a la base supuesta, cierra la cuenta.
         const cierran = [...b.valores(k)].filter(([c, w]) => w && !rVar.includes(c) && !x.rBase.includes(c)
@@ -1636,12 +1700,13 @@ const importe = (key, label, band, extra = {}) => ({ key, label, band, num: true
  * meta4Paquete.js.
  */
 export const COLUMNAS_CONTRIBUCIONES = {
+  // Sin TOTAL: el mismo importe sale en «Cambios» y en «Contra lo cargado», y se sumaría dos veces.
   [CONTROL_ID]: ({ legajo, obs, sug }) => [legajo,
     texto('parte', 'Qué se miró', 'Contribución', { sub: 'cambios, contra lo cargado, sindical, seguro de vida' }),
     texto('concepto', 'Concepto', 'Contribución'),
     texto('pago', 'Fecha de pago', 'Contribución', { close: true }),
-    importe('liquidado', 'Liquidado', 'Importe'),
-    importe('esperado', 'Esperado', 'Importe', { sub: 'según lo cargado en el sistema o el mes anterior' }),
-    importe('diferencia', 'Diferencia', 'Importe', { close: true }),
+    importe('liquidado', 'Liquidado', 'Importe', { total: false }),
+    importe('esperado', 'Esperado', 'Importe', { total: false, sub: 'según lo cargado en el sistema o el mes anterior' }),
+    importe('diferencia', 'Diferencia', 'Importe', { total: false, close: true }),
     obs, sug],
 };

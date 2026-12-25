@@ -6,7 +6,7 @@
 globalThis.document = { addEventListener: () => {} };
 
 const { nominaDelControl } = await import('./js/controls/nomina.js');
-const { dondeCaen, cortesDelEje, importeCorto } = await import('./js/ui/formaDeDiferencias.js');
+const { dondeCaen, cortesDelEje, importeCorto, intensidades, textoDeDifs } = await import('./js/ui/formaDeDiferencias.js');
 const { textoParaPegar } = await import('./js/ui/resumenParaPegar.js');
 
 let ok = 0, fail = 0;
@@ -44,6 +44,19 @@ const L = { one: 'legajo', many: 'legajos' };
   assert('con dos casos no se dice nada', dondeCaen(nomina, ['1', '2', '2']) === null);
 }
 
+// ── Chica o grande ───────────────────────────────────────────────────────────
+{
+  const c = (key, dif, concepto = 'Sueldo') => ({ key, concepto, a: dif, b: 0 });
+  const medida = (x) => (x.concepto.endsWith('(cantidad)') ? x.concepto : '');
+  const casos = [c('1', 100), c('2', 200), c('3', 300), c('1', 9, 'Horas (cantidad)'), c('4', 1, 'Horas (cantidad)'), c('5', 5, 'Horas (cantidad)')];
+  const m = intensidades(casos, medida);
+  assert('los días y los pesos no se suman ni se comparan entre sí',
+    iguales([...m].map(([k, v]) => [k, v.fuerza]), [['1', 3], ['2', 2], ['3', 3], ['4', 1], ['5', 2]]), [...m]);
+  assert('… y el cuadradito dice cada uno por su lado', textoDeDifs(m.get('1').difs) === 'diferencia de 100,00 · Horas (cantidad): 9,00', textoDeDifs(m.get('1').difs));
+  assert('todo en pesos: las del mismo legajo se suman', intensidades([c('1', 100), c('1', -50, 'SAC')]).get('1').difs[0][1] === 150);
+  assert('sin importes sólo se dice que hay diferencia', textoDeDifs(intensidades([{ key: '1', caso: 'x' }]).get('1').difs) === 'con diferencia');
+}
+
 // ── Los ejes ─────────────────────────────────────────────────────────────────
 assert('cortes redondos', iguales(cortesDelEje(-130000, 105000), [-100000, 0, 100000]), cortesDelEje(-130000, 105000));
 assert('sin recorrido, un solo corte', iguales(cortesDelEje(5, 5), [5]));
@@ -61,16 +74,18 @@ assert('importes cortos', iguales([1500000, -250000, 80].map(importeCorto), ['1,
   const varios = textoParaPegar({ ...base, revisada: true, empresa: 'ACME', unidadCambio: L,
     cambio: { corregidos: ['a', 'b'], salieron: [], siguen: ['c'], nuevos: [], huboCambio: true, sinComparar: [] },
     controles: [brutos, { label: 'NR', tier: 'ok', unidad: L, total: 80, conDif: 0 }, { label: 'Asiento', tier: 'error', unidad: L, total: null, conDif: 0 },
-      { label: 'FAL', tier: 'warn', unidad: L, total: 80, conDif: 0 }, { label: 'Neteo', tier: 'unchecked', unidad: L, total: 80, conDif: 80 }, { label: 'COELSA', tier: 'info', unidad: L }] });
+      { label: 'FAL', tier: 'warn', unidad: L, total: 80, conDif: 0 }, { label: 'Neteo', tier: 'unchecked', unidad: L, total: 80, conDif: 80 }, { label: 'COELSA', tier: 'info', unidad: L },
+      { label: 'Brutos — Generar Reporte', tier: 'info', unidad: L, sinArchivo: true }] });
   const lineas = varios.split('\n');
   assert('varios controles, cada uno en su grupo', iguales(lineas, [
     'Club Atlético Banfield, noviembre 2026 (empresa ACME)',
     '• Brutos: 18 de 80 legajos con diferencia, por 3 motivos y 2 casos sueltos.',
     '• Asiento: no cierra.',
-    '• FAL: quedó algo sin comparar.',
+    '• FAL: quedó algo para revisar.',
     'Sin diferencias: NR.',
     'Sin controlar: Neteo.',
     'Archivos generados: COELSA.',
+    'No se pudo generar: Brutos — Generar Reporte.',
     'Contra la corrida anterior (legajos): se corrigieron 2 y sigue 1. Queda 1 para mirar.',
     'Estado: revisada.',
   ]), lineas);

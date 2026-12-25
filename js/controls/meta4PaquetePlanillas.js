@@ -81,14 +81,17 @@ const OPCIONALES = [
     sinElla: 'no puede saber si un legajo de la planilla ya era baja antes del mes: su novedad sin cargar sale para revisar, sin el aviso de que no aplica a esta liquidación' },
 ];
 
+/** De dónde sale qué legajos existen, y la equivalencia de los que la planilla trae con otro número. */
+const TAMBIEN_LEE = ['empleados', 'hist_empresas', 'hist_empresas_base', 'legajo_sap'];
+
 /** Mismo formato que `NECESIDADES` (meta4Paquete.js). No miran el acumulado: `meses` es 0. */
 export const NECESIDADES_PLANILLAS = {
   [ID_10]: {
-    tablas: ['conceptos', 'val_incidencia'], meses: 0, anclas: [],
+    tablas: ['conceptos', 'val_incidencia'], meses: 0, anclas: [], tambienLee: TAMBIEN_LEE,
     opcionales: OPCIONALES, pide: [], archivos: ['planilla'],
   },
   [ID_12]: {
-    tablas: ['conceptos', 'val_incidencia'], meses: 0, anclas: [],
+    tablas: ['conceptos', 'val_incidencia'], meses: 0, anclas: [], tambienLee: TAMBIEN_LEE,
     opcionales: [
       ...OPCIONALES,
       { tabla: 'ausentismos', falta: p => !p.tablas.ausentismos,
@@ -1788,12 +1791,13 @@ const escHtml = (str) => String(str ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const colTexto = (key, label, band, extra = {}) => ({ key, label, band, cell: f => escHtml(f[key] || '—'), csv: f => f[key] || '', ...extra });
 const colImporte = (key, label, band, extra = {}) => ({ key, label, band, num: true, cell: f => escHtml(fmtNum(f[key])), csv: f => (f[key] === null || f[key] === undefined ? '' : fmtNum(f[key])), ...extra });
+// Los valores van sin TOTAL: hay días, horas y pesos en la misma columna.
 const columnas = ({ legajo, obs, sug }) => [legajo,
   colTexto('concepto', 'Concepto', 'Novedad'),
   colTexto('caso', 'Qué pasó', 'Novedad', { close: true }),
-  colImporte('planilla', 'En la planilla', 'Valores', { sub: 'suma del mes' }),
-  colImporte('cargado', 'Cargado en Meta4', 'Valores', { sub: 'vigente en el mes' }),
-  colImporte('diferencia', 'Diferencia', 'Valores', { sub: 'cargado − planilla', close: true }),
+  colImporte('planilla', 'En la planilla', 'Valores', { total: false, sub: 'suma del mes' }),
+  colImporte('cargado', 'Cargado en Meta4', 'Valores', { total: false, sub: 'vigente en el mes' }),
+  colImporte('diferencia', 'Diferencia', 'Valores', { total: false, sub: 'cargado − planilla', close: true }),
   colTexto('origen', 'Dónde está en la planilla', 'Planilla', { close: true }),
   obs, sug];
 

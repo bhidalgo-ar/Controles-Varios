@@ -17,6 +17,7 @@ for (const [nombre, rs, hay, esperado] of [
   ['un rojo entre verdes', [r('ok'), r('error')], true, 'revision|error|1 control con diferencias'],
   ['de todo un poco', [r('error'), r('error'), r('warn'), r('unchecked'), r('ok')], true, 'revision|error|2 controles con diferencias, 1 dentro del umbral, 1 sin controlar'],
   ['un amarillo que no comparó nada no está dentro del umbral', [r('warn', false, 0)], true, 'revision|warn|1 control sin comparar'],
+  ['el que nunca llega al rojo tiene avisos: puede estar muy por encima del umbral', [{ tier: 'warn', run: {}, summary: { unitsWithDiff: 5, unitsTotal: 10, semaforoCeiling: 'warn' } }, r('warn')], true, 'revision|warn|1 control dentro del umbral, 1 con avisos'],
   ['todo verde sin marcar', [r('ok')], true, 'revision|ok|Sin diferencias, falta marcarlo como revisado'],
   ['verde y uno sin controlar no es «Sin diferencias»', [r('ok'), r('unchecked')], true, 'revision|unchecked|1 control sin controlar'],
   ['todo definitivo', [r('ok', true), r('ok', true)], true, 'cerrado|ok|Revisado, 2 controles'],

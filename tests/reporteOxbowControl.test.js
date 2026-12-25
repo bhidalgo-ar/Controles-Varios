@@ -395,5 +395,25 @@ const grupo = (r, id) => r.grupos.find(g => g.id === id);
   assert('ART: con 10 repeticiones de un importe, ése es el ART fijo', c.identificado === true && c.importe === 1850 && c.filas === 10);
 }
 
+// ── 12. Lo que baja tiene que ser lo que se ve ──────────────────────────────
+{
+  const { filasExport } = await import('./js/controls/reporteOxbow.js');
+  // Una diferencia de 500,00 que el ART fijo no explica: la pantalla muestra igual los períodos.
+  const r = correr(csvDe(filasBase()), { ...totalesExactos(), contribuciones: (SUMA_CONTRIB - 500).toFixed(2) });
+  assert('el ART fijo que no explica la diferencia también va al CSV', grupo(r, 'contribuciones').estado !== 'cierra'
+    && !grupo(r, 'contribuciones').explicacion && filasExport(r).filter(f => f[0] === 'ART fijo' && f[1] === 'No').length === 2);
+  assert('…y si las contribuciones cierran, no va', filasExport(correr(csvDe(filasBase()), totalesExactos())).every(f => f[0] !== 'ART fijo'));
+
+  const muchas = filasBase();
+  for (let i = 0; i < 45; i++) muchas.push(fila(P_MENSUAL, 6, 'Transport', 'Employer-Employee-Payment', 0, { 'Credit Amount': '10.00' }));
+  const filas = filasExport(correr(csvDe(muchas), totalesExactos()));
+  const i = filas.findIndex(f => f[2] === 'Debit Amount distinto de Credit Amount');
+  assert('un hallazgo con más filas que las que se listan lo dice en el archivo', filas[i][7] === 45
+    && filas[i + 1][3].endsWith('(los primeros 40 de 45)'), filas[i + 1]);
+  const pocas = filasBase();
+  pocas.push(fila(P_MENSUAL, 6, 'Transport', 'Employer-Employee-Payment', 0, { 'Credit Amount': '10.00' }));
+  assert('…y el que entra completo no', filasExport(correr(csvDe(pocas), totalesExactos())).every(f => !/los primeros/.test(f[3])));
+}
+
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail > 0) process.exit(1);

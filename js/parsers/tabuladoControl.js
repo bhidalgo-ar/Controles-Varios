@@ -16,7 +16,7 @@ import {
 } from './tabuladoHtml.js';
 import { leerLibro } from '../utils/leerExcel.js';
 import { filasPorTitulo, filasConLegajo, esTextoDeTotal, textoFilasSinLeer } from './filasPorTitulo.js';
-import { sheetWarnings, firstColumn } from './leerHoja.js';
+import { sheetWarnings, firstColumn, errorCells } from './leerHoja.js';
 import { columnasDeImporte } from './cantidadEImporte.js';
 
 // Columnas estándar del Tabulado (nombre exacto → clave de mapping).
@@ -84,11 +84,14 @@ function ubicarFilaEncabezados(aoa) {
  * Abre un Tabulado en Excel y ubica los títulos. Si trae Cantidad e Importe por concepto (Axton), la hoja que
  * devuelve tiene sólo los importes: desde ahí se lee como el de una sola columna.
  */
-function abrirTabulado(arrayBuffer) {
+function abrirTabulado(arrayBuffer, mapping = {}) {
   const workbook = abrirLibro(arrayBuffer);
-  const sheet = primeraHoja(workbook);
+  const original = primeraHoja(workbook);
+  const headerRowIdx = ubicarFilaEncabezados(filasDeHoja(original));
+  const datosDelEmpleado = new Set(Object.keys(TAB_STD_COLS).map(k => mapping[k]?.trim()));
+  const sheet = conErroresEscritos(original, (titulo, c) =>
+    !datosDelEmpleado.has(titulo) && esColumnaDeImporte(original, titulo, c, headerRowIdx), headerRowIdx);
   const aoa = filasDeHoja(sheet);
-  const headerRowIdx = ubicarFilaEncabezados(aoa);
   const titulos = aoa[headerRowIdx] || [];
   const { columnas, avisos } = columnasDeImporte({
     titulos,
@@ -101,6 +104,23 @@ function abrirTabulado(arrayBuffer) {
 
   const recortada = hojaConColumnas(sheet, columnas, headerRowIdx);
   return { ...base, sheet: recortada, aoa: filasDeHoja(recortada), sinCantidades: true };
+}
+
+/**
+ * ¿La columna trae importes? El Tabulado no dice cuáles son: lo son las que tienen código de concepto en el título, y
+ * las que traen sobre todo números que no son fechas ("NETO", "Bruto").
+ */
+function esColumnaDeImporte(sheet, titulo, c, headerRow) {
+  if (/^\d+\s*(?:[-_]|$)/.test(titulo)) return true;
+  const { s, e } = XLSX.utils.decode_range(sheet['!ref']);
+  let numeros = 0, textos = 0;
+  for (let r = s.r + headerRow + 1; r <= e.r; r++) {
+    const celda = sheet[XLSX.utils.encode_cell({ r, c })];
+    if (!celda || celda.t === 'e' || celda.v === '' || celda.v == null) continue;
+    if (celda.t === 'n' && !/\d[/-]\d/.test(celda.w ?? '')) numeros++;
+    else textos++;
+  }
+  return numeros > 0 && numeros >= textos;
 }
 
 /** La misma hoja con las columnas elegidas, una al lado de la otra. Las filas quedan donde estaban. */
@@ -199,6 +219,16 @@ export function autoDetectTabMapping(headers) {
 }
 
 /**
+ * Con más de una columna que puede ser el legajo («EMPLEADO» y «ID_EMPLEADO»: una suele ser el nombre), la primera se
+ * muestra antes de usarla (D-165): Generar Reporte salía con el nombre en lugar del legajo.
+ */
+export function dudosasTabulado(headers, mapping) {
+  const nombres = TAB_STD_COLS.empleadoColumn;
+  const cuantas = headers.filter(h => nombres.includes(String(h ?? '').trim().toUpperCase())).length;
+  return cuantas > 1 && mapping?.empleadoColumn ? ['empleadoColumn'] : [];
+}
+
+/**
  * Parsea el Tabulado y retorna las columnas de dimensión de empleado.
  * No extrae conceptos monetarios.
  *
@@ -221,7 +251,7 @@ export function parseTabuladoControl(arrayBuffer, mapping) {
 function leerTabulado(arrayBuffer, mapping) {
   if (isHtmlTabulado(arrayBuffer)) return parseTabuladoControlHtml(arrayBuffer, mapping);
 
-  const { sheet, aoa, headerRowIdx, sinCantidades, warnings: deLaHoja } = abrirTabulado(arrayBuffer);
+  const { sheet, aoa, headerRowIdx, sinCantidades, warnings: deLaHoja } = abrirTabulado(arrayBuffer, mapping);
   if (headerRowIdx > 0) return parseTabuladoControlXlsxConPreambulo(sheet, aoa, headerRowIdx, mapping, deLaHoja);
 
   // La primera fila son las claves de los objetos
@@ -344,6 +374,39 @@ function parseTabuladoControlHtml(arrayBuffer, mapping) {
 }
 
 /**
+ * La hoja con el error de Excel escrito como texto ("#N/A") en las columnas de importe. `sheet_to_json` lo entrega como
+ * celda vacía, y ahí el control sumaba lo demás como si no faltara nada. En las otras columnas sigue vacío: un "#N/A"
+ * no es un legajo ni un centro de costo.
+ *
+ * @param {object} sheet
+ * @param {(titulo: string, col: number) => boolean} esDeImporte
+ * @param {number} [headerRow] fila de los títulos dentro de la hoja (default: la primera)
+ * @returns {object} la misma hoja si no hay ninguno; si no, una copia
+ */
+export function conErroresEscritos(sheet, esDeImporte, headerRow = 0) {
+  const errores = errorCells(sheet);
+  if (errores.length === 0) return sheet;
+  const titulos = XLSX.utils.decode_range(sheet['!ref']).s.r + headerRow;
+  const elegida = new Map();
+  const esElegida = c => {
+    if (!elegida.has(c)) elegida.set(c, esDeImporte(String(sheet[XLSX.utils.encode_cell({ r: titulos, c })]?.v ?? '').trim(), c));
+    return elegida.get(c);
+  };
+  const nuevas = errores.filter(e => e.row - 1 > titulos && esElegida(e.col - 1));
+  return { ...sheet, ...Object.fromEntries(nuevas.map(e => [e.ref, { t: 's', v: e.value, w: e.value }])) };
+}
+
+/**
+ * El criterio de `conErroresEscritos` para un reporte: son de importe todas las columnas que eligió el analista, menos
+ * las que identifican la fila.
+ */
+export function columnasDeImporteDe(mapping, identifican) {
+  const elegidas = new Set(Object.entries(mapping || {})
+    .filter(([k, v]) => typeof v === 'string' && !identifican.includes(k)).map(([, v]) => v.trim()));
+  return titulo => elegidas.has(titulo);
+}
+
+/**
  * Recupera el texto formateado de Excel (cell.w) para la columna del legajo.
  * Útil cuando el ID está guardado como número (870) pero formateado con ceros
  * a la izquierda ("0000" → "0870"). Sin este paso, sheet_to_json devuelve 870
@@ -358,14 +421,15 @@ function parseTabuladoControlHtml(arrayBuffer, mapping) {
  * @param {number} [opts.headerRow] fila de los títulos dentro de la hoja (default: la primera)
  * @param {boolean} [opts.soloCeros=false] tomar el texto sólo si agrega ceros adelante, y no un
  *   prefijo u otro adorno del formato
+ * @param {number} [opts.col] la columna, si no tiene título por el que buscarla
  */
-export function preserveFormattedTextColumn(sheet, rawRows, columnName, { headerRow, soloCeros = false } = {}) {
+export function preserveFormattedTextColumn(sheet, rawRows, columnName, { headerRow, soloCeros = false, col = -1 } = {}) {
   if (!columnName || !sheet['!ref']) return;
   const range = XLSX.utils.decode_range(sheet['!ref']);
   const titulos = range.s.r + (headerRow ?? 0);
 
-  let colIdx = -1;
-  for (let c = range.s.c; c <= range.e.c; c++) {
+  let colIdx = col;
+  for (let c = range.s.c; colIdx < 0 && c <= range.e.c; c++) {
     const headerCell = sheet[XLSX.utils.encode_cell({ r: titulos, c })];
     if (headerCell && String(headerCell.v).trim() === columnName) {
       colIdx = c;

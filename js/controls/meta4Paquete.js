@@ -35,7 +35,7 @@ import { legajosDeFilas } from './consolidate.js';
 import { CASO_ALTA_SIN_LIQUIDAR, FALTAN_CONTRATOS } from './aceptados.js';
 import { fechaPaquete, acumularFilas, numPaquete, columnasFaltantes, vinoVacia } from '../parsers/meta4PaqueteParser.js';
 import { PARAM_DEFS, resolverParametros, usarParametro, parametrosDistintos, textoValor, textoAplica } from './meta4Parametros.js';
-import { NECESIDADES_FISCAL, ARCHIVOS_FISCAL, motivosCortadas } from './meta4PaqueteFiscal.js';
+import { NECESIDADES_FISCAL, ARCHIVOS_FISCAL, motivosCortadas, unidadDeFilas, encabezadosCsv, notaDeDiferencia } from './meta4PaqueteFiscal.js';
 import { esPaseEntreSociedades, legajosDudosos, textoVariasSociedades, MAX_LEGAJOS_AVISO } from './meta4PaqueteSociedades.js';
 import {
   NECESIDADES_ENTREGABLES, TITULOS_ENTREGABLES, COLUMNAS_ENTREGABLES,
@@ -880,6 +880,8 @@ export const NECESIDADES = {
         sinElla: 'no lee un CBU cargado en el número de cuenta ni reconoce una cuenta sueldo por número' },
       { tabla: 'datos_pago', columna: 'FEC_ULT_ACTUALIZAC', falta: p => !tieneColumna(p, 'datos_pago', 'FEC_ULT_ACTUALIZAC'),
         sinElla: 'no ve los cambios de CBU del mes' },
+      { tabla: 'fases_alta', falta: p => tieneColumna(p, 'datos_pago', 'FEC_ULT_ACTUALIZAC') && !p.tablas.fases_alta,
+        sinElla: 'no sabe quién ingresó en el mes: el primer dato de pago de un ingreso sale como un cambio' },
       { tabla: 'empleados', falta: p => !p.tablas.empleados,
         sinElla: 'no ve un CUIL repetido, ni si dos legajos con el mismo CBU son la misma persona' },
     ],
@@ -931,6 +933,10 @@ export const NECESIDADES = {
     opcionales: [
       { tabla: 'ausentismos', falta: p => !p.tablas.ausentismos,
         sinElla: 'el presentismo negativo se mira sólo contra el egreso, no contra las ausencias cargadas' },
+      { tabla: 'fases_alta', falta: p => !p.tablas.fases_alta,
+        sinElla: 'no reconoce los egresos del mes: el presentismo negativo de quien egresó sale para revisar' },
+      { tabla: 'totales', falta: p => !p.tablas.totales,
+        sinElla: 'reconoce los totales de licencias, retenciones y presentismo sólo por el nombre del concepto, no por el del total' },
     ],
     pide: [], archivos: [],
   },
@@ -998,7 +1004,7 @@ export function evaluarNecesidades(controlId, carga, paquete, period, archivos =
     return { estado, motivos, sinMirar, pide, faltanArchivos: soloPedidos ? [...faltanArchivos] : [], pedirDeNuevo };
   };
   for (const t of nec.tablas) {
-    if (!carga.tablas[t]) motivos.push(`falta la tabla ${t}`);
+    if (!carga.tablas[t]) { if (!carga.cortadas?.[t]) motivos.push(`falta la tabla ${t}`); }   // si se perdió, lo dice motivosCortadas
     else if (vinoVacia(t, carga.tablas[t])) motivos.push(`la tabla ${t} vino vacía (sólo el encabezado) y siempre tiene datos: falló la extracción`);
     else if (carga.faltantesPorTabla?.[t]?.length) {
       motivos.push(`a la tabla ${t} le faltan las columnas ${carga.faltantesPorTabla[t].join(', ')}`);
@@ -1139,7 +1145,9 @@ const EXCLUIDOS_HABITUALES = [
  * trabajado, el plus y los adicionales no: se suman al sueldo.
  */
 const SUSPENSION_RE = /suspen|\bsusp\b|\b223\b/;
-const FERIADO_O_SUSPENSION = (n) => (/feriad/.test(n) || SUSPENSION_RE.test(n)) && !/trab|plus|adic|recarg|\bdif|\b(50|100)\b/.test(n);
+// El feriado «no trabajado» sí reemplaza horas: se saca del texto antes de buscar «trabajado».
+const FERIADO_O_SUSPENSION = (n) => (/feriad/.test(n) || SUSPENSION_RE.test(n))
+  && !/trab|plus|adic|recarg|\bdif|\b(50|100)\b/.test(n.replace(/\bno trab\w*/g, ''));
 
 const g = (dic, mes, col) => dic.get(mes)?.get(col) || 0;
 
@@ -2368,7 +2376,8 @@ function runM4pDotacionCalculo(_primaryRows, _tabRows, mapping) {
     // Todo hallazgo cuenta, también los que traen sugerencia "explicado": la
     // sugerencia es una pista y la decide el analista (D3), como en el script.
     legajosAlerta: legajosDeFilas(filas),
-    conteos: { evaluados: lAct.size, alertas: new Set(filas.filter(f => f.alerta).map(f => f.legajo)).size },
+    // El que falta en el mes también se miró: "para revisar" nunca pasa a los evaluados.
+    conteos: { evaluados: new Set([...lAct, ...legajosDeFilas(filas)]).size, alertas: new Set(filas.filter(f => f.alerta).map(f => f.legajo)).size },
   };
 }
 
@@ -3067,11 +3076,11 @@ export function columnasDe(results) {
     const ap = (k, nombre, close) => [
       { key: `real_${k}`, label: 'Retenido', band: nombre, num: true, csv: f => fmtNum(f.real[k]) },
       { key: `esp_${k}`, label: 'Esperado', band: nombre, num: true, csv: f => fmtNum(f.esp[k]) },
-      { key: `dif_${k}`, label: 'Diferencia', band: nombre, num: true, close, csv: f => fmtNum(f.dif[k]) },
+      { key: `dif_${k}`, label: 'Diferencia', band: nombre, num: true, close, resta: [`real_${k}`, `esp_${k}`], csv: f => fmtNum(f.dif[k]) },
     ];
     return [legajo,
       { key: 'rem', label: 'Remuneración', sub: 'pagada en el mes', band: 'Base', num: true, csv: f => fmtNum(f.rem) },
-      { key: 'topeEf', label: 'Tope aplicado', band: 'Base', num: true, csv: f => fmtNum(f.topeEf) },
+      { key: 'topeEf', label: 'Tope aplicado', band: 'Base', num: true, total: false, csv: f => fmtNum(f.topeEf) },
       { key: 'baseSac', label: 'Base SAC', band: 'Base', num: true, csv: f => fmtNum(f.baseSac) },
       { key: 'osExtra', label: 'No rem. con obra social', band: 'Base', num: true, close: true, csv: f => fmtNum(f.osExtra) },
       ...ap('jub', 'Jubilación', true), ...ap('ley', 'Ley 19032', true), ...ap('os', 'Obra social', true),
@@ -3108,7 +3117,7 @@ export function columnasDe(results) {
     return [legajo,
       { key: 'columna', label: 'Columna', band: 'Acumulador', cell: f => esc(f.columna), csv: f => f.columna },
       { key: 'concepto', label: 'Concepto', band: 'Acumulador', cell: f => esc(f.concepto || '—'), csv: f => f.concepto },
-      { key: 'valor', label: 'Valor del mes', sub: 'todas las imputaciones', band: 'Acumulador', num: true, close: true, csv: f => fmtNum(f.valor) },
+      { key: 'valor', label: 'Valor del mes', sub: 'todas las imputaciones', band: 'Acumulador', num: true, close: true, total: false, csv: f => fmtNum(f.valor) },
       obs, sug];
   }
   return [legajo,
@@ -3193,12 +3202,12 @@ function renderResumenTab(panel, results) {
 
 function renderPlanillaTab(panel, results) {
   const columns = columnasDe(results);
-  const headers = columns.map(c => c.label);
+  const headers = encabezadosCsv(columns);
   const rowsCsv = () => results.filas.map(f => columns.map(c => c.csv(f)));
   renderPlanillaPanel(panel, {
     rows: results.filas,
     columns,
-    unitLabel: 'legajos',
+    unitLabel: unidadDeFilas(results.filas),
     estadoDe: f => (f.alerta ? 'conDif' : 'centavo'),
     noAplica: {
       margen: 'este control marca o no marca un legajo: no tiene un monto de diferencia',
@@ -3218,7 +3227,7 @@ function renderPlanillaTab(panel, results) {
       note: 'Lleva legajos e importes: es de uso interno del estudio.',
     }),
     emptyText: 'Ningún legajo quedó con los filtros puestos.',
-    footnote: (shown) => `Mostrando ${shown.length} de ${results.filas.length}.`,
+    footnote: (shown) => `Mostrando ${shown.length} de ${results.filas.length}.${notaDeDiferencia(columns, shown)}`,
   });
 }
 

@@ -99,6 +99,19 @@ const carpeta = leerCarpetaAxton(archivos);
 assert('los tres archivos se reconocen por el contenido', carpeta.errores.length === 0 && carpeta.leidos.map(x => `${x.reporte} ${x.period}`).join() === 'totales 2026-11,tabulado 2026-11,tabulado 2026-10', [carpeta.errores, carpeta.leidos]);
 const dobles = leerCarpetaAxton([archivos[1], { ...archivos[1], name: 'otro.xlsx' }]);
 assert('dos Tabulados del mismo mes no se suman: es un error con los dos nombres', dobles.errores.length === 1 && /b\.xlsx/.test(dobles.errores[0]) && /otro\.xlsx/.test(dobles.errores[0]), dobles.errores);
+{
+  // El mes bajado en dos partes: con una sola, los controles corren con media nómina.
+  const partes = [NOV.filter(r => r.legajo <= 2), NOV.filter(r => r.legajo > 2)].map((rs, i) => ({ name: `parte${i + 1}.xlsx`, bytes: tabulado('Noviembre 2026', rs) }));
+  const c = leerCarpetaAxton([partes[0], archivos[0], archivos[2], partes[1], { ...partes[0], name: 'parte3.xlsx' }]);
+  assert('dos Tabulados del mismo mes: no se usa ninguno, y un tercero tampoco entra', c.errores.length === 2
+    && c.meses.map(m => `${m.period} ${m.tabulado ? 'con' : 'sin'} Tabulado`).join() === '2026-10 con Tabulado,2026-11 sin Tabulado', [c.errores, c.meses.map(m => Object.keys(m))]);
+  assert('dos Tabulados del mismo mes: lo leído no nombra al que no se usa', !c.leidos.some(l => l.reporte === 'tabulado' && l.period === '2026-11'), c.leidos);
+  const t = armarTablasAxton(c, { period: '2026-11' });
+  assert('dos Tabulados del mismo mes: el mes no entra y ningún recibo queda en las tablas', !t.meses.some(m => m.period === '2026-11')
+    && t.tablas.acumulado_largo.length > 0 && !t.tablas.acumulado_largo.some(f => String(f.fec_imputacion).startsWith('2026-11')), t.meses);
+  const uno = leerCarpetaAxton([partes[0], archivos[2]]);
+  assert('un solo Tabulado por mes se lee como siempre', uno.errores.length === 0 && uno.meses.every(m => m.tabulado), uno.errores);
+}
 const ajeno = leerCarpetaAxton([{ name: 'x.xlsx', bytes: xlsx('h', [['Legajo', 'Sector'], [1, 'A']]) }]);
 assert('un archivo que no es de los que se leen va a errores con sus encabezados', /sector/.test(ajeno.errores[0] || ''), ajeno.errores);
 

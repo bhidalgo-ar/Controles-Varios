@@ -15,6 +15,7 @@ import { icon } from './icons.js';
 
 export async function renderGrouperEditor(root, clientId) {
   const client = await getClient(clientId);
+  if (!root.isConnected) return;   // se fue mientras cargaba
   if (!client) {
     root.innerHTML = `<div class="page-content"><div class="alert alert--danger">Cliente no encontrado.</div></div>`;
     return;

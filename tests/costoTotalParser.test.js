@@ -223,6 +223,29 @@ for (const [desc, buf] of [
     parsedRows.length === 2 && String(parsedRows[0].LEGAJO) === '1');
 }
 
+// ── El error de Excel en el importe y los ceros del legajo (D-184) ───────────
+/** Como `buildXlsx`, con celdas `{ e: '#N/A' }` (error) o `{ v, z }` (número con formato). */
+function buildConCeldas(aoa) {
+  const ws = XLSX.utils.aoa_to_sheet(aoa.map(f => f.map(c => (c && typeof c === 'object' ? null : c))));
+  aoa.forEach((f, r) => f.forEach((c, k) => {
+    if (c && typeof c === 'object') ws[XLSX.utils.encode_cell({ r, c: k })] = c.e ? { t: 'e', v: 42, w: c.e } : { t: 'n', v: c.v, z: c.z };
+  }));
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Hoja1');
+  return XLSX.write(wb, { bookType: 'xlsx', type: 'array', cellNF: true });
+}
+{
+  const m = { legajoColumn: 'LEGAJO', costoTotalColumn: 'COSTO TOTAL' };
+  const leer = filas => parseCostoTotal(buildConCeldas([['LEGAJO', 'COSTO TOTAL'], ...filas]), m).parsedRows;
+  assert('#N/A en el Costo Total llega escrito, no como celda vacía', leer([['1', 165], ['1', { e: '#N/A' }]])[1]?.['COSTO TOTAL'] === '#N/A');
+  assert('la celda vacía sigue vacía', leer([['1', 165], ['2', null]])[1]?.['COSTO TOTAL'] === null);
+  const conCeros = leer([[{ v: 1, z: '000' }, 165], [{ v: 20, z: '000' }, 1]]);
+  assert('el legajo conserva los ceros que se ven en el archivo', conCeros.map(r => r.LEGAJO).join() === '001,020');
+  assert('…y sin formato queda como hoy', String(leer([[1, 165]])[0].LEGAJO) === '1');
+  const sinTitulo = parseCostoTotal(buildConCeldas([[null, 'COSTO TOTAL'], [{ v: 7, z: '000' }, 5]]), { legajoColumn: '__EMPTY', costoTotalColumn: 'COSTO TOTAL' });
+  assert('también si la columna del legajo no tiene título', sinTitulo.parsedRows[0].__EMPTY === '007');
+}
+
 // ── Resultado ─────────────────────────────────────────────────────────────────
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail) process.exit(1);

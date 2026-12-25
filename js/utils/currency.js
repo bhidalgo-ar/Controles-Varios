@@ -143,13 +143,19 @@ export function diffOrNull(a, b) {
   return (Number.isFinite(a) && Number.isFinite(b)) ? a - b : null;
 }
 
+// Un formato por cantidad de decimales, y no uno por celda: armarlo es lo caro, y con miles de filas se nota.
+const formatos = new Map();
+function formatoDe(decimales) {
+  if (!formatos.has(decimales)) {
+    formatos.set(decimales, new Intl.NumberFormat('es-AR', { minimumFractionDigits: decimales, maximumFractionDigits: decimales }));
+  }
+  return formatos.get(decimales);
+}
+
 /** Formatea un número como moneda argentina: 50000.75 → "50.000,75" */
 export function formatAmount(value, decimales = 2) {
   if (value === null || value === undefined || isNaN(value)) return '—';
-  return new Intl.NumberFormat('es-AR', {
-    minimumFractionDigits: decimales,
-    maximumFractionDigits: decimales,
-  }).format(value);
+  return formatoDe(decimales).format(value);
 }
 
 /**

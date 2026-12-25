@@ -20,6 +20,7 @@
 //     que ya se arregló una vez en Acumuladores.
 //   - el hover NO usa `transform`: movería la lista entera abajo del mouse.
 
+import { formatAmount } from '../utils/currency.js';
 import {
   createResultsToolbar, createEstadoFilter, createMarcasFilter, wireListTools, initSearchCombobox,
 } from './tableTools.js';
@@ -31,8 +32,7 @@ function esc(str) {
 
 /** Importe con cifras de ancho fijo; ausencia de dato es `—`, nunca `0,00`. */
 function fmtAmount(v, decimals = 2) {
-  if (v === null || v === undefined || !Number.isFinite(v)) return '—';
-  return v.toLocaleString('es-AR', { minimumFractionDigits: decimals, maximumFractionDigits: decimals });
+  return Number.isFinite(v) ? formatAmount(v, decimals) : '—';
 }
 
 /** El valor de una celda de la ficha: un texto se muestra tal cual, un importe
@@ -289,9 +289,9 @@ export function renderFichaList(host, fichas, { onOpen } = {}) {
  * @param {string} [opts.amountLabel]
  * @param {number} [opts.amountDecimals] - 0 cuando esa Σ es un conteo y no plata
  * @param {string} [opts.unitLabel='fichas']
- * @param {(exportEl: HTMLElement) => void} [opts.onExport] - el control monta su
- *   `renderExportMenu()` acá: el exportar va último, siempre, y ningún control
- *   inventa otro botón ni le cambia el rótulo.
+ * @param {(exportEl: HTMLElement, fichasALaVista: () => object[]) => void} [opts.onExport] - el control
+ *   monta su `renderExportMenu()` acá: el exportar va último, siempre, y ningún control inventa otro botón
+ *   ni le cambia el rótulo. `fichasALaVista()` da las que pasan los filtros y el buscador, en el orden puesto.
  * @param {(ficha: object, bodyEl: HTMLElement) => void} [opts.onOpen]
  */
 export function renderFichasPanel(panel, {
@@ -347,11 +347,9 @@ export function renderFichasPanel(panel, {
   // búsqueda volvería la lista entera en vez de su filtro).
   let porFiltros = null;
   let porBusqueda = null;
+  const pasa = (el) => (porFiltros === null || porFiltros.has(el)) && (porBusqueda === null || porBusqueda.has(el));
   const aplicar = () => {
-    if (porFiltros === null && porBusqueda === null) { tools.setFilter(null); return; }
-    if (porFiltros === null) { tools.setFilter(porBusqueda); return; }
-    if (porBusqueda === null) { tools.setFilter(porFiltros); return; }
-    tools.setFilter(new Set([...porFiltros].filter(el => porBusqueda.has(el))));
+    tools.setFilter(porFiltros === null && porBusqueda === null ? null : new Set(els.filter(pasa)));
   };
 
   initSearchCombobox(searchEl, {
@@ -386,7 +384,12 @@ export function renderFichasPanel(panel, {
     if (!def) return;
     const pares = fichas.map((f, i) => ({ f, el: els[i] }));
     pares.sort((a, b) => def.compare(a.f, b.f));
-    for (const { el } of pares) listEl.appendChild(el);
+    // Sólo se mueven las que no están en su lugar: mover miles de a una, aunque ya estén en orden, se nota.
+    let lugar = listEl.firstElementChild;
+    for (const { el } of pares) {
+      if (el === lugar) lugar = lugar.nextElementSibling;
+      else listEl.insertBefore(el, lugar);
+    }
     // Reordenar cambia cuál es la primera página: la paginación se recalcula
     // sobre el orden nuevo (y el pie vuelve al final solo).
     aplicar();
@@ -396,7 +399,8 @@ export function renderFichasPanel(panel, {
   marcaSel?.addEventListener('change', filtrar);
   ordenSel?.addEventListener('change', ordenar);
 
-  onExport?.(exportEl);
+  const fichaDe = new Map(fichas.map((f, i) => [els[i], f]));
+  onExport?.(exportEl, () => [...listEl.children].filter(el => fichaDe.has(el) && pasa(el)).map(el => fichaDe.get(el)));
 
   // Arranca en el estado que createEstadoFilter dejó elegido ("Con diferencia"
   // si hay alguno) — el filtro inicial se aplica igual que si lo hubiera tocado

@@ -9,7 +9,7 @@
 //   - El concepto que el analista declaró ausente (⊘) no se controla: no cuenta en ningún lado.
 //   - El porcentaje se mide sobre los empleados que tienen el concepto en alguno de los dos archivos.
 //
-// Cada control pasa sus conceptos como "pares": `(row) => [{ key, rep, tab, ctrl }]`. Todo sale de la fila,
+// Cada control pasa sus conceptos como "pares": `(row) => [{ key, rep, tab, ctrl, ilegible? }]`. Todo sale de la fila,
 // así una corrida ya guardada se cuenta con la misma regla.
 
 import { isDiff } from './tolerance.js';
@@ -26,6 +26,9 @@ export const MARCA_OMITIDO = '__omitido__';
 // Con el monto en $ 100, un concepto de $ 50 dejaría de existir en vez de salir como diferencia.
 const VALOR_REAL_EPS = 0.01;
 export const tieneValorReal = v => v !== null && v !== undefined && Math.abs(v) > VALOR_REAL_EPS;
+
+/** ¿Hay algo que controlar en este par? Un importe, o uno que no se pudo leer: no se sabe cuánto vale (D-184). */
+const hayImporte = p => tieneValorReal(p.rep) || tieneValorReal(p.tab) || p.ilegible === true;
 
 const SIN_FUERA = { omitidos: [], sinAsignar: [] };
 
@@ -62,7 +65,7 @@ export function ladoUnico(row) {
 export function medirCruce(rows, paresDe, fuera) {
   const { omitidos } = fuera || SIN_FUERA;
   // Primero los que tienen importe en alguno de los dos archivos: el titular nombra dos y cuenta el resto.
-  const traeImporte = c => rows.some(r => paresDe(r).some(p => p.key === c.key && (tieneValorReal(p.rep) || tieneValorReal(p.tab))));
+  const traeImporte = c => rows.some(r => paresDe(r).some(p => p.key === c.key && hayImporte(p)));
   const [conValor, sinValor] = [[], []];
   for (const c of (fuera || SIN_FUERA).sinAsignar) (traeImporte(c) ? conValor : sinValor).push(c);
   const sinAsignar = [...conValor, ...sinValor];
@@ -71,7 +74,7 @@ export function medirCruce(rows, paresDe, fuera) {
 
   /** Los conceptos que este empleado tiene con importe, sin los declarados ausentes. */
   const conImporte = row => paresDe(row).filter(p =>
-    !omitido.has(p.key) && (tieneValorReal(p.rep) || tieneValorReal(p.tab)));
+    !omitido.has(p.key) && hayImporte(p));
 
   const pares = new Map();
   for (const r of rows) {
@@ -119,7 +122,7 @@ export function medirCruce(rows, paresDe, fuera) {
     incompleto: !nada && (sinPar.length > 0 || sinAsignar.length > 0),
     estadoDe,
     esSolo: r => solos.has(r),
-    /** Lo que trae el empleado en el único archivo donde está. */
+    /** Lo que trae el empleado en el único archivo donde está. 0 si es un importe que no se pudo leer. */
     importeDeUnLado: r => (pares.get(r) || []).reduce((s, p) => s + Math.abs(p.tab ?? p.rep ?? 0), 0),
     /** Cuántos conceptos con importe tiene el empleado. */
     cuantosConceptos: r => (pares.get(r) || []).length,
@@ -131,6 +134,16 @@ export function medirCruce(rows, paresDe, fuera) {
 }
 
 export const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
+
+/**
+ * La cola del titular en los modos que generan el reporte desde el Tabulado: a cuántos empleados les falta un importe
+ * que no se pudo leer. '' si a ninguno.
+ */
+export function avisoDeIlegibles(rows) {
+  const n = rows.filter(r => r.ilegibles?.length).length;
+  if (n === 0) return '';
+  return ` ${n === 1 ? '1 legajo sale' : `${n} legajos salen`} con un importe vacío porque el del Tabulado no se puede leer.`;
+}
 
 /** ['a','b','c'] → 'a, b y c'; con más de tres nombra dos y cuenta el resto. */
 function lista(nombres) {
@@ -237,7 +250,7 @@ export function estadoDeConcepto(rows, paresDe, fuera, key) {
   if (omitidos.includes(key)) return 'omitido';
   const pares = rows.map(r => paresDe(r).find(p => p.key === key));
   if (pares.some(p => p.ctrl !== null)) return 'comparado';
-  const nadieLoTiene = !pares.some(p => tieneValorReal(p.rep) || tieneValorReal(p.tab));
+  const nadieLoTiene = !pares.some(hayImporte);
   return nadieLoTiene && !sinAsignar.some(c => c.key === key) ? 'sinImportes' : 'sinDatos';
 }
 
@@ -261,7 +274,7 @@ export function medirConcepto(m, paresDe, key) {
     if (p.ctrl !== null) {
       out.dif += p.ctrl;
       if (isDiff(p.ctrl)) out.conDif++;
-    } else if (tieneValorReal(p.rep) || tieneValorReal(p.tab)) {
+    } else if (hayImporte(p)) {
       out[m.esSolo(r) ? 'solos' : 'sinPar']++;
     }
   }

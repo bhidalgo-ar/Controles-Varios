@@ -120,8 +120,9 @@ export function reporteColumns(colDefs, bandas) {
  * @param {string} [opts.searchLabel] · @param {string} [opts.searchPlaceholder]
  * @param {string} [opts.unitLabel='legajos'] - la unidad que declara el control
  *   en `unit`; es la que cuenta la fila de TOTAL.
- * @param {(exportEl: HTMLElement) => void} [opts.onExport] - el control monta acá
- *   su `renderExportMenu()`; va último, siempre.
+ * @param {(exportEl: HTMLElement, filasALaVista: () => object[]) => void} [opts.onExport] - el control
+ *   monta acá su `renderExportMenu()`; va último, siempre. `filasALaVista()` da, al momento de bajar, las
+ *   filas que pasan los filtros y el buscador: es lo que baja un CSV que promete "lo que estás viendo".
  * @param {(host: HTMLElement) => void} [opts.beforeTable] - nota o leyenda entre
  *   la barra y la tabla (la que dice cuántas columnas se ocultaron, por ejemplo).
  *   Se dibuja una sola vez, no en cada filtro.
@@ -165,7 +166,9 @@ export function renderPlanillaPanel(panel, {
 
   const left = [estadoSel, marcaWrap].filter(Boolean);
   const { toolbar, searchEl, exportEl, kpisEl } = createResultsToolbar(panel, { left });
-  onExport?.(exportEl);
+  // El menú se arma antes que la tabla: por eso las filas se piden recién al bajar.
+  let tools = null;
+  onExport?.(exportEl, () => tools.matched().map(tr => filaDe.get(tr)));
 
   // ── La tabla ───────────────────────────────────────────────────────────────
   beforeTable?.(panel);
@@ -198,7 +201,7 @@ export function renderPlanillaPanel(panel, {
 
   afterTable?.(panel);
 
-  // La nota al pie que sigue al filtro va DESPUÉS de `afterTable`: es lo último
+  // La nota al pie que sigue al filtro y al buscador va DESPUÉS de `afterTable`: es lo último
   // de la solapa, como la fila de TOTAL es lo último de la tabla.
   let pie = null;
   if (footnote !== undefined) {
@@ -211,17 +214,21 @@ export function renderPlanillaPanel(panel, {
   // Sólo el `<tbody>` entra en paginación y búsqueda: el `<tfoot>` es la fila de
   // TOTAL, que `enhanceGrid()` fija abajo. `sticky: false` porque los
   // superpoderes ya se los puso `renderRubroGrid()`.
-  const tools = wireTableTools(tableEl, {
+  tools = wireTableTools(tableEl, {
     rows, getLabel, searchEl, sticky: false, columns: cols,
     ...(searchLabel !== undefined ? { label: searchLabel } : {}),
     ...(searchPlaceholder !== undefined ? { placeholder: searchPlaceholder } : {}),
     ...(pageSize !== undefined ? { pageSize } : {}),
+    onSeleccion(sel) {
+      if (pie) pie.textContent = resolve(footnote, sel === null ? rows : rows.filter(r => sel.has(trDe.get(r))), rows) || '';
+    },
   });
 
   // ── Los filtros de la barra ────────────────────────────────────────────────
   const marcaSel = marcaWrap?.querySelector('select') || null;
   const trs = tools.dataRows;
   const trDe = new Map(rows.map((r, i) => [r, trs[i]]));
+  const filaDe = new Map(rows.map((r, i) => [trs[i], r]));
 
   /** Las filas que pasan el chip de estado y la marca — sin el buscador, que es
    *  el otro eje y lo cruza `wireTableTools`. `null` = ningún filtro puesto, que
@@ -242,8 +249,6 @@ export function renderPlanillaPanel(panel, {
     const sel = seleccion();
     const shown = sel ?? rows;
     tools.setFilter(sel === null ? null : new Set(sel.map(r => trDe.get(r)).filter(Boolean)));
-
-    if (pie) pie.textContent = resolve(footnote, shown, rows) || '';
 
     // Con la selección vacía se esconde la tabla y se dice por qué: dejar el
     // encabezado y la fila de TOTAL sobre un cuerpo sin filas se lee como si el

@@ -4,7 +4,7 @@ import 'fake-indexeddb/auto';
 import Dexie from 'dexie';
 globalThis.document = { addEventListener: () => {} };
 globalThis.Dexie = Dexie;
-const { lugaresDe, nombreSinFecha, repartir, respuestasDe, sePuedeRecordar, trasResponder } = await import('./js/ui/repartirArchivos.js');
+const { losQueCambia, lugaresDe, nombreSinFecha, repartir, respuestasDe, sePuedeRecordar, trasResponder } = await import('./js/ui/repartirArchivos.js');
 const { columnasPorResolver, candidatas } = await import('./js/ui/columnasPorResolver.js');
 const { fieldsFor, autoDetectFor, dudosasFor, mismoReporteQue, tabuladosDelMes } = await import('./js/ui/fileTypes.js');
 const { autoDetectTabExtraConfig, dudosasDelTabulado } = await import('./js/ui/controlsWizard.js');
@@ -66,7 +66,7 @@ test('dos archivos para el mismo lugar: se elige uno y el otro no se usa', () =>
   assert.deepEqual(va(r), []);
   assert.deepEqual(pide(r).map(p => p[1]), ['repetido', 'repetido']);
   const tras = trasResponder(r.preguntas, r.preguntas[0], BRU.id, [TAB, BRU]);
-  assert.deepEqual(tras.sobrantes.map(x => x.name), ['BRUTOS 2.xlsx']);
+  assert.deepEqual(tras.sobrantes.map(x => [x.file.name, ...x.candidatos]), [['BRUTOS 2.xlsx', BRU.id]]);
 });
 test('el mismo reporte para dos controles va a los dos, y el que junta varios los recibe todos', () => {
   assert.deepEqual(va(repartir([f('REND.xlsx')], [REND, RENDS])), [['REND.xlsx', REND.id, RENDS.id]]);
@@ -200,6 +200,19 @@ test('en el Rendimiento, la primera columna sólo es el código de centro si no 
   for (const primera of ['', '__EMPTY', 'CC', 'ID_CENTRO_COSTO', 'Código CC', 'COD_CENTRO_DE_COSTO', 'CECO', 'C.C.', 'N° CC', 'Código']) assert.deepEqual(dudosasFor('rend_file', [primera, ...resto], autoDetectFor('rend_file')([primera, ...resto])), [], primera);
   for (const primera of ['EMPRESA', 'CONVENIO', 'CENTRO DE TRABAJO']) assert.deepEqual(dudosasFor('rend_file', [primera, ...resto], autoDetectFor('rend_file')([primera, ...resto])), ['ccCodeColumn'], primera);
   assert.deepEqual(dudosasFor('rend_file', resto, autoDetectFor('rend_file')(resto)), ['ccCodeColumn'], 'el nombre del centro no es el código');
+  // Dos títulos para el mismo dato: se pregunta, y la que se propone es la de siempre (A-6).
+  const dos = (...otras) => { const h = ['', 'CENTRO COSTO', 'PRECIO', 'PROVISION MES', 'CARGAS SOCIALES', ...otras]; return dudosasFor('rend_file', h, autoDetectFor('rend_file')(h)); };
+  assert.deepEqual(dos(), [], 'uno de cada uno no se pregunta');
+  assert.deepEqual(dos('PROVISION SAC MES'), ['provMesColumn']);
+  assert.deepEqual(dos('Cargas Sociales (sin SAC)', 'CENTRO DE COSTO'), ['ccNameColumn', 'cargasColumn']);
+  assert.equal(autoDetectFor('rend_file')(['', 'CENTRO COSTO', 'PRECIO', 'PROVISION MES', 'PROVISION SAC MES']).provMesColumn, 'PROVISION MES');
+  // El Tabulado con el número y el nombre en dos columnas que se llaman casi igual (A-12).
+  for (const tipo of ['tab_control', 'tab_prev_file']) {
+    const pide = (h) => dudosasFor(tipo, h, autoDetectFor(tipo)(h));
+    assert.deepEqual(pide(['ID_EMPLEADO', 'EMPLEADO', '1003-SUELDO']), ['empleadoColumn']);
+    for (const una of ['EMPLEADO', 'Legajo', 'ID_EMPLEADO']) assert.deepEqual(pide([una, 'APELLIDO Y NOMBRE', '1003-SUELDO']), [], una);
+  }
+  assert.equal(autoDetectFor('tab_control')(['ID_EMPLEADO', 'EMPLEADO']).empleadoColumn, 'EMPLEADO', 'el orden no cambia');
 });
 test('del Tabulado, lo que sólo contiene la palabra se ofrece y no se usa solo', () => {
   const dudosas = (h) => [...dudosasDelTabulado(h, CATALOGO_SEED, autoDetectTabExtraConfig(h))].filter(k => /Nombre|Apellido|Fec|Id/.test(k)).sort();
@@ -319,5 +332,45 @@ test('corregir una columna corrige también al archivo que usaba la misma, y só
   assert.equal(correccionPara(cambio, { ccColumn: 'SECTOR' }, ['SECTOR', 'CENTRO']).mapping, null, 'eligió otra: no se toca');
   assert.deepEqual(correccionPara(cambio, { ccColumn: 'DEPTO' }, ['DEPTO']), { mapping: null, noTrae: ['CENTRO'] });
   assert.equal(correccionPara(cambio, null, []).mapping, null);
+});
+test('con el reporte ya cargado, el que llega puede ser el corregido: cambiarlo vale para todos los controles que lo piden', () => {
+  const huecos = [{ ...REND, ocupado: true, cargado: true, archivos: ['REND.xlsx'] }, { ...RENDS, ocupado: true, cargado: true, archivos: ['REND.xlsx'] }];
+  const r = repartir([f('REND nuevo.xlsx')], huecos);
+  assert.deepEqual([va(r), pide(r)], [[], [['REND nuevo.xlsx', 'reemplaza', REND.id, RENDS.id]]]);
+  const [p] = r.preguntas;
+  assert.deepEqual(respuestasDe(p, huecos), [{ ids: [REND.id, RENDS.id], accion: 'cambia' }, { ids: [RENDS.id], accion: 'suma' }]);
+  assert.deepEqual(lugaresDe(p, REND.id, huecos, 'cambia'), [REND.id, RENDS.id]);
+  assert.deepEqual(lugaresDe(p, RENDS.id, huecos, 'suma'), [RENDS.id]);
+});
+test('un casillero que junta varios suma las partes, y pregunta si vuelve uno que se llama igual', () => {
+  const cargado = { ...RENDS, ocupado: true, cargado: true, archivos: ['REND 1.xlsx'] };
+  assert.deepEqual(va(repartir([f('REND 2.xlsx')], [cargado])), [['REND 2.xlsx', RENDS.id]]);
+  for (const n of ['REND 1.xlsx', 'rend 1 (2).xlsx']) assert.deepEqual(pide(repartir([f(n)], [cargado])), [[n, 'reemplaza', RENDS.id]]);
+  assert.deepEqual(va(repartir([f('REND 1.xlsx')], [{ ...cargado, cargado: false }])), [['REND 1.xlsx', RENDS.id]], 'mientras se lee no se pregunta');
+  const dos = repartir([f('REND 3.xlsx'), f('REND 4.xlsx')], [REND, cargado]);
+  assert.deepEqual(pide(dos).map(p => p.slice(1)), [['repetido', REND.id], ['reemplaza', RENDS.id], ['repetido', REND.id], ['reemplaza', RENDS.id]]);
+});
+test('«cambia» en un casillero de varios saca el que se llama igual, y nunca uno que entró mientras se preguntaba', () => {
+  const con = (...archivos) => ({ ...RENDS, ocupado: true, cargado: true, archivos });
+  const p = { file: f('REND dic (1).xlsx'), motivo: 'reemplaza', candidatos: [RENDS.id] };
+  assert.deepEqual(losQueCambia(p, con('REND oct.xlsx', 'REND nov.xlsx', 'REND dic.xlsx')), ['REND dic.xlsx']);
+  assert.deepEqual(losQueCambia(p, con('REND 1.xlsx', 'REND 2.xlsx')), ['REND 1.xlsx', 'REND 2.xlsx'], 'sin uno que se llame igual, todos: el botón dice cuántos');
+  const esperando = { ...p, entraron: new Map([[RENDS.id, ['REND nuevo.xlsx', 'REND dic (2).xlsx']]]) };
+  assert.deepEqual(losQueCambia(esperando, con('REND 1.xlsx', 'REND nuevo.xlsx')), ['REND 1.xlsx']);
+  assert.deepEqual(losQueCambia(esperando, con('REND oct.xlsx', 'REND dic (2).xlsx')), [], 'otra versión del mismo que llegó junta: no saca octubre');
+  assert.deepEqual(losQueCambia({ ...p, entraron: new Map([[REND.id, ['REND nuevo.xlsx']]]) }, { ...REND, ocupado: true, archivos: ['REND nuevo.xlsx'] }), ['REND nuevo.xlsx'], 'donde va uno solo, siempre se cambia');
+  assert.deepEqual(respuestasDe(esperando, [con('REND nuevo.xlsx')]), [{ ids: [RENDS.id], accion: 'suma' }], 'sin nada para cambiar, sólo se suma');
+});
+test('el que se queda sin lugar dice en cuál, aunque el mismo archivo se siga preguntando para otro control', () => {
+  const huecos = [REND, { ...RENDS, ocupado: true, cargado: true, archivos: ['REND 01.xlsx'] }];
+  const { preguntas } = repartir([f('REND 01.xlsx'), f('REND 03.xlsx')], huecos);
+  const r = trasResponder(preguntas, preguntas[0], REND.id, huecos, '');
+  assert.deepEqual(r.sobrantes.map(x => [x.file.name, ...x.candidatos]), [['REND 03.xlsx', REND.id]]);
+  assert.deepEqual(pide(r), [['REND 01.xlsx', 'reemplaza', RENDS.id], ['REND 03.xlsx', 'reemplaza', RENDS.id]]);
+});
+test('«Catalogo de Empleados» es el Reporte de Categorías: no va solo al Catálogo de conceptos', () => {
+  const CATA = { id: 'catalogo', fileType: 'concept_catalog' };
+  assert.deepEqual(pide(repartir([f('Catalogo de Empleados 12-2026.xlsx')], [CAT, CATA])), [['Catalogo de Empleados 12-2026.xlsx', 'nombre', CAT.id, CATA.id]]);
+  assert.deepEqual(va(repartir([f('Catalogo de conceptos.xlsx')], [CAT, CATA])), [['Catalogo de conceptos.xlsx', CATA.id]]);
 });
 console.log(`${ok} ok`);

@@ -1,6 +1,6 @@
 // rendVsAsiento.js — Control 6: Rendimiento vs Asiento (Contabilidad Desglosada)
 import { diffStats, coverageFlags } from './semaforo.js';
-import { avisoCategoriaSinComparar, notaCostoTotal, conUnidadesDeUnSoloLado } from './rendVsTabu.js';
+import { avisoCategoriaSinComparar, avisoRendIlegible, notaCostoTotal, conUnidadesDeUnSoloLado } from './rendVsTabu.js';
 import { isDiff, currentTolerance, toleranceOfResults } from './tolerance.js';
 import { renderExportMenu } from '../ui/exportMenu.js';
 import { loadExcelJS, downloadWorkbook, downloadCsv, copyRowsToClipboard } from '../utils/exportData.js';
@@ -16,6 +16,7 @@ import { estadoDeFila } from '../ui/tableTools.js';
 import { renderPlanillaPanel } from '../ui/planillaPanel.js';
 import { legajoDeDimension } from './neteoAsientoMarval.js';
 import { unreadableText } from '../parsers/importesIlegibles.js';
+import { sumColumn, totalDeControl } from './consolidate.js';
 //
 // Compara el Reporte de Rendimiento de M4 (por CC) contra la Contabilidad
 // Desglosada (CONTA). Para cada CC, agrupa las filas de CONTA clasificando
@@ -326,7 +327,8 @@ function filasSoloEnConta(results) {
 }
 
 /** ¿Tiene importe en el único archivo donde está? */
-const tieneImporte = r => COMPONENT_COLS.some(c => hasDiff(r[c.cKey]) || hasDiff(r[c.rKey]));
+/** Trae algo: un importe, o uno del Rendimiento que no se pudo leer. */
+const tieneImporte = r => COMPONENT_COLS.some(c => hasDiff(r[c.cKey]) || hasDiff(r[c.rKey]) || r.rendSinLeer?.includes(c.key));
 
 const faltaDeUnLado = r => (sinConta(r) || (r.soloEnConta && !r.sinRepartir)) && tieneImporte(r);
 
@@ -337,11 +339,11 @@ const sinLeer = (r, c) => !!r.catsSinLeer?.includes(c.key);
 
 /**
  * Las categorías que no se pudieron restar: la Contabilidad la trae y el Rendimiento no (sin la columna, o con
- * la celda vacía), o la Contabilidad trae un importe ilegible y lo que suma está incompleto.
+ * la celda vacía), o uno de los dos trae un importe ilegible y lo que suma está incompleto.
  */
 function categoriasSinComparar(r) {
   if (r.soloEnConta || sinConta(r)) return [];
-  return COMPONENT_COLS.filter(c => sinLeer(r, c) || (r[c.dKey] == null && Math.abs(r[c.cKey] ?? 0) > CUADRE_EPS));
+  return COMPONENT_COLS.filter(c => sinLeer(r, c) || r.rendSinLeer?.includes(c.key) || (r[c.dKey] == null && Math.abs(r[c.cKey] ?? 0) > CUADRE_EPS));
 }
 
 /** El estado de un centro en la Planilla. `cruce` en `false`: no se comparó ninguno, así que nada es diferencia. */
@@ -1122,7 +1124,9 @@ export function runRendVsAsiento(rendRows, _tabRows, mapping) {
     const rCargas   = r.cargas;
     const rProvMes  = r.provMes;
     const rProvCcss = r.provCcss;
-    const rTotal    = (rPrecio ?? 0) + (rEstimulo ?? 0) + (rCargas ?? 0) + (rProvMes ?? 0) + (rProvCcss ?? 0);
+    // Con un importe que no se puede leer, el COSTO TOTAL del centro no se conoce: la suma del resto es un parcial (D-184).
+    const rTotal    = r.sinLeer.some(k => k !== 'fal') ? null
+      : (rPrecio ?? 0) + (rEstimulo ?? 0) + (rCargas ?? 0) + (rProvMes ?? 0) + (rProvCcss ?? 0);
 
     const nameKey = normCCName(ccName);
     const conta   = (nameKey && contaGroups.get(nameKey)) || null;
@@ -1147,6 +1151,7 @@ export function runRendVsAsiento(rendRows, _tabRows, mapping) {
       dTotal:    diffOrNull(conta?.total, rTotal),
       sinContaData: conta === null,
       ...(conta?.catsSinLeer.size ? { catsSinLeer: [...conta.catsSinLeer] } : {}),
+      ...(r.sinLeer.length ? { rendSinLeer: r.sinLeer } : {}),
     };
     // Con una categoría sin comparar, el total tampoco se compara: la resta daría
     // el importe de esa columna como si fuera una diferencia.
@@ -1177,8 +1182,10 @@ export function runRendVsAsiento(rendRows, _tabRows, mapping) {
   const avisos = [];
   const notas  = [];
   for (const c of COMPONENT_COLS) {
-    const n = rows.filter(r => categoriasSinComparar(r).includes(c) && !sinLeer(r, c)).length;
+    const filas = rows.filter(r => categoriasSinComparar(r).includes(c) && !sinLeer(r, c));
+    const n = filas.filter(r => Math.abs(r[c.cKey] ?? 0) > CUADRE_EPS).length;
     if (n > 0) avisos.push(avisoCategoriaSinComparar({ cat: c, n, lado: 'la Contabilidad', rend: rm }));
+    if (filas.length > n) avisos.push(avisoRendIlegible(c, filas.length - n));
   }
   if (contaIlegibles.length > 0) {
     avisos.push(`La Contabilidad trae ${unreadableText(contaIlegibles)}: la categoría afectada queda sin comparar `
@@ -1319,7 +1326,8 @@ export function runRendVsAsiento(rendRows, _tabRows, mapping) {
  * SÍ hay una lista de CC que están sólo del otro lado (`ccsSoloEnConta`), así
  * que "Total CONTA" es el de archivo tal cual —matched + huérfanos— y lo sin
  * comparar puede venir de los dos lados: CC del Rendimiento sin CONTA
- * (`sinContaData`) y CC de la CONTA sin Rendimiento (`ccsSoloEnConta`).
+ * (`sinContaData`) y CC de la CONTA sin Rendimiento (`ccsSoloEnConta`). Del CC con una categoría sin comparar entra
+ * lo que sí se comparó, igual que en la Δ acumulada, y aparte va sólo el importe de esa categoría (D-184).
  */
 function bridgeDelRunRendVsAsiento(rows, ccsSoloEnConta) {
   if (rows.length === 0) return null;
@@ -1327,7 +1335,12 @@ function bridgeDelRunRendVsAsiento(rows, ccsSoloEnConta) {
   const totalRend = rows.reduce((s, r) => s + (r.rTotal ?? 0), 0);
   const totalConta = rows.reduce((s, r) => s + (r.cTotal ?? 0), 0)
     + ccsSoloEnConta.reduce((s, o) => s + (o.cTotal ?? 0), 0);
-  const diffComparada = rows.reduce((s, r) => s + (r.dTotal ?? 0), 0);
+  const comparadoDe = (r) => {
+    const sin = categoriasSinComparar(r);
+    return COMPONENT_COLS.reduce((s, c) => s + (sin.includes(c) ? 0 : r[c.dKey] ?? 0), 0);
+  };
+  const sinCompararDe = r => categoriasSinComparar(r).reduce((s, c) => s + (r[c.rKey] ?? r[c.cKey] ?? 0), 0);
+  const diffComparada = rows.reduce((s, r) => s + (r.dTotal ?? (r.sinContaData ? 0 : comparadoDe(r))), 0);
 
   const faltan = rows.filter(r => r.sinContaData);
   const incompletos = rows.filter(r => !r.sinContaData && r.dTotal === null);
@@ -1350,11 +1363,11 @@ function bridgeDelRunRendVsAsiento(rows, ccsSoloEnConta) {
         const bits = [];
         if (faltan.length > 0) bits.push(`${faltan.length} sin datos en la CONTA`);
         if (ccsSoloEnConta.length > 0) bits.push(`${ccsSoloEnConta.length} sólo en la CONTA`);
-        if (incompletos.length > 0) bits.push(`${incompletos.length} sin comparar`);
+        if (incompletos.length > 0) bits.push(`${incompletos.length} con categorías sin comparar`);
         return `${bits.join(' y ')}, por`;
       })(),
       amount: faltan.reduce((s, r) => s + (r.rTotal ?? 0), 0)
-            + incompletos.reduce((s, r) => s + (r.rTotal ?? 0), 0)
+            + incompletos.reduce((s, r) => s + sinCompararDe(r), 0)
             + ccsSoloEnConta.reduce((s, o) => s + (o.cTotal ?? 0), 0),
     },
   };
@@ -1475,7 +1488,7 @@ export function renderRendVsAsientoResults(results, container) {
       const cuantos = k => `${k} centro${k === 1 ? '' : 's'} de costo`;
       // Los centros que no se pudieron restar: no están en la tarjeta de la diferencia y sí en el TOTAL de la Planilla.
       const sinTotal = n.filas.filter(r => r.dTotal == null && (!r.soloEnConta || tieneImporte(r))).length;
-      const difPlanilla = n.filas.reduce((s, r) => s + (r.cTotal ?? 0) - (r.rTotal ?? 0), 0);
+      const difPlanilla = totalDeControl(n.filas, 'cTotal', 'rTotal', 'dTotal');
       const unLado = [
         ...(n.faltaEnConta ? [`${n.faltaEnConta} ${n.faltaEnConta === 1 ? 'falta' : 'faltan'} en la Contabilidad`] : []),
         ...(n.soloConta.length ? [`${n.soloConta.length} ${n.soloConta.length === 1 ? 'falta' : 'faltan'} en el Rendimiento`] : []),
@@ -1511,7 +1524,7 @@ export function renderRendVsAsientoResults(results, container) {
         { label: 'Con diferencia', value: ccsWithDiff.length, tone: ccsWithDiff.length > 0 ? 'error' : 'ok' },
         { label: 'Dif. COSTO TOTAL', value: fmt(totalsAll.dTotal),
           sub: sinTotal > 0
-            ? `sin contar ${cuantos(sinTotal)} que no se ${sinTotal === 1 ? 'pudo' : 'pudieron'} restar · con ${sinTotal === 1 ? 'ése' : 'ésos'}, ${fmt(difPlanilla)}: es el TOTAL de la Planilla en «Todos»` : undefined,
+            ? `sin contar ${cuantos(sinTotal)} que no se ${sinTotal === 1 ? 'pudo' : 'pudieron'} restar${difPlanilla === null ? '' : ` · con ${sinTotal === 1 ? 'ése' : 'ésos'}, ${fmt(difPlanilla)}: es el TOTAL de la Planilla en «Todos»`}` : undefined,
           tone: hasDiff(totalsAll.dTotal) ? 'error' : sinTotal > 0 ? 'warn' : 'ok' },
       ];
       const soloConta = [...n.soloConta, ...n.sinRepartir];
@@ -1737,8 +1750,6 @@ function renderRendVsAsientoPlanilla(container, results) {
   // como diferencia igual que uno que está en los dos y no cierra.
   const { filas: rows, cruce } = contarCentros(results);
 
-  const suma = (filas, key) => filas.reduce((acc, r) => acc + (r[key] ?? 0), 0);
-
   // Zoom: la celda de CONTA es clickeable si el run guardó el detalle (un run
   // viejo, guardado sin `meta.detalle`, simplemente no ofrece el desglose).
   const drillable = (meta?.detalle?.length || 0) > 0;
@@ -1775,7 +1786,7 @@ function renderRendVsAsientoPlanilla(container, results) {
         absentLabel: 'sin comparar',
         // La resta de los totales, no la suma de la columna: un centro que está en
         // un solo archivo suma de un lado y de ninguno del otro.
-        total: (filas) => suma(filas, c.cKey) - suma(filas, c.rKey) },
+        total: (filas) => totalDeControl(filas, c.cKey, c.rKey, c.dKey) },
     ]),
   ];
 
@@ -2235,14 +2246,15 @@ export function resumenParaExcel(results) {
   const { filas } = contarCentros(results);
   const primera = 3, ultima = 2 + filas.length, filaTotal = ultima + 1;
   const letra = n => (n > 26 ? String.fromCharCode(64 + Math.floor((n - 1) / 26)) : '') + String.fromCharCode(65 + (n - 1) % 26);
-  const suma = key => filas.reduce((s, r) => s + (r[key] ?? 0), 0);
 
   const totalRow = { ccCode: 'TOTAL GENERAL', ccName: '' };
   COLS.forEach((c, i) => {
     const rend = letra(3 + i * 3), conta = letra(4 + i * 3);
-    totalRow[c.rKey] = { formula: `SUM(${rend}${primera}:${rend}${ultima})`,   result: suma(c.rKey) };
-    totalRow[c.cKey] = { formula: `SUM(${conta}${primera}:${conta}${ultima})`, result: suma(c.cKey) };
-    totalRow[c.dKey] = { formula: `${conta}${filaTotal}-${rend}${filaTotal}`,  result: suma(c.cKey) - suma(c.rKey) };
+    // Sin ningún dato en la columna, la celda va vacía: un 0,00 diría que hay dato y vale cero.
+    const celda = (formula, result) => (result === null ? null : { formula, result });
+    totalRow[c.rKey] = celda(`SUM(${rend}${primera}:${rend}${ultima})`, sumColumn(filas, c.rKey));
+    totalRow[c.cKey] = celda(`SUM(${conta}${primera}:${conta}${ultima})`, sumColumn(filas, c.cKey));
+    totalRow[c.dKey] = celda(`${conta}${filaTotal}-${rend}${filaTotal}`, totalDeControl(filas, c.cKey, c.rKey, c.dKey));
   });
   return { filas, totalRow };
 }

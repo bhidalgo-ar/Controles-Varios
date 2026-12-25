@@ -66,10 +66,10 @@
 // semilla confirmada contra el Tabulado real. Una renumeración del cliente se
 // arregla desde el Paso 2, no con un commit.
 
-import { groupRowsByLegajo, sumColumn, lastRow } from './consolidate.js';
+import { groupRowsByLegajo, sumColumn, sumReadable, hasUnreadable, lastRow } from './consolidate.js';
 import { buildColByCode, codeOfColumn } from './tabCodes.js';
 import { makeLegajoKey } from '../utils/legajo.js';
-import { toNum } from '../utils/currency.js';
+import { toNum, isUnreadableAmount, formatAmount } from '../utils/currency.js';
 import { categoriaKey } from '../parsers/escalaComercioParser.js';
 import { diffStats, coverageFlags } from './semaforo.js';
 import { isDiff } from './tolerance.js';
@@ -328,7 +328,7 @@ export function conceptosSinContemplar(empresas, { keyFn, config } = {}) {
       if (!code || (conocidos.has(code) && !asignados[code]) || esColumnaDeUnidades(col)) continue;
       if (conOrden && i > neto) continue;
       if (conOrden && i < sueldo && !rows.some(r => Math.abs(toNum(r[col]) ?? 0) >= MAX_CANTIDAD)) continue;
-      const importes = grupos.map(g => sumColumn(g, col)).filter(v => v !== null && isDiff(v, REDONDEO_EPS));
+      const importes = grupos.map(g => sumReadable(g, col)).filter(v => isDiff(v, REDONDEO_EPS));
       if (importes.length === 0) continue;
 
       const dudoso = !conOrden || i < sueldo;
@@ -357,6 +357,39 @@ function sumCodes(group, codes, colByCode) {
   }
   return total;
 }
+
+// Lo que entra en la cuenta del recibo: los importes, y los datos de los que sale una alícuota.
+const FAMILIAS_DEL_RECIBO = ['sueldo', 'aCuentaFutAumen', 'antiguedad', 'presentismo', 'remuOtros', 'noRemuOtros',
+  'noRemuSinAporte', 'noRemuAcuerdo', 'devolverAlNeto', 'anticipoPagado', 'anticipoDescontado'];
+const FAMILIAS_DE_TASAS = ['aniosAntiguedad', 'porcJubilacion', 'porcLey19032', 'porcObraSocial', 'porcAnssal',
+  'porcSindicato', 'porcFaecys', 'porcCec', 'porcAmecys', 'afiliadoPorc'];
+
+/**
+ * Las celdas del recibo de un legajo que tienen algo escrito y no se pueden leer. Con una sola ya no se sabe cuánto
+ * tendría que dar el neto (D-184). Una alícuota ilegible no molesta si otra liquidación la trae: es el mismo dato.
+ *
+ * @returns {{ col: string, valor: string }[]}
+ */
+function celdasIlegibles(group, colByCode, codigos, netoCol) {
+  const columnas = (familias) => familias.flatMap(f => (codigos[f] || []).map(code => colByCode[code])).filter(Boolean);
+  const cols = new Set([
+    ...columnas(FAMILIAS_DEL_RECIBO).filter(col => !esColumnaDeUnidades(col)),
+    ...columnas(FAMILIAS_DE_TASAS).filter(col => group.every(row => toNum(row[col]) === null)),
+    ...(netoCol ? [netoCol] : []),
+  ].filter(col => hasUnreadable(group, col)));
+  return [...cols].flatMap(col => group.filter(row => isUnreadableAmount(row[col])).map(row => ({ col, valor: norm(row[col]) })));
+}
+
+/** «S/D» en 1003-SUELDO y «#N/A» en NETO */
+const textoDeIlegibles = (ilegibles) => ilegibles.map(i => `«${i.valor}» en ${i.col}`).join(' y ');
+
+/** ¿Este legajo quedó sin comparar por algo que no se pudo leer? */
+const conIlegible = (r) => r.ilegibles?.length > 0;
+
+/** Los importes de la fila que salen del recibo: con un concepto que no se puede leer, no se conoce ninguno. */
+const IMPORTES_DEL_RECIBO = ['base', 'antiguedadTeo', 'antiguedadLiq', 'presentismoTeo', 'presentismoLiq', 'remuTeo',
+  'remuLiquidado', 'noRemuTeo', 'noRemuLiquidado', 'noRemuSinAporteLiq', 'retencionesTeo', 'netoTeorico', 'devuelto',
+  'netoAjustado', 'explicado', 'residuo', 'netoEsperado', 'excedenteTope', 'efectoTope', 'baseJubLiquidada', 'variacionMes'];
 
 /** Igual que `sumCodes` pero devuelve 0 en vez de `null` — para totalizar. */
 const sum0 = (group, codes, colByCode) => sumCodes(group, codes, colByCode) ?? 0;
@@ -419,7 +452,9 @@ function tasaDelLegajo(group, codes, colByCode, fallback) {
 export function perfilJubilado(group, colByCode, cfg) {
   const c = cfg.codigos;
   const declara = (codes) => (maxCodes(group, codes, colByCode) ?? 0) > 0;
-  const retuvo  = (codes) => Math.abs(sumCodes(group, codes, colByCode) ?? 0) > REDONDEO_EPS;
+  // Un importe que no se puede leer también dice que hubo retención.
+  const retuvo  = (codes) => Math.abs(sumCodes(group, codes, colByCode) ?? 0) > REDONDEO_EPS
+    || (codes || []).some(code => hasUnreadable(group, colByCode[code]));
 
   if (!declara(c.porcJubilacion) || !retuvo(c.apJubilacion)) return false;
   const declaraOtros = declara(c.porcLey19032) || declara(c.porcObraSocial) || declara(c.porcAnssal);
@@ -662,6 +697,7 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
     const prevConvCol   = prevHeaders.find(h => CONVENIO_HEADERS.includes(norm(h).toUpperCase()));
     const prevPuestoCol = prevHeaders.find(h => PUESTO_HEADERS.includes(norm(h).toUpperCase()));
     for (const [legajo, group] of groupRowsByLegajo(prevRows, prevLegajoCol, { keyFn })) {
+      if (celdasIlegibles(group, prevColByCode, cfg.codigos).length > 0) continue;   // sin dato: no hay con qué comparar
       const fichaPrev = lastRow(group);
       const t = reciboTeorico(group, prevColByCode, cfg, {
         obraSocial:    prevOsCol ? norm(fichaPrev?.[prevOsCol]) : '',
@@ -748,7 +784,8 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
 
       // Un legajo sin neto ni base no es un empleado de este control (fila de
       // totales, separador): no se cuenta ni se informa como diferencia.
-      if (netoLiquidado === null && base === 0) continue;
+      const ilegibles = celdasIlegibles(group, colByCode, c, netoCol);
+      if (netoLiquidado === null && base === 0 && ilegibles.length === 0) continue;
 
       const obraSocial = osCol ? norm(ficha?.[osCol]) : '';
       const categoria  = catCol ? norm(ficha?.[catCol]) : '';
@@ -862,7 +899,7 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
       const anticipoDistinto = hayPago && isDiff(difAnticipo, tolerancia)
         ? { pagado: anticipoPagado, descontado: anticipoDescontado,
             resto: residuo === null || !isDiff(residuo - difAnticipo, tolerancia) ? 0 : residuo - difAnticipo } : null;
-      if (anticipoDistinto && residuo !== null && !isDiff(residuo, tolerancia)) anticiposTapados.push(`${legajo} (${empresa.label})`);
+      if (anticipoDistinto && ilegibles.length === 0 && residuo !== null && !isDiff(residuo, tolerancia)) anticiposTapados.push(`${legajo} (${empresa.label})`);
       const cascada = cascadaDelMes(group, colByCode, cfg, {
         tasaRemu, tasaNoRemu, tasaAportes: teo.tasaAportes,
         antiguedadLiq, antiguedadTeo, presentismoLiq, presentismoTeo,
@@ -910,6 +947,17 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
         escalaOk: !escala ? null : escalaMatch !== null,
         detalle: detalleDeExtras(group, colByCode, cfg.codigos),
       };
+      if (ilegibles.length > 0) {
+        row.ilegibles = ilegibles;
+        if (ilegibles.some(i => i.col !== netoCol)) {
+          for (const k of IMPORTES_DEL_RECIBO) row[k] = null;
+          Object.assign(row, { cascada: [], detalle: [], devueltoDetalle: [] });
+          delete row.anticipoDistinto;
+          if ((c.sueldo || []).some(code => hasUnreadable(group, colByCode[code]))) Object.assign(row, { sueldoLiq: null, escalaMatch: null, escalaOk: null });
+        }
+        avisos.push(`${empresa.label}, legajo ${legajo}: no se puede leer ${textoDeIlegibles(ilegibles)}. `
+          + 'Quedó sin comparar. Corregilo en el Tabulado y volvé a ejecutar.');
+      }
       // Las marcas se calculan sobre la fila ya armada: son una lectura de lo
       // que quedó, no un dato más que haya que ir a buscar al Tabulado.
       row.marcas = marcasDelLegajo(row, cfg);
@@ -1011,7 +1059,9 @@ function bridgeDelRun(rows) {
   const residuo   = suma(r => r.residuo);
   const liquidado = suma(r => r.netoAjustado);
 
-  const sinComparar = rows.filter(r => r.residuo === null);
+  // El que tiene un concepto ilegible no entra acá: no se sabe por cuánto queda afuera. Lo dicen el titular y el aviso.
+  const sinComparar = rows.filter(r => r.residuo === null && r.netoTeorico !== null);
+  const porque = sinComparar.some(conIlegible) ? 'sin comparar' : 'sin neto liquidado';
   const pctSinExplicar = teorico !== 0 ? (Math.abs(residuo) / Math.abs(teorico)) * 100 : null;
 
   return {
@@ -1035,8 +1085,8 @@ function bridgeDelRun(rows) {
     },
     uncompared: sinComparar.length === 0 ? null : {
       label: sinComparar.length === 1
-        ? '1 legajo sin neto liquidado, por'
-        : `${sinComparar.length} legajos sin neto liquidado, por`,
+        ? `1 legajo ${porque}, por`
+        : `${sinComparar.length} legajos ${porque}, por`,
       amount: sinComparar.reduce((s, r) => s + (r.netoTeorico || 0), 0),
     },
   };
@@ -1130,7 +1180,8 @@ const textoDelAnticipo = ({ anticipoDistinto: a }) => `Se le pagó un anticipo d
 /** Las marcas de la ficha: lo que hay que saber del legajo antes de mirar los números. */
 function marcasDelLegajo(r, cfg) {
   const m = [];
-  if (r.residuo === null)   m.push({ label: 'Sin neto liquidado',        tone: 'warn' });
+  if (conIlegible(r))       m.push({ label: 'Un importe no se puede leer', tone: 'warn' });
+  else if (r.residuo === null) m.push({ label: 'Sin neto liquidado',     tone: 'warn' });
   if (fueraDeEscala(r))     m.push({ label: 'Básico fuera de escala',    tone: 'warn' });
   if (escalaSinVerificar(r)) m.push({ label: 'Básico sin verificar',     tone: 'warn' });
   if (r.escalaOk === true)  m.push({ label: `Básico en escala (${r.escalaMatch})`, tone: 'neutral' });
@@ -1142,7 +1193,8 @@ function marcasDelLegajo(r, cfg) {
   if (r.perfilJubilado && !r.jubilado) m.push({ label: 'Perfil de jubilado sin confirmar', tone: 'warn' });
   if (r.afiliado)           m.push({ label: `Afiliado ${fmt(r.tasas.afiliado)} %`, tone: 'info' });
   const n = r.cascada.length;
-  m.push(n === 0
+  // Con un concepto que no se puede leer no se armó el recibo: no se sabe si tuvo conceptos del mes.
+  if (r.netoTeorico !== null) m.push(n === 0
     ? { label: 'Sin conceptos del mes', tone: 'muted' }
     : { label: `${n} ${n === 1 ? 'concepto' : 'conceptos'} del mes`, tone: 'info' });
   if (r.netoTeoricoPrev === null) m.push({ label: 'Sin mes anterior cargado', tone: 'muted' });
@@ -1154,9 +1206,9 @@ function marcasDelLegajo(r, cfg) {
 /**
  * ¿Este básico quedó sin verificar? Es el del convenio cuya categoría no está en
  * la escala (o no llegó la escala). Al de fuera de convenio no se le pide: esa
- * escala no es la suya. `undefined` es una corrida vieja, no un dato que falte.
+ * escala no es la suya, ni al que tiene el sueldo ilegible, que ya se avisa. `undefined` es una corrida vieja, no un dato que falte.
  */
-const escalaSinVerificar = (r) => r.escalaOk === null && r.aplicaAcuerdo !== false;
+const escalaSinVerificar = (r) => r.escalaOk === null && r.aplicaAcuerdo !== false && r.sueldoLiq !== null;
 
 /** Vale cero de verdad: `null` es que no hay dato. */
 const enCero = (v) => typeof v === 'number' && Math.abs(v) <= REDONDEO_EPS;
@@ -1230,7 +1282,8 @@ const conceptosN = (n) => `${n} ${n === 1 ? 'concepto' : 'conceptos'}`;
 function balanceDe(results) {
   const rows = results.rows;
   const comparados   = rows.filter(r => r.residuo !== null).length;
-  const sinNeto      = rows.length - comparados;
+  const ilegibles    = rows.filter(conIlegible).length;
+  const sinNeto      = rows.length - comparados - ilegibles;
   const escala       = basicosFueraDeEscala(rows);
   const masivos      = escala.masivos.length;
   const sinVerificar = rows.filter(escalaSinVerificar).length;
@@ -1240,6 +1293,7 @@ function balanceDe(results) {
   if (sinEmpresa.length > 0) {
     pendientes.push(`${sinEmpresa.length === 1 ? 'no se controló' : 'no se controlaron'} ${sinEmpresa.map(e => e.empresa).join(' ni ')}`);
   }
+  if (ilegibles > 0) pendientes.push(`${legajosN(ilegibles)} sin comparar por un importe que no se puede leer`);
   if (sinNeto > 0) pendientes.push(`${legajosN(sinNeto)} sin neto para comparar`);
   if (masivos > 0) {
     pendientes.push(`${legajosN(masivos)} con el básico fuera de la escala del convenio en `
@@ -1258,12 +1312,13 @@ function balanceDe(results) {
     : `${conceptosN(conImporte.length)} con importe que el control no contempla: `
       + `${conImporte.slice(0, 3).map(x => x.titulo).join(', ')}${conImporte.length > 3 ? ` y ${conImporte.length - 3} más` : ''}`]
     .filter(Boolean);
-  return { comparados, sinNeto, escala, masivos, sueltos, notaSueltos, conImporte, notas, sinVerificar, sinEmpresa, pendientes };
+  return { comparados, ilegibles, sinNeto, escala, masivos, sueltos, notaSueltos, conImporte, notas, sinVerificar, sinEmpresa, pendientes };
 }
 
 /** Por qué no se pudo comparar ni un neto. */
-function motivoDeNada({ sinEmpresa, sinNeto }) {
+function motivoDeNada({ sinEmpresa, sinNeto, ilegibles }) {
   if (sinEmpresa.length > 0) return sinEmpresa.map(e => `${e.empresa}: ${e.motivo}`).join('; ');
+  if (ilegibles > 0) return `${legajosN(ilegibles)} sin comparar por un importe que no se puede leer en el Tabulado`;
   return sinNeto > 0 ? 'ningún legajo trae el neto liquidado en el Tabulado'
     : 'el Tabulado no trajo ningún legajo con neto. Revisá si es el archivo correcto y cómo se llama la columna del neto';
 }
@@ -1285,7 +1340,7 @@ export function summarizeControlNetos(results) {
   );
 
   const balance = balanceDe(results);
-  const { comparados, sinNeto, masivos, sueltos, notas, conImporte, sinVerificar, sinEmpresa, pendientes } = balance;
+  const { comparados, ilegibles, sinNeto, masivos, sueltos, notas, conImporte, sinVerificar, sinEmpresa, pendientes } = balance;
 
   // La tarjeta colapsada pinta badges, no frases: cada insight es
   // `{ type, label, value }` y un string suelto sale como "undefined undefined".
@@ -1305,6 +1360,9 @@ export function summarizeControlNetos(results) {
   }
   if (sinVerificar > 0) {
     insights.push({ type: 'warning', label: 'con el básico sin verificar', value: sinVerificar });
+  }
+  if (ilegibles > 0) {
+    insights.push({ type: 'warning', label: 'con un importe que no se puede leer', value: ilegibles });
   }
   if (sinNeto > 0) {
     insights.push({ type: 'warning', label: 'sin neto para comparar', value: sinNeto });
@@ -1336,8 +1394,8 @@ export function summarizeControlNetos(results) {
     // Sobre los que se pudieron comparar: el que no trae neto va en "Sin comparar", no como uno que cerró.
     unitsTotal: comparados,
     unitsWithDiff,
-    unitsUncompared: sinNeto,
-    ...coverageFlags({ compared: comparados, uncompared: sinNeto + sinVerificar + sinEmpresa.length }),
+    unitsUncompared: sinNeto + ilegibles,
+    ...coverageFlags({ compared: comparados, uncompared: sinNeto + ilegibles + sinVerificar + sinEmpresa.length }),
     // La paritaria sin aplicar no mueve el neto (se compensa con el AFA): sin este piso el control la
     // detectaba y salía en verde igual.
     ...(comparados > 0 && masivos > 0 ? { semaforoFloor: 'warn' } : {}),
@@ -1433,8 +1491,7 @@ const esc = (s) => String(s ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
 function fmt(v) {
-  if (v === null || v === undefined) return '—';
-  return Number(v).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  return v === null || v === undefined ? '—' : formatAmount(Number(v));
 }
 
 export function renderControlNetosResults(results, container) {
@@ -1604,6 +1661,7 @@ function renderResumen(results, host) {
   renderTiles(host, [
     { label: 'Legajos controlados', value: String(comparados),
       sub: esc(results.empresas.join(' · '))
+        + (balance.ilegibles > 0 ? ` · ${balance.ilegibles} con un importe que no se puede leer` : '')
         + (balance.sinNeto > 0 ? ` · ${balance.sinNeto} sin neto para comparar` : '')
         + (balance.sinEmpresa.length > 0 ? ` · sin controlar: ${esc(balance.sinEmpresa.map(e => e.empresa).join(', '))}` : '')
         + (fueraConvenio.length > 0 ? ` · ${fueraConvenio.length} fuera de convenio` : '') },
@@ -1811,7 +1869,7 @@ function renderFichas(results, host) {
     cascada: Array.isArray(r.cascada) ? r.cascada : [],
     marcas:  Array.isArray(r.marcas)  ? r.marcas  : [],
     devueltoDetalle: Array.isArray(r.devueltoDetalle) ? r.devueltoDetalle : [],
-    netoEsperado: r.netoEsperado ?? (r.netoTeorico + (r.explicado ?? 0)),
+    netoEsperado: r.netoEsperado ?? (r.netoTeorico === null ? null : r.netoTeorico + (r.explicado ?? 0)),
     tasas: r.tasas ?? { ...results.config.tasas, afiliado: 0, cec: 0, amecys: 0, delArchivo: false },
   }));
 
@@ -2027,6 +2085,8 @@ export function reciboDelLegajo(r, cfg) {
 
 /** El cuerpo de la ficha: la cascada del residuo, en el orden en que se lee. */
 function fichaBodyHtml(r, tol, results) {
+  // Sin poder leer un concepto no hay recibo que armar: se dice qué celda es.
+  if (conIlegible(r) && r.netoTeorico === null) return conclusionHtml(r, tol, {});
   const cfg = results.config;
   const tira = [
     { label: 'Neto teórico',            valor: fmt(r.netoTeorico) },
@@ -2106,6 +2166,13 @@ function fichaBodyHtml(r, tol, results) {
  * igual de solo que antes para resolverla.
  */
 function conclusionHtml(r, tol, { explica, causa, varios }) {
+  if (conIlegible(r)) {
+    return `<div class="netos-conclusion netos-conclusion--warn">
+      <span aria-hidden="true">⚠</span>
+      <span>El Tabulado trae ${esc(textoDeIlegibles(r.ilegibles))}, que no se puede leer como importe, así que este
+      legajo quedó sin comparar. Corregilo en el archivo y volvé a ejecutar.</span>
+    </div>`;
+  }
   if (r.residuo === null) {
     return `<div class="netos-conclusion netos-conclusion--warn">
       <span aria-hidden="true">⚠</span>
@@ -2245,7 +2312,7 @@ function renderRubro(results, host) {
   draw();
 }
 
-function tablaRubroHtml(rows, maxDiff, tol) {
+export function tablaRubroHtml(rows, maxDiff, tol) {
   // El rótulo de cada banda va dentro de un `<span>` sticky: al scrollear a la
   // derecha, sin eso se mete abajo de las dos columnas congeladas y desaparece
   // —y la banda ES la idea de esta vista.
@@ -2278,8 +2345,9 @@ function tablaRubroHtml(rows, maxDiff, tol) {
   // Se totaliza TODA columna de importe, no sólo las de cierre: es lo que hace
   // que la vista se llame "por rubro" — el analista compara el total de
   // antigüedad del mes contra el del mes pasado, no sólo el del neto.
+  // Si ninguna fila trae el dato, el total tampoco: un 0,00 abajo de una columna de «—» parece un importe.
   const totales = RUBROS.slice(2).map(c => {
-    const suma = rows.reduce((a, r) => a + (r[c.key] ?? 0), 0);
+    const suma = rows.some(r => (r[c.key] ?? null) !== null) ? rows.reduce((a, r) => a + (r[c.key] ?? 0), 0) : null;
     if (c.dif) return `<td class="num netos-dif-h">${fmt(suma)}</td>`;
     return `<td class="num${c.cierre ? ' netos-cierre' : ''}">${fmt(suma)}</td>`;
   }).join('');
@@ -2291,7 +2359,7 @@ function tablaRubroHtml(rows, maxDiff, tol) {
         <tr>${rubros}</tr>
       </thead>
       <tbody>${body}</tbody>
-      <tfoot><tr><td colspan="2">TOTAL — ${rows.length} legajos</td>${totales}</tr></tfoot>
+      <tfoot><tr><td colspan="2">TOTAL — ${legajosN(rows.length)}</td>${totales}</tr></tfoot>
     </table>
   `;
 }
@@ -2321,7 +2389,7 @@ const exportRows = (results) => results.rows.map(r => ([
   r.remuTeo, r.noRemuTeo, r.retencionesTeo, r.netoTeorico,
   r.netoLiquidado, r.devuelto, r.netoAjustado,
   r.explicado, r.residuo, r.excedenteTope,
-  r.escalaOk === null ? (llegoLaEscala(results) ? 'sin categoría en la escala' : 'no llegó la escala') : r.escalaOk ? r.escalaMatch
+  r.sueldoLiq === null ? 'sueldo ilegible' : r.escalaOk === null ? (llegoLaEscala(results) ? 'sin categoría en la escala' : 'no llegó la escala') : r.escalaOk ? r.escalaMatch
     : fueraDeEscala(r) ? 'fuera de escala' : 'no se le pide la escala',
   r.netoTeoricoPrev, r.variacionMes,
 ]));

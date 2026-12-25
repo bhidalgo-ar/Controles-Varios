@@ -6,7 +6,7 @@
 
 import {
   getClients, getInactiveClients, createClient, hideClient, unhideClient, deleteClient, getControlRuns, getControlRunResults,
-  getControlConfigsForClient, exportDbBackup, importDbBackup, inspectDbBackup, countStoredData, getConfig, isStorageFullError,
+  getControlConfigsForClient, exportDbBackupFile, readBackupFile, importDbBackup, inspectDbBackup, countStoredData, getConfig, isStorageFullError,
   previewClientCode,
 } from '../db.js';
 import { showToast, showConfirm } from './toast.js';
@@ -15,7 +15,7 @@ import { DEFAULT_SEMAFORO_THRESHOLD_PCT } from '../controls/semaforo.js';
 import { latestResultByControl } from '../controls/runCompleteness.js';
 import { estadoDelMes, GRUPOS, porDondeEmpieza, tierDelMes } from '../controls/carteraDelMes.js';
 import { clienteParecido } from '../utils/clienteParecido.js';
-import { periodToLabel, currentPeriod, previousPeriod, nextPeriod } from '../utils/dates.js';
+import { periodToLabel, currentPeriod, previousPeriod, nextPeriod, dateSuffix } from '../utils/dates.js';
 import { mesElegido, elegirMes } from '../utils/mesElegido.js';
 import { renderHelpPopover, CONTROL_HELP } from './helpPopover.js';
 import { downloadBlob } from '../utils/exportData.js';
@@ -447,11 +447,14 @@ export async function buildClientRowData(client, period, thresholdPct) {
   // La última que dejó resultados; una cancelada sólo se nombra si no hay otra.
   const statusRun = runsWithRows.find(r => r.rows.length > 0)?.run || runsWithRows[0]?.run || null;
 
-  // «Resultados» abre la corrida que explica el color del mes: la del peor control y, a igual color, la última.
-  const resultsRun = summaries.reduce((worst, s) => {
+  // La del peor control y, a igual color, la última.
+  const corridaDelPeor = (lista) => lista.reduce((worst, s) => {
     const diff = worst ? TIER_WEIGHT[s.tier] - TIER_WEIGHT[worst.tier] : -1;
     return diff < 0 || (diff === 0 && (s.run.createdAt || '') > (worst.run.createdAt || '')) ? s : worst;
-  }, null)?.run || statusRun;
+  }, null)?.run;
+  // «Resultados» abre la corrida que explica el color del mes; «Seguir revisando», la peor de las que faltan revisar.
+  const resultsRun = corridaDelPeor(summaries) || statusRun;
+  const pendingRun = corridaDelPeor(summaries.filter(s => !s.run.isDefinitive)) || resultsRun;
 
   const { grupo, tier, texto } = estadoDelMes(summaries, runsWithRows.length > 0);
   const dateSourceRun = statusRun || allRuns[0] || null;
@@ -460,7 +463,7 @@ export async function buildClientRowData(client, period, thresholdPct) {
       + `${fmtRelativeShort(dateSourceRun.createdAt)}, ${dateSourceRun.isDefinitive ? 'definitiva' : 'en borrador'}`
     : '';
 
-  return { client, period, resultsRun, grupo, status: { tier, label: texto }, lastRunText, allRuns,
+  return { client, period, resultsRun, pendingRun, grupo, status: { tier, label: texto }, lastRunText, allRuns,
     empieza: porDondeEmpieza(client, allRuns, new Map(configs.map(c => [c.controlId, c]))) };
 }
 
@@ -469,7 +472,7 @@ export async function buildClientRowData(client, period, thresholdPct) {
 // inicio por eso. Lo ya leído queda en memoria mientras la app esté abierta; si cambian las corridas del mes, se lee de nuevo.
 
 const HISTORIAL = 6;
-const TEXTO_TIER = { ok: 'sin diferencias', warn: 'dentro del umbral', error: 'con diferencias', unchecked: 'sin controlar', neutral: 'sólo reportes' };
+const TEXTO_TIER = { ok: 'sin diferencias', warn: 'dentro del umbral, con avisos, o no se pudo comparar todo', error: 'con diferencias', unchecked: 'sin controlar', neutral: 'sólo reportes' };
 const mesesLeidos = new Map();
 
 function periodosDelHistorial(period) {
@@ -508,9 +511,9 @@ const SOURCE_SYSTEM_LABEL = { meta4: 'Meta4', axton: 'Axton' };
 const PAQUETE_DE = { meta4: { nombre: 'Paquete Meta4', ruta: '#/paquete-meta4' }, axton: { nombre: 'Paquete de Axton', ruta: '#/paquete-axton' } };
 
 /** El botón de la fila: lo que sigue en este cliente. */
-function proximoPaso({ client, grupo, empieza, resultsRun }) {
+function proximoPaso({ client, period, grupo, empieza, resultsRun, pendingRun }) {
   if (grupo === 'cerrado') return { texto: 'Ver resultados', href: `#/control-results/${resultsRun.id}`, secundario: true };
-  if (grupo === 'revision') return { texto: 'Seguir revisando', href: `#/control-results/${resultsRun.id}` };
+  if (grupo === 'revision') return { texto: 'Seguir revisando', href: `#/control-results/${pendingRun.id}` };
   return empieza === 'paquete' ? { texto: 'Subir el paquete', href: `${(PAQUETE_DE[client.sourceSystem] || PAQUETE_DE.meta4).ruta}/${client.id}` } : { texto: 'Elegir controles', href: `#/controls/${client.id}` };
 }
 
@@ -558,13 +561,15 @@ function renderClientRow(r) {
   `;
 }
 
+const sinAcentos = (s) => String(s).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
 /** Los filtros por estado y el buscador. Esconden filas ya dibujadas: no vuelven a leer nada. */
 function wireFiltros(container, rows, state) {
   const aplicar = () => {
-    const busca = state.busca.trim().toLowerCase();
+    const busca = sinAcentos(state.busca.trim());
     let ven = 0;
     for (const r of rows) {
-      const va = (state.grupo === 'todos' || r.grupo === state.grupo) && `${r.client.name} ${r.client.code}`.toLowerCase().includes(busca);
+      const va = (state.grupo === 'todos' || r.grupo === state.grupo) && sinAcentos(`${r.client.name} ${r.client.code}`).includes(busca);
       container.querySelector(`[data-client-id="${r.client.id}"]`).hidden = !va;
       if (va) ven++;
     }
@@ -634,12 +639,17 @@ function attachRowEvents(container, r, root, state) {
 }
 
 async function bajarRespaldo() {
-  const backup = await exportDbBackup();
-  const stamp = backup.exportedAt.slice(0, 19).replace(/[:T]/g, '-');
-  downloadBlob(
-    new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }),
-    `controles-nomina-respaldo-${stamp}.json`
-  );
+  const ahora = new Date();
+  const dia = dateSuffix(ahora).replace(/^(....)(..)/, '$1-$2-');
+  const cerrarAviso = showToast('Armando el respaldo. Si hay muchas corridas puede tardar.', 'info', 0);
+  try {
+    downloadBlob(await exportDbBackupFile(), `controles-nomina-respaldo-${dia}-${ahora.toTimeString().slice(0, 8).replace(/:/g, '-')}.json`);
+  } catch (err) {
+    console.error('[clientsList] No se pudo armar el respaldo:', err);
+    throw err;
+  } finally {
+    cerrarAviso();
+  }
 }
 
 async function handleBackupExport() {
@@ -652,8 +662,9 @@ async function handleBackupExport() {
   try {
     await bajarRespaldo();
     showToast('Respaldo descargado.', 'success');
-  } catch (err) {
-    showToast(`Error al exportar el respaldo: ${err.message}`, 'danger');
+  } catch {
+    showToast('No se pudo armar el respaldo y no se bajó nada. Lo que tenés guardado sigue como estaba. '
+      + 'Cerrá otras pestañas, recargá la página y probá de nuevo. Si sigue pasando, avisá antes de borrar algo.', 'danger', 0);
   }
 }
 
@@ -667,11 +678,14 @@ async function handleBackupImport(e) {
   if (!file) return;
 
   let backup;
+  const cerrarAviso = showToast('Leyendo el respaldo. Si es grande puede tardar.', 'info', 0);
   try {
-    backup = JSON.parse(await file.text());
+    backup = await readBackupFile(file);
   } catch {
     showToast('No se restauró nada: el archivo elegido no es un respaldo, o está dañado y no se puede leer.', 'danger', 0);
     return;
+  } finally {
+    cerrarAviso();
   }
 
   try {
@@ -701,16 +715,17 @@ async function handleBackupImport(e) {
     if (hayAlgo) {
       try {
         await bajarRespaldo();
-      } catch (err) {
+      } catch {
         const igual = await showConfirm(
-          `No se pudo bajar el respaldo de lo que tenés ahora (${err.message}). Si seguís, lo actual se pierde y no se puede recuperar.`,
+          'No se pudo bajar el respaldo de lo que tenés ahora. Si seguís, lo actual se pierde y no se puede recuperar.',
           { type: 'danger', confirmLabel: 'Restaurar igual' }
         );
         if (!igual) return;
       }
     }
 
-    await importDbBackup(backup);
+    const cerrarRestaurando = showToast('Restaurando el respaldo. No cierres la página.', 'info', 0);
+    try { await importDbBackup(backup); } finally { cerrarRestaurando(); }
     showToast('Respaldo restaurado. Recargando…', 'success');
     setTimeout(() => window.location.reload(), 900);
   } catch (err) {
@@ -771,6 +786,7 @@ export function nombreConfig({ clientCode, controlId }) {
 }
 
 export const NOMBRE_CAMPO_CLIENTE = {
+  name: 'nombre',
   legajoKeyMode: 'cómo se compara el legajo',
   diffTolerance: 'monto de diferencia',
   meta4Clave: 'clave del paquete Meta4',

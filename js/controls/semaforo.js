@@ -33,7 +33,7 @@ export function computeSemaforoStatus(unitsWithDiff, unitsTotal, thresholdPct = 
  *   - `summary.sinControlar: true` → 'unchecked' ("Sin controlar"). Lo declara el control que no
  *     corrió o que corrió sin poder comparar a nadie. NO es rojo —el rojo significa "hay
  *     diferencias"— y tampoco cuenta como aprobado: es un estado propio (D-118).
- *   - `status: 'error'` cortocircuita a 'error'; sin `unitsTotal` → 'info'.
+ *   - `status: 'error'` cortocircuita a 'error'; sin `unitsTotal` → 'info', o 'warn' si el control declaró ese piso.
  *   - `unitsTotal: 0` sin diferencias ni piso declarado → 'unchecked': no miró a nadie (D-140).
  *   - si no, `computeSemaforoStatus` sobre la unidad declarada.
  *   - `summary.semaforoFloor: 'warn'` (opcional) impide el verde: lo declara el
@@ -57,7 +57,8 @@ export function semaforoTierOf(summary, thresholdPct = DEFAULT_SEMAFORO_THRESHOL
   if (!summary) return 'info';
   if (summary.sinControlar) return 'unchecked';
   if (summary.status === 'error') return 'error';
-  if (summary.unitsTotal == null) return 'info';
+  // El que genera un reporte no cuenta unidades, pero puede pedir que no lo suban todavía: eso no va en gris (D-184).
+  if (summary.unitsTotal == null) return summary.semaforoFloor === 'warn' ? 'warn' : 'info';
   // Red de contención (D-140): contó en su unidad y no hubo ninguna. Cero sobre cero no es "todo bien", es
   // que no se miró a nadie. El control que sabe explicar ese cero lo hace con `semaforoFloor`.
   if (summary.unitsTotal === 0 && !summary.unitsWithDiff && !summary.semaforoFloor) return 'unchecked';

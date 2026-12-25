@@ -30,7 +30,7 @@ import { resolveClientTolerance, stampTolerance } from '../controls/tolerance.js
 import { armarPaquete, evaluarNecesidades, NECESIDADES, diagnosticoNeto, validarNetoParaGuardar, META4_ANCLAS, ARCHIVOS_PERIODO } from '../controls/meta4Paquete.js';
 import { PARAMETROS_CONFIG_ID, PARAM_DEFS, textoValor } from '../controls/meta4Parametros.js';
 import { renderMeta4ParametrosEditor } from './meta4ParametrosEditor.js';
-import { PAQUETE_TABLAS, leerCarga, tablaDeArchivo, clienteCoincide, leerNombreCarpeta, motivoFrenoCliente, vinoVacia, tablasRotas } from '../parsers/meta4PaqueteParser.js';
+import { PAQUETE_TABLAS, leerCarga, tablaDeArchivo, clienteCoincide, leerNombreCarpeta, motivoFrenoCliente, vinoVacia, tablasRotas, comoLlego, avisoOtroMes } from '../parsers/meta4PaqueteParser.js';
 import { leerArchivoAxton, juntarArchivosAxton, REPORTES_AXTON } from '../parsers/axtonPaqueteParser.js';
 import { armarTablasAxton, evaluarAxton, parametrosParaAxton, resultadoEnAxton, PARAMETROS_EN_AXTON } from '../controls/axtonPaquete.js';
 import { toNum, formatAmount } from '../utils/currency.js';
@@ -250,6 +250,8 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
     if (r?.period && r.period !== state.period) {
       out.push(`El paquete es de ${periodToLabel(r.period)} y vas a controlar ${periodToLabel(state.period)}.`);
     }
+    const otroMes = avisoOtroMes(state.carga.carpeta, r?.period);
+    if (otroMes) out.push(otroMes);
     for (const e of r?.errores || []) out.push(`La extracción informó un error: ${typeof e === 'string' ? e : JSON.stringify(e)}`);
     if (state.avisoEmpresas) out.push(state.avisoEmpresas);
     for (const e of state.carga.errores) out.push(e);
@@ -337,8 +339,8 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
     const c = state.carga;
     const filas = Object.entries(PAQUETE_TABLAS).map(([t, def]) => {
       let badge;
-      if (!c.tablas[t]) badge = '<span class="badge badge--neutral">No vino en este paquete. Si lo necesitás, pedilo de nuevo en monday.</span>';
-      else if (c.cortadas?.[t]) badge = `<span class="badge badge--danger">llegó cortada: ${esc(c.cortadas[t])}</span>`;
+      if (c.cortadas?.[t]) badge = `<span class="badge badge--danger">${esc(comoLlego(c.cortadas[t]))}</span>`;
+      else if (!c.tablas[t]) badge = '<span class="badge badge--neutral">No vino en este paquete. Si lo necesitás, pedilo de nuevo en monday.</span>';
       else if (vinoVacia(t, c.tablas[t])) badge = '<span class="badge badge--danger">vino vacía: vale como si no hubiera venido</span>';
       else if (c.faltantesPorTabla[t]) badge = `<span class="badge badge--danger">le faltan ${esc(c.faltantesPorTabla[t].join(', '))}</span>`;
       else badge = `<span class="badge badge--success">${fmtInt(c.tablas[t].length)} filas</span>`;

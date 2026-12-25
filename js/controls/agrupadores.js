@@ -17,6 +17,7 @@ import { runMatching } from '../matching.js';
 import { computeInsights } from '../insights.js';
 import { resumenStats } from './resumenStats.js';
 import { coverageFlags } from './semaforo.js';
+import { DEFAULT_DIFF_TOLERANCE, isDiff } from './tolerance.js';
 import { makeLegajoKey } from '../utils/legajo.js';
 import { formatAmount, formatDiff, formatDiffText, formatPct, redondear } from '../utils/currency.js';
 import {
@@ -305,7 +306,7 @@ export function renderAgrupadoresResults(results, container) {
   });
 }
 
-function buildPlanillaRows(results) {
+export function buildPlanillaRows(results) {
   const { resultsPorGrupo, grouperDefs } = results;
   const porLegajo = new Map();
 
@@ -589,6 +590,16 @@ function renderAgrupadoresFichas(panel, { fichas, results }) {
   });
 }
 
+/**
+ * ¿En algún agrupador el TOTAL de la diferencia no da Nómina − Resumen? Pasa
+ * cuando hay un legajo sin comparar: suma en su columna y no en la diferencia.
+ */
+export function totalNoEsLaResta(rows, grouperDefs) {
+  const total = (key) => rows.reduce((s, r) => s + (r[key] ?? 0), 0);
+  return (grouperDefs || []).some(({ id }) =>
+    isDiff(total(`nom_${id}`) - total(`res_${id}`) - total(`dif_${id}`), DEFAULT_DIFF_TOLERANCE));
+}
+
 function celdaDiferencia(r, g, maxDif) {
   const f = r.porGrupo[g.id];
   if (!f || r.soloEnNomina || r.soloEnResumen) {
@@ -664,7 +675,8 @@ function renderAgrupadoresPlanilla(panel, results) {
     footnote: (shown) => `Mostrando ${shown.length} de ${rows.length} legajo${rows.length === 1 ? '' : 's'}. `
       + `Una banda por agrupador; la diferencia es nómina menos resumen. `
       + `«—» es que ese agrupador no tiene ningún concepto liquidado, no un cero. `
-      + `Un legajo que está en un solo archivo sale en «Sin comparar».`,
+      + `Un legajo que está en un solo archivo sale en «Sin comparar».`
+      + (totalNoEsLaResta(shown, grouperDefs) ? ' El TOTAL de «Diferencia» suma sólo lo comparado.' : ''),
   });
 }
 

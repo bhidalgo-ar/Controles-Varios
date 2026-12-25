@@ -577,6 +577,9 @@ export function readTotalesConcepto(arrayBuffer) {
     // La clave `cantidad` sólo existe si el reporte trae la columna: así el
     // control distingue "no está en el archivo" de "vino vacía" (D-065).
     if (idx.cantidad !== undefined) row.cantidad = toNum(celdas[idx.cantidad]);
+    // Las medidas con algo escrito que no se puede leer, para el control que suma las liquidaciones (D-184).
+    const sinLeer = ['importe', 'cantidad'].filter(m => idx[m] !== undefined && isUnreadableAmount(celdas[idx[m]]));
+    if (sinLeer.length > 0) row.sinLeer = sinLeer;
 
     parsedRows.push(row);
     legajos.add(legajoKey(legajo));

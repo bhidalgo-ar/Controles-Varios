@@ -13,7 +13,7 @@ globalThis.XLSX = XLSXmod;
 globalThis.document = { addEventListener: () => {} };
 globalThis.window   = { matchMedia: () => ({ matches: false }), addEventListener: () => {} };
 
-const { armarPaquete } = await import('./js/controls/meta4Paquete.js');
+const { armarPaquete: _armarPaquete } = await import('./js/controls/meta4Paquete.js');
 const {
   calcularPlanilla10: _calcularPlanilla10, calcularPlanilla12: _calcularPlanilla12, leerPlanillas, mesDeTexto, resolverCriterios, criterioValido, clientesConFormato,
   NECESIDADES_PLANILLAS, TITULOS_PLANILLAS, PARAMETROS_PLANILLAS, COLUMNAS_PLANILLAS, ARCHIVOS_PLANILLAS,
@@ -30,13 +30,17 @@ function assert(desc, val, detalle) {
 
 // Cada corrida que arma este test pasa por la regla de `legajosAlerta` (tests/helpers/legajosAlerta.js).
 const { legajosAlertaIncoherente, corridasRevisadas } = await import('./tests/helpers/legajosAlerta.js');
-const revisarLegajos = (r) => {
+const { vigilar, sinDeclarar } = await import('./tests/helpers/tablasLeidas.js');
+const armarPaquete = (...a) => vigilar(_armarPaquete(...a));
+const revisarLegajos = (corrida) => {
+  const { res: r, tablas } = sinDeclarar(corrida);
+  if (tablas.length) assert(`${r.controlId} declara todas las tablas que lee`, false, tablas);
   const problema = legajosAlertaIncoherente(r);
   if (problema) assert(`legajosAlerta de ${r?.controlId || 'un control'} coincide con sus alertas`, false, problema);
   return r;
 };
-const calcularPlanilla10 = (...a) => revisarLegajos(_calcularPlanilla10(...a));
-const calcularPlanilla12 = (...a) => revisarLegajos(_calcularPlanilla12(...a));
+const calcularPlanilla10 = (...a) => revisarLegajos(() => _calcularPlanilla10(...a));
+const calcularPlanilla12 = (...a) => revisarLegajos(() => _calcularPlanilla12(...a));
 
 // ── Armado de libros y de paquetes ───────────────────────────────────────────
 
