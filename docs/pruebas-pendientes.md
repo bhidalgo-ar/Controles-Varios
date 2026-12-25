@@ -1220,6 +1220,21 @@ total general. **Falta que un analista lo corra en pantalla.** Los resultados co
 
 **Detalle:** D-169, D-170.
 
+## 10 quaterdecies · Paquete de Axton (D-178) — nuevo al 2026-12-24
+
+**Qué es.** Los controles del paquete, con los reportes que se bajan a mano de Axton. Menú ⋯ del cliente, «Paquete de Axton»; en Piano, el enlace
+de arriba en «Paquete Meta4».
+
+| Probá | Está bien si | Está mal si |
+| --- | --- | --- |
+| Soltar la carpeta con los reportes de POP 11/2026 | Tarda unos quince segundos, dice cuál va leyendo, y en «Ver qué se leyó» el neto de cada mes es el de Axton | Un mes no aparece, o el neto no coincide |
+| Escribir el tope de aportes del mes y tocar «Guardar» | Aportes con tope pasa a «Corren» y el tope queda cargado la próxima vez | Lo pide de nuevo |
+| Correr | Nueve controles; los números de la spec, §5 | Otro número con los mismos archivos |
+| Leer los controles que no corren | Dice qué reporte de Axton falta y de qué mes | Habla de Meta4 o de una tabla |
+| Soltar un mes sin la columna F.R.P. | Corre y avisa que tomó el último día del mes | No avisa |
+
+**Lo que espera una decisión.** Spec `importador-paquete-axton.md` §7.
+
 ## 11 · Lo que NO deja nada para probar (para que no lo busques)
 
 Varios de los PRs recientes son documentación o andamiaje interno. **Ninguno cambia lo que ves en la

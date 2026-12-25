@@ -1919,7 +1919,7 @@ const sinBanco = (b) => { const s = String(b ?? '').trim(); return !s || (/^\d+$
 const MAYORIA_BANCO = 0.6;
 
 /**
- * 06: el mismo CBU o el mismo CUIL en dos legajos (D-175). Una persona con dos
+ * 06: el mismo CBU o el mismo CUIL en dos legajos (D-180). Una persona con dos
  * legajos (pluriempleo, reingreso) repite las dos cosas y está bien: lo que se
  * marca es la misma cuenta en personas distintas, y el mismo CUIL cobrando dos
  * veces en la misma empresa. Se mira a quien cobró en el mes contra todos los
@@ -2849,7 +2849,7 @@ export const runM4pPlanillaAusencias = deOtroArchivo('m4p_planilla_ausencias',
   (p, period, notas, mapping) => calcularPlanilla12(p, period, contextoPlanilla(notas, mapping), mapping.archivos?.planilla || []));
 export const runM4pAcreditacion = deOtroArchivo('m4p_acreditacion',
   (p, period, notas, mapping) => calcularAcreditacion(p, period, notas, mapping.archivos?.acreditacion || []));
-// 23, 24 y 25 (D-175).
+// 23, 24 y 25 (D-180).
 export const runM4pSac = deOtroArchivo('m4p_sac', calcularSac);
 export const runM4pConceptoFalta = deOtroArchivo('m4p_concepto_falta', calcularConceptoFalta);
 export const runM4pAumentoSinRetro = deOtroArchivo('m4p_aumento_sin_retro', calcularAumentoSinRetro);
@@ -2885,7 +2885,8 @@ function insightsParametros(results) {
 /** "Corrió con menos": lo que el control no miró porque al paquete le faltó algo opcional. */
 function textoSinMirar(results) {
   const xs = results.sinMirar || [];
-  return xs.length ? `Corrió con menos: ${xs.join('; ')} (al paquete le faltó una tabla o columna que no es imprescindible).` : null;
+  const porQue = results.sistema === 'axton' ? 'no sale en los reportes de Axton que se subieron' : 'al paquete le faltó una tabla o columna que no es imprescindible';
+  return xs.length ? `Corrió con menos: ${xs.join('; ')} (${porQue}).` : null;
 }
 function insightsSinMirar(results) {
   const t = textoSinMirar(results);

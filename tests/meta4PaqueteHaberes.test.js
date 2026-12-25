@@ -1,5 +1,5 @@
 // meta4PaqueteHaberes.test.js — Controles 23 (SAC liquidado contra recalculado), 24 (concepto que falta) y
-// 25 (aumento sin retroactivo) del paquete Meta4, y el CBU o CUIL repetido del 06 (D-175). Un caso por regla.
+// 25 (aumento sin retroactivo) del paquete Meta4, y el CBU o CUIL repetido del 06 (D-180). Un caso por regla.
 // Correr desde la raíz del proyecto:
 //   node --input-type=module < tests/meta4PaqueteHaberes.test.js
 //

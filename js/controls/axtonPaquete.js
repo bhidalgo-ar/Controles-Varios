@@ -17,7 +17,8 @@
 //     haberes salen de los totales del recibo, así que siguen bien; lo que falta se avisa.
 
 import { makeLegajoKey } from '../utils/legajo.js';
-import { leerLiquidacion } from '../parsers/axtonPaqueteParser.js';
+import { leerLiquidacion, mesTxt } from '../parsers/axtonPaqueteParser.js';
+import { NECESIDADES, META4_ANCLAS, evaluarNecesidades } from './meta4Paquete.js';
 
 /** Qué suma cada grupo de Axton. */
 const GRUPOS = [[/^remunerativ/, 'rem'], [/^exent/, 'exe'], [/^retenci/, 'ret'], [/^salario familiar/, 'exe'], [/^patronal/, 'pat']];
@@ -61,6 +62,38 @@ const TOTALES = [
   ['T_EXE_OS', 5, 'No remunerativos con aporte de obra social'],
 ];
 const ID_NETO = '9000';
+/** Los controles que ningún reporte de los que se leen alcanza a cubrir: control → qué falta. */
+export const TODAVIA_NO_AXTON = {
+  m4p_aportes_sac: 'los días trabajados del semestre no salen en ninguno de los reportes que se leen',
+  m4p_siradig: 'todavía no se lee lo que Axton tiene cargado del SIRADIG',
+  m4p_cargas_familia: 'todavía no se leen las cargas de familia de Axton',
+  m4p_parametros_vigencia: 'ninguno de los reportes que se leen trae desde cuándo vale cada parámetro',
+  m4p_novedades: 'todavía no se lee la Consulta de novedades de Axton',
+  m4p_planilla_novedades: 'todavía no se lee la Consulta de novedades de Axton',
+  m4p_ausentismo: 'todavía no se lee el Reporte de Licencias de Axton',
+  m4p_planilla_ausencias: 'todavía no se lee el Reporte de Licencias de Axton',
+  m4p_forzados: 'todavía no se lee el Reporte de Conceptos de Axton',
+  m4p_desglosada: 'todavía no se lee acá el asiento de Axton',
+};
+/** Lo que un control mira de menos con Axton, siempre. Va en la pantalla y en el resultado. */
+const SALVEDADES_AXTON = {
+  m4p_aportes: ['no reconoce a los jubilados, porque los reportes que se leen no dicen la condición previsional'],
+  m4p_bancarios: ['toma a todos como que cobran por transferencia, porque el Tabulado no trae la forma de cobro'],
+  m4p_negativos: ['mira los totales del recibo, no los acumuladores de Axton'],
+  m4p_contribuciones: ['marca lo que cambió de un mes al otro; no recalcula la ART ni los aportes sindicales'],
+  m4p_acreditacion: ['si el archivo es el Listado de Acreditación de Axton, prueba lo que se mandó a pagar y no lo que pagó el banco'],
+};
+/** Con qué dato de Axton se arma cada tabla que puede faltar. */
+const FALTA_TABLA = {
+  acumulado_largo: 'el Tabulado del mes', conceptos: 'el Tabulado del mes', totales: 'el Tabulado del mes', normas: 'el Tabulado del mes',
+  fases_alta: 'la fecha de ingreso (columna «Ingreso» del Tabulado o el Reporte de Legajos)',
+  hist_empresas: 'la fecha de ingreso (columna «Ingreso» del Tabulado o el Reporte de Legajos)',
+  datos_pago: 'el banco y el CBU (columnas del Tabulado)', formas_pago: 'el banco y el CBU (columnas del Tabulado)',
+  hist_contratos: 'el Reporte de Legajos con la columna «F. vto. per. prueba»',
+};
+/** Los parámetros del cliente que valen igual en Axton. Los demás nombran conceptos, columnas o empresas de Meta4. */
+export const PARAMETROS_EN_AXTON = ['umbral_neto_pct', 'tope_proporcional_ingreso_baja', 'acredita_por_cuil'];
+
 /** Números que en Meta4 quieren decir otra cosa: un concepto de Axton con el mismo número se corre para no confundirse. */
 const RESERVADOS = new Set([ID_NETO, ...EQUIVALENCIAS_AXTON.map(e => e.meta4), '606', '3614', '3624', '3811', '3821', '3814', '3824',
   '4992', '4993', '4994', '5054', '5055', '5056', '5057', '5058', '5059', '6034']);
@@ -131,21 +164,26 @@ export function armarTablasAxton({ meses, legajos = null }, { period, legajoKeyM
 
   for (const m of meses) {
     if (!m.tabulado) {
-      avisos.push(`${m.period}: vino el Totales de Concepto sin el Tabulado. Sin la fecha de pago el mes no entra.`);
+      avisos.push(`${mesTxt(m.period)}: REVISAR, vino el Totales de Concepto sin el Tabulado, que es el que dice qué recibos se pagaron. El mes no entra.`);
       continue;
     }
     const faltan = Object.entries(TOTALES_RECIBO).filter(([key]) => !m.tabulado.parseMetadata.totalizadores.some(t => t.key === key)).map(([, n]) => n);
     if (faltan.length) {
-      avisos.push(`${m.period}: REVISAR, el Tabulado no trae ${faltan.join(', ')}. Sin esos totales no se puede probar cada recibo y el mes no entra.`);
+      avisos.push(`${mesTxt(m.period)}: REVISAR, el Tabulado no trae ${faltan.join(', ')}. Sin esos totales no se puede probar cada recibo y el mes no entra.`);
       continue;
     }
-    const info = { period: m.period, fuente: m.totales ? 'totales' : 'tabulado', recibos: 0, legajos: 0, neto: 0, corridos: 0 };
+    const info = { period: m.period, fuente: m.totales ? 'totales' : 'tabulado', sinFecha: !m.tabulado.parseMetadata.fichaPresente.includes('fechaPago'),
+      cantidades: m.totales ? true : m.tabulado.parseMetadata.cantidadesDisponibles, recibos: 0, legajos: 0, neto: 0, corridos: 0 };
     const meta = m.tabulado.parseMetadata;
     // 1. Los recibos, del Tabulado.
     const recibos = new Map();            // 'legajo|liquidación' → recibo
     const clavesLiq = new Set();
     const sinFecha = [], repetidos = [];
-    for (const r of m.tabulado.parsedRows) {
+    // Un diseño sin la columna F.R.P.: todos los reportes de Axton filtran por período, así que el recibo es de ese mes igual. La
+    // fecha se toma al último día y se dice. Si la columna vino y falta en algún recibo, ése queda afuera: puede no estar pagado.
+    const sinColumnaFecha = info.sinFecha;
+    for (const fila of m.tabulado.parsedRows) {
+      const r = sinColumnaFecha ? { ...fila, fecha_pago: ultimoDia(m.period) } : fila;
       const liq = leerLiquidacion(r.liquidacion);
       const k = `${keyFn(r.legajo)}|${liq.clave}`;
       clavesLiq.add(liq.clave);
@@ -164,12 +202,14 @@ export function armarTablasAxton({ meses, legajos = null }, { period, legajoKeyM
         cuentas.get(c).push({ pago: r.fecha_pago, period: m.period, cbu: r.cbu || '', banco: r.banco || '' });
       }
     }
+    if (sinColumnaFecha) {
+      avisos.push(`${mesTxt(m.period)}: el Tabulado se bajó con un diseño sin la fecha de pago (columna F.R.P.). Todos sus recibos se toman como pagados el ${ultimoDia(m.period).split('-').reverse().join('/')}.`);
+    }
     if (sinFecha.length) {
-      avisos.push(`${m.period}: ${plural(sinFecha.length, 'recibo', 'recibos')} del Tabulado sin fecha de pago (columna F.R.P.) quedaron afuera`
-        + `${sinFecha.length === m.tabulado.parsedRows.length ? ': el Tabulado se bajó con un diseño que no la trae y el mes no entra' : ` (legajos ${lista(sinFecha)})`}.`);
+      avisos.push(`${mesTxt(m.period)}: REVISAR, ${plural(sinFecha.length, 'recibo', 'recibos')} del Tabulado sin fecha de pago (columna F.R.P.) quedaron afuera (legajos ${lista(sinFecha)}).`);
     }
     if (!recibos.size) continue;
-    if (repetidos.length) avisos.push(`${m.period}: ${plural(repetidos.length, 'legajo', 'legajos')} con dos recibos de la misma liquidación, sumados: ${lista(repetidos)}.`);
+    if (repetidos.length) avisos.push(`${mesTxt(m.period)}: ${plural(repetidos.length, 'legajo', 'legajos')} con dos recibos de la misma liquidación, sumados: ${lista(repetidos)}.`);
 
     // 2. El detalle por concepto: del Totales de Concepto si vino, si no del Tabulado.
     const detalle = new Map();            // recibo → [{ cod, imp, cant }]
@@ -192,14 +232,14 @@ export function armarTablasAxton({ meses, legajos = null }, { period, legajoKeyM
         detalle.get(rec).push({ cod: r.codigo, imp: r.importe, cant: r.cantidad ?? null });
       }
       if (detalle.size === 0) {
-        avisos.push(`${m.period}: ninguna liquidación del Totales de Concepto coincide con las del Tabulado: no son del mismo mes o de la misma empresa. El mes no entra.`);
+        avisos.push(`${mesTxt(m.period)}: REVISAR, ninguna liquidación del Totales de Concepto coincide con las del Tabulado: no son del mismo mes o de la misma empresa. El mes no entra.`);
         continue;
       }
       for (const [liq, x] of noPagadas) {
-        avisos.push(`${m.period}: "${liq}" no está en el Tabulado y no se toma como paga (${plural(x.filas, 'fila', 'filas')}`
+        avisos.push(`${mesTxt(m.period)}: "${liq}" no está en el Tabulado y no se toma como paga (${plural(x.filas, 'fila', 'filas')}`
           + `${x.conHaberes ? '). REVISAR: tiene haberes o retenciones, así que falta en el Tabulado' : ', sólo conceptos patronales)'}.`);
       }
-      if (sinRecibo.size) avisos.push(`${m.period}: ${plural(sinRecibo.size, 'legajo', 'legajos')} con conceptos en el Totales y sin ese recibo en el Tabulado, afuera: ${lista([...sinRecibo])}.`);
+      if (sinRecibo.size) avisos.push(`${mesTxt(m.period)}: REVISAR, ${plural(sinRecibo.size, 'legajo', 'legajos')} con conceptos en el Totales y sin ese recibo en el Tabulado, afuera: ${lista([...sinRecibo])}.`);
     } else {
       const conceptos = meta.conceptos;
       for (const rec of recibos.values()) {
@@ -259,24 +299,24 @@ export function armarTablasAxton({ meses, legajos = null }, { period, legajoKeyM
     info.noCierran = noCierran.length;
     info.sinDetalle = Object.fromEntries(Object.entries(falta).map(([g, [n, v]]) => [g, { recibos: n, importe: redondo(v) }]));
     resumenMeses.push(info);
-    if (noCierran.length) avisos.push(`${m.period}: REVISAR, ${plural(noCierran.length, 'recibo', 'recibos')} ${m.totales ? 'donde los conceptos no suman el Bruto, el Exento, las Retenciones o el Neto' : 'donde Bruto más Exento menos Retenciones no da el Neto'} del Tabulado: legajos ${lista(noCierran)}.`);
-    if (sinFilas.length) avisos.push(`${m.period}: REVISAR, ${plural(sinFilas.length, 'recibo', 'recibos')} del Tabulado sin ningún concepto en el Totales: legajos ${lista(sinFilas)}.`);
-    if (distintas.size) avisos.push(`${m.period}: dos recibos del mismo día con alícuota distinta, queda la del primero: ${lista([...distintas])}.`);
+    if (noCierran.length) avisos.push(`${mesTxt(m.period)}: REVISAR, ${plural(noCierran.length, 'recibo', 'recibos')} ${m.totales ? 'donde los conceptos no suman el Bruto, el Exento, las Retenciones o el Neto' : 'donde Bruto más Exento menos Retenciones no da el Neto'} del Tabulado: legajos ${lista(noCierran)}.`);
+    if (sinFilas.length) avisos.push(`${mesTxt(m.period)}: REVISAR, ${plural(sinFilas.length, 'recibo', 'recibos')} del Tabulado sin ningún concepto en el Totales: legajos ${lista(sinFilas)}.`);
+    if (distintas.size) avisos.push(`${mesTxt(m.period)}: dos recibos del mismo día con alícuota distinta, queda la del primero: ${lista([...distintas])}.`);
     const nombresGrupo = { rem: 'remunerativos', exe: 'exentos', ret: 'retenciones' };
     const partes = Object.entries(falta).filter(([, [n]]) => n).map(([g, [n]]) => `${nombresGrupo[g]} en ${plural(n, 'recibo', 'recibos')}`);
     if (partes.length) {
-      avisos.push(`${m.period}: vino sólo el Tabulado y su diseño deja conceptos afuera (${partes.join('; ')}). El neto y los haberes salen de los totales del recibo; `
+      avisos.push(`${mesTxt(m.period)}: vino sólo el Tabulado y su diseño deja conceptos afuera (${partes.join('; ')}). El neto y los haberes salen de los totales del recibo; `
         + `el detalle por concepto de ese mes está incompleto${falta.ret[0] ? ', y ahí puede haber un recupero de sobregiro que no se ve' : ''}.`);
     }
     if (info.corridos) {
-      avisos.push(`${m.period}: ${plural(info.corridos, 'recibo se pagó', 'recibos se pagaron')} en otro mes. ${info.corridos === 1 ? 'Queda' : 'Quedan'} en el período de Axton.`);
+      avisos.push(`${mesTxt(m.period)}: ${plural(info.corridos, 'recibo se pagó', 'recibos se pagaron')} en otro mes. ${info.corridos === 1 ? 'Queda' : 'Quedan'} en el período de Axton.`);
     }
   }
 
   // Un sobregiro o un recupero que no se ve se lee como deuda cancelada o como deuda de más: con un mes sin Totales no se arma.
   // También cuenta uno más viejo que los doce meses: el control busca hacia atrás de dónde viene cada saldo.
-  const noCorren = {};
-  const conTabuladoSolo = resumenMeses.filter(x => x.fuente === 'tabulado' && x.period <= period).map(x => x.period);
+  const noCorren = { ...TODAVIA_NO_AXTON };
+  const conTabuladoSolo = resumenMeses.filter(x => x.fuente === 'tabulado' && x.period <= period).map(x => mesTxt(x.period));
   if (conTabuladoSolo.length) {
     const cols = new Set(['E8508', 'E8505']);
     for (const e of acum.values()) for (const c of cols) e.cols.delete(c);
@@ -284,9 +324,9 @@ export function armarTablasAxton({ meses, legajos = null }, { period, legajoKeyM
     noCorren.m4p_sobregiros = `necesita el Totales de Concepto de los doce meses y de ${lista(conTabuladoSolo, 24)} vino sólo el Tabulado, que puede no traer el recupero`;
     avisos.push(`Sobregiros no se controla: ${noCorren.m4p_sobregiros}.`);
   }
-  // Los tres de D-175. Un haber que el Tabulado deja afuera se leería como un concepto que falta.
+  // Los tres de D-180. Un haber que el Tabulado deja afuera se leería como un concepto que falta.
   if (incompletos.some(x => x.period === period && (x.grupos.has('rem') || x.grupos.has('exe')))) {
-    noCorren.m4p_concepto_falta = `de ${period} vino sólo el Tabulado y su diseño deja haberes afuera: necesita el Totales de Concepto del mes`;
+    noCorren.m4p_concepto_falta = `de ${mesTxt(period)} vino sólo el Tabulado y su diseño deja haberes afuera: necesita el Totales de Concepto del mes`;
   }
   noCorren.m4p_sac = 'ningún reporte de Axton de los que se leen trae la base del SAC de cada mes ni los días del semestre';
   noCorren.m4p_aumento_sin_retro = 'el valor cargado y su vigencia salen del Reporte de Conceptos de Axton, que todavía no se lee';
@@ -298,11 +338,11 @@ export function armarTablasAxton({ meses, legajos = null }, { period, legajoKeyM
   const sinHistoria = [...catalogo].filter(([cod, c]) => ['rem', 'exe'].includes(c.grupo) && delMesYElAnterior.has(`C${cod}`) && previos.some(x => x.grupos.has(c.grupo) && !x.trae.has(cod)));
   const anteriorIncompleto = previos.some(x => x.period === mesMenos(period, 1));
   if (anteriorIncompleto) {
-    avisos.push(`REVISAR Variación de netos: ${mesMenos(period, 1)}, el mes contra el que se compara, vino sólo con el Tabulado y le faltan conceptos. Puede marcar de más o de menos.`);
+    avisos.push(`REVISAR Variación de netos: ${mesTxt(mesMenos(period, 1))}, el mes contra el que se compara, vino sólo con el Tabulado y le faltan conceptos. Puede marcar de más o de menos.`);
   }
   if (sinHistoria.length) {
     avisos.push(`REVISAR Variación de netos: ${lista(sinHistoria.map(([cod, c]) => `${cod} ${c.nombre}`), 40)}. Se liquidaron este mes o el anterior y el Tabulado de un mes previo no trae la columna, `
-      + `así que el control los toma como no habituales aunque se cobren siempre. Se resuelve con el Totales de Concepto de ${lista(previos.map(x => x.period))}.`);
+      + `así que el control los toma como no habituales aunque se cobren siempre. Se resuelve con el Totales de Concepto de ${lista(previos.map(x => mesTxt(x.period)))}.`);
   }
   const conocidos = new Set(EQUIVALENCIAS_AXTON.flatMap(e => e.codigos));
   const otroSac = [...catalogo].filter(([cod, c]) => c.grupo === 'rem' && ES_SAC.test(c.nombre) && !conocidos.has(cod) && delMes.has(`C${cod}`));
@@ -396,4 +436,118 @@ export function armarTablasAxton({ meses, legajos = null }, { period, legajoKeyM
   // El total armado acá para la obra social no es un acumulador del cliente: una suspensión que se corrige lo deja negativo y está bien.
   const parametros = { cliente: { columnas_negativas_por_diseno: ['T_EXE_OS'] }, motivos: { columnas_negativas_por_diseno: 'Total armado por la app a partir de Axton: baja cuando se corrige una suspensión' } };
   return { tablas, faltantesPorTabla: {}, avisos, meses: resumenMeses, parametros, noCorren };
+}
+
+/**
+ * Los parámetros para correr con Axton: los del cliente que valen en los dos sistemas y los que arma el lector.
+ * @param {object|null} parametros lo guardado para el cliente ({ cliente, empresas, motivos })
+ * @param {{ parametros: object }} armado lo que devuelve `armarTablasAxton`
+ */
+export function parametrosParaAxton(parametros, armado) {
+  const propios = Object.fromEntries(Object.entries(parametros?.cliente || {}).filter(([k]) => PARAMETROS_EN_AXTON.includes(k)));
+  return { cliente: { ...propios, ...armado.parametros.cliente }, empresas: {}, motivos: { ...(parametros?.motivos || parametros?._motivos), ...armado.parametros.motivos } };
+}
+
+/**
+ * Qué puede correr un control con los reportes que se subieron, dicho con los nombres de Axton. Misma forma que
+ * `evaluarNecesidades`, que es quien decide; acá se dice qué bajar en vez de qué tabla falta.
+ *
+ * @param {string} controlId
+ * @param {{ armado: object, carga: object, paquete: object, period: string, archivos?: object }} ctx
+ *   `archivos.acreditacion[].mes`: de qué mes es la mayoría de sus fechas, si se sabe
+ */
+export function evaluarAxton(controlId, { armado, carga, paquete, period, archivos = {} }) {
+  const no = (motivos) => ({ estado: 'no_puede', motivos, sinMirar: [], pide: [], faltanArchivos: [], pedirDeNuevo: false });
+  const nec = NECESIDADES[controlId];
+  if (TODAVIA_NO_AXTON[controlId] || !nec) return no([TODAVIA_NO_AXTON[controlId] || 'no hay definición de qué necesita']);
+  const sinMes = Array.from({ length: nec.meses }, (_, k) => mesMenos(period, k)).filter(m => !paquete.tieneMes(m)).reverse();
+  // Uno que se subió y no entró no falta: el aviso de arriba dice qué tiene.
+  const subido = (m) => (carga.leidos || []).some(l => l.reporte === 'tabulado' && l.period === m);
+  const noEntro = sinMes.filter(subido), noVino = sinMes.filter(m => !subido(m));
+  if (sinMes.length) {
+    return no([
+      ...(noVino.length ? [`falta el Tabulado de ${lista(noVino.map(mesTxt), 12)}${controlId === 'm4p_sobregiros' ? ', y el Totales de Concepto de los doce meses' : ''}`] : []),
+      ...(noEntro.length ? [`el Tabulado de ${lista(noEntro.map(mesTxt), 12)} se subió y no entró: arriba dice por qué`] : []),
+    ]);
+  }
+  if (armado.noCorren[controlId]) return no([armado.noCorren[controlId]]);
+
+  const faltan = nec.tablas.filter(t => !carga.tablas[t] || carga.faltantesPorTabla?.[t]?.length);
+  const otras = [...new Set(faltan.filter(t => t !== 'val_sociedad').map(t => FALTA_TABLA[t] || `la tabla ${t}`))];
+  if (otras.length) return no([`falta ${otras.join(' y ')}`]);
+  if (faltan.includes('val_sociedad')) {
+    return { ...no([`falta el tope de aportes de ${mesTxt(period)}`]), estado: 'necesita_dato', pide: ['tope'] };
+  }
+  const sinConcepto = nec.anclas.filter(a => a !== 'neto' && !paquete.col(a)).map(a => {
+    const e = EQUIVALENCIAS_AXTON.find(x => META4_ANCLAS[a].ids.includes(x.meta4));
+    return e ? `${e.nombre} (${e.codigos.join(', ')})` : META4_ANCLAS[a].label;
+  });
+  if (sinConcepto.length) return no([`los reportes que subiste no traen ${sinConcepto.join(' ni ')}: o no se liquidó, o el diseño del Tabulado lo deja afuera`]);
+  const deOtroMes = nec.archivos.includes('acreditacion') && (archivos.acreditacion || []).length
+    && archivos.acreditacion.every(a => a.mes && a.mes !== period && a.mes !== mesMenos(period, -1));
+  if (deOtroMes) return no([`el listado de acreditación es de ${lista([...new Set(archivos.acreditacion.map(a => mesTxt(a.mes)))])}: hace falta el de ${mesTxt(period)}`]);
+
+  const e = evaluarNecesidades(controlId, carga, paquete, period, archivos);
+  if (!['listo', 'listo_con_menos'].includes(e.estado)) return e;
+  const sinMirar = salvedadesAxton(controlId, armado, period, e.sinMirar);
+  return { ...e, estado: sinMirar.length ? 'listo_con_menos' : 'listo', sinMirar };
+}
+
+/** Lo que el control dice que no mira y con Axton ya está dicho de otra manera. */
+const YA_DICHO = /jubilados|fórmula de cada concepto|val_convenio|val_sindicato/;
+
+/** Lo que este control mira de menos con estos reportes: lo propio de Axton más lo que el control mismo declaró. */
+function salvedadesAxton(controlId, armado, period, propias = []) {
+  const out = [...(SALVEDADES_AXTON[controlId] || [])];
+  if (controlId === 'm4p_netos') {
+    const previos = armado.meses.filter(m => m.fuente === 'tabulado' && m.period < period && m.period >= mesMenos(period, 3)).map(m => mesTxt(m.period));
+    if (previos.length) out.push(`puede marcar de más: de ${lista(previos)} vino el Tabulado sin el Totales de Concepto, y puede faltarle algún concepto`);
+  }
+  if (controlId === 'm4p_concepto_falta') {
+    const previos = armado.meses.filter(m => m.fuente === 'tabulado' && m.period < period && m.period >= mesMenos(period, 3)).map(m => mesTxt(m.period));
+    if (previos.length) out.push(`puede marcar de menos: de ${lista(previos)} vino el Tabulado sin el Totales de Concepto, y lo que ese diseño deja afuera no se ve como habitual`);
+  }
+  if (controlId === 'm4p_contribuciones') {
+    const sinCant = armado.meses.filter(m => !m.cantidades && [period, mesMenos(period, 1)].includes(m.period)).map(m => mesTxt(m.period));
+    if (sinCant.length) out.push(`no ve si cambió una alícuota: de ${lista(sinCant)} vino sólo un Tabulado sin cantidades`);
+  }
+  // Sin el Reporte de Legajos el control lo dice junto con los jubilados, que en Axton ya está dicho arriba.
+  if (propias.some(t => /pasantías/.test(t))) out.push('no reconoce las pasantías, y puede marcarlas de más: falta el Reporte de Legajos');
+  return [...out, ...propias.filter(t => !YA_DICHO.test(t)).map(textoEnAxton)];
+}
+
+const TABLA = '(?:val|hist|cod|mod|datos|formulas|formas|rl|netos|situa|siradig|contab)_[a-z_]+';
+/** Los textos de los controles nombran a Meta4 y a sus tablas. En una corrida de Axton eso manda a buscar al lugar equivocado. */
+const EN_AXTON = [
+  [/\bval_convenio o hist_convenios\b/g, 'los valores del convenio'],
+  [new RegExp(`\\s*\\(columna [A-Z_]+ de ${TABLA}\\)`, 'g'), ''],
+  [new RegExp(`\\s*\\((?:faltan? )?${TABLA}(?:(?:, | o | y )${TABLA})*\\)`, 'g'), ''],
+  [new RegExp(`${TABLA}(?:(?:, | o | y )${TABLA})*, la `, 'g'), 'la '],
+  [new RegExp(`(?:,|:) ${TABLA}(?:(?:, | o | y )${TABLA})*(?=[:;.)\\]]|$)`, 'g'), ''],
+  [/(?::|\.) [Pp]edir un paquete nuevo/g, ''],
+  [/\b([Ee])l paquete no trae\b/g, (_, e) => `${e === 'E' ? 'L' : 'l'}os reportes que se subieron no traen`],
+  [/\ben lo que trae el paquete\b/g, 'en los reportes que se subieron'],
+  [/\bque trae el paquete\b/g, 'que se subieron'],
+  [/\(concepto 3550\)/g, '(concepto 2250)'], [/\bel 450 tiene valor\b/g, 'el 2251 tiene valor'], [/, concepto 5820,/g, ','],
+  [/\bforma de pago en Meta4: \S+?\)/g, 'el Tabulado no trae la forma de cobro)'],
+  [/\bMeta4\b/g, 'Axton'],
+  [/\b[CP](\d{3,6})\b/g, '$1'],
+  [/\bE(\d{3,4})\b(?: \(concepto \d+\)| \(\d+\))?/g, (todo, id) => EQUIVALENCIAS_AXTON.find(x => x.meta4 === id)?.codigos.join('/') ?? todo],
+];
+const textoEnAxton = (t) => (t.includes(' ') ? EN_AXTON.reduce((x, [re, por]) => x.replace(re, por), t) : t);
+
+/**
+ * El resultado de un control corrido con Axton: los textos nombran a Axton y `sinMirar` dice lo que se miró de menos con estos
+ * reportes. Los números y los códigos sueltos no se tocan.
+ */
+export function resultadoEnAxton(controlId, res, armado, period) {
+  const pasar = (v) => {
+    if (typeof v === 'string') return textoEnAxton(v);
+    if (Array.isArray(v)) return v.map(pasar);
+    if (v && Object.getPrototypeOf(v) === Object.prototype) return Object.fromEntries(Object.entries(v).map(([k, x]) => [k, pasar(x)]));
+    return v;
+  };
+  const out = { ...pasar(res), sistema: 'axton' };
+  if (!res.error) out.sinMirar = salvedadesAxton(controlId, armado, period, res.sinMirar);
+  return out;
 }

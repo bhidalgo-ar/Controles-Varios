@@ -503,12 +503,13 @@ async function pintarHistorial(container, rows, thresholdPct, sigueVigente) {
 }
 
 const SOURCE_SYSTEM_LABEL = { meta4: 'Meta4', axton: 'Axton' };
+const PAQUETE_DE = { meta4: { nombre: 'Paquete Meta4', ruta: '#/paquete-meta4' }, axton: { nombre: 'Paquete de Axton', ruta: '#/paquete-axton' } };
 
 /** El botón de la fila: lo que sigue en este cliente. */
 function proximoPaso({ client, grupo, empieza, resultsRun }) {
   if (grupo === 'cerrado') return { texto: 'Ver resultados', href: `#/control-results/${resultsRun.id}`, secundario: true };
   if (grupo === 'revision') return { texto: 'Seguir revisando', href: `#/control-results/${resultsRun.id}` };
-  return empieza === 'paquete' ? { texto: 'Subir el paquete', href: `#/paquete-meta4/${client.id}` } : { texto: 'Elegir controles', href: `#/controls/${client.id}` };
+  return empieza === 'paquete' ? { texto: 'Subir el paquete', href: `${(PAQUETE_DE[client.sourceSystem] || PAQUETE_DE.meta4).ruta}/${client.id}` } : { texto: 'Elegir controles', href: `#/controls/${client.id}` };
 }
 
 function renderClientRow(r) {
@@ -541,7 +542,7 @@ function renderClientRow(r) {
           <button class="btn btn--ghost btn--sm btn--pill js-menu-btn" aria-label="Más acciones de ${esc(client.name)}">⋯</button>
           <div class="row-menu__panel" hidden>
             <button class="row-menu__item js-run-btn">Elegir controles</button>
-            ${client.sourceSystem === 'meta4' ? '<button class="row-menu__item js-paquete-btn">Paquete Meta4</button>' : ''}
+            ${PAQUETE_DE[client.sourceSystem] ? `<button class="row-menu__item js-paquete-btn">${PAQUETE_DE[client.sourceSystem].nombre}</button>` : ''}
             <button class="row-menu__item js-results-btn" ${resultsRun
               ? `title="${esc(`Abre la corrida: ${fmtRelativeShort(resultsRun.createdAt)}, ${resultsRun.isDefinitive ? 'definitiva' : 'en borrador'}`)}"`
               : `disabled title="${esc(`No hay corridas de ${periodToLabel(period)}`)}"`}>Resultados del mes</button>
@@ -592,9 +593,9 @@ function attachRowEvents(container, r, root, state) {
     window.location.hash = `#/checklist/${r.client.id}`;
   });
   // Los controles que corren sobre la carpeta que deja la extracción de Meta4
-  // (specs/importador-paquete-meta4.md). Sólo para clientes de Meta4.
+  // o sobre los reportes de Axton (specs/importador-paquete-meta4.md e importador-paquete-axton.md).
   row.querySelector('.js-paquete-btn')?.addEventListener('click', () => {
-    window.location.hash = `#/paquete-meta4/${r.client.id}`;
+    window.location.hash = `${PAQUETE_DE[r.client.sourceSystem].ruta}/${r.client.id}`;
   });
   row.querySelector('.js-groupers-btn').addEventListener('click', () => {
     window.location.hash = `#/client/${r.client.id}/groupers`;

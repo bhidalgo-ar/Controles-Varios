@@ -4,7 +4,7 @@
 //   24 Concepto que falta               (`m4p_concepto_falta`)
 //   25 Aumento sin retroactivo          (`m4p_aumento_sin_retro`)
 //
-// No vienen del script general de controles ADP: son nuevos (D-175). Miran lo
+// No vienen del script general de controles ADP: son nuevos (D-180). Miran lo
 // mismo desde tres lados: lo que se tendría que haber pagado y no está.
 //
 // Este archivo NO importa `meta4Paquete.js` (ése lo importa a éste): acá viven

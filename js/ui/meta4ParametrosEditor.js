@@ -23,11 +23,12 @@ const NIVEL_CLIENTE = '__cliente__';
  * @param {object} opts
  * @param {object|null} opts.config - lo guardado: { cliente, empresas, motivos }
  * @param {string[]} [opts.empresas] - empresas de la base que se pueden elegir como nivel
+ * @param {string[]} [opts.solo] - si viene, sólo se muestran esos parámetros; los demás quedan guardados como estaban
  * @param {boolean} [opts.openByDefault]
  * @param {(config: object) => Promise<void>} opts.onSave
  */
 export function renderMeta4ParametrosEditor(container, opts = {}) {
-  const { config = null, empresas = [], openByDefault = false, guardadoRecien = false, onSave = async () => {} } = opts;
+  const { config = null, solo = null, empresas = [], openByDefault = false, guardadoRecien = false, onSave = async () => {} } = opts;
   // Copia de trabajo; lo que no se edita acá (otros parámetros del script) se conserva.
   const cfg = {
     ...(config || {}),
@@ -86,7 +87,7 @@ export function renderMeta4ParametrosEditor(container, opts = {}) {
 
   function dibujar(abierto) {
     const c = capa();
-    const filas = Object.entries(PARAM_DEFS).map(([nombre, def]) => `
+    const filas = Object.entries(PARAM_DEFS).filter(([k]) => !solo || solo.includes(k)).map(([nombre, def]) => `
       <tr style="border-top:1px solid var(--color-border);vertical-align:top;">
         <td style="padding:var(--sp-2);">
           <div style="font-weight:var(--fw-semibold);">${esc(def.label)}</div>
@@ -114,7 +115,7 @@ export function renderMeta4ParametrosEditor(container, opts = {}) {
           propio del cliente, con su motivo. Sale en los resultados como "específico del cliente" y viaja al equipo
           con la configuración que se publica.
         </p>
-        <div class="form-group" style="margin-bottom:var(--sp-2);">
+        <div class="form-group" style="margin-bottom:var(--sp-2);" ${solo ? 'hidden' : ''}>
           <label class="form-label" for="js-m4p-nivel">Se carga para</label>
           <select id="js-m4p-nivel" class="form-input" style="max-width:320px;">
             <option value="${NIVEL_CLIENTE}" ${nivel === NIVEL_CLIENTE ? 'selected' : ''}>Todo el cliente</option>
