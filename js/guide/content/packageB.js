@@ -244,6 +244,74 @@ export const GUIDE_PACKAGE_B = {
     ],
   },
 
+  m4p_ganancias_impuesto: {
+    crosses: {
+      sentence: 'Rehace el impuesto de cada legajo y lo compara con el que liquidó el sistema.',
+      a: { name: 'Tablas de ARCA y F.572', detail: 'El mínimo, la escala y los límites de ARCA, con lo que cada empleado declaró' },
+      b: { name: 'Control de Ganancias', detail: 'Lo que el sistema tomó en el mes, renglón por renglón' },
+      key: 'Empleado (CUIL)',
+      compares: ['Deducciones y cargas de familia', 'Otros empleos', 'Ganancia sujeta a impuesto', 'Impuesto determinado', 'Retención del mes y tope del 35 %'],
+      output: null,
+    },
+    screens: [null, 'result', null],
+    config: null,
+    example: {
+      title: 'Una carga de familia que no se tomó',
+      columns: ['Legajo', 'Dónde se separa', 'Corresponde', 'Tomó el sistema', 'Qué dice'],
+      rows: [
+        { cells: ['1', '-', '-', '-', 'Coincide'], state: 'ok' },
+        { cells: ['2', 'Ganancia sujeta', '1.200.000', '1.550.000', 'Hijos: no se tomaron'], state: 'diff' },
+        { cells: ['3', 'Deducciones', '-', '-', 'Seguro de vida en el mes'], state: 'warn' },
+      ],
+      reading: 'El legajo 2 declaró hijos en el F.572 y el sistema no los dedujo: pagó impuesto sobre 350.000 de más. En el 3 el sistema tomó en el mes una deducción que la norma deja para la anual.',
+    },
+    onDiff: [
+      'Mirá primero el control de SIRADIG: si falta importar la última presentación, la diferencia sale de ahí.',
+      'Si dice que usó otra tabla de deducciones, el sistema liquidó con el mes equivocado: fijate la fecha de pago de Ganancias.',
+      'Si la suma no da y ningún rubro difiere, revisá si alguien forzó un importe en ese legajo.',
+    ],
+    limits: [
+      'Sin el ZIP del F.572 no comprueba las deducciones, las cargas de familia ni los otros empleos.',
+      'No mira si el bruto está bien: eso lo hace «Ganancias: lo liquidado contra lo tomado».',
+      'Tiene cargadas las tablas de 2026. Para otro año hay que sumarlas.',
+      'Los ajustes de otro empleador declarados en el F.572 no los calcula: ese legajo queda sin comparar.',
+    ],
+  },
+
+  m4p_ganancias_variaciones: {
+    crosses: {
+      sentence: 'Compara lo que Ganancias tomó este mes con lo que tomó los meses anteriores para la misma persona.',
+      a: { name: 'Control de Ganancias del mes', detail: 'Trece renglones por legajo' },
+      b: { name: 'Los meses anteriores del año', detail: 'El último mes con dato y el promedio' },
+      key: 'Empleado (CUIL) y renglón',
+      compares: ['Bruto y SAC presunto', 'Aportes', 'Deducciones y cargas de familia', 'Impuesto determinado', 'Retención'],
+      output: null,
+    },
+    screens: [null, 'result', null],
+    config: null,
+    example: {
+      title: 'La retención sube más que el sueldo',
+      columns: ['Legajo', 'Renglón', 'Último mes', 'Este mes', 'Qué dice'],
+      rows: [
+        { cells: ['1', 'Impuesto retenido', '150.000', '160.000', '-'], state: 'ok' },
+        { cells: ['2', 'Impuesto retenido', '150.000', '255.000', 'Subió el bruto'], state: 'warn' },
+        { cells: ['3', 'Cargas de familia', '350.000', '0', 'Sin causa'], state: 'diff' },
+      ],
+      reading: 'Al legajo 2 le sube 70 % la retención porque le subió el sueldo y la escala es progresiva: tiene sentido. Al 3 le desaparecieron las cargas de familia y nada en los datos lo explica: ése es el que hay que mirar.',
+    },
+    onDiff: [
+      'Empezá por los que dicen «no se encontró una causa».',
+      'La causa que propone es posible, no segura: confirmala antes de descartar el legajo.',
+      'Si muchos legajos se movieron igual, buscá qué cambió para todos: una tabla, un concepto o la fecha de pago.',
+    ],
+    limits: [
+      'Que algo no se marque no quiere decir que esté bien: un error repetido todos los meses no se ve.',
+      'Compara dentro del mismo año. En enero no corre.',
+      'Los aportes del mes con aguinaldo no se comparan contra un mes común.',
+      'Sin el Totales de Concepto y el Reporte de conceptos ganancias no dice qué concepto cambió.',
+    ],
+  },
+
   m4p_aumento_sin_retro: {
     crosses: {
       sentence: 'Busca aumentos cargados con vigencia desde un mes que ya se pagó y cuya diferencia nadie liquidó.',

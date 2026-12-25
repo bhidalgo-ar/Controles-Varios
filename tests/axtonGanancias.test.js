@@ -240,7 +240,9 @@ function correr({ recibos = EN_REGLA, tomado = TOMADO, archivos, conceptos = con
 {
   const leer = (bytes) => leerArchivoAxton({ name: 'x.xlsx', bytes });
   assert('un importe ilegible del Reporte de Acumuladores corta y dice la celda', /1 importe que no se puede leer \(celda I3 «S\/D»\)/.test(leer(acumuladores(cambiar(1, { 1100: 'S/D' }))).error), leer(acumuladores(cambiar(1, { 1100: 'S/D' }))).error);
-  assert('dos formularios del mismo legajo cortan: no se sabe si uno incluye al otro', /más de un formulario de un mismo legajo \(1\)/.test(leer(xlsx([...formulario('1', { 1100: 5 }), ...formulario('1', { 1100: 9 })])).error));
+  const dos = correr({ archivos: [{ name: 'tot.xlsx', bytes: totales(EN_REGLA) }, { name: 'tab.xlsx', bytes: tabulado(EN_REGLA) }, { name: 'con.xlsx', bytes: conceptosGanancias() },
+    { name: 'ctl.xlsx', bytes: xlsx([...formulario('1', { 1100: 5 }), ...formulario('1', { 1100: 9 })]) }] });
+  assert('con dos formularios del mismo legajo no corre: no se sabe si uno incluye al otro', dos.estado.estado === 'no_puede' && /más de un formulario de un mismo legajo \(1\)/.test(dos.estado.motivos[0]) && !dos.armado.tablas.ganancias_tomado, dos.estado);
   const repetido = [['Numero', 'Concepto', 'Grupo', 'Ganancias', 'Tipo Ing/Ded', 'Excluye SAC T.', 'Prorratea'], [1000, 'Sueldo', REM, 'Si', BRUTO, 'No', 'No'], [1000, 'Sueldo', REM, 'No', '', 'No', 'No']];
   assert('un concepto repetido con marcas distintas corta', /dos veces el concepto 1000/.test(leer(xlsx(repetido)).error));
 }

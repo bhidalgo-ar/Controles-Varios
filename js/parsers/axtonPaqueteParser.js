@@ -14,6 +14,7 @@ import { sheetRows, firstRowWithData } from './leerHoja.js';
 import { readTabAxton } from './tabAxtonReader.js';
 import { readTotalesConcepto } from './totalesConceptoParser.js';
 import { reconocerGanancias, leerConceptosGanancias, leerAcumuladoresDelMes, leerControlGanancias } from './axtonGananciasParser.js';
+import { esFormulario572, leerFormulario572 } from './axtonFormulario572.js';
 
 export const REPORTES_AXTON = {
   totales:      'Totales de Concepto (Listado Tabular)',
@@ -23,9 +24,10 @@ export const REPORTES_AXTON = {
   conceptosGanancias: 'Reporte de conceptos ganancias',
   acumuladores: 'Reporte de Acumuladores',
   controlGanancias: 'Control de Ganancias',
+  formulario572: 'Consulta Formulario 572',
 };
 /** Los que se leen de una sola vez y no dicen de qué mes son: dos no se pueden distinguir ni sumar. */
-const UNO_SOLO = new Set(['conceptosGanancias', 'acumuladores']);
+const UNO_SOLO = new Set(['conceptosGanancias', 'acumuladores', 'formulario572']);
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const norm = (v) => String(v ?? '').replace(/\u00a0/g, ' ').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -65,6 +67,7 @@ export function reconocerReporte(rows) {
   const desde = firstRowWithData(rows);
   const deGanancias = reconocerGanancias(rows.slice(desde));
   if (deGanancias) return { reporte: deGanancias, encontrado: [] };
+  if (esFormulario572(rows.slice(desde))) return { reporte: 'formulario572', encontrado: [] };
   for (const fila of rows.slice(desde, desde + 12)) {
     const h = (fila || []).map(norm).filter(Boolean);
     if (!h.includes('legajo')) continue;
@@ -169,6 +172,7 @@ export function leerArchivoAxton(f) {
     if (reporte === 'conceptosGanancias') dato = leerConceptosGanancias(filasDeLaHoja());
     if (reporte === 'acumuladores') dato = leerAcumuladoresDelMes(f.bytes);
     if (reporte === 'controlGanancias') { dato = leerControlGanancias(filasDeLaHoja()); ({ period } = dato); }
+    if (reporte === 'formulario572') dato = leerFormulario572(filasDeLaHoja());
     return { nombre: f.name, reporte, period, dato, ...(reporte === 'acreditacion' ? { bytes: f.bytes } : {}) };
   } catch (err) {
     return { nombre: f.name, reporte, error: `${f.name}: ${err.message}.` };
@@ -193,17 +197,32 @@ function mesPorElNeto(totales, leidos) {
 }
 
 /**
+ * Suma otro Control de Ganancias del mismo mes: hay clientes que lo bajan por liquidación (los mensuales en uno, las quincenas en
+ * otro). Si repite un formulario es la misma bajada dos veces y no se suma: devuelve false.
+ */
+function sumarControl(ya, otro) {
+  const clave = (f) => `${f.legajo}|${norm(f.liquidacion)}|${f.fecha}`;
+  const estan = new Set(ya.formularios.map(clave));
+  if (otro.formularios.some(f => estan.has(clave(f)))) return false;
+  const legajos = new Set(ya.formularios.map(f => f.legajo));
+  ya.repetidos = [...new Set([...ya.repetidos, ...otro.repetidos, ...otro.formularios.map(f => f.legajo).filter(l => legajos.has(l))])];
+  ya.filas = [...ya.filas, ...otro.filas];
+  ya.formularios = [...ya.formularios, ...otro.formularios];
+  return true;
+}
+
+/**
  * Ordena por mes los archivos ya leídos.
  *
  * @param {object[]} archivos lo que devuelve `leerArchivoAxton`, uno por archivo
  * @returns {{ meses: { period: string, totales?: object, tabulado?: object }[], legajos: object|null,
  *             acreditacion: { nombre: string, bytes: Uint8Array }[],
- *             ganancias: { conceptosGanancias: object|null, acumuladores: object|null, control: { [period: string]: object } }, leidos: object[], errores: string[] }}
+ *             ganancias: { conceptosGanancias: object|null, acumuladores: object|null, formulario572: object|null, control: { [period: string]: object } }, leidos: object[], errores: string[] }}
  *   Un archivo que no se reconoce o no se puede leer va a `errores` con el motivo: nunca se saltea callado.
  */
 export function juntarArchivosAxton(archivos) {
   const porMes = new Map();
-  const out = { meses: [], legajos: null, acreditacion: [], ganancias: { conceptosGanancias: null, acumuladores: null, control: {} }, leidos: [], errores: [] };
+  const out = { meses: [], legajos: null, acreditacion: [], ganancias: { conceptosGanancias: null, acumuladores: null, formulario572: null, control: {} }, leidos: [], errores: [] };
   const deCadaUno = new Map();            // 'reporte|mes' → archivo ya leído
   for (const a of archivos) {
     if (a.error) { out.errores.push(a.error); continue; }
@@ -219,6 +238,10 @@ export function juntarArchivosAxton(archivos) {
       avisos.push(`${nombre}: no dice de qué mes es. Se toma como ${mesTxt(period)} porque da el mismo neto que el Tabulado de ese mes.`);
     }
     const clave = `${reporte}|${period ?? ''}`;
+    if (reporte === 'controlGanancias' && out.ganancias.control[period] && sumarControl(out.ganancias.control[period], dato)) {
+      out.leidos.push({ archivo: nombre, reporte, period, filas: dato.filas.length, empresa: dato.empresa, avisos });
+      continue;
+    }
     if (((period && dato) || UNO_SOLO.has(reporte)) && deCadaUno.has(clave)) {
       // Tampoco se usa el que ya estaba: con uno solo de los dos se controlaría media nómina, u otro mes.
       const mes = porMes.get(period);
@@ -235,7 +258,7 @@ export function juntarArchivosAxton(archivos) {
       empresa: dato?.parseMetadata?.empresa || dato?.empresa || null, avisos });
     if (reporte === 'acreditacion') out.acreditacion.push({ nombre, bytes: a.bytes, mes: period ?? null });
     else if (UNO_SOLO.has(reporte)) out.ganancias[reporte] = dato;
-    else if (reporte === 'controlGanancias') out.ganancias.control[period] = dato;
+    else if (reporte === 'controlGanancias') out.ganancias.control[period] = { ...dato };
     else if (reporte === 'legajos') {
       // Más de uno se junta: el de altas y bajas es el mismo reporte con otro diseño.
       out.legajos = { filas: [...(out.legajos?.filas || []), ...dato.filas], columnas: [...new Set([...(out.legajos?.columnas || []), ...dato.columnas])] };

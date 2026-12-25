@@ -3,6 +3,7 @@
 
 import * as XLSX from 'xlsx';
 import { test, expect } from '@playwright/test';
+import { NOV, formulario, control, xml, zip } from '../helpers/ganancias.js';
 
 const TIPO = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const excel = (name, hoja, aoa) => {
@@ -143,4 +144,30 @@ test('con los reportes de Ganancias corre «lo liquidado contra lo tomado» y no
   await expect(tarjeta).toContainText('1 de 3 legajos');
   await tarjeta.getByText('Ver la diferencia').click();
   await expect(page.locator('body')).toContainText('Coincide con el importe de 605130 OBRA SOCIAL');
+});
+
+test('sólo con el Control de Ganancias y el ZIP de ARCA se recalcula el impuesto y se compara con el mes anterior', async ({ page }) => {
+  await abrirPaquete(page);
+  const sueltos = page.locator('.js-input-sueltos');
+  const comoArchivo = ({ name, bytes }) => ({ name, mimeType: TIPO, buffer: Buffer.from(bytes) });
+  await sueltos.setInputFiles([
+    comoArchivo(control([formulario('1'), formulario('2', { conyuge: NOV.conyuge }), formulario('3')], 'nov.xlsx')),
+    comoArchivo(control(['1', '2', '3'].map(l => formulario(l, { periodo: '10/2026', actual: 3000000 })), 'oct.xlsx')),
+  ]);
+  await expect(page.locator('#js-period')).toHaveValue('2026-11');
+  const impuesto = page.locator('.paq-ctrl', { hasText: 'Ganancias: el impuesto recalculado' }).first();
+  await expect(impuesto).toContainText('falta el ZIP del F.572');
+  // El ZIP no es obligatorio, y la pantalla dice quién lo espera. A Sanguinetti no le tomó el hijo que declaró.
+  await expect(page.locator('.js-archivo[data-kind="siradig"]')).toContainText('Ganancias: el impuesto recalculado');
+  const [f572] = zip([xml(1, { cargas: [3] }), xml(2, { cargas: [1] }), xml(3)]);
+  await sueltos.setInputFiles([{ name: f572.nombre, mimeType: 'application/zip', buffer: Buffer.from(f572.bytes) }]);
+  await expect(page.locator('.js-archivo[data-kind="siradig"]')).toContainText('resultadosXML.zip');
+  await expect(impuesto).not.toContainText('falta el ZIP');
+
+  await page.locator('.js-run').click();
+  const tarjeta = page.locator('.results-ctrl-card', { hasText: 'Ganancias: el impuesto recalculado' }).first();
+  await expect(tarjeta).toContainText('1 de 3 legajos');
+  await expect(page.locator('.results-ctrl-card', { hasText: 'Ganancias: contra los meses anteriores' }).first()).toContainText('3 de 3 legajos');
+  await tarjeta.getByText('Ver la diferencia').click();
+  await expect(page.locator('body')).toContainText('Hijos: corresponde 2.414.706,87 y se tomó 0,00');
 });

@@ -124,8 +124,8 @@ assert('un cliente Axton no ve ninguno del paquete',
   filterControlsForClient(paqueteControls, nuevoAx).length === 0);
 // Los que sólo existen con los reportes de Axton los ofrece la pantalla «Paquete de Axton», no el alcance.
 const soloAxton = deCualquierPaquete.filter(c => c.scopeMeta.soloPaqueteAxton);
-assert('el de Ganancias es el único que corre sólo con Axton, y no se le ofrece a nadie fuera de esa pantalla',
-  soloAxton.map(c => c.id).join() === 'm4p_ganancias' && [nuevoM4, nuevoAx].every(c => filterControlsForClient(soloAxton, c).length === 0));
+assert('los tres de Ganancias son los únicos que corren sólo con Axton, y no se le ofrecen a nadie fuera de esa pantalla',
+  soloAxton.map(c => c.id).join() === 'm4p_ganancias,m4p_ganancias_impuesto,m4p_ganancias_variaciones' && [nuevoM4, nuevoAx].every(c => filterControlsForClient(soloAxton, c).length === 0));
 assert('su alcance se lee en castellano', scopeLabel(soloAxton[0]) === 'Sólo en el Paquete de Axton');
 assert('ninguno del paquete pide archivos del Paso 2 ni el Tabulado',
   deCualquierPaquete.every(c => c.tabRequired === false && (c.additionalFiles || []).length === 0));

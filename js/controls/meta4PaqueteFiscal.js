@@ -35,7 +35,8 @@
 
 import { comoLlego, fechaPaquete, numPaquete } from '../parsers/meta4PaqueteParser.js';
 import { legajosDeFilas } from './consolidate.js';
-import { readSiradigZip, choosePresentations, totalByType, totalOtherJobs, onlyDigits, AVISOS_XML } from '../parsers/siradigXmlParser.js';
+import { totalByType, totalOtherJobs, onlyDigits, AVISOS_XML } from '../parsers/siradigXmlParser.js';
+import { presentacionesDelZip } from './siradigZip.js';
 import { RUBROS_SIRADIG, COLS_SIN_RUBRO, OTROS_EMPLEOS, NO_DEDUCIBLE_POR_ANIO, PARENTESCOS_ARCA, LETRAS_META4, NOMBRE_CATEGORIA,
   CARGAS_POR_ANIO, expectedDependents } from './siradigArca.js';
 import { legajosDudosos, textoVariasSociedades } from './meta4PaqueteSociedades.js';
@@ -730,38 +731,6 @@ const numSir = (v) => numPaquete(v);
 /** ¿Las dos cifras son la misma, a un peso? (D-036 del Control IG: es una copia, no una medición con margen). */
 const estadoPlata = (dif) => (Math.abs(dif) <= TOL_PESO + EPS ? 'ok' : 'dif');
 
-/**
- * Lee los ZIP del F.572 cargados como archivo del período y elige una
- * presentación por CUIL (la de número más alto, juntando todos los ZIP). Sólo
- * las del año controlado. Se arma una vez por lista de archivos y año.
- */
-const cacheZips = new WeakMap();
-function presentacionesDelZip(archivos, anio) {
-  const lista = archivos || [];
-  if (!cacheZips.has(lista)) cacheZips.set(lista, new Map());
-  const porAnio = cacheZips.get(lista);
-  if (porAnio.has(anio)) return porAnio.get(anio);
-  const todas = [], errores = [];
-  let leidos = 0, xmls = 0, otroAnio = 0, sinFecha = 0;
-  for (const a of lista) {
-    let z;
-    try { z = readSiradigZip(a.bytes); }
-    catch (err) { errores.push(`${a.nombre}: ${err.message}`); continue; }
-    leidos++;
-    xmls += z.files;
-    if (!z.downloadDate) sinFecha++;
-    for (const e of z.errors) errores.push(`${a.nombre} › ${e}`);
-    for (const pr of z.presentations) {
-      if (pr.year !== null && pr.year !== anio) { otroAnio++; continue; }
-      todas.push(pr);
-    }
-  }
-  const { byCuil, duplicates } = choosePresentations(todas);
-  const out = { porCuil: byCuil, duplicados: duplicates, errores, leidos, xmls, otroAnio, sinFecha };
-  porAnio.set(anio, out);
-  return out;
-}
-
 /** Filas de una tabla del SIRADIG por legajo, sólo del año controlado (si la tabla trae ANIO). */
 function importadoPorLegajo(p, tabla, anio) {
   const out = new Map();
@@ -877,7 +846,7 @@ function cruceSiradig(mapping) {
     const out = { importada: fm, procesada: fp, retrocedio: !!(fm && fa && fa > fm), anterior: fa, igual: false, motivoSin: null, estado: 'ok', obs: '' };
     if (!x.date || !fm) Object.assign(out, { estado: 'sin', obs: T_SIR.noAplica });
     else if (x.date === fm) out.igual = true;
-    else if (x.date > fm) Object.assign(out, { estado: 'dif', obs: fp && x.date > fp ? T_SIR.posterior : T_SIR.presVieja });
+    else if (x.date > fm) Object.assign(out, { estado: 'dif', obs: !fp || x.date > fp ? T_SIR.posterior : T_SIR.presVieja });
     else Object.assign(out, { estado: 'sin', obs: x.zipDate && fp && x.zipDate < fp ? T_SIR.zipViejo : T_SIR.masNueva, motivoSin: T_SIR.presDistintas });
     return out;
   };
@@ -1011,9 +980,11 @@ function runM4pSiradigCalculo(_primaryRows, _tabRows, mapping) {
       // La presentación
       const cmpPres = { rubro: 'Presentación', arca: textoPres(x), meta4: pres.importada };
       if (pres.estado === 'dif') {
-        dif(pres.obs, pres.obs === T_SIR.posterior
+        dif(pres.obs, !pres.procesada
+          ? `El ZIP trae la presentación del ${x.date} y Meta4 quedó con la del ${pres.importada}. Falta importar la última.`
+          : pres.obs === T_SIR.posterior
           ? `El empleado presentó el ${x.date}, después de la importación (procesada el ${pres.procesada}): Meta4 quedó con la del ${pres.importada}. Falta reimportar.`
-          : `El ZIP trae la presentación del ${x.date} y Meta4 quedó con la del ${pres.importada}, aunque se importó después (${pres.procesada || '[FALTA: fecha de proceso]'}).`, cmpPres);
+          : `El ZIP trae la presentación del ${x.date} y Meta4 quedó con la del ${pres.importada}, aunque se importó después (${pres.procesada}).`, cmpPres);
       } else if (pres.estado === 'sin') {
         sin(pres.obs, pres.obs === T_SIR.noAplica
           ? `Falta la fecha de presentación ${x.date ? 'en lo importado' : 'en el XML'}: no se sabe si es la misma presentación.`
