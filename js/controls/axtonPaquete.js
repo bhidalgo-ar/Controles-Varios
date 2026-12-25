@@ -42,10 +42,11 @@ export const EQUIVALENCIAS_AXTON = [
   { meta4: '8505', nombre: 'Recupero de sobregiro', codigos: ['600001', '600011'] },
 ];
 /**
- * Exentos que igual llevan aporte de obra social. Axton no lo marca en ningún reporte: es semilla, y el que falte
- * se ve como diferencia de obra social en Aportes con tope. 503818 = suspensión (LCT art. 223 bis: paga obra social y no jubilación).
+ * Exentos que igual llevan aporte de obra social, por cliente (su `code`). Axton no lo marca en ningún reporte y el mismo
+ * número puede ser otra cosa en otro cliente, así que se carga sólo lo confirmado (D-181): el que falte se ve como
+ * diferencia de obra social en Aportes con tope. 503818 = suspensión (LCT art. 223 bis: paga obra social y no jubilación).
  */
-const EXENTOS_CON_OBRA_SOCIAL = new Set(['503818']);
+const EXENTOS_CON_OBRA_SOCIAL = { POP: ['503818'] };
 /** Los nombres con que el control de contribuciones reconoce estos conceptos. */
 const NOMBRES_PATRONALES = { 880021: 'ART fijo', 880025: 'Seguro de vida obligatorio' };
 /** Patronales con alícuota: Axton la guarda en la cantidad. */
@@ -129,11 +130,13 @@ const grupoPorRango = (cod) => { const n = Number(cod); return n >= 700000 ? 'pa
  * @param {object} opts
  * @param {string} opts.period el mes controlado ('AAAA-MM')
  * @param {string} [opts.legajoKeyMode]
+ * @param {string} [opts.cliente] su `code`: define qué exentos llevan obra social
  * @param {{ desde: string, hasta?: string, valor: number }[]} [opts.topes] tope de aportes por mes (pantalla Período)
  * @returns {{ tablas: object, faltantesPorTabla: object, avisos: string[], meses: object[], parametros: object, noCorren: object }}
  *   `noCorren`: control → por qué no puede correr con estos archivos, aunque las tablas alcancen
  */
-export function armarTablasAxton({ meses, legajos = null }, { period, legajoKeyMode, topes = [] } = {}) {
+export function armarTablasAxton({ meses, legajos = null }, { period, legajoKeyMode, cliente, topes = [] } = {}) {
+  const conObraSocial = new Set(EXENTOS_CON_OBRA_SOCIAL[cliente] || []);
   const keyFn = makeLegajoKey(legajoKeyMode);
   const avisos = [];
   const incompletos = [];                 // meses sin Totales: { period, grupos sin cerrar, códigos que trae }
@@ -287,7 +290,7 @@ export function armarTablasAxton({ meses, legajos = null }, { period, legajoKeyM
       sumar('T_REM', rec.rem - (detalle.get(rec) || []).reduce((t, d) => t + (sac.has(d.cod) ? d.imp || 0 : 0), 0));
       for (const d of detalle.get(rec) || []) {
         sumar(`C${d.cod}`, d.imp);
-        if (EXENTOS_CON_OBRA_SOCIAL.has(d.cod)) sumar('T_EXE_OS', d.imp);
+        if (conObraSocial.has(d.cod)) sumar('T_EXE_OS', d.imp);
         if (CON_ALICUOTA.has(d.cod)) alicuota(`P${d.cod}`, d.cant);
         for (const e of EQUIVALENCIAS_AXTON) if (e.codigos.includes(d.cod)) sumar(`E${e.meta4}`, e.campo === 'cant' ? d.cant : d.imp);
       }
@@ -371,7 +374,7 @@ export function armarTablasAxton({ meses, legajos = null }, { period, legajoKeyM
       if (!columnas.has(`C${cod}`)) continue;
       const id = RESERVADOS.has(cod) ? String(CORRIDO + Number(cod)) : cod;
       alta(id, NOMBRES_PATRONALES[cod] || c.nombre, `C${cod}`);
-      const suma = { rem: bits(1, 2), exe: EXENTOS_CON_OBRA_SOCIAL.has(cod) ? bits(1, 5) : bits(1), ret: bits(3) }[c.grupo];
+      const suma = { rem: bits(1, 2), exe: conObraSocial.has(cod) ? bits(1, 5) : bits(1), ret: bits(3) }[c.grupo];
       if (suma) tablas.normas.push({ ID_CONCEPTO: id, SALIDA_TOTAL: suma, ID_TOTAL: '' });
       if (columnas.has(`P${cod}`)) alta(2 * CORRIDO + Number(cod), `% ${cod === ART_VARIABLE ? 'A.R.T. variable' : c.nombre}`, `P${cod}`);
     }

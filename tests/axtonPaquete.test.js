@@ -111,7 +111,7 @@ assert('dos Reportes de Legajos (dotación y altas y bajas) se juntan', conDos.e
 
 // ── Tablas ──────────────────────────────────────────────────────────────────
 
-const armado = armarTablasAxton(carpeta, { period: '2026-11', topes: [{ desde: '2026-11-01', valor: 5000000 }] });
+const armado = armarTablasAxton(carpeta, { period: '2026-11', cliente: 'POP', topes: [{ desde: '2026-11-01', valor: 5000000 }] });
 const de = (legajo, columna, mes = '2026-11') => armado.tablas.acumulado_largo.filter(r => r.legajo === String(legajo) && r.columna === columna && r.fec_pago.startsWith(mes)).reduce((t, r) => t + Number(r.valor), 0);
 const nov = armado.meses.find(m => m.period === '2026-11'), oct = armado.meses.find(m => m.period === '2026-10');
 const netoNov = NOV.reduce((t, r) => t + suma(r, 'Remunerativo') + suma(r, 'Exento') - suma(r, 'Retenciones'), 0);
@@ -176,10 +176,14 @@ const paquete = armarPaquete(armado.tablas, { parametros: armado.parametros });
 const mapping = { paquete, period: '2026-11', carga: { tablas: armado.tablas, faltantesPorTabla: {}, cortadas: {}, errores: [] }, archivos: {} };
 const apo = runM4pAportes(null, null, mapping);
 assert('Aportes con tope: la suspensión lleva obra social y no jubilación, nadie da diferencia', !apo.sinDato && !apo.error && apo.filas.length > 0 && !apo.filas.some(f => f.alerta && f.legajo !== '4'), apo.filas?.filter(f => f.alerta));
+// En otro cliente el mismo número no se da por suspensión: los aportes de más se ven como diferencia de obra social (D-181).
+const enOtro = armarTablasAxton(carpeta, { period: '2026-11', cliente: 'MERZ', topes: [{ desde: '2026-11-01', valor: 5000000 }] });
+const apoOtro = runM4pAportes(null, null, { ...mapping, paquete: armarPaquete(enOtro.tablas, { parametros: enOtro.parametros }), carga: { ...mapping.carga, tablas: enOtro.tablas } });
+assert('Aportes con tope: el 503818 lleva obra social sólo en POP', !enOtro.tablas.acumulado_largo.some(r => r.columna === 'T_EXE_OS') && apoOtro.filas.some(f => f.alerta && f.legajo === '2'), apoOtro.filas);
 const vac = runM4pVacaciones(null, null, mapping);
 assert('Vacaciones corre con las cantidades de Axton', !vac.error && !vac.filas.some(f => f.alerta), vac);
 const negativo = NOV.map(r => (r.legajo === 2 ? { ...r, items: { 1000: [30, 800000], 503818: [-2, -30000], ...aportes(800000, -30000) } } : r));
-const armNeg = armarTablasAxton(leerCarpetaAxton([{ name: 'a.xlsx', bytes: totales('2026-11', negativo) }, { name: 'b.xlsx', bytes: tabulado('Noviembre 2026', negativo) }]), { period: '2026-11' });
+const armNeg = armarTablasAxton(leerCarpetaAxton([{ name: 'a.xlsx', bytes: totales('2026-11', negativo) }, { name: 'b.xlsx', bytes: tabulado('Noviembre 2026', negativo) }]), { period: '2026-11', cliente: 'POP' });
 const neg = runM4pNegativos(null, null, { ...mapping, paquete: armarPaquete(armNeg.tablas, { parametros: armNeg.parametros }), carga: { ...mapping.carga, tablas: armNeg.tablas } });
 assert('Acumuladores negativos no marca una suspensión que se corrige', !neg.error && neg.filas.filter(f => f.alerta).length === 0, neg.filas);
 

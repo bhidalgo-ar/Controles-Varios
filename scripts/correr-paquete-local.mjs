@@ -149,7 +149,7 @@ if (args.sistema === 'axton') {
   const { armarTablasAxton, parametrosParaAxton } = await import('../js/controls/axtonPaquete.js');
   const carpetaAxton = leerCarpetaAxton(nombres.map(n => ({ name: n, bytes: new Uint8Array(readFileSync(join(args.carpeta, n))) })));
   const topes = args.topes ? JSON.parse(readFileSync(resolve(args.topes), 'utf8')) : [];
-  const armado = armarTablasAxton(carpetaAxton, { period: args.period, legajoKeyMode: args['clave-legajo'], topes });
+  const armado = armarTablasAxton(carpetaAxton, { period: args.period, legajoKeyMode: args['clave-legajo'], cliente: args.cliente, topes });
   carga = { tablas: armado.tablas, faltantesPorTabla: armado.faltantesPorTabla, cortadas: {}, errores: carpetaAxton.errores, resumen: null };
   parametros = parametrosParaAxton(parametros, armado);
   parametrosDe += ', sólo los que valen en Axton';

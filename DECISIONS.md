@@ -5988,3 +5988,17 @@ Los controles del paquete ya corrían con los reportes de Axton, pero sólo desd
 
 **Pendiente de Willy:** si Sportline lleva las vacaciones devengadas al SAC; en qué clientes se paga un mes entero de SAC a quien trabajó menos; y qué
 conceptos van y vienen en cada cliente (guardias en DLA, por ejemplo).
+
+---
+
+## D-181 — Paquete de Axton: qué exento lleva obra social se carga por cliente
+
+**Fecha:** 24/12/2026 · **Decidió:** Willy (tarjeta: «Sólo en POP»).
+
+La suspensión de POP (503818) es un exento que lleva aporte de obra social y no de jubilación (LCT art. 223 bis; lo valida un profesional). Axton no
+lo marca en ningún reporte. La lista valía para todos los clientes, por el nombre del concepto: era una suposición.
+
+**Regla:** la lista va por cliente (`EXENTOS_CON_OBRA_SOCIAL` en `js/controls/axtonPaquete.js`) y se carga sólo lo confirmado. Hoy, POP con 503818.
+
+**Lo que se resigna:** el cliente que tenga un concepto así sin cargar ve diferencias de obra social en Aportes con tope. Se prefiere eso a dar por
+buena una base que nadie confirmó.
