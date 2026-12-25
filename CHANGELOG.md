@@ -7,6 +7,18 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(paquete-meta4): SAC recalculado, concepto que falta, aumento sin retroactivo y CBU o CUIL repetido — 2026-12-24
+
+Tres controles nuevos en el Paquete Meta4, que pasa de 21 a 24, y uno que se sumó a Datos bancarios (D-180):
+
+- **SAC liquidado contra recalculado:** rehace el aguinaldo con la mejor remuneración del semestre y los días, y dice qué explicación coincide. Marca
+  la baja sin SAC en cualquier mes y, en enero y julio, el ajuste que quedó pendiente.
+- **Concepto que falta:** lo que alguien cobró los tres meses anteriores y este mes no.
+- **Aumento sin retroactivo:** aumentos cargados desde un mes ya pagado, sin la diferencia liquidada.
+- **Datos bancarios:** el mismo CBU en dos personas, o el mismo CUIL dos veces en la misma empresa.
+
+Con los reportes de Axton corren Concepto que falta y Datos bancarios; los otros dos dicen qué reporte falta.
+
 ### fix(scripts): el comparador de versiones avisa cuando una carpeta está vacía — 2026-12-24
 
 Una carpeta de cliente sin archivos se salteaba en silencio y parecía probada. Ahora sale en «No se pudieron comparar».

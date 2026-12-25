@@ -5897,3 +5897,22 @@ desde el 41 no quedaban en el Excel. Por eso la lectura de la fórmula se rehíz
 fórmulas al azar: cuando dice «calculada», cambiar el valor cargado nunca cambia lo que se paga.
 
 **Lo que se resigna:** si a todos los legajos les falta pagar un valor viejo y la fórmula lo calcula con otros conceptos, sale en un aviso y no en rojo.
+
+---
+
+## D-180 — SAC, concepto que falta y aumento sin retroactivo: lo que no se puede saber no se marca ni se da por bueno
+
+**Fecha:** 24/12/2026 · **Pidió:** Willy («Dale, hacelo»). Los criterios de abajo los eligió la sesión y falta que los confirme.
+
+- **La base del SAC es la que guarda Meta4 (3600)**, no una rearmada desde los haberes: cada cliente decide qué suma, y rehacerla daba diferencias que
+  no son de pago. A cambio, un haber que no suma a esa base no se ve, y la nota lo dice.
+- **Una explicación vale sólo si reproduce el importe al peso.** Y «sin las vacaciones en la base» no alcanza si a otros del mismo mes se les pagó con
+  ellas: en Sportline pasa en los dos sentidos, y darlo por explicado escondía pagos de menos.
+- **La tolerancia de un día no se aplica con el semestre entero:** ahí no hay días que contar y tapaba diferencias de importe.
+- **Un aumento está pagado si la paga es el valor nuevo o subió al menos la mitad.** La primera versión miraba sólo si la paga se había movido: marcaba
+  19 aumentos ya pagados y daba por buenos los que cobraron menos. Lo que no se puede comparar va a las notas, con los legajos.
+- **El CBU repetido va dentro de Datos bancarios** y no como control aparte, porque usa los mismos datos. No se marca a la misma persona con dos
+  empleos en empresas distintas.
+
+**Pendiente de Willy:** si Sportline lleva las vacaciones devengadas al SAC; en qué clientes se paga un mes entero de SAC a quien trabajó menos; y qué
+conceptos van y vienen en cada cliente (guardias en DLA, por ejemplo).

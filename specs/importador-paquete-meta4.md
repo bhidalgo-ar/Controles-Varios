@@ -1598,3 +1598,46 @@ El 07 sacaba las altas de los liquidados, así que un ingreso que faltó liquida
 AYSA, Bonafide (noviembre y SAC de junio), Ford, GSMA, PGI y Piano (noviembre y SAC de junio), corridos con `scripts/controles-automaticos.mjs`.
 Se verificaron por primera vez con archivos reales los formatos **PAY 1023** (Piano) y **BBVA 250** (PGI), y se agregó el de 130 caracteres de
 Bonafide. Siguen sin archivo real Provincia, Credicoop, el Excel y la cuenta en dólares. Reglas nuevas del 08 y del 20: D-172.
+
+### 15.22 Tres controles nuevos y el CBU o CUIL repetido (24/12/2026)
+
+`js/controls/meta4PaqueteHaberes.js`, D-180. La pantalla pasa de 21 a 24 controles.
+
+**23 · SAC liquidado contra recalculado** (`m4p_sac`). Mejor remuneración mensual del semestre / 360 × días (LCT, art. 121 a 123; la validación legal
+es de un profesional), contra todo el SAC del semestre pagado hasta el mes. La remuneración es la base del SAC que guarda Meta4 (concepto 3600), con
+los retroactivos en el mes al que se imputaron: si a esa base le falta un concepto, el control no lo ve. Los días salen de las fases de alta con
+meses de 30, menos el concepto 580. Con liquidación final y reingreso, cada tramo va con su mejor mes.
+
+- **A quién mira:** quien cobró SAC en el mes; quien se fue y cobró; en junio y diciembre, todos; quien cobró un retroactivo de un semestre cerrado;
+  y en enero y julio, a todos, sólo para ver si quedó pendiente el ajuste del semestre que cerró.
+- **Las explicaciones se prueban rehaciendo la cuenta:** mínimo de un mes, antigüedad reconocida, falta el ajuste, sin las vacaciones en la base,
+  otro mes que no es el mejor, todo lo remunerativo, sin descontar los días. Sin ninguna, «Probablemente real».
+- **«Sin las vacaciones en la base»** se da por explicado sólo si a nadie del mes se le pagó con eso adentro.
+- **Un día de diferencia** se tolera sólo a quien no tiene el semestre entero, y se cuenta en las notas.
+- Quien cobró haberes con aporte y no tiene base de SAC en el semestre (pasantes) queda nombrado en las notas.
+
+**24 · Concepto que falta** (`m4p_concepto_falta`). Haberes que el legajo cobró en cada uno de los tres meses anteriores y este mes no. Afuera, por el
+nombre, lo que va y viene (extras, vacaciones, licencias, feriados, SAC, anticipos de sueldo, retroactivos, descuentos). Si le falta a la mitad o más
+de los que lo cobraban, sale un aviso por concepto. Guardias, nocturno, comisiones y premios salen sin sugerencia. Parámetro del cliente:
+`conceptos_que_pueden_faltar`.
+
+**25 · Aumento sin retroactivo** (`m4p_aumento_sin_retro`). Valores cargados en la fase de alta con vigencia en el mes o en los tres anteriores. Está
+pagado si lo liquidado para ese mes es el valor nuevo o subió al menos la mitad del aumento; no está pagado si no se movió. Si bajó o subió menos, si
+el paquete no trae el valor anterior o si no hay paga, no se sabe: va a las notas con los legajos.
+
+**06 · Datos bancarios** suma el mismo CBU en legajos de distinto CUIL, y el mismo CUIL con dos legajos en la misma empresa. Mira a quien cobró contra
+todos los datos de pago vigentes. La misma persona en dos empresas no se marca. El CBU nunca se muestra entero. Para el CUIL hace falta `empleados`.
+
+**Con archivos reales** (junio y noviembre de 2026 en 13 clientes, más julio y agosto en los que tuvieron ajustes):
+
+| Control | Qué se vio |
+| --- | --- |
+| SAC | en junio, 2.441 legajos: siete clientes cierran completos, cinco tienen de 1 a 4 casos y Sportline 45 de 642, por qué entra en la base |
+| SAC, ajuste pendiente | en julio, Sportline 10 y DLA 10, Carrier 1 y TIM 1 |
+| Concepto que falta | de 0 a 18 legajos por cliente y mes |
+| Aumento sin retroactivo | DLA 95 en noviembre y 79 en junio; ninguno en el resto |
+| CBU repetido | un caso, en Carrier |
+
+Dos auditorías aparte rehicieron las cuentas desde los archivos: 4.274 SAC y 174 aumentos, todos iguales después de corregir lo que encontraron.
+**Límites conocidos, sin caso real:** un ajuste de SAC sin semestre en el nombre pagado en julio junto con una liquidación final del segundo semestre
+va al primero; y con baja y reingreso en el mismo mes, si el primer tramo tiene menos días que los de descuento, se pierden días.
