@@ -831,7 +831,7 @@ const conSinCodigo = [
 
   // «8» y «$0» del mismo concepto: el cero con signo pesos no le pone precio a las 8 horas.
   const horasYCero = correrCon(leer([[...H, '1100', '1100'], ['1', 'Silva', 8, '0$0']]), {});
-  assert('un cero con signo pesos no convierte 8 horas en 8$0', celdaF2(horasYCero.filas[0].valores.get('1100')) === '8', horasYCero.filas[0]);
+  assert('un cero con signo pesos no convierte 8 horas en 8$0', celdaF2(horasYCero.filas[0].valores.get('1100')) === 8, horasYCero.filas[0]);
   assert('…sin cargar ninguno, sigue en verde', semaforoTierOf(summarizeNovedadesImportador(correrCon(f2Horas, {}))) === 'ok');
 
   // El importador lleva la fecha con hora: al volver a leerlo no puede pasar por el nombre de la unidad.
