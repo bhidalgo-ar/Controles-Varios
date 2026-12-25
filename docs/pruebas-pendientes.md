@@ -1332,6 +1332,15 @@ de arriba en «Paquete Meta4».
 | Contra los meses anteriores, Piano 11/2026 | 14 de 22 marcados, con la causa posible | Una causa que no es |
 | SIRADIG con la Consulta Formulario 572 y el ZIP | Sólo marca lo que en Axton está distinto de ARCA | Marca a todos |
 
+**Los mismos dos en el Paquete Meta4 (D-189), nuevo al 2026-12-25.** Con la carpeta que ya deja el portero. El ZIP del F.572 se suelta ahí mismo.
+
+| Probá | Está bien si | Está mal si |
+| --- | --- | --- |
+| El impuesto recalculado, Piano 11/2026 sin el ZIP | 22 legajos, sin diferencias, en amarillo porque falta el F.572 | Marca alguno, o sale en verde |
+| Lo mismo con GSMA y pidiendo 07/2026 | Marca a los 11: usó siete meses de la tabla del primer semestre | Sale sin diferencias |
+| Con el ZIP del F.572 del cliente | Los que marca tienen en ARCA otra deducción que en Meta4 | El importe declarado no es el del formulario |
+| Contra los meses anteriores, Piano 11/2026 | 16 de 22 marcados, con la causa posible | Una causa que no es |
+
 **Lo que espera una decisión.** Spec `importador-paquete-axton.md` §7.
 
 ## 11 · Lo que NO deja nada para probar (para que no lo busques)

@@ -155,7 +155,7 @@ Control `m4p_ganancias` (D-186). También corre con el paquete de Meta4, con otr
 
 ## 6 ter. Ganancias: impuesto recalculado, meses anteriores y SIRADIG
 
-Las otras tres partes del Control IG (D-188). Los dos primeros controles leen la tabla `ganancias_tig` (una fila por legajo y pago, con los nombres de columna de Meta4) y no saben de qué sistema viene: la pantalla y los textos son los mismos en Meta4 y en Axton. Hoy sólo la llena Axton (`axtonGananciasTig.js`).
+Las otras tres partes del Control IG (D-188). Los dos primeros controles leen la tabla `ganancias_tig` (una fila por legajo y pago, con los nombres de columna de Meta4) y no saben de qué sistema viene: la pantalla y los textos son los mismos en Meta4 y en Axton. La llenan `axtonGananciasTig.js` y, con Meta4, `meta4GananciasFilas.js` (`importador-paquete-meta4.md` §17).
 
 **Ganancias: el impuesto recalculado (`m4p_ganancias_impuesto`).** Pide el Control de Ganancias del mes; con el ZIP del F.572 compara además lo declarado. Rehace la cuenta dos veces, con las deducciones que tomó el sistema y con las del F.572, con las tablas 2026 de ARCA (Ley 27.743; topes y retención, RG 4003: los valida un profesional). Marca en qué paso se separa: ganancia sujeta, impuesto determinado, retención del mes o tope del 35 %.
 

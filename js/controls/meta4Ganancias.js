@@ -44,7 +44,7 @@ const CUOTA_PRORRATEADA = '5030';
  *     (dos maneras, según si la base separa el Anssal).
  *   · `tomado`: el concepto que graba lo que Ganancias tomó. `sacDelAnio`: el que graba, dentro de eso, lo del SAC del año.
  */
-const RENGLONES = [
+export const RENGLONES = [
   { nombre: 'Bruto', total: /^conceptos tributables/, tomado: '4999' },
   { nombre: 'Jubilación y ley 19.032', partes: [
     { recibo: '6005', componentes: ['6000', '6002', '6003'], sac: [['6002']], sacDelAnio: '4992', tomado: '6015' },
@@ -56,7 +56,7 @@ const RENGLONES = [
 ];
 const BRUTO = RENGLONES[0];
 /** Un renglón con sus aportes por separado, o él mismo si es uno solo. */
-const partes = (r) => r.partes || [r];
+export const partes = (r) => r.partes || [r];
 const tomadosDe = (r) => partes(r).map(x => x.tomado);
 /** Haberes que no entran a Ganancias por lo que son: el anticipo se descuenta después y la indemnización por antigüedad está exenta. */
 const NO_ENTRA_BIEN = /anticipo(?!.*aument)|indemniz\w* .*antig|antig\w* .*indemniz/i;
@@ -82,8 +82,8 @@ export const NECESIDADES_GANANCIAS = {
   },
 };
 
-/** Los conceptos del recibo: por legajo, pago e imputación, y qué conceptos dejan alguna fila en el paquete. */
-function leerRecibos(p, period) {
+/** Los conceptos del recibo de un mes (o de un año, con 'AAAA'): por legajo, pago e imputación, y qué conceptos dejan alguna fila en el paquete. */
+export function leerRecibos(p, period) {
   const recibos = new Map();             // 'legajo|pago|imputación' → Map(concepto → importe)
   const conFila = new Set();
   const tipos = new Map();               // concepto → H (haber) o D (descuento)
@@ -104,10 +104,11 @@ function leerRecibos(p, period) {
 }
 
 /** A qué totales de la liquidación suma cada concepto, según el bitmap de su norma del mes, la última que empezó (posición = id del total − 1). */
-function marcas(p, period) {
+export function marcas(p, period) {
   const ids = (prueba) => p.totalesPorNombre(prueba);
   const quiere = {
     haberes: ids(n => n === 'haberes'), prorratea: ids(n => /^haberes imp prorr/.test(n)), sac: ids(n => /^s ?a ?c pagados/.test(n)), exento: ids(n => /^conceptos exentos/.test(n)),
+    seguro: ids(n => /^total mensual seguro vida/.test(n)), sepelio: ids(n => /^total mensual seguro sepelio/.test(n)),
   };
   RENGLONES.forEach((r, i) => { if (r.total) quiere[i] = ids(n => r.total.test(n)); });
   const de = new Map(), sonTotal = new Set();

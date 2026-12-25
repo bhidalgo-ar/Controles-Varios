@@ -6180,3 +6180,20 @@ Impuesto, Variaciones y SIRADIG del Control IG de Willy entran al Paquete de Axt
 - **El SAC teórico de Axton ya viene neto de aportes** (203 formularios reales). El Control IG los restaba otra vez; acá no.
 
 **Lo que se resigna:** un cliente que carga mal la tabla en la mayoría de los legajos sale en amarillo y no en rojo.
+
+## D-189 — El tope del 35 % se mira por pago, y lo que Meta4 calcula sobre una base más chica es un aviso
+
+**Fecha:** 25/12/2026 · **Decidió:** la sesión, al correr los dos controles de D-188 con paquetes reales de cuatro clientes de Meta4. Un profesional tiene
+que validar la lectura de la RG 4003.
+
+- **El tope es del pago, no del mes** (RG 4003, art. 7), y su base es todo lo que se cobró en él: el sueldo, el aguinaldo y el bono enteros, y el reintegro
+  por trabajo en casa. Por mes, y sin el bono, marcaba retenciones que estaban bien.
+- **Meta4 calcula su tope sin el aguinaldo ni ese reintegro.** Retiene menos en el mes y lo recupera después: sale como aviso, sólo si lo retenido es justo
+  el 35 % de esa base. Si no, sigue siendo una diferencia.
+- **Antes de julio no se pide la tabla del segundo semestre, que no está publicada.** Una liquidación final va con el año entero del primer semestre, y el
+  sueldo de junio que se paga en julio, con siete meses. Desde julio esas dos tablas ya no valen.
+- **Contra los meses anteriores no se marca lo que cambió por la tabla de ARCA.** El mínimo y la deducción especial iguales a la tabla no se marcan, las cargas
+  se miden contra el mínimo del mes, y el impuesto se promedia sólo con los meses del mismo semestre. Con el mismo sueldo todo el año marcaba a toda la nómina.
+- **El primer pago del año de un cliente a mes vencido no es referencia para el impuesto:** trae dos meses de deducciones. Se dice en amarillo.
+
+**Lo que se resigna:** en Variaciones, una tabla equivocada para todos no se ve en las deducciones. La marca el impuesto recalculado.

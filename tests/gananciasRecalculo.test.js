@@ -11,7 +11,7 @@ globalThis.document = { addEventListener: () => {} };
 
 const { leerCarpetaAxton, leerArchivoAxton } = await import('./js/parsers/axtonPaqueteParser.js');
 const { armarTablasAxton, evaluarAxton, resultadoEnAxton } = await import('./js/controls/axtonPaquete.js');
-const { armarPaquete, evaluarNecesidades, columnasDe, summarizeM4pGananciasImpuesto, summarizeM4pGananciasVariaciones } = await import('./js/controls/meta4Paquete.js');
+const { armarPaquete, columnasDe, summarizeM4pGananciasImpuesto, summarizeM4pGananciasVariaciones } = await import('./js/controls/meta4Paquete.js');
 const { CONTROL_REGISTRY } = await import('./js/controls/registry.js');
 const { semaforoTierOf } = await import('./js/controls/semaforo.js');
 const { columnasFiscal } = await import('./js/controls/meta4PaqueteFiscal.js');
@@ -42,7 +42,7 @@ const escalaNov = (sujeta) => r2(957266.69 + 0.19 * (sujeta - 8881855.86));
 function correr(id, files, { zips = [], period = '2026-11' } = {}) {
   const carpeta = leerCarpetaAxton(files);
   const armado = armarTablasAxton(carpeta, { period });
-  const carga = { tablas: armado.tablas, faltantesPorTabla: {}, leidos: carpeta.leidos };
+  const carga = { sistema: 'axton', tablas: armado.tablas, faltantesPorTabla: {}, leidos: carpeta.leidos };
   const paquete = armarPaquete(armado.tablas, {});
   const archivos = { siradig: zips };
   const estado = evaluarAxton(id, { armado, carga, paquete, period, archivos });
@@ -119,7 +119,7 @@ const impuesto = (forms, zips) => correr('m4p_ganancias_impuesto', [control(form
   const { tablas } = armarTablasAxton(carpeta, { period: '2026-11' });
   tablas.ganancias_tig[0].RET_OTROS_EMP = null;
   const paquete = armarPaquete(tablas, {}), archivos = { siradig: zip([xml(1, { otro })]) };
-  const res = CONTROL_REGISTRY.m4p_ganancias_impuesto.run([], [], { paquete, period: '2026-11', carga: { tablas }, archivos });
+  const res = CONTROL_REGISTRY.m4p_ganancias_impuesto.run([], [], { paquete, period: '2026-11', carga: { sistema: 'axton', tablas }, archivos });
   assert('sin saber cuánto se tomó de la retención del otro empleo queda sin comparar', res.filas.length === 1 && res.filas[0].sinComparar && semaforoTierOf(summarizeM4pGananciasImpuesto(res)) === 'warn', res.filas);
 }
 
@@ -129,7 +129,7 @@ const impuesto = (forms, zips) => correr('m4p_ganancias_impuesto', [control(form
   const conFilas = (forms, zips, tocar) => {
     const { tablas } = armarTablasAxton(leerCarpetaAxton([control(forms)]), { period: '2026-11' });
     tablas.ganancias_tig.forEach(tocar);
-    const res = CONTROL_REGISTRY.m4p_ganancias_impuesto.run([], [], { paquete: armarPaquete(tablas, {}), period: '2026-11', carga: { tablas }, archivos: { siradig: zips } });
+    const res = CONTROL_REGISTRY.m4p_ganancias_impuesto.run([], [], { paquete: armarPaquete(tablas, {}), period: '2026-11', carga: { sistema: 'axton', tablas }, archivos: { siradig: zips } });
     return { res, tier: semaforoTierOf(summarizeM4pGananciasImpuesto(res)), sc: res.filas.filter(f => f.sinComparar), al: res.filas.filter(f => f.alerta && !f.sinComparar), av: res.filas.filter(f => f.aviso) };
   };
   const nada = zip([xml(1), xml(2)]);
@@ -256,9 +256,6 @@ const consulta = (filas) => ({ name: 'f572.xlsx', bytes: xlsx([
   assert('los títulos de las columnas también hablan de Axton', !JSON.stringify(columnasFiscal(r.res).map(c => [c.label, c.sub])).includes('Meta4'), columnasFiscal(r.res).map(c => c.label));
   const sinZip = correr('m4p_siradig', [consulta(filas)]);
   assert('sin el ZIP lo pide', sinZip.estado.estado === 'necesita_dato' && sinZip.estado.faltanArchivos.join() === 'siradig', sinZip.estado);
-}
-{
-  assert('los controles comunes no dependen de Axton: con la tabla armada por otro sistema evalúan igual', evaluarNecesidades('m4p_ganancias_impuesto', { tablas: { ganancias_tig: [{ FEC_PAGO: '2026-11-30' }] } }, armarPaquete({ ganancias_tig: [] }, {}), '2026-11', { siradig: [{}] }).estado === 'listo');
 }
 
 console.log(`${ok} OK, ${fail} con error`);

@@ -1,0 +1,196 @@
+// meta4GananciasFilas.js — Lo que Ganancias guardó y lo liquidado del año, para los controles de Impuesto y de Variaciones
+//
+// Esos dos controles comparten la cuenta entre Meta4 y Axton y no saben de qué sistema vienen los
+// datos: cada sistema les arma estas filas. Acá, las del paquete de Meta4.
+//   · `ganancias_tig`: una fila por legajo, pago e imputación, con los renglones que guardó Ganancias.
+//     Los nombres son los de la vista de Ganancias de Meta4 (la hoja TIG del Control IG).
+//   · `ganancias_tnm`: los conceptos del recibo de esos pagos, con el renglón al que va cada uno.
+//
+// Un renglón que no se sabe va en `null`, nunca en cero: el que lo usa tiene que decir que no lo sabe.
+
+import { NECESIDADES_IMPUESTO } from './gananciasImpuesto.js';
+import { NECESIDADES_VARIACIONES } from './gananciasVariaciones.js';
+import { RENGLONES, leerRecibos, marcas, partes } from './meta4Ganancias.js';
+import { fechaPaquete } from '../parsers/meta4PaqueteParser.js';
+
+/** Renglones que en el acumulado largo se llaman igual que en la vista. */
+const IGUALES = ['TOT_CON_IMP', 'IG_SEGURO_REMUN', 'IG_SEPELIO_REM', 'IG_O_DEDUC_REM', 'IG_DONAC_REMUN', 'IG_G_NO_IMP', 'IG_CONYUGE_REM', 'IG_HIJOS_REM', 'IG_OCARGAS_REM',
+  'BASE_IMPUESTO', 'IMPUESTO_TOTAL', 'IG_CMASIS_REMUN', 'IMPUESTO', 'IG_CUOT_PRORRA', 'IG_RETIRO_REMUN', 'IG_TOT_C_IM_ST', 'IG_TOT_JUB_ST', 'IG_T_19032_ST', 'IG_TOT_OB_S_ST',
+  'IG_DED_ESP', 'BASE_ANT_EMP', 'IG_PROR_AC', 'ACM_IMPUESTO', 'IMP_DED_HON_MED_ST', 'JUR_AP_VOLUNT', 'TOT_JUBILACION', 'TOT_LEY_19032', 'TOT_OBRA_SOC',
+  'IG_DEB_CRED_BAN', 'IG_SEGURO_MIXTO', 'TOT_OTRAS_DED', 'IG_ODEDU_NOREM', 'BASE_IMPON_SEX', 'IG_SAC_PRES', 'TOT_SAC_PRORRA', 'IG_RET_PRES', 'IG_INDUMENTARIA', 'PREM_PROD_NG',
+  'REM_ANT_EMP', 'IG_DED_ESP1', 'IG_DED_ESP2', 'IG_DEDPER_12', 'IMP_DICIEMBR_ST'];
+/** Los que se llaman distinto según la base (vale el primero que exista) o son la suma de dos columnas. */
+const DE_OTRAS = {
+  IG_SERV_DOMES: [['IG_SERV_DOMES', 'DED_SER_DOM_ST']], GASTOS_EDUC: [['GASTOS_EDUC', 'IG_GASTOS_EDUC']], INT_CRED_HIPOT: [['INT_CRED_HIPOT', 'IMP_D_IN_HIP_ST']],
+  IG_ALQUILER: [['IG_ALQUILER'], ['IG_ALQUILER_10']], RL_TOTAL_P_SAC: [['TOTAL_P_SAC']], RL_SAC_IMPO: [['SAC_IMPO']],
+};
+const COLUMNAS = [...IGUALES.map(c => [c, [[c]]]), ...Object.entries(DE_OTRAS)];
+/** Deducciones: una base que no tiene la columna no la usa, y ahí el cero es un dato. */
+const DEDUCCIONES = new Set(['IG_SEGURO_REMUN', 'IG_SEPELIO_REM', 'IG_O_DEDUC_REM', 'IG_DONAC_REMUN', 'IG_CONYUGE_REM', 'IG_HIJOS_REM', 'IG_OCARGAS_REM', 'IG_CMASIS_REMUN', 'IG_RETIRO_REMUN',
+  'IMP_DED_HON_MED_ST', 'JUR_AP_VOLUNT', 'IG_SEGURO_MIXTO', 'IG_ODEDU_NOREM', 'IG_INDUMENTARIA', 'IG_SERV_DOMES', 'GASTOS_EDUC', 'INT_CRED_HIPOT', 'IG_ALQUILER']);
+const FECHAS = ['FECHA_PAGO_IG_ST', 'FECHA_BAJA'];
+/** El concepto que graba lo tomado → el renglón de la vista. */
+const RENGLON_DE = { 4999: 'TOT_CON_IMP', 6015: 'TOT_JUBILACION', 6017: 'TOT_LEY_19032', 6070: 'TOT_OTRAS_DED', 6040: 'TOT_OBRA_SOC', 5010: 'IMPUESTO' };
+/** Una corrida de uno o dos legajos es una liquidación individual (el criterio del extractor del Control IG). */
+const LEGAJOS_DE_UNA_INDIVIDUAL = 2;
+
+/** El reintegro por trabajar en la casa entra en la base del tope aunque no pague Ganancias (el criterio del Control IG). */
+const EN_CASA = /home\s*office|teletrabajo/i;
+const BRUTO = RENGLONES.findIndex(r => r.tomado === '4999');
+
+/** Total de la liquidación → la columna con lo que se dedujo por el recibo. */
+const DEL_RECIBO = [['seguro', 'RECIBO_2'], ['sepelio', 'RECIBO_5']];
+
+const usable = (t) => Array.isArray(t) && t.length > 0;
+
+/**
+ * @param {object} p - el paquete de Meta4 (`armarPaquete`)
+ * @param {string} anio - 'AAAA'
+ * @returns {{ ganancias_tig: Array<object>, ganancias_tnm: Array<object>|null }} sin `i_acumulado` no se sabe lo liquidado: `null`
+ */
+export function filasDeGanancias(p, anio) {
+  const meses = p.mesesConPagos.filter(m => m.startsWith(anio));
+  const existen = usable(p.tablas.rl_columnas) ? new Set(p.tablas.rl_columnas.map(r => String(r.columna ?? '').trim().toUpperCase())) : null;
+  const cuil = new Map((p.tablas.empleados || []).map(r => [p.keyFn(r.ID_EMPLEADO), String(r.CUIL ?? '').trim() || null]));
+  const fechas = new Map();              // 'legajo|pago|imputación|columna' → fecha
+  for (const r of p.tablas.rl_fechas || []) {
+    const c = String(r.columna ?? '').trim().toUpperCase();
+    if (FECHAS.includes(c)) fechas.set(`${p.keyFn(r.legajo)}|${fechaPaquete(r.fec_pago)}|${fechaPaquete(r.fec_imputacion) ?? ''}|${c}`, fechaPaquete(r.valor));
+  }
+  const alta = (l, pago) => { const suyas = (p.fases.get(l) || []).map(f => f.alta).filter(Boolean).sort(); return suyas.filter(a => a <= pago).at(-1) ?? suyas[0] ?? null; };
+
+  // ── Lo que Ganancias guardó ──────────────────────────────────────────────
+  const tig = [], filaDe = new Map();
+  for (const mes of meses) {
+    for (const l of p.liquidados(mes)) {
+      const juntas = new Map();          // un pago puede venir en dos tipos de pago: es una sola fila
+      for (const e of p.entradas(l, mes)) {
+        const k = `${l}|${e.pago}|${e.imput ?? ''}`;
+        if (!juntas.has(k)) juntas.set(k, { e, cols: new Map() });
+        for (const [c, v] of e.cols) juntas.get(k).cols.set(c, (juntas.get(k).cols.get(c) || 0) + v);
+      }
+      for (const [k, { e, cols }] of juntas) {
+        const fila = { legajo: l, CUIL: cuil.get(l) ?? null, FEC_PAGO: e.pago, FEC_IMPUTACION: e.imput ?? null, TIPO_CORRIDA: null, ORDEN: null, FEC_ALTA_EMPLEADO: alta(l, e.pago) };
+        for (const c of FECHAS) fila[c] = fechas.get(`${k}|${c}`) ?? null;
+        for (const [nombre, de] of COLUMNAS) {
+          // Con la lista de columnas de la base se distingue «no existe» de «vino en cero»; sin ella, sólo se sabe lo que trajo valor.
+          const hay = de.map(xs => xs.find(c => (existen ? existen.has(c) : cols.has(c)))).filter(Boolean);
+          fila[nombre] = hay.length ? Math.round(hay.reduce((t, c) => t + (cols.get(c) || 0), 0) * 10000) / 10000 : existen && DEDUCCIONES.has(nombre) ? 0 : null;
+        }
+        tig.push(fila);
+        filaDe.set(k, fila);
+      }
+    }
+  }
+  // Qué tipo de corrida es cada pago y su orden en el mes.
+  const porPago = new Map();
+  for (const f of tig) porPago.set(f.FEC_PAGO, [...(porPago.get(f.FEC_PAGO) || []), f]);
+  const orden = new Map();
+  for (const [pago, filas] of [...porPago].sort(([a], [b]) => a.localeCompare(b))) {
+    const mes = pago.slice(0, 7);
+    orden.set(mes, (orden.get(mes) || 0) + 1);
+    const tipo = new Set(filas.map(f => f.legajo)).size <= LEGAJOS_DE_UNA_INDIVIDUAL ? 'individual' : filas.some(f => f.IMPUESTO) ? 'principal' : 'sin impuesto';
+    for (const f of filas) { f.TIPO_CORRIDA = tipo; f.ORDEN = orden.get(mes); }
+  }
+
+  // Un bono se reparte en el año. En unas bases la cuota del mes vuelve a venir en cada pago; en otras viene sólo en el pago del bono y
+  // después se suma a un acumulado que no la trae todavía. Acá queda siempre igual: la cuota del mes, y el acumulado con ella adentro.
+  if (tig.some(f => f.IG_PROR_AC)) {
+    const antes = new Map();             // 'legajo|año' → lo repartido hasta el pago anterior
+    for (const f of [...tig].sort((a, b) => a.FEC_PAGO.localeCompare(b.FEC_PAGO) || String(a.FEC_IMPUTACION).localeCompare(String(b.FEC_IMPUTACION)))) {
+      const k = `${f.legajo}|${f.FEC_PAGO.slice(0, 4)}`, hasta = (f.IG_PROR_AC || 0) + (f.IG_CUOT_PRORRA || 0);
+      f.IG_PROR_AC = hasta;
+      if (hasta) f.IG_CUOT_PRORRA = hasta - (antes.get(k) || 0);
+      if (hasta) antes.set(k, hasta);
+    }
+  }
+
+  // ── Lo liquidado, con el renglón de cada concepto ────────────────────────
+  if (!usable(p.tablas.i_acumulado) || !usable(p.tablas.normas)) return { ganancias_tig: tig, ganancias_tnm: null };
+  const { recibos, tipos } = leerRecibos(p, anio);
+  const marcasDe = new Map(meses.map(m => [m, marcas(p, m)]));
+  const tnm = [], cobrado = new Map(), descontado = new Map();
+  for (const [k, items] of recibos) {
+    if (!filaDe.has(k)) continue;        // el pago se borró, o es de otra empresa
+    const [legajo, fec_pago, imput] = k.split('|'), m = marcasDe.get(fec_pago.slice(0, 7));
+    const renglonDe = (cod) => {
+      for (const [i, r] of RENGLONES.entries()) {
+        if (r.total) { if (m.suma(cod, i)) return RENGLON_DE[r.tomado]; continue; }
+        // El concepto del recibo o sus componentes, nunca los dos: hay bases que graban ambos.
+        const parte = partes(r).find(x => x.recibo === cod || (x.componentes.includes(cod) && !items.has(x.recibo)));
+        if (parte) return RENGLON_DE[parte.tomado];
+      }
+      return null;
+    };
+    for (const [codigo, importe] of items) {
+      // El tope del 35 % es sobre lo que se cobró en el mes: el bono y el aguinaldo van enteros, no por cuotas.
+      if (tipos.get(codigo) === 'H' && (['sac', 'prorratea', BRUTO].some(t => m.suma(codigo, t)) || EN_CASA.test(p.nombreConcepto(codigo)))) cobrado.set(k, (cobrado.get(k) || 0) + importe);
+      // El seguro de vida y el de sepelio que salen del recibo se deducen aunque no estén en el F.572 (Control IG, D-052).
+      for (const [t, col] of DEL_RECIBO) if (tipos.get(codigo) === 'D' && m.suma(codigo, t)) descontado.set(`${k}|${col}`, (descontado.get(`${k}|${col}`) || 0) + importe);
+      tnm.push({ legajo, fec_pago, fec_imputacion: imput || null, codigo, nombre: p.nombreConcepto(codigo), tipo: tipos.get(codigo), renglon: renglonDe(codigo), es_sac: m.suma(codigo, 'sac'), importe });
+    }
+  }
+  // Lo descontado en el recibo va acumulado en el año. Si el paquete no arranca en enero no se sabe, salvo para quien ingresó después.
+  const suma = new Map();
+  for (const [k, f] of [...filaDe].sort(([, a], [, b]) => a.FEC_PAGO.localeCompare(b.FEC_PAGO) || String(a.FEC_IMPUTACION).localeCompare(String(b.FEC_IMPUTACION)))) {
+    const completo = meses[0] === `${anio}-01` || (f.FEC_ALTA_EMPLEADO ?? '') >= `${meses[0]}-01`;
+    for (const [, col] of DEL_RECIBO) {
+      const q = `${f.legajo}|${col}`;
+      suma.set(q, (suma.get(q) || 0) + (descontado.get(`${k}|${col}`) || 0));
+      f[col] = completo ? Math.round(suma.get(q) * 100) / 100 : null;
+    }
+    f.RECIBO_1 = 0;                      // Meta4 no tiene un total del recibo para la prepaga: sale sólo del F.572
+  }
+  // El tope es del pago: si trae algo imputado a otro mes, lo cobrado va entero en la última imputación, que es la que retiene.
+  const pagos = new Map();
+  for (const [k, f] of [...filaDe].sort(([, a], [, b]) => String(a.FEC_IMPUTACION).localeCompare(String(b.FEC_IMPUTACION)))) {
+    const q = `${f.legajo}|${f.FEC_PAGO}`;
+    pagos.set(q, [...(pagos.get(q) || []), [k, f]]);
+  }
+  for (const suyas of pagos.values()) {
+    const sabe = suyas.every(([k]) => recibos.has(k)), ultima = suyas.at(-1)[1];
+    for (const [, f] of suyas) f.BRUTO_TOPE = sabe ? 0 : null;
+    if (sabe) ultima.BRUTO_TOPE = suyas.reduce((t, [k]) => t + (cobrado.get(k) || 0), 0);
+    ultima.BASE_TOPE_SISTEMA = suyas.some(([, f]) => f.RL_TOTAL_P_SAC === null) ? null : suyas.reduce((t, [, f]) => t + f.RL_TOTAL_P_SAC, 0);
+  }
+  return { ganancias_tig: tig, ganancias_tnm: tnm };
+}
+
+// ── Los dos controles, con el paquete de Meta4 ──────────────────────────────
+
+const DE_META4 = ['acumulado_largo', 'i_acumulado', 'conceptos', 'totales', 'normas', 'rl_fechas'];
+/** Las columnas del acumulado sin las que no hay cuenta. Con otro nombre en la base, el control lo dice y no corre. */
+const IMPRESCINDIBLES = ['IG_TOT_C_IM_ST', 'IG_TOT_JUB_ST', 'IG_RET_PRES', 'IG_G_NO_IMP', 'BASE_IMPUESTO', 'IMPUESTO_TOTAL', 'ACM_IMPUESTO', 'IMPUESTO'];
+const chequeoColumnas = (p) => {
+  if (!usable(p.tablas.rl_columnas)) return null;
+  const hay = new Set(p.tablas.rl_columnas.map(r => String(r.columna ?? '').trim().toUpperCase()));
+  const faltan = IMPRESCINDIBLES.filter(c => !hay.has(c));
+  return faltan.length ? `el acumulado de esta base no tiene ${faltan.join(', ')}: ahí Ganancias guarda lo que calculó` : null;
+};
+const mesesAntes = (p, period) => p.mesesConPagos.some(m => m < period && m.slice(0, 4) === period.slice(0, 4));
+const OPCIONALES = [
+  { tabla: 'fases_alta', falta: p => !p.tablas.fases_alta, sinElla: 'no sabe cuándo ingresó cada uno' },
+  { tabla: 'rl_columnas', falta: p => !p.tablas.rl_columnas, sinElla: 'no distingue la deducción que la base no usa de la que vino en cero: puede haber legajos sin comparar' },
+];
+const SIN_CUIL = { tabla: 'empleados', falta: p => !p.tablas.empleados, sinElla: 'no sabe el CUIL de cada legajo, y sin él no puede buscar su F.572' };
+
+/** Lo que necesitan los dos controles que rehacen o comparan la cuenta, en cada sistema. */
+export const NECESIDADES_RECALCULO = {
+  m4p_ganancias_impuesto: { ...NECESIDADES_IMPUESTO.m4p_ganancias_impuesto, tablas: DE_META4, meses: 1, chequeos: [chequeoColumnas], tambienLee: ['empleados'], opcionales: [...OPCIONALES, SIN_CUIL], enAxton: NECESIDADES_IMPUESTO.m4p_ganancias_impuesto },
+  m4p_ganancias_variaciones: { ...NECESIDADES_VARIACIONES.m4p_ganancias_variaciones, tablas: DE_META4, meses: 1, tambienLee: ['empleados'], opcionales: OPCIONALES, enAxton: NECESIDADES_VARIACIONES.m4p_ganancias_variaciones,
+    chequeos: [chequeoColumnas, (p, period) => (mesesAntes(p, period) ? null : period.endsWith('-01') ? 'enero es el primer mes del año de Ganancias: no hay contra qué comparar' : 'el paquete no trae ningún mes anterior del mismo año')] },
+};
+
+const armadas = new WeakMap();           // el paquete → año → filas: los dos controles leen las mismas
+/** Un control que lee las filas de Ganancias, con las del paquete si es de Meta4. En Axton ya vienen armadas. */
+export function conFilasDeGanancias(calcular) {
+  return (p, period, notasBase, mapping) => {
+    if (mapping.carga?.sistema === 'axton' || p.tablas.ganancias_tig) return calcular(p, period, notasBase, mapping);
+    const anio = period.slice(0, 4);
+    if (!armadas.has(p)) armadas.set(p, new Map());
+    if (!armadas.get(p).has(anio)) armadas.get(p).set(anio, filasDeGanancias(p, anio));
+    // Hereda del paquete en vez de copiarlo: lo demás se lee del original, y sólo si se usa.
+    const con = (deBase, propio) => Object.assign(Object.create(deBase), propio);
+    return calcular(con(p, { tablas: con(p.tablas, armadas.get(p).get(anio)) }), period, notasBase, mapping);
+  };
+}

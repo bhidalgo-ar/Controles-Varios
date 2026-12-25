@@ -358,9 +358,6 @@ const META4_PAQUETE = {
   // Las columnas de sus hallazgos, para el Excel que se arma sin pantalla (D-152).
   columnas: columnasDe,
 };
-// Los que por ahora sólo corren con los reportes de Axton: la pantalla «Paquete de Axton» los ofrece a cualquier cliente y
-// ninguna otra parte de la app los lista (con `sourceSystems` vacío no son de nadie).
-const SOLO_PAQUETE_AXTON = { ...META4_PAQUETE, scopeMeta: { sourceSystems: [], soloPaqueteAxton: true } };
 const META4_PAQUETE_FISCAL = { ...META4_PAQUETE, columnas: columnasFiscal };
 const NOTA_PAQUETE = 'No compara importes contra el monto de diferencia del cliente: marca o no marca un legajo con su propio criterio, y todo sale "a revisar".';
 
@@ -2264,7 +2261,7 @@ export const CONTROL_REGISTRY = {
 
   m4p_ganancias_impuesto: {
     id: 'm4p_ganancias_impuesto',
-    ...SOLO_PAQUETE_AXTON,
+    ...META4_PAQUETE,
     ownTolerance: { note: 'Compara a un peso. ' + NOTA_PAQUETE },
     label: 'Ganancias: el impuesto recalculado',
     description: 'Rehace el impuesto de cada legajo con las tablas de ARCA y con lo que declaró en el F.572, y dice en qué rubro y en qué paso se separa del que liquidó el sistema.',
@@ -2274,7 +2271,7 @@ export const CONTROL_REGISTRY = {
         + 'suma y el tope del 35 %. Después con las que el empleado declaró en el F.572, con el límite de cada una, y dice qué rubro '
         + 'difiere y cuánto se retuvo de más o de menos. Es la parte «Impuesto» del Control IG.',
       how: [
-        'Bajá de Axton el Control de Ganancias (4ta. categoría) del mes, en estado Todas y con todos los legajos. Si lo bajás por liquidación, soltá todos los archivos.',
+        'Con Meta4 alcanza con el paquete del período. Con Axton, bajá el Control de Ganancias (4ta. categoría) del mes, en estado Todas y con todos los legajos. Si lo bajás por liquidación, soltá todos los archivos.',
         'Soltá también el ZIP del F.572 que se baja de ARCA. Sin él se revisan las tablas y la cuenta, y el control queda en amarillo.',
         'Si el mismo rubro difiere en muchos legajos, mirá primero si falta importar la última presentación: lo dice el control de SIRADIG.',
       ],
@@ -2286,7 +2283,7 @@ export const CONTROL_REGISTRY = {
 
   m4p_ganancias_variaciones: {
     id: 'm4p_ganancias_variaciones',
-    ...SOLO_PAQUETE_AXTON,
+    ...META4_PAQUETE,
     ownTolerance: { note: 'Marca lo que cambia más de 30 %. ' + NOTA_PAQUETE },
     label: 'Ganancias: contra los meses anteriores',
     description: 'Compara cada renglón de Ganancias de cada legajo contra el último mes y contra el promedio de los anteriores, y propone por qué puede haber cambiado.',
@@ -2296,8 +2293,8 @@ export const CONTROL_REGISTRY = {
         + 'el promedio de los meses anteriores, y propone una causa posible: cambió el bruto, un concepto, las cargas de familia, el '
         + 'F.572, o uno de los meses tuvo aguinaldo. Que algo se marque no quiere decir que esté mal. Es la parte «Variaciones» del Control IG.',
       how: [
-        'Bajá de Axton el Control de Ganancias (4ta. categoría) del mes y el de uno o más meses anteriores del mismo año. Con tres o más también se compara contra el promedio.',
-        'Con el Totales de Concepto de esos meses y el Reporte de conceptos ganancias, dice además qué concepto cambió.',
+        'Con Meta4 alcanza con el paquete del período: los meses anteriores del año ya vienen adentro.',
+        'Con Axton, bajá el Control de Ganancias (4ta. categoría) del mes y el de uno o más meses anteriores del mismo año. Con el Totales de Concepto de esos meses y el Reporte de conceptos ganancias, dice además qué concepto cambió.',
         'Empezá por los que no tienen una causa posible.',
       ],
     },
