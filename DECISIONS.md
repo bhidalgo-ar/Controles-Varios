@@ -6304,7 +6304,7 @@ otras del mes siguiente, se ven sólo al controlar el primero.
 
 ---
 
-## D-197 — El porcentaje del mes anterior es el que había al cerrar ese mes
+## D-199 — El porcentaje del mes anterior es el que había al cerrar ese mes
 
 **Fecha:** 25/12/2026 · **Decidió:** la sesión, con la revisión de otra aparte; no cambia ningún criterio de liquidación.
 

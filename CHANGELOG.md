@@ -9,7 +9,7 @@
 
 ### fix(paquete-meta4): un porcentaje de contribuciones que cambia para todos sale una vez, y lo cargado por empresa no falta — 2026-12-25
 
-Apareció en otro cliente con los doce meses de 2026 (D-197):
+Apareció en otro cliente con los doce meses de 2026 (D-199):
 
 - **Contribuciones:** cuando el porcentaje cambia para todos y además se pagan ajustes del mes anterior, el control creía que parte de la gente ya tenía el
   nuevo y marcaba uno por uno a los demás. En ese cliente eran 206 legajos en diciembre; ahora sale una vez, para confirmar.
