@@ -50,7 +50,7 @@ function tablasDe(pagos, { altas = {}, bajas = {} } = {}) {
   return { ...BASE,
     empleados: legajos.map(l => ({ ID_EMPLEADO: l, CUIL: cuil(l), NOMBRE: NOMBRES[l] })),
     fases_alta: legajos.map(l => ({ ID_EMPLEADO: l, FEC_ALTA_EMPLEADO: `${altas[l] || '2020-01-01'} 00:00:00`, FEC_BAJA: bajas[l] ? `${bajas[l]} 00:00:00` : '', FEC_ANTIGUEDAD: '' })),
-    rl_fechas: pagos.flatMap(q => [['FECHA_PAGO_IG_ST', q.gan || q.dia], ...(bajas[q.legajo] ? [['FECHA_BAJA', bajas[q.legajo]]] : [])].map(([columna, v]) => de(q, { legajo: q.legajo, columna, valor: `${v} 00:00:00` }))),
+    rl_fechas: pagos.flatMap(q => [...(q.gan === '' ? [] : [['FECHA_PAGO_IG_ST', q.gan || q.dia]]), ...(bajas[q.legajo] ? [['FECHA_BAJA', bajas[q.legajo]]] : [])].map(([columna, v]) => de(q, { legajo: q.legajo, columna, valor: `${v} 00:00:00` }))),
     acumulado_largo: pagos.flatMap(q => Object.entries(q.acum).map(([columna, v]) => de(q, { legajo: q.legajo, columna, valor: String(v) }))),
     i_acumulado: pagos.flatMap(q => Object.entries(q.recibo || {}).map(([ID_CONCEPTO, v]) => ({ ID_EMPLEADO: q.legajo, FEC_PAGO: `${q.dia} 00:00:00`, FEC_IMPUTACION: `${q.imput || q.dia} 00:00:00`, ID_CONCEPTO, IMPORTE: String(v), TIPO: Number(ID_CONCEPTO) >= 5000 ? 'D' : 'H' }))),
   };
@@ -210,6 +210,32 @@ const nov = (cambios = {}) => TODOS.map(l => mes(l, 11, ...(cambios[l] || [])));
   });
   assert('ni se marca si los dos pagos de diciembre van con la tabla del año entero', !dic(anual).marcadas.length, dic(anual).marcadas);
   assert('y si no hay un mes anterior que lo muestre, también', correr('impuesto', quincenal(11)).marcadas.length === 4);
+  // Diciembre del año anterior cierra el año: que ahí el segundo pago haya retenido no cambia la costumbre. En enero es lo único que hay.
+  const dic25 = (retiene20) => quincenal(1, retiene20).filter(q => q.dia.endsWith('20')).map(q => ({ ...q, gan: '2026-01-05', dia: q.dia.replace('2026-01', '2025-12') }));
+  assert('D-194: que el segundo pago de diciembre del año anterior haya retenido no cambia lo que hace todo el año', !correr('impuesto', [...dic25(true), ...quincenal(9), ...quincenal(10), ...quincenal(11)]).marcadas.length);
+  const enero = (retiene20) => correr('impuesto', [...dic25(retiene20), ...quincenal(1)], { period: '2026-01' }).marcadas.length;
+  assert('D-194: en enero se mira diciembre', enero(false) === 0 && enero(true) === 4, [enero(false), enero(true)]);
+  // El pago del 27 se calculó antes que el del 25: así lo dice la fecha de pago para Ganancias, y así se encadena.
+  const alReves = (primero, segundo) => TODOS.flatMap(l => {
+    const uno = mes(l, 11), dos = mes(l, 11, { sueldo: 1000000, bruto: 56000000, antes: uno.acum.IMPUESTO_TOTAL });
+    return [mes(l, 10), { ...uno, dia: '2026-11-27', gan: primero }, { ...dos, gan: segundo }];
+  });
+  const fiscal = correr('impuesto', alReves('2026-11-20', '2026-11-25')), delPago = correr('impuesto', alReves('2026-11-27', '2026-11-25'));
+  assert('D-194: dentro del mes los pagos van en el orden de la fecha de pago para Ganancias', !fiscal.marcadas.length && fiscal.res.conteos.evaluados === 3 && delPago.marcadas.length === 3, [fiscal.marcadas, delPago.marcadas.length]);
+  const cuentas = (pagos) => filas(pagos).ganancias_tig.filter(f => f.legajo === '1' && f.FEC_PAGO.startsWith('2026-11')).map(f => f.CUENTA).join();
+  const sinGan = alReves('2026-11-20', '2026-11-30').map(q => (q.dia.endsWith('27') ? { ...q, gan: '' } : q));
+  assert('D-194: si a un pago le falta la fecha para Ganancias, ese mes va por fecha de pago y no se mezclan', cuentas(alReves('2026-11-20', '2026-11-25')).length === 21 && cuentas(sinGan) === ',', [cuentas(sinGan)]);
+  assert('D-194: y el que quedó sin fecha se marca', correr('impuesto', sinGan).marcadas.length === 3, correr('impuesto', sinGan).res.filas);
+  // El que retiene se paga el 18 y se calcula antes que el del 15.
+  const cruzado = [9, 10, 11].flatMap(m => quincenal(m).map(q => { const mm = q.dia.slice(0, 8), dela15 = q.dia.endsWith('15'); return { ...q, dia: `${mm}${dela15 ? '18' : '15'}`, gan: `${mm}${dela15 ? '11' : '21'}` }; }));
+  assert('D-194: el pago que no retiene se busca con el mismo orden', !correr('impuesto', cruzado).marcadas.length, correr('impuesto', cruzado).marcadas.length);
+  const corridos = (antes, ahora) => [[9, antes], [10, antes], [11, ahora]].flatMap(([m, [a, b]]) => quincenal(m).map(q => ({ ...q, dia: `${q.dia.slice(0, 8)}${q.dia.endsWith('15') ? a : b}` })));
+  assert('D-191: si las fechas de los dos pagos se corren unos días, siguen siendo los mismos', [[['14', '17'], ['15', '20']], [['15', '20'], ['18', '23']]].every(([a, b]) => !correr('impuesto', corridos(a, b)).marcadas.length));
+  const conFinal = [9, 10, 11].flatMap(m => quincenal(m)).map(q => ({ ...q, gan: q.legajo === '4' && q.dia === '2026-11-15' ? '2026-11-29' : q.dia }));
+  assert('D-194: la fecha para Ganancias de uno solo no cambia el orden de los pagos de todos', !correr('impuesto', conFinal).marcadas.some(f => f.legajo !== '4'), correr('impuesto', conFinal).marcadas);
+  // Un SAC del 18 que no retuvo no es el pago del 20: ése está, y es el que no retiene nunca.
+  const conSac18 = correr('impuesto', [...quincenal(9), ...quincenal(10), ...quincenal(11).filter(q => q.dia.endsWith('15')), ...quincenal(11).filter(q => q.dia.endsWith('20')).flatMap(q => [{ ...q, dia: '2026-11-18' }, q])]);
+  assert('D-191: el pago más cercano a esa altura del mes es el que no retiene, no otro de esos días', !/18/.test(conSac18.res.notas.find(n => /no le retiene a nadie/.test(n)) || ''), conSac18.res.notas);
   const mal = correr('impuesto', [...quincenal(9), ...quincenal(10), ...quincenal(11).map(q => (q.legajo === '2' && q.dia.endsWith('15') ? { ...q, acum: { ...q.acum, IMPUESTO: r2(q.acum.IMPUESTO + 40000) } } : q))]);
   assert('un error en el pago que retiene se sigue viendo', mal.marcadas.length === 1 && mal.marcadas[0].legajo === '2' && mal.marcadas[0].efecto === 40000, mal.res.filas);
   const solo = correr('impuesto', [...quincenal(9), ...quincenal(10), ...quincenal(11).filter(q => q.legajo !== '3' || q.dia.endsWith('20'))]);

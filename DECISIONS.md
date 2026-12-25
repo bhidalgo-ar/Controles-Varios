@@ -6235,3 +6235,51 @@ que validar la lectura de la RG 4003.
 
 **A confirmar por Willy:** que en Copetro esté bien no retener ni devolver en el segundo pago. A la mayoría esa cuenta le da para devolver, y a unos pocos para
 retener más; se arregla en el primer pago del mes siguiente. El control dice a cuántos.
+
+---
+
+## D-192 — Vacaciones en Meta4: los días del anticipo no se cuentan dos veces
+
+**Fecha:** 25/12/2026 · **Decidió:** la sesión, al correr todo 2026 en diez clientes.
+
+- **El anticipo de vacaciones trae los días (3550) sin el importe (3553) ni el descuento (450).** La mensual vuelve a traer los mismos días, con el descuento. Se
+  lo reconoce por lo que paga: un concepto que se llame anticipo de vacaciones o vacaciones adelantadas («Anticipo Vacaciones», «Lic. por Vacaciones Ad.»).
+- **Se deja de contar sólo si otro pago posterior descuenta esos mismos días,** en el mismo mes o en el siguiente. Cada pago que descuenta explica un solo
+  anticipo: si hay dos, el segundo se marca. Un anticipo anulado no se saca, porque ya se compensa con su anulación.
+- **El resultado lo dice:** a cuántos legajos les pasó.
+
+**Alternativa descartada:** tomar como copia cualquier pago con días y sin importe ni descuento. Tapaba el mes en que faltó el descuento, un anticipo liquidado dos
+veces y un anticipo que nunca se descontó.
+
+**Lo que se resigna:** si el anticipo se llama de otra manera, los días se siguen contando dos veces. Y unas vacaciones de un mes sin descontar, iguales en días a
+otras del mes siguiente, se ven sólo al controlar el primero.
+
+---
+
+## D-193 — Aportes con tope: si la base no guarda el total, se suman sus partes
+
+**Fecha:** 25/12/2026 · **Decidió:** la sesión, al correr todo 2026 en AYSA, Ford y Plastic Florida.
+
+- **Sin el 6005, 6018 y 6041, se suman el del mes, el del SAC y el de vacaciones:** 6000 + 6002 + 6003, 6010 + 6012 + 6013 y 6030 + 6034 + 6035. Si falta el del
+  mes o el del SAC, no se suma a medias: el control pide el concepto. Lo que el cliente cargó como parámetro sigue ganando.
+- **El 6015, 6017 y 6040 no sirven para esto.** Son lo que toma Ganancias: en una liquidación final ya traen el aporte sobre el SAC de todo el año, y sumarles el
+  6002 lo cuenta dos veces. Corrige lo de AYSA del 09/12 (spec §15.15), que se había probado sólo con meses sin finales.
+- **La base de obra social suma también el total «NR solo base O.S.»,** que no lleva la palabra «decreto» ni «con aporte».
+
+**A confirmar por Willy:** el cambio en AYSA, porque el 09/12 había confirmado la suma anterior.
+
+---
+
+## D-194 — Ganancias en Meta4: los pagos del mes van en el orden de la fecha de pago para Ganancias
+
+**Fecha:** 25/12/2026 · **Decidió:** la sesión, al correr todo 2026 en diez clientes.
+
+- **Dentro del mes, la cuenta sigue la fecha de pago para Ganancias y no la fecha de pago.** El SAC pagado el 18 puede haberse calculado antes que la quincena
+  del 15. En los paquetes reales, 58 legajos-mes sólo se encadenan con la primera, y ninguno sólo con la segunda. Si a un pago le falta esa fecha, el mes de ese
+  legajo va por fecha de pago: son dos escalas y no se mezclan. Con Axton no cambia nada.
+- **El pago que no retiene (D-191) se reconoce por los meses anteriores del mismo año.** Diciembre del año anterior se mira sólo en enero: ahí se cierra el año y
+  puede retener cualquiera de los dos. Y de dos pagos cercanos vale el que está a esa altura del mes: un SAC del 18 no es el pago del 20.
+  La fecha para Ganancias de un pago es la de la mayoría, porque una final trae la suya.
+- **El aporte sobre el SAC imputado a un año anterior no falta si la fila de este año del mismo pago lo tomó.** Se compara el importe justo; con otro, se marca.
+
+**Lo que se resigna:** en enero, si el cliente retuvo distinto en diciembre, el segundo pago se marca.

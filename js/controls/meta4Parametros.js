@@ -113,17 +113,17 @@ export const PARAM_DEFS = {
   concepto_total_jub: {
     default: [], tipo: 'conceptos', controles: ['m4p_aportes', 'm4p_netos'],
     label: 'Conceptos del total de jubilación (mes + SAC)',
-    ayuda: 'Números de concepto, separados por coma, que se suman y reemplazan al 6005 en el tope de aportes y en la variación de netos. Vacío: el 6005. AYSA, que no graba el SAC en el total del mes: 6015 + 6002.',
+    ayuda: 'Números de concepto, separados por coma, que se suman y reemplazan al 6005 en el tope de aportes y en la variación de netos. Vacío: el 6005 y, si la base no lo tiene (AYSA, Ford), 6000 + 6002 + 6003. No usar el 6015: en la liquidación final ya trae el aporte del SAC y se contaría dos veces.',
   },
   concepto_total_ley: {
     default: [], tipo: 'conceptos', controles: ['m4p_aportes', 'm4p_netos'],
     label: 'Conceptos del total de Ley 19.032 (mes + SAC)',
-    ayuda: 'Números de concepto, separados por coma, que se suman y reemplazan al 6018 en el tope de aportes y en la variación de netos. Vacío: el 6018. AYSA, que no graba el SAC en el total del mes: 6017 + 6012.',
+    ayuda: 'Números de concepto, separados por coma, que se suman y reemplazan al 6018 en el tope de aportes y en la variación de netos. Vacío: el 6018 y, si la base no lo tiene (AYSA, Ford), 6010 + 6012 + 6013. No usar el 6017, por lo mismo que el 6015.',
   },
   concepto_total_os: {
     default: [], tipo: 'conceptos', controles: ['m4p_aportes', 'm4p_netos'],
     label: 'Conceptos del total de obra social (mes + SAC)',
-    ayuda: 'Números de concepto, separados por coma, que se suman y reemplazan al 6041 en el tope de aportes y en la variación de netos. Vacío: el 6041. AYSA, que no graba el SAC en el total del mes y lleva el ANSSAL del SAC aparte: 6040 + 6034 + 6044.',
+    ayuda: 'Números de concepto, separados por coma, que se suman y reemplazan al 6041 en el tope de aportes y en la variación de netos. Vacío: el 6041 y, si la base no lo tiene (AYSA, Ford), 6030 + 6034 + 6035, más el ANSSAL si va aparte. No usar el 6040, por lo mismo que el 6015.',
   },
   columnas_negativas_por_diseno: {
     default: [], tipo: 'columnas', controles: ['m4p_negativos'],

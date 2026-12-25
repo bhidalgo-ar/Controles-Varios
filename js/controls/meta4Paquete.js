@@ -126,9 +126,10 @@ const NO_SINDICATO_RE = /prest|credito|ayuda|seguro|turismo|farmacia|compra|mutu
 export const META4_ANCLAS = {
   neto:      { ids: ['9000'], label: 'Neto a cobrar' },
   ganancias: { ids: ['5010'], label: 'Retención de Ganancias' },
-  jub:       { ids: ['6005'], label: 'Jubilación total (mes + SAC)' },
-  ley:       { ids: ['6018'], label: 'Ley 19.032 total (mes + SAC)' },
-  os:        { ids: ['6041'], label: 'Obra social total (mes + SAC)' },
+  // Hay bases (AYSA, Ford) sin el total: ahí se suman sus partes, el mes y el SAC siempre y las vacaciones si están.
+  jub:       { ids: ['6005'], label: 'Jubilación total (mes + SAC)', partes: ['6000', '6002'], siEsta: ['6003'] },
+  ley:       { ids: ['6018'], label: 'Ley 19.032 total (mes + SAC)', partes: ['6010', '6012'], siEsta: ['6013'] },
+  os:        { ids: ['6041'], label: 'Obra social total (mes + SAC)', partes: ['6030', '6034'], siEsta: ['6035'] },
   jub_sac:   { ids: ['4992'], label: 'Jubilación sobre SAC' },
   ley_sac:   { ids: ['4993'], label: 'Ley 19.032 sobre SAC' },
   os_sac:    { ids: ['4994'], label: 'Obra social sobre SAC' },
@@ -143,6 +144,9 @@ export const META4_ANCLAS = {
   recupero:  { ids: ['8505'], label: 'Recupero del ajuste negativo' },
 };
 
+/** 05: el importe de las vacaciones, y el nombre de lo que paga el anticipo ("Anticipo Vacaciones", "Lic. por Vacaciones Ad."). */
+const CONC_VACACIONES = '3553';
+const ANTICIPO_VACACIONES = /^(?!.*(desc|unid|dias)).*(antic\w*\.? .*vacac|vacac\w* (antic|ad\b|adel))/;
 /** 02: tope de aportes en los parámetros por sociedad (el nombre tiene que decir "tope"). */
 const CONC_TOPE = { id: '606', palabra: 'tope' };
 /** 02: "Obra Social Ley 23660 S/SAC": su fórmula suma al SAC imponible el SAC sobre acuerdos. */
@@ -540,7 +544,20 @@ export function armarPaquete(tablas, { legajoKeyMode, empresas = [], parametros 
         const col = colDeConcepto(id);
         if (col) return [col];
       }
-      return [];
+      return (paquete.idsPartes(ancla) || []).map(id => colDeConcepto(id));
+    },
+
+    /** Conceptos que se suman porque la base no guarda el total del ancla ni el cliente puso otros, o null. */
+    idsPartes(ancla) {
+      const { ids, partes, siEsta = [] } = META4_ANCLAS[ancla];
+      if (!partes || paquete.idsOtros(ancla) || ids.some(id => colDeConcepto(id)) || !partes.every(id => colDeConcepto(id))) return null;
+      return [...partes, ...siEsta.filter(id => colDeConcepto(id))];
+    },
+
+    /** La frase que dice qué aportes salen de sumar sus partes, o ''. */
+    notaPartes() {
+      const con = ['jub', 'ley', 'os'].map(k => [META4_ANCLAS[k], paquete.idsPartes(k)]).filter(([, ids]) => ids);
+      return con.length ? `La base no guarda el total de estos aportes y se suman sus partes: ${con.map(([a, ids]) => `${a.label}, ${ids.join(' + ')}`).join('; ')}.` : '';
     },
 
     /** Conceptos que el cliente puso en lugar del ancla (parámetro concepto_total_*), o null. */
@@ -551,7 +568,7 @@ export function armarPaquete(tablas, { legajoKeyMode, empresas = [], parametros 
 
     /** Números de concepto de un ancla (los del cliente si los cambió, si no los de la semilla). */
     idsAncla(ancla) {
-      return paquete.idsOtros(ancla) || META4_ANCLAS[ancla].ids;
+      return paquete.idsOtros(ancla) || paquete.idsPartes(ancla) || META4_ANCLAS[ancla].ids;
     },
 
     /** Columna del acumulado de cualquier número de concepto, o null. */
@@ -1655,11 +1672,13 @@ function runM4pAportesCalculo(_primaryRows, _tabRows, mapping) {
   const ini = primerDia(period), fin = ultimoDia(period);
   const legs = p.liquidados(period);
   const notas = contexto(p);
+  if (p.notaPartes()) notas.push(p.notaPartes());
 
   // Sumas no remunerativas con aporte de obra social: totales "Decretos p/Obra
-  // Social" (sin los que dicen "no" o "sin") y "No Remun. con Aportes".
+  // Social" (sin los que dicen "no" o "sin"), "No Remun. con Aportes" y "NR solo base O.S.".
   const tOs = p.totalesPorNombre(n => ((n.includes('decret') && /o(bra)? ?soc|\bos\b/.test(n) && !/\b(no|sin)\b/.test(n))
-    || (/\bno ?rem/.test(n) && n.includes('con aporte'))));
+    || (/\bno ?rem/.test(n) && n.includes('con aporte'))
+    || (/\b(no ?rem|nr\b)/.test(n) && !/\b(no|sin) base\b/.test(n) && /\bbase (o\.? ?s\b|obra soc)/.test(n))));
   const colsOsExtra = p.colsDeTotales(tOs);
   // SAC sobre acuerdos: los conceptos de SAC que suma la fórmula del 6034 además
   // del SAC imponible. Necesita las fórmulas vigentes.
@@ -1913,11 +1932,25 @@ function runM4pVacacionesCalculo(_primaryRows, _tabRows, mapping) {
   const hayTp = hayTipoDePago(p);
   const legs = p.liquidados(period);
   const filas = [];
-  let conPago = 0;
+  let conPago = 0, conRepetidos = 0;
+  // El pago del anticipo de vacaciones trae los días sin el importe ni el descuento: son los mismos de la mensual que los descuenta.
+  const ci = p.colConcepto(CONC_VACACIONES);
+  const colsAnticipo = [...p.conceptos].filter(([, c]) => ANTICIPO_VACACIONES.test(norm(c.NOMBRE_LARGO))).map(([id]) => p.colConcepto(id)).filter(Boolean);
+  const esAnticipo = (t) => t.cols.get(cp) && !t.cols.get(cd) && !(ci && t.cols.get(ci)) && colsAnticipo.some(c => t.cols.get(c));
   for (const leg of legs) {
-    const ents = [...p.entradas(leg, ant), ...p.entradas(leg, period)];
-    if (!p.entradas(leg, period).some(t => t.cols.get(cp))) continue;     // sin vacaciones pagas en el mes
+    const todas = [ant, period].map(m => p.entradas(leg, m));
+    if (!todas[1].some(t => t.cols.get(cp))) continue;     // sin vacaciones pagas en el mes
     conPago++;
+    // Cada pago que descuenta explica un solo anticipo, pagado antes en el mismo mes o en el anterior: el segundo es otro pago de vacaciones.
+    // El que se anuló no se saca: ya se compensa con su anulación.
+    const seAnulo = (t) => todas.flat().some(o => Math.abs((o.cols.get(cp) || 0) + t.cols.get(cp)) <= TOL_IGUAL);
+    const explicados = new Set(), repetidos = new Set();
+    todas.forEach((delMes, k) => delMes.filter(t => esAnticipo(t) && !seAnulo(t)).forEach(t => {
+      const suyo = todas.slice(k).flat().find(o => !explicados.has(o) && o.cols.get(cd) && o.pago >= t.pago && Math.abs((o.cols.get(cp) || 0) - t.cols.get(cp)) <= TOL_IGUAL);
+      if (suyo) { explicados.add(suyo); repetidos.add(t); }
+    }));
+    const ents = todas.flat().filter(t => !repetidos.has(t));
+    if (repetidos.size) conRepetidos++;
     const pag = sumar(ents.filter(t => tpDesc.has(t.tp)).map(t => t.cols.get(cp) || 0));
     const fuera = sumar(ents.filter(t => !tpDesc.has(t.tp)).map(t => t.cols.get(cp) || 0));
     const des = sumar(ents.map(t => Math.abs(t.cols.get(cd) || 0)));
@@ -1957,6 +1990,7 @@ function runM4pVacacionesCalculo(_primaryRows, _tabRows, mapping) {
   base.notas.push(`Se compara ${cp} (concepto 3550) contra ${cd} (450) del mes y el anterior, sólo en los tipos de pago donde el 450 tiene valor en lo que trae el paquete (${[...tpDesc].filter(Boolean).sort().join(', ') || 'ninguno'}). `
     + 'No se pasan horas a días: [FALTA: la base no guarda las horas por día de la jornada].');
   if (!hayTp) base.notas.push('El acumulado no trae el tipo de pago (tp_pago): se compara todo junto, como si fuera un solo tipo de pago.');
+  if (conRepetidos) base.notas.push(`${conRepetidos} legajo${conRepetidos === 1 ? ' tiene' : 's tienen'} los mismos días de vacaciones en el pago del anticipo y en el que los descuenta: se cuentan una sola vez.`);
   if (noComparables) base.notas.push(`${noComparables} legajo${noComparables === 1 ? '' : 's'} no comparable${noComparables === 1 ? '' : 's'} (pagadas sólo en tipos de pago donde la base no descuenta días).`);
   if (porConfirmar) base.fueraDeLegajo = [`${porConfirmar} legajo${porConfirmar === 1 ? '' : 's'} con días de vacaciones descontados y devueltos: puede ser una anulación, y no se pudo confirmar`];
   return { ...base, legajosAlerta: legajosDeFilas(filas), conteos: { evaluados: conPago - noComparables, alertas: filas.filter(f => f.alerta).length } };

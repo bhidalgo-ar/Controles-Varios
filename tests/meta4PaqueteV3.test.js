@@ -270,6 +270,18 @@ const faseAlta = (l, alta = '2020-01-01', baja = '') => ({ ID_EMPLEADO: l, FEC_A
   const conParam = correr(runM4pAportes, otrosNum, { parametros: { cliente: { concepto_total_jub: [6015], concepto_total_ley: [6017], concepto_total_os: [6040] }, motivos: {} } });
   assert('aportes: con concepto_total_* da lo mismo que con los números de siempre', conParam.conteos.evaluados === 9 && conParam.conteos.alertas === 3 && cerca(porLegajo(conParam)['2'].esp.jub, 220), conParam.conteos);
   const prm = { cliente: { concepto_total_jub: [6015], concepto_total_ley: [6017], concepto_total_os: [6040] }, motivos: {} };
+  // D-193. Sin el total, y con el mes y el SAC guardados aparte, se suman las partes; el 6015 no se toca.
+  const parte = { AP_JUB: ['6000', '6002'], AP_LEY: ['6010', '6012'], AP_OS: ['6030', '6034'] };
+  const enPartes = { ...otrosNum, conceptos: [...otrosNum.conceptos, ...Object.entries(parte).flatMap(([c, ids]) => ids.map((id, k) => ({ ID_CONCEPTO: id, NOMBRE_LARGO: `${c} ${k ? 'S/SAC' : 'MES'}`, N_ACUMULADO: `${c}_${k}` })))],
+    acumulado_largo: otrosNum.acumulado_largo.flatMap(f => (parte[f.columna] ? [0.75, 0.25].map((q, k) => ({ ...f, columna: `${f.columna}_${k}`, valor: String(Number(f.valor) * q) })) : [f])) };
+  const porPartes = correr(runM4pAportes, enPartes);
+  assert('D-193: sin el total del aporte se suman el del mes y el del SAC, da lo mismo y se dice', porPartes.conteos?.evaluados === 9 && porPartes.conteos.alertas === 3 && /se suman sus partes: Jubilación total \(mes \+ SAC\), 6000 \+ 6002;/.test(porPartes.notas.join()), porPartes);
+  // El total de no remunerativos que va sólo a la obra social se llama distinto en cada base.
+  const conTotal5 = (N_TOTAL) => porLegajo(correr(runM4pAportes, { ...tablas, totales: tablas.totales.map(t => (t.ID_TOTAL === '5' ? { ...t, N_TOTAL } : t)) }))['9'];
+  assert('D-193: "Tot Ctos NR -solo- base O.S." entra en la base de obra social', cerca(conTotal5('Tot Ctos NR -solo-  base O.S.')?.esp.os, 45), conTotal5('Tot Ctos NR -solo-  base O.S.'));
+  assert('D-193: uno que dice "sin base O.S." no', cerca(conTotal5('Tot Ctos NR sin base O.S.')?.esp.os, 30), conTotal5('Tot Ctos NR sin base O.S.'));
+  const faltaSac = correr(runM4pAportes, { ...enPartes, conceptos: enPartes.conceptos.filter(c => c.ID_CONCEPTO !== '6002') });
+  assert('D-193: si falta el del SAC no se suma a medias: no corre', !faltaSac.filas?.length && JSON.stringify(faltaSac).includes('6005'), faltaSac);
   const evSin = evaluarNecesidades('m4p_aportes', { tablas: otrosNum }, armarPaquete(otrosNum, {}), '2026-11');
   const evParam = evaluarNecesidades('m4p_aportes', { tablas: otrosNum }, armarPaquete(otrosNum, { parametros: prm }), '2026-11');
   assert('aportes: la evaluación de necesidades también usa el parámetro', JSON.stringify(evSin.motivos).includes('6005') && !JSON.stringify(evParam.motivos).includes('6005'), [evSin.motivos, evParam.motivos]);
@@ -1173,6 +1185,40 @@ const CTO_NETO = [{ ID_CONCEPTO: '9000', NOMBRE_LARGO: 'LIQUIDO', N_ACUMULADO: '
   assert('PQA-13: si con signo cierra, sigue marcado con la sugerencia "probablemente explicado"', corregida.alerta && corregida.saldo === -14 && corregida.sugerencia === 'explicado' && corregida.obs.includes('el saldo 0'), corregida);
   const normal = corre([v('3', '28', 'CANT_VACP', 14), v('3', '28', 'CANT_VACD', -7), v('3', '20', 'CANT_VACD', -7)]);
   assert('PQA-13: con un solo signo no cambia nada', semaforoTierOf(summarizeM4pVacaciones(normal)) === 'ok' && !porLegajo(normal)['3'].aviso);
+}
+{
+  // D-192. El pago del anticipo trae los mismos días que la mensual, sin importe ni descuento.
+  const conceptos = [['3550', 'DIAS VACACIONES', 'CANT_VACP'], ['450', 'DIAS DESC VACACIONES', 'CANT_VACD'], ['3553', 'VACACIONES', 'IMP_VAC'], ['4554', 'Lic. por Vacaciones Ad.', 'VAC_ADEL'], ['4213', 'Anticipo Vacaciones', 'ANT_VAC'], ['3999', 'Vacaciones no gozadas', 'VAC_NG'], ['8005', 'Descuento Anticipo Vacaciones', 'DTO_ANT']]
+    .map(([ID_CONCEPTO, NOMBRE_LARGO, N_ACUMULADO]) => ({ ID_CONCEPTO, NOMBRE_LARGO, N_ACUMULADO }));
+  const v = (l, dia, col, valor, m = '11', tp_pago = '1') => fila(l, `2026-${m}-${dia}`, `2026-${m}-01`, col, valor, { tp_pago });
+  const mensual = (l, dias, desc, m) => [v(l, '25', 'CANT_VACP', dias, m), v(l, '25', 'IMP_VAC', dias * 1000, m), ...(desc ? [v(l, '25', 'CANT_VACD', desc, m)] : [])];
+  const anticipo = (l, dia, dias, m, col = 'VAC_ADEL') => [v(l, dia, 'CANT_VACP', dias, m), v(l, dia, col, dias * 1000, m)];
+  const r = correr(runM4pVacaciones, { conceptos, acumulado_largo: [
+    ...Array.from({ length: 14 }, (_, i) => fila(String(i + 1), '2026-10-28', '2026-10-01', 'IMP_SUELDO', 1000, { tp_pago: '1' })),
+    ...anticipo('1', '10', 14), ...mensual('1', 14, 14),
+    ...anticipo('2', '10', 14), ...mensual('2', 14, 7),
+    ...anticipo('3', '10', 7), ...mensual('3', 14, 14),
+    ...anticipo('4', '10', 14),
+    ...mensual('5', 14, 0), ...anticipo('5', '10', 14), v('5', '10', 'IMP_VAC', 14000),
+    ...anticipo('6', '27', 14, '10', 'ANT_VAC'), ...mensual('6', 14, 14), ...anticipo('7', '27', 14, '10'), ...mensual('7', 7, 7),
+    ...anticipo('8', '06', 14), ...anticipo('8', '27', 14), ...mensual('8', 14, 14),
+    ...anticipo('9', '10', 14), v('9', '25', 'CANT_VACP', 14, '11', '3'), v('9', '25', 'IMP_VAC', 14000, '11', '3'),
+    v('10', '25', 'CANT_VACP', 7, '10'), ...mensual('10', 7, 7),
+    ...anticipo('11', '10', 14, '11', 'VAC_NG'), ...mensual('11', 14, 14),
+    ...anticipo('12', '10', 14, '11', 'DTO_ANT'), ...mensual('12', 14, 14),
+    ...anticipo('13', '05', 14), v('13', '08', 'CANT_VACP', -14), v('13', '08', 'VAC_ADEL', -14000), ...mensual('13', 14, 14),
+    ...mensual('14', 14, 14), ...anticipo('14', '27', 14)] });
+  const f = porLegajo(r);
+  assert('D-192: los días repetidos en el pago del anticipo se cuentan una sola vez, y se dice', !f['1'].alerta && f['1'].pag === 14 && /4 legajos tienen los mismos días de vacaciones en el pago del anticipo/.test(r.notas.join()), r.notas);
+  assert('D-192: el descuento que falta se sigue marcando', f['2'].alerta && f['2'].saldo === 7);
+  assert('D-192: si los días no son los mismos, o ningún otro pago los descuenta, se marca', f['3'].saldo === 7 && f['4'].alerta && f['4'].saldo === 14, [f['3'], f['4']]);
+  assert('D-192: el anticipo pagado el mes anterior también es el mismo día; si los días no coinciden, se marca', f['6'].saldo === 0 && f['7'].saldo === 14, [f['6'], f['7']]);
+  assert('D-192: dos pagos con importe son dos pagos', f['5'].saldo === 28);
+  assert('D-192: un descuento explica un solo anticipo: el segundo se marca', f['8'].alerta && f['8'].saldo === 14, f['8']);
+  assert('D-192: si el otro pago los paga y no los descuenta, el anticipo se marca', f['9'].alerta && f['9'].saldo === 14, f['9']);
+  assert('D-192: una mensual sin descontar no es un anticipo, ni lo es otro concepto de vacaciones, ni el que descuenta el anticipo', f['10'].saldo === 7 && f['11'].saldo === 14 && f['12'].saldo === 14, [f['10'], f['11'], f['12']]);
+  assert('D-192: un anticipo anulado se compensa con su anulación', !f['13'].alerta && f['13'].saldo === 0, f['13']);
+  assert('D-192: un anticipo pagado después del descuento es de otras vacaciones', f['14'].alerta && f['14'].saldo === 14, f['14']);
 }
 {
   // D-173. El feriado y la suspensión: se marca lo que varía sacándolos y también contándolos como habituales.

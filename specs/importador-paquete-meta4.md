@@ -1472,7 +1472,7 @@ Respuesta de Guille a la reserva de §15.14: los parámetros `concepto_total_*` 
 usa 6005, 6018 y 6041 como siempre. Si a un concepto de la lista le falta la columna, el 02 no corre y nombra ese
 concepto. La detección automática del ANSSAL mira las fórmulas de todos los conceptos de la lista. Cubierto en
 `tests/meta4PaqueteV3.test.js` (156 asserts). Sin probar todavía con un paquete real de junio o diciembre de AYSA.
-**[Probado el 09/12/2026 con los meses de SAC del paquete de noviembre: a la obra social le falta el 6044. Ver 15.16.]** **[Desde el 24/12/2026 los usa
+**[Corregido el 25/12/2026, D-193: no usar 6015, 6017 ni 6040, que en una final ya traen el aporte sobre el SAC. Sin parámetro, el control suma 6000 + 6002 + 6003, 6010 + 6012 + 6013 y 6030 + 6034 + 6035.]** **[Probado el 09/12/2026 con los meses de SAC del paquete de noviembre: a la obra social le falta el 6044. Ver 15.16.]** **[Desde el 24/12/2026 los usa
 también el 01, para medir lo que un SAC subió de aportes; ver D-144.]**
 
 ### 15.16 Revisión independiente del ciclo del 08 y 09/12 (09/12/2026)
@@ -1490,7 +1490,7 @@ esto contradice 15.13 o 15.15, manda esta subsección.
   116; el que no cuadra es una final pagada el mes siguiente a la baja, que ya salía así. No apareció ninguna "baja del
   mes sin liquidación final" ni ningún pase: el cambio de 15.14 no agrega avisos falsos, y el caso que corrige sigue
   probado sólo con un caso armado (una paga quitada a mano), no con uno real.
-- **AYSA, obra social del 02 (corrige 15.15):** con 6040 + 6034 el control marca a todos los legajos en los dos meses
+- **[Reemplazado el 25/12/2026 por D-193.]** **AYSA, obra social del 02 (corrige 15.15):** con 6040 + 6034 el control marca a todos los legajos en los dos meses
   con SAC que trae el paquete (13 de 13 en junio de 2026 y 10 de 10 en diciembre de 2025), siempre en obra social y
   siempre por el ANSSAL sobre el SAC. AYSA lo graba aparte, en el 6044 (ANSSAL s/SAC): la fórmula del 6034 aplica el
   porcentaje de obra social ya sin el ANSSAL. Con **6040 + 6034 + 6044** da 0 de 13 y 0 de 10, y noviembre sigue en 0
@@ -1690,6 +1690,9 @@ un legajo de PGI 10/2025 con un concepto que aparece por primera vez. Se auditó
 todos por el Anssal y ahora cierran, menos: un legajo en AYSA en septiembre, octubre y diciembre (el aporte del SAC al irse) y 31 de 49 en TPA en junio, cuando se
 liquidó a la vez algo de junio de 2025 y parte del aporte sobre el SAC quedó con esa fecha o no se tomó. Lowsedo marca 2 o 3 por mes.
 
+**Campari no deduce la cuota sindical.** Marca a los 43 a 47 legajos que la tienen, todos los meses. No es el control: la fórmula del 6070 en esa base corta en cero
+salvo para un tipo de empleado, y lo descontado queda sólo en el 7530. Falta que Willy diga si es a propósito.
+
 **Límites conocidos, sin caso real:** una base que imprima el 6041 completo y además el Anssal marcaría a todos; la baja con la final pagada el mes siguiente se marca hasta que esté esa final (la fila lo dice); al legajo sin fila en
 `fases_alta` no se le controla la final; y dos legajos que sean los únicos de un pago sin acumulado se toman como liquidación borrada.
 
@@ -1711,6 +1714,7 @@ sistemas (D-188). `js/controls/meta4GananciasFilas.js` arma con las tablas del p
 | La base del tope del 35 % | lo que suma a gravados, a aguinaldo o a lo que entra en cuotas, más el reintegro por trabajo en casa (se reconoce por el nombre). Con dos imputaciones en un pago va toda en la del mes. Si falta uno de esos totales, la norma de un haber o los conceptos del pago, no se sabe |
 | Prepaga, seguro de vida y sepelio del recibo | el 7545 (sólo si la base tiene el total «IG Total diferencia plan de salud») y lo que suma a «Seguro Vida» y «Seguro Sepelio», acumulado en el año. Si falta el total, un recibo o el principio del año, no se sabe; salvo para quien ingresó después. Piano y GSMA no tienen el 7545 sino el 7110: si nadie lo tuvo, ni otro concepto de prepaga en el recibo, es cero; si alguien lo tuvo, no se sabe |
 | Dos pagos por mes y retención en uno | Copetro hace la cuenta el 15 y el 20 y retiene sólo el 15. Se controla el que retiene (D-191); del otro, la cuenta sola |
+| El orden de los pagos del mes | el de la fecha de pago para Ganancias, no el de la fecha de pago (D-194) |
 | Lo retenido por otro empleador | `IMP_ANT_EMP`. Si la base no tiene la columna, no se sabe |
 | El año | el de la fecha de pago de Ganancias: a mes vencido entra el pago de diciembre, que es de enero. El año está completo si hubo una corrida con la cuenta en cada mes de pago desde enero (a mes vencido, desde diciembre), o desde el que ingresó: uno especial no alcanza |
 
@@ -1725,7 +1729,10 @@ las variaciones.
 | GSMA | enero 10 de 10 y julio 11 de 11, con la tabla del semestre anterior; abril 1, retuvo más del 35 % | 2 a 8 de 11, y los 11 en marzo, cuando pagó el bono |
 | Bonafide | junio 1: un seguro de vida que no entró en la cuenta y se corrige en julio | 0 a 6 de 9 |
 | PGI | 0 marcados | 3 a 13 de 11 a 20 |
-| Copetro (D-191) | marzo 20 de 118 (el pago del bono no devolvió, se compensa en abril), julio 47 con la tabla del semestre anterior, junio y agosto 1; el resto, 0 | sin revisar |
+| Copetro (D-191) | marzo 20 de 118 (el pago del bono no devolvió, se compensa en abril), julio 47 con la tabla del semestre anterior, junio, agosto y diciembre 1; el resto, 0 | sin revisar |
+| Campari | de 1 a 2 por mes, y 7 en abril y 6 en junio (sobre todo, más del 35 %) | sin revisar |
+| Coty, enero a julio | julio 2, bajas con la tabla del primer semestre; el resto, 0 | sin revisar |
+| Plastic Florida (D-194) | enero 38 (el pago del 20 no retiene y no hay un mes anterior con qué compararlo), julio 19 con la tabla del semestre anterior; el resto, de 1 a 3 | sin revisar |
 | AYSA, Ford, TPA, Lowsedo | Ford 2 y Lowsedo 1, desde febrero; AYSA y TPA, 0 | sin revisar |
 
 **Sin verificar:** el F.572 real contra Meta4 (sólo con un ZIP inventado; en Bonafide a un legajo se le toma más prepaga que el 5 % de su ganancia neta), una base que se llame distinto en los renglones de la cuenta (el control lo dice y no
