@@ -7,14 +7,10 @@
 
 ## [Unreleased] — MVP en desarrollo
 
-### feat(paquete-axton): pantalla «Paquete de Axton» — 2026-12-24
+### fix(paquete-meta4): Datos bancarios junta en un aviso a los que cobran por CUIL y no tienen CBU — 2026-12-24
 
-En un cliente de Axton, el menú ⋯ trae «Paquete de Axton»: se sueltan los reportes bajados a mano y corren los controles del paquete que se puedan
-con eso. La pantalla dice de cada mes qué se leyó y cuánto da el neto, y de cada control que no corre, qué reporte le falta. El tope de aportes se
-escribe ahí, uno por mes. En un cliente de Meta4 que está pasando a Axton se llega por un enlace en «Paquete Meta4» (D-178).
-
-El lector acepta además los archivos de Piano: el Tabulado sin fecha de pago (toma el último día del mes), el Totales de Concepto que no dice el mes
-(lo saca del Tabulado con el mismo neto) y el listado con «Neto a Acreditar». Los tres casos se avisan.
+En los clientes donde el banco acredita por CUIL, a quien le falta el CBU ya no se lo cuenta para revisar: sale **un aviso** con la cantidad y cada
+legajo queda en la lista (D-177). El control no queda en verde. En Carrier 11/2026 baja de 50 a 3 legajos.
 
 ### fix(scripts): el comparador de versiones avisa cuando una carpeta está vacía — 2026-12-24
 
@@ -31,6 +27,15 @@ revisar, en Sportline de 12 a 4 y en Carrier de 9 a 3.
 El feriado y la suspensión pueden reemplazar horas del sueldo, y sacarlos por no habituales marcaba de más. Si contándolos como habituales el
 legajo no varía, no se marca y se dice en el legajo. En POP 10/2026 baja de 202 a 90 y en 11/2026 de 69 a 26; en siete clientes de Meta4, de julio a
 noviembre, dejan de marcarse 19 y no se suma ninguno (D-173).
+
+### feat(paquete-axton): pantalla «Paquete de Axton» — 2026-12-24
+
+En un cliente de Axton, el menú ⋯ trae «Paquete de Axton»: se sueltan los reportes bajados a mano y corren los controles del paquete que se puedan
+con eso. La pantalla dice de cada mes qué se leyó y cuánto da el neto, y de cada control que no corre, qué reporte le falta. El tope de aportes se
+escribe ahí, uno por mes. En un cliente de Meta4 que está pasando a Axton se llega por un enlace en «Paquete Meta4» (D-178).
+
+El lector acepta además los archivos de Piano: el Tabulado sin fecha de pago (toma el último día del mes), el Totales de Concepto que no dice el mes
+(lo saca del Tabulado con el mismo neto) y el listado con «Neto a Acreditar». Los tres casos se avisan.
 
 ### feat(paquete-axton): lector de los reportes de Axton para los controles del paquete — 2026-12-24
 

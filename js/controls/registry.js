@@ -1857,7 +1857,8 @@ export const CONTROL_REGISTRY = {
         + 'pago y, si es transferencia, que el CBU tenga 22 dígitos con los dígitos verificadores correctos (un CBU de '
         + 'ceros cuenta como vacío). '
         + 'Lo que el cliente hace distinto (CBU dentro del número de cuenta, acreditación por CUIL, cuenta sueldo por '
-        + 'número, cruce del banco con el CBU) se carga como parámetro del cliente. En pantalla el CBU se muestra sólo '
+        + 'número, cruce del banco con el CBU) se carga como parámetro del cliente. Si el banco acredita por CUIL, los '
+        + 'legajos sin CBU salen en un solo aviso: no frenan el pago y hay que cargarlo antes de migrar. En pantalla el CBU se muestra sólo '
         + 'con los últimos cuatro dígitos.',
       how: [
         'Corré el paquete Meta4 del período desde el menú del cliente.',
