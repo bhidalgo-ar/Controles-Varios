@@ -56,6 +56,7 @@ export function parametrosParaSeed(params) {
 import { PARAMETROS_CONTRIBUCIONES } from './meta4PaqueteContribuciones.js';
 import { PARAMETROS_AUSENTISMO } from './meta4PaqueteAusentismo.js';
 import { PARAMETROS_PLANILLAS } from './meta4PaquetePlanillas.js';
+import { PARAMETROS_HABERES } from './meta4PaqueteHaberes.js';
 
 export const PARAM_DEFS = {
   tope_proporcional_ingreso_baja: {
@@ -138,7 +139,7 @@ export const PARAM_DEFS = {
 
 // Los de los controles que viven en su propio módulo (08, 12 y planillas del 10/12): se definen
 // junto a su cálculo y entran acá para que la pantalla, el seed y la resolución los traten igual.
-Object.assign(PARAM_DEFS, PARAMETROS_CONTRIBUCIONES, PARAMETROS_AUSENTISMO, PARAMETROS_PLANILLAS);
+Object.assign(PARAM_DEFS, PARAMETROS_CONTRIBUCIONES, PARAMETROS_AUSENTISMO, PARAMETROS_PLANILLAS, PARAMETROS_HABERES);
 
 /**
  * Parámetros del script que usan controles que la app todavía no tiene: se

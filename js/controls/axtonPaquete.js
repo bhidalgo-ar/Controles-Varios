@@ -327,6 +327,12 @@ export function armarTablasAxton({ meses, legajos = null }, { period, legajoKeyM
     noCorren.m4p_sobregiros = `necesita el Totales de Concepto de los doce meses y de ${lista(conTabuladoSolo, 24)} vino sólo el Tabulado, que puede no traer el recupero`;
     avisos.push(`Sobregiros no se controla: ${noCorren.m4p_sobregiros}.`);
   }
+  // Los tres de D-180. Un haber que el Tabulado deja afuera se leería como un concepto que falta.
+  if (incompletos.some(x => x.period === period && (x.grupos.has('rem') || x.grupos.has('exe')))) {
+    noCorren.m4p_concepto_falta = `de ${mesTxt(period)} vino sólo el Tabulado y su diseño deja haberes afuera: necesita el Totales de Concepto del mes`;
+  }
+  noCorren.m4p_sac = 'ningún reporte de Axton de los que se leen trae la base del SAC de cada mes ni los días del semestre';
+  noCorren.m4p_aumento_sin_retro = 'el valor cargado y su vigencia salen del Reporte de Conceptos de Axton, que todavía no se lee';
   // Un haber del mes controlado o del anterior (el control compara los dos) que en uno de los tres meses previos no tiene columna, cuando a ese mes le falta algo de su grupo: "no vino" se
   // va a leer como "no lo cobró". No se deduce cuál es el que falta: puede ser uno que hoy ya no se liquida.
   const columnasDe = (...ms) => new Set([...acum.values()].filter(e => ms.includes(e.pago.slice(0, 7))).flatMap(e => [...e.cols.keys()]));
@@ -499,6 +505,10 @@ function salvedadesAxton(controlId, armado, period, propias = []) {
   if (controlId === 'm4p_netos') {
     const previos = armado.meses.filter(m => m.fuente === 'tabulado' && m.period < period && m.period >= mesMenos(period, 3)).map(m => mesTxt(m.period));
     if (previos.length) out.push(`puede marcar de más: de ${lista(previos)} vino el Tabulado sin el Totales de Concepto, y puede faltarle algún concepto`);
+  }
+  if (controlId === 'm4p_concepto_falta') {
+    const previos = armado.meses.filter(m => m.fuente === 'tabulado' && m.period < period && m.period >= mesMenos(period, 3)).map(m => mesTxt(m.period));
+    if (previos.length) out.push(`puede marcar de menos: de ${lista(previos)} vino el Tabulado sin el Totales de Concepto, y lo que ese diseño deja afuera no se ve como habitual`);
   }
   if (controlId === 'm4p_contribuciones') {
     const sinCant = armado.meses.filter(m => !m.cantidades && [period, mesMenos(period, 1)].includes(m.period)).map(m => mesTxt(m.period));

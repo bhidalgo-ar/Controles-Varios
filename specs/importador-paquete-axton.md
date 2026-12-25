@@ -68,6 +68,7 @@ La suspensión por falta de trabajo (LCT art. 223 bis) no lleva jubilación y s�
 | Dotación | 1 de 305 |
 | Netos imposibles | 2 de 305 |
 | Acumuladores negativos | verde, mirando sólo los totales del recibo |
+| Datos bancarios, CBU o CUIL repetido (24/12) | ninguno en 201 legajos, en las dos quincenas |
 | Contribuciones | dos cambios que alcanzan a todos: ART fijo y alícuota de ART. No recalcula contra un valor cargado |
 
 Parámetros con vigencia no se ofrece: lo único que vería es el tope que se cargó a mano.
@@ -88,6 +89,9 @@ Otra parte es falta de datos: la suspensión (1694) no está en el Tabulado, as�
 | SIRADIG y Cargas de familia | la carga de Axton y el ZIP de ARCA |
 | Novedades, Ausentismo y las dos de Planilla | Consulta de novedades y Reporte de Licencias: no hay ninguno bajado |
 | Valores forzados | Reporte de Conceptos |
+| Concepto que falta | el Totales de Concepto del mes y de los tres anteriores; con eso corre |
+| SAC liquidado contra recalculado | la base del SAC de cada mes: ningún reporte leído la trae |
+| Aumento sin retroactivo | Reporte de Conceptos |
 | Contabilidad desglosada | el asiento de POP no separa Debe y Haber |
 
 El tope de aportes tampoco sale de un reporte: se escribe en la pantalla, uno por mes (en el script, con `--topes`).

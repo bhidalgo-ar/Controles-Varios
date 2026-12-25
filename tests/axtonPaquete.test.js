@@ -242,5 +242,29 @@ assert('los textos nombran a Axton y sus conceptos; un código suelto y un núme
 const declaradas = resultadoEnAxton('m4p_aportes', { sinMirar: ['no reconoce a los jubilados (condición de SICOSS)', 'no suma el SAC sobre acuerdos (falta datos_pago): pedir un paquete nuevo'] }, armado, '2026-11').sinMirar;
 assert('lo que el control ya declaraba que no mira no se pierde ni se repite', declaradas.filter(t => /jubilados/.test(t)).length === 1 && declaradas.includes('no suma el SAC sobre acuerdos'), declaradas);
 
+// ── Los controles de D-180 con los reportes de Axton ────────────────────────
+{
+  const { runM4pConceptoFalta, runM4pBancarios } = await import('./js/controls/meta4Paquete.js');
+  CONCEPTOS[1100] = ['Antiguedad', 'Remunerativo'];
+  const MESES = [['2026-08', 'Agosto 2026', '31/08/2026'], ['2026-09', 'Septiembre 2026', '30/09/2026'], ['2026-10', 'Octubre 2026', '30/10/2026'], ['2026-11', 'Noviembre 2026', '30/11/2026']];
+  // Un CBU con sus verificadores (no se escribe entero: lo frena el chequeo de datos sensibles).
+  const dv = (b, w) => (10 - (w.reduce((a, x, i) => a + Number(b[i]) * x, 0) % 10)) % 10;
+  const valido = (n) => { const a = '0070003', b = String(n).padStart(13, '0'); return a + dv(a, [7, 1, 3, 9, 7, 1, 3]) + b + dv(b, [3, 9, 7, 1, 3, 9, 7, 1, 3, 9, 7, 1, 3]); };
+  const recibos = (mes, pago) => ['SANGUINETTI JAVIER', 'ALBELLA GUSTAVO', 'ERVITI WALTER'].map((nombre, i) => ({ legajo: i + 1, nombre, tipo: 'Mensual', desc: `Mensuales ${mes}`, pago,
+    cbu: valido(i === 2 ? 1 : i + 1),
+    items: { 1000: [30, 1000000], ...(mes === '2026-11' && i === 0 ? {} : { 1100: [5, 50000] }) } }));
+  const carpetaDe = (soloTabulado) => leerCarpetaAxton(MESES.flatMap(([mes, texto, pago]) => [
+    { name: `t${mes}.xlsx`, bytes: tabulado(texto, recibos(mes, pago), { sinConceptos: soloTabulado === mes ? [1100] : [] }) },
+    ...(soloTabulado === mes ? [] : [{ name: `c${mes}.xlsx`, bytes: totales(mes, recibos(mes, pago)) }]) ]));
+  const armar = (carpeta) => { const a = armarTablasAxton(carpeta, { period: '2026-11' }); return { a, map: { paquete: armarPaquete(a.tablas, { parametros: a.parametros }), period: '2026-11', carga: { tablas: a.tablas } } }; };
+  const { a, map } = armar(carpetaDe());
+  const falta = runM4pConceptoFalta([], [], map);
+  assert('Concepto que falta corre con los reportes de Axton', !falta.error && falta.conteos.evaluados === 3 && falta.conteos.alertas === 1 && falta.filas[0].legajo === '1' && /^1100 /.test(falta.filas[0].concepto), falta);
+  const banco = runM4pBancarios([], [], map);
+  assert('Datos bancarios ve la misma cuenta en dos legajos', banco.filas.filter(f => f.repetido === 'cbu').map(f => f.legajo).sort().join() === '1,3', banco.filas);
+  assert('el SAC recalculado y el aumento sin retroactivo dicen por qué no corren', /base del SAC/.test(a.noCorren.m4p_sac) && /Reporte de Conceptos/.test(a.noCorren.m4p_aumento_sin_retro) && !a.noCorren.m4p_concepto_falta, a.noCorren);
+  assert('Concepto que falta no corre si del mes vino sólo un Tabulado al que le faltan haberes', /sólo el Tabulado/.test(armar(carpetaDe('2026-11')).a.noCorren.m4p_concepto_falta || ''));
+}
+
 console.log(`\n${ok} OK, ${fail} con error`);
 if (fail) process.exit(1);

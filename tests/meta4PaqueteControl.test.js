@@ -357,7 +357,7 @@ assert('la fila RC (sin columna) no suma', cerca(paqueteA.suma('1', PERIODO, ['I
   assert('16 sin hist_contratos (obligatoria): no puede', eV.estado === 'no_puede' && eV.motivos.join().includes('hist_contratos') && eV.pedirDeNuevo, eV);
   assert('16 sin hist_tp_empl ni mod_contrat: el texto de lo que no mira sale una sola vez',
     eV.sinMirar.filter(t => t.includes('modalidad')).length === 1, eV.sinMirar);
-  const conCols = { ...carga, tablas: { ...base, bancos: [{ ID_BANCO: '7', N_BANCO: 'BANCO DE PRUEBA' }],
+  const conCols = { ...carga, tablas: { ...base, empleados: [{ ID_EMPLEADO: '1', CUIL: '' }], bancos: [{ ID_BANCO: '7', N_BANCO: 'BANCO DE PRUEBA' }],
     datos_pago: base.datos_pago.map(r => ({ ...r, NUM_CUENTA: '', FEC_ULT_ACTUALIZAC: '' })) } };
   const eB = evaluarNecesidades('m4p_bancarios', conCols, armarPaquete(conCols.tablas, {}), PERIODO);
   assert('06 con bancos y las columnas opcionales: listo', eB.estado === 'listo', eB);
