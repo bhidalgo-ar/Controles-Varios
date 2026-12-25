@@ -142,6 +142,108 @@ export const GUIDE_PACKAGE_B = {
     ],
   },
 
+  m4p_sac: {
+    crosses: {
+      sentence: 'Recalcula el aguinaldo de cada legajo con su mejor remuneración del semestre y sus días, y lo compara contra lo que se pagó.',
+      a: { name: 'SAC pagado del semestre', detail: 'La mensual, la liquidación final y los ajustes, hasta el mes controlado' },
+      b: { name: 'SAC recalculado', detail: 'Mejor remuneración mensual / 360 × días trabajados' },
+      key: 'Legajo y semestre',
+      compares: ['Importe del SAC', 'Mejor mes del semestre', 'Días trabajados', 'Quien no cobró SAC', 'Ajuste por un retroactivo'],
+      output: null,
+    },
+    screens: [null, 'result', null],
+    config: null,
+    example: {
+      title: 'Un SAC que no tomó el mejor mes',
+      columns: ['Legajo', 'Mejor remuneración', 'Días', 'SAC recalculado', 'SAC pagado'],
+      rows: [
+        { cells: ['2', '1.800.000 (06/2026)', '180', '900.000', '900.000'], state: 'ok' },
+        { cells: ['5', '2.000.000 (04/2026)', '180', '1.000.000', '900.000'], state: 'diff' },
+        { cells: ['8', '1.200.000 (06/2026)', '15', '50.000', '100.000'], state: 'warn' },
+      ],
+      reading: 'El legajo 5 tuvo su mejor mes en abril y el SAC salió con otro: le faltan 100.000. El 8 trabajó 15 días y cobró un mes entero de SAC: algunos clientes pagan ese mínimo, y el control lo dice.',
+    },
+    onDiff: [
+      'La observación trae la cuenta completa (remuneración, mes y días): rehacela con el recibo antes de corregir nada.',
+      'Si dice que falta el ajuste del SAC, fijate si ya está previsto en la liquidación siguiente. En junio y diciembre es lo normal cuando el último mes resultó el mejor.',
+      'Si dice que coincide sacando las vacaciones, o con todo lo remunerativo, el cliente está usando otra base: confirmá que esté acordada así.',
+    ],
+    limits: [
+      'La remuneración de cada mes es la que Meta4 guarda como base del SAC. Si a esa base le falta sumar un concepto, el control no lo ve.',
+      'Una diferencia de un día o menos no se marca: sale contada en las notas.',
+      'Necesita todos los meses del semestre en el paquete. Si falta uno, no corre y dice cuál.',
+      'La cuenta sigue los artículos 121 a 123 de la LCT. Un convenio o un acuerdo puede decir otra cosa: lo tiene que validar un profesional.',
+    ],
+  },
+
+  m4p_concepto_falta: {
+    crosses: {
+      sentence: 'Busca lo que alguien cobró los tres meses anteriores y este mes no.',
+      a: { name: 'Haberes de los tres meses anteriores', detail: 'Los conceptos que cobró en cada uno de los tres' },
+      b: { name: 'Haberes del mes', detail: 'Todas las pagas del mes juntas' },
+      key: 'Legajo y concepto',
+      compares: ['Concepto que dejó de cobrar', 'A cuántos les falta', 'Concepto que apareció en su lugar', 'Ausencias del mes'],
+      output: null,
+    },
+    screens: [null, 'result', null],
+    config: { panel: 'Parámetros del cliente', fields: ['Conceptos que van y vienen (no se marcan si faltan)'] },
+    example: {
+      title: 'Una antigüedad que no salió',
+      columns: ['Legajo', 'Concepto', 'Último importe', 'Le falta a', 'Sugerencia del control'],
+      rows: [
+        { cells: ['2', '1100 ANTIGUEDAD', '180.000', '1 de 120', 'Probablemente real'], state: 'diff' },
+        { cells: ['5', '1200 PRESENTISMO', '95.000', '3 de 118', 'Tiene explicación'], state: 'warn' },
+        { cells: ['-', '1300 SUMA FIJA ACUERDO', '-', '110 de 120', 'aviso'], state: 'warn' },
+      ],
+      reading: 'Al legajo 2 le falta la antigüedad y a los otros 119 no: parece un olvido. El 5 perdió el presentismo en un mes con ausencias. La suma fija le falta a casi todos: es el fin del acuerdo, y sale una sola vez.',
+    },
+    onDiff: [
+      'Mirá primero los que dicen "Probablemente real": les falta a muy pocos de los que lo cobran.',
+      'Si dice que aparece otro concepto en su lugar, compará los dos importes: puede ser un cambio de código.',
+      'Si es un concepto que en ese cliente se cobra un mes sí y otro no, cargalo en los parámetros del cliente y corré de nuevo.',
+    ],
+    limits: [
+      'Mira si el concepto está, no si el importe es correcto. Para los importes está Variación de netos.',
+      'No ve lo que alguien tendría que haber empezado a cobrar este mes, ni lo que no cobró alguno de los tres meses anteriores.',
+      'Qué va y viene lo decide por el nombre del concepto. Con un nombre raro puede marcar de más: para eso está el parámetro del cliente.',
+      'No mira a los egresos del mes ni a quien ingresó hace menos de tres meses.',
+    ],
+  },
+
+  m4p_aumento_sin_retro: {
+    crosses: {
+      sentence: 'Busca aumentos cargados con vigencia desde un mes que ya se pagó y cuya diferencia nadie liquidó.',
+      a: { name: 'Valores cargados en la fase de alta', detail: 'Los que tienen vigencia en el mes o en los tres anteriores' },
+      b: { name: 'Lo liquidado para ese mes', detail: 'Con los retroactivos que se pagaron después' },
+      key: 'Legajo y concepto',
+      compares: ['Aumento cargado tras la paga', 'Aumento pagado desde un mes tarde', 'Diferencia estimada'],
+      output: null,
+    },
+    screens: [null, 'result', null],
+    config: null,
+    example: {
+      title: 'Un aumento cargado después de liquidar',
+      columns: ['Legajo', 'Valor cargado', 'Vigencia', 'Liquidado en el mes', 'Diferencia estimada'],
+      rows: [
+        { cells: ['2', '1.100.000', '2026-11-01', '1.100.000', '0'], state: 'ok' },
+        { cells: ['5', '1.100.000', '2026-11-01', '1.000.000', '100.000'], state: 'diff' },
+        { cells: ['8', '900.000', '2026-09-01', '800.000 en septiembre', '100.000'], state: 'diff' },
+      ],
+      reading: 'Al legajo 5 le cargaron el aumento el 30, después de la paga del 25: la diferencia de noviembre se debe. Al 8 se lo cargaron con vigencia septiembre, cobra el sueldo nuevo desde octubre y septiembre quedó sin ajustar.',
+    },
+    onDiff: [
+      'Si el aumento es del mes controlado, anotalo para la liquidación siguiente: la diferencia sale como retroactivo.',
+      'Si es de un mes anterior, fijate si el retroactivo se pagó por fuera del sistema o con un concepto sin mes de imputación. Si no, se debe.',
+      'Si aparecen muchos legajos juntos con la misma vigencia, es un aumento masivo cargado tarde: se resuelve una vez para todos.',
+    ],
+    limits: [
+      'Controla que lo liquidado se haya movido, no que el importe del retroactivo sea el correcto.',
+      'La diferencia es una estimación: lo pagado en el mes por el porcentaje del aumento, en bruto y de un solo mes. No incluye antigüedad, presentismo ni aportes que se calculan sobre el sueldo.',
+      'Si en el mismo mes hubo otro cambio que movió el sueldo (días sin trabajar, otro concepto), el aumento sin pagar puede no verse.',
+      'Sólo mira los valores que se cargan en la fase de alta. Un aumento por tabla de convenio no pasa por ahí.',
+    ],
+  },
+
   m4p_desglosada: {
     crosses: {
       sentence: 'Controla que cada paga de la contabilidad desglosada balancee, y que su línea del neto sea igual al neto liquidado.',

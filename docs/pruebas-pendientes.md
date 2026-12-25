@@ -1117,6 +1117,18 @@ Para comparar las dos versiones de una vez, el comparador de `README.md` («Comp
 
 **Detalle:** D-144, `specs/importador-paquete-meta4.md` §12 a §15.
 
+## 10 quaterdecies · Tres controles nuevos del Paquete Meta4 y el CBU repetido (D-180) — nuevo al 2026-12-24
+
+Se corrieron con junio y noviembre de 2026 en 13 clientes desde la línea de comandos, y en pantalla con TIM y DLA. Falta que los mire un analista.
+
+| Qué probar | Qué tiene que pasar |
+| --- | --- |
+| **SAC liquidado contra recalculado**, diciembre de 2026 de cualquier cliente | la observación trae la cuenta: rehacela con un recibo |
+| **SAC**, en enero | sale quien quedó con el ajuste del segundo semestre pendiente |
+| **Concepto que falta** | si marca una guardia o un nocturno, cargalo en el parámetro «Conceptos que van y vienen» y no aparece más |
+| **Aumento sin retroactivo**, diciembre de DLA | los 95 de noviembre tienen que desaparecer si se pagó el retroactivo |
+| **Datos bancarios** de Carrier | un CBU en dos personas |
+
 ## 10 undecies · Arreglos por control (D-145) — nuevo al 2026-12-24
 
 **Qué cambió.** Una sola regla dice qué es una diferencia, en la pantalla y en los archivos. Los renglones repetidos se suman y se avisa, y

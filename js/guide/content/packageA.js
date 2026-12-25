@@ -184,11 +184,11 @@ export const GUIDE_PACKAGE_A = {
 
   m4p_bancarios: {
     crosses: {
-      sentence: 'Revisa que cada legajo liquidado tenga cargado cómo cobra y que, si es por transferencia, el CBU sea válido.',
+      sentence: 'Revisa que cada legajo liquidado tenga cargado cómo cobra, que el CBU sea válido y que no sea el de otra persona.',
       a: { name: 'Legajos liquidados en el mes', detail: 'Todos, aunque el neto les haya dado cero' },
       b: { name: 'Datos de pago vigentes', detail: 'Forma de pago, banco, número de cuenta y CBU del legajo' },
       key: 'Legajo',
-      compares: ['Dato de pago vigente', 'Forma de pago', 'CBU cargado y válido', 'Banco cargado', 'Cambios hechos en el mes'],
+      compares: ['Dato de pago vigente', 'Forma de pago', 'CBU cargado y válido', 'Banco cargado', 'CBU o CUIL repetido', 'Cambios hechos en el mes'],
       output: null,
     },
     screens: [null, 'result'],
@@ -203,12 +203,13 @@ export const GUIDE_PACKAGE_A = {
         { cells: ['SANGUINETTI JAVIER (2)', 'Transferencia', '1.200.000', 'sin observación', 'sin sugerencia'], state: 'ok' },
         { cells: ['URZI AGUSTIN (5)', 'Transferencia', '900.000', 'Transferencia sin CBU', 'Probablemente real'], state: 'diff' },
         { cells: ['RODRIGUEZ JAMES (8)', 'sin dato', '750.000', 'Sin dato de pago vigente', 'Probablemente real'], state: 'diff' },
-        { cells: ['CARRANZA JULIAN (3)', 'Transferencia', '1.500.000', 'Dato de pago modificado', 'sin sugerencia'], state: 'warn' },
+        { cells: ['ERVITI WALTER (6)', 'Transferencia', '1.100.000', 'El mismo CBU en el legajo 9', 'Probablemente real'], state: 'diff' },
       ],
-      reading: 'Urzi cobra por transferencia y no tiene CBU. Rodríguez no tiene ningún dato de pago. A Carranza le cambiaron el dato este mes: hay que confirmarlo con él por otro canal.',
+      reading: 'Urzi cobra por transferencia y no tiene CBU. Rodríguez no tiene ningún dato de pago. Erviti tiene el mismo CBU que el legajo 9, que es otra persona: hay que confirmar la cuenta con los dos.',
     },
     onDiff: [
       'Resolvé antes de mandar la acreditación todo lo que diga "Probablemente real": sin dato de pago, sin CBU, CBU inválido o sin banco.',
+      'Si dice que el mismo CBU está en otro legajo, confirmá la cuenta con los dos. Puede ser una cuenta que comparten a pedido de ellos, un error de carga o algo peor.',
       'Si dice que el dato se modificó, confirmalo con el empleado por otro canal, no respondiendo el mail que lo pidió. Sólo ve cambios con fecha del mes controlado: uno hecho después, antes de pagar, no aparece.',
       'Si la misma marca se repite en casi todos, seguramente el cliente acredita de otra forma: revisá sus parámetros y corré de nuevo.',
     ],

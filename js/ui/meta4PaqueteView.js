@@ -54,6 +54,7 @@ const NUMERO = {
   m4p_aportes_sac: '03', m4p_siradig: '13', m4p_cargas_familia: '14', m4p_parametros_vigencia: '19',
   m4p_novedades: '09', m4p_forzados: '11', m4p_desglosada: '22',
   m4p_contribuciones: '08', m4p_planilla_novedades: '10', m4p_ausentismo: '12', m4p_planilla_ausencias: '12 (planilla)', m4p_acreditacion: '20',
+  m4p_sac: '23', m4p_concepto_falta: '24', m4p_aumento_sin_retro: '25',
 };
 
 /** Los cuatro estados de `evaluarNecesidades`, en el orden de la pantalla. `marca` acompaña al color, que solo no alcanza. */
