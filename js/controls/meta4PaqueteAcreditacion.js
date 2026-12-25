@@ -726,7 +726,7 @@ export function calcularAcreditacion(p, period, notasBase = [], archivos = [], {
     for (const f of [...libres]) {
       // Un renglón por paga (o menos): son importes distintos, no una partida. Salvo que la sumen justo los que llevan su
       // fecha con otros que no son de otra paga del legajo, ni de este mes ni de los anteriores: es la suya en partes, y la
-      // que no se acreditó es la otra (D-204).
+      // que no se acreditó es la otra (D-205).
       const juntos = resto.length <= libres.length
         ? cuentaPartida(resto.filter(r => r.fecha === f || (r.fecha && !esDeOtraPaga(r))), delMes.get(clave(l, f)), false, xs => xs.some(r => r.fecha === f))
         : cuentaPartida(resto, delMes.get(clave(l, f)), unaSola);

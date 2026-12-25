@@ -296,7 +296,7 @@ const santander = (ds, { cola = true, cant = ds.length, total = null, nombre = '
   const unoYuno = calcularAcreditacion(paquete([fila('1', '2026-11-13', 'IMP_NETO', 500), fila('1', P28, 'IMP_NETO', 1000)], { legs: [1] }), PERIODO, [], [santander([[1, 450, { fecha: '20261127' }], [1, 550, { fecha: '20261127' }]])]);
   assert('dos pagas y dos renglones que suman una de ellas, sin la fecha de ninguna: son dos importes distintos, no una cuenta partida',
     delLegajo(unoYuno, 1).length === 2 && delLegajo(unoYuno, 1).every(f => f.alerta && f.diferencia !== null), delLegajo(unoYuno, 1));
-  // La del 28 vino en dos partes con su fecha y la del 13 todavía no se pagó: falta una, no hay dos importes mal (D-204).
+  // La del 28 vino en dos partes con su fecha y la del 13 todavía no se pagó: falta una, no hay dos importes mal (D-205).
   const deDosLegs = (r1, r2) => calcularAcreditacion(paquete([fila('1', '2026-11-13', 'IMP_NETO', 500), fila('1', P28, 'IMP_NETO', 1000), fila('2', '2026-11-13', 'IMP_NETO', 700)], { legs: [1, 2] }), PERIODO, [],
     [santander([[1, r1], [1, r2]], { nombre: 'mes.txt' }), santander([[2, 700, { fecha: '20261113' }]], { nombre: 'q1.txt' })]);
   const enPartes = delLegajo(deDosLegs(450, 550), 1);

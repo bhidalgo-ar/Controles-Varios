@@ -9,9 +9,17 @@
 
 ### fix(acreditación): una paga depositada en dos partes no sale como dos importes mal — 2026-12-25
 
-**Acreditación bancaria** (D-204), con el paquete de Meta4 y con el de Axton. Si a un empleado le depositan una paga en dos archivos (el aguinaldo por un lado y el
+**Acreditación bancaria** (D-205), con el paquete de Meta4 y con el de Axton. Si a un empleado le depositan una paga en dos archivos (el aguinaldo por un lado y el
 anticipo de vacaciones por el otro) y otra paga del mes todavía no se pagó, la app decía que las dos estaban mal: «Acreditado X contra neto Y». Ahora junta las
 partes y marca sólo la que falta. En una nómina real de diciembre, de 138 avisos de importe distinto quedan 22, todos de pagas acreditadas en parte.
+
+### fix(paquete-meta4): Contribuciones con dos zonas, la cuota sindical de las bajas y el SAC sobre acuerdos — 2026-12-25
+
+Apareció en diciembre de un cliente de 437 legajos (D-204). Contribuciones baja de 423 marcados a 11, y Aportes sobre SAC de 101 a 5.
+
+- **Contribuciones:** si en la base conviven dos porcentajes y los dos cambian, sale un solo aviso con cada grupo. Con legajo quedan el que cambió a otro valor, el que se quedó en el anterior y el que tiene cargado uno distinto. Un grupo de menos de 5 personas sigue saliendo con cada legajo. Los que tienen cargado otro valor en su empresa salen con su legajo o, si son 5 o más, en un aviso propio.
+- **Contribuciones, cuota sindical:** en una baja que se paga después del egreso vale el último sindicato que tuvo, si se cerró el mismo día que el convenio.
+- **Aportes sobre SAC:** si la fórmula del cliente suma el SAC sobre acuerdos no remunerativos a la base, el control acepta la base con él o sin él, y dice en cuántos legajos entró y en cuántos no.
 
 ### fix(axton): dos formatos que la app rechazaba, el listado de acreditación en grilla y el Tabulado sin «Redondeo» — 2026-12-25
 

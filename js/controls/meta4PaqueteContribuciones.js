@@ -63,6 +63,8 @@ const TOL_SUPUESTA = 1;
 export const MODA_MINIMA = 0.8;
 /** Los legajos que cambian juntos desde un mismo valor anterior son un grupo si llegan al 10 %. */
 const GRUPO_MINIMO = 0.1;
+/** Con menos personas que éstas, un cambio de porcentaje se muestra con cada legajo. */
+const BLOQUE_MINIMO = 5;
 /** Cuántos legajos se nombran en la nota de los que ya venían con un valor distinto. */
 const MAX_PERSISTENTES = 20;
 /** Cuántas filas ilegibles de una tabla se nombran en la nota. */
@@ -637,8 +639,9 @@ function convenioAFecha(hist, f, sociedad) {
   let hs = (hist || []).filter(x => !x.desde || x.desde <= f);
   if (sociedad && hs.some(x => x.sociedad === sociedad)) hs = hs.filter(x => x.sociedad === sociedad);
   const vig = hs.filter(x => !x.hasta || x.hasta >= f);
-  if (!vig.length && !hs.length) return { id: null, vigente: false };
-  return { id: maxPrimero(vig.length ? vig : hs, x => x.desde || '').id, vigente: vig.length > 0 };
+  if (!vig.length && !hs.length) return { id: null, vigente: false, hasta: null };
+  const { id, hasta } = maxPrimero(vig.length ? vig : hs, x => x.desde || '');
+  return { id, vigente: vig.length > 0, hasta };
 }
 
 const deTabla = (t) => `del ${t.nivel} ${t.id}`;
@@ -840,16 +843,34 @@ export function calcularContribuciones(p, period, notasBase = [], { axton = fals
       }
     }
     resumenConc.push(`${b.nombre(i)} ${fmt(mAct)}`);
+    // Lo cargado en Meta4 para la empresa de cada legajo.
+    const tcods = conceptosTabla(i), suTabla = (l) => (tcods.length ? vigente(tcods, l, b.fin)?.valor ?? null : null);
+    const confirma = (l, v) => { const t = suTabla(l); return t !== null && Math.abs(exacto(t - v)) <= TOL; };
+    // El cambio está cargado en Meta4, pero para la empresa de éstos hay cargado otro valor: con legajo si son pocos, y si no en un aviso.
+    const otroCargado = (ls, desde, hasta) => {
+      const porValor = new Map();
+      for (const l of ls) if (suTabla(l) !== null && !confirma(l, hasta)) agregar(porValor, suTabla(l), l);
+      for (const [t, suyos] of porValor) {
+        const texto = `pasó de ${fmt(desde)} a ${fmt(hasta)} como el resto, pero para su empresa Meta4 tiene cargado ${fmt(t)}`;
+        if (suyos.length < BLOQUE_MINIMO) { for (const l of suyos.sort(porLegajo)) h(l, 'revisar', `${nom}: ${texto}.`, base); continue; }
+        h(null, 'revisar', `${nom}: ${texto} (${plural(suyos.length, 'legajo', 'legajos')}). Confirmar cuál es el valor vigente.`,
+          { ...base, quien: `${plural(suyos.length, 'legajo', 'legajos')} · ${nom}`, clave: `otro-${i}-${desde}-${t}` });
+        fueraDeLegajo.push(`${nom}: ${plural(suyos.length, 'legajo', 'legajos')} con ${fmt(hasta)}, y para su empresa Meta4 tiene cargado ${fmt(t)}`);
+      }
+      return [...porValor.values()].flat();
+    };
     // 1. Cambio del valor general de un mes al otro.
     const cambioGeneral = mAnt !== null && mAct !== mAnt && sAct >= MODA_MINIMA && sAnt >= MODA_MINIMA;
     if (cambioGeneral) {
       cambiosGenerales++;
       const nCamb = [...act].filter(([l, v]) => ant.has(l) && ant.get(l) !== v).length;
-      const tcods = conceptosTabla(i);
-      const t = tcods.length ? vigente(tcods, [...act.keys()].sort().find(l => act.get(l) === mAct), b.fin) : null;
+      const conGeneral = [...act.keys()].sort().filter(l => act.get(l) === mAct), confirmados = conGeneral.filter(l => confirma(l, mAct));
+      const generalCargado = confirmados.length >= conGeneral.length * MODA_MINIMA;
+      const t = tcods.length ? vigente(tcods, generalCargado ? confirmados[0] : conGeneral.find(l => !confirma(l, mAct)), b.fin) : null;
       const comun = { ...base, quien: `Todos los legajos · ${nom}`, clave: `cambio-${i}` };
-      if (t !== null && Math.abs(exacto(t.valor - mAct)) <= TOL) {
+      if (generalCargado) {
         h(null, 'explicado', `${nom} pasó de ${fmt(mAnt)} a ${fmt(mAct)} este mes (${plural(nCamb, 'legajo', 'legajos')}): es el valor vigente cargado en Meta4 para el mes (${origenTxt(t)}).`, comun);
+        if (esPorcentaje) otroCargado(conGeneral.filter(l => ant.get(l) === mAnt), mAnt, mAct);
       } else {
         h(null, 'revisar', `${nom} pasó de ${fmt(mAnt)} a ${fmt(mAct)} este mes (${plural(nCamb, 'legajo', 'legajos')})`
           + `${t !== null ? `; lo cargado en Meta4 dice ${fmt(t.valor)} para el mes` : '; no hay valor cargado en Meta4 para comparar'}. Confirmar que es el valor vigente.`, comun);
@@ -872,10 +893,35 @@ export function calcularContribuciones(p, period, notasBase = [], { axton = fals
       if (ls.length < 2 || ls.length < act.size * GRUPO_MINIMO || !cargados.some(v => Math.abs(exacto(v - desde)) <= TOL)) pasaron.delete(desde);
     }
     const alVigente = new Set([...pasaron.values()].flat());
+    // Un porcentaje que cambia igual para casi todos los que tenían el mismo valor es de la empresa y no de la persona, aunque en la base
+    // convivan dos o más zonas. Sale en un aviso con cada grupo; con legajo quedan el que no siguió a su grupo y el que tiene cargado otro valor.
+    const enBloque = new Map();          // 'valor anterior|valor de este mes' → legajos
+    for (const [l, v] of esPorcentaje ? act : []) {
+      if (ant.has(l) && ant.get(l) !== v && !(cambioGeneral && ant.get(l) === mAnt && v === mAct)) agregar(enBloque, `${ant.get(l)}|${v}`, l);
+    }
+    const grupos = [], deBloque = new Set();
+    for (const [k, ls] of [...enBloque].sort((y, z) => z[1].length - y[1].length)) {
+      const [desde, hasta] = k.split('|').map(Number), loTenian = [...act.keys()].filter(l => ant.get(l) === desde);
+      if (ls.length < BLOQUE_MINIMO || ls.length < act.size * GRUPO_MINIMO || ls.length < loTenian.length * MODA_MINIMA) continue;
+      const ok = ls.filter(l => confirma(l, hasta)).length >= ls.length * MODA_MINIMA, otros = ok ? otroCargado(ls, desde, hasta) : [], suyos = ls.filter(l => !otros.includes(l));
+      const cargados = [...new Set(suyos.map(suTabla))];
+      grupos.push({ ok, texto: `de ${fmt(desde)} a ${fmt(hasta)} (${plural(suyos.length, 'legajo', 'legajos')}${ok || !tcods.length ? '' : cargados.length === 1 && cargados[0] !== null ? `; cargado en Meta4: ${fmt(cargados[0])}` : '; sin un único valor cargado en Meta4'})` });
+      for (const l of ls) deBloque.add(l);
+      for (const l of loTenian.filter(l => act.get(l) === desde && !confirma(l, desde)).sort(porLegajo)) {
+        h(l, 'revisar', `${nom}: sigue en ${fmt(desde)} y los otros ${ls.length} legajos que tenían ese valor pasaron a ${fmt(hasta)}.`, base);
+      }
+    }
+    if (grupos.length) {
+      if (!cambioGeneral) cambiosGenerales++;
+      const texto = `${nom} pasó ${grupos.map(g => g.texto).join(' y ')}`, ok = grupos.every(g => g.ok);
+      h(null, ok ? 'explicado' : 'revisar', `${texto} este mes${ok ? ': es lo vigente cargado en Meta4' : `${tcods.length ? '' : '; no hay valor cargado en Meta4 para comparar'}. Confirmar que ${grupos.length === 1 ? 'es el valor vigente' : 'son los valores vigentes'}`}.`,
+        { ...base, quien: `${plural(deBloque.size, 'legajo', 'legajos')} · ${nom}`, clave: `bloque-${i}` });
+      if (!ok) fueraDeLegajo.push(`${nom} pasó ${grupos.map(g => g.texto).join(' y ')}: ${tcods.length ? 'lo cargado en Meta4 no lo confirma' : 'no hay valor cargado en Meta4 para confirmarlo'}`);
+    }
     for (const [l, v] of [...act].sort((y, z) => porLegajo(y[0], z[0]))) {
       if (ant.has(l) && ant.get(l) !== v) {
         if (cambioGeneral && ant.get(l) === mAnt && v === mAct) continue;
-        if (alVigente.has(l)) continue;
+        if (alVigente.has(l) || deBloque.has(l)) continue;
         h(l, 'revisar', `${nom}: ${fmt(ant.get(l))} el mes anterior y ${fmt(v)} este mes${v !== mAct ? '' : ' (ahora igual que el resto)'}.`,
           { ...base, liquidado: esPorcentaje ? null : centavos(v), esperado: esPorcentaje ? null : centavos(ant.get(l)) });
       } else if (!ant.has(l) && mAct !== null && sAct >= MODA_MINIMA && v !== mAct && act.size > 1) {
@@ -946,7 +992,7 @@ export function calcularContribuciones(p, period, notasBase = [], { axton = fals
   for (const n of notasTabla) notas.push(`Contra lo cargado en Meta4 · ${n}`);
   for (const n of sind.notas) notas.push(`Sindical · ${n}`);
   notas.push(`Valores del mes (el que tiene la mayoría): ${resumenConc.join('; ') || 'ninguno'}.`);
-  notas.push('Se reconocen por el nombre: porcentajes de contribuciones y aportes, ART fija y seguro de vida obligatorio. Avisa cuando el valor general cambia de un mes al otro, '
+  notas.push('Se reconocen por el nombre: porcentajes de contribuciones y aportes, ART fija y seguro de vida obligatorio. Avisa cuando el valor general, o el de un grupo entero, cambia de un mes al otro, '
     + `cuando un legajo cambia el suyo, cuando un legajo nuevo entra con uno distinto del que tiene al menos el ${Math.round(MODA_MINIMA * 100)} % de los legajos y cuando un legajo que tenía ART fija o seguro de vida el mes anterior no lo tiene en sus pagas de este mes.`);
   if (noSonPorcentaje.length) notas.push(`No se toman como alícuota porque su valor más común pasa de 100 (no es un porcentaje): ${noSonPorcentaje.join('; ')}.`);
   notas.push(...totales.notas);
@@ -1293,7 +1339,7 @@ function sindical({ p, b, period, pa, empresaDe, h, parte, fueraDeLegajo, parame
 /**
  * Las tablas por sindicato (val_sindicato y hist_sindicato): los valores por
  * sindicato y concepto, y el sindicato VIGENTE de cada legajo a la fecha de
- * pago (uno ya cerrado no vale). Si falta alguna de las dos, nada se usa.
+ * pago (uno ya cerrado no vale, salvo en una baja). Si falta alguna de las dos, nada se usa.
  */
 function sindicatos({ p, b, empresaDe }) {
   const hay = haySindicatos(p);
@@ -1301,12 +1347,15 @@ function sindicatos({ p, b, empresaDe }) {
   const val = new Map();
   if (hay) leerValores(p, b, 'val_sindicato', 'ID_SINDICATO', 'sindicato', val, ilegibles);
   const hist = hay ? leerHistoria(p, 'hist_sindicato', 'ID_SINDICATO') : new Map();
+  // En una baja que se paga después del egreso el sindicato se cierra el mismo día que el convenio: ahí vale el último, igual que el convenio.
+  const deConvenio = hay && tablaUsable(p, 'hist_convenios') ? leerHistoria(p, 'hist_convenios', 'ID_CONVENIO') : new Map();
   const cache = new Map();
   const de = (k) => {
     const kk = `${k.leg}|${k.pago}`;
     if (!cache.has(kk)) {
-      const { id, vigente } = convenioAFecha(hist.get(k.leg), k.pago, empresaDe(k.leg, k.pago).sociedad);
-      cache.set(kk, id && vigente ? id : null);
+      const { sociedad } = empresaDe(k.leg, k.pago), { id, vigente, hasta } = convenioAFecha(hist.get(k.leg), k.pago, sociedad);
+      const conv = vigente ? null : convenioAFecha(deConvenio.get(k.leg), k.pago, sociedad);
+      cache.set(kk, id && (vigente || (conv.id !== null && !conv.vigente && conv.hasta === hasta)) ? id : null);
     }
     return cache.get(kk);
   };
@@ -1322,7 +1371,7 @@ function sindicatos({ p, b, empresaDe }) {
     const sin = [...(porSd.get(null) || [])].filter(l => !con.has(l)).length;
     const detalle = [...porSd].filter(([s]) => s !== null).sort((y, z) => String(y[0]).localeCompare(String(z[0]))).map(([s, v]) => `${s}: ${v.size}`).join('; ');
     const alReves = (parametrosCliente || []).some(pc => pc.nombre === PARAM_PRECEDENCIA);
-    const out = [`Valores por sindicato: de ${plural(new Set(b.pm.map(k => k.leg)).size, 'legajo', 'legajos')} con pago en el mes, ${con.size} con sindicato vigente a la fecha de pago${con.size ? ` (${detalle})` : ''} y ${sin} sin sindicato vigente. `
+    const out = [`Valores por sindicato: de ${plural(new Set(b.pm.map(k => k.leg)).size, 'legajo', 'legajos')} con pago en el mes, ${con.size} con sindicato vigente a la fecha de pago, o el último que tuvo si es una baja${con.size ? ` (${detalle})` : ''} y ${sin} sin sindicato vigente. `
       + (alReves
         ? 'El valor de un concepto sindical se toma primero del convenio del legajo y, si ahí no hay un valor vigente, de su sindicato (específico del cliente).'
         : 'El valor de un concepto sindical se toma primero del sindicato del legajo y, si ahí no hay un valor vigente, de su convenio (criterio decidido el 05/12/2026 sin Guille, a revisar; se cambia por cliente con el parámetro).')
