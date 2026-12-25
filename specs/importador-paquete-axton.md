@@ -15,7 +15,7 @@ Cada archivo se reconoce por sus encabezados, nunca por el nombre.
 | Totales de Concepto, Listado Tabular | Legajo, Grupo, Nro, Concepto | qué se liquidó, concepto por concepto |
 | Tabulado (Resumen de Liquidación), mejor con la columna F.R.P. | Legajo, Neto y columnas "1000 - …" | qué recibos se pagaron, cuándo, el neto, el CBU |
 | Reporte de Legajos | Legajo y F. Ingreso, sin concepto | altas, bajas, modalidad, fin de prueba |
-| Listado de Acreditación | Legajo, CBU y Fecha Acreditacion o Neto a Acreditar | contra qué se compara el neto |
+| Listado de Acreditación, en cualquiera de sus diseños | Legajo, CBU y Fecha Acreditacion, Neto a Acreditar, o Apellido y Nombre con Neto | contra qué se compara el neto |
 | Reporte de conceptos ganancias | Numero, Concepto y Tipo Ing/Ded, sin legajo | a qué renglón de Ganancias va cada concepto (uno por cliente) |
 | Reporte de Acumuladores | Legajo, Nro, Acumulador, Operacion y Valor | qué tomó Ganancias en el mes |
 | Control de Ganancias (4ta. categoría) | su título | lo mismo, si no está el de Acumuladores; y el impuesto recalculado y las variaciones (§6 ter), un archivo por mes |
@@ -46,7 +46,8 @@ Son semilla (D-035), en `EQUIVALENCIAS_AXTON`: salen de los nueve clientes mirad
 | Neto a cobrar | Neto del Tabulado |
 | Jubilación, ley 19.032, obra social | 605110, 605120, 605130 |
 | Ganancias | 609995 |
-| SAC pagado e imponible | 2800, 2804, 2805 |
+| SAC pagado e imponible | 2800, 2804, 2805, 2807, 2808, 2809, 2810 |
+| Anticipos (Variación de netos) | pagados 507700, 507701, 507704, 507705, 507708 y 507709; descontados 605704, 605705, 605708 y 605709; el resto, por nombre (D-197) |
 | Días de vacaciones pagos y descontados | la cantidad de 2250 y 2251 |
 | Sobregiro y su recupero | 599997; 600001 y 600011 |
 | Alícuota de cada contribución | la cantidad de 880011 a 880015 y 880022. No se suma: con dos recibos el mismo día va una vez |
@@ -60,6 +61,8 @@ La suspensión por falta de trabajo (LCT art. 223 bis) no lleva jubilación y s�
 - **SAC:** un concepto que por el nombre es SAC y no está en la lista de equivalencias entra al tope del mes, con un aviso. En POP pasa con 1520 y 2495.
 - **Cambio de CBU:** se compara con el recibo anterior. La fecha es la del primer pago con la cuenta nueva.
 - **Neto en blanco en el Listado de Acreditación:** es como Axton escribe un recibo que da cero. Se saltea con aviso. Sólo en ese reporte; en cualquier otro Excel un importe en blanco sigue siendo un error.
+- **Paga en dos cuentas:** el Tabulado trae una sola por recibo. La otra queda como aviso con su legajo y el control no sale en verde; si es el neto entero de uno o más recibos del día, se marca (D-197).
+- **Tabulado sin la fila «Cant» / «Imp»:** se lee si los conceptos de cada recibo suman sus totales y tienen tamaño de importe; dice qué filas no cierran y qué columnas quedaron sin concepto (D-197).
 
 ## 5. Qué corrió con POP 11/2026
 

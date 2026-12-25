@@ -253,11 +253,11 @@ const CONCEPTOS_TAB = ['1000 - Sueldo Basico', '1100 - Horas Extras', '1200 - Ad
 const resNl = runNovedadesLiquidacion(
   parseExpNov(xlsxDe(HOJA_NOV, [
     ['Legajo', 'Apellido y Nombres', '1000', '1100', '1200'],
-    ['1', 'SANGUINETTI JAVIER', '30$150000', '5$8000', null],
-    ['2', 'FALCIONI JULIO CESAR', '30$120000', null, null],
-    ['3', 'LUCCHETTI CRISTIAN', null, null, '2$9000'],
-    ['4', 'ERVITI WALTER', null, '4$6000', null],
-    ['6', 'PALACIO RODRIGO', '30$100000', '2$3000', null],
+    ['1', 'SANGUINETTI JAVIER', '30$5000', '5$1600', null],
+    ['2', 'FALCIONI JULIO CESAR', '30$4000', null, null],
+    ['3', 'LUCCHETTI CRISTIAN', null, null, '2$4500'],
+    ['4', 'ERVITI WALTER', null, '4$1500', null],
+    ['6', 'PALACIO RODRIGO', '25$4000', '2$1500', null],
   ])).parsedRows,
   [],
   (() => {
@@ -266,8 +266,8 @@ const resNl = runNovedadesLiquidacion(
       ['2', 'FALCIONI JULIO CESAR', 'Mensual', 30, 120000, null, null, null, null, 1, 120000],
       ['3', 'LUCCHETTI CRISTIAN',   'Mensual', null, null, null, null, 3, 9000, 1, 9000],
       ['4', 'ERVITI WALTER',        'Mensual', null, null, null, null, null, null, 1, 0],
-      ['6', 'PALACIO RODRIGO',      'Mensual', 30, 100000, null, null, null, null, 1, 100000],
-    ], ['TOTAL GENERAL', null, null, 90, 369000, 8, 8000, 3, 9000, 5, 386000]));
+      ['6', 'PALACIO RODRIGO',      'Mensual', 25, 100000, null, null, null, null, 1, 100000],
+    ], ['TOTAL GENERAL', null, null, 85, 369000, 8, 8000, 3, 9000, 5, 386000]));
     return {
       period: '2026-07',
       // El 1200 va marcado como "unidades distintas": es el único concepto del

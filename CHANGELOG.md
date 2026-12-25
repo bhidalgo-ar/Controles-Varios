@@ -7,6 +7,18 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(paquete-axton): lo que apareció al correr todo 2026 en los clientes de Axton — 2026-12-25
+
+- **Tabulado sin la fila «Cant» / «Imp»:** se lee si los totales de cada recibo prueban qué columna es el importe, y dice qué filas no cierran (D-197). Entran 24
+  archivos de Geopagos, Poincenot y Merz que antes se rechazaban.
+- **Listado de acreditación:** se leen también los diseños cortos. Una paga en dos cuentas ya no se marca como cuenta ajena: queda como aviso, con el legajo, y el
+  control no sale en verde. Si lo que fue a la otra cuenta es un recibo entero, se marca (D-197).
+- **Aguinaldo:** el SAC del segundo semestre y sus ajustes van con el tope del SAC. Aportes con tope corre también en un mes que trae sólo el aguinaldo.
+- **Variación de netos:** los anticipos se reconocen por código, y el aguinaldo que se llama «Anticipo Sac» no es uno.
+- **Concepto que falta:** no mira el redondeo. En «Por dónde empezar», los avisos ya no tapan lo que hay que revisar.
+- **Novedades de Axton:** la plata sin signo pesos que no coincide ahora sale como diferencia; dos importes distintos del mismo empleado y concepto no se suman
+  mal, se listan para cargar en dos renglones; y un importador ya armado sin códigos no deja salir en verde (D-198).
+
 ### fix(paquete-meta4): Ganancias lee la indumentaria, el seguro mixto y lo del empleador anterior en todas las bases — 2026-12-25
 
 Apareció en un cliente de 370 legajos con los doce meses de 2026 (D-196). Ganancias, el impuesto recalculado, marcaba entre 41 y 127 por mes; ahora, 0 o 1.

@@ -27,6 +27,25 @@ const GRUPOS = [[/^remunerativ/, 'rem'], [/^exent/, 'exe'], [/^retenci/, 'ret'],
 const TOL = 0.01;
 
 /**
+ * El aguinaldo: 1er y 2do semestre (2804, 2808), proporcional, anticipos (2809) y ajustes (2807, 2810). Verificado con recibos de
+ * junio y diciembre de 2026 de nueve empresas: con el tope del SAC sobre estos códigos los aportes cierran, salvo en una
+ * que en diciembre retuvo por encima del tope. El SAC de un bono lleva otros códigos y Axton lo suma al tope del mes.
+ */
+const SAC = ['2800', '2804', '2805', '2807', '2808', '2809', '2810'];
+
+/**
+ * Cómo se lee cada anticipo en Variación de netos, por código: el nombre no alcanza, porque lo escribe cada cliente. POP descuenta
+ * el anticipo de SAC con «Descuento Ant SAC DC» y SIASA el de vacaciones con «Desc. Ant. Vacaciones», que no dicen «anticipo»;
+ * y el «Anticipo Sac Segundo Sem.» (2808) dice anticipo y es el aguinaldo, con sus aportes. El 605700 y el 605701 quedan por
+ * nombre: hay clientes que los usan para la cuota de un préstamo.
+ */
+const ANTICIPOS = new Map([
+  ...['507700', '507701', '507704', '507705', '507708', '507709'].map(c => [c, 'pagado']),
+  ...['605704', '605705', '605708', '605709'].map(c => [c, 'descontado']),
+  ...SAC.map(c => [c, 'no']),
+]);
+
+/**
  * Los números de concepto de Axton que ocupan el lugar de un concepto de Meta4. Son semilla
  * (D-035): salen de los nueve clientes que se miraron, donde los códigos legales coinciden.
  * `campo`: qué se toma, el importe o la cantidad. `nombre`: el que buscan los controles.
@@ -36,8 +55,8 @@ export const EQUIVALENCIAS_AXTON = [
   { meta4: '6005', nombre: 'Total jubilación (mes + SAC)', codigos: ['605110'] },
   { meta4: '6018', nombre: 'Total ley 19.032 (mes + SAC)', codigos: ['605120'] },
   { meta4: '6041', nombre: 'Total obra social (mes + SAC)', codigos: ['605130'] },
-  { meta4: '5845', nombre: 'SAC pagado', codigos: ['2800', '2804', '2805'] },
-  { meta4: '5820', nombre: 'SAC imponible', codigos: ['2800', '2804', '2805'] },
+  { meta4: '5845', nombre: 'SAC pagado', codigos: SAC },
+  { meta4: '5820', nombre: 'SAC imponible', codigos: SAC },
   { meta4: '3550', nombre: 'Días de vacaciones pagos', codigos: ['2250'], campo: 'cant' },
   { meta4: '450',  nombre: 'Días de vacaciones descontados', codigos: ['2251'], campo: 'cant' },
   { meta4: '8508', nombre: 'Sobregiro (ajuste por neto negativo)', codigos: ['599997'] },
@@ -153,6 +172,7 @@ export function armarTablasAxton({ meses, legajos = null, ganancias = null }, { 
   const columnas = new Set();
   const personas = new Map();             // clave de legajo → { legajo, cuil, fases: Map(ingreso → egreso) }
   const cuentas = new Map();              // clave de legajo → [{ pago, period, cbu, banco }]
+  const netos = [];                       // el mes controlado: { legajo, fec_pago, neto }, uno por recibo
   const liquidado = [];                   // el mes controlado, para Ganancias: { legajo, codigo, importe }, y una fila sin código por recibo
   const porMes = [];                       // todos los meses: { legajo, pago, codigo, importe }, para decir qué concepto cambió en Ganancias
   let sinCerrar = null;                   // del mes controlado: { recibos, de }, los que no suman lo que dice el Tabulado
@@ -288,6 +308,7 @@ export function armarTablasAxton({ meses, legajos = null, ganancias = null }, { 
       let { pago } = rec;
       if (pago.slice(0, 7) !== m.period) { info.corridos++; pago = pago > m.period ? ultimoDia(m.period) : `${m.period}-01`; }
       const k = [rec.legajo, pago, rec.tipo].join('|');
+      if (m.period === period) netos.push({ legajo: rec.legajo, fec_pago: pago, neto: redondo(rec.neto) });
       if (!acum.has(k)) acum.set(k, { legajo: rec.legajo, pago, tipo: rec.tipo, cols: new Map() });
       const { cols } = acum.get(k);
       const sumar = (col, v) => { if (v === null || v === undefined) return; columnas.add(col); cols.set(col, (cols.get(col) || 0) + v); };
@@ -375,13 +396,14 @@ export function armarTablasAxton({ meses, legajos = null, ganancias = null }, { 
     for (const e of acum.values()) for (const [columna, v] of e.cols) {
       tablas.acumulado_largo.push({ legajo: e.legajo, fec_pago: e.pago, fec_imputacion: e.pago, tp_pago: e.tipo, sociedad: '1', columna, valor: String(redondo(v)) });
     }
+    tablas.recibos = netos;                // el acumulado junta los del mismo tipo y día: Acreditación necesita cada recibo
     tablas.rl_columnas = [...columnas].sort().map(columna => ({ tabla: 'axton', columna }));
     tablas.conceptos = [];
     tablas.normas = [];
     // Un total que ningún recibo usó no se declara: el control no tiene que creer que lo hay.
     const totales = TOTALES.filter(([col]) => columnas.has(col));
     tablas.totales = totales.map(([, id, n]) => ({ ID_TOTAL: String(id), N_TOTAL: n }));
-    const alta = (id, nombre, col) => tablas.conceptos.push({ ID_CONCEPTO: String(id), NOMBRE_LARGO: nombre, N_ACUMULADO: col });
+    const alta = (id, nombre, col, anticipo = '') => tablas.conceptos.push({ ID_CONCEPTO: String(id), NOMBRE_LARGO: nombre, N_ACUMULADO: col, ANTICIPO: anticipo });
     const bits = (...ids) => TOTALES.map(([, id]) => (ids.includes(id) ? '1' : '0')).join('');
     for (const [col, id, n] of totales) {
       const idc = col === 'T_NETO' ? ID_NETO : String(9 * CORRIDO + id);
@@ -391,7 +413,7 @@ export function armarTablasAxton({ meses, legajos = null, ganancias = null }, { 
     for (const [cod, c] of catalogo) {
       if (!columnas.has(`C${cod}`)) continue;
       const id = RESERVADOS.has(cod) ? String(CORRIDO + Number(cod)) : cod;
-      alta(id, NOMBRES_PATRONALES[cod] || c.nombre, `C${cod}`);
+      alta(id, NOMBRES_PATRONALES[cod] || c.nombre, `C${cod}`, c.grupo === 'pat' ? 'no' : ANTICIPOS.get(cod));
       const suma = { rem: bits(1, 2), exe: conObraSocial.has(cod) ? bits(1, 5) : bits(1), ret: bits(3) }[c.grupo];
       if (suma) tablas.normas.push({ ID_CONCEPTO: id, SALIDA_TOTAL: suma, ID_TOTAL: '' });
       if (columnas.has(`P${cod}`)) alta(2 * CORRIDO + Number(cod), `% ${cod === ART_VARIABLE ? 'A.R.T. variable' : c.nombre}`, `P${cod}`);

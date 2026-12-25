@@ -123,8 +123,8 @@ const filaDe = (res, legajo, codigo) =>
   const res = correr({
     nov: importador([
       ['Legajo', 'Apellido y Nombres', '1000', '1100'],
-      ['1', 'Sanguinetti', '30$150000', '5$8000'],
-      ['2', 'Falcioni', '30$120000', null],
+      ['1', 'Sanguinetti', '30$5000', '5$1600'],
+      ['2', 'Falcioni', '30$4000', null],
     ]),
     tab: tabuladoConCantidades(
       ['1000 - Sueldo Basico', '1100 - Horas Extras'],
@@ -156,7 +156,7 @@ const filaDe = (res, legajo, codigo) =>
   const res = correr({
     nov: importador([
       ['Legajo', 'Apellido y Nombres', '1000', '1100'],
-      ['1', 'Sanguinetti', '30$150000', '5$8000'],
+      ['1', 'Sanguinetti', '30$5000', '5$1600'],
     ]),
     tab: tabuladoConCantidades(
       ['1000 - Sueldo Basico', '1100 - Horas Extras'],
@@ -189,7 +189,7 @@ const filaDe = (res, legajo, codigo) =>
   const res = correr({
     nov: importador([
       ['Legajo', 'Apellido y Nombres', '1000'],
-      ['1', 'Sanguinetti', '45$225000'],
+      ['1', 'Sanguinetti', '45$5000'],
     ]),
     tab: tabuladoConCantidades(
       ['1000 - Sueldo Basico'],
@@ -214,7 +214,7 @@ const filaDe = (res, legajo, codigo) =>
 {
   const nov = importador([
     ['Legajo', 'Apellido y Nombres', '1000'],
-    ['007', 'Albella', '30$150000'],
+    ['007', 'Albella', '30$5000'],
   ]);
   const tab = tabuladoConCantidades(
     ['1000 - Sueldo Basico'],
@@ -243,7 +243,7 @@ const filaDe = (res, legajo, codigo) =>
   const res = correr({
     nov: importador([
       ['Legajo', 'Apellido y Nombres', '1000', '1200'],
-      ['1', 'Sanguinetti', '30$150000', 12],
+      ['1', 'Sanguinetti', '30$5000', 12],
     ]),
     tab: tabuladoSoloImportes(
       ['1000 - Sueldo Basico', '1200 - Adicional'],
@@ -278,7 +278,7 @@ const filaDe = (res, legajo, codigo) =>
 {
   const nov = importador([
     ['Legajo', 'Apellido y Nombres', '1000', '520121', '9999'],
-    ['1', 'Sanguinetti', '30$150000', '1$200000', '1$5000'],
+    ['1', 'Sanguinetti', '30$5000', '1$200000', '1$5000'],
   ]);
   const tab = tabuladoConCantidades(
     ['1000 - Sueldo Basico'],
@@ -326,7 +326,7 @@ const filaDe = (res, legajo, codigo) =>
   const args = {
     nov: importador([
       ['Legajo', 'Apellido y Nombres', '1100'],
-      ['1', 'Sanguinetti', '8$16000'],
+      ['1', 'Sanguinetti', '8$2000'],
     ]),
     tab: tabuladoConCantidades(
       ['1100 - Horas Extras'],
@@ -363,7 +363,7 @@ const filaDe = (res, legajo, codigo) =>
     nov: importador([
       ['Legajo', 'Apellido y Nombres', '1000', 'Lic. Paternidad'],
       [null, null, '1000', null],
-      ['1', 'Sanguinetti', '30$150000', '2$4000'],
+      ['1', 'Sanguinetti', '30$5000', '2$2000'],
     ]),
     tab: tabuladoConCantidades(
       ['1000 - Sueldo Basico'],
@@ -381,12 +381,104 @@ const filaDe = (res, legajo, codigo) =>
     summarizeNovedadesLiquidacion(res).status === 'warning');
 }
 
+// ── 10b. Qué pide cada celda: importe por unidad, plata sin signo pesos ───────
+{
+  const uno = (celdas, tab, { imp = true, filas } = {}) => correr({
+    nov: importador([['Legajo', 'Apellido y Nombres', '2517'], ...celdas.map(c => ['1', 'Sanguinetti', c])]),
+    tab: tabuladoConCantidades(['2517 - Premio'], filas || [['1', 'Sanguinetti', 'Mensual', ...tab, 1, 900000]],
+      ['TOTAL GENERAL', null, null, ...tab, 1, 900000]),
+  }).filas[0];
+
+  const unitario = uno(['180$1000'], [180, 180000]);
+  assert('en 180$1000 se piden 180 veces 1.000', unitario.novImporte === 180000 && unitario.banda === 'coincide'
+    && unitario.comparado === 'cantidad_por_importe');
+  assert('…liquidar 1.000 es una diferencia', uno(['180$1000'], [180, 1000]).banda === 'difiere');
+  assert('…y una cantidad negativa descuenta', uno(['-1$5000'], [-1, -5000]).banda === 'coincide');
+  assert('…con el unitario cortado en cuatro decimales, como Axton', uno(['180$1000,12349999'], [180, 180022.21]).banda === 'coincide');
+  assert('…dos celdas suman cada una lo suyo', uno(['2$300', '1$500'], [3, 1100]).banda === 'coincide');
+
+  const sinSigno = uno([50000], [1, 50000]);
+  assert('la plata sin signo pesos que es igual al importe liquidado coincide, y la fila lo dice',
+    sinSigno.banda === 'coincide' && sinSigno.comparado === 'sin_signo' && sinSigno.novImporte === 50000 && sinSigno.novCantidad === null);
+  assert('…también si el Tabulado no trae la cantidad', uno([50000], [null, 50000]).comparado === 'sin_signo');
+  assert('…un peso de diferencia no coincide', uno([50000], [1, 50001]).banda === 'difiere');
+  assert('…y sin cantidad liquidada sigue sin poder compararse', uno([50000], [null, 50001]).banda === 'no_comparable');
+  assert('si coincide como cantidad, no se toca', uno([30], [30, 30]).comparado === undefined && uno([30], [30, 30]).novCantidad === 30);
+  assert('una quincena con signo pesos y otra sin: coincide la suma', uno(['1$30000', 20000], [2, 50000]).comparado === 'sin_signo');
+  assert('…y si la suma no da, sigue siendo diferencia', uno(['1$30000', 20000], [2, 30000]).banda === 'difiere');
+
+  assert('…medio peso tampoco: se pide el importe justo', uno([50000], [null, 50000.3]).banda === 'no_comparable');
+  assert('30 horas pedidas, 8 pagadas y $ 30 liquidados no es plata: difiere', uno([30], [8, 30]).banda === 'difiere');
+  assert('…ni nada que no llegue a 1.000', uno([999], [null, 999]).banda === 'no_comparable' && uno([1000], [null, 1000]).comparado === 'sin_signo');
+  assert('«50000$pend» se leyó a medias: no se da por bueno', uno(['50000$pend'], [null, 50000]).banda === 'no_comparable');
+  assert('…ni con la cantidad liquidada ilegible', uno([50000], ['S/D', 50000]).comparado === undefined);
+
+  // El número de la cuenta sale apenas más chico y al cortarlo perdía un decimal: rojo falso.
+  assert('cortar en cuatro decimales no se come uno que está', uno(['180$2,53'], [180, 455.4]).banda === 'coincide');
+  assert('…tampoco con importes de millones', uno(['180$10399303,79'], [180, 1871874682.2]).banda === 'coincide');
+
+  assert('un cero pedido y nada liquidado coincide', uno([0], [null, null]).comparado === 'cero');
+  assert('…pero si la otra celda no es cero, no', uno([0, 5], [null, null]).banda === 'sin_contraparte' && uno([5, 0], [null, null]).banda === 'sin_contraparte');
+  assert('…ni si la otra no se pudo leer: no se sabe qué pidió', ['#N/D', 'pend'].every(x => uno([0, x], [null, null]).banda === 'sin_contraparte'));
+  assert('…y 0$pend no es un cero', uno(['0$pend'], [null, null]).banda === 'sin_contraparte');
+
+  const ceroPagado = uno([0], [2, 9000]);
+  assert('un cero pedido con algo liquidado es una diferencia', ceroPagado.banda === 'difiere');
+  assert('0$5000 sin liquidar no es un cero pedido', uno(['0$5000'], [null, null]).banda === 'sin_contraparte');
+}
+{
+  // El concepto que para otro legajo es plata y para ninguno es cantidad, es plata para todos.
+  const de = (celdas, liquidado) => correr({
+    nov: importador([['Legajo', 'Apellido y Nombres', '2517'], ...celdas.map((c, i) => [`${i + 1}`, 'Sanguinetti', c])]),
+    tab: tabuladoConCantidades(['2517 - Premio'], liquidado.map(([q, imp], i) => [`${i + 1}`, 'Sanguinetti', 'Mensual', q, imp, 1, 900000]),
+      ['TOTAL GENERAL', null, null, null, null, null, null]),
+  });
+  const res = de([50000, 60000, 500], [[null, 50000], [null, 45000], [null, 400]]);
+  const otra = filaDe(res, '2', '2517');
+  assert('la plata sin signo pesos que no coincide es una diferencia si en otro legajo ese concepto es plata',
+    otra.banda === 'difiere' && otra.comparado === 'es_plata' && otra.difImporte === 15000 && otra.difCantidad === null && otra.novCantidad === null);
+  assert('…el legajo cuenta y la fila dice por qué se comparó así', summarizeNovedadesLiquidacion(res).unitsWithDiff === 2
+    && buildCrucePlano(res).rows.some(f => f.some(c => /en otros legajos este concepto es plata/.test(c))));
+  assert('…por debajo de 1.000 sigue sin poder compararse', filaDe(res, '3', '2517').banda === 'no_comparable');
+  assert('si en ningún legajo es plata, no se deduce', de([50000, 60000], [[null, 49000], [null, 45000]]).summary.noComparable === 2);
+  assert('si en alguno coincidió como cantidad, tampoco', filaDe(de([50000, 60000, 30], [[null, 50000], [null, 45000], [30, 9000]]), '2', '2517').banda === 'no_comparable');
+}
+{
+  // Sin el Totales de Concepto y sin columna en el Tabulado no se sabe si se liquidó: el cero no se da por bueno.
+  const res = correr({
+    nov: importador([['Legajo', 'Apellido y Nombres', '1000', '7777'], ['1', 'Sanguinetti', 30, 0]]),
+    tab: tabuladoConCantidades(['1000 - Sueldo'], [['1', 'Sanguinetti', 'Mensual', 30, 150000, 1, 150000]],
+      ['TOTAL GENERAL', null, null, 30, 150000, 1, 150000]),
+  });
+  assert('un cero sin Totales de Concepto no se da por bueno', filaDe(res, '1', '7777').motivo === 'no_determinable_sin_totalizador');
+}
+{
+  // Un importador sin códigos junto con otro que sí los trae: acá no hay dónde ponerlos.
+  const bueno = parseExpNov(importador([['Legajo', 'Apellido y Nombres', '1000'], ['1', 'Sanguinetti', 30]]));
+  const sin = parseExpNov(importador([['Legajo', 'Apellido y Nombres', 'Horas'], ['2', 'Falcioni', 8]]));
+  const t = readTabAxton(tabuladoConCantidades(['1000 - Sueldo'], [['1', 'Sanguinetti', 'Mensual', 30, 150000, 1, 150000]], ['TOTAL GENERAL', null, null, 30, 150000, 1, 150000]));
+  const juntos = mergeExpNov([{ ...bueno, fileName: 'a.xlsx' }, { ...sin, fileName: 'b.xlsx' }]);
+  const correrlo = (n) => runNovedadesLiquidacion(n.parsedRows, [], { importadorMeta: n.parseMetadata, tabAxtonRows: t.parsedRows, tabAxtonMeta: t.parseMetadata });
+  const aviso = correrlo(juntos).avisos.find(a => a.includes('no trae ningún código'));
+  assert('el aviso del importador sin códigos dice que se corrige en el Excel', aviso.includes('en el Excel y volvé a subirlo') && !aviso.includes('marcar que no va'));
+  assert('…y si es el único, el error también', correrlo(sin).error.includes('ponéselos en el Excel'));
+}
+{
+  // El cero de alguien que no está en la liquidación no se da por bueno: no se sabe si falta el archivo o la persona.
+  const res = correr({
+    nov: importador([['Legajo', 'Apellido y Nombres', '1000'], ['1', 'Sanguinetti', 30], ['9', 'Silva', 0]]),
+    tab: tabuladoConCantidades(['1000 - Sueldo'], [['1', 'Sanguinetti', 'Mensual', 30, 150000, 1, 150000]],
+      ['TOTAL GENERAL', null, null, 30, 150000, 1, 150000]),
+  });
+  assert('un cero de un legajo sin liquidación sigue marcado', filaDe(res, '9', '1000').motivo === 'legajo_sin_liquidacion');
+}
+
 // ── 11. `null` no es `0` ─────────────────────────────────────────────────────
 {
   const res = correr({
     nov: importador([
       ['Legajo', 'Apellido y Nombres', '1000', '1200'],
-      ['1', 'Sanguinetti', '30$150000', 0],
+      ['1', 'Sanguinetti', '30$5000', 0],
     ]),
     tab: tabuladoConCantidades(
       ['1000 - Sueldo Basico', '1200 - Adicional'],
@@ -399,8 +491,11 @@ const filaDe = (res, legajo, codigo) =>
   assert('el cero escrito en el importador SÍ es un dato', adicional.novCantidad === 0);
   assert('la celda vacía del Tabulado es null, no cero',
     adicional.liqCantidad === null && adicional.liqImporte === null);
-  assert('un cero contra null no es "coincide en cero": es sin contraparte',
-    adicional.banda === 'sin_contraparte' && adicional.motivo === 'no_liquidado');
+  assert('un cero pedido y nada liquidado no es una diferencia, y la fila dice por qué',
+    adicional.banda === 'coincide' && adicional.comparado === 'cero' && adicional.motivo === null
+    && buildCrucePlano(res).rows.some(r => r.includes('se pidió cero y no hay nada liquidado')));
+  assert('…sin inventar una resta contra lo que no hay', adicional.difCantidad === null && adicional.difImporte === null);
+  assert('…y el legajo no queda para revisar', summarizeNovedadesLiquidacion(res).unitsWithDiff === 0);
 }
 
 // ── 12. Períodos distintos entre los archivos ────────────────────────────────
@@ -409,7 +504,7 @@ const filaDe = (res, legajo, codigo) =>
     period: '2026-08',
     nov: importador([
       ['Legajo', 'Apellido y Nombres', '1000'],
-      ['1', 'Sanguinetti', '30$150000'],
+      ['1', 'Sanguinetti', '30$5000'],
     ]),
     tab: xlsxDe(HOJA_TAB, [
       ['EA: Empresa Inventada | Reporte: Resumen de Liquidacion | Periodo: 07/2026 - 07/2026 |'],
@@ -434,7 +529,7 @@ const filaDe = (res, legajo, codigo) =>
   const res = correr({
     nov: importador([
       ['Legajo', 'Apellido y Nombres', '1000', '1200'],
-      ['1', 'Sanguinetti', '30$150000', null],
+      ['1', 'Sanguinetti', '30$5000', null],
       ['2', 'Falcioni', null, 12],
     ]),
     tab: tabuladoSoloImportes(
@@ -464,7 +559,7 @@ const filaDe = (res, legajo, codigo) =>
   const res = correr({
     nov: importador([
       ['Legajo', 'Apellido y Nombres', '1600'],
-      ['1', 'Sanguinetti', '2$5000'],
+      ['1', 'Sanguinetti', '2$2500'],
     ]),
     tab: tabuladoConCantidades(
       ['1600 - Adicional', '1600 - Adicional bis'],
@@ -492,7 +587,7 @@ const filaDe = (res, legajo, codigo) =>
     nov: importador([
       ['Legajo', 'Apellido y Nombres', 'Sueldo'],
       [null, null, '0100'],
-      ['1', 'Sanguinetti', '30$150000'],
+      ['1', 'Sanguinetti', '30$5000'],
     ]),
     tab: tabuladoConCantidades(
       ['100 - Sueldo Basico'],
@@ -509,8 +604,8 @@ const filaDe = (res, legajo, codigo) =>
   const res = correr({
     nov: importador([
       ['Legajo', 'Apellido y Nombres', '1000', '1100'],
-      ['1', 'Sanguinetti', '30$150000', null],
-      ['2', 'Falcioni', '30$120000', '4$6000'],
+      ['1', 'Sanguinetti', '30$5000', null],
+      ['2', 'Falcioni', '30$4000', '4$1500'],
     ]),
     tab: tabuladoConCantidades(
       ['1000 - Sueldo Basico', '1100 - Horas Extras'],
@@ -536,7 +631,7 @@ const filaDe = (res, legajo, codigo) =>
   const res = correr({
     nov: importador([
       ['Legajo', 'Apellido y Nombres', '1100'],
-      ['1', 'Sanguinetti', '5$8000'],
+      ['1', 'Sanguinetti', '5$1600'],
     ]),
     tab: tabuladoConCantidades(
       ['1000 - Sueldo Basico', '1100 - Horas Extras', '605130 - Obra Social'],
@@ -561,7 +656,7 @@ const filaDe = (res, legajo, codigo) =>
 
   const n = parseExpNov(importador([
     ['Legajo', 'Apellido y Nombres', '1000'],
-    ['1', 'Sanguinetti', '30$150000'],
+    ['1', 'Sanguinetti', '30$5000'],
   ]));
   const sinTab = runNovedadesLiquidacion(n.parsedRows, [], {
     importadorRows: n.parsedRows, importadorMeta: n.parseMetadata,
@@ -576,7 +671,7 @@ const filaDe = (res, legajo, codigo) =>
   const res = correr({
     nov: importador([
       ['Legajo', 'Apellido y Nombres', '1000'],
-      ['1', 'Sanguinetti', '30$150000'],
+      ['1', 'Sanguinetti', '30$5000'],
     ]),
     tab: tabuladoConCantidades(
       ['1000 - Sueldo Basico'],
@@ -614,7 +709,7 @@ const filaDe = (res, legajo, codigo) =>
 {
   const nov = importador([
     ['Legajo', 'Apellido y Nombres', '1000', '7777'],
-    ['1', 'Sanguinetti', '30$150000', '1$5000'],
+    ['1', 'Sanguinetti', '30$5000', '1$5000'],
     ['2', 'Falcioni', null, '1$5000'],
   ]);
   const tab = tabuladoConCantidades(
@@ -646,7 +741,7 @@ const filaDe = (res, legajo, codigo) =>
   const res = correr({
     nov: importador([
       ['Legajo', 'Apellido y Nombres', '1000'],
-      ['1', 'Sanguinetti', '30$150000'],
+      ['1', 'Sanguinetti', '30$5000'],
     ]),
     tab: tabuladoConCantidades(
       ['1000 - Sueldo Basico'],
@@ -724,7 +819,7 @@ const filaDe = (res, legajo, codigo) =>
   const res = correr({
     nov: importador([
       ['Legajo', 'Apellido y Nombres', '1000', '5500'],
-      ['1', 'Sanguinetti', '45$225000', '3$12000'],
+      ['1', 'Sanguinetti', '45$5000', '3$4000'],
     ]),
     tab: tabuladoConCantidades(
       ['1000 - Sueldo Basico'],
@@ -763,32 +858,32 @@ const filaDe = (res, legajo, codigo) =>
   ], ['TOTAL GENERAL', null, null, 60, 270000, null, null, 2, 270000]);
   const de = (filas, extra = {}) => correr({ nov: importador([['Legajo', 'Apellido y Nombres', '1000', '1100'], ...filas]), tab, ...extra });
   const color = (r) => semaforoTierOf(summarizeNovedadesLiquidacion(r), 2);
-  const ok1 = ['1', 'Sanguinetti', '30$150000', null], ok2 = ['2', 'Falcioni', '30$120000', null];
+  const ok1 = ['1', 'Sanguinetti', '30$5000', null], ok2 = ['2', 'Falcioni', '30$4000', null];
 
   assert('todo leído y comparado: verde', color(de([ok1, ok2])) === 'ok');
 
-  const ilegible = de([['1', 'Sanguinetti', '30$150000', 'pendiente'], ok2]);
+  const ilegible = de([['1', 'Sanguinetti', '30$5000', 'pendiente'], ok2]);
   const s = summarizeNovedadesLiquidacion(ilegible);
   assert('una novedad ilegible: amarillo, y el titular lo dice', color(ilegible) === 'warn' && s.status === 'warning'
     && s.unitsWithDiff === 0 && s.headline.includes('1 valor ilegible'));
   assert('…y se sabe de qué legajo es', ilegible.noParseables[0].legajo === '1');
 
-  const sinLegajo = de([ok1, ok2, [null, 'Silva', null, '8$9000']]);
+  const sinLegajo = de([ok1, ok2, [null, 'Silva', null, '8$1125']]);
   assert('una fila sin legajo: amarillo', color(sinLegajo) === 'warn'
     && summarizeNovedadesLiquidacion(sinLegajo).headline.includes('1 fila sin legajo'));
 
   assert('un total al pie no es una fila perdida: verde',
-    color(de([ok1, ok2, [null, 'Totales', '60$270000', null]])) === 'ok');
+    color(de([ok1, ok2, [null, 'Totales', '60$4500', null]])) === 'ok');
 
   const sinCodigo = correr({ tab, nov: importador([['Legajo', 'Apellido y Nombres', '1000', 'Lic. Paternidad'],
-    ['1', 'Sanguinetti', '30$150000', '2$4000'], ['2', 'Falcioni', '30$120000', null]]) });
+    ['1', 'Sanguinetti', '30$5000', '2$2000'], ['2', 'Falcioni', '30$4000', null]]) });
   assert('una columna sin código con datos: amarillo', color(sinCodigo) === 'warn'
     && summarizeNovedadesLiquidacion(sinCodigo).headline.includes('1 columna sin código'));
 
   // Sin una medida en común: no aprueba (D-070). Si el analista la declaró "otra unidad", es decisión suya.
   const tabHoras = tabuladoSoloImportes(['1000 - Sueldo Basico', '1100 - Horas Extras'],
     [['1', 'Sanguinetti', 150000, 8000, 158000]], ['TOTAL GENERAL', null, 150000, 8000, 158000]);
-  const novHoras = importador([['Legajo', 'Apellido y Nombres', '1000', '1100'], ['1', 'Sanguinetti', '30$150000', 5]]);
+  const novHoras = importador([['Legajo', 'Apellido y Nombres', '1000', '1100'], ['1', 'Sanguinetti', '30$5000', 5]]);
   assert('una novedad sin medida en común: amarillo', color(correr({ nov: novHoras, tab: tabHoras })) === 'warn');
   assert('…declarada como otra unidad en el Paso 2: no cambia el color',
     color(correr({ nov: novHoras, tab: tabHoras, config: { conceptosNoComparables: ['1100'] } })) === 'ok');
@@ -813,7 +908,7 @@ const filaDe = (res, legajo, codigo) =>
   assert('con los dos archivos de la empresa no se avisa nada', color(de([ok1, ok2], { tot: totDe('1000', '1', '2') })) === 'ok');
 
   // Se buscó y no está liquidada: eso sí es un resultado, no "sin controlar".
-  assert('una novedad que no se liquidó sigue siendo diferencia', color(de([['1', 'Sanguinetti', null, '5$8000']])) === 'error');
+  assert('una novedad que no se liquidó sigue siendo diferencia', color(de([['1', 'Sanguinetti', null, '5$1600']])) === 'error');
   assert('la rama de error es sin controlar, no rojo (D-118)', color({ error: 'algo' }) === 'unchecked');
 
   const vieja = de([ok1, ok2]);
@@ -825,7 +920,7 @@ const filaDe = (res, legajo, codigo) =>
 {
   const { semaforoTierOf } = await import('./js/controls/semaforo.js');
   const base = correr({
-    nov: importador([['Legajo', 'Apellido y Nombres', '1000'], ['1', 'Sanguinetti', '30$150000']]),
+    nov: importador([['Legajo', 'Apellido y Nombres', '1000'], ['1', 'Sanguinetti', '30$5000']]),
     tab: tabuladoConCantidades(['1000 - Sueldo Basico'],
       [['1', 'Sanguinetti', 'Mensual', 30, 150000, 1, 150000]], ['TOTAL GENERAL', null, null, 30, 150000, 1, 150000]),
   });
@@ -884,7 +979,7 @@ const filaDe = (res, legajo, codigo) =>
   const CON = ['1000 - Sueldo Basico', '1100 - Horas Extras'];
   const TOTAL = ['TOTAL GENERAL', null, null, 60, 270000, 5, 8000, 2, 278000];
   const nov = importador([['Legajo', 'Apellido y Nombres', '1000', '1100'],
-    ['1', 'Sanguinetti', '30$150000', '5$8000'], ['2', 'Falcioni', '30$120000', null]]);
+    ['1', 'Sanguinetti', '30$5000', '5$1600'], ['2', 'Falcioni', '30$4000', null]]);
   const uno = ['1', 'Sanguinetti', 'Mensual', 30, 150000, 5, 8000, 1, 158000];
   const dos = ['2', 'Falcioni', 'Mensual', 30, 120000, null, null, 1, 120000];
   const extra = (cant, imp, cant2 = null, imp2 = null) => ['1', 'Sanguinetti', 'Ajuste', cant, imp, cant2, imp2, null, null];

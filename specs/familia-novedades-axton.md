@@ -141,7 +141,12 @@ Un código no numérico se acepta como código si tiene su rótulo en la fila de
 criollo, y sale como aviso; si no lo tiene, la columna se lista como sin código
 con esa etiqueta de rótulo (`Informar Cantidad`, `Suma total`).
 
-Contrato escrito como test ejecutable en `tests/expNovParser.test.js` (68
+**Una planilla sin ningún código se acepta** (25/12/2026): las columnas van por su nombre, todas a `columnasSinCodigo`, y lo avisa. Nada entra solo, así que
+el Importador sale «Sin controlar» hasta que el analista ponga los códigos en el Paso 2. Los números con `#` no son códigos de Axton. Novedades vs
+Liquidación no tiene dónde ponerlos: hay que escribirlos en el Excel y volver a subirlo. La fila de códigos se reconoce aunque diga «Código» o «Cod. 1» en
+la columna del legajo o en la del nombre, y el total al pie, aunque en la del legajo lleve cuántos empleados hay.
+
+Contrato escrito como test ejecutable en `tests/expNovParser.test.js` (126
 asserts, datos inventados), en la cadena de `package.json`. Pendiente: correrlo
 contra un archivo real de cliente — los del relevamiento no entraron al repo.
 
@@ -260,6 +265,9 @@ la misma cara de acierto. El analista también puede marcar una columna como "no
 va al importador" (Observaciones de Merz, notas del analista): queda afuera **a
 propósito** y se informa como tal, no como problema.
 
+**La columna «Observaciones»** (25/12/2026): un comentario no marca al legajo. La columna se lista en «quedó afuera» para leerla y el control no sale en
+verde hasta que se la marque «no va». Un número escrito ahí sí marca al legajo, porque puede ser una novedad.
+
 **Qué hacer con cada concepto** (25/12/2026, D-176). En el Paso 2 se declara por concepto si va como está escrito, como importe, como cantidad o si no va,
 y si en esa planilla un cero es una novedad. Con el importador ya armado cargado, `sugerirSegunArmado` lo propone: lo que coincide como `1$importe` es
 plata, lo que el armado no tiene no va, la columna sin código que tiene los mismos valores es ese concepto. Ante una contradicción no propone. Un número de
@@ -276,6 +284,11 @@ y que la unidad organizativa esté declarada.
 números («5 HS 100%») no se convierte. Dos columnas con el mismo código en un legajo se suman, con aviso y sin verde;
 ver D-143]**
 
+**Varias celdas del mismo empleado y concepto** (25/12/2026). El importe de `cantidad$importe` es el de una unidad y Axton paga cantidad por importe:
+`2$500` y `3$500` salen `5$500`. Si los importes son distintos (`1$500` y `1$300`), o una trae horas y la otra plata, no hay una celda que diga las dos
+cosas: no viajan, quedan en «quedó afuera» para cargarlas en Axton en dos renglones, y el legajo cuenta para revisar. No se generan dos renglones del mismo
+legajo porque no está confirmado que Axton los sume. Los totales de importe son la plata: cantidad por importe.
+
 **Contra el importador ya armado** (cuando el analista lo carga): cruce por
 legajo + código, consolidando por legajo **los dos lados** con la misma clave, en
 cuatro bandas — coincide / difiere / sólo en la planilla del cliente / sólo en el
@@ -284,7 +297,8 @@ estaba en la planilla y no llegó al importador. Cierra al centavo (`CUADRE_EPS`
 son dos versiones del mismo dato del mismo mes, así que el monto de diferencia
 del cliente no aplica —el control lo declara en `ownTolerance`—, y además se
 comparan cantidades (horas, días), que medidas con un monto en pesos esconderían
-tres horas detrás de un umbral de $ 100.
+tres horas detrás de un umbral de $ 100. Si el armado no trae ninguna novedad con código, no hay comparación: lo dice y no
+sale en verde (25/12/2026).
 
 **Unidad del semáforo: `legajo`.** `unitsTotal` = legajos que entran al
 importador, más los que no llegaron porque todo lo suyo quedó afuera;
@@ -302,7 +316,7 @@ nadie, el importador se genera igual y se avisa. Una planilla con varias UOs ade
 por empleado, que hoy no existe. Novedades vs Liquidación recibe los importadores de la misma manera.
 
 Contrato escrito como test ejecutable en `tests/novedadesImportadorControl.test.js`
-(160 asserts, datos inventados), en la cadena de `package.json`, más
+(176 asserts, datos inventados), en la cadena de `package.json`, más
 `tests/e2e/novedadesImportador.spec.js` (9 pruebas de navegador, los tres temas).
 Entre los asserts está el **ida y vuelta**: el F2 que genera la app lo vuelve a
 leer el lector ExpNov con los mismos valores — es lo que ocupa el lugar de la
@@ -375,7 +389,16 @@ del mismo cliente y mes (D-039).
   de Concepto" es lo que permite distinguir "no se liquidó" de "el Tabulado no lo muestra en columna
   propia" — hay conceptos liquidados así, relevados en Red Bull, Epiroc y SIASA.
 
-**`null` no es `0` en ninguna rama:** una dimensión sin dato de un lado no da una diferencia de
+**Qué pide cada celda** (25/12/2026):
+
+- **`cantidad$importe` se compara multiplicado:** `180$1000` son 180.000. El importe por unidad se corta en cuatro decimales, como hace Axton.
+- **La plata sin signo pesos** se lee como cantidad. Desde 1.000, si es igual al importe liquidado y no a la cantidad, coincide como plata. Si en algún legajo
+  un concepto resultó ser plata y en ninguno cantidad, las demás celdas sin signo de ese concepto también se comparan como plata, y la que no da es una
+  diferencia. La fila lo dice.
+- **Un cero pedido sin nada liquidado coincide.** No si el legajo no tiene liquidación, si falta el Totales de Concepto para saberlo, o si otra celda del
+  mismo legajo y concepto no se pudo leer.
+
+**`null` no es `0` en ninguna rama** (salvo ese cero pedido)**:** una dimensión sin dato de un lado no da una diferencia de
 cero, da una banda "no comparable" o "sin contraparte" con su motivo.
 
 **Config nueva por cliente**, `novedades_liquidacion_config` (14ª clave de `controlConfigs`), dos
@@ -396,7 +419,7 @@ mes compara igual y no sale en verde (D-143).
 **Ningún parser nuevo:** los tres lectores ya existían (N0a y N0b). Ningún control existente
 cambia de comportamiento.
 
-Contrato escrito como test ejecutable en `tests/novedadesLiquidacionControl.test.js` (91 asserts,
+Contrato escrito como test ejecutable en `tests/novedadesLiquidacionControl.test.js` (182 asserts,
 datos inventados), en la cadena de `test:unit`, más `tests/e2e/novedadesLiquidacion.spec.js` (9
 pruebas de navegador, los tres temas).
 

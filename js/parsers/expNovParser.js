@@ -50,6 +50,10 @@ const MAX_FILAS_PREAMBULO = 15;
 // `resolverColumnas`.
 const CODIGO_NUMERICO = /^\d{1,10}$/;
 
+// `#1000` arriba de un concepto no es un código de Axton: en las planillas que lo traen es el número del concepto en otro
+// sistema, y ese mismo número en Axton puede ser otra cosa. Tomarlo generaría un importador con los conceptos cambiados.
+const NUMERAL = /^#\d{1,10}$/;
+
 // Una celda con error de Excel (#N/D de un BUSCARV, #¡REF!): también cuando la pegaron como texto. No es un legajo,
 // ni un código, ni una novedad vacía.
 const ERROR_EXCEL = /^#[¡¿]?[A-ZÁÉÍÓÚ/0_]+[!?]?$/i;
@@ -57,6 +61,13 @@ const ERROR_EXCEL = /^#[¡¿]?[A-ZÁÉÍÓÚ/0_]+[!?]?$/i;
 // Lo que puede traer una cantidad o un importe: dígitos, separadores y signo. Es más estricto que `toNum`, que acepta
 // "50%" o "USD 500": acá esa celda va a un archivo que se liquida, y leerla como 50 o como pesos sería adivinar.
 const NO_ES_DE_NUMERO = /[^\d.,()+\-\s\u2010-\u2015\u2212]/;
+
+// Horas, días y porcentajes no llegan a esto en un mes. Un número así sin signo pesos casi seguro es plata (D-176).
+export const CANTIDAD_RARA = 1000;
+
+// Qué hacer con una planilla sin códigos. Sólo el Importador de Novedades los deja poner en el Paso 2: el control que no
+// lo ofrece cambia esta frase por la suya.
+export const PONER_CODIGO_EN_PASO_2 = 'Hay que ponerle el código a cada una, o marcar que no va.';
 
 /**
  * Lee un archivo de la familia ExpNov.
@@ -84,13 +95,19 @@ export function parseExpNov(arrayBuffer) {
   const hoja   = elegirHoja(workbook, avisos);
   const { nombre: sheetName, rows, maxCol, ancla } = hoja;
 
-  const { filaCodigos, filaCriollo } = resolverFilasDeEncabezado(rows, ancla, maxCol, sheetName);
+  const { filaCodigos, filaCriollo, sinCodigos } = resolverFilasDeEncabezado(rows, ancla, maxCol, sheetName);
   const filaDatos = Math.max(ancla.fila, filaCodigos) + 1;
 
   const { columnas, columnasSinCodigo, primerConcepto } =
     resolverColumnas(rows, filaCodigos, filaCriollo, ancla, maxCol, avisos);
 
-  if (columnas.length === 0) {
+  if (sinCodigos) {
+    avisos.push(
+      'La planilla no trae ningún código de concepto de Axton: leí las columnas por su nombre y ninguna entró. '
+      + PONER_CODIGO_EN_PASO_2
+      + (hayNumeral(rows[ancla.fila - 1]) ? ' Los números con # de la planilla no los tomé como código: pueden ser de otro sistema.' : '')
+    );
+  } else if (columnas.length === 0) {
     throw new Error(
       `No encontré ninguna columna de concepto en la hoja "${sheetName}". Se esperaba, a la derecha de `
       + `"Legajo" (columna ${letraCol(ancla.colLegajo)}), una fila con los códigos de concepto; `
@@ -117,7 +134,8 @@ export function parseExpNov(arrayBuffer) {
     // analista escribe abajo de la tabla, o un empleado al que le falta el número.
     // No se descartan en silencio — se cuentan y salen como aviso. El total al pie
     // va aparte: no es una novedad que se haya perdido.
-    if (esFilaDeTotal(fila, ancla) || (f > ultimoEmpleado && esSumaAlPie(rows, f, filaDatos, ancla, filasDeTotal))) {
+    if (esFilaDeTotal(fila, ancla) || (f > ultimoEmpleado && esSumaAlPie(rows, f, filaDatos, ancla, filasDeTotal))
+      || esTotalConConteo(rows, f, filaDatos, ancla, empleados, filasDeTotal, [...columnas, ...columnasSinCodigo])) {
       filasDeTotal.push(f + 1);
       continue;
     }
@@ -383,12 +401,41 @@ function esSumaAlPie(rows, f, filaDatos, ancla, filasDeTotal) {
     if (total.vacia) continue;
     if (total.unidadDeclarada !== 'cantidad') return false;
     // Como la suma de Excel: las celdas con "cantidad$importe" son texto y no entran.
-    const sumandos = arriba.map(otra => parseValorCelda(otra?.[c])).filter(v => v.unidadDeclarada === 'cantidad');
-    if (Math.abs(sumandos.reduce((suma, v) => suma + v.cantidad, 0) - total.cantidad) > 0.01) return false;
+    const sumandos = sumandosDe(arriba, c);
+    if (!esLaSuma(sumandos, total)) return false;
     // Un cero coincide con cualquier columna vacía, y con un solo sumando la fila puede ser una novedad igual sin dueño.
     if (sumandos.length > 1 && total.cantidad !== 0) columnasQueSuman++;
   }
   return columnasQueSuman >= 2;
+}
+
+const sumandosDe = (filas, col) => filas.map(f => parseValorCelda(f?.[col])).filter(v => v.unidadDeclarada === 'cantidad');
+const esLaSuma = (sumandos, total) => Math.abs(sumandos.reduce((suma, v) => suma + v.cantidad, 0) - total.cantidad) <= 0.01;
+
+/**
+ * ¿Es la fila del total que en la columna del legajo lleva cuántos empleados hay? Leída como un empleado más, duplica
+ * todos los totales. Tienen que darse todas: sin nombre cuando todos los de arriba lo tienen y nadie más abajo, el
+ * «legajo» igual a la cantidad de empleados y cada número igual a la suma de su columna. Si algo no da, es un empleado.
+ * Con un solo sumando por columna puede ser casualidad: hace falta una que sume dos o más, salvo que la fila traiga sólo
+ * el conteo.
+ */
+function esTotalConConteo(rows, f, filaDatos, ancla, empleados, filasDeTotal, columnas) {
+  const fila = rows[f] || [];
+  if (empleados.length < 2 || toNum(textoSinError(fila[ancla.colLegajo])) !== empleados.length) return false;
+  if (textoCrudo(fila[ancla.colApellido]) !== '' || !empleados.every(e => e.apellidoNombre)) return false;
+  if (rows.slice(f + 1).some(r => textoSinError(r?.[ancla.colLegajo]) !== '' && textoSinError(r?.[ancla.colApellido]) !== '')) return false;
+  const arriba = rows.slice(filaDatos, f).filter((_, i) => !filasDeTotal.includes(filaDatos + i + 1));
+  let traeValores = false, haySuma = false;
+  for (const { col } of columnas) {
+    const total = parseValorCelda(fila[col]);
+    if (total.vacia) continue;
+    if (total.unidadDeclarada !== 'cantidad') return false;
+    const sumandos = sumandosDe(arriba, col);
+    if (!esLaSuma(sumandos, total)) return false;
+    traeValores = true;
+    if (sumandos.length > 1 && total.cantidad !== 0) haySuma = true;
+  }
+  return haySuma || !traeValores;
 }
 
 /**
@@ -571,12 +618,18 @@ function resolverFilasDeEncabezado(rows, ancla, maxCol, sheetName) {
   // los archivos que no tienen fila de criollo.
   const candidatas = [ancla.fila, ancla.fila + 1, ancla.fila - 1]
     .filter(f => f >= 0 && f < rows.length)
+    // Sin códigos en los encabezados, el primer empleado —todo números— quedaba como fila de códigos y se perdía.
+    .filter(f => f <= ancla.fila || !esFilaDeEmpleado(rows[f], ancla))
     .map(f => ({ f, puntaje: contarCodigos(rows[f], desde, maxCol) }));
 
   const mejor = candidatas[0].puntaje > 0
     ? candidatas[0]
     : candidatas.slice(1).reduce((a, b) => (b.puntaje > a.puntaje ? b : a), { f: ancla.fila, puntaje: 0 });
   if (mejor.puntaje === 0) {
+    // Sin códigos pero con nombres: el código de cada columna lo pone el analista en el Paso 2.
+    if (tieneRotulos(rows[ancla.fila], desde, maxCol) || primeraConNombreArriba(rows, ancla, desde, maxCol) !== null) {
+      return { filaCodigos: ancla.fila, filaCriollo: null, sinCodigos: true };
+    }
     throw new Error(
       `No encontré la fila de códigos de concepto en la hoja "${sheetName}". Se esperaba, pegada a la fila `
       + `${ancla.fila + 1} (la de "Legajo" y "Apellido y Nombres"), una fila con los códigos; `
@@ -592,8 +645,34 @@ function resolverFilasDeEncabezado(rows, ancla, maxCol, sheetName) {
   const hayCriollo = arriba >= 0 && arriba !== filaCodigos
     && tieneRotulos(rows[arriba], desde, maxCol);
 
-  return { filaCodigos, filaCriollo: hayCriollo ? arriba : null };
+  return { filaCodigos, filaCriollo: hayCriollo ? arriba : null, sinCodigos: false };
 }
+
+// «Código», «Cod. 1», «Concepto»: el rótulo de la fila de códigos, que puede estar en la columna del legajo o en la del nombre.
+const ROTULO_DE_CODIGOS = /\b(cod(igos?)?|conceptos?)\b/;
+
+/** ¿Es la fila de un empleado y no una de encabezados? Trae un número de legajo o el nombre de alguien. */
+function esFilaDeEmpleado(fila, ancla) {
+  const legajo = textoSinError(fila?.[ancla.colLegajo]);
+  const apellido = textoSinError(fila?.[ancla.colApellido]);
+  if ([legajo, apellido].some(t => ROTULO_DE_CODIGOS.test(normHeader(t)))) return false;
+  return /\d/.test(legajo) || apellido !== '';
+}
+
+/**
+ * En una planilla sin códigos, dónde terminan los datos del empleado y empiezan los conceptos: la primera columna con un
+ * nombre arriba y nada en la fila de «Legajo», o con un número con # arriba. `null` si la planilla no lo dice.
+ */
+function primeraConNombreArriba(rows, ancla, desde, maxCol) {
+  const arriba = rows[ancla.fila - 1] || [];
+  for (let c = desde; c <= maxCol; c++) {
+    const t = textoSinError(arriba[c]);
+    if (NUMERAL.test(t) || (textoSinError(rows[ancla.fila][c]) === '' && /[a-záéíóúñ]/i.test(t))) return c;
+  }
+  return null;
+}
+
+const hayNumeral = (fila) => (fila || []).some(c => NUMERAL.test(textoCrudo(c)));
 
 /**
  * Las columnas de concepto, separadas en las que tienen código y las que no.
@@ -612,7 +691,16 @@ function resolverColumnas(rows, filaCodigos, filaCriollo, ancla, maxCol, avisos)
   for (let c = desde; c <= maxCol; c++) {
     if (esCodigoNumerico(codigos[c])) { primerConcepto = c; break; }
   }
-  if (primerConcepto === null) return { columnas: [], columnasSinCodigo: [], primerConcepto: desde };
+  if (primerConcepto === null) {
+    // Ningún código en toda la planilla. Si los nombres están en la misma fila que «Legajo», nada dice dónde termina la
+    // identificación: van todas las columnas y el analista marca las que no son conceptos.
+    const primera = primeraConNombreArriba(rows, ancla, desde, maxCol) ?? desde;
+    const columnasSinCodigo = [];
+    for (let c = primera; c <= maxCol; c++) {
+      columnasSinCodigo.push({ col: c, letra: letraCol(c), rotulo: textoSinError(codigos[c]) || textoSinError(rows[ancla.fila - 1]?.[c]), celdasCargadas: 0 });
+    }
+    return { columnas: [], columnasSinCodigo, primerConcepto: primera };
+  }
 
   const vacioOError = (c) => textoSinError(codigos[c]) === '';
 

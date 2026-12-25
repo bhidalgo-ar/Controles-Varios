@@ -31,6 +31,7 @@ const {
 } = await import('./js/controls/novedadesImportador.js');
 const { CONTROL_REGISTRY } = await import('./js/controls/registry.js');
 const { sugerirCodigo } = await import('./js/ui/novedadesImportadorConfigEditor.js');
+const { semaforoTierOf } = await import('./js/controls/semaforo.js');
 
 let ok = 0, fail = 0;
 function assert(desc, val) {
@@ -123,17 +124,40 @@ const base = [
     ['Unidad Organizativa', '1132', 'PLANTA NORTE'],
     ['Legajo', 'Apellido y Nombres', '1000', '1100'],
     ['1', 'Sanguinetti', '1$500', 4],
-    ['1', 'Sanguinetti', '2$300,50', 3],
+    ['1', 'Sanguinetti', '2$500', 3],
     ['2', 'Falcioni', '1$100', null],
   ]);
   assert('el legajo repetido queda como un solo empleado', r.filas.length === 2);
   assert('las cantidades del legajo repetido se suman',
     r.filas[0].valores.get('1000').cantidad === 3 && r.filas[0].valores.get('1100').cantidad === 7);
-  assert('los importes del legajo repetido se suman, no se pisan',
-    Math.abs(r.filas[0].valores.get('1000').importe - 800.50) < 0.001);
+  assert('…y el importe por unidad queda igual: 1$500 y 2$500 son 3$500, no 3$1000',
+    celdaF2(r.filas[0].valores.get('1000')) === '3$500' && r.summary.cuadraImporte && r.summary.cuadraCantidad);
   assert('avisa cuántos legajos venían repetidos', r.summary.legajosConsolidados === 1);
-  assert('el importe total no se duplica ni se pierde',
-    Math.abs(r.summary.importeTotal - 900.50) < 0.001);
+  assert('el importe total es la plata: cantidad por importe', r.summary.importeTotal === 1600);
+}
+
+// ── 3b. Dos celdas del mismo concepto que no entran en una ───────────────────
+{
+  const H = ['Legajo', 'Apellido y Nombres', '1000', '1100'];
+  const r = correr([['Unidad Organizativa', '1132', 'PLANTA NORTE'], H,
+    ['1', 'Sanguinetti', '1$500', 4], ['1', 'Sanguinetti', '1$300', null], ['2', 'Falcioni', '1$100', null], ['3', 'Silva', '1$700', null], ['3', 'Silva', 8, null]]);
+  const s = summarizeNovedadesImportador(r);
+  const [caso, horas] = r.afuera;
+  assert('1$500 y 1$300 no salen 2$800, que Axton pagaría 1.600: no viajan', !r.filas[0].valores.has('1000') && r.filas[0].valores.get('1100').cantidad === 4);
+  assert('…y se dice qué cargar a mano, con la celda de cada una', caso.motivo === 'en_dos_renglones' && caso.legajo === '1' && caso.codigo === '1000'
+    && caso.texto === '1$500 (celda C3) y 1$300 (celda C4)' && caso.detalle.includes('dos renglones'));
+  assert('horas y plata del mismo concepto tampoco entran en una celda', horas.legajo === '3' && horas.texto === '1$700 (celda C6) y 8 (celda C7)');
+  assert('…los dos legajos cuentan para revisar, también el que no tiene otra cosa', r.summary.enDosRenglones === 2 && s.unitsWithDiff === 2 && s.unitsTotal === 3
+    && s.headline.includes('2 novedades para cargar en dos renglones') && semaforoTierOf(s) === 'error');
+  assert('…el resto cuadra', r.summary.cuadraImporte && r.summary.cuadraCantidad && !r.conceptosSinCarga.length);
+
+  const conImporte = correr([H, ['1', 'Sanguinetti', '2$500', null], ['1', 'Sanguinetti', 300, null]], { config: { tratamiento: { 1000: 'importe' } } });
+  assert('2$500 más 300 pesos sueltos tampoco', conImporte.afuera[0]?.texto === '2$500 (celda C2) y 300 (celda C3)' && conImporte.filas.length === 0);
+
+  const armado = parseExpNov(xlsxDe([H, ['1', 'Sanguinetti', '1$500', 4], ['1', 'Sanguinetti', '1$300', null]]));
+  const planilla = parseExpNov(xlsxDe([H, ['1', 'Sanguinetti', '1$500', 4], ['1', 'Sanguinetti', '1$300', null]]));
+  const contra = runNovedadesImportador(planilla.parsedRows, [], { novedadesMeta: planilla.parseMetadata, f2ArmadoRows: armado.parsedRows, f2ArmadoMeta: armado.parseMetadata }).contra;
+  assert('…y si el armado las trae en dos renglones, no dice que faltan en la planilla', contra.soloArmado.length === 0 && contra.coincide.length === 1);
 }
 
 // ── 4. `'007'` y `'7'` son el mismo empleado según el cliente (D-038) ─────────
@@ -143,11 +167,11 @@ const base = [
     ['Unidad Organizativa', '1132', 'PLANTA NORTE'],
     ['Legajo', 'Apellido y Nombres', '1000'],
     ['007', 'Sanguinetti', '1$500'],
-    ['7', 'Sanguinetti', '1$300'],
+    ['7', 'Sanguinetti', '1$500'],
   ];
   const conDefault = correr(planilla);
   assert('con la clave por default son el mismo empleado y se suman',
-    conDefault.filas.length === 1 && Math.abs(conDefault.summary.importeTotal - 800) < 0.001);
+    conDefault.filas.length === 1 && conDefault.summary.importeTotal === 1000);
   assert('avisa que el mismo legajo viene escrito de dos formas',
     conDefault.avisos.some(a => a.includes('formas distintas')));
 
@@ -189,6 +213,13 @@ const conSinCodigo = [
     normalizarRotulo(' horas   extras 50% ') === 'HORAS EXTRAS 50%');
   assert('con una columna resuelta, la otra sigue siendo la única que quedó afuera',
     conMapeo.afuera.length === 1 && conMapeo.afuera[0].rotulo === 'Observaciones');
+  assert('un comentario en Observaciones no marca al legajo: sigue listado y la tarjeta no sale en verde',
+    conMapeo.summary.legajosConAfuera === 0 && conMapeo.afuera[0].detalle.includes('Son comentarios')
+    && semaforoTierOf(summarizeNovedadesImportador(conMapeo)) === 'warn');
+  const conOtraNota = (rotulo, valor) => correr(conSinCodigo.map((f, i) => (i === 1 ? [...f.slice(0, 4), rotulo] : i === 3 ? [...f.slice(0, 4), valor] : f)),
+    { config: { codigoPorRotulo: { 'HORAS EXTRAS 50%': '1100' } } }).summary.legajosConAfuera;
+  assert('…un número en Observaciones sí lo marca: puede ser una novedad', conOtraNota('Observaciones', 5) === 1);
+  assert('…y un texto en otra columna sin código también', conOtraNota('Licencia por ART', 'desde el lunes') === 1);
 
   // Si el analista le asigna código a la columna de notas, el texto que tiene
   // adentro pasa a ser un valor de un concepto que no se pudo leer: sale con su
@@ -214,6 +245,22 @@ const conSinCodigo = [
     && conExcluida.columnasExcluidas[0].rotulo === 'Observaciones');
   assert('sin nada afuera y con la UO del archivo, la tarjeta sale en verde',
     summarizeNovedadesImportador(conExcluida).status === 'success');
+}
+
+// ── 5b. Una planilla con nombres y sin ningún código ─────────────────────────
+{
+  const planilla = [
+    [null, null, null, 'Horas Extras 50%', 'Enfermedad'],
+    ['Legajo', 'Apellido y Nombres', 'Sector', null, null],
+    ['1', 'Sanguinetti', 40, 8, null],
+    ['2', 'Falcioni', 41, null, 3],
+  ];
+  const r = correr(planilla);
+  assert('sin códigos, nada entra solo y no sale en verde', r.filas.length === 0
+    && semaforoTierOf(summarizeNovedadesImportador(r)) === 'unchecked');
+  const resuelta = correr(planilla, { config: { codigoPorRotulo: { 'HORAS EXTRAS 50%': '1050', ENFERMEDAD: '1530' } } });
+  assert('con los códigos del Paso 2 entra entera', resuelta.filas.length === 2 && resuelta.afuera.length === 0
+    && resuelta.filas[0].valores.get('1050').cantidad === 8 && resuelta.filas[1].valores.get('1530').cantidad === 3);
 }
 
 // ── 6. Fila con datos y sin legajo, y el total al pie del analista ─────────────
@@ -367,16 +414,16 @@ const conSinCodigo = [
   const planilla = [
     ['Unidad Organizativa', '4', 'AGUAS Y GASEOSAS'],
     ['Legajo', 'Apellido y Nombres', '1000'],
-    ['2', 'Sanguinetti', '2$800'],
+    ['2', 'Sanguinetti', '2$500'],
   ];
   // El mismo legajo en dos filas del lado del archivo armado: se SUMA, no se
   // pisa. Con la última pisando a la anterior, este caso daría una diferencia
-  // de $ 500 que no existe.
+  // que no existe.
   const armado = [
     ['Unidad Organizativa', '4', 'AGUAS Y GASEOSAS'],
     ['Legajo', 'Apellido y Nombres', '1000'],
     ['2', 'Sanguinetti', '1$500'],
-    ['2', 'Sanguinetti', '1$300'],
+    ['2', 'Sanguinetti', '1$500'],
   ];
   const { parsedRows, parseMetadata } = parseExpNov(xlsxDe(planilla));
   const { parsedRows: filasArmado }   = parseExpNov(xlsxDe(armado));
@@ -392,7 +439,7 @@ const conSinCodigo = [
   const porCentavos = [
     ['Unidad Organizativa', '4', 'AGUAS Y GASEOSAS'],
     ['Legajo', 'Apellido y Nombres', '1000'],
-    ['2', 'Sanguinetti', '2$799,50'],
+    ['2', 'Sanguinetti', '2$499,50'],
   ];
   const c = parseExpNov(xlsxDe(porCentavos));
   const r2 = runNovedadesImportador(parsedRows, [], {
@@ -427,7 +474,6 @@ const conSinCodigo = [
 
 // ── Lo que no se pudo leer saca el verde (AXT-5) ─────────────────────────────
 {
-  const { semaforoTierOf } = await import('./js/controls/semaforo.js');
   const enc = [['Unidad Organizativa', '1132', 'PLANTA NORTE'], ['Legajo', 'Apellido y Nombres', '1100', '2500']];
   const ilegible = correr([...enc, ['1', 'Sanguinetti', 8, 'pendiente'], ['2', 'Falcioni', 4, 2]]);
   const s = summarizeNovedadesImportador(ilegible);
@@ -474,10 +520,10 @@ const conSinCodigo = [
     && semaforoTierOf(summarizeNovedadesImportador(horas), 2) !== 'ok');
 
   const encDup = [['Unidad Organizativa', '1132', null, null], ['Legajo', 'Apellido y Nombres', '2500', '2500']];
-  const dup = correr([...encDup, ['1', 'Sanguinetti', '1$100', '1$250'], ['2', 'Falcioni', '1$100', null]]);
+  const dup = correr([...encDup, ['1', 'Sanguinetti', '1$100', '1$100'], ['2', 'Falcioni', '1$100', null]]);
   const sd = summarizeNovedadesImportador(dup);
   assert('dos columnas con el mismo código se suman en una novedad',
-    dup.summary.novedadesSumadas === 1 && celdaF2(dup.filas.find(f => f.legajo === '1').valores.get('2500')) === '2$350');
+    dup.summary.novedadesSumadas === 1 && celdaF2(dup.filas.find(f => f.legajo === '1').valores.get('2500')) === '2$100');
   assert('…se dice, y el control no sale verde',
     semaforoTierOf(sd, 2) === 'warn' && sd.status === 'warning'
     && sd.insights.some(i => /mismo código/.test(i.label) && i.value === 1));
@@ -495,10 +541,10 @@ const conSinCodigo = [
     && sumaDos({ ...vieja, summary: { ...vieja.summary, novedadesSumadas: 0 } }).ok === true
     && sumaDos({ ...vieja, summary: { ...vieja.summary, novedadesSumadas: 2 } }).ok === false);
 
-  const deci = correr([...enc, ['1', 'Sanguinetti', 0.1, '1$1236,3'], ['1', 'Sanguinetti', 0.2, '1$0,1']]);
+  const deci = correr([...enc, ['1', 'Sanguinetti', 0.1, '1$1236,3'], ['1', 'Sanguinetti', 0.2, 0.1]], { config: { tratamiento: { 2500: 'importe' } } });
   const v = deci.filas[0].valores;
   assert('la suma de dos filas no arrastra decimales de más',
-    celdaF2(v.get('1100')) === 0.3 && celdaF2(v.get('2500')) === '2$1236,4');
+    celdaF2(v.get('1100')) === 0.3 && celdaF2(v.get('2500')) === '1$1236,4');
 }
 
 // ── Varias planillas juntas: una por unidad organizativa (D-175) ──────────────
@@ -755,6 +801,10 @@ const conSinCodigo = [
   assert('en dos planillas, la cantidad que pone la app es sólo la de la celda sin signo pesos',
     enDos.filas[0].valores.get('520400').cantidad === 1 && enDos.summary.cuadraCantidad
     && enDos.porUo.map(p => celdaF2(p.filas[0].valores.get('520400'))).join() === '1$500,$200');
+  const distintas = correrCon(mergeExpNov([planillaDe('A', '1$500'), planillaDe('B', '2$200')]), { uoNro: '' });
+  assert('dos importes distintos en dos planillas no son un problema: cada uno va en su importador',
+    !distintas.afuera.length && distintas.porUo.map(p => celdaF2(p.filas[0].valores.get('520400'))).join() === '1$500,2$200'
+    && distintas.summary.importeTotal === 900 && distintas.summary.cuadraImporte && distintas.filas[0].valores.get('520400').partes.length === 2);
 
   assert('«Unidad Organizativa» sin nada al lado no declara ninguna unidad',
     correrCon(leer([['Unidad Organizativa', null, null, 'Fecha', '26/11/2026 11:17:48'], [...H, '1100'], ['1', 'Silva', 4]]), { uoNro: '' }).uo.origen === 'sin_declarar');
@@ -762,6 +812,27 @@ const conSinCodigo = [
   // Un armado con puros ceros está cargado: no es «no cargaste ninguno».
   assert('un importador armado con puros ceros se compara igual',
     correrCon(f2Horas, { cerosNoVan: true }, leer([[...H, '1100'], ['1', 'Silva', 0]])).contra.soloGenerado.length === 2);
+
+  // El armado sin códigos se carga y no se puede comparar: no es verde ni es «no cargaste ninguno».
+  const armadoSinCodigos = parseExpNov(xlsxDe([['Legajo', 'Apellido y Nombres', 'Horas'], ['1', 'Silva', 80], ['2', 'Urzi', 50]]));
+  const sinComparar = correrCon(f2Horas, {}, armadoSinCodigos);
+  const sc = summarizeNovedadesImportador(sinComparar);
+  assert('un importador armado sin códigos no deja salir en verde, y dice por qué', sinComparar.contra === null && semaforoTierOf(sc) === 'warn'
+    && sc.status === 'warning' && sc.headline.includes('no se comparó contra el importador ya armado') && sc.unitsWithDiff === 0);
+  assert('…y el chequeo dice qué hacer', chequeosDelArmado(sinComparar).some(c => !c.ok && c.detail?.includes('Ponele los códigos en el Excel')));
+  // Dos archivos armados, uno con códigos y otro sin: lo del segundo no se comparó, y tampoco una columna sin código con datos.
+  const dosArmados = mergeExpNov([{ fileName: 'a.xlsx', ...f2Horas }, { fileName: 'b.xlsx', ...armadoSinCodigos }]);
+  const enParte = correrCon(f2Horas, {}, dosArmados), ep = summarizeNovedadesImportador(enParte);
+  assert('con dos armados, el que no trae códigos se nombra y no deja salir en verde', enParte.contra.coincide.length === 2 && semaforoTierOf(ep) === 'warn'
+    && ep.headline.includes('b.xlsx') && chequeosDelArmado(enParte).some(c => !c.ok), ep);
+  const conSuelta = correrCon(f2Horas, {}, leer([[...H, '1100', null], ['1', 'Silva', 4, 999], ['2', 'Urzi', 2, null]]));
+  assert('…y una columna del armado con datos y sin código, tampoco', semaforoTierOf(summarizeNovedadesImportador(conSuelta)) === 'warn' && conSuelta.armadoSinMirar.length === 1, conSuelta.armadoSinMirar);
+  assert('…si todo tiene código, sigue en verde', semaforoTierOf(summarizeNovedadesImportador(correrCon(f2Horas, {}, f2Horas))) === 'ok');
+
+  // «8» y «$0» del mismo concepto: el cero con signo pesos no le pone precio a las 8 horas.
+  const horasYCero = correrCon(leer([[...H, '1100', '1100'], ['1', 'Silva', 8, '0$0']]), {});
+  assert('un cero con signo pesos no convierte 8 horas en 8$0', celdaF2(horasYCero.filas[0].valores.get('1100')) === 8, horasYCero.filas[0]);
+  assert('…sin cargar ninguno, sigue en verde', semaforoTierOf(summarizeNovedadesImportador(correrCon(f2Horas, {}))) === 'ok');
 
   // El importador lleva la fecha con hora: al volver a leerlo no puede pasar por el nombre de la unidad.
   const vuelta = parseExpNov(xlsxDe(buildF2Aoa(correrCon(f2Horas, {}), { fecha: '26/11/2026 11:17:48' }))).parseMetadata;
