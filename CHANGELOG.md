@@ -17,6 +17,11 @@ SIASA carga una planilla y un importador por unidad organizativa. Ahora se suelt
 - **Novedades vs Liquidación.** Con los importadores de a uno, los empleados de las otras unidades salían como «liquidado sin novedad». Con los archivos
   de SIASA 11/2026 eran 213 en las cuatro corridas; juntos, ninguno.
 
+### fix(paquete-meta4): Datos bancarios junta en un aviso a los que cobran por CUIL y no tienen CBU — 2026-12-24
+
+En los clientes donde el banco acredita por CUIL, a quien le falta el CBU ya no se lo cuenta para revisar: sale **un aviso** con la cantidad y cada
+legajo queda en la lista (D-177). El control no queda en verde. En Carrier 11/2026 baja de 50 a 3 legajos.
+
 ### fix(scripts): el comparador de versiones avisa cuando una carpeta está vacía — 2026-12-24
 
 Una carpeta de cliente sin archivos se salteaba en silencio y parecía probada. Ahora sale en «No se pudieron comparar».
