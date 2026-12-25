@@ -38,6 +38,11 @@ El feriado y la suspensión pueden reemplazar horas del sueldo, y sacarlos por n
 legajo no varía, no se marca y se dice en el legajo. En POP 10/2026 baja de 202 a 90 y en 11/2026 de 69 a 26; en siete clientes de Meta4, de julio a
 noviembre, dejan de marcarse 19 y no se suma ninguno (D-173).
 
+### fix(paquete-axton): el 503818 lleva obra social sólo en POP — 2026-12-24
+
+Aportes con tope sumaba la suspensión (503818) a la base de obra social en cualquier cliente de Axton. Queda sólo para POP, donde está confirmado
+(D-181). En otro cliente que lo use con obra social, el control marca la diferencia.
+
 ### feat(paquete-axton): pantalla «Paquete de Axton» — 2026-12-24
 
 En un cliente de Axton, el menú ⋯ trae «Paquete de Axton»: se sueltan los reportes bajados a mano y corren los controles del paquete que se puedan

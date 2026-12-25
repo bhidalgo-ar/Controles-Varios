@@ -5967,3 +5967,15 @@ Los controles del paquete ya corrían con los reportes de Axton, pero sólo desd
   completa solo (Ley 24.241, art. 9). Sin él, Aportes con tope no corre.
 - **La corrida de Axton no pisa la de Meta4** del mismo mes: Piano liquida diciembre en los dos sistemas. Vale el peor de los dos resultados. Necesita
   que la de Meta4 haya guardado su empresa; una sin empresas se toma como de todas, y la última reemplaza.
+
+## D-181 — Paquete de Axton: qué exento lleva obra social se carga por cliente
+
+**Fecha:** 24/12/2026 · **Decidió:** Willy (tarjeta: «Sólo en POP»).
+
+La suspensión de POP (503818) es un exento que lleva aporte de obra social y no de jubilación (LCT art. 223 bis; lo valida un profesional). Axton no
+lo marca en ningún reporte. La lista valía para todos los clientes, por el nombre del concepto: era una suposición.
+
+**Regla:** la lista va por cliente (`EXENTOS_CON_OBRA_SOCIAL` en `js/controls/axtonPaquete.js`) y se carga sólo lo confirmado. Hoy, POP con 503818.
+
+**Lo que se resigna:** el cliente que tenga un concepto así sin cargar ve diferencias de obra social en Aportes con tope. Se prefiere eso a dar por
+buena una base que nadie confirmó.
