@@ -27,7 +27,7 @@ const TOTALES = { 1: 'Haberes', 3: 'Conceptos Tributables (Impuesto)', 5: 'Conce
 const CONCEPTOS = {
   1003: ['Sueldo Base', 'SUELDO', [1, 3]], 1083: ['Premio', 'PREMIO', [1, 3]], 1141: ['Bono', 'BONO', [1, 50]], 1483: ['Acuerdo', 'ACUERDO', [1]],
   3613: ['S.A.C. 1er. Semestre', 'SAC1', [1, 55]], 3913: ['Indemnizacion  Antiguedad por despido', 'INDEM', [1]], 4210: ['Anticipo de Haberes', 'ANTICIPO', [1]],
-  3514: ['Antiguedad (otro convenio)', 'ANTIGUEDAD', [1, 3]], 1050: ['Años de Antiguedad', 'ANTIGUEDAD', []],
+  3620: ['Viaticos exentos', 'VIATICOS', [1, 5]], 3514: ['Antiguedad (otro convenio)', 'ANTIGUEDAD', [1, 3]], 1050: ['Años de Antiguedad', 'ANTIGUEDAD', []],
   5030: ['Cuota Prorrateada del Impuesto', 'IG_CUOT_PRORRA', [3]], 8526: ['Cuota Sindical', 'C_SINDICAL', [29]],
   5010: ['Impuesto a las Ganancias', 'IMPUESTO', []], 4999: ['Total conceptos gravados', 'TOT_CON_IMP', []],
   6000: ['Jubilacion', 'JUBILACION', []], 6002: ['Jubilacion S/SAC', 'JUBILACION_SAC', []], 6005: ['Jubilacion', 'TOT_JUB', []], 6015: ['Total jubilacion IG', 'TOT_JUBILACION', []],
@@ -47,7 +47,7 @@ const BASE = {
 const pago = (legajo, dia, recibo, acum) => ({ legajo, dia, recibo, acum });
 const TIPO = (cod) => (Number(cod) >= 5000 ? 'D' : 'H');
 function tablasDe(pagos, base = BASE) {
-  return { ...base,
+  return { fases_alta: [{ ID_EMPLEADO: '2', FEC_ALTA_EMPLEADO: '2020-01-01 00:00:00', FEC_BAJA: '', FEC_ANTIGUEDAD: '' }], ...base,
     acumulado_largo: pagos.filter(p => p.acum).flatMap(p => Object.entries(p.acum).map(([columna, v]) => ({ legajo: p.legajo, fec_pago: `${p.dia} 00:00:00`, fec_imputacion: `${p.dia} 00:00:00`, columna, valor: String(v) }))),
     i_acumulado: pagos.flatMap(p => [...Object.entries(p.recibo || {}).map(([ID_CONCEPTO, v]) => ({ ID_CONCEPTO, IMPORTE: String(v), TIPO: TIPO(ID_CONCEPTO) })), ...(p.recibo ? [{ ID_CONCEPTO: '1003', IMPORTE: '30.00', TIPO: 'U' }] : [])]
       .map(f => ({ ID_EMPLEADO: p.legajo, FEC_PAGO: `${p.dia} 00:00:00`, FEC_IMPUTACION: `${p.dia} 00:00:00`, ...f }))) };
@@ -120,9 +120,30 @@ const SAC_COLS = { JUBILACION_SAC: 55000, LEY_19032_SAC: 15000, OBRA_SOCIAL_SAC:
   assert('si la diferencia no es justa la del SAC, se marca', otra.marcadas.length === 1 && otra.marcadas[0].renglon === 'Jubilación y ley 19.032' && /De la diferencia, -15\.000,00 es el aporte sobre el SAC/.test(otra.marcadas[0].obs), otra.marcadas);
   const final = correr(con(pago('1', DIA, conSac(), tomado(1000000, { ...SAC_COLS, TOT_JUBILACION: 210000, TOT_JUB_SAC: 100000, TOT_LEY_19032: 57000, TOT_LEY_SAC: 27000, TOT_OBRA_SOC: 57000, TOT_OS_SAC: 27000 }))));
   assert('en una liquidación final toma los del SAC de todo el año: tampoco se marca', !final.marcadas.length, final.marcadas);
+  // Una base que toma el aporte del SAC con el recibo: al que no se lo tomó le falta.
+  const enRecibo = (l, x = {}) => pago(l, DIA, conSac(), tomado(1000000, { ...SAC_COLS, TOT_JUBILACION: 165000, TOT_LEY_19032: 45000, TOT_OBRA_SOC: 45000, ...x }));
+  const falta = correr([enRecibo('1'), enRecibo('2'), enRecibo('3', { TOT_OBRA_SOC: 30000 })]);
+  assert('si a los demás se lo tomó con el recibo, al que le falta se lo marca', falta.marcadas.length === 1 && falta.marcadas[0].legajo === '3' && falta.marcadas[0].renglon === 'Obra social' && falta.marcadas[0].dif === -15000, falta.marcadas);
   const DIC = '2026-11-30';
   const cierre = correr([...EN_REGLA, ...['1', '2', '3'].map(l => pago(l, DIC, null, { TOT_JUBILACION: 100000, TOT_JUB_SAC: 100000, TOT_OTRAS_DED: 5000, TOT_SIND_SAC: 5000 }))]);
   assert('el pago sin recibo que sólo toma los aportes del SAC del año va a una nota, en verde', !cierre.res.filas.length && !cierre.res.fueraDeLegajo.length && /El pago del 30\/11\/2026 no tiene recibo y sólo toma los aportes sobre el SAC de todo el año \(3 legajos\)/.test(cierre.notas), cierre.res);
+}
+// ── El aporte sobre el SAC, en el último pago del año o de la baja ──────────
+{
+  const JUN = '2026-06-25', ANUAL = { TOT_JUBILACION: 165000, TOT_JUB_SAC: 55000, TOT_LEY_19032: 45000, TOT_LEY_SAC: 15000, TOT_OBRA_SOC: 45000, TOT_OS_SAC: 15000 };
+  const ENERO = EN_REGLA.map(q => ({ ...q, dia: '2026-01-25' })), JUNIO = pago('1', JUN, conSac(), tomado(1000000, SAC_COLS));
+  const fases = { ...BASE, fases_alta: [{ ID_EMPLEADO: '1', FEC_ALTA_EMPLEADO: '2020-01-01 00:00:00', FEC_BAJA: '2026-11-20 00:00:00', FEC_ANTIGUEDAD: '' }] };
+  const final = (x, base = fases) => correr([...ENERO, JUNIO, ...con(pago('1', DIA, recibo(1000000), tomado(1000000, x)))], { base });
+  const bien = final(ANUAL);
+  assert('la final que toma el aporte del SAC de junio está bien, y se dice que se controló', !bien.marcadas.length && /A 1 legajo que tiene en este mes el último pago .*de 2026\./.test(bien.notas), [bien.marcadas, bien.notas]);
+  const mal = final({});
+  assert('la final que no lo toma se marca, en los dos renglones', mal.marcadas.length === 2 && mal.marcadas.every(f => f.legajo === '1' && f.caso === 'aporte sobre el SAC: Ganancias no lo tomó')
+    && mal.marcadas[0].liquidado === 70000 && mal.marcadas[0].tomado === 0 && /6002 Jubilacion S\/SAC, 6012 Ley 19032 S\/SAC/.test(mal.marcadas[0].obs) && /baja del 20\/11\/2026/.test(mal.marcadas[0].obs), mal.marcadas);
+  const parcial = final({ ...ANUAL, TOT_JUBILACION: 160000, TOT_JUB_SAC: 50000 });
+  assert('si tomó otro importe, también', parcial.marcadas.length === 1 && parcial.marcadas[0].caso === 'aporte sobre el SAC del año: no coincide' && parcial.marcadas[0].dif === -5000, parcial.marcadas);
+  assert('al que sigue activo no se le reclama antes de fin de año', !final({}, BASE).marcadas.length);
+  const cierre = correr([...ENERO, JUNIO, ...EN_REGLA, pago('2', '2027-01-25', recibo(2000000), tomado(2000000))], {});
+  assert('con el año cerrado, sí', cierre.marcadas.length === 2 && /Este es su último pago del año\./.test(cierre.marcadas[0].obs), cierre.marcadas);
 }
 // ── Pagos sin conceptos ─────────────────────────────────────────────────────
 {
@@ -131,28 +152,56 @@ const SAC_COLS = { JUBILACION_SAC: 55000, LEY_19032_SAC: 15000, OBRA_SOCIAL_SAC:
     && /Bruto 100\.000,00/.test(r.avisos[0].obs) && /2 legajos: 1, 2/.test(r.avisos[0].obs) && semaforoTierOf(summarizeM4pGanancias(r.res)) !== 'ok', r.res);
   const sin = correr(EN_REGLA.map((p, i) => (i ? { ...p, recibo: null } : p)));
   assert('sin los conceptos de la mitad o más, no corre y dice qué falta', /^Sin controlar: de 2 de los 3 legajos .*i_acumulado/.test(sin.res.error), sin.res);
-  const borrado = correr([...EN_REGLA, pago('2', '2026-11-12', recibo(700000), null)]);
-  assert('un pago que se borró (tiene conceptos y no está en el acumulado) no suma, y se dice', !borrado.marcadas.length && /1 legajo tiene conceptos de un pago que ya no está/.test(borrado.notas), borrado.res);
+  const borrado = correr([...EN_REGLA, ...['1', '2'].map(l => pago(l, '2026-11-12', recibo(700000), null))]);
+  assert('un pago que se borró (nadie lo tiene en el acumulado) no suma, y se dice', !borrado.res.filas.length && /2 legajos tienen conceptos de un pago que no está en el acumulado de casi nadie/.test(borrado.notas), borrado.res);
+  const suelto = correr(con(pago('2', DIA, recibo(2000000), null)));
+  assert('si le falta sólo a un legajo, se lo nombra y no queda en verde', !suelto.marcadas.length && suelto.avisos.length === 1 && /1 legajo tiene conceptos liquidados .*: 2\./.test(suelto.avisos[0].obs)
+    && semaforoTierOf(summarizeM4pGanancias(suelto.res)) !== 'ok', suelto.res);
   assert('lo de otro mes no entra', !correr([...EN_REGLA, pago('2', '2026-10-25', recibo(1), tomado(900000))]).marcadas.length);
 }
 // ── Lo que entra a Ganancias sin estar en el recibo ─────────────────────────
 {
-  const r = correr(con(pago('1', DIA, recibo(1000000, { 1141: 1200000 }), tomado(1000000, { TOT_CON_IMP: 1100000, IG_CUOT_PRORRA: 100000, ANTIGUEDAD: 12 }))));
+  const bono = (x) => pago('1', DIA, recibo(1000000, { 1141: 1200000 }), tomado(1000000, { TOT_CON_IMP: 1100000, IG_CUOT_PRORRA: 100000, ANTIGUEDAD: 12, ...x }));
+  const ANTES = pago('1', '2026-10-25', recibo(1000000), tomado(1000000, { TOT_CON_IMP: 1100000, IG_CUOT_PRORRA: 100000 }));
+  const r = correr([...con(bono()), ANTES]);
   assert('el bono que se prorratea: en el Bruto cuenta la cuota del mes', !r.marcadas.length && /en cuotas: 1141 Bono 1\.200\.000,00/.test(r.notas) && /5030 Cuota Prorrateada/.test(r.notas), [r.marcadas, r.notas]);
   assert('una columna que comparten dos conceptos no se lee: pueden ser años y no pesos', !/3514/.test(r.notas) && !r.marcadas.length);
 }
+{
+  const bono = pago('1', DIA, recibo(1000000, { 1141: 1200000 }), tomado(1000000));
+  const r = correr(con(bono));
+  assert('un bono que se prorratea sin ninguna cuota tomada en el mes se marca', r.marcadas.length === 1 && r.marcadas[0].legajo === '1' && /Ganancias no tomó la cuota/.test(r.marcadas[0].caso) && /1141 Bono 1\.200\.000,00/.test(r.marcadas[0].obs), r.marcadas);
+  // La cuota no va al Bruto en todas las bases: la nota no puede decir que está ahí.
+  const fuera = { ...BASE, normas: BASE.normas.map(n => (n.ID_CONCEPTO === '5030' ? { ...n, SALIDA_TOTAL: bitmap([]) } : n)) };
+  const f = correr(con(pago('1', DIA, recibo(1000000, { 1141: 1200000 }), tomado(1000000, { IG_CUOT_PRORRA: 100000 }))), { base: fuera });
+  assert('si la cuota no va al Bruto, la nota lo dice', !f.marcadas.length && /1141 Bono 1\.200\.000,00\. No están en el Bruto\. Se controla que Ganancias haya tomado una cuota/.test(f.notas), [f.marcadas, f.notas]);
+  const unaVez = correr(con(pago('2', DIA, recibo(2000000), tomado(2000000, { TOT_CON_IMP: 2300000, PREMIO: 300000 }))));
+  assert('un concepto que falta en el recibo y aparece un solo mes no se da por bueno', unaVez.marcadas.length === 1 && unaVez.marcadas[0].renglon === 'Bruto', unaVez.res);
+  // El sindicato marcado para el renglón no sale en el recibo: se compara el acumulado consigo mismo, y se dice.
+  const sind = { ...BASE, conceptos: [...BASE.conceptos, { ID_CONCEPTO: '8522', NOMBRE_LARGO: 'Cuota sindical (total)', N_ACUMULADO: 'C_VOL' }], rl_columnas: [...BASE.rl_columnas, { tabla: 'RL', columna: 'C_VOL' }],
+    normas: [...BASE.normas, { ID_CONCEPTO: '8522', SALIDA_TOTAL: bitmap([29]), ID_TOTAL: '' }] };
+  const s = correr(EN_REGLA.map(x => ({ ...x, acum: { ...x.acum, C_VOL: 20000, TOT_OTRAS_DED: 20000 } })), { base: sind });
+  assert('un renglón que sale entero del acumulado no se da por controlado', !s.marcadas.length && /8522 Cuota sindical \(total\)\. .*Por eso Cuota sindical no queda controlada/.test(s.notas), [s.marcadas, s.notas]);
+}
+// ── Las normas del mes ──────────────────────────────────────────────────────
+{
+  const base = { ...BASE, normas: [...BASE.normas.filter(n => n.ID_CONCEPTO !== '1083'), { ID_CONCEPTO: '1083', SALIDA_TOTAL: bitmap([1]), ID_TOTAL: '', FEC_INICIO_VALIDEZ: '2020-01-01', FEC_FIN_VALIDEZ: '2026-10-31' },
+    { ID_CONCEPTO: '1083', SALIDA_TOTAL: bitmap([1, 3]), ID_TOTAL: '', FEC_INICIO_VALIDEZ: '2026-11-01', FEC_FIN_VALIDEZ: '' }] };
+  const p = (d, x) => EN_REGLA.map(q => (q.legajo === '1' ? pago('1', d, recibo(1000000, { 1083: 50000 }), tomado(1000000, x)) : { ...q, dia: d }));
+  assert('vale la configuración del concepto vigente en el mes', !correr(p(DIA, { TOT_CON_IMP: 1050000 }), { base }).marcadas.length && !correr(p('2026-10-25', {}), { base, period: '2026-10' }).marcadas.length);
+}
 // ── Haberes que no entran ───────────────────────────────────────────────────
 {
-  const r = correr(con(pago('1', DIA, recibo(1000000, { 1483: 50000, 3913: 900000, 4210: 300000 }), tomado(1000000))));
+  const r = correr(con(pago('1', DIA, recibo(1000000, { 1483: 50000, 3913: 900000, 4210: 300000, 3620: 70000 }), tomado(1000000))));
   assert('un haber que no entra ni está exento se lista para confirmar, sin contarle una diferencia al legajo', r.avisos.length === 1 && r.avisos[0].quien === 'Concepto 1483 Acuerdo' && r.avisos[0].liquidado === 50000 && !r.res.conteos.alertas, r.res);
-  assert('el anticipo y la indemnización por antigüedad no se avisan: van a las notas', /Haberes que no entran a Ganancias por lo que son: 3913 .*, 4210 Anticipo de Haberes/.test(r.notas), r.notas);
+  assert('el anticipo y la indemnización por antigüedad no se avisan: van a las notas', /Haberes que no entran a Ganancias por lo que son: 3913 .*, 4210 Anticipo de Haberes/.test(r.notas) && /Haberes exentos, que no van al Bruto: 3620 Viaticos exentos/.test(r.notas), r.notas);
   assert('con algo para revisar no queda en verde', semaforoTierOf(summarizeM4pGanancias(r.res)) !== 'ok' && /1 concepto para revisar si entra a Ganancias \(1483\)/.test(r.res.fueraDeLegajo.join()), r.res.fueraDeLegajo);
 }
 // ── Lo que la base no tiene ─────────────────────────────────────────────────
 {
   const sinCol = { ...BASE, rl_columnas: BASE.rl_columnas.filter(c => c.columna !== 'TOT_OTRAS_DED') };
   const r = correr(con(pago('1', DIA, recibo(1000000, { 8526: 20000 }), tomado(1000000))), { base: sinCol });
-  assert('una base que no guarda la cuota sindical tomada: no se compara, y se dice', !r.marcadas.length && /No se compara Cuota sindical/.test(r.notas), [r.marcadas, r.notas]);
+  assert('una base que no guarda la cuota sindical tomada: no se compara, y se dice', !r.marcadas.length && /No se compara Cuota sindical/.test(r.notas) && /Cuota sindical no se pudo comparar/.test(r.res.fueraDeLegajo.join()), [r.marcadas, r.res]);
   const sinTotal = correr(EN_REGLA, { base: { ...BASE, totales: BASE.totales.filter(t => t.ID_TOTAL !== '03') } });
   assert('sin el total de los tributables no corre', /Conceptos Tributables/.test(sinTotal.res.error), sinTotal.res);
   const sinTabla = correr(EN_REGLA, { cambio: ({ i_acumulado, ...t }) => t });
