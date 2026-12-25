@@ -412,6 +412,15 @@ function colsSac(p) {
 }
 
 /**
+ * El SAC sobre acuerdos no remunerativos (4488), si la fórmula del SAC imponible lo suma: es base de los aportes y no está en el SAC pagado.
+ * Cada cliente la tiene escrita distinto, y hay fórmulas que no lo suman en una liquidación final.
+ */
+function colsSacAcuerdos(p, cSac) {
+  const impo = ANCLAS_FISCAL.sac_impo.ids[0], texto = p.textoFormula(impo) ?? '', sumado = (ref) => new RegExp(`\\+\\s*[#@]${ref}\\b`).test(texto);
+  return [...new Set([...p.referencias(impo)].filter(ref => ref !== impo && sumado(ref) && /\bs ?a ?c\b.*acuerdo/.test(norm(p.nombreConcepto(ref))) && !/dia|unidad|porc|%/.test(norm(p.nombreConcepto(ref)))).map(ref => p.colConcepto(ref)).filter(c => c && !cSac.includes(c)))].sort();
+}
+
+/**
  * Días del semestre para el tope del SAC (`_c03_dias`): todas las fuentes que trae el legajo, en orden, para el
  * semestre del mes y, si no trae ninguna, para el otro (SAC pagado fuera de fecha):
  *   1. en una liquidación final, las unidades de egreso (3811/3821) × 180;
@@ -574,13 +583,15 @@ function runM4pAportesSacCalculo(_primaryRows, _tabRows, mapping) {
 
   const filas = [];
   const porFuente = new Map();
+  const cAcuerdos = colImpo ? colsSacAcuerdos(p, cSac) : [];
+  let conAcuerdos = 0, sinAcuerdos = 0;
   /**
    * Los días del semestre vienen distintos en dos pagas y suman más de 180: el tope se calculó con más días que los de un
    * semestre, así que ni la coincidencia ni la diferencia valen. No se corrige la cuenta: se avisa, a confirmar.
    */
-  const avisarDiasRepetidos = (fila, repetidos, ya = 0) => {
+  const avisarDiasRepetidos = (fila, repetidos, ya = 0, deBase = fila.sac) => {
     if (!repetidos) return;
-    const con180 = Math.min(fila.sac, Math.max(0, centavos(fila.tope * DIAS_SEMESTRE / 360 - ya)));
+    const con180 = Math.min(deBase, Math.max(0, centavos(fila.tope * DIAS_SEMESTRE / 360 - ya)));
     Object.assign(fila, { ...(fila.alerta ? {} : { aviso: true }), diasRepetidos: true, sugerencia: null,
       obs: `${fila.obs ? `${fila.obs} ` : ''}A confirmar: los días del semestre vienen en ${repetidos.pagas} pagas del mes y suman ${cant(repetidos.suma)}, más de los 180 de un semestre. `
         + `Si alguno de esos valores está de más, el tope quedó más alto de lo que corresponde: con 180 días la base esperada sería ${pesos(con180)}${fila.baseM4 === null ? '' : ` y Meta4 tomó ${pesos(fila.baseM4)}`}.` });
@@ -623,14 +634,21 @@ function runM4pAportesSacCalculo(_primaryRows, _tabRows, mapping) {
       continue;
     }
     const ya = colImpo ? sacYaTomado(p, l, period, inicioSemestre(semestreDe(period)), semestreDe(period), colImpo) : { mismo: 0, otro: 0, imputaciones: [] };
-    const baseCon = (dias, tomado) => Math.min(sac, Math.max(0, centavos(tope * dias / 360 - tomado)));
+    const acuerdos = cAcuerdos.length ? centavos(p.suma(l, period, cAcuerdos)) : 0;
+    let deBase = sac;
+    const baseCon = (dias, tomado) => Math.min(deBase, Math.max(0, centavos(tope * dias / 360 - tomado)));
     const cierra = (dias, margen, tomado = ya.mismo) => igual(impo, baseCon(dias, tomado), Math.max(TOL_PESO, tope / 2 * margen));
     // Vale la primera fuente; si la base de Meta4 no sale de ella y sí de otra que también trae la paga, vale esa.
     let elegida = opciones[0], dias = elegida.dias;
-    for (const o of colImpo ? opciones : []) {
-      if (cierra(o.dias, REDONDEO_DIAS)) { elegida = o; dias = o.dias; break; }
-      if (o.enUnidades && cierra(o.exactos, REDONDEO_UNIDADES)) { elegida = o; dias = o.exactos; break; }
+    // Con SAC sobre acuerdos, vale con él o sin él: según la fórmula, entra en la paga normal y no en la final.
+    for (const v of acuerdos > TOL_PESO ? [sac, centavos(sac + acuerdos)] : [sac]) {
+      deBase = v;
+      const cual = colImpo ? opciones.flatMap(o => [[o, o.dias, REDONDEO_DIAS], ...(o.enUnidades ? [[o, o.exactos, REDONDEO_UNIDADES]] : [])]).find(([, d, margen]) => cierra(d, margen)) : null;
+      if (cual) { [elegida, dias] = cual; break; }
+      deBase = sac;
     }
+    if (deBase !== sac) conAcuerdos++;
+    else if (acuerdos > TOL_PESO && centavos(tope * dias / 360 - ya.mismo) > sac + TOL_PESO) sinAcuerdos++;   // en el tope no se nota si entró o no
     const { fuente, tipo, repetidos } = elegida;
     const fila = { legajo: l, sac, dias: Math.round(dias * 100) / 100, fuente, tope, baseEsp: null, baseM4: null, dif: null, alerta: false, sugerencia: null, obs: '' };
     filas.push(fila);
@@ -649,7 +667,7 @@ function runM4pAportesSacCalculo(_primaryRows, _tabRows, mapping) {
             + (ya.mismo ? ` Ya se habían tomado ${pesos(ya.mismo)} en el semestre.` : '')
             + (porOtro ? ` Cierra si al tope se le descuentan ${pesos(ya.otro)} de un ajuste de ${ya.imputaciones.join(' y ')} pagado en este semestre: Meta4 topea por lo pagado en el semestre. Confirmar si es el criterio.` : '') });
       }
-      avisarDiasRepetidos(fila, repetidos, ya.mismo);
+      avisarDiasRepetidos(fila, repetidos, ya.mismo, deBase);
       if (!repetidos) avisarDiasDistintos(fila, elegida, opciones, d => baseCon(d, ya.mismo));
       const topeDias = centavos(tope * dias / 360);
       if (!fila.alerta && !fila.aviso && ya.mismo > topeDias + TOL_PESO) {
@@ -677,6 +695,7 @@ function runM4pAportesSacCalculo(_primaryRows, _tabRows, mapping) {
   notas.push(colImpo
     ? `SAC pagado: ${txtSac}. Base esperada = menor entre SAC pagado y tope × días del semestre / 360 menos el SAC ya tomado en pagas anteriores del semestre, contra ${colImpo} (concepto 5820). Los aportes sobre el SAC se controlan en el 02, dentro del total de cada aporte. Tolerancia de 1 peso.`
     : `SAC pagado: ${txtSac}. Base = menor entre SAC pagado y tope × días del semestre / 360; aportes de las columnas de SAC (4992 a 4994). Tolerancia de 1 peso.`);
+  if (conAcuerdos + sinAcuerdos) notas.push(`SAC sobre acuerdos no remunerativos (${cAcuerdos.join('+')}): la fórmula del SAC imponible lo suma. La base de Meta4 lo incluye en ${plural(conAcuerdos, 'legajo', 'legajos')}${sinAcuerdos ? ` y en ${sinAcuerdos} no: hay fórmulas que no lo suman en una liquidación final` : ''}.`);
   notas.push('Días del semestre: en liquidaciones finales, unidades de egreso (3811/3821) × 180 como en la fórmula del SAC imponible; si no, la columna del semestre '
     + 'o los días de egreso (DIAS_SAC_EGR_1/_2); después lo mismo del otro semestre; si no hay nada, desde el inicio del semestre hasta la baja (máximo 180). Los días que vienen iguales en dos o más pagas del mes se cuentan una vez. Fuera de junio y diciembre, un SAC sin días que Meta4 tomó entero sale como aviso si, con lo ya tomado, no llega al tope de los días corridos. '
     + `Legajos por fuente: ${[...porFuente].sort().map(([k, n]) => `${k} ${n}`).join(', ') || 'ninguno'}.`);

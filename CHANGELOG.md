@@ -7,6 +7,14 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(paquete-meta4): Contribuciones con dos zonas, la cuota sindical de las bajas y el SAC sobre acuerdos — 2026-12-25
+
+Apareció en diciembre de un cliente de 437 legajos (D-203). Contribuciones baja de 423 marcados a 11, y Aportes sobre SAC de 101 a 5.
+
+- **Contribuciones:** si en la base conviven dos porcentajes y los dos cambian, sale un solo aviso con cada grupo. Con legajo quedan el que cambió a otro valor, el que se quedó en el anterior y el que tiene cargado uno distinto. Un grupo de menos de 5 personas sigue saliendo con cada legajo. Los que tienen cargado otro valor en su empresa salen con su legajo o, si son 5 o más, en un aviso propio.
+- **Contribuciones, cuota sindical:** en una baja que se paga después del egreso vale el último sindicato que tuvo, si se cerró el mismo día que el convenio.
+- **Aportes sobre SAC:** si la fórmula del cliente suma el SAC sobre acuerdos no remunerativos a la base, el control acepta la base con él o sin él, y dice en cuántos legajos entró y en cuántos no.
+
 ### fix(paquete-meta4): la final que salteó el sueldo del mes se explica con el importe correcto — 2026-12-25
 
 **Ganancias: el impuesto recalculado** (D-202). Cuando una liquidación final se calcula como si el pago anterior no existiera, la app miraba sólo lo

@@ -194,6 +194,37 @@ const alertados = (r) => [...new Set(r.filas.filter(f => f.alerta && f.legajo !=
 }
 
 {
+  // Dos porcentajes en la misma base (dos zonas), que cambian los dos: un aviso, y con legajo el que no siguió a su grupo.
+  const zonas = (nov = {}, tabla = null, antes = 12.35, deC = 1, n = 20) => {
+    const e = escenario({ legs: Array.from({ length: n }, (_, i) => String(i + 1)) });
+    for (const l of e.legs) { const zona = Number(l) > 10; e.poner(l, OCT, { PCT_JUB: zona ? antes : 10.77 }); e.poner(l, NOV, { PCT_JUB: nov[l] ?? (zona ? 11.74 : 10.17) }); }
+    if (tabla) {
+      const empresa = (l) => (Number(l) <= deC ? 'C' : Number(l) > 10 ? 'B' : 'A'), id = CONCEPTOS.find(c => c.N_ACUMULADO === 'PCT_JUB').ID_CONCEPTO;
+      e.t.hist_empresas = e.t.hist_empresas.map(h => ({ ...h, ID_EMPRESA: empresa(h.ID_EMPLEADO) }));
+      e.t.val_empresa = Object.entries(tabla).map(([x, v]) => ({ ID_EMPRESA: x, ID_SOCIEDAD: 'S1', ID_CONCEPTO: id, NOMBRE_LARGO: 'Porc', FEC_INICIO: '2026-11-01 00:00:00', FEC_FIN: '', VALOR: String(v) }));
+    }
+    const r = correr(e); return { r, general: r.filas.find(f => f.legajo === '' && f.parte === 'Cambios' && / pasó de 1[02],/.test(f.obs)) };
+  };
+  const dos = zonas({ 20: 11.35 });
+  assert('dos porcentajes que cambian cada uno para su grupo salen en un solo aviso, y con legajo sólo el que cambió a otro valor',
+    alertados(dos.r) === '20' && dos.general?.alerta === true && /de 10,77 % a 10,17 % \(10 legajos\) y de 12,35 % a 11,74 % \(9 legajos\)/.test(dos.general.obs) && dos.r.fueraDeLegajo.some(x => /no hay valor cargado/.test(x)), [dos.r.filas, dos.r.fueraDeLegajo]);
+  const quedo = zonas({ 20: 12.35 });
+  assert('el que se quedó en el porcentaje viejo sale con su legajo', alertados(quedo.r) === '20' && /sigue en 12,35 % y los otros 9 legajos/.test(delLegajo(quedo.r, '20')[0].obs), quedo.r.filas);
+  const cargado = zonas({}, { A: 10.17, B: 11.74, C: 9 });
+  assert('si Meta4 tiene cargados los valores nuevos es una diferencia explicada, y el de otra empresa con otro valor sale con su legajo',
+    alertados(cargado.r) === '1' && cargado.general?.sugerencia === 'explicado' && /\(9 legajos\)/.test(cargado.general.obs), [cargado.r.filas, cargado.r.notas]);
+  const uno = zonas(Object.fromEntries(Array.from({ length: 20 }, (_, i) => [String(i + 1), 10.17])), { A: 10.17, B: 10.17, C: 9 }, 10.77);
+  assert('con el mismo cambio para todos, el de otra empresa con otro valor cargado también sale con su legajo',
+    alertados(uno.r) === '1' && /para su empresa Meta4 tiene cargado 9 %/.test(delLegajo(uno.r, '1')[0].obs), [uno.r.filas, uno.r.notas]);
+  const varios = zonas(Object.fromEntries(Array.from({ length: 40 }, (_, i) => [String(i + 1), 10.17])), { A: 10.17, B: 10.17, C: 9 }, 10.77, 5, 40);
+  assert('…y si son 5 o más salen juntos en un aviso para revisar', alertados(varios.r) === '' && varios.r.filas.some(f => f.alerta && /tiene cargado 9 % \(5 legajos\)/.test(f.obs))
+    && varios.r.fueraDeLegajo.some(x => /5 legajos con 10,17 %/.test(x)), [varios.r.filas, varios.r.fueraDeLegajo]);
+  const e = escenario({ legs: Array.from({ length: 10 }, (_, i) => String(i + 1)) });
+  for (const l of e.legs) for (const pago of [OCT, NOV]) e.poner(l, pago, { PCT_JUB: Number(l) > 8 ? (pago === OCT ? 12.35 : 1.35) : 10.77 });
+  assert('un par de legajos que cambian juntos salen con su legajo: no son un grupo', alertados(correr(e)) === '10,9', correr(e).filas);
+}
+
+{
   const e = escenario();
   e.t.val_sociedad = e.t.val_sociedad.filter(x => !(x.ID_CONCEPTO === '6049' && x.VALOR === '2010.0000')).map(x => (x.ID_CONCEPTO === '6049' ? { ...x, FEC_FIN: '' } : x));
   const r = correr(e);
@@ -681,7 +712,7 @@ const alertados = (r) => [...new Set(r.filas.filter(f => f.alerta && f.legajo !=
     r.conteos.alertas === 0 && r.conteos.pagasSindical === 5 && parte(r, 'sindical').estado === 'corrio'
     && r.notas.some(n => /del sindicato o del convenio del legajo \(0014: 2; sindicato APER: 2,5\); 5 iguales/.test(n)), r.notas);
   assert('precedencia: el criterio se dice en los resultados, marcado a revisar, y sin parámetro no sale como específico del cliente',
-    r.parametrosCliente.length === 0 && r.notas.some(n => /primero del sindicato del legajo .* a revisar/.test(n) && /1 con sindicato vigente a la fecha de pago \(APER: 1\) y 4 sin sindicato vigente/.test(n)), r.notas);
+    r.parametrosCliente.length === 0 && r.notas.some(n => /primero del sindicato del legajo .* a revisar/.test(n) && /1 con sindicato vigente a la fecha de pago, o el último que tuvo si es una baja \(APER: 1\) y 4 sin sindicato vigente/.test(n)), r.notas);
 
   const r2 = correr(e, { parametros: { cliente: { sindical_convenio_antes_que_sindicato: true }, motivos: { sindical_convenio_antes_que_sindicato: 'el convenio manda' } } });
   assert('parámetro del cliente: con el convenio primero, el mismo legajo sale con diferencia (2.500 contra el 2 % del convenio)',
@@ -697,6 +728,16 @@ const alertados = (r) => [...new Set(r.filas.filter(f => f.alerta && f.legajo !=
   e3.t.hist_sindicato = historia('ID_SINDICATO', ['3'], 'APER', '2020-01-01', '2026-10-31');
   e3.poner('3', NOV, { IMP_SIND: 2500, PCT_SIND: 2.5 });
   assert('precedencia: el sindicato tiene que estar vigente a la fecha de pago; uno cerrado no se usa y vale el convenio', alertados(correr(e3)) === '3');
+
+  // En una baja que se paga después del egreso se cierran los dos: vale el último sindicato, igual que el último convenio.
+  const baja = conSindical(escenario(), { sindicatos: true });
+  baja.t.hist_sindicato = historia('ID_SINDICATO', ['3'], 'APER', '2020-01-01', '2026-11-05');
+  baja.t.hist_convenios = [...historia('ID_CONVENIO', ['1', '2', '4', '5'], '0014'), ...historia('ID_CONVENIO', ['3'], '0014', '2020-01-01', '2026-11-05')];
+  baja.poner('3', NOV, { IMP_SIND: 2500, PCT_SIND: 2.5 }); baja.poner('3', OCT, { IMP_SIND: 2500, PCT_SIND: 2.5 });
+  assert('en una baja pagada después del egreso vale el último sindicato que tuvo', alertados(correr(baja)) === '', correr(baja).filas);
+
+  baja.t.hist_sindicato = historia('ID_SINDICATO', ['3'], 'APER', '2020-01-01', '2021-03-31');
+  assert('…y no uno que se cerró antes que el convenio', alertados(correr(baja)) === '3', correr(baja).filas);
 
   // Valor que está sólo en la tabla por sindicato (el convenio no lo tiene).
   const e4 = conSindical(escenario(), { sindicatos: true });
