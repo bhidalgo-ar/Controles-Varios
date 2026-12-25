@@ -923,6 +923,7 @@ texto y abre el formulario de la Ticketera (pide entrar a monday). Falta cargar 
 - [ ] En Control de Netos, abrí la ficha de un legajo con diferencia y comparala con el recibo real, renglón por renglón.
 - [ ] En el modo admin, mirá la columna «Para mirar» de tus clientes: ¿lo que nombra es lo que falta configurar de verdad?
 - [ ] En el inicio, mirá si cada cliente cae en el grupo que esperás (para empezar, en revisión, cerrado) y si el botón de la fila es lo que ibas a hacer.
+- [ ] Poné el inicio en un mes cerrado y corré un control: el Paso 3 tiene que arrancar en ese mes, y al volver el cliente tiene que verse corrido.
 - [ ] En una PC con varios meses corridos, contá cuánto tardan en pintarse los cuadraditos de los seis meses.
 - [ ] En el Paso 1 de un cliente que ya corriste, mirá si los controles que vienen marcados son los que ibas a elegir, y si cada uno está en el
       grupo donde lo buscarías.
