@@ -5902,7 +5902,7 @@ fórmulas al azar: cuando dice «calculada», cambiar el valor cargado nunca cam
 
 ## D-177 — Datos bancarios: sin CBU en un cliente que acredita por CUIL es un aviso, no un legajo para revisar
 
-**Fecha:** 24/12/2026 · **Decidió:** [PENDIENTE]
+**Fecha:** 24/12/2026 · **Decidió:** Willy (tarjeta: «Sí, un solo aviso, y publicalo»).
 
 En Carrier el control quedaba en rojo todos los meses por 47 legajos que él mismo explicaba: el banco acredita por CUIL (parámetro
 `acredita_por_cuil`), así que les falta el CBU pero cobran. Tapaban a los que sí hay que mirar.
