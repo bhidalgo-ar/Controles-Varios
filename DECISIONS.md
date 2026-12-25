@@ -6283,3 +6283,21 @@ otras del mes siguiente, se ven sólo al controlar el primero.
 - **El aporte sobre el SAC imputado a un año anterior no falta si la fila de este año del mismo pago lo tomó.** Se compara el importe justo; con otro, se marca.
 
 **Lo que se resigna:** en enero, si el cliente retuvo distinto en diciembre, el segundo pago se marca.
+
+---
+
+## D-195 — Ganancias a mes vencido: el pago de diciembre es del año que viene, y se dice
+
+**Fecha:** 25/12/2026 · **Decidió:** la sesión, al correr todo 2026 en trece clientes.
+
+- **Un pago que para Ganancias es del año que viene arranca la cuenta de nuevo.** Contra los meses anteriores no se compara nada de lo que sale de esa cuenta,
+  sólo el bruto y los aportes. En el impuesto recalculado no se rehace, porque no están las tablas de ese año, salvo una cosa que no las necesita: si dedujo de
+  mínimo no imponible más del doble de lo que toca por los meses que van, arrastró el año anterior y se marca. A una baja no, porque deduce el año entero.
+- **Si en el mismo mes hay otro pago que todavía es de este año, se controla ése.** Si no le retuvo ni le devolvió a casi nadie, es que el cliente ajusta en la
+  liquidación anual: se dice a quiénes le retuvieron de más o de menos, y no se marca. Al que sí le retuvieron en el mes se lo controla igual.
+- **La base que guarda la cuota sindical acumulada sin la del mes** se reconoce como las otras maneras de guardar: por cuál cierran más filas. Pero hacen falta
+  tres afiliados con un pago que sólo cierre así: con menos, puede ser un error de esas personas.
+- **Un descuento que la base manda al total mensual de un aporte es de ese aporte,** aunque tenga número propio. Si el recibo trae el total ya sumado no se sabe
+  si está adentro: va aparte sólo si así da justo lo que Ganancias tomó, y sale una nota.
+
+**Lo que se resigna:** si un cliente se olvidó de retener en el último pago del año a toda la nómina, sale como aviso y no como diferencia.

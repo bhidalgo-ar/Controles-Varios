@@ -78,6 +78,27 @@ const con = (...otros) => [...EN_REGLA.filter(p => !otros.some(o => o.legajo ===
   assert('un peso de redondeo no se marca; más de un peso sí', !cent.marcadas.length
     && correr(con(pago('1', DIA, recibo(1000000), tomado(1000000, { TOT_OBRA_SOC: 30001.5 })))).marcadas.length === 1, cent.marcadas);
 }
+// ── Un ajuste de aportes que la base manda al total del aporte ──────────────
+{
+  // En estas bases el recibo trae los componentes (6000, 6010, 6030), y el ajuste va con número propio.
+  const AJUSTES = { 9075: ['Ajuste Jubilación', 'AJ_JUB', '24'], 9076: ['Ajuste Ley 19032', 'AJ_LEY', '26'], 9077: ['Ajuste Obra Social', 'AJ_OS', '23'], 9080: ['Ajuste de otra cosa', 'AJ_X', '07'] };
+  const base = (con = true) => ({ ...BASE,
+    conceptos: [...BASE.conceptos, ...Object.entries(AJUSTES).map(([ID_CONCEPTO, [NOMBRE_LARGO, N_ACUMULADO]]) => ({ ID_CONCEPTO, NOMBRE_LARGO, N_ACUMULADO }))],
+    totales: [...BASE.totales, { ID_TOTAL: '07', N_TOTAL: 'Total de descuentos' }, { ID_TOTAL: '23', N_TOTAL: 'Total mensual obra social' }, { ID_TOTAL: '24', N_TOTAL: 'Total mensual jubilacion' }, { ID_TOTAL: '26', N_TOTAL: 'Total mensual ley 19032' }],
+    normas: [...BASE.normas, ...Object.entries(AJUSTES).map(([ID_CONCEPTO, [,, t]]) => ({ ID_CONCEPTO, SALIDA_TOTAL: bitmap(con ? [Number(t)] : [7]), ID_TOTAL: '' }))] });
+  const partido = (s, x = {}) => ({ 1003: s, 5010: s * 0.1, 6000: s * 0.11, 6010: s * 0.03, 6030: s * 0.03, ...x });
+  const suyo = { 9075: 15000, 9076: 4000, 9077: 4000 }, queTomo = { TOT_JUBILACION: 235000, TOT_LEY_19032: 64000, TOT_OBRA_SOC: 64000 };
+  const pagos = (x, t) => con(pago('2', DIA, partido(2000000, x), tomado(2000000, t)));
+  assert('el ajuste es parte del aporte: si Ganancias lo tomó, coincide', !correr(pagos(suyo, queTomo), { base: base() }).marcadas.length);
+  const no = correr(pagos(suyo, {}), { base: base() }).marcadas;
+  assert('y si no lo tomó, se marca en los dos renglones', no.map(f => [f.renglon, f.dif]).join('|') === 'Jubilación y ley 19.032,-19000|Obra social,-4000' && no[1].caso === '9077 Ajuste Obra Social: no se tomó en Obra social', no);
+  assert('uno que no suma al total del aporte no se cuenta', correr(pagos(suyo, queTomo), { base: base(false) }).marcadas.length === 2);
+  const aparte = correr(con(pago('2', DIA, recibo(2000000, suyo), tomado(2000000, queTomo))), { base: base() });
+  assert('con el total del aporte en el recibo, el ajuste va aparte si así da justo lo que se tomó, y se dice', !aparte.marcadas.length && /A 1 legajo Ganancias le tomó un ajuste de aportes además del total del recibo: 2\./.test(JSON.stringify(aparte)), aparte);
+  const otra = correr(con(pago('2', DIA, recibo(2000000, suyo), tomado(2000000, { TOT_OBRA_SOC: 70000 }))), { base: base() }).marcadas;
+  assert('si no da justo, no dice que el ajuste iba en ese renglón', otra.length === 1 && /van: 6041 [^,]*\. Ninguno/.test(otra[0].obs.replace(/,\d\d/g, '')), otra);
+  assert('con el total del aporte en el recibo no se suma de nuevo', !correr(con(pago('2', DIA, recibo(2000000, suyo), tomado(2000000))), { base: base() }).marcadas.length);
+}
 // ── Las diferencias y qué concepto las explica ──────────────────────────────
 {
   const r = correr(con(pago('2', DIA, recibo(2000000, { 1083: 200000 }), tomado(2000000))));

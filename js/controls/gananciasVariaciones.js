@@ -14,6 +14,8 @@
 //   · Las deducciones personales y las cargas crecen con la tabla de ARCA, que cambia en enero y en julio: se marca lo que cambió además de la tabla.
 //     Por lo mismo, la ganancia sujeta y el impuesto se promedian sólo con los meses del mismo semestre.
 //   · A mes vencido, el primer pago del año trae dos meses de deducciones: no es referencia para el impuesto.
+//   · También a mes vencido, el pago de diciembre es de enero para Ganancias y arranca la cuenta del año que viene: de ese mes se compara
+//     sólo lo del recibo (bruto y aportes). El impuesto de lo que todavía es de este año lo mira `m4p_ganancias_impuesto`.
 //   · Una causa posible no cierra la alerta: va escrita en condicional.
 //
 // El tope del 35 % lo mira `m4p_ganancias_impuesto`. Este archivo NO importa `meta4Paquete.js`.
@@ -33,17 +35,18 @@ const CAMBIO_BRUTO = 0.02;               // un bruto que se mueve menos que esto
  * Lo que se compara. `modo` dice cómo viene la columna:
  *   mes: el importe del mes; dos corridas se suman · acum: acumulado del año, se usa lo que creció
  *   sinPromedio: la cuota de un bono es fija desde que se paga: contra un promedio con los meses de antes da siempre diferencia
+ *   delRecibo: sale de lo liquidado en el pago, no de la cuenta del año
  *   semestre: igual, y arranca de nuevo cuando se paga el aguinaldo o empieza un semestre; ese mes y el siguiente no se comparan
  */
 const CATEGORIAS = [
-  { id: 'bruto', nombre: 'Bruto gravado', cols: ['TOT_CON_IMP'], modo: 'mes' },
+  { id: 'bruto', nombre: 'Bruto gravado', cols: ['TOT_CON_IMP'], modo: 'mes', delRecibo: true },
   { id: 'prorrateo', nombre: 'Prorrateo no habitual', cols: ['IG_CUOT_PRORRA'], modo: 'mes', sinPromedio: true },
   { id: 'sac_presunto', nombre: 'SAC presunto', cols: ['IG_SAC_PRES'], modo: 'semestre' },
   { id: 'aportes_presuntos', nombre: 'Aportes sobre el SAC presunto', cols: ['IG_RET_PRES'], modo: 'semestre' },
-  { id: 'jubilacion', nombre: 'Jubilación', cols: ['TOT_JUBILACION'], modo: 'mes', aporte: true },
-  { id: 'ley', nombre: 'Ley 19.032', cols: ['TOT_LEY_19032'], modo: 'mes', aporte: true },
-  { id: 'obra_social', nombre: 'Obra social', cols: ['TOT_OBRA_SOC'], modo: 'mes', aporte: true },
-  { id: 'sindical', nombre: 'Cuota sindical', cols: ['TOT_OTRAS_DED'], modo: 'mes', aporte: true },
+  { id: 'jubilacion', nombre: 'Jubilación', cols: ['TOT_JUBILACION'], modo: 'mes', aporte: true, delRecibo: true },
+  { id: 'ley', nombre: 'Ley 19.032', cols: ['TOT_LEY_19032'], modo: 'mes', aporte: true, delRecibo: true },
+  { id: 'obra_social', nombre: 'Obra social', cols: ['TOT_OBRA_SOC'], modo: 'mes', aporte: true, delRecibo: true },
+  { id: 'sindical', nombre: 'Cuota sindical', cols: ['TOT_OTRAS_DED'], modo: 'mes', aporte: true, delRecibo: true },
   { id: 'base', nombre: 'Ganancia sujeta a impuesto', cols: ['BASE_IMPUESTO'], modo: 'acum', derivada: true, piso: 0 },
   { id: 'deducciones', nombre: 'Mínimo no imponible y deducción especial', cols: ['IG_G_NO_IMP', 'IG_DED_ESP'], modo: 'acum' },
   { id: 'cargas', nombre: 'Cargas de familia', cols: ['IG_CONYUGE_REM', 'IG_HIJOS_REM', 'IG_OCARGAS_REM'], modo: 'acum' },
@@ -100,6 +103,25 @@ function serieDe(filas, alta, anio, keyFn) {
     const suyas = porMes.get(m), fin = suyas.at(-1);
     if (suyas.some(r => r.DUDA)) {        // no se sabe cuál de sus formularios vale: ese mes no se compara ni sirve de referencia
       serie.set(m, { corridas: suyas, valores: Object.fromEntries(CATEGORIAS.map(c => [c.id, null])), sinDato: [], declaradas: 0, duda: true });
+      for (const c of CATEGORIAS) delete previo[c.id];
+      ultimo = m; pagoAntes = true;
+      continue;
+    }
+    const esDelAnio = (r) => !(String(r.FECHA_PAGO_IG_ST || '').slice(0, 4) > anio);
+    if (!suyas.every(esDelAnio)) {
+      // El aguinaldo cobrado: lo que creció en el pago de este año, más lo del que arranca el otro.
+      const deEste = suyas.filter(esDelAnio).at(-1)?.TOT_SAC_PRORRA ?? null, bruto = suyas.reduce((a, r) => a + (r.TOT_CON_IMP || 0), 0);
+      const sacCobrado = Math.max(0, (deEste ?? 0) - (sacAntes ?? 0)) + (suyas.at(-1).TOT_SAC_PRORRA || 0);
+      const pagoSac = !esCero(sacCobrado) && Math.abs(sacCobrado) > Math.abs(bruto) * SAC_CHICO, soloSac = pagoSac && esCero(bruto);
+      const valores = {}, sinDato = [];
+      for (const c of CATEGORIAS) {
+        valores[c.id] = null;
+        if (!c.delRecibo) continue;
+        const vs = suyas.map(r => r[c.cols[0]] ?? null);
+        if (vs.includes(null)) sinDato.push(c.nombre);
+        else if (!soloSac && !(c.aporte && pagoSac)) valores[c.id] = vs.reduce((a, v) => a + v, 0);
+      }
+      serie.set(m, { corridas: suyas, otroAnio: true, valores, pagoSac, soloSac, sinDato, declaradas: 0, fiscal: Number(m.slice(5, 7)) });
       for (const c of CATEGORIAS) delete previo[c.id];
       ultimo = m; pagoAntes = true;
       continue;
@@ -174,7 +196,7 @@ export function calcularVariaciones(p, period, notasBase = []) {
   const filas = [], ausentes = [], bajas = [], cobraron = new Map();
   const sinReferencia = [], nuevos = [], sinAcumulado = [], soloSac = [], dosLegajos = [], sinDato = new Map(), sinAntes = new Map();
   const hayFechas = tig.some(r => r.FEC_ALTA_EMPLEADO || r.FECHA_BAJA);
-  const conSac = [], anuales = [], dosMeses = [], reiniciado = [], dudosos = [], dudaAntes = [];
+  const conSac = [], deOtroAnio = [], anuales = [], dosMeses = [], reiniciado = [], dudosos = [], dudaAntes = [];
   let evaluados = 0;
   for (const [quien, suyas] of personas) {
     suyas.sort(enOrdenDeCuenta);
@@ -196,10 +218,11 @@ export function calcularVariaciones(p, period, notasBase = []) {
     evaluados++;
     if (hoy.pagoSac) conSac.push(legajo);
     if (hoy.anual) anuales.push(legajo);
-    if (antes.some(m => serie.get(m).dosMeses)) dosMeses.push(legajo);
+    if (hoy.otroAnio) deOtroAnio.push(legajo);
+    if (!hoy.otroAnio && antes.some(m => serie.get(m).dosMeses)) dosMeses.push(legajo);
     for (const n of hoy.sinDato) { if (!sinDato.has(n)) sinDato.set(n, []); sinDato.get(n).push(legajo); }
     // Un acumulado se compara desde el segundo mes: con uno solo no se sabe cuánto había crecido.
-    if (antes.every(m => serie.get(m).dosMeses)) { /* ya está dicho: es el primer pago a mes vencido */ }
+    if (hoy.otroAnio || antes.every(m => serie.get(m).dosMeses)) { /* ya está dicho: es a mes vencido, y el primer pago o el último del año */ }
     else if (!hoy.dosLegajos && !hoy.anual && !antes.some(m => serie.get(m).valores.determinado !== null)) sinAcumulado.push(legajo);
     else if (!hoy.dosLegajos && !hoy.sinDato.includes('SAC presunto') && (hoy.valores.sac_presunto === null || !antes.some(m => serie.get(m).valores.sac_presunto !== null))) reiniciado.push(legajo);
 
@@ -256,6 +279,7 @@ export function calcularVariaciones(p, period, notasBase = []) {
       ...(conSac.length ? [`${plural(conSac.length, 'legajo cobró', 'legajos cobraron')} aguinaldo este mes: sus aportes no se comparan contra un mes común (${lista(conSac.sort(porNumero))})`] : []),
       ...(reiniciado.length ? [`${plural(reiniciado.length, 'legajo', 'legajos')} con el SAC presunto recalculado por el aguinaldo, un ajuste del aguinaldo o el cambio de semestre, sin comparar ese renglón (${lista(reiniciado.sort(porNumero))})`] : []),
       ...(anuales.length ? [`${plural(anuales.length, 'legajo', 'legajos')} con las deducciones del año entero (liquidación anual o final): no se compararon ganancia sujeta, deducciones personales, cargas de familia ni impuesto determinado (${lista(anuales.sort(porNumero))})`] : []),
+      ...(deOtroAnio.length ? [`${plural(deOtroAnio.length, 'legajo cobró', 'legajos cobraron')} este mes un pago que para Ganancias es del año que viene: se compararon el bruto y los aportes, y no lo que Ganancias acumula ni el impuesto (${lista(deOtroAnio.sort(porNumero))})`] : []),
       ...(dosMeses.length ? [`${plural(dosMeses.length, 'legajo cobra', 'legajos cobran')} a mes vencido: el primer pago trae dos meses de deducciones y no se usó para comparar SAC presunto, ganancia sujeta, impuesto determinado ni impuesto retenido (${lista(dosMeses.sort(porNumero))})`] : []),
       ...(dudosos.length ? [`${plural(dudosos.length, 'legajo', 'legajos')} con más de un Control de Ganancias en el mes, y no se sabe si el último incluye a los otros: sin comparar (${lista(dudosos.sort(porNumero))})`] : []),
       ...(dudaAntes.length ? [`${plural(dudaAntes.length, 'legajo', 'legajos')} con más de un Control de Ganancias en un mes anterior: ese mes no se usó para comparar (${lista(dudaAntes.sort(porNumero))})`] : []),
