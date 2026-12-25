@@ -107,16 +107,16 @@ export function filasDeGanancias(p, anio) {
 
   // Los pagos en orden, y si de cada uno se conoce el año desde el principio: si no, lo acumulado antes de él no se sabe.
   const enOrden = [...filaDe].sort(([, a], [, b]) => a.FEC_PAGO.localeCompare(b.FEC_PAGO) || String(a.FEC_IMPUTACION).localeCompare(String(b.FEC_IMPUTACION)));
-  // El año está completo si hay una corrida con la cuenta en cada mes de Ganancias desde enero, o desde el que ingresó. A mes vencido, enero es
-  // el pago de diciembre: uno especial de enero no alcanza.
-  const principales = tig.filter(f => f.TIPO_CORRIDA === 'principal'), mira = principales.length ? principales : tig;   // con uno o dos empleados no hay corrida principal
-  const vencido = mira.filter(f => mesFiscal(f) > f.FEC_PAGO.slice(0, 7)).length > mira.length / 2;
-  const conCuenta = new Set(mira.filter(f => (mesFiscal(f) > f.FEC_PAGO.slice(0, 7)) === vencido).map(f => Number(mesFiscal(f).slice(5))));
+  // El año está completo si en cada mes de pago hubo una corrida con la cuenta, desde enero (a mes vencido, desde diciembre) o desde el que
+  // ingresó, hasta el anterior al pago. Uno especial de un par de legajos no alcanza, salvo que la empresa tuviera sólo esos.
+  const pagoDe = (f) => f.FEC_PAGO.slice(0, 7), principales = tig.filter(f => f.TIPO_CORRIDA === 'principal'), mira = principales.length ? principales : tig;
+  const vencido = mira.filter(f => mesFiscal(f) > pagoDe(f)).length > mira.length / 2, conCorrida = new Set(principales.map(pagoDe));
+  const activos = (m) => [...p.fases.values()].filter(fs => fs.some(x => x.alta && x.alta <= `${m}-31` && (!x.baja || x.baja >= `${m}-01`))).length;
+  for (const m of new Set(tig.map(pagoDe))) if (activos(m) <= LEGAJOS_DE_UNA_INDIVIDUAL) conCorrida.add(m);
   const ingreso = (l) => (p.fases.get(l) || []).filter(x => x.alta && (!x.baja || x.baja >= `${anio}-01-01`)).map(x => x.alta).sort()[0] ?? '';
   const completo = (f) => {
-    const alta = ingreso(f.legajo), desde = alta >= `${anio}-01-01` ? Number(alta.slice(5, 7)) + (vencido ? 1 : 0) : 1, hasta = Number(mesFiscal(f).slice(5));
-    const propio = !vencido || mesFiscal(f) > f.FEC_PAGO.slice(0, 7);      // el mes de este pago no necesita otra corrida, salvo que sea uno especial de un cliente a mes vencido
-    for (let m = desde; m <= hasta; m++) if (!conCuenta.has(m) && !(propio && m === hasta)) return false;
+    const inicio = vencido ? diciembre : `${anio}-01`, alta = ingreso(f.legajo).slice(0, 7);
+    for (let m = alta > inicio ? alta : inicio; m < pagoDe(f); m = m === diciembre ? `${anio}-01` : `${anio}-${String(Number(m.slice(5)) + 1).padStart(2, '0')}`) if (!conCorrida.has(m)) return false;
     return true;
   };
   for (const f of tig) f.DESDE_EL_PRINCIPIO = completo(f);
@@ -140,7 +140,7 @@ export function filasDeGanancias(p, anio) {
   const { recibos, tipos } = leerRecibos(p, anio);
   if (tig.some(f => f.FEC_PAGO.startsWith(diciembre))) for (const [k, items] of leerRecibos(p, diciembre).recibos) recibos.set(k, items);
   const marcasDe = new Map(meses.map(m => [m, marcas(p, m)]));
-  const tnm = [], cobrado = new Map(), descontado = new Map(), sinBase = new Set();
+  const tnm = [], cobrado = new Map(), gravado = new Map(), descontado = new Map(), sinBase = new Set();
   for (const [k, items] of recibos) {
     if (!filaDe.has(k)) continue;        // el pago se borró, o es de otra empresa
     const [legajo, fec_pago, imput] = k.split('|'), m = marcasDe.get(fec_pago.slice(0, 7));
@@ -156,6 +156,7 @@ export function filasDeGanancias(p, anio) {
     for (const [codigo, importe] of items) {
       // El tope del 35 % es sobre lo que se cobró en el mes: el bono y el aguinaldo van enteros, no por cuotas.
       if (tipos.get(codigo) === 'H' && importe && !m.hayNorma(codigo)) sinBase.add(k);
+      if (tipos.get(codigo) === 'H' && DEL_TOPE.some(t => m.suma(codigo, t))) gravado.set(k, (gravado.get(k) || 0) + importe);
       if (tipos.get(codigo) === 'H' && (DEL_TOPE.some(t => m.suma(codigo, t)) || EN_CASA.test(p.nombreConcepto(codigo)))) cobrado.set(k, (cobrado.get(k) || 0) + importe);
       // El seguro de vida y el de sepelio que salen del recibo se deducen aunque no estén en el F.572 (Control IG, D-052).
       for (const [t, col] of DEL_RECIBO) if (tipos.get(codigo) === 'D' && m.suma(codigo, t)) descontado.set(`${k}|${col}`, (descontado.get(`${k}|${col}`) || 0) + importe);
@@ -176,6 +177,7 @@ export function filasDeGanancias(p, anio) {
     }
   }
   // El tope es del pago: si trae algo imputado a otro mes, lo cobrado va entero en la imputación del mes, que es la que retiene.
+  for (const [k, f] of filaDe) f.GRAVADO_RECIBO = gravado.get(k) || 0;
   for (const [k, f] of filaDe) if (!recibos.has(k) || !DEL_TOPE.every(marcasDe.get(f.FEC_PAGO.slice(0, 7)).hayTotal)) sinBase.add(k);
   const pagos = new Map();
   for (const [k, f] of enOrden) {

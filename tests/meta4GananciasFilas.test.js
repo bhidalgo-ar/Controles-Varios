@@ -229,6 +229,15 @@ const nov = (cambios = {}) => TODOS.map(l => mes(l, 11, ...(cambios[l] || [])));
   const cortado = correr('impuesto', desde(3), { zips });
   assert('sin los primeros pagos del año no cierra en verde: dice qué no se sabe', !cortado.marcadas.length && /3 legajos sin los primeros pagos del año/.test(cortado.fuera) && semaforoTierOf(cortado.s) === 'warn', cortado.fuera);
   assert('ni si falta uno del medio', /3 legajos sin los primeros pagos/.test(correr('impuesto', anio.filter(q => q.dia !== DIA(3)), { zips }).fuera));
+  // El primer pago del archivo es uno especial calculado sin el mes anterior cerrado: de su acumulado no se puede partir.
+  const especialDeJunio = TODOS.map(l => { const q = mes(l, 6); return { ...q, dia: '2026-06-06', recibo: { 1003: 1000 }, acum: { ...q.acum, TOT_CON_IMP: 1000, IMPUESTO: 0, ACM_IMPUESTO: 999999 } }; });
+  for (const period of ['2026-06', '2026-11']) {
+    const c = correr('impuesto', [...especialDeJunio, ...desde(6)].filter(q => q.dia <= `${period}-31`), { zips, period });
+    assert(`un pago especial al principio del archivo no marca a nadie (${period})`, !c.res.filas.length, c.res.filas);
+  }
+  assert('con dos empleados no hay corrida principal, y el año igual está completo', filas(anio.filter(q => q.legajo !== '3' || q.dia >= DIA(6)), { altas: { 3: '2026-06-01' } }).ganancias_tig.every(f => f.DESDE_EL_PRINCIPIO));
+  const enCasa = correr('impuesto', [...anio, ...TODOS.map(legajo => ({ legajo, dia: '2026-11-10', recibo: { 1700: 50000 }, acum: {} }))], { zips });
+  assert('un pago aparte con sólo el reintegro por trabajo en casa no es gravado: no se nombra', !/cobraron algo/.test(enCasa.fuera), enCasa.fuera);
   const deDiciembre = TODOS.map(l => { const q = mes(l, 1); return { ...q, dia: '2026-01-05', gan: '2025-12-31', acum: { ...q.acum, IMPUESTO: 80000 } }; });
   assert('un pago de enero que para Ganancias es de diciembre no cuenta en el año', !correr('impuesto', [...deDiciembre, ...anio], { zips }).res.filas.length);
   const suelto = correr('impuesto', [...anio, { legajo: '2', dia: '2026-11-10', recibo: { 1003: 2000000 }, acum: { TOT_CON_IMP: 2000000 } }], { zips });
