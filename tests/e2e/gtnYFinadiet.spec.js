@@ -216,6 +216,11 @@ test('Piano: el CSV del asiento y el de lo que no entró respetan la búsqueda',
   expect((await bajarCsv(page)).filas).toHaveLength(fichas);
   await buscar(page, 'Sueldos a pagar');
   await expect(visible(page).locator('.ficha:visible')).toHaveCount(1);
+  // Con una sola ficha la tarjeta es más baja que el menú: la última opción igual se tiene que poder tocar.
+  await visible(page).getByRole('button', { name: /Exportar/ }).click();
+  await visible(page).locator('[data-key="copy"]').click({ trial: true, timeout: 5000 });
+  await page.keyboard.press('Escape');
+  await expect(visible(page).locator('[data-key="copy"]')).toBeHidden();
   expect((await bajarCsv(page)).filas).toHaveLength(1);
 
   await solapa(page, 'Planilla');
