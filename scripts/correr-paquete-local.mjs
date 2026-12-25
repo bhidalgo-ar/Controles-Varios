@@ -71,11 +71,11 @@ const CONTROLES = [
   ['m4p_sac', M.runM4pSac, M.summarizeM4pSac, f => f.dif ?? null],
   ['m4p_concepto_falta', M.runM4pConceptoFalta, M.summarizeM4pConceptoFalta, f => f.ultimo ?? null],
   ['m4p_aumento_sin_retro', M.runM4pAumentoSinRetro, M.summarizeM4pAumentoSinRetro, f => f.estimada ?? null],
+  ['m4p_ganancias', M.runM4pGanancias, M.summarizeM4pGanancias, f => f.dif ?? null],
 ];
-/** Los que sólo existen con los reportes de Axton. */
+/** Los que por ahora sólo corren con los reportes de Axton. */
 if (process.argv.includes('axton')) {
-  CONTROLES.push(['m4p_ganancias', M.runM4pGanancias, M.summarizeM4pGanancias, f => f.dif ?? null],
-    ['m4p_ganancias_impuesto', M.runM4pGananciasImpuesto, M.summarizeM4pGananciasImpuesto, f => f.efecto ?? null],
+  CONTROLES.push(['m4p_ganancias_impuesto', M.runM4pGananciasImpuesto, M.summarizeM4pGananciasImpuesto, f => f.efecto ?? null],
     ['m4p_ganancias_variaciones', M.runM4pGananciasVariaciones, M.summarizeM4pGananciasVariaciones, f => f.dif ?? null]);
 }
 
@@ -156,7 +156,7 @@ if (args.sistema === 'axton') {
   const carpetaAxton = leerCarpetaAxton(nombres.map(n => ({ name: n, bytes: new Uint8Array(readFileSync(join(args.carpeta, n))) })));
   const topes = args.topes ? JSON.parse(readFileSync(resolve(args.topes), 'utf8')) : [];
   const armado = armarTablasAxton(carpetaAxton, { period: args.period, legajoKeyMode: args['clave-legajo'], cliente: args.cliente, topes });
-  carga = { tablas: armado.tablas, faltantesPorTabla: armado.faltantesPorTabla, cortadas: {}, errores: carpetaAxton.errores, resumen: null };
+  carga = { sistema: 'axton', tablas: armado.tablas, faltantesPorTabla: armado.faltantesPorTabla, cortadas: {}, errores: carpetaAxton.errores, resumen: null };
   parametros = parametrosParaAxton(parametros, armado);
   parametrosDe += ', sólo los que valen en Axton';
   // Los avisos nombran legajos: por consola va sólo la cantidad.

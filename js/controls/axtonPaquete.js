@@ -18,7 +18,7 @@
 
 import { makeLegajoKey } from '../utils/legajo.js';
 import { leerLiquidacion, mesTxt } from '../parsers/axtonPaqueteParser.js';
-import { NECESIDADES, META4_ANCLAS, evaluarNecesidades } from './meta4Paquete.js';
+import { necesidadesDe, META4_ANCLAS, evaluarNecesidades } from './meta4Paquete.js';
 import { ES_SAC, renglonesDelConcepto } from './axtonGanancias.js';
 import { tigDeAxton } from './axtonGananciasTig.js';
 
@@ -518,7 +518,7 @@ export function parametrosParaAxton(parametros, armado) {
  */
 export function evaluarAxton(controlId, { armado, carga, paquete, period, archivos = {} }) {
   const no = (motivos) => ({ estado: 'no_puede', motivos, sinMirar: [], pide: [], faltanArchivos: [], pedirDeNuevo: false });
-  const nec = NECESIDADES[controlId];
+  const nec = necesidadesDe(controlId, 'axton');
   if (TODAVIA_NO_AXTON[controlId] || !nec) return no([TODAVIA_NO_AXTON[controlId] || 'no hay definición de qué necesita']);
   const sinMes = Array.from({ length: nec.meses }, (_, k) => mesMenos(period, k)).filter(m => !paquete.tieneMes(m)).reverse();
   // Uno que se subió y no entró no falta: el aviso de arriba dice qué tiene.
@@ -547,7 +547,7 @@ export function evaluarAxton(controlId, { armado, carga, paquete, period, archiv
     && archivos.acreditacion.every(a => a.mes && a.mes !== period && a.mes !== mesMenos(period, -1));
   if (deOtroMes) return no([`el listado de acreditación es de ${lista([...new Set(archivos.acreditacion.map(a => mesTxt(a.mes)))])}: hace falta el de ${mesTxt(period)}`]);
 
-  const e = evaluarNecesidades(controlId, carga, paquete, period, archivos);
+  const e = evaluarNecesidades(controlId, { ...carga, sistema: 'axton' }, paquete, period, archivos);
   if (!['listo', 'listo_con_menos'].includes(e.estado)) return e;
   const sinMirar = salvedadesAxton(controlId, armado, period, e.sinMirar);
   return { ...e, estado: sinMirar.length ? 'listo_con_menos' : 'listo', sinMirar };

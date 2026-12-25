@@ -121,6 +121,11 @@ export const PAQUETE_TABLAS = {
     label: 'Contabilidad desglosada (líneas del asiento por legajo y concepto)',
     columnas: ['ID_EMPLEADO', 'FEC_PAGO', 'ID_CONCEPTO', 'DEBE', 'HABER'],
   },
+  // Los conceptos del recibo, uno por fila: lo liquidado del 26 (meta4Ganancias.js). TIPO: H haber, D descuento, U unidades.
+  i_acumulado: {
+    label: 'Conceptos del recibo por legajo y pago (el 26 los compara con lo que tomó Ganancias)',
+    columnas: ['ID_EMPLEADO', 'FEC_PAGO', 'FEC_IMPUTACION', 'ID_CONCEPTO', 'IMPORTE', 'TIPO'],
+  },
   // Las que siguen las usa la versión 3 del script de controles y el portero las
   // sumó después (`extra: true`): un paquete viejo no las trae. Si vienen, los
   // controles las usan; si no, corren con lo que hay y lo dicen en los resultados.
@@ -632,7 +637,7 @@ const normTxt = (x) => String(x ?? '').toUpperCase().normalize('NFD').replace(/[
  * Lee la lista de archivos soltados y arma la carga: tablas reconocidas,
  * columnas que faltan, resumen.json y lo que no se pudo leer. El acumulado
  * largo se lee por partes y se guarda ya sumado (`nuevoAcumulado`); las tablas
- * que esta versión no usa no se leen (i_acumulado pesa varios MB).
+ * que esta versión no usa no se leen.
  *
  * @param {{ name: string, text: () => Promise<string>, stream?: Function, size?: number }[]} files
  * @param {{ onProgress?: (archivo: string, fraccion: number) => void, carpeta?: string|null }} [opts]

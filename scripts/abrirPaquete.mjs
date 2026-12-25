@@ -20,7 +20,7 @@ const archivosDe = (dir) => contenido(dir).filter(x => !esCarpeta(x));
 const carpetasDe = (dir) => contenido(dir).filter(esCarpeta);
 
 // Lo que la extracción deja siempre y ningún control usa: avisarlo en cada corrida tapa lo que sí hay que mirar.
-const SIEMPRE_AFUERA = new Set(['extraccion.log', 'val_contrato', 'val_conv_categ', 'i_acumulado', 'iacum_conceptos_13m', 'siradig_adicional', 'hist_categor']);
+const SIEMPRE_AFUERA = new Set(['extraccion.log', 'val_contrato', 'val_conv_categ', 'iacum_conceptos_13m', 'siradig_adicional', 'hist_categor']);
 
 const norm = (x) => String(x ?? '').toUpperCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[^A-Z0-9]/g, '');
 

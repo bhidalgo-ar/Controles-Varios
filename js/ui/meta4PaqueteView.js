@@ -198,7 +198,7 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
       period: state.period, legajoKeyMode: client.legajoKeyMode, cliente: client.code,
       topes: Object.entries(topes).map(([mes, valor]) => ({ desde: `${mes}-01`, valor })).filter(t => t.desde.startsWith(state.period)),
     });
-    state.carga = { tablas: state.armado.tablas, faltantesPorTabla: state.armado.faltantesPorTabla, cortadas: {}, errores: junto.errores,
+    state.carga = { sistema: 'axton', tablas: state.armado.tablas, faltantesPorTabla: state.armado.faltantesPorTabla, cortadas: {}, errores: junto.errores,
       avisos: [], noUsadas: [], resumen: null, carpeta: null, leidos: junto.leidos };
     state.paquete = armarPaquete(state.armado.tablas, { legajoKeyMode: client.legajoKeyMode, empresas: [], parametros: parametrosParaAxton(parametros, state.armado) });
   }

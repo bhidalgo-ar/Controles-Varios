@@ -6152,6 +6152,18 @@ lo que Ganancias tomó.
 
 **Lo que se resigna:** con un Reporte de conceptos viejo salen marcados todos los legajos que cobraron un concepto cambiado después. La fila lo dice.
 
+## D-187 — Ganancias en Meta4: un solo control para los dos sistemas, y el aporte sobre el SAC se controla al cierre
+
+**Fecha:** 25/12/2026 · **Decidió:** Willy, que los controles de Ganancias sean idénticos para el usuario de Meta4 y de Axton; la sesión, el resto.
+
+- **Es el mismo control (`m4p_ganancias`), no uno por sistema.** Cambia la cuenta y lo que pide de cada carga (`necesidadesDe(control, sistema)`).
+- **El aporte sobre el SAC no se marca en el mes en las bases que lo toman al final, y se controla en el último pago del año o de la baja.** Dar por buena
+  la diferencia sin mirar el cierre tapaba casos reales: en un cliente, cinco bajas de diciembre a las que Ganancias nunca les tomó ese aporte.
+- **Cuál de las dos formas usa la base sale de los datos del mes, no de una lista de clientes.**
+- **Lo que se lee de la misma tabla en los dos lados se dice que no queda controlado.** En una base es toda la cuota sindical.
+
+**Lo que se resigna:** una baja con la final pagada el mes siguiente sale marcada hasta que esté esa final. La fila lo aclara.
+
 ## D-188 — Ganancias se recalcula igual para Meta4 y para Axton, y sin el F.572 no cierra en verde
 
 **Fecha:** 25/12/2026 · **Decidió:** Willy el alcance («que sean idénticos para el usuario de ambos sistemas»); la sesión, el resto.

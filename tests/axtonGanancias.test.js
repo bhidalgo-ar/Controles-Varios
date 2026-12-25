@@ -102,7 +102,7 @@ function correr({ recibos = EN_REGLA, tomado = TOMADO, archivos, conceptos = con
   ];
   const carpeta = leerCarpetaAxton(files);
   const armado = armarTablasAxton(carpeta, { period: '2026-11', legajoKeyMode: clave });
-  const carga = { tablas: armado.tablas, faltantesPorTabla: {}, leidos: carpeta.leidos };
+  const carga = { sistema: 'axton', tablas: armado.tablas, faltantesPorTabla: {}, leidos: carpeta.leidos };
   const paquete = armarPaquete(armado.tablas, { legajoKeyMode: clave });
   const estado = evaluarAxton('m4p_ganancias', { armado, carga, paquete, period: '2026-11' });
   const res = resultadoEnAxton('m4p_ganancias', runM4pGanancias([], [], { paquete, period: '2026-11', carga }), armado, '2026-11');

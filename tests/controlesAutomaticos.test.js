@@ -83,14 +83,14 @@ try {
   assert('termina bien', r.codigo === 0, r.todo);
   assert('deja el Excel en la carpeta de las corridas: cliente, mes, tipo y versión', excels(dir).join() === 'SPORTLINE 2026-11 Mensual v1.xlsx', excels(dir));
   assert('en la carpeta del paquete no toca nada', !readdirSync(dir).some(n => n.endsWith('.xlsx')));
-  assert('la consola es una sola línea, la que copia el portero', /^CONTROLES: corrieron \d+ de 24, 2 en rojo y \d+ en amarillo \(2 legajos para revisar\), \d+ sin controlar\. Detalle: SPORTLINE 2026-11 Mensual v1\.xlsx$/.test(r.todo.trim()), r.todo);
+  assert('la consola es una sola línea, la que copia el portero', /^CONTROLES: corrieron \d+ de 25, 2 en rojo y \d+ en amarillo \(2 legajos para revisar\), \d+ sin controlar\. Detalle: SPORTLINE 2026-11 Mensual v1\.xlsx$/.test(r.todo.trim()), r.todo);
 
   const x = await leer(join(corridasDe(dir), excels(dir)[0]));
   const res = x.Resumen;
   const de = (nombre) => res.find(f => f[0] === nombre);
   assert('el resumen dice cliente, período y todas las empresas', de('Cliente')[1] === 'Sportline' && de('Período')[1] === 'Noviembre 2026' && de('Empresas')[1] === 'todas (A, B)', res.slice(0, 6));
   assert('el resumen avisa que el cliente no tiene parámetros', /norma/.test(de('Parámetros del cliente')[1]));
-  assert('están los 24 controles, corran o no', Object.values(CONTROL_REGISTRY).filter(c => c.paquete && !c.scopeMeta.soloPaqueteAxton).every(c => de(c.label)));
+  assert('están los 25 controles, corran o no', Object.values(CONTROL_REGISTRY).filter(c => c.paquete && !c.scopeMeta.soloPaqueteAxton).every(c => de(c.label)));
   assert('Variación de netos: 3 evaluados, 2 para revisar', de('Variación de netos').slice(1, 4).join() === 'Rojo,3,2', de('Variación de netos'));
   assert('Datos bancarios: 3 evaluados, 1 para revisar', de('Datos bancarios').slice(1, 4).join() === 'Rojo,3,1', de('Datos bancarios'));
   assert('el que espera el archivo del banco sale "Sin controlar" y dice qué falta, sin ceros',
@@ -145,7 +145,7 @@ try {
   mkdirSync(join(conArchivos, 'banco'));
   for (const n of ['planilla/~$Novedades.xlsx', 'planilla/desktop.ini', 'planilla/notas.txt', 'Novedades sueltas.xlsx', 'conceptos (1).csv']) writeFileSync(join(conArchivos, n), 'x');
   // Lo que la extracción deja siempre y ningún control usa no se avisa: repetido en cada corrida, tapa lo demás.
-  for (const n of ['extraccion.log', 'val_contrato.csv', 'i_acumulado.csv']) writeFileSync(join(conArchivos, n), 'x');
+  for (const n of ['extraccion.log', 'val_contrato.csv']) writeFileSync(join(conArchivos, n), 'x');
   const rc = correr(conArchivos);
   const c = (await leer(join(corridasDe(conArchivos), excels(conArchivos)[0]))).Resumen;
   const quedaron = c.map(f => f[0]).filter(t => /^Quedó afuera/.test(t));
