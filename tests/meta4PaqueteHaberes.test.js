@@ -133,6 +133,15 @@ for (const id of ['m4p_sac', 'm4p_concepto_falta', 'm4p_aumento_sin_retro']) {
   assert('SAC: en julio, el ajuste pendiente de junio es real y lo demás no se repite', pend.filas.length === 1 && pend.filas[0].legajo === '11' && pend.filas[0].sugerencia === 'real', pend.filas);
   assert('SAC: ...y si se pagó, no aparece', julio(paga('11', '2026-07', { AJU1: 50000 })).conteos.alertas === 0);
 
+  // Con centavos: a quien cobró de más no le "falta un ajuste".
+  const deMas = correr(runM4pSac, { ...BASE, fases_alta: [fase('1', '2020-01-01', '2026-05-15')], acumulado_largo: [...semestre('1', 1000000.33, { '2026-05': 700000, '2026-06': null }),
+    ...paga('1', '2026-05', { BASE_SAC: -300000 }, '2026-04', '2026-05-31'), ...paga('1', '2026-05', { SACE1: 375000.12 }, '2026-05', '2026-05-31')] }, { period: '2026-05' });
+  assert('SAC: nunca reclama un ajuste negativo', !deMas.filas.some(x => x.caso === 'falta el ajuste del SAC' && x.dif > 0), deMas.filas);
+
+  // La baja de quien estaba de licencia: el mes no tiene base, el semestre sí.
+  const lic = correr(runM4pSac, { ...BASE, fases_alta: [fase('1', '2020-01-01', '2026-04-30')], acumulado_largo: ['2026-01', '2026-02'].flatMap(m => paga('1', m, { BASE_SAC: 1000000 })).concat(paga('1', '2026-03', { SUELDO: 10 }), paga('1', '2026-04', { SUELDO: 10 })) }, { period: '2026-04' });
+  assert('SAC: la baja sin SAC se marca aunque el mes de la baja no tenga base', lic.filas[0]?.caso === 'no cobró SAC' && lic.filas[0].sugerencia === null, lic);
+
   // Una liquidación final de marzo sin SAC.
   const baja = correr(runM4pSac, { ...BASE, fases_alta: [fase('1', '2020-01-01', '2026-03-31')], acumulado_largo: paga('1', '2026-01', { BASE_SAC: 1000000 }).concat(paga('1', '2026-02', { BASE_SAC: 1000000 }), paga('1', '2026-03', { BASE_SAC: 1000000 })) }, { period: '2026-03' });
   assert('SAC: una baja sin SAC en la liquidación final se marca en cualquier mes', baja.filas[0]?.caso === 'no cobró SAC' && baja.filas[0].dif === -250000 && baja.filas[0].obs.includes('2026-03-31'), baja);
