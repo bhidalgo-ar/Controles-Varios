@@ -6352,7 +6352,8 @@ Los nombres de columna que cambian de una base a otra se agregan a la lista de e
   legajo y cantidad para ninguno, lo es para todos: el que no da es una diferencia. Antes salían «sin una medida en común» y el legajo no contaba.
 - **El Importador no junta dos importes distintos.** `2$500` y `3$500` son `5$500`; `1$500` y `1$300` salían `2$800`, que Axton paga 1.600. Ahora no viajan, se
   listan para cargar en dos renglones y el legajo cuenta. Reemplaza la suma de importes de las columnas repetidas.
-- **Una planilla sin códigos se acepta por nombre** y sale sin controlar. Si la que no los trae es el importador ya armado, no hay comparación y no hay verde.
+- **Una planilla sin códigos se acepta por nombre** y sale sin controlar. Si la que no los trae es el importador ya armado, no hay comparación y no hay verde;
+  tampoco si lo que quedó sin comparar es uno de varios archivos o una columna sin código con datos.
 - **Un comentario en «Observaciones» no marca al legajo.** La columna se lista y no deja salir en verde.
 
 **Descartado:** escribir `1$800` (pierde la cantidad) y generar dos renglones del mismo legajo sin saber si Axton los suma.

@@ -178,6 +178,16 @@ export function columnasConDatos(meta, cfg = {}) {
     .map(c => ({ ...c, celdasCargadas: (c.celdasCargadas || 0) - enCero(c) })).filter(c => c.celdasCargadas > 0);
 }
 
+/** Del importador ya armado, lo que se cargó y no entra en la comparación: un archivo entero sin códigos, o columnas sin código con datos. */
+function loQueNoSeMiroDelArmado(meta, rows, cfg) {
+  if (!meta) return [];
+  const conNovedades = new Set(rows.map(r => r.planilla ?? 0));
+  const enteros = (meta.planillas || []).flatMap((p, i) => (conNovedades.has(i) ? [] : [i]));
+  return [...enteros.map(i => `el archivo ${meta.planillas[i].archivo}, que no trae ninguna novedad con código`),
+    ...columnasConDatos(meta, cfg).filter(c => !enteros.includes(c.planilla))
+      .map(c => `la columna ${c.letra}${c.rotulo ? ` «${c.rotulo}»` : ''}${c.archivo ? ` de ${c.archivo}` : ''}, que tiene datos y no tiene código`)];
+}
+
 /** rótulo normalizado → código que confirmó el analista, sin los rótulos que dejó afuera. */
 function codigosPorRotulo(cfg) {
   const excluidos = new Set((cfg.rotulosExcluidos || []).map(normalizarRotulo));
@@ -532,6 +542,7 @@ export function runNovedadesImportador(novRows, _tabRows, mapping) {
     partidas.map(([r]) => `${keyFn(r.legajo)}|${r.codigo}`));
   // Se cargó y no trae ninguna novedad con código: tampoco hay comparación, y el analista cree que sí.
   const armadoSinNovedades = Boolean(mapping.f2ArmadoMeta) && !armadoRows.length;
+  const armadoSinMirar = armadoSinNovedades ? [] : loQueNoSeMiroDelArmado(mapping.f2ArmadoMeta, armadoRows, cfg);
   if (contra) {
     contra.otraUnidad = legajosEnOtraUnidad(filas, varias ? planillas.map(p => p.meta) : [meta], mapping.f2ArmadoRows, mapping.f2ArmadoMeta, keyFn);
     for (const l of contra.otraUnidad) contra.legajosConDif.add(l.clave);
@@ -579,6 +590,7 @@ export function runNovedadesImportador(novRows, _tabRows, mapping) {
     columnasSumadas,
     contra,
     armadoSinNovedades,
+    armadoSinMirar,
     avisos: [...(meta.avisos || []), ...avisosControl],
     summary: {
       legajos:            filas.length,
@@ -629,7 +641,10 @@ const plataDe = ({ cantidad, importe }) => (importe === null || importe === unde
 function enUnaCelda(rows) {
   const dicen   = rows.filter(r => !esCero(r));
   const conPlata = dicen.filter(r => r.importe !== null);
-  if (!conPlata.length) return { cantidad: sumaNullable(rows.map(r => r.cantidad)), importe: sumaNullable(rows.map(r => r.importe)) };
+  if (!conPlata.length) {   // el importe de un «$0» no se le pega a las 8 horas de la otra celda: «8$0» paga cero
+    const cuentan = dicen.length ? dicen : rows;
+    return { cantidad: sumaNullable(cuentan.map(r => r.cantidad)), importe: sumaNullable(cuentan.map(r => r.importe)) };
+  }
   if (conPlata.length < dicen.length) return null;                                   // 8 horas y «1$500»
 
   const conCantidad = conPlata.filter(r => !r.cantidadPuesta && r.cantidad !== null);
@@ -1045,6 +1060,7 @@ export function summarizeNovedadesImportador(results) {
   if (results.armadoSinNovedades) {
     insights.push({ type: 'warning', label: 'el importador ya armado no trae ninguna novedad con código', value: '—' });
   }
+  for (const x of results.armadoSinMirar || []) insights.push({ type: 'warning', label: `del importador ya armado no se comparó ${x}`, value: '—' });
   if (s.filasSinLegajo > 0) {
     insights.push({ type: 'warning', label: 'filas con datos sin legajo', value: s.filasSinLegajo });
   }
@@ -1102,7 +1118,8 @@ export function summarizeNovedadesImportador(results) {
     ? `${s.parecenPlata} concepto${s.parecenPlata === 1 ? ' parece' : 's parecen'} plata y viaja${s.parecenPlata === 1 ? '' : 'n'} como cantidad`
     : '';
   // El que cargó el armado espera una comparación: si no se pudo hacer, no sale en verde.
-  const sinArmado = results.armadoSinNovedades ? 'no se comparó contra el importador ya armado, que no trae ninguna novedad con código' : '';
+  const sinArmado = results.armadoSinNovedades ? 'no se comparó contra el importador ya armado, que no trae ninguna novedad con código'
+    : results.armadoSinMirar?.length ? `del importador ya armado no se comparó ${enumerar(results.armadoSinMirar)}` : '';
   const cobertura = coverageFlags({ compared: s.celdasEnF2, uncompared: afuera || sumadas || enVarias || plata || sinArmado ? 1 : 0 });
 
   // Los legajos que hay que mirar, como filas y no sólo como conteo: es lo que
@@ -1249,7 +1266,7 @@ export function renderNovedadesImportadorResults(results, container) {
         title: `Ninguna novedad entró al importador: ${problemas} ${problemas === 1 ? 'cosa quedó' : 'cosas quedaron'} afuera.`,
         body: 'El archivo saldría vacío. Revisá abajo el motivo de cada una, y si es la planilla correcta.',
       } : {
-        tone: !s.cuadraImporte || !s.cuadraCantidad ? 'error' : (problemas > 0 || contraDif > 0 || s.contraOtraUnidad > 0 || s.novedadesSumadas > 0 || s.legajosEnVarias > 0 || s.parecenPlata > 0 || results.armadoSinNovedades) ? 'warn' : 'info',
+        tone: !s.cuadraImporte || !s.cuadraCantidad ? 'error' : (problemas > 0 || contraDif > 0 || s.contraOtraUnidad > 0 || s.novedadesSumadas > 0 || s.legajosEnVarias > 0 || s.parecenPlata > 0 || results.armadoSinNovedades || results.armadoSinMirar?.length > 0) ? 'warn' : 'info',
         title: !s.cuadraImporte || !s.cuadraCantidad
           ? 'El importador no cuadra contra la planilla: no lo subas sin revisar.'
           : problemas > 0
@@ -1266,10 +1283,12 @@ export function renderNovedadesImportadorResults(results, container) {
                   ? `${armado}, con ${s.legajosEnVarias} legajo${s.legajosEnVarias === 1 ? '' : 's'} en más de una planilla.`
                 : results.armadoSinNovedades
                   ? `${armado}, sin comparar contra el que ya estaba armado.`
+                : results.armadoSinMirar?.length > 0
+                  ? `${armado}, comparado sólo en parte contra el que ya estaba armado.`
             : `${armado}: ${s.legajos} legajo${s.legajos === 1 ? '' : 's'} y ${s.conceptos} concepto${s.conceptos === 1 ? '' : 's'}, ${aProposito(s) ? `con ${aProposito(s)} celda${aProposito(s) === 1 ? '' : 's'} afuera a propósito` : 'sin nada afuera'}.`,
         body: `${esc(uoTexto(results))} · ${s.celdasEnF2} novedad${s.celdasEnF2 === 1 ? '' : 'es'} entran al F2. `
           + (results.contra
-            ? `Comparado contra el importador ya armado: ${contraDif} novedad${contraDif === 1 ? '' : 'es'} no coincide${contraDif === 1 ? '' : 'n'}. `
+            ? `Comparado contra el importador ya armado: ${contraDif} novedad${contraDif === 1 ? '' : 'es'} no coincide${contraDif === 1 ? '' : 'n'}. ${results.armadoSinMirar?.length ? `No se comparó ${esc(enumerar(results.armadoSinMirar))}. ` : ''}`
             : results.armadoSinNovedades ? `${ARMADO_SIN_NOVEDADES} ` : '')
           + 'Revisá abajo qué entra y qué quedó afuera antes de descargarlo.',
       });
@@ -1774,8 +1793,8 @@ export function chequeosDelArmado(results) {
     ...(results.contra ? [{
       label: 'Coincide con el importador ya armado',
       ok: results.contra.difiere.length === 0 && results.contra.soloGenerado.length === 0
-          && results.contra.soloArmado.length === 0 && !results.contra.otraUnidad?.length,
-      detail: `${results.contra.coincide.length} novedades coinciden`,
+          && results.contra.soloArmado.length === 0 && !results.contra.otraUnidad?.length && !results.armadoSinMirar?.length,
+      detail: `${results.contra.coincide.length} novedades coinciden${results.armadoSinMirar?.length ? `; no se comparó ${enumerar(results.armadoSinMirar)}` : ''}`,
     }] : results.armadoSinNovedades ? [{
       label: 'Comparado contra el importador ya armado', ok: false, detail: ARMADO_SIN_NOVEDADES,
     }] : [{
