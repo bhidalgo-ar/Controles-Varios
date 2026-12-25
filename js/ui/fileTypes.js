@@ -104,7 +104,7 @@ import { parseCostoTotal, autoDetectCostoTotalMapping, detectHeadersCostoTotal, 
 import { parseConta, mergeContaFiles } from '../parsers/contaExcel.js';
 import { parseContaNeteo, detectHeaders as detectHeadersContaNeteo } from '../parsers/contaNeteoParser.js';
 import { parseAcreditaciones } from '../parsers/acreditacionesParser.js';
-import { parseAcumuladores } from '../parsers/acumuladoresParser.js';
+import { parseAcumuladores, detectHeaders as detectHeadersAcumuladores } from '../parsers/acumuladoresParser.js';
 import {
   parseFinadietAsiento,
   detectHeaders as detectHeadersFinadietAsiento,
@@ -712,7 +712,7 @@ export const FILE_TYPES = {
     siglas: ['ACUMULADORES', 'REPACUMULADORES'],
     dropHint: ' (uno por mes)',
     parse: parseAcumuladores,
-    detectHeaders: detectHeadersXlsx,
+    detectHeaders: detectHeadersAcumuladores,
     autoDetect: null,
     meta: metaRegistros,
     flow: 'multi-periodo',

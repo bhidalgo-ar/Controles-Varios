@@ -21,7 +21,7 @@ import * as ExcelJSmod from 'exceljs';
 globalThis.XLSX = XLSXmod.utils ? XLSXmod : XLSXmod.default;
 
 const { CONTROL_REGISTRY } = await import('./js/controls/registry.js');
-const { parseAcumuladores } = await import('./js/parsers/acumuladoresParser.js');
+const { parseAcumuladores, detectHeaders } = await import('./js/parsers/acumuladoresParser.js');
 const { exportAcumuladoresToXlsx } = await import('./js/controls/acumuladoresGanancias.js');
 
 let ok = 0, fail = 0;
@@ -511,6 +511,17 @@ assert('con todos los chequeos apagados, no hay issues ni coherenceChecks',
   const tabla = [H, ...[fila('1', 'SANGUINETTI JAVIER', 1100, '', '1.234,56')]].map(r => `<tr>${r.map(c => `<td>${c ?? ''}</td>`).join('')}</tr>`).join('');
   const html = new TextEncoder().encode(`<span>BANFIELD SA - Acumuladores</span><table>${tabla}</table>`).buffer;
   assert('y en el .xls de Axton, con el título del reporte arriba', parseAcumuladores(html).parsedRows[0].valor === 1234.56);
+
+  // El equipo guarda adelante una tabla dinámica: se lee la hoja que tiene el crudo, y la muestra es de esa misma hoja.
+  const conDinamica = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(conDinamica, XLSX.utils.aoa_to_sheet([['Suma de Valor', 'Etiquetas'], ['Etiquetas', '1100'], ['1', 5]]), 'Dinamica');
+  XLSX.utils.book_append_sheet(conDinamica, XLSX.utils.aoa_to_sheet([H, fila('1', 'SANGUINETTI JAVIER', 1100, null, 900)]), 'Crudo');
+  const dos = XLSX.write(conDinamica, { type: 'array', bookType: 'xlsx' });
+  assert('con otra hoja adelante se lee la que trae Legajo, Nro y Valor, y se dice cuál', parseAcumuladores(dos).parsedRows[0].valor === 900
+    && /se leyó sólo .*Crudo/.test(parseAcumuladores(dos).parseMetadata.warnings.join()) && detectHeaders(dos).headers[0] === 'Legajo');
+  let web = '';
+  try { parseAcumuladores(new TextEncoder().encode('<html xmlns:x="urn"><frameset rows="*"></frameset></html>').buffer); } catch (e) { web = e.message; }
+  assert('la página web de Excel sin datos dice qué hacer', /página web que exporta Axton y no trae los datos/.test(web));
 
   const roto = leer(libro([
     fila('1', 'SANGUINETTI JAVIER', 1100, 'SUMA', 600000), fila('1', 'SANGUINETTI JAVIER', 1100, null, 'S/D'), fila('1', 'SANGUINETTI JAVIER', 1150, null, 300),

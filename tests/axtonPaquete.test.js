@@ -323,6 +323,11 @@ assert('lo que el control ya declaraba que no mira no se pierde ni se repite', d
   assert('Concepto que falta corre con los reportes de Axton', !falta.error && falta.conteos.evaluados === 3 && falta.conteos.alertas === 1 && falta.filas[0].legajo === '1' && /^1100 /.test(falta.filas[0].concepto), falta);
   const banco = runM4pBancarios([], [], map);
   assert('Datos bancarios ve la misma cuenta en dos legajos', banco.filas.filter(f => f.repetido === 'cbu').map(f => f.legajo).sort().join() === '1,3', banco.filas);
+  const enAxton = (datosPago) => runM4pBancarios([], [], { ...map, paquete: armarPaquete({ ...a.tablas, datos_pago: datosPago }, { parametros: a.parametros }), carga: { sistema: 'axton', tablas: a.tablas } });
+  const vacias = enAxton([]), falta1 = enAxton(a.tablas.datos_pago.filter(r => String(r.ID_EMPLEADO) !== '2'));
+  assert('si el Tabulado trae el banco y el CBU vacíos para todos, es un aviso solo y no una alerta por legajo (D-201)', vacias.filas.length === 1 && vacias.filas[0].aviso && !vacias.filas[0].alerta
+    && /^3 de 3 legajos sin banco ni CBU/.test(vacias.filas[0].obs) && vacias.fueraDeLegajo.length === 1 && vacias.conteos.alertas === 0, vacias);
+  assert('…y si le falta a uno, se marca ese legajo', falta1.filas.some(f => f.legajo === '2' && f.alerta && f.obs === 'Sin dato de pago vigente') && falta1.fueraDeLegajo.length === 0, falta1.filas);
   assert('el SAC recalculado y el aumento sin retroactivo dicen por qué no corren', /base del SAC/.test(a.noCorren.m4p_sac) && /Reporte de Conceptos/.test(a.noCorren.m4p_aumento_sin_retro) && !a.noCorren.m4p_concepto_falta, a.noCorren);
   assert('Concepto que falta no corre si del mes vino sólo un Tabulado al que le faltan haberes', /sólo el Tabulado/.test(armar(carpetaDe('2026-11')).a.noCorren.m4p_concepto_falta || ''));
 }
