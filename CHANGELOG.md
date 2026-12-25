@@ -16,6 +16,10 @@ escribe ahí, uno por mes. En un cliente de Meta4 que está pasando a Axton se l
 El lector acepta además los archivos de Piano: el Tabulado sin fecha de pago (toma el último día del mes), el Totales de Concepto que no dice el mes
 (lo saca del Tabulado con el mismo neto) y el listado con «Neto a Acreditar». Los tres casos se avisan.
 
+### fix(scripts): el comparador de versiones avisa cuando una carpeta está vacía — 2026-12-24
+
+Una carpeta de cliente sin archivos se salteaba en silencio y parecía probada. Ahora sale en «No se pudieron comparar».
+
 ### fix(paquete-meta4): Valores forzados no marca a cada legajo cuando Meta4 calcula el concepto con otros — 2026-12-24
 
 Si el valor cargado no coincide con lo liquidado en ningún legajo y la fórmula de Meta4 calcula ese concepto con otros, sale **un aviso por concepto**
