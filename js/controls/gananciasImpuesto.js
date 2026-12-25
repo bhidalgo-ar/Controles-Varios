@@ -261,6 +261,8 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
     const r = conCalculo.at(-1) || delMes.at(-1), legajo = p.keyFn(r.legajo);
     const poner = (extra) => filas.push({ legajo, paso: '', corresponde: null, sistema: null, dif: null, efecto: null, caso: '', obs: '', alerta: true, ...extra });
     const sinComparar = (motivo, extra = {}) => poner({ paso: 'Sin comparar', caso: 'falta un dato', sinComparar: true, obs: `Sin comparar: ${motivo}.`, ...extra });
+    const duda = delMes.find(f => f.DUDA)?.DUDA;
+    if (duda) { cuenta.evaluados++; sinComparar(duda); continue; }
     const mesF = mesFiscal(r);
     if (mesF && String(r.FECHA_PAGO_IG_ST).slice(0, 4) !== String(anio)) { cuenta.evaluados++; sinComparar(`para Ganancias el pago es de ${String(r.FECHA_PAGO_IG_ST).slice(0, 4)}: va con las tablas de ese año`); continue; }
     if (mesF && mesF !== mesDe(r.FEC_PAGO)) cuenta.mesVencido = true;
@@ -271,7 +273,7 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
       cuenta.evaluados++; cuenta.otroAgente++;
       const suma = delMes.reduce((a, f) => ((f.IMPUESTO ?? null) === null || a === null ? null : a + f.IMPUESTO), 0);
       if (suma === null) sinComparar('eligió a otro empleador como agente de retención, y no se sabe si acá se le retuvo');
-      else if (difiere(suma)) poner({ paso: 'Retención del mes', corresponde: 0, sistema: centavos(suma), dif: centavos(suma), efecto: centavos(suma), caso: 'eligió otro agente de retención', obs: 'En el F.572 eligió a otro empleador como agente de retención, y acá se le retuvo.' });
+      else if (difiere(suma)) poner({ paso: 'Retención del mes', corresponde: 0, sistema: centavos(suma), dif: centavos(suma), efecto: centavos(suma), caso: 'eligió otro agente de retención', obs: `En el F.572 eligió a otro empleador como agente de retención, y acá se le ${suma > 0 ? 'retuvo' : 'devolvió'}.` });
       continue;
     }
     if (!conCalculo.length) {
@@ -313,7 +315,7 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
     if (!ba) { sinComparar('faltan los aportes del mes'); continue; }
     const cargas = cargasDe(r);
     const sis = conLoTomado(r, mes, anio, modo);
-    const faltas = conCalculo.filter(f => f.DUDA).map(f => f.DUDA).slice(0, 1);   // lo que impide decir que está bien; se juntan todas antes de dar por comparada a la persona
+    const faltas = [];                    // lo que impide decir que está bien; se juntan todas antes de dar por comparada a la persona
 
     // Lo retenido antes, y el tope del 35 % de lo cobrado en el mes. En la anual y en la final no hay tope.
     const retenido = conCalculo.reduce((a, x) => a + x.IMPUESTO, 0);
@@ -365,7 +367,7 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
 
     const avisar = (paso, caso, obs, extra = {}) => poner({ paso, caso, obs, alerta: false, aviso: true, ...extra });
     if (!propia && !usoTabla(mes)) avisar('Deducciones', 'usó otra tabla, sin efecto en el impuesto del mes', `${queTabla()} Este mes el impuesto da igual.`);
-    if (bajaVieja && mes !== ANUAL) avisar('Pago posterior a la baja', 'tablas del mes después de una baja', `Tuvo la baja en ${nombreTabla(Number(mesBaja.slice(5)))} y este pago se calculó con las tablas de ${nombreTabla(mesF)} y el tope del 35 %. Confirmá que sea el criterio.`);
+    if (bajaVieja && mes !== ANUAL && usoTabla(mes)) avisar('Pago posterior a la baja', 'tablas del mes después de una baja', `Tuvo la baja en ${nombreTabla(Number(mesBaja.slice(5)))} y este pago se calculó con las tablas de ${nombreTabla(mesF)}, no con las del año entero. Confirmá que sea el criterio.`);
     if (finalConTablaDelMes) avisar('Liquidación final', 'tablas del mes en una baja', `Es una liquidación final y el sistema usó las tablas de ${nombreTabla(mesF)}, no las anuales. Confirmá que sea el criterio.`);
 
     // 2. La cuenta con lo que declaró en el F.572.
@@ -427,7 +429,7 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
     else if ((r.RET_OTROS_EMP ?? null) === null) {
       const afuera = retenidoAfuera(suyas, conCalculo[0], antes, anio);
       if (afuera === null) cuenta.sinRetOtros.push(legajo);
-      else if (difiere(afuera)) avisar('Retención del mes', 'retenido antes que no sale de los meses anteriores', `De lo retenido en el año, ${pesos(afuera)} no sale de ninguna liquidación de los archivos, y no declaró otro empleo.`);
+      else if (difiere(afuera)) avisar('Retención del mes', 'retenido antes que no sale de los meses anteriores', `De lo retenido en el año, ${pesos(afuera)} no sale de los meses anteriores que traen los archivos, y no declaró otro empleo.`);
     }
     // Las faltas se miran recién acá, con todas juntas: la persona con una sola no puede quedar como comparada.
     if (faltas.length) sinComparar(lista([...new Set(faltas)]));

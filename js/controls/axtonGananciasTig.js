@@ -22,7 +22,6 @@ const ultimoDia = (period) => {
   const [a, m] = period.split('-').map(Number);
   return `${period}-${String(new Date(Date.UTC(a, m, 0)).getUTCDate()).padStart(2, '0')}`;
 };
-const fecha = (f) => String(f.fecha ?? '').split('/').reverse().join('');
 /** Lo que el sistema tenía cobrado en el año antes de esta liquidación y lo que suma ella, con el aguinaldo. */
 const COBRADO = ['1100', '1101', '1103', '1104', '1107', '1108', '1109'];
 const cobrado = (f, campo) => COBRADO.reduce((a, c) => a + (f.acum[c]?.[campo] || 0), 0);
@@ -32,7 +31,7 @@ const sigueA = (g, f) => !iguales(cobrado(f, 'actual'), 0) && iguales(cobrado(g,
 
 /**
  * Los formularios de un legajo en el mes, en el orden en que se liquidaron. Si cada uno arranca de donde terminó el otro son
- * liquidaciones distintas y valen todos. Si no, no se sabe si el último reemplaza a los demás: queda ése, con `duda`.
+ * liquidaciones distintas y valen todos. Si no, no se sabe si el último reemplaza a los demás: queda uno, con `duda`, y ese mes no se compara.
  */
 function enOrden(formularios) {
   if (formularios.length === 1) return { valen: formularios, duda: false };
@@ -44,7 +43,7 @@ function enOrden(formularios) {
     cadena.push(siguen[0]);
   }
   if (cadena.length === formularios.length) return { valen: cadena, duda: false };
-  return { valen: [[...formularios].sort((a, b) => fecha(a).localeCompare(fecha(b))).at(-1)], duda: true };
+  return { valen: [formularios.at(-1)], duda: true };
 }
 const suma = (...vs) => (vs.some(v => v === null || v === undefined) ? null : Math.round(vs.reduce((a, v) => a + v, 0) * 100) / 100);
 
@@ -59,19 +58,20 @@ export function tigDeAxton(control, { keyFn, fechas }) {
     // Un número de legajo puede ser de dos personas, si los archivos son de dos empresas.
     const porPersona = new Map();
     for (const f of formularios) { const k = `${keyFn(f.legajo)}|${f.cuil}`; if (!porPersona.has(k)) porPersona.set(k, []); porPersona.get(k).push(f); }
-    // Un cliente que paga a mes vencido usa en todos la tabla del mes siguiente. Si es sólo uno, está mal y lo marca el control.
+    // Un cliente que paga a mes vencido usa la tabla del mes siguiente. Si la usa la minoría, está mal y lo marca el control.
     const [a, m] = period.split('-').map(Number);
-    const siguiente = formularios.length > 1 && formularios.every(f => f.mesTabla === (m % 12) + 1) ? new Date(Date.UTC(a, m, 1)).toISOString().slice(0, 7) : null;
+    const adelantados = formularios.filter(f => f.mesTabla === (m % 12) + 1).length;
+    const siguiente = adelantados > formularios.length / 2 ? new Date(Date.UTC(a, m, 1)).toISOString().slice(0, 7) : null;
     const dudosos = [];
     for (const suyos of porPersona.values()) {
       const { valen, duda } = enOrden(suyos);
       if (duda) dudosos.push(suyos[0].legajo);
-      valen.forEach((f, i) => filas.push({ ...filaDe(f, period, i + 1, fechas(f.legajo), siguiente ?? period),
+      valen.forEach((f, i) => filas.push({ ...filaDe(f, period, i + 1, fechas(f.legajo), siguiente && f.mesTabla === (m % 12) + 1 ? siguiente : period),
         DUDA: duda ? 'tiene más de un Control de Ganancias en el mes, y no se sabe si el último incluye a los otros' : null }));
     }
     const mes = period.split('-').reverse().join('/');
-    if (siguiente) avisos.push(`${mes}: REVISAR, todos los Control de Ganancias usan la tabla del mes siguiente: se toman como pagados en ese mes. Si el cliente no paga a mes vencido, están mal.`);
-    if (dudosos.length) avisos.push(`${mes}: REVISAR, ${dudosos.length === 1 ? 'un legajo tiene' : `${dudosos.length} legajos tienen`} más de un Control de Ganancias y no se sabe si el último incluye a los otros: se toma el de fecha más nueva y queda sin comparar (${dudosos.slice(0, 8).join(', ')}).`);
+    if (siguiente) avisos.push(`${mes}: REVISAR, ${adelantados === formularios.length ? 'todos los' : `${adelantados} de ${formularios.length}`} Control de Ganancias usan la tabla del mes siguiente: se controlan con la de ese mes. Si el cliente no paga a mes vencido, están mal.`);
+    if (dudosos.length) avisos.push(`${mes}: REVISAR, ${dudosos.length === 1 ? 'un legajo tiene' : `${dudosos.length} legajos tienen`} más de un Control de Ganancias y no se sabe si el último incluye a los otros: ese mes queda sin comparar (${dudosos.slice(0, 8).join(', ')}).`);
   }
   return { filas, avisos };
 }

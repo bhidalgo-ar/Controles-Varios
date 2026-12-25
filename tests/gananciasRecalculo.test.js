@@ -185,6 +185,11 @@ const impuesto = (forms, zips) => correr('m4p_ganancias_impuesto', [control(form
   assert('el mismo Control de Ganancias dos veces no se suma ni se usa', dosVeces.errores.length === 1 && !dosVeces.ganancias.control['2026-11'], dosVeces.errores);
   const otroDia = leerCarpetaAxton([control([formulario('1')], 'a.xlsx'), control([formulario('1', { fecha: '03/12/2026' })], 'b.xlsx')]);
   assert('ni bajado de nuevo otro día', otroDia.errores.length === 1 && !otroDia.ganancias.control['2026-11'], otroDia.errores);
+  // Uno retuvo y el otro no, y no se sabe cuál vale: nunca verde, ni en quien eligió otro agente ni en quien quedó en cero.
+  const dudaB = correr('m4p_ganancias_impuesto', [control([formulario('1'), formulario('1', { retener: 0 })])], { zips: zip([xml(1, { b: true })]) });
+  assert('dos formularios que no encadenan y otro agente de retención: sin comparar', dudaB.marcadas[0]?.sinComparar && dudaB.res.conteos.alertas === 0, dudaB.marcadas);
+  const mayoria = correr('m4p_ganancias_impuesto', [control([formulario('1', { tabla: 'diciembre' }), formulario('2', { tabla: 'diciembre' }), formulario('3')])]);
+  assert('a mes vencido, uno con la tabla del mes no hace marcar a los demás', mayoria.armado.tablas.ganancias_tig.map(r => r.FECHA_PAGO_IG_ST.slice(5, 7)).join() === '12,12,11' && mayoria.armado.avisos.some(a => /REVISAR, 2 de 3 .*mes siguiente/.test(a)), mayoria.armado.avisos);
   const enCero = correr('m4p_ganancias_impuesto', [control([formulario('1', { liq: 'Primera' }, { retener: 0 }), formulario('1', { liq: 'Rehecha', fecha: '03/12/2026' })])]);
   assert('el que se rehizo y antes había retenido cero no suma dos veces lo cobrado', enCero.armado.tablas.ganancias_tig.length === 1 && enCero.res.conteos.alertas === 0, enCero.marcadas);
   // Dos quincenas: la segunda arranca de donde terminó la primera. Van al revés en el archivo a propósito.
@@ -193,7 +198,7 @@ const impuesto = (forms, zips) => correr('m4p_ganancias_impuesto', [control(form
   assert('dos quincenas bien encadenadas cierran, en cualquier orden', q(r2(500000 + primeraRetiene)).marcadas.length === 0 && q(r2(500000 + primeraRetiene)).armado.tablas.ganancias_tig.length === 2, q(r2(500000 + primeraRetiene)).marcadas);
   assert('si la segunda no cuenta lo que retuvo la primera, se marca', q(500000).marcadas[0]?.caso === 'la retención no sale de la cuenta' && cerca(q(500000).marcadas[0].efecto, primeraRetiene), q(500000).marcadas);
   const reemplaza = correr('m4p_ganancias_impuesto', [control([formulario('1', { fecha: '01/12/2026' }, { retener: 5 }), formulario('1', { liq: 'Mensual (ajuste)', fecha: '02/12/2026' })])]);
-  assert('si dos formularios arrancan de la misma retención, se toma el último y queda sin comparar', reemplaza.res.conteos.alertas === 0 && reemplaza.marcadas[0]?.sinComparar && reemplaza.armado.avisos.some(a => /REVISAR.*se toma el de fecha más nueva y queda sin comparar \(1\)/.test(a)), [reemplaza.marcadas, reemplaza.armado.avisos]);
+  assert('si dos formularios arrancan de la misma retención, queda sin comparar', reemplaza.res.conteos.alertas === 0 && reemplaza.marcadas[0]?.sinComparar && reemplaza.armado.avisos.some(a => /REVISAR.*ese mes queda sin comparar \(1\)/.test(a)), [reemplaza.marcadas, reemplaza.armado.avisos]);
   assert('y para «lo liquidado contra lo tomado» dice que hace falta el de acumuladores', /más de un formulario de un mismo legajo \(1\)/.test(reemplaza.armado.noCorren.m4p_ganancias));
 }
 

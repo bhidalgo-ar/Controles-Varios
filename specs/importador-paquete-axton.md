@@ -4,7 +4,7 @@
 
 **Qué es:** el equipo baja a mano los reportes de Axton, los deja en una carpeta y la app corre con eso los mismos controles que hoy corren con el paquete de Meta4. No se automatiza la bajada (decisión de Guille, 24/12).
 
-**Qué no es:** una copia de los controles para Axton. El único propio es el de Ganancias (§6 bis). Los reportes se pasan a la forma de las tablas de Meta4 y los controles corren sin enterarse.
+**Qué no es:** una copia de los controles para Axton. El único propio es «Ganancias: lo liquidado contra lo tomado» (§6 bis). Los reportes se pasan a la forma de las tablas de Meta4 y los controles corren sin enterarse.
 
 ## 1. Qué archivos entran
 
@@ -18,7 +18,9 @@ Cada archivo se reconoce por sus encabezados, nunca por el nombre.
 | Listado de Acreditación | Legajo, CBU y Fecha Acreditacion o Neto a Acreditar | contra qué se compara el neto |
 | Reporte de conceptos ganancias | Numero, Concepto y Tipo Ing/Ded, sin legajo | a qué renglón de Ganancias va cada concepto (uno por cliente) |
 | Reporte de Acumuladores | Legajo, Nro, Acumulador, Operacion y Valor | qué tomó Ganancias en el mes |
-| Control de Ganancias (4ta. categoría) | su título | lo mismo, si no está el de Acumuladores |
+| Control de Ganancias (4ta. categoría) | su título | lo mismo, si no está el de Acumuladores; y el impuesto recalculado y las variaciones (§6 ter), un archivo por mes |
+| Consulta Formulario 572 | Legajo, Cuil, Año y los códigos de renglón («2B2», «2F19») | qué tiene cargado Axton del SIRADIG |
+| ZIP del F.572 de ARCA | es un ZIP con los XML | qué declaró cada empleado |
 
 Dos Totales o dos Tabulados del mismo mes son un error: no se suman ni se elige uno. Dos Reportes de Legajos sí se juntan, porque el de altas y bajas es el mismo reporte con otro diseño. Un archivo que no es ninguno de éstos sale como error con los encabezados que trae.
 
@@ -89,7 +91,7 @@ Otra parte es falta de datos: la suspensión (1694) no está en el Tabulado, as�
 | Sobregiros | el Totales de Concepto de los doce meses; el Tabulado no trae el recupero |
 | Aportes sobre SAC | los días del semestre; en noviembre además no hay SAC |
 | Vencimientos | la columna "F. vto. per. prueba" en el Reporte de Legajos |
-| SIRADIG y Cargas de familia | la carga de Axton y el ZIP de ARCA |
+| Cargas de familia | los familiares de cada empleado: ningún reporte leído los trae. El importe sí se comprueba en «Ganancias: el impuesto recalculado» |
 | Novedades, Ausentismo y las dos de Planilla | Consulta de novedades y Reporte de Licencias: no hay ninguno bajado |
 | Valores forzados | Reporte de Conceptos |
 | Concepto que falta | el Totales de Concepto del mes y de los tres anteriores; con eso corre |
@@ -114,7 +116,7 @@ Es la misma del Paquete Meta4 (`meta4PaqueteView.js` con `sistema: 'axton'`), en
 
 ## 6 bis. Ganancias: lo liquidado contra lo tomado
 
-Control `m4p_ganancias`, sólo en esta pantalla (D-186). Es la parte «Acumulados» del Control IG de Guille. Impuesto, Variaciones y SIRADIG no están.
+Control `m4p_ganancias`, sólo en esta pantalla (D-186). Es la parte «Acumulados» del Control IG de Guille. Impuesto, Variaciones y SIRADIG están en §6 ter.
 
 **Qué compara.** Por legajo y renglón, lo que suman los conceptos liquidados del mes contra lo que Ganancias tomó. Lo liquidado sale del Totales de Concepto con el Tabulado del mes. Lo tomado, del Reporte de Acumuladores (las filas sin «SUMA» son las del mes) o, si no vino, de la columna «Actual» del Control de Ganancias.
 
@@ -137,7 +139,7 @@ Control `m4p_ganancias`, sólo en esta pantalla (D-186). Es la parte «Acumulado
 - los recibos donde el Totales no suma lo que dice el Tabulado. Si son la mitad o más, el control no corre;
 - que no se haya podido probar el mes. El Reporte de Acumuladores no lo dice: se mira en cuántos legajos coincide la jubilación. Menos de la mitad no corre; menos del 90 %, o menos de tres legajos, avisa.
 
-**Qué frena el archivo:** un importe ilegible o vacío, un Control de Ganancias con dos meses o con dos formularios del mismo legajo, y un concepto repetido con marcas distintas.
+**Qué frena el archivo:** un importe ilegible o vacío, un Control de Ganancias con dos meses, y un concepto repetido con marcas distintas.
 
 **Con archivos reales de 11/2026.** De los tres había un solo Reporte de conceptos, el de SIASA de marzo: los marcados no son todavía errores de liquidación.
 
@@ -151,6 +153,33 @@ Control `m4p_ganancias`, sólo en esta pantalla (D-186). Es la parte «Acumulado
 
 **Falta bajar:** el Reporte de conceptos ganancias de POP y de Piano (Conceptos, Reporte general, tipo «Datos ganancias») y el Tabulado de Piano 11/2026.
 
+## 6 ter. Ganancias: impuesto recalculado, meses anteriores y SIRADIG
+
+Las otras tres partes del Control IG (D-188). Los dos primeros controles leen la tabla `ganancias_tig` (una fila por legajo y pago, con los nombres de columna de Meta4) y no saben de qué sistema viene: la pantalla y los textos son los mismos en Meta4 y en Axton. Hoy sólo la llena Axton (`axtonGananciasTig.js`).
+
+**Ganancias: el impuesto recalculado (`m4p_ganancias_impuesto`).** Pide el Control de Ganancias del mes; con el ZIP del F.572 compara además lo declarado. Rehace la cuenta dos veces, con las deducciones que tomó el sistema y con las del F.572, con las tablas 2026 de ARCA (Ley 27.743; topes y retención, RG 4003: los valida un profesional). Marca en qué paso se separa: ganancia sujeta, impuesto determinado, retención del mes o tope del 35 %.
+
+- Sin el F.572 no cierra en verde: las deducciones salen del mismo sistema que se controla.
+- Lo que no se puede comprobar queda «sin comparar» con el motivo, y no se cuenta como diferencia: falta un renglón, no se hizo la cuenta, dos legajos con un CUIL, pagos a cuenta, ajustes.
+- Sale como aviso para mirar: la final o el pago posterior a la baja con las tablas del mes, la deducción que cambia sin mover el impuesto, y lo retenido de otro empleo que nadie declaró.
+- **Dos Control de Ganancias del mismo legajo en el mes** valen los dos sólo si uno arranca donde terminó el otro. Si no, ese mes queda sin comparar.
+- **Cliente a mes vencido:** si la mayoría de los formularios usa la tabla del mes siguiente, se controlan con ésa y se avisa.
+
+**Ganancias: contra los meses anteriores (`m4p_ganancias_variaciones`).** Pide el Control de Ganancias de al menos un mes anterior del mismo año. Marca lo que cambia más que el umbral contra el último mes o contra el promedio, y sugiere la causa. Que algo se marque no quiere decir que esté mal. De lo acumulado compara lo que creció en el mes, así que hacen falta dos meses anteriores. En amarillo dice a quién o qué no comparó: aguinaldo, SAC presunto recalculado, deducciones anuales, dos legajos.
+
+**SIRADIG (`m4p_siradig`).** El mismo control de Meta4, con la Consulta Formulario 572 en lugar de sus tablas. No dice si se importó antes o después de cada presentación, ni cuántos familiares hay cargados, porque Axton no lo trae. Lo que no tiene rubro equivalente se muestra sin comparar.
+
+**Con archivos reales, 2026:**
+
+| Archivos | Impuesto (sin F.572) | Contra los meses anteriores |
+| --- | --- | --- |
+| Piano 09, 10 y 11 | 17, 22 y 22 legajos, 0 diferencias | noviembre: 14 de 22 |
+| Florida 10 y 11 (mensual y quincenas) | 27 y 115 legajos, 0 diferencias | noviembre: 22 de los 27 que se pueden comparar |
+
+**Sin verificar:** el F.572 real contra Axton (sólo se probó con ZIP inventados; de la Consulta Formulario 572 se leyó una real de 2025), dos liquidaciones reales del mismo legajo en un mes, una final, diciembre, junio y julio, otro empleo declarado, un cliente a mes vencido, «Prorratea» (1103 y 1104) y las deducciones declaradas para meses futuros en una final con tablas anuales.
+
+**Falta bajar:** el ZIP del F.572 y la Consulta Formulario 572 del mismo cliente y mes (Piano o Florida).
+
 ## 7. Qué tiene que confirmar Guille
 
 1. **[Contestado el 24/12/2026]** Un recibo pagado fuera de su período queda en su período, que es como filtra Axton (D-183); Meta4 lo lleva al mes de la fecha. Se probó de las dos formas con POP 11/2026. Por fecha sumaba uno en Variación de netos (medido antes de D-173), suma dos en Dotación y Acreditación bancaria marca 12 legajos que por período cierran.
@@ -158,11 +187,13 @@ Control `m4p_ganancias`, sólo en esta pantalla (D-186). Es la parte «Acumulado
 3. **Si Axton tiene que bajar el tope por accidente.** Es un criterio previsional (Ley 24.241, art. 9): lo valida un profesional.
 4. **[Contestado el 24/12/2026]** El 503818 lleva obra social sólo en POP (D-181).
 5. **Qué quiere decir "Procesado en Movimiento" en cero** en el Listado de Acreditación: en POP están todos así.
+6. **Seguros y honorarios médicos tomados durante el año.** Por la RG 4003 van en la liquidación anual o final. Si el sistema los toma antes, hoy sale un aviso y no una diferencia; el Control IG los marcaba.
 
 ## 8. Dónde está
 
 - `js/parsers/axtonPaqueteParser.js` reconoce y lee los archivos.
 - `js/parsers/axtonGananciasParser.js` lee los tres reportes de Ganancias y `js/controls/axtonGanancias.js` los controla; contrato en `tests/axtonGanancias.test.js`.
+- `js/controls/gananciasImpuesto.js`, `gananciasVariaciones.js` y `gananciasTablas.js` (tablas de ARCA) son comunes a los dos sistemas; `js/controls/axtonGananciasTig.js` y `js/parsers/axtonFormulario572.js`, la lectura de Axton. Contrato en `tests/gananciasRecalculo.test.js`.
 - `js/controls/axtonPaquete.js` arma las tablas, dice qué puede correr y traduce los textos.
 - `js/ui/meta4PaqueteView.js` es la pantalla.
 - `tests/axtonPaquete.test.js` es el contrato, con datos inventados; `tests/e2e/paqueteAxton.spec.js`, el de la pantalla.

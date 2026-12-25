@@ -7,6 +7,17 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(paquete-axton): Ganancias recalculado, contra los meses anteriores, y SIRADIG — 2026-12-25
+
+Tres controles más en el Paquete de Axton, del Control IG de Guille (D-188).
+
+- **Ganancias: el impuesto recalculado.** Rehace la cuenta de cada legajo con las tablas de ARCA y dice en qué paso se separa. Pide el Control de
+  Ganancias del mes. Con el ZIP del F.572 compara además lo que declaró cada uno; sin él, no cierra en verde.
+- **Ganancias: contra los meses anteriores.** Marca lo que cambió de un mes a otro, con la causa posible. Pide el Control de Ganancias de cada mes.
+- **SIRADIG.** El mismo control de Meta4, con la Consulta Formulario 572 de Axton y el ZIP de ARCA.
+
+Lo que no se puede comparar sale en amarillo, con el legajo y el motivo.
+
 ### feat(paquete-axton): Ganancias, lo liquidado contra lo tomado — 2026-12-25
 
 Control nuevo en el Paquete de Axton, tomado del Control IG de Guille (D-186). Por legajo y renglón, compara lo que suman los conceptos del mes
