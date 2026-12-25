@@ -165,6 +165,17 @@ function acumuladoIncluyeCorrida(filas) {
   // Nadie llega: si a alguien le retuvieron más que todo lo acumulado, la corrida no está adentro.
   return incluye !== no ? incluye > no : !con.some(r => r.IMPUESTO > r.ACM_IMPUESTO + TOL);
 }
+/**
+ * Lo que retuvo otro empleador se resta siempre, pero unas bases ya lo traen sumado a lo retenido en el año y otras lo guardan aparte. En las
+ * segundas se suma acá, salvo en la fila que cierra sin sumarlo: la liquidación anual lo puede traer adentro.
+ */
+function conElOtroEmpleador(filas, incluyeCorrida) {
+  const con = filas.filter(r => r.RETENIDO_ANTES === undefined && r.RET_OTROS_EMP && (r.IMPUESTO_TOTAL || r.IMPUESTO) && (r.IMPUESTO_TOTAL ?? null) !== null && (r.IMPUESTO ?? null) !== null && (r.ACM_IMPUESTO ?? null) !== null);
+  const resto = (r) => r.IMPUESTO_TOTAL - (incluyeCorrida ? 0 : r.IMPUESTO) - r.ACM_IMPUESTO;
+  const adentro = new Set(con.filter(r => !difiere(resto(r))));
+  if (con.filter(r => !difiere(resto(r) - r.RET_OTROS_EMP)).length <= adentro.size) return filas;
+  return filas.map(r => (!r.RET_OTROS_EMP || (r.ACM_IMPUESTO ?? null) === null || adentro.has(r) ? r : { ...r, ACM_IMPUESTO: r.ACM_IMPUESTO + r.RET_OTROS_EMP }));
+}
 
 // ── Lo que declaró el empleado ───────────────────────────────────────────────
 
@@ -254,8 +265,9 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
   const delArchivo = p.tablas.ganancias_tig.filter(r => (String(r.FEC_PAGO).startsWith(`${anio}-`) || delMesFiscal(r).startsWith(`${anio}-`)) && String(r.FEC_PAGO).slice(0, 7) <= period);
   const modo = elegirModo(delArchivo, anio), sinSindical = modo === 'sin_corrida_ni_sindical';
   // La cuota sindical del mes se suma acá una vez, y de acá en más esas filas son como las demás.
-  const tig = sinSindical ? delArchivo.map(r => ({ ...r, IG_O_DEDUC_REM: (r.IG_O_DEDUC_REM ?? null) === null ? null : r.IG_O_DEDUC_REM + (r.TOT_OTRAS_DED || 0) })) : delArchivo;
-  const enModo = sinSindical ? 'sin_corrida' : modo, incluyeCorrida = acumuladoIncluyeCorrida(tig);
+  const conSindical = sinSindical ? delArchivo.map(r => ({ ...r, IG_O_DEDUC_REM: (r.IG_O_DEDUC_REM ?? null) === null ? null : r.IG_O_DEDUC_REM + (r.TOT_OTRAS_DED || 0) })) : delArchivo;
+  const enModo = sinSindical ? 'sin_corrida' : modo, incluyeCorrida = acumuladoIncluyeCorrida(conSindical);
+  const tig = conElOtroEmpleador(conSindical, incluyeCorrida);
   const propias = new Set((p.tablas.ganancias_grupo || []).map(r => onlyDigits(r.CUIT)));
 
   // Una persona es su CUIL: en una cesión entre empresas del cliente cambia de legajo y el impuesto es uno solo.

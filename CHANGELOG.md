@@ -7,6 +7,14 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(paquete-meta4): Ganancias lee la indumentaria, el seguro mixto y lo del empleador anterior en todas las bases — 2026-12-25
+
+Apareció en un cliente de 370 legajos con los doce meses de 2026 (D-196). Ganancias, el impuesto recalculado, marcaba entre 41 y 127 por mes; ahora, 0 o 1.
+
+- **Dos deducciones que esa base guarda con otro nombre,** la indumentaria y el seguro mixto, no se leían y la cuenta no llegaba a la del sistema.
+- **Lo que retuvo el empleador anterior:** unas bases lo suman a lo retenido en el año y otras lo guardan aparte. El control lo reconoce, y ya no dice que
+  Meta4 no contó todo lo retenido antes. En otro cliente esto marcaba a la misma persona de agosto a diciembre.
+
 ### fix(paquete-meta4): Ganancias en diciembre a mes vencido, y los ajustes de aportes y la cuota sindical — 2026-12-25
 
 Más de lo que apareció al correr todo 2026 con el paquete de Meta4 (D-195):
