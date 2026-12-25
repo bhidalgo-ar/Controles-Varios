@@ -49,6 +49,7 @@ import { loadExcelJS, downloadWorkbook, downloadCsv, copyRowsToClipboard } from 
 import { periodSuffix, periodToLabel } from '../utils/dates.js';
 import { periodMismatch, periodMismatchText } from './otroMes.js';
 import { enumerar } from '../utils/conceptosExcluidos.js';
+import { nombresDeUnidad } from '../parsers/expNovParser.js';
 
 /**
  * Config por cliente del control. Devuelve una copia nueva: el editor la muta
@@ -520,7 +521,7 @@ export function runNovedadesLiquidacion(novRows, _tabRows, mapping = {}) {
   // ── Lo que no entró al cruce, con nombre ──────────────────────────────────
   const columnasSinCodigo = (novMeta.columnasSinCodigo || [])
     .filter(c => (c.celdasCargadas || 0) > 0)
-    .map(c => ({ letra: c.letra, rotulo: c.rotulo || '', celdas: c.celdasCargadas || 0 }));
+    .map(c => ({ letra: c.letra, archivo: c.archivo, rotulo: c.rotulo || '', celdas: c.celdasCargadas || 0 }));
   const celdasSinCodigoTotal = columnasSinCodigo.reduce((a, c) => a + c.celdas, 0);
 
   // Conceptos del importador sin columna propia en el Tabulado: el universo del
@@ -574,7 +575,30 @@ export function runNovedadesLiquidacion(novRows, _tabRows, mapping = {}) {
       .filter(([, porLegajo]) => porLegajo.size > 0 && ![...nov.keys()].some(k => porLegajo.has(k)))
       .map(([archivo]) => archivo);
   // De qué empleado es cada valor ilegible: el lector da la fila, y la fila tiene el legajo.
-  const legajoPorFila = new Map((novMeta.empleados || []).map(e => [e.fila, e.legajo]));
+  // Con varios importadores juntos, la misma fila está en todos: la clave lleva también de cuál es.
+  const lugar = (x) => `${x.planilla ?? 0}|${x.fila}`;
+  const legajoPorFila = new Map((novMeta.empleados || []).map(e => [lugar(e), e.legajo]));
+
+  // De qué unidad organizativa es cada legajo, cuando se cargó un importador por unidad (D-175).
+  const importadores = novMeta.planillas || [];
+  const unidades = nombresDeUnidad(importadores);
+  const unidadPorLegajo = {};
+  const anotarUnidad = ({ legajo, planilla }) => {
+    const clave = keyFn(legajo);
+    const suyas = unidadPorLegajo[clave] || [];
+    if (!suyas.includes(unidades[planilla])) unidadPorLegajo[clave] = [...suyas, unidades[planilla]];
+  };
+  if (importadores.length > 1) {
+    novedades.forEach(anotarUnidad);
+    // En dos importadores las novedades se suman, como en Axton. Si es el mismo cargado dos veces, salen al doble.
+    const enVarios = Object.values(unidadPorLegajo).filter(u => u.length > 1);
+    if (enVarios.length) {
+      avisosControl.push(`${enVarios.length} legajo${enVarios.length === 1 ? ' trae' : 's traen'} novedades en más de un importador `
+        + `(${[...new Set(enVarios.flat())].join(', ')}) y se sumaron. Si cargaste dos veces el mismo, quitá uno y volvé a ejecutar.`);
+    }
+    // El que está en la lista de una unidad sin ninguna novedad, también es de esa unidad.
+    (novMeta.empleados || []).filter(e => !unidadPorLegajo[keyFn(e.legajo)]).forEach(anotarUnidad);
+  }
 
   return {
     period: mapping.period || '',
@@ -582,6 +606,7 @@ export function runNovedadesLiquidacion(novRows, _tabRows, mapping = {}) {
     periodoTotalizador,
     empresa: novMeta.empresa || tabMeta.empresa || null,
     unidadOrganizativa: novMeta.unidadOrganizativa || null,
+    ...(importadores.length > 1 ? { importadores: importadores.map(i => i.archivo), unidadPorLegajo } : {}),
     sheetNameImportador: novMeta.sheetName || null,
     sheetNameTabulado: tabMeta.sheetName || null,
     formatoTabulado: tabMeta.formato || null,
@@ -595,8 +620,8 @@ export function runNovedadesLiquidacion(novRows, _tabRows, mapping = {}) {
     columnasSinCodigo,
     celdasSinCodigoTotal,
     noParseables: (novMeta.noParseables || []).map(n => ({
-      fila: n.fila, letraCol: n.letraCol, codigo: n.codigo, texto: n.texto, motivo: n.motivo,
-      legajo: legajoPorFila.get(n.fila) ?? null,
+      fila: n.fila, archivo: n.archivo, letraCol: n.letraCol, codigo: n.codigo, texto: n.texto, motivo: n.motivo,
+      legajo: legajoPorFila.get(lugar(n)) ?? null,
     })),
     filasSinLegajoImportador: novMeta.filasSinLegajo || [],
     legajosEscritosDeVariasFormas,
@@ -898,10 +923,8 @@ function resumenDelControl(results) {
     diff: (f) => f.difImporte,
     key: (f) => f.clave,
     unitLabel: (f) => f.nombre,
-    // Una sola UO por corrida (D-070): con una sola, el corte sale en una
-    // barra al 100 % — cierto y no estorba, aporta el día que el importador
-    // traiga más de una.
-    group: { uo: () => results.unidadOrganizativa },
+    // Con un solo importador hay una sola unidad y el corte sale en una barra al 100 %: cierto y no estorba.
+    group: { uo: (f) => unidadDelLegajo(results, f.clave) },
     cause: (f) => (f.peor ? { key: f.peor.claveConcepto, label: f.peor.rotulo, code: f.peor.codigo } : null),
     top: (f) => ({ legajo: f.legajo, nombre: f.nombre, rubro: f.peor?.rotulo ?? null }),
     bridge: bridgeDelRun(results),
@@ -990,7 +1013,7 @@ function renderResumen(results, panel) {
       items: results.columnasSinCodigo.map(c => ({
         sev: 'hi',
         who: c.rotulo ? c.rotulo : `Columna ${c.letra}`,
-        sub: `columna ${c.letra}`,
+        sub: `columna ${c.letra}${deArchivo(c)}`,
         what: `${c.celdas} celda${c.celdas === 1 ? '' : 's'} con datos que no entraron al cruce`,
         why: 'sin código de concepto no hay contra qué cruzarla. Resolvela en el importador o en el Paso 2 del generador.',
       })),
@@ -1006,13 +1029,13 @@ function renderResumen(results, panel) {
         ...ilegibles.map(v => ({
           sev: 'hi',
           who: v.legajo ? `Legajo ${v.legajo}` : `Fila ${v.fila}`,
-          what: `concepto ${v.codigo || '—'} (columna ${v.letraCol}, fila ${v.fila}): ${v.motivo}`,
+          what: `concepto ${v.codigo || '—'} (columna ${v.letraCol}, fila ${v.fila}${deArchivo(v)}): ${v.motivo}`,
           why: 'no entró al cruce. Corregí la celda en el importador y volvé a ejecutar.',
         })),
         ...(sinLegajo.length ? [{
           sev: 'hi',
           who: 'Filas sin legajo',
-          what: `${sinLegajo.length} fila${sinLegajo.length === 1 ? '' : 's'} con datos y sin legajo (fila ${sinLegajo.slice(0, 10).join(', ')}`
+          what: `${sinLegajo.length} fila${sinLegajo.length === 1 ? '' : 's'} con datos y sin legajo (fila ${sinLegajo.slice(0, 10).map(x => `${x?.fila ?? x}${deArchivo(x)}`).join(', ')}`
             + `${sinLegajo.length > 10 ? ', …' : ''})`,
           why: 'si es una nota, borrala del archivo; si es un empleado, le falta el legajo y no se controló.',
         }] : []),
@@ -1434,7 +1457,7 @@ function presentacionNovLiq(f, results) {
     // La unidad organizativa la declara el archivo, no la fila: viene como
     // `{ numero, nombre }` y hay que armarla — pasarla tal cual dejaba un
     // "[object Object]" en la línea de identidad de todas las tarjetas.
-    tag: unidadTag(results.unidadOrganizativa),
+    tag: unidadTag(unidadDelLegajo(results, f.clave)),
     badge: badgeNovLiq(f),
     // Las cuatro bandas del cruce, en la línea de contexto: es lo que dice de
     // una sola lectura si el legajo tiene una diferencia, o algo que ni se miró.
@@ -1561,6 +1584,14 @@ function badgeNovLiq(f) {
 }
 
 /** El tag de contexto: lo que el archivo declara como unidad organizativa. */
+/** « de tal archivo», para ubicar una celda cuando se cargaron varios importadores juntos. */
+const deArchivo = (x) => (x?.archivo ? ` de ${x.archivo}` : '');
+
+/** La unidad organizativa de un legajo: la del importador, o la del suyo si se cargó uno por unidad. */
+function unidadDelLegajo(results, clave) {
+  return results.unidadPorLegajo ? (results.unidadPorLegajo[clave] || []).join(' y ') || null : results.unidadOrganizativa;
+}
+
 function unidadTag(u) {
   if (!u) return undefined;
   const text = typeof u === 'string' ? u : [u.numero, u.nombre].filter(Boolean).join(' · ');

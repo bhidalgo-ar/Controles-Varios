@@ -225,21 +225,20 @@ lee N0a) y, **opcional**, el importador ya armado (ficha `f2_armado_file`, alias
 de la anterior — es el mismo formato en el otro extremo del circuito). Salida: el
 `F2_Consolidada` en `.xlsx`, más la pantalla de validación.
 
-**Layout del F2 que genera** (deducido de los F2 reales de SIASA y de Merz —los
-dos pilotos—, pendiente de confirmar contra uno real):
+**Layout del F2 que genera** (confirmado el 25/12/2026 contra cuatro F2 reales de SIASA y dos de POP, D-176; falta subir uno a Axton):
 
 | Fila | Qué |
 |---|---|
-| 1 | `Unidad Organizativa` · nro · nombre · fecha de generación. `Empresa` · nombre · fecha cuando la planilla declara empresa y no UO |
-| 2 | `Legajo` · `Apellido y Nombres` · un código de concepto por columna |
+| 1 | `Unidad Organizativa` · nro · nombre · `Fecha` · fecha y hora de generación. `Empresa` · nombre · fecha cuando la planilla declara empresa y no UO |
+| 2 | las nueve columnas fijas (`Legajo`, `LNodNro`, `Apellido y Nombres`, `Cliente`, `U.O. Cliente`, `Sueldo`, `Fecha Ingreso`, `Fecha Egreso`, `Fecha Ultimo Pago`) · un código de concepto por columna. La app llena `Legajo` y `Apellido y Nombres` |
 | 3+ | un empleado por fila; celda `cantidad$importe` cuando hay los dos, la cantidad sola cuando no hay importe, **vacía** cuando no hay novedad |
 
 **No lleva fila de nombres en criollo**: los F2 de SIASA y de Merz traen sólo
 códigos. El legajo sale **tal como lo escribió el cliente**, no normalizado
 (Axton lo espera como lo conoce); si la planilla escribe el mismo legajo de dos
 formas (`007` y `7`), se consolida y **se avisa**. La celda va como texto para
-que Excel no interprete `1$500` como una moneda, y el legajo también (los ceros a
-la izquierda se pierden como número).
+que Excel no interprete `1$500` como una moneda. El legajo y los códigos van como número, igual que en los de Axton,
+salvo el que perdería algo (un cero a la izquierda, una letra), que va como texto.
 
 **Cómo se resuelve el concepto de cada columna** (D-039, en este orden):
 
@@ -260,6 +259,11 @@ contra `4899-COCHERA_IG` y `8805-DTO_COCHERA`) propone el concepto equivocado co
 la misma cara de acierto. El analista también puede marcar una columna como "no
 va al importador" (Observaciones de Merz, notas del analista): queda afuera **a
 propósito** y se informa como tal, no como problema.
+
+**Qué hacer con cada concepto** (25/12/2026, D-176). En el Paso 2 se declara por concepto si va como está escrito, como importe, como cantidad o si no va,
+y si en esa planilla un cero es una novedad. Con el importador ya armado cargado, `sugerirSegunArmado` lo propone: lo que coincide como `1$importe` es
+plata, lo que el armado no tiene no va, la columna sin código que tiene los mismos valores es ese concepto. Ante una contradicción no propone. Un número de
+1.000 o más sin declarar se avisa y no deja salir en verde.
 
 **Qué se informa antes de descargar:** legajos y conceptos que entran, total de
 cantidad y de importe por concepto, la planilla completa tal como va a salir, y
@@ -290,16 +294,16 @@ al que cargárselo (una fila sin legajo, una columna sin código), el control no
 sale en verde; si no entró ninguna novedad, sale «Sin controlar» (D-140). Si el archivo generado no cuadra
 contra la planilla leída, se marcan todos: el importador entero es sospechoso.
 
-**Una UO por corrida.** La planilla del cliente cubre una unidad organizativa
-—así están guardadas las de SIASA, una carpeta por UO— y el `F2` sale por UO. Con
-4 UOs son 4 corridas, una por planilla. La UO sale de la fila 1 del archivo o de
-lo que el analista carga en el Paso 2; si no la declara nadie, el importador se
-genera igual y se avisa. Una planilla con varias UOs adentro necesitaría que el
-lector devuelva la UO por empleado, que hoy no existe.
+**Un importador por UO, todas en la misma corrida** (24/12/2026, D-175; antes era una corrida por UO). La planilla del cliente
+cubre una unidad organizativa y el `F2` sale por UO. Con 4 UOs se sueltan las 4 planillas juntas en el mismo casillero y el
+control arma 4 archivos. La UO sale de la fila 1 de cada archivo; con una sola planilla también se puede escribir en el Paso 2.
+Si el archivo trae el nombre y no el número, el número se toma del importador ya armado de la misma UO. Si no la declara
+nadie, el importador se genera igual y se avisa. Una planilla con varias UOs adentro necesitaría que el lector devuelva la UO
+por empleado, que hoy no existe. Novedades vs Liquidación recibe los importadores de la misma manera.
 
 Contrato escrito como test ejecutable en `tests/novedadesImportadorControl.test.js`
-(72 asserts, datos inventados), en la cadena de `package.json`, más
-`tests/e2e/novedadesImportador.spec.js` (6 pruebas de navegador, los tres temas).
+(160 asserts, datos inventados), en la cadena de `package.json`, más
+`tests/e2e/novedadesImportador.spec.js` (9 pruebas de navegador, los tres temas).
 Entre los asserts está el **ida y vuelta**: el F2 que genera la app lo vuelve a
 leer el lector ExpNov con los mismos valores — es lo que ocupa el lugar de la
 comparación contra el archivo real mientras no haya uno.
@@ -311,10 +315,8 @@ y un contrato describe un juego fijo de columnas. Mismo caso que
 
 #### Lo que N1 espera de un archivo real (D-064 — no se generaliza sin confirmación)
 
-1. **Un F2 real de una UO de SIASA 07/2026** (o de Merz) para confirmar el layout
-   de arriba: si Axton espera otra cosa —otra fila de metadata, otro rótulo de
-   encabezado, la fila de criollo presente— el archivo generado se rechaza al
-   subirlo, y eso no se descubre leyendo código.
+1. **Subir a Axton un F2 generado por la app.** El layout es el de los F2 reales (D-176), pero siete de las nueve columnas fijas van
+   vacías: si Axton las pide, rechaza el archivo, y eso no se descubre leyendo código.
 2. **Un caso completo**: un legajo de la planilla modificada de SIASA 07/2026, sus
    datos crudos, dos o tres valores del F2 real reproducidos desde esos crudos, el
    cálculo por las dos vías y la descomposición de la diferencia. Uno, revisado, y

@@ -35,6 +35,7 @@
 import { toNum, isUnreadableAmount } from '../utils/currency.js';
 import { leerLibro } from '../utils/leerExcel.js';
 import { sheetRows, firstRowWithData, firstColumn, isHiddenSheet } from './leerHoja.js';
+import { mergeParsedFiles } from './mergeFiles.js';
 
 /** Firma del nombre de hoja: `HidalgoExpNov_1132_2`, `Hidalgo ExpNov_1251_`, … */
 export const SHEET_EXPNOV_RE = /expnov/i;
@@ -283,6 +284,71 @@ export function parseExpNov(arrayBuffer) {
       parsedAt: new Date().toISOString(),
     },
   };
+}
+
+/**
+ * Junta varias planillas (o varios importadores) del mismo mes: SIASA carga una por unidad organizativa.
+ *
+ * Con una sola devuelve lo mismo que el lector. Con más de una, cada fila, cada columna y cada celda lleva de qué
+ * archivo salió (`planilla`, su posición, y `archivo`, su nombre): «columna R, fila 4» no alcanza para encontrarla, y la
+ * misma letra es otro concepto en otra planilla. `planillas` guarda lo leído de cada una: el importador que se sube a
+ * Axton sale por unidad organizativa.
+ */
+export function mergeExpNov(entries) {
+  const { duplicates, files } = mergeParsedFiles(entries).parseMetadata;
+  if (entries.length === 1) {
+    const { parsedRows, parseMetadata } = entries[0];
+    return { parsedRows, parseMetadata: { ...parseMetadata, files, duplicates } };
+  }
+
+  const metas = entries.map(e => e.parseMetadata || {});
+  const marcadas = (lista) => entries.flatMap((e, i) => (lista(metas[i], e) || [])
+    .map(x => ({ ...(typeof x === 'object' ? x : { fila: x }), planilla: i, archivo: e.fileName })));
+  const parsedRows = entries.flatMap((e, i) => e.parsedRows.map(r => ({ ...r, planilla: i })));
+
+  return {
+    parsedRows,
+    parseMetadata: {
+      sheetName:     null,
+      totalRows:     parsedRows.length,
+      uniqueLegajos: new Set(metas.flatMap(m => (m.empleados || []).map(e => e.legajo))).size,
+      conceptos:     [...new Set(metas.flatMap(m => m.conceptos || []))],
+      periodo:       null,
+      unidadOrganizativa: null,
+      empresa:       metas.every(m => m.empresa === metas[0].empresa) ? metas[0].empresa ?? null : null,
+      columnas:          marcadas(m => m.columnas),
+      columnasSinCodigo: marcadas(m => m.columnasSinCodigo),
+      celdasSinCodigo:   marcadas(m => m.celdasSinCodigo),
+      empleados:         marcadas(m => m.empleados),
+      noParseables:      marcadas(m => m.noParseables),
+      filasSinLegajo:    marcadas(m => m.filasSinLegajo),
+      avisos: entries.flatMap((e, i) => [
+        // Sola, una planilla así frena el control. Entre otras puede ser una unidad sin novedades en el mes: se dice.
+        ...(e.parsedRows.length ? [] : ['no trae ninguna novedad con código de concepto.']),
+        ...(metas[i].avisos || []),
+      ].map(a => `${e.fileName}: ${a}`)),
+      planillas: entries.map((e, i) => ({ archivo: e.fileName, meta: metas[i] })),
+      files,
+      duplicates,
+      parsedAt: new Date().toISOString(),
+    },
+  };
+}
+
+/** «EMPRESA » Unidad Principal » FUERA DE CONVENIO»: lo que distingue a una unidad organizativa de las otras es el final. */
+export function uoCorta(uo) {
+  return String(uo?.nombre || '').split(/[»>]/).pop().trim() || String(uo?.nro ?? uo?.numero ?? '');
+}
+
+/**
+ * Cómo se nombra en pantalla la unidad de cada archivo de una corrida con varios. Si dos quedan iguales (NORTE » CHOFERES
+ * y SUR » CHOFERES, o la misma unidad en dos archivos), el nombre del archivo las separa.
+ */
+export function nombresDeUnidad(planillas) {
+  const cortas = planillas.map(p => uoCorta(p.meta?.unidadOrganizativa) || p.archivo);
+  const conArchivo = cortas.map((c, i) => (cortas.filter(x => x === c).length > 1 && c !== planillas[i].archivo ? `${c} (${planillas[i].archivo})` : c));
+  // El mismo archivo dos veces: ni el nombre las separa.
+  return conArchivo.map((c, i) => (conArchivo.indexOf(c) === i ? c : `${c} (${conArchivo.slice(0, i + 1).filter(x => x === c).length})`));
 }
 
 export const MOTIVO_PARCIAL = 'vino con la forma cantidad$importe pero una de las dos mitades no se pudo leer';
@@ -624,7 +690,7 @@ function leerMetadataArchivo(rows, hastaFila) {
       if (k !== 'unidad organizativa' && k !== 'empresa') continue;
       const restos = fila.slice(c + 1).map(textoCrudo).filter(v => v !== '');
       const fecha  = restos.find(esFecha) || null;
-      const textos = restos.filter(v => !esFecha(v));
+      const textos = restos.filter(v => !esFecha(v) && normHeader(v) !== 'fecha');
       if (k === 'unidad organizativa') {
         out.unidadOrganizativa = {
           numero: textos.find(v => /^\d+$/.test(v)) || null,
@@ -693,8 +759,9 @@ function tieneRotulos(fila, desde, hasta) {
   return false;
 }
 
+/** Con o sin hora: el importador que baja de Axton trae «26/11/2026 11:17:48». */
 function esFecha(v) {
-  return /^\d{1,2}[/-]\d{1,2}[/-]\d{2,4}$/.test(v) || /^\d{4}-\d{2}-\d{2}$/.test(v);
+  return /^(\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}-\d{2}-\d{2})( \d{1,2}:\d{2}(:\d{2})?)?$/.test(v);
 }
 
 function letraCol(i) {

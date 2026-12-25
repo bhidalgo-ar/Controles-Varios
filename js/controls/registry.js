@@ -125,6 +125,8 @@ import {
   renderNovedadesImportadorResults,
   summarizeNovedadesImportador,
   DEFAULT_NOVEDADES_CONFIG,
+  columnasConDatos,
+  conceptosQueParecenPlata, novedadesConCodigo,
 } from './novedadesImportador.js';
 
 import { renderNovedadesImportadorConfigEditor } from '../ui/novedadesImportadorConfigEditor.js';
@@ -1030,8 +1032,8 @@ export const CONTROL_REGISTRY = {
         + 'sin código de concepto, filas sin legajo, valores que no son un número. El período lo declarás '
         + 'vos en el selector de la app: la fecha del archivo puede ser la de la plantilla original.',
       how: [
-        'Cargá la planilla de novedades del cliente en el Paso 2.',
-        'En «Conceptos y unidad organizativa del importador» resolvé las columnas que no traen código y confirmá la unidad organizativa.',
+        'Cargá la planilla de novedades del cliente en el Paso 2. Si hay una por unidad organizativa, cargalas todas juntas: sale un importador por cada una.',
+        'En «Conceptos y unidad organizativa del importador» resolvé las columnas que no traen código y decí qué conceptos son plata y cuáles no van. Si cargaste el importador ya armado, la app te lo propone.',
         '(Opcional) Si el importador ya se armó a mano, cargalo también: el control te dice qué difiere contra el que arma la app.',
         'Ejecutá y revisá en el resultado qué entra al importador y qué quedó afuera.',
         'Descargá el .xlsx del importador desde el resultado.',
@@ -1042,8 +1044,10 @@ export const CONTROL_REGISTRY = {
     additionalFiles: [
       // rerenderOnLoad: las columnas de la planilla son lo que ofrece el panel
       // de conceptos de abajo, así que el paso se redibuja al cargarla.
+      // flow 'multi': hay clientes que cargan una planilla por unidad organizativa (SIASA, cuatro). Van juntas y sale un
+      // importador por cada una (D-175). El importador ya armado, igual.
       { key: 'novedades', label: 'Planilla de novedades del cliente', fileType: 'novedades_axton_file',
-        rerenderOnLoad: true },
+        rerenderOnLoad: true, flow: 'multi' },
       // Opcional: el importador que ya se armó a mano. Sin él, el control genera
       // el F2 y no compara nada; con él, dice qué difiere entre lo que arma la
       // app y lo que se subió — incluido el legajo que está en la planilla del
@@ -1051,7 +1055,8 @@ export const CONTROL_REGISTRY = {
       // (SIASA Aguas y Gaseosas 07/2026). Mismo criterio que el reporte de
       // variaciones de Axton en pop_variaciones.
       { key: 'f2Armado', label: 'Importador F2 ya armado (opcional)', fileType: 'f2_armado_file',
-        optional: true },
+        // rerenderOnLoad: con él, el panel de abajo propone qué hacer con cada concepto (D-176).
+        optional: true, flow: 'multi', rerenderOnLoad: true },
     ],
     config: [{ key: 'novedades_importador_config', stateKey: 'novedadesImportadorConfig', personalFields: [],
                mappingKey: 'novedadesConfig',
@@ -1064,12 +1069,18 @@ export const CONTROL_REGISTRY = {
                  // le permite al panel SUGERIR el código de una columna que sólo
                  // trae nombre en criollo. Sugerir, no decidir (D-039).
                  catalogRows: state.catalog?.rows || [],
+                 novRows: state.controlFiles?.novedades_importador?.novedades?.parsedRows || [],
+                 f2Rows:  state.controlFiles?.novedades_importador?.f2Armado?.parsedRows || [],
+                 f2Meta:  state.controlFiles?.novedades_importador?.f2Armado?.parseMetadata || null,
+                 legajoKeyMode: state.client?.legajoKeyMode,
                }),
                // Se abre solo cuando hay algo que resolver: una columna con
                // datos y sin código no puede pasar desapercibida (D-070).
                openByDefault: (state) => {
-                 const meta = state.controlFiles?.novedades_importador?.novedades?.parseMetadata;
-                 return (meta?.columnasSinCodigo || []).some(c => (c.celdasCargadas || 0) > 0);
+                 const planilla = state.controlFiles?.novedades_importador?.novedades;
+                 const cfg = state.novedadesImportadorConfig || {};
+                 return columnasConDatos(planilla?.parseMetadata, cfg).length > 0
+                   || conceptosQueParecenPlata(novedadesConCodigo(planilla?.parsedRows, planilla?.parseMetadata, cfg), cfg.tratamiento).length > 0;
                } }],
     run:           runNovedadesImportador,
     summarize:     summarizeNovedadesImportador,
@@ -1103,7 +1114,7 @@ export const CONTROL_REGISTRY = {
         + 'comparar sale listado con el motivo y el control no sale en verde, salvo lo que marcaste en el Paso 2 como '
         + 'otra unidad.',
       how: [
-        'Cargá el importador de novedades del período: el mismo que se subió a Axton.',
+        'Cargá el importador de novedades del período: el mismo que se subió a Axton. Si hay uno por unidad organizativa, cargalos todos juntos.',
         'Cargá el Tabulado de Axton del mismo período. Si el export trae los pares Cant/Imp, también se comparan las cantidades.',
         'Cargá el reporte de Totales de Concepto del mismo período (Axton, el mismo que usa la Contabilidad Desglosada).',
         'En «Conceptos que no se comparan» marcá los que liquidan en otra unidad y los informativos que no llegan a la liquidación.',
@@ -1122,7 +1133,7 @@ export const CONTROL_REGISTRY = {
       // rerenderOnLoad: los conceptos del importador cargado son lo que ofrece
       // el panel del Paso 2, así que cargarlo cambia ese panel.
       { key: 'importador', label: 'Importador de novedades del período', fileType: 'f2_cruce_file',
-        rerenderOnLoad: true },
+        rerenderOnLoad: true, flow: 'multi' },
       // rerenderOnLoad: el panel marca qué concepto tiene columna propia en el
       // Tabulado y qué se compara contra el totalizador.
       { key: 'tabAxton', label: 'Tabulado de Axton del período', fileType: 'tab_axton_cruce_file',

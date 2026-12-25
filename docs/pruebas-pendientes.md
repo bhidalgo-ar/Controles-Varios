@@ -247,19 +247,17 @@ demás, o se queda con el suyo.
 que se importa a Axton, consolidando por legajo. Antes de dejarte descargar te muestra qué entra
 —legajos, conceptos, totales— y qué quedó afuera con el motivo.
 
-**Cómo llegó hasta acá.** 72 asserts + 6 pruebas de navegador, todo con datos inventados.
-**Nunca vio un archivo real.** El layout del importador está **deducido** del relevamiento de las
-planillas de SIASA y Merz, no confirmado contra un F2 que realmente haya entrado a Axton.
+**Cómo llegó hasta acá.** Corrido por Claude con las planillas y los importadores de SIASA 11/2026: 143 de las 149
+novedades cargadas a mano salen iguales y las otras 6 no están en la planilla (D-176). El archivo lleva las mismas
+columnas que los que bajan de Axton. **Nadie subió todavía a Axton uno hecho por la app.**
 
 ### Lo que hay que probar — y es lo más importante de esta sección
 
-**Conseguir una planilla real de una UO de SIASA 07/2026 y el F2 que la analista armó a mano ese
-mismo mes, generar el importador con la app, y comparar los dos archivos.** No de a un total: **de a
-un legajo**, con el criterio de D-064. Qué mirar, en este orden:
+**Generar con la app el importador de una unidad de SIASA y subirlo a Axton.** Y comparar un caso con el que se armó a
+mano: no de a un total, **de a un legajo**, con el criterio de D-064. Qué mirar, en este orden:
 
-1. **El layout del F2.** Orden de las columnas, encabezados exactos, si hay filas de preámbulo, el
-   formato `cantidad$importe` (¿el separador es `$`?, ¿los decimales con coma o punto?, ¿la cantidad
-   lleva decimales?). Si el layout está mal, Axton lo rechaza y te enterás recién al importar.
+1. **Que Axton lo acepte.** Siete de las nueve columnas fijas (Sueldo, fechas, Cliente…) van vacías. Si lo rechaza, mandame
+   el mensaje de error.
 2. **Un legajo completo**, línea por línea con el código de cada concepto, generado por la app vs. el
    armado a mano. Si hay diferencia, descomponerla por concepto — una diferencia que no se puede
    descomponer no está entendida.
@@ -268,6 +266,25 @@ un legajo**, con el criterio de D-064. Qué mirar, en este orden:
    resolver te la **pidió** en vez de saltearla.
 4. **Lo que quedó afuera y por qué.** Cada exclusión tiene que tener un motivo que entiendas. Si dice
    "sin código" y el concepto sí existe, es un problema de catálogo, no del control.
+
+### Con varias unidades organizativas (D-175, 24/12)
+
+Las cuatro planillas y los cuatro importadores de SIASA 11/2026 se sueltan juntos y cada uno va a su lugar. Falta que lo haga un analista:
+
+| Qué hacer | Qué tiene que pasar | Está mal si |
+|---|---|---|
+| Soltar las cuatro planillas y los cuatro importadores juntos, elegir Importador de Novedades | Cuatro botones de descarga, uno por unidad, con su número | Falta una unidad, o un legajo aparece en el archivo de otra |
+| Exportar, Excel | Bajan los cuatro archivos. El navegador puede pedir permiso para bajar varios | Baja uno solo y no dice nada |
+| Soltar los cuatro importadores y el Tabulado, elegir Novedades vs Liquidación | Los empleados de las cuatro unidades se cruzan. Pide el Totales de Concepto con legajos | Una unidad entera sale «liquidado sin novedad» |
+
+### Qué es plata, qué no va y los ceros (D-176, 25/12)
+
+| Qué hacer | Qué tiene que pasar | Está mal si |
+|---|---|---|
+| Con las planillas y los importadores de SIASA cargados, abrir «Conceptos y unidad organizativa del importador» en el Paso 2 | Un recuadro dice qué conceptos son plata, cuáles no van, que «Horas nocturnas» es el 1210 y que los ceros no van | No aparece nada, o propone algo que no es así |
+| Leer la lista de los que no van, y apretar «Usar esto» | La tabla de abajo queda con lo elegido, y al mes siguiente sigue | Hay que volver a cargarlo |
+| Ejecutar | Las diferencias contra el importador armado son sólo las que se cargaron aparte de la planilla | Difieren importes, o faltan novedades |
+| Con otro cliente que no sea SIASA, sin tocar nada | El importador sale igual que antes | Cambió alguna novedad |
 
 ### Un caso que ya está esperando
 

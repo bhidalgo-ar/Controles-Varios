@@ -45,9 +45,9 @@ Son semilla (D-035), en `EQUIVALENCIAS_AXTON`: salen de los nueve clientes mirad
 | Días de vacaciones pagos y descontados | la cantidad de 2250 y 2251 |
 | Sobregiro y su recupero | 599997; 600001 y 600011 |
 | Alícuota de cada contribución | la cantidad de 880011 a 880015 y 880022. No se suma: con dos recibos el mismo día va una vez |
-| Suspensión con aporte de obra social | 503818 |
+| Suspensión con aporte de obra social | 503818, sólo en POP (D-181) |
 
-La suspensión por falta de trabajo (LCT art. 223 bis) no lleva jubilación y sí obra social. Axton no lo marca en ningún reporte, así que el código está en una lista (`EXENTOS_CON_OBRA_SOCIAL`). Si falta uno se nota: Aportes con tope marca la diferencia. Sin él marcaba a 171 legajos de POP; con él, a 5.
+La suspensión por falta de trabajo (LCT art. 223 bis) no lleva jubilación y sí obra social. Axton no lo marca en ningún reporte, así que el código está en una lista por cliente (`EXENTOS_CON_OBRA_SOCIAL`). Si falta uno se nota: Aportes con tope marca la diferencia. Sin él marcaba a 171 legajos de POP; con él, a 5.
 
 ## 4. Lo que se deduce y se avisa
 
@@ -110,7 +110,7 @@ Es la misma del Paquete Meta4 (`meta4PaqueteView.js` con `sistema: 'axton'`), en
 1. **A qué mes va un recibo pagado fuera de su período.** Hoy queda en el período, que es como filtra Axton; Meta4 lo lleva al mes de la fecha. Se probó de las dos formas con POP 11/2026. Por fecha sumaba uno en Variación de netos (medido antes de D-173), suma dos en Dotación y Acreditación bancaria marca 12 legajos que por período cierran.
 2. **[Contestado el 24/12/2026]** El feriado y la suspensión son habituales en Variación de netos, también en Meta4 (D-173).
 3. **Si Axton tiene que bajar el tope por accidente.** Es un criterio previsional (Ley 24.241, art. 9): lo valida un profesional.
-4. **Si 503818 es la suspensión con obra social** en todos los clientes de Axton o sólo en POP.
+4. **[Contestado el 24/12/2026]** El 503818 lleva obra social sólo en POP (D-181).
 5. **Qué quiere decir "Procesado en Movimiento" en cero** en el Listado de Acreditación: en POP están todos así.
 
 ## 8. Dónde está

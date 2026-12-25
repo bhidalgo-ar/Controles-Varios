@@ -2255,7 +2255,8 @@ cruce), los pilotos (SIASA y Merz; POP para volumen) y lo que queda afuera está
 Novedades de Axton (D-070, `specs/familia-novedades-axton.md`). Cuatro decisiones que el código no explica
 solo y que conviene no volver a discutir sin motivo — la primera está **abierta a confirmación de Willy**.
 
-**1. El layout del `F2` generado se dedujo del relevamiento y falta confirmarlo contra un archivo real.**
+**1. El layout del `F2` generado se dedujo del relevamiento y falta confirmarlo contra un archivo real.** *(Reemplazado por D-176: se
+confirmó contra seis F2 reales y lleva nueve columnas fijas.)*
 Fila 1 la metadata de la unidad organizativa (o `Empresa` cuando la planilla declara empresa y no UO),
 fila 2 el encabezado —`Legajo`, `Apellido y Nombres` y un código de concepto por columna—, datos desde la
 fila 3, **sin fila de nombres en criollo**: los F2 de SIASA y de Merz, los dos pilotos, traen sólo códigos.
@@ -5869,8 +5870,6 @@ Los demás clientes de Meta4 con paquete (Aysa, Bonafide, Campari, DLA, GSMA, TI
 **Lo que se resigna:** un feriado que se paga aparte puede tapar una baja del sueldo, hasta por lo que vale el feriado. Las 19 que salen en Meta4
 variaban entre 10 y 17 %; 13 son de Copetro, con jornalizados: en la mayoría el jornal baja cuando sube el feriado. El script de Python no tiene esta regla.
 
----
-
 ## D-174 — Valores forzados: el valor cargado que Meta4 calcula con otros conceptos es un aviso, no una marca por legajo
 
 **Fecha:** 24/12/2026 · **Decidió:** Willy (tarjeta: «Sí, un aviso por concepto, y publicalo»).
@@ -5897,6 +5896,70 @@ desde el 41 no quedaban en el Excel. Por eso la lectura de la fórmula se rehíz
 fórmulas al azar: cuando dice «calculada», cambiar el valor cargado nunca cambia lo que se paga.
 
 **Lo que se resigna:** si a todos los legajos les falta pagar un valor viejo y la fórmula lo calcula con otros conceptos, sale en un aviso y no en rojo.
+
+---
+
+## D-175 — Novedades de Axton: un archivo por unidad organizativa, todos en la misma corrida
+
+**Fecha:** 24/12/2026 · **Decidió:** Willy, que los tome todos juntos; la sesión, cómo. Reemplaza «una UO por corrida» de D-070.
+
+SIASA carga cuatro planillas y cuatro importadores por mes, uno por unidad organizativa, y un solo Tabulado con toda la gente. De a uno, el cruce contra
+la liquidación marcaba como «liquidado sin novedad» a todos los de las otras tres unidades.
+
+**Cómo queda**
+
+- La planilla, el importador ya armado y el importador del período reciben varios archivos. Con uno solo, todo sigue igual.
+- **El control es uno y los importadores son varios.** Axton los recibe por unidad: juntarlos en un archivo no sirve. Cada uno se arma con su planilla
+  sola, así lleva sólo sus conceptos y su gente, y los totales de la corrida son la suma de esos archivos.
+- **Cada cosa lleva de qué archivo salió.** La fila 4 y la columna R están en las cuatro planillas, y la misma letra es otro concepto en cada una.
+- **El número de la unidad** no está en la planilla de SIASA. Se toma del importador ya armado que lleve el mismo nombre de unidad. Si hay dos con el
+  mismo nombre y distinto número, queda sin número.
+- **Un legajo en dos planillas** no se junta en una sola: sale en los dos importadores, con aviso y sin verde. Puede haber cambiado de unidad o estar
+  cargado dos veces, y eso lo sabe el analista.
+- **Un legajo que en el importador armado está en otra unidad** cuenta como diferencia aunque sus novedades coincidan.
+- **Una planilla sin novedades** se informa y no cambia el color: puede ser una unidad sin novedades en el mes.
+- La unidad que se escribe a mano en el Paso 2 vale para una planilla sola. Con varias, manda la que trae cada una.
+
+**Descartado:** un importador único con todas las unidades (Axton no lo recibe así) y adivinar a qué unidad pertenece un legajo por el Tabulado.
+
+**Verificado** con SIASA 11/2026: 1.465 novedades leídas, las mismas juntas que de a una; los cuatro números de unidad salen bien; en Novedades vs
+Liquidación, 36 coinciden y 2 difieren de las dos formas, y las 213 «liquidado sin novedad» falsas desaparecen. Ese cruce se hizo sin el Totales de
+Concepto, porque el que guarda el equipo es el resumen sin legajos.
+
+**Lo que faltaba para que el generador le sirviera a SIASA** (la plata sin signo pesos, los ceros y los conceptos que no van) se resolvió en D-176.
+
+---
+
+## D-176 — Importador de Novedades: qué es plata, qué no va y qué hacer con los ceros lo dice el cliente, y lo enseña el importador ya armado
+
+**Fecha:** 25/12/2026 · **Decidió:** la sesión, con Willy avisado. Se puede deshacer por cliente desde el Paso 2.
+
+En la planilla de SIASA la celda no dice qué es: 50000 puede ser plata, un 0 está en cada celda sin novedad, y conviven conceptos que se cargan en Axton
+por otro lado. Con la regla «un número solo es una cantidad», el importador llevaba miles de horas donde había pesos.
+
+**Cómo queda**
+
+- **Se declara por concepto y por cliente:** como está escrito, importe, cantidad o no va. Sin declarar nada, todo sigue como antes.
+- **El importe sin signo sale «1$importe».** El 1 lo pone la app: dos celdas de plata del mismo empleado salen «1$suma» y no «2$suma». Un cero sigue
+  siendo un cero.
+- **Los ceros se declaran aparte**, porque en otros clientes el cero es un dato: la plantilla de POP trae 29 y viajan.
+- **La app no adivina, propone.** Compara la planilla con el importador que alguien ya armó y muestra lo que deduce. No aplica nada sin «Usar esto».
+  Como queda guardado para los meses siguientes, una sola contradicción alcanza para no proponer, y el armado tiene que cubrir a esa gente: el de otra
+  unidad no dice que un concepto no va.
+- **Un número de 1.000 o más sin declarar se avisa** y no deja salir en verde. No hay horas, días ni porcentajes de ese tamaño en un mes.
+- **Lo que no va se cuenta y se lista siempre**, también lo que no se pudo leer. Leído = entra + no va.
+- **El archivo lleva las nueve columnas fijas** que tienen los cuatro de SIASA y los dos de POP que se miraron, la etiqueta «Fecha» en la fila 1, y el legajo
+  y los códigos como número (el legajo con cero adelante o con letras va como texto). La app llena Legajo y Apellido y Nombres. Reemplaza el layout de D-071.
+
+**Descartado:** deducir la plata sólo por el tamaño del número (un ajuste de 800 pesos y 800 horas se escriben igual) y aplicar la propuesta sola.
+
+**Verificado** con SIASA 11/2026, aceptando la propuesta: 143 novedades coinciden con las cargadas a mano, ninguna difiere y ninguna sobra. Las 6 que
+faltan son de un concepto que no está en la planilla. Antes coincidían 96, diferían 38 y sobraban 1.331. **Auditado** dos veces por sesiones aparte;
+lo que encontraron está en los tests. Con 5.000 planillas al azar, aceptar todo lo propuesto nunca empeora la comparación.
+
+**Sin confirmar:** que Axton acepte el archivo con siete de las nueve columnas fijas vacías. Uno de los de POP está guardado así, con el nombre «para import».
+
+**Lo que se resigna:** la plata de menos de 1.000 sin signo y sin declarar viaja como cantidad y no se avisa.
 
 ---
 
@@ -5975,3 +6038,15 @@ trescientos legajos uno por uno, porque ningún valor de marzo llegaba al 80 %.
   al 10 % y viene de un valor que alguna vez estuvo cargado. El resto sale con su legajo.
 
 **Lo que se resigna:** en el aviso agrupado no se nombra cada legajo.
+
+## D-181 — Paquete de Axton: qué exento lleva obra social se carga por cliente
+
+**Fecha:** 24/12/2026 · **Decidió:** Willy (tarjeta: «Sólo en POP»).
+
+La suspensión de POP (503818) es un exento que lleva aporte de obra social y no de jubilación (LCT art. 223 bis; lo valida un profesional). Axton no
+lo marca en ningún reporte. La lista valía para todos los clientes, por el nombre del concepto: era una suposición.
+
+**Regla:** la lista va por cliente (`EXENTOS_CON_OBRA_SOCIAL` en `js/controls/axtonPaquete.js`) y se carga sólo lo confirmado. Hoy, POP con 503818.
+
+**Lo que se resigna:** el cliente que tenga un concepto así sin cargar ve diferencias de obra social en Aportes con tope. Se prefiere eso a dar por
+buena una base que nadie confirmó.

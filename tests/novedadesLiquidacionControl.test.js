@@ -18,7 +18,7 @@ globalThis.Dexie = Dexie;
 import * as XLSXmod from 'xlsx';
 globalThis.XLSX = XLSXmod;
 
-const { parseExpNov } = await import('./js/parsers/expNovParser.js');
+const { parseExpNov, mergeExpNov } = await import('./js/parsers/expNovParser.js');
 const { readTabAxton } = await import('./js/parsers/tabAxtonReader.js');
 const { readTotalesConcepto } = await import('./js/parsers/totalesConceptoParser.js');
 const {
@@ -823,6 +823,34 @@ const filaDe = (res, legajo, codigo) =>
     && /Junio 2026/i.test(summarizeNovedadesLiquidacion(mal).headline));
   assert('en el mes elegido, o sin forma de saberlo, el color no cambia',
     color(con('2026-07', '2026-07', true)) === 'ok' && color(con(null, null, null)) === 'ok');
+}
+
+// ── Un importador por unidad organizativa, todos juntos (D-175) ───────────────
+{
+  const imp = (fileName, nro, uo, enc, ...filas) => ({ fileName, ...parseExpNov(importador(
+    [['Unidad Organizativa', nro, `EMPRESA INVENTADA SA » ${uo}`], ['Legajo', 'Apellido y Nombres', ...enc], ...filas])) });
+  const a = imp('a.xlsx', '1', 'DEPOSITO', ['1100'], ['1', 'Sanguinetti', '1$500']);
+  const b = imp('b.xlsx', '2', 'CHOFERES', ['1100', '2500'], ['2', 'Falcioni', '1$300', null], ['3', 'Erviti', null, 'pendiente'], ['4', 'Urzi', '1$70', null]);
+  const t = readTabAxton(tabuladoSoloImportes(['1100 - Horas', '2500 - Premio'],
+    [['1', 'Sanguinetti', 500, 0, 500], ['2', 'Falcioni', 300, 0, 300], ['4', 'Urzi', 80, 0, 80]], ['TOTAL GENERAL', '', 880, 0, 880]));
+  const con = (entries) => {
+    const n = mergeExpNov(entries);
+    return runNovedadesLiquidacion(n.parsedRows, [], {
+      period: '2026-07', novLiqConfig: DEFAULT_NOV_LIQ_CONFIG(), importadorMeta: n.parseMetadata,
+      tabAxtonRows: t.parsedRows, tabAxtonMeta: t.parseMetadata,
+    });
+  };
+  const solo = con([a]);
+  const r = con([a, b]);
+  assert('con un solo importador, los de la otra unidad salen como liquidados sin novedad', solo.summary.soloEnLiquidacion > 0);
+  assert('con todos juntos, no', r.summary.soloEnLiquidacion === 0 && r.summary.coincide === 2 && r.summary.difiere === 1);
+  assert('cada legajo queda con su unidad', r.unidadPorLegajo['1'].join() === 'DEPOSITO' && r.unidadPorLegajo['4'].join() === 'CHOFERES');
+  assert('el valor ilegible es del legajo de SU archivo, no del que está en la misma fila del otro',
+    r.noParseables.length === 1 && r.noParseables[0].legajo === '3' && r.noParseables[0].archivo === 'b.xlsx');
+  const doble = con([a, b, b]);
+  assert('el mismo importador cargado dos veces se dice en el resultado',
+    doble.avisos.some(x => /más de un importador/.test(x)) && !r.avisos.some(x => /más de un importador/.test(x)));
+  assert('una sola unidad sigue saliendo como antes', solo.unidadPorLegajo === undefined && solo.unidadOrganizativa.numero === '1');
 }
 
 console.log(`\n${ok} OK, ${fail} FAIL`);

@@ -191,7 +191,7 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
     if (!state.reportes.length) { state.carga = state.armado = state.paquete = null; return; }
     const junto = juntarArchivosAxton(state.reportes);
     state.armado = armarTablasAxton(junto, {
-      period: state.period, legajoKeyMode: client.legajoKeyMode,
+      period: state.period, legajoKeyMode: client.legajoKeyMode, cliente: client.code,
       topes: Object.entries(topes).map(([mes, valor]) => ({ desde: `${mes}-01`, valor })).filter(t => t.desde.startsWith(state.period)),
     });
     state.carga = { tablas: state.armado.tablas, faltantesPorTabla: state.armado.faltantesPorTabla, cortadas: {}, errores: junto.errores,
