@@ -80,7 +80,7 @@ export const GUIDE_PACKAGE_A = {
     crosses: {
       sentence: 'Controla sobre qué base se calcularon los aportes del aguinaldo, con el tope proporcional a los días del semestre.',
       a: { name: 'Base de Meta4', detail: 'El SAC imponible que tomó la liquidación' },
-      b: { name: 'Base esperada', detail: 'El menor entre el SAC pagado y el tope por los días sobre 360' },
+      b: { name: 'Base esperada', detail: 'El SAC pagado o, si es menor, lo que queda del tope por los días del semestre' },
       key: 'Legajo',
       compares: ['Base del SAC para aportes', 'SAC sin días del semestre'],
       output: null,
@@ -108,7 +108,7 @@ export const GUIDE_PACKAGE_A = {
       'Si la base del cliente no tiene SAC imponible, compara los tres aportes sobre el SAC. En ese caso la diferencia es de aportes y no de base.',
       'En un mes sin SAC pagado avisa que no hay nada que medir y queda en amarillo. No es un error.',
       'Si falta el tope de una sola sociedad con SAC, no corre para ninguna. Con más del 2 % de los legajos con SAC marcados, sale en rojo.',
-      'Si los días del semestre vienen iguales en dos pagas del mes, los cuenta una vez. Si vienen distintos y suman más de 180, el legajo sale "A confirmar" y el control no queda en verde: contalos a mano.',
+      'Si los días vienen distintos en dos pagas o en dos columnas, o si falta el dato y el SAC entra igual en el tope, el legajo sale como aviso y el control no queda en verde: contalos a mano.',
     ],
   },
 

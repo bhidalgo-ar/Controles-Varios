@@ -2004,9 +2004,9 @@ export const CONTROL_REGISTRY = {
     description: 'Controla la base del aguinaldo para aportes de cada legajo que cobró SAC en el mes, con el tope proporcional a los días del semestre.',
     help: {
       what: 'Para cada legajo con SAC pagado en el mes calcula la base esperada: el menor entre el SAC pagado y el tope '
-        + 'de aportes (concepto 606 de la sociedad, a la fecha de pago) por los días del semestre sobre 360. La compara '
+        + 'de aportes (concepto 606 de la sociedad, a la fecha de pago) por los días del semestre sobre 360, menos el SAC ya tomado en el semestre. La compara '
         + 'con el SAC imponible que tomó Meta4 (concepto 5820) y marca la diferencia de más de 1 peso. En una liquidación '
-        + 'final los días salen de los conceptos de egreso o de la fecha de baja. Si la base no tiene el SAC imponible, '
+        + 'final los días salen de los conceptos de egreso o de la fecha de baja. Un SAC sin días cargados que no llega al tope de los días corridos es un aviso. Si la base no tiene el SAC imponible, '
         + 'compara los aportes de jubilación, ley 19032 y obra social sobre el SAC. En un mes sin SAC avisa que no hay '
         + 'nada que medir y queda en amarillo.',
       how: [

@@ -6003,6 +6003,29 @@ Los controles del paquete ya corrían con los reportes de Axton, pero sólo desd
 - **La corrida de Axton no pisa la de Meta4** del mismo mes: Piano liquida diciembre en los dos sistemas. Vale el peor de los dos resultados. Necesita
   que la de Meta4 haya guardado su empresa; una sin empresas se toma como de todas, y la última reemplaza.
 
+## D-179 — Aportes sobre SAC: los días que usa Meta4, lo ya tomado en el semestre y el SAC sin días
+
+**Fecha:** 25/12/2026 · **Decidió:** la sesión, con el pedido de Willy de probar junio 2026 y corregir lo que no necesite criterio suyo.
+
+Salió de correr de enero a noviembre de 2026 con paquetes reales de 14 clientes. El control marcaba legajos que Meta4 había topeado bien.
+
+- **En una final valen primero las unidades de egreso** (3811/3821), que es lo que usa la fórmula del SAC imponible (5820). Finadiet y Lowsedo dejan
+  la columna de días en 1, y con ese día el tope daba casi cero. Las unidades vienen con cuatro decimales y hay semestres de 181 días: se acepta ese redondeo.
+- **Lo ya tomado en pagas anteriores del semestre se descuenta del tope.** No se mezcla con lo de otra sociedad ni con lo de un ingreso anterior, y una
+  devolución no lo agranda.
+- **Un SAC sin días que Meta4 tomó entero es un aviso si no llega al tope de los días corridos** (desde el inicio del semestre o el alta, hasta la paga o
+  la baja). No es verde: con una licencia sin goce el tope sería menor. Se sigue marcando el SAC sin días de junio y diciembre, el que pasa el tope, y
+  aquél en que no se puede saber (sin fecha de alta, otra sociedad, ajuste de un ingreso anterior).
+- **Si dos columnas traen días distintos y el tope cambia, se avisa** aunque la base de Meta4 salga de una de ellas.
+- **Si antes de este mes ya se había tomado más que el tope del semestre, se avisa** aunque este mes Meta4 no tome nada.
+
+**Queda abierto, lo define Willy:** Meta4 topea por lo que se PAGA en el semestre. Un ajuste de diciembre pagado en enero gasta el tope de enero a junio,
+y en junio sale una diferencia (DLA, Ford, Campari). El control lo explica y lo deja para revisar, sin decir que es un error. Falta el criterio: ¿se
+topea por el semestre en que se paga o por el semestre al que corresponde?
+
+**Lo que se resigna:** una final con las unidades mal cargadas y la columna en 1 no se ve (la columna en 1 se toma como relleno). Tampoco un
+reingreso con la final pagada después del alta nueva y todo en el mismo mes, ni un día de diferencia entre las unidades y la columna de días.
+
 ---
 
 ## D-180 — SAC, concepto que falta y aumento sin retroactivo: lo que no se puede saber no se marca ni se da por bueno
@@ -6035,3 +6058,18 @@ lo marca en ningún reporte. La lista valía para todos los clientes, por el nom
 
 **Lo que se resigna:** el cliente que tenga un concepto así sin cargar ve diferencias de obra social en Aportes con tope. Se prefiere eso a dar por
 buena una base que nadie confirmó.
+
+## D-182 — Contribuciones: un valor fijo pagado en partes, y el cambio general que no viene de un solo valor
+
+**Fecha:** 25/12/2026 · **Decidió:** la sesión, con el mismo pedido.
+
+DLA pagó la ART fija de marzo con el valor de febrero y la diferencia después, imputada a marzo. Cada ajuste salía como error, y en abril salían más de
+trescientos legajos uno por uno, porque ningún valor de marzo llegaba al 80 %.
+
+- **Una paga que no coincide con el valor cargado está bien si todo lo imputado a ese mes suma el valor de ese mes.** No vale si el paquete no trae el mes
+  imputado, ni si el legajo cobró el mes sin el concepto: ahí el ajuste no puede tapar que falta.
+- **El seguro de vida del mes tiene que estar imputado al mes.** Un ajuste de otro mes no cuenta como el seguro de éste.
+- **Si al menos el 80 % quedó en el valor cargado en Meta4, los grupos que vienen de otro valor salen en un aviso.** Un grupo es de dos legajos o más, llega
+  al 10 % y viene de un valor que alguna vez estuvo cargado. El resto sale con su legajo.
+
+**Lo que se resigna:** en el aviso agrupado no se nombra cada legajo.
