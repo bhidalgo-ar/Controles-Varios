@@ -61,6 +61,8 @@ const TOL = 0.01;
 const TOL_SUPUESTA = 1;
 /** "El resto" = un valor que tienen al menos el 80 % de los legajos. */
 export const MODA_MINIMA = 0.8;
+/** Los legajos que cambian juntos desde un mismo valor anterior son un grupo si llegan al 10 %. */
+const GRUPO_MINIMO = 0.1;
 /** Cuántos legajos se nombran en la nota de los que ya venían con un valor distinto. */
 const MAX_PERSISTENTES = 20;
 /** Cuántas filas ilegibles de una tabla se nombran en la nota. */
@@ -828,18 +830,20 @@ export function calcularContribuciones(p, period, notasBase = []) {
     }
     // 2. Por legajo: cambio respecto de su mes anterior (si hubo cambio general, sólo el que no es ese cambio), o
     // alta con un valor distinto del resto.
-    const alVigente = new Map();         // 'anterior → nuevo' → cuántos legajos pasaron al valor cargado en Meta4
+    // El fijo en el que casi todos quedaron en el valor cargado en Meta4, viniendo de más de un valor (DLA: unos con el
+    // ajuste del mes anterior y otros todavía no): es el cambio general, y sale en un aviso. Uno suelto sale con su legajo.
+    const tAct = !esPorcentaje && !cambioGeneral && mAct !== null && sAct >= MODA_MINIMA && conceptosTabla(i).length
+      ? (l => vigente(conceptosTabla(i), l, b.fin)) : null;
+    const pasaron = new Map();           // valor anterior → legajos que pasaron de ese valor al cargado en Meta4
+    for (const [l, v] of tAct ? act : []) {
+      if (v === mAct && ant.has(l) && ant.get(l) !== v && Math.abs(exacto((tAct(l)?.valor ?? NaN) - v)) <= TOL) agregar(pasaron, ant.get(l), l);
+    }
+    for (const [desde, ls] of pasaron) if (ls.length < 2 || ls.length < act.size * GRUPO_MINIMO) pasaron.delete(desde);
+    const alVigente = new Set([...pasaron.values()].flat());
     for (const [l, v] of [...act].sort((y, z) => porLegajo(y[0], z[0]))) {
       if (ant.has(l) && ant.get(l) !== v) {
         if (cambioGeneral && ant.get(l) === mAnt && v === mAct) continue;
-        // El fijo que pasa al valor cargado en Meta4 para el legajo está bien aunque no lo cambien todos juntos: el
-        // mismo criterio del cambio general, sin depender de que el 80 % tuviera el mismo valor el mes anterior.
-        const t = !esPorcentaje && conceptosTabla(i).length ? vigente(conceptosTabla(i), l, b.fin) : null;
-        if (t && Math.abs(exacto(t.valor - v)) <= TOL) {
-          const paso = `de ${fmt(ant.get(l))} a ${fmt(v)}`;
-          alVigente.set(paso, (alVigente.get(paso) || 0) + 1);
-          continue;
-        }
+        if (alVigente.has(l)) continue;
         h(l, 'revisar', `${nom}: ${fmt(ant.get(l))} el mes anterior y ${fmt(v)} este mes${v !== mAct ? '' : ' (ahora igual que el resto)'}.`,
           { ...base, liquidado: esPorcentaje ? null : centavos(v), esperado: esPorcentaje ? null : centavos(ant.get(l)) });
       } else if (!ant.has(l) && mAct !== null && sAct >= MODA_MINIMA && v !== mAct && act.size > 1) {
@@ -850,9 +854,9 @@ export function calcularContribuciones(p, period, notasBase = []) {
       }
     }
     if (alVigente.size) {
-      const n = [...alVigente.values()].reduce((y, z) => y + z, 0);
-      h(null, 'explicado', `${nom} pasó al valor vigente cargado en Meta4 en ${plural(n, 'legajo', 'legajos')}: ${[...alVigente].sort((y, z) => z[1] - y[1]).map(([paso, c]) => `${paso} (${c})`).join('; ')}.`,
-        { ...base, quien: `${plural(n, 'legajo', 'legajos')} · ${nom}`, clave: `al-vigente-${i}` });
+      const grupos = [...pasaron].sort((y, z) => z[1].length - y[1].length).map(([desde, ls]) => `${fmt(desde)} (${plural(ls.length, 'legajo', 'legajos')})`);
+      h(null, 'explicado', `${nom} pasó a ${fmt(mAct)} este mes, que es el valor vigente cargado en Meta4. Venían de ${grupos.join(' y ')}.`,
+        { ...base, quien: `${plural(alVigente.size, 'legajo', 'legajos')} · ${nom}`, clave: `al-vigente-${i}` });
     }
   }
   parte('cambios', 'Cambios de un mes al otro', hayMesAnterior ? 'corrio' : 'no_corrio',
@@ -882,7 +886,8 @@ export function calcularContribuciones(p, period, notasBase = []) {
   const sinScvo = [];
   if (scvo.length) {
     for (const l of [...b.liquidados].sort(porLegajo)) {
-      if (b.pm.some(k => k.leg === l && scvo.some(i => b.val(k, i)))) continue;
+      // El seguro de otro mes pagado en éste (un ajuste) no es el del mes, si el legajo tiene pagas imputadas al mes.
+      if (b.pm.some(k => k.leg === l && (!conPaga.has(l) || k.imput.slice(0, 7) === period) && scvo.some(i => b.val(k, i)))) continue;
       sinScvo.push(l);
       h(l, 'real', `Sin seguro de vida obligatorio (${scvo.join(', ')}) en el mes.`, { parte: 'Seguro de vida', concepto: scvo.map(conNombre).join(', ') });
     }
@@ -980,7 +985,9 @@ function contraTablas({ p, b, x, tab, vigente, h, notasTabla: notas, parte, fuer
     }
     // Un valor pagado en partes está bien si las partes suman lo cargado para el mes imputado: 1.624 pagados en marzo y
     // 13 en abril son los 1.637 de marzo. Comparado solo contra el mes en que se paga, el ajuste salía como diferencia.
+    // Si el paquete no trae las pagas del mes imputado no se puede saber qué se pagó antes: se sigue marcando.
     const enDosPartes = (k, v) => {
+      if (k.imput.slice(0, 7) < k.pago.slice(0, 7) && !p.mesesConPagos.includes(k.imput.slice(0, 7))) return false;
       const total = b.imputadoAlMes(k, rcods);
       const t = Math.abs(total - v) > TOL || k.imput.slice(0, 7) < k.pago.slice(0, 7) ? vigente(tcods, k.leg, k.imput) : null;
       return t !== null && Math.abs(exacto(total - t.valor)) <= TOL;

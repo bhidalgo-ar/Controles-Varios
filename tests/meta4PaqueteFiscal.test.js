@@ -819,8 +819,12 @@ const HIST = [{ ID_EMPLEADO: '1', FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: ''
 }
 {
   // 03 (D-179): de dónde salen los días, lo ya tomado en el semestre y el SAC que viene sin días.
-  // El legajo '2' está para que el acumulado traiga la columna de días; lo que se mira es el '1'.
-  const mes = (period, ...filas) => correr(runM4pAportesSac, { conceptos: CONC_SAC, val_sociedad: TOPE, acumulado_largo: [...sac('2', 1000, 180, 1000, `${period}-28`), ...filas.flat()] }, { period });
+  // El legajo '2' está para que el acumulado traiga la columna de días y pagas desde julio de 2025; lo que se mira es el '1'.
+  const TOPES = [vs(606, 'Tope de aportes', '2025-07-01', '2025-12-31', 900000), ...TOPE];
+  const alta = (leg, desde, hasta = '') => ({ ID_EMPLEADO: leg, FEC_ALTA_EMPLEADO: `${desde} 00:00:00`, FEC_BAJA: hasta ? `${hasta} 00:00:00` : '' });
+  const conFases = (fases, period, ...filas) => correr(runM4pAportesSac, { conceptos: CONC_SAC, val_sociedad: TOPES, fases_alta: fases,
+    acumulado_largo: [fila('2', '2025-07-28', 'SUELDO', 100), ...sac('2', 1000, 180, 1000, `${period}-28`), fila('2', `${period}-28`, 'DIAS_SAC_2', 180), ...filas.flat()] }, { period });
+  const mes = (period, ...filas) => conFases([alta('1', '2020-01-01')], period, ...filas);
   /** SAC de un mes imputado a otro: total y base. */
   const ajuste = (leg, pago, imput, total, impo) => [fila(leg, pago, 'TOT_SAC', total, { imput }), fila(leg, pago, 'SAC_IMPO', impo, { imput })];
   const una = (r) => porLegajo(r)['1'];
@@ -851,12 +855,37 @@ const HIST = [{ ID_EMPLEADO: '1', FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: ''
   const quincenaPasa = una(mes('2026-04', ajuste('1', '2026-02-15', '2026-02-15', 250000, 250000), ajuste('1', '2026-04-15', '2026-04-15', 50000, 50000)));
   assert('03: …pero si con lo ya tomado pasa el tope, sale con la cuenta', quincenaPasa.alerta && quincenaPasa.baseEsp === null
     && /con 250\.000,00 ya tomado en ese semestre pasa el tope de 291\.666,67 \(105 días\)/.test(quincenaPasa.obs), quincenaPasa);
-  const viejo = (yaTomado) => una(mes('2026-01', ajuste('1', '2026-01-31', '2025-12-31', yaTomado, yaTomado)));
+  const viejo = (total, yaTomado) => una(mes('2026-01', ajuste('1', '2025-12-18', '2025-12-18', yaTomado, yaTomado), ajuste('1', '2026-01-31', '2025-12-31', total, total)));
   assert('03: un ajuste del semestre anterior se mira contra el tope de ese semestre, y si lo pasa pregunta el criterio',
-    !viejo(300000).alerta && viejo(600000).alerta && /Confirmar si el ajuste de un semestre anterior/.test(viejo(600000).obs), viejo(600000));
+    !viejo(300000, 100000).alerta && viejo(300000, 200000).alerta && /con 200\.000,00 ya tomado en ese semestre pasa el tope de 450\.000,00 \(180 días\)\. Confirmar si el ajuste de un semestre anterior/.test(viejo(300000, 200000).obs), viejo(300000, 200000));
   const noEntero = una(mes('2026-04', ajuste('1', '2026-04-15', '2026-04-15', 50000, 30000)));
   assert('03: sin días y con una base que no es el SAC entero, se sigue marcando', noEntero.alerta && noEntero.obs.includes('sin días'), noEntero);
   assert('03: el SAC de junio sin días se sigue marcando aunque entre en el tope', una(mes('2026-06', sac('1', 50000, null, 50000))).alerta);
+  assert('03: …y también el pagado en junio e imputado a mayo, y el de junio pagado en julio sin nada tomado antes',
+    una(mes('2026-06', ajuste('1', '2026-06-05', '2026-05-31', 50000, 50000))).alerta && una(mes('2026-07', ajuste('1', '2026-07-02', '2026-06-30', 50000, 50000))).alerta);
+
+  // Los días que hubo terminan en la baja, y sin la fecha de alta no se pueden saber.
+  const abril = ajuste('1', '2026-04-15', '2026-04-15', 250000, 250000);
+  assert('03: sin días y entero, con baja el 20/01: el tope es el de esos 20 días y no el de los 105 hasta la paga',
+    !una(mes('2026-04', abril)).alerta && una(conFases([alta('1', '2020-01-01', '2026-01-20')], '2026-04', abril)).alerta, una(conFases([alta('1', '2020-01-01', '2026-01-20')], '2026-04', abril)));
+  assert('03: …con alta el 01/04 el tope es el de 15 días, y sin la fecha de alta se revisa',
+    una(conFases([alta('1', '2026-04-01')], '2026-04', abril)).alerta && una(conFases([], '2026-04', abril)).alerta);
+
+  // Días que se contradicen: que la base de Meta4 salga de uno no prueba que sea el bueno.
+  const conDias = (cols, impo) => conFases([alta('1', '2020-01-01')], '2026-06', sac('1', 600000, null, impo), ...cols.map(([c, v]) => [fila('1', '2026-06-28', c, v)]));
+  const choca = conDias([['DIAS_SAC_1', 60], ['U_SAC_EGR_1', '1.0000']], 500000);
+  assert('03: columna de 60 días y unidades de un semestre entero: no es diferencia pero avisa y el control no queda verde',
+    !una(choca).alerta && una(choca).aviso && /también trae 60 \(columna DIAS_SAC_1\)/.test(una(choca).obs) && semaforoTierOf(summarizeM4pAportesSac(choca)) === 'warn', una(choca));
+  const con1 = conDias([['DIAS_SAC_1', 1], ['U_SAC_EGR_1', '0.5000']], 2777.78);
+  assert('03: si Meta4 topeó con la columna en 1 y las unidades dicen 90 días, avisa', !una(con1).alerta && una(con1).aviso && /también trae 90/.test(una(con1).obs), una(con1));
+  const otroSem = conDias([['DIAS_SAC_1', 60], ['DIAS_SAC_2', 180]], 500000);
+  assert('03: los días del otro semestre no valen si el propio trae los suyos', una(otroSem).alerta && una(otroSem).sugerencia === 'real', una(otroSem));
+
+  // Lo ya tomado: una devolución no agranda el tope y un reingreso arranca de cero.
+  const devolucion = una(mes('2026-06', ajuste('1', '2026-01-31', '2026-01-31', -100000, -100000), sac('1', 700000, 180, 600000)));
+  assert('03: una devolución de SAC en el semestre no agranda el tope', devolucion.alerta && devolucion.baseEsp === 500000, devolucion);
+  const reingreso = una(conFases([alta('1', '2020-01-01', '2026-02-09'), alta('1', '2026-04-10')], '2026-06', ajuste('1', '2026-02-10', '2026-02-10', 111111.11, 111111.11), sac('1', 600000, 80, 222222.22)));
+  assert('03: en un reingreso no se descuenta lo tomado en el ingreso anterior', !reingreso.alerta && reingreso.baseEsp === 222222.22, reingreso);
 }
 {
   // 13: con más de una importación del mismo legajo vale la más nueva, vengan en el orden que vengan.

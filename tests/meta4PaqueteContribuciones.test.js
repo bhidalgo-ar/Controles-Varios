@@ -808,14 +808,40 @@ const alertados = (r) => [...new Set(r.filas.filter(f => f.alerta && f.legajo !=
   const e = escenario();
   for (const l of ['1', '2']) e.poner(l, OCT, { IMP_ART_FIJA: 1900 });
   const r = correr(e);
-  const aviso = r.filas.find(f => f.legajo === '' && /pasó al valor vigente cargado en Meta4/.test(f.obs));
+  const aviso = r.filas.find(f => f.legajo === '' && /es el valor vigente cargado en Meta4\. Venían de/.test(f.obs));
   assert('los que pasan al valor cargado en Meta4 salen en un aviso con los grupos, no uno por legajo',
-    r.conteos.alertas === 0 && aviso?.aviso === true && !aviso.alerta && /en 5 legajos: de 1\.971,00 a 2\.010,00 \(3\); de 1\.900,00 a 2\.010,00 \(2\)/.test(aviso.obs), r.filas);
-  const e2 = escenario();
+    r.conteos.alertas === 0 && aviso?.aviso === true && !aviso.alerta && /Venían de 1\.971,00 \(3 legajos\) y 1\.900,00 \(2 legajos\)/.test(aviso.obs), r.filas);
+  const e2 = escenario({ legs: ['1', '2', '3', '4', '5', '6'] });
   for (const l of ['1', '2']) e2.poner(l, OCT, { IMP_ART_FIJA: 1900 });
   e2.poner('5', NOV, { IMP_ART_FIJA: 1999 });
+  e2.poner('4', OCT, { IMP_ART_FIJA: 30 });
   const r2 = correr(e2);
-  assert('…y el que pasa a un valor que no es el cargado sigue saliendo con su legajo', alertados(r2) === '5' && delLegajo(r2, '5').some(f => /1\.999,00 este mes/.test(f.obs)), r2.filas);
+  assert('…y el que pasa a un valor que no es el cargado, o venía él solo de otro valor, sigue saliendo con su legajo', alertados(r2) === '4,5' && delLegajo(r2, '5').some(f => /1\.999,00 este mes/.test(f.obs))
+    && delLegajo(r2, '4').some(f => /30,00 el mes anterior/.test(f.obs)), r2.filas);
+}
+
+{
+  // Dos de seis legajos están en otra empresa con el valor mal cargado (20.100 por 2.010): lo cargado los confirma, pero no son "todos".
+  const e = escenario({ legs: ['1', '2', '3', '4', '5', '6', '7', '8', '9', '10', '11', '12'] });
+  for (const l of ['1', '2']) { e.poner(l, NOV, { IMP_ART_FIJA: 20100 }); e.t.hist_empresas.find(x => x.ID_EMPLEADO === l).ID_EMPRESA = 'B'; }
+  e.t.val_empresa = [val('ID_EMPRESA', 'B', '6049', 'Valor ART fijo', '2026-11-01', '', '20100.0000')];
+  const r = correr(e);
+  assert('un valor cargado que se aparta del resto sale con cada legajo aunque la tabla lo confirme', alertados(r) === '1,2' && delLegajo(r, '1').some(f => /20\.100,00 este mes/.test(f.obs)), r.filas);
+}
+
+{
+  // El seguro de vida de octubre completado en noviembre no es el seguro de noviembre.
+  const e = escenario();
+  e.poner('2', OCT, { IMP_SCVO: 480 });
+  e.poner('2', NOV, { IMP_SCVO: null });
+  e.poner('2', '2026-11-14', { IMP_SCVO: 20 }, '2026-10-01');
+  const r = correr(e);
+  assert('si en el mes sólo se pagó el ajuste del seguro de vida del mes anterior, sale "sin seguro de vida"', delLegajo(r, '2').some(f => f.alerta && /Sin seguro de vida obligatorio/.test(f.obs)), delLegajo(r, '2'));
+  // La ART de agosto: el paquete no trae agosto y no se puede saber qué se había pagado.
+  const e2 = escenario();
+  e2.poner('2', '2026-11-14', { IMP_ART_FIJA: 1971 }, '2026-08-01');
+  const r2 = correr(e2);
+  assert('un pago imputado a un mes que el paquete no trae se sigue marcando', delLegajo(r2, '2').some(f => f.alerta && f.parte === 'Contra lo cargado' && f.liquidado === 1971), delLegajo(r2, '2'));
 }
 
 // ── Empresa antes que sociedad ─────────────────────────────────────────────
