@@ -11,13 +11,16 @@
 //   · De un acumulado se compara lo que creció en el mes. En el primer mes del archivo no se sabe cuánto creció, salvo en enero o en el mes de ingreso.
 //   · Lo que no se pudo comparar se dice y no deja el control en verde: un legajo sin referencia no cuenta como revisado.
 //   · Los aportes del mes en que se pagó el aguinaldo no se comparan contra un mes común.
+//   · Las deducciones personales y las cargas crecen con la tabla de ARCA, que cambia en enero y en julio: se marca lo que cambió además de la tabla.
+//     Por lo mismo, la ganancia sujeta y el impuesto se promedian sólo con los meses del mismo semestre.
+//   · A mes vencido, el primer pago del año trae dos meses de deducciones: no es referencia para el impuesto.
 //   · Una causa posible no cierra la alerta: va escrita en condicional.
 //
 // El tope del 35 % lo mira `m4p_ganancias_impuesto`. Este archivo NO importa `meta4Paquete.js`.
 
 import { onlyDigits } from '../parsers/siradigXmlParser.js';
 import { legajosDeFilas } from './consolidate.js';
-import { ANUAL, deduccionesDeTabla } from './gananciasTablas.js';
+import { JULIO_SIN_TABLA_NUEVA, TABLAS, deduccionesDeTabla, esAnual } from './gananciasTablas.js';
 import { formatAmount as fmtNum } from '../utils/currency.js';
 
 const UMBRAL = 0.30;
@@ -29,11 +32,12 @@ const CAMBIO_BRUTO = 0.02;               // un bruto que se mueve menos que esto
 /**
  * Lo que se compara. `modo` dice cómo viene la columna:
  *   mes: el importe del mes; dos corridas se suman · acum: acumulado del año, se usa lo que creció
+ *   sinPromedio: la cuota de un bono es fija desde que se paga: contra un promedio con los meses de antes da siempre diferencia
  *   semestre: igual, y arranca de nuevo cuando se paga el aguinaldo o empieza un semestre; ese mes y el siguiente no se comparan
  */
 const CATEGORIAS = [
   { id: 'bruto', nombre: 'Bruto gravado', cols: ['TOT_CON_IMP'], modo: 'mes' },
-  { id: 'prorrateo', nombre: 'Prorrateo no habitual', cols: ['IG_CUOT_PRORRA'], modo: 'mes' },
+  { id: 'prorrateo', nombre: 'Prorrateo no habitual', cols: ['IG_CUOT_PRORRA'], modo: 'mes', sinPromedio: true },
   { id: 'sac_presunto', nombre: 'SAC presunto', cols: ['IG_SAC_PRES'], modo: 'semestre' },
   { id: 'aportes_presuntos', nombre: 'Aportes sobre el SAC presunto', cols: ['IG_RET_PRES'], modo: 'semestre' },
   { id: 'jubilacion', nombre: 'Jubilación', cols: ['TOT_JUBILACION'], modo: 'mes', aporte: true },
@@ -91,7 +95,7 @@ function serieDe(filas, alta, anio, keyFn) {
   const porMes = new Map();
   for (const r of filas) { const m = mes(r.FEC_PAGO); if (!porMes.has(m)) porMes.set(m, []); porMes.get(m).push(r); }
   const serie = new Map(), previo = {};
-  let ultimo = null, sacAntes = null, pagoAntes = false;
+  let ultimo = null, sacAntes = null, pagoAntes = false, minimoAntes = 0;
   for (const m of [...porMes.keys()].sort()) {
     const suyas = porMes.get(m), fin = suyas.at(-1);
     if (suyas.some(r => r.DUDA)) {        // no se sabe cuál de sus formularios vale: ese mes no se compara ni sirve de referencia
@@ -107,7 +111,16 @@ function serieDe(filas, alta, anio, keyFn) {
     const bruto = suyas.reduce((a, r) => a + (r.TOT_CON_IMP || 0), 0);
     const pagoSac = !esCero(sacDelMes) && Math.abs(sacDelMes) > Math.abs(bruto) * SAC_CHICO;
     // En la liquidación anual o en una final las deducciones son las del año entero: no son lo que creció en el mes.
-    const anual = !esCero(fin.IG_G_NO_IMP || 0) && !!deduccionesDeTabla(Number(anio), ANUAL) && Math.abs(fin.IG_G_NO_IMP - deduccionesDeTabla(Number(anio), ANUAL).minimo) <= CERO;
+    const tabla = (k) => (k ? deduccionesDeTabla(Number(anio), k)?.minimo ?? null : 0);
+    const anual = !esCero(fin.IG_G_NO_IMP || 0) && TABLAS.filter(esAnual).some(k => tabla(k) !== null && Math.abs(fin.IG_G_NO_IMP - tabla(k)) <= CERO);
+    const fiscal = String(fin.FECHA_PAGO_IG_ST || '').startsWith(anio) ? Number(fin.FECHA_PAGO_IG_ST.slice(5, 7)) : Number(m.slice(5, 7));
+    const especial = (k) => deduccionesDeTabla(Number(anio), k).dedEspecial;
+    // Las que son justo las de la tabla no se marcan: que creció más un mes que otro es de todos. Sin impuesto, la especial puede venir recortada.
+    const enTabla = [...new Set([fiscal, ...(fiscal === 7 ? [JULIO_SIN_TABLA_NUEVA] : [])])].some(k => tabla(k) !== null && Math.abs((fin.IG_G_NO_IMP || 0) - tabla(k)) <= CERO
+      && (Math.abs((fin.IG_DED_ESP || 0) - especial(k)) <= CERO || (fin.IG_DED_ESP < especial(k) && !(fin.BASE_IMPUESTO > 0))));
+    // Cuántas veces el mínimo no imponible del mes son las cargas: así no se ve el cambio de tabla, que mueve a los dos igual.
+    const minimo = ultimo === null && !desdeElInicio ? 0 : (fin.IG_G_NO_IMP || 0) - minimoAntes;
+    const dosMeses = desdeElInicio && fiscal > Number(m.slice(5, 7));
     const dosLegajos = new Set(suyas.map(r => keyFn(r.legajo))).size > 1;
     /** El SAC presunto baja solo si se pagó aguinaldo o cambió el semestre (o si no se sabe). Si no, la baja es real y se compara. */
     const reinicia = sac === null || !esCero(sacDelMes) || pagoAntes || (ultimo !== null && semestre(m) !== semestre(ultimo));
@@ -119,20 +132,20 @@ function serieDe(filas, alta, anio, keyFn) {
       if (c.modo === 'mes') {
         const vs = suyas.map(de);
         if (vs.some(v => v === null)) sinDato.push(c.nombre);
-        valores[c.id] = vs.some(v => v === null) || (c.aporte && pagoSac) || soloSac ? null : vs.reduce((a, v) => a + v, 0);
+        valores[c.id] = vs.some(v => v === null) || (c.aporte && pagoSac) || soloSac || (dosMeses && c.derivada) ? null : vs.reduce((a, v) => a + v, 0);
         continue;
       }
       const acum = de(fin), antes = previo[c.id];
       if (acum === null || dosLegajos || (anual && c.modo === 'acum')) { if (acum === null) sinDato.push(c.nombre); valores[c.id] = null; delete previo[c.id]; continue; }
-      if (antes === undefined) valores[c.id] = desdeElInicio ? acum : null;
+      if (antes === undefined) valores[c.id] = desdeElInicio && !(dosMeses && (c.derivada || c.modo === 'semestre')) ? acum : null;
       else if (c.modo === 'semestre' && reinicia && acum < antes - CERO) valores[c.id] = null;
       else valores[c.id] = soloSac ? null : (acum - antes) / saltos;   // si faltó un mes en el medio, lo que creció se reparte
       // Después de arrancar de nuevo no se sabe qué parte de lo acumulado es del semestre nuevo: se vuelve a comparar desde el mes subsiguiente.
       if (c.modo === 'semestre' && antes !== undefined && reinicia && acum < antes - CERO) delete previo[c.id];
       else previo[c.id] = acum;
     }
-    serie.set(m, { corridas: suyas, valores, pagoSac, soloSac, anual, sinDato, dosLegajos, declaradas: DECLARADAS.reduce((a, k) => a + (fin[k] || 0), 0) });
-    ultimo = m; sacAntes = sac ?? sacAntes; pagoAntes = !esCero(sacDelMes);
+    serie.set(m, { corridas: suyas, valores, enTabla, fiscal, dosMeses, vecesMinimo: valores.cargas !== null && minimo > CERO ? valores.cargas * saltos / minimo : null, pagoSac, soloSac, anual, sinDato, dosLegajos, declaradas: DECLARADAS.reduce((a, k) => a + (fin[k] || 0), 0) });
+    ultimo = m; minimoAntes = fin.IG_G_NO_IMP || 0; sacAntes = sac ?? sacAntes; pagoAntes = !esCero(sacDelMes);
   }
   return serie;
 }
@@ -161,7 +174,7 @@ export function calcularVariaciones(p, period, notasBase = []) {
   const filas = [], ausentes = [], bajas = [], cobraron = new Map();
   const sinReferencia = [], nuevos = [], sinAcumulado = [], soloSac = [], dosLegajos = [], sinDato = new Map(), sinAntes = new Map();
   const hayFechas = tig.some(r => r.FEC_ALTA_EMPLEADO || r.FECHA_BAJA);
-  const conSac = [], anuales = [], reiniciado = [], dudosos = [], dudaAntes = [];
+  const conSac = [], anuales = [], dosMeses = [], reiniciado = [], dudosos = [], dudaAntes = [];
   let evaluados = 0;
   for (const [quien, suyas] of personas) {
     suyas.sort((a, b) => String(a.FEC_PAGO).localeCompare(String(b.FEC_PAGO)) || (a.ORDEN || 0) - (b.ORDEN || 0));
@@ -183,9 +196,11 @@ export function calcularVariaciones(p, period, notasBase = []) {
     evaluados++;
     if (hoy.pagoSac) conSac.push(legajo);
     if (hoy.anual) anuales.push(legajo);
+    if (antes.some(m => serie.get(m).dosMeses)) dosMeses.push(legajo);
     for (const n of hoy.sinDato) { if (!sinDato.has(n)) sinDato.set(n, []); sinDato.get(n).push(legajo); }
     // Un acumulado se compara desde el segundo mes: con uno solo no se sabe cuánto había crecido.
-    if (!hoy.dosLegajos && !hoy.anual && !antes.some(m => serie.get(m).valores.determinado !== null)) sinAcumulado.push(legajo);
+    if (antes.every(m => serie.get(m).dosMeses)) { /* ya está dicho: es el primer pago a mes vencido */ }
+    else if (!hoy.dosLegajos && !hoy.anual && !antes.some(m => serie.get(m).valores.determinado !== null)) sinAcumulado.push(legajo);
     else if (!hoy.dosLegajos && !hoy.sinDato.includes('SAC presunto') && (hoy.valores.sac_presunto === null || !antes.some(m => serie.get(m).valores.sac_presunto !== null))) reiniciado.push(legajo);
 
     const resultado = new Map();
@@ -195,8 +210,18 @@ export function calcularVariaciones(p, period, notasBase = []) {
       const previos = antes.map(m => [m, serie.get(m).valores[c.id]]).filter(([, x]) => x !== null);
       if (!previos.length) { if (c.modo === 'mes') { if (!sinAntes.has(c.nombre)) sinAntes.set(c.nombre, []); sinAntes.get(c.nombre).push(legajo); } continue; }
       const [mesRef, ref] = previos.at(-1);
-      const promedio = previos.length >= 2 ? previos.reduce((a, [, x]) => a + x, 0) / previos.length : null;
+      // El impuesto se promedia con los meses del mismo semestre: con el mismo sueldo, en julio baja porque cambia la tabla de ARCA.
+      const aPromediar = c.derivada ? previos.filter(([m]) => mismaTabla(hoy, serie.get(m))) : previos;
+      const promedio = aPromediar.length >= 2 && !c.sinPromedio ? aPromediar.reduce((a, [, x]) => a + x, 0) / aPromediar.length : null;
       const uno = comparar(v, ref), dos = promedio === null ? null : comparar(v, promedio);
+      if (c.id === 'deducciones' && hoy.enTabla) continue;
+      const veces = previos.map(([m]) => serie.get(m).vecesMinimo), w = hoy.vecesMinimo;
+      if (c.id === 'cargas' && w !== null && veces.every(x => x !== null)) {
+        // En veces del mínimo no imponible, un peso de redondeo no existe: alcanza con el porcentaje.
+        const cambia = (x) => (x ? Math.abs((w - x) / x) > UMBRAL : w !== 0);
+        if (!cambia(veces.at(-1))) uno.alerta = false;
+        if (dos && !cambia(veces.reduce((a, x) => a + x, 0) / veces.length)) dos.alerta = false;
+      }
       resultado.set(c.id, { v, mesRef, ref, promedio, uno, dos, alerta: uno.alerta || !!dos?.alerta });
     }
     for (const c of CATEGORIAS) {
@@ -218,7 +243,7 @@ export function calcularVariaciones(p, period, notasBase = []) {
   const antes = Math.max(0, ...previos.slice(-3).map(m => cobraron.get(m) || 0)), ahora = cobraron.get(period) || 0;
   const incompleto = ahora < PARTE_MES_COMPLETO * antes;
   const notas = [...notasBase, `Compara ${mesTxt(period)} con ${previos.length === 1 ? mesTxt(previos[0]) : `los meses que hay desde ${mesTxt(previos[0])}`}. Se marca lo que cambia más de ${UMBRAL * 100} % contra el último mes con dato o contra el promedio de los anteriores.`,
-    'Que algo se marque no quiere decir que esté mal, y las causas son posibles, no seguras. De lo que Ganancias acumula en el año se compara lo que creció en el mes.'];
+    'Que algo se marque no quiere decir que esté mal, y las causas son posibles, no seguras. De lo que Ganancias acumula en el año se compara lo que creció en el mes. El mínimo no imponible y la deducción especial que son los de la tabla de ARCA no se marcan, y en las cargas de familia se descuenta lo que cambió la tabla. La ganancia sujeta y el impuesto se promedian sólo con los meses del mismo semestre, que usan la misma tabla.'];
   const saltados = previos.slice(1).concat(period).flatMap((m, i) => Array.from({ length: mesesEntre(previos[i], m) - 1 }, (_, k) => `${anio}-${String(Number(previos[i].slice(5)) + k + 1).padStart(2, '0')}`));
   if (nuevos.length) notas.push(`${plural(nuevos.length, 'legajo ingresó', 'legajos ingresaron')} este mes: no hay contra qué comparar (${lista(nuevos.sort(porNumero))}).`);
   return {
@@ -231,6 +256,7 @@ export function calcularVariaciones(p, period, notasBase = []) {
       ...(conSac.length ? [`${plural(conSac.length, 'legajo cobró', 'legajos cobraron')} aguinaldo este mes: sus aportes no se comparan contra un mes común (${lista(conSac.sort(porNumero))})`] : []),
       ...(reiniciado.length ? [`${plural(reiniciado.length, 'legajo', 'legajos')} con el SAC presunto recalculado por el aguinaldo, un ajuste del aguinaldo o el cambio de semestre, sin comparar ese renglón (${lista(reiniciado.sort(porNumero))})`] : []),
       ...(anuales.length ? [`${plural(anuales.length, 'legajo', 'legajos')} con las deducciones del año entero (liquidación anual o final): no se compararon ganancia sujeta, deducciones personales, cargas de familia ni impuesto determinado (${lista(anuales.sort(porNumero))})`] : []),
+      ...(dosMeses.length ? [`${plural(dosMeses.length, 'legajo cobra', 'legajos cobran')} a mes vencido: el primer pago trae dos meses de deducciones y no se usó para comparar SAC presunto, ganancia sujeta, impuesto determinado ni impuesto retenido (${lista(dosMeses.sort(porNumero))})`] : []),
       ...(dudosos.length ? [`${plural(dudosos.length, 'legajo', 'legajos')} con más de un Control de Ganancias en el mes, y no se sabe si el último incluye a los otros: sin comparar (${lista(dudosos.sort(porNumero))})`] : []),
       ...(dudaAntes.length ? [`${plural(dudaAntes.length, 'legajo', 'legajos')} con más de un Control de Ganancias en un mes anterior: ese mes no se usó para comparar (${lista(dudaAntes.sort(porNumero))})`] : []),
       ...(soloSac.length ? [`${plural(soloSac.length, 'legajo cobró', 'legajos cobraron')} sólo aguinaldo este mes, sin comparar (${lista(soloSac.sort(porNumero))})`] : []),
@@ -245,6 +271,9 @@ export function calcularVariaciones(p, period, notasBase = []) {
   };
 }
 
+/** ARCA publica una tabla por semestre: ¿estos dos meses usan la misma? */
+const mismaTabla = (a, b) => (a.fiscal <= 6) === (b.fiscal <= 6);
+
 /** Por qué puede haber cambiado, con lo que hay en los datos. Vacío si nada lo sugiere. */
 function causasDe({ c, x, hoy, ref, resultado, alta, baja, antes, period, conceptos, nombres, mesesConConceptos, quien }) {
   const out = [];
@@ -257,10 +286,11 @@ function causasDe({ c, x, hoy, ref, resultado, alta, baja, antes, period, concep
   const de = (m) => conceptos.get(`${quien}|${m}|${c.cols[0]}`) || new Map();
   const A = de(period), B = de(x.mesRef);
   const cambios = [...new Set([...A.keys(), ...B.keys()])].map(cod => [cod, (A.get(cod) || 0) - (B.get(cod) || 0)]).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]));
-  if (c.modo === 'mes' && [period, x.mesRef].every(m => mesesConConceptos.has(m)) && cambios.length && Math.abs(cambios[0][1]) >= Math.abs(x.v - x.ref) / 2) out.push(`cambió ${cambios.filter(([, v]) => Math.abs(v) >= Math.abs(x.v - x.ref) / 4).slice(0, 2).map(([cod, v]) => `el concepto ${cod} ${nombres.get(cod)} (${v > 0 ? '+' : ''}${pesos(v)})`).join(' y ')}`);
+  if (c.modo === 'mes' && c.id !== 'retencion' && [period, x.mesRef].every(m => mesesConConceptos.has(m)) && cambios.length && Math.abs(cambios[0][1]) >= Math.abs(x.v - x.ref) / 2) out.push(`cambió ${cambios.filter(([, v]) => Math.abs(v) >= Math.abs(x.v - x.ref) / 4).slice(0, 2).map(([cod, v]) => `el concepto ${cod} ${nombres.get(cod)} (${v > 0 ? '+' : ''}${pesos(v)})`).join(' y ')}`);
   if (c.derivada) {
     const b = resultado.get('bruto');
     if (b && b.uno.pct !== null && Math.abs(b.uno.pct) >= CAMBIO_BRUTO && (b.v - b.ref > 0) === (x.v - x.ref > 0)) out.push(`el bruto cambió ${pct(b.uno.pct)}, y como la escala es progresiva el impuesto se mueve más que el sueldo`);
+    if (!mismaTabla(hoy, ref)) out.push('en el medio cambió la tabla de ARCA');
     const sac = resultado.get('sac_presunto');
     if (hoy.pagoSac || ref.pagoSac) out.push('uno de los dos meses tiene aguinaldo');
     else if (sac?.alerta) out.push('cambió el SAC presunto');

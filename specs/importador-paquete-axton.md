@@ -155,7 +155,7 @@ Control `m4p_ganancias` (D-186). También corre con el paquete de Meta4, con otr
 
 ## 6 ter. Ganancias: impuesto recalculado, meses anteriores y SIRADIG
 
-Las otras tres partes del Control IG (D-188). Los dos primeros controles leen la tabla `ganancias_tig` (una fila por legajo y pago, con los nombres de columna de Meta4) y no saben de qué sistema viene: la pantalla y los textos son los mismos en Meta4 y en Axton. Hoy sólo la llena Axton (`axtonGananciasTig.js`).
+Las otras tres partes del Control IG (D-188). Los dos primeros controles leen la tabla `ganancias_tig` (una fila por legajo y pago, con los nombres de columna de Meta4) y no saben de qué sistema viene: la pantalla y los textos son los mismos en Meta4 y en Axton. La llenan `axtonGananciasTig.js` y, con Meta4, `meta4GananciasFilas.js` (`importador-paquete-meta4.md` §17).
 
 **Ganancias: el impuesto recalculado (`m4p_ganancias_impuesto`).** Pide el Control de Ganancias del mes; con el ZIP del F.572 compara además lo declarado. Rehace la cuenta dos veces, con las deducciones que tomó el sistema y con las del F.572, con las tablas 2026 de ARCA (Ley 27.743; topes y retención, RG 4003: los valida un profesional). Marca en qué paso se separa: ganancia sujeta, impuesto determinado, retención del mes o tope del 35 %.
 
@@ -163,6 +163,7 @@ Las otras tres partes del Control IG (D-188). Los dos primeros controles leen la
 - Lo que no se puede comprobar queda «sin comparar» con el motivo, y no se cuenta como diferencia: falta un renglón, no se hizo la cuenta, dos legajos con un CUIL, pagos a cuenta, ajustes.
 - Sale como aviso para mirar: la final o el pago posterior a la baja con las tablas del mes, la deducción que cambia sin mover el impuesto, y lo retenido de otro empleo que nadie declaró.
 - **Dos Control de Ganancias del mismo legajo en el mes** valen los dos sólo si uno arranca donde terminó el otro. Si no, ese mes queda sin comparar.
+- **Lo que el sistema cuenta como ya retenido** se mira contra el formulario del mes anterior: lo que tenía retenido más lo que retuvo. Si cuenta menos, es una diferencia, porque lo vuelve a retener; si cuenta más, un aviso. Sin el mes anterior no se puede mirar, se dice y no cierra en verde.
 - **Cliente a mes vencido:** si la mayoría de los formularios usa la tabla del mes siguiente, se controlan con ésa y se avisa.
 
 **Ganancias: contra los meses anteriores (`m4p_ganancias_variaciones`).** Pide el Control de Ganancias de al menos un mes anterior del mismo año. Marca lo que cambia más que el umbral contra el último mes o contra el promedio, y sugiere la causa. Que algo se marque no quiere decir que esté mal. De lo acumulado compara lo que creció en el mes, así que hacen falta dos meses anteriores. En amarillo dice a quién o qué no comparó: aguinaldo, SAC presunto recalculado, deducciones anuales, dos legajos.
@@ -175,6 +176,8 @@ Las otras tres partes del Control IG (D-188). Los dos primeros controles leen la
 | --- | --- | --- |
 | Piano 09, 10 y 11 | 17, 22 y 22 legajos, 0 diferencias | noviembre: 14 de 22 |
 | Florida 10 y 11 (mensual y quincenas) | 27 y 115 legajos, 0 diferencias | noviembre: 22 de los 27 que se pueden comparar |
+
+Esos ceros son con cada mes solo. Con los meses juntos, noviembre no cuenta todo lo retenido hasta octubre en 16 de los 22 legajos de Piano y en 1 de los 27 de Florida que están en los dos meses. Falta saber si los archivos de octubre se bajaron antes del último recálculo.
 
 **Sin verificar:** el F.572 real contra Axton (sólo se probó con ZIP inventados; de la Consulta Formulario 572 se leyó una real de 2025), dos liquidaciones reales del mismo legajo en un mes, una final, diciembre, junio y julio, otro empleo declarado, un cliente a mes vencido, «Prorratea» (1103 y 1104) y las deducciones declaradas para meses futuros en una final con tablas anuales.
 

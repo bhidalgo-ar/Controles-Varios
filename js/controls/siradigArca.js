@@ -102,15 +102,16 @@ const round2 = (v) => Math.round(v * 100) / 100;
  * Importe esperado de las cargas de familia declaradas en una presentación.
  * Importe de cada carga = el acumulado de la tabla en los meses en que rige
  * (hasta `month`), por su porcentaje. En una liquidación final (`final`), la
- * tabla anual por los meses declarados sobre doce.
+ * tabla anual por los meses declarados sobre doce. Con `primerSemestre` (se paga
+ * antes de julio) cada mes vale lo del primer semestre: es la única tabla que hay.
  *
  * @param {object[]} dependents - cargas de la presentación (siradigXmlParser.js)
- * @param {{ year: number, month: number, final?: boolean }} when - mes fiscal de la fecha de pago de Ganancias
+ * @param {{ year: number, month: number, final?: boolean, primerSemestre?: boolean }} when - mes fiscal de la fecha de pago de Ganancias
  * @returns {{ amounts: {conyuge:number, hijo:number, hijo_incapacitado:number}|null, missing: string[], detail: object[] }}
  *   `amounts` null = no se pudo calcular; `missing` dice por qué (año sin
  *   tabla, parentesco desconocido). Nunca se completa con cero.
  */
-export function expectedDependents(dependents, { year, month, final = false }) {
+export function expectedDependents(dependents, { year, month, final = false, primerSemestre = false }) {
   const table = CARGAS_POR_ANIO[year];
   if (!table) return { amounts: null, missing: [`[FALTA: tabla ARCA del año ${year}]`], detail: [] };
   const amounts = { conyuge: 0, hijo: 0, hijo_incapacitado: 0 };
@@ -122,7 +123,7 @@ export function expectedDependents(dependents, { year, month, final = false }) {
     const to = Math.min(Number(c.monthTo) || 12, final ? 12 : month), from = Number(c.monthFrom) || 1;
     if (to < from) continue;
     const acc = table.acumulado[def.categoria];
-    const base = final
+    const base = primerSemestre ? acc[6] / 6 * (to - from + 1) : final
       ? table.anual[def.categoria] * (to - from + 1) / 12
       : acc[to] - (from > 1 ? acc[from - 1] : 0);
     const amount = round2(base * (c.percentage === null || c.percentage === undefined ? 100 : Number(c.percentage)) / 100);

@@ -89,7 +89,7 @@ function filaDe(f, period, n, { alta, baja }, mesFiscal) {
     MODO_ACUM: 'normal',                  // el formulario ya trae lo del mes adentro del acumulado
     // Lo del mes.
     TOT_CON_IMP: suma(ac('1100', 'actual'), ac('1101', 'actual'), ac('1107', 'actual')), IG_CUOT_PRORRA: suma(ac('1103', 'actual'), ac('1104', 'actual')),
-    TOT_JUBILACION: ac('1120', 'actual'), TOT_LEY_19032: 0, TOT_OBRA_SOC: ac('1122', 'actual'), TOT_OTRAS_DED: ac('1121', 'actual'), IMPUESTO: f.retener, BRUTO_TOPE: f.brutoMes,
+    TOT_JUBILACION: ac('1120', 'actual'), TOT_LEY_19032: 0, TOT_OBRA_SOC: ac('1122', 'actual'), TOT_OTRAS_DED: ac('1121', 'actual'), IMPUESTO: f.retener, BRUTO_TOPE: f.brutoMes ?? undefined,
     // Lo acumulado del año.
     IG_TOT_C_IM_ST: f.r1, IG_TOT_JUB_ST: ac('1120', 'determinado'), IG_T_19032_ST: 0, IG_TOT_OB_S_ST: ac('1122', 'determinado'),
     IG_SAC_PRES: suma(f.sacTeorico, -(f.netoSac || 0)), IG_RET_PRES: 0, TOT_SAC_PRORRA: suma(ac('1108', 'total'), ac('1109', 'total')), IG_PROR_AC: suma(ac('1103', 'total'), ac('1104', 'total')),

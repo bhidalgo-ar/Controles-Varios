@@ -41,11 +41,26 @@ export const GANANCIAS_POR_ANIO = {
 
 /** Lo que se usa de la liquidación anual y de la final por baja, en vez de un mes. */
 export const ANUAL = 13;
+/**
+ * Lo que se usa cuando se paga antes de julio y la tabla del segundo semestre todavía no existe: el valor mensual del primero, por
+ * doce en una liquidación final y por siete en el sueldo de junio que se paga en julio para Ganancias.
+ */
+export const FINAL_PRIMER_SEMESTRE = 14, JULIO_SIN_TABLA_NUEVA = 15;
+/** Todas: los doce meses y las tres de arriba. */
+export const TABLAS = Array.from({ length: JULIO_SIN_TABLA_NUEVA }, (_, i) => i + 1);
+export const esAnual = (mes) => mes === ANUAL || mes === FINAL_PRIMER_SEMESTRE;
+/** Hasta qué mes del año llega cada una. */
+export const ultimoMes = (mes) => (esAnual(mes) ? 12 : mes === JULIO_SIN_TABLA_NUEVA ? 7 : mes);
+/** Por cuánto se multiplica junio para llegar a las que salen del primer semestre, o null. */
+const vecesJunio = (mes) => (mes > ANUAL ? ultimoMes(mes) / 6 : null);
+const centavos = (v) => Math.round((v + Number.EPSILON) * 100) / 100;
 
-/** Las deducciones de tabla de un mes (1 a 12, o `ANUAL`), o null si el año no está cargado. */
+/** Las deducciones de tabla de un mes (1 a 12, o las otras de `TABLAS`), o null si el año no está cargado. */
 export function deduccionesDeTabla(anio, mes) {
   const t = GANANCIAS_POR_ANIO[anio], c = CARGAS_POR_ANIO[anio];
-  if (!t || !c || !(mes >= 1 && mes <= ANUAL)) return null;
+  if (!t || !c || !TABLAS.includes(mes)) return null;
+  const veces = vecesJunio(mes);
+  if (veces) return Object.fromEntries(Object.entries(deduccionesDeTabla(anio, 6)).map(([k, v]) => [k, centavos(v * veces)]));
   if (mes === ANUAL) return { ...t.anual, ...c.anual };
   return { minimo: t.minimo[mes - 1], dedEspecial: t.dedEspecial[mes - 1], conyuge: c.acumulado.conyuge[mes], hijo: c.acumulado.hijo[mes], hijo_incapacitado: c.acumulado.hijo_incapacitado[mes] };
 }
@@ -53,7 +68,8 @@ export function deduccionesDeTabla(anio, mes) {
 /** El impuesto que da la escala: el fijo del tramo más el porcentaje sobre lo que pasa de su piso. */
 export function impuestoDeEscala(anio, mes, sujeta) {
   const t = GANANCIAS_POR_ANIO[anio];
-  const escala = mes === ANUAL ? t?.escalaAnual : t?.escala[mes - 1];
+  const veces = vecesJunio(mes);
+  const escala = veces ? t?.escala[5].map(tramo => tramo.map(v => v * veces)) : mes === ANUAL ? t?.escalaAnual : t?.escala[mes - 1];
   if (!escala) return null;
   if (sujeta <= 0) return 0;
   let i = escala.length - 1;

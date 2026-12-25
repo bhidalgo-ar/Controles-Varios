@@ -77,7 +77,7 @@ const controls = Object.values(CONTROL_REGISTRY);
 // Se agregaron "m4p_sac", "m4p_concepto_falta" y "m4p_aumento_sin_retro", los 23,
 // 24 y 25 del paquete de Meta4 (D-180): 49º a 51º.
 // Se agregó "m4p_ganancias", el 26 del paquete, con Axton (D-186) y con Meta4 (D-187): 52º.
-// Se agregaron "m4p_ganancias_impuesto" y "m4p_ganancias_variaciones", el 27 y el 28 (D-188): 53º y 54º.
+// Se agregaron "m4p_ganancias_impuesto" y "m4p_ganancias_variaciones", el 27 y el 28, con Axton (D-188) y con Meta4 (D-189): 53º y 54º.
 assert('el registry tiene los 10 de siempre + agrupadores (T9) + acreditaciones (D-021) + las 2 de variaciones (D-023) + acumuladores ganancias + el asiento de FINADIET + la variación entre quincenas de POP + la contabilidad desglosada de COTY + el Control de Netos + el generador de importador de novedades + Novedades vs Liquidación + el Saldo de vacaciones de COTY + el GTN de GSMA + el Neteo del asiento de Marval + los 9 del paquete de Meta4 + el Asiento Piano + los 4 fiscales del paquete (03, 13, 14 y 19) + 09, 11 y 22 + los 5 de contribuciones, ausentismo, planillas y acreditación + el Reporte Oxbow de COPETRO + la Planilla del Sindicato de Perfumistas de COTY + el SAC recalculado, el concepto que falta y el aumento sin retroactivo',
   controls.length === 54);
 

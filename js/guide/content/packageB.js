@@ -249,7 +249,7 @@ export const GUIDE_PACKAGE_B = {
     crosses: {
       sentence: 'Rehace el impuesto de cada legajo y lo compara con el que liquidó el sistema.',
       a: { name: 'Tablas de ARCA y F.572', detail: 'El mínimo, la escala y los límites de ARCA, con lo que cada empleado declaró' },
-      b: { name: 'Control de Ganancias', detail: 'Lo que el sistema tomó en el mes, renglón por renglón' },
+      b: { name: 'Lo que tomó Ganancias', detail: 'El acumulado de Meta4, o el Control de Ganancias de Axton' },
       key: 'Empleado (CUIL)',
       compares: ['Deducciones y cargas de familia', 'Otros empleos', 'Ganancia sujeta a impuesto', 'Impuesto determinado', 'Retención del mes y tope del 35 %'],
       output: null,
@@ -273,8 +273,8 @@ export const GUIDE_PACKAGE_B = {
     ],
     limits: [
       'Sin el ZIP del F.572 no comprueba las deducciones, las cargas de familia ni los otros empleos.',
-      'No mira si el bruto y los aportes están bien: eso lo hace «Ganancias: lo liquidado contra lo tomado».',
-      'Tiene cargadas las tablas de 2026. Para otro año hay que sumarlas.',
+      'No mira si el bruto y los aportes están bien: eso lo hace «Ganancias: lo liquidado contra lo tomado». Sólo tiene las tablas de 2026.',
+      'El tope del 35 % lo mira en cada pago, sobre todo lo que se cobró en él. Si el sistema topó sobre menos (Meta4 no cuenta el aguinaldo ni el reintegro por trabajo en casa), es un aviso: lo que falta se retiene después.',
       'Los pagos a cuenta (impuesto al cheque, percepciones), los ajustes de otro empleador y el retiro de un aporte a una SGR no los calcula: ese legajo queda sin comparar.',
       'Un aviso no cuenta como legajo para revisar, y deja el control en amarillo: por ejemplo, una deducción distinta que este mes no cambia el impuesto.',
     ],
@@ -283,7 +283,7 @@ export const GUIDE_PACKAGE_B = {
   m4p_ganancias_variaciones: {
     crosses: {
       sentence: 'Compara lo que Ganancias tomó este mes con lo que tomó los meses anteriores para la misma persona.',
-      a: { name: 'Control de Ganancias del mes', detail: 'Trece renglones por legajo' },
+      a: { name: 'Ganancias del mes', detail: 'El acumulado de Meta4, o el Control de Ganancias de Axton' },
       b: { name: 'Los meses anteriores del año', detail: 'El último mes con dato y el promedio' },
       key: 'Empleado (CUIL) y renglón',
       compares: ['Bruto y SAC presunto', 'Aportes', 'Deducciones y cargas de familia', 'Impuesto determinado', 'Retención'],
@@ -310,7 +310,8 @@ export const GUIDE_PACKAGE_B = {
       'Que algo no se marque no quiere decir que esté bien: un error repetido todos los meses no se ve.',
       'Compara dentro del mismo año. En enero no corre.',
       'Los aportes del mes con aguinaldo no se comparan contra un mes común.',
-      'Sin el Totales de Concepto y el Reporte de conceptos ganancias no dice qué concepto cambió.',
+      'En Axton, sin el Totales de Concepto y el Reporte de conceptos ganancias no dice qué concepto cambió.',
+      'En julio cambia la tabla de ARCA y el impuesto de casi todos se mueve. Desde ahí el promedio del impuesto usa sólo los meses del segundo semestre.',
     ],
   },
 

@@ -44,7 +44,7 @@ const CUOTA_PRORRATEADA = '5030';
  *     (dos maneras, según si la base separa el Anssal).
  *   · `tomado`: el concepto que graba lo que Ganancias tomó. `sacDelAnio`: el que graba, dentro de eso, lo del SAC del año.
  */
-const RENGLONES = [
+export const RENGLONES = [
   { nombre: 'Bruto', total: /^conceptos tributables/, tomado: '4999' },
   { nombre: 'Jubilación y ley 19.032', partes: [
     { recibo: '6005', componentes: ['6000', '6002', '6003'], sac: [['6002']], sacDelAnio: '4992', tomado: '6015' },
@@ -56,7 +56,7 @@ const RENGLONES = [
 ];
 const BRUTO = RENGLONES[0];
 /** Un renglón con sus aportes por separado, o él mismo si es uno solo. */
-const partes = (r) => r.partes || [r];
+export const partes = (r) => r.partes || [r];
 const tomadosDe = (r) => partes(r).map(x => x.tomado);
 /** Haberes que no entran a Ganancias por lo que son: el anticipo se descuenta después y la indemnización por antigüedad está exenta. */
 const NO_ENTRA_BIEN = /anticipo(?!.*aument)|indemniz\w* .*antig|antig\w* .*indemniz/i;
@@ -65,7 +65,7 @@ const idNum = (v) => String(v ?? '').trim().replace(/\.0+$/, '');
 const sinTildes = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '');
 const dia = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
-const chequeoTotales = (p) => (p.totalesPorNombre(n => BRUTO.total.test(n)).length ? null
+export const chequeoTotales = (p) => (p.totalesPorNombre(n => BRUTO.total.test(n)).length ? null
   : 'la tabla totales no trae el de los conceptos que pagan Ganancias («Conceptos Tributables»), y sin él no se sabe qué concepto entra');
 const chequeoBruto = (p) => (p.colConcepto(BRUTO.tomado) ? null : p.faltaConcepto(BRUTO.tomado, 'Bruto que tomó Ganancias'));
 
@@ -82,8 +82,8 @@ export const NECESIDADES_GANANCIAS = {
   },
 };
 
-/** Los conceptos del recibo: por legajo, pago e imputación, y qué conceptos dejan alguna fila en el paquete. */
-function leerRecibos(p, period) {
+/** Los conceptos del recibo de un mes (o de un año, con 'AAAA'): por legajo, pago e imputación, y qué conceptos dejan alguna fila en el paquete. */
+export function leerRecibos(p, period) {
   const recibos = new Map();             // 'legajo|pago|imputación' → Map(concepto → importe)
   const conFila = new Set();
   const tipos = new Map();               // concepto → H (haber) o D (descuento)
@@ -104,10 +104,12 @@ function leerRecibos(p, period) {
 }
 
 /** A qué totales de la liquidación suma cada concepto, según el bitmap de su norma del mes, la última que empezó (posición = id del total − 1). */
-function marcas(p, period) {
+export function marcas(p, period) {
   const ids = (prueba) => p.totalesPorNombre(prueba);
   const quiere = {
     haberes: ids(n => n === 'haberes'), prorratea: ids(n => /^haberes imp prorr/.test(n)), sac: ids(n => /^s ?a ?c pagados/.test(n)), exento: ids(n => /^conceptos exentos/.test(n)),
+    seguro: ids(n => /^total mensual seguro vida/.test(n)), sepelio: ids(n => /^total mensual seguro sepelio/.test(n)),
+    prepaga: ids(n => /^ig total diferencia plan de salud/.test(n)),
   };
   RENGLONES.forEach((r, i) => { if (r.total) quiere[i] = ids(n => r.total.test(n)); });
   const de = new Map(), sonTotal = new Set();
@@ -124,7 +126,7 @@ function marcas(p, period) {
     if (!de.has(cod)) de.set(cod, new Set());
     for (const [k, xs] of Object.entries(quiere)) if (xs.some(id => bm[id - 1] === '1')) de.get(cod).add(k);
   }
-  return { suma: (cod, k) => !!de.get(cod)?.has(String(k)), codigos: [...de.keys()], sonTotal };
+  return { suma: (cod, k) => !!de.get(cod)?.has(String(k)), hayTotal: (k) => quiere[k].length > 0, hayNorma: (cod) => de.has(cod), codigos: [...de.keys()], sonTotal };
 }
 
 function calcularConMeta4(p, period, notasBase) {

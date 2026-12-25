@@ -58,8 +58,9 @@ import {
 } from './meta4PaqueteHaberes.js';
 import { TITULOS_GANANCIAS, COLUMNAS_GANANCIAS } from './axtonGanancias.js';
 import { NECESIDADES_GANANCIAS, calcularGananciasDelPaquete } from './meta4Ganancias.js';
-import { NECESIDADES_IMPUESTO, TITULOS_IMPUESTO, COLUMNAS_IMPUESTO, calcularImpuesto } from './gananciasImpuesto.js';
-import { NECESIDADES_VARIACIONES, TITULOS_VARIACIONES, COLUMNAS_VARIACIONES, calcularVariaciones } from './gananciasVariaciones.js';
+import { TITULOS_IMPUESTO, COLUMNAS_IMPUESTO, calcularImpuesto } from './gananciasImpuesto.js';
+import { TITULOS_VARIACIONES, COLUMNAS_VARIACIONES, calcularVariaciones } from './gananciasVariaciones.js';
+import { NECESIDADES_RECALCULO, conFilasDeGanancias } from './meta4GananciasFilas.js';
 import { resumenStats, resumenPorLegajo } from './resumenStats.js';
 import { renderResumenDetalle, renderVerdict, renderTiles, renderIssues, renderChecks } from '../ui/resultBlocks.js';
 import { renderPlanillaPanel } from '../ui/planillaPanel.js';
@@ -955,8 +956,7 @@ export const NECESIDADES = {
   ...NECESIDADES_ACREDITACION,
   ...NECESIDADES_HABERES,
   ...NECESIDADES_GANANCIAS,
-  ...NECESIDADES_IMPUESTO,
-  ...NECESIDADES_VARIACIONES,
+  ...NECESIDADES_RECALCULO,
 };
 
 /** Lo que necesita un control según de qué sistema es la carga: `enAxton` es para el que lee otra cosa con los reportes de Axton. */
@@ -2937,9 +2937,9 @@ export const runM4pConceptoFalta = deOtroArchivo('m4p_concepto_falta', calcularC
 export const runM4pAumentoSinRetro = deOtroArchivo('m4p_aumento_sin_retro', calcularAumentoSinRetro);
 // 26: el mismo control con los reportes de Axton (D-186) y con el paquete de Meta4 (D-187).
 export const runM4pGanancias = deOtroArchivo('m4p_ganancias', calcularGananciasDelPaquete);
-// 27 y 28: el mismo cálculo para los dos sistemas; por ahora sólo Axton arma las filas que leen (D-188).
-export const runM4pGananciasImpuesto = deOtroArchivo('m4p_ganancias_impuesto', calcularImpuesto);
-export const runM4pGananciasVariaciones = deOtroArchivo('m4p_ganancias_variaciones', calcularVariaciones);
+// 27 y 28: el mismo cálculo para los dos sistemas; cada uno arma las filas que leen (D-188 y D-189).
+export const runM4pGananciasImpuesto = deOtroArchivo('m4p_ganancias_impuesto', conFilasDeGanancias(calcularImpuesto));
+export const runM4pGananciasVariaciones = deOtroArchivo('m4p_ganancias_variaciones', conFilasDeGanancias(calcularVariaciones));
 
 // ── summarize: uno para todos ───────────────────────────────────────────
 

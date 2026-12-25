@@ -7,6 +7,15 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(paquete-meta4): Ganancias recalculado y contra los meses anteriores, también con Meta4 — 2026-12-25
+
+Los dos controles que ya corrían con Axton corren con el paquete de Meta4, con la misma pantalla y sin extraer nada nuevo (D-189). Con esto las cuatro partes
+del Control IG están en los dos sistemas. Al probarlos con cuatro clientes cambiaron, para los dos:
+
+- **El tope del 35 %** se mira en cada pago y sobre todo lo que se cobró en él. Si el sistema topó sobre menos, es un aviso.
+- **Julio y las bajas del primer semestre** ya no salen marcadas por no usar una tabla que todavía no estaba publicada.
+- **Contra los meses anteriores** ya no marca lo que se mueve sólo porque ARCA cambió la tabla en julio.
+
 ### feat(paquete-axton): Ganancias recalculado, contra los meses anteriores, y SIRADIG — 2026-12-25
 
 Tres controles más en el Paquete de Axton, del Control IG de Guille (D-188).

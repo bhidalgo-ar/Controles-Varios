@@ -1688,3 +1688,38 @@ un legajo de PGI 10/2025 con un concepto que aparece por primera vez. Se auditó
 
 **Límites conocidos, sin caso real:** la baja con la final pagada el mes siguiente se marca hasta que esté esa final (la fila lo dice); al legajo sin fila en
 `fases_alta` no se le controla la final; y dos legajos que sean los únicos de un pago sin acumulado se toman como liquidación borrada.
+
+## 17. Ganancias: el impuesto recalculado y contra los meses anteriores (25/12/2026)
+
+Controles `m4p_ganancias_impuesto` y `m4p_ganancias_variaciones`, los mismos que con Axton (`importador-paquete-axton.md` §6 ter): una sola cuenta para los dos
+sistemas (D-188). `js/controls/meta4GananciasFilas.js` arma con las tablas del paquete las filas que esa cuenta lee. **No hay que extraer nada nuevo:** usan
+`acumulado_largo`, `i_acumulado`, `conceptos`, `totales`, `normas` y `rl_fechas`, y mejoran con `fases_alta`, `rl_columnas` y `empleados` (el CUIL, para el F.572).
+
+**Las filas.** Una por legajo, pago e imputación, con los renglones del acumulado largo. Lo que cambia según la base:
+
+| | Qué se hace |
+| --- | --- |
+| Un renglón que la base no tiene | si es una deducción vale cero, porque no la usa; si es de la cuenta, no se sabe. Sin `rl_columnas` no se distingue y no se sabe ninguno |
+| Una columna con otro nombre | personal doméstico, educación, préstamo hipotecario y alquiler: vale la primera que exista |
+| Pagos a cuenta | `IG_DEB_CRED_BAN`: si hay, el legajo queda sin comparar |
+| El bono en cuotas | en GSMA la cuota viene en cada pago; en Bonafide y PGI, sólo en el pago del bono, y después se suma a un acumulado. Queda siempre la cuota del mes y el acumulado con ella adentro |
+| Lo acumulado, con o sin la corrida | Piano y GSMA la incluyen en el bruto y los aportes, y Bonafide y PGI no; en lo retenido, sólo Piano. Lo decide la cuenta: la manera con la que cierran más legajos |
+| La base del tope del 35 % | lo que suma a gravados, a aguinaldo o a lo que entra en cuotas, más el reintegro por trabajo en casa (se reconoce por el nombre). Con dos imputaciones en un pago va toda en la del mes. Si falta uno de esos totales, la norma de un haber o los conceptos del pago, no se sabe |
+| Prepaga, seguro de vida y sepelio del recibo | el 7545 (sólo si la base tiene el total «IG Total diferencia plan de salud») y lo que suma a «Seguro Vida» y «Seguro Sepelio», acumulado en el año. Si falta el total, un recibo o el principio del año, no se sabe; salvo para quien ingresó después. Piano y GSMA no tienen el 7545 sino el 7110: si nadie lo tuvo, ni otro concepto de prepaga en el recibo, es cero; si alguien lo tuvo, no se sabe |
+| Lo retenido por otro empleador | `IMP_ANT_EMP`. Si la base no tiene la columna, no se sabe |
+| El año | el de la fecha de pago de Ganancias: a mes vencido entra el pago de diciembre, que es de enero. El año está completo si hubo una corrida con la cuenta en cada mes de pago desde enero (a mes vencido, desde diciembre), o desde el que ingresó: uno especial no alcanza |
+
+**Lo que se corrigió en la cuenta común al probarla** está en D-189: el tope por pago, el tope propio de Meta4, las tablas antes de julio, y el cambio de tabla en
+las variaciones.
+
+**Verificación.** Piano, GSMA, Bonafide y PGI, enero a noviembre de 2026, sin el F.572. Se auditó metiendo errores a propósito en esos datos:
+
+| | El impuesto recalculado | Contra los meses anteriores |
+| --- | --- | --- |
+| Piano | 0 marcados | 11 a 16 de 22 |
+| GSMA | enero 10 de 10 y julio 11 de 11, con la tabla del semestre anterior; abril 1, retuvo más del 35 % | 2 a 8 de 11, y los 11 en marzo, cuando pagó el bono |
+| Bonafide | junio 1: un seguro de vida que no entró en la cuenta y se corrige en julio | 0 a 6 de 9 |
+| PGI | 0 marcados | 3 a 13 de 11 a 20 |
+
+**Sin verificar:** el F.572 real contra Meta4 (sólo con un ZIP inventado; en Bonafide a un legajo se le toma más prepaga que el 5 % de su ganancia neta), una base que se llame distinto en los renglones de la cuenta (el control lo dice y no
+corre), la liquidación anual, y diciembre de 2025, que no tiene tablas cargadas.
