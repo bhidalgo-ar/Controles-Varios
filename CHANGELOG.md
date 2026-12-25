@@ -7,6 +7,12 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(inicio): el mes elegido en el inicio es el de la corrida, y al volver se ve el mes que se corrió — 2026-12-25
+
+El asistente arrancaba siempre en el mes de hoy, aunque el inicio mostrara otro. Y al volver después de correr un mes cerrado, la lista mostraba
+el mes en curso: el cliente recién corrido figuraba «Sin correr». Ahora las dos pantallas y los paquetes comparten el mes. Al abrir la app de
+nuevo se arranca en el mes actual.
+
 ### feat(novedades): el importador aprende del que ya se armó a mano qué es plata, qué no va y qué hacer con los ceros — 2026-12-25
 
 La planilla de SIASA trae la plata sin signo pesos, un cero en cada celda sin novedad y conceptos que no van al importador. El archivo que

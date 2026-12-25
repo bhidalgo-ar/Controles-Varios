@@ -35,6 +35,7 @@ import { leerArchivoAxton, juntarArchivosAxton, REPORTES_AXTON } from '../parser
 import { armarTablasAxton, evaluarAxton, parametrosParaAxton, resultadoEnAxton, PARAMETROS_EN_AXTON } from '../controls/axtonPaquete.js';
 import { toNum, formatAmount } from '../utils/currency.js';
 import { currentPeriod, previousPeriod, periodToLabel } from '../utils/dates.js';
+import { elegirMes } from '../utils/mesElegido.js';
 import { setHeader } from './appHeader.js';
 import { savePaqueteSession, getPaqueteSession, tomarCorrerDeNuevo } from './paqueteSession.js';
 import { icon } from './icons.js';
@@ -899,6 +900,7 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
         // En un cliente que liquida el mismo mes en los dos sistemas, la de Axton y la de Meta4 tampoco se reemplazan.
         empresas: AXTON ? ['Axton'] : state.empresas.length ? state.empresas : state.paquete.empresasDeLaBase,
       });
+      elegirMes(state.period);
       // El paquete queda en memoria para "Volver al paquete" desde los resultados (no se guarda en disco).
       savePaqueteSession({ clientId: client.id, sistema, reportes: state.reportes, runId, carga: state.carga, nombre: state.nombre, period: state.period,
         empresas: state.empresas, avisoEmpresas: state.avisoEmpresas, archivos: state.archivos,
