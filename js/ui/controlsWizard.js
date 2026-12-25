@@ -51,7 +51,8 @@ import { buildParserMapping, clavesDudosas } from '../parsers/conceptMatcher.js'
 import { TAB_CODE_SEEDS, buildColByCode, codeOfColumn } from '../controls/tabCodes.js';
 import { DEFAULT_LEGAJO_KEY_MODE, makeLegajoKey } from '../utils/legajo.js';
 import { uniqueLegajos }               from '../controls/consolidate.js';
-import { currentPeriod, periodOptions, periodoDelNombre, previousPeriod, periodToLabel } from '../utils/dates.js';
+import { periodOptions, periodoDelNombre, previousPeriod, periodToLabel } from '../utils/dates.js';
+import { elegirMes, mesDeLaCorrida } from '../utils/mesElegido.js';
 import { renderConceptGroupingEditor }     from './rendVsTabuConceptEditor.js';
 import {
   VARIACIONES_IDS,
@@ -277,7 +278,7 @@ export async function renderControlsWizard(root, clientId, { volverDeRun = null 
     catalog:          savedCatalog || null,  // { rows, fileName, parseMetadata } | null
     selectedControls: [],
     controlFiles:     {},
-    period:           currentPeriod(),
+    period:           mesDeLaCorrida(),
     notes:            '',
     // tabExtraConfig: columnas adicionales del Tabulado para Brutos y GS Pers
     // (se persiste en controlConfigs bajo controlId 'brutos_tab_config' —
@@ -2371,7 +2372,7 @@ function renderStepExecute(container, state, root) {
     paintTabOrigin();
     pintarOtroMes();
   };
-  // El período arranca en el mes actual y casi todos los archivos dicen el suyo en el nombre: si es otro, se ofrece.
+  // El período arranca en el mes elegido en el inicio y casi todos los archivos dicen el suyo en el nombre: si es otro, se ofrece.
   const { mes: mesDeArchivos, quien } = mesDeLosArchivos(state);
   const pintarOtroMes = () => {
     const host = container.querySelector('#js-periodo-archivos');
@@ -2761,6 +2762,7 @@ async function executeControls(state, container, root) {
           .filter(u => runResults[u.id] !== undefined)
           .map(u => ({ controlId: u.id, results: runResults[u.id] })),
       });
+      elegirMes(input.period);   // al volver al inicio se ve el mes que se corrió
     }
     const ranAt = new Date();
 

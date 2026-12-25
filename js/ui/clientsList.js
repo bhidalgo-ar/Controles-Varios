@@ -16,6 +16,7 @@ import { latestResultByControl } from '../controls/runCompleteness.js';
 import { estadoDelMes, GRUPOS, porDondeEmpieza, tierDelMes } from '../controls/carteraDelMes.js';
 import { clienteParecido } from '../utils/clienteParecido.js';
 import { periodToLabel, currentPeriod, previousPeriod, nextPeriod } from '../utils/dates.js';
+import { mesElegido, elegirMes } from '../utils/mesElegido.js';
 import { renderHelpPopover, CONTROL_HELP } from './helpPopover.js';
 import { downloadBlob } from '../utils/exportData.js';
 import { EXPORT_PRIVACY_NOTE } from './runExport.js';
@@ -55,7 +56,7 @@ function positionRowMenuPanel(btn, panel) {
  * @param {HTMLElement} root
  */
 export async function renderClientsList(root) {
-  const state = { period: currentPeriod(), grupo: 'todos', busca: '' };
+  const state = { period: mesElegido() ?? currentPeriod(), grupo: 'todos', busca: '' };
 
   root.innerHTML = `
     <div class="page-content">
@@ -226,6 +227,7 @@ async function updateSeedVersionLabel(root) {
 
 async function changeMonth(root, state, stepFn) {
   state.period = stepFn(state.period);
+  elegirMes(state.period);
   updateMonthLabel(root, state);
   await reloadList(root, state);
 }
