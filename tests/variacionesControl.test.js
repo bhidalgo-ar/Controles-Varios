@@ -923,5 +923,19 @@ assert('si falta un archivo sale "Sin controlar", no en rojo',
   assert('…y si cierra no avisa', contraTotal(500).length === 0);
 }
 
+// El mes en que el cliente cambia de sistema: el Tabulado de Meta4 titula el legajo ID_EMPLEADO y el de Axton, Legajo.
+{
+  const meta4 = [{ ID_EMPLEADO: '1', 'APPELIDO Y NOMBRE': 'ALBELLA GUSTAVO', '1000-SUELDO': 100 }, { ID_EMPLEADO: '2', 'APPELIDO Y NOMBRE': 'URZI AGUSTIN', '1000-SUELDO': 100 }];
+  const axton = [{ Legajo: '1', 'Apellido y Nombre': 'ALBELLA GUSTAVO', '1000 - Sueldo': 150 }];
+  const r = runVariacionesSueldos(meta4, axton, { tab: { empleadoColumn: 'Legajo', apellidoNombreColumn: 'Apellido y Nombre' }, variaciones: {} });
+  assert('compara un Tabulado de Meta4 contra uno de Axton por legajo', !r.error && r.rows.length === 2
+    && r.rows[0].valores.total.anterior === 100 && r.rows[0].valores.total.actual === 150);
+  assert('…y toma el nombre del de Meta4 para el que sólo está ahí', r.rows[1].nombre === 'URZI AGUSTIN');
+  const conNombreEnEmpleado = meta4.map(f => ({ EMPLEADO: f['APPELIDO Y NOMBRE'], ...f }));
+  const confirmado = runVariacionesSueldos(conNombreEnEmpleado, axton, { tab: { empleadoColumn: 'Legajo' }, tab_prev: { empleadoColumn: 'ID_EMPLEADO' }, variaciones: {} });
+  assert('con dos columnas que pueden ser el legajo, vale la que se confirmó para ese archivo', confirmado.rows.length === 2
+    && confirmado.rows[0].valores.total.anterior === 100 && confirmado.rows[0].valores.total.actual === 150);
+}
+
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail > 0) process.exit(1);

@@ -1294,6 +1294,18 @@ de Sportline sin contraseña; el Excel de conceptos con cuentas de FINADIET; el 
 5. Copetro: ¿el portal aceptó el CSV de junio con las fechas como número y 21 columnas? Si lo aceptó, no deberían ser error.
 6. Piano: el SAC pagado va a la cuenta «Bono» y la reversión a «SAC». ¿Es así?
 
+## 10 septdecies · Todo 2026 con archivos reales (D-190) — 2026-12-25
+
+Los controles que no salen del paquete, corridos mes por mes con lo que hay en SharePoint. Los resultados con números quedaron fuera del repo.
+
+- **Marval:** Brutos, GS Pers y NR (Generar Reporte), bien en diez meses. Junio no vale: el Tabulado se exportó con los importes corridos respecto de los
+  títulos, y **la app no lo detecta**. Septiembre no tiene Tabulado. El Neteo frena en febrero (centros), junio y julio (filas escritas a mano).
+- **Sportline:** Control de Netos, los doce meses. Falta la escala sin contraseña y confirmar cómo se asignan los conceptos nuevos.
+- **Copetro:** Reporte Oxbow, enero a noviembre. Falta el CSV de diciembre.
+- **OPmobility:** Variaciones de septiembre a noviembre. Los Tabulados de Meta4 no traen los conceptos de jornales y mensuales de Axton: hay que elegirlos en el Paso 2.
+
+**Probá en pantalla:** en el Neteo, un libro con algo escrito debajo de la tabla tiene que frenar y decir la fila.
+
 ## 10 quaterdecies · Paquete de Axton (D-178) — nuevo al 2026-12-24
 
 **Qué es.** Los controles del paquete, con los reportes que se bajan a mano de Axton. Menú ⋯ del cliente, «Paquete de Axton»; en Piano, el enlace

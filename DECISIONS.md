@@ -6204,3 +6204,14 @@ que validar la lectura de la RG 4003.
 - **Quien cobró algo gravado en un pago sin la cuenta de Ganancias se nombra siempre,** aunque además tenga la liquidación mensual.
 
 **Lo que se resigna:** en Variaciones, una tabla equivocada para todos no se ve en las deducciones. La marca el impuesto recalculado.
+
+## D-190 — Neteo del asiento: una fila con cuenta y sin concepto frena, no se descarta sola
+
+**Fecha:** 25/12/2026 · **Decidió:** la sesión, al correr los doce meses de Marval.
+
+- **Toda línea de la desglosada de Meta4 trae su concepto** (20 archivos reales, ninguna excepción). La que tiene algo en la cuenta y no lo trae es un cálculo
+  escrito debajo de la tabla. En junio, seis filas así salían como líneas del asiento.
+- **No se saltean en silencio:** podrían ser un ajuste a mano. El control dice las filas, y se borran o se les completa el concepto.
+- **El aviso de «el asiento no balancea» no alcanza:** si lo escrito a mano se compensa, no aparece.
+
+**Lo que se resigna:** hay que tocar el Excel antes de seguir. Un cálculo a mano que tenga algo en la columna del concepto no se detecta.

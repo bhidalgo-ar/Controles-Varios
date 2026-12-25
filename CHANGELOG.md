@@ -7,6 +7,16 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(controles): lo que falló al correr 2026 mes por mes con archivos reales — 2026-12-25
+
+- **Neteo del asiento:** un cálculo escrito a mano debajo de la tabla entraba al asiento como si fuera una línea. Ahora frena y dice qué filas son (D-190).
+- **Control de Netos:** avisa si el Tabulado no trae la obra social (sin ella daban diferencia unos 230 legajos por mes, sin decir por qué) y si a un legajo
+  le trae las alícuotas al doble.
+- **Reporte Oxbow:** lee los totales de la preli en PDF apaisado.
+- **Rendimiento vs Asiento:** encuentra la contabilidad desglosada aunque el libro traiga otra hoja adelante.
+- **Variación Sueldos y Conceptos:** compara un Tabulado de Meta4 contra uno de Axton, el mes en que el cliente cambia de sistema, y usa la columna de
+  legajo que se confirmó para cada archivo.
+
 ### feat(paquete-meta4): Ganancias recalculado y contra los meses anteriores, también con Meta4 — 2026-12-25
 
 Los dos controles que ya corrían con Axton corren con el paquete de Meta4, con la misma pantalla y sin extraer nada nuevo (D-189). Con esto las cuatro partes

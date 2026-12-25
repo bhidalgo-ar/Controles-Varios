@@ -11,6 +11,7 @@
 - Qué es: corregir por tandas lo que encontró la auditoría (D-140 a D-145) y lo que Willy contestó punto por punto (D-167): aceptar un aviso en tres controles, leer el Tabulado de Axton con Cantidad e Importe, los días repetidos en Aportes sobre SAC y la licencia pagada de más en Ausentismo.
 - Punto: el 24/12 se corrieron casi todos los controles con meses cerrados reales, rehaciendo cada cuenta aparte; lo que falló se corrigió (D-169, D-170). A confirmar: cuatro criterios de D-140, el mail del PAF (D-142), dos números del 20 y el 12 (D-144), cuánto dura cada aviso aceptado (D-167) y las preguntas de `docs/pruebas-pendientes.md` §10 terdecies.
 - Segunda vuelta (25/12): otra auditoría de punta a punta, 62 fallas corregidas y revisadas (D-184). Después se corrieron con junio de 2026, que tiene SAC, los controles que no son del paquete: siete fallas corregidas (D-185). Quedan preguntas de criterio en `docs/pruebas-pendientes.md` §10 quindecies y §10 sexdecies.
+- Todo 2026 (25/12): los controles que no son del paquete, corridos mes por mes; seis fallas corregidas (D-190). Queda sin resolver que la app no detecta un Tabulado con las columnas corridas (`docs/pruebas-pendientes.md` §10 septdecies).
 - Próximo paso: subir los archivos que faltan (§10 terdecies), que Willy conteste las preguntas y que un analista corra su mes en pantalla, en la red de la oficina.
 - Detalle: D-140 a D-145, D-167, D-169, D-170, `docs/pruebas-pendientes.md` §10 sexies a §10 terdecies.
 

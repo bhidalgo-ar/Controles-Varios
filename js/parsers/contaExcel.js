@@ -1,7 +1,7 @@
 // contaExcel.js — Parser de la Contabilidad Desglosada (CONTA)
 //
 // Formato esperado (fijo):
-//   Hoja: la primera del workbook (ej: "Contabilidad desglosada 04-2026").
+//   Hoja: la primera que tenga los títulos (ej: "Contabilidad desglosada 04-2026"): hay libros con el asiento adelante.
 //   Encabezados: FEC_PAGO, ID_EMPLEADO, NOMBRE, APELLIDO_1, ID_CONCEPTO,
 //                NOMBRE_LARGO, CUENTA_CONTAB, ID_CONTA, ID_CENTRO_COSTO,
 //                CC_NOMBRE, DEBE, HABER, N_CUENTA_CONTABLE, DEBE_HABER.
@@ -16,7 +16,7 @@
 import { mergeParsedFiles } from './mergeFiles.js';
 import { leerLibro } from '../utils/leerExcel.js';
 import { amountReader, unreadableText } from './importesIlegibles.js';
-import { sheetRows, severalSheetsText } from './leerHoja.js';
+import { sheetRows, firstRowWithData, isHiddenSheet, severalSheetsText } from './leerHoja.js';
 
 // La cuenta decide la categoría y el código de centro, el área: sin una de las dos, todo
 // saldría sin categorizar o en otro centro sin que nadie diga que falta una columna.
@@ -29,6 +29,17 @@ const ASIENTO_HEADERS = ['CUENTA_CONTAB', 'Suma de DEBE', 'Suma de HABER'];
 /** ¿La hoja es ese asiento? Los títulos están arriba de todo o debajo de unas filas de tabla dinámica. */
 const isAsientoSheet = sheet => sheetRows(sheet).slice(0, 10)
   .some(row => ASIENTO_HEADERS.every(h => row.some(c => norm(c) === h)));
+
+/** La hoja de la desglosada: la primera con sus títulos en la primera fila, antes una a la vista que una oculta. Si ninguna, la primera, y el error dice qué le falta. */
+function contaSheetName(workbook) {
+  const isConta = name => {
+    const rows = sheetRows(workbook.Sheets[name]);
+    const titles = (rows[firstRowWithData(rows)] || []).map(norm);
+    return REQUIRED_HEADERS.every(h => (h === 'CC_NOMBRE' ? centerNameColumn(titles) !== -1 : titles.includes(h)));
+  };
+  const found = workbook.SheetNames.filter(isConta);
+  return found.find(n => !isHiddenSheet(workbook, n)) ?? found[0] ?? workbook.SheetNames[0];
+}
 
 function norm(v) { return v == null ? '' : String(v).trim(); }
 
@@ -59,7 +70,8 @@ export function centerNameColumn(titles) {
  */
 export function parseConta(arrayBuffer) {
   const workbook = leerLibro(arrayBuffer, { type: 'array', cellDates: false });
-  const sheet    = workbook.Sheets[workbook.SheetNames[0]];
+  const sheetName = contaSheetName(workbook);
+  const sheet     = workbook.Sheets[sheetName];
   if (!sheet) throw new Error('El archivo no tiene hojas.');
 
   const rawRows = XLSX.utils.sheet_to_json(sheet, { defval: null });
@@ -140,8 +152,8 @@ export function parseConta(arrayBuffer) {
   }
 
   const warnings = [
-    severalSheetsText({ ...workbook, SheetNames: workbook.SheetNames.filter((n, i) => i === 0 || !isAsientoSheet(workbook.Sheets[n])) },
-      workbook.SheetNames[0]),
+    severalSheetsText({ ...workbook, SheetNames: workbook.SheetNames.filter(n => n === sheetName || !isAsientoSheet(workbook.Sheets[n])) },
+      sheetName),
     allUnreadable.length > 0 && `La Contabilidad trae ${unreadableText(allUnreadable)}.`,
   ].filter(Boolean);
 

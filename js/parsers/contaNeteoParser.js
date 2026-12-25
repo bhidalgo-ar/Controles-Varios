@@ -86,6 +86,8 @@ function columnasDeLaFila(fila) {
   // El nombre del centro: la que sigue a ID_CENTRO_COSTO (puede no estar; eso se
   // informa más abajo con un error claro).
   col.nombreCentro = centerNameColumn(titulos);
+  // No hace falta para el asiento, pero toda línea de la desglosada lo trae: distingue lo escrito a mano (-1 si no está).
+  col.concepto = titulos.indexOf('ID_CONCEPTO');
   return col;
 }
 
@@ -176,6 +178,7 @@ export function parseContaNeteo(arrayBuffer) {
 
   const parsedRows = [];
   let sinCuenta = 0;
+  const aMano = [];   // filas con cuenta y sin concepto: un cálculo escrito debajo de la tabla, no una línea del asiento
   const cuentas = new Set();
 
   for (let f = filaTitulos + 1; f < filas.length; f++) {
@@ -187,6 +190,7 @@ export function parseContaNeteo(arrayBuffer) {
       throw new Error(`En la hoja «${nombreHoja}», fila ${f + 1}, la cuenta contable es un error de Excel (${texto(cuenta)}): `
         + 'esa línea no se puede ubicar en el asiento. Corregí la celda y volvé a subir el archivo.');
     }
+    if (col.concepto !== -1 && texto(fila[col.concepto]) === '') { aMano.push(f + 1); continue; }
     cuentas.add(texto(cuenta));
     const debe = leerImporte(fila[col.debe]);
     const haber = leerImporte(fila[col.haber]);
@@ -204,6 +208,14 @@ export function parseContaNeteo(arrayBuffer) {
       haberError: haber.error,
       ...(debe.error || haber.error ? { filaExcel: f + 1 } : {}),
     });
+  }
+
+  if (aMano.length > 0) {
+    const una = aMano.length === 1;
+    const cuales = aMano.length > 6 ? `${aMano.slice(0, 6).join(', ')} y ${aMano.length - 6} más` : aMano.join(', ');
+    throw new Error(`En la hoja «${nombreHoja}», ${una ? `la fila ${cuales} tiene` : `las filas ${cuales} tienen`} algo en la columna `
+      + `de la cuenta y ${una ? 'no dice de qué concepto es' : 'no dicen de qué concepto son'}: parece un cálculo escrito a mano debajo de la tabla, y entraría en `
+      + `el asiento. ${una ? 'Borrá esa fila (o completale el concepto, si es un ajuste)' : 'Borrá esas filas (o completales el concepto, si son un ajuste)'} y volvé a subir el archivo.`);
   }
 
   if (parsedRows.length === 0) {

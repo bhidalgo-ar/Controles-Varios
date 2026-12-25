@@ -287,6 +287,20 @@ assert('…y «Sin controlar»: falta el archivo, no es una diferencia',
     assert('la bajada que titula CC_NOMBRE al nombre del centro se lee igual',
       parseContaNeteo(XLSX.write(libro, { type: 'array', bookType: 'xlsx' })).parsedRows[0].nombre2 === 'CENTRO FICTICIO');
   }
+  {
+    // Un cálculo escrito debajo de la tabla: tiene algo en la columna de la cuenta, pero no es una línea de la contabilidad.
+    const leer = (...filas) => {
+      const libro = XLSX.utils.book_new();
+      XLSX.utils.book_append_sheet(libro, XLSX.utils.aoa_to_sheet([
+        ['ID_EMPLEADO', 'ID_CONCEPTO', 'CUENTA_CONTAB', 'ID_CONTA', 'ID_CENTRO_COSTO', 'CC_NOMBRE', 'DEBE', 'HABER', 'N_CUENTA_CONTABLE'],
+        ['1', 'C1', 5100001, DIM('1001'), 4, 'CENTRO FICTICIO', 1000, null, 'CUENTA FICTICIA'], ...filas]), 'Hoja');
+      return parseContaNeteo(XLSX.write(libro, { type: 'array', bookType: 'xlsx' }));
+    };
+    let error = '';
+    try { leer([], [null, null, 2000.5, 6, null, null, 120], [null, null, 2000.5, 6, null, null, null, 120]); } catch (e) { error = e.message; }
+    assert('lo escrito a mano debajo de la tabla no entra al asiento: frena y dice las filas, aunque se compense', /las filas 4, 5 /.test(error) && /concepto/.test(error));
+    assert('un ajuste a mano con su concepto sí entra', leer([null, 'C9', 5100001, DIM('1001'), 4, 'CENTRO FICTICIO', 5, null, null]).parsedRows.length === 2);
+  }
   assert('la cuenta queda como número y el importe vacío como null', parsedRows[0].cuenta === 5100001 && parsedRows[1].debe === null);
   assert('la vista previa muestra los títulos de la hoja que se lee', detectHeaders(ab).headers.includes('ID_CONTA'));
   const r = runNeteoAsientoMarval(parsedRows, [], {});

@@ -272,6 +272,15 @@ function cuantos(p) {
 // ── Lectura con pdf.js ───────────────────────────────────────────────────────
 
 /**
+ * Dónde queda un texto si se lo mira derecho. El PDF apaisado escribe acostado sobre una hoja vertical: con las coordenadas
+ * de la hoja, el importe quedaba en otro renglón que su rótulo. Manda la dirección del texto y no el giro que declara la página.
+ */
+function derecho([a, b, , , x, y]) {
+  if (Math.abs(b) > Math.abs(a)) return b > 0 ? { x: y, y: -x } : { x: -y, y: x };
+  return a < 0 ? { x: -x, y: -y } : { x, y };
+}
+
+/**
  * Abre el PDF con pdf.js y devuelve los pedazos de texto de cada página.
  *
  * @param {ArrayBuffer|Uint8Array} data
@@ -289,7 +298,7 @@ export async function readPdfPages(data, pdfjsLib) {
       pages.push({
         items: tc.items
           .filter(it => typeof it.str === 'string' && Array.isArray(it.transform))
-          .map(it => ({ str: it.str, x: it.transform[4], y: it.transform[5] })),
+          .map(it => ({ str: it.str, ...derecho(it.transform) })),
       });
       page.cleanup();
     }
