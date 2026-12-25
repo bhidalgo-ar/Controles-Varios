@@ -56,7 +56,9 @@ export function parseVariacAxton(arrayBuffer) {
       + `Encabezado encontrado: "${headers[0] || '(vacío)'}".`
     );
   }
-  if (headers.length < COLS) {
+  // El mismo reporte bajado sin la columna Neto: se lee igual y el Neto no se compara.
+  const sinNeto = headers.length === COLS - 1 && hdrKey(headers[COLS - 2]) === 'baja';
+  if (headers.length < COLS && !sinNeto) {
     throw new Error(
       `El reporte de variaciones de Axton trae ${headers.length} columnas y se esperaban ${COLS} `
       + '(Legajo, Apellido y Nombre, los dos períodos, MOD, Variación, %, MOD CBU, los dos Puestos, '
@@ -69,6 +71,7 @@ export function parseVariacAxton(arrayBuffer) {
   // estable se verifican: si el layout cambió, sale como aviso en vez de
   // comparar campos corridos en silencio.
   const esperados = { 4: 'MOD', 7: 'MOD CBU', 10: 'MOD Puesto', 11: 'Alta', 12: 'Baja', 13: 'Neto' };
+  if (sinNeto) delete esperados[13];
   for (const [i, esperado] of Object.entries(esperados)) {
     const real = headers[i] || '(vacío)';
     if (hdrKey(real).replace(/^netos$/, 'neto') !== hdrKey(esperado)) {
@@ -79,6 +82,11 @@ export function parseVariacAxton(arrayBuffer) {
 
   const vh     = colsDelPar(rawRows[0], 2);
   const puesto = colsDelPar(rawRows[0], 8);
+  if (sinNeto) avisos.push('El reporte de Axton no trae la columna Neto: el Neto no se compara.');
+  if (vh.actual > vh.anterior) {
+    avisos.push('El reporte de Axton trae los dos períodos al revés que siempre (primero el anterior): el valor hora se toma por el mes del encabezado, '
+      + 'pero el Neto puede ser el de la quincena anterior. Si no coincide, volvé a bajarlo con los períodos en orden.');
+  }
 
   const parsedRows = [];
   const ilegibles  = [];
@@ -109,7 +117,7 @@ export function parseVariacAxton(arrayBuffer) {
       mod_puesto:      flag(raw[10]),
       alta:            flag(raw[11]),
       baja:            flag(raw[12]),
-      neto:            importe(13),
+      ...(sinNeto ? {} : { neto: importe(13) }),
     });
   }
 

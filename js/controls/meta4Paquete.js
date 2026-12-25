@@ -42,7 +42,7 @@ import {
   calcularNovedades, calcularForzados, calcularDesglosada,
 } from './meta4PaqueteEntregables.js';
 import {
-  NECESIDADES_CONTRIBUCIONES, TITULOS_CONTRIBUCIONES, COLUMNAS_CONTRIBUCIONES, calcularContribuciones,
+  NECESIDADES_CONTRIBUCIONES, TITULOS_CONTRIBUCIONES, COLUMNAS_CONTRIBUCIONES, faltaEnElReporte, calcularContribuciones,
 } from './meta4PaqueteContribuciones.js';
 import {
   NECESIDADES_AUSENTISMO, TITULOS_AUSENTISMO, COLUMNAS_AUSENTISMO, calcularAusentismo,
@@ -2160,6 +2160,10 @@ function runM4pBancariosCalculo(_primaryRows, _tabRows, mapping) {
   // un legajo para revisar por cada uno (D-177). La cuenta sueldo por número sí se sigue contando: tiene
   // excepciones, y sólo las conoce el navegador donde se cargaron.
   const cobranPorCuil = new Set();
+  // En Axton el dato de pago sale de las columnas Banco y CBU del Tabulado: si a casi toda la nómina le faltan, es el
+  // reporte, y va un aviso en vez de un legajo para revisar por cada uno (D-199).
+  const sinDato = legs.filter(l => !(vig.get(l) || []).length);
+  const sinDatoEnElReporte = mapping.carga?.sistema === 'axton' && faltaEnElReporte(sinDato.length, legs.length);
   for (const leg of legs) {
     const colNeto = colNetoDe(leg);
     const neto = colNeto ? centavos(p.suma(leg, period, [colNeto])) : null;
@@ -2173,7 +2177,7 @@ function runM4pBancariosCalculo(_primaryRows, _tabRows, mapping) {
     const motivoExcep = p.paramsDe(leg, period).motivos.cuenta_sueldo_excepciones;
     const cruzar = hayBanco && p.usarParam('banco_maestro_es_pagador', parametrosCliente, leg, period);
     if (!datos.length) {
-      filas.push({ legajo: leg, forma: '', nombreForma: '', cbu: '', banco: '', neto, alerta: true, obs: 'Sin dato de pago vigente', sugerencia: 'real' });
+      if (!sinDatoEnElReporte) filas.push({ legajo: leg, forma: '', nombreForma: '', cbu: '', banco: '', neto, alerta: true, obs: 'Sin dato de pago vigente', sugerencia: 'real' });
       continue;
     }
     for (const r of datos) {
@@ -2252,6 +2256,12 @@ function runM4pBancariosCalculo(_primaryRows, _tabRows, mapping) {
     filas.push({ legajo: '', quien: 'Sin CBU, se acredita por CUIL', forma: '', nombreForma: '', cbu: '', banco: '', neto: null, alerta: false, aviso: true, sugerencia: null, especifico: true,
       obs: `${cuantos} con transferencia y sin CBU cargado: el banco acredita por CUIL${ESP}, así que no frena el pago. Falta cargar el CBU antes de migrar. Cada uno está en la lista, con su observación.` });
     fueraDeLegajo.push(`${cuantos} sin CBU que el banco acredita por CUIL (falta cargarlo para migrar)`);
+  }
+  if (sinDatoEnElReporte) {
+    const cuantos = `${sinDato.length} de ${legs.length} legajos`;
+    filas.push({ legajo: '', quien: cuantos, forma: '', nombreForma: '', cbu: '', banco: '', neto: null, alerta: false, aviso: true, sinComprobar: true, sugerencia: null,
+      obs: `${cuantos} sin banco ni CBU: el Tabulado trae las columnas vacías. No se marca legajo por legajo: volvé a bajarlo con esos datos.` });
+    fueraDeLegajo.push(`${cuantos} sin banco ni CBU en el Tabulado (no se pudieron controlar)`);
   }
   filas.sort((a, b) => Number(b.alerta) - Number(a.alerta) || Number(!!b.aviso) - Number(!!a.aviso) || String(a.legajo).localeCompare(String(b.legajo)));
   const conAlerta = new Set(filas.filter(f => f.alerta).map(f => f.legajo));
@@ -2957,7 +2967,8 @@ export const runM4pNovedades = deOtroArchivo('m4p_novedades', calcularNovedades)
 export const runM4pForzados = deOtroArchivo('m4p_forzados', calcularForzados);
 export const runM4pDesglosada = deOtroArchivo('m4p_desglosada', calcularDesglosada);
 // 08, 12 y los que leen archivos del período (10, 12 de la planilla y 20): el cuarto argumento es el `mapping`.
-export const runM4pContribuciones = deOtroArchivo('m4p_contribuciones', (p, period, notas) => calcularContribuciones(p, period, notas));
+export const runM4pContribuciones = deOtroArchivo('m4p_contribuciones',
+  (p, period, notas, mapping) => calcularContribuciones(p, period, notas, { axton: mapping.carga?.sistema === 'axton' }));
 export const runM4pAusentismo = deOtroArchivo('m4p_ausentismo', (p, period, notas) => calcularAusentismo(p, period, notas));
 /** El contexto de los controles de planilla: el cliente (cada uno tiene su formato) y las notas. */
 const contextoPlanilla = (notas, mapping) => ({ clientCode: mapping.clientCode ?? null, notas });
@@ -3157,7 +3168,7 @@ const cbuCorto = (cbu) => (cbu ? `…${String(cbu).slice(-4)}` : '—');
 /** Columnas de la planilla y del CSV por control. También las usa el Excel de la corrida automática (D-152). */
 export function columnasDe(results) {
   const id = results.controlId;
-  const legajo = { key: 'legajo', label: 'Legajo', band: 'Legajo', cell: f => esc(f.legajo), csv: f => f.legajo };
+  const legajo = { key: 'legajo', label: 'Legajo', band: 'Legajo', cell: f => esc(f.legajo || f.quien), csv: f => f.legajo || f.quien || '' };
   const obs = { key: 'obs', label: 'Observación', band: 'Revisión', cell: f => esc(f.obs || '—'), csv: f => f.obs || '' };
   const sug = { key: 'sugerencia', label: 'Sugerencia del control', band: 'Revisión', close: true,
     cell: f => esc(SUGERENCIA[f.sugerencia] || '—'), csv: f => SUGERENCIA[f.sugerencia] || '' };

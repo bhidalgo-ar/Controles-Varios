@@ -75,6 +75,31 @@ function sinMes(header) {
   return m ? [m[1], `${m[3]}-${m[2]}`] : [header, null];
 }
 
+/**
+ * Columna → índice, por nombre de encabezado, y el mes que diga la columna. "Importe 11/2026" es la columna del mes: si
+ * trae más de uno, no se elige. La Cantidad del mes la pide sólo el lector que la usa (`conCantidad`).
+ */
+function ubicarColumnas(headers, { conCantidad = false } = {}) {
+  const idx = {};
+  for (const [col, nombres] of Object.entries(COLUMNS)) {
+    for (const nombre of nombres) {
+      const i = headers.findIndex(h => normHeader(h) === normHeader(nombre));
+      if (i >= 0) { idx[col] = i; break; }
+    }
+  }
+  let mesDeColumna = null;
+  for (const col of conCantidad ? ['importe', 'cantidad'] : ['importe']) {
+    if (idx[col] !== undefined) continue;
+    const delMes = headers.map((h, i) => [i, ...sinMes(h)])
+      .filter(([, nombre, mes]) => mes && COLUMNS[col].some(n => normHeader(n) === normHeader(nombre)));
+    if (delMes.length > 1) {
+      throw new Error(`El reporte trae más de un mes (${delMes.map(([i]) => `"${headers[i]}"`).join(', ')}): bajalo de a un período.`);
+    }
+    if (delMes.length) { idx[col] = delMes[0][0]; mesDeColumna = delMes[0][2]; }
+  }
+  return { idx, mesDeColumna };
+}
+
 // Columna → clave de la fila que sale del parser.
 const ROW_KEYS = {
   legajo:      'legajo',
@@ -373,14 +398,7 @@ export function parseTotalesConcepto(arrayBuffer) {
     ? leerTablaHtml(arrayBuffer)
     : leerTablaXlsx(arrayBuffer);
 
-  // Columna → índice, por nombre de encabezado. Se resuelve una vez.
-  const idx = {};
-  for (const [col, nombres] of Object.entries(COLUMNS)) {
-    for (const nombre of nombres) {
-      const i = headers.findIndex(h => normHeader(h) === normHeader(nombre));
-      if (i >= 0) { idx[col] = i; break; }
-    }
-  }
+  const { idx, mesDeColumna } = ubicarColumnas(headers);
 
   const faltantes = REQUIRED.filter(col => idx[col] === undefined);
   if (faltantes.length) {
@@ -435,7 +453,7 @@ export function parseTotalesConcepto(arrayBuffer) {
     );
   }
 
-  const period = meta?.period || periodoDeLasLiquidaciones(new Set(parsedRows.map(r => r.liquidacion)));
+  const period = meta?.period || mesDeColumna || periodoDeLasLiquidaciones(new Set(parsedRows.map(r => r.liquidacion)));
   const warnings = [avisoDeIlegibles(rows, filasArchivo, idx.importe), variasHojas].filter(Boolean);
 
   return {
@@ -498,13 +516,7 @@ export function readTotalesConcepto(arrayBuffer) {
     ? leerTablaHtml(arrayBuffer)
     : leerTablaXlsx(arrayBuffer, { preferSheet: HOJA_TOTALES_CONCEPTO_RE });
 
-  const idx = {};
-  for (const [col, nombres] of Object.entries(COLUMNS)) {
-    for (const nombre of nombres) {
-      const i = headers.findIndex(h => normHeader(h) === normHeader(nombre));
-      if (i >= 0) { idx[col] = i; break; }
-    }
-  }
+  const { idx, mesDeColumna } = ubicarColumnas(headers, { conCantidad: true });
 
   // La Contabilidad Desglosada también trae Legajo, Nro, Concepto e Importe, pero cada concepto una vez por cuenta: la
   // cantidad saldría doble y el importe en cero (D-185). Un Totales trae las cuentas en "Cuenta Debe" y "Cuenta Haber".
@@ -519,18 +531,6 @@ export function readTotalesConcepto(arrayBuffer) {
   // Con el mes en la fila de arriba, un archivo de dos meses trae dos columnas "Importe" iguales: tampoco se elige una.
   const importes = headers.filter(h => COLUMNS.importe.some(n => normHeader(n) === normHeader(h))).length;
   if (importes > 1) throw new Error(`El reporte trae ${importes} columnas "Importe", una por mes: bajalo de a un período.`);
-
-  // "Importe 11/2026": la columna del mes. Con más de un mes en el archivo no se elige uno.
-  let mesDeColumna = null;
-  for (const col of ['importe', 'cantidad']) {
-    if (idx[col] !== undefined) continue;
-    const delMes = headers.map((h, i) => [i, ...sinMes(h)])
-      .filter(([, nombre, mes]) => mes && COLUMNS[col].some(n => normHeader(n) === normHeader(nombre)));
-    if (delMes.length > 1) {
-      throw new Error(`El reporte trae más de un mes (${delMes.map(([i]) => `"${headers[i]}"`).join(', ')}): bajalo de a un período.`);
-    }
-    if (delMes.length) { idx[col] = delMes[0][0]; mesDeColumna = delMes[0][2]; }
-  }
 
   const faltantes = REQUIRED_CRUCE.filter(col => idx[col] === undefined);
   if (faltantes.length) {
@@ -694,13 +694,7 @@ export function parseTotalesConceptoAsiento(arrayBuffer) {
     ? leerTablaHtml(arrayBuffer)
     : leerTablaXlsx(arrayBuffer, { preferSheet: HOJA_TOTALES_CONCEPTO_RE });
 
-  const idx = {};
-  for (const [col, nombres] of Object.entries(COLUMNS)) {
-    for (const nombre of nombres) {
-      const i = headers.findIndex(h => normHeader(h) === normHeader(nombre));
-      if (i >= 0) { idx[col] = i; break; }
-    }
-  }
+  const { idx, mesDeColumna } = ubicarColumnas(headers);
 
   const faltantes = REQUIRED_ASIENTO.filter(col => idx[col] === undefined);
   if (faltantes.length) {
@@ -781,7 +775,7 @@ export function parseTotalesConceptoAsiento(arrayBuffer) {
       totalRows:     parsedRows.length,
       uniqueLegajos: legajos.size,
       liquidaciones: [...liquidaciones],
-      periodo:       meta?.period || periodoDeLasLiquidaciones(liquidaciones),
+      periodo:       meta?.period || mesDeColumna || periodoDeLasLiquidaciones(liquidaciones),
       empresa:       meta?.empresa || null,
       filasIgnoradas,
       headers,

@@ -7,6 +7,15 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(axton): alarmas que eran del reporte y no de la nómina, y cuatro archivos que la app rechazaba — 2026-12-25
+
+- **Contribuciones y Datos bancarios con el paquete de Axton:** si a casi toda la nómina le falta el seguro de vida, o el banco y el CBU, es que el reporte no los
+  trae: sale un aviso y no una alerta por legajo (D-199). Sacó 11 rojos falsos en los 112 meses de 2026.
+- **Contabilidad Desglosada y Asiento Piano** leen el «Totales de Concepto» con el mes en el título («Importe 10/2026»).
+- **Acumuladores Ganancias** encuentra la hoja del crudo aunque haya una tabla dinámica adelante, y dice qué hacer si llega la página web de Excel sin los datos.
+- **Variación entre quincenas (POP):** acepta el reporte de Axton sin la columna Neto, que sale amarillo porque el Neto no se miró, y avisa si
+  trae los dos períodos al revés.
+
 ### fix(paquete-axton): lo que apareció al correr todo 2026 en los clientes de Axton — 2026-12-25
 
 - **Tabulado sin la fila «Cant» / «Imp»:** se lee si los totales de cada recibo prueban qué columna es el importe, y dice qué filas no cierran (D-197). Entran 24

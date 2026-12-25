@@ -79,7 +79,9 @@ export function esPaginaWebSinDatos(arrayBuffer) {
     && (html.includes('<html') || html.includes('<!doctype') || html.includes('xmlns:v=')
       || html.includes('<frameset') || html.includes('x:worksheetsource'));
   if (!esHtml) return false;
-  return html.includes('<frameset') || html.includes('x:worksheetsource') || !html.includes('<td');
+  return html.includes('<frameset') || html.includes('x:worksheetsource') 
+    // Los estilos solos pueden pasar los 64 KB: antes de decir que no hay tabla se mira el archivo entero.
+    || !(html.includes('<td') || new TextDecoder('latin1').decode(bytes).toLowerCase().includes('<td'));
 }
 
 // ── El Tabulado de Axton ─────────────────────────────────────────────────────
