@@ -920,7 +920,7 @@ const HIST = [{ ID_EMPLEADO: '1', FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: ''
   }
   const empate = cruzar([nueva, imp(1, { CUOTMED: 400 })]);
   assert('13: dos importaciones con la misma fecha y distinto importe: "sin comparar", no se elige en silencio',
-    empate.filas.some(x => x.sinComparar && /misma fecha de proceso/.test(x.obs)) && semaforoTierOf(summarizeM4pSiradig(empate)) !== 'ok', empate.filas);
+    empate.filas.some(x => x.sinComparar && /misma fecha/.test(x.obs)) && semaforoTierOf(summarizeM4pSiradig(empate)) !== 'ok', empate.filas);
   assert('13: dos filas idénticas no son un problema', cruzar([nueva, imp(1, { CUOTMED: 1000 })]).conteos.sinComparar === 0);
 }
 {

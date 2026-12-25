@@ -272,9 +272,10 @@ export const GUIDE_PACKAGE_B = {
     ],
     limits: [
       'Sin el ZIP del F.572 no comprueba las deducciones, las cargas de familia ni los otros empleos.',
-      'No mira si el bruto está bien: eso lo hace «Ganancias: lo liquidado contra lo tomado».',
+      'No mira si el bruto y los aportes están bien: eso lo hace «Ganancias: lo liquidado contra lo tomado».',
       'Tiene cargadas las tablas de 2026. Para otro año hay que sumarlas.',
-      'Los ajustes de otro empleador declarados en el F.572 no los calcula: ese legajo queda sin comparar.',
+      'Los pagos a cuenta (impuesto al cheque, percepciones), los ajustes de otro empleador y el retiro de un aporte a una SGR no los calcula: ese legajo queda sin comparar.',
+      'Un aviso no cuenta como legajo para revisar, y deja el control en amarillo: por ejemplo, una deducción distinta que este mes no cambia el impuesto.',
     ],
   },
 

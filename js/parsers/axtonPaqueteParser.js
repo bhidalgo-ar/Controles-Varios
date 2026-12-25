@@ -201,7 +201,7 @@ function mesPorElNeto(totales, leidos) {
  * otro). Si repite un formulario es la misma bajada dos veces y no se suma: devuelve false.
  */
 function sumarControl(ya, otro) {
-  const clave = (f) => `${f.legajo}|${norm(f.liquidacion)}|${f.fecha}`;
+  const clave = (f) => `${f.legajo}|${norm(f.liquidacion)}`;       // sin la fecha: es la de la bajada
   const estan = new Set(ya.formularios.map(clave));
   if (otro.formularios.some(f => estan.has(clave(f)))) return false;
   const legajos = new Set(ya.formularios.map(f => f.legajo));

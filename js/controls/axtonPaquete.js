@@ -484,6 +484,9 @@ export function armarTablasAxton({ meses, legajos = null, ganancias = null }, { 
     }
   }
   if (ganancias?.formulario572) {
+    const { anios } = ganancias.formulario572, otros = anios.filter(a => a !== period.slice(0, 4));
+    if (!anios.includes(period.slice(0, 4))) noCorren.m4p_siradig = `la Consulta Formulario 572 es de ${anios.join(' y ') || 'un año que no dice'} y el mes controlado es de ${period.slice(0, 4)}`;
+    else if (otros.length) avisos.push(`La Consulta Formulario 572 trae también filas de ${otros.join(' y ')}: no se usan.`);
     tablas.siradig_deducciones = ganancias.formulario572.deducciones;
     tablas.siradig_retenciones = ganancias.formulario572.retenciones;
   }

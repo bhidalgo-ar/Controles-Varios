@@ -109,7 +109,7 @@ function detailsOf(n) {
  * @param {string|null} fileName - nombre del archivo dentro del ZIP
  * @returns {object|null} presentación: { fileName, section: 'A'|'B', year,
  *   number, date, cuil, isWithholdingAgent, otherAgentCuil, dependents[],
- *   deductions[], otherJobs[], adjustments[], notices[] }
+ *   deductions[], otherJobs[], adjustments[], payments[], notices[] }
  */
 export function presentationFromXml(text, fileName = null) {
   const root = parseXml(text);
@@ -124,7 +124,7 @@ export function presentationFromXml(text, fileName = null) {
     cuil: onlyDigits(textOf(emp, 'cuit')),
     isWithholdingAgent: section === 'A',
     otherAgentCuil: agent ? onlyDigits(textOf(agent, 'cuit')) || null : null,
-    dependents: [], deductions: [], otherJobs: [], adjustments: [], notices: [],
+    dependents: [], deductions: [], otherJobs: [], adjustments: [], payments: [], notices: [],
   };
   // Si falta el año en <periodo>, se toma del nombre del archivo (CUIL_AAAA_presentacion_NNN.xml).
   if (p.year === null) { const ma = /_(\d{4})_presentacion/i.exec(fileName || ''); if (ma) p.year = Number(ma[1]); }
@@ -171,6 +171,8 @@ export function presentationFromXml(text, fileName = null) {
   for (const a of childrenOf(child(root, 'ajustes'), 'ajuste')) {
     p.adjustments.push({ type: a.attrs.tipo ?? null, total: xmlNumber(textOf(a, 'montoTotal')) });
   }
+  // Pagos a cuenta: impuesto al cheque, percepciones y demás.
+  for (const r of childrenOf(child(root, 'retPerPagos'), 'retPerPago')) p.payments.push({ type: r.attrs.tipo ?? null, total: xmlNumber(textOf(r, 'montoTotal')) });
   return p;
 }
 

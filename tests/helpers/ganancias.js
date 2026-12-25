@@ -21,7 +21,7 @@ export const xlsx = (aoa) => {
  */
 export function formulario(legajo, x = {}, rompe = {}) {
   const v = { periodo: '11/2026', liq: 'Mensual - Mensuales 11-2026', anterior: 43000000, actual: 4445080.26, sac1: 0, jubAnt: 5400000, jub: 600000, osAnt: 900000, os: 100000, sind: 0, sacT: 1500000,
-    otroBruto: 0, otroRet: 0, prepaga: 0, prepagaRecibo: 0, seguro: 0, domestico: 0, conyuge: 0, hijos: 0, retenido: 1000000, minimo: NOV.minimo, especial: NOV.especial, tope: 1555778.09, ...x };
+    otroBruto: 0, otroRet: 0, prepaga: 0, prepagaRecibo: 0, seguro: 0, domestico: 0, conyuge: 0, hijos: 0, retenido: 1000000, idb: 0, minimo: NOV.minimo, especial: NOV.especial, tope: 1555778.09, ...x };
   const r1 = r2(v.anterior + v.actual + v.sac1 + v.sacT + v.otroBruto);
   const jub = v.jubAnt + v.jub, os = v.osAnt + v.os;
   const deduc = r2(jub + os + v.sind + v.prepaga + v.seguro + v.domestico);
@@ -34,7 +34,7 @@ export function formulario(legajo, x = {}, rompe = {}) {
   const ac = (inc, n, detalle, ant, act, imp572 = null) => fila(inc, `${detalle} Ac${n}`, imp572, ant, act, ant + act, null, ant + act);
   return [
     ['CLIENTE DE PRUEBA S.A.', null, null, null, 'C.U.I.T:XX', null, null, null, `Fecha:${v.fecha || '02/12/2026'}`],
-    ['Control de Retención del Impuesto a las Ganancias', null, null, null, `Periodo:${v.periodo}`, null, null, null, 'Tabla:noviembre 2026'],
+    ['Control de Retención del Impuesto a las Ganancias', null, null, null, `Periodo:${v.periodo}`, null, null, null, `Tabla:${v.tabla || 'noviembre'} 2026`],
     [`Empleado:${legajo} - ${NOMBRES[Number(legajo)]}`, null, null, null, `Liquidacion:${v.liq}`],
     [`C.U.I.L:${cuil(Number(legajo))}`],
     ['Rubro', 'Inc', 'Detalle', 'Imp. 572', 'Anterior', 'Actual', 'Total', 'Tope', 'Determinado', 'Importes'],
@@ -55,15 +55,15 @@ export function formulario(legajo, x = {}, rompe = {}) {
     fila('d', 'Deducción específica', null, 0, 0, 0, null, 0), fila('b', 'Gcia. No Imp.', null, 1, v.minimo, v.minimo, null, v.minimo),
     fila(null, 'Cony.', 0, 0, 0, 0, 0, v.conyuge), fila(null, 'Hijos.', 0, 0, 0, 0, 0, v.hijos), fila(null, 'Hijos discapacitados.', 0, 0, 0, 0, 0, 0), fila(null, 'Total Rubro 6', null, null, null, r6, null, r6, r6),
     [7, 'a', 'Ganancia Neta Sujeta a Impuesto', null, null, null, null, null, null, sujeta], [8, null, 'Imp. Determinado', '(tabla)', null, null, null, null, null, det],
-    [9, 'a', 'Retenciones', v.otroRet, v.retenido - v.otroRet, 0, v.retenido], fila('b', 'P. a Cta. - IDB', 0, null, null, 0), fila('c', 'Percep. - RG 3378-12', 0, null, null, 0), fila('d', 'Autoretencion RG 5683', 0, 0, 0, 0),
+    [9, 'a', 'Retenciones', v.otroRet, v.retenido - v.otroRet, 0, v.retenido], fila('b', 'P. a Cta. - IDB', v.idb, null, null, v.idb), fila('c', 'Percep. - RG 3378-12', 0, null, null, 0), fila('d', 'Autoretencion RG 5683', 0, 0, 0, 0),
     fila(null, 'Total Rubro 9', 'Parametro', null, null, v.retenido, null, null, v.retenido), [10, null, 'SALDO', null, null, null, null, null, null, r2(det - v.retenido)],
     [11, null, 'A retener s/RG 2437/2008 ART 7: (Todos)', v.actual, null, 'x * 35,00% =', v.tope, null, retener],
     [],
   ];
 }
 export const control = (forms, name = 'control.xlsx') => ({ name, bytes: xlsx(forms.flat()) });
-/** Las presentaciones del F.572 como las baja ARCA. ded: [tipo, importe por mes de enero a diciembre, motivo] */
-export const xml = (leg, { nro = 1, fecha = '2026-11-05', ded = [], cargas = [], otro = null, ajuste = null, b = false } = {}) => ({
+/** Las presentaciones del F.572 como las baja ARCA. ded: [tipo, importe por mes de enero a diciembre] */
+export const xml = (leg, { nro = 1, fecha = '2026-11-05', ded = [], cargas = [], otro = null, ajuste = null, aCuenta = 0, b = false } = {}) => ({
   nombre: `${cuil(leg)}_2026_presentacion_${String(nro).padStart(3, '0')}${b ? '_b' : ''}.xml`,
   xml: `<?xml version="1.0" encoding="UTF-8"?><presentacion version="1.24"><periodo>2026</periodo><nroPresentacion>${nro}</nroPresentacion><fechaPresentacion>${fecha}</fechaPresentacion><empleado><cuit>${cuil(leg)}</cuit></empleado>`
     + (b ? `<agenteRetencion><cuit>${cuil(900)}</cuit></agenteRetencion>` : '')
@@ -71,6 +71,7 @@ export const xml = (leg, { nro = 1, fecha = '2026-11-05', ded = [], cargas = [],
     + (otro ? `<ganLiqOtrosEmpEnt><empEnt><cuit>${cuil(901)}</cuit><ingresosAportes><ingAp mes="2"><ganBrut>${otro.bruto}</ganBrut><retGan>${otro.ret}</retGan></ingAp></ingresosAportes></empEnt></ganLiqOtrosEmpEnt>` : '')
     + (ded.length ? `<deducciones>${ded.map(([tipo, porMes]) => `<deduccion tipo="${tipo}"><montoTotal>${porMes * 12}</montoTotal><periodos><periodo mesDesde="1" mesHasta="12" montoMensual="${porMes}"/></periodos></deduccion>`).join('')}</deducciones>` : '')
     + (ajuste ? `<ajustes><ajuste tipo="${ajuste[0]}"><montoTotal>${ajuste[1]}</montoTotal></ajuste></ajustes>` : '')
+    + (aCuenta ? `<retPerPagos><retPerPago tipo="6"><montoTotal>${aCuenta}</montoTotal></retPerPago></retPerPagos>` : '')
     + '</presentacion>',
 });
 export function zip(presentaciones) {

@@ -618,7 +618,7 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
           <div class="paq-periodo">
             <label class="form-label" for="js-period">Período a controlar</label>
             <input type="month" id="js-period" class="form-input" value="${esc(state.period)}">
-            <span class="form-hint">${AXTON ? 'Arranca en el último mes con Tabulado. Podés elegir otro de los que subiste.' : 'Sale del paquete. Cambialo sólo si trae más de un mes liquidado.'}</span>
+            <span class="form-hint">${AXTON ? 'Arranca en el último mes que traen los archivos. Podés elegir otro de los que subiste.' : 'Sale del paquete. Cambialo sólo si trae más de un mes liquidado.'}</span>
           </div>
           ${AXTON ? htmlTope() : ''}
           ${htmlEmpresas()}` : ''}

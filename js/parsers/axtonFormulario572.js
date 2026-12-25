@@ -18,6 +18,10 @@ const DEDUCCIONES = {
 };
 /** Lo del otro empleo → columna de la tabla de retenciones. */
 const OTRO_EMPLEO = { '1B1': 'GAN_BRUTA', '1B6': 'SAC', '1B7': 'SAC', '9A': 'RET_GAN' };
+/** Importes del reporte que el control no compara: si traen plata, se muestran sin comparar en vez de saltearlos. */
+const SIN_RUBRO = ['1135', '1136', '1B2', '1B3', '1B4', '1B5', '1B9', '1B10', '2A1', '2A2', '2B1', '2F4', '2F5', '9B', '9C'];
+/** Columna de la tabla → los códigos del reporte, para nombrarlos en las observaciones. */
+const NOMBRES = Object.fromEntries([...new Set(Object.values(DEDUCCIONES))].map(c => [c, Object.keys(DEDUCCIONES).filter(k => DEDUCCIONES[k] === c).join(', ')]));
 const FICHA = { legajo: 'legajo', cuil: 'cuil', anio: 'ano', presentacion: 'presentacion', numero: 'numero' };
 
 const aIso = (v) => {
@@ -43,7 +47,7 @@ export function leerFormulario572(rows) {
   const faltan = [...Object.entries(FICHA).filter(([k]) => col[k] < 0).map(([, n]) => n), ...[...Object.keys(DEDUCCIONES), ...Object.keys(OTRO_EMPLEO)].filter(c => !codigos.includes(c))];
   if (faltan.length) throw new Error(`a la Consulta Formulario 572 le faltan las columnas ${faltan.join(', ')}`);
   const out = { filas: [], deducciones: [], retenciones: [], anios: [] };
-  const ilegibles = [];
+  const ilegibles = [], sinFecha = new Set(), vistos = new Map();
   for (const f of rows.slice(enc + 1)) {
     const legajo = texto(f?.[col.legajo]);
     if (!legajo || !/\d/.test(legajo) || /^total/i.test(legajo)) continue;
@@ -57,17 +61,23 @@ export function leerFormulario572(rows) {
       return r;
     };
     const anio = texto(f[col.anio]).replace(/\.0+$/, '');
-    const comun = { ID_EMPLEADO: legajo, CUIL: texto(f[col.cuil]), ANIO: anio, ID_EMPRESA: '1', FEC_ULT_PRES: aIso(f[col.presentacion]), FEC_PROCESO: '' };
-    const deducciones = sumar(DEDUCCIONES), otro = sumar(OTRO_EMPLEO);
+    // Sin FEC_PROCESO: Axton no dice cuándo se importó, y la columna que falta no es lo mismo que una vacía.
+    const comun = { ID_EMPLEADO: legajo, CUIL: texto(f[col.cuil]), ANIO: anio, ID_EMPRESA: '1', FEC_ULT_PRES: aIso(f[col.presentacion]) };
+    const deducciones = sumar(DEDUCCIONES), otro = sumar(OTRO_EMPLEO), aparte = sumar(Object.fromEntries(SIN_RUBRO.filter(c => codigos.includes(c)).map(c => [c, c])));
     out.filas.push({ legajo, cuil: comun.CUIL });
     if (anio && !out.anios.includes(anio)) out.anios.push(anio);
     // El reporte trae una fila por legajo aunque no haya cargado nada: sin presentación ni importes no hay un SIRADIG que comparar.
     const hay = (r) => Object.values(r).some(v => v);
     const comoPaquete = (r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, String(Math.round(v * 100) / 100)]));
-    if (comun.FEC_ULT_PRES || hay(deducciones) || hay(otro)) out.deducciones.push({ ...comun, ...comoPaquete(deducciones) });
+    if (comun.FEC_ULT_PRES || hay(deducciones) || hay(otro) || hay(aparte)) out.deducciones.push({ ...comun, ...comoPaquete(deducciones), SIN_RUBRO: Object.fromEntries(Object.entries(aparte).filter(([, v]) => v)), NOMBRES });
+    if (!comun.FEC_ULT_PRES && (hay(deducciones) || hay(otro) || hay(aparte))) sinFecha.add(`${legajo}|${anio}`);
+    vistos.set(`${legajo}|${anio}`, (vistos.get(`${legajo}|${anio}`) || 0) + 1);
     if (hay(otro)) out.retenciones.push({ ...comun, ...comoPaquete(otro) });
   }
   if (ilegibles.length) throw new Error(`la Consulta Formulario 572 trae importes que no se pueden leer (${ilegibles.slice(0, 5).join('; ')})`);
+  // Con dos filas de un legajo vale la de presentación más nueva: si una no trae la fecha, no se puede elegir.
+  const dudosos = [...sinFecha].filter(k => vistos.get(k) > 1).map(k => k.split('|')[0]);
+  if (dudosos.length) throw new Error(`la Consulta Formulario 572 trae más de una fila de un mismo legajo y alguna sin fecha de presentación (${dudosos.slice(0, 5).join(', ')}): no se sabe cuál vale`);
   if (!out.filas.length) throw new Error('la Consulta Formulario 572 no trae ningún legajo');
   return out;
 }
