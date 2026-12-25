@@ -173,6 +173,49 @@ for (const id of ['m4p_sac', 'm4p_concepto_falta', 'm4p_aumento_sin_retro']) {
   assert('SAC: un mes sin SAC es sin dato, no verde', !!nadie.sinDato && nadie.conteos.evaluados === 0, nadie);
 }
 
+// ── 23 SAC: el ajuste con otro número y la contratación anterior sin SAC (D-206) ──
+{
+  const acumulado_largo = [
+    // 1: el SAC salió el 20/6 y la mensual de junio quedó mejor; el ajuste se pagó en julio, imputado a junio.
+    ...semestre('1', 1000000, { '2026-06': 1100000 }), ...paga('1', '2026-06', { SAC1: 500000 }, '2026-06', '2026-06-20'),
+    ...paga('1', '2026-07', { SAC_AJ: 50000 }, '2026-06'), ...paga('1', '2026-07', { BASE_SAC: 1100000, SUELDO: 1100000 }),
+    // 2: el mismo ajuste, corto en 20.000.
+    ...semestre('2', 1000000, { '2026-06': 1100000 }), ...paga('2', '2026-06', { SAC1: 500000 }, '2026-06', '2026-06-20'),
+    ...paga('2', '2026-07', { SAC_AJ: 30000 }, '2026-06'), ...paga('2', '2026-07', { BASE_SAC: 1100000, SUELDO: 1100000 }),
+  ];
+  const con = (nombre) => ({ ...BASE, conceptos: [...BASE.conceptos, { ID_CONCEPTO: '3855', NOMBRE_LARGO: nombre, N_ACUMULADO: 'SAC_AJ' }], rl_columnas: [...BASE.rl_columnas, { tabla: 'RL', columna: 'SAC_AJ' }],
+    acumulado_largo, fases_alta: ['1', '2'].map(l => fase(l, '2020-01-01')) });
+  const r = correr(runM4pSac, con('Sac Ajuste'), { period: '2026-07' });
+  assert('SAC: el ajuste pagado con el concepto «Sac Ajuste» cuenta como SAC del semestre', del(r, '1')[0]?.alerta === false && del(r, '1')[0].pagado === 550000, del(r, '1'));
+  assert('SAC: si ese ajuste quedó corto, la diferencia es sólo lo que falta', del(r, '2')[0]?.alerta && del(r, '2')[0].dif === -20000, del(r, '2'));
+  const c = correr(runM4pSac, con('Contingencia SAC'), { period: '2026-07' });
+  assert('SAC: el mismo número con otro nombre no es SAC pagado', del(c, '1')[0]?.caso === 'falta el ajuste del SAC' && del(c, '1')[0].pagado === 500000, del(c, '1'));
+}
+{
+  // Pasantía hasta el 9/4 y contrato desde el 10/4: 81 días. 1.000.000 / 360 × 81 = 225.000.
+  const pasantia = (l, mas = {}) => ['2026-01', '2026-02', '2026-03'].flatMap(m => paga(l, m, { SUELDO: 400000, NETO: 400000, ...mas }));
+  const contrato = (l, sac) => [...['2026-04', '2026-05', '2026-06'].flatMap(m => paga(l, m, { BASE_SAC: 1000000, SUELDO: 1000000, TOT_JUB: 110000 })), ...paga(l, '2026-06', { SAC1: sac })];
+  const conJub = { ...BASE, conceptos: [...BASE.conceptos, { ID_CONCEPTO: '6005', NOMBRE_LARGO: 'JUBILACION', N_ACUMULADO: 'TOT_JUB' }], rl_columnas: [...BASE.rl_columnas, { tabla: 'RL', columna: 'TOT_JUB' }] };
+  const tablas = { ...conJub, acumulado_largo: [
+    ...pasantia('1'), ...contrato('1', 225000), ...pasantia('2'), ...contrato('2', 225000), ...pasantia('3'), ...contrato('3', 200000),
+    // 4: antigüedad nueva, pero la contratación anterior sí sumaba a la base del SAC. 5: antes no cobró nada (sólo días).
+    ...pasantia('4', { BASE_SAC: 400000 }), ...contrato('4', 225000), ...paga('5', '2026-02', { DTO_AGUI: 0, HE50: 1 }), ...contrato('5', 225000),
+    // 6: antes le descontaban jubilación: era un empleado y lo que falta es la base del SAC.
+    ...pasantia('6', { TOT_JUB: 44000 }), ...contrato('6', 225000),
+  ], fases_alta: ['1', '2', '3', '4', '5', '6'].flatMap(l => [fase(l, '2025-05-19', '2026-04-09'), fase(l, '2026-04-10', '', l === '2' ? '2025-05-19' : '2026-04-10')]) };
+  const r = correr(runM4pSac, tablas, { period: '2026-06' });
+  const f = (l) => del(r, l)[0] || {};
+  assert('SAC: la contratación anterior sin base de SAC no suma días', f('1').alerta === false && f('1').dias === 81 && r.notas.some(n => /contratación nueva/.test(n) && /Legajos: 1, 3\./.test(n)), [f('1'), r.notas]);
+  assert('SAC: si conserva la antigüedad, es la misma relación y cuenta el semestre entero', f('2').alerta && f('2').dias === 180, f('2'));
+  assert('SAC: con los días de la nueva, una diferencia de importe se sigue marcando', f('3').alerta && f('3').dif === -25000, f('3'));
+  assert('SAC: si la contratación anterior llevaba SAC, o no cobró nada en ella, los días cuentan', f('4').dias === 180 && f('5').dias === 180, [f('4'), f('5')]);
+  assert('SAC: si antes le descontaban jubilación, no es una pasantía: se sigue marcando', f('6').alerta && f('6').dias === 180, f('6'));
+  // Contrato nuevo ya cargado para el semestre que viene: en junio el semestre es todo de la contratación anterior.
+  const proximo = correr(runM4pSac, { ...conJub, acumulado_largo: [...SEM.flatMap(m => paga('7', m, { SUELDO: 400000, NETO: 400000 })), ...paga('7', '2026-06', { SAC1: 200000 })],
+    fases_alta: [fase('7', '2025-05-19', '2026-06-30'), fase('7', '2026-07-01')] }, { period: '2026-06' });
+  assert('SAC: un contrato que empieza el semestre siguiente no cambia los días de éste', del(proximo, '7')[0]?.dias === 180 && !proximo.notas.some(n => /contratación nueva/.test(n)), proximo);
+}
+
 // ── 24 Concepto que falta ───────────────────────────────────────────────────
 {
   const M = ['2026-08', '2026-09', '2026-10', '2026-11'];

@@ -2635,9 +2635,12 @@ function runM4pSobregirosCalculo(_primaryRows, _tabRows, mapping) {
       filas.push(fila);
       continue;
     }
+    // Un ajuste por neto negativo guardado en negativo resta como si fuera un recupero, y no siempre lo es: se dice cuáles son.
+    const enNegativo = enVentana.filter(([, v]) => centavos(v[0]) < 0).map(([k]) => k).sort();
     fila.obs = saldo > 0
       ? `Saldo a favor de la empresa: sobregiro sin recuperar en ${MESES_SOBREGIRO} meses`
       : `Se recuperó ${fmtNum(-saldo)} de más y no hay sobregiro anterior que lo explique en ${conHistoria ? 'la historia completa' : 'lo que trae el paquete'} (desde ${desde}): saldo a favor del empleado`;
+    if (enNegativo.length) fila.obs += `. Ojo: el ajuste por neto negativo de ${enNegativo.join(' y ')} está guardado en negativo y acá resta. Si es un sobregiro cargado con el signo cambiado, el saldo es otro: hay que mirarlo en el recibo`;
     filas.push(fila);
   }
   base.notas.push(`Sobregiros (8508, columna ${cg}) y recuperos (8505, columna ${cr}) sumados con signo en los últimos ${MESES_SOBREGIRO} meses (Guille, 04/12/2026: 12 meses salvo un plan de recupero pactado más largo; plan pactado: ${FALTA_PLAN}). `

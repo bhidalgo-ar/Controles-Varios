@@ -13,6 +13,15 @@
 anticipo de vacaciones por el otro) y otra paga del mes todavía no se pagó, la app decía que las dos estaban mal: «Acreditado X contra neto Y». Ahora junta las
 partes y marca sólo la que falta. En una nómina real de diciembre, de 138 avisos de importe distinto quedan 22, todos de pagas acreditadas en parte.
 
+### fix(paquete-meta4): el ajuste de SAC con otro número, la pasantía que sigue como contrato y el tope del 35 % con retroactivos — 2026-12-25
+
+Alertas de más que aparecieron al correr todo 2026 (D-206). En los 164 meses de 16 clientes probados, SAC baja de 191 marcados a 127 y Ganancias saca 4.
+
+- **SAC liquidado contra recalculado:** el ajuste pagado con el concepto «Sac Ajuste» (3854, 3855 o 3857) cuenta como SAC del semestre. El mismo número con otro nombre, no.
+- **SAC liquidado contra recalculado:** a quien pasó de una contratación que no lleva SAC ni jubilación (una pasantía) a otra que sí, los días se le cuentan desde la nueva, y una nota lo dice.
+- **Ganancias: el impuesto recalculado:** en un pago con retroactivos, el tope del 35 % se calcula sobre lo cobrado en el pago aunque Ganancias ordene el retroactivo después.
+- **Sobregiros:** si el ajuste por neto negativo está guardado en negativo, el texto dice de qué mes es y que el saldo puede ser otro.
+
 ### fix(paquete-meta4): Contribuciones con dos zonas, la cuota sindical de las bajas y el SAC sobre acuerdos — 2026-12-25
 
 Apareció en diciembre de un cliente de 437 legajos (D-204). Contribuciones baja de 423 marcados a 11, y Aportes sobre SAC de 101 a 5.

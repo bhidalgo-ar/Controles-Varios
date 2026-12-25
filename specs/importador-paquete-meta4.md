@@ -1619,6 +1619,8 @@ meses de 30, menos el concepto 580. Con liquidación final y reingreso, cada tra
 - **«Sin las vacaciones en la base»** se da por explicado sólo si a nadie del mes se le pagó con eso adentro.
 - **Un día de diferencia** se tolera sólo a quien no tiene el semestre entero, y se cuenta en las notas.
 - Quien cobró haberes con aporte y no tiene base de SAC en el semestre (pasantes) queda nombrado en las notas.
+- **El ajuste del SAC** se reconoce por el número (3633, 3643, 3854, 3855, 3857) y el nombre: los tres últimos, sólo si dice ajuste (D-206).
+- **Una contratación anterior sin SAC** (pasantía) no suma días si la nueva arranca la antigüedad de cero y antes cobró sin base de SAC ni descuento de jubilación (D-206).
 
 **24 · Concepto que falta** (`m4p_concepto_falta`). Haberes que el legajo cobró en cada uno de los tres meses anteriores y este mes no. Afuera, por el
 nombre, lo que va y viene (extras, vacaciones, licencias, feriados, SAC, anticipos de sueldo, retroactivos, descuentos). Si le falta a la mitad o más

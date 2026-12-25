@@ -6304,6 +6304,23 @@ otras del mes siguiente, se ven sólo al controlar el primero.
 
 ---
 
+## D-206 — SAC, Ganancias y Sobregiros: cuatro lecturas que salieron de correr todo 2026
+
+**Fecha:** 25/12/2026 · **Decidió:** la sesión, con una revisión aparte; no cambia ningún criterio de liquidación.
+
+**El ajuste del SAC tiene más de un número.** Además del 3633 y el 3643, hay bases que lo pagan con «Sac Ajuste» (3854, 3855, 3857). El 3855 es en otras la contingencia
+del SAC, que no se paga: cuentan sólo si el nombre dice ajuste.
+
+**Una contratación anterior sin SAC no suma días.** Pasa con una pasantía que sigue como contrato: las fases son seguidas y se unían. Se sacan los días de la anterior sólo si
+se cumple todo: la fase nueva arranca la antigüedad de cero, y en los meses de antes cobró sin base de SAC y sin descuento de jubilación. Si le descontaban jubilación era un
+empleado y lo que falta es la base: se sigue marcando. Una nota nombra a quiénes.
+
+**El tope del 35 % va con el mes de pago.** En un pago con retroactivos, lo cobrado se junta en la imputación que retiene. Se tomaba la última según la fecha de Ganancias, y un
+retroactivo puede tener una fecha posterior: el tope de la mensual daba cero. Primero se busca la imputación del mes de pago.
+
+**Un ajuste por neto negativo guardado en negativo no se corrige solo.** Los sobregiros se suman con signo (criterio de Guille, 04/12/2026) y así un 8508 negativo resta. No se sabe
+si es un reverso o un sobregiro cargado al revés: se sigue marcando, y el texto dice de qué mes es y que hay que mirar el recibo.
+
 ## D-204 — Contribuciones y Aportes sobre SAC: lo que cambia para un grupo no es de cada persona
 
 **Fecha:** 25/12/2026 · **Decidió:** la sesión, con una revisión aparte; no cambia ningún criterio de liquidación.

@@ -191,7 +191,9 @@ export function filasDeGanancias(p, anio) {
     pagos.set(q, [...(pagos.get(q) || []), [k, f]]);
   }
   for (const suyas of pagos.values()) {
-    const sabe = suyas.every(([k]) => !sinBase.has(k)), [, ultima] = suyas.findLast(([, f]) => String(f.FEC_IMPUTACION).slice(0, 7) <= f.FEC_PAGO.slice(0, 7)) || suyas.at(-1);
+    // Un retroactivo puede quedar último en el orden de Ganancias: primero se busca la del mes de pago (D-206).
+    const imputada = (prueba) => suyas.findLast(([, f]) => prueba(String(f.FEC_IMPUTACION || f.FEC_PAGO).slice(0, 7), f.FEC_PAGO.slice(0, 7)));
+    const sabe = suyas.every(([k]) => !sinBase.has(k)), [, ultima] = imputada((i, m) => i === m) || imputada((i, m) => i < m) || suyas.at(-1);
     for (const [, f] of suyas) f.BRUTO_TOPE = sabe ? 0 : null;
     if (sabe) ultima.BRUTO_TOPE = suyas.reduce((t, [k]) => t + (cobrado.get(k) || 0), 0);
     ultima.BASE_TOPE_SISTEMA = suyas.some(([, f]) => f.RL_TOTAL_P_SAC === null) ? null : suyas.reduce((t, [, f]) => t + f.RL_TOTAL_P_SAC, 0);
