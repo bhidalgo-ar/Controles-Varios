@@ -6244,8 +6244,8 @@ retener más; se arregla en el primer pago del mes siguiente. El control dice a 
 
 - **El anticipo de vacaciones trae los días (3550) sin el importe (3553) ni el descuento (450).** La mensual vuelve a traer los mismos días, con el descuento. Se
   lo reconoce por lo que paga: un concepto que se llame anticipo de vacaciones o vacaciones adelantadas («Anticipo Vacaciones», «Lic. por Vacaciones Ad.»).
-- **Se deja de contar sólo si otro pago descuenta esos mismos días,** en el mismo mes o en el siguiente. Cada pago que descuenta explica un solo anticipo: si
-  hay dos, el segundo se marca.
+- **Se deja de contar sólo si otro pago posterior descuenta esos mismos días,** en el mismo mes o en el siguiente. Cada pago que descuenta explica un solo
+  anticipo: si hay dos, el segundo se marca. Un anticipo anulado no se saca, porque ya se compensa con su anulación.
 - **El resultado lo dice:** a cuántos legajos les pasó.
 
 **Alternativa descartada:** tomar como copia cualquier pago con días y sin importe ni descuento. Tapaba el mes en que faltó el descuento, un anticipo liquidado dos
@@ -6279,6 +6279,7 @@ otras del mes siguiente, se ven sólo al controlar el primero.
   legajo va por fecha de pago: son dos escalas y no se mezclan. Con Axton no cambia nada.
 - **El pago que no retiene (D-191) se reconoce por los meses anteriores del mismo año.** Diciembre del año anterior se mira sólo en enero: ahí se cierra el año y
   puede retener cualquiera de los dos. Y de dos pagos cercanos vale el que está a esa altura del mes: un SAC del 18 no es el pago del 20.
+  La fecha para Ganancias de un pago es la de la mayoría, porque una final trae la suya.
 - **El aporte sobre el SAC imputado a un año anterior no falta si la fila de este año del mismo pago lo tomó.** Se compara el importe justo; con otro, se marca.
 
 **Lo que se resigna:** en enero, si el cliente retuvo distinto en diciembre, el segundo pago se marca.

@@ -229,6 +229,10 @@ const nov = (cambios = {}) => TODOS.map(l => mes(l, 11, ...(cambios[l] || [])));
   // El que retiene se paga el 18 y se calcula antes que el del 15.
   const cruzado = [9, 10, 11].flatMap(m => quincenal(m).map(q => { const mm = q.dia.slice(0, 8), dela15 = q.dia.endsWith('15'); return { ...q, dia: `${mm}${dela15 ? '18' : '15'}`, gan: `${mm}${dela15 ? '11' : '21'}` }; }));
   assert('D-194: el pago que no retiene se busca con el mismo orden', !correr('impuesto', cruzado).marcadas.length, correr('impuesto', cruzado).marcadas.length);
+  const corridos = (antes, ahora) => [[9, antes], [10, antes], [11, ahora]].flatMap(([m, [a, b]]) => quincenal(m).map(q => ({ ...q, dia: `${q.dia.slice(0, 8)}${q.dia.endsWith('15') ? a : b}` })));
+  assert('D-191: si las fechas de los dos pagos se corren unos días, siguen siendo los mismos', [[['14', '17'], ['15', '20']], [['15', '20'], ['18', '23']]].every(([a, b]) => !correr('impuesto', corridos(a, b)).marcadas.length));
+  const conFinal = [9, 10, 11].flatMap(m => quincenal(m)).map(q => ({ ...q, gan: q.legajo === '4' && q.dia === '2026-11-15' ? '2026-11-29' : q.dia }));
+  assert('D-194: la fecha para Ganancias de uno solo no cambia el orden de los pagos de todos', !correr('impuesto', conFinal).marcadas.some(f => f.legajo !== '4'), correr('impuesto', conFinal).marcadas);
   // Un SAC del 18 que no retuvo no es el pago del 20: ése está, y es el que no retiene nunca.
   const conSac18 = correr('impuesto', [...quincenal(9), ...quincenal(10), ...quincenal(11).filter(q => q.dia.endsWith('15')), ...quincenal(11).filter(q => q.dia.endsWith('20')).flatMap(q => [{ ...q, dia: '2026-11-18' }, q])]);
   assert('D-191: el pago más cercano a esa altura del mes es el que no retiene, no otro de esos días', !/18/.test(conSac18.res.notas.find(n => /no le retiene a nadie/.test(n)) || ''), conSac18.res.notas);

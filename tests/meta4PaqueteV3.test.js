@@ -1188,13 +1188,13 @@ const CTO_NETO = [{ ID_CONCEPTO: '9000', NOMBRE_LARGO: 'LIQUIDO', N_ACUMULADO: '
 }
 {
   // D-192. El pago del anticipo trae los mismos días que la mensual, sin importe ni descuento.
-  const conceptos = [['3550', 'DIAS VACACIONES', 'CANT_VACP'], ['450', 'DIAS DESC VACACIONES', 'CANT_VACD'], ['3553', 'VACACIONES', 'IMP_VAC'], ['4554', 'Lic. por Vacaciones Ad.', 'VAC_ADEL'], ['4213', 'Anticipo Vacaciones', 'ANT_VAC'], ['3999', 'Vacaciones no gozadas', 'VAC_NG']]
+  const conceptos = [['3550', 'DIAS VACACIONES', 'CANT_VACP'], ['450', 'DIAS DESC VACACIONES', 'CANT_VACD'], ['3553', 'VACACIONES', 'IMP_VAC'], ['4554', 'Lic. por Vacaciones Ad.', 'VAC_ADEL'], ['4213', 'Anticipo Vacaciones', 'ANT_VAC'], ['3999', 'Vacaciones no gozadas', 'VAC_NG'], ['8005', 'Descuento Anticipo Vacaciones', 'DTO_ANT']]
     .map(([ID_CONCEPTO, NOMBRE_LARGO, N_ACUMULADO]) => ({ ID_CONCEPTO, NOMBRE_LARGO, N_ACUMULADO }));
   const v = (l, dia, col, valor, m = '11', tp_pago = '1') => fila(l, `2026-${m}-${dia}`, `2026-${m}-01`, col, valor, { tp_pago });
   const mensual = (l, dias, desc, m) => [v(l, '25', 'CANT_VACP', dias, m), v(l, '25', 'IMP_VAC', dias * 1000, m), ...(desc ? [v(l, '25', 'CANT_VACD', desc, m)] : [])];
   const anticipo = (l, dia, dias, m, col = 'VAC_ADEL') => [v(l, dia, 'CANT_VACP', dias, m), v(l, dia, col, dias * 1000, m)];
   const r = correr(runM4pVacaciones, { conceptos, acumulado_largo: [
-    ...Array.from({ length: 12 }, (_, i) => fila(String(i + 1), '2026-10-28', '2026-10-01', 'IMP_SUELDO', 1000, { tp_pago: '1' })),
+    ...Array.from({ length: 14 }, (_, i) => fila(String(i + 1), '2026-10-28', '2026-10-01', 'IMP_SUELDO', 1000, { tp_pago: '1' })),
     ...anticipo('1', '10', 14), ...mensual('1', 14, 14),
     ...anticipo('2', '10', 14), ...mensual('2', 14, 7),
     ...anticipo('3', '10', 7), ...mensual('3', 14, 14),
@@ -1204,7 +1204,10 @@ const CTO_NETO = [{ ID_CONCEPTO: '9000', NOMBRE_LARGO: 'LIQUIDO', N_ACUMULADO: '
     ...anticipo('8', '06', 14), ...anticipo('8', '27', 14), ...mensual('8', 14, 14),
     ...anticipo('9', '10', 14), v('9', '25', 'CANT_VACP', 14, '11', '3'), v('9', '25', 'IMP_VAC', 14000, '11', '3'),
     v('10', '25', 'CANT_VACP', 7, '10'), ...mensual('10', 7, 7),
-    ...anticipo('11', '10', 14, '11', 'VAC_NG'), ...mensual('11', 14, 14)] });
+    ...anticipo('11', '10', 14, '11', 'VAC_NG'), ...mensual('11', 14, 14),
+    ...anticipo('12', '10', 14, '11', 'DTO_ANT'), ...mensual('12', 14, 14),
+    ...anticipo('13', '05', 14), v('13', '08', 'CANT_VACP', -14), v('13', '08', 'VAC_ADEL', -14000), ...mensual('13', 14, 14),
+    ...mensual('14', 14, 14), ...anticipo('14', '27', 14)] });
   const f = porLegajo(r);
   assert('D-192: los días repetidos en el pago del anticipo se cuentan una sola vez, y se dice', !f['1'].alerta && f['1'].pag === 14 && /4 legajos tienen los mismos días de vacaciones en el pago del anticipo/.test(r.notas.join()), r.notas);
   assert('D-192: el descuento que falta se sigue marcando', f['2'].alerta && f['2'].saldo === 7);
@@ -1213,7 +1216,9 @@ const CTO_NETO = [{ ID_CONCEPTO: '9000', NOMBRE_LARGO: 'LIQUIDO', N_ACUMULADO: '
   assert('D-192: dos pagos con importe son dos pagos', f['5'].saldo === 28);
   assert('D-192: un descuento explica un solo anticipo: el segundo se marca', f['8'].alerta && f['8'].saldo === 14, f['8']);
   assert('D-192: si el otro pago los paga y no los descuenta, el anticipo se marca', f['9'].alerta && f['9'].saldo === 14, f['9']);
-  assert('D-192: una mensual sin descontar no es un anticipo, ni lo es otro concepto de vacaciones', f['10'].saldo === 7 && f['11'].saldo === 14, [f['10'], f['11']]);
+  assert('D-192: una mensual sin descontar no es un anticipo, ni lo es otro concepto de vacaciones, ni el que descuenta el anticipo', f['10'].saldo === 7 && f['11'].saldo === 14 && f['12'].saldo === 14, [f['10'], f['11'], f['12']]);
+  assert('D-192: un anticipo anulado se compensa con su anulación', !f['13'].alerta && f['13'].saldo === 0, f['13']);
+  assert('D-192: un anticipo pagado después del descuento es de otras vacaciones', f['14'].alerta && f['14'].saldo === 14, f['14']);
 }
 {
   // D-173. El feriado y la suspensión: se marca lo que varía sacándolos y también contándolos como habituales.

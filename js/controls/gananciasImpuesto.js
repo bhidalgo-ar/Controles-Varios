@@ -259,9 +259,12 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
   const liquidado = porPersonaLiquidado(p, period), mesesConPagos = new Set(tig.map(r => String(r.FEC_PAGO).slice(0, 7)));
   const delPago = new Map();             // pago → cuántos lo cobraron y a cuántos se les retuvo o devolvió
   for (const r of tig) {
-    const d = delPago.get(r.FEC_PAGO) || { n: 0, conImpuesto: 0 };
-    delPago.set(r.FEC_PAGO, { FEC_PAGO: r.FEC_PAGO, CUENTA: r.CUENTA || d.CUENTA, n: d.n + 1, conImpuesto: d.conImpuesto + (difiere(r.IMPUESTO || 0) ? 1 : 0) });
+    const d = delPago.get(r.FEC_PAGO) || { n: 0, conImpuesto: 0, fechas: new Map() };
+    d.fechas.set(r.CUENTA, (d.fechas.get(r.CUENTA) || 0) + 1);
+    delPago.set(r.FEC_PAGO, { ...d, FEC_PAGO: r.FEC_PAGO, n: d.n + 1, conImpuesto: d.conImpuesto + (difiere(r.IMPUESTO || 0) ? 1 : 0) });
   }
+  // La fecha para Ganancias de un pago es la de la mayoría: una final trae la suya.
+  for (const d of delPago.values()) d.CUENTA = [...d.fechas].filter(([f]) => f).sort(([, a], [, b]) => b - a)[0]?.[0];
   const nadieRetuvo = (pago) => delPago.get(pago).n > 2 && !delPago.get(pago).conImpuesto;
   /**
    * Un cliente que paga dos veces por mes puede hacer la cuenta en los dos pagos y retener en uno solo. El otro se reconoce porque en
@@ -271,11 +274,18 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
    */
   const deTodos = [...delPago.keys()].filter(pago => delPago.get(pago).n > 2), dia = (pago) => String(pago).slice(8, 10), mes7 = (pago) => String(pago).slice(0, 7);
   const casiNadie = (pago) => delPago.get(pago).conImpuesto / delPago.get(pago).n <= CASI_NADIE;
-  const delAltura = (pago, m) => { const lejos = (o) => Math.abs(dia(o) - dia(pago)); return deTodos.filter(o => mes7(o) === m && lejos(o) <= DIAS_DE_CORRIMIENTO).sort((a, b) => lejos(a) - lejos(b))[0]; };
+  /** El pago de otro mes que ocupa el mismo lugar. Con la misma cantidad de pagos, el del mismo orden; si no, el más cercano, siempre que sea mutuo. */
+  const delMes = (m) => deTodos.filter(o => mes7(o) === m).sort(), lejos = (a, b) => Math.abs(dia(a) - dia(b));
+  const masCercano = (pago, m) => delMes(m).sort((a, b) => lejos(a, pago) - lejos(b, pago))[0];
+  const delAltura = (pago, m) => {
+    const suyos = delMes(mes7(pago)), otros = delMes(m);
+    const o = suyos.length === otros.length ? otros[suyos.indexOf(pago)] : masCercano(pago, m);
+    return o && lejos(o, pago) <= DIAS_DE_CORRIMIENTO && (suyos.length === otros.length || masCercano(o, mes7(pago)) === pago) ? o : null;
+  };
   const soloCuenta = new Set(deTodos.filter(pago => {
     const meses = [...new Set(deTodos.map(mes7))].filter(m => m < mes7(pago)), delAnio = meses.filter(m => m.startsWith(`${anio}-`));
     const anteriores = (delAnio.length ? delAnio : meses).map(m => delAltura(pago, m));
-    return casiNadie(pago) && anteriores.length && anteriores.every(o => o && casiNadie(o) && delAltura(o, mes7(pago)) === pago) && deTodos.some(o => mes7(o) === mes7(pago) && enOrdenDeCuenta(delPago.get(o), delPago.get(pago)) < 0 && !casiNadie(o));
+    return casiNadie(pago) && anteriores.length && anteriores.every(o => o && casiNadie(o)) && deTodos.some(o => mes7(o) === mes7(pago) && enOrdenDeCuenta(delPago.get(o), delPago.get(pago)) < 0 && !casiNadie(o));
   }));
 
   const archivos = mapping.archivos?.siradig || [];

@@ -146,7 +146,7 @@ export const META4_ANCLAS = {
 
 /** 05: el importe de las vacaciones, y el nombre de lo que paga el anticipo ("Anticipo Vacaciones", "Lic. por Vacaciones Ad."). */
 const CONC_VACACIONES = '3553';
-const ANTICIPO_VACACIONES = /antic\w*\.? .*vacac|vacac\w* (antic|ad\b|adel)/;
+const ANTICIPO_VACACIONES = /^(?!.*(desc|unid|dias)).*(antic\w*\.? .*vacac|vacac\w* (antic|ad\b|adel))/;
 /** 02: tope de aportes en los parámetros por sociedad (el nombre tiene que decir "tope"). */
 const CONC_TOPE = { id: '606', palabra: 'tope' };
 /** 02: "Obra Social Ley 23660 S/SAC": su fórmula suma al SAC imponible el SAC sobre acuerdos. */
@@ -1941,10 +1941,12 @@ function runM4pVacacionesCalculo(_primaryRows, _tabRows, mapping) {
     const todas = [ant, period].map(m => p.entradas(leg, m));
     if (!todas[1].some(t => t.cols.get(cp))) continue;     // sin vacaciones pagas en el mes
     conPago++;
-    // Cada pago que descuenta explica un solo anticipo, del mismo mes o del anterior: el segundo es otro pago de vacaciones.
+    // Cada pago que descuenta explica un solo anticipo, pagado antes en el mismo mes o en el anterior: el segundo es otro pago de vacaciones.
+    // El que se anuló no se saca: ya se compensa con su anulación.
+    const seAnulo = (t) => todas.flat().some(o => Math.abs((o.cols.get(cp) || 0) + t.cols.get(cp)) <= TOL_IGUAL);
     const explicados = new Set(), repetidos = new Set();
-    todas.forEach((delMes, k) => delMes.filter(esAnticipo).forEach(t => {
-      const suyo = todas.slice(k).flat().find(o => !explicados.has(o) && o.cols.get(cd) && Math.abs((o.cols.get(cp) || 0) - t.cols.get(cp)) <= TOL_IGUAL);
+    todas.forEach((delMes, k) => delMes.filter(t => esAnticipo(t) && !seAnulo(t)).forEach(t => {
+      const suyo = todas.slice(k).flat().find(o => !explicados.has(o) && o.cols.get(cd) && o.pago >= t.pago && Math.abs((o.cols.get(cp) || 0) - t.cols.get(cp)) <= TOL_IGUAL);
       if (suyo) { explicados.add(suyo); repetidos.add(t); }
     }));
     const ents = todas.flat().filter(t => !repetidos.has(t));
