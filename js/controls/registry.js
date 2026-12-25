@@ -1922,7 +1922,7 @@ export const CONTROL_REGISTRY = {
     description: 'Avisa los contratos y los períodos de prueba que vencen este mes o el próximo. Avisa sin frenar: nunca sale en rojo.',
     help: {
       what: 'Para cada legajo liquidado sin egreso mira su último contrato. Avisa el fin de contrato y el fin de prueba '
-        + 'que vencen este mes o el próximo (no el fin de contrato que coincide con la baja), un plazo fijo sin fecha de fin, '
+        + 'que vencen este mes o el próximo (no el fin de contrato que coincide con la baja), un plazo fijo sin fecha de fin (un solo aviso si el cliente la carga recién con la baja), '
         + `una prueba de más de ${MESES_PRUEBA} meses y una modalidad de prueba sin fecha de fin. Sin fecha de prueba cargada, a los `
         + `indeterminados, a los que están en modalidad de prueba y a quien no tiene modalidad la calcula como el alta + `
         + `${MESES_PRUEBA} meses. A los pasantes no los mira. Es un aviso: el semáforo no pasa de amarillo.`,

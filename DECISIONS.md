@@ -5920,3 +5920,19 @@ exceptuados, que se cargan en el navegador de cada analista y no viajan. En la c
 **Verificado** con lo que marcó la corrida de Carrier de 11/2026: baja de 50 a 3 legajos.
 
 **Lo que se resigna:** si el parámetro está mal prendido, los que no pueden cobrar salen en el aviso y no en rojo.
+
+---
+
+## D-178 — Vencimientos: el plazo fijo sin fecha de fin es un aviso cuando el cliente la carga recién con la baja
+
+**Fecha:** 24/12/2026 · **Decidió:** [PENDIENTE]
+
+En Carrier el control marcaba a 172 temporarios porque su contrato a plazo fijo no tiene fecha de fin. Mirando sus contratos anteriores, la fecha se
+cargó el día de la baja en 726 de 749: es la forma de trabajar del cliente. Las 172 marcas tapaban las 31 que sí hay que mirar.
+
+**Regla:** se miran los contratos ya terminados de esos mismos legajos. Si son al menos 20 y en el 90 % o más la fecha de fin es la de la baja, sale un
+solo aviso con la cantidad y esos legajos no se cuentan para revisar. Cada uno sigue en la lista. Si no se llega a esos números, se marca por legajo
+como antes: con pocos contratos no se puede hablar de una costumbre.
+
+**Lo que se resigna:** en ese cliente el control no puede avisar un vencimiento próximo de esos legajos, porque la fecha no está. El aviso lo dice y pide
+las fechas.

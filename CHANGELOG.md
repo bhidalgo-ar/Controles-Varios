@@ -7,6 +7,11 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(paquete-meta4): Vencimientos junta en un aviso los plazos fijos sin fecha de fin cuando el cliente la carga con la baja — 2026-12-24
+
+Si los contratos anteriores de esos legajos muestran que la fecha de fin se carga recién con la baja, sale **un aviso** con la cantidad y no un legajo
+para revisar por cada uno (D-178). En Carrier 11/2026 dejan de contarse 172.
+
 ### fix(paquete-meta4): Datos bancarios junta en un aviso a los que cobran por CUIL y no tienen CBU — 2026-12-24
 
 En los clientes donde el banco acredita por CUIL, a quien le falta el CBU ya no se lo cuenta para revisar: sale **un aviso** con la cantidad y cada

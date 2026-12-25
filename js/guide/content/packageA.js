@@ -281,7 +281,7 @@ export const GUIDE_PACKAGE_A = {
     onDiff: [
       'Empezá por las fechas más cercanas y avisale al cliente: es quien decide si renueva, confirma o da de baja.',
       'Si el caso dice "calculado", la fecha sale del alta más 6 meses. Confirmala antes de avisar.',
-      'Plazo fijo o prueba sin fecha de fin: pedí el dato y cargalo en Meta4.',
+      'Plazo fijo o prueba sin fecha de fin: pedí el dato y cargalo en Meta4. Si el cliente carga la fecha recién con la baja, los de plazo fijo salen en un solo aviso y no cuentan.',
       'Prueba de más de 6 meses: la modalidad quedó vieja. Pasala a la definitiva en Meta4.',
     ],
     limits: [

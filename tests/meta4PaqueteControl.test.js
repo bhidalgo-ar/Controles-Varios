@@ -675,9 +675,29 @@ const correr = (fn, tablas, period = '2026-11', opts = {}) => revisar(fn([], [],
   assert('vencimientos v3: la prueba calculada es sólo para indeterminados (al plazo fijo no se le calcula)', de('14').length === 0, de('14'));
   assert('vencimientos: cuenta por legajo, sin egresos ni pasantes; los avisos no cuentan como alerta', r.conteos.evaluados === 12 && r.conteos.alertas === 7 && r.conteos.avisos === 3, r.conteos);
   const { calendarioDe } = await import('./js/controls/vistasPropias.js');
+  // D-178: el plazo fijo sin fecha de fin es un aviso sólo si los contratos anteriores muestran que la fecha se carga con la baja.
+  const conHistoria = (n, conLaBaja) => {
+    const dia = (i, d) => `20${10 + Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}-${d} 00:00:00`;
+    const viejos = [...Array(n).keys()];
+    return correr(runM4pVencimientos, { ...tablas,
+      hist_contratos: [...hist_contratos, ...viejos.map(i => contrato('10', dia(i, '01'), dia(i, '20'), '')), contrato('10', '2026-02-01 00:00:00', '', '')],
+      fases_alta: [...fases_alta, ...viejos.map(i => fase('10', dia(i, '01'), dia(i, i < conLaBaja ? '20' : '25')))] });
+  };
+  const plazo = (res) => res.filas.filter(x => x.caso === 'Plazo fijo sin fecha de fin');
+  const costumbre = conHistoria(20, 18);
+  assert('vencimientos: si la fecha de fin se carga con la baja, un aviso y el legajo no cuenta para revisar',
+    plazo(costumbre).length === 2 && plazo(costumbre).every(x => !x.alerta) && plazo(costumbre).filter(x => x.aviso && x.legajo === '').length === 1
+    && plazo(costumbre).some(x => x.obs.includes('18 de los 20')) && !costumbre.legajosAlerta.includes('10')
+    && costumbre.conteos.alertas === r.conteos.alertas - 1 && costumbre.conteos.avisos === r.conteos.avisos, plazo(costumbre));
+  assert('vencimientos: el aviso se dice fuera de la cuenta de legajos y el control no sale verde',
+    summarizeM4pVencimientos(costumbre).headline.includes('sin fecha de fin') && semaforoTierOf(summarizeM4pVencimientos(costumbre)) === 'warn');
+  assert('vencimientos: con menos de 20 contratos terminados, o menos del 90 % cerrados con la baja, se marca por legajo',
+    [conHistoria(19, 19), conHistoria(20, 17)].every(x => plazo(x).length === 1 && plazo(x)[0].alerta && !x.fueraDeLegajo.length));
   const cal = calendarioDe('m4p_vencimientos', r), enCal = cal.meses.flatMap(m => m.dias).flatMap(d => d.eventos), n = (es) => es.reduce((t, e) => t + e.n, 0);
   assert('calendario: cada fila cae en un día o queda nombrada aparte, y la prueba de más de 6 meses no usa la fecha de alta',
     n(enCal) + n(cal.sinFecha) === r.filas.length && cal.meses.every(m => ['2026-11', '2026-12'].includes(m.mes)) && cal.sinFecha.some(e => e.que === 'Prueba de más de 6 meses'), cal.sinFecha);
+  assert('calendario: el aviso sin legajo no se cuenta como un legajo más',
+    calendarioDe('m4p_vencimientos', costumbre).sinFecha.find(e => e.que === 'Plazo fijo sin fecha de fin').n === 1);
   const s = summarizeM4pVencimientos(r);
   assert('vencimientos v3: avisa sin frenar: con 7 de 12 el semáforo queda en amarillo, no en rojo',
     s.semaforoCeiling === 'warn' && semaforoTierOf(s) === 'warn' && s.status !== 'error', s);

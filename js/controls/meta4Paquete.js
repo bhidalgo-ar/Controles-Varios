@@ -81,6 +81,8 @@ export const AJUSTE_CHICO = 0.10;
  * cargado (MESES_PRUEBA del script, LCT art. 92 bis).
  */
 export const MESES_PRUEBA = 6;
+/** 16: con cuántos contratos ya terminados y qué parte cerrada el día de la baja se dice que el cliente carga la fecha de fin recién ahí (D-178). */
+const MIN_CONTRATOS_TERMINADOS = 20, MAYORIA_CON_LA_BAJA = 0.9;
 
 /** 04: ventana del saldo de sobregiros, contando el mes controlado (Guille, 04/12/2026: 12 meses). */
 export const MESES_SOBREGIRO = 12;
@@ -2515,6 +2517,7 @@ function runM4pVencimientosCalculo(_primaryRows, _tabRows, mapping) {
   const filas = [];
   let egresos = 0, pasantes = 0, sinModalidad = 0, noIndet = 0, evaluados = 0, conFecha = 0, calculados = 0;
   const aviso = (l, caso, fecha, obs) => filas.push({ legajo: l, caso, fecha, alerta: true, sugerencia: null, obs });
+  const sinFechaDeFin = [];   // las filas de plazo fijo sin fecha de fin
   for (const l of legs) {
     const fases = sinFases ? [] : (p.fases.get(l) || []);
     const bajas = new Set(fases.map(f => f.baja).filter(Boolean));
@@ -2558,6 +2561,7 @@ function runM4pVencimientosCalculo(_primaryRows, _tabRows, mapping) {
     // 3) Plazo fijo sin fecha de fin de contrato.
     if (tipo === 'plazo_fijo' && !fFin && !ilegible('FEC_FIN_CONTRATO')) {
       aviso(l, 'Plazo fijo sin fecha de fin', '', `Modalidad a plazo fijo (${nom}) sin fecha de fin de contrato cargada`);
+      sinFechaDeFin.push(filas[filas.length - 1]);
     }
     // 4) Prueba calculada (sin fecha cargada): sólo indeterminados, modalidad de prueba o sin modalidad.
     if (!fPrueba && alta && !avisoPrueba) {
@@ -2576,6 +2580,28 @@ function runM4pVencimientosCalculo(_primaryRows, _tabRows, mapping) {
     }
   }
 
+  // Donde la fecha de fin se carga recién con la baja, que falte en un contrato vigente es la costumbre del cliente:
+  // un aviso y no un legajo para revisar por cada uno. Se mira en los contratos anteriores de esos mismos legajos (D-178).
+  const fueraDeLegajo = [];
+  if (sinFechaDeFin.length) {
+    const quienes = new Set(sinFechaDeFin.map(f => f.legajo));
+    let terminados = 0, conLaBaja = 0;
+    for (const r of p.tablas.hist_contratos || []) {
+      const l = p.keyFn(r.ID_EMPLEADO), hasta = fechaPaquete(r.FEC_FIN_CONTRATO);
+      if (!quienes.has(l) || !hasta || hasta >= ini) continue;
+      terminados++;
+      if ((p.fases.get(l) || []).some(f => f.baja === hasta)) conLaBaja++;
+    }
+    if (terminados >= MIN_CONTRATOS_TERMINADOS && conLaBaja / terminados >= MAYORIA_CON_LA_BAJA) {
+      for (const f of sinFechaDeFin) Object.assign(f, { alerta: false, obs: `${f.obs}, como es costumbre en este cliente: ver el aviso` });
+      const cuantos = `${quienes.size} legajo${quienes.size === 1 ? '' : 's'}`;
+      filas.push({ legajo: '', quien: 'Plazo fijo sin fecha de fin', caso: 'Plazo fijo sin fecha de fin', fecha: '', alerta: false, aviso: true, sugerencia: null,
+        obs: `${cuantos} a plazo fijo sin fecha de fin de contrato cargada. En este cliente la fecha se carga recién con la baja: así fue en ${conLaBaja} de los ${terminados} contratos anteriores de esos legajos. `
+          + 'Por eso los próximos vencimientos no se pueden avisar: pedile al cliente las fechas de fin. Cada uno está en la lista.' });
+      fueraDeLegajo.push(`${cuantos} a plazo fijo sin fecha de fin, que en este cliente se carga recién con la baja`);
+    }
+  }
+
   const notas = contexto(p);
   notas.push(`Fechas cargadas (fin de contrato y fin de prueba del último contrato): avisa sólo si vencen este mes o el próximo, y no el fin de contrato que coincide con la baja. `
     + `Por la modalidad vigente: prueba con más de ${MESES_PRUEBA} meses desde el alta (LCT art. 92 bis), plazo fijo sin fecha de fin y prueba sin fecha de fin. `
@@ -2589,7 +2615,7 @@ function runM4pVencimientosCalculo(_primaryRows, _tabRows, mapping) {
     notas.push(`${p.tablas.fases_alta ? `A fases_alta le faltan las columnas ${faltan.fases_alta.join(', ')}` : 'El paquete no trae fases_alta'}: `
       + 'sólo se controlan las fechas cargadas; no se reconocen los egresos del mes y el fin de prueba sin fecha no se calcula.');
   }
-  const base = { controlId: 'm4p_vencimientos', period, filas, notas, mesesPrueba: MESES_PRUEBA, parametrosCliente: [] };
+  const base = { controlId: 'm4p_vencimientos', period, filas, notas, fueraDeLegajo, mesesPrueba: MESES_PRUEBA, parametrosCliente: [] };
   if (evaluados === 0) {
     return { ...base, filas: [], conteos: { evaluados: 0, alertas: 0, avisos: 0 },
       sinDato: 'ningún legajo liquidado para evaluar (todos egresos del mes o pasantías).' };
@@ -2600,7 +2626,7 @@ function runM4pVencimientosCalculo(_primaryRows, _tabRows, mapping) {
   if (sinContratos) Object.assign(base, sinFases && !filas.length ? { sinComparables: true } : { pisoAmarillo: true });
   return { ...base, conFecha, calculados, legajosAlerta: legajosDeFilas(filas),
     conteos: { evaluados, alertas: new Set(filas.filter(f => f.alerta).map(f => f.legajo)).size,
-      avisos: new Set(filas.filter(f => f.aviso).map(f => f.legajo)).size } };
+      avisos: new Set(filas.filter(f => f.aviso && f.legajo).map(f => f.legajo)).size } };
 }
 
 // ── 17 Netos imposibles ──────────────────────────────────────────────────────

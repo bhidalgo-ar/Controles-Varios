@@ -244,7 +244,7 @@ const esFecha = (t) => {
 };
 const EVENTOS = {
   // «Prueba de más de 6 meses» guarda la fecha de alta, que no es la del vencimiento: no va al calendario.
-  m4p_vencimientos: r => (r.filas || []).map(f => ({ fecha: f.caso === 'Prueba de más de 6 meses' || f.caso === 'Fecha ilegible' || f.aviso ? '' : f.fecha,
+  m4p_vencimientos: r => (r.filas || []).filter(f => f.legajo).map(f => ({ fecha: f.caso === 'Prueba de más de 6 meses' || f.caso === 'Fecha ilegible' || f.aviso ? '' : f.fecha,
     que: String(f.caso ?? '').replace(' (calculado)', ''), ids: [f.legajo], n: 1 })),
   acreditaciones_reporte: r => [
     ...(r.listas || []).map(l => ({ fecha: l.fecha, que: [l.label, l.empresa].filter(Boolean).join(' · '), n: l.count, importe: l.total })),
