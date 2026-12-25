@@ -2161,7 +2161,7 @@ function runM4pBancariosCalculo(_primaryRows, _tabRows, mapping) {
   // excepciones, y sólo las conoce el navegador donde se cargaron.
   const cobranPorCuil = new Set();
   // En Axton el dato de pago sale de las columnas Banco y CBU del Tabulado: si a casi toda la nómina le faltan, es el
-  // reporte, y va un aviso en vez de un legajo para revisar por cada uno (D-199).
+  // reporte, y va un aviso en vez de un legajo para revisar por cada uno (D-201).
   const sinDato = legs.filter(l => !(vig.get(l) || []).length);
   const sinDatoEnElReporte = mapping.carga?.sistema === 'axton' && faltaEnElReporte(sinDato.length, legs.length);
   for (const leg of legs) {

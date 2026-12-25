@@ -773,9 +773,27 @@ const HIST = [{ ID_EMPLEADO: '1', FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: ''
   assert('19: lo cargado para otra empresa no cuenta', otraEmpresa.filas.some(x => x.alerta && x.concepto === '710'), otraEmpresa.filas);
   const sinSoc = { ...base, val_empresa: [ve()] };
   const r = correr(runM4pParametrosVigencia, sinSoc);
-  assert('19: val_empresa sin la sociedad de cada fila no se usa: lo dice y no adivina',
-    r.filas.some(x => x.alerta && x.concepto === '710') && r.notas.some(n => n.includes('no trae la sociedad') && n.includes('1 fila'))
-    && estado('m4p_parametros_vigencia', sinSoc).sinMirar.some(x => x.includes('por empresa')), r.notas);
+  assert('19: val_empresa sin la sociedad de cada fila, con una sola sociedad con legajos: el hueco cargado por empresa es un aviso y no cuenta',
+    r.filas.length === 1 && r.filas[0].aviso && !r.filas[0].alerta && r.filas[0].caso === 'Cargado por empresa' && r.conteos.alertas === 0
+    && r.notas.some(n => n.includes('no trae la sociedad') && n.includes('1 fila')) && r.notas.some(n => n.includes('cargados por empresa') && n.includes('710'))
+    && estado('m4p_parametros_vigencia', sinSoc).sinMirar.some(x => x.includes('por empresa')), [r.filas, r.notas]);
+  const marca = (val_empresa, extra = {}) => correr(runM4pParametrosVigencia, { ...base, ...extra, val_empresa }).filas.some(x => x.alerta && x.concepto === '710');
+  assert('19: si lo cargado por empresa es de otra empresa, no llega a la paga o no tiene valor, se sigue marcando',
+    marca([ve({ ID_EMPRESA: 'B' })]) && marca([ve({ FEC_INICIO: '2026-11-01 00:00:00' })]) && marca([ve({ VALOR: '' })]));
+  assert('19: con legajos en dos empresas y el valor cargado en una sola, se sigue marcando',
+    marca([ve()], { hist_empresas: [...HIST, { ...HIST[0], ID_EMPLEADO: '2', ID_EMPRESA: 'B' }], acumulado_largo: [...PAGAS, ...PAGAS.map(x => ({ ...x, legajo: '2' }))] }));
+  const deB = (fin) => ({ hist_empresas: [...HIST, { ...HIST[0], ID_EMPLEADO: '2', ID_EMPRESA: 'B', FEC_FIN: fin }], acumulado_largo: [...PAGAS, fila('2', '2026-10-28', 'JUB_TOT', 1000)] });
+  assert('19: el que cobró en el tramo desde otra empresa sin el valor cargado cuenta aunque ya no esté en el mes; y el que no tiene empresa, también',
+    marca([ve()], deB('2026-10-31 00:00:00')) && marca([ve()], { acumulado_largo: [...PAGAS, fila('2', '2026-10-28', 'JUB_TOT', 1000)] }));
+  assert('19: al que se le paga unos días antes de su fecha de alta le vale la empresa en que entra',
+    !marca([ve()], { hist_empresas: [...HIST, { ...HIST[0], ID_EMPLEADO: '2', FEC_INICIO: '2026-10-29 00:00:00' }], acumulado_largo: [...PAGAS, fila('2', '2026-10-28', 'JUB_TOT', 1000)] }));
+  assert('19: la fila de empresa que venció, la de otro concepto y la que tiene dos valores para la misma fecha no cubren el hueco',
+    marca([ve({ FEC_FIN: '2026-10-31 00:00:00' })]) && marca([ve({ ID_CONCEPTO: '711' })]) && marca([ve(), ve({ VALOR: '9' })]));
+  assert('19: si esa empresa también está en otra sociedad, no se sabe de cuál es el valor: se sigue marcando',
+    marca([ve()], { hist_empresas: [...HIST, { ...HIST[0], ID_SOCIEDAD: 'S2', ID_EMPLEADO: '7' }] }));
+  const enDosSociedades = { hist_empresas: [...HIST, { ...HIST[0], ID_SOCIEDAD: 'S2', ID_EMPLEADO: '2' }], acumulado_largo: [...PAGAS, ...PAGAS.map(x => ({ ...x, legajo: '2', sociedad: 'S2' }))] };
+  assert('19: con dos sociedades con legajos no se sabe de cuál es: no se usa, lo dice y no adivina',
+    marca([ve()], enDosSociedades) && correr(runM4pParametrosVigencia, { ...base, ...enDosSociedades, val_empresa: [ve()] }).notas.some(n => n.includes('no se miraron')));
   const vacia = { ...base, val_empresa: [] };
   assert('19: val_empresa vacía (el cliente no carga por empresa) no es "corre con menos" por esa tabla',
     !estado('m4p_parametros_vigencia', vacia).sinMirar.some(x => x.includes('por empresa')), estado('m4p_parametros_vigencia', vacia));

@@ -63,7 +63,7 @@ La suspensión por falta de trabajo (LCT art. 223 bis) no lleva jubilación y s�
 - **Neto en blanco en el Listado de Acreditación:** es como Axton escribe un recibo que da cero. Se saltea con aviso. Sólo en ese reporte; en cualquier otro Excel un importe en blanco sigue siendo un error.
 - **Paga en dos cuentas:** el Tabulado trae una sola por recibo. La otra queda como aviso con su legajo y el control no sale en verde; si es el neto entero de uno o más recibos del día, se marca (D-197).
 - **Tabulado sin la fila «Cant» / «Imp»:** se lee si los conceptos de cada recibo suman sus totales y tienen tamaño de importe; dice qué filas no cierran y qué columnas quedaron sin concepto (D-197).
-- **Lo que le falta a casi todos es del reporte:** sin seguro de vida, o sin banco ni CBU, en el 80 % o más de los liquidados sale un aviso y no una alerta por legajo (D-199).
+- **Lo que le falta a casi todos es del reporte:** sin seguro de vida, o sin banco ni CBU, en el 80 % o más de los liquidados sale un aviso y no una alerta por legajo (D-201).
 
 ## 5. Qué corrió con POP 11/2026
 

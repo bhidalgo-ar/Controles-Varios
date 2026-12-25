@@ -1320,7 +1320,7 @@ de arriba en «Paquete Meta4».
 | Soltar un mes sin la columna F.R.P. | Corre y avisa que tomó el último día del mes | No avisa |
 | Un mes con un empleado que cobra en dos cuentas, con su listado de acreditación (D-197) | Sale amarillo, con el legajo y «confirmá en la ficha de Axton» | Sale verde, o lo marca en rojo como cuenta ajena |
 | Diciembre con sólo el aguinaldo liquidado (D-197) | Aportes con tope corre | Dice que no hay base |
-| Un mes con un Tabulado sin las contribuciones ni el banco (D-199) | Contribuciones y Datos bancarios salen amarillos, con un aviso cada uno | Salen rojos con toda la nómina, o verdes |
+| Un mes con un Tabulado sin las contribuciones ni el banco (D-201) | Contribuciones y Datos bancarios salen amarillos, con un aviso cada uno | Salen rojos con toda la nómina, o verdes |
 | En el Importador de novedades, un empleado con `1$500` y `1$300` del mismo concepto en dos columnas (D-198) | No va en el archivo y sale «para cargar en dos renglones» | Escribe `2$800` |
 
 **Ganancias: lo liquidado contra lo tomado (D-186), nuevo al 2026-12-25.** Hace falta bajar el Reporte de conceptos ganancias del cliente.

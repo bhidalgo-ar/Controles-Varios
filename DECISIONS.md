@@ -6304,6 +6304,19 @@ otras del mes siguiente, se ven sólo al controlar el primero.
 
 ---
 
+## D-199 — El porcentaje del mes anterior es el que había al cerrar ese mes
+
+**Fecha:** 25/12/2026 · **Decidió:** la sesión, con la revisión de otra aparte; no cambia ningún criterio de liquidación.
+
+**Contribuciones.** El control mira cada pago por el mes al que se imputa. Un ajuste de noviembre pagado en diciembre sale con el porcentaje de diciembre, y
+tomado como «el de noviembre» hace creer que ese legajo no cambió. Para los porcentajes, el valor del mes anterior es el de lo pagado hasta su cierre; el
+ajuste sólo vale si no hay otra cosa. Los importes fijos siguen sumando sus partes. Lo pagado después del mes controlado no se mira: al cerrar no existía.
+Lo que se pierde: un ajuste pagado con un porcentaje equivocado ya no aparece en la comparación entre meses.
+
+**Parámetros con vigencia.** El paquete trae lo cargado por empresa sin decir de qué sociedad es, y por eso no se usaba. Alcanza para una sola cosa: no marcar
+como faltante un parámetro que todos los que cobraron en ese tramo tienen cargado, con un solo valor, en su empresa. Se exige una sola sociedad con legajos en
+el mes y que esas empresas no figuren en otra. No se controla el valor, y la pantalla lo dice.
+
 ## D-196 — Lo que retuvo el empleador anterior: adentro o aparte, según la base
 
 **Fecha:** 25/12/2026 · **Decidió:** la sesión, con la fórmula de Meta4 de catorce bases a la vista.
@@ -6363,7 +6376,7 @@ su monto de diferencia.
 
 **A confirmar por Willy:** si Axton suma dos renglones del mismo legajo y concepto.
 
-## D-199 — Paquete de Axton: si le falta a casi todos, es el reporte y no la persona
+## D-201 — Paquete de Axton: si le falta a casi todos, es el reporte y no la persona
 
 **Fecha:** 25/12/2026 · **Decidió:** la sesión, al correr todo 2026.
 

@@ -10,11 +10,20 @@
 ### fix(axton): alarmas que eran del reporte y no de la nómina, y cuatro archivos que la app rechazaba — 2026-12-25
 
 - **Contribuciones y Datos bancarios con el paquete de Axton:** si a casi toda la nómina le falta el seguro de vida, o el banco y el CBU, es que el reporte no los
-  trae: sale un aviso y no una alerta por legajo (D-199). Sacó 11 rojos falsos en los 112 meses de 2026.
+  trae: sale un aviso y no una alerta por legajo (D-201). Sacó 11 rojos falsos en los 112 meses de 2026.
 - **Contabilidad Desglosada y Asiento Piano** leen el «Totales de Concepto» con el mes en el título («Importe 10/2026»).
 - **Acumuladores Ganancias** encuentra la hoja del crudo aunque haya una tabla dinámica adelante, y dice qué hacer si llega la página web de Excel sin los datos.
 - **Variación entre quincenas (POP):** acepta el reporte de Axton sin la columna Neto, que sale amarillo porque el Neto no se miró, y avisa si
   trae los dos períodos al revés.
+
+### fix(paquete-meta4): un porcentaje de contribuciones que cambia para todos sale una vez, y lo cargado por empresa no falta — 2026-12-25
+
+Apareció en otro cliente con los doce meses de 2026 (D-199):
+
+- **Contribuciones:** cuando el porcentaje cambia para todos y además se pagan ajustes del mes anterior, el control creía que parte de la gente ya tenía el
+  nuevo y marcaba uno por uno a los demás. En ese cliente eran 206 legajos en diciembre; ahora sale una vez, para confirmar.
+- **Contribuciones, un mes viejo con un paquete más nuevo:** no mira los ajustes que se pagaron después de cerrar el mes.
+- **Parámetros con vigencia:** el que dejó de cargarse por sociedad y pasó a cargarse por empresa ya no sale como «sin valor»: es un aviso que no cuenta.
 
 ### fix(paquete-axton): lo que apareció al correr todo 2026 en los clientes de Axton — 2026-12-25
 

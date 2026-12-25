@@ -135,7 +135,7 @@ function conSindical(e, { sindicatos = false } = {}) {
   }
   return e;
 }
-const correr = (e, opts = {}) => calcularContribuciones(armarPaquete(e.tablas ? e.tablas() : e, opts), '2026-11', []);
+const correr = (e, opts = {}) => calcularContribuciones(armarPaquete(e.tablas ? e.tablas() : e, opts), opts.period || '2026-11', []);
 const delLegajo = (r, l) => r.filas.filter(x => x.legajo === l);
 const parte = (r, id) => r.partes.find(x => x.parte === id);
 const alertados = (r) => [...new Set(r.filas.filter(f => f.alerta && f.legajo !== '').map(f => f.legajo))].sort().join();
@@ -201,6 +201,31 @@ const alertados = (r) => [...new Set(r.filas.filter(f => f.alerta && f.legajo !=
   assert('cambio general que lo cargado en Meta4 NO confirma (la tabla sigue en 1.971): para revisar, fuera de la cuenta de legajos, y el control no queda verde',
     cambio?.alerta === true && !cambio.aviso && /lo cargado en Meta4 dice 1\.971,00/.test(cambio.obs) && r.fueraDeLegajo.some(x => /cambió para todos/.test(x)), { cambio, f: r.fueraDeLegajo });
   assert('…y además cada paga de ART fija sale distinta de la tabla, por legajo (5 de 5)', r.conteos.alertas === 5 && delLegajo(r, '1').some(f => f.diferencia === 39 && f.pago === NOV));
+}
+
+// ── La alícuota baja para todos y además hay ajustes del mes anterior pagados con la nueva ──
+
+{
+  // El porcentaje pasa de 16 a 15 en noviembre. A dos legajos se les pagó en noviembre un ajuste de octubre, que sale con 15.
+  const baja = (e) => { for (const l of ['1', '2', '3', '4', '5']) e.poner(l, NOV, { PCT_JUB: 15 }); return e; };
+  const ajuste = (e, l, pago, imput) => e.poner(l, pago, { IMP_REMUN: 1000, PCT_JUB: 15 }, imput);
+  const e = baja(escenario()); ajuste(e, '1', '2026-11-02', OCT); ajuste(e, '2', '2026-11-02', OCT);
+  const r = correr(e), jub = r.filas.filter(f => /jubilacion/i.test(f.obs));
+  assert('el cambio del porcentaje sale una sola vez para los cinco, aunque a dos se les haya pagado un ajuste de octubre con el nuevo',
+    jub.length === 1 && jub[0].legajo === '' && /5 legajos/.test(jub[0].obs) && r.conteos.cambiosGenerales === 2, r.filas);
+  const soloAjuste = baja(escenario()); soloAjuste.poner('1', OCT, { PCT_JUB: null });
+  soloAjuste.poner('1', '2026-11-02', { PCT_JUB: 16 }, OCT); soloAjuste.poner('1', '2026-11-05', { PCT_JUB: 14 }, OCT);
+  assert('el que del mes anterior sólo tiene ajustes se compara con el último', delLegajo(correr(soloAjuste), '1').some(f => /14 % el mes anterior y 15 % este mes/.test(f.obs)), delLegajo(correr(soloAjuste), '1'));
+
+  // Octubre controlado con un paquete que ya trae los pagos de noviembre.
+  const f = escenario(); ajuste(f, '1', '2026-11-02', OCT);
+  for (const l of ['1', '2', '3', '4', '5']) f.poner(l, '2026-09-28', { IMP_NETO: 80000, IMP_REMUN: 100000, PCT_JUB: 16 });
+  const oct = correr(f, { period: '2026-10' });
+  assert('el mes controlado no mira los ajustes que se pagaron después de cerrarlo', !delLegajo(oct, '1').some(x => /jubilacion/i.test(x.obs)), delLegajo(oct, '1'));
+  for (const l of ['1', '2', '3', '4', '5']) f.poner(l, '2026-09-28', { PCT_JUB: null });
+  f.poner('2', '2026-11-02', { PCT_JUB: 15 }, '2026-09-28');
+  const sinAnterior = correr(f, { period: '2026-10' });
+  assert('…ni los del mes anterior', !delLegajo(sinAnterior, '2').some(x => /jubilacion/i.test(x.obs)), delLegajo(sinAnterior, '2'));
 }
 
 // ── Cambio por legajo, alta distinta del resto, persistentes ───────────────
@@ -745,7 +770,7 @@ const alertados = (r) => [...new Set(r.filas.filter(f => f.alerta && f.legajo !=
   assert('fijo que el legajo tenía el mes anterior y este mes no tiene (ART fija): para revisar',
     alertados(r2) === '4' && /lo tenía el mes anterior \(1\.971,00\) y este mes tiene pagas imputadas al mes sin el concepto/.test(delLegajo(r2, '4')[0].obs), r2.filas);
 
-  // Axton: si le falta a casi toda la nómina, puede ser que el reporte no traiga las contribuciones (D-199).
+  // Axton: si le falta a casi toda la nómina, puede ser que el reporte no traiga las contribuciones (D-201).
   const e4 = escenario();
   for (const l of e4.legs.slice(1)) e4.poner(l, NOV, { IMP_SCVO: null });
   const enAxton = (esc) => calcularContribuciones(armarPaquete(esc.tablas()), '2026-11', [], { axton: true });
