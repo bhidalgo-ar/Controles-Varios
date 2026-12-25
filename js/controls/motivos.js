@@ -481,6 +481,7 @@ const ADAPTADORES = {
   m4p_sac: deM4p({}, null, { concepto: () => 'SAC', caso: f => f.caso || null }),
   m4p_concepto_falta: deM4p({}, null, { concepto: f => f.concepto || '', caso: f => f.caso || null }),
   m4p_aumento_sin_retro: deM4p({}, null, { concepto: f => f.concepto || '', caso: f => f.caso || null }),
+  m4p_ganancias: deM4p({}, null, { concepto: f => f.renglon || '', caso: f => f.caso || null }),
   m4p_dotacion: deM4p({}),
   m4p_sobregiros: deM4p({}, null, { caso: f => (f.saldo < 0 ? 'se recuperó de más' : null) }),
   m4p_vencimientos: deM4p({}),

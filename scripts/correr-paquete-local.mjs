@@ -72,6 +72,8 @@ const CONTROLES = [
   ['m4p_concepto_falta', M.runM4pConceptoFalta, M.summarizeM4pConceptoFalta, f => f.ultimo ?? null],
   ['m4p_aumento_sin_retro', M.runM4pAumentoSinRetro, M.summarizeM4pAumentoSinRetro, f => f.estimada ?? null],
 ];
+/** Los que sólo existen con los reportes de Axton. */
+if (process.argv.includes('axton')) CONTROLES.push(['m4p_ganancias', M.runM4pGanancias, M.summarizeM4pGanancias, f => f.dif ?? null]);
 
 function salir(msg) {
   console.error(msg);

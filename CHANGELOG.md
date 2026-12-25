@@ -7,6 +7,14 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(paquete-axton): Ganancias, lo liquidado contra lo tomado — 2026-12-25
+
+Control nuevo en el Paquete de Axton, tomado del Control IG de Guille (D-184). Por legajo y renglón, compara lo que suman los conceptos del mes
+contra lo que tomó Ganancias, y nombra el concepto que explica la diferencia. Avisa además los conceptos que entran mal o no están en el reporte.
+Pide tres cosas: Totales de Concepto con su Tabulado, Reporte de conceptos ganancias, y Reporte de Acumuladores o Control de Ganancias.
+
+El aviso de reportes de empresas distintas ya no salta cuando es la misma escrita de otra forma.
+
 ### fix(paquete-meta4): Aportes sobre SAC no marca finales, ajustes ni redondeos que Meta4 topeó bien — 2026-12-25
 
 En una final valen primero las unidades de egreso, que es lo que usa Meta4: hay clientes que dejan la columna de días en 1 y el tope daba casi cero.

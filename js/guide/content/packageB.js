@@ -210,6 +210,40 @@ export const GUIDE_PACKAGE_B = {
     ],
   },
 
+  m4p_ganancias: {
+    crosses: {
+      sentence: 'Compara lo que se liquidó en el mes contra lo que tomó Ganancias, renglón por renglón.',
+      a: { name: 'Totales de Concepto', detail: 'Cada concepto, sumado en el renglón que dice el Reporte de conceptos ganancias' },
+      b: { name: 'Reporte de Acumuladores', detail: 'Lo que Ganancias tomó en el mes. Si no lo tenés, el Control de Ganancias' },
+      key: 'Legajo y renglón',
+      compares: ['Bruto y no remunerativo', 'SAC y no habituales', 'Aportes y obra social', 'Retención del mes', 'Conceptos para revisar'],
+      output: null,
+    },
+    screens: [null, 'result', null],
+    config: null,
+    example: {
+      title: 'Un concepto que Ganancias no tomó',
+      columns: ['Legajo', 'Renglón', 'Liquidado', 'Tomado', 'Qué dice'],
+      rows: [
+        { cells: ['2', '1100 Bruto', '1.500.000', '1.500.000', '-'], state: 'ok' },
+        { cells: ['5', '1100 Bruto', '1.800.000', '1.600.000', 'Es el 1400 Premio'], state: 'diff' },
+        { cells: ['-', 'Concepto 2910 SAC s/Bono', '300.000', '-', 'Va a bruto y no a SAC'], state: 'warn' },
+      ],
+      reading: 'Al legajo 5 le falta en Ganancias el premio de 200.000. El concepto 2910 no da diferencia, porque Axton usa esa misma configuración de los dos lados, pero por el nombre tendría que ir al renglón del SAC.',
+    },
+    onDiff: [
+      'Si el mismo concepto aparece en muchos legajos, bajá de nuevo el Reporte de conceptos ganancias: puede ser anterior al último cambio.',
+      'Si difieren varios renglones de un mismo legajo, fijate si se recalculó después de bajar uno de los reportes.',
+      'Si un concepto está mal configurado se corrige en Axton, y hay que ver qué pasó con él en los meses anteriores del año.',
+    ],
+    limits: [
+      'No recalcula el impuesto ni mira las deducciones personales: sólo que Ganancias haya tomado lo que se liquidó.',
+      'Mira el mes, no lo acumulado del año.',
+      'El Reporte de Acumuladores no dice de qué mes es. Si la jubilación no coincide en al menos la mitad de los legajos, el control no corre; si coincide en menos del 90 %, avisa.',
+      'Corre sólo con los reportes de Axton.',
+    ],
+  },
+
   m4p_aumento_sin_retro: {
     crosses: {
       sentence: 'Busca aumentos cargados con vigencia desde un mes que ya se pagó y cuya diferencia nadie liquidó.',

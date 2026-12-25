@@ -56,6 +56,7 @@ import {
 import {
   NECESIDADES_HABERES, TITULOS_HABERES, COLUMNAS_HABERES, calcularSac, calcularConceptoFalta, calcularAumentoSinRetro,
 } from './meta4PaqueteHaberes.js';
+import { NECESIDADES_GANANCIAS, TITULOS_GANANCIAS, COLUMNAS_GANANCIAS, calcularGanancias } from './axtonGanancias.js';
 import { resumenStats, resumenPorLegajo } from './resumenStats.js';
 import { renderResumenDetalle, renderVerdict, renderTiles, renderIssues, renderChecks } from '../ui/resultBlocks.js';
 import { renderPlanillaPanel } from '../ui/planillaPanel.js';
@@ -944,6 +945,7 @@ export const NECESIDADES = {
   ...NECESIDADES_PLANILLAS,
   ...NECESIDADES_ACREDITACION,
   ...NECESIDADES_HABERES,
+  ...NECESIDADES_GANANCIAS,
 };
 
 /**
@@ -2853,6 +2855,8 @@ export const runM4pAcreditacion = deOtroArchivo('m4p_acreditacion',
 export const runM4pSac = deOtroArchivo('m4p_sac', calcularSac);
 export const runM4pConceptoFalta = deOtroArchivo('m4p_concepto_falta', calcularConceptoFalta);
 export const runM4pAumentoSinRetro = deOtroArchivo('m4p_aumento_sin_retro', calcularAumentoSinRetro);
+// 26: sólo con los reportes de Axton (D-184).
+export const runM4pGanancias = deOtroArchivo('m4p_ganancias', calcularGanancias);
 
 // ── summarize: uno para todos ───────────────────────────────────────────
 
@@ -2872,6 +2876,7 @@ const TITULOS = {
   ...TITULOS_PLANILLAS,
   ...TITULOS_ACREDITACION,
   ...TITULOS_HABERES,
+  ...TITULOS_GANANCIAS,
 };
 
 /** "Específico del cliente": un renglón por parámetro que el control usó con un valor distinto del de la norma. */
@@ -3010,6 +3015,7 @@ export const summarizeM4pAcreditacion = summarizeM4p;
 export const summarizeM4pSac = summarizeM4p;
 export const summarizeM4pConceptoFalta = summarizeM4p;
 export const summarizeM4pAumentoSinRetro = summarizeM4p;
+export const summarizeM4pGanancias = summarizeM4p;
 
 // ── Pantalla de resultados ───────────────────────────────────────────────────
 
@@ -3029,7 +3035,7 @@ export function columnasDe(results) {
   const obs = { key: 'obs', label: 'Observación', band: 'Revisión', cell: f => esc(f.obs || '—'), csv: f => f.obs || '' };
   const sug = { key: 'sugerencia', label: 'Sugerencia del control', band: 'Revisión', close: true,
     cell: f => esc(SUGERENCIA[f.sugerencia] || '—'), csv: f => SUGERENCIA[f.sugerencia] || '' };
-  for (const tabla of [COLUMNAS_ENTREGABLES, COLUMNAS_CONTRIBUCIONES, COLUMNAS_AUSENTISMO, COLUMNAS_PLANILLAS, COLUMNAS_ACREDITACION, COLUMNAS_HABERES]) {
+  for (const tabla of [COLUMNAS_ENTREGABLES, COLUMNAS_CONTRIBUCIONES, COLUMNAS_AUSENTISMO, COLUMNAS_PLANILLAS, COLUMNAS_ACREDITACION, COLUMNAS_HABERES, COLUMNAS_GANANCIAS]) {
     if (tabla[id]) return tabla[id]({ legajo, obs, sug });
   }
   if (id === 'm4p_netos') {
@@ -3278,3 +3284,4 @@ export const renderM4pAcreditacionResults = renderM4p;
 export const renderM4pSacResults = renderM4p;
 export const renderM4pConceptoFaltaResults = renderM4p;
 export const renderM4pAumentoSinRetroResults = renderM4p;
+export const renderM4pGananciasResults = renderM4p;

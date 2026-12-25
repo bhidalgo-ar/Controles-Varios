@@ -6084,3 +6084,17 @@ cuántos recibos se pagaron en otro mes.
 **Verificado** con POP 11/2026 de las dos formas: por fecha de pago, Acreditación bancaria marca 12 legajos que por período cierran y Dotación suma dos.
 
 **Lo que se resigna:** en un cliente que está pasando de un sistema a otro, un recibo así cae en meses distintos según con cuál se mire.
+
+## D-184 — Paquete de Axton: Ganancias se controla con la configuración que usa Axton, y se avisa lo que esa configuración esconde
+
+**Fecha:** 25/12/2026 · **Decidió:** Willy el alcance (tarjeta: «Acumulados primero»); la sesión, el resto.
+
+El Control IG de Willy se suma por partes al Paquete de Axton. La primera compara, por legajo y renglón, lo que suman los conceptos liquidados contra
+lo que Ganancias tomó.
+
+- **A qué renglón va cada concepto lo dice el Reporte de conceptos ganancias de Axton**, no una tabla nuestra. Así vale para cualquier cliente.
+- **Un concepto mal configurado da igual de los dos lados.** Por eso se avisa aparte el que llama la atención por su nombre o su grupo.
+- **Lo que no se puede comparar no sale en verde:** un renglón sin conceptos, un recibo incompleto o un mes sin probar dejan el control en amarillo.
+- **Dos formularios del mismo legajo en el Control de Ganancias no se suman.** En Piano 11/2026 el de la mensual ya incluye el ajuste.
+
+**Lo que se resigna:** con un Reporte de conceptos viejo salen marcados todos los legajos que cobraron un concepto cambiado después. La fila lo dice.

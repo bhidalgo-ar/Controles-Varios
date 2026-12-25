@@ -90,7 +90,7 @@ try {
   const de = (nombre) => res.find(f => f[0] === nombre);
   assert('el resumen dice cliente, período y todas las empresas', de('Cliente')[1] === 'Sportline' && de('Período')[1] === 'Noviembre 2026' && de('Empresas')[1] === 'todas (A, B)', res.slice(0, 6));
   assert('el resumen avisa que el cliente no tiene parámetros', /norma/.test(de('Parámetros del cliente')[1]));
-  assert('están los 21 controles, corran o no', Object.values(CONTROL_REGISTRY).filter(c => c.paquete).every(c => de(c.label)));
+  assert('están los 24 controles, corran o no', Object.values(CONTROL_REGISTRY).filter(c => c.paquete && !c.scopeMeta.soloPaqueteAxton).every(c => de(c.label)));
   assert('Variación de netos: 3 evaluados, 2 para revisar', de('Variación de netos').slice(1, 4).join() === 'Rojo,3,2', de('Variación de netos'));
   assert('Datos bancarios: 3 evaluados, 1 para revisar', de('Datos bancarios').slice(1, 4).join() === 'Rojo,3,1', de('Datos bancarios'));
   assert('el que espera el archivo del banco sale "Sin controlar" y dice qué falta, sin ceros',
