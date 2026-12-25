@@ -114,7 +114,7 @@ Es la misma del Paquete Meta4 (`meta4PaqueteView.js` con `sistema: 'axton'`), en
 
 ## 6 bis. Ganancias: lo liquidado contra lo tomado
 
-Control `m4p_ganancias`, sólo en esta pantalla (D-186). Es la parte «Acumulados» del Control IG de Guille. Impuesto, Variaciones y SIRADIG no están.
+Control `m4p_ganancias` (D-186). También corre con el paquete de Meta4, con otra cuenta: `importador-paquete-meta4.md` §16. Es la parte «Acumulados» del Control IG de Guille. Impuesto, Variaciones y SIRADIG no están.
 
 **Qué compara.** Por legajo y renglón, lo que suman los conceptos liquidados del mes contra lo que Ganancias tomó. Lo liquidado sale del Totales de Concepto con el Tabulado del mes. Lo tomado, del Reporte de Acumuladores (las filas sin «SUMA» son las del mes) o, si no vino, de la columna «Actual» del Control de Ganancias.
 

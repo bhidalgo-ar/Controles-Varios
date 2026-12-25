@@ -124,6 +124,8 @@ const SAC_COLS = { JUBILACION_SAC: 55000, LEY_19032_SAC: 15000, OBRA_SOCIAL_SAC:
   const enRecibo = (l, x = {}) => pago(l, DIA, conSac(), tomado(1000000, { ...SAC_COLS, TOT_JUBILACION: 165000, TOT_LEY_19032: 45000, TOT_OBRA_SOC: 45000, ...x }));
   const falta = correr([enRecibo('1'), enRecibo('2'), enRecibo('3', { TOT_OBRA_SOC: 30000 })]);
   assert('si a los demás se lo tomó con el recibo, al que le falta se lo marca', falta.marcadas.length === 1 && falta.marcadas[0].legajo === '3' && falta.marcadas[0].renglon === 'Obra social' && falta.marcadas[0].dif === -15000, falta.marcadas);
+  const doble = correr(['1', '2', '3'].map(l => enRecibo(l, { TOT_JUB_SAC: 55000, TOT_LEY_SAC: 15000, TOT_OS_SAC: 15000, ...(l === '3' ? { TOT_JUBILACION: 220000 } : {}) })));
+  assert('un aporte del SAC tomado dos veces se marca', doble.marcadas.length === 1 && doble.marcadas[0].legajo === '3' && doble.marcadas[0].dif === 55000, doble.marcadas);
   const DIC = '2026-11-30';
   const cierre = correr([...EN_REGLA, ...['1', '2', '3'].map(l => pago(l, DIC, null, { TOT_JUBILACION: 100000, TOT_JUB_SAC: 100000, TOT_OTRAS_DED: 5000, TOT_SIND_SAC: 5000 }))]);
   assert('el pago sin recibo que sólo toma los aportes del SAC del año va a una nota, en verde', !cierre.res.filas.length && !cierre.res.fueraDeLegajo.length && /El pago del 30\/11\/2026 no tiene recibo y sólo toma los aportes sobre el SAC de todo el año \(3 legajos\)/.test(cierre.notas), cierre.res);
@@ -132,8 +134,9 @@ const SAC_COLS = { JUBILACION_SAC: 55000, LEY_19032_SAC: 15000, OBRA_SOCIAL_SAC:
 {
   const JUN = '2026-06-25', ANUAL = { TOT_JUBILACION: 165000, TOT_JUB_SAC: 55000, TOT_LEY_19032: 45000, TOT_LEY_SAC: 15000, TOT_OBRA_SOC: 45000, TOT_OS_SAC: 15000 };
   const ENERO = EN_REGLA.map(q => ({ ...q, dia: '2026-01-25' })), JUNIO = pago('1', JUN, conSac(), tomado(1000000, SAC_COLS));
+  const ANUALES = pago('3', '2026-02-25', recibo(1500000), tomado(1500000, { TOT_JUB_SAC: 1 }));   // que en el paquete alguno lo tenga
   const fases = { ...BASE, fases_alta: [{ ID_EMPLEADO: '1', FEC_ALTA_EMPLEADO: '2020-01-01 00:00:00', FEC_BAJA: '2026-11-20 00:00:00', FEC_ANTIGUEDAD: '' }] };
-  const final = (x, base = fases) => correr([...ENERO, JUNIO, ...con(pago('1', DIA, recibo(1000000), tomado(1000000, x)))], { base });
+  const final = (x, base = fases) => correr([...ENERO, JUNIO, ANUALES, ...con(pago('1', DIA, recibo(1000000), tomado(1000000, x)))], { base });
   const bien = final(ANUAL);
   assert('la final que toma el aporte del SAC de junio está bien, y se dice que se controló', !bien.marcadas.length && /A 1 legajo que tiene en este mes el último pago .*de 2026\./.test(bien.notas), [bien.marcadas, bien.notas]);
   const mal = final({});
@@ -142,7 +145,16 @@ const SAC_COLS = { JUBILACION_SAC: 55000, LEY_19032_SAC: 15000, OBRA_SOCIAL_SAC:
   const parcial = final({ ...ANUAL, TOT_JUBILACION: 160000, TOT_JUB_SAC: 50000 });
   assert('si tomó otro importe, también', parcial.marcadas.length === 1 && parcial.marcadas[0].caso === 'aporte sobre el SAC del año: no coincide' && parcial.marcadas[0].dif === -5000, parcial.marcadas);
   assert('al que sigue activo no se le reclama antes de fin de año', !final({}, BASE).marcadas.length);
-  const cierre = correr([...ENERO, JUNIO, ...EN_REGLA, pago('2', '2027-01-25', recibo(2000000), tomado(2000000))], {});
+  // Diciembre bajado antes del pago que cierra el año: la final de uno no quiere decir que el año esté cerrado.
+  const D12 = '2026-12-18', todos = (d, x, a) => ['1', '2', '3'].map(l => pago(l, d, x, a));
+  const antes = correr([...ENERO, ...todos(JUN, conSac(), tomado(1000000, SAC_COLS)), pago('1', D12, recibo(1000000), tomado(1000000, ANUAL)), ...['2', '3'].map(l => pago(l, D12, conSac(), tomado(1000000, SAC_COLS)))], { base: fases, period: '2026-12' });
+  assert('un diciembre sin el pago de cierre no marca a los que siguen, y no queda en verde', !antes.marcadas.length && /todavía no está el pago en el que Ganancias toma/.test(antes.res.fueraDeLegajo.join()), [antes.marcadas, antes.res.fueraDeLegajo]);
+  const sinAnual = correr([...ENERO, ...todos(JUN, conSac(), tomado(1000000, { ...SAC_COLS, TOT_JUBILACION: 165000, TOT_LEY_19032: 45000, TOT_OBRA_SOC: 45000 })), ...EN_REGLA], { base: fases });
+  assert('una base que lo toma con el recibo y no lo guarda aparte: la baja no se marca', !sinAnual.marcadas.length, sinAnual.marcadas);
+  const pase = correr([...ENERO, JUNIO, ANUALES, ...EN_REGLA], { base: { ...fases, hist_empresas: [['1', '2020-01-01', '2026-08-31', 'B'], ['1', '2026-09-01', '', 'A'], ['2', '2020-01-01', '', 'A'], ['3', '2020-01-01', '', 'A']]
+    .map(([ID_EMPLEADO, i, f, ID_EMPRESA]) => ({ ID_EMPLEADO, FEC_INICIO: `${i} 00:00:00`, FEC_FIN: f && `${f} 00:00:00`, ID_EMPRESA })) }, opts: { empresas: ['A'] } });
+  assert('al que pasó de empresa en el año no se le controla el del año, y se dice', !pase.marcadas.length && /A 1 legajo con pagos del año en otra empresa no se le controló el aporte sobre el SAC: 1\./.test(pase.notas), [pase.marcadas, pase.notas]);
+  const cierre = correr([...ENERO, JUNIO, ANUALES, ...EN_REGLA, pago('2', '2027-01-25', recibo(2000000), tomado(2000000))], {});
   assert('con el año cerrado, sí', cierre.marcadas.length === 2 && /Este es su último pago del año\./.test(cierre.marcadas[0].obs), cierre.marcadas);
 }
 // ── Pagos sin conceptos ─────────────────────────────────────────────────────
@@ -176,7 +188,7 @@ const SAC_COLS = { JUBILACION_SAC: 55000, LEY_19032_SAC: 15000, OBRA_SOCIAL_SAC:
   const f = correr(con(pago('1', DIA, recibo(1000000, { 1141: 1200000 }), tomado(1000000, { IG_CUOT_PRORRA: 100000 }))), { base: fuera });
   assert('si la cuota no va al Bruto, la nota lo dice', !f.marcadas.length && /1141 Bono 1\.200\.000,00\. No están en el Bruto\. Se controla que Ganancias haya tomado una cuota/.test(f.notas), [f.marcadas, f.notas]);
   const unaVez = correr(con(pago('2', DIA, recibo(2000000), tomado(2000000, { TOT_CON_IMP: 2300000, PREMIO: 300000 }))));
-  assert('un concepto que falta en el recibo y aparece un solo mes no se da por bueno', unaVez.marcadas.length === 1 && unaVez.marcadas[0].renglon === 'Bruto', unaVez.res);
+  assert('un concepto que falta en el recibo y aparece un solo mes no se da por bueno', unaVez.marcadas.length === 1 && unaVez.marcadas[0].caso === '1083 Premio: se tomó en Bruto y no está en el recibo', unaVez.res);
   // El sindicato marcado para el renglón no sale en el recibo: se compara el acumulado consigo mismo, y se dice.
   const sind = { ...BASE, conceptos: [...BASE.conceptos, { ID_CONCEPTO: '8522', NOMBRE_LARGO: 'Cuota sindical (total)', N_ACUMULADO: 'C_VOL' }], rl_columnas: [...BASE.rl_columnas, { tabla: 'RL', columna: 'C_VOL' }],
     normas: [...BASE.normas, { ID_CONCEPTO: '8522', SALIDA_TOTAL: bitmap([29]), ID_TOTAL: '' }] };

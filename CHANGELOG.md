@@ -7,6 +7,12 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(paquete-meta4): Ganancias, lo liquidado contra lo tomado, también con Meta4 — 2026-12-25
+
+El control que ya corría con Axton corre con el paquete de Meta4, con la misma pantalla y sin extraer nada nuevo (D-187). Compara bruto, aportes, cuota
+sindical, obra social y retención; en el último pago del año o de la baja, que Ganancias haya tomado el aporte sobre el SAC; y en lo que entra en cuotas,
+que haya tomado la del mes. El SAC pagado no se compara: Meta4 no guarda lo que tomó en cada mes.
+
 ### feat(paquete-axton): Ganancias, lo liquidado contra lo tomado — 2026-12-25
 
 Control nuevo en el Paquete de Axton, tomado del Control IG de Guille (D-186). Por legajo y renglón, compara lo que suman los conceptos del mes
