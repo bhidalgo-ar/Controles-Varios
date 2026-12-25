@@ -1361,6 +1361,22 @@ de arriba en «Paquete Meta4».
 
 **Lo que espera una decisión.** Spec `importador-paquete-axton.md` §7.
 
+### Todo 2026 con los clientes de Axton (D-197, D-198, D-201, D-203 y D-205) — 2026-12-25
+
+Corridos 113 meses de 15 empresas con lo que el equipo guardó en SharePoint. Los resultados con números quedaron fuera del repo.
+
+**Espera tu criterio:**
+
+- Si las sumas exentas de los acuerdos llevan obra social (Plastic Pilar, Plastic Florida y Credencial). Lo valida un profesional.
+- Si «Aportes con tope» reduce el tope a los días trabajados, como hace Axton.
+- Si «Variación de netos» deja afuera el ajuste anual de Ganancias (609999).
+- Si una paga depositada en dos cuentas alcanza con el aviso amarillo.
+- Si Red Bull lleva un tope de obra social para el sueldo y otro para el aguinaldo.
+- Si Axton suma dos renglones del mismo legajo y concepto en un importador.
+
+**Probá en pantalla:** Acreditación bancaria, con un legajo que cobró su neto en dos depósitos del mismo mes: tiene que salir como cuenta partida, no como dos
+importes mal.
+
 ## 11 · Lo que NO deja nada para probar (para que no lo busques)
 
 Varios de los PRs recientes son documentación o andamiaje interno. **Ninguno cambia lo que ves en la
