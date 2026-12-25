@@ -6304,6 +6304,23 @@ otras del mes siguiente, se ven sólo al controlar el primero.
 
 ---
 
+## D-200 — Ganancias: a quién no le calcula Meta4, y de qué año es el pago de diciembre
+
+**Fecha:** 25/12/2026 · **Decidió:** la sesión, con la revisión de otra aparte; no cambia ningún criterio de liquidación.
+
+**El centro de trabajo sin Ganancias.** Hay bases cuya fórmula del Bruto que toma Ganancias (4999) corta en cero para un centro de trabajo, el de Tierra del Fuego.
+El control los marcaba a todos con «cobró y Ganancias no tomó nada»: 141 de 278 en un mes. El paquete no trae el centro de cada legajo, así que se reconocen por lo
+que se ve, con tres condiciones juntas: la fórmula corta por centro, a la persona no se le tomó nada en ningún mes del paquete, y a la mitad o más de los que
+cobraron en su empresa les pasa lo mismo. No se marcan ni cuentan como controlados (el porcentaje del semáforo es sobre los comparados), y una nota los lista a todos para que el analista confirme que son de ese centro. Lo que se pierde: si a uno
+de otro centro de esa misma empresa Ganancias nunca le tomó nada, queda en la nota y no como alerta. La exención es del cliente y de la norma: el control no la valida.
+
+**El año es el de la fecha de pago de Ganancias.** El control de lo tomado en el año por el aporte sobre el SAC sumaba por el mes del pago. A mes vencido, el pago del
+25/12 es de enero para Ganancias, y la final del año siguiente toma también ese aporte. Ahora cada pago cuenta en el año de su fecha de pago de Ganancias
+(`rl_fechas`); sin esa tabla vale la del pago, como antes, y la pantalla lo avisa.
+
+**Novedades no liquidadas.** La fila dice cuándo se cargó o se modificó la novedad por última vez, si fue después de la fecha del último pago. No se concluye que llegó
+tarde: la fecha del pago es nominal, y hay bases donde la mayoría de lo liquidado se modificó después de ella.
+
 ## D-199 — El porcentaje del mes anterior es el que había al cerrar ese mes
 
 **Fecha:** 25/12/2026 · **Decidió:** la sesión, con la revisión de otra aparte; no cambia ningún criterio de liquidación.

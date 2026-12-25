@@ -47,6 +47,7 @@ const TOL_IGUAL = 0.01;
 export const TOL_BALANCE = 1;
 /** Un importe liquidado menor que esto es "no se liquidó" (09). */
 const TOL_LIQUIDADO = 0.001;
+const dia = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 /** Cuántos legajos se nombran en el aviso de un valor que no se usa (11). */
 const MAX_LEGAJOS_AVISO = 40;
 /** Con cuántos legajos se puede decir que un valor cargado no es el que se paga (11): con uno o dos, que ninguno coincida no dice nada. */
@@ -276,8 +277,9 @@ export function calcularNovedades(p, period, notasBase = []) {
       continue;
     }
     const k = `${leg}|${idn}`;
-    if (!nov.has(k)) nov.set(k, { leg, idn, valor: 0, ini: i, fin: f, sinFin: false, filas: 0 });
-    const x = nov.get(k);
+    if (!nov.has(k)) nov.set(k, { leg, idn, valor: 0, ini: i, fin: f, sinFin: false, filas: 0, cambio: '' });
+    const x = nov.get(k), cambio = fechaPaquete(r.FEC_ULT_ACTUALIZAC) || '';
+    if (cambio > x.cambio) x.cambio = cambio;
     x.valor += val;
     if (i < x.ini) x.ini = i;
     if (!f) x.sinFin = true; else if (!x.fin || f > x.fin) x.fin = f;
@@ -309,6 +311,9 @@ export function calcularNovedades(p, period, notasBase = []) {
     }
     const falta = conImporte.length === 0;
     if (falta) sinLiquidar++;
+    // La fecha del pago es la nominal: hay novedades cambiadas después que igual se liquidaron. Se dice el dato, sin sacar una conclusión.
+    const ultimoPago = p.fechaPago(x.leg, period);
+    const tarde = ultimoPago && x.cambio > ultimoPago ? ` Se cargó o se modificó por última vez el ${dia(x.cambio)}; el último pago del mes tiene fecha ${dia(ultimoPago)}.` : '';
     // Si no está en ninguno de los que la usan directo, se dice por qué concepto se la encontró.
     const porOtro = encontrados.every(c => caminos.get(c).length) ? encontrados : [];
     filas.push({
@@ -316,7 +321,7 @@ export function calcularNovedades(p, period, notasBase = []) {
       vigencia: `${x.ini} a ${x.sinFin ? 'sin fin' : x.fin}`,
       buscados: buscados.join(', '), liquidado: conImporte.join('; '),
       alerta: falta, sugerencia: falta ? 'real' : null,
-      obs: falta ? `Novedad ${conNombre(p, x.idn)} cargada y no liquidada: ninguno de sus conceptos (${buscados.join(', ')}) tiene importe en las pagas del mes.`
+      obs: falta ? `Novedad ${conNombre(p, x.idn)} cargada y no liquidada: ninguno de sus conceptos (${buscados.join(', ')}) tiene importe en las pagas del mes.${tarde}`
         : porOtro.map(c => `Se encontró liquidada en ${conNombre(p, c)}, que la toma a través de ${caminos.get(c).map(i => conNombre(p, i)).join(' y ')} (no se guarda en el acumulado).`).join(' '),
     });
   }

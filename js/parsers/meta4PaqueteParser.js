@@ -111,6 +111,7 @@ export const PAQUETE_TABLAS = {
   val_incidencia: {
     label: 'Novedades cargadas por legajo (el 09 las busca en lo liquidado)',
     columnas: ['ID_EMPLEADO', 'ID_CONCEPTO', 'FEC_INICIO', 'FEC_FIN', 'VALOR'],
+    opcionales: ['FEC_ULT_ACTUALIZAC'],
   },
   val_fase_alta: {
     label: 'Valores cargados a mano en la fase de alta, como el sueldo (el 11 los compara por paga)',

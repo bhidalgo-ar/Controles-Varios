@@ -1658,12 +1658,12 @@ control se cayó. Lo que marcaba de más se corrigió en D-179 (03) y D-182 (08)
 Control `m4p_ganancias`, el mismo que con Axton (`importador-paquete-axton.md` §6 bis): mismas columnas, misma pantalla y otra cuenta (D-187). Vive en
 `js/controls/meta4Ganancias.js`; `calcularGananciasDelPaquete` elige la de cada sistema. Es la parte «Acumulados» del Control IG de Guille.
 
-**No hay que extraer nada nuevo.** Usa `i_acumulado`, `acumulado_largo`, `conceptos`, `totales`, `normas` y `fases_alta`, que el portero ya baja.
+**No hay que extraer nada nuevo.** Usa `i_acumulado`, `acumulado_largo`, `conceptos`, `totales`, `normas` y `fases_alta`, que el portero ya baja. Mejora con `rl_fechas` y `formulas_vigentes`.
 
 | | De dónde sale |
 | --- | --- |
 | Lo liquidado | los conceptos del recibo (`i_acumulado`, sin las unidades), sólo de pagos que están en el acumulado largo |
-| A qué renglón va cada concepto | los totales a los que suma según su norma del mes, buscados por el nombre del total («Conceptos Tributables», «Total Mensual Otras Deducciones») |
+| A qué renglón va cada concepto | los totales a los que suma según su norma del mes, buscados por el nombre del total («Conceptos Tributables»; «Total Mensual Otras Deducciones», «Sindical» o «Ded Sindicales») |
 | Los aportes | el concepto del recibo (6005, 6018, 6041) o, si el pago no lo trae, sus componentes. Nunca los dos. En la obra social se suma además el Anssal que el recibo trae en un renglón propio (6039, 6043 o 6044, si se llama así) |
 | Lo tomado | las columnas que graban 4999, 6015, 6017, 6070, 6040 y 5010 |
 
@@ -1672,7 +1672,12 @@ Renglones: Bruto, Jubilación y ley 19.032, Cuota sindical, Obra social y Retenc
 **El aporte sobre el SAC.** Hay bases que lo toman con el recibo (Piano) y bases que lo toman junto, el de todo el año, en la última liquidación o en la
 final (GSMA, Bonafide, PGI). En las segundas, la diferencia del mes no se marca. En el último pago del año o de la baja se controla que lo tomado en el año
 (4992 a 4994) sea lo descontado (6002, 6012, 6034 y, si la base lo llama Anssal, 6043 o 6044), sin contar lo que quedó imputado a un año anterior. Si el paquete no trae enero, sólo se ve si lo tomó. El año se da
-por cerrado cuando el paquete llega al siguiente o cuando en diciembre ya se le tomó a la mitad o más de los que siguen.
+por cerrado cuando el paquete llega al siguiente o cuando en diciembre ya se le tomó a la mitad o más de los que siguen. Cada pago es del año de su fecha de pago
+de Ganancias (`FECHA_PAGO_IG_ST` de `rl_fechas`): a mes vencido, el del 25/12 es del siguiente (D-200).
+
+**A quién no le calcula Meta4 (D-200).** Si la fórmula del 4999 corta en cero para un centro de trabajo (`si @223 = "TF" entonces acaba(0)`), no se marca al que no
+tiene nada tomado en ningún mes del paquete, siempre que a la mitad o más de los que cobraron en su empresa les pase lo mismo. Salen todos en una nota y no entran
+en los totales de control ni en el porcentaje del semáforo.
 
 **Qué más marca:** el que cobró y Ganancias no le tomó nada, y al revés; el que cobró algo que entra en cuotas y no tiene ninguna cuota tomada en el mes.
 
@@ -1689,6 +1694,10 @@ un legajo de PGI 10/2025 con un concepto que aparece por primera vez. Se auditó
 **Segunda vuelta, todo 2026 (D-191).** AYSA (12 meses), Ford (3), TPA (6), Copetro (11), Lowsedo (6), Piano y Bonafide (12). AYSA, Ford y TPA marcaban a casi
 todos por el Anssal y ahora cierran, menos: un legajo en AYSA en septiembre, octubre y diciembre (el aporte del SAC al irse) y 31 de 49 en TPA en junio, cuando se
 liquidó a la vez algo de junio de 2025 y parte del aporte sobre el SAC quedó con esa fecha o no se tomó. Lowsedo marca 2 o 3 por mes.
+
+**Tercera vuelta (D-200).** Carrier, enero a abril de 2026: de 137 a 160 legajos marcados por mes a 0, 0, 0 y 4, con el Bruto y la retención iguales al centavo de
+enero a marzo. Otros 15 clientes, 152 meses antes y después: sólo cambia el aporte sobre el SAC del año, en Finadiet (4 legajos), Ford (5), Plastic Florida (5)
+y TPA (2). A unos la final no les tomó, o les tomó de menos, el aporte de diciembre o de junio; a otros se lo tomó dos veces.
 
 **Campari no deduce la cuota sindical.** Marca a los 43 a 47 legajos que la tienen, todos los meses. No es el control: la fórmula del 6070 en esa base corta en cero
 salvo para un tipo de empleado, y lo descontado queda sólo en el 7530. Falta que Willy diga si es a propósito.

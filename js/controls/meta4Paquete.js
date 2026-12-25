@@ -753,9 +753,11 @@ export function armarPaquete(tablas, { legajoKeyMode, empresas = [], parametros 
 
     /** ¿El paquete trae las fórmulas vigentes? */
     hayFormulas: formulas.size > 0,
+    /** El texto de la fórmula de un concepto, sin los comentarios. */
+    textoFormula(idc) { return String(formulas.get(idNum(idc)) || '').replace(/'[^\n]*/g, ' '); },
     /** Conceptos que usa la fórmula de otro (#1234 o @1234; ##60 y @@74 son datos del sistema). */
     referencias(idc) {
-      const txt = String(formulas.get(idNum(idc)) || '').replace(/'[^\n]*/g, ' ').replace(/##\d+|@@\d+/g, ' ');
+      const txt = paquete.textoFormula(idc).replace(/##\d+|@@\d+/g, ' ');
       return new Set([...txt.matchAll(/[#@](\d+)/g)].map(m => m[1]));
     },
 

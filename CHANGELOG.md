@@ -7,6 +7,16 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(paquete-meta4): Ganancias en Tierra del Fuego y el aguinaldo de diciembre a mes vencido — 2026-12-25
+
+Apareció en un cliente de unos 270 legajos, de enero a abril de 2026 (D-200). Ganancias marcaba entre 137 y 160 legajos por mes; ahora, de 0 a 4.
+
+- **El centro de trabajo al que Meta4 no le calcula Ganancias** (Tierra del Fuego) ya no sale marcado persona por persona: es una nota con la lista, para confirmar.
+- **Cuota sindical:** se compara también en la base que llama «Total Mensual Ded Sindicales» a su total. Antes marcaba a todos los afiliados.
+- **Aporte sobre el SAC del año:** cada pago cuenta en el año de su fecha de pago de Ganancias. A mes vencido, el de diciembre es del año siguiente. Aparecen casos
+  que antes no se veían: el aporte de diciembre que la final no tomó, o que tomó dos veces.
+- **Novedades:** la que no se liquidó dice cuándo se cargó o se modificó por última vez, si fue después de la fecha del último pago.
+
 ### fix(paquete-meta4): un porcentaje de contribuciones que cambia para todos sale una vez, y lo cargado por empresa no falta — 2026-12-25
 
 Apareció en otro cliente con los doce meses de 2026 (D-199):
