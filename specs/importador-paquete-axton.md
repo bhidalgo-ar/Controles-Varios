@@ -111,7 +111,7 @@ Es la misma del Paquete Meta4 (`meta4PaqueteView.js` con `sistema: 'axton'`), en
 
 ## 7. Qué tiene que confirmar Guille
 
-1. **A qué mes va un recibo pagado fuera de su período.** Hoy queda en el período, que es como filtra Axton; Meta4 lo lleva al mes de la fecha. Se probó de las dos formas con POP 11/2026. Por fecha sumaba uno en Variación de netos (medido antes de D-173), suma dos en Dotación y Acreditación bancaria marca 12 legajos que por período cierran.
+1. **[Contestado el 24/12/2026]** Un recibo pagado fuera de su período queda en su período, que es como filtra Axton (D-183); Meta4 lo lleva al mes de la fecha. Se probó de las dos formas con POP 11/2026. Por fecha sumaba uno en Variación de netos (medido antes de D-173), suma dos en Dotación y Acreditación bancaria marca 12 legajos que por período cierran.
 2. **[Contestado el 24/12/2026]** El feriado y la suspensión son habituales en Variación de netos, también en Meta4 (D-173).
 3. **Si Axton tiene que bajar el tope por accidente.** Es un criterio previsional (Ley 24.241, art. 9): lo valida un profesional.
 4. **[Contestado el 24/12/2026]** El 503818 lleva obra social sólo en POP (D-181).
