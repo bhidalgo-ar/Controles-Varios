@@ -227,8 +227,8 @@ const nov = (cambios = {}) => TODOS.map(l => mes(l, 11, ...(cambios[l] || [])));
     assert(`lo retenido antes de menos se marca, con los archivos desde el mes ${m}`, c.marcadas.length === 1 && c.marcadas[0].caso === 'no contó todo lo retenido antes' && c.marcadas[0].efecto === 100000, c.res.filas);
   }
   const cortado = correr('impuesto', desde(3), { zips });
-  assert('sin los primeros pagos del año no cierra en verde: dice qué no se sabe', !cortado.marcadas.length && /3 legajos sin los primeros pagos del año/.test(cortado.fuera) && semaforoTierOf(cortado.s) === 'warn', cortado.fuera);
-  assert('ni si falta uno del medio', /3 legajos sin los primeros pagos/.test(correr('impuesto', anio.filter(q => q.dia !== DIA(3)), { zips }).fuera));
+  assert('sin los primeros pagos del año no cierra en verde: dice qué no se sabe', !cortado.marcadas.length && /3 legajos sin los pagos anteriores del año/.test(cortado.fuera) && semaforoTierOf(cortado.s) === 'warn', cortado.fuera);
+  assert('ni si falta uno del medio', /3 legajos sin los pagos anteriores/.test(correr('impuesto', anio.filter(q => q.dia !== DIA(3)), { zips }).fuera));
   // El primer pago del archivo es uno especial calculado sin el mes anterior cerrado: de su acumulado no se puede partir.
   const especialDeJunio = TODOS.map(l => { const q = mes(l, 6); return { ...q, dia: '2026-06-06', recibo: { 1003: 1000 }, acum: { ...q.acum, TOT_CON_IMP: 1000, IMPUESTO: 0, ACM_IMPUESTO: 999999 } }; });
   for (const period of ['2026-06', '2026-11']) {

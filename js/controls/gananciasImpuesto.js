@@ -395,19 +395,20 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
     };
     // Lo retenido antes, contra lo que retuvieron los pagos anteriores. Si el sistema cuenta menos, vuelve a retener lo que ya retuvo:
     // ése es el error, y si la retención tampoco da, es por eso.
-    const informado = conCalculo[0].RETENIDO_ANTES !== undefined, acumAntes = (f) => f.ACM_IMPUESTO - (incluyeCorrida ? f.IMPUESTO : 0);
-    const contaba = informado ? antes : acumAntes(r);
-    const previo = retenidoAfuera({ suyas, r, primera: conCalculo[0], contaba, anio, period, acumAntes: informado ? null : acumAntes, mesesConPagos });
-    if (!informado && !previo.completo) cuenta.sinAnteriores.push(legajo);
+    const informado = conCalculo[0].RETENIDO_ANTES !== undefined, acumAntes = (f) => f.RETENIDO_ANTES ?? f.ACM_IMPUESTO - (incluyeCorrida ? f.IMPUESTO : 0);
+    const contaba = acumAntes(r);
+    const previo = retenidoAfuera({ suyas, r, contaba, anio, period, acumAntes, mesesConPagos });
+    // Cuando el sistema informa lo retenido antes, alcanza con el mes anterior: cada mes se mira contra el que lo precede.
+    if (informado ? previo.afuera === null : !previo.completo) cuenta.sinAnteriores.push(legajo);
     let afuera = previo.afuera;
     if (afuera !== null && afuera < -TOL) {
-      const deberia = centavos(contaba - afuera), delMesAntes = informado ? 0 : conCalculo.slice(0, -1).reduce((a, f) => a + f.IMPUESTO, 0);
+      const deberia = centavos(contaba - afuera), delMesAntes = conCalculo.slice(0, -1).reduce((a, f) => a + f.IMPUESTO, 0);
       const pasoElTope = tope !== null && retenido > tope + TOL ? ` Además pasó el 35 % de lo que cobró: el tope es ${pesos(tope)}.` : '';
       const correspondia = retencion(sis, centavos(deberia - delMesAntes));
       // Si retuvo justo su propio tope, contar bien lo anterior no lo hace retener más.
       const efecto = !final && cobrado === null ? null : topePropio && correspondia > retenido ? 0 : centavos(retenido - correspondia);
       poner({ paso: 'Retención del mes', corresponde: deberia, sistema: centavos(contaba), dif: afuera, efecto, caso: 'no contó todo lo retenido antes',
-        obs: `Por lo que retuvieron los pagos anteriores tenía que contar ${pesos(deberia)} como ya retenido, y contó ${pesos(contaba)}.${efecto > TOL ? ' Lo que no contó lo volvió a retener.' : ''}${pasoElTope}` });
+        obs: `Por lo que retuvieron los pagos anteriores tenía que contar ${pesos(deberia)} como ya retenido, y contó ${pesos(contaba)}.${efecto > TOL ? ' Lo que no contó lo volvió a retener.' : ''}${pasoElTope}${informado ? ' Si el archivo del mes anterior se bajó antes del último recálculo, bajalo de nuevo.' : ''}` });
       afuera = null;                      // ya está dicho
       if (propia && propia.i !== 2) { const [caso, obs] = porQuePropia(); poner({ ...propia, caso, obs }); }
     } else if (propia) { const [caso, obs] = porQuePropia(); poner({ ...propia, caso, obs }); }
@@ -519,7 +520,7 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
   if (sinComparar.length) fueraDeLegajo.push(`${plural(sinComparar.length, 'legajo que no se pudo comparar', 'legajos que no se pudieron comparar')} (${lista(sinComparar, 10)})`);
   if (conAviso.length) fueraDeLegajo.push(`${plural(conAviso.length, 'legajo con un aviso para mirar, que no cuenta como diferencia', 'legajos con un aviso para mirar, que no cuentan como diferencia')} (${lista(conAviso.sort(porNumero), 10)})`);
   if (cuenta.sinRetOtros.length) fueraDeLegajo.push(`${plural(cuenta.sinRetOtros.length, 'legajo que no declaró otro empleo', 'legajos que no declararon otro empleo')}: faltan los meses anteriores para saber si le tomaron una retención de afuera (${lista(cuenta.sinRetOtros.sort(porNumero), 10)})`);
-  if (cuenta.sinAnteriores.length) fueraDeLegajo.push(`${plural(cuenta.sinAnteriores.length, 'legajo', 'legajos')} sin los primeros pagos del año en los archivos: no se sabe si lo que el sistema cuenta como ya retenido está bien (${lista(cuenta.sinAnteriores.sort(porNumero), 10)})`);
+  if (cuenta.sinAnteriores.length) fueraDeLegajo.push(`${plural(cuenta.sinAnteriores.length, 'legajo', 'legajos')} sin los pagos anteriores del año en los archivos: no se sabe si lo que el sistema cuenta como ya retenido está bien (${lista(cuenta.sinAnteriores.sort(porNumero), 10)})`);
   if (cuenta.mesVencido) fueraDeLegajo.push('hay pagos que para Ganancias son del mes siguiente: si el cliente no paga a mes vencido, la tabla está mal');
   if (cuenta.noControladas.length) fueraDeLegajo.push(`${plural(cuenta.noControladas.length, 'legajo con una retención', 'legajos con una retención')} en una corrida de otro mes o sin impuesto, que este control no mira (${lista(cuenta.noControladas.sort(porNumero), 10)})`);
   if (cuenta.sinCorrida.length) fueraDeLegajo.push(`${plural(cuenta.sinCorrida.length, 'legajo cobró', 'legajos cobraron')} algo en el mes en una corrida de otro mes o sin cálculo de Ganancias, y eso no se controló (${lista(cuenta.sinCorrida.sort(porNumero), 10)})`);
@@ -551,19 +552,20 @@ const desdeElPrincipio = (primera, anio, r) => r.DESDE_EL_PRINCIPIO ?? (delMesFi
 
 /**
  * Lo que el sistema cuenta como ya retenido (`contaba`) y no sale de los pagos anteriores ni de otro empleo: en negativo, le falta contar.
- * Con `acumAntes` (lo acumulado antes de cada pago) se mira hasta la última liquidación del mes, y si el archivo no arranca en enero, desde
- * la última liquidación de su primer mes. Sin eso, sólo los meses anteriores y con el año entero. null si no se puede saber.
+ * Se mira hasta la última liquidación del mes con `acumAntes`, lo acumulado antes de cada pago; si el archivo no arranca en enero, desde
+ * la última liquidación de su primer mes. Si en el medio falta un mes, no se compara. null si no se puede saber.
  */
-function retenidoAfuera({ suyas, r, primera, contaba, anio, period, acumAntes, mesesConPagos }) {
+function retenidoAfuera({ suyas, r, contaba, anio, period, acumAntes, mesesConPagos }) {
   const delMes = (f) => String(f.FEC_PAGO).slice(0, 7);
   const delAnio = suyas.filter(f => delMesFiscal(f).startsWith(`${anio}-`));
   // En una cesión el año arranca en el legajo anterior. Si el sistema no dice qué meses faltan, se mira que no haya un salto.
   let completo = !!delAnio.length && desdeElPrincipio(delAnio[0], anio, r) && delAnio.every(f => f.DESDE_EL_PRINCIPIO !== false || f.legajo === r.legajo);
-  if (completo && r.DESDE_EL_PRINCIPIO === undefined) for (let m = mesDe(delAnio[0].FEC_PAGO); m < mesDe(primera.FEC_PAGO); m++) completo &&= mesesConPagos.has(`${anio}-${String(m).padStart(2, '0')}`);
+  if (completo && r.DESDE_EL_PRINCIPIO === undefined) for (let m = mesDe(delAnio[0].FEC_PAGO); m < mesDe(r.FEC_PAGO); m++) completo &&= mesesConPagos.has(`${anio}-${String(m).padStart(2, '0')}`);
   const nada = { afuera: null, completo };
-  if (!completo && !acumAntes) return nada;
-  let previas = delAnio.filter(f => (acumAntes ? f !== r && String(f.FEC_PAGO) <= String(r.FEC_PAGO) : String(f.FEC_PAGO) < String(primera.FEC_PAGO)));
-  let venia = 0, otros = (r.RET_OTROS_EMP || 0) + (acumAntes ? 0 : r.PAGOS_A_CUENTA || 0);
+  let previas = delAnio.filter(f => f !== r && String(f.FEC_PAGO) <= String(r.FEC_PAGO));
+  // Lo que el sistema informa como retenido antes trae sumados los pagos a cuenta (impuesto al cheque, percepciones).
+  const deAfuera = (f) => (f.RET_OTROS_EMP || 0) + (f.RETENIDO_ANTES === undefined ? 0 : f.PAGOS_A_CUENTA || 0);
+  let venia = 0, otros = deAfuera(r);
   if (!completo) {
     // Un pago especial puede haberse calculado sin el mes anterior cerrado: se parte de la última liquidación del primer mes.
     const conCuenta = previas.filter(f => controlable(f) && !faltantes(f).length && calculo(f)), inicio = conCuenta.findLast(f => delMes(f) === delMes(conCuenta[0]));
@@ -573,7 +575,8 @@ function retenidoAfuera({ suyas, r, primera, contaba, anio, period, acumAntes, m
       return enElMes > TOL && !difiere(contaba - acumAntes(conCuenta[0])) ? { afuera: -enElMes, completo } : nada;
     }
     previas = previas.slice(previas.indexOf(inicio));
-    venia = acumAntes(inicio); otros -= inicio.RET_OTROS_EMP || 0;
+    for (let m = mesDe(inicio.FEC_PAGO); m < mesDe(r.FEC_PAGO); m++) if (!mesesConPagos.has(`${anio}-${String(m).padStart(2, '0')}`)) return nada;
+    venia = acumAntes(inicio); otros -= deAfuera(inicio);
   }
   if (previas.some(f => (f.IMPUESTO ?? null) === null)) return nada;
   // Lo que en el mes vino imputado a otro no se sabe si ya está contado: vale de las dos maneras, y ese legajo se nombra aparte.

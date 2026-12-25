@@ -1327,7 +1327,8 @@ de arriba en «Paquete Meta4».
 
 | Probá | Está bien si | Está mal si |
 | --- | --- | --- |
-| Los Control de Ganancias de Piano 09, 10 y 11/2026, sin el ZIP | El impuesto recalculado mira 22 legajos, sin diferencias, en amarillo porque falta el F.572 | Marca alguno, o sale en verde |
+| El Control de Ganancias de Piano 11/2026 solo, sin el ZIP | El impuesto recalculado mira 22 legajos, sin diferencias, en amarillo porque faltan el F.572 y los meses anteriores | Marca alguno, o sale en verde |
+| Sumarle los de 09 y 10/2026 | Marca 16 por lo retenido antes. Bajando de nuevo octubre ya cerrado, no tendría que marcar | Siguen con octubre cerrado |
 | Lo mismo con el ZIP del F.572 | Los que marca tienen en ARCA otra deducción que en Axton | El importe declarado no es el del formulario |
 | Contra los meses anteriores, Piano 11/2026 | 14 de 22 marcados, con la causa posible | Una causa que no es |
 | SIRADIG con la Consulta Formulario 572 y el ZIP | Sólo marca lo que en Axton está distinto de ARCA | Marca a todos |
