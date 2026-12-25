@@ -145,6 +145,10 @@ const NOV_TABLAS = {
   assert('09: la novedad liquidada en un concepto que la usa (el SAC del bono) no se marca', f1 && !f1.alerta && f1.buscados === '1500, 2000, 2001' && f1.liquidado.startsWith('2001:'), f1);
   assert('09: la novedad cargada sin importe en ninguno de sus conceptos sale "cargada y no liquidada", probablemente real',
     f2 && f2.alerta && f2.sugerencia === 'real' && f2.obs.includes('1500, 2000, 2001'), f2);
+  const conCambio = (cuando) => delLegajo(correr(runM4pNovedades, { ...NOV_TABLAS, val_incidencia: NOV_TABLAS.val_incidencia.map(x => ({ ...x, FEC_ULT_ACTUALIZAC: cuando })) }), '2')[0];
+  const tarde = conCambio('2027-02-11 09:55:23.903000'), aTiempo = conCambio('2026-11-02 10:00:00');
+  assert('09: si la novedad se cargó o se modificó después del último pago del mes, lo dice', tarde.alerta && /por última vez el 11\/02\/2027; el último pago del mes tiene fecha \d\d\/11\/2026/.test(tarde.obs), tarde);
+  assert('09: la que se cargó antes de pagar, no', aTiempo.alerta && !/Se cargó/.test(aTiempo.obs), aTiempo);
   assert('09: dos filas de la misma novedad se suman, con la vigencia más amplia y "sin fin" si alguna no termina',
     delLegajo(r, '2').length === 1 && f2.valor === 120 && f2.vigencia === '2026-10-01 a sin fin', f2);
   assert('09: se suman todas las pagas del mes, también la retroactiva', f3 && !f3.alerta && f3.liquidado === '2000: 300,00', f3);

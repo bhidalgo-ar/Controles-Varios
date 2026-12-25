@@ -298,9 +298,67 @@ const SAC_COLS = { JUBILACION_SAC: 55000, LEY_19032_SAC: 15000, OBRA_SOCIAL_SAC:
   const csv = '﻿ID_EMPLEADO;FEC_ALTA_EMPLEADO;FEC_PAGO;FEC_IMPUTACION;ID_CONCEPTO;IMPORTE;TIPO\n1;2020-01-01 00:00:00;2026-11-25 00:00:00;2026-11-25 00:00:00;1003;1000000.00;H\n';
   const carga = await leerCarga([{ name: 'i_acumulado.csv', text: async () => csv }]);
   assert('lee i_acumulado.csv del paquete', carga.tablas.i_acumulado?.length === 1 && carga.tablas.i_acumulado[0].IMPORTE === '1000000.00' && !carga.noUsadas.length, carga);
-  const tablas = tablasDe(EN_REGLA);
+  const tablas = { ...tablasDe(EN_REGLA), rl_fechas: [{ legajo: '1', fec_pago: DIA, fec_imputacion: DIA, columna: 'FECHA_PAGO_IG_ST', valor: '2026-12-01' }] };
   const e = evaluarNecesidades('m4p_ganancias', { tablas }, _armarPaquete(tablas), '2026-11');
   assert('con el paquete completo la pantalla lo da por listo', e.estado === 'listo', e);
+}
+
+// ── A mes vencido, el pago de diciembre es del año siguiente para Ganancias ──
+{
+  // La baja de abril: se le descontó aporte sobre el SAC en diciembre y en la final, y Ganancias toma los dos en la final.
+  const s = { 1003: 1000000, 6000: 110000, 6010: 30000, 6030: 30000 }, conSac = { ...s, 6002: 55000, 6012: 15000, 6034: 15000 };
+  const col = (r, x = {}) => ({ SUELDO: 1000000, TOT_CON_IMP: 1000000, JUBILACION: 110000, LEY_19032: 30000, OBRA_SOCIAL: 30000, TOT_JUBILACION: 110000, TOT_LEY_19032: 30000, TOT_OBRA_SOC: 30000,
+    ...(r[6002] ? { JUBILACION_SAC: r[6002], LEY_19032_SAC: r[6012], OBRA_SOCIAL_SAC: r[6034] } : {}), ...x });
+  const final = { ...s, 6002: 20000, 6012: 5000, 6034: 5000 };
+  const PAGOS = ['1', '2', '3'].flatMap(l => [pago(l, '2025-11-25', s, col(s)), pago(l, '2025-12-25', conSac, col(conSac)), pago(l, '2026-03-25', s, col(s))]);
+  const enLaFinal = (jub, ley, os) => pago('2', '2026-04-20', final, col(final, { TOT_JUBILACION: 110000 + jub, TOT_JUB_SAC: jub, TOT_LEY_19032: 30000 + ley, TOT_LEY_SAC: ley, TOT_OBRA_SOC: 30000 + os, TOT_OS_SAC: os }));
+  const FECHAS = { '2025-11-25': '2025-12-01', '2025-12-25': '2026-01-02', '2026-03-25': '2026-04-01', '2026-04-20': '2026-12-25' };
+  const correrFinal = (final, conFechas = true, otros = []) => correr([...PAGOS, final, ...otros, pago('1', '2026-04-25', s, col(s)), pago('3', '2026-04-25', s, col(s))], { period: '2026-04', cambio: t => ({ ...t,
+    fases_alta: [{ ID_EMPLEADO: '2', FEC_ALTA_EMPLEADO: '2020-01-01 00:00:00', FEC_BAJA: '2026-04-20 00:00:00', FEC_ANTIGUEDAD: '' }],
+    ...(conFechas ? { rl_fechas: [...PAGOS, final].map(p => ({ legajo: p.legajo, fec_pago: p.dia, fec_imputacion: p.dia, columna: 'FECHA_PAGO_IG_ST', valor: FECHAS[p.dia] })) } : {}) }) });
+  const bien = correrFinal(enLaFinal(75000, 20000, 20000));
+  assert('la final toma también el aporte sobre el SAC de diciembre: no se marca', !bien.marcadas.length && /A 1 legajo que tiene.*de 2026\./.test(bien.notas), [bien.marcadas, bien.notas]);
+  const mal = correrFinal(enLaFinal(20000, 5000, 5000));
+  assert('si la final toma sólo el suyo, falta el de diciembre: se marca y dice qué pago cuenta', mal.marcadas.length === 2 && mal.marcadas[0].dif === -70000 && /contando el pago del 25\/12\/2025, que para Ganancias es de 2026/.test(mal.marcadas[0].obs), mal.marcadas);
+  // La final de abril con la fecha de pago de Ganancias en el año siguiente: sigue siendo el último pago de ese año, y el aporte que no tomó se ve.
+  FECHAS['2026-04-20'] = '2027-01-05';
+  const conAporte = { ...enLaFinal(20000, 5000, 5000), legajo: '9', dia: '2026-02-25' };   // la base guarda aparte lo del SAC
+  const otroAnio = correrFinal(enLaFinal(0, 0, 0), true, [conAporte]);
+  assert('la final con fecha de pago de Ganancias del año siguiente también se controla', otroAnio.marcadas.length === 2 && otroAnio.marcadas[0].tomado === 0, otroAnio.marcadas);
+  FECHAS['2026-04-20'] = '2026-12-25';
+  assert('sin la fecha de pago de Ganancias vale la del pago', correrFinal(enLaFinal(20000, 5000, 5000), false).marcadas.length === 0);
+}
+
+// ── El centro de trabajo al que Meta4 no le calcula Ganancias ────────────────
+{
+  const FORMULA = "' corta por centro\n si @223 = \"TF\" entonces acaba(0)\n acaba(@5001)";
+  const conCentro = { ...BASE, conceptos: [...BASE.conceptos, { ID_CONCEPTO: '223', NOMBRE_LARGO: 'Centro de trabajo del empleado', N_ACUMULADO: '' }] };
+  const correrCentro = (pagos, { formula = FORMULA, empresas = {} } = {}) => correr(pagos, { base: conCentro, cambio: t => ({ ...t,
+    formulas_vigentes: [{ ID_CONCEPTO: '4999', LONG_INFO: formula }],
+    hist_empresas: [...new Set(pagos.map(p => p.legajo))].map(l => ({ ID_EMPLEADO: l, FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: '', ID_EMPRESA: empresas[l] || 'BA' })) }) });
+  const sin = (l, dia = DIA) => pago(l, dia, { 1003: 900000, 6005: 99000 }, { SUELDO: 900000, TOT_JUB: 99000 });
+  const SUR = { 4: 'TF', 5: 'TF', 6: 'TF' };
+  const r = correrCentro([...EN_REGLA, sin('4'), sin('5'), pago('6', DIA, recibo(800000), tomado(800000))], { empresas: SUR });
+  assert('el centro sin cálculo de Ganancias: no se marca, y la nota dice cuál es y quiénes son', !r.marcadas.length && /A 2 legajos Ganancias no le tomó nada.*«TF».*confirmá que sean de ése\. Son 4, 5\./.test(r.notas), [r.marcadas, r.notas]);
+  assert('los totales de control son de los comparados', /Totales de los 4 legajos comparados, liquidado y tomado: Bruto, 5\.300\.000,00 y 5\.300\.000,00/.test(r.notas), r.notas);
+  assert('no cuentan como controlados: el porcentaje del semáforo es sobre los comparados', r.res.conteos.evaluados === 4, r.res.conteos);
+  const muchos = correrCentro([...EN_REGLA, ...Array.from({ length: 12 }, (_, i) => sin(String(20 + i)))], { empresas: Object.fromEntries(Array.from({ length: 12 }, (_, i) => [20 + i, 'TF'])) });
+  assert('la nota los lista a todos, aunque sean muchos', /Son 20, 21, .*, 31\./.test(muchos.notas) && !/ más\./.test(muchos.notas.split('Son 20')[1].split('\n')[0]), muchos.notas);
+  const otra = correrCentro([...EN_REGLA, sin('4'), sin('5'), sin('7')], { empresas: SUR });
+  assert('el que no tiene Ganancias en una empresa donde a los demás sí les tomó, se marca', otra.marcadas.length === 1 && otra.marcadas[0].legajo === '7', otra.marcadas);
+  const antes = correrCentro([...EN_REGLA, sin('4'), sin('5'), sin('6'), pago('6', '2026-10-25', recibo(800000), tomado(800000))], { empresas: SUR });
+  assert('al que Ganancias le tomó algo en otro mes se lo marca', antes.marcadas.length === 1 && antes.marcadas[0].legajo === '6', antes.marcadas);
+  for (const [que, formula] of [['la fórmula no corta por centro', 'acaba(@5001)'], ['el corte está en un comentario', "' si @223 = \"TF\" entonces acaba(0)\n acaba(@5001)"]]) {
+    const x = correrCentro([...EN_REGLA, sin('4'), sin('5')], { empresas: SUR, formula });
+    assert(`si ${que}, se marcan los dos`, x.marcadas.length === 2, x.marcadas);
+  }
+}
+
+{
+  // Una base llama «Total Mensual Ded Sindicales» al total de la cuota sindical.
+  const base = { ...BASE, totales: BASE.totales.map(t => (t.ID_TOTAL === '29' ? { ...t, N_TOTAL: 'Total Mensual Ded Sindicales' } : t)) };
+  const r = correr(con(pago('2', DIA, recibo(2000000, { 8526: 40000 }), tomado(2000000, { TOT_OTRAS_DED: 40000 }))), { base });
+  assert('la cuota sindical se compara también con ese nombre del total', !r.marcadas.length && /Cuota sindical, 40\.000,00 y 40\.000,00/.test(r.notas), [r.marcadas, r.notas]);
 }
 
 console.log(`\n${ok} OK, ${fail} con error`);

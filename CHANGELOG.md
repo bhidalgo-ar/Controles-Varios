@@ -7,6 +7,16 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(paquete-meta4): Ganancias en Tierra del Fuego y el aguinaldo de diciembre a mes vencido — 2026-12-25
+
+Apareció en un cliente de unos 270 legajos, de enero a abril de 2026 (D-200). Ganancias marcaba entre 137 y 160 legajos por mes; ahora, de 0 a 4.
+
+- **El centro de trabajo al que Meta4 no le calcula Ganancias** (Tierra del Fuego) ya no sale marcado persona por persona: es una nota con la lista, para confirmar.
+- **Cuota sindical:** se compara también en la base que llama «Total Mensual Ded Sindicales» a su total. Antes marcaba a todos los afiliados.
+- **Aporte sobre el SAC del año:** cada pago cuenta en el año de su fecha de pago de Ganancias. A mes vencido, el de diciembre es del año siguiente. Aparecen casos
+  que antes no se veían: el aporte de diciembre que la final no tomó, o que tomó dos veces.
+- **Novedades:** la que no se liquidó dice cuándo se cargó o se modificó por última vez, si fue después de la fecha del último pago.
+
 ### fix(axton): alarmas que eran del reporte y no de la nómina, y cuatro archivos que la app rechazaba — 2026-12-25
 
 - **Contribuciones y Datos bancarios con el paquete de Axton:** si a casi toda la nómina le falta el seguro de vida, o el banco y el CBU, es que el reporte no los
