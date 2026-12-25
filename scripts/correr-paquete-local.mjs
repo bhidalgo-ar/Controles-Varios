@@ -73,6 +73,11 @@ const CONTROLES = [
   ['m4p_aumento_sin_retro', M.runM4pAumentoSinRetro, M.summarizeM4pAumentoSinRetro, f => f.estimada ?? null],
   ['m4p_ganancias', M.runM4pGanancias, M.summarizeM4pGanancias, f => f.dif ?? null],
 ];
+/** Los que por ahora sólo corren con los reportes de Axton. */
+if (process.argv.includes('axton')) {
+  CONTROLES.push(['m4p_ganancias_impuesto', M.runM4pGananciasImpuesto, M.summarizeM4pGananciasImpuesto, f => f.efecto ?? null],
+    ['m4p_ganancias_variaciones', M.runM4pGananciasVariaciones, M.summarizeM4pGananciasVariaciones, f => f.dif ?? null]);
+}
 
 function salir(msg) {
   console.error(msg);

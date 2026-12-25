@@ -6163,3 +6163,20 @@ lo que Ganancias tomó.
 - **Lo que se lee de la misma tabla en los dos lados se dice que no queda controlado.** En una base es toda la cuota sindical.
 
 **Lo que se resigna:** una baja con la final pagada el mes siguiente sale marcada hasta que esté esa final. La fila lo aclara.
+
+## D-188 — Ganancias se recalcula igual para Meta4 y para Axton, y sin el F.572 no cierra en verde
+
+**Fecha:** 25/12/2026 · **Decidió:** Willy el alcance («que sean idénticos para el usuario de ambos sistemas»); la sesión, el resto.
+
+Impuesto, Variaciones y SIRADIG del Control IG de Willy entran al Paquete de Axton.
+
+- **Un solo cálculo.** Los controles leen una fila por legajo y pago con los nombres de columna de Meta4. Cada sistema arma esas filas; el control no
+  sabe de dónde vienen.
+- **La cuenta con las deducciones del propio sistema no alcanza para aprobar.** Sin el F.572 el control queda en amarillo.
+- **Lo que falta no vale cero.** Un renglón que no vino deja al legajo sin comparar, con el motivo.
+- **Dos Control de Ganancias del mismo legajo valen los dos sólo si uno arranca donde terminó el otro.** Sumarlos o elegir uno puede dar por buena
+  una retención hecha dos veces.
+- **La tabla del mes siguiente se acepta si la usa la mayoría**, y se avisa. Si la usa la minoría, se marca.
+- **El SAC teórico de Axton ya viene neto de aportes** (203 formularios reales). El Control IG los restaba otra vez; acá no.
+
+**Lo que se resigna:** un cliente que carga mal la tabla en la mayoría de los legajos sale en amarillo y no en rojo.

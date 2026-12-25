@@ -54,7 +54,7 @@ const NUMERO = {
   m4p_aportes_sac: '03', m4p_siradig: '13', m4p_cargas_familia: '14', m4p_parametros_vigencia: '19',
   m4p_novedades: '09', m4p_forzados: '11', m4p_desglosada: '22',
   m4p_contribuciones: '08', m4p_planilla_novedades: '10', m4p_ausentismo: '12', m4p_planilla_ausencias: '12 (planilla)', m4p_acreditacion: '20',
-  m4p_sac: '23', m4p_concepto_falta: '24', m4p_aumento_sin_retro: '25', m4p_ganancias: '26',
+  m4p_sac: '23', m4p_concepto_falta: '24', m4p_aumento_sin_retro: '25', m4p_ganancias: '26', m4p_ganancias_impuesto: '27', m4p_ganancias_variaciones: '28',
 };
 
 /** Los cuatro estados de `evaluarNecesidades`, en el orden de la pantalla. `marca` acompaña al color, que solo no alcanza. */
@@ -118,7 +118,7 @@ async function filesFromDrop(dataTransfer) {
 /** Dónde queda el tope de aportes de cada mes: es el mismo para todos los clientes, así que se escribe una vez por mes. */
 const TOPES_CONFIG = 'topesAportes';
 /** Los reportes de Ganancias de Axton. */
-const DE_GANANCIAS = ['conceptosGanancias', 'acumuladores', 'controlGanancias'];
+const DE_GANANCIAS = ['conceptosGanancias', 'acumuladores', 'controlGanancias', 'formulario572'];
 const ES_EXCEL = /\.(xlsx|xlsm|xls)$/i;
 
 /** @param {{ sistema?: 'meta4'|'axton' }} [opciones] de qué sistema es el paquete */
@@ -374,7 +374,8 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
   }
 
   /** Qué controles de este cliente leen un tipo de archivo del período. */
-  const quienesLeen = (kind) => controles.filter(c => (NECESIDADES[c.id]?.archivos || []).includes(kind)).map(nombreDe);
+  const lee = (c, kind) => (NECESIDADES[c.id]?.archivos || []).includes(kind) || kind in (NECESIDADES[c.id]?.archivosOpcionales || {});
+  const quienesLeen = (kind) => controles.filter(c => lee(c, kind)).map(nombreDe);
   const tiposEnUso = () => Object.keys(ARCHIVOS_PERIODO).filter(k => quienesLeen(k).length);
 
   /** El botón que abre el selector de archivos de un tipo (la etiqueta lleva adentro el <input>, así anda con el teclado). */
@@ -386,7 +387,7 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
   function htmlArchivos(est) {
     const noVan = new Set(est.filter(e => state.carga && e.estado === 'no_puede').map(e => e.ctrl.id));
     // Un archivo que sólo leen controles que este paquete no deja correr no se pide.
-    const sirve = (k) => state.archivos[k].length || controles.some(c => !noVan.has(c.id) && (NECESIDADES[c.id]?.archivos || []).includes(k));
+    const sirve = (k) => state.archivos[k].length || controles.some(c => !noVan.has(c.id) && lee(c, k));
     const tipos = tiposEnUso().filter(sirve).map(kind => {
       const def = ARCHIVOS_PERIODO[kind];
       const cargados = state.archivos[kind] || [];
@@ -595,7 +596,7 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
           <div class="paq-zona__txt file-drop__text">
             ${AXTON ? `<strong>${c ? 'Sumá más reportes' : 'Soltá acá los reportes que bajaste de Axton'}</strong> <span>${c
                 ? 'Se agregan a los que ya están. Uno con el mismo nombre reemplaza al anterior.'
-                : 'De cada mes, el Tabulado y el Totales de Concepto (Listado Tabular); del mes que controlás, también el Reporte de Legajos, el Listado de Acreditación y, para Ganancias, el Reporte de Acumuladores y el de conceptos ganancias. Se reconocen por lo que traen, no por el nombre. Se leen en tu navegador y no se guardan, sólo los resultados.'}</span>`
+                : 'De cada mes, el Tabulado y el Totales de Concepto (Listado Tabular); del mes que controlás, también el Reporte de Legajos, el Listado de Acreditación y, para Ganancias, el Reporte de Acumuladores, el de conceptos ganancias, el Control de Ganancias, la Consulta Formulario 572 y el ZIP de ARCA. Se reconocen por lo que traen, no por el nombre. Se leen en tu navegador y no se guardan, sólo los resultados.'}</span>`
               : c ? `<strong>${esc(c.carpeta || 'Paquete cargado')}</strong> <span>${Object.keys(c.tablas).length} tablas. Soltá acá cualquier otro archivo del mes, u otra carpeta para reemplazar el paquete.</span>`
               : '<strong>Soltá acá todo lo del mes</strong> <span>La carpeta del paquete (la de «Controles automáticos»), la planilla del cliente, el archivo del banco y el ZIP de ARCA, juntos o de a uno. Se leen en tu navegador y no se guardan, sólo los resultados.</span>'}
           </div>
@@ -617,7 +618,7 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
           <div class="paq-periodo">
             <label class="form-label" for="js-period">Período a controlar</label>
             <input type="month" id="js-period" class="form-input" value="${esc(state.period)}">
-            <span class="form-hint">${AXTON ? 'Arranca en el último mes con Tabulado. Podés elegir otro de los que subiste.' : 'Sale del paquete. Cambialo sólo si trae más de un mes liquidado.'}</span>
+            <span class="form-hint">${AXTON ? 'Arranca en el último mes que traen los archivos. Podés elegir otro de los que subiste.' : 'Sale del paquete. Cambialo sólo si trae más de un mes liquidado.'}</span>
           </div>
           ${AXTON ? htmlTope() : ''}
           ${htmlEmpresas()}` : ''}
@@ -764,6 +765,7 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
       for (let n = 2; vistos.has(nombre); n++) nombre = f.name.replace(/(\.[^.]*)$/, ` (${n})$1`);
       vistos.add(nombre);
       const delBanco = !ES_EXCEL.test(f.name) && ARCHIVOS_PERIODO.acreditacion.acepta.split(',').includes(`.${f.name.split('.').pop().toLowerCase()}`);
+      if (/\.zip$/i.test(f.name)) { await sumarArchivos('siradig', [{ name: nombre, arrayBuffer: () => f.arrayBuffer() }]); continue; }
       if (!ES_EXCEL.test(f.name) && !delBanco) { state.noUsados.push(nombre); continue; }
       // Uno con el mismo nombre reemplaza al anterior, haya sido lo que haya sido.
       const queda = (x) => x.nombre !== nombre;
@@ -784,8 +786,9 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
         state.archivos.acreditacion.push({ nombre, bytes, mes: leido.period });
       } else state.reportes.push(leido);
     }
-    // El mes a controlar es el último que trae Tabulado, salvo que el analista ya haya elegido otro.
-    const meses = state.reportes.filter(r => r.reporte === 'tabulado' && r.period).map(r => r.period).sort();
+    // El mes a controlar es el último que trae Tabulado (o Control de Ganancias, si no hay ninguno), salvo que el analista ya haya elegido otro.
+    const mesesDe = (rep) => state.reportes.filter(r => r.reporte === rep && r.period).map(r => r.period).sort();
+    const meses = mesesDe('tabulado').length ? mesesDe('tabulado') : mesesDe('controlGanancias');
     if (!state.periodoElegido && meses.length) state.period = meses.at(-1);
     rearmar();
     tildarLosQueYaPueden(esperaban);

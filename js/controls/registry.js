@@ -300,6 +300,8 @@ import {
   runM4pConceptoFalta, summarizeM4pConceptoFalta, renderM4pConceptoFaltaResults,
   runM4pAumentoSinRetro, summarizeM4pAumentoSinRetro, renderM4pAumentoSinRetroResults,
   runM4pGanancias, summarizeM4pGanancias, renderM4pGananciasResults,
+  runM4pGananciasImpuesto, summarizeM4pGananciasImpuesto, renderM4pGananciasImpuestoResults,
+  runM4pGananciasVariaciones, summarizeM4pGananciasVariaciones, renderM4pGananciasVariacionesResults,
   UMBRAL_NETOS_PCT, MESES_PRUEBA, MESES_SOBREGIRO, MESES_HABITUAL, columnasDe,
 } from './meta4Paquete.js';
 import {
@@ -356,6 +358,9 @@ const META4_PAQUETE = {
   // Las columnas de sus hallazgos, para el Excel que se arma sin pantalla (D-152).
   columnas: columnasDe,
 };
+// Los que por ahora sólo corren con los reportes de Axton: la pantalla «Paquete de Axton» los ofrece a cualquier cliente y
+// ninguna otra parte de la app los lista (con `sourceSystems` vacío no son de nadie).
+const SOLO_PAQUETE_AXTON = { ...META4_PAQUETE, scopeMeta: { sourceSystems: [], soloPaqueteAxton: true } };
 const META4_PAQUETE_FISCAL = { ...META4_PAQUETE, columnas: columnasFiscal };
 const NOTA_PAQUETE = 'No compara importes contra el monto de diferencia del cliente: marca o no marca un legajo con su propio criterio, y todo sale "a revisar".';
 
@@ -2255,6 +2260,50 @@ export const CONTROL_REGISTRY = {
     run: runM4pGanancias,
     summarize: summarizeM4pGanancias,
     renderResults: renderM4pGananciasResults,
+  },
+
+  m4p_ganancias_impuesto: {
+    id: 'm4p_ganancias_impuesto',
+    ...SOLO_PAQUETE_AXTON,
+    ownTolerance: { note: 'Compara a un peso. ' + NOTA_PAQUETE },
+    label: 'Ganancias: el impuesto recalculado',
+    description: 'Rehace el impuesto de cada legajo con las tablas de ARCA y con lo que declaró en el F.572, y dice en qué rubro y en qué paso se separa del que liquidó el sistema.',
+    help: {
+      what: 'Para cada legajo rehace la cuenta de Ganancias: bruto del año, aportes, deducciones, ganancia sujeta a impuesto, escala y '
+        + 'retención del mes. La hace dos veces. Primero con las deducciones que tomó el sistema, para ver si están bien las tablas, la '
+        + 'suma y el tope del 35 %. Después con las que el empleado declaró en el F.572, con el límite de cada una, y dice qué rubro '
+        + 'difiere y cuánto se retuvo de más o de menos. Es la parte «Impuesto» del Control IG.',
+      how: [
+        'Bajá de Axton el Control de Ganancias (4ta. categoría) del mes, en estado Todas y con todos los legajos. Si lo bajás por liquidación, soltá todos los archivos.',
+        'Soltá también el ZIP del F.572 que se baja de ARCA. Sin él se revisan las tablas y la cuenta, y el control queda en amarillo.',
+        'Si el mismo rubro difiere en muchos legajos, mirá primero si falta importar la última presentación: lo dice el control de SIRADIG.',
+      ],
+    },
+    run: runM4pGananciasImpuesto,
+    summarize: summarizeM4pGananciasImpuesto,
+    renderResults: renderM4pGananciasImpuestoResults,
+  },
+
+  m4p_ganancias_variaciones: {
+    id: 'm4p_ganancias_variaciones',
+    ...SOLO_PAQUETE_AXTON,
+    ownTolerance: { note: 'Marca lo que cambia más de 30 %. ' + NOTA_PAQUETE },
+    label: 'Ganancias: contra los meses anteriores',
+    description: 'Compara cada renglón de Ganancias de cada legajo contra el último mes y contra el promedio de los anteriores, y propone por qué puede haber cambiado.',
+    help: {
+      what: 'Mira si lo que Ganancias tomó este mes es razonable para esa misma persona: bruto, SAC presunto, aportes, deducciones, '
+        + 'cargas de familia, impuesto determinado y retención. Marca lo que cambia más de 30 % contra el último mes con dato o contra '
+        + 'el promedio de los meses anteriores, y propone una causa posible: cambió el bruto, un concepto, las cargas de familia, el '
+        + 'F.572, o uno de los meses tuvo aguinaldo. Que algo se marque no quiere decir que esté mal. Es la parte «Variaciones» del Control IG.',
+      how: [
+        'Bajá de Axton el Control de Ganancias (4ta. categoría) del mes y el de uno o más meses anteriores del mismo año. Con tres o más también se compara contra el promedio.',
+        'Con el Totales de Concepto de esos meses y el Reporte de conceptos ganancias, dice además qué concepto cambió.',
+        'Empezá por los que no tienen una causa posible.',
+      ],
+    },
+    run: runM4pGananciasVariaciones,
+    summarize: summarizeM4pGananciasVariaciones,
+    renderResults: renderM4pGananciasVariacionesResults,
   },
 
   m4p_contribuciones: {

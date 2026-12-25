@@ -1323,6 +1323,15 @@ de arriba en «Paquete Meta4».
 | PGI 12/2025 | Marca cinco bajas de diciembre por el aporte sobre el SAC, y lista el 3316 para revisar | Marca a los que siguen |
 | Uno de esos cinco, contra Meta4 | El aporte sobre el SAC está descontado y no figura en el acumulado de Ganancias | Figura tomado en otro pago |
 
+**Ganancias recalculado, contra los meses anteriores, y SIRADIG (D-188), nuevo al 2026-12-25.** Hace falta el ZIP del F.572 de Piano o de Florida.
+
+| Probá | Está bien si | Está mal si |
+| --- | --- | --- |
+| Los Control de Ganancias de Piano 09, 10 y 11/2026, sin el ZIP | El impuesto recalculado mira 22 legajos, sin diferencias, en amarillo porque falta el F.572 | Marca alguno, o sale en verde |
+| Lo mismo con el ZIP del F.572 | Los que marca tienen en ARCA otra deducción que en Axton | El importe declarado no es el del formulario |
+| Contra los meses anteriores, Piano 11/2026 | 14 de 22 marcados, con la causa posible | Una causa que no es |
+| SIRADIG con la Consulta Formulario 572 y el ZIP | Sólo marca lo que en Axton está distinto de ARCA | Marca a todos |
+
 **Lo que espera una decisión.** Spec `importador-paquete-axton.md` §7.
 
 ## 11 · Lo que NO deja nada para probar (para que no lo busques)

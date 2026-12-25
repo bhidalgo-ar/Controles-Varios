@@ -35,7 +35,8 @@
 
 import { comoLlego, fechaPaquete, numPaquete } from '../parsers/meta4PaqueteParser.js';
 import { legajosDeFilas } from './consolidate.js';
-import { readSiradigZip, choosePresentations, totalByType, totalOtherJobs, onlyDigits, AVISOS_XML } from '../parsers/siradigXmlParser.js';
+import { totalByType, totalOtherJobs, onlyDigits, AVISOS_XML } from '../parsers/siradigXmlParser.js';
+import { presentacionesDelZip } from './siradigZip.js';
 import { RUBROS_SIRADIG, COLS_SIN_RUBRO, OTROS_EMPLEOS, NO_DEDUCIBLE_POR_ANIO, PARENTESCOS_ARCA, LETRAS_META4, NOMBRE_CATEGORIA,
   CARGAS_POR_ANIO, expectedDependents } from './siradigArca.js';
 import { legajosDudosos, textoVariasSociedades } from './meta4PaqueteSociedades.js';
@@ -699,6 +700,7 @@ function runM4pAportesSacCalculo(_primaryRows, _tabRows, mapping) {
 const T_SIR = {
   presVieja: 'Importó una presentación vieja',
   posterior: 'Posterior a la importación: reimportar',
+  faltaUltima: 'Falta importar la última presentación',
   retrocedio: 'La importación retrocedió respecto de la anterior',
   mismoDia: 'Posible rectificación del mismo día',
   importe: 'Importe distinto',
@@ -730,38 +732,6 @@ const numSir = (v) => numPaquete(v);
 /** ¿Las dos cifras son la misma, a un peso? (D-036 del Control IG: es una copia, no una medición con margen). */
 const estadoPlata = (dif) => (Math.abs(dif) <= TOL_PESO + EPS ? 'ok' : 'dif');
 
-/**
- * Lee los ZIP del F.572 cargados como archivo del período y elige una
- * presentación por CUIL (la de número más alto, juntando todos los ZIP). Sólo
- * las del año controlado. Se arma una vez por lista de archivos y año.
- */
-const cacheZips = new WeakMap();
-function presentacionesDelZip(archivos, anio) {
-  const lista = archivos || [];
-  if (!cacheZips.has(lista)) cacheZips.set(lista, new Map());
-  const porAnio = cacheZips.get(lista);
-  if (porAnio.has(anio)) return porAnio.get(anio);
-  const todas = [], errores = [];
-  let leidos = 0, xmls = 0, otroAnio = 0, sinFecha = 0;
-  for (const a of lista) {
-    let z;
-    try { z = readSiradigZip(a.bytes); }
-    catch (err) { errores.push(`${a.nombre}: ${err.message}`); continue; }
-    leidos++;
-    xmls += z.files;
-    if (!z.downloadDate) sinFecha++;
-    for (const e of z.errors) errores.push(`${a.nombre} › ${e}`);
-    for (const pr of z.presentations) {
-      if (pr.year !== null && pr.year !== anio) { otroAnio++; continue; }
-      todas.push(pr);
-    }
-  }
-  const { byCuil, duplicates } = choosePresentations(todas);
-  const out = { porCuil: byCuil, duplicados: duplicates, errores, leidos, xmls, otroAnio, sinFecha };
-  porAnio.set(anio, out);
-  return out;
-}
-
 /** Filas de una tabla del SIRADIG por legajo, sólo del año controlado (si la tabla trae ANIO). */
 function importadoPorLegajo(p, tabla, anio) {
   const out = new Map();
@@ -783,7 +753,7 @@ function importadoPorLegajo(p, tabla, anio) {
 function ultimaImportacion(filas) {
   const orden = (r) => `${txt(r.FEC_PROCESO)}|${txt(r.FEC_ULT_PRES)}`;
   const xs = [...filas].sort((a, b) => (orden(a) < orden(b) ? 1 : orden(a) > orden(b) ? -1 : 0));
-  const importes = (r) => [...Object.values(RUBROS_SIRADIG).flatMap(x => x.cols), ...COLS_SIN_RUBRO].map(c => numSir(r[c]) || 0).join('|');
+  const importes = (r) => [...Object.values(RUBROS_SIRADIG).flatMap(x => x.cols), ...COLS_SIN_RUBRO].map(c => numSir(r[c]) || 0).join('|') + JSON.stringify(r.SIN_RUBRO || '');
   return { row: xs[0] || null, varias: xs.length > 1, dudosa: xs.some(r => orden(r) === orden(xs[0]) && importes(r) !== importes(xs[0])) };
 }
 
@@ -877,7 +847,7 @@ function cruceSiradig(mapping) {
     const out = { importada: fm, procesada: fp, retrocedio: !!(fm && fa && fa > fm), anterior: fa, igual: false, motivoSin: null, estado: 'ok', obs: '' };
     if (!x.date || !fm) Object.assign(out, { estado: 'sin', obs: T_SIR.noAplica });
     else if (x.date === fm) out.igual = true;
-    else if (x.date > fm) Object.assign(out, { estado: 'dif', obs: fp && x.date > fp ? T_SIR.posterior : T_SIR.presVieja });
+    else if (x.date > fm) Object.assign(out, { estado: 'dif', obs: !todas.some(r => 'FEC_PROCESO' in r) ? T_SIR.faltaUltima : fp && x.date > fp ? T_SIR.posterior : T_SIR.presVieja });
     else Object.assign(out, { estado: 'sin', obs: x.zipDate && fp && x.zipDate < fp ? T_SIR.zipViejo : T_SIR.masNueva, motivoSin: T_SIR.presDistintas });
     return out;
   };
@@ -1011,7 +981,9 @@ function runM4pSiradigCalculo(_primaryRows, _tabRows, mapping) {
       // La presentación
       const cmpPres = { rubro: 'Presentación', arca: textoPres(x), meta4: pres.importada };
       if (pres.estado === 'dif') {
-        dif(pres.obs, pres.obs === T_SIR.posterior
+        dif(pres.obs, pres.obs === T_SIR.faltaUltima
+          ? `El ZIP trae la presentación del ${x.date} y Meta4 quedó con la del ${pres.importada}. Falta importar la última.`
+          : pres.obs === T_SIR.posterior
           ? `El empleado presentó el ${x.date}, después de la importación (procesada el ${pres.procesada}): Meta4 quedó con la del ${pres.importada}. Falta reimportar.`
           : `El ZIP trae la presentación del ${x.date} y Meta4 quedó con la del ${pres.importada}, aunque se importó después (${pres.procesada || '[FALTA: fecha de proceso]'}).`, cmpPres);
       } else if (pres.estado === 'sin') {
@@ -1025,7 +997,7 @@ function runM4pSiradigCalculo(_primaryRows, _tabRows, mapping) {
       const tot = totalByType(x), { row, varias, dudosa } = ultimaImportacion(m.ded);
       if (varias) cuenta.variasImportaciones++;
       if (dudosa) {
-        sin(T_SIR.importacionRepetida, `Meta4 tiene ${m.ded.length} filas de deducciones de ${anio} para el legajo y las más nuevas tienen la misma fecha de proceso: no se sabe cuál vale. Los importes se compararon contra una de ellas.`);
+        sin(T_SIR.importacionRepetida, `Meta4 tiene ${m.ded.length} filas de deducciones de ${anio} para el legajo y las más nuevas tienen la misma fecha: no se sabe cuál vale. Los importes se compararon contra una de ellas.`);
       }
       const noDedAviso = new Set();
       for (const [tipo, rub] of Object.entries(RUBROS_SIRADIG)) {
@@ -1042,7 +1014,7 @@ function runM4pSiradigCalculo(_primaryRows, _tabRows, mapping) {
           const d = round2(vx - vm);
           if (estadoPlata(d) === 'dif') {
             dif(pres.igual ? T_SIR.mismoDia : T_SIR.importe,
-              `${nombre}: declarado en ARCA ${pesos(vx)}, importado en Meta4 ${pesos(vm)} (${rub.cols.join(' + ')}).`
+              `${nombre}: declarado en ARCA ${pesos(vx)}, importado en Meta4 ${pesos(vm)} (${rub.cols.map(c => row.NOMBRES?.[c] ?? c).join(' + ')}).`
               + (pres.igual ? ' La fecha de presentación es la misma: puede ser una rectificación del mismo día.' : ''), { ...datos, dif: d, importe: d });
           }
         }
@@ -1060,6 +1032,8 @@ function runM4pSiradigCalculo(_primaryRows, _tabRows, mapping) {
           if (noCero(v)) sin(T_SIR.columnaSinRubro, `Meta4 tiene ${pesos(v)} en la columna ${col}, que no tiene un rubro del F.572 medido.`, { rubro: `Columna ${col}`, meta4: v });
         }
       }
+      const aparte = Object.entries(row?.SIN_RUBRO || {});
+      if (aparte.length) sin(T_SIR.columnaSinRubro, `Meta4 tiene importes que este control no compara: ${aparte.map(([c, v]) => `${c} ${pesos(v)}`).join(', ')}.`, { rubro: `Renglones ${aparte.map(([c]) => c).join(', ')}` });
       if (noDedAviso.size) aviso(T_SIR.noDeducible, `Declaró ${[...noDedAviso].join(', ')}, que en ${anio} no se deduce. El control igual compara lo importado.`);
       const mesesMal = [...new Set(x.deductions.filter(d => d.notices.includes(AVISOS_XML.mesesNoSuman)).map(d => d.type))];
       if (mesesMal.length) aviso(AVISOS_XML.mesesNoSuman, `En el XML, el detalle por mes no suma el total del año en el tipo ${mesesMal.join(', ')}.`);
@@ -1108,7 +1082,7 @@ function runM4pSiradigCalculo(_primaryRows, _tabRows, mapping) {
     + 'si Meta4 tiene una presentación más nueva que la del ZIP, no se compara (hay que conseguir la bajada que se usó).');
   notas.push(`${cuenta.coinciden} coinciden, ${cuenta.conDiferencia} con diferencia, ${cuenta.sinComparar} sin comparar, ${cuenta.unSoloLado} de un solo lado (ZIP o Meta4), ${cuenta.otroAgente} con otro agente de retención.`);
   if (cuenta.variasImportaciones) {
-    notas.push(`${plural(cuenta.variasImportaciones, 'legajo tiene', 'legajos tienen')} más de una importación de deducciones de ${anio} en Meta4: se comparó la de fecha de proceso más nueva.`);
+    notas.push(`${plural(cuenta.variasImportaciones, 'legajo tiene', 'legajos tienen')} más de una importación de deducciones de ${anio} en Meta4: se comparó la de fecha más nueva.`);
   }
   if (!noDed) notas.push(`[FALTA: lista de lo que no se deduce en ${anio}] No se avisa qué rubros declarados no se deducen ese año.`);
   const conLegajo = personas.filter(P => P.legajo !== null);
@@ -1834,14 +1808,15 @@ export function columnasFiscal(results) {
     cell: f => esc(typeof f[key] === 'number' ? fmtNum(f[key]) : f[key] ?? '—'),
     csv: f => (typeof f[key] === 'number' ? fmtNum(f[key]) : f[key] ?? ''), ...extra });
   if (id === 'm4p_siradig') {
+    const SISTEMA = results.sistema === 'axton' ? 'Axton' : 'Meta4';
     return [{ ...legajo, cell: f => esc(f.legajo || f.quien || '—'), csv: f => f.legajo || f.quien || '' },
       texto('caso', 'Caso', 'Comparación'),
       texto('rubro', 'Rubro', 'Comparación'),
       mixto('arca', 'Declarado en ARCA', 'Comparación', { sub: 'F.572, total del año' }),
-      mixto('meta4', 'Importado en Meta4', 'Comparación'),
-      num('dif', 'Diferencia', 'Comparación', { close: true, sub: 'ARCA − Meta4' }),
+      mixto('meta4', `Importado en ${SISTEMA}`, 'Comparación'),
+      num('dif', 'Diferencia', 'Comparación', { close: true, sub: `ARCA − ${SISTEMA}` }),
       texto('presentacion', 'Presentación del ZIP', 'Presentación', { sub: 'número y fecha' }),
-      texto('importada', 'Presentación importada', 'Presentación', { close: true, sub: 'fecha en Meta4' }),
+      texto('importada', 'Presentación importada', 'Presentación', { close: true, sub: `fecha en ${SISTEMA}` }),
       obs];
   }
   if (id === 'm4p_cargas_familia') {
@@ -1886,8 +1861,8 @@ function renderResumenTab(panel, results) {
   if (id === 'm4p_siradig') {
     tiles.push({ label: 'Presentaciones en el ZIP', value: results.presentaciones, sub: 'una por empleado, la más nueva' });
     tiles.push({ label: 'Coinciden', value: results.cuenta.coinciden, sub: 'presentación y rubros' });
-    if (results.cuenta.sinComparar) tiles.push({ label: 'Sin poder comparar', value: results.cuenta.sinComparar, sub: 'Meta4 tiene otra presentación que el ZIP', tone: 'warn' });
-    if (results.cuenta.unSoloLado) tiles.push({ label: 'De un solo lado', value: results.cuenta.unSoloLado, sub: 'en el ZIP o en Meta4, no en los dos', tone: 'warn' });
+    if (results.cuenta.sinComparar) tiles.push({ label: 'Sin poder comparar', value: results.cuenta.sinComparar, sub: 'el motivo está en cada fila', tone: 'warn' });
+    if (results.cuenta.unSoloLado) tiles.push({ label: 'De un solo lado', value: results.cuenta.unSoloLado, sub: `en el ZIP o en ${results.sistema === 'axton' ? 'Axton' : 'Meta4'}, no en los dos`, tone: 'warn' });
   }
   if (id === 'm4p_cargas_familia') {
     tiles.push({ label: 'Cargas declaradas en ARCA', value: results.familiares, sub: results.finales ? `${results.finales} en liquidación final` : 'cónyuge e hijos' });

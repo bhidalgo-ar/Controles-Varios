@@ -58,6 +58,8 @@ import {
 } from './meta4PaqueteHaberes.js';
 import { TITULOS_GANANCIAS, COLUMNAS_GANANCIAS } from './axtonGanancias.js';
 import { NECESIDADES_GANANCIAS, calcularGananciasDelPaquete } from './meta4Ganancias.js';
+import { NECESIDADES_IMPUESTO, TITULOS_IMPUESTO, COLUMNAS_IMPUESTO, calcularImpuesto } from './gananciasImpuesto.js';
+import { NECESIDADES_VARIACIONES, TITULOS_VARIACIONES, COLUMNAS_VARIACIONES, calcularVariaciones } from './gananciasVariaciones.js';
 import { resumenStats, resumenPorLegajo } from './resumenStats.js';
 import { renderResumenDetalle, renderVerdict, renderTiles, renderIssues, renderChecks } from '../ui/resultBlocks.js';
 import { renderPlanillaPanel } from '../ui/planillaPanel.js';
@@ -953,6 +955,8 @@ export const NECESIDADES = {
   ...NECESIDADES_ACREDITACION,
   ...NECESIDADES_HABERES,
   ...NECESIDADES_GANANCIAS,
+  ...NECESIDADES_IMPUESTO,
+  ...NECESIDADES_VARIACIONES,
 };
 
 /** Lo que necesita un control según de qué sistema es la carga: `enAxton` es para el que lee otra cosa con los reportes de Axton. */
@@ -999,6 +1003,7 @@ export function evaluarNecesidades(controlId, carga, paquete, period, archivos =
   const nec = necesidadesDe(controlId, carga?.sistema);
   if (!nec) return { estado: 'no_puede', motivos: [`no hay definición de qué necesita el control ${controlId}`], sinMirar: [], pide: [], faltanArchivos: [], pedirDeNuevo: false };
   const sinMirar = opcionalesFaltantes(nec, carga, paquete);
+  for (const [a, sinEl] of Object.entries(nec.archivosOpcionales || {})) if (!(archivos?.[a] || []).length) sinMirar.push(sinEl);
   const motivos = [];
   const motivosNeto = [];
   const faltanArchivos = [];
@@ -2932,6 +2937,9 @@ export const runM4pConceptoFalta = deOtroArchivo('m4p_concepto_falta', calcularC
 export const runM4pAumentoSinRetro = deOtroArchivo('m4p_aumento_sin_retro', calcularAumentoSinRetro);
 // 26: el mismo control con los reportes de Axton (D-186) y con el paquete de Meta4 (D-187).
 export const runM4pGanancias = deOtroArchivo('m4p_ganancias', calcularGananciasDelPaquete);
+// 27 y 28: el mismo cálculo para los dos sistemas; por ahora sólo Axton arma las filas que leen (D-188).
+export const runM4pGananciasImpuesto = deOtroArchivo('m4p_ganancias_impuesto', calcularImpuesto);
+export const runM4pGananciasVariaciones = deOtroArchivo('m4p_ganancias_variaciones', calcularVariaciones);
 
 // ── summarize: uno para todos ───────────────────────────────────────────
 
@@ -2952,6 +2960,8 @@ const TITULOS = {
   ...TITULOS_ACREDITACION,
   ...TITULOS_HABERES,
   ...TITULOS_GANANCIAS,
+  ...TITULOS_IMPUESTO,
+  ...TITULOS_VARIACIONES,
 };
 
 /** "Específico del cliente": un renglón por parámetro que el control usó con un valor distinto del de la norma. */
@@ -3091,6 +3101,8 @@ export const summarizeM4pSac = summarizeM4p;
 export const summarizeM4pConceptoFalta = summarizeM4p;
 export const summarizeM4pAumentoSinRetro = summarizeM4p;
 export const summarizeM4pGanancias = summarizeM4p;
+export const summarizeM4pGananciasImpuesto = summarizeM4p;
+export const summarizeM4pGananciasVariaciones = summarizeM4p;
 
 // ── Pantalla de resultados ───────────────────────────────────────────────────
 
@@ -3110,7 +3122,7 @@ export function columnasDe(results) {
   const obs = { key: 'obs', label: 'Observación', band: 'Revisión', cell: f => esc(f.obs || '—'), csv: f => f.obs || '' };
   const sug = { key: 'sugerencia', label: 'Sugerencia del control', band: 'Revisión', close: true,
     cell: f => esc(SUGERENCIA[f.sugerencia] || '—'), csv: f => SUGERENCIA[f.sugerencia] || '' };
-  for (const tabla of [COLUMNAS_ENTREGABLES, COLUMNAS_CONTRIBUCIONES, COLUMNAS_AUSENTISMO, COLUMNAS_PLANILLAS, COLUMNAS_ACREDITACION, COLUMNAS_HABERES, COLUMNAS_GANANCIAS]) {
+  for (const tabla of [COLUMNAS_ENTREGABLES, COLUMNAS_CONTRIBUCIONES, COLUMNAS_AUSENTISMO, COLUMNAS_PLANILLAS, COLUMNAS_ACREDITACION, COLUMNAS_HABERES, COLUMNAS_GANANCIAS, COLUMNAS_IMPUESTO, COLUMNAS_VARIACIONES]) {
     if (tabla[id]) return tabla[id]({ legajo, obs, sug });
   }
   if (id === 'm4p_netos') {
@@ -3360,3 +3372,5 @@ export const renderM4pSacResults = renderM4p;
 export const renderM4pConceptoFaltaResults = renderM4p;
 export const renderM4pAumentoSinRetroResults = renderM4p;
 export const renderM4pGananciasResults = renderM4p;
+export const renderM4pGananciasImpuestoResults = renderM4p;
+export const renderM4pGananciasVariacionesResults = renderM4p;

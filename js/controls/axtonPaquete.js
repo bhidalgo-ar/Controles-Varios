@@ -19,7 +19,8 @@
 import { makeLegajoKey } from '../utils/legajo.js';
 import { leerLiquidacion, mesTxt } from '../parsers/axtonPaqueteParser.js';
 import { necesidadesDe, META4_ANCLAS, evaluarNecesidades } from './meta4Paquete.js';
-import { ES_SAC } from './axtonGanancias.js';
+import { ES_SAC, renglonesDelConcepto } from './axtonGanancias.js';
+import { tigDeAxton } from './axtonGananciasTig.js';
 
 /** Qué suma cada grupo de Axton. */
 const GRUPOS = [[/^remunerativ/, 'rem'], [/^exent/, 'exe'], [/^retenci/, 'ret'], [/^salario familiar/, 'exe'], [/^patronal/, 'pat']];
@@ -65,8 +66,7 @@ const ID_NETO = '9000';
 /** Los controles que ningún reporte de los que se leen alcanza a cubrir: control → qué falta. */
 export const TODAVIA_NO_AXTON = {
   m4p_aportes_sac: 'los días trabajados del semestre no salen en ninguno de los reportes que se leen',
-  m4p_siradig: 'todavía no se lee lo que Axton tiene cargado del SIRADIG',
-  m4p_cargas_familia: 'todavía no se leen las cargas de familia de Axton',
+  m4p_cargas_familia: 'la Consulta Formulario 572 de Axton trae cuántos familiares hay y no cuáles; el importe que se dedujo se comprueba en «Ganancias: el impuesto recalculado»',
   m4p_parametros_vigencia: 'ninguno de los reportes que se leen trae desde cuándo vale cada parámetro',
   m4p_novedades: 'todavía no se lee la Consulta de novedades de Axton',
   m4p_planilla_novedades: 'todavía no se lee la Consulta de novedades de Axton',
@@ -81,6 +81,7 @@ const SALVEDADES_AXTON = {
   m4p_bancarios: ['toma a todos como que cobran por transferencia, porque el Tabulado no trae la forma de cobro'],
   m4p_negativos: ['mira los totales del recibo, no los acumuladores de Axton'],
   m4p_contribuciones: ['marca lo que cambió de un mes al otro; no recalcula la ART ni los aportes sindicales'],
+  m4p_siradig: ['no compara cuántos familiares hay cargados: el importe de las cargas de familia se comprueba en «Ganancias: el impuesto recalculado»', 'no dice si se importó antes o después de cada presentación, porque Axton no trae la fecha de importación'],
   m4p_acreditacion: ['si el archivo es el Listado de Acreditación de Axton, prueba lo que se mandó a pagar y no lo que pagó el banco'],
 };
 /** Con qué dato de Axton se arma cada tabla que puede faltar. */
@@ -93,7 +94,11 @@ const FALTA_TABLA = {
   ganancias_liquidado: 'el Totales de Concepto del mes, con todos los conceptos',
   ganancias_conceptos: 'el Reporte de conceptos ganancias (uno por cliente)',
   ganancias_tomado: 'el Reporte de Acumuladores del mes, o el Control de Ganancias',
+  ganancias_tig: 'el Control de Ganancias del mes, de todos los legajos',
+  siradig_deducciones: 'la Consulta Formulario 572', empleados: 'el CUIL de cada legajo (el Tabulado o la Consulta Formulario 572)',
 };
+/** Renglón de Ganancias en Axton → la columna que mira cada control. */
+const RENGLON_TIG = { 1100: 'TOT_CON_IMP', 1101: 'TOT_CON_IMP', 1107: 'TOT_CON_IMP', 1120: 'TOT_JUBILACION', 1121: 'TOT_OTRAS_DED', 1122: 'TOT_OBRA_SOC', 1150: 'IMPUESTO' };
 /** Los parámetros del cliente que valen igual en Axton. Los demás nombran conceptos, columnas o empresas de Meta4. */
 export const PARAMETROS_EN_AXTON = ['umbral_neto_pct', 'tope_proporcional_ingreso_baja', 'acredita_por_cuil'];
 
@@ -149,6 +154,7 @@ export function armarTablasAxton({ meses, legajos = null, ganancias = null }, { 
   const personas = new Map();             // clave de legajo → { legajo, cuil, fases: Map(ingreso → egreso) }
   const cuentas = new Map();              // clave de legajo → [{ pago, period, cbu, banco }]
   const liquidado = [];                   // el mes controlado, para Ganancias: { legajo, codigo, importe }, y una fila sin código por recibo
+  const porMes = [];                       // todos los meses: { legajo, pago, codigo, importe }, para decir qué concepto cambió en Ganancias
   let sinCerrar = null;                   // del mes controlado: { recibos, de }, los que no suman lo que dice el Tabulado
 
   const persona = (legajo) => {
@@ -296,6 +302,7 @@ export function armarTablasAxton({ meses, legajos = null, ganancias = null }, { 
       sumar('T_REM', rec.rem - (detalle.get(rec) || []).reduce((t, d) => t + (sac.has(d.cod) ? d.imp || 0 : 0), 0));
       for (const d of detalle.get(rec) || []) {
         sumar(`C${d.cod}`, d.imp);
+        if (d.imp) porMes.push({ legajo: rec.legajo, pago, codigo: d.cod, importe: d.imp });
         if (m.period === period && d.imp) liquidado.push({ legajo: rec.legajo, codigo: d.cod, importe: d.imp });
         if (conObraSocial.has(d.cod)) sumar('T_EXE_OS', d.imp);
         if (CON_ALICUOTA.has(d.cod)) alicuota(`P${d.cod}`, d.cant);
@@ -402,6 +409,7 @@ export function armarTablasAxton({ meses, legajos = null, ganancias = null }, { 
     tablas.hist_empresas = conFase.map(p => ({ ID_EMPLEADO: p.legajo, FEC_INICIO: [...p.fases.keys()].sort()[0], FEC_FIN: '', ID_EMPRESA: '1', ID_SOCIEDAD: '1' }));
     if (!legajos) avisos.push('No vino el Reporte de Legajos: no se ve a quien ingresó y no tuvo ningún recibo, ni la baja que no salió en un recibo.');
   }
+  for (const f of ganancias?.formulario572?.filas || []) persona(f.legajo).cuil ||= f.cuil;
   const conCuil = [...personas.values()].filter(p => p.cuil);
   if (conCuil.length) tablas.empleados = conCuil.map(p => ({ ID_EMPLEADO: p.legajo, CUIL: p.cuil }));
 
@@ -452,8 +460,36 @@ export function armarTablasAxton({ meses, legajos = null, ganancias = null }, { 
   if (ganancias?.conceptosGanancias) {
     tablas.ganancias_conceptos = ganancias.conceptosGanancias.filas.map(c => ({ ...c, grupo: grupoDe(c.grupo), bajado: ganancias.conceptosGanancias.fecha }));
   }
-  const tomado = ganancias?.acumuladores || ganancias?.control[period];
+  // Con más de un formulario por legajo no se sabe si el último incluye a los otros: para lo tomado en el mes hace falta el de acumuladores.
+  const repetidos = ganancias?.control[period]?.repetidos || [];
+  if (!ganancias?.acumuladores && repetidos.length) {
+    noCorren.m4p_ganancias = `el Control de Ganancias trae más de un formulario de un mismo legajo (${lista(repetidos, 5)}): para éste hace falta el Reporte de Acumuladores del mes`;
+  }
+  const tomado = ganancias?.acumuladores || (repetidos.length ? null : ganancias?.control[period]);
   if (tomado) tablas.ganancias_tomado = tomado.filas.map(f => ({ ...f, fuente: ganancias.acumuladores ? 'acumuladores' : 'control' }));
+
+  if (ganancias?.control[period]) {
+    const fechas = (legajo) => {
+      const [alta, baja] = [...(personas.get(keyFn(legajo))?.fases || [])].sort(([a], [b]) => a.localeCompare(b)).at(-1) || [];
+      return { alta: alta || null, baja: baja || null };
+    };
+    const tig = tigDeAxton(ganancias.control, { keyFn, fechas });
+    tablas.ganancias_tig = tig.filas;
+    avisos.push(...tig.avisos);
+    if (ganancias.conceptosGanancias) {
+      const destino = new Map(ganancias.conceptosGanancias.filas.map(c => [c.codigo, renglonesDelConcepto({ ...c, grupo: grupoDe(c.grupo) })]));
+      tablas.ganancias_tnm = porMes.map(x => ({ legajo: x.legajo, fec_pago: x.pago, fec_imputacion: x.pago, codigo: x.codigo, nombre: catalogo.get(x.codigo)?.nombre || '',
+        tipo: ['rem', 'exe'].includes(catalogo.get(x.codigo)?.grupo) ? 'H' : 'D', renglon: (destino.get(x.codigo) || []).map(r => RENGLON_TIG[r]).find(Boolean) || null,
+        es_sac: ES_SAC.test(catalogo.get(x.codigo)?.nombre || ''), importe: x.importe }));
+    }
+  }
+  if (ganancias?.formulario572) {
+    const { anios } = ganancias.formulario572, otros = anios.filter(a => a !== period.slice(0, 4));
+    if (!anios.includes(period.slice(0, 4))) noCorren.m4p_siradig = `la Consulta Formulario 572 es de ${anios.join(' y ') || 'un año que no dice'} y el mes controlado es de ${period.slice(0, 4)}`;
+    else if (otros.length) avisos.push(`La Consulta Formulario 572 trae también filas de ${otros.join(' y ')}: no se usan.`);
+    tablas.siradig_deducciones = ganancias.formulario572.deducciones;
+    tablas.siradig_retenciones = ganancias.formulario572.retenciones;
+  }
 
   const porRango = [...catalogo].filter(([, c]) => c.porRango).map(([cod]) => cod);
   if (porRango.length) avisos.push(`Conceptos que sólo se vieron en un Tabulado (sin grupo): se clasificaron por el rango de su número y así cierran o no contra los totales del recibo: ${lista(porRango, 30)}.`);

@@ -2,7 +2,8 @@
 //
 //   · Reporte de conceptos ganancias: a qué acumulador manda Axton cada concepto. Uno por cliente.
 //   · Reporte de Acumuladores: lo que Ganancias tomó de cada legajo. No dice de qué mes es.
-//   · Control de Ganancias (4ta. categoría): lo mismo, un formulario por legajo, con el mes.
+//   · Control de Ganancias (4ta. categoría): lo mismo, un formulario por legajo, con el mes. Renglón por renglón lo lee
+//     `axtonFormularioGanancias.js`.
 //
 // Acá sólo se leen. A dónde tenía que ir cada importe lo decide `js/controls/axtonGanancias.js`.
 // Ver specs/importador-paquete-axton.md.
@@ -10,6 +11,7 @@
 import { toNum } from '../utils/currency.js';
 import { parseAcumuladores } from './acumuladoresParser.js';
 import { unreadableText } from './importesIlegibles.js';
+import { leerFormulariosGanancias } from './axtonFormularioGanancias.js';
 
 const norm = (v) => String(v ?? '').replace(/\u00a0/g, ' ').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
   .toLowerCase().replace(/\s+/g, ' ').trim();
@@ -98,9 +100,11 @@ const RETENCION = '1150';
 /**
  * Lo que Ganancias tomó en el mes: la columna «Actual» de cada renglón que nombra un acumulador (Ac11xx) y, como
  * retención (1150), lo que el formulario dice que hay que retener. Un renglón en cero también sale: dice que el reporte lo mira.
- * Dos formularios del mismo legajo cortan: en Piano 11/2026 el de la mensual ya incluye el ajuste, y sumarlos lo contaría dos veces.
+ * `repetidos`: los legajos con más de un formulario. En Piano 11/2026 el de la mensual ya incluye el ajuste, y sumarlos lo contaría dos
+ * veces: quien suma `filas` no puede usarlas.
  * @param {any[][]} rows
- * @returns {{ period: string, empresa: string|null, filas: { legajo, acumulador, nombre: string, importe: number }[] }}
+ * @returns {{ period: string, empresa: string|null, filas: { legajo, acumulador, nombre: string, importe: number }[], repetidos: string[], formularios: object[] }}
+ *   `formularios`: los de `leerFormulariosGanancias`.
  */
 export function leerControlGanancias(rows) {
   const filas = [];
@@ -134,8 +138,7 @@ export function leerControlGanancias(rows) {
   }
   if (!formularios || conColumnas !== formularios) throw new Error(`el Control de Ganancias trae ${formularios} empleados y ${conColumnas} encabezados de columnas: no se puede leer entero`);
   if (periodos.size !== 1) throw new Error(periodos.size ? `el Control de Ganancias trae más de un mes (${[...periodos].sort().join(', ')}): bajalo de a uno` : 'el Control de Ganancias no dice de qué mes es');
-  if (repetidos.size) throw new Error(`el Control de Ganancias trae más de un formulario de un mismo legajo (${[...repetidos].slice(0, 5).join(', ')}) y no se sabe si el último incluye a los otros: usá el Reporte de Acumuladores`);
   if (ilegibles.length) throw new Error(`el Control de Ganancias trae importes que no se pueden leer (${ilegibles.slice(0, 5).join('; ')})`);
   if (!filas.length) throw new Error('el Control de Ganancias no trae ningún importe del mes');
-  return { period: [...periodos][0], empresa: [...empresas].join(' y ') || null, filas };
+  return { period: [...periodos][0], empresa: [...empresas].join(' y ') || null, filas, repetidos: [...repetidos], formularios: leerFormulariosGanancias(rows) };
 }

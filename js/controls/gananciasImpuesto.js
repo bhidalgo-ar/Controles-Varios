@@ -1,0 +1,524 @@
+// gananciasImpuesto.js — Ganancias: el impuesto recalculado (`m4p_ganancias_impuesto`)
+//
+// La parte «Impuesto» del Control IG de Guille, igual para los dos sistemas: rehace la cuenta de cada persona con las tablas de
+// ARCA y dice en qué paso se separa de la del sistema (ganancia sujeta, impuesto determinado, retención del mes).
+//
+// Lo que tomó el sistema llega en `ganancias_tig`: una fila por legajo, pago e imputación, con los nombres de columna del
+// acumulado de Ganancias de Meta4. La llena el paquete de Meta4 o el lector de Axton (`axtonGananciasTig.js`): acá no se
+// nombra ningún reporte. Lo que declaró el empleado sale del ZIP del F.572, que es de ARCA.
+//
+// La cuenta se hace dos veces, y son preguntas distintas:
+//   1. con las deducciones que tomó el sistema: ¿están bien las tablas, la suma y la retención?
+//   2. con las que el empleado declaró en el F.572: ¿son esas las que tenía que tomar?
+//
+// Reglas que no se pueden perder:
+//   · Un dato que falta nunca vale cero. Un importe en null en una columna que la cuenta necesita deja a la persona sin comparar.
+//   · La primera cuenta sola nunca alcanza para dar por bueno a alguien: las deducciones salen del mismo sistema. Sin su F.572
+//     queda dicho cuántos son y el control no cierra en verde.
+//   · Cada diferencia dice en qué rubro está. La que no se puede abrir en rubros se dice así.
+//
+// Este archivo NO importa `meta4Paquete.js` (ése lo importa a éste).
+
+import { accumulatedToMonth, onlyDigits } from '../parsers/siradigXmlParser.js';
+import { RUBROS_SIRADIG, expectedDependents } from './siradigArca.js';
+import { ANUAL, GANANCIAS_POR_ANIO, deduccionesDeTabla, impuestoDeEscala } from './gananciasTablas.js';
+import { presentacionesDelZip } from './siradigZip.js';
+import { legajosDeFilas } from './consolidate.js';
+import { formatAmount as fmtNum } from '../utils/currency.js';
+
+/** A un peso: absorbe los centavos del coeficiente que usa Meta4 contra la tabla publicada. */
+const TOL = 1;
+const TOPE_RETENCION = 0.35;             // art. 7 de la RG 4003
+const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+
+const centavos = (v) => Math.round(v * 100) / 100 || 0;
+const pesos = (v) => fmtNum(centavos(v));
+const difiere = (v) => Math.abs(v) > TOL;
+const plural = (n, uno, muchos) => `${n} ${n === 1 ? uno : muchos}`;
+const lista = (xs, max = 6) => `${xs.slice(0, max).join('; ')}${xs.length > max ? `; y ${xs.length - max} más` : ''}`;
+const porNumero = (a, b) => String(a).localeCompare(String(b), 'es', { numeric: true });
+const mesDe = (fecha) => (fecha ? Number(String(fecha).slice(5, 7)) : null);
+const nombreTabla = (mes) => (mes === ANUAL ? 'la liquidación anual' : MESES[mes - 1]);
+
+/**
+ * Cada grupo de deducciones: los tipos del F.572 que lo forman y las columnas donde quedó lo que tomó el sistema.
+ * `soloAnual`: la RG 4003 (Anexo II, ap. D) la admite en la liquidación anual o en la final, no mes a mes.
+ */
+const GRUPOS = [
+  { tipos: ['1'], cols: ['IG_CMASIS_REMUN'], nombre: 'Prepaga' },
+  { tipos: ['2'], cols: ['IG_SEGURO_REMUN'], nombre: 'Seguro de vida', soloAnual: true },
+  { tipos: ['3'], cols: ['IG_DONAC_REMUN'], nombre: 'Donaciones' },
+  { tipos: ['4'], cols: ['INT_CRED_HIPOT'], nombre: 'Intereses de préstamo hipotecario' },
+  { tipos: ['5'], cols: ['IG_SEPELIO_REM'], nombre: 'Gastos de sepelio' },
+  { tipos: ['7'], cols: ['IMP_DED_HON_MED_ST'], nombre: 'Honorarios médicos', soloAnual: true },
+  { tipos: ['8'], cols: ['IG_SERV_DOMES'], nombre: 'Personal doméstico' },
+  { tipos: ['21'], cols: ['IG_INDUMENTARIA'], nombre: 'Indumentaria' },
+  { tipos: ['22', '33', '34'], cols: ['IG_ALQUILER'], nombre: 'Alquileres' },
+  { tipos: ['23'], cols: ['IG_SEGURO_MIXTO'], nombre: 'Seguros mixtos', soloAnual: true },
+  { tipos: ['24'], cols: ['IG_RETIRO_REMUN'], nombre: 'Seguro de retiro', soloAnual: true },
+  { tipos: ['32'], cols: ['GASTOS_EDUC'], nombre: 'Gastos de educación' },
+  // Las dos columnas de «otras» se miran juntas: según la base, la cuota sindical y el tipo 99 quedan en una o en la otra.
+  { tipos: ['9', '10', '11', '25', '99'], cols: ['IG_O_DEDUC_REM', 'IG_ODEDU_NOREM'], nombre: 'Cuota sindical y otras deducciones', conSindical: true },
+];
+/** Tope del 5 % de la ganancia neta, calculada antes de estas tres. */
+const AL_CINCO = new Set(['1', '3', '7']);
+/** Sin detalle por mes en el F.572, y se deducen igual: se toma el total declarado, como hacen los sistemas. */
+const SIN_MES = new Set(['9', '10', '11', '25']);
+const MOTIVOS_99 = new Set(['1', '2', '7', '8']);   // ANSES, cajas provinciales, complementarias y fondos compensadores
+const NO_DEDUCIBLES = new Set(['11', '25']);
+
+/** Columnas sin las que la cuenta no se puede hacer. */
+const NECESARIAS = {
+  IG_TOT_C_IM_ST: 'el bruto acumulado', IG_TOT_JUB_ST: 'la jubilación acumulada', IG_T_19032_ST: 'la ley 19.032 acumulada', IG_TOT_OB_S_ST: 'la obra social acumulada',
+  IG_RET_PRES: 'los aportes sobre el SAC presunto', BASE_IMPUESTO: 'la ganancia sujeta a impuesto', IMPUESTO_TOTAL: 'el impuesto determinado',
+  ACM_IMPUESTO: 'lo retenido en el año', IMPUESTO: 'la retención del mes', IG_G_NO_IMP: 'el mínimo no imponible',
+};
+
+export const NECESIDADES_IMPUESTO = {
+  m4p_ganancias_impuesto: { tablas: ['ganancias_tig'], meses: 0, anclas: [], chequeos: [], tambienLee: ['ganancias_tnm'], opcionales: [], pide: [], archivos: [], archivosOpcionales: { siradig: 'no comprueba las deducciones, las cargas de familia ni los otros empleos: falta el ZIP del F.572' } },
+};
+export const TITULOS_IMPUESTO = { m4p_ganancias_impuesto: 'Ganancias: el impuesto recalculado' };
+
+// ── La cuenta ────────────────────────────────────────────────────────────────
+
+/**
+ * De la ganancia bruta al impuesto determinado, con las tablas de ARCA del mes.
+ * La deducción especial se recorta para no dar una ganancia negativa: por debajo de cero no hay impuesto igual.
+ * @param {{ anio: number, mes: number, bruto: number, aportes: number, generales: number, cargas: number }} e
+ */
+export function recalcular({ anio, mes, bruto, aportes, generales, cargas }) {
+  const t = deduccionesDeTabla(anio, mes);
+  if (!t) return null;
+  const doceava = centavos((t.minimo + t.dedEspecial + cargas) / 12);
+  const antes = bruto - aportes - generales - t.minimo - cargas - doceava;
+  const sujeta = centavos(Math.max(0, antes - Math.max(0, Math.min(t.dedEspecial, antes))));
+  return { minimo: t.minimo, dedEspecial: t.dedEspecial, doceava, sujeta, determinado: impuestoDeEscala(anio, mes, sujeta) };
+}
+
+/**
+ * Cómo guarda cada base de Meta4 el bruto y los aportes acumulados (medido por el Control IG en las 16 bases). En Axton es siempre «normal».
+ *   normal: ya incluyen la corrida · aportes_sin_mes: a los aportes les falta el mes · sin_corrida: a los dos les falta la corrida
+ */
+const MODOS = ['normal', 'aportes_sin_mes', 'sin_corrida'];
+function brutoYAportes(r, modo) {
+  let bruto = r.IG_TOT_C_IM_ST, aportes = r.IG_TOT_JUB_ST + r.IG_T_19032_ST + r.IG_TOT_OB_S_ST;
+  if (modo !== 'normal') {
+    const delMes = [r.TOT_JUBILACION, r.TOT_LEY_19032, r.TOT_OBRA_SOC];
+    if (delMes.some(v => v === null || v === undefined)) return null;
+    aportes += delMes.reduce((a, v) => a + v, 0);
+  }
+  if (modo === 'sin_corrida') bruto += (r.TOT_CON_IMP || 0) + (r.IG_SAC_PRES || 0) + (r.IG_PROR_AC || 0);
+  return { bruto, aportes: aportes + r.IG_RET_PRES };
+}
+const tomadoDe = (r, g) => (g.cols.every(c => r[c] === null || r[c] === undefined) ? null : g.cols.reduce((a, c) => a + (r[c] || 0), 0));
+const cargasDe = (r) => (r.IG_CONYUGE_REM || 0) + (r.IG_HIJOS_REM || 0) + (r.IG_OCARGAS_REM || 0);
+const faltantes = (r) => Object.keys(NECESARIAS).filter(c => r[c] === null || r[c] === undefined);
+const calculo = (r) => ['IMPUESTO_TOTAL', 'BASE_IMPUESTO', 'IMPUESTO', 'IG_G_NO_IMP'].some(c => r[c]);
+/** Un retroactivo o una corrida sin impuesto no se controla como la última del mes: no sigue la cuenta. */
+const controlable = (r) => String(r.FEC_PAGO).slice(0, 7) === String(r.FEC_IMPUTACION || r.FEC_PAGO).slice(0, 7) && !/sin impuesto/i.test(r.TIPO_CORRIDA || '');
+const mesFiscal = (r) => mesDe(r.FECHA_PAGO_IG_ST);
+
+/** La cuenta con las deducciones que tomó el sistema. */
+function conLoTomado(r, mes, anio, modo) {
+  const ba = brutoYAportes(r, modo);
+  if (!ba) return null;
+  return recalcular({ anio, mes, ...ba, generales: GRUPOS.reduce((a, g) => a + (tomadoDe(r, g) || 0), 0), cargas: cargasDe(r) });
+}
+
+/**
+ * El modo con el que cierran más filas del archivo: cada base guarda el acumulado de una sola manera. Si el sistema lo sabe, lo dice en
+ * `MODO_ACUM` y no se adivina: un error parejo de toda la nómina se confundiría con otra manera de guardar.
+ */
+function elegirModo(filas, anio) {
+  const dicho = filas.find(r => r.MODO_ACUM)?.MODO_ACUM;
+  if (dicho) return dicho;
+  const cierran = (modo) => filas.filter(r => {
+    if (faltantes(r).length || !calculo(r) || !controlable(r) || !mesFiscal(r)) return false;
+    const c = conLoTomado(r, mesFiscal(r), anio, modo);
+    return c && !difiere(c.sujeta - Math.max(0, r.BASE_IMPUESTO));
+  }).length;
+  return MODOS.map(m => [m, cierran(m)]).sort((a, b) => b[1] - a[1])[0][0];
+}
+/**
+ * ¿Lo retenido en el año ya incluye la corrida? Unas bases lo guardan de una manera y otras de la otra: se mira con cuál llegan más
+ * filas al impuesto determinado. Las que no llegan (por el tope) no opinan. `RETENIDO_ANTES`, si el sistema lo informa, evita la cuenta.
+ */
+function acumuladoIncluyeCorrida(filas) {
+  const con = filas.filter(r => r.IMPUESTO && r.IMPUESTO_TOTAL && (r.ACM_IMPUESTO ?? null) !== null);
+  return con.filter(r => !difiere(r.ACM_IMPUESTO - r.IMPUESTO_TOTAL)).length >= con.filter(r => !difiere(r.ACM_IMPUESTO + r.IMPUESTO - r.IMPUESTO_TOTAL)).length;
+}
+
+// ── Lo que declaró el empleado ───────────────────────────────────────────────
+
+/** Lo que la cuenta usa del otro empleo. Cualquier otro importe que se declare ahí deja a la persona sin comparar. */
+const DEL_OTRO_EMPLEO = new Set(['ganBrut', 'retribNoHab', 'sac', 'sind', 'retGan', 'segSoc', 'obraSoc']);
+/** Otros empleos del F.572 hasta el mes, sin los que son de otra empresa del mismo cliente que ya está en el archivo. */
+function otrosEmpleos(x, m, propias) {
+  const t = { n: 0, bruto: 0, sindical: 0, retenido: 0, aportes: 0, otros: new Set() };
+  for (const o of x.otherJobs) {
+    if (propias.has(o.cuit)) continue;
+    t.n++;
+    for (const [k, d] of Object.entries(o.byMonth)) {
+      if (Number(k) > m) continue;
+      t.bruto += (d.ganBrut || 0) + (d.retribNoHab || 0) + (d.sac || 0);
+      t.sindical += d.sind || 0; t.retenido += d.retGan || 0; t.aportes += (d.segSoc || 0) + (d.obraSoc || 0);
+      for (const [campo, v] of Object.entries(d)) if (v && !DEL_OTRO_EMPLEO.has(campo)) t.otros.add(campo);
+    }
+  }
+  return t;
+}
+
+/**
+ * Lo que correspondía deducir por el F.572, grupo por grupo, con el tope de cada uno.
+ * @param {number} baseAntes bruto menos aportes: de ahí sale el tope del 5 %
+ * @param {(g: object) => number|null} tomado lo que tomó el sistema de ese grupo
+ * @param {object} recibo tipo → lo descontado en el recibo, que se deduce igual aunque no esté en el F.572; null si no se sabe
+ * @param {number|null} sindical la cuota descontada en el año; null si faltan meses
+ * @param {boolean} final si es la liquidación anual o la final: ahí se admite lo que en el mes no
+ */
+function deduccionesDeclaradas(x, { anio, mes, baseAntes, tomado, recibo, sindical, final }) {
+  const t = deduccionesDeTabla(anio, mes), topes = GANANCIAS_POR_ANIO[anio];
+  const m = mes === ANUAL ? 12 : mes, parte = m / 12;
+  const faltas = [], fueraDeNorma = [];
+  const conocidos = new Set(GRUPOS.flatMap(g => g.tipos));
+  for (const d of x.deductions) if (!conocidos.has(d.type) && d.total) faltas.push(`declaró una deducción de tipo ${d.type}, que el control no conoce`);
+  const declarado = (tipo) => {
+    const v = accumulatedToMonth(x, tipo, m);
+    if (v !== null) return v;
+    const suyas = x.deductions.filter(d => d.type === tipo);
+    if (SIN_MES.has(tipo) && suyas.every(d => d.total !== null)) return suyas.reduce((a, d) => a + d.total, 0);
+    faltas.push(`${RUBROS_SIRADIG[tipo]?.nombre || `tipo ${tipo}`}: el F.572 no trae el detalle por mes`);
+    return 0;
+  };
+  const deducible = (tipo) => {
+    if (NO_DEDUCIBLES.has(tipo)) return 0;
+    if (tipo === '99') {
+      const suyas = x.deductions.filter(d => d.type === '99' && (!d.reason || MOTIVOS_99.has(String(d.reason))));
+      if (suyas.some(d => !d.byMonth || !d.reason)) faltas.push('otras deducciones: el F.572 no trae el mes o el motivo');
+      return suyas.filter(d => d.byMonth && d.reason)
+        .reduce((a, d) => a + Object.entries(d.byMonth).reduce((b, [k, v]) => (Number(k) <= m ? b + v : b), 0), 0);
+    }
+    const v = declarado(tipo) + (recibo[tipo] || 0);
+    const tope = { 2: topes.topeSeguros * parte, 23: topes.topeSeguros * parte, 24: topes.topeSeguros * parte, 4: topes.topeHipotecario * parte,
+      5: topes.topeSepelio, 8: t.minimo, 22: t.minimo, 32: t.minimo * 0.4 }[tipo];
+    return tope === undefined ? v : Math.min(v, tope);
+  };
+  const corresponde = new Map();
+  let suma = 0;
+  const poner = (g, v) => {
+    const tom = tomado(g);
+    // Lo que no se sabe si salió del recibo no se puede llamar de más: se toma lo del sistema y se dice.
+    if (g.tipos.some(tipo => recibo[tipo] === null) && (tom || 0) > v + TOL) { faltas.push(`no se sabe cuánto se descontó en el recibo de ${g.nombre.toLowerCase()}`); v = tom; }
+    if (g.conSindical && sindical === null && ((tom || 0) > TOL || v > TOL)) { faltas.push('faltan meses anteriores: no se sabe cuánta cuota sindical se descontó en el año'); v = tom || 0; }
+    // El tope de sepelio es anual y Axton lo prorratea por mes: entre uno y otro se toma lo del sistema.
+    if (g.tipos[0] === '5' && tom !== null && tom < v && tom >= Math.min(v, topes.topeSepelio * parte) - TOL) v = tom;
+    if (g.soloAnual && !final && v > TOL) {
+      if (!tom) v = 0;                    // la norma la deja para la anual, y el sistema hizo eso
+      else fueraDeNorma.push(`${g.nombre.toLowerCase()} ${pesos(tom)}`);
+    }
+    corresponde.set(g, centavos(v));
+    return v;
+  };
+  for (const g of GRUPOS) if (!AL_CINCO.has(g.tipos[0])) suma += poner(g, g.tipos.reduce((a, tipo) => a + deducible(tipo), 0) + (g.conSindical ? sindical || 0 : 0));
+  const cinco = Math.max(0, (baseAntes - suma) * 0.05);
+  for (const g of GRUPOS) if (AL_CINCO.has(g.tipos[0])) suma += poner(g, Math.min(declarado(g.tipos[0]) + (recibo[g.tipos[0]] || 0), cinco));
+  return { corresponde, total: centavos(suma), faltas, fueraDeNorma };
+}
+
+// ── El control ───────────────────────────────────────────────────────────────
+
+export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
+  const anio = Number(period.slice(0, 4));
+  const base = { controlId: 'm4p_ganancias_impuesto', period, parametrosCliente: [] };
+  if (!GANANCIAS_POR_ANIO[anio]) return { ...base, filas: [], error: `Sin controlar: la app no tiene cargadas las tablas de ARCA de ${anio}.` };
+  const tig = p.tablas.ganancias_tig.filter(r => String(r.FEC_PAGO).startsWith(`${anio}-`) && String(r.FEC_PAGO).slice(0, 7) <= period);
+  const modo = elegirModo(tig, anio), incluyeCorrida = acumuladoIncluyeCorrida(tig);
+  const propias = new Set((p.tablas.ganancias_grupo || []).map(r => onlyDigits(r.CUIT)));
+
+  // Una persona es su CUIL: en una cesión entre empresas del cliente cambia de legajo y el impuesto es uno solo.
+  const personas = new Map();
+  for (const r of tig) {
+    const legajo = p.keyFn(r.legajo), cuil = onlyDigits(r.CUIL), k = cuil || `legajo ${legajo}`;
+    if (!personas.has(k)) personas.set(k, { cuil, filas: [] });
+    personas.get(k).filas.push(r);
+  }
+  const liquidado = porPersonaLiquidado(p, period);
+
+  const archivos = mapping.archivos?.siradig || [];
+  const zip = archivos.length ? presentacionesDelZip(archivos, anio) : null;
+  const hayZip = !!zip?.leidos;
+
+  const filas = [];
+  const cuenta = { evaluados: 0, sinCalculo: [], noControladas: [], sinF572: [], sinRetOtros: [], mesVencido: false, otroAgente: 0, comparados: 0 };
+  for (const { cuil, filas: suyas } of personas.values()) {
+    suyas.sort((a, b) => String(a.FEC_PAGO).localeCompare(String(b.FEC_PAGO)) || (a.ORDEN || 0) - (b.ORDEN || 0));
+    const todasDelMes = suyas.filter(r => String(r.FEC_PAGO).slice(0, 7) === period);
+    const delMes = todasDelMes.filter(controlable);
+    const aparte = todasDelMes.find(r => !controlable(r) && ((r.IMPUESTO ?? null) === null || difiere(r.IMPUESTO)));
+    if (aparte) cuenta.noControladas.push(p.keyFn(aparte.legajo));
+    if (!delMes.length) continue;
+    const conCalculo = delMes.filter(r => faltantes(r).length || calculo(r));
+    const r = conCalculo.at(-1) || delMes.at(-1), legajo = p.keyFn(r.legajo);
+    const poner = (extra) => filas.push({ legajo, paso: '', corresponde: null, sistema: null, dif: null, efecto: null, caso: '', obs: '', alerta: true, ...extra });
+    const sinComparar = (motivo, extra = {}) => poner({ paso: 'Sin comparar', caso: 'falta un dato', sinComparar: true, obs: `Sin comparar: ${motivo}.`, ...extra });
+    const duda = delMes.find(f => f.DUDA)?.DUDA;
+    if (duda) { cuenta.evaluados++; sinComparar(duda); continue; }
+    const mesF = mesFiscal(r);
+    if (mesF && String(r.FECHA_PAGO_IG_ST).slice(0, 4) !== String(anio)) { cuenta.evaluados++; sinComparar(`para Ganancias el pago es de ${String(r.FECHA_PAGO_IG_ST).slice(0, 4)}: va con las tablas de ese año`); continue; }
+    if (mesF && mesF !== mesDe(r.FEC_PAGO)) cuenta.mesVencido = true;
+    const x = hayZip && cuil ? zip.porCuil.get(cuil) : null;
+
+    if (x?.section === 'B') {
+      // Lo retiene otro empleador: acá no corresponde retener, y no hay cuenta que rehacer.
+      cuenta.evaluados++; cuenta.otroAgente++;
+      const suma = delMes.reduce((a, f) => ((f.IMPUESTO ?? null) === null || a === null ? null : a + f.IMPUESTO), 0);
+      if (suma === null) sinComparar('eligió a otro empleador como agente de retención, y no se sabe si acá se le retuvo');
+      else if (difiere(suma)) poner({ paso: 'Retención del mes', corresponde: 0, sistema: centavos(suma), dif: centavos(suma), efecto: centavos(suma), caso: 'eligió otro agente de retención', obs: `En el F.572 eligió a otro empleador como agente de retención, y acá se le ${suma > 0 ? 'retuvo' : 'devolvió'}.` });
+      continue;
+    }
+    if (!conCalculo.length) {
+      // Todo en cero: o no llega al mínimo, o el sistema no lo calculó. Sin la cuenta del sistema no se sabe qué deducciones tenía.
+      const c = mesF && conLoTomado(r, mesF, anio, modo);
+      if (!c) { cuenta.evaluados++; sinComparar('cobró, no tuvo cálculo de Ganancias y no se puede saber si le correspondía'); }
+      else if (c.sujeta > TOL || x?.otherJobs.length) {
+        cuenta.evaluados++;
+        sinComparar(c.sujeta > TOL ? `el sistema no le hizo la cuenta de Ganancias, y con un bruto acumulado de ${pesos(r.IG_TOT_C_IM_ST)} le correspondería impuesto si no tiene deducciones` : 'el sistema no le hizo la cuenta de Ganancias, y declaró otro empleo', { caso: 'no se calculó Ganancias' });
+      } else cuenta.sinCalculo.push(legajo);
+      continue;
+    }
+    cuenta.evaluados++;
+
+    const legajos = [...new Set(conCalculo.map(x => p.keyFn(x.legajo)))];
+    if (legajos.length > 1) {
+      for (const l of legajos) sinComparar(`la misma persona tiene cálculo de Ganancias en dos legajos este mes (${legajos.join(' y ')})`, { legajo: l, caso: 'dos legajos con un mismo CUIL' });
+      continue;
+    }
+    const faltan = [...new Set(conCalculo.flatMap(faltantes))];
+    if (faltan.length) { sinComparar(`en lo que tomó Ganancias falta ${lista(faltan.map(c => NECESARIAS[c]))}`); continue; }
+    if (!mesF) { sinComparar('no se sabe a qué mes de Ganancias corresponde el pago'); continue; }
+
+    // Qué tabla usar: la del mes o, en una baja, la anual. Si en la baja el sistema usó la del mes, se sigue con ésa y se dice.
+    const mesBaja = r.FECHA_BAJA && !(r.FEC_ALTA_EMPLEADO && r.FECHA_BAJA < r.FEC_ALTA_EMPLEADO) ? String(r.FECHA_BAJA).slice(0, 7) : null;
+    const baja = [period, `${anio}-${String(mesF).padStart(2, '0')}`].includes(mesBaja);
+    const bajaVieja = !!mesBaja && !baja && mesBaja >= `${anio}-01` && mesBaja < period;
+    // Sin impuesto, el sistema puede haber recortado la deducción especial: ahí se marca sólo si es justo la de otro mes.
+    const usoMinimo = (m) => !difiere(r.IG_G_NO_IMP - deduccionesDeTabla(anio, m).minimo);
+    const usoEspecial = (m) => (r.IG_DED_ESP ?? null) === null || !difiere(r.IG_DED_ESP - deduccionesDeTabla(anio, m).dedEspecial)
+      || (!(r.BASE_IMPUESTO > 0) && [...Array(ANUAL).keys()].every(k => difiere(r.IG_DED_ESP - deduccionesDeTabla(anio, k + 1).dedEspecial)));
+    const usoTabla = (m) => usoMinimo(m) && usoEspecial(m);
+    let mes = usoTabla(ANUAL) && (baja || bajaVieja || mesF === 12) ? ANUAL : mesF;
+    const finalConTablaDelMes = baja && mes !== ANUAL && usoTabla(mesF);
+    if (baja && !finalConTablaDelMes) mes = ANUAL;
+    const final = baja || mes === ANUAL;
+
+    const ba = brutoYAportes(r, modo);
+    if (!ba) { sinComparar('faltan los aportes del mes'); continue; }
+    const cargas = cargasDe(r);
+    const sis = conLoTomado(r, mes, anio, modo);
+    const faltas = [];                    // lo que impide decir que está bien; se juntan todas antes de dar por comparada a la persona
+
+    // Lo retenido antes, y el tope del 35 % de lo cobrado en el mes. En la anual y en la final no hay tope.
+    const retenido = conCalculo.reduce((a, x) => a + x.IMPUESTO, 0);
+    const antes = conCalculo[0].RETENIDO_ANTES ?? (incluyeCorrida ? r.ACM_IMPUESTO - retenido : conCalculo[0].ACM_IMPUESTO);
+    const cobrado = conCalculo.reduce((a, x) => (a === null || (x.BRUTO_TOPE ?? null) === null ? null : a + x.BRUTO_TOPE), 0) ?? liquidado.get(cuil || `legajo ${legajo}`) ?? null;
+    const tope = final || cobrado === null ? null : centavos(Math.max(0, cobrado) * TOPE_RETENCION);
+    const retencion = (c, ya = antes) => { const v = c.determinado - ya; return centavos(tope !== null && v > tope ? tope : v); };
+    const topeDesconocido = !final && cobrado === null && (retencion(sis) > TOL || retenido > TOL);
+    if (topeDesconocido) faltas.push('no se sabe cuánto cobró en el mes, y sin eso no se puede mirar el tope del 35 %');
+    /** El primer paso donde la cuenta se separa de la del sistema, o null. `ya`: lo que tenía que figurar como retenido antes. */
+    const seSepara = (c, ya = antes) => {
+      const pasos = [['Ganancia sujeta a impuesto', c.sujeta, Math.max(0, r.BASE_IMPUESTO)], ['Impuesto determinado', c.determinado, r.IMPUESTO_TOTAL], ['Retención del mes', retencion(c, ya), retenido]];
+      // Sin saber el tope, retener de menos puede estar bien.
+      const i = pasos.findIndex(([, a, b], n) => difiere(a - b) && !(n === 2 && topeDesconocido && b < a));
+      if (i < 0) return null;
+      const [paso, corresponde, sistema] = pasos[i];
+      return { i, paso, corresponde: centavos(corresponde), sistema: centavos(sistema), dif: centavos(sistema - corresponde), efecto: !final && cobrado === null ? null : centavos(retenido - retencion(c, ya)) };
+    };
+
+    // 1. La cuenta con lo que tomó el sistema.
+    let propia = seSepara(sis);
+    const queTabla = () => {
+      const t = deduccionesDeTabla(anio, mes), de = (v, k) => [...Array(ANUAL).keys()].map(n => n + 1).find(m => !difiere(v - deduccionesDeTabla(anio, m)[k]));
+      const parte = (nombre, v, k) => { const m = de(v, k); return `${nombre} de ${pesos(v)}, ${m ? `que corresponde a ${nombreTabla(m)}` : 'que no corresponde a ningún mes'}. En ${nombreTabla(mes)} es ${pesos(t[k])}`; };
+      const mal = [...(usoMinimo(mes) ? [] : [parte('un mínimo no imponible', r.IG_G_NO_IMP, 'minimo')]), ...(usoEspecial(mes) ? [] : [parte('una deducción especial', r.IG_DED_ESP, 'dedEspecial')])];
+      return `Tomó ${mal.join('. Y tomó ')}.${usoMinimo(ANUAL) && !baja && !r.FECHA_BAJA && mesF !== 12 ? ' Si es una liquidación final, en los archivos falta su fecha de baja.' : ''}`;
+    };
+    const sinDato = GRUPOS.filter(g => tomadoDe(r, g) === null).map(g => g.nombre.toLowerCase());
+    const aMedias = GRUPOS.filter(g => tomadoDe(r, g) !== null && g.cols.some(c => (r[c] ?? null) === null)).map(g => g.nombre.toLowerCase());
+    if ((r.IG_OCARGAS_REM ?? null) === null) aMedias.push('hijos incapacitados');
+    if ((r.IG_CONYUGE_REM ?? null) === null) sinDato.push('cónyuge');
+    if ((r.IG_HIJOS_REM ?? null) === null) sinDato.push('hijos');
+    // Una deducción que falta sólo puede explicar que el sistema tenga menos ganancia sujeta que la cuenta, nunca más.
+    if (propia?.i === 0 && propia.dif < 0 && (sinDato.length || aMedias.length) && usoTabla(mes)) {
+      faltas.push(`la cuenta no llega a la ganancia sujeta del sistema, y no se sabe cuánto tomó de ${lista([...sinDato, ...aMedias])}`);
+      propia = null;
+    } else if (!(sis.sujeta > 0) && sinDato.length) faltas.push(`no se sabe cuánto tomó el sistema de ${lista(sinDato)}`);   // con impuesto, que la suma cierre prueba que no tomó nada
+    const porQuePropia = () => {
+      if (propia.i === 2) {
+        if (tope !== null && retenido > tope + TOL) return ['retuvo más del 35 %', `Se retuvo ${pesos(retenido)} y el tope es ${pesos(tope)}, el 35 % de ${pesos(cobrado)} que cobró en el mes.`];
+        if (retencion(sis) < 0 && !difiere(retenido)) return ['no se devolvió lo retenido de más', `En el año ya se retuvieron ${pesos(antes)} y el impuesto determinado es ${pesos(sis.determinado)}: corresponde devolver ${pesos(-retencion(sis))} y no se devolvió. Fijate si el sistema está configurado para no devolver.`];
+        return ['la retención no sale de la cuenta', `El impuesto determinado es ${pesos(sis.determinado)} y ya se habían retenido ${pesos(antes)}: corresponde ${pesos(retencion(sis))} y se retuvo ${pesos(retenido)}.`];
+      }
+      if (propia.i === 1) return ['la escala no da', `Con una ganancia sujeta de ${pesos(sis.sujeta)}, la escala de ${nombreTabla(mes)} da ${pesos(sis.determinado)}.`];
+      if (!usoTabla(mes)) return ['usó otra tabla de deducciones', queTabla()];
+      return ['la suma no da', `Con el bruto, los aportes y las deducciones que tomó el sistema, y las deducciones personales de ${nombreTabla(mes)}, no se llega a su ganancia sujeta a impuesto.`];
+    };
+    if (propia) { const [caso, obs] = porQuePropia(); poner({ ...propia, caso, obs }); }
+
+    const avisar = (paso, caso, obs, extra = {}) => poner({ paso, caso, obs, alerta: false, aviso: true, ...extra });
+    if (!propia && !usoTabla(mes)) avisar('Deducciones', 'usó otra tabla, sin efecto en el impuesto del mes', `${queTabla()} Este mes el impuesto da igual.`);
+    if (bajaVieja && mes !== ANUAL && usoTabla(mes)) avisar('Pago posterior a la baja', 'tablas del mes después de una baja', `Tuvo la baja en ${nombreTabla(Number(mesBaja.slice(5)))} y este pago se calculó con las tablas de ${nombreTabla(mesF)}, no con las del año entero. Confirmá que sea el criterio.`);
+    if (finalConTablaDelMes) avisar('Liquidación final', 'tablas del mes en una baja', `Es una liquidación final y el sistema usó las tablas de ${nombreTabla(mesF)}, no las anuales. Confirmá que sea el criterio.`);
+
+    // 2. La cuenta con lo que declaró en el F.572.
+    const conF572 = GRUPOS.map(g => [g, tomadoDe(r, g) || 0]).filter(([g, v]) => !g.conSindical && v > TOL);
+    if (!x) {
+      if (faltas.length) sinComparar(lista(faltas));
+      cuenta.sinF572.push(legajo);
+      if (hayZip && (conF572.length || difiere(cargas))) {
+        avisar('Deducciones', 'sin su F.572', `Se le tomaron ${lista([...conF572.map(([g, v]) => `${g.nombre.toLowerCase()} ${pesos(v)}`), ...(difiere(cargas) ? [`cargas de familia ${pesos(cargas)}`] : [])])}, y su F.572 no está en el ZIP: no se pudo comprobar.`, { yaContado: true });
+      }
+      continue;
+    }
+    const m = mes === ANUAL ? 12 : mes;
+    const oe = otrosEmpleos(x, m, propias);
+    const obs = [];
+    const anterior = (r.BASE_ANT_EMP || 0) + (r.REM_ANT_EMP || 0);
+    if ((r.BASE_ANT_EMP ?? null) === null && (r.REM_ANT_EMP ?? null) === null) faltas.push(`${oe.n ? 'declaró otro empleo y ' : ''}no se sabe cuánto tomó el sistema de otros empleos`);
+    if (oe.otros.size) faltas.push(`declaró en otro empleo importes que el control no calcula (${lista([...oe.otros])})`);
+    for (const a of x.adjustments || []) faltas.push(String(a.type) === '2' ? 'declaró el retiro de un aporte a una SGR, y no se sabe si el sistema lo sumó' : `declaró un ajuste de tipo ${a.type}, que el control no calcula`);
+    const pagosACuenta = (x.payments || []).filter(d => d.total === null || d.total > TOL).length;
+    if (pagosACuenta || difiere(r.PAGOS_A_CUENTA || 0)) faltas.push(`tiene pagos a cuenta (impuesto al cheque, percepciones) y el control no los comprueba: ${pagosACuenta ? 'los declaró' : 'no los declaró'} y el sistema ${(r.PAGOS_A_CUENTA ?? null) === null ? 'no dice cuánto tomó' : `tomó ${pesos(r.PAGOS_A_CUENTA)}`}`);
+    const deCargas = expectedDependents(x.dependents, { year: anio, month: m, final: mes === ANUAL });
+    if (!deCargas.amounts) faltas.push(...deCargas.missing);
+    const cargasF572 = deCargas.amounts || { conyuge: 0, hijo: 0, hijo_incapacitado: 0 };
+
+    const aportesOtros = r.APORTES_OTROS_EMP ?? null;
+    if (aportesOtros === null && oe.aportes > TOL) faltas.push(`declaró aportes de otro empleo por ${pesos(oe.aportes)} y no se sabe cuánto tomó el sistema`);
+    const aportesF572 = ba.aportes + (aportesOtros === null ? 0 : oe.aportes - aportesOtros);
+    const brutoF572 = ba.bruto - anterior + oe.bruto;
+    const recibo = { 1: r.RECIBO_1 ?? null, 2: r.RECIBO_2 ?? null, 5: r.RECIBO_5 ?? null };
+    const sindical = r.SINDICAL_ACUM ?? (desdeElPrincipio(suyas[0], anio) ? suyas.filter(f => mesFiscal(f) <= mesF && f.FEC_PAGO <= r.FEC_PAGO).reduce((a, f) => (a === null || (f.TOT_OTRAS_DED ?? null) === null ? null : a + f.TOT_OTRAS_DED), 0) : null);
+    const ded = deduccionesDeclaradas(x, { anio, mes, final, baseAntes: brutoF572 - aportesF572, tomado: g => tomadoDe(r, g), recibo, sindical: sindical === null ? null : sindical + oe.sindical });
+    faltas.push(...ded.faltas);
+    const suma = Object.values(cargasF572).reduce((a, v) => a + v, 0);
+    const dec = recalcular({ anio, mes, bruto: brutoF572, aportes: aportesF572, generales: ded.total, cargas: suma });
+
+    // Rubro por rubro: lo que correspondía contra lo que se tomó.
+    const rubros = [];
+    const rubro = (nombre, va, tom) => {
+      if (tom === null) { if (va > TOL) faltas.push(`declaró ${nombre.toLowerCase()} por ${pesos(va)} y no se sabe cuánto tomó el sistema`); }
+      else if (difiere(tom - va)) rubros.push({ nombre, va: centavos(va), tom: centavos(tom), dif: centavos(tom - va) });
+    };
+    for (const [g, va] of ded.corresponde) rubro(g.nombre, va, tomadoDe(r, g));
+    rubro('Cónyuge', cargasF572.conyuge, r.IG_CONYUGE_REM ?? null);
+    rubro('Hijos', cargasF572.hijo + cargasF572.hijo_incapacitado, (r.IG_HIJOS_REM ?? null) === null || ((r.IG_OCARGAS_REM ?? null) === null && cargasF572.hijo_incapacitado > TOL) ? null : r.IG_HIJOS_REM + (r.IG_OCARGAS_REM || 0));
+    rubro('Otros empleos', oe.bruto, (r.BASE_ANT_EMP ?? null) === null && (r.REM_ANT_EMP ?? null) === null ? null : anterior);
+    if (aportesOtros !== null) rubro('Aportes de otros empleos', oe.aportes, aportesOtros);
+
+    // Lo que retuvo el otro empleador tiene que estar en lo retenido antes, y lo que no declaró no tiene que estar.
+    let ya = antes;
+    if (oe.n || r.RET_OTROS_EMP) {
+      const otros = r.RET_OTROS_EMP ?? retenidoAfuera(suyas, conCalculo[0], antes, anio);
+      if (otros === null) faltas.push('declaró otro empleo y, sin los meses anteriores, no se sabe si se tomó lo que le retuvieron ahí');
+      else {
+        ya = centavos(antes - otros + oe.retenido);
+        if (difiere(otros - oe.retenido)) obs.push(`Retención del otro empleo: ${oe.n ? `declaró ${pesos(oe.retenido)}` : 'no declaró ninguna'} y se tomó ${pesos(otros)}`);
+      }
+    }
+    else if ((r.RET_OTROS_EMP ?? null) === null) {
+      const afuera = retenidoAfuera(suyas, conCalculo[0], antes, anio);
+      if (afuera === null) cuenta.sinRetOtros.push(legajo);
+      else if (difiere(afuera)) avisar('Retención del mes', 'retenido antes que no sale de los meses anteriores', `De lo retenido en el año, ${pesos(afuera)} no sale de los meses anteriores que traen los archivos, y no declaró otro empleo.`);
+    }
+    // Las faltas se miran recién acá, con todas juntas: la persona con una sola no puede quedar como comparada.
+    if (faltas.length) sinComparar(lista([...new Set(faltas)]));
+    else cuenta.comparados++;
+
+    if (ded.fueraDeNorma.length) {
+      avisar('Deducciones', 'deducción anual tomada en el mes', `Se tomó en el mes ${lista(ded.fueraDeNorma)}. La RG 4003 (Anexo II, ap. D) la admite sólo en la liquidación anual o en la final.`);
+    }
+    const detalle = rubros.map(z => `${z.nombre}: corresponde ${pesos(z.va)} y se tomó ${pesos(z.tom)}`);
+    const separada = seSepara(dec, ya);
+    if (separada && (rubros.length || obs.length)) {
+      poner({ ...separada, ...(faltas.length ? { efecto: null } : {}), caso: rubros.length === 1 && !obs.length ? `${rubros[0].nombre.toLowerCase()}: distinto del F.572` : rubros.length ? 'deducciones distintas del F.572' : 'retención de otro empleo', obs: `${lista([...detalle, ...obs])}.` });
+    } else if (obs.length) {
+      poner({ paso: 'Retención del mes', caso: 'retención de otro empleo', obs: `${lista([...detalle, ...obs])}.` });
+    } else if (rubros.length) {
+      avisar('Deducciones', 'distinto del F.572, sin efecto en el impuesto del mes', `${lista(detalle)}. Este mes el impuesto da igual.`);
+    } else if (separada && !propia && !faltas.length) {
+      poner({ ...separada, caso: 'no cierra con el F.572', obs: 'Los rubros coinciden con el F.572 y la cuenta no da igual: hay una diferencia que no se puede abrir.' });
+    }
+  }
+
+  filas.sort((a, b) => Number(!!b.alerta) - Number(!!a.alerta) || Math.abs(b.efecto || 0) - Math.abs(a.efecto || 0) || porNumero(a.legajo, b.legajo));
+  // Lo que no se pudo comparar se muestra y no cuenta como legajo para revisar: deja el control en amarillo (criterio de SIRADIG, 06/12/2026).
+  const conAlerta = legajosDeFilas(filas.filter(f => f.alerta && !f.sinComparar));
+  const sinComparar = [...new Set(filas.filter(f => f.sinComparar).map(f => f.legajo))];
+  const conAviso = [...new Set(filas.filter(f => f.aviso && !f.yaContado).map(f => f.legajo))];
+  const notas = [...notasBase, `Tablas: ${GANANCIAS_POR_ANIO[anio].fuente}. Se compara a un peso.`,
+    'Primero rehace la cuenta con las deducciones que tomó el sistema; después, con las que el empleado declaró en el F.572. La diferencia es lo del sistema menos lo que corresponde, y el efecto es cuánto se retuvo de más o de menos en el mes.'];
+  if (modo !== 'normal') notas.push(`En estos archivos, ${modo === 'sin_corrida' ? 'al bruto y a los aportes acumulados les falta lo del mes' : 'a los aportes acumulados les falta lo del mes'}, y el control se lo suma: así cierra la mayoría. Si a todos les hubieran tomado mal los aportes de la misma manera, no se vería.`);
+  const fueraDeLegajo = [];
+  if (!archivos.length) fueraDeLegajo.push('falta el ZIP del F.572: sin él no se comprueban las deducciones, las cargas de familia ni los otros empleos');
+  else if (!hayZip) fueraDeLegajo.push(`no se pudo abrir ningún ZIP del F.572 (${lista(zip.errores)})`);
+  else {
+    notas.push(`${plural(zip.leidos, 'ZIP leído', 'ZIP leídos')} del F.572, con ${plural(zip.porCuil.size, 'empleado', 'empleados')}: de cada uno vale la presentación de número más alto. ${plural(cuenta.comparados, 'legajo comparado', 'legajos comparados')} contra su F.572.`);
+    if (zip.errores.length) fueraDeLegajo.push(`${plural(zip.errores.length, 'archivo del F.572 que no se pudo leer', 'archivos del F.572 que no se pudieron leer')} (${lista(zip.errores, 3)})`);
+    if (cuenta.sinF572.length) fueraDeLegajo.push(`${plural(cuenta.sinF572.length, 'legajo sin su F.572 en el ZIP, con las deducciones sin comprobar', 'legajos sin su F.572 en el ZIP, con las deducciones sin comprobar')} (${lista(cuenta.sinF572.sort(porNumero), 10)})`);
+  }
+  if (sinComparar.length) fueraDeLegajo.push(`${plural(sinComparar.length, 'legajo que no se pudo comparar', 'legajos que no se pudieron comparar')} (${lista(sinComparar, 10)})`);
+  if (conAviso.length) fueraDeLegajo.push(`${plural(conAviso.length, 'legajo con un aviso para mirar, que no cuenta como diferencia', 'legajos con un aviso para mirar, que no cuentan como diferencia')} (${lista(conAviso.sort(porNumero), 10)})`);
+  if (cuenta.sinRetOtros.length) fueraDeLegajo.push(`${plural(cuenta.sinRetOtros.length, 'legajo que no declaró otro empleo', 'legajos que no declararon otro empleo')}: faltan los meses anteriores para saber si le tomaron una retención de afuera (${lista(cuenta.sinRetOtros.sort(porNumero), 10)})`);
+  if (cuenta.mesVencido) fueraDeLegajo.push('hay pagos que para Ganancias son del mes siguiente: si el cliente no paga a mes vencido, la tabla está mal');
+  if (cuenta.noControladas.length) fueraDeLegajo.push(`${plural(cuenta.noControladas.length, 'legajo con una retención', 'legajos con una retención')} en una corrida de otro mes o sin impuesto, que este control no mira (${lista(cuenta.noControladas.sort(porNumero), 10)})`);
+  if (cuenta.otroAgente) notas.push(`${plural(cuenta.otroAgente, 'legajo eligió', 'legajos eligieron')} a otro empleador como agente de retención.`);
+  if (cuenta.sinCalculo.length) notas.push(`${plural(cuenta.sinCalculo.length, 'legajo cobró, no tuvo', 'legajos cobraron, no tuvieron')} cálculo de Ganancias en el mes y por lo acumulado no le corresponde impuesto (${lista(cuenta.sinCalculo.sort(porNumero), 10)}).`);
+  return { ...base, filas, notas, fueraDeLegajo, legajosAlerta: conAlerta,
+    fichas: [{ label: 'Comparados con su F.572', value: cuenta.comparados, sub: `de ${plural(cuenta.evaluados, 'legajo', 'legajos')} con cálculo de Ganancias` }],
+    conteos: { evaluados: cuenta.evaluados, alertas: conAlerta.length } };
+}
+
+/** Lo cobrado en el mes por persona, de lo liquidado: lo que entra a Ganancias, el SAC y el reintegro por trabajo en casa. Vacío si no vino. */
+function porPersonaLiquidado(p, period) {
+  const cuilDe = new Map(p.tablas.ganancias_tig.map(r => [p.keyFn(r.legajo), onlyDigits(r.CUIL)]));
+  const out = new Map(), vistos = new Set();
+  for (const f of p.tablas.ganancias_tnm || []) {
+    if (String(f.fec_pago).slice(0, 7) !== period || f.tipo !== 'H') continue;
+    const casa = /home\s*office|teletrabajo/i.test(f.nombre || '');
+    if (!casa && !f.es_sac && f.renglon !== 'TOT_CON_IMP') continue;
+    const l = p.keyFn(f.legajo), k = cuilDe.get(l) || `legajo ${l}`;
+    // Un reintegro que además va al bruto viene en dos filas: entra una sola vez.
+    if (casa) { const u = [k, f.fec_pago, f.fec_imputacion, f.codigo, f.importe].join('|'); if (vistos.has(u)) continue; vistos.add(u); }
+    out.set(k, (out.get(k) || 0) + (f.importe || 0));
+  }
+  return out;
+}
+
+/** ¿La primera fila es de enero o del mes en que ingresó? Si no, faltan meses. */
+const desdeElPrincipio = (r, anio) => [`${anio}-01`, String(r.FEC_ALTA_EMPLEADO || '').slice(0, 7)].includes(String(r.FEC_PAGO).slice(0, 7));
+
+/** Lo retenido antes del mes que no sale de ninguna fila del archivo: lo de otro empleo. null si el archivo no arranca en enero. */
+function retenidoAfuera(suyas, primera, antes, anio) {
+  const previas = suyas.filter(r => String(r.FEC_PAGO) < String(primera.FEC_PAGO));
+  if (previas.some(r => (r.IMPUESTO ?? null) === null)) return null;
+  const inicio = suyas[0];
+  if (!desdeElPrincipio(inicio, anio)) return null;
+  return centavos(antes - previas.reduce((a, r) => a + r.IMPUESTO, 0));
+}
+
+// ── Columnas de la planilla y del CSV ────────────────────────────────────────
+
+const escHtml = (str) => String(str ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const importe = (key, label, extra = {}) => ({ key, label, band: 'Mes controlado', num: true, total: false, cell: f => escHtml(fmtNum(f[key])), csv: f => (f[key] === null || f[key] === undefined ? '' : fmtNum(f[key])), ...extra });
+
+export const COLUMNAS_IMPUESTO = {
+  // Sin fila de total: cada fila puede estar en un paso distinto de la cuenta.
+  m4p_ganancias_impuesto: ({ legajo, obs }) => [legajo,
+    { key: 'paso', label: 'Dónde se separa', band: 'Mes controlado', cell: f => escHtml(f.paso), csv: f => f.paso },
+    importe('corresponde', 'Corresponde', { sub: 'recalculado' }),
+    importe('sistema', 'Tomó el sistema'),
+    importe('dif', 'Diferencia', { sub: 'sistema − recalculado', close: true }),
+    importe('efecto', 'Efecto en la retención', { sub: 'de más (+) o de menos (−)' }),
+    obs],
+};
