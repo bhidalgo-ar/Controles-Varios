@@ -113,7 +113,7 @@ function wizardScenes(ctrl, content) {
   }
   // Los que dicen «Ejecutá y descargá» en un solo paso.
   if (!scenes.some(s => ['run', 'result'].includes(s.screen))) {
-    insertBefore(['export'], { screen: 'run', title: TITLES.run, text: 'En el Paso 3, elegí el período que estás controlando, porque arranca en el mes actual, y tocá «Ejecutar». Cuando termine, tocá «Ver resultados».', data: { name } });
+    insertBefore(['export'], { screen: 'run', title: TITLES.run, text: 'En el Paso 3, elegí el período que estás controlando, porque arranca en el mes que muestra el inicio, y tocá «Ejecutar». Cuando termine, tocá «Ver resultados».', data: { name } });
   }
 
   // Un panel que cambia el resultado se muestra aunque los pasos escritos no lo nombren.
