@@ -327,5 +327,106 @@ assert('lo que el control ya declaraba que no mira no se pierde ni se repite', d
   assert('Concepto que falta no corre si del mes vino sólo un Tabulado al que le faltan haberes', /sólo el Tabulado/.test(armar(carpetaDe('2026-11')).a.noCorren.m4p_concepto_falta || ''));
 }
 
+// ── El listado de acreditación con el diseño corto, el SAC de diciembre y los anticipos ─
+{
+  const { runM4pNetos, runM4pAcreditacion, summarizeM4pAcreditacion, filasParaEmpezar } = await import('./js/controls/meta4Paquete.js');
+  const corto = (filas, enc = ['Legajo', 'Apellido y Nombre', 'CUIL', 'Banco', 'CBU', 'Fecha de pago', 'Neto']) => xlsx('Hoja1', [enc, ...filas]);
+  const bytes = corto([[1, 'SANGUINETTI JAVIER', '', 'BANCO UNO', cbu(1), 20261129, 830000], [4, 'SILVA SANTIAGO', '', 'BANCO UNO', cbu(1), 20261129, null]]);
+  const leido = leerArchivoAxton({ name: 'acr.xlsx', bytes });
+  assert('el listado de acreditación corto se reconoce, con su mes', leido.reporte === 'acreditacion' && leido.period === '2026-11', leido);
+  const renglones = leerAcreditaciones([{ nombre: 'acr.xlsx', bytes }], { axton: true });
+  assert('y se lee: el neto en blanco se saltea y la fecha 20261129 es el 29/11', renglones.errores.length === 0 && renglones.renglones.length === 1 && renglones.renglones[0].fecha === '2026-11-29'
+    && renglones.avisos.some(a => /neto en blanco/.test(a)), renglones);
+  assert('la misma planilla en un paquete de Meta4 no es el listado de Axton: el importe en blanco sigue siendo un error', leerAcreditaciones([{ nombre: 'acr.xlsx', bytes }]).errores.length === 1);
+
+  // Una paga partida en dos cuentas: el Tabulado trae una sola. La otra se dice; una cuenta ajena se marca.
+  const enAxton = { ...mapping, carga: { ...mapping.carga, sistema: 'axton' } };
+  const acreditar = (filas, con = enAxton) => runM4pAcreditacion([], [], { ...con, archivos: { acreditacion: [{ nombre: 'acr.xlsx', bytes: corto(filas), mes: '2026-11' }] } });
+  const dos = de(2, 'T_NETO'), enDosCuentas = [[2, 'ALBELLA GUSTAVO', '', 'BANCO UNO', cbu(1), 20261130, dos - 100000], [2, 'ALBELLA GUSTAVO', '', 'BANCO DOS', cbu(7), 20261130, 100000]];
+  const partida = acreditar(enDosCuentas), f2 = partida.filas.find(f => f.legajo === '2');
+  assert('una paga en dos cuentas, con una en la del Tabulado, queda como aviso y dice qué confirmar y de quién', !f2.alerta && f2.aviso && /Cuenta partida/.test(f2.obs) && /ficha de Axton/.test(f2.obs)
+    && partida.notas.some(n => /más de una cuenta.*legajos 2\)/.test(n)), [f2, partida.notas]);
+  assert('en «Por dónde empezar» los avisos no tapan lo que hay que revisar', filasParaEmpezar([{ aviso: 1 }, {}, { aviso: 1 }, { alerta: true }], 2).map(f => !!f.alerta).join() === 'true,false');
+  const ningunaPropia = acreditar([[2, 'ALBELLA GUSTAVO', '', 'BANCO DOS', cbu(7), 20261130, dos - 100000], [2, 'ALBELLA GUSTAVO', '', 'BANCO DOS', cbu(8), 20261130, 100000]]).filas.find(f => f.legajo === '2');
+  assert('si ninguna de las dos cuentas es la del Tabulado, se marca', ningunaPropia.alerta && ningunaPropia.sugerencia === 'real', ningunaPropia);
+  const otroDiseno = leerAcreditaciones([{ nombre: 'a.xlsx', bytes: corto([[1, 'SANGUINETTI JAVIER', cbu(1), 20261129, 5], [4, 'SILVA SANTIAGO', cbu(1), 20261129, null]], ['Legajo', 'Persona', 'CBU', 'F.R. Pago', 'Neto a acreditar']) }], { axton: true });
+  assert('el diseño con «Persona» y «Neto a acreditar» también es el listado de Axton', otroDiseno.renglones.length === 1 && otroDiseno.errores.length === 0, otroDiseno);
+  const enMeta4 = acreditar(enDosCuentas, mapping).filas.find(f => f.legajo === '2');
+  assert('en Meta4 no: ahí están todas las cuentas, y la que no figura se marca', enMeta4.alerta && enMeta4.sugerencia === 'real', enMeta4);
+  const ajena = acreditar([[2, 'ALBELLA GUSTAVO', '', 'BANCO DOS', cbu(7), 20261130, dos]]).filas.find(f => f.legajo === '2');
+  assert('y una paga entera a una cuenta que no es la suya se marca', ajena.alerta, ajena);
+
+  // Dos recibos el mismo día (sueldo y aguinaldo) y el aguinaldo entero en otra cuenta: no es un reparto.
+  {
+    const repartoEntero = (recibos) => {
+      const rs = recibos.map(([tipo, desc, x]) => ({ legajo: 2, nombre: 'ALBELLA GUSTAVO', tipo, desc, pago: '30/11/2026', items: { 1000: x } }));
+      const a = armarTablasAxton(leerCarpetaAxton([{ name: 't.xlsx', bytes: tabulado('Noviembre 2026', rs) }, { name: 'c.xlsx', bytes: totales('2026-11', rs) }]), { period: '2026-11', topes: [] });
+      const con = { paquete: armarPaquete(a.tablas, { parametros: a.parametros }), period: '2026-11', carga: { ...enAxton.carga, tablas: a.tablas } };
+      return (propia, ...ajenas) => acreditar([[2, 'ALBELLA GUSTAVO', '', 'BANCO UNO', cbu(1), 20261130, propia],
+        ...ajenas.map((x, i) => [2, 'ALBELLA GUSTAVO', '', 'BANCO DOS', cbu(7 + i), 20261130, x])], con);
+    };
+    const repartir = (recibos) => (...xs) => repartoEntero(recibos)(...xs).filas.find(f => f.legajo === '2');
+    const reparto = repartir([['Mensual', 'Mensual 11', 600000], ['SAC', 'SAC 11', 300000]]);
+    const entero = reparto(600000, 300000), parte = reparto(700000, 200000);
+    const mismoTipo = repartir([['Mensual', 'Quincena A', 600000], ['Mensual', 'Quincena B', 300000]])(600000, 300000);
+    assert('…también si los dos recibos son del mismo tipo', mismoTipo.alerta && /neto entero/.test(mismoTipo.obs), mismoTipo);
+    const tres = repartir([['Mensual', 'Mensual 11', 600000], ['SAC', 'SAC 11', 300000], ['Bono', 'Bono 11', 150000]]);
+    assert('…si un renglón junta dos recibos enteros', tres(600000, 450000).alerta);
+    const soloUna = { controlId: 'm4p_acreditacion', ...repartoEntero([['Mensual', 'Mensual 11', 900000]])(800000, 100000) }, resumen = summarizeM4pAcreditacion(soloUna);
+    assert('…y con una cuenta sin comprobar el control no sale verde', resumen.semaforoFloor === 'warn' && resumen.unitsWithDiff === 0 && soloUna.filas[0].sinComprobar && soloUna.fueraDeLegajo.length === 1, resumen);
+    const enDos = reparto(600000, 200000, 100000);
+    assert('…y si el recibo entero va en dos renglones a cuentas ajenas', enDos.alerta && /7777, 8888/.test(enDos.obs), enDos);
+    assert('el neto entero de un recibo en una cuenta ajena se marca, aunque la otra paga del día haya ido a la del Tabulado', entero.alerta && entero.sugerencia === 'real' && /neto entero/.test(entero.obs), entero);
+    assert('…y una parte que no es un recibo entero sigue como aviso', !parte.alerta && parte.aviso, parte);
+  }
+
+  // El SAC de diciembre es el 2808, y el nombre dice «anticipo»: va con el tope del SAC y no es un anticipo de sueldo.
+  Object.assign(CONCEPTOS, { 2808: ['Anticipo Sac Segundo Sem.', 'Remunerativo'], 507709: ['Anticipo SAC DC', 'Exento'], 605709: ['Descuento Ant SAC DC', 'Retenciones'], 880026: ['Provision Anticipo', 'Patronal'] });
+  const MESES = [['2026-09', 'Septiembre 2026', '30/09/2026'], ['2026-10', 'Octubre 2026', '30/10/2026'], ['2026-11', 'Noviembre 2026', '30/11/2026'], ['2026-12', 'Diciembre 2026', '30/12/2026']];
+  const mensual = (legajo, nombre, mes, pago, items) => ({ legajo, nombre, tipo: 'Mensual', desc: `Mensuales ${mes}`, pago, items });
+  const T = 3000000, delMes = ([mes, texto, pago]) => {
+    const dic = mes === '2026-12';
+    const rs = [mensual(1, 'SANGUINETTI JAVIER', mes, pago, { 1000: [30, 4000000], 880026: 5, ...aportes(T) }),
+      mensual(2, 'ALBELLA GUSTAVO', mes, pago, { 1000: [30, 1000000], ...(dic ? { 2808: [180, 500000], 605709: 400000, ...aportes(1500000) } : aportes(1000000)) }),
+      ...(dic ? [{ ...mensual(1, 'SANGUINETTI JAVIER', mes, '18/12/2026', { 2808: [180, 2000000], ...aportes(1500000) }), tipo: 'Anticipo SAC', desc: 'SAC 12-2026' },
+        { ...mensual(2, 'ALBELLA GUSTAVO', mes, '18/12/2026', { 507709: 400000 }), tipo: 'Anticipo SAC', desc: 'SAC 12-2026' }] : [])];
+    return [{ name: `t${mes}.xlsx`, bytes: tabulado(texto, rs) }, { name: `c${mes}.xlsx`, bytes: totales(mes, rs) }];
+  };
+  const arm = armarTablasAxton(leerCarpetaAxton(MESES.flatMap(delMes)), { period: '2026-12', topes: [{ desde: '2026-01-01', valor: T }] });
+  const mapa = { paquete: armarPaquete(arm.tablas, { parametros: arm.parametros }), period: '2026-12', carga: { tablas: arm.tablas, faltantesPorTabla: {}, cortadas: {}, errores: [] }, archivos: {} };
+  const apoDic = runM4pAportes([], [], mapa);
+  assert('Axton: el SAC del segundo semestre (2808) va con el tope del SAC', apoDic.filas.length === 2 && apoDic.filas.every(f => !f.alerta) && apoDic.filas.find(f => f.legajo === '1').baseSac === 1500000, apoDic.filas);
+  const netos = runM4pNetos([], [], mapa);
+  assert('Axton: en Variación de netos el «Anticipo Sac» 2808 es aguinaldo, y el 605709 descuenta el 507709', !netos.error && netos.filas.every(f => !f.alerta)
+    && netos.notas.some(n => /^Anticipos pagados: C507709; descontados: C605709\./.test(n)), [netos.error, netos.filas, netos.notas]);
+}
+
+// ── Un mes que trae sólo el aguinaldo, y los códigos que el nombre no explica ─
+{
+  Object.assign(CONCEPTOS, { 2807: ['Ajuste 1er sem.', 'Remunerativo'], 2809: ['Pago a cuenta 2do sem.', 'Remunerativo'], 2810: ['Ajuste 2do sem.', 'Remunerativo'], 507705: ['Adelanto vac.', 'Exento'], 605705: ['Desc. Adel. Vac.', 'Retenciones'],
+    507704: ['Adelanto', 'Exento'], 605704: ['Desc. Adel.', 'Retenciones'], 507708: ['Adelanto 2', 'Exento'], 605708: ['Desc. Adel. 2', 'Retenciones'], 507700: ['Adelanto 3', 'Exento'], 507701: ['Adelanto 4', 'Exento'],
+    880026: ['Provision Anticipo', 'Patronal'] });
+  const armado = (meses, period, topes = [{ desde: '2026-01-01', valor: 3000000 }]) => {
+    const files = meses.flatMap(([mes, texto, rs]) => [{ name: `t${mes}.xlsx`, bytes: tabulado(texto, rs) }, { name: `c${mes}.xlsx`, bytes: totales(mes, rs) }]);
+    const a = armarTablasAxton(leerCarpetaAxton(files), { period, topes });
+    return { a, mapa: { paquete: armarPaquete(a.tablas, { parametros: a.parametros }), period, carga: { sistema: 'axton', tablas: a.tablas, faltantesPorTabla: {}, cortadas: {}, errores: [] }, archivos: {} } };
+  };
+  const deSac = (cod) => [['2026-12', 'Diciembre 2026', [{ legajo: 1, nombre: 'SANGUINETTI JAVIER', tipo: 'SAC', desc: 'SAC 12-2026', pago: '18/12/2026', items: { [cod]: [180, 2000000], ...aportes(1500000) } }]]];
+  for (const cod of [2807, 2808, 2809, 2810]) {
+    const r = runM4pAportes([], [], armado(deSac(cod), '2026-12').mapa);
+    assert(`Axton: Aportes corre en un mes que trae sólo el aguinaldo (${cod}), con el tope del SAC`, !r.error && !r.sinDato && r.filas.length === 1 && !r.filas[0].alerta && r.filas[0].baseSac === 1500000, r);
+  }
+  const sinNada = runM4pAportes([], [], armado([['2026-12', 'Diciembre 2026', [{ legajo: 1, nombre: 'SANGUINETTI JAVIER', tipo: 'Mensual', desc: 'Mensuales 12', pago: '30/12/2026', items: { 503818: 500000, 605110: 1, 605120: 1, 605130: 1 } }]]], '2026-12').mapa);
+  assert('…y sin remuneración ni aguinaldo sigue diciendo que no hay base', /no hay base para controlar/.test(sinNada.error || ''), sinNada);
+  const deMas = deSac(2808); Object.assign(deMas[0][2][0].items, aportes(2000000));
+  assert('…y si retuvo sobre todo el aguinaldo, se marca', runM4pAportes([], [], armado(deMas, '2026-12').mapa).filas[0].alerta);
+
+  const { a } = armado([['2026-12', 'Diciembre 2026', [{ legajo: 1, nombre: 'SANGUINETTI JAVIER', tipo: 'Mensual', desc: 'Mensuales 12', pago: '30/12/2026',
+    items: { 1000: [30, 1000000], 2808: 1, 880026: 5, ...Object.fromEntries([507700, 507701, 507704, 507705, 507708, 605704, 605705, 605708].map(c => [c, 1])) } }]]], '2026-12');
+  const comoAnticipo = Object.fromEntries(a.tablas.conceptos.map(c => [String(c.ID_CONCEPTO), c.ANTICIPO]));
+  assert('Axton: cada anticipo va por su código, y ni el SAC ni lo patronal lo son', [507700, 507701, 507704, 507705, 507708].every(c => comoAnticipo[c] === 'pagado')
+    && [605704, 605705, 605708].every(c => comoAnticipo[c] === 'descontado') && comoAnticipo[2808] === 'no' && comoAnticipo[880026] === 'no', comoAnticipo);
+}
+
 console.log(`\n${ok} OK, ${fail} con error`);
 if (fail) process.exit(1);

@@ -351,6 +351,86 @@ const base = xlsxDe('d  axFiles HidalgoExpNov_1132_2', [
   assert('lee la hoja que matchea la firma ExpNov', m.sheetName.includes('ExpNov'));
 }
 
+// ── Planilla con nombres y sin códigos ───────────────────────────────────────
+// El primer empleado, todo números, quedaba como fila de códigos: se perdía él y aparecían conceptos con su CUIL adentro.
+{
+  const nombresArriba = parseExpNov(xlsxDe('HidalgoExpNov_12', [
+    ['Empresa', 'CLUB BANFIELD', 'Fecha', null, 'Horas extras al 50', 'Enfermedad'],
+    ['Legajo', 'Apellido y Nombres', 'Sector', 'Fecha Ingreso', null, null],
+    ['1', 'Sanguinetti', 40, 45000, 8, null],
+    ['2', 'Falcioni', 41, 45100, null, 3],
+  ]));
+  const m = nombresArriba.parseMetadata;
+  assert('sin códigos: el primer empleado sigue siendo un empleado', m.empleados.map(e => e.legajo).join() === '1,2');
+  assert('…los conceptos quedan por nombre, sin los datos del empleado y sin inventarles código',
+    m.columnas.length === 0 && nombresArriba.parsedRows.length === 0
+    && m.columnasSinCodigo.map(c => c.rotulo).join() === 'Horas extras al 50,Enfermedad');
+  assert('…con sus celdas, para que el Paso 2 les ponga código', m.celdasSinCodigo.map(c => `${c.legajo}:${c.cantidad}`).join() === '1:8,2:3');
+  assert('…y lo avisa', m.avisos.some(a => a.includes('no trae ningún código de concepto')));
+
+  const enLaMismaFila = parseExpNov(xlsxDe('Novedades', [
+    ['Legajo', 'Apellido', 'Convenio', 'Plus Feriado'],
+    [10, 'Sanguinetti', 130, 2],
+    [11, 'Falcioni', 130, 1],
+  ])).parseMetadata;
+  assert('con los nombres en la fila de Legajo tampoco pierde al primero', enLaMismaFila.empleados.length === 2
+    && enLaMismaFila.columnasSinCodigo.map(c => c.rotulo).join() === 'Convenio,Plus Feriado');
+
+  // `#1061` es el número del concepto en otro sistema: en Axton puede ser otra cosa. No entra como código.
+  const conNumeral = parseExpNov(xlsxDe('NOVEDADES', [
+    [null, 'NO TOCAR', null, '#1061', '#4430'],
+    ['Legajo', 'Apellido y Nombre', 'Puesto', 'Horas normales', 'Hs 50%'],
+    ['1', 'Sanguinetti', 7, 80, 4],
+    ['2', 'Falcioni', 7, 88, null],
+  ])).parseMetadata;
+  assert('los números con # no son códigos de Axton', conNumeral.columnas.length === 0 && conNumeral.empleados.length === 2
+    && conNumeral.columnasSinCodigo.map(c => c.rotulo).join() === 'Horas normales,Hs 50%');
+  assert('…y el aviso lo dice', conNumeral.avisos.some(a => a.includes('números con #')));
+}
+
+// ── La fila de códigos abajo de los nombres, con su rótulo ────────────────────
+{
+  const conRotulo = (legajo, apellido) => parseExpNov(xlsxDe('HidalgoExpNov_12', [
+    ['Legajo', 'Apellido y Nombres', 'Sueldo', 'Horas extras'],
+    [legajo, apellido, '1000', '1050'],
+    ['1', 'Sanguinetti', 30, 8],
+    ['2', 'Falcioni', 30, null],
+  ])).parseMetadata;
+  for (const [legajo, apellido] of [[null, 'Código'], [null, 'Concepto'], ['Cod. 1', null], ['Código', null], [null, 'CÓD. CONCEPTO']]) {
+    const m = conRotulo(legajo, apellido);
+    assert(`«${legajo || apellido}» en la fila de códigos no es un empleado`, m.conceptos.join() === '1000,1050' && m.empleados.length === 2);
+  }
+  assert('…y un empleado con números sigue siendo un empleado', conRotulo('10', 'Cvitanich').empleados.length === 3);
+}
+
+// ── El total que lleva cuántos empleados hay en la columna del legajo ─────────
+{
+  const conTotal = (total, extra = []) => parseExpNov(xlsxDe('HidalgoExpNov_13', [
+    ['Legajo', 'Apellido y Nombres', '1050', '2520'],
+    ['101', 'Sanguinetti', 8, 5000], ['102', 'Falcioni', 4, null], ['103', 'Silva', null, 7000],
+    [], total, ...extra,
+  ])).parseMetadata;
+  const m = conTotal([3, null, 12, 12000]);
+  assert('la fila de total con el conteo en Legajo no es un empleado',
+    m.empleados.length === 3 && m.filasDeTotal.join() === '6' && m.avisos.some(a => /La fila 6 es un total al pie/.test(a)));
+  assert('…si un número no es la suma, es un empleado sin nombre y se lee', conTotal([3, null, 12, 9000]).empleados.length === 4);
+  assert('…si el legajo no es el conteo, también', conTotal([4, null, 12, 12000]).empleados.length === 4);
+  assert('…y si tiene nombre, también', conTotal([3, 'Erviti', 12, 12000]).empleados.length === 4);
+  assert('…y si algún número es cantidad$importe, también', conTotal([3, null, 12, '1$12000']).empleados.length === 4);
+  assert('…la fila que trae sólo el conteo es un total', conTotal([3, null, null, null]).empleados.length === 3);
+  const filas = (enc, ...resto) => parseExpNov(xlsxDe('HidalgoExpNov_13', [enc, ...resto])).parseMetadata.empleados.length;
+  const H = ['Legajo', 'Apellido y Nombres', '1050', '2520'];
+  assert('con un solo sumando en cada columna puede ser casualidad: es un empleado',
+    filas(H, ['101', 'Sanguinetti', 8, null], ['102', 'Falcioni', null, null], ['103', 'Silva', null, null], [3, null, 8, null]) === 4
+    && filas(H, ['101', 'Sanguinetti', 8, null], ['102', 'Falcioni', null, 5000], [2, null, 8, 5000]) === 3);
+  assert('si arriba hay alguien sin nombre, el que no lo tiene es un empleado más',
+    filas(H, ['101', 'Sanguinetti', 8, 5000], ['102', null, 4, 7000], [2, null, 12, 12000]) === 3);
+  assert('la columna sin código también tiene que sumar',
+    filas([...H, 'Licencia'], ['101', 'Sanguinetti', 8, 5000, 1], ['102', 'Falcioni', 4, 7000, 1], [2, null, 12, 12000, 9]) === 3
+    && filas([...H, 'Licencia'], ['101', 'Sanguinetti', 8, 5000, 1], ['102', 'Falcioni', 4, 7000, 1], [2, null, 12, 12000, 2]) === 2);
+  assert('…y si abajo sigue habiendo empleados, también', conTotal([3, null, 12, 12000], [['104', 'Albella', 1, null]]).empleados.length === 5);
+}
+
 // ── Errores: qué se esperaba y qué se encontró ───────────────────────────────
 
 {
@@ -358,8 +438,8 @@ const base = xlsxDe('d  axFiles HidalgoExpNov_1132_2', [
   assertThrows('sin fila de Legajo/Apellido corta', () => parseExpNov(sinAncla), 'Apellido y Nombres');
 
   const sinCodigos = xlsxDe('HidalgoExpNov_9', [
-    ['Legajo', 'Apellido y Nombres', 'Observaciones'],
-    ['1', 'Sanguinetti', 'nada'],
+    ['Legajo', 'Apellido y Nombres', null],
+    ['1', 'Sanguinetti', 8],
   ]);
   assertThrows('sin fila de códigos corta y dice qué encontró',
     () => parseExpNov(sinCodigos), 'fila de códigos');

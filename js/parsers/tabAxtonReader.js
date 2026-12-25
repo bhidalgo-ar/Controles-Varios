@@ -57,6 +57,7 @@ import { leerLibro } from '../utils/leerExcel.js';
 import { extraerMetadata, periodoDeLasLiquidaciones } from './tabuladoHtml.js';
 import { sheetRows, firstRowWithData, isHiddenSheet } from './leerHoja.js';
 import { amountReader, unreadableText } from './importesIlegibles.js';
+import { toNum } from '../utils/currency.js';
 
 /** Firma del nombre de hoja de Axton: `Liquidaciones.20260728.035742.6`. */
 export const HOJA_AXTON_RE = /^Liquidaciones\.\d{8}\.\d{6}\.\d+$/;
@@ -77,7 +78,7 @@ const COLUMNS = {
   legajo:         ['Legajo', 'Nro Legajo', 'Nro. Legajo', 'N Legajo'],
   apellidoNombre: ['Apellido y Nombre', 'Apellido y Nombres', 'Empleado'],
   cuil:           ['CUIL', 'CUIT'],
-  ingreso:        ['Ingreso', 'Fecha Ingreso', 'F. Ingreso'],
+  ingreso:        ['Ingreso', 'Fecha Ingreso', 'F. Ingreso', 'F.Ingreso Leg.'],
   egreso:         ['Egreso', 'Fecha Egreso', 'F. Egreso'],
   fechaPago:      ['F.R.P.'],   // fecha real de pago: sale sólo con algunos diseños del reporte
   convenio:       ['Convenio'],
@@ -136,6 +137,8 @@ const NO_CONCEPTOS = ['TOTAL -', 'TOTAL', 'LSD'];
 // diferencia de negocio, esto mide si leímos bien el archivo. Los floats de Excel
 // no dan igualdad exacta (CLAUDE.md).
 const TOL_TOTALES = 0.01;
+// La de un recibo, al probar que sus conceptos suman sus totales: son decenas de importes ya redondeados.
+const TOL_RECIBO = 0.05;
 
 /**
  * Lee un Tabulado de Axton (.xlsx real).
@@ -234,6 +237,14 @@ export function readTabAxton(arrayBuffer) {
   }
 
   // ── Avisos ────────────────────────────────────────────────────────────────
+  if (layout.importesProbados) {
+    avisos.push('El Tabulado no trae la fila "Cant" / "Imp". Qué columna es el importe de cada concepto sale de los totales: es la que suma el Bruto, el Exento y las Retenciones de cada recibo.');
+    const mal = layout.filasQueNoCierran;
+    if (mal.length) {
+      avisos.push(`${mal.length === 1 ? `En la fila ${mal[0]} los conceptos no suman` : `En ${mal.length} filas (${mal.slice(0, 5).join(', ')}${mal.length > 5 ? ', …' : ''}) los conceptos no suman`} `
+        + 'el Bruto, el Exento y las Retenciones, o los tres no dan el Neto. Se leyó igual: revisala contra el recibo antes de cruzar.');
+    }
+  }
   if (variante === 'axton_imp') {
     avisos.push(
       'El Tabulado vino sólo con importes: no trae columnas "Cant", así que las cantidades liquidadas no '
@@ -332,7 +343,7 @@ export function readTabAxton(arrayBuffer) {
       tipoLiquidacion: preambulo.tipoLiquidacion,
       filasPreambulo:  filaEncabezado,
       filaEncabezado:  filaEncabezado + 1,
-      filaSubencabezado: filaSub + 1,
+      filaSubencabezado: layout.importesProbados ? null : filaSub + 1,
       primeraFilaDatos:  filaSub + 2,
       totalRows:      parsedRows.length,
       uniqueLegajos:  legajosVistos.size,
@@ -402,27 +413,33 @@ export function layoutTabAxton({ sheetName, rows, maxCol }) {
   }
 
   const headers = (rows[filaEncabezado] || []).map(texto);
-  const filaSub = filaEncabezado + 1;
-  const subs    = (rows[filaSub] || []).map(texto);
+  const colIdx  = resolverFicha(headers);
+  let filaSub = filaEncabezado + 1;
+  let subs    = (rows[filaSub] || []).map(texto);
 
   // La fila de subencabezados es lo que distingue las dos variantes de Axton, y
   // también lo que dice qué columna es cantidad y qué columna es importe. Sin
   // ella no se puede saber si una columna suelta de concepto trae días o pesos:
   // cortar es preferible a elegir uno de los dos y salir con números coherentes
   // y mal (CLAUDE.md, "un default silencioso es un bug").
+  //
+  // Hay Tabulados que llegan sin esa fila: con una sola columna por concepto (Geopagos desde 07/2026) o con las dos
+  // y el rótulo borrado (Poincenot). Se entra sólo si el archivo prueba cuál es la del importe: ver `subencabezadosProbados`.
   const hayCant = subs.some(esCant);
-  const hayImp  = subs.some(esImp);
-  if (!hayCant && !hayImp) {
+  const probados = !hayCant && !subs.some(esImp) ? subencabezadosProbados(rows, filaEncabezado, headers, colIdx, ancho) : null;
+  const importesProbados = !!probados;
+  if (probados) { filaSub = filaEncabezado; subs = probados.subs; }
+  if (!subs.some(esCant) && !subs.some(esImp)) {
     throw new Error(
       `La fila ${filaSub + 1} del Tabulado no trae los subencabezados "Cant" / "Imp", así que no se puede `
-      + 'saber si cada columna de concepto es una cantidad o un importe. '
+      + 'saber si cada columna de concepto es una cantidad o un importe, y lo que suman no da el Bruto, el Exento '
+      + 'y las Retenciones de cada fila, o los valores son demasiado chicos para ser importes. '
       + `En esa fila encontré: ${muestraSinDatos(rows[filaSub], ancho)}. `
       + '¿Es el Tabulado de Axton? El de Meta4 se sube con el tipo "Tabulado (Controles)".'
     );
   }
-  const variante = hayCant ? 'axton' : 'axton_imp';
+  const variante = subs.some(esCant) ? 'axton' : 'axton_imp';
 
-  const colIdx = resolverFicha(headers);
   if (colIdx.legajo === undefined) {
     // No debería pasar —la fila se eligió por tener legajo— pero si el alias que
     // matcheó no es el mismo que resuelve la ficha, mejor decirlo que seguir.
@@ -440,7 +457,84 @@ export function layoutTabAxton({ sheetName, rows, maxCol }) {
     );
   }
 
-  return { filaEncabezado, filaSub, variante, preambulo, colIdx, conceptos, totalizadores, columnasSinClasificar, columnasIgnoradas };
+  if (importesProbados) {
+    // Sin la fila "Cant" / "Imp" no hay marca que diga que una columna sin encabezado trae valores: se mira si los trae.
+    // Lo mismo con una rotulada sin código, si está entre las de valores: antes de la primera son las de ficha.
+    const deValor = [...conceptos, ...totalizadores].flatMap(x => [x.idxCant, x.idxImp]).filter(c => c !== null);
+    const tomadas = new Set([...deValor, ...Object.values(colIdx)]), primera = Math.min(...deValor);
+    const seIgnora = (c) => NO_CONCEPTOS.some(n => hdrKey(n) === hdrKey(texto(headers[c])));
+    for (let c = 0; c < headers.length || c <= maxCol; c++) {
+      const rotulo = texto(headers[c]);
+      if (tomadas.has(c) || (rotulo ? c < primera || seIgnora(c) : c > 0 && seIgnora(c - 1))) continue;
+      if (rows.slice(filaEncabezado + 1).some(f => texto(f?.[colIdx.legajo]) !== '' && toNum(f[c]))) columnasSinClasificar.push({ col: c, letra: letraCol(c), rotulo, sub: '' });
+    }
+  }
+
+  return { filaEncabezado, filaSub, variante, importesProbados, filasQueNoCierran: probados?.noCierran || [], preambulo, colIdx, conceptos, totalizadores, columnasSinClasificar, columnasIgnoradas };
+}
+
+/** Qué rango de códigos de Axton compone cada total del recibo. */
+const RANGO_DEL_TOTAL = { bruto: [0, 500000], exento: [500000, 600000], retenciones: [600000, 700000] };
+
+/**
+ * La fila `Cant` / `Imp` que el Tabulado no trae, o null si el archivo no la prueba.
+ *
+ * Con dos columnas por concepto, el encabezado está sobre la primera (la cantidad) y la segunda no tiene rótulo. No alcanza con
+ * que las columnas sumen: las cantidades también suman la cantidad de cada total, y se leerían días por pesos.
+ * Por eso se pide, además, que los valores tengan tamaño de importe (`MEDIANA_DE_IMPORTE`).
+ */
+function subencabezadosProbados(rows, filaEncabezado, headers, colIdx, maxCol) {
+  const deValor = headers.map((h, c) => c).filter(c => CONCEPTO_RE.test(headers[c]) || totalizadorDe(headers[c]));
+  const deADos = deValor.filter(c => texto(headers[c + 1]) === '').length > deValor.length / 2;
+  const { prueban, noCierran } = sonImportes(rows, filaEncabezado, headers, colIdx, maxCol, deADos ? 1 : 0);
+  if (!prueban) return null;
+  const subs = headers.map(() => '');
+  for (const c of deValor) {
+    subs[c] = deADos && texto(headers[c + 1]) === '' ? 'Cant' : 'Imp';
+    if (subs[c] === 'Cant') subs[c + 1] = 'Imp';
+  }
+  return { subs, noCierran };
+}
+
+/** La mitad de los valores de concepto de un Tabulado de importes pasa largo este número; días, horas y porcentajes, no. */
+const MEDIANA_DE_IMPORTE = 1000;
+
+/**
+ * ¿Las columnas de concepto (corridas `corrimiento` lugares) son importes? En cada recibo tienen que sumar el Bruto, el Exento y
+ * las Retenciones, y los tres dar el Neto. Se pide en todas las filas menos una de cada cien: hay Tabulados con una celda
+ * retocada a mano, y ese recibo después sale avisado como los demás que no cierran. Con pocos recibos se deja pasar uno
+ * sólo si otros cuatro cierran, y los que están en cero no prueban nada: no cuentan.
+ */
+function sonImportes(rows, filaEncabezado, headers, colIdx, maxCol, corrimiento) {
+  const columna = (c) => (texto(headers[c + corrimiento]) === '' ? c + corrimiento : c);
+  const totales = Object.fromEntries(Object.keys(TOTALIZADORES).map(k => [k, headers.findIndex(h => totalizadorDe(h) === k)]));
+  if (Object.values(totales).some(c => c < 0)) return { prueban: false, noCierran: [] };
+  for (const k of Object.keys(totales)) totales[k] = columna(totales[k]);
+  const conceptos = headers.map((h, c) => [columna(c), Number(h.match(CONCEPTO_RE)?.[1] ?? NaN)]).filter(([, n]) => !Number.isNaN(n));
+  let filas = 0;
+  const valores = [], noCierran = [];
+  // El TOTAL GENERAL puede estar repetido arriba, pegado al encabezado: lo que no son recibos es lo que sigue al último.
+  const ultimoTotal = rows.findLastIndex((r, f) => f > filaEncabezado && esFilaTotalGeneral(r, maxCol));
+  for (let f = filaEncabezado + 1; f < (ultimoTotal < 0 ? rows.length : ultimoTotal); f++) {
+    const fila = rows[f];
+    if (esFilaTotalGeneral(fila, maxCol)) continue;
+    if (texto(fila?.[colIdx.legajo]) === '') continue;
+    const v = (c) => toNum(fila[c]) || 0;
+    const mal = Object.entries(RANGO_DEL_TOTAL).some(([k, [desde, hasta]]) => {
+      const suma = conceptos.reduce((t, [c, n]) => t + (n >= desde && n < hasta ? v(c) : 0), 0);
+      return Math.abs(suma - v(totales[k])) > TOL_RECIBO;
+    });
+    for (const [c, n] of conceptos) if (n < 700000 && v(c)) valores.push(Math.abs(v(c)));
+    const neto = v(totales.bruto) + v(totales.exento) - v(totales.retenciones);
+    if (Object.values(totales).every(c => !v(c)) && !mal) continue;
+    filas++;
+    if (mal || Math.abs(neto - v(totales.neto)) > TOL_RECIBO) noCierran.push(f + 1);
+  }
+  valores.sort((a, b) => a - b);
+  const cierran = filas - noCierran.length;
+  const prueban = cierran > 0 && noCierran.length <= Math.max(cierran >= 4 ? 1 : 0, filas / 100)
+    && valores[Math.floor(valores.length / 2)] > MEDIANA_DE_IMPORTE;
+  return { prueban, noCierran };
 }
 
 // ── Firma del archivo ────────────────────────────────────────────────────────
@@ -534,6 +628,10 @@ function buscarFilaEncabezado(rows, maxCol) {
   return null;
 }
 
+/** Qué totalizador nombra un encabezado ('bruto', 'neto'…), o undefined. */
+const totalizadorDe = (label) => Object.entries(TOTALIZADORES)
+  .find(([, aliases]) => aliases.some(a => hdrKey(a) === hdrKey(label)))?.[0];
+
 /** Columna de ficha → índice, por nombre de encabezado. El primer alias que matchea gana. */
 function resolverFicha(headers) {
   const idx = {};
@@ -586,8 +684,7 @@ function resolverColumnasDeValor(headers, subs, colIdx, maxCol) {
       continue;
     }
 
-    const totKey = Object.entries(TOTALIZADORES)
-      .find(([, aliases]) => aliases.some(a => hdrKey(a) === hdrKey(label)))?.[0];
+    const totKey = totalizadorDe(label);
     if (totKey) {
       totalizadores.push({ key: totKey, label, letra: letraCol(c), ...parDeColumnas(c, subs),
         keyCant: `${totKey}_cant`, keyImp: `${totKey}_imp` });

@@ -6327,3 +6327,51 @@ el acumulado incluye la corrida, y si va aparte se suma antes de hacer la cuenta
 en el pago que ya cierra sin sumarlo. No se lee de la fórmula porque cada cliente la tiene escrita distinto.
 
 Los nombres de columna que cambian de una base a otra se agregan a la lista de equivalencias cuando aparecen; no se buscan por parecido.
+
+---
+
+## D-197 — Paquete de Axton: lo que el archivo prueba se lee, y una cuenta sin comprobar no sale en verde
+
+**Fecha:** 25/12/2026 · **Decidió:** la sesión, al correr todo 2026 en los clientes de Axton (112 meses de 16 empresas) y después de dos auditorías.
+
+- **Un Tabulado sin la fila «Cant» / «Imp» se lee sólo si el archivo prueba qué columna es el importe.** Los conceptos de cada recibo tienen que sumar el Bruto,
+  el Exento y las Retenciones, y los tres dar el Neto. Que sumen no alcanza, porque las cantidades también suman la cantidad de sus totales: además los valores
+  tienen que tener tamaño de importe. Se deja pasar un recibo que no cierra cada cien, o uno solo si otros cuatro cierran, y se dice en qué fila está.
+- **El listado de acreditación se reconoce en sus diseños cortos** (legajo, nombre, CBU, fecha y neto), sólo con el Paquete de Axton. La misma planilla en un
+  paquete de Meta4 puede ser del cliente, y ahí un importe en blanco sigue siendo un error.
+- **Una paga en dos cuentas es un aviso con su legajo, y el control no sale en verde.** El Tabulado trae una sola cuenta por recibo, así que la otra no se puede
+  comprobar. Pero si lo que fue a la otra cuenta es el neto entero de uno o más recibos del día, no es un reparto: se marca. En Meta4 no cambia nada, porque ahí
+  están todas las cuentas del legajo.
+- **El aguinaldo son siete códigos:** 2800, 2804, 2805, 2807, 2808, 2809 y 2810. Con los tres de antes, en diciembre Aportes con tope marcaba a casi toda la nómina.
+- **Los anticipos van por código y no por nombre** (5077xx los pagados, 60570x los descontados). «Anticipo Sac Segundo Sem.» es el aguinaldo, y «Descuento Ant
+  SAC DC» es un anticipo que no lo dice. El 605700 y el 605701 siguen por nombre: hay clientes que los usan para la cuota de un préstamo.
+- **Aportes con tope corre en un mes que trae sólo el aguinaldo,** con los dos sistemas: la base es la del SAC.
+- **El redondeo no es un concepto habitual** en Concepto que falta, con los dos sistemas.
+
+**Lo que se resigna:** dos cuentas del mismo legajo en el Tabulado del mes valen para cualquiera de sus pagas; un cruce entre ellas no se ve.
+
+**A confirmar por Willy:** si una paga con una parte en una cuenta sin comprobar alcanza con el aviso.
+
+---
+
+## D-198 — Novedades de Axton: qué pide cada celda, y lo que no entra en una celda no se inventa
+
+**Fecha:** 25/12/2026 · **Decidió:** la sesión, al correr 94 meses de 13 clientes y después de una auditoría.
+
+- **`cantidad$importe` se compara multiplicado.** El importe es el de una unidad, y Axton lo corta en cuatro decimales sin redondear.
+- **Un cero pedido sin nada liquidado coincide.** No si el legajo no tiene liquidación, si falta el Totales de Concepto o si otra celda del mismo concepto no se
+  pudo leer.
+- **La plata sin signo pesos se compara como plata** desde 1.000 (D-176), si es igual al importe liquidado y no a la cantidad. Si un concepto es plata para algún
+  legajo y cantidad para ninguno, lo es para todos: el que no da es una diferencia. Antes salían «sin una medida en común» y el legajo no contaba.
+- **El Importador no junta dos importes distintos.** `2$500` y `3$500` son `5$500`; `1$500` y `1$300` salían `2$800`, que Axton paga 1.600. Ahora no viajan, se
+  listan para cargar en dos renglones y el legajo cuenta. Reemplaza la suma de importes de las columnas repetidas.
+- **Una planilla sin códigos se acepta por nombre** y sale sin controlar. Si la que no los trae es el importador ya armado, no hay comparación y no hay verde;
+  tampoco si lo que quedó sin comparar es uno de varios archivos o una columna sin código con datos.
+- **Un comentario en «Observaciones» no marca al legajo.** La columna se lista y no deja salir en verde.
+
+**Descartado:** escribir `1$800` (pierde la cantidad) y generar dos renglones del mismo legajo sin saber si Axton los suma.
+
+**Lo que se resigna:** la plata de menos de 1.000 sin signo sigue sin compararse. Lo que Axton paga redondeado al peso difiere por centavos si el cliente no subió
+su monto de diferencia.
+
+**A confirmar por Willy:** si Axton suma dos renglones del mismo legajo y concepto.

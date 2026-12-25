@@ -194,6 +194,8 @@ for (const id of ['m4p_sac', 'm4p_concepto_falta', 'm4p_aumento_sin_retro']) {
   assert('falta: lo que le falta a la mitad o más es un aviso por concepto y no cuenta legajos', general.length === 1 && general[0].concepto === '1300 ADICIONAL ZONA' && !general[0].alerta && r.fueraDeLegajo.length === 1, general);
   assert('falta: las horas extras no se miran', !r.filas.some(f => f.concepto?.includes('HORAS')));
   assert('falta: el egreso del mes no se mira', r.conteos.evaluados === 24 && r.conteos.alertas === 3, r.conteos);
+  const conRedondeo = correr(runM4pConceptoFalta, { ...tablas, conceptos: tablas.conceptos.map(c => (c.N_ACUMULADO === 'ANTIG' ? { ...c, NOMBRE_LARGO: 'REDONDEO' } : c)) }, { period: '2026-11' });
+  assert('falta: el redondeo va y viene solo, no se mira', !conRedondeo.filas.some(f => f.concepto?.includes('REDONDEO')) && conRedondeo.conteos.alertas === 1, conRedondeo.filas);
   const conParam = correr(runM4pConceptoFalta, tablas, { period: '2026-11', parametros: { cliente: { conceptos_que_pueden_faltar: [1100] } } });
   assert('falta: el parámetro del cliente saca un concepto que va y viene', !conParam.filas.some(f => f.concepto?.includes('ANTIGUEDAD')) && conParam.conteos.alertas === 1 && conParam.parametrosCliente.length > 0, conParam);
   assert('falta: el parámetro está declarado para este control', PARAM_DEFS.conceptos_que_pueden_faltar.controles.join() === 'm4p_concepto_falta');

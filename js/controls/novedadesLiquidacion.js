@@ -49,7 +49,7 @@ import { loadExcelJS, downloadWorkbook, downloadCsv, copyRowsToClipboard } from 
 import { periodSuffix, periodToLabel } from '../utils/dates.js';
 import { periodMismatch, periodMismatchText } from './otroMes.js';
 import { enumerar } from '../utils/conceptosExcluidos.js';
-import { nombresDeUnidad } from '../parsers/expNovParser.js';
+import { nombresDeUnidad, CANTIDAD_RARA, PONER_CODIGO_EN_PASO_2 } from '../parsers/expNovParser.js';
 
 /**
  * Config por cliente del control. Devuelve una copia nueva: el editor la muta
@@ -124,6 +124,15 @@ const MOTIVO_CORTO = {
 
 // ── Helpers de cálculo ───────────────────────────────────────────────────────
 
+// Con qué se comparó una novedad, cuando no es «lo que dice la celda contra lo liquidado». Sin esto el
+// analista ve un importe que no está escrito en su archivo, o un «coincide» sin nada liquidado.
+const COMPARADO_LABEL = {
+  sin_signo:       'comparada como importe: en el importador está sin signo pesos y es igual al importe liquidado',
+  es_plata:        'comparada como importe: en el importador está sin signo pesos, y en otros legajos este concepto es plata',
+  cantidad_por_importe: 'el importe pedido es la cantidad por el importe de la celda',
+  cero:            'se pidió cero y no hay nada liquidado',
+};
+
 /** Suma que respeta `null`: si ninguna fila trajo dato, el total es `null`, no `0`. */
 function sumaNullable(valores) {
   let total = null;
@@ -133,6 +142,22 @@ function sumaNullable(valores) {
   }
   return total;
 }
+
+/**
+ * Lo que pide una celda `cantidad$importe`: el importe es el de UNA unidad, y Axton liquida cantidad por importe. Axton
+ * corta el unitario en cuatro decimales sin redondear: con los doce que trae el archivo, 180 días quedan a dos centavos.
+ * Antes de cortar se compensa el ruido de la cuenta: 10.399.303,79 por 10.000 da un número apenas más chico, y 10.399.303,79 quedaba
+ * en 10.399.303,7899.
+ */
+const multiplica = (r) => r.cantidad !== null && r.cantidad !== undefined && r.cantidad !== 1
+  && r.importe !== null && r.importe !== undefined;
+const SIN_RUIDO = 1 + 4e-16;
+const importePedido = (r) => (multiplica(r)
+  ? r.cantidad * (Math.trunc(r.importe * 1e4 * SIN_RUIDO) / 1e4)
+  : r.importe ?? null);
+
+/** Una celda con un cero escrito. La vacía no llega hasta acá, y de la que no se leyó entera se ocupa `ilegiblesNov`. */
+const pideCero = (r) => !r.cantidad && !r.importe && (r.cantidad ?? r.importe ?? null) !== null;
 
 /**
  * Clave con la que se cruza un código de concepto entre los tres archivos. El
@@ -193,7 +218,7 @@ export function runNovedadesLiquidacion(novRows, _tabRows, mapping = {}) {
     return {
       error: 'El importador de novedades no trae ninguna novedad cargada: todas las celdas de '
         + 'concepto están vacías, o ninguna columna tiene código de concepto. Revisá que el archivo '
-        + 'sea el importador del período.',
+        + 'sea el importador del período. Si le faltan los códigos, ponéselos en el Excel y volvé a subirlo.',
     };
   }
   if (!tabRows.length) {
@@ -218,6 +243,12 @@ export function runNovedadesLiquidacion(novRows, _tabRows, mapping = {}) {
     if (k && c.rotulo && !rotuloPorClave.has(k)) rotuloPorClave.set(k, c.rotulo);
   }
 
+  // De qué empleado es cada valor ilegible: el lector da la fila, y la fila tiene el legajo.
+  // Con varios importadores juntos, la misma fila está en todos: la clave lleva también de cuál es.
+  const lugar = (x) => `${x.planilla ?? 0}|${x.fila}`;
+  const legajoPorFila = new Map((novMeta.empleados || []).map(e => [lugar(e), e.legajo]));
+  const ilegiblesNov = new Set((novMeta.noParseables || []).map(v => `${keyFn(legajoPorFila.get(lugar(v)))}|${claveConcepto(v.codigo)}`));
+
   const nov = new Map();               // clave legajo → Map(claveConcepto → valores)
   const literalPorClave = new Map();   // clave legajo → legajo tal como lo escribió el cliente
   const literalConceptoPorClave = new Map();
@@ -235,10 +266,21 @@ export function runNovedadesLiquidacion(novRows, _tabRows, mapping = {}) {
       const k = claveConcepto(r.codigo);
       if (!k) continue;
       if (!literalConceptoPorClave.has(k)) literalConceptoPorClave.set(k, String(r.codigo));
-      if (!porConcepto.has(k)) porConcepto.set(k, { cantidad: null, importe: null, unidadDeclarada: null, celdas: 0, literales: new Set() });
+      if (!porConcepto.has(k)) porConcepto.set(k, {
+        cantidad: null, importe: null, unidadDeclarada: null, celdas: 0, literales: new Set(),
+        // Las celdas sin signo pesos aparte: pueden ser plata mal escrita, y se sabe recién contra lo liquidado.
+        sinSigno: null, cantidadConSigno: null, multiplica: false, parcial: false,
+        // Con otra celda que no se pudo leer no se sabe si pidió cero.
+        todoCero: !ilegiblesNov.has(`${clave}|${k}`),
+      });
       const acc = porConcepto.get(k);
       acc.cantidad = sumaNullable([acc.cantidad, r.cantidad]);
-      acc.importe = sumaNullable([acc.importe, r.importe]);
+      acc.importe = sumaNullable([acc.importe, importePedido(r)]);
+      if (r.importe === null || r.importe === undefined) acc.sinSigno = sumaNullable([acc.sinSigno, r.cantidad]);
+      else acc.cantidadConSigno = sumaNullable([acc.cantidadConSigno, r.cantidad]);
+      if (multiplica(r)) acc.multiplica = true;
+      if (r.parcial) acc.parcial = true;
+      if (!pideCero(r)) acc.todoCero = false;
       acc.unidadDeclarada = r.unidadDeclarada || acc.unidadDeclarada;
       acc.celdas += 1;
       acc.literales.add(String(r.codigo));
@@ -343,6 +385,54 @@ export function runNovedadesLiquidacion(novRows, _tabRows, mapping = {}) {
     }
   }
 
+  /** Lo liquidado de un legajo en un concepto, medida por medida, y si hay algo que no se pudo leer. */
+  function liquidadoDe(clave, k) {
+    const sumaCant = tabValor(clave, k, 'cant');
+    const sumaImp = tabValor(clave, k, 'imp');
+    // Con una liquidación ilegible la suma es un parcial: no se compara. El totalizador, si está, trae el dato.
+    const tabCant = tabIlegible(clave, k, 'cant') ? null : sumaCant;
+    const tabImp = tabIlegible(clave, k, 'imp') ? null : sumaImp;
+    const t = tot.get(clave)?.get(k) || null;
+    const totCant = t && !t.sinLeer?.has('cantidad') ? (t.cantidad ?? null) : null;
+    const totImp = t && !t.sinLeer?.has('importe') ? (t.importe ?? null) : null;
+
+    // Precedencia por dimensión: el Tabulado primero, el totalizador después.
+    // Se mira `!== null` y no truthiness: un cero explícito del Tabulado ES
+    // dato y gana.
+    const liqCant = tabCant !== null ? { v: tabCant, origen: 'tabulado' }
+      : totCant !== null ? { v: totCant, origen: 'totalizador' }
+        : { v: null, origen: null };
+    const liqImp = tabImp !== null ? { v: tabImp, origen: 'tabulado' }
+      : totImp !== null ? { v: totImp, origen: 'totalizador' }
+        : { v: null, origen: null };
+    const hayLiq = liqCant.v !== null || liqImp.v !== null || sumaCant !== null || sumaImp !== null;
+    const ilegible = (dim, valor) => valor === null
+      && (tabIlegible(clave, k, dim) || Boolean(t?.sinLeer?.has(dim === 'cant' ? 'cantidad' : 'importe')));
+    const hayIlegible = ilegible('cant', liqCant.v) || ilegible('imp', liqImp.v);
+    return { t, liqCant, liqImp, hayLiq, hayIlegible, ilegible };
+  }
+
+  // ── Plata sin signo pesos ─────────────────────────────────────────────────
+  // Se lee como cantidad. Si el número es igual al importe liquidado y no a la cantidad, es plata y coincide: se pide
+  // igualdad al centavo, no el monto del cliente. Desde 1.000, como en el Importador (D-176): 30 horas y $ 30 no son lo mismo.
+  const cantidadIgual = (n, l) => l.liqCant.v !== null && Math.abs(n.cantidad - l.liqCant.v) <= CANTIDAD_EPS;
+  const comoImporte = (n) => sumaNullable([n.importe, n.sinSigno]);
+  const puedeSerPlata = (n, l) => Math.abs(n.sinSigno ?? 0) >= CANTIDAD_RARA && !n.parcial && !l.hayIlegible
+    && l.liqImp.v !== null && !cantidadIgual(n, l);
+  const esElImporte = (n, l) => puedeSerPlata(n, l) && Math.abs(comoImporte(n) - l.liqImp.v) <= CENTAVO;
+
+  // El concepto que para algún legajo es plata y para ninguno es cantidad, es plata para todos: al que no le da igual le
+  // liquidaron otra cosa, y eso es una diferencia y no «sin una medida en común».
+  const sonPlata = new Set(), sonCantidad = new Set();
+  for (const [clave, porConcepto] of nov) {
+    for (const [k, n] of porConcepto) {
+      if (!n.sinSigno) continue;
+      const l = liquidadoDe(clave, k);
+      if (esElImporte(n, l)) sonPlata.add(k);
+      else if (cantidadIgual(n, l)) sonCantidad.add(k);
+    }
+  }
+
   // ── Los legajos del cruce ─────────────────────────────────────────────────
   // Los del importador, más los que aparecen liquidados con algún concepto del
   // universo sin tener novedad cargada (la banda "liquidado sin novedad").
@@ -394,28 +484,7 @@ export function runNovedadesLiquidacion(novRows, _tabRows, mapping = {}) {
       const n = delNov?.get(k) || null;
       const hayNov = !!n && (n.cantidad !== null || n.importe !== null);
 
-      const sumaCant = tabValor(clave, k, 'cant');
-      const sumaImp = tabValor(clave, k, 'imp');
-      // Con una liquidación ilegible la suma es un parcial: no se compara. El totalizador, si está, trae el dato.
-      const tabCant = tabIlegible(clave, k, 'cant') ? null : sumaCant;
-      const tabImp = tabIlegible(clave, k, 'imp') ? null : sumaImp;
-      const t = delTot?.get(k) || null;
-      const totCant = t && !t.sinLeer?.has('cantidad') ? (t.cantidad ?? null) : null;
-      const totImp = t && !t.sinLeer?.has('importe') ? (t.importe ?? null) : null;
-
-      // Precedencia por dimensión: el Tabulado primero, el totalizador después.
-      // Se mira `!== null` y no truthiness: un cero explícito del Tabulado ES
-      // dato y gana.
-      const liqCant = tabCant !== null ? { v: tabCant, origen: 'tabulado' }
-        : totCant !== null ? { v: totCant, origen: 'totalizador' }
-          : { v: null, origen: null };
-      const liqImp = tabImp !== null ? { v: tabImp, origen: 'tabulado' }
-        : totImp !== null ? { v: totImp, origen: 'totalizador' }
-          : { v: null, origen: null };
-      const hayLiq = liqCant.v !== null || liqImp.v !== null || sumaCant !== null || sumaImp !== null;
-      const ilegible = (dim, valor) => valor === null
-        && (tabIlegible(clave, k, dim) || Boolean(t?.sinLeer?.has(dim === 'cant' ? 'cantidad' : 'importe')));
-      const hayIlegible = ilegible('cant', liqCant.v) || ilegible('imp', liqImp.v);
+      const { t, liqCant, liqImp, hayLiq, hayIlegible, ilegible } = liquidadoDe(clave, k);
 
       if (!hayNov && !hayLiq && !hayIlegible) continue;   // el par no existe: no se emite fila
 
@@ -442,6 +511,7 @@ export function runNovedadesLiquidacion(novRows, _tabRows, mapping = {}) {
         motivo: null,
         lado: null,
         parcial: false,
+        ...(n?.multiplica ? { comparado: 'cantidad_por_importe' } : {}),
       };
       legajosConCruce.add(clave);
 
@@ -463,6 +533,13 @@ export function runNovedadesLiquidacion(novRows, _tabRows, mapping = {}) {
             : colsPorConcepto.has(k) ? 'no_liquidado'
               : totalizadorCargado ? 'tabulado_sin_columna_no_liquidado'
                 : 'no_determinable_sin_totalizador';
+        // Un cero pedido y nada liquidado es lo mismo. Sólo si se sabe que no se liquidó.
+        if (n.todoCero && ['no_liquidado', 'tabulado_sin_columna_no_liquidado'].includes(fila.motivo)) {
+          Object.assign(fila, { banda: 'coincide', lado: null, motivo: null, comparado: 'cero' });
+          legajosComparados.add(clave);
+          filas.push(fila);
+          continue;
+        }
         if (fila.motivo !== 'sin_liquidacion_esperada') {
           legajosConDif.add(clave);
           legajosConAlgoSinResolver.add(clave);
@@ -487,6 +564,22 @@ export function runNovedadesLiquidacion(novRows, _tabRows, mapping = {}) {
         fila.motivo = 'unidad_distinta_declarada';
         legajosNoComparables.add(clave);
         legajosConAlgoSinResolver.add(clave);
+        filas.push(fila);
+        continue;
+      }
+
+      const l = { liqCant, liqImp, hayIlegible };
+      const mismoImporte = esElImporte(n, l);
+      if (mismoImporte || (sonPlata.has(k) && !sonCantidad.has(k) && puedeSerPlata(n, l))) {
+        const novImporte = comoImporte(n);
+        const difImporte = novImporte - liqImp.v;
+        const difiere = !mismoImporte && isDiff(difImporte);
+        Object.assign(fila, {
+          banda: difiere ? 'difiere' : 'coincide', comparado: mismoImporte ? 'sin_signo' : 'es_plata',
+          novCantidad: n.cantidadConSigno, novImporte, difImporte,
+        });
+        if (difiere) legajosConDif.add(clave);
+        legajosComparados.add(clave);
         filas.push(fila);
         continue;
       }
@@ -602,11 +695,6 @@ export function runNovedadesLiquidacion(novRows, _tabRows, mapping = {}) {
     : [['el Tabulado de Axton', tabPorLegajo], ['el Totales de Concepto', tot]]
       .filter(([, porLegajo]) => porLegajo.size > 0 && ![...nov.keys()].some(k => porLegajo.has(k)))
       .map(([archivo]) => archivo);
-  // De qué empleado es cada valor ilegible: el lector da la fila, y la fila tiene el legajo.
-  // Con varios importadores juntos, la misma fila está en todos: la clave lleva también de cuál es.
-  const lugar = (x) => `${x.planilla ?? 0}|${x.fila}`;
-  const legajoPorFila = new Map((novMeta.empleados || []).map(e => [lugar(e), e.legajo]));
-
   // De qué unidad organizativa es cada legajo, cuando se cargó un importador por unidad (D-175).
   const importadores = novMeta.planillas || [];
   const unidades = nombresDeUnidad(importadores);
@@ -657,7 +745,7 @@ export function runNovedadesLiquidacion(novRows, _tabRows, mapping = {}) {
     totalesQueNoCierran: tabMeta.totalesQueNoCierran || [],
 
     avisos: [
-      ...(novMeta.avisos || []).map(a => `Importador: ${a}`),
+      ...(novMeta.avisos || []).map(a => `Importador: ${a.replace(PONER_CODIGO_EN_PASO_2, 'Ponele el código a cada una en el Excel y volvé a subirlo.')}`),
       ...(tabMeta.avisos || []).map(a => `Tabulado: ${a}`),
       ...((totMeta?.avisos || []).map(a => `Totales de Concepto: ${a}`)),
       ...avisosControl,
@@ -1045,7 +1133,7 @@ function renderResumen(results, panel) {
         who: c.rotulo ? c.rotulo : `Columna ${c.letra}`,
         sub: `columna ${c.letra}${deArchivo(c)}`,
         what: `${c.celdas} celda${c.celdas === 1 ? '' : 's'} con datos que no entraron al cruce`,
-        why: 'sin código de concepto no hay contra qué cruzarla. Resolvela en el importador o en el Paso 2 del generador.',
+        why: 'sin código de concepto no hay contra qué cruzarla. Ponele el código en el Excel y volvé a subirlo.',
       })),
     });
   }
@@ -1085,7 +1173,7 @@ function renderResumen(results, panel) {
         what: `concepto ${f.codigo}${f.rotulo ? ` — ${f.rotulo}` : ''} · `
           + `novedad: cantidad ${fmtNum(f.novCantidad)} / importe ${fmtNum(f.novImporte)} · `
           + `liquidado: cantidad ${fmtNum(f.liqCantidad)} / importe ${fmtNum(f.liqImporte)}`,
-        why: origenDetalle(f),
+        why: origenDetalle(f) + (f.comparado ? ` · ${COMPARADO_LABEL[f.comparado]}` : ''),
       })),
     });
   }
@@ -1353,7 +1441,8 @@ function porQueTexto(f) {
   if (f.banda === 'no_comparable' || f.banda === 'sin_contraparte') {
     return MOTIVO_CORTO[f.motivo] || f.motivo || '';
   }
-  return origenTexto(f) + (f.sinLeer ? ' · la otra medida no se puede leer' : f.parcial ? ' · una sola medida' : '');
+  if (f.comparado === 'cero') return COMPARADO_LABEL.cero;
+  return origenTexto(f) + (f.comparado ? ` · ${COMPARADO_LABEL[f.comparado]}` : '') + (f.sinLeer ? ' · la otra medida no se puede leer' : f.parcial ? ' · una sola medida' : '');
 }
 
 // ── Solapa Fichas (§4 de specs/vista-estandar-resultados.md) ─────────────────
@@ -1581,7 +1670,8 @@ function estadoTextoNovLiq(x) {
   const banda = BANDA_LABEL[x.banda] || x.banda;
   const motivo = x.motivo ? (MOTIVO_CORTO[x.motivo] || x.motivo) : null;
   const parcial = x.sinLeer ? ' (la otra medida no se puede leer)' : x.parcial ? ' (una sola medida)' : '';
-  return motivo ? `${banda} — ${motivo}${parcial}` : `${banda}${parcial}`;
+  const comparado = x.comparado && !motivo ? ` — ${COMPARADO_LABEL[x.comparado]}` : '';
+  return motivo ? `${banda} — ${motivo}${parcial}` : `${banda}${comparado}${parcial}`;
 }
 
 /** Verde suave lo que se pidió de más, rojo suave lo que se liquidó de más. Se
@@ -1781,7 +1871,7 @@ export function buildCrucePlano(results) {
     f.novCantidad, f.liqCantidad, f.difCantidad,
     f.novImporte, f.liqImporte, f.difImporte,
     f.liqCantidadOrigen, f.liqImporteOrigen, f.tabLiquidaciones,
-    f.motivo ? (MOTIVO_LABEL[f.motivo] || f.motivo) : '',
+    f.motivo ? (MOTIVO_LABEL[f.motivo] || f.motivo) : COMPARADO_LABEL[f.comparado] || '',
     f.lado === 'solo_novedad' ? 'el importador' : f.lado === 'solo_liquidacion' ? 'la liquidación' : '',
   ]);
   return { headers, rows };
