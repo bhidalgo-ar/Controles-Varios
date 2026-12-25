@@ -11,7 +11,7 @@
 globalThis.document = { addEventListener: () => {} };
 globalThis.window   = { matchMedia: () => ({ matches: false }), addEventListener: () => {} };
 
-const { armarPaquete } = await import('./js/controls/meta4Paquete.js');
+const { armarPaquete: _armarPaquete } = await import('./js/controls/meta4Paquete.js');
 const {
   calcularContribuciones: _calcularContribuciones, NECESIDADES_CONTRIBUCIONES, TITULOS_CONTRIBUCIONES, PARAMETROS_CONTRIBUCIONES,
   COLUMNAS_CONTRIBUCIONES, MODA_MINIMA, aCentavosPar, ramasDeBase,
@@ -31,12 +31,16 @@ function assert(desc, val, detalle) {
 
 // Cada corrida que arma este test pasa por la regla de `legajosAlerta` (tests/helpers/legajosAlerta.js).
 const { legajosAlertaIncoherente, corridasRevisadas } = await import('./tests/helpers/legajosAlerta.js');
-const revisar = (r) => {
+const { vigilar, sinDeclarar } = await import('./tests/helpers/tablasLeidas.js');
+const armarPaquete = (...a) => vigilar(_armarPaquete(...a));
+const revisar = (corrida) => {
+  const { res: r, tablas } = sinDeclarar(corrida);
+  if (tablas.length) assert(`${r.controlId} declara todas las tablas que lee`, false, tablas);
   const problema = legajosAlertaIncoherente(r);
   if (problema) assert(`legajosAlerta de ${r?.controlId || 'un control'} coincide con sus alertas`, false, problema);
   return r;
 };
-const calcularContribuciones = (...a) => revisar(_calcularContribuciones(...a));
+const calcularContribuciones = (...a) => revisar(() => _calcularContribuciones(...a));
 
 const ID = 'm4p_contribuciones';
 const NOV = '2026-11-28', OCT = '2026-10-29';
@@ -425,6 +429,9 @@ const alertados = (r) => [...new Set(r.filas.filter(f => f.alerta && f.legajo !=
   assert('…las pagas que no cierran con la rama que se puede calcular (5500-1042) no se recalculan, no van a la base supuesta y se dice',
     r.notas.some(n => /A\.R\.T\. \(6093\): 0 pagas contra su fórmula de Meta4 \(base 5500-1042 o otra con términos que no son conceptos.*; 5 pagas no se recalcularon/.test(n))
     && !r.notas.some(n => /ART variable \(6093\) sin fórmula de Meta4/.test(n)) && parte(r, 'art_variable').estado === 'con_menos', r.notas.filter(n => /A\.R\.T|ART variable/.test(n)));
+  e.poner('5', NOV, { IMP_ART_TOT: 3000 });
+  assert('…y el total que no es la suma de los dos se marca en su legajo', alertados(correr(e)) === '5' && delLegajo(correr(e), '5').some(f => /8852/.test(f.concepto) && f.esperado === 2985 && f.diferencia === 15), correr(e).filas);
+  e.poner('5', NOV, { IMP_ART_TOT: 2985 });
   e.poner('2', NOV, { IMP_DEV: 100000 });
   e.poner('1', NOV, { IMP_DEV: 100000, IMP_ART_VAR: 2300 });
   const r2 = correr(e);
@@ -452,6 +459,13 @@ const alertados = (r) => [...new Set(r.filas.filter(f => f.alerta && f.legajo !=
   const mal = con8850('ACABA(#6093)');
   mal.poner('2', NOV, { IMP_ART_FIJA: 1971 });
   assert('…y una ART fija mal liquidada se sigue marcando', correr(mal).filas.some(f => f.legajo === '2' && f.alerta && f.concepto === 'ART fija' && f.liquidado === 1971));
+  // En la fija el que no da lo que repite se avisa sin marcar: acá el 8850 trae 2.101 a 2.105 y el 6093, 2.189.
+  const noDa = correr(con8850('ACABA(#6093)'));
+  assert('…y si no da lo que repite, una nota lo dice sin cambiar el color', noDa.conteos.alertas === 0
+    && noDa.notas.some(n => /8850\) no siempre da lo que repite.*0 pagas iguales y 5 distintas \(1, 2, 3, 4, 5\)\. Este aviso no cambia el color/.test(n)), noDa.notas);
+  const siDa = con8850('ACABA(#6093)');
+  for (const l of siDa.legs) siDa.poner(l, NOV, { IMP_ART_TF: 2189 });
+  assert('…y si da, no se dice nada', !correr(siDa).notas.some(n => /no siempre da/.test(n)));
   assert('sin fórmula, o con una que hace otra cuenta, se sigue comparando: no se adivina',
     [null, 'base=#5811\nvalor=base*#6090/10000\nacaba(valor)', 'acaba(#6093*2)'].every(f => deLaFija(correr(con8850(f))).length > 0));
   assert('una fórmula que no se puede leer entera (el "si" en la misma línea, paréntesis anidados) tampoco se toma como copia',
@@ -471,6 +485,57 @@ const alertados = (r) => [...new Set(r.filas.filter(f => f.alerta && f.legajo !=
   assert('…y si el que copia no se liquidó en el mes, también', deLaFija(correr(sinLiquidar)).length > 0);
   const copiaTabla = escenario({ formulas: { ...FORMULAS, 6050: 'si @@74 <> 1 entonces acaba(0)\nacaba(@6049)' } });
   copiaTabla.poner('3', NOV, { IMP_ART_FIJA: 1971 });
+  // Lo mismo con la ART variable: el "Total ART Variable" que copia el 6093 anulaba el control y escondía al mal liquidado (D-184).
+  const escTotal = (f6093, formula, { bien = 1990, mal = 2500, total = mal } = {}) => {
+    const e = escenario({ formulas: { ...FORMULAS, 6093: f6093, ...(formula ? { 8852: formula } : {}) } });
+    e.t.conceptos.find(c => c.ID_CONCEPTO === '6093').NOMBRE_LARGO = 'ART variable';
+    e.t.conceptos.push({ ID_CONCEPTO: '8852', NOMBRE_LARGO: 'Total ART Variable', N_ACUMULADO: 'IMP_TV' });
+    e.t.rl_columnas.push({ tabla: 'RL', columna: 'IMP_TV' });
+    for (const l of e.legs) for (const pago of [OCT, NOV]) e.poner(l, pago, { IMP_ART_VAR: l === '3' && pago === NOV ? mal : bien, IMP_TV: l === '3' && pago === NOV ? total : bien });
+    return e;
+  };
+  const conTotal = (...a) => correr(escTotal(...a));
+  const deLaVariable = (r) => r.filas.filter(f => f.alerta && /ART variable/i.test(f.concepto)).map(f => f.legajo).join();
+  const noSeLee = 'si #202 = 0 entonces\nbase = 0\nsino\nbase = #5811 + HAB.NOREM\nfin si\nvalor = base * #6090 / 10000 * #203';
+  for (const f of ['ACABA(#6093)', 'valor = @6093\nacaba(valor)']) {
+    const r = conTotal(noSeLee, f);
+    assert(`un "Total ART Variable" que copia otro concepto no se suma: el legajo mal liquidado se marca (${JSON.stringify(f)})`,
+      deLaVariable(r) === '3' && !r.fueraDeLegajo.length && r.notas.some(n => /^No se compara porque la fórmula de Meta4 sólo repite o suma.*8852.*6093/.test(n)), [deLaVariable(r), r.fueraDeLegajo]);
+    const bien = conTotal(FORMULAS[6093], f, { bien: 2189, mal: 2189 });
+    assert('…y si el 6093 se calcula con su fórmula y está bien, no sale ningún aviso', deLaVariable(bien) === '' && !bien.fueraDeLegajo.length, [deLaVariable(bien), bien.fueraDeLegajo]);
+    assert('…y si está mal, se marca por su fórmula', deLaVariable(conTotal(FORMULAS[6093], f, { bien: 2189 })) === '3');
+  }
+  assert('…si el total hace otra cuenta, o copia uno que el control no mira, sigue entrando como antes',
+    ['ACABA(#6093*2)', 'ACABA(#5811)', null].every(f => conTotal(noSeLee, f).fueraDeLegajo.some(t => /ART variable/.test(t))));
+
+  // El total no se compara contra el porcentaje, pero tiene que dar lo que repite su fórmula, paga por paga (D-184).
+  const delTotal = (r) => r.filas.filter(f => f.alerta && /8852/.test(f.concepto)).map(f => [f.legajo, f.liquidado, f.esperado, f.diferencia].join('|')).join();
+  for (const [que, f6093, bien] of [['con la fórmula del 6093', FORMULAS[6093], 2189], ['sin poder leerla', noSeLee, 1990]]) {
+    const r = conTotal(f6093, 'ACABA(#6093)', { bien, mal: bien, total: 2500 });
+    assert(`el total mal liquidado en un legajo se marca, y sólo en ése (${que})`, alertados(r) === '3' && delTotal(r) === `3|2500|${bien}|${2500 - bien}`
+      && !r.fueraDeLegajo.length && !r.notas.some(n => /^No se compara/.test(n)) && r.notas.some(n => /Total ART Variable \(8852\).*4 pagas iguales y 1 distinta/.test(n)), [r.filas.filter(f => f.alerta), r.fueraDeLegajo, r.notas]);
+    // El 6093 sólo al legajo 1; los demás cobraron la ART nada más que en el total: ahí el total es lo que se compara.
+    const e = escTotal(f6093, 'ACABA(#6093)', { bien, mal: bien, total: 2500 });
+    for (const l of ['2', '3', '4', '5']) e.poner(l, NOV, { IMP_ART_VAR: null });
+    const b = correr(e);
+    assert(`…si el concepto que repite no está en la paga, el total se compara contra el porcentaje: se marca al mal liquidado y no a los demás (${que})`,
+      alertados(b) === '3' && !b.fueraDeLegajo.length && b.filas.some(f => f.legajo === '3' && f.alerta && f.liquidado === 2500 && f.esperado === bien)
+        && b.notas.some(n => /8852\): en 4 pagas no está .*6093\).*Ahí se toma el total en su lugar/.test(n)), [b.filas.filter(f => f.alerta), b.fueraDeLegajo]);
+    for (const l of e.legs) e.poner(l, NOV, { IMP_TV: null, IMP_ART_VAR: l === '3' ? 2500 : bien });
+    assert(`…y sin el total liquidado, no hay nada distinto que decir del total (${que})`, delTotal(correr(e)) === '' && alertados(correr(e)) === '3');
+  }
+  const ninguno = escTotal(FORMULAS[6093], 'ACABA(#6093)', { bien: 2189, mal: 2189 });
+  for (const l of ninguno.legs) ninguno.poner(l, NOV, { IMP_TV: 3000 });
+  const rNinguno = correr(ninguno);
+  assert('…si el total no da en ninguna paga no se sabe quién está mal: un solo aviso, y no queda verde', alertados(rNinguno) === '' && rNinguno.fueraDeLegajo.length === 1
+    && rNinguno.filas.filter(f => f.alerta).length === 1 && /en ninguna de las 5 pagas/.test(rNinguno.filas.find(f => f.alerta).obs), rNinguno.filas);
+  // La fórmula que elige entre dos conceptos vale con cualquiera de los dos.
+  const elige = escTotal(FORMULAS[6093], 'si #74 = 1 entonces\nvalor = @6093\nsino\nvalor = @6050\nfin si\nacaba(valor)', { bien: 2189, mal: 2189 });
+  elige.poner('4', NOV, { IMP_TV: 2010 });
+  assert('un total que según el caso repite uno u otro concepto: vale el importe de cualquiera', alertados(correr(elige)) === '');
+  elige.poner('4', NOV, { IMP_TV: 2011 });
+  assert('…y el que no es ninguno se marca', alertados(correr(elige)) === '4');
+
   assert('el 6050 que copia el valor cargado (6049) es el que se controla: no se saca', correr(copiaTabla).filas.some(f => f.legajo === '3' && f.alerta && f.concepto === 'ART fija'));
 }
 

@@ -11,8 +11,9 @@
 // decide qué se ve "por longitud", el combobox decide qué se ve "por búsqueda",
 // y el apply combina ambos criterios.
 
-import { enhanceGrid, diffBadgeHtml } from './resultBlocks.js';
+import { enhanceGrid, diffBadgeHtml, enSingular } from './resultBlocks.js';
 import { currentTolerance, isDiff } from '../controls/tolerance.js';
+import { sinTildes } from '../utils/texto.js';
 
 export const PAGE_SIZE_DEFAULT = 50;
 
@@ -436,18 +437,21 @@ export function initShowMorePagination(tbodyEl, { pageSize = PAGE_SIZE_DEFAULT }
  * @param {number} [opts.pageSize=50]
  * @param {string} [opts.label] - override de `initSearchCombobox`
  * @param {string} [opts.placeholder] - override de `initSearchCombobox`
+ * @param {(sel: Set<HTMLTableRowElement>|null) => void} [opts.onSeleccion] - cada vez que cambia lo que queda a la
+ *   vista, por un filtro o por el buscador
  * @param {boolean} [opts.sticky=true] - false para saltear `enhanceGrid` (variaciones.js no lo usa en esta tabla)
  * @param {0|1|2} [opts.stickyCols=1]
  * @param {number} [opts.col1Width]
  * @param {object[]} [opts.columns] - los descriptores con los que se dibujó la tabla: el TOTAL de la
  *   selección se calcula entonces con los datos y con la misma cuenta que el TOTAL sin filtro.
- * @returns {{ dataRows: HTMLTableRowElement[], setFilter: (s: Set|null) => void }} el resultado de `initShowMorePagination`
+ * @returns {{ dataRows: HTMLTableRowElement[], setFilter: (s: Set|null) => void, matched: () => HTMLTableRowElement[] }}
+ *   el resultado de `initShowMorePagination`, más `matched()`
  */
 export function wireTableTools(tableEl, {
   rows, getLabel, searchEl,
   pageSize = PAGE_SIZE_DEFAULT,
   label, placeholder,
-  sticky = true, stickyCols = 1, col1Width, columns,
+  sticky = true, stickyCols = 1, col1Width, columns, onSeleccion,
 } = {}) {
   const tbodyEl = tableEl.querySelector('tbody');
   const pagination = initShowMorePagination(tbodyEl, { pageSize });
@@ -468,17 +472,21 @@ export function wireTableTools(tableEl, {
   // (`renderFichasPanel`), acá sobre un `<tbody>`.
   let porFiltros = null;
   let porBusqueda = null;
+  let sel = null;
   const aplicar = () => {
-    const sel = cruzar(porFiltros, porBusqueda);
+    sel = cruzar(porFiltros, porBusqueda);
     pagination.setFilter(sel);
     totals.update(sel);
     kpis.update(sel);
+    onSeleccion?.(sel);
   };
 
   const controller = {
     ...pagination,
     /** El eje de los filtros de la barra. El buscador tiene el suyo, adentro. */
     setFilter(matchSet) { porFiltros = matchSet; aplicar(); },
+    /** Las `<tr>` que pasan los filtros y el buscador, estén o no en la primera página: las que cuenta el TOTAL. */
+    matched: () => pagination.dataRows.filter(tr => sel === null || sel.has(tr)),
   };
 
   initSearchCombobox(searchEl, {
@@ -832,17 +840,9 @@ function initToolbarKpis(searchEl, tableEl, dataRows) {
 /** "TOTAL — 514 legajos" → "TOTAL de la selección — 23 legajos". */
 function selectionLabelHtml(originalText, n) {
   const m = String(originalText || '').match(/—\s*[\d.,]+\s*(.*)$/);
-  const unidad = singularizar((m?.[1] || '').trim() || 'filas', n);
+  const varias = (m?.[1] || '').trim() || 'filas';
+  const unidad = n === 1 ? enSingular(varias) : varias;
   return `<strong>TOTAL de la selección</strong> — ${fmtInt(n)} ${esc(unidad)}`;
-}
-
-/** "legajos" → "legajo" · "centros de costo" → "centro de costo" (sólo si n = 1). */
-function singularizar(texto, n) {
-  if (n === 1) {
-    const [primera, ...resto] = texto.split(' ');
-    if (primera.endsWith('s')) return [primera.slice(0, -1), ...resto].join(' ');
-  }
-  return texto;
 }
 
 /**
@@ -901,7 +901,9 @@ const MAX_OPCIONES = 10;
  * Combobox accesible (patrón WAI-ARIA "Combobox with Listbox Popup") para
  * buscar y filtrar filas de una tabla. Al elegir una opción, filtra el
  * <tbody> para mostrar sólo esa fila (coordinado con `pagination.setFilter`
- * si se pasa un resultado de initShowMorePagination).
+ * si se pasa un resultado de initShowMorePagination). Con Enter o al salir del
+ * campo sin elegir ninguna, quedan todas las que coinciden: lo que dice el
+ * buscador y lo que muestra la lista son siempre lo mismo.
  *
  * - role="combobox" en el <input>, role="listbox" en el popup, cada
  *   resultado con role="option".
@@ -964,7 +966,9 @@ export function initSearchCombobox(container, {
 
   let activeIndex = -1;
   let visibleOptions = [];
-  let exactas = 0;
+  let coinciden = [];      // las exactas y, si no hay ninguna, todas las que lo contienen
+  let aplicado = '';       // el texto que la lista está mostrando; '' = la lista entera
+  let sinNada = null;
 
   function closeListbox() {
     listbox.setAttribute('hidden', '');
@@ -974,12 +978,13 @@ export function initSearchCombobox(container, {
   }
 
   function renderOptions(query) {
-    const q = query.trim().toLowerCase();
-    if (q === '') { closeListbox(); listbox.innerHTML = ''; return; }
+    if (query.trim() === '') { closeListbox(); listbox.innerHTML = ''; return; }
 
-    const { found, exact } = rankMatches(items, q);
-    visibleOptions = found.slice(0, MAX_OPCIONES);
-    exactas = exact;
+    const { found, exact } = rankMatches(items, query);
+    // Con varias filas por legajo, la misma opción se ofrece una sola vez.
+    const opciones = [...new Map(found.map(it => [it.text, it])).values()];
+    visibleOptions = opciones.slice(0, MAX_OPCIONES);
+    coinciden = exact ? found.slice(0, exact) : found;
     activeIndex = -1;
     input.removeAttribute('aria-activedescendant');
 
@@ -992,8 +997,8 @@ export function initSearchCombobox(container, {
 
     listbox.innerHTML = visibleOptions.map((it, i) => `
       <li role="option" id="${id}-opt-${i}" class="table-search__option" data-index="${i}">${esc(it.text)}</li>
-    `).join('') + (found.length > MAX_OPCIONES
-      ? `<li class="table-search__empty" role="presentation">Hay ${fmtInt(found.length - MAX_OPCIONES)} más: seguí escribiendo para achicar la lista.</li>`
+    `).join('') + (opciones.length > MAX_OPCIONES
+      ? `<li class="table-search__empty" role="presentation">Hay ${fmtInt(opciones.length - MAX_OPCIONES)} más: seguí escribiendo para achicar la lista.</li>`
       : '');
     listbox.removeAttribute('hidden');
     input.setAttribute('aria-expanded', 'true');
@@ -1020,33 +1025,58 @@ export function initSearchCombobox(container, {
     }
   }
 
-  function selectOption(i) {
-    const opt = visibleOptions[i];
-    if (!opt) return;
-    input.value = opt.text;
+  /** Deja en la lista sólo estos elementos. `texto` es lo que queda escrito en el buscador. */
+  function mostrar(encontrados, texto) {
+    input.value = texto;
+    aplicado = texto;
+    sinNada?.remove();
+    sinNada = null;
     closeListbox();
     filtros.devolver();   // el que se hubiera sacado para mostrar la búsqueda anterior
-    if (pagination) pagination.setFilter(new Set([opt.tr]));
-    const seSacaron = !isShown(opt.tr) && filtros.quitar(opt.text);
+    if (pagination) pagination.setFilter(new Set(encontrados.map(it => it.tr)));
+    const aLaVista = () => encontrados.some(it => isShown(it.tr));
+    const seSacaron = encontrados.length > 0 && !aLaVista() && filtros.quitar(texto);
     clearBtn.removeAttribute('hidden');
-    statusEl.textContent = isShown(opt.tr)
-      ? `Mostrando 1 resultado para "${opt.text}"${seSacaron ? ', con el filtro en Todos' : ''}`
-      : `"${opt.text}" está en la lista, pero el filtro puesto no lo muestra`;
+    if (!encontrados.length) sinNada = filtros.avisar(`Nada coincide con «${texto}».`);
+    statusEl.textContent = !encontrados.length ? `Sin resultados para "${texto}"`
+      : aLaVista() ? `Mostrando ${fmtInt(encontrados.length)} resultado${encontrados.length === 1 ? '' : 's'} para "${texto}"${seSacaron ? ', con el filtro en Todos' : ''}`
+        : `"${texto}" está en la lista, pero el filtro puesto no lo muestra`;
+  }
+
+  const selectOption = (i) => {
+    const opt = visibleOptions[i];
+    if (opt) mostrar(items.filter(it => it.text === opt.text), opt.text);
+  };
+
+  /** Lo tipeado sin elegir ninguna opción: con una sola coincidencia es ésa; con varias, quedan todas. */
+  function confirmar() {
+    if (coinciden.length === 1) mostrar(coinciden, coinciden[0].text);
+    else mostrar(coinciden, input.value);
+  }
+
+  /** La lista entera, sin tocar lo que haya escrito. */
+  function soltar() {
+    if (pagination) pagination.setFilter(null);
+    filtros.devolver();
+    aplicado = '';
+    sinNada?.remove(); sinNada = null;
+    statusEl.textContent = '';
   }
 
   function clearFilter({ focusInput = false } = {}) {
     input.value = '';
     closeListbox();
     listbox.innerHTML = '';
-    if (pagination) pagination.setFilter(null);
-    filtros.devolver();
+    soltar();
     clearBtn.setAttribute('hidden', '');
-    statusEl.textContent = '';
     if (focusInput) input.focus();
   }
 
   input.addEventListener('input', () => {
-    if (input.value.trim() === '') clearFilter();
+    if (input.value.trim() === '') { clearFilter(); return; }
+    // Lo que se está escribiendo ya no es lo que la lista mostraba.
+    if (aplicado) soltar();
+    clearBtn.removeAttribute('hidden');
     renderOptions(input.value);
   });
 
@@ -1061,9 +1091,8 @@ export function initSearchCombobox(container, {
       if (isOpen && visibleOptions.length) setActiveIndex(Math.max(activeIndex - 1, 0));
     } else if (e.key === 'Enter') {
       if (!isOpen) return;
-      if (activeIndex >= 0) { e.preventDefault(); selectOption(activeIndex); }
-      // Con una sola coincidencia, o una sola exacta (que va primera), no hay nada que elegir.
-      else if (visibleOptions.length === 1 || exactas === 1) { e.preventDefault(); selectOption(0); }
+      e.preventDefault();
+      if (activeIndex >= 0) selectOption(activeIndex); else confirmar();
     } else if (e.key === 'Escape') {
       if (isOpen) { e.preventDefault(); closeListbox(); }
       else if (input.value) { e.preventDefault(); clearFilter({ focusInput: true }); }
@@ -1072,7 +1101,10 @@ export function initSearchCombobox(container, {
 
   // Blur cierra el popup; el timeout deja que el mousedown de una opción se
   // procese primero (si no, el blur cerraría la lista antes del click).
-  input.addEventListener('blur', () => setTimeout(closeListbox, 0));
+  input.addEventListener('blur', () => setTimeout(() => {
+    if (input.isConnected && input.value.trim() && input.value !== aplicado) confirmar();
+    closeListbox();
+  }, 0));
 
   clearBtn.addEventListener('click', () => clearFilter({ focusInput: true }));
 
@@ -1081,20 +1113,26 @@ export function initSearchCombobox(container, {
 
 /**
  * Las filas que coinciden con lo tipeado, la exacta primero: el 13 antes que el 113 y el 130. La
- * lista muestra pocas, así que sin este orden el legajo buscado podía quedar afuera de ella.
+ * lista muestra pocas, así que sin este orden el legajo buscado podía quedar afuera de ella. No
+ * distingue tildes ni mayúsculas.
  *
- * @returns {{ found: { text: string }[], exact: number }} `exact`: cuántas empiezan justo con eso
+ * «7 · Banfield SA» busca las dos cosas a la vez: con varias empresas el 7 puede ser dos personas.
+ *
+ * @returns {{ found: { text: string }[], exact: number }} `exact`: cuántas empiezan justo con eso, o
+ *   lo tienen entero entre guiones («1 — Administración»)
  */
 export function rankMatches(items, query) {
-  const q = query.trim().toLowerCase();
-  const peso = (texto) => {
+  const partes = sinTildes(query).split('·').map(p => p.trim()).filter(Boolean);
+  const sinCeros = (s) => s.replace(/^0+(?=\d)/, '');   // el legajo que el control llama 7 puede figurar como 007
+  const pesoDe = (texto, q) => {
     const palabras = texto.split(/[\s—]+/);
-    return texto === q || palabras[0] === q ? 0 : palabras.includes(q) ? 1 : texto.startsWith(q) ? 2 : 3;
+    if (sinCeros(palabras[0]) === sinCeros(q)) return 0;
+    if (!texto.includes(q)) return Infinity;
+    return texto.split('—').some(t => t.trim() === q) ? 0 : palabras.includes(q) ? 1 : texto.startsWith(q) ? 2 : 3;
   };
   const conPeso = items
-    .map(it => ({ it, texto: it.text.trim().toLowerCase() }))
-    .filter(x => x.texto.includes(q))
-    .map(x => ({ it: x.it, peso: peso(x.texto) }))
+    .map(it => ({ it, peso: Math.max(...partes.map(q => pesoDe(it.busca ??= sinTildes(it.text).trim(), q))) }))
+    .filter(x => Number.isFinite(x.peso))
     .sort((a, b) => a.peso - b.peso);   // estable: a igual peso queda el orden de la tabla
   return { found: conPeso.map(x => x.it), exact: conPeso.filter(x => x.peso === 0).length };
 }
@@ -1122,6 +1160,8 @@ function filtrosDeLaBarra(toolbar) {
   selects.forEach(sel => sel.addEventListener('change', () => { if (!propio) olvidar(); }));
 
   return {
+    /** Una línea debajo de la barra, si la hay. */
+    avisar: (texto) => (toolbar ? addToolbarHint(toolbar, texto) : null),
     quitar(texto) {
       // La primera opción de cada filtro es la que no filtra ("Todos", "Marcas ▾").
       const puestos = selects.filter(sel => sel.selectedIndex > 0);

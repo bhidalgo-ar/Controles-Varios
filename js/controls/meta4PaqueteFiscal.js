@@ -33,7 +33,7 @@
 // Este módulo no importa meta4Paquete.js a propósito: meta4Paquete.js importa de
 // acá `NECESIDADES_FISCAL`, y así no hay vuelta entre los dos.
 
-import { fechaPaquete, numPaquete } from '../parsers/meta4PaqueteParser.js';
+import { comoLlego, fechaPaquete, numPaquete } from '../parsers/meta4PaqueteParser.js';
 import { legajosDeFilas } from './consolidate.js';
 import { readSiradigZip, choosePresentations, totalByType, totalOtherJobs, onlyDigits, AVISOS_XML } from '../parsers/siradigXmlParser.js';
 import { RUBROS_SIRADIG, COLS_SIN_RUBRO, OTROS_EMPLEOS, NO_DEDUCIBLE_POR_ANIO, PARENTESCOS_ARCA, LETRAS_META4, NOMBRE_CATEGORIA,
@@ -268,7 +268,7 @@ export const NECESIDADES_FISCAL = {
   // 13 y 14: el ZIP del F.572 es un archivo del período (no viene en el paquete).
   // Sin él no hay contra qué comparar: el control queda en "necesita un dato".
   m4p_siradig: {
-    tablas: ['siradig_deducciones', 'empleados'], meses: 0, anclas: [],
+    tablas: ['siradig_deducciones', 'empleados'], meses: 0, anclas: [], tambienLee: ['siradig_familiares'],
     opcionales: [
       { tabla: 'siradig_retenciones', sinElla: 'no compara los otros empleos declarados (ganancia bruta, SAC y retención): quien los declaró sale marcado "sin comparar"' },
       { tabla: 'siradig_anterior', sinElla: 'no mira si la presentación importada es más vieja que la de la importación anterior' },
@@ -279,6 +279,7 @@ export const NECESIDADES_FISCAL = {
   },
   m4p_cargas_familia: {
     tablas: ['acumulado_largo', 'conceptos', 'siradig_familiares', 'empleados'], meses: 1, anclas: [],
+    tambienLee: ['siradig_deducciones', 'siradig_retenciones', 'siradig_anterior'],
     opcionales: [
       { tabla: 'rl_fechas',
         sinElla: 'cuenta los meses hasta el mes del pago y no hasta el de la fecha de pago de Ganancias' },
@@ -329,7 +330,7 @@ const valEmpresaSinSociedad = (p) => (p.tablas.val_empresa || []).length > 0 && 
  */
 export function motivosCortadas(nec, carga, paquete) {
   const lee = new Set([...nec.tablas, ...(nec.opcionales || []).map(o => o.tabla), ...(nec.tambienLee || []), 'rl_columnas', ...(paquete?.usaEmpresas ? ['hist_empresas'] : [])]);
-  return [...lee].filter(t => carga?.cortadas?.[t]).map(t => `la tabla ${t} llegó cortada: ${carga.cortadas[t]}`);
+  return [...lee].filter(t => carga?.cortadas?.[t]).map(t => `la tabla ${t} ${comoLlego(carga.cortadas[t])}`);
 }
 
 /**
@@ -342,7 +343,7 @@ function motivosDe(controlId, { carga, paquete, period, archivos }) {
   const nec = NECESIDADES_FISCAL[controlId];
   const out = [];
   for (const t of nec.tablas) {
-    if (!carga?.tablas?.[t]) out.push(`falta la tabla ${t}`);
+    if (!carga?.tablas?.[t]) { if (!carga?.cortadas?.[t]) out.push(`falta la tabla ${t}`); }
     else if (carga.faltantesPorTabla?.[t]?.length) out.push(`a la tabla ${t} le faltan las columnas ${carga.faltantesPorTabla[t].join(', ')}`);
   }
   out.push(...motivosCortadas(nec, carga, paquete));
@@ -476,8 +477,8 @@ function fuentesDeDias(p, leg, period) {
 }
 
 /** 'AAAA-1' o 'AAAA-2': el semestre de un mes o de una fecha. */
-const semestreDe = (x) => `${x.slice(0, 4)}-${Number(x.slice(5, 7)) <= 6 ? 1 : 2}`;
-const inicioSemestre = (sem) => `${sem.slice(0, 4)}-${sem.endsWith('1') ? '01' : '07'}`;
+export const semestreDe = (x) => `${x.slice(0, 4)}-${Number(x.slice(5, 7)) <= 6 ? 1 : 2}`;
+export const inicioSemestre = (sem) => `${sem.slice(0, 4)}-${sem.endsWith('1') ? '01' : '07'}`;
 
 /** Alta y baja que valen para el legajo a una fecha: la última que empezó antes. null si no hay (o no vino la tabla). */
 const faseA = (p, leg, fecha) => (p.fases.get(leg) || []).filter(f => f.alta && f.alta <= fecha).sort((x, y) => x.alta.localeCompare(y.alta)).at(-1) || null;
@@ -487,7 +488,7 @@ const faseA = (p, leg, fecha) => (p.fases.get(leg) || []).filter(f => f.alta && 
  * semestre al que se imputó: el de `sem` y los demás (un ajuste de otro semestre pagado en éste). No cuenta lo de otra
  * sociedad ni, en un reingreso, lo del ingreso anterior: cada uno tiene su tope. Una devolución no agranda el tope.
  */
-function sacYaTomado(p, leg, period, desde, sem, colImpo, alta = faseA(p, leg, ultimoDia(period))?.alta) {
+export function sacYaTomado(p, leg, period, desde, sem, colImpo, alta = faseA(p, leg, ultimoDia(period))?.alta) {
   let mismo = 0, otro = 0;
   const imputaciones = new Set();
   const soc = p.sociedad.get(leg);
@@ -1791,6 +1792,24 @@ function esc(str) {
 const SUGERENCIA = { explicado: 'Probablemente explicado', real: 'Probablemente real' };
 const cant = (v) => (v === null || v === undefined ? '—' : v.toLocaleString('es-AR', { maximumFractionDigits: 2 }));
 
+/** Qué cuenta el TOTAL de la planilla: legajos sólo si cada fila es uno distinto. Si no, casos. */
+export const unidadDeFilas = (filas) => (new Set(filas.map(f => f.legajo).filter(Boolean)).size === filas.length ? 'legajos' : 'casos');
+
+/** Encabezados del CSV y del copiado: el que se repite lleva adelante su banda («Jubilación: Retenido»). */
+export const encabezadosCsv = (columns) => columns.map(c => (c.band && columns.some(o => o !== c && o.label === c.label) ? `${c.band}: ${c.label}` : c.label));
+
+/**
+ * Al pie, sólo si pasa: el TOTAL de «Diferencia» no es la resta de los totales de sus dos columnas (`resta`, que declara
+ * cada control), porque hay filas sin alguno de los importes.
+ */
+export function notaDeDiferencia(columns, filas) {
+  const suma = (key) => filas.reduce((s, f) => s + (f[key] ?? 0), 0);
+  const pasa = columns.some(({ key, resta, total }) => resta && total !== false
+    && filas.some(f => [key, ...resta].some(k => (f[k] ?? null) === null))
+    && !igual(suma(resta[0]) - suma(resta[1]), suma(key)));
+  return pasa ? ' El TOTAL de «Diferencia» suma las diferencias de cada fila. Hay filas sin los dos importes, así que no es la resta de los otros dos totales.' : '';
+}
+
 /** Columnas de la planilla y del CSV por control. También las usa el Excel de la corrida automática (D-152). */
 export function columnasFiscal(results) {
   const id = results.controlId;
@@ -1803,10 +1822,10 @@ export function columnasFiscal(results) {
     return [legajo,
       num('sac', 'SAC pagado', 'SAC'),
       { key: 'dias', label: 'Días del semestre', sub: 'para el tope', band: 'SAC', cell: f => esc(cant(f.dias)), csv: f => cant(f.dias) },
-      num('tope', 'Tope de aportes', 'SAC', { close: true }),
+      num('tope', 'Tope de aportes', 'SAC', { close: true, total: false }),
       num('baseEsp', 'Base esperada', 'Base del SAC', { sub: 'menor entre SAC y tope × días / 360' }),
       num('baseM4', 'Base de Meta4', 'Base del SAC', { sub: 'SAC imponible' }),
-      num('dif', 'Diferencia', 'Base del SAC', { close: true, sub: results.conBaseMeta4 ? 'Meta4 − esperada' : 'aportes liquidados − esperados' }),
+      num('dif', 'Diferencia', 'Base del SAC', { close: true, sub: results.conBaseMeta4 ? 'Meta4 − esperada' : 'aportes liquidados − esperados', ...(results.conBaseMeta4 ? { resta: ['baseM4', 'baseEsp'] } : {}) }),
       obs, sug];
   }
   const texto = (key, label, band, extra = {}) => ({ key, label, band, cell: f => esc(f[key] ?? '—'), csv: f => f[key] ?? '', ...extra });
@@ -1832,8 +1851,8 @@ export function columnasFiscal(results) {
       { key: 'enMeta4', label: 'Cargas en Meta4', sub: 'importadas', band: 'Declarado', cell: f => esc(cant(f.enMeta4)), csv: f => cant(f.enMeta4) },
       { key: 'mesTope', label: 'Meses hasta', sub: 'mes de la fecha de pago de Ganancias', band: 'Declarado', close: true,
         cell: f => esc(meses(f)), csv: meses },
-      num('espC', 'Corresponde', 'Cónyuge', { sub: 'tabla de ARCA' }), num('compC', 'Computada', 'Cónyuge'), num('difC', 'Diferencia', 'Cónyuge', { close: true }),
-      num('espH', 'Corresponde', 'Hijos', { sub: 'tabla de ARCA' }), num('compH', 'Computada', 'Hijos'), num('difH', 'Diferencia', 'Hijos', { close: true }),
+      num('espC', 'Corresponde', 'Cónyuge', { sub: 'tabla de ARCA' }), num('compC', 'Computada', 'Cónyuge'), num('difC', 'Diferencia', 'Cónyuge', { close: true, resta: ['compC', 'espC'] }),
+      num('espH', 'Corresponde', 'Hijos', { sub: 'tabla de ARCA' }), num('compH', 'Computada', 'Hijos'), num('difH', 'Diferencia', 'Hijos', { close: true, resta: ['compH', 'espH'] }),
       obs];
   }
   return [
@@ -1901,14 +1920,14 @@ function renderResumenTab(panel, results) {
 
 function renderPlanillaTab(panel, results) {
   const columns = columnasFiscal(results);
-  const headers = columns.map(c => c.label);
+  const headers = encabezadosCsv(columns);
   const rowsCsv = () => results.filas.map(f => columns.map(c => c.csv(f)));
   const u = UNIDAD[results.controlId];
   const esParametros = results.controlId === 'm4p_parametros_vigencia';
   renderPlanillaPanel(panel, {
     rows: results.filas,
     columns,
-    unitLabel: u.muchos,
+    unitLabel: esParametros ? u.muchos : unidadDeFilas(results.filas),
     estadoDe: f => (f.alerta ? 'conDif' : 'centavo'),
     noAplica: {
       margen: `este control marca o no marca un ${u.uno}: no tiene un monto de diferencia`,
@@ -1928,7 +1947,7 @@ function renderPlanillaTab(panel, results) {
       note: esParametros ? 'Lleva parámetros de la sociedad: es de uso interno del estudio.' : 'Lleva legajos e importes: es de uso interno del estudio.',
     }),
     emptyText: `Ningún ${u.uno} quedó con los filtros puestos.`,
-    footnote: (shown) => `Mostrando ${shown.length} de ${results.filas.length}.`,
+    footnote: (shown) => `Mostrando ${shown.length} de ${results.filas.length}.${notaDeDiferencia(columns, shown)}`,
   });
 }
 

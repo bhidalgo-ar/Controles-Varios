@@ -309,6 +309,15 @@ const fila = (over = {}) => ({
   assert('sin columna de cargas y sin cargas en el Tabulado no hay aviso',
     correr([R('1', 'Administracion', 1000)], [T('1', 'Administracion', 1000)], { ...conCargas, rend: sinCargas }).tier === 'ok');
 
+  // El puente del Resumen dice la misma diferencia que la Δ acumulada, aunque al centro le falte una categoría.
+  const parcial = correr([R('1', 'Administracion', 900), R('2', 'Ventas', 500)],
+    [...tabCargas, T('2', 'Ventas', 510)], { ...conCargas, rend: sinCargas });
+  const puente = parcial.res.bridge;
+  assert('el puente suma lo que sí se comparó del centro con una categoría sin comparar: 100 + 10',
+    puente.steps[1].amount === 110 && puente.steps[1].amount === parcial.s.resumen.diffSigned.over.amount);
+  assert('…y aparte va sólo el importe de esa categoría, no el centro entero',
+    puente.uncompared.amount === 300 && /1 centro de costo con categorías sin comparar/.test(puente.uncompared.label));
+
   // COSTO TOTAL del reporte contra la suma de sus columnas.
   const conTotal = { ...MAPPING, rend: { ...MAPPING.rend, costoTotalColumn: 'CT', retirosColumn: 'Retiros', falColumn: 'FAL' } };
   const tabOk = [T('1', 'Administracion', 1000)];
@@ -364,6 +373,46 @@ const fila = (over = {}) => ({
   const vieja = correr([R('1', 'Administracion', 1000)], tabOk).res;
   delete vieja.notas; delete vieja.sinCentro; delete vieja.summary.soloEnTab;
   assert('una corrida guardada antes se vuelve a resumir igual', semaforoTierOf(summarizeRendVsTabu(vieja)) === 'ok');
+}
+
+// ── Un importe del Tabulado que no se puede leer no vale cero (D-184) ────────
+{
+  const { semaforoTierOf } = await import('./js/controls/semaforo.js');
+  const correr = (rend, tab, m = MAPPING) => {
+    const res = runRendVsTabu(rend, tab, m);
+    const s = summarizeRendVsTabu(res);
+    return { res, s, tier: semaforoTierOf(s) };
+  };
+  const R = (cc, nombre, precio) => fila({ CC: cc, 'Nombre CC': nombre, Precio: precio });
+  const T = (cc, nombre, v) => ({ ID_CC: cc, N_CC: nombre, '1003-SUELDO': v });
+  for (const v of ['S/D', '#N/A']) {
+    // El reporte trae justo la suma sin esa fila: antes cerraba en verde.
+    const c = correr([R('1', 'Ventas', 100), R('2', 'Legales', 200)], [T('1', 'Ventas', 100), T('1', 'Ventas', v), T('2', 'Legales', 200)]);
+    const f = c.res.rows[0];
+    assert(`${v} en un concepto: la categoría y el COSTO TOTAL quedan sin comparar, en amarillo`,
+      c.tier === 'warn' && c.s.unitsWithDiff === 0 && f.tPrecio === null && f.dPrecio === null && f.tTotal === null && f.dTotal === null);
+    assert('…y el aviso nombra la columna y lo que dice la celda',
+      c.res.avisos.some(a => a.includes('1003-SUELDO') && a.includes(v)));
+  }
+  assert('la celda vacía sigue valiendo como "no hay importe": cierra',
+    correr([R('1', 'Ventas', 100)], [T('1', 'Ventas', 100), T('1', 'Ventas', '')]).tier === 'ok');
+  const solo = correr([R('2', 'Legales', 200)], [T('1', 'Ventas', 'S/D'), T('2', 'Legales', 200)]);
+  assert('el centro que sólo está en el Tabulado con un importe ilegible no desaparece',
+    solo.res.rows.length === 2 && solo.tier !== 'ok');
+  const soloRep = correr([R('1', 'Ventas', 'S/D'), R('2', 'Legales', 200)], [T('2', 'Legales', 200)]);
+  assert('…ni el que sólo está en el reporte', soloRep.tier !== 'ok' && soloRep.s.unitsWithDiff === 1);
+
+  // El puente del Resumen: con un importe ilegible entra lo que sí se leyó, y lo del centro de un solo lado se nombra aparte.
+  const DOS = { ...MAPPING, conceptGrouping: { ...MAPPING.conceptGrouping, estimulo: [{ code: '1004', sign: 1 }] } };
+  const RE = (cc, nombre, precio, est) => ({ ...R(cc, nombre, precio), Estimulo: est });
+  const TE = (cc, nombre, precio, est) => ({ ...T(cc, nombre, precio), '1004-EST': est });
+  const enLosDos = correr([RE('1', 'Ventas', 900, 'S/D')], [TE('1', 'Ventas', 1000, 300)], DOS).res.bridge;
+  assert('puente con un importe ilegible en el reporte: 900 + 100 comparado + 300 sin comparar = 1.300',
+    enLosDos.steps.map(x => x.amount).join() === '900,100,1300' && enLosDos.uncompared.amount === 300);
+  const deUnLado = correr([RE('1', 'Ventas', 900, 'S/D'), RE('2', 'Legales', 200, 0)], [TE('2', 'Legales', 200, 0)], DOS).res.bridge;
+  assert('…y si el centro está de un solo lado, lo que se leyó va aparte: 1.100 = 200 + 900',
+    deUnLado.steps.map(x => x.amount).join() === '1100,0,200' && deUnLado.uncompared.amount === 900);
+  assert('el COSTO TOTAL del reporte tampoco se muestra a medias', correr([{ ...R('1', 'Ventas', 'S/D'), Cargas: 10 }], [T('1', 'Ventas', 5)]).res.rows[0].rTotal === null);
 }
 
 console.log(`\n${ok} ✓  ${fail} ✗`);

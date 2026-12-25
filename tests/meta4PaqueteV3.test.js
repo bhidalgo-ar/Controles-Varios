@@ -13,7 +13,7 @@ globalThis.document = { addEventListener: () => {} };
 globalThis.window   = { matchMedia: () => ({ matches: false }), addEventListener: () => {} };
 
 const {
-  armarPaquete, evaluarNecesidades, columnasDe,
+  armarPaquete: _armarPaquete, evaluarNecesidades, columnasDe,
   runM4pNetos, runM4pAportes, runM4pVacaciones, runM4pBancarios, runM4pDotacion, summarizeM4pDotacion,
   runM4pSobregiros, runM4pNetosImposibles, runM4pNegativos,
   summarizeM4pNetos, summarizeM4pAportes, renderM4pSobregirosResults,
@@ -35,7 +35,11 @@ function assert(desc, val, detalle) {
 
 // Cada corrida que arma este test pasa por la regla de `legajosAlerta` (tests/helpers/legajosAlerta.js).
 const { legajosAlertaIncoherente, corridasRevisadas } = await import('./tests/helpers/legajosAlerta.js');
-const revisar = (r) => {
+const { vigilar, sinDeclarar } = await import('./tests/helpers/tablasLeidas.js');
+const armarPaquete = (...a) => vigilar(_armarPaquete(...a));
+const revisar = (corrida) => {
+  const { res: r, tablas } = sinDeclarar(corrida);
+  if (tablas.length) assert(`${r.controlId} declara todas las tablas que lee`, false, tablas);
   const problema = legajosAlertaIncoherente(r);
   if (problema) assert(`legajosAlerta de ${r?.controlId || 'un control'} coincide con sus alertas`, false, problema);
   return r;
@@ -47,7 +51,7 @@ const fila = (legajo, pago, imput, columna, valor, extra = {}) => ({
 });
 const mes = (legajo, m, columna, valor, extra = {}) => fila(legajo, `${m}-28`, `${m}-01`, columna, valor, extra);
 const correr = (fn, tablas, { period = '2026-11', ...opts } = {}) =>
-  revisar(fn([], [], { paquete: armarPaquete(tablas, opts), period, carga: { tablas } }));
+  revisar(() => fn([], [], { paquete: armarPaquete(tablas, opts), period, carga: { tablas } }));
 const porLegajo = (r) => Object.fromEntries(r.filas.map(x => [x.legajo, x]));
 const hist = (legs, empresa = 'A') => legs.map(l => ({ ID_EMPLEADO: l, FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: '', ID_EMPRESA: empresa }));
 
@@ -528,6 +532,12 @@ const faseAlta = (l, alta = '2020-01-01', baja = '') => ({ ID_EMPLEADO: l, FEC_A
     porLegajo(r)['3']?.alerta && porLegajo(r)['3'].sugerencia === null && porLegajo(r)['3'].obs.includes('Puede ser'), r.filas);
   assert('dotación: con un alta sin liquidar la cuenta no cuadra (espera 3, liquidó 2) y no sale en verde',
     !r.cuenta.cuadra && r.cuenta.esperado === 3 && r.cuenta.actual === 2 && r.cuenta.altasSinLiquidar === 1 && semaforoTierOf(s) !== 'ok', r.cuenta);
+
+  assert('dotación: el que no cobró también se miró, así que "para revisar" no pasa a los evaluados', r.conteos.evaluados === 3 && /1 de 3 legajos/.test(s.headline), s.headline);
+  const casiNadie = correr(runM4pDotacion, { acumulado_largo: [...cobra('1'), ...['2', '3', '4', '5'].map(l => mes(l, '2026-10', 'IMP_NETO', 1000))],
+    hist_empresas: hist(['1', '2', '3', '4', '5']), fases_alta: ['1', '2', '3', '4', '5'].map(l => faseAlta(l)) });
+  assert('dotación: cuatro que no cobraron y uno que sí son 4 para revisar de 5', casiNadie.conteos.alertas === 4 && casiNadie.conteos.evaluados === 5 && casiNadie.cuenta.actual === 1
+    && semaforoTierOf(summarizeM4pDotacion(casiNadie)) === 'error', casiNadie.conteos);
 
   const tarde = con([faseAlta('3', '2026-11-29')], [desde('3', '2026-11-29')]);
   assert('dotación: quien ingresó después del último pago del mes se informa pero no se marca',
@@ -1166,7 +1176,7 @@ const CTO_NETO = [{ ID_CONCEPTO: '9000', NOMBRE_LARGO: 'LIQUIDO', N_ACUMULADO: '
 }
 {
   // D-173. El feriado y la suspensión: se marca lo que varía sacándolos y también contándolos como habituales.
-  const cto = [['9000', 'NETO', 'NETO'], ['1000', 'HORAS NORMALES', 'HORAS'], ['1206', 'FERIADO HORAS', 'FERIADO'], ['1694', 'SUSPENSIÓN', 'SUSP'], ['4461', 'FERIADO TRABAJADO', 'FERTRAB'], ['4093', 'DESCUENTO SUSPENSIÓN', 'DTOSUSP']]
+  const cto = [['9000', 'NETO', 'NETO'], ['1000', 'HORAS NORMALES', 'HORAS'], ['1206', 'FERIADO HORAS', 'FERIADO'], ['1694', 'SUSPENSIÓN', 'SUSP'], ['4461', 'FERIADO TRABAJADO', 'FERTRAB'], ['1207', 'FERIADO NO TRABAJADO', 'FERNOT'], ['4093', 'DESCUENTO SUSPENSIÓN', 'DTOSUSP']]
     .map(([ID_CONCEPTO, NOMBRE_LARGO, N_ACUMULADO]) => ({ ID_CONCEPTO, NOMBRE_LARGO, N_ACUMULADO }));
   const T = { conceptos: cto, rl_columnas: cto.map(c => ({ tabla: 'RL', columna: c.N_ACUMULADO })), totales: [{ ID_TOTAL: '1', N_TOTAL: 'Haberes' }],
     normas: cto.slice(1).map(c => ({ ID_CONCEPTO: c.ID_CONCEPTO, SALIDA_TOTAL: '1', ID_TOTAL: '' })) };
@@ -1178,6 +1188,7 @@ const CTO_NETO = [{ ID_CONCEPTO: '9000', NOMBRE_LARGO: 'LIQUIDO', N_ACUMULADO: '
     ...emp('1', { HORAS: 800, FERIADO: 200 }), ...emp('2', { HORAS: 700, SUSP: 300 }),
     ...emp('3', { HORAS: 1000, FERIADO: 150 }), ...emp('4', { HORAS: 600, FERIADO: 200 }),
     ...emp('5', { HORAS: 800, FERTRAB: 200 }), ...emp('6', { HORAS: 1150, DTOSUSP: -150 }), ...emp('7', { HORAS: 1300, DTOSUSP: -600, SUSP: 300 }),
+    ...emp('8', { HORAS: 800, FERNOT: 200 }), ...emp('9', { HORAS: 600, FERNOT: 200 }),
   ] }), f = porLegajo(r);
   for (const [l, que, col] of [['1', 'feriado', 'FERIADO'], ['2', 'suspensión', 'SUSP']]) {
     assert(`D-173: ${que} que reemplaza horas: no se marca y el legajo dice por qué`, !f[l].alerta && f[l].habAct === 1000 && f[l].varHabPct === 0 && f[l].cualesAct === '' && f[l].obs.includes(`(${col}) se cuenta como habitual`), f[l]);
@@ -1185,9 +1196,53 @@ const CTO_NETO = [{ ID_CONCEPTO: '9000', NOMBRE_LARGO: 'LIQUIDO', N_ACUMULADO: '
   assert('D-173: feriado que se suma al sueldo entero: tampoco se marca, se sigue sacando', !f['3'].alerta && f['3'].habAct === 1000 && f['3'].cualesAct === 'FERIADO 150,00', f['3']);
   assert('D-173: si el feriado no alcanza a explicar la baja, se marca', f['4'].alerta && !f['4'].obs.includes('se cuenta como habitual'), f['4']);
   assert('D-173: el feriado trabajado no tapa una baja del sueldo', f['5'].alerta && f['5'].cualesAct.startsWith('FERTRAB 200,00'), f['5']);
+  assert('D-173: el feriado NO trabajado es el que reemplaza horas: no se marca', !f['8'].alerta && f['8'].obs.includes('(FERNOT) se cuenta como habitual'), f['8']);
+  assert('D-173: si el feriado no trabajado no alcanza a explicar la baja, se marca', f['9'].alerta, f['9']);
   assert('D-173: un descuento por suspensión sin su pago no tapa un aumento', f['6'].alerta && f['6'].cualesAct.startsWith('DTOSUSP -150,00'), f['6']);
   assert('D-173: el descuento y el pago de la suspensión se cuentan juntos', !f['7'].alerta && f['7'].habAct === 1000 && f['7'].obs.includes('(DTOSUSP, SUSP)'), f['7']);
   assert('D-173: la nota del control lo explica', r.notas.some(n => n.includes('Con el feriado y la suspensión se mira de las dos formas')), r.notas);
+}
+{
+  // La planilla y el CSV del paquete: qué cuenta el TOTAL, qué no se suma y cómo se llaman las columnas repetidas.
+  const { unidadDeFilas, encabezadosCsv, notaDeDiferencia, columnasFiscal } = await import('./js/controls/meta4PaqueteFiscal.js');
+  const { rubroGridHtml } = await import('./js/ui/resultBlocks.js');
+  const pie = (controlId, filas, columnas = columnasDe) => {
+    const html = rubroGridHtml({ columns: columnas({ controlId, filas }), rows: filas, unitLabel: unidadDeFilas(filas) });
+    return html.slice(html.indexOf('<tfoot>')).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
+  };
+  assert('TOTAL: un legajo por fila son legajos', pie('m4p_netos_imposibles', [{ legajo: '1', neto: 10, haberes: 20 }, { legajo: '2', neto: 5, haberes: 7 }]) === 'TOTAL — 2 legajos 15,00 27,00');
+  assert('TOTAL: un legajo en dos filas son casos, y no se suman acumuladores distintos', pie('m4p_negativos', [{ legajo: '1', valor: -10 }, { legajo: '1', valor: -16 }]) === 'TOTAL — 2 casos');
+  assert('TOTAL: un aviso sin legajo no se cuenta como legajo', unidadDeFilas([{ legajo: '1' }, { legajo: '', quien: 'Paga del 2026-11-28' }]) === 'casos' && unidadDeFilas([{ legajo: '1' }]) === 'legajos');
+  const plata = { liquidado: 100, esperado: 90, diferencia: 10 };
+  assert('TOTAL: Contribuciones no suma dos veces la misma plata', pie('m4p_contribuciones', [{ legajo: '1', parte: 'Cambios', ...plata }, { legajo: '1', parte: 'Contra lo cargado', ...plata }]) === 'TOTAL — 2 casos');
+  for (const id of ['m4p_planilla_novedades', 'm4p_ausentismo', 'm4p_novedades']) {
+    assert(`TOTAL: ${id} no suma días con horas ni con pesos`, columnasDe({ controlId: id, filas: [] }).filter(c => c.num).every(c => c.total === false));
+  }
+  assert('TOTAL: el tope de cada legajo no se suma', columnasDe({ controlId: 'm4p_aportes' }).find(c => c.key === 'topeEf').total === false && columnasFiscal({ controlId: 'm4p_aportes_sac' }).find(c => c.key === 'tope').total === false);
+
+  const enc = encabezadosCsv(columnasDe({ controlId: 'm4p_aportes' }));
+  assert('CSV de Aportes: cada Retenido, Esperado y Diferencia dice de qué es', enc.includes('Jubilación: Retenido') && enc.includes('Obra social: Diferencia') && enc.includes('Remuneración'), enc);
+  for (const [id, cols] of [['m4p_netos', columnasDe], ['m4p_aportes', columnasDe], ['m4p_cargas_familia', columnasFiscal], ['m4p_siradig', columnasFiscal], ['m4p_desglosada', columnasDe]]) {
+    const e = encabezadosCsv(cols({ controlId: id, conGanancias: true }));
+    assert(`CSV de ${id}: ningún encabezado repetido`, new Set(e).size === e.length, e);
+  }
+
+  const dos = [{ legajo: '1', netoDesglosada: 100, netoLiquidado: 150, diferencia: -50 }, { legajo: '2', netoDesglosada: null, netoLiquidado: 80, diferencia: null }];
+  const deDesg = columnasDe({ controlId: 'm4p_desglosada' });
+  assert('Diferencia: con un legajo de un solo lado, el pie dice que no es la resta de los totales', pie('m4p_desglosada', dos) === 'TOTAL — 2 legajos 100,00 230,00 -50,00' && notaDeDiferencia(deDesg, dos).includes('no es la resta'), pie('m4p_desglosada', dos));
+  assert('Diferencia: si todos tienen los dos lados no hay nada que aclarar', notaDeDiferencia(deDesg, dos.slice(0, 1)) === '' && notaDeDiferencia(columnasDe({ controlId: 'm4p_negativos' }), [{ legajo: '1', valor: null }]) === '');
+  // La nota sale si los totales no cierran, estén o no las dos columnas en la misma banda (D-184).
+  const deAcred = columnasDe({ controlId: 'm4p_acreditacion' });
+  const acred = [{ legajo: '1', neto: 12000, acreditado: 12000, diferencia: 0 }, { legajo: '2', neto: 4520, acreditado: null, diferencia: null }];
+  assert('Diferencia: en Acreditación, con una paga sin acreditar, el pie lo aclara', notaDeDiferencia(deAcred, acred).includes('no es la resta') && notaDeDiferencia(deAcred, acred.slice(0, 1)) === '');
+  assert('Diferencia: un aviso de archivo sin importes no hace falta aclararlo', notaDeDiferencia(deAcred, [acred[0], { legajo: '', neto: null, acreditado: null, diferencia: null }, { legajo: '3', neto: 0, acreditado: null, diferencia: null }]) === '');
+  const deCargas = columnasFiscal({ controlId: 'm4p_cargas_familia' });
+  const carga = { espC: 100, compC: 90, difC: -10, espH: null, compH: null, difH: null };
+  assert('Diferencia: en Cargas de familia, lo que falta y vale cero no hace que el pie lo aclare', notaDeDiferencia(deCargas, [{ legajo: '1', ...carga, compH: 0 }]) === '' && notaDeDiferencia(deCargas, [{ legajo: '1', ...carga, compH: 50 }]).includes('no es la resta'));
+  for (const [id, cols] of [['m4p_aportes', columnasDe], ['m4p_desglosada', columnasDe], ['m4p_acreditacion', columnasDe], ['m4p_cargas_familia', columnasFiscal], ['m4p_aportes_sac', columnasFiscal]]) {
+    const cs = cols({ controlId: id, conBaseMeta4: true }), difs = cs.filter(c => c.label === 'Diferencia');
+    assert(`Diferencia: ${id} dice qué dos columnas resta`, difs.length > 0 && difs.every(d => d.resta?.length === 2 && d.resta.every(k => cs.some(c => c.key === k && c.num))), difs);
+  }
 }
 {
   // PQA-14. Un anticipo suelto el 30 no corre el cierre del 25.

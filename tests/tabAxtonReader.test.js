@@ -557,6 +557,8 @@ assertThrows('un totalizador sin la columna Importe corta nombrándola',
     ['1', 'SANGUINETTI JAVIER', 30, 'S/D'], ['2', 'FALCIONI JULIO CESAR', 30, 100]]));
   assert('un importe que no se puede leer queda sin dato y se avisa con su celda',
     parsedRows[0].imp_1000 === null && parseMetadata.avisos.some(a => /1 importe que no se puede leer \(celda D3 «S\/D»\)/.test(a)), parseMetadata.avisos);
+  assert('…y la fila nombra qué importe es, para no sumarlo como si estuviera vacío',
+    parsedRows[0].sinLeer?.join() === 'imp_1000' && !('sinLeer' in parsedRows[1]));
 }
 
 // El equipo guarda el Tabulado sin el preámbulo: el mes sale de lo que dice cada liquidación.

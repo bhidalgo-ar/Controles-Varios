@@ -157,7 +157,6 @@ export function parseTabAxton(arrayBuffer) {
   for (let i = 2; i < rawRows.length; i++) {
     const raw = rawRows[i];
     if (!raw) continue;
-    const importe = idx => leerImporte(raw[idx], fila0 + i + 1, col0 + idx + 1, ilegibles);
     const cell   = field => (colIdx[field] === undefined ? null : raw[colIdx[field]]);
     const legajo = norm(cell('legajo'));
 
@@ -187,13 +186,19 @@ export function parseTabAxton(arrayBuffer) {
     }
     // Los pares se emiten SIEMPRE, con `null` donde la celda está vacía: la
     // celda vacía es "no se liquidó", que no es cero (CLAUDE.md).
+    // Lo que no se puede leer también va en `null`; `sinLeer` nombra la clave, sólo si hay alguna (D-184).
+    const leer = (key, idx) => {
+      const antes = ilegibles.length;
+      row[key] = leerImporte(raw[idx], fila0 + i + 1, col0 + idx + 1, ilegibles);
+      if (ilegibles.length > antes) (row.sinLeer ||= []).push(key);
+    };
     for (const t of totalizadores) {
-      row[`${t.key}_cant`] = importe(t.idx);
-      row[`${t.key}_imp`]  = importe(t.idx + 1);
+      leer(`${t.key}_cant`, t.idx);
+      leer(`${t.key}_imp`, t.idx + 1);
     }
     for (const c of conceptos) {
-      row[c.keyCant] = importe(c.idx);
-      row[c.keyImp]  = importe(c.idx + 1);
+      leer(c.keyCant, c.idx);
+      leer(c.keyImp, c.idx + 1);
     }
 
     if (esTotal) totalGeneral = row;

@@ -18,7 +18,7 @@
 globalThis.document = { addEventListener: () => {} };
 
 const { runControlNetos, summarizeControlNetos, DEFAULT_NETOS_CONFIG, detectarPerfilJubilado,
-        conceptosSinContemplar, BANDAS, RUBROS, renderControlNetosResults, reciboDelLegajo, exportRowsTexto } = await import('./js/controls/controlNetos.js');
+        conceptosSinContemplar, BANDAS, RUBROS, renderControlNetosResults, reciboDelLegajo, exportRowsTexto, exportHeaders, tablaRubroHtml, topeDelTabulado } = await import('./js/controls/controlNetos.js');
 const { semaforoTierOf } = await import('./js/controls/semaforo.js');
 const { CONTROL_REGISTRY } = await import('./js/controls/registry.js');
 const { categoriaKey } = await import('./js/parsers/escalaComercioParser.js');
@@ -1108,6 +1108,203 @@ assert('…y se avisa', rPrevDos.avisos.some(a => /mes anterior se comparó sól
   const { NETO, ...resto } = enOrden('1');
   assert('si el Tabulado no tiene el orden de Meta4, todo lo que no se conoce sale como dudoso',
     conceptosSinContemplar([{ label: 'A', rows: [{ NETO, ...resto }], legajoCol: 'ID_EMPLEADO' }]).every(x => x.dudoso));
+}
+
+// ── Un importe que no se puede leer, y el TOTAL de «Sin comparar» (F-1, C-9, D-184) ──────────
+{
+  const vacia = { ID_EMPLEADO: '1', 'APELLIDO Y NOMBRE': 'SANGUINETTI JAVIER', CATEGORIA: 'Vendedor B', OBRA_SOCIAL: '3009' };
+  const correr = (...rows) => runControlNetos(escalaRows, rows, mapping);
+  const casos = {
+    'el NETO de la segunda liquidación': [okFila('1'), { ...vacia, NETO: 'S/D' }],
+    'el NETO de la única liquidación': [okFila('1', { NETO: 'S/D' })],
+    'un concepto de la segunda liquidación': [okFila('1'), { ...vacia, '4567-INCRE_ADO_ABR26_NO': '#N/A', NETO: null }],
+    'el sueldo': [okFila('1', { '1003-SUELDO': 'S/D' })],
+    'el sueldo y el neto': [okFila('1', { '1003-SUELDO': 'S/D', '1017-A_CTA_FUT_AUMEN': null, NETO: 'S/D' })],
+    'una alícuota': [okFila('1', { '678-AFILIADO_PORC': 'S/D' })],
+  };
+  for (const [caso, filas] of Object.entries(casos)) {
+    const r = correr(...filas, okFila('2'));
+    const s = summarizeControlNetos(r);
+    const uno = r.rows.find(x => x.legajo === '1');
+    assert(`si no se lee ${caso}, el legajo queda sin comparar y el control en amarillo`,
+      uno?.residuo === null && uno.netoAjustado === null && color(r) === 'warn' && s.unitsTotal === 1 && s.unitsUncompared === 1);
+    assert('…y se dice cuál es la celda, sin echarle la culpa a un neto que falta',
+      /1 legajo sin comparar por un importe que no se puede leer/.test(s.headline) && !/sin neto para comparar/.test(s.headline)
+      && r.avisos.some(a => /legajo 1: no se puede leer «(S\/D|#N\/A)» en /.test(a)));
+  }
+  assert('el básico que no se lee no se informa como fuera de escala ni sin verificar',
+    !/básico/.test(titular(correr(okFila('1', { '1003-SUELDO': 'S/D' }), okFila('2')))));
+  assert('…ni se afirma que no tuvo conceptos del mes',
+    !correr(okFila('1', { '1003-SUELDO': 'S/D' })).rows[0].marcas.some(m => /conceptos del mes/.test(m.label)));
+  assert('la celda vacía no molesta: el resto de las liquidaciones se suma como siempre',
+    color(correr(okFila('1'), { ...vacia, '4567-INCRE_ADO_ABR26_NO': null, NETO: null }, okFila('2'))) === 'ok');
+  assert('la alícuota que otra liquidación sí trae alcanza', color(correr(okFila('1'), { ...vacia, '678-AFILIADO_PORC': 'S/D', NETO: 0 })) === 'ok');
+  assert('sin ningún otro legajo, el porqué es el importe ilegible',
+    /No se pudo controlar ningún neto: 1 legajo sin comparar por un importe/.test(titular(correr(okFila('1', { NETO: 'S/D' })))));
+
+  const total = (rows) => tablaRubroHtml(rows, 0, 1).split('<tfoot>')[1];
+  const sinNeto = correr(okFila('1', { NETO: null })).rows;
+  const celdas = (html) => [...html.matchAll(/<td class="num[^"]*">([^<]*)<\/td>/g)].map(m => m[1]);
+  assert('el TOTAL de los que no tienen neto dice «—» donde las filas dicen «—», y el resto suma',
+    [7, 9, 11].every(i => celdas(total(sinNeto))[i] === '—') && celdas(total(sinNeto))[0] === '1.200.000,00');
+  assert('…en singular con uno, en plural con dos',
+    /TOTAL — 1 legajo</.test(total(sinNeto)) && /TOTAL — 2 legajos</.test(total(correr(okFila('1'), okFila('2')).rows)));
+}
+
+// ── El SAC tiene su propio tope: la mitad del tope del mes (D-185) ───────────
+//
+// Tope del mes 1.300.000. El mensual (1.429.956) y el SAC (900.000) lo pasan los dos: aportan 1.300.000 + 650.000. La suma
+// de los dos, 1.950.000, es lo que se ve en la jubilación retenida y no es el tope de nadie.
+{
+  const T_MES = 1300000;
+  const conSac = (legajo, sac, { col = '3613-PAGA_EXTRA_1', dias = 180, ...extra } = {}) => {
+    const base = Math.min(REMU_TEO, T_MES) + Math.min(sac, T_MES / 2 * dias / 180);
+    const { NETO, '6005-TOT_JUB': _, ...resto } = fila(legajo, { 'FECHA ALTA': 40000 });
+    return { ...resto, [col]: sac, '6005-TOT_JUB': base * p(T.jubilacion),
+      NETO: REMU_TEO + sac + NR_TEO - base * TASA_AP - (REMU_TEO + sac + NR_TEO) * TASA_GREM, ...extra };
+  };
+  const correr = (rows, cfg = {}, period = '2026-06') => runControlNetos(escalaRows, rows,
+    { ...mapping, period, netosConfig: { ...CFG, topeBaseImponible: T_MES, ...cfg } });
+  const cierra = (r) => r.rows.every(x => Math.abs(x.residuo) < 0.01);
+
+  const r = correr([conSac('1', 900000), conSac('2', 400000)]);
+  assert('SAC: con el tope del mes, cierra el que pasa los dos topes y el que pasa sólo el del mes', cierra(r) && color(r) === 'ok');
+  assert('…sin pedir nada: el 3613 ya se sabe que es SAC', r.sinContemplar.length === 0);
+  assert('…queda guardado el tope que se usó para el SAC', r.rows[0].sac.tope === 650000 && r.rows[0].sac.dias === 180);
+  assert('…la cascada suma lo explicado y separa los dos excedentes', r.rows.every(x =>
+    Math.abs(x.cascada.reduce((a, y) => a + y.efecto, 0) - x.explicado) < 0.01)
+    && Math.abs(r.rows[0].cascada.find(x => x.label === 'Excedente del tope del SAC').importe - 250000) < 0.01
+    && Math.abs(r.rows[0].cascada.find(x => x.label === 'Excedente del tope de aportes')?.importe ?? 0) < 0.01);
+  assert('…el SAC aparece en el recibo como remunerativo', reciboDelLegajo(r.rows[0], r.config).lineas.some(l => l.label === 'SAC primer semestre' && l.liq === 900000));
+  assert('al que se le aplicó un solo tope sumado le sale la diferencia',
+    Math.abs(correr([conSac('1', 400000, { NETO: conSac('1', 400000).NETO + (REMU_TEO - T_MES) * TASA_AP })]).rows[0].residuo) > 1);
+
+  // Lo que se sugiere cargar nunca es la suma.
+  const sinTope = correr([conSac('1', 900000), conSac('2', 900000)], { topeBaseImponible: null });
+  assert('SAC sin tope cargado: el que se sugiere es el del mes, no la suma', sinTope.topeDetectado === T_MES
+    && sinTope.avisos.some(a => /1\.300\.000,00/.test(a) && /para el SAC, el control usa la mitad/.test(a)));
+  for (const [caso, filas] of Object.entries({
+    'los dos topes': [conSac('1', 900000)], 'sólo el del mes': [conSac('1', 400000)],
+    'sólo el del SAC': [conSac('1', 900000, { '1003-SUELDO': 700000, '1017-A_CTA_FUT_AUMEN': 0, '3513-COMP_ANTIGUEDAD': 0, '1011-PRESENTISMO': 0,
+      '6005-TOT_JUB': 1350000 * p(T.jubilacion) })],
+    'sólo el SAC, en su liquidación': [{ ID_EMPLEADO: '1', '1003-SUELDO': 0, '3613-PAGA_EXTRA_1': 900000, '6005-TOT_JUB': 650000 * p(T.jubilacion), NETO: 1 }],
+  })) {
+    assert(`…también cuando el archivo delata ${caso}`, correr(filas, { topeBaseImponible: null }).topeDetectado === T_MES);
+    assert('…y en el Paso 2 se propone el mismo', topeDelTabulado(filas, BASE_CFG).tope === T_MES && topeDelTabulado(filas, BASE_CFG).conSac);
+  }
+  assert('con la suma ya guardada de antes, se avisa cuál es el del mes',
+    correr([conSac('1', 900000)], { topeBaseImponible: 1950000 }).avisos.some(a => /1\.950\.000,00.*1\.300\.000,00.*sin sumarle el del SAC/.test(a)));
+
+  // Los días del semestre: 2 de marzo son 119 de 180, con meses de 30.
+  const marzo = { '2/3/2026 como número': 46083, '02/03/2026 como texto': '02/03/2026' };
+  for (const [caso, alta] of Object.entries(marzo)) {
+    const x = correr([conSac('1', 900000, { dias: 119, 'FECHA ALTA': alta })]);
+    assert(`SAC: al que ingresó en el semestre se le achica el tope (${caso})`, cierra(x) && x.rows[0].sac.dias === 119);
+  }
+  assert('…en diciembre cuenta el segundo semestre', correr([conSac('1', 900000, { 'FECHA ALTA': 46083 })], {}, '2026-12').rows[0].sac.dias === 180
+    && correr([conSac('1', 900000, { 'FECHA ALTA': '01/10/2026' })], {}, '2026-12').rows[0].sac.dias === 90);
+  assert('…si el Tabulado trae los días del SAC, mandan',
+    (x => cierra(x) && x.rows[0].sac.dias === 100)(correr([conSac('1', 900000, { dias: 100, '3614-DIAS_SAC': 100 })])));
+  assert('…y con dos liquidaciones que repiten los días, valen una vez',
+    correr([conSac('1', 900000, { dias: 100, '3614-DIAS_SAC': 100 }), { ID_EMPLEADO: '1', '3614-DIAS_SAC': 100, NETO: 0 }]).rows[0].sac.dias === 100);
+  const { 'FECHA ALTA': _alta, ...sinAlta } = conSac('1', 900000);
+  assert('…sin días ni fecha de ingreso va el semestre entero, y se dice',
+    correr([sinAlta]).avisos.some(a => /no trae los días del SAC ni la fecha de ingreso/.test(a)));
+  assert('…si la fecha no se lee, también, con el número del que es',
+    correr([conSac('1', 900000, { 'FECHA ALTA': 'S/D' })]).avisos.some(a => /no se puede leer la fecha de ingreso de 1 legajo con SAC \(1\)/.test(a)));
+
+  // Qué concepto es SAC.
+  assert('una configuración vieja con el SAC como remunerativo común sigue sirviendo',
+    cierra(correr([conSac('1', 900000)], { conceptosAsignados: { 3613: 'remuOtros' }, codigos: { ...BASE_CFG.codigos, remuSac: undefined } })));
+  for (const col of ['4777-SAC_PROPORCIONAL', '4777-AGUINALDO'])
+    assert(`remunerativo y con «${col}» en el título: es SAC`, cierra(correr([conSac('1', 900000, { col })], { conceptosAsignados: { 4777: 'remuOtros' } })));
+  assert('si el título no lo dice, se elige en el Paso 2', cierra(correr([conSac('1', 900000, { col: '4777-PAGO_JUNIO' })], { conceptosAsignados: { 4777: 'remuSac' } })));
+  assert('«VACACIONES» no es SAC', !correr([fila('1', { NETO: NETO_TEO, '3553-VACACIONES': 5000 })]).rows[0].sac);
+  // El desplegable del Paso 2 muestra lo que el control hace, no lo que quedó guardado.
+  const enPaso2 = conceptosSinContemplar([{ label: 'A', rows: [conSac('1', 900000)], legajoCol: 'ID_EMPLEADO' }], { config: { conceptosAsignados: { 3613: 'remuOtros' } } });
+  assert('en el Paso 2 el 3613 guardado como remunerativo figura como SAC', enPaso2.find(x => x.code === '3613')?.tratamiento === 'remuSac');
+
+  // No se puede saber cuál es: se dice, y no se sugiere un tope que sería la suma.
+  const oculto = [conSac('1', 900000, { col: '4777-PAGO_JUNIO', '8537-FAECYS_SAC': 4500 })].map(({ NETO, ...x }) => ({ ...x, NETO }));
+  const rOculto = correr(oculto, { topeBaseImponible: null, conceptosAsignados: { 4777: 'remuOtros' } });
+  assert('hay descuentos del SAC y no se sabe qué concepto lo paga: se avisa y no se sugiere ningún tope', rOculto.topeDetectado === null
+    && rOculto.avisos.some(a => /8537-FAECYS_SAC y no encontré el concepto que paga el SAC/.test(a))
+    && !/ningún legajo llegó al tope/i.test(pantalla(rOculto)));
+  assert('…y en el Paso 2 tampoco', (x => x.tope === null && x.sinIdentificar[0] === '8537-FAECYS_SAC')(
+    topeDelTabulado(oculto, { ...BASE_CFG, conceptosAsignados: { 4777: 'remuOtros' } })));
+
+  // Un concepto con SAC en el nombre que el analista ya clasificó no pide nada en un mes sin SAC.
+  const { NETO: _neto, ...topeada } = filaTopeada;
+  const sindical = [{ ...topeada, '8523-C_SINDICAL_SAC': 1000, NETO: netoConTope }];
+  const rSindical = correr(sindical, { topeBaseImponible: null, conceptosAsignados: { 8523: 'noCuenta' } }, '2026-07');
+  assert('mes sin SAC, con un descuento del SAC marcado «No tenerlo en cuenta»: sugiere el tope y no pide el concepto', rSindical.topeDetectado === T_MES
+    && !rSindical.avisos.some(a => /no encontré el concepto que paga el SAC/.test(a))
+    && topeDelTabulado(sindical, { ...BASE_CFG, conceptosAsignados: { 8523: 'noCuenta' } }).tope === T_MES);
+
+  // El SAC de una final sin sus días: se avisa, y de ahí no sale un tope.
+  const final45 = [conSac('1', 400000, { col: '3823-EGRESO_EXTRA_2', dias: 45 })];
+  const rFinal = correr(final45, {}, '2026-08');
+  assert('SAC de una final sin los días: se avisa con el legajo y no se dice que la liquidación usó otro tope', rFinal.topeDetectado === null
+    && rFinal.avisos.some(a => /SAC pagado en una final.*1 legajo \(1\)/.test(a)) && !rFinal.avisos.some(a => /la liquidación usó/.test(a)));
+  assert('…ni se dice que nadie llegó al tope', /De ahí no sale el tope del mes/.test(pantalla(correr(final45, { topeBaseImponible: null }, '2026-08')))
+    && !/ningún legajo llegó al tope/i.test(pantalla(rFinal)));
+  assert('…ni se propone uno en el Paso 2', (x => x.tope === null && x.enFinal)(topeDelTabulado(final45, BASE_CFG)));
+
+  // Tres de igual sueldo con un concepto que no aportó no le ganan a los dos que sí toparon.
+  const sinAporte = (legajo) => conSac(legajo, 480000, { '1003-SUELDO': 800000, '1017-A_CTA_FUT_AUMEN': 0, '3513-COMP_ANTIGUEDAD': 80000,
+    '1011-PRESENTISMO': 73304, '4777-PLUS': 90000, '6005-TOT_JUB': (953304 + 480000) * p(T.jubilacion) });
+  const mayoria = [sinAporte('3'), sinAporte('4'), sinAporte('5'), { ...conSac('1', 900000), '4777-PLUS': 0 }, { ...conSac('2', 800000), '4777-PLUS': 0 }];
+  assert('la sugerencia no es un tope que otros legajos pasaron, aunque lo repitan más',
+    correr(mayoria, { conceptosAsignados: { 4777: 'remuOtros' } }).topeDetectado === T_MES);
+
+  // El 28 de febrero es el último día del mes: cuenta como 30, igual que en el Paquete.
+  assert('SAC: al que ingresó el 28 de febrero se le cuentan 121 días',
+    (x => cierra(x) && x.rows[0].sac.dias === 121)(correr([conSac('1', 900000, { dias: 121, 'FECHA ALTA': '28/02/2026' })])));
+
+  // Lo que ve el analista, y el mes sin SAC como siempre.
+  const columna = (x, h) => exportRowsTexto(x)[0][exportHeaders(x).indexOf(h)];
+  const r119 = correr([conSac('1', 900000, { dias: 119, 'FECHA ALTA': 46083 })]);
+  assert('el Excel trae el tope de cada parte', columna(r119, 'Tope usado para lo del mes') === '1.300.000,00'
+    && columna(r119, 'Tope usado para el SAC') === '429.722,22' && columna(r119, 'Días del semestre para el SAC') === 119);
+  assert('…y ninguna fila queda corrida respecto de los títulos', exportRowsTexto(r119)[0].length === exportHeaders(r119).length);
+  assert('la pantalla dice los dos topes', /1\.300\.000,00 para lo del mes y la mitad, 650\.000,00, para el SAC/.test(pantalla(r)));
+  const sinSac = correr([fila('1', { NETO: netoConTope, '6005-TOT_JUB': TOPE * p(T.jubilacion), '3613-PAGA_EXTRA_1': 0 })]);
+  assert('un mes sin SAC no cambia: ni columnas, ni textos, ni cuenta', cierra(sinSac) && !('sac' in sinSac.rows[0])
+    && exportHeaders(sinSac).length === 23 && exportRowsTexto(sinSac)[0].length === 23 && !/SAC/.test(pantalla(sinSac)));
+}
+
+// ── Una celda ilegible que no se usa para ese legajo no lo deja sin comparar (D-185) ─────────
+{
+  const correr = (row, cfg = {}, prev) => runControlNetos(escalaRows, [row],
+    { ...mapping, netosConfig: { ...CFG, ...cfg }, ...(prev ? { tab_prevRows: prev } : {}) });
+  const FUERA = { CONVENIO: 'Fuera de convenio', '3513-COMP_ANTIGUEDAD': 0, '1011-PRESENTISMO': 0, '4567-INCRE_ADO_ABR26_NO': 0,
+    '4569-RECOM_ADO_ABR26_NO': 0, '4615-ANT_ADO_NOS_ADIC': 0, '4613-PRES_ADO_NOS_ADIC': 0, NETO: 1200000 * (1 - TASA_AP) };
+  const fuera = correr(fila('1', { ...FUERA, '1050-ANIOS_ANTI': 'S/D' }));
+  assert('fuera de convenio con los años de antigüedad ilegibles: se compara igual',
+    Math.abs(fuera.rows[0].residuo) < 0.01 && !fuera.rows[0].ilegibles && fuera.rows[0].aniosAntiguedad === null);
+  const PORCS = { '610-PORC_JUBILACION': 11, '612-PORC_LEY_19032': 3, '616-PORC_OBR_SOCIAL': 2.55, '632-ANSSAL_PORC': 0.45 };
+  const director = { ...FUERA, PUESTO: 'Director', ...PORCS, NETO: 1200000 };
+  for (const col of Object.keys(PORCS)) {
+    const d = correr(fila('1', { ...director, [col]: 'S/D' }));
+    assert(`Director con ${col} ilegible: se compara igual`, color(d) === 'ok' && Math.abs(d.rows[0].residuo) < 0.01 && d.rows[0].tasas.delArchivo);
+  }
+  assert('…al que sí aporta se lo sigue dejando sin comparar', correr(fila('1', { ...PORCS, '612-PORC_LEY_19032': 'S/D', NETO: NETO_TEO })).rows[0].residuo === null);
+  assert('…y al del convenio con los años ilegibles también', correr(fila('1', { '1050-ANIOS_ANTI': 'S/D', NETO: NETO_TEO })).rows[0].residuo === null);
+  const jub = { jubilados: { tab: ['1'], tab2: [], tab3: [] } };
+  assert('al jubilado confirmado no se le mira la ley 19.032, que no aporta; la jubilación sí',
+    correr(fila('1', { ...PORCS, '612-PORC_LEY_19032': 'S/D', NETO: 1 }), jub).rows[0].residuo !== null
+    && correr(fila('1', { ...PORCS, '610-PORC_JUBILACION': 'S/D', NETO: 1 }), jub).rows[0].residuo === null);
+
+  // El mes anterior: sólo importa lo que entra en el neto teórico.
+  const conPrev = (extra) => correr(okFila('1'), {}, [okFila('1', extra)]).rows[0];
+  for (const col of ['8500-ANTICIPO', 'NETO', '3553-VACACIONES', '3513-COMP_ANTIGUEDAD'])
+    assert(`mes anterior con ${col} ilegible: se compara igual`, conPrev({ [col]: 'S/D' }).variacionMes === 0);
+  const r = correr(okFila('1'), {}, [okFila('1', { '1003-SUELDO': 'S/D' })]);
+  const marcas = r.rows[0].marcas.map(m => m.label);
+  assert('mes anterior con el sueldo ilegible: no dice que no está cargado, dice que no se puede leer',
+    r.rows[0].variacionMes === null && !marcas.includes('Sin mes anterior cargado') && marcas.includes('El mes anterior no se puede leer'));
+  assert('…y nombra la celda, sin cambiar el color', color(r) === 'ok'
+    && r.avisos.some(a => /legajo 1: en el Tabulado del mes anterior no se puede leer «S\/D» en 1003-SUELDO/.test(a)));
 }
 
 console.log(`\n${ok} ok, ${fail} fail`);

@@ -10,6 +10,7 @@
 ## Correcciones de la auditoría del código (24/12) — en la app y corridas con archivos reales; faltan los `.xls` que hay que bajar a mano
 - Qué es: corregir por tandas lo que encontró la auditoría (D-140 a D-145) y lo que Willy contestó punto por punto (D-167): aceptar un aviso en tres controles, leer el Tabulado de Axton con Cantidad e Importe, los días repetidos en Aportes sobre SAC y la licencia pagada de más en Ausentismo.
 - Punto: el 24/12 se corrieron casi todos los controles con meses cerrados reales, rehaciendo cada cuenta aparte; lo que falló se corrigió (D-169, D-170). A confirmar: cuatro criterios de D-140, el mail del PAF (D-142), dos números del 20 y el 12 (D-144), cuánto dura cada aviso aceptado (D-167) y las preguntas de `docs/pruebas-pendientes.md` §10 terdecies.
+- Segunda vuelta (25/12): otra auditoría de punta a punta, 62 fallas corregidas y revisadas (D-184). Después se corrieron con junio de 2026, que tiene SAC, los controles que no son del paquete: siete fallas corregidas (D-185). Quedan preguntas de criterio en `docs/pruebas-pendientes.md` §10 quindecies y §10 sexdecies.
 - Próximo paso: subir los archivos que faltan (§10 terdecies), que Willy conteste las preguntas y que un analista corra su mes en pantalla, en la red de la oficina.
 - Detalle: D-140 a D-145, D-167, D-169, D-170, `docs/pruebas-pendientes.md` §10 sexies a §10 terdecies.
 
@@ -47,7 +48,7 @@
 ## Paquete Axton — en la app; falta que lo use un analista
 - Qué es: en «Paquete de Axton» se sueltan los reportes que se bajan a mano de Axton y corren los mismos controles que con el paquete de Meta4 (D-178).
 - Punto: probado en el navegador con los reportes reales de POP 11/2026 (nueve controles) y Piano 09/2026 (cuatro). Los demás no corren por reportes que nadie bajó o datos que Axton no trae; la pantalla dice cuál falta en cada uno.
-- **Ganancias (25/12, D-184):** control nuevo, lo liquidado contra lo que tomó Ganancias. Corrido con POP, SIASA y Piano 11/2026 y auditado dos veces. Los marcados todavía no dicen nada de la liquidación: falta el Reporte de conceptos ganancias de POP y de Piano. Después siguen Impuesto, Variaciones y SIRADIG del Control IG.
+- **Ganancias (25/12, D-186):** control nuevo, lo liquidado contra lo que tomó Ganancias. Corrido con POP, SIASA y Piano 11/2026 y auditado dos veces. Los marcados todavía no dicen nada de la liquidación: falta el Reporte de conceptos ganancias de POP y de Piano. Después siguen Impuesto, Variaciones y SIRADIG del Control IG.
 - Próximo paso: que Willy pruebe la bajada en DRP y conteste las definiciones abiertas de §7 de la spec. Faltan los Totales de Concepto de POP 08 y 09/2026 y el Tabulado de Piano 11/2026.
 - Detalle: `specs/importador-paquete-axton.md`, `docs/pruebas-pendientes.md` §10 quaterdecies.
 

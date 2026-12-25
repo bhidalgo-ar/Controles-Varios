@@ -25,7 +25,7 @@ globalThis.Dexie = Dexie;
 import * as XLSX from 'xlsx';
 globalThis.XLSX = XLSX;
 
-const { runPopVariaciones, summarizePopVariaciones, DEFAULT_POP_VARIACIONES_CONFIG } =
+const { runPopVariaciones, summarizePopVariaciones, estadoDePop, DEFAULT_POP_VARIACIONES_CONFIG } =
   await import('./js/controls/popVariaciones.js');
 const { parseVariacAxton } = await import('./js/parsers/popVariacParser.js');
 const { CONTROL_REGISTRY } = await import('./js/controls/registry.js');
@@ -383,6 +383,40 @@ const axtonRow = (o) => ({
     semaforoTierOf(summarizePopVariaciones(correr(prev, act))) === 'info');
 }
 
+// ── 9c. Quien liquidó en una sola quincena (D-185) ───────────────────────────
+//
+// Axton escribe su único valor hora como «actual» aunque sea de la quincena anterior, y la Baja con un guión.
+
+{
+  const prev = ['1', '2'].map(l => fila({ legajo: l, cant: 80, imp: 80000, liq: LIQ_1RA }));
+  const act  = [fila({ legajo: '1', cant: 90, imp: 90000, neto: 600000 })];
+  const deAxton = o => axtonRow({ legajo: '2', vh_anterior: null, mod: null, baja: null, neto: null, ...o });
+  const con = o => correr(prev, act, { variacRows: [axtonRow({}), deAxton({ mod_cbu: null, ...o })] });
+
+  const r = con({});
+  const s = summarizePopVariaciones(r);
+  assert('el que cobró sólo la quincena anterior no es una diferencia por el valor hora ni por la Baja', r.control.difs.length === 0);
+  assert('…queda sin comparar: ni diferencia ni coincidencia', r.control.unaQuincena?.join() === '2' && r.control.coinciden === 1
+    && semaforoTierOf(s) === 'warn' && s.unitsWithDiff === 0 && s.unitsUncompared === 1);
+  assert('…con el motivo en el titular y en el tablero', /1 sin comparar \(1 liquidó en una sola quincena\)/.test(s.headline)
+    && s.resumen.bridge.steps.find(x => x.label === 'Sin comparar')?.note === '1 liquidó en una sola quincena');
+  assert('…y en la planilla sale en «Sin comparar»', estadoDePop(r.rows.find(x => x.legajo === '2'),
+    { control: r.control, conDifAxton: new Set(), soloGenerado: new Set(r.control.unaQuincena) }) === 'sinComparar');
+
+  const conDif = con({ alta: 'S' }).control;
+  assert('lo demás se sigue comparando: un Alta distinta es diferencia, y es la única', !conDif.unaQuincena
+    && conDif.difs.length === 1 && conDif.difs[0].campos.map(c => c.campo).join() === 'Alta');
+
+  const soloActual = vh_actual => correr([prev[0]], [act[0], fila({ legajo: '2', cant: 80, imp: 80000, neto: 600000 })],
+    { variacRows: [axtonRow({}), deAxton({ vh_actual, neto: 600000, mod_cbu: null })] }).control;
+  assert('al que cobró sólo la quincena actual se le compara ese valor hora', soloActual(1300).difs[0]?.campos.map(c => c.campo).join() === 'VH actual'
+    && soloActual(1000).difs.length === 0 && soloActual(1000).unaQuincena?.join() === '2');
+  assert('…y al que cobró sólo la anterior, el mismo «actual» de Axton', con({ vh_actual: 1300 }).control.difs[0]?.campos.map(c => c.campo).join() === 'VH actual');
+
+  const vieja = structuredClone(r); delete vieja.control.unaQuincena;
+  assert('una corrida guardada sin esa lista se sigue leyendo', summarizePopVariaciones(vieja).unitsUncompared === 0);
+}
+
 // ── 10. Las ramas de error ───────────────────────────────────────────────────
 
 {
@@ -433,6 +467,42 @@ const axtonRow = (o) => ({
   assert('se ofrece sólo a POP', c.scope === 'cliente' && c.scopeMeta.clients.join() === 'POP');
   assert('la config del concepto le llega al control por mappingKey',
     c.config[0].mappingKey === 'popVariacionesConfig');
+}
+
+// ── 13. Una liquidación que no se puede leer (F-1, D-184) ─────────────────────
+{
+  const { parseTabAxton } = await import('./js/parsers/tabAxtonParser.js');
+  // Por el lector de verdad: es el que deja la celda en `null`.
+  const leer = (liq, ...liquidaciones) => {
+    const ws = XLSX.utils.aoa_to_sheet([['Legajo', 'Apellido y Nombre', 'liquidacion', '1010 - Horas', null, 'Neto', null],
+      [null, null, null, 'Cant', 'Imp', 'Cant', 'Imp'],
+      ...liquidaciones.map(([cant, imp, neto]) => ['1', 'SANGUINETTI JAVIER', liq, cant, imp, null, neto])]);
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Hoja1');
+    return parseTabAxton(XLSX.write(wb, { type: 'array', bookType: 'xlsx' })).parsedRows;
+  };
+  const prev = leer(LIQ_1RA, [100, 500000, 400000]);
+  const sano = correr(prev, leer(LIQ_2DA, [80, 400000, 300000], [20, 100000, 100000]));
+  assert('con las dos liquidaciones legibles el valor hora no varía', sano.rows[0].mod === 'N' && !sano.rows[0].horasIlegibles);
+  for (const [que, segunda] of [['las horas', ['S/D', 100000, 100000]], ['el importe', [20, '#N/A', 100000]]]) {
+    const r = correr(prev, leer(LIQ_2DA, [80, 400000, 300000], segunda));
+    assert(`si no se leen ${que} de una liquidación no hay valor hora ni aumento inventado`,
+      r.rows[0].vhActual === null && r.rows[0].mod === '—' && r.rows[0].pct === null && r.summary.conVariacion === 0);
+    assert('…y se dice por qué, en el titular y en las observaciones',
+      /1 con un dato vacío porque el del Tabulado no se puede leer/.test(summarizePopVariaciones(r).headline)
+      && r.observaciones.some(o => /hay un valor que no se puede leer/.test(o.what)) && !r.observaciones.some(o => /no liquidó el concepto/.test(o.why)));
+  }
+  const neto = correr(prev, leer(LIQ_2DA, [80, 400000, 300000], [20, 100000, 'S/D']));
+  // Con el reporte de Axton también vacío ahí, los dos lados dicen «—»: eso no es coincidir.
+  const { semaforoTierOf } = await import('./js/controls/semaforo.js');
+  const contra = (act, o) => { const r = correr(prev, act, { variacRows: [axtonRow({ vh_anterior: 5000, vh_actual: 5000, mod_cbu: null, alta: null, baja: null, ...o })] }); return [r.control, summarizePopVariaciones(r)]; };
+  const [cSano, sSano] = contra(leer(LIQ_2DA, [100, 500000, 400000]), { neto: 400000 });
+  assert('contra Axton, con todo legible coincide', cSano.coinciden === 1 && semaforoTierOf(sSano) === 'ok');
+  const [cMal, sMal] = contra(leer(LIQ_2DA, [100, 500000, 400000], [0, 0, 'S/D']), { neto: null });
+  assert('contra Axton, con el neto sin leer y vacío del otro lado: ni coincide ni da verde',
+    cMal.coinciden === 0 && cMal.difs.length === 0 && semaforoTierOf(sMal) === 'warn' && sMal.unitsUncompared === 1 && sMal.headline.includes('1 sin comparar (1 con un importe que no se puede leer)'));
+  assert('con un neto ilegible no sale el parcial, y el valor hora no se toca', neto.rows[0].neto === null && neto.rows[0].mod === 'N'
+    && neto.observaciones.some(o => /Sin neto/.test(o.what)));
 }
 
 console.log(`\n${ok} ✓  ${fail} ✗`);

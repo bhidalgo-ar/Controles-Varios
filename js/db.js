@@ -10,6 +10,7 @@
 import { DEFAULT_LEGAJO_KEY_MODE, isValidLegajoKeyMode } from './utils/legajo.js';
 import { normalizeTolerance } from './controls/tolerance.js';
 import { conAceptados, heredarAceptados } from './controls/aceptados.js';
+import { escritorDeRespaldo, FORMATO_RESPALDO, leerRespaldo } from './utils/respaldo.js';
 
 const db = new Dexie('controles-nomina');
 
@@ -697,15 +698,8 @@ export async function updateRunAceptados(id, cambiar) {
 // ── ARCHIVOS DE CONTROL RUN ─────────────────────────────────────────────────
 
 export async function saveControlRunFile(controlRunId, fileType, fileName, parsedRows, parseMetadata, mapping) {
-  const rid = Number(controlRunId);
-  const existing = await db.controlRunFiles
-    .where('[controlRunId+fileType]').equals([rid, fileType]).first();
-  const data = { controlRunId: rid, fileType, fileName, parsedRows, parseMetadata, mapping };
-  if (existing) {
-    await db.controlRunFiles.update(existing.id, data);
-    return existing.id;
-  }
-  return db.controlRunFiles.add(data);
+  // Siempre suma: dos controles pueden haber usado dos archivos distintos del mismo tipo, y tienen que quedar los dos.
+  return db.controlRunFiles.add({ controlRunId: Number(controlRunId), fileType, fileName, parsedRows, parseMetadata, mapping });
 }
 
 export async function getControlRunFiles(controlRunId) {
@@ -889,19 +883,50 @@ const BACKUP_TABLES = [
 /** Dónde se guarda la huella de la contraseña de #/admin (D-013). */
 export const ADMIN_PASSWORD_CONFIG_KEY = 'adminPasswordHash';
 
+// La contraseña de admin es de cada navegador: no viaja.
+const viajaEnElRespaldo = (tabla, fila) => tabla !== 'appConfig' || fila.key !== ADMIN_PASSWORD_CONFIG_KEY;
+
+const encabezadoDelRespaldo = () => ({ kind: 'controles-nomina-backup', schemaVersion: db.verno, exportedAt: new Date().toISOString() });
+
+/** Toda la base en un objeto. Para el archivo que baja el analista va `exportDbBackupFile`, que no la carga entera. */
 export async function exportDbBackup() {
   const tables = {};
   for (const table of db.tables) {
-    tables[table.name] = await table.toArray();
+    tables[table.name] = (await table.toArray()).filter(row => viajaEnElRespaldo(table.name, row));
   }
-  // La contraseña de admin es de cada navegador: no viaja.
-  tables.appConfig = tables.appConfig.filter(row => row.key !== ADMIN_PASSWORD_CONFIG_KEY);
-  return {
-    kind: 'controles-nomina-backup',
-    schemaVersion: db.verno,
-    exportedAt: new Date().toISOString(),
-    tables,
-  };
+  return { ...encabezadoDelRespaldo(), tables };
+}
+
+/** El archivo de respaldo, armado fila por fila: con muchas corridas no entra en un solo texto. */
+export async function exportDbBackupFile() {
+  if (!db.isOpen()) await db.open();
+  const archivo = escritorDeRespaldo(encabezadoDelRespaldo());
+  await db.transaction('r', db.tables, async () => {
+    for (const table of db.tables) {
+      archivo.tabla(table.name);
+      // `each` se traga lo que falla adentro: sin guardarlo aparte, la fila faltaría en el archivo y nadie se enteraría.
+      let error = null;
+      await table.each(row => {
+        try { if (!error && viajaEnElRespaldo(table.name, row)) archivo.fila(row); } catch (err) { error = err; }
+      });
+      if (error) throw error;
+    }
+  });
+  return archivo.terminar();
+}
+
+/**
+ * Lee un archivo de respaldo entero, para saber si está sano, sin quedarse con sus filas: `tables` trae cuántas hay de cada
+ * tabla. Lo que devuelve sirve para `inspectDbBackup` y para `importDbBackup`, que las vuelve a leer del archivo.
+ */
+export async function readBackupFile(file) {
+  const backup = {};
+  for await (const dato of leerRespaldo(file)) {
+    if ('clave' in dato) backup[dato.clave] = dato.valor;
+    else if ('fila' in dato) backup.tables[dato.tabla].length++;
+    else backup.tables[dato.tabla] = [];
+  }
+  return { ...backup, file };
 }
 
 /**
@@ -921,7 +946,7 @@ export async function inspectDbBackup(backup) {
   if (version < MIN_BACKUP_SCHEMA_VERSION) {
     return no('El respaldo es de una versión vieja de la app, que guardaba las corridas de otra forma: si se restaurara, no se verían.');
   }
-  if (version > db.verno) {
+  if (version > db.verno || backup.formato > FORMATO_RESPALDO) {
     return no('El respaldo se hizo con una versión más nueva de la app que la que tenés abierta. Recargá la página para actualizarla y volvé a probar.');
   }
   if (BACKUP_TABLES.some(name => !Array.isArray(backup.tables[name]))) {
@@ -941,6 +966,30 @@ export async function countStoredData() {
   return { clientCount: await db.clients.count(), runCount: await db.controlRuns.count() };
 }
 
+// Cuánto texto de respaldo se guarda por vez.
+const LOTE_AL_RESTAURAR = 8 * 1024 * 1024;
+
+/** Guarda las filas del archivo a medida que las lee. Va adentro de la transacción de `importDbBackup`. */
+async function importRowsFromFile(file) {
+  const filas = leerRespaldo(file);
+  let tabla = null, lote = [], largo = 0;
+  const guardar = async () => {
+    if (lote.length && db.tables.some(t => t.name === tabla)) await db.table(tabla).bulkAdd(lote);
+    lote = [];
+    largo = 0;
+  };
+  for (;;) {
+    // Mientras se espera al archivo la base cerraría la transacción: `waitFor` la mantiene abierta.
+    const { value, done } = await Dexie.waitFor(filas.next());
+    if (done) break;
+    if (value.tabla !== tabla) { await guardar(); tabla = value.tabla; }
+    if ('fila' in value) { lote.push(value.fila); largo += value.largo; }
+    if (largo >= LOTE_AL_RESTAURAR) await guardar();
+  }
+  await guardar();
+}
+
+/** @param {object} backup  lo que devuelve `readBackupFile` o `exportDbBackup` */
 export async function importDbBackup(backup) {
   const inspection = await inspectDbBackup(backup);
   if (!inspection.restorable) throw new Error(inspection.reason);
@@ -949,8 +998,9 @@ export async function importDbBackup(backup) {
     for (const table of db.tables) {
       await table.clear();
       const rows = backup.tables[table.name];
-      if (rows && rows.length) await table.bulkAdd(rows);
+      if (!backup.file && rows?.length) await table.bulkAdd(rows);
     }
+    if (backup.file) await importRowsFromFile(backup.file);
     // Un respaldo de antes puede traer la contraseña de otro navegador: queda la
     // de éste, o ninguna si no tenía.
     await db.appConfig.delete(ADMIN_PASSWORD_CONFIG_KEY);

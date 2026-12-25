@@ -82,7 +82,7 @@ export const GUIDE_MARVAL = {
     },
     screens: ['download', 'files', 'config', 'run'],
     config: {
-      panel: '¿Qué columna del Tabulado corresponde a cada campo?',
+      panel: 'Columnas del Tabulado',
       fields: ['Sueldo básico', 'A cuenta de futuros aumentos'],
     },
     example: {
@@ -119,7 +119,7 @@ export const GUIDE_MARVAL = {
     },
     screens: ['config', 'run', 'export'],
     config: {
-      panel: '¿Qué columna del Tabulado corresponde a cada campo?',
+      panel: 'Columnas del Tabulado',
       fields: ['Sueldo básico', 'A cuenta de futuros aumentos', 'Fecha de alta', 'Fecha de baja'],
     },
     example: {
@@ -155,7 +155,7 @@ export const GUIDE_MARVAL = {
     },
     screens: ['download', 'files', 'config', 'run'],
     config: {
-      panel: '¿Qué columna del Tabulado corresponde a cada campo?',
+      panel: 'Columnas del Tabulado',
       fields: ['Gastos personales', 'Descuento de cochera'],
     },
     example: {
@@ -193,7 +193,7 @@ export const GUIDE_MARVAL = {
     },
     screens: ['config', 'run', 'export'],
     config: {
-      panel: '¿Qué columna del Tabulado corresponde a cada campo?',
+      panel: 'Columnas del Tabulado',
       fields: ['Gastos personales', 'Descuento de cochera', 'Fecha de alta', 'Fecha de pago'],
     },
     example: {
@@ -229,7 +229,7 @@ export const GUIDE_MARVAL = {
     },
     screens: ['download', 'files', 'config', 'run'],
     config: {
-      panel: '¿Qué columna del Tabulado corresponde a cada campo?',
+      panel: 'Columnas del Tabulado',
       fields: ['Indemnización por preaviso', 'Vacaciones no gozadas', 'Reintegro de home office', 'Ajuste de no remunerativos'],
     },
     example: {
@@ -267,7 +267,7 @@ export const GUIDE_MARVAL = {
     },
     screens: ['config', 'run', 'export'],
     config: {
-      panel: '¿Qué columna del Tabulado corresponde a cada campo?',
+      panel: 'Columnas del Tabulado',
       fields: ['Indemnización por preaviso', 'Vacaciones no gozadas', 'Reintegro de home office', 'ID de categoría'],
     },
     example: {

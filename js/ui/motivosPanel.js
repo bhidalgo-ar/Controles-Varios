@@ -123,7 +123,7 @@ export function renderMotivosPanel(host, grupo, { unidad, nomina = null, onCaso 
     </section>`;
   const listaEl = host.querySelector('.motivos__lista');
   const casosEl = host.querySelector('.motivos__casos');
-  const forma = renderFormaDeDiferencias(host.querySelector('[data-forma]'), { items, nomina, unidad, onCaso,
+  const forma = renderFormaDeDiferencias(host.querySelector('[data-forma]'), { items, nomina, unidad, onCaso, medida: grupo.medida,
     lados: { a: encabezado(grupo.lados.a), b: encabezado(grupo.lados.b) } });
 
   function pintarLista() {

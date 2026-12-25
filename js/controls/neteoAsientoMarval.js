@@ -254,8 +254,9 @@ export function runNeteoAsientoMarval(primaryRows, _tabRows, mapping = {}) {
     if (esPasivo(g.cuenta) || sinDimension(g.dimension)) {
       // No se netea: una línea por cada lado que tiene importe, primero el Debe.
       const motivo = esPasivo(g.cuenta) ? 'pasivo' : 'sin_dimension';
-      if (g.debeC !== 0) lineas.push({ ...comun, tipo: 'abierta', motivo, debeC: g.debeC, haberC: 0 });
-      if (g.haberC !== 0) lineas.push({ ...comun, tipo: 'abierta', motivo, debeC: 0, haberC: g.haberC });
+      // Cada línea lleva su lado del "Antes": con los dos en las dos, el TOTAL lo contaría doble.
+      if (g.debeC !== 0) lineas.push({ ...comun, tipo: 'abierta', motivo, debeC: g.debeC, haberC: 0, haber_antes: 0 });
+      if (g.haberC !== 0) lineas.push({ ...comun, tipo: 'abierta', motivo, debeC: 0, haberC: g.haberC, debe_antes: 0 });
       // Sin importe de ningún lado: queda una línea en cero, y se avisa.
       if (g.debeC === 0 && g.haberC === 0) lineas.push({ ...comun, tipo: 'abierta', motivo, debeC: 0, haberC: 0 });
       continue;

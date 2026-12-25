@@ -192,7 +192,8 @@ assert('un archivo de enero fuera de la ventana RG 4030 (jul-ago) genera alerta 
 // ── Override de códigos de acumulador ─────────────────────────────────────────
 
 const rowsCodigoCustom = [
-  mkRow('2026-08', '9', 'SILVA SANTIAGO', 9999, 'SUMA', 12345),
+  mkRow('2026-08', '9', 'SILVA SANTIAGO', 9999, 'SUMA', 12000),
+  mkRow('2026-08', '9', 'SILVA SANTIAGO', 9999, '', 345),
 ];
 const conOverride = ctrl.run(rowsCodigoCustom, [], {
   period: '2026-08',
@@ -339,6 +340,26 @@ const resultsSinChecks = ctrl.run(rows, [], {
 assert('con todos los chequeos apagados, no hay issues ni coherenceChecks',
   resultsSinChecks.checks.issues.length === 0 && resultsSinChecks.checks.coherenceChecks.length === 0);
 
+// ── Un crudo que trae sólo el acumulado (D-185) ───────────────────────────────
+{
+  const { semaforoTierOf } = await import('./js/controls/semaforo.js');
+  const soloSuma = rows.filter(r => r._period !== '2026-08' || r.operacion === 'SUMA');
+  const res = ctrl.run(soloSuma, [], { period: '2026-08' });
+  assert('un mes sin ninguna fila propia no genera nada: dice cuál y qué export falta', /Agosto 2026 \(repacumuladores/.test(res.error || '')
+    && !/Julio/.test(res.error || '') && /detalle de acumuladores por liquidación/.test(res.error || '') && !res.datos);
+  assert('y el control queda sin controlar', semaforoTierOf(ctrl.summarize(res), 2) === 'unchecked');
+  assert('si en el mes no se liquidó nada, el error dice cómo seguir', /Si en ese mes no se liquidó nada, pegá una sola fila, con un Legajo y un Nro de ese crudo y Valor 0/.test(res.error || ''));
+  const conCero = ctrl.run([...soloSuma, mkRow('2026-08', '1', 'SANGUINETTI JAVIER', 1100, '', 0)], [], { period: '2026-08' });
+  assert('…y con esa fila corre: DATOS es el acumulado que ya traía', !conCero.error
+    && conCero.datos.rows.find(r => r.legajo === '1').total === soloSuma.filter(r => r._period === '2026-08' && r.legajo === '1'
+      && [1100, 1101, 1107, 1108, 1109].includes(r.nro)).reduce((s, r) => s + r.valor, 0));
+  const anterior = ctrl.run([...rows, mkRow('2026-06', '1', 'SANGUINETTI JAVIER', 1100, 'SUMA', 1)], [], { period: '2026-08' });
+  assert('también si el que le falta es un mes anterior: el SAC teórico saldría de menos', /Junio 2026/.test(anterior.error || ''));
+  const dosEmpresas = ctrl.run([...rows.map(r => ({ ...r, empresa: 'UNO', _fileIndex: 0 })),
+    ...soloSuma.filter(r => r._period === '2026-08').map(r => ({ ...r, empresa: 'DOS', _fileName: 'dos.xlsx', _fileIndex: 1, _otraEmpresa: true }))], [], { period: '2026-08' });
+  assert('con dos empresas en el mes se mira cada archivo', /Agosto 2026 \(dos\.xlsx\)/.test(dosEmpresas.error || ''));
+}
+
 // ── Estaba en un crudo anterior del año y no en el último ─────────────────────
 {
   const { semaforoTierOf } = await import('./js/controls/semaforo.js');
@@ -363,8 +384,8 @@ assert('con todos los chequeos apagados, no hay issues ni coherenceChecks',
   // El acumulado empieza de cero en enero: el de diciembre no falta.
   const otroAnio = ctrl.run([mkRow('2025-12', '4', 'ALBELLA GUSTAVO', 1100, '', 1), ...rows], [], { period: '2026-08' });
   assert('uno que sólo está en un crudo del año anterior no se marca', otroAnio.ausentes.length === 0);
-  const tresMeses = ctrl.run([...rows, mkRow('2026-05', '4', 'ALBELLA GUSTAVO', 1100, 'SUMA', 10), mkRow('2026-06', '4', 'ALBELLA GUSTAVO', 1100, 'SUMA', 25)],
-    [], { period: '2026-08' });
+  const tresMeses = ctrl.run([...rows, mkRow('2026-05', '4', 'ALBELLA GUSTAVO', 1100, 'SUMA', 10), mkRow('2026-05', '4', 'ALBELLA GUSTAVO', 1100, '', 10),
+    mkRow('2026-06', '4', 'ALBELLA GUSTAVO', 1100, 'SUMA', 20), mkRow('2026-06', '4', 'ALBELLA GUSTAVO', 1100, '', 5)], [], { period: '2026-08' });
   assert('con varios crudos anteriores vale el último donde estuvo, y sale una sola vez',
     tresMeses.ausentes.length === 1 && tresMeses.ausentes[0].ultimoPeriodo === '2026-06' && tresMeses.ausentes[0].total === 25);
 }
@@ -451,7 +472,7 @@ assert('con todos los chequeos apagados, no hay issues ni coherenceChecks',
     /mismo crudo cargado en dos meses/.test(mal.error) && /«a\.xlsx» \(Julio 2026\)/.test(mal.error) && /«b\.xlsx» \(Agosto 2026\)/.test(mal.error));
   const sano = correr([...crudo('2026-07', 'a.xlsx'), ...crudo('2026-08', 'b.xlsx', { suma: 720000 })]);
   assert('el mismo sueldo en dos meses, con el acumulado que avanza, no frena ni avisa', !sano.error && sano.alerts.length === 0);
-  const quieto = correr([...crudo('2026-07', 'a.xlsx', { mes: null }), ...crudo('2026-08', 'b.xlsx', { mes: null })]);
+  const quieto = correr([...crudo('2026-07', 'a.xlsx', { mes: 0 }), ...crudo('2026-08', 'b.xlsx', { mes: 0 })]);
   assert('dos meses sin movimiento traen lo mismo y está bien', !quieto.error && quieto.alerts.length === 0);
   const sinSuma = correr([...crudo('2026-07', 'a.xlsx', { suma: null }), ...crudo('2026-08', 'b.xlsx', { suma: null })]);
   assert('sin el acumulado en el archivo no se puede asegurar: avisa y sigue',

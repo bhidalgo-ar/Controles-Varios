@@ -8,7 +8,7 @@ import { CATALOGO_SEED } from '../data/catalogoSeed.js';
 import { leerLibro } from '../utils/leerExcel.js';
 import { filasPorTitulo, filasConLegajo } from './filasPorTitulo.js';
 import { sheetWarnings } from './leerHoja.js';
-import { preserveFormattedTextColumn } from './tabuladoControl.js';
+import { preserveFormattedTextColumn, conErroresEscritos, columnasDeImporteDe } from './tabuladoControl.js';
 
 const LEGAJO_ALIASES = ['LEGAJO', 'ID_EMPLEADO', 'LEGAJO_SAP'];
 
@@ -45,7 +45,7 @@ export const dudosasBrutos = (headers, mapping, catalogRows) =>
 export function parseBrutos(arrayBuffer, mapping) {
   const workbook = leerLibro(arrayBuffer, { type: 'array', cellDates: false });
   const sheet = workbook.Sheets[workbook.SheetNames[0]];
-  const { rows, warnings } = filasPorTitulo(sheet, mapping);
+  const { rows, warnings } = filasPorTitulo(conErroresEscritos(sheet, columnasDeImporteDe(mapping, ['legajoColumn'])), mapping);
   warnings.push(...sheetWarnings(workbook));
 
   const legajoCol = mapping.legajoColumn?.trim();

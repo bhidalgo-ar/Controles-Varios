@@ -474,8 +474,8 @@ export function runReporteOxbow(rows, _tabRows, mapping = {}) {
 
   // ── Fechas ──
   // Se separa el formato de la coherencia: una fecha en aaaa-mm-dd es legible
-  // igual, así que se compara contra el período lo mismo. Si no, un cambio de
-  // formato taparía las fechas que no coinciden.
+  // igual, y un número de Excel también, así que se comparan contra el período lo
+  // mismo. Si no, un cambio de formato taparía las fechas que no coinciden.
   const seriales = []; const desalineadas = []; const ilegibles = []; const periodoIlegible = [];
   let fechaIso = 0;
   const formatoC = {};
@@ -487,22 +487,23 @@ export function runReporteOxbow(rows, _tabRows, mapping = {}) {
     else periodoIlegible.push([filaN(f, i), c || '(vacío)']);
     const esperado = per ? per.iso : null;
     let iso = null;
+    let fecha = d;
     if (/^\d{5}(\.\d+)?$/.test(d)) {
-      seriales.push([filaN(f, i), d, serialAFecha(parseFloat(d)) || '?', c]);
-      return;
+      fecha = serialAFecha(parseFloat(d)) || '?';
+      seriales.push([filaN(f, i), d, fecha, c]);
     }
-    const m1 = d.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    const m1 = fecha.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
     const m2 = d.match(/^(\d{4})-(\d{2})-(\d{2})$/);
     if (m1) iso = `${m1[3]}-${m1[2]}-${m1[1]}`;
     else if (m2) { iso = d; fechaIso++; }
     else { ilegibles.push([filaN(f, i), d || '(vacío)', c]); return; }
-    if (esperado && iso !== esperado) desalineadas.push([filaN(f, i), c, d, isoADMY(esperado)]);
+    if (esperado && iso !== esperado) desalineadas.push([filaN(f, i), c, fecha, isoADMY(esperado)]);
   });
   if (seriales.length) {
     add('error', 'Fechas', 'Las fechas salieron como número de Excel',
       'La columna «Pay Date GO_IG» tiene números de serie en lugar de fechas. Pasa cuando el Excel intermedio concatena '
       + 'una celda con formato fecha. Se corrige usando TEXTO(D2;"dd/mm/aaaa") en la fórmula.',
-      seriales.length, ['Fila', 'Valor actual', 'Debería decir', 'Período (columna C)'], seriales.slice(0, MAX_FILAS_EJEMPLO));
+      seriales.length, ['Fila', 'Valor actual', 'Qué fecha es', 'Período (columna C)'], seriales.slice(0, MAX_FILAS_EJEMPLO));
   }
   if (ilegibles.length) {
     add('error', 'Fechas', 'Fechas que no son una fecha',
@@ -1220,8 +1221,7 @@ function renderPlanilla(panel, results) {
             <td>${badge(SEV_BADGE[h.sev], SEV_LABEL[h.sev])}</td>
             <td>${esc(h.area)}</td>
             <td><strong>${esc(h.titulo)}</strong><div class="text-muted" style="font-size:var(--text-sm);">${esc(h.detalle)}</div>
-              ${h.datos?.length ? `<details style="margin-top:var(--sp-1);"><summary>Ver ${h.n > h.datos.length
-                ? `los primeros ${h.datos.length} de ${h.n}` : h.datos.length}</summary>
+              ${h.datos?.length ? `<details style="margin-top:var(--sp-1);"><summary>Ver ${listaCortada(h) ? losPrimeros(h) : h.datos.length}</summary>
                 <table class="data-table data-table--compact"><thead><tr>${h.cols.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead>
                 <tbody>${h.datos.map(d => `<tr>${d.map(x => `<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</tbody></table>
               </details>` : ''}</td>
@@ -1246,6 +1246,14 @@ function renderPlanilla(panel, results) {
 
 const EXPORT_HEADERS = ['Sección', 'Nivel o estado', 'Grupo o hallazgo', 'Detalle', 'Reporte', 'Preliquidación', 'Diferencia', 'Filas'];
 
+/** El ART fijo por período se muestra si las contribuciones no cierran, explique la diferencia o no. */
+const muestraArtFijo = (results) => !!results.artFijo?.identificado
+  && results.grupos.find(g => g.id === 'contribuciones').estado !== 'cierra';
+
+// `n` a veces cuenta otra cosa que `datos` (filas contra períodos): sin el tope alcanzado, la lista está entera.
+const listaCortada = (h) => h.datos.length >= MAX_FILAS_EJEMPLO && h.n > h.datos.length;
+const losPrimeros = (h) => `los primeros ${h.datos.length} de ${h.n}`;
+
 /** Lo que llevan el CSV y el copiar: el cierre, lo apartado, el ART fijo y todos los hallazgos. */
 export function filasExport(results) {
   const out = [];
@@ -1260,16 +1268,16 @@ export function filasExport(results) {
     out.push(['Fuera de la preli', '', x.concepto, 'En el reporte, fuera del total de la preli', fmt(x.importe), '', '', x.filas]);
   }
   const e = results.grupos.find(g => g.explicacion)?.explicacion;
-  if (results.artFijo?.identificado && e) {
+  if (muestraArtFijo(results)) {
     for (const p of results.artFijo.porPeriodo) {
-      out.push(['ART fijo', e.periodos.includes(p.periodo) ? 'Explica la diferencia' : 'No', p.periodo,
+      out.push(['ART fijo', e?.periodos.includes(p.periodo) ? 'Explica la diferencia' : 'No', p.periodo,
         `${fmt(results.artFijo.importe)} por fila`, fmt(p.total), '', '', p.filas]);
     }
   }
   for (const h of results.hallazgos) {
     out.push(['Hallazgo', SEV_LABEL[h.sev], h.titulo, h.detalle, '', '', '', h.n]);
     if (h.datos?.length) {
-      out.push(['', '', '', h.cols.join(' | '), '', '', '', '']);
+      out.push(['', '', '', h.cols.join(' | ') + (listaCortada(h) ? ` (${losPrimeros(h)})` : ''), '', '', '', '']);
       for (const d of h.datos) out.push(['', '', '', d.join(' | '), '', '', '', '']);
     }
   }
@@ -1304,7 +1312,7 @@ async function exportarExcel(results) {
   }
   const art = results.artFijo;
   const e = results.grupos.find(g => g.explicacion)?.explicacion;
-  if (art?.identificado && results.grupos.find(g => g.id === 'contribuciones').estado !== 'cierra') {
+  if (muestraArtFijo(results)) {
     ws.addRow([]);
     ws.addRow([`ART fijo: ${fmt(art.importe)} por fila`, 'Filas', 'Importe', '¿Explica la diferencia?']).font = { bold: true };
     for (const p of art.porPeriodo) {
@@ -1319,7 +1327,7 @@ async function exportarExcel(results) {
   for (const h of results.hallazgos) {
     wh.addRow([SEV_LABEL[h.sev], h.area, h.titulo, h.detalle, h.n]);
     if (h.datos?.length) {
-      wh.addRow(['', '', '', h.cols.join(' | '), '']).font = { italic: true };
+      wh.addRow(['', '', '', h.cols.join(' | ') + (listaCortada(h) ? ` (${losPrimeros(h)})` : ''), '']).font = { italic: true };
       for (const d of h.datos) wh.addRow(['', '', '', d.join(' | '), '']);
     }
   }

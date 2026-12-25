@@ -178,5 +178,22 @@ assert('run() sin agrupadores seleccionados devuelve error', typeof noGroupers.e
   assert('el concepto que está en un solo archivo es una diferencia', unLado[0].tieneDiff && !unLado[0].sinComparar);
 }
 
+// ── El TOTAL de la planilla: la diferencia suma sólo lo comparado ────────────
+{
+  const { buildPlanillaRows, totalNoEsLaResta } = await import('./js/controls/agrupadores.js');
+  const defs = grouperDefs.slice(0, 1);
+  const planilla = (nomina) => buildPlanillaRows(ctrl.run(nomina, [], {
+    resumenLargoRows: [], resumenTabuladoRows: [{ legajo: '1', '100': 1000 }],
+    grouperDefs: defs, grouperConceptsMap: { [defs[0].id]: ['100'] }, agrupadoresConfig: { thresholds },
+  }));
+  const uno = { legajo: '1', '100': 1200 };
+  const conSobrante = planilla([uno, { legajo: '2', '100': 500 }]);
+  assert('un legajo en un solo archivo: el TOTAL de la diferencia no es la resta de los totales, y se avisa',
+    totalNoEsLaResta(conSobrante, defs) === true);
+  assert('…si el filtro lo deja afuera, no hay nada que avisar',
+    totalNoEsLaResta(conSobrante.filter(r => r.legajo === '1'), defs) === false);
+  assert('…y con todos en los dos archivos, tampoco', totalNoEsLaResta(planilla([uno]), defs) === false);
+}
+
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail) process.exit(1);

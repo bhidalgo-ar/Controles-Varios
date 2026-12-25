@@ -92,6 +92,7 @@ Se normalizan por patrón sobre el texto crudo de Axton. Cada tipo tiene código
 | Código | Etiqueta | Orden |
 |---|---|---|
 | `A`   | Anticipos de sueldo    | 10 |
+| `ASAC` | Anticipo de SAC (si antes del paréntesis no dice «sueldo») | 15 |
 | `AV`  | Anticipo de vacaciones | 20 |
 | `1Q`  | 1era Quincena          | 30 |
 | `2Q`  | 2da Quincena           | 40 |

@@ -213,5 +213,23 @@ assert('y contra el Tabulado (1000) no inventa diferencia',
     filas.map(f => `${f.legajo}:${f.soloEn}`).join() === '1:reporte,2:null,3:tabulado');
 }
 
+// ── 6. Un importe que no se puede leer en una de las liquidaciones (D-184) ───
+{
+  const { hasUnreadable, unreadableKeys, sumReadable, totalDeControl } = await import('./js/controls/consolidate.js');
+  const dos = v => [{ C: 100 }, { C: v }];
+  assert('con una liquidación ilegible el total del legajo no se conoce: null, no la suma de las otras',
+    ['S/D', '#N/A', '#N/D'].every(v => sumColumn(dos(v), 'C') === null && sumColumn(dos(v).reverse(), 'C') === null));
+  assert('la celda vacía, el guion y "Null" siguen siendo "no hay dato": se suma lo demás',
+    ['', null, undefined, '-', 'Null'].every(v => sumColumn(dos(v), 'C') === 100));
+  assert('hasUnreadable distingue los dos null', hasUnreadable(dos('S/D'), 'C') && !hasUnreadable(dos(''), 'C')
+    && !hasUnreadable(dos('S/D'), null) && !hasUnreadable(null, 'C'));
+  assert('unreadableKeys nombra los conceptos', unreadableKeys([{ A: 1, B: 'S/D' }], { a: 'A', b: 'B', c: '' }).join() === 'b');
+  assert('sumReadable suma lo que se lee', sumReadable(dos('S/D'), 'C') === 100);
+
+  const total = filas => totalDeControl(filas, 'tab', 'rep', 'ctrl');
+  assert('el TOTAL de control es la resta de los dos totales', total([{ tab: 10, rep: 7, ctrl: 3 }, { tab: 5, rep: null, ctrl: null }]) === 8);
+  assert('…y queda sin dato si no se comparó ninguna fila', total([{ tab: null, rep: 7, ctrl: null }]) === null && total([]) === null);
+}
+
 console.log(`\n${ok} ok, ${fail} fail`);
 if (fail > 0) process.exit(1);

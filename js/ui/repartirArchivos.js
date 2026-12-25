@@ -65,10 +65,23 @@ function porFecha(preguntas, huecos) {
   return { resueltas: dos, entregas: [{ file: viejo.p.file, huecos: viejo.antes }, { file: nuevo.p.file, huecos: nuevo.ahora }] };
 }
 
+const mismoNombre = (a, b) => {
+  const limpio = (n) => String(n).toLowerCase().replace(/\.[^.]+$/, '').replace(/ ?\(\d+\)$/, '').trim();
+  return limpio(a) === limpio(b);
+};
+
+/**
+ * El casillero que junta varios suma lo que llega, porque el mes puede venir en partes. Se pregunta si puede ser la versión
+ * corregida: se llama igual que uno cargado, u otro control pide ese reporte en un solo archivo (D-184).
+ */
+const puedeSerElCorregido = (hueco, file, elegidos) => hueco.varios && hueco.cargado
+  && (elegidos.some(h => !h.varios) || (hueco.archivos || []).some(n => mismoNombre(n, file.name)));
+
 /**
  * @param {Array<{ name: string }>} files
- * @param {Array<{ id: string, fileType: string, varios?: boolean, ocupado?: boolean }>} huecos
+ * @param {Array<{ id: string, fileType: string, varios?: boolean, ocupado?: boolean, cargado?: boolean, archivos?: string[] }>} huecos
  *   `varios`: el casillero junta más de un archivo · `ocupado`: ya tiene uno, o lo está leyendo o preguntando
+ *   `cargado`: ya terminó de leer lo que tiene, y `archivos` son sus nombres · `leyendo`: está sumando otro a los que tiene
  * @param {(file) => string|null} [recordado] el reporte que alguien ya dijo que es un archivo con ese nombre, otro mes
  * @returns {{ entregas: Array<{ file, huecos: string[] }>,
  *             preguntas: Array<{ file, motivo: 'nombre'|'varios'|'repetido'|'reemplaza', candidatos: string[] }>,
@@ -113,12 +126,13 @@ export function repartir(files, huecos, recordado = () => null) {
       else preguntas.push({ file, motivo: 'nombre', candidatos: sabido });
       continue;
     }
-    const libres = elegidos.filter(h => h.varios || (!h.ocupado && cuantos.get(h.id) === 1));
+    const libres = elegidos.filter(h => (h.varios ? !puedeSerElCorregido(h, file, elegidos) : !h.ocupado && cuantos.get(h.id) === 1));
     const trabados = elegidos.filter(h => !libres.includes(h));
     if (libres.length) entregas.push({ file, huecos: libres.map(h => h.id) });
-    if (trabados.length) {
-      preguntas.push({ file, motivo: trabados.some(h => cuantos.get(h.id) > 1) ? 'repetido' : 'reemplaza', candidatos: trabados.map(h => h.id) });
-    }
+    const repetidos = trabados.filter(h => !h.varios && cuantos.get(h.id) > 1);
+    if (repetidos.length) preguntas.push({ file, motivo: 'repetido', candidatos: repetidos.map(h => h.id) });
+    const ocupados = trabados.filter(h => !repetidos.includes(h));
+    if (ocupados.length) preguntas.push({ file, motivo: 'reemplaza', candidatos: ocupados.map(h => h.id) });
   }
   const ordenadas = porFecha(preguntas, huecos);
   if (ordenadas) {
@@ -139,26 +153,42 @@ export function sePuedeRecordar(pregunta, huecoId, huecos) {
 }
 
 /**
+ * Los archivos de un casillero que se van si se contesta «cambia»: el que se llama igual o, si no hay ninguno, todos. Nunca
+ * los que entraron mientras se preguntaba (`pregunta.entraron`): dos partes corregidas llegan juntas y van las dos (D-184).
+ */
+export function losQueCambia(pregunta, hueco) {
+  const estan = hueco.archivos || [];
+  if (!hueco.varios) return estan;
+  const iguales = estan.filter(n => mismoNombre(n, pregunta.file.name));
+  const recien = pregunta.entraron?.get(hueco.id) || [];
+  return (iguales.length ? iguales : estan).filter(n => !recien.includes(n));
+}
+
+/**
  * Las respuestas posibles de una pregunta: una por reporte, que llena a la vez los lugares libres que lo piden. Un lugar
  * que ya tiene archivo va aparte y dice qué le pasa: contestar por uno no puede cambiar el de otro control sin avisar.
+ * Si la pregunta es si se cambia, cambiarlo vale para todos los que lo piden; el que junta varios ofrece además sumarlo,
+ * y sólo eso si no tiene ninguno para cambiar.
  *
  * @returns {Array<{ ids: string[], accion: ''|'cambia'|'suma' }>}
  */
 export function respuestasDe(pregunta, huecos) {
   const grupos = new Map();
   for (const h of pregunta.candidatos.map(id => huecos.find(x => x.id === id)).filter(Boolean)) {
-    const accion = !h.ocupado ? '' : h.varios ? 'suma' : 'cambia';
-    // En «ese lugar ya tiene un archivo» la pregunta es justamente si se cambia: los que lo piden van juntos.
-    const clave = `${reporteDe(h.fileType)}|${accion && pregunta.motivo !== 'reemplaza' ? h.id : accion}`;
-    if (!grupos.has(clave)) grupos.set(clave, { ids: [], accion });
-    grupos.get(clave).ids.push(h.id);
+    const acciones = !h.ocupado ? [''] : !h.varios ? ['cambia'] : pregunta.motivo === 'reemplaza' && (h.cargado || h.leyendo) && losQueCambia(pregunta, h).length ? ['cambia', 'suma'] : ['suma'];
+    for (const accion of acciones) {
+      // En «ese lugar ya tiene un archivo» la pregunta es justamente si se cambia: los que lo piden van juntos.
+      const clave = `${reporteDe(h.fileType)}|${accion && pregunta.motivo !== 'reemplaza' ? h.id : accion}`;
+      if (!grupos.has(clave)) grupos.set(clave, { ids: [], accion });
+      grupos.get(clave).ids.push(h.id);
+    }
   }
   return [...grupos.values()];
 }
 
-/** Los lugares que se llenan al contestar `huecoId`: ése y los que van con él. */
-export function lugaresDe(pregunta, huecoId, huecos) {
-  const juntos = respuestasDe(pregunta, huecos).find(r => r.ids.includes(huecoId))?.ids || [];
+/** Los lugares que se llenan al contestar `huecoId`: ése y los que van con él. `accion` si el mismo lugar ofrece dos. */
+export function lugaresDe(pregunta, huecoId, huecos, accion = null) {
+  const juntos = respuestasDe(pregunta, huecos).find(r => r.ids.includes(huecoId) && (accion === null || r.accion === accion))?.ids || [];
   return [huecoId, ...juntos.filter(id => id !== huecoId)];
 }
 
@@ -168,10 +198,11 @@ export function lugaresDe(pregunta, huecoId, huecos) {
  * vale sólo si el nombre ya decía qué reporte era; si no lo decía, se sigue preguntando aunque quede un lugar.
  *
  * @returns {{ preguntas: Array, entregas: Array<{ file, huecos: string[] }>, sobrantes: Array }}
+ *   `sobrantes`: las preguntas que se quedaron sin lugar, con los lugares que eran
  */
-export function trasResponder(preguntas, respondida, huecoId, huecos) {
+export function trasResponder(preguntas, respondida, huecoId, huecos, accion = null) {
   const hueco = (id) => huecos.find(h => h.id === id);
-  const tomados = lugaresDe(respondida, huecoId, huecos).filter(id => !hueco(id)?.varios);
+  const tomados = lugaresDe(respondida, huecoId, huecos, accion).filter(id => !hueco(id)?.varios);
   const quedan = [], entregas = [], sobrantes = [];
   const libres = (p) => p.candidatos.filter(id => !tomados.includes(id));
   const unReporte = (ids) => new Set(ids.map(id => reporteDe(hueco(id)?.fileType))).size === 1;
@@ -186,7 +217,7 @@ export function trasResponder(preguntas, respondida, huecoId, huecos) {
     if (p === respondida) continue;
     const candidatos = libres(p);
     if (candidatos.length === p.candidatos.length) { quedan.push(p); continue; }
-    if (!candidatos.length) sobrantes.push(p.file);
+    if (!candidatos.length) sobrantes.push(p);
     else if (seResuelve(p)) {
       if (candidatos.some(id => hueco(id)?.ocupado)) quedan.push({ ...p, candidatos, motivo: 'reemplaza' });
       else if (candidatos.some(id => !hueco(id)?.varios && pelean.get(id) > 1)) quedan.push({ ...p, candidatos, motivo: 'repetido' });

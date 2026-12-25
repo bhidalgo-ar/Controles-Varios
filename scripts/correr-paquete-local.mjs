@@ -155,7 +155,8 @@ if (args.sistema === 'axton') {
   carga = { tablas: armado.tablas, faltantesPorTabla: armado.faltantesPorTabla, cortadas: {}, errores: carpetaAxton.errores, resumen: null };
   parametros = parametrosParaAxton(parametros, armado);
   parametrosDe += ', sólo los que valen en Axton';
-  for (const a of armado.avisos) console.log(`  · ${a}`);
+  // Los avisos nombran legajos: por consola va sólo la cantidad.
+  console.log(`Avisos del lector de Axton: ${armado.avisos.length} (el texto queda en la salida, en axton.avisos).`);
   axton = { leidos: carpetaAxton.leidos, avisos: armado.avisos, meses: armado.meses, noCorren: armado.noCorren, acreditacion: carpetaAxton.acreditacion };
 } else if (args.sistema && args.sistema !== 'meta4') salir(`--sistema puede ser meta4 o axton; vino "${args.sistema}".`);
 else carga = await leerCarga(files);
@@ -242,5 +243,6 @@ for (const [id, run, summarize, importe] of CONTROLES) {
 
 writeFileSync(salida, JSON.stringify(out, null, 2));
 console.log(`Tablas leídas: ${Object.keys(carga.tablas).length}; errores de lectura: ${carga.errores.length}; parámetros: ${parametrosDe} (${paquete.parametros.avisos.length} avisos).`);
+for (const e of carga.errores) console.log(`  Error de lectura: ${e}`);
 for (const l of conteos) console.log(l);
 console.log(`Resultado escrito fuera del repo (${conteos.length} controles).`);

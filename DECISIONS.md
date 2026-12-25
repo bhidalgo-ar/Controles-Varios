@@ -4966,7 +4966,8 @@ vigencia), Novedades para el importador, el Cruce por Agrupadores (oculto) y los
 **Fecha:** 24/12/2026 · **Decidió:** Willy: los grupos y la tabla de legajos el 09/12, los cuadraditos el 24/12.
 
 **Grupos:** con diferencias, sin controlar, sin diferencias y no comparan, en ese orden. Los dos últimos van plegados. Un control en
-rojo que no marcó a nadie es un control que no pudo correr: va con los «Sin controlar» y no con las diferencias. Un amarillo sin
+rojo que no marcó a nadie y no comparó nada es un control que no pudo correr: va con los «Sin controlar». Si comparó, va con las
+diferencias aunque no nombre legajos (corregido el 25/12, D-184). Un amarillo sin
 diferencias queda a la vista, porque avisa que algo no se miró.
 
 **Legajos por control:** una fila por legajo y un cuadradito por control. Sólo tienen columna los controles que marcaron a
@@ -6085,7 +6086,59 @@ cuántos recibos se pagaron en otro mes.
 
 **Lo que se resigna:** en un cliente que está pasando de un sistema a otro, un recibo así cae en meses distintos según con cuál se mire.
 
-## D-184 — Paquete de Axton: Ganancias se controla con la configuración que usa Axton, y se avisa lo que esa configuración esconde
+## D-184 — Segunda auditoría: un dato que no se puede leer no se compara, y lo que se ve es lo que se busca, se cuenta y se baja
+
+**Fecha:** 25/12/2026 · **Decidió:** la sesión, sobre fallas reproducidas. Lo que cambia un criterio quedó como pregunta.
+
+**Un importe ilegible de una sola de las liquidaciones deja sin comparar a ese dato.** Hasta acá se sumaba lo legible (D-143) y salía un parcial con
+cara de dato, a veces en verde. Ahora queda «Sin comparar», dice qué celda es y el control no puede salir verde. Vale para Brutos, GS Pers, NR,
+Rendimiento, Variaciones, Control de Netos, quincenas de POP y Novedades vs Liquidación.
+
+**Los archivos:**
+- El reporte que armó la app no entra como si fuera el del cliente: se reconoce por el autor que ella escribe y se pregunta.
+- Un concepto marcado «no la trae» que vuelve con importe se dice en el Paso 2 y arriba del resultado.
+- En un lugar que recibe varios archivos, «cambia» saca sólo el que se llama igual. Si ninguno se llama igual, el botón dice cuántos se van.
+- «Volver a la configuración» trae los archivos y las columnas de esa corrida, no los de después.
+- Con dos Tabulados de Axton del mismo mes no se usa ninguno: con uno solo se controlaría media nómina.
+
+**La planilla:** un total no resta contra una columna vacía. Si la suma de «Diferencia» no da la resta de los totales, una nota dice por qué. Un CSV con
+filtro puesto termina en `_filtrado`.
+
+**El Paquete Meta4:** una tabla que la extracción anotó y no llegó frena a los controles que la usan. Un total de ART variable se descarta como copia de
+otro concepto sólo si coincide al centavo en cada paga; donde no coincide, se marca a ese legajo.
+
+**El respaldo** se arma por partes y pasa a formato 2, porque el anterior dejaba de bajarse con muchas corridas y perdía los importes del Importador de
+Novedades. La app nueva abre los dos formatos; una copia vieja de la app no abre bien el nuevo.
+
+**Lo que se resigna:** aparecen amarillos donde antes había verdes, y en Dotación cuenta como mirado también el que no cobró, así que el porcentaje baja.
+
+## D-185 — Meses con SAC: el SAC tiene su propio tope, y lo que el archivo no trae no se marca ni se da por bueno
+
+**Fecha:** 25/12/2026 · **Decidió:** la sesión, al correr con archivos reales de junio de 2026 los controles que no son del Paquete Meta4.
+
+**Control de Netos.** Se carga un solo dato, el tope del mes. El SAC se topea aparte con la mitad, por los días del semestre sobre 180 (D-033, punto 4).
+- Los días salen de la columna de días del SAC. Si no está, en junio y diciembre, de la fecha de ingreso, con meses de 30 días. Si no hay ninguna, o es
+  el SAC de una final, se toma el semestre entero y se avisa.
+- Es SAC lo que dice el código de Meta4 o el título (SAC, AGUINALDO). El resto lo elige el analista en el Paso 2.
+- El tope sugerido nunca es la suma de los dos: esa suma tapaba a unos, marcaba a otros y dejaba mal julio.
+- Con Sportline 06/2026 pasa de 39 legajos con diferencia a 3, que son de perfil de jubilado sin confirmar.
+
+**Aportes con tope, con reportes de Axton.** Sin los días del semestre el SAC se comparaba entero y salían marcados los sueldos altos. Ahora va con medio
+tope. A quien entró o salió en el semestre se le cuentan los días por las fechas. Si no se pueden saber y cambian el resultado, queda «Sin comparar».
+Con la columna de días, como en Meta4, no cambia nada.
+
+**Acumuladores Ganancias.** Un crudo que trae sólo el acumulado queda «Sin controlar» y dice qué export falta: sin los valores del mes el SAC teórico
+daba cero sin aviso.
+
+**Variación entre quincenas.** A quien cobró en una sola no se le comparan MOD ni Baja. El valor hora se compara contra el único que tiene, porque Axton lo
+escribe siempre como «actual».
+
+**Lo que se resigna:** si una licencia achicó los días del SAC y el archivo no trae esos días, ese legajo puede salir con diferencia. Y si el analista dejó
+afuera los descuentos del SAC y el haber que lo paga quedó como remunerativo común, el tope sugerido sigue siendo la suma.
+
+La regla del tope (Ley 24.241, art. 9) la tiene que validar un profesional.
+
+## D-186 — Paquete de Axton: Ganancias se controla con la configuración que usa Axton, y se avisa lo que esa configuración esconde
 
 **Fecha:** 25/12/2026 · **Decidió:** Willy el alcance (tarjeta: «Acumulados primero»); la sesión, el resto.
 

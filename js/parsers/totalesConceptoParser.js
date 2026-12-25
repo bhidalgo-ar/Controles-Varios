@@ -506,6 +506,16 @@ export function readTotalesConcepto(arrayBuffer) {
     }
   }
 
+  // La Contabilidad Desglosada también trae Legajo, Nro, Concepto e Importe, pero cada concepto una vez por cuenta: la
+  // cantidad saldría doble y el importe en cero (D-185). Un Totales trae las cuentas en "Cuenta Debe" y "Cuenta Haber".
+  const tiene = (nombre) => headers.some(h => normHeader(h) === nombre);
+  if (tiene('cuenta') && !tiene('cuenta debe') && !tiene('cuenta haber') && (tiene('cargo') || /asiento de sueldos/i.test(sheetName || ''))) {
+    throw new Error(
+      'Es la Contabilidad Desglosada ("Asiento de Sueldos"), no el "Totales de Concepto". Trae cada concepto una vez por cuenta, '
+      + 'así que las cantidades saldrían dobles. Subí el "Totales de Concepto" de Axton con el detalle por legajo: Legajo, Nro, Concepto, Cantidad, Importe y Liquidacion.'
+    );
+  }
+
   // Con el mes en la fila de arriba, un archivo de dos meses trae dos columnas "Importe" iguales: tampoco se elige una.
   const importes = headers.filter(h => COLUMNS.importe.some(n => normHeader(n) === normHeader(h))).length;
   if (importes > 1) throw new Error(`El reporte trae ${importes} columnas "Importe", una por mes: bajalo de a un período.`);
@@ -577,6 +587,9 @@ export function readTotalesConcepto(arrayBuffer) {
     // La clave `cantidad` sólo existe si el reporte trae la columna: así el
     // control distingue "no está en el archivo" de "vino vacía" (D-065).
     if (idx.cantidad !== undefined) row.cantidad = toNum(celdas[idx.cantidad]);
+    // Las medidas con algo escrito que no se puede leer, para el control que suma las liquidaciones (D-184).
+    const sinLeer = ['importe', 'cantidad'].filter(m => idx[m] !== undefined && isUnreadableAmount(celdas[idx[m]]));
+    if (sinLeer.length > 0) row.sinLeer = sinLeer;
 
     parsedRows.push(row);
     legajos.add(legajoKey(legajo));

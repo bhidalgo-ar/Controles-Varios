@@ -1,6 +1,7 @@
 // zonaDeArchivos.spec.js — El Paso 2 con todos los archivos soltados juntos (D-165). Datos inventados.
 
 import { test, expect } from '@playwright/test';
+import ExcelJS from 'exceljs';
 import XLSX from 'xlsx';
 
 const NOMBRES = ['SANGUINETTI JAVIER', 'FALCIONI JULIO CESAR', 'ERVITI WALTER', 'SILVA SANTIAGO'];
@@ -560,4 +561,295 @@ test('si los archivos dicen otro mes, el Paso 3 ofrece pasar la corrida a ese me
   await page.locator('[data-usar-mes]').click();
   await expect(page.locator('#js-period-select')).toHaveValue(otro);
   await expect(page.locator('[data-otro-mes]')).toHaveCount(0);
+});
+
+// ── Segunda vuelta de la auditoría (D-184) ──
+
+const rendCorto = (name, extra = {}) => planilla(name, [1, 2].map(i => ({ CC: `C${i}`, 'CENTRO DE COSTO': `AREA ${i}`, PRECIO: 100 * i, 'COSTO TOTAL': 100 * i, ...extra })));
+/** Confirma el formulario de columnas que esté abierto, declarando ausentes las que no se reconocieron. */
+async function confirmarColumnas(page) {
+  const form = page.locator('#js-mapping-form').first();
+  await expect(form).toBeVisible();
+  for (const g of await form.locator('[data-fu-field-group]:visible').all()) {
+    if (!(await g.locator('select').inputValue()) && await g.locator('[data-fu-omit]').count()) await g.locator('[data-fu-omit]').click();
+  }
+  await form.locator('button[type=submit]').click();
+}
+const ejecutar = async (page) => {
+  await page.locator('#js-next-btn').click();
+  await page.locator('#js-execute-btn').click();
+  await expect(page.locator('.runbar--ok')).toBeVisible();
+};
+
+test('un concepto marcado «no la trae» que vuelve con importe se dice en el Paso 2 y arriba del resultado', async ({ page }) => {
+  await hastaArchivos(page, ['gs_pers']);
+  await page.evaluate(async () => (await import('/js/db.js')).saveControlConfig('MARVAL', 'brutos_tab_config', { params: { tabDtoCocheraColumn: '__omitido__' } }));
+  await page.reload();
+  await page.locator('#js-control-rows [data-ctrl="gs_pers"]').click();
+  await page.locator('#js-next-btn').click();
+  const conCochera = planilla('TAB_dic.xlsx', NOMBRES.map((n, i) => ({ EMPLEADO: String(i + 1), 'APELLIDO Y NOMBRE': n, '4830-GTOS_PERSONALES': 100, '8805-DTO_COCHERA': 300 })));
+  await zona(page).setInputFiles([conCochera, gsPers('GS_PERS_dic.xlsx')]);
+  await expect(cargados(page)).toHaveCount(2);
+  const aviso = page.locator('[data-tab-extra-volvio="tabDtoCocheraColumn"]');
+  await expect(aviso).toBeVisible();
+  await expect(aviso).toContainText('«8805-DTO_COCHERA» con importe en 4 filas');
+  // Avisa y deja seguir.
+  await ejecutar(page);
+  await page.locator('#js-run-results').click();
+  await expect(page.locator('[data-tab-origin]')).toContainText('«8805-DTO_COCHERA» (4 filas)');
+
+  await page.goBack();
+  await page.locator('#js-control-rows [data-ctrl="gs_pers"]').waitFor();
+  if (await page.locator('#js-control-rows [data-ctrl="gs_pers"]').getAttribute('aria-pressed') === 'false') await page.locator('#js-control-rows [data-ctrl="gs_pers"]').click();
+  await page.locator('#js-next-btn').click();
+  await aviso.getByRole('button', { name: 'Usar esta columna' }).click();
+  await expect(page.locator('[data-tab-extra-key="tabDtoCocheraColumn"]')).toHaveValue('8805-DTO_COCHERA');
+  await expect(aviso).toHaveCount(0);
+});
+
+test('el reporte que armó la propia app no entra sin preguntar', async ({ page }) => {
+  await hastaArchivos(page, ['brutos']);
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'H&A Controles Nómina';
+  const ws = wb.addWorksheet('Brutos');
+  ws.addRow(['LEGAJO', 'SAL_BASE', 'A_CTA_FUT_AUMEN']);
+  NOMBRES.forEach((_, i) => ws.addRow([String(i + 1), 1000 * (i + 1), 0]));
+  const deLaApp = { name: 'Brutos_Reporte_122026.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: Buffer.from(await wb.xlsx.writeBuffer()) };
+  await zona(page).setInputFiles([tabulado('TAB_dic.xlsx'), deLaApp]);
+  const pregunta = page.locator('[data-dz-de-la-app]');
+  await expect(pregunta).toContainText('lo armó esta app, no es el archivo del cliente');
+  await expect(page.locator('#js-tab-upload .dropzone--loaded')).toBeVisible();
+  await expect(page.locator('#js-next-btn')).toBeDisabled();
+  await pregunta.getByRole('button', { name: 'Elegir otro' }).click();
+  await expect(cargados(page)).toHaveCount(1);
+  await zona(page).setInputFiles([deLaApp]);
+  await pregunta.getByRole('button', { name: 'Usarlo igual' }).click();
+  await expect(cargados(page)).toHaveCount(2);
+  await expect(page.locator('.dropzone__warnchip')).toHaveText('lo armó esta app');
+  // Uno del cliente que se llama parecido entra solo.
+  await zona(page).setInputFiles([brutos('Reporte_Brutos_122026.xlsx')]);
+  await page.locator('[data-zona-pregunta] [data-hueco-id="brutos:brutos"]').click();
+  await expect(page.locator('[data-hueco="brutos:brutos"] .dropzone--loaded')).toContainText('Reporte_Brutos_122026.xlsx');
+  await expect(pregunta).toHaveCount(0);
+});
+
+test('cambiar el Rendimiento lo cambia en los dos controles que lo usan', async ({ page }) => {
+  await hastaArchivos(page, ['rend_vs_tabu', 'rend_vs_asiento']);
+  await zona(page).setInputFiles([rendCorto('REND.xlsx')]);
+  await confirmarColumnas(page);
+  const uno = page.locator('[data-hueco="rend_vs_tabu:rend"]'), varios = page.locator('[data-hueco="rend_vs_asiento:rend"]');
+  await expect(uno.locator('.dropzone--loaded')).toBeVisible();
+  await expect(varios.locator('.dropzone__count')).toHaveText('1 archivo');
+  await zona(page).setInputFiles([rendCorto('REND nuevo.xlsx')]);
+  const pregunta = page.locator('[data-zona-pregunta]');
+  await expect(pregunta).toHaveCount(1);
+  await expect(pregunta).toContainText('¿Lo cambiás por éste o lo sumás?');
+  await expect(pregunta.getByRole('button', { name: /se suma al que está/ })).toHaveCount(1);
+  await pregunta.getByRole('button', { name: /cambia el que está/ }).click();
+  await expect(uno).toContainText('REND nuevo.xlsx');
+  await expect(varios).toContainText('REND nuevo.xlsx');
+  await expect(varios.locator('.dropzone__count')).toHaveText('1 archivo');
+  await zona(page).setInputFiles([rendCorto('REND parte 2.xlsx')]);
+  await pregunta.getByRole('button', { name: /se suma al que está/ }).click();
+  await expect(varios.locator('.dropzone__count')).toHaveText('2 archivos');
+  await expect(uno).toContainText('REND nuevo.xlsx');
+});
+
+test('con dos Rendimientos, el que no se usa en un control dice en cuál', async ({ page }) => {
+  await hastaArchivos(page, ['rend_vs_tabu', 'rend_vs_asiento']);
+  await zona(page).setInputFiles([rendCorto('REND 01.xlsx'), rendCorto('REND 03.xlsx')]);
+  await page.locator('[data-zona-pregunta]').first().locator('[data-hueco-id="rend_vs_tabu:rend"]').click();
+  await expect(page.locator('.toast', { hasText: 'REND 03.xlsx' })).toContainText(/no se usó en Rendimiento vs Tabulado/i);
+});
+
+test('corregir una columna llega también al control que estaba destildado', async ({ page }) => {
+  await hastaArchivos(page, ['rend_vs_tabu', 'rend_vs_asiento']);
+  await zona(page).setInputFiles([rendCorto('REND.xlsx', { 'PROVISION MES': 7, 'PROVISION SAC MES': 900 })]);
+  await confirmarColumnas(page);
+  const varios = page.locator('[data-hueco="rend_vs_asiento:rend"]');
+  await expect(varios.locator('.dropzone__count')).toHaveText('1 archivo');
+  const destildar = async () => {
+    await page.locator('#js-prev-btn').click();
+    await page.locator('#js-control-rows [data-ctrl="rend_vs_asiento"]').click();
+    await page.locator('#js-next-btn').click();
+  };
+  await destildar();
+  const uno = page.locator('[data-hueco="rend_vs_tabu:rend"]');
+  await uno.locator('details summary').first().click();
+  await uno.locator('[data-fu-remap-key="provMesColumn"]').selectOption('PROVISION SAC MES');
+  await uno.locator('#js-remap-apply').click();
+  await expect(uno.locator('.dropzone--loaded')).toBeVisible();
+  await destildar();
+  await expect(page.locator('.toast', { hasText: 'También corregí la columna en «REND.xlsx»' })).toBeVisible();
+  await expect(varios.locator('.dropzone__count')).toHaveText('1 archivo');
+  await varios.locator('#js-multi-remap').click();
+  await expect(varios.locator('[name="provMesColumn"]')).toHaveValue('PROVISION SAC MES');
+});
+
+test('el renglón de lo que se ubicó solo se va cuando ese lugar tiene otro archivo', async ({ page }) => {
+  await hastaArchivos(page, ['brutos']);
+  await zona(page).setInputFiles([brutos('Listado empresa 11-2026.xlsx')]);
+  await page.locator('[data-zona-pregunta] [data-hueco-id="brutos:brutos"]').click();
+  const casillero = page.locator('[data-hueco="brutos:brutos"]');
+  await expect(casillero.locator('.dropzone--loaded')).toBeVisible();
+  await casillero.locator('#js-replace-btn').click();
+  await zona(page).setInputFiles([brutos('Listado empresa 12-2026.xlsx')]);
+  await expect(page.locator('[data-zona-sabido]')).toContainText('Listado empresa 12-2026.xlsx');
+  await expect(casillero.locator('.dropzone--loaded')).toBeVisible();
+  await expect(page.locator('[data-zona-sabido]')).toBeVisible();
+  await casillero.locator('#js-replace-btn').click();
+  await casillero.locator('#js-file-input').setInputFiles([brutos('BRUTOS dos.xlsx')]);
+  await expect(casillero.locator('.dropzone--loaded')).toContainText('BRUTOS dos.xlsx');
+  await expect(page.locator('[data-zona-sabido]')).toHaveCount(0);
+});
+
+test('un archivo vacío o que no es una planilla se rechaza con el motivo', async ({ page }) => {
+  await hastaArchivos(page, ['brutos', 'gs_pers']);
+  await zona(page).setInputFiles([{ ...brutos('BRUTOS.xlsx'), buffer: Buffer.alloc(0) }, planilla('GS_PERS.xlsx', []), { ...brutos('TAB.xlsx'), buffer: Buffer.from('hola\nqué tal\n') }]);
+  await expect(page.locator('[data-hueco="brutos:brutos"] .alert--danger')).toContainText('está vacío');
+  await expect(page.locator('[data-hueco="gs_pers:gs_pers"] .alert--danger')).toContainText('está vacío');
+  await expect(page.locator('#js-tab-upload .alert--danger')).toContainText('una sola columna');
+  await expect(page.locator('#js-mapping-form')).toHaveCount(0);
+});
+
+test('volver a la configuración trae los archivos de esa corrida, aunque después se hayan cambiado', async ({ page }) => {
+  await hastaArchivos(page, ['brutos']);
+  await zona(page).setInputFiles([tabulado('TAB.xlsx'), brutos('BRUTOS uno.xlsx')]);
+  await expect(cargados(page)).toHaveCount(2);
+  await ejecutar(page);
+  await page.locator('#js-run-results').click();
+  await expect(page).toHaveURL(/control-results/);
+  const resultado = page.url();
+  const clientId = await page.evaluate(async () => (await (await import('/js/db.js')).getClientByCode('MARVAL')).id);
+  const volver = `#/controls/${clientId}/run/${resultado.split('/').pop()}`;
+  await page.evaluate(h => { location.hash = h; }, volver);
+  const casillero = page.locator('[data-hueco="brutos:brutos"]');
+  await expect(casillero).toContainText('BRUTOS uno.xlsx');
+  await casillero.locator('#js-replace-btn').click();
+  await casillero.locator('#js-file-input').setInputFiles([brutos('BRUTOS dos.xlsx')]);
+  await expect(casillero).toContainText('BRUTOS dos.xlsx');
+  await page.evaluate(h => { location.hash = h; }, resultado.split('#')[1]);
+  await expect(page.locator('#js-control-rows, .wizard-onepane')).toHaveCount(0);
+  await page.evaluate(h => { location.hash = h; }, volver);
+  await expect(casillero).toContainText('BRUTOS uno.xlsx');
+});
+
+test('archivos de meses distintos: el Paso 3 dice cuál es de cuál', async ({ page }) => {
+  await hastaArchivos(page, ['brutos', 'gs_pers']);
+  await zona(page).setInputFiles([tabulado('TAB 12-2026.xlsx'), brutos('BRUTOS 11-2026.xlsx'), gsPers('GS_PERS 12-2026.xlsx')]);
+  await expect(cargados(page)).toHaveCount(3);
+  await page.locator('#js-next-btn').click();
+  await expect(page.locator('[data-meses-distintos]')).toContainText('de Noviembre 2026, «BRUTOS 11-2026.xlsx»');
+  await expect(page.locator('#js-execute-btn')).toBeEnabled();
+});
+
+// ── Tercera vuelta (D-184) ──
+
+const conta = (name, debe, desde = 0) => planilla(name, NOMBRES.map((_, i) => ({ ID_EMPLEADO: String(i + 1 + desde), NOMBRE: 'X', APELLIDO_1: 'Y', ID_CONCEPTO: '1003', NOMBRE_LARGO: 'SUELDO',
+  CUENTA_CONTAB: '5101', N_CUENTA_CONTABLE: 'S', ID_CONTA: '1', ID_CENTRO_COSTO: '10', CC_NOMBRE: 'VENTAS', DEBE: debe, HABER: 0 })));
+const nombresEn = (casillero) => casillero.locator('.dropzone__fileitem .dropzone__file');
+
+test('corregir un mes de la Contabilidad cambia ése y deja los otros', async ({ page }) => {
+  await hastaArchivos(page, ['rend_vs_asiento']);
+  const casillero = page.locator('[data-hueco="rend_vs_asiento:conta"]');
+  await zona(page).setInputFiles([conta('CONTA oct.xlsx', 1), conta('CONTA nov.xlsx', 2, 10), conta('CONTA dic.xlsx', 3, 20)]);
+  await expect(casillero.locator('.dropzone__count')).toHaveText('3 archivos');
+  await zona(page).setInputFiles([conta('CONTA dic (1).xlsx', 9, 20)]);
+  const pregunta = page.locator('[data-zona-pregunta]');
+  await expect(pregunta.getByRole('button', { name: /se suma a los que están/ })).toBeVisible();
+  await pregunta.getByRole('button', { name: /cambia «CONTA dic\.xlsx»/ }).click();
+  await expect(nombresEn(casillero)).toHaveText(['CONTA oct.xlsx', 'CONTA nov.xlsx', 'CONTA dic (1).xlsx']);
+  await expect(pregunta).toHaveCount(0);
+});
+
+test('dos partes corregidas soltadas juntas entran las dos, cada una en lugar de la suya', async ({ page }) => {
+  await hastaArchivos(page, ['rend_vs_asiento']);
+  const casillero = page.locator('[data-hueco="rend_vs_asiento:conta"]');
+  await zona(page).setInputFiles([conta('CONTA 01.xlsx', 1), conta('CONTA 03.xlsx', 2, 10)]);
+  await expect(casillero.locator('.dropzone__count')).toHaveText('2 archivos');
+  await zona(page).setInputFiles([conta('CONTA 01 (1).xlsx', 5), conta('CONTA 03 (1).xlsx', 6, 10)]);
+  const pregunta = page.locator('[data-zona-pregunta]');
+  await pregunta.filter({ hasText: 'CONTA 01 (1).xlsx' }).getByRole('button', { name: /cambia «CONTA 01\.xlsx»/ }).click();
+  await expect(nombresEn(casillero)).toHaveText(['CONTA 03.xlsx', 'CONTA 01 (1).xlsx']);
+  await pregunta.getByRole('button', { name: /cambia «CONTA 03\.xlsx»/ }).click();
+  await expect(nombresEn(casillero)).toHaveText(['CONTA 01 (1).xlsx', 'CONTA 03 (1).xlsx']);
+  // Contestar la segunda sin esperar a que se lea la primera da lo mismo.
+  await zona(page).setInputFiles([conta('CONTA 01 (2).xlsx', 7), conta('CONTA 03 (2).xlsx', 8, 10)]);
+  await expect(pregunta).toHaveCount(2);
+  await page.evaluate(() => { for (let i = 0; i < 2; i++) document.querySelector('[data-zona-pregunta] [data-accion="cambia"]').click(); });
+  await expect(nombresEn(casillero)).toHaveText(['CONTA 01 (2).xlsx', 'CONTA 03 (2).xlsx']);
+});
+
+test('dos Rendimientos nuevos con otro nombre: el segundo no puede sacar al primero, y el botón dice cuántos se van', async ({ page }) => {
+  await hastaArchivos(page, ['rend_vs_tabu', 'rend_vs_asiento']);
+  await zona(page).setInputFiles([rendCorto('REND.xlsx')]);
+  await confirmarColumnas(page);
+  const uno = page.locator('[data-hueco="rend_vs_tabu:rend"]'), varios = page.locator('[data-hueco="rend_vs_asiento:rend"]');
+  await expect(uno.locator('.dropzone--loaded')).toBeVisible();
+  await expect(varios.locator('.dropzone__count')).toHaveText('1 archivo');
+  await varios.locator('#js-multi-file-input').setInputFiles([rendCorto('REND bis.xlsx', { 'COSTO TOTAL': 1 })]);
+  await expect(varios.locator('.dropzone__count')).toHaveText('2 archivos');
+
+  await zona(page).setInputFiles([rendCorto('REND norte.xlsx'), rendCorto('REND sur.xlsx', { 'COSTO TOTAL': 5 })]);
+  const deVarios = (nombre) => page.locator('[data-zona-pregunta]').filter({ hasText: nombre }).filter({ hasText: '¿' }).filter({ has: page.locator('[data-hueco-id="rend_vs_asiento:rend"]') });
+  await deVarios('REND norte.xlsx').getByRole('button', { name: /cambia los 2 que están/ }).click();
+  await expect(nombresEn(varios)).toHaveText(['REND norte.xlsx']);
+  const segunda = deVarios('REND sur.xlsx');
+  await expect(segunda).toContainText('¿Sumás éste?');
+  await expect(segunda.getByRole('button', { name: /cambia/ })).toHaveCount(0);
+  await segunda.getByRole('button', { name: /se suma al que está/ }).click();
+  await expect(nombresEn(varios)).toHaveText(['REND norte.xlsx', 'REND sur.xlsx']);
+});
+
+test('el que no se usó nombra el control que lo dejó afuera, no el que todavía pregunta', async ({ page }) => {
+  await hastaArchivos(page, ['rend_vs_tabu', 'rend_vs_asiento']);
+  await page.locator('[data-hueco="rend_vs_asiento:rend"] input[type=file]').setInputFiles([rendCorto('REND 01.xlsx')]);
+  await confirmarColumnas(page);
+  await expect(page.locator('[data-hueco="rend_vs_asiento:rend"] .dropzone__count')).toHaveText('1 archivo');
+  await zona(page).setInputFiles([rendCorto('REND 01.xlsx'), rendCorto('REND 03.xlsx')]);
+  await page.locator('[data-zona-pregunta]').first().locator('[data-hueco-id="rend_vs_tabu:rend"]').click();
+  const aviso = page.locator('.toast', { hasText: 'REND 03.xlsx' });
+  await expect(aviso).toContainText(/no se usó en Rendimiento vs Tabulado/i);
+  await expect(aviso).not.toContainText(/Asiento/i);
+});
+
+test('volver a una corrida trae las columnas que usó, aunque después se hayan corregido', async ({ page }) => {
+  const conDos = (name) => planilla(name, NOMBRES.map((_, i) => ({ LEGAJO: String(i + 1), SAL_BASE: 1000 * (i + 1), SAL_OTRO: 7, A_CTA_FUT_AUMEN: 0 })));
+  const tabDos = (name) => planilla(name, NOMBRES.map((n, i) => ({ EMPLEADO: String(i + 1), 'APELLIDO Y NOMBRE': n, '1003-SUELDO': 1000 * (i + 1), '1004-SUELDO_BIS': 7, '1017-A_CTA_FUT_AUMEN': 0 })));
+  await hastaArchivos(page, ['brutos']);
+  await zona(page).setInputFiles([tabDos('TAB.xlsx'), conDos('BRUTOS.xlsx')]);
+  await expect(cargados(page)).toHaveCount(2);
+  const deBrutos = page.locator('[data-hueco="brutos:brutos"] [data-fu-remap-key="salBaseColumn"]');
+  const delTab = page.locator('[data-tab-extra-key="tabSalBaseColumn"]');
+  await expect(deBrutos).toHaveValue('SAL_BASE');
+  await expect(delTab).toHaveValue('1003-SUELDO');
+  await ejecutar(page);
+  await page.locator('#js-run-results').click();
+  await expect(page).toHaveURL(/control-results/);
+  const run = page.url().split('/').pop();
+  const clientId = await page.evaluate(async () => (await (await import('/js/db.js')).getClientByCode('MARVAL')).id);
+  const ir = async (h) => { await page.evaluate(x => { location.hash = x; }, h); };
+
+  // Otro mes, con las dos columnas corregidas y sin ejecutar.
+  await ir(`#/controls/${clientId}`);
+  await page.locator('#js-control-rows [data-ctrl="brutos"]').waitFor();
+  if (await page.locator('#js-control-rows [data-ctrl="brutos"]').getAttribute('aria-pressed') === 'false') await page.locator('#js-control-rows [data-ctrl="brutos"]').click();
+  await page.locator('#js-next-btn').click();
+  await zona(page).setInputFiles([conDos('BRUTOS otro mes.xlsx')]);
+  await expect(page.locator('[data-hueco="brutos:brutos"]')).toContainText('BRUTOS otro mes.xlsx');
+  await page.locator('[data-hueco="brutos:brutos"] details summary').first().click();
+  await deBrutos.selectOption('SAL_OTRO');
+  await page.locator('[data-hueco="brutos:brutos"] #js-remap-apply').click();
+  await expect(deBrutos).toHaveValue('SAL_OTRO');
+  await page.locator('[data-tab-extra-resueltas] summary').click();
+  await delTab.selectOption('1004-SUELDO_BIS');
+
+  await ir(`#/controls/${clientId}/run/${run}`);
+  await expect(page.locator('[data-hueco="brutos:brutos"]')).toContainText('BRUTOS.xlsx');
+  await expect(deBrutos).toHaveValue('SAL_BASE');
+  await expect(delTab).toHaveValue('1003-SUELDO');
+  await expect(page.locator('.toast', { hasText: 'También corregí' })).toHaveCount(0);
+  // Volver a correr la vieja no pisa la corrección que ya estaba guardada.
+  await ejecutar(page);
+  expect(await page.evaluate(async () => (await (await import('/js/db.js')).getControlConfig('MARVAL', 'brutos_tab_config')).params.tabSalBaseColumn)).toBe('1004-SUELDO_BIS');
 });

@@ -11,7 +11,7 @@ globalThis.document = { addEventListener: () => {} };
 globalThis.window   = { matchMedia: () => ({ matches: false }), addEventListener: () => {} };
 globalThis.XLSX = await import('xlsx');
 
-const { armarPaquete } = await import('./js/controls/meta4Paquete.js');
+const { armarPaquete: _armarPaquete } = await import('./js/controls/meta4Paquete.js');
 const {
   calcularAcreditacion: _calcularAcreditacion, leerAcreditaciones, FORMATOS_ACREDITACION, TOL_PESOS_ENTEROS,
   NECESIDADES_ACREDITACION, TITULOS_ACREDITACION, PARAMETROS_ACREDITACION, ARCHIVOS_ACREDITACION, COLUMNAS_ACREDITACION,
@@ -25,12 +25,16 @@ function assert(desc, val, detalle) {
 
 // Cada corrida que arma este test pasa por la regla de `legajosAlerta` (tests/helpers/legajosAlerta.js).
 const { legajosAlertaIncoherente, corridasRevisadas } = await import('./tests/helpers/legajosAlerta.js');
-const revisarLegajos = (r) => {
+const { vigilar, sinDeclarar } = await import('./tests/helpers/tablasLeidas.js');
+const armarPaquete = (...a) => vigilar(_armarPaquete(...a));
+const revisarLegajos = (corrida) => {
+  const { res: r, tablas } = sinDeclarar(corrida);
+  if (tablas.length) assert(`${r.controlId} declara todas las tablas que lee`, false, tablas);
   const problema = legajosAlertaIncoherente(r);
   if (problema) assert(`legajosAlerta de ${r?.controlId || 'un control'} coincide con sus alertas`, false, problema);
   return r;
 };
-const calcularAcreditacion = (...a) => revisarLegajos(_calcularAcreditacion(...a));
+const calcularAcreditacion = (...a) => revisarLegajos(() => _calcularAcreditacion(...a));
 
 // ── Datos inventados ────────────────────────────────────────────────────────
 
@@ -294,6 +298,42 @@ const santander = (ds, { cola = true, cant = ds.length, total = null, nombre = '
     delLegajo(unoYuno, 1).length === 2 && delLegajo(unoYuno, 1).every(f => f.alerta && f.diferencia !== null), delLegajo(unoYuno, 1));
   const demas = delLegajo(calcularAcreditacion(paquete(ACUM, { datos }), PERIODO, [], [santander([[1, 1000], [2, 2000], [3, 1500], [3, 1500, mitad], [3, 1500]])]), 3);
   assert('una mitad repetida: la paga cierra con dos y el renglón de más se marca', demas.filter(f => !f.alerta && f.acreditado === 3000).length === 1 && demas.filter(f => f.alerta && f.acreditado === 1500).length === 1, demas);
+}
+{
+  // Falta el archivo del 14 y sólo se cargó el del 28: el renglón es de la paga de su fecha, aunque el neto coincida con la otra (D-184).
+  const seis = [1, 2, 3, 4, 5, 6];
+  const mes = (netoDel14) => seis.flatMap(n => [fila(String(n), '2026-11-14', 'IMP_NETO', netoDel14(n)), fila(String(n), P28, 'IMP_NETO', 2000)]);
+  const correr = (acum, archivos) => calcularAcreditacion(paquete(acum, { legs: seis }), PERIODO, [], archivos);
+  const unaSola = (r) => r.conteos.alertas === 0 && r.filas.filter(f => f.alerta).length === 1 && /no está en ninguno de los archivos/.test(r.filas.find(f => f.alerta).obs) && r.filas.find(f => f.alerta).pago === '2026-11-14';
+  const igualNeto = correr(mes(n => (n === 1 ? 2000 : 500 + n)), [santander(seis.map(n => [n, 2000]))]);
+  assert('dos pagas con el mismo neto: el renglón va a la de su fecha, y falta un solo archivo, dicho una vez', unaSola(igualNeto) && delLegajo(igualNeto, 1).map(f => f.pago).join() === P28, igualNeto.filas.filter(f => f.alerta));
+  const partida = correr(mes(n => 500 + n), [santander([[1, 501], [1, 1499], ...seis.slice(1).map(n => [n, 2000])])]);
+  assert('una parte de la cuenta partida coincide con el neto de la otra paga: sigue siendo de la paga de su fecha', unaSola(partida) && /Cuenta partida/.test(delLegajo(partida, 1)[0].obs), partida.filas.filter(f => f.alerta));
+
+  // Los errores de verdad más parecidos se siguen marcando.
+  const q1 = (xs) => santander(xs.map(([n, p]) => [n, p, { fecha: '20261114' }]), { nombre: 'q1.txt' });
+  const alertasDe = (r, l) => delLegajo(r, l).filter(f => f.alerta).map(f => f.pago).join();
+  const falto = correr(mes(n => (n === 1 ? 2000 : 500 + n)), [q1(seis.slice(1).map(n => [n, 500 + n])), santander(seis.map(n => [n, 2000]))]);
+  assert('…si al legajo le falta de verdad la del 14, se marca esa y no la del 28', falto.conteos.alertas === 1 && alertasDe(falto, 1) === '2026-11-14', falto.filas.filter(f => f.alerta));
+  const mal = correr(mes(n => (n === 1 ? 2000 : 500 + n)), [q1(seis.map(n => [n, n === 1 ? 1900 : 500 + n])), santander(seis.map(n => [n, 2000]))]);
+  assert('…si la del 14 se pagó por otro importe, se marca esa', mal.conteos.alertas === 1 && alertasDe(mal, 1) === '2026-11-14', mal.filas.filter(f => f.alerta));
+  const corta = correr(mes(n => 500 + n), [q1(seis.slice(1).map(n => [n, 500 + n])), santander([[1, 501], [1, 1499], ...seis.slice(1).map(n => [n, 2000])])]);
+  assert('…si en el del 28 vinieron las dos y una por menos, el legajo se marca', corta.conteos.alertas === 1 && delLegajo(corta, 1).some(f => f.alerta), corta.filas.filter(f => f.alerta));
+  // Sin fecha, o con una que no es de ninguna paga, nada cambia.
+  const otraFecha = correr(mes(n => (n === 1 ? 2000 : 500 + n)), [santander(seis.map(n => [n, 2000, { fecha: '20261127' }]))]);
+  assert('…con una fecha que no es de ninguna paga, el renglón va a la primera con ese neto, como antes', alertasDe(otraFecha, 1) === P28 && otraFecha.conteos.alertas === 6, otraFecha.filas.filter(f => f.alerta));
+}
+{
+  // El mismo CUIL en dos legajos, uno con la paga del 14 y otro con la del 28, por el mismo neto: manda la fecha.
+  const r = calcularAcreditacion(paquete([fila('1', '2026-11-14', 'IMP_NETO', 2000), fila('2', P28, 'IMP_NETO', 2000), fila('3', P28, 'IMP_NETO', 3000)],
+    { datos: [datoPago(1), datoPago(2, { CBU: cbu(1) }), datoPago(3)], emp: [...empleados([1, 3]), { ID_EMPLEADO: '2', CUIL: cuilGuiones(1) }] }), PERIODO, [],
+  [archivo('santander.txt', [sanH(), renglon(650, [[1, 'D'], [3, num(99, 16)], [224, cuil(1)], [403, cbu(1).slice(0, 8)], [414, cbu(1).slice(8, 22)], [436, '20261128'], [444, num(cts(2000), 15)]]), sanD(3, 3000), sanT(2, 5000)])]);
+  assert('un CUIL con dos legajos y el mismo neto: el renglón va al legajo que cobra en esa fecha', delLegajo(r, 2).length === 1 && !delLegajo(r, 2)[0].alerta && delLegajo(r, 1).length === 0, r.filas);
+  // Los dos cobran el 28. El renglón que trae el legajo 1 dice 27; el que trae sólo el CUIL dice 28, y no le saca la paga.
+  const soloCuil = archivo('dos.txt', [sanH(), renglon(650, [[1, 'D'], [3, num(99, 16)], [224, cuil(1)], [403, cbu(1).slice(0, 8)], [414, cbu(1).slice(8, 22)], [436, '20261128'], [444, num(cts(2000), 15)]]), sanT(1, 2000)]);
+  const dos = calcularAcreditacion(paquete([fila('1', P28, 'IMP_NETO', 2000), fila('2', P28, 'IMP_NETO', 2000)],
+    { datos: [datoPago(1), datoPago(2, { CBU: cbu(1) })], emp: [...empleados([1]), { ID_EMPLEADO: '2', CUIL: cuilGuiones(1) }] }), PERIODO, [], [santander([[1, 2000, { fecha: '20261127' }]], { nombre: 'uno.txt' }), soloCuil]);
+  assert('…y el renglón que ya trae el legajo se lleva su paga antes que el dudoso, aunque la fecha del dudoso sea exacta', dos.conteos.alertas === 0 && dos.conteos.pagasAcreditadas === 2, dos.filas);
 }
 {
   // Dos quincenas: dos pagas del mes del mismo legajo, cada una con su acreditación (no se suman en el mes).

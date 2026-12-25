@@ -6,11 +6,11 @@ import { renderPlanillaPanel, reporteColumns, NO_APLICA_REPORTE } from '../ui/pl
 import { loadExcelJS, downloadWorkbook, downloadCsv, copyRowsToClipboard } from '../utils/exportData.js';
 import { formatAmount as fmt, toNum } from '../utils/currency.js';
 import { makeLegajoKey } from '../utils/legajo.js';
-import { groupRowsByLegajo, sumColumn, lastRow, unirLegajos } from './consolidate.js';
+import { groupRowsByLegajo, sumColumn, unreadableKeys, totalDeControl, lastRow, unirLegajos } from './consolidate.js';
 import {
   conceptosFuera, medirCruce, resumirCruce, insightsDelCruce, puenteDelCruce, conClavesDeFaltantes, tieneValorReal,
   estadoDeConcepto, TEXTO_CONCEPTO, medirConcepto, tileDeConcepto, textoDiferencia, plural,
-  textoFaltantes, textoSinComparar, textoNada, textoLado, marcasDeFaltantes, columnaDeFaltantes,
+  avisoDeIlegibles, textoFaltantes, textoSinComparar, textoNada, textoLado, marcasDeFaltantes, columnaDeFaltantes,
 } from './cruceDosLados.js';
 import { EXPORT_CONTRACTS } from '../exports/contracts.js';
 import { writeContractSheet, writeGroupedContractSheet, contractColDefs } from '../exports/contractSheet.js';
@@ -36,7 +36,8 @@ const CONCEPTOS = [
   { key: 'gtos', label: 'GTOS_PERSONALES', rep: 'gtos', tab: 'tabValGtos', ctrl: 'ctrlGtos' },
   { key: 'dto',  label: 'DTO_COCHERA',     rep: 'dto',  tab: 'tabValDto',  ctrl: 'ctrlDto' },
 ];
-const paresDe = r => CONCEPTOS.map(c => ({ key: c.key, rep: r[c.rep], tab: r[c.tab], ctrl: r[c.ctrl] }));
+const paresDe = r => CONCEPTOS.map(c => ({ key: c.key, rep: r[c.rep], tab: r[c.tab], ctrl: r[c.ctrl],
+  ilegible: r.ilegibles?.includes(c.key) }));
 
 /** La cuenta del cruce: la comparten la tarjeta, el Detalle, la planilla y el semáforo. */
 const medir = results => medirCruce(results.rows, paresDe, results.fuera);
@@ -99,6 +100,7 @@ export function runGsPers(gsRows, tabRows, mapping) {
     tabByLegajo.set(id, {
       valGtos: sumColumn(group, gtosTabCol),
       valDto:  sumColumn(group, dtoTabCol),
+      ilegibles: unreadableKeys(group, { gtos: gtosTabCol, dto: dtoTabCol }),
     });
   }
 
@@ -111,11 +113,14 @@ export function runGsPers(gsRows, tabRows, mapping) {
   const rows = unirLegajos(
     groupRowsByLegajo(gsRows, gm.legajoColumn, { keyFn }),
     tabByLegajo,
-    t => (seControla('gtos') && tieneValorReal(t.valGtos)) || (seControla('dto') && tieneValorReal(t.valDto)),
+    t => (seControla('gtos') && tieneValorReal(t.valGtos)) || (seControla('dto') && tieneValorReal(t.valDto))
+      || t.ilegibles.some(seControla),
   ).map(({ legajo, group, tab: delTab, soloEn }) => {
     const gtos   = sumColumn(group, gm.gtosPersonalesColumn);
     const dto    = sumColumn(group, gm.dtoCocheraColumn);
     const tab    = delTab ?? { valGtos: null, valDto: null };
+    // Los conceptos con algún importe que no se pudo leer, en cualquiera de los dos archivos.
+    const ilegibles = [...(tab.ilegibles || []), ...unreadableKeys(group, { gtos: gm.gtosPersonalesColumn, dto: gm.dtoCocheraColumn })];
 
     const ctrlGtos = tab.valGtos !== null && gtos !== null ? tab.valGtos - gtos : null;
     const ctrlDto  = tab.valDto  !== null && dto  !== null ? tab.valDto  - dto  : null;
@@ -129,6 +134,7 @@ export function runGsPers(gsRows, tabRows, mapping) {
       tabValDto:  tab.valDto,
       ctrlGtos,
       ctrlDto,
+      ...(ilegibles.length ? { ilegibles } : {}),
     };
   });
 
@@ -260,7 +266,7 @@ export function renderGsPersResults(results, container) {
                 who: `Legajo ${r.legajo}`,
                 what: textoLado(r, REPORTE),
                 why: 'Está en un solo archivo: el importe es el que trae ése.',
-                right: fmt(m.importeDeUnLado(r)),
+                right: fmt(m.importeDeUnLado(r) || null),
               };
             }
             const bits = [];
@@ -295,24 +301,14 @@ const COLS_GS_PERS = [
   { key: 'tabValGtos', label: 'Tab',     sub: 'la columna GTOS_PERSONALES del Tabulado', band: 'GTOS_PERSONALES', num: true },
   { key: 'ctrlGtos',   label: 'CTRL',    sub: 'Tab − GS Pers',                        band: 'GTOS_PERSONALES', diff: true, close: true,
     absentLabel: 'sin comparar',
-    total: (rows) => sumaDe(rows, 'tabValGtos') - sumaDe(rows, 'gtos') },
+    total: (rows) => totalDeControl(rows, 'tabValGtos', 'gtos', 'ctrlGtos') },
 
   { key: 'dto',       label: 'GS Pers', sub: 'lo que informa el reporte',        band: 'DTO_COCHERA', num: true },
   { key: 'tabValDto', label: 'Tab',     sub: 'la columna DTO_COCHERA del Tabulado', band: 'DTO_COCHERA', num: true },
   { key: 'ctrlDto',   label: 'CTRL',    sub: 'Tab − GS Pers',                    band: 'DTO_COCHERA', diff: true, close: true,
     absentLabel: 'sin comparar',
-    total: (rows) => sumaDe(rows, 'tabValDto') - sumaDe(rows, 'dto') },
+    total: (rows) => totalDeControl(rows, 'tabValDto', 'dto', 'ctrlDto') },
 ];
-
-/**
- * El TOTAL de una columna CTRL es la **resta de los totales** (Σ Tab − Σ GS Pers)
- * y no la suma de la columna: las tres celdas del TOTAL tienen que cerrar entre
- * sí. La tarjeta "Dif. GTOS_PERSONALES" del Resumen muestra sólo lo comparado y
- * dice que los que están en un solo archivo van aparte.
- */
-function sumaDe(rows, key) {
-  return rows.reduce((acc, r) => acc + (r[key] ?? 0), 0);
-}
 
 /** En qué archivo no está el empleado, con las mismas palabras que la columna de la pantalla. '' si está en los dos. */
 const faltaEn = r => columnaDeFaltantes([r], REPORTE)[0]?.cell(r) ?? '';
@@ -367,6 +363,7 @@ export function runGsPersReporte(_primaryRows, tabRows, mapping) {
   });
   const rows = [...tabGroups.entries()].map(([legajo, group]) => {
     const last = lastRow(group);
+    const ilegibles = unreadableKeys(group, { gtos: tm.tabGtosPersonalesColumn, dto: tm.tabDtoCocheraColumn });
     return {
       fecIni:       fecIniStr,
       fecFin:       fecFinStr,
@@ -379,6 +376,7 @@ export function runGsPersReporte(_primaryRows, tabRows, mapping) {
       gtos:         sumColumn(group, tm.tabGtosPersonalesColumn),
       dto:          sumColumn(group, tm.tabDtoCocheraColumn),
       nCC:          ccCol ? norm(last[ccCol]) : null,
+      ...(ilegibles.length ? { ilegibles } : {}),
     };
   });
 
@@ -409,7 +407,7 @@ export function summarizeGsPersReporte(results) {
     status:   sinColumnas ? 'warning' : 'info',
     headline: sinColumnas
       ? 'No hay columnas configuradas en el Tabulado para el Reporte de GS Pers — no se puede descargar.'
-      : `Reporte de GS Pers generado — ${total} registro${total === 1 ? '' : 's'}, listo para descargar.`,
+      : `Reporte de GS Pers generado — ${total} registro${total === 1 ? '' : 's'}, listo para descargar.${avisoDeIlegibles(results.rows)}`,
     insights: [],
     unit:            null,
     unitsTotal:      null,

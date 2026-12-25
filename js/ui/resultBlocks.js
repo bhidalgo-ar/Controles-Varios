@@ -683,31 +683,33 @@ function paintColumnGroups(tableEl, headRows, stickyCols = 1) {
     c2 += span;
   }
 
-  const bodyRows = [...tableEl.tBodies].flatMap(b => [...b.rows]).concat([...(tableEl.tFoot?.rows || [])]);
-
+  const clsDeCol = [];
   for (const { from, to, cls, th } of ranges) {
     tint(th, cls);
     // La 1ª banda ocupa las columnas fijas: su celda ya está anclada.
     if (from >= stickyCols) wrapBandLabel(th);
-    for (let i = from; i <= to; i++) tint(row2[i], cls);
-    for (const tr of bodyRows) {
-      const byCol = [];
-      let c = 0;
-      for (const cell of tr.cells) {
-        const span = cell.colSpan || 1;
-        for (let k = 0; k < span; k++) byCol[c + k] = cell;
-        c += span;
-      }
-      for (let i = from; i <= to; i++) tint(byCol[i], cls);
+    for (let i = from; i <= to; i++) { tint(row2[i], cls); clsDeCol[i] = cls; }
+  }
+
+  // Cada fila se recorre una sola vez, y no una por banda: con miles de filas se nota.
+  const bodyRows = [...tableEl.tBodies].flatMap(b => [...b.rows]).concat([...(tableEl.tFoot?.rows || [])]);
+  for (const tr of bodyRows) {
+    let c = 0;
+    for (const cell of tr.cells) {
+      const hasta = c + (cell.colSpan || 1);
+      let cls = null;
+      for (; c < hasta; c++) cls = clsDeCol[c] ?? cls;
+      tint(cell, cls);
     }
   }
 }
 
 function tint(cell, cls) {
-  if (!cell || cell.classList.contains(cls)) return;
-  cell.classList.remove('rb-grid__grp--a', 'rb-grid__grp--b');
+  if (!cell || !cls || cell.classList.contains(cls)) return;
+  const otra = cls === 'rb-grid__grp--a' ? 'rb-grid__grp--b' : 'rb-grid__grp--a';
+  if (cell.classList.contains(otra)) cell.classList.remove(otra);
   cell.classList.add(cls);
-  cell.style.background = '';
+  if (cell.hasAttribute('style')) cell.style.background = '';
 }
 
 /** Barra de magnitud para poner DENTRO de una celda `.rb-magcell` — de un vistazo, quién se dispara. */
@@ -917,7 +919,7 @@ export function rubroGridHtml({ columns, rows, unitLabel = 'legajos', totals = t
     return `<td${cls}>${c.diff ? diffBadgeHtml(v) : esc(fmtAmountOrDash(v))}</td>`;
   }).join('');
 
-  const unidad = rows.length === 1 ? singularUnit(unitLabel) : unitLabel;
+  const unidad = rows.length === 1 ? enSingular(unitLabel) : unitLabel;
 
   return `
     <table class="data-table data-table--compact rb-rubro">
@@ -942,10 +944,11 @@ function fmtAmountOrDash(v) {
   return DOS_DECIMALES.format(v);
 }
 
-/** 'legajos' → 'legajo' · 'centros de costo' → 'centro de costo'. */
-function singularUnit(unitLabel) {
-  const [primera, ...resto] = String(unitLabel).split(' ');
-  return primera.endsWith('s') ? [primera.slice(0, -1), ...resto].join(' ') : unitLabel;
+/** 'legajos' → 'legajo' · 'centros de costo' → 'centro de costo' · 'cuentas contables' → 'cuenta contable' · 'novedades' → 'novedad'. */
+export function enSingular(unitLabel) {
+  // Lo que sigue a la preposición no cambia: «líneas del asiento», «centros de costo».
+  const [, nombre, resto] = String(unitLabel).match(/^(.*?)( (?:del?|con|sin|en|por) .*)?$/);
+  return nombre.split(' ').map(p => p.replace(/ones$/, 'ón').replace(/(ad|or)es$/, '$1').replace(/s$/, '')).join(' ') + (resto ?? '');
 }
 
 /**

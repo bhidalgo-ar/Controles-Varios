@@ -91,10 +91,10 @@ test('correr apenas se cambia el período usa las tablas de ese mes, y un archiv
   await expect(page.locator('.js-identificacion')).toContainText('Totales de Concepto: 1');
   await expect(page.locator('.js-archivo[data-kind="acreditacion"]')).not.toContainText('reporte.xlsx');
 
-  // El segundo Tabulado del mismo mes no entra, se dice y se puede sacar.
+  // Con dos Tabulados del mismo mes no se usa ninguno: se dice cuáles son y se saca el que sobra.
   await sueltos.setInputFiles([tabulado('repetido.xlsx', 'Noviembre', '11', '30')]);
   await expect(page.locator('.js-no-entraron')).toContainText('repetido.xlsx');
-  await page.locator('.js-no-entraron .js-quitar-reporte').click();
+  await page.locator('.js-no-entraron .js-quitar-reporte[data-nombre="repetido.xlsx"]').click();
   await expect(page.locator('.js-no-entraron')).toHaveCount(0);
 
   await page.evaluate(() => {

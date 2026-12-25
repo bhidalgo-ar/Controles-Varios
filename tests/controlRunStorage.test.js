@@ -9,6 +9,7 @@
 import 'fake-indexeddb/auto';
 import Dexie from 'dexie';
 globalThis.Dexie = Dexie;
+globalThis.document ??= { addEventListener: () => {} };
 
 let ok = 0, fail = 0;
 function assert(desc, val, detail) {
@@ -61,6 +62,26 @@ for (const [store, n, cuando] of [['controlRunFiles', 1, 'los archivos'], ['cont
   assert(`sin espacio al guardar ${cuando}: el mensaje dice qué pasó y qué hacer, sin inglés`,
     /se quedó sin espacio/.test(db.saveErrorMessage(err)) && /respaldo/.test(db.saveErrorMessage(err))
     && /corridas viejas/.test(db.saveErrorMessage(err)) && !/quota|exceeded/i.test(db.saveErrorMessage(err)), db.saveErrorMessage(err));
+}
+
+// ── Dos archivos del mismo tipo ──────────────────────────────────────────────
+
+{
+  const { runFilesToSave } = await import('./js/ui/controlsWizard.js');
+  const rend = (fileName, precio) => ({ fileType: 'rend_file', fileName, parsedRows: [{ CC: 'C1', PRECIO: precio }], parseMetadata: {}, mapping: { precioColumn: `P${precio}` } });
+  const guardar = async (uno, dos) => {
+    const files = runFilesToSave({ selectedControls: ['rend_vs_tabu', 'rend_vs_asiento'], controlFiles: { rend_vs_tabu: { rend: uno }, rend_vs_asiento: { rend: dos } }, client: {}, tab: null });
+    const id = await db.saveCompleteControlRun(corrida({ files }));
+    const vuelta = await db.getControlRunFiles(id);
+    await db.deleteControlRun(id);
+    return vuelta.map(x => [x.fileName, x.parsedRows[0].PRECIO, x.mapping.precioColumn].join(' ')).join(' | ');
+  };
+  const distintos = await guardar(rend('REND uno.xlsx', 1), rend('REND dos.xlsx', 2));
+  assert('dos Rendimientos distintos quedan guardados los dos, cada uno con lo suyo', distintos === 'REND uno.xlsx 1 P1 | REND dos.xlsx 2 P2', distintos);
+  const corregido = await guardar(rend('REND.xlsx', 1), rend('REND.xlsx', 2));
+  assert('también si se llaman igual y traen otra cosa', corregido === 'REND.xlsx 1 P1 | REND.xlsx 2 P2', corregido);
+  const elMismo = await guardar(rend('REND.xlsx', 1), rend('REND.xlsx', 1));
+  assert('el mismo archivo leído por dos controles queda una sola vez', elMismo === 'REND.xlsx 1 P1', elMismo);
 }
 
 // ── Los resultados solos, de una vez ─────────────────────────────────────────
@@ -129,6 +150,10 @@ assert('volver a la configuración trae el Tabulado con que se corrió', getRunS
 dropRunSessionTab();
 assert('cumplido el tiempo en memoria queda vacío, y lo demás sigue',
   getRunSession(1, 7).tab === null && getRunSession(1, 7).selectedControls.length === 1);
+
+const columnas = { tabExtraConfig: { tabSalBaseColumn: '1003-SUELDO' }, tabReconocidasSolas: [], variacionesMap: null };
+saveRunSession({ clientId: 1, runId: 8, selectedControls: ['brutos'], tab, controlFiles: {}, period: '2026-11', notes: '', columnas });
+assert('y las columnas del Tabulado con que se corrió', getRunSession(1, 8).columnas === columnas);
 
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail) process.exit(1);

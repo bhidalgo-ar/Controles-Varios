@@ -9,11 +9,40 @@
 
 ### feat(paquete-axton): Ganancias, lo liquidado contra lo tomado — 2026-12-25
 
-Control nuevo en el Paquete de Axton, tomado del Control IG de Guille (D-184). Por legajo y renglón, compara lo que suman los conceptos del mes
+Control nuevo en el Paquete de Axton, tomado del Control IG de Guille (D-186). Por legajo y renglón, compara lo que suman los conceptos del mes
 contra lo que tomó Ganancias, y nombra el concepto que explica la diferencia. Avisa además los conceptos que entran mal o no están en el reporte.
 Pide tres cosas: Totales de Concepto con su Tabulado, Reporte de conceptos ganancias, y Reporte de Acumuladores o Control de Ganancias.
 
 El aviso de reportes de empresas distintas ya no salta cuando es la misma escrita de otra forma.
+
+### fix(controles): lo que mostraron los archivos reales de junio, un mes con SAC — 2026-12-25
+
+- **Control de Netos:** el SAC tiene su propio tope, la mitad del mensual. **Si en junio guardaste la suma de los dos, cambiala por el tope del mes.** La
+  ficha y el Excel muestran el tope de cada parte. Un mes sin SAC da igual que antes (D-185).
+- **Control de Netos:** una celda que no se lee y no se usa para ese legajo ya no lo deja sin comparar.
+- **Aportes con tope:** con reportes de Axton el SAC también se topea. Los sueldos altos ya no salen marcados de más en junio y diciembre.
+- **Acumuladores Ganancias:** un crudo sólo con el acumulado queda sin controlar y dice qué export falta.
+- **Novedades vs Liquidación:** rechaza la Contabilidad Desglosada cargada como Totales de Concepto, que duplicaba las cantidades.
+- **Acreditaciones:** el anticipo de SAC tiene su propio tipo, y ya no sale como «Anticipos de sueldo».
+- **Variación entre quincenas:** quien cobró en una sola ya no sale marcado por un valor hora cruzado.
+- **Reporte Oxbow:** con la fecha como número de Excel, también avisa si no coincide con el período.
+- **Rendimiento vs Tabulado:** el puente del Resumen suma lo comparado de los centros incompletos.
+
+### fix(app): segunda auditoría del código — 2026-12-25
+
+Sesenta y dos fallas corregidas, once graves, y otras diecisiete que aparecieron al revisar los arreglos (D-184).
+
+- **Importes que no se leen.** Un «S/D» en una de las dos liquidaciones ya no se saltea ni cuenta como cero: el dato queda «Sin comparar», dice qué
+  celda es y el control no sale verde.
+- **Archivos.** El reporte que armó la propia app no entra sin preguntar. Avisa si los archivos son de meses distintos y si vuelve un concepto marcado
+  «no la trae». Corregir un mes de la Contabilidad no saca los otros. Volver a una corrida trae sus archivos y sus columnas.
+- **Resultados.** Buscar un legajo no muestra otro. El total no resta contra una columna vacía. Un control en rojo que comparó no figura como «Sin
+  controlar». El CSV respeta el filtro y lo dice en el nombre. La tercera corrida del mes conserva lo respondido en las anteriores.
+- **Paquete Meta4.** Avisa si falta una tabla que la extracción bajó. Acreditación empareja mirando la fecha y el legajo antes que el CUIL.
+  Contribuciones marca al legajo cuyo total de ART variable no coincide con el concepto que repite.
+- **Respaldo y configuración.** El respaldo se puede bajar aunque haya muchas corridas y no pierde los importes de Novedades. Guardar en el modo admin
+  sin cambiar nada ya no frena la configuración publicada.
+- **Más rápido.** Con 7.000 legajos, NR pasa de 1,2 a 0,7 segundos y la planilla del Control de Netos de 1,4 a 0,4.
 
 ### fix(paquete-meta4): Aportes sobre SAC no marca finales, ajustes ni redondeos que Meta4 topeó bien — 2026-12-25
 

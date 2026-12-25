@@ -5,6 +5,8 @@
 // (la clave del cliente, no `trim`): acá no se decide quién tiene diferencia.
 
 import { formatAmount } from '../utils/currency.js';
+import { sinTildes } from '../utils/texto.js';
+import { nombreDeClave } from '../controls/decisiones.js';
 
 const esc = (str) => String(str ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -18,9 +20,9 @@ const DE_A = 200;
 /**
  * @param {object[]} controlSummaries  los controles de la corrida, como los arma controlsResults.js
  * @param {string|null} unit           la unidad principal de la corrida: un legajo y una cuenta no son la misma cosa
- * @returns {null | { controles: object[], filas: object[], repetidos: number, sinClaves: string[], otros: number }}
+ * @returns {null | { controles: object[], filas: object[], repetidos: number, sinClaves: string[], otros: number, porEmpresa: boolean }}
  *   `controles`: los que marcaron a alguien, uno por columna. `filas`: `{ key, label, marcas: Map(controlId → importe) }`,
- *   primero los que salen en más controles. `null` si no hay por lo menos dos controles que cruzar.
+ *   primero los que salen en más controles. `porEmpresa`: unos controles dicen la empresa del legajo y otros no. `null` si no hay por lo menos dos controles que cruzar.
  */
 export function matrizDeLegajos(controlSummaries, unit) {
   if (!unit) return null;
@@ -46,12 +48,16 @@ export function matrizDeLegajos(controlSummaries, unit) {
     repetidos: filas.filter(f => f.marcas.size > 1).length,
     sinClaves: marcan.filter(c => !controles.includes(c)).map(c => c.ctrl.label),
     otros: mismos.length - marcan.length,
+    porEmpresa: unit === 'legajo' && filas.some(f => f.key.includes('|')) && filas.some(f => !f.key.includes('|')),
   };
 }
 
 /** El motivo en el que cayó un legajo dentro de un control, si ese control los arma. */
-function motivoDe(control, key) {
-  const m = control.motivos?.motivos.find(x => x.casos.some(c => c.key === key));
+export function motivoDe(control, key) {
+  // Un centro se marca con el nombre normalizado (o el código, si no tiene nombre) y en los motivos figura «código|nombre».
+  const suya = (c) => c.key === key || (control.summary.unit === 'cc'
+    && (c.nombre ? sinTildes(c.nombre).trim().replace(/\s+/g, ' ') : String(c.id ?? '').trim().replace(/^0+/, '')) === key);
+  const m = control.motivos?.motivos.find(x => x.casos.some(suya));
   return m ? { titulo: m.titulo, otros: m.unidades - 1 } : null;
 }
 
@@ -64,7 +70,7 @@ function motivoDe(control, key) {
  * @param {(controlId:string, key:string) => void} opts.onDetalle
  */
 export function renderLegajosPorControl(host, matriz, { unidad, periodo, onDetalle }) {
-  const { controles, filas, repetidos, sinClaves, otros } = matriz;
+  const { controles, filas, repetidos, sinClaves, otros, porEmpresa } = matriz;
   // Los que salen en un solo control ya están en la tarjeta de ese control: de entrada se muestran los que se repiten.
   let todos = repetidos === 0;
   let hasta = DE_ENTRADA;
@@ -89,7 +95,7 @@ export function renderLegajosPorControl(host, matriz, { unidad, periodo, onDetal
               controles.map(c => `<th scope="col" class="legxctrl__ctrl">${esc(c.ctrl.label)}</th>`).join('')}</tr></thead>
             <tbody>${ver.map(f => `
               <tr>
-                <th scope="row"><button type="button" class="legxctrl__leg" data-legajo="${esc(f.key)}">${esc(f.key)}${
+                <th scope="row"><button type="button" class="legxctrl__leg" data-legajo="${esc(f.key)}">${esc(nombreDeClave(f.key))}${
                   conNombre && f.label ? ` <span>${f.label}</span>` : ''}</button></th>
                 <td class="legxctrl__n">${ent(f.marcas.size)}</td>
                 ${controles.map(c => {
@@ -108,6 +114,8 @@ export function renderLegajosPorControl(host, matriz, { unidad, periodo, onDetal
         <p class="legxctrl__nota">${esc([
           `Un ${unidad.one} en varios controles puede ser un solo dato mal cargado. Tocalo para ver qué marcó cada uno.`,
           otros > 0 ? `${otros === 1 ? 'Hay otro control que no marcó' : `Hay otros ${ent(otros)} controles que no marcaron`} a nadie y no ${otros === 1 ? 'tiene' : 'tienen'} columna.` : '',
+          // No se juntan por el número: en dos empresas, el mismo legajo pueden ser dos personas.
+          porEmpresa ? 'Hay controles que separan los legajos por empresa y otros que no: la misma persona puede estar en dos renglones.' : '',
           sinClaves.length ? `No informan a quién marcaron: ${sinClaves.join(', ')}.` : '',
         ].filter(Boolean).join(' '))}</p>
       </section>`;
@@ -134,8 +142,8 @@ export function renderLegajosPorControl(host, matriz, { unidad, periodo, onDetal
     dlg.innerHTML = `
       <div class="leg-panel__head">
         <div>
-          <h3 id="leg-panel-title">${fila.label || esc(`${mayuscula(unidad.one)} ${fila.key}`)}</h3>
-          <p>${esc([fila.label ? `${mayuscula(unidad.one)} ${fila.key}` : '', periodo].filter(Boolean).join(' · '))}</p>
+          <h3 id="leg-panel-title">${fila.label || esc(`${mayuscula(unidad.one)} ${nombreDeClave(fila.key)}`)}</h3>
+          <p>${esc([fila.label ? `${mayuscula(unidad.one)} ${nombreDeClave(fila.key)}` : '', periodo].filter(Boolean).join(' · '))}</p>
         </div>
         <button type="button" class="btn btn--sm" data-cerrar>Cerrar</button>
       </div>

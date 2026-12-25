@@ -72,6 +72,7 @@ export const GUIDE_PACKAGE_A = {
       'Usa el tope cargado en Meta4. Si es menor que el de un año antes, no corre; si está mal por otro motivo, el control no se entera.',
       'Una sociedad sin tope vigente queda sin controlar: lo dice en las notas y el control no sale verde.',
       'Las bajas del mes con diferencia salen marcadas sin sugerencia: la liquidación final se revisa a mano.',
+      'Axton no trae los días del semestre. El SAC se topea en medio tope, o por las fechas de ingreso y baja. Si no alcanza para saberlo, el legajo queda sin comparar.',
       'La tolerancia es de 1 peso por aporte. Pasa a rojo con más del 2 % de los legajos marcados.',
     ],
   },

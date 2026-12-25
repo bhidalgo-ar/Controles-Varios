@@ -20,7 +20,7 @@ const DE_ENTRADA = 12;
 const LISTAS = [
   { id: 'nuevos', uno: 'nuevo', varios: 'nuevos', nota: 'Con una diferencia que no estaba en la corrida anterior. Mirá primero acá: puede ser algo que se rompió al corregir.' },
   { id: 'siguen', uno: 'sigue', varios: 'siguen', nota: 'Con diferencia en las dos corridas.' },
-  { id: 'salieron', uno: 'ya no se marca', varios: 'ya no se marcan', nota: 'El control ya no los marca, pero la app no puede asegurar que estén corregidos: puede que no vengan en el archivo o que les falte un dato.' },
+  { id: 'salieron', uno: 'ya no se marca', varios: 'ya no se marcan', nota: 'El control ya no los marca, pero la app no puede asegurar que estén corregidos: puede que no vengan en el archivo, que les falte un dato o que hayas aceptado el aviso.' },
   { id: 'corregidos', uno: 'corregido', varios: 'corregidos', nota: 'Con diferencia en la anterior. Hoy se compararon y ninguno pasa el margen.' },
 ];
 

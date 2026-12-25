@@ -992,7 +992,8 @@ export const CONTROL_REGISTRY = {
         + 'acumulado del año.',
       how: [
         'Elegí el régimen (RG 4003 o RG 4030) en "Régimen y códigos de acumulador".',
-        'Bajá de Axton un crudo repacumuladores por cada mes de la ventana y subilos todos juntos.',
+        'Bajá de Axton un crudo repacumuladores por cada mes de la ventana. Trae sólo el acumulado al mes anterior: pegale abajo '
+          + 'los valores de ese mes, del detalle de acumuladores por liquidación (Legajo, Nro y Valor, con Operacion vacía). Subilos todos juntos.',
         'Revisá el período detectado de cada archivo y corregilo si no coincide con el mes de los datos.',
         'Ejecutá y descargá el .xlsx (hojas MM-AAAA y DATOS) desde el resultado.',
       ],
@@ -1830,7 +1831,8 @@ export const CONTROL_REGISTRY = {
     help: {
       what: 'Para cada legajo liquidado suma lo remunerativo pagado en el mes (retroactivos incluidos), le aplica el tope '
         + 'de aportes cargado en la sociedad para esa fecha (concepto 606) y calcula 11 % de jubilación y 3 % de ley 19032 y '
-        + 'de obra social. El SAC se topea aparte, en proporción a los días; la obra social suma las sumas no remunerativas '
+        + 'de obra social. El SAC se topea aparte, en proporción a los días del semestre. Si los archivos no los traen, como los '
+        + 'de Axton, el tope es la mitad del tope del mes, o los días que salen de las fechas de ingreso y de baja. La obra social suma las sumas no remunerativas '
         + 'que llevan su aporte. Los pasantes y los jubilados se comparan contra su propia norma. Marca la diferencia de más '
         + 'de 1 peso; si el tope cargado es menor que el de un año antes, no corre y lo dice.',
       how: [

@@ -382,5 +382,52 @@ const libro = (hojas) => {
     /COSTO TOTAL 100,00 sin contar 2 centros de costo que no se pudieron restar · con ésos, -2\.677,00: es el TOTAL de la Planilla en «Todos»/.test(dif));
 }
 
+// ── Un importe del Rendimiento que no se puede leer, y el TOTAL sin nada comparado (D-184) ──
+{
+  const { semaforoTierOf } = await import('./js/controls/semaforo.js');
+  const { parseRendimiento } = await import('./js/parsers/rendimientoParser.js');
+  const libro = (aoa) => {
+    const ws = XLSX.utils.aoa_to_sheet(aoa.map(f => f.map(c => (c && typeof c === 'object' ? null : c))));
+    aoa.forEach((f, r) => f.forEach((c, k) => { if (c && typeof c === 'object') ws[XLSX.utils.encode_cell({ r, c: k })] = { t: 'e', v: 42, w: c.e }; }));
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'Hoja1');
+    return parseRendimiento(XLSX.write(wb, { bookType: 'xlsx', type: 'array' }), REND).parsedRows;
+  };
+  const T = ['CC', 'Nombre CC', 'Precio'];
+  for (const v of ['S/D', { e: '#N/A' }]) {
+    const rend = libro([T, ['1', 'Asesoramiento', 1000], ['1', 'Asesoramiento', v], ['2', 'Administracion', 500]]);
+    const res = correr(rend, [conta('1', '', 'Asesoramiento', 1000), conta('2', '', 'Administracion', 500, 'ALBELLA', 'GUSTAVO')]);
+    const s = summarizeRendVsAsiento(res);
+    assert(`${v.e || v} en uno de dos renglones del centro: sin comparar y en amarillo`,
+      semaforoTierOf(s) === 'warn' && s.unitsWithDiff === 0 && fila(res, 'Asesoramiento').rPrecio === null && fila(res, 'Asesoramiento').dTotal === null);
+  }
+  const soloRend = correr(libro([T, ['1', 'Asesoramiento', 'S/D'], ['2', 'Administracion', 500]]), [conta('2', '', 'Administracion', 500, 'ALBELLA', 'GUSTAVO')]);
+  assert('el centro que falta en la Contabilidad con su único importe ilegible no pasa por verde',
+    semaforoTierOf(summarizeRendVsAsiento(soloRend)) !== 'ok' && soloRend.rows[0].rTotal === null);
+  const sinNombre = libro([T, ['1', '', 1000], ['', '', 7], ['2', '', null], ['Total', '', 1000], ['', 'Total general', 1000]]);
+  assert('el centro con código e importe y sin nombre se lee; el total, la fila sin centro y la vacía no',
+    sinNombre.length === 1 && String(sinNombre[0].CC) === '1');
+
+  // La columna de Precio sin ningún dato: no hay diferencia que totalizar.
+  const nada = correr([rendFila('1', 'Asesoramiento', null)], [conta('1', '', 'Asesoramiento', 1000)]);
+  const { totalRow } = resumenParaExcel(nada);
+  assert('sin nada comparado, el TOTAL de la diferencia va vacío y no con el importe del otro lado',
+    totalRow.dPrecio === null && totalRow.rPrecio === null && totalRow.cPrecio?.result === 1000);
+}
+
+// ── El puente del Resumen con una categoría sin comparar ─────────────────────
+{
+  // Al Rendimiento le falta la columna de Estímulo; Precio se compara y difiere en 5.000.
+  const config = { ...BASE, cuentaCats: { ...BASE.cuentaCats, estimulo: ['5208009'] } };
+  const estimulo = { ...conta('1', '', 'Ventas', 185000), cuenta_contab: '5208009', n_cuenta_contable: 'ESTIMULO' };
+  const res = correr([rendFila('1', 'Ventas', 1000), rendFila('2', 'Administracion', 500)],
+    [conta('1', '', 'Ventas', 6000), estimulo, conta('2', '', 'Administracion', 700, 'ALBELLA', 'GUSTAVO')], { rvaConfig: config });
+  const s = summarizeRendVsAsiento(res), [rend, comparada, total] = s.resumen.bridge.steps.map(x => x.amount), aparte = s.resumen.bridge.uncompared;
+  assert('puente: la diferencia de Precio cuenta aunque al centro le falte comparar Estímulo', s.diffTotalAmount === 5200 && comparada === 5200);
+  assert('puente: aparte queda sólo lo que no se comparó, y todo junto da el total de la Contabilidad',
+    aparte.amount === 185000 && /1 con categorías sin comparar/.test(aparte.label) && rend + comparada + aparte.amount === total);
+  assert('puente: lo que cuenta como diferencia no cambió', s.unitsWithDiff === 2 && res.rows[0].dTotal === null && res.rows[0].dPrecio === 5000);
+}
+
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail > 0) process.exit(1);

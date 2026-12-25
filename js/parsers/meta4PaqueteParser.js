@@ -17,6 +17,8 @@
 // adivina: vacío es `null` (no hay dato), y algo que no es un número de punto
 // decimal también es `null` y se cuenta como celda ilegible.
 
+import { periodToLabel } from '../utils/dates.js';
+
 /**
  * Las tablas que la app sabe usar, con las columnas que cada una TIENE que
  * traer. Es la forma mínima: si falta una, el control que la usa no corre y la
@@ -561,6 +563,13 @@ export function leerNombreCarpeta(carpeta) {
   return { period: `${m[1]}-${m[2]}`, tipo: m[3], version: Number(m[4]) };
 }
 
+/** La carpeta dice un mes y el paquete es de otro: el aviso, o null si coinciden o no se puede saber. No frena. */
+export function avisoOtroMes(carpeta, period) {
+  const deLaCarpeta = leerNombreCarpeta(carpeta)?.period;
+  if (!period || !deLaCarpeta || deLaCarpeta === period) return null;
+  return `La carpeta se llama "${carpeta}" y el paquete de adentro es de ${periodToLabel(period)}. Fijate si es la carpeta correcta.`;
+}
+
 /** La carpeta que contiene a un archivo, si se sabe ('2026-11 Mensual v2'). */
 const carpetaDe = (f) => String(f.webkitRelativePath || '').split('/').slice(-2, -1)[0] || null;
 
@@ -589,19 +598,27 @@ export function motivoPaqueteRepetido(files) {
     + 'No se cargó nada, para no mezclar datos de dos paquetes. Soltá una sola carpeta.';
 }
 
+const NO_LLEGO = 'no llegó', VACIA = 'llegó vacía', SIN_LEER = 'no se pudo leer';
+/** "llegó cortada: …" o "no llegó: …" (o vacía, o sin poder leerse), según lo que diga `carga.cortadas`. */
+export const comoLlego = (motivo) => ([NO_LLEGO, VACIA, SIN_LEER].some(x => motivo.startsWith(x)) ? motivo : `llegó cortada: ${motivo}`);
+
 const nFilas = (n) => `${n.toLocaleString('es-AR')} fila${n === 1 ? '' : 's'}`;
 
 /**
  * Compara las filas leídas de cada tabla con las que la extracción anotó en
- * resumen.json, si las anotó. Menos filas = el archivo llegó cortado. Más filas
+ * resumen.json, si las anotó. Menos filas = el archivo llegó cortado, y si bajó
+ * filas y no hay archivo, se perdió al copiar la carpeta (D-184). Más filas
  * no es un corte, pero el archivo y el resumen no son del mismo momento: se avisa.
+ * `sinDatos`: tabla → qué pasó con el archivo que sí está en la carpeta y no dio ninguna fila.
  */
-function compararConResumen(carga) {
+function compararConResumen(carga, sinDatos) {
   for (const t of carga.resumen?.tablas || []) {
     const filas = carga.tablas[t?.tabla];
     const informadas = t?.filas === null || t?.filas === undefined || t.filas === '' ? NaN : Number(t.filas);
-    if (!filas || !Number.isFinite(informadas) || filas.length === informadas) continue;
-    if (filas.length < informadas) {
+    if (!Number.isFinite(informadas) || filas?.length === informadas) continue;
+    if (!filas) {
+      if (informadas > 0 && PAQUETE_TABLAS[t.tabla]) carga.cortadas[t.tabla] = `${sinDatos.get(t.tabla) || NO_LLEGO}: la extracción bajó ${nFilas(informadas)}`;
+    } else if (filas.length < informadas) {
       carga.cortadas[t.tabla] = `trae ${nFilas(filas.length)} de las ${informadas.toLocaleString('es-AR')} que bajó la extracción`;
     } else {
       carga.avisos.push(`${t.tabla}.csv trae ${nFilas(filas.length)} y resumen.json dice ${informadas.toLocaleString('es-AR')}: el archivo y el resumen no son de la misma extracción.`);
@@ -621,7 +638,7 @@ const normTxt = (x) => String(x ?? '').toUpperCase().normalize('NFD').replace(/[
  * @param {{ onProgress?: (archivo: string, fraccion: number) => void, carpeta?: string|null }} [opts]
  *   carpeta: el nombre de la carpeta cuando se sabe por otro lado (al arrastrarla, los
  *   archivos pueden llegar sin la ruta); si no, sale de la ruta de los archivos.
- * La carga trae `cortadas`: tabla → por qué se sabe que el archivo no llegó entero.
+ * La carga trae `cortadas`: tabla → por qué se sabe que el archivo no llegó entero, o que no llegó.
  * Lanza un error si llegaron dos paquetes juntos (`motivoPaqueteRepetido`).
  */
 export async function leerCarga(files, { onProgress, carpeta = null } = {}) {
@@ -631,6 +648,7 @@ export async function leerCarga(files, { onProgress, carpeta = null } = {}) {
     tablas: {}, headers: {}, faltantesPorTabla: {}, cortadas: {}, avisos: [], resumen: null,
     ignorados: [], noUsadas: [], errores: [], carpeta: String(carpeta ?? '').trim() || null,
   };
+  const sinDatos = new Map();
   for (const f of files) {
     const rel = f.webkitRelativePath || f.name;
     if (!carga.carpeta && rel.includes('/')) carga.carpeta = rel.split('/').slice(-2, -1)[0];
@@ -677,7 +695,7 @@ export async function leerCarga(files, { onProgress, carpeta = null } = {}) {
         }
       };
       const { cortado } = await leerArchivoCsv(f, onRecord, (x) => onProgress?.(f.name, x));
-      if (!headers) { carga.errores.push(`${f.name} está vacío.`); continue; }
+      if (!headers) { sinDatos.set(tabla, VACIA); carga.errores.push(`${f.name} está vacío.`); continue; }
       carga.tablas[tabla] = filas;
       carga.headers[tabla] = headers;
       // La extracción escribe todas las filas con todas las columnas: si a la última le faltan, la copia se cortó ahí.
@@ -685,17 +703,18 @@ export async function leerCarga(files, { onProgress, carpeta = null } = {}) {
       const faltan = columnasFaltantes(tabla, headers);
       if (faltan.length) carga.faltantesPorTabla[tabla] = faltan;
     } catch (err) {
+      sinDatos.set(tabla, SIN_LEER);
       carga.errores.push(`No se pudo leer ${f.name}: ${err.message}`);
     }
   }
-  compararConResumen(carga);
+  compararConResumen(carga, sinDatos);
   return carga;
 }
 
 /** Tablas que llegaron cortadas o vacías: los controles que las usan no corren. */
 export function tablasRotas(carga) {
   if (!carga) return [];
-  const cortadas = Object.entries(carga.cortadas || {}).map(([t, motivo]) => `La tabla ${t} llegó cortada: ${motivo}. Los controles que la usan no corren.`);
+  const cortadas = Object.entries(carga.cortadas || {}).map(([t, motivo]) => `La tabla ${t} ${comoLlego(motivo)}. Los controles que la usan no corren.`);
   const vacias = Object.keys(carga.tablas).filter(t => vinoVacia(t, carga.tablas[t]))
     .map(t => `La tabla ${t} vino vacía y siempre tiene datos: se toma como si no hubiera venido.`);
   return [...cortadas, ...vacias];

@@ -374,6 +374,15 @@ const grupo = (r, id) => r.grupos.find(g => g.id === id);
   const r2 = correr(csvDe(raras), totalesExactos());
   const t = titulos(r2);
   assert('serial de Excel → error', t.includes('Las fechas salieron como número de Excel'));
+  // 46327 es el 01/11/2026: coincide con el período. 46296 es el 01/10/2026.
+  const noCoincide = res => res.hallazgos.find(h => h.titulo === 'La fecha no coincide con el período');
+  assert('el número de Excel que es la fecha del período no se marca como distinto', !noCoincide(r2));
+  const otroMes = filasBase();
+  otroMes.push(fila(P_MENSUAL, 4, 'Meal Allowance', 'Employer-Employee-Payment', 0, { 'Pay Date GO_IG': '46296' }));
+  const r3 = correr(csvDe(otroMes), totalesExactos());
+  assert('el número de Excel de otra fecha avisa las dos cosas: el formato y que no coincide',
+    titulos(r3).includes('Las fechas salieron como número de Excel') && noCoincide(r3)?.n === 1
+    && noCoincide(r3).datos[0].slice(2).join() === '01/10/2026,01/11/2026', noCoincide(r3));
   assert('período en dd/mm/aaaa → advertencia', r2.hallazgos.some(h => h.sev === 'warn' && h.titulo === 'La fecha de la columna C viene en dd/mm/aaaa'));
   assert('Debit ≠ Credit → error con la fila', r2.hallazgos.some(h => h.titulo === 'Debit Amount distinto de Credit Amount' && h.n === 1));
   assert('concepto con el código adelante → advertencia', t.includes('Conceptos sin nombre en inglés'));
@@ -393,6 +402,26 @@ const grupo = (r, id) => r.grupos.find(g => g.id === id);
   assert('ART: dos importes con las mismas repeticiones → no hay importe claro', b.identificado === false && /Dos importes/.test(b.motivo), b);
   const c = detectarArtFijo([...diez('1850.00'), ...diez('900.00').slice(0, 3)]);
   assert('ART: con 10 repeticiones de un importe, ése es el ART fijo', c.identificado === true && c.importe === 1850 && c.filas === 10);
+}
+
+// ── 12. Lo que baja tiene que ser lo que se ve ──────────────────────────────
+{
+  const { filasExport } = await import('./js/controls/reporteOxbow.js');
+  // Una diferencia de 500,00 que el ART fijo no explica: la pantalla muestra igual los períodos.
+  const r = correr(csvDe(filasBase()), { ...totalesExactos(), contribuciones: (SUMA_CONTRIB - 500).toFixed(2) });
+  assert('el ART fijo que no explica la diferencia también va al CSV', grupo(r, 'contribuciones').estado !== 'cierra'
+    && !grupo(r, 'contribuciones').explicacion && filasExport(r).filter(f => f[0] === 'ART fijo' && f[1] === 'No').length === 2);
+  assert('…y si las contribuciones cierran, no va', filasExport(correr(csvDe(filasBase()), totalesExactos())).every(f => f[0] !== 'ART fijo'));
+
+  const muchas = filasBase();
+  for (let i = 0; i < 45; i++) muchas.push(fila(P_MENSUAL, 6, 'Transport', 'Employer-Employee-Payment', 0, { 'Credit Amount': '10.00' }));
+  const filas = filasExport(correr(csvDe(muchas), totalesExactos()));
+  const i = filas.findIndex(f => f[2] === 'Debit Amount distinto de Credit Amount');
+  assert('un hallazgo con más filas que las que se listan lo dice en el archivo', filas[i][7] === 45
+    && filas[i + 1][3].endsWith('(los primeros 40 de 45)'), filas[i + 1]);
+  const pocas = filasBase();
+  pocas.push(fila(P_MENSUAL, 6, 'Transport', 'Employer-Employee-Payment', 0, { 'Credit Amount': '10.00' }));
+  assert('…y el que entra completo no', filasExport(correr(csvDe(pocas), totalesExactos())).every(f => !/los primeros/.test(f[3])));
 }
 
 console.log(`\n${ok} ✓  ${fail} ✗`);

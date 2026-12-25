@@ -148,6 +148,8 @@ export function runPopVariaciones(prevRows, _tabRows, mapping) {
       // El neto que se informa es el de la quincena ACTUAL, y no se compara
       // contra nada: es el dato que HR necesita al lado de la variación.
       neto:      b ? b.neto : null,
+      ...(a?.horasIlegibles || b?.horasIlegibles ? { horasIlegibles: true } : {}),
+      ...(b?.netoIlegible ? { netoIlegible: true } : {}),
       soloEn:    (a && b) ? null : (b ? 'actual' : 'anterior'),
       liquidaciones: (b?.liquidaciones ?? 0) + (a?.liquidaciones ?? 0),
     };
@@ -203,6 +205,10 @@ function indexQuincena(rows, { keyFn, keyCant, keyImp }) {
   for (const [legajo, group] of groupRowsByLegajo(rows, 'legajo', { keyFn })) {
     const ficha = lastRow(group);
     if (group.length > 1) repetidos.push(legajo);
+    // Con una liquidación que no se puede leer la suma es un parcial, y el valor hora sale de otra cuenta: queda sin
+    // dato (D-184). El lector deja la celda en `null` y anota la clave en `sinLeer`.
+    const ilegible = key => group.some(r => r.sinLeer?.includes(key));
+    const suma = key => (ilegible(key) ? null : sumColumn(group, key));
     emps.set(legajo, {
       legajo,
       nombre: ficha.apellido_nombre || null,
@@ -213,19 +219,21 @@ function indexQuincena(rows, { keyFn, keyCant, keyImp }) {
       ingreso:     ficha.ingreso || null,  tieneIngreso: 'ingreso' in ficha,
       egreso:      ficha.egreso  || null,  tieneEgreso:  'egreso'  in ficha,
       liquidaciones: group.length,
-      cant: sumColumn(group, keyCant),
-      imp:  sumColumn(group, keyImp),
+      cant: suma(keyCant),
+      imp:  suma(keyImp),
       // El Neto viene en un par Cant/Imp como cualquier concepto, y el importe
       // es el de `Imp`: verificado contra los archivos reales (cierra como
       // Bruto − Retenciones + Exento en los 202 legajos y coincide con el Neto
       // del reporte de Axton). El `Cant` del par es Axton sumando la columna de
       // cantidades, que para el Neto no significa nada.
-      neto: sumColumn(group, 'neto_imp'),
+      neto: suma('neto_imp'),
+      horasIlegibles: ilegible(keyCant) || ilegible(keyImp),
+      netoIlegible:   ilegible('neto_imp'),
     });
   }
 
   const totalRow = rows.find(r => r.esTotalGeneral) || null;
-  const empleados = [...emps.values()];
+  const sumaLegible = key => rows.filter(r => !r.esTotalGeneral).reduce((s, r) => s + (r[key] ?? 0), 0);
   const periodo = rows.find(r => !r.esTotalGeneral && r.liquidacion)?.liquidacion || null;
 
   return {
@@ -234,8 +242,8 @@ function indexQuincena(rows, { keyFn, keyCant, keyImp }) {
     periodo,
     periodoKey: leerQuincena(periodo),
     // Suma calculada vs. la que informa el archivo — para el chequeo de coherencia.
-    sumaCant:  empleados.reduce((s, e) => s + (e.cant ?? 0), 0),
-    sumaImp:   empleados.reduce((s, e) => s + (e.imp  ?? 0), 0),
+    sumaCant:  sumaLegible(keyCant),
+    sumaImp:   sumaLegible(keyImp),
     totalCant: totalRow ? totalRow[keyCant] ?? null : null,
     totalImp:  totalRow ? totalRow[keyImp]  ?? null : null,
     tieneTotalGeneral: !!totalRow,
@@ -372,11 +380,18 @@ function observacionesPorLegajo(rows, A, B) {
   const quien = r => ({ who: `Legajo ${r.legajo}`, sub: r.nombre || undefined });
 
   for (const r of rows) {
-    if (r.vhAnterior === null || r.vhActual === null) {
+    if (r.horasIlegibles) {
+      items.push({ ...quien(r), what: 'Sin valor hora: en el Tabulado hay un valor que no se puede leer',
+        why: `las horas o el importe no son un número. Sale "${SIN_DATO}". Corregilo en el archivo y volvé a ejecutar` });
+    } else if (r.vhAnterior === null || r.vhActual === null) {
       items.push({ ...quien(r),
         what: 'Sin valor hora derivable en alguna de las dos quincenas',
         why: 'no liquidó el concepto de horas o liquidó 0 horas (licencia, alta o baja a mitad de quincena). '
           + `Sale "${SIN_DATO}", nunca 0,00: Axton muestra ahí el valor hora de la ficha del empleado, que el Tabulado no trae` });
+    }
+    if (r.netoIlegible) {
+      items.push({ ...quien(r), what: 'Sin neto: el del Tabulado no se puede leer',
+        why: `Sale "${SIN_DATO}". Corregilo en el archivo y volvé a ejecutar` });
     }
     if (r.soloEn === 'anterior') {
       items.push({ ...quien(r), what: 'Liquidó sólo en la quincena anterior',
@@ -425,6 +440,9 @@ function notasDelReporte(rows, rango, code) {
 /**
  * Campo a campo, sólo para los legajos que están en los dos lados. Puesto y MOD
  * Puesto quedan afuera: no se generan, así que no hay contra qué compararlos.
+ *
+ * En quien liquidó en una sola quincena, su único valor hora va contra el «actual» de Axton, que lo escribe ahí sea de
+ * la quincena que sea. El otro valor hora, el MOD y la Baja no se comparan: Axton los deja sin dato (D-185).
  */
 function controlarContraAxton(rows, variacRows, keyFn) {
   const gen = new Map(rows.map(r => [r.legajo, r]));
@@ -435,27 +453,37 @@ function controlarContraAxton(rows, variacRows, keyFn) {
   }
 
   const difs = [];
+  const sinLeer = [];   // sin diferencias a la vista, pero con un importe que no se pudo leer: tampoco coincide
+  const unaQuincena = [];   // ídem: liquidó en una sola quincena y no se comparó entero
   let comparados = 0;
   for (const [legajo, axRow] of ax) {
     const g = gen.get(legajo);
     if (!g) continue;
     comparados++;
     const campos = [];
-    cmpNum(campos,  'VH anterior', axRow.vh_anterior, g.vhAnterior, TOL_CTRL_VH);
-    cmpNum(campos,  'VH actual',   axRow.vh_actual,   g.vhActual,   TOL_CTRL_VH);
-    cmpFlag(campos, 'MOD',         axRow.mod,         g.mod);
+    const enLasDos = g.soloEn === null;
+    if (!enLasDos) cmpNum(campos, 'VH actual', axRow.vh_actual, g.vhActual ?? g.vhAnterior, TOL_CTRL_VH);
+    else {
+      cmpNum(campos,  'VH anterior', axRow.vh_anterior, g.vhAnterior, TOL_CTRL_VH);
+      cmpNum(campos,  'VH actual',   axRow.vh_actual,   g.vhActual,   TOL_CTRL_VH);
+      cmpFlag(campos, 'MOD',         axRow.mod,         g.mod);
+    }
     cmpFlag(campos, 'MOD CBU',     axRow.mod_cbu,     g.modCbu);
     cmpFlag(campos, 'Alta',        axRow.alta,        g.alta);
-    cmpFlag(campos, 'Baja',        axRow.baja,        g.baja);
+    if (enLasDos) cmpFlag(campos, 'Baja', axRow.baja, g.baja);
     cmpNum(campos,  'Neto',        axRow.neto,        g.neto,       TOL_CTRL_NETO);
     if (campos.length) difs.push({ legajo, nombre: g.nombre, campos });
+    else if (g.horasIlegibles || g.netoIlegible) sinLeer.push(legajo);
+    else if (!enLasDos) unaQuincena.push(legajo);
   }
 
   const numerico = (a, b) => (Number(a) || 0) - (Number(b) || 0);
   return {
     comparados,
-    coinciden:   comparados - difs.length,
+    coinciden:   comparados - difs.length - sinLeer.length - unaQuincena.length,
     difs,
+    ...(sinLeer.length ? { sinLeer } : {}),
+    ...(unaQuincena.length ? { unaQuincena: unaQuincena.sort(numerico) } : {}),
     soloAxton:   [...ax.keys()].filter(k => !gen.has(k)).sort(numerico),
     soloGenerado: [...gen.keys()].filter(k => !ax.has(k)).sort(numerico),
   };
@@ -482,19 +510,30 @@ function cmpFlag(out, campo, axVal, genVal) {
   if (ax !== String(genVal)) out.push({ campo, axton: ax, generado: String(genVal) });
 }
 
+/** Los que están en los dos lados y no se compararon enteros. Una corrida vieja no trae estas listas. */
+const incompletos = c => [...(c.sinLeer ?? []), ...(c.unaQuincena ?? [])];
+
+/** Cuántos quedaron sin comparar: los que están en un solo archivo y los que no se compararon enteros. */
+const cuantosSueltos = c => c.soloAxton.length + c.soloGenerado.length + incompletos(c).length;
+
+/** Por qué quedaron sin comparar, y cuántos de cada motivo. */
+function motivosSueltos({ soloAxton, soloGenerado, sinLeer = [], unaQuincena = [] }) {
+  return [
+    soloGenerado.length ? `${soloGenerado.length} ${soloGenerado.length === 1 ? 'no está' : 'no están'} en el reporte de Axton` : '',
+    soloAxton.length ? `${soloAxton.length} sólo en el reporte de Axton` : '',
+    sinLeer.length ? `${sinLeer.length} con un importe que no se puede leer` : '',
+    unaQuincena.length ? `${unaQuincena.length} ${unaQuincena.length === 1 ? 'liquidó' : 'liquidaron'} en una sola quincena` : '',
+  ].filter(Boolean).join(', ');
+}
+
 /**
- * Los legajos que están en un solo archivo, dicho para el analista. **No cuentan
+ * Los legajos que quedaron sin comparar, dicho para el analista. Los que están en un solo archivo **no cuentan
  * como diferencia**: Axton deja legajos afuera de su reporte por motivos que
  * todavía no se conocen (§8 de la spec). Quedan sin comparar, y con eso no hay verde.
  */
-function textoSueltos({ soloAxton, soloGenerado }) {
-  const n = soloAxton.length + soloGenerado.length;
-  if (n === 0) return '';
-  const lados = [
-    soloGenerado.length ? `${soloGenerado.length} ${soloGenerado.length === 1 ? 'no está' : 'no están'} en el reporte de Axton` : '',
-    soloAxton.length ? `${soloAxton.length} sólo en el reporte de Axton` : '',
-  ].filter(Boolean).join(', ');
-  return `${n} sin comparar (${lados})`;
+function textoSueltos(c) {
+  const n = cuantosSueltos(c);
+  return n === 0 ? '' : `${n} sin comparar (${motivosSueltos(c)})`;
 }
 
 const NINGUNO_COINCIDE = 'Ningún legajo del reporte de Axton está en los Tabulados. '
@@ -513,14 +552,19 @@ export function summarizePopVariaciones(results) {
   const s = results.summary;
   const periodos = `${results.periodos.anterior.corta || 'quincena anterior'} → ${results.periodos.actual.corta || 'quincena actual'}`;
 
+  const ilegibles = results.rows.filter(r => r.horasIlegibles || r.netoIlegible).length;
+  const avisoIlegibles = ilegibles === 0 ? ''
+    : ` · ${ilegibles} con un dato vacío porque el del Tabulado no se puede leer`;
+
   // Sin el reporte de Axton no se comparó nada: el control generó un archivo, y
   // eso es `'info'` con la unidad en `null` — el semáforo no tiene qué contar
   // (mismo criterio que las variantes "Generar Reporte", ver `summarizeNrReporte`).
   if (!results.control) {
     return {
       status: 'info',
-      headline: `${s.total} legajos · ${s.conVariacion} con variación de valor hora · ${periodos}`,
+      headline: `${s.total} legajos · ${s.conVariacion} con variación de valor hora · ${periodos}${avisoIlegibles}`,
       insights: [
+        ...(ilegibles > 0 ? [{ type: 'warning', label: 'legajos con un importe que no se puede leer', value: ilegibles }] : []),
         { type: 'info', label: 'legajos con variación de valor hora', value: s.conVariacion },
       ],
       unit: null, unitsTotal: null, unitsWithDiff: null, diffTotalAmount: null, worstCase: null,
@@ -533,7 +577,7 @@ export function summarizePopVariaciones(results) {
   }
 
   const c = results.control;
-  const sueltos = c.soloAxton.length + c.soloGenerado.length;
+  const sueltos = cuantosSueltos(c);
   const faltaMirar = textoSueltos(c);
   return {
     status: (c.difs.length > 0 || sueltos > 0) ? 'warning' : 'success',
@@ -544,7 +588,7 @@ export function summarizePopVariaciones(results) {
       { type: c.difs.length > 0 ? 'warning' : 'success',
         label: 'legajos con alguna diferencia contra el reporte de Axton',
         value: c.difs.length },
-      ...(sueltos > 0 ? [{ type: 'warning', label: 'sin comparar: están en un solo archivo', value: sueltos }] : []),
+      ...(sueltos > 0 ? [{ type: 'warning', label: incompletos(c).length ? 'sin comparar' : 'sin comparar: están en un solo archivo', value: sueltos }] : []),
     ],
     unit: 'legajo',
     unitsTotal:    c.comparados,
@@ -582,7 +626,7 @@ export function summarizePopVariaciones(results) {
 
 function bridgeDeConteos(c) {
   if (!c || c.comparados === 0) return null;
-  const sueltos = c.soloAxton.length + c.soloGenerado.length;
+  const sueltos = cuantosSueltos(c);
   return {
     kind: 'counts',
     steps: [
@@ -590,7 +634,7 @@ function bridgeDeConteos(c) {
       { label: 'Con alguna diferencia', amount: c.difs.length,  tone: 'error',
         note: 'contra el reporte de variaciones de Axton' },
       { label: 'Coinciden',             amount: c.coinciden,    tone: 'accent' },
-      ...(sueltos > 0 ? [{ label: 'Sin comparar', amount: sueltos, tone: 'warn', note: 'están en un solo archivo' }] : []),
+      ...(sueltos > 0 ? [{ label: 'Sin comparar', amount: sueltos, tone: 'warn', note: motivosSueltos(c) }] : []),
     ],
   };
 }
@@ -633,6 +677,7 @@ export function renderPopVariacionesResults(results, container) {
 function renderResumen(panel, results) {
   const s = results.summary;
   const c = results.control;
+  const ilegibles = results.rows.filter(r => r.horasIlegibles || r.netoIlegible).length;
   const periodos = `${esc(results.periodos.anterior.corta || 'quincena anterior')} → ${esc(results.periodos.actual.corta || 'quincena actual')}`;
 
   if (!c) {
@@ -640,13 +685,16 @@ function renderResumen(panel, results) {
       tone: 'info',
       title: `Reporte de variaciones generado — ${s.total} legajos.`,
       body: `Comparando <strong>${periodos}</strong>. ${s.conVariacion} legajo${s.conVariacion === 1 ? '' : 's'} `
-        + `con variación de valor hora. Para controlarlo, cargá el reporte de variaciones que exporta Axton `
+        + `con variación de valor hora. `
+        + (ilegibles > 0 ? `<strong>${ilegibles} con un dato vacío porque el del Tabulado no se puede leer</strong>: `
+          + `está${ilegibles === 1 ? '' : 'n'} abajo, en las observaciones. ` : '') + `Para controlarlo, cargá el reporte de variaciones que exporta Axton `
         + `en el Paso 2 y volvé a ejecutar.`,
     });
   } else {
     const faltaMirar = textoSueltos(c);
     const tone = c.difs.length === 0 && !faltaMirar && c.comparados > 0 ? 'ok' : 'warn';
-    const comparados = c.comparados === 1 ? 'El legajo comparado coincide' : `Los ${c.comparados} legajos comparados coinciden`;
+    const comparados = incompletos(c).length ? `${c.coinciden} de ${c.comparados} legajos coinciden`
+      : c.comparados === 1 ? 'El legajo comparado coincide' : `Los ${c.comparados} legajos comparados coinciden`;
     renderVerdict(panel, {
       tone,
       title: c.comparados === 0
@@ -700,6 +748,10 @@ function renderResumen(panel, results) {
     ...(c?.soloGenerado || []).map(l => ({ who: `Legajo ${l}`,
       what: 'Está en los Tabulados y no en el reporte de Axton',
       why: 'si es una exclusión intencional de Axton, confirmá el criterio con el analista' })),
+    ...(c?.unaQuincena || []).map(l => ({ who: `Legajo ${l}`,
+      what: 'Sin comparar contra Axton: liquidó en una sola de las dos quincenas',
+      why: 'Axton muestra su único valor hora como «actual», sea de la quincena que sea. No se comparan el valor hora de la otra, el MOD ni la Baja. '
+        + 'Ese valor hora, el CBU, el Alta y el Neto coinciden' })),
   ]);
 
   // Las notas del reporte entero no son observaciones "de N legajos": van como
@@ -752,7 +804,7 @@ function renderPlanilla(container, results) {
   const { rows, control } = results;
 
   const conDifAxton  = new Set((control?.difs || []).map(d => d.legajo));
-  const soloGenerado = new Set(control?.soloGenerado || []);
+  const soloGenerado = new Set([...(control?.soloGenerado || []), ...(control ? incompletos(control) : [])]);   // los que no se cotejaron
   const difsPorLegajo = new Map((control?.difs || []).map(d => [d.legajo, d.campos.length]));
 
   const qAnterior = results.periodos.anterior.corta || 'quincena anterior';
@@ -841,13 +893,13 @@ const esMovimiento = r => r.alta === 'S' || r.baja === 'S' || r.modCbu === 'S';
 
 /**
  * La celda "vs Axton": cuántos campos difieren, `ok` si coincide, y `—` si ese
- * legajo no está en el reporte de Axton — no se comparó, que no es lo mismo que
- * coincidir.
+ * legajo no está en el reporte de Axton o no se comparó entero, que no es lo
+ * mismo que coincidir.
  */
 function celdaVsAxton(r, difsPorLegajo, control) {
   const n = difsPorLegajo.get(r.legajo);
   if (n) return `<span class="badge badge--warning">${n} dif${n === 1 ? '' : 's'}</span>`;
-  if (control.soloGenerado.includes(r.legajo)) return `<span class="text-muted">${SIN_DATO}</span>`;
+  if (control.soloGenerado.includes(r.legajo) || incompletos(control).includes(r.legajo)) return `<span class="text-muted">${SIN_DATO}</span>`;
   return '<span class="text-muted">ok</span>';
 }
 

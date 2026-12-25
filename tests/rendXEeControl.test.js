@@ -267,5 +267,26 @@ const baseMapping = () => ({
   assert('un Tabulado que no se pudo usar impide el verde', sinUsar.tier === 'warn', sinUsar.s);
 }
 
+// ── Un importe del Tabulado que no se puede leer no vale cero (D-184) ────────
+{
+  const { semaforoTierOf } = await import('./js/controls/semaforo.js');
+  const T = (leg, precio) => ({ ID_EMPLEADO: leg, APELLIDO_NOMBRE: 'SANGUINETTI JAVIER', '1003-SUELDO': precio });
+  const correr = (rep, tab) => {
+    const res = runRendXEe(rep.map(([Legajo, CostoTotal]) => ({ Legajo, CostoTotal })), tab, baseMapping());
+    const s = summarizeRendXEe(res);
+    return { res, s, tier: semaforoTierOf(s) };
+  };
+  for (const v of ['S/D', '#N/A']) {
+    const c = correr([['1', 100], ['2', 200]], [T('1', 100), T('1', v), T('2', 200)]);
+    assert(`${v} en una de dos liquidaciones: el calculado no se conoce y queda sin comparar, en amarillo`,
+      c.tier === 'warn' && c.s.unitsWithDiff === 0 && c.res.rows[0].calcTotal === null && c.res.rows[0].dif === null, c.s);
+    assert('…y el titular lo dice', /1 legajo con un importe del Tabulado que no se puede leer/.test(c.s.headline), c.s.headline);
+  }
+  assert('la celda vacía sigue valiendo como "no hay importe": cierra', correr([['1', 100]], [T('1', 100), T('1', '')]).tier === 'ok');
+  assert('si es el único empleado, no se comparó a nadie: «Sin controlar»', correr([['1', 100]], [T('1', 'S/D')]).tier === 'unchecked');
+  assert('el que sólo está en el Tabulado con un importe ilegible no desaparece',
+    correr([['2', 200]], [T('1', 'S/D'), T('2', 200)]).s.unitsWithDiff === 1);
+}
+
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail > 0) process.exit(1);

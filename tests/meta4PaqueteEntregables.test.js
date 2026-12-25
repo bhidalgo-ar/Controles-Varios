@@ -11,7 +11,7 @@ globalThis.document = { addEventListener: () => {} };
 globalThis.window   = { matchMedia: () => ({ matches: false }), addEventListener: () => {} };
 
 const {
-  armarPaquete, evaluarNecesidades, NECESIDADES,
+  armarPaquete: _armarPaquete, evaluarNecesidades, NECESIDADES,
   runM4pNovedades, runM4pForzados, runM4pDesglosada,
   summarizeM4pNovedades, summarizeM4pForzados, summarizeM4pDesglosada,
 } = await import('./js/controls/meta4Paquete.js');
@@ -29,7 +29,11 @@ function assert(desc, val, detalle) {
 
 // Cada corrida que arma este test pasa por la regla de `legajosAlerta` (tests/helpers/legajosAlerta.js).
 const { legajosAlertaIncoherente, corridasRevisadas } = await import('./tests/helpers/legajosAlerta.js');
-const revisar = (r) => {
+const { vigilar, sinDeclarar } = await import('./tests/helpers/tablasLeidas.js');
+const armarPaquete = (...a) => vigilar(_armarPaquete(...a));
+const revisar = (corrida) => {
+  const { res: r, tablas } = sinDeclarar(corrida);
+  if (tablas.length) assert(`${r.controlId} declara todas las tablas que lee`, false, tablas);
   const problema = legajosAlertaIncoherente(r);
   if (problema) assert(`legajosAlerta de ${r?.controlId || 'un control'} coincide con sus alertas`, false, problema);
   return r;
@@ -39,7 +43,7 @@ const fila = (legajo, pago, imput, columna, valor, extra = {}) => ({
   legajo, fec_pago: `${pago} 00:00:00`, fec_imputacion: `${imput} 00:00:00`, columna, valor: String(valor), ...extra,
 });
 const correr = (fn, tablas, { period = '2026-11', ...opts } = {}) =>
-  revisar(fn([], [], { paquete: armarPaquete(tablas, opts), period, carga: { tablas } }));
+  revisar(() => fn([], [], { paquete: armarPaquete(tablas, opts), period, carga: { tablas } }));
 const hist = (legs, empresa = 'A') => legs.map(l => ({ ID_EMPLEADO: l, FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: '', ID_EMPRESA: empresa }));
 const delLegajo = (r, l) => r.filas.filter(x => x.legajo === l);
 
@@ -95,7 +99,10 @@ const FORMULAS = [
   { ID_CONCEPTO: '2001', LONG_INFO: 'valor = base / 12 + @@74' },
   { ID_CONCEPTO: '1600', LONG_INFO: 'valor = #1600' },        // se nombra a sí mismo: no es "otro que la usa"
 ];
+/** Una norma cualquiera, sin total: la tabla viene siempre, y sin ella no se sigue la cadena de una novedad. */
+const NORMAS = [{ ID_CONCEPTO: '9000', SALIDA_TOTAL: '00', ID_TOTAL: '' }];
 const NOV_TABLAS = {
+  normas: NORMAS,
   conceptos: CONCEPTOS, rl_columnas: RL, formulas_vigentes: FORMULAS,
   acumulado_largo: [
     // 1: la novedad 1500 se liquidó en el SAC sobre bono (no en un concepto con su nombre).
@@ -161,6 +168,7 @@ const NOV_TABLAS = {
   // La novedad la usa un precio que no se guarda en el acumulado, y al precio lo usa el concepto que se paga
   // (guardia pasiva). El precio y otro intermedio se nombran entre sí: el recorrido tiene que cortar.
   const guardia = {
+    normas: NORMAS,
     conceptos: [...CONCEPTOS, { ID_CONCEPTO: '3100', NOMBRE_LARGO: 'INDICADOR GUARDIA', N_ACUMULADO: '' }, { ID_CONCEPTO: '3101', NOMBRE_LARGO: 'PRECIO GUARDIA', N_ACUMULADO: '' },
       { ID_CONCEPTO: '3102', NOMBRE_LARGO: 'GUARDIA', N_ACUMULADO: 'IMP_GUARDIA' }, { ID_CONCEPTO: '3103', NOMBRE_LARGO: 'AUXILIAR GUARDIA', N_ACUMULADO: '' }],
     rl_columnas: [...RL, { tabla: 'RL', columna: 'IMP_GUARDIA' }],
@@ -193,6 +201,23 @@ const NOV_TABLAS = {
   assert('09: …por la cadena no se llega al neto', delLegajo(alNeto, '2')[0]?.alerta && !delLegajo(alNeto, '2')[0].buscados.includes('9000') && !delLegajo(alNeto, '1')[0].alerta, delLegajo(alNeto, '2'));
   const { rl_columnas: _r, ...sinRl } = guardia;
   assert('09: …y sin la lista de columnas no se sigue: no se sabe cuál no se guarda', delLegajo(correr(runM4pNovedades, sinRl), '2')[0]?.alerta);
+
+  // La guardia también entra en un total, que tiene importe siempre. Cuáles son los totales lo dice `normas`: con la tabla cortada
+  // el control no corre, y sin ella no se sigue la cadena (D-184).
+  const conTotal = { ...guardia,
+    conceptos: [...guardia.conceptos, { ID_CONCEPTO: '5800', NOMBRE_LARGO: 'TOTAL REMUNERATIVO', N_ACUMULADO: 'IMP_REMUN' }],
+    rl_columnas: [...guardia.rl_columnas, { tabla: 'RL', columna: 'IMP_REMUN' }],
+    acumulado_largo: [...guardia.acumulado_largo, fila('2', '2026-11-28', '2026-11-01', 'IMP_REMUN', 1000)],
+    formulas_vigentes: [...guardia.formulas_vigentes, { ID_CONCEPTO: '5800', LONG_INFO: 'valor = #3101 + #1000' }] };
+  const conSuNorma = { ...conTotal, normas: [{ ID_CONCEPTO: '5800', SALIDA_TOTAL: '0', ID_TOTAL: '1' }] };
+  const { normas: _n, ...sinNormas } = conTotal;
+  const marcado = (t) => delLegajo(correr(runM4pNovedades, t), '2')[0]?.alerta;
+  assert('09: una novedad sin liquidar que por la cadena llega a un total no se da por liquidada', marcado(conSuNorma) === true);
+  assert('09: …tampoco si falta la tabla normas o vino vacía', marcado(sinNormas) === true && marcado({ ...conTotal, normas: [] }) === true);
+  const cortada = runM4pNovedades([], [], { paquete: armarPaquete(conTotal), period: '2026-11', carga: { tablas: conTotal, cortadas: { normas: 'la última fila está incompleta' } } });
+  assert('09: …y con normas cortada no corre', /la tabla normas llegó cortada/.test(cortada.error || ''), cortada.error);
+  const evN = evaluarNecesidades('m4p_novedades', { tablas: sinNormas }, armarPaquete(sinNormas), '2026-11');
+  assert('09: …y la pantalla dice qué cambia sin normas', evN.estado === 'listo_con_menos' && /no sabe qué conceptos son un total/.test(evN.sinMirar.join()), evN);
 
   // Sin las fórmulas vigentes no hay mapeo: no corre y dice qué falta.
   const { formulas_vigentes: _f, ...sinFormulas } = NOV_TABLAS;

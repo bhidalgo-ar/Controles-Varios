@@ -216,6 +216,9 @@ export function runAcumuladoresGanancias(primaryRows, _tabRows, mapping) {
   // note. Sólo se aceptan dos si son de empresas distintas.
   const legajoKeyOf = makeLegajoKey(mapping.legajoKeyMode);
   const filesByPeriod = new Map([...byPeriod].map(([period, rows]) => [period, splitFiles(rows)]));
+  const soloAcumulado = periods.flatMap(period => filesByPeriod.get(period)
+    .filter(file => file.rows.every(r => r.operacion === 'SUMA')).map(file => `${periodToLabel(period)} (${file.name})`));
+  if (soloAcumulado.length) return { error: errorDeSoloAcumulado(soloAcumulado) };
   const variasEmpresas = [...filesByPeriod.values()].some(files => files.length > 1);
   // Con más de una empresa, el mismo número de legajo en cada una son dos personas.
   const { nombres: otrasEmpresas, error: sinEmparejar } = nombrarOtrasEmpresas(filesByPeriod, legajoKeyOf);
@@ -886,6 +889,19 @@ function calcDoceava(mesBucket, CODES) {
   const total = g('brutoGanancias') + g('retribNoHabituales') + g('noRemGravado') + g('sacSegunda')
     - g('excluyeSac') - g('jubilacion') - g('obraSocial') - g('sindicato');
   return round2(total / 12);
+}
+
+/**
+ * El export repacumuladores trae sólo el acumulado al mes anterior: los valores del mes salen de otro export y se pegan abajo.
+ * Sin ellos no hay doceava y a DATOS le falta el mes: nada de lo que se arme sirve (D-185).
+ */
+function errorDeSoloAcumulado(cuales) {
+  const uno = cuales.length === 1;
+  return `${uno ? 'El crudo' : 'Los crudos'} de ${cuales.join(', ')} ${uno ? 'trae' : 'traen'} sólo el acumulado (Operacion = SUMA) y ningún valor del mes. `
+    + 'Sin esos valores el SAC teórico da cero y a DATOS le falta el mes. '
+    + `Falta el detalle de acumuladores por liquidación de ${uno ? 'ese mes' : 'esos meses'}: es otro export de Axton, con las columnas Liquidacion, Per. Liq, Acumulador, Per. Acu e Importe. `
+    + 'Pegá sus filas abajo del crudo (Legajo, Nro y Valor), con Operacion vacía, y volvé a subirlo. '
+    + 'Si en ese mes no se liquidó nada, pegá una sola fila, con un Legajo y un Nro de ese crudo y Valor 0.';
 }
 
 /**

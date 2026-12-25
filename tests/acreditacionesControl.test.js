@@ -66,6 +66,12 @@ assert('"SAC Julio 2026 (SAC 07-2026) (C)" → SAC', t('SAC Julio 2026 (SAC 07-2
 assert('"Bono extraordinario Julio 2026 (C)" → B', t('Bono extraordinario Julio 2026 (C)').code === 'B');
 assert('un tipo desconocido no se descarta: cae en fallback con etiqueta limpia',
   t('Reintegro especial Julio 2026 (Reintegros 07-2026) (C)').label === 'Reintegro especial');
+assert('"Anticipo SAC Junio 2026 (Anticipos SAC 06-2026) (C)" → Anticipo de SAC, no Anticipos de sueldo (D-185)',
+  t('Anticipo SAC Junio 2026 (Anticipos SAC 06-2026) (C)').label === 'Anticipo de SAC' && t('Anticipo de aguinaldo Diciembre 2026').code === 'ASAC');
+assert('un anticipo de sueldo o de vacaciones que nombra al SAC sólo en su descripción sigue siendo el mismo',
+  t('Anticipo de sueldo Junio 2026 (Sueldo y SAC) (C)').code === 'A' && t('Anticipo vacaciones Enero 2026 (SAC y vac) (C)').code === 'AV');
+assert('"Anticipo de sueldo + SAC" es un anticipo de sueldo; "SAC Anticipo" y "Anticipos S.A.C." son de SAC (D-185)',
+  t('Anticipo de sueldo + SAC Junio 2026 (C)').code === 'A' && t('SAC Anticipo Junio 2026 (C)').code === 'ASAC' && t('Anticipos S.A.C. Junio 2026 (C)').code === 'ASAC');
 assert('el orden de los anticipos es anterior al de las quincenas', t('Anticipo de sueldo').order < t('1er Quincena').order);
 assert('el orden de la liquidación final es el último de los conocidos',
   t('Liq. Final').order > t('Mensual c/sobregiro').order);
@@ -539,6 +545,41 @@ assert('summarize() de un error no rompe',
   const sv = ctrl.summarize(vieja);
   assert('una corrida vieja conserva su color y no inventa avisos',
     semaforoTierOf(sv, 2) === 'ok' && !/undefined|NaN/.test(JSON.stringify(sv)));
+}
+
+// ── Lo que baja: el CSV con la plata sin fecha, el .xlsx con sus totales escritos ──
+{
+  const { tablaDeListas, buildAcreditacionesWorkbook } = await import('./js/controls/acreditaciones.js');
+  const { toNum } = await import('./js/utils/currency.js');
+  for (const res of [results, ctrl.run(acredRows, [], { period: '2026-07', acreditacionesConfig: { splitByEmpresa: true } })]) {
+    const { headers, rows } = tablaDeListas(res);
+    assert('el CSV suma lo mismo que el archivo: las listas más lo que quedó sin asignar',
+      Math.abs(rows.reduce((s, r) => s + toNum(r.at(-1)), 0) - res.summary.totalAcreditado - res.summary.sinAsignarTotal) < 0.005);
+    assert('…con una fila «SIN ASIGNAR» por grupo, sin fecha y con su Listado',
+      rows.filter(r => r[0] === 'SIN ASIGNAR').length === res.sinAsignar.length && rows.every(r => r.length === headers.length)
+      && rows.some(r => r[0] === 'SIN ASIGNAR' && r.at(-2) === '950' && r.at(-3) === '' && r.at(-4) === ''));
+  }
+
+  // Un visor que no recalcula muestra el valor guardado al lado de la fórmula: tiene que estar y ser el bueno.
+  const { default: ExcelJS } = await import('exceljs');
+  globalThis.window = { ...globalThis.window, ExcelJS };
+  const wb = buildAcreditacionesWorkbook(results);
+  // Del modelo y no de `value`: ExcelJS no devuelve por ahí un resultado que es 0, aunque lo escribe en el archivo.
+  const valor = (c) => (c.formula ? c.model.result : c.value);
+  let sinValor = 0;
+  wb.eachSheet(ws => ws.eachRow(r => r.eachCell(c => { if (c.formula && typeof valor(c) !== 'number') sinValor++; })));
+  assert('ninguna fórmula del .xlsx queda sin su resultado', sinValor === 0, sinValor);
+  const hoja = wb.getWorksheet('CONTROL');
+  const cierre = {};
+  hoja.eachRow(r => { cierre[r.getCell(1).value] = valor(r.getCell(6)); });
+  const s = results.summary;
+  assert('…el de cada lista es su total', results.listas.every(l => cierre[l.n] === l.total));
+  assert('…y el del cierre, el de la pantalla', cierre['TOTAL ACREDITADO'] === s.totalAcreditado
+    && cierre['Sin asignar'] === s.sinAsignarTotal);
+  const con = { ...results, summary: { ...s, totalGeneral: s.totalAcreditado, totalOrigen: s.totalAcreditado, diferencia: s.sinAsignarTotal } };
+  let dif = null;
+  buildAcreditacionesWorkbook(con).getWorksheet('CONTROL').eachRow(r => { if (r.getCell(1).value === 'Diferencia') dif = valor(r.getCell(6)); });
+  assert('…incluida la diferencia contra el archivo', dif === s.sinAsignarTotal, dif);
 }
 
 console.log(`\n${ok} ✓  ${fail} ✗`);

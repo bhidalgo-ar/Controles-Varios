@@ -131,7 +131,7 @@ function correr({ recibos = EN_REGLA, tomado = TOMADO, archivos, conceptos = con
   assert('ni uno con un importe que no se puede leer', /no se pueden leer \(legajo 1/.test(leer(xlsx(ilegible)).error));
   assert('sólo lo acumulado de antes no es el mes', /nada del mes/.test(leer(xlsx([['Legajo', 'Nro', 'Acumulador', 'Operacion', 'Valor'], ['1', 1100, 'Bruto', 'SUMA', 5]])).error));
   const dos = leerCarpetaAxton([{ name: 'a.xlsx', bytes: acumuladores(TOMADO) }, { name: 'b.xlsx', bytes: acumuladores(TOMADO) }]);
-  assert('dos Reportes de Acumuladores no se suman: no dicen de qué mes son', dos.errores.length === 1 && /hay dos Reporte de Acumuladores/.test(dos.errores[0]) && dos.leidos.length === 1);
+  assert('dos Reportes de Acumuladores no se suman: no dicen de qué mes son', dos.errores.length === 1 && /hay dos Reporte de Acumuladores/.test(dos.errores[0]) && dos.leidos.length === 0 && dos.ganancias.acumuladores === null);
 }
 
 // ── A qué renglón va un concepto ────────────────────────────────────────────

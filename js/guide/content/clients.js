@@ -306,7 +306,7 @@ export const GUIDE_CLIENTS = {
     ],
     limits: [
       'No sabe qué neto pidió el cliente: parte del sueldo y del a cuenta de futuros aumentos que se liquidaron. Con el a cuenta mal calculado, el control puede cerrar igual.',
-      'El acuerdo no remunerativo y el tope quedan guardados de la corrida anterior. Si cambió la paritaria o el tope, actualizalos antes de ejecutar.',
+      'El acuerdo no remunerativo y el tope quedan guardados de la corrida anterior. Si cambiaron, actualizalos antes de ejecutar. Cargá el tope del mes: para el SAC usa la mitad, por los días del semestre.',
       'El básico vale si coincide con cualquier columna de la escala, aunque sea de otro mes. Uno suelto fuera de escala se lista sin cambiar el color; si es media categoría o más, no sale en verde.',
       'Un legajo sin neto, o una empresa donde no se encontró el neto o los legajos, queda sin controlar: el control no sale en verde y el titular lo dice.',
       'La comparación con el mes anterior sólo informa. Mira el neto teórico, no el pagado, y usa el acuerdo y el tope de este mes en los dos. Con varias empresas, sólo se compara la del primer Tabulado.',

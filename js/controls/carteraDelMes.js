@@ -27,8 +27,10 @@ export function estadoDelMes(resultados, hayCorrida) {
   const con = (t, f = () => true) => resultados.filter(r => r.tier === t && f(r)).length;
   // Un amarillo sin diferencias es uno que no comparó nada (D-107): no está «dentro del umbral».
   const comparo = (r) => (r.summary?.unitsWithDiff || 0) > 0;
-  const rojos = con('error'), dentro = con('warn', comparo), sinComparar = con('warn', r => !comparo(r)), sin = con('unchecked');
-  const que = [rojos && controles(rojos, 'con diferencias'), dentro && controles(dentro, 'dentro del umbral'),
+  // Y el que nunca llega al rojo (Vencimientos) puede estar muy por encima del umbral.
+  const avisa = (r) => r.summary?.semaforoCeiling === 'warn';
+  const rojos = con('error'), dentro = con('warn', r => comparo(r) && !avisa(r)), avisos = con('warn', r => comparo(r) && avisa(r)), sinComparar = con('warn', r => !comparo(r)), sin = con('unchecked');
+  const que = [rojos && controles(rojos, 'con diferencias'), dentro && controles(dentro, 'dentro del umbral'), avisos && controles(avisos, 'con avisos'),
     sinComparar && controles(sinComparar, 'sin comparar'), sin && controles(sin, 'sin controlar')].filter(Boolean)
     // La palabra «controles» va una sola vez.
     .map((t, i) => (i ? t.replace(/ control(es)?/, '') : t)).join(', ');

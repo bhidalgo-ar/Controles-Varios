@@ -13,6 +13,7 @@
 import { getClients, getInactiveClients, getControlConfigsForClient, getConfig } from '../db.js';
 import { normalizeTolerance } from '../controls/tolerance.js';
 import { DEFAULT_LEGAJO_KEY_MODE } from '../utils/legajo.js';
+import { dateSuffix } from '../utils/dates.js';
 import { leerBase, leerResto, SEED_SCHEMA_VERSION } from './importSeed.js';
 import { PARAMETROS_CONFIG_ID } from '../controls/meta4Parametros.js';
 import { sinPersonales } from './camposPersonales.js';
@@ -88,7 +89,7 @@ export async function buildSeedExport(updatedBy = 'admin') {
   return {
     schemaVersion: SEED_SCHEMA_VERSION,
     configVersion: (loadedMeta?.configVersion || 0) + 1,
-    updatedAt:     new Date().toISOString().slice(0, 10),
+    updatedAt:     dateSuffix().replace(/^(....)(..)/, '$1-$2-'),
     updatedBy,
     catalogs:      [],
     ...resto,

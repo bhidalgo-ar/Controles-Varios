@@ -179,6 +179,24 @@ function kpiLegajosCruzados(html) {
     executeCtaLabel(sinColumna) === '▶ Ejecutar 3 controles');
 }
 
+// ── 6 bis. Un Tabulado en memoria que ningún control elegido usa no se nombra, no se cuenta y no se guarda ───
+{
+  const { executeCtaLabel, runFilesToSave, runFilesUsed } = await import('./js/ui/controlsWizard.js');
+  const rend = (fileName, cc) => ({ fileType: 'rend_file', fileName, parsedRows: [{ CC: cc }], mapping: {} });
+  const state = (selectedControls, controlFiles) => ({ selectedControls, controlFiles, client: {}, tab: tabFile });
+  const solo = state(['rend_vs_asiento'], { rend_vs_asiento: { rend: rend('REND.xlsx', 'C1') } });
+  assert('el botón no dice legajos de un Tabulado que no se usa', executeCtaLabel(solo) === '▶ Ejecutar 1 control');
+  assert('tampoco figura entre los archivos usados', runFilesUsed(solo).map(f => f.fileName).join() === 'REND.xlsx');
+  assert('ni se guarda con la corrida', runFilesToSave(solo).map(f => f.fileType).join() === 'rend_file');
+
+  const mixta = state(['rend_vs_tabu', 'rend_vs_asiento'], { rend_vs_tabu: { rend: rend('REND uno.xlsx', 'C1') }, rend_vs_asiento: { rend: rend('REND dos.xlsx', 'C2') } });
+  assert('en una corrida mixta el Tabulado sí va', runFilesUsed(mixta)[0].fileName === 'tabulado.xlsx' && /sobre 4 legajos/.test(executeCtaLabel(mixta)));
+  assert('dos archivos distintos del mismo tipo se guardan los dos',
+    runFilesToSave(mixta).map(f => f.fileName).join() === 'tabulado.xlsx,REND uno.xlsx,REND dos.xlsx');
+  mixta.controlFiles.rend_vs_asiento = mixta.controlFiles.rend_vs_tabu;
+  assert('el mismo archivo en dos controles, una sola vez', runFilesToSave(mixta).length === 2);
+}
+
 // ── 7. parseMetadata.totalRows sigue significando filas ──────────────────────
 {
   assert('el dato del parser no cambió de significado: 5 filas',

@@ -24,6 +24,7 @@ import {
   mergeFor,
   isAcceptedFile,
   fileFormatFor,
+  loArmoLaApp,
   mismoReporteQue,
 } from './fileTypes.js';
 import { icon } from './icons.js';
@@ -67,12 +68,42 @@ const enPantalla = (container) => (container.isConnected || !container.dataset.h
 /**
  * Le entrega archivos a un casillero ya montado, como si se los hubieran soltado encima.
  * `elegido`: el analista ya dijo que es éste, así que no se le vuelve a preguntar por la sigla del nombre.
+ * `reemplaza`: en un casillero que junta varios, los nombres de los que éstos vienen a cambiar. Los demás quedan.
  */
-export function entregarArchivos(container, files, { elegido = false } = {}) {
+export function entregarArchivos(container, files, { elegido = false, reemplaza = [] } = {}) {
   const el = enPantalla(container);
   // Un renglón opcional está plegado hasta que se lo piden, y ahí recién se arma: que se abra antes de recibir.
   el.dispatchEvent(new CustomEvent('llega-archivo'));
-  receptores.get(el)?.(files, { elegido });
+  receptores.get(el)?.(files, { elegido, reemplaza });
+}
+
+// Los que armó la propia app y alguien dijo que igual se usan: no se vuelve a preguntar por ellos.
+const usarIgual = new WeakSet();
+const DE_LA_APP = {
+  autor:  'lo armó esta app, no es el archivo del cliente.',
+  nombre: 'se llama como los que arma esta app. Fijate que sea el del cliente.',
+};
+
+/**
+ * Corta con un error que se entiende si el archivo no trae nada que leer. Sin esto se pedía elegir columnas que no hay.
+ * Los formatos sin columnas para elegir los revisa su propio lector. Exportada para `tests/lecturaComun.test.js`.
+ */
+export function revisarQueTraigaDatos(fileType, { headers, preview }) {
+  const campos = fieldsFor(fileType).length;
+  if (!campos) return;
+  const conTitulo = headers.filter(h => h && !/^__EMPTY(_\d+)?$/.test(h)).length;
+  if (!conTitulo && !preview?.length) throw new Error('El archivo está vacío. Volvé a bajarlo.');
+  if (!conTitulo) throw new Error('La primera fila no trae los títulos de las columnas. Fijate que sea el reporte que corresponde.');
+  if (campos > 1 && headers.length < 2) throw new Error('Trae una sola columna, así que no parece una planilla. Fijate que sea el reporte que corresponde.');
+  if (!preview?.length) throw new Error('Trae los títulos pero ninguna fila. Volvé a bajarlo.');
+}
+
+/** Los títulos y las primeras filas, o un error que dice por qué no se puede leer. */
+function leerEncabezados(fileType, arrayBuffer) {
+  if (arrayBuffer.byteLength === 0) throw new Error('El archivo está vacío (pesa 0 bytes). Volvé a bajarlo.');
+  const leido = detectHeadersFor(fileType, arrayBuffer);
+  revisarQueTraigaDatos(fileType, leido);
+  return leido;
 }
 
 /** En qué está un casillero: 'vacio' | 'leyendo' | 'preguntando' | 'cargado' | 'error'. */
@@ -145,9 +176,18 @@ export async function initFileUploadStep(container, { clientCode, fileType, exis
 
     renderLoadingProgress(container, 'parsing', 0, { fileName: file.name });
 
+    const deLaApp = loArmoLaApp(fileType, file.name, arrayBuffer);
+    if (deLaApp && !usarIgual.has(file)) {
+      const usarlo = await new Promise(seguir => renderDeLaAppWarning(container, file, deLaApp, { onKeep: () => seguir(true), onOther: () => seguir(false) }));
+      if (!sigue()) return;
+      if (!usarlo) { vaciar(); return; }
+      usarIgual.add(file);
+      renderLoadingProgress(container, 'parsing', 0, { fileName: file.name });
+    }
+
     let headers, preview;
     try {
-      ({ headers, preview } = detectHeadersFor(fileType, arrayBuffer));
+      ({ headers, preview } = leerEncabezados(fileType, arrayBuffer));
     } catch (err) {
       renderError(container, `No se pudo leer el ${fileFormatFor(fileType).corto}: ${err.message}`,
         vaciar);
@@ -161,7 +201,7 @@ export async function initFileUploadStep(container, { clientCode, fileType, exis
       renderLoadingProgress(container, 'parsing', 0, { fileName: file.name });
       try {
         const result = parseFor(fileType, arrayBuffer, null);
-        const data = { ...result, mapping: {}, fileName: file.name, fileType, siglaMismatch };
+        const data = { ...result, mapping: {}, fileName: file.name, fileType, siglaMismatch, deLaApp };
         renderAlreadyLoaded(
           container,
           data,
@@ -207,7 +247,7 @@ export async function initFileUploadStep(container, { clientCode, fileType, exis
         // desaparece al confirmar el mapeo — sigue visible en el casillero
         // cargado, que es donde el analista lo va a volver a ver antes de
         // ejecutar (D-036: avisa, no traba).
-        const data = { ...result, mapping, fileName: file.name, fileType, headers, preview, arrayBuffer, clientCode, siglaMismatch };
+        const data = { ...result, mapping, fileName: file.name, fileType, headers, preview, arrayBuffer, clientCode, siglaMismatch, deLaApp };
 
         renderAlreadyLoaded(
           container,
@@ -331,26 +371,51 @@ export function correccionPara({ antes, ahora }, mapping, headers) {
   return { mapping: cambian.length ? nuevo : null, noTrae: tocan.filter(k => !cambian.includes(k)).map(k => ahora[k]) };
 }
 
-const avisarCorreccion = (detail) => document.dispatchEvent(new CustomEvent('columnas-corregidas', { detail }));
+// Las correcciones de esta sesión, y cuántas había cuando se leyó cada archivo: el de un control que estaba destildado
+// no las oyó, y las toma al volver a la pantalla.
+const correcciones = [];
+const correccionesVistas = new WeakMap();
+/** Un archivo que vuelve con su corrida queda con las columnas que usó: lo que se corrigió después no le toca (D-184). */
+export const darCorreccionesPorVistas = (data) => { if (data) correccionesVistas.set(data, correcciones.length); };
+const avisarCorreccion = (detail) => {
+  const { clientCode, fileType, antes, ahora } = detail;
+  correcciones.push({ clientCode, fileType, antes, ahora });
+  document.dispatchEvent(new CustomEvent('columnas-corregidas', { detail }));
+};
 
 /** Un archivo ya cargado que sigue las correcciones que se hacen en otro casillero del mismo reporte. */
 function seguirCorrecciones(container, { clientCode, fileType, fileName, sigue, mapping, headers, aplicar }) {
-  const oir = async ({ detail }) => {
-    if (!sigue()) { document.removeEventListener('columnas-corregidas', oir); return; }
-    if (detail.container === container || detail.clientCode !== clientCode) return;
-    if (detail.fileType !== fileType && !mismoReporteQue(fileType).includes(detail.fileType)) return;
-    const r = correccionPara(detail, mapping(), headers());
-    if (r.noTrae.length) showToast(`«${fileName()}» no trae la columna «${r.noTrae[0]}»: fijate qué columnas usa.`, 'warning');
-    if (!r.mapping) return;
+  const meToca = (d) => d.clientCode === clientCode && (d.fileType === fileType || mismoReporteQue(fileType).includes(d.fileType));
+  const seguir = async (nuevas) => {
+    let corregido = null;
+    const noTrae = [];
+    for (const c of nuevas) {
+      const r = correccionPara(c, corregido || mapping(), headers());
+      corregido = r.mapping || corregido;
+      noTrae.push(...r.noTrae);
+    }
+    if (noTrae.length) showToast(`«${fileName()}» no trae la columna «${noTrae[0]}»: fijate qué columnas usa.`, 'warning');
+    if (!corregido) return;
     try {
-      if (detail.fileType !== fileType && await getFileProfile(clientCode, fileType)) await saveFileProfile(clientCode, fileType, r.mapping);
-      aplicar(r.mapping);
+      if (nuevas.some(c => c.fileType !== fileType) && await getFileProfile(clientCode, fileType)) await saveFileProfile(clientCode, fileType, corregido);
+      aplicar(corregido);
       showToast(`También corregí la columna en «${fileName()}», que usaba la misma.`, 'info');
     } catch (err) {
       showToast(`«${fileName()}» sigue con las columnas de antes: ${err.message}`, 'danger');
     }
   };
+  const oir = async ({ detail }) => {
+    if (!sigue()) { document.removeEventListener('columnas-corregidas', oir); return; }
+    if (detail.container !== container && meToca(detail)) await seguir([detail]);
+  };
   document.addEventListener('columnas-corregidas', oir);
+  /** Las que se hicieron mientras este archivo no estaba en pantalla. Después de que el paso termine de dibujarse: puede redibujarlo. */
+  return (data) => queueMicrotask(() => {
+    if (!sigue()) return;
+    const perdidas = correcciones.slice(correccionesVistas.get(data) ?? correcciones.length).filter(meToca);
+    correccionesVistas.set(data, correcciones.length);
+    if (perdidas.length) seguir(perdidas);
+  });
 }
 
 /**
@@ -491,6 +556,14 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
   const refFileName = () => entries[0]?.fileName || '';
   // En el casillero y no en un aviso que se va solo: el control correría sin ese archivo y no quedaría dicho.
   const noSeLeyo = (file, err) => rejected.push({ fileName: file.name, motivo: err.message });
+  /** Lee el archivo, o lo deja afuera y dicho si lo armó la propia app. */
+  const abrir = async (file) => {
+    const arrayBuffer = await readFileAsArrayBuffer(file);
+    const deLaApp = loArmoLaApp(fileType, file.name, arrayBuffer);
+    if (!deLaApp || usarIgual.has(file)) return { arrayBuffer, deLaApp };
+    rejected.push({ fileName: file.name, file, deLaApp });
+    return null;
+  };
 
   const commit = (newEntries) => {
     entries = newEntries;
@@ -521,24 +594,26 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
       rejected,
       siglaMismatch: sinSigla.length > 0,
       sinSigla,
+      deLaApp: entries.find(e => e.deLaApp)?.deLaApp || null,
       ...(needsMapping ? { headers: refHeaders, preview: refPreview, clientCode } : {}),
     };
+    correccionesVistas.set(data, correcciones.length);
     render(data);
     onComplete(data);
   };
 
-  const parseEntry = (file, arrayBuffer, map) => {
+  const parseEntry = (file, { arrayBuffer, deLaApp }, map) => {
     const { parsedRows, parseMetadata } = parseFor(fileType, arrayBuffer, map);
     return needsMapping
-      ? { fileName: file.name, parsedRows, parseMetadata, arrayBuffer }
-      : { fileName: file.name, parsedRows, parseMetadata };
+      ? { fileName: file.name, parsedRows, parseMetadata, deLaApp, arrayBuffer }
+      : { fileName: file.name, parsedRows, parseMetadata, deLaApp };
   };
 
   // De a una tanda por vez: dos que llegan juntas compartirían las columnas de referencia y se pisarían.
   let cola = Promise.resolve();
   let sinTerminar = 0;   // tandas que faltan leer: mientras haya, el casillero no se da por cargado
-  const addFiles = (fileList) => {
-    if (enPantalla(container) !== container) { entregarArchivos(container, [...fileList]); return; }
+  const addFiles = (fileList, { reemplaza = [] } = {}) => {
+    if (enPantalla(container) !== container) { entregarArchivos(container, [...fileList], { reemplaza }); return; }
     const files = [...fileList].filter(f => {
       if (!isAcceptedFile(fileType, f)) {
         showToast(`"${f.name}" no es ${fileFormatFor(fileType).noun}. Se lo ignoró.`, 'warning');
@@ -547,9 +622,17 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
       return true;
     });
     if (files.length === 0) return;
+    const quedan = entries.filter(e => !reemplaza.includes(e.fileName));
+    if (quedan.length < entries.length) {
+      // Sacar puede redibujar el paso: los nuevos van al casillero que quede en pantalla.
+      rejected = [];
+      commit(quedan);
+      entregarArchivos(container, files);
+      return;
+    }
     if (!preguntando) renderLoadingProgress(container, 'parsing');
     // Los avisos de la carga anterior se van; los de una tanda que llegó pegada a ésta, no.
-    if (!preguntando && !sinTerminar) rejected = [];
+    if (!preguntando && !sinTerminar) rejected = rejected.filter(r => files.some(f => usarIgual.has(f)) && !files.includes(r.file));
     sinTerminar++;
     cola = cola.then(() => leer(files)).catch(err => () => {
       preguntando = false; enEspera = [];
@@ -564,7 +647,8 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
       const newEntries = [];
       for (const file of files) {
         try {
-          newEntries.push(parseEntry(file, await readFileAsArrayBuffer(file)));
+          const abierto = await abrir(file);
+          if (abierto) newEntries.push(parseEntry(file, abierto));
         } catch (err) {
           noSeLeyo(file, err);
         }
@@ -577,10 +661,11 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
     const accepted = [];
     let pendingRefName = refFileName() || enEspera[0]?.file.name || '';
     for (const file of files) {
-      let arrayBuffer, headers, preview;
+      let abierto, headers, preview;
       try {
-        arrayBuffer = await readFileAsArrayBuffer(file);
-        ({ headers, preview } = detectHeadersFor(fileType, arrayBuffer));
+        abierto = await abrir(file);
+        if (!abierto) continue;
+        ({ headers, preview } = leerEncabezados(fileType, abierto.arrayBuffer));
       } catch (err) {
         noSeLeyo(file, err);
         continue;
@@ -594,7 +679,7 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
           continue;
         }
       }
-      accepted.push({ file, arrayBuffer, headers, preview });
+      accepted.push({ file, abierto, headers, preview });
     }
 
     // Con el formulario abierto no se toca la pantalla: borraría lo que el analista ya contestó.
@@ -610,9 +695,9 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
 
     const parseAll = (map) => {
       const newEntries = [];
-      for (const { file, arrayBuffer } of enEspera) {
+      for (const { file, abierto } of enEspera) {
         try {
-          newEntries.push(parseEntry(file, arrayBuffer, map));
+          newEntries.push(parseEntry(file, abierto, map));
         } catch (err) {
           noSeLeyo(file, err);
         }
@@ -684,6 +769,7 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
   function mostrarRechazados() {
     container.querySelector('[data-multi-rechazados]')?.remove();
     container.insertAdjacentHTML('afterbegin', `<div data-multi-rechazados>${rejectedHtml()}</div>`);
+    escucharUsarIgual(container.querySelector('[data-multi-rechazados]'), rejected, addFiles);
   }
 
   // Cambiar las columnas con archivos ya cargados: se vuelven a leer todos con
@@ -713,7 +799,7 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
     });
   };
 
-  if (needsMapping) seguirCorrecciones(container, {
+  const ponerAlDia = needsMapping && seguirCorrecciones(container, {
     clientCode, fileType, sigue: () => container.isConnected && enPantalla(container) === container,
     fileName: () => (entries.length === 1 ? entries[0].fileName : fileTypeLabel(fileType)), mapping: () => (entries.length ? mapping : null), headers: () => refHeaders || [],
     aplicar: (nuevo) => {
@@ -730,10 +816,10 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
   function rejectedHtml() {
     return rejected.map(r => `
       <div class="alert alert--danger" data-multi-rejected style="margin-bottom:var(--sp-2);padding:var(--sp-2) var(--sp-3);font-size:var(--text-sm);">
-        <div>✕ <strong>${escHtml(r.fileName)}</strong> no se sumó: ${r.motivo ? `no se pudo leer. ${escHtml(r.motivo)}` : `sus columnas no son las mismas que las de
+        <div>✕ ${r.deLaApp ? deLaAppHtml(r) : `<strong>${escHtml(r.fileName)}</strong> no se sumó: ${r.motivo ? `no se pudo leer. ${escHtml(r.motivo)}` : `sus columnas no son las mismas que las de
         <strong>${escHtml(r.refName)}</strong>. En la columna ${r.position} se esperaba
         «${escHtml(colName(r.expected))}» y vino «${escHtml(colName(r.found))}».
-        Todos los archivos de esta casilla tienen que traer las mismas columnas, en el mismo orden.`}</div>
+        Todos los archivos de esta casilla tienen que traer las mismas columnas, en el mismo orden.`}`}</div>
       </div>
     `).join('');
   }
@@ -851,6 +937,7 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
       fileInput.value = '';
     });
     container.querySelector('#js-multi-remap')?.addEventListener('click', remap);
+    escucharUsarIgual(container, rejected, addFiles);
 
     // Soltar archivos vale en todo el casillero, no sólo sobre el botón: con
     // archivos ya cargados, "+ Sumar" es un botón chico y el gesto natural es
@@ -883,6 +970,7 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
 
   render(existingData);
   if (entries.length > 0) onComplete(existingData);
+  if (entries.length > 0 && ponerAlDia) ponerAlDia(existingData);
 }
 
 // ── Carga múltiple de Acumuladores (Axton) ────────────────────────────────────
@@ -922,6 +1010,7 @@ function initAcumuladoresMultiUpload(container, { fileType, existingData, onComp
         : `${entries.length} archivos · ${parsedRows.length} filas`,
       entries,
       noLeidos,
+      deLaApp: entries.find(e => e.deLaApp)?.deLaApp || null,
     };
     render(data);
     onComplete(data);
@@ -939,14 +1028,16 @@ function initAcumuladoresMultiUpload(container, { fileType, existingData, onComp
     if (files.length === 0) return;
 
     renderLoadingProgress(container, 'parsing');
-    if (!sinTerminar) noLeidos = [];
+    if (!sinTerminar) noLeidos = noLeidos.filter(r => files.some(f => usarIgual.has(f)) && !files.includes(r.file));
     sinTerminar++;
     const newEntries = [];
     for (const file of files) {
       try {
         const arrayBuffer = await readFileAsArrayBuffer(file);
+        const deLaApp = loArmoLaApp(fileType, file.name, arrayBuffer);
+        if (deLaApp && !usarIgual.has(file)) { noLeidos.push({ fileName: file.name, file, deLaApp }); continue; }
         const { parsedRows, parseMetadata } = parseFor(fileType, arrayBuffer);
-        newEntries.push({ fileName: file.name, period: inferPeriodFromFileName(file.name), parsedRows, parseMetadata });
+        newEntries.push({ fileName: file.name, deLaApp, period: inferPeriodFromFileName(file.name), parsedRows, parseMetadata });
       } catch (err) {
         noLeidos.push({ fileName: file.name, motivo: err.message });
       }
@@ -989,7 +1080,7 @@ function initAcumuladoresMultiUpload(container, { fileType, existingData, onComp
       : '';
 
     container.innerHTML = `
-      ${noLeidos.map(r => `<div class="alert alert--danger" data-multi-rejected style="margin-bottom:var(--sp-2);padding:var(--sp-2) var(--sp-3);font-size:var(--text-sm);"><div>✕ <strong>${escHtml(r.fileName)}</strong> no se sumó: no se pudo leer. ${escHtml(r.motivo)}</div></div>`).join('')}
+      ${noLeidos.map(r => `<div class="alert alert--danger" data-multi-rejected style="margin-bottom:var(--sp-2);padding:var(--sp-2) var(--sp-3);font-size:var(--text-sm);"><div>✕ ${r.deLaApp ? deLaAppHtml(r) : `<strong>${escHtml(r.fileName)}</strong> no se sumó: no se pudo leer. ${escHtml(r.motivo)}`}</div></div>`).join('')}
       ${entries.length ? `<div style="display:flex;flex-direction:column;gap:var(--sp-2);margin-bottom:var(--sp-2);">${entriesHtml}</div>${warningHtml}${parserWarningsHtml(data?.parseMetadata?.warnings)}` : ''}
       <div class="file-drop" id="js-acum-drop">
         <div class="file-drop__icon">${icon('carpeta')}</div>
@@ -1004,6 +1095,7 @@ function initAcumuladoresMultiUpload(container, { fileType, existingData, onComp
     const dropZone  = container.querySelector('#js-acum-drop');
     const fileInput = container.querySelector('#js-acum-file-input');
 
+    escucharUsarIgual(container, noLeidos, addFiles);
     dropZone.addEventListener('click', () => fileInput.click());
     fileInput.addEventListener('change', (e) => {
       if (e.target.files.length) addFiles(e.target.files);
@@ -1254,6 +1346,38 @@ function renderSiglaWarning(container, file, fileType, { onKeep, onOther }) {
   `;
   container.querySelector('#js-sigla-keep').addEventListener('click', onKeep);
   container.querySelector('#js-sigla-other').addEventListener('click', onOther);
+}
+
+/** El archivo lo armó la propia app: el control compararía contra sí mismo. Se pregunta, no se rechaza. */
+function renderDeLaAppWarning(container, file, motivo, { onKeep, onOther }) {
+  marcar(container, 'preguntando');
+  container.innerHTML = `
+    <div class="dropzone dropzone--warn" data-dz-de-la-app>
+      <span class="dropzone__icon" aria-hidden="true">⚠</span>
+      <div class="dropzone__body">
+        <div class="dropzone__title">Este archivo ${escHtml(DE_LA_APP[motivo])}</div>
+        <div class="dropzone__file">${escHtml(file.name)}</div>
+      </div>
+      <div class="dropzone__actions">
+        <button type="button" class="btn btn--secondary btn--sm" data-de-la-app-usar>Usarlo igual</button>
+        <button type="button" class="btn btn--ghost btn--sm" data-de-la-app-otro>Elegir otro</button>
+      </div>
+    </div>
+  `;
+  container.querySelector('[data-de-la-app-usar]').addEventListener('click', onKeep);
+  container.querySelector('[data-de-la-app-otro]').addEventListener('click', onOther);
+}
+
+/** Lo mismo en un casillero que junta varios: el archivo queda afuera hasta que alguien diga que se usa. */
+const deLaAppHtml = (r) => `<strong>${escHtml(r.fileName)}</strong> no se sumó: ${escHtml(DE_LA_APP[r.deLaApp])}
+  <button type="button" class="ctrl-link" data-de-la-app-sumar="${escHtml(r.fileName)}">Usarlo igual</button>`;
+
+function escucharUsarIgual(container, afuera, sumar) {
+  container.querySelectorAll('[data-de-la-app-sumar]').forEach(btn => btn.addEventListener('click', () => {
+    const { file } = afuera.find(r => r.deLaApp && r.fileName === btn.dataset.deLaAppSumar);
+    usarIgual.add(file);
+    sumar([file]);
+  }));
 }
 
 /**
@@ -1599,6 +1723,7 @@ function renderAlreadyLoaded(container, existingData, onReplace, onComplete) {
           ${existingData.siglaMismatch
             ? `<span class="dropzone__warnchip" title="El nombre del archivo no trae la sigla de este reporte. Lo estás usando igual.">sigla no coincide</span>`
             : ''}
+          ${existingData.deLaApp === 'autor' ? '<span class="dropzone__warnchip">lo armó esta app</span>' : ''}
         </div>
       </div>
       <button class="btn btn--ghost btn--sm" id="js-replace-btn">Cambiar</button>
@@ -1612,7 +1737,7 @@ function renderAlreadyLoaded(container, existingData, onReplace, onComplete) {
 
   if (canRemap) {
     const raiz = container.firstElementChild;
-    seguirCorrecciones(container, {
+    const ponerAlDia = seguirCorrecciones(container, {
       clientCode: dataClientCode, fileType, fileName: () => fileName, sigue: () => raiz.isConnected, mapping: () => mapping, headers: () => headers,
       aplicar: (nuevo) => renderAlreadyLoaded(container, { ...existingData, ...parseFor(fileType, arrayBuffer, nuevo), mapping: nuevo }, onReplace, onComplete),
     });
@@ -1658,6 +1783,7 @@ function renderAlreadyLoaded(container, existingData, onReplace, onComplete) {
         btn.textContent = '✓ Aplicar cambios';
       }
     });
+    ponerAlDia(existingData);
   }
 }
 
