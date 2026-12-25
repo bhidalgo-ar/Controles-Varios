@@ -594,6 +594,14 @@ assertThrows('un totalizador sin la columna Importe corta nombrándola',
   const noSuma = xlsxDe('Liquidaciones.20260728.035742.6', [[...FICHA, ...VALORES], ...recibos.map(r => [r[0], r[1], ...valores(r).map((v, i) => (i === 4 ? v + 1000 : v))])]);
   assertThrows('y si los conceptos no suman los totales, tampoco', () => readTabAxton(noSuma), 'no da el Bruto');
 
+  // El concepto «Redondeo» es exento y no todos los diseños lo traen: a cada recibo le faltan centavos en el Exento.
+  const sinRedondeo = (resto) => xlsxDe('Liquidaciones.20260728.035742.6', [[...FICHA, ...VALORES], ...recibos.map(r => [r[0], r[1], ...valores(r).map((v, i) => (i === 1 || i === 3 ? v + resto : v))])]);
+  const redondeado = readTabAxton(sinRedondeo(0.54));
+  assert('si al Exento le faltan centavos en todos los recibos (el «Redondeo» no vino), se lee igual', redondeado.parsedRows.length === 3 && redondeado.parsedRows[0].exento_imp === 5000.54);
+  assert('…y lo avisa', redondeado.parseMetadata.avisos.some(a => /En 3 recibos los conceptos dan menos que el Exento/.test(a)), redondeado.parseMetadata.avisos);
+  assertThrows('…si sobran centavos, no', () => readTabAxton(sinRedondeo(-0.54)), 'no da el Bruto');
+  assertThrows('…y si le falta un peso o más, no', () => readTabAxton(sinRedondeo(1)), 'no da el Bruto');
+
   // Un recibo que no cierra se deja pasar, y se dice cuál, sólo si otros cuatro prueban las columnas. Los que están en cero no prueban nada.
   const OTROS = [['4', 'SILVA SANTIAGO', 180000, 0, 30600], ['5', 'ERVITI WALTER', 190000, 0, 32300]];
   const conUnoMal = (rs) => xlsxDe('Liquidaciones.20260728.035742.6', [[...FICHA, ...VALORES], ...rs.map((r, n) => [r[0], r[1], ...valores(r).map((v, i) => (n === 0 && i === 4 ? v + 1000 : v))])]);

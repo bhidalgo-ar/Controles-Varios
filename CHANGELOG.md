@@ -9,11 +9,19 @@
 
 ### fix(paquete-meta4): Contribuciones con dos zonas, la cuota sindical de las bajas y el SAC sobre acuerdos — 2026-12-25
 
-Apareció en diciembre de un cliente de 437 legajos (D-203). Contribuciones baja de 423 marcados a 11, y Aportes sobre SAC de 101 a 5.
+Apareció en diciembre de un cliente de 437 legajos (D-204). Contribuciones baja de 423 marcados a 11, y Aportes sobre SAC de 101 a 5.
 
 - **Contribuciones:** si en la base conviven dos porcentajes y los dos cambian, sale un solo aviso con cada grupo. Con legajo quedan el que cambió a otro valor, el que se quedó en el anterior y el que tiene cargado uno distinto. Un grupo de menos de 5 personas sigue saliendo con cada legajo. Los que tienen cargado otro valor en su empresa salen con su legajo o, si son 5 o más, en un aviso propio.
 - **Contribuciones, cuota sindical:** en una baja que se paga después del egreso vale el último sindicato que tuvo, si se cerró el mismo día que el convenio.
 - **Aportes sobre SAC:** si la fórmula del cliente suma el SAC sobre acuerdos no remunerativos a la base, el control acepta la base con él o sin él, y dice en cuántos legajos entró y en cuántos no.
+
+### fix(axton): dos formatos que la app rechazaba, el listado de acreditación en grilla y el Tabulado sin «Redondeo» — 2026-12-25
+
+- **Listado de acreditación en grilla:** el que sale con los encabezados pegados (NetoAcreditar, CBanCBU, PrdNombre) se reconoce y se lee en el Paquete de Axton.
+  Es el que guardan varios equipos como «Control de acreditación». Si no dice de qué mes es, se avisa. Probado con 29 archivos: cierran los 25 que traen un total.
+- **SIRADIG:** lo aportado a una caja profesional o provincial ya no sale como falta de importar. Axton lo guarda en «Aportes voluntarios afjp» (2F5).
+- **Tabulado de sólo importes:** se acepta aunque al Exento de cada recibo le falten centavos, que son el concepto «Redondeo» que ese diseño no trae, y lo
+  avisa (D-203). El Paquete de Axton le sigue pidiendo la columna de la liquidación, para saber de qué mes es.
 
 ### fix(paquete-meta4): la final que salteó el sueldo del mes se explica con el importe correcto — 2026-12-25
 

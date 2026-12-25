@@ -139,6 +139,8 @@ const NO_CONCEPTOS = ['TOTAL -', 'TOTAL', 'LSD'];
 const TOL_TOTALES = 0.01;
 // La de un recibo, al probar que sus conceptos suman sus totales: son decenas de importes ya redondeados.
 const TOL_RECIBO = 0.05;
+// A los conceptos les puede faltar menos de un peso para dar el Exento: es el «Redondeo», que no todos los diseños del Tabulado traen.
+const TOL_REDONDEO = 1;
 
 /**
  * Lee un Tabulado de Axton (.xlsx real).
@@ -239,6 +241,7 @@ export function readTabAxton(arrayBuffer) {
   // ── Avisos ────────────────────────────────────────────────────────────────
   if (layout.importesProbados) {
     avisos.push('El Tabulado no trae la fila "Cant" / "Imp". Qué columna es el importe de cada concepto sale de los totales: es la que suma el Bruto, el Exento y las Retenciones de cada recibo.');
+    if (layout.recibosSinRedondeo) avisos.push(`En ${layout.recibosSinRedondeo} recibo${layout.recibosSinRedondeo > 1 ? 's' : ''} los conceptos dan menos que el Exento, por menos de un peso: suele ser el concepto «Redondeo», que este Tabulado no trae.`);
     const mal = layout.filasQueNoCierran;
     if (mal.length) {
       avisos.push(`${mal.length === 1 ? `En la fila ${mal[0]} los conceptos no suman` : `En ${mal.length} filas (${mal.slice(0, 5).join(', ')}${mal.length > 5 ? ', …' : ''}) los conceptos no suman`} `
@@ -470,7 +473,7 @@ export function layoutTabAxton({ sheetName, rows, maxCol }) {
     }
   }
 
-  return { filaEncabezado, filaSub, variante, importesProbados, filasQueNoCierran: probados?.noCierran || [], preambulo, colIdx, conceptos, totalizadores, columnasSinClasificar, columnasIgnoradas };
+  return { filaEncabezado, filaSub, variante, importesProbados, filasQueNoCierran: probados?.noCierran || [], recibosSinRedondeo: probados?.sinRedondeo || 0, preambulo, colIdx, conceptos, totalizadores, columnasSinClasificar, columnasIgnoradas };
 }
 
 /** Qué rango de códigos de Axton compone cada total del recibo. */
@@ -486,14 +489,14 @@ const RANGO_DEL_TOTAL = { bruto: [0, 500000], exento: [500000, 600000], retencio
 function subencabezadosProbados(rows, filaEncabezado, headers, colIdx, maxCol) {
   const deValor = headers.map((h, c) => c).filter(c => CONCEPTO_RE.test(headers[c]) || totalizadorDe(headers[c]));
   const deADos = deValor.filter(c => texto(headers[c + 1]) === '').length > deValor.length / 2;
-  const { prueban, noCierran } = sonImportes(rows, filaEncabezado, headers, colIdx, maxCol, deADos ? 1 : 0);
+  const { prueban, noCierran, sinRedondeo } = sonImportes(rows, filaEncabezado, headers, colIdx, maxCol, deADos ? 1 : 0);
   if (!prueban) return null;
   const subs = headers.map(() => '');
   for (const c of deValor) {
     subs[c] = deADos && texto(headers[c + 1]) === '' ? 'Cant' : 'Imp';
     if (subs[c] === 'Cant') subs[c + 1] = 'Imp';
   }
-  return { subs, noCierran };
+  return { subs, noCierran, sinRedondeo };
 }
 
 /** La mitad de los valores de concepto de un Tabulado de importes pasa largo este número; días, horas y porcentajes, no. */
@@ -511,7 +514,7 @@ function sonImportes(rows, filaEncabezado, headers, colIdx, maxCol, corrimiento)
   if (Object.values(totales).some(c => c < 0)) return { prueban: false, noCierran: [] };
   for (const k of Object.keys(totales)) totales[k] = columna(totales[k]);
   const conceptos = headers.map((h, c) => [columna(c), Number(h.match(CONCEPTO_RE)?.[1] ?? NaN)]).filter(([, n]) => !Number.isNaN(n));
-  let filas = 0;
+  let filas = 0, sinRedondeo = 0;
   const valores = [], noCierran = [];
   // El TOTAL GENERAL puede estar repetido arriba, pegado al encabezado: lo que no son recibos es lo que sigue al último.
   const ultimoTotal = rows.findLastIndex((r, f) => f > filaEncabezado && esFilaTotalGeneral(r, maxCol));
@@ -522,7 +525,10 @@ function sonImportes(rows, filaEncabezado, headers, colIdx, maxCol, corrimiento)
     const v = (c) => toNum(fila[c]) || 0;
     const mal = Object.entries(RANGO_DEL_TOTAL).some(([k, [desde, hasta]]) => {
       const suma = conceptos.reduce((t, [c, n]) => t + (n >= desde && n < hasta ? v(c) : 0), 0);
-      return Math.abs(suma - v(totales[k])) > TOL_RECIBO;
+      const falta = v(totales[k]) - suma;
+      const redondeo = k === 'exento' && falta > TOL_RECIBO && falta < TOL_REDONDEO;
+      if (redondeo) sinRedondeo++;
+      return !redondeo && Math.abs(falta) > TOL_RECIBO;
     });
     for (const [c, n] of conceptos) if (n < 700000 && v(c)) valores.push(Math.abs(v(c)));
     const neto = v(totales.bruto) + v(totales.exento) - v(totales.retenciones);
@@ -534,7 +540,7 @@ function sonImportes(rows, filaEncabezado, headers, colIdx, maxCol, corrimiento)
   const cierran = filas - noCierran.length;
   const prueban = cierran > 0 && noCierran.length <= Math.max(cierran >= 4 ? 1 : 0, filas / 100)
     && valores[Math.floor(valores.length / 2)] > MEDIANA_DE_IMPORTE;
-  return { prueban, noCierran };
+  return { prueban, noCierran, sinRedondeo };
 }
 
 // ── Firma del archivo ────────────────────────────────────────────────────────
