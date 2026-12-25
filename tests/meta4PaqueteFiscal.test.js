@@ -881,6 +881,8 @@ const HIST = [{ ID_EMPLEADO: '1', FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: ''
   const choca = conDias([['DIAS_SAC_1', 60], ['U_SAC_EGR_1', '1.0000']], 500000);
   assert('03: columna de 60 días y unidades de un semestre entero: no es diferencia pero avisa y el control no queda verde',
     !una(choca).alerta && una(choca).aviso && /también trae 60 \(columna DIAS_SAC_1\)/.test(una(choca).obs) && semaforoTierOf(summarizeM4pAportesSac(choca)) === 'warn', una(choca));
+  const deEgreso = conDias([['U_SAC_EGR_1', '0.6444'], ['DIAS_SAC_EGR_1', 30]], 322222.22);
+  assert('03: con las unidades, los días de egreso (30) no son una contradicción: Meta4 no los usa', !una(deEgreso).alerta && !una(deEgreso).aviso, una(deEgreso));
   const con1 = conDias([['DIAS_SAC_1', 1], ['U_SAC_EGR_1', '0.5000']], 2777.78);
   assert('03: si Meta4 topeó con la columna en 1 y las unidades dicen 90 días, avisa', !una(con1).alerta && una(con1).aviso && /también trae 90/.test(una(con1).obs), una(con1));
   const otroSem = conDias([['DIAS_SAC_1', 60], ['DIAS_SAC_2', 180]], 500000);

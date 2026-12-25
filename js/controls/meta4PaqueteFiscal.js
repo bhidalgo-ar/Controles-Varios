@@ -458,7 +458,7 @@ function fuentesDeDias(p, leg, period) {
       const suma = factor === 1 ? exacto : Math.round(exacto);
       const v = factor === 1 ? suma : Math.min(suma, DIAS_SEMESTRE);
       if (v > 0) {
-        opciones.push({ dias: v, exactos: Math.min(total * factor, DIAS_SEMESTRE), enUnidades: factor !== 1, fuente: texto(col) + otro + (unaVez ? `, igual en ${valores.length} pagas del mes: se cuenta una vez` : ''), tipo: tipo + otro,
+        opciones.push({ dias: v, exactos: Math.min(total * factor, DIAS_SEMESTRE), enUnidades: factor !== 1, deEgreso: col === diasEgr, fuente: texto(col) + otro + (unaVez ? `, igual en ${valores.length} pagas del mes: se cuenta una vez` : ''), tipo: tipo + otro,
           repetidos: suma > DIAS_SEMESTRE && valores.length > 1 ? { pagas: valores.length, suma } : null });
       }
     }
@@ -586,10 +586,11 @@ function runM4pAportesSacCalculo(_primaryRows, _tabRows, mapping) {
   /**
    * La paga trae los días en más de una columna, no coinciden y el tope cambia según cuál valga: aunque la base de Meta4
    * salga de una, se avisa. La columna en 1 de una final no cuenta: es un relleno (Finadiet, Lowsedo). Un día entre
-   * las unidades y los días tampoco: es el semestre de 181.
+   * las unidades y los días tampoco: es el semestre de 181. Y con las unidades no se miran los días de egreso, que en DLA y
+   * Carrier son los de una parte del semestre (30 en una baja de octubre) y Meta4 no los usa para el tope.
    */
   const avisarDiasDistintos = (fila, elegida, opciones, baseCon) => {
-    const otras = opciones.filter(o => o !== elegida && o.dias > 1 && (o.enUnidades === elegida.enUnidades || Math.abs(o.dias - fila.dias) > 1) && !igual(baseCon(o.dias), fila.baseEsp, Math.max(TOL_PESO, fila.tope / 2 * REDONDEO_UNIDADES)));
+    const otras = opciones.filter(o => o !== elegida && o.dias > 1 && !(elegida.enUnidades && o.deEgreso) && (o.enUnidades === elegida.enUnidades || Math.abs(o.dias - fila.dias) > 1) && !igual(baseCon(o.dias), fila.baseEsp, Math.max(TOL_PESO, fila.tope / 2 * REDONDEO_UNIDADES)));
     if (fila.alerta || !otras.length) return;
     Object.assign(fila, { aviso: true, diasDistintos: true, sugerencia: null,
       obs: `A confirmar: Meta4 topeó con ${cant(fila.dias)} días (${elegida.fuente}) y la paga también trae ${otras.map(o => `${cant(o.dias)} (${o.fuente})`).join(' y ')}. `

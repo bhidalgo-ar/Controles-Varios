@@ -6024,7 +6024,19 @@ topea por el semestre en que se paga o por el semestre al que corresponde?
 **Lo que se resigna:** una final con las unidades mal cargadas y la columna en 1 no se ve (la columna en 1 se toma como relleno). Tampoco un
 reingreso con la final pagada después del alta nueva y todo en el mismo mes, ni un día de diferencia entre las unidades y la columna de días.
 
-## D-180 — Contribuciones: un valor fijo pagado en partes, y el cambio general que no viene de un solo valor
+## D-181 — Paquete de Axton: qué exento lleva obra social se carga por cliente
+
+**Fecha:** 24/12/2026 · **Decidió:** Willy (tarjeta: «Sólo en POP»).
+
+La suspensión de POP (503818) es un exento que lleva aporte de obra social y no de jubilación (LCT art. 223 bis; lo valida un profesional). Axton no
+lo marca en ningún reporte. La lista valía para todos los clientes, por el nombre del concepto: era una suposición.
+
+**Regla:** la lista va por cliente (`EXENTOS_CON_OBRA_SOCIAL` en `js/controls/axtonPaquete.js`) y se carga sólo lo confirmado. Hoy, POP con 503818.
+
+**Lo que se resigna:** el cliente que tenga un concepto así sin cargar ve diferencias de obra social en Aportes con tope. Se prefiere eso a dar por
+buena una base que nadie confirmó.
+
+## D-182 — Contribuciones: un valor fijo pagado en partes, y el cambio general que no viene de un solo valor
 
 **Fecha:** 25/12/2026 · **Decidió:** la sesión, con el mismo pedido.
 
@@ -6038,15 +6050,3 @@ trescientos legajos uno por uno, porque ningún valor de marzo llegaba al 80 %.
   al 10 % y viene de un valor que alguna vez estuvo cargado. El resto sale con su legajo.
 
 **Lo que se resigna:** en el aviso agrupado no se nombra cada legajo.
-
-## D-181 — Paquete de Axton: qué exento lleva obra social se carga por cliente
-
-**Fecha:** 24/12/2026 · **Decidió:** Willy (tarjeta: «Sólo en POP»).
-
-La suspensión de POP (503818) es un exento que lleva aporte de obra social y no de jubilación (LCT art. 223 bis; lo valida un profesional). Axton no
-lo marca en ningún reporte. La lista valía para todos los clientes, por el nombre del concepto: era una suposición.
-
-**Regla:** la lista va por cliente (`EXENTOS_CON_OBRA_SOCIAL` en `js/controls/axtonPaquete.js`) y se carga sólo lo confirmado. Hoy, POP con 503818.
-
-**Lo que se resigna:** el cliente que tenga un concepto así sin cargar ve diferencias de obra social en Aportes con tope. Se prefiere eso a dar por
-buena una base que nadie confirmó.

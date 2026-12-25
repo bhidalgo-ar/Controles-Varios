@@ -418,7 +418,7 @@ Para cada legajo que cobró SAC en el mes (sumando todas sus pagas del mes):
   control no sale en verde. La cuenta no se corrige; ver D-144]** **[24/12/2026, D-167: si vienen iguales se cuentan una vez. El aviso queda para
   los distintos]**
   **[25/12/2026, D-179: las unidades de egreso van primero, el otro semestre sólo vale si el propio no trae nada, lo ya tomado en el semestre se
-  descuenta del tope y un SAC sin días que entra en el tope es un aviso; ver §15.22]**
+  descuenta del tope y un SAC sin días que entra en el tope es un aviso; ver §15.23]**
 - **Contra qué se compara:** si la base tiene el SAC imponible (5820), contra ese importe. Si no, contra los aportes
   de las columnas de SAC (4992 jubilación 11 %, 4993 ley 19.032 3 %, 4994 obra social 3 %). Tolerancia: un peso.
 - **Si en el mes nadie cobró SAC** el control dice que no hay nada que medir; no sale en verde.
@@ -1601,11 +1601,11 @@ AYSA, Bonafide (noviembre y SAC de junio), Ford, GSMA, PGI y Piano (noviembre y 
 Se verificaron por primera vez con archivos reales los formatos **PAY 1023** (Piano) y **BBVA 250** (PGI), y se agregó el de 130 caracteres de
 Bonafide. Siguen sin archivo real Provincia, Credicoop, el Excel y la cuenta en dólares. Reglas nuevas del 08 y del 20: D-172.
 
-### 15.22 De enero a noviembre de 2026 en 14 clientes: Aportes sobre SAC y Contribuciones (25/12/2026)
+### 15.23 De enero a noviembre de 2026 en 14 clientes: Aportes sobre SAC y Contribuciones (25/12/2026)
 
 Los paquetes de noviembre traen los pagos desde octubre de 2025, así que sirven para correr meses anteriores (menos Novedades, Contabilidad desglosada,
 Ausentismo, Valores forzados, Datos bancarios y Sobregiros, que leen tablas del mes). DLA y TIM dieron lo mismo con su paquete propio de junio. Ningún
-control se cayó. Lo que marcaba de más se corrigió en D-179 (03) y D-180 (08). Las dos correcciones se auditaron tres veces contra la versión anterior.
+control se cayó. Lo que marcaba de más se corrigió en D-179 (03) y D-182 (08). Las dos correcciones se auditaron tres veces contra la versión anterior.
 - **No es falla:** Variación de netos en junio (horas extras, premios, comisiones, altas con el mes incompleto).
 - **Artefacto de correr un mes viejo:** la ART variable de Lowsedo de enero a marzo (el porcentaje cambió de escala en abril y la fórmula es la de noviembre).
 - **Sin corregir, ya pasaba:** la misma ART fija pagada dos veces en dos pagas distintas, cada una con el valor bien, no se marca.

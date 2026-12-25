@@ -775,7 +775,7 @@ const alertados = (r) => [...new Set(r.filas.filter(f => f.alerta && f.legajo !=
   assert('un valor ilegible en la tabla de convenios no se usa y se nombra', r3.notas.some(n => /1 fila de los valores por convenio .*concepto 634, convenio 0014 \(dice "N\/D"\)/.test(n)), r3.notas);
 }
 
-// ── Un fijo pagado en partes y el valor nuevo que no cambian todos juntos (D-180) ──
+// ── Un fijo pagado en partes y el valor nuevo que no cambian todos juntos (D-182) ──
 
 {
   // En octubre se pagó 1.950 y lo cargado era 1.971: los 21 que faltaban van en noviembre, imputados a octubre.

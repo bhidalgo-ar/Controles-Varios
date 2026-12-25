@@ -16,7 +16,7 @@ diferencia se explica por un ajuste de otro semestre, lo dice y queda para revis
 ### fix(paquete-meta4): Contribuciones entiende la ART y el seguro de vida pagados en dos partes — 2026-12-25
 
 Un ajuste que completa el valor cargado para el mes al que se imputa ya no sale como diferencia, y ese mes no queda valiendo sólo el ajuste. Si casi
-todos pasan al valor cargado en Meta4 viniendo de dos valores, sale un aviso y no uno por legajo (D-180).
+todos pasan al valor cargado en Meta4 viniendo de dos valores, sale un aviso y no uno por legajo (D-182).
 
 ### fix(inicio): el mes elegido en el inicio es el de la corrida, y al volver se ve el mes que se corrió — 2026-12-25
 
