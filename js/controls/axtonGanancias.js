@@ -1,7 +1,9 @@
 // axtonGanancias.js — Control 26 del paquete: Ganancias, lo liquidado contra lo tomado (`m4p_ganancias`)
 //
-// Sólo para Axton. Es la parte «Acumulados» del Control IG de Guille: por legajo y por renglón
-// de Ganancias, lo que suman los conceptos liquidados tiene que ser lo que Ganancias tomó.
+// La cuenta con los reportes de Axton. Con el paquete de Meta4 la hace `meta4Ganancias.js`, y la
+// pantalla, las columnas y los textos comunes son los mismos.
+// Es la parte «Acumulados» del Control IG de Guille: por legajo y por renglón de Ganancias, lo que
+// suman los conceptos liquidados tiene que ser lo que Ganancias tomó.
 //   · Lo liquidado: el Totales de Concepto (`ganancias_liquidado`).
 //   · A qué renglón va cada concepto: el Reporte de conceptos ganancias (`ganancias_conceptos`).
 //   · Lo tomado: el Reporte de Acumuladores o, si no vino, el Control de Ganancias (`ganancias_tomado`).
@@ -42,18 +44,17 @@ const DE_LEY = { 605110: '1120', 605120: '1120', 605130: '1122', 609995: '1150' 
 const PARTE_OTRO_MES = 0.5, PARTE_MISMO_MES = 0.9, MIN_MISMO_MES = 3;
 
 const difiere = (v) => isDiff(v, DEFAULT_DIFF_TOLERANCE);
-const centavos = (v) => Math.round(v * 100) / 100 || 0;
-const pesos = (v) => fmtNum(centavos(v));
-const plural = (n, uno, muchos) => `${n} ${n === 1 ? uno : muchos}`;
-const lista = (xs, max = 6) => `${xs.slice(0, max).join(', ')}${xs.length > max ? ` y ${xs.length - max} más` : ''}`;
-const porNumero = (a, b) => String(a).localeCompare(String(b), 'es', { numeric: true });
-const sumar = (mapa, k, v) => mapa.set(k, (mapa.get(k) || 0) + v);
+export const centavos = (v) => Math.round(v * 100) / 100 || 0;
+export const pesos = (v) => fmtNum(centavos(v));
+export const plural = (n, uno, muchos) => `${n} ${n === 1 ? uno : muchos}`;
+export const lista = (xs, max = 6) => `${xs.slice(0, max).join(', ')}${xs.length > max ? ` y ${xs.length - max} más` : ''}`;
+export const porNumero = (a, b) => String(a).localeCompare(String(b), 'es', { numeric: true });
+export const sumar = (mapa, k, v) => mapa.set(k, (mapa.get(k) || 0) + v);
 
-export const NECESIDADES_GANANCIAS = {
-  m4p_ganancias: {
-    tablas: ['ganancias_liquidado', 'ganancias_conceptos', 'ganancias_tomado'], meses: 1, anclas: [],
-    chequeos: [], opcionales: [], pide: [], archivos: [],
-  },
+/** Lo que necesita con los reportes de Axton. Con el paquete de Meta4, `meta4Ganancias.js`. */
+export const NECESITA_EN_AXTON = {
+  tablas: ['ganancias_liquidado', 'ganancias_conceptos', 'ganancias_tomado'], meses: 1, anclas: [],
+  chequeos: [], opcionales: [], pide: [], archivos: [],
 };
 export const TITULOS_GANANCIAS = { m4p_ganancias: 'Ganancias: lo liquidado contra lo tomado' };
 

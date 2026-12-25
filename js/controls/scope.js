@@ -91,7 +91,7 @@ export function scopeLabel(ctrl) {
   const meta = ctrl.scopeMeta || {};
   switch (ctrl.scope) {
     case 'general':  return 'Todos los clientes';
-    case 'sistema':  return meta.soloPaqueteAxton ? 'Sólo en el Paquete de Axton' : `Sistema: ${(meta.sourceSystems || []).join(', ') || '—'}`;
+    case 'sistema':  return `Sistema: ${(meta.sourceSystems || []).join(', ') || '—'}`;
     case 'convenio': return `CCT: ${(meta.ccts || []).join(', ') || '—'}`;
     case 'cliente':  return `Cliente: ${(meta.clients || []).join(', ') || '—'}`;
     default:         return 'Sin scope declarado';
