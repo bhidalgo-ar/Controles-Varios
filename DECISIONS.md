@@ -6450,3 +6450,18 @@ es exento: a todos los recibos les faltan centavos en el Exento y la app rechaza
 - El importe del redondeo no se inventa: el neto sale del total del recibo, y el detalle por concepto queda sin esos centavos.
 
 **Lo que se resigna:** si lo que falta es otro concepto exento de centavos, el aviso igual lo atribuye al redondeo.
+
+## D-205 — Acreditación bancaria: la paga que se depositó en partes, cuando otra del mes no se pagó
+
+**Fecha:** 25/12/2026 · **Decidió:** la sesión, con los archivos del banco de una nómina real de diciembre.
+
+Con tantos renglones del banco como pagas sin pareja, el control entiende que cada renglón es una paga con el importe mal. Falla cuando una paga se depositó en
+dos partes (Axton junta en una fecha el aguinaldo y el anticipo de vacaciones, y se mandan en dos archivos) y otra del mes sigue sin pagar: también son dos y dos.
+
+- **Con tantos renglones como pagas, o menos, se juntan si suman justo el neto de una, si al menos uno lleva su fecha y si los demás no son de otra paga del legajo**
+  (ni la fecha de otra del mes o de los anteriores, ni el neto de una de los anteriores). La otra queda como paga sin acreditar.
+- Si no suman justo, si ninguno lleva la fecha de la paga o si el archivo no trae fecha, sigue como antes: dos importes distintos.
+- La paga sin acreditar se informa como siempre: con el legajo si a alguien más se le acreditó ese día, y en la fila «Paga del …» si falta el archivo entero.
+
+**Lo que se resigna:** dos importes mal que además sumen justo el neto de una de las pagas se leen como una partida. La otra paga sale informada igual, pero si ese
+día no se le acreditó a nadie, sale en la fila de la paga entera y no con el número del legajo.

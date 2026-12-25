@@ -7,6 +7,12 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(acreditación): una paga depositada en dos partes no sale como dos importes mal — 2026-12-25
+
+**Acreditación bancaria** (D-205), con el paquete de Meta4 y con el de Axton. Si a un empleado le depositan una paga en dos archivos (el aguinaldo por un lado y el
+anticipo de vacaciones por el otro) y otra paga del mes todavía no se pagó, la app decía que las dos estaban mal: «Acreditado X contra neto Y». Ahora junta las
+partes y marca sólo la que falta. En una nómina real de diciembre, de 138 avisos de importe distinto quedan 22, todos de pagas acreditadas en parte.
+
 ### fix(paquete-meta4): Contribuciones con dos zonas, la cuota sindical de las bajas y el SAC sobre acuerdos — 2026-12-25
 
 Apareció en diciembre de un cliente de 437 legajos (D-204). Contribuciones baja de 423 marcados a 11, y Aportes sobre SAC de 101 a 5.
