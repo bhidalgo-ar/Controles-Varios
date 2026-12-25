@@ -26,8 +26,9 @@
 //     se corre todo una letra), así que una config por posición queda mal al mes
 //     siguiente sin que nada avise.
 //   · **Consolidación por legajo** con `makeLegajoKey` (D-038): la planilla puede
-//     traer el mismo empleado en dos filas. Se suman cantidad e importe; una
-//     celda vacía no viaja al F2 (no es cero) y `null` no es `0`.
+//     traer el mismo empleado en dos filas. Se suman las cantidades y el importe
+//     por unidad queda como está; si son dos importes distintos no entran en una
+//     celda y se avisa. Una celda vacía no viaja al F2 (no es cero) y `null` no es `0`.
 //   · **El archivo lo recibe el analista, no Finanzas.** Puede llevar legajo y
 //     nombre; CUIL y CBU no salen de la planilla ni al F2 (D-020).
 //
@@ -58,7 +59,7 @@ import { initTabs } from '../ui/tabs.js';
 import { renderExportMenu } from '../ui/exportMenu.js';
 import { loadExcelJS, downloadWorkbook, downloadCsv, copyRowsToClipboard } from '../utils/exportData.js';
 import { periodSuffix } from '../utils/dates.js';
-import { MOTIVO_PARCIAL, uoCorta, nombresDeUnidad } from '../parsers/expNovParser.js';
+import { MOTIVO_PARCIAL, CANTIDAD_RARA, uoCorta, nombresDeUnidad } from '../parsers/expNovParser.js';
 
 /**
  * Config del control, guardada por cliente en `controlConfigs` (D-035).
@@ -82,9 +83,6 @@ export const DEFAULT_NOVEDADES_CONFIG = () => ({
   // La planilla que viene con un 0 en cada celda sin novedad. En otras el cero es un dato y viaja: por eso se declara.
   cerosNoVan: false,
 });
-
-// Horas, días y porcentajes no llegan a esto en un mes. Un número así sin signo pesos casi seguro es plata.
-const CANTIDAD_RARA = 1000;
 
 // Cuadre del archivo generado, contra la planilla leída y contra el importador
 // ya armado: son chequeos ESTRUCTURALES —¿entró todo lo que se leyó?, ¿dice lo
@@ -130,6 +128,13 @@ export function celdaF2({ cantidad, importe }) {
   return cantidad;
 }
 
+/** La celda para leerla en pantalla. Si la novedad sale en dos importadores, lo que va en cada uno. */
+function textoF2(v) {
+  if (v.partes) return v.partes.map(textoF2).join(' y ');
+  const celda = celdaF2(v);
+  return celda === null ? '' : typeof celda === 'number' ? numeroF2(celda) : celda;
+}
+
 /** Número con coma decimal y sin separador de miles, como lo escribe Axton. */
 function numeroF2(n) {
   const s = String(n);
@@ -158,6 +163,9 @@ function sumaNullable(valores) {
 function sinRuido(n) {
   return Number(Number(n.toFixed(10)).toPrecision(15));
 }
+
+/** Un comentario en la columna «Observaciones»: no es una novedad que se perdió. Si ahí hay un número, puede serlo. */
+const esObservacion = (c) => Boolean(c.noParseable) && /^OBS(ERVACION(ES)?)?\b/.test(normalizarRotulo(c.rotulo));
 
 /** Una celda leída que vale cero. La que no se pudo leer no vale cero: no se sabe cuánto vale. */
 const esCero = (r) => !r.cantidad && !r.importe && !r.noParseable && !r.parcial && !(r.cantidad === null && r.importe === null);
@@ -314,10 +322,13 @@ export function runNovedadesImportador(novRows, _tabRows, mapping) {
     });
   }
   for (const c of columnasAfuera) {
+    const suyas = (meta.celdasSinCodigo || []).filter(x => x.planilla === c.planilla && x.letraCol === c.letra);
+    const sonNotas = suyas.length > 0 && suyas.every(esObservacion);
     afuera.push({
       motivo: 'columna_sin_codigo', legajo: null, rotulo: c.rotulo || '(sin rótulo)', codigo: null,
       letraCol: c.letra, fila: null, archivo: c.archivo, texto: null, celdas: c.celdasCargadas,
-      detalle: `${c.celdasCargadas} celda${c.celdasCargadas === 1 ? '' : 's'} cargada${c.celdasCargadas === 1 ? '' : 's'} sin código de concepto`,
+      detalle: `${c.celdasCargadas} celda${c.celdasCargadas === 1 ? '' : 's'} cargada${c.celdasCargadas === 1 ? '' : 's'} sin código de concepto`
+        + (sonNotas ? '. Son comentarios y no marcan a esos legajos: leelos por si alguno pide algo que no está en las otras columnas' : ''),
     });
   }
   for (const f of (meta.filasSinLegajo || [])) {
@@ -341,6 +352,26 @@ export function runNovedadesImportador(novRows, _tabRows, mapping) {
     } else {
       celdas.push(r);
     }
+  }
+  // Las novedades del mismo empleado y concepto que no se pueden escribir en una sola celda. No se elige una ni se inventa
+  // un importe: quedan afuera las dos y el analista las carga en dos renglones. Por planilla, porque cada una sale en su
+  // importador. El importador que genera la app lleva un renglón por legajo.
+  const porCelda = new Map();
+  for (const r of celdas) {
+    const k = `${r.planilla ?? 0}|${keyFn(r.legajo)}|${r.codigo}`;
+    if (!porCelda.has(k)) porCelda.set(k, []);
+    porCelda.get(k).push(r);
+  }
+  const partidas = [...porCelda.values()].filter(rows => !enUnaCelda(rows));
+  for (const rows of partidas) {
+    const [{ legajo, codigo, letraCol, fila, planilla }] = rows;
+    const cuales = enumerar(rows.map(r => `${r.cantidadPuesta ? numeroF2(r.importe) : textoF2(r)} (celda ${r.letraCol}${r.fila})`));
+    afuera.push({
+      motivo: 'en_dos_renglones', legajo, rotulo: null, codigo, letraCol, fila, archivo: planillas[planilla]?.archivo, texto: cuales,
+      detalle: `el legajo ${legajo} trae ${cuales}. Axton paga la cantidad por el importe, así que no hay una sola celda que diga `
+        + 'las dos cosas: no van en el importador, cargalas en Axton en dos renglones',
+    });
+    for (const r of rows) celdas.splice(celdas.indexOf(r), 1);
   }
   for (const codigo of Object.keys(trato)) if (trato[codigo] === 'no_va') conceptos.delete(codigo);
   const conceptosQueNoVan = [...noVan.values()].sort(porCodigo);
@@ -404,8 +435,7 @@ export function runNovedadesImportador(novRows, _tabRows, mapping) {
         suma.legajos.push(literales[0]);
       }
       valores.set(codigo, {
-        ...cantidadDe(rows),
-        importe:  sumaNullable(rows.map(r => r.importe)),
+        ...juntarCeldas(rows),
         // Con dos filas del mismo legajo la unidad declarada puede diferir; se
         // informa la de la última celda leída, que es la que gana el formato.
         unidadDeclarada: rows[rows.length - 1].unidadDeclarada,
@@ -439,7 +469,7 @@ export function runNovedadesImportador(novRows, _tabRows, mapping) {
       ...c,
       legajos:       conValor.length,
       cantidadTotal: sumaNullable(conValor.map(f => f.valores.get(c.codigo).cantidad)),
-      importeTotal:  sumaNullable(conValor.map(f => f.valores.get(c.codigo).importe)),
+      importeTotal:  sumaNullable(conValor.map(f => plataDe(f.valores.get(c.codigo)))),
     };
   }).filter(c => c.legajos > 0);
 
@@ -447,7 +477,7 @@ export function runNovedadesImportador(novRows, _tabRows, mapping) {
   // un error: es un concepto que este mes no se liquidó (D-036). No entra al F2
   // y se informa.
   // Si lo único que traía no se pudo leer, sí estaba cargado: sale en lo que quedó afuera, no acá.
-  const conIlegible = new Set(afuera.filter(a => a.motivo === 'valor_no_parseable').map(a => a.codigo));
+  const conIlegible = new Set(afuera.filter(a => ['valor_no_parseable', 'en_dos_renglones'].includes(a.motivo)).map(a => a.codigo));
   const conceptosSinCarga = conceptosOrdenados
     .filter(c => !totales.some(t => t.codigo === c.codigo) && !conIlegible.has(c.codigo));
 
@@ -486,7 +516,7 @@ export function runNovedadesImportador(novRows, _tabRows, mapping) {
   // ── Cuadre: ¿entró todo lo que se leyó? ─────────────────────────────────────
   const celdasEnF2   = porUo ? porUo.reduce((acc, p) => acc + p.celdasEnF2, 0) : filas.reduce((acc, f) => acc + f.valores.size, 0);
   const celdasLeidas = cargadas.length + cerosSinCodigo;
-  const importeLeido = sumaNullable(celdas.map(r => r.importe));
+  const importeLeido = sumaNullable(celdas.map(plataDe));
   const enF2         = (f) => [...f.valores.values()].reduce((acc, v) => acc + (v.cantidadPuesta || 0), 0);
   const puestas      = porUo ? porUo.reduce((acc, p) => acc + p.cantidadPuesta, 0) : filas.reduce((acc, f) => acc + enF2(f), 0);
   const importeF2    = sumaNullable((porUo || totales).map(t => t.importeTotal));
@@ -498,7 +528,10 @@ export function runNovedadesImportador(novRows, _tabRows, mapping) {
   // Si un cero no es novedad, no lo es en ninguno de los dos lados.
   const armadoRows = mapping.f2ArmadoRows || [];
   // Sin archivo no hay comparación, y eso NO es "todo coincide": sale `null` y la pantalla no muestra cuatro bandas en cero.
-  const contra = !armadoRows.length ? null : compararContraF2(filas, armadoRows.filter(r => !(cfg.cerosNoVan && esCero(r))), keyFn);
+  const contra = !armadoRows.length ? null : compararContraF2(filas, armadoRows.filter(r => !(cfg.cerosNoVan && esCero(r))), keyFn,
+    partidas.map(([r]) => `${keyFn(r.legajo)}|${r.codigo}`));
+  // Se cargó y no trae ninguna novedad con código: tampoco hay comparación, y el analista cree que sí.
+  const armadoSinNovedades = Boolean(mapping.f2ArmadoMeta) && !armadoRows.length;
   if (contra) {
     contra.otraUnidad = legajosEnOtraUnidad(filas, varias ? planillas.map(p => p.meta) : [meta], mapping.f2ArmadoRows, mapping.f2ArmadoMeta, keyFn);
     for (const l of contra.otraUnidad) contra.legajosConDif.add(l.clave);
@@ -517,7 +550,7 @@ export function runNovedadesImportador(novRows, _tabRows, mapping) {
   // cargado ahí: no se sabe a quién sin mirar las celdas, y para eso están.
   for (const c of (meta.celdasSinCodigo || [])) {
     const clave = normalizarRotulo(c.rotulo);
-    if (excluidos.has(clave) || codigoPorRotuloResuelto.has(clave) || (cfg.cerosNoVan && esCero(c))) continue;
+    if (excluidos.has(clave) || codigoPorRotuloResuelto.has(clave) || (cfg.cerosNoVan && esCero(c)) || esObservacion(c)) continue;
     if (c.legajo) legajosConAfuera.add(keyFn(c.legajo));
   }
 
@@ -545,6 +578,7 @@ export function runNovedadesImportador(novRows, _tabRows, mapping) {
     columnasExcluidas: columnasExcluidas.map(c => ({ letra: c.letra, archivo: c.archivo, rotulo: c.rotulo, celdas: c.celdasCargadas })),
     columnasSumadas,
     contra,
+    armadoSinNovedades,
     avisos: [...(meta.avisos || []), ...avisosControl],
     summary: {
       legajos:            filas.length,
@@ -557,6 +591,7 @@ export function runNovedadesImportador(novRows, _tabRows, mapping) {
       celdasEnF2,
       celdasLeidas,
       celdasAfuera:       afuera.filter(a => a.motivo === 'valor_no_parseable').length,
+      enDosRenglones:     partidas.length,
       columnasAfuera:     columnasAfuera.length,
       celdasSinCodigo:    columnasAfuera.reduce((acc, c) => acc + (c.celdasCargadas || 0), 0),
       filasSinLegajo:     (meta.filasSinLegajo || []).length,
@@ -582,21 +617,53 @@ export function runNovedadesImportador(novRows, _tabRows, mapping) {
   };
 }
 
+/** La plata de una novedad: Axton paga la cantidad por el importe de la celda. Sin cantidad escrita, el importe es todo. */
+const plataDe = ({ cantidad, importe }) => (importe === null || importe === undefined ? null : (cantidad ?? 1) * importe);
+
 /**
- * La cantidad de una novedad que puede venir en varias celdas. El 1 que pone la app en «1$importe» no se suma: dos celdas
- * de plata del mismo empleado son un solo importe. Uno por planilla, porque cada una sale en su importador.
+ * Las celdas de una planilla para el mismo empleado y concepto, escritas en una sola; `null` si no se puede.
+ *
+ * El importe de «cantidad$importe» es el de una unidad: `2$500` y `3$500` son `5$500`, pero `1$500` y `1$300` no son
+ * `2$800`, que Axton pagaría 1.600. La plata sin cantidad escrita sí se suma: el 1 de «1$importe» lo pone la app una vez.
  */
-function cantidadDe(rows) {
-  if (!rows.some(r => r.cantidadPuesta)) return { cantidad: sumaNullable(rows.map(r => r.cantidad)) };
-  let cantidadPuesta = 0;
-  const porPlanilla = [...new Set(rows.map(r => r.planilla ?? 0))].map((p) => {
-    const suyas  = rows.filter(r => (r.planilla ?? 0) === p);
-    const escrita = sumaNullable(suyas.filter(r => !r.cantidadPuesta).map(r => r.cantidad));
-    if (escrita || !suyas.some(r => r.cantidadPuesta)) return escrita;
-    cantidadPuesta++;
-    return 1;
+function enUnaCelda(rows) {
+  const dicen   = rows.filter(r => !esCero(r));
+  const conPlata = dicen.filter(r => r.importe !== null);
+  if (!conPlata.length) return { cantidad: sumaNullable(rows.map(r => r.cantidad)), importe: sumaNullable(rows.map(r => r.importe)) };
+  if (conPlata.length < dicen.length) return null;                                   // 8 horas y «1$500»
+
+  const conCantidad = conPlata.filter(r => !r.cantidadPuesta && r.cantidad !== null);
+  const sueltas     = conPlata.filter(r => !conCantidad.includes(r));
+  const cantidad    = sumaNullable(conCantidad.map(r => r.cantidad));
+  if (conCantidad.some(r => r.importe !== conCantidad[0].importe)) return null;
+  if (!sueltas.length) return { cantidad, importe: conCantidad[0].importe };
+  if (conCantidad.length && cantidad !== 1) return null;                             // «2$500» y $ 300
+
+  const importe = sumaNullable([...sueltas.map(r => r.importe), conCantidad[0]?.importe]);
+  if (conCantidad.length) return { cantidad, importe };
+  return rows.some(r => r.cantidad !== null) ? { cantidad: 1, importe, cantidadPuesta: 1 } : { cantidad: null, importe };
+}
+
+/**
+ * Una novedad con todas sus celdas. Las de varias planillas salen en varios importadores: acá se juntan para mostrarlas y
+ * compararlas, con el importe por unidad que da la misma plata. El armado a mano también puede traer dos renglones que no
+ * entran en una celda.
+ */
+function juntarCeldas(rows) {
+  const partes = [...new Set(rows.map(r => r.planilla ?? 0))].flatMap((p) => {
+    const suyas = rows.filter(r => (r.planilla ?? 0) === p);
+    return enUnaCelda(suyas) || suyas;
   });
-  return { cantidad: sumaNullable(porPlanilla), cantidadPuesta };
+  if (partes.length === 1) return partes[0];
+  const cantidad = sumaNullable(partes.map(p => p.cantidad));
+  const plata    = sumaNullable(partes.map(plataDe));
+  const mismo    = partes.every(p => p.importe === partes[0].importe);
+  return {
+    cantidad,
+    importe: mismo ? partes[0].importe : plata === null || !cantidad ? plata : plata / cantidad,
+    cantidadPuesta: partes.reduce((acc, p) => acc + (p.cantidadPuesta ? 1 : 0), 0),
+    partes,
+  };
 }
 
 /**
@@ -611,22 +678,21 @@ function cantidadDe(rows) {
  * planilla del cliente y no llegó al importador— y por eso sale marcada, no
  * escondida.
  */
-function compararContraF2(filas, f2Rows, keyFn) {
+function compararContraF2(filas, f2Rows, keyFn, yaListadas = []) {
   const armado = new Map();   // clave de legajo → Map(codigo → { cantidad, importe })
   for (const [clave, group] of groupRowsByLegajo(f2Rows, 'legajo', { keyFn })) {
     const porConcepto = new Map();
-    for (const r of group) {
-      if (!porConcepto.has(r.codigo)) porConcepto.set(r.codigo, { cantidad: null, importe: null });
-      const acc = porConcepto.get(r.codigo);
-      acc.cantidad = sumaNullable([acc.cantidad, r.cantidad]);
-      acc.importe  = sumaNullable([acc.importe, r.importe]);
+    for (const codigo of new Set(group.map(r => r.codigo))) {
+      const { cantidad, importe } = juntarCeldas(group.filter(r => r.codigo === codigo));
+      porConcepto.set(codigo, { cantidad, importe });
     }
     armado.set(clave, porConcepto);
   }
 
   const coincide = [], difiere = [], soloGenerado = [], soloArmado = [];
   const legajosConDif = new Set();
-  const vistos = new Set();
+  // Las que quedaron afuera por no entrar en una celda ya están marcadas: la planilla sí las trae.
+  const vistos = new Set(yaListadas);
 
   for (const f of filas) {
     const delArmado = armado.get(f.clave);
@@ -973,6 +1039,12 @@ export function summarizeNovedadesImportador(results) {
   if (s.celdasAfuera > 0) {
     insights.push({ type: 'warning', label: 'valores que no se pudieron leer', value: s.celdasAfuera });
   }
+  if (s.enDosRenglones > 0) {
+    insights.push({ type: 'warning', label: s.enDosRenglones === 1 ? 'novedad para cargar en dos renglones' : 'novedades para cargar en dos renglones', value: s.enDosRenglones });
+  }
+  if (results.armadoSinNovedades) {
+    insights.push({ type: 'warning', label: 'el importador ya armado no trae ninguna novedad con código', value: '—' });
+  }
   if (s.filasSinLegajo > 0) {
     insights.push({ type: 'warning', label: 'filas con datos sin legajo', value: s.filasSinLegajo });
   }
@@ -1029,7 +1101,9 @@ export function summarizeNovedadesImportador(results) {
   const plata = s.parecenPlata > 0
     ? `${s.parecenPlata} concepto${s.parecenPlata === 1 ? ' parece' : 's parecen'} plata y viaja${s.parecenPlata === 1 ? '' : 'n'} como cantidad`
     : '';
-  const cobertura = coverageFlags({ compared: s.celdasEnF2, uncompared: afuera || sumadas || enVarias || plata ? 1 : 0 });
+  // El que cargó el armado espera una comparación: si no se pudo hacer, no sale en verde.
+  const sinArmado = results.armadoSinNovedades ? 'no se comparó contra el importador ya armado, que no trae ninguna novedad con código' : '';
+  const cobertura = coverageFlags({ compared: s.celdasEnF2, uncompared: afuera || sumadas || enVarias || plata || sinArmado ? 1 : 0 });
 
   // Los legajos que hay que mirar, como filas y no sólo como conteo: es lo que
   // `resumenStats` necesita para el corte de la escala y para las claves
@@ -1046,16 +1120,17 @@ export function summarizeNovedadesImportador(results) {
     : results.filas;
 
   return {
-    status:   (cuadra && unitsWithDiff === 0 && !afuera && !sumadas && !enVarias && !plata && results.uo.origen !== 'sin_declarar') ? 'success' : 'warning',
+    status:   (cuadra && unitsWithDiff === 0 && !afuera && !sumadas && !enVarias && !plata && !sinArmado && results.uo.origen !== 'sin_declarar') ? 'success' : 'warning',
     ...cobertura,
-    warnText: !cobertura.semaforoFloor ? null : afuera ? 'quedó algo afuera' : plata ? 'hay plata que viaja como cantidad' : sumadas ? 'hay columnas repetidas' : 'hay legajos en dos planillas',
+    warnText: !cobertura.semaforoFloor ? null : afuera ? 'quedó algo afuera' : plata ? 'hay plata que viaja como cantidad' : sumadas ? 'hay columnas repetidas' : enVarias ? 'hay legajos en dos planillas' : 'falta comparar contra el armado',
     headline: cobertura.sinControlar
       ? `Ninguna novedad entró al importador${afuera ? `: quedó afuera ${afuera}` : ''}. Revisá si es la planilla correcta.`
       : `${s.legajos} legajo${s.legajos === 1 ? '' : 's'} · ${s.conceptos} concepto${s.conceptos === 1 ? '' : 's'} · ${results.porUo ? `${importadores(results).length} importadores F2 generados` : 'importador F2 generado'}`
         + (afuera ? ` · quedó afuera: ${afuera}.` : '')
         + (sumadas ? ` · ${sumadas}.` : '')
         + (enVarias ? ` · ${enVarias}.` : '')
-        + (plata ? ` · ${plata}.` : ''),
+        + (plata ? ` · ${plata}.` : '')
+        + (sinArmado ? ` · ${sinArmado}.` : ''),
     insights,
     unit: 'legajo',
     unitsTotal,
@@ -1099,6 +1174,7 @@ function quedoAfuera(s) {
     n(s.columnasAfuera, 'columna sin código', 'columnas sin código'),
     n(s.celdasAfuera,   'valor ilegible', 'valores ilegibles'),
     n(s.filasSinLegajo, 'fila sin legajo', 'filas sin legajo'),
+    n(s.enDosRenglones, 'novedad para cargar en dos renglones', 'novedades para cargar en dos renglones'),
   ]);
 }
 
@@ -1114,7 +1190,8 @@ function novedadesImportadorBridge(results) {
   if (s.celdasSinCodigo > 0) motivos.push(`${s.celdasSinCodigo} en columnas sin código`);
   if (s.celdasAfuera > 0)    motivos.push(`${s.celdasAfuera} con un valor que no se pudo leer`);
   if (s.filasSinLegajo > 0)  motivos.push(`${s.filasSinLegajo} en filas sin legajo`);
-  const afueraTotal = s.celdasSinCodigo + s.celdasAfuera + s.filasSinLegajo;
+  if (s.enDosRenglones > 0)  motivos.push(`${s.enDosRenglones} para cargar en dos renglones`);
+  const afueraTotal = s.celdasSinCodigo + s.celdasAfuera + s.filasSinLegajo + (s.enDosRenglones || 0);
 
   return {
     kind: 'counts',
@@ -1144,7 +1221,11 @@ const MOTIVO_LABEL = {
   columna_sin_codigo:  'Columna sin código de concepto',
   valor_no_parseable:  'Valor que no se pudo leer',
   fila_sin_legajo:     'Fila con datos y sin legajo',
+  en_dos_renglones:    'Para cargar en dos renglones',
 };
+
+const ARMADO_SIN_NOVEDADES = 'El importador ya armado que cargaste no trae ninguna novedad con código de concepto, así que no se comparó nada. '
+  + 'Ponele los códigos en el Excel y volvé a subirlo.';
 
 export function renderNovedadesImportadorResults(results, container) {
   if (results.error) {
@@ -1158,7 +1239,7 @@ export function renderNovedadesImportadorResults(results, container) {
   renderResumenDetalle(container, {
     controlId: 'novedades_importador',
     resumen(panel) {
-      const problemas = s.columnasAfuera + s.celdasAfuera + s.filasSinLegajo;
+      const problemas = s.columnasAfuera + s.celdasAfuera + s.filasSinLegajo + (s.enDosRenglones || 0);
       const contraDif = results.contra
         ? results.contra.difiere.length + results.contra.soloGenerado.length + results.contra.soloArmado.length
         : 0;
@@ -1168,7 +1249,7 @@ export function renderNovedadesImportadorResults(results, container) {
         title: `Ninguna novedad entró al importador: ${problemas} ${problemas === 1 ? 'cosa quedó' : 'cosas quedaron'} afuera.`,
         body: 'El archivo saldría vacío. Revisá abajo el motivo de cada una, y si es la planilla correcta.',
       } : {
-        tone: !s.cuadraImporte || !s.cuadraCantidad ? 'error' : (problemas > 0 || contraDif > 0 || s.contraOtraUnidad > 0 || s.novedadesSumadas > 0 || s.legajosEnVarias > 0 || s.parecenPlata > 0) ? 'warn' : 'info',
+        tone: !s.cuadraImporte || !s.cuadraCantidad ? 'error' : (problemas > 0 || contraDif > 0 || s.contraOtraUnidad > 0 || s.novedadesSumadas > 0 || s.legajosEnVarias > 0 || s.parecenPlata > 0 || results.armadoSinNovedades) ? 'warn' : 'info',
         title: !s.cuadraImporte || !s.cuadraCantidad
           ? 'El importador no cuadra contra la planilla: no lo subas sin revisar.'
           : problemas > 0
@@ -1183,11 +1264,13 @@ export function renderNovedadesImportadorResults(results, container) {
                   ? `${armado}, con ${s.parecenPlata} concepto${s.parecenPlata === 1 ? ' que parece' : 's que parecen'} plata y viaja${s.parecenPlata === 1 ? '' : 'n'} como cantidad.`
                 : s.legajosEnVarias > 0
                   ? `${armado}, con ${s.legajosEnVarias} legajo${s.legajosEnVarias === 1 ? '' : 's'} en más de una planilla.`
+                : results.armadoSinNovedades
+                  ? `${armado}, sin comparar contra el que ya estaba armado.`
             : `${armado}: ${s.legajos} legajo${s.legajos === 1 ? '' : 's'} y ${s.conceptos} concepto${s.conceptos === 1 ? '' : 's'}, ${aProposito(s) ? `con ${aProposito(s)} celda${aProposito(s) === 1 ? '' : 's'} afuera a propósito` : 'sin nada afuera'}.`,
         body: `${esc(uoTexto(results))} · ${s.celdasEnF2} novedad${s.celdasEnF2 === 1 ? '' : 'es'} entran al F2. `
           + (results.contra
             ? `Comparado contra el importador ya armado: ${contraDif} novedad${contraDif === 1 ? '' : 'es'} no coincide${contraDif === 1 ? '' : 'n'}. `
-            : '')
+            : results.armadoSinNovedades ? `${ARMADO_SIN_NOVEDADES} ` : '')
           + 'Revisá abajo qué entra y qué quedó afuera antes de descargarlo.',
       });
 
@@ -1232,7 +1315,7 @@ export function renderNovedadesImportadorResults(results, container) {
           heading: 'Qué quedó afuera del importador',
           items: results.afuera.map(a => ({
             who:  MOTIVO_LABEL[a.motivo] || a.motivo,
-            sev:  a.motivo === 'columna_sin_codigo' ? 'hi' : undefined,
+            sev:  ['columna_sin_codigo', 'en_dos_renglones'].includes(a.motivo) ? 'hi' : undefined,
             what: dondeTexto(a),
             why:  a.detalle,
           })),
@@ -1379,7 +1462,7 @@ function legajosMarcados(results) {
 
 /** El chip "Dentro del margen" no aplica: acá se coteja celda a celda. */
 const SIN_MARGEN = 'las novedades se cotejan una a una contra el importador armado, no contra un umbral';
-const SIN_ARMADO = 'no se cargó el importador ya armado, así que no se cotejó nada';
+const SIN_ARMADO = 'no hay un importador ya armado con novedades, así que no se cotejó nada';
 
 function renderDetalle(container, results) {
   if (results.filas.length === 0) {
@@ -1411,6 +1494,7 @@ function mountExportMenu(exportEl, results) {
     f.legajo, f.nombre,
     ...results.conceptos.map(c => {
       const v = f.valores.get(c.codigo);
+      if (v?.partes) return textoF2(v);
       const celda = v ? celdaF2(v) : null;
       return celda === null ? '' : String(celda);
     }),
@@ -1437,6 +1521,7 @@ function vistaF2(panel, results) {
       band: 'Novedades que viajan al F2', num: true, total: false,
       cell: (f) => {
         const v = f.valores.get(c.codigo);
+        if (v?.partes) return esc(textoF2(v));
         const celda = v ? celdaF2(v) : null;
         return celda === null ? '' : esc(String(celda));
       },
@@ -1691,6 +1776,8 @@ export function chequeosDelArmado(results) {
       ok: results.contra.difiere.length === 0 && results.contra.soloGenerado.length === 0
           && results.contra.soloArmado.length === 0 && !results.contra.otraUnidad?.length,
       detail: `${results.contra.coincide.length} novedades coinciden`,
+    }] : results.armadoSinNovedades ? [{
+      label: 'Comparado contra el importador ya armado', ok: false, detail: ARMADO_SIN_NOVEDADES,
     }] : [{
       label: 'Comparado contra el importador ya armado',
       ok: true,

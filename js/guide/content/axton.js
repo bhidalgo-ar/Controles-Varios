@@ -110,7 +110,7 @@ export const GUIDE_AXTON = {
       'Sin el importador ya armado no compara nada. Genera el archivo y, si nada quedó afuera, el control sale en verde: ese verde no dice que la carga esté bien.',
       'Si algo quedó afuera, no sale en verde. Lo que no es un número claro no se convierte: un #N/D, «5 HS 100%» o «USD 500» quedan afuera y se listan para que los cargues a mano.',
       'El período es el que elegiste en la app. La fecha escrita en la planilla puede ser la de una plantilla vieja.',
-      'Un empleado en dos filas suma sus novedades: una cargada dos veces sale al doble. Si se suman dos columnas con el mismo código, o el legajo está en dos planillas, avisa y no sale en verde.',
+      'Un empleado en dos filas suma sus novedades: una cargada dos veces sale al doble. Dos importes distintos del mismo concepto no viajan y se listan. Dos columnas con el mismo código, o un legajo en dos planillas, no salen en verde.',
     ],
   },
 

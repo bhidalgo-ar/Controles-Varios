@@ -234,6 +234,9 @@ export function toIsoDate(v) {
   }
 
   const s = String(v).trim();
+  // 20261129: así la escribe el listado de acreditación de Axton
+  const junta = s.match(/^((?:19|20)\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/);
+  if (junta) return `${junta[1]}-${junta[2]}-${junta[3]}`;
   // 'YYYY-MM-DD' o 'YYYY-MM-DD hh:mm:ss'
   const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (iso) return `${iso[1]}-${iso[2]}-${iso[3]}`;

@@ -1237,9 +1237,11 @@ function runM4pNetosCalculo(_primaryRows, _tabRows, mapping) {
   // Anticipos (de haberes, de SAC, de bono): conceptos que se llaman "anticipo".
   // Los que dicen "descuento", "dto" o "devol" (o suman sólo a un total de
   // descuentos) son el anticipo DESCONTADO; el resto, si suma a Haberes, el PAGADO.
-  const anticipo = new Set([...p.colsRl].filter(col => nombres(col).some(n => n.includes('anticip'))));
-  const antDesc = [...anticipo].filter(col => nombres(col).some(n => /\bdesc|\bdto\b|devol/.test(n))
-    || (colsDesc.has(col) && !colsHaber.has(col))).sort();
+  // Si el catálogo ya lo dice (Axton lo sabe por el código), manda eso: 'pagado', 'descontado' o 'no'.
+  const declarado = (col) => p.conceptosDeColumna(col).map(c => c.ANTICIPO).find(Boolean);
+  const anticipo = new Set([...p.colsRl].filter(col => (declarado(col) ? declarado(col) !== 'no' : nombres(col).some(n => n.includes('anticip')))));
+  const antDesc = [...anticipo].filter(col => (declarado(col) ? declarado(col) === 'descontado'
+    : nombres(col).some(n => /\bdesc|\bdto\b|devol/.test(n)) || (colsDesc.has(col) && !colsHaber.has(col)))).sort();
   const antPag = [...anticipo].filter(col => colsHaber.has(col) && !antDesc.includes(col)).sort();
   const colsEval = [...colsHaber].filter(c => !anticipo.has(c)).sort();
   const excl = new Map();
@@ -1750,7 +1752,6 @@ function runM4pAportesCalculo(_primaryRows, _tabRows, mapping) {
       }
     }
     const rem = p.suma(leg, period, colsRem);
-    if (rem > 0) conRem++;
     const osExtra = colsOsExtra.length ? p.suma(leg, period, colsOsExtra) : 0;
     if (osExtra) conOsExtra++;
     let topeEf = tope, txtProp = '';
@@ -1786,6 +1787,7 @@ function runM4pAportesCalculo(_primaryRows, _tabRows, mapping) {
       for (const k of ['jub', 'ley', 'os']) real[k] = p.suma(leg, period, colsAp[k]) - (colsSac[k] && cobroSac ? p.suma(leg, period, [colsSac[k]]) : 0);
       if (cobroSac) conSac++;
     }
+    if (rem > 0 || baseSac > 0) conRem++;   // en el aguinaldo pagado aparte, la única base es la del SAC
     const colsAnssal = anssalDe(leg);
     if (colsAnssal.length) real.os += p.suma(leg, period, colsAnssal);
     for (const k of Object.keys(real)) real[k] = centavos(real[k]);
@@ -2964,7 +2966,7 @@ export const runM4pPlanillaNovedades = deOtroArchivo('m4p_planilla_novedades',
 export const runM4pPlanillaAusencias = deOtroArchivo('m4p_planilla_ausencias',
   (p, period, notas, mapping) => calcularPlanilla12(p, period, contextoPlanilla(notas, mapping), mapping.archivos?.planilla || []));
 export const runM4pAcreditacion = deOtroArchivo('m4p_acreditacion',
-  (p, period, notas, mapping) => calcularAcreditacion(p, period, notas, mapping.archivos?.acreditacion || []));
+  (p, period, notas, mapping) => calcularAcreditacion(p, period, notas, mapping.archivos?.acreditacion || [], { axton: mapping.carga?.sistema === 'axton' }));
 // 23, 24 y 25 (D-180).
 export const runM4pSac = deOtroArchivo('m4p_sac', calcularSac);
 export const runM4pConceptoFalta = deOtroArchivo('m4p_concepto_falta', calcularConceptoFalta);
@@ -3016,6 +3018,9 @@ function insightsSinMirar(results) {
   const t = textoSinMirar(results);
   return t ? [{ type: 'warning', label: t }] : [];
 }
+/** Las filas de «Por dónde empezar»: primero las que hay que revisar; los avisos, si queda lugar. */
+export const filasParaEmpezar = (filas, max = 12) => filas.filter(f => f.alerta || f.aviso).sort((a, b) => !a.alerta - !b.alerta).slice(0, max);
+
 /**
  * Hallazgos que no son de un legajo (un concepto con un valor que no se usa,
  * una paga que no balancea): no entran en la cuenta de legajos, así que se
@@ -3284,7 +3289,7 @@ function renderResumenTab(panel, results) {
   for (const t of results.fichas || []) tiles.push({ ...t, value: esc(t.value), sub: t.sub ? esc(t.sub) : undefined });
   renderTiles(panel, tiles);
 
-  const items = results.filas.filter(f => f.alerta || f.aviso).slice(0, 12).map(f => ({
+  const items = filasParaEmpezar(results.filas).map(f => ({
     sev: f.sugerencia === 'explicado' || f.aviso ? 'lo' : 'hi',
     who: f.quien || `Legajo ${f.legajo}`,
     what: f.obs || (results.controlId === 'm4p_netos' && f.varPct !== null ? `Variación ${pct(f.varPct)}` : 'Para revisar'),
@@ -3326,10 +3331,10 @@ function renderPlanillaTab(panel, results) {
     rows: results.filas,
     columns,
     unitLabel: unidadDeFilas(results.filas),
-    estadoDe: f => (f.alerta ? 'conDif' : 'centavo'),
+    estadoDe: f => (f.alerta ? 'conDif' : f.sinComprobar ? 'sinComparar' : 'centavo'),
     noAplica: {
       margen: 'este control marca o no marca un legajo: no tiene un monto de diferencia',
-      sinComparar: 'los legajos sin dato salen como hallazgo, con su observación',
+      ...(results.filas.some(f => f.sinComprobar) ? {} : { sinComparar: 'los legajos sin dato salen como hallazgo, con su observación' }),
     },
     getLabel: f => `${f.legajo}`,
     searchLabel: 'Buscar legajo',

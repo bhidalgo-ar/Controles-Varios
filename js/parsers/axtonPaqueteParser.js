@@ -60,6 +60,8 @@ export function leerLiquidacion(texto) {
 }
 
 const DE_LA_FICHA = ['f. antiguedad', 'f. egreso', 'mod de contr. legajo', 'f. vto. per. prueba'];
+/** Cómo se llama la fecha en cada diseño del Listado de Acreditación. */
+const FECHA_DEL_LISTADO = ['fecha acreditacion', 'fecha de pago', 'f.r.pago'];
 const DE_OTRO_REPORTE = /concepto|^nro$|licencia|ausencia|novedad|parentesco|familiar|vinculo/;
 
 /** Qué reporte es: los de Ganancias por su título o sus columnas; los demás, por la primera fila que tiene una columna "Legajo". `encontrado` va al mensaje si no se reconoce. */
@@ -75,6 +77,8 @@ export function reconocerReporte(rows) {
     if (tiene('grupo', 'nro', 'concepto')) return { reporte: 'totales', encontrado: h };
     if (tiene('fecha acreditacion', 'cbu') || tiene('neto a acreditar', 'cbu')) return { reporte: 'acreditacion', encontrado: h };
     if (h.some(x => /^\d+ ?- ?\S/.test(x)) && tiene('neto')) return { reporte: 'tabulado', encontrado: h };
+    // El listado de acreditación con el diseño corto: sin el detalle del movimiento, con la fecha de pago.
+    if (tiene('apellido y nombre', 'neto', 'cbu') && h.some(x => FECHA_DEL_LISTADO.includes(x))) return { reporte: 'acreditacion', encontrado: h };
     // El Reporte de Legajos tiene un dato que es sólo de la ficha. Uno de licencias, de familiares o de conceptos también puede traer el ingreso.
     if (tiene('f. ingreso') && h.some(x => DE_LA_FICHA.includes(x)) && !h.some(x => DE_OTRO_REPORTE.test(x))) return { reporte: 'legajos', encontrado: h };
     return { reporte: null, encontrado: h };
@@ -85,6 +89,8 @@ export function reconocerReporte(rows) {
 const aIso = (v) => {
   if (v instanceof Date) return isNaN(v) ? null : v.toISOString().slice(0, 10);
   const s = String(v ?? '').trim();
+  const junta = s.match(/^((?:19|20)\d{2})(0[1-9]|1[0-2])(0[1-9]|[12]\d|3[01])$/);   // 20261129
+  if (junta) return junta.slice(1).join('-');
   const m = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})/);
   return m ? `${m[3]}-${m[2].padStart(2, '0')}-${m[1].padStart(2, '0')}` : (s.match(/^\d{4}-\d{2}-\d{2}/)?.[0] ?? null);
 };
@@ -129,7 +135,7 @@ function mesDelListado(rows) {
     return [...cuenta].sort((x, y) => y[1] - x[1])[0]?.[0] ?? null;
   };
   return masVisto(enc.indexOf('periodo'), (v) => mesEscrito(...String(v ?? '').trim().split(/\s+/)))
-    ?? masVisto(enc.indexOf('fecha acreditacion'), (v) => aIso(v)?.slice(0, 7));
+    ?? masVisto(enc.findIndex(h => FECHA_DEL_LISTADO.includes(h)), (v) => aIso(v)?.slice(0, 7));
 }
 
 /** 'AAAA-MM' como se escribe acá: 'MM/AAAA'. */

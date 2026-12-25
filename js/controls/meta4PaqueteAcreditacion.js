@@ -311,8 +311,16 @@ function columnaImporte(enc, hoja) {
   throw new LecturaError(`la hoja "${hoja}" tiene más de una columna de importe (${todas.map(i => `"${enc[i]}"`).join(', ')}) y no se sabe cuál es la que se acreditó: dejá una sola, o que diga "neto"`);
 }
 
+/**
+ * El listado de acreditación que baja Axton, en el diseño que haya elegido quien lo baja (con el detalle del movimiento o el
+ * corto: legajo, nombre, CBU, fecha de pago y neto). Los nombres de estas columnas los pone Axton, pero los del corto también
+ * los puede traer la planilla de un cliente de Meta4: ése vale sólo con el Paquete de Axton.
+ */
+const esListadoAxton = (enc, axton) => (enc.includes('procesado en movimiento') && enc.includes('fecha acreditacion'))
+  || (axton && enc.includes('cbu') && ((enc.includes('apellido y nombre') && enc.includes('neto')) || (enc.includes('persona') && enc.includes('neto a acreditar'))));
+
 /** Una hoja del Excel: sus acreditaciones, o null si no tiene los encabezados (lo primero que trae se suma a `vistos`). */
-function leerHojaExcel(ws, hoja, vistos) {
+function leerHojaExcel(ws, hoja, vistos, axton) {
   const aoa = globalThis.XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null });
   for (let i = 0; i < Math.min(aoa.length, 30); i++) {
     const enc = Array.from(aoa[i] || [], normTxt);
@@ -322,8 +330,9 @@ function leerHojaExcel(ws, hoja, vistos) {
     if (cImp < 0) { if (enc.some(Boolean) && vistos.length < 3) vistos.push(enc.filter(Boolean).slice(0, 6).join(', ')); continue; }
     // El listado de acreditación de Axton (contacred) deja el neto en blanco cuando el recibo da cero: no hay nada
     // que acreditar. Sólo ahí el renglón se saltea, y se avisa. Si ese recibo tenía neto, sale igual: queda una paga sin acreditar.
-    const esContacred = enc.includes('procesado en movimiento') && enc.includes('fecha acreditacion');
-    const cProc = esContacred ? enc.indexOf('procesado en movimiento') : -1, cFecha = esContacred ? enc.indexOf('fecha acreditacion') : -1;
+    const esContacred = esListadoAxton(enc, axton);
+    const cProc = esContacred ? enc.indexOf('procesado en movimiento') : -1;
+    const cFecha = esContacred ? enc.findIndex(h => ['fecha acreditacion', 'fecha de pago', 'f r pago'].includes(h)) : -1;
     const det = []; let sinQuien = 0, enBlanco = 0, sinProcesar = 0, sinFecha = 0;
     for (let j = i + 1; j < aoa.length; j++) {
       const f = aoa[j] || [];
@@ -356,14 +365,14 @@ function leerHojaExcel(ws, hoja, vistos) {
  * `copias`: hojas con las mismas acreditaciones que otra (no se suman dos
  * veces). `sinLeer`: hojas con datos y sin esos encabezados.
  */
-function leerExcel(bytes) {
+function leerExcel(bytes, axton) {
   if (!globalThis.XLSX) throw new LecturaError('no está disponible el lector de Excel en esta pantalla');
   let wb;
   try { wb = leerLibro(bytes); } catch { throw new LecturaError('el archivo no se pudo abrir como Excel'); }
   const vistos = [], leidas = [], copias = [], sinLeer = [], huellas = new Set();
   const conDatos = new Set(sheetsWithData(wb));
   for (const hoja of wb.SheetNames) {
-    const x = leerHojaExcel(wb.Sheets[hoja], hoja, vistos);
+    const x = leerHojaExcel(wb.Sheets[hoja], hoja, vistos, axton);
     if (!x) { if (conDatos.has(hoja)) sinLeer.push(hoja); continue; }
     const huella = x.det.map(d => `${d.legajo ?? ''}|${d.cuil ?? ''}|${d.centavos}`).sort().join('\n');
     if (huella && huellas.has(huella)) { copias.push(hoja); continue; }
@@ -382,6 +391,7 @@ function leerExcel(bytes) {
  * archivo subido dos veces (aunque tenga otro nombre) se lee una sola vez.
  *
  * @param {{ nombre: string, bytes: Uint8Array }[]} archivos
+ * @param {{ axton?: boolean }} [opciones]   // axton: los archivos vienen con el Paquete de Axton
  * @returns {{
  *   renglones: object[],   // { archivo, renglon, cuil, legajo, centavos, importe, cbu: [desde, hasta, texto][], fecha, periodo, tol }
  *   archivos: object[],    // { nombre, formato, renglones, control: { cantidad, centavos }|null, sinCola }
@@ -390,7 +400,7 @@ function leerExcel(bytes) {
  *   errores: string[],     // archivos que NO se controlaron: formato no reconocido o ilegible
  * }}
  */
-export function leerAcreditaciones(archivos) {
+export function leerAcreditaciones(archivos, { axton = false } = {}) {
   const leidos = [], avisos = [], errores = [], renglones = [], hojasSinLeer = [];
   const vistos = new Set();
   for (const a of archivos || []) {
@@ -406,7 +416,7 @@ export function leerAcreditaciones(archivos) {
     try {
       if (esExcel(nombre, bytes)) {
         formato = { nombre: FORMATO_EXCEL, tol: TOL_IGUAL, conCola: false };
-        lectura = leerExcel(bytes);
+        lectura = leerExcel(bytes, axton);
         if (lectura.sinQuien) avisos.push(`${nombre}: ${plural(lectura.sinQuien, 'fila', 'filas')} con importe y sin legajo ni CUIL (¿totales?) no se ${lectura.sinQuien === 1 ? 'leyó' : 'leyeron'} como acreditación.`);
         if (lectura.enBlanco) avisos.push(`${nombre}: ${plural(lectura.enBlanco, 'renglón', 'renglones')} con el neto en blanco, que es como Axton escribe un recibo que da cero: no se ${lectura.enBlanco === 1 ? 'toma' : 'toman'} como acreditación.`);
         if (lectura.esContacred) {
@@ -504,10 +514,10 @@ const noCorrio = (period, motivo, extra = {}) => ({ error: `Sin controlar: ${mot
  * @param {string[]} notasBase - notas de contexto del paquete
  * @param {{ nombre: string, bytes: Uint8Array }[]} archivos - los archivos del banco
  */
-export function calcularAcreditacion(p, period, notasBase = [], archivos = []) {
+export function calcularAcreditacion(p, period, notasBase = [], archivos = [], { axton = false } = {}) {
   const base0 = Array.isArray(notasBase) ? notasBase : (notasBase?.notas || []);
   if (!archivos || !archivos.length) return noCorrio(period, 'no se cargó ningún archivo de acreditación del banco para el mes');
-  const { renglones: recs, archivos: leidos, avisos, errores, hojasSinLeer } = leerAcreditaciones(archivos);
+  const { renglones: recs, archivos: leidos, avisos, errores, hojasSinLeer } = leerAcreditaciones(archivos, { axton });
   if (!leidos.length) return noCorrio(period, `ningún archivo de acreditación se pudo leer. ${[...errores, ...avisos].join(' ')}`.trim().replace(/\.$/, ''));
   const hayEmpleados = Array.isArray(p.tablas.empleados);
   if (!hayEmpleados && recs.some(r => r.cuil && !r.legajo)) {
@@ -767,9 +777,11 @@ export function calcularAcreditacion(p, period, notasBase = [], archivos = []) {
     }
     return { pesos: [...pesos].sort(), dolares: [...dolares].sort() };
   };
+  const cbuDeRenglones = (rs) => [...new Set(rs.filter(r => r.cbu.length).map(r => r.cbu[r.cbu.length - 1][2].slice(-4)))].join(', ');
   const hallazgos = new Map();       // 'legajo|pago' → [{ sugerencia, obs }]
   const anotar = (k, sugerencia, obs) => (hallazgos.get(k) || hallazgos.set(k, []).get(k)).push({ sugerencia, obs });
   const sinCbuMeta4 = new Set();
+  const segundas = new Map();        // 'legajo|pago' → renglones a una cuenta que el Tabulado de Axton no trae
   let cbuComparados = 0;
   for (const k of [...acreditada.keys()].sort()) {
     const [l, f] = partes(k);
@@ -785,6 +797,11 @@ export function calcularAcreditacion(p, period, notasBase = [], archivos = []) {
         continue;
       }
       if (!vig.pesos.length) { sinCbuMeta4.add(l); continue; }
+      // El Tabulado de Axton trae una sola cuenta por recibo. Si la paga va partida y la otra parte está en esa cuenta, ésta puede ser la segunda cuenta del legajo.
+      if (axton && acreditada.get(k).some(x => x !== r && x.cbu.length && vig.pesos.some(cb => x.cbu.every(([a, z, txt]) => cb.slice(a, z) === txt)))) {
+        segundas.set(k, [...(segundas.get(k) || []), r]);
+        continue;
+      }
       cbuComparados++;
       // El vigente más parecido y en qué dígitos difiere (sin mostrar el CBU entero).
       const difs = (cb) => r.cbu.flatMap(([a, , txt]) => [...txt].map((ch, i) => (cb[a + i] !== ch ? a + i + 1 : 0)).filter(Boolean));
@@ -793,6 +810,22 @@ export function calcularAcreditacion(p, period, notasBase = [], archivos = []) {
       anotar(k, 'real', `El CBU del archivo ${r.archivo} (renglón ${r.renglon}) no es ninguno de los ${vig.pesos.length} vigentes en Meta4 para el legajo; contra el más parecido (termina en ${cerca.slice(-4)}) difiere en `
         + `${d.length <= 4 ? `${d.length === 1 ? 'el dígito' : 'los dígitos'} ${d.join(', ')} del CBU` : `${d.length} de los dígitos comparados`}.`);
     }
+  }
+
+  // Lo que se reparte es un recibo. Un recibo entero en otra cuenta (el aguinaldo pagado el mismo día que el sueldo) no es un reparto: se marca.
+  for (const [k, rs] of [...segundas]) {
+    const [l, f] = partes(k);
+    const recibos = (p.tablas.recibos || []).filter(r => p.keyFn(r.legajo) === l && r.fec_pago === f && r.neto > 0).map(r => r.neto);
+    if (recibos.length < 2) continue;
+    // Un renglón puede juntar dos recibos enteros: también se prueban las sumas, sin llegar a la paga entera.
+    const sumas = recibos.slice(0, 8).reduce((xs, v) => [...xs, ...xs.map(x => x + v)], [0]).slice(1, -1);
+    const esEntero = (importe) => sumas.some(v => igual(v, importe, rs[0].tol));
+    const juntos = rs.reduce((s, r) => s + r.centavos, 0) / 100;
+    const enteros = rs.filter(r => esEntero(r.importe));
+    const van = enteros.length ? enteros : esEntero(juntos) ? rs : [];
+    if (!van.length) continue;
+    segundas.delete(k);
+    anotar(k, 'real', `${van.map(r => `${fmtNum(r.importe)} (${r.archivo}, renglón ${r.renglon})`).join(' y ')} ${van.length === 1 ? 'fue' : 'fueron'} a una cuenta que no es la del Tabulado (termina en ${cbuDeRenglones(van)}) y no es una parte: es el neto entero de uno o más recibos de esa fecha.`);
   }
 
   // 6. Hallazgos de importe y armado de las filas.
@@ -808,7 +841,6 @@ export function calcularAcreditacion(p, period, notasBase = [], archivos = []) {
     formas.set(l, vig || 'sin dato');
   }
   const filas = [];
-  const cbuDeRenglones = (rs) => [...new Set(rs.filter(r => r.cbu.length).map(r => r.cbu[r.cbu.length - 1][2].slice(-4)))].join(', ');
   for (const k of [...delMes.keys()]) {
     const [l, f] = partes(k);
     const rs = acreditada.get(k);
@@ -822,10 +854,11 @@ export function calcularAcreditacion(p, period, notasBase = [], archivos = []) {
     const acred = rs.reduce((s, r) => s + r.centavos, 0) / 100;
     const hs = hallazgos.get(k) || [];
     const obs = hs.map(h => h.obs);
-    if (!hs.length && rs.length > 1) obs.push(`Cuenta partida: la paga se acreditó en ${rs.length} renglones que suman el neto.`);
+    if (!hs.length && rs.length > 1) obs.push(`Cuenta partida: la paga se acreditó en ${rs.length} renglones que suman el neto.${segundas.has(k)
+      ? ` El Tabulado trae una sola cuenta por recibo: ${segundas.get(k).map(r => `el renglón ${r.renglon}`).join(' y ')} va a otra (termina en ${cbuDeRenglones(segundas.get(k))}). Confirmá en la ficha de Axton que también es del legajo.` : ''}`);
     filas.push({ ...base, acreditado: acred, diferencia: centavos(acred - delMes.get(k)),
       archivo: [...new Set(rs.map(r => r.archivo))].join(', '), renglones: rs.map(r => r.renglon).join(', '), cbu: cbuDeRenglones(rs),
-      alerta: hs.length > 0, sugerencia: hs.some(h => h.sugerencia === 'real') ? 'real' : null, obs: obs.join(' ') });
+      alerta: hs.length > 0, ...(segundas.has(k) && !hs.length ? { aviso: true, sinComprobar: true } : {}), sugerencia: hs.some(h => h.sugerencia === 'real') ? 'real' : null, obs: obs.join(' ') });
   }
   const deRenglon = (r, sugerencia, obs, extra = {}) => filas.push({ legajo: r.leg, pago: '', neto: null, acreditado: r.importe, diferencia: null,
     archivo: r.archivo, renglones: String(r.renglon), cbu: cbuDeRenglones([r]), alerta: true, sugerencia, obs, ...extra, especifico: 'especifico' in extra ? extra.especifico : neto(r.leg).especifico });
@@ -878,6 +911,11 @@ export function calcularAcreditacion(p, period, notasBase = [], archivos = []) {
   if (ajenas.length) {
     notas.push(`Base con varias empresas: ${plural(ajenas.length, 'acreditación', 'acreditaciones')} (${fmtNum(ajenas.reduce((s, r) => s + r.centavos, 0) / 100)}) `
       + 'son de legajos sin pagas en esta empresa, que según su historia de empresas son de otra o no figuran en ella: se controlan en la corrida de la suya.');
+  }
+  if (segundas.size) {
+    const conDos = [...new Set([...segundas.keys()].map(k => partes(k)[0]))].sort(porLegajo);
+    fueraDeLegajo.push(`${plural(segundas.size, 'paga', 'pagas')} con una parte en una cuenta que el Tabulado de Axton no trae, sin comprobar`);
+    notas.push(`${plural(segundas.size, 'paga va', 'pagas van')} a más de una cuenta y el Tabulado de Axton trae una sola por recibo: la otra no se pudo comprobar. Confirmala en la ficha de Axton (legajos ${conDos.slice(0, 20).join(', ')}${conDos.length > 20 ? ` y ${conDos.length - 20} más, señalados en la planilla` : ''}).`);
   }
   if (sinCbuMeta4.size) notas.push(`${plural(sinCbuMeta4.size, 'legajo', 'legajos')} sin CBU en los datos de pago de Meta4 vigentes a la fecha de pago: el CBU no se pudo comparar.`);
   if (!hayDatosPago) notas.push('[FALTA: tabla datos_pago en el paquete; sin ella no se compara el CBU]');

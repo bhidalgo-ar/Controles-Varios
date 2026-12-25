@@ -122,7 +122,7 @@ const CASOS = {
       variacion: 0, pct_variacion: 0, mod_cbu: 'N', alta: 'N', baja: 'N', neto: importe(n) })) }),
 
   novedades_liquidacion: ({ a, b }) => {
-    const novedades = a.map(n => ({ legajo: `${n}`, codigo: '1100', cantidad: 5, importe: importe(n), unidadDeclarada: 'cantidad_e_importe' }));
+    const novedades = a.map(n => ({ legajo: `${n}`, codigo: '1100', cantidad: 5, importe: importe(n) / 5, unidadDeclarada: 'cantidad_e_importe' }));
     const liquidado = b.map(n => ({ esTotalGeneral: false, legajo: `${n}`, apellido_nombre: nombre(n), liquidacion: 'Mensual', cant_1100: 5, imp_1100: importe(n) }));
     return correr('novedades_liquidacion', novedades, [], {
       novLiqConfig: DEFAULT_NOV_LIQ_CONFIG(), importador: {}, importadorRows: novedades, importadorMeta: {},

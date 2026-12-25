@@ -26,7 +26,7 @@ const nombres = ['Sanguinetti', 'Albella', 'Falcioni', 'Silva', 'Lucchetti', 'Er
   'Rodriguez', 'Palacio', 'Cvitanich', 'Datolo', 'Urzi', 'Carranza'];
 
 const celda = (legajo, codigo, cantidad, importe, fila, col, letraCol) => ({
-  legajo, codigo, cantidad, importe,
+  legajo, codigo, cantidad, importe: importe === null ? null : importe / cantidad,   // la celda lleva el importe de una unidad
   unidadDeclarada: importe === null ? 'cantidad' : 'cantidad_e_importe',
   fila, col, letraCol,
 });

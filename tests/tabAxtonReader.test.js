@@ -573,5 +573,48 @@ assertThrows('un totalizador sin la columna Importe corta nombrándola',
     ['----'], ['Nro', 'Concepto', 'Cantidad', 'Remunerativos', 'Retenciones'], ['1000', 'Sueldo Basico', 30, 100, 0]])), 'detalle por legajo');
 }
 
+// Un Tabulado sin la fila «Cant» / «Imp»: entra sólo si los totales de cada recibo prueban qué columna es el importe.
+{
+  const recibos = [['1', 'SANGUINETTI JAVIER', 100000, 5000, 17000], ['2', 'ALBELLA GUSTAVO', 200000, 0, 34000], ['3', 'FALCIONI JULIO CESAR', 150000, 3000, 25500]];
+  const FICHA = ['Legajo', 'Apellido y Nombre'], VALORES = ['Bruto', 'Exento', 'Retenciones', 'Neto', '1000 - Sueldo Basico', '502001 - Gratificacion', '605110 - JUBILACION'];
+  const valores = ([, , rem, exe, ret]) => [rem, exe, ret, rem + exe - ret, rem, exe, ret];
+  const unaColumna = readTabAxton(xlsxDe('Liquidaciones.20260728.035742.6', [[...FICHA, ...VALORES], ...recibos.map(r => [r[0], r[1], ...valores(r)])]));
+  assert('sin subencabezados y con una columna por concepto, los importes salen de los totales',
+    unaColumna.parsedRows.length === 3 && unaColumna.parsedRows[0].imp_1000 === 100000 && unaColumna.parsedRows[0].neto_imp === 88000 && unaColumna.parseMetadata.cantidadesDisponibles === false);
+  assert('…y se avisa', unaColumna.parseMetadata.filaSubencabezado === null && unaColumna.parseMetadata.avisos.some(a => /no trae la fila "Cant" \/ "Imp"/.test(a)), unaColumna.parseMetadata.avisos);
+
+  const deADos = (cantidades) => xlsxDe('Liquidaciones.20260728.035742.6', [[...FICHA, ...VALORES.flatMap(v => [v, null])],
+    ...recibos.map(r => [r[0], r[1], ...valores(r).flatMap((v, i) => [cantidades[i], v])])]);
+  const dosColumnas = readTabAxton(deADos([30, 1, 11, 20, 30, 1, 11]));   // las cantidades también suman la cantidad de sus totales
+  assert('con dos columnas por concepto el importe es la segunda, aunque las cantidades también sumen',
+    dosColumnas.parsedRows[1].imp_1000 === 200000 && dosColumnas.parsedRows[1].cant_1000 === 30 && dosColumnas.parsedRows[1].neto_imp === 166000);
+
+  const soloCantidades = xlsxDe('Liquidaciones.20260728.035742.6', [[...FICHA, ...VALORES], ...recibos.map(r => [r[0], r[1], 30, 1, 11, 20, 30, 1, 11])]);
+  assertThrows('un Tabulado que trae sólo las cantidades no entra, aunque sumen', () => readTabAxton(soloCantidades), 'Cant');
+  const noSuma = xlsxDe('Liquidaciones.20260728.035742.6', [[...FICHA, ...VALORES], ...recibos.map(r => [r[0], r[1], ...valores(r).map((v, i) => (i === 4 ? v + 1000 : v))])]);
+  assertThrows('y si los conceptos no suman los totales, tampoco', () => readTabAxton(noSuma), 'no da el Bruto');
+
+  // Un recibo que no cierra se deja pasar, y se dice cuál, sólo si otros cuatro prueban las columnas. Los que están en cero no prueban nada.
+  const OTROS = [['4', 'SILVA SANTIAGO', 180000, 0, 30600], ['5', 'ERVITI WALTER', 190000, 0, 32300]];
+  const conUnoMal = (rs) => xlsxDe('Liquidaciones.20260728.035742.6', [[...FICHA, ...VALORES], ...rs.map((r, n) => [r[0], r[1], ...valores(r).map((v, i) => (n === 0 && i === 4 ? v + 1000 : v))])]);
+  const cinco = readTabAxton(conUnoMal([...recibos, ...OTROS]));
+  assert('con cuatro recibos que cierran, uno que no cierra entra y se avisa en qué fila está', cinco.parsedRows.length === 5 && cinco.parseMetadata.avisos.some(a => /En la fila 2 los conceptos no suman/.test(a)), cinco.parseMetadata.avisos);
+  assertThrows('con tres recibos, uno que no cierra alcanza para no leerlo', () => readTabAxton(conUnoMal(recibos)), 'no da el Bruto');
+  const enCero = (n) => Array.from({ length: n }, (_, i) => [String(20 + i), 'URZI AGUSTIN', 0, 0, 0]);
+  assertThrows('y las filas en cero no cuentan como recibos que cierran', () => readTabAxton(conUnoMal([...recibos, ...enCero(8)])), 'no da el Bruto');
+  const conTotalArriba = (n) => ['TOTAL GENERAL', null, ...[0, 1, 2, 3, 4, 5, 6].map(i => recibos.reduce((t, r) => t + valores(r)[i], 0)).map(v => v * n)];
+  const dosTotales = readTabAxton(xlsxDe('Liquidaciones.20260728.035742.6', [[...FICHA, ...VALORES], conTotalArriba(1), ...recibos.map(r => [r[0], r[1], ...valores(r)]), conTotalArriba(1)]));
+  assert('con el TOTAL GENERAL repetido arriba se leen los recibos igual', dosTotales.parsedRows.length === 3 && dosTotales.parsedRows[0].imp_1000 === 100000);
+  const otroNeto = xlsxDe('Liquidaciones.20260728.035742.6', [[...FICHA, ...VALORES], ...recibos.map(r => [r[0], r[1], ...valores(r).map((v, i) => (i === 3 ? v + 1000 : v))])]);
+  assertThrows('si Bruto más Exento menos Retenciones no da el Neto, no entra', () => readTabAxton(otroNeto), 'no da el Bruto');
+  const conTotalQueNoVa = readTabAxton(xlsxDe('Liquidaciones.20260728.035742.6', [[...FICHA, ...VALORES.flatMap(v => [v, null]), 'TOTAL -', null, 'Contribucion', null],
+    ...recibos.map(r => [r[0], r[1], ...valores(r).flatMap((v, i) => [[30, 1, 11, 20, 30, 1, 11][i], v]), 5, 999, 1, 2000])]));
+  assert('la columna «TOTAL -» no se avisa, y una rotulada sin código sí', conTotalQueNoVa.parseMetadata.columnasSinClasificar.map(c => c.rotulo).join() === 'Contribucion,', conTotalQueNoVa.parseMetadata.columnasSinClasificar);
+  const suelta = readTabAxton(xlsxDe('Liquidaciones.20260728.035742.6', [[...FICHA, ...VALORES, null], ...recibos.map(r => [r[0], r[1], ...valores(r), 777])]));
+  assert('una columna con valores y sin encabezado se avisa', suelta.parseMetadata.columnasSinClasificar.length === 1 && suelta.parseMetadata.avisos.some(a => /no se pudo atribuir/.test(a)), suelta.parseMetadata.columnasSinClasificar);
+  const ingreso = readTabAxton(xlsxDe('Liquidaciones.20260728.035742.6', [['Legajo', 'F.Ingreso Leg.', '1000 - Sueldo Basico', null], [null, null, 'Cant', 'Imp'], ['1', '01/03/2020', 30, 100]]));
+  assert('la fecha de ingreso también viene como «F.Ingreso Leg.»', ingreso.parsedRows[0].ingreso === '2020-03-01');
+}
+
 console.log(`\n${ok} OK, ${fail} FAIL`);
 if (fail > 0) process.exit(1);
