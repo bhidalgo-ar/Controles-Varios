@@ -15,11 +15,11 @@ const {
   parseCsvPaquete, crearLectorCsv, numPaquete, fechaPaquete, tablaDeArchivo, columnasFaltantes, leerResumen,
 } = await import('./js/parsers/meta4PaqueteParser.js');
 const {
-  armarPaquete, evaluarNecesidades, mesMas, cbuValido, diagnosticoNeto, validarNetoParaGuardar,
+  armarPaquete: _armarPaquete, evaluarNecesidades, mesMas, cbuValido, diagnosticoNeto, validarNetoParaGuardar,
   runM4pNetos, runM4pVacaciones, runM4pBancarios, runM4pDotacion, summarizeM4pNetos,
   runM4pSobregiros, runM4pVencimientos, runM4pNetosImposibles, runM4pNegativos, summarizeM4pVencimientos,
 } = await import('./js/controls/meta4Paquete.js');
-const { leerCarga, clienteCoincide, leerNombreCarpeta, motivoFrenoCliente } = await import('./js/parsers/meta4PaqueteParser.js');
+const { leerCarga, clienteCoincide, leerNombreCarpeta, motivoFrenoCliente, tablasRotas, avisoOtroMes } = await import('./js/parsers/meta4PaqueteParser.js');
 const { semaforoTierOf } = await import('./js/controls/semaforo.js');
 const { resolverParametros } = await import('./js/controls/meta4Parametros.js');
 
@@ -31,7 +31,11 @@ function assert(desc, val, detalle) {
 
 // Cada corrida que arma este test pasa por la regla de `legajosAlerta` (tests/helpers/legajosAlerta.js).
 const { legajosAlertaIncoherente, corridasRevisadas } = await import('./tests/helpers/legajosAlerta.js');
-const revisar = (r) => {
+const { vigilar, sinDeclarar } = await import('./tests/helpers/tablasLeidas.js');
+const armarPaquete = (...a) => vigilar(_armarPaquete(...a));
+const revisar = (corrida) => {
+  const { res: r, tablas } = sinDeclarar(corrida);
+  if (tablas.length) assert(`${r.controlId} declara todas las tablas que lee`, false, tablas);
   const problema = legajosAlertaIncoherente(r);
   if (problema) assert(`legajosAlerta de ${r?.controlId || 'un control'} coincide con sus alertas`, false, problema);
   return r;
@@ -587,7 +591,7 @@ const fila = (legajo, pago, imput, columna, valor) => ({ legajo, fec_pago: `${pa
   assert('dotación: los pasos suman lo que tendría que dar', sale === llega && llega === d.cuenta.esperado, riel);
 }
 
-const correr = (fn, tablas, period = '2026-11', opts = {}) => revisar(fn([], [], { paquete: armarPaquete(tablas, opts), period, carga: { tablas } }));
+const correr = (fn, tablas, period = '2026-11', opts = {}) => revisar(() => fn([], [], { paquete: armarPaquete(tablas, opts), period, carga: { tablas } }));
 
 {
   // 04 Sobregiros (v3): 12 meses contando el controlado, de 2025-12 a 2026-11.
@@ -786,6 +790,53 @@ const correr = (fn, tablas, period = '2026-11', opts = {}) => revisar(fn([], [],
   const opcional = await correr17([archivo('acumulado_largo.csv', entero), ...resto.slice(0, 3), archivo('fases_alta.csv', 'ID_EMPLEADO;FEC_ALTA_EMPLEADO;FEC_BAJA\r\n1;2020-01-01;\r\n2;2020')]);
   const pOp = armarPaquete(opcional.c.tablas);
   assert('PQA-5: cortada una tabla opcional del control, tampoco corre', evaluarNecesidades('m4p_vencimientos', { ...opcional.c, tablas: { ...opcional.c.tablas, hist_contratos: [{ ID_EMPLEADO: '1' }] } }, pOp, P).motivos.some(m => m.includes('fases_alta llegó cortada')), opcional.c.cortadas);
+  // La extracción la bajó y en la carpeta no está: se perdió al copiarla (D-184).
+  const perdida = await correr17([archivo('acumulado_largo.csv', entero), ...resto, resumen([{ tabla: 'fases_alta', filas: 10 }, { tabla: 'bancos', filas: 15 },
+    { tabla: 'netos_base', filas: 0 }, { tabla: 'val_contrato', filas: 8 }])]);
+  assert('una tabla que la extracción bajó y no llegó se avisa; una sin filas o que la app no usa, no',
+    tablasRotas(perdida.c).join() === 'La tabla bancos no llegó: la extracción bajó 15 filas. Los controles que la usan no corren.', tablasRotas(perdida.c));
+  assert('…el control que no la usa corre igual', perdida.e.estado === 'listo', perdida.e);
+  const pPer = armarPaquete(perdida.c.tablas);
+  const motivosBanco = evaluarNecesidades('m4p_bancarios', perdida.c, pPer, P).motivos;
+  assert('…y el que la usa no corre y dice cuál', motivosBanco.includes('la tabla bancos no llegó: la extracción bajó 15 filas'), motivosBanco);
+  const sinTotales = await correr17([archivo('acumulado_largo.csv', entero), resto[0], ...resto.slice(2), resumen([{ tabla: 'totales', filas: 1 }])]);
+  const enBlanco = await correr17([archivo('acumulado_largo.csv', entero), ...resto.slice(0, 3), archivo('fases_alta.csv', ''), resumen([{ tabla: 'fases_alta', filas: 20 }])]);
+  assert('…un archivo de 0 bytes llegó vacío: no se dice además que no llegó', enBlanco.c.errores.join() === 'fases_alta.csv está vacío.'
+    && tablasRotas(enBlanco.c).join() === 'La tabla fases_alta llegó vacía: la extracción bajó 20 filas. Los controles que la usan no corren.', [enBlanco.c.errores, tablasRotas(enBlanco.c)]);
+  const ilegible = await correr17([archivo('acumulado_largo.csv', entero), ...resto.slice(0, 3), { name: 'fases_alta.csv', text: async () => { throw new Error('sin permiso'); } }, resumen([{ tabla: 'fases_alta', filas: 20 }])]);
+  assert('…ni de uno que no se pudo leer, y el control que la usa sigue sin correr', /No se pudo leer fases_alta\.csv/.test(ilegible.c.errores.join())
+    && tablasRotas(ilegible.c).join() === 'La tabla fases_alta no se pudo leer: la extracción bajó 20 filas. Los controles que la usan no corren.'
+    && evaluarNecesidades('m4p_vencimientos', ilegible.c, armarPaquete(ilegible.c.tablas), P).motivos.some(m => m === 'la tabla fases_alta no se pudo leer: la extracción bajó 20 filas'), tablasRotas(ilegible.c));
+  assert('…una obligatoria perdida se dice una sola vez', sinTotales.e.motivos.join() === 'la tabla totales no llegó: la extracción bajó 1 fila', sinTotales.e.motivos);
+
+  // Un legajo que ingresó y egresó en el mes, y su fila de altas y bajas es la que falta: los dos la leen y no lo decían (D-184).
+  const deAltas = {
+    acumulado_largo: [fila('1', '2026-11-28', '2026-11-01', 'IMP_NETO', 800), fila('2', '2026-11-28', '2026-11-01', 'IMP_NETO', 800),
+      fila('1', '2026-11-28', '2026-11-01', 'ACU_PRES', 50), fila('2', '2026-11-28', '2026-11-01', 'ACU_PRES', -50)],
+    conceptos: [{ ID_CONCEPTO: '9000', NOMBRE_LARGO: 'LIQUIDO', N_ACUMULADO: 'IMP_NETO' }, { ID_CONCEPTO: '1011', NOMBRE_LARGO: 'ACUMULADO PRESENTISMO', N_ACUMULADO: 'ACU_PRES' }],
+    normas: [{ ID_CONCEPTO: '9000', SALIDA_TOTAL: '', ID_TOTAL: '4' }], totales: [{ ID_TOTAL: '4', N_TOTAL: 'Neto' }],
+    formas_pago: [{ ID_FORMA_PAGO: '2', N_FORMA_PAGO: 'Efectivo' }], bancos: [{ ID_BANCO: '7', N_BANCO: 'X' }], ausentismos: [],
+    datos_pago: ['1', '2'].map(l => ({ ID_EMPLEADO: l, ID_DATO_PAGO: '1', FEC_INICIO: '2026-11-03 00:00:00', FEC_FIN: '', ID_BANCO: '7', ID_FORMA_PAGO: '2', CBU: '', NUM_CUENTA: '',
+      FEC_ULT_ACTUALIZAC: l === '2' ? '2026-11-05 00:00:00' : '2020-01-01 00:00:00', ID_USUARIO: 'u' })),
+    fases_alta: [{ ID_EMPLEADO: '1', FEC_ALTA_EMPLEADO: '2020-01-01 00:00:00', FEC_BAJA: '' },
+      { ID_EMPLEADO: '2', FEC_ALTA_EMPLEADO: '2026-11-03 00:00:00', FEC_BAJA: '2026-11-20 00:00:00' }],
+  };
+  for (const [id, run, texto] of [['m4p_bancarios', runM4pBancarios, 'no sabe quién ingresó en el mes'], ['m4p_negativos', runM4pNegativos, 'no reconoce los egresos del mes']]) {
+    const con = (tablas, cortadas = {}) => ({ paquete: armarPaquete(tablas), period: P, carga: { tablas, cortadas } });
+    const { fases_alta: _fa, ...sinFases } = deAltas;
+    assert(`${id}: con las altas y bajas enteras no marca al que ingresó y egresó en el mes`, run([], [], con(deAltas)).conteos?.alertas === 0);
+    assert(`${id}: con fases_alta cortada no corre`, /la tabla fases_alta llegó cortada/.test(run([], [], con({ ...deAltas, fases_alta: deAltas.fases_alta.slice(0, 1) }, { fases_alta: 'la última fila está incompleta' })).error || ''));
+    const sin = run([], [], con(sinFases));
+    assert(`${id}: si fases_alta no vino, corre y dice qué no mira`, sin.conteos?.alertas === 1 && sin.sinMirar?.some(t => t.startsWith(texto)), sin.sinMirar);
+  }
+  // El chequeo de tablas sin declarar mira de verdad.
+  const espia = armarPaquete(deAltas);
+  assert('un control que lee una tabla sin declararla queda a la vista',
+    sinDeclarar(() => { espia.fases.get('1'); espia.tablas.bancos.length; return { controlId: 'm4p_vacaciones' }; }).tablas.join() === 'bancos,fases_alta');
+
+  assert('la carpeta dice un mes y el paquete es de otro: se avisa', avisoOtroMes('2026-10 Mensual v1', P) === 'La carpeta se llama "2026-10 Mensual v1" y el paquete de adentro es de Noviembre 2026. Fijate si es la carpeta correcta.', avisoOtroMes('2026-10 Mensual v1', P));
+  assert('…si coinciden, o el nombre no dice el mes, no', [['BANFIELD 2026-11 Mensual v1', P], ['Descargas', P], [null, P], ['2026-10 Mensual v1', null]].every(a => avisoOtroMes(...a) === null));
+
   const comillas = await leerCarga([archivo('totales.csv', 'ID_TOTAL;N_TOTAL\r\n1;Haberes\r\n2;"Descuen')]);
   assert('PQA-5: un texto entre comillas que no cierra también es un corte', !!comillas.cortadas.totales, comillas.cortadas);
 

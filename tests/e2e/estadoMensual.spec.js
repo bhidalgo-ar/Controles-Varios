@@ -65,3 +65,20 @@ test('se puede mirar otro año y dejar sólo los que tuvieron diferencias', asyn
   await page.locator('[data-solo="0"]').click();
   await expect(celda(page, 12)).toHaveClass(/--ok/);
 });
+
+test('un año con sólo reportes revisados no dice que no hay ninguna corrida revisada', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('#js-app-root')).not.toBeEmpty();
+  const id = await page.evaluate(async () => {
+    const db = await import('/js/db.js');
+    const { runBrutosReporte } = await import('/js/controls/brutos.js');
+    await db.createClient('Banfield', '', { code: 'MARVAL', sourceSystem: 'meta4' });
+    const run = await db.createControlRun('MARVAL', '2026-11', ['brutos_reporte']);
+    await db.saveControlRunResults(run, 'brutos_reporte', runBrutosReporte([], [{ L: '1', N: 'SANGUINETTI JAVIER', S: 1000, A: 0 }],
+      { brutos: {}, tab: { empleadoColumn: 'L', apellidoNombreColumn: 'N', tabSalBaseColumn: 'S', tabACuFutAumenColumn: 'A' } }));
+    await db.updateControlRun(run, { isDefinitive: true });
+    return (await db.getClientByCode('MARVAL')).id;
+  });
+  await page.evaluate(h => { location.hash = h; }, `#/checklist/${id}`);
+  await expect(page.locator('.anio__vistazo')).toHaveText('En 2026 sólo se generaron reportes: no hay ningún control revisado.');
+});

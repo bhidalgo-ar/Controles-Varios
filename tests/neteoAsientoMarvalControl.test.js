@@ -439,6 +439,18 @@ assert('"abc" y "Null" no son importes', leerImporte('abc').error === 'texto' &&
     && buscar(res, 5100001)[0].nombre2 === 'CENTRO 4');
 }
 
+// ── Una cuenta abierta con los dos lados: el «Antes» no se cuenta dos veces ──
+{
+  const r = run([...base, fila(2100009, DIM('1009'), 1, 300, 40)]);
+  const suma = (k) => r.lineas.reduce((s, l) => s + l[k], 0);
+  const abiertas = buscar(r, 2100009);
+  assert('la abierta con importe en los dos lados sale en dos líneas', abiertas.length === 2);
+  assert('…y cada línea lleva sólo su lado del «Antes»', abiertas[0].debe_antes === 300 && abiertas[0].haber_antes === 0
+    && abiertas[1].debe_antes === 0 && abiertas[1].haber_antes === 40);
+  assert('el «Antes» de las líneas suma lo mismo que el detalle', Math.abs(suma('debe_antes') - r.totalDebeAntes) < 0.005
+    && Math.abs(suma('haber_antes') - r.totalHaberAntes) < 0.005);
+}
+
 // ── Con freno no se descarga ────────────────────────────────────────────────
 {
   let workbooks = 0;

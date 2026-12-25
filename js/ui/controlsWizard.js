@@ -28,7 +28,7 @@ import { necessityOfKey, typeOfKey, NECESSITY, OMITIDO, esOmitido } from '../exp
 import { checkColumnType, columnValues, columnHintHtml } from './columnHints.js';
 import { collectRunWarnings } from './runWarnings.js';
 import { originNoticesHtml, renderTabOrigin, tabOriginNotices, tabPeriodNotice } from './tabOrigin.js';
-import { initFileUploadStep, matchLevel, matchSelectStyle, wireColumnHints } from './fileUpload.js';
+import { darCorreccionesPorVistas, initFileUploadStep, matchLevel, matchSelectStyle, wireColumnHints } from './fileUpload.js';
 import { montarZonaDeArchivos } from './zonaDeArchivos.js';
 import { revisarLoRecordado } from './nombresRecordados.js';
 import { candidatas } from './columnasPorResolver.js';
@@ -50,6 +50,8 @@ import { conAceptados, heredarAceptados } from '../controls/aceptados.js';
 import { buildParserMapping, clavesDudosas } from '../parsers/conceptMatcher.js';
 import { TAB_CODE_SEEDS, buildColByCode, codeOfColumn } from '../controls/tabCodes.js';
 import { DEFAULT_LEGAJO_KEY_MODE, makeLegajoKey } from '../utils/legajo.js';
+import { toNum }                       from '../utils/currency.js';
+import { sinTildes }                   from '../utils/texto.js';
 import { uniqueLegajos }               from '../controls/consolidate.js';
 import { periodOptions, periodoDelNombre, previousPeriod, periodToLabel } from '../utils/dates.js';
 import { elegirMes, mesDeLaCorrida } from '../utils/mesElegido.js';
@@ -328,10 +330,21 @@ export async function renderControlsWizard(root, clientId, { volverDeRun = null 
     state.selectedControls = [...previa.selectedControls];
     // El de ESA corrida, no el último que se cargó: si ya no está, queda vacío y lo pide de nuevo.
     state.tab              = previa.tab;
-    state.controlFiles     = { ...previa.controlFiles };
+    state.controlFiles     = Object.fromEntries(Object.entries(previa.controlFiles).map(([id, files]) => [id, { ...files }]));
     state.period           = previa.period;
     state.notes            = previa.notes;
     state.step             = 1;
+    // Y con sus columnas, aunque después se hayan corregido para otro mes.
+    [previa.tab, ...previa.selectedControls.flatMap(id => Object.values(previa.controlFiles[id] || {}))].forEach(darCorreccionesPorVistas);
+    if (previa.columnas) {
+      const { tabExtraConfig, tabReconocidasSolas, variacionesMap } = previa.columnas;
+      if (selectedConfigs(state).some(cfg => cfg.stateKey === 'tabExtraConfig')) {
+        state.tabExtraConfig      = { ...tabExtraConfig };
+        state.tabReconocidasSolas = new Set(tabReconocidasSolas);
+        state.columnasDeLaCorrida = true;
+      }
+      if (variacionesMap) state.variacionesMapGuardado = { anterior: { ...variacionesMap.anterior }, actual: { ...variacionesMap.actual } };
+    }
   }
 
   state.ultimaVez = losDeLaUltimaVez(corridas, state.period, computeSelectableUnits(state).map(u => u.ctrl.id));
@@ -853,12 +866,13 @@ function unitFiles(ctrl) {
 
 // Escapa `text` y envuelve en <mark> cada tramo que coincide con la búsqueda,
 // para que el analista vea por qué una card quedó en la lista. `query` ya viene
-// en minúscula y sin espacios de borde (lo normaliza renderStepControls).
+// en minúscula, sin tildes y sin espacios de borde (lo normaliza renderStepControls).
 function highlightMatch(text, query) {
-  const str = String(text ?? '');
+  // Con cada letra y su tilde en un solo carácter, las posiciones sin tildes son las mismas.
+  const str = String(text ?? '').normalize('NFC');
   if (!query) return esc(str);
 
-  const hay = str.toLowerCase();
+  const hay = sinTildes(str);
   let out = '';
   let from = 0;
   for (let at = hay.indexOf(query); at !== -1; at = hay.indexOf(query, from)) {
@@ -891,8 +905,8 @@ function renderStepControls(container, state, root) {
   // ejecutar uno que el scope excluye es forzarlo desde #/admin con motivo.
   const units = computeSelectableUnits(state);
 
-  const query = state.controlQuery.trim().toLowerCase();
-  const visibleUnits = units.filter(u => !query || `${u.name} ${u.mode || ''} ${u.mira} ${u.ctrl.description}`.toLowerCase().includes(query));
+  const query = sinTildes(state.controlQuery).trim();
+  const visibleUnits = units.filter(u => !query || sinTildes(`${u.name} ${u.mode || ''} ${u.mira} ${u.ctrl.description}`).includes(query));
   const hiddenByQuery = units.length - visibleUnits.length;
 
   // Lo del mes anterior ya viene marcado: es la misma elección todos los meses. El chip encendido dice qué selección es ésta.
@@ -1372,6 +1386,7 @@ function renderStepFiles(container, state, root) {
   // El de ahora y no el que había al dibujar: el catálogo propio puede entrar en la misma tanda que los reportes.
   const catalogoVigente = () => state.catalog?.rows || CATALOGO_SEED;
   const huecos = state.huecos = [];
+  const nombresDe = (data) => (data?.entries?.length ? data.entries.map(e => e.fileName) : [data?.fileName]).filter(Boolean);
   const escucharCasillero = (el, alLlegar) => {
     el.addEventListener('llega-archivo', alLlegar);
     el.addEventListener('estado-casillero', () => renderWizardNav(root, state));
@@ -1529,6 +1544,7 @@ function renderStepFiles(container, state, root) {
 
     montarHueco(container.querySelector('#js-tab-upload'), {
       id: 'tab', fileType: 'tab_control', nombre: esVariaciones ? 'Tabulado del período actual' : 'Tabulado del mes',
+      archivos: () => nombresDe(state.tab),
     }, {
       clientCode:  state.client.code,
       fileType:    'tab_control',
@@ -1638,6 +1654,8 @@ function renderStepFiles(container, state, root) {
         id: fileSpec.shared ? `compartido:${fileSpec.fileType}` : `${controlId}:${fileSpec.key}`,
         fileType: fileSpec.fileType, nombre: fileTypeLabel(fileSpec.fileType), para: ctrl.label,
         varios: flowFor(fileSpec.fileType, fileSpec.flow) !== 'single',
+        porPeriodo: flowFor(fileSpec.fileType, fileSpec.flow) === 'multi-periodo',
+        archivos: () => nombresDe(state.controlFiles[controlId]?.[fileSpec.key]),
       }, {
         clientCode:  state.client.code,
         fileType:    fileSpec.fileType,
@@ -1787,6 +1805,7 @@ function renderStepFiles(container, state, root) {
       const el = container.querySelector('#js-catalog-upload');
       huecos.push({
         id: 'catalogo', fileType: 'concept_catalog', nombre: 'Catálogo de conceptos', el,
+        archivos: () => nombresDe(state.catalog),
         ocupado: () => !!state.catalog || ['leyendo', 'preguntando'].includes(el.dataset.estado),
       });
     }
@@ -1984,6 +2003,35 @@ export function shouldAutoFillTabValue(actual, tabHeaders) {
   return !actual || isStaleTabValue(actual, tabHeaders);
 }
 
+/**
+ * Los conceptos marcados «no la trae» (⊘) que este Tabulado sí trae, y con importe. No cambia el color (D-140): se avisa, porque
+ * el control sale en verde sin haberlos mirado. La columna que sólo se parece no cuenta, y la que ya usa otro campo tampoco.
+ *
+ * @returns {Array<{ key: string, columna: string, filas: number }>}
+ */
+export function ausentesConImporte(state, { hasBrutos, hasGsPers, hasNr }) {
+  const cfg = state.tabExtraConfig || {}, tabHeaders = tabHeadersOf(state);
+  const ausentes = extraFieldGroupsFor('tab_control', activeExtraGroups({ hasBrutos, hasGsPers, hasNr }), { soloGateados: true }).flatMap(g => g.fields)
+    .filter(f => esOmitido(cfg[f.key]) && typeOfKey('tab_control', f.key) === 'num');
+  if (!ausentes.length || !tabHeaders.length) return [];
+  const catalogRows = state.catalog?.rows || CATALOGO_SEED;
+  const detected = autoDetectTabExtraConfig(tabHeaders, catalogRows);
+  const dudosas = dudosasDelTabulado(tabHeaders, catalogRows, detected);
+  return ausentes.filter(f => detected[f.key] && !dudosas.has(f.key) && !Object.values(cfg).includes(detected[f.key]))
+    .map(f => ({ key: f.key, columna: detected[f.key], filas: state.tab.parsedRows.filter(r => toNum(r[detected[f.key]])).length }))
+    .filter(x => x.filas > 0);
+}
+
+const enFilas = (n) => `${n.toLocaleString('es-AR')} ${n === 1 ? 'fila' : 'filas'}`;
+
+/** Lo mismo, como queda dicho en el resultado. Exportada para `tests/runWarnings.test.js`. */
+export function avisoDeAusentes(state) {
+  const elegido = (ids) => state.selectedControls.some(id => ids.includes(id));
+  const lista = ausentesConImporte(state, { hasBrutos: elegido(BRUTOS_IDS), hasGsPers: elegido(GS_PERS_IDS), hasNr: elegido(NR_IDS) });
+  return lista.length ? [`Tabulado: trae importe en ${lista.length === 1 ? 'una columna marcada como ausente' : 'columnas marcadas como ausentes'} (⊘): `
+    + `${lista.map(a => `«${a.columna}» (${enFilas(a.filas)})`).join(', ')}. No se ${lista.length === 1 ? 'controló' : 'controlaron'}.`] : [];
+}
+
 // Exportada para el fixture de `tests/e2e/columnHints.spec.js`: el panel es una
 // de las dos superficies donde se elige una columna, y la muestra de valores hay
 // que verla montada en un navegador real (el unit no puede). Nada más la usa
@@ -2105,8 +2153,9 @@ export function renderTabExtraConfig(container, state, root, { hasBrutos, hasGsP
   // Arriba, sólo lo que hay que contestar: lo que bloquea y no está, y lo que tiene columna pero trae otra cosa.
   // Lo demás queda plegado (D-165). Lo recién contestado no se va de la vista hasta que se redibuja el paso.
   const recien    = state.tabRecienRespondidas ??= new Set();
+  const volvieron = new Map(ausentesConImporte(state, { hasBrutos, hasGsPers, hasNr }).map(a => [a.key, a]));
   const raroDe    = r => !!r.val && !!checkColumnType(columnValues(state.tab?.parsedRows, r.val), typeOfKey('tab_control', r.f.key));
-  const aPedir    = new Set(resueltos.filter(r => (r.esBloqueante && !r.lista) || r.vieja || (!r.lista && sugeridas[r.f.key]) || raroDe(r) || recien.has(r.f.key)).map(r => r.f.key));
+  const aPedir    = new Set(resueltos.filter(r => (r.esBloqueante && !r.lista) || r.vieja || (!r.lista && sugeridas[r.f.key]) || raroDe(r) || volvieron.has(r.f.key) || recien.has(r.f.key)).map(r => r.f.key));
   const faltan    = resueltos.filter(r => r.esBloqueante && !r.lista).length;
   const ocupadas  = resueltos.map(r => r.val).filter(Boolean);
   const conTitulo = lista => lista.filter((f, i) => !f.groupHeader || (lista[i + 1] && !lista[i + 1].groupHeader));
@@ -2171,7 +2220,13 @@ export function renderTabExtraConfig(container, state, root, { hasBrutos, hasGsP
                   title="Declarar que este archivo no trae esta columna">⊘</button>
               ` : ''}
             </div>
-            ${r.omitido
+            ${volvieron.has(f.key)
+              ? `<div class="alert alert--warning" role="status" data-tab-extra-volvio="${esc(f.key)}" style="margin-top:var(--sp-2);padding:var(--sp-2) var(--sp-3);font-size:var(--text-sm);">
+                   <div>Está marcada como que no viene (⊘), pero este Tabulado trae <strong>«${esc(volvieron.get(f.key).columna)}»</strong> con importe en ${enFilas(volvieron.get(f.key).filas)}.
+                   Así como está, no se controla.
+                   <button type="button" class="ctrl-link" data-tab-extra-usar="${esc(volvieron.get(f.key).columna)}">Usar esta columna</button></div>
+                 </div>`
+              : r.omitido
               ? `<div class="field__help field__help--muted">
                    Marcaste que este Tabulado no la trae — se computa como sin dato, no como cero.
                    <button type="button" class="ctrl-link" data-tab-extra-omit="${esc(f.key)}">Deshacer</button>
@@ -2279,6 +2334,16 @@ export function renderTabExtraConfig(container, state, root, { hasBrutos, hasGsP
     });
   });
 
+  panel.querySelectorAll('[data-tab-extra-usar]').forEach(btn => btn.addEventListener('click', async () => {
+    const k = btn.closest('[data-fu-field-group]').dataset.fuFieldGroup;
+    state.tabExtraConfig[k] = btn.dataset.tabExtraUsar;
+    solas.delete(k);
+    recien.add(k);
+    await guardarConfig();
+    renderTabExtraConfig(container, state, root, { hasBrutos, hasGsPers, hasNr });
+    renderWizardNav(root, state);
+  }));
+
   panel.querySelectorAll('[data-tab-extra-vaciar]').forEach(btn => btn.addEventListener('click', async () => {
     // Queda dicho para los meses que vienen: borrarla sola haría que la app la vuelva a ofrecer siempre.
     state.tabExtraConfig[btn.dataset.tabExtraVaciar] = OMITIDO;
@@ -2297,14 +2362,29 @@ export function renderTabExtraConfig(container, state, root, { hasBrutos, hasGsP
   else container.appendChild(panel);
 }
 
-/** El mes que dicen los archivos cargados (el Tabulado adentro, los demás en el nombre), o `null` si no dicen todos el mismo. */
-function mesDeLosArchivos(state) {
+// Los que valen para varios meses, o juntan varios: que digan otro mes es lo normal.
+const DE_VARIOS_MESES = ['escala_comercio_file', 'cuentas_redefinicion_file', 'acumuladores_file'];
+
+/**
+ * El mes que dicen los archivos cargados (el Tabulado adentro, los demás en el nombre), o `null` si no dicen todos el mismo.
+ * `distintos` es el aviso de cuál dice cada uno, si son de más de un mes. Exportada para `tests/runWarnings.test.js`.
+ */
+export function mesDeLosArchivos(state) {
   const cargados = [usesTab(state) ? state.tab : null,
     ...state.selectedControls.flatMap(id => Object.values(state.controlFiles?.[id] || {}))];
   const loDicen = cargados.filter(f => f && !anteriorDe(f.fileType))
-    .map(f => ({ nombre: f.fileName, mes: f.parseMetadata?.period || periodoDelNombre(f.fileName)?.period })).filter(x => x.mes);
+    .map(f => ({ nombre: f.fileName, tipo: f.fileType, mes: f.parseMetadata?.period || periodoDelNombre(f.fileName)?.period })).filter(x => x.mes);
   const nombres = [...new Set(loDicen.map(x => x.nombre))];
-  return new Set(loDicen.map(x => x.mes)).size === 1 ? { mes: loDicen[0].mes, quien: nombres.length === 1 ? `<strong>${esc(nombres[0])}</strong> dice` : 'Los archivos dicen' } : { mes: null };
+  return new Set(loDicen.map(x => x.mes)).size === 1 ? { mes: loDicen[0].mes, quien: nombres.length === 1 ? `<strong>${esc(nombres[0])}</strong> dice` : 'Los archivos dicen' }
+    : { mes: null, distintos: textoMesesDistintos(loDicen.filter(x => !DE_VARIOS_MESES.includes(x.tipo))) };
+}
+
+function textoMesesDistintos(loDicen) {
+  const porMes = new Map();
+  for (const { nombre, mes } of loDicen) porMes.set(mes, (porMes.get(mes) || new Set()).add(nombre));
+  if (porMes.size < 2) return null;
+  const partes = [...porMes].sort(([a], [b]) => a.localeCompare(b)).map(([mes, nombres]) => `de ${periodToLabel(mes)}, «${[...nombres].join('», «')}»`);
+  return `Los archivos son de meses distintos: ${partes.join('; ')}. Fijate que sean los que querías cruzar.`;
 }
 
 // ── Paso 2: Configurar período y ejecutar ────────────────────────────────────
@@ -2313,6 +2393,7 @@ function renderStepExecute(container, state, root) {
   // render() intercepta el caso "ya se ejecutó" antes de llegar acá (ver
   // showResultsPage) — este paso sólo se renderiza en modo pre-ejecución.
   const periods  = periodOptions(13);
+  if (!periods.some(p => p.value === state.period)) periods.push({ value: state.period, label: periodToLabel(state.period) });
   const ctrlList = state.selectedControls
     .map(id => CONTROL_REGISTRY[id]?.label || id)
     .join(', ');
@@ -2373,9 +2454,13 @@ function renderStepExecute(container, state, root) {
     pintarOtroMes();
   };
   // El período arranca en el mes elegido en el inicio y casi todos los archivos dicen el suyo en el nombre: si es otro, se ofrece.
-  const { mes: mesDeArchivos, quien } = mesDeLosArchivos(state);
+  const { mes: mesDeArchivos, quien, distintos } = mesDeLosArchivos(state);
   const pintarOtroMes = () => {
     const host = container.querySelector('#js-periodo-archivos');
+    if (distintos) {
+      host.innerHTML = `<div class="alert alert--warning" role="status" data-meses-distintos style="margin-bottom:var(--sp-3);"><div>${esc(distintos)}</div></div>`;
+      return;
+    }
     const ofrecer = mesDeArchivos && mesDeArchivos !== state.period && periods.some(p => p.value === mesDeArchivos);
     const boton = `<button type="button" class="ctrl-link" data-usar-mes>Pasar la corrida a ${esc(periodToLabel(mesDeArchivos))}</button>`;
     // Si el propio Tabulado dice que es de otro mes, el aviso ya está arriba.
@@ -2666,6 +2751,8 @@ async function executeControls(state, container, root) {
       // Un dato de la corrida (el tipo de cambio del GTN de GSMA) no se guarda:
       // precargado el mes siguiente sería un dato viejo con cara de nuevo.
       if (cfg.perRun) continue;
+      // Volver a una corrida vieja no pisa la columna que se corrigió después: lo que se toque ahí ya se guarda al tocarlo.
+      if (cfg.stateKey === 'tabExtraConfig' && state.columnasDeLaCorrida) continue;
       const value = loQueAlguienEligio(state, cfg.stateKey);
       if (valeGuardar(value)) {
         await saveControlConfig(state.client.code, cfg.key, { params: value });
@@ -2679,6 +2766,8 @@ async function executeControls(state, container, root) {
     // La corrida rápida no se guarda, pero los muestra igual en su pantalla.
     const runWarnings = [
       ...(usesTab(input) ? await tabOriginNotices(input) : []),
+      ...[mesDeLosArchivos(input).distintos].filter(Boolean),
+      ...avisoDeAusentes(input),
       ...collectRunWarnings(runWarningSources(input)),
     ];
     state.lastRunWarnings = runWarnings;
@@ -2786,6 +2875,7 @@ async function executeControls(state, container, root) {
           // Sin la caché, el Tabulado ya cumplió su tiempo en memoria: no se lo revive.
           tab: _tabSessionCache ? input.tab : null,
           period: input.period, notes: input.notes,
+          columnas: { tabExtraConfig: { ...input.tabExtraConfig }, tabReconocidasSolas: [...(input.tabReconocidasSolas || [])], variacionesMap: input.variacionesMap },
         });
         window.location.hash = `#/control-results/${runId}`;
         return;
@@ -2830,20 +2920,20 @@ function logWithoutData(what, err) {
   console.error(`[controlsWizard] ${what} (${err?.name || 'Error'})\n${where}`);
 }
 
-/** Los archivos de la corrida, como se guardan. El que comparten dos controles va una sola vez. */
-function runFilesToSave(state) {
-  const byType = new Map();
+/** Los archivos de la corrida, como se guardan. El que comparten dos controles va una sola vez. Exportada para `tests/legajosCruzados.test.js`. */
+export function runFilesToSave(state) {
+  const used = [];
+  // Dos controles pueden haber usado dos archivos del mismo tipo, y hasta con el mismo nombre: el de antes y el corregido.
+  const mismasFilas = (a, b) => a === b || (a?.length === b?.length && JSON.stringify(a) === JSON.stringify(b));
   const push = (fileType, f) => {
-    if (!f) return;
-    byType.set(fileType, {
-      fileType, fileName: f.fileName, parsedRows: f.parsedRows, parseMetadata: f.parseMetadata, mapping: f.mapping,
-    });
+    if (!f || used.some(u => u.fileType === fileType && u.fileName === f.fileName && mismasFilas(u.parsedRows, f.parsedRows))) return;
+    used.push({ fileType, fileName: f.fileName, parsedRows: f.parsedRows, parseMetadata: f.parseMetadata, mapping: f.mapping });
   };
-  push('tab_control', state.tab);
+  if (usesTab(state)) push('tab_control', state.tab);
   for (const id of state.selectedControls) {
     for (const f of (CONTROL_REGISTRY[id]?.additionalFiles || [])) push(f.fileType, state.controlFiles[id]?.[f.key]);
   }
-  return [...byType.values()];
+  return used;
 }
 
 // ── Pantalla de la corrida ────────────────────────────────────────────────────
@@ -2852,7 +2942,7 @@ function runFilesToSave(state) {
  * Los archivos con los que se está corriendo, sin repetir: el mismo Tabulado lo
  * usan todos los controles y un reporte puede estar compartido entre dos.
  */
-function runFilesUsed(state) {
+export function runFilesUsed(state) {
   const files = [];
   const push = (label, fileData) => {
     if (!fileData?.fileName) return;
@@ -2864,7 +2954,7 @@ function runFilesUsed(state) {
     });
   };
 
-  push('Tabulado', state.tab);
+  if (usesTab(state)) push('Tabulado', state.tab);
   for (const id of state.selectedControls) {
     const ctrl = CONTROL_REGISTRY[id];
     if (!ctrl) continue;
@@ -2888,6 +2978,7 @@ export function runWarningSources(state) {
       fileType:      fileType || fileData.fileType,
       fileName:      fileData.fileName ?? null,
       siglaMismatch: fileData.siglaMismatch === true,
+      deLaApp:       fileData.deLaApp ?? null,
       readerWarnings: fileData.parseMetadata?.warnings,
       parsedRows:    fileData.parsedRows,
       mapping:       fileData.mapping,
@@ -2895,7 +2986,8 @@ export function runWarningSources(state) {
     });
   };
 
-  push('tab_control', state.tab, conceptos('actual'));
+  const tab = usesTab(state) ? state.tab : null;
+  push('tab_control', tab, conceptos('actual'));
   for (const id of state.selectedControls) {
     const ctrl = CONTROL_REGISTRY[id];
     if (!ctrl) continue;
@@ -2909,10 +3001,10 @@ export function runWarningSources(state) {
   // `tabExtraConfig`, y por eso su aviso es justamente el que la pantalla de
   // resultados no puede recalcular después. Entran acá como un mapeo más sobre
   // las mismas filas del Tabulado.
-  if (state.tab?.parsedRows && state.tabExtraConfig) {
+  if (tab?.parsedRows && state.tabExtraConfig) {
     files.push({
       fileType:   'tab_control',
-      parsedRows: state.tab.parsedRows,
+      parsedRows: tab.parsedRows,
       mapping:    columnasDelTabulado(state.tabExtraConfig),
     });
   }
@@ -3269,7 +3361,7 @@ function syncRunHeader(state, ui, { done, total }) {
 const tabLegajosCache = new WeakMap();
 
 function tabEmpleadosCount(state) {
-  if (!state.tab) return null;
+  if (!state.tab || !usesTab(state)) return null;
   const keyFn = makeLegajoKey(state.client?.legajoKeyMode || DEFAULT_LEGAJO_KEY_MODE);
   const legajosDe = (tab) => {
     if (!tabLegajosCache.has(tab)) tabLegajosCache.set(tab, uniqueLegajos(tab.parsedRows, tab.mapping?.empleadoColumn, { keyFn }));

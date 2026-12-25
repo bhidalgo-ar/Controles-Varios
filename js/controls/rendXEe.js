@@ -23,8 +23,8 @@ import { renderPlanillaPanel } from '../ui/planillaPanel.js';
 import { loadExcelJS, downloadWorkbook, downloadCsv, copyRowsToClipboard } from '../utils/exportData.js';
 import { buildColByCode } from './tabCodes.js';
 import { makeLegajoKey } from '../utils/legajo.js';
-import { groupRowsByLegajo, sumColumn } from './consolidate.js';
-import { formatAmount as fmt, toNum } from '../utils/currency.js';
+import { groupRowsByLegajo, sumColumn, totalDeControl } from './consolidate.js';
+import { formatAmount as fmt, toNum, isUnreadableAmount } from '../utils/currency.js';
 import { periodSuffix } from '../utils/dates.js';
 import { resumenStats } from './resumenStats.js';
 import {
@@ -71,7 +71,8 @@ function contarLegajos(results) {
   const estanLosDosTab = results.tabulados === 2;
 
   const soloRep = rows.filter(r => r.sinTabData && hasDiff(r.repTotal));
-  const soloTab = rows.filter(r => r.soloEnTab && hasDiff(r.calcTotal));
+  const soloTab = rows.filter(r => r.soloEnTab && (hasDiff(r.calcTotal) || r.calcIlegible));
+  const calcIlegibles = rows.filter(r => r.calcIlegible && !r.soloEnTab);
   // El Costo Total vacío contra un calculado en cero no es un problema: no hay nada.
   const ilegibles = rows.filter(r => r.repIlegible
     || (!r.sinTabData && !r.soloEnTab && r.repTotal === null && hasDiff(r.calcTotal)));
@@ -80,7 +81,7 @@ function contarLegajos(results) {
   const unLado = cruce ? [...(estanLosDosTab ? soloRep : []), ...soloTab] : [];
   const conDif = new Set([...conImporte, ...unLado]);
   return {
-    cruce, comparados, conImporte, unLado, ilegibles, soloRep, soloTab,
+    cruce, comparados, conImporte, unLado, ilegibles, calcIlegibles, soloRep, soloTab,
     conDif,
     enLosDos: enLosDos.length,
     sinDif: comparados.length - conImporte.length,
@@ -99,11 +100,13 @@ const legajos = n => `${n} legajo${n === 1 ? '' : 's'}`;
 const motivoSinComparar = n => n.enLosDos === 0
   ? 'Ningún legajo del reporte coincide con los del Tabulado. Revisá que sean los archivos correctos y que la '
     + 'columna de legajo esté bien elegida.'
+  : n.calcIlegibles.length > 0 ? 'No se pudo comparar a nadie: hay importes que no se pueden leer. Corregilos en los archivos y volvé a subirlos.'
   : 'No se pudo leer el Costo Total de ningún legajo del reporte. Revisá la columna elegida al cargarlo.';
 
 /** Lo que quedó sin comparar sin ser una diferencia, dicho corto. */
 const pendientes = (n, avisos) => [
   ...(n.ilegibles.length > 0 ? [`${legajos(n.ilegibles.length)} con el Costo Total vacío o ilegible`] : []),
+  ...(n.calcIlegibles.length > 0 ? [`${legajos(n.calcIlegibles.length)} con un importe del Tabulado que no se puede leer`] : []),
   ...(n.otraEmpresa.length > 0 ? [`${legajos(n.otraEmpresa.length)} del reporte sin Tabulado`] : []),
   ...(avisos.length > 0 ? ['hay un aviso sobre los Tabulados'] : []),
 ];
@@ -158,6 +161,9 @@ export function summarizeRendXEe(results) {
       }] : []),
       ...(n.ilegibles.length > 0 ? [{
         type: 'warning', label: 'legajos con el Costo Total del reporte vacío o ilegible, sin comparar', value: n.ilegibles.length,
+      }] : []),
+      ...(n.calcIlegibles.length > 0 ? [{
+        type: 'warning', label: 'legajos con un importe del Tabulado que no se puede leer, sin comparar', value: n.calcIlegibles.length,
       }] : []),
       {
         type:  s.conDif > 0 ? 'warning' : 'success',
@@ -265,12 +271,14 @@ export function runRendXEe(ctRows, tabRows, mapping) {
           legajo: rawLegajo,
           nombre: tm.apellidoNombreColumn ? norm(row[tm.apellidoNombreColumn]) : '',
           precio: 0, estimulo: 0, retiros: 0, cargas: 0, provMes: 0, provCcss: 0, fal: 0,
+          sinLeer: new Set(),   // categorías con un importe que no se puede leer: su suma es un parcial
         });
       }
       const g = tabByLegajo.get(key);
 
       for (const cat of CATS) {
         for (const { col, sign } of (t.catCols[cat.key] || [])) {
+          if (isUnreadableAmount(row[col])) g.sinLeer.add(cat.key);
           g[cat.key] += (toNum(row[col]) ?? 0) * sign;
         }
       }
@@ -279,7 +287,8 @@ export function runRendXEe(ctRows, tabRows, mapping) {
 
   // COSTO TOTAL calculado por legajo = suma de las 7 categorías
   for (const g of tabByLegajo.values()) {
-    g.calcTotal = g.precio + g.estimulo + g.retiros + g.cargas + g.provMes + g.provCcss + g.fal;
+    g.calcTotal = g.sinLeer.size ? null : g.precio + g.estimulo + g.retiros + g.cargas + g.provMes + g.provCcss + g.fal;
+    for (const cat of g.sinLeer) g[cat] = null;
   }
 
   // ── Cruzar con el Reporte de Costo Total ───────────────────────────────────
@@ -315,9 +324,10 @@ export function runRendXEe(ctRows, tabRows, mapping) {
       provCcss:  tab ? tab.provCcss  : null,
       fal:       tab ? tab.fal       : null,
       calcTotal: tab ? tab.calcTotal : null,
-      dif:       (repTotal !== null && tab) ? repTotal - tab.calcTotal : null,
+      dif:       repTotal !== null && tab && tab.calcTotal !== null ? repTotal - tab.calcTotal : null,
       sinTabData: tab === null,
       soloEnTab:  false,
+      ...(tab?.sinLeer.size ? { calcIlegible: true } : {}),
     });
   }
 
@@ -339,6 +349,7 @@ export function runRendXEe(ctRows, tabRows, mapping) {
       dif:       null,
       sinTabData: false,
       soloEnTab:  true,
+      ...(g.sinLeer.size ? { calcIlegible: true } : {}),
     });
   }
 
@@ -424,12 +435,7 @@ export function renderRendXEeResults(results, container) {
     return;
   }
 
-  // Totales para las tiles y la fila TOTAL GENERAL
-  const totals = { repTotal: 0, precio: 0, estimulo: 0, retiros: 0, cargas: 0, provMes: 0, provCcss: 0, fal: 0, calcTotal: 0 };
-  for (const r of rows) {
-    for (const k of Object.keys(totals)) totals[k] += r[k] ?? 0;
-  }
-  const totDif = totals.repTotal - totals.calcTotal;
+  const totDif = totalDeControl(rows, 'repTotal', 'calcTotal', 'dif');   // el TOTAL de la planilla
   const n = contarLegajos(results);
   const falta = pendientes(n, results.avisos || []);
   const nDif = n.conDif.size;
@@ -479,7 +485,7 @@ export function renderRendXEeResults(results, container) {
         { label: 'Con diferencia', value: nDif, tone: nDif > 0 ? 'error' : 'ok' },
         { label: 'Dif. COSTO TOTAL', value: fmt(difComparada),
           sub: sinRestar > 0
-            ? `sin contar ${legajos(sinRestar)} que no se ${sinRestar === 1 ? 'pudo' : 'pudieron'} restar · con ${sinRestar === 1 ? 'ése' : 'ésos'}, ${fmt(totDif)}: es el TOTAL de la Planilla en «Todos»` : undefined,
+            ? `sin contar ${legajos(sinRestar)} que no se ${sinRestar === 1 ? 'pudo' : 'pudieron'} restar${totDif === null ? '' : ` · con ${sinRestar === 1 ? 'ése' : 'ésos'}, ${fmt(totDif)}: es el TOTAL de la Planilla en «Todos»`}` : undefined,
           tone: hasDiff(difComparada) ? 'error' : n.comparados.length === 0 ? 'warn' : 'ok' },
       ]);
 
@@ -520,7 +526,7 @@ export function renderRendXEeResults(results, container) {
         renderChecks(panel, { heading: 'Chequeos', items: checks });
       }
     },
-    planilla(panel) { renderRendXEePlanilla(panel, { rows, totDif, results }); },
+    planilla(panel) { renderRendXEePlanilla(panel, { rows, results }); },
   });
 }
 
@@ -582,14 +588,14 @@ function resumenDelRendXEe(results) {
   });
 }
 
-function renderRendXEePlanilla(container, { rows, totDif, results }) {
+function renderRendXEePlanilla(container, { rows, results }) {
   const columns = [
     ...COLS_REND_X_EE,
     { key: 'dif', label: 'Dif', sub: 'Reporte − Calculado', band: 'Control',
       diff: true, close: true, absentLabel: 'sin comparar',
       // La resta de los totales, no la suma de la columna: los legajos que están
       // de un solo lado suman de un lado y de ninguno del otro.
-      total: (filas) => (filas ? filas.reduce((a, r) => a + (r.repTotal ?? 0) - (r.calcTotal ?? 0), 0) : totDif) },
+      total: (filas) => totalDeControl(filas, 'repTotal', 'calcTotal', 'dif') },
   ];
 
   const csvHeaders = ['Legajo', 'Nombre', 'COSTO TOTAL (Reporte)', ...CATS.map(c => c.label), 'COSTO TOTAL (Calculado)', 'Dif (Reporte - Calculado)'];
@@ -630,13 +636,9 @@ async function exportRendXEeToXlsx(results) {
   wb.creator = 'H&A Controles Nómina';
   wb.created = new Date();
 
-  const totals = { repTotal: 0, precio: 0, estimulo: 0, retiros: 0, cargas: 0, provMes: 0, provCcss: 0, fal: 0, calcTotal: 0 };
-  for (const r of rows) {
-    for (const k of Object.keys(totals)) totals[k] += r[k] ?? 0;
-  }
   const totalRow = {
-    legajo: 'TOTAL GENERAL', nombre: '', ...totals,
-    dif: totals.repTotal - totals.calcTotal,
+    legajo: 'TOTAL GENERAL', nombre: '', dif: totalDeControl(rows, 'repTotal', 'calcTotal', 'dif'),
+    ...Object.fromEntries(['repTotal', ...CATS.map(c => c.key), 'calcTotal'].map(k => [k, sumColumn(rows, k)])),
   };
 
   writeGroupedContractSheet(wb, EXPORT_CONTRACTS.rend_x_ee, rows, {

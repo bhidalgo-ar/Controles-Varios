@@ -47,6 +47,8 @@ const filas = (tol) => [{ controlId: 'brutos', results: correr(tol) }];
   const igual = efectoHtml({ run: { period: '2026-11' }, filas: filas(0.01) }, '0,20');
   assert('si no cambia nada, lo dice', /habría marcado lo mismo/.test(igual) && /no ahorra trabajo/.test(igual), igual);
   assert('con el mismo monto no dice que subirlo no ahorra', !/no ahorra trabajo/.test(efectoHtml({ run: { period: '2026-11' }, filas: filas(0.01) }, '0,01')));
+  const mitad = efectoHtml({ run: { period: '2026-11' }, filas: filas(100) }, '50');
+  assert('al bajarlo sin que aparezca nada, no habla de subirlo', /marcado lo mismo/.test(mitad) && /no aparece ninguna diferencia más/.test(mitad) && !/subir el monto/.test(mitad), mitad);
   assert('sin corrida, lo dice', /Todavía no hay una corrida guardada/.test(efectoHtml(null, 1)));
   const solo = efectoHtml({ run: { period: '2026-11' }, filas: [{ controlId: 'novedades_liquidacion', results: { filas: [] } }] }, 100);
   assert('un resultado viejo que no se puede leer se nombra y no rompe', efectoDelMonto([{ controlId: 'brutos', results: {} }], 5).sinContar.length === 1);

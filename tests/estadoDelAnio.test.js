@@ -20,6 +20,7 @@ test('la celda dice lo que pasó, con el número de los que no cerraron', () => 
   assert.deepEqual(celda(e('ok')), { clase: 'ok', texto: '', dice: 'sin diferencias' });
   assert.deepEqual(celda(e('error', 23)), { clase: 'error', texto: '23', dice: '23 con diferencia' });
   assert.deepEqual(celda(e('warn', 1)), { clase: 'warn', texto: '1', dice: '1 con diferencia, dentro del umbral' });
+  assert.deepEqual(celda({ ...e('warn'), summary: { unitsWithDiff: 5, semaforoCeiling: 'warn' } }), { clase: 'warn', texto: '5', dice: '5 con avisos' });
   assert.equal(celda(e('warn', 0)).dice, 'no se pudo comparar todo');
   assert.equal(celda(e('error', 0)).dice, 'no pasó el control');
   assert.equal(celda(e('unchecked')).clase, 'unchecked');
@@ -38,6 +39,8 @@ test('de un vistazo: el último mes con corridas y el peor del año', () => {
   const a = anio({ '2026-07': { a: e('error', 8), b: e('error', 2) }, '2026-11': { a: e('ok'), b: e('error', 1), c: e('unchecked') }, '2026-12': { a: e('ok', 0, { borrador: true }) } });
   assert.deepEqual(deUnVistazo(M, a), { ultimo: { mes: '2026-11', con: 1, sin: 1, total: 3 }, peor: { mes: '2026-07', con: 2, sin: 0, total: 2 } });
   assert.equal(deUnVistazo(M, anio({})), null);
+  assert.deepEqual(deUnVistazo(M, anio({ '2026-11': { r: e('info') } })), { soloReportes: true }, 'un reporte revisado no es «ninguna corrida revisada»');
+  assert.equal(deUnVistazo(M, anio({ '2026-11': { r: e('info', 0, { borrador: true }) } })), null);
   assert.equal(deUnVistazo(M, anio({ '2026-07': { a: e('error', 1) }, '2026-08': { a: e('error', 9) } })).peor, null, 'empatados en cantidad de controles: no hay un peor');
 });
 console.log(`${ok} ok`);

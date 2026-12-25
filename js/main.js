@@ -27,7 +27,18 @@ import { setHeader, clearHeader } from './ui/appHeader.js';
 export { setHeader };
 
 const APP_VERSION = '1.0.0-alpha';
-const root = document.getElementById('js-app-root');
+
+// Cada pantalla dibuja en un contenedor nuevo. Si el analista se va antes de que termine de cargar, lo que quedó andando
+// escribe en uno que ya no está en la página, y `root.isConnected` le dice que no toque la barra de arriba.
+let root = document.getElementById('js-app-root');
+const contenedorVacio = root.cloneNode(false);
+
+function abrirPantalla() {
+  const nueva = contenedorVacio.cloneNode(false);
+  root.replaceWith(nueva);
+  root = nueva;
+  return nueva;
+}
 
 // ── Toast (notificaciones flotantes) ──────────────────────────────────────────
 const toastContainer = document.createElement('div');
@@ -70,6 +81,7 @@ async function handleRoute() {
   // se monta con setHeader() — así ninguna pantalla hereda el "volver" ni los
   // pasos de la anterior si tarda en renderizar (o si falla).
   clearHeader();
+  const root = abrirPantalla();
 
   try {
     if (parts.length === 0) {
@@ -103,6 +115,7 @@ async function handleRoute() {
     }
   } catch (err) {
     console.error('[main] Error al renderizar pantalla:', err);
+    if (!root.isConnected) return;   // era de una pantalla que ya no se ve
     root.innerHTML = `
       <div class="page-content">
         <div class="alert alert--danger">
@@ -112,6 +125,8 @@ async function handleRoute() {
         </div>
       </div>
     `;
+    // Si ya estaba en el inicio, el link no cambia la dirección y no pasaría nada.
+    root.querySelector('a').addEventListener('click', () => { if (window.location.hash === '#/') handleRoute(); });
   }
 }
 

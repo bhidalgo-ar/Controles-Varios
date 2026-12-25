@@ -16,7 +16,7 @@ globalThis.document = { addEventListener: () => {} };
 globalThis.window   = { matchMedia: () => ({ matches: false }), addEventListener: () => {} };
 globalThis.XLSX = await import('xlsx');   // el ZIP del F.572 se abre con SheetJS, como en el navegador
 
-const { armarPaquete, evaluarNecesidades, NECESIDADES, ARCHIVOS_PERIODO } = await import('./js/controls/meta4Paquete.js');
+const { armarPaquete: _armarPaquete, evaluarNecesidades, NECESIDADES, ARCHIVOS_PERIODO } = await import('./js/controls/meta4Paquete.js');
 const { parseXml, presentationFromXml, readSiradigZip, choosePresentations, totalByType, accumulatedToMonth, totalOtherJobs, AVISOS_XML } = await import('./js/parsers/siradigXmlParser.js');
 const { expectedDependents, CARGAS_POR_ANIO } = await import('./js/controls/siradigArca.js');
 const {
@@ -37,7 +37,11 @@ function assert(desc, val, detalle) {
 
 // Cada corrida que arma este test pasa por la regla de `legajosAlerta` (tests/helpers/legajosAlerta.js).
 const { legajosAlertaIncoherente, corridasRevisadas } = await import('./tests/helpers/legajosAlerta.js');
-const revisar = (r) => {
+const { vigilar, sinDeclarar } = await import('./tests/helpers/tablasLeidas.js');
+const armarPaquete = (...a) => vigilar(_armarPaquete(...a));
+const revisar = (corrida) => {
+  const { res: r, tablas } = sinDeclarar(corrida);
+  if (tablas.length) assert(`${r.controlId} declara todas las tablas que lee`, false, tablas);
   const problema = legajosAlertaIncoherente(r);
   if (problema) assert(`legajosAlerta de ${r?.controlId || 'un control'} coincide con sus alertas`, false, problema);
   return r;
@@ -57,7 +61,7 @@ const fecha = (legajo, pago, columna, valor) => ({
   legajo, sociedad: 'S1', fec_pago: `${pago} 00:00:00`, fec_imputacion: `${pago} 00:00:00`, columna, valor,
 });
 const correr = (fn, tablas, { period = '2026-11', faltantesPorTabla, ...opts } = {}) =>
-  revisar(fn([], [], { paquete: armarPaquete(tablas, opts), period, carga: { tablas, faltantesPorTabla } }));
+  revisar(() => fn([], [], { paquete: armarPaquete(tablas, opts), period, carga: { tablas, faltantesPorTabla } }));
 const porLegajo = (r) => Object.fromEntries(r.filas.map(x => [x.legajo, x]));
 const estado = (id, tablas, period = '2026-11') => evaluarNecesidades(id, { tablas }, armarPaquete(tablas, {}), period);
 
@@ -250,7 +254,7 @@ function zipF572(presentaciones, { bajada = '2026-11-20', nombre = 'resultadosXM
   return { nombre, bytes: new Uint8Array(CFB.write(cfb, { fileType: 'zip', type: 'buffer' })) };
 }
 const correrConZip = (fn, tablas, zips, { period = '2026-11', faltantesPorTabla, ...opts } = {}) =>
-  revisar(fn([], [], { paquete: armarPaquete(tablas, opts), period, carga: { tablas, faltantesPorTabla }, archivos: { siradig: zips } }));
+  revisar(() => fn([], [], { paquete: armarPaquete(tablas, opts), period, carga: { tablas, faltantesPorTabla }, archivos: { siradig: zips } }));
 const estadoConZip = (id, tablas, zips, period = '2026-11') => evaluarNecesidades(id, { tablas }, armarPaquete(tablas, {}), period, { siradig: zips });
 
 // ── Lector del ZIP del F.572 ─────────────────────────────────────────────────

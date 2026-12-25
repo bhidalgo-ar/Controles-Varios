@@ -137,5 +137,16 @@ const PARAMS = {
   assert('…con la versión siguiente', vuelta.configVersion === ida.configVersion + 1);
 }
 
+// La fecha del archivo es la de acá, no la de Londres: el 31 a las 22:30 todavía es 31.
+{
+  const tz = process.env.TZ, Fecha = Date;
+  process.env.TZ = 'America/Argentina/Buenos_Aires';
+  globalThis.Date = class extends Fecha { constructor(...a) { super(...(a.length ? a : ['2027-01-01T01:30:00Z'])); } };
+  const { updatedAt } = await buildSeedExport();
+  globalThis.Date = Fecha;
+  if (tz === undefined) delete process.env.TZ; else process.env.TZ = tz;
+  assert('exportado de noche, sale con la fecha del día', updatedAt === '2026-12-31', updatedAt);
+}
+
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail) process.exit(1);

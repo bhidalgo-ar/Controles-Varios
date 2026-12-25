@@ -4966,7 +4966,8 @@ vigencia), Novedades para el importador, el Cruce por Agrupadores (oculto) y los
 **Fecha:** 24/12/2026 · **Decidió:** Willy: los grupos y la tabla de legajos el 09/12, los cuadraditos el 24/12.
 
 **Grupos:** con diferencias, sin controlar, sin diferencias y no comparan, en ese orden. Los dos últimos van plegados. Un control en
-rojo que no marcó a nadie es un control que no pudo correr: va con los «Sin controlar» y no con las diferencias. Un amarillo sin
+rojo que no marcó a nadie y no comparó nada es un control que no pudo correr: va con los «Sin controlar». Si comparó, va con las
+diferencias aunque no nombre legajos (corregido el 25/12, D-184). Un amarillo sin
 diferencias queda a la vista, porque avisa que algo no se miró.
 
 **Legajos por control:** una fila por legajo y un cuadradito por control. Sólo tienen columna los controles que marcaron a
@@ -6084,3 +6085,29 @@ cuántos recibos se pagaron en otro mes.
 **Verificado** con POP 11/2026 de las dos formas: por fecha de pago, Acreditación bancaria marca 12 legajos que por período cierran y Dotación suma dos.
 
 **Lo que se resigna:** en un cliente que está pasando de un sistema a otro, un recibo así cae en meses distintos según con cuál se mire.
+
+## D-184 — Segunda auditoría: un dato que no se puede leer no se compara, y lo que se ve es lo que se busca, se cuenta y se baja
+
+**Fecha:** 25/12/2026 · **Decidió:** la sesión, sobre fallas reproducidas. Lo que cambia un criterio quedó como pregunta.
+
+**Un importe ilegible de una sola de las liquidaciones deja sin comparar a ese dato.** Hasta acá se sumaba lo legible (D-143) y salía un parcial con
+cara de dato, a veces en verde. Ahora queda «Sin comparar», dice qué celda es y el control no puede salir verde. Vale para Brutos, GS Pers, NR,
+Rendimiento, Variaciones, Control de Netos, quincenas de POP y Novedades vs Liquidación.
+
+**Los archivos:**
+- El reporte que armó la app no entra como si fuera el del cliente: se reconoce por el autor que ella escribe y se pregunta.
+- Un concepto marcado «no la trae» que vuelve con importe se dice en el Paso 2 y arriba del resultado.
+- En un lugar que recibe varios archivos, «cambia» saca sólo el que se llama igual. Si ninguno se llama igual, el botón dice cuántos se van.
+- «Volver a la configuración» trae los archivos y las columnas de esa corrida, no los de después.
+- Con dos Tabulados de Axton del mismo mes no se usa ninguno: con uno solo se controlaría media nómina.
+
+**La planilla:** un total no resta contra una columna vacía. Si la suma de «Diferencia» no da la resta de los totales, una nota dice por qué. Un CSV con
+filtro puesto termina en `_filtrado`.
+
+**El Paquete Meta4:** una tabla que la extracción anotó y no llegó frena a los controles que la usan. Un total de ART variable se descarta como copia de
+otro concepto sólo si coincide al centavo en cada paga; donde no coincide, se marca a ese legajo.
+
+**El respaldo** se arma por partes y pasa a formato 2, porque el anterior dejaba de bajarse con muchas corridas y perdía los importes del Importador de
+Novedades. La app nueva abre los dos formatos; una copia vieja de la app no abre bien el nuevo.
+
+**Lo que se resigna:** aparecen amarillos donde antes había verdes, y en Dotación cuenta como mirado también el que no cobró, así que el porcentaje baja.

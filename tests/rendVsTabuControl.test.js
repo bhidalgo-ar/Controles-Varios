@@ -366,5 +366,34 @@ const fila = (over = {}) => ({
   assert('una corrida guardada antes se vuelve a resumir igual', semaforoTierOf(summarizeRendVsTabu(vieja)) === 'ok');
 }
 
+// ── Un importe del Tabulado que no se puede leer no vale cero (D-184) ────────
+{
+  const { semaforoTierOf } = await import('./js/controls/semaforo.js');
+  const correr = (rend, tab, m = MAPPING) => {
+    const res = runRendVsTabu(rend, tab, m);
+    const s = summarizeRendVsTabu(res);
+    return { res, s, tier: semaforoTierOf(s) };
+  };
+  const R = (cc, nombre, precio) => fila({ CC: cc, 'Nombre CC': nombre, Precio: precio });
+  const T = (cc, nombre, v) => ({ ID_CC: cc, N_CC: nombre, '1003-SUELDO': v });
+  for (const v of ['S/D', '#N/A']) {
+    // El reporte trae justo la suma sin esa fila: antes cerraba en verde.
+    const c = correr([R('1', 'Ventas', 100), R('2', 'Legales', 200)], [T('1', 'Ventas', 100), T('1', 'Ventas', v), T('2', 'Legales', 200)]);
+    const f = c.res.rows[0];
+    assert(`${v} en un concepto: la categoría y el COSTO TOTAL quedan sin comparar, en amarillo`,
+      c.tier === 'warn' && c.s.unitsWithDiff === 0 && f.tPrecio === null && f.dPrecio === null && f.tTotal === null && f.dTotal === null);
+    assert('…y el aviso nombra la columna y lo que dice la celda',
+      c.res.avisos.some(a => a.includes('1003-SUELDO') && a.includes(v)));
+  }
+  assert('la celda vacía sigue valiendo como "no hay importe": cierra',
+    correr([R('1', 'Ventas', 100)], [T('1', 'Ventas', 100), T('1', 'Ventas', '')]).tier === 'ok');
+  const solo = correr([R('2', 'Legales', 200)], [T('1', 'Ventas', 'S/D'), T('2', 'Legales', 200)]);
+  assert('el centro que sólo está en el Tabulado con un importe ilegible no desaparece',
+    solo.res.rows.length === 2 && solo.tier !== 'ok');
+  const soloRep = correr([R('1', 'Ventas', 'S/D'), R('2', 'Legales', 200)], [T('2', 'Legales', 200)]);
+  assert('…ni el que sólo está en el reporte', soloRep.tier !== 'ok' && soloRep.s.unitsWithDiff === 1);
+  assert('el COSTO TOTAL del reporte tampoco se muestra a medias', correr([{ ...R('1', 'Ventas', 'S/D'), Cargas: 10 }], [T('1', 'Ventas', 5)]).res.rows[0].rTotal === null);
+}
+
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail > 0) process.exit(1);

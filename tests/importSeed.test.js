@@ -426,5 +426,47 @@ function baseSeed(overrides = {}) {
   assert('…y no deja nada a medias', (await getClientByCode('ACME')).pays !== 999 && (await getLoadedSeedMeta()).configVersion === v);
 }
 
+// 23) Guardar en admin sin cambiar nada no es un ajuste, y no frena la próxima corrección (D-184).
+{
+  let v = (await getLoadedSeedMeta()).configVersion;
+  const seed = (cambios = {}, controlConfigs = []) => ({ schemaVersion: 1, configVersion: ++v, updatedAt: '2026-12-01', controlConfigs,
+    clients: [{ code: 'TALADRO', name: 'Taladro', sourceSystem: 'meta4', ccts: ['Sanidad', 'APM', 'FC'], attributes: { paymentUsd: true }, ...cambios }] });
+  const taladro = () => getClientByCode('TALADRO');
+  // Lo que deja «Guardar cliente»: los convenios en orden alfabético y los atributos destildados en «no».
+  const guardarFicha = async (cambios = {}) => {
+    const c = await taladro();
+    await updateClient(c.id, { ccts: [...c.ccts].sort(), attributes: { ...c.attributes, pluriempleo: false, holding: false, paymentUsd: !!c.attributes.paymentUsd, ...cambios } });
+  };
+  await applySeed(seed());
+  await guardarFicha();
+  await saveControlConfig('TALADRO', 'brutos', { status: 'sin_configurar', overrideReason: null });
+  let r = await applySeed(seed({ ccts: ['Sanidad', 'APM', 'FC', 'UOM'], attributes: { paymentUsd: true, retroactividad: true } }, [{ clientCode: 'TALADRO', controlId: 'brutos', status: 'no_aplica', params: {} }]));
+  assert('entran el convenio y el atributo nuevos', (await taladro()).ccts.includes('UOM') && (await taladro()).attributes.retroactividad === true && !r.clientOverrides.length);
+  assert('entra el «No aplica» publicado, y se informa', (await getControlConfig('TALADRO', 'brutos')).status === 'no_aplica' && r.configUpdated.some(c => c.clientCode === 'TALADRO') && !r.configOverrides.length);
+
+  // Lo que sí cambió el analista queda, y si el archivo trae otra cosa se avisa.
+  await guardarFicha({ paymentUsd: false });
+  await updateClient((await taladro()).id, { ccts: ['APM'] });
+  await saveControlConfig('TALADRO', 'brutos', { status: 'activo', overrideReason: null });
+  r = await applySeed(seed({ ccts: ['Sanidad'], attributes: { paymentUsd: true, holding: true } }, [{ clientCode: 'TALADRO', controlId: 'brutos', status: 'forzado_no_aplica', overrideReason: 'No lo usa', params: {} }]));
+  assert('un convenio sacado y un atributo destildado por el analista no se pisan, y se avisa',
+    (await taladro()).ccts.join() === 'APM' && (await taladro()).attributes.paymentUsd === false && r.clientOverrides.some(c => c.code === 'TALADRO' && c.campos.join() === 'ccts,attributes'));
+  assert('un control activado por el analista tampoco', (await getControlConfig('TALADRO', 'brutos')).status === 'activo' && r.configOverrides.some(c => c.clientCode === 'TALADRO'));
+
+  // El nombre publicado, con la misma regla.
+  const conNombre = (name) => seed({ name });
+  const nuevo = conNombre('Club Banfield');
+  assert('un nombre corregido es una novedad', (await revisarSeedPublicado(nuevo)).hayNovedad);
+  r = await applySeed(nuevo);
+  assert('…entra si nadie lo tocó, y se informa', (await taladro()).name === 'Club Banfield' && r.updated.some(c => c.code === 'TALADRO' && c.campos.includes('name')) && !r.nameConflicts.length);
+  await updateClient((await taladro()).id, { name: 'Banfield (mío)' });
+  r = await applySeed(conNombre('Club Banfield'));
+  assert('…si lo cambió el analista y el archivo no trae otro, queda el suyo sin repetir el aviso', (await taladro()).name === 'Banfield (mío)' && !r.nameConflicts.length);
+  r = await applySeed(conNombre('Club Atlético Banfield'));
+  assert('…y si el archivo trae otro, queda el suyo y se avisa', (await taladro()).name === 'Banfield (mío)' && r.nameConflicts.some(c => c.code === 'TALADRO'));
+  await applySeed(conNombre(undefined));
+  assert('un archivo sin nombre no lo borra', (await taladro()).name === 'Banfield (mío)');
+}
+
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail) process.exit(1);

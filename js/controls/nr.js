@@ -10,10 +10,10 @@ import { CATALOGO_SEED } from '../data/catalogoSeed.js';
 import { loadExcelJS, downloadWorkbook, downloadCsv, copyRowsToClipboard } from '../utils/exportData.js';
 import { formatAmount as fmtNum, toNum } from '../utils/currency.js';
 import { makeLegajoKey } from '../utils/legajo.js';
-import { groupRowsByLegajo, sumColumn, lastRow, unirLegajos } from './consolidate.js';
+import { groupRowsByLegajo, sumColumn, sumReadable, hasUnreadable, unreadableKeys, lastRow, unirLegajos } from './consolidate.js';
 import {
   conceptosFuera, medirCruce, resumirCruce, insightsDelCruce, puenteDelCruce, conClavesDeFaltantes, tieneValorReal,
-  MARCA_OMITIDO, SIN_LOS_SOLOS, plural, ladoUnico, textoFaltantes, textoSinComparar, textoNada, textoLado, marcasDeFaltantes, columnaDeFaltantes,
+  MARCA_OMITIDO, SIN_LOS_SOLOS, plural, ladoUnico, avisoDeIlegibles, textoFaltantes, textoSinComparar, textoNada, textoLado, marcasDeFaltantes, columnaDeFaltantes,
 } from './cruceDosLados.js';
 import { writeGroupedContractSheet, colLetter } from '../exports/contractSheet.js';
 import { periodSuffix } from '../utils/dates.js';
@@ -85,7 +85,7 @@ const valorDe = (r, c) => r.valores?.[c.key] ?? SIN_DATO;
 
 const paresDe = r => NR_CONCEPTS.map(c => {
   const v = valorDe(r, c);
-  return { key: c.key, rep: v.nrVal, tab: v.tabVal, ctrl: v.ctrl };
+  return { key: c.key, rep: v.nrVal, tab: v.tabVal, ctrl: v.ctrl, ilegible: v.ilegible };
 });
 
 /** La cuenta del cruce: la comparten la tarjeta, el Detalle, las fichas, la planilla y el semáforo. */
@@ -112,7 +112,7 @@ function omitidosConImporte(nrRows, tabRows, nm, tm, omitidos) {
       return m && (m.strategy === 'exact' || m.strategy === 'alias') ? m.header : null;
     };
     const col = elegida && elegida !== MARCA_OMITIDO ? elegida : conocida();
-    return col && rows.some(r => tieneValorReal(toNum(r[col]))) ? sumColumn(rows, col) : null;
+    return col && rows.some(r => tieneValorReal(toNum(r[col]))) ? sumReadable(rows, col) : null;
   };
   return NR_CONCEPTS.filter(c => omitidos.includes(c.key))
     .map(c => ({ label: c.label, rep: importe(nrRows, nm[c.nrKey], c), tab: importe(tabRows, tm[c.tabKey], c) }))
@@ -216,12 +216,12 @@ export function runNr(nrRows, tabRows, mapping) {
   // ambos lados por legajo antes de comparar (ver ./consolidate.js).
   const keyFn = makeLegajoKey(mapping.legajoKeyMode);
 
-  // Índice del Tabulado: legajo → { [conceptKey]: total sumado entre pagas }
+  // Índice del Tabulado: legajo → { [conceptKey]: { valor: total sumado entre pagas, ilegible } }
   const tabByLegajo = new Map();
   for (const [id, group] of groupRowsByLegajo(tabRows, tm.empleadoColumn, { keyFn })) {
     const vals = {};
     for (const c of NR_CONCEPTS) {
-      vals[c.key] = sumColumn(group, tm[c.tabKey]);
+      vals[c.key] = { valor: sumColumn(group, tm[c.tabKey]), ilegible: hasUnreadable(group, tm[c.tabKey]) };
     }
     tabByLegajo.set(id, vals);
   }
@@ -234,14 +234,16 @@ export function runNr(nrRows, tabRows, mapping) {
   const rows = unirLegajos(
     groupRowsByLegajo(nrRows, nm.legajoColumn, { keyFn }),
     tabByLegajo,
-    vals => seControlan.some(c => tieneValorReal(vals[c.key])),
+    vals => seControlan.some(c => tieneValorReal(vals[c.key].valor) || vals[c.key].ilegible),
   ).map(({ legajo, group, tab: tabVals, soloEn }) => {
     const valores = {};
     for (const c of NR_CONCEPTS) {
       const nrVal  = sumColumn(group, nm[c.nrKey]);
-      const tabVal = tabVals ? tabVals[c.key] : null;
+      const tabVal = tabVals ? tabVals[c.key].valor : null;
       const ctrl   = (tabVal !== null && nrVal !== null) ? tabVal - nrVal : null;
-      valores[c.key] = { nrVal, tabVal, ctrl };
+      // Con un importe que no se pudo leer, en cualquiera de los dos archivos, el total no se conoce (D-184).
+      const ilegible = Boolean(tabVals?.[c.key].ilegible) || hasUnreadable(group, nm[c.nrKey]);
+      valores[c.key] = { nrVal, tabVal, ctrl, ...(ilegible ? { ilegible } : {}) };
     }
 
     return { legajo, valores, soloEn, sinTabData: !tabVals };
@@ -288,9 +290,9 @@ export function runNr(nrRows, tabRows, mapping) {
 // diferencia del cliente no entra acá (D-069).
 const tieneValor = tieneValorReal;
 
-/** ¿Este concepto tiene algún valor real en alguna de las dos fuentes? */
+/** ¿Este concepto tiene algún valor real en alguna de las dos fuentes, o uno que no se pudo leer? */
 function hasValor(v) {
-  return tieneValor(v.nrVal) || tieneValor(v.tabVal);
+  return tieneValor(v.nrVal) || tieneValor(v.tabVal) || v.ilegible === true;
 }
 
 // Qué cuenta como diferencia: el monto que el cliente puso en "Umbrales" (D-069).
@@ -415,7 +417,7 @@ export function renderNrResults(results, container) {
                 who: `Legajo ${r.legajo}`,
                 what: textoLado(r, REPORTE),
                 why: 'Está en un solo archivo: el importe es el que trae ése.',
-                right: fmtNum(m.importeDeUnLado(r)),
+                right: fmtNum(m.importeDeUnLado(r) || null),
               };
             }
             const concepts = rowDiffConcepts(r).sort((a, b) => Math.abs(valorDe(r, b).ctrl) - Math.abs(valorDe(r, a).ctrl));
@@ -689,7 +691,7 @@ export function buildFichasNr(relevantRows, codigos, { m = medir({ rows: relevan
       id: r.legajo, row: r, conceptos, conDif, sinComparar, sumNr, sumTab, difComparada, aRevisar, soloEn,
       nControlados: controlados.length,
       nDifs: difsDeLegajo(r, m),
-      peso: soloEn ? m.importeDeUnLado(r) : aRevisar,
+      peso: soloEn ? m.importeDeUnLado(r) || null : aRevisar,
     };
     // El mismo estado que la planilla, con la misma función: si la ficha y la
     // fila contaran distinto, la misma pantalla se contradiría.
@@ -885,6 +887,16 @@ function conclusionNr(f, peor, codigos) {
     };
   }
 
+  if (f.sinComparar.some(c => valorDe(r, c).ilegible)) {
+    const n = f.sinComparar.length;
+    return {
+      tone: 'warn',
+      title: `${n} concepto${n === 1 ? '' : 's'} sin comparar`,
+      text: `Hay un importe que no se puede leer en ${f.sinComparar.filter(c => valorDe(r, c).ilegible).map(c => etiquetaConcepto(c, codigos)).join(', ')}. `
+        + 'Corregilo en el archivo y volvé a subirlo.' + yaExplicado,
+    };
+  }
+
   if (f.sinComparar.length > 0) {
     // Con el importe y de qué lado: es lo que le permite al analista buscarlo en
     // el archivo, y es plata que la diferencia de arriba NO incluye a propósito.
@@ -996,7 +1008,8 @@ export function runNrReporte(_primaryRows, tabRows, mapping) {
     for (const c of NR_CONCEPTS) {
       base[c.key] = sumColumn(group, tm[c.tabKey]);
     }
-    return base;
+    const ilegibles = unreadableKeys(group, Object.fromEntries(NR_CONCEPTS.map(c => [c.key, tm[c.tabKey]])));
+    return ilegibles.length ? { ...base, ilegibles } : base;
   });
 
   return {
@@ -1017,7 +1030,7 @@ export function summarizeNrReporte(results) {
   return {
     status:   hayValores ? 'info' : 'warning',
     headline: hayValores
-      ? `Reporte de NR generado — ${relevantRows.length} empleado${relevantRows.length === 1 ? '' : 's'} con valores, listo para descargar.`
+      ? `Reporte de NR generado — ${relevantRows.length} empleado${relevantRows.length === 1 ? '' : 's'} con valores, listo para descargar.${avisoDeIlegibles(relevantRows)}`
       : 'Ningún empleado tiene valores NR distintos de cero en este período — no hay nada para descargar.',
     insights: [],
     unit:            null,
@@ -1037,7 +1050,7 @@ export function summarizeNrReporte(results) {
 
 // En "Generar Reporte" cada fila trae los conceptos como r[c.key] (número o null).
 export function reporteRowHasValue(r) {
-  return NR_CONCEPTS.some(c => tieneValor(r[c.key]));
+  return NR_CONCEPTS.some(c => tieneValor(r[c.key])) || Boolean(r.ilegibles);
 }
 
 export function renderNrReporteResults(results, container) {

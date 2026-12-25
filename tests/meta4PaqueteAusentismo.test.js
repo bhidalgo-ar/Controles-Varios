@@ -9,7 +9,7 @@
 globalThis.document = { addEventListener: () => {} };
 globalThis.window   = { matchMedia: () => ({ matches: false }), addEventListener: () => {} };
 
-const { armarPaquete, summarizeM4pAusentismo } = await import('./js/controls/meta4Paquete.js');
+const { armarPaquete: _armarPaquete, summarizeM4pAusentismo } = await import('./js/controls/meta4Paquete.js');
 const { semaforoTierOf } = await import('./js/controls/semaforo.js');
 const {
   calcularAusentismo: _calcularAusentismo, esAusencia, nombreEsAusencia, NECESIDADES_AUSENTISMO, TITULOS_AUSENTISMO, PARAMETROS_AUSENTISMO, COLUMNAS_AUSENTISMO,
@@ -25,12 +25,16 @@ function assert(desc, val, detalle) {
 
 // Cada corrida que arma este test pasa por la regla de `legajosAlerta` (tests/helpers/legajosAlerta.js).
 const { legajosAlertaIncoherente, corridasRevisadas } = await import('./tests/helpers/legajosAlerta.js');
-const revisar = (r) => {
+const { vigilar, sinDeclarar } = await import('./tests/helpers/tablasLeidas.js');
+const armarPaquete = (...a) => vigilar(_armarPaquete(...a));
+const revisar = (corrida) => {
+  const { res: r, tablas } = sinDeclarar(corrida);
+  if (tablas.length) assert(`${r.controlId} declara todas las tablas que lee`, false, tablas);
   const problema = legajosAlertaIncoherente(r);
   if (problema) assert(`legajosAlerta de ${r?.controlId || 'un control'} coincide con sus alertas`, false, problema);
   return r;
 };
-const calcularAusentismo = (...a) => revisar(_calcularAusentismo(...a));
+const calcularAusentismo = (...a) => revisar(() => _calcularAusentismo(...a));
 
 const fila = (legajo, pago, imput, columna, valor, extra = {}) => ({
   legajo, fec_pago: `${pago} 00:00:00`, fec_imputacion: `${imput} 00:00:00`, columna, valor: String(valor), ...extra,

@@ -47,7 +47,7 @@ import { conciliarCuenta, tiraDeCuenta, detalleDeConceptos, contextoDeCuenta, ro
   from '../ui/fichaCuenta.js';
 import { acumularConcepto, conceptosEnOrden } from './cuentaConceptos.js';
 import { initTabs } from '../ui/tabs.js';
-import { loadExcelJS, downloadWorkbook, downloadCsv, copyRowsToClipboard } from '../utils/exportData.js';
+import { loadExcelJS, downloadWorkbook, downloadCsv, nombreSegunFiltro, copyRowsToClipboard } from '../utils/exportData.js';
 import { formatAmount as fmtNum, toNum } from '../utils/currency.js';
 import { periodToLabel, periodSuffix } from '../utils/dates.js';
 import { EXPORT_CONTRACTS } from '../exports/contracts.js';
@@ -582,7 +582,7 @@ function renderFichasTab(panel, results) {
     searchPlaceholder: 'Código o nombre de cuenta…',
     getAmount: f => f.conciliacion.monto,
     amountLabel: 'Σ saldo de las líneas',
-    onExport: (el) => mountExportMenu(el, results, 'asiento'),
+    onExport: (el, filas) => mountExportMenu(el, results, 'asiento', filas),
   });
 }
 
@@ -619,7 +619,7 @@ function vistaAsiento(panel, results) {
     searchLabel: 'Buscar cuenta',
     searchPlaceholder: 'Código o nombre de cuenta…',
     stickyCols: 2,
-    onExport: (el) => mountExportMenu(el, results, 'asiento'),
+    onExport: (el, filas) => mountExportMenu(el, results, 'asiento', filas),
     emptyText: 'Ninguna línea quedó con los filtros puestos.',
     footnote: (shown) => `Mostrando ${shown.length} de ${results.filas.length} líneas. Es el archivo que se le manda `
       + 'a Piano, tal cual: cuentas patrimoniales (empiezan con 1, 2 o 3) con función 00 "Desconocido" y sin '
@@ -653,7 +653,7 @@ function vistaExcluidas(panel, results) {
     searchPlaceholder: 'Legajo, concepto…',
     stickyCols: 2,
     totals: false,
-    onExport: (el) => mountExportMenu(el, results, 'excluidas'),
+    onExport: (el, filas) => mountExportMenu(el, results, 'excluidas', filas),
     footnote: () => 'Las filas del Totales que no entran al asiento, con el motivo. Se ven en pantalla y en el '
       + 'respaldo; no van al archivo de Piano.',
   });
@@ -661,7 +661,7 @@ function vistaExcluidas(panel, results) {
 
 // ── Lo que se descarga ────────────────────────────────────────────────────────
 
-function mountExportMenu(exportEl, results, vistaId) {
+function mountExportMenu(exportEl, results, vistaId, filasALaVista) {
   renderExportMenu(exportEl, {
     items: [
       { key: 'asiento', label: '📊 Asiento Piano (.xlsx)',
@@ -671,9 +671,9 @@ function mountExportMenu(exportEl, results, vistaId) {
         desc: 'Para el analista: el asiento, el detalle por legajo y concepto de cada línea, las filas excluidas y los avisos.',
         action: () => exportRespaldoToXlsx(results) },
       { key: 'csv',  label: '📄 Exportar CSV de lo que estás viendo', desc: 'La tabla de esta pantalla, tal como está.',
-        action: () => filasDeVista(results, vistaId).csv() },
+        action: () => filasDeVista(results, vistaId, filasALaVista()).csv() },
       { key: 'copy', label: '📋 Copiar la tabla de esta pantalla', desc: 'Se pega directo en Excel, respetando las columnas.',
-        action: () => filasDeVista(results, vistaId).copiar() },
+        action: () => filasDeVista(results, vistaId, filasALaVista()).copiar() },
     ],
     note: 'El Asiento Piano no lleva legajos ni nombres. El respaldo sí lleva legajos: es sólo para el equipo.',
   });
@@ -734,21 +734,22 @@ async function exportRespaldoToXlsx(results) {
   await downloadWorkbook(wb, nombreAsiento(results).replace('.xlsx', '_control.xlsx'));
 }
 
-/** Encabezados y filas de la vista en pantalla, para el CSV y para copiar. */
-function filasDeVista(results, vistaId) {
+/** Encabezados y filas de la vista en pantalla, con el filtro y la búsqueda puestos, para el CSV y para copiar. */
+function filasDeVista(results, vistaId, filas) {
   let headers, rows, nombre;
   if (vistaId === 'excluidas') {
     headers = ['Legajo', 'Nro', 'Concepto', 'Liquidación', 'Cuenta Debe', 'Cuenta Haber', 'Importe', 'Motivo'];
-    rows = results.excluidas.map(e => [e.legajo, e.nro, e.concepto, e.liquidacion, e.cuenta_debe, e.cuenta_haber,
+    rows = filas.map(e => [e.legajo, e.nro, e.concepto, e.liquidacion, e.cuenta_debe, e.cuenta_haber,
       e.importe === null ? '' : fmtNum(e.importe), e.motivo]);
     nombre = nombreAsiento(results, 'csv').replace('.csv', '_excluidas.csv');
   } else {
     headers = ['CUENTA', 'NOMBRE_CUENTA', 'C COSTO', 'ID_FU', 'NOMBRE_FUNCION', 'DEPTO', 'NOMBRE_DEPTO', 'DEBE', 'HABER'];
-    rows = results.filas.map(f => [f.cuenta, f.nombre_cuenta, f.c_costo, f.id_fu, f.nombre_funcion, f.depto,
+    rows = filas.map(f => [f.cuenta, f.nombre_cuenta, f.c_costo, f.id_fu, f.nombre_funcion, f.depto,
       f.nombre_depto, fmtNum(f.debe), fmtNum(f.haber)]);
     nombre = nombreAsiento(results, 'csv');
   }
-  return { csv: () => downloadCsv(headers, rows, nombre), copiar: () => copyRowsToClipboard(headers, rows) };
+  const total = (vistaId === 'excluidas' ? results.excluidas : results.filas).length;
+  return { csv: () => downloadCsv(headers, rows, nombreSegunFiltro(nombre, rows.length, total)), copiar: () => copyRowsToClipboard(headers, rows) };
 }
 
 function esc(str) {

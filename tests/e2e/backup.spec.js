@@ -128,3 +128,18 @@ test('si no se confirma, no se baja ni se restaura nada', async ({ page }) => {
   await expect(page.locator('.home-table__row')).toHaveCount(2);
   expect(bajadas).toBe(0);
 });
+
+test('si el respaldo no se puede armar, lo dice en castellano y el aviso queda en pantalla', async ({ page }) => {
+  await page.goto('/');
+  await crearCliente(page, 'Cliente Viejo');
+  // La base acepta una expresión regular y el archivo no: es un dato que no sabría guardar.
+  await page.evaluate(async () => (await import('/js/db.js')).setConfig('raro', /x/));
+  await page.click('#js-data-menu-btn');
+  await page.click('#js-backup-export-btn');
+  await page.click('#js-confirm-ok');
+  const aviso = page.locator('.toast--danger');
+  await expect(aviso).toContainText('No se pudo armar el respaldo y no se bajó nada');
+  await expect(aviso).not.toContainText('RegExp');
+  await page.waitForTimeout(5000);   // los avisos que se van solos duran 4,5 segundos
+  await expect(aviso).toBeVisible();
+});

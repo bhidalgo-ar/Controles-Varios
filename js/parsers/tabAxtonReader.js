@@ -664,7 +664,14 @@ function parDeColumnas(c, subs) {
 function armarFila(fila, f, layout, { esTotalGeneral }) {
   const { colIdx, conceptos, totalizadores } = layout;
   const row = { fila: f + 1, esTotalGeneral };
-  const amount = col => layout.readAmount(fila[col], f + 1, col + 1, layout.ilegibles);
+  // El importe que no se puede leer va en `null`, como el vacío: `sinLeer` nombra la clave, para el control que suma
+  // las liquidaciones de un legajo (D-184). Sólo existe si hay alguno.
+  const amount = (col, key) => {
+    const antes = layout.ilegibles.length;
+    const v = layout.readAmount(fila[col], f + 1, col + 1, layout.ilegibles);
+    if (layout.ilegibles.length > antes) (row.sinLeer ||= []).push(key);
+    return v;
+  };
 
   for (const [field, key] of Object.entries(ROW_KEYS)) {
     if (colIdx[field] === undefined) continue;
@@ -678,8 +685,8 @@ function armarFila(fila, f, layout, { esTotalGeneral }) {
   for (const grupo of [...totalizadores, ...conceptos]) {
     // La celda vacía de un concepto es "no se liquidó", que no es cero: viaja
     // como `null`. La clave `cant_` sólo existe si el archivo trae la columna.
-    if (grupo.idxCant !== null) row[grupo.keyCant] = amount(grupo.idxCant);
-    if (grupo.idxImp  !== null) row[grupo.keyImp]  = amount(grupo.idxImp);
+    if (grupo.idxCant !== null) row[grupo.keyCant] = amount(grupo.idxCant, grupo.keyCant);
+    if (grupo.idxImp  !== null) row[grupo.keyImp]  = amount(grupo.idxImp, grupo.keyImp);
   }
 
   return row;

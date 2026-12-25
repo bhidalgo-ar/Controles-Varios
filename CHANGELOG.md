@@ -7,6 +7,22 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(app): segunda auditoría del código — 2026-12-25
+
+Sesenta y dos fallas corregidas, once graves, y otras diecisiete que aparecieron al revisar los arreglos (D-184).
+
+- **Importes que no se leen.** Un «S/D» en una de las dos liquidaciones ya no se saltea ni cuenta como cero: el dato queda «Sin comparar», dice qué
+  celda es y el control no sale verde.
+- **Archivos.** El reporte que armó la propia app no entra sin preguntar. Avisa si los archivos son de meses distintos y si vuelve un concepto marcado
+  «no la trae». Corregir un mes de la Contabilidad no saca los otros. Volver a una corrida trae sus archivos y sus columnas.
+- **Resultados.** Buscar un legajo no muestra otro. El total no resta contra una columna vacía. Un control en rojo que comparó no figura como «Sin
+  controlar». El CSV respeta el filtro y lo dice en el nombre. La tercera corrida del mes conserva lo respondido en las anteriores.
+- **Paquete Meta4.** Avisa si falta una tabla que la extracción bajó. Acreditación empareja mirando la fecha y el legajo antes que el CUIL.
+  Contribuciones marca al legajo cuyo total de ART variable no coincide con el concepto que repite.
+- **Respaldo y configuración.** El respaldo se puede bajar aunque haya muchas corridas y no pierde los importes de Novedades. Guardar en el modo admin
+  sin cambiar nada ya no frena la configuración publicada.
+- **Más rápido.** Con 7.000 legajos, NR pasa de 1,2 a 0,7 segundos y la planilla del Control de Netos de 1,4 a 0,4.
+
 ### fix(paquete-meta4): Aportes sobre SAC no marca finales, ajustes ni redondeos que Meta4 topeó bien — 2026-12-25
 
 En una final valen primero las unidades de egreso, que es lo que usa Meta4: hay clientes que dejan la columna de días en 1 y el tope daba casi cero.

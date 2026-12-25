@@ -207,7 +207,12 @@ export function juntarArchivosAxton(archivos) {
     }
     const clave = `${reporte}|${period ?? ''}`;
     if (period && dato && deCadaUno.has(clave)) {
-      out.errores.push(`${nombre}: hay dos ${REPORTES_AXTON[reporte]}${period ? ` de ${mesTxt(period)}` : ''} (el otro es ${deCadaUno.get(clave)}): dejá uno solo, no se suman.`);
+      // Tampoco se usa el que ya estaba: con uno solo de los dos se controlaría media nómina.
+      const mes = porMes.get(period);
+      if (mes) delete mes[reporte];
+      if (mes && !mes.tabulado && !mes.totales) porMes.delete(period);
+      out.leidos = out.leidos.filter(l => l.reporte !== reporte || l.period !== period);
+      out.errores.push(`${nombre}: hay dos ${REPORTES_AXTON[reporte]} de ${mesTxt(period)} (el otro es ${deCadaUno.get(clave)}). No se suman ni se usa ninguno: dejá uno solo.`);
       continue;
     }
     deCadaUno.set(clave, nombre);

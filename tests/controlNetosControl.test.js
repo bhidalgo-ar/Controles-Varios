@@ -18,7 +18,7 @@
 globalThis.document = { addEventListener: () => {} };
 
 const { runControlNetos, summarizeControlNetos, DEFAULT_NETOS_CONFIG, detectarPerfilJubilado,
-        conceptosSinContemplar, BANDAS, RUBROS, renderControlNetosResults, reciboDelLegajo, exportRowsTexto } = await import('./js/controls/controlNetos.js');
+        conceptosSinContemplar, BANDAS, RUBROS, renderControlNetosResults, reciboDelLegajo, exportRowsTexto, tablaRubroHtml } = await import('./js/controls/controlNetos.js');
 const { semaforoTierOf } = await import('./js/controls/semaforo.js');
 const { CONTROL_REGISTRY } = await import('./js/controls/registry.js');
 const { categoriaKey } = await import('./js/parsers/escalaComercioParser.js');
@@ -1108,6 +1108,47 @@ assert('…y se avisa', rPrevDos.avisos.some(a => /mes anterior se comparó sól
   const { NETO, ...resto } = enOrden('1');
   assert('si el Tabulado no tiene el orden de Meta4, todo lo que no se conoce sale como dudoso',
     conceptosSinContemplar([{ label: 'A', rows: [{ NETO, ...resto }], legajoCol: 'ID_EMPLEADO' }]).every(x => x.dudoso));
+}
+
+// ── Un importe que no se puede leer, y el TOTAL de «Sin comparar» (F-1, C-9, D-184) ──────────
+{
+  const vacia = { ID_EMPLEADO: '1', 'APELLIDO Y NOMBRE': 'SANGUINETTI JAVIER', CATEGORIA: 'Vendedor B', OBRA_SOCIAL: '3009' };
+  const correr = (...rows) => runControlNetos(escalaRows, rows, mapping);
+  const casos = {
+    'el NETO de la segunda liquidación': [okFila('1'), { ...vacia, NETO: 'S/D' }],
+    'el NETO de la única liquidación': [okFila('1', { NETO: 'S/D' })],
+    'un concepto de la segunda liquidación': [okFila('1'), { ...vacia, '4567-INCRE_ADO_ABR26_NO': '#N/A', NETO: null }],
+    'el sueldo': [okFila('1', { '1003-SUELDO': 'S/D' })],
+    'el sueldo y el neto': [okFila('1', { '1003-SUELDO': 'S/D', '1017-A_CTA_FUT_AUMEN': null, NETO: 'S/D' })],
+    'una alícuota': [okFila('1', { '678-AFILIADO_PORC': 'S/D' })],
+  };
+  for (const [caso, filas] of Object.entries(casos)) {
+    const r = correr(...filas, okFila('2'));
+    const s = summarizeControlNetos(r);
+    const uno = r.rows.find(x => x.legajo === '1');
+    assert(`si no se lee ${caso}, el legajo queda sin comparar y el control en amarillo`,
+      uno?.residuo === null && uno.netoAjustado === null && color(r) === 'warn' && s.unitsTotal === 1 && s.unitsUncompared === 1);
+    assert('…y se dice cuál es la celda, sin echarle la culpa a un neto que falta',
+      /1 legajo sin comparar por un importe que no se puede leer/.test(s.headline) && !/sin neto para comparar/.test(s.headline)
+      && r.avisos.some(a => /legajo 1: no se puede leer «(S\/D|#N\/A)» en /.test(a)));
+  }
+  assert('el básico que no se lee no se informa como fuera de escala ni sin verificar',
+    !/básico/.test(titular(correr(okFila('1', { '1003-SUELDO': 'S/D' }), okFila('2')))));
+  assert('…ni se afirma que no tuvo conceptos del mes',
+    !correr(okFila('1', { '1003-SUELDO': 'S/D' })).rows[0].marcas.some(m => /conceptos del mes/.test(m.label)));
+  assert('la celda vacía no molesta: el resto de las liquidaciones se suma como siempre',
+    color(correr(okFila('1'), { ...vacia, '4567-INCRE_ADO_ABR26_NO': null, NETO: null }, okFila('2'))) === 'ok');
+  assert('la alícuota que otra liquidación sí trae alcanza', color(correr(okFila('1'), { ...vacia, '678-AFILIADO_PORC': 'S/D', NETO: 0 })) === 'ok');
+  assert('sin ningún otro legajo, el porqué es el importe ilegible',
+    /No se pudo controlar ningún neto: 1 legajo sin comparar por un importe/.test(titular(correr(okFila('1', { NETO: 'S/D' })))));
+
+  const total = (rows) => tablaRubroHtml(rows, 0, 1).split('<tfoot>')[1];
+  const sinNeto = correr(okFila('1', { NETO: null })).rows;
+  const celdas = (html) => [...html.matchAll(/<td class="num[^"]*">([^<]*)<\/td>/g)].map(m => m[1]);
+  assert('el TOTAL de los que no tienen neto dice «—» donde las filas dicen «—», y el resto suma',
+    [7, 9, 11].every(i => celdas(total(sinNeto))[i] === '—') && celdas(total(sinNeto))[0] === '1.200.000,00');
+  assert('…en singular con uno, en plural con dos',
+    /TOTAL — 1 legajo</.test(total(sinNeto)) && /TOTAL — 2 legajos</.test(total(correr(okFila('1'), okFila('2')).rows)));
 }
 
 console.log(`\n${ok} ok, ${fail} fail`);

@@ -658,11 +658,12 @@ const importe = (key, label, band, extra = {}) => ({ key, label, band, num: true
  * meta4Paquete.js. Misma forma que `COLUMNAS_ENTREGABLES`.
  */
 export const COLUMNAS_AUSENTISMO = {
+  // Sin TOTAL: hay días y horas en la misma columna.
   m4p_ausentismo: ({ legajo, obs, sug }) => [legajo,
     texto('novedad', 'Novedad de ausencia', 'Ausencia', { close: true }),
-    importe('cargado', 'Cargado', 'Cantidad', { sub: 'días u horas, vigentes en el mes' }),
-    importe('liquidado', 'Liquidado', 'Cantidad', { sub: 'pagas imputadas al mes' }),
-    importe('diferencia', 'Diferencia', 'Cantidad', { close: true }),
+    importe('cargado', 'Cargado', 'Cantidad', { total: false, sub: 'días u horas, vigentes en el mes' }),
+    importe('liquidado', 'Liquidado', 'Cantidad', { total: false, sub: 'pagas imputadas al mes' }),
+    importe('diferencia', 'Diferencia', 'Cantidad', { total: false, close: true }),
     texto('conQue', 'Importes con que se liquida', 'Historia', { sub: 'deducidos del acumulado', close: true }),
     obs, sug],
 };

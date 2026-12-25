@@ -265,6 +265,8 @@
   box-shadow: var(--shadow-sm);
   overflow: hidden;
 }
+/* Con pocas filas la tarjeta es más baja que un menú abierto: recortado, sus últimas opciones no se pueden tocar. */
+.card:has(.row-menu__panel:not([hidden])) { overflow: visible; }
 .card__header {
   padding: var(--sp-5) var(--sp-6);
   border-bottom: var(--border);

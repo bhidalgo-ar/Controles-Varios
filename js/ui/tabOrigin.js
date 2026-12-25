@@ -41,9 +41,14 @@ export async function tabCompanyNotice(tab, client) {
     + '. Fijate que sea el archivo de este cliente.';
 }
 
-/** De los avisos de una corrida, los de que el archivo es de otro mes o de otra empresa, para mostrarlos arriba del resultado. */
+// Los que van arriba del resultado: el archivo es de otro mes o de otra empresa, los archivos son de meses distintos, uno lo
+// armó la propia app, o el Tabulado trae importe en un concepto marcado como ausente (D-184).
+const ARRIBA = [/: el archivo (es de .+ y estás controlando|dice ser de «)/, /^Los archivos son de meses distintos/, /: lo armó esta app/,
+  /^Tabulado: trae importe en .* \(⊘\)/];
+
+/** De los avisos de una corrida, los que ponen en duda el resultado, para mostrarlos arriba. */
 export function originNoticesHtml(warnings) {
-  const own = (warnings || []).filter(w => /: el archivo (es de .+ y estás controlando|dice ser de «)/.test(w));
+  const own = (warnings || []).filter(w => ARRIBA.some(patron => patron.test(w)));
   return own.map(text => `
     <div class="alert alert--warning" role="alert" data-tab-origin style="margin-bottom:var(--sp-4);font-weight:var(--fw-semibold);">⚠ ${esc(text)}</div>
   `).join('');

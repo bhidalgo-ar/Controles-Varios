@@ -61,3 +61,11 @@ test('un cliente sin historial arranca vacío, y el buscador siempre tiene salid
   await page.click('#js-ctrl-search-reset-empty');
   await expect(fila(page, 'brutos')).toBeVisible();
 });
+
+test('el buscador encuentra con tilde o sin tilde, y marca la palabra entera', async ({ page }) => {
+  await abrirPaso1(page, []);
+  for (const texto of ['categorias', 'CATEGORÍAS']) {
+    await page.fill('#js-ctrl-search', texto);
+    await expect(fila(page, 'cat_x_empleados').locator('mark')).toHaveText('Categorías');
+  }
+});

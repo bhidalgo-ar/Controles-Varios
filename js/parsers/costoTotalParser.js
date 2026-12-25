@@ -9,6 +9,7 @@ import { detectHeaders } from './nominaMaestra.js';
 import { nombrarColumnasSinTitulo } from './rendimientoParser.js';
 import { leerLibro } from '../utils/leerExcel.js';
 import { sheetWarnings } from './leerHoja.js';
+import { conErroresEscritos, columnasDeImporteDe, preserveFormattedTextColumn } from './tabuladoControl.js';
 export { detectHeaders };
 
 /**
@@ -106,14 +107,21 @@ export function parseCostoTotal(arrayBuffer, mapping) {
   // donde empieza el área usada de la hoja y no desde la fila 1: si la hoja
   // trae filas vacías arriba, `range: 1` metía la fila de títulos como dato.
   const filaTitulos = XLSX.utils.decode_range(sheet['!ref'] || 'A1').s.r;
-  const rawRows  = XLSX.utils.sheet_to_json(sheet, {
-    header: nombrarColumnasSinTitulo(encabezados), range: filaTitulos + 1, defval: null,
+  // El error de Excel ("#N/A") en el importe queda escrito: vacío, el control sumaría las otras filas del empleado.
+  const titulos  = nombrarColumnasSinTitulo(encabezados);
+  const rawRows  = XLSX.utils.sheet_to_json(conErroresEscritos(sheet, columnasDeImporteDe(mapping, ['legajoColumn'])), {
+    header: titulos, range: filaTitulos + 1, defval: null,
   });
 
   if (rawRows.length === 0) throw new Error('El archivo está vacío o no tiene filas de datos.');
 
   const legajoCol = mapping.legajoColumn;
   if (!legajoCol) throw new Error('No se configuró la columna de Legajo.');
+  // El legajo como se ve en el archivo ("0870"), igual que en el Tabulado. Por posición: suele venir sin título.
+  const posicion = titulos.indexOf(legajoCol);
+  if (posicion >= 0) {
+    preserveFormattedTextColumn(sheet, rawRows, legajoCol, { soloCeros: true, col: XLSX.utils.decode_range(sheet['!ref']).s.c + posicion });
+  }
 
   const warnings = sheetWarnings(workbook);
   const parsedRows = rawRows.filter(row => {

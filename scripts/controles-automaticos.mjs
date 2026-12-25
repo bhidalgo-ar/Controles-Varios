@@ -42,7 +42,7 @@ const { filterControlsForClient } = await de('controls/scope.js');
 const { semaforoTierOf } = await de('controls/semaforo.js');
 const { resolveClientTolerance, stampTolerance, summarizeWithTolerance } = await de('controls/tolerance.js');
 const { evaluarNecesidades } = await de('controls/meta4Paquete.js');
-const { tablasRotas } = await de('parsers/meta4PaqueteParser.js');
+const { tablasRotas, avisoOtroMes } = await de('parsers/meta4PaqueteParser.js');
 const { TIER_LABEL } = await de('ui/runExport.js');
 const { toNum } = await de('utils/currency.js');
 const { periodToLabel } = await de('utils/dates.js');
@@ -59,6 +59,7 @@ const avisos = [
   ...(carga.resumen.errores || []).map(e => `La extracción informó un error: ${typeof e === 'string' ? e : JSON.stringify(e)}`),
   ...(empresas.length < pedidas.length ? [`La extracción se pidió para la empresa ${pedidas.join(', ')}, pero ${pedidas.filter(e => !empresas.includes(e)).join(', ')} no aparece en la historia de empresas del paquete.${empresas.length ? '' : ' Se controlaron todas las empresas juntas.'}`] : []),
   ...tablasRotas(carga),
+  ...[avisoOtroMes(carga.carpeta, period)].filter(Boolean),
   ...carga.errores,
   ...(carga.avisos || []),
   ...sinUsar.map(x => `Quedó afuera: ${x}.`),

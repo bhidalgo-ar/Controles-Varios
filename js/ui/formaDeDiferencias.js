@@ -49,6 +49,40 @@ export function dondeCaen(nomina, claves) {
   return { juntos: ancho <= pos.length * 1.5 && ancho <= nomina.length * 0.6, desde: nomina[pos[0]], hasta: nomina[pos.at(-1)], n: pos.length };
 }
 
+/**
+ * Cuánto pesa la diferencia de cada uno contra las demás del mismo control: chica (1), mediana (2) o grande (3), un tercio
+ * de los casos en cada una. Los pesos y los días se comparan cada uno con los suyos; quien tiene de los dos toma la mayor.
+ * @returns {Map<string, {fuerza:number, difs:[string, number|null][]}>}
+ */
+export function intensidades(casos, medida = () => '') {
+  const porMedida = new Map();
+  for (const c of casos) {
+    const k = medida(c), d = difDeCaso(c);
+    if (!porMedida.has(k)) porMedida.set(k, new Map());
+    const m = porMedida.get(k), antes = m.get(c.key) ?? null;
+    m.set(c.key, d === null ? antes : (antes ?? 0) + Math.abs(d));
+  }
+  const out = new Map();
+  for (const [k, difs] of porMedida) {
+    const orden = [...difs.values()].filter(v => v !== null).sort((a, b) => a - b);
+    const t1 = orden[Math.floor(orden.length / 3)], t2 = orden[Math.floor(orden.length * 2 / 3)];
+    for (const [key, v] of difs) {
+      const f = v === null || orden[0] === orden.at(-1) ? 3 : v < t1 ? 1 : v < t2 ? 2 : 3;
+      const o = out.get(key) || { fuerza: 0, difs: [] };
+      o.fuerza = Math.max(o.fuerza, f);
+      o.difs.push([k, v]);
+      out.set(key, o);
+    }
+  }
+  return out;
+}
+
+/** "diferencia de 1.000,00 · Horas 50 % (cantidad): 3,00" */
+export function textoDeDifs(difs) {
+  const con = difs.filter(([, v]) => v !== null);
+  return con.length ? con.map(([k, v]) => (k ? `${k}: ${formatAmount(v)}` : `diferencia de ${formatAmount(v)}`)).join(' · ') : 'con diferencia';
+}
+
 const nombreDe = (key) => key.split('|').filter(Boolean).reverse().join(' · ');
 
 /**
@@ -58,32 +92,30 @@ const nombreDe = (key) => key.split('|').filter(Boolean).reverse().join(' · ');
  * @param {string[]|null} opts.nomina  todas las claves, en orden; `null` si el control no las guarda
  * @param {{one:string,many:string}} opts.unidad
  * @param {{a:string,b:string}} opts.lados  los nombres de los dos importes, ya como encabezado
+ * @param {(caso:object)=>string} [opts.medida]  en qué se mide cada diferencia, si no son todas en pesos (motivos.js)
  * @param {(id:string)=>void} [opts.onCaso]
  * @returns {null | { elegir:(id:string)=>void }}  `null` si no hay nada que dibujar
  */
-export function renderFormaDeDiferencias(host, { items, nomina, unidad, lados, onCaso }) {
+export function renderFormaDeDiferencias(host, { items, nomina, unidad, lados, medida, onCaso }) {
   const casos = items.flatMap(m => m.casos);
   const conMapa = !!nomina && nomina.length <= MAX_MAPA;
   const puntos = items.flatMap(m => m.casos.map(c => ({ c, m, x: c.a ?? null, y: difDeCaso(c) })))
     .filter(p => p.x !== null && p.y !== null && Number.isFinite(p.x));
   // Un gráfico es de un concepto solo: los días y los pesos no comparten eje.
   const porConcepto = new Map();
-  for (const p of puntos) porConcepto.set(p.c.concepto || '', [...(porConcepto.get(p.c.concepto || '') || []), p]);
+  for (const p of puntos) {
+    const k = p.c.concepto || '';
+    if (!porConcepto.has(k)) porConcepto.set(k, []);
+    porConcepto.get(k).push(p);
+  }
   const conceptos = [...porConcepto].filter(([, ps]) => ps.length >= MIN_PUNTOS).sort((a, b) => b[1].length - a[1].length).map(([k]) => k);
   if (!conMapa && !conceptos.length) return null;
 
   let elegido = items[0].id;
   let concepto = conceptos[0];
 
-  const difDe = new Map();
-  for (const c of casos) {
-    const d = difDeCaso(c);
-    difDe.set(c.key, d === null ? (difDe.get(c.key) ?? null) : (difDe.get(c.key) ?? 0) + Math.abs(d));
-  }
-  // Chica, mediana o grande contra las demás de este mismo control: un tercio de los casos en cada una.
-  const orden = [...difDe.values()].filter(v => v !== null).sort((a, b) => a - b);
-  const t1 = orden[Math.floor(orden.length / 3)], t2 = orden[Math.floor(orden.length * 2 / 3)];
-  const fuerza = (v) => (v === null || orden[0] === orden.at(-1) ? 3 : v < t1 ? 1 : v < t2 ? 2 : 3);
+  const difDe = intensidades(casos, medida);
+  const hayChicas = [...difDe.values()].some(d => d.fuerza < 3);
 
   host.innerHTML = `
     <details class="forma">
@@ -92,7 +124,7 @@ export function renderFormaDeDiferencias(host, { items, nomina, unidad, lados, o
       ${conMapa ? `
         <h4 class="forma__titulo">${esc(`Los ${ent(nomina.length)} ${unidad.many}, uno por cuadradito`)}</h4>
         <div class="forma__mapa"></div>
-        <div class="forma__ley"><span><i class="forma__c"></i>Sin marcar</span>${orden.length && orden[0] !== orden.at(-1)
+        <div class="forma__ley"><span><i class="forma__c"></i>Sin marcar</span>${hayChicas
           ? '<span><i class="forma__c forma__c--1"></i>Diferencia chica</span><span><i class="forma__c forma__c--3"></i>Grande</span>'
           : '<span><i class="forma__c forma__c--3"></i>Con diferencia</span>'}</div>
         <p class="forma__lectura" data-lectura-mapa></p>` : ''}
@@ -113,7 +145,7 @@ export function renderFormaDeDiferencias(host, { items, nomina, unidad, lados, o
     mapa.innerHTML = nomina.map(k => {
       if (!difDe.has(k)) return `<i class="forma__c" title="${esc(`${nombreDe(k)}: sin marcar`)}"></i>`;
       const d = difDe.get(k);
-      return `<i class="forma__c forma__c--${fuerza(d)}${dentro.has(k) ? ' forma__c--on' : ''}" title="${esc(`${nombreDe(k)}: ${d === null ? 'con diferencia' : `diferencia de ${formatAmount(d)}`}`)}"></i>`;
+      return `<i class="forma__c forma__c--${d.fuerza}${dentro.has(k) ? ' forma__c--on' : ''}" title="${esc(`${nombreDe(k)}: ${textoDeDifs(d.difs)}`)}"></i>`;
     }).join('');
     const r = m.suelto ? null : dondeCaen(nomina, [...dentro]);
     host.querySelector('[data-lectura-mapa]').innerHTML = !r ? ''

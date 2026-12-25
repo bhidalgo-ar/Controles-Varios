@@ -10,6 +10,8 @@
 import { detectHeaders } from './nominaMaestra.js';
 import { leerLibro } from '../utils/leerExcel.js';
 import { sheetWarnings } from './leerHoja.js';
+import { esTextoDeTotal } from './filasPorTitulo.js';
+import { conErroresEscritos, columnasDeImporteDe } from './tabuladoControl.js';
 export { detectHeaders };
 
 /**
@@ -99,7 +101,14 @@ export function dudosasRendimiento(headers, mapping) {
   const palabras = titulo.toUpperCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^A-Z0-9]+/).filter(Boolean);
   const esCodigoDeCentro = !titulo || /^__EMPTY(_\d+)?$/.test(titulo) || palabras.every(p => PALABRAS_DE_CODIGO_CC.has(p));
   // El nombre del centro en la primera columna: no hay código, y el nombre no puede ocupar su lugar sin que se vea.
-  return esCodigoDeCentro && titulo !== mapping?.ccNameColumn ? [] : ['ccCodeColumn'];
+  const codigo = esCodigoDeCentro && titulo !== mapping?.ccNameColumn ? [] : ['ccCodeColumn'];
+  // Con dos títulos que nombran el mismo dato (PROVISIÓN MES y PROVISIÓN SAC MES) no se elige el primero en silencio.
+  const cuantos = {};
+  for (const h of new Set((headers || []).map(h => String(h ?? '').trim().toUpperCase()))) {
+    const key = CC_NAME_VARIANTS.includes(h) ? 'ccNameColumn' : REND_COL_MAP[h];
+    if (key) cuantos[key] = (cuantos[key] || 0) + 1;
+  }
+  return [...codigo, ...Object.keys(cuantos).filter(key => cuantos[key] > 1 && mapping?.[key])];
 }
 
 /**
@@ -117,7 +126,8 @@ function assertSinTitulosRepetidos(encabezados, mapping, primeraCol) {
 
 /**
  * Parsea el Reporte de Rendimiento.
- * Excluye filas sin nombre de CC (cabeceras vacías, subtotales "Total general…").
+ * Excluye las filas de total y las que no dicen de qué centro son. La que trae código e importes y no trae nombre es un
+ * centro: se cruza por código.
  */
 export function parseRendimiento(arrayBuffer, mapping) {
   const workbook = leerLibro(arrayBuffer, { type: 'array', cellDates: false });
@@ -131,7 +141,9 @@ export function parseRendimiento(arrayBuffer, mapping) {
   const { r: filaTitulos, c: primeraCol } = XLSX.utils.decode_range(sheet['!ref'] || 'A1').s;
   assertSinTitulosRepetidos(encabezados, mapping, primeraCol);
   // Los datos arrancan debajo de los títulos, que pueden no estar en la fila 1.
-  const rawRows  = XLSX.utils.sheet_to_json(sheet, {
+  // El error de Excel ("#N/A") en un importe queda escrito: vacío, el control sumaría los otros renglones del centro.
+  const deImporte = columnasDeImporteDe(mapping, ['ccCodeColumn', 'ccNameColumn']);
+  const rawRows  = XLSX.utils.sheet_to_json(conErroresEscritos(sheet, deImporte), {
     header: nombrarColumnasSinTitulo(encabezados), range: filaTitulos + 1, defval: null,
   });
 
@@ -142,9 +154,10 @@ export function parseRendimiento(arrayBuffer, mapping) {
 
   const parsedRows = rawRows.filter(row => {
     const name = String(row[ccNameCol] ?? '').trim();
-    if (!name) return false;
-    if (name.toLowerCase().startsWith('total')) return false;
-    return true;
+    if (name) return !name.toLowerCase().startsWith('total');
+    const code = String(row[mapping.ccCodeColumn] ?? '').trim();
+    // Un código de centro es un solo término con algún número: «Gran total» o «Suma» son el pie del reporte.
+    return /^\S*\d\S*$/.test(code) && !esTextoDeTotal(code) && Object.keys(row).some(h => deImporte(h) && String(row[h] ?? '').trim() !== '');
   });
 
   const warnings = sheetWarnings(workbook);

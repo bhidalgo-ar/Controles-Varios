@@ -67,6 +67,60 @@ assert('el aviso dice de qué columna habla', avisosColumna[0]?.columna === '100
   assert('si Variaciones no está elegido, tampoco', avisos(500, 'S/D', []).length === 0);
 }
 
+// Un concepto marcado «no la trae» (⊘) que vuelve con importe: el control sale en verde sin mirarlo, así que se dice (D-184).
+{
+  const { avisoDeAusentes } = await import('./js/ui/controlsWizard.js');
+  const { originNoticesHtml } = await import('./js/ui/tabOrigin.js');
+  const { OMITIDO } = await import('./js/exports/contracts.js');
+  const avisos = (extra, cfg, selectedControls = ['nr']) => avisoDeAusentes({ selectedControls, catalog: null, tabExtraConfig: cfg,
+    tab: { parsedRows: ['1', '2'].map(l => ({ ID_EMPLEADO: l, ...extra })) } });
+  const ausente = { tabIndemPreavisoColumn: OMITIDO };
+  const [aviso, ...resto] = avisos({ '3903-INDEM_PREAVISO': 777 }, ausente);
+  assert('el concepto ausente que trae importe se avisa, con la columna y cuántas filas',
+    resto.length === 0 && aviso?.includes('«3903-INDEM_PREAVISO» (2 filas)') && /No se controló/.test(aviso));
+  assert('…y el aviso va arriba del resultado', originNoticesHtml([aviso]).includes('3903-INDEM_PREAVISO'));
+  assert('en cero no hay nada que avisar', avisos({ '3903-INDEM_PREAVISO': 0 }, ausente).length === 0);
+  assert('si no viene, tampoco', avisos({ '1003-SUELDO': 100 }, ausente).length === 0);
+  assert('ni la que sólo se parece: la cochera de Ganancias no es el descuento',
+    avisos({ '4899-COCHERA_IG': 77 }, { tabDtoCocheraColumn: OMITIDO }, ['gs_pers']).length === 0);
+  assert('ni la de un control que no está elegido', avisos({ '3903-INDEM_PREAVISO': 777 }, ausente, ['brutos']).length === 0);
+}
+
+// Archivos de meses distintos entre sí: se dice cuál es de cuál (D-184).
+{
+  const { mesDeLosArchivos } = await import('./js/ui/controlsWizard.js');
+  const { originNoticesHtml } = await import('./js/ui/tabOrigin.js');
+  const arch = (fileType, fileName) => ({ fileType, fileName });
+  const meses = (brutos, gs = 'GS_PERS 12-2026.xlsx', otros = {}) => mesDeLosArchivos({ selectedControls: ['brutos', 'gs_pers', 'otro'], tab: arch('tab_control', 'TAB 12-2026.xlsx'),
+    controlFiles: { brutos: { brutos: arch('brutos_file', brutos) }, gs_pers: { gs_pers: arch('gs_pers_file', gs) }, otro: otros } });
+  const { distintos } = meses('BRUTOS 11-2026.xlsx');
+  assert('dice qué archivo es de cada mes',
+    /Noviembre 2026, «BRUTOS 11-2026\.xlsx»; de Diciembre 2026, «TAB 12-2026\.xlsx», «GS_PERS 12-2026\.xlsx»/.test(distintos));
+  assert('…y va arriba del resultado', originNoticesHtml([distintos]).includes('BRUTOS 11-2026'));
+  assert('todos del mismo mes: no avisa y ofrece ese mes', !meses('BRUTOS 12-2026.xlsx').distintos && meses('BRUTOS 12-2026.xlsx').mes === '2026-12');
+  assert('el que no dice el mes no cuenta', !meses('BRUTOS.xlsx').distintos);
+  assert('el del mes anterior y la escala salarial pueden ser de otro mes', !meses('BRUTOS 12-2026.xlsx', undefined,
+    { a: arch('tab_prev_file', 'TAB 11-2026.xlsx'), b: arch('escala_comercio_file', 'ESCALA 10-2026.xlsx') }).distintos);
+}
+
+// Un Tabulado en memoria que ningún control elegido usa no deja sus avisos en la corrida.
+{
+  const { runWarningSources } = await import('./js/ui/controlsWizard.js');
+  const tab = { fileType: 'tab_control', fileName: 'TAB.xlsx', siglaMismatch: true, parsedRows: tabRows, mapping: {} };
+  const tipos = (selectedControls) => runWarningSources({ selectedControls, tab, tabExtraConfig: { tabSalBaseColumn: '1003-SUELDO' }, controlFiles: {} }).length;
+  assert('un control sin Tabulado no arrastra sus avisos', tipos(['neteo_asiento_marval']) === 0);
+  assert('en una corrida mixta sí', tipos(['neteo_asiento_marval', 'brutos']) === 2);
+}
+
+// El archivo que armó la propia app y alguien usó igual.
+{
+  const { originNoticesHtml } = await import('./js/ui/tabOrigin.js');
+  const [autor] = collectRunWarnings([{ fileType: 'brutos_file', fileName: 'Brutos_Reporte_122026.xlsx', deLaApp: 'autor' }]);
+  const [nombre] = collectRunWarnings([{ fileType: 'brutos_file', fileName: 'Brutos_Reporte_122026.xlsx', deLaApp: 'nombre' }]);
+  assert('queda dicho que lo armó la app, arriba del resultado', /lo armó esta app/.test(autor) && originNoticesHtml([autor]) !== '');
+  assert('si sólo se llama parecido, queda en los detalles', /se llama como/.test(nombre) && originNoticesHtml([nombre]) === '');
+}
+
 const conSigla = collectRunWarnings([
   { fileType: 'brutos', fileName: 'listado_final.xlsx', siglaMismatch: true },
 ]);

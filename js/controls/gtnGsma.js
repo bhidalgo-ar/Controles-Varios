@@ -707,6 +707,9 @@ function renderResumenTab(panel, results) {
   const cierran = c.empleados - conDif.length - sinComparar;
   const avisos = results.avisos;
   const noCierran = conceptosQueNoCierran(results);
+  // Sin signo: un +500 y un −500 son dos empleados para revisar, no una diferencia de cero.
+  const difSinSigno = conDif.reduce((s, e) => s + Math.abs(e.diferencia), 0);
+  const deLosDosLados = difSinSigno - Math.abs(t.diferencia ?? 0) > GTN_NET_TOLERANCE;
 
   renderVerdict(panel, {
     // Mismo criterio que el semáforo: amarillo si algún neto no cierra, si algún
@@ -714,7 +717,7 @@ function renderResumenTab(panel, results) {
     // demás avisos no lo cambian (D-107).
     tone: conDif.length || sinComparar || noCierran.length ? 'warn' : 'ok',
     title: (conDif.length
-      ? `El GTN de ${periodoAR(results.period)} está listo, pero ${conDif.length} empleado${conDif.length === 1 ? '' : 's'} no cierra${conDif.length === 1 ? '' : 'n'} por $ ${fmt(t.diferencia)}`
+      ? `El GTN de ${periodoAR(results.period)} está listo, pero ${conDif.length} empleado${conDif.length === 1 ? '' : 's'} no cierra${conDif.length === 1 ? '' : 'n'} por $ ${fmt(difSinSigno)}`
       : `El GTN de ${periodoAR(results.period)} está listo: el neto cierra con ER Net Paid en ${cierran} de ${c.empleados} empleados`)
       + (sinComparar ? ` · ${sinComparar} sin comparar (sin ER Net Paid)` : '')
       + (noCierran.length ? ` · ${textoNoCierran(noCierran.length)}` : ''),
@@ -729,7 +732,9 @@ function renderResumenTab(panel, results) {
     { label: 'Net Pay', value: esc(fmt(t.netPay)), sub: `Gross − deducciones ($ ${esc(fmt(t.totalDeductions))})` },
     { label: 'ER Net Paid', value: esc(fmt(t.erNetPaid)), sub: 'concepto 605203 de Axton' },
     { label: 'Diferencia', value: esc(fmt(t.diferencia ?? 0)), tone: conDif.length ? 'error' : 'ok',
-      sub: conDif.length ? `${conDif.length} empleado${conDif.length === 1 ? '' : 's'}` : 'ningún empleado' },
+      sub: conDif.length
+        ? `${conDif.length} empleado${conDif.length === 1 ? '' : 's'}${deLosDosLados ? ` · $ ${esc(fmt(difSinSigno))} sumando las de más y las de menos` : ''}`
+        : 'ningún empleado' },
     { label: 'Tipo de cambio usado', value: esc(fmt(results.tipoCambio)), sub: `ARS por USD · celda ${EXCHANGE_RATE_CELL}` },
   ]);
 
@@ -951,7 +956,8 @@ function renderPlanillaTab(panel, results) {
     onExport: (exportEl) => exportMenu(exportEl, results),
     emptyText: 'Ningún empleado quedó con los filtros puestos.',
     footnote: (shown) => `Mostrando ${shown.length} de ${results.empleados.length} empleados. `
-      + 'Un importe que no vino en el Tabulado se ve como "—", no como 0.',
+      + 'Un importe que no vino en el Tabulado se ve como "—", no como 0.'
+      + (shown.some(e => e.diferencia === null) ? ' El TOTAL de «Diferencia» suma sólo lo comparado.' : ''),
   });
 }
 
@@ -1003,7 +1009,7 @@ async function exportarPlanilla(results) {
   }
   const t = results.totales;
   const tot = ws.addRow(['TOTAL', `${results.empleados.length} empleados`, null, null, t.grossPay, t.totalDeductions,
-    t.netPay, t.erNetPaid, t.diferencia ?? 0, null]);
+    t.netPay, t.erNetPaid, sumaNullable(results.empleados.map(e => e.diferencia)), null]);
   tot.font = { bold: true };
   [5, 6, 7, 8, 9].forEach(i => { tot.getCell(i).numFmt = '#,##0.00'; });
   await downloadWorkbook(wb, `GTN_GSMA_Control_${results.period}.xlsx`);

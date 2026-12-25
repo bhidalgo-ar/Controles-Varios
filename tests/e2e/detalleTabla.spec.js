@@ -135,6 +135,34 @@ test('el encabezado de dos niveles se pega escalonado y cada grupo tiene su tint
   expect(await celda.evaluate(el => el.style.background)).toBe('');
 });
 
+test('la lista muestra lo mismo que dice el buscador, también cuando no hay una sola coincidencia', async ({ page }) => {
+  const input = page.locator('.table-search__input');
+  const filas = page.locator('table.rb-grid tbody tr:visible');
+  await input.fill('826');
+  await input.press('Enter');
+  await expect(filas).toHaveCount(1);
+  await expect(filas).toContainText('SANGUINETTI JAVIER');
+
+  // Al escribir otra cosa se suelta lo anterior, y con varias coincidencias quedan todas. Sin mirar tildes.
+  await input.fill('Júl');
+  await expect(filas).toHaveCount(2);
+  await input.press('Enter');
+  await expect(filas).toHaveCount(1);
+  await expect(filas).toContainText('FALCIONI JULIO');
+  await input.fill('i');
+  await input.press('Enter');
+  await expect(filas).toHaveCount(2);
+
+  // Salir del campo sin elegir es lo mismo que apretar Enter, y si no hay nadie se dice.
+  await input.fill('zzz');
+  await input.blur();
+  await expect(filas).toHaveCount(0);
+  await expect(page.locator('.results-toolbar__hint', { hasText: 'Nada coincide con «zzz».' })).toBeVisible();
+  await page.locator('.table-search__clear').click();
+  await expect(filas).toHaveCount(2);
+  await expect(page.locator('.results-toolbar__hint', { hasText: 'Nada coincide' })).toHaveCount(0);
+});
+
 test('el buscador dice por qué se puede buscar', async ({ page }) => {
   await expect(page.locator('.table-search__input')).toHaveAttribute('placeholder', 'Buscá por legajo o nombre…');
 });

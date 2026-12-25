@@ -129,6 +129,12 @@ let f = await fila('2026-12');
 assert('Brutos en rojo y después otro control en verde: el mes sigue en rojo', f.status.tier === 'error' && f.status.label === '1 control con diferencias', f);
 assert('y «Resultados» abre la corrida que explica ese rojo', f.resultsRun.id === idRojo, f.resultsRun);
 
+await db.updateControlRun(idRojo, { isDefinitive: true });
+f = await fila('2026-12');
+assert('con el rojo ya revisado, «Seguir revisando» abre la que falta y «Resultados» sigue en la del rojo',
+  f.grupo === 'revision' && f.pendingRun.id !== idRojo && !f.pendingRun.isDefinitive && f.resultsRun.id === idRojo, f);
+await db.updateControlRun(idRojo, { isDefinitive: false });
+
 await guardar('2026-12', {}, ['brutos']);
 f = await fila('2026-12');
 assert('una corrida cancelada después no lo pasa a gris', f.status.tier === 'error' && f.resultsRun.id === idRojo, f.status);

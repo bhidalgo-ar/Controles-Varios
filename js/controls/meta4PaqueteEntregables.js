@@ -142,7 +142,11 @@ export const NECESIDADES_ENTREGABLES = {
   // mapeo el control no sirve (por nombre acertaba 5 de 16): no corre.
   m4p_novedades: {
     tablas: ['acumulado_largo', 'conceptos', 'val_incidencia', 'formulas_vigentes'], meses: 1, anclas: [],
-    opcionales: [], pide: [], archivos: [],
+    opcionales: [
+      { tabla: 'normas', falta: p => !p.tablas.normas?.length,
+        sinElla: 'no sabe qué conceptos son un total: una novedad que se paga a través de un concepto que no se guarda puede salir como no liquidada' },
+    ],
+    pide: [], archivos: [],
   },
   // 11: sin fases_alta compara los valores de todas las fases de alta.
   m4p_forzados: {
@@ -155,7 +159,7 @@ export const NECESIDADES_ENTREGABLES = {
   },
   // 22: el neto es el 9000 o el concepto del parámetro neto_por_concepto.
   m4p_desglosada: {
-    tablas: ['acumulado_largo', 'conceptos', 'contab_desg'], meses: 1, anclas: ['neto'],
+    tablas: ['acumulado_largo', 'conceptos', 'contab_desg'], meses: 1, anclas: ['neto'], tambienLee: ['hist_empresas', 'hist_empresas_base'],
     opcionales: [], pide: ['neto'], archivos: [],
   },
 };
@@ -212,14 +216,15 @@ const idsDeTotales = (p) => new Set([
  * dónde mirar, y seguir de largo llegaría a un concepto general y taparía una
  * novedad sin liquidar. Por lo mismo no se llega a un total ni al neto, que tienen
  * importe siempre, y sin `rl_columnas` no se sigue: ahí no se distingue el
- * concepto que no se guarda del que no cobró nadie.
+ * concepto que no se guarda del que no cobró nadie. Sin `normas` tampoco: no se
+ * sabe cuáles son los totales (D-184).
  *
  * @returns {Map<string, string[]>} concepto → los conceptos sin guardar por los que se llegó (vacío = directo)
  */
 function dondeBuscar(p, mapa, idn) {
   const out = new Map([[idn, []]]);
   let paso = [idn];
-  const seguir = !p.colsRlDerivadas && ![idn, ...(mapa.get(idn) || [])].some(c => seGuarda(p, c));
+  const seguir = !p.colsRlDerivadas && !!p.tablas.normas?.length && ![idn, ...(mapa.get(idn) || [])].some(c => seGuarda(p, c));
   const totales = seguir ? idsDeTotales(p) : null;
   while (paso.length) {
     const sigue = [];
@@ -726,7 +731,7 @@ const importe = (key, label, band, extra = {}) => ({ key, label, band, num: true
 export const COLUMNAS_ENTREGABLES = {
   m4p_novedades: ({ legajo, obs, sug }) => [legajo,
     texto('novedad', 'Novedad', 'Cargado'),
-    importe('valor', 'Valor cargado', 'Cargado'),
+    importe('valor', 'Valor cargado', 'Cargado', { total: false }),   // horas, días y pesos: no se suman
     texto('vigencia', 'Vigencia', 'Cargado', { close: true }),
     texto('buscados', 'Conceptos donde se busca', 'Liquidado', { sub: 'los que la usan en su fórmula' }),
     texto('liquidado', 'Con importe en el mes', 'Liquidado', { sub: 'todas las pagas', close: true }),
@@ -741,6 +746,6 @@ export const COLUMNAS_ENTREGABLES = {
     texto('pago', 'Fecha de pago', 'Paga', { close: true }),
     importe('netoDesglosada', 'Neto en la desglosada', 'Neto', { sub: 'haber − debe' }),
     importe('netoLiquidado', 'Neto liquidado', 'Neto'),
-    importe('diferencia', 'Diferencia', 'Neto', { close: true }),
+    importe('diferencia', 'Diferencia', 'Neto', { close: true, resta: ['netoDesglosada', 'netoLiquidado'] }),
     obs, sug],
 };

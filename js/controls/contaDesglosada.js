@@ -58,7 +58,7 @@ import { conciliarCuenta, tiraDeCuenta, detalleDeConceptos, contextoDeCuenta, ro
   from '../ui/fichaCuenta.js';
 import { acumularConcepto, conceptosEnOrden } from './cuentaConceptos.js';
 import { initTabs } from '../ui/tabs.js';
-import { loadExcelJS, downloadWorkbook, downloadCsv, copyRowsToClipboard } from '../utils/exportData.js';
+import { loadExcelJS, downloadWorkbook, downloadCsv, nombreSegunFiltro, copyRowsToClipboard } from '../utils/exportData.js';
 import { formatAmount as fmtNum, toNum } from '../utils/currency.js';
 import { periodToLabel, periodSuffix } from '../utils/dates.js';
 import { periodMismatch, periodMismatchText } from './otroMes.js';
@@ -1168,8 +1168,16 @@ const MARCAS_CONTA = [
 ];
 
 function renderFichasTab(panel, results) {
+  const fichas = fichasDeCuentas(results);
+  // Lo que baja el CSV desde acá: la línea del asiento de cada ficha a la vista, o las de la desglosada de esas cuentas.
+  const lineaDe = results.asiento ? new Map(fichas.map((f, i) => [f, results.asiento.filas[i]])) : null;
+  const filasDe = (vistas) => {
+    if (lineaDe) return vistas.map(f => lineaDe.get(f));
+    const cuentas = new Set(vistas.map(f => norm(f.cuenta)));
+    return lineasDeLaDesglosada(results).filter(l => cuentas.has(norm(l.cuenta)));
+  };
   renderFichasPanel(panel, {
-    fichas: fichasDeCuentas(results),
+    fichas,
     unitLabel: 'cuentas contables',
     estadoDe: f => f.estado,
     noAplica: NO_APLICA_FICHA_CONTA,
@@ -1192,7 +1200,8 @@ function renderFichasTab(panel, results) {
     searchPlaceholder: 'Código o nombre de cuenta…',
     getAmount: f => f.conciliacion.monto,
     amountLabel: 'Σ saldo de las cuentas',
-    onExport: (exportEl) => mountExportMenu(exportEl, results, results.asiento ? 'asiento' : 'desglosada'),
+    onExport: (exportEl, fichasALaVista) => mountExportMenu(exportEl, results,
+      results.asiento ? 'asiento' : 'desglosada', () => filasDe(fichasALaVista())),
   });
 }
 
@@ -1349,7 +1358,7 @@ function renderDetalleTab(panel, results) {
 }
 
 /** El mismo menú en las dos tablas: los dos archivos más lo que está en pantalla. */
-function mountExportMenu(exportEl, results, vistaId) {
+function mountExportMenu(exportEl, results, vistaId, filasALaVista) {
   const items = [
     { key: 'desglosada', label: '📊 Contabilidad Desglosada (.xlsx)',
       desc: 'Una línea por cada lado del movimiento, con el número de cuenta y el de Meta4.',
@@ -1365,10 +1374,10 @@ function mountExportMenu(exportEl, results, vistaId) {
   items.push(
     { key: 'csv', label: '📄 Exportar CSV de lo que estás viendo',
       desc: 'La tabla de esta pantalla, tal como está.',
-      action: () => filasDeVista(results, vistaId).csv() },
+      action: () => filasDeVista(results, vistaId, filasALaVista()).csv() },
     { key: 'copy', label: '📋 Copiar la tabla de esta pantalla',
       desc: 'Se pega directo en Excel, respetando las columnas.',
-      action: () => filasDeVista(results, vistaId).copiar() },
+      action: () => filasDeVista(results, vistaId, filasALaVista()).copiar() },
   );
 
   renderExportMenu(exportEl, {
@@ -1417,7 +1426,7 @@ function vistaAsiento(panel, results, cierraTodo) {
     // El código de cuenta del cliente tiene 9 dígitos: con el ancho de columna
     // fija por default (pensado para un legajo) sale cortado.
     col1Width: 112,
-    onExport: (exportEl) => mountExportMenu(exportEl, results, 'asiento'),
+    onExport: (exportEl, filas) => mountExportMenu(exportEl, results, 'asiento', filas),
     emptyText: 'Ninguna cuenta quedó con los filtros puestos.',
     footnote: (shown) => `Mostrando ${shown.length} de ${a.filas.length} cuenta${a.filas.length === 1 ? '' : 's'} contables. `
       + 'Las cuentas patrimoniales (código 1x/2x) van consolidadas en una línea, sin centro de costo; '
@@ -1469,7 +1478,7 @@ function vistaDesglosada(panel, results, lineas, conCodigo, cierraTodo, nota) {
     searchLabel: 'Buscar legajo, concepto, cuenta o número (de Axton o de Meta4)',
     searchPlaceholder: 'Legajo, concepto, cuenta o número…',
     stickyCols: 2,
-    onExport: (exportEl) => mountExportMenu(exportEl, results, 'desglosada'),
+    onExport: (exportEl, filas) => mountExportMenu(exportEl, results, 'desglosada', filas),
     emptyText: 'Ninguna línea quedó con los filtros puestos.',
     footnote: (shown) => `Mostrando ${shown.length} de ${lineas.length} línea${lineas.length === 1 ? '' : 's'}. ${nota}`,
   });
@@ -1513,8 +1522,8 @@ export function lineasDeLaDesglosada(results) {
  * Las tres columnas de plata van juntas a propósito: si `importe` se quedara
  * vacío con DEBE y HABER en cero, la fila quedaría contradiciendose sola.
  */
-export function lineasDelArchivoDesglosada(results) {
-  return lineasDeLaDesglosada(results).map(l => ({
+export function lineasDelArchivoDesglosada(results, lineas = lineasDeLaDesglosada(results)) {
+  return lineas.map(l => ({
     ...l, importe: l.importe ?? 0, debe: l.debe ?? 0, haber: l.haber ?? 0,
   }));
 }
@@ -1542,20 +1551,21 @@ async function exportAsientoToXlsx(results) {
 }
 
 /**
- * Encabezados y filas de la vista que está en pantalla, para el CSV y para
- * copiar. Los dos salen de la misma lista: si divergen, uno de los dos miente.
+ * Encabezados y filas de la vista que está en pantalla, con el filtro y la
+ * búsqueda puestos, para el CSV y para copiar. Los dos salen de la misma lista:
+ * si divergen, uno de los dos miente.
  */
-function filasDeVista(results, vistaId) {
+function filasDeVista(results, vistaId, filas) {
   const suf = periodSuffix(results.period);
   let headers, rows, nombre;
 
   if (vistaId === 'asiento') {
     headers = ['Nro Cuenta', 'Nombre de cuenta', 'Centro de costo', 'DEBE', 'HABER', 'NETO DEBE', 'NETO HABER'];
-    rows = results.asiento.filas.map(f => [f.nro, f.cuenta, f.centro_costo,
+    rows = filas.map(f => [f.nro, f.cuenta, f.centro_costo,
       fmtNum(f.debe), fmtNum(f.haber), fmtNum(f.neto_debe), fmtNum(f.neto_haber)]);
     nombre = `Asiento_Contable_${suf}.csv`;
   } else {
-    const lineas = lineasDelArchivoDesglosada(results);
+    const lineas = lineasDelArchivoDesglosada(results, filas);
     headers = ['Legajo', 'Ingreso', 'Nro', 'Nro Meta4', 'Concepto', 'Importe', 'Centro de Costo',
       'Nro Cuenta', 'Cuenta', 'DEBE_HABER', 'DEBE', 'HABER'];
     rows = lineas.map(l => [l.legajo, l.ingreso, l.nro, l.nro_meta4 || '', l.concepto,
@@ -1565,8 +1575,9 @@ function filasDeVista(results, vistaId) {
     nombre = `Contabilidad_Desglosada_${suf}.csv`;
   }
 
+  const total = (vistaId === 'asiento' ? results.asiento.filas : lineasDeLaDesglosada(results)).length;
   return {
-    csv:     () => downloadCsv(headers, rows, nombre),
+    csv:     () => downloadCsv(headers, rows, nombreSegunFiltro(nombre, rows.length, total)),
     copiar:  () => copyRowsToClipboard(headers, rows),
   };
 }

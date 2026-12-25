@@ -86,7 +86,7 @@ export function unreadableAmountsOf(files) {
  * "Detalles del run" y en el export. Una frase por aviso, sin HTML: lo que se
  * guarda es texto y quien lo pinta lo escapa.
  *
- * @param {{fileType: string, fileName?: string, siglaMismatch?: boolean, readerWarnings?: string[],
+ * @param {{fileType: string, fileName?: string, siglaMismatch?: boolean, deLaApp?: 'autor'|'nombre'|null, readerWarnings?: string[],
  *          parsedRows?: object[], mapping?: object, amountColumns?: string[]}[]} files
  * @returns {string[]}
  */
@@ -98,6 +98,9 @@ export function collectRunWarnings(files) {
   for (const f of (files || [])) {
     if (f?.siglaMismatch) {
       avisos.push(`${fileTypeLabel(f.fileType)}: la sigla del nombre no coincide — lo usaste bajo tu criterio.`);
+    }
+    if (f?.deLaApp) {
+      avisos.push(`${fileTypeLabel(f.fileType)}: ${f.deLaApp === 'autor' ? 'lo armó esta app, no es el archivo del cliente' : 'el archivo se llama como los que arma esta app'}. Lo usaste bajo tu criterio.`);
     }
     for (const texto of (f?.readerWarnings || [])) avisos.push(`${fileTypeLabel(f.fileType)}: ${texto}`);
   }

@@ -279,7 +279,7 @@ async function renderCambios(root) {
         ${!cambios ? '<p class="text-sm text-muted">Este navegador todavía no aplicó ninguna configuración publicada, así que no hay contra qué comparar para decir qué cambió.</p>'
           : lineas.length ? `<ul>${lineas.map(l => `<li>${esc(l)}</li>`).join('')}</ul>`
             : '<p class="text-sm text-muted">Lo que tiene este navegador es lo mismo que la última configuración que aplicó.</p>'}
-        ${cambios?.ausentes.length ? `<p class="text-sm text-muted">No van en el archivo porque están ocultos en este navegador: ${esc(cambios.ausentes.join(', '))}. A los demás no se les borran.</p>` : ''}
+        ${cambios?.ausentes.length ? `<p class="text-sm text-muted">No van en el archivo porque se borraron en este navegador: ${esc(cambios.ausentes.join(', '))}. Quien ya los tiene no los pierde. Quien importe la cartera por primera vez no los va a recibir.</p>` : ''}
       </div>
       <button class="btn ${lineas.length ? 'btn--primary' : 'btn--ghost'} btn--pill" id="js-admin-export-btn">${icon('bajar')} Bajar la configuración para el equipo</button>
     </div>`;

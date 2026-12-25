@@ -91,6 +91,7 @@ export const MOTIVO_LABEL = {
   novedad_en_cantidad_y_tabulado_sin_cantidades: 'la novedad vino en cantidad y el Tabulado no trae columnas de cantidad',
   liquidacion_sin_cantidad:                 'la novedad trae cantidad y la liquidación no informa cantidad para este concepto',
   liquidacion_sin_importe:                  'la novedad trae importe y la liquidación no informa importe para este concepto',
+  liquidacion_ilegible:                     'la liquidación tiene algo escrito que no se puede leer como número: corregilo en el archivo',
   sin_dimension_en_comun:                   'no hay una misma medida en los dos lados para comparar',
   // Sin contraparte
   sin_liquidacion_esperada:                 'marcado en el Paso 2 como concepto que no llega a la liquidación',
@@ -111,6 +112,7 @@ const MOTIVO_CORTO = {
   novedad_en_cantidad_y_tabulado_sin_cantidades: 'Tabulado sin cantidades',
   liquidacion_sin_cantidad:                 'liquidación sin cantidad',
   liquidacion_sin_importe:                  'liquidación sin importe',
+  liquidacion_ilegible:                     'valor ilegible en la liquidación',
   sin_dimension_en_comun:                   'sin medida en común',
   sin_liquidacion_esperada:                 'esperado: no llega a la liquidación',
   legajo_sin_liquidacion:                   'legajo sin liquidación en el mes',
@@ -298,6 +300,12 @@ export function runNovedadesLiquidacion(novRows, _tabRows, mapping = {}) {
 
   const tabPorLegajo = groupRowsByLegajo(tabRows, 'legajo', { keyFn });
 
+  /** ¿Alguna liquidación del legajo trae en ese concepto algo que no se pudo leer? El total no se conoce (D-184). */
+  function tabIlegible(clave, k, dim) {
+    const cols = colsPorConcepto.get(k)?.[dim] || [];
+    return (tabPorLegajo.get(clave) || []).some(row => row.sinLeer?.some(key => cols.includes(key)));
+  }
+
   /** Suma la dimensión de un concepto para un legajo, sobre TODAS sus columnas. */
   function tabValor(clave, k, dim) {
     const group = tabPorLegajo.get(clave);
@@ -328,6 +336,7 @@ export function runNovedadesLiquidacion(novRows, _tabRows, mapping = {}) {
         // La clave `cantidad` no existe en la fila cuando el reporte no trae la
         // columna: no es 0 y no es null, la clave no está.
         if (cantidadesEnTotalizador) acc.cantidad = sumaNullable([acc.cantidad, r.cantidad ?? null]);
+        for (const m of r.sinLeer || []) (acc.sinLeer ||= new Set()).add(m);
         acc.filas += 1;
       }
       tot.set(clave, porConcepto);
@@ -341,7 +350,8 @@ export function runNovedadesLiquidacion(novRows, _tabRows, mapping = {}) {
   const enNov = new Set(legajos);
   for (const [clave, group] of tabPorLegajo) {
     if (enNov.has(clave)) continue;
-    const tieneAlgo = universo.some(k => tabValor(clave, k, 'imp') !== null || tabValor(clave, k, 'cant') !== null);
+    const tieneAlgo = universo.some(k => tabValor(clave, k, 'imp') !== null || tabValor(clave, k, 'cant') !== null
+      || tabIlegible(clave, k, 'imp') || tabIlegible(clave, k, 'cant'));
     if (!tieneAlgo) continue;
     legajos.push(clave);
     enNov.add(clave);
@@ -384,11 +394,14 @@ export function runNovedadesLiquidacion(novRows, _tabRows, mapping = {}) {
       const n = delNov?.get(k) || null;
       const hayNov = !!n && (n.cantidad !== null || n.importe !== null);
 
-      const tabCant = tabValor(clave, k, 'cant');
-      const tabImp = tabValor(clave, k, 'imp');
+      const sumaCant = tabValor(clave, k, 'cant');
+      const sumaImp = tabValor(clave, k, 'imp');
+      // Con una liquidación ilegible la suma es un parcial: no se compara. El totalizador, si está, trae el dato.
+      const tabCant = tabIlegible(clave, k, 'cant') ? null : sumaCant;
+      const tabImp = tabIlegible(clave, k, 'imp') ? null : sumaImp;
       const t = delTot?.get(k) || null;
-      const totCant = t ? (t.cantidad ?? null) : null;
-      const totImp = t ? (t.importe ?? null) : null;
+      const totCant = t && !t.sinLeer?.has('cantidad') ? (t.cantidad ?? null) : null;
+      const totImp = t && !t.sinLeer?.has('importe') ? (t.importe ?? null) : null;
 
       // Precedencia por dimensión: el Tabulado primero, el totalizador después.
       // Se mira `!== null` y no truthiness: un cero explícito del Tabulado ES
@@ -399,9 +412,12 @@ export function runNovedadesLiquidacion(novRows, _tabRows, mapping = {}) {
       const liqImp = tabImp !== null ? { v: tabImp, origen: 'tabulado' }
         : totImp !== null ? { v: totImp, origen: 'totalizador' }
           : { v: null, origen: null };
-      const hayLiq = liqCant.v !== null || liqImp.v !== null;
+      const hayLiq = liqCant.v !== null || liqImp.v !== null || sumaCant !== null || sumaImp !== null;
+      const ilegible = (dim, valor) => valor === null
+        && (tabIlegible(clave, k, dim) || Boolean(t?.sinLeer?.has(dim === 'cant' ? 'cantidad' : 'importe')));
+      const hayIlegible = ilegible('cant', liqCant.v) || ilegible('imp', liqImp.v);
 
-      if (!hayNov && !hayLiq) continue;   // el par no existe: no se emite fila
+      if (!hayNov && !hayLiq && !hayIlegible) continue;   // el par no existe: no se emite fila
 
       const fila = {
         legajo: literalPorClave.get(clave) || clave,
@@ -428,6 +444,16 @@ export function runNovedadesLiquidacion(novRows, _tabRows, mapping = {}) {
         parcial: false,
       };
       legajosConCruce.add(clave);
+
+      // No se sabe si se liquidó, ni cuánto: ni diferencia ni aprobado.
+      if (hayIlegible && !hayLiq && !(hayNov && (noComparablesCfg.has(k) || sinLiquidacionCfg.has(k)))) {
+        fila.banda = 'no_comparable';
+        fila.motivo = 'liquidacion_ilegible';
+        legajosNoComparables.add(clave);
+        legajosConAlgoSinResolver.add(clave);
+        filas.push(fila);
+        continue;
+      }
 
       if (hayNov && !hayLiq) {
         fila.banda = 'sin_contraparte';
@@ -470,7 +496,7 @@ export function runNovedadesLiquidacion(novRows, _tabRows, mapping = {}) {
 
       if (!comparaCantidad && !comparaImporte) {
         fila.banda = 'no_comparable';
-        fila.motivo = (n.importe === null && !cantidadesEnTabulado && !cantidadesEnTotalizador)
+        fila.motivo = hayIlegible ? 'liquidacion_ilegible' : (n.importe === null && !cantidadesEnTabulado && !cantidadesEnTotalizador)
           ? 'novedad_en_cantidad_y_tabulado_sin_cantidades'
           : (n.cantidad !== null && liqCant.v === null) ? 'liquidacion_sin_cantidad'
             : (n.importe !== null && liqImp.v === null) ? 'liquidacion_sin_importe'
@@ -481,6 +507,8 @@ export function runNovedadesLiquidacion(novRows, _tabRows, mapping = {}) {
         continue;
       }
 
+      // Lo que pide la novedad y del otro lado no se pudo leer: la otra medida puede cerrar, pero ésta no se miró.
+      if ((n.cantidad !== null && ilegible('cant', liqCant.v)) || (n.importe !== null && ilegible('imp', liqImp.v))) fila.sinLeer = true;
       if (comparaCantidad) fila.difCantidad = n.cantidad - liqCant.v;
       if (comparaImporte) fila.difImporte = n.importe - liqImp.v;
 
@@ -732,7 +760,9 @@ function cobertura(results) {
     n((results.noParseables || []).length, 'valor ilegible del importador', 'valores ilegibles del importador'),
     n((results.filasSinLegajoImportador || []).length, 'fila sin legajo', 'filas sin legajo'),
     n((results.columnasSinCodigo || []).length, 'columna sin código', 'columnas sin código'),
-    n(filas.filter(f => f.banda === 'no_comparable' && f.motivo !== 'unidad_distinta_declarada').length,
+    n(filas.filter(f => f.motivo === 'liquidacion_ilegible' || f.sinLeer).length,
+      'valor ilegible de la liquidación', 'valores ilegibles de la liquidación'),
+    n(filas.filter(f => f.banda === 'no_comparable' && !['unidad_distinta_declarada', 'liquidacion_ilegible'].includes(f.motivo)).length,
       'novedad sin una medida en común', 'novedades sin una medida en común'),
   ]);
   // Con un archivo de otro mes se comparó, pero contra lo que no era: no puede salir en verde.
@@ -1239,7 +1269,7 @@ function origenDetalle(f) {
  */
 export function estadoDeNovedad(f) {
   if (f.banda === 'difiere') return 'conDif';
-  if (f.banda !== 'coincide') return 'sinComparar';
+  if (f.banda !== 'coincide' || f.sinLeer) return 'sinComparar';
   const dImp  = Math.abs(f.difImporte ?? 0);
   const dCant = Math.abs(f.difCantidad ?? 0);
   return (dImp <= CANTIDAD_EPS && dCant <= CANTIDAD_EPS) ? 'centavo' : 'margen';
@@ -1306,8 +1336,16 @@ function renderDetalle(results, panel) {
     emptyText: 'Ninguna novedad quedó con los filtros puestos.',
     footnote: (shown) => `Mostrando ${shown.length} de ${filas.length} novedad${filas.length === 1 ? '' : 'es'} cruzadas. `
       + '«—» no es un cero: es que no hay dato de esa medida en ese lado. La diferencia es novedad '
-      + 'menos liquidación, y del Tabulado se suman todas las liquidaciones del mes de cada legajo.',
+      + 'menos liquidación, y del Tabulado se suman todas las liquidaciones del mes de cada legajo.' + notaDelTotal(shown),
   });
+}
+
+/** El TOTAL de cada Δ suma lo comparado: si no da la resta de los dos totales de al lado, se dice (C-2). */
+export function notaDelTotal(filas) {
+  const suma = key => filas.reduce((s, f) => s + (f[key] ?? 0), 0);
+  const cierra = (nov, liq, dif) => Math.abs(suma(nov) - suma(liq) - suma(dif)) <= CENTAVO;
+  return cierra('novCantidad', 'liqCantidad', 'difCantidad') && cierra('novImporte', 'liqImporte', 'difImporte')
+    ? '' : ' El total de Δ suma sólo lo comparado.';
 }
 
 /** De dónde salió el número liquidado, o por qué esa fila no se pudo comparar. */
@@ -1315,7 +1353,7 @@ function porQueTexto(f) {
   if (f.banda === 'no_comparable' || f.banda === 'sin_contraparte') {
     return MOTIVO_CORTO[f.motivo] || f.motivo || '';
   }
-  return origenTexto(f) + (f.parcial ? ' · una sola medida' : '');
+  return origenTexto(f) + (f.sinLeer ? ' · la otra medida no se puede leer' : f.parcial ? ' · una sola medida' : '');
 }
 
 // ── Solapa Fichas (§4 de specs/vista-estandar-resultados.md) ─────────────────
@@ -1355,7 +1393,7 @@ const ORDEN_ESTADO_NL = ['conDif', 'sinComparar', 'margen', 'centavo'];
 
 function estadoDeNovedadFicha(f) {
   if (f.banda === 'difiere') return 'conDif';
-  if (f.banda !== 'coincide') return 'sinComparar';
+  if (f.banda !== 'coincide' || f.sinLeer) return 'sinComparar';
   const dImp  = Math.abs(f.difImporte ?? 0);
   const dCant = Math.abs(f.difCantidad ?? 0);
   return (dImp <= CANTIDAD_EPS && dCant <= CANTIDAD_EPS) ? 'centavo' : 'margen';
@@ -1542,7 +1580,7 @@ function ordenarNovedades(filas) {
 function estadoTextoNovLiq(x) {
   const banda = BANDA_LABEL[x.banda] || x.banda;
   const motivo = x.motivo ? (MOTIVO_CORTO[x.motivo] || x.motivo) : null;
-  const parcial = x.parcial ? ' (una sola medida)' : '';
+  const parcial = x.sinLeer ? ' (la otra medida no se puede leer)' : x.parcial ? ' (una sola medida)' : '';
   return motivo ? `${banda} — ${motivo}${parcial}` : `${banda}${parcial}`;
 }
 
@@ -1577,7 +1615,7 @@ function badgeNovLiq(f) {
   if (soloEsperado) return { text: 'Todo declarado sin liquidación', tone: 'info' };
   const sinContra = f.filas.filter(x => x.banda === 'sin_contraparte').length;
   if (sinContra > 0) return { text: `${sinContra} sin contraparte`, tone: 'warn' };
-  const noComp = f.filas.filter(x => x.banda === 'no_comparable').length;
+  const noComp = f.filas.filter(x => x.banda === 'no_comparable' || x.sinLeer).length;
   if (noComp > 0) return { text: `${noComp} sin poder comparar`, tone: 'warn' };
   if (f.estado === 'margen') return { text: 'Dentro del monto de diferencia', tone: 'info' };
   return { text: 'Todo coincide', tone: 'ok' };
@@ -1604,7 +1642,7 @@ function unidadTag(u) {
  * que le dice al analista qué archivo abrir.
  */
 function conclusionNovLiq(f) {
-  const coinciden = f.filas.filter(x => x.banda === 'coincide').length;
+  const coinciden = f.filas.filter(x => x.banda === 'coincide' && !x.sinLeer).length;
   const yaCierran = coinciden === 0 ? ''
     : coinciden === 1
       ? ' La otra novedad de este legajo ya coincide: no hace falta mirarla.'
@@ -1643,11 +1681,11 @@ function conclusionNovLiq(f) {
 
   const sinContra = f.filas.filter(x => x.banda === 'sin_contraparte'
     && x.motivo !== 'sin_liquidacion_esperada');
-  const noComp = f.filas.filter(x => x.banda === 'no_comparable');
+  const noComp = f.filas.filter(x => x.banda === 'no_comparable' || x.sinLeer);
 
   if (sinContra.length > 0 || noComp.length > 0) {
     const detalle = [...sinContra, ...noComp].map(x =>
-      `${x.codigo}${x.rotulo ? ` (${x.rotulo})` : ''}: ${MOTIVO_LABEL[x.motivo] || x.motivo}`);
+      `${x.codigo}${x.rotulo ? ` (${x.rotulo})` : ''}: ${MOTIVO_LABEL[x.sinLeer ? 'liquidacion_ilegible' : x.motivo] || x.motivo}`);
     return {
       tone: 'warn',
       title: sinContra.length > 0

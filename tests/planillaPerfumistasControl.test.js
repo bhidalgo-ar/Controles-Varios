@@ -30,6 +30,7 @@ const {
 const { aSerialExcel, ESTILOS_XLS } = await import('./js/exports/xlsBiff8.js');
 const { CONTROL_REGISTRY } = await import('./js/controls/registry.js');
 const { filterControlsForClient } = await import('./js/controls/scope.js');
+const { semaforoTierOf } = await import('./js/controls/semaforo.js');
 
 let pass = 0;
 let fail = 0;
@@ -188,6 +189,8 @@ assert('summarize: informa, no falla, con los avisos como insights', s.status ==
   const sSD = summarizePlanillaPerfumistas(conSD);
   assert('un importe ilegible: no dice «lista para descargar», frena el verde y nombra la celda', /No la subas todavía/.test(sSD.headline)
     && sSD.semaforoFloor === 'warn' && conSD.avisos.generales.some(g => g.includes('«S/D»')), [sSD.headline, conSD.avisos.generales]);
+  assert('…y se ve en amarillo, no en el gris de los que sólo generan un reporte (F-9)', semaforoTierOf(sSD) === 'warn'
+    && semaforoTierOf(summarizePlanillaPerfumistas(r)) === 'info' && semaforoTierOf({ status: 'info', unitsTotal: null, semaforoFloor: null }) === 'info');
   const contribNeg = correr([{ ...filasBase[0], imp: { bruto: 1, 880104: -15 } }]);
   assert('la contribución sale en positivo aunque la columna venga en negativo', casi(contribNeg.totales.contribucion, 15) && contribNeg.avisos.devoluciones.length === 0);
   assert('sin devoluciones no hay aviso', r.avisos.devoluciones.length === 0);

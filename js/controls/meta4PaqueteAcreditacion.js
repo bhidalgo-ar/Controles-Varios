@@ -468,7 +468,7 @@ export const ARCHIVOS_ACREDITACION = {
 export const NECESIDADES_ACREDITACION = {
   // El neto es el 9000 o el concepto del parámetro neto_por_concepto.
   m4p_acreditacion: {
-    tablas: ['acumulado_largo', 'conceptos'], meses: 1, anclas: ['neto'],
+    tablas: ['acumulado_largo', 'conceptos'], meses: 1, anclas: ['neto'], tambienLee: ['hist_empresas_base'],
     opcionales: [
       { tabla: 'datos_pago', falta: p => !p.tablas.datos_pago, sinElla: 'no compara el CBU del archivo contra el del legajo: controla sólo el importe' },
       { tabla: 'empleados', falta: p => !p.tablas.empleados,
@@ -612,7 +612,8 @@ export function calcularAcreditacion(p, period, notasBase = [], archivos = []) {
   }
   if (sinAcreditacion) notas.push(`${plural(sinAcreditacion, 'paga no se espera', 'pagas no se esperan')} en los archivos: la empresa del legajo no acredita por archivo de banco (parámetro del cliente).`);
 
-  // 4. Emparejar por legajo: uno a uno por importe; después, los renglones que
+  // 4. Emparejar por legajo: uno a uno por importe, primero con la paga de la
+  // fecha del renglón si la trae (D-184); después, los renglones que
   // juntos dan una paga sin pareja (cuenta partida); si quedan tantos renglones
   // como pagas, es un importe distinto; después, pagas de otro mes (cada una
   // explica un solo renglón).
@@ -648,15 +649,21 @@ export function calcularAcreditacion(p, period, notasBase = [], archivos = []) {
     const dudosos = recs.filter(r => r.posibles);
     if (!dudosos.length) return;
     const tomadas = new Set();
-    const pagaIgual = (pagas, importes, l, r) => (pagas.get(l) || []).find(f => !tomadas.has(clave(l, f)) && igual(importes.get(clave(l, f)), r.importe, r.tol));
-    // Primero los renglones que ya tienen legajo: se llevan su paga.
-    for (const r of [...recs.filter(x => x.leg), ...dudosos]) {
-      for (const l of r.posibles || [r.leg]) {
-        const f = pagaIgual(pagasLeg, delMes, l, r);
-        if (!f) continue;
-        tomadas.add(clave(l, f));
-        r.leg = l;
-        break;
+    const pagaIgual = (pagas, importes, l, r, sirve = () => true) => (pagas.get(l) || []).find(f => sirve(f) && !tomadas.has(clave(l, f)) && igual(importes.get(clave(l, f)), r.importe, r.tol));
+    // Primero los renglones que ya tienen legajo: se llevan su paga. En cada grupo, antes que nada la de la fecha del renglón.
+    for (const grupo of [recs.filter(x => x.leg), dudosos]) {
+      let sinPaga = grupo;
+      for (const deSuFecha of [true, false]) {
+        sinPaga = sinPaga.filter(r => {
+          for (const l of r.posibles || [r.leg]) {
+            const f = pagaIgual(pagasLeg, delMes, l, r, x => !deSuFecha || x === r.fecha);
+            if (!f) continue;
+            tomadas.add(clave(l, f));
+            r.leg = l;
+            return false;
+          }
+          return true;
+        });
       }
     }
     for (const r of dudosos.filter(x => !x.leg)) {
@@ -690,18 +697,22 @@ export function calcularAcreditacion(p, period, notasBase = [], archivos = []) {
   }
   for (const [l, rs] of porLeg) {
     let libres = [...(pagasLeg.get(l) || [])].sort();
-    let resto = [];
-    for (const r of [...rs].sort(mayorPrimero)) {
-      const f = libres.find(x => igual(delMes.get(clave(l, x)), r.importe, r.tol));
-      if (f) { libres = libres.filter(x => x !== f); acreditada.set(clave(l, f), [r]); } else resto.push(r);
+    let resto = [...rs].sort(mayorPrimero);
+    const esElNeto = (f, r) => igual(delMes.get(clave(l, f)), r.importe, r.tol);
+    const pagar = (f, juntos) => { acreditada.set(clave(l, f), juntos); resto = resto.filter(r => !juntos.includes(r)); libres = libres.filter(x => x !== f); };
+    // La paga de la fecha del renglón va antes que otra con el mismo neto.
+    for (const r of [...resto]) { const f = libres.find(x => x === r.fecha && esElNeto(x, r)); if (f) pagar(f, [r]); }
+    // Lo mismo si es una parte de la paga de su fecha y justo coincide con el neto de otra.
+    for (const f of [...libres]) {
+      const juntos = cuentaPartida(resto.filter(r => r.fecha === f), delMes.get(clave(l, f)), false);
+      if (juntos?.some(r => libres.some(x => x !== f && esElNeto(x, r)))) pagar(f, juntos);
     }
+    for (const r of [...resto]) { const f = libres.find(x => esElNeto(x, r)); if (f) pagar(f, [r]); }
     const unaSola = libres.length === 1;
     for (const f of [...libres]) {
       if (resto.length <= libres.length) break;   // un renglón por paga: son importes distintos, no una partida
       const juntos = cuentaPartida(resto, delMes.get(clave(l, f)), unaSola);
-      if (!juntos) continue;
-      acreditada.set(clave(l, f), juntos);
-      resto = resto.filter(r => !juntos.includes(r)); libres = libres.filter(x => x !== f);
+      if (juntos) pagar(f, juntos);
     }
     if (resto.length && resto.length === libres.length) {
       // Mismo número de acreditaciones y de pagas sin pareja: es un importe distinto, no algo que falta y algo que sobra.
@@ -841,7 +852,7 @@ export function calcularAcreditacion(p, period, notasBase = [], archivos = []) {
   // empresa pueden ser de otra empresa de la base (se controlan en su corrida).
   const ajenas = [];
   for (const r of otraEmp) {
-    const empresa = empresaDe(r.leg);
+    const empresa = conCorte ? empresaDe(r.leg) : null;
     if (conCorte && !p.empresasSel.includes(empresa)) { ajenas.push(r); continue; }
     let deEmpresa = '';
     if (conCorte) {
@@ -919,7 +930,7 @@ export const COLUMNAS_ACREDITACION = {
     texto('pago', 'Fecha de pago', 'Paga'),
     importe('neto', 'Neto liquidado', 'Paga', { close: true }),
     importe('acreditado', 'Acreditado', 'Archivo del banco'),
-    importe('diferencia', 'Diferencia', 'Archivo del banco'),
+    importe('diferencia', 'Diferencia', 'Archivo del banco', { resta: ['acreditado', 'neto'] }),
     texto('archivo', 'Archivo', 'Archivo del banco'),
     { key: 'cbu', label: 'CBU', sub: 'últimos 4 dígitos', band: 'Archivo del banco', close: true, cell: f => escHtml(f.cbu ? `…${f.cbu}` : '—'), csv: f => (f.cbu ? `…${f.cbu}` : '') },
     obs, sug],

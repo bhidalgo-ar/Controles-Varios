@@ -541,5 +541,40 @@ assert('summarize() de un error no rompe',
     semaforoTierOf(sv, 2) === 'ok' && !/undefined|NaN/.test(JSON.stringify(sv)));
 }
 
+// ── Lo que baja: el CSV con la plata sin fecha, el .xlsx con sus totales escritos ──
+{
+  const { tablaDeListas, buildAcreditacionesWorkbook } = await import('./js/controls/acreditaciones.js');
+  const { toNum } = await import('./js/utils/currency.js');
+  for (const res of [results, ctrl.run(acredRows, [], { period: '2026-07', acreditacionesConfig: { splitByEmpresa: true } })]) {
+    const { headers, rows } = tablaDeListas(res);
+    assert('el CSV suma lo mismo que el archivo: las listas más lo que quedó sin asignar',
+      Math.abs(rows.reduce((s, r) => s + toNum(r.at(-1)), 0) - res.summary.totalAcreditado - res.summary.sinAsignarTotal) < 0.005);
+    assert('…con una fila «SIN ASIGNAR» por grupo, sin fecha y con su Listado',
+      rows.filter(r => r[0] === 'SIN ASIGNAR').length === res.sinAsignar.length && rows.every(r => r.length === headers.length)
+      && rows.some(r => r[0] === 'SIN ASIGNAR' && r.at(-2) === '950' && r.at(-3) === '' && r.at(-4) === ''));
+  }
+
+  // Un visor que no recalcula muestra el valor guardado al lado de la fórmula: tiene que estar y ser el bueno.
+  const { default: ExcelJS } = await import('exceljs');
+  globalThis.window = { ...globalThis.window, ExcelJS };
+  const wb = buildAcreditacionesWorkbook(results);
+  // Del modelo y no de `value`: ExcelJS no devuelve por ahí un resultado que es 0, aunque lo escribe en el archivo.
+  const valor = (c) => (c.formula ? c.model.result : c.value);
+  let sinValor = 0;
+  wb.eachSheet(ws => ws.eachRow(r => r.eachCell(c => { if (c.formula && typeof valor(c) !== 'number') sinValor++; })));
+  assert('ninguna fórmula del .xlsx queda sin su resultado', sinValor === 0, sinValor);
+  const hoja = wb.getWorksheet('CONTROL');
+  const cierre = {};
+  hoja.eachRow(r => { cierre[r.getCell(1).value] = valor(r.getCell(6)); });
+  const s = results.summary;
+  assert('…el de cada lista es su total', results.listas.every(l => cierre[l.n] === l.total));
+  assert('…y el del cierre, el de la pantalla', cierre['TOTAL ACREDITADO'] === s.totalAcreditado
+    && cierre['Sin asignar'] === s.sinAsignarTotal);
+  const con = { ...results, summary: { ...s, totalGeneral: s.totalAcreditado, totalOrigen: s.totalAcreditado, diferencia: s.sinAsignarTotal } };
+  let dif = null;
+  buildAcreditacionesWorkbook(con).getWorksheet('CONTROL').eachRow(r => { if (r.getCell(1).value === 'Diferencia') dif = valor(r.getCell(6)); });
+  assert('…incluida la diferencia contra el archivo', dif === s.sinAsignarTotal, dif);
+}
+
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail) process.exit(1);

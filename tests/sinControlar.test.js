@@ -98,6 +98,16 @@ const rojo = (id, label) => mk(id, label, { status: 'warning', unit: 'legajo', u
   const solo = buildHeroHtml([verde('a', 'Netos'), mk('c', 'Contribuciones', grande)], [], 2);
   assert('ni aparece en los legajos cruzados cuando es el universo mayor', !solo.html.includes('500'));
 }
+{
+  // Rojo sin nadie marcado: corrió y encontró algo que no es de un legajo. El veredicto dice qué, y no lo manda con los que no corrieron.
+  const pisoRojo = (extra) => ({ status: 'warning', unit: 'legajo', unitsTotal: 40, unitsWithDiff: 0, semaforoFloor: 'error', resumen: {}, ...extra });
+  const uno = buildHeroHtml([mk('a', 'Desglosada', pisoRojo({ headline: '1 paga que no balancea' }))], [], 2);
+  assert('un rojo sin nadie marcado: el veredicto dice el motivo', uno.html.includes('1 paga que no balancea.') && !uno.html.includes('<strong>0</strong> de'));
+  const nota = buildHeroHtml([mk('a', 'Oxbow', pisoRojo({ headline: 'Los cuatro netos cierran', contextNote: '2 errores de formato' }))], [], 2);
+  assert('… también si el control lo deja en la nota', nota.html.includes('Los cuatro netos cierran. 2 errores de formato.'));
+  const dos = buildHeroHtml([rojo('a', 'Netos'), mk('b', 'Desglosada', pisoRojo({ headline: '1 paga que no balancea' }))], [], 2);
+  assert('con otros controles, va con los que tienen algo para corregir', !dos.html.includes('No corrieron o no pudieron comparar'));
+}
 
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail > 0) process.exit(1);

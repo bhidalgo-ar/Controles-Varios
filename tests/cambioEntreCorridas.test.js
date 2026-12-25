@@ -6,7 +6,7 @@ globalThis.document = { addEventListener: () => {}, querySelector: () => null, q
 globalThis.window   = { matchMedia: () => ({ matches: false }), addEventListener: () => {} };
 
 const { compararControl, compararCorridas, corridasAnteriores, corteDeCorrida } = await import('./js/controls/compararCorridas.js');
-const { fraseDeCambio } = await import('./js/ui/desdeLaAnterior.js');
+const { fraseDeCambio, renderDesdeLaAnterior } = await import('./js/ui/desdeLaAnterior.js');
 const { runBrutos, summarizeBrutos } = await import('./js/controls/brutos.js');
 
 let ok = 0, fail = 0;
@@ -154,6 +154,12 @@ const de = (n) => Array.from({ length: n }, (_, i) => String(i + 1));
   assert('se corrigió en uno y sigue en otro: algo cambió', f(0, 1, 0, 0, [], true) === 'Sigue 1. Queda 1 para mirar.', f(0, 1, 0, 0, [], true));
   assert('lo que no se comprobó no se llama corregido', f(0, 0, 0, 2) === '2 ya no se marcan. No queda ninguno marcado.', f(0, 0, 0, 2));
   assert('si quedaron controles sin comparar, no habla por ellos', f(1, 0, 0, 0, ['Control NR']) === 'Se corrigió 1. En los controles que se pudieron comparar, no queda ninguno marcado.');
+}
+{
+  const host = {};
+  const cambio = { corregidos: [], siguen: [], nuevos: [], salieron: [{ key: '1' }], controles: [], sinComparar: [], nomina: null, huboCambio: true };
+  renderDesdeLaAnterior(host, cambio, { unidad: UNIDAD, previa: { titulo: 'Corrida del 1', previaId: 1 }, actual: 'Ésta', onCaso: () => {} });
+  assert('el que ya no se marca pudo salir porque el analista aceptó el aviso', host.innerHTML.includes('que hayas aceptado el aviso'));
 }
 
 console.log(`\n${ok} ok, ${fail} fallas`);

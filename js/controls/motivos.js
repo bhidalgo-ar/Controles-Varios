@@ -167,7 +167,7 @@ function mejorPorImporte(casos) {
   for (const c of casos) {
     if (!isNum(c.a) || !isNum(c.b)) continue;
     // Con descuentos en negativo, "trae más" se lee al revés: van aparte y se dicen de otra forma.
-    const d = centavos(difDeCaso(c)), positivos = c.a >= 0 && c.b >= 0, k = `${d}|${positivos}`;
+    const d = centavos(difDeCaso(c)), positivos = c.a >= 0 && c.b >= 0, k = Math.round(d * 100) * 2 + (positivos ? 1 : 0);
     if (!grupos.has(k)) grupos.set(k, { importe: d, casos: [], positivos });
     grupos.get(k).casos.push(c);
   }
@@ -181,12 +181,24 @@ function mejorPorImporte(casos) {
     const n = contar(xs);
     if (n < MIN_MISMO_VALOR || (mejor && n <= contar(mejor.casos))) continue;
     const radio = Math.max(5 * escalon, Math.abs(importe) * 0.05);
-    const entre = (desde, hasta) => difs.reduce((s, d) => s + (d !== importe && d >= desde && d <= hasta ? 1 : 0), 0);
+    // `importe` está siempre en el rango: se cuentan los demás.
+    const entre = (desde, hasta) => cuantosAntes(difs, hasta, true) - cuantosAntes(difs, desde, false)
+      - (cuantosAntes(difs, importe, true) - cuantosAntes(difs, importe, false));
     // El lado más poblado: en el borde de los datos, promediar los dos disimula la mitad de los vecinos.
     const vecinos = Math.max(entre(importe - radio, importe), entre(importe, importe + radio));
     if (!esCasualidad(n, vecinos, escalon / radio, casos.length)) mejor = { tipo: 'importe', casos: xs, extra: { importe, positivos } };
   }
   return mejor;
+}
+
+/** En una lista ordenada, cuántos hay antes de `v` (con `igual`, también los que valen `v`). Sin recorrerla: son miles. */
+function cuantosAntes(lista, v, igual) {
+  let desde = 0, hasta = lista.length;
+  while (desde < hasta) {
+    const medio = (desde + hasta) >> 1;
+    if (lista[medio] < v || (igual && lista[medio] === v)) desde = medio + 1; else hasta = medio;
+  }
+  return desde;
 }
 
 /** El redondeo de una lista de importes: la potencia de diez más grande que divide a casi todos. Al centavo si no hay. */
@@ -345,11 +357,15 @@ export function casoDeTexto(obs) {
   return s || null;
 }
 
+/** Los conceptos pueden estar unos en pesos y otros en días u horas, y el control no guarda cuál es cuál. */
+const porConcepto = (c) => c.concepto || '';
+
 /** El caso de una fila cuyo texto empieza nombrando el concepto ("Cuota sindical (8520): liquidado…"): lo que sigue. */
 const casoSinConcepto = (f) => casoDeTexto(String(f.obs ?? '').replace(new RegExp(`^${String(f.concepto || '').replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:? ?`), ''));
 
 const deM4p = (lados, importes, opts = {}) => ({
   lados,
+  medida: opts.medida,
   casos(results) {
     const filas = (results.filas || []).filter(f => f.alerta && !f.sinComparar && !f.aviso && f.legajo !== '' && f.legajo != null);
     return filas.flatMap(f => {
@@ -406,7 +422,10 @@ const deVariacion = {
   })),
 };
 
-/** controlId → `{ lados, casos(results) }`. */
+/**
+ * controlId → `{ lados, casos(results), medida? }`. `medida(caso)`: en qué se mide su diferencia, si el control no la da
+ * siempre en pesos. Dos diferencias en medidas distintas no se suman ni se comparan entre sí.
+ */
 const ADAPTADORES = {
   brutos: { lados: { ...TAB_REP, pistas: PISTAS_SUELDO }, casos: (results) => [...pares(results.rows, deLegajo(results), [
     { concepto: 'Sueldo básico (SAL_BASE)', dif: r => r.ctrlSalBase, a: r => r.tabValSal, b: r => r.salBase },
@@ -434,10 +453,11 @@ const ADAPTADORES = {
   gtn_gsma: { lados: { a: 'Net Pay', b: 'ER Net Paid' }, casos: (results) => (results.empleados || []).filter(e => conDif(e.diferencia))
     .map(e => ({ key: e.clave, id: String(e.legajo ?? e.clave), nombre: e.nombre || '', concepto: 'Neto', a: e.netPay, b: e.erNetPaid })) },
   control_netos: { lados: { a: 'lo liquidado', b: 'lo esperado' }, casos: casosDeNetos },
-  novedades_liquidacion: { lados: { a: 'la novedad', b: 'la liquidación' }, casos: casosDeNovedades },
+  novedades_liquidacion: { lados: { a: 'la novedad', b: 'la liquidación' }, casos: casosDeNovedades,
+    medida: (c) => (/\(cantidad\)$/.test(c.concepto || '') ? c.concepto : '') },
   variaciones_sueldos: deVariacion,
   // Acá el analista elige cualquier concepto, también días o descuentos: un aumento general no los explica.
-  variaciones_conceptos: { ...deVariacion, lados: { ...deVariacion.lados, pistas: { falta: deVariacion.lados.pistas.falta } } },
+  variaciones_conceptos: { ...deVariacion, lados: { ...deVariacion.lados, pistas: { falta: deVariacion.lados.pistas.falta } }, medida: porConcepto },
   pop_variaciones: { lados: {}, casos: (results) => (results.control?.difs || []).flatMap(d => d.campos.map(c => ({
     key: String(d.legajo), id: String(d.legajo), nombre: d.nombre || '', concepto: c.campo,
     caso: 'no coincide con el reporte de Axton', detalle: `Axton: ${c.axton}. Generado: ${c.generado}.`,
@@ -470,7 +490,7 @@ const ADAPTADORES = {
     caso: f => f.caso || (f.noComparable ? 'cargado y no se pudo comparar contra lo liquidado'
       : f.liquidado === null ? (f.sugerencia === 'real' ? 'cargado y la liquidación del mes no lo tomó' : 'cargado y el legajo no tiene pagas en el mes')
         : f.cargado === null ? `liquidado sin novedad cargada${f.sugerencia === 'explicado' ? ', probablemente explicado' : ''}` : null) }),
-  m4p_planilla_novedades: deM4p({ a: 'lo cargado', b: 'la planilla' }, f => (f.diferencia ? [{ a: f.cargado, b: f.planilla }] : []), { concepto: f => f.concepto || '' }),
+  m4p_planilla_novedades: deM4p({ a: 'lo cargado', b: 'la planilla' }, f => (f.diferencia ? [{ a: f.cargado, b: f.planilla }] : []), { concepto: f => f.concepto || '', medida: porConcepto }),
   m4p_planilla_ausencias: deM4p({ a: 'lo cargado', b: 'la planilla' }, f => (f.diferencia ? [{ a: f.cargado, b: f.planilla }] : []), { concepto: f => f.concepto || '' }),
   m4p_acreditacion: deM4p({ a: 'lo acreditado', b: 'el neto' }, null, { casos: casosDeAcreditacion }),
   m4p_bancarios: deM4p({}, null, { caso: f => (/^Forma de pago "/.test(f.obs || '') ? 'forma de pago incorrecta o no configurada'
@@ -578,7 +598,7 @@ export function motivosDe(controlId, results, summary) {
   const casos = withTolerance(toleranceOfResults(results), () => ad.casos(results));
   const r = agruparMotivos(casos);
   if (r.unidades !== summary.unitsWithDiff) return null;
-  return { ...r, unit: summary.unit, lados: ad.lados,
+  return { ...r, unit: summary.unit, lados: ad.lados, medida: ad.medida,
     motivos: r.motivos.map((m, i) => ({ id: `m${i}`, ...m, ...textoDeMotivo(m, ad.lados) })) };
 }
 

@@ -48,7 +48,7 @@ import { renderMotivosPanel, resumenDeMotivos } from './motivosPanel.js';
 import { matrizDeLegajos, renderLegajosPorControl } from './legajosPorControl.js';
 import { compararCorridas, corridasAnteriores, corteDeCorrida } from '../controls/compararCorridas.js';
 import { renderDesdeLaAnterior } from './desdeLaAnterior.js';
-import { colaDeRevision, avance, filasDeDecisiones } from '../controls/decisiones.js';
+import { colaDeRevision, avance, filasDeDecisiones, nombreDeClave, decisionesPrevias } from '../controls/decisiones.js';
 import { montarModoRevision, cerrarModoRevision, textoDelBoton } from './modoRevision.js';
 import { avisosAceptables, conMarcas } from '../controls/aceptados.js';
 import { montarAvisosAceptables, enfocarAviso } from './avisosAceptados.js';
@@ -134,6 +134,7 @@ export async function renderControlsResults(root, runId, volver = null) {
   const notasSinAceptar = volver?.notasSinAceptar ?? new Map();
   let tabsCtl = null;
   function mountHeader(tier, verdictLine, exportItems) {
+    if (!root.isConnected) return;   // se fue mientras cargaba: la barra ya es de otra pantalla
     lastHeaderArgs = [tier, verdictLine, exportItems];
     mountResultsHeader({
       tier, cliente: client?.name ?? 'Cliente', periodo: periodLabel, verdictLine, back: backTarget,
@@ -259,7 +260,7 @@ export async function renderControlsResults(root, runId, volver = null) {
   cola = colaDeRevision(controlSummaries.map(({ row, ctrl, summary, tier, motivos }) => (
     { controlId: row.controlId, label: ctrl.label.replace(/ — Controlar$/, ''), tier, summary, motivos,
       aparte: Array.isArray(row.results?.fueraDeLegajo) ? row.results.fueraDeLegajo.map(String) : [] })));
-  const previas = cola.length ? await decisionesDeLaAnterior(run) : [];
+  const previas = cola.length ? await decisionesDeLasAnteriores(run) : [];
   let revisando = !!volver?.revisando && cola.length > 0;
   function montarRevision() {
     const host = heroEl.querySelector('[data-revision]');
@@ -274,7 +275,7 @@ export async function renderControlsResults(root, runId, volver = null) {
         rotular();
         return decisiones;
       },
-      onDetalle: (i) => irAlDetalle(i.controlId, { tab: 'planilla', search: i.unidades.length === 1 && i.tipo !== 'control' ? i.casos[0]?.id || i.unidades[0].split('|').at(-1) : null }),
+      onDetalle: (i) => irAlDetalle(i.controlId, { tab: 'planilla', search: loQueSeBusca(i) }),
       onCerrar: () => {
         revisando = false;
         montarRevision();
@@ -375,7 +376,7 @@ export async function renderControlsResults(root, runId, volver = null) {
         // El legajo se busca en el primer control que lo marca, de los más graves a los más leves.
         onCaso: (key) => irAlDetalle(
           controlSummaries.find(c => c.summary.resumen?.unitKeys?.some(u => String(u.key) === key)).row.controlId,
-          { tab: 'planilla', search: key.split('|').at(-1) }),
+          { tab: 'planilla', search: nombreDeClave(key) }),
       });
     }
     renderResumenParaPegar(heroEl.querySelector('[data-pegar]'), textoParaPegar({
@@ -383,6 +384,7 @@ export async function renderControlsResults(root, runId, volver = null) {
       controles: controlSummaries.map(({ ctrl, summary, tier, motivos }) => ({
         label: ctrl.label.replace(/ — Controlar$/, ''), tier, unidad: unitNames(summary.unit), motivos,
         total: summary.unitsTotal ?? null, conDif: summary.unitsWithDiff || 0,
+        sinArchivo: quedoSinArchivo(summary),
       })),
       cambio, unidadCambio: cambio ? unitNames(cambio.unit) : null,
     }));
@@ -391,7 +393,7 @@ export async function renderControlsResults(root, runId, volver = null) {
       const unit = hostLegajos.dataset.legajosPorControl;
       renderLegajosPorControl(hostLegajos, matrizDeLegajos(controlSummaries, unit), {
         unidad: unitNames(unit), periodo: periodLabel,
-        onDetalle: (controlId, key) => irAlDetalle(controlId, { tab: 'planilla', search: key }),
+        onDetalle: (controlId, key) => irAlDetalle(controlId, { tab: 'planilla', search: nombreDeClave(key) }),
       });
     }
   }
@@ -564,9 +566,16 @@ export async function renderControlsResults(root, runId, volver = null) {
   }
 }
 
-/** Lo que se decidió en la corrida anterior del mismo mes que tenga algo decidido, para mostrarlo al lado. */
-async function decisionesDeLaAnterior(run) {
-  return corridasAnteriores(run, await getControlRuns(run.clientCode)).find(r => r.decisiones?.length)?.decisiones ?? [];
+/** Lo que se decidió en las corridas anteriores del mismo mes, para mostrarlo al lado. */
+async function decisionesDeLasAnteriores(run) {
+  return decisionesPrevias(corridasAnteriores(run, await getControlRuns(run.clientCode)));
+}
+
+/** El legajo de un ítem del modo revisión, para el buscador del Detalle. `null` si no es de uno solo. */
+export function loQueSeBusca(item) {
+  if (item.unidades.length !== 1 || item.tipo === 'control' || item.tipo === 'aparte') return null;
+  const key = item.unidades[0];
+  return item.quien ?? (item.unit === 'legajo' && key.includes('|') ? nombreDeClave(key) : item.casos[0]?.id ?? nombreDeClave(key));
 }
 
 /** Los motivos son una ayuda: si un resultado viejo no se puede agrupar, la pantalla sigue sin ellos. */
@@ -719,8 +728,8 @@ async function getHistoryByControlId(run, thresholdPct) {
 // La mecánica es la que ya existe y no se toca ninguna pantalla de control: el
 // `<select>` de estado sigue siendo el único control real (los chips son su
 // piel, ver js/ui/tableTools.js), así que alcanza con escribirle `value` y
-// disparar `change`. Y el buscador filtra al ELEGIR una opción, así que se le
-// escribe el valor y se le manda el Enter que ya sabe manejar.
+// disparar `change`. Y al buscador se le escribe el valor y se le manda el Enter
+// que ya sabe manejar: deja a la vista lo que coincide con lo escrito.
 //
 // El hint dice de dónde viene el filtro, con la misma mecánica del que ya pone
 // `createResultsToolbar()` cuando un control arranca filtrado por su cuenta.
@@ -739,6 +748,8 @@ export function applyDetailPrefilter(card, { tab = null, prefilter = null, searc
   let aplicado = false;
   if (prefilter) aplicado = applyEstadoChip(card, prefilter) || aplicado;
   if (search)    aplicado = applySearch(card, search)        || aplicado;
+  // Una búsqueda anterior taparía el recorte que se pide ahora.
+  else if (prefilter) escribirEnBuscador(card, '');
   if (aplicado)  showPrefilterHint(card);
 }
 
@@ -785,21 +796,36 @@ function applyEstadoChip(card, prefilter) {
   return true;
 }
 
+const buscadorDe = (card) => card.querySelector('.tabs__panel:not([hidden]) .table-search__input')
+  || card.querySelector('.table-search__input');
+
+/** Escribe en el buscador del Detalle. Devuelve si algo coincide. */
+function escribirEnBuscador(card, texto) {
+  const input = buscadorDe(card);
+  if (!input || (!texto && !input.value)) return false;
+  input.value = texto;
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  return !!input.closest('.table-search').querySelector('.table-search__option');
+}
+
 /**
- * El buscador del Detalle con el legajo (o la empresa) ya escrito.
+ * El buscador del Detalle con el legajo (o la empresa) ya escrito, y la lista mostrando sólo eso.
  *
- * `initSearchCombobox` filtra al ELEGIR una opción de su lista, así que se le
- * escribe el valor y se le manda el Enter que ya sabe manejar: con una sola
- * coincidencia la elige, y con varias deja la lista abierta — que es exactamente
- * lo que hace falta cuando el corte no identifica una fila sola.
+ * El Enter deja a la vista todo lo que coincide (`initSearchCombobox`): una fila, o las varias de un legajo. Si no
+ * aparece, puede ser que el chip de estado no lo tenga entre sus filas (la planilla de Netos), o que la lista no diga la
+ * empresa en «7 · Banfield SA».
  */
 function applySearch(card, search) {
-  const input = card.querySelector('.tabs__panel:not([hidden]) .table-search__input')
-    || card.querySelector('.table-search__input');
-  if (!input) return false;
-  input.value = search;
-  input.dispatchEvent(new Event('input', { bubbles: true }));
-  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+  if (!buscadorDe(card)) return false;
+  let hay = escribirEnBuscador(card, search);
+  const chips = card.querySelector('.tabs__panel:not([hidden]) select[data-chips="1"]');
+  if (!hay && chips?.selectedIndex > 0) {
+    chips.selectedIndex = 0;
+    chips.dispatchEvent(new Event('change', { bubbles: true }));
+    hay = escribirEnBuscador(card, search);
+  }
+  if (!hay && search.includes(' · ')) escribirEnBuscador(card, search.split(' · ')[0]);
+  buscadorDe(card).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   return true;
 }
 
@@ -1327,7 +1353,7 @@ function buildBridgeHtml(bridge, escalera = '') {
         <p class="rsm-bridge__uncompared">
           <strong>${esc(bridge.uncompared.label)}</strong>
           ${esc(value(bridge.uncompared.amount))}
-          — queda fuera de la diferencia porque sólo lo trae un archivo.
+          — queda fuera de la diferencia: no tuvo contra qué compararse.
         </p>
       ` : ''}
     </section>
@@ -1714,6 +1740,12 @@ function verdictEyebrow(totalChecked, controlSummaries) {
   return `${ejecutados} · ${fmtInt(controlados)} ${controlados === 1 ? 'controlado' : 'controlados'} · ${fmtInt(sinControlar)} sin controlar`;
 }
 
+/** Rojo sin nadie marcado: lo que encontró no es de un caso en particular. Lo dice el titular, o la nota (Oxbow). */
+function porQueEsRojo({ headline, contextNote }) {
+  return [headline, contextNote && !(headline || '').includes(contextNote) ? contextNote : '']
+    .filter(Boolean).map(t => `${capitalizar(t).replace(/\.$/, '')}.`).join(' ');
+}
+
 /**
  * La bajada de 3a: el conteo de la unidad principal y la comparación contra el
  * umbral. El múltiplo (`pctDiff / thresholdPct`) se muestra sólo si es ≥ 2 y
@@ -1750,6 +1782,8 @@ function verdict3aSubline(ctx) {
   if (nDiff === 0 && overallTier === 'warn') {
     return `${esc((controlSummaries[0]?.summary?.headline || '').replace(/\.$/, ''))}. Por eso no sale en verde.`;
   }
+
+  if (nDiff === 0 && overallTier === 'error') return esc(porQueEsRojo(controlSummaries[0].summary));
 
   const base = `<strong>${fmtInt(nDiff)}</strong> de <strong>${fmtInt(total)}</strong> `
     + `${esc(unitNames(mainGroup.unit).many)} con diferencia`;
@@ -2052,12 +2086,12 @@ function buildCrossGroupCardHtml(groups, unit, thresholdPct, nControls) {
 // A1/A4 — la cascada de entrada (stagger capado a 6) y el pulso de mejora respecto de la corrida anterior siguen
 // aplicando (ver compararConLaAnterior).
 
-/** En qué grupo va un control. Un rojo sin nadie marcado es un control que no pudo correr, no una diferencia. */
-export function estadoDe({ tier, summary }) {
+/** En qué grupo va un control. Un rojo sin nadie marcado corrió y encontró algo que no es de un caso en particular. */
+export function estadoDe({ tier }) {
   if (tier === 'ok') return 'cerro';
   if (tier === 'info') return 'nocompara';
   if (tier === 'unchecked') return 'sincontrolar';
-  return (summary.unitsWithDiff || 0) > 0 || tier === 'warn' ? 'diferencias' : 'sincontrolar';
+  return 'diferencias';
 }
 
 function buildEstadosHtml(controlSummaries, prevTierByControlId, reduceMotion, opts = {}) {
@@ -2107,6 +2141,9 @@ export function buildCtrlCardsHtml(controlSummaries, prevTierByControlId, reduce
     .join('');
 }
 
+/** ¿Es un reporte que no se pudo generar? El que quedó sin columnas lo dice en su titular. */
+export const quedoSinArchivo = (summary) => /no se puede descargar|nada para descargar/i.test(summary.headline || '');
+
 const DICE_QUE_FALTO = /sin comparar|afuera/i;
 
 /**
@@ -2120,7 +2157,7 @@ const DICE_QUE_FALTO = /sin comparar|afuera/i;
 function textoSinDiferencias(summary, tier, total) {
   const { headline, warnText, unit } = summary;
   if (total === 0) return headline || 'Nadie para controlar.';
-  if (tier === 'error' && headline) return headline;
+  if (tier === 'error' && headline) return porQueEsRojo(summary);
   if (tier === 'warn' && warnText && DICE_QUE_FALTO.test(warnText)) {
     return `${fmtUnitCount(total, unit)}, sin diferencias en lo que se pudo comparar`;
   }

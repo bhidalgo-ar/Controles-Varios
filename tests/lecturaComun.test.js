@@ -319,6 +319,52 @@ const { db } = await import('./js/db.js');
   eq('…y si esa razón social ya vino en una corrida guardada, no vuelve a avisar', await tabCompanyNotice(otra, cliente), null);
 }
 
+// Un archivo que armó la propia app no es el del cliente (D-184): lo dice el autor que deja escrito adentro.
+{
+  const { loArmoLaApp } = await import('./js/ui/fileTypes.js');
+  const { default: ExcelJS } = await import('exceljs');
+  const armado = async (creator) => {
+    const wb = new ExcelJS.Workbook();
+    if (creator) wb.creator = creator;
+    wb.addWorksheet('Brutos').addRow(['LEGAJO', 'SAL_BASE']);
+    return wb.xlsx.writeBuffer();
+  };
+  const deLaApp = await armado('H&A Controles Nómina'), delCliente = await armado('Meta4');
+  eq('El que armó la app se reconoce por dentro, aunque le cambien el nombre', loArmoLaApp('brutos_file', 'BRUTOS dic.xlsx', deLaApp), 'autor');
+  eq('…y vuelto a guardar en .xls también', loArmoLaApp('brutos_file', 'BRUTOS.xls',
+    XLSXmod.write(XLSXmod.read(deLaApp, { type: 'array' }), { type: 'array', bookType: 'xls' })), 'autor');
+  for (const n of ['Brutos_Reporte_122026.xlsx', 'GsPers_Control_122026 (1).xlsx', 'NR_Reporte_122026.xls']) eq(`…si adentro no lo dice, el nombre alcanza para preguntar: ${n}`, loArmoLaApp('nr_file', n, delCliente), 'nombre');
+  for (const n of ['BRUTOS 12-2026.xlsx', 'Reporte_Brutos_122026.xlsx', 'Brutos_Reporte_Banfield.xlsx', 'Marval_NR_2026-12.xlsx']) eq(`Un reporte real que se llama parecido no: ${n}`, loArmoLaApp('brutos_file', n, delCliente), null);
+  // Un HTML o un XML no lo armó la app, y abrirlo de más tarda segundos en un export grande.
+  let abiertos = 0;
+  globalThis.XLSX = { ...XLSXmod, read: (...a) => { abiertos++; return XLSXmod.read(...a); } };
+  const libro = XLSXmod.read(delCliente, { type: 'array' });
+  for (const bookType of ['html', 'xlml']) {
+    const bytes = new TextEncoder().encode(XLSXmod.write(libro, { type: 'string', bookType })).buffer;
+    eq(`Un .xls que por dentro es ${bookType}: no es de la app`, loArmoLaApp('brutos_file', 'BRUTOS dic.xls', bytes), null);
+    eq('…y se sigue mirando el nombre', loArmoLaApp('brutos_file', 'Brutos_Reporte_122026.xls', bytes), 'nombre');
+  }
+  eq('…sin abrirlo', abiertos, 0);
+  globalThis.XLSX = XLSXmod;
+  eq('Donde se pide el que armó la app, no se pregunta', loArmoLaApp('f2_armado_file', 'F2_Consolidada_BANFIELD_122026.xlsx', deLaApp), null);
+  eq('Un archivo que no se puede abrir lo dice el lector, no esto', loArmoLaApp('brutos_file', 'BRUTOS.xlsx', new Uint8Array([0x50, 0x4b, 3, 4, 9, 9]).buffer), null);
+}
+
+// Sin títulos o sin filas no hay columnas para elegir: se dice, en vez de abrir el formulario (D-184).
+{
+  const { revisarQueTraigaDatos } = await import('./js/ui/fileUpload.js');
+  const { detectHeadersFor } = await import('./js/ui/fileTypes.js');
+  const mirar = (tipo, buffer) => () => revisarQueTraigaDatos(tipo, detectHeadersFor(tipo, buffer));
+  const texto = (s) => new TextEncoder().encode(s).buffer;
+  assert('Un archivo de 0 bytes está vacío', corta(mirar('nr_file', new ArrayBuffer(0)), /está vacío/));
+  assert('Una hoja en blanco también', corta(mirar('rend_file', xlsx([])), /está vacío/));
+  assert('Títulos sin ninguna fila', corta(mirar('gs_pers_file', xlsx([['LEGAJO', 'GTOS_PERSONALES', 'DTO_COCHERA']])), /ninguna fila/));
+  assert('Un texto con extensión de Excel no es una planilla', corta(mirar('gs_pers_file', texto('hola\nqué tal\n')), /una sola columna/));
+  assert('Un reporte con datos pasa, y el Rendimiento con la primera columna sin título también', !corta(mirar('gs_pers_file', xlsx([['LEGAJO', 'GTOS_PERSONALES'], ['1', 10]])), /./)
+    && !corta(mirar('rend_file', xlsx([['', 'CENTRO COSTO', 'PRECIO'], ['10', 'VENTAS', 1]])), /./));
+  assert('Un formato sin columnas para elegir lo revisa su propio lector', !corta(mirar('acreditaciones_file', xlsx([['un título suelto']])), /./));
+}
+
 // Una columna suelta sin título no es el Tabulado de Axton
 {
   const suelta = xlsx([['EMPLEADO', '1003-SUELDO', null, '8805-DTO_COCHERA'], ['1', 1500, 30, -10], ['2', 1000, 30, -20]]);
@@ -411,6 +457,40 @@ const { repeatedPeriods, withoutRepeatedPeriods } = await import('./js/ui/fileUp
   const propuestos = (ya, nuevos) => withoutRepeatedPeriods(ya, nuevos).map(e => e.period || '-').join();
   eq('no se propone el mes que ya tiene otro archivo', propuestos([crudo('a', '2026-07', 1)], [crudo('b', '2026-07', 2)]), '-');
   eq('ni el mismo para dos que se suben juntos', propuestos([], [crudo('a', '2026-07', 1), crudo('b', '2026-07', 2), crudo('c', '2026-06', 3)]), '-,-,2026-06');
+}
+
+// ── 6b. El error de Excel en un importe llega escrito (D-184) ─────────────────
+// Como celda vacía, el control sumaba las otras liquidaciones y cerraba con un total a medias.
+{
+  const { parseTabuladoControl } = await import('./js/parsers/tabuladoControl.js');
+  const { parseBrutos } = await import('./js/parsers/brutosParser.js');
+  const { parseGsPers } = await import('./js/parsers/gsPersParser.js');
+  const { parseNr }     = await import('./js/parsers/nrParser.js');
+  const { parseRendimiento } = await import('./js/parsers/rendimientoParser.js');
+  const hoja = (aoa) => {
+    const ws = XLSXmod.utils.aoa_to_sheet(aoa);
+    aoa.forEach((f, r) => f.forEach((c, k) => { if (c === '#N/A') ws[XLSXmod.utils.encode_cell({ r, c: k })] = { t: 'e', v: 42, w: '#N/A' }; }));
+    const wb = XLSXmod.utils.book_new();
+    XLSXmod.utils.book_append_sheet(wb, ws, 'H');
+    return XLSXmod.write(wb, { type: 'array', bookType: 'xlsx' });
+  };
+  const T = ['EMPLEADO', 'APELLIDO Y NOMBRE', 'FEC_ALTA', '1003-SUELDO', 'NETO'];
+  const datos = [T, [1, 'SANGUINETTI JAVIER', '#N/A', '#N/A', 10], [2, '#N/A', 'x', 5, '#N/A'], [3, 'ERVITI WALTER', 'x', null, 7]];
+  const tm = { empleadoColumn: 'EMPLEADO', apellidoNombreColumn: 'APELLIDO Y NOMBRE' };
+  for (const [caso, aoa] of [['títulos en la primera fila', datos], ['con filas arriba', [['Empresa'], [null], ...datos]]]) {
+    const [a, b, c] = parseTabuladoControl(hoja(aoa), tm).parsedRows;
+    eq(`Tabulado, ${caso}: el #N/A de un concepto`, a['1003-SUELDO'], '#N/A');
+    eq(`Tabulado, ${caso}: el #N/A de una columna de números sin código`, b.NETO, '#N/A');
+    eq(`Tabulado, ${caso}: el de una columna que no es de importe sigue vacío`, a.FEC_ALTA || null, null);
+    eq(`Tabulado, ${caso}: el del nombre también`, b['APELLIDO Y NOMBRE'] || null, null);
+    eq(`Tabulado, ${caso}: la celda vacía sigue vacía`, c['1003-SUELDO'] || null, null);
+  }
+  const dos = [['LEG', 'IMP'], [1, 100], [1, '#N/A']];
+  eq('Brutos',  parseBrutos(hoja(dos), { legajoColumn: 'LEG', salBaseColumn: 'IMP' }).parsedRows[1]?.IMP, '#N/A');
+  eq('GS Pers', parseGsPers(hoja(dos), { legajoColumn: 'LEG', gtosPersonalesColumn: 'IMP' }).parsedRows[1]?.IMP, '#N/A');
+  eq('NR',      parseNr(hoja(dos), { legajoColumn: 'LEG', asigPasColumn: 'IMP' }).parsedRows[1]?.IMP, '#N/A');
+  eq('Rendimiento', parseRendimiento(hoja([['CC', 'NOM', 'IMP'], [1, 'Ventas', 100], [1, 'Ventas', '#N/A']]),
+    { ccCodeColumn: 'CC', ccNameColumn: 'NOM', precioColumn: 'IMP' }).parsedRows[1]?.IMP, '#N/A');
 }
 
 // ── 7. Un solo lector de importes ────────────────────────────────────────────

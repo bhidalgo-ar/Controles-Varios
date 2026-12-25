@@ -34,7 +34,7 @@ import { renderFichasPanel } from '../ui/fichaList.js';
 import { conciliarCuenta, tiraDeCuenta, detalleDeConceptos, contextoDeCuenta, rotuloDeSaldo, concordancia }
   from '../ui/fichaCuenta.js';
 import { initTabs } from '../ui/tabs.js';
-import { loadExcelJS, downloadWorkbook, downloadCsv, copyRowsToClipboard } from '../utils/exportData.js';
+import { loadExcelJS, downloadWorkbook, downloadCsv, nombreSegunFiltro, copyRowsToClipboard } from '../utils/exportData.js';
 import { formatAmount as fmtNum } from '../utils/currency.js';
 import { periodToLabel, periodSuffix } from '../utils/dates.js';
 import { EXPORT_CONTRACTS } from '../exports/contracts.js';
@@ -838,8 +838,9 @@ const MARCAS_ASIENTO = [
 ];
 
 function renderFichasTab(panel, results) {
+  const todas = fichasDeAsiento(results);
   renderFichasPanel(panel, {
-    fichas: fichasDeAsiento(results),
+    fichas: todas,
     unitLabel: 'cuentas',
     estadoDe: f => f.estado,
     noAplica: NO_APLICA_FICHA_ASIENTO,
@@ -861,7 +862,10 @@ function renderFichasTab(panel, results) {
     searchPlaceholder: 'Código o nombre de cuenta…',
     getAmount: f => f.conciliacion?.monto ?? null,
     amountLabel: 'Σ saldo de las cuentas',
-    onExport: (exportEl) => mountExportMenu(exportEl, results),
+    onExport: (exportEl, fichas) => mountExportMenu(exportEl, results, () => tablaDelAsiento(fichas().map(f => ({
+      grupo: f.bloque?.label || 'Sin clasificar', nombre: f.nombre, cuenta: f.cuenta,
+      debe: f.conciliacion?.debe ?? null, haber: f.conciliacion?.haber ?? null,
+    })), todas.length)),
   });
 }
 
@@ -1017,25 +1021,46 @@ function renderDetalleTab(panel, results) {
     tabs: [
       { id: 'asiento', label: 'ASIENTO', render: (p) => vistaAsiento(p, results) },
       { id: 'cc',      label: 'Ctas Cbles CENTRO COSTO',
-        render: (p) => vistaPlana(p, results, results.ctasPorCentro,
+        render: (p) => vistaPlana(p, results, results.ctasPorCentro, 'Ctas_CC_',
           'Una fila por cuenta + concepto, con la cuenta llevando su prefijo de centro de costo.') },
       { id: 'gral',    label: 'Cuentas Contables GRAL',
-        render: (p) => vistaPlana(p, results, results.ctasGral,
+        render: (p) => vistaPlana(p, results, results.ctasGral, 'Ctas_GRAL_',
           'La misma tabla con el código de cuenta limpio, sin prefijo de centro de costo.') },
     ],
   });
 }
 
-/** Los tres del estándar, iguales en las tres solapas: el archivo es uno solo. */
-function mountExportMenu(exportEl, results) {
-  const csvHeaders = ['Código de cuenta', 'Concepto', 'Cód. concepto', 'Suma DEBE', 'Suma HABER'];
-  const csvRows = () => results.ctasPorCentro.rows.map(r => [r.cuenta, r.concepto, r.nro, fmtNum(r.debe), fmtNum(r.haber)]);
+/** El Excel lleva las tres solapas enteras; el CSV y el copiado, la que está abierta con el filtro puesto. */
+function mountExportMenu(exportEl, results, tablaALaVista) {
+  const bajar = (como) => {
+    const { headers, rows, archivo, total } = tablaALaVista();
+    return como === 'csv'
+      ? downloadCsv(headers, rows, nombreSegunFiltro(`FINADIET_Asiento_${archivo}${periodSuffix(results.period)}.csv`, rows.length, total))
+      : copyRowsToClipboard(headers, rows);
+  };
   renderExportMenu(exportEl, {
-    onExcel: () => exportFinadietAsientoToXlsx(results),
-    onCsv:   () => downloadCsv(csvHeaders, csvRows(), `FINADIET_Asiento_Ctas_CC_${periodSuffix(results.period)}.csv`),
-    onCopy:  () => copyRowsToClipboard(csvHeaders, csvRows()),
+    items: [
+      { key: 'excel', label: '📊 Exportar a Excel (.xlsx)', desc: 'El asiento completo, con sus tres solapas.',
+        action: () => exportFinadietAsientoToXlsx(results) },
+      { key: 'csv', label: '📄 Exportar CSV de lo que estás viendo', desc: 'La tabla de esta pantalla, con el filtro puesto.',
+        action: () => bajar('csv') },
+      { key: 'copy', label: '📋 Copiar la tabla de esta pantalla', desc: 'Se pega directo en Excel, respetando las columnas.',
+        action: () => bajar('copy') },
+    ],
   });
 }
+
+const importeCsv = (v) => (v === null || v === undefined ? '' : fmtNum(v));
+
+const tablaDelAsiento = (filas, total) => ({ total,
+  headers: ['Bloque', 'Concepto', 'Cuenta', 'Debe', 'Haber'], archivo: '',
+  rows: filas.map(f => [f.grupo, f.nombre, f.cuenta, importeCsv(f.debe), importeCsv(f.haber)]),
+});
+
+const tablaPlana = (filas, archivo, total) => ({ total,
+  headers: ['Código de cuenta', 'Concepto', 'Cód. concepto', 'Suma DEBE', 'Suma HABER'], archivo,
+  rows: filas.map(r => [r.cuenta, r.concepto, r.nro, importeCsv(r.debe), importeCsv(r.haber)]),
+});
 
 function vistaAsiento(panel, results) {
   // El bloque (centro de costo o categoría patrimonial) pasa a ser UNA COLUMNA
@@ -1075,7 +1100,7 @@ function vistaAsiento(panel, results) {
     // La 1ª y la 2ª columna no son las que conviene anclar acá (el bloque se
     // repite y el concepto es largo): la tabla entra a lo ancho sin congelar.
     stickyCols: 0,
-    onExport: (exportEl) => mountExportMenu(exportEl, results),
+    onExport: (exportEl, vistas) => mountExportMenu(exportEl, results, () => tablaDelAsiento(vistas(), filas.length)),
     emptyText: 'Ninguna línea del asiento quedó con los filtros puestos.',
     footnote: (shown) => `Mostrando ${shown.length} de ${filas.length} línea${filas.length === 1 ? '' : 's'}. `
       + 'Las cuentas de Resultado van agrupadas por centro de costo; las Patrimoniales, consolidadas '
@@ -1083,7 +1108,7 @@ function vistaAsiento(panel, results) {
   });
 }
 
-function vistaPlana(panel, results, plana, nota) {
+function vistaPlana(panel, results, plana, archivo, nota) {
   const columns = [
     { key: 'cuenta',   label: 'Código de cuenta', band: 'Identificación' },
     { key: 'concepto', label: 'Concepto', band: 'Identificación', cell: r => esc(r.concepto || '—') },
@@ -1105,7 +1130,7 @@ function vistaPlana(panel, results, plana, nota) {
     searchLabel: 'Buscar cuenta o concepto',
     searchPlaceholder: 'Cuenta o concepto…',
     stickyCols: 0,
-    onExport: (exportEl) => mountExportMenu(exportEl, results),
+    onExport: (exportEl, vistas) => mountExportMenu(exportEl, results, () => tablaPlana(vistas(), archivo, plana.rows.length)),
     emptyText: 'Ninguna cuenta quedó con los filtros puestos.',
     footnote: (shown) => `Mostrando ${shown.length} de ${plana.rows.length} fila${plana.rows.length === 1 ? '' : 's'}. ${nota}`,
   });

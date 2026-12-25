@@ -276,6 +276,23 @@ test.describe('Auditoría del 24/12/2026 · lo que llega roto, repetido o tarde'
     await expect(page.locator('.js-tablas tr', { hasText: 'fases_alta' }).locator('.badge--danger')).toContainText('llegó cortada');
   });
 
+  test('una tabla que se perdió al copiar y una carpeta con el nombre de otro mes se avisan', async ({ page }) => {
+    await crearCliente(page, 'Banfield Perdida', 'BANFIELD');
+    await abrirPaquete(page, 'Banfield Perdida');
+    const carpeta = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'paquete-e2e-perdida-')), '2026-10 Mensual v1');
+    fs.cpSync(carpetaPaquete(), carpeta, { recursive: true });
+    const resumen = JSON.parse(fs.readFileSync(path.join(carpeta, 'resumen.json'), 'utf8'));
+    fs.writeFileSync(path.join(carpeta, 'resumen.json'), JSON.stringify({ ...resumen, tablas: [{ tabla: 'fases_alta', filas: 5 }] }));
+    fs.rmSync(path.join(carpeta, 'fases_alta.csv'));
+    await page.locator('.js-input').setInputFiles(carpeta);
+    await expect(page.locator('.js-tablas-rotas')).toContainText('La tabla fases_alta no llegó: la extracción bajó 5 filas');
+    await expect(page.locator('.js-control[data-control="m4p_netos"]')).toHaveAttribute('data-estado', 'no_puede');
+    await expect(page.locator('.alert--warning', { hasText: 'La carpeta se llama "2026-10 Mensual v1" y el paquete de adentro es de Noviembre 2026' })).toBeVisible();
+    await expect(page.locator('.js-run')).toBeEnabled();
+    await page.locator('.js-ver-tablas').click();
+    await expect(page.locator('.js-tablas tr', { hasText: 'fases_alta' }).locator('.badge--danger')).toContainText('no llegó');
+  });
+
   test('una carpeta con dos paquetes adentro no se carga, lo dice, y el que estaba sigue', async ({ page }) => {
     await crearCliente(page, 'Banfield Dos', 'BANFIELD');
     await abrirPaquete(page, 'Banfield Dos');

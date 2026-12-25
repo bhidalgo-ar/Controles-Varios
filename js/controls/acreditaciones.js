@@ -358,7 +358,7 @@ function buildReport(rows, cfg, descartadas, totalOrigen, period, origen = {}) {
 
   const pendingAlerts = pendingGroups.map(g => ({
     tipo:    'sin_asignar',
-    detalle: `${g.listado ? `Listado ${g.listado}` : 'Sin listado'} — "${cleanLiqLabel(g.liqRaw)}" — ningún empleado de este grupo tiene fecha de acreditación. Asignala manualmente para poder exportar.`,
+    detalle: `${g.listado ? `Listado ${g.listado}` : 'Sin listado'} — "${cleanLiqLabel(g.liqRaw)}" — ningún empleado de este grupo tiene fecha de acreditación. Asignala en el recuadro de arriba.`,
     legajo:  '—',
     nombre:  `${g.count} empleado${g.count === 1 ? '' : 's'}`,
     lista:   'SIN ASIGNAR',
@@ -703,17 +703,30 @@ function tiposDeLasListas(listas) {
  * entregable del control (el reporte en sí), no una foto de lo que se ve.
  */
 function mountExportMenu(exportEl, res) {
-  const headers = ['Lista', ...(res.splitByEmpresa ? ['Empresa'] : []), 'Liquidación', 'Fecha de acred', 'Fecha de paga', 'Listado', 'Total'];
-  const rows = () => res.listas.map(l => [
-    l.n,
-    ...(res.splitByEmpresa ? [l.empresa] : []),
-    l.label, fmtDate(l.fecha), fmtDate(l.fecha), l.listados.join(' + '), fmtNum(l.total),
-  ]);
+  const { headers, rows } = tablaDeListas(res);
   return renderExportMenu(exportEl, {
     onExcel: () => exportAcreditacionesToXlsx(res),
-    onCsv:   () => downloadCsv(headers, rows(), `Acreditaciones_${periodSuffix(res.period)}.csv`),
-    onCopy:  () => copyRowsToClipboard(headers, rows()),
+    onCsv:   () => downloadCsv(headers, rows, `Acreditaciones_${periodSuffix(res.period)}.csv`),
+    onCopy:  () => copyRowsToClipboard(headers, rows),
   });
+}
+
+/** La tabla del CSV y del copiado: una fila por lista y una «SIN ASIGNAR» por grupo sin fecha, como en el .xlsx. */
+export function tablaDeListas(res) {
+  const headers = ['Lista', ...(res.splitByEmpresa ? ['Empresa'] : []), 'Liquidación', 'Fecha de acred', 'Fecha de paga', 'Listado', 'Total'];
+  const rows = [
+    ...res.listas.map(l => [
+      l.n,
+      ...(res.splitByEmpresa ? [l.empresa] : []),
+      l.label, fmtDate(l.fecha), fmtDate(l.fecha), l.listados.join(' + '), fmtNum(l.total),
+    ]),
+    ...(res.sinAsignar || []).map(g => [
+      'SIN ASIGNAR',
+      ...(res.splitByEmpresa ? [[...new Set(g.rows.map(r => r.empresa).filter(Boolean))].join(' + ')] : []),
+      g.tipo.label, '', '', g.listado, fmtNum(g.total),
+    ]),
+  ];
+  return { headers, rows };
 }
 
 /** El desglose por banco de UNA lista: es lo que tesorería mira antes de mandarla. */
@@ -1164,7 +1177,7 @@ function renderPendingBox(res, pendingGroups, container, draw) {
 
   box.innerHTML = `
     <div style="font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--color-warning-text,var(--color-text));margin-bottom:var(--sp-2);">
-      ⚠ ${pendingGroups.length} grupo${pendingGroups.length === 1 ? '' : 's'} sin fecha de acreditación — asignala para poder exportarl${pendingGroups.length === 1 ? 'o' : 'os'}
+      ⚠ ${pendingGroups.length} grupo${pendingGroups.length === 1 ? '' : 's'} sin fecha de acreditación. Asignala y pasa${pendingGroups.length === 1 ? '' : 'n'} a su lista. Mientras tanto, en el Excel sale${pendingGroups.length === 1 ? '' : 'n'} en la hoja «SIN ASIGNAR».
     </div>
     <div style="overflow-x:auto;">
       <table class="data-table data-table--compact">
@@ -1361,8 +1374,8 @@ export function buildAcreditacionesWorkbook(results) {
   const wb = new window.ExcelJS.Workbook();
   wb.creator = 'H&A Controles Nómina';
   wb.created = new Date();
-  // Las celdas del cierre y los totales se escriben como fórmulas sin valor
-  // cacheado: sin esto, un visor que no recalcula al abrir las muestra vacías.
+  // Cada fórmula lleva escrito su resultado, para el visor que no recalcula al
+  // abrir (la vista previa del mail, el celular); el Excel las recalcula igual.
   wb.calcProperties.fullCalcOnLoad = true;
 
   const solidFill = argb => ({ type: 'pattern', pattern: 'solid', fgColor: { argb } });
@@ -1390,10 +1403,10 @@ export function buildAcreditacionesWorkbook(results) {
 
     const firstDataRow = 3;
     const lastDataRow  = firstDataRow + rows.length - 1;
-    const sumFormula   = rows.length > 0 ? `SUM(D${firstDataRow}:D${lastDataRow})` : '0';
+    const suma = { formula: rows.length > 0 ? `SUM(D${firstDataRow}:D${lastDataRow})` : '0', result: sumNeto(rows) };
 
     // Fila 1: título + total arriba, para no tener que bajar 200 filas.
-    const titleRow = ws.addRow([title, null, 'Total', { formula: sumFormula }]);
+    const titleRow = ws.addRow([title, null, 'Total', suma]);
     titleRow.getCell(1).font = { ...bold, size: 11 };
     titleRow.getCell(3).font = { ...bold };
     titleRow.getCell(3).alignment = { horizontal: 'right' };
@@ -1436,7 +1449,7 @@ export function buildAcreditacionesWorkbook(results) {
     }
 
     ws.addRow([]);
-    const totalRow = ws.addRow(['TOTAL', null, null, { formula: sumFormula }]);
+    const totalRow = ws.addRow(['TOTAL', null, null, suma]);
     totalRow.getCell(1).font = { ...bold };
     totalRow.getCell(4).font = { ...bold };
     totalRow.getCell(4).numFmt = NUM_FMT;
@@ -1495,8 +1508,8 @@ export function buildAcreditacionesWorkbook(results) {
   for (const d of detailSheets) {
     const l = d.lista;
     const values = results.splitByEmpresa
-      ? [l.n, l.empresa, l.label, excelSerial(l.fecha), excelSerial(l.fecha), l.listados.join(' + '), { formula: d.totalRef }]
-      : [l.n, l.label, excelSerial(l.fecha), excelSerial(l.fecha), l.listados.join(' + '), { formula: d.totalRef }];
+      ? [l.n, l.empresa, l.label, excelSerial(l.fecha), excelSerial(l.fecha), l.listados.join(' + '), { formula: d.totalRef, result: l.total }]
+      : [l.n, l.label, excelSerial(l.fecha), excelSerial(l.fecha), l.listados.join(' + '), { formula: d.totalRef, result: l.total }];
     const dr = ctrl.addRow(values);
     for (let c = 1; c <= cols.length; c++) dr.getCell(c).font = { ...base };
     dr.getCell(1).alignment = { horizontal: 'center' };
@@ -1532,13 +1545,13 @@ export function buildAcreditacionesWorkbook(results) {
   const totalRow = addCierreRow(
     'TOTAL ACREDITADO',
     detailSheets.length > 0
-      ? { formula: `SUM(${totalColLetter}${firstListaRow}:${totalColLetter}${lastListaRow})` }
+      ? { formula: `SUM(${totalColLetter}${firstListaRow}:${totalColLetter}${lastListaRow})`, result: s.totalAcreditado }
       : 0,
     { strong: true }
   );
 
   const sinAsignarRow = sinAsignarSheet
-    ? addCierreRow('Sin asignar', { formula: sinAsignarSheet.totalRef }, { danger: true })
+    ? addCierreRow('Sin asignar', { formula: sinAsignarSheet.totalRef, result: s.sinAsignarTotal }, { danger: true })
     : null;
 
   // Sin el total de Axton estas dos filas mostrarían una diferencia de cero que nadie controló.
@@ -1549,7 +1562,7 @@ export function buildAcreditacionesWorkbook(results) {
     if (sinAsignarRow) parts.push(`${totalColLetter}${sinAsignarRow.number}`);
     addCierreRow(
       'Diferencia',
-      { formula: `${parts.join('+')}-${totalColLetter}${origenRow.number}` },
+      { formula: `${parts.join('+')}-${totalColLetter}${origenRow.number}`, result: s.diferencia },
       { danger: Math.abs(s.diferencia) > CIERRE_EPS }
     );
   }
