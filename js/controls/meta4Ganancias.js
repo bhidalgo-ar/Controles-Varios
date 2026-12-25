@@ -65,7 +65,7 @@ const idNum = (v) => String(v ?? '').trim().replace(/\.0+$/, '');
 const sinTildes = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '');
 const dia = (iso) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
-const chequeoTotales = (p) => (p.totalesPorNombre(n => BRUTO.total.test(n)).length ? null
+export const chequeoTotales = (p) => (p.totalesPorNombre(n => BRUTO.total.test(n)).length ? null
   : 'la tabla totales no trae el de los conceptos que pagan Ganancias («Conceptos Tributables»), y sin él no se sabe qué concepto entra');
 const chequeoBruto = (p) => (p.colConcepto(BRUTO.tomado) ? null : p.faltaConcepto(BRUTO.tomado, 'Bruto que tomó Ganancias'));
 
@@ -109,6 +109,7 @@ export function marcas(p, period) {
   const quiere = {
     haberes: ids(n => n === 'haberes'), prorratea: ids(n => /^haberes imp prorr/.test(n)), sac: ids(n => /^s ?a ?c pagados/.test(n)), exento: ids(n => /^conceptos exentos/.test(n)),
     seguro: ids(n => /^total mensual seguro vida/.test(n)), sepelio: ids(n => /^total mensual seguro sepelio/.test(n)),
+    prepaga: ids(n => /^ig total diferencia plan de salud/.test(n)),
   };
   RENGLONES.forEach((r, i) => { if (r.total) quiere[i] = ids(n => r.total.test(n)); });
   const de = new Map(), sonTotal = new Set();
@@ -125,7 +126,7 @@ export function marcas(p, period) {
     if (!de.has(cod)) de.set(cod, new Set());
     for (const [k, xs] of Object.entries(quiere)) if (xs.some(id => bm[id - 1] === '1')) de.get(cod).add(k);
   }
-  return { suma: (cod, k) => !!de.get(cod)?.has(String(k)), codigos: [...de.keys()], sonTotal };
+  return { suma: (cod, k) => !!de.get(cod)?.has(String(k)), hayTotal: (k) => quiere[k].length > 0, hayNorma: (cod) => de.has(cod), codigos: [...de.keys()], sonTotal };
 }
 
 function calcularConMeta4(p, period, notasBase) {

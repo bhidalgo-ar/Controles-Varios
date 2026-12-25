@@ -6195,5 +6195,9 @@ que validar la lectura de la RG 4003.
 - **Contra los meses anteriores no se marca lo que cambió por la tabla de ARCA.** El mínimo y la deducción especial iguales a la tabla no se marcan, las cargas
   se miden contra el mínimo del mes, y el impuesto se promedia sólo con los meses del mismo semestre. Con el mismo sueldo todo el año marcaba a toda la nómina.
 - **El primer pago del año de un cliente a mes vencido no es referencia para el impuesto:** trae dos meses de deducciones. Se dice en amarillo.
+- **En lo acumulado del año, un pago es del año que dice su fecha de Ganancias.** A mes vencido, el de diciembre es de enero: sin él, lo que se retuvo y se
+  descontó ahí parecía venir de otro empleo.
+- **Un pago entero sin ninguna retención se controla igual si el sistema hizo la cuenta.** El Control IG lo saltea, y podía cerrar en verde.
+- **Lo retenido en el año se compara con los meses anteriores aunque falte el F.572.** Lo que no sale de ellos es un aviso.
 
 **Lo que se resigna:** en Variaciones, una tabla equivocada para todos no se ve en las deducciones. La marca el impuesto recalculado.

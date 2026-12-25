@@ -10,7 +10,7 @@
 
 import { NECESIDADES_IMPUESTO } from './gananciasImpuesto.js';
 import { NECESIDADES_VARIACIONES } from './gananciasVariaciones.js';
-import { RENGLONES, leerRecibos, marcas, partes } from './meta4Ganancias.js';
+import { RENGLONES, chequeoTotales, leerRecibos, marcas, partes } from './meta4Ganancias.js';
 import { fechaPaquete } from '../parsers/meta4PaqueteParser.js';
 
 /** Renglones que en el acumulado largo se llaman igual que en la vista. */
@@ -39,7 +39,13 @@ const EN_CASA = /home\s*office|teletrabajo/i;
 const BRUTO = RENGLONES.findIndex(r => r.tomado === '4999');
 
 /** Total de la liquidación → la columna con lo que se dedujo por el recibo. */
-const DEL_RECIBO = [['seguro', 'RECIBO_2'], ['sepelio', 'RECIBO_5']];
+const DEL_RECIBO = [['prepaga', 'RECIBO_1'], ['seguro', 'RECIBO_2'], ['sepelio', 'RECIBO_5']];
+/** El concepto con el total del mes de la diferencia de plan de salud: sus componentes no suman a ningún total, así que se lee de su columna. */
+const DIFERENCIA_PLAN = '7545';
+/** Los totales que dicen qué haberes entran en la base del tope del 35 %. */
+const DEL_TOPE = ['sac', 'prorratea', BRUTO];
+/** De qué mes es un pago para Ganancias: a mes vencido, el de diciembre es de enero. */
+const mesFiscal = (f) => (f.FECHA_PAGO_IG_ST ?? f.FEC_PAGO).slice(0, 7);
 
 const usable = (t) => Array.isArray(t) && t.length > 0;
 
@@ -49,7 +55,7 @@ const usable = (t) => Array.isArray(t) && t.length > 0;
  * @returns {{ ganancias_tig: Array<object>, ganancias_tnm: Array<object>|null }} sin `i_acumulado` no se sabe lo liquidado: `null`
  */
 export function filasDeGanancias(p, anio) {
-  const meses = p.mesesConPagos.filter(m => m.startsWith(anio));
+  const diciembre = `${Number(anio) - 1}-12`, meses = p.mesesConPagos.filter(m => m.startsWith(anio) || m === diciembre);
   const existen = usable(p.tablas.rl_columnas) ? new Set(p.tablas.rl_columnas.map(r => String(r.columna ?? '').trim().toUpperCase())) : null;
   const cuil = new Map((p.tablas.empleados || []).map(r => [p.keyFn(r.ID_EMPLEADO), String(r.CUIL ?? '').trim() || null]));
   const fechas = new Map();              // 'legajo|pago|imputación|columna' → fecha
@@ -60,7 +66,7 @@ export function filasDeGanancias(p, anio) {
   const alta = (l, pago) => { const suyas = (p.fases.get(l) || []).map(f => f.alta).filter(Boolean).sort(); return suyas.filter(a => a <= pago).at(-1) ?? suyas[0] ?? null; };
 
   // ── Lo que Ganancias guardó ──────────────────────────────────────────────
-  const tig = [], filaDe = new Map();
+  const tig = [], filaDe = new Map(), planDe = new Map();
   for (const mes of meses) {
     for (const l of p.liquidados(mes)) {
       const juntas = new Map();          // un pago puede venir en dos tipos de pago: es una sola fila
@@ -72,13 +78,16 @@ export function filasDeGanancias(p, anio) {
       for (const [k, { e, cols }] of juntas) {
         const fila = { legajo: l, CUIL: cuil.get(l) ?? null, FEC_PAGO: e.pago, FEC_IMPUTACION: e.imput ?? null, TIPO_CORRIDA: null, ORDEN: null, FEC_ALTA_EMPLEADO: alta(l, e.pago) };
         for (const c of FECHAS) fila[c] = fechas.get(`${k}|${c}`) ?? null;
+        if (!e.pago.startsWith(anio) && !mesFiscal(fila).startsWith(anio)) continue;   // diciembre, en un cliente que no paga a mes vencido
         for (const [nombre, de] of COLUMNAS) {
           // Con la lista de columnas de la base se distingue «no existe» de «vino en cero»; sin ella, sólo se sabe lo que trajo valor.
           const hay = de.map(xs => xs.find(c => (existen ? existen.has(c) : cols.has(c)))).filter(Boolean);
           fila[nombre] = hay.length ? Math.round(hay.reduce((t, c) => t + (cols.get(c) || 0), 0) * 10000) / 10000 : existen && DEDUCCIONES.has(nombre) ? 0 : null;
         }
+        fila.PAGOS_A_CUENTA = fila.IG_DEB_CRED_BAN;
         tig.push(fila);
         filaDe.set(k, fila);
+        planDe.set(k, cols.get(p.colConcepto(DIFERENCIA_PLAN)) || 0);
       }
     }
   }
@@ -89,27 +98,34 @@ export function filasDeGanancias(p, anio) {
   for (const [pago, filas] of [...porPago].sort(([a], [b]) => a.localeCompare(b))) {
     const mes = pago.slice(0, 7);
     orden.set(mes, (orden.get(mes) || 0) + 1);
-    const tipo = new Set(filas.map(f => f.legajo)).size <= LEGAJOS_DE_UNA_INDIVIDUAL ? 'individual' : filas.some(f => f.IMPUESTO) ? 'principal' : 'sin impuesto';
+    const tipo = new Set(filas.map(f => f.legajo)).size <= LEGAJOS_DE_UNA_INDIVIDUAL ? 'individual' : filas.some(f => f.IMPUESTO || f.IMPUESTO_TOTAL || f.BASE_IMPUESTO || f.IG_G_NO_IMP) ? 'principal' : 'sin impuesto';
     for (const f of filas) { f.TIPO_CORRIDA = tipo; f.ORDEN = orden.get(mes); }
   }
+
+  // Los pagos en orden, y si de cada uno se conoce el año desde el principio: si no, lo acumulado antes de él no se sabe.
+  const enOrden = [...filaDe].sort(([, a], [, b]) => a.FEC_PAGO.localeCompare(b.FEC_PAGO) || String(a.FEC_IMPUTACION).localeCompare(String(b.FEC_IMPUTACION)));
+  const desdeEnero = tig.some(f => mesFiscal(f) === `${anio}-01`), primero = enOrden[0]?.[1].FEC_PAGO.slice(0, 7);
+  const completo = (f) => desdeEnero || (f.FEC_ALTA_EMPLEADO ?? '') >= `${primero}-01`;
 
   // Un bono se reparte en el año. En unas bases la cuota del mes vuelve a venir en cada pago; en otras viene sólo en el pago del bono y
   // después se suma a un acumulado que no la trae todavía. Acá queda siempre igual: la cuota del mes, y el acumulado con ella adentro.
   if (tig.some(f => f.IG_PROR_AC)) {
     const antes = new Map();             // 'legajo|año' → lo repartido hasta el pago anterior
-    for (const f of [...tig].sort((a, b) => a.FEC_PAGO.localeCompare(b.FEC_PAGO) || String(a.FEC_IMPUTACION).localeCompare(String(b.FEC_IMPUTACION)))) {
-      const k = `${f.legajo}|${f.FEC_PAGO.slice(0, 4)}`, hasta = (f.IG_PROR_AC || 0) + (f.IG_CUOT_PRORRA || 0);
+    for (const [, f] of enOrden) {
+      const k = `${f.legajo}|${mesFiscal(f).slice(0, 4)}`, venia = f.IG_PROR_AC || 0, hasta = venia + (f.IG_CUOT_PRORRA || 0);
+      if (!hasta && !f.IG_TOT_C_IM_ST) continue;                  // un pago sin la cuenta de Ganancias no dice nada de lo repartido
       f.IG_PROR_AC = hasta;
-      if (hasta) f.IG_CUOT_PRORRA = hasta - (antes.get(k) || 0);
-      if (hasta) antes.set(k, hasta);
+      f.IG_CUOT_PRORRA = !antes.has(k) && venia && !completo(f) ? null : hasta - (antes.get(k) || 0);
+      antes.set(k, hasta);
     }
   }
 
   // ── Lo liquidado, con el renglón de cada concepto ────────────────────────
   if (!usable(p.tablas.i_acumulado) || !usable(p.tablas.normas)) return { ganancias_tig: tig, ganancias_tnm: null };
   const { recibos, tipos } = leerRecibos(p, anio);
+  if (tig.some(f => f.FEC_PAGO.startsWith(diciembre))) for (const [k, items] of leerRecibos(p, diciembre).recibos) recibos.set(k, items);
   const marcasDe = new Map(meses.map(m => [m, marcas(p, m)]));
-  const tnm = [], cobrado = new Map(), descontado = new Map();
+  const tnm = [], cobrado = new Map(), descontado = new Map(), sinBase = new Set();
   for (const [k, items] of recibos) {
     if (!filaDe.has(k)) continue;        // el pago se borró, o es de otra empresa
     const [legajo, fec_pago, imput] = k.split('|'), m = marcasDe.get(fec_pago.slice(0, 7));
@@ -124,31 +140,34 @@ export function filasDeGanancias(p, anio) {
     };
     for (const [codigo, importe] of items) {
       // El tope del 35 % es sobre lo que se cobró en el mes: el bono y el aguinaldo van enteros, no por cuotas.
-      if (tipos.get(codigo) === 'H' && (['sac', 'prorratea', BRUTO].some(t => m.suma(codigo, t)) || EN_CASA.test(p.nombreConcepto(codigo)))) cobrado.set(k, (cobrado.get(k) || 0) + importe);
+      if (tipos.get(codigo) === 'H' && importe && !m.hayNorma(codigo)) sinBase.add(k);
+      if (tipos.get(codigo) === 'H' && (DEL_TOPE.some(t => m.suma(codigo, t)) || EN_CASA.test(p.nombreConcepto(codigo)))) cobrado.set(k, (cobrado.get(k) || 0) + importe);
       // El seguro de vida y el de sepelio que salen del recibo se deducen aunque no estén en el F.572 (Control IG, D-052).
       for (const [t, col] of DEL_RECIBO) if (tipos.get(codigo) === 'D' && m.suma(codigo, t)) descontado.set(`${k}|${col}`, (descontado.get(`${k}|${col}`) || 0) + importe);
       tnm.push({ legajo, fec_pago, fec_imputacion: imput || null, codigo, nombre: p.nombreConcepto(codigo), tipo: tipos.get(codigo), renglon: renglonDe(codigo), es_sac: m.suma(codigo, 'sac'), importe });
     }
   }
-  // Lo descontado en el recibo va acumulado en el año. Si el paquete no arranca en enero no se sabe, salvo para quien ingresó después.
-  const suma = new Map();
-  for (const [k, f] of [...filaDe].sort(([, a], [, b]) => a.FEC_PAGO.localeCompare(b.FEC_PAGO) || String(a.FEC_IMPUTACION).localeCompare(String(b.FEC_IMPUTACION)))) {
-    const completo = meses[0] === `${anio}-01` || (f.FEC_ALTA_EMPLEADO ?? '') >= `${meses[0]}-01`;
-    for (const [, col] of DEL_RECIBO) {
-      const q = `${f.legajo}|${col}`;
-      suma.set(q, (suma.get(q) || 0) + (descontado.get(`${k}|${col}`) || 0));
-      f[col] = completo ? Math.round(suma.get(q) * 100) / 100 : null;
+  // Lo descontado en el recibo va acumulado en el año. No se sabe si el paquete no arranca en enero, si falta el recibo de un pago
+  // o si la base no tiene ese total.
+  const colPlan = p.colConcepto(DIFERENCIA_PLAN);
+  const hayTotal = (t, f) => marcasDe.get(f.FEC_PAGO.slice(0, 7)).hayTotal(t) && (t !== 'prepaga' || !!colPlan);
+  const suma = new Map();                // 'legajo|columna' → lo descontado, o null desde el pago en que se dejó de saber
+  for (const [k, f] of enOrden) {
+    for (const [t, col] of DEL_RECIBO) {
+      const q = `${f.legajo}|${col}`, sabe = completo(f) && hayTotal(t, f) && (recibos.has(k) || !f.TOT_CON_IMP);
+      suma.set(q, sabe && suma.get(q) !== null ? (suma.get(q) || 0) + (t === 'prepaga' ? planDe.get(k) : descontado.get(`${k}|${col}`) || 0) : null);
+      f[col] = suma.get(q) === null ? null : Math.round(suma.get(q) * 100) / 100;
     }
-    f.RECIBO_1 = 0;                      // Meta4 no tiene un total del recibo para la prepaga: sale sólo del F.572
   }
-  // El tope es del pago: si trae algo imputado a otro mes, lo cobrado va entero en la última imputación, que es la que retiene.
+  // El tope es del pago: si trae algo imputado a otro mes, lo cobrado va entero en la imputación del mes, que es la que retiene.
+  for (const [k, f] of filaDe) if (!recibos.has(k) || !DEL_TOPE.every(marcasDe.get(f.FEC_PAGO.slice(0, 7)).hayTotal)) sinBase.add(k);
   const pagos = new Map();
-  for (const [k, f] of [...filaDe].sort(([, a], [, b]) => String(a.FEC_IMPUTACION).localeCompare(String(b.FEC_IMPUTACION)))) {
+  for (const [k, f] of enOrden) {
     const q = `${f.legajo}|${f.FEC_PAGO}`;
     pagos.set(q, [...(pagos.get(q) || []), [k, f]]);
   }
   for (const suyas of pagos.values()) {
-    const sabe = suyas.every(([k]) => recibos.has(k)), ultima = suyas.at(-1)[1];
+    const sabe = suyas.every(([k]) => !sinBase.has(k)), [, ultima] = suyas.findLast(([, f]) => String(f.FEC_IMPUTACION).slice(0, 7) <= f.FEC_PAGO.slice(0, 7)) || suyas.at(-1);
     for (const [, f] of suyas) f.BRUTO_TOPE = sabe ? 0 : null;
     if (sabe) ultima.BRUTO_TOPE = suyas.reduce((t, [k]) => t + (cobrado.get(k) || 0), 0);
     ultima.BASE_TOPE_SISTEMA = suyas.some(([, f]) => f.RL_TOTAL_P_SAC === null) ? null : suyas.reduce((t, [, f]) => t + f.RL_TOTAL_P_SAC, 0);
@@ -176,9 +195,9 @@ const SIN_CUIL = { tabla: 'empleados', falta: p => !p.tablas.empleados, sinElla:
 
 /** Lo que necesitan los dos controles que rehacen o comparan la cuenta, en cada sistema. */
 export const NECESIDADES_RECALCULO = {
-  m4p_ganancias_impuesto: { ...NECESIDADES_IMPUESTO.m4p_ganancias_impuesto, tablas: DE_META4, meses: 1, chequeos: [chequeoColumnas], tambienLee: ['empleados'], opcionales: [...OPCIONALES, SIN_CUIL], enAxton: NECESIDADES_IMPUESTO.m4p_ganancias_impuesto },
+  m4p_ganancias_impuesto: { ...NECESIDADES_IMPUESTO.m4p_ganancias_impuesto, tablas: DE_META4, meses: 1, chequeos: [chequeoTotales, chequeoColumnas], tambienLee: ['empleados'], opcionales: [...OPCIONALES, SIN_CUIL], enAxton: NECESIDADES_IMPUESTO.m4p_ganancias_impuesto },
   m4p_ganancias_variaciones: { ...NECESIDADES_VARIACIONES.m4p_ganancias_variaciones, tablas: DE_META4, meses: 1, tambienLee: ['empleados'], opcionales: OPCIONALES, enAxton: NECESIDADES_VARIACIONES.m4p_ganancias_variaciones,
-    chequeos: [chequeoColumnas, (p, period) => (mesesAntes(p, period) ? null : period.endsWith('-01') ? 'enero es el primer mes del año de Ganancias: no hay contra qué comparar' : 'el paquete no trae ningún mes anterior del mismo año')] },
+    chequeos: [chequeoTotales, chequeoColumnas, (p, period) => (mesesAntes(p, period) ? null : period.endsWith('-01') ? 'enero es el primer mes del año de Ganancias: no hay contra qué comparar' : 'el paquete no trae ningún mes anterior del mismo año')] },
 };
 
 const armadas = new WeakMap();           // el paquete → año → filas: los dos controles leen las mismas

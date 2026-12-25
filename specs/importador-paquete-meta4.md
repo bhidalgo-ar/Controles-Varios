@@ -1701,15 +1701,17 @@ sistemas (D-188). `js/controls/meta4GananciasFilas.js` arma con las tablas del p
 | --- | --- |
 | Un renglón que la base no tiene | si es una deducción vale cero, porque no la usa; si es de la cuenta, no se sabe. Sin `rl_columnas` no se distingue y no se sabe ninguno |
 | Una columna con otro nombre | personal doméstico, educación, préstamo hipotecario y alquiler: vale la primera que exista |
+| Pagos a cuenta | `IG_DEB_CRED_BAN`: si hay, el legajo queda sin comparar |
 | El bono en cuotas | en GSMA la cuota viene en cada pago; en Bonafide y PGI, sólo en el pago del bono, y después se suma a un acumulado. Queda siempre la cuota del mes y el acumulado con ella adentro |
 | Lo acumulado, con o sin la corrida | Piano y GSMA la incluyen; Bonafide y PGI, no. Lo decide la cuenta: la manera con la que cierran más legajos |
-| La base del tope del 35 % | lo que suma a gravados, a aguinaldo o a lo que entra en cuotas, más el reintegro por trabajo en casa (se reconoce por el nombre). Con dos imputaciones en un pago va toda en la última |
-| Seguro de vida y sepelio del recibo | lo que suma a los totales «Seguro Vida» y «Seguro Sepelio», acumulado en el año. Si el paquete no arranca en enero no se sabe, salvo para quien ingresó después |
+| La base del tope del 35 % | lo que suma a gravados, a aguinaldo o a lo que entra en cuotas, más el reintegro por trabajo en casa (se reconoce por el nombre). Con dos imputaciones en un pago va toda en la del mes. Si falta uno de esos totales, la norma de un haber o los conceptos del pago, no se sabe |
+| Prepaga, seguro de vida y sepelio del recibo | el 7545 (sólo si la base tiene el total «IG Total diferencia plan de salud») y lo que suma a «Seguro Vida» y «Seguro Sepelio», acumulado en el año. Si falta el total, un recibo o el principio del año, no se sabe; salvo para quien ingresó después |
+| El año | el de la fecha de pago de Ganancias: a mes vencido entra el pago de diciembre, que es de enero |
 
 **Lo que se corrigió en la cuenta común al probarla** está en D-189: el tope por pago, el tope propio de Meta4, las tablas antes de julio, y el cambio de tabla en
 las variaciones.
 
-**Verificación.** Piano, GSMA, Bonafide y PGI, enero a noviembre de 2026, sin el F.572:
+**Verificación.** Piano, GSMA, Bonafide y PGI, enero a noviembre de 2026, sin el F.572. Se auditó metiendo errores a propósito en esos datos:
 
 | | El impuesto recalculado | Contra los meses anteriores |
 | --- | --- | --- |

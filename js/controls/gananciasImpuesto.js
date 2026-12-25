@@ -117,6 +117,7 @@ const calculo = (r) => ['IMPUESTO_TOTAL', 'BASE_IMPUESTO', 'IMPUESTO', 'IG_G_NO_
 /** Un retroactivo o una corrida sin impuesto no se controla como la última del mes: no sigue la cuenta. */
 const controlable = (r) => String(r.FEC_PAGO).slice(0, 7) === String(r.FEC_IMPUTACION || r.FEC_PAGO).slice(0, 7) && !/sin impuesto/i.test(r.TIPO_CORRIDA || '');
 const mesFiscal = (r) => mesDe(r.FECHA_PAGO_IG_ST);
+const delMesFiscal = (r) => String(r.FECHA_PAGO_IG_ST || r.FEC_PAGO).slice(0, 7);
 const usoMinimoDe = (r, anio, mes) => !difiere(r.IG_G_NO_IMP - deduccionesDeTabla(anio, mes).minimo);
 /** Se paga antes de julio: la tabla del segundo semestre no está publicada y no se le puede pedir al sistema. */
 const antesDeJulio = (r) => mesDe(r.FEC_PAGO) <= 6;
@@ -236,7 +237,8 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
   const anio = Number(period.slice(0, 4));
   const base = { controlId: 'm4p_ganancias_impuesto', period, parametrosCliente: [] };
   if (!GANANCIAS_POR_ANIO[anio]) return { ...base, filas: [], error: `Sin controlar: la app no tiene cargadas las tablas de ARCA de ${anio}.` };
-  const tig = p.tablas.ganancias_tig.filter(r => String(r.FEC_PAGO).startsWith(`${anio}-`) && String(r.FEC_PAGO).slice(0, 7) <= period);
+  // A mes vencido, el pago de diciembre es de enero para Ganancias: cuenta en lo acumulado de este año.
+  const tig = p.tablas.ganancias_tig.filter(r => (String(r.FEC_PAGO).startsWith(`${anio}-`) || delMesFiscal(r).startsWith(`${anio}-`)) && String(r.FEC_PAGO).slice(0, 7) <= period);
   const modo = elegirModo(tig, anio), incluyeCorrida = acumuladoIncluyeCorrida(tig);
   const propias = new Set((p.tablas.ganancias_grupo || []).map(r => onlyDigits(r.CUIT)));
 
@@ -254,14 +256,14 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
   const hayZip = !!zip?.leidos;
 
   const filas = [];
-  const cuenta = { evaluados: 0, sinCalculo: [], noControladas: [], sinF572: [], sinRetOtros: [], mesVencido: false, otroAgente: 0, comparados: 0 };
+  const cuenta = { evaluados: 0, sinCalculo: [], noControladas: [], sinCorrida: [], sinF572: [], sinRetOtros: [], mesVencido: false, otroAgente: 0, comparados: 0 };
   for (const { cuil, filas: suyas } of personas.values()) {
     suyas.sort((a, b) => String(a.FEC_PAGO).localeCompare(String(b.FEC_PAGO)) || (a.ORDEN || 0) - (b.ORDEN || 0));
     const todasDelMes = suyas.filter(r => String(r.FEC_PAGO).slice(0, 7) === period);
     const delMes = todasDelMes.filter(controlable);
     const aparte = todasDelMes.find(r => !controlable(r) && ((r.IMPUESTO ?? null) === null || difiere(r.IMPUESTO)));
     if (aparte) cuenta.noControladas.push(p.keyFn(aparte.legajo));
-    if (!delMes.length) continue;
+    if (!delMes.length) { if (todasDelMes.length && !aparte) cuenta.sinCorrida.push(p.keyFn(todasDelMes[0].legajo)); continue; }
     const conCalculo = delMes.filter(r => faltantes(r).length || calculo(r));
     const r = conCalculo.at(-1) || delMes.at(-1), legajo = p.keyFn(r.legajo);
     const poner = (extra) => filas.push({ legajo, paso: '', corresponde: null, sistema: null, dif: null, efecto: null, caso: '', obs: '', alerta: true, ...extra });
@@ -326,10 +328,12 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
     // Lo retenido antes, y el tope del 35 %. En la anual y en la final no hay tope. Es sobre lo que se cobra en cada pago (RG 4003,
     // art. 7): con dos liquidaciones en el mes, la última puede retener hasta el 35 % de la suya, además de lo que retuvo la primera.
     const retenido = conCalculo.reduce((a, x) => a + x.IMPUESTO, 0);
-    const antes = conCalculo[0].RETENIDO_ANTES ?? (incluyeCorrida ? r.ACM_IMPUESTO - retenido : conCalculo[0].ACM_IMPUESTO);
+    // Lo del mes sale de la última liquidación, que es la que se controla: una anterior puede haberse calculado sin el mes previo.
+    const antes = conCalculo[0].RETENIDO_ANTES ?? r.ACM_IMPUESTO - (incluyeCorrida ? retenido : retenido - r.IMPUESTO);
     const porPago = conCalculo.every(x => (x.BRUTO_TOPE ?? null) !== null), previas = porPago ? conCalculo.slice(0, -1) : [];
     const topeDe = (v) => centavos(Math.max(0, v) * TOPE_RETENCION);
-    const cobrado = porPago ? r.BRUTO_TOPE : liquidado.get(cuil || `legajo ${legajo}`) ?? null;
+    // Sin la clave, el sistema no lo informa y sale de lo liquidado; en null, no se sabe y no se completa.
+    const cobrado = porPago ? r.BRUTO_TOPE : conCalculo.some(x => x.BRUTO_TOPE === null) ? null : liquidado.get(cuil || `legajo ${legajo}`) ?? null;
     const retenidoPrevio = previas.reduce((a, x) => a + x.IMPUESTO, 0), dePago = previas.length ? 'en la última liquidación del mes' : 'en el mes';
     const tope = final || cobrado === null ? null : centavos(retenidoPrevio + topeDe(cobrado));
     const previaPasada = final ? null : previas.find(x => x.IMPUESTO > topeDe(x.BRUTO_TOPE) + TOL);
@@ -391,6 +395,8 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
     if (!x) {
       if (faltas.length) sinComparar(lista(faltas));
       cuenta.sinF572.push(legajo);
+      const afuera = (r.RET_OTROS_EMP ?? null) === null ? retenidoAfuera(suyas, conCalculo[0], antes, anio) : 0;
+      if (afuera !== null && difiere(afuera)) avisar('Retención del mes', 'retenido antes que no sale de los meses anteriores', `De lo retenido en el año, ${pesos(afuera)} no sale de los meses anteriores que traen los archivos. Puede ser de otro empleo: con su F.572 se sabe.`);
       if (hayZip && (conF572.length || difiere(cargas))) {
         avisar('Deducciones', 'sin su F.572', `Se le tomaron ${lista([...conF572.map(([g, v]) => `${g.nombre.toLowerCase()} ${pesos(v)}`), ...(difiere(cargas) ? [`cargas de familia ${pesos(cargas)}`] : [])])}, y su F.572 no está en el ZIP: no se pudo comprobar.`, { yaContado: true });
       }
@@ -488,6 +494,7 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
   if (cuenta.sinRetOtros.length) fueraDeLegajo.push(`${plural(cuenta.sinRetOtros.length, 'legajo que no declaró otro empleo', 'legajos que no declararon otro empleo')}: faltan los meses anteriores para saber si le tomaron una retención de afuera (${lista(cuenta.sinRetOtros.sort(porNumero), 10)})`);
   if (cuenta.mesVencido) fueraDeLegajo.push('hay pagos que para Ganancias son del mes siguiente: si el cliente no paga a mes vencido, la tabla está mal');
   if (cuenta.noControladas.length) fueraDeLegajo.push(`${plural(cuenta.noControladas.length, 'legajo con una retención', 'legajos con una retención')} en una corrida de otro mes o sin impuesto, que este control no mira (${lista(cuenta.noControladas.sort(porNumero), 10)})`);
+  if (cuenta.sinCorrida.length) fueraDeLegajo.push(`${plural(cuenta.sinCorrida.length, 'legajo que en el mes sólo cobró', 'legajos que en el mes sólo cobraron')} en una corrida de otro mes o sin cálculo de Ganancias, sin controlar (${lista(cuenta.sinCorrida.sort(porNumero), 10)})`);
   if (cuenta.otroAgente) notas.push(`${plural(cuenta.otroAgente, 'legajo eligió', 'legajos eligieron')} a otro empleador como agente de retención.`);
   if (cuenta.sinCalculo.length) notas.push(`${plural(cuenta.sinCalculo.length, 'legajo cobró, no tuvo', 'legajos cobraron, no tuvieron')} cálculo de Ganancias en el mes y por lo acumulado no le corresponde impuesto (${lista(cuenta.sinCalculo.sort(porNumero), 10)}).`);
   return { ...base, filas, notas, fueraDeLegajo, legajosAlerta: conAlerta,
@@ -511,8 +518,8 @@ function porPersonaLiquidado(p, period) {
   return out;
 }
 
-/** ¿La primera fila es de enero o del mes en que ingresó? Si no, faltan meses. */
-const desdeElPrincipio = (r, anio) => [`${anio}-01`, String(r.FEC_ALTA_EMPLEADO || '').slice(0, 7)].includes(String(r.FEC_PAGO).slice(0, 7));
+/** ¿La primera fila es de enero, para Ganancias, o del mes en que ingresó? Si no, faltan meses. */
+const desdeElPrincipio = (r, anio) => delMesFiscal(r) === `${anio}-01` || String(r.FEC_ALTA_EMPLEADO || '').slice(0, 7) === String(r.FEC_PAGO).slice(0, 7);
 
 /** Lo retenido antes del mes que no sale de ninguna fila del archivo: lo de otro empleo. null si el archivo no arranca en enero. */
 function retenidoAfuera(suyas, primera, antes, anio) {
