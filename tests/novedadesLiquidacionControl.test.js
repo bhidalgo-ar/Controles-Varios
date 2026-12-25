@@ -690,6 +690,29 @@ const filaDe = (res, legajo, codigo) =>
     previa.headers.includes('Legajo') && previa.headers.includes('Importe'));
 }
 
+// ── 23 bis. La Contabilidad Desglosada no entra como Totales de Concepto (D-185) ─
+{
+  const libro = (hoja, aoa) => {
+    const wb = XLSXmod.utils.book_new();
+    XLSXmod.utils.book_append_sheet(wb, XLSXmod.utils.aoa_to_sheet(aoa), hoja);
+    return XLSXmod.write(wb, { type: 'array', bookType: 'xlsx' });
+  };
+  const leer = (bytes) => { try { return { filas: readTotalesConcepto(bytes).parsedRows.length }; } catch (e) { return { error: e.message }; } };
+  // La forma del archivo real: cada concepto dos veces, una por cuenta.
+  const titulos = ['Legajo', 'Nombre', 'Cuenta', 'Descripcion', 'Nro', 'Cantidad', 'Grupo', 'Concepto', '%', 'Importe', 'Cargo', 'Centro de Costo'];
+  const linea = (cuenta, importe) => ['1', 'SANGUINETTI JAVIER', cuenta, 'Sueldos', '502032', 80000, 'Exentos', 'Gratificacion', '100', importe, 'OPERARIO', 'CC1'];
+  const datos = [titulos, linea('421', 80000), linea('521', -80000)];
+  const conTitulo = leer(libro('Asiento de Sueldos', [['Asiento de Sueldos'], [null], ['Periodo', '06/2026'], [null], ...datos]));
+  assert('la Contabilidad Desglosada se rechaza: dice qué es y qué se espera',
+    /Contabilidad Desglosada/.test(conTitulo.error || '') && /Subí el "Totales de Concepto"/.test(conTitulo.error || ''));
+  assert('también si le sacaron el título y le cambiaron el nombre a la hoja', /Contabilidad Desglosada/.test(leer(libro('Hoja1', datos)).error || ''));
+  const totales = ['Legajo', 'Centro de Costo', 'Cargo', 'Nro', 'Concepto', 'Cantidad', 'Importe', 'Liquidacion'];
+  const fila = ['1', 'CC1', 'OPERARIO', '502032', 'Gratificacion', 80000, 80000, 'Mensual'];
+  assert('un Totales de Concepto con el cargo del empleado se lee', leer(libro('totalesconcepto.1', [totales, fila])).filas === 1);
+  assert('un Totales de Concepto con las cuentas contables se lee, aunque traiga una columna "Cuenta" de más',
+    leer(libro('Asiento de Sueldos', [[...totales, 'Cuenta', 'Cuenta Debe', 'Cuenta Haber'], [...fila, 'x', '421', '521']])).filas === 1);
+}
+
 // ── 24. Los textos que el analista lee no afirman lo que el control no verificó ─
 {
   const { MOTIVO_LABEL } = await import('./js/controls/novedadesLiquidacion.js');

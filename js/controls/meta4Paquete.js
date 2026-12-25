@@ -35,7 +35,7 @@ import { legajosDeFilas } from './consolidate.js';
 import { CASO_ALTA_SIN_LIQUIDAR, FALTAN_CONTRATOS } from './aceptados.js';
 import { fechaPaquete, acumularFilas, numPaquete, columnasFaltantes, vinoVacia } from '../parsers/meta4PaqueteParser.js';
 import { PARAM_DEFS, resolverParametros, usarParametro, parametrosDistintos, textoValor, textoAplica } from './meta4Parametros.js';
-import { NECESIDADES_FISCAL, ARCHIVOS_FISCAL, motivosCortadas, unidadDeFilas, encabezadosCsv, notaDeDiferencia } from './meta4PaqueteFiscal.js';
+import { NECESIDADES_FISCAL, ARCHIVOS_FISCAL, motivosCortadas, unidadDeFilas, encabezadosCsv, notaDeDiferencia, sacYaTomado, semestreDe, inicioSemestre } from './meta4PaqueteFiscal.js';
 import { esPaseEntreSociedades, legajosDudosos, textoVariasSociedades, MAX_LEGAJOS_AVISO } from './meta4PaqueteSociedades.js';
 import {
   NECESIDADES_ENTREGABLES, TITULOS_ENTREGABLES, COLUMNAS_ENTREGABLES,
@@ -54,7 +54,7 @@ import {
   NECESIDADES_PLANILLAS, TITULOS_PLANILLAS, COLUMNAS_PLANILLAS, ARCHIVOS_PLANILLAS, calcularPlanilla10, calcularPlanilla12,
 } from './meta4PaquetePlanillas.js';
 import {
-  NECESIDADES_HABERES, TITULOS_HABERES, COLUMNAS_HABERES, calcularSac, calcularConceptoFalta, calcularAumentoSinRetro,
+  NECESIDADES_HABERES, TITULOS_HABERES, COLUMNAS_HABERES, calcularSac, calcularConceptoFalta, calcularAumentoSinRetro, dia30, DIAS_SEMESTRE, TOL_DIAS_SAC,
 } from './meta4PaqueteHaberes.js';
 import { resumenStats, resumenPorLegajo } from './resumenStats.js';
 import { renderResumenDetalle, renderVerdict, renderTiles, renderIssues, renderChecks } from '../ui/resultBlocks.js';
@@ -1594,6 +1594,27 @@ const REGIMENES = {
 };
 
 /**
+ * 02: el tope del SAC cuando los archivos no traen los días del semestre, como los reportes de Axton (D-185). Con el
+ * semestre entero es medio tope. Con un ingreso o un egreso los días salen de las fechas, con meses de 30 como en el 23.
+ * `menor` y `mayor` son distintos cuando las fechas no alcanzan para saberlo; `motivo` dice por qué.
+ */
+function topeSacSinDias(p, leg, period, tope, colSac) {
+  const sem = semestreDe(period), desde = inicioSemestre(sem), ini = primerDia(desde), fin = ultimoDia(period);
+  const topeDe = (dias) => centavos((tope * Math.max(0, Math.min(dias, DIAS_SEMESTRE))) / 360);
+  const fases = (p.fases.get(leg) || []).filter(f => f.alta && f.alta <= fin && (!f.baja || f.baja >= ini));
+  const dias = fases.map(f => dia30(f.baja && f.baja <= fin ? f.baja : fin) - dia30(f.alta > ini ? f.alta : ini) + 1);
+  let menos = dias[0] || 0, mas = menos, motivo = '';
+  if (!dias.length) [mas, motivo] = [DIAS_SEMESTRE, 'no hay una fecha de ingreso que valga para el semestre'];
+  else if (dias.length > 1) [menos, mas, motivo] = [Math.min(...dias), sumar(dias), 'tiene más de un ingreso en el semestre'];
+  else if (!['06', '12'].includes(period.slice(5)) && !(fases[0].baja && fases[0].baja <= fin)) {
+    [mas, motivo] = [DIAS_SEMESTRE, 'no es el SAC de junio, el de diciembre ni el de una baja'];
+  }
+  const ya = sacYaTomado(p, leg, period, desde, sem, colSac).mismo;
+  if (ya && !motivo) motivo = `ya había cobrado ${fmtNum(ya)} de SAC en el semestre`;
+  return { menor: Math.max(0, centavos(topeDe(menos) - ya)), mayor: topeDe(mas), dias: Math.min(mas, DIAS_SEMESTRE), topeDe, motivo };
+}
+
+/**
  * 02 de la v3: los aportes personales (jubilación, ley 19.032, obra social) de
  * cada legajo contra lo esperado por la ley: alícuota × remuneración con tope,
  * más alícuota × base del SAC. Tolerancia de 1 peso.
@@ -1677,7 +1698,7 @@ function runM4pAportesCalculo(_primaryRows, _tabRows, mapping) {
   const hayCond = !!p.tablas.cod_condici;
   const regimenes = {};
   const sinTope = new Map();          // sociedad → { nota, legajos }: no se controla
-  let conRetro = 0, conSac = 0, conRem = 0, conOsExtra = 0, nProp = 0;
+  let conRetro = 0, conSac = 0, conRem = 0, conOsExtra = 0, nProp = 0, sacIncompleto = 0, porUnDia = 0;
   const filas = [];
   for (const leg of legs) {
     const soc = p.sociedad.get(leg);
@@ -1709,7 +1730,7 @@ function runM4pAportesCalculo(_primaryRows, _tabRows, mapping) {
       }
     }
     const real = {};
-    let baseSac = 0, sacAcu = 0;
+    let baseSac = 0, sacAcu = 0, sacPagado = 0, sinDias = null;
     if (colSacImpo) {
       // Regla general: el total de cada aporte ya trae el aporte del SAC adentro;
       // lo esperado es alícuota × tope(remuneración sin SAC) + alícuota × base del
@@ -1718,6 +1739,10 @@ function runM4pAportesCalculo(_primaryRows, _tabRows, mapping) {
       if (baseSac && colDias) {
         const dias = p.suma(leg, period, [colDias]);
         if (dias > 0) baseSac = Math.min(baseSac, centavos((tope * dias) / 360));
+      } else if (baseSac > 0) {
+        sacPagado = centavos(baseSac);
+        sinDias = topeSacSinDias(p, leg, period, tope, colSacImpo);
+        baseSac = Math.min(sacPagado, sinDias.mayor);
       }
       if (baseSac) conSac++;
       sacAcu = colsSacAcu.length ? p.suma(leg, period, colsSacAcu) : 0;
@@ -1736,11 +1761,6 @@ function runM4pAportesCalculo(_primaryRows, _tabRows, mapping) {
     // Obra social: el tope va sobre remuneración + sumas no remunerativas con
     // aporte de obra social; el SAC sobre acuerdos se suma a la base del SAC.
     const baseOs = rem + osExtra > 0 ? Math.min(rem + osExtra, topeEf) : 0;
-    let esp = {
-      jub: centavos(baseRem * ALICUOTAS.jub) + centavos(baseSac * ALICUOTAS.jub),
-      ley: centavos(baseRem * ALICUOTAS.ley) + centavos(baseSac * ALICUOTAS.ley),
-      os: centavos(baseOs * ALICUOTAS.os) + centavos((baseSac + sacAcu) * ALICUOTAS.os),
-    };
     // Régimen especial por modalidad y condición SICOSS al último día del mes.
     const tp = tpAl(p, leg, fin, ini);
     let reg = null;
@@ -1751,8 +1771,32 @@ function runM4pAportesCalculo(_primaryRows, _tabRows, mapping) {
     }
     if (reg) {
       regimenes[reg] = (regimenes[reg] || 0) + 1;
-      esp = Object.fromEntries(Object.entries(esp).map(([k, v]) => [k, REGIMENES[reg].lleva[k] ? v : 0]));
     }
+    const lleva = (k, v) => (reg && !REGIMENES[reg].lleva[k] ? 0 : v);
+    const esperadoCon = (sac) => ({
+      jub: lleva('jub', centavos(baseRem * ALICUOTAS.jub) + centavos(sac * ALICUOTAS.jub)),
+      ley: lleva('ley', centavos(baseRem * ALICUOTAS.ley) + centavos(sac * ALICUOTAS.ley)),
+      os: lleva('os', centavos(baseOs * ALICUOTAS.os) + centavos((sac + sacAcu) * ALICUOTAS.os)),
+    });
+    const cierraCon = (sac) => Object.entries(esperadoCon(sac)).every(([k, v]) => Math.abs(centavos(real[k] - v)) <= TOL_PESO);
+    let txtSac = '', diasQueCierran = null, sacSinSaber = false;
+    if (sinDias && !(reg && !REGIMENES[reg].lleva.jub)) {
+      // Lo que se tomó del SAC, despejado de la jubilación: si los tres aportes salen de una misma base posible, falta saber cuál es la que va.
+      const tomado = (real.jub - centavos(baseRem * ALICUOTAS.jub)) / ALICUOTAS.jub;
+      if (sinDias.mayor > sinDias.menor && sacPagado > sinDias.menor && tomado > sinDias.menor - TOL_PESO / ALICUOTAS.jub && tomado < baseSac + TOL_PESO / ALICUOTAS.jub && cierraCon(tomado)) sacSinSaber = true;
+      else if (!cierraCon(baseSac)) {
+        for (let d = 1; d <= DIAS_SEMESTRE && !diasQueCierran; d++) if (sinDias.topeDe(d) < sacPagado && cierraCon(sinDias.topeDe(d))) diasQueCierran = d;
+        // Un día de diferencia, si no trabajó el semestre entero, es cómo se cuentan los meses (el mismo criterio del 23).
+        if (diasQueCierran && sinDias.dias < DIAS_SEMESTRE && Math.abs(diasQueCierran - sinDias.dias) <= TOL_DIAS_SAC) {
+          baseSac = sinDias.topeDe(diasQueCierran);
+          porUnDia++;
+        } else {
+          txtSac = (sacPagado > sinDias.mayor ? ` Al SAC de ${fmtNum(sacPagado)} se le puso el tope de ${sinDias.dias} días del semestre (${fmtNum(sinDias.mayor)}).` : '')
+            + (diasQueCierran ? ` Lo retenido cierra si el tope del SAC es de ${diasQueCierran} días del semestre: confirmá si tuvo días sin goce o si la fecha de ingreso está bien.` : '');
+        }
+      }
+    }
+    const esp = esperadoCon(baseSac);
     const dif = Object.fromEntries(['jub', 'ley', 'os'].map(k => [k, centavos(real[k] - esp[k])]));
     const fila = {
       legajo: leg, rem: centavos(rem), tope, topeEf: centavos(topeEf), baseSac: centavos(baseSac), osExtra: centavos(osExtra),
@@ -1762,6 +1806,14 @@ function runM4pAportesCalculo(_primaryRows, _tabRows, mapping) {
     // Planos, para la planilla (que lee cada columna por su clave).
     for (const k of ['jub', 'ley', 'os']) Object.assign(fila, { [`real_${k}`]: real[k], [`esp_${k}`]: esp[k], [`dif_${k}`]: dif[k] });
     filas.push(fila);
+    if (sacSinSaber) {
+      sacIncompleto++;
+      const vacio = { jub: null, ley: null, os: null };
+      Object.assign(fila, { aviso: true, esp: vacio, dif: vacio, difTotal: null, baseSac: null });
+      for (const k of ['jub', 'ley', 'os']) Object.assign(fila, { [`esp_${k}`]: null, [`dif_${k}`]: null });
+      fila.obs = `Sin comparar: cobró ${fmtNum(sacPagado)} de SAC y no se sabe qué tope le toca, porque ${sinDias.motivo}. Revisá con el recibo cuántos días del semestre se tomaron.`;
+      continue;
+    }
     if (Object.values(dif).every(x => Math.abs(x) <= TOL_PESO)) continue;
     fila.alerta = true;
     if (reg) {
@@ -1776,8 +1828,8 @@ function runM4pAportesCalculo(_primaryRows, _tabRows, mapping) {
     }
     // Una liquidación final no se cruza con esta regla: queda para mirar a mano.
     const esBaja = tieneBaja(p, leg, ini, fin);
-    fila.sugerencia = esBaja ? null : 'real';
-    fila.obs = `${esBaja ? 'Baja en el mes (liquidación final, revisar a mano). ' : ''}Liquidado distinto de lo esperado en más de 1 peso.${txtProp}`;
+    fila.sugerencia = esBaja || diasQueCierran ? null : 'real';
+    fila.obs = `${esBaja ? 'Baja en el mes (liquidación final, revisar a mano). ' : ''}Liquidado distinto de lo esperado en más de 1 peso.${txtProp}${txtSac}`;
   }
   const evaluados = legs.length - sumar([...sinTope.values()].map(x => x.legajos));
   if (legs.length && !evaluados) {
@@ -1790,7 +1842,12 @@ function runM4pAportesCalculo(_primaryRows, _tabRows, mapping) {
     notas.push(`No corrió para la sociedad ${soc || 'sin dato'} (${x.legajos} legajo${x.legajos === 1 ? '' : 's'}, fuera del conteo): ${x.nota}.`);
   }
   notas.push(`Tope por mes de pago sobre todo lo pagado en el mes, retroactivo incluido. Remuneración = columnas ${colsRem.join('+')} (total "${t04.map(t => p.nombreTotal(t)).join(' / ')}").`);
-  notas.push(colSacImpo
+  notas.push(colSacImpo && !colDias
+    ? `Esperado = alícuota × tope(remuneración sin SAC) + alícuota × SAC pagado (columna ${colSacImpo}) hasta su tope, contra el total de cada aporte, que incluye el del SAC. `
+      + 'Los archivos no traen los días del semestre: el tope del SAC es la mitad del tope del mes, y a quien entró o salió en el semestre se le cuentan los días por las fechas, con meses de 30. '
+      + 'Una licencia sin goce baja ese tope y acá no se ve. Norma: Ley 24.241, art. 9; la validación legal es de un profesional.'
+      + (porUnDia ? ` ${porUnDia} legajo${porUnDia === 1 ? ' cierra' : 's cierran'} con un día más o un día menos y no se marca${porUnDia === 1 ? '' : 'n'}.` : '')
+    : colSacImpo
     ? `Esperado = alícuota × tope(remuneración sin SAC) + alícuota × base del SAC (columna ${colSacImpo}, concepto 5820, topeada por tope × días del semestre / 360), contra el total de cada aporte, que incluye el del SAC.`
     : 'La base no tiene SAC imponible (concepto 5820): se usa la regla anterior, que resta los aportes de SAC (4992/4993/4994) sólo si el legajo cobró el 5845.');
   notas.push(`Obra social: tope sobre remuneración + sumas no remunerativas con aporte de obra social (${colsOsExtra.length ? `totales ${tOs.map(t => `"${p.nombreTotal(t)}"`).join(', ')}, columnas ${colsOsExtra.join('+')}` : 'no hay total de decretos o no remunerativos con aporte de obra social'})`
@@ -1812,8 +1869,10 @@ function runM4pAportesCalculo(_primaryRows, _tabRows, mapping) {
   notas.push(`${conRetro} con retroactivo en la paga, ${conSac} con SAC en el mes, ${conOsExtra} con sumas no remunerativas con aporte de obra social.`);
   filas.sort((a, b) => Number(b.alerta) - Number(a.alerta) || Math.abs(b.difTotal) - Math.abs(a.difTotal));
   return { controlId: 'm4p_aportes', period, filas, notas, parametrosCliente,
-    sinControlar: legs.length - evaluados, legajosAlerta: legajosDeFilas(filas),
-    conteos: { evaluados, alertas: filas.filter(f => f.alerta).length } };
+    sinControlar: legs.length - evaluados + sacIncompleto, legajosAlerta: legajosDeFilas(filas),
+    ...(sacIncompleto ? { fueraDeLegajo: [`${sacIncompleto} legajo${sacIncompleto === 1 ? '' : 's'} con SAC sin comparar, porque no se sabe${sacIncompleto === 1 ? '' : 'n'} los días del semestre`],
+      ...(sacIncompleto === evaluados ? { sinComparables: true } : {}) } : {}),
+    conteos: { evaluados: evaluados - sacIncompleto, alertas: filas.filter(f => f.alerta).length } };
 }
 
 // ── 05 Vacaciones pagas contra descontadas ───────────────────────────────────

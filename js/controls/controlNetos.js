@@ -61,6 +61,10 @@
 //     El tope se muestra siempre en pantalla y el analista puede cambiarlo y
 //     volver a ejecutar (pedido de Willy, 2026-08-19).
 //
+//   · **El SAC tiene su propio tope** (D-185): la mitad del tope del mes, por los
+//     días del semestre. Junio y diciembre se topean en dos partes, el mensual
+//     por un lado y el SAC por el otro.
+//
 // Nada de esto está cableado: las alícuotas, el tope, el no remunerativo del mes
 // y los códigos de concepto son configuración del cliente (D-035/D-039), con
 // semilla confirmada contra el Tabulado real. Una renumeración del cliente se
@@ -71,6 +75,7 @@ import { buildColByCode, codeOfColumn } from './tabCodes.js';
 import { makeLegajoKey } from '../utils/legajo.js';
 import { toNum, isUnreadableAmount, formatAmount } from '../utils/currency.js';
 import { categoriaKey } from '../parsers/escalaComercioParser.js';
+import { toIsoDate } from '../parsers/acreditacionesParser.js';
 import { diffStats, coverageFlags } from './semaforo.js';
 import { isDiff } from './tolerance.js';
 import { resumenStats } from './resumenStats.js';
@@ -230,7 +235,18 @@ export const DEFAULT_CONCEPT_CODES = {
                      '4135', '4060', '4089', '4091', '4093', '4099', '4101',
                      '1004', '1012', '1013', '1076', '1215', '1690',
                      '2311', '2998', '3515', '4453', '4486'],
+
+  // El SAC remunerativo: aporta como los de arriba, pero con su propio tope (D-185). Son los códigos de Meta4 que ya usa
+  // el Paquete (el de cada semestre, el de la liquidación final y los ajustes); el 3613, visto en un Tabulado real de IFSA.
+  remuSac:          ['3613', '3623', '3813', '3823', '3633', '3643'],
 };
+
+// El SAC que se paga en una final: sin los días del archivo no se sabe cuál fue su tope.
+const SAC_DE_FINAL = ['3813', '3823'];
+
+// Los días del semestre que corresponden a cada pago del SAC.
+const DIAS_DEL_SAC = { 3613: '3614', 3623: '3624', 3813: '3814', 3823: '3824' };
+const DIAS_SEMESTRE = 180;
 
 // Nombre en criollo de cada renglón, para la pantalla.
 const CODE_LABELS = {
@@ -243,6 +259,7 @@ const CODE_LABELS = {
   '4660': 'Adicional del mes no rem.', '4661': 'Adicional del mes no rem. (sin obra social)',
   '1684': 'Anticipo de incentivo (sin aportes)',
   '3024': 'Anticipo pagado en el mes',
+  '3613': 'SAC primer semestre',   '3623': 'SAC segundo semestre',
 };
 
 // La columna del neto no tiene código de concepto: viene con su nombre.
@@ -260,6 +277,12 @@ const pct  = (v) => (toNum(v) ?? 0) / 100;
  */
 const esColumnaDeUnidades = (col) => /^\d+[-_](UN|U)_/i.test(String(col));
 
+/** ¿El título de la columna dice que es SAC? La palabra suelta: «VACACIONES» no lo es. */
+const diceSac = (col) => /(^|[^A-Z])SAC([^A-Z]|$)|AGUINALDO/i.test(String(col ?? ''));
+
+/** ¿Este haber remunerativo es SAC? Lo dice el código de Meta4 o el nombre. */
+const esSac = (code, col) => DEFAULT_CONCEPT_CODES.remuSac.includes(code) || diceSac(col);
+
 // ── Los conceptos que el control no contempla ────────────────────────────────
 
 /**
@@ -268,6 +291,7 @@ const esColumnaDeUnidades = (col) => /^\d+[-_](UN|U)_/i.test(String(col));
  */
 export const TRATAMIENTOS = [
   { id: 'remuOtros',       para: 'haber',     label: 'Remunerativo, con todos los aportes' },
+  { id: 'remuSac',         para: 'haber',     label: 'SAC (aguinaldo) remunerativo, con su propio tope' },
   { id: 'noRemuAcuerdo',   para: 'haber',     label: 'No remunerativo del acuerdo de paritaria' },
   { id: 'noRemuOtros',     para: 'haber',     label: 'Otro no remunerativo, con aporte sindical' },
   { id: 'noRemuSinAporte', para: 'haber',     label: 'No remunerativo sin ningún aporte' },
@@ -275,8 +299,11 @@ export const TRATAMIENTOS = [
   { id: 'noCuenta',        para: null,        label: 'No tenerlo en cuenta ni avisarlo' },
 ];
 
-/** Los códigos de cada familia con lo que asignó el analista, que gana siempre (D-039). */
-export function codigosDe(config) {
+/**
+ * Los códigos de cada familia con lo que asignó el analista, que gana siempre (D-039). Un remunerativo que es SAC, por su
+ * código o por su título en `colByCode`, va con el SAC aunque esté guardado con el resto: antes no se podía elegir (D-185).
+ */
+export function codigosDe(config, colByCode = {}) {
   const codigos = { ...DEFAULT_CONCEPT_CODES, ...(config?.codigos || {}) };
   for (const [code, tratamiento] of Object.entries(config?.conceptosAsignados || {})) {
     for (const { id } of TRATAMIENTOS) {
@@ -285,6 +312,10 @@ export function codigosDe(config) {
       else if (codigos[id]) codigos[id] = otros;
     }
   }
+  const enOtraFamilia = new Set(Object.entries(codigos).filter(([id]) => !['remuOtros', 'remuSac'].includes(id)).flatMap(([, x]) => x || []));
+  const sac = (codigos.remuOtros || []).filter(code => esSac(code, colByCode[code]));
+  codigos.remuSac = [...new Set([...(codigos.remuSac || []), ...sac])].filter(code => !enOtraFamilia.has(code));
+  if (sac.length > 0) codigos.remuOtros = codigos.remuOtros.filter(code => !sac.includes(code));
   return codigos;
 }
 
@@ -301,7 +332,7 @@ const MAX_CANTIDAD = 1000;
  *
  * @param {{label: string, rows: object[], legajoCol: string}[]} empresas
  * @returns {{code: string, titulo: string, para: 'haber'|'descuento'|null, dudoso: boolean, legajos: number,
- *   total: number, empresas: string[], tratamiento: string|null}[]}
+ *   total: number, empresas: string[], tratamiento: string|null, sac?: true}[]} `sac`: el código o el título dicen que es SAC
  */
 export function conceptosSinContemplar(empresas, { keyFn, config } = {}) {
   const asignados = config?.conceptosAsignados || {};
@@ -332,8 +363,10 @@ export function conceptosSinContemplar(empresas, { keyFn, config } = {}) {
       if (importes.length === 0) continue;
 
       const dudoso = !conOrden || i < sueldo;
+      const sac = esSac(code, col);
+      const asignado = sac && asignados[code] === 'remuOtros' ? 'remuSac' : asignados[code];
       const previo = porCodigo.get(code) || { code, titulo: norm(col), para: null, dudoso, legajos: 0, total: 0,
-        empresas: [], tratamiento: TRATAMIENTOS.some(t => t.id === asignados[code]) ? asignados[code] : null };
+        empresas: [], tratamiento: TRATAMIENTOS.some(t => t.id === asignado) ? asignado : null, ...(sac ? { sac } : {}) };
       if (!dudoso) previo.para = i < primerDescuento ? 'haber' : 'descuento';
       previo.dudoso = previo.dudoso && dudoso;
       previo.legajos += importes.length;
@@ -359,22 +392,31 @@ function sumCodes(group, codes, colByCode) {
 }
 
 // Lo que entra en la cuenta del recibo: los importes, y los datos de los que sale una alícuota.
-const FAMILIAS_DEL_RECIBO = ['sueldo', 'aCuentaFutAumen', 'antiguedad', 'presentismo', 'remuOtros', 'noRemuOtros',
+const FAMILIAS_DEL_RECIBO = ['sueldo', 'aCuentaFutAumen', 'antiguedad', 'presentismo', 'remuOtros', 'remuSac', 'noRemuOtros',
   'noRemuSinAporte', 'noRemuAcuerdo', 'devolverAlNeto', 'anticipoPagado', 'anticipoDescontado'];
-const FAMILIAS_DE_TASAS = ['aniosAntiguedad', 'porcJubilacion', 'porcLey19032', 'porcObraSocial', 'porcAnssal',
+// Del mes anterior sólo se arma el recibo teórico: los importes liquidados no entran.
+const FAMILIAS_DEL_TEORICO = ['sueldo', 'aCuentaFutAumen'];
+
+/** Las columnas de las que sale una alícuota de ESTE legajo: la que no se le aplica no se mira (D-185). */
+const familiasDeTasas = ({ aplicaAcuerdo, sinAportes, jubilado }) => [
+  ...(aplicaAcuerdo ? ['aniosAntiguedad'] : []),
+  ...(sinAportes ? [] : ['porcJubilacion']),
+  ...(sinAportes || jubilado ? [] : ['porcLey19032', 'porcObraSocial', 'porcAnssal']),
   'porcSindicato', 'porcFaecys', 'porcCec', 'porcAmecys', 'afiliadoPorc'];
 
 /**
  * Las celdas del recibo de un legajo que tienen algo escrito y no se pueden leer. Con una sola ya no se sabe cuánto
  * tendría que dar el neto (D-184). Una alícuota ilegible no molesta si otra liquidación la trae: es el mismo dato.
  *
+ * @param {object} perfil   cómo aporta el legajo: `{ aplicaAcuerdo, sinAportes, jubilado }`
+ * @param {string[]} importes  las familias de importes que entran en la cuenta
  * @returns {{ col: string, valor: string }[]}
  */
-function celdasIlegibles(group, colByCode, codigos, netoCol) {
+function celdasIlegibles(group, colByCode, codigos, perfil, { netoCol = null, importes = FAMILIAS_DEL_RECIBO } = {}) {
   const columnas = (familias) => familias.flatMap(f => (codigos[f] || []).map(code => colByCode[code])).filter(Boolean);
   const cols = new Set([
-    ...columnas(FAMILIAS_DEL_RECIBO).filter(col => !esColumnaDeUnidades(col)),
-    ...columnas(FAMILIAS_DE_TASAS).filter(col => group.every(row => toNum(row[col]) === null)),
+    ...columnas(importes).filter(col => !esColumnaDeUnidades(col)),
+    ...columnas(familiasDeTasas(perfil)).filter(col => group.every(row => toNum(row[col]) === null)),
     ...(netoCol ? [netoCol] : []),
   ].filter(col => hasUnreadable(group, col)));
   return [...cols].flatMap(col => group.filter(row => isUnreadableAmount(row[col])).map(row => ({ col, valor: norm(row[col]) })));
@@ -515,7 +557,8 @@ function tasasDelLegajo(group, colByCode, cfg, { aplicaAcuerdo, sinAportes, jubi
     afiliado:   gremial(c.afiliadoPorc,  0),
     // De dónde salieron: para poder decirlo en pantalla en vez de que el
     // analista tenga que adivinar si el control usó el archivo o su config.
-    delArchivo: maxCodes(group, c.porcJubilacion, colByCode) !== null,
+    delArchivo: maxCodes(group, c.porcJubilacion, colByCode) !== null
+      || (sinAportes && (c.porcJubilacion || []).some(code => hasUnreadable(group, colByCode[code]))),
   };
 }
 
@@ -568,23 +611,123 @@ function reciboTeorico(group, colByCode, cfg, { obraSocial, aplicaAcuerdo, sinAp
 }
 
 /**
- * Detecta el tope de la base imponible mirando los aportes liquidados.
+ * Detecta el tope DEL MES mirando los aportes liquidados.
  *
  * Si a un legajo le retuvieron jubilación sobre una base menor que sus haberes
  * remunerativos, esa base es el tope. Se toma el valor más alto de los
  * detectados: es el techo, y los que no llegan no lo revelan.
  *
+ * Con SAC esa base son dos topes sumados, así que se despeja el del mes y vale
+ * el que más legajos repiten: la suma nunca es el tope del mes (D-185).
+ *
  * Devuelve `null` si nadie topeó — que no es lo mismo que "no hay tope": es que
  * este mes no afectó a nadie, y entonces tampoco hace falta.
+ *
+ * @param {{ base: number, mes: number, sac: number, dias?: number }[]} casos  base con aportes, y haberes sin SAC y del SAC
  */
-function detectTope(rows) {
-  let tope = null;
-  for (const r of rows) {
-    if (r.baseJubLiquidada === null || r.remuLiquidado === null) continue;
-    if (r.baseJubLiquidada >= r.remuLiquidado - 1) continue;
-    if (tope === null || r.baseJubLiquidada > tope) tope = r.baseJubLiquidada;
+function detectTope(casos) {
+  const topeados = casos.filter(llegoAlTope);
+  if (topeados.length === 0) return null;
+  if (!topeados.some(c => c.sac !== 0)) return Math.round(Math.max(...topeados.map(c => c.base)) * 100) / 100;
+
+  const superado = (t) => casos.filter(x => x.base > Math.min(x.mes, t) + Math.max(0, Math.min(x.sac, t * parteDelSac(x.dias ?? DIAS_SEMESTRE))) + 1).length;
+  const candidatos = topeados.map(despejarTope).filter(c => c.tope > 0);
+  const votos = (c) => candidatos.filter(x => !isDiff(x.tope - c.tope, 1)).length - superado(c.tope);
+  const [mejor] = candidatos.map(c => ({ ...c, votos: votos(c) }))
+    .sort((a, b) => b.votos - a.votos || (isDiff(b.tope - a.tope, 1) ? b.tope - a.tope : a.error - b.error));
+  return mejor ? Math.round(mejor.tope * 100) / 100 : null;
+}
+
+/** ¿Le retuvieron sobre menos que sus haberes? */
+const llegoAlTope = ({ base, mes, sac }) => base < mes + sac - 1;
+
+/** El tope del mes que explica la base de un legajo con SAC. `error`: cuánto agranda la cuenta el redondeo del aporte. */
+function despejarTope({ base, mes, sac, dias = DIAS_SEMESTRE }) {
+  if (sac <= 0) return { tope: base - sac, error: 1 };
+  const parte = parteDelSac(dias);
+  const losDos = base / (1 + parte);
+  if (losDos <= mes && losDos * parte <= sac) return { tope: losDos, error: 1 / (1 + parte) };
+  return (base - sac) * parte >= sac ? { tope: base - sac, error: 1 } : { tope: (base - mes) / parte, error: 1 / parte };
+}
+
+/** Qué parte del tope del mes es el tope del SAC: la mitad, por los días del semestre (D-185). */
+const parteDelSac = (dias) => dias / DIAS_SEMESTRE / 2;
+
+/** Las columnas del recibo, entre el sueldo y el neto, que hablan de SAC y no son ni el SAC remunerativo ni un no remunerativo. */
+function columnasQueHablanDeSac(headers, colByCode, codigos, config) {
+  const sueldo = headers.indexOf(colByCode[codigos.sueldo?.[0]]);
+  const neto = headers.findIndex(h => NETO_HEADERS.includes(norm(h).toUpperCase()));
+  if (sueldo < 0) return [];
+  const conocidos = new Set([...['remuSac', 'noRemuOtros', 'noRemuAcuerdo', 'noRemuSinAporte'].flatMap(f => codigos[f] || []),
+    ...Object.keys(config?.conceptosAsignados || {})]);
+  return headers.slice(sueldo, Math.max(neto, 0)).filter(h => diceSac(h) && codeOfColumn(h) && !conocidos.has(codeOfColumn(h)));
+}
+
+/** ¿A este legajo le liquidaron algo del SAC y no se encontró el SAC? Entonces no se sabe qué parte de la base es de él. */
+const conSacSinIdentificar = (group, columnas, sac) => !isDiff(sac, REDONDEO_EPS)
+  && columnas.some(col => isDiff(sumReadable(group, col), REDONDEO_EPS));
+
+/**
+ * El tope del mes que delata un Tabulado, para sugerirlo en el Paso 2 antes de ejecutar. El control lo vuelve a calcular
+ * sobre lo que corrió. No mira los días del semestre: el que tiene menos da un tope más bajo, que no se repite.
+ *
+ * @returns {{ tope: number|null, conSac: boolean, sinIdentificar: string[] }} `sinIdentificar`: las columnas que dicen SAC
+ *   cuando no se encontró el haber que lo paga. `enFinal`: sólo llegó al tope quien cobró el SAC en una final
+ */
+export function topeDelTabulado(rows, config) {
+  const nada = { tope: null, conSac: false, sinIdentificar: [] };
+  if (!Array.isArray(rows) || rows.length === 0) return nada;
+  const colByCode = buildColByCode(rows[0]);
+  const c = codigosDe(config, colByCode);
+  const tasaJub = pct(config.tasas.jubilacion);
+  const jubCol = colByCode[(c.apJubilacion || [])[0]];
+  if (!tasaJub || !jubCol) return nada;
+
+  const hablanDeSac = columnasQueHablanDeSac(Object.keys(rows[0]), colByCode, c, config);
+  const casos = [], sinIdentificar = new Set();
+  let conSac = false, enFinal = false;
+  for (const row of rows) {
+    const jub = toNum(row[jubCol]);
+    if (jub === null || jub === 0) continue;
+    const group = [row];
+    const sac = sum0(group, c.remuSac, colByCode);
+    if (conSacSinIdentificar(group, hablanDeSac, sac)) {
+      hablanDeSac.filter(col => isDiff(toNum(row[col]), REDONDEO_EPS)).forEach(col => sinIdentificar.add(col));
+      continue;
+    }
+    conSac ||= isDiff(sac, REDONDEO_EPS);
+    const caso = { base: jub / tasaJub, sac,
+      mes: ['sueldo', 'aCuentaFutAumen', 'antiguedad', 'presentismo', 'remuOtros'].reduce((a, f) => a + sum0(group, c[f], colByCode), 0) };
+    if (isDiff(sum0(group, SAC_DE_FINAL, colByCode), REDONDEO_EPS)) enFinal ||= llegoAlTope(caso);
+    else casos.push(caso);
   }
-  return tope === null ? null : Math.round(tope * 100) / 100;
+  const tope = detectTope(casos);
+  return { tope, conSac, sinIdentificar: conSac ? [] : [...sinIdentificar], ...(tope === null && enFinal ? { enFinal } : {}) };
+}
+
+const FECHA_ALTA = /^(FECHA|FEC)[ _.]*(DE[ _])?(ALTA|INGRESO)$/i;
+
+/**
+ * Los días del semestre con los que se achica el tope del SAC: los que trae el Tabulado para ese pago o, en junio y
+ * diciembre, los que van desde el ingreso, con meses de 30 días. `sinDato`: no se pudo saber, y va el semestre entero.
+ *
+ * @returns {{ dias: number, sinDato?: 'columna'|'fecha' }}
+ */
+function diasDelSac(group, colByCode, codigos, { period, altaCol }) {
+  const pagados = codigos.remuSac.filter(code => isDiff(sum0(group, [code], colByCode), REDONDEO_EPS));
+  const delArchivo = maxCodes(group, pagados.map(code => DIAS_DEL_SAC[code]).filter(Boolean), colByCode);
+  if (delArchivo > 0) return { dias: Math.min(delArchivo, DIAS_SEMESTRE) };
+
+  const [anio, mes] = String(period ?? '').split('-').map(Number);
+  if ((mes !== 6 && mes !== 12) || pagados.some(code => SAC_DE_FINAL.includes(code))) return { dias: DIAS_SEMESTRE, sinDato: 'final' };
+  if (!altaCol) return { dias: DIAS_SEMESTRE, sinDato: 'columna' };
+  const alta = lastRow(group)[altaCol];
+  const [a, m, d] = (toIsoDate(alta) ?? '').split('-').map(Number);
+  if (!(m >= 1 && m <= 12 && d >= 1 && d <= 31)) return { dias: DIAS_SEMESTRE, sinDato: 'fecha' };
+  if (a !== anio || m <= mes - 6 || m > mes) return { dias: DIAS_SEMESTRE };
+  // El último día del mes cuenta como 30, igual que en el Paquete (`dia30`): el 28 de febrero también.
+  const dia = d === new Date(a, m, 0).getDate() ? 30 : d;
+  return { dias: DIAS_SEMESTRE - (m - (mes - 5)) * 30 - (dia - 1) };
 }
 
 /**
@@ -690,6 +833,7 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
   const prevRows = mapping?.tab_prevRows || [];
   const prevLegajoCol = mapping?.tab_prev?.empleadoColumn || legajoCol;
   const netoPrevPorLegajo = new Map();
+  const ilegiblesPrevPorLegajo = new Map();
   if (prevRows.length > 0) {
     const prevColByCode = buildColByCode(prevRows[0]);
     const prevHeaders   = Object.keys(prevRows[0] || {});
@@ -697,15 +841,16 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
     const prevConvCol   = prevHeaders.find(h => CONVENIO_HEADERS.includes(norm(h).toUpperCase()));
     const prevPuestoCol = prevHeaders.find(h => PUESTO_HEADERS.includes(norm(h).toUpperCase()));
     for (const [legajo, group] of groupRowsByLegajo(prevRows, prevLegajoCol, { keyFn })) {
-      if (celdasIlegibles(group, prevColByCode, cfg.codigos).length > 0) continue;   // sin dato: no hay con qué comparar
       const fichaPrev = lastRow(group);
-      const t = reciboTeorico(group, prevColByCode, cfg, {
+      const perfil = {
         obraSocial:    prevOsCol ? norm(fichaPrev?.[prevOsCol]) : '',
         aplicaAcuerdo: prevConvCol ? mismoConvenio(fichaPrev?.[prevConvCol]) : true,
         sinAportes:    prevPuestoCol ? esSinAportes(fichaPrev?.[prevPuestoCol]) : false,
         jubilado:      jubiladosDe('tab').has(legajo),
-      });
-      netoPrevPorLegajo.set(legajo, t.neto);
+      };
+      const ilegibles = celdasIlegibles(group, prevColByCode, cfg.codigos, perfil, { importes: FAMILIAS_DEL_TEORICO });
+      if (ilegibles.length > 0) ilegiblesPrevPorLegajo.set(legajo, ilegibles);
+      else netoPrevPorLegajo.set(legajo, reciboTeorico(group, prevColByCode, cfg, perfil).neto);
     }
   }
 
@@ -713,6 +858,8 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
   const avisos = [];
   const tolerancia = toNum(cfg.tolerancia) ?? 1;
   const anticiposTapados = [];
+  const casosDeTope = [];
+  let topeSinSaber = false, topeEnFinal = false;   // `topeEnFinal`: llegó al tope con el SAC de una final, y ahí no se sabe cuál es
 
   // Las empresas que se cargaron y no se pudieron mirar, con el motivo: van al
   // color y al titular, no sólo a la lista de avisos.
@@ -736,7 +883,8 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
 
   for (const empresa of empresas) {
     const colByCode = buildColByCode(empresa.rows[0]);
-    const c = cfg.codigos;
+    const c = codigosDe(mapping?.netosConfig, colByCode);
+    const cfgEmpresa = { ...cfg, codigos: c };
 
     // La columna del neto se resuelve por nombre: no tiene código de concepto.
     const headers = Object.keys(empresa.rows[0] || {});
@@ -754,7 +902,7 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
     // Un código de importe que cae en una columna de unidades sumaría cantidades
     // como si fueran pesos. El Tabulado marca esas columnas con el prefijo `UN_`
     // o `U_` después del código, así que se puede avisar en vez de sumarlas.
-    for (const familia of ['remuOtros', 'noRemuOtros', 'noRemuSinAporte', 'noRemuAcuerdo', 'devolverAlNeto', 'anticipoPagado']) {
+    for (const familia of ['remuOtros', 'remuSac', 'noRemuOtros', 'noRemuSinAporte', 'noRemuAcuerdo', 'devolverAlNeto', 'anticipoPagado']) {
       for (const code of c[familia] || []) {
         const col = colByCode[code];
         if (col && esColumnaDeUnidades(col)) {
@@ -769,6 +917,10 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
     const osCol  = headers.find(h => norm(h).toUpperCase() === 'OBRA_SOCIAL');
     const convCol = headers.find(h => CONVENIO_HEADERS.includes(norm(h).toUpperCase()));
     const puestoCol = headers.find(h => PUESTO_HEADERS.includes(norm(h).toUpperCase()));
+    const altaCol = headers.find(h => FECHA_ALTA.test(norm(h)));
+    const hablanDeSac = columnasQueHablanDeSac(headers, colByCode, c, mapping?.netosConfig);
+    const sacSinIdentificar = [], sacSinColumna = [], sacSinFecha = [], sacDeFinal = [];
+    let hayAlgunSac = false;
     if (!convCol) {
       avisos.push(`${empresa.label}: el Tabulado no trae la columna CONVENIO, así que no se pudo `
         + `distinguir quién está fuera del convenio de ${cfg.convenio}. Se les calculó el recibo `
@@ -782,11 +934,6 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
       const base   = sum0(group, c.sueldo, colByCode) + sum0(group, c.aCuentaFutAumen, colByCode);
       const netoLiquidado = sumColumn(group, netoCol);
 
-      // Un legajo sin neto ni base no es un empleado de este control (fila de
-      // totales, separador): no se cuenta ni se informa como diferencia.
-      const ilegibles = celdasIlegibles(group, colByCode, c, netoCol);
-      if (netoLiquidado === null && base === 0 && ilegibles.length === 0) continue;
-
       const obraSocial = osCol ? norm(ficha?.[osCol]) : '';
       const categoria  = catCol ? norm(ficha?.[catCol]) : '';
       const convenio   = convCol ? norm(ficha?.[convCol]) : '';
@@ -796,14 +943,20 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
       // La sospecha la calcula el control; el efecto lo habilita el tilde del
       // Paso 2. Sin confirmar, el legajo sale con diferencia y con el motivo a
       // la vista: el control no se corrige solo con lo que la liquidación hizo.
-      const perfilJub  = perfilJubilado(group, colByCode, cfg);
+      const perfilJub  = perfilJubilado(group, colByCode, cfgEmpresa);
       const jubilado   = jubiladosDe(empresa.key).has(legajo);
 
+      // Un legajo sin neto ni base no es un empleado de este control (fila de
+      // totales, separador): no se cuenta ni se informa como diferencia.
+      const ilegibles = celdasIlegibles(group, colByCode, c, { aplicaAcuerdo, sinAportes, jubilado }, { netoCol });
+      if (netoLiquidado === null && base === 0 && ilegibles.length === 0) continue;
+
       // ── El recibo teórico ──────────────────────────────────────────────────
-      const teo = reciboTeorico(group, colByCode, cfg,
+      const teo = reciboTeorico(group, colByCode, cfgEmpresa,
         { obraSocial, aplicaAcuerdo, sinAportes, jubilado });
       const afiliado       = teo.tasas.afiliado > 0;
-      const aniosAnt       = teo.anios;
+      const aniosAnt       = !aplicaAcuerdo && (c.aniosAntiguedad || []).some(code => hasUnreadable(group, colByCode[code]))
+        ? maxCodes(group, c.aniosAntiguedad, colByCode) : teo.anios;
       const antiguedadTeo  = teo.antiguedad;
       const presentismoTeo = teo.presentismo;
       const remuTeo        = teo.remu;
@@ -817,7 +970,10 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
       const noRemuOtrosLiq = sum0(group, c.noRemuOtros, colByCode);
       const noRemuSinAporteLiq = sum0(group, c.noRemuSinAporte, colByCode);
 
-      const remuLiquidado   = base + antiguedadLiq + presentismoLiq + remuOtrosLiq;
+      const sacLiq          = sum0(group, c.remuSac, colByCode);
+      const haySac          = isDiff(sacLiq, REDONDEO_EPS);
+      const remuMes         = base + antiguedadLiq + presentismoLiq + remuOtrosLiq;
+      const remuLiquidado   = remuMes + sacLiq;
       const noRemuLiquidado = noRemuAcdoLiq + noRemuOtrosLiq + noRemuSinAporteLiq;
 
       const apJub = sumCodes(group, c.apJubilacion, colByCode);
@@ -828,7 +984,7 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
       // ── Lo que el recibo teórico no contempla ──────────────────────────────
       const remuExtra   = (antiguedadLiq - antiguedadTeo)
                         + (presentismoLiq - presentismoTeo)
-                        + remuOtrosLiq;
+                        + remuOtrosLiq + sacLiq;
       const noRemuExtra = (noRemuAcdoLiq - noRemuTeo) + noRemuOtrosLiq;
 
       // Las mismas alícuotas con las que se armó el recibo teórico de ESTE
@@ -841,12 +997,20 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
       // ── Tope de la base imponible ──────────────────────────────────────────
       const tope = toNum(cfg.topeBaseImponible);
       const baseImponibleTeo  = teo.baseImponible;
-      const baseImponibleReal = tope === null ? remuLiquidado : Math.min(remuLiquidado, tope);
-      const excedenteTope     = remuLiquidado - baseImponibleReal;
+      // El mensual y el SAC se topean por separado (D-185).
+      const { dias: diasSac, sinDato } = haySac ? diasDelSac(group, colByCode, c, { period: mapping?.period, altaCol }) : { dias: DIAS_SEMESTRE };
+      const topeSac           = tope === null || !haySac ? null : tope * parteDelSac(diasSac);
+      const excedenteMes      = tope === null ? 0 : remuMes - Math.min(remuMes, tope);
+      const excedenteSac      = topeSac === null ? 0 : sacLiq - Math.min(sacLiq, topeSac);
+      const excedenteTope     = excedenteMes + excedenteSac;
+      hayAlgunSac ||= haySac;
+      if (sinDato === 'columna') sacSinColumna.push(legajo);
+      if (sinDato === 'fecha') sacSinFecha.push(legajo);
+      if (sinDato === 'final' && topeSac !== null && base > 0 && sacLiq > 0) sacDeFinal.push(legajo);
       // Sólo la parte del excedente que aportan los conceptos del mes: la que ya
       // supera el tope en el recibo teórico está descontada dentro de
       // `retencionesTeo`, y contarla de nuevo acá la restaría dos veces.
-      const excedenteExtra    = excedenteTope - (remuTeo - baseImponibleTeo);
+      const excedenteExtra    = excedenteMes - (remuTeo - baseImponibleTeo);
 
       const retencionesTeo = teo.retenciones;
       const netoTeorico    = teo.neto;
@@ -884,7 +1048,7 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
       const netoAjustado = netoLiquidado === null ? null : netoLiquidado + devuelto;
 
       // El excedente del tope no aportó, así que sube el neto en esa proporción.
-      const efectoTope = excedenteExtra * teo.tasaAportes;
+      const efectoTope = (excedenteExtra + excedenteSac) * teo.tasaAportes;
       // Los no remunerativos sin aportes entran enteros: no se les descuenta
       // nada, y cobrarles el 2,5% gremial dejaba ese 2,5% como diferencia.
       const explicado  = remuExtra * (1 - tasaRemu) + noRemuExtra * (1 - tasaNoRemu)
@@ -900,10 +1064,10 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
         ? { pagado: anticipoPagado, descontado: anticipoDescontado,
             resto: residuo === null || !isDiff(residuo - difAnticipo, tolerancia) ? 0 : residuo - difAnticipo } : null;
       if (anticipoDistinto && ilegibles.length === 0 && residuo !== null && !isDiff(residuo, tolerancia)) anticiposTapados.push(`${legajo} (${empresa.label})`);
-      const cascada = cascadaDelMes(group, colByCode, cfg, {
+      const cascada = cascadaDelMes(group, colByCode, cfgEmpresa, {
         tasaRemu, tasaNoRemu, tasaAportes: teo.tasaAportes,
         antiguedadLiq, antiguedadTeo, presentismoLiq, presentismoTeo,
-        noRemuAcdoLiq, noRemuTeo, excedenteExtra,
+        noRemuAcdoLiq, noRemuTeo, excedenteExtra, excedenteSac,
       });
 
       // Verificación de la escala: el básico liquidado tiene que ser el de la
@@ -940,12 +1104,14 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
         netoLiquidado, devuelto, netoAjustado,
         explicado, residuo, netoEsperado, cascada, devueltoDetalle,
         ...(anticipoDistinto ? { anticipoDistinto } : {}),
+        ...(haySac ? { sac: { importe: sacLiq, dias: diasSac, tope: topeSac, ...(sinDato ? { sinDato } : {}) } } : {}),
+        ...(empresa.key === 'tab' && ilegiblesPrevPorLegajo.has(legajo) ? { ilegiblesPrev: ilegiblesPrevPorLegajo.get(legajo) } : {}),
         excedenteTope, efectoTope,
         baseJubLiquidada,
         escalaEsperada: escala ? escala.categoria : null,
         escalaMatch,
         escalaOk: !escala ? null : escalaMatch !== null,
-        detalle: detalleDeExtras(group, colByCode, cfg.codigos),
+        detalle: detalleDeExtras(group, colByCode, c),
       };
       if (ilegibles.length > 0) {
         row.ilegibles = ilegibles;
@@ -953,6 +1119,7 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
           for (const k of IMPORTES_DEL_RECIBO) row[k] = null;
           Object.assign(row, { cascada: [], detalle: [], devueltoDetalle: [] });
           delete row.anticipoDistinto;
+          delete row.sac;
           if ((c.sueldo || []).some(code => hasUnreadable(group, colByCode[code]))) Object.assign(row, { sueldoLiq: null, escalaMatch: null, escalaOk: null });
         }
         avisos.push(`${empresa.label}, legajo ${legajo}: no se puede leer ${textoDeIlegibles(ilegibles)}. `
@@ -962,6 +1129,34 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
       // que quedó, no un dato más que haya que ir a buscar al Tabulado.
       row.marcas = marcasDelLegajo(row, cfg);
       rows.push(row);
+      if (row.ilegiblesPrev) {
+        avisos.push(`${empresa.label}, legajo ${legajo}: en el Tabulado del mes anterior no se puede leer `
+          + `${textoDeIlegibles(row.ilegiblesPrev)}. No se comparó su neto teórico contra el del mes pasado.`);
+      }
+      if (row.baseJubLiquidada === null) continue;
+      if (conSacSinIdentificar(group, hablanDeSac, sacLiq)) sacSinIdentificar.push(...hablanDeSac.filter(col => isDiff(sumReadable(group, col), REDONDEO_EPS)));
+      else {
+        const caso = { base: row.baseJubLiquidada, mes: remuMes, sac: haySac ? sacLiq : 0, dias: diasSac };
+        if (sinDato === 'final') topeEnFinal ||= caso.base > 0 && llegoAlTope(caso);
+        else casosDeTope.push(caso);
+      }
+    }
+    if (!hayAlgunSac && sacSinIdentificar.length > 0) {
+      topeSinSaber = true;
+      avisos.push(`${empresa.label}: el Tabulado trae ${[...new Set(sacSinIdentificar)].slice(0, 3).join(', ')} y no encontré el concepto que paga el SAC. `
+        + 'Sin saber cuál es, no se le puede aplicar su propio tope. Decilo en el Paso 2, en «Conceptos que el control no contempla».');
+    }
+    if (sacSinColumna.length > 0) {
+      avisos.push(`${empresa.label}: el Tabulado no trae los días del SAC ni la fecha de ingreso. A todos se les tomó el semestre entero para el tope `
+        + 'del SAC: el que ingresó en el semestre y lo pasó puede salir con diferencia.');
+    }
+    if (sacDeFinal.length > 0) {
+      avisos.push(`${empresa.label}: el Tabulado no trae los días del SAC pagado en una final o fuera de junio y diciembre. Pasa con ${legajosN(sacDeFinal.length)} (${sacDeFinal.slice(0, 20).join(', ')}${sacDeFinal.length > 20 ? '…' : ''}). `
+        + 'Para el tope se les tomó el semestre entero: si pasan el tope, puede quedar una diferencia que no es de la liquidación.');
+    }
+    if (sacSinFecha.length > 0) {
+      avisos.push(`${empresa.label}: no se puede leer la fecha de ingreso de ${legajosN(sacSinFecha.length)} con SAC (${sacSinFecha.slice(0, 20).join(', ')}${sacSinFecha.length > 20 ? '…' : ''}). `
+        + 'Para el tope del SAC se les tomó el semestre entero.');
     }
     if (rows.length === filasAntes) {
       noSeControlo(empresa, 'ningún legajo trae neto ni sueldo');
@@ -982,7 +1177,7 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
 
   // El tope detectado del propio archivo, para mostrarlo siempre. Si el analista
   // ya declaró uno, se informan los dos: el que se usó y el que el archivo sugiere.
-  const topeDetectado = detectTope(rows);
+  const topeDetectado = detectTope(casosDeTope);
   const topeUsado     = toNum(cfg.topeBaseImponible);
 
   if (topeUsado === null && topeDetectado !== null) {
@@ -990,7 +1185,11 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
       `La liquidación aplicó un tope a la base de aportes (${fmt(topeDetectado)}) y el control corrió `
       + 'sin tope, así que esos legajos van a mostrar diferencia. Cargá el tope en la configuración '
       + 'del control y volvé a ejecutar.'
+      + (rows.some(r => r.sac) ? ' Es el del mes: para el SAC, el control usa la mitad.' : '')
     );
+  } else if (topeUsado !== null && topeDetectado !== null && rows.some(r => r.sac) && isDiff(topeUsado - topeDetectado, 1)) {
+    avisos.push(`El tope cargado es ${fmt(topeUsado)} y, por los aportes retenidos, la liquidación usó ${fmt(topeDetectado)} para el mes. `
+      + 'Cargá el del mes solo, sin sumarle el del SAC: para el SAC, el control usa la mitad.');
   }
 
   if (anticiposTapados.length > 0) {
@@ -1019,6 +1218,8 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
     config: cfg,
     topeUsado,
     topeDetectado,
+    ...(topeSinSaber ? { topeSinSaber } : {}),
+    ...(topeDetectado === null && topeEnFinal ? { topeEnFinal } : {}),
     tolerancia: toNum(cfg.tolerancia) ?? 1,
     period: mapping?.period || null,
     // El modo de clave de legajo del cliente (D-038), guardado con los
@@ -1095,7 +1296,7 @@ function bridgeDelRun(rows) {
 /** Los conceptos del mes que explican la diferencia, con nombre y código. */
 function detalleDeExtras(group, colByCode, codigos) {
   const out = [];
-  for (const tipo of ['remuOtros', 'noRemuOtros', 'noRemuSinAporte']) {
+  for (const tipo of ['remuOtros', 'remuSac', 'noRemuOtros', 'noRemuSinAporte']) {
     for (const code of codigos[tipo] || []) {
       const col = colByCode[code];
       if (!col || esColumnaDeUnidades(col)) continue;
@@ -1105,7 +1306,7 @@ function detalleDeExtras(group, colByCode, codigos) {
         code,
         label: CODE_LABELS[code] || String(col).replace(/^\d+[-_]/, ''),
         importe: v,
-        remunerativo: tipo === 'remuOtros',
+        remunerativo: tipo === 'remuOtros' || tipo === 'remuSac',
       });
     }
   }
@@ -1127,7 +1328,7 @@ function detalleDeExtras(group, colByCode, codigos) {
  */
 function cascadaDelMes(group, colByCode, cfg, ctx) {
   const { tasaRemu, tasaNoRemu, antiguedadLiq, antiguedadTeo, presentismoLiq,
-          presentismoTeo, noRemuAcdoLiq, noRemuTeo, excedenteExtra, tasaAportes } = ctx;
+          presentismoTeo, noRemuAcdoLiq, noRemuTeo, excedenteExtra, excedenteSac, tasaAportes } = ctx;
   const c = cfg.codigos;
   const out = [];
 
@@ -1147,6 +1348,7 @@ function cascadaDelMes(group, colByCode, cfg, ctx) {
   };
 
   porFamilia('remuOtros',       'Remunerativo',                 tasaRemu);
+  porFamilia('remuSac',         'Remunerativo (SAC)',           tasaRemu);
   porFamilia('noRemuOtros',     'No remunerativo',              tasaNoRemu);
   porFamilia('noRemuSinAporte', 'No remunerativo sin aportes',  0);
 
@@ -1167,11 +1369,14 @@ function cascadaDelMes(group, colByCode, cfg, ctx) {
   // El excedente del tope no aportó, así que sube el neto en esa proporción.
   push('Excedente del tope de aportes', null, 'Sin aportes por el tope',
     excedenteExtra, tasaAportes, excedenteExtra * tasaAportes);
+  push('Excedente del tope del SAC', null, 'Sin aportes por el tope',
+    excedenteSac, tasaAportes, excedenteSac * tasaAportes);
 
   return out;
 }
 
 const ANTICIPO_DISTINTO = 'Anticipo pagado y descontado por importes distintos';
+const PREV_ILEGIBLE = 'El mes anterior no se puede leer';
 
 const textoDelAnticipo = ({ anticipoDistinto: a }) => `Se le pagó un anticipo de ${fmt(a.pagado)} y se le descontó ${fmt(a.descontado)}: `
   + (a.pagado > a.descontado ? `faltan descontar ${fmt(a.pagado - a.descontado)}` : `se descontaron ${fmt(a.descontado - a.pagado)} de más`)
@@ -1197,7 +1402,8 @@ function marcasDelLegajo(r, cfg) {
   if (r.netoTeorico !== null) m.push(n === 0
     ? { label: 'Sin conceptos del mes', tone: 'muted' }
     : { label: `${n} ${n === 1 ? 'concepto' : 'conceptos'} del mes`, tone: 'info' });
-  if (r.netoTeoricoPrev === null) m.push({ label: 'Sin mes anterior cargado', tone: 'muted' });
+  if (r.ilegiblesPrev) m.push({ label: PREV_ILEGIBLE, tone: 'muted' });
+  else if (r.netoTeoricoPrev === null) m.push({ label: 'Sin mes anterior cargado', tone: 'muted' });
   return m;
 }
 
@@ -1570,7 +1776,8 @@ const MARCAS_FILTRO = [
   { id: 'jubilado', label: 'Perfil de jubilado sin confirmar', test: (r) => r.perfilJubilado && !r.jubilado },
   { id: 'anticipo', label: ANTICIPO_DISTINTO,               test: (r) => !!r.anticipoDistinto },
   { id: 'fueraConv', label: 'Fuera del convenio',           test: (r) => r.aplicaAcuerdo === false },
-  { id: 'sinPrev',  label: 'Sin mes anterior cargado',      test: (r) => r.netoTeoricoPrev === null },
+  { id: 'sinPrev',  label: 'Sin mes anterior cargado',      test: (r) => r.netoTeoricoPrev === null && !r.ilegiblesPrev },
+  { id: 'prevIlegible', label: PREV_ILEGIBLE,               test: (r) => !!r.ilegiblesPrev },
 ];
 
 /** Los conceptos que hacen que un legajo tenga "vacaciones en el mes". */
@@ -1634,6 +1841,7 @@ function renderResumen(results, host) {
   const { comparados, pendientes, escala, notaSueltos, notas } = balance;
   const cuantosFuera = balance.masivos + balance.sueltos;
   const topearon = rows.filter(r => r.excedenteTope > REDONDEO_EPS);
+  const conSac = rows.some(r => r.sac);
   const movidos = rows.filter(r => isDiff(r.variacionMes, tol));
   const conMesAnterior = rows.filter(r => r.variacionMes !== null).length;
   const fueraConvenio  = rows.filter(r => r.aplicaAcuerdo === false);
@@ -1670,9 +1878,10 @@ function renderResumen(results, host) {
     { label: 'Tope de aportes usado',
       value: results.topeUsado === null ? 'sin tope' : fmt(results.topeUsado),
       sub: results.topeDetectado === null
-        ? 'ningún legajo llegó al tope este mes'
+        ? (results.topeSinSaber ? 'no se sabe cuál es el SAC' : results.topeEnFinal ? 'sólo llegó quien cobró SAC en una final' : 'ningún legajo llegó al tope este mes')
         : `${topearon.length} ${topearon.length === 1 ? 'legajo lo superó' : 'legajos lo superaron'}`
-          + ` · el archivo sugiere ${fmt(results.topeDetectado)}` },
+          + ` · el archivo sugiere ${fmt(results.topeDetectado)}`
+          + (conSac ? ' · para el SAC, la mitad' : '') },
     { label: 'Básico fuera de escala',
       // Si no se verificó ninguno, un 0 se leería como "todos bien".
       value: cuantosFuera === 0 && sinVerificar.length > 0 && !rows.some(r => r.escalaOk === true)
@@ -1789,9 +1998,11 @@ function renderResumen(results, host) {
 
   const checks = [
     { label: 'Tope de aportes',
-      ok: results.topeUsado !== null || results.topeDetectado === null,
+      ok: results.topeUsado !== null || (results.topeDetectado === null && !results.topeSinSaber && !results.topeEnFinal),
       detail: results.topeUsado !== null
-        ? `Se usó ${fmt(results.topeUsado)}. Para cambiarlo, editalo en la configuración del control (Paso 2) y volvé a ejecutar.`
+        ? `Se usó ${fmt(results.topeUsado)}${conSac ? ` para lo del mes y la mitad, ${fmt(results.topeUsado / 2)}, para el SAC. Al que no trabajó todo el semestre, por sus días` : ''}. Para cambiarlo, editalo en la configuración del control (Paso 2) y volvé a ejecutar.`
+        : results.topeSinSaber ? 'No se encontró el concepto que paga el SAC, así que no se puede saber qué tope aplicó la liquidación.'
+        : results.topeEnFinal ? 'Sólo llegó al tope quien cobró el SAC en una final o fuera de junio y diciembre. De ahí no sale el tope del mes: cargalo en el Paso 2 y volvé a ejecutar.'
         : results.topeDetectado === null
           ? 'Ningún legajo llegó al tope este mes, así que no afecta el resultado.'
           : `La liquidación aplicó ${fmt(results.topeDetectado)} y el control corrió sin tope.` },
@@ -2104,7 +2315,10 @@ function fichaBodyHtml(r, tol, results) {
     difNeto === null || Math.max(Math.abs(r.residuo), Math.abs(r.explicado)) <= REDONDEO_EPS ? '' : `De los ${conSigno(difNeto) || fmt(0)} de diferencia, los conceptos del mes explican ${fmt(r.explicado)} y quedan ${fmt(r.residuo)} sin explicar.`,
     r.devueltoDetalle?.length ? `El recibo pagó ${fmt(r.netoLiquidado)}. Para comparar no se cuenta lo que no es sueldo del mes: ${r.devueltoDetalle.map(d => `${d.label} ${fmt(Math.abs(d.importe))}${d.pagado ? '' : d.importe < 0 ? ' devuelto' : ' descontado'}`).join(', ')}.` : '',
     r.excedenteTope > REDONDEO_EPS && !r.sinAportes ? `Con el tope cargado tendría que haber aportado sobre ${fmt(r.remuLiquidado - r.excedenteTope)}${(r.baseJubLiquidada ?? null) === null ? '' : `; por la jubilación retenida, aportó sobre ${fmt(r.baseJubLiquidada)}`}.` : '',
-    r.netoTeoricoPrev === null ? (results.tienePrev ? 'Neto teórico del mes anterior: este legajo no estaba en el Tabulado del mes anterior, o es de otra empresa.' : 'Neto teórico del mes anterior: sin Tabulado cargado.') : `Neto teórico del mes anterior: ${fmt(r.netoTeoricoPrev)}.`,
+    r.sac && r.sac.tope !== null && !r.sinAportes ? `Tope usado: ${fmt(results.topeUsado)} para lo del mes y ${fmt(r.sac.tope)} para el SAC, ${
+      r.sac.dias < DIAS_SEMESTRE ? `que es la mitad por ${r.sac.dias} de los ${DIAS_SEMESTRE} días del semestre` : 'que es la mitad'}.` : '',
+    r.ilegiblesPrev ? `Neto teórico del mes anterior: no se sabe, porque ese Tabulado trae ${textoDeIlegibles(r.ilegiblesPrev)}.`
+      : r.netoTeoricoPrev === null ? (results.tienePrev ? 'Neto teórico del mes anterior: este legajo no estaba en el Tabulado del mes anterior, o es de otra empresa.' : 'Neto teórico del mes anterior: sin Tabulado cargado.') : `Neto teórico del mes anterior: ${fmt(r.netoTeoricoPrev)}.`,
   ].filter(Boolean).join(' ');
 
   return `
@@ -2379,6 +2593,10 @@ const EXPORT_HEADERS = [
   'Neto teórico mes anterior', 'Movió vs. mes anterior',
 ];
 
+// Sólo en el mes que trae SAC: el archivo de los demás no cambia.
+const EXPORT_HEADERS_SAC = ['Tope usado para lo del mes', 'SAC remunerativo', 'Tope usado para el SAC', 'Días del semestre para el SAC'];
+export const exportHeaders = (results) => (results.rows.some(r => r.sac) ? [...EXPORT_HEADERS, ...EXPORT_HEADERS_SAC] : EXPORT_HEADERS);
+
 const exportRows = (results) => results.rows.map(r => ([
   r.legajo, r.nombre, r.empresa, r.convenio, r.aplicaAcuerdo ? 'sí' : 'no',
   r.categoria, r.puesto, r.aniosAntiguedad,
@@ -2392,15 +2610,17 @@ const exportRows = (results) => results.rows.map(r => ([
   r.sueldoLiq === null ? 'sueldo ilegible' : r.escalaOk === null ? (llegoLaEscala(results) ? 'sin categoría en la escala' : 'no llegó la escala') : r.escalaOk ? r.escalaMatch
     : fueraDeEscala(r) ? 'fuera de escala' : 'no se le pide la escala',
   r.netoTeoricoPrev, r.variacionMes,
+  ...(!results.rows.some(x => x.sac) ? []
+    : [r.sinAportes ? null : results.topeUsado, r.sac?.importe ?? null, r.sinAportes ? null : r.sac?.tope ?? null, r.sac?.dias ?? null]),
 ]));
 
 /**
  * Las mismas filas para el .csv y para copiar: los importes como se leen en pantalla (coma decimal, dos decimales). Los
- * años de antigüedad son una cantidad y van tal cual. En el .xlsx, en cambio, tienen que ser números.
+ * años de antigüedad y los días del SAC son una cantidad y van tal cual. En el .xlsx, en cambio, tienen que ser números.
  */
 export function exportRowsTexto(results) {
-  const anios = EXPORT_HEADERS.indexOf('Años antigüedad');
-  return exportRows(results).map(fila => fila.map((v, i) => (typeof v === 'number' && i !== anios ? fmt(v) : v)));
+  const cantidades = ['Años antigüedad', EXPORT_HEADERS_SAC[3]].map(h => exportHeaders(results).indexOf(h));
+  return exportRows(results).map(fila => fila.map((v, i) => (typeof v === 'number' && !cantidades.includes(i) ? fmt(v) : v)));
 }
 
 function fileName(results, ext) {
@@ -2412,7 +2632,7 @@ async function exportExcel(results) {
   const ExcelJS = await loadExcelJS();
   const wb = new ExcelJS.Workbook();
   const ws = wb.addWorksheet('Control de Netos');
-  ws.addRow(EXPORT_HEADERS);
+  ws.addRow(exportHeaders(results));
   for (const r of exportRows(results)) ws.addRow(r);
   ws.getRow(1).font = { bold: true };
   const buf = await wb.xlsx.writeBuffer();
@@ -2423,7 +2643,7 @@ async function exportExcel(results) {
 }
 
 function exportCsv(results) {
-  downloadCsv(EXPORT_HEADERS, exportRowsTexto(results), fileName(results, 'csv'));
+  downloadCsv(exportHeaders(results), exportRowsTexto(results), fileName(results, 'csv'));
 }
 
-const copiarAlPortapapeles = (results) => copyRowsToClipboard(EXPORT_HEADERS, exportRowsTexto(results));
+const copiarAlPortapapeles = (results) => copyRowsToClipboard(exportHeaders(results), exportRowsTexto(results));

@@ -7,6 +7,19 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(controles): lo que mostraron los archivos reales de junio, un mes con SAC — 2026-12-25
+
+- **Control de Netos:** el SAC tiene su propio tope, la mitad del mensual. **Si en junio guardaste la suma de los dos, cambiala por el tope del mes.** La
+  ficha y el Excel muestran el tope de cada parte. Un mes sin SAC da igual que antes (D-185).
+- **Control de Netos:** una celda que no se lee y no se usa para ese legajo ya no lo deja sin comparar.
+- **Aportes con tope:** con reportes de Axton el SAC también se topea. Los sueldos altos ya no salen marcados de más en junio y diciembre.
+- **Acumuladores Ganancias:** un crudo sólo con el acumulado queda sin controlar y dice qué export falta.
+- **Novedades vs Liquidación:** rechaza la Contabilidad Desglosada cargada como Totales de Concepto, que duplicaba las cantidades.
+- **Acreditaciones:** el anticipo de SAC tiene su propio tipo, y ya no sale como «Anticipos de sueldo».
+- **Variación entre quincenas:** quien cobró en una sola ya no sale marcado por un valor hora cruzado.
+- **Reporte Oxbow:** con la fecha como número de Excel, también avisa si no coincide con el período.
+- **Rendimiento vs Tabulado:** el puente del Resumen suma lo comparado de los centros incompletos.
+
 ### fix(app): segunda auditoría del código — 2026-12-25
 
 Sesenta y dos fallas corregidas, once graves, y otras diecisiete que aparecieron al revisar los arreglos (D-184).

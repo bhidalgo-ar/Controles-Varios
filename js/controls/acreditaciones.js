@@ -54,8 +54,8 @@ export const DEFAULT_ACREDITACIONES_CONFIG = {
 };
 
 // ── Tipos de liquidación ──────────────────────────────────────────────────────
-// El orden del array es el orden de matcheo (AV antes que A: "Anticipo de
-// vacaciones" también contiene "anticipo"). `order` es el orden de las listas
+// El orden del array es el orden de matcheo (AV y ASAC antes que A: "Anticipo de
+// vacaciones" y "Anticipo SAC" también contienen "anticipo", D-185). `order` es el orden de las listas
 // dentro de una misma fecha de acreditación.
 //
 // La lista no es cerrada: los tipos de cada cuenta de Axton salen del propio
@@ -64,6 +64,7 @@ export const DEFAULT_ACREDITACIONES_CONFIG = {
 
 const LIQ_TYPES = [
   { code: 'AV',  label: 'Anticipo de vacaciones', order: 20, test: /anticipo.*vacacion/i },
+  { code: 'ASAC', label: 'Anticipo de SAC',       order: 15, test: /^(?![^(]*sueldo)[^(]*(anticipo[^(]*(\bs\.?a\.?c\b|aguinaldo)|(\bs\.?a\.?c\b|aguinaldo)[^(]*anticipo)/i },
   { code: 'A',   label: 'Anticipos de sueldo',    order: 10, test: /anticipo/i },
   { code: '1Q',  label: '1era Quincena',          order: 30, test: /(1er|1ra|1era|primera)[a-z]*\s*quincena/i },
   { code: '2Q',  label: '2da Quincena',           order: 40, test: /(2da|2do|2nda|segunda)[a-z]*\s*quincena/i },

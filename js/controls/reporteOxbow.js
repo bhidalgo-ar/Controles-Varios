@@ -474,8 +474,8 @@ export function runReporteOxbow(rows, _tabRows, mapping = {}) {
 
   // ── Fechas ──
   // Se separa el formato de la coherencia: una fecha en aaaa-mm-dd es legible
-  // igual, así que se compara contra el período lo mismo. Si no, un cambio de
-  // formato taparía las fechas que no coinciden.
+  // igual, y un número de Excel también, así que se comparan contra el período lo
+  // mismo. Si no, un cambio de formato taparía las fechas que no coinciden.
   const seriales = []; const desalineadas = []; const ilegibles = []; const periodoIlegible = [];
   let fechaIso = 0;
   const formatoC = {};
@@ -487,22 +487,23 @@ export function runReporteOxbow(rows, _tabRows, mapping = {}) {
     else periodoIlegible.push([filaN(f, i), c || '(vacío)']);
     const esperado = per ? per.iso : null;
     let iso = null;
+    let fecha = d;
     if (/^\d{5}(\.\d+)?$/.test(d)) {
-      seriales.push([filaN(f, i), d, serialAFecha(parseFloat(d)) || '?', c]);
-      return;
+      fecha = serialAFecha(parseFloat(d)) || '?';
+      seriales.push([filaN(f, i), d, fecha, c]);
     }
-    const m1 = d.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
+    const m1 = fecha.match(/^(\d{2})\/(\d{2})\/(\d{4})$/);
     const m2 = d.match(/^(\d{4})-(\d{2})-(\d{2})$/);
     if (m1) iso = `${m1[3]}-${m1[2]}-${m1[1]}`;
     else if (m2) { iso = d; fechaIso++; }
     else { ilegibles.push([filaN(f, i), d || '(vacío)', c]); return; }
-    if (esperado && iso !== esperado) desalineadas.push([filaN(f, i), c, d, isoADMY(esperado)]);
+    if (esperado && iso !== esperado) desalineadas.push([filaN(f, i), c, fecha, isoADMY(esperado)]);
   });
   if (seriales.length) {
     add('error', 'Fechas', 'Las fechas salieron como número de Excel',
       'La columna «Pay Date GO_IG» tiene números de serie en lugar de fechas. Pasa cuando el Excel intermedio concatena '
       + 'una celda con formato fecha. Se corrige usando TEXTO(D2;"dd/mm/aaaa") en la fórmula.',
-      seriales.length, ['Fila', 'Valor actual', 'Debería decir', 'Período (columna C)'], seriales.slice(0, MAX_FILAS_EJEMPLO));
+      seriales.length, ['Fila', 'Valor actual', 'Qué fecha es', 'Período (columna C)'], seriales.slice(0, MAX_FILAS_EJEMPLO));
   }
   if (ilegibles.length) {
     add('error', 'Fechas', 'Fechas que no son una fecha',

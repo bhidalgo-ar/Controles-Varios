@@ -67,12 +67,12 @@ const TITULOS = ['ID_EMPLEADO', 'APELLIDO Y NOMBRE', 'CONVENIO', 'PUESTO', 'CATE
   '4567-INCRE_ADO', '4613-PRES_ADO', '4999-SUMA_NUEVA', '6005-TOT_JUB', 'NETO', '6100-JUBILACION_PAT'];
 const persona = (legajo, nombre) => [legajo, nombre, 'Comercio', 'Vendedor', 'CAJERO B', '3009', 1000000, 83300, 100000, 8330, 25000, 119163, 1002678.25, 90000];
 
-async function cargarNetos(page) {
+async function cargarNetos(page, filas = [TITULOS, persona('1', 'SANGUINETTI JAVIER'), persona('2', 'FALCIONI JULIO CESAR')]) {
   await desdeElMenu(page, 'Sportline Conceptos E2E', '.js-run-btn');
   await page.locator('#js-control-rows [data-ctrl="control_netos"]').click();
   await page.getByRole('button', { name: /Siguiente/ }).first().click();
   await page.locator('#js-tab-upload input[type=file]').setInputFiles({ name: 'Tabulado.xlsx',
-    ...libro('Hoja1', [TITULOS, persona('1', 'SANGUINETTI JAVIER'), persona('2', 'FALCIONI JULIO CESAR')]) });
+    ...libro('Hoja1', filas) });
   const confirmar = page.locator('#js-tab-upload #js-mapping-form button[type=submit]');
   await expect(confirmar.or(page.locator('#js-tab-upload .dropzone--loaded'))).toBeVisible();
   if (await confirmar.isVisible()) await confirmar.click();
@@ -114,4 +114,36 @@ test('un concepto que el control no contempla se avisa, se asigna en el Paso 2, 
   await cargarNetos(page);
   await page.locator('details', { has: concepto }).first().evaluate(d => { d.open = true; });
   await expect(concepto).toHaveValue('noRemuSinAporte');
+});
+
+// ── El SAC se topea aparte (D-185) ───────────────────────────────────────────
+//
+// Tope del mes 900.000. Los dos cobran 1.083.300 del mes y 600.000 de SAC: aportan sobre 900.000 + 450.000 = 1.350.000,
+// que es lo que se ve en la jubilación retenida (148.500). El panel tiene que proponer 900.000, no 1.350.000.
+// Neto: 1.683.300 + 108.330 − 17 % de 1.350.000 − 2,5 % de 1.791.630 = 1.517.339,25.
+
+test('con SAC, el Paso 2 propone el tope del mes y no la suma, y la ficha dice los dos topes', async ({ page }) => {
+  const titulos = ['ID_EMPLEADO', 'APELLIDO Y NOMBRE', 'FECHA ALTA', 'CONVENIO', 'PUESTO', 'CATEGORIA', 'OBRA_SOCIAL', '1003-SUELDO', '1011-PRESENTISMO',
+    '3613-PAGA_EXTRA_1', '4567-INCRE_ADO', '4613-PRES_ADO', '6005-TOT_JUB', 'NETO', '6100-JUBILACION_PAT'];
+  const conSac = (legajo, nombre) => [legajo, nombre, 40000, 'Comercio', 'Vendedor', 'CAJERO B', '3009', 1000000, 83300, 600000, 100000, 8330, 148500, 1517339.25, 90000];
+  await crearCliente(page, 'Sportline Conceptos E2E', 'SPORTLINE');
+  await cargarNetos(page, [titulos, conSac('1', 'SANGUINETTI JAVIER'), conSac('2', 'FALCIONI JULIO CESAR')]);
+
+  const pista = page.locator('[data-netos-tope-hint]');
+  await expect(pista).toContainText('un tope de 900.000,00');
+  await expect(pista).toContainText('para el SAC, el control usa la mitad');
+  await expect(page.locator('[data-netos-concepto]')).toHaveCount(0);   // el SAC no se pregunta: ya se sabe
+  await page.locator('[data-netos-nr]').fill('100000');
+  await page.locator('[data-netos-tope]').fill('900000');
+  await expect(pista).toContainText('Coincide');
+
+  await ejecutar(page);
+  await expect(page.locator('[data-unidad="control_netos"]')).toContainText('sin diferencias');
+  await page.getByRole('button', { name: /Ver resultados/ }).first().click();
+  await page.getByRole('tab', { name: 'Detalle' }).click();
+  await page.getByText('Ver detalle').first().click();
+  await page.locator('.tabs__tab', { hasText: 'Fichas' }).click();
+  const ficha = page.locator('.netos-ficha').first();
+  await ficha.locator('summary').first().click();
+  await expect(ficha.locator('.netos-recibo__pie')).toContainText('Tope usado: 900.000,00 para lo del mes y 450.000,00 para el SAC, que es la mitad.');
 });

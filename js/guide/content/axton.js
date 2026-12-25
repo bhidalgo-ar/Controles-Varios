@@ -39,7 +39,7 @@ export const GUIDE_AXTON = {
   acumuladores_ganancias: {
     crosses: {
       sentence: 'Junta los acumuladores de Axton de cada mes, calcula el SAC teórico de los legajos del último mes y arma el archivo mensual de Ganancias.',
-      a: { name: 'Acumuladores', detail: 'Axton (repacumuladores), un archivo por mes de la ventana' },
+      a: { name: 'Acumuladores', detail: 'Axton (repacumuladores), uno por mes, con los valores del mes pegados' },
       b: null,
       key: 'Legajo',
       compares: ['SAC teórico calculado', 'SAC teórico negativo', 'Meses que faltan', 'Doceava atípica', 'DATOS contra el archivo crudo', 'Sin movimiento en el mes', 'CUIL faltante', 'Legajos que faltan en el último'],
@@ -68,7 +68,7 @@ export const GUIDE_AXTON = {
     ],
     limits: [
       'El período de cada archivo se propone por la fecha en que se bajó, que puede no ser el mes de los datos. Si ya lo tiene otro archivo, queda vacío. Un mes mal puesto cambia el cálculo.',
-      'No corre con dos archivos del mismo mes, ni con el mismo archivo en dos meses. Si son de empresas distintas, tildá en uno «Es del mismo mes, pero de otra empresa»: el mismo legajo en las dos se cuenta como dos personas.',
+      'No corre si faltan los valores del mes, con dos archivos del mismo mes, ni con uno en dos meses. Si son de empresas distintas, tildá en uno «Es del mismo mes, pero de otra empresa»: el mismo legajo en las dos cuenta como dos personas.',
       'No calcula el impuesto ni controla topes. Al Excel van sólo los legajos del último mes. Quien estaba en un mes anterior del año y no en el último sale nombrado con sus acumulados y deja el control en amarillo, aunque sea una baja.',
       'Compara el TOTAL de DATOS contra las filas del archivo: dice si la app leyó bien, no si Axton calculó bien. Con un importe que no se puede leer, el concepto y el SAC teórico salen vacíos y el legajo queda «Sin comparar».',
       'Que un egresado esté en el archivo depende de cómo se emitió en Axton. Si falta y está bien, tocá «Aceptar» en «Avisos que podés aceptar»: deja de contar para el color hasta fin de año.',
@@ -183,7 +183,7 @@ export const GUIDE_AXTON = {
     ],
     limits: [
       'Sin el reporte de variaciones de Axton no controla nada: arma el archivo y los legajos salen en «Sin comparar».',
-      'Con el reporte de Axton cargado, el legajo que está en un solo archivo queda «sin comparar»: no cuenta como diferencia, pero el control no sale en verde.',
+      'Con el reporte de Axton, el legajo que está en un solo archivo queda «sin comparar»: no cuenta como diferencia, pero no sale en verde. Al que liquidó en una sola quincena se le compara ese valor hora, pero no el MOD ni la Baja.',
       'Alta y baja salen de las fechas de ingreso y egreso, no de en qué archivo está el legajo. Si está en una sola quincena se avisa, y se marca alta o baja sólo si la fecha cae en la quincena actual.',
       'El puesto no se genera ni se controla, porque no viene en el Tabulado. Los mensualizados sin horas normales salen sin valor hora.',
       'Los Tabulados tienen que ser .xlsx: el .xls que baja Axton no sirve en este control.',
