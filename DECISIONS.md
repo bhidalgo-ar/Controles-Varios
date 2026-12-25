@@ -6375,3 +6375,17 @@ Los nombres de columna que cambian de una base a otra se agregan a la lista de e
 su monto de diferencia.
 
 **A confirmar por Willy:** si Axton suma dos renglones del mismo legajo y concepto.
+
+## D-201 — Paquete de Axton: si le falta a casi todos, es el reporte y no la persona
+
+**Fecha:** 25/12/2026 · **Decidió:** la sesión, al correr todo 2026.
+
+El Tabulado de Axton trae las contribuciones, el banco y el CBU sólo si el diseño del reporte los incluye. En un cliente, ocho meses salían en rojo con toda la
+nómina «sin seguro de vida obligatorio», y otro con toda «sin dato de pago». En diciembre pasaba lo mismo en tres clientes que todavía no tenían la mensual.
+
+- **Con el paquete de Axton,** si al menos el 80 % de los liquidados no tiene el seguro de vida, o no tiene banco ni CBU, sale **un aviso** con la cuenta y qué
+  reporte bajar. El control queda en amarillo, nunca en verde. Con menos del 80 % se marca legajo por legajo, como siempre.
+  Lo mismo con una contribución fija que casi todos tenían el mes anterior. Si el seguro de vida no viene en ningún mes, también es un aviso.
+- **En Meta4 no cambia:** ahí el dato sale de la base, y si falta en todos es que falta.
+
+**Lo que se resigna:** si de verdad nadie tiene el seguro de vida, el control sale amarillo y no rojo. El aviso lo dice con el número de legajos.

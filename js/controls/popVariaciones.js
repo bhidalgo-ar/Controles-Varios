@@ -471,7 +471,8 @@ function controlarContraAxton(rows, variacRows, keyFn) {
     cmpFlag(campos, 'MOD CBU',     axRow.mod_cbu,     g.modCbu);
     cmpFlag(campos, 'Alta',        axRow.alta,        g.alta);
     if (enLasDos) cmpFlag(campos, 'Baja', axRow.baja, g.baja);
-    cmpNum(campos,  'Neto',        axRow.neto,        g.neto,       TOL_CTRL_NETO);
+    // `undefined` es que el reporte vino sin la columna Neto; `null`, que la trae y está vacía.
+    if (axRow.neto !== undefined) cmpNum(campos, 'Neto', axRow.neto, g.neto, TOL_CTRL_NETO);
     if (campos.length) difs.push({ legajo, nombre: g.nombre, campos });
     else if (g.horasIlegibles || g.netoIlegible) sinLeer.push(legajo);
     else if (!enLasDos) unaQuincena.push(legajo);
@@ -480,6 +481,7 @@ function controlarContraAxton(rows, variacRows, keyFn) {
   const numerico = (a, b) => (Number(a) || 0) - (Number(b) || 0);
   return {
     comparados,
+    ...(variacRows.length && variacRows.every(r => r.neto === undefined) ? { sinNeto: true } : {}),
     coinciden:   comparados - difs.length - sinLeer.length - unaQuincena.length,
     difs,
     ...(sinLeer.length ? { sinLeer } : {}),
@@ -595,14 +597,16 @@ export function summarizePopVariaciones(results) {
     unitsWithDiff: c.difs.length,
     unitsUncompared: sueltos,
     ...coverageFlags({ compared: c.comparados, uncompared: sueltos }),
-    warnText: sueltos > 0 ? `${sueltos} sin comparar` : null,
+    warnText: sueltos > 0 ? `${sueltos} sin comparar` : c.sinNeto ? 'el Neto no se comparó' : null,
+    // Sin la columna Neto el control miró menos de lo que dice su nombre: no sale en verde.
+    ...(c.sinNeto ? { semaforoFloor: 'warn' } : {}),
     // No hay una diferencia en pesos que sumar: lo que difiere son valores hora,
     // netos y marcas S/N, que no se totalizan entre sí.
     diffTotalAmount: null,
     worstCase: null,
     contextNote: sueltos > 0
       ? faltaMirar
-      : `concepto ${results.conceptCode} · Puesto no se controla`,
+      : `concepto ${results.conceptCode} · ${c.sinNeto ? 'Puesto y Neto no se controlan' : 'Puesto no se controla'}`,
     resumen: resumenDelControl(c),
   };
 }
@@ -692,7 +696,7 @@ function renderResumen(panel, results) {
     });
   } else {
     const faltaMirar = textoSueltos(c);
-    const tone = c.difs.length === 0 && !faltaMirar && c.comparados > 0 ? 'ok' : 'warn';
+    const tone = c.difs.length === 0 && !faltaMirar && !c.sinNeto && c.comparados > 0 ? 'ok' : 'warn';
     const comparados = incompletos(c).length ? `${c.coinciden} de ${c.comparados} legajos coinciden`
       : c.comparados === 1 ? 'El legajo comparado coincide' : `Los ${c.comparados} legajos comparados coinciden`;
     renderVerdict(panel, {
@@ -707,7 +711,8 @@ function renderResumen(panel, results) {
       body: (c.comparados === 0 ? 'Revisá si es el reporte de este cliente y de esta quincena. ' : '')
         + (faltaMirar ? `<strong>${esc(faltaMirar)}</strong>: están listados abajo, en las observaciones. ` : '')
         + `Comparando <strong>${periodos}</strong>. Se controlan valor hora de las dos quincenas, MOD, MOD CBU, `
-        + `Alta, Baja y Neto. <strong>Puesto y MOD Puesto no se controlan</strong>: no vienen en el Tabulado.`,
+        + `${c.sinNeto ? 'Alta y Baja. <strong>El Neto no se controla</strong>: el reporte de Axton no trae la columna; bajalo con el Neto y volvé a ejecutar.' : 'Alta, Baja y Neto.'} `
+        + `<strong>Puesto y MOD Puesto no se controlan</strong>: no vienen en el Tabulado.`,
     });
   }
 
@@ -751,7 +756,7 @@ function renderResumen(panel, results) {
     ...(c?.unaQuincena || []).map(l => ({ who: `Legajo ${l}`,
       what: 'Sin comparar contra Axton: liquidó en una sola de las dos quincenas',
       why: 'Axton muestra su único valor hora como «actual», sea de la quincena que sea. No se comparan el valor hora de la otra, el MOD ni la Baja. '
-        + 'Ese valor hora, el CBU, el Alta y el Neto coinciden' })),
+        + (c.sinNeto ? 'Ese valor hora, el CBU y el Alta coinciden; el Neto no se comparó' : 'Ese valor hora, el CBU, el Alta y el Neto coinciden') })),
   ]);
 
   // Las notas del reporte entero no son observaciones "de N legajos": van como

@@ -332,8 +332,8 @@ const axtonRow = (o) => ({
     const wb = XLSX.utils.book_new();
     XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([
       ['Legajo', 'Apellido y Nombre', serial(...p1), serial(...p2), 'MOD', 'Variación', '% Varicación', 'MOD CBU',
-        mm(p1), mm(p2), 'MOD Puesto', 'Alta', 'Baja', neto],
-      ['1', 'SANGUINETTI JAVIER', 1200, 1000, 'S', -200, -20, 'N', 'M200', 'M100', 'S', 'N', 'N', 600000],
+        mm(p1), mm(p2), 'MOD Puesto', 'Alta', 'Baja', ...(neto ? [neto] : [])],
+      ['1', 'SANGUINETTI JAVIER', 1200, 1000, 'S', -200, -20, 'N', 'M200', 'M100', 'S', 'N', 'N', ...(neto ? [600000] : [])],
     ]), 'Variac');
     return parseVariacAxton(XLSX.write(wb, { type: 'array', bookType: 'xlsx' }));
   };
@@ -344,6 +344,7 @@ const axtonRow = (o) => ({
   assert('las dos quincenas del mismo mes: vale el mismo orden', par(leer([2026, 11], [2026, 11])) === '1000,1200,M100,M200');
   assert('si el encabezado dice que lo anterior viene primero, manda el encabezado',
     par(leer([2025, 12], [2026, 1])) === '1200,1000,M200,M100');
+  assert('…y se avisa que el Neto puede ser el de la otra quincena', /al revés que siempre/.test(leer([2025, 12], [2026, 1]).parseMetadata.warnings.join()));
   assert('"Neto" y "Netos" son la misma columna: no se avisa', !real.parseMetadata.warnings
     && !leer([2026, 11], [2026, 10], 'Netos').parseMetadata.warnings);
   assert('…y otro título en su lugar sí se avisa', /columna 14 .*"Bruto"/.test(leer([2026, 11], [2026, 10], 'Bruto').parseMetadata.warnings.join()));
@@ -351,6 +352,13 @@ const axtonRow = (o) => ({
   const r = correr([fila({ legajo: '1', cant: 80, imp: 80000, liq: LIQ_1RA })],
     [fila({ legajo: '1', cant: 90, imp: 108000, neto: 600000 })], { variacRows: real.parsedRows });
   assert('un aumento bien informado por Axton no es una diferencia', r.control.comparados === 1 && r.control.difs.length === 0);
+  const sinNeto = leer([2026, 11], [2026, 10], null);
+  assert('sin la columna Neto el reporte se lee y se avisa', par(sinNeto) === '1000,1200,M100,M200' && !('neto' in sinNeto.parsedRows[0])
+    && /no trae la columna Neto/.test(sinNeto.parseMetadata.warnings.join()));
+  const r2 = correr([fila({ legajo: '1', cant: 80, imp: 80000, liq: LIQ_1RA })],
+    [fila({ legajo: '1', cant: 90, imp: 108000, neto: 600000 })], { variacRows: sinNeto.parsedRows });
+  assert('…y el Neto no cuenta como diferencia', r2.control.comparados === 1 && r2.control.difs.length === 0);
+  assert('…pero el control no sale en verde: el Neto no se miró', summarizePopVariaciones(r2).semaforoFloor === 'warn' && /Neto no se comparó/.test(summarizePopVariaciones(r2).warnText));
 }
 
 // ── 9b. Verde sólo si se compararon todos ────────────────────────────────────

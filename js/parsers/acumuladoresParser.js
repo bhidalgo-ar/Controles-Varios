@@ -15,7 +15,7 @@ import { leerLibro } from '../utils/leerExcel.js';
 import { toNum } from '../utils/currency.js';
 import { amountReader, unreadableText } from './importesIlegibles.js';
 import { severalSheetsText } from './leerHoja.js';
-export { detectHeaders } from './nominaMaestra.js';
+import { esPaginaWebSinDatos, ERROR_XLS_WEB_AXTON } from './gtnGsmaParser.js';
 
 // Espacio duro (algunas celdas del export lo traen en vez de un espacio normal).
 const NBSP = String.fromCharCode(160);
@@ -51,19 +51,8 @@ const MAX_HEADER_ROW = 10;
  * @throws {Error} con mensaje en español si el archivo está vacío o le faltan columnas
  */
 export function parseAcumuladores(arrayBuffer) {
-  const workbook = leerLibro(arrayBuffer, { type: 'array', cellDates: false });
-  const sheet    = workbook.Sheets[workbook.SheetNames[0]];
-  if (!sheet) throw new Error('El archivo no tiene hojas.');
-
-  const rawRows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null });
+  const { workbook, sheetName, sheet, rawRows, headerRow } = leerCrudo(arrayBuffer);
   if (rawRows.length === 0) throw new Error('La hoja de Acumuladores esta vacia.');
-
-  const headersOf = row => (row || []).map(h => (h !== null ? String(h).trim() : ''));
-  const isHeaderRow = row => {
-    const idx = resolveColumns(headersOf(row));
-    return REQUIRED.every(field => idx[field] !== undefined);
-  };
-  const headerRow = Math.max(0, rawRows.slice(0, MAX_HEADER_ROW).findIndex(isHeaderRow));
   const headers = headersOf(rawRows[headerRow]);
   const colIdx  = resolveColumns(headers);
 
@@ -118,7 +107,7 @@ export function parseAcumuladores(arrayBuffer) {
   }
 
   const warnings = [
-    severalSheetsText(workbook, workbook.SheetNames[0]),
+    severalSheetsText(workbook, sheetName),
     allUnreadable.length > 0 && `El crudo trae ${unreadableText(allUnreadable)}.`,
   ].filter(Boolean);
 
@@ -132,7 +121,39 @@ export function parseAcumuladores(arrayBuffer) {
   };
 }
 
+/** Encabezados y muestra para la pantalla de confirmación, de la misma hoja que lee el parser. */
+export function detectHeaders(arrayBuffer) {
+  const { rawRows, headerRow } = leerCrudo(arrayBuffer);
+  return { headers: headersOf(rawRows[headerRow]), preview: rawRows.slice(headerRow + 1, headerRow + 4) };
+}
+
 // ── Helpers ───────────────────────────────────────────────────────────────────
+
+const headersOf = row => (row || []).map(h => (h !== null ? String(h).trim() : ''));
+
+/**
+ * La hoja del crudo y su fila de títulos. Los equipos suelen guardar adelante una tabla dinámica o una hoja vacía: se
+ * lee la primera hoja que tenga Legajo, Nro y Valor. Si ninguna los tiene, la primera, para decir qué encabezados trae.
+ */
+function leerCrudo(arrayBuffer) {
+  if (esPaginaWebSinDatos(arrayBuffer)) throw new Error(ERROR_XLS_WEB_AXTON);
+  const workbook = leerLibro(arrayBuffer, { type: 'array', cellDates: false });
+  if (!workbook.SheetNames.length) throw new Error('El archivo no tiene hojas.');
+  const esTitulo = row => {
+    const idx = resolveColumns(headersOf(row));
+    return REQUIRED.every(field => idx[field] !== undefined);
+  };
+  const leer = sheetName => {
+    const sheet = workbook.Sheets[sheetName];
+    const rawRows = XLSX.utils.sheet_to_json(sheet, { header: 1, defval: null });
+    return { workbook, sheetName, sheet, rawRows, headerRow: rawRows.slice(0, MAX_HEADER_ROW).findIndex(esTitulo) };
+  };
+  for (const sheetName of workbook.SheetNames) {
+    const hoja = leer(sheetName);
+    if (hoja.headerRow >= 0) return hoja;
+  }
+  return { ...leer(workbook.SheetNames[0]), headerRow: 0 };
+}
 
 function resolveColumns(headers) {
   const idx = {};

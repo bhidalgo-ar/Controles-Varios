@@ -537,6 +537,13 @@ const MAPPING = { period: '2026-05', legajoKeyMode: 'sin_ceros', contaDesglosada
   try { parseTotalesConcepto(new TextEncoder().encode(dosMeses).buffer); } catch (e) { error = e.message; }
   assert('un reporte de dos meses corta y lo dice', /trae 2 columnas "Importe", una por mes: bajalo de a un período/.test(error), error);
 
+  // Guardado en una sola fila de títulos, el mes queda pegado al nombre de la columna.
+  const conMes = parseTotalesConcepto(new TextEncoder().encode(html.replace('<th>Cantidad</th><th>Importe</th>', '<th>Cant 05/2026</th><th>Importe 05/2026</th>')).buffer);
+  assert('con el mes en el título de la columna ("Importe 05/2026") se lee igual', conMes.parsedRows[0].importe === '1.000,00' && conMes.parseMetadata.periodo === '2026-05');
+  const dosCant = parseTotalesConcepto(new TextEncoder().encode(html.replace('<th>Cantidad</th><th>Importe</th>', '<th>Cant 04/2026</th><th>Importe</th>')
+    .replace('</tr>', '<th>Cant 05/2026</th></TR>').replaceAll('</tr>', '<td>1</td></tr>')).buffer);
+  assert('dos columnas de cantidad por mes no lo frenan: la Contabilidad no usa la cantidad', dosCant.parsedRows[0].importe === '1.000,00');
+
   // El mismo reporte, guardado como .xlsx real: el subencabezado gana igual.
   const aoa = [
     ['EA: Cliente Inventado S.A. | Periodo: 05/2026 - 05/2026'],

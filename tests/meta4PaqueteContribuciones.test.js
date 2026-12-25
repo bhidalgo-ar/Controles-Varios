@@ -15,6 +15,7 @@ const { armarPaquete: _armarPaquete } = await import('./js/controls/meta4Paquete
 const {
   calcularContribuciones: _calcularContribuciones, NECESIDADES_CONTRIBUCIONES, TITULOS_CONTRIBUCIONES, PARAMETROS_CONTRIBUCIONES,
   COLUMNAS_CONTRIBUCIONES, MODA_MINIMA, aCentavosPar, ramasDeBase,
+  faltaEnElReporte,
 } = await import('./js/controls/meta4PaqueteContribuciones.js');
 const { PARAM_DEFS, parametroValido } = await import('./js/controls/meta4Parametros.js');
 const { leerCarga, PAQUETE_TABLAS, columnasFaltantes } = await import('./js/parsers/meta4PaqueteParser.js');
@@ -768,6 +769,23 @@ const alertados = (r) => [...new Set(r.filas.filter(f => f.alerta && f.legajo !=
   const r2 = correr(e2);
   assert('fijo que el legajo tenía el mes anterior y este mes no tiene (ART fija): para revisar',
     alertados(r2) === '4' && /lo tenía el mes anterior \(1\.971,00\) y este mes tiene pagas imputadas al mes sin el concepto/.test(delLegajo(r2, '4')[0].obs), r2.filas);
+
+  // Axton: si le falta a casi toda la nómina, puede ser que el reporte no traiga las contribuciones (D-201).
+  const e4 = escenario();
+  for (const l of e4.legs.slice(1)) e4.poner(l, NOV, { IMP_SCVO: null });
+  const enAxton = (esc) => calcularContribuciones(armarPaquete(esc.tablas()), '2026-11', [], { axton: true });
+  const sinSeguro = (res) => res.filas.filter(f => f.parte === 'Seguro de vida');
+  const r4 = enAxton(e4);
+  assert('en Axton, sin seguro de vida en casi toda la nómina: un aviso solo, y el control no sale en verde',
+    sinSeguro(r4).length === 1 && sinSeguro(r4)[0].legajo === '' && /^4 de 5 legajos sin seguro/.test(sinSeguro(r4)[0].obs)
+    && r4.fueraDeLegajo.some(t => /4 de 5 legajos sin seguro/.test(t)) && r4.conteos.alertas === 0, [sinSeguro(r4), r4.fueraDeLegajo]);
+  assert('…en Axton, si le falta a uno, se marca ese legajo', sinSeguro(enAxton(e)).map(f => f.legajo).join() === '4');
+  assert('…y en Meta4 se sigue marcando legajo por legajo', sinSeguro(correr(e4)).length === 4);
+  const e5 = escenario();
+  for (const l of e5.legs) e5.poner(l, NOV, { IMP_SCVO: null, ...(l === e5.legs[0] ? {} : { IMP_ART_FIJA: null }) });
+  const r5 = enAxton(e5), fijo = r5.filas.filter(f => /lo tenían el mes anterior y este mes no/.test(f.obs));
+  assert('…y si a casi todos les falta la ART fija que tenían el mes anterior, también es un aviso solo', fijo.length >= 1 && fijo.every(f => f.legajo === '') && !r5.filas.some(f => f.legajo && /sin el concepto/.test(f.obs)), r5.filas);
+  assert('…el corte es el 80 %, y un legajo solo no es «casi todos»', faltaEnElReporte(4, 5) && !faltaEnElReporte(3, 4) && !faltaEnElReporte(1, 1));
 
   e.poner('3', NOV, { IMP_SCVO: 650 });
   const r3 = correr(e);

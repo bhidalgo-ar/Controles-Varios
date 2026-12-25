@@ -643,6 +643,9 @@ function convenioAFecha(hist, f, sociedad) {
 
 const deTabla = (t) => `del ${t.nivel} ${t.id}`;
 const NIVEL_TXT = { empresa: 'empresa', sociedad: 'sociedad', convenio: 'convenio', sindicato: 'sindicato' };
+/** Si le falta a casi todos es que el reporte de Axton no lo trae, y no una falla de cada legajo (D-201). */
+export const faltaEnElReporte = (faltan, total) => faltan > 1 && faltan / total >= MODA_MINIMA;
+
 const origenTxt = (t) => `${NIVEL_TXT[t.nivel]} ${t.id}, desde ${t.desde || 'sin fecha'}`;
 
 // ── El control ──────────────────────────────────────────────────────────────
@@ -656,8 +659,11 @@ const origenTxt = (t) => `${NIVEL_TXT[t.nivel]} ${t.id}, desde ${t.desde || 'sin
  * `partes` dice, por cada parte del control, si corrió, si no aplica al cliente
  * (no lo liquida) o si no corrió (falta la tabla), con el motivo.
  * `sinComparables: true` cuando ningún legajo se pudo comparar.
+ *
+ * Con `axton`, si a casi toda la nómina le falta el seguro de vida obligatorio sale un aviso y no una alerta por
+ * legajo: el Tabulado de Axton trae las contribuciones sólo si el diseño las incluye (D-201).
  */
-export function calcularContribuciones(p, period, notasBase = []) {
+export function calcularContribuciones(p, period, notasBase = [], { axton = false } = {}) {
   const parametrosCliente = [];
   const b = armarBase(p, period);
   const pa = mesMas(period, -1);
@@ -819,9 +825,17 @@ export function calcularContribuciones(p, period, notasBase = []) {
     // 0. Fijo que el legajo tenía el mes anterior y este mes, con pagas imputadas al mes, no tiene. El seguro de
     // vida de un legajo liquidado en el mes sale más abajo (punto 4) y no se repite acá.
     if (!esPorcentaje) {
-      for (const l of [...ant.keys()].filter(y => !act.has(y)).sort(porLegajo)) {
-        if (!conPaga.has(l) || (scvo.includes(i) && b.liquidados.has(l))) continue;
-        legajos.add(l);
+      const conPagaAntes = [...ant.keys()].filter(y => conPaga.has(y) && !(scvo.includes(i) && b.liquidados.has(y)));
+      const faltan = conPagaAntes.filter(y => !act.has(y)).sort(porLegajo);
+      for (const l of faltan) legajos.add(l);
+      if (axton && faltaEnElReporte(faltan.length, conPagaAntes.length)) {
+        const cuantos = `${faltan.length} de ${plural(conPagaAntes.length, 'legajo', 'legajos')}`;
+        h(null, 'revisar', `${nom}: ${cuantos} lo tenían el mes anterior y este mes no: puede ser que los reportes no traigan las contribuciones, o que la mensual todavía no esté liquidada. No se marca legajo por legajo.`,
+          { ...base, quien: cuantos, clave: `falta-${i}` });
+        fueraDeLegajo.push(`${cuantos} sin ${nom}, que tenían el mes anterior (puede ser que el reporte no lo traiga)`);
+        faltan.length = 0;
+      }
+      for (const l of faltan) {
         h(l, 'revisar', `${nom}: lo tenía el mes anterior (${fmt(ant.get(l))}) y este mes tiene pagas imputadas al mes sin el concepto.`, { ...base, esperado: centavos(ant.get(l)) });
       }
     }
@@ -909,10 +923,21 @@ export function calcularContribuciones(p, period, notasBase = []) {
       // El seguro de otro mes pagado en éste (un ajuste) no es el del mes, si el legajo tiene pagas imputadas al mes.
       if (b.pm.some(k => k.leg === l && (!conPaga.has(l) || k.imput.slice(0, 7) === period) && scvo.some(i => b.val(k, i)))) continue;
       sinScvo.push(l);
-      h(l, 'real', `Sin seguro de vida obligatorio (${scvo.join(', ')}) en el mes.`, { parte: 'Seguro de vida', concepto: scvo.map(conNombre).join(', ') });
+    }
+    const extra = { parte: 'Seguro de vida', concepto: scvo.map(conNombre).join(', ') };
+    if (axton && faltaEnElReporte(sinScvo.length, b.liquidados.size)) {
+      const cuantos = `${sinScvo.length} de ${plural(b.liquidados.size, 'legajo', 'legajos')}`;
+      h(null, 'revisar', `${cuantos} sin seguro de vida obligatorio (${scvo.join(', ')}) en el mes: puede ser que los reportes no traigan las contribuciones, o que la mensual todavía no esté liquidada. `
+        + 'No se marca legajo por legajo: bajá el Totales de Concepto con las contribuciones y volvé a correrlo.', { ...extra, quien: cuantos });
+      fueraDeLegajo.push(`${cuantos} sin seguro de vida obligatorio (puede ser que el reporte no lo traiga)`);
+    } else {
+      for (const l of sinScvo) h(l, 'real', `Sin seguro de vida obligatorio (${scvo.join(', ')}) en el mes.`, extra);
     }
     for (const l of b.liquidados) legajos.add(l);
     parte('seguro_vida_falta', 'Seguro de vida obligatorio: quién no lo tiene', 'corrio', `${plural(b.liquidados.size, 'legajo liquidado', 'legajos liquidados')}, ${sinScvo.length} sin el concepto`);
+  } else if (axton) {
+    parte('seguro_vida_falta', 'Seguro de vida obligatorio: quién no lo tiene', 'no_corrio', 'los reportes no traen el concepto');
+    fueraDeLegajo.push('los reportes no traen el seguro de vida obligatorio (no se pudo controlar)');
   } else {
     parte('seguro_vida_falta', 'Seguro de vida obligatorio: quién no lo tiene', 'no_aplica', 'el cliente no liquida seguro de vida obligatorio (la base no tiene el concepto)');
   }
@@ -939,14 +964,17 @@ export function calcularContribuciones(p, period, notasBase = []) {
     notas.push('Legajos que ya tenían un valor distinto del resto el mes anterior y lo mantienen, y que SÍ tienen alerta en la parte sindical porque el concepto se liquidó con ese valor y no con el de la tabla '
       + `(ver la alerta del legajo): ${persistentesMarcados.join('; ')}.`);
   }
-  if (!scvo.length) notas.push('La base no tiene el concepto de seguro de vida obligatorio: no aplica.');
+  if (!scvo.length) {
+    notas.push(axton ? 'Los reportes no traen el concepto de seguro de vida obligatorio: bajá el Totales de Concepto con las contribuciones y volvé a correrlo.'
+      : 'La base no tiene el concepto de seguro de vida obligatorio: no aplica.');
+  }
 
   filas.sort((f, g) => (f.legajo === '') - (g.legajo === '') || porLegajo(f.legajo, g.legajo) || String(f.parte).localeCompare(String(g.parte)) || String(f.pago).localeCompare(String(g.pago)));
   const conAlerta = new Set(filas.filter(f => f.alerta && f.legajo !== '').map(f => f.legajo));
   // Un legajo con un hallazgo es un legajo mirado: la cuenta de "para revisar" nunca pasa la de evaluados.
   for (const l of conAlerta) legajos.add(l);
   const alertasSindical = filasSindical.filter(f => f.alerta).length;
-  const distintos = new Set(filas.filter(f => f.alerta && f.legajo !== '' && !f.sindical && !sinScvo.includes(f.legajo)).map(f => f.legajo)).size;
+  const distintos = new Set(filas.filter(f => f.alerta && f.legajo !== '' && !f.sindical && f.parte !== 'Seguro de vida').map(f => f.legajo)).size;
   notas.unshift(`${plural(mirados, 'concepto de contribuciones mirado', 'conceptos de contribuciones mirados')} en ${plural(legajos.size, 'legajo', 'legajos')}; `
     + `${plural(cambiosGenerales, 'cambio general', 'cambios generales')}, ${plural(distintos, 'legajo', 'legajos')} con alícuota o fijo distinto`
     + `${scvo.length ? `; ${sinScvo.length} sin seguro de vida obligatorio` : ''}`

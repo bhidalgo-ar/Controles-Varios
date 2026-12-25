@@ -224,6 +224,11 @@ const ENC = ['Legajo', 'Centro de Costo', 'Sector Interno', 'Cal. Profesional', 
     assert(`un Totales de dos meses corta, con la segunda columna "${otra}": no se elige una`, /trae 2 columnas "Importe", una por mes/.test(msg));
   }
 
+  const delMes = parseTotalesConceptoAsiento(aBuffer([ENC.map(h => (h === 'Importe' ? 'Importe 11/2026' : h)),
+    ['1', '2', 'Ventas', 'Analista', '100', 'Sueldo', '1000', 'Sueldos', '511000', 'Sueldos a pagar', '211000', '']]));
+  assert('con el mes en el título de la columna ("Importe 11/2026") se lee igual, y de ahí sale el período',
+    Number(delMes.parsedRows[0].importe) === 1000 && delMes.parseMetadata.periodo === '2026-11');
+
   const sinLegajo = parseTotalesConceptoAsiento(aBuffer([
     ENC,
     ['1', '2', 'Ventas', 'Analista', '100', 'Sueldo', '1000', 'Sueldos', '511000', 'Sueldos a pagar', '211000', 'Mensual'],
