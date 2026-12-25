@@ -293,9 +293,31 @@ const santander = (ds, { cola = true, cant = ds.length, total = null, nombre = '
   const sobraYfalta = calcularAcreditacion(paquete([fila('1', '2026-11-13', 'IMP_NETO', 1000), fila('1', P28, 'IMP_NETO', 1500)], { legs: [1] }), PERIODO, [],
     [archivo('q1.txt', [cred(1, 600), cred(1, 400), cred(1, 300)]), archivo('mes.txt', [cred(1, 1200)])]);
   assert('lo que sobró en una quincena no completa la otra paga: se marca', sobraYfalta.conteos.alertas === 1, delLegajo(sobraYfalta, 1));
-  const unoYuno = calcularAcreditacion(paquete([fila('1', '2026-11-13', 'IMP_NETO', 500), fila('1', P28, 'IMP_NETO', 1000)], { legs: [1] }), PERIODO, [], [santander([[1, 450], [1, 550]])]);
-  assert('dos pagas y dos renglones que suman una de ellas: son dos importes distintos, no una cuenta partida',
+  const unoYuno = calcularAcreditacion(paquete([fila('1', '2026-11-13', 'IMP_NETO', 500), fila('1', P28, 'IMP_NETO', 1000)], { legs: [1] }), PERIODO, [], [santander([[1, 450, { fecha: '20261127' }], [1, 550, { fecha: '20261127' }]])]);
+  assert('dos pagas y dos renglones que suman una de ellas, sin la fecha de ninguna: son dos importes distintos, no una cuenta partida',
     delLegajo(unoYuno, 1).length === 2 && delLegajo(unoYuno, 1).every(f => f.alerta && f.diferencia !== null), delLegajo(unoYuno, 1));
+  // La del 28 vino en dos partes con su fecha y la del 13 todavía no se pagó: falta una, no hay dos importes mal (D-204).
+  const deDosLegs = (r1, r2) => calcularAcreditacion(paquete([fila('1', '2026-11-13', 'IMP_NETO', 500), fila('1', P28, 'IMP_NETO', 1000), fila('2', '2026-11-13', 'IMP_NETO', 700)], { legs: [1, 2] }), PERIODO, [],
+    [santander([[1, r1], [1, r2]], { nombre: 'mes.txt' }), santander([[2, 700, { fecha: '20261113' }]], { nombre: 'q1.txt' })]);
+  const enPartes = delLegajo(deDosLegs(450, 550), 1);
+  assert('dos renglones con la fecha de una paga que la suman justo son esa paga; la otra queda sin acreditar',
+    enPartes.length === 2 && enPartes.some(f => f.pago === P28 && !f.alerta && f.acreditado === 1000 && /Cuenta partida/.test(f.obs)) && enPartes.some(f => f.pago === '2026-11-13' && f.alerta && /sin acreditación/.test(f.obs)), enPartes);
+  const enDosDias = (otra) => delLegajo(calcularAcreditacion(paquete([fila('1', '2026-11-13', 'IMP_NETO', 1000), fila('1', P28, 'IMP_NETO', 700), fila('2', P28, 'IMP_NETO', 800)], { legs: [1, 2] }), PERIODO, [],
+    [santander([[1, 450, { fecha: '20261113' }]], { nombre: 'anticipo.txt' }), santander([[1, 550, { fecha: otra }]], { nombre: 'sac.txt' }), santander([[2, 800]], { nombre: 'mes.txt' })]), 1);
+  assert('…también si una parte se depositó otro día, en el que no hay ninguna paga (el aguinaldo del 13, acreditado el 18)',
+    enDosDias('20261118').some(f => f.pago === '2026-11-13' && !f.alerta && f.acreditado === 1000) && enDosDias('20261118').some(f => f.pago === P28 && f.alerta && f.acreditado === null), enDosDias('20261118'));
+  assert('…pero si la otra lleva la fecha de la otra paga, son dos importes distintos', enDosDias('20261128').length === 2 && enDosDias('20261128').every(f => f.alerta && f.diferencia !== null), enDosDias('20261128'));
+  // Las partes no son de otra paga: ni por la fecha ni por el importe de una de octubre. Y sin fecha no se juntan.
+  const conOctubre = (netoOct, archivo2) => delLegajo(calcularAcreditacion(paquete([fila('1', '2026-10-28', 'IMP_NETO', netoOct), fila('1', '2026-11-13', 'IMP_NETO', 1000), fila('1', P28, 'IMP_NETO', 700), fila('2', P28, 'IMP_NETO', 800)], { legs: [1, 2] }), PERIODO, [],
+    [santander([[1, 450, { fecha: '20261113' }]], { nombre: 'anticipo.txt' }), archivo2, santander([[2, 800]], { nombre: 'mes.txt' })]), 1);
+  const sinJuntar = (fs) => !fs.some(f => /Cuenta partida/.test(f.obs)) && fs.some(f => f.alerta);
+  const el = (fecha) => santander([[1, 550, { fecha }]], { nombre: 'sac.txt' });
+  assert('…con una paga de octubre que no tiene nada que ver, se juntan', conOctubre(600, el('20261118')).some(f => /Cuenta partida/.test(f.obs)), conOctubre(600, el('20261118')));
+  assert('…si la otra lleva la fecha de la paga de octubre, no', sinJuntar(conOctubre(600, el('20261028'))), conOctubre(600, el('20261028')));
+  assert('…si coincide con el neto de octubre, tampoco: puede ser un pago repetido', sinJuntar(conOctubre(550, el('20261118'))), conOctubre(550, el('20261118')));
+  assert('…y si el archivo no trae fecha, tampoco', sinJuntar(conOctubre(600, archivo('sac.txt', [cred(1, 550)]))), conOctubre(600, archivo('sac.txt', [cred(1, 550)])));
+  const noSuman = delLegajo(deDosLegs(450, 549), 1);
+  assert('…y si no la suman, siguen siendo dos importes distintos', noSuman.length === 2 && noSuman.every(f => f.alerta && f.diferencia !== null), noSuman);
   const demas = delLegajo(calcularAcreditacion(paquete(ACUM, { datos }), PERIODO, [], [santander([[1, 1000], [2, 2000], [3, 1500], [3, 1500, mitad], [3, 1500]])]), 3);
   assert('una mitad repetida: la paga cierra con dos y el renglón de más se marca', demas.filter(f => !f.alerta && f.acreditado === 3000).length === 1 && demas.filter(f => f.alerta && f.acreditado === 1500).length === 1, demas);
 }

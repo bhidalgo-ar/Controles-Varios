@@ -969,6 +969,8 @@ compara contra el archivo que se le manda al banco (uno o varios: quincenas, var
   importes distintos (hallazgo con la diferencia). Lo que sobra se busca en pagas de otros meses ("¿pago repetido
   o de otro mes?"; cada paga explica un solo renglón). **Esa búsqueda, y el legajo "que está en la base", miran
   sólo las pagas desde dos meses antes del período, igual que el script.**
+  **[cambió el 25/12/2026: con tantos renglones como pagas (o menos), antes de tomarlos como importes distintos se prueba si son
+  las partes de una sola, por fecha y suma justa; ver D-204]**
 - CBU del renglón, sólo en las posiciones que trae el archivo, contra los vigentes del legajo a la fecha de pago
   (`datos_pago`). Acreditado en la cuenta en dólares (forma de pago con `$`) es un hallazgo. El CBU nunca se
   muestra entero: últimos 4 dígitos y en qué posiciones difiere.
