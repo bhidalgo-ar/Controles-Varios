@@ -243,7 +243,7 @@ const impuesto = (forms, zips) => correr('m4p_ganancias_impuesto', [control(form
 }
 
 // ── SIRADIG: la Consulta Formulario 572 ─────────────────────────────────────
-const CODIGOS = ['2B2', '2C', '2D', '2F1', '2F2', '2F3', '2F6', '2F7', '2F8', '2F9', '2F10', '2F11', '2F12', '2F13', '2F14', '2F15', '2F16', '2F17', '2F18', '2F19', '2F20', '2F21', '4', '1B1', '1B6', '1B7', '9A', '9C'];
+const CODIGOS = ['2B2', '2C', '2D', '2F1', '2F2', '2F3', '2F5', '2F6', '2F7', '2F8', '2F9', '2F10', '2F11', '2F12', '2F13', '2F14', '2F15', '2F16', '2F17', '2F18', '2F19', '2F20', '2F21', '4', '1B1', '1B6', '1B7', '9A', '9C'];
 const consulta = (filas) => ({ name: 'f572.xlsx', bytes: xlsx([
   ['Legajo', 'Registros', null, null, null, null, null, null, ...CODIGOS.map(c => `Descripción ${c}`)],
   [null, 'Apellido y Nombre', 'CUIL', 'Ingreso', 'Egreso', 'Año', 'Presentación', 'Número', ...CODIGOS],
@@ -259,6 +259,8 @@ const consulta = (filas) => ({ name: 'f572.xlsx', bytes: xlsx([
   assert('lo que coincide no se marca, y la diferencia dice rubro e importes', r.marcadas.length === 1 && r.marcadas[0].legajo === '2' && r.marcadas[0].arca === 240000 && r.marcadas[0].meta4 === 100000, r.marcadas);
   assert('quien no presentó ni tiene nada cargado no cuenta', r.res.conteos.evaluados === 2, r.res.conteos);
   assert('los textos hablan de Axton', !JSON.stringify(r.res.filas.map(f => f.obs)).includes('Meta4'), r.res.filas);
+  const caja = correr('m4p_siradig', [consulta([[1, '05/11/2026', { '2F5': 600000 }]])], { zips: zip([xml(1, { ded: [[99, 50000]] })]) });
+  assert('la caja profesional (99) que Axton guarda en el 2F5 coincide', caja.marcadas.length === 0 && caja.res.conteos.evaluados === 1, caja.marcadas);
   const nueva = correr('m4p_siradig', [consulta([[1, '01/10/2026', {}]])], { zips: zip([xml(1, { nro: 2 })]) });
   assert('una presentación más nueva que la cargada: falta importarla, sin inventar una fecha de importación', nueva.marcadas.length === 1 && /Falta importar la última/.test(nueva.marcadas[0].obs) && !/FALTA:/.test(nueva.marcadas[0].obs), nueva.marcadas);
   const viejo = consulta([[1, '05/11/2026', {}]]);

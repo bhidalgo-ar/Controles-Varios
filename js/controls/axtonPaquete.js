@@ -572,6 +572,8 @@ export function evaluarAxton(controlId, { armado, carga, paquete, period, archiv
   const e = evaluarNecesidades(controlId, { ...carga, sistema: 'axton' }, paquete, period, archivos);
   if (!['listo', 'listo_con_menos'].includes(e.estado)) return e;
   const sinMirar = salvedadesAxton(controlId, armado, period, e.sinMirar);
+  const noDicen = nec.archivos.includes('acreditacion') ? (archivos.acreditacion || []).filter(a => a.mes === null).map(a => a.nombre) : [];
+  if (noDicen.length) sinMirar.push(`no comprueba que el listado sea de ${mesTxt(period)}: ${lista(noDicen)} no dice${noDicen.length > 1 ? 'n' : ''} de qué mes es`);
   return { ...e, estado: sinMirar.length ? 'listo_con_menos' : 'listo', sinMirar };
 }
 

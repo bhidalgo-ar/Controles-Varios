@@ -76,6 +76,8 @@ export function reconocerReporte(rows) {
     const tiene = (...xs) => xs.every(x => h.includes(x));
     if (tiene('grupo', 'nro', 'concepto')) return { reporte: 'totales', encontrado: h };
     if (tiene('fecha acreditacion', 'cbu') || tiene('neto a acreditar', 'cbu')) return { reporte: 'acreditacion', encontrado: h };
+    // El mismo listado bajado en grilla: los encabezados salen pegados.
+    if (tiene('apellidoynombre', 'netoacreditar', 'cbancbu')) return { reporte: 'acreditacion', encontrado: h };
     if (h.some(x => /^\d+ ?- ?\S/.test(x)) && tiene('neto')) return { reporte: 'tabulado', encontrado: h };
     // El listado de acreditación con el diseño corto: sin el detalle del movimiento, con la fecha de pago.
     if (tiene('apellido y nombre', 'neto', 'cbu') && h.some(x => FECHA_DEL_LISTADO.includes(x))) return { reporte: 'acreditacion', encontrado: h };
@@ -134,7 +136,7 @@ function mesDelListado(rows) {
     for (const f of col < 0 ? [] : rows.slice(desde + 1)) { const m = leer(f?.[col]); if (m) cuenta.set(m, (cuenta.get(m) || 0) + 1); }
     return [...cuenta].sort((x, y) => y[1] - x[1])[0]?.[0] ?? null;
   };
-  return masVisto(enc.indexOf('periodo'), (v) => mesEscrito(...String(v ?? '').trim().split(/\s+/)))
+  return masVisto(enc.findIndex(h => h === 'periodo' || h === 'prdnombre'), (v) => mesEscrito(...String(v ?? '').trim().split(/\s+/)))
     ?? masVisto(enc.findIndex(h => FECHA_DEL_LISTADO.includes(h)), (v) => aIso(v)?.slice(0, 7));
 }
 

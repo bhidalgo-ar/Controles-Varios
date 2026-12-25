@@ -319,15 +319,18 @@ function columnaImporte(enc, hoja) {
 const esListadoAxton = (enc, axton) => (enc.includes('procesado en movimiento') && enc.includes('fecha acreditacion'))
   || (axton && enc.includes('cbu') && ((enc.includes('apellido y nombre') && enc.includes('neto')) || (enc.includes('persona') && enc.includes('neto a acreditar'))));
 
+/** El mismo listado bajado en grilla trae los encabezados pegados: cómo se llaman en el otro diseño. Vale sólo con el Paquete de Axton. */
+const DE_LA_GRILLA = { netoacreditar: 'neto a acreditar', cbancbu: 'cbu', apellidoynombre: 'persona' };
+
 /** Una hoja del Excel: sus acreditaciones, o null si no tiene los encabezados (lo primero que trae se suma a `vistos`). */
 function leerHojaExcel(ws, hoja, vistos, axton) {
   const aoa = globalThis.XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, defval: null });
   for (let i = 0; i < Math.min(aoa.length, 30); i++) {
-    const enc = Array.from(aoa[i] || [], normTxt);
+    const enc = Array.from(aoa[i] || [], h => (axton && DE_LA_GRILLA[normTxt(h)]) || normTxt(h));
     const col = (clave) => enc.findIndex(h => h.split(' ').includes(clave));
     const cLeg = col('legajo'), cCuil = col('cuil'), cCbu = col('cbu');
     const cImp = cLeg < 0 && cCuil < 0 ? -1 : columnaImporte(enc, hoja);
-    if (cImp < 0) { if (enc.some(Boolean) && vistos.length < 3) vistos.push(enc.filter(Boolean).slice(0, 6).join(', ')); continue; }
+    if (cImp < 0) { if (enc.some(Boolean) && vistos.length < 3) vistos.push(aoa[i].map(normTxt).filter(Boolean).slice(0, 6).join(', ')); continue; }
     // El listado de acreditación de Axton (contacred) deja el neto en blanco cuando el recibo da cero: no hay nada
     // que acreditar. Sólo ahí el renglón se saltea, y se avisa. Si ese recibo tenía neto, sale igual: queda una paga sin acreditar.
     const esContacred = esListadoAxton(enc, axton);
