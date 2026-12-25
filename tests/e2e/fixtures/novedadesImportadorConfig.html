@@ -1,0 +1,41 @@
+<!doctype html>
+<!-- Fixture de tests/e2e/novedadesImportador.spec.js — NO es una pantalla de la app.
+     Monta el panel del Paso 2 del importador de novedades con una planilla que trae la plata sin signo pesos, un cero en
+     cada celda sin novedad y una columna sin código, más el importador ya armado (D-176). Datos 100% inventados. -->
+<html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="../../../css/tokens.css">
+<link rel="stylesheet" href="../../../css/base.css">
+<link rel="stylesheet" href="../../../css/components.css">
+</head><body>
+<div style="max-width:900px;width:100%;min-width:0;box-sizing:border-box;margin:0 auto;padding:16px;"><div id="host"></div></div>
+<script type="module">
+import { renderNovedadesImportadorConfigEditor } from '../../../js/ui/novedadesImportadorConfigEditor.js';
+
+const celda = (legajo, codigo, cantidad, importe = null) => ({ legajo, codigo, cantidad, importe });
+const novRows = [
+  celda('1', '1000', 900000), celda('2', '1000', 800000),
+  celda('1', '1100', 4),      celda('2', '1100', 0),
+  celda('1', '520400', 50000), celda('2', '520400', 70000),
+];
+const f2Rows = [
+  celda('1', '1100', 4), celda('1', '520400', 1, 50000), celda('2', '520400', 1, 70000),
+  celda('1', '1210', 3), celda('2', '1210', 5), celda('3', '1210', 7),
+];
+const meta = {
+  unidadOrganizativa: { numero: '1', nombre: 'AGUAS Y GASEOSAS' }, noParseables: [],
+  columnas: [
+    { col: 2, letra: 'C', codigo: '1000',   rotulo: 'Básico (Indicar Nuevos Valores)', celdasCargadas: 2 },
+    { col: 3, letra: 'D', codigo: '1100',   rotulo: 'Horas Extras 50% (Informar Cantidad)', celdasCargadas: 2 },
+    { col: 4, letra: 'E', codigo: '520400', rotulo: 'Adicional Función', celdasCargadas: 2 },
+  ],
+  columnasSinCodigo: [{ col: 5, letra: 'F', rotulo: 'Horas nocturnas', celdasCargadas: 3 }],
+  celdasSinCodigo: [['1', 3], ['2', 5], ['3', 7]].map(([legajo, cantidad]) => ({ legajo, rotulo: 'Horas nocturnas', cantidad, importe: null, col: 5, letraCol: 'F' })),
+};
+
+window.__config = null;
+renderNovedadesImportadorConfigEditor(document.getElementById('host'), {
+  meta, novRows, f2Rows, onChange: (c) => { window.__config = c; },
+});
+window.__listo = true;
+</script>
+</body></html>

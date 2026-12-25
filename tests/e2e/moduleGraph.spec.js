@@ -32,6 +32,7 @@ test('el wizard y la ficha cargan juntos en un navegador real, sin ciclo de mód
   // depende de qué Tabulados estén cargados).
   // El de `novedades_importador` se sumó con el generador de importador de
   // novedades: cargar la planilla cambia lo que ofrece su panel de conceptos.
+  // Su `f2Armado` se sumó con la propuesta que sale del importador ya armado (D-176).
   // Los 2 de `novedades_liquidacion` se sumaron con el cruce contra la
   // liquidación: su panel depende del importador Y del Tabulado cargados.
   // El `rend` de `rend_vs_asiento` se sumó con los legajos en otra área (D-103).
@@ -41,7 +42,7 @@ test('el wizard y la ficha cargan juntos en un navegador real, sin ciclo de mód
   expect(r.specs).toEqual([
     'control_netos.tab2', 'control_netos.tab3',
     'gtn_gsma.tabAxton',
-    'novedades_importador.novedades',
+    'novedades_importador.f2Armado', 'novedades_importador.novedades',
     'novedades_liquidacion.importador', 'novedades_liquidacion.tabAxton',
     'pop_variaciones.tab_act', 'pop_variaciones.tab_prev',
     'rend_vs_asiento.conta', 'rend_vs_asiento.rend', 'variaciones_conceptos.tab_prev', 'variaciones_sueldos.tab_prev',

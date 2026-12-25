@@ -170,7 +170,8 @@ for (const [controlId, ctrl] of Object.entries(CONTROL_REGISTRY)) {
 // puede mostrar.
 // El de `novedades_importador` se sumó con el generador de importador de
 // novedades (D-070): las columnas de la planilla cargada son lo que el panel de
-// conceptos del Paso 2 ofrece resolver, así que cargarla cambia ese panel.
+// conceptos del Paso 2 ofrece resolver, así que cargarla cambia ese panel. El `f2Armado` del mismo control, porque con el
+// importador ya armado el panel propone qué hacer con cada concepto (D-176).
 // Los 2 de `novedades_liquidacion` se sumaron con el cruce contra la liquidación:
 // su panel lista los conceptos del importador cargado y marca cuáles tienen
 // columna propia en el Tabulado cargado, así que cargar cualquiera de los dos
@@ -181,8 +182,8 @@ for (const [controlId, ctrl] of Object.entries(CONTROL_REGISTRY)) {
 // asignaciones del Paso 2 lista los conceptos del Tabulado cargado.
 // Los 2 de `control_netos` son los Tabulados de la segunda y la tercera empresa: el
 // panel lista sus legajos con perfil de jubilado y pide el nombre de cada empresa.
-assert(`redibujan el paso o tienen hueco propio exactamente los 12 declarados (hoy: ${specsDeclarados.sort().join(', ')})`,
-  specsDeclarados.sort().join(', ') === 'control_netos.tab2, control_netos.tab3, gtn_gsma.tabAxton, novedades_importador.novedades, '
+assert(`redibujan el paso o tienen hueco propio exactamente los 13 declarados (hoy: ${specsDeclarados.sort().join(', ')})`,
+  specsDeclarados.sort().join(', ') === 'control_netos.tab2, control_netos.tab3, gtn_gsma.tabAxton, novedades_importador.f2Armado, novedades_importador.novedades, '
     + 'novedades_liquidacion.importador, novedades_liquidacion.tabAxton, '
     + 'pop_variaciones.tab_act, pop_variaciones.tab_prev, '
     + 'rend_vs_asiento.conta, rend_vs_asiento.rend, variaciones_conceptos.tab_prev, variaciones_sueldos.tab_prev');

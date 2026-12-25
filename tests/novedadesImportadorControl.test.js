@@ -27,7 +27,7 @@ const { parseExpNov, mergeExpNov } = await import('./js/parsers/expNovParser.js'
 const {
   runNovedadesImportador, summarizeNovedadesImportador,
   buildF2Aoa, celdaF2, normalizarRotulo, DEFAULT_NOVEDADES_CONFIG,
-  chequeosDelArmado, f2FileName,
+  chequeosDelArmado, f2FileName, sugerirSegunArmado, columnasConDatos,
 } = await import('./js/controls/novedadesImportador.js');
 const { CONTROL_REGISTRY } = await import('./js/controls/registry.js');
 const { sugerirCodigo } = await import('./js/ui/novedadesImportadorConfigEditor.js');
@@ -284,16 +284,18 @@ const conSinCodigo = [
 
   assert('el F2 lleva la metadata de la UO en la fila 1',
     aoa[0][0] === 'Unidad Organizativa' && aoa[0][1] === '1132' && aoa[0][2] === 'PLANTA NORTE');
-  assert('el encabezado del F2 son Legajo, Apellido y Nombres y un código por concepto',
-    aoa[1][0] === 'Legajo' && aoa[1][1] === 'Apellido y Nombres'
-    && aoa[1].slice(2).join(',') === '1000,1100,2500');
+  assert('la fecha va después de su etiqueta, como en el que baja Axton', aoa[0][3] === 'Fecha' && aoa[0][4] === '20/08/2026');
+  assert('el encabezado del F2 son las nueve columnas fijas de Axton y un código por concepto, como número',
+    aoa[1].slice(0, 9).join() === 'Legajo,LNodNro,Apellido y Nombres,Cliente,U.O. Cliente,Sueldo,Fecha Ingreso,Fecha Egreso,Fecha Ultimo Pago'
+    && JSON.stringify(aoa[1].slice(9)) === '[1000,1100,2500]');
   assert('el F2 NO lleva fila de nombres en criollo: los de SIASA y Merz traen sólo códigos',
-    aoa[2][0] === '1');
+    aoa[2][0] === 1 && aoa[2][2] === 'Sanguinetti');
   assert('la celda que no tenía novedad sale vacía en el F2, no en cero',
-    aoa[2][4] === null && aoa[3][4] === 0);
+    aoa[2][11] === null && aoa[3][11] === 0);
   assert('el F2 tiene una fila por legajo', aoa.length === 4);
-  assert('el legajo sale al F2 tal como lo escribió el cliente, sin normalizar',
-    aoa[2][0] === '1');
+  const conCeros = buildF2Aoa(correr([['Legajo', 'Apellido y Nombres', '1000'], ['007', 'Urzi', 1], ['12-B', 'Datolo', 1]]));
+  assert('el legajo sale al F2 tal como lo escribió el cliente: el que perdería un cero o una letra va como texto',
+    conCeros[2][0] === '007' && conCeros[3][0] === '12-B');
 
   // Y ahora la vuelta: el lector tiene que sacar los mismos valores.
   const { parsedRows: leidas } = parseExpNov(xlsxDe(aoa, 'HidalgoExpNov_1132_2'));
@@ -607,6 +609,167 @@ const conSinCodigo = [
   const sinUo = juntas([convenio, leer('sinuo.xlsx', [['Legajo', 'Apellido y Nombres', '1100'], ['5', 'Urzi', 1]])]);
   assert('la planilla sin unidad se nombra en los chequeos',
     chequeosDelArmado(sinUo).some(c => !c.ok && /sinuo\.xlsx/.test(c.detail || '')));
+}
+
+// ── Qué hacer con cada concepto: plata sin signo pesos, ceros y lo que no va (D-176) ──
+
+{
+  const { semaforoTierOf } = await import('./js/controls/semaforo.js');
+  // Como la planilla de SIASA: un cero en cada celda sin novedad, la plata como número suelto y conceptos que no van.
+  const aoa = [
+    ['Unidad Organizativa', '1', 'A'], [null, null, 'Básico', 'Horas', 'Adicional', 'Horas nocturnas', 'Licencia por ART', 'DESDE'],
+    ['Legajo', 'Apellido y Nombres', '1000', '1100', '520400', null, null, 'Inicio'],
+    ['1', 'Sanguinetti', 900000, 4, 50000, 3, 0, 0], ['2', 'Falcioni', 800000, 0, 0, 5, 0, new Date(2026, 6, 1)], ['3', 'Erviti', 700000, 2.5, 70000, 7, 0, 0],
+  ];
+  const { parsedRows, parseMetadata } = parseExpNov(xlsxDe(aoa));
+  const f2 = parseExpNov(xlsxDe([['Unidad Organizativa', '1', 'A'], ['Legajo', 'Apellido y Nombres', '1100', '520400', '1210'],
+    ['1', 'Sanguinetti', 4, '1$50000', 3], ['2', 'Falcioni', null, null, 5], ['3', 'Erviti', 2.5, '1$70000', 7]]));
+  const con = (config, armado = true) => runNovedadesImportador(parsedRows, [], {
+    period: '2026-07', novedadesMeta: parseMetadata, novedadesConfig: { ...DEFAULT_NOVEDADES_CONFIG(), ...config },
+    ...(armado ? { f2ArmadoRows: f2.parsedRows, f2ArmadoMeta: f2.parseMetadata } : {}),
+  });
+
+  const sin = con({}, false);
+  assert('un número grande sin signo pesos y sin declarar se avisa: viajaría como miles de horas',
+    sin.parecenPlata.map(c => c.codigo).join() === '1000,520400' && semaforoTierOf(summarizeNovedadesImportador(sin), 2) !== 'ok');
+  assert('…y si el analista dice que es una cantidad, no se avisa más',
+    con({ tratamiento: { 1000: 'cantidad', 520400: 'cantidad' } }).parecenPlata.length === 0);
+  assert('sin declarar nada, un cero viaja como siempre', celdaF2(sin.filas[1].valores.get('1100')) === 0);
+
+  const s = sugerirSegunArmado(parsedRows, parseMetadata, f2.parsedRows, String);
+  assert('el importador ya armado dice qué es plata', s.importe.join() === '520400');
+  assert('…qué no va, aunque sea una columna de fechas', s.noVa.slice().sort().join() === '1000,Inicio');
+  assert('…qué concepto es la columna sin código', s.codigos.length === 1 && s.codigos[0].rotulo === 'Horas nocturnas' && s.codigos[0].codigo === '1210');
+  assert('…y que los ceros no son novedades', s.cerosNoVan === true);
+  const f2ConCero = parseExpNov(xlsxDe([['Unidad Organizativa', '1', 'A'], ['Legajo', 'Apellido y Nombres', '1100'], ['1', 'Sanguinetti', 0]]));
+  assert('si el armado lleva ceros, no lo propone', !sugerirSegunArmado(parsedRows, parseMetadata, f2ConCero.parsedRows, String)?.cerosNoVan);
+  assert('sin importador armado no propone nada', sugerirSegunArmado(parsedRows, parseMetadata, [], String) === null);
+
+  const cfg = {
+    tratamiento: { ...Object.fromEntries(s.importe.map(c => [c, 'importe'])), ...Object.fromEntries(s.noVa.map(c => [c, 'no_va'])) },
+    codigoPorRotulo: { [normalizarRotulo('Horas nocturnas')]: '1210' }, cerosNoVan: true,
+  };
+  const r = con(cfg);
+  assert('con lo propuesto, el importador sale igual al que se armó a mano',
+    r.contra.coincide.length === 7 && r.contra.difiere.length + r.contra.soloGenerado.length + r.contra.soloArmado.length === 0);
+  assert('la plata sale como 1$importe', celdaF2(r.filas[0].valores.get('520400')) === '1$50000');
+  assert('lo que no va y los ceros se informan, y no son un problema',
+    r.conceptosQueNoVan.map(c => `${c.codigo}:${c.celdas}`).join() === '1000:3,Inicio:0' && r.conceptosQueNoVan[1].ilegibles === 1 && r.summary.cerosQueNoVan > 0
+    && r.afuera.length === 0 && semaforoTierOf(summarizeNovedadesImportador(r), 2) === 'ok');
+  assert('una columna sin código con puros ceros está vacía', columnasConDatos(parseMetadata, cfg).every(c => c.rotulo !== 'Licencia por ART')
+    && columnasConDatos(parseMetadata, {}).some(c => c.rotulo === 'Licencia por ART'));
+  assert('una novedad ya escrita como cantidad$importe no se toca',
+    celdaF2(correr([['Legajo', 'Apellido y Nombres', '1000'], ['1', 'Urzi', '2$500']], { config: { tratamiento: { 1000: 'importe' } } }).filas[0].valores.get('1000')) === '2$500');
+
+  assert('lo leído es lo que entra más lo que no va a propósito',
+    r.summary.celdasLeidas === r.summary.celdasEnF2 + r.summary.celdasQueNoVan + r.summary.cerosQueNoVan);
+
+  const vieja = { ...r, conceptosQueNoVan: undefined, parecenPlata: undefined, summary: { ...r.summary, parecenPlata: undefined, cerosQueNoVan: undefined } };
+  assert('una corrida guardada antes de esto se resume igual', semaforoTierOf(summarizeNovedadesImportador(vieja), 2) === 'ok'
+    && !/undefined|NaN/.test(JSON.stringify(summarizeNovedadesImportador(vieja))));
+}
+
+// ── Lo que encontró la auditoría de D-176 ─────────────────────────────────────
+
+{
+  const { semaforoTierOf } = await import('./js/controls/semaforo.js');
+  const H = ['Legajo', 'Apellido y Nombres'];
+  const leer = (filas) => parseExpNov(xlsxDe(filas));
+  const correrCon = (nov, config, f2 = null) => runNovedadesImportador(nov.parsedRows, [], {
+    period: '2026-07', novedadesMeta: nov.parseMetadata, novedadesConfig: { ...DEFAULT_NOVEDADES_CONFIG(), uoNro: '1', ...config },
+    ...(f2 ? { f2ArmadoRows: f2.parsedRows, f2ArmadoMeta: f2.parseMetadata } : {}),
+  });
+  const sugerir = (nov, f2, config = {}) => sugerirSegunArmado(nov.parsedRows, nov.parseMetadata, f2.parsedRows, String, { f2Meta: f2.parseMetadata, config });
+
+  // Una columna sin código, resuelta por nombre a un concepto que no va: antes desaparecía sin aviso.
+  const porNombre = leer([[null, null, 'Horas', 'Bono extra'], [...H, '1100', null], ['1', 'Silva', 4, 50000], ['2', 'Urzi', 2, 70000]]);
+  const bono = correrCon(porNombre, { codigoPorRotulo: { 'BONO EXTRA': '1000' }, tratamiento: { 1000: 'no_va' } });
+  assert('la columna resuelta por nombre a un concepto que no va se cuenta como dejada afuera',
+    bono.conceptosQueNoVan.map(c => `${c.codigo}:${c.celdas}`).join() === '1000:2' && bono.summary.celdasLeidas === 4 && bono.summary.celdasEnF2 === 2);
+  assert('…y si parece plata, también se avisa', correrCon(porNombre, { codigoPorRotulo: { 'BONO EXTRA': '1000' } }).parecenPlata[0]?.codigo === '1000');
+
+  // Plata en dos filas del mismo empleado: es un solo importe, no dos.
+  const dosFilas = leer([[...H, '520400'], ['1', 'Silva', 50000], ['1', 'Silva', 20000]]);
+  const sumada = correrCon(dosFilas, { tratamiento: { 520400: 'importe' } });
+  assert('dos celdas de plata del mismo legajo salen como 1$ la suma', celdaF2(sumada.filas[0].valores.get('520400')) === '1$70000');
+  assert('…y el importador cuadra', sumada.summary.cuadraImporte && sumada.summary.cuadraCantidad);
+  const mezcla = correrCon(leer([[...H, '520400'], ['1', 'Silva', '1$900'], ['1', 'Silva', 800]]), { tratamiento: { 520400: 'importe' } });
+  assert('con una celda ya escrita como cantidad$importe, la cantidad es la que trae esa',
+    celdaF2(mezcla.filas[0].valores.get('520400')) === '1$1700' && mezcla.summary.cuadraCantidad);
+  const f2Sumado = leer([[...H, '520400'], ['1', 'Silva', '1$70000']]);
+  assert('…y lo sugiere aunque la planilla lo traiga en dos filas', sugerir(dosFilas, f2Sumado)?.importe.join() === '520400');
+
+  // Lo ilegible: una fecha no es una novedad; un importe mal escrito, sí.
+  const malEscrito = leer([[...H, '1100', '1200'], ['1', 'Silva', 4, 'S/D'], ['2', 'Urzi', 2, '2$pend']]);
+  const f2Horas = leer([[...H, '1100'], ['1', 'Silva', 4], ['2', 'Urzi', 2]]);
+  assert('un concepto que sólo trae valores mal escritos no se propone como «no va»', sugerir(malEscrito, f2Horas) === null);
+  assert('…y si se marca igual, se dice cuántos no se pudieron leer',
+    correrCon(malEscrito, { tratamiento: { 1200: 'no_va' } }).conceptosQueNoVan[0].ilegibles === 2);
+
+  // Un importador armado que no cubre a esa gente no enseña nada.
+  const tres = leer([[...H, '1100', '1000'], ['1', 'Silva', 4, 0], ['2', 'Urzi', 2, 0], ['3', 'Datolo', 0, 900]]);
+  assert('el de otra unidad no dice que un concepto no va', sugerir(tres, leer([[...H, '2500'], ['8', 'Erviti', 5], ['9', 'Palacio', 6]])) === null);
+  assert('…ni uno al que le falta el empleado de ese concepto', !sugerir(tres, f2Horas)?.noVa.length);
+  assert('…pero sí uno que lo lista sin esa novedad', sugerir(tres, leer([[...H, '1100'], ['1', 'Silva', 4], ['2', 'Urzi', 2], ['3', 'Datolo', null]]))?.noVa.join() === '1000');
+
+  // Una sola contradicción alcanza para no proponer.
+  const suelta = leer([[...H, '1100'], ['1', 'Silva', 5], ['2', 'Urzi', 10]]);
+  assert('un importe distinto en el armado: no se propone como plata', !sugerir(suelta, leer([[...H, '1100'], ['1', 'Silva', '1$5'], ['2', 'Urzi', '10$4000']]))?.importe.length);
+  assert('…ni si el armado lleva otra cantidad', !sugerir(suelta, leer([[...H, '1100'], ['1', 'Silva', '3$5'], ['2', 'Urzi', '1$10']]))?.importe.length);
+  const conCeros = leer([[...H, '1100', '1200'], ['1', 'Silva', 5, 0], ['2', 'Urzi', 0, 0], ['3', 'Datolo', 4, 0]]);
+  assert('los ceros que el armado lleva como 1$0 son novedades', !sugerir(conCeros, leer([[...H, '1100', '1200'], ['1', 'Silva', 5, '1$0'], ['2', 'Urzi', null, null], ['3', 'Datolo', 4, null]]))?.cerosNoVan);
+  assert('…y un cero suelto no alcanza', !sugerir(leer([[...H, '1100'], ['1', 'Silva', 5], ['2', 'Urzi', 0]]), leer([[...H, '1100'], ['1', 'Silva', 5], ['2', 'Urzi', null]]))?.cerosNoVan);
+
+  // Qué código es una columna que no lo dice.
+  const conTotal = leer([[null, null, 'Horas', 'Suma total'], [...H, '1100', null], ['1', 'Silva', 4, 4], ['2', 'Urzi', 3, 3], ['3', 'Datolo', 2, 2]]);
+  const f2Tres = leer([[...H, '1100'], ['1', 'Silva', 4], ['2', 'Urzi', 3], ['3', 'Datolo', 2]]);
+  assert('una «Suma total» no es el concepto que la planilla ya trae', !sugerir(conTotal, f2Tres)?.codigos.length);
+  const turno = leer([[null, null, 'Turno'], [...H, null], ['1', 'Silva', 1], ['2', 'Urzi', 1], ['3', 'Datolo', 1]]);
+  assert('…ni tres valores iguales alcanzan', sugerirSegunArmado([{ legajo: '1', codigo: '9', cantidad: 1, importe: null }], turno.parseMetadata,
+    leer([[...H, '1210'], ['1', 'Silva', 1], ['2', 'Urzi', 1], ['3', 'Datolo', 1]]).parsedRows, String)?.codigos.length !== 1);
+  const plataSinCodigo = leer([[null, null, 'Horas', 'Premio'], [...H, '1100', null], ['1', 'Silva', 4, 500], ['2', 'Urzi', 3, 700], ['3', 'Datolo', 2, 900]]);
+  const s = sugerir(plataSinCodigo, leer([[...H, '1100', '1210'], ['1', 'Silva', 4, '1$500'], ['2', 'Urzi', 3, '1$700'], ['3', 'Datolo', 2, '1$900']]));
+  assert('si la columna sin código es plata, propone las dos cosas', s.codigos[0].codigo === '1210' && s.codigos[0].importe && !s.importe.length);
+
+  // Segunda vuelta de la auditoría: la propuesta mira todo lo que quedaría en cada concepto.
+  const copia = leer([[null, null, 'Horas', 'Nocturnas', 'Nocturnas control'], [...H, '1100', null, null], ['1', 'Silva', 4, 3, 3], ['2', 'Urzi', 1, 5, 5], ['3', 'Datolo', 2, 7, 7]]);
+  assert('dos columnas iguales no se proponen al mismo concepto: saldría el doble',
+    !sugerir(copia, leer([[...H, '1100', '1210'], ['1', 'Silva', 4, 3], ['2', 'Urzi', 1, 5], ['3', 'Datolo', 2, 7]]))?.codigos.length);
+  const mixto = leer([[null, null, 'Nocturnidad', 'Premio'], [...H, '1210', null], ['1', 'Silva', null, 500], ['2', 'Urzi', null, 700], ['3', 'Datolo', null, 900], ['4', 'Erviti', 4, null]]);
+  assert('una columna de plata en un concepto que para otros es cantidad no se propone',
+    sugerir(mixto, leer([[...H, '1210'], ['1', 'Silva', '1$500'], ['2', 'Urzi', '1$700'], ['3', 'Datolo', '1$900'], ['4', 'Erviti', 4]])) === null);
+  assert('una columna que el analista ya contestó no se vuelve a proponer', ['5555', ''].every(cod =>
+    sugerir(plataSinCodigo, leer([[...H, '1100', '1210'], ['1', 'Silva', 4, '1$500'], ['2', 'Urzi', 3, '1$700'], ['3', 'Datolo', 2, '1$900']]),
+      cod ? { codigoPorRotulo: { PREMIO: cod } } : { rotulosExcluidos: ['PREMIO'] }) === null));
+  assert('la columna vacía en el armado puede ser un olvido: no se propone «no va»',
+    !sugerir(tres, leer([[...H, '1100', '1000'], ['1', 'Silva', 4, null], ['2', 'Urzi', 2, null], ['3', 'Datolo', null, null]]))?.noVa.length);
+
+  const conCero = correrCon(leer([[...H, '520400'], ['1', 'Silva', 0], ['2', 'Urzi', 0], ['2', 'Urzi', 800]]), { tratamiento: { 520400: 'importe' } });
+  assert('un cero de un concepto de plata sigue siendo un cero, y no cambia la cantidad del que sí tiene importe',
+    celdaF2(conCero.filas[0].valores.get('520400')) === 0 && celdaF2(conCero.filas[1].valores.get('520400')) === '1$800');
+
+  // La plata de un legajo en dos planillas, una sin signo pesos y la otra con el signo y sin cantidad.
+  const planillaDe = (uo, celda) => ({ fileName: `${uo}.xlsx`, ...leer([['Unidad Organizativa', '1', uo], [...H, '520400'], ['1', 'Silva', celda]]) });
+  const juntas = mergeExpNov([planillaDe('A', 500), planillaDe('B', '$200')]);
+  const enDos = correrCon(juntas, { uoNro: '', tratamiento: { 520400: 'importe' } });
+  assert('en dos planillas, la cantidad que pone la app es sólo la de la celda sin signo pesos',
+    enDos.filas[0].valores.get('520400').cantidad === 1 && enDos.summary.cuadraCantidad
+    && enDos.porUo.map(p => celdaF2(p.filas[0].valores.get('520400'))).join() === '1$500,$200');
+
+  assert('«Unidad Organizativa» sin nada al lado no declara ninguna unidad',
+    correrCon(leer([['Unidad Organizativa', null, null, 'Fecha', '26/11/2026 11:17:48'], [...H, '1100'], ['1', 'Silva', 4]]), { uoNro: '' }).uo.origen === 'sin_declarar');
+
+  // Un armado con puros ceros está cargado: no es «no cargaste ninguno».
+  assert('un importador armado con puros ceros se compara igual',
+    correrCon(f2Horas, { cerosNoVan: true }, leer([[...H, '1100'], ['1', 'Silva', 0]])).contra.soloGenerado.length === 2);
+
+  // El importador lleva la fecha con hora: al volver a leerlo no puede pasar por el nombre de la unidad.
+  const vuelta = parseExpNov(xlsxDe(buildF2Aoa(correrCon(f2Horas, {}), { fecha: '26/11/2026 11:17:48' }))).parseMetadata;
+  assert('la fecha con hora se lee como fecha', vuelta.avisos.some(a => a.includes('11:17:48')));
+  assert('…y no como el nombre de la unidad', vuelta.unidadOrganizativa.numero === '1' && vuelta.unidadOrganizativa.nombre === null);
+
+  // Lo que se guarda no puede quedar verde si hay plata sin declarar, y el resultado abre donde se ve.
+  assert('con plata sin declarar no hay verde', semaforoTierOf(summarizeNovedadesImportador(correrCon(leer([[...H, '1000'], ['1', 'Silva', 900000]]), {})), 2) !== 'ok');
 }
 
 console.log(`\n${ok} OK, ${fail} FAIL`);
