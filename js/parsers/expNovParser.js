@@ -690,7 +690,7 @@ function leerMetadataArchivo(rows, hastaFila) {
       if (k !== 'unidad organizativa' && k !== 'empresa') continue;
       const restos = fila.slice(c + 1).map(textoCrudo).filter(v => v !== '');
       const fecha  = restos.find(esFecha) || null;
-      const textos = restos.filter(v => !esFecha(v));
+      const textos = restos.filter(v => !esFecha(v) && normHeader(v) !== 'fecha');
       if (k === 'unidad organizativa') {
         out.unidadOrganizativa = {
           numero: textos.find(v => /^\d+$/.test(v)) || null,
@@ -759,8 +759,9 @@ function tieneRotulos(fila, desde, hasta) {
   return false;
 }
 
+/** Con o sin hora: el importador que baja de Axton trae «26/11/2026 11:17:48». */
 function esFecha(v) {
-  return /^\d{1,2}[/-]\d{1,2}[/-]\d{2,4}$/.test(v) || /^\d{4}-\d{2}-\d{2}$/.test(v);
+  return /^(\d{1,2}[/-]\d{1,2}[/-]\d{2,4}|\d{4}-\d{2}-\d{2})( \d{1,2}:\d{2}(:\d{2})?)?$/.test(v);
 }
 
 function letraCol(i) {

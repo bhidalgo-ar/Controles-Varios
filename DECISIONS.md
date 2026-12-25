@@ -2255,7 +2255,8 @@ cruce), los pilotos (SIASA y Merz; POP para volumen) y lo que queda afuera está
 Novedades de Axton (D-070, `specs/familia-novedades-axton.md`). Cuatro decisiones que el código no explica
 solo y que conviene no volver a discutir sin motivo — la primera está **abierta a confirmación de Willy**.
 
-**1. El layout del `F2` generado se dedujo del relevamiento y falta confirmarlo contra un archivo real.**
+**1. El layout del `F2` generado se dedujo del relevamiento y falta confirmarlo contra un archivo real.** *(Reemplazado por D-176: se
+confirmó contra seis F2 reales y lleva nueve columnas fijas.)*
 Fila 1 la metadata de la unidad organizativa (o `Empresa` cuando la planilla declara empresa y no UO),
 fila 2 el encabezado —`Legajo`, `Apellido y Nombres` y un código de concepto por columna—, datos desde la
 fila 3, **sin fila de nombres en criollo**: los F2 de SIASA y de Merz, los dos pilotos, traen sólo códigos.
@@ -5925,8 +5926,40 @@ la liquidación marcaba como «liquidado sin novedad» a todos los de las otras 
 Liquidación, 36 coinciden y 2 difieren de las dos formas, y las 213 «liquidado sin novedad» falsas desaparecen. Ese cruce se hizo sin el Totales de
 Concepto, porque el que guarda el equipo es el resumen sin legajos.
 
-**Lo que falta para que el generador le sirva a SIASA:** en su planilla la plata viene como número suelto y viaja como cantidad, los ceros viajan como
-novedad, y hay columnas con código que no van al importador y no se pueden sacar.
+**Lo que faltaba para que el generador le sirviera a SIASA** (la plata sin signo pesos, los ceros y los conceptos que no van) se resolvió en D-176.
+
+---
+
+## D-176 — Importador de Novedades: qué es plata, qué no va y qué hacer con los ceros lo dice el cliente, y lo enseña el importador ya armado
+
+**Fecha:** 25/12/2026 · **Decidió:** la sesión, con Willy avisado. Se puede deshacer por cliente desde el Paso 2.
+
+En la planilla de SIASA la celda no dice qué es: 50000 puede ser plata, un 0 está en cada celda sin novedad, y conviven conceptos que se cargan en Axton
+por otro lado. Con la regla «un número solo es una cantidad», el importador llevaba miles de horas donde había pesos.
+
+**Cómo queda**
+
+- **Se declara por concepto y por cliente:** como está escrito, importe, cantidad o no va. Sin declarar nada, todo sigue como antes.
+- **El importe sin signo sale «1$importe».** El 1 lo pone la app: dos celdas de plata del mismo empleado salen «1$suma» y no «2$suma». Un cero sigue
+  siendo un cero.
+- **Los ceros se declaran aparte**, porque en otros clientes el cero es un dato: la plantilla de POP trae 29 y viajan.
+- **La app no adivina, propone.** Compara la planilla con el importador que alguien ya armó y muestra lo que deduce. No aplica nada sin «Usar esto».
+  Como queda guardado para los meses siguientes, una sola contradicción alcanza para no proponer, y el armado tiene que cubrir a esa gente: el de otra
+  unidad no dice que un concepto no va.
+- **Un número de 1.000 o más sin declarar se avisa** y no deja salir en verde. No hay horas, días ni porcentajes de ese tamaño en un mes.
+- **Lo que no va se cuenta y se lista siempre**, también lo que no se pudo leer. Leído = entra + no va.
+- **El archivo lleva las nueve columnas fijas** que tienen los cuatro de SIASA y los dos de POP que se miraron, la etiqueta «Fecha» en la fila 1, y el legajo
+  y los códigos como número (el legajo con cero adelante o con letras va como texto). La app llena Legajo y Apellido y Nombres. Reemplaza el layout de D-071.
+
+**Descartado:** deducir la plata sólo por el tamaño del número (un ajuste de 800 pesos y 800 horas se escriben igual) y aplicar la propuesta sola.
+
+**Verificado** con SIASA 11/2026, aceptando la propuesta: 143 novedades coinciden con las cargadas a mano, ninguna difiere y ninguna sobra. Las 6 que
+faltan son de un concepto que no está en la planilla. Antes coincidían 96, diferían 38 y sobraban 1.331. **Auditado** dos veces por sesiones aparte;
+lo que encontraron está en los tests. Con 5.000 planillas al azar, aceptar todo lo propuesto nunca empeora la comparación.
+
+**Sin confirmar:** que Axton acepte el archivo con siete de las nueve columnas fijas vacías. Uno de los de POP está guardado así, con el nombre «para import».
+
+**Lo que se resigna:** la plata de menos de 1.000 sin signo y sin declarar viaja como cantidad y no se avisa.
 
 ---
 
