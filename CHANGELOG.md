@@ -28,6 +28,15 @@ El feriado y la suspensión pueden reemplazar horas del sueldo, y sacarlos por n
 legajo no varía, no se marca y se dice en el legajo. En POP 10/2026 baja de 202 a 90 y en 11/2026 de 69 a 26; en siete clientes de Meta4, de julio a
 noviembre, dejan de marcarse 19 y no se suma ninguno (D-173).
 
+### feat(paquete-axton): pantalla «Paquete de Axton» — 2026-12-24
+
+En un cliente de Axton, el menú ⋯ trae «Paquete de Axton»: se sueltan los reportes bajados a mano y corren los controles del paquete que se puedan
+con eso. La pantalla dice de cada mes qué se leyó y cuánto da el neto, y de cada control que no corre, qué reporte le falta. El tope de aportes se
+escribe ahí, uno por mes. En un cliente de Meta4 que está pasando a Axton se llega por un enlace en «Paquete Meta4» (D-178).
+
+El lector acepta además los archivos de Piano: el Tabulado sin fecha de pago (toma el último día del mes), el Totales de Concepto que no dice el mes
+(lo saca del Tabulado con el mismo neto) y el listado con «Neto a Acreditar». Los tres casos se avisan.
+
 ### feat(paquete-axton): lector de los reportes de Axton para los controles del paquete — 2026-12-24
 
 Los reportes que se bajan a mano de Axton (Totales de Concepto, Tabulado, Reporte de Legajos y Listado de Acreditación) se pasan a la forma del

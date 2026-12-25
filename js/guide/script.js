@@ -151,7 +151,7 @@ function packageScenes(ctrl, content, periodFiles) {
     { screen: 'request', title: 'Pedí el paquete',
       text: 'En monday, en el tablero «Extracciones Meta4», cargá el cliente, el período, el tipo de liquidación y la versión, y poné el estado en «Pedir».', data: {} },
     { screen: 'openPackage', title: 'Abrí Paquete Meta4',
-      text: 'Cuando el pedido quede en «Lista», abrí el menú de tres puntos del cliente y elegí «Paquete Meta4».', data: {} },
+      text: 'Cuando el pedido quede en «Lista», abrí el menú de tres puntos del cliente y elegí «Paquete Meta4». Si liquida en Axton se llama «Paquete de Axton»: ahí van los reportes que se bajan de Axton.', data: {} },
     { screen: 'dropPackage', title: 'Soltá la carpeta',
       text: 'Soltá la carpeta entera, sin comprimir. La app muestra de qué cliente y período es. Si es de otro cliente no deja correr; si no lo puede confirmar, sólo avisa: fijate vos.', data: {} },
   ];
