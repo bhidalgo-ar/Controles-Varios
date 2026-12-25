@@ -23,6 +23,7 @@ const IGUALES = ['TOT_CON_IMP', 'IG_SEGURO_REMUN', 'IG_SEPELIO_REM', 'IG_O_DEDUC
 const DE_OTRAS = {
   IG_SERV_DOMES: [['IG_SERV_DOMES', 'DED_SER_DOM_ST']], GASTOS_EDUC: [['GASTOS_EDUC', 'IG_GASTOS_EDUC']], INT_CRED_HIPOT: [['INT_CRED_HIPOT', 'IMP_D_IN_HIP_ST']],
   IG_ALQUILER: [['IG_ALQUILER'], ['IG_ALQUILER_10']], RL_TOTAL_P_SAC: [['TOTAL_P_SAC']], RL_SAC_IMPO: [['SAC_IMPO']],
+  PAGOS_A_CUENTA: [['IG_DEB_CRED_BAN']], RET_OTROS_EMP: [['IMP_ANT_EMP']],
 };
 const COLUMNAS = [...IGUALES.map(c => [c, [[c]]]), ...Object.entries(DE_OTRAS)];
 /** Deducciones: una base que no tiene la columna no la usa, y ahí el cero es un dato. */
@@ -42,6 +43,8 @@ const BRUTO = RENGLONES.findIndex(r => r.tomado === '4999');
 const DEL_RECIBO = [['prepaga', 'RECIBO_1'], ['seguro', 'RECIBO_2'], ['sepelio', 'RECIBO_5']];
 /** El concepto con el total del mes de la diferencia de plan de salud: sus componentes no suman a ningún total, así que se lee de su columna. */
 const DIFERENCIA_PLAN = '7545';
+/** El mismo descuento en las bases que no tienen ese total. Si nadie lo tuvo, no hay prepaga en el recibo; si alguien lo tuvo, no se sabe si se deduce. */
+const DIFERENCIA_PLAN_SUELTA = '7110';
 /** Los totales que dicen qué haberes entran en la base del tope del 35 %. */
 const DEL_TOPE = ['sac', 'prorratea', BRUTO];
 /** De qué mes es un pago para Ganancias: a mes vencido, el de diciembre es de enero. */
@@ -84,7 +87,6 @@ export function filasDeGanancias(p, anio) {
           const hay = de.map(xs => xs.find(c => (existen ? existen.has(c) : cols.has(c)))).filter(Boolean);
           fila[nombre] = hay.length ? Math.round(hay.reduce((t, c) => t + (cols.get(c) || 0), 0) * 10000) / 10000 : existen && DEDUCCIONES.has(nombre) ? 0 : null;
         }
-        fila.PAGOS_A_CUENTA = fila.IG_DEB_CRED_BAN;
         tig.push(fila);
         filaDe.set(k, fila);
         planDe.set(k, cols.get(p.colConcepto(DIFERENCIA_PLAN)) || 0);
@@ -104,8 +106,12 @@ export function filasDeGanancias(p, anio) {
 
   // Los pagos en orden, y si de cada uno se conoce el año desde el principio: si no, lo acumulado antes de él no se sabe.
   const enOrden = [...filaDe].sort(([, a], [, b]) => a.FEC_PAGO.localeCompare(b.FEC_PAGO) || String(a.FEC_IMPUTACION).localeCompare(String(b.FEC_IMPUTACION)));
-  const desdeEnero = tig.some(f => mesFiscal(f) === `${anio}-01`), primero = enOrden[0]?.[1].FEC_PAGO.slice(0, 7);
+  // A mes vencido, enero es el pago de diciembre: uno especial de enero con fecha de enero no alcanza.
+  const principales = tig.filter(f => f.TIPO_CORRIDA === 'principal'), mira = principales.length ? principales : tig;   // con uno o dos empleados no hay corrida principal
+  const vencido = mira.filter(f => mesFiscal(f) > f.FEC_PAGO.slice(0, 7)).length > mira.length / 2;
+  const desdeEnero = tig.some(f => mesFiscal(f) === `${anio}-01` && (!vencido || f.FEC_PAGO.startsWith(diciembre))), primero = enOrden[0]?.[1].FEC_PAGO.slice(0, 7);
   const completo = (f) => desdeEnero || (f.FEC_ALTA_EMPLEADO ?? '') >= `${primero}-01`;
+  for (const f of tig) f.DESDE_EL_PRINCIPIO = completo(f);
 
   // Un bono se reparte en el año. En unas bases la cuota del mes vuelve a venir en cada pago; en otras viene sólo en el pago del bono y
   // después se suma a un acumulado que no la trae todavía. Acá queda siempre igual: la cuota del mes, y el acumulado con ella adentro.
@@ -115,7 +121,8 @@ export function filasDeGanancias(p, anio) {
       const k = `${f.legajo}|${mesFiscal(f).slice(0, 4)}`, venia = f.IG_PROR_AC || 0, hasta = venia + (f.IG_CUOT_PRORRA || 0);
       if (!hasta && !f.IG_TOT_C_IM_ST) continue;                  // un pago sin la cuenta de Ganancias no dice nada de lo repartido
       f.IG_PROR_AC = hasta;
-      f.IG_CUOT_PRORRA = !antes.has(k) && venia && !completo(f) ? null : hasta - (antes.get(k) || 0);
+      // En cero: el bono se anuló, o en una final pasó entero al bruto. No es una cuota negativa.
+      f.IG_CUOT_PRORRA = !hasta ? 0 : !antes.has(k) && venia && !completo(f) ? null : hasta - (antes.get(k) || 0);
       antes.set(k, hasta);
     }
   }
@@ -149,13 +156,14 @@ export function filasDeGanancias(p, anio) {
   }
   // Lo descontado en el recibo va acumulado en el año. No se sabe si el paquete no arranca en enero, si falta el recibo de un pago
   // o si la base no tiene ese total.
-  const colPlan = p.colConcepto(DIFERENCIA_PLAN);
-  const hayTotal = (t, f) => marcasDe.get(f.FEC_PAGO.slice(0, 7)).hayTotal(t) && (t !== 'prepaga' || !!colPlan);
+  const colPlan = p.colConcepto(DIFERENCIA_PLAN), suelta = p.colConcepto(DIFERENCIA_PLAN_SUELTA);
+  const sinPlan = !!suelta && ![...p.todasLasEntradas()].some(e => e.cols.get(suelta));
+  const hayTotal = (t, f) => (t === 'prepaga' && !colPlan ? sinPlan : marcasDe.get(f.FEC_PAGO.slice(0, 7)).hayTotal(t));
   const suma = new Map();                // 'legajo|columna' → lo descontado, o null desde el pago en que se dejó de saber
   for (const [k, f] of enOrden) {
     for (const [t, col] of DEL_RECIBO) {
       const q = `${f.legajo}|${col}`, sabe = completo(f) && hayTotal(t, f) && (recibos.has(k) || !f.TOT_CON_IMP);
-      suma.set(q, sabe && suma.get(q) !== null ? (suma.get(q) || 0) + (t === 'prepaga' ? planDe.get(k) : descontado.get(`${k}|${col}`) || 0) : null);
+      suma.set(q, sabe && suma.get(q) !== null ? (suma.get(q) || 0) + (t === 'prepaga' ? planDe.get(k) || 0 : descontado.get(`${k}|${col}`) || 0) : null);
       f[col] = suma.get(q) === null ? null : Math.round(suma.get(q) * 100) / 100;
     }
   }

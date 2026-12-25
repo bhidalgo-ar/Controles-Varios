@@ -35,7 +35,7 @@ const CONCEPTOS = {
   6005: ['Jubilacion', 'TOT_JUB', []], 7545: ['Total Mensual Diferencia de Plan Medico', 'TOT_M_DIF_PLAN', []], 6015: ['Total jubilacion IG', 'TOT_JUBILACION', []],
 };
 const DE_GANANCIAS = ['IG_TOT_C_IM_ST', 'IG_TOT_JUB_ST', 'IG_T_19032_ST', 'IG_TOT_OB_S_ST', 'IG_RET_PRES', 'IG_SAC_PRES', 'IG_G_NO_IMP', 'IG_DED_ESP', 'BASE_IMPUESTO', 'IMPUESTO_TOTAL', 'ACM_IMPUESTO', 'IG_HIJOS_REM', 'IG_CONYUGE_REM',
-  'IG_OCARGAS_REM', 'IG_CMASIS_REMUN', 'IG_SEGURO_REMUN', 'IG_CUOT_PRORRA', 'IG_PROR_AC', 'BASE_ANT_EMP', 'TOT_LEY_19032', 'TOT_OBRA_SOC', 'TOTAL_P_SAC', 'SAC_IMPO', 'IMP_D_IN_HIP_ST', 'IG_DEB_CRED_BAN'];
+  'IG_OCARGAS_REM', 'IG_CMASIS_REMUN', 'IG_SEGURO_REMUN', 'IG_CUOT_PRORRA', 'IG_PROR_AC', 'BASE_ANT_EMP', 'TOT_LEY_19032', 'TOT_OBRA_SOC', 'TOTAL_P_SAC', 'SAC_IMPO', 'IMP_D_IN_HIP_ST', 'IG_DEB_CRED_BAN', 'IMP_ANT_EMP', 'INT_CRED_HIPOT'];
 const bitmap = (ids) => Array.from({ length: 60 }, (_, i) => (ids.includes(i + 1) ? '1' : '0')).join('');
 const BASE = {
   conceptos: Object.entries(CONCEPTOS).map(([ID_CONCEPTO, [NOMBRE_LARGO, N_ACUMULADO]]) => ({ ID_CONCEPTO, NOMBRE_LARGO, N_ACUMULADO })),
@@ -87,7 +87,7 @@ const nov = (cambios = {}) => TODOS.map(l => mes(l, 11, ...(cambios[l] || [])));
   const [f] = filas(nov()).ganancias_tig;
   assert('una fila por legajo y pago, con el CUIL, el alta y la fecha de pago para Ganancias', f.legajo === '1' && f.CUIL === cuil('1') && f.FEC_PAGO === DIA(11) && f.FECHA_PAGO_IG_ST === DIA(11) && f.FEC_ALTA_EMPLEADO === '2020-01-01', f);
   assert('una deducción que la base no tiene vale cero; un renglón de la cuenta que no tiene no se sabe', f.IG_ALQUILER === 0 && f.IG_RET_PRES === 0 && f.IG_RETIRO_REMUN === 0 && f.BASE_IMPON_SEX === null, f);
-  assert('una columna que en esta base se llama de otra manera', f.INT_CRED_HIPOT === 0 && filas([mes('1', 11, {}, { IMP_D_IN_HIP_ST: 1500 })]).ganancias_tig[0].INT_CRED_HIPOT === 1500);
+  assert('una columna que en esta base se llama de otra manera', f.INT_CRED_HIPOT === 0 && filas([mes('1', 11, {}, { IMP_D_IN_HIP_ST: 1500 })], { cambio: t => ({ ...t, rl_columnas: t.rl_columnas.filter(c => c.columna !== 'INT_CRED_HIPOT') }) }).ganancias_tig[0].INT_CRED_HIPOT === 1500);
   const sinLista = filas(nov(), { cambio: t => ({ ...t, rl_columnas: undefined }) }).ganancias_tig[0];
   assert('sin la lista de columnas de la base no se inventa el cero', sinLista.IG_ALQUILER === null && sinLista.IG_TOT_C_IM_ST === 55000000, sinLista);
   const { ganancias_tnm: tnm } = filas([mes('1', 11, { recibo: { 3613: 100 } })]);
@@ -115,7 +115,7 @@ const nov = (cambios = {}) => TODOS.map(l => mes(l, 11, ...(cambios[l] || [])));
   assert('la cuota que viene sólo en el pago del bono y después se suma a un acumulado queda en cada mes',
     JSON.stringify(cuotas([{ IG_CUOT_PRORRA: 100, IG_PROR_AC: 0 }, { IG_PROR_AC: 200 }, { IG_PROR_AC: 300 }])) === '[[100,100],[100,200],[100,300]]', cuotas([{ IG_CUOT_PRORRA: 100, IG_PROR_AC: 0 }, { IG_PROR_AC: 200 }, { IG_PROR_AC: 300 }]));
   const anulado = [{ IG_CUOT_PRORRA: 100 }, { IG_PROR_AC: 200 }, { IG_PROR_AC: 0 }, { IG_CUOT_PRORRA: 50 }];
-  assert('un bono anulado y después otro', JSON.stringify(cuotas(anulado)) === '[[100,100],[100,200],[-200,0],[50,50]]', cuotas(anulado));
+  assert('un bono anulado y después otro', JSON.stringify(cuotas(anulado)) === '[[100,100],[100,200],[0,0],[50,50]]', cuotas(anulado));
   const tarde = filas([mes('1', 5, {}, { IG_PROR_AC: 500 }), mes('1', 6, {}, { IG_PROR_AC: 600 })]).ganancias_tig;
   assert('si el paquete arranca con el bono ya empezado, la primera cuota no se sabe', tarde[0].IG_CUOT_PRORRA === null && tarde[1].IG_CUOT_PRORRA === 100, tarde.map(f => [f.IG_CUOT_PRORRA, f.IG_PROR_AC]));
   assert('la que ya viene todos los meses no se toca', JSON.stringify(cuotas([{ IG_CUOT_PRORRA: 100 }, { IG_CUOT_PRORRA: 100 }])) === '[[100,0],[100,0]]', cuotas([{ IG_CUOT_PRORRA: 100 }, { IG_CUOT_PRORRA: 100 }]));
@@ -133,6 +133,8 @@ const nov = (cambios = {}) => TODOS.map(l => mes(l, 11, ...(cambios[l] || [])));
   assert('la diferencia de plan de salud que sale del recibo, también', filas([plan(1), plan(2)]).ganancias_tig[1].RECIBO_1 === 200);
   const sin = filas([plan(1), plan(2)], { cambio: t => ({ ...t, totales: t.totales.filter(x => !/plan de salud|Seguro Vida/.test(x.N_TOTAL)) }) }).ganancias_tig[1];
   assert('una base sin esos totales: no se sabe, no es cero', sin.RECIBO_1 === null && sin.RECIBO_2 === null && sin.RECIBO_5 === 0, sin);
+  const suelta = (v) => filas([mes('1', 1, {}, v), mes('1', 2)], { cambio: t => ({ ...t, totales: t.totales.filter(x => !/plan de salud/.test(x.N_TOTAL)), conceptos: [...t.conceptos.filter(c => c.ID_CONCEPTO !== '7545'), { ID_CONCEPTO: '7110', NOMBRE_LARGO: 'Diferencia prepaga a c/empleado', N_ACUMULADO: 'DIF_PLAN_E' }], rl_columnas: [...t.rl_columnas, { tabla: 'RL', columna: 'DIF_PLAN_E' }] }) }).ganancias_tig[1].RECIBO_1;
+  assert('una base que lo descuenta con un concepto suelto: si nadie lo tuvo es cero, si alguien lo tuvo no se sabe', suelta({}) === 0 && suelta({ DIF_PLAN_E: 100 }) === null, [suelta({}), suelta({ DIF_PLAN_E: 100 })]);
   assert('y si falta el recibo de un mes, de ahí en más tampoco', filas([{ ...mes('1', 1), recibo: null }, mes('1', 2, { recibo: { 8100: 100 } }), mes('2', 1)]).ganancias_tig.filter(f => f.legajo === '1').every(f => f.RECIBO_2 === null));
 }
 // ── El impuesto recalculado ─────────────────────────────────────────────────
@@ -160,7 +162,21 @@ const nov = (cambios = {}) => TODOS.map(l => mes(l, 11, ...(cambios[l] || [])));
   const r = correr('impuesto', seis);
   assert('un pago entero al que no se le retuvo nada se controla igual', r.marcadas.map(f => f.legajo).sort().join() === '4,5,6', r.res);
   const sinCuenta = correr('impuesto', seis.map((q, i) => (i < 3 ? q : { ...q, acum: { TOT_CON_IMP: 5000000 } })));
-  assert('y si el sistema ni hizo la cuenta, lo dice', /3 legajos que en el mes sólo cobraron en una corrida de otro mes o sin cálculo de Ganancias, sin controlar \(4; 5; 6\)/.test(sinCuenta.fuera), sinCuenta.fuera);
+  assert('y si el sistema ni hizo la cuenta, lo dice', /3 legajos cobraron algo en el mes en una corrida de otro mes o sin cálculo de Ganancias, y eso no se controló \(4; 5; 6\)/.test(sinCuenta.fuera), sinCuenta.fuera);
+  const ademas = correr('impuesto', [...nov(), ...TODOS.map(l => ({ legajo: l, dia: '2026-11-10', recibo: { 1003: 2000000 }, acum: { TOT_CON_IMP: 2000000 } }))]);
+  assert('también si además tuvo la liquidación mensual', /3 legajos cobraron algo/.test(ademas.fuera), ademas.fuera);
+  // Dos liquidaciones con la cuenta hecha en el mes: la segunda no se enteró de lo que retuvo la primera.
+  const dos = (acumula) => correr('impuesto', nov().flatMap(q => {
+    if (q.legajo !== '2') return [q];
+    const mitad = 50000, antes = r2(q.acum.IMPUESTO_TOTAL - q.acum.IMPUESTO);
+    return [{ ...q, dia: '2026-11-18', acum: { ...q.acum, IMPUESTO: mitad, ACM_IMPUESTO: antes } }, { ...q, acum: { ...q.acum, IMPUESTO: r2(q.acum.IMPUESTO - (acumula ? mitad : 0)), ACM_IMPUESTO: antes + (acumula ? mitad : 0) } }];
+  }).map(q => (q.legajo === '2' ? q : { ...q, acum: { ...q.acum, ACM_IMPUESTO: r2(q.acum.IMPUESTO_TOTAL - q.acum.IMPUESTO) } })));
+  assert('dos liquidaciones que se encadenan bien no se marcan', !dos(true).marcadas.length, dos(true).res.filas);
+  const [olvido] = dos(false).marcadas;
+  assert('si la segunda retiene de nuevo lo que ya retuvo la primera, se marca con el efecto', olvido?.caso === 'no contó todo lo retenido antes' && olvido.efecto === 50000, dos(false).res.filas);
+  // Un pago especial con la cuenta hecha y sin retener ni devolver a nadie: lo que se marca es que puede faltar la mensual.
+  const especial = correr('impuesto', TODOS.map(l => { const q = mes(l, 11); return { ...q, acum: { ...q.acum, IMPUESTO: 0, ACM_IMPUESTO: q.acum.IMPUESTO_TOTAL + 1000 } }; }));
+  assert('si a nadie se le retuvo ni devolvió, dice que puede faltar la liquidación del mes', especial.marcadas.length === 3 && especial.marcadas.every(f => /puede faltar la liquidación del mes/.test(f.obs)), especial.marcadas);
   const medio = correr('impuesto', nov().flatMap(q => (q.legajo === '2' ? [{ ...q, dia: '2026-11-18', recibo: null, acum: { ...q.acum, IMPUESTO: 0 } }, q] : [q])));
   assert('dos pagos y uno sin su recibo: no se inventa la base del tope con el otro', !medio.marcadas.some(f => f.caso === 'retuvo más del 35 %') && medio.marcadas.some(f => f.legajo === '2' && f.sinComparar), medio.res.filas);
 }
@@ -180,6 +196,8 @@ const nov = (cambios = {}) => TODOS.map(l => mes(l, 11, ...(cambios[l] || [])));
   assert('el pago de diciembre entra en lo acumulado del año', filas(dic).ganancias_tig.length === 6 && filas(dic).ganancias_tig.at(-1).RECIBO_2 === 6000, filas(dic).ganancias_tig.map(f => [f.FEC_PAGO, f.RECIBO_2]));
   const conZip = correr('impuesto', dic, { period: '2026-05', zips: zip([xml(1)]) });
   assert('y no sale como retenido de otro lado', !conZip.res.filas.some(f => /retenido antes/.test(f.caso)) && !conZip.marcadas.length, conZip.res.filas);
+  const especial = { legajo: '2', dia: '2026-01-10', gan: '2026-01-05', recibo: null, acum: { IG_TOT_C_IM_ST: 1 } };
+  assert('sin el pago de diciembre, uno especial de enero no hace que el año esté completo', filas([especial, ...[2, 3, 4].map(m => vencido(m))]).ganancias_tig.every(f => !f.DESDE_EL_PRINCIPIO));
   assert('en un cliente que paga en el mes, diciembre no es de este año', filas([{ ...mes('1', 1), dia: '2025-12-25', gan: '2025-12-25' }, mes('1', 1)]).ganancias_tig.length === 1);
   // El sueldo de junio es de julio para Ganancias y la tabla de julio todavía no existe.
   const julio = correr('impuesto', de(7, { tabla: JULIO_SIN_TABLA_NUEVA }), { period: '2026-06' });
@@ -199,6 +217,8 @@ const nov = (cambios = {}) => TODOS.map(l => mes(l, 11, ...(cambios[l] || [])));
   assert('lo que tomó Meta4 es lo que declaró: cierra en verde', !bien.res.filas.length && bien.estado.estado === 'listo' && semaforoTierOf(bien.s) === 'ok', [bien.res, bien.estado]);
   const { marcadas } = correr('impuesto', nov(), { zips }), [f] = marcadas;
   assert('declaró un hijo y Meta4 no lo dedujo', marcadas.length === 1 && f.legajo === '2' && f.paso === 'Ganancia sujeta a impuesto' && cerca(f.dif, r2(NOV.hijo * 13 / 12)) && /Hijos: corresponde 2\.414\.706,87 y se tomó 0,00/.test(f.obs), marcadas);
+  const otroEmpleo = correr('impuesto', anio.map(q => (q.legajo === '3' ? { ...q, acum: { ...q.acum, IMP_ANT_EMP: 40000, IMPUESTO: r2(q.acum.IMPUESTO - (q.dia === DIA(1) ? 40000 : 0)) } } : q)));
+  assert('lo que retuvo un empleador anterior, si la base lo dice, no se avisa como de origen desconocido', !otroEmpleo.res.filas.length, otroEmpleo.res.filas);
   const aCuenta = correr('impuesto', anio.map(q => ({ ...q, acum: { ...q.acum, IG_DEB_CRED_BAN: q.legajo === '3' ? 500000 : 0 } })), { zips });
   assert('un pago a cuenta que tomó el sistema y nadie declaró no cierra en verde', aCuenta.marcadas.some(f => f.legajo === '3' && f.sinComparar && /500\.000,00/.test(f.obs)), aCuenta.res.filas);
   const seguro = { 2: [{ seguro: 50000, recibo: { 8100: 50000 } }] };
