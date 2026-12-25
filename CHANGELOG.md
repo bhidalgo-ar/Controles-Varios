@@ -7,6 +7,12 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(paquete-meta4): la final que salteó el sueldo del mes se explica con el importe correcto — 2026-12-25
+
+**Ganancias: el impuesto recalculado** (D-202). Cuando una liquidación final se calcula como si el pago anterior no existiera, la app miraba sólo lo
+retenido y casi siempre decía «lo que no contó lo volvió a retener». Faltaban también los haberes de ese pago, y lo común es lo contrario: se retuvo de menos. Ahora rehace la cuenta con el pago adentro y dice cuánto
+quedó retenido de más o de menos.
+
 ### fix(paquete-meta4): Ganancias en Tierra del Fuego y el aguinaldo de diciembre a mes vencido — 2026-12-25
 
 Apareció en un cliente de unos 270 legajos, de enero a abril de 2026 (D-200). Ganancias marcaba entre 137 y 160 legajos por mes; ahora, de 0 a 4.
