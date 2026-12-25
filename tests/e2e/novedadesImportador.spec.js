@@ -142,3 +142,60 @@ test('con una planilla por unidad organizativa, sale un importador por cada una'
   await expect(tabla.locator('tbody')).toContainText('CHOFERES y FUERA DE CONVENIO');
   expect(page.__errores).toEqual([]);
 });
+
+test('el importador ya armado propone qué hacer con cada concepto, y alcanza con «Usar esto»', async ({ page }) => {
+  await page.goto('/tests/e2e/fixtures/novedadesImportadorConfig.html');
+  await page.waitForFunction(() => window.__listo);
+
+  // Con algo para contestar se abre solo.
+  const boton = page.locator('[data-nov-aplicar]');
+  await expect(boton).toBeVisible();
+  const propuesta = page.locator('.alert--info');
+  await expect(propuesta).toContainText('520400 (Adicional Función)');
+  await expect(propuesta).toContainText('La columna «Horas nocturnas» es el concepto 1210');
+  await expect(propuesta).toContainText('No va: 1000 (Básico)');
+
+  await boton.click();
+  await expect(propuesta).toHaveCount(0);
+  await expect(page.locator('[data-nov-trato="520400"]')).toHaveValue('importe');
+  await expect(page.locator('[data-nov-trato="1000"]')).toHaveValue('no_va');
+  expect(await page.evaluate(() => window.__config)).toMatchObject({
+    tratamiento: { 520400: 'importe', 1000: 'no_va' }, codigoPorRotulo: { 'HORAS NOCTURNAS': '1210' }, cerosNoVan: false,
+  });
+
+  // Una columna resuelta por nombre también se decide abajo.
+  await expect(page.locator('[data-nov-trato="1210"]')).toBeVisible();
+
+  // Se puede cambiar a mano, y volver a «Como está escrito» no deja nada guardado.
+  await page.locator('[data-nov-trato="1000"]').selectOption('');
+  expect(await page.evaluate(() => window.__config.tratamiento)).toEqual({ 520400: 'importe' });
+  await expect(propuesta).toHaveCount(0);
+
+  // En el celular la tabla se corre adentro del panel, no estira la pantalla.
+  await page.setViewportSize({ width: 390, height: 800 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  expect(page.__errores).toEqual([]);
+});
+
+test('de lo que propone el importador ya armado se puede usar una parte, o nada', async ({ page }) => {
+  await page.goto('/tests/e2e/fixtures/novedadesImportadorConfig.html');
+  await page.waitForFunction(() => window.__listo);
+  await page.locator('[data-nov-renglon]').last().uncheck();
+  // Cambiar algo abajo redibuja la propuesta: lo destildado sigue destildado, y lo que ya se contestó no se pisa.
+  await page.locator('[data-nov-ceros]').check();
+  await expect(page.locator('[data-nov-renglon]').last()).not.toBeChecked();
+  await page.locator('[data-nov-codigo="HORAS NOCTURNAS"]').fill('5555');
+  await expect(page.locator('.alert--info')).not.toContainText('Horas nocturnas');
+  await page.locator('[data-nov-aplicar]').click();
+  await expect(page.locator('.alert--info')).toHaveCount(0);
+  expect(await page.evaluate(() => window.__config)).toMatchObject({
+    tratamiento: { 520400: 'importe' }, codigoPorRotulo: { 'HORAS NOCTURNAS': '5555' },
+  });
+  expect(await page.evaluate(() => window.__config.tratamiento['1000'])).toBeUndefined();
+
+  await page.reload();
+  await page.waitForFunction(() => window.__listo);
+  await page.locator('[data-nov-descartar]').click();
+  await expect(page.locator('.alert--info')).toHaveCount(0);
+  expect(await page.evaluate(() => window.__config)).toBeNull();
+});

@@ -19,6 +19,18 @@ Tres controles nuevos en el Paquete Meta4, que pasa de 21 a 24, y uno que se sum
 
 Con los reportes de Axton corren Concepto que falta y Datos bancarios; los otros dos dicen qué reporte falta.
 
+### feat(novedades): el importador aprende del que ya se armó a mano qué es plata, qué no va y qué hacer con los ceros — 2026-12-25
+
+La planilla de SIASA trae la plata sin signo pesos, un cero en cada celda sin novedad y conceptos que no van al importador. El archivo que
+armaba la app no servía para subir (D-176).
+
+- **Qué hacer con cada concepto**, en el Paso 2: como está escrito, importe, cantidad o no va. Y un tilde para la planilla donde un cero no es una
+  novedad. Queda guardado por cliente.
+- **Si cargás el importador ya armado, la app propone todo eso sola** y se acepta con «Usar esto», entero o por partes. Con SIASA 11/2026
+  pasa de 96 a 143 novedades iguales a las cargadas a mano, sobre 149. Las otras 6 no están en la planilla.
+- **Avisa si un número de 1.000 o más viaja como cantidad**, y no sale en verde hasta que se diga qué es.
+- **El archivo lleva las mismas columnas fijas que el que baja de Axton.** Lo que no va se cuenta y se lista en el resultado.
+
 ### feat(novedades): los dos controles de Novedades de Axton toman todos los importadores juntos — 2026-12-24
 
 SIASA carga una planilla y un importador por unidad organizativa. Ahora se sueltan todos juntos en el mismo lugar (D-175).

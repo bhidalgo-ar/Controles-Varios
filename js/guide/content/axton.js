@@ -87,7 +87,7 @@ export const GUIDE_AXTON = {
     screens: ['files', 'config', 'files', 'result', 'export'],
     config: {
       panel: 'Conceptos y unidad organizativa del importador',
-      fields: ['Nº de unidad organizativa', 'Nombre de la unidad organizativa', 'Código de concepto', 'No va al importador'],
+      fields: ['Nº y nombre de la unidad organizativa', 'Código de concepto', 'No va al importador', 'Qué hacer con cada concepto'],
     },
     example: {
       title: 'Contra el importador que ya estaba armado',
@@ -100,13 +100,13 @@ export const GUIDE_AXTON = {
       reading: 'La diferencia es lo que arma la app menos lo que ya estaba armado. A Erviti le cargaron 20.000 de menos a mano. El adicional de Urzi está en la planilla del cliente y no llegó al importador.',
     },
     onDiff: [
-      'Empezá por «Qué quedó afuera del importador», en el Resumen. Si es una columna sin código, volvé al Paso 2, ponele el código o marcala como que no va, y ejecutá de nuevo.',
+      'Empezá por «Qué quedó afuera del importador», en el Resumen. Si es una columna sin código, volvé al Paso 2 y ponele el código o marcala como que no va. Con el importador ya armado cargado, la app te lo propone.',
       'Un valor que no se pudo leer o una fila sin legajo se corrige en la planilla: el resultado dice la columna y la fila. Un total al pie se reconoce solo y no molesta.',
       'Si una novedad está en la planilla y no en el importador armado, confirmá si la sacaron a propósito. Si no, falta cargarla.',
       'Si dice que el importador no cuadra contra la planilla, no lo subas a Axton.',
     ],
     limits: [
-      'No mira si la novedad se liquidó. Y un número solo en la planilla viaja como cantidad, aunque sea plata: para que Axton lo tome como importe tiene que venir con el signo pesos, como 1$50000.',
+      'No mira si la novedad se liquidó. Un número solo viaja como cantidad: si es plata, marcalo como importe en el Paso 2. Desde 1.000 te avisa; por debajo, no.',
       'Sin el importador ya armado no compara nada. Genera el archivo y, si nada quedó afuera, el control sale en verde: ese verde no dice que la carga esté bien.',
       'Si algo quedó afuera, no sale en verde. Lo que no es un número claro no se convierte: un #N/D, «5 HS 100%» o «USD 500» quedan afuera y se listan para que los cargues a mano.',
       'El período es el que elegiste en la app. La fecha escrita en la planilla puede ser la de una plantilla vieja.',
