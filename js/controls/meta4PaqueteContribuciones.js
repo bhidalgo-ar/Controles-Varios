@@ -313,6 +313,21 @@ function armarBase(p, period) {
     }
     return exacto(s);
   };
+  /**
+   * Todo lo pagado al legajo por esos conceptos e imputado al mismo mes que `k`, hasta el fin del mes controlado: un
+   * ajuste paga sólo lo que falta. Se busca desde el mes imputado, que puede ser anterior a los que mira el control.
+   */
+  const imputadoAlMes = (k, ids) => {
+    const cols = new Set(ids.map(colDe).filter(Boolean));
+    const imput = k.imput.slice(0, 7);
+    const delMes = (t) => (t.imput || t.pago).slice(0, 7) === imput;
+    let s = 0;
+    for (let mes = imput < period ? imput : period; mes <= period; mes = mesMas(mes, 1)) {
+      for (const t of p.entradas(k.leg, mes)) if (delMes(t)) for (const c of cols) s += t.cols.get(c) || 0;
+      for (const t of p.entradasRc(k.leg, mes)) if (delMes(t)) for (const id of ids) s += t.concs.get(id) || 0;
+    }
+    return exacto(s);
+  };
   const orden = (a, b) => porLegajo(a.leg, b.leg) || a.pago.localeCompare(b.pago) || a.imput.localeCompare(b.imput);
   const pm = pagas.filter(k => k.pago.slice(0, 7) === period).sort(orden);
   const nomRl = new Map();             // concepto presente en alguna paga del mes → nombre
@@ -324,7 +339,7 @@ function armarBase(p, period) {
     }
   }
   return {
-    pagas, pm, val, suma, valores, nomRl, liquidadoEnMes, period,
+    pagas, pm, val, suma, valores, imputadoAlMes, nomRl, liquidadoEnMes, period,
     fin: ultimoDia(period),
     nombre: (id) => p.nombreConcepto(id).trim(),
     /** ¿El concepto se guarda en el acumulado? (para saber si "no aparece" quiere decir "vale 0") */
@@ -674,6 +689,7 @@ export function calcularContribuciones(p, period, notasBase = []) {
   //       la última paga del mes con valor.
   const valMes = new Map();              // 'concepto|mes' → Map(legajo → valor)
   const tipoDe = new Map();              // concepto → 'alicuota' | 'fijo' | null
+  const enPartes = new Map();            // 'concepto|mes|legajo' → { imput, suma }: todo lo imputado al mes
   const conPaga = new Set();             // legajos con pagas imputadas al mes
   let hayMesAnterior = false;
   for (const k of [...b.pagas].sort((x, y) => x.pago.localeCompare(y.pago) || x.imput.localeCompare(y.imput) || porLegajo(x.leg, y.leg))) {
@@ -690,6 +706,9 @@ export function calcularContribuciones(p, period, notasBase = []) {
       const kk = `${i}|${mes}`;
       if (!valMes.has(kk)) valMes.set(kk, new Map());
       valMes.get(kk).set(k.leg, v);
+      if (tipoDe.get(i) === 'fijo') {
+        enPartes.set(`${kk}|${k.leg}`, { imput: k.imput, suma: exacto(v + (enPartes.get(`${kk}|${k.leg}`)?.suma || 0)) });
+      }
     }
   }
   const usados = [...tipoDe].filter(([, t]) => t).map(([i]) => i).sort(porNumero);
@@ -746,6 +765,15 @@ export function calcularContribuciones(p, period, notasBase = []) {
   const vigente = (tcods, leg, f) => valorVigente(tcods.flatMap(i => tab.get(i) || []), empresaDe(leg, f), f);
   const conceptosTabla = (i) => (x.rFijo.includes(i) ? x.tFijo : x.rScvo.includes(i) ? x.tScvo : tab.has(i) ? [i] : []);
 
+  // Un fijo pagado en dos partes (1.624 en marzo y el ajuste de 13 en abril, imputado a marzo) vale la suma, si es la
+  // suma lo que está cargado en Meta4. Con la última paga sola parecía que el legajo había bajado a 13.
+  for (const [k, { imput, suma }] of enPartes) {
+    const [i, mes, l] = k.split('|');
+    const v = valMes.get(`${i}|${mes}`).get(l);
+    const t = Math.abs(suma - v) > TOL && conceptosTabla(i).length ? vigente(conceptosTabla(i), l, imput) : null;
+    if (t && Math.abs(exacto(t.valor - suma)) <= TOL && Math.abs(exacto(t.valor - v)) > TOL) valMes.get(`${i}|${mes}`).set(l, suma);
+  }
+
   // ── 1 (sigue). Cambios de un mes al otro.
   const scvo = usados.filter(i => SCVO_RE.test(b.nombre(i)));
   const legajos = new Set();
@@ -800,9 +828,18 @@ export function calcularContribuciones(p, period, notasBase = []) {
     }
     // 2. Por legajo: cambio respecto de su mes anterior (si hubo cambio general, sólo el que no es ese cambio), o
     // alta con un valor distinto del resto.
+    const alVigente = new Map();         // 'anterior → nuevo' → cuántos legajos pasaron al valor cargado en Meta4
     for (const [l, v] of [...act].sort((y, z) => porLegajo(y[0], z[0]))) {
       if (ant.has(l) && ant.get(l) !== v) {
         if (cambioGeneral && ant.get(l) === mAnt && v === mAct) continue;
+        // El fijo que pasa al valor cargado en Meta4 para el legajo está bien aunque no lo cambien todos juntos: el
+        // mismo criterio del cambio general, sin depender de que el 80 % tuviera el mismo valor el mes anterior.
+        const t = !esPorcentaje && conceptosTabla(i).length ? vigente(conceptosTabla(i), l, b.fin) : null;
+        if (t && Math.abs(exacto(t.valor - v)) <= TOL) {
+          const paso = `de ${fmt(ant.get(l))} a ${fmt(v)}`;
+          alVigente.set(paso, (alVigente.get(paso) || 0) + 1);
+          continue;
+        }
         h(l, 'revisar', `${nom}: ${fmt(ant.get(l))} el mes anterior y ${fmt(v)} este mes${v !== mAct ? '' : ' (ahora igual que el resto)'}.`,
           { ...base, liquidado: esPorcentaje ? null : centavos(v), esperado: esPorcentaje ? null : centavos(ant.get(l)) });
       } else if (!ant.has(l) && mAct !== null && sAct >= MODA_MINIMA && v !== mAct && act.size > 1) {
@@ -811,6 +848,11 @@ export function calcularContribuciones(p, period, notasBase = []) {
       } else if (ant.has(l) && mAct !== null && sAct >= MODA_MINIMA && v !== mAct) {
         persistentes.push({ leg: l, concepto: i, texto: `${l} ${b.nombre(i)}: ${fmt(v)}` });
       }
+    }
+    if (alVigente.size) {
+      const n = [...alVigente.values()].reduce((y, z) => y + z, 0);
+      h(null, 'explicado', `${nom} pasó al valor vigente cargado en Meta4 en ${plural(n, 'legajo', 'legajos')}: ${[...alVigente].sort((y, z) => z[1] - y[1]).map(([paso, c]) => `${paso} (${c})`).join('; ')}.`,
+        { ...base, quien: `${plural(n, 'legajo', 'legajos')} · ${nom}`, clave: `al-vigente-${i}` });
     }
   }
   parte('cambios', 'Cambios de un mes al otro', hayMesAnterior ? 'corrio' : 'no_corrio',
@@ -936,7 +978,14 @@ function contraTablas({ p, b, x, tab, vigente, h, notasTabla: notas, parte, fuer
       }
       return;
     }
-    let nOk = 0, sinTabla = 0, n = 0;
+    // Un valor pagado en partes está bien si las partes suman lo cargado para el mes imputado: 1.624 pagados en marzo y
+    // 13 en abril son los 1.637 de marzo. Comparado solo contra el mes en que se paga, el ajuste salía como diferencia.
+    const enDosPartes = (k, v) => {
+      const total = b.imputadoAlMes(k, rcods);
+      const t = Math.abs(total - v) > TOL || k.imput.slice(0, 7) < k.pago.slice(0, 7) ? vigente(tcods, k.leg, k.imput) : null;
+      return t !== null && Math.abs(exacto(total - t.valor)) <= TOL;
+    };
+    let nOk = 0, sinTabla = 0, n = 0, nPartes = 0;
     for (const k of b.pm) {
       const v = b.suma(k, rcods);
       if (!v) continue;
@@ -945,6 +994,7 @@ function contraTablas({ p, b, x, tab, vigente, h, notasTabla: notas, parte, fuer
       if (t === null) { sinTabla++; continue; }
       n++;
       const dif = exacto(v - t.valor);
+      if (Math.abs(dif) > TOL && enDosPartes(k, v)) { nOk++; nPartes++; continue; }
       if (Math.abs(dif) > TOL) {
         const veces = t.valor ? exacto(v / t.valor) : null;
         h(k.leg, 'revisar', `${nombre}: liquidado ${pesos(v)} en la paga ${k.pago} y lo cargado en Meta4 (${origenTxt(t)}) dice ${pesos(t.valor)}`
@@ -953,7 +1003,7 @@ function contraTablas({ p, b, x, tab, vigente, h, notasTabla: notas, parte, fuer
       } else nOk++;
     }
     if (sinTabla) sinValor(sinTabla, `${nombre} (${tcods[0]})`, tcods[0]);
-    notas.push(`${nombre}: ${plural(nOk, 'paga igual', 'pagas iguales')} a lo cargado en Meta4${sinTabla ? `; ${plural(sinTabla, 'paga', 'pagas')} sin valor vigente a su fecha (no se comparan)` : ''}.`);
+    notas.push(`${nombre}: ${plural(nOk, 'paga igual', 'pagas iguales')} a lo cargado en Meta4${nPartes ? ` (${plural(nPartes, 'pagada', 'pagadas')} en partes: lo imputado al mes suma el valor cargado para ese mes)` : ''}${sinTabla ? `; ${plural(sinTabla, 'paga', 'pagas')} sin valor vigente a su fecha (no se comparan)` : ''}.`);
     parte(id, nombre, 'corrio', `${plural(n, 'paga comparada', 'pagas comparadas')}`);
   };
   fijo('art_fija', x.tFijo, x.rFijo, 'ART fija');

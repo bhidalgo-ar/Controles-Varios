@@ -775,6 +775,49 @@ const alertados = (r) => [...new Set(r.filas.filter(f => f.alerta && f.legajo !=
   assert('un valor ilegible en la tabla de convenios no se usa y se nombra', r3.notas.some(n => /1 fila de los valores por convenio .*concepto 634, convenio 0014 \(dice "N\/D"\)/.test(n)), r3.notas);
 }
 
+// ── Un fijo pagado en partes y el valor nuevo que no cambian todos juntos (D-180) ──
+
+{
+  // En octubre se pagó 1.950 y lo cargado era 1.971: los 21 que faltaban van en noviembre, imputados a octubre.
+  const conAjuste = (falta) => {
+    const e = escenario();
+    for (const l of ['1', '2', '3']) { e.poner(l, OCT, { IMP_ART_FIJA: 1950 }); e.poner(l, '2026-11-14', { IMP_ART_FIJA: falta }, '2026-10-01'); }
+    return correr(e);
+  };
+  const r = conAjuste(21);
+  assert('un ajuste que completa el valor cargado para el mes imputado está bien (1.950 + 21 = 1.971), y la nota lo dice',
+    r.conteos.alertas === 0 && r.notas.some(n => /ART fija: 8 pagas iguales a lo cargado en Meta4 \(3 pagadas en partes/.test(n)), { f: r.filas, n: r.notas });
+  assert('…y el mes anterior vale la suma: el cambio de 1.971 a 2.010 sale una sola vez, no "21 el mes anterior" por legajo',
+    r.conteos.cambiosGenerales === 1 && r.filas.length === 1 && /1\.971,00 a 2\.010,00/.test(r.filas[0].obs), r.filas);
+  const mal = conAjuste(30);
+  assert('un ajuste que no llega al valor cargado para ese mes se sigue marcando, uno por legajo',
+    ['1', '2', '3'].every(l => delLegajo(mal, l).some(f => f.alerta && f.parte === 'Contra lo cargado' && f.liquidado === 30)), mal.filas);
+}
+
+{
+  // El valor de noviembre, en dos quincenas: cada una sola no da lo cargado, juntas sí.
+  const e = escenario();
+  e.poner('2', '2026-11-14', { IMP_ART_FIJA: 1010 });
+  e.poner('2', NOV, { IMP_ART_FIJA: 1000 });
+  const r = correr(e);
+  assert('un fijo repartido entre dos pagas del mes que suma lo cargado está bien', !delLegajo(r, '2').some(f => /ART fija/.test(f.concepto)), delLegajo(r, '2'));
+}
+
+{
+  // Ningún valor llega al 80 % en octubre (dos con 1.900 y tres con 1.971) y todos pasan al cargado.
+  const e = escenario();
+  for (const l of ['1', '2']) e.poner(l, OCT, { IMP_ART_FIJA: 1900 });
+  const r = correr(e);
+  const aviso = r.filas.find(f => f.legajo === '' && /pasó al valor vigente cargado en Meta4/.test(f.obs));
+  assert('los que pasan al valor cargado en Meta4 salen en un aviso con los grupos, no uno por legajo',
+    r.conteos.alertas === 0 && aviso?.aviso === true && !aviso.alerta && /en 5 legajos: de 1\.971,00 a 2\.010,00 \(3\); de 1\.900,00 a 2\.010,00 \(2\)/.test(aviso.obs), r.filas);
+  const e2 = escenario();
+  for (const l of ['1', '2']) e2.poner(l, OCT, { IMP_ART_FIJA: 1900 });
+  e2.poner('5', NOV, { IMP_ART_FIJA: 1999 });
+  const r2 = correr(e2);
+  assert('…y el que pasa a un valor que no es el cargado sigue saliendo con su legajo', alertados(r2) === '5' && delLegajo(r2, '5').some(f => /1\.999,00 este mes/.test(f.obs)), r2.filas);
+}
+
 // ── Empresa antes que sociedad ─────────────────────────────────────────────
 
 {
