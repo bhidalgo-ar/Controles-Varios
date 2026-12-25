@@ -298,7 +298,7 @@ export const NECESIDADES_FISCAL = {
       { tabla: 'conceptos', falta: p => !p.tablas.conceptos,
         sinElla: 'pide valor en todas las pagas, sin distinguir las que calculan aportes' },
       { tabla: 'val_empresa', falta: (p, carga) => !p.tablas.val_empresa || !!carga?.faltantesPorTabla?.val_empresa?.length || valEmpresaSinSociedad(p),
-        sinElla: 'mira sólo los parámetros por sociedad, no lo cargado por empresa' },
+        sinElla: 'no controla los parámetros cargados por empresa: sólo los mira para no marcar uno que falta en la sociedad' },
       { tabla: 'hist_empresas', falta: p => !p.tablas.hist_empresas,
         sinElla: 'no sabe de qué empresa son los legajos: no mira lo cargado por empresa' },
       { tabla: 'rl_fechas',
@@ -1432,15 +1432,16 @@ function runM4pParametrosVigenciaCalculo(_primaryRows, _tabRows, mapping) {
   const pagos = new Map();          // sociedad → fechas de pago con aportes
   const lecturas = new Map();       // sociedad → esas fechas y sus fechas de pago de Ganancias
   const pagasCol = new Map();       // columna → 'sociedad|fecha de pago' donde algún legajo tiene importe
+  const cobraron = new Map();       // fecha de pago, o de pago para Ganancias → legajos
   let ventanaIni = null;
   for (const k of pagosDe(p).porClave.values()) {
     if (ventanaIni === null || k.pago < ventanaIni) ventanaIni = k.pago;
-    const s = p.sociedad.get(k.leg);
+    const s = p.sociedad.get(k.leg), fi = fechasIg.get(`${k.leg}|${k.pago}|${k.imput}`);
+    for (const f of [k.pago, fi]) if (f) add(cobraron, f, k.leg);
     for (const [col, v] of k.cols) if (noCero(v)) add(pagasCol, col, `${s}|${k.pago}`);
     if (colJub && !noCero(k.cols.get(colJub))) continue;     // paga que no calcula aportes (anticipo, adelanto)
     add(pagos, s, k.pago);
     add(lecturas, s, k.pago);
-    const fi = fechasIg.get(`${k.leg}|${k.pago}|${k.imput}`);
     if (fi) add(lecturas, s, fi);
   }
   if (!colJub) {
@@ -1481,11 +1482,31 @@ function runM4pParametrosVigenciaCalculo(_primaryRows, _tabRows, mapping) {
     if (!nombreCon.has(k)) nombreCon.set(k, txt(r.NOMBRE_LARGO));
   };
   for (const r of p.tablas.val_sociedad) if (socs.has(txt(r.ID_SOCIEDAD))) sumar(txt(r.ID_SOCIEDAD), r, 'sociedad');
+  const porEmpresa = [];            // lo cargado por empresa cuando el paquete no dice de qué sociedad es
+  const sociedadesDe = new Map();   // empresa → sociedades en que aparece
+  for (const r of p.tablas.hist_empresas || []) if (txt(r.ID_SOCIEDAD)) add(sociedadesDe, txt(r.ID_EMPRESA), txt(r.ID_SOCIEDAD));
+  /** La empresa del legajo en esa fecha; si ese día no tenía, la última que tuvo, o la primera si se le pagó antes de su alta. */
+  const empresaDe = (leg, f) => {
+    const hist = [...(p.histEmp.get(leg) || [])].sort((x, y) => String(x.inicio || '').localeCompare(String(y.inicio || '')));
+    const antes = hist.filter(x => !x.inicio || x.inicio <= f);
+    return (antes.find(x => !x.fin || x.fin >= f) || antes.at(-1) || hist[0])?.empresa || null;
+  };
+  /** ¿Todos los que cobraron en esas fechas tienen ese parámetro cargado, con un solo valor, para la empresa en que estaban? */
+  const cargadoPorEmpresa = (idc, fechas) => {
+    const filas = porEmpresa.filter(x => x.concepto === idc);
+    return filas.length > 0 && fechas.every(f => cobraron.has(f) && [...new Set([...cobraron.get(f)].map(l => empresaDe(l, f)))].every(e =>
+      e && (sociedadesDe.get(e)?.size || 0) <= 1 && new Set(filas.filter(x => x.empresa === e && x.ini && x.ini <= f && f <= x.fin).map(x => x.valor)).size === 1
+      && filas.some(x => x.empresa === e && x.valor !== null && x.ini && x.ini <= f && f <= x.fin)));
+  };
   if (!usable(mapping, 'val_empresa')) {
     notasSoc.push('El paquete no trae lo cargado por empresa (val_empresa): sólo se miran los parámetros por sociedad.');
   } else if (valEmpresaSinSociedad(p)) {
-    const n = p.tablas.val_empresa.filter(r => empresas.has(txt(r.ID_EMPRESA))).length;
-    notasSoc.push(`val_empresa no trae la sociedad de cada fila (columna ID_SOCIEDAD): ${plural(n, 'fila', 'filas')} de la empresa ${[...empresas].sort().join(', ') || '—'} no se miraron.`);
+    const deEllas = p.tablas.val_empresa.filter(r => empresas.has(txt(r.ID_EMPRESA)));
+    // Con una sola sociedad con legajos, lo cargado para las empresas de esos legajos es de ella.
+    const unica = socs.size === 1;
+    if (unica) for (const r of p.tablas.val_empresa) porEmpresa.push({ empresa: txt(r.ID_EMPRESA), concepto: idNum(r.ID_CONCEPTO), ini: fechaPaquete(r.FEC_INICIO), fin: fechaPaquete(r.FEC_FIN) || FIN_ABIERTO, valor: numPaquete(r.VALOR) });
+    notasSoc.push(`val_empresa no trae la sociedad de cada fila (columna ID_SOCIEDAD): ${plural(deEllas.length, 'fila', 'filas')} de la empresa ${[...empresas].sort().join(', ') || '—'} ${unica
+      ? 'sólo se miraron para saber si un parámetro sin valor en la sociedad está cargado por empresa.' : 'no se miraron.'}`);
   } else {
     for (const r of p.tablas.val_empresa) {
       if (socs.has(txt(r.ID_SOCIEDAD)) && empresas.has(txt(r.ID_EMPRESA))) {
@@ -1497,7 +1518,7 @@ function runM4pParametrosVigenciaCalculo(_primaryRows, _tabRows, mapping) {
   if (!formulas) notasSoc.push('Sin fórmulas vigentes en el paquete: se controlan todos los parámetros.');
 
   const filas = [];
-  const conExtra = [], noUsados = [], puntuales = [], soloDic = [], sinEfecto = [], viejos = [], futuros = [];
+  const conExtra = [], pasaronAEmpresa = [], noUsados = [], puntuales = [], soloDic = [], sinEfecto = [], viejos = [], futuros = [];
   let evaluados = 0;
   const mesAnt = mesMas(period, -1);
   const claves = [...filasDe.keys()].map(k => k.split('|')).sort((x, y) => x[0].localeCompare(y[0]) || Number(x[1]) - Number(y[1]));
@@ -1587,7 +1608,10 @@ function runM4pParametrosVigenciaCalculo(_primaryRows, _tabRows, mapping) {
         const desde = primera > ventanaIni ? primera : ventanaIni;
         for (const [g0, g1] of huecos(ff, desde, mesFin)) {
           const afect = lect.filter(x => x >= g0 && x <= g1);
-          if (afect.length) {
+          if (afect.length && cargadoPorEmpresa(idc, afect)) {
+            pasaronAEmpresa.push(idc);
+            filas.push({ ...fila, caso: 'Cargado por empresa', aviso: true, obs: `En la sociedad no tiene valor del ${g0} al ${g1}, pero está cargado por empresa para todos los que cobraron en ese tramo.` });
+          } else if (afect.length) {
             defectos.push(`sin valor del ${g0} al ${g1}, y hay pagas que lo leen en ese tramo (${afect.slice(0, 6).join(', ')}${afect.length > 6 ? ` y ${afect.length - 6} más` : ''})`);
           } else {
             sinEfecto.push(`${soc} ${idc} del ${g0} al ${g1}`);
@@ -1612,6 +1636,7 @@ function runM4pParametrosVigenciaCalculo(_primaryRows, _tabRows, mapping) {
   if (futuros.length) notas.push(`Lo cargado empieza después del mes (no se piden todavía): ${futuros.join(', ')}.`);
   if (puntuales.length) notas.push(`De pago puntual (sin valor el mes anterior, no se piden): ${puntuales.join(', ')}.`);
   if (soloDic.length) notas.push(`Se cargan sólo en diciembre (no se piden en ${String(m).padStart(2, '0')}): ${soloDic.join(', ')}.`);
+  if (pasaronAEmpresa.length) notas.push(`Sin valor en la sociedad y cargados por empresa (no son un faltante): ${corta([...new Set(pasaronAEmpresa)])}.`);
   if (sinEfecto.length) notas.push(`Huecos sin efecto (ninguna paga cayó ahí): ${sinEfecto.join('; ')}.`);
   if (conExtra.length) notas.push(`Pagas del mes sin aportes que igual leen el parámetro (por una fórmula que lo usa): ${corta(conExtra)}.`);
   if (sinValor.length) notas.push(`${plural(sinValor.length, 'fila', 'filas')} de parámetros con el valor vacío o ilegible (${corta([...new Set(sinValor)])}): cuentan para la vigencia, no para comparar valores.`);

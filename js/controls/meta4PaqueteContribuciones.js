@@ -693,11 +693,14 @@ export function calcularContribuciones(p, period, notasBase = []) {
   const valMes = new Map();              // 'concepto|mes' → Map(legajo → valor)
   const tipoDe = new Map();              // concepto → 'alicuota' | 'fijo' | null
   const enPartes = new Map();            // 'concepto|mes|legajo' → { imput, suma }: todo lo imputado al mes
+  const alCierre = new Set();            // 'concepto|mes|legajo' del mes anterior pagado antes de que cerrara
   const conPaga = new Set();             // legajos con pagas imputadas al mes
   let hayMesAnterior = false;
   for (const k of [...b.pagas].sort((x, y) => x.pago.localeCompare(y.pago) || x.imput.localeCompare(y.imput) || porLegajo(x.leg, y.leg))) {
     const mes = k.imput.slice(0, 7);
     if (mes !== period && mes !== pa) continue;
+    // Un paquete más nuevo trae ajustes de este mes pagados después: todavía no existían al cerrar el mes.
+    if (k.pago.slice(0, 7) > period) continue;
     if (mes === period) conPaga.add(k.leg); else hayMesAnterior = true;
     for (const [i, v] of b.valores(k)) {
       if (!v) continue;
@@ -708,6 +711,9 @@ export function calcularContribuciones(p, period, notasBase = []) {
       if (!tipoDe.get(i)) continue;
       const kk = `${i}|${mes}`;
       if (!valMes.has(kk)) valMes.set(kk, new Map());
+      // Un ajuste del mes anterior pagado en éste ya sale con el porcentaje nuevo: no es el que el legajo tenía.
+      if (mes === pa && k.pago.slice(0, 7) > pa && tipoDe.get(i) === 'alicuota' && alCierre.has(`${kk}|${k.leg}`)) continue;
+      if (mes === pa && k.pago.slice(0, 7) <= pa) alCierre.add(`${kk}|${k.leg}`);
       valMes.get(kk).set(k.leg, v);
       if (tipoDe.get(i) === 'fijo') {
         enPartes.set(`${kk}|${k.leg}`, { imput: k.imput, suma: exacto(v + (enPartes.get(`${kk}|${k.leg}`)?.suma || 0)) });

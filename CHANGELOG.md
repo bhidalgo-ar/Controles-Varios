@@ -7,6 +7,15 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(paquete-meta4): un porcentaje de contribuciones que cambia para todos sale una vez, y lo cargado por empresa no falta — 2026-12-25
+
+Apareció en otro cliente con los doce meses de 2026 (D-199):
+
+- **Contribuciones:** cuando el porcentaje cambia para todos y además se pagan ajustes del mes anterior, el control creía que parte de la gente ya tenía el
+  nuevo y marcaba uno por uno a los demás. En ese cliente eran 206 legajos en diciembre; ahora sale una vez, para confirmar.
+- **Contribuciones, un mes viejo con un paquete más nuevo:** no mira los ajustes que se pagaron después de cerrar el mes.
+- **Parámetros con vigencia:** el que dejó de cargarse por sociedad y pasó a cargarse por empresa ya no sale como «sin valor»: es un aviso que no cuenta.
+
 ### fix(paquete-axton): lo que apareció al correr todo 2026 en los clientes de Axton — 2026-12-25
 
 - **Tabulado sin la fila «Cant» / «Imp»:** se lee si los totales de cada recibo prueban qué columna es el importe, y dice qué filas no cierran (D-197). Entran 24
