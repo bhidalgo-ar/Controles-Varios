@@ -9,13 +9,15 @@
 // Vive sólo en memoria, igual que `runSession.js`: no se escribe en IndexedDB ni en ningún disco, y se
 // pierde al cerrar o recargar la pestaña. Los datos del paquete no se guardan en ningún otro lado.
 
-let _last = null;   // { clientId, runId, carga, nombre, period, empresas, avisoEmpresas, archivos, sinReconocer, noUsados, destildados, correrDeNuevo }
+let _last = null;   // { clientId, sistema, runId, carga, nombre, period, empresas, avisoEmpresas, archivos, sinReconocer, noUsados, destildados, correrDeNuevo }
 
-export function savePaqueteSession({ clientId, runId, carga, nombre, period, empresas, avisoEmpresas, archivos, sinReconocer, noUsados, destildados }) {
+export function savePaqueteSession({ clientId, sistema = 'meta4', runId, carga, reportes, nombre, period, empresas, avisoEmpresas, archivos, sinReconocer, noUsados, destildados }) {
   _last = {
     clientId: Number(clientId),
+    sistema,
     runId: Number(runId),
     carga, nombre, period, avisoEmpresas: avisoEmpresas ?? null,
+    reportes: [...(reportes || [])],   // los de Axton, ya leídos
     empresas: [...(empresas || [])],
     archivos: Object.fromEntries(Object.entries(archivos || {}).map(([k, v]) => [k, [...(v || [])]])),
     sinReconocer: [...(sinReconocer || [])],
@@ -25,9 +27,9 @@ export function savePaqueteSession({ clientId, runId, carga, nombre, period, emp
   };
 }
 
-/** El paquete que quedó cargado para ese cliente, si todavía está en memoria. */
-export function getPaqueteSession(clientId) {
-  return _last && _last.clientId === Number(clientId) ? _last : null;
+/** El paquete que quedó cargado para ese cliente (y de ese sistema, si se pide), si todavía está en memoria. */
+export function getPaqueteSession(clientId, sistema = null) {
+  return _last && _last.clientId === Number(clientId) && (!sistema || _last.sistema === sistema) ? _last : null;
 }
 
 /**
@@ -43,8 +45,8 @@ export function pedirCorrerDeNuevo(clientId, runId) {
 }
 
 /** Lee y apaga la marca de "correr de nuevo": se usa una sola vez. */
-export function tomarCorrerDeNuevo(clientId) {
-  const s = getPaqueteSession(clientId);
+export function tomarCorrerDeNuevo(clientId, sistema = null) {
+  const s = getPaqueteSession(clientId, sistema);
   if (!s || !s.correrDeNuevo) return false;
   s.correrDeNuevo = false;
   return true;

@@ -7,7 +7,7 @@
 // forma que esperan los controles es de `js/controls/axtonPaquete.js`.
 // Ver specs/importador-paquete-axton.md.
 //
-// Todavía no lo usa ninguna pantalla: sólo `scripts/correr-paquete-local.mjs --sistema axton`.
+// Lo usan la pantalla «Paquete de Axton» y `scripts/correr-paquete-local.mjs --sistema axton`.
 
 import { leerLibro } from '../utils/leerExcel.js';
 import { sheetRows, firstRowWithData } from './leerHoja.js';
@@ -35,14 +35,20 @@ function mesEscrito(nombre, anio) {
  * La liquidación escrita en cada reporte, llevada a la misma clave. El mismo texto sale distinto:
  *   Totales:  "Liquidación: Mensual - Mensuales 11-2026 - (c)"
  *   Tabulado: "Mensual Noviembre 2026 (Mensuales 11-2026) - (c)"
+ * Sin descripción cargada: "Liquidación: Mensual - (v)" y "Mensual Septiembre 2026 - (v)".
+ * La letra del final es el estado y no entra en la clave: cambia entre una bajada y la otra (Piano 09/2026, un legajo
+ * salía (c) en el Tabulado y (v) en el Totales, con los mismos importes).
  * @returns {{ clave: string, tipo: string|null, period: string|null }} `tipo` y `period` los dice sólo el Tabulado.
  */
 export function leerLiquidacion(texto) {
   const s = String(texto ?? '').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ').trim();
   const t = s.match(/^(.*?)\s+(\p{L}+)\s+(\d{4})\s+\((.*)\)\s*-\s*\((\w+)\)$/u);
   const period = t && mesEscrito(t[2], t[3]);
-  if (period) return { clave: norm(`${t[1]} - ${t[4]} - (${t[5]})`), tipo: t[1], period };
-  return { clave: norm(s.replace(/^liquidaci[oó]n:\s*/i, '')), tipo: null, period: null };
+  if (period) return { clave: norm(`${t[1]} - ${t[4]}`), tipo: t[1], period };
+  const u = s.match(/^(.*?)\s+(\p{L}+)\s+(\d{4})\s*-\s*\((\w+)\)$/u);
+  const suelto = u && !/^liquidaci[oó]n:/i.test(s) && !/ - /.test(u[1]) && mesEscrito(u[2], u[3]);
+  if (suelto) return { clave: norm(u[1]), tipo: u[1], period: suelto };
+  return { clave: norm(s.replace(/^liquidaci[oó]n:\s*/i, '').replace(/\s*-\s*\(\w+\)$/, '')), tipo: null, period: null };
 }
 
 const DE_LA_FICHA = ['f. antiguedad', 'f. egreso', 'mod de contr. legajo', 'f. vto. per. prueba'];
@@ -56,7 +62,7 @@ export function reconocerReporte(rows) {
     if (!h.includes('legajo')) continue;
     const tiene = (...xs) => xs.every(x => h.includes(x));
     if (tiene('grupo', 'nro', 'concepto')) return { reporte: 'totales', encontrado: h };
-    if (tiene('fecha acreditacion', 'cbu')) return { reporte: 'acreditacion', encontrado: h };
+    if (tiene('fecha acreditacion', 'cbu') || tiene('neto a acreditar', 'cbu')) return { reporte: 'acreditacion', encontrado: h };
     if (h.some(x => /^\d+ ?- ?\S/.test(x)) && tiene('neto')) return { reporte: 'tabulado', encontrado: h };
     // El Reporte de Legajos tiene un dato que es sólo de la ficha. Uno de licencias, de familiares o de conceptos también puede traer el ingreso.
     if (tiene('f. ingreso') && h.some(x => DE_LA_FICHA.includes(x)) && !h.some(x => DE_OTRO_REPORTE.test(x))) return { reporte: 'legajos', encontrado: h };
@@ -102,63 +108,123 @@ function mesDelTabulado({ parsedRows, parseMetadata }) {
   return mes;
 }
 
+/** De qué mes es un Listado de Acreditación: el período de la mayoría de sus renglones o, si no lo trae, el de sus fechas. null si no dice. */
+function mesDelListado(rows) {
+  const desde = rows.findIndex(f => (f || []).some(c => norm(c) === 'legajo'));
+  const enc = (rows[desde] || []).map(norm);
+  const masVisto = (col, leer) => {
+    const cuenta = new Map();
+    for (const f of col < 0 ? [] : rows.slice(desde + 1)) { const m = leer(f?.[col]); if (m) cuenta.set(m, (cuenta.get(m) || 0) + 1); }
+    return [...cuenta].sort((x, y) => y[1] - x[1])[0]?.[0] ?? null;
+  };
+  return masVisto(enc.indexOf('periodo'), (v) => mesEscrito(...String(v ?? '').trim().split(/\s+/)))
+    ?? masVisto(enc.indexOf('fecha acreditacion'), (v) => aIso(v)?.slice(0, 7));
+}
+
+/** 'AAAA-MM' como se escribe acá: 'MM/AAAA'. */
+export const mesTxt = (period) => period.split('-').reverse().join('/');
+
 /**
- * Lee los archivos de la carpeta y los ordena por mes.
+ * Lee un archivo. Un Totales que no dice de qué mes es sale con `period: null`: lo resuelve `juntarArchivosAxton`.
  *
- * @param {{ name: string, bytes: Uint8Array }[]} files
+ * @param {{ name: string, bytes: Uint8Array }} f
+ * @returns {{ nombre: string, reporte: string|null, period?: string|null, dato?: object, bytes?: Uint8Array, error?: string }}
+ *   `reporte: null` = no es ninguno de los que se leen. Con `reporte` y `error`, es uno pero no se pudo leer.
+ */
+export function leerArchivoAxton(f) {
+  let reporte = null;
+  try {
+    // Para saber qué es alcanza con las primeras filas: un Totales de un mes tarda varios segundos en abrirse entero.
+    const wb = leerLibro(f.bytes, { type: 'array', cellDates: true, sheetRows: 40 });
+    let hoja = null;
+    for (const n of wb.SheetNames) {
+      const r = reconocerReporte(sheetRows(wb.Sheets[n]));
+      if (r.reporte || !hoja) hoja = { ...r, nombre: n };
+      if (r.reporte) break;
+    }
+    reporte = hoja?.reporte ?? null;
+    if (!reporte) {
+      throw new Error('no es uno de los reportes que se leen ('
+        + `${Object.values(REPORTES_AXTON).join(', ')}). ${hoja?.encontrado.length
+          ? `Encabezados que trae: ${hoja.encontrado.slice(0, 8).join(', ')}` : 'No se encontró una columna "Legajo"'}`);
+    }
+    let period = null, dato = null;
+    if (reporte === 'tabulado') { dato = readTabAxton(f.bytes); period = mesDelTabulado(dato); }
+    if (reporte === 'totales') {
+      dato = readTotalesConcepto(f.bytes);
+      period = dato.parseMetadata.periodo || null;
+      if (!dato.parsedRows.some(r => r.grupo)) throw new Error('no trae la columna "Grupo": sin ella no se sabe qué concepto suma y cuál descuenta');
+    }
+    if (reporte === 'legajos') dato = leerReporteLegajos(sheetRows(leerLibro(f.bytes, { type: 'array', cellDates: true }).Sheets[hoja.nombre]));
+    if (reporte === 'acreditacion') period = mesDelListado(sheetRows(leerLibro(f.bytes, { type: 'array', cellDates: true }).Sheets[hoja.nombre]));
+    return { nombre: f.name, reporte, period, dato, ...(reporte === 'acreditacion' ? { bytes: f.bytes } : {}) };
+  } catch (err) {
+    return { nombre: f.name, reporte, error: `${f.name}: ${err.message}.` };
+  }
+}
+
+/** El neto que da un Totales de Concepto: haberes menos retenciones, sin los patronales. */
+const netoDelTotales = ({ parsedRows }) => parsedRows.reduce((t, r) => {
+  const g = norm(r.grupo);
+  return t + (/^patronal/.test(g) ? 0 : /^retenci/.test(g) ? -(r.importe || 0) : r.importe || 0);
+}, 0);
+
+/**
+ * De qué mes es un Totales que no lo dice: el del único Tabulado que da el mismo neto, al centavo. Si no hay uno, o hay
+ * más de uno, no se elige.
+ */
+function mesPorElNeto(totales, leidos) {
+  const neto = netoDelTotales(totales);
+  const iguales = leidos.filter(x => x.reporte === 'tabulado' && !x.error
+    && Math.abs(x.dato.parsedRows.reduce((t, r) => t + (r.neto_imp || 0), 0) - neto) < 0.01);
+  return neto && iguales.length === 1 ? iguales[0].period : null;
+}
+
+/**
+ * Ordena por mes los archivos ya leídos.
+ *
+ * @param {object[]} archivos lo que devuelve `leerArchivoAxton`, uno por archivo
  * @returns {{ meses: { period: string, totales?: object, tabulado?: object }[], legajos: object|null,
  *             acreditacion: { nombre: string, bytes: Uint8Array }[], leidos: object[], errores: string[] }}
  *   Un archivo que no se reconoce o no se puede leer va a `errores` con el motivo: nunca se saltea callado.
  */
-export function leerCarpetaAxton(files) {
+export function juntarArchivosAxton(archivos) {
   const porMes = new Map();
   const out = { meses: [], legajos: null, acreditacion: [], leidos: [], errores: [] };
   const deCadaUno = new Map();            // 'reporte|mes' → archivo ya leído
-  for (const f of files) {
-    try {
-      const wb = leerLibro(f.bytes, { type: 'array', cellDates: true });
-      let hoja = null;
-      for (const n of wb.SheetNames) {
-        const rows = sheetRows(wb.Sheets[n]);
-        const r = reconocerReporte(rows);
-        if (r.reporte || !hoja) hoja = { ...r, rows };
-        if (r.reporte) break;
+  for (const a of archivos) {
+    if (a.error) { out.errores.push(a.error); continue; }
+    const { nombre, reporte, dato } = a;
+    const avisos = [...(dato?.parseMetadata?.avisos || [])];
+    let { period } = a;
+    if (reporte === 'totales' && !period) {
+      period = mesPorElNeto(dato, archivos);
+      if (!period) {
+        out.errores.push(`${nombre}: no dice de qué mes es, ni el encabezado ni la liquidación traen el período, y no hay un único Tabulado que dé el mismo neto. Subí el Tabulado de ese mes, una sola vez.`);
+        continue;
       }
-      if (!hoja?.reporte) {
-        throw new Error('no es uno de los reportes que se leen ('
-          + `${Object.values(REPORTES_AXTON).join(', ')}). ${hoja?.encontrado.length
-            ? `Encabezados que trae: ${hoja.encontrado.slice(0, 8).join(', ')}` : 'No se encontró una columna "Legajo"'}`);
-      }
-      const { reporte, rows } = hoja;
-      let period = null, dato;
-      if (reporte === 'tabulado') { dato = readTabAxton(f.bytes); period = mesDelTabulado(dato); }
-      if (reporte === 'totales') {
-        dato = readTotalesConcepto(f.bytes);
-        period = dato.parseMetadata.periodo;
-        if (!period) throw new Error('no dice de qué mes es: ni el encabezado ni la columna de importe traen el período');
-        if (!dato.parsedRows.some(r => r.grupo)) throw new Error('no trae la columna "Grupo": sin ella no se sabe qué concepto suma y cuál descuenta');
-      }
-      if (reporte === 'legajos') dato = leerReporteLegajos(rows);
-      const clave = `${reporte}|${period ?? ''}`;
-      if (period && deCadaUno.has(clave)) {
-        throw new Error(`hay dos ${REPORTES_AXTON[reporte]} de ${period} (el otro es ${deCadaUno.get(clave)}): dejá uno solo, no se suman`);
-      }
-      deCadaUno.set(clave, f.name);
-      out.leidos.push({ archivo: f.name, reporte, period, filas: dato?.parsedRows?.length ?? dato?.filas?.length ?? null,
-        avisos: dato?.parseMetadata?.avisos || [] });
-      if (reporte === 'acreditacion') out.acreditacion.push({ nombre: f.name, bytes: f.bytes });
-      else if (reporte === 'legajos') {
-        // Más de uno se junta: el de altas y bajas es el mismo reporte con otro diseño.
-        out.legajos = { filas: [...(out.legajos?.filas || []), ...dato.filas], columnas: [...new Set([...(out.legajos?.columnas || []), ...dato.columnas])] };
-      }
-      else {
-        if (!porMes.has(period)) porMes.set(period, { period });
-        porMes.get(period)[reporte] = dato;
-      }
-    } catch (err) {
-      out.errores.push(`${f.name}: ${err.message}.`);
+      avisos.push(`${nombre}: no dice de qué mes es. Se toma como ${mesTxt(period)} porque da el mismo neto que el Tabulado de ese mes.`);
+    }
+    const clave = `${reporte}|${period ?? ''}`;
+    if (period && dato && deCadaUno.has(clave)) {
+      out.errores.push(`${nombre}: hay dos ${REPORTES_AXTON[reporte]}${period ? ` de ${mesTxt(period)}` : ''} (el otro es ${deCadaUno.get(clave)}): dejá uno solo, no se suman.`);
+      continue;
+    }
+    deCadaUno.set(clave, nombre);
+    out.leidos.push({ archivo: nombre, reporte, period: period ?? null, filas: dato?.parsedRows?.length ?? dato?.filas?.length ?? null,
+      empresa: dato?.parseMetadata?.empresa || null, avisos });
+    if (reporte === 'acreditacion') out.acreditacion.push({ nombre, bytes: a.bytes, mes: period ?? null });
+    else if (reporte === 'legajos') {
+      // Más de uno se junta: el de altas y bajas es el mismo reporte con otro diseño.
+      out.legajos = { filas: [...(out.legajos?.filas || []), ...dato.filas], columnas: [...new Set([...(out.legajos?.columnas || []), ...dato.columnas])] };
+    } else {
+      if (!porMes.has(period)) porMes.set(period, { period });
+      porMes.get(period)[reporte] = dato;
     }
   }
   out.meses = [...porMes.values()].sort((a, b) => a.period.localeCompare(b.period));
   return out;
 }
+
+/** Lee la carpeta entera de una vez (el script y los tests; la pantalla lee de a uno para mostrar por dónde va). */
+export const leerCarpetaAxton = (files) => juntarArchivosAxton(files.map(leerArchivoAxton));

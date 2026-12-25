@@ -2812,7 +2812,8 @@ function insightsParametros(results) {
 /** "Corrió con menos": lo que el control no miró porque al paquete le faltó algo opcional. */
 function textoSinMirar(results) {
   const xs = results.sinMirar || [];
-  return xs.length ? `Corrió con menos: ${xs.join('; ')} (al paquete le faltó una tabla o columna que no es imprescindible).` : null;
+  const porQue = results.sistema === 'axton' ? 'no sale en los reportes de Axton que se subieron' : 'al paquete le faltó una tabla o columna que no es imprescindible';
+  return xs.length ? `Corrió con menos: ${xs.join('; ')} (${porQue}).` : null;
 }
 function insightsSinMirar(results) {
   const t = textoSinMirar(results);

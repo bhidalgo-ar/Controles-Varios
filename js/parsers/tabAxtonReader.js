@@ -416,7 +416,7 @@ export function layoutTabAxton({ sheetName, rows, maxCol }) {
     throw new Error(
       `La fila ${filaSub + 1} del Tabulado no trae los subencabezados "Cant" / "Imp", así que no se puede `
       + 'saber si cada columna de concepto es una cantidad o un importe. '
-      + `En esa fila encontré: ${muestraDeFila(rows[filaSub], 0, ancho)}. `
+      + `En esa fila encontré: ${muestraSinDatos(rows[filaSub], ancho)}. `
       + '¿Es el Tabulado de Axton? El de Meta4 se sube con el tipo "Tabulado (Controles)".'
     );
   }
@@ -507,10 +507,7 @@ function diagnosticoDeHoja(nombre, ref, rows, maxCol) {
   for (let f = desde; f < Math.min(rows.length, desde + MAX_FILAS_PREAMBULO) && filas.length < 4; f++) {
     const fila = rows[f];
     if (!Array.isArray(fila) || fila.every(v => texto(v) === '')) continue;
-    // Fila de datos = alguna celda es un número o un importe ("1.000,25", "CUIL con guiones" no,
-    // pero la fila de un empleado siempre trae algún importe). Un encabezado no es numérico.
-    const esDato = fila.some(v => typeof v === 'number' || /^[\s\d.,()$%-]*\d[\s\d.,()$%-]*$/.test(texto(v)));
-    filas.push(`fila ${f + 1}: ${esDato ? '(parece una fila de datos)' : muestraDeFila(fila, 0, maxCol)}`);
+    filas.push(`fila ${f + 1}: ${muestraSinDatos(fila, maxCol)}`);
   }
   const resto = filas.length ? filas.join('; ') : `ninguna de las primeras ${MAX_FILAS_PREAMBULO} filas trae texto`;
   return `"${nombre}" (rango ${ref}, ${rows.length} filas): ${resto}`;
@@ -796,6 +793,16 @@ function aIso(v) {
 
 function letraCol(i) {
   return i === null || i === undefined || i < 0 ? '' : XLSX.utils.encode_col(i);
+}
+
+/**
+ * La muestra de una fila que puede ser la de un empleado: ésa no se copia, porque el mensaje se guarda y se manda.
+ * Fila de datos = alguna celda es un número o un importe ("1.000,25"; un CUIL con guiones no, pero la fila de un
+ * empleado siempre trae algún importe). Un encabezado no es numérico.
+ */
+function muestraSinDatos(fila, hasta) {
+  const esDato = (fila || []).some(v => typeof v === 'number' || /^[\s\d.,()$%-]*\d[\s\d.,()$%-]*$/.test(texto(v)));
+  return esDato ? '(parece una fila de datos)' : muestraDeFila(fila, 0, hasta);
 }
 
 /** Muestra legible de una fila, para los mensajes de error. */

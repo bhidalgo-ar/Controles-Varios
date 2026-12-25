@@ -1,0 +1,114 @@
+// paqueteAxton.spec.js — La pantalla «Paquete de Axton» (#/paquete-axton/:clientId) en un navegador real (D-178).
+// Los reportes se arman acá con la forma de los que se bajan de Axton. Datos 100% inventados.
+
+import * as XLSX from 'xlsx';
+import { test, expect } from '@playwright/test';
+
+const TIPO = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+const excel = (name, hoja, aoa) => {
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(aoa), hoja);
+  return { name, mimeType: TIPO, buffer: Buffer.from(XLSX.write(wb, { type: 'array', bookType: 'xlsx' })) };
+};
+const GENTE = [[1, 'SANGUINETTI JAVIER', 1000000], [2, 'ERVITI WALTER', 800000], [3, 'SILVA SANTIAGO', 600000]];
+const cbu = (n) => String(n).repeat(22);
+
+function tabulado(name, mes, mesNro, ultimo) {
+  const h1 = ['Legajo', 'Apellido y Nombre', 'F.R.P.', 'Ingreso', 'Egreso', 'Banco', 'CBU', 'Bruto', null, 'Retenciones', null, 'Exento', null, 'Neto', null,
+    '1000 - Sueldo Basico', null, '605110 - JUBILACION', null, '605120 - INSSJ Y P', null, '605130 - OBRA SOCIAL', null, 'liquidacion'];
+  const h2 = h1.map((_, i) => (i < 7 || i === h1.length - 1 ? null : i % 2 ? 'Cant' : 'Imp'));
+  return excel(name, 'Liquidaciones', [h1, h2, ...GENTE.map(([leg, nombre, s]) => [leg, nombre, `${ultimo}/${mesNro}/2026`, '01/03/2020', null, 'BANCO UNO', cbu(leg),
+    1, s, 1, s * 0.17, 1, 0, 1, s * 0.83, 30, s, 11, s * 0.11, 3, s * 0.03, 3, s * 0.03, `Mensual ${mes} 2026 (Mensuales ${mesNro}-2026) - (c)`])]);
+}
+const totales = (name, mesNro) => excel(name, 'ConceptosTabular', [
+  ['Legajo', 'Apellido y Nombre', 'Ingreso', 'Egreso', 'Grupo', 'Nro', 'Concepto', `Cant ${mesNro}/2026`, `Importe ${mesNro}/2026`, 'Liquidacion'],
+  ...GENTE.flatMap(([leg, nombre, s]) => [['Remunerativo', 1000, 'Sueldo Basico', 30, s], ['Retenciones', 605110, 'JUBILACION', 11, s * 0.11],
+    ['Retenciones', 605120, 'INSSJ Y P', 3, s * 0.03], ['Retenciones', 605130, 'OBRA SOCIAL', 3, s * 0.03]]
+    .map(c => [leg, nombre, '01/03/2020', null, ...c, `Liquidación: Mensual - Mensuales ${mesNro}-2026 - (c)`])),
+]);
+
+async function abrirPaquete(page) {
+  await page.goto('/');
+  await page.locator('#js-first-client-btn, #js-new-client-btn').first().click();
+  await page.fill('#js-client-name', 'Banfield Axton');
+  await page.locator('[name="js-client-source-system"][value="axton"]').check({ force: true });
+  await page.click('#js-confirm-create');
+  const fila = page.locator('.home-table__row', { hasText: 'Banfield Axton' });
+  await fila.locator('.js-menu-btn').click();
+  await expect(fila.locator('.js-paquete-btn')).toHaveText('Paquete de Axton');
+  await fila.locator('.js-paquete-btn').click();
+  await expect(page.locator('h1', { hasText: 'Paquete de Axton' })).toBeVisible();
+}
+
+test('se sueltan los reportes, se carga el tope, corre y se vuelve con todo cargado', async ({ page }) => {
+  await abrirPaquete(page);
+  await page.locator('.js-input-sueltos').setInputFiles([
+    tabulado('a.xlsx', 'Noviembre', '11', '30'), totales('b.xlsx', '11'), tabulado('c.xlsx', 'Octubre', '10', '31'),
+    excel('otro.xlsx', 'h', [['Legajo', 'Sector'], [1, 'X']]),
+  ]);
+  await expect(page.locator('.js-identificacion')).toContainText('Tabulado: 2');
+  await expect(page.locator('#js-period')).toHaveValue('2026-11');
+  await expect(page.locator('.js-no-usados')).toContainText('otro.xlsx');
+
+  // El neto de cada mes está a la vista para cotejarlo: 2.400.000 menos el 17 %.
+  await page.locator('.js-ver-tablas').click();
+  await expect(page.locator('.js-tablas')).toContainText('1.992.000,00');
+
+  // Lo que falta se dice con el reporte de Axton y el mes.
+  await expect(page.locator('.paq-ctrl', { hasText: 'Variación de netos' }).first()).toContainText('Falta el Tabulado de 08/2026, 09/2026');
+  const aportes = page.locator('.paq-ctrl', { hasText: 'Aportes con tope' }).first();
+  await expect(aportes).toContainText('Falta el tope de aportes de 11/2026');
+  await page.fill('.js-tope', '4.000.000,00');
+  await page.click('.js-tope-guardar');
+  await expect(aportes).not.toContainText('Falta el tope');
+
+  await page.locator('.js-run').click();
+  await expect(page.locator('.results-ctrl-card').first()).toBeAttached();
+  await expect(page.getByRole('img', { name: /Aportes con tope: verde/ })).toBeVisible();
+
+  await page.getByText('Volver al paquete').click();
+  await expect(page.locator('.js-sigue-cargado')).toBeVisible();
+  await expect(page.locator('.js-tope')).toHaveValue('4.000.000,00');
+
+  // Sacar el Tabulado del mes deja al control sin poder correr, y dice cuál falta.
+  await page.locator('.js-ver-tablas').click();
+  await page.locator('.js-quitar-reporte[data-nombre="a.xlsx"]').click();
+  await expect(aportes).toContainText('Falta el Tabulado de 11/2026');
+});
+
+test('correr apenas se cambia el período usa las tablas de ese mes, y un archivo con el mismo nombre reemplaza al anterior', async ({ page }) => {
+  await abrirPaquete(page);
+  const sueltos = page.locator('.js-input-sueltos');
+  await sueltos.setInputFiles([tabulado('oct.xlsx', 'Octubre', '10', '31')]);
+  await expect(page.locator('#js-period')).toHaveValue('2026-10');
+  await sueltos.setInputFiles([tabulado('nov.xlsx', 'Noviembre', '11', '30')]);
+  await expect(page.locator('#js-period')).toHaveValue('2026-11');   // sigue a los archivos mientras no se elija otro
+
+  const listado = (name) => excel(name, 'h', [['Legajo', 'Persona', 'Neto a Acreditar', 'Periodo', 'CBU'], ...GENTE.map(([leg, nombre, s]) => [leg, nombre, s * 0.83, 'Noviembre 2026', cbu(leg)])]);
+  await sueltos.setInputFiles([listado('reporte.xlsx')]);
+  await expect(page.locator('.js-archivo[data-kind="acreditacion"]')).toContainText('reporte.xlsx');
+  await sueltos.setInputFiles([totales('reporte.xlsx', '11')]);
+  await expect(page.locator('.js-identificacion')).toContainText('Totales de Concepto: 1');
+  await expect(page.locator('.js-archivo[data-kind="acreditacion"]')).not.toContainText('reporte.xlsx');
+
+  // El segundo Tabulado del mismo mes no entra, se dice y se puede sacar.
+  await sueltos.setInputFiles([tabulado('repetido.xlsx', 'Noviembre', '11', '30')]);
+  await expect(page.locator('.js-no-entraron')).toContainText('repetido.xlsx');
+  await page.locator('.js-no-entraron .js-quitar-reporte').click();
+  await expect(page.locator('.js-no-entraron')).toHaveCount(0);
+
+  await page.evaluate(() => {
+    const campo = document.querySelector('#js-period');
+    campo.value = '2026-10';
+    campo.dispatchEvent(new Event('change', { bubbles: true }));
+    document.querySelector('.js-run').click();
+  });
+  await expect(page.getByRole('img', { name: /Acumuladores negativos: verde/ })).toBeVisible();
+  const evaluados = await page.evaluate(async () => {
+    const { db } = await import('/js/db.js');
+    const [corrida] = await db.controlRuns.toArray();
+    const r = (await db.controlRunResults.toArray()).find(x => x.controlId === 'm4p_negativos');
+    return [corrida.period, r.results.conteos.evaluados];
+  });
+  expect(evaluados).toEqual(['2026-10', 3]);
+});

@@ -12,7 +12,7 @@ const M = mesesDelAnio('2026');
 test('doce meses, de enero a diciembre', () => assert.deepEqual([M.length, M[0], M[11]], [12, '2026-01', '2026-12']));
 test('entran sólo los controles que se corrieron alguna vez; los demás se dicen aparte', () => {
   const r = renglones([{ id: 'brutos' }, { id: 'nr' }, { id: 'm4p_netos', paquete: true }], new Set(['nr', 'm4p_netos']));
-  assert.deepEqual(r.grupos.map(([g, l]) => [g, l.map(c => c.id)]), [['Sueldos y conceptos', ['nr']], ['Paquete Meta4', ['m4p_netos']]]);
+  assert.deepEqual(r.grupos.map(([g, l]) => [g, l.map(c => c.id)]), [['Sueldos y conceptos', ['nr']], ['Controles del paquete', ['m4p_netos']]]);
   assert.deepEqual(r.sinCorrer.map(c => c.id), ['brutos']);
 });
 test('la celda dice lo que pasó, con el número de los que no cerraron', () => {

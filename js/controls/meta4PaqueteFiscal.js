@@ -1652,7 +1652,8 @@ const SIN_RESUMEN = ['signed', 'buckets', 'group', 'cause', 'top', 'keys'];
 
 function textoSinMirar(results) {
   const xs = results.sinMirar || [];
-  return xs.length ? `Corrió con menos: ${xs.join('; ')} (al paquete le faltó una tabla o columna que no es imprescindible).` : null;
+  const porQue = results.sistema === 'axton' ? 'no sale en los reportes de Axton que se subieron' : 'al paquete le faltó una tabla o columna que no es imprescindible';
+  return xs.length ? `Corrió con menos: ${xs.join('; ')} (${porQue}).` : null;
 }
 
 /** Lo que el control encontró y no es de un legajo (un CUIL sin legajo, un archivo ilegible): va aparte de la cuenta. */

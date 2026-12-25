@@ -143,18 +143,13 @@ let carga;
 let axton = null;
 if (args.sistema === 'axton') {
   const { leerCarpetaAxton } = await import('../js/parsers/axtonPaqueteParser.js');
-  const { armarTablasAxton } = await import('../js/controls/axtonPaquete.js');
+  const { armarTablasAxton, parametrosParaAxton } = await import('../js/controls/axtonPaquete.js');
   const carpetaAxton = leerCarpetaAxton(nombres.map(n => ({ name: n, bytes: new Uint8Array(readFileSync(join(args.carpeta, n))) })));
   const topes = args.topes ? JSON.parse(readFileSync(resolve(args.topes), 'utf8')) : [];
   const armado = armarTablasAxton(carpetaAxton, { period: args.period, legajoKeyMode: args['clave-legajo'], topes });
   carga = { tablas: armado.tablas, faltantesPorTabla: armado.faltantesPorTabla, cortadas: {}, errores: carpetaAxton.errores, resumen: null };
-  // La columna que arma el lector se suma a las del cliente, en cada capa que las cargue. Un valor inválido queda como vino: lo avisa `resolverParametros`.
-  const K = 'columnas_negativas_por_diseno', propias = armado.parametros.cliente[K];
-  const conPropias = (capa) => (capa?.[K] === undefined || Array.isArray(capa[K]) ? { ...capa, [K]: [...new Set([...(capa?.[K] || []), ...propias])] } : capa);
-  parametros = { ...parametros, cliente: conPropias(parametros?.cliente),
-    empresas: Object.fromEntries(Object.entries(parametros?.empresas || {}).map(([e, capa]) => [e, capa?.[K] === undefined ? capa : conPropias(capa)])),
-    motivos: { ...armado.parametros.motivos, ...(parametros?.motivos || parametros?._motivos) } };
-  parametrosDe += ', más el total que arma el lector de Axton';
+  parametros = parametrosParaAxton(parametros, armado);
+  parametrosDe += ', sólo los que valen en Axton';
   for (const a of armado.avisos) console.log(`  · ${a}`);
   axton = { leidos: carpetaAxton.leidos, avisos: armado.avisos, meses: armado.meses, noCorren: armado.noCorren, acreditacion: carpetaAxton.acreditacion };
 } else if (args.sistema && args.sistema !== 'meta4') salir(`--sistema puede ser meta4 o axton; vino "${args.sistema}".`);

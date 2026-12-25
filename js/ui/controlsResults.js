@@ -95,7 +95,7 @@ export async function renderControlsResults(root, runId, volver = null) {
   // Si la configuración de esta corrida sigue en memoria, volver lleva al Paso 2
   // con los mismos archivos (runSession.js); si no, al inicio del wizard.
   const puedeRetomar = !esPaquete && !!(client && getRunSession(client.id, runId));
-  const configHref   = esPaquete ? `#/paquete-meta4/${client.id}`
+  const configHref   = esPaquete ? `#/${/^Paquete de Axton/.test(run.notes || '') ? 'paquete-axton' : 'paquete-meta4'}/${client.id}`
     : puedeRetomar ? `#/controls/${client.id}/run/${Number(runId)}` : `#/controls/${client?.id ?? ''}`;
   const backTarget   = esPaquete
     ? { label: '← Volver al paquete', href: configHref }
