@@ -7,6 +7,17 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(paquete-meta4): Ganancias en AYSA, Ford, TPA y Copetro, que marcaba a casi todos — 2026-12-25
+
+Al correr todo 2026 con el paquete de Meta4, los dos controles de Ganancias daban rojo en cuatro clientes sin que hubiera un error (D-191):
+
+- **Lo liquidado contra lo tomado:** hay clientes que descuentan el Anssal en un renglón aparte del recibo. El control no lo sumaba a la obra social y marcaba a
+  toda la nómina, todos los meses.
+- **El impuesto recalculado:** en un cliente que paga dos veces por mes y retiene en uno solo, miraba el pago que no retiene. Ahora controla el que retiene, y
+  del otro mira la cuenta.
+- **También se corrigió:** los gastos de educación, que en Copetro se guardan con otro nombre, y el mes en que se paga un bono que entra en cuotas.
+- **Lo que ahora sí se ve:** el aporte sobre el SAC que Ganancias tomó en parte, y el que quedó guardado con fecha de un año anterior y no se dedujo.
+
 ### fix(controles): lo que falló al correr 2026 mes por mes con archivos reales — 2026-12-25
 
 - **Neteo del asiento:** un cálculo escrito a mano debajo de la tabla entraba al asiento como si fuera una línea. Ahora frena y dice qué filas son (D-190).

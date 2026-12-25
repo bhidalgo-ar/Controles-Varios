@@ -88,6 +88,7 @@ const nov = (cambios = {}) => TODOS.map(l => mes(l, 11, ...(cambios[l] || [])));
   assert('una fila por legajo y pago, con el CUIL, el alta y la fecha de pago para Ganancias', f.legajo === '1' && f.CUIL === cuil('1') && f.FEC_PAGO === DIA(11) && f.FECHA_PAGO_IG_ST === DIA(11) && f.FEC_ALTA_EMPLEADO === '2020-01-01', f);
   assert('una deducción que la base no tiene vale cero; un renglón de la cuenta que no tiene no se sabe', f.IG_ALQUILER === 0 && f.IG_RET_PRES === 0 && f.IG_RETIRO_REMUN === 0 && f.BASE_IMPON_SEX === null, f);
   assert('una columna que en esta base se llama de otra manera', f.INT_CRED_HIPOT === 0 && filas([mes('1', 11, {}, { IMP_D_IN_HIP_ST: 1500 })], { cambio: t => ({ ...t, rl_columnas: t.rl_columnas.filter(c => c.columna !== 'INT_CRED_HIPOT') }) }).ganancias_tig[0].INT_CRED_HIPOT === 1500);
+  assert('los gastos de educación, con el tercer nombre', filas([mes('1', 11, {}, { GTOS_EDUC: 700 })], { cambio: t => ({ ...t, rl_columnas: [...t.rl_columnas, { tabla: 'RL', columna: 'GTOS_EDUC' }] }) }).ganancias_tig[0].GASTOS_EDUC === 700);
   const sinLista = filas(nov(), { cambio: t => ({ ...t, rl_columnas: undefined }) }).ganancias_tig[0];
   assert('sin la lista de columnas de la base no se inventa el cero', sinLista.IG_ALQUILER === null && sinLista.IG_TOT_C_IM_ST === 55000000, sinLista);
   const { ganancias_tnm: tnm } = filas([mes('1', 11, { recibo: { 3613: 100 } })]);
@@ -119,6 +120,7 @@ const nov = (cambios = {}) => TODOS.map(l => mes(l, 11, ...(cambios[l] || [])));
   const tarde = filas([mes('1', 5, {}, { IG_PROR_AC: 500 }), mes('1', 6, {}, { IG_PROR_AC: 600 })]).ganancias_tig;
   assert('si el paquete arranca con el bono ya empezado, la primera cuota no se sabe', tarde[0].IG_CUOT_PRORRA === null && tarde[1].IG_CUOT_PRORRA === 100, tarde.map(f => [f.IG_CUOT_PRORRA, f.IG_PROR_AC]));
   assert('la que ya viene todos los meses no se toca', JSON.stringify(cuotas([{ IG_CUOT_PRORRA: 100 }, { IG_CUOT_PRORRA: 100 }])) === '[[100,0],[100,0]]', cuotas([{ IG_CUOT_PRORRA: 100 }, { IG_CUOT_PRORRA: 100 }]));
+  assert('el mes en que se paga el bono, el acumulado ya lleva la cuota adentro', JSON.stringify(cuotas([{}, { IG_CUOT_PRORRA: 100 }])) === '[[0,0],[100,100]]', cuotas([{}, { IG_CUOT_PRORRA: 100 }]));
 }
 // ── El seguro de vida y el sepelio del recibo ───────────────────────────────
 {
@@ -179,6 +181,30 @@ const nov = (cambios = {}) => TODOS.map(l => mes(l, 11, ...(cambios[l] || [])));
   assert('si a nadie se le retuvo ni devolvió, dice que puede faltar la liquidación del mes', especial.marcadas.length === 3 && especial.marcadas.every(f => /puede faltar la liquidación del mes/.test(f.obs)), especial.marcadas);
   const medio = correr('impuesto', nov().flatMap(q => (q.legajo === '2' ? [{ ...q, dia: '2026-11-18', recibo: null, acum: { ...q.acum, IMPUESTO: 0 } }, q] : [q])));
   assert('dos pagos y uno sin su recibo: no se inventa la base del tope con el otro', !medio.marcadas.some(f => f.caso === 'retuvo más del 35 %') && medio.marcadas.some(f => f.legajo === '2' && f.sinComparar), medio.res.filas);
+}
+{
+  // Un cliente que paga dos veces por mes, el 15 y el 20, y retiene sólo el 15. El 20 la cuenta da menos y no se devuelve nada.
+  const DOCE = ['1', '2', '3', '4'], quincenal = (m, retiene20) => DOCE.flatMap(l => {
+    const q = mes(l, m), chico = mes(l, m, { bruto: 5000000 * m - 300000 }).acum;
+    return [{ ...q, dia: `2026-${String(m).padStart(2, '0')}-15` }, { ...q, dia: `2026-${String(m).padStart(2, '0')}-20`, recibo: { 1003: 100000 }, acum: { ...chico, TOT_CON_IMP: 100000, IMPUESTO: retiene20 ? 1000 : 0, ACM_IMPUESTO: q.acum.IMPUESTO_TOTAL } }];
+  });
+  const siempre = correr('impuesto', [...quincenal(9), ...quincenal(10), ...quincenal(11)]);
+  assert('el pago que nunca le retiene a nadie no se controla: vale el que retiene, y se dice', !siempre.marcadas.length && siempre.res.conteos.evaluados === 4 && !/cobraron algo/.test(siempre.fuera) && /En el pago del 20\/11 el sistema hace la cuenta y no le retiene a nadie.* 4 legajos se controlaron/.test(siempre.res.notas.join()), [siempre.res.filas, siempre.res.notas]);
+  assert('si otros meses ese pago retuvo, que este mes no lo haga se marca', correr('impuesto', [...quincenal(9), ...quincenal(10, true), ...quincenal(11)]).marcadas.length === 4);
+  const doce = Array.from({ length: 12 }, (_, i) => String(i + 1));
+  const de12 = (m) => quincenal(m).filter(q => q.legajo === '2').flatMap(q => doce.map(legajo => ({ ...q, legajo })));
+  assert('una devolución suelta en ese pago no cambia lo que hace todos los meses', !correr('impuesto', [...de12(9), ...de12(10).map(q => (q.legajo === '5' && q.dia.endsWith('20') ? { ...q, acum: { ...q.acum, IMPUESTO: -5000 } } : q)), ...de12(11)]).marcadas.some(f => f.legajo !== '5'));
+  assert('ni que un mes se pague un día antes', !correr('impuesto', [...quincenal(9), ...quincenal(10).map(q => ({ ...q, dia: q.dia.replace(/20$/, '19') })), ...quincenal(11)]).marcadas.length);
+  assert('un pago especial que algún mes no existió no es costumbre: se controla', correr('impuesto', [...quincenal(8), ...quincenal(9), ...quincenal(10).filter(q => q.dia.endsWith('15')), ...quincenal(11)]).marcadas.length === 4);
+  const seVa = correr('impuesto', [...quincenal(9), ...quincenal(10), ...quincenal(11)], { bajas: { 4: '2026-11-19' } });
+  assert('al que se fue se le mira la final aunque salga en ese pago', seVa.marcadas.length === 1 && seVa.marcadas[0].legajo === '4', seVa.res.filas);
+  const cuentaMal = correr('impuesto', [...quincenal(9), ...quincenal(10), ...quincenal(11).map(q => (q.legajo === '2' && q.dia.endsWith('20') ? { ...q, acum: { ...q.acum, IMPUESTO_TOTAL: q.acum.IMPUESTO_TOTAL + 9000 } } : q))]);
+  assert('si la cuenta de ese pago no da, se marca sin efecto en la retención', cuentaMal.marcadas.length === 1 && cuentaMal.marcadas[0].caso === 'la cuenta del pago que no retiene no da' && cerca(cuentaMal.marcadas[0].dif, 9000) && cuentaMal.marcadas[0].efecto === 0, cuentaMal.res.filas);
+  assert('y si no hay un mes anterior que lo muestre, también', correr('impuesto', quincenal(11)).marcadas.length === 4);
+  const mal = correr('impuesto', [...quincenal(9), ...quincenal(10), ...quincenal(11).map(q => (q.legajo === '2' && q.dia.endsWith('15') ? { ...q, acum: { ...q.acum, IMPUESTO: r2(q.acum.IMPUESTO + 40000) } } : q))]);
+  assert('un error en el pago que retiene se sigue viendo', mal.marcadas.length === 1 && mal.marcadas[0].legajo === '2' && mal.marcadas[0].efecto === 40000, mal.res.filas);
+  const solo = correr('impuesto', [...quincenal(9), ...quincenal(10), ...quincenal(11).filter(q => q.legajo !== '3' || q.dia.endsWith('20'))]);
+  assert('al que sólo tiene la cuenta en el otro pago no se le pide la retención, y se nombra', !solo.marcadas.length && /A 1 legajo que sólo tiene la cuenta en ése.*\(3\)/.test(solo.res.notas.join()), [solo.res.filas, solo.res.notas]);
 }
 {
   const anio = (rompe) => Array.from({ length: 11 }, (_, i) => mes('1', i + 1, {}, i === 9 ? rompe(mes('1', 10)) : {}));

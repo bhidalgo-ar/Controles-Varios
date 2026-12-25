@@ -11,7 +11,7 @@
 //   · `i_acumulado` puede traer pagos que después se borraron. Una fila cuyo pago no está en el
 //     acumulado largo no entra (y así también vale el corte por empresa).
 //   · Los aportes salen del concepto del recibo (6005, 6018, 6041) o de sus componentes, nunca de
-//     los dos: hay bases que graban ambos.
+//     los dos: hay bases que graban ambos. El Anssal que sale en un renglón propio del recibo se suma siempre.
 //   · El aporte sobre el SAC hay bases que no lo toman con el recibo sino junto, el de todo el año, en
 //     la última liquidación (4991 a 4994). Esa diferencia no se marca en el mes; la jubilación, la ley
 //     y la obra social se controlan en el último pago del año o de la baja, que es donde tienen que estar.
@@ -41,7 +41,8 @@ const CUOTA_PRORRATEADA = '5030';
  * la columna sale del catálogo del paquete, y los totales a los que suma cada concepto, de su nombre.
  *   · `total`: suman los conceptos que las normas mandan a ese total de la liquidación.
  *   · `partes`: el concepto del recibo; si el pago no lo trae, sus componentes. `sac`: el aporte sobre el SAC del recibo
- *     (dos maneras, según si la base separa el Anssal).
+ *     (una manera por cada número que las bases usan para el Anssal del SAC, y otra para las que no lo separan). `aparte`: el
+ *     Anssal, que hay bases que descuentan en un renglón propio del recibo, además del 6041 o de los componentes.
  *   · `tomado`: el concepto que graba lo que Ganancias tomó. `sacDelAnio`: el que graba, dentro de eso, lo del SAC del año.
  */
 export const RENGLONES = [
@@ -51,12 +52,18 @@ export const RENGLONES = [
     { recibo: '6018', componentes: ['6010', '6012', '6013'], sac: [['6012']], sacDelAnio: '4993', tomado: '6017' }] },
   { nombre: 'Cuota sindical', total: /^total mensual (sindic|otras ded)/, sacDelAnio: '4991', tomado: '6070' },
   { nombre: 'Obra social', partes: [
-    { recibo: '6041', componentes: ['6030', '6034', '6035', '6044'], sac: [['6034'], ['6034', '6043']], sacDelAnio: '4994', tomado: '6040' }] },
+    { recibo: '6041', componentes: ['6030', '6034', '6035', '6044'], sac: [['6034'], ['6034', '6043'], ['6034', '6044']], aparte: ['6039', '6043', '6044'], sacDelAnio: '4994', tomado: '6040' }] },
   { nombre: 'Retención de Ganancias', partes: [{ recibo: '5010', componentes: [], sac: [], tomado: '5010' }] },
 ];
 const BRUTO = RENGLONES[0];
 /** Un renglón con sus aportes por separado, o él mismo si es uno solo. */
 export const partes = (r) => r.partes || [r];
+/** Los números del Anssal son otra cosa en algunas bases (vales de comedor, plan de salud): vale el que se llama así. */
+const esAnssal = (p, cod) => /anssal/i.test(p.nombreConcepto(cod));
+const esAparte = (p, parte, cod) => !!parte.aparte?.includes(cod) && esAnssal(p, cod);
+/** Los conceptos con los que se arma una parte en un pago: el del recibo o sus componentes, nunca los dos, más el Anssal si el recibo lo trae aparte. */
+export const conceptosDeParte = (p, parte, items) => [...items.keys()].filter(cod => cod === parte.recibo
+  || (parte.componentes.includes(cod) && !items.has(parte.recibo)) || esAparte(p, parte, cod));
 const tomadosDe = (r) => partes(r).map(x => x.tomado);
 /** Haberes que no entran a Ganancias por lo que son: el anticipo se descuenta después y la indemnización por antigüedad está exenta. */
 const NO_ENTRA_BIEN = /anticipo(?!.*aument)|indemniz\w* .*antig|antig\w* .*indemniz/i;
@@ -151,11 +158,18 @@ function calcularConMeta4(p, period, notasBase) {
   });
   /** Los que aparecen muy poco para saberlo: no se leen, y si son la diferencia de un legajo se dice. */
   const sinProbar = porColumna.filter(x => veces(x.col) < PAGOS_QUE_PRUEBAN);
+  const esDeParte = (x, cod) => x.recibo === cod || x.componentes.includes(cod) || esAparte(p, x, cod);
   /** Los renglones a los que va un concepto. */
-  const va = (cod) => comparados.filter(r => (r.partes ? r.partes.some(x => x.recibo === cod || x.componentes.includes(cod)) : m.suma(cod, RENGLONES.indexOf(r))));
+  const va = (cod) => comparados.filter(r => (r.partes ? r.partes.some(x => esDeParte(x, cod)) : m.suma(cod, RENGLONES.indexOf(r))));
 
-  /** Los conceptos del aporte sobre el SAC de una parte: el 6043 es el Anssal sólo en las bases que así lo llaman. */
-  const aportesDelSac = (parte) => (parte.sac || []).filter(cods => !cods.includes('6043') || /anssal/i.test(p.nombreConcepto('6043')));
+  /**
+   * Las maneras de armar el aporte sobre el SAC de una parte. El segundo concepto es el Anssal, sólo en las bases que así lo llaman; al que
+   * lo tiene descontado (`tiene`) le corresponde con él: sin el Anssal no está completo.
+   */
+  const aportesDelSac = (parte, tiene) => {
+    const conAnssal = (parte.sac || []).filter(([, anssal]) => anssal && esAnssal(p, anssal) && tiene(anssal));
+    return conAnssal.length ? conAnssal : (parte.sac || []).filter(cods => cods.length === 1);
+  };
 
   // ── Lo liquidado y lo tomado de cada legajo ──────────────────────────────
   const pagos = [];                      // { legajo, pago, cols, items }
@@ -163,7 +177,7 @@ function calcularConMeta4(p, period, notasBase) {
     const juntos = new Map();
     for (const e of p.entradas(l, period)) {
       const k = `${l}|${e.pago}|${e.imput ?? ''}`;
-      if (!juntos.has(k)) juntos.set(k, { legajo: l, pago: e.pago, cols: new Map(), items: recibos.get(k) || null });
+      if (!juntos.has(k)) juntos.set(k, { legajo: l, pago: e.pago, imput: e.imput, cols: new Map(), items: recibos.get(k) || null });
       for (const [c, v] of e.cols) sumar(juntos.get(k).cols, c, v);
     }
     pagos.push(...juntos.values());
@@ -183,13 +197,15 @@ function calcularConMeta4(p, period, notasBase) {
   const sinConceptos = [...porFecha].filter(([, x]) => x.sin.size / (x.con.size + x.sin.size) >= PARTE_SIN_CONCEPTOS).sort();
   const noCompara = new Set(sinConceptos.map(([f]) => f));
 
-  const legajo = new Map();              // legajo → { porConcepto, liq, tom, sac, anio, sinItems, sinRecibo }: los importes van por renglón o por su parte
+  const legajo = new Map();              // legajo → { porConcepto, liq, tom, sac, anio, enOtroAnio, sinItems, sinRecibo }: los importes van por renglón o por su parte
   const nombresDeSac = new Set(), prorrateados = new Set();
+  /** Lo imputado a un año anterior puede llevarse parte del aporte sobre el SAC: queda guardado ahí y Ganancias de este año no lo toma. */
+  const deOtroAnio = (x) => !!x.imput && x.imput.slice(0, 4) < period.slice(0, 4) && !tomoAlgo(x) && comparados.flatMap(partes).some(y => hay(delAnio(x, y)));
   for (const x of pagos) {
-    if (!x.items && (noCompara.has(x.pago) || !tomoAlgo(x) || soloSacDelAnio(x))) continue;
-    if (!legajo.has(x.legajo)) legajo.set(x.legajo, { porConcepto: new Map(), liq: new Map(), tom: new Map(), sac: new Map(), anio: new Map(), sinItems: [], sinRecibo: [] });
+    if (!x.items && !deOtroAnio(x) && (noCompara.has(x.pago) || !tomoAlgo(x) || soloSacDelAnio(x))) continue;
+    if (!legajo.has(x.legajo)) legajo.set(x.legajo, { porConcepto: new Map(), liq: new Map(), tom: new Map(), sac: new Map(), anio: new Map(), enOtroAnio: new Map(), sinItems: [], sinRecibo: [] });
     const l = legajo.get(x.legajo);
-    if (!x.items) l.sinItems.push(x.pago);
+    if (!x.items && !deOtroAnio(x)) l.sinItems.push(x.pago);
     const items = new Map(x.items || []);
     for (const y of porColumna) {
       const v = x.cols.get(y.col);
@@ -203,13 +219,14 @@ function calcularConMeta4(p, period, notasBase) {
         continue;
       }
       for (const parte of r.partes) {
-        const usa = items.has(parte.recibo) ? [parte.recibo] : parte.componentes.filter(c => items.has(c));
+        const usa = conceptosDeParte(p, parte, items);
         for (const cod of usa) sumar(l.liq, parte, items.get(cod));
         // El detalle de un aporte que ya se contó por su total no se lista dos veces.
         for (const cod of parte.componentes) if (!usa.includes(cod)) items.delete(cod);
         sumar(l.tom, parte, x.cols.get(col(parte.tomado)) || 0);
         sumar(l.anio, parte, delAnio(x, parte));
-        for (const cods of aportesDelSac(parte)) sumar(l.sac, cods, cods.reduce((t, c) => t + (x.cols.get(col(c)) || 0), 0));
+        if (deOtroAnio(x) && hay(delAnio(x, parte))) l.enOtroAnio.set(parte, [...(l.enOtroAnio.get(parte) || []), { mes: `${x.imput.slice(5, 7)}/${x.imput.slice(0, 4)}`, v: delAnio(x, parte) }]);
+        for (const c of new Set((parte.sac || []).flat())) sumar(l.sac, c, x.cols.get(col(c)) || 0);
       }
     }
     for (const [cod, v] of items) {
@@ -249,6 +266,8 @@ function calcularConMeta4(p, period, notasBase) {
     const [x, ...otros] = posibles;
     return x ? { caso: x.caso, obs: `${x.obs}${otros.length ? ` También es el importe de ${lista(otros.map(o => deConcepto(o.cod)))}.` : ''}` } : null;
   };
+  /** El aporte sobre el SAC que se le descontó en el mes, de cada manera en que la base lo puede guardar. */
+  const sacDe = (l, parte) => aportesDelSac(parte, c => hay(l.sac.get(c))).map(cods => cods.reduce((t, c) => t + (l.sac.get(c) || 0), 0));
   const difDe = (l, parte) => (l.tom.get(parte) || 0) - (l.liq.get(parte) || 0);
   /**
    * Las partes en las que este mes Ganancias tomó el aporte sobre el SAC con el recibo: así le quedó a la mayoría de los que
@@ -259,7 +278,7 @@ function calcularConMeta4(p, period, notasBase) {
     let con = 0, sin = 0;
     for (const [k, l] of legajo) {
       if (seFue(k)) continue;
-      const sacs = aportesDelSac(parte).map(cods => l.sac.get(cods) || 0).filter(difiere);
+      const sacs = sacDe(l, parte).filter(difiere);
       if (sacs.length && !difiere(difDe(l, parte))) con++;
       else if (sacs.some(v => !difiere(difDe(l, parte) + v))) sin++;
     }
@@ -267,12 +286,13 @@ function calcularConMeta4(p, period, notasBase) {
   }));
   /**
    * Cuánto de la diferencia de una parte es por cómo toma Meta4 el aporte sobre el SAC, si la explica entera; 0 si no. En el
-   * mes en que toma el de todo el año, sobra ése y falta el del recibo; en los demás, falta el del recibo.
+   * mes en que toma el de todo el año, sobra ése y falta el del recibo; en los demás, falta el del recibo. Si lo que tomó es menos
+   * que lo descontado en este mes, no es el de todo el año: es el del mes, tomado en parte, y es una diferencia.
    */
   const delSac = (l, parte) => {
     const dif = difDe(l, parte), anio = l.anio.get(parte) || 0;
     if (!difiere(dif) || (!anio && conElRecibo.has(parte))) return 0;
-    return (parte.sac?.length ? aportesDelSac(parte).map(cods => l.sac.get(cods) || 0) : [0]).map(sac => anio - sac).find(v => hay(v) && !difiere(dif - v)) || 0;
+    return (parte.sac?.length ? sacDe(l, parte) : [0]).filter(sac => !hay(anio) || anio > sac - TOLERANCIA).map(sac => anio - sac).find(v => hay(v) && !difiere(dif - v)) || 0;
   };
 
   const filas = [], conAporteSac = new Set(), conAporteDelAnio = new Set();
@@ -302,7 +322,15 @@ function calcularConMeta4(p, period, notasBase) {
       // Las dos partes de un renglón se miran por separado: que se compensen no las arregla.
       const mal = partes(r).filter(x => difiere(difDe(l, x)) && !delSac(l, x));
       if (!mal.length) continue;
-      const porQue = explicar(l, r, centavos(dif - deSac));
+      const explicarSac = () => {
+        const afuera = mal.flatMap(x => l.enOtroAnio.get(x) || []), v = centavos(afuera.reduce((t, x) => t + x.v, 0)), meses = lista([...new Set(afuera.map(x => x.mes))]);
+        if (v && mal.every(x => !difiere(difDe(l, x) + (l.enOtroAnio.get(x) || []).reduce((t, o) => t + o.v, 0)))) return { caso: `aporte sobre el SAC imputado a ${meses}: Ganancias no lo tomó`,
+          obs: `Del aporte sobre el SAC que se le descontó en este pago, ${pesos(v)} quedó guardado con imputación a ${meses}. Ganancias de ${period.slice(0, 4)} no lo dedujo. Fijate si se corrige en otro pago del año.` };
+        const tomado = mal.reduce((t, x) => t + (l.anio.get(x) || 0), 0);
+        return mal.every(x => hay(l.anio.get(x)) && sacDe(l, x).some(sac => !difiere(difDe(l, x) - l.anio.get(x) + sac))) ? { caso: 'aporte sobre el SAC: Ganancias lo tomó en parte',
+          obs: `De los ${pesos(tomado - mal.reduce((t, x) => t + difDe(l, x), 0))} de aporte sobre el SAC que se le descontaron en este mes, Ganancias tomó ${pesos(tomado)}. Fijate si el resto se toma en otro pago del año.` } : null;
+      };
+      const porQue = explicarSac() || explicar(l, r, centavos(dif - deSac));
       const van = susConceptos(l, cod => va(cod).includes(r)).map(x => x.texto);
       filas.push({ legajo: k, renglon: r.nombre, liquidado: liq, tomado: tom, dif, alerta: true,
         caso: porQue?.caso || `${r.nombre}: no coincide`,
@@ -315,6 +343,8 @@ function calcularConMeta4(p, period, notasBase) {
   const anioDe = period.slice(0, 4), mesesDelAnio = p.mesesConPagos.filter(m => m.startsWith(anioDe));
   const ultimoMes = p.mesesConPagos.at(-1), anioEntero = p.mesesConPagos[0] <= `${anioDe}-01`;
   const enElAnio = (k, cods) => mesesDelAnio.reduce((t, m) => t + p.suma(k, m, cods.map(col).filter(Boolean)), 0);
+  /** Lo tomado en el año, sin lo que quedó imputado a un año anterior: eso Ganancias de este año no lo dedujo. */
+  const tomadoEnElAnio = (k, parte) => mesesDelAnio.reduce((t, m) => t + p.entradas(k, m).filter(e => !deOtroAnio({ imput: e.imput, cols: e.cols })).reduce((u, e) => u + delAnio(e, parte), 0), 0);
   const conSac = comparados.flatMap(r => partes(r).filter(x => x.sac?.length && col(x.sacDelAnio)).map(parte => ({ r, parte })));
   const loTomo = (k) => conSac.some(({ parte }) => hay(enElAnio(k, [parte.sacDelAnio])));
   const activosConSac = p.liquidados(ultimoMes).filter(k => !seFue(k) && conSac.some(({ parte }) => hay(enElAnio(k, parte.sac[0]))));
@@ -334,18 +364,18 @@ function calcularConMeta4(p, period, notasBase) {
     for (const r of comparados) {
       const mal = [];
       for (const { parte } of conSac.filter(x => x.r === r)) {
-        const tomado = centavos(enElAnio(k, [parte.sacDelAnio]));
-        const pagado = aportesDelSac(parte).map(cods => centavos(enElAnio(k, cods)));
+        const tomado = centavos(tomadoEnElAnio(k, parte));
+        const conceptos = aportesDelSac(parte, c => hay(enElAnio(k, [c]))), pagado = conceptos.map(cods => centavos(enElAnio(k, cods)));
         if (!pagado.some(difiere) && !hay(tomado)) continue;
         cierranAca.add(k);
         // Si el paquete no trae el año entero, el aporte de los meses que faltan no se sabe: sólo se ve si lo tomó.
-        if (!(anioEntero ? pagado.some(v => !difiere(v - tomado)) : hay(tomado))) mal.push({ cod: parte.sac[0][0], pagado: pagado[0], tomado });
+        if (!(anioEntero ? pagado.some(v => !difiere(v - tomado)) : hay(tomado))) mal.push({ cods: conceptos[0], pagado: pagado[0], tomado });
       }
       if (!mal.length || filas.some(f => f.legajo === k && f.renglon === r.nombre)) continue;
       const pagado = centavos(mal.reduce((t, x) => t + x.pagado, 0)), tomado = centavos(mal.reduce((t, x) => t + x.tomado, 0));
       filas.push({ legajo: k, renglon: r.nombre, liquidado: pagado, tomado, dif: centavos(tomado - pagado), alerta: true,
         caso: hay(tomado) ? 'aporte sobre el SAC del año: no coincide' : 'aporte sobre el SAC: Ganancias no lo tomó',
-        obs: `Es ${lista(mal.map(x => deConcepto(x.cod)))}, con los importes de ${anioDe}${anioEntero ? '' : ` desde ${p.mesesConPagos[0].slice(5)}/${p.mesesConPagos[0].slice(0, 4)}`}. ${hay(tomado) ? 'Lo que Ganancias tomó en el año no es lo que se le descontó.' : `Se le descontó y Ganancias no lo tomó en ningún pago del año${anioEntero ? '' : ' que trae el paquete'}.`} Este es su último pago ${baja ? `(baja del ${dia(baja)}): si todavía le falta una liquidación, volvé a mirarlo cuando esté.` : 'del año.'}` });
+        obs: `Es ${lista(mal.flatMap(x => x.cods).map(deConcepto))}, con los importes de ${anioDe}${anioEntero ? '' : ` desde ${p.mesesConPagos[0].slice(5)}/${p.mesesConPagos[0].slice(0, 4)}`}. ${hay(tomado) ? 'Lo que Ganancias tomó en el año no es lo que se le descontó.' : `Se le descontó y Ganancias no lo tomó en ningún pago del año${anioEntero ? '' : ' que trae el paquete'}.`} Este es su último pago ${baja ? `(baja del ${dia(baja)}): si todavía le falta una liquidación, volvé a mirarlo cuando esté.` : 'del año.'}` });
     }
   }
 
@@ -390,7 +420,7 @@ function calcularConMeta4(p, period, notasBase) {
     if (p.entradas(l, period).some(es)) g.estan++; else g.faltan.push(l);
     sinAcumulado.set(`${pago}|${imput}`, g);
   }
-  const seLiquido = (r) => cobrados.some(cod => (r.partes ? r.partes.some(x => x.recibo === cod || x.componentes.includes(cod)) : m.suma(cod, RENGLONES.indexOf(r))));
+  const seLiquido = (r) => cobrados.some(cod => (r.partes ? r.partes.some(x => esDeParte(x, cod)) : m.suma(cod, RENGLONES.indexOf(r))));
   const borrados = new Set(), sueltos = new Map();   // sueltos: pago → legajos
   for (const [k, g] of sinAcumulado) {
     const seBorro = g.faltan.length > 1 && g.faltan.length / (g.faltan.length + g.estan) >= PARTE_SIN_CONCEPTOS;

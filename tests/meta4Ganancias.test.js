@@ -109,9 +109,24 @@ const con = (...otros) => [...EN_REGLA.filter(p => !otros.some(o => o.legajo ===
   assert('una base que graba sólo los componentes', !correr(con(pago('1', DIA, partes, tomado(1000000)))).marcadas.length);
   assert('una que graba el total y los componentes no los suma dos veces', !correr(con(pago('1', DIA, { ...recibo(1000000), ...partes }, tomado(1000000)))).marcadas.length);
 }
-// ── El SAC ──────────────────────────────────────────────────────────────────
 const conSac = (x = {}) => recibo(1000000, { 3613: 500000, 6005: 165000, 6018: 45000, 6041: 45000, ...x });
 const SAC_COLS = { JUBILACION_SAC: 55000, LEY_19032_SAC: 15000, OBRA_SOCIAL_SAC: 12750, AP_ANSSAL_SAC: 2250 };
+// ── El Anssal en un renglón propio del recibo ───────────────────────────────
+{
+  const base = (nombres) => ({ ...BASE, conceptos: [...BASE.conceptos.filter(c => !(c.ID_CONCEPTO in nombres)), ...Object.entries(nombres).map(([ID_CONCEPTO, [NOMBRE_LARGO, N_ACUMULADO]]) => ({ ID_CONCEPTO, NOMBRE_LARGO, N_ACUMULADO }))],
+    rl_columnas: [...BASE.rl_columnas, ...Object.values(nombres).map(([, columna]) => ({ tabla: 'RL', columna }))] });
+  const conTotal = base({ 6039: ['Anssal', 'AP_ANSSAL'] }), partido = (l, s, x = {}) => pago(l, DIA, recibo(s, { 6041: s * 0.0255, 6039: s * 0.0045 }), tomado(s, x));
+  const todos = (x) => [partido('1', 1000000), partido('2', 2000000, x), partido('3', 1500000)];
+  assert('la obra social es el total del recibo más el Anssal', !correr(todos(), { base: conTotal }).marcadas.length, correr(todos(), { base: conTotal }).marcadas);
+  const sinTomar = correr(todos({ TOT_OBRA_SOC: 51000 }), { base: conTotal }).marcadas;
+  assert('si Ganancias no tomó el Anssal, lo nombra', sinTomar.length === 1 && sinTomar[0].legajo === '2' && sinTomar[0].caso === '6039 Anssal: no se tomó en Obra social', sinTomar);
+  // La base que no tiene el total: 6030 + 6039 en el mes, y 6034 + 6044 sobre el SAC. El 6043 es otra cosa.
+  const sinTotal = base({ 6039: ['Anssal', 'AP_ANSSAL'], 6044: ['Anssal s/SAC', 'AP_ANSSAL_SAC'], 6043: ['Vales Comedor', 'DESC_COMEDOR'] });
+  const suelto = (l) => pago(l, DIA, { 1003: 1000000, 3613: 500000, 5010: 100000, 6000: 110000, 6002: 55000, 6010: 30000, 6012: 15000, 6030: 25500, 6039: 4500, 6034: 12750, 6044: 2250, 6043: 800 }, tomado(1000000, { ...SAC_COLS, DESC_COMEDOR: 800 }));
+  const r = correr(['1', '2', '3'].map(suelto), { base: sinTotal });
+  assert('sin el total, los componentes y el Anssal del mes y del SAC; los vales de comedor no', !r.marcadas.length && /3 legajos tienen una diferencia en los aportes que es, justa, la del SAC/.test(r.notas), [r.marcadas, r.notas]);
+}
+// ── El SAC ──────────────────────────────────────────────────────────────────
 {
   const r = correr(con(pago('1', DIA, conSac(), tomado(1000000, SAC_COLS))));
   assert('el aporte sobre el SAC que Meta4 no toma con el recibo no se marca (con el Anssal aparte), y se dice', !r.marcadas.length && /1 legajo tiene una diferencia en los aportes que es, justa, la del SAC/.test(r.notas), [r.marcadas, r.notas]);
@@ -126,6 +141,12 @@ const SAC_COLS = { JUBILACION_SAC: 55000, LEY_19032_SAC: 15000, OBRA_SOCIAL_SAC:
   assert('si a los demás se lo tomó con el recibo, al que le falta se lo marca', falta.marcadas.length === 1 && falta.marcadas[0].legajo === '3' && falta.marcadas[0].renglon === 'Obra social' && falta.marcadas[0].dif === -15000, falta.marcadas);
   const doble = correr(['1', '2', '3'].map(l => enRecibo(l, { TOT_JUB_SAC: 55000, TOT_LEY_SAC: 15000, TOT_OS_SAC: 15000, ...(l === '3' ? { TOT_JUBILACION: 220000 } : {}) })));
   assert('un aporte del SAC tomado dos veces se marca', doble.marcadas.length === 1 && doble.marcadas[0].legajo === '3' && doble.marcadas[0].dif === 55000, doble.marcadas);
+  // Un pago que también liquida algo de otro año deja ahí parte del aporte: se guarda y Ganancias de este año no lo toma.
+  const enDos = tablasDe(['1', '2', '3'].map(l => enRecibo(l, l === '3' ? { TOT_JUBILACION: 130000, TOT_JUB_SAC: 20000, TOT_LEY_19032: 45000, TOT_LEY_SAC: 15000, TOT_OS_SAC: 15000 } : {})));
+  const deOtro = correr([], { cambio: () => ({ ...enDos, acumulado_largo: [...enDos.acumulado_largo, { legajo: '3', fec_pago: `${DIA} 00:00:00`, fec_imputacion: '2025-06-25 00:00:00', columna: 'TOT_JUB_SAC', valor: '35000' }] }) }).marcadas;
+  assert('el aporte del SAC que quedó imputado a otro año se marca y se dice', deOtro.length === 1 && deOtro[0].legajo === '3' && deOtro[0].dif === -35000 && /imputado a 06\/2025/.test(deOtro[0].caso) && /35\.000,00/.test(deOtro[0].obs), deOtro);
+  const enParte = correr([enRecibo('1'), enRecibo('2'), enRecibo('3', { TOT_JUBILACION: 121000, TOT_JUB_SAC: 11000 })]).marcadas;
+  assert('si tomó menos que lo descontado en el mes no es el de todo el año: se marca que lo tomó en parte', enParte.length === 1 && enParte[0].dif === -44000 && enParte[0].caso === 'aporte sobre el SAC: Ganancias lo tomó en parte' && /De los 55\.000,00 .*tomó 11\.000,00/.test(enParte[0].obs), enParte);
   const DIC = '2026-11-30';
   const cierre = correr([...EN_REGLA, ...['1', '2', '3'].map(l => pago(l, DIC, null, { TOT_JUBILACION: 100000, TOT_JUB_SAC: 100000, TOT_OTRAS_DED: 5000, TOT_SIND_SAC: 5000 }))]);
   assert('el pago sin recibo que sólo toma los aportes del SAC del año va a una nota, en verde', !cierre.res.filas.length && !cierre.res.fueraDeLegajo.length && /El pago del 30\/11\/2026 no tiene recibo y sólo toma los aportes sobre el SAC de todo el año \(3 legajos\)/.test(cierre.notas), cierre.res);
@@ -142,6 +163,8 @@ const SAC_COLS = { JUBILACION_SAC: 55000, LEY_19032_SAC: 15000, OBRA_SOCIAL_SAC:
   const mal = final({});
   assert('la final que no lo toma se marca, en los dos renglones', mal.marcadas.length === 2 && mal.marcadas.every(f => f.legajo === '1' && f.caso === 'aporte sobre el SAC: Ganancias no lo tomó')
     && mal.marcadas[0].liquidado === 70000 && mal.marcadas[0].tomado === 0 && /6002 Jubilacion S\/SAC, 6012 Ley 19032 S\/SAC/.test(mal.marcadas[0].obs) && /baja del 20\/11\/2026/.test(mal.marcadas[0].obs), mal.marcadas);
+  const sinAnssal = final({ ...ANUAL, TOT_OBRA_SOC: 42750, TOT_OS_SAC: 12750 }).marcadas;
+  assert('la final que toma la obra social del SAC sin el Anssal se marca, con los dos conceptos', sinAnssal.length === 1 && sinAnssal[0].liquidado === 15000 && sinAnssal[0].tomado === 12750 && /6034 .*6043 Anssal/.test(sinAnssal[0].obs), sinAnssal);
   const parcial = final({ ...ANUAL, TOT_JUBILACION: 160000, TOT_JUB_SAC: 50000 });
   assert('si tomó otro importe, también', parcial.marcadas.length === 1 && parcial.marcadas[0].caso === 'aporte sobre el SAC del año: no coincide' && parcial.marcadas[0].dif === -5000, parcial.marcadas);
   assert('al que sigue activo no se le reclama antes de fin de año', !final({}, BASE).marcadas.length);

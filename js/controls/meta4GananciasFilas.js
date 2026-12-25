@@ -10,7 +10,7 @@
 
 import { NECESIDADES_IMPUESTO } from './gananciasImpuesto.js';
 import { NECESIDADES_VARIACIONES } from './gananciasVariaciones.js';
-import { RENGLONES, chequeoTotales, leerRecibos, marcas, partes } from './meta4Ganancias.js';
+import { RENGLONES, chequeoTotales, conceptosDeParte, leerRecibos, marcas, partes } from './meta4Ganancias.js';
 import { fechaPaquete } from '../parsers/meta4PaqueteParser.js';
 
 /** Renglones que en el acumulado largo se llaman igual que en la vista. */
@@ -21,7 +21,7 @@ const IGUALES = ['TOT_CON_IMP', 'IG_SEGURO_REMUN', 'IG_SEPELIO_REM', 'IG_O_DEDUC
   'REM_ANT_EMP', 'IG_DED_ESP1', 'IG_DED_ESP2', 'IG_DEDPER_12', 'IMP_DICIEMBR_ST'];
 /** Los que se llaman distinto según la base (vale el primero que exista) o son la suma de dos columnas. */
 const DE_OTRAS = {
-  IG_SERV_DOMES: [['IG_SERV_DOMES', 'DED_SER_DOM_ST']], GASTOS_EDUC: [['GASTOS_EDUC', 'IG_GASTOS_EDUC']], INT_CRED_HIPOT: [['INT_CRED_HIPOT', 'IMP_D_IN_HIP_ST']],
+  IG_SERV_DOMES: [['IG_SERV_DOMES', 'DED_SER_DOM_ST']], GASTOS_EDUC: [['GASTOS_EDUC', 'IG_GASTOS_EDUC', 'GTOS_EDUC']], INT_CRED_HIPOT: [['INT_CRED_HIPOT', 'IMP_D_IN_HIP_ST']],
   IG_ALQUILER: [['IG_ALQUILER'], ['IG_ALQUILER_10']], RL_TOTAL_P_SAC: [['TOTAL_P_SAC']], RL_SAC_IMPO: [['SAC_IMPO']],
   PAGOS_A_CUENTA: [['IG_DEB_CRED_BAN']], RET_OTROS_EMP: [['IMP_ANT_EMP']],
 };
@@ -133,6 +133,9 @@ export function filasDeGanancias(p, anio) {
       f.IG_CUOT_PRORRA = !hasta && f.FECHA_BAJA ? 0 : !antes.has(k) && venia && !completo(f) ? null : hasta - (antes.get(k) || 0);
       antes.set(k, hasta);
     }
+  } else if (new Set(tig.filter(f => f.IG_CUOT_PRORRA).map(f => f.FEC_PAGO.slice(0, 7))).size === 1) {
+    // El mes en que se paga el bono todavía no se sabe cuál de las dos bases es: la cuota es lo único repartido, y es de la corrida.
+    for (const f of tig) if (f.IG_CUOT_PRORRA) f.IG_PROR_AC = f.IG_CUOT_PRORRA;
   }
 
   // ── Lo liquidado, con el renglón de cada concepto ────────────────────────
@@ -147,8 +150,7 @@ export function filasDeGanancias(p, anio) {
     const renglonDe = (cod) => {
       for (const [i, r] of RENGLONES.entries()) {
         if (r.total) { if (m.suma(cod, i)) return RENGLON_DE[r.tomado]; continue; }
-        // El concepto del recibo o sus componentes, nunca los dos: hay bases que graban ambos.
-        const parte = partes(r).find(x => x.recibo === cod || (x.componentes.includes(cod) && !items.has(x.recibo)));
+        const parte = partes(r).find(x => conceptosDeParte(p, x, items).includes(cod));
         if (parte) return RENGLON_DE[parte.tomado];
       }
       return null;
