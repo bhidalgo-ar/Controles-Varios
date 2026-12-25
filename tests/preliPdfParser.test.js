@@ -209,7 +209,9 @@ const paginaConceptos = (periodo) => ({
 // ── 5. El camino entero con pdf.js ───────────────────────────────────────────
 // Un PDF mínimo escrito a mano: una página por "pagina", cada pedazo de texto en
 // su (x, y) con Helvetica. Sin librerías: sólo bytes y la tabla xref.
-function pdfDe(paginas) {
+// Con `giro`, la hoja está acostada: el texto se escribe girado y la página declara cuánto hay que rotarla.
+function pdfDe(paginas, giro = 0, declarado = giro) {
+  const matriz = ({ x, y }) => ({ 0: `1 0 0 1 ${x} ${y}`, 90: `0 1 -1 0 ${900 - y} ${x}`, 180: `-1 0 0 -1 ${600 - x} ${900 - y}`, 270: `0 -1 1 0 ${y} ${600 - x}` })[giro];
   const lit = (s) => `(${s.replace(/\\/g, '\\\\').replace(/\(/g, '\\(').replace(/\)/g, '\\)')})`;
   const objs = [];
   const nPag = paginas.length;
@@ -220,8 +222,8 @@ function pdfDe(paginas) {
     const pageId = 4 + i * 2;
     const contId = pageId + 1;
     kids.push(`${pageId} 0 R`);
-    const stream = items.map(it => `BT /F1 8 Tf 1 0 0 1 ${it.x} ${it.y} Tm ${lit(it.str)} Tj ET`).join('\n');
-    objs[pageId] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> /Contents ${contId} 0 R >>`;
+    const stream = items.map(it => `BT /F1 8 Tf ${matriz(it)} Tm ${lit(it.str)} Tj ET`).join('\n');
+    objs[pageId] = `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 900 900] /Rotate ${declarado} /Resources << /Font << /F1 3 0 R >> >> /Contents ${contId} 0 R >>`;
     objs[contId] = `<< /Length ${Buffer.byteLength(stream, 'latin1')} >>\nstream\n${stream}\nendstream`;
   });
   objs[2] = `<< /Type /Pages /Kids [${kids.join(' ')}] /Count ${nPag} >>`;
@@ -258,6 +260,16 @@ const sinRepetidos = (items) => items.filter((it, i, a) => a.findIndex(o => o.st
     && near(r.totales.descuentos, D) && near(r.totales.contribuciones, C) && near(r.totales.netos, N), r);
   assert('pdf.js: página 3 de 3, noviembre 2026, con el nombre del archivo',
     r.pagina === 3 && r.paginas === 3 && r.periodo?.iso === '2026-11' && r.archivo === 'Liquidacion TOTAL 11-2026.pdf', r);
+
+  for (const giro of [90, 180, 270]) {
+    const acostado = pdfDe([sinRepetidos(paginaEmpleado(1, 'CVITANICH DARIO').items), sinRepetidos(paginaTotales().items)], giro);
+    const g = await leerPreliPdf(comoFile(acostado, 'Liquidacion apaisada.pdf'), { loadLib: pdfjsNode });
+    assert(`pdf.js: una hoja girada ${giro} grados da los mismos totales`, !g.error && near(g.totales.haberes, H)
+      && near(g.totales.descuentos, D) && near(g.totales.contribuciones, C) && near(g.totales.netos, N), g);
+  }
+
+  const girado = await leerPreliPdf(comoFile(pdfDe([sinRepetidos(paginaTotales().items)], 0, 90), 'Liquidacion.pdf'), { loadLib: pdfjsNode });
+  assert('pdf.js: con el texto derecho, un giro declarado de más no molesta', !girado.error && near(girado.totales.haberes, H), girado);
 
   const roto = await leerPreliPdf(comoFile(Buffer.from('esto no es un pdf'), 'preli.pdf'), { loadLib: pdfjsNode });
   assert('pdf.js: un archivo que no es PDF da error claro', /no es un PDF válido/.test(roto.error) && roto.archivo === 'preli.pdf', roto);

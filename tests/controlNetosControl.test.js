@@ -443,6 +443,25 @@ assert('sin la columna CONVENIO se avisa',
 assert('sin la columna CONVENIO se aplica el acuerdo, como antes',
   rOk.rows[0].aplicaAcuerdo === true);
 
+// Sin la obra social no se sabe a quién se le descuenta sobre lo no remunerativo: tampoco se adivina.
+{
+  const { OBRA_SOCIAL, ...sinObraSocial } = fila('1', { NETO: NETO_TEO });
+  assert('sin la columna OBRA_SOCIAL se avisa', runControlNetos(escalaRows, [sinObraSocial], mapping).avisos.some(a => a.includes('OBRA_SOCIAL')));
+  assert('con la columna vacía en todos, también', runControlNetos(escalaRows, [fila('1', { NETO: NETO_TEO, OBRA_SOCIAL: '' })], mapping).avisos.some(a => a.includes('OBRA_SOCIAL')));
+  const sinNoRemu = Object.fromEntries(Object.entries(sinObraSocial).filter(([k]) => !/^4[56]/.test(k)));
+  assert('sin nada no remunerativo no se avisa', !runControlNetos(escalaRows, [sinNoRemu], { ...mapping, netosConfig: { ...CFG, noRemuAcuerdo: 0 } }).avisos.some(a => a.includes('OBRA_SOCIAL')));
+  assert('con la columna no se avisa', !rOk.avisos.some(a => a.includes('OBRA_SOCIAL')));
+}
+
+// Un Tabulado que sumó dos liquidaciones en una fila trae el 22 % de jubilación: se calcula con eso, y se dice.
+{
+  const cod = BASE_CFG.codigos;
+  const alDoble = fila('1', { NETO: NETO_TEO, [`${cod.porcJubilacion[0]}-PORC_JUB`]: 2 * T.jubilacion, [`${cod.porcLey19032[0]}-PORC_LEY`]: 2 * T.ley19032 });
+  const simple  = fila('2', { NETO: NETO_TEO, [`${cod.porcJubilacion[0]}-PORC_JUB`]: T.jubilacion, [`${cod.porcLey19032[0]}-PORC_LEY`]: T.ley19032 });
+  const avisos = runControlNetos(escalaRows, [alDoble, simple], mapping).avisos.filter(a => /al doble/.test(a));
+  assert('las alícuotas al doble se avisan con su legajo, y sólo ése', avisos.length === 1 && avisos[0].includes('el legajo 1.'));
+}
+
 // ── El tope de la base de aportes ────────────────────────────────────────────
 //
 // Con la base remunerativa por encima del tope, los cuatro aportes se calculan

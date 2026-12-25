@@ -189,21 +189,32 @@ function clavesDeFilas(rows) {
   return keys;
 }
 
+/** El primer título de la lista que esté en el archivo. El del legajo va en el mismo orden que en el Paso 2. */
+function buscarTitulo(keys, nombres) {
+  for (const nombre of nombres) {
+    const hallado = [...keys].find(k => norm(k).toLowerCase() === nombre);
+    if (hallado) return hallado;
+  }
+  return null;
+}
+
 /**
- * Nombre de la columna de legajo. Usa la del mapping si existe en el archivo;
+ * Nombre de la columna de legajo. Usa la confirmada en el Paso 2 si existe en el archivo;
  * si no, la detecta por nombre. Devuelve null si no hay ninguna: es un error de
  * verdad y el control lo tiene que reportar, no seguir con una columna que no existe.
  */
-function resolverColumnaLegajo(rows, preferida) {
+function resolverColumnaLegajo(rows, preferidas) {
   const keys = clavesDeFilas(rows);
-  if (preferida && keys.has(preferida)) return preferida;
-  return [...keys].find(k => /^(legajo|empleado)$/i.test(norm(k))) || null;
+  const confirmada = preferidas.find(c => c && keys.has(c));
+  if (confirmada) return confirmada;
+  return buscarTitulo(keys, ['empleado', 'legajo', 'id_empleado']);
 }
 
-function resolverColumnaNombre(rows, preferida) {
+function resolverColumnaNombre(rows, preferidas) {
   const keys = clavesDeFilas(rows);
-  if (preferida && keys.has(preferida)) return preferida;
-  return [...keys].find(k => /^(apellido y nombre|apellido_nombre|nombre)$/i.test(norm(k))) || null;
+  const confirmada = preferidas.find(c => c && keys.has(c));
+  if (confirmada) return confirmada;
+  return buscarTitulo(keys, ['apellido y nombre', 'appelido y nombre', 'apellido_nombre', 'nombre']);
 }
 
 /** Columna "Bruto" del Tabulado, si existe (para el veredicto del hero). */
@@ -447,9 +458,10 @@ function runVariaciones(prevRowsFile, tabRows, mapping, reporte) {
   const cfg = mapping.variaciones || {};
 
   // Cada lado es el archivo tal como se subió, con la metadata que declara el
-  // propio archivo. El orden del reporte lo decide la fecha, no el slot.
-  const slotAnterior = { rows: prevRowsFile, meta: cfg.anterior?.meta || {}, columnas: cfg.anterior?.columnas || null };
-  const slotActual   = { rows: tabRows,      meta: cfg.actual?.meta   || {}, columnas: cfg.actual?.columnas   || null };
+  // propio archivo. El orden del reporte lo decide la fecha, no el slot. `tab` son
+  // las columnas de legajo y nombre confirmadas para ese archivo y, si no las tiene, las del otro.
+  const slotAnterior = { rows: prevRowsFile, meta: cfg.anterior?.meta || {}, columnas: cfg.anterior?.columnas || null, tab: [mapping.tab_prev, mapping.tab] };
+  const slotActual   = { rows: tabRows,      meta: cfg.actual?.meta   || {}, columnas: cfg.actual?.columnas   || null, tab: [mapping.tab] };
 
   const mismoPeriodo = slotAnterior.meta.period && slotActual.meta.period
     && slotAnterior.meta.period === slotActual.meta.period;
@@ -501,13 +513,13 @@ function runVariaciones(prevRowsFile, tabRows, mapping, reporte) {
   const periodoAnterior = anterior.meta.period || null;
   const periodoActual   = actual.meta.period || null;
 
-  const legPrev = resolverColumnaLegajo(prevRows, mapping.tab?.empleadoColumn);
-  const legAct  = resolverColumnaLegajo(actRows, mapping.tab?.empleadoColumn);
+  const legPrev = resolverColumnaLegajo(prevRows, anterior.tab.map(t => t?.empleadoColumn));
+  const legAct  = resolverColumnaLegajo(actRows, actual.tab.map(t => t?.empleadoColumn));
   if (!legPrev || !legAct) {
     return { error: 'No se pudo identificar la columna de Legajo en el Tabulado. Revisá el mapeo de columnas.' };
   }
-  const nomAct  = resolverColumnaNombre(actRows, mapping.tab?.apellidoNombreColumn);
-  const nomPrev = resolverColumnaNombre(prevRows, mapping.tab?.apellidoNombreColumn);
+  const nomAct  = resolverColumnaNombre(actRows, actual.tab.map(t => t?.apellidoNombreColumn));
+  const nomPrev = resolverColumnaNombre(prevRows, anterior.tab.map(t => t?.apellidoNombreColumn));
 
   // Qué columna es cada concepto en cada archivo: lo confirmado por el analista,
   // con precarga por código como respaldo.

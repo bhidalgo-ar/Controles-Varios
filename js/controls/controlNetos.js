@@ -532,6 +532,9 @@ export function detectarPerfilJubilado(rows, { legajoColumn, keyFn, config } = {
   return out;
 }
 
+/** ¿La alícuota del archivo es el doble (o más) de la que corresponde? Pasa cuando el Tabulado suma dos liquidaciones en una fila. */
+const alDoble = (delArchivo, esperada) => (toNum(esperada) ?? 0) > 0 && delArchivo >= 2 * toNum(esperada);
+
 function tasasDelLegajo(group, colByCode, cfg, { aplicaAcuerdo, sinAportes, jubilado }) {
   const c = cfg.codigos;
   const t = cfg.tasas;
@@ -926,6 +929,8 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
         + `distinguir quién está fuera del convenio de ${cfg.convenio}. Se les calculó el recibo `
         + 'con el acuerdo y los adicionales de todos, que a un fuera de convenio le da diferencia.');
     }
+    let hayObraSocial = false, hayNoRemu = false;
+    const alicuotasAlDoble = [];
 
     for (const [legajo, group] of grupos) {
       const ficha  = lastRow(group);
@@ -955,6 +960,7 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
       const teo = reciboTeorico(group, colByCode, cfgEmpresa,
         { obraSocial, aplicaAcuerdo, sinAportes, jubilado });
       const afiliado       = teo.tasas.afiliado > 0;
+      if (alDoble(teo.tasas.jubilacion, cfg.tasas.jubilacion) && alDoble(teo.tasas.ley19032, cfg.tasas.ley19032)) alicuotasAlDoble.push(legajo);
       const aniosAnt       = !aplicaAcuerdo && (c.aniosAntiguedad || []).some(code => hasUnreadable(group, colByCode[code]))
         ? maxCodes(group, c.aniosAntiguedad, colByCode) : teo.anios;
       const antiguedadTeo  = teo.antiguedad;
@@ -969,6 +975,8 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
       const noRemuAcdoLiq  = sum0(group, c.noRemuAcuerdo, colByCode);
       const noRemuOtrosLiq = sum0(group, c.noRemuOtros, colByCode);
       const noRemuSinAporteLiq = sum0(group, c.noRemuSinAporte, colByCode);
+      hayObraSocial ||= obraSocial !== '';
+      hayNoRemu     ||= [noRemuTeo, noRemuAcdoLiq, noRemuOtrosLiq].some(v => isDiff(v, REDONDEO_EPS));
 
       const sacLiq          = sum0(group, c.remuSac, colByCode);
       const haySac          = isDiff(sacLiq, REDONDEO_EPS);
@@ -1140,6 +1148,16 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
         if (sinDato === 'final') topeEnFinal ||= caso.base > 0 && llegoAlTope(caso);
         else casosDeTope.push(caso);
       }
+    }
+    if (!hayObraSocial && hayNoRemu && norm(cfg.obraSocialConAporteNoRemu) && pct(cfg.tasas.obraSocialNoRemu) > 0) {
+      avisos.push(`${empresa.label}: el Tabulado ${osCol ? 'trae vacía' : 'no trae'} la columna OBRA_SOCIAL, así que no se supo a quién se le `
+        + `descuenta obra social sobre lo no remunerativo (los de la obra social ${norm(cfg.obraSocialConAporteNoRemu)}). `
+        + 'A nadie se le calculó ese descuento, y a los que lo tienen les da diferencia. Bajá el Tabulado con esa columna.');
+    }
+    if (alicuotasAlDoble.length > 0) {
+      const cuales = alicuotasAlDoble.slice(0, 5).join(', ') + (alicuotasAlDoble.length > 5 ? ` y ${alicuotasAlDoble.length - 5} más` : '');
+      avisos.push(`${empresa.label}: el Tabulado trae la jubilación y la ley 19.032 al doble (o más) de lo configurado en ${alicuotasAlDoble.length === 1 ? 'el legajo' : 'los legajos'} ${cuales}. `
+        + 'El recibo se calculó con lo que dice el archivo, así que la diferencia puede venir de ahí: revisá todos los porcentajes de esas filas en el Tabulado, corregilos y volvé a ejecutar.');
     }
     if (!hayAlgunSac && sacSinIdentificar.length > 0) {
       topeSinSaber = true;

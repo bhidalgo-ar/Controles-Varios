@@ -192,6 +192,19 @@ for (const columna of ['CUENTA_CONTAB', 'ID_CENTRO_COSTO']) {
   const avisos = leer(HEADERS, [asiento, ['Contabilidad 10-2026', [HEADERS, fila]]]).parseMetadata.warnings?.join() || '';
   assert('otra hoja con la forma de la contabilidad sí se avisa, y se nombra sólo ésa',
     /No se leyó: «Contabilidad 10-2026»/.test(avisos) && !avisos.includes('Asiento'));
+
+  const conAsientoAdelante = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(conAsientoAdelante, XLSX.utils.aoa_to_sheet(asiento[1]), 'Hoja1');
+  XLSX.utils.book_append_sheet(conAsientoAdelante, XLSX.utils.aoa_to_sheet([HEADERS, fila]), 'Contabilidad desglosada');
+  const segunda = parseConta(XLSX.write(conAsientoAdelante, { bookType: 'xlsx', type: 'array' }));
+  assert('con el asiento en la primera hoja, lee la desglosada de la segunda y no avisa nada',
+    segunda.parsedRows.length === 1 && segunda.parsedRows[0].debe === 100 && !segunda.parseMetadata.warnings);
+  const conOculta = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(conOculta, XLSX.utils.aoa_to_sheet([HEADERS, fila.map(v => (v === 100 ? 7 : v))]), 'Vieja');
+  XLSX.utils.book_append_sheet(conOculta, XLSX.utils.aoa_to_sheet([HEADERS, fila]), 'Actual');
+  XLSX.utils.book_set_sheet_visibility(conOculta, 0, 1);
+  assert('entre una hoja oculta y una a la vista, lee la que se ve',
+    parseConta(XLSX.write(conOculta, { bookType: 'xlsx', type: 'array' })).parsedRows[0].debe === 100);
 }
 
 // ── Resultado ─────────────────────────────────────────────────────────────────
