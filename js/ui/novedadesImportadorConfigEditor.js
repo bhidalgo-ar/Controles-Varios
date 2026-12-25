@@ -49,15 +49,17 @@ export function renderNovedadesImportadorConfigEditor(container, opts = {}) {
   editor.style.cssText = 'margin-top:var(--sp-3);padding:var(--sp-3) var(--sp-4);'
     + 'border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface);';
 
-  const sinCodigo = (meta?.columnasSinCodigo || []).filter(c => (c.celdasCargadas || 0) > 0);
-  const conCodigo = meta?.columnas || [];
+  const varias    = (meta?.planillas || []).length > 1;
+  const sinCodigo = agruparPorRotulo((meta?.columnasSinCodigo || []).filter(c => (c.celdasCargadas || 0) > 0));
+  // La misma columna viene en las planillas de todas las unidades: se cuenta una vez.
+  const conCodigo = varias ? [...new Set(meta.columnas.map(c => String(c.codigo)))] : meta?.columnas || [];
 
   editor.innerHTML = `
     <summary style="cursor:pointer;font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--color-primary);list-style:none;">
       ▸ Conceptos y unidad organizativa del importador
     </summary>
     <div style="margin-top:var(--sp-3);display:flex;flex-wrap:wrap;gap:var(--sp-4);align-items:flex-start;">
-      <label style="display:block;">
+      ${varias ? '' : `<label style="display:block;">
         <span class="form-label" style="font-size:var(--text-sm);">Nº de unidad organizativa</span>
         <input type="text" class="form-input form-input--sm" style="max-width:120px;"
                data-nov-uo-nro value="${esc(current.uoNro)}" autocomplete="off">
@@ -66,9 +68,9 @@ export function renderNovedadesImportadorConfigEditor(container, opts = {}) {
         <span class="form-label" style="font-size:var(--text-sm);">Nombre de la unidad organizativa</span>
         <input type="text" class="form-input form-input--sm" style="max-width:260px;"
                data-nov-uo-nombre value="${esc(current.uoNombre)}" autocomplete="off">
-      </label>
+      </label>`}
       <p class="text-muted" style="font-size:var(--text-sm);max-width:46ch;margin:0;">
-        ${uoAyuda(meta)}
+        ${esc(uoAyuda(meta))}
       </p>
     </div>
     <div data-nov-columnas style="margin-top:var(--sp-4);"></div>
@@ -76,11 +78,11 @@ export function renderNovedadesImportadorConfigEditor(container, opts = {}) {
 
   const columnasEl = editor.querySelector('[data-nov-columnas]');
 
-  editor.querySelector('[data-nov-uo-nro]').addEventListener('input', (e) => {
+  editor.querySelector('[data-nov-uo-nro]')?.addEventListener('input', (e) => {
     current.uoNro = String(e.target.value || '').trim();
     onChange(copia(current));
   });
-  editor.querySelector('[data-nov-uo-nombre]').addEventListener('input', (e) => {
+  editor.querySelector('[data-nov-uo-nombre]')?.addEventListener('input', (e) => {
     current.uoNombre = String(e.target.value || '').trim();
     onChange(copia(current));
   });
@@ -97,7 +99,7 @@ export function renderNovedadesImportadorConfigEditor(container, opts = {}) {
 
     columnasEl.innerHTML = `
       <p style="font-size:var(--text-sm);margin:0 0 var(--sp-2);">
-        <strong>${conCodigo.length}</strong> columna${conCodigo.length === 1 ? '' : 's'} con código
+        <strong>${conCodigo.length}</strong> ${varias ? 'concepto' : 'columna'}${conCodigo.length === 1 ? '' : 's'} con código
         entra${conCodigo.length === 1 ? '' : 'n'} al importador tal como viene${conCodigo.length === 1 ? '' : 'n'}.
         ${sinCodigo.length === 0
           ? 'Ninguna columna con datos quedó sin código.'
@@ -166,7 +168,7 @@ function renderFila(c, current, catalogRows) {
 
   return `
     <tr${excluida ? ' style="opacity:.55;"' : ''}>
-      <td>${esc(c.letra)}</td>
+      <td>${c.lugares.map(esc).join('<br>')}</td>
       <td>${esc(c.rotulo || '(sin rótulo)')}</td>
       <td style="text-align:right;">${c.celdasCargadas}</td>
       <td>
@@ -185,6 +187,20 @@ function renderFila(c, current, catalogRows) {
       </td>
     </tr>
   `;
+}
+
+/** El código se guarda por rótulo: la misma columna de varias planillas se resuelve una sola vez. */
+function agruparPorRotulo(columnas) {
+  const grupos = new Map();
+  for (const c of columnas) {
+    // Sin rótulo no hay por qué juntarlas: cada una es una columna distinta.
+    const clave = normalizarRotulo(c.rotulo) || `${c.planilla ?? 0}|${c.letra}`;
+    const g = grupos.get(clave) || { ...c, celdasCargadas: 0, lugares: [] };
+    g.celdasCargadas += c.celdasCargadas;
+    g.lugares.push(c.archivo ? `${c.letra} de ${c.archivo}` : c.letra);
+    grupos.set(clave, g);
+  }
+  return [...grupos.values()];
 }
 
 /**
@@ -206,6 +222,12 @@ export function sugerirCodigo(rotulo, catalogRows = []) {
 }
 
 function uoAyuda(meta) {
+  if (meta?.planillas?.length > 1) {
+    const sin = meta.planillas.filter(p => !p.meta.unidadOrganizativa).map(p => p.archivo);
+    return `Cargaste ${meta.planillas.length} planillas: sale un importador por cada una, con la unidad organizativa que `
+      + 'trae. Si la planilla no trae el número de la unidad, se toma del importador ya armado que lleve el mismo nombre.'
+      + (sin.length ? ` No la trae${sin.length === 1 ? '' : 'n'}: ${sin.join(', ')}. Para escribirla a mano, corré esa planilla sola.` : '');
+  }
   if (meta?.unidadOrganizativa) {
     const { numero, nombre } = meta.unidadOrganizativa;
     return `La planilla declara «${[numero, nombre].filter(Boolean).join(' — ')}». `
