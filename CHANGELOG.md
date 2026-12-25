@@ -7,6 +7,13 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(axton): dos formatos que la app rechazaba, el listado de acreditación en grilla y el Tabulado sin «Redondeo» — 2026-12-25
+
+- **Listado de acreditación en grilla:** el que sale con los encabezados pegados (NetoAcreditar, CBanCBU, PrdNombre) se reconoce y se lee en el Paquete de Axton.
+  Es el que guardan varios equipos como «Control de acreditación». Si no dice de qué mes es, se avisa. Probado con 29 archivos: cierran los 25 que traen un total.
+- **Tabulado de sólo importes:** se acepta aunque al Exento de cada recibo le falten centavos, que son el concepto «Redondeo» que ese diseño no trae, y lo
+  avisa (D-202). El Paquete de Axton le sigue pidiendo la columna de la liquidación, para saber de qué mes es.
+
 ### fix(paquete-meta4): Ganancias en Tierra del Fuego y el aguinaldo de diciembre a mes vencido — 2026-12-25
 
 Apareció en un cliente de unos 270 legajos, de enero a abril de 2026 (D-200). Ganancias marcaba entre 137 y 160 legajos por mes; ahora, de 0 a 4.

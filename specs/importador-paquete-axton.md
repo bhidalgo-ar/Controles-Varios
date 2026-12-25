@@ -64,6 +64,8 @@ La suspensión por falta de trabajo (LCT art. 223 bis) no lleva jubilación y s�
 - **Paga en dos cuentas:** el Tabulado trae una sola por recibo. La otra queda como aviso con su legajo y el control no sale en verde; si es el neto entero de uno o más recibos del día, se marca (D-197).
 - **Tabulado sin la fila «Cant» / «Imp»:** se lee si los conceptos de cada recibo suman sus totales y tienen tamaño de importe; dice qué filas no cierran y qué columnas quedaron sin concepto (D-197).
 - **Lo que le falta a casi todos es del reporte:** sin seguro de vida, o sin banco ni CBU, en el 80 % o más de los liquidados sale un aviso y no una alerta por legajo (D-201).
+- **Listado de acreditación en grilla:** con los encabezados pegados (ApellidoYNombre, NetoAcreditar, CBanCBU, PrdNombre) se lee igual que el otro. El mes sale de PrdNombre; si el equipo sacó esa columna, el control avisa que no puede comprobarlo.
+- **Tabulado de sólo importes sin el concepto «Redondeo»:** al Exento le puede faltar menos de un peso (D-202). Para entrar al paquete tiene que traer además la columna de la liquidación, que dice el mes.
 
 ## 5. Qué corrió con POP 11/2026
 

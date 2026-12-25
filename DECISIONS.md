@@ -6406,3 +6406,15 @@ nómina «sin seguro de vida obligatorio», y otro con toda «sin dato de pago»
 - **En Meta4 no cambia:** ahí el dato sale de la base, y si falta en todos es que falta.
 
 **Lo que se resigna:** si de verdad nadie tiene el seguro de vida, el control sale amarillo y no rojo. El aviso lo dice con el número de legajos.
+
+## D-202 — Tabulado de Axton de sólo importes: los centavos del «Redondeo» no lo invalidan
+
+**Fecha:** 25/12/2026 · **Decidió:** la sesión, con un Tabulado real de diciembre.
+
+Un Tabulado sin la fila «Cant» / «Imp» se lee sólo si los conceptos de cada recibo suman sus totales (D-197). Hay diseños que no traen el concepto «Redondeo», que
+es exento: a todos los recibos les faltan centavos en el Exento y la app rechazaba el archivo entero.
+
+- **En el Exento se acepta que a los conceptos les falte menos de un peso,** y sale un aviso con la cantidad de recibos. Que sobre, no. El Bruto y las Retenciones siguen con cinco centavos.
+- El importe del redondeo no se inventa: el neto sale del total del recibo, y el detalle por concepto queda sin esos centavos.
+
+**Lo que se resigna:** si lo que falta es otro concepto exento de centavos, el aviso igual lo atribuye al redondeo.

@@ -291,6 +291,7 @@ assert('con el tope Aportes corre y dice que no reconoce jubilados', evaluar(arm
 const sinTope = armarTablasAxton(carpeta, { period: '2026-11' });
 assert('sin el tope Aportes lo pide en vez de decir que no puede', evaluar(sinTope, 'm4p_aportes').estado === 'necesita_dato' && evaluar(sinTope, 'm4p_aportes').pide.join() === 'tope', evaluar(sinTope, 'm4p_aportes'));
 assert('un listado de acreditación de otro mes no se cruza', /es de 09\/2026/.test(evaluar(armado, 'm4p_acreditacion', { acreditacion: [{ nombre: 'x', bytes: listado.bytes, mes: '2026-09' }] }).motivos.join()), evaluar(armado, 'm4p_acreditacion', { acreditacion: [{ nombre: 'x', bytes: listado.bytes, mes: '2026-09' }] }));
+assert('un listado que no dice de qué mes es se cruza y se avisa', evaluar(armado, 'm4p_acreditacion', { acreditacion: [{ nombre: 'x.xlsx', bytes: listado.bytes, mes: null }] }).sinMirar?.some(t => /x\.xlsx no dice de qué mes es/.test(t)));
 const frpVacia = tabuladoCon(aoa => { const c = aoa[0].indexOf('F.R.P.'); aoa.slice(2).forEach(f => { f[c] = null; }); });
 assert('con la columna F.R.P. vacía no se supone la fecha: el mes no entra y queda para revisar', !frpVacia.tablas.acumulado_largo && frpVacia.avisos.some(a => /REVISAR/.test(a) && /quedaron afuera/.test(a)), frpVacia.avisos);
 const subidoSinEntrar = evaluarAxton('m4p_negativos', { armado: frpVacia, carga: { ...cargaDe(frpVacia), leidos: [{ reporte: 'tabulado', period: '2026-11' }] }, paquete: armarPaquete(frpVacia.tablas, { parametros: frpVacia.parametros }), period: '2026-11' });
@@ -342,6 +343,13 @@ assert('lo que el control ya declaraba que no mira no se pierde ni se repite', d
   const renglones = leerAcreditaciones([{ nombre: 'acr.xlsx', bytes }], { axton: true });
   assert('y se lee: el neto en blanco se saltea y la fecha 20261129 es el 29/11', renglones.errores.length === 0 && renglones.renglones.length === 1 && renglones.renglones[0].fecha === '2026-11-29'
     && renglones.avisos.some(a => /neto en blanco/.test(a)), renglones);
+  const enGrilla = corto([['   1', 'SANGUINETTI JAVIER', '', 830000, 5, 'BANCO UNO', cbu(1), 'Noviembre 2026'], [4, 'SILVA SANTIAGO', '', null, 5, 'BANCO UNO', cbu(1), 'Noviembre 2026'], ['Total general', '', '', 830000]],
+    ['Legajo', 'ApellidoYNombre', 'CUIL', 'NetoAcreditar', 'SaldoAcreditar', 'BcoNombre', 'CBanCBU', 'PrdNombre']);
+  const grilla = leerArchivoAxton({ name: 'grilla.xlsx', bytes: enGrilla }), deGrilla = leerAcreditaciones([{ nombre: 'grilla.xlsx', bytes: enGrilla }], { axton: true });
+  assert('el listado bajado en grilla (encabezados pegados) se reconoce, con su mes', grilla.reporte === 'acreditacion' && grilla.period === '2026-11', grilla);
+  assert('y se lee: el NetoAcreditar y no el saldo, con su CBU y sin la fila del total', deGrilla.errores.length === 0 && deGrilla.renglones.length === 1 && deGrilla.renglones[0].importe === 830000
+    && deGrilla.renglones[0].legajo === '1' && deGrilla.renglones[0].cbu[0][2] === cbu(1) && deGrilla.avisos.some(a => /neto en blanco/.test(a)), deGrilla);
+  assert('en un paquete de Meta4 la grilla no se lee', leerAcreditaciones([{ nombre: 'grilla.xlsx', bytes: enGrilla }]).errores.length === 1);
   assert('la misma planilla en un paquete de Meta4 no es el listado de Axton: el importe en blanco sigue siendo un error', leerAcreditaciones([{ nombre: 'acr.xlsx', bytes }]).errores.length === 1);
 
   // Una paga partida en dos cuentas: el Tabulado trae una sola. La otra se dice; una cuenta ajena se marca.
