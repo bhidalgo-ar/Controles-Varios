@@ -753,7 +753,7 @@ function importadoPorLegajo(p, tabla, anio) {
 function ultimaImportacion(filas) {
   const orden = (r) => `${txt(r.FEC_PROCESO)}|${txt(r.FEC_ULT_PRES)}`;
   const xs = [...filas].sort((a, b) => (orden(a) < orden(b) ? 1 : orden(a) > orden(b) ? -1 : 0));
-  const importes = (r) => [...Object.values(RUBROS_SIRADIG).flatMap(x => x.cols), ...COLS_SIN_RUBRO].map(c => numSir(r[c]) || 0).join('|');
+  const importes = (r) => [...Object.values(RUBROS_SIRADIG).flatMap(x => x.cols), ...COLS_SIN_RUBRO].map(c => numSir(r[c]) || 0).join('|') + JSON.stringify(r.SIN_RUBRO || '');
   return { row: xs[0] || null, varias: xs.length > 1, dudosa: xs.some(r => orden(r) === orden(xs[0]) && importes(r) !== importes(xs[0])) };
 }
 

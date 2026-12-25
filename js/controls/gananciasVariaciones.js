@@ -17,17 +17,19 @@
 
 import { onlyDigits } from '../parsers/siradigXmlParser.js';
 import { legajosDeFilas } from './consolidate.js';
+import { ANUAL, deduccionesDeTabla } from './gananciasTablas.js';
 import { formatAmount as fmtNum } from '../utils/currency.js';
 
 const UMBRAL = 0.30;
 const CERO = 1;                          // por debajo de un peso es redondeo
 const PARTE_MES_COMPLETO = 0.8;
+const SAC_CHICO = 0.1;                   // un aguinaldo de menos de un décimo del bruto (un ajuste) no mueve los aportes
 const CAMBIO_BRUTO = 0.02;               // un bruto que se mueve menos que esto no explica nada
 
 /**
  * Lo que se compara. `modo` dice cómo viene la columna:
  *   mes: el importe del mes; dos corridas se suman · acum: acumulado del año, se usa lo que creció
- *   semestre: igual, y vuelve a cero cuando se paga el aguinaldo o empieza un semestre; ese mes no se compara
+ *   semestre: igual, y arranca de nuevo cuando se paga el aguinaldo o empieza un semestre; ese mes y el siguiente no se comparan
  */
 const CATEGORIAS = [
   { id: 'bruto', nombre: 'Bruto gravado', cols: ['TOT_CON_IMP'], modo: 'mes' },
@@ -95,12 +97,16 @@ function serieDe(filas, alta, anio, keyFn) {
     const sac = fin.TOT_SAC_PRORRA ?? null;
     const desdeElInicio = ultimo === null && (m === `${anio}-01` || mes(alta) === m);
     // Si el archivo arranca en junio o en diciembre con aguinaldo, se toma como pagado ese mes.
-    const pagoSac = sac !== null && (ultimo === null ? (desdeElInicio || /-(06|12)$/.test(m)) && !esCero(sac) : !esCero(sac - (sacAntes ?? 0)));
+    const sacDelMes = sac === null || (ultimo === null && !desdeElInicio && !/-(06|12)$/.test(m)) ? 0 : sac - (ultimo === null ? 0 : sacAntes ?? 0);
+    const bruto = suyas.reduce((a, r) => a + (r.TOT_CON_IMP || 0), 0);
+    const pagoSac = !esCero(sacDelMes) && Math.abs(sacDelMes) > Math.abs(bruto) * SAC_CHICO;
+    // En la liquidación anual o en una final las deducciones son las del año entero: no son lo que creció en el mes.
+    const anual = !esCero(fin.IG_G_NO_IMP || 0) && !!deduccionesDeTabla(Number(anio), ANUAL) && Math.abs(fin.IG_G_NO_IMP - deduccionesDeTabla(Number(anio), ANUAL).minimo) <= CERO;
     const dosLegajos = new Set(suyas.map(r => keyFn(r.legajo))).size > 1;
     /** El SAC presunto baja solo si se pagó aguinaldo o cambió el semestre (o si no se sabe). Si no, la baja es real y se compara. */
-    const reinicia = sac === null || pagoSac || pagoAntes || (ultimo !== null && semestre(m) !== semestre(ultimo));
+    const reinicia = sac === null || !esCero(sacDelMes) || pagoAntes || (ultimo !== null && semestre(m) !== semestre(ultimo));
     // Una corrida que paga sólo el aguinaldo no es un mes de sueldo.
-    const soloSac = pagoSac && esCero(suyas.reduce((a, r) => a + (r.TOT_CON_IMP || 0), 0));
+    const soloSac = pagoSac && esCero(bruto);
     const valores = {}, sinDato = [], saltos = ultimo === null ? 1 : mesesEntre(ultimo, m);
     for (const c of CATEGORIAS) {
       const de = (r) => (c.cols.every(k => (r[k] ?? null) === null) ? null : Math.max(c.piso ?? -Infinity, c.cols.reduce((a, k) => a + (r[k] || 0), 0)));
@@ -111,14 +117,16 @@ function serieDe(filas, alta, anio, keyFn) {
         continue;
       }
       const acum = de(fin), antes = previo[c.id];
-      if (acum === null || dosLegajos) { if (acum === null) sinDato.push(c.nombre); valores[c.id] = null; delete previo[c.id]; continue; }
+      if (acum === null || dosLegajos || (anual && c.modo === 'acum')) { if (acum === null) sinDato.push(c.nombre); valores[c.id] = null; delete previo[c.id]; continue; }
       if (antes === undefined) valores[c.id] = desdeElInicio ? acum : null;
       else if (c.modo === 'semestre' && reinicia && acum < antes - CERO) valores[c.id] = null;
       else valores[c.id] = soloSac ? null : (acum - antes) / saltos;   // si faltó un mes en el medio, lo que creció se reparte
-      previo[c.id] = c.modo === 'semestre' && antes !== undefined && reinicia && acum < antes - CERO ? 0 : acum;
+      // Después de arrancar de nuevo no se sabe qué parte de lo acumulado es del semestre nuevo: se vuelve a comparar desde el mes subsiguiente.
+      if (c.modo === 'semestre' && antes !== undefined && reinicia && acum < antes - CERO) delete previo[c.id];
+      else previo[c.id] = acum;
     }
-    serie.set(m, { corridas: suyas, valores, pagoSac, soloSac, sinDato, dosLegajos, declaradas: DECLARADAS.reduce((a, k) => a + (fin[k] || 0), 0) });
-    ultimo = m; sacAntes = sac ?? sacAntes; pagoAntes = pagoSac;
+    serie.set(m, { corridas: suyas, valores, pagoSac, soloSac, anual, sinDato, dosLegajos, declaradas: DECLARADAS.reduce((a, k) => a + (fin[k] || 0), 0) });
+    ultimo = m; sacAntes = sac ?? sacAntes; pagoAntes = !esCero(sacDelMes);
   }
   return serie;
 }
@@ -147,7 +155,8 @@ export function calcularVariaciones(p, period, notasBase = []) {
   const filas = [], ausentes = [], bajas = [], cobraron = new Map();
   const sinReferencia = [], nuevos = [], sinAcumulado = [], soloSac = [], dosLegajos = [], sinDato = new Map(), sinAntes = new Map();
   const hayFechas = tig.some(r => r.FEC_ALTA_EMPLEADO || r.FECHA_BAJA);
-  let evaluados = 0, conSac = 0;
+  const conSac = [], anuales = [], reiniciado = [], dudosos = [];
+  let evaluados = 0;
   for (const [quien, suyas] of personas) {
     suyas.sort((a, b) => String(a.FEC_PAGO).localeCompare(String(b.FEC_PAGO)) || (a.ORDEN || 0) - (b.ORDEN || 0));
     const r = suyas.at(-1), legajo = p.keyFn(r.legajo), alta = r.FEC_ALTA_EMPLEADO || null, baja = r.FECHA_BAJA && !(alta && r.FECHA_BAJA < alta) ? r.FECHA_BAJA : null;
@@ -164,10 +173,13 @@ export function calcularVariaciones(p, period, notasBase = []) {
     if (hoy.dosLegajos) dosLegajos.push(...new Set(hoy.corridas.map(x => p.keyFn(x.legajo))));
     if (hoy.soloSac) { soloSac.push(legajo); continue; }
     evaluados++;
-    if (hoy.pagoSac) conSac++;
+    if (hoy.pagoSac) conSac.push(legajo);
+    if (hoy.anual) anuales.push(legajo);
+    if (hoy.corridas.some(x => x.DUDA)) dudosos.push(legajo);
     for (const n of hoy.sinDato) { if (!sinDato.has(n)) sinDato.set(n, []); sinDato.get(n).push(legajo); }
     // Un acumulado se compara desde el segundo mes: con uno solo no se sabe cuánto había crecido.
-    if (!hoy.dosLegajos && !antes.some(m => serie.get(m).valores.determinado !== null)) sinAcumulado.push(legajo);
+    if (!hoy.dosLegajos && !hoy.anual && !antes.some(m => serie.get(m).valores.determinado !== null)) sinAcumulado.push(legajo);
+    else if (!hoy.dosLegajos && !hoy.sinDato.includes('SAC presunto') && (hoy.valores.sac_presunto === null || !antes.some(m => serie.get(m).valores.sac_presunto !== null))) reiniciado.push(legajo);
 
     const resultado = new Map();
     for (const c of CATEGORIAS) {
@@ -201,7 +213,6 @@ export function calcularVariaciones(p, period, notasBase = []) {
   const notas = [...notasBase, `Compara ${mesTxt(period)} con ${previos.length === 1 ? mesTxt(previos[0]) : `los meses que hay desde ${mesTxt(previos[0])}`}. Se marca lo que cambia más de ${UMBRAL * 100} % contra el último mes con dato o contra el promedio de los anteriores.`,
     'Que algo se marque no quiere decir que esté mal, y las causas son posibles, no seguras. De lo que Ganancias acumula en el año se compara lo que creció en el mes.'];
   const saltados = previos.slice(1).concat(period).flatMap((m, i) => Array.from({ length: mesesEntre(previos[i], m) - 1 }, (_, k) => `${anio}-${String(Number(previos[i].slice(5)) + k + 1).padStart(2, '0')}`));
-  if (conSac) notas.push(`${plural(conSac, 'legajo cobró', 'legajos cobraron')} aguinaldo este mes: sus aportes no se comparan contra un mes común.`);
   if (nuevos.length) notas.push(`${plural(nuevos.length, 'legajo ingresó', 'legajos ingresaron')} este mes: no hay contra qué comparar (${lista(nuevos.sort(porNumero))}).`);
   return {
     controlId: 'm4p_ganancias_variaciones', period, filas, notas, parametrosCliente: [], legajosAlerta: legajosDeFilas(filas),
@@ -210,6 +221,10 @@ export function calcularVariaciones(p, period, notasBase = []) {
       ...(sinReferencia.length ? [`${plural(sinReferencia.length, 'legajo sin ningún mes anterior en los archivos, sin comparar', 'legajos sin ningún mes anterior en los archivos, sin comparar')} (${lista(sinReferencia.sort(porNumero))})`] : []),
       ...(sinAcumulado.length ? [`${plural(sinAcumulado.length, 'legajo con un solo mes anterior: no se compararon', 'legajos con un solo mes anterior: no se compararon')} SAC presunto, ganancia sujeta, deducciones personales, cargas de familia ni impuesto determinado (${lista(sinAcumulado.sort(porNumero))})`] : []),
       ...(saltados.length ? [`en los archivos falta ${saltados.map(mesTxt).join(', ')}: lo acumulado se repartió entre esos meses`] : []),
+      ...(conSac.length ? [`${plural(conSac.length, 'legajo cobró', 'legajos cobraron')} aguinaldo este mes: sus aportes no se comparan contra un mes común (${lista(conSac.sort(porNumero))})`] : []),
+      ...(reiniciado.length ? [`${plural(reiniciado.length, 'legajo', 'legajos')} con el SAC presunto arrancado de nuevo por el aguinaldo o el cambio de semestre, sin comparar ese renglón (${lista(reiniciado.sort(porNumero))})`] : []),
+      ...(anuales.length ? [`${plural(anuales.length, 'legajo', 'legajos')} con las deducciones del año entero (liquidación anual o final): no se compararon ganancia sujeta, deducciones personales, cargas de familia ni impuesto determinado (${lista(anuales.sort(porNumero))})`] : []),
+      ...(dudosos.length ? [`${plural(dudosos.length, 'legajo', 'legajos')} con más de un Control de Ganancias en el mes, y no se sabe si el último incluye a los otros (${lista(dudosos.sort(porNumero))})`] : []),
       ...(soloSac.length ? [`${plural(soloSac.length, 'legajo cobró', 'legajos cobraron')} sólo aguinaldo este mes, sin comparar (${lista(soloSac.sort(porNumero))})`] : []),
       ...(dosLegajos.length ? [`una misma persona cobró por dos legajos, y no se le compararon los acumulados (${lista(dosLegajos.sort(porNumero))})`] : []),
       ...[...sinDato].map(([n, ls]) => `${n}: sin dato este mes, sin comparar (${lista(ls.sort(porNumero))})`),

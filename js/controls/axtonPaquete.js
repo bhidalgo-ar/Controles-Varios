@@ -81,7 +81,7 @@ const SALVEDADES_AXTON = {
   m4p_bancarios: ['toma a todos como que cobran por transferencia, porque el Tabulado no trae la forma de cobro'],
   m4p_negativos: ['mira los totales del recibo, no los acumuladores de Axton'],
   m4p_contribuciones: ['marca lo que cambió de un mes al otro; no recalcula la ART ni los aportes sindicales'],
-  m4p_siradig: ['no dice si se importó antes o después de cada presentación, porque Axton no trae la fecha de importación'],
+  m4p_siradig: ['no compara cuántos familiares hay cargados: el importe de las cargas de familia se comprueba en «Ganancias: el impuesto recalculado»', 'no dice si se importó antes o después de cada presentación, porque Axton no trae la fecha de importación'],
   m4p_acreditacion: ['si el archivo es el Listado de Acreditación de Axton, prueba lo que se mandó a pagar y no lo que pagó el banco'],
 };
 /** Con qué dato de Axton se arma cada tabla que puede faltar. */

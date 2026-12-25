@@ -249,12 +249,12 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
   const hayZip = !!zip?.leidos;
 
   const filas = [];
-  const cuenta = { evaluados: 0, sinCalculo: [], noControladas: [], sinF572: [], otroAgente: 0, comparados: 0 };
+  const cuenta = { evaluados: 0, sinCalculo: [], noControladas: [], sinF572: [], sinRetOtros: [], mesVencido: false, otroAgente: 0, comparados: 0 };
   for (const { cuil, filas: suyas } of personas.values()) {
     suyas.sort((a, b) => String(a.FEC_PAGO).localeCompare(String(b.FEC_PAGO)) || (a.ORDEN || 0) - (b.ORDEN || 0));
     const todasDelMes = suyas.filter(r => String(r.FEC_PAGO).slice(0, 7) === period);
     const delMes = todasDelMes.filter(controlable);
-    const aparte = todasDelMes.find(r => !controlable(r) && difiere(r.IMPUESTO || 0));
+    const aparte = todasDelMes.find(r => !controlable(r) && ((r.IMPUESTO ?? null) === null || difiere(r.IMPUESTO)));
     if (aparte) cuenta.noControladas.push(p.keyFn(aparte.legajo));
     if (!delMes.length) continue;
     const conCalculo = delMes.filter(r => faltantes(r).length || calculo(r));
@@ -262,14 +262,25 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
     const poner = (extra) => filas.push({ legajo, paso: '', corresponde: null, sistema: null, dif: null, efecto: null, caso: '', obs: '', alerta: true, ...extra });
     const sinComparar = (motivo, extra = {}) => poner({ paso: 'Sin comparar', caso: 'falta un dato', sinComparar: true, obs: `Sin comparar: ${motivo}.`, ...extra });
     const mesF = mesFiscal(r);
+    if (mesF && String(r.FECHA_PAGO_IG_ST).slice(0, 4) !== String(anio)) { cuenta.evaluados++; sinComparar(`para Ganancias el pago es de ${String(r.FECHA_PAGO_IG_ST).slice(0, 4)}: va con las tablas de ese año`); continue; }
+    if (mesF && mesF !== mesDe(r.FEC_PAGO)) cuenta.mesVencido = true;
+    const x = hayZip && cuil ? zip.porCuil.get(cuil) : null;
 
+    if (x?.section === 'B') {
+      // Lo retiene otro empleador: acá no corresponde retener, y no hay cuenta que rehacer.
+      cuenta.evaluados++; cuenta.otroAgente++;
+      const suma = delMes.reduce((a, f) => ((f.IMPUESTO ?? null) === null || a === null ? null : a + f.IMPUESTO), 0);
+      if (suma === null) sinComparar('eligió a otro empleador como agente de retención, y no se sabe si acá se le retuvo');
+      else if (difiere(suma)) poner({ paso: 'Retención del mes', corresponde: 0, sistema: centavos(suma), dif: centavos(suma), efecto: centavos(suma), caso: 'eligió otro agente de retención', obs: 'En el F.572 eligió a otro empleador como agente de retención, y acá se le retuvo.' });
+      continue;
+    }
     if (!conCalculo.length) {
-      // Todo en cero: o no llega al mínimo, o el sistema no lo calculó.
+      // Todo en cero: o no llega al mínimo, o el sistema no lo calculó. Sin la cuenta del sistema no se sabe qué deducciones tenía.
       const c = mesF && conLoTomado(r, mesF, anio, modo);
       if (!c) { cuenta.evaluados++; sinComparar('cobró, no tuvo cálculo de Ganancias y no se puede saber si le correspondía'); }
-      else if (c.sujeta > TOL) {
+      else if (c.sujeta > TOL || x?.otherJobs.length) {
         cuenta.evaluados++;
-        poner({ paso: 'Ganancia sujeta a impuesto', corresponde: c.sujeta, sistema: 0, dif: centavos(-c.sujeta), caso: 'no se calculó Ganancias', obs: `Con el bruto acumulado de ${pesos(r.IG_TOT_C_IM_ST)} le corresponde impuesto, y el sistema no hizo la cuenta.` });
+        sinComparar(c.sujeta > TOL ? `el sistema no le hizo la cuenta de Ganancias, y con un bruto acumulado de ${pesos(r.IG_TOT_C_IM_ST)} le correspondería impuesto si no tiene deducciones` : 'el sistema no le hizo la cuenta de Ganancias, y declaró otro empleo', { caso: 'no se calculó Ganancias' });
       } else cuenta.sinCalculo.push(legajo);
       continue;
     }
@@ -286,13 +297,14 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
 
     // Qué tabla usar: la del mes o, en una baja, la anual. Si en la baja el sistema usó la del mes, se sigue con ésa y se dice.
     const mesBaja = r.FECHA_BAJA && !(r.FEC_ALTA_EMPLEADO && r.FECHA_BAJA < r.FEC_ALTA_EMPLEADO) ? String(r.FECHA_BAJA).slice(0, 7) : null;
-    const baja = !!mesBaja && mesBaja >= `${anio}-01` && mesBaja <= [period, `${anio}-${String(mesF).padStart(2, '0')}`].sort().at(-1);
+    const baja = [period, `${anio}-${String(mesF).padStart(2, '0')}`].includes(mesBaja);
+    const bajaVieja = !!mesBaja && !baja && mesBaja >= `${anio}-01` && mesBaja < period;
     // Sin impuesto, el sistema puede haber recortado la deducción especial: ahí se marca sólo si es justo la de otro mes.
     const usoMinimo = (m) => !difiere(r.IG_G_NO_IMP - deduccionesDeTabla(anio, m).minimo);
     const usoEspecial = (m) => (r.IG_DED_ESP ?? null) === null || !difiere(r.IG_DED_ESP - deduccionesDeTabla(anio, m).dedEspecial)
       || (!(r.BASE_IMPUESTO > 0) && [...Array(ANUAL).keys()].every(k => difiere(r.IG_DED_ESP - deduccionesDeTabla(anio, k + 1).dedEspecial)));
     const usoTabla = (m) => usoMinimo(m) && usoEspecial(m);
-    let mes = usoTabla(ANUAL) && (baja || mesF === 12) ? ANUAL : mesF;
+    let mes = usoTabla(ANUAL) && (baja || bajaVieja || mesF === 12) ? ANUAL : mesF;
     const finalConTablaDelMes = baja && mes !== ANUAL && usoTabla(mesF);
     if (baja && !finalConTablaDelMes) mes = ANUAL;
     const final = baja || mes === ANUAL;
@@ -301,7 +313,7 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
     if (!ba) { sinComparar('faltan los aportes del mes'); continue; }
     const cargas = cargasDe(r);
     const sis = conLoTomado(r, mes, anio, modo);
-    const faltas = [];                    // lo que impide decir que está bien; se juntan todas antes de dar por comparada a la persona
+    const faltas = conCalculo.filter(f => f.DUDA).map(f => f.DUDA).slice(0, 1);   // lo que impide decir que está bien; se juntan todas antes de dar por comparada a la persona
 
     // Lo retenido antes, y el tope del 35 % de lo cobrado en el mes. En la anual y en la final no hay tope.
     const retenido = conCalculo.reduce((a, x) => a + x.IMPUESTO, 0);
@@ -318,7 +330,7 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
       const i = pasos.findIndex(([, a, b], n) => difiere(a - b) && !(n === 2 && topeDesconocido && b < a));
       if (i < 0) return null;
       const [paso, corresponde, sistema] = pasos[i];
-      return { i, paso, corresponde: centavos(corresponde), sistema: centavos(sistema), dif: centavos(sistema - corresponde), efecto: topeDesconocido ? null : centavos(retenido - retencion(c, ya)) };
+      return { i, paso, corresponde: centavos(corresponde), sistema: centavos(sistema), dif: centavos(sistema - corresponde), efecto: !final && cobrado === null ? null : centavos(retenido - retencion(c, ya)) };
     };
 
     // 1. La cuenta con lo que tomó el sistema.
@@ -330,10 +342,13 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
       return `Tomó ${mal.join('. Y tomó ')}.${usoMinimo(ANUAL) && !baja && !r.FECHA_BAJA && mesF !== 12 ? ' Si es una liquidación final, en los archivos falta su fecha de baja.' : ''}`;
     };
     const sinDato = GRUPOS.filter(g => tomadoDe(r, g) === null).map(g => g.nombre.toLowerCase());
+    const aMedias = GRUPOS.filter(g => tomadoDe(r, g) !== null && g.cols.some(c => (r[c] ?? null) === null)).map(g => g.nombre.toLowerCase());
+    if ((r.IG_OCARGAS_REM ?? null) === null) aMedias.push('hijos incapacitados');
     if ((r.IG_CONYUGE_REM ?? null) === null) sinDato.push('cónyuge');
     if ((r.IG_HIJOS_REM ?? null) === null) sinDato.push('hijos');
-    if (propia?.i === 0 && sinDato.length && usoTabla(mes)) {
-      faltas.push(`la cuenta no llega a la ganancia sujeta del sistema, y no se sabe cuánto tomó de ${lista(sinDato)}`);
+    // Una deducción que falta sólo puede explicar que el sistema tenga menos ganancia sujeta que la cuenta, nunca más.
+    if (propia?.i === 0 && propia.dif < 0 && (sinDato.length || aMedias.length) && usoTabla(mes)) {
+      faltas.push(`la cuenta no llega a la ganancia sujeta del sistema, y no se sabe cuánto tomó de ${lista([...sinDato, ...aMedias])}`);
       propia = null;
     } else if (!(sis.sujeta > 0) && sinDato.length) faltas.push(`no se sabe cuánto tomó el sistema de ${lista(sinDato)}`);   // con impuesto, que la suma cierre prueba que no tomó nada
     const porQuePropia = () => {
@@ -350,22 +365,17 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
 
     const avisar = (paso, caso, obs, extra = {}) => poner({ paso, caso, obs, alerta: false, aviso: true, ...extra });
     if (!propia && !usoTabla(mes)) avisar('Deducciones', 'usó otra tabla, sin efecto en el impuesto del mes', `${queTabla()} Este mes el impuesto da igual.`);
+    if (bajaVieja && mes !== ANUAL) avisar('Pago posterior a la baja', 'tablas del mes después de una baja', `Tuvo la baja en ${nombreTabla(Number(mesBaja.slice(5)))} y este pago se calculó con las tablas de ${nombreTabla(mesF)} y el tope del 35 %. Confirmá que sea el criterio.`);
     if (finalConTablaDelMes) avisar('Liquidación final', 'tablas del mes en una baja', `Es una liquidación final y el sistema usó las tablas de ${nombreTabla(mesF)}, no las anuales. Confirmá que sea el criterio.`);
 
     // 2. La cuenta con lo que declaró en el F.572.
     const conF572 = GRUPOS.map(g => [g, tomadoDe(r, g) || 0]).filter(([g, v]) => !g.conSindical && v > TOL);
-    const x = hayZip && cuil ? zip.porCuil.get(cuil) : null;
-    if (!x || x.section === 'B') {
+    if (!x) {
       if (faltas.length) sinComparar(lista(faltas));
-      if (!x) {
-        cuenta.sinF572.push(legajo);
-        if (hayZip && (conF572.length || difiere(cargas))) {
-          avisar('Deducciones', 'sin su F.572', `Se le tomaron ${lista([...conF572.map(([g, v]) => `${g.nombre.toLowerCase()} ${pesos(v)}`), ...(difiere(cargas) ? [`cargas de familia ${pesos(cargas)}`] : [])])}, y su F.572 no está en el ZIP: no se pudo comprobar.`, { yaContado: true });
-        }
-        continue;
+      cuenta.sinF572.push(legajo);
+      if (hayZip && (conF572.length || difiere(cargas))) {
+        avisar('Deducciones', 'sin su F.572', `Se le tomaron ${lista([...conF572.map(([g, v]) => `${g.nombre.toLowerCase()} ${pesos(v)}`), ...(difiere(cargas) ? [`cargas de familia ${pesos(cargas)}`] : [])])}, y su F.572 no está en el ZIP: no se pudo comprobar.`, { yaContado: true });
       }
-      cuenta.otroAgente++;
-      if (difiere(retenido)) poner({ paso: 'Retención del mes', corresponde: 0, sistema: centavos(retenido), dif: centavos(retenido), efecto: centavos(retenido), caso: 'eligió otro agente de retención', obs: 'En el F.572 eligió a otro empleador como agente de retención, y acá se le retuvo.' });
       continue;
     }
     const m = mes === ANUAL ? 12 : mes;
@@ -400,7 +410,7 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
     };
     for (const [g, va] of ded.corresponde) rubro(g.nombre, va, tomadoDe(r, g));
     rubro('Cónyuge', cargasF572.conyuge, r.IG_CONYUGE_REM ?? null);
-    rubro('Hijos', cargasF572.hijo + cargasF572.hijo_incapacitado, (r.IG_HIJOS_REM ?? null) === null ? null : r.IG_HIJOS_REM + (r.IG_OCARGAS_REM || 0));
+    rubro('Hijos', cargasF572.hijo + cargasF572.hijo_incapacitado, (r.IG_HIJOS_REM ?? null) === null || ((r.IG_OCARGAS_REM ?? null) === null && cargasF572.hijo_incapacitado > TOL) ? null : r.IG_HIJOS_REM + (r.IG_OCARGAS_REM || 0));
     rubro('Otros empleos', oe.bruto, (r.BASE_ANT_EMP ?? null) === null && (r.REM_ANT_EMP ?? null) === null ? null : anterior);
     if (aportesOtros !== null) rubro('Aportes de otros empleos', oe.aportes, aportesOtros);
 
@@ -413,6 +423,11 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
         ya = centavos(antes - otros + oe.retenido);
         if (difiere(otros - oe.retenido)) obs.push(`Retención del otro empleo: ${oe.n ? `declaró ${pesos(oe.retenido)}` : 'no declaró ninguna'} y se tomó ${pesos(otros)}`);
       }
+    }
+    else if ((r.RET_OTROS_EMP ?? null) === null) {
+      const afuera = retenidoAfuera(suyas, conCalculo[0], antes, anio);
+      if (afuera === null) cuenta.sinRetOtros.push(legajo);
+      else if (difiere(afuera)) avisar('Retención del mes', 'retenido antes que no sale de los meses anteriores', `De lo retenido en el año, ${pesos(afuera)} no sale de ninguna liquidación de los archivos, y no declaró otro empleo.`);
     }
     // Las faltas se miran recién acá, con todas juntas: la persona con una sola no puede quedar como comparada.
     if (faltas.length) sinComparar(lista([...new Set(faltas)]));
@@ -452,6 +467,8 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
   }
   if (sinComparar.length) fueraDeLegajo.push(`${plural(sinComparar.length, 'legajo que no se pudo comparar', 'legajos que no se pudieron comparar')} (${lista(sinComparar, 10)})`);
   if (conAviso.length) fueraDeLegajo.push(`${plural(conAviso.length, 'legajo con un aviso para mirar, que no cuenta como diferencia', 'legajos con un aviso para mirar, que no cuentan como diferencia')} (${lista(conAviso.sort(porNumero), 10)})`);
+  if (cuenta.sinRetOtros.length) fueraDeLegajo.push(`${plural(cuenta.sinRetOtros.length, 'legajo que no declaró otro empleo', 'legajos que no declararon otro empleo')}: faltan los meses anteriores para saber si le tomaron una retención de afuera (${lista(cuenta.sinRetOtros.sort(porNumero), 10)})`);
+  if (cuenta.mesVencido) fueraDeLegajo.push('hay pagos que para Ganancias son del mes siguiente: si el cliente no paga a mes vencido, la tabla está mal');
   if (cuenta.noControladas.length) fueraDeLegajo.push(`${plural(cuenta.noControladas.length, 'legajo con una retención', 'legajos con una retención')} en una corrida de otro mes o sin impuesto, que este control no mira (${lista(cuenta.noControladas.sort(porNumero), 10)})`);
   if (cuenta.otroAgente) notas.push(`${plural(cuenta.otroAgente, 'legajo eligió', 'legajos eligieron')} a otro empleador como agente de retención.`);
   if (cuenta.sinCalculo.length) notas.push(`${plural(cuenta.sinCalculo.length, 'legajo cobró, no tuvo', 'legajos cobraron, no tuvieron')} cálculo de Ganancias en el mes y por lo acumulado no le corresponde impuesto (${lista(cuenta.sinCalculo.sort(porNumero), 10)}).`);

@@ -250,7 +250,7 @@ export function juntarArchivosAxton(archivos) {
       if (UNO_SOLO.has(reporte)) out.ganancias[reporte] = null;
       if (reporte === 'controlGanancias') delete out.ganancias.control[period];
       out.leidos = out.leidos.filter(l => l.reporte !== reporte || l.period !== (period ?? null));
-      out.errores.push(`${nombre}: hay dos ${REPORTES_AXTON[reporte]}${period ? ` de ${mesTxt(period)}` : ''} (el otro es ${deCadaUno.get(clave)}). No se suman ni se usa ninguno: dejá uno solo${reporte === 'acumuladores' ? ', el del mes que controlás' : ''}.`);
+      out.errores.push(`${nombre}: hay dos ${REPORTES_AXTON[reporte]}${period ? ` de ${mesTxt(period)}` : ''} (el otro es ${deCadaUno.get(clave)}). No se suman ni se usa ninguno: dejá uno solo${reporte === 'acumuladores' ? ', el del mes que controlás' : reporte === 'controlGanancias' ? '. Si son dos liquidaciones distintas con el mismo nombre, bajá uno solo con las dos' : ''}.`);
       continue;
     }
     deCadaUno.set(clave, nombre);

@@ -23,8 +23,29 @@ const ultimoDia = (period) => {
   return `${period}-${String(new Date(Date.UTC(a, m, 0)).getUTCDate()).padStart(2, '0')}`;
 };
 const fecha = (f) => String(f.fecha ?? '').split('/').reverse().join('');
-/** Lo cobrado en el año antes de esta liquidación: es lo que dice cuál va primero. */
-const cobradoAntes = (f) => ['1100', '1101', '1103', '1104', '1107'].reduce((a, c) => a + (f.acum[c]?.anterior || 0), 0);
+/** Lo que el sistema tenía cobrado en el año antes de esta liquidación y lo que suma ella, con el aguinaldo. */
+const COBRADO = ['1100', '1101', '1103', '1104', '1107', '1108', '1109'];
+const cobrado = (f, campo) => COBRADO.reduce((a, c) => a + (f.acum[c]?.[campo] || 0), 0);
+const iguales = (a, b) => Math.abs(a - b) < 1;
+/** ¿`g` se calculó después de `f`, con lo de `f` ya adentro? */
+const sigueA = (g, f) => !iguales(cobrado(f, 'actual'), 0) && iguales(cobrado(g, 'anterior'), cobrado(f, 'anterior') + cobrado(f, 'actual'));
+
+/**
+ * Los formularios de un legajo en el mes, en el orden en que se liquidaron. Si cada uno arranca de donde terminó el otro son
+ * liquidaciones distintas y valen todos. Si no, no se sabe si el último reemplaza a los demás: queda ése, con `duda`.
+ */
+function enOrden(formularios) {
+  if (formularios.length === 1) return { valen: formularios, duda: false };
+  const primeros = formularios.filter(f => !formularios.some(g => g !== f && sigueA(f, g)));
+  const cadena = primeros.length === 1 ? [primeros[0]] : [];
+  while (cadena.length && cadena.length < formularios.length) {
+    const siguen = formularios.filter(g => !cadena.includes(g) && sigueA(g, cadena.at(-1)));
+    if (siguen.length !== 1) break;
+    cadena.push(siguen[0]);
+  }
+  if (cadena.length === formularios.length) return { valen: cadena, duda: false };
+  return { valen: [[...formularios].sort((a, b) => fecha(a).localeCompare(fecha(b))).at(-1)], duda: true };
+}
 const suma = (...vs) => (vs.some(v => v === null || v === undefined) ? null : Math.round(vs.reduce((a, v) => a + v, 0) * 100) / 100);
 
 /**
@@ -35,24 +56,22 @@ const suma = (...vs) => (vs.some(v => v === null || v === undefined) ? null : Ma
 export function tigDeAxton(control, { keyFn, fechas }) {
   const filas = [], avisos = [];
   for (const [period, { formularios }] of Object.entries(control).sort(([a], [b]) => a.localeCompare(b))) {
-    const porLegajo = new Map();
-    for (const f of formularios) { const k = keyFn(f.legajo); if (!porLegajo.has(k)) porLegajo.set(k, []); porLegajo.get(k).push(f); }
-    const rehechos = [], mesSiguiente = [];
-    for (const suyos of porLegajo.values()) {
-      suyos.sort((a, b) => cobradoAntes(a) - cobradoAntes(b) || fecha(a).localeCompare(fecha(b)) || (a.r9 || 0) - (b.r9 || 0));
-      // Dos formularios del mes son dos liquidaciones si el segundo ya cuenta lo del primero. Si arrancan de lo mismo, el último reemplaza al otro.
-      const reemplaza = (g, f) => g.r9 === f.r9 && (!!f.retener || cobradoAntes(g) === cobradoAntes(f));
-      const valen = suyos.filter((f, i) => i === suyos.length - 1 || !reemplaza(suyos[i + 1], f));
-      if (valen.length < suyos.length) rehechos.push(suyos[0].legajo);
-      valen.forEach((f, i) => {
-        // Un cliente que paga a mes vencido usa la tabla del mes siguiente. Cualquier otra tabla se deja para que el control la marque.
-        const sigue = f.mesTabla === Number(period.slice(5)) + 1;
-        if (sigue) mesSiguiente.push(f.legajo);
-        filas.push(filaDe(f, period, i + 1, fechas(f.legajo), sigue ? `${period.slice(0, 5)}${String(f.mesTabla).padStart(2, '0')}` : period));
-      });
+    // Un número de legajo puede ser de dos personas, si los archivos son de dos empresas.
+    const porPersona = new Map();
+    for (const f of formularios) { const k = `${keyFn(f.legajo)}|${f.cuil}`; if (!porPersona.has(k)) porPersona.set(k, []); porPersona.get(k).push(f); }
+    // Un cliente que paga a mes vencido usa en todos la tabla del mes siguiente. Si es sólo uno, está mal y lo marca el control.
+    const [a, m] = period.split('-').map(Number);
+    const siguiente = formularios.length > 1 && formularios.every(f => f.mesTabla === (m % 12) + 1) ? new Date(Date.UTC(a, m, 1)).toISOString().slice(0, 7) : null;
+    const dudosos = [];
+    for (const suyos of porPersona.values()) {
+      const { valen, duda } = enOrden(suyos);
+      if (duda) dudosos.push(suyos[0].legajo);
+      valen.forEach((f, i) => filas.push({ ...filaDe(f, period, i + 1, fechas(f.legajo), siguiente ?? period),
+        DUDA: duda ? 'tiene más de un Control de Ganancias en el mes, y no se sabe si el último incluye a los otros' : null }));
     }
-    if (mesSiguiente.length) avisos.push(`${period.split('-').reverse().join('/')}: REVISAR, ${mesSiguiente.length === 1 ? 'un Control de Ganancias dice' : `${mesSiguiente.length} Control de Ganancias dicen`} que usa la tabla del mes siguiente (legajos ${mesSiguiente.slice(0, 8).join(', ')}): se toman como pagados en ese mes. Si el cliente no paga a mes vencido, están mal.`);
-    if (rehechos.length) avisos.push(`${period.split('-').reverse().join('/')}: ${rehechos.length === 1 ? 'un legajo tiene' : `${rehechos.length} legajos tienen`} más de un Control de Ganancias del mes que arranca del mismo acumulado; se toma el de fecha más nueva (${rehechos.slice(0, 8).join(', ')}).`);
+    const mes = period.split('-').reverse().join('/');
+    if (siguiente) avisos.push(`${mes}: REVISAR, todos los Control de Ganancias usan la tabla del mes siguiente: se toman como pagados en ese mes. Si el cliente no paga a mes vencido, están mal.`);
+    if (dudosos.length) avisos.push(`${mes}: REVISAR, ${dudosos.length === 1 ? 'un legajo tiene' : `${dudosos.length} legajos tienen`} más de un Control de Ganancias y no se sabe si el último incluye a los otros: se toma el de fecha más nueva y queda sin comparar (${dudosos.slice(0, 8).join(', ')}).`);
   }
   return { filas, avisos };
 }
@@ -74,7 +93,7 @@ function filaDe(f, period, n, { alta, baja }, mesFiscal) {
     // Lo acumulado del año.
     IG_TOT_C_IM_ST: f.r1, IG_TOT_JUB_ST: ac('1120', 'determinado'), IG_T_19032_ST: 0, IG_TOT_OB_S_ST: ac('1122', 'determinado'),
     IG_SAC_PRES: suma(f.sacTeorico, -(f.netoSac || 0)), IG_RET_PRES: 0, TOT_SAC_PRORRA: suma(ac('1108', 'total'), ac('1109', 'total')), IG_PROR_AC: suma(ac('1103', 'total'), ac('1104', 'total')),
-    BASE_ANT_EMP: f.otrosEmpleos, REM_ANT_EMP: 0, RET_OTROS_EMP: f.retencionOtros, APORTES_OTROS_EMP: suma(ac('1120', 'imp572'), ac('1122', 'imp572')),
+    BASE_ANT_EMP: f.otrosEmpleos, REM_ANT_EMP: f.otrosEmpleos === null ? null : 0, RET_OTROS_EMP: f.retencionOtros, APORTES_OTROS_EMP: suma(ac('1120', 'imp572'), ac('1122', 'imp572')),
     PAGOS_A_CUENTA: suma(f.idb, f.percepciones, f.autorretencion),
     SINDICAL_ACUM: suma(ac('1121', 'anterior'), ac('1121', 'actual'), ac('1128', 'determinado')),
     IG_CMASIS_REMUN: ac('1123', 'determinado'), IG_SEGURO_REMUN: ac('1124', 'determinado'), IG_SEPELIO_REM: ac('1125', 'determinado'),
