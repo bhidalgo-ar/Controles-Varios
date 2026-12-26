@@ -49,6 +49,9 @@ test('se sueltan los reportes, se carga el tope, corre y se vuelve con todo carg
   ]);
   await expect(page.locator('.js-identificacion')).toContainText('Tabulado: 2');
   await expect(page.locator('#js-period')).toHaveValue('2026-11');
+  // Un Excel que no es de Axton puede ser la planilla del cliente: se pregunta.
+  await expect(page.locator('.js-sin-reconocer')).toContainText('otro.xlsx');
+  await page.locator('.js-es[data-kind=""]').click();
   await expect(page.locator('.js-no-usados')).toContainText('otro.xlsx');
 
   // El neto de cada mes está a la vista para cotejarlo: 2.400.000 menos el 17 %.

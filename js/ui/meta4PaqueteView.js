@@ -34,10 +34,11 @@ import { PAQUETE_TABLAS, leerCarga, tablaDeArchivo, clienteCoincide, leerNombreC
 import { leerArchivoAxton, juntarArchivosAxton, empresasDe, REPORTES_AXTON } from '../parsers/axtonPaqueteParser.js';
 import { armarTablasAxton, evaluarAxton, parametrosParaAxton, resultadoEnAxton, PARAMETROS_EN_AXTON } from '../controls/axtonPaquete.js';
 import { toNum, formatAmount } from '../utils/currency.js';
+import { abrirZips, hayZip } from '../utils/abrirZip.js';
 import { currentPeriod, previousPeriod, periodToLabel } from '../utils/dates.js';
 import { elegirMes } from '../utils/mesElegido.js';
 import { setHeader } from './appHeader.js';
-import { savePaqueteSession, getPaqueteSession, tomarCorrerDeNuevo } from './paqueteSession.js';
+import { savePaqueteSession, getPaqueteSession, tomarCorrerDeNuevo, dejarTraspaso, tomarTraspaso } from './paqueteSession.js';
 import { icon } from './icons.js';
 import { showToast } from './toast.js';
 
@@ -164,6 +165,9 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
     reportes: [],          // Axton: cada archivo ya leído (leerArchivoAxton)
     armadoDe: null,        // Axton: de qué período son las tablas armadas
     armado: null,          // Axton: las tablas del mes y sus avisos
+    paqueteMeta4: null,    // Axton: las tablas del paquete de Meta4, si es lo que se soltó
+    recibidos: new Map(),  // Axton: nombre → lo demás que se soltó, para llevarlo si se pasa a Paquete Meta4
+    rutas: {},             // Axton: nombre → de qué carpeta o ZIP vino
     porQueNo: {},          // Axton: por qué no se reconoció cada Excel que quedó sin usar
     topeError: null,
     nombre: null,          // tipo y versión del nombre de la carpeta, o null
@@ -381,7 +385,7 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
   /** El botón que abre el selector de archivos de un tipo (la etiqueta lleva adentro el <input>, así anda con el teclado). */
   const botonArchivo = (kind, texto) => `
     <label class="btn btn--secondary btn--sm paq-elegir">${esc(texto)}<input type="file" class="sr-only js-archivo-input" data-kind="${esc(kind)}"
-      accept="${esc(ARCHIVOS_PERIODO[kind].acepta)}" ${ARCHIVOS_PERIODO[kind].varios ? 'multiple' : ''} aria-label="${esc(`${texto}: ${ARCHIVOS_PERIODO[kind].label}`)}"></label>`;
+      accept="${esc([...new Set([...ARCHIVOS_PERIODO[kind].acepta.split(','), '.zip'])].join(','))}" ${ARCHIVOS_PERIODO[kind].varios ? 'multiple' : ''} aria-label="${esc(`${texto}: ${ARCHIVOS_PERIODO[kind].label}`)}"></label>`;
 
   /** Los archivos del mes que no vienen en el paquete: los cargados, los que faltan y a quién le faltan, y los que no se reconocen. */
   function htmlArchivos(est) {
@@ -407,7 +411,8 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
     const dudosos = state.sinReconocer.map((a, i) => `
       <div class="paq-item paq-item--info js-sin-reconocer">
         <span class="paq-marca" aria-hidden="true">?</span>
-        <div class="paq-item__txt"><strong>${esc(a.nombre)}</strong><span>No lo reconozco. ¿Qué es?</span></div>
+        <div class="paq-item__txt"><strong>${esc(a.nombre)}</strong><span>No lo reconozco. ¿Qué es?</span>${
+          state.porQueNo[a.nombre] ? `<details class="paq-ayuda"><summary>Por qué</summary><p>${esc(state.porQueNo[a.nombre])}</p></details>` : ''}</div>
         <div class="paq-opciones">${a.opciones.map(k => `<button type="button" class="btn btn--secondary btn--sm js-es" data-i="${i}" data-kind="${esc(k)}">${esc(ES_UN[k] || ARCHIVOS_PERIODO[k].label)}</button>`).join('')}
           <button type="button" class="btn btn--sm btn--ghost js-es" data-i="${i}" data-kind="">No es del mes</button></div>
       </div>`).join('');
@@ -573,6 +578,18 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
       <ul>${resto.map(a => `<li>${esc(a)}</li>`).join('')}</ul></details>` : '');
   }
 
+  /** Antes de tener con qué correr, la barra está igual y dice qué falta: sin ella no se sabía cómo seguir (D-215). */
+  function htmlBarraSinCargar() {
+    const pasar = state.paqueteMeta4 && client.sourceSystem === 'meta4';
+    return `
+          <div class="paq-barra">
+            <span class="js-pie">${pasar ? '<b>Es el paquete de Meta4.</b>' : `<b>Todavía no corre ningún control.</b> ${AXTON
+              ? 'Falta subir los reportes de Axton: como mínimo, el Tabulado del mes.' : 'Falta subir el paquete de Meta4: la carpeta o su ZIP.'}`}</span>
+            ${pasar ? '<button class="btn btn--primary js-pasar-a-meta4">Seguir en Paquete Meta4</button>'
+              : '<button class="btn btn--primary js-run" disabled>▶ Correr los controles</button>'}
+          </div>`;
+  }
+
   function render() {
     if (seFue()) return;
     const c = state.carga;
@@ -596,11 +613,11 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
           <div class="paq-zona__txt file-drop__text">
             ${AXTON ? `<strong>${c ? 'Sumá más reportes' : 'Soltá acá los reportes que bajaste de Axton'}</strong> <span>${c
                 ? 'Se agregan a los que ya están. Uno con el mismo nombre reemplaza al anterior.'
-                : 'De cada mes, el Tabulado y el Totales de Concepto (Listado Tabular); del mes que controlás, también el Reporte de Legajos, el Listado de Acreditación y, para Ganancias, el Reporte de Acumuladores, el de conceptos ganancias, el Control de Ganancias, la Consulta Formulario 572 y el ZIP de ARCA. Se reconocen por lo que traen, no por el nombre. Se leen en tu navegador y no se guardan, sólo los resultados.'}</span>`
+                : 'De cada mes, el Tabulado y el Totales de Concepto (Listado Tabular); del mes que controlás, también el Reporte de Legajos, el Listado de Acreditación y, para Ganancias, el Reporte de Acumuladores, el de conceptos ganancias, el Control de Ganancias, la Consulta Formulario 572 y el ZIP de ARCA. Sueltos o en un ZIP: se reconocen por lo que traen, no por el nombre. Se leen en tu navegador y no se guardan, sólo los resultados.'}</span>`
               : c ? `<strong>${esc(c.carpeta || 'Paquete cargado')}</strong> <span>${Object.keys(c.tablas).length} tablas. Soltá acá cualquier otro archivo del mes, u otra carpeta para reemplazar el paquete.</span>`
-              : '<strong>Soltá acá todo lo del mes</strong> <span>La carpeta del paquete (la de «Controles automáticos»), la planilla del cliente, el archivo del banco y el ZIP de ARCA, juntos o de a uno. Se leen en tu navegador y no se guardan, sólo los resultados.</span>'}
+              : '<strong>Soltá acá todo lo del mes</strong> <span>La carpeta del paquete (la de «Controles automáticos») o su ZIP, la planilla del cliente, el archivo del banco y el ZIP de ARCA, juntos o de a uno. Se leen en tu navegador y no se guardan, sólo los resultados.</span>'}
           </div>
-          <label class="btn btn--sm paq-elegir btn--${c ? 'secondary' : 'primary'}">Elegir la carpeta<input type="file" class="sr-only js-input" webkitdirectory multiple></label>
+          <label class="btn btn--sm paq-elegir btn--${c || state.paqueteMeta4 ? 'secondary' : 'primary'}">Elegir la carpeta<input type="file" class="sr-only js-input" webkitdirectory multiple></label>
           <label class="btn btn--secondary btn--sm paq-elegir">Elegir archivos<input type="file" class="sr-only js-input-sueltos" multiple></label>
         </div>
 
@@ -612,6 +629,9 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
         ${rotas.length ? `<div role="alert" class="alert alert--danger js-tablas-rotas">${icon('aviso')} <div><strong>El paquete no llegó entero.</strong> ${rotas.map(esc).join('<br>')}<br>Copiá la carpeta de nuevo y volvé a soltarla. Si sigue igual, ${esc(REPEDIR.charAt(0).toLowerCase() + REPEDIR.slice(1))}</div></div>` : ''}
         ${c ? htmlAvisos() : ''}
         ${state.avisosArchivos.map(a => `<div role="alert" class="alert alert--warning">${icon('aviso')} <div>${esc(a)}</div></div>`).join('')}
+        ${state.paqueteMeta4 ? `<div role="alert" class="alert alert--warning js-es-de-meta4">${icon('aviso')} <div><strong>Lo que subiste es el paquete de Meta4.</strong> ${client.sourceSystem === 'meta4'
+          ? `Esta pantalla lee los reportes de Axton. Podés pasar a Paquete Meta4 con lo que ya cargaste.${c ? ' <button type="button" class="btn btn--secondary btn--sm js-pasar-a-meta4">Seguir en Paquete Meta4</button>' : ''}`
+          : `${esc(client.name)} está cargado como cliente de Axton: fijate que sea el cliente correcto.`}</div></div>` : ''}
         ${htmlNoUsados()}
 
         ${c ? `
@@ -633,7 +653,7 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
             <button class="btn btn--primary js-run" ${elegidos.length && !state.corriendo && !frenado ? '' : 'disabled'}>
               ${state.corriendo ? 'Corriendo…' : `▶ Correr ${elegidos.length} control${elegidos.length === 1 ? '' : 'es'}`}
             </button>
-          </div>` : ''}
+          </div>` : htmlBarraSinCargar()}
       </div>`;
     root.querySelector('.page-content').scrollTop = scroll;
     const slot = root.querySelector('.js-parametros');
@@ -749,9 +769,10 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
   }
 
   /** Los reportes de Axton que se soltaron. Se leen de a uno: el Totales de un mes tarda unos segundos y la pantalla dice por dónde va. */
-  async function recibirAxton(files) {
-    state.avisosArchivos = [];
-    state.errorCarga = null;
+  async function recibirAxton(recibidos) {
+    const esDeMeta4 = recibidos.some(f => ['resumen', 'acumulado_largo'].includes(tablaDeArchivo(f.name)));
+    if (esDeMeta4) state.paqueteMeta4 = recibidos.filter(f => tablaDeArchivo(f.name));
+    const files = esDeMeta4 ? recibidos.filter(f => !tablaDeArchivo(f.name)) : recibidos;
     state.restaurado = false;
     const esperaban = esperanAlgo();
     const vistos = new Set();
@@ -764,6 +785,11 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
       let nombre = f.name;
       for (let n = 2; vistos.has(nombre); n++) nombre = f.name.replace(/(\.[^.]*)$/, ` (${n})$1`);
       vistos.add(nombre);
+      // «Tabulado.xlsx» de octubre.zip y el de noviembre.zip son dos archivos: el segundo no reemplaza al primero.
+      const ruta = f.webkitRelativePath || '';
+      if (ruta && state.rutas[nombre] && state.rutas[nombre] !== ruta) nombre = `${ruta.split('/').at(-2)} - ${nombre}`;
+      state.rutas[nombre] = ruta;
+      state.recibidos.set(nombre, f);
       const delBanco = !ES_EXCEL.test(f.name) && ARCHIVOS_PERIODO.acreditacion.acepta.split(',').includes(`.${f.name.split('.').pop().toLowerCase()}`);
       if (/\.zip$/i.test(f.name)) { await sumarArchivos('siradig', [{ name: nombre, arrayBuffer: () => f.arrayBuffer() }]); continue; }
       if (!ES_EXCEL.test(f.name) && !delBanco) { state.noUsados.push(nombre); continue; }
@@ -781,7 +807,11 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
         continue;
       }
       const leido = leerArchivoAxton({ name: nombre, bytes });
-      if (!leido.reporte) { state.noUsados.push(nombre); state.porQueNo[nombre] = leido.error; }
+      if (!leido.reporte) {   // no es un reporte de Axton: puede ser la planilla del cliente
+        state.porQueNo[nombre] = leido.error;
+        if (tiposEnUso().includes('planilla')) state.sinReconocer.push({ nombre, bytes, opciones: ['planilla'] });
+        else state.noUsados.push(nombre);
+      }
       else if (leido.reporte === 'acreditacion' && !leido.error) {
         state.archivos.acreditacion.push({ nombre, bytes, mes: leido.period });
       } else state.reportes.push(leido);
@@ -814,23 +844,28 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
   }
 
   /**
-   * Lo que se soltó en la zona, mezclado: los CSV y el resumen.json son del paquete; el resto, archivos del mes. Un ZIP
-   * sólo puede ser el de ARCA; de los demás, la extensión no alcanza para saber (un .xlsx puede ser la planilla o el
+   * Lo que se soltó en la zona, mezclado: los CSV y el resumen.json son del paquete; el resto, archivos del mes. Los ZIP se
+   * abren primero; el que queda como ZIP es el de ARCA (`abrirZips`). De los demás, la extensión no alcanza para saber (un .xlsx puede ser la planilla o el
    * del banco) y se pregunta.
    */
-  async function recibir(files, carpeta = null) {
-    if (!files.length) return;
+  async function recibir(elegidos, carpeta = null) {
+    if (!elegidos.length) return;
+    const soltoCarpeta = !!carpeta || elegidos.some(f => (f.webkitRelativePath || '').includes('/'));
+    const { files, errores } = await abrirZips(elegidos, { onProgress: (nombre) => {
+      const texto = root.querySelector('.file-drop__text');
+      if (texto) texto.innerHTML = `<strong>Abriendo el ZIP…</strong> ${esc(nombre)}`;
+    } });
+    if (seFue()) return;
+    state.avisosArchivos = errores;
+    state.errorCarga = null;
     if (AXTON) { await recibirAxton(files); return; }
-    const deCarpeta = !!carpeta || files.some(f => (f.webkitRelativePath || '').includes('/'));
     let csv = files.filter(f => tablaDeArchivo(f.name));
     const sueltos = files.filter(f => !tablaDeArchivo(f.name));
-    state.avisosArchivos = [];
-    state.errorCarga = null;
-    if (esUnPaquete(csv, deCarpeta)) {
+    if (esUnPaquete(csv, soltoCarpeta)) {
       if (!await cargar(csv, carpeta)) { render(); return; }
       if (seFue()) return;
       csv = [];
-    } else if (deCarpeta) {
+    } else if (soltoCarpeta) {
       showToast('En esa carpeta no hay ningún CSV del paquete. ¿Es la carpeta correcta?', 'warning');
     }
     if (csv.length) {
@@ -974,8 +1009,18 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
     }));
     root.querySelectorAll('.js-archivo-input').forEach(inp => inp.addEventListener('change', async () => {
       if (!inp.files.length) return;
-      state.avisosArchivos = [];
-      await sumarArchivos(inp.dataset.kind, [...inp.files]);
+      const { kind } = inp.dataset;
+      // Un ZIP puede traer cualquier cosa: con un solo archivo es el de este lugar; con varios, se reparte como en la zona.
+      if (hayZip(inp.files)) {
+        const { files, errores } = await abrirZips(inp.files);
+        if (seFue()) return;
+        if (kind === 'siradig' || files.length !== 1 || hayZip(files)) { await recibir([...inp.files]); return; }
+        state.avisosArchivos = errores;
+        await sumarArchivos(kind, files);
+      } else {
+        state.avisosArchivos = [];
+        await sumarArchivos(kind, [...inp.files]);
+      }
       render();
     }));
     root.querySelectorAll('.js-quitar-archivo').forEach(b => b.addEventListener('click', () => {
@@ -1004,9 +1049,25 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
     }));
     root.querySelector('.js-neto-guardar')?.addEventListener('click', guardarNeto);
     root.querySelector('.js-run')?.addEventListener('click', correr);
+    root.querySelector('.js-pasar-a-meta4')?.addEventListener('click', () => {
+      // Los reportes de Axton no van; lo que ya tiene su lugar o su pregunta viaja aparte.
+      const yaVan = new Set([...Object.values(state.archivos).flat(), ...state.sinReconocer, ...state.reportes].map(a => a.nombre));
+      const otros = [...state.recibidos].filter(([nombre]) => !yaVan.has(nombre)).map(([, f]) => f);
+      dejarTraspaso({ clientId: client.id, files: [...state.paqueteMeta4, ...otros], archivos: state.archivos, sinReconocer: state.sinReconocer });
+      window.location.hash = `#/paquete-meta4/${client.id}`;
+    });
   }
 
   // Se vuelve de los resultados con el paquete en memoria: la pantalla queda como se dejó.
+  // Si se viene del Paquete de Axton con el paquete de Meta4 en la mano, vale lo que se trae.
+  const traido = AXTON ? null : tomarTraspaso(client.id);
+  if (traido) {
+    for (const k of Object.keys(state.archivos)) state.archivos[k] = [...(traido.archivos[k] || [])];
+    state.sinReconocer = [...traido.sinReconocer];
+    render();
+    await recibir(traido.files);
+    return;
+  }
   const previa = getPaqueteSession(client.id, sistema);
   if (previa) {
     state.carga = previa.carga;

@@ -6619,3 +6619,16 @@ para lo que se sume:
 
 **Lo que se resigna:** quedan afuera el PDF de Variaciones, los dibujos de la Guía, las casillas para elegir varios y los parámetros de tres respuestas (como la norma, sí, no). Cuando un control no
 tiene filas para mostrar, lo explica pero sin botón.
+
+## D-215 — Un ZIP es lo que trae adentro, en todas las pantallas
+
+**Fecha:** 26/12/2026 · **Decidió:** Guille («si subo un zip tiene que leer todo lo que está»).
+
+La app trataba cualquier ZIP como el del F.572 de ARCA, sin mirarlo: el paquete de Meta4 comprimido quedaba con tilde verde en ese lugar, no corría ningún control y la pantalla no decía por qué.
+
+- `abrirZips` (`js/utils/abrirZip.js`) reemplaza cada ZIP por sus archivos **antes** de repartirlos. Toda entrada de archivos nueva tiene que pasar por ahí (`conZipsAbiertos` en el asistente).
+- **El del F.572 sigue entero:** los controles usan la fecha en que se bajó, que está en el ZIP. Se reconoce porque trae un `<presentacion>`, no por el nombre.
+- **O entra todo o no entra nada** de cada ZIP: con un archivo de adentro roto, un paquete a medias se controlaría como si estuviera completo.
+- Lo descomprime el navegador, sin librería nueva. SheetJS abre ZIP pero no el formato de OneDrive (ZIP64) y carga todo en memoria.
+- **Límite conocido:** los XML del F.572 sueltos adentro de un ZIP de OneDrive pueden no leerse, y el control lo dice. El ZIP que baja de ARCA, aunque venga adentro de otro, se lee.
+- **La barra para correr está siempre.** Cuando no se puede correr, el botón está apagado y al lado dice qué falta.

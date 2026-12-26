@@ -166,7 +166,7 @@ export const FAQ = [
     answer: [
       'En el tablero «Extracciones Meta4» creá un elemento con el cliente, el período, el tipo de liquidación y la versión. La primera vez es la versión 1. Después poné el estado en «Pedir».',
       'Un proceso automático lo toma y lo pasa a «En proceso». Cuando queda en «Lista», la columna «Paquete» trae el enlace a la carpeta.',
-      'En la app, entrá al cliente por «⋯» y «Paquete Meta4», y soltá la carpeta entera donde dice «Soltá acá todo lo del mes». Si te bajó como ZIP, descomprimilo antes.',
+      'En la app, entrá al cliente por «⋯» y «Paquete Meta4», y soltá la carpeta entera donde dice «Soltá acá todo lo del mes». Si te bajó como ZIP, soltalo así: la app lo abre.',
       'Si la liquidación se reprocesó, no reuses el pedido anterior: creá uno nuevo con la versión siguiente. Si no ves el tablero, pedile acceso a quien administra la app.',
     ],
     keywords: ['extracción', 'extracciones meta4', 'bajar datos', 'carpeta', 'versión', 'reproceso', 'pedido', 'tablero', 'lote'],
@@ -177,7 +177,7 @@ export const FAQ = [
     question: '¿Cómo corro los controles del paquete con un cliente de Axton?',
     answer: [
       'Bajá los reportes de Axton a una carpeta. De cada mes, el Tabulado y el Totales de Concepto (Listado Tabular). Del mes que controlás, también el Reporte de Legajos y el Listado de Acreditación.',
-      'En la app, entrá al cliente por «⋯» y «Paquete de Axton», y soltá los archivos. La app reconoce cada uno por lo que trae, no por el nombre. En «Ver qué se leyó» está el neto de cada mes: comparalo con el de Axton antes de correr.',
+      'En la app, entrá al cliente por «⋯» y «Paquete de Axton», y soltá los archivos, sueltos o en un ZIP. La app reconoce cada uno por lo que trae, no por el nombre. En «Ver qué se leyó» está el neto de cada mes: comparalo con el de Axton antes de correr.',
       'Escribí el tope de aportes del mes, que ningún reporte trae. Queda guardado en tu computadora para todos los clientes.',
       'Abajo dice qué controles corren y qué le falta a cada uno de los otros. Variación de netos necesita también el Tabulado y el Totales de Concepto de los tres meses anteriores.',
       'Si el cliente está pasando de Meta4 a Axton, al paquete de Axton se entra con el enlace que está arriba en «Paquete Meta4».',
