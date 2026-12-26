@@ -124,6 +124,12 @@ const impuesto = (forms, zips) => correr('m4p_ganancias_impuesto', [control(form
   const otro = { bruto: 3000000, ret: 200000 };
   const bien = impuesto([formulario('1', { otroBruto: 3000000, otroRet: 200000 })], zip([xml(1, { otro })]));
   assert('otro empleo tomado entero: coincide', bien.marcadas.length === 0 && bien.res.fichas[0].value === 1, bien.marcadas);
+  // El F.572 real trae la jubilación del otro empleo en dos campos: ANSES y otras cajas.
+  const conAportes = zip([xml(1, { otro: { ...otro, jub: 400000, cajas: 20000, os: 90000 } })]);
+  const aportes = impuesto([formulario('1', { otroBruto: 3000000, otroRet: 200000, otroJub: 420000, otroOs: 90000 })], conAportes);
+  assert('los aportes del otro empleo tomados enteros: coincide y queda comparado', !aportes.res.filas.length && aportes.res.fichas[0].value === 1, aportes.res.filas);
+  const sinAportes = impuesto([formulario('1', { otroBruto: 3000000, otroRet: 200000 })], conAportes);
+  assert('los aportes del otro empleo que no se tomaron se marcan, sin quedar sin comparar', sinAportes.marcadas.length === 1 && !sinAportes.marcadas[0].sinComparar && /Aportes de otros empleos: corresponde 510\.000,00 y se tomó 0,00/.test(sinAportes.marcadas[0].obs) && sinAportes.marcadas[0].efecto > 0, sinAportes.res.filas);
   const noTomo = impuesto([formulario('1')], zip([xml(1, { otro })]));
   assert('otro empleo que no se tomó', /Otros empleos: corresponde 3\.000\.000,00 y se tomó 0,00/.test(noTomo.marcadas[0]?.obs) && /Retención del otro empleo/.test(noTomo.marcadas[0].obs), noTomo.marcadas);
   const sinRet = impuesto([formulario('1', { otroBruto: 3000000 })], zip([xml(1, { otro })]));
@@ -264,6 +270,14 @@ const consulta = (filas) => ({ name: 'f572.xlsx', bytes: xlsx([
   assert('la caja profesional (99) que Axton guarda en el 2F5 coincide', caja.marcadas.length === 0 && caja.res.conteos.evaluados === 1, caja.marcadas);
   const nueva = correr('m4p_siradig', [consulta([[1, '01/10/2026', {}]])], { zips: zip([xml(1, { nro: 2 })]) });
   assert('una presentación más nueva que la cargada: falta importarla, sin inventar una fecha de importación', nueva.marcadas.length === 1 && /Falta importar la última/.test(nueva.marcadas[0].obs) && !/FALTA:/.test(nueva.marcadas[0].obs), nueva.marcadas);
+  // El impuesto se compara contra el F.572 que usó el sistema: si ya tenía importado uno más nuevo que el del ZIP, no se compara.
+  const conImportada = (fecha) => correr('m4p_ganancias_impuesto', [control([formulario('1', { prepaga: 550000 })]), consulta([[1, fecha, { '2B2': 550000 }]])], { zips: zip([xml(1)]) });
+  const otra = conImportada('20/11/2026').marcadas;
+  assert('el sistema ya tenía un F.572 más nuevo que el del ZIP: sin comparar, y dice qué hacer', otra.length === 1 && otra[0].sinComparar && /es del 05\/11\/2026 y el sistema tiene importado uno del 20\/11\/2026\. Bajá de nuevo el ZIP/.test(otra[0].obs), otra);
+  for (const [que, fecha] of [['el mismo', '05/11/2026'], ['uno posterior al pago', '03/12/2026']]) assert(`si tiene ${que}, se compara`, conImportada(fecha).marcadas[0]?.caso === 'prepaga: distinto del F.572', conImportada(fecha).marcadas);
+  assert('y si se compara con lo importado después del pago, lo dice', /tiene importado uno más nuevo, del 03\/12\/2026/.test(conImportada('03/12/2026').marcadas[0]?.obs), conImportada('03/12/2026').marcadas);
+  const despues = correr('m4p_ganancias_impuesto', [control([formulario('1', { prepaga: 550000, fecha: '26/11/2026' })])], { zips: zip([xml(1, { fecha: '2026-11-29' })]) }).marcadas[0];
+  assert('un F.572 posterior al día en que se bajó el formulario se compara y se dice', despues?.caso === 'prepaga: distinto del F.572' && /El F\.572 es del 29\/11\/2026: fijate si ya estaba/.test(despues.obs), despues);
   const viejo = consulta([[1, '05/11/2026', {}]]);
   const deOtroAnio = correr('m4p_siradig', [viejo], { zips, period: '2027-01' });
   assert('una consulta de otro año no corre, y dice de cuál es', deOtroAnio.estado.estado === 'no_puede' && /es de 2026 y el mes controlado es de 2027/.test(deOtroAnio.estado.motivos[0]), deOtroAnio.estado);

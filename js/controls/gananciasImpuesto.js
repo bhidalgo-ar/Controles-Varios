@@ -25,6 +25,7 @@ import { ANUAL, FINAL_PRIMER_SEMESTRE, GANANCIAS_POR_ANIO, JULIO_SIN_TABLA_NUEVA
 import { presentacionesDelZip } from './siradigZip.js';
 import { legajosDeFilas } from './consolidate.js';
 import { formatAmount as fmtNum } from '../utils/currency.js';
+import { fechaPaquete } from '../parsers/meta4PaqueteParser.js';
 
 /** A un peso: absorbe los centavos del coeficiente que usa Meta4 contra la tabla publicada. */
 /** Un pago que le retiene o le devuelve a uno de cada diez o menos no es el que retiene. */
@@ -41,6 +42,7 @@ const difiere = (v) => Math.abs(v) > TOL;
 const plural = (n, uno, muchos) => `${n} ${n === 1 ? uno : muchos}`;
 const lista = (xs, max = 6) => `${xs.slice(0, max).join('; ')}${xs.length > max ? `; y ${xs.length - max} más` : ''}`;
 const porNumero = (a, b) => String(a).localeCompare(String(b), 'es', { numeric: true });
+const fechaCorta = (iso) => String(iso).slice(0, 10).split('-').reverse().join('/');
 const mesDe = (fecha) => (fecha ? Number(String(fecha).slice(5, 7)) : null);
 const nombreTabla = (mes) => ({ [ANUAL]: 'la liquidación anual', [FINAL_PRIMER_SEMESTRE]: 'una liquidación final del primer semestre', [JULIO_SIN_TABLA_NUEVA]: 'siete meses de la tabla del primer semestre' }[mes] || MESES[mes - 1]);
 
@@ -79,7 +81,7 @@ const NECESARIAS = {
 };
 
 export const NECESIDADES_IMPUESTO = {
-  m4p_ganancias_impuesto: { tablas: ['ganancias_tig'], meses: 0, anclas: [], chequeos: [], tambienLee: ['ganancias_tnm'], opcionales: [], pide: [], archivos: [], archivosOpcionales: { siradig: 'no comprueba las deducciones, las cargas de familia ni los otros empleos: falta el ZIP del F.572' } },
+  m4p_ganancias_impuesto: { tablas: ['ganancias_tig'], meses: 0, anclas: [], chequeos: [], tambienLee: ['ganancias_tnm', 'siradig_deducciones'], opcionales: [], pide: [], archivos: [], archivosOpcionales: { siradig: 'no comprueba las deducciones, las cargas de familia ni los otros empleos: falta el ZIP del F.572' } },
 };
 export const TITULOS_IMPUESTO = { m4p_ganancias_impuesto: 'Ganancias: el impuesto recalculado' };
 
@@ -180,7 +182,31 @@ function conElOtroEmpleador(filas, incluyeCorrida) {
 // ── Lo que declaró el empleado ───────────────────────────────────────────────
 
 /** Lo que la cuenta usa del otro empleo. Cualquier otro importe que se declare ahí deja a la persona sin comparar. */
-const DEL_OTRO_EMPLEO = new Set(['ganBrut', 'retribNoHab', 'sac', 'sind', 'retGan', 'segSoc', 'obraSoc']);
+const DEL_OTRO_EMPLEO = new Set(['ganBrut', 'retribNoHab', 'sac', 'sind', 'retGan', 'segSoc', 'segSocANSES', 'segSocCajas', 'obraSoc']);
+/**
+ * La fecha de la última presentación que el sistema tiene importada, por CUIL y por legajo. Sin la tabla no se sabe, y no cambia nada.
+ * Alcanza con una de las tablas de lo importado: todas traen la misma presentación (Meta4 la deja en `importadoDelF572`).
+ */
+function presentacionesImportadas(p, anio) {
+  const fechas = new Map();
+  for (const f of p.importadoDelF572 ? p.importadoDelF572() : p.tablas.siradig_deducciones || []) {
+    const fecha = fechaPaquete(f.FEC_ULT_PRES);
+    if (!fecha || ![String(anio), ''].includes(String(f.ANIO ?? '').trim().split('.')[0])) continue;
+    for (const k of [onlyDigits(f.CUIL), `legajo ${p.keyFn(f.ID_EMPLEADO)}`]) if (k && fecha > (fechas.get(k) || '')) fechas.set(k, fecha);
+  }
+  return fechas;
+}
+/**
+ * El F.572 del ZIP, contra el que tiene importado el sistema y contra la fecha del pago. `motivo`: no es el que usó y no se compara. `aclara`:
+ * se compara, porque no se sabe cuál usó, y se dice.
+ */
+function cualF572(x, importada, pago) {
+  if (!x?.date) return { motivo: null, aclara: '' };
+  const masNuevo = !!importada && importada > x.date;
+  if (masNuevo && importada <= pago) return { motivo: `el F.572 del ZIP es del ${fechaCorta(x.date)} y el sistema tiene importado uno del ${fechaCorta(importada)}. Bajá de nuevo el ZIP de ARCA`, aclara: '' };
+  return { motivo: null, aclara: masNuevo ? ` El F.572 del ZIP es del ${fechaCorta(x.date)} y el sistema tiene importado uno más nuevo, del ${fechaCorta(importada)}.` : x.date > pago ? ` El F.572 es del ${fechaCorta(x.date)}: fijate si ya estaba cuando se liquidó.` : '' };
+}
+
 /** Otros empleos del F.572 hasta el mes, sin los que son de otra empresa del mismo cliente que ya está en el archivo. */
 function otrosEmpleos(x, m, propias) {
   const t = { n: 0, bruto: 0, sindical: 0, retenido: 0, aportes: 0, otros: new Set() };
@@ -190,7 +216,8 @@ function otrosEmpleos(x, m, propias) {
     for (const [k, d] of Object.entries(o.byMonth)) {
       if (Number(k) > m) continue;
       t.bruto += (d.ganBrut || 0) + (d.retribNoHab || 0) + (d.sac || 0);
-      t.sindical += d.sind || 0; t.retenido += d.retGan || 0; t.aportes += (d.segSoc || 0) + (d.obraSoc || 0);
+      t.sindical += d.sind || 0; t.retenido += d.retGan || 0; 
+      t.aportes += (d.segSoc || 0) + (d.segSocANSES || 0) + (d.segSocCajas || 0) + (d.obraSoc || 0);   // ARCA informa la jubilación en dos campos: ANSES y otras cajas
       for (const [campo, v] of Object.entries(d)) if (v && !DEL_OTRO_EMPLEO.has(campo)) t.otros.add(campo);
     }
   }
@@ -311,7 +338,7 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
 
   const archivos = mapping.archivos?.siradig || [];
   const zip = archivos.length ? presentacionesDelZip(archivos, anio) : null;
-  const hayZip = !!zip?.leidos;
+  const hayZip = !!zip?.leidos, importadas = presentacionesImportadas(p, anio);
 
   // El mínimo no imponible del año entero: lo dedujo quien tuvo un pago de diciembre para Ganancias.
   const minimoDelAnio = Math.max(0, ...tig.filter(f => String(f.FECHA_PAGO_IG_ST || '').startsWith(`${anio}-12`)).map(f => f.IG_G_NO_IMP || 0));
@@ -359,14 +386,15 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
     const paraLaAnual = hayDeEste && delProximo.length > 0 && !seFue && delPago.get(r.FEC_PAGO).n > 2 && casiNadie(r.FEC_PAGO) && !deEsteAnio.some(f => difiere(f.IMPUESTO || 0));
     if (mesF && String(r.FECHA_PAGO_IG_ST).slice(0, 4) !== String(anio)) { cuenta.evaluados++; sinComparar(`para Ganancias el pago es de ${String(r.FECHA_PAGO_IG_ST).slice(0, 4)}: va con las tablas de ese año`); continue; }
     if (mesF && mesF !== mesDe(r.FEC_PAGO)) cuenta.mesVencido = true;
-    const x = hayZip && cuil ? zip.porCuil.get(cuil) : null;
+    const x = hayZip && cuil ? zip.porCuil.get(cuil) : null, importada = [cuil, ...suyas.map(f => `legajo ${p.keyFn(f.legajo)}`)].map(k => importadas.get(k) || '').sort().at(-1);
+    const { motivo: esOtro, aclara } = cualF572(x, importada, [r.FEC_PAGO, r.EMITIDO].filter(Boolean).map(f => String(f).slice(0, 10)).sort()[0]);
 
-    if (x?.section === 'B') {
+    if (x?.section === 'B' && !esOtro) {
       // Lo retiene otro empleador: acá no corresponde retener, y no hay cuenta que rehacer.
       cuenta.evaluados++; cuenta.otroAgente++;
       const suma = delMes.reduce((a, f) => ((f.IMPUESTO ?? null) === null || a === null ? null : a + f.IMPUESTO), 0);
       if (suma === null) sinComparar('eligió a otro empleador como agente de retención, y no se sabe si acá se le retuvo');
-      else if (difiere(suma)) poner({ paso: 'Retención del mes', corresponde: 0, sistema: centavos(suma), dif: centavos(suma), efecto: centavos(suma), caso: 'eligió otro agente de retención', obs: `En el F.572 eligió a otro empleador como agente de retención, y acá se le ${suma > 0 ? 'retuvo' : 'devolvió'}.` });
+      else if (difiere(suma)) poner({ paso: 'Retención del mes', corresponde: 0, sistema: centavos(suma), dif: centavos(suma), efecto: centavos(suma), caso: 'eligió otro agente de retención', obs: `En el F.572 eligió a otro empleador como agente de retención, y acá se le ${suma > 0 ? 'retuvo' : 'devolvió'}.${aclara}` });
       continue;
     }
     if (!conCalculo.length) {
@@ -551,6 +579,11 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
       }
       continue;
     }
+    if (esOtro) {
+      sinComparar(lista([...faltas, esOtro]), { caso: 'el F.572 del ZIP no es el que usó el sistema' });
+      avisarAfuera('Puede ser de otro empleo: con el F.572 que usó el sistema se sabe');
+      continue;
+    }
     const m = ultimoMes(mes);
     const oe = otrosEmpleos(x, m, propias);
     const obs = [];
@@ -610,13 +643,13 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
     const detalle = rubros.map(z => `${z.nombre}: corresponde ${pesos(z.va)} y se tomó ${pesos(z.tom)}`);
     const separada = seSepara(dec, ya);
     if (separada && (rubros.length || obs.length)) {
-      poner({ ...separada, ...(faltas.length ? { efecto: null } : {}), caso: rubros.length === 1 && !obs.length ? `${rubros[0].nombre.toLowerCase()}: distinto del F.572` : rubros.length ? 'deducciones distintas del F.572' : 'retención de otro empleo', obs: `${lista([...detalle, ...obs])}.` });
+      poner({ ...separada, ...(faltas.length ? { efecto: null } : {}), caso: rubros.length === 1 && !obs.length ? `${rubros[0].nombre.toLowerCase()}: distinto del F.572` : rubros.length ? 'deducciones distintas del F.572' : 'retención de otro empleo', obs: `${lista([...detalle, ...obs])}.${aclara}` });
     } else if (obs.length) {
-      poner({ paso: 'Retención del mes', caso: 'retención de otro empleo', obs: `${lista([...detalle, ...obs])}.` });
+      poner({ paso: 'Retención del mes', caso: 'retención de otro empleo', obs: `${lista([...detalle, ...obs])}.${aclara}` });
     } else if (rubros.length) {
-      avisar('Deducciones', 'distinto del F.572, sin efecto en el impuesto del mes', `${lista(detalle)}. Este mes el impuesto da igual.`);
+      avisar('Deducciones', 'distinto del F.572, sin efecto en el impuesto del mes', `${lista(detalle)}. Este mes el impuesto da igual.${aclara}`);
     } else if (separada && !propia && !faltas.length) {
-      poner({ ...separada, caso: 'no cierra con el F.572', obs: 'Los rubros coinciden con el F.572 y la cuenta no da igual: hay una diferencia que no se puede abrir.' });
+      poner({ ...separada, caso: 'no cierra con el F.572', obs: `Los rubros coinciden con el F.572 y la cuenta no da igual: hay una diferencia que no se puede abrir.${aclara}` });
     }
   }
 

@@ -22,6 +22,8 @@ const ultimoDia = (period) => {
   const [a, m] = period.split('-').map(Number);
   return `${period}-${String(new Date(Date.UTC(a, m, 0)).getUTCDate()).padStart(2, '0')}`;
 };
+/** 'dd/mm/aaaa' → 'aaaa-mm-dd', o null. */
+const diaMesAnio = (v) => /^(\d{2})\/(\d{2})\/(\d{4})/.exec(v || '')?.slice(1, 4).reverse().join('-') ?? null;
 /** Lo que el sistema tenía cobrado en el año antes de esta liquidación y lo que suma ella, con el aguinaldo. */
 const COBRADO = ['1100', '1101', '1103', '1104', '1107', '1108', '1109'];
 const cobrado = (f, campo) => COBRADO.reduce((a, c) => a + (f.acum[c]?.[campo] || 0), 0);
@@ -86,6 +88,7 @@ function filaDe(f, period, n, { alta, baja }, mesFiscal) {
   return {
     legajo: f.legajo, CUIL: f.cuil, ID_EMPRESA: '1', TIPO_CORRIDA: f.liquidacion, ORDEN: n,
     FEC_PAGO: pago, FEC_IMPUTACION: pago, FECHA_PAGO_IG_ST: ultimoDia(mesFiscal), FEC_ALTA_EMPLEADO: alta, FECHA_BAJA: baja,
+    EMITIDO: diaMesAnio(f.fecha),         // el pago no lo trae: el sistema no pudo usar nada posterior a esta fecha
     MODO_ACUM: 'normal',                  // el formulario ya trae lo del mes adentro del acumulado
     // Lo del mes.
     TOT_CON_IMP: suma(ac('1100', 'actual'), ac('1101', 'actual'), ac('1107', 'actual')), IG_CUOT_PRORRA: suma(ac('1103', 'actual'), ac('1104', 'actual')),

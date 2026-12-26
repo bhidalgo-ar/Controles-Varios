@@ -25,7 +25,10 @@ const DE_OTRAS = {
   IG_SERV_DOMES: [['IG_SERV_DOMES', 'DED_SER_DOM_ST']], GASTOS_EDUC: [['GASTOS_EDUC', 'IG_GASTOS_EDUC', 'GTOS_EDUC']], INT_CRED_HIPOT: [['INT_CRED_HIPOT', 'IMP_D_IN_HIP_ST']],
   IG_INDUMENTARIA: [['IG_INDUMENTARIA', 'IG_INDUMEN']], IG_SEGURO_MIXTO: [['IG_SEGURO_MIXTO', 'IG_SEGURO_MIXT']], IG_ALQUILER: [['IG_ALQUILER'], ['IG_ALQUILER_10']], RL_TOTAL_P_SAC: [['TOTAL_P_SAC']], RL_SAC_IMPO: [['SAC_IMPO']],
   PAGOS_A_CUENTA: [['IG_DEB_CRED_BAN']], RET_OTROS_EMP: [['IMP_ANT_EMP']],
+  APORTES_OTROS_EMP: [['JUB_ANT_EMP'], ['L_19032_ANT_EMP'], ['SOC_ANT_EMP'], ['AD_O_SOC_ANT_EM']],
 };
+/** Sumas que sólo valen con todas sus columnas: si a la base le falta una, o no se sabe cuáles tiene, no se sabe cuánto tomó. */
+const COMPLETAS = new Set(['APORTES_OTROS_EMP']);
 const COLUMNAS = [...IGUALES.map(c => [c, [[c]]]), ...Object.entries(DE_OTRAS)];
 /** Deducciones: una base que no tiene la columna no la usa, y ahí el cero es un dato. */
 const DEDUCCIONES = new Set(['IG_SEGURO_REMUN', 'IG_SEPELIO_REM', 'IG_O_DEDUC_REM', 'IG_DONAC_REMUN', 'IG_CONYUGE_REM', 'IG_HIJOS_REM', 'IG_OCARGAS_REM', 'IG_CMASIS_REMUN', 'IG_RETIRO_REMUN',
@@ -126,7 +129,7 @@ export function filasDeGanancias(p, anio) {
         for (const [nombre, de] of COLUMNAS) {
           // Con la lista de columnas de la base se distingue «no existe» de «vino en cero»; sin ella, sólo se sabe lo que trajo valor.
           const hay = de.map(xs => xs.find(c => (existen ? existen.has(c) : cols.has(c)))).filter(Boolean);
-          fila[nombre] = hay.length ? Math.round(hay.reduce((t, c) => t + (cols.get(c) || 0), 0) * 10000) / 10000 : existen && DEDUCCIONES.has(nombre) ? 0 : null;
+          fila[nombre] = hay.length && !(COMPLETAS.has(nombre) && !(existen && hay.length === de.length)) ? Math.round(hay.reduce((t, c) => t + (cols.get(c) || 0), 0) * 10000) / 10000 : existen && DEDUCCIONES.has(nombre) ? 0 : null;
         }
         tig.push(fila);
         filaDe.set(k, fila);
@@ -285,6 +288,6 @@ export function conFilasDeGanancias(calcular) {
     const { ganancias_sin_mirar, ...filas } = armadas.get(p).get(anio);
     const notas = ganancias_sin_mirar.filter(c => c.pago.startsWith(period)).sort((x, y) => x.pago.localeCompare(y.pago))
       .map(c => `La corrida del ${c.pago.split('-').reverse().join('/')} no se miró en ${c.legajos} ${c.legajos === 1 ? 'legajo' : 'legajos'}: no le paga ni le retiene a nadie, sólo ajusta contribuciones de un pago ya hecho.`);
-    return calcular(con(p, { tablas: con(p.tablas, filas), percepcionesDeclaradas: percepcionesDelF572(p) }), period, [...(notasBase || []), ...notas], mapping);
+    return calcular(con(p, { tablas: con(p.tablas, filas), percepcionesDeclaradas: percepcionesDelF572(p), importadoDelF572: () => p.tablas.siradig_retenciones || [] }), period, [...(notasBase || []), ...notas], mapping);
   };
 }

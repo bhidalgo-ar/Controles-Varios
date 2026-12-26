@@ -21,9 +21,9 @@ export const xlsx = (aoa) => {
  */
 export function formulario(legajo, x = {}, rompe = {}) {
   const v = { periodo: '11/2026', liq: 'Mensual - Mensuales 11-2026', anterior: 43000000, actual: 4445080.26, sac1: 0, jubAnt: 5400000, jub: 600000, osAnt: 900000, os: 100000, sind: 0, sacT: 1500000,
-    otroBruto: 0, otroRet: 0, prepaga: 0, prepagaRecibo: 0, seguro: 0, domestico: 0, conyuge: 0, hijos: 0, retenido: 1000000, idb: 0, minimo: NOV.minimo, especial: NOV.especial, tope: 1555778.09, ...x };
+    otroBruto: 0, otroRet: 0, otroJub: 0, otroOs: 0, prepaga: 0, prepagaRecibo: 0, seguro: 0, domestico: 0, conyuge: 0, hijos: 0, retenido: 1000000, idb: 0, minimo: NOV.minimo, especial: NOV.especial, tope: 1555778.09, ...x };
   const r1 = r2(v.anterior + v.actual + v.sac1 + v.sacT + v.otroBruto);
-  const jub = v.jubAnt + v.jub, os = v.osAnt + v.os;
+  const jub = v.jubAnt + v.jub + v.otroJub, os = v.osAnt + v.os + v.otroOs;
   const deduc = r2(jub + os + v.sind + v.prepaga + v.seguro + v.domestico);
   const doceava = r2((v.minimo + v.especial + v.conyuge + v.hijos) / 12);
   const r6 = r2(v.minimo + v.especial + doceava + v.conyuge + v.hijos);
@@ -31,7 +31,7 @@ export function formulario(legajo, x = {}, rompe = {}) {
   const det = rompe.det ?? impuestoDeEscala(2026, 11, sujeta);
   const retener = rompe.retener ?? Math.min(r2(det - v.retenido), v.tope);
   const fila = (inc, detalle, ...cols) => [null, inc, detalle, ...cols];
-  const ac = (inc, n, detalle, ant, act, imp572 = null) => fila(inc, `${detalle} Ac${n}`, imp572, ant, act, ant + act, null, ant + act);
+  const ac = (inc, n, detalle, ant, act, imp572 = null) => fila(inc, `${detalle} Ac${n}`, imp572, ant, act, ant + act + (imp572 || 0), null, ant + act + (imp572 || 0));
   return [
     ['CLIENTE DE PRUEBA S.A.', null, null, null, 'C.U.I.T:XX', null, null, null, `Fecha:${v.fecha || '02/12/2026'}`],
     ['Control de Retención del Impuesto a las Ganancias', null, null, null, `Periodo:${v.periodo}`, null, null, null, `Tabla:${v.tabla || 'noviembre'} 2026`],
@@ -45,7 +45,7 @@ export function formulario(legajo, x = {}, rompe = {}) {
     fila('b', 'Liquidadas por CUIT'), fila(null, 'Total', v.otroBruto, null, null, v.otroBruto, null, v.otroBruto),
     fila('c', 'SAC TEORICO semestral', null, null, null, null, '+', v.sacT), fila(null, 'Total Rubro 1', null, null, null, null, null, null, r1),
     [2, null, 'DEDUCCIONES'],
-    ac('a1', 1120, 'Jubilacion', v.jubAnt, v.jub, 0), ac('a2', 1121, 'Cuota Sindical', 0, v.sind, 0), ac('a3', 1128, 'Desc obligatorios', 0, 0), ac('b1', 1122, 'Obras Sociales', v.osAnt, v.os, 0),
+    ac('a1', 1120, 'Jubilacion', v.jubAnt, v.jub, v.otroJub), ac('a2', 1121, 'Cuota Sindical', 0, v.sind, 0), ac('a3', 1128, 'Desc obligatorios', 0, 0), ac('b1', 1122, 'Obras Sociales', v.osAnt, v.os, v.otroOs),
     fila('c', 'Seg. Vida Ac1124 (NP)', v.seguro, 0, 0, v.seguro, 690682.85, v.seguro), fila('d', 'Sepelio Ac1125 (NP)', 0, 0, 0, 0, 913.22, 0),
     fila('f', 'Otras Ded. (Rubro 15)'), ...(v.domestico ? [fila(null, 'Serv. Domestico', v.domestico, null, null, v.domestico, v.minimo, v.domestico)] : []),
     fila('b2', 'Medicina Prepaga Ac1123 (NP)', v.prepaga - v.prepagaRecibo, 0, v.prepagaRecibo, v.prepaga, 2201566.37, v.prepaga), fila('f', '2-H. Medicos (NP)', 0, null, null, 0, 2201566.37, 0),
@@ -68,7 +68,7 @@ export const xml = (leg, { nro = 1, fecha = '2026-11-05', ded = [], cargas = [],
   xml: `<?xml version="1.0" encoding="UTF-8"?><presentacion version="1.24"><periodo>2026</periodo><nroPresentacion>${nro}</nroPresentacion><fechaPresentacion>${fecha}</fechaPresentacion><empleado><cuit>${cuil(leg)}</cuit></empleado>`
     + (b ? `<agenteRetencion><cuit>${cuil(900)}</cuit></agenteRetencion>` : '')
     + (cargas.length ? `<cargasFamilia>${cargas.map(par => `<cargaFamilia><mesDesde>1</mesDesde><mesHasta>12</mesHasta><parentesco>${par}</parentesco><porcentajeDeduccion>100</porcentajeDeduccion></cargaFamilia>`).join('')}</cargasFamilia>` : '')
-    + (otro ? `<ganLiqOtrosEmpEnt><empEnt><cuit>${cuil(901)}</cuit><ingresosAportes><ingAp mes="2"><ganBrut>${otro.bruto}</ganBrut><retGan>${otro.ret}</retGan></ingAp></ingresosAportes></empEnt></ganLiqOtrosEmpEnt>` : '')
+    + (otro ? `<ganLiqOtrosEmpEnt><empEnt><cuit>${cuil(901)}</cuit><ingresosAportes><ingAp mes="2"><ganBrut>${otro.bruto}</ganBrut><retGan>${otro.ret}</retGan>${otro.jub ? `<segSocANSES>${otro.jub}</segSocANSES><segSocCajas>${otro.cajas || 0}</segSocCajas>` : ''}${otro.os ? `<obraSoc>${otro.os}</obraSoc>` : ''}</ingAp></ingresosAportes></empEnt></ganLiqOtrosEmpEnt>` : '')
     + (ded.length ? `<deducciones>${ded.map(([tipo, porMes]) => `<deduccion tipo="${tipo}"><montoTotal>${porMes * 12}</montoTotal><periodos><periodo mesDesde="1" mesHasta="12" montoMensual="${porMes}"/></periodos></deduccion>`).join('')}</deducciones>` : '')
     + (ajuste ? `<ajustes><ajuste tipo="${ajuste[0]}"><montoTotal>${ajuste[1]}</montoTotal></ajuste></ajustes>` : '')
     + (aCuenta ? `<retPerPagos><retPerPago tipo="6"><montoTotal>${aCuenta}</montoTotal></retPerPago></retPerPagos>` : '')
