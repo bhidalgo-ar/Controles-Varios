@@ -15,7 +15,7 @@ const { armarPaquete: _armarPaquete } = await import('./js/controls/meta4Paquete
 const {
   calcularContribuciones: _calcularContribuciones, NECESIDADES_CONTRIBUCIONES, TITULOS_CONTRIBUCIONES, PARAMETROS_CONTRIBUCIONES,
   COLUMNAS_CONTRIBUCIONES, MODA_MINIMA, aCentavosPar, ramasDeBase,
-  faltaEnElReporte,
+  faltaEnElReporte, tipoDePorcentaje,
 } = await import('./js/controls/meta4PaqueteContribuciones.js');
 const { PARAM_DEFS, parametroValido } = await import('./js/controls/meta4Parametros.js');
 const { leerCarga, PAQUETE_TABLAS, columnasFaltantes } = await import('./js/parsers/meta4PaqueteParser.js');
@@ -1061,6 +1061,73 @@ const alertados = (r) => [...new Set(r.filas.filter(f => f.alerta && f.legajo !=
   const r = correr(e);
   assert('lo cargado para la empresa del legajo gana sobre lo cargado para la sociedad (650 de la empresa A, no 500 de la sociedad)',
     r.conteos.alertas === 0 && r.notas.some(n => /Seguro de vida obligatorio: 5 pagas iguales/.test(n)), r.filas);
+}
+
+// ── «Art» y un número es un artículo del convenio, no la ART ────────────────
+
+{
+  const tipos = (nombres) => nombres.map(n => tipoDePorcentaje(n));
+  assert('el porcentaje de un artículo del convenio no es una alícuota de la ART',
+    tipos(['Porc remunerac variable Art 35', '% GENERICO ART 35', '% Incentivo variable Art 34', '%Adicional por especialidad art 31', '% Suspension Art.223 bis']).every(t => t === 'articulo'));
+  assert('la ART, la ley de ART, lo sindical por artículo y las contribuciones de un artículo siguen siendo alícuotas',
+    tipos(['Porc. Aporte Patronal A.R.T.', '% ART', '% ART variable', '% ART 1,5 %', '% ART 27348', '% Cuota sindical art 44', '% Art 44 Contr. Patronal', 'Porc. Cont. ART 3 cct vidrio', '% Contrib. ART.41', '% Art 35 y ART']).every(t => t === 'alicuota'),
+    tipos(['Porc. Aporte Patronal A.R.T.', '% ART', '% ART variable', '% ART 1,5 %', '% ART 27348', '% Cuota sindical art 44', '% Art 44 Contr. Patronal', 'Porc. Cont. ART 3 cct vidrio', '% Contrib. ART.41', '% Art 35 y ART']));
+
+  const conArticulo = (formulas, otro = 'Otro concepto') => {
+    const e = escenario({ formulas: { ...FORMULAS, ...formulas } });
+    e.t.conceptos.push({ ID_CONCEPTO: '689', NOMBRE_LARGO: 'Porc variable Art 35', N_ACUMULADO: 'PCT_689' }, { ID_CONCEPTO: '1094', NOMBRE_LARGO: 'Remuneracion variable Art.35 CCT', N_ACUMULADO: 'IMP_1094' },
+      { ID_CONCEPTO: '6155', NOMBRE_LARGO: 'Contribucion Art.35 CCT', N_ACUMULADO: 'IMP_6155' }, { ID_CONCEPTO: '6156', NOMBRE_LARGO: otro, N_ACUMULADO: 'IMP_6156' });
+    e.t.rl_columnas.push(...['PCT_689', 'IMP_1094', 'IMP_6155'].map(columna => ({ tabla: 'RL', columna })));
+    for (const l of e.legs) for (const pago of [OCT, NOV]) e.poner(l, pago, { PCT_689: l === '3' && pago === NOV ? 8 : 16 });
+    return correr(e);
+  };
+  const haber = conArticulo({ 1094: 'base = #5800\nvalor = base * #689 / 100' });
+  assert('el porcentaje de una remuneración variable que cambia en un legajo no se marca, y se cuenta en una nota',
+    haber.conteos.alertas === 0 && haber.notas.some(n => /«Art» y un número.*689\), que cambió en 1 legajo\./.test(n)), [haber.filas, haber.notas]);
+  const contrib = conArticulo({ 6155: 'base = #5800\nvalor = base * #689 / 100' });
+  assert('el mismo porcentaje, si lo usa la fórmula de una contribución, se sigue marcando', delLegajo(contrib, '3').some(f => f.alerta && /689.*16 % el mes anterior y 8 %/.test(f.obs)), contrib.filas);
+  const art = conArticulo({ 6156: 'base = #5800\nvalor = base * #689 / 100' }, 'Total ART Variable');
+  assert('también si la usa la fórmula de la ART, aunque su nombre no diga contribución', delLegajo(art, '3').some(f => f.alerta && /689.*16 % el mes anterior y 8 %/.test(f.obs)), art.filas);
+  const jub = escenario();
+  jub.poner('3', NOV, { PCT_JUB: 12 });
+  assert('la alícuota de una contribución que cambia en un legajo se marca igual que antes', delLegajo(correr(jub), '3').some(f => f.alerta && /16 % el mes anterior y 12 %/.test(f.obs)));
+}
+
+// ── La ART fija cargada con el número del concepto que se liquida, y el ajuste del mes anterior ──
+
+{
+  // Toyota: 6050 está en la tabla con su propio número. Octubre se liquidó con 1.935 y se ajustó con 36 (cargado: 1.971); en noviembre pasa a 2.010.
+  const LEGS = Array.from({ length: 20 }, (_, i) => String(i + 1));
+  const armar = (tocar = () => {}) => {
+    const e = escenario({ legs: LEGS, formulas: { ...FORMULAS, 8850: 'si ##75 <> 0 entonces acaba(0)\nACABA(@6050)' } });
+    e.t.conceptos.push({ ID_CONCEPTO: '8850', NOMBRE_LARGO: 'Total ART Fijo', N_ACUMULADO: 'IMP_ART_TF' });
+    e.t.rl_columnas.push({ tabla: 'RL', columna: 'IMP_ART_TF' });
+    e.t.val_sociedad = e.t.val_sociedad.map(f => (f.ID_CONCEPTO === '6049' ? { ...f, ID_CONCEPTO: '6050', NOMBRE_LARGO: 'Aporte A.R.T.' } : f));
+    for (const l of LEGS) { e.poner(l, OCT, { IMP_ART_FIJA: 1935, IMP_ART_TF: 1935 }); e.poner(l, NOV, { IMP_ART_TF: 2010 }); }
+    tocar(e);
+    return correr(e);
+  };
+  const ajuste = (e, l, pago = NOV, v = 36) => e.poner(l, pago, { IMP_ART_FIJA: v }, '2026-10-01');
+  const r = armar(e => {
+    ajuste(e, '1');                                                        // en la misma paga de noviembre
+    ajuste(e, '2', '2026-11-10');                                          // en otra anterior del mes
+    e.poner('3', '2026-10-10', { IMP_ART_FIJA: 1935 }, '2026-10-10'); ajuste(e, '3');   // en octubre hubo otra paga con su propia ART
+  });
+  assert('el fijo del mes anterior es la suma de lo pagado y su ajuste, aunque el valor esté cargado con el número del mismo concepto', r.conteos.alertas === 0
+    && r.notas.some(n => /6050\): 3 legajos tenían el mes anterior, con los ajustes/.test(n)), [r.filas, r.notas]);
+  assert('el cambio general se confirma con ese valor cargado, y el total que lo repite no lo dice dos veces',
+    r.filas.filter(f => /6050/.test(f.concepto)).every(f => !f.alerta && /es el valor vigente cargado en Meta4/.test(f.obs)) && !r.filas.some(f => /8850/.test(f.concepto)), r.filas);
+
+  const mal = armar(e => {
+    ajuste(e, '1', NOV, 21);                                               // las partes no suman lo cargado
+    e.poner('2', NOV, { IMP_ART_FIJA: 1971, IMP_ART_TF: 1971 });           // noviembre salió con el valor de octubre
+    ajuste(e, '3'); e.poner('3', NOV, { IMP_ART_FIJA: 1971, IMP_ART_TF: 1971 });   // lo mismo, y octubre ajustado: tiene igual que el mes anterior
+    ajuste(e, '4'); e.poner('4', NOV, { IMP_ART_FIJA: null, IMP_ART_TF: null });   // en noviembre no se liquidó
+  });
+  assert('la ART fija que está mal se sigue marcando: un ajuste que no llega a lo cargado', delLegajo(mal, '1').some(f => f.alerta && /21,00 el mes anterior/.test(f.obs)), delLegajo(mal, '1'));
+  assert('...el que quedó en el valor del mes anterior, y dice cuánto hay cargado', delLegajo(mal, '2').some(f => f.alerta && /1\.971,00 este mes; lo cargado en Meta4 para el mes es 2\.010,00/.test(f.obs)), delLegajo(mal, '2'));
+  assert('...también si el mes anterior, con el ajuste, ya tenía ese valor', delLegajo(mal, '3').some(f => f.alerta && /sigue en 1\.971,00 y el resto pasó a 2\.010,00/.test(f.obs)), delLegajo(mal, '3'));
+  assert('...y el que este mes no la tiene', delLegajo(mal, '4').some(f => f.alerta && /este mes tiene pagas imputadas al mes sin el concepto/.test(f.obs)), delLegajo(mal, '4'));
 }
 
 assert(`legajosAlerta: ${corridasRevisadas()} corridas revisadas, ninguna con conteo incoherente`, corridasRevisadas() > 0, corridasRevisadas());

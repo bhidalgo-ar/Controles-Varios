@@ -12,7 +12,7 @@ import { NECESIDADES_IMPUESTO } from './gananciasImpuesto.js';
 import { NECESIDADES_VARIACIONES } from './gananciasVariaciones.js';
 import { enOrdenDeCuenta } from './gananciasTablas.js';
 import { RENGLONES, chequeoTotales, conceptosDeParte, leerRecibos, marcas, partes } from './meta4Ganancias.js';
-import { fechaPaquete } from '../parsers/meta4PaqueteParser.js';
+import { fechaPaquete, numPaquete } from '../parsers/meta4PaqueteParser.js';
 
 /** Renglones que en el acumulado largo se llaman igual que en la vista. */
 const IGUALES = ['TOT_CON_IMP', 'IG_SEGURO_REMUN', 'IG_SEPELIO_REM', 'IG_O_DEDUC_REM', 'IG_DONAC_REMUN', 'IG_G_NO_IMP', 'IG_CONYUGE_REM', 'IG_HIJOS_REM', 'IG_OCARGAS_REM',
@@ -53,6 +53,27 @@ const DEL_TOPE = ['sac', 'prorratea', BRUTO];
 const mesFiscal = (f) => (f.FECHA_PAGO_IG_ST ?? f.FEC_PAGO).slice(0, 7);
 
 const usable = (t) => Array.isArray(t) && t.length > 0;
+
+/**
+ * Las percepciones que un legajo declaró en el F.572 del año, según lo importado en Meta4 (`siradig_retenciones`). Vale la última importación; si
+ * ahí hay dos importes distintos no se sabe cuál es: null. El que no está en la tabla no declaró ninguna; sin la tabla no se sabe.
+ */
+function percepcionesDelF572(p) {
+  let porLegajo = null;                  // se arma la primera vez que se pide
+  return (legajo, anio) => {
+    const tabla = p.tablas.siradig_retenciones;
+    if (!usable(tabla) || !('TOT_OTRAS_RET' in tabla[0])) return null;
+    if (!porLegajo) {
+      porLegajo = new Map();
+      for (const f of tabla) { const l = p.keyFn(f.ID_EMPLEADO); porLegajo.set(l, [...(porLegajo.get(l) || []), f]); }
+    }
+    const orden = (f) => `${f.FEC_PROCESO ?? ''}|${f.FEC_ULT_PRES ?? ''}`;
+    const suyas = (porLegajo.get(legajo) || []).filter(f => [String(anio), ''].includes(String(f.ANIO ?? '').trim().split('.')[0]));
+    const ultima = suyas.map(orden).sort().at(-1), importes = new Set(suyas.filter(f => orden(f) === ultima).map(f => numPaquete(f.TOT_OTRAS_RET)));
+    importes.delete(0);                  // con más de un empleo viene una fila por cada uno, y el importe puede estar en una sola
+    return importes.size > 1 ? null : importes.size ? [...importes][0] : 0;
+  };
+}
 
 /**
  * @param {object} p - el paquete de Meta4 (`armarPaquete`)
@@ -240,7 +261,7 @@ const SIN_CUIL = { tabla: 'empleados', falta: p => !p.tablas.empleados, sinElla:
 
 /** Lo que necesitan los dos controles que rehacen o comparan la cuenta, en cada sistema. */
 export const NECESIDADES_RECALCULO = {
-  m4p_ganancias_impuesto: { ...NECESIDADES_IMPUESTO.m4p_ganancias_impuesto, tablas: DE_META4, meses: 1, chequeos: [chequeoTotales, chequeoColumnas], tambienLee: ['empleados'], opcionales: [...OPCIONALES, SIN_CUIL], enAxton: NECESIDADES_IMPUESTO.m4p_ganancias_impuesto },
+  m4p_ganancias_impuesto: { ...NECESIDADES_IMPUESTO.m4p_ganancias_impuesto, tablas: DE_META4, meses: 1, chequeos: [chequeoTotales, chequeoColumnas], tambienLee: ['empleados', 'siradig_retenciones'], opcionales: [...OPCIONALES, SIN_CUIL], enAxton: NECESIDADES_IMPUESTO.m4p_ganancias_impuesto },
   m4p_ganancias_variaciones: { ...NECESIDADES_VARIACIONES.m4p_ganancias_variaciones, tablas: DE_META4, meses: 1, tambienLee: ['empleados'], opcionales: OPCIONALES, enAxton: NECESIDADES_VARIACIONES.m4p_ganancias_variaciones,
     chequeos: [chequeoTotales, chequeoColumnas, (p, period) => (mesesAntes(p, period) ? null : period.endsWith('-01') ? 'enero es el primer mes del año de Ganancias: no hay contra qué comparar' : 'el paquete no trae ningún mes anterior del mismo año')] },
 };
@@ -258,6 +279,6 @@ export function conFilasDeGanancias(calcular) {
     const { ganancias_sin_mirar, ...filas } = armadas.get(p).get(anio);
     const notas = ganancias_sin_mirar.filter(c => c.pago.startsWith(period)).sort((x, y) => x.pago.localeCompare(y.pago))
       .map(c => `La corrida del ${c.pago.split('-').reverse().join('/')} no se miró en ${c.legajos} ${c.legajos === 1 ? 'legajo' : 'legajos'}: no le paga ni le retiene a nadie, sólo ajusta contribuciones de un pago ya hecho.`);
-    return calcular(con(p, { tablas: con(p.tablas, filas) }), period, [...(notasBase || []), ...notas], mapping);
+    return calcular(con(p, { tablas: con(p.tablas, filas), percepcionesDeclaradas: percepcionesDelF572(p) }), period, [...(notasBase || []), ...notas], mapping);
   };
 }

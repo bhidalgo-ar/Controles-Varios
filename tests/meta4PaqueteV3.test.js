@@ -351,6 +351,48 @@ const faseAlta = (l, alta = '2020-01-01', baja = '') => ({ ID_EMPLEADO: l, FEC_A
       && rSinMod.notas.some(n => n.includes('sólo por la modalidad 27')), { e: eSinMod, n: rSinMod.notas });
   assert('aportes: sin cod_condici la pantalla avisa lo de los jubilados', nec({ ...conFormulas, cod_condici: undefined }).sinMirar.join().includes('jubilados'));
 }
+
+// Los totales con aporte que la base guarda aparte del total 4 (Toyota: 5895, los plus, y 5900, las actas de ajuste).
+{
+  const c = (id, n, col) => ({ ID_CONCEPTO: id, NOMBRE_LARGO: n, N_ACUMULADO: col });
+  const suma = (t) => '0'.repeat(t - 1) + '1';
+  const IMPONIBLE = "aux = #3633\n' real = #5800 + #4500\nreal = #5800+#5895 - leeacumnum(5800) - leeacumnum(5895)  ' antes sumaba #4500\nacaba(real)";
+  const CON_APORTE = "valor=@5800+@3613 +@5895 ' + #4500\nacaba(valor)";
+  const base = (acum, { imponible = IMPONIBLE, conAporte = CON_APORTE, plus = 'PLUS POR TURNO' } = {}) => ({ ...AP_TABLAS,
+    conceptos: [...AP_TABLAS.conceptos.filter(x => !['8000', '5820'].includes(x.ID_CONCEPTO)), c('5800', 'TOT DEVENGOS COTIZABLES', 'TOT_CAP'), c('5810', 'REMUNERACION IMPONIBLE', 'REM_IMPO'),
+      c('5840', 'TOTAL DE HABERES CON APORTE DEL ME', 'TOT_5840'), c('5820', 'SAC IMPONIBLE', 'SAC_IMPO'), c('3613', 'SAC 1', 'SAC1'), c('5895', 'TOT CTOS PLUS', 'TOT_PLUS'), c('1741', plus, 'PLUS'), c('4500', 'TOTAL DECRETOS', 'TOT_DEC')],
+    totales: [...AP_TABLAS.totales, { ID_TOTAL: '84', N_TOTAL: 'Tot. Adic. Plus' }, { ID_TOTAL: '70', N_TOTAL: 'Total Decretos' }],
+    normas: [{ ID_CONCEPTO: '5800', SALIDA_TOTAL: '', ID_TOTAL: '4' }, { ID_CONCEPTO: '5895', SALIDA_TOTAL: '', ID_TOTAL: '84' }, { ID_CONCEPTO: '4500', SALIDA_TOTAL: '', ID_TOTAL: '70' }, { ID_CONCEPTO: '1741', SALIDA_TOTAL: suma(84), ID_TOTAL: '' }],
+    formulas_vigentes: [{ ID_CONCEPTO: '5810', LONG_INFO: imponible }, { ID_CONCEPTO: '5840', LONG_INFO: conAporte }],
+    acumulado_largo: acum, fases_alta: [...new Set(acum.map(x => x.legajo))].map(l => faseAlta(l)) });
+  // Un recibo: `toma` es la base sobre la que Meta4 aportó.
+  const recibo = (l, sueldo, plus, toma) => [...aportes(l, sueldo, toma * 0.11, toma * 0.03, toma * 0.03), ap(l, 'REM_IMPO', toma), ap(l, 'TOT_5840', sueldo + plus), ap(l, 'TOT_PLUS', plus), ap(l, 'PLUS', plus)];
+  const bien = [...recibo('1', 1000, 200, 1200), ...recibo('2', 1100, 300, 1400), ...recibo('3', 1900, 400, 2000), ...recibo('4', 3000, 500, 2000), ...recibo('5', 1000, 0, 1000), ap('5', 'SAC_IMPO', 0)];
+  const r = correr(runM4pAportes, base(bien));
+  assert('total con aporte aparte: lo suman las dos fórmulas y lo prueban los legajos: entra en la remuneración y no se marca',
+    r.conteos.alertas === 0 && porLegajo(r)['1'].rem === 1200 && cerca(porLegajo(r)['3'].esp.jub, 220) && r.notas.some(n => /suma también "TOT CTOS PLUS"/.test(n) && /con él 3 legajos y sin él 0/.test(n)), r);
+  const falta = correr(runM4pAportes, base([...bien, ...recibo('6', 1000, 200, 1000)]));
+  assert('total con aporte aparte: al legajo que no aportó sobre el plus se lo marca (antes no se veía)', falta.conteos.alertas === 1 && cerca(porLegajo(falta)['6'].dif.jub, -22), porLegajo(falta)['6']);
+  const contra = correr(runM4pAportes, base([...recibo('1', 1000, 200, 1000), ...recibo('2', 1100, 300, 1100), ...recibo('3', 1000, 200, 1200)]));
+  assert('total con aporte aparte: si la mayoría no aporta sobre él no se suma, y se dice', porLegajo(contra)['1'].rem === 1000 && contra.conteos.alertas === 1 && porLegajo(contra)['3'].alerta
+    && contra.notas.some(n => /No se sumó a la remuneración "TOT CTOS PLUS"/.test(n)), contra);
+  for (const [que, op] of [['sólo lo suma la imponible (lo no remunerativo de obra social)', { conAporte: "valor=@5800+@3613 '+@5895\nacaba(valor)" }], ['en la imponible está comentado', { imponible: "'real = #5800+#5895\nreal = #5800" }]]) {
+    const x = correr(runM4pAportes, base(bien, op));
+    assert(`total con aporte aparte: si ${que}, no se suma y se sigue marcando`, porLegajo(x)['1'].rem === 1000 && porLegajo(x)['1'].alerta && porLegajo(x)['2'].alerta && x.conteos.alertas === 3, x);
+  }
+  const noCierra = correr(runM4pAportes, base(bien.map(f => (f.columna === 'TOT_5840' ? { ...f, valor: String(Number(f.valor) + 50) } : f))));
+  assert('total con aporte aparte: si el total de haberes con aporte no da lo que dice su fórmula, no hay prueba', porLegajo(noCierra)['1'].alerta && noCierra.notas.some(n => n.includes('ningún legajo que lo pruebe')), noCierra.notas);
+  const bis = correr(runM4pAportes, base(bien, { plus: 'SUSPENSION ART 223 BIS' }));
+  assert('total con aporte aparte: el art. 223 bis que viene adentro no se suma, y el aporte sobre él se marca', porLegajo(bis)['1'].rem === 1000 && porLegajo(bis)['1'].alerta && bis.notas.some(n => /\(PLUS\): esa parte no se sumó/.test(n)), bis.notas);
+  const sinF = correr(runM4pAportes, { ...base(bien), formulas_vigentes: undefined });
+  assert('total con aporte aparte: sin las fórmulas no se suma y se dice', porLegajo(sinF)['1'].alerta && sinF.notas.some(n => n.includes('no se ve si la remuneración suma otros totales con aporte')), sinF.notas);
+
+  // El tope que Meta4 bajó por días: se dice, y sigue marcado.
+  const bajo = correr(runM4pAportes, base([...bien, ...recibo('7', 3000, 0, 1600), ...recibo('8', 3000, 0, 1590)]));
+  const t = porLegajo(bajo);
+  assert('tope bajado por días: si los tres aportes cierran con 24 de 30 días lo dice y sigue marcado', t['7']?.alerta && cerca(t['7'].esp.jub, 220) && /Meta4 bajó el tope a 24 de 30 días/.test(t['7'].obs), t['7']);
+  assert('tope bajado por días: si no cierra con días enteros no lo dice', t['8']?.alerta && !/bajó el tope/.test(t['8'].obs), t['8']);
+}
 {
   // ANSSAL: la obra social viene en dos columnas (2,55 % + 0,45 %).
   const acum = ['1', '2'].flatMap(l => [...aportes(l, 1000, 110, 30, 25.5), ap(l, 'AP_ANS', 4.5)]);

@@ -15,6 +15,8 @@
 //   · El aporte sobre el SAC hay bases que no lo toman con el recibo sino junto, el de todo el año, en
 //     la última liquidación (4991 a 4994). Esa diferencia no se marca en el mes; la jubilación, la ley
 //     y la obra social se controlan en el último pago del año o de la baja, que es donde tienen que estar.
+//   · Hay bases en las que a los fuera de convenio Meta4 les deduce ese aporte estimado, mes a mes (4989), y el real recién en la liquidación
+//     anual. Al que lo tiene así no le falta, y no cuenta para saber qué le tomó a la mayoría.
 //   · Lo que se lee de la misma tabla en los dos lados no queda controlado, y se dice.
 //
 // Este archivo NO importa `meta4Paquete.js` (ése lo importa a éste).
@@ -37,6 +39,10 @@ const PAGOS_QUE_PRUEBAN = 2;
 const CUOTA_PRORRATEADA = '5030';
 /** El concepto con el centro de trabajo del empleado: hay bases que con él dejan a un centro (Tierra del Fuego) sin cálculo de Ganancias. */
 const CENTRO_DE_TRABAJO = '223';
+/** El aporte sobre el SAC estimado que la Base del Impuesto (5002) resta, acumulado del año, y el SAC estimado del que sale. */
+const APORTE_ESTIMADO = '4989', SAC_ESTIMADO = '4996';
+/** El porcentaje de cada aporte. El de obra social puede venir sin el Anssal: alcanza para saber lo mínimo que tenía que estimar. */
+const PORCENTAJES = { 6005: '610', 6018: '612', 6041: '616' };
 const tieneCentro = (p) => /centro de trabajo/i.test(p.nombreConcepto(CENTRO_DE_TRABAJO));
 
 /**
@@ -344,13 +350,52 @@ function calcularConMeta4(p, period, notasBase) {
   const difDe = (l, parte) => (l.tom.get(parte) || 0) - (l.liq.get(parte) || 0);
   /**
    * Las partes en las que este mes Ganancias tomó el aporte sobre el SAC con el recibo: así le quedó a la mayoría de los que
-   * lo tienen, sin las bajas (la final lo toma siempre). En ésas, al que no se lo tomó le falta.
+   * lo tienen, sin las bajas (la final lo toma siempre) ni los que lo deducen estimado. En ésas, al que no se lo tomó le falta.
    */
   const seFue = (k) => { const f = p.fases.get(k)?.at(-1); return f?.baja && f.baja.slice(0, 7) <= p.mesesConPagos.at(-1) ? f.baja : null; };
+  // El año es el de la fecha de pago de Ganancias: a mes vencido, el pago de diciembre es del año siguiente.
+  const fechasIg = fechasDeGanancias(p);
+  const fechaIg = (k, e) => fechasIg.get(`${k}|${e.pago}|${e.imput ?? ''}`) ?? e.pago;
+  const anioDelPago = (k, e) => fechaIg(k, e).slice(0, 4);
+  /**
+   * El aporte sobre el SAC estimado que dedujo el último pago de `meses` (del año de Ganancias `anio`, si se pide), o null si no dedujo. Se mira
+   * lo imputado al mes de pago, que es donde está la cuenta. Es un acumulado del año: si bajó de un pago a otro arrancó de nuevo, y lo de
+   * antes se perdió. En una final no vale: ahí tiene que estar el real.
+   */
+  const estimadoDe = (k, meses, anio) => {
+    if (seFue(k) || !col(APORTE_ESTIMADO)) return null;
+    const juntas = new Map();            // un pago puede venir en dos tipos de pago
+    for (const m of p.mesesConPagos.filter(x => x <= meses.at(-1))) for (const e of p.entradas(k, m)) {
+      if ((e.imput ?? e.pago).slice(0, 7) !== m) continue;
+      const q = `${fechaIg(k, e)}|${e.pago}`, y = juntas.get(q) || { ig: fechaIg(k, e), pago: e.pago, v: 0, sac: 0 };
+      y.v += e.cols.get(col(APORTE_ESTIMADO)) || 0; y.sac += e.cols.get(col(SAC_ESTIMADO)) || 0;
+      juntas.set(q, y);
+    }
+    const suyos = [...juntas].sort(([a], [b]) => a.localeCompare(b)).map(([, y]) => y);
+    const ultimo = suyos.findLast(y => meses.includes(y.pago.slice(0, 7)) && (!anio || y.ig.startsWith(anio)));
+    if (!ultimo || !(ultimo.v > TOLERANCIA)) return null;
+    return suyos.some(y => y.ig.slice(0, 4) === ultimo.ig.slice(0, 4) && `${y.ig}|${y.pago}` < `${ultimo.ig}|${ultimo.pago}` && y.v > ultimo.v + TOLERANCIA) ? null : ultimo;
+  };
+  /**
+   * ¿El aporte sobre el SAC de este mes entra a Ganancias estimado? El estimado no puede ser menos que los porcentajes de los aportes por el SAC
+   * estimado, con el tope que se alcance a ver: lo que se le descontó es de medio año, así que por mes le toca un sexto. Si la base no trae
+   * los porcentajes o el SAC estimado, vale esa segunda cuenta sola. Como el SAC estimado también puede estar mal, y ahí los dos salen mal
+   * juntos, nunca puede ser menos que la mitad de la segunda: con los aumentos del año el promedio queda abajo, pero no tanto. Si alguna de las partes ya la tomó con el recibo, el estimado encima la deduce dos veces: ése no vale.
+   */
+  const estimado = new Set([...legajo].filter(([k, l]) => {
+    const x = estimadoDe(k, [period]);
+    if (!x) return false;
+    const suyas = comparados.flatMap(partes).map(parte => ({ parte, v: Math.max(0, ...sacDe(l, parte)) })).filter(y => hay(y.v));
+    const pct = suyas.reduce((t, { parte }) => t + (p.entradas(k, period).map(e => e.cols.get(col(PORCENTAJES[parte.recibo]))).find(hay) || 0), 0);
+    if (!suyas.length || suyas.some(({ parte, v }) => difiere(difDe(l, parte) + v))) return false;
+    const mes = Math.min(Number(x.ig.slice(5, 7)), Number(x.pago.slice(5, 7)));
+    const porMes = suyas.reduce((t, y) => t + y.v, 0) * mes / 6;
+    return x.v >= Math.max(porMes / 2, Math.min(x.sac * pct / 100 || Infinity, porMes)) - TOLERANCIA;
+  }).map(([k]) => k));
   const conElRecibo = new Set(comparados.flatMap(partes).filter(parte => {
     let con = 0, sin = 0;
     for (const [k, l] of legajo) {
-      if (seFue(k)) continue;
+      if (seFue(k) || estimado.has(k)) continue;
       const sacs = sacDe(l, parte).filter(difiere);
       if (sacs.length && !difiere(difDe(l, parte))) con++;
       else if (sacs.some(v => !difiere(difDe(l, parte) + v))) sin++;
@@ -362,13 +407,13 @@ function calcularConMeta4(p, period, notasBase) {
    * mes en que toma el de todo el año, sobra ése y falta el del recibo; en los demás, falta el del recibo. Si lo que tomó es menos
    * que lo descontado en este mes, no es el de todo el año: es el del mes, tomado en parte, y es una diferencia.
    */
-  const delSac = (l, parte) => {
+  const delSac = (l, parte, k) => {
     const dif = difDe(l, parte), anio = l.anio.get(parte) || 0;
-    if (!difiere(dif) || (!anio && conElRecibo.has(parte))) return 0;
+    if (!difiere(dif) || (!anio && conElRecibo.has(parte) && !estimado.has(k))) return 0;
     return (parte.sac?.length ? sacDe(l, parte) : [0]).filter(sac => !hay(anio) || anio > sac - TOLERANCIA).map(sac => anio - sac).find(v => hay(v) && !difiere(dif - v)) || 0;
   };
 
-  const filas = [], conAporteSac = new Set(), conAporteDelAnio = new Set();
+  const filas = [], conAporteSac = new Set(), conAporteDelAnio = new Set(), conEstimado = new Set();
   const totales = new Map(comparados.map(r => [r, { liq: 0, tom: 0 }]));
   const { centros, exceptuados } = sinCalculoPorCentro(p, period, legajos, k => cobro(legajo.get(k)) && !tomo(legajo.get(k)), tomoAlgo);
   for (const k of legajos) {
@@ -391,11 +436,11 @@ function calcularConMeta4(p, period, notasBase) {
       continue;
     }
     for (const r of comparados) {
-      const deSac = partes(r).reduce((t, x) => t + delSac(l, x), 0);
-      if (deSac) (partes(r).some(x => l.anio.get(x)) ? conAporteDelAnio : conAporteSac).add(k);
+      const deSac = partes(r).reduce((t, x) => t + delSac(l, x, k), 0);
+      if (deSac) (partes(r).some(x => l.anio.get(x)) ? conAporteDelAnio : estimado.has(k) ? conEstimado : conAporteSac).add(k);
       const liq = suma(l.liq, r), tom = suma(l.tom, r), dif = centavos(tom - liq);
       // Las dos partes de un renglón se miran por separado: que se compensen no las arregla.
-      const mal = partes(r).filter(x => difiere(difDe(l, x)) && !delSac(l, x));
+      const mal = partes(r).filter(x => difiere(difDe(l, x)) && !delSac(l, x, k));
       if (!mal.length) continue;
       const explicarSac = () => {
         const afuera = mal.flatMap(x => l.enOtroAnio.get(x) || []), v = centavos(afuera.reduce((t, x) => t + x.v, 0)), meses = lista([...new Set(afuera.map(x => x.mes))]);
@@ -417,15 +462,13 @@ function calcularConMeta4(p, period, notasBase) {
   }
 
   // ── El aporte sobre el SAC del año, en el último pago del año o de la baja ──
-  // El año es el de la fecha de pago de Ganancias: a mes vencido, el pago de diciembre es del año siguiente.
-  const anioDe = period.slice(0, 4), fechasIg = fechasDeGanancias(p);
-  const anioDelPago = (k, e) => (fechasIg.get(`${k}|${e.pago}|${e.imput ?? ''}`) ?? e.pago).slice(0, 4);
+  const anioDe = period.slice(0, 4);
   const aMesVencido = [...fechasIg].some(([k, f]) => f.slice(0, 4) > k.split('|')[1].slice(0, 4));
   const ultimoMes = p.mesesConPagos.at(-1);
   const conSac = comparados.flatMap(r => partes(r).filter(x => x.sac?.length && col(x.sacDelAnio)).map(parte => ({ r, parte })));
   /** Sin nadie en todo el paquete, la base no lo guarda aparte y no hay con qué controlarlo. */
   const guardaElDelAnio = conSac.some(({ parte }) => veces(col(parte.sacDelAnio)));
-  const conOtraEmpresa = new Set();
+  const conOtraEmpresa = new Set(), estimadoDelAnio = new Set();
   const cierran = [];                    // { anio, entero, legajos } de los que tienen en este mes el último pago del año o de su baja
   let anioCerrado = false;               // el del mes que se controla
   const delPeriodo = guardaElDelAnio ? p.liquidados(period) : [];
@@ -458,6 +501,9 @@ function calcularConMeta4(p, period, notasBase) {
       if (!baja && !cerrado) continue;
       // Lo pagado en otra empresa quedó afuera del corte: el año de ese legajo no está entero.
       if (mesesDelAnio.some(m => p.entradasFuera(k, m).some(e => anioDelPago(k, e) === anio))) { conOtraEmpresa.add(k); continue; }
+      // Si la liquidación anual no se hizo, lo que falta tomar tiene que entrar en lo estimado en el último pago del año.
+      const est = estimadoDe(k, p.mesesConPagos.filter(m => m <= period), anio);
+      const falta = conSac.reduce((t, { parte }) => t + enElAnio(k, aportesDelSac(parte, c => hay(enElAnio(k, [c])))[0]) - tomadoEnElAnio(k, parte), 0);
       for (const r of comparados) {
         const mal = [];
         for (const { parte } of conSac.filter(x => x.r === r)) {
@@ -469,6 +515,7 @@ function calcularConMeta4(p, period, notasBase) {
           if (!(entero ? pagado.some(v => !difiere(v - tomado) || (hay(tomado) && cierraConLoTomado(k, parte, v))) : hay(tomado))) mal.push({ cods: conceptos[0], pagado: pagado[0], tomado });
         }
         if (!mal.length || filas.some(f => f.legajo === k && f.renglon === r.nombre)) continue;
+        if (est && est.v >= falta - TOLERANCIA && mal.every(x => x.pagado > x.tomado)) { estimadoDelAnio.add(k); continue; }
         const pagado = centavos(mal.reduce((t, x) => t + x.pagado, 0)), tomado = centavos(mal.reduce((t, x) => t + x.tomado, 0));
         const deDiciembre = [...new Set(pagosDelAnio.filter(e => e.pago.startsWith(anterior)).map(e => e.pago))].sort();
         filas.push({ legajo: k, renglon: r.nombre, liquidado: pagado, tomado, dif: centavos(tomado - pagado), alerta: true,
@@ -538,6 +585,9 @@ function calcularConMeta4(p, period, notasBase) {
     .map(r => `${r.nombre}, ${pesos(totales.get(r).liq)} y ${pesos(totales.get(r).tom)}`).join('; ')}.`);
   if (exceptuados.size) notas.push(`A ${plural(exceptuados.size, 'legajo', 'legajos')} Ganancias no le tomó nada en ningún mes del paquete y no se marca: la fórmula de Meta4 no calcula Ganancias al centro de trabajo ${lista(centros.map(c => `«${c}»`))}. El paquete no dice en qué centro está cada uno: confirmá que sean de ése. Son ${[...exceptuados].sort(porNumero).join(', ')}.`);
   if (conAporteSac.size) notas.push(`${plural(conAporteSac.size, 'legajo tiene', 'legajos tienen')} una diferencia en los aportes que es, justa, la del SAC: Meta4 no toma ese aporte con el recibo sino todo junto, en la última liquidación del año o en la final. En el mes no se marca. ${guardaElDelAnio ? 'Que lo haya tomado se controla en ese último pago.' : 'En este paquete a nadie se le tomó todavía, así que no se pudo controlar.'}`);
+  const tambienDelAnio = [...estimadoDelAnio].filter(k => !conEstimado.has(k)).length;
+  if (conEstimado.size) notas.push(`A ${plural(conEstimado.size, 'legajo', 'legajos')} Ganancias no le tomó con el recibo el aporte sobre el SAC de este mes, y no se marca: Meta4 se lo deduce estimado, un poco cada mes (${deConcepto(APORTE_ESTIMADO)}), y pone el real en la liquidación anual o en la final. Se controló que el estimado no sea menos que el que da la cuenta con sus porcentajes de aportes, ni quede lejos de lo que se le descontó. Que se lo haya restado de la ganancia lo dice «Ganancias: el impuesto recalculado», menos en los que ahí salen sin comparar. Son ${[...conEstimado].sort(porNumero).join(', ')}.`);
+  if (estimadoDelAnio.size) notas.push(`A ${plural(estimadoDelAnio.size, 'legajo', 'legajos')} ${tambienDelAnio === estimadoDelAnio.size ? '' : '(contando los de la nota anterior) '}todavía no se le tomó el aporte real sobre el SAC del año, y no se marca: en su último pago del año Meta4 le dedujo el estimado (${deConcepto(APORTE_ESTIMADO)}), que alcanza para cubrirlo. El real entra en la liquidación anual: volvé a mirarlo cuando esté.`);
   if (conAjusteAparte.size) notas.push(`A ${plural(conAjusteAparte.size, 'legajo', 'legajos')} Ganancias le tomó un ajuste de aportes además del total del recibo: ${lista([...conAjusteAparte].sort(porNumero))}. No se marca, pero si ese total ya trae el ajuste, se dedujo dos veces.`);
   if (conAporteDelAnio.size) notas.push(`A ${plural(conAporteDelAnio.size, 'legajo', 'legajos')} Ganancias le tomó en este mes los aportes sobre el SAC de todo el año. No es una diferencia con el recibo del mes y no se marca.`);
   if (conOtraEmpresa.size) notas.push(`A ${plural(conOtraEmpresa.size, 'legajo', 'legajos')} con pagos del año en otra empresa no se le controló el aporte sobre el SAC: ${lista([...conOtraEmpresa].sort(porNumero))}.`);
@@ -562,7 +612,7 @@ function calcularConMeta4(p, period, notasBase) {
       ...(raros ? [`${plural(raros, 'concepto', 'conceptos')} para revisar si ${raros === 1 ? 'entra' : 'entran'} a Ganancias (${lista(paraMirar.slice(0, raros).map(f => f.quien.replace(/^Concepto (-?\d+).*/, '$1')))})`] : []),
       ...sinConceptos.map(([f]) => `el pago del ${dia(f)} no se pudo comparar`),
       ...(sueltos.size ? [`${plural(sueltos.size, 'pago', 'pagos')} con conceptos liquidados que no están en el acumulado`] : []),
-      ...(period === `${anioDe}-12` && conAporteSac.size && !anioCerrado ? ['todavía no está el pago en el que Ganancias toma el aporte sobre el SAC del año: volvé a correrlo cuando esté'] : []),
+      ...(period === `${anioDe}-12` && (conAporteSac.size || conEstimado.size) && !anioCerrado ? ['todavía no está el pago en el que Ganancias toma el aporte sobre el SAC del año: volvé a correrlo cuando esté'] : []),
       ...sinColumna.filter(seLiquido).map(r => `${r.nombre} no se pudo comparar`),
       ...(ilegibles ? [`${plural(ilegibles, 'concepto liquidado', 'conceptos liquidados')} con fecha o importe que no se pudo leer`] : []),
     ],

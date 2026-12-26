@@ -34,6 +34,7 @@ const CONCEPTOS = {
   6010: ['Ley 19032', 'LEY_19032', []], 6012: ['Ley 19032 S/SAC', 'LEY_19032_SAC', []], 6018: ['Ley 19032', 'TOT_LEY', []], 6017: ['Total Ley 19032', 'TOT_LEY_19032', []],
   6030: ['Obra Social', 'OBRA_SOCIAL', []], 6034: ['Obra Social S/SAC', 'OBRA_SOCIAL_SAC', []], 6043: ['Anssal S/SAC', 'AP_ANSSAL_SAC', []], 6041: ['Obra Social', 'TOT_OS', []], 6040: ['Total Obra Social', 'TOT_OBRA_SOC', []],
   6070: ['Total Otras Deducciones', 'TOT_OTRAS_DED', []], 4991: ['Total sindicato sobre SAC', 'TOT_SIND_SAC', []], 4992: ['Total jub s/sac', 'TOT_JUB_SAC', []], 4993: ['Total ley s/sac', 'TOT_LEY_SAC', []], 4994: ['Total OS s/sac', 'TOT_OS_SAC', []],
+  4989: ['IG Sac presunto', 'IG_RET_PRES', []], 4996: ['SAC presunto', 'IG_SAC_PRES', []], 610: ['Porcentaje Jubilacion', 'PORC_JUB', []], 612: ['Porcentaje Ley 19032', 'PORC_LEY', []], 616: ['Porcentaje Obra Social', 'PORC_OS', []],
   5003: ['Total Prorrateado', 'TOT_PRORR', [3], '40'],
 };
 const bitmap = (ids) => Array.from({ length: 60 }, (_, i) => (ids.includes(i + 1) ? '1' : '0')).join('');
@@ -226,6 +227,51 @@ const SAC_COLS = { JUBILACION_SAC: 55000, LEY_19032_SAC: 15000, OBRA_SOCIAL_SAC:
   assert('al que pasó de empresa en el año no se le controla el del año, y se dice', !pase.marcadas.length && /A 1 legajo con pagos del año en otra empresa no se le controló el aporte sobre el SAC: 1\./.test(pase.notas), [pase.marcadas, pase.notas]);
   const cierre = correr([...ENERO, JUNIO, ANUALES, ...EN_REGLA, pago('2', '2027-01-25', recibo(2000000), tomado(2000000))], {});
   assert('con el año cerrado, sí', cierre.marcadas.length === 2 && /Este es su último pago del año\./.test(cierre.marcadas[0].obs), cierre.marcadas);
+}
+// ── El aporte sobre el SAC que Meta4 deduce estimado (los fuera de convenio de algunas bases) ──
+{
+  const enRecibo = (l, dia = DIA) => pago(l, dia, conSac(), tomado(1000000, { ...SAC_COLS, TOT_JUBILACION: 165000, TOT_LEY_19032: 45000, TOT_OBRA_SOC: 45000 }));
+  const conRecibo = ['1', '2', '3'].map(l => enRecibo(l));
+  // El 17 % de un SAC estimado de 900.000. Lo descontado en el mes son 85.000 de medio año.
+  const est = (v, x = {}) => ({ IG_RET_PRES: v, IG_SAC_PRES: 900000, PORC_JUB: 11, PORC_LEY: 3, PORC_OS: 2.55, ...x });
+  const sinRecibo = (l, v, dia = DIA) => pago(l, dia, conSac(), tomado(1000000, { ...SAC_COLS, ...est(v) }));
+  const bien = correr([...conRecibo, sinRecibo('4', 153000)]);
+  assert('al que Meta4 le deduce el aporte del SAC estimado no le falta el real del mes, y se dice', !bien.marcadas.length && /A 1 legajo Ganancias no le tomó con el recibo .*estimado, un poco cada mes \(4989 IG Sac presunto\).*lo dice «Ganancias: el impuesto recalculado».*Son 4\./.test(bien.notas), [bien.marcadas, bien.notas]);
+  const cuantas = (...pagos) => correr([...conRecibo, ...pagos]).marcadas.map(f => `${f.legajo} ${f.caso}`).join();
+  const FALTA = '4 aporte sobre el SAC: Ganancias no lo tomó,4 aporte sobre el SAC: Ganancias no lo tomó';
+  assert('sin el estimado se marca', cuantas(sinRecibo('4', 0)) === FALTA, cuantas(sinRecibo('4', 0)));
+  assert('un estimado que no llega a lo que dan sus porcentajes no alcanza', cuantas(sinRecibo('4', 100000)) === FALTA, cuantas(sinRecibo('4', 100000)));
+  const sinPct = (v) => pago('4', DIA, conSac(), tomado(1000000, { ...SAC_COLS, IG_RET_PRES: v }));
+  assert('sin los porcentajes se mira contra lo descontado, repartido por mes', cuantas(sinPct(156000)) === '' && cuantas(sinPct(150000)) === FALTA, [cuantas(sinPct(156000)), cuantas(sinPct(150000))]);
+  const infimo = pago('4', DIA, conSac(), tomado(1000000, { ...SAC_COLS, ...est(15300, { IG_SAC_PRES: 90000 }) }));
+  assert('un SAC estimado diez veces menor da un estimado que cierra con sus porcentajes, pero no alcanza', cuantas(infimo) === FALTA, cuantas(infimo));
+  const dosVeces = pago('4', DIA, conSac(), tomado(1000000, { ...SAC_COLS, ...est(153000), TOT_JUBILACION: 165000 }));
+  assert('si ya tomó la jubilación real con el recibo, el estimado la deduce dos veces: se marca lo que falta', /^4 /.test(cuantas(dosVeces)), cuantas(dosVeces));
+  const antes = pago('4', '2026-10-25', recibo(1000000), tomado(1000000, est(200000)));
+  assert('un estimado que bajó de un mes a otro arrancó de nuevo: lo de antes se perdió y se marca', cuantas(antes, sinRecibo('4', 153000)) === FALTA, cuantas(antes, sinRecibo('4', 153000)));
+  const pocos = correr([enRecibo('1'), pago('2', DIA, conSac(), tomado(1000000, SAC_COLS)), ...['4', '5', '6'].map(l => sinRecibo(l, 153000))]);
+  assert('los que lo tienen estimado no cuentan para saber qué le pasó a la mayoría', !pocos.marcadas.length && /1 legajo tiene una diferencia en los aportes que es, justa, la del SAC/.test(pocos.notas), [pocos.marcadas, pocos.notas]);
+  const muchos = correr([...conRecibo, pago('7', DIA, conSac(), tomado(1000000, SAC_COLS)), ...['4', '5', '6', '8', '9'].map(l => sinRecibo(l, 153000))]);
+  assert('aunque sean más: al que no lo tomó de ninguna manera se lo marca', muchos.marcadas.length === 2 && muchos.marcadas.every(f => f.legajo === '7'), muchos.marcadas);
+
+  // El último pago del año. A los de convenio el real de junio se les tomó en junio.
+  const JUN = '2026-06-25', DIC = '2026-12-25', ENERO = '2026-01-25';
+  const JUNTO = { ...SAC_COLS, TOT_JUBILACION: 165000, TOT_JUB_SAC: 55000, TOT_LEY_19032: 45000, TOT_LEY_SAC: 15000, TOT_OBRA_SOC: 45000, TOT_OS_SAC: 15000 };
+  const anual = (delJefe, { baja, extra = [] } = {}) => correr([], { period: '2026-12', cambio: () => {
+    const t = tablasDe([...['1', '2', '3', '4'].map(l => pago(l, ENERO, recibo(1000000), tomado(1000000))), ...['1', '2', '3'].map(l => pago(l, JUN, conSac(), tomado(1000000, JUNTO))), sinRecibo('4', 85000, JUN),
+      ...['1', '2', '3'].map(l => pago(l, DIC, recibo(1000000), tomado(1000000))), pago('4', DIC, recibo(1000000), tomado(1000000, delJefe))]);
+    return { ...t, fases_alta: baja ? [{ ID_EMPLEADO: '4', FEC_ALTA_EMPLEADO: '2020-01-01 00:00:00', FEC_BAJA: '2026-12-20 00:00:00', FEC_ANTIGUEDAD: '' }] : t.fases_alta,
+      acumulado_largo: [...t.acumulado_largo, ...extra.map(([columna, v]) => ({ legajo: '4', fec_pago: `${DIC} 00:00:00`, fec_imputacion: '2026-11-25 00:00:00', columna, valor: String(v) }))] };
+  } });
+  const cerro = anual(est(153000));
+  assert('en el último pago del año, el estimado que cubre lo descontado no se marca, y se dice que falta el real', !cerro.marcadas.length && /A 1 legajo todavía no se le tomó el aporte real sobre el SAC del año.*volvé a mirarlo/.test(cerro.notas), [cerro.marcadas, cerro.notas]);
+  const abierto = correr([...['1', '2', '3'].map(l => pago(l, DIC, recibo(1000000), tomado(1000000))), sinRecibo('4', 153000, DIC)], { period: '2026-12' });
+  assert('un diciembre sin el pago que cierra el año no queda en verde aunque todos lo tengan estimado', !abierto.marcadas.length && /todavía no está el pago en el que Ganancias toma/.test(abierto.res.fueraDeLegajo.join()) && semaforoTierOf(summarizeM4pGanancias(abierto.res)) !== 'ok', [abierto.marcadas, abierto.res.fueraDeLegajo]);
+  const DEL_ANIO = (x) => x.marcadas.length === 2 && x.marcadas.every(f => f.legajo === '4' && f.caso === 'aporte sobre el SAC: Ganancias no lo tomó');
+  assert('si en ese pago no hay estimado, se marca', DEL_ANIO(anual({})), anual({}).marcadas);
+  assert('si el estimado es menor que lo que falta tomar, también', DEL_ANIO(anual(est(80000))), anual(est(80000)).marcadas);
+  assert('un estimado que quedó en la parte de otro mes del mismo pago no vale', DEL_ANIO(anual({}, { extra: [['IG_RET_PRES', 153000], ['IG_SAC_PRES', 900000]] })), anual({}, { extra: [['IG_RET_PRES', 153000]] }).marcadas);
+  assert('en una final tiene que estar el real: el estimado no alcanza', DEL_ANIO(anual(est(153000), { baja: true })), anual(est(153000), { baja: true }).marcadas);
 }
 // ── Pagos sin conceptos ─────────────────────────────────────────────────────
 {

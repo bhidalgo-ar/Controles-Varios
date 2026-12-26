@@ -166,6 +166,44 @@ for (const id of ['m4p_sac', 'm4p_concepto_falta', 'm4p_aumento_sin_retro']) {
     ...semestre('1', 900000, { '2026-01': 1200000, '2026-06': null }), ...paga('1', '2026-05', { SACE1: 500000 })] };
   assert('SAC: fases seguidas sin liquidación final en el medio son un solo tramo', correr(runM4pSac, pase, { period: '2026-05' }).conteos.alertas === 0);
 
+  // Los días de descuento salen de las ausencias del mes y se graban en cada paga: el SAC pagado aparte repite los de la mensual.
+  const aparte = (leg, dtoSac, dtoMes, sac, v = 1200000) => [...semestre(leg, v), ...paga(leg, '2026-06', { DTO_AGUI: dtoMes }), ...paga(leg, '2026-06', { SAC1: sac, TOT_REM: sac, DTO_AGUI: dtoSac }, '2026-06', '2026-06-18')];
+  const legs = (n) => Array.from({ length: n }, (_, i) => fase(String(i + 1), '2020-01-01'));
+  const sacAparte = correr(runM4pSac, { ...BASE, fases_alta: legs(7), acumulado_largo: [
+    ...aparte('1', 30, 30, 500000),                                        // 150 días: cierra
+    ...aparte('2', 30, 30, 600000),                                        // no se los descontaron
+    ...aparte('3', 10, 25, 1200000 / 360 * 170),                           // el SAC salió con 10 y el mes cerró con 25
+    ...aparte('4', 30, 30, 450000),                                        // le descontaron de más
+    ...aparte('6', 45, 30, 1200000 / 360 * 135),                           // una licencia de mayo cargada tarde: sólo la trae la paga del SAC
+    ...aparte('7', 45, 30, 1200000 / 360 * 150),                           // la misma, y le pagaron 15 días de más
+    // 5: el SAC aparte y el ajuste con la mensual, que tampoco tiene haberes: valen los días de la última.
+    ...semestre('5', 1200000, { '2026-06': null }), ...paga('5', '2026-06', { SAC1: 450000, TOT_REM: 450000, DTO_AGUI: 45 }, '2026-06', '2026-06-18'), ...paga('5', '2026-06', { AJU1: 50000, TOT_REM: 50000, DTO_AGUI: 30 }),
+  ] }, { period: '2026-06' });
+  const a = (l) => del(sacAparte, l)[0];
+  assert('SAC pagado aparte: los días de descuento que repite la mensual se cuentan una sola vez', !a('1').alerta && a('1').dias === 150
+    && sacAparte.notas.some(n => /^7 legajos cobraron el SAC en una paga aparte que repite los días/.test(n)), [a('1'), sacAparte.notas]);
+  assert('SAC pagado aparte: si no se los descontaron, o le descontaron de más, se sigue marcando', a('2').caso === 'sin descontar los días' && a('4').caso === 'SAC de menos' && a('4').dif === -50000, [a('2'), a('4')]);
+  assert('SAC pagado aparte: si las dos pagas no dicen los mismos días vale la que trae más, y se muestra la cuenta con los otros', a('3').alerta && a('3').dias === 155 && a('3').dif === 50000 && /tiene 10 días.*la otra del mes 25: la cuenta usa 25\. Con 10 daría 566\.666,67/.test(a('3').obs), a('3'));
+  assert('SAC pagado aparte: si la del SAC trae más días, valen ésos: lo pagado de más no sale como de menos', !a('6').alerta && a('6').dias === 135 && a('7').alerta && a('7').dif === 50000, [a('6'), a('7')]);
+  assert('SAC pagado aparte: los que no dicen los mismos días se nombran aunque cierren', sacAparte.notas.some(n => /^En 4 legajos la paga del SAC y la otra del mes no dicen los mismos días/.test(n)) && /Con 30 daría 500\.000,00/.test(a('6').obs), [sacAparte.notas, a('6')]);
+  assert('SAC pagado aparte: dos pagas de sólo SAC, valen los días de la última', !a('5').alerta && a('5').dias === 150, a('5'));
+
+  // Una licencia que se corrigió al mes siguiente deja días de descuento en negativo: sin SAC aparte, restan igual.
+  const devueltos = correr(runM4pSac, { ...BASE, fases_alta: legs(1), acumulado_largo: [...semestre('1', 1200000), ...paga('1', '2026-05', { DTO_AGUI: 10 }), ...paga('1', '2026-06', { DTO_AGUI: -10, SAC1: 600000, TOT_REM: 600000 })] }, { period: '2026-06' });
+  assert('SAC: los días de descuento devueltos en otro mes se compensan', !devueltos.conteos.alertas && del(devueltos, '1')[0].dias === 180, devueltos.filas);
+
+  // Por quincena, cada una trae sus días, también la que con todo el período sin goce sólo liquida el SAC.
+  const q = (leg, d1, d2, v1, v2, sac) => [...semestre(leg, 1200000, { '2026-06': null }), ...paga(leg, '2026-06', { DTO_AGUI: d1, ...(v1 ? { BASE_SAC: v1, TOT_REM: v1 } : {}) }, '2026-06', '2026-06-15'),
+    ...paga(leg, '2026-06', { DTO_AGUI: d2, SAC1: sac, TOT_REM: v2 + sac, ...(v2 ? { BASE_SAC: v2 } : {}) }, '2026-06', '2026-06-20')];
+  const quin = correr(runM4pSac, { ...BASE, fases_alta: legs(3), acumulado_largo: [
+    ...q('1', 5, 5, 400000, 400000, 1200000 / 360 * 170), ...q('2', 5, 15, 400000, 0, 1200000 / 360 * 160), ...q('3', 5, 5, 400000, 400000, 1200000 / 360 * 175)] }, { period: '2026-06' });
+  assert('SAC por quincena: los días de las dos se suman, aunque sean iguales o una traiga sólo el SAC', [['1', 170], ['2', 160]].every(([l, d]) => !del(quin, l)[0].alerta && del(quin, l)[0].dias === d), quin.filas);
+  assert('SAC por quincena: si se descontó una sola, se marca', del(quin, '3')[0].alerta && del(quin, '3')[0].dias === 170, del(quin, '3'));
+  // Una liquidación final trae los días de su tramo: no repite los de la mensual.
+  const fin = correr(runM4pSac, { ...BASE, fases_alta: [fase('1', '2020-01-01', '2026-06-28')], acumulado_largo: [...semestre('1', 1200000), ...paga('1', '2026-06', { DTO_AGUI: 2 }, '2026-06', '2026-06-25'),
+    ...paga('1', '2026-06', { SACE1: 1200000 / 360 * 168, TOT_REM: 1200000 / 360 * 168, DTO_AGUI: 8 })] }, { period: '2026-06' });
+  assert('SAC de una liquidación final: sus días se suman a los de la mensual', !fin.filas[0].alerta && fin.filas[0].dias === 168, fin.filas);
+
   const corto = { ...tablas, acumulado_largo: acumulado_largo.filter(x => x.fec_pago > '2026-03') };
   assert('SAC: sin un mes del semestre no corre, y dice cuál', evaluarNecesidades('m4p_sac', { tablas: corto }, armarPaquete(corto), '2026-06').motivos.join().includes('2026-01')
     && correr(runM4pSac, corto, { period: '2026-06' }).error?.startsWith('Sin controlar'));

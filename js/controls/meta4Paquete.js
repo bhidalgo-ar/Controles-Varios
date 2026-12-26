@@ -151,6 +151,8 @@ const ANTICIPO_VACACIONES = /^(?!.*(desc|unid|dias)).*(antic\w*\.? .*vacac|vacac
 const CONC_TOPE = { id: '606', palabra: 'tope' };
 /** 02: "Obra Social Ley 23660 S/SAC": su fórmula suma al SAC imponible el SAC sobre acuerdos. */
 const CONC_OS_SAC = 6034;
+/** La remuneración imponible y el total de haberes con aporte (con el SAC): sus fórmulas dicen qué totales llevan aporte (02). */
+const CONC_IMPONIBLE = '5810', CONC_CON_APORTE = '5840';
 
 // ── Utilidades de período ────────────────────────────────────────────────────
 
@@ -882,7 +884,7 @@ export const NECESIDADES = {
       { tabla: 'cod_condici', falta: p => !!p.tablas.hist_tp_empl && !p.tablas.cod_condici,
         sinElla: 'no reconoce a los jubilados (condición de SICOSS)' },
       { tabla: 'formulas_vigentes', falta: p => !!p.col('sac_impo') && !p.hayFormulas,
-        sinElla: 'no suma el SAC sobre acuerdos a la base del SAC de obra social' },
+        sinElla: 'no suma el SAC sobre acuerdos a la base del SAC de obra social, ni ve si la remuneración suma otros totales con aporte' },
     ],
     pide: [], archivos: [],
   },
@@ -1649,6 +1651,47 @@ function topeSacSinDias(p, leg, period, tope, colSac) {
   return { menor: Math.max(0, centavos(topeDe(menos) - ya)), mayor: topeDe(mas), dias: Math.min(mas, DIAS_SEMESTRE), topeDe, motivo };
 }
 
+/** 02: el nombre dice que no lleva aporte jubilatorio (no remunerativo, o la prestación del art. 223 bis). */
+const SIN_APORTE_JUB = /\bno ?rem|\bnr\b|\b223\b/;
+
+/**
+ * 02: totales que se suman a la remuneración además de "haberes con aporte". Toyota guarda aparte las actas de ajuste
+ * (5900) y los plus (5895). Tiene que ser un total que suman las DOS fórmulas, la de la remuneración imponible y la de
+ * haberes con aporte: la imponible sola también suma lo no remunerativo de obra social. Y lo tiene que probar lo
+ * liquidado en el mes: donde sumarlo cambia la cuenta, más legajos cierran con el total que sin él.
+ * `sinAporte`: lo que está adentro del total y por el nombre no lleva aporte; no se suma.
+ */
+function totalesConAporte(p, period, legs, colsRem, colsOsExtra) {
+  const colImpo = p.colConcepto(CONC_IMPONIBLE), colConAporte = p.colConcepto(CONC_CON_APORTE);
+  if (!colImpo || !colConAporte || !norm(p.nombreConcepto(CONC_IMPONIBLE)).includes('imponible') || !norm(p.nombreConcepto(CONC_CON_APORTE)).includes('con ap')) return [];
+  const enImponible = p.referencias(CONC_IMPONIBLE), enConAporte = p.referencias(CONC_CON_APORTE);
+  const cands = new Map();            // columna → { col, nombre, sinAporte, favor, contra }
+  for (const n of p.tablas.normas || []) {
+    const id = String(parseInt(n.ID_CONCEPTO, 10)), idTotal = parseInt(n.ID_TOTAL, 10), col = p.colConcepto(id);
+    if (!Number.isFinite(idTotal) || !col || !enImponible.has(id) || !enConAporte.has(id) || colsRem.includes(col) || colsOsExtra.includes(col)) continue;
+    const nombre = p.nombreConcepto(id).trim();
+    if (SIN_APORTE_JUB.test(norm(nombre)) || SIN_APORTE_JUB.test(norm(p.nombreTotal(idTotal)))) continue;
+    const sinAporte = [...p.colsQueSumanA(idTotal)].filter(c => p.conceptosDeColumna(c).some(x => SIN_APORTE_JUB.test(norm(x.NOMBRE_LARGO))));
+    cands.set(col, { col, nombre, sinAporte, favor: 0, contra: 0 });
+  }
+  if (!cands.size) return [];
+  const cols = [...cands.keys()], colsFormula = [...new Set([...enConAporte].map(id => p.colConcepto(id)).filter(Boolean))];
+  for (const leg of legs) {
+    const suyos = [...cands.values()].filter(t => centavos(p.suma(leg, period, [t.col])));
+    if (!suyos.length) continue;
+    const { valor: tope } = p.valorSociedad(CONC_TOPE, p.sociedad.get(leg), p.fechaPago(leg, period));
+    // El total de haberes con aporte tiene que dar lo que dice su fórmula; si no, este legajo no prueba nada.
+    if (tope === null || Math.abs(p.suma(leg, period, [colConAporte]) - p.suma(leg, period, colsFormula)) > TOL_PESO) continue;
+    const todo = p.suma(leg, period, [...colsRem, ...cols]), impo = p.suma(leg, period, [colImpo]);
+    for (const t of suyos) {
+      const con = Math.min(todo, tope), sin = Math.min(todo - p.suma(leg, period, [t.col]), tope);
+      if (Math.abs(con - sin) <= 2 * TOL_PESO) continue;      // ya pasaba el tope sin el total: da lo mismo
+      if (Math.abs(impo - con) <= TOL_PESO) t.favor++; else if (Math.abs(impo - sin) <= TOL_PESO) t.contra++;
+    }
+  }
+  return [...cands.values()].map(t => ({ ...t, suma: t.favor > t.contra, conValor: legs.filter(l => centavos(p.suma(l, period, [t.col]))).length }));
+}
+
 /**
  * 02 de la v3: los aportes personales (jubilación, ley 19.032, obra social) de
  * cada legajo contra lo esperado por la ley: alícuota × remuneración con tope,
@@ -1684,6 +1727,8 @@ function runM4pAportesCalculo(_primaryRows, _tabRows, mapping) {
     || (/\bno ?rem/.test(n) && n.includes('con aporte'))
     || (/\b(no ?rem|nr\b)/.test(n) && !/\b(no|sin) base\b/.test(n) && /\bbase (o\.? ?s\b|obra soc)/.test(n))));
   const colsOsExtra = p.colsDeTotales(tOs);
+  const otrosTotales = totalesConAporte(p, period, legs, colsRem, colsOsExtra), seSuman = otrosTotales.filter(t => t.suma);
+  const colsSinAporte = [...new Set(seSuman.flatMap(t => t.sinAporte))];
   // SAC sobre acuerdos: los conceptos de SAC que suma la fórmula del 6034 además
   // del SAC imponible. Necesita las fórmulas vigentes.
   let colsSacAcu = [];
@@ -1735,7 +1780,7 @@ function runM4pAportesCalculo(_primaryRows, _tabRows, mapping) {
   const hayCond = !!p.tablas.cod_condici;
   const regimenes = {};
   const sinTope = new Map();          // sociedad → { nota, legajos }: no se controla
-  let conRetro = 0, conSac = 0, conRem = 0, conOsExtra = 0, nProp = 0, sacIncompleto = 0, porUnDia = 0;
+  let conRetro = 0, conSac = 0, conRem = 0, conOsExtra = 0, nProp = 0, sacIncompleto = 0, porUnDia = 0, conSinAporte = 0;
   const filas = [];
   for (const leg of legs) {
     const soc = p.sociedad.get(leg);
@@ -1753,7 +1798,10 @@ function runM4pAportesCalculo(_primaryRows, _tabRows, mapping) {
         return noCorrio(period, [`REVISAR TOPE CARGADO: el del ${fp} (${fmtNum(tope)}) es menor que el de un año antes (${fmtNum(ant)})`], { parametrosCliente });
       }
     }
-    const rem = p.suma(leg, period, colsRem);
+    // Lo que un total trae adentro y no lleva aporte jubilatorio (art. 223 bis) no se suma: si Meta4 lo tomó, se marca.
+    const sinAporte = sumar(seSuman.map(t => p.suma(leg, period, t.sinAporte)));
+    if (centavos(sinAporte)) conSinAporte++;
+    const rem = p.suma(leg, period, [...colsRem, ...seSuman.map(t => t.col)]) - sinAporte;
     const osExtra = colsOsExtra.length ? p.suma(leg, period, colsOsExtra) : 0;
     if (osExtra) conOsExtra++;
     let topeEf = tope, txtProp = '';
@@ -1810,12 +1858,12 @@ function runM4pAportesCalculo(_primaryRows, _tabRows, mapping) {
       regimenes[reg] = (regimenes[reg] || 0) + 1;
     }
     const lleva = (k, v) => (reg && !REGIMENES[reg].lleva[k] ? 0 : v);
-    const esperadoCon = (sac) => ({
-      jub: lleva('jub', centavos(baseRem * ALICUOTAS.jub) + centavos(sac * ALICUOTAS.jub)),
-      ley: lleva('ley', centavos(baseRem * ALICUOTAS.ley) + centavos(sac * ALICUOTAS.ley)),
-      os: lleva('os', centavos(baseOs * ALICUOTAS.os) + centavos((sac + sacAcu) * ALICUOTAS.os)),
+    const esperadoCon = (sac, topeMes = topeEf) => ({
+      jub: lleva('jub', centavos(Math.min(baseRem, topeMes) * ALICUOTAS.jub) + centavos(sac * ALICUOTAS.jub)),
+      ley: lleva('ley', centavos(Math.min(baseRem, topeMes) * ALICUOTAS.ley) + centavos(sac * ALICUOTAS.ley)),
+      os: lleva('os', centavos(Math.min(baseOs, topeMes) * ALICUOTAS.os) + centavos((sac + sacAcu) * ALICUOTAS.os)),
     });
-    const cierraCon = (sac) => Object.entries(esperadoCon(sac)).every(([k, v]) => Math.abs(centavos(real[k] - v)) <= TOL_PESO);
+    const cierraCon = (sac, topeMes) => Object.entries(esperadoCon(sac, topeMes)).every(([k, v]) => Math.abs(centavos(real[k] - v)) <= TOL_PESO);
     let txtSac = '', diasQueCierran = null, sacSinSaber = false;
     if (sinDias && !(reg && !REGIMENES[reg].lleva.jub)) {
       // Lo que se tomó del SAC, despejado de la jubilación: si los tres aportes salen de una misma base posible, falta saber cuál es la que va.
@@ -1863,10 +1911,14 @@ function runM4pAportesCalculo(_primaryRows, _tabRows, mapping) {
         + 'Si están bien, respondé «Está bien, explicado» en el modo revisión de la corrida. El legajo sigue contando para el color y va a volver a salir el mes que viene: la app todavía no tiene dónde guardarlo para el cliente.';
       continue;
     }
+    // Si los tres aportes cierran con el tope de N días, se dice; sigue marcado, porque si corresponde bajarlo es un criterio.
+    let diasTope = null;
+    for (let d = 29; d > 0 && !diasTope; d--) if ((tope * d) / 30 < baseRem && cierraCon(baseSac, (tope * d) / 30)) diasTope = d;
+    const txtTope = diasTope ? ` Meta4 bajó el tope a ${diasTope} de 30 días: los aportes cierran con ${fmtNum(centavos((tope * diasTope) / 30))}. Revisá si corresponde.` : '';
     // Una liquidación final no se cruza con esta regla: queda para mirar a mano.
     const esBaja = tieneBaja(p, leg, ini, fin);
     fila.sugerencia = esBaja || diasQueCierran ? null : 'real';
-    fila.obs = `${esBaja ? 'Baja en el mes (liquidación final, revisar a mano). ' : ''}Liquidado distinto de lo esperado en más de 1 peso.${txtProp}${txtSac}`;
+    fila.obs = `${esBaja ? 'Baja en el mes (liquidación final, revisar a mano). ' : ''}Liquidado distinto de lo esperado en más de 1 peso.${txtTope}${txtProp}${txtSac}`;
   }
   const evaluados = legs.length - sumar([...sinTope.values()].map(x => x.legajos));
   if (legs.length && !evaluados) {
@@ -1879,6 +1931,15 @@ function runM4pAportesCalculo(_primaryRows, _tabRows, mapping) {
     notas.push(`No corrió para la sociedad ${soc || 'sin dato'} (${x.legajos} legajo${x.legajos === 1 ? '' : 's'}, fuera del conteo): ${x.nota}.`);
   }
   notas.push(`Tope por mes de pago sobre todo lo pagado en el mes, retroactivo incluido. Remuneración = columnas ${colsRem.join('+')} (total "${t04.map(t => p.nombreTotal(t)).join(' / ')}").`);
+  for (const t of otrosTotales.filter(x => x.conValor)) {
+    const de = `"${t.nombre}" (columna ${t.col}, ${t.conValor} legajo${t.conValor === 1 ? '' : 's'})`;
+    const cuenta = `cierra${t.favor === 1 ? '' : 'n'} con él ${t.favor} legajo${t.favor === 1 ? '' : 's'} y sin él ${t.contra}`;
+    notas.push(t.suma ? `La remuneración suma también ${de}: lo suman las fórmulas de la remuneración imponible (${CONC_IMPONIBLE}) y del total de haberes con aporte (${CONC_CON_APORTE}), y donde cambia la cuenta ${cuenta}.`
+      : `No se sumó a la remuneración ${de}, aunque lo suman las fórmulas de los conceptos ${CONC_IMPONIBLE} y ${CONC_CON_APORTE}: ${t.favor + t.contra ? `lo liquidado en el mes no lo prueba (donde cambia la cuenta ${cuenta})` : 'en el mes no hay ningún legajo que lo pruebe'}.`);
+  }
+  if (conSinAporte) {
+    notas.push(`En ${conSinAporte} legajo${conSinAporte === 1 ? '' : 's'} esos totales traen conceptos que por el nombre no llevan aporte jubilatorio (${colsSinAporte.join(', ')}): esa parte no se sumó, y si Meta4 la tomó el legajo sale marcado.`);
+  }
   notas.push(colSacImpo && !colDias
     ? `Esperado = alícuota × tope(remuneración sin SAC) + alícuota × SAC pagado (columna ${colSacImpo}) hasta su tope, contra el total de cada aporte, que incluye el del SAC. `
       + 'Los archivos no traen los días del semestre: el tope del SAC es la mitad del tope del mes, y a quien entró o salió en el semestre se le cuentan los días por las fechas, con meses de 30. '
@@ -1889,7 +1950,7 @@ function runM4pAportesCalculo(_primaryRows, _tabRows, mapping) {
     : 'La base no tiene SAC imponible (concepto 5820): se usa la regla anterior, que resta los aportes de SAC (4992/4993/4994) sólo si el legajo cobró el 5845.');
   notas.push(`Obra social: tope sobre remuneración + sumas no remunerativas con aporte de obra social (${colsOsExtra.length ? `totales ${tOs.map(t => `"${p.nombreTotal(t)}"`).join(', ')}, columnas ${colsOsExtra.join('+')}` : 'no hay total de decretos o no remunerativos con aporte de obra social'})`
     + (colsSacAcu.length ? `; SAC sobre acuerdos sumado a la base del SAC: ${colsSacAcu.join('+')} (fórmula del concepto ${CONC_OS_SAC})` : '')
-    + (colSacImpo && !p.hayFormulas ? '; el paquete no trae las fórmulas vigentes (formulas_vigentes): el SAC sobre acuerdos no se suma a la base del SAC' : '') + '.');
+    + (colSacImpo && !p.hayFormulas ? '; el paquete no trae las fórmulas vigentes (formulas_vigentes): el SAC sobre acuerdos no se suma a la base del SAC, y no se ve si la remuneración suma otros totales con aporte' : '') + '.');
   {
     const forzado = parametrosCliente.filter(x => x.nombre === 'obra_social_en_dos_columnas')
       .map(x => `${x.valor ? 'se suma' : 'no se suma'} por parámetro (${textoAplica(x)})${ESP}`);
