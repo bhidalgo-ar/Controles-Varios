@@ -612,6 +612,46 @@ const alertados = (r) => [...new Set(r.filas.filter(f => f.alerta && f.legajo !=
 }
 
 {
+  // En noviembre el porcentaje está cargado como 19,9 y desde diciembre como 199; la fórmula de hoy (que divide por 10.000) espera 199.
+  const ART = 'Aporte patronal A.R.T.', conPct = (...filas) => { const x = escenario(); x.t.val_sociedad = [...x.t.val_sociedad.filter(v => v.ID_CONCEPTO !== '6090'), ...filas]; return x; };
+  const NOV_19 = soc('6090', ART, '2026-01-01', '2026-11-30', '19.9000'), DIC_199 = soc('6090', ART, '2026-12-01', '', '199.0000');
+  const marcados = (r) => [...new Set(r.filas.filter(f => f.alerta && /6093/.test(f.concepto) && f.legajo).map(f => f.legajo))].join();
+  const e = conPct(NOV_19, DIC_199);
+  e.poner('4', NOV, { IMP_ART_VAR: 2500 });
+  const r = correr(e);
+  assert('ART variable: si después del mes la tabla cambió de escala, el porcentaje se lleva a la de hoy y se dice', marcados(r) === '4' && r.notas.some(n => /6093\).*otra escala.*se tomó 199,00 donde dice 19,90/.test(n)), [marcados(r), r.notas]);
+  assert('…si la tabla no cambió de escala, no se busca una que explique lo pagado', marcados(correr(conPct(soc('6090', ART, '2026-01-01', '', '19.9000')))) === '1,2,3,4,5');
+  assert('…ni se toma por escala un porcentaje que de verdad subió seis veces', marcados(correr(conPct(soc('6090', ART, '2026-01-01', '2026-11-30', '199.0000'), soc('6090', ART, '2026-12-01', '', '1200.0000')))) === '');
+  assert('…y un aumento posterior no tapa el cambio de escala', marcados(correr(conPct(NOV_19, soc('6090', ART, '2026-12-01', '2026-12-31', '199.0000'), soc('6090', ART, '2027-01-01', '', '398.0000')))) === '');
+  const pordiez = escenario();
+  for (const l of pordiez.legs) pordiez.poner(l, NOV, { IMP_ART_VAR: 21890 });
+  assert('…y una ART diez veces mayor a toda la nómina se marca', marcados(correr(pordiez)) === '1,2,3,4,5');
+  // La escala cambia entre el mes imputado y el de pago: el retroactivo de octubre va a la escala de hoy.
+  const cruza = (importe) => { const x = conPct(soc('6090', ART, '2026-01-01', '2026-10-31', '19.9000'), soc('6090', ART, '2026-11-01', '', '199.0000')); x.poner('2', NOV, { IMP_REM_CONTRIB: 10000, IMP_ART_VAR: importe }, '2026-10-01'); return marcados(correr(x)); };
+  assert('…y un retroactivo que cruza el cambio de escala no vale diez veces menos', cruza(199) === '' && cruza(19.9) === '2', [cruza(199), cruza(19.9)]);
+}
+
+{
+  // El porcentaje de la ART cambia en noviembre (1,99 a 3,98 %) y la mensual salió con el viejo: la diferencia va en otra paga del mes.
+  const e = escenario();
+  e.t.val_sociedad = [...e.t.val_sociedad.filter(v => v.ID_CONCEPTO !== '6090'),
+    soc('6090', 'Aporte patronal A.R.T.', '2026-01-01', '2026-10-31', '199.0000'), soc('6090', 'Aporte patronal A.R.T.', '2026-11-01', '', '398.0000')];
+  const FIN = '2026-11-30';
+  e.poner('1', FIN, { IMP_ART_VAR: 2189 });                                                       // 2.189 + 2.189 = 3,98 % de 110.000
+  for (const l of ['2', '3']) e.poner(l, NOV, { IMP_ART_VAR: 4378 });
+  e.poner('2', NOV, { IMP_REM_CONTRIB: 10000, IMP_ART_VAR: 199 }, '2026-10-01');                   // retroactivo de octubre, con el de octubre
+  e.poner('3', NOV, { IMP_REM_CONTRIB: 10000, IMP_ART_VAR: 250 }, '2026-10-01');                   // con ninguno de los dos
+  e.poner('5', FIN, { IMP_ART_VAR: 1000 });                                                       // la diferencia quedó corta; el 4 no la tiene
+  const r = correr(e), art = r.filas.filter(f => f.alerta && /6093/.test(f.concepto));
+  assert('ART variable pagada en partes: si lo imputado al mes da con el porcentaje cargado, no se marca; sin la diferencia, o corta, sí',
+    !art.some(f => f.legajo === '1') && ['4', '5'].every(l => art.some(f => f.legajo === l)) && r.notas.some(n => /6093\).*2 pagadas en partes/.test(n)), art);
+  assert('…y un retroactivo vale con el porcentaje del mes al que se imputó, no con cualquiera',
+    !art.some(f => f.legajo === '2') && art.some(f => f.legajo === '3') && r.notas.some(n => /6093\).*1 retroactivo con el porcentaje del mes al que se imputó/.test(n)), [art, r.notas]);
+  e.poner('2', NOV, { IMP_ART_VAR: 0 });
+  assert('…y no tapa que a la paga del mes le falte la ART', correr(e).filas.some(f => f.alerta && /6093/.test(f.concepto) && f.legajo === '2'));
+}
+
+{
   // Las ramas de la base, leídas de la fórmula tal como la trae Meta4.
   const txt = (rs) => rs.map(x => (x ? x.map(([sg, c]) => `${sg < 0 ? '-' : '+'}${c}`).join('') : 'null')).join(' | ');
   assert('ramas: TIM 6093 (si / si no, una rama con términos que no son conceptos)',
@@ -624,6 +664,11 @@ const alertados = (r) => [...new Set(r.filas.filter(f => f.alerta && f.legajo !=
     txt(ramasDeBase('base = #5800\nsi #10 = 1 entonces\nbase = base + #3500\nfin si\nvalor = base * #625 / 100')) === '+5800 | +5800+3500');
   assert('ramas: una asignación fuera de un si reemplaza a la anterior',
     txt(ramasDeBase('base = #5800\nbase = #5811\nvalor = base * #625 / 100')) === '+5811');
+  assert('ramas: "#4500 - leeacumnum(4500)" es lo de cada paga, en la misma línea o en "base = base - …"',
+    txt(ramasDeBase('base=#5811+#4500 - leeacumnum(4500)\nvalor=base*#6090/100')) === '+5811+4500'
+    && txt(ramasDeBase('base = #5811+ #4500 + #4503\nbase = base - leeacumnum(4500) - LEEACUMNUM( 4503 )\nsi #221 = "0045" entonces base = #5811+ #4503 - leeacumnum(4503)\nvalor=base*#6090/100')) === '+5811+4500+4503 | +5811+4503');
+  assert('ramas: si lo acumulado que se resta es de otro concepto, o se suma, la base no se sabe',
+    ['base=#5811+#4500 - leeacumnum(4503)', 'base=#5811 + leeacumnum(5811)', 'base=#4500 - leeacumnum(4500) - leeacumnum(4500)'].every(t => txt(ramasDeBase(t)) === 'null'));
   assert('ramas: "sindicato = …" no es un si', txt(ramasDeBase('sindicato = 1\nbase = #5800\nvalor = base * #625 / 100')) === '+5800');
 }
 

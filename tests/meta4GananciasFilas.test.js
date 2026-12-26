@@ -264,6 +264,25 @@ const nov = (cambios = {}) => TODOS.map(l => mes(l, 11, ...(cambios[l] || [])));
   const r = correr('impuesto', anio(q => ({ IMPUESTO: q.acum.IMPUESTO - 50000 })));
   assert('lo retenido en el año que no sale de los meses del paquete se avisa aunque falte el F.572', r.avisos.some(f => f.caso === 'retenido antes que no sale de los meses anteriores' && /50\.000,00/.test(f.obs)), r.res.filas);
 }
+// ── Una corrida que ajusta sólo contribuciones (D-207) ───────────────────────
+{
+  // El 29 se ajusta la ART: nadie cobra ni se le retiene, y queda la cuenta de Ganancias con lo retenido mal acumulado.
+  const conNeto = (t) => ({ ...t, conceptos: [...t.conceptos, { ID_CONCEPTO: '9000', NOMBRE_LARGO: 'Liquido', N_ACUMULADO: 'LIQUIDO' }, { ID_CONCEPTO: '6093', NOMBRE_LARGO: 'Aporte Patronal A.R.T.', N_ACUMULADO: 'ART' }], rl_columnas: [...t.rl_columnas, { tabla: 'RL', columna: 'LIQUIDO' }, { tabla: 'RL', columna: 'ART' }] });
+  const mensual = nov().map(q => ({ ...q, acum: { ...q.acum, LIQUIDO: 3000000 } }));
+  const ajuste = (x = {}) => TODOS.map(l => ({ ...mes(l, 11, {}, { TOT_CON_IMP: 0, IMPUESTO: 0, ACM_IMPUESTO: 1000, IG_RET_PRES: 0, ART: 500, ...x }), dia: '2026-11-29', imput: DIA(11), recibo: {} }));
+  const r = correr('impuesto', [...mensual, ...ajuste()], { cambio: conNeto });
+  assert('una corrida en la que nadie cobra ni se le retiene no es la última del mes: se controla la mensual', !r.marcadas.length && filas([...mensual, ...ajuste()], { cambio: conNeto }).ganancias_tig.every(f => f.FEC_PAGO === DIA(11)), r.marcadas);
+  assert('y se dice', r.res.notas.some(n => /^La corrida del 29\/11\/2026 no se miró en 3 legajos/.test(n)), r.res.notas);
+  const delAjuste = (pagos) => filas(pagos, { cambio: conNeto }).ganancias_tig.filter(f => f.FEC_PAGO === '2026-11-29').map(f => f.legajo).join();
+  const conUno = ajuste(); conUno[0].acum.LIQUIDO = 10;
+  assert('si uno solo cobró en esa corrida, se mira entera', delAjuste([...mensual, ...conUno]) === '1,2,3');
+  assert('y si devolvió impuesto, también', delAjuste([...mensual, ...ajuste({ IMPUESTO: -500 })]) === '1,2,3');
+  assert('el que cobró ese día por otro mes no la convierte en una corrida con plata', delAjuste([...mensual, ...ajuste(), { ...mes('4', 11), dia: '2026-11-29', imput: DIA(10) }]) === '4');
+  assert('al que no cobró el pago que repite, se lo mira igual', delAjuste([...mensual.slice(1), ...ajuste()]) === '1');
+  assert('una reliquidación que no retuvo ni devolvió no trae contribuciones: se mira', delAjuste([...mensual, ...ajuste({ ART: 0 })]) === '1,2,3');
+  assert('la liquidación anual no trae plata, pero no repite un pago: se mira', delAjuste([...mensual, ...ajuste().map(q => ({ ...q, imput: '2026-11-29' }))]) === '1,2,3');
+}
+
 // ── Una base que guarda el acumulado sin la corrida, y paga a mes vencido ───
 {
   const vencido = (m, x, rompe) => { const q = mes('1', m, x, rompe); const s = q.acum.TOT_CON_IMP; return { ...q, dia: DIA(m - 1), gan: DIA(m), acum: { ...q.acum, IG_TOT_C_IM_ST: q.acum.IG_TOT_C_IM_ST - s, IG_TOT_JUB_ST: r2(q.acum.IG_TOT_JUB_ST - s * 0.11), IG_T_19032_ST: r2(q.acum.IG_T_19032_ST - s * 0.03), IG_TOT_OB_S_ST: r2(q.acum.IG_TOT_OB_S_ST - s * 0.03) } }; };

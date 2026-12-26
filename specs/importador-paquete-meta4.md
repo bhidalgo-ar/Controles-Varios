@@ -1654,7 +1654,7 @@ Los paquetes de noviembre traen los pagos desde octubre de 2025, así que sirven
 Ausentismo, Valores forzados, Datos bancarios y Sobregiros, que leen tablas del mes). DLA y TIM dieron lo mismo con su paquete propio de junio. Ningún
 control se cayó. Lo que marcaba de más se corrigió en D-179 (03) y D-182 (08). Las dos correcciones se auditaron tres veces contra la versión anterior.
 - **No es falla:** Variación de netos en junio (horas extras, premios, comisiones, altas con el mes incompleto).
-- **Artefacto de correr un mes viejo:** la ART variable de Lowsedo de enero a marzo (el porcentaje cambió de escala en abril y la fórmula es la de noviembre).
+- **Artefacto de correr un mes viejo:** la ART variable de Lowsedo de enero a marzo (el porcentaje cambió de escala en abril y la fórmula es la de noviembre). Resuelto en D-207.
 - **Sin corregir, ya pasaba:** la misma ART fija pagada dos veces en dos pagas distintas, cada una con el valor bien, no se marca.
 
 ### 15.24 Contribuciones y Aportes sobre SAC con dos zonas y varias finales (25/12/2026)
@@ -1662,6 +1662,12 @@ control se cayó. Lo que marcaba de más se corrigió en D-179 (03) y D-182 (08)
 Diciembre de un cliente de 437 legajos, con finales y dos juegos de porcentajes patronales. Contribuciones pasa de 423 marcados a 11 y Aportes sobre SAC de 101 a 5
 (D-204). Los 11 que quedan: ART fija de la final con el valor del mes anterior (5), ART variable distinta de su fórmula (5) y un porcentaje que no siguió a su grupo (1).
 Los 5 de Aportes sobre SAC son el tope gastado por un ajuste del semestre anterior, que ya era un criterio abierto.
+
+### 15.25 Un cliente de 650 legajos marcado entero (25/12/2026)
+
+Contribuciones y Ganancias marcaban a toda la nómina de un cliente nuevo para la app (D-207). La fórmula de su ART variable suma conceptos y les resta lo ya acumulado en el mes; el
+porcentaje cambió en julio y la diferencia se pagó en otra corrida; y cuatro corridas del año ajustan sólo contribuciones, sin pagarle a nadie.
+Contribuciones pasa de más de 600 marcados por mes (julio aparte) a entre 0 y 22; Variaciones de abril, de 583 a 61. De paso, Lowsedo en diciembre pasa de 12 a 0 y DLA en abril de 19 a 4.
 
 ## 16. Ganancias: lo liquidado contra lo tomado (25/12/2026)
 

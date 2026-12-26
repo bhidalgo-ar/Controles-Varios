@@ -6304,6 +6304,24 @@ otras del mes siguiente, se ven sólo al controlar el primero.
 
 ---
 
+## D-207 — Contribuciones y Ganancias: lo que marcaba a toda la nómina de un cliente
+
+**Fecha:** 25/12/2026 · **Decidió:** la sesión, con dos revisiones aparte; no cambia ningún criterio de liquidación.
+
+**La base de la ART con «lo ya acumulado».** Hay fórmulas que suman un concepto y le restan lo que el legajo ya tenía de él en el mes («#4500 - leeacumnum(4500)»). Eso es lo de esa
+paga, que es lo que guarda el acumulado. Se lee sólo si lo que se resta es entero y del mismo concepto; si no, la base no se sabe. Vale para todo lo que se recalcula con la fórmula.
+
+**El porcentaje que cambió a mitad de camino.** Si la mensual salió con el porcentaje viejo y otra paga del mes trae la diferencia, está bien si todo lo imputado al mes da con lo cargado (dos
+centavos). Un retroactivo de otro mes vale también con el porcentaje de ese mes, que es el que corresponde a lo devengado, salvo que a la paga del mes le falte la ART: no la tapa.
+
+**La escala del porcentaje.** La fórmula del paquete es la del día en que se sacó. Si en la tabla de valores, después del mes que se mira, el de esa empresa o sociedad salta justo 10 o
+100 veces de una vigencia a la siguiente (0,72 pasó a 7,23; 5 % de margen), el del mes se lleva a la escala de hoy, y una nota lo dice. La prueba es la tabla. La primera versión buscaba la escala que explicara los importes, y la revisión mostró que así una ART diez veces
+mayor a toda la nómina salía bien.
+
+**La corrida en la que nadie cobra.** Un ajuste de contribuciones deja una corrida sin neto, sin haberes gravados y sin retención, imputada a un pago ya hecho, con su cuenta de Ganancias a medias.
+Impuesto y Variaciones no la miran, y una nota dice cuál y a cuántos. Tiene que ser así para toda la corrida, y a la persona le tiene que traer contribuciones de un pago que ya cobró. La liquidación
+anual del 30/12 tampoco trae plata, pero no repite ningún pago, y una reliquidación que no retuvo ni devolvió no trae contribuciones: ésas se miran.
+
 ## D-206 — SAC, Ganancias y Sobregiros: cuatro lecturas que salieron de correr todo 2026
 
 **Fecha:** 25/12/2026 · **Decidió:** la sesión, con una revisión aparte; no cambia ningún criterio de liquidación.

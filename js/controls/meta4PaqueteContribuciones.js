@@ -414,10 +414,24 @@ function conceptoDeVariable(texto, variable) {
   return m ? num(m[1]) : null;
 }
 
-const sumandosDe = (base) => todas(/([+-]?)[ \t]*[#@](\d+)/g, base).map(m => [m[1] === '-' ? -1 : 1, num(m[2])]);
 const baseTxt = (sumandos) => sumandos.map(([s, cod], n) => `${s < 0 ? '-' : n ? '+' : ''}${cod}`).join('');
 const MAX_RAMAS = 6;
-const SUMA_PURA_RE = /^(?:[ \t]*[+-]?[ \t]*[#@]\d+)+[ \t]*$/;
+const SALTOS_DE_ESCALA = [10, 100, 1 / 10, 1 / 100], MARGEN_ESCALA = 0.05;   // 0,72 que pasa a 7,23
+/** Conceptos sumados o restados, y lo que cada uno ya tenía acumulado en el mes ("- leeacumnum(4500)"). */
+const SUMA_PURA_RE = /^(?:[ \t]*[+-]?[ \t]*(?:[#@]\d+|leeacumnum[ \t]*\([ \t]*\d+[ \t]*\)))+[ \t]*$/i;
+const TERMINO_RE = /([+-]?)[ \t]*(leeacumnum[ \t]*\([ \t]*|[#@])(\d+)/gi;
+const terminosDe = (base) => todas(TERMINO_RE, base).map(m => [m[1] === '-' ? -1 : 1, num(m[3]), /^l/i.test(m[2])]);
+
+/**
+ * "#4500 - leeacumnum(4500)" es lo de esta paga: el valor del mes menos lo que ya se había liquidado, que es lo que
+ * guarda el acumulado de cada paga. Si lo acumulado no se resta entero y del mismo concepto, la base es otra: null.
+ */
+function sinLoAcumulado(terminos) {
+  const acum = new Map(), propio = new Map();
+  for (const [signo, cod, esAcum] of terminos) { const m = esAcum ? acum : propio; m.set(cod, (m.get(cod) || 0) + signo); }
+  for (const [cod, n] of acum) if (n !== -(propio.get(cod) || 0)) return null;
+  return terminos.filter(x => !x[2]).map(([signo, cod]) => [signo, cod]);
+}
 
 /**
  * Las bases posibles de una fórmula ("ramas"), leyendo cada asignación a la base en orden. Una asignación fuera de
@@ -427,6 +441,7 @@ const SUMA_PURA_RE = /^(?:[ \t]*[+-]?[ \t]*[#@]\d+)+[ \t]*$/;
  *   Sportline 6093: "base = A" y "si #221 = "0045" entonces base = B"  → [A, B]
  *   TIM 6093: "si #920 <> 0 entonces base = A si no base = 5811 + TOT_NOREM fin si" → [A, null]
  *   TIM 8527: "base = A" y "base = base + #3500 + #3501"               → [A+3500+3501]
+ *   Lowsedo 6093: "base = #5811 + #4500 - leeacumnum(4500)"            → [5811+4500], lo de cada paga
  */
 export function ramasDeBase(texto) {
   let ramas = [];
@@ -449,14 +464,14 @@ export function ramasDeBase(texto) {
     let rhs = m[1].trim();
     const acumula = /^base\b[ \t]*[+-]/i.test(rhs);
     if (acumula) rhs = rhs.replace(/^base\b/i, '');
-    const pura = SUMA_PURA_RE.test(rhs) ? sumandosDe(rhs) : null;
+    const pura = SUMA_PURA_RE.test(rhs) ? terminosDe(rhs) : null;
     if (acumula) {
       const extendidas = (ramas.length ? ramas : [[]]).map(r => (r && pura ? [...r, ...pura] : null));
       ramas = prof ? [...ramas, ...extendidas] : extendidas;
     } else ramas = prof ? [...ramas, pura] : [pura];
   }
   const vistas = new Set();
-  ramas = ramas.filter(r => { const k = r ? baseTxt(r) : '?'; if (vistas.has(k)) return false; vistas.add(k); return true; });
+  ramas = ramas.map(r => r && sinLoAcumulado(r)).filter(r => { const k = r ? baseTxt(r) : '?'; if (vistas.has(k)) return false; vistas.add(k); return true; });
   return ramas.length > MAX_RAMAS ? [null] : ramas;
 }
 
@@ -1182,7 +1197,32 @@ function contraTablas({ p, b, x, tab, vigente, h, notasTabla: notas, parte, fuer
       if (b.liquidadoEnMes.has(i)) fueraDeLegajo.push(`${nom}: se liquidó y no se pudo recalcular (la base de su fórmula no está en el acumulado)`);
       continue;
     }
-    let n = 0, nOk = 0, sinTabla = 0, sinRama = 0, conRetro = 0;
+    let n = 0, nOk = 0, sinTabla = 0, sinRama = 0, conRetro = 0, nPartes = 0, nImputado = 0;
+    // La fórmula del paquete es la de hoy. Si después de esa fecha el porcentaje pasó a cargarse en otra escala (0,72 pasó a 7,23), el
+    // valor de entonces se lleva a la de hoy. La prueba es la tabla: que de una vigencia a la siguiente, en la misma empresa o sociedad,
+    // salte justo 10 o 100 veces (con 5 % de margen). El importe pagado no prueba nada: una ART diez veces mayor se marca.
+    const escalas = new Set();
+    const porcentajeA = (leg, f) => {
+      const t = vigente([pct], leg, f);
+      if (t === null) return t;
+      const suyas = (tab.get(pct) || []).filter(r => r.nivel === t.nivel && r.id === t.id && (r.desde || '') >= (t.desde || '')).sort((y, z) => (y.desde || '').localeCompare(z.desde || ''));
+      let e = 1;
+      suyas.slice(1).forEach((r, n) => { e *= SALTOS_DE_ESCALA.find(q => suyas[n].valor && Math.abs(r.valor / suyas[n].valor / q - 1) <= MARGEN_ESCALA) ?? 1; });
+      e = Number(e.toPrecision(6));
+      if (e === 1) return t;
+      escalas.add(`${pesos(exacto(t.valor * e))} donde dice ${pesos(t.valor)}`);
+      return { ...t, valor: exacto(t.valor * e) };
+    };
+    // Una paga con el porcentaje viejo y otra del mismo mes con la diferencia: está bien si todo lo imputado al mes da con lo cargado.
+    // Los mismos cuidados que con la ART fija pagada en partes.
+    const enDosPartes = (k, cual, imp) => {
+      const deOtroMes = k.imput.slice(0, 7) < k.pago.slice(0, 7);
+      if (deOtroMes && (!p.mesesConPagos.includes(k.imput.slice(0, 7)) || b.pm.some(y => y.leg === k.leg && y.imput.slice(0, 7) === b.period && !b.val(y, cual)))) return false;
+      const total = b.imputadoAlMes(k, [cual]);
+      if (Math.abs(total - imp) <= TOL) return false;
+      const t = porcentajeA(k.leg, k.imput);
+      return t !== null && ramas.some(r => r && Math.abs(exacto(total - (sumar(r.map(([signo, cod]) => signo * b.imputadoAlMes(k, [cod]))) * t.valor) / divisor)) <= 2 * TOL);
+    };
     const conOtras = [], tomadas = new Set();
     const porcentajes = new Set();
     for (const k of b.pm) {
@@ -1190,12 +1230,17 @@ function contraTablas({ p, b, x, tab, vigente, h, notasTabla: notas, parte, fuer
       if (!cual) continue;                   // no liquidado en la paga: no se compara
       const imp = b.val(k, cual);
       legs.add(k.leg);
-      const t = vigente([pct], k.leg, k.pago);
+      let t = porcentajeA(k.leg, k.pago);
       if (t === null) { sinTabla++; continue; }
       n++;
+      // Un retroactivo de un mes anterior puede ir con el porcentaje que valía ese mes. Si a la paga del mes le falta la ART, no la tapa.
+      const faltaLaDelMes = (y) => y.leg === k.leg && y.imput.slice(0, 7) === b.period && !b.val(y, cual) && ramas.some(r => r && Math.abs(b.baseFormula(y, r)) > 1);
+      const anterior = k.imput.slice(0, 7) < k.pago.slice(0, 7) && !b.pm.some(faltaLaDelMes) ? porcentajeA(k.leg, k.imput) : null;
+      if (anterior && anterior.valor !== t.valor && Math.abs(porRamas(b, k, ramas, imp, (y) => aCentavosPar((y * anterior.valor) / divisor)).dif) <= TOL) { t = anterior; nImputado++; }
       const real = exacto((t.valor * 100) / divisor);
       porcentajes.add(real);
       const { bs, esperado, dif, base: rama, sumandos: ramaS, sinCalcular } = porRamas(b, k, ramas, imp, (y) => aCentavosPar((y * t.valor) / divisor));
+      if (Math.abs(dif) > TOL && enDosPartes(k, cual, imp)) { nOk++; nPartes++; continue; }
       if (sinCalcular) { n--; sinRama++; continue; }
       const con = Math.abs(dif) > TOL && queCierran(b, k, [i, ...x.totalesVar], idsArt, tomadas, y => b.baseFormula(y, ramaS),
         extra => Math.abs(exacto(imp - aCentavosPar(((bs + extra) * t.valor) / divisor))) <= TOL);
@@ -1208,7 +1253,10 @@ function contraTablas({ p, b, x, tab, vigente, h, notasTabla: notas, parte, fuer
     pagasFormula += n;
     pagasSinRama += sinRama;
     if (sinTabla) sinValor(sinTabla, nom, i);
+    if (escalas.size) notas.push(`${nom}: después de este mes el valor de ${pct} pasó a cargarse en otra escala, y la fórmula es la de hoy: se tomó ${[...escalas].sort().join('; ')}.`);
     notas.push(`${nom}: ${plural(n, 'paga', 'pagas')} contra su fórmula de Meta4 (base ${base}, por ${[...porcentajes].sort((y, z) => y - z).map(porc).join(' o ') || '?'} %: el valor cargado en ${pct} dividido ${divisor}); ${plural(nOk, 'igual', 'iguales')}`
+      + `${nImputado ? ` (${plural(nImputado, 'retroactivo', 'retroactivos')} con el porcentaje del mes al que se ${nImputado === 1 ? 'imputó' : 'imputaron'})` : ''}`
+      + `${nPartes ? ` (${plural(nPartes, 'pagada', 'pagadas')} en partes: lo imputado al mes da con el porcentaje cargado)` : ''}`
       + `${conRetro ? ` (${plural(conRetro, 'cierra', 'cierran')} sumando a la base la de otra imputación pagada el mismo día sin el concepto: retroactivo)` : ''}`
       + `${conOtras.length ? `; ${notaDelMes(conOtras)}` : ''}`
       + `${sinRama ? `; ${plural(sinRama, 'paga no se recalculó', 'pagas no se recalcularon')}: no cierran con la base que se puede calcular y la fórmula tiene otra rama con términos que el paquete no trae` : ''}.`);
