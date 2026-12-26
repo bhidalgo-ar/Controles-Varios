@@ -3,7 +3,7 @@
 // La zona no lee archivos: decide a quién le toca (`repartirArchivos.js`) y se lo entrega al casillero, que
 // hace con él lo mismo que si se lo hubieran soltado encima. Lo que no se pudo decidir queda acá, preguntado.
 
-import { entregarArchivos } from './fileUpload.js';
+import { conZipsAbiertos, entregarArchivos } from './fileUpload.js';
 import { extensionsFor, fileTypeLabel, reporteDe } from './fileTypes.js';
 import { losQueCambia, lugaresDe, repartir, respuestasDe, sePuedeRecordar, trasResponder } from './repartirArchivos.js';
 import { olvidarNombre, recordarReporte, reporteRecordado } from './nombresRecordados.js';
@@ -137,9 +137,9 @@ export function montarZonaDeArchivos(host, { huecos, preguntas, clientCode = '',
       <span class="dropzone__icon" aria-hidden="true">${icon('subir')}</span>
       <div>
         <div class="zona__titulo" data-zona-titulo>Soltá acá todos los archivos juntos</div>
-        <div class="zona__ayuda">En cualquier orden, o hacé clic para elegirlos. La app reconoce cuál es cada uno por el nombre.</div>
+        <div class="zona__ayuda">En cualquier orden, sueltos o en un ZIP, o hacé clic para elegirlos. La app reconoce cuál es cada uno por el nombre.</div>
       </div>
-      <input type="file" multiple hidden accept="${esc(extensiones.join(','))}" data-zona-input>
+      <input type="file" multiple hidden accept="${esc([...extensiones, '.zip'].join(','))}" data-zona-input>
     </div>
     <div data-zona-preguntas aria-live="polite"></div>
   `;
@@ -151,10 +151,10 @@ export function montarZonaDeArchivos(host, { huecos, preguntas, clientCode = '',
   };
   zona.addEventListener('click', (e) => { if (e.target !== input) input.click(); });
   zona.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); input.click(); } });
-  input.addEventListener('change', () => { const files = [...input.files]; input.value = ''; recibir(files); });
+  input.addEventListener('change', () => { const files = [...input.files]; input.value = ''; conZipsAbiertos(files, recibir); });
   zona.addEventListener('dragover', (e) => { e.preventDefault(); arrastrando(true); });
   zona.addEventListener('dragleave', (e) => { if (!zona.contains(e.relatedTarget)) arrastrando(false); });
-  zona.addEventListener('drop', (e) => { e.preventDefault(); arrastrando(false); recibir([...e.dataTransfer.files]); });
+  zona.addEventListener('drop', (e) => { e.preventDefault(); arrastrando(false); conZipsAbiertos(e.dataTransfer.files, recibir); });
 
   /** Qué le pasa a lo que ya está. Si «cambia» no saca todo, dice cuál: nadie puede perder otro mes sin haberlo leído. */
   const quePasa = (p, lugares, accion) => {

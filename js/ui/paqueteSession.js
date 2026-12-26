@@ -51,3 +51,17 @@ export function tomarCorrerDeNuevo(clientId, sistema = null) {
   s.correrDeNuevo = false;
   return true;
 }
+
+let _traspaso = null;   // { clientId, files, archivos, sinReconocer }
+
+/** Lo que se soltó en «Paquete de Axton» y era de Meta4, para que «Paquete Meta4» lo reciba sin elegirlo otra vez. */
+export function dejarTraspaso({ clientId, files, archivos, sinReconocer }) {
+  _traspaso = { clientId: Number(clientId), files: [...files], archivos: { ...archivos }, sinReconocer: [...sinReconocer] };
+}
+
+/** Lo toma una sola vez: si no es de este cliente, se descarta. */
+export function tomarTraspaso(clientId) {
+  const t = _traspaso;
+  _traspaso = null;
+  return t && t.clientId === Number(clientId) ? t : null;
+}

@@ -16,6 +16,12 @@
 - Próximo paso: subir los archivos que faltan (§10 terdecies), que Willy conteste las preguntas y que un analista corra su mes en pantalla, en la red de la oficina.
 - Detalle: D-140 a D-145, D-167, D-169, D-170, `docs/pruebas-pendientes.md` §10 sexies a §10 terdecies.
 
+## Subir archivos más fácil (26/12) — el ZIP ya se lee en la app; falta que Guille apruebe el recorrido nuevo
+- Qué es: un ZIP entra con todo lo que trae y la barra para correr está siempre a la vista (D-215).
+- Punto: probado en tamaño celular con el paquete real de Piano 11/2026 comprimido. El recorrido «primero el cliente, después los archivos» está en un mockup, sin código.
+- Próximo paso: que Guille lo pruebe en su celular y revise el mockup.
+- Detalle: D-215.
+
 ## Trece reglas de diseño en toda la app (26/12) — hechas y probadas con datos inventados
 - Qué es: las reglas de D-214 aplicadas a todas las pantallas. No cambia ningún cálculo.
 - Próximo paso: que Guille vea el antes y el después y que un analista las use con un mes real.

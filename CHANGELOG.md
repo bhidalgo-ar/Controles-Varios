@@ -7,6 +7,15 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(carga): un ZIP entra con todo lo que trae — 2026-12-26
+
+Ningún cálculo cambia: es cómo se suben los archivos (D-215).
+
+- **Todas las pantallas que reciben archivos** abren el ZIP y siguen con lo de adentro, también si hay un ZIP adentro de otro. Se leen los que arman Windows, la Mac y OneDrive. Uno dañado o con contraseña se dice por su nombre y no entra nada de él.
+- **ZIP del F.572:** sólo queda como tal el que trae formularios. Antes cualquier ZIP aparecía tildado como si fuera el de ARCA.
+- **Paquete Meta4 y Paquete de Axton:** la barra con el botón para correr está desde el principio y dice qué falta.
+- **Paquete de Axton:** si lo que se sube es el paquete de Meta4, lo dice, y un botón lleva a Paquete Meta4 con todo lo cargado. Un Excel que no es de Axton se pregunta si es la planilla del cliente, como en Paquete Meta4.
+
 ### feat(ui): trece reglas de diseño en todas las pantallas — 2026-12-26
 
 Ningún cálculo cambia: es cómo se ve y cómo se dice (D-214).

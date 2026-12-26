@@ -28,6 +28,7 @@ import {
   mismoReporteQue,
 } from './fileTypes.js';
 import { icon } from './icons.js';
+import { abrirZips, hayZip } from '../utils/abrirZip.js';
 import { candidatas, columnasPorResolver } from './columnasPorResolver.js';
 
 // Qué pantalla de carga le toca a cada `flow` declarado en la ficha (o en el
@@ -75,6 +76,23 @@ export function entregarArchivos(container, files, { elegido = false, reemplaza 
   // Un renglón opcional está plegado hasta que se lo piden, y ahí recién se arma: que se abra antes de recibir.
   el.dispatchEvent(new CustomEvent('llega-archivo'));
   receptores.get(el)?.(files, { elegido, reemplaza });
+}
+
+/** Lo que se eligió o se soltó, con los ZIP ya abiertos: sigue con los archivos de adentro (D-215). */
+export async function conZipsAbiertos(elegidos, seguir) {
+  const lista = [...elegidos];
+  if (!lista.length) return;
+  if (!hayZip(lista)) { seguir(lista); return; }
+  // Si mientras se abre se pasa a otro cliente, lo de adentro no puede caer en los casilleros de ése.
+  let seFue = false;
+  const irse = () => { seFue = true; };
+  window.addEventListener('hashchange', irse, { once: true });
+  const cerrarAviso = showToast('Abriendo el ZIP…', 'info', 0);
+  let r;
+  try { r = await abrirZips(lista); } finally { cerrarAviso(); window.removeEventListener('hashchange', irse); }
+  if (seFue) { showToast(`No se cargó ${lista.map(f => f.name).join(', ')}: saliste de la pantalla antes de que se terminara de abrir.`, 'warning'); return; }
+  r.errores.forEach(e => showToast(e, 'danger', 0));
+  if (r.files.length) seguir(r.files);
 }
 
 // Los que armó la propia app y alguien dijo que igual se usan: no se vuelve a preguntar por ellos.
@@ -869,7 +887,7 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
             <div class="dropzone__hint">o hacé clic para ${buscar} — .xlsx. ${escHtml(copy.hint)}</div>`}
           </div>
           ${asistido ? faltaHtml(required) : `<span class="dropzone__tag${tagCls}" ${tag ? '' : 'hidden'}>${escHtml(tag)}</span>`}
-          <input type="file" accept="${escHtml(fileFormatFor(fileType).accept)}" multiple style="display:none" id="js-multi-file-input">
+          <input type="file" accept="${escHtml(fileFormatFor(fileType).accept)},.zip" multiple style="display:none" id="js-multi-file-input">
         </div>
         ${rejectedBlock}
       `;
@@ -911,7 +929,7 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
               ? '<button type="button" class="btn btn--ghost btn--sm" id="js-multi-remap">Cambiar columnas</button>'
               : ''}
           </div>
-          <input type="file" accept="${escHtml(fileFormatFor(fileType).accept)}" multiple style="display:none" id="js-multi-file-input">
+          <input type="file" accept="${escHtml(fileFormatFor(fileType).accept)},.zip" multiple style="display:none" id="js-multi-file-input">
         </div>
         ${rejectedBlock}
         ${sinSiglaHtml}
@@ -933,7 +951,7 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
       });
     }
     fileInput.addEventListener('change', (e) => {
-      if (e.target.files.length) addFiles(e.target.files);
+      conZipsAbiertos(e.target.files, addFiles);
       fileInput.value = '';
     });
     container.querySelector('#js-multi-remap')?.addEventListener('click', remap);
@@ -953,7 +971,7 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
     zonaDrop.addEventListener('drop', (e) => {
       e.preventDefault();
       zonaDrop.classList.remove('dropzone--dragover');
-      if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
+      conZipsAbiertos(e.dataTransfer.files, addFiles);
     });
 
     container.querySelectorAll('[data-multi-remove]').forEach(btn => {
@@ -1088,7 +1106,7 @@ function initAcumuladoresMultiUpload(container, { fileType, existingData, onComp
           <strong>${escHtml(dropLabelFor(fileType))}</strong> — arrastrá uno o varios .xlsx${escHtml(dropHintFor(fileType))}, o hacé clic para elegir
           ${entries.length ? ' (se suman a los ya cargados)' : ''}
         </div>
-        <input type="file" accept="${escHtml(fileFormatFor(fileType).accept)}" multiple style="display:none" id="js-acum-file-input">
+        <input type="file" accept="${escHtml(fileFormatFor(fileType).accept)},.zip" multiple style="display:none" id="js-acum-file-input">
       </div>
     `;
 
@@ -1098,7 +1116,7 @@ function initAcumuladoresMultiUpload(container, { fileType, existingData, onComp
     escucharUsarIgual(container, noLeidos, addFiles);
     dropZone.addEventListener('click', () => fileInput.click());
     fileInput.addEventListener('change', (e) => {
-      if (e.target.files.length) addFiles(e.target.files);
+      conZipsAbiertos(e.target.files, addFiles);
       fileInput.value = '';
     });
     dropZone.addEventListener('dragover', (e) => {
@@ -1109,7 +1127,7 @@ function initAcumuladoresMultiUpload(container, { fileType, existingData, onComp
     dropZone.addEventListener('drop', (e) => {
       e.preventDefault();
       dropZone.classList.remove('file-drop--dragover');
-      if (e.dataTransfer.files.length) addFiles(e.dataTransfer.files);
+      conZipsAbiertos(e.dataTransfer.files, addFiles);
     });
 
     container.querySelectorAll('[data-acum-remove]').forEach(btn => {
@@ -1213,7 +1231,7 @@ function renderDropZone(container, fileType, onFile, { required, asistido = fals
         <div class="dropzone__hint">${escHtml(ayuda)}</div>
       </div>
       ${asistido ? faltaHtml(required) : `<span class="dropzone__tag${tagCls}" data-dz-tag ${tag ? '' : 'hidden'}>${escHtml(tag)}</span>`}
-      <input type="file" accept="${escHtml(fileFormatFor(fileType).accept)}" style="display:none" id="js-file-input">
+      <input type="file" accept="${escHtml(fileFormatFor(fileType).accept)},.zip" style="display:none" id="js-file-input">
     </div>
   `;
 
@@ -1248,7 +1266,11 @@ function renderDropZone(container, fileType, onFile, { required, asistido = fals
   dropZone.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fileInput.click(); }
   });
-  fileInput.addEventListener('change', (e) => tomar(e.target.files[0]));
+  fileInput.addEventListener('change', () => {
+    const files = [...fileInput.files];
+    fileInput.value = '';   // si no, volver a elegir el mismo archivo ya corregido no hace nada
+    if (hayZip(files)) soltar(files); else tomar(files[0]);
+  });
 
   // Drop zone interno: stopPropagation para no duplicar con el handler del container
   dropZone.addEventListener('dragover', (e) => {
@@ -1269,9 +1291,12 @@ function renderDropZone(container, fileType, onFile, { required, asistido = fals
 }
 
 /** Lo que se suelta encima de un casillero. En la lista del Paso 2, si son varios se reparten en vez de quedarse con el primero. */
-function soltarEn(container, files) {
-  if (container.dataset.hueco && files.length > 1) container.dispatchEvent(new CustomEvent('varios-archivos', { bubbles: true, detail: [...files] }));
-  else if (files.length) entregarArchivos(container, [files[0]]);
+function soltarEn(container, soltados) {
+  conZipsAbiertos(soltados, (files) => {
+    const el = enPantalla(container);
+    if (el.dataset.hueco && files.length > 1) el.dispatchEvent(new CustomEvent('varios-archivos', { bubbles: true, detail: files }));
+    else entregarArchivos(el, [files[0]]);
+  });
 }
 
 /**

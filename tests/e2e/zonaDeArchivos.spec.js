@@ -45,6 +45,37 @@ test('todo junto y con las columnas reconocidas: no pregunta nada y queda listo 
   expect(await page.evaluate(async () => !!(await (await import('/js/db.js')).getFileProfile('MARVAL', 'brutos_file')))).toBe(false);
 });
 
+test('un ZIP con todo adentro se reparte igual, en la zona o sobre un casillero (D-215)', async ({ page }) => {
+  const zip = (...archivos) => {
+    const cfb = XLSX.CFB.utils.cfb_new();
+    for (const a of archivos) XLSX.CFB.utils.cfb_add(cfb, `/${a.name}`, a.buffer);
+    return { name: 'mes.zip', mimeType: 'application/zip', buffer: Buffer.from(XLSX.CFB.write(cfb, { fileType: 'zip', type: 'buffer', compression: true })) };
+  };
+  await hastaArchivos(page, ['brutos', 'gs_pers']);
+  await zona(page).setInputFiles([zip(gsPers('GS_PERS_dic.xlsx'))]);
+  await expect(cargados(page)).toHaveCount(1);
+  await page.locator('#js-file-dropzones .dropzone--empty input[type="file"]').first().setInputFiles([zip(tabulado('TAB_dic.xlsx'), brutos('BRUTOS_dic.xlsx'))]);
+  await expect(cargados(page)).toHaveCount(3);
+  await expect(page.locator('#js-next-btn')).toBeEnabled();
+});
+
+test('si se pasa a otro cliente mientras se abre el ZIP, no se carga en ése (D-215)', async ({ page }) => {
+  await hastaArchivos(page, ['brutos']);
+  await page.evaluate(async () => {
+    const { conZipsAbiertos } = await import('/js/ui/fileUpload.js');
+    window.entro = false;
+    const cerrojo = new Promise(r => { window.soltar = r; });
+    const lento = new File(['x'], 'mes.zip');
+    lento.slice = () => ({ arrayBuffer: () => cerrojo.then(() => new ArrayBuffer(0)) });
+    window.termino = conZipsAbiertos([lento], () => { window.entro = true; });
+    window.location.hash = '#/';
+  });
+  await expect(page.locator('.home-table__row')).toBeVisible();
+  await page.evaluate(() => { window.soltar(); return window.termino; });
+  await expect(page.locator('.toast', { hasText: 'saliste de la pantalla' })).toBeVisible();
+  expect(await page.evaluate(() => window.entro)).toBe(false);
+});
+
 test('pregunta sólo la columna que falta, y lo contestado no se pierde cuando el Tabulado redibuja el paso', async ({ page }) => {
   await hastaArchivos(page, ['brutos']);
   await zona(page).setInputFiles([brutos('BRUTOS_dic.xlsx', 'BASICO_MES')]);
