@@ -7,6 +7,14 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(ganancias): lo que apareció con F.572 reales de ARCA — 2026-12-26
+
+Corridos con los F.572 reales de Bonafide (Meta4) y de Plastic Florida (Axton), octubre y noviembre (D-212).
+
+- **Ganancias, el impuesto recalculado:** quien declaró otro empleo quedaba siempre sin comparar, porque ARCA informa la jubilación en dos campos que no se leían. Ahora se compara, y con Meta4 también los aportes que tomó del otro empleo.
+- **Ganancias, el impuesto recalculado:** si el sistema ya tenía importado un F.572 más nuevo que el del ZIP, no marca diferencias contra el viejo: queda sin comparar y pide bajar de nuevo el ZIP. Si no se sabe cuál usó, compara y lo dice.
+- **Cargas de familia:** con otra presentación importada, si las cargas son las mismas se comparan igual; si cambiaron, no compara el importe contra el ZIP viejo.
+
 ### fix(paquete-meta4): cinco correcciones más con los primeros nueve meses del mismo cliente — 2026-12-26
 
 Con 176 meses reales de otros 17 clientes, los cuatro controles dan lo mismo que antes (D-211).

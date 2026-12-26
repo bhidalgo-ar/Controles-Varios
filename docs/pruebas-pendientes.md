@@ -1340,12 +1340,14 @@ de arriba en «Paquete Meta4».
 | PGI 12/2025 | Marca cinco bajas de diciembre por el aporte sobre el SAC (para Guille, error de liquidación), y lista el 3316 para revisar | Marca a los que siguen |
 | Uno de esos cinco, contra Meta4 | El aporte sobre el SAC está descontado y no figura en el acumulado de Ganancias | Figura tomado en otro pago |
 
-**Ganancias recalculado, contra los meses anteriores, y SIRADIG (D-188), nuevo al 2026-12-25.** Hace falta el ZIP del F.572 de Piano o de Florida.
+**Ganancias recalculado, contra los meses anteriores, y SIRADIG (D-188), nuevo al 2026-12-25.** Con los F.572 reales de Florida 10 y 11/2026 y de Bonafide 10/2026 ya se corrió (D-212).
 
 | Probá | Está bien si | Está mal si |
 | --- | --- | --- |
 | El Control de Ganancias de Piano 11/2026 solo, sin el ZIP | El impuesto recalculado mira 22 legajos, sin diferencias, en amarillo porque faltan el F.572 y los meses anteriores | Marca alguno, o sale en verde |
 | Sumarle los de 09 y 10/2026 | Marca 16 por lo retenido antes. Bajando de nuevo octubre ya cerrado, no tendría que marcar | Siguen con octubre cerrado |
+| Florida mensual 11/2026: el Control de Ganancias, la Consulta Formulario 572 y el ZIP de ese mes | SIRADIG en verde con 15 empleados; el impuesto compara 6 contra su F.572, sin diferencias | Marca a alguno |
+| Lo mismo con el ZIP de octubre | SIRADIG señala a 4 y el impuesto deja a 2 sin comparar, y piden bajar de nuevo el ZIP | Marca diferencias de deducciones |
 | Lo mismo con el ZIP del F.572 | Los que marca tienen en ARCA otra deducción que en Axton | El importe declarado no es el del formulario |
 | Contra los meses anteriores, Piano 11/2026 | 14 de 22 marcados, con la causa posible, en amarillo | Una causa que no es, o sale en rojo |
 | SIRADIG con la Consulta Formulario 572 y el ZIP | Sólo marca lo que en Axton está distinto de ARCA | Marca a todos |

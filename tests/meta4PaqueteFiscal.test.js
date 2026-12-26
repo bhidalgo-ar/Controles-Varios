@@ -576,7 +576,16 @@ const imp = (leg, importes = {}, { anio = '2026', proc = '2026-11-10', ult = '20
     r.conteos.evaluados === 14 && r.conteos.alertas === 8 && r.familiares === 16, [r.conteos, r.familiares]);
   // Meta4 tiene una presentación más nueva que la del ZIP: las cargas no se comparan; se muestra y queda amarillo, sin contar como para revisar.
   const viejo = correrConZip(runM4pCargasFamilia, { ...tablas, empleados: empleados([1]), acumulado_largo: ded('1', CONY_NOV, 0),
-    siradig_familiares: [famM4(1, 'C', 1, 12, 100, { FEC_ULT_PRES: '2026-11-20 00:00:00', FEC_PROCESO: '2026-11-21 00:00:00' })] }, [zip]);
+    siradig_familiares: [famM4(1, 'C', 6, 12, 100, { FEC_ULT_PRES: '2026-11-20 00:00:00', FEC_PROCESO: '2026-11-21 00:00:00' })] }, [zip]);
+  const conLoNuevo = (cony, fam = ['C', 1, 12, 100], pres = '2026-11-20') => correrConZip(runM4pCargasFamilia, { ...tablas, empleados: empleados([1]), acumulado_largo: ded('1', cony, 0),
+    siradig_familiares: [famM4(1, ...fam, { FEC_ULT_PRES: `${pres} 00:00:00`, FEC_PROCESO: '2026-11-21 00:00:00' })] }, [zip]).filas.find(x => x.legajo === '1');
+  assert('14: otra presentación con las mismas cargas se compara igual: si coincide no se marca y si no, sí', !conLoNuevo(CONY_NOV)?.alerta && conLoNuevo(0).alerta && !conLoNuevo(0).sinComparar && conLoNuevo(0).obs.includes('corresponde'), [conLoNuevo(CONY_NOV), conLoNuevo(0)]);
+  const conNumero = conLoNuevo(0, ['1', 1, 12, 100]);
+  assert('14: la misma carga importada con el número de ARCA: se marca por las dos cosas', conNumero.alerta && !conNumero.sinComparar && conNumero.obs.includes('corresponde') && conNumero.obs.includes('Quedó el número de ARCA'), conNumero);
+  const lasDos = correrConZip(runM4pCargasFamilia, { ...tablas, empleados: empleados([1]), acumulado_largo: ded('1', 0, 0), siradig_familiares: [['1', 1, 12, 100], ['H', 1, 12, 100]].map(f => famM4(1, ...f, { FEC_ULT_PRES: '2026-11-20 00:00:00', FEC_PROCESO: '2026-11-21 00:00:00' })) }, [zip]).filas.find(x => x.legajo === '1');
+  assert('14: el número de ARCA se marca aunque además haya otras cargas', lasDos.alerta && !lasDos.sinComparar && lasDos.obs.includes('Quedó el número de ARCA'), lasDos);
+  assert('14: con otras cargas, el importe no se compara contra el ZIP viejo', conLoNuevo(1, ['C', 6, 12, 100]).sinComparar && !conLoNuevo(1, ['C', 6, 12, 100]).obs.includes('corresponde'), conLoNuevo(1, ['C', 6, 12, 100]));
+  assert('14: si esa presentación es posterior al pago, el importe sí se compara', conLoNuevo(1, ['C', 6, 12, 100], '2026-11-30').obs.includes('corresponde'), conLoNuevo(1, ['C', 6, 12, 100], '2026-11-30'));
   const fv = viejo.filas.find(x => x.legajo === '1');
   assert('14: sólo "sin comparar" se muestra pero no cuenta como para revisar y deja el control en amarillo (Guille, 06/12/2026)',
     fv && fv.sinComparar && fv.alerta && fv.obs.includes('Sin comparar') && viejo.conteos.alertas === 0 && viejo.conteos.sinComparar === 1

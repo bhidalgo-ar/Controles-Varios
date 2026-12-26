@@ -6328,6 +6328,19 @@ veces si es el mismo importe que viene como de otro empleador.
 **Lo que se resigna:** si Meta4 cuenta dos veces lo retenido antes de un reingreso, el control no lo ve; tampoco lo veía antes. Y si toda la nómina quedó con la ART fija anterior, no sale
 como diferencia de nadie.
 
+## D-212 — Contra qué F.572 se compara, y los aportes del otro empleo
+
+**Fecha:** 26/12/2026 · **Decidió:** la sesión, con una revisión aparte; no cambia ningún criterio de liquidación.
+
+**Un ZIP más viejo que lo importado.** El ZIP que se carga puede ser de antes de la última presentación. Comparar contra él marca deducciones que el sistema tomó bien. Si lo importado es posterior al ZIP
+y anterior o igual al pago, la persona queda sin comparar en el impuesto recalculado, con las dos fechas. La cuenta propia del sistema se controla igual. Si lo importado es posterior al pago no se sabe cuál
+usó: se compara y se dice. La fecha se busca por persona, porque puede estar en su otro legajo. En Meta4 sale de `siradig_retenciones`, que ya se leía, y en Axton de la Consulta Formulario 572: no hace falta ninguna tabla nueva.
+
+**Cargas de familia.** El criterio del 06/12 era no comparar nada con presentaciones distintas. Sigue valiendo si las cargas cambiaron. Si son las mismas, compararlas es correcto, y no hacerlo escondía una diferencia real.
+
+**Los aportes del otro empleo.** El XML de ARCA los trae en `segSocANSES`, `segSocCajas` y `obraSoc`. Lo que tomó Meta4 está en cuatro columnas del acumulado (jubilación, ley 19.032, obra social y su
+adicional) y ya está adentro de los totales del año. Si falta alguna de las cuatro, o no vino la lista de columnas de la base, no se sabe cuánto tomó y se dice: una suma parcial daría una diferencia falsa.
+
 ## D-211 — Reingresos que arrancan de cero, y otros cuatro avisos de más
 
 **Fecha:** 26/12/2026 · **Decidió:** la sesión, con dos revisiones aparte; no cambia ningún criterio de liquidación.

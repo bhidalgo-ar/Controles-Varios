@@ -444,6 +444,21 @@ const nov = (cambios = {}) => TODOS.map(l => mes(l, 11, ...(cambios[l] || [])));
   assert('vale la última importación del año', !dePercepciones(100000, [fila('30000.00', { FEC_PROCESO: '2026-09-01 10:00:00' }), fila('100000.00'), fila('7.00', { ANIO: '2025', FEC_PROCESO: '2027-01-05 10:00:00' })]).marcadas.length);
   assert('un error de otro importe se marca igual y dice cuánto declaró', una(dePercepciones(0, [fila('100000.00')], r2(determinado - retenido - 250000)), /declaró percepciones por 100\.000,00, y con ellas la cuenta tampoco cierra\./));
 }
+// ── Los aportes del otro empleo: están en cuatro columnas del acumulado ─────
+{
+  const COLS = ['JUB_ANT_EMP', 'L_19032_ANT_EMP', 'SOC_ANT_EMP', 'AD_O_SOC_ANT_EM'], conCols = (cs) => (t) => ({ ...t, rl_columnas: [...t.rl_columnas, ...cs.map(columna => ({ tabla: 'RL', columna }))] });
+  const pagos = nov().map(q => (q.legajo === '1' ? { ...q, acum: { ...q.acum, JUB_ANT_EMP: 300, L_19032_ANT_EMP: 80, SOC_ANT_EMP: 70 } } : q));
+  const tomo = (cs) => ['1', '2'].map(l => filas(pagos, { cambio: conCols(cs) }).ganancias_tig.findLast(f => f.legajo === l).APORTES_OTROS_EMP).join();
+  assert('se suman, y a quien no tuvo otro empleo le da cero', tomo(COLS) === '450,0', tomo(COLS));
+  const sinLista = filas(pagos, { cambio: t => ({ ...t, rl_columnas: undefined }) }).ganancias_tig;
+  assert('sin la lista de columnas tampoco: lo que trajo puede ser una parte', sinLista.every(f => f.APORTES_OTROS_EMP === null), sinLista.map(f => f.APORTES_OTROS_EMP));
+  // Lo importado se busca por persona: puede estar en su otro legajo.
+  const conImportado = (ID_EMPLEADO, CUIL, fecha) => correr('impuesto', nov(), { zips: zip([xml(1, { cargas: ['3'] }), xml(2), xml(3)]), cambio: t => ({ ...t, siradig_retenciones: [{ ID_EMPLEADO, CUIL, ANIO: '2026', FEC_ULT_PRES: `${fecha} 00:00:00`, FEC_PROCESO: '2026-11-25 10:00:00', TOT_OTRAS_RET: '0.00' }] }) });
+  const marca = (r) => r.marcadas.find(f => f.legajo === '1');
+  assert('un F.572 importado más nuevo que el del ZIP: sin comparar, aunque esté en otro legajo de la persona', [['1', ''], ['77', cuil(1)]].every(([l, c]) => { const f = marca(conImportado(l, c, '2026-11-20')); return f?.sinComparar && /tiene importado uno del 20\/11\/2026/.test(f.obs); }), marca(conImportado('77', cuil(1), '2026-11-20')));
+  assert('si lo importado es el del ZIP, se compara', marca(conImportado('1', '', '2026-11-05'))?.caso === 'hijos: distinto del F.572', marca(conImportado('1', '', '2026-11-05')));
+  assert('si a la base le falta una columna no se sabe cuánto tomó', tomo(COLS.slice(0, 3)) === ',', tomo(COLS.slice(0, 3)));
+}
 // ── A mes vencido: el pago de diciembre es de enero del año que viene ───────
 {
   const DE_ENERO = { gan: '2027-01-04' }, fiscal = (k) => (k < 12 ? { dia: DIA(k - 1), gan: DIA(k) } : { dia: DIA(11), gan: '2026-12-01' });

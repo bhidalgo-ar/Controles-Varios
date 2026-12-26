@@ -1234,11 +1234,16 @@ function runM4pCargasFamiliaCalculo(_primaryRows, _tabRows, mapping) {
       espC: null, compC: comp?.C ?? null, difC: null, espH: null, compH: comp?.H ?? null, difH: null,
       pago: k?.pago ?? null, presentacion: x ? textoPres(x) : null, alerta: false, sugerencia: null, obs: '' };
     const hallazgos = [], sinComp = [], avisosFila = [];
+    let otrasCargas = false;             // el sistema tiene importada otra presentación, con otras cargas
     declarados += cargasXml.length;
 
     // (a) familiar por familiar
     if (P?.tipo === 'A') {
-      const r = compararCargas(x, P.m.fam, P.pres.motivoSin);
+      // Con otra presentación importada, si las cargas son las mismas la comparación vale igual. Importada con el número de ARCA es la misma.
+      const conEsas = P.pres.motivoSin ? compararCargas(x, P.m.fam, null).graves : [];
+      otrasCargas = conEsas.some(g => !g.startsWith(T_SIR.numero));
+      if (otrasCargas) hallazgos.push(...conEsas.filter(g => g.startsWith(T_SIR.numero)));   // está mal con cualquier presentación
+      const r = compararCargas(x, P.m.fam, otrasCargas ? P.pres.motivoSin : null);
       hallazgos.push(...r.graves);
       sinComp.push(...r.sinComparar.map(s => `Sin comparar. ${s}`));
       avisosFila.push(...r.avisos);
@@ -1279,7 +1284,9 @@ function runM4pCargasFamiliaCalculo(_primaryRows, _tabRows, mapping) {
         } else {
           const espC = esp.amounts.conyuge, espH = round2(esp.amounts.hijo + esp.amounts.hijo_incapacitado);
           Object.assign(fila, { espC, espH, difC: centavos(comp.C - espC), difH: centavos(comp.H - espH) });
-          const difs = [['cónyuge', espC, comp.C], ['hijos', espH, comp.H]].filter(([, a, b]) => Math.abs(a - b) > TOL_PESO + EPS);
+          // Si la otra presentación ya estaba para ese pago, el importe sale de ella y no de la del ZIP.
+          const conLaOtra = otrasCargas && P.pres.importada <= k.pago;
+          const difs = conLaOtra ? [] : [['cónyuge', espC, comp.C], ['hijos', espH, comp.H]].filter(([, a, b]) => Math.abs(a - b) > TOL_PESO + EPS);
           if (difs.length) {
             const cuando = final
               ? `liquidación final: tabla anual de ARCA por los meses declarados (fecha de pago de Ganancias ${fIg || '[FALTA]'})`
