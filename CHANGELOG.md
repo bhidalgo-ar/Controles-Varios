@@ -7,6 +7,16 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(paquete-meta4): cinco correcciones más con los primeros nueve meses del mismo cliente — 2026-12-26
+
+Con 176 meses reales de otros 17 clientes, los cuatro controles dan lo mismo que antes (D-211).
+
+- **Ganancias, el impuesto recalculado:** si alguien se fue, volvió a entrar y Meta4 hizo la cuenta como si fuera nuevo, lo dice así, en vez de poner como diferencia todo lo retenido antes de la baja.
+- **Ganancias, el impuesto recalculado:** cuando los archivos arrancan en un mes con la mensual y un bono de la misma fecha de Ganancias, no marca como no contado lo que ya estaba adentro.
+- **Ganancias:** si el año está completo se mira por legajo, porque hay empresas que le pagan a mes vencido a un grupo solo.
+- **Ausentismo:** «Precio día de ausencia» lo tienen todos y no es una ausencia. Marcaba a casi toda la nómina.
+- **Concepto habitual que falta:** el adicional por trabajar el fin de semana no se espera todos los meses.
+
 ### fix(paquete-meta4): seis avisos de más que aparecieron con un cliente de casi 8.000 legajos — 2026-12-26
 
 Con 176 meses reales de otros 17 clientes, Contribuciones baja de 1.663 avisos a 1.649 y Ganancias de 1.001 a 975; el resto da igual (D-210).

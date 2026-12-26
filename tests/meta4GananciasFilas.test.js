@@ -304,8 +304,16 @@ const nov = (cambios = {}) => TODOS.map(l => mes(l, 11, ...(cambios[l] || [])));
   assert('el pago de diciembre entra en lo acumulado del año', filas(dic).ganancias_tig.length === 6 && filas(dic).ganancias_tig.at(-1).RECIBO_2 === 6000, filas(dic).ganancias_tig.map(f => [f.FEC_PAGO, f.RECIBO_2]));
   const conZip = correr('impuesto', dic, { period: '2026-05', zips: zip([xml(1)]) });
   assert('y no sale como retenido de otro lado', !conZip.res.filas.some(f => /retenido antes/.test(f.caso)) && !conZip.marcadas.length, conZip.res.filas);
+  const alDia = [1, 2, 3, 4, 5].flatMap(m => ['5', '6', '7'].map(legajo => ({ ...vencido(m + 1), legajo, dia: `2026-0${m}-25`, gan: `2026-0${m}-25` })));
+  const mezcla = filas([...alDia, ...[2, 3, 4, 5].map(m => vencido(m))]).ganancias_tig;
+  assert('en una empresa que paga al día, al que cobra a mes vencido le falta diciembre aunque estén todos los meses desde enero',
+    mezcla.length === 19 && mezcla.every(f => f.DESDE_EL_PRINCIPIO === (f.legajo !== '1')), mezcla.map(f => [f.legajo, f.FEC_PAGO, f.DESDE_EL_PRINCIPIO]));
+  const cambia = filas([...alDia, vencido(2), ...[3, 4, 5].map(m => ({ ...vencido(m + 1), dia: `2026-0${m}-25`, gan: `2026-0${m}-25` }))]).ganancias_tig.filter(f => f.legajo === '1');
+  assert('si empezó el año a mes vencido y después pasó a cobrar al día, le sigue faltando diciembre', cambia.length === 4 && cambia.every(f => !f.DESDE_EL_PRINCIPIO), cambia.map(f => [f.FEC_PAGO, f.DESDE_EL_PRINCIPIO]));
   const especial = { legajo: '2', dia: '2026-01-10', gan: '2026-01-05', recibo: null, acum: { IG_TOT_C_IM_ST: 1 } };
   assert('sin el pago de diciembre, uno especial de enero no hace que el año esté completo', filas([especial, ...[2, 3, 4].map(m => vencido(m))]).ganancias_tig.every(f => !f.DESDE_EL_PRINCIPIO));
+  const mitad = filas(['1', '2', '3'].flatMap(legajo => [{ ...vencido(2), legajo, dia: '2026-01-10', gan: '2026-01-10' }, ...[2, 3, 4].map(m => ({ ...vencido(m), legajo }))])).ganancias_tig;
+  assert('si en su primer mes tuvo un pago de cada tipo, manda la mayoría de la empresa: falta diciembre', mitad.length === 12 && mitad.every(f => !f.DESDE_EL_PRINCIPIO), mitad.map(f => [f.legajo, f.FEC_PAGO, f.DESDE_EL_PRINCIPIO]));
   assert('en un cliente que paga en el mes, diciembre no es de este año', filas([{ ...mes('1', 1), dia: '2025-12-25', gan: '2025-12-25' }, mes('1', 1)]).ganancias_tig.length === 1);
   // El sueldo de junio es de julio para Ganancias y la tabla de julio todavía no existe.
   const julio = correr('impuesto', de(7, { tabla: JULIO_SIN_TABLA_NUEVA }), { period: '2026-06' });
@@ -342,6 +350,33 @@ const nov = (cambios = {}) => TODOS.map(l => mes(l, 11, ...(cambios[l] || [])));
   const noConto = reingreso(hastaAgosto, 100000).marcadas;
   assert('si el reingreso no contó algo que le retuvieron, se marca', noConto.length === 1 && noConto[0].caso === 'no contó todo lo retenido antes' && noConto[0].efecto === 100000, noConto);
   assert('si lo de otro empleo no es justo lo de antes de la baja, puede ser de otro lado: se marca', reingreso(hastaAgosto + 50000).marcadas.length === 1, reingreso(hastaAgosto + 50000).marcadas);
+  // Los archivos arrancan en el mes en que hubo un bono dos días después de la mensual, y Meta4 lo calculó antes: la mensual ya lo trae adentro.
+  const conBono = (ganDelBono) => correr('impuesto', anio.filter(q => q.dia >= DIA(5)).flatMap(q => (q.legajo === '3' && q.dia === DIA(5) ? [
+    { ...q, gan: '2026-05-29', acum: { ...q.acum, IMPUESTO: r2(q.acum.IMPUESTO - 50000) } },
+    { ...q, dia: '2026-05-27', gan: ganDelBono, acum: { ...q.acum, TOT_CON_IMP: 0, IMPUESTO: 50000, ACM_IMPUESTO: r2(q.acum.ACM_IMPUESTO + 80000) } }] : [q]))).marcadas;
+  assert('si la mensual y un bono tienen la misma fecha de Ganancias y el año sigue desde la mensual, no falta contar nada', !conBono('2026-05-29').length, conBono('2026-05-29'));
+  assert('si el bono es posterior y el año sigue sin él, se marca', conBono('2026-05-30').some(f => f.caso === 'no contó todo lo retenido antes'), conBono('2026-05-30'));
+  // Misma fecha de Ganancias, pero el bono ya cuenta lo que retuvo la mensual: vino después, y si el año sigue desde la mensual lo suyo se perdió.
+  const seguido = correr('impuesto', anio.filter(q => q.dia >= DIA(5)).flatMap(q => (q.legajo === '3' && q.dia === DIA(5) ? [{ ...q, gan: '2026-05-29' },
+    { ...q, dia: '2026-05-27', gan: '2026-05-29', acum: { ...q.acum, TOT_CON_IMP: 0, IMPUESTO: 50000, ACM_IMPUESTO: r2(q.acum.ACM_IMPUESTO + 50000) } }] : [q]))).marcadas;
+  assert('si los dos tienen la misma fecha y los acumulados dicen cuál fue el último, no contarlo se marca', seguido.some(f => f.caso === 'no contó todo lo retenido antes'), seguido);
+  // Volvió a entrar y el sistema arrancó de cero: lo que cobró y lo que se le retuvo antes de la baja no están en su cuenta.
+  const bruto = r2(anio.filter(q => q.legajo === '3' && q.dia <= DIA(8)).reduce((a, q) => a + q.acum.TOT_CON_IMP, 0));
+  const deCero = (cobrado) => correr('impuesto', anio.filter(q => q.legajo !== '3' || q.dia <= DIA(8) || q.dia === DIA(11)).map(q => (q.legajo === '3' && q.dia === DIA(11)
+    ? { ...q, acum: { ...q.acum, ACM_IMPUESTO: q.acum.IMPUESTO, IMP_ANT_EMP: 0, IG_TOT_C_IM_ST: cobrado } } : q)), VUELTA).marcadas;
+  const arranco = deCero(0).filter(f => f.caso === 'volvió a entrar y la cuenta arrancó de cero');
+  assert('si volvió a entrar y la cuenta arrancó de cero, se dice y no se pone como importe todo lo retenido antes', arranco.length === 1 && arranco[0].efecto === null && /Volvió a entrar el 01\/09\/2026/.test(arranco[0].obs), deCero(0));
+  assert('si contó lo que cobró y no lo que se le retuvo, es una diferencia de retención', deCero(bruto).some(f => f.caso === 'no contó todo lo retenido antes' && f.efecto > 0), deCero(bruto));
+  const casiTodo = deCero(r2(bruto - 1000000));
+  assert('si contó casi todo lo que cobró antes de la baja, tampoco arrancó de cero', casiTodo.some(f => f.caso === 'no contó todo lo retenido antes' && f.efecto > 0) && !casiTodo.some(f => /arrancó de cero/.test(f.caso)), casiTodo);
+  const enParte = correr('impuesto', anio.filter(q => q.legajo !== '3' || q.dia <= DIA(8) || q.dia === DIA(11)).map(q => (q.legajo === '3' && q.dia === DIA(11)
+    ? { ...q, acum: { ...q.acum, ACM_IMPUESTO: q.acum.IMPUESTO, IMP_ANT_EMP: 0, IG_TOT_C_IM_ST: 0, BASE_ANT_EMP: 1000000 } } : q)), VUELTA).marcadas;
+  assert('si contó una parte de lo que cobró antes de la baja, no arrancó de cero: lo retenido que falta sale con importe', enParte.some(f => f.caso === 'no contó todo lo retenido antes' && f.efecto > 0) && !enParte.some(f => /arrancó de cero/.test(f.caso)), enParte);
+  // Se fue después de un solo pago y ya cobró más desde que volvió que antes de irse.
+  const PRONTO = { altas: { 3: '2026-02-01' }, cambio: t => ({ ...t, fases_alta: [{ ID_EMPLEADO: '3', FEC_ALTA_EMPLEADO: '2020-01-01 00:00:00', FEC_BAJA: '2026-01-31 00:00:00', FEC_ANTIGUEDAD: '' }, ...t.fases_alta] }) };
+  const delTres = anio.filter(q => q.legajo === '3'), deEnero = delTres.find(q => q.dia === DIA(1)).acum;
+  const largo = correr('impuesto', anio.map(q => (q.legajo === '3' && q.dia > DIA(1) ? { ...q, acum: { ...q.acum, IMP_ANT_EMP: 0, IG_TOT_C_IM_ST: q.acum.IG_TOT_C_IM_ST - deEnero.TOT_CON_IMP, ACM_IMPUESTO: r2(q.acum.ACM_IMPUESTO - deEnero.IMPUESTO) } } : q)), PRONTO).marcadas;
+  assert('también si se fue después de un solo pago y desde que volvió ya cobró más que antes', largo.some(f => f.caso === 'volvió a entrar y la cuenta arrancó de cero') && !largo.some(f => f.caso === 'no contó todo lo retenido antes'), largo);
   // La indumentaria y el seguro mixto se llaman distinto según la base.
   for (const [columna, nombre] of [['IG_INDUMEN', 'indumentaria'], ['IG_INDUMENTARIA', 'indumentaria'], ['IG_SEGURO_MIXT', 'seguro mixto'], ['IG_SEGURO_MIXTO', 'seguro mixto']]) {
     const conDed = nov().map(q => { const c = mes(q.legajo, 11, { seguro: 300000 }).acum; return { ...q, acum: { ...c, IG_SEGURO_REMUN: 0, [columna]: c.IG_SEGURO_REMUN } }; });

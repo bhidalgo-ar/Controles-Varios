@@ -130,7 +130,7 @@ const TABLAS = {
     'LIC. MATERNIDAD', 'Permiso gremial', 'Dia de mudanza', 'Suspension', 'Lic por duelo', 'Donacion de sangre', 'Excedencia', 'Inasistencias', 'Nacimiento hijo']) {
     assert(`ausencia por el nombre: "${n}"`, nombreEsAusencia(n));
   }
-  for (const n of ['Vacaciones gozadas', 'Licencia por vacaciones', 'Indemnizacion por enfermedad', 'Subsidio por nacimiento', 'Sueldo basico', 'Horas extras', 'Publicidad', '']) {
+  for (const n of ['Vacaciones gozadas', 'Licencia por vacaciones', 'Indemnizacion por enfermedad', 'Subsidio por nacimiento', 'Sueldo basico', 'Horas extras', 'Publicidad', 'Precio dia de ausencia', 'Valor dia enfermedad', '']) {
     assert(`no es ausencia: "${n}"`, !nombreEsAusencia(n));
   }
   const p = armarPaquete(TABLAS);

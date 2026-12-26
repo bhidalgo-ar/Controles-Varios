@@ -6328,6 +6328,26 @@ veces si es el mismo importe que viene como de otro empleador.
 **Lo que se resigna:** si Meta4 cuenta dos veces lo retenido antes de un reingreso, el control no lo ve; tampoco lo veía antes. Y si toda la nómina quedó con la ART fija anterior, no sale
 como diferencia de nadie.
 
+## D-211 — Reingresos que arrancan de cero, y otros cuatro avisos de más
+
+**Fecha:** 26/12/2026 · **Decidió:** la sesión, con dos revisiones aparte; no cambia ningún criterio de liquidación.
+
+**El que volvió a entrar.** Con una baja y un alta nueva en el año, hay bases que en el primer mes hacen la cuenta de Ganancias desde cero y recién después cargan lo anterior como de otro empleador. El
+control ponía como diferencia todo lo retenido antes de la baja, que puede ser cientos de millones, y decía que se había vuelto a retener. No es así: tampoco contó lo que cobró, y el
+impuesto que falta o sobra sale del año junto. Ahora se dice qué pasó, sin importe. Vale sólo si el acumulado no pasa de lo cobrado desde que volvió; si contó una parte de lo
+anterior, sale la diferencia con importe, como antes.
+
+**Dos liquidaciones con la misma fecha de Ganancias en el primer mes de los archivos.** Sin los meses anteriores no se sabe si se calculó primero la mensual o el bono, así que valen las dos lecturas. Si
+los acumulados muestran que una ya cuenta lo que retuvo la otra, el orden se conoce y se controla. **Lo que se resigna:** si las dos parten del mismo acumulado y una se perdió de verdad, no se ve
+con esos archivos; con los del año entero, sí.
+
+**A mes vencido, por legajo.** Lo decide el primer mes de cada uno. Si tiene un mes solo, o en ése tuvo un pago de cada tipo, la mayoría de la empresa.
+
+**Nombres de concepto.** «Precio …» y «Valor …» no son una ausencia aunque nombren una. El adicional por trabajar el fin de semana depende de si se trabajó, como un feriado. Los que dicen sólo «Bonif. fin de
+semana» se siguen esperando: por el nombre no se sabe si son fijos.
+
+---
+
 ## D-208 — Ganancias: el aporte sobre el SAC que un pago posterior vuelve a guardar
 
 **Fecha:** 25/12/2026 · **Decidió:** la sesión; no cambia ningún criterio de liquidación.

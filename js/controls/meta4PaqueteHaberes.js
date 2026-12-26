@@ -559,7 +559,7 @@ export function calcularSac(p, period, notasBase = []) {
  * habitual), feriados, suspensiones, licencias, SAC, anticipos de sueldo, retroactivos y
  * los descuentos que restan dentro de los haberes.
  */
-const NO_ES_HABITUAL = /\b(horas?|hs)\b.*\b(50|100|200)\b|horas? extra|\bhs ?extra|suplementari|esfuerzo extraord|sobretiempo|vacacion|enfermedad|accidente|\bart\b(?! ?\d)|feriad|franco|horas? caida|suspen|\bsusp\b|\b223\b|licencia|excedencia|(?<!sala )matern|\bs ?a ?c\b|aguinald|anticip(?!\w* (de )?(comision|paritari|suma))|retroact|\bajuste|^dto|descuento|dias no trab|inasist|ausen|redondeo/;
+const NO_ES_HABITUAL = /\b(horas?|hs)\b.*\b(50|100|200)\b|horas? extra|\bhs ?extra|suplementari|esfuerzo extraord|sobretiempo|vacacion|enfermedad|accidente|\bart\b(?! ?\d)|feriad|\btrab\w* fin (de )?sem|franco|horas? caida|suspen|\bsusp\b|\b223\b|licencia|excedencia|(?<!sala )matern|\bs ?a ?c\b|aguinald|anticip(?!\w* (de )?(comision|paritari|suma))|retroact|\bajuste|^dto|descuento|dias no trab|inasist|ausen|redondeo/;
 /** El premio por presentismo se pierde con una ausencia: no es un olvido. */
 const DEPENDE_DE_ASISTIR = /\bpresent|asist|puntual/;
 /** Lo que depende de lo que se trabajó o se vendió en el mes: puede no haber correspondido. */
