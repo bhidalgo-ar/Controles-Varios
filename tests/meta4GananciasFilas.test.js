@@ -334,6 +334,14 @@ const nov = (cambios = {}) => TODOS.map(l => mes(l, 11, ...(cambios[l] || [])));
   assert('y si la retención está mal la marca igual', correr('impuesto', aparte(7000)).marcadas.map(f => f.legajo).join() === '3', correr('impuesto', aparte(7000)).res.filas);
   const anual = aparte(0).map(q => (q.legajo === '3' && q.dia === DIA(11) ? { ...q, acum: { ...q.acum, ACM_IMPUESTO: r2(q.acum.ACM_IMPUESTO + 40000) } } : q));
   assert('en esa base, un pago que ya lo trae adentro no lo suma dos veces', !correr('impuesto', anual).marcadas.length, correr('impuesto', anual).res.filas);
+  // Un reingreso: lo que se le retuvo en el período anterior viene también como de otro empleo.
+  const VUELTA = { altas: { 3: '2026-09-01' }, cambio: t => ({ ...t, fases_alta: [{ ID_EMPLEADO: '3', FEC_ALTA_EMPLEADO: '2020-01-01 00:00:00', FEC_BAJA: '2026-08-31 00:00:00', FEC_ANTIGUEDAD: '' }, ...t.fases_alta] }) };
+  const hastaAgosto = r2(anio.filter(q => q.legajo === '3' && q.dia <= DIA(8)).reduce((a, q) => a + q.acum.IMPUESTO, 0));
+  const reingreso = (anterior, deMas = 0, desdeMes = 1) => correr('impuesto', anio.filter(q => q.dia >= DIA(desdeMes)).map(q => (q.legajo === '3' && q.dia >= DIA(9) ? { ...q, acum: { ...q.acum, IMP_ANT_EMP: anterior, IMPUESTO: r2(q.acum.IMPUESTO + (q.dia === DIA(11) ? deMas : 0)) } } : q)), VUELTA);
+  for (const m of [1, 5]) assert(`lo retenido antes de la baja no se cuenta dos veces en un reingreso, con los archivos desde el mes ${m}`, !reingreso(hastaAgosto, 0, m).marcadas.length, reingreso(hastaAgosto, 0, m).res.filas);
+  const noConto = reingreso(hastaAgosto, 100000).marcadas;
+  assert('si el reingreso no contó algo que le retuvieron, se marca', noConto.length === 1 && noConto[0].caso === 'no contó todo lo retenido antes' && noConto[0].efecto === 100000, noConto);
+  assert('si lo de otro empleo no es justo lo de antes de la baja, puede ser de otro lado: se marca', reingreso(hastaAgosto + 50000).marcadas.length === 1, reingreso(hastaAgosto + 50000).marcadas);
   // La indumentaria y el seguro mixto se llaman distinto según la base.
   for (const [columna, nombre] of [['IG_INDUMEN', 'indumentaria'], ['IG_INDUMENTARIA', 'indumentaria'], ['IG_SEGURO_MIXT', 'seguro mixto'], ['IG_SEGURO_MIXTO', 'seguro mixto']]) {
     const conDed = nov().map(q => { const c = mes(q.legajo, 11, { seguro: 300000 }).acum; return { ...q, acum: { ...c, IG_SEGURO_REMUN: 0, [columna]: c.IG_SEGURO_REMUN } }; });
@@ -381,6 +389,25 @@ const nov = (cambios = {}) => TODOS.map(l => mes(l, 11, ...(cambios[l] || [])));
   const enero = correr('variaciones', anio(1), { period: '2026-01' });
   assert('en enero no corre, y dice por qué', enero.estado.estado === 'no_puede' && /primer mes del año/.test(enero.estado.motivos.join()), enero.estado);
   assert('sin meses anteriores del año tampoco', /ningún mes anterior/.test(correr('variaciones', nov()).estado.motivos.join()));
+}
+// ── Las percepciones que declaró en el F.572 ────────────────────────────────
+{
+  const [antes, dic] = [11, 12].map(m => mes('3', m)), determinado = dic.acum.IMPUESTO_TOTAL, retenido = antes.acum.ACM_IMPUESTO;
+  const fila = (v, x = {}) => ({ ID_EMPLEADO: '3', ANIO: '2026', FEC_PROCESO: '2026-12-16 10:00:00', FEC_ULT_PRES: '2026-12-10 00:00:00', TOT_OTRAS_RET: v, ...x });
+  /** Al 3 el sistema le descontó `p` de percepciones en diciembre: `declaro` son las filas importadas y `retuvo`, lo que le retuvo el sistema. */
+  const dePercepciones = (p, declaro, retuvo = r2(determinado - retenido - p)) => correr('impuesto', TODOS.flatMap(l => [mes(l, 11), l === '3' ? { ...dic, acum: { ...dic.acum, IMPUESTO: retuvo, ACM_IMPUESTO: r2(retenido + retuvo), IG_DEB_CRED_BAN: p } } : mes(l, 12)]),
+    { period: '2026-12', cambio: t => ({ ...t, ...(declaro ? { siradig_retenciones: declaro } : {}) }) });
+  const bien = dePercepciones(100000, [fila('100000.00')]);
+  assert('las percepciones declaradas que descontó en diciembre no son una diferencia, y se dice', !bien.marcadas.length && /A 1 legajo se le descontaron del impuesto las percepciones declaradas en el F\.572.*: 3, 100\.000,00\./.test(bien.res.notas.join('\n')), [bien.marcadas, bien.res.notas]);
+  const piso = dePercepciones(determinado, [fila(String(determinado + 5000))]);
+  assert('entran hasta el impuesto determinado: no devuelve más de lo que retuvo', !piso.marcadas.length && piso.res.notas.some(n => / de .*hasta el impuesto determinado: 3, .* de /.test(n)), [piso.marcadas, piso.res.notas]);
+  const una = (r, texto) => r.marcadas.length === 1 && r.marcadas[0].legajo === '3' && r.marcadas[0].paso === 'Retención del mes' && texto.test(r.marcadas[0].obs);
+  const otro = dePercepciones(100000, [fila('30000.00')]);
+  assert('si descontó otro importe que el declarado se marca, con los dos', una(otro, /declaró percepciones por 30\.000,00, y con ellas la cuenta tampoco cierra: el sistema descontó 100\.000,00/), otro.marcadas);
+  assert('si no declaró ninguna también', una(dePercepciones(100000, [fila('0.00')]), /no figuran percepciones: el sistema descontó 100\.000,00/), dePercepciones(100000, [fila('0.00')]).marcadas);
+  assert('sin la tabla no se sabe, y no se da por bueno', una(dePercepciones(100000), /No se sabe si declaró percepciones/), dePercepciones(100000).marcadas);
+  assert('vale la última importación del año', !dePercepciones(100000, [fila('30000.00', { FEC_PROCESO: '2026-09-01 10:00:00' }), fila('100000.00'), fila('7.00', { ANIO: '2025', FEC_PROCESO: '2027-01-05 10:00:00' })]).marcadas.length);
+  assert('un error de otro importe se marca igual y dice cuánto declaró', una(dePercepciones(0, [fila('100000.00')], r2(determinado - retenido - 250000)), /declaró percepciones por 100\.000,00, y con ellas la cuenta tampoco cierra\./));
 }
 // ── A mes vencido: el pago de diciembre es de enero del año que viene ───────
 {

@@ -6304,6 +6304,30 @@ otras del mes siguiente, se ven sólo al controlar el primero.
 
 ---
 
+## D-210 — Seis avisos de más con un cliente de casi 8.000 legajos
+
+**Fecha:** 26/12/2026 · **Decidió:** la sesión, con una revisión aparte; no cambia ningún criterio de liquidación.
+
+**El aporte sobre el SAC estimado.** Hay bases en las que a los fuera de convenio Meta4 les deduce ese aporte estimado, un poco cada mes (4989), y el real recién en la
+liquidación anual. «Liquidado contra tomado» los marcaba en el mes del SAC. Ahora no, si el estimado alcanza y ninguna parte se tomó además con el recibo. En una final tiene que
+estar el real. Que la base haya restado el estimado lo dice «el impuesto recalculado», no este control: la nota lo aclara y nombra a los legajos.
+
+**Los días de descuento del SAC pagado aparte.** Esa paga y la mensual graban las dos los días de ausencia del mes (580), y se sumaban. Se cuentan una vez. Si no dicen lo mismo valen
+los de la que trae más: una licencia cargada tarde puede venir en una sola. La primera versión tomaba siempre la mensual, y la revisión mostró un caso real que salía «de menos» y
+era de más. Los que no coinciden se nombran aunque cierren.
+
+**«Art 35» es un artículo del convenio.** Un porcentaje con «Art» y un número en el nombre no se toma como alícuota de la ART, salvo que el nombre diga contribución o lo use la fórmula de
+una contribución o de la ART. La ART fija pagada en partes se suma por mes de imputación y se compara con lo cargado para el mismo concepto.
+
+**Lo remunerativo que tiene su propio total.** Si las fórmulas de los aportes suman un total más y lo liquidado lo prueba, entra en la base de «Aportes con tope». El tope bajado por días de
+suspensión o de ausencia se sigue marcando, y el texto dice a cuántos días lo bajó Meta4.
+
+**Percepciones y reingresos en el impuesto recalculado.** Las percepciones declaradas en el F.572 se restan sólo si con eso la retención cierra justa. Lo retenido antes de una baja no se cuenta dos
+veces si es el mismo importe que viene como de otro empleador.
+
+**Lo que se resigna:** si Meta4 cuenta dos veces lo retenido antes de un reingreso, el control no lo ve; tampoco lo veía antes. Y si toda la nómina quedó con la ART fija anterior, no sale
+como diferencia de nadie.
+
 ## D-208 — Ganancias: el aporte sobre el SAC que un pago posterior vuelve a guardar
 
 **Fecha:** 25/12/2026 · **Decidió:** la sesión; no cambia ningún criterio de liquidación.

@@ -1669,6 +1669,20 @@ Contribuciones y Ganancias marcaban a toda la nómina de un cliente nuevo para l
 porcentaje cambió en julio y la diferencia se pagó en otra corrida; y cuatro corridas del año ajustan sólo contribuciones, sin pagarle a nadie.
 Contribuciones pasa de más de 600 marcados por mes (julio aparte) a entre 0 y 22; Variaciones de abril, de 583 a 61. De paso, Lowsedo en diciembre pasa de 12 a 0 y DLA en abril de 19 a 4.
 
+### 15.26 Un cliente de casi 8.000 legajos (26/12/2026)
+
+Los criterios están en D-210. Verificado con octubre a diciembre de 2026 de ese cliente (un recorte de 107 legajos) y con 176 meses de los otros 17. La revisión metió errores a propósito en el
+recorte (aporte real y estimado juntos, estimado cien veces menor, días de más pagados, ART fija en cero): se marcan todos menos el estimado que la base no restó, que lo ve «el impuesto recalculado» cuando puede
+comparar.
+
+| Control | Antes | Ahora, en los 176 meses |
+| --- | --- | --- |
+| Contribuciones | 1.663 | 1.649: 12 decían que no había ART fija cargada y sí había, 2 eran la ART fija de dos meses |
+| Ganancias, liquidado contra tomado | 1.001 | 975: 13 legajos con el aporte sobre el SAC estimado |
+| SAC, Aportes con tope, el impuesto recalculado | 230, 402 y 1.107 | igual |
+
+**Sin verificar:** si el tope tiene que bajar por los días de suspensión o de ausencia es criterio de H&A, y por eso se sigue marcando.
+
 ## 16. Ganancias: lo liquidado contra lo tomado (25/12/2026)
 
 Control `m4p_ganancias`, el mismo que con Axton (`importador-paquete-axton.md` §6 bis): mismas columnas, misma pantalla y otra cuenta (D-187). Vive en

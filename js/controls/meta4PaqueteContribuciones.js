@@ -72,7 +72,12 @@ const MAX_ILEGIBLES = 10;
 
 // Conceptos que se reconocen por el nombre (los mismos patrones del script).
 const ALICUOTA_RE = /^\s*%|porcentaje|^porc/i;
-const CONTRIB_RE = /patronal|a\.?\s?r\.?\s?t\b|sindic|empleo|anssal|obra soc|jubilac|19032|23660|casfec|art\.? ?44|solid/i;
+const CONTRIB_RE = /patronal|sindic|empleo|anssal|obra soc|jubilac|19032|23660|casfec|art\.? ?44|solid/i;
+const ART_RE = /a\.?\s?r\.?\s?t\b/i;
+// "Art" y un número es un artículo del convenio o de una ley, no la aseguradora: "Porc remunerac variable Art 35" es un haber.
+// "A.R.T.", "ART 27348" (la ley de riesgos del trabajo) y "ART 1,5 %" sí son la aseguradora.
+const ARTICULO_RE = /\bart\.?\s*(?:n?[°º]\s*)?\d{1,3}(?!\d|[.,]?\d*\s*%)/gi;
+const NOMBRE_CONTRIBUCION_RE = /\bcont(?:r|rib\w*)?\b|(?<!\b(?:con|sin) )\baporte|patronal|sindic|solid/i;
 const FIJO_RE = /seguro\s+(de\s+)?vida\s+oblig|^\s*seguro\s+obligatorio\s*$|art\s+fijo|^aporte\s+a\.?r\.?t\.?\s*$/i;
 // "Seguro Obligatorio" a secas (AYSA) es el de vida; el nombre va entero para no tomar su precio ni otros seguros.
 const SCVO_RE = /seguro\s+(de\s+)?vida\s+oblig|^\s*seguro\s+obligatorio\s*$/i;
@@ -215,6 +220,16 @@ function moda(porLeg) {
   for (const v of porLeg.values()) cuenta.set(v, (cuenta.get(v) || 0) + 1);
   const [valor, n] = maxPrimero(cuenta.entries(), x => x[1]);
   return { valor, parte: n / porLeg.size };
+}
+/**
+ * ¿El porcentaje es de una contribución? Por su nombre; el que sólo dice un artículo, si el nombre dice que es una contribución
+ * ("Porc. Cont. ART 3") o si lo usa la fórmula de una (`deContribucion`). Si no, 'articulo': no se mira y se dice en una nota.
+ */
+export function tipoDePorcentaje(nombre, deContribucion = () => false) {
+  if (!ALICUOTA_RE.test(nombre) || /reduc/i.test(nombre)) return null;
+  if (CONTRIB_RE.test(nombre) || ART_RE.test(nombre.replace(ARTICULO_RE, ' '))) return 'alicuota';
+  if (!ART_RE.test(nombre)) return null;
+  return NOMBRE_CONTRIBUCION_RE.test(nombre) || deContribucion() ? 'alicuota' : 'articulo';
 }
 const agregar = (mapa, k, v) => { if (!mapa.has(k)) mapa.set(k, []); mapa.get(k).push(v); };
 const sumarSet = (mapa, k, v) => { if (!mapa.has(k)) mapa.set(k, new Set()); mapa.get(k).add(v); };
@@ -715,8 +730,14 @@ export function calcularContribuciones(p, period, notasBase = [], { axton = fals
   // ── 1. Valor de cada porcentaje o fijo por legajo y mes de imputación: el de
   //       la última paga del mes con valor.
   const valMes = new Map();              // 'concepto|mes' → Map(legajo → valor)
-  const tipoDe = new Map();              // concepto → 'alicuota' | 'fijo' | null
-  const enPartes = new Map();            // 'concepto|mes|legajo' → { imput, suma }: todo lo imputado al mes
+  const tipoDe = new Map();              // concepto → 'alicuota' | 'fijo' | 'articulo' (no se mira) | null
+  let textos = null;
+  const usadoEnContribucion = (i) => {
+    textos ||= textosDeFormulas(p);
+    const lo = new RegExp(`[#@]${i}(?!\\d)`);
+    return [...textos].some(([id, t]) => id !== i && lo.test(t) && (NOMBRE_CONTRIBUCION_RE.test(b.nombre(id)) || ART_RE.test(b.nombre(id).replace(ARTICULO_RE, ' '))));
+  };
+  const enPartes = new Map();            // 'concepto|mes|legajo' → { imput, suma, porImput }: todo lo imputado al mes, y por fecha de imputación
   const alCierre = new Set();            // 'concepto|mes|legajo' del mes anterior pagado antes de que cerrara
   const conPaga = new Set();             // legajos con pagas imputadas al mes
   let hayMesAnterior = false;
@@ -729,8 +750,7 @@ export function calcularContribuciones(p, period, notasBase = [], { axton = fals
     for (const [i, v] of b.valores(k)) {
       if (!v) continue;
       if (!tipoDe.has(i)) {
-        const n = b.nombre(i);
-        tipoDe.set(i, ALICUOTA_RE.test(n) && CONTRIB_RE.test(n) && !n.toLowerCase().includes('reduc') ? 'alicuota' : FIJO_RE.test(n) ? 'fijo' : null);
+        tipoDe.set(i, tipoDePorcentaje(b.nombre(i), () => usadoEnContribucion(i)) || (FIJO_RE.test(b.nombre(i)) ? 'fijo' : null));
       }
       if (!tipoDe.get(i)) continue;
       const kk = `${i}|${mes}`;
@@ -740,11 +760,18 @@ export function calcularContribuciones(p, period, notasBase = [], { axton = fals
       if (mes === pa && k.pago.slice(0, 7) <= pa) alCierre.add(`${kk}|${k.leg}`);
       valMes.get(kk).set(k.leg, v);
       if (tipoDe.get(i) === 'fijo') {
-        enPartes.set(`${kk}|${k.leg}`, { imput: k.imput, suma: exacto(v + (enPartes.get(`${kk}|${k.leg}`)?.suma || 0)) });
+        const x = enPartes.get(`${kk}|${k.leg}`);
+        enPartes.set(`${kk}|${k.leg}`, { imput: k.imput, suma: exacto(v + (x?.suma || 0)), porImput: { ...x?.porImput, [k.imput]: exacto(v + (x?.porImput[k.imput] || 0)) } });
       }
     }
   }
-  const usados = [...tipoDe].filter(([, t]) => t).map(([i]) => i).sort(porNumero);
+  const usados = [...tipoDe].filter(([, t]) => t && t !== 'articulo').map(([i]) => i).sort(porNumero);
+  const articulos = [...tipoDe].filter(([, t]) => t === 'articulo').map(([i]) => i).sort(porNumero).map(i => {
+    const act = valMes.get(`${i}|${period}`) || new Map(), ant = valMes.get(`${i}|${pa}`) || new Map();
+    const cambian = [...act].filter(([l, v]) => ant.has(l) && ant.get(l) !== v).length;
+    return `${conNombre(i)}, que cambió en ${plural(cambian, 'legajo', 'legajos')}`;
+  });
+  if (articulos.length) notas.push(`No se toman como alícuota de la ART porque «Art» y un número es un artículo del convenio, y ${tablaUsable(p, 'formulas_vigentes') ? 'la fórmula de ninguna contribución los usa' : 'el nombre no dice que sean de una contribución (el paquete no trae las fórmulas para confirmarlo)'}: ${articulos.join('; ')}.`);
   if (!hayMesAnterior) notas.push(`El paquete no trae pagas imputadas a ${pa}: no se pueden ver los cambios de un mes al otro.`);
   if (!usados.length) {
     notas.push('La base no guarda porcentajes ni fijos de contribuciones reconocibles por el nombre (porcentajes de contribuciones, ART fija, seguro de vida obligatorio): el control no tuvo nada que comparar.');
@@ -773,7 +800,8 @@ export function calcularContribuciones(p, period, notasBase = [], { axton = fals
   /**
    * ¿El concepto sólo repite o suma otros que se liquidaron en el mes y que este control ya mira aparte? Sumarlo
    * contaría dos veces, o compararía la ART variable contra el valor de la fija (Bonafide: "Total ART Fijo" es
-   * "ACABA(#6093)"). El que copia el valor cargado en la tabla (6050 = 6049) no es una copia: es el que se controla.
+   * "ACABA(#6093)"). El que copia el valor cargado en la tabla (6050 = 6049) no es una copia: es el que se controla. Sí lo es el que
+   * repite una ART fija liquidada, aunque el valor esté cargado con el número de ésta (Toyota: 8850 = 6050).
    */
   const tVar = buscar(nomTab, T_ART_VARIABLE_RE);
   const conFormulaArt = armarFormulas(p).sobre(new Set(tVar));
@@ -781,7 +809,7 @@ export function calcularContribuciones(p, period, notasBase = [], { axton = fals
     || (!T_ART_FIJA_RE.test(b.nombre(c)) && (R_ART_FIJA_RE.test(b.nombre(c)) || SCVO_RE.test(b.nombre(c))));
   const esCopia = (i) => {
     const de = formasArt.get(i)?.repite || [];
-    return de.length > 0 && de.every(c => c !== i && !formasArt.get(c)?.repite.includes(i) && !tab.has(c) && b.liquidadoEnMes.has(c) && miradoAparte(c));
+    return de.length > 0 && de.every(c => c !== i && !formasArt.get(c)?.repite.includes(i) && (!tab.has(c) || R_ART_FIJA_RE.test(b.nombre(c))) && b.liquidadoEnMes.has(c) && miradoAparte(c));
   };
   // En la ART variable, sumarlo hace que ninguna paga cierre con el porcentaje cargado y tapa al mal liquidado (D-184).
   const rVar = varPorNombre.filter(i => !esCopia(i));
@@ -803,15 +831,20 @@ export function calcularContribuciones(p, period, notasBase = [], { axton = fals
     return empresaCache.get(k);
   };
   const vigente = (tcods, leg, f) => valorVigente(tcods.flatMap(i => tab.get(i) || []), empresaDe(leg, f), f);
-  const conceptosTabla = (i) => (x.rFijo.includes(i) ? x.tFijo : x.rScvo.includes(i) ? x.tScvo : tab.has(i) ? [i] : []);
+  // El valor puede estar cargado con el número del mismo concepto que se liquida (Toyota: 6050) y no en uno aparte (6049).
+  const enTablaAparte = (i) => (x.rFijo.includes(i) ? x.tFijo : x.rScvo.includes(i) ? x.tScvo : []);
+  const conceptosTabla = (i) => (enTablaAparte(i).length ? enTablaAparte(i) : tab.has(i) ? [i] : []);
 
   // Un fijo pagado en dos partes (1.624 en marzo y el ajuste de 13 en abril, imputado a marzo) vale la suma, si es la
-  // suma lo que está cargado en Meta4. Con la última paga sola parecía que el legajo había bajado a 13.
-  for (const [k, { imput, suma }] of enPartes) {
+  // suma lo que está cargado en Meta4. Con la última paga sola parecía que el legajo había bajado a 13. Si en el mes hubo otra
+  // paga con su propio fijo (un anticipo de vacaciones), las partes son las imputadas a la misma fecha.
+  for (const [k, { imput, suma, porImput }] of enPartes) {
     const [i, mes, l] = k.split('|');
-    const v = valMes.get(`${i}|${mes}`).get(l);
-    const t = Math.abs(suma - v) > TOL && conceptosTabla(i).length ? vigente(conceptosTabla(i), l, imput) : null;
-    if (t && Math.abs(exacto(t.valor - suma)) <= TOL && Math.abs(exacto(t.valor - v)) > TOL) valMes.get(`${i}|${mes}`).set(l, suma);
+    const v = valMes.get(`${i}|${mes}`).get(l), sumas = [suma, porImput[imput]].filter(y => Math.abs(y - v) > TOL);
+    const t = sumas.length && conceptosTabla(i).length ? vigente(conceptosTabla(i), l, imput) : null;
+    if (!t || Math.abs(exacto(t.valor - v)) <= TOL) continue;
+    const cierra = sumas.find(y => Math.abs(exacto(t.valor - y)) <= TOL);
+    if (cierra !== undefined) valMes.get(`${i}|${mes}`).set(l, cierra);
   }
 
   // ── 1 (sigue). Cambios de un mes al otro.
@@ -859,7 +892,8 @@ export function calcularContribuciones(p, period, notasBase = [], { axton = fals
     }
     resumenConc.push(`${b.nombre(i)} ${fmt(mAct)}`);
     // Lo cargado en Meta4 para la empresa de cada legajo.
-    const tcods = conceptosTabla(i), suTabla = (l) => (tcods.length ? vigente(tcods, l, b.fin)?.valor ?? null : null);
+    const tcods = conceptosTabla(i), deSuNumero = !esPorcentaje && tcods.length > 0 && !enTablaAparte(i).length;
+    const suTabla = (l) => (tcods.length ? vigente(tcods, l, b.fin)?.valor ?? null : null);
     const confirma = (l, v) => { const t = suTabla(l); return t !== null && Math.abs(exacto(t - v)) <= TOL; };
     // El cambio está cargado en Meta4, pero para la empresa de éstos hay cargado otro valor: con legajo si son pocos, y si no en un aviso.
     const otroCargado = (ls, desde, hasta) => {
@@ -933,19 +967,30 @@ export function calcularContribuciones(p, period, notasBase = [], { axton = fals
         { ...base, quien: `${plural(deBloque.size, 'legajo', 'legajos')} · ${nom}`, clave: `bloque-${i}` });
       if (!ok) fueraDeLegajo.push(`${nom} pasó ${grupos.map(g => g.texto).join(' y ')}: ${tcods.length ? 'lo cargado en Meta4 no lo confirma' : 'no hay valor cargado en Meta4 para confirmarlo'}`);
     }
+    // Al que el mes anterior le ajustaron el fijo hasta el valor cargado para ese mes, y ahora tiene el cargado para éste, no le cambió
+    // nada más que al resto (Toyota: 1.935 de octubre más el ajuste de 36, y 2.010 en noviembre).
+    const veniaDelCargado = (l) => !esPorcentaje && tcods.length > 0 && Math.abs(exacto((vigente(tcods, l, enPartes.get(`${i}|${pa}|${l}`).imput)?.valor ?? NaN) - ant.get(l))) <= TOL;
+    const paso = cambioGeneral || alVigente.size > 0;
+    let delCargadoAlCargado = 0;
+    const dice = (l) => (deSuNumero && suTabla(l) !== null ? `; lo cargado en Meta4 para el mes es ${fmt(suTabla(l))}` : '');
     for (const [l, v] of [...act].sort((y, z) => porLegajo(y[0], z[0]))) {
       if (ant.has(l) && ant.get(l) !== v) {
         if (cambioGeneral && ant.get(l) === mAnt && v === mAct) continue;
         if (alVigente.has(l) || deBloque.has(l)) continue;
-        h(l, 'revisar', `${nom}: ${fmt(ant.get(l))} el mes anterior y ${fmt(v)} este mes${v !== mAct ? '' : ' (ahora igual que el resto)'}.`,
+        if (paso && v === mAct && confirma(l, v) && veniaDelCargado(l)) { delCargadoAlCargado++; continue; }
+        h(l, 'revisar', `${nom}: ${fmt(ant.get(l))} el mes anterior y ${fmt(v)} este mes${v !== mAct ? dice(l) : ' (ahora igual que el resto)'}.`,
           { ...base, liquidado: esPorcentaje ? null : centavos(v), esperado: esPorcentaje ? null : centavos(ant.get(l)) });
       } else if (!ant.has(l) && mAct !== null && sAct >= MODA_MINIMA && v !== mAct && act.size > 1) {
         h(l, 'revisar', `${nom}: entra este mes con ${fmt(v)} y el resto tiene ${fmt(mAct)}.`,
           { ...base, liquidado: esPorcentaje ? null : centavos(v), esperado: esPorcentaje ? null : centavos(mAct) });
+      } else if (deSuNumero && paso && ant.has(l) && v !== mAct && confirma(l, mAct)) {
+        // El valor de la paga no se compara contra la tabla cuando está cargado con el número del mismo concepto: se dice acá.
+        h(l, 'revisar', `${nom}: sigue en ${fmt(v)} y el resto pasó a ${fmt(mAct)}, que es lo cargado en Meta4 para el mes.`, { ...base, liquidado: centavos(v), esperado: centavos(mAct) });
       } else if (ant.has(l) && mAct !== null && sAct >= MODA_MINIMA && v !== mAct) {
         persistentes.push({ leg: l, concepto: i, texto: `${l} ${b.nombre(i)}: ${fmt(v)}` });
       }
     }
+    if (delCargadoAlCargado) notas.push(`${nom}: ${plural(delCargadoAlCargado, 'legajo tenía', 'legajos tenían')} el mes anterior, con los ajustes que se le imputaron, el valor que Meta4 tiene cargado para ese mes, y ahora ${delCargadoAlCargado === 1 ? 'tiene' : 'tienen'} el de éste: no se ${delCargadoAlCargado === 1 ? 'marca' : 'marcan'}.`);
     if (alVigente.size) {
       const grupos = [...pasaron].sort((y, z) => z[1].length - y[1].length).map(([desde, ls]) => `${fmt(desde)} (${plural(ls.length, 'legajo', 'legajos')})`);
       h(null, 'explicado', `${nom} pasó a ${fmt(mAct)} este mes, que es el valor vigente cargado en Meta4. Venían de ${grupos.join(' y ')}.`,
@@ -1139,9 +1184,11 @@ function contraTablas({ p, b, x, tab, vigente, h, notasTabla: notas, parte, fuer
         notas.push(`${nombre}: no se liquida en el mes (no aplica).`);
         parte(id, nombre, 'no_aplica', 'no se liquida en el mes');
       } else {
-        notas.push(`${nombre}: se liquida y no está en los valores cargados en Meta4: no se recalculó.`);
-        parte(id, nombre, 'no_corrio', 'no está en los valores cargados en Meta4');
-        fueraDeLegajo.push(`${nombre}: se liquidó y no se pudo recalcular (no está en los valores cargados en Meta4)`);
+        const mismos = rcods.filter(i => tab.has(i));
+        const porQue = mismos.length ? `en los valores de Meta4 está con el número del mismo concepto que se liquida (${mismos.join(', ')}), que se mira sólo en los cambios de un mes al otro` : 'no está en los valores cargados en Meta4';
+        notas.push(`${nombre}: se liquida y ${porQue}: no se recalculó.`);
+        parte(id, nombre, 'no_corrio', porQue);
+        fueraDeLegajo.push(`${nombre}: se liquidó y no se pudo recalcular (${porQue})`);
       }
       return;
     }

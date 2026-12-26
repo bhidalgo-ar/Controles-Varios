@@ -7,6 +7,16 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(paquete-meta4): seis avisos de más que aparecieron con un cliente de casi 8.000 legajos — 2026-12-26
+
+Con 176 meses reales de otros 17 clientes, Contribuciones baja de 1.663 avisos a 1.649 y Ganancias de 1.001 a 975; el resto da igual (D-210).
+
+- **Ganancias, liquidado contra tomado:** no marca a los fuera de convenio a los que Meta4 les deduce estimado el aporte sobre el SAC. Una nota los nombra.
+- **Ganancias, el impuesto recalculado:** resta las percepciones declaradas en el F.572 cuando con eso la retención cierra justa, y en un reingreso no cuenta dos veces lo ya retenido.
+- **SAC liquidado contra recalculado:** si el aguinaldo se pagó aparte, los días de descuento del mes se cuentan una sola vez. Si las dos pagas no dicen los mismos días, avisa.
+- **Contribuciones:** «Art 35» o «Art 34» en el nombre de un porcentaje es un artículo del convenio y no la ART. La ART fija pagada en partes se suma antes de comparar.
+- **Aportes con tope:** suma los conceptos remunerativos que tienen un total propio, y dice cuándo Meta4 bajó el tope por días no trabajados.
+
 ### fix(ganancias): contra los meses anteriores avisa en amarillo y no frena el cierre — 2026-12-25
 
 **Ganancias: contra los meses anteriores**, con el paquete de Meta4 y con el de Axton (D-209). Los legajos marcados se ven igual, con su causa posible, pero el

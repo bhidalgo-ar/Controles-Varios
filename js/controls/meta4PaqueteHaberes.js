@@ -222,6 +222,65 @@ function claveDelPago({ semestre, ajuste }, imput) {
 }
 
 /**
+ * Lo que hace falta para reconocer el SAC pagado aparte. `loPropio(entrada)`: el SAC que no es de una liquidación final, y los
+ * haberes que no son SAC (la base del SAC y lo remunerativo). `fechas`: los días en que se pagó el SAC sin los haberes del
+ * mes, porque de los que cobraron SAC ese día menos de la mitad cobró algo más. En los clientes que lo pagan con la quincena
+ * o con la mensual no hay ninguna.
+ */
+function sacAparte(p, cols) {
+  const colBase = p.colConcepto(BASE_SAC), colRem = p.colConcepto(REMUNERATIVO);
+  const loPropio = (t) => {
+    let sac = 0, egreso = 0;
+    for (const c of cols) { const v = t.cols.get(c.col) || 0; if (SAC_DE_EGRESO.includes(c.id)) egreso += v; else sac += v; }
+    const rem = colRem ? (t.cols.get(colRem) || 0) - sac - egreso : 0;
+    return { sac, haberes: Math.abs(t.cols.get(colBase) || 0) + Math.abs(rem) + Math.abs(egreso) };
+  };
+  const porFecha = new Map();            // fecha en que se pagó SAC → legajo → { sac, haberes }
+  for (const t of p.todasLasEntradas()) if (loPropio(t).sac) porFecha.set(t.pago, new Map());
+  for (const t of p.todasLasEntradas()) {
+    const dia = porFecha.get(t.pago);
+    if (!dia) continue;
+    const y = loPropio(t), x = dia.get(t.leg) || { sac: 0, haberes: 0 };
+    dia.set(t.leg, { sac: x.sac + y.sac, haberes: x.haberes + y.haberes });
+  }
+  const fechas = new Set([...porFecha].filter(([, dia]) => {
+    const conSac = [...dia.values()].filter(x => Math.abs(x.sac) > CASI_CERO);
+    return conSac.filter(x => x.haberes > TOL_PESO).length < conSac.length / 2;
+  }).map(([f]) => f));
+  return { loPropio, fechas };
+}
+
+/**
+ * Los días de descuento de aguinaldo de cada mes. Salen de las ausencias del mes y Meta4 los graba en cada paga: si el SAC
+ * se pagó aparte, esa paga y la mensual traen los mismos días y se cuentan una sola vez. Si no dicen lo mismo valen los de la
+ * que trae más: una licencia cargada tarde puede entrar en una sola (la de noviembre, en la paga del SAC). Las quincenas traen
+ * cada una los suyos, igual que una liquidación final, y se suman.
+ * `repetidos`: las pagas del SAC que repiten, con lo que decía cada una.
+ */
+function diasDeDescuento(p, entradas, sem, aparteDe) {
+  const colDto = p.colConcepto(DIAS_DESCUENTO_SAC), porMes = new Map();
+  for (const t of entradas) {
+    const imput = mesImput(t);
+    if (!colDto || imput < sem.ini || imput > sem.fin) continue;
+    if (!porMes.has(imput)) porMes.set(imput, new Map());
+    const k = `${t.pago}|${t.imput}`, { sac, haberes } = aparteDe.loPropio(t), x = porMes.get(imput).get(k) || { pago: t.pago, dias: 0, sac: 0, haberes: 0 };
+    porMes.get(imput).set(k, { pago: t.pago, dias: x.dias + (t.cols.get(colDto) || 0), sac: x.sac + sac, haberes: x.haberes + haberes });
+  }
+  const descuento = new Map(), repetidos = [];
+  for (const [mes, pagas] of porMes) {
+    const conDias = [...pagas.values()].filter(x => x.dias);
+    const aparte = conDias.filter(x => aparteDe.fechas.has(x.pago) && Math.abs(x.sac) > CASI_CERO && x.haberes <= TOL_PESO);
+    const otras = conDias.filter(x => !aparte.includes(x)), total = (xs) => xs.reduce((s, x) => s + x.dias, 0);
+    // Sin otra paga que los traiga valen los del SAC; si el SAC se pagó aparte dos veces, los de la última.
+    const delSac = aparte.filter(x => x.pago === aparte.map(y => y.pago).sort().at(-1));
+    const valen = !otras.length ? total(delSac) : !delSac.length ? total(otras) : Math.max(total(otras), total(delSac));
+    if (valen) descuento.set(mes, valen);
+    for (const x of otras.length ? aparte : aparte.filter(y => !delSac.includes(y))) repetidos.push({ pago: x.pago, dias: x.dias, otra: total(otras.length ? otras : delSac), valen });
+  }
+  return { descuento, repetidos };
+}
+
+/**
  * Recalcula el SAC de un legajo en un semestre con lo pagado hasta el mes
  * controlado, y lo compara contra el SAC que se le pagó de ese semestre.
  *
@@ -229,14 +288,14 @@ function claveDelPago({ semestre, ajuste }, imput) {
  * a 123). La remuneración de cada mes es la que guarda Meta4 como base del SAC
  * (concepto 3600), con los retroactivos sumados al mes al que se imputaron.
  */
-function recalcularSac(p, leg, sem, period, cols) {
-  const colBase = p.colConcepto(BASE_SAC), colDto = p.colConcepto(DIAS_DESCUENTO_SAC), colRem = p.colConcepto(REMUNERATIVO);
+function recalcularSac(p, leg, sem, period, cols, aparteDe) {
+  const colBase = p.colConcepto(BASE_SAC), colRem = p.colConcepto(REMUNERATIVO);
   const entradas = meses(sem.ini, period).flatMap(m => p.entradas(leg, m));
   const colsVac = VACACIONES_EN_BASE.map(id => p.colConcepto(id)).filter(Boolean);
   let pagado = 0, delMes = 0, fechaSac = '', mesEgreso = '9999-99';
   const base = [];                       // { mes, pago, v } de la base del SAC
   const remun = new Map();               // mes → total remunerativo sin SAC
-  const descuento = new Map();           // mes → días de descuento de aguinaldo
+  const { descuento, repetidos } = diasDeDescuento(p, entradas, sem, aparteDe);
   for (const t of entradas) {
     const imput = mesImput(t);
     let sac = 0;
@@ -253,7 +312,6 @@ function recalcularSac(p, leg, sem, period, cols) {
     if (imput < sem.ini || imput > sem.fin) continue;
     const b = t.cols.get(colBase) || 0;
     if (b) base.push({ mes: imput, pago: t.pago, v: b, vac: colsVac.map(c => t.cols.get(c) || 0) });
-    if (colDto && t.cols.get(colDto)) descuento.set(imput, (descuento.get(imput) || 0) + t.cols.get(colDto));
     if (colRem) remun.set(imput, (remun.get(imput) || 0) + (t.cols.get(colRem) || 0) - sac);
   }
   /** La remuneración de cada mes, con las filas que pasan la prueba. `valor`: qué se suma de cada una. */
@@ -295,7 +353,7 @@ function recalcularSac(p, leg, sem, period, cols) {
   // La liquidación final cuenta como corte sólo si después de ella siguió otra fase.
   const conCorte = sueltos.length > tramos.length && mesEgreso < sueltos.at(-1).hasta.slice(0, 7);
   return { pagado: centavos(pagado), delMes: centavos(delMes), fechaSac, egreso: '', desdeNueva: !!nueva, tramos, sueltos: conCorte ? sueltos : null,
-    antiguedad: sueltos[0]?.antiguedad || '', mejor, porMes,
+    antiguedad: sueltos[0]?.antiguedad || '', mejor, porMes, repetidos,
     remunerativo: Math.max(0, ...remun.values()), conRemun: !!colRem };
 }
 
@@ -410,6 +468,7 @@ export function calcularSac(p, period, notasBase = []) {
   const sinBase = [];
   let sinAjuste = '';
   let sinHistoria = 0, conSac = 0, porDias = 0;
+  const aparteDe = sacAparte(p, cols), diasUnaVez = new Set(), diasDistintos = new Set();   // a quiénes el SAC pagado aparte les repite los días de descuento
   const desdeNueva = new Set();            // a quiénes no se les cuentan los días de una contratación anterior sin SAC
   const conVacaciones = [0, 0, 0];         // cuántos cobraron el SAC con el plus, con las devengadas o con alguno de los dos adentro
   const evaluados = new Set();
@@ -437,10 +496,18 @@ export function calcularSac(p, period, notasBase = []) {
     for (const clave of [...claves].sort()) {
       const sem = deClave(clave);
       if (!meses(sem.ini, sem.fin < period ? sem.fin : period).every(m => p.tieneMes(m))) { if (clave === porElAjuste) sinAjuste = sem.nombre; else sinHistoria++; continue; }
-      const r = recalcularSac(p, leg, sem, period, cols);
+      const r = recalcularSac(p, leg, sem, period, cols, aparteDe);
       const v = veredictoSac({ ...r, egreso }, sem, period);
       if (clave === porElAjuste && v.caso !== FALTA_AJUSTE) continue;
       if (r.desdeNueva) desdeNueva.add(leg);
+      if (r.repetidos.length) diasUnaVez.add(leg);
+      // Si las dos pagas no dicen lo mismo, se muestra la cuenta con cada una y se nombra al legajo aunque cierre: no se puede saber cuál está bien.
+      for (const x of r.repetidos.filter(y => y.dias !== y.otra)) {
+        diasDistintos.add(leg);
+        const noUsa = x.dias === x.valen ? x.otra : x.dias;
+        v.obs = [v.obs, `La paga del SAC (${x.pago}) tiene ${cant(x.dias)} días de descuento de aguinaldo y la otra del mes ${cant(x.otra)}: la cuenta usa ${cant(x.valen)}.`
+          + (r.tramos.length === 1 ? ` Con ${cant(noUsa)} daría ${pesos((v.mejorRemun / 360) * Math.max(0, v.dias + x.valen - noUsa))}.` : '')].filter(Boolean).join(' ');
+      }
       if (v.porDias) porDias++;
       (v.conVacaciones || []).forEach((x, i) => { if (x) conVacaciones[i]++; });
       evaluados.add(leg);
@@ -464,6 +531,8 @@ export function calcularSac(p, period, notasBase = []) {
   notas.push(`SAC recalculado = mejor remuneración mensual del semestre / 360 × días (LCT, art. 121 a 123; la validación legal es de un profesional). La remuneración de cada mes es la base del SAC que guarda Meta4 (concepto ${BASE_SAC}), con los retroactivos en el mes al que se imputaron. `
     + `Si a esa base le falta sumar un concepto, este control no lo ve.`);
   notas.push(`SAC pagado: todo lo del semestre hasta el mes controlado (${nombres}). Días: de las fechas de alta y baja, con meses de 30, menos los días de descuento de aguinaldo (concepto ${DIAS_DESCUENTO_SAC}).`);
+  if (diasUnaVez.size) notas.push(`${plural(diasUnaVez.size, 'legajo cobró', 'legajos cobraron')} el SAC en una paga aparte que repite los días de descuento de aguinaldo de otra del mismo mes: se cuentan una sola vez. ${nombrar(diasUnaVez)}.`);
+  if (diasDistintos.size) notas.push(`En ${plural(diasDistintos.size, 'legajo', 'legajos')} la paga del SAC y la otra del mes no dicen los mismos días de descuento de aguinaldo. La cuenta usa los de la que trae más; fijate cuál es la correcta, aunque no salga marcado. ${nombrar(diasDistintos)}.`);
   if (porDias) notas.push(`${plural(porDias, 'legajo difiere', 'legajos difieren')} en ${TOL_DIAS_SAC} día o menos, sin tener el semestre entero, y no se ${porDias === 1 ? 'marca' : 'marcan'}: redondeo de las unidades o cómo cuenta el cliente el día de la baja.`);
   if (desdeNueva.size) notas.push(`${plural(desdeNueva.size, 'legajo empezó', 'legajos empezaron')} en el semestre una contratación nueva, con la antigüedad de cero, después de otra sin jubilación ni base de SAC (por ejemplo, una pasantía): los días se cuentan desde la nueva. ${nombrar(desdeNueva)}.`);
   if (sinAjuste) notas.push(`No se miró si quedó pendiente algún ajuste de SAC del ${sinAjuste}: el paquete no trae todos los meses.`);
