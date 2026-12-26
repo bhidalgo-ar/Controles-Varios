@@ -1683,6 +1683,20 @@ comparar.
 
 **Sin verificar:** si el tope tiene que bajar por los días de suspensión o de ausencia es criterio de H&A, y por eso se sigue marcando.
 
+### 15.27 Los primeros nueve meses del mismo cliente (26/12/2026)
+
+Los criterios están en D-211. Verificado con recortes de nueve meses de ese cliente (sin enero, abril ni mayo, todavía) y con los 176 meses de los otros 17, que no cambian en ninguno de los controles tocados.
+
+| Control | Qué marcaba de más |
+| --- | --- |
+| Ausentismo | Casi toda la nómina de enero a marzo, por «Precio día de ausencia». En el recorte de marzo, de 136 marcados a 9 |
+| Ganancias, el impuesto recalculado | Los reingresos cuya cuenta arranca de cero, con todo lo retenido antes como diferencia; y en septiembre, nueve legajos con un bono pagado dos días después de la mensual de abril |
+| Concepto habitual que falta | El adicional por trabajar el fin de semana, en junio, julio y octubre |
+
+La revisión armó a propósito un pago que no se contó, un reingreso con una parte contada y un enero con pagos de los dos tipos: los tres se marcan bien.
+
+**Sin verificar:** si en los reingresos corresponde cargar el período anterior desde el primer mes es criterio de H&A.
+
 ## 16. Ganancias: lo liquidado contra lo tomado (25/12/2026)
 
 Control `m4p_ganancias`, el mismo que con Axton (`importador-paquete-axton.md` §6 bis): mismas columnas, misma pantalla y otra cuenta (D-187). Vive en

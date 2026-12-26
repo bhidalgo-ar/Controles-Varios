@@ -153,12 +153,18 @@ export function filasDeGanancias(p, anio) {
   // El año está completo si en cada mes de pago hubo una corrida con la cuenta, desde enero (a mes vencido, desde diciembre) o desde el que
   // ingresó, hasta el anterior al pago. Uno especial de un par de legajos no alcanza, salvo que la empresa tuviera sólo esos.
   const pagoDe = (f) => f.FEC_PAGO.slice(0, 7), principales = tig.filter(f => f.TIPO_CORRIDA === 'principal'), mira = principales.length ? principales : tig;
-  const vencido = mira.filter(f => mesFiscal(f) > pagoDe(f)).length > mira.length / 2, conCorrida = new Set(principales.map(pagoDe));
+  const conCorrida = new Set(principales.map(pagoDe));
+  // Hay empresas que le pagan a mes vencido a un grupo solo: se mira el primer mes de cada uno, que es el que dice si le falta el pago de
+  // diciembre, y a la mayoría si de él hay un mes solo o si en ese mes tuvo mitad y mitad.
+  const vencidos = (fs) => fs.filter(f => mesFiscal(f) > pagoDe(f)).length, aVencido = (fs) => (vencidos(fs) === fs.length / 2 ? undefined : vencidos(fs) > fs.length / 2);
+  const deTodos = aVencido(mira) ?? false, deCadaUno = new Map();
+  for (const f of mira) deCadaUno.set(f.legajo, [...(deCadaUno.get(f.legajo) || []), f]);
+  const vencidoDe = new Map([...deCadaUno].filter(([, fs]) => new Set(fs.map(pagoDe)).size > 1).map(([l, fs]) => [l, aVencido(fs.filter(f => pagoDe(f) === fs.map(pagoDe).sort()[0]))]));
   const activos = (m) => [...p.fases.values()].filter(fs => fs.some(x => x.alta && x.alta <= `${m}-31` && (!x.baja || x.baja >= `${m}-01`))).length;
   for (const m of new Set(tig.map(pagoDe))) if (activos(m) <= LEGAJOS_DE_UNA_INDIVIDUAL) conCorrida.add(m);
   const ingreso = (l) => (p.fases.get(l) || []).filter(x => x.alta && (!x.baja || x.baja >= `${anio}-01-01`)).map(x => x.alta).sort()[0] ?? '';
   const completo = (f) => {
-    const inicio = vencido ? diciembre : `${anio}-01`, alta = ingreso(f.legajo).slice(0, 7);
+    const inicio = vencidoDe.get(f.legajo) ?? deTodos ? diciembre : `${anio}-01`, alta = ingreso(f.legajo).slice(0, 7);
     for (let m = alta > inicio ? alta : inicio; m < pagoDe(f); m = m === diciembre ? `${anio}-01` : `${anio}-${String(Number(m.slice(5)) + 1).padStart(2, '0')}`) if (!conCorrida.has(m)) return false;
     return true;
   };

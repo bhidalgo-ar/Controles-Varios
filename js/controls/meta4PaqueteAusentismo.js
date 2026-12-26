@@ -46,8 +46,8 @@ import { legajosDeFilas } from './consolidate.js';
 
 /** Novedad de ausencia: el nombre del concepto habla de alguna de estas cosas. */
 export const AUSENCIA_RE = /enferm|enf\.|falta|ausen|accid|licen|\blic\b|permiso|examen|mudanza|matern|patern|suspen|injustif|duelo|casam|nacim|inasist|donac|excedenc/i;
-/** …y no de éstas: vacaciones va por el 05; lo demás no es una ausencia. */
-export const NO_AUSENCIA_RE = /vacac|indem|subsidio/i;
+/** …y no de éstas: vacaciones va por el 05; lo demás no es una ausencia. El precio o el valor del día («Precio dia de ausencia») lo tienen todos. */
+export const NO_AUSENCIA_RE = /vacac|indem|subsidio|^\s*(precio|valor)\b/i;
 /** Pagas con la novedad en la historia para deducir con qué conceptos se liquida. */
 export const VINCULO_MIN_CASOS = 5;
 /** El concepto aparece en al menos el 90 % de las pagas con la novedad… */

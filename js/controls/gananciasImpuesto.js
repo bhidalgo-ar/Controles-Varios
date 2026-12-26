@@ -490,7 +490,17 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
     // Si la final salteó el pago anterior entero, tampoco contó sus haberes: devolver sólo lo retenido sería otro error. Vale si la
     // retención sale de la cuenta que hizo; si no, el problema es otro. Donde el sistema informa lo retenido antes puede ser un archivo viejo.
     const salteado = !final || informado || afuera === null || difiere(r.IMPUESTO_TOTAL - contaba - r.IMPUESTO) ? null : pagoSalteado(suyas, r, anio, enModo, afuera);
-    if (salteado) {
+    // El que se fue y volvió a entrar, si el sistema hizo la cuenta de cero: no contó lo retenido antes de la baja, y tampoco lo que cobró.
+    // Cuánto impuesto falta o sobra depende de todo el año junto, y no sale de lo retenido solo: se dice qué pasó, sin importe.
+    // El acumulado no pasa de lo que cobró desde que volvió, y no trae nada como de otro empleador. Si contó una parte de lo anterior, no es esto.
+    const sinLoAnterior = r.IG_TOT_C_IM_ST < previo.cobradoDespues + TOL && !difiere(r.BASE_ANT_EMP || 0) && !difiere(r.REM_ANT_EMP || 0);
+    if (!salteado && !informado && afuera !== null && previo.antesDeLaBaja > TOL && !difiere(afuera + previo.antesDeLaBaja) && sinLoAnterior) {
+      const alta = String(r.FEC_ALTA_EMPLEADO).slice(0, 10).split('-').reverse().join('/');
+      poner({ paso: 'Retención del mes', caso: 'volvió a entrar y la cuenta arrancó de cero',
+        obs: `Volvió a entrar el ${alta} y el sistema hizo la cuenta como si fuera nuevo: no contó lo que cobró en el año antes de la baja, ni ${previo.empatan ? 'lo que' : `los ${pesos(previo.antesDeLaBaja)} que`} se le ${previo.empatan ? 'había' : 'habían'} retenido. En el mes se ${retenido < 0 ? 'devolvió' : 'retuvo'} ${pesos(Math.abs(retenido))}. Fijate si falta cargar lo del período anterior como de otro empleador.` });
+      afuera = null;                      // ya está dicho
+      if (propia) { const [caso, obs] = porQuePropia(); poner({ ...propia, caso, obs }); }
+    } else if (salteado) {
       const conPago = conLoTomado({ ...r, IG_TOT_C_IM_ST: r.IG_TOT_C_IM_ST + salteado.TOT_CON_IMP, IG_TOT_JUB_ST: r.IG_TOT_JUB_ST + aportesDelPago(salteado) }, mes, anio, enModo);
       const debia = retencion(conPago, centavos(contaba - afuera - conCalculo.slice(0, -1).reduce((a, f) => a + f.IMPUESTO, 0)));
       const efecto = centavos(retenido - debia), delPago = `${dia(salteado.FEC_PAGO)}/${String(salteado.FEC_PAGO).slice(5, 7)}`;
@@ -687,6 +697,8 @@ function pagoSalteado(suyas, r, anio, modo, afuera) {
  * Lo que el sistema cuenta como ya retenido (`contaba`) y no sale de los pagos anteriores ni de otro empleo: en negativo, le falta contar.
  * Se mira hasta la última liquidación del mes con `acumAntes`, lo acumulado antes de cada pago; si el archivo no arranca en enero, desde
  * la última liquidación de su primer mes. Si en el medio falta un mes, no se compara. null si no se puede saber.
+ * De un reingreso, `antesDeLaBaja` es lo que se le retuvo en el período anterior y `cobradoDespues`, lo que cobró desde que volvió.
+ * `empatan`: el año arranca con dos liquidaciones y no se sabe cuál se calculó primero, así que lo retenido hasta ahí tampoco.
  */
 function retenidoAfuera({ suyas, r, contaba, anio, period, acumAntes, mesesConPagos }) {
   const delMes = (f) => String(f.FEC_PAGO).slice(0, 7);
@@ -698,7 +710,7 @@ function retenidoAfuera({ suyas, r, contaba, anio, period, acumAntes, mesesConPa
   let previas = delAnio.filter(f => f !== r && enOrdenDeCuenta(f, r) <= 0);
   // Lo que el sistema informa como retenido antes trae sumados los pagos a cuenta (impuesto al cheque, percepciones).
   const deAfuera = (f) => (f.RET_OTROS_EMP || 0) + (f.RETENIDO_ANTES === undefined ? 0 : f.PAGOS_A_CUENTA || 0);
-  let venia = 0, otros = deAfuera(r);
+  let venia = 0, otros = deAfuera(r), empatan = [];
   if (!completo) {
     // Un pago especial puede haberse calculado sin el mes anterior cerrado: se parte de la última liquidación del primer mes.
     const conCuenta = previas.filter(f => controlable(f) && !faltantes(f).length && calculo(f)), inicio = conCuenta.findLast(f => delMes(f) === delMes(conCuenta[0]));
@@ -710,6 +722,10 @@ function retenidoAfuera({ suyas, r, contaba, anio, period, acumAntes, mesesConPa
     previas = previas.slice(previas.indexOf(inicio));
     for (let m = mesDe(inicio.FEC_PAGO); m < mesDe(r.FEC_PAGO); m++) if (!mesesConPagos.has(`${anio}-${String(m).padStart(2, '0')}`)) return nada;
     venia = acumAntes(inicio); otros -= deAfuera(inicio);
+    // Dos liquidaciones con la misma fecha de Ganancias (la mensual y un bono): no se sabe cuál se calculó primero. Si el año sigue desde la
+    // otra, ésa trae adentro lo que retuvo ésta. Con los pagos de antes sí se sabe, y ahí se controla; también si ésta ya cuenta lo que retuvo
+    // la otra: entonces vino después, y lo suyo no puede estar en la otra.
+    empatan = conCuenta.filter(f => f !== inicio && f.CUENTA && f.CUENTA === inicio.CUENTA && delMes(f) === delMes(inicio) && difiere(acumAntes(f) + f.IMPUESTO - venia)).map(f => acumAntes(f) + f.IMPUESTO - deAfuera(f) - (venia + inicio.IMPUESTO - deAfuera(inicio)));
   }
   if (previas.some(f => (f.IMPUESTO ?? null) === null)) return nada;
   // Lo que en el mes vino imputado a otro no se sabe si ya está contado: vale de las dos maneras, y ese legajo se nombra aparte.
@@ -722,7 +738,10 @@ function retenidoAfuera({ suyas, r, contaba, anio, period, acumAntes, mesesConPa
   const antesDeLaBaja = !deLaFase.length ? 0 : suma(deLaFase) + (!completo && deLaFase[0] === previas[0] ? venia - deAfuera(previas[0]) : 0);
   const esLaMisma = antesDeLaBaja > TOL && !difiere(deAfuera(r) - deAfuera(deLaFase.at(-1)) - antesDeLaBaja);
   const valen = [0, suma(previas.filter(aparte))].flatMap(v => [firme - v, ...(repetido > TOL && repetido <= otros + TOL ? [firme - v + repetido] : []), ...(esLaMisma ? [firme - v + antesDeLaBaja] : [])]);
-  return { afuera: centavos(valen.reduce((a, v) => (Math.abs(v) < Math.abs(a) ? v : a))), completo };
+  valen.push(...empatan.map(v => firme - v).filter(v => !difiere(v)));
+  return { afuera: centavos(valen.reduce((a, v) => (Math.abs(v) < Math.abs(a) ? v : a))), completo, antesDeLaBaja: centavos(antesDeLaBaja),
+    empatan: empatan.length > 0,
+    cobradoDespues: [...previas, r].filter(f => f.legajo === r.legajo && f.FEC_ALTA_EMPLEADO === r.FEC_ALTA_EMPLEADO).reduce((a, f) => a + (f.TOT_CON_IMP || 0), 0) };
 }
 
 // ── Columnas de la planilla y del CSV ────────────────────────────────────────
