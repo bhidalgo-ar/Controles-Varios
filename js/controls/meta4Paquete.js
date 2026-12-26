@@ -3060,8 +3060,8 @@ function textoReingresos(results) {
     + 'El neto puede traer una liquidación final. No cambia el color: se marca sólo si pasa el umbral.';
 }
 
-/** 16 avisa sin frenar (criterio de Guille del 04/12/2026): su semáforo nunca pasa de amarillo. */
-const TECHO_AVISO = new Set(['m4p_vencimientos']);
+/** Avisan sin frenar, su semáforo nunca pasa de amarillo: 16 (criterio de Guille del 04/12/2026) y 28 (del 25/12/2026, D-209). */
+const TECHO_AVISO = new Set(['m4p_vencimientos', 'm4p_ganancias_variaciones']);
 
 function summarizeM4p(results) {
   if (results.error) {

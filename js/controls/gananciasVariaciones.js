@@ -17,6 +17,7 @@
 //   · También a mes vencido, el pago de diciembre es de enero para Ganancias y arranca la cuenta del año que viene: de ese mes se compara
 //     sólo lo del recibo (bruto y aportes). El impuesto de lo que todavía es de este año lo mira `m4p_ganancias_impuesto`.
 //   · Una causa posible no cierra la alerta: va escrita en condicional.
+//   · Avisa sin frenar: nunca pasa de amarillo (D-209, `TECHO_AVISO` de `meta4Paquete.js`).
 //
 // El tope del 35 % lo mira `m4p_ganancias_impuesto`. Este archivo NO importa `meta4Paquete.js`.
 

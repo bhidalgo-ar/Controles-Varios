@@ -7,6 +7,11 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(ganancias): contra los meses anteriores avisa en amarillo y no frena el cierre — 2026-12-25
+
+**Ganancias: contra los meses anteriores**, con el paquete de Meta4 y con el de Axton (D-209). Los legajos marcados se ven igual, con su causa posible, pero el
+control ya no queda en rojo ni cuenta entre los que bloquean el cierre. El impuesto mal calculado lo sigue marcando en rojo «el impuesto recalculado».
+
 ### fix(acreditación): una paga depositada en dos partes no sale como dos importes mal — 2026-12-25
 
 **Acreditación bancaria** (D-205), con el paquete de Meta4 y con el de Axton. Si a un empleado le depositan una paga en dos archivos (el aguinaldo por un lado y el
