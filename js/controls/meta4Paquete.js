@@ -3410,7 +3410,7 @@ function renderPlanillaTab(panel, results) {
     unitLabel: unidadDeFilas(results.filas),
     estadoDe: f => (f.alerta ? 'conDif' : f.sinComprobar ? 'sinComparar' : 'centavo'),
     noAplica: {
-      margen: 'este control marca o no marca un legajo: no tiene un monto de diferencia',
+      margen: 'este control marca o no marca un legajo: no tiene una tolerancia',
       ...(results.filas.some(f => f.sinComprobar) ? {} : { sinComparar: 'los legajos sin dato salen como hallazgo, con su observación' }),
     },
     getLabel: f => `${f.legajo}`,

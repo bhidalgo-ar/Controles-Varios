@@ -263,7 +263,7 @@ export const GUIDE_CLIENTS = {
     ],
     limits: [
       'Compara el total de cada grupo, no empleado por empleado: dos errores que se compensan dentro del mismo grupo no se ven.',
-      'Cada grupo cierra con hasta un peso de diferencia. Ese margen es fijo y no cambia con el monto de Umbrales.',
+      'Cada grupo cierra con hasta un peso de diferencia. Ese margen es fijo y no cambia con la tolerancia del cliente.',
       'Fiscal Credit y OSDE Plan Difference se apartan porque la preli no los suma. Se muestran con su importe, pero no se comparan contra nada.',
       'Si tipeás los totales en vez de subir el PDF, la app no puede avisarte que la preli es de otro mes.',
       'Las columnas en otro orden o una fila sin legajo son error. El punto y coma como separador o la coma decimal, advertencia: el control los lee igual, pero el portal puede no aceptarlos.',

@@ -63,7 +63,7 @@ export function renderNovedadesImportadorConfigEditor(container, opts = {}) {
   const editor = document.createElement('details');
   if (openByDefault) editor.open = true;
   editor.style.cssText = 'margin-top:var(--sp-3);padding:var(--sp-3) var(--sp-4);'
-    + 'border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface);';
+    + 'border-radius:var(--radius-md);background:var(--color-bg-subtle);';
 
   const varias    = (meta?.planillas || []).length > 1;
   // La misma columna viene en las planillas de todas las unidades: se cuenta una vez.
@@ -217,7 +217,7 @@ export function renderNovedadesImportadorConfigEditor(container, opts = {}) {
         ${plata.size ? `<strong>${plata.size}</strong> ${plata.size === 1 ? 'parece' : 'parecen'} plata y todavía no ${plata.size === 1 ? 'lo' : 'los'} marcaste.` : ''}
       </p>
       <label style="display:flex;gap:var(--sp-2);align-items:center;font-size:var(--text-sm);margin-bottom:var(--sp-2);">
-        <input type="checkbox" data-nov-ceros ${current.cerosNoVan ? 'checked' : ''}>
+        <input type="checkbox" class="switch" data-nov-ceros ${current.cerosNoVan ? 'checked' : ''}>
         En esta planilla un cero no es una novedad: no va al importador
       </label>
       <div style="overflow-x:auto;">
@@ -309,7 +309,7 @@ export function renderNovedadesImportadorConfigEditor(container, opts = {}) {
               <span>${esc(r.texto)}</span>
             </label>`).join('')}
         </div>
-        <button type="button" class="btn btn--primary btn--sm" data-nov-aplicar>Usar esto</button>
+        <button type="button" class="btn btn--secondary btn--sm" data-nov-aplicar>Usar estas columnas</button>
         <button type="button" class="btn btn--ghost btn--sm" data-nov-descartar>Ahora no</button>
         <span class="text-muted" style="font-size:var(--text-sm);margin-left:var(--sp-2);">Queda para los próximos meses. Lo podés cambiar abajo.</span>
       </div>`;

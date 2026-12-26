@@ -327,7 +327,7 @@ export const FAQ = [
     topic: 'results',
     question: '¿Cómo hago para que no me marque diferencias de centavos?',
     answer: [
-      'En el paso «Archivos», buscá el panel «Umbrales» y cambiá «Diferencia a partir de». Lo que difiera por ese monto o menos no se marca ni cuenta para el color, tampoco en el Excel.',
+      'En el paso «Archivos», buscá el panel «Tolerancia» y cambiá «Diferencia a partir de». Lo que difiera por ese monto o menos no se marca ni cuenta para el color, tampoco en el Excel.',
       'Queda guardado para el cliente y vale para las próximas corridas; las ya hechas no cambian. Si actualizás la configuración o cargás la cartera del equipo, el monto que cambiaste vos no se pisa: si el archivo trae otro, la app te avisa.',
       'Lo que quedó por debajo no se esconde: está en el filtro «Dentro del margen». Usá un monto que puedas justificar, porque tapa también las diferencias reales de ese tamaño.',
       'Algunos controles no lo usan porque miden con el suyo. El panel los nombra. Los del paquete de Meta4 tampoco lo usan.',
@@ -399,11 +399,11 @@ export const FAQ = [
   {
     id: 'borrador-o-definitivo',
     topic: 'finish',
-    question: '¿Qué diferencia hay entre «Borrador» y «Definitivo»?',
+    question: '¿Qué diferencia hay entre «Borrador» y «Revisada»?',
     answer: [
-      'Cuando terminaste de revisar, tocá «Marcar como revisado». La corrida pasa de «Borrador» a «Definitivo», que es la que cuenta en «Estado mensual».',
+      'Cuando terminaste de revisar, tocá «Marcar como revisado». La corrida pasa de «Borrador» a «Revisada», que es la que cuenta en «Estado mensual».',
       'Toda corrida arranca en «Borrador», así podés repetirla las veces que haga falta. En el inicio, el color del mes junta el último resultado de cada control, aunque los hayas corrido en días distintos.',
-      'Ojo: si la definitiva tiene diferencias y la repetís con mejor resultado, el mes mejora recién cuando marcás la nueva. Si da peor, se ve enseguida, aunque sea un borrador. «Seguir revisando» y «Ver resultados» abren la corrida que explica el color del mes.',
+      'Ojo: si la revisada tiene diferencias y la repetís con mejor resultado, el mes mejora recién cuando marcás la nueva. Si da peor, se ve enseguida, aunque sea un borrador. «Seguir revisando» y «Ver resultados» abren la corrida que explica el color del mes.',
       'Marcarla no corrige ni borra diferencias: deja asentado que alguien las miró. Si te equivocaste, tocá «Volver a borrador».',
     ],
     keywords: ['marcar como revisado', 'cerrar el mes', 'aprobar', 'finalizar', 'run', 'estado', 'volver a borrador'],
@@ -414,7 +414,7 @@ export const FAQ = [
     question: '¿Por qué corrí un control y no lo veo en la lista ni en «Estado mensual»?',
     answer: [
       'En el inicio, fijate el mes de arriba: la lista arranca en el actual. Si corriste otro período, cambialo con las flechas. Los cuadraditos de cada fila dicen cómo cerraron los últimos seis meses: apoyá el mouse y leés cuál es.',
-      'En «Estado mensual» la grilla cuenta sólo las corridas definitivas. Si la tuya es un borrador, la celda tiene el borde punteado: tocala para abrirla y marcala con «Marcar como revisado», o tildá «Incluir borradores». También están listados abajo.',
+      'En «Estado mensual» la grilla cuenta sólo las corridas revisadas. Si la tuya es un borrador, la celda tiene el borde punteado: tocala para abrirla y marcala con «Marcar como revisado», o tildá «Incluir borradores». También están listados abajo.',
       'La grilla muestra los controles que ese cliente corrió alguna vez; los que nunca se corrieron se nombran abajo. Si hay más de un año, elegilo arriba. El botón de cada fila del inicio también sigue al mes que estás mirando.',
       'Si no está en ningún lado, puede haber sido una «Ejecución rápida», que no se guarda, o haberse hecho en otra PC u otro navegador. Tampoco se guarda si cerraste la página antes de que terminara.',
     ],
@@ -437,8 +437,8 @@ export const FAQ = [
     topic: 'finish',
     question: '¿Cómo borro una corrida?',
     answer: [
-      'Abrila, tocá «Detalles del run» y después «Borrar esta corrida». Se van sus resultados y la copia de sus archivos, y no se puede deshacer. Las demás corridas del cliente no se tocan.',
-      'Sólo se borran las que están en borrador. Si es definitiva, primero tocá «Volver a borrador».',
+      'Abrila, tocá «Detalles de la corrida» y después «Borrar esta corrida». Se van sus resultados y la copia de sus archivos, y no se puede deshacer. Las demás corridas del cliente no se tocan.',
+      'Sólo se borran las que están en borrador. Si está revisada, primero tocá «Volver a borrador».',
       'Para encontrar una vieja, en la fila del cliente entrá por «⋯» y «Estado mensual»: los borradores están listados abajo de la grilla.',
     ],
     keywords: ['eliminar', 'borrar corrida', 'sacar una prueba', 'corrida repetida', 'corrida cancelada', 'corrida vieja'],
@@ -462,7 +462,7 @@ export const FAQ = [
     question: '¿Qué hago si dice que el navegador se quedó sin espacio?',
     answer: [
       'Esa corrida no se guardó, pero lo que ya tenías sigue igual. Primero bajá una copia con «Datos» y después «Respaldo».',
-      'Después borrá las corridas viejas que ya no uses: abrí cada una y tocá «Borrar esta corrida» en «Detalles del run». Volvé a ejecutar la que no se guardó.',
+      'Después borrá las corridas viejas que ya no uses: abrí cada una y tocá «Borrar esta corrida» en «Detalles de la corrida». Volvé a ejecutar la que no se guardó.',
       'No borres los datos del navegador para hacer lugar: se pierden los clientes y todas las corridas.',
     ],
     keywords: ['espacio', 'lleno', 'memoria', 'no se guardó', 'disco', 'cuota', 'hacer lugar'],

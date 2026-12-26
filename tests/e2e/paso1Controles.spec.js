@@ -52,7 +52,7 @@ test('si el mes pasado no se corrió, dice de qué mes son', async ({ page }) =>
 test('un cliente sin historial arranca vacío, y el buscador siempre tiene salida', async ({ page }) => {
   await abrirPaso1(page, []);
   await expect(page.locator('[data-atajo="ultima"]')).toHaveCount(0);
-  await expect(page.locator('.wizard-onepane__side')).toContainText('Todavía nada');
+  await expect(page.locator('.wizard-onepane__side')).toContainText('Acá vas a ver los controles que se van a ejecutar');
 
   await page.fill('#js-ctrl-search', 'brut');
   await expect(page.locator('#js-control-rows mark').first()).toBeVisible();

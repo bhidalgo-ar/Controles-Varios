@@ -370,7 +370,7 @@ function mountWizardShell(root, client) {
           <span id="js-control-help"></span>
         </div>
       </div>
-      <div class="card">
+      <div class="card card--plain">
         <div class="card__body" id="js-step-content" style="padding:var(--sp-5);"></div>
       </div>
       <div id="js-wizard-nav" style="
@@ -527,9 +527,9 @@ function renderWizardNav(root, state) {
         ? `<button class="btn btn--ghost btn--sm" id="js-prev-btn">← Anterior</button>`
         : ''}
       ${!isLast ? `
-        <span class="text-muted" style="font-size:11px;display:none;" id="js-kbd-hint">
-          <kbd style="padding:1px 5px;border:1px solid var(--color-border);border-radius:3px;background:var(--color-surface);font-family:monospace;font-size:10px;">←</kbd>
-          <kbd style="padding:1px 5px;border:1px solid var(--color-border);border-radius:3px;background:var(--color-surface);font-family:monospace;font-size:10px;">→</kbd>
+        <span class="text-muted" style="font-size:var(--text-xs);display:none;" id="js-kbd-hint">
+          <kbd style="padding:1px 5px;border:1px solid var(--color-border);border-radius:3px;background:var(--color-surface);font-family:monospace;font-size:var(--text-xs);">←</kbd>
+          <kbd style="padding:1px 5px;border:1px solid var(--color-border);border-radius:3px;background:var(--color-surface);font-family:monospace;font-size:var(--text-xs);">→</kbd>
           navegar
         </span>
       ` : ''}
@@ -974,7 +974,7 @@ function renderStepControls(container, state, root) {
            <li class="run-list__item">${esc(u.name)}${u.mode ? ' · ' + esc(u.mode) : ''}</li>
          `).join('')}
        </ul>`
-    : '<p class="wizard-section-hint">Todavía nada — marcá un control de la lista para armar la corrida.</p>';
+    : '<p class="wizard-section-hint">Acá vas a ver los controles que se van a ejecutar. Marcá uno de la lista para empezar.</p>';
 
   // Un mismo archivo lo piden varios controles (el Tabulado, casi todos): en el
   // panel va una sola vez, que es lo que el analista va a cargar.
@@ -1031,7 +1031,7 @@ function renderStepControls(container, state, root) {
             <span class="wizard-section-label">Archivos que vas a necesitar</span>
             <div class="control-recap-pills">${asideFilesHtml}</div>
           </div>
-          <button type="button" class="btn btn--primary" id="js-seguir-archivos" ${selectedUnits.length ? '' : 'disabled'}>Seguir con los archivos</button>
+          <button type="button" class="btn btn--secondary" id="js-seguir-archivos" ${selectedUnits.length ? '' : 'disabled'}>Seguir con los archivos</button>
         </div>
       </div>
     ` : `
@@ -1189,14 +1189,14 @@ function thresholdsSectionHtml(state, { editable = true } = {}) {
          <span aria-hidden="true">$</span>
          <input type="text" class="form-input" id="js-diff-tolerance"
                 inputmode="decimal" autocomplete="off"
-                aria-label="Monto de diferencia"
+                aria-label="Tolerancia"
                 value="${esc(tol.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }))}">
        </div>`
     : `<div class="threshold-field__value">${esc(formatTolerance(tol))}</div>`;
 
   return `
     <div>
-      <span class="wizard-section-label">Umbrales</span>
+      <span class="wizard-section-label">Tolerancia</span>
       <div>
         <span class="threshold-field__label">Diferencia a partir de</span>
         ${campoHtml}
@@ -2215,7 +2215,7 @@ export function renderTabExtraConfig(container, state, root, { hasBrutos, hasGsP
                   : opts(r.val)}
               </select>
               ${r.puedeOmitir ? `
-                <button type="button" class="btn btn--sm ${r.omitido ? 'btn--primary' : 'btn--ghost'}"
+                <button type="button" class="btn btn--sm ${r.omitido ? 'btn--secondary' : 'btn--ghost'}"
                   data-tab-extra-omit="${esc(f.key)}" aria-pressed="${r.omitido}"
                   title="Declarar que este archivo no trae esta columna">⊘</button>
               ` : ''}
@@ -2247,7 +2247,7 @@ export function renderTabExtraConfig(container, state, root, { hasBrutos, hasGsP
   panel.style.cssText = 'margin-top:var(--sp-3);padding:var(--sp-4);border:1px solid var(--color-border);border-radius:12px;background:var(--color-surface);';
   panel.innerHTML = `
     <div style="display:flex;align-items:baseline;gap:var(--sp-3);margin-bottom:var(--sp-1);">
-      <h4 class="wizard-step-title" style="font-size:15px;flex:1;">${faltan === 0 ? 'Columnas del Tabulado' : faltan === 1 ? 'Una sola pregunta sobre el Tabulado' : `${faltan} preguntas sobre el Tabulado`}</h4>
+      <h4 class="wizard-step-title" style="font-size:var(--text-sm);flex:1;">${faltan === 0 ? 'Columnas del Tabulado' : faltan === 1 ? 'Una sola pregunta sobre el Tabulado' : `${faltan} preguntas sobre el Tabulado`}</h4>
       <span class="field-count" data-tab-extra-count>${listas} de ${resueltos.length} listas</span>
     </div>
     <p class="text-muted" style="margin:0 0 var(--sp-3);font-size:var(--text-sm);">
@@ -2433,10 +2433,10 @@ function renderStepExecute(container, state, root) {
     </div>
 
     <label style="display:flex;align-items:center;gap:var(--sp-2);margin-bottom:var(--sp-3);cursor:pointer;padding:var(--sp-2) var(--sp-3);background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-md);max-width:680px;">
-      <input type="checkbox" id="js-quick-run" ${state.quickRun ? 'checked' : ''}>
+      <input type="checkbox" class="switch" id="js-quick-run" ${state.quickRun ? 'checked' : ''}>
       <div>
         <strong>${icon('rayo')} Ejecución rápida</strong> — no guarda nada en el historial
-        <p class="text-sm text-muted" style="margin:var(--sp-1) 0 0;">Útil para probar mapeos o configuraciones sin que este run aparezca después en el checklist o en la lista de runs.</p>
+        <p class="text-sm text-muted" style="margin:var(--sp-1) 0 0;">Útil para probar mapeos o configuraciones sin que esta corrida aparezca después en Estado mensual ni en la lista de corridas.</p>
       </div>
     </label>
 
@@ -3265,7 +3265,7 @@ function renderRunBar(el, state, ui, root, { done, total }) {
         </div>
         <div class="runbar__actions">
           <button type="button" class="btn btn--secondary btn--sm" id="js-run-back">← Volver a los archivos</button>
-          <button type="button" class="btn btn--primary btn--sm" id="js-run-rerun">↺ Ejecutar de nuevo</button>
+          <button type="button" class="btn btn--primary btn--sm" id="js-run-rerun">↺ Ejecutar controles de nuevo</button>
         </div>
       </div>`;
     el.querySelector('#js-run-back').addEventListener('click', volver);
@@ -3302,8 +3302,8 @@ function renderRunBar(el, state, ui, root, { done, total }) {
         </span>
       </div>
       <div class="runbar__actions">
-        <button type="button" class="btn btn--secondary btn--sm" id="js-run-rerun">↺ Ejecutar de nuevo</button>
-        <button type="button" class="btn btn--primary btn--sm" id="js-run-results">Ver resultados →</button>
+        <button type="button" class="btn btn--secondary btn--sm" id="js-run-rerun">↺ Ejecutar controles de nuevo</button>
+        <button type="button" class="btn btn--secondary btn--sm" id="js-run-results">Ver resultados →</button>
       </div>
     </div>`;
   el.querySelector('#js-run-results').addEventListener('click', () => ui.onSeeResults?.());
@@ -3404,7 +3404,7 @@ function infoBubble(label, contentHtml, { mb = 3 } = {}) {
           display:inline-flex;align-items:center;justify-content:center;
           width:18px;height:18px;border-radius:50%;
           background:var(--color-primary);color:var(--color-white);
-          font-size:11px;font-weight:var(--fw-bold);
+          font-size:var(--text-xs);font-weight:var(--fw-bold);
         ">i</span>
         ${esc(label)}
       </summary>

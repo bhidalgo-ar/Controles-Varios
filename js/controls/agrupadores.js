@@ -705,7 +705,7 @@ export function renderAgrupadoresConfigEditor(container, opts = {}) {
   const editor = document.createElement('details');
   if (openByDefault) editor.open = true;
   editor.style.cssText = 'margin-top:var(--sp-3);padding:var(--sp-3) var(--sp-4);'
-    + 'border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface);';
+    + 'border-radius:var(--radius-md);background:var(--color-bg-subtle);';
 
   editor.innerHTML = `
     <summary style="cursor:pointer;font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--color-primary);list-style:none;">
@@ -738,7 +738,7 @@ export function renderAgrupadoresConfigEditor(container, opts = {}) {
                  value="${current.thresholds.percentage}" style="width:100px;"> <span class="text-sm">%</span>
         </div>
         <label class="text-sm">Marcar legajos que faltan</label>
-        <input type="checkbox" id="js-agrup-flag-missing" ${current.thresholds.flagMissing ? 'checked' : ''}>
+        <input type="checkbox" class="switch" id="js-agrup-flag-missing" ${current.thresholds.flagMissing ? 'checked' : ''}>
       </div>
     </div>
   `;

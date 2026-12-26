@@ -86,7 +86,8 @@ export async function renderChecklist(root, clientId) {
         </div>
         ${corridos.size === 0 ? `
           <div class="card"><div class="card__body">
-            <p style="margin:0;">Todavía no hay ninguna corrida guardada de ${esc(client.name)} en este navegador.</p>
+            <p style="margin:0 0 var(--sp-3);">Acá vas a ver el año entero, control por control, con lo que no cerró en cada mes. Todavía no hay ninguna corrida guardada de ${esc(client.name)} en este navegador.</p>
+            <a class="btn btn--secondary" href="#/controls/${client.id}">Elegir controles</a>
           </div></div>` : `
           <div class="anio__barra">
             <div class="legxctrl__chips">
@@ -94,7 +95,7 @@ export async function renderChecklist(root, clientId) {
               ${chip('data-solo="1"', 'Solo los que tuvieron diferencias', state.soloDiferencias)}
             </div>
             ${anios.length > 1 ? `<div class="legxctrl__chips" role="group" aria-label="Año">${anios.map(a => chip(`data-anio="${esc(a)}"`, esc(a), a === state.anio)).join('')}</div>` : ''}
-            <label class="anio__borradores"><input type="checkbox" id="js-include-drafts" ${state.includeDrafts ? 'checked' : ''}> Incluir borradores</label>
+            <label class="anio__borradores"><input type="checkbox" class="switch" id="js-include-drafts" ${state.includeDrafts ? 'checked' : ''}> Incluir borradores</label>
           </div>
           <p class="anio__vistazo">${vistazoHtml(deUnVistazo(meses, porMes), state.anio)}</p>
           <div class="card"><div class="card__body anio__scroll">
@@ -193,7 +194,7 @@ export function renderDraftsSection(drafts, clientId) {
         📝 Borradores pendientes (${drafts.length})
       </summary>
       <p class="text-muted text-sm" style="margin:0 0 var(--sp-2);">
-        Estos runs todavía no se promocionaron a definitivos. Abrilos para revisar o marcarlos.
+        Estas corridas todavía están en borrador. Abrilas para revisarlas y marcarlas como revisadas.
       </p>
       <div class="card">
         <div class="card__body" style="padding:0;">

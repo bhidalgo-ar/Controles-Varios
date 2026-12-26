@@ -49,7 +49,7 @@ export function renderResumenParaPegar(host, texto) {
       <summary>Resumen para pegar en Teams o en un mail</summary>
       <p class="pegar__texto"></p>
       <div class="pegar__pie">
-        <button type="button" class="btn btn--primary btn--sm">Copiar el resumen</button>
+        <button type="button" class="btn btn--secondary btn--sm">Copiar el resumen</button>
         <span role="status">No lleva legajos, nombres ni importes.</span>
       </div>
     </details>`;

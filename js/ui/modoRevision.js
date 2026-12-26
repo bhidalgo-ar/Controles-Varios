@@ -121,14 +121,14 @@ export function montarModoRevision(host, { cola, decisiones, previas = [], borra
       <div class="revision__caso">
         <h4 class="revision__titulo">${esc(frase)}</h4>
         ${soloLectura ? '<p class="revision__pista">La corrida está marcada como revisada. Para cambiar una respuesta, primero volvela a borrador.</p>'
-          : a.pendientes ? '<p><button type="button" class="btn btn--primary btn--sm" data-repasar>Ver lo que quedó sin resolver</button></p>' : ''}
+          : a.pendientes ? '<p><button type="button" class="btn btn--secondary btn--sm" data-repasar>Ver lo que quedó sin resolver</button></p>' : ''}
         ${grupos.map(g => `
           <section class="revision__grupo">
             <h5>${esc(g.titulo)} · ${ent(g.items.length)}</h5>
             <ul>${g.items.map(i => `
               <li><span>${varios ? `<strong>${esc(i.control)}</strong>: ` : ''}${esc(tituloDe(i))}${i.unidades.length > 1 ? ` <small>${esc(cuantos(i))}</small>` : ''}${
                 estado.get(i.id)?.nota ? `<em>${esc(estado.get(i.id).nota)}</em>` : ''}</span>
-                ${soloLectura ? '' : `<button type="button" class="rsm-link" data-cambiar="${cola.indexOf(i)}">${estado.get(i.id) ? 'Cambiar' : 'Responder'}</button>`}</li>`).join('')}
+                ${soloLectura ? '' : `<button type="button" class="rsm-link" data-cambiar="${cola.indexOf(i)}">${estado.get(i.id) ? 'Cambiar respuesta' : 'Responder caso'}</button>`}</li>`).join('')}
             </ul>
           </section>`).join('')}
       </div>`;

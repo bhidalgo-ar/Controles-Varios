@@ -102,7 +102,7 @@ test('el JSON dice «Definitivo» si se marcó antes de exportar, y una definiti
   const json = JSON.parse(await (await import('fs/promises')).readFile(await bajada.path(), 'utf8'));
   expect(json.corrida.estado).toBe('Definitivo');
 
-  await page.getByText('Detalles del run').first().click();
+  await page.getByText('Detalles de la corrida').first().click();
   await expect(page.locator('[data-run-delete]')).toBeDisabled();
   await expect(page.locator('.run-details__popover')).toContainText('primero volvela a borrador');
 

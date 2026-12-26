@@ -6592,3 +6592,30 @@ un error, y un rojo que sale todos los meses deja de decir algo.
 - **«El impuesto recalculado» no cambia:** si el impuesto está mal, o el sistema no cuenta todo lo que ya retuvo, sigue en rojo.
 
 **Lo que se resigna:** un error que sólo se ve contra los meses anteriores (un renglón que desaparece y no mueve la cuenta) sale en amarillo y no frena el cierre.
+
+## D-214 — Trece reglas de diseño para todas las pantallas
+
+**Fecha:** 26/12/2026 · **Decidió:** Guille, sobre una muestra de 15 ideas (aprobó 13).
+
+Las pantallas mostraban el mismo dato dos o tres veces, usaban más de veinte tamaños de letra y le decían de dos maneras a la misma cosa («run» y «corrida»). Valen para toda la app y
+para lo que se sume:
+
+1. **Nunca una ventana encima de otra.** Lo que hay que confirmar se confirma en la misma ventana.
+2. **Nada se corre al cargar:** lo que tarda se espera, o tiene su lugar reservado.
+3. **Toda la fila abre la ficha,** no sólo la flecha.
+4. **El botón dice qué hace y sobre qué:** «Exportar tabla», «Cambiar archivo», «Ver los legajos».
+5. **Cuatro tamaños de letra:** 12, 13, 20 y 28.
+6. **Un solo interruptor para sí o no** (`.switch`).
+7. **Un solo botón lleno por pantalla.**
+8. **Cada dato, una vez por pantalla.** «Legajos cruzados» queda sólo cuando es otro número que el de la bajada.
+9. **Un solo nombre por cosa:** corrida, tolerancia, revisada, sin explicar.
+10. **Sin caja con borde adentro de otra.**
+11. **La pantalla vacía dice qué se va a ver y trae el botón para empezar.**
+12. **Sin mayúsculas sostenidas.**
+13. **El rojo, sólo en el importe y en la causa.** El número de orden y la conclusión van neutros.
+
+- Donde chocan con lo aprobado el 24/12, ganan éstas: el título del Resumen pasa de 36 a 28.
+- El archivo JSON de la corrida no cambia: sigue diciendo «Definitivo» y «Borrador».
+
+**Lo que se resigna:** quedan afuera el PDF de Variaciones, los dibujos de la Guía, las casillas para elegir varios y los parámetros de tres respuestas (como la norma, sí, no). Cuando un control no
+tiene filas para mostrar, lo explica pero sin botón.

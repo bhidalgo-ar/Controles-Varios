@@ -17,7 +17,7 @@ let idCounter = 0;
 // colgados apuntando a paneles ya desmontados).
 const openPopovers = new Set();
 
-function closeAllPopovers() {
+export function closeAllPopovers() {
   for (const inst of [...openPopovers]) inst.close();
 }
 

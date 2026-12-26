@@ -21,6 +21,7 @@ import { renderChecklist }       from './ui/checklistView.js';
 import { renderAdminView }       from './ui/adminView.js';
 import { renderMeta4PaqueteView } from './ui/meta4PaqueteView.js';
 import { setHeader, clearHeader } from './ui/appHeader.js';
+import { closeAllPopovers } from './ui/helpPopover.js';
 
 // La API de la barra superior se pide desde acá (el módulo vive en js/ui/ para
 // no armar un ciclo main → vista → main; ver appHeader.js).
@@ -214,6 +215,7 @@ function setupGuide() {
     const link = e.target.closest?.('[data-guide]');
     if (!link) return;
     e.preventDefault();
+    closeAllPopovers();   // la Guía es una ventana: no se abre encima de la ayuda del «?»
     try {
       const { openGuide } = await import('./guide/guideView.js');
       await openGuide(link.dataset.guide);

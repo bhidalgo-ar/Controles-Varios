@@ -13,7 +13,7 @@
 //      umbral REAL del semáforo — no contra un 2 % cableado.
 //   3. El control en rojo va primero y con borde de error — es el orden de
 //      presentación que hace que el analista mire lo que hay que mirar.
-//   4. "Ver los N →" lleva a la solapa Detalle **con el filtro puesto** (si el
+//   4. "Ver los legajos →" lleva a la solapa Detalle **con el filtro puesto** (si el
 //      filtro no arranca, el analista cae en una tabla de 380 filas y tiene que
 //      volver a buscar los 19 que venía a ver).
 //   5. La banda rayada de "Sin identificar" está dibujada cuando la atribución
@@ -41,8 +41,8 @@ test('verde: el veredicto está en la barra única y dice que se puede liberar',
   await expect(page.locator('.rsm-verdict__title')).toHaveText('Listo para liberar');
   await expect(page.locator('.results-hero__icon')).toHaveCount(0);
   await expect(page.locator('.rsm-verdict')).toContainText('514 legajos evaluados');
-  await expect(page.locator('.rsm-verdict')).toContainText('Legajos cruzados');
-  await expect(page.locator('.rsm-kpi__value').first()).toHaveText('514');
+  // El 514 ya lo dice la bajada: no se repite en un indicador aparte.
+  await expect(page.locator('.rsm-verdict')).not.toContainText('Legajos cruzados');
 
   // Con cero diferencias, el marcador de la escala está en 0 y los cortes no se
   // renderizan: no hay nada que cortar.
@@ -62,7 +62,7 @@ test('rojo: el control con diferencias va primero, con borde de error', async ({
   await expect(cards.nth(0)).toHaveClass(/results-ctrl-card--error/);
   await expect(cards.nth(0)).toContainText('23 de 514 legajos');
   await expect(cards.nth(0).locator('.results-ctrl-card__pct')).toHaveText('4,5 %');
-  await expect(cards.nth(0).locator('.rsm-link')).toHaveText('Ver los 23 →');
+  await expect(cards.nth(0).locator('.rsm-link')).toHaveText('Ver los legajos →');
   // El que cerró no ocupa una tarjeta: va en la línea plegada de abajo.
   await expect(page.locator('.rsm-estado--plegado li')).toContainText('GS Pers');
 });
@@ -73,9 +73,10 @@ test('3a: el tablero completo del run de un control, bloque por bloque', async (
   // 1 — el veredicto: la acción, y el múltiplo contra el umbral REAL (2 %).
   await expect(page.locator('.rsm-verdict__title')).toHaveText('No liberar la liquidación');
   await expect(page.locator('.rsm-verdict__subline')).toContainText('116 de 380 legajos con diferencia');
-  await expect(page.locator('.rsm-verdict__subline')).toContainText('El corte de rojo es 2 %');
   await expect(page.locator('.rsm-verdict__subline')).toContainText('15 veces');
-  await expect(page.locator('.rsm-scale__marker-value')).toHaveText('30,5%');
+  // El porcentaje va una sola vez, en la bajada: el marcador de la escala no lo repite.
+  await expect(page.locator('.rsm-verdict__subline')).toContainText('30,5 %');
+  await expect(page.locator('.rsm-scale__marker-value')).toHaveCount(0);
   // Los dos KPIs que el hero no tenía y son la primera pregunta del analista.
   await expect(page.locator('.rsm-verdict')).toContainText('Sin comparar');
   await expect(page.locator('.rsm-verdict')).toContainText('Tolerancia');
@@ -104,7 +105,7 @@ test('3a: el tablero completo del run de un control, bloque por bloque', async (
   await expect(page.locator('.rsm-history__bar')).toHaveCount(6);
   await expect(page.locator('.rsm-history__reading')).toContainText('Venía en 3,9 %');
   await expect(page.locator('.rsm-top__table tr')).toHaveCount(5);
-  await expect(page.locator('.rsm-top__go .rsm-link').first()).toHaveText('ficha →');
+  await expect(page.locator('.rsm-top__go .rsm-link').first()).toHaveText('›');
 });
 
 test('3b: el veredicto se comprime, aparece la tira de semáforos y los verdes van juntos', async ({ page }) => {
@@ -118,7 +119,8 @@ test('3b: el veredicto se comprime, aparece la tira de semáforos y los verdes v
   await expect(page.locator('.rsm-strip__block')).toHaveCount(9);
   await expect(page.locator('.rsm-strip__block--error')).toHaveCount(3);
   await expect(page.locator('.rsm-strip__block--warn')).toHaveCount(2);
-  await expect(page.locator('.rsm-strip__legend')).toHaveText('3 en rojo · 2 en amarillo · 4 en verde');
+  // Cuántos hay de cada color lo dice la barra de arriba: la tira no lo repite.
+  await expect(page.locator('.results-header-ctx__verdict')).toContainText('3 de 9 controles en rojo · 2 en amarillo · 4 en verde');
 
   // "Tocados por algún rojo" es una UNIÓN de claves, jamás una suma de conteos:
   // 116 + 44 + 31 = 191 sería más que los legajos que se cruzaron.
@@ -145,7 +147,7 @@ test('3b: el veredicto se comprime, aparece la tira de semáforos y los verdes v
   await expect(page.locator('[data-legajos-por-control="legajo"]')).toHaveCount(1);
 });
 
-test('"Ver los N →" cambia a la solapa Detalle CON el filtro puesto', async ({ page }) => {
+test('"Ver los legajos →" cambia a la solapa Detalle CON el filtro puesto', async ({ page }) => {
   await page.goto(`${FIXTURE}?caso=rojo`);
 
   await expect(page.locator('#js-tab-resumen')).toBeVisible();
@@ -172,7 +174,7 @@ test('las solapas Resumen / Detalle siguen cambiando a mano', async ({ page }) =
   await expect(page.locator('#js-tab-resumen')).toBeVisible();
 });
 
-test('"Detalles del run" lista los avisos con los que se corrió', async ({ page }) => {
+test('"Detalles de la corrida" lista los avisos con los que se corrió', async ({ page }) => {
   await page.goto(`${FIXTURE}?caso=rojo`);
 
   await page.click('.run-details > summary');
@@ -212,14 +214,16 @@ test('la barra de herramientas del Detalle queda a la vista al scrollear', async
   await page.locator('.page-content').evaluate(el => { el.scrollTop = 400; });
   await expect.poll(async () => (await toolbar.boundingBox()).y).toBeLessThanOrEqual(antes.y);
   await expect(toolbar).toBeInViewport();
-  await expect(page.locator('.results-toolbar--sticky .btn--primary')).toBeVisible();
+  // Un solo botón lleno por pantalla, y ya es el de la barra de arriba.
+  await expect(page.locator('.results-toolbar--sticky .btn--primary')).toHaveCount(0);
+  await expect(toolbar.getByRole('button', { name: /Exportar tabla/ })).toBeVisible();
 });
 
 test('el menú Exportar ofrece Excel y JSON, y avisa que lleva datos personales', async ({ page }) => {
   await page.goto(`${FIXTURE}?caso=rojo`);
 
   const menu = page.locator('.app-header__primary');
-  const trigger = menu.locator('.btn--primary');
+  const trigger = menu.locator('.row-menu__trigger, .row-menu > button').first();
   await expect(trigger).toHaveText('Exportar corrida ▾');
   await trigger.click();
 
@@ -257,7 +261,7 @@ test('Intenso: el veredicto sobre la barra ink usa el tono de barra, no el de su
   expect(await colorEn('intenso')).not.toBe('rgb(192, 66, 15)');
 });
 
-test('Intenso: los botones del popover de "Detalles del run" no heredan el color de la barra', async ({ page }) => {
+test('Intenso: los botones del popover de "Detalles de la corrida" no heredan el color de la barra', async ({ page }) => {
   // El popover cuelga del DOM de la barra pero se dibuja sobre una superficie
   // blanca. Con el color de la barra, "📌 Marcar como definitivo" quedaba en
   // #C7D5E4 sobre blanco: 1,5:1, invisible.

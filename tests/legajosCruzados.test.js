@@ -63,9 +63,13 @@ const brutosOk = {
   },
 };
 
-/** El número que quedó en el KPI "Legajos cruzados" del tablero del Resumen. */
+/**
+ * Cuántos legajos cruzados lee el analista en el tablero. Si el número coincide con el total que ya dice la bajada
+ * ("4 legajos evaluados"), no se repite en un indicador aparte y se lee de ahí.
+ */
 function kpiLegajosCruzados(html) {
-  const m = html.match(/rsm-kpi__value[^>]*>([^<]+)<\/span>\s*<span class="rsm-kpi__label">Legajos cruzados/);
+  const m = html.match(/rsm-kpi__value[^>]*>([^<]+)<\/span>\s*<span class="rsm-kpi__label">Legajos cruzados/)
+    ?? html.match(/>\s*([\d.]+) legajos evaluados/);
   return m ? m[1].trim() : null;
 }
 

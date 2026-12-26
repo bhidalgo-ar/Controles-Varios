@@ -149,7 +149,7 @@ test.describe('Paso 3 · volver al paquete desde los resultados, con todo cargad
     await expect(page).toHaveURL(/#\/control-results\/\d+/);
   });
 
-  test('«Reconfigurar» también vuelve al paquete y «Ejecutar de nuevo» lo corre otra vez', async ({ page }) => {
+  test('«Reconfigurar» también vuelve al paquete y «Ejecutar controles de nuevo» lo corre otra vez', async ({ page }) => {
     await correrPaquete(page, 'Banfield Repetir');
     const primera = idDeCorrida(page);
     await page.click('.run-details > summary');
@@ -158,7 +158,7 @@ test.describe('Paso 3 · volver al paquete desde los resultados, con todo cargad
     await expect(page.locator('.js-identificacion')).toBeVisible();
     await page.goBack();
     await page.click('.run-details > summary');
-    await page.getByRole('button', { name: /Ejecutar de nuevo/ }).click();
+    await page.getByRole('button', { name: /Ejecutar controles de nuevo/ }).click();
     // Corre de nuevo solo: termina en los resultados de una corrida nueva.
     await expect.poll(() => { const m = page.url().match(/control-results\/(\d+)/); return m ? Number(m[1]) : 0; }).toBeGreaterThan(primera);
   });

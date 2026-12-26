@@ -628,6 +628,8 @@ function openDrillModal({ detalle, ccKey, catKey, ccLabel, cellValue }) {
   overlay.querySelector('[data-drill-close]').addEventListener('click', close);
   document.addEventListener('keydown', onKey);
 
+  // Con la planilla ampliada, primero se sale: el detalle no va encima de otra ventana.
+  document.querySelector('.js-rb-expand[aria-pressed="true"]')?.click();
   document.body.appendChild(overlay);
 }
 
@@ -1465,7 +1467,7 @@ export function renderRendVsAsientoResults(results, container) {
   const { rows } = results;
 
   if (!rows || rows.length === 0) {
-    container.innerHTML = `<p class="text-muted" style="padding:var(--sp-4);">Sin datos.</p>`;
+    container.innerHTML = `<p class="text-muted" style="padding:var(--sp-4);">Acá vas a ver el resultado de este control. Esta corrida no trajo ninguna fila para comparar: revisá los archivos y volvé a ejecutarlo.</p>`;
     return;
   }
 

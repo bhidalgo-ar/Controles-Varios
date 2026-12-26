@@ -55,7 +55,7 @@ export function montarAvisosAceptables(host, { grupos, run, soloLectura = false,
         <span class="aceptar__accion">
           <label><span class="sr-only">Nota, opcional. ${esc(a.texto)}</span>
             <input type="text" class="form-input" data-nota="${esc(a.clave)}" maxlength="${NOTA_MAX}" placeholder="Nota (opcional)" value="${esc(borradores.get(a.clave) || '')}"></label>
-          <button type="button" class="btn btn--sm btn--secondary" data-aceptar-aviso="${esc(a.clave)}" aria-label="${esc(`Aceptar. ${a.texto}`)}">Aceptar</button>
+          <button type="button" class="btn btn--sm btn--secondary" data-aceptar-aviso="${esc(a.clave)}" aria-label="${esc(`Aceptar. ${a.texto}`)}">Aceptar aviso</button>
         </span>`}
     </li>`;
   /** Lo que ya venía aceptado de otra corrida: de qué mes viene. */

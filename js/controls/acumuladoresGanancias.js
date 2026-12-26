@@ -1057,7 +1057,7 @@ export function renderAcumuladoresResults(results, container) {
   const { mes, datos, alerts, mesProceso, periods, regimen, checks } = results;
 
   if (datos.rows.length === 0) {
-    container.innerHTML = `<p class="text-muted" style="padding:var(--sp-4);">Sin datos.</p>`;
+    container.innerHTML = `<p class="text-muted" style="padding:var(--sp-4);">Acá vas a ver el resultado de este control. Esta corrida no trajo ninguna fila para comparar: revisá los archivos y volvé a ejecutarlo.</p>`;
     return;
   }
 
@@ -1094,7 +1094,7 @@ export function renderAcumuladoresResults(results, container) {
   // ── Alertas de la validación de ventana ────────────────────────────────────
   if (alerts.length > 0) {
     const box = document.createElement('div');
-    box.style.cssText = 'margin:var(--sp-3);padding:var(--sp-3) var(--sp-4);border:1px solid var(--color-warning);border-radius:var(--radius-md);background:var(--color-surface);';
+    box.style.cssText = 'margin:var(--sp-3);padding:var(--sp-3) var(--sp-4);border-radius:var(--radius-md);background:var(--color-warning-bg);';
     box.innerHTML = alerts.map(a => `<div style="font-size:var(--text-sm);">⚠ ${esc(a.text)}</div>`).join('');
     container.appendChild(box);
   }
@@ -1229,7 +1229,7 @@ function renderScatter(panel, datosRows, pisoGananciasAnualAprox = null) {
   const COLORS = { t: 'var(--color-primary)', n: 'var(--color-text-muted)', f: 'var(--color-warning)' };
 
   const wrap = document.createElement('div');
-  wrap.style.cssText = 'margin:var(--sp-3);padding:var(--sp-3) var(--sp-4);border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface);overflow-x:auto;';
+  wrap.style.cssText = 'margin:var(--sp-3);padding:var(--sp-3) var(--sp-4);border-radius:var(--radius-md);background:var(--color-bg-subtle);overflow-x:auto;';
   wrap.innerHTML = `
     <div class="rb-section-h">¿Quién tributa? — total anual gravado vs. impuesto retenido</div>
     <p class="text-muted" style="font-size:var(--text-sm);margin:0 0 var(--sp-2);">
@@ -1242,20 +1242,20 @@ function renderScatter(panel, datosRows, pisoGananciasAnualAprox = null) {
       aria-label="Dispersión de total anual gravado contra impuesto retenido por legajo">
       ${ticks(maxY).map(v => `
         <line x1="${ML}" y1="${sy(v).toFixed(1)}" x2="${W - MR}" y2="${sy(v).toFixed(1)}" stroke="var(--color-border)" stroke-width="1"/>
-        <text x="${ML - 9}" y="${(sy(v) + 4).toFixed(1)}" text-anchor="end" font-size="10" fill="var(--color-text-muted)">${fmtM(v)}</text>
+        <text x="${ML - 9}" y="${(sy(v) + 4).toFixed(1)}" text-anchor="end" font-size="12" fill="var(--color-text-muted)">${fmtM(v)}</text>
       `).join('')}
       ${ticks(maxX).map(v => `
-        <text x="${sx(v).toFixed(1)}" y="${H - MB + 18}" text-anchor="middle" font-size="10" fill="var(--color-text-muted)">${fmtM(v)}</text>
+        <text x="${sx(v).toFixed(1)}" y="${H - MB + 18}" text-anchor="middle" font-size="12" fill="var(--color-text-muted)">${fmtM(v)}</text>
       `).join('')}
       <line x1="${sx(minTrib).toFixed(1)}" y1="${MT}" x2="${sx(minTrib).toFixed(1)}" y2="${MT + ph}"
         stroke="var(--color-warning)" stroke-width="2"/>
-      <text x="${(sx(minTrib) + 7).toFixed(1)}" y="${MT + 12}" font-size="10.5" fill="var(--color-warning)" font-weight="700">
+      <text x="${(sx(minTrib) + 7).toFixed(1)}" y="${MT + 12}" font-size="12" fill="var(--color-warning)" font-weight="700">
         Piso real de tributación · ${fmtM(minTrib)}
       </text>
       ${pisoGananciasAnualAprox !== null ? `
         <line x1="${sx(pisoGananciasAnualAprox).toFixed(1)}" y1="${MT}" x2="${sx(pisoGananciasAnualAprox).toFixed(1)}" y2="${MT + ph}"
           stroke="var(--color-text-muted)" stroke-width="2" stroke-dasharray="5 4"/>
-        <text x="${(sx(pisoGananciasAnualAprox) + 7).toFixed(1)}" y="${MT + ph - 6}" font-size="10.5" fill="var(--color-text-muted)" font-weight="700">
+        <text x="${(sx(pisoGananciasAnualAprox) + 7).toFixed(1)}" y="${MT + ph - 6}" font-size="12" fill="var(--color-text-muted)" font-weight="700">
           Piso AFIP aprox. (soltero sin cargas) · ${fmtM(pisoGananciasAnualAprox)}
         </text>
       ` : ''}
@@ -1266,8 +1266,8 @@ function renderScatter(panel, datosRows, pisoGananciasAnualAprox = null) {
           <title>Legajo ${esc(p.legajo)} — ${esc(p.nombre)}: total anual ${fmtNum(p.x)} · impuesto ${fmtNum(p.y)}</title>
         </circle>`;
       }).join('')}
-      <text x="${ML}" y="${H - 4}" font-size="10" fill="var(--color-text-muted)">Total anual gravado (bruto + no rem. + retribuciones + SAC)</text>
-      <text x="6" y="12" font-size="10" fill="var(--color-text-muted)">Impuesto</text>
+      <text x="${ML}" y="${H - 4}" font-size="12" fill="var(--color-text-muted)">Total anual gravado (bruto + no rem. + retribuciones + SAC)</text>
+      <text x="6" y="12" font-size="12" fill="var(--color-text-muted)">Impuesto</text>
     </svg>
     <div style="display:flex;gap:var(--sp-4);flex-wrap:wrap;font-size:var(--text-sm);margin-top:var(--sp-2);">
       <span><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${COLORS.t};"></span> Tributa (${grupos.t})</span>
@@ -1330,7 +1330,7 @@ const ESTADO_POR_ISSUE = {
 };
 
 const NO_APLICA_ACUM = {
-  margen: 'no cruza dos archivos, así que no usa el monto de diferencia del '
+  margen: 'no cruza dos archivos, así que no usa la tolerancia del '
     + 'cliente — el TOTAL es lo que suma el crudo o no lo es',
 };
 
@@ -1476,7 +1476,7 @@ function presentacionDeFicha(f, { periods, mesProceso }) {
             { label: 'Sindicato',               code: '1121', value: d.retSindicato },
             { label: 'Impuesto retenido',       code: '1150', value: d.impuesto },
           ],
-          foot: { label: 'Residuo', value: residuo, tone: hayResiduo ? 'error' : 'ink' },
+          foot: { label: 'Diferencia', value: residuo, tone: hayResiduo ? 'error' : 'ink' },
         },
       ],
       // 3. El detalle: de dónde sale el SAC teórico, mes por mes.
@@ -1768,7 +1768,7 @@ export function renderAcumuladoresConfigEditor(container, opts = {}) {
   const editor = document.createElement('details');
   if (openByDefault) editor.open = true;
   editor.style.cssText = 'margin-top:var(--sp-3);padding:var(--sp-3) var(--sp-4);'
-    + 'border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface);';
+    + 'border-radius:var(--radius-md);background:var(--color-bg-subtle);';
 
   editor.innerHTML = `
     <summary style="cursor:pointer;font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--color-primary);list-style:none;">
@@ -1825,7 +1825,7 @@ export function renderAcumuladoresConfigEditor(container, opts = {}) {
   // igual que con "Régimen y códigos" arriba).
   const umbrales = document.createElement('details');
   umbrales.style.cssText = 'margin-top:var(--sp-3);padding:var(--sp-3) var(--sp-4);'
-    + 'border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface);';
+    + 'border-radius:var(--radius-md);background:var(--color-bg-subtle);';
   umbrales.innerHTML = `
     <summary style="cursor:pointer;font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--color-primary);list-style:none;">
       ▸ Umbrales de chequeos (Acumuladores Ganancias)

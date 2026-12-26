@@ -7,6 +7,17 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(ui): trece reglas de diseño en todas las pantallas — 2026-12-26
+
+Ningún cálculo cambia: es cómo se ve y cómo se dice (D-214).
+
+- **Resultados:** el Resumen ya no repite el total, los que tienen diferencia ni el porcentaje. En «Por dónde empezar», toda la fila abre la ficha. El rojo queda en el importe y en la causa.
+- **Botones:** uno solo lleno por pantalla, y cada uno dice sobre qué actúa («Exportar tabla», «Cambiar archivo», «Ejecutar controles de nuevo»).
+- **Nombres:** «run» pasa a «corrida», «monto de diferencia» a «tolerancia» y «definitiva» a «revisada». El JSON exportado sigue igual.
+- **Letra:** cuatro tamaños y sin mayúsculas sostenidas.
+- **Clientes ocultos:** el borrado se confirma en la misma ventana, sin abrir otra encima.
+- **Pantallas vacías:** dicen qué se va a ver y traen el botón para empezar.
+
 ### fix(ganancias): lo que apareció con F.572 reales de ARCA — 2026-12-26
 
 Corridos con los F.572 reales de Bonafide (Meta4) y de Plastic Florida (Axton), octubre y noviembre (D-213).

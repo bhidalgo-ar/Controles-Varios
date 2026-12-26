@@ -153,7 +153,7 @@ function buildRunDetailsNode(run) {
   const el = document.createElement('details');
   el.className = 'run-details';
   el.innerHTML = `
-    <summary class="btn btn--ghost btn--sm">Detalles del run</summary>
+    <summary class="btn btn--ghost btn--sm">Detalles de la corrida</summary>
     <div class="run-details__popover"></div>
   `;
   renderRunPopover(el.querySelector('.run-details__popover'), run);
@@ -180,13 +180,13 @@ function renderRunPopover(el, run) {
   const { isQuickRun, isDefinitive, createdAtLabel, periodNote } = run;
   const statusTone = isQuickRun ? 'quick' : isDefinitive ? 'def' : 'draft';
   const statusHtml = isQuickRun
-    ? `<strong>${icon('rayo')} Ejecución rápida</strong> — este run no se guardó. Si cerrás la página se pierde.`
+    ? `<strong>${icon('rayo')} Ejecución rápida</strong> — esta corrida no se guardó. Si cerrás la página se pierde.`
     : isDefinitive
-      ? `<strong>${icon('revisado')} Definitivo</strong> — este run aparece en el checklist mensual.`
-      : `<strong>${icon('borrador')} Borrador</strong> — no aparece en el checklist hasta que lo marques como definitivo.`;
+      ? `<strong>${icon('revisado')} Revisada</strong> — esta corrida cuenta en Estado mensual.`
+      : `<strong>${icon('borrador')} Borrador</strong> — no cuenta en Estado mensual hasta que la marques como revisada.`;
 
   el.innerHTML = `
-    <div class="results-popover__label">Detalles del run</div>
+    <div class="results-popover__label">Detalles de la corrida</div>
     ${(createdAtLabel || periodNote) ? `
       <div class="results-popover__meta">
         ${createdAtLabel ? `<div>Ejecutado el ${esc(createdAtLabel)}</div>` : ''}
@@ -201,8 +201,8 @@ function renderRunPopover(el, run) {
           ${isDefinitive ? '↩ Volver a borrador' : `${icon('revisado')} Marcar como revisado`}
         </button>
       ` : ''}
-      ${run.onReconfigure ? `<button type="button" class="btn btn--ghost btn--sm" data-run-reconfigure>← Reconfigurar</button>` : ''}
-      ${run.onRerun ? `<button type="button" class="btn btn--secondary btn--sm" data-run-rerun>↺ Ejecutar de nuevo</button>` : ''}
+      ${run.onReconfigure ? `<button type="button" class="btn btn--ghost btn--sm" data-run-reconfigure>← Reconfigurar corrida</button>` : ''}
+      ${run.onRerun ? `<button type="button" class="btn btn--secondary btn--sm" data-run-rerun>↺ Ejecutar controles de nuevo</button>` : ''}
     </div>
     ${!isQuickRun && run.onDelete ? `
       <div class="results-popover__actions">
@@ -214,10 +214,12 @@ function renderRunPopover(el, run) {
     ` : ''}
   `;
 
-  el.querySelector('[data-run-toggle-def]')?.addEventListener('click', run.onToggleDefinitive);
+  // Se cierra antes de seguir: lo que viene puede preguntar en una ventana, y no va una encima de otra.
+  const cerrando = (accion) => () => { el.closest('details')?.removeAttribute('open'); accion(); };
+  el.querySelector('[data-run-toggle-def]')?.addEventListener('click', cerrando(run.onToggleDefinitive));
   el.querySelector('[data-run-reconfigure]')?.addEventListener('click', run.onReconfigure);
   el.querySelector('[data-run-rerun]')?.addEventListener('click', run.onRerun);
-  el.querySelector('[data-run-delete]')?.addEventListener('click', run.onDelete);
+  el.querySelector('[data-run-delete]')?.addEventListener('click', cerrando(run.onDelete));
 }
 
 /**
@@ -245,7 +247,7 @@ function runWarningsHtml(warnings) {
 
 /** "Ejecutado el 13/08/2026 14:02 · Borrador" — el meta de la barra de solapas. */
 export function runMetaLabel({ createdAtLabel, isQuickRun, isDefinitive }) {
-  const estado = isQuickRun ? 'Ejecución rápida' : isDefinitive ? 'Definitivo' : 'Borrador';
+  const estado = isQuickRun ? 'Ejecución rápida' : isDefinitive ? 'Revisada' : 'Borrador';
   return createdAtLabel ? `Ejecutado el ${createdAtLabel} · ${estado}` : estado;
 }
 

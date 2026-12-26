@@ -93,3 +93,7 @@ de darla por cerrada. Ya hubo un badge ilegible, y en la última pasada tres cos
 
 Números: `toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })`, y `'—'`
 para `null`.
+
+## Las trece reglas de diseño (D-214)
+
+Antes de dar por terminada una pantalla, repasalas en `DECISIONS.md`. Las que más se olvidan: un solo botón lleno por pantalla, cada dato una sola vez, cuatro tamaños de letra (12, 13, 20 y 28), sin mayúsculas sostenidas y el rojo sólo en el importe y en la causa.

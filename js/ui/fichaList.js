@@ -93,7 +93,7 @@ export function fichaCardHtml(ficha) {
           ${ficha.amountLabel ? `<span class="ficha__amount-label">${esc(ficha.amountLabel)}</span>` : ''}
           <span class="ficha__amount${ficha.amountTone ? ` ficha__amount--${esc(ficha.amountTone)}` : ''}">${esc(fmtCell(ficha.amount))}</span>
         </span>
-        <span class="ficha__caret" aria-hidden="true">⌄</span>
+        <span class="ficha__caret" aria-hidden="true">›</span>
       </summary>
       <div class="ficha__body" data-ficha-body></div>
     </details>

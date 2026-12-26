@@ -228,7 +228,7 @@ export function renderConceptGroupingEditor(container, tabRows, currentGrouping,
             <input type="checkbox" data-orphan-neg="${esc(c)}" style="margin:0;width:11px;height:11px;">−
           </label>
           <select class="form-select" data-assign-orphan="${esc(c)}"
-            style="width:auto;max-width:120px;font-size:10px;height:22px;padding:1px 4px;"
+            style="width:auto;max-width:120px;font-size:var(--text-xs);height:22px;padding:1px 4px;"
             aria-label="Asignar ${esc(colByCode[c])} a un grupo">
             <option value="">→ ...</option>
             ${catOpts}
@@ -288,7 +288,7 @@ export function renderConceptGroupingEditor(container, tabRows, currentGrouping,
               ${uiState.pasteError ? 'aria-describedby="js-rtv-paste-error"' : ''}>${esc(uiState.pasteText)}</textarea>
             ${uiState.pasteError ? `<div id="js-rtv-paste-error" class="form-error" role="alert" style="margin-top:0;">${esc(uiState.pasteError)}</div>` : ''}
             <div style="display:flex;gap:var(--sp-2);">
-              <button type="button" id="js-rtv-paste-apply" class="btn btn--primary btn--sm">Aplicar</button>
+              <button type="button" id="js-rtv-paste-apply" class="btn btn--secondary btn--sm">Aplicar configuración pegada</button>
               <button type="button" id="js-rtv-paste-cancel" class="btn btn--ghost btn--sm">Cancelar</button>
             </div>
           </div>` : ''}
@@ -297,7 +297,7 @@ export function renderConceptGroupingEditor(container, tabRows, currentGrouping,
           <span class="grouping-toolbar__label">Ordenar:</span>
           <div class="seg" role="group" aria-label="Orden de los conceptos">${segButtons}</div>
           <label class="grouping-toolbar__check">
-            <input type="checkbox" id="js-rtv-hide-notfound" ${uiState.hideNotFound ? 'checked' : ''}>
+            <input type="checkbox" class="switch" id="js-rtv-hide-notfound" ${uiState.hideNotFound ? 'checked' : ''}>
             Ocultar los que no están en este Tabulado
           </label>
           <span class="grouping-legend">

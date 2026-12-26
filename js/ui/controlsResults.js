@@ -67,7 +67,7 @@ export async function renderControlsResults(root, runId, volver = null) {
     root.innerHTML = `
       <div class="page-content">
         <div class="alert alert--danger">
-          No se encontró el control #${Number(runId)}. <a href="#/">← Inicio</a>
+          No se encontró la corrida ${Number(runId)}: puede que se haya borrado o que esté guardada en otro navegador. <a class="btn btn--secondary btn--sm" href="#/">Volver al inicio</a>
         </div>
       </div>
     `;
@@ -171,7 +171,7 @@ export async function renderControlsResults(root, runId, volver = null) {
     const faltan = newValue && (decisiones.length || [...notasSinResponder.values()].some(n => n.trim())) ? avance(cola, decisiones).pendientes : 0;
     if (faltan && !await showConfirm(
       `${faltan === 1 ? 'Queda 1 decisión' : `Quedan ${fmtInt(faltan)} decisiones`} sin resolver en el modo revisión. ¿Marcar la corrida como revisada igual?`,
-      { confirmLabel: 'Marcar igual' })) return;
+      { confirmLabel: 'Marcar como revisada' })) return;
     try {
       if (!await updateControlRun(run.id, { isDefinitive: newValue })) {
         showToast('Esta corrida ya no está guardada: se borró, seguramente desde otra pestaña. No se marcó nada.', 'warning');
@@ -181,7 +181,7 @@ export async function renderControlsResults(root, runId, volver = null) {
       mountHeader(tier, verdictLine, exportItems);
       if (resultsRows.length > 0) { paintBoard(); montarAceptablesDelDetalle(); }
       tabsCtl?.setMeta(runMetaLabel({ createdAtLabel: createdAt, isQuickRun: false, isDefinitive }));
-      showToast(newValue ? 'Marcado como definitivo' : 'Vuelto a borrador', 'success');
+      showToast(newValue ? 'Marcada como revisada' : 'Vuelta a borrador', 'success');
     } catch (err) {
       showToast(`Error: ${err.message}`, 'danger');
     }
@@ -199,7 +199,7 @@ export async function renderControlsResults(root, runId, volver = null) {
     try {
       // Se vuelve a mirar el estado: pudo marcarse como definitiva en otra pestaña mientras ésta estaba abierta.
       if ((await getControlRun(run.id))?.isDefinitive) {
-        showToast('Esta corrida está marcada como definitiva. Para borrarla, primero volvela a borrador.', 'warning');
+        showToast('Esta corrida está marcada como revisada. Para borrarla, primero volvela a borrador.', 'warning');
         return;
       }
       await deleteControlRun(run.id);
@@ -216,9 +216,10 @@ export async function renderControlsResults(root, runId, volver = null) {
     resumenEl.innerHTML = `
       <div class="empty-state">
         <div class="empty-state__icon">${icon('vacio')}</div>
-        <div class="empty-state__title">Sin resultados</div>
-        <p class="empty-state__text">Este run no tiene resultados guardados.${run.selectedControls?.length
+        <div class="empty-state__title">Acá vas a ver los resultados de la corrida</div>
+        <p class="empty-state__text">Esta no guardó ninguno.${run.selectedControls?.length
           ? ` Se habían elegido: ${esc(run.selectedControls.map(id => CONTROL_REGISTRY[id]?.label || id).join(', '))}.` : ''}</p>
+        ${client ? `<a class="btn btn--primary" href="#/controls/${client.id}">Elegir controles</a>` : ''}
       </div>
     `;
     detalleEl.remove();
@@ -1170,7 +1171,7 @@ function scaleAxisMax(pctDiff, thresholdPct) {
  * el rojo es todo lo que sigue: los mismos cortes que pinta el semáforo, sin un
  * 2 % escrito en ningún lado.
  */
-function buildScaleHtml(mainGroup, thresholdPct) {
+function buildScaleHtml(mainGroup, thresholdPct, { conValor = true } = {}) {
   const pctDiff = mainPctDiff(mainGroup);
   if (pctDiff === null) return '';
 
@@ -1190,7 +1191,7 @@ function buildScaleHtml(mainGroup, thresholdPct) {
         <div class="rsm-scale__zone rsm-scale__zone--warn"  style="width:${fmtPct2(warnW)}%;"></div>
         <div class="rsm-scale__zone rsm-scale__zone--error" style="width:${fmtPct2(errorW)}%;"></div>
         <div class="rsm-scale__marker${markerAt > 85 ? ' rsm-scale__marker--final' : ''}" style="left:${fmtPct2(markerAt)}%;">
-          <span class="rsm-scale__marker-value">${fmtPct1(pctDiff)}%</span>
+          ${conValor ? `<span class="rsm-scale__marker-value">${fmtPct1(pctDiff)}%</span>` : ''}
         </div>
       </div>
       <div class="rsm-scale__legend">
@@ -1211,10 +1212,13 @@ function verdictKpis(ctx, { compact = false } = {}) {
   const { mainGroup, totalLegajosCruzados, totalDiffAmount, okCount, totalChecked, controlSummaries } = ctx;
   const kpis = [];
 
-  if (totalLegajosCruzados > 0) {
+  // En la corrida de un control, el total y los que tienen diferencia ya los dice la bajada. Los legajos cruzados
+  // quedan sólo si son otro número: el control cuenta centros de costo, o no evaluó a todos.
+  const yaEstaEnLaBajada = compact && mainGroup?.unit === 'legajo' && mainGroup.unitsMax === totalLegajosCruzados;
+  if (totalLegajosCruzados > 0 && !yaEstaEnLaBajada) {
     kpis.push({ value: fmtInt(totalLegajosCruzados), label: 'Legajos cruzados' });
   }
-  if (mainGroup) {
+  if (!compact && mainGroup) {
     kpis.push({
       value: fmtInt(mainGroup.unitsWithDiff),
       label: `${unitNames(mainGroup.unit).many} con diferencia`,
@@ -1285,7 +1289,7 @@ function verdictActionsHtml(ctx) {
   const only  = controlSummaries.length === 1 ? controlSummaries[0] : null;
 
   const detailLabel = nDiff > 0
-    ? `Ver ${fmtUnitCount(nDiff, mainGroup.unit)} →`
+    ? `Ver ${unitNames(mainGroup.unit).fem ? 'las' : 'los'} ${unitNames(mainGroup.unit).many} →`
     : 'Ver el detalle →';
 
   // El handler es el `[data-hero-detail]` que ya existe: cambia de solapa, abre
@@ -1644,14 +1648,14 @@ function buildTopUnitsCardHtml(topUnits, unit, controlId, nDiff) {
         <h3 class="rsm-card__title">Por dónde empezar</h3>
         ${controlId && nDiff > 0 ? `
           <button type="button" class="rsm-link" data-hero-detail="${esc(controlId)}" data-hero-prefilter="conDif">
-            ${esc(`Ver ${fmtInt(nDiff)} →`)}
+            Ver todos →
           </button>
         ` : ''}
       </div>
       <table class="rsm-top__table">
         <tbody>
           ${topUnits.map(u => `
-            <tr>
+            <tr${controlId && u.legajo ? ` class="rsm-top__fila" data-hero-detail="${esc(controlId)}" data-hero-tab="fichas" data-hero-search="${u.legajo}"` : ''}>
               <td class="rsm-top__legajo">${u.legajo ?? ''}</td>
               <td class="rsm-top__name">
                 ${u.nombre ?? ''}
@@ -1665,8 +1669,7 @@ function buildTopUnitsCardHtml(topUnits, unit, controlId, nDiff) {
               </td>
               <td class="rsm-top__go">
                 ${controlId && u.legajo ? `
-                  <button type="button" class="rsm-link" data-hero-detail="${esc(controlId)}"
-                          data-hero-tab="fichas" data-hero-search="${u.legajo}">ficha →</button>
+                  <button type="button" class="rsm-link" aria-label="Abrir la ficha del legajo ${u.legajo}">›</button>
                 ` : ''}
               </td>
             </tr>
@@ -1709,7 +1712,7 @@ function buildBoard3a(ctx) {
           ${verdictActionsHtml(ctx)}
         </div>
         <div class="rsm-verdict__aside">
-          ${buildScaleHtml(mainGroup, thresholdPct)}
+          ${buildScaleHtml(mainGroup, thresholdPct, { conValor: !verdict3aSubline(ctx).includes(' %</strong>)') })}
           ${kpisHtml(verdictKpis(ctx, { compact: true }))}
         </div>
       </section>
@@ -1799,9 +1802,8 @@ function verdict3aSubline(ctx) {
 
   const veces = thresholdPct > 0 ? Math.round(pct / thresholdPct) : null;
   const contraUmbral = veces !== null && veces >= 2
-    ? ` El corte de rojo es ${fmtThreshold(thresholdPct)} % de ${unitNames(mainGroup.unit).fem ? 'las' : 'los'} ${esc(unitNames(mainGroup.unit).many)}: `
-      + `este run está <strong>${fmtInt(veces)} veces</strong> arriba.`
-    : ` El corte de rojo es ${fmtThreshold(thresholdPct)} % de ${unitNames(mainGroup.unit).fem ? 'las' : 'los'} ${esc(unitNames(mainGroup.unit).many)}.`;
+    ? ` Está <strong>${fmtInt(veces)} veces</strong> arriba del corte de rojo.`
+    : '';
 
   return `${base} (<strong>${fmtPct1(pct)} %</strong>).` + contraUmbral;
 }
@@ -1835,6 +1837,7 @@ function buildBoard3b(ctx) {
   // UNIÓN de claves, jamás una suma de conteos) y la Δ acumulada. El del medio
   // se omite si algún summarize no expone las claves de sus unidades con
   // diferencia — no se aproxima sumando (riesgo 3 del handoff).
+  // Los rojos, los amarillos y los sin controlar ya los cuenta la bajada; la tira suma sólo los verdes.
   const kpis = [];
   if (totalLegajosCruzados > 0) kpis.push({ value: fmtInt(totalLegajosCruzados), label: 'Legajos cruzados' });
   if (cross.touchedByRed !== null) {
@@ -1880,7 +1883,6 @@ function buildBoard3b(ctx) {
         </div>
         <div class="rsm-verdict__strip">
           ${buildSemaforoStripHtml(controlSummaries)}
-          <p class="rsm-strip__legend">${esc(semaforoLegend(errorCount, warnCount, okCount, uncheckedCount))}</p>
         </div>
         <div class="rsm-verdict__aside rsm-verdict__aside--compact">
           ${kpisHtml(kpis)}
@@ -1950,15 +1952,6 @@ function buildSemaforoStripHtml(controlSummaries) {
 }
 
 const TIER_WORD = { error: 'rojo', unchecked: 'sin controlar', warn: 'amarillo', ok: 'verde', info: 'sin cruce' };
-
-function semaforoLegend(errorCount, warnCount, okCount, uncheckedCount = 0) {
-  const bits = [];
-  if (errorCount > 0) bits.push(`${fmtInt(errorCount)} en rojo`);
-  if (uncheckedCount > 0) bits.push(`${fmtInt(uncheckedCount)} sin controlar`);
-  if (warnCount  > 0) bits.push(`${fmtInt(warnCount)} en amarillo`);
-  if (okCount    > 0) bits.push(`${fmtInt(okCount)} en verde`);
-  return bits.join(' · ');
-}
 
 // ── Los dos cortes que sólo existen cruzando controles ──────────────────────
 //
@@ -2216,7 +2209,7 @@ function buildCtrlCardHtml(item, index, prevTierByControlId, reduceMotion, opts 
   const linkText = tier === 'info' || tier === 'unchecked' ? 'Ver detalle →'
                  : nDiff === 0 ? 'Ver detalle →'
                  : nDiff === 1 ? 'Ver la diferencia →'
-                 : `Ver ${names.fem ? 'las' : 'los'} ${fmtInt(nDiff)} →`;
+                 : `Ver ${names.fem ? 'las' : 'los'} ${names.many} →`;
 
   const history = buildHistorySeries(item, historyByControlId, period, thresholdPct);
   const trend = trendLabel(history);

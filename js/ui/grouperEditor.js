@@ -59,13 +59,15 @@ async function reloadGroupers(root, clientCode) {
     container.innerHTML = `
       <div class="empty-state">
         <div class="empty-state__icon">${icon('carpeta')}</div>
-        <div class="empty-state__title">No hay agrupadores todavía</div>
+        <div class="empty-state__title">Acá vas a ver tus agrupadores</div>
         <p class="empty-state__text">
           Creá un agrupador (ej: "Remunerativos") y añadile los códigos de concepto
           que correspondan a este cliente.
         </p>
+        <button type="button" class="btn btn--secondary" id="js-empty-grouper-btn">+ Crear el primer agrupador</button>
       </div>
     `;
+    container.querySelector('#js-empty-grouper-btn').addEventListener('click', () => showNewGrouperModal(root, clientCode));
     return;
   }
 
@@ -80,7 +82,7 @@ async function reloadGroupers(root, clientCode) {
 
     // Borrar agrupador
     card.querySelector('.js-delete-grouper').addEventListener('click', async () => {
-      if (!await showConfirm(`¿Borrar el agrupador "${grouper.name}"? Se eliminan también sus conceptos.`, { type: 'danger', confirmLabel: 'Borrar' })) return;
+      if (!await showConfirm(`¿Borrar el agrupador "${grouper.name}"? Se eliminan también sus conceptos.`, { type: 'danger', confirmLabel: 'Borrar agrupador' })) return;
       await deleteGrouper(grouper.id);
       await reloadGroupers(root, clientCode);
     });
@@ -135,7 +137,7 @@ function renderGrouperCard(grouper, concepts) {
     <div class="card" data-grouper-id="${grouper.id}" style="margin-bottom:var(--sp-4);">
       <div class="card__header">
         <h4 style="margin:0;">${escHtml(grouper.name)}</h4>
-        <button class="btn btn--ghost btn--sm js-delete-grouper">${icon('borrar')} Borrar</button>
+        <button class="btn btn--ghost btn--sm js-delete-grouper">${icon('borrar')} Borrar agrupador</button>
       </div>
       <div class="card__body">
         <div class="pill-group" style="margin-bottom:var(--sp-4);">
@@ -144,7 +146,7 @@ function renderGrouperCard(grouper, concepts) {
         <div style="display:flex;gap:var(--sp-2);align-items:center;">
           <input type="text" class="form-input js-concept-input"
             placeholder="Código de concepto (ej: 100)" style="max-width:220px;">
-          <button class="btn btn--secondary btn--sm js-add-concept-btn">+ Agregar</button>
+          <button class="btn btn--secondary btn--sm js-add-concept-btn">+ Agregar concepto</button>
         </div>
         <p class="form-hint">
           Escribí el código del concepto como aparece en el Excel y presioná Enter o el botón.
@@ -173,7 +175,7 @@ function showNewGrouperModal(root, clientCode) {
       </div>
       <div class="modal__footer">
         <button class="btn btn--ghost" id="js-cancel">Cancelar</button>
-        <button class="btn btn--primary" id="js-confirm">Crear</button>
+        <button class="btn btn--primary" id="js-confirm">Crear agrupador</button>
       </div>
     </div>
   `;

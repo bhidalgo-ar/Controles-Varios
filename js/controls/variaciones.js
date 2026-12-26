@@ -1018,7 +1018,7 @@ function renderVariacionesResults(results, container) {
 
   const { rows, grupos } = results;
   if (rows.length === 0) {
-    container.innerHTML = `<p class="text-muted" style="padding:var(--sp-4);">Sin datos.</p>`;
+    container.innerHTML = `<p class="text-muted" style="padding:var(--sp-4);">Acá vas a ver el resultado de este control. Esta corrida no trajo ninguna fila para comparar: revisá los archivos y volvé a ejecutarlo.</p>`;
     return;
   }
 
@@ -1125,7 +1125,7 @@ function renderVariacionesResults(results, container) {
   }
   if (avisos.length > 0) {
     const box = document.createElement('div');
-    box.style.cssText = 'margin:var(--sp-3) var(--sp-3) 0;padding:var(--sp-3) var(--sp-4);border:1px solid var(--color-border);border-left:4px solid var(--color-warning);border-radius:var(--radius-md);background:var(--color-surface);font-size:var(--text-sm);';
+    box.style.cssText = 'margin:var(--sp-3) var(--sp-3) 0;padding:var(--sp-3) var(--sp-4);border-radius:var(--radius-md);background:var(--color-warning-bg);font-size:var(--text-sm);';
     box.innerHTML = `<strong>Avisos del procesamiento</strong><ul style="margin:6px 0 0 18px;">`
       + avisos.map(a => `<li>${a}</li>`).join('') + `</ul>`;
     container.appendChild(box);
@@ -1217,7 +1217,7 @@ function renderPanel(container, ctx) {
   const tiles = [
     {
       label: 'Dotación',
-      value: `${results.summary.empleadosActual}${!dotacionIgual ? ` <small style="font-size:.55em;color:var(--color-text-muted);">vs ${results.summary.empleadosAnterior}</small>` : ''}`,
+      value: `${results.summary.empleadosActual}${!dotacionIgual ? ` <small style="font-size:var(--text-xs);color:var(--color-text-muted);">vs ${results.summary.empleadosAnterior}</small>` : ''}`,
       sub: dotacionIgual ? 'sin altas ni bajas entre los dos períodos' : 'cambió entre los dos períodos',
     },
   ];
@@ -1231,13 +1231,13 @@ function renderPanel(container, ctx) {
   if (gruposConEscala.length > 0) {
     tiles.push({
       label: 'Bajaron de escalón',
-      value: `${casos.length} <small style="font-size:.55em;color:var(--color-text-muted);">de ${relevantes.length}</small>`,
+      value: `${casos.length} <small style="font-size:var(--text-xs);color:var(--color-text-muted);">de ${relevantes.length}</small>`,
       tone: casos.length > 0 ? 'warn' : undefined,
       sub: `${casos.length - sinCausa.length} con causa · ${sinCausa.length} sin causa`,
     });
     tiles.push({
       label: 'Sin causa en el tabulado',
-      value: `${sinCausa.length} <small style="font-size:.55em;color:var(--color-text-muted);">de ${casos.length || 0}</small>`,
+      value: `${sinCausa.length} <small style="font-size:var(--text-xs);color:var(--color-text-muted);">de ${casos.length || 0}</small>`,
       tone: sinCausa.length > 0 ? 'error' : undefined,
       sub: 'sin licencia, ausencia, franco ni permiso cargado',
     });
@@ -1289,7 +1289,7 @@ function renderPanel(container, ctx) {
     if (max === 0) continue;
 
     const sec = document.createElement('div');
-    sec.style.cssText = 'margin:var(--sp-4) var(--sp-3) 0;padding:var(--sp-3) var(--sp-4);border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface);overflow-x:auto;';
+    sec.style.cssText = 'margin:var(--sp-4) var(--sp-3) 0;padding:var(--sp-3) var(--sp-4);border-radius:var(--radius-md);background:var(--color-bg-subtle);overflow-x:auto;';
     const titulo = grupos.length > 1 ? `Concepto ${esc(g.nombreReal || g.label)} — ` : '';
     let tabla = `<div style="font-size:var(--text-sm);font-weight:700;margin-bottom:var(--sp-2);">${titulo}Cómo se movieron los escalones</div>
       <table style="border-collapse:separate;border-spacing:3px;font-size:var(--text-sm);width:auto;">
@@ -1547,7 +1547,7 @@ function badgeVariacion(f, labelAnterior, labelActual) {
     return { text: `${etiquetaGrupo(g)} ${fmtSignedVar(d)}`, tone: 'error' };
   }
   if (f.sinLeer.length > 0) return { text: 'Un importe no se puede leer', tone: 'warn' };
-  if (f.estado === 'margen') return { text: 'Dentro del monto de diferencia', tone: 'info' };
+  if (f.estado === 'margen') return { text: 'Dentro de la tolerancia', tone: 'info' };
   return { text: 'Sin variación', tone: 'ok' };
 }
 
@@ -1642,9 +1642,9 @@ function conclusionVariacion(f, labelAnterior, labelActual) {
   if (f.estado === 'margen') {
     return {
       tone: 'info',
-      title: 'Todo queda dentro del monto de diferencia del cliente',
-      text: 'Los conceptos de este legajo cambiaron por menos que el monto configurado en «Umbrales». No hay '
-        + 'nada que preguntar; si querés ver esos movimientos, bajá el monto.',
+      title: 'Todo queda dentro de la tolerancia del cliente',
+      text: 'Los conceptos de este legajo cambiaron por menos que la tolerancia del cliente. No hay '
+        + 'nada que preguntar; si querés ver esos movimientos, bajá la tolerancia.',
     };
   }
 

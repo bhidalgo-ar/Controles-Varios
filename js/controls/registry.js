@@ -359,7 +359,7 @@ const META4_PAQUETE = {
   columnas: columnasDe,
 };
 const META4_PAQUETE_FISCAL = { ...META4_PAQUETE, columnas: columnasFiscal };
-const NOTA_PAQUETE = 'No compara importes contra el monto de diferencia del cliente: marca o no marca un legajo con su propio criterio, y todo sale "a revisar".';
+const NOTA_PAQUETE = 'No compara importes contra la tolerancia del cliente: marca o no marca un legajo con su propio criterio, y todo sale "a revisar".';
 
 const MARVAL_ONLY = { scope: 'cliente', scopeMeta: { clients: ['MARVAL'] } };
 
@@ -777,7 +777,7 @@ export const CONTROL_REGISTRY = {
     // Netea al centavo y no compara importes contra un umbral: el monto de
     // diferencia del cliente no le cambia nada (D-069).
     ownTolerance: {
-      note: 'Netea al centavo y no compara contra un umbral: el monto de diferencia no lo toca.',
+      note: 'Netea al centavo y no compara contra un umbral: la tolerancia no lo toca.',
     },
     label:       'Neteo del asiento',
     ...MARVAL_ONLY,
@@ -2076,7 +2076,7 @@ export const CONTROL_REGISTRY = {
   m4p_parametros_vigencia: {
     id: 'm4p_parametros_vigencia',
     ...META4_PAQUETE_FISCAL,
-    ownTolerance: { note: 'No compara importes contra el monto de diferencia del cliente: marca o no marca un parámetro con su propio criterio, y todo sale "a revisar".' },
+    ownTolerance: { note: 'No compara importes contra la tolerancia del cliente: marca o no marca un parámetro con su propio criterio, y todo sale "a revisar".' },
     label: 'Parámetros con vigencia',
     description: 'Revisa los parámetros de la sociedad (topes, mínimos, valores de Ganancias): que no falte valor en una paga y que no haya dos valores a la vez. Avisa sin frenar: nunca sale en rojo.',
     help: {

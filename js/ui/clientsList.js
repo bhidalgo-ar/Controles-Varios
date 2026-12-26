@@ -64,7 +64,7 @@ export async function renderClientsList(root) {
         <div class="page-actions__title">
           <h2>Clientes</h2>
           <span id="js-control-help"></span>
-          <span id="js-seed-version" style="font-size:12px;color:var(--t3);margin-left:var(--sp-3);"></span>
+          <span id="js-seed-version" style="font-size:var(--text-xs);color:var(--t3);margin-left:var(--sp-3);"></span>
         </div>
       </div>
       <input type="file" accept="application/json" id="js-seed-file-input" hidden>
@@ -113,9 +113,12 @@ export async function renderClientsList(root) {
 
   updateMonthLabel(root, state);
   await updateSeedVersionLabel(root);
-  await reloadList(root, state);
 
-  await avisarSeedPublicado(root, state);
+  // El aviso va arriba de la lista: se lo espera un momento para que no la corra cuando ya se está usando.
+  const aviso = avisarSeedPublicado(root, state);
+  await Promise.race([aviso, new Promise(r => setTimeout(r, 800))]);
+  await reloadList(root, state);
+  await aviso;
 }
 
 // Si la configuración publicada con la app es más nueva que la de este
@@ -150,7 +153,7 @@ async function avisarSeedPublicado(root, state) {
             : `Hay una configuración nueva de los clientes (${esc(version)}).`}</strong>
           No se toca lo que hayas ajustado en este navegador ni tus corridas guardadas.
         </div>
-        <button type="button" class="btn btn--primary btn--sm" id="js-seed-aplicar">${primeraVez ? 'Cargar cartera' : 'Actualizar'}</button>
+        <button type="button" class="btn btn--primary btn--sm" id="js-seed-aplicar">${primeraVez ? 'Cargar cartera' : 'Actualizar clientes'}</button>
       </div>
     `;
     aviso.querySelector('#js-seed-aplicar').addEventListener('click', async (e) => {
@@ -190,7 +193,7 @@ function buildDataMenu() {
     <div class="row-menu__panel" hidden>
       <button class="row-menu__item" id="js-seed-import-btn" title="Importa la cartera de clientes desde un archivo de seed">Importar cartera</button>
       <button class="row-menu__item" id="js-backup-export-btn" title="Descarga un archivo con todos los clientes, sesiones y corridas guardadas en este navegador">Respaldo</button>
-      <button class="row-menu__item" id="js-backup-import-btn" title="Reemplaza todos los datos de este navegador por los de un archivo de respaldo">Restaurar</button>
+      <button class="row-menu__item" id="js-backup-import-btn" title="Reemplaza todos los datos de este navegador por los de un archivo de respaldo">Restaurar respaldo</button>
     </div>
   `;
 
@@ -303,7 +306,7 @@ async function reloadList(root, state) {
           </div>
         </div>
 
-        <button class="btn btn--primary btn--lg" id="js-first-client-btn">+ Crear primer cliente</button>
+        <button class="btn btn--${root.querySelector('#js-seed-aplicar') ? 'secondary' : 'primary'} btn--lg" id="js-first-client-btn">+ Crear primer cliente</button>
         <p class="text-sm text-muted" style="margin-top:var(--sp-3);">
           ${icon('candado')} Todos los datos quedan guardados localmente en este navegador.
         </p>
@@ -359,6 +362,23 @@ async function reloadList(root, state) {
  * directo desde el menú de un cliente activo.
  */
 async function showHiddenClientsModal(root, state) {
+  /** La confirmación ocupa el lugar de la lista, en la misma ventana: no se abre otra encima. */
+  const confirmarEnLaVentana = (body, nombre) => new Promise(resolve => {
+    body.innerHTML = `
+      <p style="margin:0;">Esto borra TODO lo de «${esc(nombre)}» para siempre: corridas, resultados, agrupadores, catálogo. No hay vuelta atrás.</p>
+      <label class="form-label" for="js-confirm-typed" style="display:block;margin-top:var(--sp-4);">Escribí el nombre del cliente para confirmar</label>
+      <input type="text" class="form-input" id="js-confirm-typed" autocomplete="off" placeholder="${esc(nombre)}">
+      <div style="display:flex;justify-content:flex-end;gap:var(--sp-3);margin-top:var(--sp-4);">
+        <button type="button" class="btn btn--ghost" id="js-confirm-cancel">Volver a la lista</button>
+        <button type="button" class="btn btn--danger" id="js-confirm-ok" disabled>Borrar definitivamente</button>
+      </div>`;
+    const campo = body.querySelector('#js-confirm-typed'), ok = body.querySelector('#js-confirm-ok');
+    campo.addEventListener('input', () => { ok.disabled = campo.value.trim() !== nombre; });
+    ok.addEventListener('click', () => resolve(true));
+    body.querySelector('#js-confirm-cancel').addEventListener('click', () => resolve(false));
+    campo.focus();
+  });
+
   const overlay = document.createElement('div');
   overlay.className = 'modal-overlay';
 
@@ -374,7 +394,7 @@ async function showHiddenClientsModal(root, state) {
               <span class="text-sm text-muted" style="display:block;">${esc(c.code)}</span>
             </div>
             <div style="display:flex;gap:var(--sp-2);flex-shrink:0;">
-              <button class="btn btn--ghost btn--sm js-unhide-btn">↩ Reactivar</button>
+              <button class="btn btn--ghost btn--sm js-unhide-btn">Reactivar cliente</button>
               <button class="btn btn--danger btn--sm js-hard-delete-btn">Borrar definitivamente</button>
             </div>
           </div>
@@ -393,12 +413,7 @@ async function showHiddenClientsModal(root, state) {
         const row = btn.closest('[data-client-id]');
         const id = Number(row.dataset.clientId);
         const client = hidden.find(c => c.id === id);
-        const ok = await showConfirm(
-          `Esto borra TODO lo de "${client.name}" para siempre: corridas, resultados, agrupadores, catálogo — no hay vuelta atrás.\n\n`
-          + `Escribí el nombre del cliente para confirmar.`,
-          { type: 'danger', confirmLabel: 'Borrar definitivamente', requireText: client.name }
-        );
-        if (!ok) return;
+        if (!await confirmarEnLaVentana(body, client.name)) { await renderBody(); return; }
         try {
           await deleteClient(id);
           olvidarNombres(client.code);
@@ -460,7 +475,7 @@ export async function buildClientRowData(client, period, thresholdPct) {
   const dateSourceRun = statusRun || allRuns[0] || null;
   const lastRunText = dateSourceRun
     ? `Última corrida: ${dateSourceRun.period !== period ? `${periodToLabel(dateSourceRun.period)}, ` : ''}`
-      + `${fmtRelativeShort(dateSourceRun.createdAt)}, ${dateSourceRun.isDefinitive ? 'definitiva' : 'en borrador'}`
+      + `${fmtRelativeShort(dateSourceRun.createdAt)}, ${dateSourceRun.isDefinitive ? 'revisada' : 'en borrador'}`
     : '';
 
   return { client, period, resultsRun, pendingRun, grupo, status: { tier, label: texto }, lastRunText, allRuns,
@@ -542,14 +557,14 @@ function renderClientRow(r) {
         ${lastRunText ? `<span class="home-table__last-run">${esc(lastRunText)}</span>` : ''}
       </span>
       <div class="home-table__actions">
-        <a class="btn ${sigue.secundario ? 'btn--ghost' : 'btn--primary'} btn--sm btn--pill js-next-btn" href="${sigue.href}">${sigue.texto}</a>
+        <a class="btn ${sigue.secundario ? 'btn--ghost' : 'btn--secondary'} btn--sm btn--pill js-next-btn" href="${sigue.href}">${sigue.texto}</a>
         <div class="row-menu">
           <button class="btn btn--ghost btn--sm btn--pill js-menu-btn" aria-label="Más acciones de ${esc(client.name)}">⋯</button>
           <div class="row-menu__panel" hidden>
             <button class="row-menu__item js-run-btn">Elegir controles</button>
             ${PAQUETE_DE[client.sourceSystem] ? `<button class="row-menu__item js-paquete-btn">${PAQUETE_DE[client.sourceSystem].nombre}</button>` : ''}
             <button class="row-menu__item js-results-btn" ${resultsRun
-              ? `title="${esc(`Abre la corrida: ${fmtRelativeShort(resultsRun.createdAt)}, ${resultsRun.isDefinitive ? 'definitiva' : 'en borrador'}`)}"`
+              ? `title="${esc(`Abre la corrida: ${fmtRelativeShort(resultsRun.createdAt)}, ${resultsRun.isDefinitive ? 'revisada' : 'en borrador'}`)}"`
               : `disabled title="${esc(`No hay corridas de ${periodToLabel(period)}`)}"`}>Resultados del mes</button>
             <button class="row-menu__item js-checklist-btn">Estado mensual</button>
             <button class="row-menu__item js-groupers-btn">Agrupadores</button>
@@ -611,7 +626,7 @@ function attachRowEvents(container, r, root, state) {
     row.querySelector('.row-menu__panel')?.setAttribute('hidden', '');
     if (!await showConfirm(
       `¿Ocultar el cliente "${r.client.name}"?\nDesaparece de esta lista pero no se borra nada — lo podés volver a mostrar desde "Clientes ocultos".`,
-      { type: 'warning', confirmLabel: 'Ocultar' }
+      { type: 'warning', confirmLabel: 'Ocultar cliente' }
     )) return;
     try {
       await hideClient(r.client.id);
@@ -718,7 +733,7 @@ async function handleBackupImport(e) {
       } catch {
         const igual = await showConfirm(
           'No se pudo bajar el respaldo de lo que tenés ahora. Si seguís, lo actual se pierde y no se puede recuperar.',
-          { type: 'danger', confirmLabel: 'Restaurar igual' }
+          { type: 'danger', confirmLabel: 'Restaurar sin respaldo' }
         );
         if (!igual) return;
       }
@@ -767,7 +782,7 @@ async function handleSeedFile(seed, root, state) {
 
   const ok = await showConfirm(lines.join('\n'), {
     type: inspection.olderThanLoaded ? 'danger' : 'warning',
-    confirmLabel: 'Importar',
+    confirmLabel: 'Importar clientes',
   });
   if (!ok) return;
   await aplicarSeed(seed, root, state);
@@ -788,7 +803,7 @@ export function nombreConfig({ clientCode, controlId }) {
 export const NOMBRE_CAMPO_CLIENTE = {
   name: 'nombre',
   legajoKeyMode: 'cómo se compara el legajo',
-  diffTolerance: 'monto de diferencia',
+  diffTolerance: 'tolerancia',
   meta4Clave: 'clave del paquete Meta4',
   sourceSystem: 'sistema de origen',
   team: 'equipo',
@@ -952,16 +967,16 @@ async function showCreateModal(root, state) {
                 <label class="form-label">Atributos</label>
                 <div style="display:flex;flex-wrap:wrap;gap:var(--sp-3);">
                   <label style="display:flex;align-items:center;gap:6px;font-size:var(--text-sm);">
-                    <input type="checkbox" id="js-client-attr-pluriempleo"> Pluriempleo
+                    <input type="checkbox" class="switch" id="js-client-attr-pluriempleo"> Pluriempleo
                   </label>
                   <label style="display:flex;align-items:center;gap:6px;font-size:var(--text-sm);">
-                    <input type="checkbox" id="js-client-attr-holding"> Holding
+                    <input type="checkbox" class="switch" id="js-client-attr-holding"> Holding
                   </label>
                   <label style="display:flex;align-items:center;gap:6px;font-size:var(--text-sm);">
-                    <input type="checkbox" id="js-client-attr-paymentUsd"> Pago en USD
+                    <input type="checkbox" class="switch" id="js-client-attr-paymentUsd"> Pago en USD
                   </label>
                   <label style="display:flex;align-items:center;gap:6px;font-size:var(--text-sm);">
-                    <input type="checkbox" id="js-client-attr-retroactividad"> Retroactividad
+                    <input type="checkbox" class="switch" id="js-client-attr-retroactividad"> Retroactividad
                   </label>
                 </div>
               </div>

@@ -54,23 +54,23 @@ export function renderTabuladoAnalysis(container, tabData, catalogRows, selected
       contribucion:  'background:var(--color-match-saved-bg);color:var(--color-match-saved);',
     };
     const style = colors[clas] || 'background:var(--color-bg-subtle);color:var(--color-text);';
-    return `<span style="font-size:0.7em;padding:1px 6px;border-radius:9999px;${style}">${esc(clas)}</span>`;
+    return `<span style="font-size:var(--text-xs);padding:1px 6px;border-radius:9999px;${style}">${esc(clas)}</span>`;
   };
 
   // Helper para badge de estrategia de match
   const stratBadge = (strategy) => {
-    if (strategy === 'exact') return '<span style="color:var(--color-match-exact);font-size:0.75em;font-weight:600;">✓ exacto</span>';
-    if (strategy === 'alias') return '<span style="color:var(--color-match-exact);font-size:0.75em;">↺ alias</span>';
-    if (strategy === 'contains') return '<span style="color:var(--color-warning);font-size:0.75em;">⊃ parcial</span>';
-    if (strategy === 'fuzzy') return '<span style="color:var(--color-warning);font-size:0.75em;">~ fuzzy</span>';
+    if (strategy === 'exact') return '<span style="color:var(--color-match-exact);font-size:var(--text-xs);font-weight:600;">✓ exacto</span>';
+    if (strategy === 'alias') return '<span style="color:var(--color-match-exact);font-size:var(--text-xs);">↺ alias</span>';
+    if (strategy === 'contains') return '<span style="color:var(--color-warning);font-size:var(--text-xs);">⊃ parcial</span>';
+    if (strategy === 'fuzzy') return '<span style="color:var(--color-warning);font-size:var(--text-xs);">~ fuzzy</span>';
     return '';
   };
 
   // ── Sección: Reconocidas ────────────────────────────────────────────────────
   const recRows = recognized.map(r => {
     const ctrls = r.concept.controles?.length
-      ? r.concept.controles.map(c => `<code style="font-size:0.75em;">${esc(c)}</code>`).join(' ')
-      : '<span style="color:var(--color-text-muted);font-size:0.8em;">—</span>';
+      ? r.concept.controles.map(c => `<code style="font-size:var(--text-xs);">${esc(c)}</code>`).join(' ')
+      : '<span style="color:var(--color-text-muted);font-size:var(--text-xs);">—</span>';
     return `
       <tr>
         <td style="font-size:var(--text-sm);">${esc(r.header)}</td>
@@ -101,7 +101,7 @@ export function renderTabuladoAnalysis(container, tabData, catalogRows, selected
   const orphRows = unrecognized.map(h => `
     <tr>
       <td style="font-size:var(--text-sm);">${esc(h)}</td>
-      <td style="font-size:0.8em;color:var(--color-text-muted);">¿Concepto nuevo? Agregalo al catálogo.</td>
+      <td style="font-size:var(--text-xs);color:var(--color-text-muted);">¿Concepto nuevo? Agregalo al catálogo.</td>
     </tr>
   `).join('');
 
@@ -111,7 +111,7 @@ export function renderTabuladoAnalysis(container, tabData, catalogRows, selected
 
   // ── Sección: Esperadas faltantes ────────────────────────────────────────────
   const missRows = missing.map(m => {
-    const ctrls = m.concept?.controles?.map(c => `<code style="font-size:0.75em;">${esc(c)}</code>`).join(' ') || '';
+    const ctrls = m.concept?.controles?.map(c => `<code style="font-size:var(--text-xs);">${esc(c)}</code>`).join(' ') || '';
     return `
       <tr>
         <td style="font-size:var(--text-sm);font-weight:var(--fw-semibold);">${esc(m.codigo)}</td>
@@ -169,7 +169,7 @@ export function renderTabuladoAnalysis(container, tabData, catalogRows, selected
         ${nOrph > 0 ? `
         <details>
           <summary style="cursor:pointer;font-size:var(--text-sm);font-weight:var(--fw-semibold);list-style:none;display:flex;gap:var(--sp-2);align-items:center;color:var(--color-warning);">
-            <span>▸</span> ⚠ Huérfanas (${nOrph}) <span style="color:var(--color-text-muted);font-weight:400;font-size:0.85em;">— no están en el catálogo</span>
+            <span>▸</span> ⚠ Huérfanas (${nOrph}) <span style="color:var(--color-text-muted);font-weight:400;font-size:var(--text-xs);">— no están en el catálogo</span>
           </summary>
           <div style="margin-top:var(--sp-2);overflow-x:auto;">${orphHtml}</div>
         </details>
@@ -178,7 +178,7 @@ export function renderTabuladoAnalysis(container, tabData, catalogRows, selected
         ${nMiss > 0 ? `
         <details open>
           <summary style="cursor:pointer;font-size:var(--text-sm);font-weight:var(--fw-semibold);list-style:none;display:flex;gap:var(--sp-2);align-items:center;color:var(--color-danger);">
-            <span>▾</span> ✗ Esperadas faltantes (${nMiss}) <span style="color:var(--color-text-muted);font-weight:400;font-size:0.85em;">— conceptos del catálogo que faltan en el Tabulado</span>
+            <span>▾</span> ✗ Esperadas faltantes (${nMiss}) <span style="color:var(--color-text-muted);font-weight:400;font-size:var(--text-xs);">— conceptos del catálogo que faltan en el Tabulado</span>
           </summary>
           <div style="margin-top:var(--sp-2);overflow-x:auto;">${missHtml}</div>
         </details>

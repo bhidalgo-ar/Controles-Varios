@@ -36,7 +36,7 @@ export function showToast(message, type = 'info', duration = 4500) {
   el.innerHTML = `
     <span style="font-size:1.15em;flex-shrink:0;line-height:1;">${icons[type] || 'ℹ'}</span>
     <span style="flex:1;line-height:1.4;">${escHtml(message)}</span>
-    <button style="background:none;border:none;cursor:pointer;opacity:0.55;font-size:15px;line-height:1;padding:0 0 0 var(--sp-2);flex-shrink:0;" title="Cerrar">✕</button>
+    <button style="background:none;border:none;cursor:pointer;opacity:0.55;font-size:var(--text-sm);line-height:1;padding:0 0 0 var(--sp-2);flex-shrink:0;" title="Cerrar">✕</button>
   `;
 
   const close = () => {
@@ -63,7 +63,7 @@ export function showToast(message, type = 'info', duration = 4500) {
  *           "Borrar definitivamente" en clientsList.js).
  */
 export function showConfirm(message, {
-  confirmLabel = 'Aceptar',
+  confirmLabel = 'Sí, continuar',
   cancelLabel  = 'Cancelar',
   type         = 'warning',
   requireText  = null,

@@ -303,7 +303,7 @@ export function renderRendVsAsientoConfigEditor(container, opts = {}) {
         <div class="rva-add__row">
           <input type="text" class="form-input rva-input" data-rva-add-code
             placeholder="Código" aria-label="Código nuevo">
-          <button type="button" class="btn btn--primary btn--sm" data-rva-add-ok>Agregar</button>
+          <button type="button" class="btn btn--secondary btn--sm" data-rva-add-ok>Agregar código</button>
         </div>
       </div>` : `
       <div class="rva-add">

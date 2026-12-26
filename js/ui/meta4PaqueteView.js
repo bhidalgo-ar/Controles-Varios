@@ -491,7 +491,7 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
         </div>
         ${state.netoError ? `<div role="alert" class="alert alert--danger" style="margin-top:var(--sp-2);">${esc(state.netoError)}</div>` : ''}
         <div style="display:flex;gap:var(--sp-3);align-items:center;flex-wrap:wrap;margin-top:var(--sp-2);">
-          <button type="button" class="btn btn--primary btn--sm js-neto-guardar" ${dis}>Guardar para el cliente</button>
+          <button type="button" class="btn btn--secondary btn--sm js-neto-guardar" ${dis}>Guardar para el cliente</button>
           <span class="form-hint" style="margin:0;">Queda como parámetro del cliente, vale para todos los controles que miran el neto y viaja en la configuración del equipo.</span>
         </div>
       </div>`;
