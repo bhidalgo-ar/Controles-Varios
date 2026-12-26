@@ -6328,7 +6328,7 @@ veces si es el mismo importe que viene como de otro empleador.
 **Lo que se resigna:** si Meta4 cuenta dos veces lo retenido antes de un reingreso, el control no lo ve; tampoco lo veía antes. Y si toda la nómina quedó con la ART fija anterior, no sale
 como diferencia de nadie.
 
-## D-212 — Contra qué F.572 se compara, y los aportes del otro empleo
+## D-213 — Contra qué F.572 se compara, y los aportes del otro empleo
 
 **Fecha:** 26/12/2026 · **Decidió:** la sesión, con una revisión aparte; no cambia ningún criterio de liquidación.
 

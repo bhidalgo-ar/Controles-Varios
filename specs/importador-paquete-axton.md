@@ -187,7 +187,7 @@ Esos ceros son con cada mes solo. Con los meses juntos, noviembre no cuenta todo
 
 **Con F.572 reales (26/12/2026), Florida mensual 10 y 11.** La Consulta Formulario 572, el Control de Ganancias y los XML de ARCA del mismo mes, 15 empleados. SIRADIG: las 100 y 105 deducciones declaradas son iguales al centavo en ARCA y en Axton. Impuesto recalculado: 4 y 6 legajos comparados contra su F.572, sin diferencias. Con el ZIP de octubre y la consulta de noviembre, SIRADIG señala a los 4 que presentaron de nuevo y el impuesto deja sin comparar a los 2 que tienen cuenta.
 
-**Contra qué F.572 se compara (D-212).** Si el sistema tiene importado uno más nuevo que el del ZIP y anterior al pago, el impuesto no se compara con el ZIP y pide bajarlo de nuevo.
+**Contra qué F.572 se compara (D-213).** Si el sistema tiene importado uno más nuevo que el del ZIP y anterior al pago, el impuesto no se compara con el ZIP y pide bajarlo de nuevo.
 
 **Sin verificar:** dos liquidaciones reales del mismo legajo en un mes, una final, diciembre, junio y julio, otro empleo declarado, un cliente a mes vencido, «Prorratea» (1103 y 1104) y las deducciones declaradas para meses futuros en una final con tablas anuales.
 
