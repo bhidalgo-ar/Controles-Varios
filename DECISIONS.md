@@ -6328,6 +6328,19 @@ veces si es el mismo importe que viene como de otro empleador.
 **Lo que se resigna:** si Meta4 cuenta dos veces lo retenido antes de un reingreso, el control no lo ve; tampoco lo veía antes. Y si toda la nómina quedó con la ART fija anterior, no sale
 como diferencia de nadie.
 
+## D-212 — El aguinaldo y los días de un segundo pago; la ART fija que quedó vieja para todos
+
+**Fecha:** 26/12/2026 · **Decidió:** la sesión, con una revisión aparte; no cambia ningún criterio de liquidación.
+
+**Los días que trae un segundo pago del mes.** Hay bases que, para el aguinaldo, no cuentan los días de descuento (580) que graba un segundo pago del mes. A veces está bien, porque son los mismos que ya trae
+la mensual, y a veces faltó contarlos. El control prueba la cuenta sin esos días y, si da justo, dice cuáles son y de qué pago. **No la da por explicada.** Una primera versión sí lo hacía cuando el mes sumaba más
+de 30 días o cuando los días eran los que van de la baja a fin de mes, y la revisión mostró que así pasaban por buenos aguinaldos mal pagados: con las cantidades solas no se sabe si dos pagos hablan de
+la misma licencia. Queda a confirmar, y es diferencia si ninguna otra paga del mes trae días.
+
+**La ART fija que nadie actualizó.** El control miraba quién cambió y quién quedó atrás. Si toda la nómina sigue con el valor del mes anterior no cambió nadie, y no salía nada aunque Meta4 tuviera cargado otro
+(lo que se resignaba en D-210). Ahora sale un aviso, uno solo. Vale si lo que se liquidó es lo que la empresa del legajo tenía cargado en alguno de los doce meses de antes. **Lo que se resigna:** un cliente que
+liquida siempre con el valor del mes anterior va a ver el aviso todos los meses en que cambie; el texto lo dice.
+
 ## D-211 — Reingresos que arrancan de cero, y otros cuatro avisos de más
 
 **Fecha:** 26/12/2026 · **Decidió:** la sesión, con dos revisiones aparte; no cambia ningún criterio de liquidación.

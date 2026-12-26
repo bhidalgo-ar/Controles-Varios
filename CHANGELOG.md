@@ -7,6 +7,15 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(paquete-meta4): el aguinaldo dice qué días no se contaron, y avisa si la ART fija quedó vieja para todos — 2026-12-26
+
+Salió de revisar todo 2026 del cliente de casi 8.000 legajos. Con 164 meses reales de otros 16 clientes, los dos controles dan lo mismo que antes (D-212).
+
+- **SAC liquidado contra recalculado:** cuando la diferencia son los días de descuento de aguinaldo que trae un segundo pago del mes, lo dice, con los días y la fecha de ese pago. Antes salía «de más» o «de
+  menos» sin motivo. Si la otra paga del mes también trae días, queda a confirmar: pueden ser los mismos.
+- **Contribuciones:** si toda la nómina se liquidó con la ART fija del mes anterior y Meta4 ya tiene cargado otro valor para el mes, sale un aviso. Antes no salía nada, porque a nadie le había cambiado.
+- **Contribuciones:** a quien no tiene valor cargado en Meta4 ya no se lo toma como si coincidiera.
+
 ### fix(paquete-meta4): cinco correcciones más con los primeros nueve meses del mismo cliente — 2026-12-26
 
 Con 176 meses reales de otros 17 clientes, los cuatro controles dan lo mismo que antes (D-211).

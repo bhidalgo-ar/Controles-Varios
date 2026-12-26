@@ -61,6 +61,8 @@ const TOL = 0.01;
 const TOL_SUPUESTA = 1;
 /** "El resto" = un valor que tienen al menos el 80 % de los legajos. */
 export const MODA_MINIMA = 0.8;
+/** Hasta cuántos meses atrás se busca el fijo que se sigue liquidando, cuando Meta4 ya tiene cargado otro. */
+const MESES_ATRAS = 12;
 /** Los legajos que cambian juntos desde un mismo valor anterior son un grupo si llegan al 10 %. */
 const GRUPO_MINIMO = 0.1;
 /** Con menos personas que éstas, un cambio de porcentaje se muestra con cada legajo. */
@@ -172,6 +174,8 @@ const porNumero = (a, b) => Number(a) - Number(b) || String(a).localeCompare(Str
 const porLegajo = (a, b) => String(a).localeCompare(String(b), 'es', { numeric: true });
 /** Un importe sin el residuo del float, con 6 decimales (la base guarda 4): es lo que se compara. */
 const exacto = (v) => Math.round(v * 1e6) / 1e6 || 0;
+/** Si lo cargado en Meta4 (la fila de `valorVigente`, o null si no hay) es ese valor. Sin valor cargado, no. */
+const esValor = (t, v) => !!t && Math.abs(exacto(t.valor - v)) <= TOL;
 /** Redondeo a centavos para mostrar. */
 const centavos = (v) => {
   const s = v < 0 ? -1 : 1;
@@ -926,6 +930,23 @@ export function calcularContribuciones(p, period, notasBase = [], { axton = fals
         fueraDeLegajo.push(`${nom} cambió para todos (de ${fmt(mAnt)} a ${fmt(mAct)}) y lo cargado en Meta4 no lo confirma`);
       }
     }
+    // Al revés: todos siguen en el fijo del mes anterior y Meta4 ya tiene cargado otro para este mes (Toyota, octubre: 1.935 por 1.971).
+    // Sólo si el que se liquidó es el que su empresa tenía cargado en alguno de los meses de antes: si no, la tabla no es de donde sale.
+    if (deSuNumero && !cambioGeneral && mAct !== null && mAct === mAnt && sAct >= MODA_MINIMA && sAnt >= MODA_MINIMA) {
+      const conGeneral = [...act.keys()].sort(porLegajo).filter(l => act.get(l) === mAct && ant.get(l) === mAct), porValor = new Map();
+      const cargadoAntes = (l) => Array.from({ length: MESES_ATRAS }, (_, n) => ultimoDia(mesMas(period, -1 - n))).some(f => esValor(vigente(tcods, l, f), mAct));
+      for (const l of conGeneral) {
+        const t = vigente(tcods, l, enPartes.get(`${i}|${period}|${l}`)?.imput || b.fin);
+        if (t && Math.abs(exacto(t.valor - mAct)) > TOL && cargadoAntes(l)) agregar(porValor, t.valor, l);
+      }
+      const orden = [...porValor].sort((y, z) => z[1].length - y[1].length), n = orden.reduce((s, [, ls]) => s + ls.length, 0);
+      if (n && n >= conGeneral.length * MODA_MINIMA) {
+        const texto = `${nom} sigue en ${fmt(mAct)} y lo cargado en Meta4 para este mes es ${orden.map(([v, ls]) => `${fmt(v)} (${plural(ls.length, 'legajo', 'legajos')})`).join(' y ')}`;
+        h(null, 'revisar', `${texto}. Puede ser que se haya cargado después de liquidar, o que el cliente use siempre el del mes anterior. Fijate si se ajusta el mes que viene.`,
+          { ...base, quien: `Todos los legajos · ${nom}`, clave: `sin-actualizar-${i}` });
+        fueraDeLegajo.push(texto);
+      }
+    }
     // 2. Por legajo: cambio respecto de su mes anterior (si hubo cambio general, sólo el que no es ese cambio), o
     // alta con un valor distinto del resto.
     // El fijo en el que casi todos quedaron en el valor cargado en Meta4, viniendo de más de un valor (DLA: unos con el
@@ -935,7 +956,7 @@ export function calcularContribuciones(p, period, notasBase = [], { axton = fals
       ? (l => vigente(conceptosTabla(i), l, b.fin)) : null;
     const pasaron = new Map();           // valor anterior → legajos que pasaron de ese valor al cargado en Meta4
     for (const [l, v] of tAct ? act : []) {
-      if (v === mAct && ant.has(l) && ant.get(l) !== v && Math.abs(exacto((tAct(l)?.valor ?? NaN) - v)) <= TOL) agregar(pasaron, ant.get(l), l);
+      if (v === mAct && ant.has(l) && ant.get(l) !== v && esValor(tAct(l), v)) agregar(pasaron, ant.get(l), l);
     }
     const cargados = tAct ? conceptosTabla(i).flatMap(c => tab.get(c) || []).map(f => f.valor) : [];
     for (const [desde, ls] of pasaron) {
@@ -969,7 +990,7 @@ export function calcularContribuciones(p, period, notasBase = [], { axton = fals
     }
     // Al que el mes anterior le ajustaron el fijo hasta el valor cargado para ese mes, y ahora tiene el cargado para éste, no le cambió
     // nada más que al resto (Toyota: 1.935 de octubre más el ajuste de 36, y 2.010 en noviembre).
-    const veniaDelCargado = (l) => !esPorcentaje && tcods.length > 0 && Math.abs(exacto((vigente(tcods, l, enPartes.get(`${i}|${pa}|${l}`).imput)?.valor ?? NaN) - ant.get(l))) <= TOL;
+    const veniaDelCargado = (l) => !esPorcentaje && tcods.length > 0 && esValor(vigente(tcods, l, enPartes.get(`${i}|${pa}|${l}`).imput), ant.get(l));
     const paso = cambioGeneral || alVigente.size > 0;
     let delCargadoAlCargado = 0;
     const dice = (l) => (deSuNumero && suTabla(l) !== null ? `; lo cargado en Meta4 para el mes es ${fmt(suTabla(l))}` : '');
