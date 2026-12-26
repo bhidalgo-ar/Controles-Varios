@@ -1697,6 +1697,19 @@ La revisión armó a propósito un pago que no se contó, un reingreso con una p
 
 **Sin verificar:** si en los reingresos corresponde cargar el período anterior desde el primer mes es criterio de H&A.
 
+### 15.28 El año entero del mismo cliente (26/12/2026)
+
+Los doce meses, 92.400 legajos por mes sumados, corridos dos veces con el mismo resultado. La revisión de los hallazgos contra los datos crudos encontró dos cosas para corregir en la app (D-212):
+
+| Control | Qué pasaba |
+| --- | --- |
+| SAC | Diez diferencias sin motivo entre marzo, junio y noviembre eran los días de descuento que trae un segundo pago del mes. En cinco de ellas el aguinaldo estaba bien o casi |
+| Contribuciones | En octubre toda la nómina salió con la ART fija de septiembre y no había ningún aviso |
+
+En los otros 16 clientes (164 meses) los dos controles dan igual que antes.
+
+**Sin verificar:** si los días de un segundo pago van o no, en cada caso, lo dice la licencia y lo mira una persona.
+
 ## 16. Ganancias: lo liquidado contra lo tomado (25/12/2026)
 
 Control `m4p_ganancias`, el mismo que con Axton (`importador-paquete-axton.md` §6 bis): mismas columnas, misma pantalla y otra cuenta (D-187). Vive en

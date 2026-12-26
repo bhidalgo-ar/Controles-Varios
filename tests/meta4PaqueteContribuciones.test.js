@@ -1128,6 +1128,19 @@ const alertados = (r) => [...new Set(r.filas.filter(f => f.alerta && f.legajo !=
   assert('...el que quedó en el valor del mes anterior, y dice cuánto hay cargado', delLegajo(mal, '2').some(f => f.alerta && /1\.971,00 este mes; lo cargado en Meta4 para el mes es 2\.010,00/.test(f.obs)), delLegajo(mal, '2'));
   assert('...también si el mes anterior, con el ajuste, ya tenía ese valor', delLegajo(mal, '3').some(f => f.alerta && /sigue en 1\.971,00 y el resto pasó a 2\.010,00/.test(f.obs)), delLegajo(mal, '3'));
   assert('...y el que este mes no la tiene', delLegajo(mal, '4').some(f => f.alerta && /este mes tiene pagas imputadas al mes sin el concepto/.test(f.obs)), delLegajo(mal, '4'));
+
+  // Octubre: Meta4 tiene cargado 1.971 y a todos se les liquidó el valor de septiembre. Antes no salía, porque nadie cambió.
+  const todos = (v, dejar = () => true) => armar(e => { for (const l of LEGS) if (dejar(l)) e.poner(l, NOV, { IMP_ART_FIJA: v, IMP_ART_TF: v }); for (const l of LEGS) e.poner(l, OCT, { IMP_ART_FIJA: v, IMP_ART_TF: v }); });
+  const avisoViejo = (x) => x.filas.filter(f => /sigue en .* y lo cargado en Meta4 para este mes es/.test(f.obs));
+  const viejo = avisoViejo(todos(1971));
+  assert('si toda la nómina sigue en el fijo del mes anterior y hay otro cargado para éste, sale un solo aviso con los dos valores', viejo.length === 1
+    && viejo[0].alerta && /sigue en 1\.971,00 y lo cargado en Meta4 para este mes es 2\.010,00 \(20 legajos\)\./.test(viejo[0].obs), viejo);
+  assert('...y si lo que se liquida nunca estuvo cargado, no: la tabla no es de donde sale', avisoViejo(todos(1500)).length === 0);
+  assert('...ni cuando se liquida el valor del mes', avisoViejo(r).length === 0);
+  // El 1.500 está cargado, pero para otra sociedad.
+  const ajeno = armar(e => { for (const m of [OCT, NOV]) for (const l of LEGS) e.poner(l, m, { IMP_ART_FIJA: 1500, IMP_ART_TF: 1500 });
+    e.t.val_sociedad.push({ ...e.t.val_sociedad.find(f => f.ID_CONCEPTO === '6050'), ID_SOCIEDAD: '99', VALOR: '1500.0000' }); });
+  assert('...ni cuando ese valor está cargado para otra sociedad', avisoViejo(ajeno).length === 0, avisoViejo(ajeno));
 }
 
 assert(`legajosAlerta: ${corridasRevisadas()} corridas revisadas, ninguna con conteo incoherente`, corridasRevisadas() > 0, corridasRevisadas());

@@ -37,6 +37,8 @@ const CASI_CERO = 0.01;
 const TOL_PESO = 1;
 /** 23: días de diferencia que no se marcan. Hay bases que guardan las unidades con 2 decimales (0,9 días) y otras que toman la baja como primer día no trabajado (1 día). */
 export const TOL_DIAS_SAC = 1;
+/** 23: hasta cuántos segundos pagos con días se prueban, cada uno por separado y juntos. */
+const MAX_SEGUNDAS = 6;
 /** 23: hay clientes que pagan como mínimo un mes de SAC a quien trabajó menos de 30 días del semestre. */
 const PISO_DIAS_SAC = 30;
 export const DIAS_SEMESTRE = 180;
@@ -255,7 +257,8 @@ function sacAparte(p, cols) {
  * se pagó aparte, esa paga y la mensual traen los mismos días y se cuentan una sola vez. Si no dicen lo mismo valen los de la
  * que trae más: una licencia cargada tarde puede entrar en una sola (la de noviembre, en la paga del SAC). Las quincenas traen
  * cada una los suyos, igual que una liquidación final, y se suman.
- * `repetidos`: las pagas del SAC que repiten, con lo que decía cada una.
+ * `repetidos`: las pagas del SAC que repiten, con lo que decía cada una. `segundas`: las que traen días y no son la primera paga
+ * de su mes con haberes o con días. `otra`: los días que trae la otra paga del mes (null: ninguna).
  */
 function diasDeDescuento(p, entradas, sem, aparteDe) {
   const colDto = p.colConcepto(DIAS_DESCUENTO_SAC), porMes = new Map();
@@ -266,7 +269,7 @@ function diasDeDescuento(p, entradas, sem, aparteDe) {
     const k = `${t.pago}|${t.imput}`, { sac, haberes } = aparteDe.loPropio(t), x = porMes.get(imput).get(k) || { pago: t.pago, dias: 0, sac: 0, haberes: 0 };
     porMes.get(imput).set(k, { pago: t.pago, dias: x.dias + (t.cols.get(colDto) || 0), sac: x.sac + sac, haberes: x.haberes + haberes });
   }
-  const descuento = new Map(), repetidos = [];
+  const descuento = new Map(), repetidos = [], segundas = [];
   for (const [mes, pagas] of porMes) {
     const conDias = [...pagas.values()].filter(x => x.dias);
     const aparte = conDias.filter(x => aparteDe.fechas.has(x.pago) && Math.abs(x.sac) > CASI_CERO && x.haberes <= TOL_PESO);
@@ -276,8 +279,15 @@ function diasDeDescuento(p, entradas, sem, aparteDe) {
     const valen = !otras.length ? total(delSac) : !delSac.length ? total(otras) : Math.max(total(otras), total(delSac));
     if (valen) descuento.set(mes, valen);
     for (const x of otras.length ? aparte : aparte.filter(y => !delSac.includes(y))) repetidos.push({ pago: x.pago, dias: x.dias, otra: total(otras.length ? otras : delSac), valen });
+    const delMes = [...pagas.values()].filter(x => x.pago.slice(0, 7) === mes && !(aparteDe.fechas.has(x.pago) && x.haberes <= TOL_PESO)).sort((a, b) => a.pago.localeCompare(b.pago));
+    const primera = (delMes.find(x => x.haberes > TOL_PESO || x.dias) || delMes[0])?.pago;
+    for (const x of otras) {
+      if (x.pago.slice(0, 7) !== mes || x.pago <= primera) continue;
+      const resto = otras.filter(y => y !== x);
+      segundas.push({ mes, pago: x.pago, dias: x.dias, otra: resto.length ? total(resto) : null });
+    }
   }
-  return { descuento, repetidos };
+  return { descuento, repetidos, segundas };
 }
 
 /**
@@ -295,7 +305,7 @@ function recalcularSac(p, leg, sem, period, cols, aparteDe) {
   let pagado = 0, delMes = 0, fechaSac = '', mesEgreso = '9999-99';
   const base = [];                       // { mes, pago, v } de la base del SAC
   const remun = new Map();               // mes → total remunerativo sin SAC
-  const { descuento, repetidos } = diasDeDescuento(p, entradas, sem, aparteDe);
+  const { descuento, repetidos, segundas } = diasDeDescuento(p, entradas, sem, aparteDe);
   for (const t of entradas) {
     const imput = mesImput(t);
     let sac = 0;
@@ -353,8 +363,15 @@ function recalcularSac(p, leg, sem, period, cols, aparteDe) {
   // La liquidación final cuenta como corte sólo si después de ella siguió otra fase.
   const conCorte = sueltos.length > tramos.length && mesEgreso < sueltos.at(-1).hasta.slice(0, 7);
   return { pagado: centavos(pagado), delMes: centavos(delMes), fechaSac, egreso: '', desdeNueva: !!nueva, tramos, sueltos: conCorte ? sueltos : null,
-    antiguedad: sueltos[0]?.antiguedad || '', mejor, porMes, repetidos,
+    antiguedad: sueltos[0]?.antiguedad || '', mejor, porMes, repetidos, segundas,
     remunerativo: Math.max(0, ...remun.values()), conRemun: !!colRem };
+}
+
+/** Los grupos que se pueden armar con las pagas dadas, de menos a más pagas (el vacío no). */
+function combinaciones(xs) {
+  const out = [];
+  for (let k = 1; k < 2 ** xs.length; k++) out.push(xs.filter((_, i) => k & (1 << i)));
+  return out.sort((a, b) => a.length - b.length);
 }
 
 /**
@@ -442,6 +459,28 @@ function veredictoSac(r, sem, period) {
   const valorDia = top.v / 360;
   if (dias < DIAS_SEMESTRE && valorDia && Math.abs(dif) <= valorDia * TOL_DIAS_SAC + TOL_PESO) {
     return { ...base, alerta: false, porDias: true, caso: '', sugerencia: null, obs: `Difiere en ${cant(Math.abs(dif) / valorDia)} días: redondeo de las unidades o cómo se cuenta el día de la baja.` };
+  }
+  // Los días que trae un segundo pago del mes y Meta4 no contó. Si la otra paga del mes también trae días pueden ser los mismos, y ahí
+  // está bien no repetirlos: con las cantidades solas no se sabe, y se dice para que lo miren en la licencia.
+  if (tramos.length === 1 && r.segundas.length && r.segundas.length <= MAX_SEGUNDAS) {
+    const [t] = tramos, corridos = dia30(t.hasta) - dia30(t.desde) + 1 - t.dto, NO_CONTO = 'no contó los días de un segundo pago';
+    const trasLaBaja = (x) => t.hasta.slice(0, 7) === x.mes && x.dias > 0 && dia30(ultimoDia(x.mes)) - dia30(t.hasta) === x.dias;
+    const DONDE = 'Miralo en las fechas de la licencia.';
+    // Una licencia hasta fin de mes que se corta con la baja: la mensual la descontó entera y la final trae los días de la baja en adelante.
+    const deLaFinal = r.segundas.find(x => trasLaBaja(x) && x.otra >= x.dias && da((top.v / 360) * (corridos + 2 * x.dias)));
+    if (deLaFinal) {
+      const n = cant(deLaFinal.dias);
+      return marcar(NO_CONTO, null, `Coincide con ${cant(corridos + 2 * deLaFinal.dias)} días. El pago del ${deLaFinal.pago} trae ${n} días de descuento de aguinaldo, los mismos que van de la baja (${t.hasta}) a fin de mes. `
+        + `Si la mensual ya había descontado hasta fin de mes, está bien no restarlos otra vez. ${DONDE}`);
+    }
+    const dan = combinaciones(r.segundas).filter(g => da((top.v / 360) * Math.max(0, corridos + g.reduce((s, x) => s + x.dias, 0))));
+    if (dan.length) {
+      const cuales = dan[0].map(x => `${x.dias < 0 ? 'la devolución de ' : ''}${cant(Math.abs(x.dias))} ${Math.abs(x.dias) === 1 ? 'día' : 'días'} del pago del ${x.pago}`).join(', ');
+      const dudosos = dan[0].some(x => x.otra !== null || trasLaBaja(x));
+      return marcar(NO_CONTO, dudosos ? null : 'real', `Se pagó ${pesos(Math.abs(dif))} ${dif > 0 ? 'de más' : 'de menos'} que el recalculado. Coincide si no se cuentan días de descuento de aguinaldo que trae un segundo pago del mes: ${cuales}.`
+        + (dudosos ? ` Si son los mismos días que ya trae la otra paga${dan[0].some(trasLaBaja) ? ', o los que siguen a la baja' : ''}, está bien; si son otros, faltó contarlos. ${DONDE}` : ' Ninguna otra paga del mes los trae.')
+        + (dan.length > 1 ? ' Hay más de una combinación de pagos que da lo mismo.' : ''));
+    }
   }
   const conDto = tramos.reduce((s, t) => s + t.dto, 0);
   if (conDto && da(cuenta(undefined, t => t.dias + t.dto))) {

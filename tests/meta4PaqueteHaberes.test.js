@@ -188,6 +188,35 @@ for (const id of ['m4p_sac', 'm4p_concepto_falta', 'm4p_aumento_sin_retro']) {
   assert('SAC pagado aparte: los que no dicen los mismos días se nombran aunque cierren', sacAparte.notas.some(n => /^En 4 legajos la paga del SAC y la otra del mes no dicen los mismos días/.test(n)) && /Con 30 daría 500\.000,00/.test(a('6').obs), [sacAparte.notas, a('6')]);
   assert('SAC pagado aparte: dos pagas de sólo SAC, valen los días de la última', !a('5').alerta && a('5').dias === 150, a('5'));
 
+  // Un segundo pago del mes que trae días de descuento, y Meta4 no los contó para el SAC.
+  const seg = (leg, dias, sac) => [...SEM.flatMap(m => paga(leg, m, { BASE_SAC: 1200000, TOT_REM: 1200000, SUELDO: 1200000 }, m, `${m}-25`)), ...paga(leg, '2026-06', { SAC1: 1200000 / 360 * sac }, '2026-06', '2026-06-25'),
+    ...Object.entries(dias).flatMap(([k, v]) => { const [mes, dia] = k.split('/'); return paga(leg, mes, { DTO_AGUI: v }, mes, `${mes}-${dia || 25}`); })];
+  const segundos = correr(runM4pSac, { ...BASE, fases_alta: [...legs(5), fase('6', '2020-01-01', '2026-06-25'), fase('7', '2020-01-01', '2026-06-25'), fase('8', '2020-01-01'), fase('9', '2020-01-01', '2026-06-25'), fase('10', '2020-01-01')], acumulado_largo: [
+    ...seg('1', { '2026-03': 30, '2026-03/28': 30 }, 150),                 // el segundo pago repite el mes entero
+    ...seg('2', { '2026-03/28': 9 }, 180),                                 // sólo los trae el segundo pago
+    ...seg('3', { '2026-04': 22, '2026-04/28': -22 }, 158),                // los devolvió el segundo pago
+    ...seg('4', { '2026-03': 30, '2026-03/28': 30, '2026-05/28': 6 }, 150), // uno repite y otro no
+    ...seg('5', { '2026-03': 5, '2026-03/28': 3 }, 160),                   // otra diferencia: no se explica con esto
+    ...seg('6', { '2026-06/28': 5 }, 175),                                 // los que van de la baja a fin de mes
+    ...seg('7', { '2026-06': 15, '2026-06/28': 5 }, 165),                  // licencia desde el 16 y baja el 25: trabajó 165 días
+    // la devolución de marzo sale dos veces, en el segundo pago y como retroactivo de abril
+    ...seg('8', { '2026-03': 30, '2026-03/28': -18 }, 168), ...paga('8', '2026-04', { DTO_AGUI: -18 }, '2026-03', '2026-04-25'),
+    ...seg('9', { '2026-06/28': 5 }, 180),                                 // la mensual no trae días: cobró 5 de más
+    ...seg('10', { '2026-02/27': 5, '2026-03': 30, '2026-03/28': 5 }, 145), // no contó uno de los dos de 5
+  ] }, { period: '2026-06' });
+  const g = (l) => del(segundos, l)[0], NC = 'no contó los días de un segundo pago';
+  const nc = (l, sug, dif) => g(l).caso === NC && g(l).sugerencia === sug && Math.abs(g(l).dif - dif) < 0.02;
+  assert('SAC, segundo pago del mes: si la otra paga también trae días, dice cuáles no se contaron y queda a confirmar', nc('1', null, 100000) && /30 días del pago del 2026-03-28\. Si son los mismos días que ya trae la otra paga, está bien/.test(g('1').obs), g('1'));
+  assert('...si los trae sólo el segundo pago es una diferencia', nc('2', 'real', 30000) && /9 días del pago del 2026-03-28\. Ninguna otra paga/.test(g('2').obs), g('2'));
+  assert('...también si son días devueltos', nc('3', null, -73333.33) && /la devolución de 22 días/.test(g('3').obs), g('3'));
+  assert('...con dos segundos pagos, los nombra a los dos', nc('4', null, 120000) && /30 días del pago del 2026-03-28, 6 días del pago del 2026-05-28/.test(g('4').obs), g('4'));
+  assert('...otra diferencia se sigue marcando como antes', g('5').caso === 'SAC de menos' && g('5').sugerencia === 'real', g('5'));
+  assert('...los días que van de la baja a fin de mes pueden estar ya afuera por la fecha', nc('6', null, 16666.66) && /o los que siguen a la baja/.test(g('6').obs), g('6'));
+  assert('...y si la mensual también los descontó, reconoce que se restaban dos veces', nc('7', null, 33333.33) && /Coincide con 165 días/.test(g('7').obs), g('7'));
+  assert('...una devolución que sale dos veces', nc('8', null, -60000) && /la devolución de 18 días del pago del 2026-03-28/.test(g('8').obs), g('8'));
+  assert('...el que se fue y cobró el semestre entero, sin días en la mensual, no se confunde con lo anterior', g('9').caso === 'SAC de más' && g('9').sugerencia === 'real', g('9'));
+  assert('...si hay dos lecturas que dan lo mismo, lo dice', g('10').caso === NC && /más de una combinación/.test(g('10').obs), g('10'));
+
   // Una licencia que se corrigió al mes siguiente deja días de descuento en negativo: sin SAC aparte, restan igual.
   const devueltos = correr(runM4pSac, { ...BASE, fases_alta: legs(1), acumulado_largo: [...semestre('1', 1200000), ...paga('1', '2026-05', { DTO_AGUI: 10 }), ...paga('1', '2026-06', { DTO_AGUI: -10, SAC1: 600000, TOT_REM: 600000 })] }, { period: '2026-06' });
   assert('SAC: los días de descuento devueltos en otro mes se compensan', !devueltos.conteos.alertas && del(devueltos, '1')[0].dias === 180, devueltos.filas);
