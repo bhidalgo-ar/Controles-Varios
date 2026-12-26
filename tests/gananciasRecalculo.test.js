@@ -226,6 +226,7 @@ const impuesto = (forms, zips) => correr('m4p_ganancias_impuesto', [control(form
   assert('el bruto que sube 50 % se marca, con el mes anterior y el promedio', sube.marcadas.some(f => f.renglon === 'Bruto gravado' && f.anterior === 4000000 && f.promedio === 4000000 && f.actual === 6000000 && /\+50 % contra 10\/2026/.test(f.obs)), sube.marcadas);
   const retiene = correrVar(mes(10), mes(11, { actual: 4800000, retener: 160000 }));
   assert('la retención que se duplica propone el bruto como causa, en condicional', retiene.marcadas.length === 1 && /Puede ser porque el bruto cambió \+20 %/.test(retiene.marcadas[0].obs), retiene.marcadas);
+  assert('avisa sin frenar: con todos marcados queda en amarillo, nunca en rojo (D-209)', sube.s.unitsWithDiff === 1 && sube.s.unitsTotal === 1 && semaforoTierOf(sube.s) === 'warn', sube.s);
   const hueco = correrVar(mes(8), mes(9), mes(11));
   assert('un mes que falta en el medio no cuenta como cero: lo acumulado se reparte', hueco.marcadas.length === 0, hueco.marcadas);
   const solo = correrVar(mes(11));

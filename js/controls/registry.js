@@ -2291,7 +2291,7 @@ export const CONTROL_REGISTRY = {
       what: 'Mira si lo que Ganancias tomó este mes es razonable para esa misma persona: bruto, SAC presunto, aportes, deducciones, '
         + 'cargas de familia, impuesto determinado y retención. Marca lo que cambia más de 30 % contra el último mes con dato o contra '
         + 'el promedio de los meses anteriores, y propone una causa posible: cambió el bruto, un concepto, las cargas de familia, el '
-        + 'F.572, o uno de los meses tuvo aguinaldo. Que algo se marque no quiere decir que esté mal. Es la parte «Variaciones» del Control IG.',
+        + 'F.572, o uno de los meses tuvo aguinaldo. Que algo se marque no quiere decir que esté mal: por eso avisa en amarillo y no frena el cierre. Es la parte «Variaciones» del Control IG.',
       how: [
         'Con Meta4 alcanza con el paquete del período: los meses anteriores del año ya vienen adentro.',
         'Con Axton, bajá el Control de Ganancias (4ta. categoría) del mes y el de uno o más meses anteriores del mismo año. Con el Totales de Concepto de esos meses y el Reporte de conceptos ganancias, dice además qué concepto cambió.',

@@ -6510,3 +6510,15 @@ dos partes (Axton junta en una fecha el aguinaldo y el anticipo de vacaciones, y
 
 **Lo que se resigna:** dos importes mal que además sumen justo el neto de una de las pagas se leen como una partida. La otra paga sale informada igual, pero si ese
 día no se le acreditó a nadie, sale en la fila de la paga entera y no con el número del legajo.
+
+## D-209 — Ganancias contra los meses anteriores avisa en amarillo y no frena el cierre
+
+**Fecha:** 25/12/2026 · **Decidió:** Willy.
+
+Con Piano 11/2026 en Meta4 marca 16 de 22 legajos: el control salía en rojo y contaba entre los que bloquean el cierre. Un cambio de un mes a otro no siempre es
+un error, y un rojo que sale todos los meses deja de decir algo.
+
+- **Su semáforo nunca pasa de amarillo,** en los dos sistemas, como Vencimientos. Los legajos marcados se cuentan y se muestran igual.
+- **«El impuesto recalculado» no cambia:** si el impuesto está mal, o el sistema no cuenta todo lo que ya retuvo, sigue en rojo.
+
+**Lo que se resigna:** un error que sólo se ve contra los meses anteriores (un renglón que desaparece y no mueve la cuenta) sale en amarillo y no frena el cierre.
