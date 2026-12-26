@@ -62,7 +62,7 @@ test('el aviso de sigla sigue visible después de confirmar el mapeo', async ({ 
   await expect(cargado.locator('.dropzone__file')).toHaveText('Liquidacion agosto FINAL v2.xlsx');
   await expect(cargado).toContainText('registros');
   await expect(cargado.locator('.dropzone__warnchip')).toHaveText('sigla no coincide');
-  await expect(cargado.locator('#js-replace-btn')).toHaveText('Cambiar');
+  await expect(cargado.locator('#js-replace-btn')).toHaveText('Cambiar archivo');
 });
 
 test('un nombre con la sigla no avisa nada', async ({ page }) => {
@@ -91,7 +91,7 @@ test('lo que avisa el lector del archivo se puede leer, no sólo contar', async 
   await expect(page.locator('[data-fu-warnings]')).toContainText('más de una columna «PUESTO»');
 });
 
-test('"Cambiar" devuelve el casillero al estado vacío', async ({ page }) => {
+test('"Cambiar archivo" devuelve el casillero al estado vacío', async ({ page }) => {
   await abrirFixture(page);
   await page.evaluate(() => window.__mountDrop());
   await page.evaluate(() => window.__drop('Cliente_Brutos_2026-08.xlsx'));

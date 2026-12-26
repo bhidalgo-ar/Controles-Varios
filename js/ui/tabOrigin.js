@@ -83,10 +83,10 @@ export async function renderTabOrigin(host, { tab, period, client, periodHint = 
       <div class="alert alert--warning" role="alert" data-tab-origin style="margin-top:var(--sp-2);font-weight:var(--fw-semibold);">⚠ ${esc(text)}</div>
     `).join('');
   };
-  paint(null);
-  if (!tab) return;
+  if (!tab) { paint(null); return; }
+  // Los dos avisos se dibujan juntos: de a uno, el segundo corría lo de abajo.
   const company = await cachedCompanyNotice(tab, client);
-  if (company && host.isConnected) paint(company);
+  if (host.isConnected) paint(company);
 }
 
 function esc(s) {

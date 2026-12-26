@@ -47,7 +47,7 @@ const ES_DIFERENCIA = /diferencia|sin explicar/i;
 /** @type {{ value: string, label: string, tone: string, help: string }[]} */
 export const ESTADOS = [
   { value: 'todos',       label: 'Todos',              tone: 'neutral', help: 'la vista completa' },
-  { value: 'conDif',      label: 'Con diferencia',     tone: 'dif',     help: 'arriba del monto de diferencia del cliente' },
+  { value: 'conDif',      label: 'Con diferencia',     tone: 'dif',     help: 'arriba de la tolerancia del cliente' },
   { value: 'margen',      label: 'Dentro del margen',  tone: 'info',    help: 'arriba de $ 0,01 y hasta ese monto' },
   { value: 'centavo',     label: 'Al centavo',         tone: 'ok',      help: 'hasta $ 0,01 — el redondeo de Meta4' },
   { value: 'sinComparar', label: 'Sin comparar',       tone: 'warn',    help: 'falta el dato de uno de los lados: la columna no está asignada, la celda vino vacía o el período no lo trae' },

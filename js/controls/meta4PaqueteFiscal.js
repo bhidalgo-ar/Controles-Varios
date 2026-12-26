@@ -1956,7 +1956,7 @@ function renderPlanillaTab(panel, results) {
     unitLabel: esParametros ? u.muchos : unidadDeFilas(results.filas),
     estadoDe: f => (f.alerta ? 'conDif' : 'centavo'),
     noAplica: {
-      margen: `este control marca o no marca un ${u.uno}: no tiene un monto de diferencia`,
+      margen: `este control marca o no marca un ${u.uno}: no tiene una tolerancia`,
       sinComparar: `los ${u.muchos} sin dato salen como hallazgo, con su observación`,
     },
     getLabel: f => (esParametros ? `${f.sociedad} ${f.concepto} ${f.nombre}` : `${f.legajo || f.quien || ''}`),

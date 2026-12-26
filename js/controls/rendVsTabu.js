@@ -740,7 +740,7 @@ export function renderRendVsTabuResults(results, container) {
   const { rows } = results;
 
   if (rows.length === 0) {
-    container.innerHTML = `<p class="text-muted" style="padding:var(--sp-4);">Sin datos.</p>`;
+    container.innerHTML = `<p class="text-muted" style="padding:var(--sp-4);">Acá vas a ver el resultado de este control. Esta corrida no trajo ninguna fila para comparar: revisá los archivos y volvé a ejecutarlo.</p>`;
     return;
   }
 
@@ -1179,7 +1179,7 @@ function conclusionDeCentroDeCosto(r, { conDif, peor, results }) {
     return {
       tone: 'info',
       title: `Cierra dentro del margen: la mayor diferencia es ${fmt(mayor)}`,
-      text: 'Está abajo del monto de diferencia que configuraste para este cliente, así que no cuenta como '
+      text: 'Está abajo de la tolerancia que configuraste para este cliente, así que no cuenta como '
         + 'diferencia. No hay nada para revisar en este centro de costo.',
     };
   }

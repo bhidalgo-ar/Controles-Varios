@@ -1707,7 +1707,7 @@ function badgeNovLiq(f) {
   if (sinContra > 0) return { text: `${sinContra} sin contraparte`, tone: 'warn' };
   const noComp = f.filas.filter(x => x.banda === 'no_comparable' || x.sinLeer).length;
   if (noComp > 0) return { text: `${noComp} sin poder comparar`, tone: 'warn' };
-  if (f.estado === 'margen') return { text: 'Dentro del monto de diferencia', tone: 'info' };
+  if (f.estado === 'margen') return { text: 'Dentro de la tolerancia', tone: 'info' };
   return { text: 'Todo coincide', tone: 'ok' };
 }
 
@@ -1743,7 +1743,7 @@ function conclusionNovLiq(f) {
     const cuales = f.difiere.map(x => x.rotulo ? `${x.codigo} (${x.rotulo})` : x.codigo).join(', ');
     const enCantidad = f.hayDifCantidad && !f.hayDifImporte
       ? ' La diferencia está en la CANTIDAD, no en el importe: la cantidad se mide al centésimo y no con el '
-        + 'monto de diferencia del cliente, porque no es plata.'
+        + 'tolerancia del cliente, porque no es plata.'
       : '';
     return {
       tone: 'error',
@@ -1802,9 +1802,9 @@ function conclusionNovLiq(f) {
   if (f.estado === 'margen') {
     return {
       tone: 'info',
-      title: 'Todo queda dentro del monto de diferencia del cliente',
+      title: 'Todo queda dentro de la tolerancia del cliente',
       text: 'Las novedades de este legajo no coinciden exactamente pero ninguna diferencia llega al monto '
-        + 'configurado en «Umbrales». No hay nada que corregir; si querés verlas, bajá el monto.',
+        + 'configurada. No hay nada que corregir; si querés verlas, bajá la tolerancia.',
     };
   }
 

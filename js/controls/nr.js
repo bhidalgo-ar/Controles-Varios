@@ -347,7 +347,7 @@ export function renderNrResults(results, container) {
   const { rows } = results;
 
   if (rows.length === 0) {
-    container.innerHTML = `<p class="text-muted" style="padding:var(--sp-4);">Sin datos.</p>`;
+    container.innerHTML = `<p class="text-muted" style="padding:var(--sp-4);">Acá vas a ver el resultado de este control. Esta corrida no trajo ninguna fila para comparar: revisá los archivos y volvé a ejecutarlo.</p>`;
     return;
   }
 
@@ -818,7 +818,7 @@ function badgeNr(f, peor, codigos) {
     };
   }
   if (f.estado === 'margen') {
-    return { text: 'Dentro del monto de diferencia', tone: 'info' };
+    return { text: 'Dentro de la tolerancia', tone: 'info' };
   }
   return { text: 'Coincide al centavo', tone: 'ok' };
 }
@@ -919,9 +919,9 @@ function conclusionNr(f, peor, codigos) {
   if (f.estado === 'margen') {
     return {
       tone: 'info',
-      title: 'Todo queda dentro del monto de diferencia del cliente',
+      title: 'Todo queda dentro de la tolerancia del cliente',
       text: 'Los conceptos de este legajo no coinciden exactamente pero ninguna diferencia llega al monto '
-        + 'configurado en «Umbrales». No hay nada que corregir; si querés verlas, bajá el monto.',
+        + 'configurada. No hay nada que corregir; si querés verlas, bajá la tolerancia.',
     };
   }
 
@@ -1057,7 +1057,7 @@ export function renderNrReporteResults(results, container) {
   const { rows } = results;
 
   if (rows.length === 0) {
-    container.innerHTML = `<p class="text-muted" style="padding:var(--sp-4);">Sin datos.</p>`;
+    container.innerHTML = `<p class="text-muted" style="padding:var(--sp-4);">Acá vas a ver el resultado de este control. Esta corrida no trajo ninguna fila para comparar: revisá los archivos y volvé a ejecutarlo.</p>`;
     return;
   }
 

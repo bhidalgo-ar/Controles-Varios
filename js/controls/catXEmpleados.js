@@ -828,7 +828,7 @@ function renderCatXEmpleadosFichas(panel, { fichas, results }) {
 
 const NO_APLICA_CAT = {
   margen:  'compara campos de texto (puesto, centro de costo, departamento) y no importes, '
-    + 'así que no hay un monto de diferencia que tolerar',
+    + 'así que no hay una tolerancia que tolerar',
   centavo: 'compara campos de texto y no importes: un campo coincide o no coincide. '
     + 'Los empleados que coinciden en todo no se listan',
 };

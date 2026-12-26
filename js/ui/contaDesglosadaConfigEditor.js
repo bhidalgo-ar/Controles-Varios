@@ -46,7 +46,7 @@ export function renderContaDesglosadaConfigEditor(container, opts = {}) {
   const editor = document.createElement('details');
   if (openByDefault) editor.open = true;
   editor.style.cssText = 'margin-top:var(--sp-3);padding:var(--sp-3) var(--sp-4);'
-    + 'border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface);';
+    + 'border-radius:var(--radius-md);background:var(--color-bg-subtle);';
 
   editor.innerHTML = `
     <summary style="cursor:pointer;font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--color-primary);list-style:none;">
@@ -78,7 +78,7 @@ export function renderContaDesglosadaConfigEditor(container, opts = {}) {
 
     <div style="margin-top:var(--sp-4);">
       <label style="display:flex;gap:var(--sp-2);align-items:flex-start;font-size:var(--text-sm);cursor:pointer;">
-        <input type="checkbox" data-cd-legajo-sin-ceros ${current.legajoSinCeros ? 'checked' : ''}
+        <input type="checkbox" class="switch" data-cd-legajo-sin-ceros ${current.legajoSinCeros ? 'checked' : ''}
           style="margin-top:3px;">
         <span>
           Escribir el legajo <strong>sin los ceros de la izquierda</strong> («007» sale como «7»)

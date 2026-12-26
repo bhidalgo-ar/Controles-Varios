@@ -137,7 +137,7 @@ async function renderPasswordGate(root) {
             <label class="form-label">Contraseña</label>
             <input type="password" class="form-input" id="js-admin-password" autofocus autocomplete="off">
           </div>
-          <button type="submit" class="btn btn--primary" style="width:100%;" ${sinHttps ? 'disabled' : ''}>Entrar</button>
+          <button type="submit" class="btn btn--primary" style="width:100%;" ${sinHttps ? 'disabled' : ''}>Entrar al modo admin</button>
         </form>
         ${usandoArranque ? '' : `
           <p class="text-sm" style="margin:var(--sp-4) 0 0;">¿No te acordás la contraseña?
@@ -188,12 +188,16 @@ async function renderAdminPanel(root) {
 
       <div id="js-admin-cambios"></div>
       ${clients.length === 0
-        ? '<div class="empty-state"><p>Todavía no hay clientes cargados.</p></div>'
+        ? '<div class="empty-state"><p>Acá vas a ver qué le falta configurar a cada cliente. Todavía no hay ninguno: se crean o se importan desde el inicio.</p><a class="btn btn--primary" href="#/">Ir a crear un cliente</a></div>'
         : '<div class="card cartera" id="js-admin-cartera"></div><div id="js-admin-client-detail"></div>'}
 
       <p style="margin-top:var(--sp-4);"><a href="#/">← Volver al inicio</a></p>
     </div>
   `;
+
+  // Se muestra recién con todo adentro: los paneles de arriba correrían la cartera al llenarse.
+  const pagina = root.querySelector('.page-content');
+  pagina.style.visibility = 'hidden';
 
   root.querySelector('#js-admin-lock-btn').addEventListener('click', () => {
     sessionStorage.removeItem(UNLOCK_SESSION_KEY);
@@ -215,7 +219,7 @@ async function renderAdminPanel(root) {
     await renderClientDetail(root, state);
     root.querySelector('#js-admin-client-detail').scrollIntoView({ block: 'start', behavior: 'smooth' });
   });
-  await refrescarResumen(root, state);
+  try { await refrescarResumen(root, state); } finally { pagina.style.visibility = ''; }
 }
 
 /** Lo que cambia cuando se guarda algo: la tabla de la cartera y lo que falta publicar. */
@@ -281,7 +285,7 @@ async function renderCambios(root) {
             : '<p class="text-sm text-muted">Lo que tiene este navegador es lo mismo que la última configuración que aplicó.</p>'}
         ${cambios?.ausentes.length ? `<p class="text-sm text-muted">No van en el archivo porque se borraron en este navegador: ${esc(cambios.ausentes.join(', '))}. Quien ya los tiene no los pierde. Quien importe la cartera por primera vez no los va a recibir.</p>` : ''}
       </div>
-      <button class="btn ${lineas.length ? 'btn--primary' : 'btn--ghost'} btn--pill" id="js-admin-export-btn">${icon('bajar')} Bajar la configuración para el equipo</button>
+      <button class="btn ${lineas.length ? 'btn--secondary' : 'btn--ghost'} btn--pill" id="js-admin-export-btn">${icon('bajar')} Bajar la configuración para el equipo</button>
     </div>`;
   host.querySelector('#js-admin-export-btn').addEventListener('click', handleExport);
 }
@@ -396,7 +400,7 @@ async function renderPasswordChangePanel(root, { aviso = false } = {}) {
           <input type="password" class="form-input" id="js-admin-new-password-2" autocomplete="new-password">
         </div>
         <div style="display:flex;flex-wrap:wrap;gap:var(--sp-2);">
-          <button type="submit" class="btn btn--primary" ${puedeCalcularContrasena() ? '' : 'disabled'}>Guardar contraseña</button>
+          <button type="submit" class="btn btn--secondary" ${puedeCalcularContrasena() ? '' : 'disabled'}>Guardar contraseña</button>
           <button type="button" class="btn btn--ghost" id="js-admin-password-cancel">Cancelar</button>
           ${usandoArranque ? '' : '<button type="button" class="btn btn--ghost" id="js-admin-password-reset">Volver a la contraseña de arranque</button>'}
         </div>
@@ -490,7 +494,7 @@ async function renderClientDetail(root, state) {
                value="${esc(String(resolveClientTolerance(client)))}">
         <p class="text-sm text-muted" style="margin:var(--sp-1) 0 0;">
           Debajo de este monto no se marca diferencia en ningún control de este
-          cliente. También se edita al cargar los archivos, en «Umbrales».
+          cliente. También se edita al cargar los archivos, en «Tolerancia».
         </p>
         <div id="js-admin-efecto"></div>
       </div>
@@ -526,16 +530,16 @@ async function renderClientDetail(root, state) {
         <label class="form-label">Atributos</label>
         <div style="display:flex;flex-wrap:wrap;gap:var(--sp-3);">
           <label style="display:flex;align-items:center;gap:6px;font-size:var(--text-sm);">
-            <input type="checkbox" id="js-admin-attr-pluriempleo" ${attrs.pluriempleo ? 'checked' : ''}> Pluriempleo
+            <input type="checkbox" class="switch" id="js-admin-attr-pluriempleo" ${attrs.pluriempleo ? 'checked' : ''}> Pluriempleo
           </label>
           <label style="display:flex;align-items:center;gap:6px;font-size:var(--text-sm);">
-            <input type="checkbox" id="js-admin-attr-holding" ${attrs.holding ? 'checked' : ''}> Holding
+            <input type="checkbox" class="switch" id="js-admin-attr-holding" ${attrs.holding ? 'checked' : ''}> Holding
           </label>
           <label style="display:flex;align-items:center;gap:6px;font-size:var(--text-sm);">
-            <input type="checkbox" id="js-admin-attr-paymentUsd" ${attrs.paymentUsd ? 'checked' : ''}> Pago en USD
+            <input type="checkbox" class="switch" id="js-admin-attr-paymentUsd" ${attrs.paymentUsd ? 'checked' : ''}> Pago en USD
           </label>
           <label style="display:flex;align-items:center;gap:6px;font-size:var(--text-sm);">
-            <input type="checkbox" id="js-admin-attr-retroactividad" ${attrs.retroactividad ? 'checked' : ''}> Retroactividad
+            <input type="checkbox" class="switch" id="js-admin-attr-retroactividad" ${attrs.retroactividad ? 'checked' : ''}> Retroactividad
           </label>
         </div>
       </div>
@@ -587,7 +591,7 @@ async function renderClientDetail(root, state) {
         </tbody>
       </table>
     </div>
-    <button class="btn btn--primary" id="js-admin-save-configs-btn" style="margin-top:var(--sp-3);">Guardar configuración de controles</button>
+    <button class="btn btn--secondary" id="js-admin-save-configs-btn" style="margin-top:var(--sp-3);">Guardar configuración de controles</button>
     </div>
   `;
   montarEfectoDelMonto(container.querySelector('#js-admin-diff-tolerance'), container.querySelector('#js-admin-efecto'), client.code);

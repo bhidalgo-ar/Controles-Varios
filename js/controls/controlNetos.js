@@ -2261,10 +2261,10 @@ function fichaHtml(r, tol) {
           </span>
         </span>
         <span class="netos-ficha__right">
-          <span class="netos-ficha__label">sin explicar</span>
+          <span class="netos-ficha__label">Sin explicar</span>
           ${importe}
         </span>
-        <span class="netos-caret" aria-hidden="true">▶</span>
+        <span class="netos-caret" aria-hidden="true">›</span>
       </summary>
       <div class="netos-ficha__body"></div>
     </details>
@@ -2322,7 +2322,7 @@ function fichaBodyHtml(r, tol, results) {
     { label: 'Explicado por el mes',    valor: fmt(r.explicado) },
     { label: 'Neto esperado',           valor: fmt(r.netoEsperado) },
     { label: 'Neto liquidado ajustado', valor: fmt(r.netoAjustado), tone: 'dark' },
-    { label: 'Sin explicar',            valor: r.residuo === null ? 'sin comparar' : fmt(r.residuo), tone: 'error' },
+    { label: 'Sin explicar',            valor: r.residuo === null ? 'sin comparar' : fmt(r.residuo), tone: isDiff(r.residuo ?? 0, tol) ? 'error' : undefined },
   ];
 
   const recibo = reciboDelLegajo(r, cfg), { lineas, explica } = recibo;

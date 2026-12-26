@@ -838,7 +838,7 @@ export function saveErrorMessage(err) {
   if (isStorageFullError(err)) {
     return 'El navegador se quedó sin espacio y esta corrida no se guardó. Lo que ya tenías guardado sigue como estaba. '
       + 'Para hacer lugar, bajá primero un respaldo desde el Inicio (menú «Datos», opción «Respaldo»), borrá las corridas '
-      + 'viejas que ya no uses (abrí cada una y buscá «Borrar esta corrida» en «Detalles del run») y volvé a ejecutar.';
+      + 'viejas que ya no uses (abrí cada una y buscá «Borrar esta corrida» en «Detalles de la corrida») y volvé a ejecutar.';
   }
   return 'La corrida no se pudo completar y no se guardó nada. Volvé a ejecutarla; si sigue pasando, recargá la página y avisá.';
 }

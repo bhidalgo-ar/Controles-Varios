@@ -1061,11 +1061,11 @@ function initAcumuladoresMultiUpload(container, { fileType, existingData, onComp
           Período
           <input type="month" class="form-input" style="width:auto;padding:2px 8px;" data-acum-period="${i}" value="${e.period || ''}">
         </label>
-        <button type="button" class="btn btn--ghost btn--sm" data-acum-remove="${i}">✕ Quitar</button>
+        <button type="button" class="btn btn--ghost btn--sm" data-acum-remove="${i}">Quitar archivo</button>
         ${repeats[i] ? `<div data-acum-repeat style="flex-basis:100%;">${escHtml(repeats[i])}</div>` : ''}
         ${e.otraEmpresa || repeats[i] === REPEATED_PERIOD ? `
           <label style="flex-basis:100%;display:flex;align-items:center;gap:var(--sp-2);cursor:pointer;">
-            <input type="checkbox" data-acum-company="${i}" ${e.otraEmpresa ? 'checked' : ''}>
+            <input type="checkbox" class="switch" data-acum-company="${i}" ${e.otraEmpresa ? 'checked' : ''}>
             Es del mismo mes, pero de otra empresa
           </label>` : ''}
       </div>
@@ -1489,10 +1489,10 @@ function faltantesToast(fileType, faltantes) {
 // formulario de mapeo y el panel de remapeo para que los dos rendericen la
 // omisión exactamente igual.
 function omitBadgeHtml(omitido) {
-  return `<span data-fu-omit-badge style="color:var(--color-text-muted);font-size:0.8em;${omitido ? '' : 'display:none;'}"> ⊘ declarada ausente</span>`;
+  return `<span data-fu-omit-badge style="color:var(--color-text-muted);font-size:var(--text-xs);${omitido ? '' : 'display:none;'}"> ⊘ declarada ausente</span>`;
 }
 function omitButtonHtml(key, omitido) {
-  return `<button type="button" class="btn btn--sm ${omitido ? 'btn--primary' : 'btn--ghost'}"
+  return `<button type="button" class="btn btn--sm ${omitido ? 'btn--secondary' : 'btn--ghost'}"
     data-fu-omit="${escHtml(key)}" aria-pressed="${omitido}"
     title="Declarar que este archivo no trae esta columna">⊘</button>`;
 }
@@ -1550,7 +1550,7 @@ function wireOmitToggles(scope, omitted) {
       sel.disabled = on;
       sel.style.opacity = on ? '0.6' : '';
       if (on) sel.value = '';
-      btn.classList.toggle('btn--primary', on);
+      btn.classList.toggle('btn--secondary', on);
       btn.classList.toggle('btn--ghost', !on);
       btn.setAttribute('aria-pressed', String(on));
       const show = (attr, visible) => {
@@ -1702,7 +1702,7 @@ function renderAlreadyLoaded(container, existingData, onReplace, onComplete) {
             `;
           }).join('')}
         </div>
-        <button type="button" class="btn btn--primary btn--sm" id="js-remap-apply">✓ Aplicar cambios</button>
+        <button type="button" class="btn btn--secondary btn--sm" id="js-remap-apply">Aplicar columnas</button>
       </div>
     </details>
   ` : '';
@@ -1726,7 +1726,7 @@ function renderAlreadyLoaded(container, existingData, onReplace, onComplete) {
           ${existingData.deLaApp === 'autor' ? '<span class="dropzone__warnchip">lo armó esta app</span>' : ''}
         </div>
       </div>
-      <button class="btn btn--ghost btn--sm" id="js-replace-btn">Cambiar</button>
+      <button class="btn btn--ghost btn--sm" id="js-replace-btn">Cambiar archivo</button>
     </div>
     ${parserWarningsHtml(avisos)}
     ${remapHtml}${filasHtml}
@@ -1986,7 +1986,7 @@ function renderMappingForm(container, {
       ${stdFieldsHtml}
       ${nombreHtml}
       <div style="display:flex;gap:var(--sp-2);margin-top:var(--sp-3);">
-        <button type="submit" class="btn btn--primary btn--sm">✓ Confirmar y procesar</button>
+        <button type="submit" class="btn btn--secondary btn--sm">Confirmar columnas y leer archivo</button>
         <button type="button" class="btn btn--ghost btn--sm" id="js-cancel-mapping">← Cancelar</button>
       </div>
     </form>
@@ -2085,9 +2085,9 @@ export function matchSelectStyle(level) {
 }
 
 export function matchBadge(level) {
-  if (level === 'exact') return ' <span style="color:var(--color-match-exact);font-size:0.75em;font-weight:600;">✓ auto</span>';
-  if (level === 'saved') return ' <span style="color:var(--color-match-saved);font-size:0.75em;">↺ sesión anterior</span>';
-  if (level === 'warn')  return ' <span style="color:var(--color-warning);font-size:0.8em;">⚠ sin asignar</span>';
+  if (level === 'exact') return ' <span style="color:var(--color-match-exact);font-size:var(--text-xs);font-weight:600;">✓ auto</span>';
+  if (level === 'saved') return ' <span style="color:var(--color-match-saved);font-size:var(--text-xs);">↺ sesión anterior</span>';
+  if (level === 'warn')  return ' <span style="color:var(--color-warning);font-size:var(--text-xs);">⚠ sin asignar</span>';
   return '';
 }
 

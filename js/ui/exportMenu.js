@@ -39,10 +39,10 @@ let idCounter = 0;
  *   que dice qué trae el archivo.
  * @param {string} [opts.note] - renglón al pie del menú (ej. el recordatorio de
  *   que el archivo lleva datos personales). No es un ítem: no se puede clickear.
- * @param {string} [opts.label='Exportar'] - la barra superior dice "Exportar
+ * @param {string} [opts.label='Exportar tabla'] - la barra superior dice "Exportar
  *   corrida" para no confundirse con el de la planilla, que baja otra cosa.
  */
-export function renderExportMenu(container, { onExcel, onCsv, onCopy, items: customItems, note, label = 'Exportar' } = {}) {
+export function renderExportMenu(container, { onExcel, onCsv, onCopy, items: customItems, note, label = 'Exportar tabla' } = {}) {
   const id = `export-menu-${++idCounter}`;
   const items = [];
   if (customItems?.length) {
@@ -61,7 +61,7 @@ export function renderExportMenu(container, { onExcel, onCsv, onCopy, items: cus
 
   container.innerHTML = `
     <div class="row-menu">
-      <button type="button" class="btn btn--primary btn--sm" id="${id}-btn" aria-haspopup="true" aria-expanded="false">${icon('bajar')} ${esc(label)} ▾</button>
+      <button type="button" class="btn btn--secondary btn--sm" id="${id}-btn" aria-haspopup="true" aria-expanded="false">${icon('bajar')} ${esc(label)} ▾</button>
       <div class="row-menu__panel${hasDesc ? ' export-menu__panel' : ''}" id="${id}-panel" role="menu" hidden>
         ${items.map(i => `
           <button type="button" class="row-menu__item${i.desc ? ' export-menu__item' : ''}" role="menuitem" data-key="${esc(i.key)}">

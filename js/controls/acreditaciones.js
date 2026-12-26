@@ -946,7 +946,7 @@ export function renderAcreditacionesReporteResults(results, container) {
     const { listas, sinAsignar: pendingGroups, summary: s } = res;
 
     if (listas.length === 0 && pendingGroups.length === 0) {
-      container.innerHTML = `<p class="text-muted" style="padding:var(--sp-4);">Sin datos.</p>`;
+      container.innerHTML = `<p class="text-muted" style="padding:var(--sp-4);">Acá vas a ver el resultado de este control. Esta corrida no trajo ninguna fila para comparar: revisá los archivos y volvé a ejecutarlo.</p>`;
       return;
     }
 
@@ -1140,7 +1140,7 @@ export function renderAcreditacionesReporteResults(results, container) {
 
     // ── Bancos (corte para tesorería) ───────────────────────────────────────
     const bancosBox = document.createElement('details');
-    bancosBox.style.cssText = 'margin:var(--sp-3);padding:var(--sp-3) var(--sp-4);border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface);';
+    bancosBox.style.cssText = 'margin:var(--sp-3);padding:var(--sp-3) var(--sp-4);border-radius:var(--radius-md);background:var(--color-bg-subtle);';
     bancosBox.innerHTML = `
       <summary style="cursor:pointer;font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--color-primary);">
         Acreditaciones por banco (${res.bancos.length})
@@ -1174,7 +1174,7 @@ export function renderAcreditacionesReporteResults(results, container) {
 /** Sección "grupos pendientes": una fila por Listado/liquidación sin fecha resoluble, con input de fecha + botón Asignar. */
 function renderPendingBox(res, pendingGroups, container, draw) {
   const box = document.createElement('div');
-  box.style.cssText = 'margin:var(--sp-3);padding:var(--sp-3) var(--sp-4);border:1px solid var(--color-warning);border-radius:var(--radius-md);background:var(--color-surface);';
+  box.style.cssText = 'margin:var(--sp-3);padding:var(--sp-3) var(--sp-4);border-radius:var(--radius-md);background:var(--color-warning-bg);';
 
   box.innerHTML = `
     <div style="font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--color-warning-text,var(--color-text));margin-bottom:var(--sp-2);">
@@ -1200,7 +1200,7 @@ function renderPendingBox(res, pendingGroups, container, draw) {
               <td style="text-align:right;">${g.count}</td>
               <td style="text-align:right;font-weight:600;">${fmtNum(g.total)}</td>
               <td><input type="date" class="form-input" style="width:auto;padding:var(--sp-1) var(--sp-2);" data-pending-date data-key="${esc(g.key)}"></td>
-              <td><button type="button" class="btn btn--primary btn--sm" data-pending-apply data-key="${esc(g.key)}">Asignar</button></td>
+              <td><button type="button" class="btn btn--secondary btn--sm" data-pending-apply data-key="${esc(g.key)}">Asignar fecha</button></td>
             </tr>
           `).join('')}
         </tbody>
@@ -1227,10 +1227,10 @@ function renderPendingBox(res, pendingGroups, container, draw) {
 /** Lista de fechas asignadas a mano en este run, con "deshacer" por cada una. */
 function renderOverridesBox(res, overrides, container, draw) {
   const box = document.createElement('div');
-  box.style.cssText = 'margin:var(--sp-3);padding:var(--sp-2) var(--sp-4);border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface);font-size:var(--text-sm);';
+  box.style.cssText = 'margin:var(--sp-3);padding:var(--sp-2) var(--sp-4);border-radius:var(--radius-md);background:var(--color-bg-subtle);font-size:var(--text-sm);';
 
   box.innerHTML = `
-    <span class="text-muted">Fechas asignadas a mano en este run:</span>
+    <span class="text-muted">Fechas asignadas a mano en esta corrida:</span>
     <ul style="margin:var(--sp-1) 0 0;padding-left:var(--sp-4);">
       ${Object.entries(overrides).map(([key, date]) => `
         <li>
@@ -1275,9 +1275,9 @@ function renderAlertsTable(results, container) {
           <tr>
             <td>${esc(a.legajo)}</td>
             <td>${esc(a.nombre)}</td>
-            <td style="font-size:0.85em;">${esc(a.lista)}</td>
+            <td style="font-size:var(--text-xs);">${esc(a.lista)}</td>
             <td><span class="badge badge--warning">${esc(ALERT_LABEL[a.tipo] || a.tipo)}</span></td>
-            <td style="font-size:0.85em;color:var(--color-text-muted);">${esc(a.detalle)}</td>
+            <td style="font-size:var(--text-xs);color:var(--color-text-muted);">${esc(a.detalle)}</td>
             <td style="text-align:right;">${fmtNum(a.neto)}</td>
           </tr>
         `).join('')}
@@ -1315,14 +1315,14 @@ export function renderAcreditacionesConfigEditor(container, opts = {}) {
   const editor = document.createElement('details');
   if (openByDefault) editor.open = true;
   editor.style.cssText = 'margin-top:var(--sp-3);padding:var(--sp-3) var(--sp-4);'
-    + 'border:1px solid var(--color-border);border-radius:var(--radius-md);background:var(--color-surface);';
+    + 'border-radius:var(--radius-md);background:var(--color-bg-subtle);';
 
   editor.innerHTML = `
     <summary style="cursor:pointer;font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--color-primary);list-style:none;">
       ▸ Opciones del reporte
     </summary>
     <label style="display:flex;align-items:flex-start;gap:var(--sp-2);margin-top:var(--sp-3);cursor:pointer;">
-      <input type="checkbox" data-acred-split ${current.splitByEmpresa ? 'checked' : ''}>
+      <input type="checkbox" class="switch" data-acred-split ${current.splitByEmpresa ? 'checked' : ''}>
       <span style="font-size:var(--text-sm);">
         Separar las listas por empresa
         <span class="text-muted" style="display:block;font-size:var(--text-sm);">

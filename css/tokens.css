@@ -65,14 +65,14 @@
   --fw-bold:           700;
 
   /* Escala tipográfica */
-  --text-xs:    11px;
+  --text-xs:    12px;
   --text-sm:    13px;
-  --text-base:  15px;
-  --text-md:    16px;
-  --text-lg:    18px;
+  --text-base:  13px;
+  --text-md:    13px;
+  --text-lg:    20px;
   --text-xl:    20px;
-  --text-2xl:   24px;
-  --text-3xl:   30px;
+  --text-2xl:   28px;
+  --text-3xl:   28px;
 
   /* ── Espaciado (múltiplos de 4 px) ───────────────────────── */
   --sp-1:   4px;

@@ -137,7 +137,7 @@ export function renderMeta4ParametrosEditor(container, opts = {}) {
         ${aviso ? `<div role="status" class="alert alert--warning" style="margin-top:var(--sp-2);">${esc(aviso)}</div>` : ''}
         ${guardado && !error ? '<p class="form-hint" style="margin-top:var(--sp-2);">Guardado. Se usa en la próxima corrida.</p>' : ''}
         <div style="margin-top:var(--sp-3);text-align:right;">
-          <button type="button" class="btn btn--primary btn--sm js-m4p-guardar">Guardar parámetros</button>
+          <button type="button" class="btn btn--secondary btn--sm js-m4p-guardar">Guardar parámetros</button>
         </div>
       </details>`;
 

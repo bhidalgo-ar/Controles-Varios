@@ -16,6 +16,11 @@
 - Próximo paso: subir los archivos que faltan (§10 terdecies), que Willy conteste las preguntas y que un analista corra su mes en pantalla, en la red de la oficina.
 - Detalle: D-140 a D-145, D-167, D-169, D-170, `docs/pruebas-pendientes.md` §10 sexies a §10 terdecies.
 
+## Trece reglas de diseño en toda la app (26/12) — hechas y probadas con datos inventados
+- Qué es: las reglas de D-214 aplicadas a todas las pantallas. No cambia ningún cálculo.
+- Próximo paso: que Guille vea el antes y el después y que un analista las use con un mes real.
+- Detalle: D-214.
+
 ## Rediseño de resultados y pantallas — aprobado por Willy el 24/12; se pasa a la app de a un cambio
 - Qué es: dos mockups con 31 bloques (resultados de los 48 controles y las 12 pantallas), todos aprobados.
 - Punto: en la app están el corte de Variación de netos en 10 % (D-131), la planilla con el total alineado y una sola barra (D-132), la barra de arriba con el aviso de privacidad en un renglón (D-133) y los motivos que juntan las diferencias que se repiten (D-134, 33 controles), los controles agrupados por estado con la tabla de legajos por control (D-135), la comparación con la corrida anterior (D-136) la pantalla corta del Paquete Meta4 (D-137), y el mapa de la nómina, el gráfico de diferencias y el resumen para pegar (D-138), y las vistas por tipo de control: diferencia por concepto, centros, asientos, variación, dotación y calendario (D-160), el recorrido de cada novedad, la ficha de entrega, el recibo de Control de Netos (D-161), el modo admin con toda la cartera (D-162), el inicio con los últimos seis meses y un botón por cliente (D-163), el asistente con los controles del mes pasado marcados y los resultados que se abren mientras corre (D-164), y el estado mensual con el año entero en una grilla (D-166), y el modo revisión, que guarda qué se decidió sobre cada diferencia (D-139), y la carga de todos los archivos juntos, que sólo pregunta lo que no reconoce (D-165). Probado en el navegador con el paquete inventado; falta que lo use un analista.

@@ -183,7 +183,7 @@ img { max-width: 100%; height: auto; display: block; }
   justify-content: center;
   color: var(--color-white);
   font-weight: var(--fw-bold);
-  font-size: 11px;
+  font-size: 12px;
   letter-spacing: -0.3px;
   flex-shrink: 0;
 }
@@ -244,7 +244,7 @@ img { max-width: 100%; height: auto; display: block; }
 .app-header__client {
   flex: 0 1 auto;
   min-width: 0;
-  font-size: 14.5px;
+  font-size: 13px;
   font-weight: var(--fw-bold);
   color: var(--header-fg);
   white-space: nowrap;
@@ -347,7 +347,7 @@ img { max-width: 100%; height: auto; display: block; }
   border-radius: 50%;
   border: 1.5px solid var(--header-btn-border);
   color: var(--header-fg-muted);
-  font-size: 10px;
+  font-size: 12px;
   font-weight: var(--fw-bold);
   display: flex;
   align-items: center;
@@ -355,7 +355,7 @@ img { max-width: 100%; height: auto; display: block; }
   flex-shrink: 0;
 }
 .header-step__label {
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--header-fg-muted);
   white-space: nowrap;
 }
@@ -406,14 +406,14 @@ img { max-width: 100%; height: auto; display: block; }
 @media (max-width: 600px) {
   .app-header { gap: 6px var(--sp-2); padding-block: 6px; }
   .app-header__spacer { display: none; }
-  .app-header .btn { padding: 5px 10px; font-size: 12.5px; min-height: 0; }
+  .app-header .btn { padding: 5px 10px; font-size: 12px; min-height: 0; }
   .app-header__nav .btn { display: block; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .app-header .privacy-link { padding-inline: 0; }
 }
 
 /* ── Hint de "qué falta" al lado de la primaria (regla 2) ──────── */
 .gate-hint {
-  font-size: 12.5px;
+  font-size: 12px;
   color: var(--header-fg-muted);
   white-space: nowrap;
 }
