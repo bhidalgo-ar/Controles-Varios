@@ -13,6 +13,16 @@
 anticipo de vacaciones por el otro) y otra paga del mes todavía no se pagó, la app decía que las dos estaban mal: «Acreditado X contra neto Y». Ahora junta las
 partes y marca sólo la que falta. En una nómina real de diciembre, de 138 avisos de importe distinto quedan 22, todos de pagas acreditadas en parte.
 
+### fix(paquete-meta4): la ART variable con lo ya acumulado y las corridas que sólo ajustan contribuciones — 2026-12-25
+
+Apareció en un cliente de 650 legajos, que salía marcado entero todos los meses (D-207). Con 176 meses
+reales de 17 clientes, los avisos de Contribuciones bajan de 8.774 a 1.663 y los de Ganancias (Impuesto y Variaciones) de 40.919 a 38.576.
+
+- **Contribuciones:** lee las fórmulas que restan lo que el legajo ya tenía acumulado en el mes. Antes usaba una base supuesta y marcaba a todos.
+- **Contribuciones:** si el porcentaje de la ART cambió y la diferencia se pagó en otra paga del mes, no se marca. Un retroactivo vale con el porcentaje del mes al que se imputó.
+- **Contribuciones:** si después del mes la tabla de valores pasó a otra escala (0,72 a 7,23), el porcentaje se lleva a la de la fórmula de hoy y se avisa.
+- **Ganancias (Impuesto y Variaciones):** una corrida que no le paga a nadie y sólo ajusta contribuciones de un pago ya hecho no se toma como la última del mes, y se avisa.
+
 ### fix(paquete-meta4): el ajuste de SAC con otro número, la pasantía que sigue como contrato y el tope del 35 % con retroactivos — 2026-12-25
 
 Alertas de más que aparecieron al correr todo 2026 (D-206). En los 164 meses de 16 clientes probados, SAC baja de 191 marcados a 127 y Ganancias saca 4.

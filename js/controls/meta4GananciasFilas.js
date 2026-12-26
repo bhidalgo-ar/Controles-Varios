@@ -57,7 +57,8 @@ const usable = (t) => Array.isArray(t) && t.length > 0;
 /**
  * @param {object} p - el paquete de Meta4 (`armarPaquete`)
  * @param {string} anio - 'AAAA'
- * @returns {{ ganancias_tig: Array<object>, ganancias_tnm: Array<object>|null }} sin `i_acumulado` no se sabe lo liquidado: `null`
+ * @returns {{ ganancias_tig: Array<object>, ganancias_tnm: Array<object>|null, ganancias_sin_mirar: Array<object> }} sin `i_acumulado` no se
+ *   sabe lo liquidado: `null`; `ganancias_sin_mirar` son las corridas que no le pagan a nadie
  */
 export function filasDeGanancias(p, anio) {
   const diciembre = `${Number(anio) - 1}-12`, meses = p.mesesConPagos.filter(m => m.startsWith(anio) || m === diciembre);
@@ -70,12 +71,29 @@ export function filasDeGanancias(p, anio) {
   }
   const alta = (l, pago) => { const suyas = (p.fases.get(l) || []).map(f => f.alta).filter(Boolean).sort(); return suyas.filter(a => a <= pago).at(-1) ?? suyas[0] ?? null; };
 
+  // Una corrida que ajusta sólo contribuciones se paga después e imputada a un pago ya hecho, y repite su cuenta de Ganancias a medias.
+  // Tomada como la última del mes, la cuenta de todos se comparaba contra ella (D-207). No se mira si a nadie le trae plata y a esa
+  // persona le trae contribuciones de un pago que ya cobró. La liquidación anual tampoco trae plata, pero no repite ninguno; y una
+  // reliquidación que no retuvo ni devolvió no trae contribuciones: ésas se miran.
+  const DE_PLATA = [p.col('neto'), 'IMPUESTO', 'TOT_CON_IMP'], corridaDe = (e) => `${e.pago}|${e.imput ?? ''}`, conPlata = new Set(), primerPago = new Map();
+  for (const mes of p.col('neto') ? p.mesesConPagos : []) {
+    for (const l of p.liquidados(mes)) for (const e of p.entradas(l, mes)) {
+      if (!DE_PLATA.some(c => e.cols.get(c))) continue;
+      const k = `${l}|${e.imput}`; conPlata.add(corridaDe(e));
+      if (!primerPago.has(k) || e.pago < primerPago.get(k)) primerPago.set(k, e.pago);
+    }
+  }
+  const deContribuciones = (p.tablas.conceptos || []).filter(c => /patronal|^contrib/i.test(c.NOMBRE_LARGO ?? '') && !/%|porcentaje/i.test(c.NOMBRE_LARGO)).map(c => String(c.N_ACUMULADO ?? '').trim().toUpperCase()).filter(Boolean);
+  const sinNadie = new Map();            // corrida que no se mira → a cuántos les repite la cuenta
+  const repite = (l, e) => p.col('neto') && e.imput && !conPlata.has(corridaDe(e)) && primerPago.get(`${l}|${e.imput}`) < e.pago && deContribuciones.some(c => e.cols.get(c));
+
   // ── Lo que Ganancias guardó ──────────────────────────────────────────────
   const tig = [], filaDe = new Map(), planDe = new Map();
   for (const mes of meses) {
     for (const l of p.liquidados(mes)) {
       const juntas = new Map();          // un pago puede venir en dos tipos de pago: es una sola fila
       for (const e of p.entradas(l, mes)) {
+        if (repite(l, e)) { sinNadie.set(corridaDe(e), (sinNadie.get(corridaDe(e)) || 0) + 1); continue; }
         const k = `${l}|${e.pago}|${e.imput ?? ''}`;
         if (!juntas.has(k)) juntas.set(k, { e, cols: new Map() });
         for (const [c, v] of e.cols) juntas.get(k).cols.set(c, (juntas.get(k).cols.get(c) || 0) + v);
@@ -143,7 +161,8 @@ export function filasDeGanancias(p, anio) {
   }
 
   // ── Lo liquidado, con el renglón de cada concepto ────────────────────────
-  if (!usable(p.tablas.i_acumulado) || !usable(p.tablas.normas)) return { ganancias_tig: tig, ganancias_tnm: null };
+  const ganancias_sin_mirar = [...sinNadie].map(([k, legajos]) => ({ pago: k.slice(0, 10), legajos }));
+  if (!usable(p.tablas.i_acumulado) || !usable(p.tablas.normas)) return { ganancias_tig: tig, ganancias_tnm: null, ganancias_sin_mirar };
   const { recibos, tipos } = leerRecibos(p, anio);
   if (tig.some(f => f.FEC_PAGO.startsWith(diciembre))) for (const [k, items] of leerRecibos(p, diciembre).recibos) recibos.set(k, items);
   const marcasDe = new Map(meses.map(m => [m, marcas(p, m)]));
@@ -198,7 +217,7 @@ export function filasDeGanancias(p, anio) {
     if (sabe) ultima.BRUTO_TOPE = suyas.reduce((t, [k]) => t + (cobrado.get(k) || 0), 0);
     ultima.BASE_TOPE_SISTEMA = suyas.some(([, f]) => f.RL_TOTAL_P_SAC === null) ? null : suyas.reduce((t, [, f]) => t + f.RL_TOTAL_P_SAC, 0);
   }
-  return { ganancias_tig: tig, ganancias_tnm: tnm };
+  return { ganancias_tig: tig, ganancias_tnm: tnm, ganancias_sin_mirar };
 }
 
 // ── Los dos controles, con el paquete de Meta4 ──────────────────────────────
@@ -236,6 +255,9 @@ export function conFilasDeGanancias(calcular) {
     if (!armadas.get(p).has(anio)) armadas.get(p).set(anio, filasDeGanancias(p, anio));
     // Hereda del paquete en vez de copiarlo: lo demás se lee del original, y sólo si se usa.
     const con = (deBase, propio) => Object.assign(Object.create(deBase), propio);
-    return calcular(con(p, { tablas: con(p.tablas, armadas.get(p).get(anio)) }), period, notasBase, mapping);
+    const { ganancias_sin_mirar, ...filas } = armadas.get(p).get(anio);
+    const notas = ganancias_sin_mirar.filter(c => c.pago.startsWith(period)).sort((x, y) => x.pago.localeCompare(y.pago))
+      .map(c => `La corrida del ${c.pago.split('-').reverse().join('/')} no se miró en ${c.legajos} ${c.legajos === 1 ? 'legajo' : 'legajos'}: no le paga ni le retiene a nadie, sólo ajusta contribuciones de un pago ya hecho.`);
+    return calcular(con(p, { tablas: con(p.tablas, filas) }), period, [...(notasBase || []), ...notas], mapping);
   };
 }
