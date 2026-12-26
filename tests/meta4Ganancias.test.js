@@ -191,6 +191,15 @@ const SAC_COLS = { JUBILACION_SAC: 55000, LEY_19032_SAC: 15000, OBRA_SOCIAL_SAC:
   const final = (x, base = fases) => correr([...ENERO, JUNIO, ANUALES, ...con(pago('1', DIA, recibo(1000000), tomado(1000000, x)))], { base });
   const bien = final(ANUAL);
   assert('la final que toma el aporte del SAC de junio está bien, y se dice que se controló', !bien.marcadas.length && /A 1 legajo que tiene en este mes el último pago .*de 2026\./.test(bien.notas), [bien.marcadas, bien.notas]);
+  // D-208: un pago de julio imputado a junio guarda el aporte sobre el SAC de junio más lo suyo. Lo que Ganancias tomó es TOT_JUBILACION.
+  const retro = (suyo, guarda, tomo) => correr([], { base: fases, cambio: () => {
+    const t = tablasDe([...ENERO, pago('1', JUN, conSac(), tomado(1000000, { ...SAC_COLS, ...ANUAL })), ANUALES, ...EN_REGLA], fases);
+    const fila = (dia, imput, columna, v) => ({ legajo: '1', fec_pago: `${dia} 00:00:00`, fec_imputacion: `${imput} 00:00:00`, columna, valor: String(v) });
+    return { ...t, acumulado_largo: [...t.acumulado_largo, ...['2026-01-25', JUN, DIA].map(d => fila(d, d, 'JUBILACION', 110000)),
+      ...Object.entries({ JUBILACION_SAC: suyo, TOT_JUB_SAC: guarda, TOT_JUBILACION: tomo }).map(([c, v]) => fila('2026-07-25', JUN, c, v))] };
+  } }).marcadas.map(f => `${f.caso} ${f.dif}`).join();
+  assert('un pago posterior imputado al mismo día que guarda lo ya tomado, o lo ya tomado más lo suyo, no se cuenta dos veces', retro(0, 55000, 0) === '' && retro(500, 55500, 500) === '', [retro(0, 55000, 0), retro(500, 55500, 500)]);
+  assert('y si Ganancias lo tomó dos veces de verdad, se marca', retro(500, 55500, 55500) === 'aporte sobre el SAC del año: no coincide 55000', retro(500, 55500, 55500));
   const mal = final({});
   assert('la final que no lo toma se marca, en los dos renglones', mal.marcadas.length === 2 && mal.marcadas.every(f => f.legajo === '1' && f.caso === 'aporte sobre el SAC: Ganancias no lo tomó')
     && mal.marcadas[0].liquidado === 70000 && mal.marcadas[0].tomado === 0 && /6002 Jubilacion S\/SAC, 6012 Ley 19032 S\/SAC/.test(mal.marcadas[0].obs) && /baja del 20\/11\/2026/.test(mal.marcadas[0].obs), mal.marcadas);

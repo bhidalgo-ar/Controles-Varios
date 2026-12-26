@@ -6304,6 +6304,16 @@ otras del mes siguiente, se ven sólo al controlar el primero.
 
 ---
 
+## D-208 — Ganancias: el aporte sobre el SAC que un pago posterior vuelve a guardar
+
+**Fecha:** 25/12/2026 · **Decidió:** la sesión; no cambia ningún criterio de liquidación.
+
+Al cerrar el año o una baja, el control suma lo que Ganancias tomó de aportes sobre el SAC (4992 a 4994). Pero ése es un acumulado: un retroactivo imputado a la fecha de un pago anterior guarda
+lo de aquel pago más lo suyo, y un ajuste posterior puede revertir lo tomado sin que se vea ahí. Sumarlo contaba el SAC dos veces.
+
+Si esa suma no da, se mira el que graba lo tomado en cada pago (6015, 6017, 6040): en el año, menos el aporte del mes, tiene que dar el aporte sobre el SAC descontado. Si da, no se marca. Una
+primera versión deducía la repetición de los propios 4992 a 4994, y la revisión mostró que así un doble de verdad no se veía.
+
 ## D-207 — Contribuciones y Ganancias: lo que marcaba a toda la nómina de un cliente
 
 **Fecha:** 25/12/2026 · **Decidió:** la sesión, con dos revisiones aparte; no cambia ningún criterio de liquidación.
