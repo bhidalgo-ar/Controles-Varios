@@ -13,6 +13,11 @@
 anticipo de vacaciones por el otro) y otra paga del mes todavía no se pagó, la app decía que las dos estaban mal: «Acreditado X contra neto Y». Ahora junta las
 partes y marca sólo la que falta. En una nómina real de diciembre, de 138 avisos de importe distinto quedan 22, todos de pagas acreditadas en parte.
 
+### fix(paquete-meta4): el aporte sobre el SAC contado dos veces en Ganancias — 2026-12-25
+
+- **Ganancias, liquidado contra tomado:** al cerrar el año, el aporte sobre el SAC se contaba dos veces si había un retroactivo imputado a la fecha del SAC o un ajuste posterior (D-208).
+  Con 176 meses reales, un cliente pasa de 26 legajos marcados a 5 en diciembre y de 21 a 10 en julio; en otro sale una de las dos marcas de una baja. El resto da igual.
+
 ### fix(paquete-meta4): la ART variable con lo ya acumulado y las corridas que sólo ajustan contribuciones — 2026-12-25
 
 Apareció en un cliente de 650 legajos, que salía marcado entero todos los meses (D-207). Con 176 meses

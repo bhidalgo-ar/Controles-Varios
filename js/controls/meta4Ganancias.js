@@ -437,6 +437,12 @@ function calcularConMeta4(p, period, notasBase) {
     const enElAnio = (k, cods) => { const cs = cods.map(col).filter(Boolean); return suyos(k).reduce((t, e) => t + cs.reduce((u, c) => u + (e.cols.get(c) || 0), 0), 0); };
     /** El aporte sobre el SAC tomado en el año, sin lo que quedó imputado a un año anterior y no se dedujo. */
     const tomadoEnElAnio = (k, parte) => suyos(k).reduce((t, e) => t + delAnio(e, parte) - sinTomar(e, parte, k), 0);
+    /**
+     * ¿Lo que Ganancias tomó en todos los pagos del año, menos el aporte del mes, es el del SAC? El que graba lo del SAC (4992 a 4994) es un
+     * acumulado: un retroactivo repite lo del pago al que se imputa, y un ajuste posterior puede revertirlo sin que se vea ahí (D-208).
+     */
+    const cierraConLoTomado = (k, parte, pagado) => !!parte.componentes && !!col(parte.tomado)
+      && !difiere(suyos(k).reduce((t, e) => t + (e.cols.get(col(parte.tomado)) || 0) - delMes(parte).reduce((u, c) => u + (e.cols.get(col(c)) || 0), 0), 0) - pagado);
     const loTomo = (k) => conSac.some(({ parte }) => hay(enElAnio(k, [parte.sacDelAnio])));
     const activosConSac = p.liquidados(ultimoMes).filter(k => !seFue(k) && conSac.some(({ parte }) => hay(enElAnio(k, parte.sac[0]))));
     /** El año está cerrado si el paquete llega al siguiente, o si en diciembre ya se le tomó a la mitad o más de los que siguen. */
@@ -460,7 +466,7 @@ function calcularConMeta4(p, period, notasBase) {
           if (!pagado.some(difiere) && !hay(tomado)) continue;
           legajosDelAnio.add(k);
           // Si el paquete no trae el año entero, el aporte de los meses que faltan no se sabe: sólo se ve si lo tomó.
-          if (!(entero ? pagado.some(v => !difiere(v - tomado)) : hay(tomado))) mal.push({ cods: conceptos[0], pagado: pagado[0], tomado });
+          if (!(entero ? pagado.some(v => !difiere(v - tomado) || (hay(tomado) && cierraConLoTomado(k, parte, v))) : hay(tomado))) mal.push({ cods: conceptos[0], pagado: pagado[0], tomado });
         }
         if (!mal.length || filas.some(f => f.legajo === k && f.renglon === r.nombre)) continue;
         const pagado = centavos(mal.reduce((t, x) => t + x.pagado, 0)), tomado = centavos(mal.reduce((t, x) => t + x.tomado, 0));
