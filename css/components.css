@@ -1622,7 +1622,7 @@ a.anio__celda:focus-visible { outline: 2px solid var(--celeste); outline-offset:
 @media (max-width: 900px) {
   .home-table__head { display: none; }
   .home-table__row { grid-template-columns: 1fr; row-gap: var(--sp-2); }
-  .home-table__actions { justify-content: flex-start; }
+  .home-table__actions { flex-wrap: wrap; justify-content: flex-start; }
   .home-filtros .form-input { width: 100%; }
 }
 

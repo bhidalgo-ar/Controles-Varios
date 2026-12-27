@@ -142,7 +142,7 @@ function buildContextNode({ tier, cliente, periodo, verdictLine, mountHelp }) {
 
 function buildExportNode(items, note) {
   const el = document.createElement('div');
-  renderExportMenu(el, { items, note, label: 'Exportar corrida' });
+  renderExportMenu(el, { items, note, label: 'Exportar', masLabel: 'corrida' });
   return el;
 }
 
@@ -150,7 +150,7 @@ function buildRunDetailsNode(run) {
   const el = document.createElement('details');
   el.className = 'run-details';
   el.innerHTML = `
-    <summary class="btn btn--ghost btn--sm">Detalles de la corrida</summary>
+    <summary class="btn btn--ghost btn--sm"><span>Detalles<span class="app-header__largo"> de la corrida</span></span></summary>
     <div class="run-details__popover"></div>
   `;
   renderRunPopover(el.querySelector('.run-details__popover'), run);

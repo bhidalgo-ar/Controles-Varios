@@ -1,7 +1,7 @@
 // decisiones.test.js — La cola del modo revisión y lo que se guarda de cada respuesta.
 import assert from 'node:assert/strict';
 globalThis.document = { addEventListener: () => {} };
-const { colaDeRevision, decidido, avance, conDecision, filasDeDecisiones, claveDeCaso, respondidoAntes, decisionesPrevias } = await import('./js/controls/decisiones.js');
+const { colaDeRevision, decidido, avance, conDecision, conDecisiones, tituloCorto, filasDeDecisiones, claveDeCaso, respondidoAntes, decisionesPrevias } = await import('./js/controls/decisiones.js');
 
 const caso = (key, a, b, extra = {}) => ({ key, id: key, nombre: 'ERVITI WALTER', concepto: 'Sueldo básico', a, b, ...extra });
 const aumento = { titulo: 'El Reporte trae 12,00 % más', pista: 'Un aumento.', conceptos: ['Sueldo básico'], casos: [caso('1', 100, 112), caso('2', 200, 224), caso('3', 300, 336)] };
@@ -131,6 +131,25 @@ test('lo que se exporta no lleva el nombre del empleado', () => {
   assert.deepEqual(filas.map(f => [f.que, f.unidades, f.decision, f.nota]), [
     ['El Reporte trae 12,00 % más', 3, 'Corregir en el sistema', ''], ['5', 1, 'Preguntar al cliente', 'avisado']]);
   assert.ok(!JSON.stringify(filas).includes('ERVITI'));
+});
+
+test('una respuesta para el control entero es una decisión por ítem, y no toca otro control', () => {
+  const nr = { ...brutos, controlId: 'nr', label: 'NR' };
+  const cola = colaDeRevision([brutos, nr]);
+  const antes = conDecision([], cola[0], 'corregir', 'cargar');
+  const resto = cola.filter(i => i.controlId === 'brutos').slice(1);
+  const d = conDecisiones(antes, resto, 'bien', i => (i === resto[0] ? 'propia' : 'paritaria'), '2026-12-01T10:00');
+  const estado = decidido(cola, d);
+  assert.deepEqual(cola.map(i => estado.get(i.id)?.opcion ?? null), ['corregir', 'bien', 'bien', 'bien', null, null, null, null]);
+  assert.deepEqual(resto.map(i => estado.get(i.id).nota), ['propia', 'paritaria', 'paritaria']);
+  assert.equal(filasDeDecisiones(cola, d).length, 4);
+  assert.equal(antes.length, 1, 'no toca la lista que recibe');
+});
+
+test('el aviso largo se titula corto, y el corto queda como está', () => {
+  assert.equal(tituloCorto('SAC liquidado contra recalculado: nadie cobró SAC en el mes, ni un retroactivo de un semestre ya cerrado (se buscó en 3613 S.A.C. 1er. Semestre).', 'SAC liquidado contra recalculado'), 'Nadie cobró SAC en el mes…');
+  assert.equal(tituloCorto('2 archivos sin leer'), '2 archivos sin leer');
+  assert.equal(tituloCorto('Vales: 3 legajos con 1.234,56, y para su empresa Meta4 tiene cargado 1.300,00 desde octubre'), 'Vales: 3 legajos con 1.234,56…');
 });
 
 console.log(`\n${n} tests OK`);

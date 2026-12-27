@@ -533,15 +533,18 @@ const SOURCE_SYSTEM_LABEL = { meta4: 'Meta4', axton: 'Axton' };
 const PAQUETE_DE = { meta4: { nombre: 'Paquete Meta4', ruta: '#/paquete-meta4' }, axton: { nombre: 'Paquete de Axton', ruta: '#/paquete-axton' } };
 
 /** El botón de la fila: lo que sigue en este cliente. */
+const SUBIR_PAQUETE = 'Subir el paquete';
 function proximoPaso({ client, period, grupo, empieza, resultsRun, pendingRun }) {
   if (grupo === 'cerrado') return { texto: 'Ver resultados', href: `#/control-results/${resultsRun.id}`, secundario: true };
   if (grupo === 'revision') return { texto: 'Seguir revisando', href: `#/control-results/${pendingRun.id}` };
-  return empieza === 'paquete' ? { texto: 'Subir el paquete', href: `${(PAQUETE_DE[client.sourceSystem] || PAQUETE_DE.meta4).ruta}/${client.id}` } : { texto: 'Elegir controles', href: `#/controls/${client.id}` };
+  return empieza === 'paquete' ? { texto: SUBIR_PAQUETE, href: `${(PAQUETE_DE[client.sourceSystem] || PAQUETE_DE.meta4).ruta}/${client.id}` } : { texto: 'Elegir controles', href: `#/controls/${client.id}` };
 }
 
 function renderClientRow(r) {
   const { client, period, status, lastRunText, resultsRun, grupo } = r;
   const sigue = proximoPaso(r);
+  // El paquete se vuelve a subir también con una corrida en revisión o cerrada: siempre a la vista, no sólo en el menú ⋯.
+  const paquete = PAQUETE_DE[client.sourceSystem] ? `${PAQUETE_DE[client.sourceSystem].ruta}/${client.id}` : null;
   const metaParts = [
     client.sourceSystem ? SOURCE_SYSTEM_LABEL[client.sourceSystem] || client.sourceSystem : null,
     client.team || null,
@@ -565,6 +568,7 @@ function renderClientRow(r) {
       </span>
       <div class="home-table__actions">
         <a class="btn ${sigue.secundario ? 'btn--ghost' : 'btn--secondary'} btn--sm btn--pill js-next-btn" href="${sigue.href}">${sigue.texto}</a>
+        ${paquete && sigue.href !== paquete ? `<a class="btn btn--ghost btn--sm btn--pill js-subir-paquete" href="${paquete}">${SUBIR_PAQUETE}</a>` : ''}
         <div class="row-menu">
           <button class="btn btn--ghost btn--sm btn--pill js-menu-btn" aria-label="Más acciones de ${esc(client.name)}">⋯</button>
           <div class="row-menu__panel" hidden>

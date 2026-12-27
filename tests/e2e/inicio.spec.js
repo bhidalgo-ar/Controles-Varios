@@ -56,6 +56,8 @@ test('«Seguir revisando» abre la corrida que falta revisar, no la que ya está
   const sigue = fila(page, 'Banfield').locator('.js-next-btn');
   await expect(sigue).toHaveText('Seguir revisando');
   await expect(sigue).toHaveAttribute('href', `#/control-results/${pendiente}`);
+  // El paquete queda a la vista aunque lo que siga sea otra cosa (D-217).
+  await expect(fila(page, 'Banfield').locator('.js-subir-paquete')).toHaveText('Subir el paquete');
   // «Resultados del mes» sigue en la que explica el color (D-141).
   await fila(page, 'Banfield').locator('.js-menu-btn').click();
   await page.click('.js-results-btn');
