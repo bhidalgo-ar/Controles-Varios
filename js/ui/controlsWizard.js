@@ -54,7 +54,7 @@ import { DEFAULT_LEGAJO_KEY_MODE, makeLegajoKey } from '../utils/legajo.js';
 import { toNum }                       from '../utils/currency.js';
 import { sinTildes }                   from '../utils/texto.js';
 import { uniqueLegajos }               from '../controls/consolidate.js';
-import { periodOptions, periodoDelNombre, previousPeriod, periodToLabel } from '../utils/dates.js';
+import { fechaYHora, periodOptions, periodoDelNombre, previousPeriod, periodToLabel } from '../utils/dates.js';
 import { elegirMes, mesDeLaCorrida } from '../utils/mesElegido.js';
 import { renderConceptGroupingEditor }     from './rendVsTabuConceptEditor.js';
 import {
@@ -2528,7 +2528,7 @@ function renderInlineResults(container, state, root) {
     verdictLine,
     back: { label: '← Volver a los controles', onClick: () => { state.step = 0; render(root, state); } },
     run: {
-      createdAtLabel: (state.lastRunAt || new Date()).toLocaleString('es-AR', { day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }),
+      createdAtLabel: fechaYHora(state.lastRunAt || new Date()),
       isQuickRun: true,
       warnings: state.lastRunWarnings || [],
       onReconfigure: () => { state.step = 1; render(root, state); },

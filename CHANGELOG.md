@@ -7,6 +7,13 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(ui): las fechas de una sola forma y las filas que se abren se pintan — 2026-12-27
+
+Ningún cálculo cambia (D-216, puntos 11 y 12).
+
+- **Fechas:** todas como 27/12/2026. Antes convivían «27 de dic de 2026» y «2026-12-01».
+- **Filas:** la que se abre se pinta al pasar el mouse; las de elegir controles ya no se mueven.
+
 ### feat(ui): dieciséis ideas de pantalla y marca — 2026-12-27
 
 Ningún cálculo cambia (D-216).

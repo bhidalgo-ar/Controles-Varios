@@ -15,7 +15,7 @@ import { DEFAULT_SEMAFORO_THRESHOLD_PCT } from '../controls/semaforo.js';
 import { latestResultByControl } from '../controls/runCompleteness.js';
 import { estadoDelMes, GRUPOS, porDondeEmpieza, tierDelMes } from '../controls/carteraDelMes.js';
 import { clienteParecido } from '../utils/clienteParecido.js';
-import { periodToLabel, currentPeriod, previousPeriod, nextPeriod, dateSuffix } from '../utils/dates.js';
+import { fechaCorta, periodToLabel, currentPeriod, previousPeriod, nextPeriod, dateSuffix } from '../utils/dates.js';
 import { mesElegido, elegirMes } from '../utils/mesElegido.js';
 import { renderHelpPopover, CONTROL_HELP } from './helpPopover.js';
 import { downloadBlob } from '../utils/exportData.js';
@@ -242,7 +242,7 @@ async function updateSeedVersionLabel(root) {
   const meta = await getLoadedSeedMeta();
   const ajustes = meta ? await getAjustesPropios() : [];
   label.textContent = (meta
-    ? `Seed v${meta.configVersion}${meta.updatedAt ? ` · ${meta.updatedAt}` : ''}`
+    ? `Seed v${meta.configVersion}${meta.updatedAt ? ` · ${fechaCorta(meta.updatedAt)}` : ''}`
     : 'Sin seed importado')
     + (ajustes.length ? ` · ${ajustes.length} ${ajustes.length === 1 ? 'control' : 'controles'} con ajuste propio` : '');
   label.title = ajustes.length
@@ -723,7 +723,7 @@ async function handleBackupImport(e) {
     const fecha = new Date(inspection.exportedAt ?? NaN);
     const del = Number.isNaN(fecha.getTime())
       ? ', sin fecha'
-      : `, del ${fecha.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit', year: 'numeric' })}`;
+      : `, del ${fechaCorta(fecha)}`;
     const ok = await showConfirm(
       `Este respaldo tiene ${cuantosDatos(inspection)}${del}. `
       + (hayAlgo
@@ -1106,7 +1106,7 @@ function fmtRelativeShort(iso) {
   if (d.toDateString() === now.toDateString()) {
     return `Hoy ${d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })}`;
   }
-  return d.toLocaleDateString('es-AR', { day: '2-digit', month: 'short' });
+  return fechaCorta(iso);
 }
 
 function esc(str) {

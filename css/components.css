@@ -1736,7 +1736,7 @@ a.anio__celda:focus-visible { outline: 2px solid var(--celeste); outline-offset:
   background: var(--color-surface); border: 1px solid var(--line); border-radius: 12px;
   font-family: var(--font-tool); transition: all .22s cubic-bezier(.4, 0, .2, 1);
 }
-.ctrl-row:hover { border-color: var(--celeste-border); box-shadow: var(--sh-tool); transform: translateY(-1px); }
+.ctrl-row:hover { border-color: var(--celeste-border); box-shadow: var(--sh-tool); }
 .ctrl-row:focus-visible { outline: 3px solid var(--celeste); outline-offset: 2px; }
 .ctrl-row--active { border-color: var(--celeste); border-width: 2px; padding: 8px 12px; background: var(--celeste-dim); }
 .ctrl-row__box {
@@ -2019,6 +2019,7 @@ a.anio__celda:focus-visible { outline: 2px solid var(--celeste); outline-offset:
   font-size: 13px;
   color: var(--t2);
 }
+.rb-minor-group > summary:hover { background: var(--color-bg-subtle); }
 .rb-minor-group > summary::-webkit-details-marker { display: none; }
 .rb-minor-group__icon {
   width: 18px; height: 18px; border-radius: 50%; flex-shrink: 0;
@@ -2747,6 +2748,7 @@ details[open] > summary .gtn-card__caret { transform: rotate(90deg); }
 .paq-empresas { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
 .paq-grupo { margin-bottom: var(--sp-2); border: 1px solid var(--line); border-radius: 10px; background: var(--color-surface); }
 .paq-grupo > summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; padding: 11px 14px; font-size: 13px; color: var(--ink); cursor: pointer; list-style: none; }
+.paq-grupo > summary:hover { background: var(--color-bg-subtle); border-radius: 9px; }
 .paq-grupo > summary::-webkit-details-marker { display: none; }
 .paq-grupo > summary::after { content: '▾'; margin-left: auto; color: var(--t2); }
 .paq-grupo[open] > summary::after { content: '▴'; }

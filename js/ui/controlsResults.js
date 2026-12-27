@@ -28,7 +28,7 @@ import { safeSummarize, safeRenderResults } from '../controls/safeSummarize.js';
 import { latestResultByControl, missingControls, withMissingControls } from '../controls/runCompleteness.js';
 import { uniqueLegajos }       from '../controls/consolidate.js';
 import { makeLegajoKey }       from '../utils/legajo.js';
-import { periodToLabel, periodToShortLabel } from '../utils/dates.js';
+import { fechaYHora, periodToLabel, periodToShortLabel } from '../utils/dates.js';
 import { formatAmount }     from '../utils/currency.js';
 import { showToast, showConfirm } from './toast.js';
 import { renderHelpPopover, CONTROL_HELP } from './helpPopover.js';
@@ -86,12 +86,7 @@ export async function renderControlsResults(root, runId, volver = null) {
   const thresholdPct = thresholdPctCfg ?? DEFAULT_SEMAFORO_THRESHOLD_PCT;
 
   const periodLabel = periodToLabel(run.period);
-  const createdAt   = run.createdAt
-    ? new Date(run.createdAt).toLocaleString('es-AR', {
-        day: '2-digit', month: 'short', year: 'numeric',
-        hour: '2-digit', minute: '2-digit',
-      })
-    : '';
+  const createdAt   = fechaYHora(run.createdAt);
   // Una corrida del paquete Meta4 vuelve a la pantalla del paquete (con la carpeta y los archivos del
   // período puestos, si la pestaña sigue abierta), no al asistente de controles sueltos, que no los tiene.
   const esPaquete = !!(client && (run.selectedControls || []).some(id => CONTROL_REGISTRY[id]?.paquete));

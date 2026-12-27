@@ -6,7 +6,7 @@
 import { getClient, getControlRuns, getControlRunResults, getControlConfigsForClient, getConfig } from '../db.js';
 import { CONTROL_REGISTRY }              from '../controls/registry.js';
 import { filterControlsForClient }       from '../controls/scope.js';
-import { currentPeriod, periodToLabel }  from '../utils/dates.js';
+import { currentPeriod, fechaYHora, periodToLabel }  from '../utils/dates.js';
 import { DEFAULT_SEMAFORO_THRESHOLD_PCT } from '../controls/semaforo.js';
 import { latestResultByControl } from '../controls/runCompleteness.js';
 import { celda, deUnVistazo, mesesDelAnio, renglones, tuvoDiferencias } from '../controls/estadoDelAnio.js';
@@ -171,9 +171,7 @@ export function tablaDelAnio(meses, grupos, porMes) {
 
 export function renderDraftsSection(drafts, clientId) {
   const rows = drafts.map(d => {
-    const date = d.createdAt
-      ? new Date(d.createdAt).toLocaleString('es-AR', { day:'2-digit', month:'short', year:'numeric', hour:'2-digit', minute:'2-digit' })
-      : '';
+    const date = fechaYHora(d.createdAt);
     const ctrls = (d.selectedControls || []).map(id => CONTROL_REGISTRY[id]?.label || id).join(', ');
     return `
       <tr style="cursor:pointer;" data-runid="${esc(String(d.id))}">
