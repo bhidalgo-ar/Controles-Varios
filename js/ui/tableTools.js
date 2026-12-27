@@ -240,6 +240,7 @@ export function createResultsToolbar(container, { left } = {}) {
   leftGroup.appendChild(searchEl);
   rightGroup.append(kpisEl, exportEl);
   toolbar.append(leftGroup, rightGroup);
+  toolbar.addEventListener('click', (e) => { if (e.target.closest('[data-quitar-filtros]')) quitarFiltros(toolbar); });
   container.appendChild(toolbar);
 
   // El filtro de estado pasa a chips. Si arrancó en "con diferencia" —lo decide
@@ -564,7 +565,7 @@ export function initListPagination(listEl, { pageSize = PAGE_SIZE_DEFAULT, unitL
     moreBtn.hidden = visibles >= totalMatch;
     moreBtn.textContent = `Mostrar ${Math.min(pageSize, totalMatch - visibles)} más`;
     countEl.textContent = `${fmtInt(visibles)} de ${fmtInt(totalMatch)} ${unitLabel}`;
-    foot.hidden = totalMatch === 0;
+    foot.hidden = visibles >= totalMatch;   // con todo a la vista, el total ya está arriba
   }
 
   apply();
@@ -574,6 +575,20 @@ export function initListPagination(listEl, { pageSize = PAGE_SIZE_DEFAULT, unitL
     setFilter(matchSet) { filterSet = matchSet; apply(); },
     visibleCount: () => items.filter(el => !el.hidden).length,
   };
+}
+
+/** Lo que se dice arriba cuando hay un filtro o una búsqueda: con el recorte puesto es fácil creer que esos son todos (D-216). */
+export const viendoHtml = (n, total, unidad) => `Viendo <strong>${fmtInt(n)}</strong> de ${fmtInt(total)} ${esc(unidad)}`
+  + ' <button type="button" class="results-kpi__quitar" data-quitar-filtros>Quitar filtros</button>';
+
+/** Todos los filtros en su primera opción, que es la que no filtra, y la búsqueda vacía. El «Orden ▾» no es un filtro. */
+function quitarFiltros(toolbar) {
+  toolbar.querySelector('.table-search__clear:not([hidden])')?.click();
+  for (const sel of toolbar.querySelectorAll('select:not([data-ficha-orden])')) {
+    if (sel.selectedIndex <= 0) continue;
+    sel.selectedIndex = 0;
+    sel.dispatchEvent(new Event('change', { bubbles: true }));
+  }
 }
 
 /**
@@ -613,7 +628,7 @@ export function initListKpis(kpisEl, {
     const suma = getAmount ? sumOf(selection) : null;
     kpisEl.innerHTML = `
       <span class="results-kpi">${filtrado
-        ? `<strong>${fmtInt(selection.length)}</strong> de ${fmtInt(pairs.length)} ${esc(unitLabel)}`
+        ? viendoHtml(selection.length, pairs.length, unitLabel)
         : `<strong>${fmtInt(pairs.length)}</strong> ${esc(unitLabel)}`}</span>
       ${getAmount ? `<span class="results-kpi">${esc(amountLabel)} <strong>${
         suma === null ? '—' : esc(fmtAmount(suma, amountDecimals))}</strong></span>` : ''}
@@ -824,7 +839,7 @@ function initToolbarKpis(searchEl, tableEl, dataRows) {
     host.innerHTML = `
       <span class="results-kpi">${mostradas === null
         ? `<strong>${fmtInt(total)}</strong> filas`
-        : `<strong>${fmtInt(mostradas)}</strong> de ${fmtInt(total)} filas`}</span>
+        : viendoHtml(mostradas, total, 'filas')}</span>
       ${difHtml}
     `;
   };

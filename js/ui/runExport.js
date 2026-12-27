@@ -83,10 +83,9 @@ async function exportRunSummaryXlsx(run) {
     { width: 16 }, { width: 10 }, { width: 18 }, { width: 46 },
   ];
 
-  // Encabezado del run: de qué cliente, de qué período y en qué estado quedó.
+  // Encabezado del run: cuándo se corrió y en qué estado quedó.
+  // El cliente y el período van en la línea de arriba (js/exports/membrete.js).
   const meta = [
-    ['Cliente',  run.clienteName || ''],
-    ['Período',  run.periodo || ''],
     ['Ejecutado', run.createdAtLabel || ''],
     ['Estado',   run.estadoLabel || ''],
   ];
@@ -155,7 +154,7 @@ async function exportRunSummaryXlsx(run) {
 
   if (run.decisiones?.length) agregarHojaDecisiones(wb, run.decisiones);
 
-  await downloadWorkbook(wb, `Corrida_${fileBase(run)}.xlsx`);
+  await downloadWorkbook(wb, `Corrida_${fileBase(run)}.xlsx`, { control: 'Resumen de la corrida', period: run.period });
 }
 
 function agregarHojaDecisiones(wb, decisiones) {

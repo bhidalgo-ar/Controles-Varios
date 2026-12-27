@@ -1012,6 +1012,6 @@ async function exportarPlanilla(results) {
     t.netPay, t.erNetPaid, sumaNullable(results.empleados.map(e => e.diferencia)), null]);
   tot.font = { bold: true };
   [5, 6, 7, 8, 9].forEach(i => { tot.getCell(i).numFmt = '#,##0.00'; });
-  await downloadWorkbook(wb, `GTN_GSMA_Control_${results.period}.xlsx`);
+  await downloadWorkbook(wb, `GTN_GSMA_Control_${results.period}.xlsx`, { control: 'Control GTN GSMA', period: results.period });
 }
 

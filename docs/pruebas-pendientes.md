@@ -22,6 +22,13 @@
 
 ## Lo primero, en orden de riesgo
 
+**Pantallas y Excel con la marca (27/12, D-216).** Probado con datos inventados; falta con un mes real.
+
+- **Excel de un control** (Netos, Brutos, NR…): abrilo en Excel de escritorio. Arriba tienen que estar el logo y la línea con control, cliente y mes, y los
+  totales tienen que seguir sumando. Si tu planilla o una tabla dinámica se apoya en ese archivo, los encabezados bajaron dos filas.
+- **Control de Netos:** con dos o más meses corridos en el mismo navegador, las barras tienen que coincidir con el neto de cada mes (pasá el mouse por encima).
+- **Volver:** filtrá, buscá un legajo, andá al inicio y volvé con la flecha del navegador.
+
 **Rendimiento de Marval, 12-2026 (23/12).** El cálculo ya se corrió con los archivos reales; falta verlo en pantalla.
 
 - Rendimiento vs Tabulado y Rendimiento x EE, con el Tabulado de la 01 y el de la 03 en el casillero de la otra empresa y

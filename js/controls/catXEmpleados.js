@@ -951,7 +951,7 @@ function renderDistribuciones(host, { byPuesto, byCC }) {
 const SUM_STYLE = [
   'cursor:pointer', 'list-style:none', 'display:flex', 'align-items:center',
   'gap:var(--sp-2)', 'padding:var(--sp-2) 0', 'font-weight:600',
-  'color:var(--color-primary)', 'font-size:var(--text-base)',
+  'color:var(--accion)', 'font-size:var(--text-base)',
   'border-bottom:1px solid var(--color-border)', 'margin-bottom:var(--sp-3)',
 ].join(';');
 
@@ -1184,7 +1184,7 @@ async function exportCatXEmpleadosToXlsx(results) {
   addDistributionSheet(wb, EXPORT_CONTRACTS.cat_x_empleados_puesto, 'Puesto',          byPuesto, writeContractSheet, numericValue);
   addDistributionSheet(wb, EXPORT_CONTRACTS.cat_x_empleados_cc,     'Centro de Costo', byCC,     writeContractSheet, numericValue);
 
-  await downloadWorkbook(wb, `EE_x_CATEG_${periodSuffix(results.period)}.xlsx`);
+  await downloadWorkbook(wb, `EE_x_CATEG_${periodSuffix(results.period)}.xlsx`, { control: 'EE x CATEG', period: results.period });
 }
 
 /**

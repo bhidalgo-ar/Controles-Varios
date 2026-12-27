@@ -1142,7 +1142,7 @@ export function renderAcreditacionesReporteResults(results, container) {
     const bancosBox = document.createElement('details');
     bancosBox.style.cssText = 'margin:var(--sp-3);padding:var(--sp-3) var(--sp-4);border-radius:var(--radius-md);background:var(--color-bg-subtle);';
     bancosBox.innerHTML = `
-      <summary style="cursor:pointer;font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--color-primary);">
+      <summary style="cursor:pointer;font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--accion);">
         Acreditaciones por banco (${res.bancos.length})
       </summary>
       <div style="overflow-x:auto;margin-top:var(--sp-3);">
@@ -1258,7 +1258,7 @@ function renderAlertsTable(results, container) {
   const header = document.createElement('div');
   header.className = 'results-toolbar';
   header.innerHTML = `
-    <div style="font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--color-wordmark);">
+    <div style="font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--gris-texto);">
       ${results.alerts.length} alerta${results.alerts.length === 1 ? '' : 's'} para revisar
     </div>
   `;
@@ -1318,7 +1318,7 @@ export function renderAcreditacionesConfigEditor(container, opts = {}) {
     + 'border-radius:var(--radius-md);background:var(--color-bg-subtle);';
 
   editor.innerHTML = `
-    <summary style="cursor:pointer;font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--color-primary);list-style:none;">
+    <summary style="cursor:pointer;font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--accion);list-style:none;">
       ▸ Opciones del reporte
     </summary>
     <label style="display:flex;align-items:flex-start;gap:var(--sp-2);margin-top:var(--sp-3);cursor:pointer;">

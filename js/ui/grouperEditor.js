@@ -12,6 +12,7 @@ import {
 import { showToast, showConfirm } from './toast.js';
 import { setHeader } from './appHeader.js';
 import { icon } from './icons.js';
+import { mensajeError } from '../utils/mensajeError.js';
 
 export async function renderGrouperEditor(root, clientId) {
   const client = await getClient(clientId);
@@ -108,7 +109,7 @@ async function reloadGroupers(root, clientCode) {
         input.value = '';
         await reloadGroupers(root, clientCode);
       } catch (err) {
-        showToast(`Error al agregar el concepto: ${err.message}`, 'danger');
+        showToast(`No se pudo agregar el concepto. ${mensajeError(err)}`, 'danger');
       }
     };
 
@@ -195,7 +196,7 @@ function showNewGrouperModal(root, clientCode) {
     try {
       await createGrouper(clientCode, name);
     } catch (err) {
-      showToast(`No se pudo crear el agrupador: ${err.message}. Probá de nuevo.`, 'danger');
+      showToast(`No se pudo crear el agrupador. ${mensajeError(err)} Probá de nuevo.`, 'danger');
       confirmBtn.disabled = false;
       return;
     }

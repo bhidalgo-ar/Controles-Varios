@@ -25,18 +25,19 @@ function escHtml(str) {
 /**
  * @param {string} message
  * @param {'info'|'success'|'warning'|'danger'} type
- * @param {number} duration  ms; 0 = permanente hasta que el usuario lo cierre
+ * @param {number} [duration]  ms; 0 = hasta que el usuario lo cierre. Un error se queda siempre: los demás se van solos.
  */
-export function showToast(message, type = 'info', duration = 4500) {
+export function showToast(message, type = 'info', duration = type === 'danger' ? 0 : 4500) {
   const c    = getContainer();
   const el   = document.createElement('div');
   el.className = `toast toast--${type}`;
+  el.setAttribute('role', type === 'danger' ? 'alert' : 'status');
   const icons  = { info: 'ℹ', success: '✓', warning: '⚠', danger: '✕' };
 
   el.innerHTML = `
     <span style="font-size:1.15em;flex-shrink:0;line-height:1;">${icons[type] || 'ℹ'}</span>
     <span style="flex:1;line-height:1.4;">${escHtml(message)}</span>
-    <button style="background:none;border:none;cursor:pointer;opacity:0.55;font-size:var(--text-sm);line-height:1;padding:0 0 0 var(--sp-2);flex-shrink:0;" title="Cerrar">✕</button>
+    <button type="button" class="toast__cerrar"${type === 'danger' ? '>Cerrar' : ' title="Cerrar" aria-label="Cerrar">✕'}</button>
   `;
 
   const close = () => {

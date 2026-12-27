@@ -23,6 +23,7 @@ import {
 import { PARAMETROS_CONFIG_ID } from '../controls/meta4Parametros.js';
 import { CONTROL_REGISTRY } from '../controls/registry.js';
 import { computeSemaforoStatus, semaforoTierOf, DEFAULT_SEMAFORO_THRESHOLD_PCT } from '../controls/semaforo.js';
+import { fijarClienteDelExcel } from '../exports/membrete.js';
 import { safeSummarize, safeRenderResults } from '../controls/safeSummarize.js';
 import { latestResultByControl, missingControls, withMissingControls } from '../controls/runCompleteness.js';
 import { uniqueLegajos }       from '../controls/consolidate.js';
@@ -36,6 +37,7 @@ import { buildRunExportItems, EXPORT_PRIVACY_NOTE } from './runExport.js';
 import { columnWarningsOf } from './runWarnings.js';
 import { fileTypeLabel, tabuladosDelMes } from './fileTypes.js';
 import { getRunSession } from './runSession.js';
+import { leerBarra, ponerBarra, recordarVista, vistaRecordada } from './vistaRecordada.js';
 import { addToolbarHint } from './tableTools.js';
 import { pedirCorrerDeNuevo } from './paqueteSession.js';
 import { icon } from './icons.js';
@@ -52,6 +54,7 @@ import { colaDeRevision, avance, filasDeDecisiones, nombreDeClave, decisionesPre
 import { montarModoRevision, cerrarModoRevision, textoDelBoton } from './modoRevision.js';
 import { avisosAceptables, conMarcas } from '../controls/aceptados.js';
 import { montarAvisosAceptables, enfocarAviso } from './avisosAceptados.js';
+import { mensajeError } from '../utils/mensajeError.js';
 
 // 'unchecked' = "Sin controlar" (D-118): el control no corrió o no pudo comparar a nadie. No es rojo ni aprobado.
 const TIER_RANK = { error: 0, unchecked: 1, warn: 2, ok: 3, info: 4 };
@@ -133,6 +136,8 @@ export async function renderControlsResults(root, runId, volver = null) {
   const notasSinResponder = volver?.notasSinResponder ?? new Map();
   const notasSinAceptar = volver?.notasSinAceptar ?? new Map();
   let tabsCtl = null;
+  fijarClienteDelExcel(client?.name);
+
   function mountHeader(tier, verdictLine, exportItems) {
     if (!root.isConnected) return;   // se fue mientras cargaba: la barra ya es de otra pantalla
     lastHeaderArgs = [tier, verdictLine, exportItems];
@@ -183,7 +188,7 @@ export async function renderControlsResults(root, runId, volver = null) {
       tabsCtl?.setMeta(runMetaLabel({ createdAtLabel: createdAt, isQuickRun: false, isDefinitive }));
       showToast(newValue ? 'Marcada como revisada' : 'Vuelta a borrador', 'success');
     } catch (err) {
-      showToast(`Error: ${err.message}`, 'danger');
+      showToast(`No se pudo guardar el cambio. ${mensajeError(err)}`, 'danger');
     }
   }
 
@@ -206,7 +211,7 @@ export async function renderControlsResults(root, runId, volver = null) {
       showToast('Corrida borrada.', 'success');
       window.location.hash = client ? `#/checklist/${client.id}` : '#/';
     } catch (err) {
-      showToast(`No se pudo borrar la corrida: ${err.message}`, 'danger');
+      showToast(`No se pudo borrar la corrida. ${mensajeError(err)}`, 'danger');
     }
   }
 
@@ -509,7 +514,7 @@ export async function renderControlsResults(root, runId, volver = null) {
     sectionsEl.appendChild(card);
 
     const detailEl = card.querySelector(`#js-ctrl-${CSS.escape(row.controlId)}`);
-    safeRenderResults(ctrl, row.results, detailEl);
+    safeRenderResults(ctrl, row.results, detailEl, { historia: historyByControlId[row.controlId] });
     const hostMotivos = card.querySelector('[data-motivos-control]');
     if (hostMotivos) montarMotivos(hostMotivos, item);
     const hostVista = card.querySelector('[data-vista-control]');
@@ -564,6 +569,28 @@ export async function renderControlsResults(root, runId, volver = null) {
     if (volver.enDetalle) tabsCtl.setActive('detalle');
     enfocarAviso(volver.enDetalle ? sectionsEl.querySelector(`[data-aceptar-control="${CSS.escape(volver.controlId)}"]`) : heroEl.querySelector('[data-aceptar]'), volver.foco);
     document.scrollingElement.scrollTop = volver.scroll;
+  }
+
+  const tarjeta = (id) => sectionsEl.querySelector(`[data-control-id="${CSS.escape(id)}"]`);
+  const recordada = volver ? null : vistaRecordada(runId);
+  if (recordada && root.isConnected) {
+    for (const id of recordada.abiertos) { const card = tarjeta(id); if (card) openCtrlToggle(card); }
+    if (recordada.enDetalle) tabsCtl.setActive('detalle');
+    for (const [id, barra] of Object.entries(recordada.barras)) { const card = tarjeta(id); if (card) ponerBarra(card, barra); }
+    root.scrollTop = recordada.scroll;
+  }
+  if (!root.dataset.recuerda) {
+    root.dataset.recuerda = '1';
+    root.addEventListener('pantalla:salir', () => {
+      const cards = [...root.querySelectorAll('#js-control-sections > [data-control-id]')];
+      if (!cards.length) return;
+      recordarVista(runId, {
+        enDetalle: !root.querySelector('#js-tab-detalle').hidden,
+        abiertos: cards.filter(c => c.querySelector('[data-ctrl-toggle]')?.getAttribute('aria-expanded') === 'true').map(c => c.dataset.controlId),
+        scroll: root.scrollTop,
+        barras: Object.fromEntries(cards.map(c => [c.dataset.controlId, leerBarra(c)]).filter(([, b]) => b)),
+      });
+    }, { once: true });
   }
 }
 
@@ -709,12 +736,12 @@ async function getHistoryByControlId(run, thresholdPct) {
     const delPeriodo = await Promise.all(previas.filter(r => r.period === period)
       .map(async r => ({ run: r, rows: await getControlRunResults(r.id) })));
     const ultimos = latestResultByControl(delPeriodo, { registry: CONTROL_REGISTRY, thresholdPct, preferDefinitive: true });
-    for (const [controlId, { summary, tier }] of ultimos) {
+    for (const [controlId, { summary, tier, ctrl, row }] of ultimos) {
       // Sin unidades que contar no hay porcentaje que dibujar: ese período se
       // omite para ese control (no entra en cero).
       if (summary?.status === 'error' || summary?.sinControlar || summary?.unitsTotal == null || !summary.unitsTotal) continue;
       const pctDiff = ((summary.unitsWithDiff || 0) / summary.unitsTotal) * 100;
-      (out[controlId] ||= []).push({ period, pctDiff, tier });
+      (out[controlId] ||= []).push({ period, pctDiff, tier, ...(ctrl.usaHistoria ? { results: row.results } : {}) });
     }
   }
   return out;

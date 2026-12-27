@@ -7,6 +7,19 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(ui): dieciséis ideas de pantalla y marca — 2026-12-27
+
+Ningún cálculo cambia (D-216).
+
+- **Resultados:** al volver, el filtro, la búsqueda y la solapa están como quedaron. Con un filtro puesto, arriba dice cuántos se ven de cuántos.
+- **Control de Netos:** al lado del importe, el neto de los últimos seis meses.
+- **Errores:** se quedan hasta que los cerrás y dicen qué hacer. Cerrar la pestaña con archivos cargados y sin correr avisa.
+- **Excel de los controles:** el logo y una línea con control, cliente y mes, dos filas arriba. No cambian los que lee un sistema, los de Finanzas ni los que copian un reporte.
+- **Estados:** llevan forma además de color. **Botones y enlaces** en el celeste oscuro, grises más legibles y el tema Oscuro con tonos de mar.
+- **Bienvenida** nueva, con la foto del mar y un botón para cargar la cartera. El logo ya no se pide a la web de H&A.
+- **fix:** los botones «Deshacer» y «Cerrar» del modo revisión salían blancos en Oscuro.
+- **fix:** la tarjeta de un control podía mostrar una oración cortada («2 de 3 . Para revisar: 1 legajo .»).
+
 ### feat(carga): un ZIP entra con todo lo que trae — 2026-12-26
 
 Ningún cálculo cambia: es cómo se suben los archivos (D-215).

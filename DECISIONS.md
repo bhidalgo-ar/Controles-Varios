@@ -6632,3 +6632,22 @@ La app trataba cualquier ZIP como el del F.572 de ARCA, sin mirarlo: el paquete 
 - Lo descomprime el navegador, sin librería nueva. SheetJS abre ZIP pero no el formato de OneDrive (ZIP64) y carga todo en memoria.
 - **Límite conocido:** los XML del F.572 sueltos adentro de un ZIP de OneDrive pueden no leerse, y el control lo dice. El ZIP que baja de ARCA, aunque venga adentro de otro, se lee.
 - **La barra para correr está siempre.** Cuando no se puede correr, el botón está apagado y al lado dice qué falta.
+
+## D-216 — Dieciséis ideas de pantalla y marca
+
+**Fecha:** 27/12/2026 · **Decidió:** Guille, sobre una muestra de 18 (descartó el fondo crema y el isotipo verde de Payroll).
+
+Se suman a las trece de D-214. Las que son regla para lo que se agregue:
+
+1. **Se vuelve y está como se dejó:** filtro, búsqueda, orden y solapa, mientras la app esté abierta (`js/ui/vistaRecordada.js`). No se guarda en disco.
+2. **El estado lleva forma además de color:** ✓ ▲ ✕ –, y borde punteado para «sin correr».
+3. **Todo lo que se toca va en `--accion`** (celeste oscuro `#007896` en los temas claros). El celeste H&A queda para el logo, la línea de la barra y los detalles: blanco sobre él no se lee.
+4. **Con archivos cargados y sin correr, cerrar la pestaña avisa** (`js/ui/sinCorrer.js`). El texto lo pone el navegador.
+5. **Un error se queda hasta que lo cierran y dice qué hacer.** El texto técnico no llega a la pantalla ni a la consola: puede traer un dato (`js/utils/mensajeError.js`).
+6. **Con un filtro puesto, arriba dice cuántos se ven de cuántos,** con «Quitar filtros».
+7. **El logo sale de la app** (`assets/marca/`), sin pedirle nada a la web de H&A.
+8. **La foto del mar, sólo en la bienvenida.** El guion celeste, uno por pantalla, arriba del título principal. Los aros, sólo en pantallas vacías y en la tapa de la Guía, nunca detrás de una tabla.
+9. **El Excel que lee una persona lleva el logo y una línea con control, cliente y mes** (`js/exports/membrete.js`). El que lee un sistema, el que va a Finanzas y el que copia el formato de un reporte, no.
+10. **Al lado del importe de Control de Netos va el neto de los últimos seis meses,** si se corrieron en ese navegador. Un mes sin dato deja el lugar vacío, no un cero.
+
+**Lo que se resigna:** el que arma una tabla dinámica o una fórmula sobre esos Excel encuentra los encabezados dos filas más abajo. La historia del neto no se ve en el celular y sólo está en Control de Netos.

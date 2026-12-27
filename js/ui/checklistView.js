@@ -190,7 +190,7 @@ export function renderDraftsSection(drafts, clientId) {
 
   return `
     <details open style="margin-top:var(--sp-5);">
-      <summary style="cursor:pointer;font-size:var(--text-base);font-weight:var(--fw-semibold);color:var(--color-primary);user-select:none;margin-bottom:var(--sp-2);">
+      <summary style="cursor:pointer;font-size:var(--text-base);font-weight:var(--fw-semibold);color:var(--accion);user-select:none;margin-bottom:var(--sp-2);">
         📝 Borradores pendientes (${drafts.length})
       </summary>
       <p class="text-muted text-sm" style="margin:0 0 var(--sp-2);">

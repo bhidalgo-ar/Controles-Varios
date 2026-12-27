@@ -42,7 +42,7 @@ export function renderPopVariacionesConfigEditor(container, opts = {}) {
     + 'border-radius:var(--radius-md);background:var(--color-bg-subtle);';
 
   editor.innerHTML = `
-    <summary style="cursor:pointer;font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--color-primary);list-style:none;">
+    <summary style="cursor:pointer;font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--accion);list-style:none;">
       ▸ Concepto del valor hora
     </summary>
     <div style="margin-top:var(--sp-3);display:flex;flex-wrap:wrap;gap:var(--sp-4);align-items:flex-start;">

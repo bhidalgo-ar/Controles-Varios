@@ -38,9 +38,11 @@ import { abrirZips, hayZip } from '../utils/abrirZip.js';
 import { currentPeriod, previousPeriod, periodToLabel } from '../utils/dates.js';
 import { elegirMes } from '../utils/mesElegido.js';
 import { setHeader } from './appHeader.js';
+import { marcarCorridos, vigilarSinCorrer } from './sinCorrer.js';
 import { savePaqueteSession, getPaqueteSession, tomarCorrerDeNuevo, dejarTraspaso, tomarTraspaso } from './paqueteSession.js';
 import { icon } from './icons.js';
 import { showToast } from './toast.js';
+import { mensajeError, mensajeErrorSeguido } from '../utils/mensajeError.js';
 
 function esc(str) {
   return String(str ?? '')
@@ -151,11 +153,11 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
   // Parámetros del cliente (D-110): lo que liquida distinto de la norma.
   let parametros = null;
   try { parametros = (await getControlConfig(client.code, PARAMETROS_CONFIG_ID))?.params || null; }
-  catch (err) { showToast(`No se pudieron leer los parámetros del cliente: ${err.message}. Los controles corren con la norma.`, 'warning'); }
+  catch (err) { showToast(`No se pudieron leer los parámetros del cliente. ${mensajeError(err)} Los controles corren con la norma.`, 'warning'); }
   let topes = {};          // 'AAAA-MM' → tope de aportes de ese mes
   if (AXTON) {
     try { topes = (await getConfig(TOPES_CONFIG)) || {}; }
-    catch (err) { showToast(`No se pudo leer el tope de aportes guardado: ${err.message}. Escribilo de nuevo.`, 'warning'); }
+    catch (err) { showToast(`No se pudo leer el tope de aportes guardado. ${mensajeError(err)} Escribilo de nuevo.`, 'warning'); }
   }
   if (seFue()) return;
 
@@ -700,7 +702,7 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
     try {
       await saveControlConfig(client.code, PARAMETROS_CONFIG_ID, { params: cfg });
     } catch (err) {
-      state.netoError = `No se pudo guardar: ${err.message}`;
+      state.netoError = `No se pudo guardar. ${mensajeError(err)}`;
       render();
       return;
     }
@@ -726,7 +728,7 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
       state.carga = await leerCarga(files, { onProgress: avance, carpeta });
     } catch (err) {
       // Queda escrito en la pantalla y no en un cartel que se va: hay que saber qué paquete está cargado antes de correr.
-      state.errorCarga = `No se pudo leer la carpeta: ${err.message}`;
+      state.errorCarga = `No se pudo leer la carpeta. ${mensajeError(err)}`;
       return false;
     }
     const r = state.carga.resumen;
@@ -801,7 +803,7 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
       state.noUsados = state.noUsados.filter(x => x !== nombre);
       let bytes;
       try { bytes = new Uint8Array(await f.arrayBuffer()); }
-      catch (err) { state.avisosArchivos.push(`No se pudo leer ${nombre}: ${err.message}`); continue; }
+      catch (err) { state.avisosArchivos.push(`No se pudo leer ${nombre}: ${mensajeErrorSeguido(err)}`); continue; }
       if (delBanco) {   // un .txt no dice qué es: se pregunta, igual que en el Paquete Meta4
         state.sinReconocer.push({ nombre, bytes, opciones: ['acreditacion'] });
         continue;
@@ -835,7 +837,7 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
     if (valor > 0) nuevos[state.period] = valor; else delete nuevos[state.period];
     const esperaban = esperanAlgo();
     try { await setConfig(TOPES_CONFIG, nuevos); }
-    catch (err) { state.topeError = `No se pudo guardar: ${err.message}`; render(); return; }
+    catch (err) { state.topeError = `No se pudo guardar. ${mensajeError(err)}`; render(); return; }
     topes = nuevos;
     state.topeError = null;
     rearmar();
@@ -886,7 +888,7 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
         const bytes = new Uint8Array(await f.arrayBuffer());
         state.sinReconocer = [...state.sinReconocer.filter(a => a.nombre !== nombre), { nombre, bytes, opciones }];
         state.noUsados = state.noUsados.filter(x => x !== nombre);
-      } catch (err) { state.avisosArchivos.push(`No se pudo leer ${nombre}: ${err.message}`); }
+      } catch (err) { state.avisosArchivos.push(`No se pudo leer ${nombre}: ${mensajeErrorSeguido(err)}`); }
     }
     render();
   }
@@ -904,7 +906,7 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
         }
         leidos.push(a);
       }
-      catch (err) { state.avisosArchivos.push(`No se pudo leer ${f.name}: ${err.message}`); }
+      catch (err) { state.avisosArchivos.push(`No se pudo leer ${f.name}: ${mensajeErrorSeguido(err)}`); }
     }
     const esperaban = esperanAlgo();
     const nombres = new Set(leidos.map(a => a.nombre));
@@ -945,6 +947,7 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
         // En un cliente que liquida el mismo mes en los dos sistemas, la de Axton y la de Meta4 tampoco se reemplazan.
         empresas: AXTON ? ['Axton'] : state.empresas.length ? state.empresas : state.paquete.empresasDeLaBase,
       });
+      marcarCorridos(cargados());
       elegirMes(state.period);
       // El paquete queda en memoria para "Volver al paquete" desde los resultados (no se guarda en disco).
       savePaqueteSession({ clientId: client.id, sistema, reportes: state.reportes, runId, carga: state.carga, nombre: state.nombre, period: state.period,
@@ -958,6 +961,10 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
       showToast(saveErrorMessage(err), 'danger', 0);
     }
   }
+
+  // El paquete ya leído (de Axton, cada archivo: las tablas se rearman solas al cambiar el mes) y los del período.
+  function cargados() { return [...(AXTON ? state.reportes : [state.carga]), ...Object.values(state.archivos).flat()]; }
+  vigilarSinCorrer(root, cargados);
 
   let ultimaRespuesta = 0;
   const alternar = (k) => (state.abiertos.has(k) ? state.abiertos.delete(k) : state.abiertos.add(k));
@@ -977,7 +984,7 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
         const { files, carpeta } = await filesFromDrop(e.dataTransfer);
         await recibir(files, carpeta);
       } catch (err) {
-        state.errorCarga = `No se pudo leer lo que soltaste: ${err.message}. No se cargó nada nuevo.`;
+        state.errorCarga = `No se pudo leer lo que soltaste. ${mensajeError(err)} No se cargó nada nuevo.`;
         render();
       }
     });

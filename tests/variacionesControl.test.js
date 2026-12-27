@@ -806,16 +806,16 @@ assert('si falta un archivo sale "Sin controlar", no en rojo',
   globalThis.window = antes.window; URL.createObjectURL = antes.crear; delete document.createElement; delete document.body;
   const wb = new ExcelJS.Workbook();
   await wb.xlsx.load(await blob.arrayBuffer());
-  const hoja = wb.getWorksheet('2517');
+  const hoja = wb.getWorksheet('2517');   // las dos primeras filas son el logo y la línea (D-216)
   const vacio = new ExcelJS.Workbook();
   await vacio.xlsx.load(await sinFilas.arrayBuffer());
   assert('Excel: sin ningún legajo el total es 0, no una suma que se incluye a sí misma',
-    vacio.getWorksheet('2517').getCell('C6').value === 0);
+    vacio.getWorksheet('2517').getCell('C8').value === 0);
   assert('Excel: la columna Modificación usa el monto de la corrida',
-    [6, 7, 8].map(n => hoja.getRow(n).getCell(5).value).join() === 'N,S,S');
+    [8, 9, 10].map(n => hoja.getRow(n).getCell(5).value).join() === 'N,S,S');
   assert('Excel: los totales llevan el resultado guardado, además de la fórmula (C-8)',
-    ['C9', 'D9', 'F9'].map(c => hoja.getCell(c).formula && hoja.getCell(c).result).join() === '2000.1,3250.4,1250.3');
-  assert('Excel: los importes siguen siendo números', typeof hoja.getRow(7).getCell(6).value === 'number');
+    ['C11', 'D11', 'F11'].map(c => hoja.getCell(c).formula && hoja.getCell(c).result).join() === '2000.1,3250.4,1250.3');
+  assert('Excel: los importes siguen siendo números', typeof hoja.getRow(9).getCell(6).value === 'number');
 
   const pdf = htmlParaImprimir(r, r.rows);
   assert('PDF: sin razón social en el Tabulado se marca que falta, no se inventa una',

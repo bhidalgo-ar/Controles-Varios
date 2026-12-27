@@ -174,9 +174,9 @@ export function summarizeWithTolerance(ctrl, results) {
 }
 
 /** Igual que `summarizeWithTolerance`, para el detalle en pantalla. */
-export function renderResultsWithTolerance(ctrl, results, container) {
+export function renderResultsWithTolerance(ctrl, results, container, contexto) {
   if (!ctrl?.renderResults) return undefined;
-  return withTolerance(toleranceOfResults(results), () => ctrl.renderResults(results, container));
+  return withTolerance(toleranceOfResults(results), () => ctrl.renderResults(results, container, contexto));
 }
 
 /**

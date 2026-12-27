@@ -44,8 +44,14 @@ export function loadExcelJS() {
   return exceljsPromise;
 }
 
-/** Dispara la descarga de un Workbook de ExcelJS ya armado. */
-export async function downloadWorkbook(wb, fileName) {
+/**
+ * Dispara la descarga de un Workbook de ExcelJS ya armado.
+ *
+ * @param {{ control: string, period?: string }} [membrete] - el logo y la línea de arriba. Sólo para un Excel que lee
+ *   una persona: el que lee un sistema no lo lleva (ver js/exports/membrete.js).
+ */
+export async function downloadWorkbook(wb, fileName, membrete) {
+  if (membrete) await (await import('../exports/membrete.js')).ponerMembrete(wb, membrete);
   const buf = await wb.xlsx.writeBuffer();
   downloadBlob(
     new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),

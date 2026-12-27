@@ -31,7 +31,7 @@ body {
 
 /* ── Tipografía base ─────────────────────────────────────────── */
 h1, h2, h3, h4, h5, h6 {
-  color: var(--color-primary);
+  color: var(--accion);
   font-weight: var(--fw-bold);
   line-height: 1.2;
 }
@@ -45,7 +45,7 @@ h6 { font-size: var(--text-base); }
 p + p { margin-top: var(--sp-3); }
 
 a {
-  color: var(--color-primary);
+  color: var(--accion);
   text-decoration: none;
 }
 a:hover { text-decoration: underline; }
@@ -72,8 +72,8 @@ th { text-align: left; font-weight: var(--fw-semibold); }
 img { max-width: 100%; height: auto; display: block; }
 
 /* ── Utilidades de texto ─────────────────────────────────────── */
-.text-muted       { color: var(--color-wordmark); }
-.text-primary     { color: var(--color-primary); }
+.text-muted       { color: var(--gris-texto); }
+.text-primary     { color: var(--accion); }
 .text-danger      { color: var(--color-danger); }
 .text-success     { color: var(--color-success); }
 .text-sm          { font-size: var(--text-sm); }
@@ -173,25 +173,9 @@ img { max-width: 100%; height: auto; display: block; }
 }
 .app-header__logo:hover { text-decoration: none; }
 
-.app-header__iso {
-  width: 30px;
-  height: 30px;
-  border-radius: 50%;
-  background: var(--color-primary);
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--color-white);
-  font-weight: var(--fw-bold);
-  font-size: 12px;
-  letter-spacing: -0.3px;
-  flex-shrink: 0;
-}
-
 .app-header__iso-img {
   width: 30px;
   height: 30px;
-  border-radius: 50%;
   flex-shrink: 0;
 }
 
@@ -360,9 +344,9 @@ img { max-width: 100%; height: auto; display: block; }
   white-space: nowrap;
 }
 .header-step--active .header-step__bubble {
-  background: var(--celeste);
-  border-color: var(--celeste);
-  color: var(--on-celeste);
+  background: var(--accion);
+  border-color: var(--accion);
+  color: var(--accion-tx);
 }
 .header-step--active .header-step__label {
   color: var(--header-fg);
@@ -437,5 +421,5 @@ img { max-width: 100%; height: auto; display: block; }
   justify-content: center;
   min-height: 300px;
   gap: var(--sp-4);
-  color: var(--color-wordmark);
+  color: var(--gris-texto);
 }

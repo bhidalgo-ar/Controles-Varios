@@ -116,7 +116,8 @@ test('si el Inicio falla, el link del error lo vuelve a intentar', async ({ page
   await expect(page.locator('#js-admin-password-form')).toBeVisible();
   await page.evaluate(async () => { const { db } = await import('/js/db.js'); db.clients.orderBy = () => { throw new Error('se rompió'); }; });
   await ir(page, '#/');
-  await expect(page.locator('.alert--danger')).toContainText('se rompió');
+  await expect(page.locator('.alert--danger')).toContainText('No se pudo abrir esta pantalla');
+  await expect(page.locator('.alert--danger')).not.toContainText('se rompió');   // el texto técnico no se muestra (D-216)
   await page.evaluate(async () => { const { db } = await import('/js/db.js'); delete db.clients.orderBy; });
   await page.locator('.alert--danger a').click();
   await expect(fila(page, 'Banfield')).toBeVisible();

@@ -1158,7 +1158,7 @@ export function renderFinadietAsientoConfigEditor(container, opts = {}) {
     + 'border-radius:var(--radius-md);background:var(--color-bg-subtle);';
 
   editor.innerHTML = `
-    <summary style="cursor:pointer;font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--color-primary);list-style:none;">
+    <summary style="cursor:pointer;font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--accion);list-style:none;">
       ▸ Cuentas contables y centros de costo · fecha de emisión
     </summary>
 

@@ -532,7 +532,7 @@ export async function exportGsPersToXlsx(results, tolerance = toleranceOfResults
   wb.created = new Date();
   const rows = results.rows.map(r => ({ ...r, faltaEn: faltaEn(r) || null }));
   writeGroupedContractSheet(wb, GS_PERS_CONTROLAR_CONTRACT, rows, { tolerance });
-  await downloadWorkbook(wb, `GsPers_Control_${periodSuffix(results.period)}.xlsx`);
+  await downloadWorkbook(wb, `GsPers_Control_${periodSuffix(results.period)}.xlsx`, { control: 'GS Pers', period: results.period });
 }
 
 async function exportGsPersReporteToXlsx(results) {

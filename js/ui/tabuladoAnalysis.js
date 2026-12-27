@@ -50,7 +50,7 @@ export function renderTabuladoAnalysis(container, tabData, catalogRows, selected
     const colors = {
       remu:          'background:var(--color-success-bg);color:var(--color-success);',
       no_remu:       'background:var(--color-warning-bg);color:var(--color-warning);',
-      aporte:        'background:var(--color-info-bg);color:var(--color-primary);',
+      aporte:        'background:var(--color-info-bg);color:var(--accion);',
       contribucion:  'background:var(--color-match-saved-bg);color:var(--color-match-saved);',
     };
     const style = colors[clas] || 'background:var(--color-bg-subtle);color:var(--color-text);';

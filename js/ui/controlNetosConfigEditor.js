@@ -127,7 +127,7 @@ export function renderControlNetosConfigEditor(container, opts = {}) {
     + 'border-radius:var(--radius-md);background:var(--color-bg-subtle);';
 
   editor.innerHTML = `
-    <summary style="cursor:pointer;font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--color-primary);list-style:none;">
+    <summary style="cursor:pointer;font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--accion);list-style:none;">
       ▸ Datos del mes y alícuotas de retención
     </summary>
 
@@ -253,7 +253,7 @@ export function renderControlNetosConfigEditor(container, opts = {}) {
     ` : ''}
 
     <details style="margin-top:var(--sp-3);">
-      <summary style="cursor:pointer;font-size:var(--text-sm);color:var(--color-primary);">
+      <summary style="cursor:pointer;font-size:var(--text-sm);color:var(--accion);">
         ▸ Alícuotas de retención (%)
       </summary>
       <div data-netos-tasas style="margin-top:var(--sp-2);display:flex;flex-wrap:wrap;gap:var(--sp-3);"></div>

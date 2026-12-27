@@ -559,7 +559,7 @@ function openDrillModal({ detalle, ccKey, catKey, ccLabel, cellValue }) {
   const conceptBlockHtml = (c) => `
     <details style="border:1px solid var(--color-border);border-radius:var(--radius-sm);margin-bottom:var(--sp-2);background:var(--color-bg);">
       <summary style="cursor:pointer;list-style:none;display:flex;align-items:center;gap:var(--sp-2);padding:var(--sp-2) var(--sp-3);user-select:none;">
-        <span style="color:var(--color-primary);">▸</span>
+        <span style="color:var(--accion);">▸</span>
         <span style="font-family:monospace;white-space:nowrap;">${esc(c.cuentaContab || '—')}${c.idConcepto ? ` · ${esc(c.idConcepto)}` : ''}</span>
         <span style="flex:1;color:var(--color-text-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(c.nombreLargo || c.nCuentaContable || '')}</span>
         <span style="white-space:nowrap;font-weight:600;">${fmt(c.neto)}</span>
@@ -716,7 +716,7 @@ export function renderRendVsAsientoMappingPanel(container, { accountNames = {}, 
   if (openByDefault) details.open = true;
   details.style.cssText = 'margin-top:var(--sp-3);';
   details.innerHTML = `
-    <summary style="cursor:pointer;font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--color-primary);list-style:none;display:flex;align-items:center;gap:var(--sp-2);user-select:none;padding:var(--sp-2) 0;">
+    <summary style="cursor:pointer;font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--accion);list-style:none;display:flex;align-items:center;gap:var(--sp-2);user-select:none;padding:var(--sp-2) 0;">
       <span class="js-rva-arrow">▾</span> Cómo se mapea CONTA a Rendimiento
     </summary>
     <div style="padding:var(--sp-3) var(--sp-4);background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-md);">
@@ -1940,7 +1940,7 @@ function renderPanelDeCuentas(host, { meta, accountNames, conceptNames }) {
   const det = document.createElement('details');
   det.style.cssText = 'margin:0 var(--sp-3) var(--sp-3);';
   det.innerHTML = `
-    <summary style="cursor:pointer;font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--color-primary);user-select:none;">
+    <summary style="cursor:pointer;font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--accion);user-select:none;">
       Cuentas, conceptos y centros de costo utilizados
     </summary>
     <div style="margin-top:var(--sp-2);overflow-x:auto;" data-mapa-cuentas>${tablaHtml()}</div>
@@ -2336,5 +2336,5 @@ async function exportRendVsAsientoToXlsx(results) {
     }
   }
 
-  await downloadWorkbook(wb, `RendVsCONTA_${pSuffix}.xlsx`);
+  await downloadWorkbook(wb, `RendVsCONTA_${pSuffix}.xlsx`, { control: 'Rendimiento vs Asiento', period: period });
 }

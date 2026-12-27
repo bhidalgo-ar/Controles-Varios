@@ -13,6 +13,7 @@
 
 import { showToast } from './toast.js';
 import { icon, labelConIcono } from './icons.js';
+import { mensajeError } from '../utils/mensajeError.js';
 
 // Un solo listener a nivel de módulo (no uno por cada renderExportMenu()) —
 // si no, cada corrida vista en la sesión deja un listener de document
@@ -109,7 +110,7 @@ export function renderExportMenu(container, { onExcel, onCsv, onCopy, items: cus
         try {
           await item.action();
         } catch (err) {
-          showToast('Error al generar el archivo: ' + err.message, 'danger');
+          showToast('No se pudo generar el archivo. ' + mensajeError(err), 'danger');
         } finally {
           btn.disabled = false;
           btn.innerHTML = originalLabel;
@@ -119,7 +120,7 @@ export function renderExportMenu(container, { onExcel, onCsv, onCopy, items: cus
           await item.action();
           if (item.key === 'copy') showToast('Tabla copiada al portapapeles', 'success');
         } catch (err) {
-          showToast('Error: ' + err.message, 'danger');
+          showToast('No se pudo completar. ' + mensajeError(err), 'danger');
         }
       }
     });

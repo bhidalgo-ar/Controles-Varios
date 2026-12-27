@@ -49,7 +49,7 @@
 .privacy-banner__close {
   background: none;
   border: none;
-  color: var(--color-wordmark);
+  color: var(--gris-texto);
   font-size: var(--text-lg);
   line-height: 1;
   padding: var(--sp-1);
@@ -70,7 +70,10 @@
   border-radius: var(--radius-md);
   font-weight: var(--fw-semibold);
   font-size: var(--text-base);
-  border: 2px solid transparent;
+  /* Sin variante es un botón neutro: sin esto toma el gris del navegador, que en Oscuro sale blanco. */
+  border: 2px solid var(--color-border);
+  background: var(--color-surface);
+  color: var(--t1);
   transition: background var(--transition), color var(--transition), border-color var(--transition);
   white-space: nowrap;
   line-height: 1.4;
@@ -85,20 +88,20 @@
 }
 
 .btn--primary {
-  background: var(--color-primary);
-  color: var(--color-white);
-  border-color: var(--color-primary);
+  background: var(--accion);
+  color: var(--accion-tx);
+  border-color: var(--accion);
 }
 .btn--primary:hover {
-  background: var(--color-primary-hover);
-  border-color: var(--color-primary-hover);
+  background: var(--accion-hover);
+  border-color: var(--accion-hover);
   text-decoration: none;
 }
 
 .btn--secondary {
   background: var(--color-surface);
-  color: var(--color-primary);
-  border-color: var(--color-primary);
+  color: var(--accion);
+  border-color: var(--accion);
 }
 .btn--secondary:hover {
   background: var(--color-info-bg);
@@ -107,7 +110,7 @@
 
 .btn--ghost {
   background: transparent;
-  color: var(--color-wordmark);
+  color: var(--gris-texto);
   border-color: var(--color-border);
 }
 .btn--ghost:hover {
@@ -151,25 +154,25 @@
   font-family: var(--font);
   border: 2px solid var(--color-border);
   background: var(--color-surface);
-  color: var(--color-wordmark);
+  color: var(--gris-texto);
   cursor: pointer;
   transition: all var(--transition);
   white-space: nowrap;
 }
 .pill:hover {
-  border-color: var(--color-primary);
-  color: var(--color-primary);
+  border-color: var(--accion);
+  color: var(--accion);
   background: var(--color-info-bg);
 }
 .pill--active {
-  background: var(--color-primary);
-  border-color: var(--color-primary);
-  color: var(--color-white);
+  background: var(--accion);
+  border-color: var(--accion);
+  color: var(--accion-tx);
 }
 .pill--active:hover {
-  background: var(--color-primary-hover);
-  border-color: var(--color-primary-hover);
-  color: var(--color-white);
+  background: var(--accion-hover);
+  border-color: var(--accion-hover);
+  color: var(--accion-tx);
 }
 .pill-group {
   display: flex;
@@ -223,11 +226,11 @@
   white-space: nowrap;
 }
 .tabs__tab:hover {
-  color: var(--color-primary);
+  color: var(--accion);
 }
 .tabs__tab--active {
-  color: var(--color-primary);
-  border-bottom-color: var(--color-primary);
+  color: var(--accion);
+  border-bottom-color: var(--accion);
 }
 .tabs__tab:focus-visible {
   outline: 2px solid var(--color-primary);
@@ -341,7 +344,7 @@
 .control-card__name {
   margin: 0;
   font-size: var(--text-lg);
-  color: var(--color-primary);
+  color: var(--accion);
   font-weight: var(--fw-bold);
   flex-shrink: 0;
 }
@@ -355,12 +358,12 @@
   display: inline-flex;
   align-items: center;
   gap: var(--sp-2);
-  color: var(--color-primary);
+  color: var(--accion);
   font-weight: var(--fw-semibold);
   font-size: var(--text-sm);
   white-space: nowrap;
   padding: var(--sp-1) var(--sp-3);
-  border: 1px solid var(--color-primary);
+  border: 1px solid var(--accion);
   border-radius: var(--radius-full);
   margin-left: auto;
 }
@@ -389,7 +392,7 @@
 }
 .control-card__notes > summary {
   cursor: pointer;
-  color: var(--color-primary);
+  color: var(--accion);
   font-weight: var(--fw-semibold);
   width: max-content;
 }
@@ -423,8 +426,8 @@
   font-size: 12px;
 }
 .data-table thead {
-  background: var(--color-primary);
-  color: var(--color-white);
+  background: var(--accion);
+  color: var(--accion-tx);
 }
 .data-table thead th {
   padding: var(--sp-3) var(--sp-4);
@@ -496,7 +499,7 @@
   right: var(--sp-2);
   background: none;
   border: none;
-  color: var(--color-wordmark);
+  color: var(--gris-texto);
   font-size: var(--text-md);
   line-height: 1;
   cursor: pointer;
@@ -528,12 +531,12 @@
 .table-search__option:hover,
 .table-search__option--active {
   background: var(--color-info-bg);
-  color: var(--color-primary);
+  color: var(--accion);
 }
 .table-search__empty {
   padding: var(--sp-2) var(--sp-3);
   font-size: var(--text-sm);
-  color: var(--color-wordmark);
+  color: var(--gris-texto);
 }
 
 /* Barra que agrupa el buscador (izquierda) y el dropdown de exportar (derecha)
@@ -561,14 +564,14 @@
   border: var(--border);
   border-radius: var(--radius-sm);
   padding: var(--sp-1) var(--sp-3);
-  color: var(--color-primary);
+  color: var(--accion);
   font-family: var(--font);
   cursor: pointer;
   transition: background var(--transition);
 }
 .pagination__btn:hover { background: var(--color-info-bg); }
 .pagination__btn:disabled { opacity: 0.4; pointer-events: none; }
-.pagination__info { color: var(--color-wordmark); }
+.pagination__info { color: var(--gris-texto); }
 
 /* ── Wizard ──────────────────────────────────────────────────────
    Los indicadores de paso (.wizard-steps) se mudaron a la barra superior con
@@ -616,7 +619,7 @@
 }
 .form-hint {
   font-size: var(--text-sm);
-  color: var(--color-wordmark);
+  color: var(--gris-texto);
   margin-top: var(--sp-1);
 }
 .form-error {
@@ -665,12 +668,12 @@
   line-height: 1;
 }
 .file-drop__text {
-  color: var(--color-wordmark);
+  color: var(--gris-texto);
   font-size: var(--text-sm);
   flex: 1;
 }
 .file-drop__text strong {
-  color: var(--color-primary);
+  color: var(--accion);
 }
 
 /* ── Spinner / Loading ───────────────────────────────────────── */
@@ -714,6 +717,8 @@
   pointer-events: auto;
   animation: slide-in 200ms ease;
 }
+.toast__cerrar { flex-shrink: 0; padding: 0 0 0 var(--sp-2); border: 0; background: none; color: inherit; font: inherit; line-height: 1.4; cursor: pointer; }
+.toast--danger .toast__cerrar { font-weight: var(--fw-semibold); text-decoration: underline; }
 .toast--success { background: var(--color-success-bg); border-left: 4px solid var(--color-success); color: var(--color-toast-success); }
 .toast--danger  { background: var(--color-danger-bg);  border-left: 4px solid var(--color-danger);  color: var(--color-toast-danger); }
 .toast--warning { background: var(--color-warning-bg); border-left: 4px solid var(--color-warning); color: var(--color-toast-warning); }
@@ -756,7 +761,7 @@
   background: none;
   border: none;
   font-size: var(--text-xl);
-  color: var(--color-wordmark);
+  color: var(--gris-texto);
   line-height: 1;
   padding: var(--sp-1);
   cursor: pointer;
@@ -799,8 +804,8 @@
   transition: background var(--transition), color var(--transition);
 }
 .help-popover__btn:hover {
-  background: var(--celeste, var(--color-primary));
-  color: var(--color-white);
+  background: var(--accion);
+  color: var(--accion-tx);
 }
 .help-popover__btn:focus-visible {
   outline: 3px solid var(--color-primary);
@@ -824,7 +829,7 @@
 .help-popover__title {
   margin: 0 0 var(--sp-2);
   font-size: var(--text-base);
-  color: var(--color-primary);
+  color: var(--accion);
 }
 .help-popover__body { font-size: var(--text-sm); color: var(--color-text, var(--color-black)); }
 .help-popover__steps {
@@ -840,7 +845,7 @@
   padding-top: var(--sp-3);
   border-top: 1px solid var(--color-border);
   font-size: var(--text-sm);
-  color: var(--color-wordmark);
+  color: var(--gris-texto);
   line-height: 1.45;
 }
 
@@ -864,8 +869,8 @@
   transition: background var(--transition), color var(--transition), border-color var(--transition);
 }
 .theme-picker__btn:hover {
-  border-color: var(--color-primary);
-  color: var(--color-primary);
+  border-color: var(--accion);
+  color: var(--accion);
 }
 .theme-picker__btn:focus-visible {
   outline: 3px solid var(--color-primary);
@@ -952,11 +957,15 @@
 .empty-state {
   text-align: center;
   padding: var(--sp-12);
-  color: var(--color-wordmark);
+  color: var(--gris-texto);
+  /* Los aros de H&A, abajo a la derecha y lejos del texto: sólo donde no hay datos (D-216). */
+  background: url("../assets/marca/aros.svg") right -70px bottom -70px / 220px no-repeat;
+  min-height: 320px;
 }
+@media (max-width: 760px) { .empty-state { background: none; min-height: 0; } }
 .empty-state__icon  { font-size: 56px; margin-bottom: var(--sp-4); }
-.empty-state__title { font-size: var(--text-xl); color: var(--color-wordmark); font-weight: var(--fw-semibold); margin-bottom: var(--sp-2); }
-.empty-state__text  { font-size: var(--text-sm); margin-bottom: var(--sp-6); }
+.empty-state__title { font-size: var(--text-xl); color: var(--gris-texto); font-weight: var(--fw-semibold); margin-bottom: var(--sp-2); }
+.empty-state__text  { font-size: var(--text-sm); max-width: 48ch; margin: 0 auto var(--sp-6); }
 
 /* ── Alert / mensaje de estado ───────────────────────────────── */
 .alert {
@@ -985,7 +994,7 @@
   margin-bottom: var(--sp-3);
 }
 .welcome-screen__subtitle {
-  color: var(--color-wordmark);
+  color: var(--gris-texto);
   font-size: var(--text-lg);
 }
 
@@ -1004,7 +1013,7 @@
 }
 .feature-list__item:last-child { border-bottom: none; }
 .feature-list__item--done    { color: var(--color-success); }
-.feature-list__item--pending { color: var(--color-wordmark); }
+.feature-list__item--pending { color: var(--gris-texto); }
 
 /* ── Acciones de página ──────────────────────────────────────── */
 .page-actions {
@@ -1020,6 +1029,11 @@
   gap: var(--sp-3);
 }
 .page-actions__title h2 { margin: 0; }
+/* El guion celeste de H&A arriba del título de la pantalla: uno solo por pantalla (D-216). */
+:is(.page-actions__title h2, .paq > h1, .rsm-verdict__title, .bienvenida__frase)::before {
+  content: ''; display: block; width: 44px; height: 7px; margin-bottom: 10px; border-radius: 7px; background: var(--color-primary);
+}
+:is(.page-actions__title h2, .paq > h1) { color: var(--ink); }
 .page-actions__buttons {
   display: flex;
   gap: var(--sp-3);
@@ -1131,18 +1145,23 @@
   border-radius: 50%;
   flex-shrink: 0;
 }
-.status-dot--ok      { background: var(--ok); }
-.status-dot--warn    { background: var(--warn); }
-.status-dot--error   { background: var(--error); }
 .status-dot--neutral { background: var(--neutral); }
-/* "Sin controlar" (D-118): gris rayado. Ni rojo ni verde: el control no midió nada. El rayado y el borde
-   lo distinguen del gris liso de "sin cruce" aun sin ver el color. */
-.status-dot--unchecked {
-  background: repeating-linear-gradient(45deg, var(--neutral) 0 2px, transparent 2px 4px);
-  box-shadow: inset 0 0 0 1.5px var(--neutral);
+/* La forma dice lo mismo que el color, para quien no los distingue (D-216): tilde, triángulo, cruz y raya.
+   El círculo liso queda para "sin cruce". La raya es "sin controlar" (D-118): el control no midió nada. */
+.status-dot:is(.status-dot--ok, .status-dot--warn, .status-dot--error, .status-dot--unchecked),
+.home-mes:is(.home-mes--ok, .home-mes--warn, .home-mes--error, .home-mes--unchecked)::after {
+  border-radius: 0;
+  mask: var(--forma) center / contain no-repeat;
 }
-.status-dot--sm { width: 10px; height: 10px; }
-.status-dot--xs { width: 8px; height: 8px; }
+.status-dot--ok,        .home-mes--ok        { --forma: url("../assets/marca/forma-ok.svg"); }
+.status-dot--warn,      .home-mes--warn      { --forma: url("../assets/marca/forma-aviso.svg"); }
+.status-dot--error,     .home-mes--error     { --forma: url("../assets/marca/forma-error.svg"); }
+.status-dot--unchecked, .home-mes--unchecked { --forma: url("../assets/marca/forma-sin-controlar.svg"); }
+.status-dot--ok        { background: var(--ok-tx); }
+.status-dot--warn      { background: var(--warn-tx); }
+.status-dot--error     { background: var(--error-tx); }
+.status-dot--unchecked { background: var(--neutral-tx); }
+.status-dot--sm { width: 11px; height: 11px; }
 
 /* Botón pill — modificador opt-in (el .btn base del repo usa --radius-md
    en toda la app; estas 3 pantallas rediseñadas piden pill siempre). */
@@ -1485,9 +1504,13 @@ table.rb-grid.rb-grid--stick2 thead tr:first-child > [colspan]:not([colspan="1"]
 /* Un cuadradito por mes, con su inicial. El color dice cómo cerró y el globo lo dice con palabras. */
 .home-meses { display: inline-flex; gap: 4px; }
 .home-mes {
-  width: 24px; height: 24px; border-radius: 5px; display: grid; place-items: center;
-  font-size: 12px; font-weight: 700; color: var(--t3); border: 1px dashed var(--color-border);
+  width: 24px; height: 32px; border-radius: 5px; display: grid; place-items: center; align-content: center; gap: 2px;
+  line-height: 1; font-size: 12px; font-weight: 700; color: var(--t3); border: 1px dashed var(--color-border);
 }
+/* La letra del mes arriba y la forma abajo; el mes sin correr queda con la letra sola. */
+.home-mes::after { content: ''; width: 9px; height: 9px; }
+.home-mes:is(.home-mes--ok, .home-mes--warn, .home-mes--error, .home-mes--unchecked)::after { background: currentColor; }
+.home-mes--neutral::after { width: 5px; height: 5px; border-radius: 50%; background: currentColor; }
 .home-mes--ok        { background: var(--ok-bg);      border: 1px solid var(--ok-bd);      color: var(--ok-tx); }
 .home-mes--warn      { background: var(--warn-bg);    border: 1px solid var(--warn-bd);    color: var(--warn-tx); }
 .home-mes--error     { background: var(--error-bg);   border: 1px solid var(--error-bd);   color: var(--error-tx); }
@@ -1529,12 +1552,25 @@ a.anio__celda:focus-visible { outline: 2px solid var(--celeste); outline-offset:
 .home-filtros .form-input { width: 220px; }
 .home-leyenda { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-4); margin: var(--sp-3) 0 0; font-size: 12px; color: var(--t2); }
 .home-leyenda span { display: inline-flex; align-items: center; gap: 6px; }
-.home-leyenda .home-mes { width: 14px; height: 14px; border-radius: 4px; }
-.home-isotipo {
-  width: 64px; height: 64px; margin: 0 auto; border-radius: 50%; display: grid; place-items: center;
-  background: var(--color-primary); color: var(--color-white); font-weight: 700; font-size: 20px;
+.home-leyenda .home-mes { width: 16px; height: 16px; border-radius: 4px; }
+
+/* La bienvenida: la portada de H&A y, abajo, por dónde se empieza. Es la única pantalla con foto (D-216). */
+.page-content:has(.bienvenida) .page-actions { display: none; }
+.bienvenida { max-width: 760px; margin: 0 auto; border: 1px solid var(--color-border); border-radius: var(--radius-lg); overflow: hidden; background: var(--color-surface); }
+.bienvenida__portada { padding: var(--sp-8) var(--sp-8) var(--sp-10); background: var(--portada-bg) url("../assets/marca/mar.jpg") center / cover; color: var(--color-white); }
+.bienvenida__logo { display: block; height: 52px; margin-bottom: var(--sp-10); }
+.bienvenida__frase { margin: 0; max-width: 24em; font-size: var(--text-lg); line-height: 1.35; font-weight: var(--fw-regular); }
+.bienvenida__frase b { font-weight: var(--fw-semibold); }
+.bienvenida__cuerpo { padding: var(--sp-6) var(--sp-8) var(--sp-8); font-size: 13px; color: var(--t2); }
+.bienvenida__cuerpo h1 { margin: 0 0 var(--sp-2); font-size: var(--text-xl); color: var(--ink); }
+.bienvenida__cuerpo ol { margin: var(--sp-4) 0 var(--sp-5); padding-left: 1.4em; display: grid; gap: var(--sp-2); }
+.bienvenida__cuerpo li b { color: var(--ink); }
+.bienvenida__acciones { display: flex; flex-wrap: wrap; gap: var(--sp-3); }
+.bienvenida__nota { margin: var(--sp-3) 0 0; font-size: 12px; }
+@media (max-width: 640px) {
+  .bienvenida__portada, .bienvenida__cuerpo { padding-left: var(--sp-5); padding-right: var(--sp-5); }
+  .bienvenida__logo { height: 40px; margin-bottom: var(--sp-8); }
 }
-.home-paso { font-size: 20px; font-weight: 700; color: var(--celeste-deeper); margin-bottom: var(--sp-1); }
 
 /* ── Cliente nuevo ── */
 .cliente-codigo { margin: var(--sp-1) 0 0; font-size: 12px; font-weight: 700; color: var(--t2); }
@@ -1708,7 +1744,7 @@ a.anio__celda:focus-visible { outline: 2px solid var(--celeste); outline-offset:
   border: 1.5px solid var(--line); background: var(--color-surface);
   display: grid; place-items: center; color: transparent; font-size: 12px; font-weight: 700;
 }
-.ctrl-row--active .ctrl-row__box { background: var(--celeste); border-color: var(--celeste); color: var(--on-celeste); }
+.ctrl-row--active .ctrl-row__box { background: var(--accion); border-color: var(--accion); color: var(--accion-tx); }
 .ctrl-row__main { min-width: 0; }
 .ctrl-row__name { font-size: 13px; font-weight: 700; color: var(--ink); display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
 /* El nombre va en su propio span: si el <mark> de la búsqueda queda como hijo
@@ -1950,7 +1986,7 @@ a.anio__celda:focus-visible { outline: 2px solid var(--celeste); outline-offset:
    ══════════════════════════════════════════════════════════════ */
 .results-popover__label {
   font-size: 12px; font-weight: 700;
-  color: var(--color-primary); margin-bottom: var(--sp-2);
+  color: var(--accion); margin-bottom: var(--sp-2);
 }
 .results-popover__meta { font-size: 12px; color: var(--t2); line-height: 1.6; margin-bottom: var(--sp-2); }
 .results-popover__status {
@@ -2075,7 +2111,7 @@ a.anio__celda:focus-visible { outline: 2px solid var(--celeste); outline-offset:
 .varmap__row--warn .varmap__state { color: var(--color-warning); font-weight: var(--fw-semibold); }
 .varmap__link {
   flex: none; background: none; border: 0; cursor: pointer;
-  color: var(--color-primary); font-size: var(--text-sm); font-weight: var(--fw-semibold);
+  color: var(--accion); font-size: var(--text-sm); font-weight: var(--fw-semibold);
   text-decoration: underline; text-underline-offset: 2px; padding: 2px 4px;
 }
 
@@ -2432,7 +2468,7 @@ a.anio__celda:focus-visible { outline: 2px solid var(--celeste); outline-offset:
 }
 .seg__btn:hover { color: var(--ink); }
 .seg__btn:focus-visible { outline: 3px solid var(--celeste); outline-offset: 2px; }
-.seg__btn.is-active { background: var(--celeste); color: var(--on-celeste); }
+.seg__btn.is-active { background: var(--accion); color: var(--accion-tx); }
 
 /* ── Agrupación de conceptos: toolbar + buckets + chips ────────────────────── */
 .grouping-toolbar {

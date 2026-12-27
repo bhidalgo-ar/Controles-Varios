@@ -1893,7 +1893,7 @@ async function descargarCruce(results) {
   // izquierda y `'12-B'` deja de ser el legajo que el cliente escribió.
   ws.getColumn(2).numFmt = '@';
   ws.getColumn(4).numFmt = '@';
-  downloadWorkbook(wb, nombreArchivo(results, 'xlsx'));
+  downloadWorkbook(wb, nombreArchivo(results, 'xlsx'), { control: 'Novedades vs Liquidación', period: results.period });
 }
 
 function esc(str) {

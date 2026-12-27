@@ -22,7 +22,7 @@
     connect-src 'self';
     style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;
     font-src https://fonts.gstatic.com;
-    img-src 'self' data: https://hidalgoyasociados.com.ar https://www.hidalgoyasociados.com.ar;
+    img-src 'self' data:;
     form-action 'none';
     base-uri 'none';
     object-src 'none'">
@@ -32,10 +32,8 @@
   <meta name="description" content="Herramienta interna de validación de nóminas. Datos procesados 100% en el navegador.">
   <meta name="robots" content="noindex, nofollow">
 
-  <!-- Favicon: isotipo H&A. SVG inline para que funcione 100% offline. -->
-  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><circle cx='32' cy='32' r='30' fill='%2300ACD4'/><text x='50%25' y='53%25' text-anchor='middle' dominant-baseline='middle' font-family='Arial,Helvetica,sans-serif' font-weight='700' font-size='28' fill='white'>H%26A</text></svg>">
-  <link rel="alternate icon" type="image/png" href="https://hidalgoyasociados.com.ar/wp-content/uploads/2023/10/ha-iso.png">
-  <link rel="apple-touch-icon" href="https://hidalgoyasociados.com.ar/wp-content/uploads/2023/10/ha-iso.png">
+  <!-- El logo vive en la app (assets/marca): no se baja de ningún lado. -->
+  <link rel="icon" type="image/svg+xml" href="assets/marca/isotipo.svg">
   <meta name="theme-color" content="#00ACD4">
 
   <!-- Tipografía H&A -->
@@ -97,14 +95,7 @@
        ─────────────────────────────────────────────────────────────── -->
   <header class="app-header">
     <a href="#" class="app-header__logo" id="js-home-link" title="Ir al inicio">
-      <!-- Si la imagen no carga, js/ui/externos.js pone el isotipo dibujado en su lugar. -->
-      <img
-        src="https://hidalgoyasociados.com.ar/wp-content/uploads/2023/10/ha-iso.png"
-        alt="Hidalgo &amp; Asociados"
-        width="30"
-        height="30"
-        class="app-header__iso-img"
-        data-logo-fallback="app-header__iso">
+      <img src="assets/marca/isotipo.svg" alt="Hidalgo &amp; Asociados" width="30" height="30" class="app-header__iso-img">
     </a>
 
     <span class="app-header__app-name">Controles Nómina</span>

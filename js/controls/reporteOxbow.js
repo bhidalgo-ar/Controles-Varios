@@ -1331,5 +1331,5 @@ async function exportarExcel(results) {
       for (const d of h.datos) wh.addRow(['', '', '', d.join(' | '), '']);
     }
   }
-  await downloadWorkbook(wb, `ReporteOxbow_Controlar_${periodSuffix(results.period)}.xlsx`);
+  await downloadWorkbook(wb, `ReporteOxbow_Controlar_${periodSuffix(results.period)}.xlsx`, { control: 'Control del Reporte Oxbow', period: results.period });
 }

@@ -32,6 +32,7 @@ import { PARAM_DEFS } from '../controls/meta4Parametros.js';
 import { scopeLabel, controlAppliesToClient } from '../controls/scope.js';
 import { setHeader } from './appHeader.js';
 import { icon } from './icons.js';
+import { mensajeError } from '../utils/mensajeError.js';
 
 // La contraseña de admin **la elige Willy desde esta misma pantalla** y su hash
 // SHA-256 queda en IndexedDB (`appConfig.adminPasswordHash`), no en este archivo
@@ -92,7 +93,7 @@ async function volverALaDeArranque() {
   try {
     await setConfig(ADMIN_PASSWORD_CONFIG_KEY, null);
   } catch (err) {
-    showToast(`No se pudo borrar la contraseña guardada: ${err.message}`, 'danger');
+    showToast(`No se pudo borrar la contraseña guardada. ${mensajeError(err)}`, 'danger');
     return false;
   }
   showToast('Listo: en este navegador vuelve a servir la contraseña de arranque.', 'success');
@@ -310,7 +311,7 @@ async function handleExport() {
     );
     showToast(`Seed v${seed.configVersion} exportado.`, 'success');
   } catch (err) {
-    showToast(`Error al exportar el seed: ${err.message}`, 'danger');
+    showToast(`No se pudo exportar la configuración. ${mensajeError(err)}`, 'danger');
   }
 }
 
@@ -432,7 +433,7 @@ async function renderPasswordChangePanel(root, { aviso = false } = {}) {
     try {
       await setConfig(ADMIN_PASSWORD_CONFIG_KEY, await sha256Hex(nueva));
     } catch (err) {
-      showToast(`No se pudo guardar la contraseña: ${err.message}`, 'danger');
+      showToast(`No se pudo guardar la contraseña. ${mensajeError(err)}`, 'danger');
       return;
     }
     panel.innerHTML = '';
@@ -620,7 +621,7 @@ async function renderClientDetail(root, state) {
       showToast('Cliente actualizado.', 'success');
       await refrescarResumen(root, state);
     } catch (err) {
-      showToast(`Error al guardar el cliente: ${err.message}`, 'danger');
+      showToast(`No se pudo guardar el cliente. ${mensajeError(err)}`, 'danger');
     }
   });
 
@@ -648,7 +649,7 @@ async function renderClientDetail(root, state) {
       showToast('Configuración de controles guardada.', 'success');
       await refrescarResumen(root, state);
     } catch (err) {
-      showToast(`Error al guardar la configuración: ${err.message}`, 'danger');
+      showToast(`No se pudo guardar la configuración. ${mensajeError(err)}`, 'danger');
     }
   });
 }

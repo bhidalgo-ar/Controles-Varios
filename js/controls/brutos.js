@@ -561,7 +561,7 @@ export async function exportBrutosToXlsx(results, tolerance = toleranceOfResults
   wb.created = new Date();
   const rows = results.rows.map(r => ({ ...r, faltaEn: faltaEn(r) || null }));
   writeGroupedContractSheet(wb, BRUTOS_CONTROLAR_CONTRACT, rows, { tolerance });
-  await downloadWorkbook(wb, `Brutos_Control_${periodSuffix(results.period)}.xlsx`);
+  await downloadWorkbook(wb, `Brutos_Control_${periodSuffix(results.period)}.xlsx`, { control: 'Brutos', period: results.period });
 }
 
 async function exportBrutosReporteToXlsx(results) {

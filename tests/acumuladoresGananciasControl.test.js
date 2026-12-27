@@ -563,6 +563,7 @@ assert('con todos los chequeos apagados, no hay issues ni coherenceChecks',
   await exportAcumuladoresToXlsx(res);
   const wb = XLSX.read(globalThis.__bajado, { type: 'array' });
   for (const n of wb.SheetNames) hojas[n] = XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, defval: null });
+  hojas['08-2026'].splice(0, 2);   // el logo y la línea de arriba (D-216)
   const col = (hoja, t) => hojas[hoja][0].indexOf(t);
   const bruto = col('08-2026', 'Bruto para ganancias'), sac = col('08-2026', 'SAC TEÓRICO');
   assert('en el Excel, la celda del importe ilegible y su SAC teórico salen vacías, no en cero',

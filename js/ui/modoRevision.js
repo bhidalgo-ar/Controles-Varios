@@ -5,6 +5,7 @@
 
 import { OPCIONES, avance, decidido, respondidoAntes, conDecision, etiquetaDe } from '../controls/decisiones.js';
 import { tablaDeCasosHtml } from './motivosPanel.js';
+import { mensajeError } from '../utils/mensajeError.js';
 
 const esc = (str) => String(str ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -161,7 +162,7 @@ export function montarModoRevision(host, { cola, decisiones, previas = [], borra
       error = ''; verTodas = false;
       despues();
     } catch (err) {
-      error = `No se guardó la respuesta. ${err.message}`;
+      error = `No se guardó la respuesta. ${mensajeError(err)}`;
     } finally {
       guardando = false;
     }

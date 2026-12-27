@@ -1278,7 +1278,7 @@ export async function exportNrToXlsx(results, m, tolerance = toleranceOfResults(
   const flat     = withTolerance(tolerance, () => nrControlarRows(results.rows, contract, m));
   const totalRow = nrControlarTotalRow(flat, contract);
   writeGroupedContractSheet(wb, contract, flat, { tolerance, ...(totalRow ? { totalRow } : {}) });
-  await downloadWorkbook(wb, `NR_Control_${periodSuffix(results.period)}.xlsx`);
+  await downloadWorkbook(wb, `NR_Control_${periodSuffix(results.period)}.xlsx`, { control: 'Control NR', period: results.period });
 }
 
 // XLSX "Generar Reporte": A(vacía) · B=ID_EMPLEADO · ... · I=ID_CATEGORIA · J-AB=19 conceptos

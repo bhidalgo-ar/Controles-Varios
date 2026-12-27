@@ -16,6 +16,7 @@
 // (mismo criterio que contaDesglosadaConfigEditor.js).
 
 import { readMaestroAxton } from '../parsers/axtonMaestroParser.js';
+import { mensajeError } from '../utils/mensajeError.js';
 
 const TABLAS = [
   { key: 'sectores', etiqueta: 'Sector Interno',           da: 'la función (ID_FU)' },
@@ -67,7 +68,7 @@ export function renderPianoAsientoConfigEditor(container, opts = {}) {
       </div>
       <details ${abierto ? 'open' : ''} style="padding:var(--sp-3) var(--sp-4);border:1px solid var(--color-border);
         border-radius:var(--radius-md);background:var(--color-surface);">
-        <summary style="cursor:pointer;font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--color-primary);list-style:none;">
+        <summary style="cursor:pointer;font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--accion);list-style:none;">
           ▸ Tablas de Piano · Sector Interno y Calificación Profesional
         </summary>
         <p class="text-muted" style="font-size:var(--text-sm);margin:var(--sp-2) 0;max-width:680px;">
@@ -98,7 +99,7 @@ export function renderPianoAsientoConfigEditor(container, opts = {}) {
       onChange({ sectores: current.sectores, califs: current.califs });
     } catch (e) {
       // La tabla anterior queda como estaba: un archivo equivocado no borra la buena.
-      errores[key] = `No se pudo leer "${file.name}": ${e.message}`;
+      errores[key] = `No se pudo leer "${file.name}". ${mensajeError(e)}`;
     }
     dibujar(true);
   }

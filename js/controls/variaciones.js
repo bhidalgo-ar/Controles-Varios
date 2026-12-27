@@ -1866,7 +1866,7 @@ export async function exportVariacionesXlsx(results, relevantes, tolerance = tol
     ws.columns = [{ width: 10 }, { width: 34 }, { width: 18 }, { width: 18 }, { width: 13 }, { width: 16 }, { width: 12 }];
   }
 
-  await downloadWorkbook(wb, `${nombreArchivo(results)}.xlsx`);
+  await downloadWorkbook(wb, `${nombreArchivo(results)}.xlsx`, { control: results.reporte.titulo, period: results.period });
 }
 
 // ── Salida a PDF (A4 horizontal) ─────────────────────────────────────────────

@@ -1369,5 +1369,5 @@ async function exportRendVsTabuToXlsx(results) {
     dimIf: r => r.sinTabData || r.soloEnTab,
   });
 
-  await downloadWorkbook(wb, `RendVsTabulado_${periodSuffix(results.period)}.xlsx`);
+  await downloadWorkbook(wb, `RendVsTabulado_${periodSuffix(results.period)}.xlsx`, { control: 'Rendimiento vs Tabulado', period: results.period });
 }

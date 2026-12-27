@@ -15,6 +15,7 @@
 
 import { PARAM_DEFS, parametroValido, textoValor } from '../controls/meta4Parametros.js';
 import { icon } from './icons.js';
+import { mensajeError } from '../utils/mensajeError.js';
 
 const NIVEL_CLIENTE = '__cliente__';
 
@@ -107,7 +108,7 @@ export function renderMeta4ParametrosEditor(container, opts = {}) {
     wrap.innerHTML = `
       <details ${abierto ? 'open' : ''} style="padding:var(--sp-3) var(--sp-4);border:1px solid var(--color-border);
         border-radius:var(--radius-md);background:var(--color-surface);">
-        <summary style="cursor:pointer;font-weight:var(--fw-semibold);color:var(--color-primary);list-style:none;">
+        <summary style="cursor:pointer;font-weight:var(--fw-semibold);color:var(--accion);list-style:none;">
           ▸ Parámetros del cliente · ${nCargados ? `${nCargados} cargado${nCargados === 1 ? '' : 's'}` : 'todos como la norma'}
         </summary>
         <p class="text-sm text-muted" style="margin:var(--sp-2) 0;max-width:720px;">
@@ -175,7 +176,7 @@ export function renderMeta4ParametrosEditor(container, opts = {}) {
       error = null;
       guardado = true;
     } catch (e) {
-      error = `No se pudo guardar: ${e.message}`;
+      error = `No se pudo guardar. ${mensajeError(e)}`;
       guardado = false;
     }
     dibujar(true);

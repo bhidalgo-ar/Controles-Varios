@@ -731,7 +731,7 @@ async function exportRespaldoToXlsx(results) {
   writeContractSheet(wb, EXPORT_CONTRACTS.piano_detalle, results.detalle);
   writeContractSheet(wb, EXPORT_CONTRACTS.piano_excluidas, results.excluidas);
   writeContractSheet(wb, EXPORT_CONTRACTS.piano_observaciones, observacionesDelRespaldo(results));
-  await downloadWorkbook(wb, nombreAsiento(results).replace('.xlsx', '_control.xlsx'));
+  await downloadWorkbook(wb, nombreAsiento(results).replace('.xlsx', '_control.xlsx'), { control: 'Respaldo del Asiento Piano', period: results.period });
 }
 
 /** Encabezados y filas de la vista en pantalla, con el filtro y la búsqueda puestos, para el CSV y para copiar. */

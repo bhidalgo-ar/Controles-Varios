@@ -943,7 +943,7 @@ export async function exportPopVariacionesToXlsx(results) {
   // actual"). La quincena de cada uno va en el nombre del archivo y en la
   // pantalla, no en el rótulo de la columna: el layout del entregable es fijo.
   writeContractSheet(wb, EXPORT_CONTRACTS.pop_variaciones, results.rows);
-  await downloadWorkbook(wb, `${nombreArchivo(results)}.xlsx`);
+  await downloadWorkbook(wb, `${nombreArchivo(results)}.xlsx`, { control: 'Variación entre quincenas', period: results.period });
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
