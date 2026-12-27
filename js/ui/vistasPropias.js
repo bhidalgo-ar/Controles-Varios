@@ -9,6 +9,7 @@ import {
   franjaDeVariacion, marcadosConCorte, rielDeDotacion, calendarioDe, CONTROLES_CON_FECHAS,
   recorridoDeNovedades, CONTROLES_DE_NOVEDADES,
 } from '../controls/vistasPropias.js';
+import { mensajeError } from '../utils/mensajeError.js';
 
 const esc = (str) => String(str ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -138,7 +139,7 @@ Variación: ${p.v > 0 ? '+' : ''}${pct(p.v)}${p.anticipo ? '\nAnticipo descontad
       guardar.textContent = `Listo: desde la próxima corrida este cliente avisa a partir de ${pct(Number(b.dataset.guardarCorte))}. Queda guardado en este navegador hasta que se publique la configuración.`;
     } catch (err) {
       b.disabled = false;
-      guardar.append(` No se pudo guardar: ${err.message}`);
+      guardar.append(` No se pudo guardar. ${mensajeError(err)}`);
     }
   });
   dibujar();

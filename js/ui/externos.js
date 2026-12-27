@@ -1,4 +1,4 @@
-// externos.js — Lo que la página trae de afuera: las librerías y el logo.
+// externos.js — Lo que la página trae de afuera: las librerías.
 //
 // Va en index.html como un <script> aparte, ANTES de js/main.js y sin importar
 // nada: si Dexie no llegó, main.js no puede ni arrancar (js/db.js la necesita
@@ -37,25 +37,6 @@ function warnMissingLibraries() {
     root.before(box);
     if (lib.global === 'Dexie') root.replaceChildren(); // sin base no hay pantalla que esperar
   }
-}
-
-/** Si el logo no carga (sin conexión, red bloqueada), queda el isotipo dibujado, del mismo tamaño que la imagen. */
-function replaceLogo(img) {
-  const iso = document.createElement('div');
-  iso.className = img.dataset.logoFallback;
-  iso.textContent = 'H&A';
-  const size = Number(img.getAttribute('width'));
-  Object.assign(iso.style, { width: `${size}px`, height: `${size}px`, fontSize: `${Math.round(size * 0.35)}px` });
-  img.replaceWith(iso);
-}
-
-// El error de una imagen no "sube" por la página, pero sí se puede escuchar en
-// la captura: así alcanza a los logos que las pantallas dibujan después.
-document.addEventListener('error', (e) => {
-  if (e.target instanceof HTMLImageElement && e.target.dataset.logoFallback) replaceLogo(e.target);
-}, true);
-for (const img of document.querySelectorAll('img[data-logo-fallback]')) {
-  if (img.complete && !img.naturalWidth) replaceLogo(img); // falló antes de llegar acá
 }
 
 warnMissingLibraries();

@@ -30,7 +30,7 @@
 
   /* Aliases semánticos — se remapean automáticamente en dark mode */
   --color-text:        var(--color-black);     /* texto principal */
-  --color-text-muted:  var(--color-wordmark);  /* texto secundario */
+  --color-text-muted:  var(--gris-texto);  /* texto secundario */
 
   /* Semánticos */
   --color-danger:      #D32F2F;
@@ -103,6 +103,7 @@
   /* Barra superior única del rediseño (Fase 1, tarea 2): una sola franja de
      54px para toda la app. `.app-main` descuenta esta altura del alto de la
      ventana, así que cambiarla acá reacomoda el layout entero. */
+  --portada-bg:      #011B2F;   /* lo que se ve hasta que carga la foto de mar */
   --header-height:   54px;
   --header-border-w: 2px;
 
@@ -122,6 +123,12 @@
   --celeste:        #00ACD4;
   --celeste-dark:   #0090B4;
   --celeste-deeper: #007896;
+  /* Lo que se aprieta y lo que se lee en celeste (D-216): blanco sobre #00ACD4 da 2,6 y sobre éste 5,1.
+     El celeste de siempre queda para el logo, las líneas y los detalles. */
+  --accion:       #007896;
+  --accion-hover: #006079;
+  --accion-tx:    var(--color-white);
+  --gris-texto:   #6B635C;  /* el gris de marca, para leer */
   --celeste-dim:    rgba(0, 172, 212, 0.10);
   --celeste-border: rgba(0, 172, 212, 0.30);
 
@@ -140,7 +147,7 @@
   --solid-error-fg: #FFFFFF;
   --t1:  #1E3A5F;
   --t2:  #4A6080;
-  --t3:  #8FA3BA;
+  --t3:  #5E7389;
 
   --paper:     #FCFCFB;
   --line:      #E7E6E6;
@@ -181,9 +188,9 @@
      ══════════════════════════════════════════════════════════ */
   --header-bg:           var(--color-surface);
   --header-fg:           var(--color-text);
-  --header-fg-muted:     var(--color-wordmark);
+  --header-fg-muted:     var(--gris-texto);
   --header-pill-bg:      var(--color-info-bg);
-  --header-pill-fg:      var(--color-primary);
+  --header-pill-fg:      var(--accion);
   --header-btn-border:   var(--color-border);
   --header-btn-hover-bg: var(--color-bg-subtle);
   /* Estado sobre la barra. Los tonos --ok-tx / --warn-tx / --error-tx están
@@ -332,10 +339,10 @@
   :root {
     --color-wordmark:    #9D948C;
     --color-black:       #DCE4E8;   /* texto principal en dark */
-    --color-surface:     #1C2229;   /* fondos de card/modal/input/header */
-    --color-border:      #2D363D;
-    --color-bg:          #111518;
-    --color-bg-subtle:   #181E22;
+    --color-surface:     #062A40;   /* fondos de card/modal/input/header */
+    --color-border:      #1D4258;
+    --color-bg:          #011B2F;
+    --color-bg-subtle:   #0A3149;
 
     --color-danger:      #EF5350;
     --color-danger-bg:   #3B0E0E;
@@ -357,6 +364,10 @@
     --celeste:        #1FBEE0;
     --celeste-dark:   #16A6C6;
     --celeste-deeper: #5AD2EE;
+    --accion:       #1FBEE0;
+    --accion-hover: #5AD2EE;
+    --accion-tx:    #06212B;
+    --gris-texto:   #B6ABA0;  /* el gris de marca, para leer */
     --celeste-dim:    rgba(31,190,224,0.14);
     --celeste-border: rgba(31,190,224,0.34);
 
@@ -368,18 +379,18 @@
     --solid-error-fg: #1B1206;
     --t1:  #DCE6F0;
     --t2:  #92A6BC;
-    --t3:  #5F758D;
+    --t3:  #8399AF;
 
-    --paper:     #0B1521;
-    --line:      #23364A;
-    --line-soft: #1A2837;
+    --paper:     #042337;
+    --line:      #1D4258;
+    --line-soft: #12364B;
     --scroll-shadow: rgba(0, 0, 0, 0.60);
-    --scroll-track: #2A3138;
+    --scroll-track: #1D4258;
 
     --ok-bg:      rgba(34,197,94,0.15);   --ok-bd:      rgba(34,197,94,0.36);   --ok-tx:      #4ADE80;
     --warn-bg:    rgba(245,158,11,0.15);  --warn-bd:    rgba(245,158,11,0.36);  --warn-tx:    #FBBF24;
     --error-bg:   rgba(232,85,24,0.16);   --error-bd:   rgba(232,85,24,0.42);   --error-tx:   #FB8254;
-    --neutral-bg: rgba(140,131,123,0.18); --neutral-bd: rgba(140,131,123,0.34); --neutral-tx: #B6ABA0;
+    --neutral-bg: rgba(146,166,188,0.16); --neutral-bd: rgba(146,166,188,0.40); --neutral-tx: #B6ABA0;
     --info-bg:    rgba(0,172,212,0.18);   --info-tx:    #5CD3EE;  /* texto de la etiqueta celeste */
     --error-badge-tx: #FB8254;  /* el rojo del texto de una etiqueta: --error-tx da 4,3 sobre su fondo en claro */
 
@@ -449,10 +460,10 @@
 [data-theme="oscuro"] {
   --color-wordmark:    #9D948C;
   --color-black:       #DCE4E8;
-  --color-surface:     #1C2229;
-  --color-border:      #2D363D;
-  --color-bg:          #111518;
-  --color-bg-subtle:   #181E22;
+  --color-surface:     #062A40;
+  --color-border:      #1D4258;
+  --color-bg:          #011B2F;
+  --color-bg-subtle:   #0A3149;
 
   --color-danger:      #EF5350;
   --color-danger-bg:   #3B0E0E;
@@ -474,6 +485,10 @@
   --celeste:        #1FBEE0;
   --celeste-dark:   #16A6C6;
   --celeste-deeper: #5AD2EE;
+  --accion:       #1FBEE0;
+  --accion-hover: #5AD2EE;
+  --accion-tx:    #06212B;
+  --gris-texto:   #B6ABA0;  /* el gris de marca, para leer */
   --celeste-dim:    rgba(31,190,224,0.14);
   --celeste-border: rgba(31,190,224,0.34);
 
@@ -485,18 +500,18 @@
   --solid-error-fg: #1B1206;
   --t1:  #DCE6F0;
   --t2:  #92A6BC;
-  --t3:  #5F758D;
+  --t3:  #8399AF;
 
-  --paper:     #0B1521;
-  --line:      #23364A;
-  --line-soft: #1A2837;
+  --paper:     #042337;
+  --line:      #1D4258;
+  --line-soft: #12364B;
   --scroll-shadow: rgba(0, 0, 0, 0.60);
-  --scroll-track: #23364A;
+  --scroll-track: #1D4258;
 
   --ok-bg:      rgba(34,197,94,0.15);   --ok-bd:      rgba(34,197,94,0.36);   --ok-tx:      #4ADE80;
   --warn-bg:    rgba(245,158,11,0.15);  --warn-bd:    rgba(245,158,11,0.36);  --warn-tx:    #FBBF24;
   --error-bg:   rgba(232,85,24,0.16);   --error-bd:   rgba(232,85,24,0.42);   --error-tx:   #FB8254;
-  --neutral-bg: rgba(140,131,123,0.18); --neutral-bd: rgba(140,131,123,0.34); --neutral-tx: #B6ABA0;
+  --neutral-bg: rgba(146,166,188,0.16); --neutral-bd: rgba(146,166,188,0.40); --neutral-tx: #B6ABA0;
   --info-bg:    rgba(0,172,212,0.18);   --info-tx:    #5CD3EE;  /* texto de la etiqueta celeste */
   --error-badge-tx: #FB8254;  /* el rojo del texto de una etiqueta: --error-tx da 4,3 sobre su fondo en claro */
 
@@ -590,6 +605,10 @@
   --celeste:        #00ACD4;
   --celeste-dark:   #0090B4;
   --celeste-deeper: #007896;
+  --accion:       #007896;
+  --accion-hover: #006079;
+  --accion-tx:    var(--color-white);
+  --gris-texto:   #6B635C;  /* el gris de marca, para leer */
   --celeste-dim:    rgba(0, 172, 212, 0.10);
   --celeste-border: rgba(0, 172, 212, 0.30);
 
@@ -608,7 +627,7 @@
   --solid-error-fg: #FFFFFF;
   --t1:  #1E3A5F;
   --t2:  #4A6080;
-  --t3:  #8FA3BA;
+  --t3:  #5E7389;
 
   --paper:     #FCFCFB;
   --line:      #E7E6E6;

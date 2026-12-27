@@ -25,6 +25,7 @@ import { setHeader } from './appHeader.js';
 import { icon } from './icons.js';
 import { olvidarNombres } from './nombresRecordados.js';
 import { PARAMETROS_CONFIG_ID, PARAM_DEFS } from '../controls/meta4Parametros.js';
+import { mensajeError } from '../utils/mensajeError.js';
 
 const TIER_DOT = { ok: 'ok', warn: 'warn', error: 'error', neutral: 'neutral', info: 'neutral', unchecked: 'unchecked' };
 
@@ -51,12 +52,15 @@ function positionRowMenuPanel(btn, panel) {
   panel.style.right = `${window.innerWidth - rect.right}px`;
 }
 
+// El filtro y la búsqueda del inicio, para encontrarlos puestos al volver (D-216). Sólo en memoria.
+let filtrosDelInicio = { grupo: 'todos', busca: '' };
+
 /**
  * Renderiza la pantalla de clientes en el elemento indicado.
  * @param {HTMLElement} root
  */
 export async function renderClientsList(root) {
-  const state = { period: mesElegido() ?? currentPeriod(), grupo: 'todos', busca: '' };
+  const state = { period: mesElegido() ?? currentPeriod(), ...filtrosDelInicio };
 
   root.innerHTML = `
     <div class="page-content">
@@ -156,7 +160,8 @@ async function avisarSeedPublicado(root, state) {
         <button type="button" class="btn btn--primary btn--sm" id="js-seed-aplicar">${primeraVez ? 'Cargar cartera' : 'Actualizar clientes'}</button>
       </div>
     `;
-    aviso.querySelector('#js-seed-aplicar').addEventListener('click', async (e) => {
+    ofrecerCarteraEnLaBienvenida(root);
+    root.querySelector('#js-seed-aplicar').addEventListener('click', async (e) => {
       e.currentTarget.disabled = true;
       // En otra pestaña se pudo aplicar una más nueva mientras ésta estaba abierta.
       if ((await revisarSeedPublicado(seed)).hayNovedad) await aplicarSeed(seed, root, state);
@@ -164,8 +169,25 @@ async function avisarSeedPublicado(root, state) {
     });
   } catch (err) {
     // El aviso es una ayuda: si falla, el inicio tiene que seguir andando.
-    showToast(`No se pudo revisar si hay una configuración nueva de los clientes: ${err.message}`, 'warning');
+    showToast(`No se pudo revisar si hay una configuración nueva de los clientes. ${mensajeError(err)}`, 'warning');
   }
+}
+
+/** En la bienvenida, la cartera para cargar es el botón principal y no un aviso arriba de la foto. */
+function ofrecerCarteraEnLaBienvenida(root) {
+  const acciones = root.querySelector('.bienvenida__acciones');
+  const aviso = root.querySelector('#js-seed-aviso');
+  const boton = aviso?.querySelector('#js-seed-aplicar');
+  if (!acciones || !boton) return;
+  acciones.querySelector('#js-seed-aplicar')?.remove();
+  boton.classList.remove('btn--sm');
+  boton.textContent = 'Cargar la cartera';
+  acciones.prepend(boton);
+  acciones.querySelector('#js-first-client-btn').className = 'btn btn--secondary';
+  const nota = root.querySelector('#js-bienvenida-nota');
+  nota.textContent = aviso.querySelector('.alert').innerText.replace(/\s+/g, ' ').trim();
+  nota.hidden = false;
+  aviso.hidden = true;
 }
 
 // El selector de mes y el menú "Datos ▾" se cuelgan de la barra superior, así
@@ -262,7 +284,7 @@ async function reloadList(root, state) {
     // ("Bienvenido a Controles Nómina") sería engañosa — no es la primera vez.
     if (hiddenCount > 0) {
       container.innerHTML = `
-        <div class="empty-state" style="max-width:480px;margin:0 auto;">
+        <div class="empty-state">
           <div class="empty-state__icon" style="margin-bottom:var(--sp-3);font-size:2.4em;">${icon('ocultar')}</div>
           <div class="empty-state__title">No hay clientes activos</div>
           <p class="empty-state__text" style="margin-bottom:var(--sp-5);">
@@ -275,43 +297,28 @@ async function reloadList(root, state) {
       return;
     }
     container.innerHTML = `
-      <div class="empty-state" style="max-width:680px;margin:0 auto;">
-        <div class="empty-state__icon" style="margin-bottom:var(--sp-3);">
-          <div class="home-isotipo">H&amp;A</div>
+      <div class="bienvenida">
+        <div class="bienvenida__portada">
+          <img class="bienvenida__logo" src="assets/marca/logo-blanco.svg" alt="Hidalgo &amp; Asociados">
+          <p class="bienvenida__frase"><b>Impulsando</b> espacios de transformación en Recursos Humanos</p>
         </div>
-        <div class="empty-state__title">Bienvenido a Controles Nómina</div>
-        <p class="empty-state__text" style="margin-bottom:var(--sp-5);">
-          Esta app cruza los archivos que te manda el cliente contra el Tabulado de nómina y
-          detecta diferencias de manera automática — todo en tu navegador, sin subir nada a Internet.
-        </p>
-
-        <div style="
-          display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));
-          gap:var(--sp-3);text-align:left;margin-bottom:var(--sp-5);
-        ">
-          <div style="padding:var(--sp-3);background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-md);">
-            <div class="home-paso">1</div>
-            <strong style="font-size:var(--text-sm);">Creá un cliente</strong>
-            <p class="text-sm text-muted" style="margin:var(--sp-1) 0 0;">Cada cliente guarda su propio catálogo de conceptos y sus perfiles de columnas.</p>
+        <div class="bienvenida__cuerpo">
+          <h1>Controles Nómina</h1>
+          <p>Cruza los archivos del cliente contra el Tabulado y te muestra dónde no cierran, sin subir nada a internet.</p>
+          <ol>
+            <li><b>Creá un cliente.</b> Guarda su catálogo de conceptos y sus columnas.</li>
+            <li><b>Cargá los archivos.</b> Sólo los que necesite cada control.</li>
+            <li><b>Ejecutá los controles.</b> Mirás los resultados y bajás un Excel con las diferencias.</li>
+          </ol>
+          <div class="bienvenida__acciones">
+            <button class="btn btn--primary" id="js-first-client-btn">Crear primer cliente</button>
           </div>
-          <div style="padding:var(--sp-3);background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-md);">
-            <div class="home-paso">2</div>
-            <strong style="font-size:var(--text-sm);">Cargá los archivos</strong>
-            <p class="text-sm text-muted" style="margin:var(--sp-1) 0 0;">Tabulado, Cat. Empleados, Brutos, NR, Rendimiento — solo los que necesite cada control.</p>
-          </div>
-          <div style="padding:var(--sp-3);background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-md);">
-            <div class="home-paso">3</div>
-            <strong style="font-size:var(--text-sm);">Ejecutá los controles</strong>
-            <p class="text-sm text-muted" style="margin:var(--sp-1) 0 0;">Mirás los resultados, descargás un Excel con las diferencias y listo.</p>
-          </div>
+          <p class="bienvenida__nota" id="js-bienvenida-nota" hidden></p>
+          <p class="bienvenida__nota">${icon('candado')} Todos los datos quedan guardados en este navegador.</p>
         </div>
-
-        <button class="btn btn--${root.querySelector('#js-seed-aplicar') ? 'secondary' : 'primary'} btn--lg" id="js-first-client-btn">+ Crear primer cliente</button>
-        <p class="text-sm text-muted" style="margin-top:var(--sp-3);">
-          ${icon('candado')} Todos los datos quedan guardados localmente en este navegador.
-        </p>
       </div>
     `;
+    ofrecerCarteraEnLaBienvenida(root);
     container.querySelector('#js-first-client-btn').addEventListener('click', () => showCreateModal(root, state));
     return;
   }
@@ -420,7 +427,7 @@ async function showHiddenClientsModal(root, state) {
           await renderBody();
           await reloadList(root, state);
         } catch (err) {
-          showToast(`Error al borrar: ${err.message}`, 'danger');
+          showToast(`No se pudo borrar. ${mensajeError(err)}`, 'danger');
         }
       });
     });
@@ -590,6 +597,7 @@ function wireFiltros(container, rows, state) {
     }
     container.querySelectorAll('[data-filtro-grupo]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.filtroGrupo === state.grupo)));
     container.querySelector('#js-home-nadie').hidden = ven > 0;
+    filtrosDelInicio = { grupo: state.grupo, busca: state.busca };
   };
   container.querySelectorAll('[data-filtro-grupo]').forEach(b => b.addEventListener('click', () => { state.grupo = b.dataset.filtroGrupo; aplicar(); }));
   container.querySelector('#js-home-buscar').addEventListener('input', (e) => { state.busca = e.target.value; aplicar(); });
@@ -632,7 +640,7 @@ function attachRowEvents(container, r, root, state) {
       await hideClient(r.client.id);
       await reloadList(root, state);
     } catch (err) {
-      showToast(`Error al ocultar: ${err.message}`, 'danger');
+      showToast(`No se pudo ocultar. ${mensajeError(err)}`, 'danger');
     }
   });
 
@@ -848,7 +856,7 @@ async function aplicarSeed(seed, root, state) {
     await updateSeedVersionLabel(root);
     await reloadList(root, state);
   } catch (err) {
-    showToast(`Error al importar el seed: ${err.message}`, 'danger');
+    showToast(`No se pudo importar la cartera. ${mensajeError(err)}`, 'danger');
   }
 }
 
@@ -1081,7 +1089,7 @@ async function showCreateModal(root, state) {
       close();
       await reloadList(root, state);
     } catch (err) {
-      showToast(`Error al crear el cliente: ${err.message}`, 'danger');
+      showToast(`No se pudo crear el cliente. ${mensajeError(err)}`, 'danger');
     }
   });
 

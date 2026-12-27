@@ -12,6 +12,15 @@ import assert from 'node:assert/strict';
 import { controlCardText } from './js/ui/controlCardText.js';
 
 const fuera = 'Además, fuera de la cuenta de legajos: 3 conceptos con un valor cargado que no se usa en el mes.';
+{
+  const { headline } = controlCardText({ label: 'Control de Netos' }, {
+    headline: '2 de 3 legajos con diferencia sin explicar. Para revisar: 1 legajo sin neto para comparar.',
+    insights: [{ type: 'warning', label: 'legajos con diferencia sin explicar', value: 2 }, { type: 'warning', label: 'sin neto para comparar', value: 1 }],
+  });
+  assert('un aviso que es parte de una oración no la deja cortada (D-216)',
+    headline === '2 de 3 legajos con diferencia sin explicar. Para revisar: 1 legajo sin neto para comparar.');
+}
+
 const paquete = controlCardText({ label: 'Valores forzados y permanentes', paquete: true }, {
   headline: `Valores forzados y permanentes: 4 de 168 legajos para revisar. ${fuera}`,
   insights: [

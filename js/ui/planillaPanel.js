@@ -44,7 +44,7 @@
 
 import { renderRubroGrid } from './resultBlocks.js';
 import {
-  createResultsToolbar, createEstadoFilter, createMarcasFilter, contarEstados, wireTableTools, PAGE_SIZE_DEFAULT,
+  createResultsToolbar, createEstadoFilter, createMarcasFilter, contarEstados, wireTableTools, viendoHtml, PAGE_SIZE_DEFAULT,
 } from './tableTools.js';
 
 function esc(str) {
@@ -259,7 +259,7 @@ export function renderPlanillaPanel(panel, {
     // El KPI se reescribe a mano: dejarlo con el número del dibujo anterior
     // sería un número que no cierra con nada de lo que se ve en pantalla.
     if (vaciaLaSeleccion && kpisEl) {
-      kpisEl.innerHTML = `<span class="results-kpi"><strong>0</strong> de ${fmtInt(rows.length)} filas</span>`;
+      kpisEl.innerHTML = `<span class="results-kpi">${viendoHtml(0, rows.length, 'filas')}</span>`;
     }
   }
 

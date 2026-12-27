@@ -70,7 +70,7 @@ export function renderNovedadesImportadorConfigEditor(container, opts = {}) {
   const conCodigo = varias ? [...new Set(meta.columnas.map(c => String(c.codigo)))] : meta?.columnas || [];
 
   editor.innerHTML = `
-    <summary style="cursor:pointer;font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--color-primary);list-style:none;">
+    <summary style="cursor:pointer;font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--accion);list-style:none;">
       ▸ Conceptos y unidad organizativa del importador
     </summary>
     <div style="margin-top:var(--sp-3);display:flex;flex-wrap:wrap;gap:var(--sp-4);align-items:flex-start;">

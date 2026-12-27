@@ -85,9 +85,10 @@ import {
 } from '../ui/resultBlocks.js';
 import { initTabs } from '../ui/tabs.js';
 import { getViewPreference, setViewPreference } from '../ui/viewPreference.js';
-import { createResultsToolbar, wireTableTools, initSearchCombobox } from '../ui/tableTools.js';
+import { createResultsToolbar, wireTableTools, initSearchCombobox, viendoHtml } from '../ui/tableTools.js';
 import { renderExportMenu } from '../ui/exportMenu.js';
-import { loadExcelJS, downloadCsv, copyRowsToClipboard, downloadBlob } from '../utils/exportData.js';
+import { lectorDeNetos, historiaNetoHtml } from '../ui/historiaNeto.js';
+import { loadExcelJS, downloadCsv, copyRowsToClipboard, downloadWorkbook } from '../utils/exportData.js';
 
 // El redondeo de Meta4: el piso de todo el repo. No es "el monto de diferencia"
 // del cliente (D-069) —ese lo tiene este control aparte, editable en su panel—
@@ -1718,7 +1719,7 @@ function fmt(v) {
   return v === null || v === undefined ? '—' : formatAmount(Number(v));
 }
 
-export function renderControlNetosResults(results, container) {
+export function renderControlNetosResults(results, container, { historia } = {}) {
   if (!results || results.error) {
     container.innerHTML = `<div class="alert alert--warning">${esc(results?.error || 'El control no pudo ejecutarse.')}</div>`;
     return;
@@ -1754,7 +1755,7 @@ export function renderControlNetosResults(results, container) {
   initTabs(container, {
     tabs: [
       { id: 'resumen',  label: 'Resumen',  render: (host) => renderResumen(results, host) },
-      { id: 'fichas',   label: 'Fichas',   render: (host) => renderFichas(results, host) },
+      { id: 'fichas',   label: 'Fichas',   render: (host) => renderFichas(results, host, historia) },
       { id: 'planilla', label: 'Planilla', render: (host) => renderRubro(results, host) },
     ],
     activeId,
@@ -2084,7 +2085,7 @@ function renderResumen(results, host) {
 // (importe → aportes → efecto real en el neto). El patrón —`<details>` nativo,
 // lista paginada, buscador— es el de Acumuladores de Ganancias.
 
-function renderFichas(results, host) {
+function renderFichas(results, host, historia) {
   const tol  = results.tolerancia;
   // Una corrida guardada ANTES de que el control publicara el desglose no tiene
   // cascada, marcas ni alícuotas por legajo: la app re-dibuja los resultados
@@ -2111,10 +2112,13 @@ function renderFichas(results, host) {
     host.appendChild(aviso);
   }
 
+  const netosDe = lectorDeNetos(historia, results.period);
+
   const estadoSel = selectDeEstado(rows, tol);
   const marcaSel  = selectDeMarcas(rows);
   const ordenSel  = document.createElement('select');
   ordenSel.className = 'form-select';
+  ordenSel.dataset.fichaOrden = '';   // «Quitar filtros» no toca el orden
   ordenSel.innerHTML = `
     <option value="residuo">Mayor sin explicar</option>
     <option value="legajo">Legajo</option>
@@ -2130,7 +2134,9 @@ function renderFichas(results, host) {
   kpisEl.appendChild(ordenWrap);
   const sumaEl = document.createElement('span');
   sumaEl.className = 'results-kpi__badge results-kpi__badge--error';
-  kpisEl.appendChild(sumaEl);
+  const viendoEl = document.createElement('span');
+  viendoEl.className = 'results-kpi';
+  kpisEl.append(viendoEl, sumaEl);
   renderExportMenu(exportEl, {
     onExcel: () => exportExcel(results),
     onCsv:   () => exportCsv(results),
@@ -2175,15 +2181,18 @@ function renderFichas(results, host) {
     // total de las 116 filtradas es el número que el analista está mirando.
     sumaEl.textContent = `Σ sin explicar ${fmt(shown.reduce((a, r) => a + Math.abs(r.residuo ?? 0), 0))}`;
 
+    viendoEl.innerHTML = shown.length < rows.length ? viendoHtml(shown.length, rows.length, 'legajos') : '';
+
     listHost.innerHTML = enPantalla.length === 0
       ? '<p class="text-muted" style="padding:var(--sp-4);">Ningún legajo en esta categoría.</p>'
-      : enPantalla.map(r => fichaHtml(r, tol)).join('');
+      : enPantalla.map(r => fichaHtml(r, tol, historiaNetoHtml(netosDe(r), results.period, { conDiferencia: isDiff(r.residuo, tol) }))).join('');
 
     const faltan = shown.length - enPantalla.length;
-    pieHost.innerHTML = `
-      ${faltan > 0 ? `<button type="button" class="btn btn--ghost btn--sm js-mas">Mostrar ${Math.min(PAGE, faltan)} más</button>` : ''}
-      <span class="text-muted">${enPantalla.length} de ${shown.length} ficha${shown.length === 1 ? '' : 's'}</span>
-    `;
+    // Cuántos legajos se están viendo ya lo dice la barra de arriba: acá sólo cuántas fichas faltan dibujar.
+    pieHost.innerHTML = faltan > 0 ? `
+      <button type="button" class="btn btn--ghost btn--sm js-mas">Mostrar ${Math.min(PAGE, faltan)} más</button>
+      <span class="text-muted">${enPantalla.length} de ${shown.length} fichas</span>
+    ` : '';
     pieHost.querySelector('.js-mas')?.addEventListener('click', () => { estado.pagina++; pintar(); });
   }
 
@@ -2232,7 +2241,7 @@ function renderFichas(results, host) {
 }
 
 /** La ficha cerrada: identidad, marcas y el importe sin explicar. */
-function fichaHtml(r, tol) {
+function fichaHtml(r, tol, historia = '') {
   const sev = r.residuo === null ? 'warn' : isDiff(r.residuo, tol) ? 'error' : 'ok';
   const importe = r.residuo === null
     ? '<span class="netos-ficha__sin">sin comparar</span>'
@@ -2260,6 +2269,7 @@ function fichaHtml(r, tol) {
               .map(m => `<span class="netos-pill netos-pill--${m.tone}">${esc(m.label)}</span>`).join('')}
           </span>
         </span>
+        ${historia}
         <span class="netos-ficha__right">
           <span class="netos-ficha__label">Sin explicar</span>
           ${importe}
@@ -2653,11 +2663,7 @@ async function exportExcel(results) {
   ws.addRow(exportHeaders(results));
   for (const r of exportRows(results)) ws.addRow(r);
   ws.getRow(1).font = { bold: true };
-  const buf = await wb.xlsx.writeBuffer();
-  downloadBlob(
-    new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }),
-    fileName(results, 'xlsx'),
-  );
+  await downloadWorkbook(wb, fileName(results, 'xlsx'), { control: 'Control de Netos', period: results.period });
 }
 
 function exportCsv(results) {

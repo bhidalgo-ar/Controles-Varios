@@ -60,14 +60,6 @@
 .results-header-ctx__verdict--warn  { color: var(--header-warn-fg); }
 .results-header-ctx__verdict--error { color: var(--header-error-fg); }
 
-/* Pulso suave del dot sólo en verde (README §Interacciones): en amarillo o
-   rojo el movimiento distrae de lo que hay que ir a mirar. */
-@keyframes dotpulse {
-  0%, 100% { box-shadow: 0 0 0 0 var(--ok-pulse); }
-  50%      { box-shadow: 0 0 0 5px var(--ok-pulse-out); }
-}
-.status-dot--pulse { animation: dotpulse 2.4s ease-out infinite; }
-
 /* ── "Detalles del run" — el mismo popover, ahora colgado de la barra ── */
 .run-details { position: relative; }
 .run-details > summary { list-style: none; cursor: pointer; }
@@ -260,8 +252,8 @@
   white-space: nowrap;
   transition: all var(--transition);
 }
-.rsm-btn--primary { background: var(--celeste); border: 1px solid var(--celeste); color: var(--on-celeste); }
-.rsm-btn--primary:hover { background: var(--celeste-dark); border-color: var(--celeste-dark); }
+.rsm-btn--primary { background: var(--accion); border: 1px solid var(--accion); color: var(--accion-tx); }
+.rsm-btn--primary:hover { background: var(--accion-hover); border-color: var(--accion-hover); }
 .rsm-btn--ghost { background: none; border: 1px solid var(--invert-ghost-bd); color: var(--invert-fg); }
 .rsm-btn--ghost:hover { background: var(--invert-ghost-hover); }
 
@@ -884,9 +876,9 @@
   color: var(--t3);
 }
 .results-chip--active {
-  background: var(--celeste);
-  border-color: var(--celeste);
-  color: var(--color-white);
+  background: var(--accion);
+  border-color: var(--accion);
+  color: var(--accion-tx);
 }
 .results-chip--active .results-chip__count { color: var(--color-white); opacity: 0.85; }
 /* Los cinco estados se leen de peor a cerrado y cada uno se pinta con su color
@@ -929,6 +921,7 @@
   font-size: 13px;
   font-variant-numeric: tabular-nums;
 }
+.results-kpi__quitar { margin-left: 6px; padding: 0; border: 0; background: none; color: var(--accion); font: inherit; font-weight: var(--fw-semibold); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .results-kpi__badge {
   border-radius: var(--radius-full);
   padding: 3px 10px;
@@ -1476,6 +1469,14 @@ table.rb-grid.rb-grid--stick2 thead tr.rb-rubro__bands > th:first-child {
 .netos-pill--info    { background: var(--celeste-dim); color: var(--celeste-deeper); }
 .netos-pill--neutral { background: var(--color-bg-subtle); color: var(--t2); }
 .netos-pill--muted   { background: var(--color-bg-subtle); color: var(--neutral); }
+
+.historia-neto { flex: none; display: grid; justify-items: end; gap: 4px; }
+.historia-neto svg { width: 103px; height: 34px; }
+.historia-neto rect { fill: var(--neutral-bd); }
+.historia-neto rect.es-el-mes { fill: var(--t2); }
+.historia-neto rect.con-dif { fill: var(--error); }
+.historia-neto__pie { font-size: 12px; color: var(--t3); }
+@media (max-width: 760px) { .historia-neto { display: none; } }
 
 .netos-ficha__right { flex: none; text-align: right; }
 .netos-ficha__label {

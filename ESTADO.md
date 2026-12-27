@@ -22,6 +22,11 @@
 - Próximo paso: que Guille lo pruebe en su celular y revise el mockup.
 - Detalle: D-215.
 
+## Dieciséis ideas de pantalla y marca (27/12) — hechas y probadas con datos inventados
+- Qué es: lo de D-216. No cambia ningún cálculo.
+- Próximo paso: que un analista las use con un mes real, y mirar a 3 a 5 analistas usar la app.
+- Detalle: D-216, `docs/pruebas-pendientes.md`.
+
 ## Trece reglas de diseño en toda la app (26/12) — hechas y probadas con datos inventados
 - Qué es: las reglas de D-214 aplicadas a todas las pantallas. No cambia ningún cálculo.
 - Próximo paso: que Guille vea el antes y el después y que un analista las use con un mes real.

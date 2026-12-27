@@ -29,7 +29,7 @@ function app({ step = null, meta = '', action = '', body }) {
   return `
     <div class="gs-app">
       <div class="gs-bar">
-        <span class="gs-logo">H&amp;A</span><span class="gs-pill">Controles Nómina</span>
+        <img class="gs-logo" src="assets/marca/isotipo.svg" alt=""><span class="gs-pill">Controles Nómina</span>
         ${meta === null ? '' : `<b>${CLIENT}</b><span class="gs-muted">${esc(meta)}</span>`}${steps}
         <span class="gs-gap"></span>${action}
       </div>

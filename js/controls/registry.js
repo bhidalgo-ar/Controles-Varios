@@ -110,7 +110,8 @@
 //                     `run()` del control igual se defiende con `{ error }`.
 //   run(primaryRows, tabRows, mapping) → resultados
 //   summarize(results)                 → { status, headline, insights[] } para la tarjeta colapsada
-//   renderResults(results, container)  → HTML del detalle dentro del container
+//   renderResults(results, container, { historia }?)  → HTML del detalle dentro del container
+//   usaHistoria     — true si el detalle muestra algo de los meses anteriores: `historia` le trae esas corridas
 //
 // Sobre la clasificación actual (decisión de Guillermo, 2026-07-31 — ver
 // specs/segmentacion-controles-por-cliente.md): los 10 controles construidos
@@ -1788,6 +1789,7 @@ export const CONTROL_REGISTRY = {
     run:           runControlNetos,
     summarize:     summarizeControlNetos,
     renderResults: renderControlNetosResults,
+    usaHistoria:   true,
   },
 
   // ── Paquete de extracción de Meta4 ────────────────────────────────────────

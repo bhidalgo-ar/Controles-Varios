@@ -26,7 +26,12 @@ export function controlCardText(ctrl, summary) {
 
   for (const i of alerts) {
     const t = String(i.label || '').trim();
-    if (t && headline.includes(t)) headline = headline.replace(t, '');
+    const desde = t ? headline.indexOf(t) : -1;
+    if (desde < 0) continue;
+    // Sólo si es una oración entera: sacado de adentro deja «2 de 3 . Para revisar: 1 legajo .».
+    const antes = headline.slice(0, desde).trimEnd(), despues = headline.slice(desde + t.length);
+    const entera = (!antes || /[.:!?]$/.test(antes)) && (/[.!?]$/.test(t) || /^\s*([.!?]|$)/.test(despues));
+    if (entera) headline = `${antes} ${/[.!?]$/.test(t) ? despues : despues.replace(/^\s*[.!?]/, '')}`;
   }
   headline = headline.replace(/\s{2,}/g, ' ').trim();
   if (headline) headline = headline.charAt(0).toUpperCase() + headline.slice(1);

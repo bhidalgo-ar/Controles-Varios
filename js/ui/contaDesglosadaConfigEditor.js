@@ -49,7 +49,7 @@ export function renderContaDesglosadaConfigEditor(container, opts = {}) {
     + 'border-radius:var(--radius-md);background:var(--color-bg-subtle);';
 
   editor.innerHTML = `
-    <summary style="cursor:pointer;font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--color-primary);list-style:none;">
+    <summary style="cursor:pointer;font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--accion);list-style:none;">
       ▸ Contabilidad Desglosada · neto, legajo, números de Meta4 y excepciones de código
     </summary>
 

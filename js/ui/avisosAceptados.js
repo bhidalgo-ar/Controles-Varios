@@ -6,6 +6,7 @@
 import { textoAceptado } from '../controls/aceptados.js';
 import { periodToLabel } from '../utils/dates.js';
 import { showConfirm } from './toast.js';
+import { mensajeError } from '../utils/mensajeError.js';
 
 const esc = (str) => String(str ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -96,7 +97,7 @@ export function montarAvisosAceptables(host, { grupos, run, soloLectura = false,
         nota: aceptado ? (borradores.get(a.clave) || '').trim() : '', at })), elegidos.length === 1 ? elegidos[0].clave : null);
     } catch (err) {
       const error = host.querySelector('[data-error]');
-      error.textContent = `No se guardó el cambio. ${err.message}`;
+      error.textContent = `No se guardó el cambio. ${mensajeError(err)}`;
       error.hidden = false;
     } finally {
       guardando = false;

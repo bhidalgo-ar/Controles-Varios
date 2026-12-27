@@ -4,6 +4,7 @@
 // tienen que elegir la misma presentación de cada empleado.
 
 import { readSiradigZip, choosePresentations } from '../parsers/siradigXmlParser.js';
+import { mensajeErrorSeguido } from '../utils/mensajeError.js';
 
 const cacheZips = new WeakMap();
 
@@ -22,7 +23,7 @@ export function presentacionesDelZip(archivos, anio) {
   for (const a of lista) {
     let z;
     try { z = readSiradigZip(a.bytes); }
-    catch (err) { errores.push(`${a.nombre}: ${err.message}`); continue; }
+    catch (err) { errores.push(`${a.nombre}: ${mensajeErrorSeguido(err)}`); continue; }
     leidos++;
     xmls += z.files;
     if (!z.downloadDate) sinFecha++;

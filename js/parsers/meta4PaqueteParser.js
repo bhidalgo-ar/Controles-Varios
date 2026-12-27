@@ -18,6 +18,7 @@
 // decimal también es `null` y se cuenta como celda ilegible.
 
 import { periodToLabel } from '../utils/dates.js';
+import { mensajeErrorSeguido } from '../utils/mensajeError.js';
 
 /**
  * Las tablas que la app sabe usar, con las columnas que cada una TIENE que
@@ -710,7 +711,7 @@ export async function leerCarga(files, { onProgress, carpeta = null } = {}) {
       if (faltan.length) carga.faltantesPorTabla[tabla] = faltan;
     } catch (err) {
       sinDatos.set(tabla, SIN_LEER);
-      carga.errores.push(`No se pudo leer ${f.name}: ${err.message}`);
+      carga.errores.push(`No se pudo leer ${f.name}: ${mensajeErrorSeguido(err)}`);
     }
   }
   compararConResumen(carga, sinDatos);

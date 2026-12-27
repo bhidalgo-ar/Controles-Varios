@@ -591,7 +591,7 @@ async function capturarDescarga(fn) {
     [{ Legajo: '1', SAL: 1000, ACFA: 0 }, { Legajo: '2', SAL: 1000, ACFA: 0 }, { Legajo: '3', SAL: 900, ACFA: 0 }],
     [{ Legajo: '1', SAL: 1050, ACFA: 0 }, { Legajo: '2', SAL: 1500, ACFA: 0 }, { Legajo: '4', SAL: 800, ACFA: 0 }],
     mBrutos), 100);
-  const xB = await leer(() => exportBrutosToXlsx(rB), 2);
+  const xB = await leer(() => exportBrutosToXlsx(rB), 4);
   assert('Brutos .xlsx: $ 50 con el monto en $ 100 no va en rojo; $ 500 sí',
     xB['1']['CTRL SALARIO BASE'].valor === 50 && !xB['1']['CTRL SALARIO BASE'].rojo && xB['2']['CTRL SALARIO BASE'].rojo);
   assert('Brutos .xlsx: dice en qué archivo falta el empleado, y nada si está en los dos',
@@ -605,7 +605,7 @@ async function capturarDescarga(fn) {
     [{ Legajo: '1', G: 1000, D: 10 }, { Legajo: '2', G: 1000, D: 10 }, { Legajo: '3', G: 900, D: 10 }],
     [{ Legajo: '1', G: 1050, D: 10 }, { Legajo: '2', G: 1500, D: 10 }, { Legajo: '4', G: 800, D: 10 }],
     mGs), 100);
-  const xG = await leer(() => exportGsPersToXlsx(rG), 2);
+  const xG = await leer(() => exportGsPersToXlsx(rG), 4);
   assert('GS Pers .xlsx: el rojo sale del monto de la corrida',
     xG['1']['CTRL GTOS_PERSONALES'].valor === 50 && !xG['1']['CTRL GTOS_PERSONALES'].rojo && xG['2']['CTRL GTOS_PERSONALES'].rojo);
   assert('GS Pers .xlsx: dice en qué archivo falta el empleado',
@@ -620,7 +620,7 @@ async function capturarDescarga(fn) {
     [{ Legajo: '1', A: 1000, B: 100 }, { Legajo: '2', A: 1000, B: 100 }, { Legajo: '3', A: 900, B: 100 }],
     [{ Legajo: '1', A: 1050, B: 100 }, { Legajo: '2', A: 1500, B: 150 }, { Legajo: '4', A: 800, B: 100 }],
     mNr), 100);
-  const xN = await leer(() => exportNrToXlsx(rN), 2);
+  const xN = await leer(() => exportNrToXlsx(rN), 4);
   assert('NR .xlsx: "# Difs" cuenta con el monto de la corrida (0 y 1, no 1 y 2)',
     xN['1']['# Difs'].valor === 0 && xN['2']['# Difs'].valor === 1, `${xN['1']['# Difs'].valor} ${xN['2']['# Difs'].valor}`);
   assert('NR .xlsx: "# Difs" en rojo si es 1, aunque el monto sea $ 100',

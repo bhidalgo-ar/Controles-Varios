@@ -30,6 +30,7 @@ import {
 import { icon } from './icons.js';
 import { abrirZips, hayZip } from '../utils/abrirZip.js';
 import { candidatas, columnasPorResolver } from './columnasPorResolver.js';
+import { mensajeError } from '../utils/mensajeError.js';
 
 // Qué pantalla de carga le toca a cada `flow` declarado en la ficha (o en el
 // slot del registry, D-109). Las dos siguen siendo funciones distintas porque
@@ -187,7 +188,7 @@ export async function initFileUploadStep(container, { clientCode, fileType, exis
         if (sigue()) updateReadingProgress(container, pct);
       });
     } catch (err) {
-      if (sigue()) renderError(container, err.message, vaciar);
+      if (sigue()) renderError(container, mensajeError(err), vaciar);
       return;
     }
     if (!sigue()) return;
@@ -207,7 +208,7 @@ export async function initFileUploadStep(container, { clientCode, fileType, exis
     try {
       ({ headers, preview } = leerEncabezados(fileType, arrayBuffer));
     } catch (err) {
-      renderError(container, `No se pudo leer el ${fileFormatFor(fileType).corto}: ${err.message}`,
+      renderError(container, `No se pudo leer el ${fileFormatFor(fileType).corto}. ${mensajeError(err)}`,
         vaciar);
       return;
     }
@@ -227,7 +228,7 @@ export async function initFileUploadStep(container, { clientCode, fileType, exis
           onComplete
         );
       } catch (err) {
-        renderError(container, `Error al procesar: ${err.message}`,
+        renderError(container, `No se pudo procesar el archivo. ${mensajeError(err)}`,
           vaciar);
       }
       return;
@@ -243,7 +244,7 @@ export async function initFileUploadStep(container, { clientCode, fileType, exis
     try {
       await mirarColumnas();
     } catch (err) {
-      if (sigue()) renderError(container, `No se pudieron leer las columnas guardadas de este cliente: ${err.message}`, vaciar);
+      if (sigue()) renderError(container, `No se pudieron leer las columnas guardadas de este cliente. ${mensajeError(err)}`, vaciar);
       return;
     }
     if (!sigue()) return;
@@ -275,7 +276,7 @@ export async function initFileUploadStep(container, { clientCode, fileType, exis
         );
 
       } catch (err) {
-        renderError(container, `Error al procesar: ${err.message}`, () => showMappingForm(null));
+        renderError(container, `No se pudo procesar el archivo. ${mensajeError(err)}`, () => showMappingForm(null));
       }
     };
     // El formulario se vuelve a mostrar a sí mismo cuando el parseo falla. Antes
@@ -419,7 +420,7 @@ function seguirCorrecciones(container, { clientCode, fileType, fileName, sigue, 
       aplicar(corregido);
       showToast(`También corregí la columna en «${fileName()}», que usaba la misma.`, 'info');
     } catch (err) {
-      showToast(`«${fileName()}» sigue con las columnas de antes: ${err.message}`, 'danger');
+      showToast(`«${fileName()}» sigue con las columnas de antes. ${mensajeError(err)}`, 'danger');
     }
   };
   const oir = async ({ detail }) => {
@@ -573,7 +574,7 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
 
   const refFileName = () => entries[0]?.fileName || '';
   // En el casillero y no en un aviso que se va solo: el control correría sin ese archivo y no quedaría dicho.
-  const noSeLeyo = (file, err) => rejected.push({ fileName: file.name, motivo: err.message });
+  const noSeLeyo = (file, err) => rejected.push({ fileName: file.name, motivo: mensajeError(err) });
   /** Lee el archivo, o lo deja afuera y dicho si lo armó la propia app. */
   const abrir = async (file) => {
     const arrayBuffer = await readFileAsArrayBuffer(file);
@@ -810,7 +811,7 @@ function initMultiUpload(container, { clientCode, fileType, existingData, onComp
           commit(reparsed);
           avisarCorreccion({ container, clientCode, fileType, antes, ahora: map });
         } catch (err) {
-          renderError(container, `Error al procesar: ${err.message}`, remap);
+          renderError(container, `No se pudo procesar el archivo. ${mensajeError(err)}`, remap);
         }
       },
       onCancel: () => render(currentData),
@@ -1057,7 +1058,7 @@ function initAcumuladoresMultiUpload(container, { fileType, existingData, onComp
         const { parsedRows, parseMetadata } = parseFor(fileType, arrayBuffer);
         newEntries.push({ fileName: file.name, deLaApp, period: inferPeriodFromFileName(file.name), parsedRows, parseMetadata });
       } catch (err) {
-        noLeidos.push({ fileName: file.name, motivo: err.message });
+        noLeidos.push({ fileName: file.name, motivo: mensajeError(err) });
       }
     }
     sinTerminar--;
@@ -1689,7 +1690,7 @@ function renderAlreadyLoaded(container, existingData, onReplace, onComplete) {
 
   const remapHtml = canRemap ? `
     <details style="margin-top:var(--sp-1);">
-      <summary style="cursor:pointer;font-size:var(--text-sm);color:var(--color-primary);list-style:none;display:flex;align-items:center;gap:var(--sp-2);user-select:none;padding:var(--sp-1) 0;">
+      <summary style="cursor:pointer;font-size:var(--text-sm);color:var(--accion);list-style:none;display:flex;align-items:center;gap:var(--sp-2);user-select:none;padding:var(--sp-1) 0;">
         <span>▸</span> Ver / ajustar mapeo de columnas <span class="text-muted">(${resumenColumnas(fields, mapping, headers)})</span>
       </summary>
       <div style="margin-top:var(--sp-2);padding:var(--sp-3);background:var(--color-surface);border:1px solid var(--color-border);border-radius:var(--radius-md);">
@@ -1803,7 +1804,7 @@ function renderAlreadyLoaded(container, existingData, onReplace, onComplete) {
         renderAlreadyLoaded(container, newData, onReplace, onComplete);
         avisarCorreccion({ container, clientCode: dataClientCode, fileType, antes: mapping, ahora: newMapping });
       } catch (err) {
-        showToast('Error al reprocesar: ' + err.message, 'danger');
+        showToast('No se pudo volver a leer el archivo. ' + mensajeError(err), 'danger');
         btn.disabled = false;
         btn.textContent = '✓ Aplicar cambios';
       }
@@ -1858,7 +1859,7 @@ function renderMappingForm(container, {
   // Preview de las primeras filas
   const previewHtml = preview?.length ? `
     <details style="margin-bottom:var(--sp-3);">
-      <summary style="cursor:pointer;font-size:var(--text-sm);color:var(--color-primary);margin-bottom:var(--sp-2);">
+      <summary style="cursor:pointer;font-size:var(--text-sm);color:var(--accion);margin-bottom:var(--sp-2);">
         Vista previa del archivo (${preview.slice(0, 3).length} filas)
       </summary>
       ${tablaDeFilas(headers, preview)}

@@ -129,11 +129,8 @@ function buildContextNode({ tier, cliente, periodo, verdictLine, mountHelp }) {
   const el = document.createElement('div');
   el.className = 'results-header-ctx';
   const dotTone = TIER_DOT[tier] || 'neutral';
-  // Pulso suave sólo en verde: en amarillo o rojo lo que importa es el número,
-  // no el movimiento (README del rediseño, §Interacciones).
-  const pulse = tier === 'ok' ? ' status-dot--pulse' : '';
   el.innerHTML = `
-    <span class="status-dot status-dot--${dotTone}${pulse}" aria-hidden="true"></span>
+    <span class="status-dot status-dot--${dotTone}" aria-hidden="true"></span>
     <span class="app-header__client" title="${esc(cliente)}">${esc(cliente)}</span>
     ${periodo ? `<span class="app-header__meta">· ${esc(periodo)}</span>` : ''}
     ${verdictLine ? `<span class="results-header-ctx__verdict results-header-ctx__verdict--${esc(tier)}">${esc(verdictLine)}</span>` : ''}

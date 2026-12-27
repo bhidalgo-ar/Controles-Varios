@@ -9,6 +9,8 @@
 // Se lee de a pedazos (`Blob.slice`) y descomprime el navegador: un acumulado grande no pasa entero por la memoria.
 // Los ZIP que arma OneDrive vienen en el formato para archivos grandes (ZIP64) aunque pesen poco, por eso se lee.
 
+import { mensajeErrorSeguido } from './mensajeError.js';
+
 const ES_ZIP = /\.zip$/i;
 // Lo que agregan la Mac y Windows, y los temporales que deja un Excel abierto.
 const DEL_SISTEMA = /(^|\/)(__MACOSX\/|\.|~\$|Thumbs\.db$|desktop\.ini$)/i;
@@ -114,7 +116,7 @@ async function abrirUno(zip, nivel, onProgress) {
 /** Un ZIP que no se puede abrir se dice y no frena a los demás. De ése no entra nada: un paquete a medias no se controla. */
 async function abrirSinCortar(zip, nivel, onProgress) {
   try { return await abrirUno(zip, nivel, onProgress); }
-  catch (err) { return { files: [], errores: [`${zip.name}: ${err.message}.`] }; }
+  catch (err) { return { files: [], errores: [`${zip.name}: ${mensajeErrorSeguido(err)}`] }; }
 }
 
 /**

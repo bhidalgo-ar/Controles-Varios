@@ -219,9 +219,11 @@ test('si una librería no llega, o llega cambiada, el aviso queda en pantalla', 
   await expect(page.locator('.loading-screen')).toHaveCount(0);
 });
 
-test('si el logo no carga, queda el isotipo dibujado', async ({ page }) => {
-  await page.route('**/ha-iso.png', (r) => r.abort());
+test('el logo sale de la app, sin pedirle nada a la web de H&A (D-216)', async ({ page }) => {
+  const pedidos = [];
+  page.on('request', (r) => { if (r.url().includes('hidalgoyasociados')) pedidos.push(r.url()); });
   await page.goto('/');
   await expect(page.locator('#js-first-client-btn')).toBeVisible();
-  await expect(page.locator('.app-header__logo .app-header__iso')).toHaveText('H&A');
+  await expect.poll(() => page.locator('.app-header__logo img').evaluate(i => i.naturalWidth)).toBeGreaterThan(0);
+  expect(pedidos).toEqual([]);
 });

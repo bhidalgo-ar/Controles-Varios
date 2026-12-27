@@ -15,6 +15,7 @@ import { readTabAxton } from './tabAxtonReader.js';
 import { readTotalesConcepto } from './totalesConceptoParser.js';
 import { reconocerGanancias, leerConceptosGanancias, leerAcumuladoresDelMes, leerControlGanancias } from './axtonGananciasParser.js';
 import { esFormulario572, leerFormulario572 } from './axtonFormulario572.js';
+import { mensajeErrorSeguido } from '../utils/mensajeError.js';
 
 export const REPORTES_AXTON = {
   totales:      'Totales de Concepto (Listado Tabular)',
@@ -183,7 +184,7 @@ export function leerArchivoAxton(f) {
     if (reporte === 'formulario572') dato = leerFormulario572(filasDeLaHoja());
     return { nombre: f.name, reporte, period, dato, ...(reporte === 'acreditacion' ? { bytes: f.bytes } : {}) };
   } catch (err) {
-    return { nombre: f.name, reporte, error: `${f.name}: ${err.message}.` };
+    return { nombre: f.name, reporte, error: `${f.name}: ${mensajeErrorSeguido(err)}` };
   }
 }
 

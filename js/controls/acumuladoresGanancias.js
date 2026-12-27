@@ -1741,7 +1741,7 @@ export async function exportAcumuladoresToXlsx(results) {
   addSheet(toMesAnio(mesProceso), MES_CONCEPTS, mes.rows);
   addSheet('DATOS', DATOS_CONCEPTS, datos.rows);
 
-  await downloadWorkbook(wb, `Acumuladores_Ganancias_${toMesAnio(mesProceso)}.xlsx`);
+  await downloadWorkbook(wb, `Acumuladores_Ganancias_${toMesAnio(mesProceso)}.xlsx`, { control: 'Acumuladores Ganancias', period: mesProceso });
 }
 
 // El legajo es numérico en Axton, pero si viene alfanumérico se escribe como texto.
@@ -1771,7 +1771,7 @@ export function renderAcumuladoresConfigEditor(container, opts = {}) {
     + 'border-radius:var(--radius-md);background:var(--color-bg-subtle);';
 
   editor.innerHTML = `
-    <summary style="cursor:pointer;font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--color-primary);list-style:none;">
+    <summary style="cursor:pointer;font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--accion);list-style:none;">
       ▸ Régimen y códigos de acumulador
     </summary>
     <div style="margin-top:var(--sp-3);display:flex;gap:var(--sp-5);flex-wrap:wrap;">
@@ -1827,7 +1827,7 @@ export function renderAcumuladoresConfigEditor(container, opts = {}) {
   umbrales.style.cssText = 'margin-top:var(--sp-3);padding:var(--sp-3) var(--sp-4);'
     + 'border-radius:var(--radius-md);background:var(--color-bg-subtle);';
   umbrales.innerHTML = `
-    <summary style="cursor:pointer;font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--color-primary);list-style:none;">
+    <summary style="cursor:pointer;font-size:var(--text-sm);font-weight:var(--fw-semibold);color:var(--accion);list-style:none;">
       ▸ Umbrales de chequeos (Acumuladores Ganancias)
     </summary>
   `;

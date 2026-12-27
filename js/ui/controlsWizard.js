@@ -45,6 +45,7 @@ import {
   resolveClientTolerance, resolveControlTolerance, normalizeTolerance,
   formatTolerance, withTolerance, stampTolerance, summarizeWithTolerance,
 } from '../controls/tolerance.js';
+import { fijarClienteDelExcel } from '../exports/membrete.js';
 import { safeSummarize, safeRenderResults } from '../controls/safeSummarize.js';
 import { conAceptados, heredarAceptados } from '../controls/aceptados.js';
 import { buildParserMapping, clavesDudosas } from '../parsers/conceptMatcher.js';
@@ -72,6 +73,8 @@ import { mountResultsHeader }      from './resultsHeader.js';
 import { setHeader }               from './appHeader.js';
 import { icon }                    from './icons.js';
 import { saveRunSession, getRunSession, dropRunSessionTab } from './runSession.js';
+import { marcarCorridos, vigilarSinCorrer } from './sinCorrer.js';
+import { mensajeError } from '../utils/mensajeError.js';
 
 // ── Caché de sesión del Tabulado ─────────────────────────────────────────────
 // Evita re-subir el Tabulado entre runs mientras la página esté activa.
@@ -350,9 +353,13 @@ export async function renderControlsWizard(root, clientId, { volverDeRun = null 
   state.ultimaVez = losDeLaUltimaVez(corridas, state.period, computeSelectableUnits(state).map(u => u.ctrl.id));
   if (!previa && state.ultimaVez) elegirControles(state, state.ultimaVez.ids);
 
+  vigilarSinCorrer(root, () => archivosCargados(state));
   mountWizardShell(root, client);
   render(root, state);
 }
+
+/** Lo que se subió en esta pantalla: el Tabulado y los archivos de cada control. */
+const archivosCargados = ({ tab, controlFiles }) => [tab, ...Object.values(controlFiles).flatMap(files => Object.values(files || {}))];
 
 // Shell del wizard (título + card + nav) — se remonta cada vez que se vuelve
 // de la pantalla de resultados (1C, sin este shell) a un paso normal. El
@@ -467,6 +474,7 @@ function render(root, state) {
 
   // Volviendo de la pantalla de resultados a un paso normal: remontar el shell.
   if (root.dataset.wizardView === 'results') {
+    fijarClienteDelExcel(state.client?.name);
     mountWizardShell(root, state.client);
   }
 
@@ -1257,7 +1265,7 @@ function wireThresholdsSection(container, state) {
       await updateClient(state.client.id, { diffTolerance: nuevo });
       showToast(`Diferencia a partir de ${formatTolerance(nuevo)}`, 'success');
     } catch (err) {
-      showToast(`No se pudo guardar el monto: ${err.message}`, 'danger');
+      showToast(`No se pudo guardar el monto. ${mensajeError(err)}`, 'danger');
     }
   };
 
@@ -2865,6 +2873,7 @@ async function executeControls(state, container, root) {
     // La corrida no navega sola: termina en la runbar ("Corrida completa en X s")
     // y el analista entra a los resultados cuando quiere — el resumen de la
     // corrida es la última pantalla donde se lee qué tardó y qué salió en rojo.
+    if (runId != null) marcarCorridos(archivosCargados(input));
     ui.phase     = 'done';
     ui.elapsedMs = performance.now() - t0;
     ui.onSeeResults = () => {
@@ -3396,14 +3405,14 @@ function infoBubble(label, contentHtml, { mb = 3 } = {}) {
       <summary style="
         cursor:pointer;list-style:none;display:inline-flex;align-items:center;gap:var(--sp-2);
         padding:var(--sp-1) var(--sp-3);font-size:var(--text-sm);font-weight:var(--fw-semibold);
-        color:var(--color-primary);background:var(--color-surface);
+        color:var(--accion);background:var(--color-surface);
         border:1px solid var(--color-border);border-radius:var(--radius-full);
         user-select:none;transition:background var(--transition);
       ">
         <span style="
           display:inline-flex;align-items:center;justify-content:center;
           width:18px;height:18px;border-radius:50%;
-          background:var(--color-primary);color:var(--color-white);
+          background:var(--accion);color:var(--accion-tx);
           font-size:var(--text-xs);font-weight:var(--fw-bold);
         ">i</span>
         ${esc(label)}

@@ -22,6 +22,8 @@ import { renderAdminView }       from './ui/adminView.js';
 import { renderMeta4PaqueteView } from './ui/meta4PaqueteView.js';
 import { setHeader, clearHeader } from './ui/appHeader.js';
 import { closeAllPopovers } from './ui/helpPopover.js';
+import { showToast } from './ui/toast.js';
+import { mensajeError } from './utils/mensajeError.js';
 
 // La API de la barra superior se pide desde acá (el módulo vive en js/ui/ para
 // no armar un ciclo main → vista → main; ver appHeader.js).
@@ -35,23 +37,11 @@ let root = document.getElementById('js-app-root');
 const contenedorVacio = root.cloneNode(false);
 
 function abrirPantalla() {
+  root.dispatchEvent(new Event('pantalla:salir'));   // la que se va puede guardar cómo quedó
   const nueva = contenedorVacio.cloneNode(false);
   root.replaceWith(nueva);
   root = nueva;
   return nueva;
-}
-
-// ── Toast (notificaciones flotantes) ──────────────────────────────────────────
-const toastContainer = document.createElement('div');
-toastContainer.className = 'toast-container';
-document.body.appendChild(toastContainer);
-
-export function showToast(message, type = 'info', durationMs = 4000) {
-  const toast = document.createElement('div');
-  toast.className = `toast toast--${type}`;
-  toast.textContent = message;
-  toastContainer.appendChild(toast);
-  setTimeout(() => toast.remove(), durationMs);
 }
 
 // ── Aviso de privacidad ───────────────────────────────────────────────────────
@@ -120,7 +110,7 @@ async function handleRoute() {
     root.innerHTML = `
       <div class="page-content">
         <div class="alert alert--danger">
-          ❌ Ocurrió un error inesperado: ${escHtml(err.message)}
+          ❌ No se pudo abrir esta pantalla. ${escHtml(mensajeError(err))}
           <br><br>
           <a href="#/">← Volver al inicio</a>
         </div>

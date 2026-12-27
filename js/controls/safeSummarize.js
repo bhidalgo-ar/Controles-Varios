@@ -50,15 +50,16 @@ export function safeSummarize(ctrl, results) {
 
 /**
  * Dibuja el detalle de un control. Si no se puede, deja escrito cuál es y qué hacer, y la pantalla sigue.
+ * @param {{ historia?: object[] }} [contexto]  lo que no está en la corrida: los meses anteriores del mismo control
  * @returns {boolean} si se pudo dibujar
  */
-export function safeRenderResults(ctrl, results, container) {
+export function safeRenderResults(ctrl, results, container, contexto) {
   let text;
   if (results?.roto) {
     text = brokenText(results);
   } else {
     try {
-      renderResultsWithTolerance(ctrl, results, container);
+      renderResultsWithTolerance(ctrl, results, container, contexto);
       return true;
     } catch {
       text = results?.error ? brokenText(results) : NO_LONGER_READABLE;
