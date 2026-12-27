@@ -49,7 +49,7 @@ import { acumularConcepto, conceptosEnOrden } from './cuentaConceptos.js';
 import { initTabs } from '../ui/tabs.js';
 import { loadExcelJS, downloadWorkbook, downloadCsv, nombreSegunFiltro, copyRowsToClipboard } from '../utils/exportData.js';
 import { formatAmount as fmtNum, toNum } from '../utils/currency.js';
-import { periodToLabel, periodSuffix } from '../utils/dates.js';
+import { fechaCorta, periodToLabel, periodSuffix } from '../utils/dates.js';
 import { EXPORT_CONTRACTS } from '../exports/contracts.js';
 import { writeContractSheet } from '../exports/contractSheet.js';
 import { RESUMEN_BLOCKS, resumenStats } from './resumenStats.js';
@@ -473,8 +473,7 @@ function renderResumenTab(panel, results) {
   }
 
   const t = results.tablas;
-  const fechaTabla = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleDateString('es-AR'); };
-  const tablaTxt = (x) => (x ? `${x.codigos} códigos${x.fecha ? ` (cargada el ${fechaTabla(x.fecha)})` : ''}` : 'sin cargar');
+  const tablaTxt = (x) => (x ? `${x.codigos} códigos${x.fecha ? ` (cargada el ${fechaCorta(x.fecha)})` : ''}` : 'sin cargar');
   renderChecks(panel, { heading: 'Chequeos de coherencia', items: [
     { ok: results.cierra, label: 'El asiento cierra (DEBE = HABER)',
       detail: `${fmtNum(results.totalDebe)} contra ${fmtNum(results.totalHaber)}` },

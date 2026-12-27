@@ -27,6 +27,25 @@ export function periodToShortLabel(period) {
   return nombre ? nombre.slice(0, 3).toLowerCase() : '';
 }
 
+const FECHA = { day: '2-digit', month: '2-digit', year: 'numeric' };
+
+/** Una fecha como se escribe en toda la app: '27/12/2026' (D-216). Lo que no es una fecha vuelve tal cual. */
+export function fechaCorta(fecha) {
+  if (!fecha) return '';
+  // Un día sin hora se da vuelta tal cual: leído como fecha es medianoche en UTC, que en Argentina es el día anterior.
+  if (/^\d{4}-\d{2}-\d{2}$/.test(fecha)) return fecha.split('-').reverse().join('/');
+  const d = new Date(fecha);
+  return Number.isNaN(d.getTime()) ? String(fecha ?? '') : d.toLocaleDateString('es-AR', FECHA);
+}
+
+/** Igual, con la hora: '27/12/2026, 08:46'. */
+export function fechaYHora(fecha) {
+  if (!fecha) return '';
+  const d = new Date(fecha);
+  return Number.isNaN(d.getTime()) ? String(fecha ?? '')
+    : d.toLocaleString('es-AR', { ...FECHA, hour: '2-digit', minute: '2-digit', hour12: false });
+}
+
 const MESES_CORTOS = [...MESES.map(m => m.slice(0, 3)), 'sept', 'set', 'setiembre'];
 const UN_MES = [...MESES, ...MESES_CORTOS].join('|').toLowerCase();
 // Un mes y un año pegados a otro número no son un mes: «02-12-2026» es el día en que se bajó y «11-2026_01» lleva la empresa.

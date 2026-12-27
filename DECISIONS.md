@@ -6649,6 +6649,8 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 8. **La foto del mar, sólo en la bienvenida.** El guion celeste, uno por pantalla, arriba del título principal. Los aros, sólo en pantallas vacías y en la tapa de la Guía, nunca detrás de una tabla.
 9. **El Excel que lee una persona lleva el logo y una línea con control, cliente y mes** (`js/exports/membrete.js`). El que lee un sistema, el que va a Finanzas y el que copia el formato de un reporte, no.
 10. **Al lado del importe de Control de Netos va el neto de los últimos seis meses,** si se corrieron en ese navegador. Un mes sin dato deja el lugar vacío, no un cero.
+11. **Las fechas se escriben 27/12/2026** (`fechaCorta` y `fechaYHora` de `js/utils/dates.js`) **y los importes de una tabla van enteros,** nunca «1,2 M».
+12. **La fila que se abre se pinta al pasar el mouse, y no se mueve.** (11 y 12: sumadas por Guille el mismo día, con hya-brand.)
 
 **Lo que se resigna:** el que arma una tabla dinámica o una fórmula sobre esos Excel encuentra los encabezados dos filas más abajo. La historia del neto no se ve en el celular y sólo está en Control de Netos.
 

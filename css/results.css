@@ -1191,7 +1191,7 @@ table.rb-grid.rb-grid--stick2 thead tr.rb-rubro__bands > th:first-child {
   font-family: var(--font-tool);
 }
 /* El hover NO usa `transform`: movería la lista entera abajo del mouse (el otro
-   bug ya pagado). Cambian el borde y la sombra, y nada más. */
+   bug ya pagado). Cambian el borde, la sombra y el fondo del renglón que la abre. */
 .ficha:hover { border-color: var(--celeste-border); box-shadow: var(--sh-ficha-hover); }
 .ficha[open] { border-color: var(--celeste-border); box-shadow: var(--sh-ficha-hover); }
 
@@ -1203,6 +1203,7 @@ table.rb-grid.rb-grid--stick2 thead tr.rb-rubro__bands > th:first-child {
   gap: var(--sp-3);
   padding: var(--sp-3);
 }
+.ficha__head:hover { background: var(--color-bg); border-radius: var(--radius-md); }
 .ficha__head::-webkit-details-marker { display: none; }
 .ficha__head::marker { content: none; }
 
@@ -1423,6 +1424,15 @@ table.rb-grid.rb-grid--stick2 thead tr.rb-rubro__bands > th:first-child {
   align-items: center;
   gap: var(--sp-3);
   list-style: none;
+}
+/* --color-bg y no --color-bg-subtle: con el más oscuro el importe en rojo baja de 4,5:1. */
+.netos-ficha__head:hover { background: var(--color-bg); }
+/* Las etiquetas roja y celeste son traslúcidas: sobre la fila pintada bajan a 4,3:1. Quedan como con la fila quieta. */
+:is(.ficha__head, .netos-ficha__head):hover :is(.ficha__badge--error, .netos-tag--error) {
+  background: linear-gradient(var(--error-bg), var(--error-bg)), var(--color-surface);
+}
+:is(.ficha__head, .netos-ficha__head):hover :is(.ficha__badge--info, .ficha__mark--info, .netos-pill--info, .netos-ficha__empresa) {
+  background: linear-gradient(var(--celeste-dim), var(--celeste-dim)), var(--color-surface);
 }
 .netos-ficha__head::-webkit-details-marker { display: none; }
 

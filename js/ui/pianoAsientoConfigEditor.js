@@ -15,6 +15,7 @@
 // Vive en js/ui/ y no en el módulo del control porque es pantalla, no cálculo
 // (mismo criterio que contaDesglosadaConfigEditor.js).
 
+import { fechaCorta } from '../utils/dates.js';
 import { readMaestroAxton } from '../parsers/axtonMaestroParser.js';
 import { mensajeError } from '../utils/mensajeError.js';
 
@@ -105,11 +106,6 @@ export function renderPianoAsientoConfigEditor(container, opts = {}) {
   }
 
   dibujar(openByDefault);
-}
-
-function fechaCorta(iso) {
-  const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? String(iso) : d.toLocaleDateString('es-AR');
 }
 
 function esc(str) {
