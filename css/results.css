@@ -985,7 +985,17 @@ table.rb-grid thead tr:first-child > [colspan]:not([colspan="1"]):first-child {
   table.rb-grid.rb-grid--stick2 tfoot > tr > [colspan]:not([colspan="1"]):first-child { left: auto; box-shadow: none; }
   table.rb-grid.rb-grid--stick2 thead tr > th.rb-grid__stick-2 { z-index: 3; }
   table.rb-grid.rb-grid--stick2 tbody > tr > :nth-child(2) { position: static; }
+  /* «TOTAL de la selección — 6 legajos» en un renglón le daba su ancho a la columna del legajo, que queda fija y tapaba los importes. */
+  table.rb-grid tfoot > tr > td.rb-total__label { min-width: 104px; padding-inline: 8px; white-space: normal; }
 }
+/* Ampliada ocupa la pantalla de verdad: con la barra de arriba a la vista, el botón para salir quedaba tapado.
+   Y mide lo que mida la tabla: con pocas filas dejaba un hueco hasta abajo. */
+.rb-grid-wrap--full { bottom: auto; max-height: calc(100dvh - 2 * var(--sp-4) - 40px); }
+body.has-rb-grid-full :is(.app-header, .results-tabsbar) { display: none; }
+.rb-grid-wrap--full { box-shadow: 0 0 0 100vmax var(--color-bg); }
+/* Con una sola columna fija, el rótulo del TOTAL y su banda van arriba de los importes que les pasan por debajo. */
+table.rb-grid.rb-grid--stick1 tfoot > tr > td.rb-total__label { z-index: 3; }
+table.rb-grid.rb-grid--stick1 thead tr:first-child > [colspan="1"]:first-child { z-index: 5; }
 
 /* El encabezado y el TOTAL quedan fijos con las filas pasando por debajo: el
    tinte va sobre fondo opaco, si no se leían los importes a través. */
@@ -1932,10 +1942,16 @@ button.rva-drill:focus-visible { color: var(--celeste); text-decoration-style: s
 .revision__nota textarea { display: block; width: 100%; box-sizing: border-box; margin-top: var(--sp-1); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--color-surface); color: var(--ink); font: inherit; font-weight: var(--fw-regular); resize: vertical; }
 .revision__opciones { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--sp-2); }
 .revision__opciones button { display: flex; align-items: center; gap: var(--sp-2); min-height: 44px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--color-surface); color: var(--ink); font: inherit; font-size: 13px; font-weight: var(--fw-semibold); text-align: left; cursor: pointer; }
-.revision__opciones button:hover { border-color: var(--celeste); }
+/* Al tocar, el celular deja puesto el «pasar por arriba»: la opción que cae ahí parecía elegida. */
+@media (hover: hover) { .revision__opciones button:hover { border-color: var(--celeste); } }
 .revision__opciones button[aria-pressed="true"] { border-color: var(--celeste); box-shadow: inset 0 0 0 1px var(--celeste); }
 .revision kbd { display: inline-grid; place-items: center; min-width: 20px; height: 20px; border: 1px solid var(--line); border-radius: 5px; font-family: inherit; font-size: 12px; font-weight: var(--fw-bold); color: var(--t2); }
 .revision .btn kbd { border-color: currentColor; color: inherit; }
+.revision__completo { margin: 0 0 var(--sp-2); font-size: 13px; color: var(--t2); }
+.revision__completo summary { cursor: pointer; }
+.revision__completo p { margin: var(--sp-1) 0 0; line-height: 1.5; }
+.revision__bloque { margin: 0 0 var(--sp-2); padding: var(--sp-2) var(--sp-3); border-radius: var(--radius-md); background: var(--color-bg-subtle); font-size: 13px; color: var(--ink); }
+.revision__todo { margin: var(--sp-3) 0 0; }
 .revision__grupo h5 { margin: var(--sp-4) 0 var(--sp-1); font-size: 13px; font-weight: var(--fw-bold); color: var(--ink); }
 .revision__grupo ul { margin: 0; padding: 0; list-style: none; }
 .revision__grupo li { display: flex; justify-content: space-between; gap: var(--sp-3); padding: 7px 0; border-bottom: 1px solid var(--line-soft); font-size: 13px; }
@@ -1944,6 +1960,19 @@ button.rva-drill:focus-visible { color: var(--celeste); text-decoration-style: s
 .revision__grupo em { display: block; font-style: normal; color: var(--t2); }
 .revision__pie { margin: var(--sp-4) 0 0; font-size: 12px; line-height: 1.5; color: var(--t2); }
 @media (prefers-reduced-motion: reduce) { .revision__barra i { transition: none; } }
+/* En el celular la tabla de casos no se corre para el costado: cada fila es una ficha con el nombre de la columna al lado. */
+@media (max-width: 600px) {
+  .revision__titulo { font-size: 17px; }
+  .revision__todo .btn { width: 100%; justify-content: center; min-height: 44px; }
+  .motivos__tabla thead { display: none; }
+  .motivos__tabla :is(tbody, tfoot, tr) { display: block; }
+  .motivos__tabla tr { padding: var(--sp-2) 12px; border-bottom: 1px solid var(--line-soft); }
+  .motivos__tabla tfoot tr { border-bottom: 0; border-top: 2px solid var(--line); }
+  .motivos__tabla :is(tbody, tfoot) td { display: flex; justify-content: space-between; gap: var(--sp-3); padding: 3px 0; border: 0; text-align: right; }
+  .motivos__tabla td[data-th]::before { content: attr(data-th); flex: none; max-width: 50%; text-align: left; font-weight: var(--fw-semibold); color: var(--t2); }
+  .motivos__tabla td:empty { display: none; }
+  .motivos__tabla td.motivos__detalle { display: block; min-width: 0; text-align: left; }
+}
 
 /* ── Avisos que el liquidador puede aceptar (js/ui/avisosAceptados.js) ── */
 .aceptar:focus { outline: none; }

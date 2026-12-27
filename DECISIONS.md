@@ -6653,3 +6653,13 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 12. **La fila que se abre se pinta al pasar el mouse, y no se mueve.** (11 y 12: sumadas por Guille el mismo día, con hya-brand.)
 
 **Lo que se resigna:** el que arma una tabla dinámica o una fórmula sobre esos Excel encuentra los encabezados dos filas más abajo. La historia del neto no se ve en el celular y sólo está en Control de Netos.
+
+## D-217 — Una respuesta para el control entero
+
+**Fecha:** 27/12/2026 · **Decidió:** Guille («en una nómina de 500 empleados puede ser eterno… tiene que poder ser por bloque la decisión»). Amplía D-139.
+
+- **Alcanza a lo que queda por ver de ese control,** motivos, casos sueltos y avisos que no son de un legajo. Lo ya respondido no se toca. Antes de elegir, dice cuántas decisiones y cuántos legajos son.
+- **Se guarda una decisión por ítem,** igual que si se hubieran respondido de a uno: el Excel, el conteo y el recuerdo entre corridas no cambian. Una nota a medio escribir en otro caso del control queda en ese caso.
+- **Dar un control por bueno no cambia su color ni su conteo** (D-139).
+- **No pide confirmación:** «Deshacer» lo vuelve atrás entero, mientras no se cierre el modo revisión.
+- **El título corto es sólo de pantalla:** lo guardado y el Excel llevan el texto completo, así que lo respondido antes sigue valiendo.

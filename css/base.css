@@ -393,6 +393,24 @@ img { max-width: 100%; height: auto; display: block; }
   .app-header .btn { padding: 5px 10px; font-size: 12px; min-height: 0; }
   .app-header__nav .btn { display: block; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .app-header .privacy-link { padding-inline: 0; }
+  .app-header .guide-link[title] { padding: 5px 10px; }
+  .app-header__largo { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  /* Con un cliente adentro son dos renglones: volver, el cliente y el tema arriba; los botones abajo. */
+  .app-header__nav:not(:empty) .btn { max-width: 24px; padding: 5px 0 5px 5px; text-overflow: clip; }
+  .app-header__nav:not(:empty) + .app-header__context { flex: 1 1 calc(100% - 130px); }
+  .app-header:has(.app-header__nav:not(:empty)) :is(.app-header__tools, .app-header__primary, .app-header__hint, .privacy-link, .guide-link) { order: 1; }
+  .app-header:has(.app-header__nav:not(:empty)) .privacy-link { padding: 0; line-height: 1.15; text-align: left; white-space: normal; }
+  .app-header:has(.app-header__nav:not(:empty)) .privacy-link__short { width: 62px; }
+  .app-header:has(.app-header__nav:not(:empty)) :is(.app-header__tools, .app-header__primary) .btn { padding-inline: 8px; }
+  .app-header:has(.app-header__nav:not(:empty)) .app-header__primary .btn .ico { display: none; }
+  .app-header:has(.app-header__nav:not(:empty)) .guide-link[title] { padding-inline: 8px; }
+  /* El período va debajo del cliente: al lado, un nombre largo lo sacaba de la pantalla. */
+  .app-header .results-header-ctx { flex: 1; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: var(--sp-2); row-gap: 0; }
+  .app-header .results-header-ctx > .status-dot, .app-header .results-header-ctx__help { grid-row: 1 / 3; }
+  .app-header .results-header-ctx .app-header__client { grid-column: 2; max-width: none; line-height: 1.2; }
+  .app-header .results-header-ctx .app-header__meta { grid-column: 2; grid-row: 2; font-size: 12px; line-height: 1.2; }
+  .app-header .results-header-ctx__help { grid-column: 3; }
+  .app-header .results-header-ctx__verdict { display: none; }
 }
 
 /* ── Hint de "qué falta" al lado de la primaria (regla 2) ──────── */

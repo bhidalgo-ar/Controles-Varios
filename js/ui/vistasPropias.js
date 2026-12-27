@@ -110,7 +110,7 @@ function renderFranja(host, f, { onCaso, onGuardarCorte }) {
     svg.setAttribute('viewBox', `0 0 ${W} 150`);
     svg.setAttribute('aria-label', `Variación del neto de ${f.puntos.length} legajos. ${marcados.size} pasan el corte de ${pct(corte)}.`);
     svg.innerHTML = `<rect x="${X(-corte)}" y="6" width="${X(corte) - X(-corte)}" height="120" rx="6" class="franja__banda"/>`
-      + [-100, -50, 0, 50, 100].map(v => `<text x="${X(v)}" y="144" text-anchor="${v === -100 ? 'start' : v === 100 ? 'end' : 'middle'}">${Math.abs(v) === 100 ? (v < 0 ? '−100 % o menos' : '100 % o más') : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)} %`}</text>`).join('')
+      + (W < 480 ? [-100, 0, 100] : [-100, -50, 0, 50, 100]).map(v => `<text x="${X(v)}" y="144" text-anchor="${v === -100 ? 'start' : v === 100 ? 'end' : 'middle'}">${Math.abs(v) === 100 ? (v < 0 ? '−100 % o menos' : '100 % o más') : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)} %`}</text>`).join('')
       + f.puntos.map((p, i) => ({ p, i })).sort((a, b) => marcados.has(a.p) - marcados.has(b.p)).map(({ p, i }) => {
         const on = marcados.has(p), y = alto(p, i);
         return `<circle cx="${X(p.v)}" cy="${y}" r="${on ? 5 : 3.5}" class="franja__p${on ? ' franja__p--on' : ''}" data-caso="${esc(p.id)}"><title>${esc(`${p.id}

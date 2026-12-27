@@ -56,6 +56,8 @@ export function tablaDeCasosHtml(casos, { lados, unidad, conConcepto, visibles, 
   const dif = difDeCaso;
   // Días y pesos no se suman entre conceptos distintos: el total sólo va cuando todos miden lo mismo.
   const conTotal = conValores && !conConcepto;
+  // En el celular cada fila se lee como una ficha: el nombre de la columna va al lado del dato (css/results.css).
+  const th = { quien: mayuscula(unidad.one), a: encabezado(lados.a), b: encabezado(lados.b) };
   const textos = 1 + (conNombre ? 1 : 0) + (conConcepto ? 1 : 0) + (conCaso ? 1 : 0);
 
   return `
@@ -70,17 +72,17 @@ export function tablaDeCasosHtml(casos, { lados, unidad, conConcepto, visibles, 
       </tr></thead>
       <tbody>${casos.slice(0, visibles).map(c => `
         <tr>
-          <td>${conLink ? `<button type="button" class="motivos__caso" data-caso="${esc(c.id)}">${esc(c.id)}</button>` : esc(c.id)}</td>
-          ${conNombre ? `<td>${esc(c.nombre || '—')}</td>` : ''}
-          ${conConcepto ? `<td>${esc(c.concepto || '—')}</td>` : ''}
+          <td data-th="${esc(th.quien)}">${conLink ? `<button type="button" class="motivos__caso" data-caso="${esc(c.id)}">${esc(c.id)}</button>` : esc(c.id)}</td>
+          ${conNombre ? `<td data-th="Nombre">${esc(c.nombre || '—')}</td>` : ''}
+          ${conConcepto ? `<td data-th="Concepto">${esc(c.concepto || '—')}</td>` : ''}
           ${conCaso ? `<td class="motivos__detalle">${esc(c.detalle || (c.caso ? mayuscula(c.caso) : '—'))}</td>` : ''}
-          ${conValores ? `<td class="num">${monto(c.a)}</td><td class="num">${monto(c.b)}</td><td class="num motivos__dif">${dif(c) === null ? '—' : esc(conSigno(dif(c)))}</td>` : ''}
+          ${conValores ? `<td class="num" data-th="${esc(th.a)}">${monto(c.a)}</td><td class="num" data-th="${esc(th.b)}">${monto(c.b)}</td><td class="num motivos__dif" data-th="Diferencia">${dif(c) === null ? '—' : esc(conSigno(dif(c)))}</td>` : ''}
         </tr>`).join('')}
       </tbody>
       <tfoot><tr>
         <td colspan="${textos}">Total · ${ent(casos.length)} ${casos.length === 1 ? 'fila' : 'filas'}</td>
         ${conValores ? (conTotal
-          ? `<td class="num">${monto(suma(c => c.a))}</td><td class="num">${monto(suma(c => c.b))}</td><td class="num">${suma(dif) === null ? '—' : esc(conSigno(suma(dif)))}</td>`
+          ? `<td class="num" data-th="${esc(th.a)}">${monto(suma(c => c.a))}</td><td class="num" data-th="${esc(th.b)}">${monto(suma(c => c.b))}</td><td class="num" data-th="Diferencia">${suma(dif) === null ? '—' : esc(conSigno(suma(dif)))}</td>`
           : '<td colspan="3"></td>') : ''}
       </tr></tfoot>
     </table>

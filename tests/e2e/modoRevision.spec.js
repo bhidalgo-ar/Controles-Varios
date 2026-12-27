@@ -135,3 +135,55 @@ test('si la corrida se marcó como revisada en otra pestaña, no guarda y lo dic
   await expect(page.locator('[data-nota]')).toHaveValue('mi nota');
   expect(await decisiones(page)).toBeUndefined();
 });
+
+test('se responde el control entero de una vez, sin pisar lo ya respondido, y se deshace entero', async ({ page }) => {
+  await page.goto('/');
+  await page.goto(await guardarCorridaBrutos(page));
+  await boton(page).click();
+  const caja = page.locator('.revision');
+  await caja.locator('[data-opcion="corregir"]').click();
+  await expect(caja.locator('.rsm-card__title')).toHaveText('Decisión 2 de 5');
+  await caja.locator('[data-nota]').fill('paritaria');
+  await expect(caja.locator('[data-bloque]')).toHaveText('Responder todo el control (quedan 4)');
+  await caja.locator('[data-bloque]').click();
+  await expect(caja.locator('.revision__bloque')).toContainText('4 decisiones, 9 legajos');
+  await expect(caja.locator('[data-nota]')).toHaveValue('paritaria');
+
+  // Escape vuelve a responder de a uno, sin cerrar.
+  await page.keyboard.press('Escape');
+  await expect(caja.locator('[data-bloque]')).toHaveText('Responder todo el control (quedan 4)');
+  await caja.locator('[data-bloque]').click();
+  await caja.locator('[data-opcion="bien"]').click();
+  await expect(caja.locator('.revision__titulo')).toHaveText('Terminaste: 5 decisiones y ninguna pendiente.');
+  expect((await decisiones(page)).map(d => [d.opcion, d.nota])).toEqual([['corregir', ''], ...Array(4).fill(['bien', 'paritaria'])]);
+
+  await caja.locator('[data-deshacer]').click();
+  await expect(caja.locator('.rsm-card__title')).toHaveText('Decisión 2 de 5');
+  await expect(caja.locator('[data-nota]')).toHaveValue('paritaria');
+  expect((await decisiones(page)).map(d => d.opcion)).toEqual(['corregir']);
+
+  // Dejar el control para después no lo da por resuelto, y al repasarlo se puede volver a responder entero.
+  await caja.locator('[data-bloque]').click();
+  await caja.locator('[data-opcion="despues"]').click();
+  await expect(caja.locator('.revision__titulo')).toHaveText('Quedan 4 sin resolver.');
+  await caja.locator('[data-repasar]').click();
+  await expect(caja.locator('[data-bloque]')).toHaveText('Responder todo el control (quedan 4)');
+});
+
+test.describe('en el celular', () => {
+  test.use({ viewport: { width: 360, height: 740 } });
+  test('la barra ocupa dos renglones, el caso no se corre de costado y de la planilla ampliada se puede salir', async ({ page }) => {
+    await page.goto('/');
+    await page.goto(await guardarCorridaBrutos(page));
+    await boton(page).click();
+    await expect(page.locator('.revision')).toBeVisible();
+    expect(await page.locator('.app-header').evaluate(e => e.offsetHeight)).toBeLessThan(125);
+    await expect(page.locator('#js-privacy-btn')).toBeVisible();
+    expect(await page.locator('.revision .motivos__scroll').evaluate(e => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(1);
+    await page.locator('.revision [data-detalle]').click();
+    await page.locator('.js-rb-expand:visible').first().click();
+    const salir = page.locator('.js-rb-expand[aria-pressed="true"]');
+    await salir.click();
+    await expect(salir).toHaveCount(0);
+  });
+});

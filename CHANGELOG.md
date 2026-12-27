@@ -14,6 +14,17 @@ Ningún cálculo cambia (D-216, puntos 11 y 12).
 - **Fechas:** todas como 27/12/2026. Antes convivían «27 de dic de 2026» y «2026-12-01».
 - **Filas:** la que se abre se pinta al pasar el mouse; las de elegir controles ya no se mueven.
 
+### feat(ui): un control entero se responde de una vez, y arreglos en el celular — 2026-12-27
+
+Ningún cálculo cambia (D-217).
+
+- **Modo revisión:** «Responder todo el control» da la misma respuesta y la misma nota a todo lo que queda de ese control. No pisa lo ya respondido y «Deshacer» lo vuelve atrás entero.
+- **Modo revisión:** un aviso largo se titula corto, y el texto completo queda plegado abajo.
+- **Inicio:** «Subir el paquete» está siempre a la vista en la fila del cliente, no sólo en el menú ⋯.
+- **Celular:** la barra de arriba ocupa dos renglones, los casos se leen como fichas sin correr la tabla, y el legajo ya no tapa la planilla.
+- **fix:** de la planilla ampliada no se podía salir: la barra de arriba tapaba el botón. Con pocas filas ya no deja un hueco.
+- **fix:** en Variación de netos los porcentajes del gráfico se encimaban en el celular.
+
 ### feat(ui): dieciséis ideas de pantalla y marca — 2026-12-27
 
 Ningún cálculo cambia (D-216).
