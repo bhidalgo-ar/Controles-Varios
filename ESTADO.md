@@ -16,6 +16,12 @@
 - Próximo paso: subir los archivos que faltan (§10 terdecies), que Willy conteste las preguntas y que un analista corra su mes en pantalla, en la red de la oficina.
 - Detalle: D-140 a D-145, D-167, D-169, D-170, `docs/pruebas-pendientes.md` §10 sexies a §10 terdecies.
 
+## Responder un control entero y uso en el celular (27/12) — en la app; falta que Guille lo pruebe en su celular
+- Qué es: una respuesta para todo lo que queda de un control, títulos cortos, «Subir el paquete» a la vista y las pantallas de resultados en el celular (D-217).
+- Punto: probado con datos inventados en tamaño celular y escritorio.
+- Próximo paso: que Guille lo use con una corrida real en su celular.
+- Detalle: D-217.
+
 ## Subir archivos más fácil (26/12) — el ZIP ya se lee en la app; falta que Guille apruebe el recorrido nuevo
 - Qué es: un ZIP entra con todo lo que trae y la barra para correr está siempre a la vista (D-215).
 - Punto: probado en tamaño celular con el paquete real de Piano 11/2026 comprimido. El recorrido «primero el cliente, después los archivos» está en un mockup, sin código.

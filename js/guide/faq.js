@@ -389,7 +389,7 @@ export const FAQ = [
     question: '¿Cómo reviso las diferencias de a una y dejo asentado qué hice con cada una?',
     answer: [
       'En los resultados, tocá «Empezar a revisar». Aparece una diferencia por vez y elegís: corregir en el sistema, está bien, preguntar al cliente o dejar para después. También con las teclas 1 a 4; la Z deshace.',
-      'Si muchos legajos tienen lo mismo, respondés una vez por todos. Antes de responder podés escribir una nota.',
+      'Si muchos legajos tienen lo mismo, respondés una vez por todos. Con «Responder todo el control», una sola respuesta va para todo lo que te queda de ese control: sirve para dejarlo para después o darlo por bueno entero. Lo que ya respondiste no cambia. Antes de responder podés escribir una nota.',
       'Todo queda guardado con la corrida: podés cerrar y seguir después. El Excel de «Exportar corrida» suma una hoja con las decisiones, sin nombres de empleados.',
       'Responder no cambia el resultado: una diferencia explicada se sigue viendo como diferencia. Si corregís y volvés a correr, la app te recuerda qué habías respondido, pero tenés que responder de nuevo.',
       'Con la corrida marcada como revisada las respuestas no se pueden cambiar: volvela a borrador.',

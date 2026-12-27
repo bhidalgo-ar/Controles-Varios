@@ -151,6 +151,28 @@ export function conDecision(decisiones, item, opcion, nota = '', at = new Date()
   return opcion ? [...resto, { controlId: item.controlId, claves: [...item.claves], opcion, nota: nota.trim(), at }] : resto;
 }
 
+/**
+ * La misma respuesta para varios ítems de una vez. Queda una decisión por ítem, igual que si se hubieran respondido de a
+ * uno: se exportan, se cambian y se cuentan de la misma forma.
+ * @param {(item:object) => string} notaDe
+ */
+export const conDecisiones = (decisiones, items, opcion, notaDe, at = new Date().toISOString()) =>
+  items.reduce((ds, i) => conDecision(ds, i, opcion, notaDe(i), at), decisiones || []);
+
+/** Hasta acá un aviso se lee como título. */
+const TITULO_MAX = 70;
+/**
+ * El título de un aviso que el control escribió como una frase entera: sin el nombre del control, que ya está arriba, sin lo
+ * que va entre paréntesis y, si sigue largo, hasta la última pausa que entra. Lo cortado termina en puntos suspensivos.
+ */
+export function tituloCorto(texto, control = '') {
+  const sinControl = control && texto.toLowerCase().startsWith(`${control.toLowerCase()}: `) ? texto.slice(control.length + 2) : texto;
+  const limpio = sinControl.replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').trim();
+  const pausas = [...limpio.slice(0, TITULO_MAX).matchAll(/[.,;:] /g)].map(m => m.index).filter(n => n >= 15);
+  const corto = limpio.length <= TITULO_MAX ? limpio.replace(/\.$/, '') : pausas.length ? `${limpio.slice(0, pausas.at(-1))}…` : limpio;
+  return corto.charAt(0).toUpperCase() + corto.slice(1);
+}
+
 /** Las que se exportan: una fila por ítem decidido, sin el nombre del empleado. */
 export function filasDeDecisiones(cola, decisiones) {
   const estado = decidido(cola, decisiones);

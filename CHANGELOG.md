@@ -7,6 +7,17 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(ui): un control entero se responde de una vez, y arreglos en el celular — 2026-12-27
+
+Ningún cálculo cambia (D-217).
+
+- **Modo revisión:** «Responder todo el control» da la misma respuesta y la misma nota a todo lo que queda de ese control. No pisa lo ya respondido y «Deshacer» lo vuelve atrás entero.
+- **Modo revisión:** un aviso largo se titula corto, y el texto completo queda plegado abajo.
+- **Inicio:** «Subir el paquete» está siempre a la vista en la fila del cliente, no sólo en el menú ⋯.
+- **Celular:** la barra de arriba ocupa dos renglones, los casos se leen como fichas sin correr la tabla, y el legajo ya no tapa la planilla.
+- **fix:** de la planilla ampliada no se podía salir: la barra de arriba tapaba el botón. Con pocas filas ya no deja un hueco.
+- **fix:** en Variación de netos los porcentajes del gráfico se encimaban en el celular.
+
 ### feat(ui): dieciséis ideas de pantalla y marca — 2026-12-27
 
 Ningún cálculo cambia (D-216).
