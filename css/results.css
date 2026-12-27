@@ -1417,6 +1417,13 @@ table.rb-grid.rb-grid--stick2 thead tr.rb-rubro__bands > th:first-child {
 }
 /* --color-bg y no --color-bg-subtle: con el más oscuro el importe en rojo baja de 4,5:1. */
 .netos-ficha__head:hover { background: var(--color-bg); }
+/* Las etiquetas roja y celeste son traslúcidas: sobre la fila pintada bajan a 4,3:1. Quedan como con la fila quieta. */
+:is(.ficha__head, .netos-ficha__head):hover :is(.ficha__badge--error, .netos-tag--error) {
+  background: linear-gradient(var(--error-bg), var(--error-bg)), var(--color-surface);
+}
+:is(.ficha__head, .netos-ficha__head):hover :is(.ficha__badge--info, .ficha__mark--info, .netos-pill--info, .netos-ficha__empresa) {
+  background: linear-gradient(var(--celeste-dim), var(--celeste-dim)), var(--color-surface);
+}
 .netos-ficha__head::-webkit-details-marker { display: none; }
 
 .netos-ficha__avatar {
