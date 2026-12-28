@@ -107,7 +107,7 @@ test.skip('Cruce por Agrupadores: configurar un agrupador, cargar Nómina + Resu
   await page.click('#js-execute-btn');
 
   // La corrida termina en la runbar y no navega sola: la tarjeta del control
-  // queda en verde con su duración y "Ver resultados →" abre los resultados.
+  // queda en verde con su duración y "Ver resultados" abre los resultados.
   await expect(page.locator('.run-card--done', { hasText: 'Cruce por Agrupadores' })).toBeVisible();
   await expect(page.locator('.runbar__title')).toContainText('Corrida completa en');
   await page.click('#js-run-results');

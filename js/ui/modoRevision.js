@@ -111,7 +111,7 @@ export function montarModoRevision(host, { cola, decisiones, previas = [], borra
         ${i.tipo === 'aparte' && titulo.length < i.titulo.length - 1 ? `<details class="revision__completo"><summary>Ver el texto completo</summary><p>${esc(i.titulo)}</p></details>` : ''}
         <p class="revision__pista">${esc(i.pista || ({ legajo: 'Este control no junta sus diferencias por motivo: se miran de a una.',
           control: 'Este control no dice a quiénes marcó: la respuesta vale para todas juntas.' }[i.tipo] || ''))}
-          <button type="button" class="rsm-link" data-detalle>Verlo en el detalle →</button></p>
+          <button type="button" class="rsm-link" data-detalle>Verlo en el detalle</button></p>
         ${vieja ? `<p class="revision__previa">En una corrida anterior de este mes, por esta misma diferencia, respondiste <strong>${esc(etiquetaDe(vieja.opcion))}</strong>${
           vieja.nota ? `: «${esc(vieja.nota)}»` : ''}.</p>` : ''}
         ${i.casos.length ? tablaDeCasosHtml(i.casos, { lados: i.lados || {}, unidad: unidades(i.unit), conConcepto, visibles }) : ''}

@@ -181,7 +181,6 @@ export async function renderControlsResults(root, runId, volver = null) {
       mountHeader(tier, verdictLine, exportItems);
       if (resultsRows.length > 0) { paintBoard(); montarAceptablesDelDetalle(); }
       tabsCtl?.setMeta(runMetaLabel({ createdAtLabel: createdAt, isQuickRun: false, isDefinitive }));
-      showToast(newValue ? 'Marcada como revisada' : 'Vuelta a borrador', 'success');
     } catch (err) {
       showToast(`No se pudo guardar el cambio. ${mensajeError(err)}`, 'danger');
     }
@@ -1311,8 +1310,8 @@ function verdictActionsHtml(ctx) {
   const only  = controlSummaries.length === 1 ? controlSummaries[0] : null;
 
   const detailLabel = nDiff > 0
-    ? `Ver ${unitNames(mainGroup.unit).fem ? 'las' : 'los'} ${unitNames(mainGroup.unit).many} →`
-    : 'Ver el detalle →';
+    ? `Ver ${unitNames(mainGroup.unit).fem ? 'las' : 'los'} ${unitNames(mainGroup.unit).many}`
+    : 'Ver el detalle';
 
   // El handler es el `[data-hero-detail]` que ya existe: cambia de solapa, abre
   // la ficha del control y la trae a la vista. En un run de varios controles no
@@ -2145,7 +2144,7 @@ function controlEnUnaLinea(c) {
         ? `<span class="rsm-estado__ctrl">${esc(c.ctrl.label)}<span class="rsm-estado__frase">${esc(headline || '')}</span></span>`
         : `<span class="rsm-estado__ctrl">${esc(c.ctrl.label)}</span>
       <span class="rsm-estado__cuenta">${esc(`0 de ${fmtUnitCount(unitsTotal, unit)}`)}</span>`}
-      <button type="button" class="rsm-link" data-hero-detail="${esc(c.row.controlId)}">Ver detalle →</button>
+      <button type="button" class="rsm-link" data-hero-detail="${esc(c.row.controlId)}">Ver detalle</button>
     </li>`;
 }
 
@@ -2228,10 +2227,10 @@ function buildCtrlCardHtml(item, index, prevTierByControlId, reduceMotion, opts 
   }
 
   const names = unitNames(summary.unit);
-  const linkText = tier === 'info' || tier === 'unchecked' ? 'Ver detalle →'
-                 : nDiff === 0 ? 'Ver detalle →'
-                 : nDiff === 1 ? 'Ver la diferencia →'
-                 : `Ver ${names.fem ? 'las' : 'los'} ${names.many} →`;
+  const linkText = tier === 'info' || tier === 'unchecked' ? 'Ver detalle'
+                 : nDiff === 0 ? 'Ver detalle'
+                 : nDiff === 1 ? 'Ver la diferencia'
+                 : `Ver ${names.fem ? 'las' : 'los'} ${names.many}`;
 
   const history = buildHistorySeries(item, historyByControlId, period, thresholdPct);
   const trend = trendLabel(history);

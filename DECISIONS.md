@@ -6651,6 +6651,8 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 10. **Al lado del importe de Control de Netos va el neto de los últimos seis meses,** si se corrieron en ese navegador. Un mes sin dato deja el lugar vacío, no un cero.
 11. **Las fechas se escriben 27/12/2026** (`fechaCorta` y `fechaYHora` de `js/utils/dates.js`) **y los importes de una tabla van enteros,** nunca «1,2 M».
 12. **La fila que se abre se pinta al pasar el mouse, y no se mueve.** (11 y 12: sumadas por Guille el mismo día, con hya-brand.)
+13. **El botón de avanzar va sin flecha** («Ver detalle»); el de volver la conserva («← Volver»), porque ayuda a encontrar la salida.
+14. **Sin cartel para lo obvio:** si el cambio ya se ve en la pantalla, no sale un cartel de éxito. Queda para lo que no se ve, como una descarga o algo copiado. (13 y 14: Guille, 28/12/2026.)
 
 **Lo que se resigna:** el que arma una tabla dinámica o una fórmula sobre esos Excel encuentra los encabezados dos filas más abajo. La historia del neto no se ve en el celular y sólo está en Control de Netos.
 

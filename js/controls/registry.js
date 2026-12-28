@@ -77,7 +77,7 @@
 //                                       exporta ni los toca uno que se importa
 //                                       (js/seed/camposPersonales.js).
 //                       affectsNav    — al cambiar, redibuja la barra del wizard
-//                                       (lo que habilita "Siguiente →" depende de él)
+//                                       (lo que habilita "Siguiente" depende de él)
 //                       readOnly      — la lee pero no la guarda. Es el caso de
 //                                       rend_vs_asiento con la agrupación de
 //                                       conceptos: la usa, pero quien la edita y la
@@ -102,7 +102,7 @@
 //                                       lateral, en criollo.
 //   blockers(state) — OPCIONAL. Lo que todavía impide ejecutar, con el motivo:
 //                     `[{ kind: 'concepto'|'dato', label, detail?, count }]`. Con
-//                     algún motivo, "Siguiente →" queda deshabilitado y los
+//                     algún motivo, "Siguiente" queda deshabilitado y los
 //                     motivos salen en la barra y en "Para ejecutar te falta". Es
 //                     para lo que depende de una decisión del Paso 2 que el
 //                     archivo solo no resuelve (el GTN de GSMA: un concepto del

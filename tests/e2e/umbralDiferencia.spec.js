@@ -43,7 +43,13 @@ test('el monto de diferencia se edita en el panel y queda guardado en el cliente
 
   await campo.fill('100');
   await campo.blur();
-  await expect(page.locator('.toast')).toContainText('$ 100,00');
+  // El campo ya muestra el monto: no sale un cartel de éxito (D-216).
+  await expect(campo).toHaveValue('100,00');
+  await expect.poll(() => page.evaluate(async () => {
+    const { getClients } = await import('/js/db.js');
+    return (await getClients()).find(c => c.name === 'Umbral E2E')?.diffTolerance;
+  })).toBe(100);
+  await expect(page.locator('.toast--success')).toHaveCount(0);
 
   // Vuelve a entrar al wizard desde cero: el monto quedó en el cliente.
   await page.goto('/');

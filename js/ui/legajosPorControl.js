@@ -154,7 +154,7 @@ export function renderLegajosPorControl(host, matriz, { unidad, periodo, onDetal
           return `<li>
             <div class="leg-panel__ctrl"><strong>${esc(c.ctrl.label)}</strong>${importe ? `<span>${esc(formatAmount(importe))}</span>` : ''}</div>
             ${motivo ? `<p>${esc(motivo.titulo)}.${motivo.otros > 0 ? esc(` Lo comparte${motivo.otros === 1 ? ' otro' : `n otros ${ent(motivo.otros)}`}.`) : ''}</p>` : ''}
-            <button type="button" class="rsm-link" data-ir="${esc(c.row.controlId)}">Ver en el Detalle →</button>
+            <button type="button" class="rsm-link" data-ir="${esc(c.row.controlId)}">Ver en el Detalle</button>
           </li>`;
         }).join('')}
       </ul>

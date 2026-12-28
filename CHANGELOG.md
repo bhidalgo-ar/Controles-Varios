@@ -7,6 +7,13 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(ui): botones de avanzar sin flecha y dos carteles menos — 2026-12-28
+
+Ningún cálculo cambia (D-216, puntos 13 y 14).
+
+- **Botones:** «Siguiente», «Ver detalle» y los demás de avanzar van sin flecha. «← Volver» la conserva.
+- **Carteles:** no sale más uno al marcar una corrida como revisada ni al cambiar «Diferencia a partir de»: el cambio ya se ve. Si no se pudo guardar, el aviso sale igual.
+
 ### feat(ui): las fechas de una sola forma y las filas que se abren se pintan — 2026-12-27
 
 Ningún cálculo cambia (D-216, puntos 11 y 12).

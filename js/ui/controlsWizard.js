@@ -401,7 +401,7 @@ const WIZARD_STEP_LABELS = ['Controles', 'Archivos', 'Ejecutar'];
 
 /**
  * Deja la barra superior mostrando en qué está la corrida: volver, cliente ·
- * período, los 3 pasos y la primaria "Siguiente →" con su hint de qué falta.
+ * período, los 3 pasos y la primaria "Siguiente" con su hint de qué falta.
  *
  * La primaria está acá y no al pie porque el botón de avance no puede quedar
  * fuera de vista (regla 1 del rediseño): la barra no scrollea nunca. Se
@@ -423,7 +423,7 @@ function syncWizardHeader(root, state) {
     hint: hint ? { text: hint, tone: 'warn' } : null,
     primary: isLast ? null : {
       id: 'js-next-btn',
-      label: 'Siguiente →',
+      label: 'Siguiente',
       disabled: !canNext,
       onClick: () => {
         if (canGoNext(state)) { state.step++; render(root, state); }
@@ -515,7 +515,7 @@ function render(root, state) {
 function renderWizardNav(root, state) {
   // Un archivo que termina de leerse después de irse no toca la pantalla nueva.
   if (leftScreen(state)) return;
-  // "Siguiente →" y el hint de qué falta viven en la barra superior desde el
+  // "Siguiente" y el hint de qué falta viven en la barra superior desde el
   // rediseño; acá abajo queda sólo el "← Anterior" y el atajo de teclado.
   syncWizardHeader(root, state);
 
@@ -588,7 +588,7 @@ function nextStepHint(state) {
  * te falta" del panel lateral y el hint de la barra superior— justamente para
  * que no puedan decir cosas distintas.
  *
- * **No decide nada:** quien habilita "Siguiente →" sigue siendo `canGoNext`, y
+ * **No decide nada:** quien habilita "Siguiente" sigue siendo `canGoNext`, y
  * esta lista es su espejo en palabras. Si alguna vez discrepan, la que manda es
  * `canGoNext`.
  *
@@ -1263,7 +1263,6 @@ function wireThresholdsSection(container, state) {
     state.client.diffTolerance = nuevo;
     try {
       await updateClient(state.client.id, { diffTolerance: nuevo });
-      showToast(`Diferencia a partir de ${formatTolerance(nuevo)}`, 'success');
     } catch (err) {
       showToast(`No se pudo guardar el monto. ${mensajeError(err)}`, 'danger');
     }
@@ -3312,7 +3311,7 @@ function renderRunBar(el, state, ui, root, { done, total }) {
       </div>
       <div class="runbar__actions">
         <button type="button" class="btn btn--secondary btn--sm" id="js-run-rerun">↺ Ejecutar controles de nuevo</button>
-        <button type="button" class="btn btn--secondary btn--sm" id="js-run-results">Ver resultados →</button>
+        <button type="button" class="btn btn--secondary btn--sm" id="js-run-results">Ver resultados</button>
       </div>
     </div>`;
   el.querySelector('#js-run-results').addEventListener('click', () => ui.onSeeResults?.());
@@ -3321,7 +3320,7 @@ function renderRunBar(el, state, ui, root, { done, total }) {
 
 /**
  * La barra superior durante la corrida: los pasos, en qué control va y una sola
- * acción — "Cancelar" mientras corre, "Ver resultados →" cuando terminó. Sin
+ * acción — "Cancelar" mientras corre, "Ver resultados" cuando terminó. Sin
  * "volver": el paso no puede cambiar abajo de una corrida en curso.
  */
 function syncRunHeader(state, ui, { done, total }) {
@@ -3350,7 +3349,7 @@ function syncRunHeader(state, ui, { done, total }) {
           onClick: ui.onCancel,
         }
       : ui.phase === 'done'
-        ? { id: 'js-run-results-header', label: 'Ver resultados →', onClick: () => ui.onSeeResults?.() }
+        ? { id: 'js-run-results-header', label: 'Ver resultados', onClick: () => ui.onSeeResults?.() }
         : null,
   });
 }

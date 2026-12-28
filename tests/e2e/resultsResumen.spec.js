@@ -13,7 +13,7 @@
 //      umbral REAL del semáforo — no contra un 2 % cableado.
 //   3. El control en rojo va primero y con borde de error — es el orden de
 //      presentación que hace que el analista mire lo que hay que mirar.
-//   4. "Ver los legajos →" lleva a la solapa Detalle **con el filtro puesto** (si el
+//   4. "Ver los legajos" lleva a la solapa Detalle **con el filtro puesto** (si el
 //      filtro no arranca, el analista cae en una tabla de 380 filas y tiene que
 //      volver a buscar los 19 que venía a ver).
 //   5. La banda rayada de "Sin identificar" está dibujada cuando la atribución
@@ -62,7 +62,7 @@ test('rojo: el control con diferencias va primero, con borde de error', async ({
   await expect(cards.nth(0)).toHaveClass(/results-ctrl-card--error/);
   await expect(cards.nth(0)).toContainText('23 de 514 legajos');
   await expect(cards.nth(0).locator('.results-ctrl-card__pct')).toHaveText('4,5 %');
-  await expect(cards.nth(0).locator('.rsm-link')).toHaveText('Ver los legajos →');
+  await expect(cards.nth(0).locator('.rsm-link')).toHaveText('Ver los legajos');
   // El que cerró no ocupa una tarjeta: va en la línea plegada de abajo.
   await expect(page.locator('.rsm-estado--plegado li')).toContainText('GS Pers');
 });
@@ -147,7 +147,7 @@ test('3b: el veredicto se comprime, aparece la tira de semáforos y los verdes v
   await expect(page.locator('[data-legajos-por-control="legajo"]')).toHaveCount(1);
 });
 
-test('"Ver los legajos →" cambia a la solapa Detalle CON el filtro puesto', async ({ page }) => {
+test('"Ver los legajos" cambia a la solapa Detalle CON el filtro puesto', async ({ page }) => {
   await page.goto(`${FIXTURE}?caso=rojo`);
 
   await expect(page.locator('#js-tab-resumen')).toBeVisible();

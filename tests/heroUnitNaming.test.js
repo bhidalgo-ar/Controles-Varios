@@ -86,7 +86,7 @@ function mkCtrl(controlId, label, unit, unitsTotal, unitsWithDiff, tier, extra =
   );
   assert('con diferencias: cuenta los centros de costo con diferencia',
     hero.html.includes('<strong>3</strong> de <strong>24</strong> centros de costo con diferencia')
-    && hero.html.includes('>Ver los centros de costo →</button>'));
+    && hero.html.includes('>Ver los centros de costo</button>'));
   assert('con diferencias: no dice "0 legajos con diferencia"',
     !hero.html.includes('legajos con diferencia') && !hero.html.includes('legajo con diferencia'));
   assert('con diferencias: sigue mostrando la diferencia total en pesos',
@@ -342,9 +342,9 @@ function mkCtrl(controlId, label, unit, unitsTotal, unitsWithDiff, tier, extra =
   assert('tarjeta femenina: concuerda ("18 cuentas contables evaluadas")',
     cards.includes('18 cuentas contables evaluadas'));
   assert('tarjeta sin diferencias: el link va al detalle, no a un conteo',
-    cards.includes('Ver detalle →'));
+    cards.includes('Ver detalle'));
   assert('tarjeta con diferencias: el link ofrece ir a las diferencias',
-    cards.includes('Ver la diferencia →') && cards.includes('Ver los '));
+    cards.includes('Ver la diferencia') && cards.includes('Ver los '));
   assert('tarjeta de Generar Reporte: no inventa unidades',
     cards.includes('Reporte generado'));
 }
