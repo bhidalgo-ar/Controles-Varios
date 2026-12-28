@@ -18,6 +18,7 @@ La app lee tres reportes de Axton que antes no reconocía (D-225).
   quedó a pagar a cada uno sea su neto. Cuando no lo es, dice qué concepto falta o sobra en el asiento.
 - **Un concepto que no coincide en nadie** sale una sola vez, como aviso: el sistema lo calcula con otros datos.
 - **Si se sube el asiento sin el detalle por concepto,** la app lo reconoce y dice cómo bajarlo.
+- **En «Controles»,** un nombre largo baja debajo del nombre y no del número. Si un legajo tiene más de un renglón, se aclara.
 
 ### feat(axton): Datos bancarios y Aportes con tope corren con menos archivos — 2026-12-28
 
