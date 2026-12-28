@@ -1,12 +1,13 @@
 // desdeLaAnterior.spec.js — Al correr de nuevo el mismo mes: corregidos, siguen y nuevos (D-136).
 import { test, expect } from '@playwright/test';
 import { guardarCorridaBrutos } from './helpers/corridaBrutos.js';
+import { abrirEnElResumen } from './helpers/solapaResumen.js';
 
 const SEGUNDA = { aumento: [], fijo: [20, 21, 22, 23], doceavo: [], suelto: [41, 63] };
 
 test('la primera corrida del mes no muestra la comparación', async ({ page }) => {
   await page.goto('/');
-  await page.goto(await guardarCorridaBrutos(page));
+  await abrirEnElResumen(page, await guardarCorridaBrutos(page));
   await expect(page.locator('.rsm-verdict')).toBeVisible();
   await expect(page.locator('.cambio')).toHaveCount(0);
 });
@@ -14,7 +15,7 @@ test('la primera corrida del mes no muestra la comparación', async ({ page }) =
 test('la segunda dice quién se corrigió, quién sigue y quién es nuevo', async ({ page }) => {
   await page.goto('/');
   const primera = await guardarCorridaBrutos(page);
-  await page.goto(await guardarCorridaBrutos(page, { casos: SEGUNDA }));
+  await abrirEnElResumen(page, await guardarCorridaBrutos(page, { casos: SEGUNDA }));
   const bloque = page.locator('.cambio');
   await expect(bloque.locator('.cambio__frase')).toContainText('Se corrigieron 13, siguen 5 y apareció 1 con una diferencia nueva. Quedan 6 para mirar.');
   await expect(bloque.locator('.cambio__lista').first()).toContainText('1063');

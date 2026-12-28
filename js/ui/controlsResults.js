@@ -1,6 +1,8 @@
 // controlsResults.js — Pantalla de resultados de un control run
 //
-// Dos solapas sobre la misma corrida:
+// Tres solapas sobre la misma corrida:
+//   Controles — lo primero que se ve (D-222): una línea por control y, al
+//             entrar, sus casos para responder. Ver js/ui/tablero.js.
 //   Resumen — el hero de veredicto (icono de estado + título + KPIs) y una
 //             tarjeta por control, errores primero. Responde "¿está bien?"
 //             de un vistazo.
@@ -57,6 +59,8 @@ import { montarModoRevision, cerrarModoRevision, textoDelBoton } from './modoRev
 import { avisosAceptables, conMarcas } from '../controls/aceptados.js';
 import { montarAvisosAceptables, enfocarAviso } from './avisosAceptados.js';
 import { mensajeError } from '../utils/mensajeError.js';
+import { montarTablero } from './tablero.js';
+import { GUIDE_CONTENT } from '../guide/content.js';
 
 // 'unchecked' = "Sin controlar" (D-118): el control no corrió o no pudo comparar a nadie. No es rojo ni aprobado.
 const TIER_RANK = { error: 0, unchecked: 1, warn: 2, ok: 3, info: 4 };
@@ -106,7 +110,8 @@ export async function renderControlsResults(root, runId, volver = null) {
   root.innerHTML = `
     <div id="js-results-tabs"></div>
     <div class="page-content" id="js-results-page">
-      <div id="js-tab-resumen" class="results-column">
+      <div id="js-tab-controles" class="results-column"></div>
+      <div id="js-tab-resumen" class="results-column" hidden>
         <div id="js-column-warnings"></div>
         <div id="js-hero"></div>
       </div>
@@ -117,6 +122,7 @@ export async function renderControlsResults(root, runId, volver = null) {
   `;
 
   const tabsEl     = root.querySelector('#js-results-tabs');
+  const controlesEl = root.querySelector('#js-tab-controles');
   const resumenEl  = root.querySelector('#js-tab-resumen');
   const detalleEl  = root.querySelector('#js-tab-detalle');
   const heroEl     = root.querySelector('#js-hero');
@@ -226,6 +232,7 @@ export async function renderControlsResults(root, runId, volver = null) {
         ${client ? `<a class="btn btn--primary" href="#/controls/${client.id}">Elegir controles</a>` : ''}
       </div>
     `;
+    resumenEl.hidden = false;
     detalleEl.remove();
     return;
   }
@@ -461,13 +468,14 @@ export async function renderControlsResults(root, runId, volver = null) {
 
   tabsCtl = renderResultsTabs(tabsEl, {
     tabs: [
+      { id: 'controles', label: 'Controles', panel: controlesEl },
       { id: 'resumen', label: 'Resumen', panel: resumenEl },
       { id: 'detalle', label: 'Detalle', panel: detalleEl },
     ],
     meta: runMetaLabel({ createdAtLabel: createdAt, isQuickRun: false, isDefinitive }),
     onChange: applyWidth,
   });
-  applyWidth('resumen');
+  applyWidth('controles');
 
   // Una tarjeta colapsable por control, repartidas por etapa y tema. Adentro de cada tema, errores primero.
   const etapas = montarEtapas(sectionsEl, controlSummaries);
@@ -546,6 +554,24 @@ export async function renderControlsResults(root, runId, volver = null) {
   }
   montarAceptablesDelDetalle();
 
+  const recordada = volver ? null : vistaRecordada(runId);
+  const conValor = (i) => [i.value ?? '', i.label].filter(t => t !== '').join(' ');
+  const tablero = montarTablero(controlesEl, {
+    controles: controlSummaries.map(c => {
+      const { alerts, notes } = controlCardText(c.ctrl, c.summary), esAviso = (i) => i.type === 'warning' || i.type === 'danger';
+      const mira = GUIDE_CONTENT[c.row.controlId]?.crosses.sentence || c.ctrl.description || '';
+      return { id: c.row.controlId, label: c.ctrl.label.replace(/ — Controlar$/, ''), mira: c.row.results?.sistema === 'axton' ? mira.replace(/\bMeta4\b/g, 'Axton') : mira, tier: c.tier, punto: TIER_DOT[c.tier], estado: estadoDe(c), summary: c.summary, results: c.row.results,
+        items: cola.filter(i => i.controlId === c.row.controlId), unidad: unitNames(c.summary.unit), resp: respuestasDe(c.row.controlId),
+        avisos: alerts.filter(esAviso).map(conValor), notas: [...alerts.filter(i => !esAviso(i)), ...notes].map(conValor) };
+    }),
+    avisosDeArchivos: warningsEl.children.length,
+    onDetalle: (controlId) => irAlDetalle(controlId),
+    onResumen: () => tabsCtl.setActive('resumen'),
+    onRevisada: () => toggleDefinitive(...lastHeaderArgs),
+    inicial: recordada?.tablero,
+  });
+  alResponder.add(tablero.pintar);
+
   // Las acciones del tablero, por DELEGACIÓN: el tablero se vuelve a pintar
   // cuando cambia el estado del run, y un listener colgado de cada botón se
   // perdería en ese repintado.
@@ -595,27 +621,28 @@ export async function renderControlsResults(root, runId, volver = null) {
   if (volver) {
     if (volver.etapa) etapas.mostrar(volver.etapa);
     volver.abiertos.forEach(id => { etapas.desplegar(id); openCtrlToggle(sectionsEl.querySelector(`[data-control-id="${CSS.escape(id)}"]`)); });
-    if (volver.enDetalle) tabsCtl.setActive('detalle');
+    tabsCtl.setActive(volver.enDetalle ? 'detalle' : 'resumen');
     enfocarAviso(volver.enDetalle ? sectionsEl.querySelector(`[data-aceptar-control="${CSS.escape(volver.controlId)}"]`) : heroEl.querySelector('[data-aceptar]'), volver.foco);
     document.scrollingElement.scrollTop = volver.scroll;
   }
 
   const tarjeta = (id) => sectionsEl.querySelector(`[data-control-id="${CSS.escape(id)}"]`);
-  const recordada = volver ? null : vistaRecordada(runId);
   if (recordada && root.isConnected) {
     for (const id of recordada.abiertos) { const card = tarjeta(id); if (card) { etapas.desplegar(id); openCtrlToggle(card); } }
     if (recordada.etapa) etapas.mostrar(recordada.etapa);
-    if (recordada.enDetalle) tabsCtl.setActive('detalle');
+    tabsCtl.setActive(recordada.solapa);
     for (const [id, barra] of Object.entries(recordada.barras)) { const card = tarjeta(id); if (card) ponerBarra(card, barra); }
     root.scrollTop = recordada.scroll;
   }
+  root.tableroDeLaCorrida = tablero.estado;
   if (!root.dataset.recuerda) {
     root.dataset.recuerda = '1';
     root.addEventListener('pantalla:salir', () => {
       const cards = [...root.querySelectorAll('#js-control-sections [data-control-id]')];
       if (!cards.length) return;
       recordarVista(runId, {
-        enDetalle: !root.querySelector('#js-tab-detalle').hidden,
+        solapa: root.querySelector('#js-results-tabs [aria-selected="true"]')?.dataset.tab,
+        tablero: root.tableroDeLaCorrida?.(),
         etapa: etapaALaVista(root),
         abiertos: cards.filter(c => c.querySelector('[data-ctrl-toggle]')?.getAttribute('aria-expanded') === 'true').map(c => c.dataset.controlId),
         scroll: root.scrollTop,

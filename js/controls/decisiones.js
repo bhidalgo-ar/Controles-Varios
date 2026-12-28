@@ -208,6 +208,18 @@ export function conRespuestaDeFila(decisiones, controlId, claves, opcion, at = n
   return opcion ? [...out.slice(0, -1), { ...out.at(-1), fila: true }] : out;
 }
 
+/**
+ * La misma respuesta para varias filas elegidas (`opcion` vacía la saca). Queda una decisión por fila, igual que si se
+ * hubieran respondido de a una, y cada una conserva la nota que tuviera.
+ */
+export function conRespuestaDeFilas(decisiones, controlId, filasDeClaves, opcion, at = new Date().toISOString()) {
+  const por = respuestasDe(decisiones, controlId);
+  const resto = conDecision(decisiones, { controlId, claves: filasDeClaves.flat() }, null);
+  if (!opcion) return resto;
+  const distintas = new Map(filasDeClaves.map(claves => [claves.join(), claves]));
+  return [...resto, ...[...distintas.values()].map(claves => ({ controlId, claves: [...claves], opcion, nota: por.get(claves[0])?.nota || '', at, fila: true }))];
+}
+
 /** Vuelve a poner lo que un ítem tenía respondido en otra lista, sin tocar el resto: es el «Deshacer» del modo revisión. */
 export function conLoDeAntes(decisiones, item, antes) {
   const mias = new Set(item.claves);

@@ -91,7 +91,7 @@ export function prepararCasos(results, columns, conocidas = new Set()) {
 const celda = (label, t, clase = '') => `<td class="num${clase}" data-th="${esc(label)}">${esc(t || '—')}</td>`;
 
 /** La cuenta completa de una fila: un renglón por grupo si las columnas se repiten, o un dato por renglón. */
-function cuentaHtml({ cols, cuadro, texto }, x) {
+export function cuentaHtml({ cols, cuadro, texto }, x) {
   const { f } = x;
   const renglones = (cs) => cs.filter(c => c.key !== 'caso').map(c => {
     const t = texto(c, f), dif = ES_DIF.test(c.key) && !vacio(t);

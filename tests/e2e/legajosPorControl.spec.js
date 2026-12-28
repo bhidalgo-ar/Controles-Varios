@@ -1,6 +1,7 @@
 // legajosPorControl.spec.js — Con varios controles: agrupados por estado, y cada legajo una sola vez con
 // un cuadradito por control (D-135). La corrida se arma con dos controles reales sobre los mismos legajos.
 import { test, expect } from '@playwright/test';
+import { abrirEnElResumen } from './helpers/solapaResumen.js';
 
 const guardarCorrida = (page) => page.evaluate(async () => {
   const db = await import('/js/db.js');
@@ -23,7 +24,7 @@ const guardarCorrida = (page) => page.evaluate(async () => {
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
-  await page.goto(await guardarCorrida(page));
+  await abrirEnElResumen(page, await guardarCorrida(page));
   await expect(page.locator('.legxctrl')).toBeVisible();
 });
 

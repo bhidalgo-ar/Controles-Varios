@@ -9,6 +9,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { test, expect } from '@playwright/test';
 import { carpetaPaquete } from './helpers/paqueteBanfield.js';
+import { irAlResumen } from './helpers/solapaResumen.js';
 
 async function crearCliente(page, nombre, code) {
   await page.goto('/');
@@ -183,6 +184,7 @@ test.describe('Paso 4 · «legajos con diferencia» cuenta cada legajo una vez',
     await soltarPaquete(page);
     await page.locator('.js-run').click();
     await expect(page).toHaveURL(/#\/control-results\/\d+/);
+    await irAlResumen(page);
     await expect(page.locator('.rsm-kpis').first()).toBeVisible();
     await expect(page.locator('.rsm-kpis').first()).toContainText(/legajos/i);
     expect(errores).toEqual([]);
@@ -250,6 +252,7 @@ test.describe('Paso 6 · los textos en idioma del analista', () => {
     await expect(carga).not.toContainText('(paquete Meta4)');
     await page.locator('.js-run').click();
     await expect(page).toHaveURL(/#\/control-results\/\d+/);
+    await irAlResumen(page);
     const resultados = page.locator('.rsm-board').first();
     await expect(resultados).toBeVisible();
     await expect(resultados).not.toContainText('(paquete Meta4)');

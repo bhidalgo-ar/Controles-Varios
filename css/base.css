@@ -375,6 +375,13 @@ img { max-width: 100%; height: auto; display: block; }
   .header-step { position: relative; }
   .header-step__connector { width: 14px; }
 }
+/* En una notebook, o con el zoom agrandado, los botones de resultados se dicen cortos: si no, tapaban el mes. */
+@media (max-width: 1300px) {
+  .app-header__largo { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
+@media (min-width: 961px) and (max-width: 1140px) {
+  .app-header:has(.results-header-ctx) .app-header__nav .btn { display: block; max-width: 26px; padding-inline: 6px 0; overflow: hidden; white-space: nowrap; text-overflow: clip; }
+}
 /* En una ventana angosta la barra baja a dos renglones en vez de encimarse. */
 @media (max-width: 960px) {
   .app-header { height: auto; min-height: var(--header-height); flex-wrap: wrap; padding-block: var(--sp-2); }
@@ -394,7 +401,6 @@ img { max-width: 100%; height: auto; display: block; }
   .app-header__nav .btn { display: block; max-width: 96px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .app-header .privacy-link { padding-inline: 0; }
   .app-header .guide-link[title] { padding: 5px 10px; }
-  .app-header__largo { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   /* Con un cliente adentro son dos renglones: volver, el cliente y el tema arriba; los botones abajo. */
   .app-header__nav:not(:empty) .btn { max-width: 24px; padding: 5px 0 5px 5px; text-overflow: clip; }
   .app-header__nav:not(:empty) + .app-header__context { flex: 1 1 calc(100% - 130px); }

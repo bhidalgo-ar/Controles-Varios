@@ -22,6 +22,13 @@
 
 ## Lo primero, en orden de riesgo
 
+**Solapa «Controles» (28/12, D-222).** Es lo que se abre al terminar una corrida. Probado con Geopagos 12/2026 y con datos inventados; falta con tu mes.
+
+- **La cuenta:** «Faltan resolver N casos» baja con cada respuesta y tiene que llegar a «Todos los casos están resueltos».
+- **Los totales** de cada control tienen que coincidir con los de tu liquidación. Si no hay totales, es que ese control no guardó a todos los que miró.
+- **Varios juntos:** filtrá un concepto o «del legajo … al …», elegí todos, respondé y mirá en «Ya resueltos» que sean ésos y ninguno más. «Deshacer» los devuelve.
+- **Lo que dio bien:** abrí un par de legajos de «Dieron bien» y comparalos con el recibo.
+
 **Pantallas y Excel con la marca (27/12, D-216).** Probado con datos inventados; falta con un mes real.
 
 - **Excel de un control** (Netos, Brutos, NR…): abrilo en Excel de escritorio. Arriba tienen que estar el logo y la línea con control, cliente y mes, y los

@@ -1717,6 +1717,8 @@ const UNIDAD = {
   m4p_cargas_familia: { unit: 'legajo', uno: 'legajo', muchos: 'legajos' },
   m4p_parametros_vigencia: { unit: 'parametro', uno: 'parámetro', muchos: 'parámetros' },
 };
+/** ¿Es uno de los controles de este archivo? Sus columnas salen de `columnasFiscal`. */
+export const esFiscal = (controlId) => controlId in UNIDAD;
 
 /** El 19 avisa sin frenar (criterio de Guille del 04/12/2026): su semáforo nunca pasa de amarillo. */
 const TECHO_AVISO = new Set(['m4p_parametros_vigencia']);

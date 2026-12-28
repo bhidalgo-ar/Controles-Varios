@@ -6711,3 +6711,16 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 - **El texto del control no se toca.** `js/controls/enCriollo.js` lo reconoce y lo dice corto; el original queda en «Cómo lo calculó el control». Cambiarlo haría perder lo ya respondido (D-139). Un texto marcado que ninguna regla reconoce frena los tests de ese control (`tests/helpers/legajosAlerta.js`); si llega igual a la pantalla, sale entero y se agrupa sin importes ni fechas.
 - **Responder una categoría no pisa lo que se respondió de a uno.** Un motivo con respuestas distintas, dadas legajo por legajo, cuenta como decidido y se exporta con un renglón por respuesta.
 - **El nombre** sale de los reportes de Axton. El paquete de Meta4 no lo trae y no se completa.
+
+## D-222 — Una corrida se abre en «Controles»: una línea por control, y adentro sus casos para responder juntos
+
+**Fecha:** 28/12/2026 · **Decidió:** Guille, entre cinco formas ya armadas; cómo se arma, Claude. Amplía D-139, D-219 y D-221.
+
+- **Por qué:** con D-221 publicado, la pantalla seguía teniendo demasiado junto. Guille eligió la forma de DataOK como estándar: una línea por control, los que tienen casos arriba y los que dieron bien abajo. «Somos liquidadores, gente que desconfía por naturaleza»: lo que dio bien también se abre.
+- **Las otras formas quedan** en «Resumen» y «Detalle», sin cambios. La respuesta es una sola: `js/controls/decisiones.js`. Ninguna solapa tiene la suya.
+- **Qué hay que responder lo manda la cola del modo revisión,** no las filas. `tests/helpers/motivosCoinciden.js` comprueba, en todas las corridas que arman los tests de cada control, que el tablero muestre esas diferencias, ni una más ni una menos.
+- **Se responde lo que se ve:** al filtrar, lo que sale de la lista deja de estar elegido. Si se respondió todo lo filtrado, vuelve la lista entera.
+- **Los totales** salen sólo si el control guardó a todos los que miró. Uno de una parte se lee igual que el entero.
+- **Lo que dio bien se ve de a uno sólo si el control lo guarda.** Contribuciones, Acumuladores negativos, Concepto que falta, los tres de Ganancias, Sobregiros, Vencimientos y Dotación guardan nada más lo que marcan: ahí dice cuántos miró. Los que un control mira y dan bien van en `miradas`, aparte de `filas`, para que su planilla y su CSV no cambien; hoy lo usa Netos imposibles.
+- **Dos respuestas a la vista,** «Está bien» y «Lo corrijo». «Preguntar al cliente» y «Para después» siguen en el modo revisión, y acá se muestran si alguien las usó. Lo dejado para después cuenta como sin resolver.
+- **La ejecución rápida** no tiene esta solapa: no se guarda, así que no hay dónde dejar una respuesta.

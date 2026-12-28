@@ -1,13 +1,14 @@
 // aceptarAvisos.spec.js — El liquidador acepta un aviso, sale del color en todas las pantallas y se puede volver a marcar.
 import { test, expect } from '@playwright/test';
 import { guardarCorridaConAvisos } from './helpers/corridaConAvisos.js';
+import { abrirEnElResumen, irAlResumen } from './helpers/solapaResumen.js';
 
 const bloque = (page) => page.locator('[data-aceptar]');
 const aceptar = (page, texto) => bloque(page).locator('li', { hasText: texto }).getByRole('button', { name: /^Aceptar/ });
 
 test('con un solo control se acepta desde el tablero, queda en verde al recargar y se vuelve a marcar', async ({ page }) => {
   await page.goto('/');
-  await page.goto(await guardarCorridaConAvisos(page, { controles: ['m4p_vencimientos'] }));
+  await abrirEnElResumen(page, await guardarCorridaConAvisos(page, { controles: ['m4p_vencimientos'] }));
   const veredicto = page.locator('.rsm-verdict');
   await expect(veredicto).toHaveClass(/rsm-verdict--warn/);
   await expect(bloque(page)).toContainText('las próximas corridas de este cliente');
@@ -18,6 +19,7 @@ test('con un solo control se acepta desde el tablero, queda en verde al recargar
   await expect(bloque(page)).toContainText(/Aceptado por el liquidador el \d\d\/\d\d\/\d{4}: no los usan <b>\./);
   await expect(bloque(page).getByRole('button', { name: /^Volver a marcar/ })).toBeFocused();
   await page.reload();
+  await irAlResumen(page);
   await expect(veredicto).toHaveClass(/rsm-verdict--ok/);
 
   await page.keyboard.press('Tab');
@@ -28,7 +30,7 @@ test('con un solo control se acepta desde el tablero, queda en verde al recargar
 
 test('los tres juntos: sale del color en el tablero, el inicio y el estado mensual, y la corrida siguiente lo hereda', async ({ page }) => {
   await page.goto('/');
-  await page.goto(await guardarCorridaConAvisos(page));
+  await abrirEnElResumen(page, await guardarCorridaConAvisos(page));
   await expect(page.locator('.rsm-verdict')).toHaveClass(/rsm-verdict--error/);
   await aceptar(page, 'Legajo 101').click();
   await expect(page.locator('.rsm-verdict')).toHaveClass(/rsm-verdict--warn/);
@@ -49,7 +51,7 @@ test('los tres juntos: sale del color en el tablero, el inicio y el estado mensu
   await expect(ficha.locator('.casos__tabla')).toContainText('Aceptado por el liquidador el');
 
   // Otra corrida del mismo mes nace con lo aceptado; la del mes siguiente, sin el alta, que valía por el mes.
-  await page.goto(await guardarCorridaConAvisos(page));
+  await abrirEnElResumen(page, await guardarCorridaConAvisos(page));
   await expect(page.locator('.rsm-verdict')).toHaveClass(/rsm-verdict--ok/);
   await expect(bloque(page)).toContainText('Viene de una corrida anterior, de Noviembre 2026.');
   // El inicio abre en el mes de hoy: se busca noviembre de 2026.
@@ -64,7 +66,7 @@ test('los tres juntos: sale del color en el tablero, el inicio y el estado mensu
   await page.locator('#js-include-drafts').check();
   await expect(page.locator('.anio__celda--ok')).not.toHaveCount(0);
   await expect(page.locator('td .anio__celda--error, td .anio__celda--warn')).toHaveCount(0);
-  await page.goto(await guardarCorridaConAvisos(page, { period: '2026-12' }));
+  await abrirEnElResumen(page, await guardarCorridaConAvisos(page, { period: '2026-12' }));
   await expect(page.locator('.rsm-verdict')).toHaveClass(/rsm-verdict--error/);
   await expect(aceptar(page, 'Legajo 101')).toBeVisible();
   await expect(bloque(page).locator('li', { hasText: 'contrato' })).toContainText('Aceptado por el liquidador');
@@ -72,7 +74,7 @@ test('los tres juntos: sale del color en el tablero, el inicio y el estado mensu
 
 test('con más de ocho se pliega el resto, y «Aceptar todos» pregunta antes', async ({ page }) => {
   await page.goto('/');
-  await page.goto(await guardarCorridaConAvisos(page, { controles: ['m4p_dotacion'], altas: 11 }));
+  await abrirEnElResumen(page, await guardarCorridaConAvisos(page, { controles: ['m4p_dotacion'], altas: 11 }));
   await expect(bloque(page).locator('li:visible')).toHaveCount(8);
   await expect(bloque(page).locator('summary')).toHaveText('Ver 3 avisos más');
   await bloque(page).locator('[data-aceptar-todos]').click();
@@ -86,13 +88,14 @@ test('con más de ocho se pliega el resto, y «Aceptar todos» pregunta antes', 
 
 test('con la corrida marcada como revisada se ve y no se cambia, y si se marcó en otra pestaña el error se lee', async ({ page }) => {
   await page.goto('/');
-  await page.goto(await guardarCorridaConAvisos(page, { controles: ['m4p_dotacion'], altas: 2 }));
+  await abrirEnElResumen(page, await guardarCorridaConAvisos(page, { controles: ['m4p_dotacion'], altas: 2 }));
   await expect(aceptar(page, 'Legajo 101')).toBeVisible();
   await expect(bloque(page).locator('[data-error]')).toBeHidden();
   await page.evaluate(async () => { await (await import('/js/db.js')).updateControlRun(location.hash.split('/').pop(), { isDefinitive: true }); });
   await aceptar(page, 'Legajo 101').click();
   await expect(bloque(page).getByRole('alert')).toContainText('No se guardó el cambio. La corrida está marcada como revisada.');
   await page.reload();
+  await irAlResumen(page);
   await expect(bloque(page)).toContainText('Legajo 101');
   await expect(bloque(page).getByRole('button')).toHaveCount(0);
   await page.locator('[data-hero-definitive]').click();

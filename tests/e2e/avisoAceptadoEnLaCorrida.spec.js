@@ -2,6 +2,7 @@
 // en la tarjeta y en la ejecución rápida. Lo guardado sigue siendo lo que calculó el control.
 import { test, expect } from '@playwright/test';
 import XLSX from 'xlsx';
+import { irAlResumen } from './helpers/solapaResumen.js';
 
 const TITULOS = ['Legajo', 'Apellido y Nombre', 'CUIL', 'Ingreso', 'Egreso', 'Nro', 'Acumulador', 'Operacion', 'Valor'];
 const crudo = (name, gente) => {
@@ -43,6 +44,7 @@ test('un aviso aceptado no vuelve a pintar la corrida siguiente, ni en la tarjet
   await correr(page, id, { rapida: false });
   await expect(page.locator('#js-app-root')).toContainText('1 control en amarillo');
   await page.locator('#js-run-results').click();
+  await irAlResumen(page);
   await page.locator('[data-aceptar]').getByRole('button', { name: /^Aceptar/ }).click();
   await expect(page.locator('[data-aceptar]').getByRole('button', { name: /^Volver a marcar/ })).toBeVisible();
 
@@ -59,6 +61,7 @@ test('un aviso aceptado no vuelve a pintar la corrida siguiente, ni en la tarjet
   await correr(page, id, { rapida: false });
   await expect(page.locator('#js-app-root')).not.toContainText('en amarillo');
   await page.locator('#js-run-results').click();
+  await irAlResumen(page);
   await expect(page.locator('.rsm-verdict')).toHaveClass(/rsm-verdict--info/);
   // Se guardó lo que calculó el control y no lo que se mostró: al volver a marcarlo, el amarillo vuelve.
   await page.locator('[data-aceptar]').getByRole('button', { name: /^Volver a marcar/ }).click();

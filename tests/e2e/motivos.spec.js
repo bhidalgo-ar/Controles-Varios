@@ -1,10 +1,11 @@
 // motivos.spec.js — La pantalla de resultados junta las diferencias que se repiten (D-134).
 import { test, expect } from '@playwright/test';
 import { guardarCorridaBrutos } from './helpers/corridaBrutos.js';
+import { abrirEnElResumen } from './helpers/solapaResumen.js';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
-  await page.goto(await guardarCorridaBrutos(page));
+  await abrirEnElResumen(page, await guardarCorridaBrutos(page));
   await expect(page.locator('.rsm-verdict__title')).toBeVisible();
 });
 

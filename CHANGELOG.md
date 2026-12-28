@@ -7,6 +7,23 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(ui): los resultados se abren en «Controles», una línea por control — 2026-12-28
+
+Ningún legajo marcado ni importe cambia (D-222).
+
+- **Lo primero que se ve:** cuántos casos faltan resolver y una línea por control. Arriba los que tienen casos, abajo los que dieron
+  bien, con lo que se comparó. Se separan en pre nómina, nómina y post nómina.
+- **Adentro de un control:** qué compara, cuántos miró, los dos totales si es en pesos, y una fila por caso con lo que debería, lo que
+  está y la diferencia. Al tocar el legajo se abre su cuenta. Los que dieron bien están en su pestaña.
+- **Varios de una vez:** se filtra por concepto, por qué pasó o del legajo tal al tal, se eligen todos o algunos (con Mayúsculas, un
+  tramo) y se responden juntos «Está bien» o «Lo corrijo». Se puede deshacer.
+- **Al final,** «Lo que vas a corregir» junta los casos de todos los controles, para copiar.
+- **«Resumen» y «Detalle» siguen iguales,** en su solapa. La respuesta es la misma en los tres lugares.
+- **Netos imposibles** guarda también a los que dieron bien. Las corridas anteriores hay que volver a ejecutarlas para verlos.
+- **Acreditación bancaria:** dos pagos de distinto importe del mismo legajo, en el mismo renglón de dos archivos, se responden por
+  separado. Antes responder uno respondía los dos.
+- **Barra de arriba:** en una notebook o con el zoom agrandado, «Detalles de la corrida» ya no tapa el mes.
+
 ### fix(axton): Acreditación lee el listado que trae dos títulos en la misma hoja — 2026-12-28
 
 - **Qué pasaba:** Axton pega en la misma hoja el listado en dólares y, abajo, el de pesos, cada uno con su título y sus encabezados.

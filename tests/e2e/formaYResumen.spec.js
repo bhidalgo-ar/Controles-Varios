@@ -1,10 +1,11 @@
 // formaYResumen.spec.js — El mapa, la radiografía y el resumen para pegar en la pantalla de resultados (D-138).
 import { test, expect } from '@playwright/test';
 import { guardarCorridaBrutos } from './helpers/corridaBrutos.js';
+import { abrirEnElResumen } from './helpers/solapaResumen.js';
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
-  await page.goto(await guardarCorridaBrutos(page));
+  await abrirEnElResumen(page, await guardarCorridaBrutos(page));
   await expect(page.locator('.rsm-verdict__title')).toBeVisible();
 });
 
