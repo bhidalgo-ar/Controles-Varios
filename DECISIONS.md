@@ -6665,3 +6665,13 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 - **Dar un control por bueno no cambia su color ni su conteo** (D-139).
 - **No pide confirmación:** «Deshacer» lo vuelve atrás entero, mientras no se cierre el modo revisión.
 - **El título corto es sólo de pantalla:** lo guardado y el Excel llevan el texto completo, así que lo respondido antes sigue valiendo.
+
+## D-218 — En el Excel de Rendimiento vs Asiento, el FAL es una columna de "Resumen"
+
+**Fecha:** 28/12/2026 · **Decidió:** Guille; cómo se muestra lo que falta, Claude. Amplía D-129.
+
+- **Va antes del COSTO TOTAL,** como en el reporte de Meta4, y la hoja "FAL" se saca.
+- **Por centro sólo lo trae el Rendimiento.** CONTA y CTRL quedan vacíos en cada centro y llevan importe en el TOTAL GENERAL. No se reparte (pedido de Guille) y no se pone 0,00, que diría que hay dato.
+- **Por qué no se abre:** la Contabilidad Desglosada trae centro de costo sólo en las cuentas de gasto. El FAL va a la 1230013, que es patrimonial (lo confirmó Marval el 11/12/2026). En el archivo de 11-2026, ninguna cuenta que empieza con 1 o con 2 trae centro y todas las 5208 sí; en las filas del FAL de 12-2026 que se vieron, el centro viene vacío.
+- **El COSTO TOTAL no cambia:** sigue siendo la suma de las cinco categorías, y abajo de la tabla lo dice.
+- **Una corrida guardada antes** lleva el total del FAL y no el de cada centro: abajo pide volver a correr.

@@ -7,6 +7,14 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(rendimiento): el FAL, una columna más de la hoja "Resumen" del Excel — 2026-12-28
+
+Rendimiento vs Asiento. Ningún cálculo cambia (D-218).
+
+- **Excel:** el FAL va en "Resumen", antes del COSTO TOTAL, y se saca la hoja "FAL". Cada centro lleva su FAL del
+  Rendimiento; CONTA y CTRL van sólo en el TOTAL GENERAL, porque la Contabilidad lo trae sin centro de costo.
+- **Abajo de la tabla** dice eso, que el COSTO TOTAL no incluye el FAL ni los retiros y, si no se pudo comparar, por qué.
+
 ### feat(ui): botones de avanzar sin flecha y dos carteles menos — 2026-12-28
 
 Ningún cálculo cambia (D-216, puntos 13 y 14).

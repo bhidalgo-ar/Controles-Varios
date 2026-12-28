@@ -36,6 +36,8 @@
   conceptos: si tu navegador ya guardó la anterior, Precio y Cargas no cierran.
 - Rendimiento vs Asiento: el FAL ya se corrió con la Contabilidad real y dio 0,00 (visto en el Excel). Falta verlo en
   pantalla: sale en el Resumen y arriba de la tabla de la Planilla.
+- El Excel de Rendimiento vs Asiento, bajado de nuevo: el FAL es una columna más de la hoja "Resumen", antes del COSTO
+  TOTAL, y ya no hay hoja "FAL" (D-218). Si la corrida es anterior, correla otra vez para ver el FAL de cada centro.
 
 Si sólo tenés tiempo para tres cosas, son estas, y en este orden:
 
