@@ -10,7 +10,9 @@
 //   - `null` no es `0`: si un solo lado lo trae no hay diferencia, hay un aviso, y
 //     el control no queda en verde;
 //   - un mes sin FAL de ningún lado sale igual que antes;
-//   - una config guardada antes toma la semilla; una guardada gana.
+//   - una config guardada antes toma la semilla; una guardada gana;
+//   - en el Excel el FAL es una columna más de "Resumen" (D-218): por centro sólo el
+//     Rendimiento, y CONTA y CTRL sólo en el total. Nunca repartido.
 //
 // Datos inventados; nombres de la lista de Banfield (CLAUDE.md).
 
@@ -18,7 +20,7 @@ import * as XLSX from './node_modules/xlsx/xlsx.mjs';
 globalThis.XLSX = XLSX;
 globalThis.document = { addEventListener: () => {} };
 
-const { runRendVsAsiento, summarizeRendVsAsiento, resolveRvaConfig, DEFAULT_RVA_CONFIG } =
+const { runRendVsAsiento, summarizeRendVsAsiento, resolveRvaConfig, resumenParaExcel, DEFAULT_RVA_CONFIG } =
   await import('./js/controls/rendVsAsiento.js');
 const { DEFAULT_CONCEPT_CONFIG, agrupacionDeCorrida } = await import('./js/controls/rendVsTabu.js');
 const { parseConta } = await import('./js/parsers/contaExcel.js');
@@ -108,6 +110,45 @@ const correr = (contaRows, { rendRows = rend, map = REND, config = CONFIG } = {}
   assert('y queda en verde', s.status === 'success' && s.semaforoFloor === null);
   assert('la columna FAL en 0 y la Contabilidad sin FAL tampoco avisa',
     correr(sueldos, { rendRows: rend.map(r => ({ ...r, FAL: 0 })) }).fal === null);
+}
+
+// ── 5 ter) El FAL como una columna más de la hoja "Resumen" del Excel (D-218) ──
+{
+  const { EXPORT_CONTRACTS } = await import('./js/exports/contracts.js');
+  const claves = EXPORT_CONTRACTS.rend_vs_asiento.columns.map(c => c.key);
+  const letraDe = key => String.fromCharCode(65 + claves.indexOf(key));
+  assert('el FAL va antes del COSTO TOTAL, como en el reporte de Meta4',
+    claves.slice(-6).join() === 'rFal,cFal,dFal,rTotal,cTotal,dTotal');
+
+  const con = correr([...sueldos, ...falDe('1', 30, 'SANGUINETTI')]);
+  const { filas, totalRow, notas } = resumenParaExcel(con);
+  assert('cada centro lleva su FAL del Rendimiento', filas.map(f => f.rFal).join() === '30,12.5');
+  assert('y CONTA y CTRL vacíos: ni repartidos ni en cero', filas.every(f => f.cFal === undefined && f.dFal === undefined));
+  assert('el total lleva los dos lados y la diferencia',
+    casi(totalRow.rFal.result, 42.5) && casi(totalRow.cFal, 30) && casi(totalRow.dFal.result, -12.5));
+  for (const [r, c, d] of [['rFal', 'cFal', 'dFal'], ['rTotal', 'cTotal', 'dTotal'], ['rPrecio', 'cPrecio', 'dPrecio']]) {
+    assert(`las fórmulas de ${d} apuntan a su propia columna`,
+      totalRow[r].formula === `SUM(${letraDe(r)}3:${letraDe(r)}4)` && totalRow[d].formula === `${letraDe(c)}5-${letraDe(r)}5`);
+  }
+  assert('el COSTO TOTAL sigue sin el FAL y abajo lo dice',
+    totalRow.rTotal.result === 1500 && notas.some(n => /COSTO TOTAL .* no incluye el FAL/.test(n)) && notas.some(n => /sin abrir por centro de costo/.test(n)));
+
+  const unLado = resumenParaExcel(correr(sueldos));
+  assert('sin FAL en la Contabilidad: CONTA y CTRL vacíos, y abajo dice que no se comparó',
+    unLado.totalRow.cFal === null && unLado.totalRow.dFal === null && /^FAL sin comparar/.test(unLado.notas[0])
+    && !unLado.notas.some(n => /se toma por total/.test(n)));
+
+  // Una corrida guardada antes de D-218 trae el total y no el FAL de cada centro.
+  const vieja = { ...con, rows: con.rows.map(({ rFal, ...f }) => f) };
+  const v = resumenParaExcel(vieja);
+  assert('una corrida vieja lleva el total como valor y no como suma de una columna vacía',
+    casi(v.totalRow.rFal, 42.5) && v.notas.some(n => /volvé a correr/.test(n)));
+
+  const sinFal = resumenParaExcel(correr(sueldos, { rendRows: rend.map(({ FAL, ...r }) => r) }));
+  assert('un mes sin FAL: la columna vacía y ninguna nota',
+    sinFal.totalRow.rFal === undefined && sinFal.totalRow.cFal === undefined && sinFal.notas.length === 0);
+  const enCero = resumenParaExcel(correr(sueldos, { rendRows: rend.map(r => ({ ...r, FAL: 0 })) }));
+  assert('con el FAL en 0 en todos los centros, el total también dice 0', enCero.totalRow.rFal.result === 0);
 }
 
 // ── 5 bis) El recorrido entero: desde el Excel, con el FAL sin centro ─────────

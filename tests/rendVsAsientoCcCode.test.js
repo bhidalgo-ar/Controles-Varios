@@ -376,7 +376,7 @@ const libro = (hojas) => {
   assert('…y su TOTAL suma los dos lados completos', totalRow.rTotal.result === 8677 && totalRow.cTotal.result === 6000
     && totalRow.dTotal.result === -2677);
   assert('…con una fórmula que da ese mismo número: la resta de los totales, no la suma del CTRL',
-    totalRow.rTotal.formula === 'SUM(R3:R5)' && totalRow.cTotal.formula === 'SUM(S3:S5)' && totalRow.dTotal.formula === 'S6-R6');
+    totalRow.rTotal.formula === 'SUM(U3:U5)' && totalRow.cTotal.formula === 'SUM(V3:V5)' && totalRow.dTotal.formula === 'V6-U6');
   const dif = tarjeta(htmlDelResumen(renderRendVsAsientoResults, tres.res), 'Dif. COSTO TOTAL')?.texto || '';
   assert('la tarjeta dice qué deja afuera y cuánto da el TOTAL de la Planilla',
     /COSTO TOTAL 100,00 sin contar 2 centros de costo que no se pudieron restar · con ésos, -2\.677,00: es el TOTAL de la Planilla en «Todos»/.test(dif));

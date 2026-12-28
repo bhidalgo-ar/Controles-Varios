@@ -199,9 +199,6 @@ function buildIndexes(config) {
 
 // ── Definición de columnas comparadas ────────────────────────────────────────
 
-/** 'precio' → 'Precio' — arma la clave `cPrecio` del contrato (contracts.js tiene su propia copia). */
-const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
-
 // Los colores `xl*` de estas categorías viven en `js/exports/contracts.js`
 // (`rend_vs_tabu`/`rend_vs_asiento` comparten los de `rendVsTabu.js`). Los de
 // PANTALLA ya no están acá: el tinte de cada banda lo pone la pieza compartida,
@@ -1139,6 +1136,8 @@ export function runRendVsAsiento(rendRows, _tabRows, mapping) {
     const fila = {
       ccCode, ccName,
       rPrecio, rEstimulo, rCargas, rProvMes, rProvCcss, rTotal,
+      // Sólo para mostrarlo: se compara por total (D-129) y no suma en el COSTO TOTAL.
+      rFal: r.fal,
       cPrecio:   conta ? conta.precio   : null,
       cEstimulo: conta ? conta.estimulo : null,
       cCargas:   conta ? conta.cargas   : null,
@@ -2243,6 +2242,10 @@ function addDetallePorEmpleadoSheet(wb, detalle) {
  * El total va con fórmulas y no con valores: es más auditable para el cliente. Las filas de datos arrancan en la 3
  * (el encabezado ocupa dos) y las columnas son fijas por contrato: código, nombre y tres por categoría. El CTRL es
  * la resta de los dos totales y no la suma de su columna: el centro que está en un solo archivo no tiene CTRL.
+ *
+ * El FAL va antes del COSTO TOTAL, como en el reporte de Meta4 (D-218). Por centro sólo lo trae el Rendimiento: la
+ * Contabilidad lo carga sin centro de costo, así que CONTA y CTRL van vacíos en cada centro (ni repartidos ni en
+ * 0,00) y con importe en el TOTAL. `notas` son los renglones que lo explican abajo de la tabla.
  */
 export function resumenParaExcel(results) {
   const { filas } = contarCentros(results);
@@ -2250,15 +2253,36 @@ export function resumenParaExcel(results) {
   const letra = n => (n > 26 ? String.fromCharCode(64 + Math.floor((n - 1) / 26)) : '') + String.fromCharCode(65 + (n - 1) % 26);
 
   const totalRow = { ccCode: 'TOTAL GENERAL', ccName: '' };
+  // Sin ningún dato en la columna, la celda va vacía: un 0,00 diría que hay dato y vale cero.
+  const celda = (formula, result) => (result === null ? null : { formula, result });
+  const colFal = 3 + COMPONENT_COLS.length * 3;
   COLS.forEach((c, i) => {
-    const rend = letra(3 + i * 3), conta = letra(4 + i * 3);
-    // Sin ningún dato en la columna, la celda va vacía: un 0,00 diría que hay dato y vale cero.
-    const celda = (formula, result) => (result === null ? null : { formula, result });
+    const desde = c.key === 'total' ? colFal + 3 : 3 + i * 3;
+    const rend = letra(desde), conta = letra(desde + 1);
     totalRow[c.rKey] = celda(`SUM(${rend}${primera}:${rend}${ultima})`, sumColumn(filas, c.rKey));
     totalRow[c.cKey] = celda(`SUM(${conta}${primera}:${conta}${ultima})`, sumColumn(filas, c.cKey));
     totalRow[c.dKey] = celda(`${conta}${filaTotal}-${rend}${filaTotal}`, totalDeControl(filas, c.cKey, c.rKey, c.dKey));
   });
-  return { filas, totalRow };
+
+  const notas = [];
+  const { fal } = results;
+  const rend = letra(colFal), conta = letra(colFal + 1);
+  // Una corrida guardada antes no tiene el FAL de cada centro: ahí el total va como valor, no como suma de nada.
+  const porCentro = filas.some(f => f.rFal != null);
+  if (porCentro) {
+    const total = fal ? fal.rend : filas.some(f => f.rendSinLeer?.includes('fal')) ? null : sumColumn(filas, 'rFal');
+    totalRow.rFal = celda(`SUM(${rend}${primera}:${rend}${ultima})`, total);
+  }
+  if (fal) {
+    if (!porCentro) totalRow.rFal = fal.rend;
+    totalRow.cFal = fal.conta;
+    totalRow.dFal = celda(`${conta}${filaTotal}-${rend}${filaTotal}`, fal.dif);
+    if (fal.aviso) notas.push(`FAL sin comparar. ${fal.aviso}`);
+    if (fal.conta !== null) notas.push(`El FAL de la Contabilidad se toma por total (${fal.donde}), sin abrir por centro de costo: CONTA y CTRL van sólo en el TOTAL GENERAL.`);
+    if (!porCentro && fal.rend !== null) notas.push('Esta corrida es anterior al FAL por centro: volvé a correr el control para verlo abierto.');
+    notas.push('COSTO TOTAL es la suma de las cinco categorías: no incluye el FAL ni los retiros.');
+  }
+  return { filas, totalRow, notas };
 }
 
 // La hoja "Resumen" migró a `writeGroupedContractSheet` (specs/contrato-export.md,
@@ -2288,9 +2312,9 @@ async function exportRendVsAsientoToXlsx(results) {
   const numFmt  = '#,##0.00';
   const GRAY_HDR = 'FFE0E0E0';
 
-  const { filas, totalRow } = resumenParaExcel(results);
+  const { filas, totalRow, notas } = resumenParaExcel(results);
 
-  writeGroupedContractSheet(wb, EXPORT_CONTRACTS.rend_vs_asiento, filas, {
+  const wsResumen = writeGroupedContractSheet(wb, EXPORT_CONTRACTS.rend_vs_asiento, filas, {
     tolerance: toleranceOfResults(results),   // el monto de la corrida, no $ 0,01: el rojo del Excel es el de la pantalla
     totalRow,
     dimIf: r => r.sinContaData || r.soloEnConta,
@@ -2298,27 +2322,19 @@ async function exportRendVsAsientoToXlsx(results) {
     // corrida, no del contrato (que declara sólo 'Rend'/'CONTA' como default
     // de pantalla/CSV).
     headerLabel: c => {
-      if (COLS.some(cc => cc.rKey === c.key)) return `Rend ${pSuffix}`;
-      if (COLS.some(cc => `c${cap(cc.key)}` === c.key)) return `CONTA ${pSuffix}`;
+      if (c.label === 'Rend' || c.label === 'CONTA') return `${c.label} ${pSuffix}`;
       return c.label;
     },
   });
+  if (notas.length > 0) {
+    wsResumen.addRow([]);
+    for (const nota of notas) wsResumen.addRow([nota]).getCell(1).font = { ...base, italic: true };
+  }
 
   // ── Pestaña: Desglose por CC (rolled-up con subtotales por CC y categoría) ──
   if (detalle.length > 0) {
     addDesglosePorCcSheet(wb, detalle);
     addDetallePorEmpleadoSheet(wb, detalle);
-  }
-
-  if (results.fal) {
-    const { rend, conta, dif, donde, aviso } = results.fal;
-    const wsFal = wb.addWorksheet('FAL');
-    wsFal.columns = [{ width: 44 }, { width: 18 }, { width: 18 }, { width: 18 }, { width: 80 }];
-    const hFal = wsFal.addRow(['FAL (por total)', `Rend ${pSuffix}`, `CONTA ${pSuffix}`, 'CONTA − Rend', 'Observación']);
-    hFal.font = { ...bold };
-    hFal.eachCell(cell => { cell.fill = solidFill(GRAY_HDR); cell.alignment = { horizontal: 'center' }; });
-    const dFal = wsFal.addRow([donde, rend, conta, dif, aviso || '']);
-    for (let col = 2; col <= 4; col++) dFal.getCell(col).numFmt = numFmt;
   }
 
   if (ccsSoloEnConta && ccsSoloEnConta.length > 0) {

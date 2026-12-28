@@ -327,7 +327,7 @@ const nrReporte = {
 
 // ── Rendimiento (Paso 6) ─────────────────────────────────────────────────────
 // Las tres pantallas de Rendimiento comparten las categorías y sus etiquetas
-// (RETIROS y FAL no están en Rend vs Asiento, D-126 y D-127): se derivan de `COLS` (js/controls/rendVsTabu.js) en vez de
+// (RETIROS no está en Rend vs Asiento, D-127): se derivan de `COLS` (js/controls/rendVsTabu.js) en vez de
 // repetirlas acá, igual que NR deriva sus 18 conceptos de `NR_CONCEPTS`.
 //
 // De qué columna del Reporte de Rendimiento sale cada categoría. Es
@@ -403,7 +403,8 @@ const rendVsAsientoControlar = {
     // dato de la corrida, no del contrato — así que estos labels ('Rend'/
     // 'CONTA'/'CTRL…') son el default de `writeGroupedContractSheet` (CSV,
     // pantalla) y el módulo pasa `opts.headerLabel` para el .xlsx real.
-    ...COLS.filter(c => c.key !== 'fal' && c.key !== 'retiros').flatMap(c => [
+    // El FAL trae CONTA y CTRL sólo en la fila de TOTAL (D-218).
+    ...COLS.filter(c => c.key !== 'retiros').flatMap(c => [
       { label: 'Rend',             key: c.rKey,           width: 18, from: [REND_CAT_KEY[c.key]], fromFile: 'rend_file', necessity: rendCatNecessity(c.key), type: 'num', group: c.key },
       // CONTA se clasifica por CUENTA_CONTAB / ID_CONCEPTO según `rvaConfig`,
       // no por una columna mapeada (`FIELD_DEFS.conta_file` no declara ninguna).
