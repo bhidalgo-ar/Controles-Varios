@@ -1543,7 +1543,7 @@ function runM4pParametrosVigenciaCalculo(_primaryRows, _tabRows, mapping) {
   const formulas = formulasVigentes(mapping);
   if (!formulas) notasSoc.push('Sin fórmulas vigentes en el paquete: se controlan todos los parámetros.');
 
-  const filas = [];
+  const filas = [], miradas = [];
   const conExtra = [], pasaronAEmpresa = [], noUsados = [], puntuales = [], soloDic = [], sinEfecto = [], viejos = [], futuros = [];
   let evaluados = 0;
   const mesAnt = mesMas(period, -1);
@@ -1586,7 +1586,7 @@ function runM4pParametrosVigenciaCalculo(_primaryRows, _tabRows, mapping) {
       continue;
     }
     evaluados++;
-    const defectos = [];
+    const defectos = [], suyas = filas.length;
     // 1) Filas del mismo nivel con el mismo período o superpuestas y valor distinto.
     const porNivel = new Map();
     for (const x of ff) { if (!porNivel.has(x.nivel)) porNivel.set(x.nivel, []); porNivel.get(x.nivel).push(x); }
@@ -1651,6 +1651,10 @@ function runM4pParametrosVigenciaCalculo(_primaryRows, _tabRows, mapping) {
       filas.push({ ...fila, caso: df.startsWith('sin valor') ? 'Sin valor' : 'Valores distintos', alerta: true, sugerencia: null,
         obs: `${df[0].toUpperCase()}${df.slice(1)}${conEmpresa ? ' (con lo cargado por empresa)' : ''}.` });
     }
+    if (filas.length === suyas) {
+      const hoy = ff.filter(x => x.ini <= mesFin && x.valor !== null).sort((x, y) => x.ini.localeCompare(y.ini)).at(-1);
+      miradas.push({ ...fila, dice: `${puntuales.includes(idc) ? 'Es de un pago puntual, que este mes no está' : soloDic.includes(idc) ? 'Se carga sólo en diciembre' : 'Tiene valor en todas las pagas que lo leen'}${hoy ? `. Vale ${pesos(hoy.valor)} desde el ${hoy.ini}` : ''}` });
+    }
   }
 
   const corta = (xs) => xs.slice(0, 15).join('; ') + (xs.length > 15 ? ` y ${xs.length - 15} más` : '');
@@ -1676,7 +1680,7 @@ function runM4pParametrosVigenciaCalculo(_primaryRows, _tabRows, mapping) {
         ? `ningún parámetro con vigencia de la sociedad ${[...socs].sort().join(', ')} para controlar en el período.`
         : 'no hay legajos liquidados con sociedad en el período.' };
   }
-  return { ...base, filas,
+  return { ...base, filas, miradas,
     conteos: { evaluados, alertas: new Set(filas.filter(f => f.alerta).map(clave)).size,
       avisos: new Set(filas.filter(f => f.aviso).map(clave)).size } };
 }

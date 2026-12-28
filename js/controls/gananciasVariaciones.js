@@ -194,7 +194,7 @@ export function calcularVariaciones(p, period, notasBase = []) {
     nombres.set(f.codigo, f.nombre || '');
   }
 
-  const filas = [], ausentes = [], bajas = [], cobraron = new Map();
+  const filas = [], miradas = [], ausentes = [], bajas = [], cobraron = new Map();
   const sinReferencia = [], nuevos = [], sinAcumulado = [], soloSac = [], dosLegajos = [], sinDato = new Map(), sinAntes = new Map();
   const hayFechas = tig.some(r => r.FEC_ALTA_EMPLEADO || r.FECHA_BAJA);
   const conSac = [], deOtroAnio = [], anuales = [], dosMeses = [], reiniciado = [], dudosos = [], dudaAntes = [];
@@ -248,6 +248,12 @@ export function calcularVariaciones(p, period, notasBase = []) {
       }
       resultado.set(c.id, { v, mesRef, ref, promedio, uno, dos, alerta: uno.alerta || !!dos?.alerta });
     }
+    if (![...resultado.values()].some(x => x.alerta)) {
+      const cambios = CATEGORIAS.map(c => ({ c, x: resultado.get(c.id) })).filter(({ x }) => Math.round((x?.uno.pct || 0) * 100)).sort((a, b) => Math.abs(b.x.uno.pct) - Math.abs(a.x.uno.pct)), mayor = cambios[0];
+      miradas.push({ legajo, anterior: mayor ? centavos(mayor.x.ref) : null, actual: mayor ? centavos(mayor.x.v) : null, variacion: mayor ? mayor.x.uno.pct : null,
+        dice: !resultado.size ? 'Sin renglones para comparar con los meses anteriores' : mayor ? `El renglón que más cambió es ${mayor.c.nombre}, y ${Math.abs(mayor.x.uno.pct) > UMBRAL ? 'cambió lo mismo que la tabla de ARCA' : `no pasa el ${UMBRAL * 100} %`}` : `Ninguno de sus ${resultado.size} renglones cambió`,
+        cuenta: CATEGORIAS.filter(c => resultado.has(c.id)).map(c => { const x = resultado.get(c.id); return [c.nombre, centavos(x.ref), x.promedio === null ? null : centavos(x.promedio), centavos(x.v), x.uno.pct === null ? '' : pct(x.uno.pct)]; }) });
+    }
     for (const c of CATEGORIAS) {
       const x = resultado.get(c.id);
       if (!x?.alerta) continue;
@@ -271,7 +277,7 @@ export function calcularVariaciones(p, period, notasBase = []) {
   const saltados = previos.slice(1).concat(period).flatMap((m, i) => Array.from({ length: mesesEntre(previos[i], m) - 1 }, (_, k) => `${anio}-${String(Number(previos[i].slice(5)) + k + 1).padStart(2, '0')}`));
   if (nuevos.length) notas.push(`${plural(nuevos.length, 'legajo ingresó', 'legajos ingresaron')} este mes: no hay contra qué comparar (${lista(nuevos.sort(porNumero))}).`);
   return {
-    controlId: 'm4p_ganancias_variaciones', period, filas, notas, parametrosCliente: [], legajosAlerta: legajosDeFilas(filas),
+    controlId: 'm4p_ganancias_variaciones', period, filas, miradas, columnasMiradas: ['Renglón', 'Último mes con dato', 'Promedio del año', 'Este mes', 'Variación'], notas, parametrosCliente: [], legajosAlerta: legajosDeFilas(filas),
     fueraDeLegajo: [
       ...(incompleto ? [`el mes parece incompleto: cobraron ${ahora} personas y antes ${antes}`] : []),
       ...(sinReferencia.length ? [`${plural(sinReferencia.length, 'legajo sin ningún mes anterior en los archivos, sin comparar', 'legajos sin ningún mes anterior en los archivos, sin comparar')} (${lista(sinReferencia.sort(porNumero))})`] : []),

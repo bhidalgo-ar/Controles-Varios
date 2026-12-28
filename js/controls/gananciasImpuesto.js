@@ -343,7 +343,7 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
   // El mínimo no imponible del año entero: lo dedujo quien tuvo un pago de diciembre para Ganancias.
   const minimoDelAnio = Math.max(0, ...tig.filter(f => String(f.FECHA_PAGO_IG_ST || '').startsWith(`${anio}-12`)).map(f => f.IG_G_NO_IMP || 0));
 
-  const filas = [];
+  const filas = [], cuentas = new Map();  // legajo → la cuenta que dio igual, para poder comprobarla en la pantalla
   const cuenta = { evaluados: 0, enElQueRetiene: [], sinRetener: [], quedaRetener: 0, quedaDevolver: 0, sinCalculo: [], noControladas: [], sinCorrida: [], delProximo: [], anualRetener: [], anualDevolver: [], sinF572: [], sinRetOtros: [], sinAnteriores: [], percepciones: [], mesVencido: false, otroAgente: 0, comparados: 0 };
   for (const { cuil, filas: suyas } of personas.values()) {
     suyas.sort(enOrdenDeCuenta);
@@ -395,6 +395,7 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
       const suma = delMes.reduce((a, f) => ((f.IMPUESTO ?? null) === null || a === null ? null : a + f.IMPUESTO), 0);
       if (suma === null) sinComparar('eligió a otro empleador como agente de retención, y no se sabe si acá se le retuvo');
       else if (difiere(suma)) poner({ paso: 'Retención del mes', corresponde: 0, sistema: centavos(suma), dif: centavos(suma), efecto: centavos(suma), caso: 'eligió otro agente de retención', obs: `En el F.572 eligió a otro empleador como agente de retención, y acá se le ${suma > 0 ? 'retuvo' : 'devolvió'}.${aclara}` });
+      else cuentas.set(legajo, { corresponde: 0, sistema: 0, dif: 0, dice: 'Le retiene otro empleador, y acá no se le retuvo' });
       continue;
     }
     if (!conCalculo.length) {
@@ -478,6 +479,11 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
 
     // 1. La cuenta con lo que tomó el sistema.
     let propia = seSepara(sis);
+    const cierraJusto = !difiere(retenido - retencion(sis));
+    cuentas.set(legajo, { corresponde: cierraJusto ? retencion(sis) : null, sistema: cierraJusto ? centavos(retenido) : null, dif: cierraJusto ? 0 : null,
+      dice: !cierraJusto ? 'La ganancia y el impuesto dan igual, y lo que falta retener o devolver queda para otro pago' : x ? 'La retención da igual con lo que declaró en su F.572' : 'La retención da igual con las deducciones que tomó el sistema',
+      cuenta: [['Bruto', null, centavos(ba.bruto)], ['Aportes', null, centavos(ba.aportes)], ['Ganancia sujeta a impuesto', centavos(sis.sujeta), centavos(Math.max(0, r.BASE_IMPUESTO))],
+        ['Impuesto determinado', centavos(sis.determinado), centavos(r.IMPUESTO_TOTAL)], ['Ya retenido en el año', null, centavos(antes)], ['Retención del mes', retencion(sis), centavos(retenido)]] });
     const queTabla = () => {
       const t = deduccionesDeTabla(anio, mes), de = (v, k) => TABLAS.find(m => !difiere(v - deduccionesDeTabla(anio, m)[k]));
       const parte = (nombre, v, k) => { const m = de(v, k); return `${nombre} de ${pesos(v)}, ${m ? `que corresponde a ${nombreTabla(m)}` : 'que no corresponde a ningún mes'}. En ${nombreTabla(mes)} es ${pesos(t[k])}`; };
@@ -658,6 +664,7 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
   const conAlerta = legajosDeFilas(filas.filter(f => f.alerta && !f.sinComparar));
   const sinComparar = [...new Set(filas.filter(f => f.sinComparar).map(f => f.legajo))];
   const conAviso = [...new Set(filas.filter(f => f.aviso && !f.yaContado).map(f => f.legajo))];
+  const conFila = new Set(filas.map(f => f.legajo)), miradas = [...cuentas].filter(([l]) => !conFila.has(l)).map(([legajo, x]) => ({ legajo, ...x }));
   const notas = [...notasBase, `Tablas: ${GANANCIAS_POR_ANIO[anio].fuente}. Se compara a un peso.`,
     'Primero rehace la cuenta con las deducciones que tomó el sistema; después, con las que el empleado declaró en el F.572. La diferencia es lo del sistema menos lo que corresponde, y el efecto es cuánto se retuvo de más o de menos en el mes.'];
   if (modo !== 'normal') notas.push(`En estos archivos, ${enModo === 'sin_corrida' ? `al bruto${sinSindical ? ', a la cuota sindical' : ''} y a los aportes acumulados les falta lo del mes` : 'a los aportes acumulados les falta lo del mes'}, y el control se lo suma: así cierra la mayoría. Si a todos les hubieran tomado mal los aportes${sinSindical ? ' o la cuota sindical' : ''} de la misma manera, no se vería.`);
@@ -685,7 +692,7 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
   if (cuenta.percepciones.length) notas.push(`A ${plural(cuenta.percepciones.length, 'legajo se le', 'legajos se les')} descontaron del impuesto las percepciones declaradas en el F.572, y con ellas la retención sale justa. Entran una vez en el año, en el pago de diciembre, en la anual o en la final, y hasta el impuesto determinado: ${lista(cuenta.percepciones.sort(porNumero), 10)}.`);
   if (cuenta.otroAgente) notas.push(`${plural(cuenta.otroAgente, 'legajo eligió', 'legajos eligieron')} a otro empleador como agente de retención.`);
   if (cuenta.sinCalculo.length) notas.push(`${plural(cuenta.sinCalculo.length, 'legajo cobró, no tuvo', 'legajos cobraron, no tuvieron')} cálculo de Ganancias en el mes y por lo acumulado no le corresponde impuesto (${lista(cuenta.sinCalculo.sort(porNumero), 10)}).`);
-  return { ...base, filas, notas, fueraDeLegajo, legajosAlerta: conAlerta,
+  return { ...base, filas, miradas, columnasMiradas: ['Paso', 'Corresponde', 'Sistema'], notas, fueraDeLegajo, legajosAlerta: conAlerta,
     fichas: [{ label: 'Comparados con su F.572', value: cuenta.comparados, sub: `de ${plural(cuenta.evaluados, 'legajo', 'legajos')} con cálculo de Ganancias` }],
     conteos: { evaluados: cuenta.evaluados, alertas: conAlerta.length } };
 }

@@ -58,6 +58,9 @@ export const NECESITA_EN_AXTON = {
 };
 export const TITULOS_GANANCIAS = { m4p_ganancias: 'Ganancias: lo liquidado contra lo tomado' };
 
+/** La cuenta de los que dieron bien: se ve al abrir el legajo en la solapa «Controles». */
+export const COLUMNAS_MIRADAS = ['Renglón', 'Liquidado', 'Tomado por Ganancias', 'Diferencia'];
+
 /**
  * A qué renglones va un concepto según el Reporte de conceptos ganancias.
  * @param {{ ganancias: boolean, tipo: string, grupo: string|null, excluyeSac: boolean }|undefined} c
@@ -152,7 +155,7 @@ export function calcularGanancias(p, period, notasBase = []) {
   /** Los conceptos del legajo que pasan la prueba, con su importe. */
   const susConceptos = (l, prueba) => [...liquidado.get(l).porConcepto].filter(([cod, v]) => difiere(v) && prueba(conceptos.get(cod).va)).map(([cod, v]) => ({ cod, texto: `${deConcepto(cod)} ${pesos(v)}` }));
 
-  const filas = [];
+  const filas = [], miradas = [];
   const totales = new Map(seComparan.map(r => [r, { liq: 0, tom: 0 }]));
   let conPrepaga = 0;
   /** Lo que Ganancias tomó de prepaga que no sale de un concepto: Axton lo saca de la obra social. */
@@ -176,9 +179,11 @@ export function calcularGanancias(p, period, notasBase = []) {
           : `Lo que cobró, según el Reporte de conceptos ganancias, no entra, no está en ese reporte o suma cero: ${lista(susConceptos(l, () => true).map(x => x.texto)) || 'su recibo no trae ningún concepto'}.`}${reciboMal}` });
       continue;
     }
+    const suyas = filas.length, cuenta = [];
     for (const r of seComparan) {
       const { liq, tom } = delRenglon(l, r);
       const dif = centavos(tom - liq);
+      if (difiere(liq) || difiere(tom)) cuenta.push([conNombre(r), liq, tom, dif]);
       if (!difiere(dif)) continue;
       // El aporte a una prepaga se descuenta como obra social, y Axton lo pasa a su propio renglón.
       if (r === OBRA_SOCIAL && pasada(l)) { conPrepaga++; continue; }
@@ -191,6 +196,7 @@ export function calcularGanancias(p, period, notasBase = []) {
           + (sinReporte.length && !porQue ? ` No están en el Reporte de conceptos ganancias: ${lista(sinReporte)}.` : '')
           + (r === OBRA_SOCIAL && !porQue && dePrepaga(l) > 0 && difiere(dePrepaga(l)) ? ` En medicina prepaga Ganancias tomó ${pesos(dePrepaga(l))}, que Axton saca de la obra social: quedan ${pesos(dif + dePrepaga(l))} sin explicar.` : '') + reciboMal });
     }
+    if (filas.length === suyas) miradas.push({ legajo: l, cuenta, dice: `Ganancias tomó lo mismo que se liquidó en ${plural(cuenta.filter(([, , , dif]) => !difiere(dif)).length, 'renglón', 'renglones')}${pasada(l) ? '. Parte de la obra social está en medicina prepaga' : ''}` });
   }
 
   // Los conceptos liquidados que conviene mirar: la diferencia por legajo no los muestra si Axton usa la misma marca.
@@ -242,7 +248,7 @@ export function calcularGanancias(p, period, notasBase = []) {
 
   filas.sort((a, b) => porNumero(a.legajo, b.legajo));
   return {
-    controlId: 'm4p_ganancias', period, filas: [...filas, ...paraMirar], notas, parametrosCliente: [],
+    controlId: 'm4p_ganancias', period, filas: [...filas, ...paraMirar], miradas, columnasMiradas: COLUMNAS_MIRADAS, notas, parametrosCliente: [],
     fueraDeLegajo: [
       ...(raros.length ? [`${plural(raros.length, 'concepto para revisar cómo entra', 'conceptos para revisar cómo entran')} a Ganancias (${lista(raros)})`] : []),
       ...(sinConcepto.length ? [`${plural(sinConcepto.length, 'renglón', 'renglones')} con importes que no salen de ningún concepto (${lista(sinConcepto.map(([r]) => r))})`] : []),

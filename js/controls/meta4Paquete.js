@@ -1394,7 +1394,7 @@ function runM4pNetosCalculo(_primaryRows, _tabRows, mapping) {
       familia, colsHaber.has(col) ? 1 : 0, colsEval.includes(col) && !excl.has(col) ? 1 : 0]];
   }));
 
-  const filas = [];
+  const filas = [], miradas = [];
   const bajas = [];
   const reingresos = [];
   let algunNeto = false, conAnticipo = 0;
@@ -1521,7 +1521,10 @@ function runM4pNetosCalculo(_primaryRows, _tabRows, mapping) {
       ? ` Anticipo descontado sin anticipo pagado que lo cubra: descontado ${fmtNum(centavos(antA.des))}; pagado en el mes ${fmtNum(centavos(antA.pag))} y pagado antes sin descontar ${fmtNum(centavos(antA.pend))}; ${fmtNum(sinPagar)} descontados de más.`
       : '';
     if (conAnt) conAnticipo++;
-    if (centavos(nb) === 0 && centavos(na) === 0) continue;   // neto cero los dos meses: no hay variación (lo mira 17)
+    if (centavos(nb) === 0 && centavos(na) === 0) {             // no hay variación (lo mira 17)
+      miradas.push({ legajo: leg, netoAnt: 0, netoAct: 0, dice: 'El neto es cero los dos meses' });
+      continue;
+    }
     const cuales = (mes, ant, dv) => [...nh.filter(x => g(nor, mes, x)).map(x => `${x} ${fmtNum(centavos(g(nor, mes, x)))}`),
       ...(centavos(ant) ? [`anticipos ${fmtNum(centavos(ant))}`] : []),
       ...(dv.aportes ? [`aportes de eso${dv.estimado ? ', estimados' : ''}: ${fmtNum(dv.aportes)}`] : []),
@@ -1610,7 +1613,7 @@ function runM4pNetosCalculo(_primaryRows, _tabRows, mapping) {
     base.notas.push(`La extracción vino filtrada por la empresa ${p.empresaExtraccion} y el paquete no trae netos_base: el mes anterior se busca sólo en esa empresa.`);
   } else if (p.empresasSel.length) base.notas.push('El mes anterior se busca en todas las empresas de la base (el paquete trae la base entera).');
   filas.sort((x, y) => Number(y.alerta) - Number(x.alerta) || Math.abs(y.varPct ?? 100) - Math.abs(x.varPct ?? 100));
-  return { ...base, filas, conceptosRecibo: conceptosDelRecibo(), ...(reingresos.length ? { reingresos } : {}),
+  return { ...base, filas, miradas, conceptosRecibo: conceptosDelRecibo(), ...(reingresos.length ? { reingresos } : {}),
     legajosAlerta: legajosDeFilas(filas), conteos: { evaluados: legs.length - bajas.length, alertas: filas.filter(f => f.alerta).length } };
 }
 
@@ -2578,8 +2581,10 @@ function runM4pDotacionCalculo(_primaryRows, _tabRows, mapping) {
   const cuadra = esperadoN === lAct.size && faltan.length === pasesOut.length && sobran.length === pasesIn.length && !bajasSinLiq.length && !altasSinLiq.length;
   notas.push(`Alta del mes = ingreso después del cierre de la liquidación del mes anterior (${cierreAnt || 'sin pagos el mes anterior: desde el día 1'}, la última fecha en que cobró más de la mitad de los legajos sin baja ese mes)`
     + (altasTardias.length ? `: ${altasTardias.length} alta${altasTardias.length === 1 ? '' : 's'} de fin del mes anterior.` : '.'));
+  const conFila = new Set(filas.map(f => f.legajo));
+  const miradas = [...lAct].filter(l => !conFila.has(l)).sort().map(l => ({ legajo: l, dice: 'Sigue: se liquidó el mes anterior y este' }));
   return {
-    controlId: 'm4p_dotacion', period, mesAnterior: ant, filas, notas, parametrosCliente: [],
+    controlId: 'm4p_dotacion', period, mesAnterior: ant, filas, miradas, notas, parametrosCliente: [],
     cuenta: {
       anterior: lAnt.size, bajasAnt: bajasAnt.length, altas: altasAct.length + altasSinLiq.length,
       pasesIn: pasesIn.length, pasesOut: pasesOut.length, esperado: esperadoN,
@@ -2675,15 +2680,17 @@ function runM4pSobregirosCalculo(_primaryRows, _tabRows, mapping) {
   // El recupero se guarda positivo en unas bases y negativo en otras: el signo
   // normal es el de la suma de todos; un reverso es una fila con el signo contrario.
   const signoR = sumar([...porMes.values()].flatMap(m => [...m.values()].map(v => v[1]))) < 0 ? -1 : 1;
-  const filas = [];
+  const filas = [], miradas = [];
   let largos = 0;
   for (const l of recientes) {
     const m = porMes.get(l);
+    const mirada = (gs, rs, dice) => miradas.push({ legajo: l, sobregiros: gs, recuperos: rs, saldo: centavos(gs - rs), dice,
+      cuenta: [...m].sort(([a], [b]) => a.localeCompare(b)).map(([mes, v]) => [mes, centavos(v[0]), centavos(v[1] * signoR)]) });
     const enVentana = [...m.entries()].filter(([k]) => k >= ini12);
     const gs = centavos(sumar(enVentana.map(([, v]) => v[0])));
     const rs = centavos(sumar(enVentana.map(([, v]) => v[1])) * signoR);
     const saldo = centavos(gs - rs);
-    if (Math.abs(saldo) <= TOL_IGUAL) continue;
+    if (Math.abs(saldo) <= TOL_IGUAL) { mirada(gs, rs, `Se recuperó todo lo sobregirado en ${MESES_SOBREGIRO} meses`); continue; }
     const fila = { legajo: l, sobregiros: gs, recuperos: rs, saldo, alerta: true, sugerencia: null, obs: '' };
     if (saldo < 0) {
       // Se recuperó más de lo sobregirado en 12 meses: se busca el sobregiro en
@@ -2712,7 +2719,10 @@ function runM4pSobregirosCalculo(_primaryRows, _tabRows, mapping) {
           if (cumR >= -saldo - TOL_IGUAL) { ultRec = k; break; }
         }
         const plazo = mesesEntre(atras, ultRec);
-        if (plazo <= MESES_SOBREGIRO) continue;    // lo explica un sobregiro anterior recuperado en plazo
+        if (plazo <= MESES_SOBREGIRO) {            // lo explica un sobregiro anterior recuperado en plazo
+          mirada(gs, rs, `Lo recuperado de más es de un sobregiro de ${atras}, que se terminó de recuperar en ${ultRec}`);
+          continue;
+        }
         largos++;
         fila.obs = `Se recuperó ${fmtNum(-saldo)} de más; lo cierra un sobregiro de ${atras}, recuperado hasta ${ultRec} (${plazo} meses, más de ${MESES_SOBREGIRO}) y la base no registra un plan de recupero pactado ${FALTA_PLAN}`;
         filas.push(fila);
@@ -2737,7 +2747,7 @@ function runM4pSobregirosCalculo(_primaryRows, _tabRows, mapping) {
   base.notas.push(`Sobregiros (8508, columna ${cg}) y recuperos (8505, columna ${cr}) sumados con signo en los últimos ${MESES_SOBREGIRO} meses (Guille, 04/12/2026: 12 meses salvo un plan de recupero pactado más largo; plan pactado: ${FALTA_PLAN}). `
     + `Si se recuperó de más, se busca el sobregiro que lo cierra en ${dondeHistoria}, desde ${desde}, y cuenta como explicado sólo si se recuperó en ${MESES_SOBREGIRO} meses o menos (${largos} marcado${largos === 1 ? '' : 's'} por recupero más largo). `
     + `Recuperos guardados con signo ${signoR < 0 ? 'negativo' : 'positivo'} en esta base. Tolerancia de 1 centavo.${notaViejos}`);
-  return { ...base, filas, desde: ini12, legajosAlerta: legajosDeFilas(filas, () => true),
+  return { ...base, filas, miradas, columnasMiradas: ['Mes de pago', 'Sobregiro', 'Recupero'], desde: ini12, legajosAlerta: legajosDeFilas(filas, () => true),
     conteos: { evaluados: recientes.length, alertas: filas.length } };
 }
 
@@ -2804,7 +2814,7 @@ function runM4pVencimientosCalculo(_primaryRows, _tabRows, mapping) {
   };
   const sinFases = !p.tablas.fases_alta || !!faltan.fases_alta?.length;
 
-  const filas = [];
+  const filas = [], miradas = [];
   let egresos = 0, pasantes = 0, sinModalidad = 0, noIndet = 0, evaluados = 0, conFecha = 0, calculados = 0;
   const aviso = (l, caso, fecha, obs) => filas.push({ legajo: l, caso, fecha, alerta: true, sugerencia: null, obs });
   for (const l of legs) {
@@ -2815,6 +2825,7 @@ function runM4pVencimientosCalculo(_primaryRows, _tabRows, mapping) {
     if (tipo === 'pasantia') { pasantes++; continue; }                      // una pasantía no tiene prueba ni plazo
     if (tipo === null) sinModalidad++;
     evaluados++;
+    const suyas = filas.length;
     const r = ult.get(l) || {};
     // Una fecha cargada que no se puede leer no se toma como vacía: se marca.
     const ilegible = (campo) => !!String(r[campo] ?? '').trim() && !fechaPaquete(r[campo]);
@@ -2866,6 +2877,11 @@ function runM4pVencimientosCalculo(_primaryRows, _tabRows, mapping) {
     if (tipo === 'prueba' && !fPrueba && !fFin && !avisoPrueba) {
       aviso(l, 'Prueba sin fecha de fin', '', `Modalidad de período de prueba (${nom}) sin fecha de fin cargada; por el alta del ${alta || '—'} termina el ${alta ? fechaMasMeses(alta, MESES_PRUEBA) : '[FALTA: sin alta en fases_alta]'}`);
     }
+    if (filas.length > suyas) continue;
+    // Qué fecha se miró: la del contrato si tiene fin; si no, la de la prueba (cargada, o calculada donde corresponde).
+    const calculada = !fPrueba && alta && (tipo === 'indeterminado' || tipo === 'prueba' || tipo === null) ? fechaMasMeses(alta, MESES_PRUEBA) : null, prueba = fPrueba || calculada;
+    const deLaPrueba = prueba ? `La prueba ${prueba < ini ? 'terminó' : 'termina'} el ${prueba}${calculada ? ', calculado con el alta' : ''}` : '';
+    miradas.push({ legajo: l, fecha: fFin || prueba || '', dice: `${[fFin && `El contrato ${bajas.has(fFin) || fFin < ini ? 'terminó' : 'termina'} el ${fFin}`, deLaPrueba].filter(Boolean).join('. ') || 'Sin fecha de fin cargada'}${modal}` });
   }
 
   const notas = contexto(p);
@@ -2881,9 +2897,9 @@ function runM4pVencimientosCalculo(_primaryRows, _tabRows, mapping) {
     notas.push(`${p.tablas.fases_alta ? `A fases_alta le faltan las columnas ${faltan.fases_alta.join(', ')}` : 'El paquete no trae fases_alta'}: `
       + 'sólo se controlan las fechas cargadas; no se reconocen los egresos del mes y el fin de prueba sin fecha no se calcula.');
   }
-  const base = { controlId: 'm4p_vencimientos', period, filas, notas, mesesPrueba: MESES_PRUEBA, parametrosCliente: [] };
+  const base = { controlId: 'm4p_vencimientos', period, filas, miradas, notas, mesesPrueba: MESES_PRUEBA, parametrosCliente: [] };
   if (evaluados === 0) {
-    return { ...base, filas: [], conteos: { evaluados: 0, alertas: 0, avisos: 0 },
+    return { ...base, filas: [], miradas: [], conteos: { evaluados: 0, alertas: 0, avisos: 0 },
       sinDato: 'ningún legajo liquidado para evaluar (todos egresos del mes o pasantías).' };
   }
   // Sin un solo contrato en la tabla no hubo fechas para mirar: no sale verde. Y si
@@ -2977,12 +2993,14 @@ function runM4pNegativosCalculo(_primaryRows, _tabRows, mapping) {
   const legs = p.liquidados(period);
   const omit = {};
   const omitir = (k) => { omit[k] = (omit[k] || 0) + 1; };
-  const filas = [];
+  const filas = [], miradas = [];
   for (const l of legs) {
+    const suyas = filas.length, cuenta = [];
     const porDiseno = porDisenoDe(l);
     const ausLiq = p.usarParam('ausencias_en_liquidacion', parametrosCliente, l, period);
     for (const col of cols) {
       const v = centavos(p.suma(l, period, [col]));
+      if (v) cuenta.push([p.conceptosDeColumna(col).map(c => c.NOMBRE_LARGO).filter(Boolean).join(' / ') || col, v]);
       if (v >= -TOL_IGUAL) continue;
       if (porDiseno.has(col)) { omitir('declaradas por el cliente'); continue; }
       if (lic.has(col)) { omitir('totales de licencias'); continue; }
@@ -3003,6 +3021,10 @@ function runM4pNegativosCalculo(_primaryRows, _tabRows, mapping) {
       filas.push({ legajo: l, columna: col, concepto, valor: v, alerta: true, sugerencia: null,
         obs: 'Negativo en el mes con todas las imputaciones sumadas' });
     }
+    if (filas.length > suyas) continue;
+    const esperados = cuenta.filter(([, v]) => v < -TOL_IGUAL).length;
+    miradas.push({ legajo: l, cuenta, dice: !cuenta.length ? 'Todos sus totales y acumulados están en cero'
+      : `${cuenta.length === 1 ? 'Un total o acumulado' : `${cuenta.length} totales y acumulados`} con importe, ${esperados ? `${esperados} en negativo por algo esperado` : 'ninguno negativo'}` });
   }
   const notas = contexto(p);
   const ausPc = parametrosCliente.filter(x => x.nombre === 'ausencias_en_liquidacion' && x.valor);
@@ -3014,7 +3036,7 @@ function runM4pNegativosCalculo(_primaryRows, _tabRows, mapping) {
     + (ausPc.length ? `, y conceptos de ausencia de la liquidación${ESP}, ${ausPc.map(textoAplica).join('; ')}: ${colsAus.join(', ') || 'ninguno'})` : '; los conceptos de ausencia de la liquidación no cuentan: parámetro ausencias_en_liquidacion en "no")')
     + `. Omitidos: ${Object.entries(omit).sort().map(([k, n]) => `${n} ${k}`).join(', ') || 'ninguno'}.`);
   for (const pc of disPc) notas.push(`Columnas negativas por diseño${ESP}, ${textoAplica(pc)}: ${[...pc.valor].map(x => String(x).trim().toUpperCase()).sort().join(', ')}.`);
-  return { controlId: 'm4p_negativos', period, filas, notas, columnas: cols.length, parametrosCliente,
+  return { controlId: 'm4p_negativos', period, filas, miradas, columnasMiradas: ['Total o acumulado', 'Importe del mes'], notas, columnas: cols.length, parametrosCliente,
     legajosAlerta: legajosDeFilas(filas, () => true),
     conteos: { evaluados: legs.length, alertas: new Set(filas.map(f => f.legajo)).size } };
 }

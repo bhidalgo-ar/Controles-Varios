@@ -10,6 +10,7 @@ import { columnasDe } from './meta4Paquete.js';
 import { columnasFiscal, esFiscal } from './meta4PaqueteFiscal.js';
 import { claveDeCaso, nombreDeClave, tituloCorto } from './decisiones.js';
 import { difDeCaso, enCero } from './motivos.js';
+import { fechasLlanas } from './enCriollo.js';
 import { nominaDelControl } from './nomina.js';
 import { leerRecibo, fraseDeRecibo } from './reciboNetos.js';
 
@@ -68,9 +69,10 @@ export const GRUPOS = { caso: 'Para resolver', bien: 'Dieron bien', aviso: 'Avis
  * @param {object} o.results
  * @param {object} o.summary
  * @param {object[]} o.items  lo que el modo revisión tiene para este control (`colaDeRevision`): manda qué hay que responder
- * @returns {{ columnas: {label:string, num:boolean}[], filas: object[], P: object|null, faltan: number }}
- *   cada fila: `{ n, grupo, quien, persona, que, detalle, hacer, tipo, conceptos, celdas, claves, peso, fila, casos }`.
- *   `faltan`: cuántas dieron bien y el control no guardó una por una.
+ * @returns {{ columnas: {label:string, num:boolean}[], filas: object[], P: object|null, dudosos: number, faltan: number }}
+ *   cada fila: `{ n, grupo, quien, persona, que, detalle, hacer, tipo, conceptos, celdas, claves, peso, fila, casos, cuenta }`.
+ *   `cuenta`: la de uno que dio bien, `{ columnas, filas }`, si el control la guarda aparte (`miradas`).
+ *   `faltan`: cuántas dieron bien y el control no guardó una por una. `dudosos`: cuántas miró y sólo tienen un aviso, o no se pudieron comparar.
  */
 export function filasDelControl({ controlId, label, results, summary, items }) {
   const respondibles = new Set(items.flatMap(i => i.claves));
@@ -86,9 +88,12 @@ export function filasDelControl({ controlId, label, results, summary, items }) {
       detalle: '', hacer: corto.length < i.titulo.length - 1 ? i.titulo : '', conceptos: [], celdas: columnas.map(() => ''), claves: i.claves, peso: 0, casos: [] });
   }
   filas.forEach((x, n) => { x.n = n; });
-  const vistos = new Set(filas.filter(x => x.grupo === 'bien').map(x => x.quien));
-  const bien = summary.unitsTotal == null || !filas.every(x => x.grupo !== 'caso' || x.quien) ? 0 : summary.unitsTotal - (summary.unitsWithDiff || 0);
-  return { columnas, filas, P, faltan: Math.max(0, bien - vistos.size) };
+  const de = (grupo) => new Set(filas.filter(x => x.grupo === grupo && (grupo !== 'aviso' || x.fila?.f.legajo || P?.esParametros)).map(x => `${x.quien}|${x.fila?.f.sociedad ?? ''}`));
+  const marcados = de('caso'), bien = new Set([...de('bien')].filter(q => !marcados.has(q))), conAviso = [...de('aviso')].filter(q => !bien.has(q) && !marcados.has(q)).length;
+  const sinDif = summary.unitsTotal == null || !filas.every(x => x.grupo !== 'caso' || x.quien) ? 0 : summary.unitsTotal - (summary.unitsWithDiff || 0);
+  // El que sólo tiene un aviso, o no se pudo comparar, no se cuenta como que dio bien: ya está en la lista, en su pestaña.
+  const resto = Math.max(0, sinDif - bien.size), dudosos = Math.min(resto, conAviso);
+  return { columnas, filas, P, dudosos, faltan: resto - dudosos };
 }
 
 /** `null` si es una corrida vieja que no guardó lo que hace falta: entonces sale lo que diga el modo revisión. */
@@ -113,7 +118,7 @@ function leerPaquete(controlId, results, respondibles) {
   const deNetos = controlId === 'm4p_netos';
 
   const filas = P.filas.map(x => {
-    const { f } = x, recibo = deNetos ? leerRecibo(f, results) : null;
+    const { f } = x, recibo = deNetos && !f.dice ? leerRecibo(f, results) : null;
     const bien = !x.marcada && !f.aviso && !f.sinComparar && !f.sinComprobar;
     // Lo que es de todos y no de un legajo se responde una vez, con el hallazgo general que va abajo: acá queda como aviso.
     const deTodos = x.marcada && !x.claves.length && !f.legajo && results.fueraDeLegajo?.length;
@@ -130,7 +135,13 @@ function leerPaquete(controlId, results, respondibles) {
     } else if (bien) {
       const dif = ultima?.label === 'Diferencia' ? toNum(fila.celdas[columnas.length - 1]) : null;
       const dio = f.aceptado ? 'Aceptado' : dif === null ? 'Dio bien' : enCero(dif) ? 'Sin diferencia' : 'Dentro de la tolerancia';
-      Object.assign(fila, { que: '', tipo: dio, detalle: fila.detalle || dio });
+      Object.assign(fila, { que: '', tipo: dio, detalle: f.dice ? fechasLlanas(f.dice) : fila.detalle || dio });
+      if (f.cuenta?.length) {
+        // La columna que no trae nada para este legajo no se dibuja.
+        const cuenta = f.cuenta.map(xs => xs.map(v => (typeof v === 'number' ? formatAmount(v) : fechasLlanas(v))));
+        const van = results.columnasMiradas.map((_, i) => i).filter(i => cuenta.some(xs => xs[i]));
+        fila.cuenta = { columnas: van.map(i => results.columnasMiradas[i]), filas: cuenta.map(xs => van.map(i => xs[i])) };
+      }
     }
     return fila;
   });
