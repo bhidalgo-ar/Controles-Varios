@@ -998,8 +998,9 @@ const HIST = [{ ID_EMPLEADO: '1', FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: ''
   const roto = { nombre: 'roto.zip', bytes: zipF572([f572(1, { anio: 2025 })]).bytes };
   const conRoto = correrConZip(runM4pSiradig, { empleados: empleados([1]), siradig_deducciones: [] }, [roto, { nombre: 'ilegible.zip', bytes: new TextEncoder().encode('no es un zip') }]);
   const vista = pintar(conRoto);
-  assert('13: "no hay nada que medir" con un archivo ilegible: al abrirlo también se ve cuál no se pudo leer',
-    !!conRoto.sinDato && /quedó algo sin leer/.test(vista) && /ilegible\.zip/.test(vista), [conRoto.sinDato, vista.slice(0, 600)]);
+  assert('13: "no hay nada que medir" con un archivo ilegible: cuál no se pudo leer sale como aviso, no plegado en las notas (D-219)',
+    !!conRoto.sinDato && /quedó algo sin leer/.test(vista)
+      && summarizeM4pSiradig(conRoto).insights.some(i => i.type === 'warning' && /ilegible\.zip/.test(i.label)), [conRoto.sinDato, vista.slice(0, 600)]);
   Object.assign(globalThis.document, { createElement: antes.createElement }); globalThis.localStorage = antes.localStorage;
 }
 

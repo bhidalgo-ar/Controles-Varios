@@ -16,6 +16,11 @@
 - Próximo paso: subir los archivos que faltan (§10 terdecies), que Willy conteste las preguntas y que un analista corra su mes en pantalla, en la red de la oficina.
 - Detalle: D-140 a D-145, D-167, D-169, D-170, `docs/pruebas-pendientes.md` §10 sexies a §10 terdecies.
 
+## El Detalle por etapa (28/12) — hecho y probado con datos inventados; falta que Guille lo use con una corrida real
+- Qué es: los controles separados en pre nómina, nómina y post nómina, y cada uno en un renglón (D-219). No cambia ningún cálculo.
+- Próximo paso: que Guille confirme dónde va cada control que no nombró.
+- Detalle: D-219.
+
 ## Responder un control entero y uso en el celular (27/12) — en la app; falta que Guille lo pruebe en su celular
 - Qué es: una respuesta para todo lo que queda de un control, títulos cortos, «Subir el paquete» a la vista y las pantallas de resultados en el celular (D-217).
 - Punto: probado con datos inventados en tamaño celular y escritorio.

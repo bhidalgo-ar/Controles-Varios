@@ -1,0 +1,23 @@
+// En qué etapa del Detalle va cada control (D-219).
+globalThis.document = { addEventListener: () => {} };
+const { ETAPAS, etapaDe, enEtapas } = await import('./js/controls/etapas.js');
+const { CONTROL_REGISTRY } = await import('./js/controls/registry.js');
+
+let ok = 0;
+function assert(nombre, cond, det) {
+  if (!cond) { console.error(`✗ ${nombre}`, JSON.stringify(det)); process.exit(1); }
+  ok++;
+}
+
+const todos = Object.keys(CONTROL_REGISTRY);
+const enLista = ETAPAS.flatMap(e => e.temas.flatMap(([, ids]) => ids));
+assert('cada control está en un tema y en uno solo', todos.every(id => enLista.filter(x => x === id).length === 1), todos.filter(id => enLista.filter(x => x === id).length !== 1));
+assert('ningún tema nombra un control que no existe', enLista.every(id => todos.includes(id)), enLista.filter(id => !todos.includes(id)));
+
+const r = enEtapas(['m4p_netos', 'm4p_aportes', 'nuevo', 'm4p_dotacion', 'm4p_sobregiros'], x => x);
+assert('las tres etapas salen siempre, en orden', r.map(e => e.nombre).join() === 'Pre nómina,Nómina,Post nómina');
+assert('la que no tiene controles sale vacía', r[2].items.length === 0 && r[2].temas.length === 0);
+assert('los temas van en el orden de la lista y los controles en el que traen', JSON.stringify(r[1].temas)
+  === JSON.stringify([['Aportes y contribuciones', ['m4p_aportes']], ['Netos', ['m4p_netos', 'm4p_sobregiros']], ['Otros', ['nuevo']]]), r[1].temas);
+assert('uno que nadie ubicó no desaparece', etapaDe('nuevo') === 'nomina');
+console.log(`etapas: ${ok} ok`);
