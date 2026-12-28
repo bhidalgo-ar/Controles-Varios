@@ -863,6 +863,21 @@ const MOTIVO_SIN_TOTALES = 'el paquete no trae los totales ni los acumulados que
 const chequeoHaberes = (p) => (p.colsDeTotales(p.totalesPorNombre(n => n === 'haberes')).length ? null : MOTIVO_SIN_HABERES);
 const chequeoTotales = (p) => (p.colsTotalesYAcumulados().length ? null : MOTIVO_SIN_TOTALES);
 
+const APORTES_OPCIONALES = [
+  { tabla: 'hist_tp_empl', falta: p => !p.tablas.hist_tp_empl,
+    sinElla: 'no reconoce las pasantías ni los jubilados (falta la situación de revista de cada legajo)' },
+  { tabla: 'mod_contrat', falta: p => !!p.tablas.hist_tp_empl && !p.tablas.mod_contrat,
+    sinElla: 'reconoce las pasantías sólo por la modalidad 27, no por el nombre de la modalidad' },
+  { tabla: 'cod_condici', falta: p => !!p.tablas.hist_tp_empl && !p.tablas.cod_condici,
+    sinElla: 'no reconoce a los jubilados (condición de SICOSS)' },
+  { tabla: 'formulas_vigentes', falta: p => !!p.col('sac_impo') && !p.hayFormulas,
+    sinElla: 'no suma el SAC sobre acuerdos a la base del SAC de obra social, ni ve si la remuneración suma otros totales con aporte' },
+];
+const NECESITA_APORTES = {
+  tablas: ['acumulado_largo', 'conceptos', 'totales', 'normas', 'val_sociedad', 'fases_alta'], meses: 1, anclas: ['jub', 'ley', 'os'], sociedad: true, tambienLee: ['situa_revis'],
+  opcionales: APORTES_OPCIONALES, pide: [], archivos: [],
+};
+
 export const NECESIDADES = {
   // 01: el mes y los 3 anteriores para la habitualidad (v3: la ventana es la del mes controlado).
   m4p_netos: {
@@ -877,20 +892,10 @@ export const NECESIDADES = {
     ],
     pide: ['neto'], archivos: [],
   },
-  m4p_aportes: {
-    tablas: ['acumulado_largo', 'conceptos', 'totales', 'normas', 'val_sociedad', 'fases_alta'], meses: 1, anclas: ['jub', 'ley', 'os'], sociedad: true, tambienLee: ['situa_revis'],
-    opcionales: [
-      { tabla: 'hist_tp_empl', falta: p => !p.tablas.hist_tp_empl,
-        sinElla: 'no reconoce las pasantías ni los jubilados (falta la situación de revista de cada legajo)' },
-      { tabla: 'mod_contrat', falta: p => !!p.tablas.hist_tp_empl && !p.tablas.mod_contrat,
-        sinElla: 'reconoce las pasantías sólo por la modalidad 27, no por el nombre de la modalidad' },
-      { tabla: 'cod_condici', falta: p => !!p.tablas.hist_tp_empl && !p.tablas.cod_condici,
-        sinElla: 'no reconoce a los jubilados (condición de SICOSS)' },
-      { tabla: 'formulas_vigentes', falta: p => !!p.col('sac_impo') && !p.hayFormulas,
-        sinElla: 'no suma el SAC sobre acuerdos a la base del SAC de obra social, ni ve si la remuneración suma otros totales con aporte' },
-    ],
-    pide: [], archivos: [],
-  },
+  // Con los reportes de Axton puede no venir ninguna fecha de ingreso: corre igual y lo dice.
+  m4p_aportes: { ...NECESITA_APORTES, enAxton: { ...NECESITA_APORTES, tablas: NECESITA_APORTES.tablas.filter(t => t !== 'fases_alta'),
+    opcionales: [{ tabla: 'fases_alta', falta: p => !p.tablas.fases_alta,
+      sinElla: 'no sabe quién entró o salió: a todos les pone el tope del SAC del semestre entero' }, ...APORTES_OPCIONALES] } },
   m4p_vacaciones: {
     tablas: ['acumulado_largo', 'conceptos'], meses: 2, anclas: ['vac_pagos', 'vac_desc'],
     opcionales: [
@@ -1672,11 +1677,12 @@ function topeSacSinDias(p, leg, period, tope, colSac) {
   const sem = semestreDe(period), desde = inicioSemestre(sem), ini = primerDia(desde), fin = ultimoDia(period);
   const topeDe = (dias) => centavos((tope * Math.max(0, Math.min(dias, DIAS_SEMESTRE))) / 360);
   const fases = (p.fases.get(leg) || []).filter(f => f.alta && f.alta <= fin && (!f.baja || f.baja >= ini));
-  const dias = fases.map(f => dia30(f.baja && f.baja <= fin ? f.baja : fin) - dia30(f.alta > ini ? f.alta : ini) + 1);
+  // Sin la fecha de ingreso de nadie se toma el semestre entero: el control lo dice antes de correr.
+  const dias = !p.tablas.fases_alta ? [DIAS_SEMESTRE] : fases.map(f => dia30(f.baja && f.baja <= fin ? f.baja : fin) - dia30(f.alta > ini ? f.alta : ini) + 1);
   let menos = dias[0] || 0, mas = menos, motivo = '';
   if (!dias.length) [mas, motivo] = [DIAS_SEMESTRE, 'no hay una fecha de ingreso que valga para el semestre'];
   else if (dias.length > 1) [menos, mas, motivo] = [Math.min(...dias), sumar(dias), 'tiene más de un ingreso en el semestre'];
-  else if (!['06', '12'].includes(period.slice(5)) && !(fases[0].baja && fases[0].baja <= fin)) {
+  else if (!['06', '12'].includes(period.slice(5)) && !(fases[0]?.baja && fases[0].baja <= fin)) {
     [mas, motivo] = [DIAS_SEMESTRE, 'no es el SAC de junio, el de diciembre ni el de una baja'];
   }
   const ya = sacYaTomado(p, leg, period, desde, sem, colSac).mismo;
@@ -1975,7 +1981,8 @@ function runM4pAportesCalculo(_primaryRows, _tabRows, mapping) {
   }
   notas.push(colSacImpo && !colDias
     ? `Esperado = alícuota × tope(remuneración sin SAC) + alícuota × SAC pagado (columna ${colSacImpo}) hasta su tope, contra el total de cada aporte, que incluye el del SAC. `
-      + 'Los archivos no traen los días del semestre: el tope del SAC es la mitad del tope del mes, y a quien entró o salió en el semestre se le cuentan los días por las fechas, con meses de 30. '
+      + `Los archivos no traen los días del semestre: el tope del SAC es la mitad del tope del mes${p.tablas.fases_alta
+        ? ', y a quien entró o salió en el semestre se le cuentan los días por las fechas, con meses de 30' : ' para todos, porque tampoco traen la fecha de ingreso'}. `
       + 'Una licencia sin goce baja ese tope y acá no se ve. Norma: Ley 24.241, art. 9; la validación legal es de un profesional.'
       + (porUnDia ? ` ${porUnDia} legajo${porUnDia === 1 ? ' cierra' : 's cierran'} con un día más o un día menos y no se marca${porUnDia === 1 ? '' : 'n'}.` : '')
     : colSacImpo
@@ -2260,6 +2267,8 @@ function runM4pBancariosCalculo(_primaryRows, _tabRows, mapping) {
   // reporte, y va un aviso en vez de un legajo para revisar por cada uno (D-201).
   const sinDato = legs.filter(l => !(vig.get(l) || []).length);
   const sinDatoEnElReporte = mapping.carga?.sistema === 'axton' && faltaEnElReporte(sinDato.length, legs.length);
+  // …o del Listado de Acreditación, que no nombra a quien no tiene nada que cobrar.
+  const delListado = !!p.tablas.datos_pago?.some(r => r.DEL_LISTADO);
   for (const leg of legs) {
     const colNeto = colNetoDe(leg);
     const neto = colNeto ? centavos(p.suma(leg, period, [colNeto])) : null;
@@ -2273,7 +2282,11 @@ function runM4pBancariosCalculo(_primaryRows, _tabRows, mapping) {
     const motivoExcep = p.paramsDe(leg, period).motivos.cuenta_sueldo_excepciones;
     const cruzar = hayBanco && p.usarParam('banco_maestro_es_pagador', parametrosCliente, leg, period);
     if (!datos.length) {
-      if (!sinDatoEnElReporte) filas.push({ legajo: leg, forma: '', nombreForma: '', cbu: '', banco: '', neto, alerta: true, obs: 'Sin dato de pago vigente', sugerencia: 'real' });
+      const nadaQueCobrar = delListado && neto !== null && neto <= 0;
+      if (!sinDatoEnElReporte) {
+        filas.push({ legajo: leg, forma: '', nombreForma: '', cbu: '', banco: '', neto, alerta: !nadaQueCobrar, sugerencia: nadaQueCobrar ? null : 'real',
+          obs: nadaQueCobrar ? '' : delListado ? 'No está en el Listado de Acreditación y tiene neto a cobrar' : 'Sin dato de pago vigente' });
+      }
       continue;
     }
     for (const r of datos) {
@@ -2331,9 +2344,11 @@ function runM4pBancariosCalculo(_primaryRows, _tabRows, mapping) {
         if (entre(fu, ini, fin)) {
           cambios++;
           const fp = String(r.ID_FORMA_PAGO ?? '').trim();
-          filas.push({ legajo: leg, forma: fp, nombreForma: formas.get(fp) || '', cbu: cbuDe(r, pNc).cbu, banco: String(r.ID_BANCO ?? '').trim(), neto,
+          const { cbu } = cbuDe(r, pNc);
+          filas.push({ legajo: leg, forma: fp, nombreForma: formas.get(fp) || '', cbu, banco: String(r.ID_BANCO ?? '').trim(), neto,
             alerta: true, sugerencia: null, cambio: true,
-            obs: `Dato de pago modificado el ${fu} (la tabla pisa el dato sin historia): confirmar el cambio con el empleado por otro canal` });
+            obs: r.DEL_LISTADO ? `Cuenta nueva (termina en ${cbu.slice(-4)}): la última vez que cobró no estaba. Confirmar el cambio con el empleado por otro canal`
+              : `Dato de pago modificado el ${fu} (la tabla pisa el dato sin historia): confirmar el cambio con el empleado por otro canal` });
         }
       }
     }
@@ -2356,8 +2371,9 @@ function runM4pBancariosCalculo(_primaryRows, _tabRows, mapping) {
   if (sinDatoEnElReporte) {
     const cuantos = `${sinDato.length} de ${legs.length} legajos`;
     filas.push({ legajo: '', quien: cuantos, forma: '', nombreForma: '', cbu: '', banco: '', neto: null, alerta: false, aviso: true, sinComprobar: true, sugerencia: null,
-      obs: `${cuantos} sin banco ni CBU: el Tabulado trae las columnas vacías. No se marca legajo por legajo: volvé a bajarlo con esos datos.` });
-    fueraDeLegajo.push(`${cuantos} sin banco ni CBU en el Tabulado (no se pudieron controlar)`);
+      obs: delListado ? `${cuantos} no están en el Listado de Acreditación. No se marca legajo por legajo: fijate si falta subir otro listado.`
+        : `${cuantos} sin banco ni CBU: el Tabulado trae las columnas vacías. No se marca legajo por legajo: volvé a bajarlo con esos datos.` });
+    fueraDeLegajo.push(delListado ? `${cuantos} que no están en el Listado de Acreditación (no se pudieron controlar)` : `${cuantos} sin banco ni CBU en el Tabulado (no se pudieron controlar)`);
   }
   filas.sort((a, b) => Number(b.alerta) - Number(a.alerta) || Number(!!b.aviso) - Number(!!a.aviso) || String(a.legajo).localeCompare(String(b.legajo)));
   const conAlerta = new Set(filas.filter(f => f.alerta).map(f => f.legajo));

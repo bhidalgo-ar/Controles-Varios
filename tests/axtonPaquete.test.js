@@ -64,6 +64,15 @@ function tabulado(mesTexto, recibos, { sinConceptos = [], sinFecha = false } = {
   }
   return xlsx('Liquidaciones', filas);
 }
+/** El mismo Tabulado bajado con otro diseño: sin algunas columnas y, si se pide, sólo con importes (sin «Cant»), como el de Geopagos. */
+function otroDisenio(bytes, { sinColumnas = [], soloImportes = false }) {
+  const wb = XLSXmod.read(bytes, { type: 'array' });
+  const [h1, h2, ...filas] = XLSXmod.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: null });
+  const titulo = h1.map((h, i) => (h2[i] === 'Imp' ? h1[i - 1] : h));
+  const quedan = h1.map((_, i) => i).filter(i => !sinColumnas.includes(titulo[i]) && !(soloImportes && h2[i] === 'Cant'));
+  const elegir = (f) => quedan.map(i => f[i] ?? null);
+  return xlsx('Liquidaciones', soloImportes ? [elegir(titulo), ...filas.map(elegir)] : [elegir(h1), elegir(h2), ...filas.map(elegir)]);
+}
 
 const aportes = (rem, exe = 0) => ({ 605110: [11, rem * 0.11], 605120: [3, rem * 0.03], 605130: [3, (rem + exe) * 0.03] });
 const NOV = [
@@ -304,6 +313,62 @@ assert('los textos nombran a Axton y sus conceptos; un código suelto y un núme
 const declaradas = resultadoEnAxton('m4p_aportes', { sinMirar: ['no reconoce a los jubilados (condición de SICOSS)', 'no suma el SAC sobre acuerdos (falta datos_pago): pedir un paquete nuevo'] }, armado, '2026-11').sinMirar;
 assert('lo que el control ya declaraba que no mira no se pierde ni se repite', declaradas.filter(t => /jubilados/.test(t)).length === 1 && declaradas.includes('no suma el SAC sobre acuerdos'), declaradas);
 
+// ── Un Tabulado sin el CBU, sin la fecha de ingreso o sin las cantidades (D-224) ─
+{
+  const { runM4pBancarios, runM4pAcreditacion } = await import('./js/controls/meta4Paquete.js');
+  const { enCriollo } = await import('./js/controls/enCriollo.js');
+  const dv = (b, w) => (10 - (w.reduce((a, x, i) => a + Number(b[i]) * x, 0) % 10)) % 10;
+  const valido = (n) => { const a = '0070003', b = String(n).padStart(13, '0'); return a + dv(a, [7, 1, 3, 9, 7, 1, 3]) + b + dv(b, [3, 9, 7, 1, 3, 9, 7, 1, 3, 9, 7, 1, 3]); };
+  const gente = NOV.filter(r => r.legajo <= 3).map(r => ({ ...r, pago: '30/11/2026' }));
+  const neto = (l) => gente.filter(r => r.legajo === l).reduce((t, r) => t + suma(r, 'Remunerativo') + suma(r, 'Exento') - suma(r, 'Retenciones'), 0);
+  const nombre = (l) => gente.find(r => r.legajo === l).nombre;
+  const lista = (mes, filas) => ({ nombre: `listado ${mes}.xlsx`, bytes: xlsx('h', [['Legajo', 'Persona', 'Neto a Acreditar', 'Banco', 'CBU', 'FormaDeCobro', 'Periodo'],
+    ...filas.map(([l, cuenta, forma = 'BANCO', importe = neto(l)]) => [l, nombre(l), importe, 'BANCO UNO', cuenta, forma, mes])]) });
+  const conMes = (a) => ({ ...a, mes: leerArchivoAxton({ name: a.nombre, bytes: a.bytes }).period });
+  const armar = (disenio, listados = []) => {
+    const acreditacion = listados.map(conMes);
+    const a = armarTablasAxton({ ...leerCarpetaAxton([{ name: 't.xlsx', bytes: otroDisenio(tabulado('Noviembre 2026', gente), disenio) }]), acreditacion }, { period: '2026-11', cliente: 'POP', topes: [{ desde: '2026-11-01', valor: 5000000 }] });
+    return { a, map: { paquete: armarPaquete(a.tablas, { parametros: a.parametros }), period: '2026-11', carga: { sistema: 'axton', tablas: a.tablas }, archivos: { acreditacion } } };
+  };
+  const sinCbu = { sinColumnas: ['Banco', 'CBU'] };
+  const nov = lista('Noviembre 2026', [[1, valido(1)], [2, valido(2)], [3, '', 'EFECTIVO']]), oct = lista('Octubre 2026', [[1, valido(1), 'BANCO', 5], [2, valido(9), 'BANCO', 5]]);
+
+  assert('sin el CBU en el Tabulado y sin listado, Datos bancarios dice de dónde sale', /Listado de Acreditación del mes/.test(evaluar(armar(sinCbu).a, 'm4p_bancarios').motivos.join()));
+  const solo = armar(sinCbu, [nov]), e = evaluar(solo.a, 'm4p_bancarios', solo.map.archivos);
+  assert('con el Listado de Acreditación corre, y pide el del mes anterior para ver los cambios de cuenta', e.estado === 'listo_con_menos' && e.sinMirar.some(t => /cambios de CBU.*Listado de Acreditación de 10\/2026/.test(t))
+    && !e.sinMirar.some(t => /transferencia/.test(t)), e);
+  const banco = runM4pBancarios([], [], solo.map);
+  assert('la cuenta y la forma de cobro son las del listado: a quien cobra en efectivo no se le pide el CBU', banco.conteos.alertas === 0 && banco.filas.find(f => f.legajo === '3').nombreForma === 'EFECTIVO', banco.filas);
+  const conAnterior = armar(sinCbu, [nov, oct]), cambio = runM4pBancarios([], [], conAnterior.map).filas.filter(f => f.alerta);
+  assert('con el del mes anterior se ve quién cobra en una cuenta nueva', cambio.length === 1 && cambio[0].legajo === '2' && /^Cuenta nueva/.test(cambio[0].obs)
+    && /^Cobra en una cuenta nueva/.test(enCriollo('m4p_bancarios', cambio[0], 'axton').que), cambio);
+  const acr = runM4pAcreditacion([], [], conAnterior.map);
+  assert('Acreditación bancaria no compara el listado contra sí mismo, y el del mes anterior no entra', acr.conteos.cbuComparados === 0 && acr.conteos.acreditaciones === 3 && acr.conteos.alertas === 0
+    && evaluar(conAnterior.a, 'm4p_acreditacion', conAnterior.map.archivos).sinMirar.some(t => /sólo el importe/.test(t)), acr);
+  const falta = runM4pBancarios([], [], armar(sinCbu, [lista('Noviembre 2026', [[1, valido(1)], [2, valido(2)]])]).map).filas.filter(f => f.alerta);
+  assert('quien tiene neto y no está en el listado se marca', falta.map(f => f.legajo).join() === '3' && enCriollo('m4p_bancarios', falta[0], 'axton').conRegla, falta);
+  const conColumna = armar({}, [nov]);
+  assert('si el Tabulado trae el CBU, vale el del Tabulado', !conColumna.a.cbuDelListado && conColumna.a.tablas.datos_pago.every(r => !r.DEL_LISTADO && r.CBU === cbu(1)), conColumna.a.tablas.datos_pago);
+
+  const sinIngreso = armar({ sinColumnas: ['Ingreso'] }), ap = evaluar(sinIngreso.a, 'm4p_aportes');
+  assert('sin la fecha de ingreso Aportes corre igual y lo dice', ap.estado === 'listo_con_menos' && ap.sinMirar.some(t => /semestre entero/.test(t)), ap);
+  assert('…y da lo mismo que con ella si nadie llega al tope', runM4pAportes([], [], sinIngreso.map).conteos.alertas === 0 && runM4pAportes([], [], armar({}).map).conteos.alertas === 0);
+  assert('…pero Dotación no: sin fechas no hay altas ni bajas', /fecha de ingreso/.test(evaluar(armarTablasAxton(leerCarpetaAxton(['Octubre', 'Noviembre'].map((m, i) => ({ name: `${i}.xlsx`,
+    bytes: otroDisenio(tabulado(`${m} 2026`, gente.map(r => ({ ...r, pago: i ? r.pago : '30/10/2026' }))), { sinColumnas: ['Ingreso'] }) }))), { period: '2026-11' }), 'm4p_dotacion').motivos.join()));
+
+  const dosMesesCon = (disenio, plus) => {
+    if (plus) CONCEPTOS[2250] = ['Plus vacacional 2026', 'Remunerativo'];
+    const c = leerCarpetaAxton(['Octubre', 'Noviembre'].map((m, i) => ({ name: `${i}.xlsx`, bytes: otroDisenio(tabulado(`${m} 2026`, gente.map(r => ({ ...r, pago: i ? r.pago : '30/10/2026' }))), disenio) })));
+    CONCEPTOS[2250] = ['Vacaciones', 'Remunerativo'];
+    return evaluar(armarTablasAxton(c, { period: '2026-11' }), 'm4p_vacaciones');
+  };
+  const importes = dosMesesCon({ soloImportes: true });
+  assert('con un Tabulado de importes solos, Vacaciones pide las cantidades y no el concepto', /cuenta días.*10\/2026 y 11\/2026.*cantidades/.test(importes.motivos.join()) && !importes.todavia, importes);
+  assert('…con las cantidades corre', ['listo', 'listo_con_menos'].includes(dosMesesCon({}).estado), dosMesesCon({}));
+  assert('…y si el 2250 del cliente es otra cosa, no cuenta esos días', /«Plus vacacional 2026»/.test(dosMesesCon({}, true).motivos.join()), dosMesesCon({}, true));
+  assert('lo que no corre con ningún reporte se distingue de lo que espera uno', evaluar(armado, 'm4p_novedades').todavia === true && !evaluar(armado, 'm4p_netos').todavia);
+}
+
 // ── Los controles de D-180 con los reportes de Axton ────────────────────────
 {
   const { runM4pConceptoFalta, runM4pBancarios } = await import('./js/controls/meta4Paquete.js');
@@ -329,7 +394,7 @@ assert('lo que el control ya declaraba que no mira no se pierde ni se repite', d
   assert('si el Tabulado trae el banco y el CBU vacíos para todos, es un aviso solo y no una alerta por legajo (D-201)', vacias.filas.length === 1 && vacias.filas[0].aviso && !vacias.filas[0].alerta
     && /^3 de 3 legajos sin banco ni CBU/.test(vacias.filas[0].obs) && vacias.fueraDeLegajo.length === 1 && vacias.conteos.alertas === 0, vacias);
   assert('…y si le falta a uno, se marca ese legajo', falta1.filas.some(f => f.legajo === '2' && f.alerta && f.obs === 'Sin dato de pago vigente') && falta1.fueraDeLegajo.length === 0, falta1.filas);
-  assert('el SAC recalculado y el aumento sin retroactivo dicen por qué no corren', /base del SAC/.test(a.noCorren.m4p_sac) && /Reporte de Conceptos/.test(a.noCorren.m4p_aumento_sin_retro) && !a.noCorren.m4p_concepto_falta, a.noCorren);
+  assert('el SAC recalculado y el aumento sin retroactivo dicen por qué no corren', /base del SAC/.test(evaluar(a, 'm4p_sac').motivos.join()) && /Reporte de Conceptos/.test(evaluar(a, 'm4p_aumento_sin_retro').motivos.join()) && !a.noCorren.m4p_concepto_falta, a.noCorren);
   assert('Concepto que falta no corre si del mes vino sólo un Tabulado al que le faltan haberes', /sólo el Tabulado/.test(armar(carpetaDe('2026-11')).a.noCorren.m4p_concepto_falta || ''));
 }
 

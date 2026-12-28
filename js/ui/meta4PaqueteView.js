@@ -67,8 +67,15 @@ const ESTADOS = {
   listo: { titulo: 'Listos', uno: 'Listo', sub: 'tienen todo lo que necesitan', marca: '✓', tono: 'ok' },
   no_puede: { titulo: 'No se pueden con este paquete', uno: 'No se puede con este paquete', sub: 'hay que pedirlo de nuevo', marca: '–', tono: 'neutral' },
 };
-const ORDEN_GRUPOS = ['necesita_dato', 'listo_con_menos', 'listo', 'no_puede'];
+/** En Axton, a unos les falta un reporte y otros no corren con ninguno: juntos no se sabía qué se podía arreglar (D-224). */
+const ESTADOS_AXTON = {
+  ...ESTADOS,
+  no_puede: { titulo: 'No alcanza con lo que subiste', uno: 'No alcanza con lo que subiste', sub: 'abajo dice qué le falta a cada uno', marca: '–', tono: 'neutral' },
+  todavia: { titulo: 'Todavía no corren con Axton', uno: 'Todavía no corre con Axton', sub: 'no depende de lo que subas', marca: '–', tono: 'neutral' },
+};
+const ORDEN_GRUPOS = ['necesita_dato', 'listo_con_menos', 'listo', 'no_puede', 'todavia'];
 const CORREN = new Set(['listo', 'listo_con_menos']);
+const grupoDe = (e) => (e.todavia ? 'todavia' : e.estado);
 
 /**
  * Controles del catálogo que la app todavía no tiene (P5 de la spec): sólo una
@@ -200,7 +207,7 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
     state.armadoDe = state.period;
     if (!state.reportes.length) { state.carga = state.armado = state.paquete = null; return; }
     const junto = juntarArchivosAxton(state.reportes);
-    state.armado = armarTablasAxton(junto, {
+    state.armado = armarTablasAxton({ ...junto, acreditacion: state.archivos.acreditacion }, {
       period: state.period, legajoKeyMode: client.legajoKeyMode, cliente: client.code,
       topes: Object.entries(topes).map(([mes, valor]) => ({ desde: `${mes}-01`, valor })).filter(t => t.desde.startsWith(state.period)),
     });
@@ -536,19 +543,16 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
       </li>`;
   }
 
-  /** Los títulos de los grupos hablan de «este paquete», que en Axton son los reportes que se subieron. */
-  const enAxton = (t) => (AXTON ? t.replace('este paquete', 'estos reportes').replace('hay que pedirlo de nuevo', 'abajo dice qué le falta a cada uno') : t);
-
   function htmlQueCorre(est, frenado) {
     const hostNeto = est.find(e => e.estado === 'necesita_dato' && e.pide.includes('neto'))?.ctrl.id || null;
     const grupos = ORDEN_GRUPOS.map(k => {
-      const del = est.filter(e => e.estado === k);
+      const del = est.filter(e => grupoDe(e) === k);
       if (!del.length) return '';
-      const g = ESTADOS[k];
+      const g = (AXTON ? ESTADOS_AXTON : ESTADOS)[k];
       return `
         <details class="paq-grupo paq-grupo--${g.tono} js-grupo" data-estado="${k}" ${state.abiertos.has(k) ? 'open' : ''}>
-          <summary><span class="paq-marca" aria-hidden="true">${g.marca}</span><b>${del.length}</b> <strong>${esc(enAxton(del.length === 1 ? g.uno : g.titulo))}</strong>
-            <span class="paq-grupo__sub">${esc(enAxton(g.sub))}</span></summary>
+          <summary><span class="paq-marca" aria-hidden="true">${g.marca}</span><b>${del.length}</b> <strong>${esc(del.length === 1 ? g.uno : g.titulo)}</strong>
+            <span class="paq-grupo__sub">${esc(g.sub)}</span></summary>
           <ul>${del.map(e => htmlControl(e, frenado, hostNeto)).join('')}</ul>
         </details>`;
     }).join('');
@@ -559,12 +563,13 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
   /** "Corren 17 de 21 · 3 esperan algo y salen «sin controlar» · 1 no se puede con este paquete" */
   function textoDelPie(est, elegidos, esperan, frenado) {
     if (frenado) return 'No corre ninguno: el paquete es de otro cliente.';
-    const conQue = AXTON ? 'estos reportes' : 'este paquete';
-    const no = est.filter(e => e.estado === 'no_puede').length, dudas = state.sinReconocer.length;
+    const son = (k) => est.filter(e => grupoDe(e) === k).length;
+    const no = son('no_puede'), todavia = son('todavia'), dudas = state.sinReconocer.length;
     return [
       `<b>Corren ${elegidos.length} de ${est.length}</b>`,
       esperan.length ? `${esperan.length} ${esperan.length === 1 ? 'espera algo y va a salir' : 'esperan algo y van a salir'} «sin controlar»` : '',
-      no ? `${no} no se ${no === 1 ? 'puede' : 'pueden'} con ${conQue}` : '',
+      no ? (AXTON ? `a ${no} no ${no === 1 ? 'le' : 'les'} alcanza con lo que subiste` : `${no} no se ${no === 1 ? 'puede' : 'pueden'} con este paquete`) : '',
+      todavia ? `${todavia} todavía no ${todavia === 1 ? 'corre' : 'corren'} con Axton` : '',
       dudas ? `falta decir qué ${dudas === 1 ? 'es 1 archivo' : `son ${dudas} archivos`}` : '',
     ].filter(Boolean).join(' · ');
   }
@@ -912,6 +917,7 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
     const nombres = new Set(leidos.map(a => a.nombre));
     state.archivos[kind] = [...(state.archivos[kind] || []).filter(a => !nombres.has(a.nombre)), ...leidos];
     state.noUsados = state.noUsados.filter(n => !nombres.has(n));
+    if (AXTON) rearmar();   // el listado de acreditación trae el CBU que mira Datos bancarios
     tildarLosQueYaPueden(esperaban);
   }
 
@@ -1032,6 +1038,7 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
     }));
     root.querySelectorAll('.js-quitar-archivo').forEach(b => b.addEventListener('click', () => {
       state.archivos[b.dataset.kind].splice(Number(b.dataset.i), 1);
+      if (AXTON) rearmar();
       render();
     }));
     root.querySelectorAll('.js-es').forEach(b => b.addEventListener('click', async () => {

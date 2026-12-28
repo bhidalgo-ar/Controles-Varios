@@ -7,6 +7,19 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(axton): Datos bancarios y Aportes con tope corren con menos archivos — 2026-12-28
+
+Salió de correr el paquete de Geopagos 12/2026, que decía «21 no se pueden» sin separar por qué (D-224).
+
+- **Datos bancarios** toma las cuentas del Listado de Acreditación cuando el Tabulado no trae el CBU. Si está el listado del mes
+  anterior, dice quién cobra en una cuenta nueva. También marca al que tiene neto a cobrar y no está en el listado.
+- **Aportes con tope** corre sin el Reporte de Legajos. Como no sabe quién entró o salió, le pone a todos el tope del SAC del semestre
+  entero, y lo dice.
+- **Vacaciones** explica por qué no puede: el Tabulado trae sólo importes, o el concepto 2250 de ese cliente es otra cosa.
+- **En la pantalla,** lo que falta se separa en dos: «No alcanza con lo que subiste» dice qué archivo sumar; «Todavía no corren con
+  Axton» no depende de lo que se suba.
+- **En «Controles»,** el cuadradito de cada fila queda en línea con «Elegir todos», en la computadora y en el celular.
+
 ### feat(ui): la cuenta de los que dieron bien, legajo por legajo — 2026-12-28
 
 Ningún legajo marcado ni importe cambia, ni la planilla ni el CSV (D-223).

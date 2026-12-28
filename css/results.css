@@ -2331,7 +2331,8 @@ button.cambio__caso:hover { border-color: var(--t3); }
 .tablero__botones { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 .tablero__tabla { margin-top: var(--sp-2); }
 .tablero__tabla :is(th, td) { padding-block: 10px; vertical-align: top; }
-.tablero__tabla .tablero__tilde { width: 34px; padding-right: 0; }
+/* Los cuadraditos y los botones de la lista van en la misma línea que los de la barra: se repiten su relleno, su borde y su separación. */
+.tablero__tabla td.tablero__tilde { width: calc(var(--sp-3) + 1px + 18px + var(--sp-2)); padding-left: calc(var(--sp-3) + 1px); padding-right: 0; }
 .tablero .tablero__tilde input { margin-top: 4px; }
 .tablero__tabla tr > td:first-child + th { padding-left: 0; }
 .tablero__tabla .casos__cuenta > td { padding: 0 0 var(--sp-4) !important; }
@@ -2347,7 +2348,8 @@ button.cambio__caso:hover { border-color: var(--t3); }
 .tablero__que span { display: block; color: var(--t2); font-size: 13px; }
 .tablero__tabla .num { white-space: nowrap; }
 .tablero__resp { white-space: nowrap; }
-.tablero__resp .btn + .btn { margin-left: var(--sp-1); }
+.tablero__tabla td.tablero__resp { padding-right: calc(var(--sp-3) + 1px); }
+.tablero__resp .btn + .btn { margin-left: var(--sp-2); }
 .tablero__resp small { display: block; color: var(--t2); }
 .tablero__dada { font-weight: var(--fw-semibold); }
 .tablero__dada--bien { color: var(--ok-tx); }
@@ -2370,7 +2372,8 @@ button.cambio__caso:hover { border-color: var(--t3); }
   .tablero__tabla tr { position: relative; }
   .tablero__tabla .casos__cuenta > td { display: block; }
   .tablero__tabla .casos__cuenta > td::before { content: none; }
-  .tablero__tabla tr > .tablero__tilde { position: absolute; top: var(--sp-2); right: 0; width: auto; }
+  .tablero__tabla tr > td.tablero__tilde { position: absolute; top: var(--sp-2); left: 0; background: none; }
+  .tablero__tabla tr > td.tablero__tilde + th { padding-left: calc(var(--sp-3) + 1px + 18px + var(--sp-2)); }
   .tablero__tabla tr > .tablero__que { display: block; }
   .tablero__tabla tr > .tablero__que::before { content: none; }
   .tablero__tabla tr > .tablero__resp { justify-content: flex-start; flex-wrap: wrap; gap: var(--sp-2); padding-top: var(--sp-2); }

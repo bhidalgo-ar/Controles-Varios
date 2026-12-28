@@ -132,3 +132,12 @@ test('en el celular no hace falta correrse al costado', async ({ page }) => {
   await page.getByLabel('Ordenar por').selectOption('legajo');
   await expect(legajos(page).first()).toHaveText('101');
 });
+
+test('el cuadradito de «Elegir todos» y los de la lista están en la misma línea, en la compu y en el celular', async ({ page }) => {
+  await abrirDotacion(page);
+  for (const width of [1280, 390]) {
+    await page.setViewportSize({ width, height: 800 });
+    const x = async (sel) => (await page.locator(sel).first().boundingBox()).x;
+    expect(Math.abs(await x('[data-todos]') - await x('.tablero__tabla .tablero__tilde input'))).toBeLessThan(1);
+  }
+});

@@ -336,6 +336,9 @@ function leerHojaExcel(ws, hoja, vistos, axton) {
     const esContacred = esListadoAxton(enc, axton);
     const cProc = esContacred ? enc.indexOf('procesado en movimiento') : -1;
     const cFecha = esContacred ? enc.findIndex(h => ['fecha acreditacion', 'fecha de pago', 'f r pago'].includes(h)) : -1;
+    const cBanco = esContacred ? enc.indexOf('banco') : -1;
+    const cForma = esContacred ? enc.findIndex(h => ['formadecobro', 'forma de cobro'].includes(h)) : -1;
+    const texto = (f, c) => (c >= 0 ? String(f[c] ?? '').trim() : '');
     // Axton pega dos listados en la misma hoja (el de dólares y el de pesos, o dos empresas) y repite el título y los
     // encabezados. Se saltea sólo lo que no es una persona, y sólo si abajo vienen esos encabezados: si no, el renglón se dice.
     const esPersona = (f) => (cCuil >= 0 && soloDigitos(f?.[cCuil]).length === 11) || (cCbu >= 0 && soloDigitos(f?.[cCbu]) !== '')
@@ -362,7 +365,8 @@ function leerHojaExcel(ws, hoja, vistos, axton) {
       const imp = toNum(f[cImp]);
       if (imp === null) throw new LecturaError(`la fila ${j + 1} de la hoja "${hoja}" tiene legajo o CUIL y un importe que no se puede leer`);
       const cbuTxt = cCbu >= 0 ? soloDigitos(f[cCbu]) : '';
-      det.push(renglonDe(j + 1, { cuil, legajo, hoja, centavos: Math.round(Number((imp * 100).toPrecision(15))), cbu: cbuTxt ? [[0, 22, cbuTxt]] : [], fecha: cFecha >= 0 ? toIsoDate(f[cFecha]) : null }));
+      det.push(renglonDe(j + 1, { cuil, legajo, hoja, centavos: Math.round(Number((imp * 100).toPrecision(15))), cbu: cbuTxt ? [[0, 22, cbuTxt]] : [], fecha: cFecha >= 0 ? toIsoDate(f[cFecha]) : null,
+        ...(esContacred ? { banco: texto(f, cBanco), forma: texto(f, cForma) } : {}) }));
       if (cFecha >= 0 && !det.at(-1).fecha) sinFecha++;
       if (cProc >= 0 && ['', '0', 'no', 'false'].includes(normTxt(f[cProc]))) sinProcesar++;
     }
@@ -490,12 +494,24 @@ export const ARCHIVOS_ACREDITACION = {
   },
 };
 
+/**
+ * Los datos de pago cargados en el legajo. En Axton, si el Tabulado no trae el CBU, la tabla se arma con el mismo listado
+ * que mira este control: comparar contra eso daría siempre bien, así que no cuenta.
+ */
+const datosDelLegajo = (p) => (p.tablas.datos_pago?.some(r => r.DEL_LISTADO) ? null : p.tablas.datos_pago);
+
+/** Si un listado es del mes que se controla: también el que no dice de qué mes es y el que se pagó a principios del siguiente. */
+export function esDelMes({ mes }, period) {
+  const [a, m] = period.split('-').map(Number);
+  return !mes || mes === period || mes === new Date(Date.UTC(a, m, 1)).toISOString().slice(0, 7);
+}
+
 export const NECESIDADES_ACREDITACION = {
   // El neto es el 9000 o el concepto del parámetro neto_por_concepto.
   m4p_acreditacion: {
     tablas: ['acumulado_largo', 'conceptos'], meses: 1, anclas: ['neto'], tambienLee: ['hist_empresas_base'],
     opcionales: [
-      { tabla: 'datos_pago', falta: p => !p.tablas.datos_pago, sinElla: 'no compara el CBU del archivo contra el del legajo: controla sólo el importe' },
+      { tabla: 'datos_pago', falta: p => !datosDelLegajo(p), sinElla: 'no compara el CBU del archivo contra el del legajo: controla sólo el importe' },
       { tabla: 'empleados', falta: p => !p.tablas.empleados,
         sinElla: 'no puede saber de qué legajo es cada CUIL: un archivo de banco que identifica al empleado sólo por CUIL no se puede controlar' },
     ],
@@ -532,7 +548,9 @@ const noCorrio = (period, motivo, extra = {}) => ({ error: `Sin controlar: ${mot
 export function calcularAcreditacion(p, period, notasBase = [], archivos = [], { axton = false } = {}) {
   const base0 = Array.isArray(notasBase) ? notasBase : (notasBase?.notas || []);
   if (!archivos || !archivos.length) return noCorrio(period, 'no se cargó ningún archivo de acreditación del banco para el mes');
-  const { renglones: recs, archivos: leidos, avisos, errores, hojasSinLeer } = leerAcreditaciones(archivos, { axton });
+  // En Axton el listado del mes anterior se sube para ver quién cambió de cuenta (Datos bancarios): acá no se compara.
+  const delPeriodo = axton ? archivos.filter(a => esDelMes(a, period)) : archivos;
+  const { renglones: recs, archivos: leidos, avisos, errores, hojasSinLeer } = leerAcreditaciones(delPeriodo, { axton });
   if (!leidos.length) return noCorrio(period, `ningún archivo de acreditación se pudo leer. ${[...errores, ...avisos].join(' ')}`.trim().replace(/\.$/, ''));
   const hayEmpleados = Array.isArray(p.tablas.empleados);
   if (!hayEmpleados && recs.some(r => r.cuil && !r.legajo)) {
@@ -780,9 +798,9 @@ export function calcularAcreditacion(p, period, notasBase = [], archivos = [], {
   if (deOtraFecha) fueraDeLegajo.push(`${plural(deOtraFecha, 'archivo', 'archivos')} del banco con fecha de otro mes`);
 
   // 5. CBU de cada renglón emparejado contra los datos de pago vigentes a la fecha de pago.
-  const hayDatosPago = Array.isArray(p.tablas.datos_pago);
+  const hayDatosPago = Array.isArray(datosDelLegajo(p));
   const dp = new Map();
-  for (const r of p.tablas.datos_pago || []) {
+  for (const r of datosDelLegajo(p) || []) {
     const l = p.keyFn(r.ID_EMPLEADO);
     (dp.get(l) || dp.set(l, []).get(l)).push(r);
   }
