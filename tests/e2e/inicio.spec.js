@@ -64,6 +64,26 @@ test('«Seguir revisando» abre la corrida que falta revisar, no la que ya está
   await expect(page).toHaveURL(new RegExp(`#/control-results/${roja}$`));
 });
 
+test('el estado del mes no queda tapado por los botones, y lo que va al lado del título está a su altura', async ({ page }) => {
+  await abrir(page);
+  await sembrar(page, 'Banfield', 'MARVAL', [{ result: 'rojo' }]);
+  await page.reload();
+  await expect(fila(page, 'Banfield').locator('.js-subir-paquete')).toBeVisible();
+  // El texto más largo que arma la app: con diferencias, sin comparar y sin controlar.
+  await fila(page, 'Banfield').locator('.home-table__status').evaluate(e => { e.lastChild.textContent = '1 control con diferencias, 3 sin comparar, 12 sin controlar'; });
+  for (const width of [1332, 1090, 1024, 905]) {
+    await page.setViewportSize({ width, height: 800 });
+    const estado = await fila(page, 'Banfield').locator('.home-table__status').boundingBox();
+    const boton = await fila(page, 'Banfield').locator('.js-next-btn').boundingBox();
+    const menu = await fila(page, 'Banfield').locator('.js-menu-btn').boundingBox();
+    const card = await page.locator('.home-table-card').boundingBox();
+    expect(estado.x + estado.width, `ancho ${width}`).toBeLessThanOrEqual(boton.x);
+    expect(menu.x + menu.width, `ancho ${width}`).toBeLessThanOrEqual(card.x + card.width);
+  }
+  const centro = (sel) => page.locator(sel).evaluate(e => { const r = document.createRange(); r.selectNodeContents(e); const b = r.getBoundingClientRect(); return b.y + b.height / 2; });
+  expect(Math.abs(await centro('.page-actions__title h2') - await centro('#js-seed-version'))).toBeLessThan(3);
+});
+
 test('un mes que no comparó todo no dice que está dentro del umbral y nada más', async ({ page }) => {
   await abrir(page);
   await sembrar(page, 'Banfield', 'MARVAL', [{ result: 'parcial' }]);

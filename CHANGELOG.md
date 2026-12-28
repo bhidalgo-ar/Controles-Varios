@@ -7,6 +7,13 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(ui): en Clientes, los botones ya no tapan el estado del mes — 2026-12-28
+
+Ningún cálculo cambia.
+
+- **Lista de clientes:** el estado del mes se lee entero al lado de «Seguir revisando» y «Subir el paquete». En una ventana angosta los botones van en dos renglones.
+- **Título de la pantalla:** la ayuda «?» y la versión de la configuración quedan a la altura del título, también al elegir controles.
+
 ### feat(netos): cada legajo con su liquidación de los dos meses, hacia abajo — 2026-12-28
 
 Variación de netos (paquete de Meta4 y de Axton). Ningún legajo marcado ni importe cambia (D-220).

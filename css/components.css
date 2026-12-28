@@ -1015,10 +1015,12 @@
 }
 .page-actions__title {
   display: flex;
-  align-items: baseline;
+  align-items: center;
   gap: var(--sp-3);
 }
 .page-actions__title h2 { margin: 0; }
+/* Lo que va al lado del título se centra con el texto, no con el guion de arriba (7px + 10px). */
+.page-actions__title > :not(h2) { margin-top: 17px; }
 /* El guion celeste de H&A arriba del título de la pantalla: uno solo por pantalla (D-216). */
 :is(.page-actions__title h2, .paq > h1, .rsm-verdict__title, .bienvenida__frase)::before {
   content: ''; display: block; width: 44px; height: 7px; margin-bottom: 10px; border-radius: 7px; background: var(--color-primary);
@@ -1461,7 +1463,7 @@ table.rb-grid.rb-grid--stick2 thead tr:first-child > [colspan]:not([colspan="1"]
 .home-table { font-family: var(--font-tool); }
 .home-table__head, .home-table__row {
   display: grid;
-  grid-template-columns: minmax(180px, 1fr) 176px minmax(200px, 1fr) 210px;
+  grid-template-columns: minmax(180px, 1fr) 176px minmax(200px, 1fr) 324px; /* 324: entran los tres botones de la fila */
   gap: var(--sp-3);
   align-items: center;
 }
@@ -1608,6 +1610,12 @@ a.anio__celda:focus-visible { outline: 2px solid var(--celeste); outline-offset:
 }
 .row-menu__item:hover { background: var(--color-bg-subtle); }
 .row-menu__item--danger { color: var(--error-tx); }
+
+/* Ventana angosta: los botones van en dos renglones, así no se cortan ni tapan el estado. */
+@media (max-width: 1080px) {
+  .home-table__head, .home-table__row { grid-template-columns: minmax(150px, 1fr) 176px minmax(180px, 1fr) 190px; }
+  .home-table__actions { flex-wrap: wrap; }
+}
 
 @media (max-width: 900px) {
   .home-table__head { display: none; }
