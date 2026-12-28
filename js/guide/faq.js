@@ -268,6 +268,19 @@ export const FAQ = [
     keywords: ['semáforo', 'verde', 'amarillo', 'rojo', 'gris', 'porcentaje', '2 %', 'no liberar la liquidación', 'liberar con reparos'],
   },
   {
+    id: 'elegir-la-vista',
+    topic: 'results',
+    question: '¿Cómo cambio la forma de ver las diferencias?',
+    answer: [
+      'En los controles del paquete de Meta4 y de Axton, abrí el control en «Detalle» y elegí arriba: «Por categoría» junta los legajos con el mismo problema, «Cuadro resumen» muestra cuántos hay de cada uno y «Todo junto» es la lista completa, con búsqueda, filtros y orden.',
+      'Lo que elijas queda para ese cliente en tu navegador y no le cambia nada a nadie más. «Volver a la del cliente» te deja la de todos.',
+      'En «Tu revisión» respondés la categoría entera o legajo por legajo. Si respondiste uno aparte, la respuesta de la categoría no lo pisa.',
+      'El color dice a cuántos les pasa: rojo si es más que el porcentaje del cliente, amarillo si es menos. No es el color del control.',
+      'Tocá un legajo y abajo se abre su cuenta. En Variación de netos vas a ver la liquidación de los dos meses.',
+    ],
+    keywords: ['vista', 'categoría', 'cuadro resumen', 'todo junto', 'filtrar', 'ordenar', 'responder', 'legajo por legajo', 'colores'],
+  },
+  {
     id: 'que-es-un-motivo',
     topic: 'results',
     question: '¿Qué son los motivos y los casos sueltos?',

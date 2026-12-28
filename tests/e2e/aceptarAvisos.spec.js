@@ -45,7 +45,8 @@ test('los tres juntos: sale del color en el tablero, el inicio y el estado mensu
   const ficha = page.locator('.control-card[data-control-id="m4p_dotacion"]');
   await expect(ficha).toHaveClass(/control-card--tier-ok/);
   await ficha.locator('[data-ctrl-toggle]').click();
-  await expect(ficha.locator('table')).toContainText('Aceptado por el liquidador');
+  await ficha.getByRole('button', { name: /^Aceptado por el liquidador/ }).click();
+  await expect(ficha.locator('.casos__tabla')).toContainText('Aceptado por el liquidador el');
 
   // Otra corrida del mismo mes nace con lo aceptado; la del mes siguiente, sin el alta, que valía por el mes.
   await page.goto(await guardarCorridaConAvisos(page));

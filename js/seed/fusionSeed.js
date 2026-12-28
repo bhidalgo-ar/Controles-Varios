@@ -15,6 +15,7 @@
 // Módulo puro: no toca la base de datos ni la pantalla.
 
 import { PARAMETROS_CONFIG_ID, PARAMS_SOLO_LOCALES } from '../controls/meta4Parametros.js';
+import { normalizarForma } from '../controls/formaDeVer.js';
 import { normalizeTolerance } from '../controls/tolerance.js';
 import { DEFAULT_LEGAJO_KEY_MODE, isValidLegajoKeyMode } from '../utils/legajo.js';
 import { configDeFabrica, sinPersonales, soloPersonales } from './camposPersonales.js';
@@ -38,6 +39,7 @@ function canonico(v) {
 export function mismoDato(campo, a, b) {
   const parejo = (v) => {
     if (campo === 'ccts') return [...(v || [])].sort();
+    if (campo === 'vistaResultados') return normalizarForma(v);
     if (campo === 'attributes') return Object.fromEntries(Object.entries(v || {}).filter(([, x]) => x !== false));
     return v;
   };
@@ -208,6 +210,7 @@ export function atributosDelSeed(sc) {
     legajoKeyMode: isValidLegajoKeyMode(sc.legajoKeyMode) ? sc.legajoKeyMode : DEFAULT_LEGAJO_KEY_MODE,
     diffTolerance: normalizeTolerance(sc.diffTolerance),
     meta4Clave: String(sc.meta4Clave || '').trim(),
+    vistaResultados: normalizarForma(sc.vistaResultados),
     team: sc.team || '',
     consultant: sc.consultant || '',
     ccts: sc.ccts || [],

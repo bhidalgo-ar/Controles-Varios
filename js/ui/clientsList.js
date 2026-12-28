@@ -817,6 +817,7 @@ export const NOMBRE_CAMPO_CLIENTE = {
   legajoKeyMode: 'cómo se compara el legajo',
   diffTolerance: 'tolerancia',
   meta4Clave: 'clave del paquete Meta4',
+  vistaResultados: 'cómo se ven los resultados',
   sourceSystem: 'sistema de origen',
   team: 'equipo',
   consultant: 'consultor',

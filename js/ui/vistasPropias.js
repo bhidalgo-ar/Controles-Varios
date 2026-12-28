@@ -191,7 +191,7 @@ function renderCalendario(host, c, { onCaso }) {
             : `<span class="${clase}">${d.dia}</span>`;
         }).join('')}</div></div>`).join('')}</div>
     <div class="cal__dia" aria-live="polite"></div>
-    ${c.sinFecha.length ? `<p class="motivos__sub">Sin un día en el calendario: ${esc(c.sinFecha.map(e => `${ent(e.n)} de «${e.que}»`).join(', '))}. Están en la Planilla.</p>` : ''}
+    ${c.sinFecha.length ? `<p class="motivos__sub">Sin un día en el calendario: ${esc(c.sinFecha.map(e => `${ent(e.n)} de «${e.que}»`).join(', '))}. Están en Legajos.</p>` : ''}
     <p class="escalera__nota">Marca los fines de semana y los feriados de fecha fija. No conoce los trasladables, los puente, Carnaval ni Viernes Santo.</p>`;
   host.addEventListener('click', (e) => {
     const leg = e.target.closest('[data-caso]');

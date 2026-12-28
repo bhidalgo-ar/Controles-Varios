@@ -36,7 +36,7 @@ import { armarRecibo, familiaDeDescuento, fraseDeRecibo, leerRecibo } from './re
 import { CASO_ALTA_SIN_LIQUIDAR, FALTAN_CONTRATOS } from './aceptados.js';
 import { fechaPaquete, acumularFilas, numPaquete, columnasFaltantes, vinoVacia } from '../parsers/meta4PaqueteParser.js';
 import { PARAM_DEFS, resolverParametros, usarParametro, parametrosDistintos, textoValor, textoAplica } from './meta4Parametros.js';
-import { NECESIDADES_FISCAL, ARCHIVOS_FISCAL, motivosCortadas, unidadDeFilas, encabezadosCsv, notaDeDiferencia, sacYaTomado, semestreDe, inicioSemestre } from './meta4PaqueteFiscal.js';
+import { NECESIDADES_FISCAL, ARCHIVOS_FISCAL, motivosCortadas, encabezadosCsv, sacYaTomado, semestreDe, inicioSemestre } from './meta4PaqueteFiscal.js';
 import { esPaseEntreSociedades, legajosDudosos, textoVariasSociedades, MAX_LEGAJOS_AVISO } from './meta4PaqueteSociedades.js';
 import {
   NECESIDADES_ENTREGABLES, TITULOS_ENTREGABLES, COLUMNAS_ENTREGABLES,
@@ -64,8 +64,8 @@ import { TITULOS_VARIACIONES, COLUMNAS_VARIACIONES, calcularVariaciones } from '
 import { NECESIDADES_RECALCULO, conFilasDeGanancias } from './meta4GananciasFilas.js';
 import { resumenStats, resumenPorLegajo } from './resumenStats.js';
 import { renderResumenDetalle, renderVerdict, renderTiles, renderIssues, renderChecks } from '../ui/resultBlocks.js';
-import { renderPlanillaPanel } from '../ui/planillaPanel.js';
 import { renderFichasPanel } from '../ui/fichaList.js';
+import { renderCasosDelPaquete } from '../ui/casosDelPaquete.js';
 import { reciboHtml, comoLoCalculoHtml } from '../ui/reciboNetos.js';
 import { renderExportMenu } from '../ui/exportMenu.js';
 import { downloadCsv, copyRowsToClipboard } from '../utils/exportData.js';
@@ -3306,7 +3306,7 @@ export function columnasDe(results) {
     const ap = (k, nombre, close) => [
       { key: `real_${k}`, label: 'Retenido', band: nombre, num: true, csv: f => fmtNum(f.real[k]) },
       { key: `esp_${k}`, label: 'Esperado', band: nombre, num: true, csv: f => fmtNum(f.esp[k]) },
-      { key: `dif_${k}`, label: 'Diferencia', band: nombre, num: true, close, resta: [`real_${k}`, `esp_${k}`], csv: f => fmtNum(f.dif[k]) },
+      { key: `dif_${k}`, label: 'Diferencia', band: nombre, num: true, close, csv: f => fmtNum(f.dif[k]) },
     ];
     return [legajo,
       { key: 'rem', label: 'Remuneración', sub: 'pagada en el mes', band: 'Base', num: true, csv: f => fmtNum(f.rem) },
@@ -3478,30 +3478,20 @@ function renderLegajosDeNetos(panel, results) {
   });
 }
 
-function renderPlanillaTab(panel, results) {
+/**
+ * Los casos de un control, juntos por lo que pasó (D-221). Una Variación de netos de antes de D-220 no guardó la liquidación
+ * de cada legajo: sale con esta misma lista.
+ */
+function renderCasosTab(panel, results, contexto) {
   const columns = columnasDe(results);
-  renderPlanillaPanel(panel, {
-    rows: results.filas,
-    columns,
-    unitLabel: unidadDeFilas(results.filas),
-    estadoDe: f => (f.alerta ? 'conDif' : f.sinComprobar ? 'sinComparar' : 'centavo'),
-    noAplica: {
-      margen: 'este control marca o no marca un legajo: no tiene una tolerancia',
-      ...(results.filas.some(f => f.sinComprobar) ? {} : { sinComparar: 'los legajos sin dato salen como hallazgo, con su observación' }),
-    },
-    getLabel: f => `${f.legajo}`,
-    searchLabel: 'Buscar legajo',
-    searchPlaceholder: 'Legajo…',
-    stickyCols: 1,
-    onExport: (exportEl) => menuDeExportar(exportEl, results, columns),
-    ...(results.controlId === 'm4p_netos' ? { beforeTable: (host) => host.insertAdjacentHTML('beforeend',
-      '<p class="text-muted" style="padding:var(--sp-2) var(--sp-3);">Esta corrida no guardó la liquidación de cada legajo. Volvé a ejecutar el control para verla acá, concepto por concepto.</p>') } : {}),
-    emptyText: 'Ningún legajo quedó con los filtros puestos.',
-    footnote: (shown) => `Mostrando ${shown.length} de ${results.filas.length}.${notaDeDiferencia(columns, shown)}`,
-  });
+  const lista = document.createElement('div');
+  if (results.controlId === 'm4p_netos') panel.innerHTML = '<p class="text-muted" style="padding:var(--sp-2) var(--sp-3);">Esta corrida no guardó la liquidación de cada legajo. Volvé a ejecutar el control para verla acá, concepto por concepto.</p>';
+  panel.appendChild(lista);
+  renderCasosDelPaquete(lista, { results, columns, contexto, unidad: { uno: 'legajo', muchos: 'legajos' },
+    onExport: (exportEl) => menuDeExportar(exportEl, results, columns) });
 }
 
-function renderM4p(results, container) {
+function renderM4p(results, container, contexto) {
   if (results.error) {
     container.innerHTML = `<p class="text-muted" style="padding:var(--sp-4);">${esc(results.error)}</p>`;
     return;
@@ -3534,8 +3524,8 @@ function renderM4p(results, container) {
     defaultTab: 'planilla',
     resumen: (panel) => renderResumenTab(panel, results),
     // El id sigue siendo 'planilla': es a donde llevan los enlaces y lo que cada uno dejó elegido.
-    ...(results.conceptosRecibo ? { extraTabs: [{ id: 'planilla', label: 'Legajos', render: (panel) => renderLegajosDeNetos(panel, results) }] }
-      : { planilla: (panel) => renderPlanillaTab(panel, results) }),
+    extraTabs: [{ id: 'planilla', label: 'Legajos',
+      render: (panel) => (results.conceptosRecibo ? renderLegajosDeNetos(panel, results) : renderCasosTab(panel, results, contexto)) }],
   });
 }
 

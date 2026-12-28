@@ -42,6 +42,7 @@ import { addToolbarHint } from './tableTools.js';
 import { pedirCorrerDeNuevo } from './paqueteSession.js';
 import { icon } from './icons.js';
 import { enEtapas, etapaDe } from '../controls/etapas.js';
+import { formaDeVer } from '../controls/formaDeVer.js';
 import { motivosDe } from '../controls/motivos.js';
 import { vistaPropiaDe, escaleraHtml } from './vistasPropias.js';
 import { CONTROLES_DE_NOVEDADES } from '../controls/vistasPropias.js';
@@ -129,6 +130,9 @@ export async function renderControlsResults(root, runId, volver = null) {
   // El modo revisión: una decisión por motivo y una por cada legajo suelto. Se guardan con la corrida.
   let cola = [];
   let decisiones = run.decisiones || [];
+  // Lo respondido se ve en el modo revisión y en la lista de cada control: al cambiar en un lado, se actualiza el otro (D-221).
+  const alResponder = new Set();
+  const forma = formaDeVer(client);
   const notasSinResponder = volver?.notasSinResponder ?? new Map();
   const notasSinAceptar = volver?.notasSinAceptar ?? new Map();
   let tabsCtl = null;
@@ -180,7 +184,7 @@ export async function renderControlsResults(root, runId, volver = null) {
       }
       isDefinitive = newValue;
       mountHeader(tier, verdictLine, exportItems);
-      if (resultsRows.length > 0) { paintBoard(); montarAceptablesDelDetalle(); }
+      if (resultsRows.length > 0) { paintBoard(); montarAceptablesDelDetalle(); alResponder.forEach(fn => fn()); }
       tabsCtl?.setMeta(runMetaLabel({ createdAtLabel: createdAt, isQuickRun: false, isDefinitive }));
     } catch (err) {
       showToast(`No se pudo guardar el cambio. ${mensajeError(err)}`, 'danger');
@@ -263,17 +267,37 @@ export async function renderControlsResults(root, runId, volver = null) {
       aparte: Array.isArray(row.results?.fueraDeLegajo) ? row.results.fueraDeLegajo.map(String) : [] })));
   const previas = cola.length ? await decisionesDeLasAnteriores(run) : [];
   let revisando = !!volver?.revisando && cola.length > 0;
+  const rotular = () => { heroEl.querySelector('[data-hero-revisar]').textContent = textoDelBoton(cola, decisiones, isDefinitive); };
+  /** Lo que la lista de un control necesita para mostrar y guardar respuestas. */
+  const respuestasDe = (controlId) => ({
+    claves: new Set(cola.filter(i => i.controlId === controlId && i.tipo !== 'control' && i.tipo !== 'aparte').flatMap(i => i.claves)),
+    decisiones: () => decisiones,
+    soloLectura: () => isDefinitive,
+    alCambiar: (fn) => { alResponder.add(fn); },
+    guardar: async (cambiar) => {
+      try {
+        decisiones = await updateRunDecisions(run.id, cambiar);
+      } catch (err) {
+        showToast(`No se pudo guardar la respuesta. ${mensajeError(err)}`, 'danger');
+        return false;
+      }
+      rotular();
+      montarRevision();
+      alResponder.forEach(fn => fn());
+      return true;
+    },
+  });
   function montarRevision() {
     const host = heroEl.querySelector('[data-revision]');
     if (!host) return;
     if (!revisando) { cerrarModoRevision(host); return; }
-    const rotular = () => { heroEl.querySelector('[data-hero-revisar]').textContent = textoDelBoton(cola, decisiones, isDefinitive); };
     montarModoRevision(host, {
       cola, decisiones, previas, borradores: notasSinResponder, soloLectura: isDefinitive, unidades: unitNames,
       sinControlar: controlSummaries.filter(c => c.tier === 'unchecked').map(c => c.ctrl.label),
       guardar: async (cambiar) => {
         decisiones = await updateRunDecisions(run.id, cambiar);
         rotular();
+        alResponder.forEach(fn => fn());
         return decisiones;
       },
       onDetalle: (i) => irAlDetalle(i.controlId, { tab: 'planilla', search: loQueSeBusca(i) }),
@@ -500,7 +524,7 @@ export async function renderControlsResults(root, runId, volver = null) {
           <button type="button" class="guide-link control-card__guide" data-guide="${esc(row.controlId)}">▶ Guía: qué cruza y qué hacer si marca algo</button>
           ${aceptables.some(g => g.controlId === row.controlId) ? `<div class="control-card__vista" data-aceptar-control="${esc(row.controlId)}"></div>` : ''}
           ${item.vista ? '<div class="control-card__vista" data-vista-control></div>' : ''}
-          ${item.motivos?.motivos.length ? `
+          ${item.motivos?.motivos.length && !agrupaSuLista(ctrl) ? `
             <details class="control-card__motivos"${controlSummaries.length > 1 ? ' open' : ''}>
               <summary>${esc(capitalizar(resumenDeMotivos(item.motivos)))}</summary>
               <div data-motivos-control></div>
@@ -512,7 +536,7 @@ export async function renderControlsResults(root, runId, volver = null) {
     etapas.lugarDe(row.controlId).appendChild(card);
 
     const detailEl = card.querySelector(`#js-ctrl-${CSS.escape(row.controlId)}`);
-    safeRenderResults(ctrl, row.results, detailEl, { historia: historyByControlId[row.controlId] });
+    safeRenderResults(ctrl, row.results, detailEl, { historia: historyByControlId[row.controlId], forma, respuestas: respuestasDe(row.controlId) });
     const hostMotivos = card.querySelector('[data-motivos-control]');
     if (hostMotivos) montarMotivos(hostMotivos, item);
     const hostVista = card.querySelector('[data-vista-control]');
@@ -600,6 +624,9 @@ export async function renderControlsResults(root, runId, volver = null) {
     }, { once: true });
   }
 }
+
+/** Los controles del paquete ya muestran sus casos juntos en la lista; la Variación de netos los muestra legajo por legajo. */
+const agrupaSuLista = (ctrl) => !!ctrl.paquete && ctrl.id !== 'm4p_netos';
 
 /** Lo que se decidió en las corridas anteriores del mismo mes, para mostrarlo al lado. */
 async function decisionesDeLasAnteriores(run) {

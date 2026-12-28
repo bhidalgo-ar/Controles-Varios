@@ -7,6 +7,21 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(ui): los casos iguales juntos, y cada uno elige cómo verlos — 2026-12-28
+
+Todos los controles del paquete de Meta4 y de Axton menos Variación de netos, que ya muestra la liquidación. Ningún legajo marcado ni
+importe cambia (D-221).
+
+- **Detalle:** en vez de una planilla con una observación larga por renglón, los legajos con el mismo problema van juntos, con qué
+  pasó y qué hacer en dos renglones. Al tocar un legajo se abre su cuenta abajo.
+- **Tres vistas:** por categoría, cuadro resumen y todo junto, ésta con búsqueda, filtros y orden.
+- **Responder** por categoría o legajo por legajo. Es la misma respuesta de «Revisar de a un caso».
+- **Colores** según a cuántos legajos toca cada categoría: rojo si pasa el 5 %.
+- **Cada cliente** arranca con la vista que se elija en el modo admin, que viaja en la configuración publicada. **Cada analista** la
+  cambia para sí en su navegador.
+- **Axton:** el nombre va al lado del legajo. El paquete de Meta4 no lo trae.
+- **CSV y Excel:** siguen con todas las columnas.
+
 ### fix(ui): en Clientes, los botones ya no tapan el estado del mes — 2026-12-28
 
 Ningún cálculo cambia.

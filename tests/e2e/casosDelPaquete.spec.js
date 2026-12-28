@@ -1,0 +1,69 @@
+// casosDelPaquete.spec.js — El Detalle de un control del paquete: tres vistas, responder por categoría y quién elige cómo se ve (D-221).
+import { test, expect } from '@playwright/test';
+import { guardarCorridaConAvisos } from './helpers/corridaConAvisos.js';
+
+const ficha = (page) => page.locator('.control-card[data-control-id="m4p_dotacion"]');
+async function abrirFicha(page) {
+  await page.locator('[data-tab="detalle"]').click();
+  const boton = ficha(page).locator('[data-ctrl-toggle]');
+  if (await boton.getAttribute('aria-expanded') !== 'true') await boton.click();
+  await expect(ficha(page).locator('.casos__barra')).toBeVisible();
+}
+async function abrir(page) {
+  await page.goto('/');
+  await page.goto(await guardarCorridaConAvisos(page, { controles: ['m4p_dotacion'], altas: 12 }));
+  await abrirFicha(page);
+}
+
+test('los casos iguales van juntos, se busca un legajo y «Todo junto» los muestra sin agrupar', async ({ page }) => {
+  await abrir(page);
+  const f = ficha(page);
+  await expect(f.locator('.casos__cat')).toHaveCount(1);
+  await expect(f.locator('.casos__cat .casos__n').first()).toContainText('12');
+  await expect(f.locator('.casos__tabla .casos__legajo')).toHaveCount(10);
+  await f.locator('[data-mas]').click();
+  await expect(f.locator('.casos__tabla .casos__legajo')).toHaveCount(12);
+
+  await f.getByRole('button', { name: 'Todo junto' }).click();
+  await expect(f.locator('.casos__cuenta-filas')).toContainText('12 observaciones, en 12 legajos');
+  await f.locator('.casos .table-search__input').fill('103');
+  await expect(f.locator('.casos__cuenta-filas')).toContainText('1 de 12 observaciones');
+  await expect(f.locator('.casos__legajo')).toHaveText(/103/);
+});
+
+test('se responde la categoría de una vez, uno puede quedar distinto, y el modo revisión lo sabe', async ({ page }) => {
+  await abrir(page);
+  const f = ficha(page), revision = f.locator('.casos__revision');
+  await revision.locator('select').selectOption('bien');
+  await expect(revision.getByRole('status')).toContainText('12 de 12 con respuesta');
+  await revision.getByRole('button', { name: 'Legajo por legajo' }).click();
+  await f.getByLabel('Respuesta de 101').selectOption('preguntar');
+  await expect(f.getByLabel('Respuesta de 101')).toHaveValue('preguntar');
+  await expect(f.getByLabel('Respuesta de 102')).toHaveValue('bien');
+
+  await page.reload();
+  await abrirFicha(page);
+  await expect(f.getByLabel('Respuesta de 101')).toHaveValue('preguntar');
+  await expect(f.getByLabel('Respuesta de 102')).toHaveValue('bien');
+  await page.locator('[data-tab="resumen"]').click();
+  await expect(page.locator('[data-hero-revisar]')).not.toHaveText('Empezar a revisar');
+});
+
+test('arranca con la vista del cliente, cada uno la cambia para sí y puede volver', async ({ page }) => {
+  await page.goto('/');
+  await guardarCorridaConAvisos(page, { controles: ['m4p_dotacion'], altas: 12 });
+  await page.evaluate(async () => {
+    const db = await import('/js/db.js'), c = await db.getClientByCode('BANFIELD');
+    await db.updateClient(c.id, { vistaResultados: { vista: 'cuadro', respondo: 'categoria', rojoPct: 80 } });
+  });
+  await abrir(page);
+  const f = ficha(page), marcada = f.locator('[data-vista][aria-pressed="true"]');
+  await expect(marcada).toHaveText('Cuadro resumen');
+  await expect(f.locator('.casos__celda').first()).toHaveClass(/casos__n--warn/);   // 12 de 20 no pasan el 80 %
+  await f.getByRole('button', { name: 'Todo junto' }).click();
+  await page.reload();
+  await abrirFicha(page);
+  await expect(marcada).toHaveText('Todo junto');
+  await f.getByRole('button', { name: 'Volver a la del cliente' }).click();
+  await expect(marcada).toHaveText('Cuadro resumen');
+});

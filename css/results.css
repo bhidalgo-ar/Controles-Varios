@@ -2007,6 +2007,107 @@ button.rva-drill:focus-visible { color: var(--celeste); text-decoration-style: s
   .liq__total { background: var(--color-bg-subtle); }
 }
 
+/* ── Los casos de un control del paquete (js/ui/casosDelPaquete.js) ── */
+.casos { font-family: var(--font-tool); font-size: 14px; line-height: 1.45; color: var(--ink); }
+.casos [hidden] { display: none; }
+.casos :is(h4, p) { margin: 0; }
+.casos h4 { font-size: 15px; font-weight: var(--fw-bold); }
+.casos small { display: block; font-size: 13px; color: var(--t2); }
+.casos .casos__barra { margin: 0; padding: 0 0 var(--sp-3); flex-wrap: wrap; gap: var(--sp-3); justify-content: flex-start; align-items: center; }
+.casos__barra .table-search { flex: 1 1 200px; }
+.casos__barra .table-search__input { padding-right: var(--sp-3); }
+.casos__opciones { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
+.casos__opcion { min-height: 36px; padding: 4px 14px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--color-surface); color: var(--ink); font: inherit; font-weight: var(--fw-semibold); cursor: pointer; }
+.casos__opcion:hover { border-color: var(--celeste); }
+.casos__opcion[aria-pressed="true"] { background: var(--celeste-dim); border-color: var(--celeste-deeper); color: var(--celeste-deeper); }
+.casos__filtros { flex: 1 1 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--sp-2) var(--sp-3); }
+.casos__filtro { min-width: 0; font-size: 12px; font-weight: var(--fw-semibold); color: var(--t2); }
+.casos .form-select { width: 100%; min-width: 0; font-size: 14px; }
+.casos .casos__forma { margin-bottom: var(--sp-3); font-size: 13px; color: var(--t2); }
+.casos__link { padding: 4px 2px; border: 0; background: none; color: var(--celeste-deeper); font: inherit; font-weight: var(--fw-bold); text-decoration: underline; cursor: pointer; }
+.casos__revision { display: grid; gap: var(--sp-2); margin-bottom: var(--sp-4); padding: var(--sp-4); border: 1px solid var(--celeste-border); border-radius: 12px; background: var(--celeste-dim); }
+.casos__renglon { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 260px); gap: var(--sp-2) var(--sp-4); align-items: center; }
+.casos__renglon > .casos__opciones { justify-content: flex-end; flex-wrap: nowrap; }
+.casos__renglon:first-child { grid-template-columns: minmax(0, 1fr) auto; }
+.casos__renglon small { display: inline; }
+.casos__ya { font-weight: var(--fw-semibold); }
+.casos__avance { height: 6px; border-radius: 9px; background: var(--color-surface); overflow: hidden; }
+.casos__avance i { display: block; height: 100%; background: var(--celeste-deeper); }
+.casos__listo { color: var(--ok-tx); }
+.casos__leyenda { display: flex; flex-wrap: wrap; gap: 6px; padding-bottom: var(--sp-3); }
+.casos__leyenda span { padding: 2px 12px; border-radius: 99px; font-size: 13px; font-weight: var(--fw-semibold); }
+.casos__n--ok { background: var(--ok-bg); color: var(--ok-tx); }
+.casos__n--warn { background: var(--warn-bg); color: var(--warn-tx); }
+.casos__n--error { background: var(--error-bg); color: var(--error-badge-tx); }
+.casos__n--neutro { background: var(--color-bg-subtle); color: var(--t2); }
+.casos__cat { margin-bottom: var(--sp-2); border: 1px solid var(--line); border-radius: 12px; }
+.casos__cab { display: grid; grid-template-columns: minmax(0, 1fr) auto 10px; gap: var(--sp-3); align-items: center; width: 100%; padding: var(--sp-3) var(--sp-4); border: 0; border-radius: 12px; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.casos__cab:hover { background: var(--color-bg-subtle); }
+.casos__cab::after { content: ''; width: 8px; height: 8px; border: solid var(--t2); border-width: 0 2px 2px 0; transform: rotate(-45deg); }
+.casos__cab[aria-expanded="true"]::after { transform: rotate(45deg); }
+.casos__tit strong { font-size: 16px; }
+.casos__n { min-width: 52px; padding: 2px 12px; border-radius: 9px; font-size: 20px; font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; text-align: center; }
+.casos__adentro { padding: 0 var(--sp-4) var(--sp-4); }
+.casos__cat--chica { margin: 0; border: 0; border-top: 1px solid var(--line-soft); border-radius: 0; }
+.casos__cat--chica > .casos__cab { padding: var(--sp-2) 0; border-radius: 0; }
+.casos__cat--chica .casos__tit strong { font-size: 14px; }
+.casos__cat--chica .casos__n { font-size: 14px; }
+.casos__cat--chica > .casos__adentro { padding: 0 0 var(--sp-3); }
+.casos__motivo { margin: var(--sp-3) 0 var(--sp-1) !important; color: var(--t2); }
+.casos__motivo b { display: block; color: var(--ink); }
+.casos__concepto { padding: var(--sp-2) 0 0; font-weight: var(--fw-bold); }
+.casos__tabla { width: 100%; border-collapse: collapse; }
+.casos__tabla :is(th, td) { padding: 6px 10px; border-bottom: 1px solid var(--line-soft); font-weight: var(--fw-regular); text-align: left; vertical-align: baseline; }
+.casos__tabla thead th { font-size: 12px; font-weight: var(--fw-bold); color: var(--t2); }
+.casos__tabla .num { text-align: right; font-variant-numeric: tabular-nums; }
+.casos__tabla .liq__dif { font-weight: var(--fw-bold); }
+.casos__tabla :is(th, td):first-child { padding-left: 0; }
+.casos__celda-resp { width: 220px; }
+.casos__legajo { padding: 2px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.casos__num { display: inline-block; min-width: 44px; font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; color: var(--celeste-deeper); text-decoration: underline; text-underline-offset: 3px; }
+.casos__cuenta > td { padding: var(--sp-2) 0 var(--sp-4) !important; }
+.casos__cuenta .liq { max-width: 760px; }
+.casos__como { max-width: 760px; margin-top: var(--sp-2) !important; font-size: 13px; line-height: 1.5; color: var(--t2); }
+.casos__mas { margin: var(--sp-3) 0 0; min-height: 36px; padding: 4px 16px; border: 1px solid var(--celeste-deeper); border-radius: 99px; background: none; color: var(--celeste-deeper); font: inherit; font-weight: var(--fw-bold); cursor: pointer; }
+.casos__cuadro { width: 100%; border-collapse: separate; border-spacing: 4px; table-layout: fixed; }
+.casos__cuadro th { padding: 4px; font-size: 13px; font-weight: var(--fw-semibold); overflow-wrap: break-word; }
+.casos__cuadro tr > th:first-child { text-align: left; }
+.casos__cuadro--lista { max-width: 720px; }
+.casos__cuadro--lista tr > :last-child { width: 130px; text-align: center; }
+.casos__cuadro td { padding: 0; }
+.casos__celda { display: block; width: 100%; min-height: 38px; padding: 0; border: 2px solid transparent; border-radius: 9px; font: inherit; font-size: 16px; line-height: 34px; font-weight: var(--fw-bold); text-align: center; }
+button.casos__celda { cursor: pointer; }
+button.casos__celda[aria-pressed="true"] { border-color: currentColor; }
+.casos__elegida { margin-top: var(--sp-4); }
+.casos__elegida > p { color: var(--t2); }
+.casos__cuenta-filas { padding-bottom: var(--sp-2); font-weight: var(--fw-semibold); }
+.casos__nada { padding: var(--sp-4) 0; color: var(--t2); }
+.casos :is(button, select, input):focus-visible { outline: 2px solid var(--celeste-deeper); outline-offset: 2px; }
+.liq small { font-size: 12px; color: var(--t2); }
+.liq--cuenta { max-width: 640px; }
+.liq + .liq { margin-top: var(--sp-3); }
+@media (max-width: 640px) {
+  .casos__renglon, .casos__renglon:first-child { grid-template-columns: minmax(0, 1fr); }
+  .casos__renglon > .casos__opciones { justify-content: flex-start; }
+  .casos__cab { padding-inline: var(--sp-3); }
+  .casos__cat:not(.casos__cat--chica) > .casos__adentro { padding-inline: var(--sp-3); }
+  .casos__tabla thead { display: none; }
+  .casos__tabla, .casos__tabla :is(tbody, tr) { display: block; }
+  .casos__tabla tr { padding: var(--sp-2) 0; border-bottom: 1px solid var(--line-soft); }
+  .casos__tabla tr > :is(th, td) { display: flex; justify-content: space-between; gap: var(--sp-3); padding: 2px 0; border: 0; text-align: left; overflow-wrap: anywhere; }
+  .casos__tabla tr > th { display: block; }
+  .casos__tabla td[data-th]::before { content: attr(data-th); flex: none; color: var(--t2); }
+  .casos__tabla .num { text-align: right; }
+  .casos__celda-resp { width: auto; }
+  .casos__cuenta > td, .casos__cuenta td { display: block; }
+  .casos__cuadro { border-spacing: 2px; }
+  .casos__cuadro th { padding: 2px; font-size: 12px; }
+  .liq--cuenta tr { grid-template-columns: minmax(0, 1fr) fit-content(65%); column-gap: var(--sp-3); }
+  .liq--cuenta .num { white-space: normal; }
+  .liq--cuenta tr > th { grid-column: 1; }
+  .liq--cuenta tr > th[colspan] { grid-column: 1 / -1; }
+}
+
 /* ── Avisos que el liquidador puede aceptar (js/ui/avisosAceptados.js) ── */
 .aceptar:focus { outline: none; }
 .aceptar:focus-visible { outline: 2px solid var(--celeste); outline-offset: 2px; }

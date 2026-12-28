@@ -1294,17 +1294,16 @@ const CTO_NETO = [{ ID_CONCEPTO: '9000', NOMBRE_LARGO: 'LIQUIDO', N_ACUMULADO: '
 }
 {
   // La planilla y el CSV del paquete: qué cuenta el TOTAL, qué no se suma y cómo se llaman las columnas repetidas.
-  const { unidadDeFilas, encabezadosCsv, notaDeDiferencia, columnasFiscal } = await import('./js/controls/meta4PaqueteFiscal.js');
+  const { encabezadosCsv, columnasFiscal } = await import('./js/controls/meta4PaqueteFiscal.js');
   const { rubroGridHtml } = await import('./js/ui/resultBlocks.js');
   const pie = (controlId, filas, columnas = columnasDe) => {
-    const html = rubroGridHtml({ columns: columnas({ controlId, filas }), rows: filas, unitLabel: unidadDeFilas(filas) });
+    const html = rubroGridHtml({ columns: columnas({ controlId, filas }), rows: filas, unitLabel: 'filas' });
     return html.slice(html.indexOf('<tfoot>')).replace(/<[^>]*>/g, ' ').replace(/\s+/g, ' ').trim();
   };
-  assert('TOTAL: un legajo por fila son legajos', pie('m4p_netos_imposibles', [{ legajo: '1', neto: 10, haberes: 20 }, { legajo: '2', neto: 5, haberes: 7 }]) === 'TOTAL — 2 legajos 15,00 27,00');
-  assert('TOTAL: un legajo en dos filas son casos, y no se suman acumuladores distintos', pie('m4p_negativos', [{ legajo: '1', valor: -10 }, { legajo: '1', valor: -16 }]) === 'TOTAL — 2 casos');
-  assert('TOTAL: un aviso sin legajo no se cuenta como legajo', unidadDeFilas([{ legajo: '1' }, { legajo: '', quien: 'Paga del 2026-11-28' }]) === 'casos' && unidadDeFilas([{ legajo: '1' }]) === 'legajos');
+  assert('TOTAL: suma cada importe', pie('m4p_netos_imposibles', [{ legajo: '1', neto: 10, haberes: 20 }, { legajo: '2', neto: 5, haberes: 7 }]) === 'TOTAL — 2 filas 15,00 27,00');
+  assert('TOTAL: no se suman acumuladores distintos', pie('m4p_negativos', [{ legajo: '1', valor: -10 }, { legajo: '1', valor: -16 }]) === 'TOTAL — 2 filas');
   const plata = { liquidado: 100, esperado: 90, diferencia: 10 };
-  assert('TOTAL: Contribuciones no suma dos veces la misma plata', pie('m4p_contribuciones', [{ legajo: '1', parte: 'Cambios', ...plata }, { legajo: '1', parte: 'Contra lo cargado', ...plata }]) === 'TOTAL — 2 casos');
+  assert('TOTAL: Contribuciones no suma dos veces la misma plata', pie('m4p_contribuciones', [{ legajo: '1', parte: 'Cambios', ...plata }, { legajo: '1', parte: 'Contra lo cargado', ...plata }]) === 'TOTAL — 2 filas');
   for (const id of ['m4p_planilla_novedades', 'm4p_ausentismo', 'm4p_novedades']) {
     assert(`TOTAL: ${id} no suma días con horas ni con pesos`, columnasDe({ controlId: id, filas: [] }).filter(c => c.num).every(c => c.total === false));
   }
@@ -1315,23 +1314,6 @@ const CTO_NETO = [{ ID_CONCEPTO: '9000', NOMBRE_LARGO: 'LIQUIDO', N_ACUMULADO: '
   for (const [id, cols] of [['m4p_netos', columnasDe], ['m4p_aportes', columnasDe], ['m4p_cargas_familia', columnasFiscal], ['m4p_siradig', columnasFiscal], ['m4p_desglosada', columnasDe]]) {
     const e = encabezadosCsv(cols({ controlId: id, conGanancias: true }));
     assert(`CSV de ${id}: ningún encabezado repetido`, new Set(e).size === e.length, e);
-  }
-
-  const dos = [{ legajo: '1', netoDesglosada: 100, netoLiquidado: 150, diferencia: -50 }, { legajo: '2', netoDesglosada: null, netoLiquidado: 80, diferencia: null }];
-  const deDesg = columnasDe({ controlId: 'm4p_desglosada' });
-  assert('Diferencia: con un legajo de un solo lado, el pie dice que no es la resta de los totales', pie('m4p_desglosada', dos) === 'TOTAL — 2 legajos 100,00 230,00 -50,00' && notaDeDiferencia(deDesg, dos).includes('no es la resta'), pie('m4p_desglosada', dos));
-  assert('Diferencia: si todos tienen los dos lados no hay nada que aclarar', notaDeDiferencia(deDesg, dos.slice(0, 1)) === '' && notaDeDiferencia(columnasDe({ controlId: 'm4p_negativos' }), [{ legajo: '1', valor: null }]) === '');
-  // La nota sale si los totales no cierran, estén o no las dos columnas en la misma banda (D-184).
-  const deAcred = columnasDe({ controlId: 'm4p_acreditacion' });
-  const acred = [{ legajo: '1', neto: 12000, acreditado: 12000, diferencia: 0 }, { legajo: '2', neto: 4520, acreditado: null, diferencia: null }];
-  assert('Diferencia: en Acreditación, con una paga sin acreditar, el pie lo aclara', notaDeDiferencia(deAcred, acred).includes('no es la resta') && notaDeDiferencia(deAcred, acred.slice(0, 1)) === '');
-  assert('Diferencia: un aviso de archivo sin importes no hace falta aclararlo', notaDeDiferencia(deAcred, [acred[0], { legajo: '', neto: null, acreditado: null, diferencia: null }, { legajo: '3', neto: 0, acreditado: null, diferencia: null }]) === '');
-  const deCargas = columnasFiscal({ controlId: 'm4p_cargas_familia' });
-  const carga = { espC: 100, compC: 90, difC: -10, espH: null, compH: null, difH: null };
-  assert('Diferencia: en Cargas de familia, lo que falta y vale cero no hace que el pie lo aclare', notaDeDiferencia(deCargas, [{ legajo: '1', ...carga, compH: 0 }]) === '' && notaDeDiferencia(deCargas, [{ legajo: '1', ...carga, compH: 50 }]).includes('no es la resta'));
-  for (const [id, cols] of [['m4p_aportes', columnasDe], ['m4p_desglosada', columnasDe], ['m4p_acreditacion', columnasDe], ['m4p_cargas_familia', columnasFiscal], ['m4p_aportes_sac', columnasFiscal]]) {
-    const cs = cols({ controlId: id, conBaseMeta4: true }), difs = cs.filter(c => c.label === 'Diferencia');
-    assert(`Diferencia: ${id} dice qué dos columnas resta`, difs.length > 0 && difs.every(d => d.resta?.length === 2 && d.resta.every(k => cs.some(c => c.key === k && c.num))), difs);
   }
 }
 {
