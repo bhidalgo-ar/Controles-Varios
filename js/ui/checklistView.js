@@ -180,7 +180,7 @@ export function renderDraftsSection(drafts, clientId) {
         <td style="padding:var(--sp-2) var(--sp-3);font-size:var(--text-sm);">${esc(ctrls)}</td>
         <td style="padding:var(--sp-2) var(--sp-3);font-size:var(--text-sm);color:var(--color-text-muted);">${esc(d.notes || '')}</td>
         <td style="padding:var(--sp-2) var(--sp-3);text-align:right;">
-          <a href="#/control-results/${d.id}" class="btn btn--ghost btn--sm">Abrir →</a>
+          <a href="#/control-results/${d.id}" class="btn btn--ghost btn--sm">Abrir</a>
         </td>
       </tr>
     `;

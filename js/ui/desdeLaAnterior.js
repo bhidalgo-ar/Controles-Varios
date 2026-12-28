@@ -107,7 +107,7 @@ export function renderDesdeLaAnterior(host, cambio, { unidad, previa, actual, on
       <section class="rsm-card cambio">
         <div class="cambio__head">
           <h3 class="rsm-card__title">Qué se arregló desde la última corrida</h3>
-          <a class="rsm-link" href="#/control-results/${Number(previa.previaId)}">Abrir la anterior →</a>
+          <a class="rsm-link" href="#/control-results/${Number(previa.previaId)}">Abrir la anterior</a>
         </div>
         <div class="cambio__barra" aria-hidden="true">${hay.map(l =>
           `<span class="cambio__seg cambio__seg--${l.id}" style="flex-grow:${cambio[l.id].length}">${ent(cambio[l.id].length)}</span>`).join('')}</div>

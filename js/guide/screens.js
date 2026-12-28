@@ -88,7 +88,7 @@ const SCREEN = {
             <div class="gs-tr gs-tr--ghost"><i></i><i></i><i></i></div>
             <div class="gs-tr gs-tr--ghost"><i></i><i></i><i></i></div>
           </div>` })}</div>
-        <div class="gs-layer" data-t="list">${app({ step: 0, action: button('Siguiente →', 'next', 'gs-btn--main'), body: `
+        <div class="gs-layer" data-t="list">${app({ step: 0, action: button('Siguiente', 'next', 'gs-btn--main'), body: `
           <h4>Elegí los controles a correr</h4>
           <div class="gs-ctrl gs-ctrl--ghost"><i class="gs-box"></i><span></span></div>
           <div class="gs-ctrl" data-t="ctrl"><i class="gs-box"></i><b>${esc(d.name)}</b>
@@ -103,7 +103,7 @@ const SCREEN = {
     const zones = d.files.slice(0, 5);
     const now = d.now.filter(i => i < zones.length);
     return {
-      html: app({ step: 1, action: button('Siguiente →', 'next', 'gs-btn--main'), body: `
+      html: app({ step: 1, action: button('Siguiente', 'next', 'gs-btn--main'), body: `
         <h4>Cargá los archivos del control</h4>
         ${zones.length > 1 ? '<div class="gs-note">Podés soltarlos todos juntos: cada uno va a su lugar</div>' : ''}
         <div class="gs-drops">${zones.map((f, i) => `
