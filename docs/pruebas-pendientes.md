@@ -1339,6 +1339,7 @@ de arriba en «Paquete Meta4».
 | Diciembre con sólo el aguinaldo liquidado (D-197) | Aportes con tope corre | Dice que no hay base |
 | Un mes con un Tabulado sin las contribuciones ni el banco (D-201) | Contribuciones y Datos bancarios salen amarillos, con un aviso cada uno | Salen rojos con toda la nómina, o verdes |
 | Un «Control de acreditación» en grilla (columnas NetoAcreditar y CBanCBU) en el Paquete de Axton | Entra como Listado de Acreditación, con su mes, y Acreditación corre | Dice que no reconoce el archivo |
+| Un «Detalle Acreditación» con el listado en dólares arriba del de pesos, en la misma hoja | Acreditación lee los dos, y lo pagado en dólares sale para revisar | Dice que no pudo leer el archivo |
 | En el Importador de novedades, un empleado con `1$500` y `1$300` del mismo concepto en dos columnas (D-198) | No va en el archivo y sale «para cargar en dos renglones» | Escribe `2$800` |
 
 **Ganancias: lo liquidado contra lo tomado (D-186), nuevo al 2026-12-25.** Hace falta bajar el Reporte de conceptos ganancias del cliente.
