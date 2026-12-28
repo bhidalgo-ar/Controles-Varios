@@ -88,8 +88,18 @@ function renderAsiento(host, d) {
 
 // ── Entre períodos ───────────────────────────────────────────────────────────
 
-/** Más allá de esto el punto queda en el borde: un neto que sube 900 % aplastaría a todos los demás. */
-const TOPE_FRANJA = 100;
+/** Hasta dónde llega el dibujo de cada lado, en %. */
+const TOPES_FRANJA = [20, 30, 40, 50, 75, 100];
+const ALTO_FRANJA = 230;
+/**
+ * El dibujo llega hasta donde está casi toda la nómina: con el borde fijo en 100 % los puntos quedaban amontonados en el
+ * centro. El que se va más lejos queda en el borde, con su porcentaje escrito.
+ */
+export function topeDeFranja(puntos, corte) {
+  const vs = puntos.map(p => Math.abs(p.v)).sort((a, b) => a - b);
+  const casiTodos = vs[Math.ceil(vs.length * 0.95) - 1] ?? 0;
+  return TOPES_FRANJA.find(t => t >= Math.max(casiTodos, corte * 2)) ?? 100;
+}
 
 function renderFranja(host, f, { onCaso, onGuardarCorte }) {
   const pct = (v) => `${String(Math.round(v * 100) / 100).replace('.', ',')} %`;
@@ -97,24 +107,30 @@ function renderFranja(host, f, { onCaso, onGuardarCorte }) {
     <div class="motivos__head franja__head"><div><h3 class="motivos__title">Variación del neto contra ${esc(periodToLabel(f.mesAnterior).toLowerCase())}</h3>
       <p class="motivos__sub">Cada punto es un legajo. Compara el neto sin retroactivos, anticipos ni conceptos no habituales; si el mes anterior no lo tuvo, el neto entero.</p></div>
       <label class="franja__corte">Avisar si varía más de <input type="number" min="1" max="100" step="0.5" value="${f.corte}"> %</label></div>
-    <svg class="franja" height="150" role="img"></svg>
+    <svg class="franja" height="${ALTO_FRANJA}" role="img"></svg>
     <p class="motivos__sub franja__texto" aria-live="polite"></p>
     <div class="franja__guardar" hidden></div>`;
   const svg = host.querySelector('svg'), input = host.querySelector('input'), guardar = host.querySelector('.franja__guardar');
-  const alto = (p, i) => 34 + (Math.imul(i + 1, 2654435761) >>> 0) / 4294967296 * 84;
+  const piso = ALTO_FRANJA - 34;
+  const alto = (p, i) => 40 + (Math.imul(i + 1, 2654435761) >>> 0) / 4294967296 * (piso - 56);
   const dibujar = () => {
     const corte = Math.min(100, Math.max(0.01, Number(input.value) || f.corte));
-    const W = svg.clientWidth || 700, X = (v) => 14 + (Math.max(-TOPE_FRANJA, Math.min(TOPE_FRANJA, v)) + TOPE_FRANJA) / (2 * TOPE_FRANJA) * (W - 28);
+    const tope = topeDeFranja(f.puntos, corte);
+    const W = svg.clientWidth || 700, X = (v) => 16 + (Math.max(-tope, Math.min(tope, v)) + tope) / (2 * tope) * (W - 32);
+    const seVa = { [-1]: f.puntos.some(p => p.v < -tope), 1: f.puntos.some(p => p.v > tope) };
+    const marca = (v) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)} %${Math.abs(v) === tope && seVa[Math.sign(v)] ? (v < 0 ? ' o menos' : ' o más') : ''}`;
     const marcados = new Set(marcadosConCorte(f, corte));
     const rotular = marcados.size <= 8;
-    svg.setAttribute('viewBox', `0 0 ${W} 150`);
+    // Los que llevan su número van cada uno a su altura, para que ningún rótulo tape a otro.
+    const renglon = new Map(rotular ? [...marcados].sort((a, b) => a.v - b.v).map((p, k) => [p, 30 + (k + 0.5) * (piso - 36) / marcados.size]) : []);
+    svg.setAttribute('viewBox', `0 0 ${W} ${ALTO_FRANJA}`);
     svg.setAttribute('aria-label', `Variación del neto de ${f.puntos.length} legajos. ${marcados.size} pasan el corte de ${pct(corte)}.`);
-    svg.innerHTML = `<rect x="${X(-corte)}" y="6" width="${X(corte) - X(-corte)}" height="120" rx="6" class="franja__banda"/>`
-      + (W < 480 ? [-100, 0, 100] : [-100, -50, 0, 50, 100]).map(v => `<text x="${X(v)}" y="144" text-anchor="${v === -100 ? 'start' : v === 100 ? 'end' : 'middle'}">${Math.abs(v) === 100 ? (v < 0 ? '−100 % o menos' : '100 % o más') : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v)} %`}</text>`).join('')
+    svg.innerHTML = `<rect x="${X(-corte)}" y="6" width="${X(corte) - X(-corte)}" height="${piso - 6}" rx="6" class="franja__banda"/>`
+      + (W < 480 ? [-tope, 0, tope] : [-tope, -tope / 2, 0, tope / 2, tope]).map(v => `<text x="${v === -tope ? 6 : v === tope ? W - 6 : X(v)}" y="${ALTO_FRANJA - 10}" text-anchor="${v === -tope ? 'start' : v === tope ? 'end' : 'middle'}">${marca(v)}</text>`).join('')
       + f.puntos.map((p, i) => ({ p, i })).sort((a, b) => marcados.has(a.p) - marcados.has(b.p)).map(({ p, i }) => {
-        const on = marcados.has(p), y = alto(p, i);
-        return `<circle cx="${X(p.v)}" cy="${y}" r="${on ? 5 : 3.5}" class="franja__p${on ? ' franja__p--on' : ''}" data-caso="${esc(p.id)}"><title>${esc(`${p.id}
-Variación: ${p.v > 0 ? '+' : ''}${pct(p.v)}${p.anticipo ? '\nAnticipo descontado sin pagar' : ''}`)}</title></circle>${on && rotular ? `<text x="${X(p.v)}" y="${y - 9}" text-anchor="${p.v < -80 ? 'start' : p.v > 80 ? 'end' : 'middle'}" class="franja__leg">${esc(p.id)}</text>` : ''}`;
+        const on = marcados.has(p), y = renglon.get(p) ?? alto(p, i);
+        return `<circle cx="${X(p.v)}" cy="${y}" r="${on ? 7 : 5}" class="franja__p${on ? ' franja__p--on' : ''}" data-caso="${esc(p.id)}"><title>${esc(`${p.id}
+Variación: ${p.v > 0 ? '+' : ''}${pct(p.v)}${p.anticipo ? '\nAnticipo descontado sin pagar' : ''}`)}</title></circle>${on && rotular ? `<text x="${X(p.v) + (p.v < 0 ? 12 : -12)}" y="${y + 4.5}" text-anchor="${p.v < 0 ? 'start' : 'end'}" class="franja__leg">${esc(p.id)}${Math.abs(p.v) > tope ? ` (${p.v > 0 ? '+' : ''}${pct(p.v)})` : ''}</text>` : ''}`;
       }).join('');
     const dentro = [...marcados].filter(p => Math.abs(p.v) <= corte).length;
     const fuera = [

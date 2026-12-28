@@ -559,8 +559,13 @@ export async function renderControlsResults(root, runId, volver = null) {
     etapas.mostrarControl(controlId);
     openCtrlToggle(card);
     applyDetailPrefilter(card, filtro);
-    const destino = filtro.search || filtro.alCuerpo ? card.querySelector('.control-card__detail') || card : card;
-    destino.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // Con un legajo buscado, la pantalla baja hasta la lista y no hasta el gráfico que va antes.
+    const lista = filtro.search ? card.querySelector('.control-card__detail .tabs__panel:not([hidden])') : null;
+    const destino = lista || (filtro.search || filtro.alCuerpo ? card.querySelector('.control-card__detail') || card : card);
+    const bajar = () => destino.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // Una ficha recién abierta se dibuja un instante después: antes de eso la página es más corta y no llega.
+    if (lista?.querySelector('.ficha[open]')) requestAnimationFrame(() => requestAnimationFrame(bajar));
+    else bajar();
   }
 
   if (volver) {
@@ -842,9 +847,12 @@ export function applyDetailPrefilter(card, { tab = null, prefilter = null, searc
 
   let aplicado = false;
   if (prefilter) aplicado = applyEstadoChip(card, prefilter) || aplicado;
-  if (search)    aplicado = applySearch(card, search)        || aplicado;
-  // Una búsqueda anterior taparía el recorte que se pide ahora.
-  else if (prefilter) escribirEnBuscador(card, '');
+  if (search) {
+    aplicado = applySearch(card, search) || aplicado;
+    // Si lo buscado es una sola ficha, se abre: quien viene de un legajo viene a ver qué le pasó.
+    const fichas = [...card.querySelectorAll('.tabs__panel:not([hidden]) .fichas-list > .ficha')].filter(f => f.style.display !== 'none' && !f.hidden);
+    if (fichas.length === 1) fichas[0].open = true;
+  } else if (prefilter) escribirEnBuscador(card, '');   // Una búsqueda anterior taparía el recorte que se pide ahora.
   if (aplicado)  showPrefilterHint(card);
 }
 

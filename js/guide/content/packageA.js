@@ -25,8 +25,8 @@ export const GUIDE_PACKAGE_A = {
     },
     onDiff: [
       'Empezá por los anticipos descontados sin pagar: salen como probablemente reales. La observación dice cuánto se descontó de más.',
-      'En el resto, mirá las columnas "Sacado del mes" y "Sacado del mes anterior": muestran qué haberes y anticipos quedaron fuera del habitual.',
-      'Si los haberes habituales casi no se movieron, buscá la causa en los descuentos y en las columnas de Ganancias. Si es al revés, y el neto no se movió, hay un descuento o un haber que lo tapa: fijate cuál.',
+      'En el resto, abrí el legajo: está su liquidación de los dos meses, concepto por concepto, con el que movió el neto resaltado. Abajo va lo que no se compara, como el SAC o un retroactivo.',
+      'Si los haberes habituales casi no se movieron, buscá la causa en los descuentos y en Ganancias. Si es al revés, y el neto no se movió, hay un descuento o un haber que lo tapa: fijate cuál.',
       'Si el legajo no tuvo neto el mes anterior, confirmá el alta, el reingreso o la vuelta de licencia.',
     ],
     limits: [

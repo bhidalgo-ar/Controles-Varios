@@ -6,6 +6,7 @@
 import { formatAmount } from '../utils/currency.js';
 import { difDeCaso } from '../controls/motivos.js';
 import { renderFormaDeDiferencias } from './formaDeDiferencias.js';
+import { casosConReciboHtml } from './reciboNetos.js';
 
 const esc = (str) => String(str ?? '')
   .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -37,7 +38,8 @@ export function resumenDeMotivos({ motivos, unidadesSueltas }) {
 }
 
 /**
- * La tabla de los casos de un motivo, con el total de TODOS al pie aunque se vean menos.
+ * La tabla de los casos de un motivo, con el total de TODOS al pie aunque se vean menos. Si los casos traen su
+ * liquidación (Variación de netos), va eso, uno abajo del otro: una fila de importes no dice qué pasó.
  *
  * @param {object[]} casos
  * @param {object} opts
@@ -48,6 +50,7 @@ export function resumenDeMotivos({ motivos, unidadesSueltas }) {
  * @param {boolean} [opts.conLink]     el legajo como botón `[data-caso]`; el click lo atiende quien la dibuja
  */
 export function tablaDeCasosHtml(casos, { lados, unidad, conConcepto, visibles, conLink = false }) {
+  if (casos.length && casos.every(c => c.recibo)) return casosConReciboHtml(casos, { visibles, conLink });
   const conNombre = casos.some(c => c.nombre);
   const conValores = casos.some(c => c.a != null || c.b != null);
   const conCaso = casos.some(c => c.caso || c.detalle);
