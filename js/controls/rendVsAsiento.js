@@ -1775,13 +1775,28 @@ function renderRendVsAsientoPlanilla(container, results) {
   };
   const ccNameCell = r => esc(r.ccName) + etiquetaDeLado(r) + etiquetasDeMovimiento(movimientos[normCCName(r.ccName)]);
 
+  // El FAL, como en el Excel (D-218): cada centro con lo del Rendimiento, y CONTA y CTRL sólo en el TOTAL. Con un
+  // filtro puesto esos dos van vacíos: son de toda la corrida y no de los centros elegidos.
+  const { fal } = results;
+  const conFal = !!fal || rows.some(r => r.rFal);
+  const enElTotal = v => (filas) => (filas.length === rows.length ? v ?? null : null);
+  const falColumns = !conFal ? [] : [
+    { key: 'rFal', label: 'Rend',  sub: 'del Reporte de Rendimiento', band: 'FAL', num: true,
+      total: (filas) => totalFalRend(filas, filas.length === rows.length ? fal : null) },
+    { key: 'cFal', label: 'CONTA', sub: 'sin centro: sólo en el total', band: 'FAL', num: true,
+      cell: () => '', total: enElTotal(fal?.conta) },
+    { key: 'dFal', label: 'CTRL',  sub: 'CONTA − Rend, sólo en el total', band: 'FAL', diff: true, close: true,
+      cell: () => '', total: enElTotal(fal?.dif) },
+  ];
+
   const columns = [
     { key: 'ccCode', label: 'CC',              band: 'Identificación' },
     { key: 'ccName', label: 'Centro de Costo', band: 'Identificación', cell: ccNameCell },
     ...COLS.flatMap(c => [
+      ...(c.key === 'total' ? falColumns : []),
       { key: c.rKey, label: 'Rend',  sub: 'del Reporte de Rendimiento', band: c.label, num: true },
       { key: c.cKey, label: 'CONTA',
-        sub: c.key === 'total' ? 'la suma de las cinco categorías' : 'Σ Debe − Σ Haber de sus cuentas',
+        sub: c.key === 'total' ? 'las cinco categorías, sin FAL ni retiros' : 'Σ Debe − Σ Haber de sus cuentas',
         band: c.label, num: true, cell: contaCell(c) },
       { key: c.dKey, label: 'CTRL', sub: 'CONTA − Rend', band: c.label, diff: true, close: true,
         absentLabel: 'sin comparar',
@@ -1791,8 +1806,9 @@ function renderRendVsAsientoPlanilla(container, results) {
     ]),
   ];
 
-  const csvHeaders = ['CC', 'Centro de Costo', ...COLS.flatMap(c => [`${c.label} (Rend)`, `${c.label} (CONTA)`, `${c.label} (CTRL)`])];
-  const csvRows = () => rows.map(r => [r.ccCode, r.ccName, ...COLS.flatMap(c => [fmt(r[c.rKey]), fmt(r[c.cKey]), fmt(r[c.dKey])])]);
+  // Sin fila de TOTAL en estos dos, del FAL sale sólo lo que hay por centro: el Rendimiento.
+  const csvHeaders = ['CC', 'Centro de Costo', ...COLS.flatMap(c => [...(conFal && c.key === 'total' ? ['FAL (Rend)'] : []), `${c.label} (Rend)`, `${c.label} (CONTA)`, `${c.label} (CTRL)`])];
+  const csvRows = () => rows.map(r => [r.ccCode, r.ccName, ...COLS.flatMap(c => [...(conFal && c.key === 'total' ? [fmt(r.rFal)] : []), fmt(r[c.rKey]), fmt(r[c.cKey]), fmt(r[c.dKey])])]);
 
   const panel = renderPlanillaPanel(container, {
     columns,
@@ -1868,9 +1884,17 @@ function renderBadges(host, summary) {
 }
 
 /**
- * El FAL arriba de la tabla: no tiene fila propia porque se compara por total
- * (D-129), y la app reabre la última solapa usada, así que quien trabaja en la
- * Planilla no ve el recuadro del Resumen.
+ * El total del FAL del Rendimiento en esas filas. Con uno ilegible no hay total: la suma del resto es un parcial.
+ * Una corrida guardada antes de D-218 no lo trae por centro: ahí vale el de la corrida entera, si se pasa `fal`.
+ */
+function totalFalRend(filas, fal) {
+  if (filas.some(f => f.rendSinLeer?.includes('fal'))) return null;
+  return sumColumn(filas, 'rFal') ?? fal?.rend ?? null;
+}
+
+/**
+ * El FAL arriba de la tabla, además de su columna: dice por qué no se comparó, y
+ * se ve sin correr la planilla ni sacar el filtro (D-129).
  */
 function renderFalEnPlanilla(host, fal) {
   if (!fal) return;
@@ -2270,8 +2294,7 @@ export function resumenParaExcel(results) {
   // Una corrida guardada antes no tiene el FAL de cada centro: ahí el total va como valor, no como suma de nada.
   const porCentro = filas.some(f => f.rFal != null);
   if (porCentro) {
-    const total = fal ? fal.rend : filas.some(f => f.rendSinLeer?.includes('fal')) ? null : sumColumn(filas, 'rFal');
-    totalRow.rFal = celda(`SUM(${rend}${primera}:${rend}${ultima})`, total);
+    totalRow.rFal = celda(`SUM(${rend}${primera}:${rend}${ultima})`, totalFalRend(filas, fal));
   }
   if (fal) {
     if (!porCentro) totalRow.rFal = fal.rend;
