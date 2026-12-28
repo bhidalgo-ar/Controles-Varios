@@ -6675,3 +6675,4 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 - **Por qué no se abre:** la Contabilidad Desglosada trae centro de costo sólo en las cuentas de gasto. El FAL va a la 1230013, que es patrimonial (lo confirmó Marval el 11/12/2026). En el archivo de 11-2026, ninguna cuenta que empieza con 1 o con 2 trae centro y todas las 5208 sí; en las filas del FAL de 12-2026 que se vieron, el centro viene vacío.
 - **El COSTO TOTAL no cambia:** sigue siendo la suma de las cinco categorías, y abajo de la tabla lo dice.
 - **Una corrida guardada antes** lleva el total del FAL y no el de cada centro: abajo pide volver a correr.
+- **La Planilla en pantalla lleva el mismo bloque** (Guille, 28/12). Con un filtro puesto, CONTA y CTRL del FAL van vacíos en el TOTAL: son de toda la corrida y no de los centros elegidos.

@@ -238,3 +238,50 @@ test('la Planilla de Rendimiento vs Asiento muestra el FAL arriba de la tabla', 
   await dibujar(null);
   await expect(linea.locator('.badge--warning')).toHaveText('sin comparar');
 });
+
+test('la Planilla de Rendimiento vs Asiento lleva el FAL como un bloque antes del COSTO TOTAL', async ({ page }) => {
+  await page.goto('/tests/e2e/fixtures/rendimientoPanels.html');
+  await expect(page.locator('#rva [data-rva-fal="cuentas"]')).toHaveValue('1230013');
+  const dibujar = (conFal) => page.evaluate(async (fal) => {
+    const m = await import('/js/controls/rendVsAsiento.js');
+    const sueldo = (id, cc, debe) => ({ id_empleado: id, cc_nombre: cc, cuenta_contab: '5208001', id_concepto: '1003', debe, haber: 0 });
+    const results = m.runRendVsAsiento(
+      [{ CC: '20', Nombre: 'Sistemas', Precio: 1000, ...(fal ? { FAL: 30 } : {}) }, { CC: '30', Nombre: 'Ventas', Precio: 500, ...(fal ? { FAL: 12.5 } : {}) }], [],
+      { rend: { ccCodeColumn: 'CC', ccNameColumn: 'Nombre', precioColumn: 'Precio', falColumn: 'FAL' }, ccXEeRows: [],
+        contaRows: [sueldo('1', 'Sistemas', 1000), sueldo('2', 'Ventas', 400),
+          ...(fal ? [{ sin_cc: true, filas: 2, cuenta_contab: '1230013', id_concepto: '6097', debe: 40, haber: 0 }] : [])] });
+    document.querySelector('#res')?.remove();
+    const host = document.createElement('div');
+    host.id = 'res';
+    document.body.appendChild(host);
+    m.renderRendVsAsientoResults(results, host);
+  }, conFal);
+  const tabla = page.locator('#res table.rb-rubro');
+  const bandas = tabla.locator('tr.rb-rubro__bands th');
+  const fila = (nombre) => tabla.locator('tbody tr', { hasText: nombre }).locator('td');
+  const total = tabla.locator('tfoot td');
+
+  await dibujar(true);
+  await page.locator('#res').getByRole('tab', { name: 'Planilla' }).click();
+  await expect(bandas.nth(-2)).toHaveText('FAL');
+  await expect(bandas.last()).toHaveText('COSTO TOTAL');
+
+  // Arranca en «Con diferencia»: el total del asiento es de toda la corrida, no de los centros elegidos.
+  await expect(total.nth(-6)).toHaveText('12,50');
+  await expect(total.nth(-5)).toHaveText('—');
+  await expect(total.nth(-4)).not.toContainText(/\d/);
+
+  await page.locator('#res button', { hasText: 'Todos' }).click();
+  await expect(fila('Sistemas').nth(-6)).toHaveText('30,00');
+  await expect(fila('Sistemas').nth(-5)).toHaveText('');
+  await expect(fila('Sistemas').nth(-4)).toHaveText('');
+  await expect(total.nth(-6)).toHaveText('42,50');
+  await expect(total.nth(-5)).toHaveText('40,00');
+  await expect(total.nth(-4)).toContainText('2,50');
+  await expect(total.nth(-3)).toHaveText('1.500,00');
+
+  // Un mes sin FAL no lleva el bloque.
+  await dibujar(false);
+  await expect(bandas.last()).toHaveText('COSTO TOTAL');
+  await expect(bandas.filter({ hasText: 'FAL' })).toHaveCount(0);
+});

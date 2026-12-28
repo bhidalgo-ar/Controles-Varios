@@ -38,6 +38,8 @@
   pantalla: sale en el Resumen y arriba de la tabla de la Planilla.
 - El Excel de Rendimiento vs Asiento, bajado de nuevo: el FAL es una columna más de la hoja "Resumen", antes del COSTO
   TOTAL, y ya no hay hoja "FAL" (D-218). Si la corrida es anterior, correla otra vez para ver el FAL de cada centro.
+- La Planilla en pantalla lleva el mismo bloque FAL. CONTA y CTRL salen en la fila de TOTAL con «Todos» puesto; con otro
+  filtro van vacíos.
 
 Si sólo tenés tiempo para tres cosas, son estas, y en este orden:
 

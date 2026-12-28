@@ -7,6 +7,14 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(rendimiento): el bloque FAL también en la Planilla — 2026-12-28
+
+Rendimiento vs Asiento. Ningún cálculo cambia (D-218).
+
+- **Planilla:** bloque FAL antes del COSTO TOTAL, igual que en el Excel. CONTA y CTRL salen sólo en la fila de TOTAL, y con un
+  filtro puesto van vacíos, porque son de toda la corrida. El renglón de arriba queda. Un mes sin FAL no lleva el bloque.
+- **CSV y copiar tabla:** suman «FAL (Rend)».
+
 ### feat(rendimiento): el FAL, una columna más de la hoja "Resumen" del Excel — 2026-12-28
 
 Rendimiento vs Asiento. Ningún cálculo cambia (D-218).
