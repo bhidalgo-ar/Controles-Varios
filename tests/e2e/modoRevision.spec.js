@@ -1,6 +1,7 @@
 // modoRevision.spec.js — Una diferencia por vez y cuatro respuestas, que quedan guardadas con la corrida (D-139).
 import { test, expect } from '@playwright/test';
 import { guardarCorridaBrutos } from './helpers/corridaBrutos.js';
+import { abrirEnElResumen, irAlResumen } from './helpers/solapaResumen.js';
 
 const decisiones = (page) => page.evaluate(async () => {
   const db = await import('/js/db.js');
@@ -10,7 +11,7 @@ const boton = (page) => page.locator('[data-hero-revisar]');
 
 test('se responde con el teclado, se deshace, y al volver sigue donde quedó', async ({ page }) => {
   await page.goto('/');
-  await page.goto(await guardarCorridaBrutos(page));
+  await abrirEnElResumen(page, await guardarCorridaBrutos(page));
   await expect(boton(page)).toHaveText('Empezar a revisar');
   await boton(page).click();
   const caja = page.locator('.revision');
@@ -36,6 +37,7 @@ test('se responde con el teclado, se deshace, y al volver sigue donde quedó', a
   await expect(boton(page)).toBeFocused();
 
   await page.reload();
+  await irAlResumen(page);
   await expect(boton(page)).toHaveText('Seguir revisando (faltan 4)');
   await boton(page).click();
   await expect(caja.locator('.rsm-card__title')).toHaveText('Decisión 2 de 5');
@@ -47,7 +49,7 @@ test('se responde con el teclado, se deshace, y al volver sigue donde quedó', a
 
 test('al terminar resume lo decidido, y con pendientes avisa antes de marcar la corrida como revisada', async ({ page }) => {
   await page.goto('/');
-  await page.goto(await guardarCorridaBrutos(page));
+  await abrirEnElResumen(page, await guardarCorridaBrutos(page));
   await boton(page).click();
   const caja = page.locator('.revision');
   for (const [i, opcion] of ['corregir', 'bien', 'preguntar', 'despues', 'corregir'].entries()) {
@@ -74,14 +76,14 @@ test('al terminar resume lo decidido, y con pendientes avisa antes de marcar la 
 
 test('la corrida siguiente muestra lo que se respondió por la misma diferencia, sin darlo por respondido', async ({ page }) => {
   await page.goto('/');
-  await page.goto(await guardarCorridaBrutos(page));
+  await abrirEnElResumen(page, await guardarCorridaBrutos(page));
   await boton(page).click();
   await expect(page.locator('.revision')).toBeVisible();
   await page.locator('[data-nota]').fill('falta cargar');
   await page.locator('[data-opcion="corregir"]').click();
   await expect(page.locator('.revision .rsm-card__title')).toHaveText('Decisión 2 de 5');
 
-  await page.goto(await guardarCorridaBrutos(page));
+  await abrirEnElResumen(page, await guardarCorridaBrutos(page));
   await expect(boton(page)).toHaveText('Empezar a revisar');
   await boton(page).click();
   await expect(page.locator('.revision__previa')).toHaveText('En una corrida anterior de este mes, por esta misma diferencia, respondiste Corregir en el sistema: «falta cargar».');
@@ -89,7 +91,7 @@ test('la corrida siguiente muestra lo que se respondió por la misma diferencia,
 
 test('una nota a medio escribir no se pierde al cerrar, y un doble toque no responde el caso siguiente', async ({ page }) => {
   await page.goto('/');
-  await page.goto(await guardarCorridaBrutos(page));
+  await abrirEnElResumen(page, await guardarCorridaBrutos(page));
   await boton(page).click();
   await page.locator('[data-nota]').fill('a medio escribir');
   await page.locator('[data-nota]').press('Escape');
@@ -111,7 +113,7 @@ test('lo que otra pestaña respondió no se pisa', async ({ page, context }) => 
   const url = await guardarCorridaBrutos(page);
   const otra = await context.newPage();
   for (const p of [page, otra]) {
-    await p.goto(url);
+    await abrirEnElResumen(p, url);
     await boton(p).click();
     await expect(p.locator('.revision')).toBeVisible();
   }
@@ -124,7 +126,7 @@ test('lo que otra pestaña respondió no se pisa', async ({ page, context }) => 
 
 test('si la corrida se marcó como revisada en otra pestaña, no guarda y lo dice', async ({ page }) => {
   await page.goto('/');
-  await page.goto(await guardarCorridaBrutos(page));
+  await abrirEnElResumen(page, await guardarCorridaBrutos(page));
   await boton(page).click();
   await expect(page.locator('.revision')).toBeVisible();
   await page.evaluate(async () => { await (await import('/js/db.js')).updateControlRun(location.hash.split('/').pop(), { isDefinitive: true }); });
@@ -138,7 +140,7 @@ test('si la corrida se marcó como revisada en otra pestaña, no guarda y lo dic
 
 test('se responde el control entero de una vez, sin pisar lo ya respondido, y se deshace entero', async ({ page }) => {
   await page.goto('/');
-  await page.goto(await guardarCorridaBrutos(page));
+  await abrirEnElResumen(page, await guardarCorridaBrutos(page));
   await boton(page).click();
   const caja = page.locator('.revision');
   await caja.locator('[data-opcion="corregir"]').click();
@@ -174,7 +176,7 @@ test.describe('en el celular', () => {
   test.use({ viewport: { width: 360, height: 740 } });
   test('la barra ocupa dos renglones, el caso no se corre de costado y de la planilla ampliada se puede salir', async ({ page }) => {
     await page.goto('/');
-    await page.goto(await guardarCorridaBrutos(page));
+    await abrirEnElResumen(page, await guardarCorridaBrutos(page));
     await boton(page).click();
     await expect(page.locator('.revision')).toBeVisible();
     expect(await page.locator('.app-header').evaluate(e => e.offsetHeight)).toBeLessThan(125);

@@ -2272,3 +2272,110 @@ button.cambio__caso:hover { border-color: var(--t3); }
   .etapas__nombre { font-size: 13px; }
   .etapas__cuenta { font-size: 12px; }
 }
+
+/* ── La solapa «Controles»: una línea por control (js/ui/tablero.js, D-222) ── */
+.tablero { font-size: 14px; line-height: 1.5; color: var(--ink); }
+.tablero p { margin: 0; }
+.tablero :is(h2, h3) { margin: 0; color: var(--ink); }
+.tablero h2 { font-size: 22px; line-height: 1.3; }
+.tablero__cierre { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-3) var(--sp-4); align-items: center; padding: var(--sp-5); border: 1px solid var(--line); border-radius: 14px; background: var(--color-surface); }
+.tablero__cierre p { color: var(--t2); }
+.tablero__barra { grid-column: 1 / -1; display: block; height: 8px; border-radius: 9px; background: var(--color-bg-subtle); overflow: hidden; }
+.tablero__barra b, .tablero__avance b { display: block; height: 100%; border-radius: 9px; background: var(--ok); }
+.tablero .tablero__aviso { margin-top: var(--sp-3); color: var(--t2); }
+.tablero__etapas { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-4); }
+.tablero__etapas .casos__opcion span, .tablero__grupo h3 span, .tablero__corregir summary span { margin-left: 4px; font-weight: var(--fw-regular); font-variant-numeric: tabular-nums; color: var(--t2); }
+.tablero__grupo { margin-top: var(--sp-6); }
+.tablero__grupo h3, .tablero__corregir > summary { font-size: 16px; font-weight: var(--fw-bold); }
+.tablero__grupo ul { margin: var(--sp-2) 0 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 14px; background: var(--color-surface); overflow: hidden; }
+.tablero__grupo li + li { border-top: 1px solid var(--line-soft); }
+.tablero__linea { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto 8px; gap: var(--sp-3); align-items: center; width: 100%; min-height: 60px; padding: var(--sp-3) var(--sp-4); border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.tablero__linea:hover { background: var(--color-bg-subtle); }
+.tablero__linea:focus-visible { outline: 2px solid var(--celeste-deeper); outline-offset: -2px; }
+.tablero__linea::after { content: ''; width: 8px; height: 8px; border: solid var(--t2); border-width: 2px 2px 0 0; transform: rotate(45deg); }
+.tablero__nombre strong { display: block; font-size: 15px; }
+.tablero__nombre small { display: block; font-size: 13px; color: var(--t2); font-variant-numeric: tabular-nums; }
+#js-tab-controles { scroll-margin-top: var(--sp-6); }
+.tablero__avance small { font-weight: var(--fw-regular); color: var(--t2); }
+.tablero__avance { display: grid; gap: 4px; width: 150px; font-size: 13px; font-weight: var(--fw-semibold); text-align: right; font-variant-numeric: tabular-nums; }
+.tablero__avance i { display: block; height: 6px; border-radius: 9px; background: var(--color-bg-subtle); overflow: hidden; }
+.tablero__linea:hover .tablero__avance i { background: var(--line); }
+.tablero__fin { font-size: 13px; font-weight: var(--fw-semibold); color: var(--t2); }
+.tablero__fin--bien { color: var(--ok-tx); }
+.tablero__corregir { margin-top: var(--sp-6); }
+.tablero__corregir > summary { cursor: pointer; }
+.tablero__corregir > p { margin: var(--sp-3) 0; }
+
+.tablero__nav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-2); }
+.tablero__nav .btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+.tablero__cab { margin-top: var(--sp-4); }
+.tablero__cab h2 { display: flex; align-items: center; gap: var(--sp-3); }
+.tablero__cab > p { margin-top: 2px; font-size: 15px; color: var(--t2); }
+.tablero__cab > .tablero__conteo { margin-top: var(--sp-2); font-weight: var(--fw-semibold); color: var(--ink); }
+.tablero__totales { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-8); margin: var(--sp-3) 0 0; }
+.tablero__totales dt { font-size: 12px; color: var(--t2); }
+.tablero__totales dd { margin: 0; font-size: 16px; font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; }
+.tablero .tablero__listo, .tablero .tablero__ultima { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin-top: var(--sp-4); padding: var(--sp-3) var(--sp-4); border-radius: 12px; }
+.tablero__listo { background: var(--ok-bg); color: var(--ok-tx); font-weight: var(--fw-semibold); }
+.tablero__ultima { background: var(--color-bg-subtle); }
+.tablero__filtros { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; margin-top: var(--sp-4); }
+.tablero__filtros > .casos__filtro { flex: 1 1 170px; }
+.tablero__filtros > .tablero__rango { flex: 0 1 auto; display: grid; grid-template-columns: auto 84px auto 84px; gap: var(--sp-2); align-items: center; min-height: 38px; }
+/* En una computadora se ordena tocando el encabezado; en el celular la tabla no tiene encabezado. */
+.tablero__filtros > .tablero__ordenar { display: none; }
+.tablero .casos__cuenta-filas { padding: var(--sp-3) 0 0; }
+/* Se pega arriba de todo: la pantalla de resultados desplaza con su relleno adentro. */
+.tablero__acciones { position: sticky; top: calc(-1 * var(--sp-8)); z-index: 2; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--sp-2) var(--sp-4); margin-top: var(--sp-4); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: 12px; background: var(--color-surface); }
+.tablero__todos { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 36px; cursor: pointer; }
+.tablero input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: var(--celeste-deeper); cursor: pointer; }
+.tablero__botones { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.tablero__tabla { margin-top: var(--sp-2); }
+.tablero__tabla :is(th, td) { padding-block: 10px; vertical-align: top; }
+.tablero__tabla .tablero__tilde { width: 34px; padding-right: 0; }
+.tablero .tablero__tilde input { margin-top: 4px; }
+.tablero__tabla tr > td:first-child + th { padding-left: 0; }
+.tablero__tabla .casos__cuenta > td { padding: 0 0 var(--sp-4) !important; }
+.tablero__tabla .casos__cuenta > td > * { max-width: 760px; }
+.tablero__elegida > * { background: var(--celeste-dim); }
+.tablero__orden { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
+.tablero__orden:hover { text-decoration: underline; }
+.tablero__tabla [aria-sort] .tablero__orden { color: var(--ink); }
+.tablero__tabla [aria-sort="descending"] .tablero__orden::after { content: ' ↓'; }
+.tablero__tabla [aria-sort="ascending"] .tablero__orden::after { content: ' ↑'; }
+.tablero__que { min-width: 200px; }
+.tablero__que strong { display: block; font-weight: var(--fw-semibold); }
+.tablero__que span { display: block; color: var(--t2); font-size: 13px; }
+.tablero__tabla .num { white-space: nowrap; }
+.tablero__resp { white-space: nowrap; }
+.tablero__resp .btn + .btn { margin-left: var(--sp-1); }
+.tablero__resp small { display: block; color: var(--t2); }
+.tablero__dada { font-weight: var(--fw-semibold); }
+.tablero__dada--bien { color: var(--ok-tx); }
+.tablero__dada--corregir { color: var(--error-tx); }
+.tablero .tablero__hacer { margin-bottom: var(--sp-2); font-weight: var(--fw-semibold); }
+.tablero .tablero__pie { margin-top: var(--sp-4); color: var(--t2); }
+.tablero__mas { margin-top: var(--sp-6); padding-top: var(--sp-4); border-top: 1px solid var(--line); }
+.tablero__mas details + p { margin-top: var(--sp-3); }
+.tablero__mas summary { font-weight: var(--fw-semibold); cursor: pointer; }
+.tablero__mas ul { margin: var(--sp-2) 0 0; padding-left: var(--sp-5); max-width: 900px; font-size: 13px; color: var(--t2); }
+.tablero__mas .casos__link { margin-right: var(--sp-4); }
+@media (max-width: 640px) {
+  .tablero__filtros { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .tablero__filtros > :is(.casos__filtro:first-child, .tablero__rango) { grid-column: 1 / -1; }
+  .tablero__cierre { grid-template-columns: minmax(0, 1fr); padding: var(--sp-4); }
+  .tablero__avance { width: 76px; }
+  .tablero__avance small { display: none; }
+  .tablero__filtros > .tablero__ordenar { display: grid; }
+  .tablero__filtros > .tablero__rango { grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); }
+  .tablero__tabla tr { position: relative; }
+  .tablero__tabla .casos__cuenta > td { display: block; }
+  .tablero__tabla .casos__cuenta > td::before { content: none; }
+  .tablero__tabla tr > .tablero__tilde { position: absolute; top: var(--sp-2); right: 0; width: auto; }
+  .tablero__tabla tr > .tablero__que { display: block; }
+  .tablero__tabla tr > .tablero__que::before { content: none; }
+  .tablero__tabla tr > .tablero__resp { justify-content: flex-start; flex-wrap: wrap; gap: var(--sp-2); padding-top: var(--sp-2); }
+  .tablero__tabla tr > .tablero__resp::before { content: none; }
+  .tablero__acciones { top: calc(-1 * var(--sp-5)); }
+  .tablero__resp .btn { min-height: 40px; }
+  .tablero__resp .btn + .btn { margin-left: 0; }
+}

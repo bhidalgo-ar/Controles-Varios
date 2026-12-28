@@ -17,6 +17,7 @@
 // nombre del caso. Se arma primero el grupo más grande, así un mismo aumento no queda partido porque tres de los
 // legajos tienen además el mismo sueldo.
 
+import { formatAmount } from '../utils/currency.js';
 import { makeLegajoKey } from '../utils/legajo.js';
 import { isDiff, toleranceOfResults, withTolerance } from './tolerance.js';
 import { NR_CONCEPTS, soloDeUnLadoNr } from './nr.js';
@@ -149,7 +150,7 @@ function esCasualidad(k, vecinos, ancho, total) {
   return total * Math.max(0, 1 - acumulado) > MAX_AZAR;
 }
 
-const enCero = (v) => v === null || v === undefined || centavos(v) === 0;
+export const enCero = (v) => v === null || v === undefined || centavos(v) === 0;
 
 /** De un lado hay importe y del otro cero o nada: no es "100 % menos", es que ese lado no lo tiene. */
 function mejorPorFalta(casos) {
@@ -527,8 +528,11 @@ function motivosDeVariacionDeNetos(f) {
 }
 
 /** Una misma paga puede tener el CBU equivocado y además otro importe. */
-function casosDeAcreditacion(f) {
+function casosDeAcreditacion(f, results) {
   const out = [];
+  // Dos archivos del banco pueden traer al mismo legajo en el mismo renglón: sin el importe serían la misma diferencia.
+  const repetida = (o) => o !== f && o.alerta && o.legajo === f.legajo && o.obs === f.obs && o.acreditado !== f.acreditado;
+  if (!isNum(f.neto) && isNum(f.acreditado) && results?.filas?.some(repetida)) return [{ caso: casoDeTexto(f.obs), detalle: `${f.obs} Importe: ${formatAmount(f.acreditado)}.` }];
   if (/El CBU del archivo .+ no es ninguno de/.test(f.obs || '')) out.push({ caso: 'el CBU del archivo no es ninguno de los vigentes en Meta4' });
   if (/Acreditado en la cuenta en dólares/.test(f.obs || '')) out.push({ caso: 'acreditado en la cuenta en dólares del legajo y no en la de pesos' });
   // Con diferencia de centavos el control no marca el importe: sólo va si él mismo la informó.

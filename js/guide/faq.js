@@ -256,6 +256,18 @@ export const FAQ = [
 
   // ── Leer los resultados ───────────────────────────────────────────────────
   {
+    id: 'resolver-los-casos',
+    topic: 'results',
+    question: '¿Por dónde empiezo cuando termina de correr?',
+    answer: [
+      'Por la solapa «Controles», que es la que se abre. Hay una línea por control: arriba los que tienen casos para resolver y abajo los que dieron bien, que también se abren para ver qué se comparó.',
+      'Entrá a un control, tocá un legajo para ver su cuenta y respondé «Está bien» o «Lo corrijo». Para responder varios juntos, filtrá por concepto o del legajo tal al tal, tocá «Elegir los de la lista» y respondé una sola vez. «Deshacer» devuelve todo como estaba.',
+      'Lo que respondés se guarda solo y es lo mismo que en «Resumen» y en «Detalle»: podés mezclar. Al final, «Lo que vas a corregir» junta los casos de todos los controles y se copia para tenerlo a mano mientras corregís.',
+      'Algunos controles sólo guardan lo que marcaron: ahí dice cuántos dieron bien, sin la cuenta de cada uno. La ejecución rápida no se guarda, así que no tiene esta solapa.',
+    ],
+    keywords: ['empezar', 'resolver', 'casos', 'varios juntos', 'seleccionar', 'elegir todos', 'horas extras', 'del legajo al legajo', 'dieron bien', 'está bien', 'lo corrijo', 'controles'],
+  },
+  {
     id: 'que-significa-cada-color',
     topic: 'results',
     question: '¿Qué significa cada color y por qué un solo legajo puede dar rojo?',
@@ -318,7 +330,7 @@ export const FAQ = [
     topic: 'results',
     question: '¿Cómo le cuento a otra persona cómo dio la corrida?',
     answer: [
-      'Al final del tablero, abrí «Resumen para pegar en Teams o en un mail» y tocá «Copiar el resumen». La app no lo manda: lo pegás vos.',
+      'Al final de la solapa «Resumen», abrí «Resumen para pegar en Teams o en un mail» y tocá «Copiar el resumen». La app no lo manda: lo pegás vos.',
       'Dice cómo dio cada control, qué cambió contra la corrida anterior y si la corrida está en revisión o revisada. No lleva legajos, nombres ni importes. Para pasar el detalle usá «Exportar corrida», que sí los lleva.',
     ],
     keywords: ['resumen', 'pegar', 'teams', 'mail', 'copiar', 'avisar', 'contar'],
@@ -401,7 +413,7 @@ export const FAQ = [
     topic: 'finish',
     question: '¿Cómo reviso las diferencias de a una y dejo asentado qué hice con cada una?',
     answer: [
-      'En los resultados, tocá «Empezar a revisar». Aparece una diferencia por vez y elegís: corregir en el sistema, está bien, preguntar al cliente o dejar para después. También con las teclas 1 a 4; la Z deshace.',
+      'En la solapa «Resumen», tocá «Empezar a revisar». Aparece una diferencia por vez y elegís: corregir en el sistema, está bien, preguntar al cliente o dejar para después. También con las teclas 1 a 4; la Z deshace.',
       'Si muchos legajos tienen lo mismo, respondés una vez por todos. Con «Responder todo el control», una sola respuesta va para todo lo que te queda de ese control: sirve para dejarlo para después o darlo por bueno entero. Lo que ya respondiste no cambia. Antes de responder podés escribir una nota.',
       'Todo queda guardado con la corrida: podés cerrar y seguir después. El Excel de «Exportar corrida» suma una hoja con las decisiones, sin nombres de empleados.',
       'Responder no cambia el resultado: una diferencia explicada se sigue viendo como diferencia. Si corregís y volvés a correr, la app te recuerda qué habías respondido, pero tenés que responder de nuevo.',

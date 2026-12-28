@@ -1,0 +1,217 @@
+// tablero.js — Lo que muestra la solapa «Controles»: una línea por control y, adentro, una fila por caso (D-222).
+//
+// Es la forma de ver una corrida que viene de entrada. No decide quién tiene diferencia, ni recalcula nada: junta lo que cada
+// control guardó, lo que estaba mal y también lo que estaba bien, para que quien liquida pueda comprobar qué se comparó. La
+// respuesta de cada fila es la misma del modo revisión y del Detalle (js/controls/decisiones.js). Sin DOM.
+
+import { prepararCasos } from '../ui/casosDelPaquete.js';
+import { toNum, formatAmount } from '../utils/currency.js';
+import { columnasDe } from './meta4Paquete.js';
+import { columnasFiscal, esFiscal } from './meta4PaqueteFiscal.js';
+import { claveDeCaso, nombreDeClave, tituloCorto } from './decisiones.js';
+import { difDeCaso, enCero } from './motivos.js';
+import { nominaDelControl } from './nomina.js';
+import { leerRecibo, fraseDeRecibo } from './reciboNetos.js';
+
+const pct = (v) => (v === null || v === undefined ? 'sin base' : `${v > 0 ? '+' : ''}${formatAmount(v)} %`);
+/** El neto se marca por lo que varía sin retroactivos ni conceptos no habituales, o por los haberes habituales. */
+const VARIACION = { key: 'variacion', label: 'Variación', num: true,
+  csv: f => (f.baja ? 'egreso' : pct(f.marcaPorHaberes ? f.varHhPct : f.varHabPct ?? f.varPct)) };
+
+/**
+ * Qué columnas de cada control van en la fila: lo que debería ser, lo que está y la diferencia. `bandas`: la misma terna para
+ * varios conceptos (jubilación, ley, obra social); en la fila va la suma y la cuenta se abre al tocar el legajo.
+ */
+export const VER = {
+  m4p_netos: { cols: ['netoAnt', 'netoAct', VARIACION], total: true },
+  m4p_aportes: { bandas: ['jub', 'ley', 'os'].map(k => [`esp_${k}`, `real_${k}`, `dif_${k}`]), total: true },
+  m4p_cargas_familia: { bandas: ['C', 'H'].map(k => [`esp${k}`, `comp${k}`, `dif${k}`]), total: true },
+  m4p_acreditacion: { cols: ['neto', 'acreditado', 'diferencia'], total: true },
+  m4p_desglosada: { cols: ['netoLiquidado', 'netoDesglosada', 'diferencia'], total: true },
+  m4p_aportes_sac: { cols: ['baseEsp', 'baseM4', 'dif'], total: true },
+  m4p_sac: { cols: ['esperado', 'pagado', 'dif'], total: true },
+  m4p_netos_imposibles: { cols: ['haberes', 'neto'], total: true },
+  m4p_vacaciones: { cols: ['pag', 'des', 'saldo'] },
+  m4p_contribuciones: { cols: ['esperado', 'liquidado', 'diferencia'] },
+  m4p_ausentismo: { cols: ['cargado', 'liquidado', 'diferencia'] },
+  m4p_planilla_novedades: { cols: ['planilla', 'cargado', 'diferencia'] },
+  m4p_planilla_ausencias: { cols: ['planilla', 'cargado', 'diferencia'] },
+  m4p_novedades: { cols: ['valor', 'liquidado'] },
+  m4p_forzados: { cols: ['cargado', 'liquidado'] },
+  m4p_siradig: { cols: ['arca', 'meta4', 'dif'] },
+  m4p_ganancias: { cols: ['liquidado', 'tomado', 'dif'] },
+  m4p_ganancias_impuesto: { cols: ['corresponde', 'sistema', 'dif'] },
+  m4p_ganancias_variaciones: { cols: ['anterior', 'actual', 'variacion'] },
+  m4p_aumento_sin_retro: { cols: ['valorAnterior', 'valorNuevo', 'estimada'] },
+  m4p_concepto_falta: { cols: ['ultimo', 'faltaA'] },
+  m4p_sobregiros: { cols: ['sobregiros', 'recuperos', 'saldo'] },
+  m4p_bancarios: { cols: ['forma', 'banco', 'cbu'] },
+  m4p_vencimientos: { cols: ['fecha'] },
+  m4p_negativos: { cols: ['valor'] },
+  // Lo que miran no es un importe: alcanza con decir qué pasó.
+  m4p_dotacion: { cols: [] },
+  m4p_parametros_vigencia: { cols: [] },
+};
+
+/** Las columnas de la planilla de un control del paquete. */
+export const columnasDelPaquete = (results) => (esFiscal(results.controlId) ? columnasFiscal(results) : columnasDe(results));
+
+/** Dónde va cada fila: lo que hay que responder, lo que dio bien y lo que no se pudo comprobar o es sólo un aviso. */
+export const GRUPOS = { caso: 'Para resolver', bien: 'Dieron bien', aviso: 'Avisos' };
+
+/**
+ * Las filas de un control.
+ *
+ * @param {object} o
+ * @param {string} o.controlId
+ * @param {string} o.label
+ * @param {object} o.results
+ * @param {object} o.summary
+ * @param {object[]} o.items  lo que el modo revisión tiene para este control (`colaDeRevision`): manda qué hay que responder
+ * @returns {{ columnas: {label:string, num:boolean}[], filas: object[], P: object|null, faltan: number }}
+ *   cada fila: `{ n, grupo, quien, persona, que, detalle, hacer, tipo, conceptos, celdas, claves, peso, fila, casos }`.
+ *   `faltan`: cuántas dieron bien y el control no guardó una por una.
+ */
+export function filasDelControl({ controlId, label, results, summary, items }) {
+  const respondibles = new Set(items.flatMap(i => i.claves));
+  const { columnas, filas, P } = (Array.isArray(results?.filas) && VER[controlId] && delPaquete(controlId, results, respondibles))
+    || deLosMotivos(results, summary, items);
+
+  // Lo que el control marcó y no es una fila suya: un hallazgo general, o las diferencias que no dice de quién son.
+  const cubiertas = new Set(filas.flatMap(x => x.claves));
+  for (const i of items) {
+    if (i.claves.every(k => cubiertas.has(k))) continue;
+    const corto = i.tipo === 'aparte' ? tituloCorto(i.titulo, label) : i.titulo;
+    filas.push({ grupo: 'caso', quien: i.tipo === 'aparte' ? 'General' : i.quien || 'Todos', persona: '', que: corto, tipo: i.tipo === 'aparte' ? 'No es de un legajo' : corto,
+      detalle: '', hacer: corto.length < i.titulo.length - 1 ? i.titulo : '', conceptos: [], celdas: columnas.map(() => ''), claves: i.claves, peso: 0, casos: [] });
+  }
+  filas.forEach((x, n) => { x.n = n; });
+  const vistos = new Set(filas.filter(x => x.grupo === 'bien').map(x => x.quien));
+  const bien = summary.unitsTotal == null || !filas.every(x => x.grupo !== 'caso' || x.quien) ? 0 : summary.unitsTotal - (summary.unitsWithDiff || 0);
+  return { columnas, filas, P, faltan: Math.max(0, bien - vistos.size) };
+}
+
+/** `null` si es una corrida vieja que no guardó lo que hace falta: entonces sale lo que diga el modo revisión. */
+function delPaquete(...args) {
+  try { return leerPaquete(...args); } catch { return null; }
+}
+
+function leerPaquete(controlId, results, respondibles) {
+  const cols = columnasDelPaquete(results), por = new Map(cols.map(c => [c.key, c]));
+  // Las que el control miró y dieron bien van aparte en el resultado: no son parte de su planilla.
+  const P = prepararCasos({ ...results, filas: [...results.filas, ...(results.miradas || [])] }, cols, respondibles);
+  const { cols: claves = [], bandas } = VER[controlId];
+  const propias = claves.map(k => (typeof k === 'string' ? por.get(k) : k)).filter(Boolean);
+  const texto = (c, f) => { const t = P.texto(c, f); return t === '—' ? '' : t; };
+  const enBandas = bandas?.map(ks => ks.map(k => por.get(k)));
+  const sumar = (f, i) => {
+    const conDif = enBandas.filter(b => Math.abs(toNum(texto(b[2], f)) || 0) > 0);
+    const vs = (f.alerta && conDif.length ? conDif : enBandas).map(b => toNum(texto(b[i], f))).filter(v => v !== null);
+    return vs.length ? formatAmount(vs.reduce((s, v) => s + v, 0)) : '';
+  };
+  const columnas = enBandas ? enBandas[0].map(c => ({ label: c.label, num: true })) : propias.map(c => ({ label: c.label, num: !!c.num }));
+  const deNetos = controlId === 'm4p_netos';
+
+  const filas = P.filas.map(x => {
+    const { f } = x, recibo = deNetos ? leerRecibo(f, results) : null;
+    const bien = !x.marcada && !f.aviso && !f.sinComparar && !f.sinComprobar;
+    // Lo que es de todos y no de un legajo se responde una vez, con el hallazgo general que va abajo: acá queda como aviso.
+    const deTodos = x.marcada && !x.claves.length && !f.legajo && results.fueraDeLegajo?.length;
+    const fila = { grupo: x.marcada && !deTodos ? 'caso' : bien ? 'bien' : 'aviso', quien: x.quien, persona: x.persona, conceptos: x.conceptos, claves: x.claves, peso: x.peso, fila: x,
+      celdas: enBandas ? [0, 1, 2].map(i => sumar(f, i)) : propias.map(c => texto(c, f)),
+      que: x.que, tipo: x.categoria, detalle: x.propio.join('. '), hacer: x.hacer };
+    // Sin una diferencia que ordene, manda el importe de la última columna.
+    const ultima = columnas[columnas.length - 1];
+    if (!fila.peso && ultima?.num && ultima.label !== 'Diferencia' && !deNetos) fila.peso = Math.abs(toNum(fila.celdas[columnas.length - 1]) || 0);
+    if (recibo) {
+      const sube = !f.netoAnt ? 'Sin neto el mes anterior' : (f.marcaPorHaberes ? f.varHhPct : f.varHabPct ?? f.varPct) > 0 ? 'El neto subió' : 'El neto bajó';
+      Object.assign(fila, { que: '', tipo: bien ? 'Dio bien' : sube, detalle: f.baja ? 'Egreso con liquidación final' : fraseDeRecibo(f, recibo), hacer: '',
+        conceptos: recibo.movio[0] ? [recibo.movio[0].nombre] : [] });
+    } else if (bien) {
+      const dif = ultima?.label === 'Diferencia' ? toNum(fila.celdas[columnas.length - 1]) : null;
+      const dio = f.aceptado ? 'Aceptado' : dif === null ? 'Dio bien' : enCero(dif) ? 'Sin diferencia' : 'Dentro de la tolerancia';
+      Object.assign(fila, { que: '', tipo: dio, detalle: fila.detalle || dio });
+    }
+    return fila;
+  });
+  return { columnas, filas, P };
+}
+
+/** Los controles que no son del paquete: cada caso de los motivos es una fila; los que dieron bien, los que quedan de la nómina. */
+function deLosMotivos(results, summary, items) {
+  const lados = items.find(i => i.lados)?.lados || {}, A = lados.a || 'un archivo', B = lados.b || 'el otro';
+  const conImportes = items.some(i => i.casos.some(c => typeof c.a === 'number' || typeof c.b === 'number'));
+  const May = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const columnas = conImportes ? [{ label: May(B), num: true }, { label: May(A), num: true }, { label: 'Diferencia', num: true }] : [];
+  const monto = (v) => (typeof v === 'number' ? formatAmount(v) : '');
+  const queDice = (c) => (c.caso ? May(c.caso) : enCero(c.a) && !enCero(c.b) ? `No está en ${A}` : enCero(c.b) && !enCero(c.a) ? `No está en ${B}` : 'Los importes no coinciden');
+  const filas = items.flatMap(i => {
+    if (i.tipo === 'legajo') {
+      return [{ grupo: 'caso', quien: i.quien, persona: '', que: 'Tiene diferencias', tipo: 'Tiene diferencias', detalle: 'La cuenta está en el Detalle.', hacer: '', conceptos: [],
+        celdas: columnas.map(() => ''), claves: i.claves, peso: 0, casos: [] }];
+    }
+    return i.casos.map(c => {
+      const dif = difDeCaso(c), que = queDice(c);
+      return { grupo: 'caso', quien: c.id || nombreDeClave(c.key), persona: c.nombre && c.nombre !== c.id ? c.nombre : '', que, tipo: que, detalle: c.detalle && c.detalle !== que ? c.detalle : '',
+        hacer: i.pista || '', conceptos: c.concepto ? [c.concepto] : [], celdas: conImportes ? [monto(c.b), monto(c.a), monto(dif)] : [], claves: [claveDeCaso(c)], peso: Math.abs(dif ?? 0), casos: [c] };
+    });
+  }).sort((a, b) => b.peso - a.peso);
+  const marcados = new Set(items.flatMap(i => i.casos.map(c => c.key).concat(i.tipo === 'legajo' ? i.claves : [])));
+  const nomina = summary.unitsTotal > 0 && !items.some(i => i.tipo === 'control') ? nominaDelControl(results, summary, [...marcados]) || [] : [];
+  const nombres = new Map([results?.rows, results?.filas, results?.empleados].find(Array.isArray)?.map(r => [String(r.legajo ?? ''), r.nombre || '']) || []);
+  const bien = nomina.filter(k => !marcados.has(k)).map(k => ({ grupo: 'bien', quien: nombreDeClave(k), persona: nombres.get(k) || '', que: '', tipo: 'Dio bien', detalle: 'Dio bien', hacer: '', conceptos: [],
+    celdas: columnas.map(() => ''), claves: [], peso: 0, casos: [] }));
+  return { columnas, filas: [...filas, ...bien], P: null };
+}
+
+/**
+ * Los dos totales que comparó un control en pesos, para comprobarlo contra la liquidación, y su diferencia si el control mira
+ * eso. `null` si no guardó a todos los que miró: un total de una parte se lee igual que uno entero.
+ */
+export function totalesDelControl(controlId, results, summary, columnas, filas) {
+  if (!VER[controlId]?.total || !(summary.unitsTotal > 0)) return null;
+  const suyas = filas.filter(x => x.fila && x.quien);
+  if (new Set(suyas.map(x => x.quien)).size < summary.unitsTotal) return null;
+  // En bandas, la fila marcada muestra sólo lo que difiere: el total sale de la cuenta entera.
+  const cols = new Map(columnasDelPaquete(results).map(c => [c.key, c])), { bandas, cols: claves } = VER[controlId];
+  const totales = [0, 1].map(i => ({ label: `${columnas[i].label}, total`,
+    valor: suyas.reduce((s, x) => s + (bandas ? bandas.map(b => b[i]) : [claves[i]]).reduce((t, k) => t + (toNum(cols.get(k).csv(x.fila.f)) ?? 0), 0), 0) }));
+  return columnas[2] ? [...totales, { label: columnas[2].label, valor: totales[1].valor - totales[0].valor }] : totales;
+}
+
+const llano = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+const numeroDe = (s) => { const m = /\d+/.exec(String(s ?? '')); return m ? Number(m[0]) : null; };
+
+export const ORDENES = { dif: 'Mayor diferencia', legajo: 'Legajo', que: 'Qué pasó', concepto: 'Concepto' };
+
+/**
+ * Las filas que coinciden con lo elegido, en su orden. `desde` y `hasta` son números de legajo, los dos incluidos.
+ * Buscar un legajo exacto trae ése y no los que lo contienen.
+ */
+export function elegirFilas(filas, { busca = '', tipo = '', concepto = '', desde = '', hasta = '', orden = 'dif', alReves = false } = {}) {
+  const q = llano(busca), exacto = q && filas.some(x => llano(x.quien) === q);
+  const min = numeroDe(desde), max = numeroDe(hasta);
+  const xs = filas.filter(x => {
+    if (tipo && x.tipo !== tipo) return false;
+    if (concepto && !x.conceptos.includes(concepto)) return false;
+    if (q && !(exacto ? llano(x.quien) === q : llano(x.quien).includes(q) || q.split(/\s+/).every(p => llano(x.persona).includes(p)))) return false;
+    if (min === null && max === null) return true;
+    const n = numeroDe(x.quien);
+    return n !== null && (min === null || n >= min) && (max === null || n <= max);
+  });
+  const por = (f) => (a, b) => f(a).localeCompare(f(b), 'es', { numeric: true, sensitivity: 'base' });
+  const cmp = { dif: (a, b) => b.peso - a.peso, legajo: por(x => x.quien), que: por(x => x.tipo), concepto: por(x => x.conceptos[0] || '\uffff') }[orden];
+  xs.sort((a, b) => (alReves ? -1 : 1) * cmp(a, b) || a.n - b.n);
+  return xs;
+}
+
+/** Lo que se respondió en cada fila: la opción, `'varias'` si sus diferencias tienen respuestas distintas, o `''` si falta alguna. */
+export function respuestasDeFilas(decisiones, controlId, filas) {
+  const por = new Map((decisiones || []).filter(d => d.controlId === controlId).flatMap(d => d.claves.map(k => [k, d.opcion])));
+  return new Map(filas.filter(x => x.claves.length).map(x => {
+    const ops = new Set(x.claves.map(k => por.get(k) ?? ''));
+    return [x.n, ops.has('') ? '' : ops.size === 1 ? [...ops][0] : 'varias'];
+  }));
+}
+/** Lo que se dejó para después sigue faltando. */
+export const estaResuelta = (respuesta) => !!respuesta && respuesta !== 'despues';

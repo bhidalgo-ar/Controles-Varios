@@ -2909,6 +2909,7 @@ function runM4pNetosImposiblesCalculo(_primaryRows, _tabRows, mapping) {
   if (!colsH.length) return noCorrio(period, [MOTIVO_SIN_HABERES]);
   const legs = p.liquidados(period);
   const filas = [];
+  const miradas = [];                // los que dieron bien, para poder comprobarlos en la pantalla: no van a la planilla
   const usadas = new Map();          // columna del neto → texto, para la nota
   for (const l of legs) {
     // El neto del legajo: el 9000, o el concepto del parámetro de su empresa.
@@ -2925,12 +2926,14 @@ function runM4pNetosImposiblesCalculo(_primaryRows, _tabRows, mapping) {
     } else if (centavos(neto - hab) > TOL_PESO) {
       filas.push({ legajo: l, neto, haberes: hab, alerta: true, sugerencia: null, especifico: !!esp,
         obs: `Neto mayor que los haberes en más de 1 peso (devolución de Ganancias u otro)${esp}` });
+    } else {
+      miradas.push({ legajo: l, neto, haberes: hab, alerta: false, sugerencia: null, obs: '' });
     }
   }
   const notas = contexto(p);
   const cn = [...usadas.keys()].sort().join(' / ') || p.col('neto');
   notas.push(`Neto: ${[...usadas.values()].sort().join('; ') || `columna ${cn} (concepto 9000)`}; haberes = columna ${colsH.join('+')} (total "Haberes"). Tolerancia de 1 peso.`);
-  return { controlId: 'm4p_netos_imposibles', period, filas, notas, parametrosCliente,
+  return { controlId: 'm4p_netos_imposibles', period, filas, miradas, notas, parametrosCliente,
     columnaNeto: cn, columnasHaberes: colsH, legajosAlerta: legajosDeFilas(filas, () => true),
     conteos: { evaluados: legs.length, alertas: filas.length } };
 }

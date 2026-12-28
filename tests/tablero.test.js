@@ -1,0 +1,121 @@
+// tablero.test.js — La solapa «Controles» (js/controls/tablero.js, D-222): qué fila es para resolver y cuál dio bien, qué
+// totales se muestran, cómo se filtra y se ordena, y qué guarda una respuesta dada a varias filas juntas.
+// Correr desde la raíz del proyecto:
+//   node --input-type=module < tests/tablero.test.js
+//
+// Que el tablero pida responder las mismas diferencias que el modo revisión, en todas las corridas que arman los tests de cada
+// control, lo comprueba tests/helpers/motivosCoinciden.js. Datos 100% inventados.
+
+globalThis.document = { addEventListener: () => {} };
+globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
+
+const { CONTROL_REGISTRY } = await import('./js/controls/registry.js');
+const { VER, columnasDelPaquete, filasDelControl, totalesDelControl, elegirFilas, respuestasDeFilas, estaResuelta } = await import('./js/controls/tablero.js');
+const { colaDeRevision, conRespuestaDeFilas, conRespuestaDeFila, conDecision, conLoDeAntes, avance } = await import('./js/controls/decisiones.js');
+const { motivosDe } = await import('./js/controls/motivos.js');
+
+let ok = 0, fail = 0;
+function assert(desc, val, detalle) {
+  if (val) { console.log('✓', desc); ok++; }
+  else      { console.error('✗', desc, detalle !== undefined ? `\n    ${JSON.stringify(detalle)}` : ''); fail++; }
+}
+
+const armar = (controlId, results, summary) => {
+  const s = { unit: 'legajo', ...summary };
+  const items = colaDeRevision([{ controlId, label: controlId, tier: 'error', summary: s, motivos: motivosDe(controlId, results, s), aparte: results.fueraDeLegajo || [] }]);
+  const d = filasDelControl({ controlId, label: controlId, results, summary: s, items });
+  return { ...d, items, summary: s, totales: totalesDelControl(controlId, results, s, d.columnas, d.filas) };
+};
+const deGrupo = (d, g) => d.filas.filter(x => x.grupo === g);
+
+// ── Todos los controles del paquete tienen su fila ───────────────────────────
+{
+  const delPaquete = Object.keys(CONTROL_REGISTRY).filter(id => CONTROL_REGISTRY[id].paquete);
+  assert('todo control del paquete dice qué columnas van en la fila', delPaquete.length > 20 && delPaquete.every(id => VER[id]), delPaquete.filter(id => !VER[id]));
+  assert('y ninguno que ya no exista', Object.keys(VER).every(id => delPaquete.includes(id)), Object.keys(VER).filter(id => !delPaquete.includes(id)));
+  const sinColumna = delPaquete.flatMap(id => {
+    const tiene = new Set(columnasDelPaquete({ controlId: id, period: '2026-12', filas: [], conteos: {} }).map(c => c.key));
+    return (VER[id]?.bandas?.flat() || VER[id]?.cols || []).filter(k => typeof k === 'string' && !tiene.has(k)).map(k => `${id}.${k}`);
+  });
+  assert('las columnas que pide existen en la planilla de cada control', !sinColumna.length, sinColumna);
+}
+
+// ── Lo que está mal arriba, lo que dio bien también se ve ────────────────────
+const paga = (legajo, neto, acreditado) => ({ legajo, alerta: neto !== acreditado, neto, acreditado, diferencia: acreditado - neto, sugerencia: null,
+  obs: neto === acreditado ? '' : `Acreditado ${acreditado},00 (banco.xlsx, renglón ${legajo}) contra neto ${neto},00: diferencia ${acreditado - neto},00.` });
+const BANCO = { controlId: 'm4p_acreditacion', sistema: 'axton', period: '2026-12', conteos: { evaluados: 5, alertas: 3 }, nombres: { 1: 'SANGUINETTI JAVIER', 3: 'ERVITI WALTER' },
+  filas: [paga('1', 1000, 990), paga('2', 1000, 700), paga('3', 1000, 1000), paga('10', 1000, 1050), paga('200', 1000, 1000)] };
+{
+  const d = armar('m4p_acreditacion', BANCO, { unitsWithDiff: 3, unitsTotal: 5 });
+  assert('los que difieren son para resolver, los demás dieron bien', deGrupo(d, 'caso').length === 3 && deGrupo(d, 'bien').map(x => x.quien).join() === '3,200' && d.faltan === 0, d.filas);
+  assert('la fila trae lo que debería, lo que está y la diferencia', d.columnas.map(c => c.label).join() === 'Neto liquidado,Acreditado,Diferencia'
+    && d.filas.find(x => x.quien === '2').celdas.join('|') === '1.000,00|700,00|-300,00', d.filas[0]);
+  assert('el que dio bien también, con su nombre: para poder comprobarlo', deGrupo(d, 'bien')[0].celdas.join('|') === '1.000,00|1.000,00|0,00' && deGrupo(d, 'bien')[0].persona === 'ERVITI WALTER' && deGrupo(d, 'bien')[0].detalle === 'Sin diferencia', deGrupo(d, 'bien')[0]);
+  assert('los dos totales salen de todos los que miró', d.totales.map(t => t.valor).join() === '5000,4740,-260', d.totales);
+  assert('si el control no guardó a todos, no hay total: uno de una parte se lee igual que el entero', armar('m4p_acreditacion', BANCO, { unitsWithDiff: 3, unitsTotal: 6 }).totales === null
+    && armar('m4p_acreditacion', BANCO, { unitsWithDiff: 3, unitsTotal: 6 }).faltan === 1);
+  const centavos = armar('m4p_acreditacion', { ...BANCO, filas: [...BANCO.filas.slice(0, 4), { ...paga('200', 1000, 1000.4), alerta: false, obs: '' }] }, { unitsWithDiff: 3, unitsTotal: 5 });
+  assert('una diferencia que el control deja pasar no dice «Sin diferencia»', deGrupo(centavos, 'bien').find(x => x.quien === '200').detalle === 'Dentro de la tolerancia', deGrupo(centavos, 'bien'));
+}
+{
+  const leg = (legajo, haberes, neto) => ({ legajo, haberes, neto, alerta: false, sugerencia: null, obs: '' });
+  const r = { controlId: 'm4p_netos_imposibles', period: '2026-12', conteos: { evaluados: 2, alertas: 0 }, filas: [], miradas: [leg('1', 1000, 800), leg('2', 3000, 2500)] };
+  const d = armar('m4p_netos_imposibles', r, { unitsWithDiff: 0, unitsTotal: 2 });
+  assert('los que el control miró y dieron bien se ven, el mayor primero, y los totales no inventan una diferencia que no mira',
+    elegirFilas(deGrupo(d, 'bien')).map(x => x.quien).join() === '2,1' && d.totales.map(t => t.valor).join() === '4000,3300' && deGrupo(d, 'bien')[0].detalle === 'Dio bien', [d.filas, d.totales]);
+}
+{
+  const r = { controlId: 'm4p_contribuciones', period: '2026-12', conteos: { evaluados: 78, alertas: 0 }, fueraDeLegajo: ['ART fijo cambió para todos y lo cargado no lo confirma'],
+    filas: [{ legajo: '', quien: 'Todos los legajos · ART fijo', alerta: true, obs: 'ART fijo pasó de 10,00 a 12,00 este mes (78 legajos)', control: 'cambio' }] };
+  const d = armar('m4p_contribuciones', r, { unitsWithDiff: 0, unitsTotal: 78 });
+  assert('lo que es de todos se responde una sola vez, como caso general', deGrupo(d, 'caso').length === 1 && deGrupo(d, 'caso')[0].quien === 'General' && deGrupo(d, 'caso')[0].claves.length === 1 && deGrupo(d, 'aviso').length === 1, d.filas);
+  assert('y dice cuántos dieron bien aunque el control no los haya guardado uno por uno', d.faltan === 78, d.faltan);
+}
+{
+  const r = { controlId: 'm4p_acreditacion', conteos: { evaluados: 1, alertas: 1 }, filas: [700, 400].map(v => ({ legajo: '1', alerta: true, neto: null, acreditado: v, diferencia: null, sugerencia: 'real',
+    archivo: `${v}.txt`, obs: 'Acreditación (renglón 4) sin una paga del legajo con ese neto, ni en el mes ni en los otros meses del paquete.' })) };
+  const d = armar('m4p_acreditacion', r, { unitsWithDiff: 1, unitsTotal: 1 });
+  assert('dos acreditaciones de distinto importe en el mismo renglón de dos archivos se responden por separado', deGrupo(d, 'caso').length === 2 && d.filas[0].claves[0] !== d.filas[1].claves[0], d.filas.map(x => x.claves));
+}
+{
+  const r = { rows: [{ legajo: '1' }, { legajo: '2' }], resumen: {} };
+  const s = { unitsWithDiff: 1, unitsTotal: 2, resumen: { unitKeys: [{ key: '1' }] } };
+  const d = armar('un_control_viejo', r, s);
+  assert('un control que no es del paquete también entra: el legajo que marcó, para responder', deGrupo(d, 'caso').map(x => x.quien).join() === '1' && deGrupo(d, 'caso')[0].claves.length === 1, d.filas);
+}
+
+// ── Elegir: por legajo, del … al …, por concepto ─────────────────────────────
+{
+  const f = (n, quien, peso, conceptos = [], tipo = 'x', persona = '') => ({ n, quien, persona, peso, conceptos, tipo });
+  const xs = [f(0, '100', 5, ['Horas extras']), f(1, '9', 50, ['Bono'], 'y'), f(2, '10', 20, ['Horas extras', 'Bono']), f(3, 'General', 0), f(4, '101', 1, [], 'x', 'FALCIONI JULIO CESAR')];
+  const q = (o) => elegirFilas(xs, o).map(x => x.quien).join();
+  assert('de entrada, la mayor diferencia primero', q() === '9,10,100,101,General', q());
+  assert('por legajo ordena como número, y al revés también', q({ orden: 'legajo' }) === '9,10,100,101,General' && q({ orden: 'legajo', alReves: true }) === 'General,101,100,10,9', q({ orden: 'legajo' }));
+  assert('del legajo 1 al 100 incluye al 100 y deja afuera lo que no es de un legajo', q({ desde: '1', hasta: '100', orden: 'legajo' }) === '9,10,100');
+  assert('sirve con un solo extremo', q({ desde: '100', orden: 'legajo' }) === '100,101');
+  assert('por concepto: todas las horas extras', q({ concepto: 'Horas extras', orden: 'legajo' }) === '10,100');
+  assert('un legajo exacto trae ése y no los que lo contienen; un pedazo, todos', q({ busca: '10' }) === '10' && q({ busca: '1', orden: 'legajo' }) === '10,100,101');
+  assert('por nombre, sin importar el orden ni las mayúsculas', q({ busca: 'julio falcioni' }) === '101');
+  assert('los filtros se suman', q({ concepto: 'Bono', tipo: 'y' }) === '9');
+}
+
+// ── Responder varias de una vez ──────────────────────────────────────────────
+{
+  const id = 'm4p_acreditacion', d = armar(id, BANCO, { unitsWithDiff: 3, unitsTotal: 5 }), casos = deGrupo(d, 'caso');
+  const antes = conDecision(conRespuestaDeFila([], id, casos[0].claves, 'preguntar'), { controlId: id, claves: casos[1].claves }, 'despues', 'espero el listado');
+  const ds = conRespuestaDeFilas(antes, id, casos.slice(0, 2).map(x => x.claves), 'bien', 'T');
+  const r = respuestasDeFilas(ds, id, d.filas);
+  assert('las elegidas quedan con la respuesta nueva y la otra sigue sin responder', r.get(casos[0].n) === 'bien' && r.get(casos[1].n) === 'bien' && r.get(casos[2].n) === '', [...r]);
+  assert('una decisión por fila, sin perder la nota que tenía', ds.length === 2 && ds[1].nota === 'espero el listado' && ds.every(x => x.fila), ds);
+  assert('el modo revisión cuenta lo mismo', avance(d.items, ds).pendientes === d.items.filter(i => i.claves.includes(casos[2].claves[0])).length, avance(d.items, ds));
+  assert('dejar sin resolver las saca', conRespuestaDeFilas(ds, id, casos.map(x => x.claves), '').length === 0);
+  const vuelta = respuestasDeFilas(conLoDeAntes(ds, { controlId: id, claves: casos.flatMap(x => x.claves) }, antes), id, d.filas);
+  assert('deshacer devuelve a cada una lo que tenía', vuelta.get(casos[0].n) === 'preguntar' && vuelta.get(casos[1].n) === 'despues' && vuelta.get(casos[2].n) === '', [...vuelta]);
+  assert('«para después» sigue faltando; el resto de las respuestas, no', !estaResuelta('despues') && !estaResuelta('') && ['bien', 'corregir', 'preguntar', 'varias'].every(estaResuelta));
+  assert('no toca lo respondido en otro control', conRespuestaDeFilas([{ controlId: 'otro', claves: casos[0].claves, opcion: 'bien', nota: '' }], id, [casos[0].claves], 'corregir').find(x => x.controlId === 'otro').opcion === 'bien');
+  const repetida = conRespuestaDeFilas([], id, [casos[0].claves, casos[0].claves], 'bien');
+  assert('dos renglones iguales son una sola decisión', repetida.length === 1, repetida);
+}
+
+console.log(`\n${ok} ✓  ${fail} ✗`);
+if (fail > 0) process.exit(1);

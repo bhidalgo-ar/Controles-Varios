@@ -2,6 +2,7 @@
 // Datos 100% inventados.
 import { test, expect } from '@playwright/test';
 import { guardarCorridaPorEtapa } from './helpers/corridaPorEtapa.js';
+import { abrirEnElResumen } from './helpers/solapaResumen.js';
 
 const etapa = (page, nombre) => page.locator('.etapas__btn', { hasText: nombre });
 const ficha = (page, id) => page.locator(`.control-card[data-control-id="${id}"]`);
@@ -9,7 +10,7 @@ const detalle = (page) => page.getByRole('tab', { name: 'Detalle', exact: true }
 
 async function abrir(page, opciones) {
   await page.goto('/');
-  await page.goto(await guardarCorridaPorEtapa(page, opciones));
+  await abrirEnElResumen(page, await guardarCorridaPorEtapa(page, opciones));
   await expect(page.locator('.results-ctrl-card').first()).toBeAttached();
 }
 

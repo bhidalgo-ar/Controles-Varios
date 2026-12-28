@@ -16,6 +16,12 @@
 - Próximo paso: subir los archivos que faltan (§10 terdecies), que Willy conteste las preguntas y que un analista corra su mes en pantalla, en la red de la oficina.
 - Detalle: D-140 a D-145, D-167, D-169, D-170, `docs/pruebas-pendientes.md` §10 sexies a §10 terdecies.
 
+## Resolver control por control (28/12) — en la app; falta que Guille lo use con una corrida real antes de presentarlo (semana del 4/1)
+- Qué es: la corrida se abre en «Controles», una línea por control; adentro se filtran, se eligen y se responden varios casos juntos (D-222).
+- Punto: probado con el paquete de Axton de Geopagos 12/2026 y con 500 empleados inventados, en computadora y en celular.
+- Próximo paso: que lo use Guille y después un analista. Nueve controles todavía no guardan a los que dieron bien uno por uno (D-222).
+- Detalle: D-222.
+
 ## El Detalle por etapa (28/12) — hecho y probado con datos inventados; falta que Guille lo use con una corrida real
 - Qué es: los controles separados en pre nómina, nómina y post nómina, y cada uno en un renglón (D-219). No cambia ningún cálculo.
 - Próximo paso: que Guille confirme dónde va cada control que no nombró.

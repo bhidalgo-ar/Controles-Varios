@@ -6,6 +6,7 @@
 //   · el Excel lleva el estado del momento en que se exporta;
 //   · borrar una corrida: sólo en borrador, y con confirmación.
 import { test, expect } from '@playwright/test';
+import { irAlResumen } from './helpers/solapaResumen.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 const hoy = new Date();
@@ -94,6 +95,7 @@ test('una corrida vieja ilegible no impide abrir la de este mes ni el checklist'
 test('el JSON dice «Definitivo» si se marcó antes de exportar, y una definitiva no se puede borrar', async ({ page }) => {
   const [id, otra] = await guardar(page, [{ period: mes(0), res: ['brutosVerde'] }, { period: mes(0), res: ['brutosRojo'] }]);
   await irA(page, `/control-results/${id}`);
+  await irAlResumen(page);
   await page.locator('[data-hero-definitive]').click();
   await expect(page.locator('[data-hero-definitive]')).toHaveText('Volver a borrador');
 

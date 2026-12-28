@@ -5,7 +5,7 @@
 // Vive sólo en memoria y se pierde al cerrar o recargar la pestaña: lo que se escribe en el buscador es un
 // legajo o un nombre, y eso no se guarda en ningún lado.
 
-const _porCorrida = new Map();   // runId → { enDetalle, abiertos, scroll, barras: { controlId: { filtros, busca } } }
+const _porCorrida = new Map();   // runId → { solapa, tablero, abiertos, scroll, barras: { controlId: { filtros, busca } } }
 
 export const recordarVista = (runId, vista) => { _porCorrida.set(Number(runId), vista); };
 export const vistaRecordada = (runId) => _porCorrida.get(Number(runId)) ?? null;

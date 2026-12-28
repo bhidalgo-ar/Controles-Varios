@@ -2,10 +2,11 @@
 import { test, expect } from '@playwright/test';
 import { guardarCorridaPorTipo } from './helpers/corridasPorTipo.js';
 import { guardarCorridaBrutos } from './helpers/corridaBrutos.js';
+import { abrirEnElResumen } from './helpers/solapaResumen.js';
 
 const abrir = async (page, armar, ...args) => {
   await page.goto('/');
-  await page.goto(await armar(page, ...args));
+  await abrirEnElResumen(page, await armar(page, ...args));
   await expect(page.locator('.rsm-verdict__title')).toBeVisible();
 };
 

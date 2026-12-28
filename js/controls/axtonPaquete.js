@@ -637,7 +637,7 @@ export function resultadoEnAxton(controlId, res, armado, period) {
   const out = { ...pasar(res), sistema: 'axton' };
   if (!res.error) {
     out.sinMirar = salvedadesAxton(controlId, armado, period, res.sinMirar);
-    out.nombres = armado.nombresDe([...new Set((res.filas || []).map(f => f.legajo).filter(Boolean))]);
+    out.nombres = armado.nombresDe([...new Set([...(res.filas || []), ...(res.miradas || [])].map(f => f.legajo).filter(Boolean))]);
   }
   return out;
 }
