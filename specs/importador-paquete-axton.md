@@ -19,6 +19,7 @@ Cada archivo se reconoce por sus encabezados, nunca por el nombre.
 | Reporte de conceptos ganancias | Numero, Concepto y Tipo Ing/Ded, sin legajo | a qué renglón de Ganancias va cada concepto (uno por cliente) |
 | Reporte de Acumuladores | Legajo, Nro, Acumulador, Operacion y Valor | qué tomó Ganancias en el mes |
 | Control de Ganancias (4ta. categoría) | su título | lo mismo, si no está el de Acumuladores; y el impuesto recalculado y las variaciones (§6 ter), un archivo por mes |
+| Consulta de novedades, Reporte de Conceptos y Asiento de Sueldos | §6 quater | qué se cargó, qué está fijo y qué se contabilizó |
 | Consulta Formulario 572 | Legajo, Cuil, Año y los códigos de renglón («2B2», «2F19») | qué tiene cargado Axton del SIRADIG |
 | ZIP del F.572 de ARCA | es un ZIP con los XML | qué declaró cada empleado |
 
@@ -99,13 +100,12 @@ Otra parte es falta de datos: la suspensión (1694) no está en el Tabulado, as�
 | Aportes sobre SAC | los días del semestre; en noviembre además no hay SAC |
 | Vencimientos | la columna "F. vto. per. prueba" en el Reporte de Legajos |
 | Cargas de familia | los familiares de cada empleado: ningún reporte leído los trae. El importe sí se comprueba en «Ganancias: el impuesto recalculado» |
-| Novedades, Ausentismo y las dos de Planilla | Consulta de novedades y Reporte de Licencias: no hay ninguno bajado |
-| Valores forzados | Reporte de Conceptos |
+| Ausentismo y Ausencias de la planilla | Reporte de Licencias: no hay ninguno para mirar |
+| Novedades de la planilla | la planilla de cada cliente con los números de concepto de Axton |
 | Vacaciones | las cantidades en el Tabulado, con la fila «Cant» / «Imp». Y que el 2250 sea los días pagos: en Geopagos es un plus, y ahí no corre |
 | Concepto que falta | el Totales de Concepto del mes y de los tres anteriores; con eso corre |
 | SAC liquidado contra recalculado | la base del SAC de cada mes: ningún reporte leído la trae |
-| Aumento sin retroactivo | Reporte de Conceptos |
-| Contabilidad desglosada | el asiento de POP no separa Debe y Haber |
+| Aumento sin retroactivo | el valor anterior y desde cuándo cambió: el Reporte de Conceptos no los trae |
 
 El tope de aportes tampoco sale de un reporte: se escribe en la pantalla, uno por mes (en el script, con `--topes`).
 
@@ -194,6 +194,30 @@ Esos ceros son con cada mes solo. Con los meses juntos, noviembre no cuenta todo
 **Sin verificar:** dos liquidaciones reales del mismo legajo en un mes, una final, diciembre, junio y julio, otro empleo declarado, un cliente a mes vencido, «Prorratea» (1103 y 1104) y las deducciones declaradas para meses futuros en una final con tablas anuales.
 
 **Dónde están:** la Consulta Formulario 572 la guarda el equipo como `form572.*.xlsx` en la carpeta Ganancias de cada cliente de Axton.
+
+## 6 quater. Lo cargado y lo contabilizado (D-225)
+
+Lectores en `js/parsers/axtonCargadoParser.js` y controles en `js/controls/axtonCargado.js`. Los tres comparan contra lo liquidado del mes, recibo por recibo: el Totales de Concepto o, si no vino, el Tabulado.
+
+| Control | Reporte | Cómo se reconoce | De qué mes es |
+| --- | --- | --- | --- |
+| Novedades cargadas contra liquidadas | Consulta de novedades | Legajo, Cod, Cantidad, Importe, Proc. y Tipo Liquidación | la liquidación donde entró («Mensual 202611»); si no la dice, la fecha de devengado |
+| Valores forzados y permanentes | Reporte de Conceptos | Numero, Entidad, ConNro y Tabla | no lo dice: es lo que está fijo el día que se baja |
+| Contabilidad desglosada | Asiento de Sueldos con el legajo, el número de concepto y el grupo | Cuenta, Nro, Grupo e Importe con signo | el renglón «Periodo» de arriba |
+
+- **Novedades:** se suman los renglones repetidos del mismo legajo y concepto. Las de otro mes y las que están en cero no entran, y se dice.
+- **Conceptos fijos:** sólo los del legajo (Tabla = Legajo) vigentes en el mes. Los de una categoría o un convenio no se miran.
+- **Asiento:** positivo es debe y negativo es haber. Tiene que balancear con un peso de tolerancia, y lo que queda a pagar a cada legajo tiene que ser su neto con un centavo. Un asiento con sólo la parte patronal son provisiones: no se compara.
+- **Dos archivos del mismo mes** se suman si no repiten renglones. Si repiten, no se usa ninguno.
+
+Corridos el 28/12/2026 con archivos reales:
+
+| Archivo | Resultado |
+| --- | --- |
+| Novedades de SIASA 09/2024 | 151 novedades: 3 sin liquidar, las mismas que Axton tiene como no procesadas |
+| Novedades de CASA 02/2025 | 20 novedades, todas liquidadas |
+| Conceptos fijos de CASA, contra 02/2025 | 29 en 27 legajos, 2 para revisar. El reporte era de dos meses antes |
+| Asiento de POP 11/2026 | 14.162 renglones: balancea, y los 305 netos coinciden |
 
 ## 7. Qué tiene que confirmar Guille
 

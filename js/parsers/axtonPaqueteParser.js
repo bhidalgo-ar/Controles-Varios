@@ -15,6 +15,7 @@ import { readTabAxton } from './tabAxtonReader.js';
 import { readTotalesConcepto } from './totalesConceptoParser.js';
 import { reconocerGanancias, leerConceptosGanancias, leerAcumuladoresDelMes, leerControlGanancias } from './axtonGananciasParser.js';
 import { esFormulario572, leerFormulario572 } from './axtonFormulario572.js';
+import { reconocerCargado, leerNovedadesAxton, leerConceptosFijos, leerAsientoAxton } from './axtonCargadoParser.js';
 import { mensajeErrorSeguido } from '../utils/mensajeError.js';
 
 export const REPORTES_AXTON = {
@@ -26,9 +27,18 @@ export const REPORTES_AXTON = {
   acumuladores: 'Reporte de Acumuladores',
   controlGanancias: 'Control de Ganancias',
   formulario572: 'Consulta Formulario 572',
+  novedades:    'Consulta de novedades',
+  conceptosFijos: 'Reporte de Conceptos',
+  asiento:      'Asiento de Sueldos con el detalle por concepto',
 };
 /** Los que se leen de una sola vez y no dicen de qué mes son: dos no se pueden distinguir ni sumar. */
 const UNO_SOLO = new Set(['conceptosGanancias', 'acumuladores', 'formulario572']);
+/** Lo cargado y lo contabilizado: qué distingue a un renglón de otro. Dos archivos del mismo mes se suman si no repiten ninguno. */
+const RENGLON = {
+  novedades: (f) => f.liquidacion,
+  conceptosFijos: (f) => `${f.legajo}|${f.codigo}|${f.cantidad}|${f.importe}|${f.inicio}`,
+  asiento: (f) => `${f.legajo}|${f.cuenta}|${f.codigo}|${f.importe}`,
+};
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const norm = (v) => String(v ?? '').replace(/\u00a0/g, ' ').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -73,6 +83,8 @@ export function reconocerReporte(rows) {
   if (esFormulario572(rows.slice(desde))) return { reporte: 'formulario572', encontrado: [] };
   for (const fila of rows.slice(desde, desde + 12)) {
     const h = (fila || []).map(norm).filter(Boolean);
+    const cargado = reconocerCargado(h);
+    if (cargado) return { reporte: cargado, encontrado: h };
     if (!h.includes('legajo')) continue;
     const tiene = (...xs) => xs.every(x => h.includes(x));
     if (tiene('grupo', 'nro', 'concepto')) return { reporte: 'totales', encontrado: h };
@@ -163,6 +175,10 @@ export function leerArchivoAxton(f) {
       if (r.reporte) break;
     }
     reporte = hoja?.reporte ?? null;
+    if (reporte === 'asientoSinConcepto') {
+      reporte = 'asiento';
+      throw new Error('es el Asiento de Sueldos sin el detalle por concepto: bajalo de nuevo con el legajo, el número de concepto y el grupo');
+    }
     if (!reporte) {
       throw new Error('no es uno de los reportes que se leen ('
         + `${Object.values(REPORTES_AXTON).join(', ')}). ${hoja?.encontrado.length
@@ -182,6 +198,9 @@ export function leerArchivoAxton(f) {
     if (reporte === 'acumuladores') dato = leerAcumuladoresDelMes(f.bytes);
     if (reporte === 'controlGanancias') { dato = leerControlGanancias(filasDeLaHoja()); ({ period } = dato); }
     if (reporte === 'formulario572') dato = leerFormulario572(filasDeLaHoja());
+    if (reporte === 'novedades') { dato = leerNovedadesAxton(filasDeLaHoja()); ({ period } = dato); }
+    if (reporte === 'conceptosFijos') dato = leerConceptosFijos(filasDeLaHoja());
+    if (reporte === 'asiento') { dato = leerAsientoAxton(filasDeLaHoja()); ({ period } = dato); }
     return { nombre: f.name, reporte, period, dato, ...(reporte === 'acreditacion' ? { bytes: f.bytes } : {}) };
   } catch (err) {
     return { nombre: f.name, reporte, error: `${f.name}: ${mensajeErrorSeguido(err)}` };
@@ -226,12 +245,14 @@ function sumarControl(ya, otro) {
  * @param {object[]} archivos lo que devuelve `leerArchivoAxton`, uno por archivo
  * @returns {{ meses: { period: string, totales?: object, tabulado?: object }[], legajos: object|null,
  *             acreditacion: { nombre: string, bytes: Uint8Array }[],
- *             ganancias: { conceptosGanancias: object|null, acumuladores: object|null, formulario572: object|null, control: { [period: string]: object } }, leidos: object[], errores: string[] }}
+ *             ganancias: { conceptosGanancias: object|null, acumuladores: object|null, formulario572: object|null, control: { [period: string]: object } },
+ *             cargado: { novedades: object[], conceptosFijos: object[], asiento: object[] }, leidos: object[], errores: string[] }}
  *   Un archivo que no se reconoce o no se puede leer va a `errores` con el motivo: nunca se saltea callado.
  */
 export function juntarArchivosAxton(archivos) {
   const porMes = new Map();
-  const out = { meses: [], legajos: null, acreditacion: [], ganancias: { conceptosGanancias: null, acumuladores: null, formulario572: null, control: {} }, leidos: [], errores: [] };
+  const out = { meses: [], legajos: null, acreditacion: [], ganancias: { conceptosGanancias: null, acumuladores: null, formulario572: null, control: {} },
+    cargado: { novedades: [], conceptosFijos: [], asiento: [] }, leidos: [], errores: [] };
   const deCadaUno = new Map();            // 'reporte|mes' → archivo ya leído
   for (const a of archivos) {
     if (a.error) { out.errores.push(a.error); continue; }
@@ -251,7 +272,16 @@ export function juntarArchivosAxton(archivos) {
       out.leidos.push({ archivo: nombre, reporte, period, filas: dato.filas.length, empresa: dato.empresa, avisos });
       continue;
     }
-    if (((period && dato) || UNO_SOLO.has(reporte)) && deCadaUno.has(clave)) {
+    if (RENGLON[reporte] && deCadaUno.has(clave)) {
+      const ya = out.cargado[reporte].find(x => x.period === (period ?? null)), estan = new Set(ya?.filas.map(RENGLON[reporte]));
+      if (ya && !dato.filas.some(f => estan.has(RENGLON[reporte](f)))) {
+        ya.filas = [...ya.filas, ...dato.filas];
+        out.leidos.push({ archivo: nombre, reporte, period: period ?? null, filas: dato.filas.length, empresa: dato.empresa || null, avisos });
+        continue;
+      }
+      out.cargado[reporte] = out.cargado[reporte].filter(x => x !== ya);
+    }
+    if (((period && dato) || UNO_SOLO.has(reporte) || RENGLON[reporte]) && deCadaUno.has(clave)) {
       // Tampoco se usa el que ya estaba: con uno solo de los dos se controlaría media nómina, u otro mes.
       const mes = porMes.get(period);
       if (mes) delete mes[reporte];
@@ -268,6 +298,7 @@ export function juntarArchivosAxton(archivos) {
     if (reporte === 'acreditacion') out.acreditacion.push({ nombre, bytes: a.bytes, mes: period ?? null });
     else if (UNO_SOLO.has(reporte)) out.ganancias[reporte] = dato;
     else if (reporte === 'controlGanancias') out.ganancias.control[period] = { ...dato };
+    else if (RENGLON[reporte]) out.cargado[reporte].push({ period: period ?? null, filas: dato.filas });
     else if (reporte === 'legajos') {
       // Más de uno se junta: el de altas y bajas es el mismo reporte con otro diseño.
       out.legajos = { filas: [...(out.legajos?.filas || []), ...dato.filas], columnas: [...new Set([...(out.legajos?.columnas || []), ...dato.columnas])] };

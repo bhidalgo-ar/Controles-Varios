@@ -177,13 +177,14 @@ export const FAQ = [
     question: '¿Cómo corro los controles del paquete con un cliente de Axton?',
     answer: [
       'Bajá los reportes de Axton a una carpeta. De cada mes, el Tabulado y el Totales de Concepto (Listado Tabular). Del mes que controlás, también el Reporte de Legajos y el Listado de Acreditación.',
+      'Tres controles usan un reporte más, del mes que controlás. Novedades cargadas contra liquidadas: la Consulta de novedades. Valores forzados y permanentes: el Reporte de Conceptos. Contabilidad desglosada: el Asiento de Sueldos, con el legajo y el detalle por concepto.',
       'Si el Tabulado no trae la columna CBU, Datos bancarios usa las cuentas del Listado de Acreditación. Para que vea quién cambió de cuenta, sumá también el listado del mes anterior.',
       'En la app, entrá al cliente por «⋯» y «Paquete de Axton», y soltá los archivos, sueltos o en un ZIP. La app reconoce cada uno por lo que trae, no por el nombre. En «Ver qué se leyó» está el neto de cada mes: comparalo con el de Axton antes de correr.',
       'Escribí el tope de aportes del mes, que ningún reporte trae. Queda guardado en tu computadora para todos los clientes.',
       'Abajo dice qué controles corren y qué le falta a cada uno de los otros. Variación de netos necesita también el Tabulado y el Totales de Concepto de los tres meses anteriores.',
       'Si el cliente está pasando de Meta4 a Axton, al paquete de Axton se entra con el enlace que está arriba en «Paquete Meta4».',
     ],
-    keywords: ['axton', 'tabulado', 'totales de concepto', 'reporte de legajos', 'listado de acreditación', 'tope', 'paquete axton', 'migración'],
+    keywords: ['axton', 'tabulado', 'totales de concepto', 'reporte de legajos', 'listado de acreditación', 'consulta de novedades', 'reporte de conceptos', 'asiento de sueldos', 'tope', 'paquete axton', 'migración'],
   },
   {
     id: 'pedido-en-error',

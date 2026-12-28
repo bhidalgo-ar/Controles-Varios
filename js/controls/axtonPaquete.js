@@ -88,14 +88,11 @@ export const TODAVIA_NO_AXTON = {
   m4p_aportes_sac: 'los días trabajados del semestre no salen en ninguno de los reportes que se leen',
   m4p_cargas_familia: 'la Consulta Formulario 572 de Axton trae cuántos familiares hay y no cuáles; el importe que se dedujo se comprueba en «Ganancias: el impuesto recalculado»',
   m4p_parametros_vigencia: 'ninguno de los reportes que se leen trae desde cuándo vale cada parámetro',
-  m4p_novedades: 'todavía no se lee la Consulta de novedades de Axton',
-  m4p_planilla_novedades: 'todavía no se lee la Consulta de novedades de Axton',
+  m4p_planilla_novedades: 'falta enseñarle la planilla de este cliente con los números de concepto de Axton',
   m4p_ausentismo: 'todavía no se lee el Reporte de Licencias de Axton',
   m4p_planilla_ausencias: 'todavía no se lee el Reporte de Licencias de Axton',
-  m4p_forzados: 'todavía no se lee el Reporte de Conceptos de Axton',
-  m4p_desglosada: 'todavía no se lee acá el asiento de Axton',
   m4p_sac: 'ningún reporte de Axton de los que se leen trae la base del SAC de cada mes ni los días del semestre',
-  m4p_aumento_sin_retro: 'el valor cargado y su vigencia salen del Reporte de Conceptos de Axton, que todavía no se lee',
+  m4p_aumento_sin_retro: 'ninguno de los reportes que se leen trae el valor anterior de cada concepto ni desde cuándo cambió',
 };
 /** Lo que un control mira de menos con Axton, siempre. Va en la pantalla y en el resultado. */
 const SALVEDADES_AXTON = {
@@ -117,6 +114,8 @@ const FALTA_TABLA = {
   ganancias_conceptos: 'el Reporte de conceptos ganancias (uno por cliente)',
   ganancias_tomado: 'el Reporte de Acumuladores del mes, o el Control de Ganancias',
   ganancias_tig: 'el Control de Ganancias del mes, de todos los legajos',
+  axton_novedades: 'la Consulta de novedades del mes', axton_conceptos_fijos: 'el Reporte de Conceptos (lo que está fijo en cada legajo)',
+  axton_asiento: 'el Asiento de Sueldos del mes, con el legajo y el número de concepto', axton_liquidado: 'el Tabulado del mes', recibos: 'el Tabulado del mes',
   siradig_deducciones: 'la Consulta Formulario 572', empleados: 'el CUIL de cada legajo (el Tabulado o la Consulta Formulario 572)',
 };
 /** Renglón de Ganancias en Axton → la columna que mira cada control. */
@@ -155,7 +154,7 @@ const grupoPorRango = (cod) => { const n = Number(cod); return n >= 700000 ? 'pa
 /**
  * Arma las tablas del paquete.
  *
- * @param {{ meses: object[], legajos: object|null, ganancias?: object }} carpeta lo que devuelve `leerCarpetaAxton`
+ * @param {{ meses: object[], legajos: object|null, ganancias?: object, cargado?: object }} carpeta lo que devuelve `leerCarpetaAxton`
  * @param {object} opts
  * @param {string} opts.period el mes controlado ('AAAA-MM')
  * @param {string} [opts.legajoKeyMode]
@@ -164,7 +163,7 @@ const grupoPorRango = (cod) => { const n = Number(cod); return n >= 700000 ? 'pa
  * @returns {{ tablas: object, faltantesPorTabla: object, avisos: string[], meses: object[], parametros: object, noCorren: object }}
  *   `noCorren`: control → por qué no puede correr con estos archivos, aunque las tablas alcancen
  */
-export function armarTablasAxton({ meses, legajos = null, ganancias = null, acreditacion = [] }, { period, legajoKeyMode, cliente, topes = [] } = {}) {
+export function armarTablasAxton({ meses, legajos = null, ganancias = null, acreditacion = [], cargado = null }, { period, legajoKeyMode, cliente, topes = [] } = {}) {
   const conObraSocial = new Set(EXENTOS_CON_OBRA_SOCIAL[cliente] || []);
   const keyFn = makeLegajoKey(legajoKeyMode);
   const avisos = [];
@@ -177,6 +176,7 @@ export function armarTablasAxton({ meses, legajos = null, ganancias = null, acre
   const cuentas = new Map();              // clave de legajo → [{ pago, period, cbu, banco }]
   const netos = [];                       // el mes controlado: { legajo, fec_pago, neto }, uno por recibo
   const liquidado = [];                   // el mes controlado, para Ganancias: { legajo, codigo, importe }, y una fila sin código por recibo
+  const porConcepto = [];                 // el mes controlado, para lo cargado: { legajo, codigo, nombre, grupo, cantidad, importe }, uno por recibo y concepto
   const porMes = [];                       // todos los meses: { legajo, pago, codigo, importe }, para decir qué concepto cambió en Ganancias
   let sinCerrar = null;                   // del mes controlado: { recibos, de }, los que no suman lo que dice el Tabulado
 
@@ -332,6 +332,16 @@ export function armarTablasAxton({ meses, legajos = null, ganancias = null, acre
         if (conObraSocial.has(d.cod)) sumar('T_EXE_OS', d.imp);
         if (CON_ALICUOTA.has(d.cod)) alicuota(`P${d.cod}`, d.cant);
         for (const e of EQUIVALENCIAS_AXTON) if (e.codigos.includes(d.cod)) sumar(`E${e.meta4}`, e.campo === 'cant' ? d.cant : d.imp);
+      }
+      if (m.period === period) {
+        const deEste = new Map();
+        for (const d of detalle.get(rec) || []) {
+          const x = deEste.get(d.cod) || { legajo: rec.legajo, codigo: d.cod, nombre: catalogo.get(d.cod)?.nombre || '', grupo: catalogo.get(d.cod)?.grupo || null, cantidad: null, importe: null };
+          if (d.cant !== null) x.cantidad = redondo((x.cantidad || 0) + d.cant);
+          if (d.imp !== null) x.importe = redondo((x.importe || 0) + d.imp);
+          deEste.set(d.cod, x);
+        }
+        porConcepto.push(...deEste.values());
       }
       info.recibos++; info.neto += rec.neto; legs.add(keyFn(rec.legajo));
     }
@@ -502,6 +512,18 @@ export function armarTablasAxton({ meses, legajos = null, ganancias = null, acre
     } else delete tablas.datos_pago;
   }
 
+  // Lo cargado y lo contabilizado del mes (js/controls/axtonCargado.js). Con un Tabulado que deja conceptos afuera va qué columnas trae: lo que no se ve no es lo que no se liquidó.
+  if (porConcepto.length) {
+    tablas.axton_liquidado = porConcepto;
+    const incompleto = incompletos.find(x => x.period === period && x.grupos.size);
+    if (incompleto) tablas.axton_columnas = [...incompleto.trae].map(codigo => ({ codigo }));
+  }
+  const delMesCargado = (r) => cargado?.[r]?.find(x => x.period === period || x.period === null)?.filas;
+  for (const [tabla, r] of [['axton_novedades', 'novedades'], ['axton_conceptos_fijos', 'conceptosFijos'], ['axton_asiento', 'asiento']]) {
+    const filas = delMesCargado(r);
+    if (filas?.length) tablas[tabla] = filas;
+  }
+
   if (topes.length) {
     tablas.val_sociedad = topes.map(t => ({ ID_SOCIEDAD: '1', ID_CONCEPTO: '606', NOMBRE_LARGO: 'Tope de aportes', FEC_INICIO: t.desde, FEC_FIN: t.hasta || '', VALOR: String(t.valor) }));
   }
@@ -636,6 +658,10 @@ function salvedadesAxton(controlId, armado, period, propias = []) {
   if (controlId === 'm4p_contribuciones') {
     const sinCant = armado.meses.filter(m => !m.cantidades && [period, mesMenos(period, 1)].includes(m.period)).map(m => mesTxt(m.period));
     if (sinCant.length) out.push(`no ve si cambió una alícuota: de ${lista(sinCant)} vino sólo un Tabulado sin cantidades`);
+  }
+  if (['m4p_novedades', 'm4p_forzados'].includes(controlId)) {
+    if (armado.tablas.axton_columnas) out.push('no mira los conceptos que el Tabulado del mes deja afuera: para eso sumá el Totales de Concepto');
+    if (armado.meses.some(m => m.period === period && !m.cantidades)) out.push('comprueba que se liquidó y no la cantidad: el Tabulado del mes trae sólo importes');
   }
   // Sin el Reporte de Legajos el control lo dice junto con los jubilados, que en Axton ya está dicho arriba.
   if (propias.some(t => /pasantías/.test(t))) out.push('no reconoce las pasantías, y puede marcarlas de más: falta el Reporte de Legajos');

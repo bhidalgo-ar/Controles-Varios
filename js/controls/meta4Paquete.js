@@ -42,6 +42,7 @@ import {
   NECESIDADES_ENTREGABLES, TITULOS_ENTREGABLES, COLUMNAS_ENTREGABLES,
   calcularNovedades, calcularForzados, calcularDesglosada,
 } from './meta4PaqueteEntregables.js';
+import { COLUMNAS_CARGADO, calcularNovedadesAxton, calcularFijosAxton, calcularAsientoAxton } from './axtonCargado.js';
 import {
   NECESIDADES_CONTRIBUCIONES, TITULOS_CONTRIBUCIONES, COLUMNAS_CONTRIBUCIONES, faltaEnElReporte, calcularContribuciones,
 } from './meta4PaqueteContribuciones.js';
@@ -3100,9 +3101,11 @@ function deOtroArchivo(controlId, calcular) {
     return calcular(p, period, contexto(p), mapping);
   });
 }
-export const runM4pNovedades = deOtroArchivo('m4p_novedades', calcularNovedades);
-export const runM4pForzados = deOtroArchivo('m4p_forzados', calcularForzados);
-export const runM4pDesglosada = deOtroArchivo('m4p_desglosada', calcularDesglosada);
+/** Los que con Axton salen de otros reportes y por eso tienen su propia cuenta (D-225). */
+const segunSistema = (conMeta4, conAxton) => (p, period, notas, mapping) => (mapping.carga?.sistema === 'axton' ? conAxton : conMeta4)(p, period, notas);
+export const runM4pNovedades = deOtroArchivo('m4p_novedades', segunSistema(calcularNovedades, calcularNovedadesAxton));
+export const runM4pForzados = deOtroArchivo('m4p_forzados', segunSistema(calcularForzados, calcularFijosAxton));
+export const runM4pDesglosada = deOtroArchivo('m4p_desglosada', segunSistema(calcularDesglosada, calcularAsientoAxton));
 // 08, 12 y los que leen archivos del período (10, 12 de la planilla y 20): el cuarto argumento es el `mapping`.
 export const runM4pContribuciones = deOtroArchivo('m4p_contribuciones',
   (p, period, notas, mapping) => calcularContribuciones(p, period, notas, { axton: mapping.carga?.sistema === 'axton' }));
@@ -3309,7 +3312,7 @@ export function columnasDe(results) {
   const obs = { key: 'obs', label: 'Observación', band: 'Revisión', cell: f => esc(f.obs || '—'), csv: f => f.obs || '' };
   const sug = { key: 'sugerencia', label: 'Sugerencia del control', band: 'Revisión', close: true,
     cell: f => esc(SUGERENCIA[f.sugerencia] || '—'), csv: f => SUGERENCIA[f.sugerencia] || '' };
-  for (const tabla of [COLUMNAS_ENTREGABLES, COLUMNAS_CONTRIBUCIONES, COLUMNAS_AUSENTISMO, COLUMNAS_PLANILLAS, COLUMNAS_ACREDITACION, COLUMNAS_HABERES, COLUMNAS_GANANCIAS, COLUMNAS_IMPUESTO, COLUMNAS_VARIACIONES]) {
+  for (const tabla of [...(results.sistema === 'axton' ? [COLUMNAS_CARGADO] : []), COLUMNAS_ENTREGABLES, COLUMNAS_CONTRIBUCIONES, COLUMNAS_AUSENTISMO, COLUMNAS_PLANILLAS, COLUMNAS_ACREDITACION, COLUMNAS_HABERES, COLUMNAS_GANANCIAS, COLUMNAS_IMPUESTO, COLUMNAS_VARIACIONES]) {
     if (tabla[id]) return tabla[id]({ legajo, obs, sug });
   }
   if (id === 'm4p_netos') {

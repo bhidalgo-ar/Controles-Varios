@@ -1349,6 +1349,10 @@ de arriba en «Paquete Meta4».
 | Un «Detalle Acreditación» con el listado en dólares arriba del de pesos, en la misma hoja | Acreditación lee los dos, y lo pagado en dólares sale para revisar | Dice que no pudo leer el archivo |
 | Un mes con el Tabulado sin CBU y el Listado de Acreditación de ese mes y del anterior (D-224) | Datos bancarios corre, y nombra a quien cobra en una cuenta nueva | Dice que falta el CBU, o marca a toda la nómina |
 | El mismo mes, sin el Reporte de Legajos, con el tope cargado (D-224) | Aportes con tope corre y avisa que no sabe quién entró o salió | Pide el Reporte de Legajos |
+| La Consulta de novedades del mes, junto con el Tabulado y el Totales de Concepto (D-225) | Corre Novedades cargadas contra liquidadas, y las que marca son las que faltan en el recibo o salieron con otra cantidad | Marca una que está bien, o marca a todos por el mismo concepto |
+| El Reporte de Conceptos bajado después de liquidar (D-225) | Corre Valores forzados y permanentes; el sueldo fijo de cada uno coincide con el del recibo | Marca a quien no le cambió nada |
+| El Asiento de Sueldos con el legajo, el número de concepto y el grupo (D-225) | Contabilidad desglosada corre, el debe y el haber dan igual, y la cuenta de sueldos a pagar que nombra es la del cliente | Nombra otra cuenta, o marca a toda la nómina |
+| El Asiento de Sueldos bajado sólo por cuenta (D-225) | Dice que lo bajes con el detalle por concepto | Dice que no reconoce el archivo |
 | En el Importador de novedades, un empleado con `1$500` y `1$300` del mismo concepto en dos columnas (D-198) | No va en el archivo y sale «para cargar en dos renglones» | Escribe `2$800` |
 
 **Ganancias: lo liquidado contra lo tomado (D-186), nuevo al 2026-12-25.** Hace falta bajar el Reporte de conceptos ganancias del cliente.
