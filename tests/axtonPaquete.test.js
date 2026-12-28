@@ -349,6 +349,13 @@ assert('lo que el control ya declaraba que no mira no se pierde ni se repite', d
   assert('el listado bajado en grilla (encabezados pegados) se reconoce, con su mes', grilla.reporte === 'acreditacion' && grilla.period === '2026-11', grilla);
   assert('y se lee: el NetoAcreditar y no el saldo, con su CBU y sin la fila del total', deGrilla.errores.length === 0 && deGrilla.renglones.length === 1 && deGrilla.renglones[0].importe === 830000
     && deGrilla.renglones[0].legajo === '1' && deGrilla.renglones[0].cbu[0][2] === cbu(1) && deGrilla.avisos.some(a => /neto en blanco/.test(a)), deGrilla);
+  const dosListados = xlsx('Hoja1', [['2° SAC USD 12-2026'], ['Legajo', 'Apellido y Nombre', 'CUIL', 'Banco', 'CBU', 'Fecha de pago', 'Neto'], [1, 'SANGUINETTI JAVIER', '', 'BANCO UNO', cbu(1), 20261129, 830000], ['', '', '', '', '', '', 830000], [],
+    ['EMPRESA UNO'], ['2° SAC $ARG 12-2026', '', '', '', '', '', 'Listado Nro.: 123'], ['Legajo', 'Apellido y Nombre', 'CUIL', 'Banco', 'CBU', 'Fecha de pago', 'Neto'], [4, 'SILVA SANTIAGO', '', 'BANCO UNO', cbu(1), 20261129, 540000]]);
+  const deDos = leerAcreditaciones([{ nombre: 'dos.xlsx', bytes: dosListados }], { axton: true });
+  assert('con dos listados en la misma hoja (dólares y pesos) se saltean el título y el encabezado del segundo, y se leen los dos', deDos.errores.length === 0 && deDos.renglones.map(r => `${r.legajo}:${r.importe}`).join() === '1:830000,4:540000', deDos);
+  assert('un renglón con sólo el legajo no se confunde con un título', leerAcreditaciones([{ nombre: 'b.xlsx', bytes: corto([[1, 'SANGUINETTI JAVIER', '', 'BANCO UNO', cbu(1), 20261129, 830000], ['A-4', '', '', '', '', '', 'S/D'], ['Legajo', 'Apellido y Nombre', 'CUIL', 'Banco', 'CBU', 'Fecha de pago', 'Neto']]) }], { axton: true }).errores.length === 1);
+  const ilegible = corto([[1, 'SANGUINETTI JAVIER', '', 'BANCO UNO', cbu(1), 20261129, 830000], [4, 'SILVA SANTIAGO', '', 'BANCO UNO', cbu(1), 20261129, 'S/D'], ['Legajo', 'Apellido y Nombre', 'CUIL', 'Banco', 'CBU', 'Fecha de pago', 'Neto'], [7, 'ERVITI WALTER', '', 'BANCO UNO', cbu(1), 20261129, 1]]);
+  assert('un importe que no se puede leer sigue siendo un error, aunque abajo haya otro encabezado', leerAcreditaciones([{ nombre: 'sd.xlsx', bytes: ilegible }], { axton: true }).errores.length === 1);
   assert('en un paquete de Meta4 la grilla no se lee', leerAcreditaciones([{ nombre: 'grilla.xlsx', bytes: enGrilla }]).errores.length === 1);
   assert('la misma planilla en un paquete de Meta4 no es el listado de Axton: el importe en blanco sigue siendo un error', leerAcreditaciones([{ nombre: 'acr.xlsx', bytes }]).errores.length === 1);
 

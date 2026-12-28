@@ -336,6 +336,16 @@ function leerHojaExcel(ws, hoja, vistos, axton) {
     const esContacred = esListadoAxton(enc, axton);
     const cProc = esContacred ? enc.indexOf('procesado en movimiento') : -1;
     const cFecha = esContacred ? enc.findIndex(h => ['fecha acreditacion', 'fecha de pago', 'f r pago'].includes(h)) : -1;
+    // Axton pega dos listados en la misma hoja (el de dólares y el de pesos, o dos empresas) y repite el título y los
+    // encabezados. Se saltea sólo lo que no es una persona, y sólo si abajo vienen esos encabezados: si no, el renglón se dice.
+    const esPersona = (f) => (cCuil >= 0 && soloDigitos(f?.[cCuil]).length === 11) || (cCbu >= 0 && soloDigitos(f?.[cCbu]) !== '')
+      || (cLeg >= 0 && /^\S*\d\S*$/.test(String(f?.[cLeg] ?? '').trim()));
+    const columnas = [cLeg, cCuil, cCbu, cImp].filter(c => c >= 0);
+    const otroEncabezado = (f) => columnas.every(c => normTxt(f?.[c]) === normTxt(aoa[i][c]));
+    const finDelTitulo = (j) => {
+      for (let k = j; k < aoa.length && !esPersona(aoa[k]); k++) if (otroEncabezado(aoa[k])) return k;
+      return -1;
+    };
     const det = []; let sinQuien = 0, enBlanco = 0, sinProcesar = 0, sinFecha = 0;
     for (let j = i + 1; j < aoa.length; j++) {
       const f = aoa[j] || [];
@@ -346,6 +356,8 @@ function leerHojaExcel(ws, hoja, vistos, axton) {
       const vacio = f[cImp] === null || f[cImp] === undefined || String(f[cImp]).trim() === '';
       if (vacio && !legajo && !cuil) continue;
       if (!legajo && !cuil) { sinQuien++; continue; }          // fila de totales o sin identificar: se cuenta y se dice
+      const otro = toNum(f[cImp]) === null ? finDelTitulo(j) : -1;
+      if (otro >= 0) { j = otro; continue; }
       if (vacio && esContacred) { enBlanco++; continue; }
       const imp = toNum(f[cImp]);
       if (imp === null) throw new LecturaError(`la fila ${j + 1} de la hoja "${hoja}" tiene legajo o CUIL y un importe que no se puede leer`);

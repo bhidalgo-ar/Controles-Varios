@@ -7,6 +7,14 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(axton): Acreditación lee el listado que trae dos títulos en la misma hoja — 2026-12-28
+
+- **Qué pasaba:** Axton pega en la misma hoja el listado en dólares y, abajo, el de pesos, cada uno con su título y sus encabezados.
+  Acreditación bancaria tomaba el segundo título como una persona con un importe ilegible y no leía el archivo.
+- **Ahora:** se saltean ese título y esos encabezados, y se leen los dos listados. Un renglón con legajo, CUIL o CBU nunca se
+  saltea: si su importe no se puede leer, se sigue diciendo.
+- **Sin cambio:** los importes en dólares se comparan contra el neto en pesos, así que salen para revisar.
+
 ### feat(ui): los casos iguales juntos, y cada uno elige cómo verlos — 2026-12-28
 
 Todos los controles del paquete de Meta4 y de Axton menos Variación de netos, que ya muestra la liquidación. Ningún legajo marcado ni
