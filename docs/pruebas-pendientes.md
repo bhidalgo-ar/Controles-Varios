@@ -926,6 +926,8 @@ texto y abre el formulario de la Ticketera (pide entrar a monday). Falta cargar 
 - [ ] Copiá el «Resumen para pegar» del final del tablero y pegalo en Teams. ¿Lo mandarías así?
 - [ ] En Variación de netos del Paquete Meta4, con el corte en 10 %: fijate si marca legajos que no hace falta mirar.
       Movelo en el resultado hasta que marque los que vos mirarías y guardalo: la próxima corrida tiene que usar ese.
+- [ ] Volvé a correr Variación de netos y abrí un legajo marcado: ¿con la liquidación de los dos meses se entiende qué pasó sin ir a
+      buscar el recibo? Compará uno contra su recibo: cada concepto tiene que dar igual (D-220).
 - [ ] En Rendimiento vs Tabulado, si dos centros de costo se compensan: ¿era una mala imputación?
 - [ ] En un asiento que no cierre, mirá «Por qué no cierra»: ¿alguna de las tres pruebas dio con la causa?
 - [ ] En Vencimientos o en Acreditaciones, tocá un día del calendario y comparalo con la Planilla.

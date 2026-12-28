@@ -6676,3 +6676,13 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 - **El COSTO TOTAL no cambia:** sigue siendo la suma de las cinco categorías, y abajo de la tabla lo dice.
 - **Una corrida guardada antes** lleva el total del FAL y no el de cada centro: abajo pide volver a correr.
 - **La Planilla en pantalla lleva el mismo bloque** (Guille, 28/12). Con un filtro puesto, CONTA y CTRL del FAL van vacíos en el TOTAL: son de toda la corrida y no de los centros elegidos.
+
+## D-220 — La Variación de netos muestra la liquidación del legajo, hacia abajo
+
+**Fecha:** 28/12/2026 · **Decidió:** Guille («si no veo la liquidación no sé de qué me estás hablando», «hacia abajo y no hacia el costado»); cómo se arma, Claude. Amplía D-132 y D-160.
+
+- **El cálculo no cambia.** Se guarda, además, cada concepto de los dos meses en los legajos con algo para explicar. Los renglones suman el neto y el neto que se compara; lo que ningún concepto explique sale como «Sin identificar». Hasta 5 pesos es redondeo: el neto se redondea en cada paga.
+- **Los aportes y Ganancias de lo no habitual** (los que se le devuelven al neto) van como un renglón que está en las dos partes con el signo cambiado, para que cada concepto siga dando lo que dice el recibo.
+- **La frase explica lo que el control miró:** el neto que se compara; el neto entero si el mes anterior no hay otro; los haberes habituales si lo marcaron ellos. Los aportes se nombran juntos. Un descuento que en algún mes fue una devolución va sin «más» ni «menos».
+- **En el Detalle reemplaza a la planilla,** no se suma. La solapa se llama «Legajos» y conserva el identificador `planilla`, para que sigan andando los enlaces y lo que cada uno dejó elegido.
+- **El párrafo del control no cambia:** de su texto depende lo que ya se respondió en la revisión (D-139).

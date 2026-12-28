@@ -1,5 +1,6 @@
 // corridasPorTipo.js — Deja guardada una corrida inventada de los controles que tienen una vista propia (D-160).
 //   · centros:  Rendimiento vs Tabulado. Prensa y Sede social se compensan en Precio; Utilería entre Precio y Cargas SS.
+//   · recibos:  Variación de netos corrida de verdad sobre un paquete inventado (tests/helpers/paqueteNetos.js).
 //   · franja, dotacion, fechas: tres controles del Paquete Meta4, con el resultado ya armado (100 legajos).
 //   · novedades: la planilla del cliente contra lo cargado y lo cargado contra lo liquidado, en la misma corrida.
 //   · archivo:  Reporte de Brutos, con dos legajos sin fecha de alta.
@@ -29,6 +30,12 @@ export async function guardarCorridaPorTipo(page, tipo) {
         filas.push({ ...base, legajo: '1200', varPct: null, varHabPct: null, alerta: true });
         return ['m4p_netos', { controlId: 'm4p_netos', period: '2026-11', mesAnterior: '2026-10', columnaNeto: 'IMP_NETO', deDonde: '', umbralPct: '10', notas: [], parametrosCliente: [], filas,
           legajosAlerta: filas.filter(f => f.alerta).map(f => f.legajo), conteos: { evaluados: 181, alertas: filas.filter(f => f.alerta).length } }];
+      },
+      async recibos() {
+        const { armarPaquete, runM4pNetos } = await import('/js/controls/meta4Paquete.js');
+        const { paqueteNetos } = await import('/tests/helpers/paqueteNetos.js');
+        const tablas = paqueteNetos();
+        return ['m4p_netos', runM4pNetos([], [], { paquete: armarPaquete(tablas), period: '2026-12', carga: { tablas } })];
       },
       async dotacion() {
         return ['m4p_dotacion', { controlId: 'm4p_dotacion', period: '2026-11', mesAnterior: '2026-10', notas: [], parametrosCliente: [], legajosAlerta: ['1003'],

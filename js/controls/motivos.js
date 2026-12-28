@@ -372,7 +372,7 @@ const deM4p = (lados, importes, opts = {}) => ({
       const base = { key: String(f.legajo), id: String(f.legajo), concepto: opts.concepto?.(f) ?? '', detalle: f.obs || '' };
       // Sin la tolerancia del cliente a propósito: a quién marcar ya lo decidió este control con la suya, y el
       // mismo par puede ser en días.
-      const propios = opts.casos?.(f);
+      const propios = opts.casos?.(f, results);
       if (propios?.length) return propios.map(c => ({ ...base, ...c }));
       const pares = (importes?.(f) || []).filter(p => isNum(p.a) && isNum(p.b) && Math.abs(p.a - p.b) > REDONDEO_PAR);
       if (pares.length) return pares.map(p => ({ ...base, concepto: p.concepto ?? base.concepto, a: p.a, b: p.b }));
@@ -511,7 +511,13 @@ const ADAPTADORES = {
 };
 
 /** Variación de netos marca por el neto sin retroactivos ni no habituales, por los haberes habituales, y aparte por un anticipo sin pagar. */
-function casosDeVariacionDeNetos(f) {
+function casosDeVariacionDeNetos(f, results) {
+  // Con la liquidación guardada, la pantalla muestra eso en vez del párrafo (js/ui/reciboNetos.js).
+  const recibo = f.recibo?.length && results.conceptosRecibo ? { recibo: { fila: f, results } } : {};
+  return motivosDeVariacionDeNetos(f).map(c => ({ ...c, ...recibo }));
+}
+
+function motivosDeVariacionDeNetos(f) {
   const out = f.anticipoSinPagar ? [{ concepto: '', caso: 'anticipo descontado sin un anticipo pagado que lo cubra' }] : [];
   if (!f.netoAnt) return [...out, { concepto: '', caso: 'sin neto el mes anterior' }];
   if (f.marcaPorHaberes) return [...out, { concepto: 'Haberes habituales', a: f.hhAct, b: f.hhAnt }];

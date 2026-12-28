@@ -7,6 +7,17 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(netos): cada legajo con su liquidación de los dos meses, hacia abajo — 2026-12-28
+
+Variación de netos (paquete de Meta4 y de Axton). Ningún legajo marcado ni importe cambia (D-220).
+
+- **Detalle:** la planilla que se corría al costado pasa a ser una lista de legajos. Al abrir uno está su liquidación concepto por
+  concepto, este mes y el anterior, con el que movió el neto resaltado; abajo va lo que no se compara (SAC, anticipos, retroactivos).
+- **Revisar de a un caso y motivos:** la misma liquidación en vez del párrafo, que queda plegado en «Cómo lo calculó el control».
+- **Gráfico:** más alto, y llega hasta donde está casi toda la nómina. El que se va más lejos queda en el borde con su porcentaje.
+- **CSV y Excel:** siguen con todas las columnas.
+- Una corrida guardada antes se ve en la planilla de siempre y pide volver a ejecutar.
+
 ### feat(rendimiento): el bloque FAL también en la Planilla — 2026-12-28
 
 Rendimiento vs Asiento. Ningún cálculo cambia (D-218).

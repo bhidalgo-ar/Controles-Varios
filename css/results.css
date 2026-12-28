@@ -1974,6 +1974,39 @@ button.rva-drill:focus-visible { color: var(--celeste); text-decoration-style: s
   .motivos__tabla td.motivos__detalle { display: block; min-width: 0; text-align: left; }
 }
 
+/* ── La liquidación de los dos meses, hacia abajo (js/ui/reciboNetos.js) ── */
+.liq-casos { display: grid; gap: var(--sp-2); }
+.liq-caso { min-width: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--color-surface); }
+.liq-caso > summary { padding: var(--sp-3); font-size: 13px; line-height: 1.5; color: var(--ink); cursor: pointer; }
+.liq-caso > :not(summary) { margin: 0 var(--sp-3) var(--sp-3); }
+.liq-caso > .liq { width: calc(100% - 2 * var(--sp-3)); }
+.liq { width: 100%; border-collapse: collapse; font-family: var(--font-tool); font-size: 13px; line-height: 1.4; }
+.ficha__body > .liq { margin-top: var(--sp-3); }
+.liq th, .liq td { padding: 5px 10px; border-bottom: 1px solid var(--line-soft); font-weight: var(--fw-regular); text-align: left; color: var(--ink); vertical-align: baseline; }
+.liq .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.liq thead th { font-size: 12px; font-weight: var(--fw-bold); color: var(--t2); }
+.liq__cod { display: inline-block; min-width: 40px; color: var(--t2); font-variant-numeric: tabular-nums; }
+.liq__igual :is(th, td) { color: var(--t2); }
+.liq__sub :is(th, td) { padding-top: var(--sp-3); font-weight: var(--fw-bold); }
+.liq__movio :is(th, td) { background: var(--warn-bg); font-weight: var(--fw-semibold); }
+.liq__total :is(th, td) { border-top: 2px solid var(--line); background: var(--color-bg-subtle); font-weight: var(--fw-bold); }
+.liq__aparte th { padding-top: var(--sp-5); font-size: 14px; font-weight: var(--fw-bold); }
+.liq__como { margin-top: var(--sp-3); font-size: 12px; color: var(--t2); }
+.liq__como summary { cursor: pointer; }
+.liq__como p { margin: var(--sp-1) 0 0; line-height: 1.5; }
+/* En el celular el concepto va arriba y los tres importes abajo, con el nombre de la columna: nada se corre al costado. */
+@media (max-width: 600px) {
+  .liq thead { display: none; }
+  .liq :is(tbody, tr) { display: block; }
+  .liq tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 6px 0; border-bottom: 1px solid var(--line-soft); }
+  .ficha__body > .liq { width: calc(100% + 16px); margin-inline: -8px; }
+  .liq tr :is(th, td) { padding: 1px 3px; border: 0; background: none; font-size: 12px; letter-spacing: -0.02em; }
+  .liq tr > th { grid-column: 1 / -1; font-size: 13px; }
+  .liq td[data-th]::before { content: attr(data-th); display: block; font-weight: var(--fw-regular); color: var(--t2); }
+  .liq__movio { background: var(--warn-bg); }
+  .liq__total { background: var(--color-bg-subtle); }
+}
+
 /* ── Avisos que el liquidador puede aceptar (js/ui/avisosAceptados.js) ── */
 .aceptar:focus { outline: none; }
 .aceptar:focus-visible { outline: 2px solid var(--celeste); outline-offset: 2px; }
@@ -2059,7 +2092,7 @@ button.cambio__caso:hover { border-color: var(--t3); }
 .franja__head { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-5); justify-content: space-between; align-items: flex-start; }
 .franja__corte { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--t2); }
 .franja__corte input { width: 72px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--color-surface); color: var(--ink); font: inherit; }
-.franja { display: block; width: 100%; font-family: var(--font-tool); font-size: 12px; }
+.franja { display: block; width: 100%; font-family: var(--font-tool); font-size: 13px; }
 .franja text { fill: var(--t2); }
 .franja .franja__leg { fill: var(--ink); font-weight: var(--fw-bold); }
 .franja__banda { fill: var(--color-bg-subtle); }
