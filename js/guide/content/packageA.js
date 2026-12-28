@@ -245,7 +245,7 @@ export const GUIDE_PACKAGE_A = {
       reading: 'Había 50 liquidados: menos 2 bajas, más 3 altas y 1 pase, tendrían que ser 52. Se liquidaron 51. Falta la liquidación final de Cvitanich.',
     },
     onDiff: [
-      'Abrí la solapa "Resumen": en "Chequeos y notas" está la cuenta completa, con las bajas, las altas y los pases.',
+      'Abrí la solapa "Resumen": en "La cuenta de la dotación" está completa, con las bajas, las altas y los pases.',
       'Alta sin liquidar o baja sin final: confirmá si se paga el mes que viene, si no cobra por nómina o si faltó liquidarla. El alta que está bien se puede aceptar en "Avisos que podés aceptar": deja de contar para el color de ese mes.',
       'Liquidado el mes anterior y no este: revisá si está de licencia o si se escapó de la liquidación. Si tuvo una baja y volvió a ingresar, la observación lo dice.',
       'Liquidado este mes sin estar el anterior: puede ser un reingreso, la vuelta de una licencia o una final pagada tarde. Verificá las fechas.',

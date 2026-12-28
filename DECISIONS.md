@@ -6677,6 +6677,20 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 - **Una corrida guardada antes** lleva el total del FAL y no el de cada centro: abajo pide volver a correr.
 - **La Planilla en pantalla lleva el mismo bloque** (Guille, 28/12). Con un filtro puesto, CONTA y CTRL del FAL van vacíos en el TOTAL: son de toda la corrida y no de los centros elegidos.
 
+## D-219 — El Detalle va por etapa: pre nómina, nómina y post nómina
+
+**Fecha:** 28/12/2026 · **Decidió:** Guille las etapas y sus temas («tiene muchísima información y no sabés en qué enfocarte»); el lugar de los controles que no nombró, Claude.
+
+- **Se ve una etapa por vez.** Arranca en la primera que tiene diferencias, y cada botón dice cuántas le quedan. La que no se corrió se nombra igual.
+- **Adentro va por tema** (`js/controls/etapas.js`). Lo que cerró queda plegado al final de su etapa.
+- **La etapa es el tema, no cuándo se puede correr:** «Novedades cargadas contra liquidadas» y «Dotación» son de pre nómina y necesitan el mes liquidado.
+- **Un control cerrado ocupa un renglón** y dice cuántos avisos tiene. El texto de los avisos se lee al abrirlo: hasta ahora estaba siempre a la vista.
+- **Los avisos y las notas van una sola vez** (D-214, punto 8). En los controles del paquete se repetían en «Chequeos y notas», que se saca. Queda «La cuenta de la dotación», que no estaba en otro lado.
+- **Un archivo que no se pudo leer es un aviso y no una nota:** no puede quedar plegado.
+- **Un control nuevo tiene que tener su tema:** lo frena `tests/etapas.test.js`.
+
+**Lo que se resigna:** los avisos ya no se leen sin abrir el control. El Resumen de la corrida sigue por estado (D-135) y el Paso 1 y el estado mensual, con sus grupos (D-164).
+
 ## D-220 — La Variación de netos muestra la liquidación del legajo, hacia abajo
 
 **Fecha:** 28/12/2026 · **Decidió:** Guille («si no veo la liquidación no sé de qué me estás hablando», «hacia abajo y no hacia el costado»); cómo se arma, Claude. Amplía D-132 y D-160.
