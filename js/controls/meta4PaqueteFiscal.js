@@ -41,7 +41,7 @@ import { RUBROS_SIRADIG, COLS_SIN_RUBRO, OTROS_EMPLEOS, NO_DEDUCIBLE_POR_ANIO, P
   CARGAS_POR_ANIO, expectedDependents } from './siradigArca.js';
 import { legajosDudosos, textoVariasSociedades } from './meta4PaqueteSociedades.js';
 import { resumenStats, resumenPorLegajo } from './resumenStats.js';
-import { renderResumenDetalle, renderVerdict, renderTiles, renderIssues, renderChecks } from '../ui/resultBlocks.js';
+import { renderResumenDetalle, renderVerdict, renderTiles, renderIssues } from '../ui/resultBlocks.js';
 import { renderPlanillaPanel } from '../ui/planillaPanel.js';
 import { renderExportMenu } from '../ui/exportMenu.js';
 import { downloadCsv, copyRowsToClipboard } from '../utils/exportData.js';
@@ -1748,7 +1748,8 @@ function summarizeM4pFiscal(results) {
   const titulo = TITULOS[results.controlId];
   const sinMirar = textoSinMirar(results);
   const insightsSinMirar = sinMirar ? [{ type: 'warning', label: sinMirar }] : [];
-  const notas = (results.notas || []).map(n => ({ type: 'info', label: n }));
+  // Un archivo que no se pudo leer no es una nota más: queda a la vista, con los avisos.
+  const notas = (results.notas || []).map(n => ({ type: n.startsWith(NO_SE_PUDO_LEER) ? 'warning' : 'info', label: n }));
   if (results.sinDato) {
     const fuera = textoFuera(results);
     return {
@@ -1903,8 +1904,7 @@ function renderResumenTab(panel, results) {
     // Los que no se pudieron comparar no están bien ni mal: el cartel no puede salir con el tilde verde (igual que la tarjeta).
     tone: alertas || fuera || sinComparar || results.variasSociedades?.length ? 'warn' : 'ok',
     title: `${TITULOS[id]}: ${alertas} para revisar de ${plural(evaluados, u.uno, u.muchos)}${sinComparar ? ` y ${sinComparar} sin poder comparar` : ''}`,
-    body: (fuera ? `${esc(fuera)} ` : '') + 'Todos los hallazgos salen "a revisar". La sugerencia del control (probablemente explicado o '
-      + 'probablemente real) es una pista, no una clasificación: la decide el analista.',
+    body: [fuera && esc(fuera), alertas && 'La sugerencia del control (probablemente explicado o probablemente real) es una pista: decide el analista.'].filter(Boolean).join(' '),
   });
 
   const U = `${u.muchos[0].toUpperCase()}${u.muchos.slice(1)}`;
@@ -1934,14 +1934,6 @@ function renderResumenTab(panel, results) {
       : SUGERENCIA[f.sugerencia] || 'Sin sugerencia del control',
   }));
   if (items.length) renderIssues(panel, { heading: 'Por dónde empezar', items });
-
-  const checks = [];
-  const sociedades = textoVariasSociedades(results);
-  if (sociedades) checks.push({ ok: false, label: sociedades });
-  const sinMirar = textoSinMirar(results);
-  if (sinMirar) checks.push({ ok: false, label: sinMirar });
-  for (const n of results.notas || []) checks.push({ ok: true, label: n });
-  if (checks.length) renderChecks(panel, { heading: 'Chequeos y notas', items: checks });
 }
 
 function renderPlanillaTab(panel, results) {
@@ -1986,24 +1978,14 @@ function renderM4pFiscal(results, container) {
   // Lo que quedó afuera (un archivo del ZIP que no se pudo leer) se dice también acá adentro, no sólo en la tarjeta.
   const fuera = textoFuera(results);
   const sociedades = textoVariasSociedades(results);
-  const chequeos = () => {
-    const checks = [];
-    if (sociedades) checks.push({ ok: false, label: sociedades });
-    const sinMirar = textoSinMirar(results);
-    if (sinMirar) checks.push({ ok: false, label: sinMirar });
-    for (const n of results.notas || []) checks.push({ ok: !n.startsWith(NO_SE_PUDO_LEER), label: n });
-    if (checks.length) renderChecks(container, { heading: 'Chequeos y notas', items: checks });
-  };
   if (results.sinDato) {
     renderVerdict(container, { tone: 'warn', title: `${TITULOS[results.controlId]}: ${fuera ? 'no se pudo medir nada, y quedó algo sin leer' : 'no hay nada que medir'}`,
       body: esc(`${results.sinDato}${fuera ? ` ${fuera}` : ''}`) });
-    chequeos();
     return;
   }
   if (results.filas.length === 0) {
     renderVerdict(container, { tone: fuera || sociedades ? 'warn' : 'ok', title: `${TITULOS[results.controlId]}: ${fuera || sociedades ? 'nada marcado, pero quedó algo para mirar' : 'nada para revisar'}`,
       body: `Ningún ${UNIDAD[results.controlId].uno} quedó marcado.${fuera ? ` ${esc(fuera)}` : ''}` });
-    chequeos();
     return;
   }
   renderResumenDetalle(container, {

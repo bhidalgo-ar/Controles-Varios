@@ -2116,3 +2116,25 @@ button.cambio__caso:hover { border-color: var(--t3); }
 .rsm-kpi__label::first-letter, .rsm-scale__label::first-letter, .rsm-card__title::first-letter,
 .rb-tile__label::first-letter, .rb-section-h::first-letter, .ficha-strip__label::first-letter,
 .ficha-table__title::first-letter, .netos-ficha__label::first-letter, .ficha__amount-label::first-letter { text-transform: uppercase; }
+
+/* ══════════════════════════════════════════════════════════════
+   Las tres etapas del Detalle: pre nómina, nómina y post nómina (D-219)
+   ══════════════════════════════════════════════════════════════ */
+.etapas { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--sp-3); margin-bottom: var(--sp-5); }
+.etapas__btn { display: flex; flex-direction: column; gap: 2px; padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-radius: 12px; background: var(--color-surface); font: inherit; text-align: left; cursor: pointer; }
+.etapas__btn:hover:not(:disabled) { background: var(--color-bg-subtle); }
+.etapas__btn[aria-pressed="true"] { border-color: var(--accion); box-shadow: inset 0 0 0 1px var(--accion); }
+.etapas__btn:disabled { cursor: default; opacity: 0.6; }
+.etapas__nombre { display: flex; align-items: center; gap: var(--sp-2); font-size: 20px; font-weight: var(--fw-bold); color: var(--ink); }
+.etapas__cuenta { font-size: 13px; color: var(--t2); }
+.etapas__tema { margin-bottom: var(--sp-5); }
+.etapas__titulo { margin: 0 0 var(--sp-2); font-size: 13px; font-weight: var(--fw-bold); color: var(--t2); }
+.etapas__cerraron > summary { cursor: pointer; }
+.etapas .status-dot { flex-shrink: 0; }
+[data-lugar] > .control-card { margin-bottom: var(--sp-2); }
+@media (max-width: 768px) {
+  .etapas { gap: var(--sp-2); }
+  .etapas__btn { padding: var(--sp-2) var(--sp-3); }
+  .etapas__nombre { font-size: 13px; }
+  .etapas__cuenta { font-size: 12px; }
+}

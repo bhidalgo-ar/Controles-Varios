@@ -7,6 +7,14 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(ui): el Detalle por etapa y con menos texto — 2026-12-28
+
+Ningún cálculo cambia (D-219).
+
+- **Detalle:** un botón por etapa (pre nómina, nómina, post nómina) y los controles por tema. Lo que cerró va plegado.
+- **Cada control, un renglón:** los avisos se cuentan y se leen al abrirlo. Las notas van plegadas en «Cómo se calculó».
+- **Controles del paquete:** se saca «Chequeos y notas», que repetía lo mismo.
+
 ### feat(rendimiento): el bloque FAL también en la Planilla — 2026-12-28
 
 Rendimiento vs Asiento. Ningún cálculo cambia (D-218).

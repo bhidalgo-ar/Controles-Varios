@@ -41,6 +41,7 @@ import { leerBarra, ponerBarra, recordarVista, vistaRecordada } from './vistaRec
 import { addToolbarHint } from './tableTools.js';
 import { pedirCorrerDeNuevo } from './paqueteSession.js';
 import { icon } from './icons.js';
+import { enEtapas, etapaDe } from '../controls/etapas.js';
 import { motivosDe } from '../controls/motivos.js';
 import { vistaPropiaDe, escaleraHtml } from './vistasPropias.js';
 import { CONTROLES_DE_NOVEDADES } from '../controls/vistasPropias.js';
@@ -297,7 +298,7 @@ export async function renderControlsResults(root, runId, volver = null) {
       const abiertos = [...sectionsEl.querySelectorAll('[data-ctrl-toggle][aria-expanded="true"]')].map(t => t.closest('[data-control-id]').dataset.controlId);
       root.style.minHeight = `${root.offsetHeight}px`;   // mientras se arma, la página no se achica y no salta
       try {
-        await renderControlsResults(root, runId, { revisando, notasSinResponder, notasSinAceptar, abiertos, enDetalle, controlId: marcas[0].controlId, foco,
+        await renderControlsResults(root, runId, { revisando, notasSinResponder, notasSinAceptar, abiertos, enDetalle, etapa: etapaALaVista(sectionsEl), controlId: marcas[0].controlId, foco,
           scroll: document.scrollingElement.scrollTop });
       } catch {
         showToast('El cambio se guardó, pero la pantalla no se pudo actualizar. Recargá la página.', 'warning', 0);
@@ -444,7 +445,8 @@ export async function renderControlsResults(root, runId, volver = null) {
   });
   applyWidth('resumen');
 
-  // Una tarjeta colapsable por control (mismo orden que el resumen: errores primero)
+  // Una tarjeta colapsable por control, repartidas por etapa y tema. Adentro de cada tema, errores primero.
+  const etapas = montarEtapas(sectionsEl, controlSummaries);
   for (const item of controlSummaries) {
     const { row, ctrl, summary, tier } = item;
 
@@ -457,7 +459,9 @@ export async function renderControlsResults(root, runId, volver = null) {
                         : nDiff === 1 ? 'Ocultar la diferencia ▴'
                         : 'Ocultar detalle ▴';
 
+    // Cerrada, la tarjeta es un renglón: de los avisos dice cuántos son, y se leen al abrirla (D-219).
     const cardText = controlCardText(ctrl, summary);
+    const nAvisos = cardText.alerts.filter(i => i.type === 'warning' || i.type === 'danger').length;
     const card = document.createElement('div');
     card.className = `control-card control-card--tier-${tier}${ctrl.paquete ? ' control-card--paquete' : ''}`;
     card.dataset.controlId = row.controlId;
@@ -468,31 +472,31 @@ export async function renderControlsResults(root, runId, volver = null) {
           <span class="status-dot status-dot--${TIER_DOT[tier]}" aria-hidden="true"></span>
           <h3 class="control-card__name">${esc(ctrl.label)}</h3>
           <span class="control-card__headline">${esc(cardText.headline)}</span>
+          ${nAvisos ? `<span class="badge badge--warning control-card__avisos">${nAvisos === 1 ? '1 aviso' : `${nAvisos} avisos`}</span>` : ''}
           <span class="control-card__expand">
             <span class="control-card__expand-text">${esc(diffLabelClosed)}</span>
           </span>
         </div>
-        ${cardText.alerts.length ? `
-          <div class="control-card__insights">
-            ${cardText.alerts.map(i => `
-              <span class="badge badge--${esc(i.type)}" title="${esc(i.label)}">
-                ${i.value !== undefined && i.value !== null ? `<strong style="margin-right:4px;">${esc(String(i.value))}</strong>` : ''}${esc(i.label)}
-              </span>
-            `).join('')}
-          </div>
-        ` : ''}
       </div>
-      ${cardText.notes.length ? `
-        <details class="control-card__notes">
-          <summary>Cómo se calculó · ${notesCountLabel(cardText)}</summary>
-          <ul>
-            ${cardText.alerts.map(i => `<li class="is-aviso">${esc(i.label)}</li>`).join('')}
-            ${cardText.notes.map(i => `<li>${i.value !== undefined && i.value !== null ? `<strong>${esc(String(i.value))}</strong> ` : ''}${esc(i.label)}</li>`).join('')}
-          </ul>
-        </details>
-      ` : ''}
       <div class="ctrl-detail-grid">
         <div class="ctrl-detail-grid__inner">
+          ${cardText.alerts.length ? `
+            <div class="control-card__insights">
+              ${cardText.alerts.map(i => `
+                <span class="badge badge--${esc(i.type)}">
+                  ${i.value !== undefined && i.value !== null ? `<strong style="margin-right:4px;">${esc(String(i.value))}</strong>` : ''}${esc(i.label)}
+                </span>
+              `).join('')}
+            </div>
+          ` : ''}
+          ${cardText.notes.length ? `
+            <details class="control-card__notes">
+              <summary>Cómo se calculó · ${cardText.notes.length === 1 ? '1 nota' : `${cardText.notes.length} notas`}</summary>
+              <ul>
+                ${cardText.notes.map(i => `<li>${i.value !== undefined && i.value !== null ? `<strong>${esc(String(i.value))}</strong> ` : ''}${esc(i.label)}</li>`).join('')}
+              </ul>
+            </details>
+          ` : ''}
           <button type="button" class="guide-link control-card__guide" data-guide="${esc(row.controlId)}">▶ Guía: qué cruza y qué hacer si marca algo</button>
           ${aceptables.some(g => g.controlId === row.controlId) ? `<div class="control-card__vista" data-aceptar-control="${esc(row.controlId)}"></div>` : ''}
           ${item.vista ? '<div class="control-card__vista" data-vista-control></div>' : ''}
@@ -505,7 +509,7 @@ export async function renderControlsResults(root, runId, volver = null) {
         </div>
       </div>
     `;
-    sectionsEl.appendChild(card);
+    etapas.lugarDe(row.controlId).appendChild(card);
 
     const detailEl = card.querySelector(`#js-ctrl-${CSS.escape(row.controlId)}`);
     safeRenderResults(ctrl, row.results, detailEl, { historia: historyByControlId[row.controlId] });
@@ -552,6 +556,7 @@ export async function renderControlsResults(root, runId, volver = null) {
     const card = sectionsEl.querySelector(`[data-control-id="${CSS.escape(controlId)}"]`);
     if (!card) return;
     tabsCtl.setActive('detalle');
+    etapas.mostrarControl(controlId);
     openCtrlToggle(card);
     applyDetailPrefilter(card, filtro);
     const destino = filtro.search || filtro.alCuerpo ? card.querySelector('.control-card__detail') || card : card;
@@ -559,7 +564,8 @@ export async function renderControlsResults(root, runId, volver = null) {
   }
 
   if (volver) {
-    volver.abiertos.forEach(id => openCtrlToggle(sectionsEl.querySelector(`[data-control-id="${CSS.escape(id)}"]`)));
+    if (volver.etapa) etapas.mostrar(volver.etapa);
+    volver.abiertos.forEach(id => { etapas.desplegar(id); openCtrlToggle(sectionsEl.querySelector(`[data-control-id="${CSS.escape(id)}"]`)); });
     if (volver.enDetalle) tabsCtl.setActive('detalle');
     enfocarAviso(volver.enDetalle ? sectionsEl.querySelector(`[data-aceptar-control="${CSS.escape(volver.controlId)}"]`) : heroEl.querySelector('[data-aceptar]'), volver.foco);
     document.scrollingElement.scrollTop = volver.scroll;
@@ -568,7 +574,8 @@ export async function renderControlsResults(root, runId, volver = null) {
   const tarjeta = (id) => sectionsEl.querySelector(`[data-control-id="${CSS.escape(id)}"]`);
   const recordada = volver ? null : vistaRecordada(runId);
   if (recordada && root.isConnected) {
-    for (const id of recordada.abiertos) { const card = tarjeta(id); if (card) openCtrlToggle(card); }
+    for (const id of recordada.abiertos) { const card = tarjeta(id); if (card) { etapas.desplegar(id); openCtrlToggle(card); } }
+    if (recordada.etapa) etapas.mostrar(recordada.etapa);
     if (recordada.enDetalle) tabsCtl.setActive('detalle');
     for (const [id, barra] of Object.entries(recordada.barras)) { const card = tarjeta(id); if (card) ponerBarra(card, barra); }
     root.scrollTop = recordada.scroll;
@@ -576,10 +583,11 @@ export async function renderControlsResults(root, runId, volver = null) {
   if (!root.dataset.recuerda) {
     root.dataset.recuerda = '1';
     root.addEventListener('pantalla:salir', () => {
-      const cards = [...root.querySelectorAll('#js-control-sections > [data-control-id]')];
+      const cards = [...root.querySelectorAll('#js-control-sections [data-control-id]')];
       if (!cards.length) return;
       recordarVista(runId, {
         enDetalle: !root.querySelector('#js-tab-detalle').hidden,
+        etapa: etapaALaVista(root),
         abiertos: cards.filter(c => c.querySelector('[data-ctrl-toggle]')?.getAttribute('aria-expanded') === 'true').map(c => c.dataset.controlId),
         scroll: root.scrollTop,
         barras: Object.fromEntries(cards.map(c => [c.dataset.controlId, leerBarra(c)]).filter(([, b]) => b)),
@@ -614,11 +622,76 @@ function vistaSegura(row, summary, motivos, porControl) {
 
 const capitalizar = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** "1 aviso y 7 notas": lo que hay adentro de "Cómo se calculó" en una tarjeta del paquete. */
-function notesCountLabel({ alerts, notes }) {
-  const n = notes.length === 1 ? '1 nota' : `${notes.length} notas`;
-  if (!alerts.length) return n;
-  return `${alerts.length === 1 ? '1 aviso' : `${alerts.length} avisos`} y ${n}`;
+// ── Las tres etapas del Detalle (D-219) ─────────────────────────────────────
+
+const etapaALaVista = (el) => el.querySelector('[data-etapa][aria-pressed="true"]')?.dataset.etapa ?? null;
+const pideAlgo = (c) => ['diferencias', 'sincontrolar'].includes(estadoDe(c));
+
+/** "2 con diferencias · 1 sin controlar": qué queda por mirar en una etapa. */
+function textoDeEtapa(items) {
+  if (!items.length) return 'No se corrió';
+  const n = (estado) => items.filter(c => estadoDe(c) === estado).length;
+  const conDif = items.filter(c => estadoDe(c) === 'diferencias' && c.summary.unitsWithDiff > 0).length;
+  const conAvisos = n('diferencias') - conDif;
+  const bits = [
+    conDif && `${conDif} con diferencias`,
+    conAvisos && `${conAvisos} con avisos`,
+    n('sincontrolar') && `${n('sincontrolar')} sin controlar`,
+  ].filter(Boolean);
+  return bits.join(' · ') || (n('cerro') ? 'Sin diferencias' : 'Sólo reportes');
+}
+
+/**
+ * El armazón del Detalle: un botón por etapa y, abajo, los temas de la que está elegida. Lo que cerró va plegado al final.
+ * Arranca en la primera etapa que pide algo. Con un solo control no hay nada que separar.
+ * @returns {{ lugarDe(controlId: string): HTMLElement, mostrar(etapa: string): void, desplegar(controlId: string): void, mostrarControl(controlId: string): void }}
+ */
+function montarEtapas(host, controlSummaries) {
+  if (controlSummaries.length === 1) return { lugarDe: () => host, mostrar() {}, desplegar() {}, mostrarControl() {} };
+
+  const etapas = enEtapas(controlSummaries, c => c.row.controlId);
+  // `controlSummaries` ya viene del más grave al más leve.
+  const peor = (e) => (e.items.length ? TIER_DOT[e.items[0].tier] : null);
+  const lugares = (xs) => xs.map(c => `<div data-lugar="${esc(c.row.controlId)}"></div>`).join('');
+  host.innerHTML = `
+    <div class="etapas" role="group" aria-label="Etapas">
+      ${etapas.map(e => `
+        <button type="button" class="etapas__btn" data-etapa="${e.id}" aria-pressed="false"${e.items.length ? '' : ' disabled'}>
+          <span class="etapas__nombre">${peor(e) ? `<span class="status-dot status-dot--${peor(e)} status-dot--sm" aria-hidden="true"></span>` : ''}${esc(e.nombre)}</span>
+          <span class="etapas__cuenta">${esc(textoDeEtapa(e.items))}</span>
+        </button>`).join('')}
+    </div>
+    ${etapas.map(e => {
+      const cerraron = e.items.filter(c => !pideAlgo(c));
+      const quedan = e.temas.map(([tema, xs]) => [tema, xs.filter(pideAlgo)]).filter(([, xs]) => xs.length);
+      return `
+      <div data-etapa-panel="${e.id}" hidden>
+        ${quedan.map(([tema, xs]) => `
+          <section class="etapas__tema">
+            <h2 class="etapas__titulo">${esc(tema)}</h2>
+            ${lugares(xs)}
+          </section>`).join('')}
+        ${cerraron.length ? `
+          <details class="etapas__cerraron"${quedan.length ? '' : ' open'}>
+            <summary class="etapas__titulo">${cerraron.some(c => c.tier === 'info') ? 'Sin diferencias y reportes' : 'Sin diferencias'} <span class="rsm-estado__n">${fmtInt(cerraron.length)}</span></summary>
+            ${lugares(cerraron)}
+          </details>` : ''}
+      </div>`;
+    }).join('')}
+  `;
+
+  function mostrar(etapa) {
+    host.querySelectorAll('[data-etapa]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.etapa === etapa)));
+    host.querySelectorAll('[data-etapa-panel]').forEach(p => { p.hidden = p.dataset.etapaPanel !== etapa; });
+  }
+  host.querySelectorAll('[data-etapa]').forEach(b => b.addEventListener('click', () => mostrar(b.dataset.etapa)));
+  const conDif = etapas.find(e => e.items.some(c => estadoDe(c) === 'diferencias'));
+  mostrar((conDif || etapas.find(e => e.items.some(pideAlgo)) || etapas.find(e => e.items.length)).id);
+
+  const lugarDe = (id) => host.querySelector(`[data-lugar="${CSS.escape(id)}"]`);
+  /** El que cerró está plegado: para abrir su ficha, primero hay que desplegar la lista. */
+  const desplegar = (id) => { const d = lugarDe(id)?.closest('details'); if (d) d.open = true; };
+  return { lugarDe, mostrar, desplegar, mostrarControl(id) { mostrar(etapaDe(id)); desplegar(id); } };
 }
 
 // ── A3 — fila de diferencias expandible (grid 0fr⇄1fr, sin medir en JS) ─────

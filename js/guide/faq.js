@@ -365,7 +365,7 @@ export const FAQ = [
     answer: [
       'Tocá «Todos» arriba de la tabla. Cuando hay diferencias, la tabla arranca filtrada en «Con diferencia» para que veas primero lo que hay que revisar. El buscador encuentra a cualquiera, aunque el filtro lo esconda.',
       'Los otros filtros separan el resto: «Dentro del margen», «Al centavo» y «Sin comparar». Uno en gris quiere decir que no hay ningún caso o que ese filtro no va con ese control: pasá el mouse por arriba y te lo dice.',
-      'Para llegar a la tabla, entrá a la solapa «Detalle» y abrí la tarjeta del control.',
+      'Para llegar a la tabla, entrá a la solapa «Detalle», elegí la etapa y abrí la tarjeta del control. Si corriste un solo control no hay etapas.',
     ],
     keywords: ['filtro', 'faltan filas', 'chips', 'ver todos', 'tabla incompleta', 'detalle', 'con diferencia'],
   },
@@ -376,7 +376,7 @@ export const FAQ = [
     topic: 'finish',
     question: '¿Cómo bajo el resultado a Excel?',
     answer: [
-      'Entrá a la solapa «Detalle», abrí la tarjeta del control y tocá el «Exportar» de adentro. En casi todos dice «Exportar a Excel (.xlsx)»; los que arman un archivo para entregar lo nombran distinto.',
+      'Entrá a la solapa «Detalle», elegí la etapa, abrí la tarjeta del control y tocá el «Exportar» de adentro. En casi todos dice «Exportar a Excel (.xlsx)»; los que arman un archivo para entregar lo nombran distinto.',
       'En los controles del paquete de Meta4 no hay Excel: elegí «Exportar CSV», que se abre en Excel, o «Copiar la tabla».',
       'El «Exportar corrida» de arriba de todo baja otra cosa: un resumen con el veredicto y una fila por control. Sirve de respaldo de la revisión, no para buscar un caso.',
       'Lleva datos de empleados: tratalo como confidencial. Si avisa que no se pudo cargar una parte de la app, revisá la conexión a internet y probá de nuevo.',

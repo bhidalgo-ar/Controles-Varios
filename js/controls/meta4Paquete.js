@@ -3331,8 +3331,7 @@ function renderResumenTab(panel, results) {
   renderVerdict(panel, {
     tone: alertas || results.fueraDeLegajo?.length || results.variasSociedades?.length ? 'warn' : 'ok',
     title: `${titulo}: ${alertas} para revisar de ${evaluados} legajo${evaluados === 1 ? '' : 's'}`,
-    body: 'Todos los hallazgos salen "a revisar". La sugerencia del control (probablemente explicado o '
-      + 'probablemente real) es una pista, no una clasificación: la decide el analista.',
+    body: alertas ? 'La sugerencia del control (probablemente explicado o probablemente real) es una pista: decide el analista.' : '',
   });
 
   const tiles = [{ label: 'Legajos evaluados', value: evaluados }, { label: 'Para revisar', value: alertas, tone: alertas ? 'warn' : undefined }];
@@ -3374,30 +3373,17 @@ function renderResumenTab(panel, results) {
   }));
   if (items.length) renderIssues(panel, { heading: 'Por dónde empezar', items });
 
-  const checks = (results.notasAceptadas || []).map(label => ({ ok: true, label }));
-  const fuera = textoFueraDeLegajo(results);
-  if (fuera) checks.push({ ok: false, label: fuera });
-  const sociedades = textoVariasSociedades(results);
-  if (sociedades) checks.push({ ok: false, label: sociedades });
-  const reingresos = textoReingresos(results);
-  if (reingresos) checks.push({ ok: false, label: reingresos });
-  const sinMirar = textoSinMirar(results);
-  if (sinMirar) checks.push({ ok: false, label: sinMirar });
+  // Los avisos y las notas no van acá: ya están en la tarjeta del control, y cada dato va una vez por pantalla (D-219).
   if (results.controlId === 'm4p_dotacion') {
     const c = results.cuenta;
-    checks.push({
+    renderChecks(panel, { heading: 'La cuenta de la dotación', items: [{
       ok: c.cuadra,
       label: 'Mes anterior − bajas del mes anterior + altas del mes ± pases = liquidados este mes',
       detail: `${c.anterior} − ${c.bajasAnt} + ${c.altas} + ${c.pasesIn} − ${c.pasesOut} = ${c.esperado}; liquidados ${c.actual}`
         + (c.bajasSinLiquidar ? `; ${c.bajasSinLiquidar} baja${c.bajasSinLiquidar === 1 ? '' : 's'} del mes sin liquidación final` : '')
         + (c.altasSinLiquidar ? `; ${c.altasSinLiquidar} alta${c.altasSinLiquidar === 1 ? '' : 's'} sin liquidar este mes` : ''),
-    });
+    }] });
   }
-  for (const pc of results.parametrosCliente || []) {
-    checks.push({ ok: true, label: `Específico del cliente: ${pc.nombre} = ${textoValor(pc.valor)}`, detail: `Aplica a ${textoAplica(pc)}. ${pc.motivo ? `Motivo: ${pc.motivo}` : 'Sin motivo cargado.'}` });
-  }
-  for (const n of results.notas || []) checks.push({ ok: true, label: n });
-  if (checks.length) renderChecks(panel, { heading: 'Chequeos y notas', items: checks });
 }
 
 function renderPlanillaTab(panel, results) {
