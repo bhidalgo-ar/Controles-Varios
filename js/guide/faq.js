@@ -177,6 +177,7 @@ export const FAQ = [
     question: '¿Cómo corro los controles del paquete con un cliente de Axton?',
     answer: [
       'Bajá los reportes de Axton a una carpeta. De cada mes, el Tabulado y el Totales de Concepto (Listado Tabular). Del mes que controlás, también el Reporte de Legajos y el Listado de Acreditación.',
+      'Si el Tabulado no trae la columna CBU, Datos bancarios usa las cuentas del Listado de Acreditación. Para que vea quién cambió de cuenta, sumá también el listado del mes anterior.',
       'En la app, entrá al cliente por «⋯» y «Paquete de Axton», y soltá los archivos, sueltos o en un ZIP. La app reconoce cada uno por lo que trae, no por el nombre. En «Ver qué se leyó» está el neto de cada mes: comparalo con el de Axton antes de correr.',
       'Escribí el tope de aportes del mes, que ningún reporte trae. Queda guardado en tu computadora para todos los clientes.',
       'Abajo dice qué controles corren y qué le falta a cada uno de los otros. Variación de netos necesita también el Tabulado y el Totales de Concepto de los tres meses anteriores.',
@@ -225,9 +226,10 @@ export const FAQ = [
       'Porque el paquete no trae una tabla, una columna o los meses que el control necesita sí o sí. El motivo está debajo de cada uno.',
       'Leé el motivo. Si dice que pidas el paquete de nuevo, hacelo en monday con una versión nueva. Si habla del neto, cargá el «Concepto del neto». Si dice que no hay pagos de un mes, mirá que «Período a controlar» sea el correcto. El resto lo podés correr igual.',
       'Los que nombra «Todavía no están en la app» no dependen del paquete: la app todavía no los corre.',
+      'En «Paquete de Axton» son dos grupos. «No alcanza con lo que subiste» se arregla con otro archivo, y abajo de cada uno dice cuál. «Todavía no corren con Axton» no depende de lo que subas.',
       'Si arriba dice «El paquete no llegó entero», alguna tabla está cortada o vino vacía. Copiá la carpeta de nuevo y volvé a soltarla. Si sigue igual, pedí el paquete otra vez.',
     ],
-    keywords: ['no se puede correr', 'falta tabla', 'faltan meses', 'acumulado', 'todavía no están'],
+    keywords: ['no se puede correr', 'falta tabla', 'faltan meses', 'acumulado', 'todavía no están', 'no alcanza con lo que subiste', 'todavía no corren con axton'],
   },
   {
     id: 'archivos-del-periodo',

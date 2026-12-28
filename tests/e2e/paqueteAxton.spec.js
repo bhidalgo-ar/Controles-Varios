@@ -15,12 +15,13 @@ const excel = (name, hoja, aoa) => {
 const GENTE = [[1, 'SANGUINETTI JAVIER', 1000000], [2, 'ERVITI WALTER', 800000], [3, 'SILVA SANTIAGO', 600000]];
 const cbu = (n) => String(n).repeat(22);
 
-function tabulado(name, mes, mesNro, ultimo) {
+function tabulado(name, mes, mesNro, ultimo, { conCbu = true } = {}) {
   const h1 = ['Legajo', 'Apellido y Nombre', 'F.R.P.', 'Ingreso', 'Egreso', 'Banco', 'CBU', 'Bruto', null, 'Retenciones', null, 'Exento', null, 'Neto', null,
     '1000 - Sueldo Basico', null, '605110 - JUBILACION', null, '605120 - INSSJ Y P', null, '605130 - OBRA SOCIAL', null, 'liquidacion'];
   const h2 = h1.map((_, i) => (i < 7 || i === h1.length - 1 ? null : i % 2 ? 'Cant' : 'Imp'));
-  return excel(name, 'Liquidaciones', [h1, h2, ...GENTE.map(([leg, nombre, s]) => [leg, nombre, `${ultimo}/${mesNro}/2026`, '01/03/2020', null, 'BANCO UNO', cbu(leg),
-    1, s, 1, s * 0.17, 1, 0, 1, s * 0.83, 30, s, 11, s * 0.11, 3, s * 0.03, 3, s * 0.03, `Mensual ${mes} 2026 (Mensuales ${mesNro}-2026) - (c)`])]);
+  const filas = [h1, h2, ...GENTE.map(([leg, nombre, s]) => [leg, nombre, `${ultimo}/${mesNro}/2026`, '01/03/2020', null, 'BANCO UNO', cbu(leg),
+    1, s, 1, s * 0.17, 1, 0, 1, s * 0.83, 30, s, 11, s * 0.11, 3, s * 0.03, 3, s * 0.03, `Mensual ${mes} 2026 (Mensuales ${mesNro}-2026) - (c)`])];
+  return excel(name, 'Liquidaciones', conCbu ? filas : filas.map(f => f.filter((_, i) => i !== 5 && i !== 6)));
 }
 const totales = (name, mesNro) => excel(name, 'ConceptosTabular', [
   ['Legajo', 'Apellido y Nombre', 'Ingreso', 'Egreso', 'Grupo', 'Nro', 'Concepto', `Cant ${mesNro}/2026`, `Importe ${mesNro}/2026`, 'Liquidacion'],
@@ -72,6 +73,11 @@ test('se sueltan los reportes, se carga el tope, corre y se vuelve con todo carg
   await page.fill('.js-tope', '4.000.000,00');
   await page.click('.js-tope-guardar');
   await expect(aportes).not.toContainText('Falta el tope');
+  // Lo que se arregla subiendo un reporte va aparte de lo que todavía no corre con ninguno.
+  await expect(page.locator('.js-grupo[data-estado="no_puede"] summary')).toContainText('No alcanza con lo que subiste');
+  await expect(page.locator('.js-grupo[data-estado="todavia"] summary')).toContainText('Todavía no corren con Axton');
+  await expect(page.locator('.js-grupo[data-estado="todavia"] .paq-ctrl', { hasText: 'Novedades cargadas' })).toHaveCount(1);
+  await expect(page.locator('.js-pie')).toContainText('todavía no corren con Axton');
 
   await correr(page);
   await expect(page.locator('.results-ctrl-card').first()).toBeAttached();
@@ -85,6 +91,20 @@ test('se sueltan los reportes, se carga el tope, corre y se vuelve con todo carg
   await page.locator('.js-ver-tablas').click();
   await page.locator('.js-quitar-reporte[data-nombre="a.xlsx"]').click();
   await expect(aportes).toContainText('Falta el Tabulado de 11/2026');
+});
+
+test('si el Tabulado no trae el CBU, Datos bancarios lo toma del Listado de Acreditación', async ({ page }) => {
+  await abrirPaquete(page);
+  await page.locator('.js-input-sueltos').setInputFiles([tabulado('a.xlsx', 'Noviembre', '11', '30', { conCbu: false })]);
+  const datos = page.locator('.paq-ctrl[data-control="m4p_bancarios"]');
+  await expect(datos).toHaveAttribute('data-estado', 'no_puede');
+  await expect(datos).toContainText('Listado de Acreditación del mes');
+  await page.locator('.js-input-sueltos').setInputFiles([excel('listado.xlsx', 'h', [['Legajo', 'Persona', 'Neto a Acreditar', 'Banco', 'CBU', 'FormaDeCobro', 'Periodo'],
+    ...GENTE.map(([leg, nombre, s]) => [leg, nombre, s * 0.83, 'BANCO UNO', cbu(leg), 'BANCO', 'Noviembre 2026'])])]);
+  await expect(datos).toHaveAttribute('data-estado', 'listo_con_menos');
+  await expect(datos).toContainText('sumá el Listado de Acreditación de 10/2026');
+  await page.locator('.js-quitar-archivo[data-kind="acreditacion"]').click();
+  await expect(datos).toHaveAttribute('data-estado', 'no_puede');
 });
 
 test('correr apenas se cambia el período usa las tablas de ese mes, y un archivo con el mismo nombre reemplaza al anterior', async ({ page }) => {

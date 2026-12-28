@@ -81,7 +81,7 @@ for (const t of tonos) {
   if (m) pares.push({ nombre: `marca «${t.titulo}»`, bg: m[1], fg: m[2] });
 }
 
-assert('encontré las 5 etiquetas y las marcas de los 4 grupos de la pantalla del paquete', pares.length === 9, pares.map(p => p.nombre));
+assert('encontré las 5 etiquetas y las marcas de los grupos de la pantalla del paquete, los de Meta4 y los propios de Axton', pares.length === 11, pares.map(p => p.nombre));
 
 for (const [tema, vars] of [['claro', claro], ['oscuro', oscuro]]) {
   for (const sup of ['--color-bg', '--color-surface']) {
@@ -98,7 +98,7 @@ for (const [tema, vars] of [['claro', claro], ['oscuro', oscuro]]) {
 // El tamaño, y que el estado no dependa sólo del color.
 const tamano = (sel) => Number((components.match(new RegExp(`${sel}\\s*\\{[^}]*font-size:\\s*(\\d+(?:\\.\\d+)?)px`))?.[1]) ?? 0);
 assert('la etiqueta mide más de 11 px', tamano('\\.badge') >= 12, tamano('\\.badge'));
-assert('cada grupo de la pantalla del paquete lleva un símbolo y su nombre', tonos.length === 4 && tonos.every(t => t.marca && t.titulo) && /paq-marca" aria-hidden="true">\$\{g\.marca\}/.test(vista));
+assert('cada grupo de la pantalla del paquete lleva un símbolo y su nombre', tonos.length === 6 && tonos.every(t => t.marca && t.titulo) && /paq-marca" aria-hidden="true">\$\{g\.marca\}/.test(vista));
 
 console.log(`\n${ok} ✓  ${fail} ✗`);
 if (fail > 0) process.exit(1);

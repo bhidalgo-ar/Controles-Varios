@@ -6733,3 +6733,14 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 - **Va aparte de `filas`** porque de ahí salen la planilla, el CSV, el semáforo y las claves de lo respondido: nada de eso cambia.
 - **Nadie puede quedar sin decir.** `tests/helpers/motivosCoinciden.js` comprueba, en todas las corridas que arman los tests, que los que dieron bien estén todos en la lista y que ninguno esté a la vez para resolver. Un control nuevo que mire a alguien y no lo guarde, falla ahí.
 - **Dar bien no es lo mismo que no haberse podido comparar:** el que sólo tiene un aviso, o le faltó un dato, se cuenta aparte.
+
+## D-224 — En Axton, un control corre con el dato que haya y dice qué no pudo mirar
+
+**Fecha:** 28/12/2026 · **Pidió:** Guille («me dice esto sobre el zip que bajé, revisalo»); cómo se resuelve, Claude. Completa D-178.
+
+- **Por qué:** con Geopagos 12/2026 la pantalla decía «21 no se pueden con estos reportes». Once no dependían de los archivos y otros dos sí se podían correr con lo que ya estaba subido.
+- **Datos bancarios:** si el Tabulado del mes no trae banco ni CBU, la cuenta sale del Listado de Acreditación de ese período. Acreditación bancaria no usa esas cuentas: compararía el listado contra sí mismo.
+- **Cambio de cuenta:** es nueva la que no estaba en la última vez que cobró. Un legajo sin ningún cobro anterior no se marca.
+- **Aportes con tope sin el Reporte de Legajos:** a todos se les pone el tope del SAC del semestre entero. Puede no ver un tope de más en quien entró o salió en el semestre, y lo dice. No se deduce quién es pasante.
+- **Vacaciones:** si el 2250 del cliente se llama «plus», no corre. El número es el mismo en todos los clientes y el concepto no.
+- **Dos grupos en la pantalla:** lo que se arregla con otro archivo va aparte de lo que la app todavía no lee (`TODAVIA_NO_AXTON`). Un control nuevo que no se pueda correr tiene que caer en uno de los dos.

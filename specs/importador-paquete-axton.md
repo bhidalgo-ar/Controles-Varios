@@ -57,9 +57,10 @@ La suspensión por falta de trabajo (LCT art. 223 bis) no lleva jubilación y s�
 
 ## 4. Lo que se deduce y se avisa
 
-- **Forma de cobro:** el Tabulado no la trae. Se toma a todos como transferencia. El Listado de Acreditación sí la trae; todavía no se usa.
+- **Forma de cobro:** el Tabulado no la trae. Se toma a todos como transferencia. Si el Tabulado tampoco trae el CBU, la cuenta, el banco y la forma de cobro salen del Listado de Acreditación (D-224).
 - **SAC:** un concepto que por el nombre es SAC y no está en la lista de equivalencias entra al tope del mes, con un aviso. En POP pasa con 1520 y 2495.
-- **Cambio de CBU:** se compara con el recibo anterior. La fecha es la del primer pago con la cuenta nueva.
+- **Cambio de CBU:** se compara con el recibo anterior. La fecha es la del primer pago con la cuenta nueva. Cuando la cuenta sale del Listado de Acreditación, se compara con el listado del último mes en que cobró; sin un listado anterior, avisa que no ve los cambios (D-224).
+- **Sin el Reporte de Legajos,** Aportes con tope toma el semestre entero para el tope del SAC de todos, con aviso (D-224).
 - **Neto en blanco en el Listado de Acreditación:** es como Axton escribe un recibo que da cero. Se saltea con aviso. Sólo en ese reporte; en cualquier otro Excel un importe en blanco sigue siendo un error.
 - **Paga en dos cuentas:** el Tabulado trae una sola por recibo. La otra queda como aviso con su legajo y el control no sale en verde; si es el neto entero de uno o más recibos del día, se marca (D-197).
 - **Tabulado sin la fila «Cant» / «Imp»:** se lee si los conceptos de cada recibo suman sus totales y tienen tamaño de importe; dice qué filas no cierran y qué columnas quedaron sin concepto (D-197).
@@ -100,6 +101,7 @@ Otra parte es falta de datos: la suspensión (1694) no está en el Tabulado, as�
 | Cargas de familia | los familiares de cada empleado: ningún reporte leído los trae. El importe sí se comprueba en «Ganancias: el impuesto recalculado» |
 | Novedades, Ausentismo y las dos de Planilla | Consulta de novedades y Reporte de Licencias: no hay ninguno bajado |
 | Valores forzados | Reporte de Conceptos |
+| Vacaciones | las cantidades en el Tabulado, con la fila «Cant» / «Imp». Y que el 2250 sea los días pagos: en Geopagos es un plus, y ahí no corre |
 | Concepto que falta | el Totales de Concepto del mes y de los tres anteriores; con eso corre |
 | SAC liquidado contra recalculado | la base del SAC de cada mes: ningún reporte leído la trae |
 | Aumento sin retroactivo | Reporte de Conceptos |
