@@ -19,8 +19,8 @@
 ## Resolver control por control (28/12) — en la app; falta que Guille lo use con una corrida real antes de presentarlo (semana del 4/1)
 - Qué es: la corrida se abre en «Controles», una línea por control; adentro se filtran, se eligen y se responden varios casos juntos (D-222).
 - Punto: probado con el paquete de Axton de Geopagos 12/2026 y con 500 empleados inventados, en computadora y en celular.
-- Próximo paso: que lo use Guille y después un analista. Nueve controles todavía no guardan a los que dieron bien uno por uno (D-222).
-- Detalle: D-222.
+- Próximo paso: que lo use Guille y después un analista. Las corridas anteriores hay que volver a ejecutarlas para ver la cuenta de los que dieron bien.
+- Detalle: D-222 y D-223.
 
 ## El Detalle por etapa (28/12) — hecho y probado con datos inventados; falta que Guille lo use con una corrida real
 - Qué es: los controles separados en pre nómina, nómina y post nómina, y cada uno en un renglón (D-219). No cambia ningún cálculo.

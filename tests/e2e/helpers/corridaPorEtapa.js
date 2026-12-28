@@ -2,8 +2,9 @@
 //   · Pre nómina: Dotación con 1 legajo marcado y Vencimientos sin nada.
 //   · Nómina:     Variación de netos con 2 marcados y un aviso, y Aportes con tope sin nada y con un aviso y seis notas.
 //   · Post:       nada, si no se pide `conPost`; con eso, Acreditación bancaria con 1 marcado.
-export async function guardarCorridaPorEtapa(page, { conPost = false } = {}) {
-  return page.evaluate(async ({ conPost }) => {
+// Con `conCuentas`, en Nómina también Concepto que falta, sin nada para marcar y con la cuenta de los dos que miró.
+export async function guardarCorridaPorEtapa(page, { conPost = false, conCuentas = false } = {}) {
+  return page.evaluate(async ({ conPost, conCuentas }) => {
     const db = await import('/js/db.js');
     const { stampTolerance } = await import('/js/controls/tolerance.js');
     const comun = { period: '2026-11', mesAnterior: '2026-10', notas: [], parametrosCliente: [], sistema: 'axton' };
@@ -22,10 +23,13 @@ export async function guardarCorridaPorEtapa(page, { conPost = false } = {}) {
           'Obra social: tope sobre remuneración más sumas no remunerativas con aporte de obra social.', 'ANSSAL: sin concepto de aporte ANSSAL con columna.', 'Regímenes especiales: ninguno.', '0 con retroactivo en la paga, 78 con SAC en el mes.'],
         conteos: { evaluados: 78, alertas: 0 } },
       ...(conPost ? { m4p_acreditacion: { filas: [fila('2', 'El importe del banco no es el neto')], legajosAlerta: ['2'], conteos: { evaluados: 78, alertas: 1 } } } : {}),
+      ...(conCuentas ? { m4p_concepto_falta: { filas: [], legajosAlerta: [], conteos: { evaluados: 2, alertas: 0 }, nombres: { 1: 'ERVITI WALTER', 2: 'ALBELLA GUSTAVO' }, columnasMiradas: ['Concepto', '10/2026', '11/2026'],
+        miradas: [{ legajo: '1', dice: 'Este mes también cobró los 2 conceptos que cobra todos los meses', cuenta: [['1000 Sueldo básico', 900000, 950000], ['1200 Antigüedad', 9000, 9500]] },
+          { legajo: '2', dice: 'No tiene conceptos que haya cobrado todos los meses', cuenta: [] }] } } : {}),
     };
     if (!(await db.getClientByCode('BANFIELD'))) await db.createClient('Club Atlético Banfield', '', { code: 'BANFIELD' });
     const id = await db.saveCompleteControlRun({ clientCode: 'BANFIELD', period: '2026-11', selectedControls: Object.keys(datos),
       results: Object.entries(datos).map(([controlId, r]) => ({ controlId, results: stampTolerance({ controlId, ...comun, ...r }, 0.01) })) });
     return `/#/control-results/${id}`;
-  }, { conPost });
+  }, { conPost, conCuentas });
 }

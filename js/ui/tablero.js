@@ -159,8 +159,10 @@ export function montarTablero(host, { controles, avisosDeArchivos, onDetalle, on
   function fraseDelControl(c) {
     const { summary } = c, n = summary.unitsWithDiff || 0, total = summary.unitsTotal;
     if (c.estado === 'sincontrolar' || total == null || total === 0) return summary.headline || '';
-    const bien = total - n, generales = c.items.filter(i => i.tipo === 'aparte').length;
-    return `Se ${total === 1 ? 'miró' : 'miraron'} ${cuantos(c, total)}: ${n ? `${ent(n)} para mirar${bien ? ` y ${ent(bien)} que ${bien === 1 ? 'dio' : 'dieron'} bien` : ''}` : total === 1 ? 'dio bien' : `${c.unidad.fem ? 'todas' : 'todos'} dieron bien`}.${
+    const { dudosos } = datosDe(c), bien = total - n - dudosos, generales = c.items.filter(i => i.tipo === 'aparte').length;
+    const partes = [n && `${ent(n)} para mirar`, dudosos && `${ent(dudosos)} con un aviso o sin poder comparar`, bien && `${ent(bien)} que ${bien === 1 ? 'dio' : 'dieron'} bien`].filter(Boolean);
+    const como = n || dudosos ? partes.join(', ').replace(/, (?=[^,]*$)/, ' y ') : total === 1 ? 'dio bien' : `${c.unidad.fem ? 'todas' : 'todos'} dieron bien`;
+    return `Se ${total === 1 ? 'miró' : 'miraron'} ${cuantos(c, total)}: ${como}.${
       generales ? ` Además hay ${plural(generales, 'cosa', 'cosas')} para mirar que no ${generales === 1 ? 'es' : 'son'} de un ${c.unidad.one}.` : ''}`;
   }
 
@@ -180,12 +182,17 @@ export function montarTablero(host, { controles, avisosDeArchivos, onDetalle, on
     </div>`;
   }
 
+  /** La cuenta de uno que dio bien: un renglón por cosa que se comparó. */
+  const miradaHtml = ({ columnas, filas }) => `<table class="liq"><thead><tr>${columnas.map((t, i) => `<th scope="col"${i ? ' class="num"' : ''}>${esc(t)}</th>`).join('')}</tr></thead>
+    <tbody>${filas.map(([que, ...vs]) => `<tr><th scope="row">${esc(que)}</th>${vs.map((v, i) => `<td class="num" data-th="${esc(columnas[i + 1])}">${esc(v || '—')}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+
   function cuentaDe(c, x) {
     const { P } = datosDe(c);
     // Acá los dos botones van con su nombre corto.
     const hacer = x.hacer ? `<p class="tablero__hacer">${esc(x.hacer.replace(`«${etiquetaDe('bien')}»`, `«${RESPUESTAS.bien}»`))}</p>` : '';
+    if (x.cuenta) return miradaHtml(x.cuenta);
     if (x.fila) {
-      const recibo = c.id === 'm4p_netos' ? leerRecibo(x.fila.f, c.results) : null;
+      const recibo = c.id === 'm4p_netos' && !x.fila.f.dice ? leerRecibo(x.fila.f, c.results) : null;
       return hacer + (recibo ? reciboHtml(recibo) + comoLoCalculoHtml(x.fila.f.obs) : cuentaHtml(P, x.fila));
     }
     return `${hacer}<button type="button" class="casos__link" data-detalle>Ver la cuenta completa en el Detalle</button>`;
@@ -229,7 +236,7 @@ export function montarTablero(host, { controles, avisosDeArchivos, onDetalle, on
   }
 
   function controlHtml(c) {
-    const U = deUno(c.id), g = gruposDe(c), { totales, faltan } = datosDe(c), solo = soloLectura();
+    const U = deUno(c.id), g = gruposDe(c), { totales, faltan, P } = datosDe(c), solo = soloLectura();
     const cual = grupoALaVista(g, U.grupo), todas = g[cual], xs = elegirFilas(todas, U.f), prox = siguiente(c);
     const enLista = new Set(xs.map(x => x.n));
     // Lo que se responde es lo que se ve: al filtrar, lo que sale de la lista deja de estar elegido.
@@ -252,8 +259,8 @@ export function montarTablero(host, { controles, avisosDeArchivos, onDetalle, on
         ${filtra ? `<p class="casos__cuenta-filas" role="status">${ent(xs.length)} de ${ent(todas.length)}. <button type="button" class="casos__link" data-k="quitar" data-quitar>Quitar filtros</button></p>` : ''}
         ${(cual === 'falta' || cual === 'resueltos') && !solo && xs.some(x => x.claves.length) ? accionesHtml(xs, cual, U) : ''}
         ${xs.length ? tablaHtml(c, xs, g, cual, U) : '<p class="casos__nada">Nada coincide con lo que elegiste.</p>'}`}
-      ${!sinCuenta && faltan && (cual === 'bien' || !g.bien.length) ? `<p class="tablero__pie">${sinFilas ? 'Este control guarda sólo lo que marca: no hay una cuenta de cada uno para abrir.'
-        : `${g.bien.length ? `Otros ${cuantos(c, faltan)} también dieron bien` : `${May(cuantos(c, faltan))} ${faltan === 1 ? 'dio' : 'dieron'} bien`}. Este control no guarda la cuenta de ${faltan === 1 ? 'ése' : 'cada uno'}.`}</p>` : ''}
+      ${!sinCuenta && faltan && (cual === 'bien' || !g.bien.length) ? `<p class="tablero__pie">${sinFilas ? '' : `${g.bien.length ? `Otros ${cuantos(c, faltan)} también dieron bien` : `${May(cuantos(c, faltan))} ${faltan === 1 ? 'dio' : 'dieron'} bien`}. `}${
+        P ? 'Es una corrida de antes: volvé a ejecutarla para ver la cuenta de cada uno.' : 'Este control guarda sólo lo que marca: no hay una cuenta de cada uno para abrir.'}</p>` : ''}
       <div class="tablero__mas">
         ${c.avisos.length || c.notas.length ? `<details${sinCuenta ? ' open' : ''}><summary>${[c.avisos.length && plural(c.avisos.length, 'aviso', 'avisos'), c.notas.length && 'cómo se calculó'].filter(Boolean).map((t, i) => (i ? t : May(t))).join(' y ')}</summary>
           <ul>${[...c.avisos, ...c.notas].map(t => `<li>${esc(t)}</li>`).join('')}</ul></details>` : ''}

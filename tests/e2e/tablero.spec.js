@@ -35,6 +35,19 @@ test('una línea por control: los que hay que resolver arriba y los que dieron b
   await page.locator('[data-etapa-tablero=""]').click();
   await linea(page, 'm4p_vencimientos').click();
   await expect(page.locator('.tablero__cab')).toContainText('Se miraron 78 legajos: todos dieron bien.');
+  await expect(page.locator('.tablero__pie')).toContainText('volvé a ejecutarla');   // una corrida que no guardó a los que dieron bien
+});
+
+test('en un control que dio bien se abre la cuenta de cada legajo', async ({ page }) => {
+  await abrir(page, guardarCorridaPorEtapa, { conCuentas: true });
+  await linea(page, 'm4p_concepto_falta').click();
+  await expect(legajos(page)).toHaveCount(2);
+  await expect(page.locator('.tablero__pie')).toHaveCount(0);
+  const erviti = page.locator('.tablero__tabla tbody tr', { hasText: 'ERVITI WALTER' });
+  await expect(erviti).toContainText('Este mes también cobró los 2 conceptos que cobra todos los meses');
+  await erviti.getByRole('button').click();
+  await expect(page.locator('.casos__cuenta tbody tr').first()).toContainText('1000 Sueldo básico');
+  await expect(page.locator('.casos__cuenta tbody tr').first()).toContainText('950.000,00');
 });
 
 test('se elige del legajo tanto al tanto, se responden juntos, se deshace y queda guardado', async ({ page }) => {

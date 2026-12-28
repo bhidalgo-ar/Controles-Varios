@@ -856,6 +856,7 @@ export function calcularContribuciones(p, period, notasBase = [], { axton = fals
   const legajos = new Set();
   let persistentes = [];
   const resumenConc = [], noSonPorcentaje = [], noLiquidados = [];
+  const cuentas = new Map();             // legajo → cada porcentaje o fijo que se le miró: el mes anterior, este mes y lo cargado en Meta4
   let mirados = 0, cambiosGenerales = 0;
   for (const i of usados) {
     if (copias.includes(i)) continue;
@@ -899,6 +900,7 @@ export function calcularContribuciones(p, period, notasBase = [], { axton = fals
     const tcods = conceptosTabla(i), deSuNumero = !esPorcentaje && tcods.length > 0 && !enTablaAparte(i).length;
     const suTabla = (l) => (tcods.length ? vigente(tcods, l, b.fin)?.valor ?? null : null);
     const confirma = (l, v) => { const t = suTabla(l); return t !== null && Math.abs(exacto(t - v)) <= TOL; };
+    for (const [l, v] of act) agregar(cuentas, l, [nom, ant.has(l) ? fmt(ant.get(l)) : null, fmt(v), suTabla(l) === null ? null : fmt(suTabla(l))]);
     // El cambio está cargado en Meta4, pero para la empresa de éstos hay cargado otro valor: con legajo si son pocos, y si no en un aviso.
     const otroCargado = (ls, desde, hasta) => {
       const porValor = new Map();
@@ -1111,8 +1113,15 @@ export function calcularContribuciones(p, period, notasBase = [], { axton = fals
   const estadoTxt = { corrio: 'corrió', con_menos: 'corrió con menos', no_aplica: 'no aplica', no_corrio: 'no corrió' };
   notas.push(`Qué parte corrió: ${partes.map(y => `${y.nombre}: ${estadoTxt[y.estado]}${y.detalle ? ` (${y.detalle})` : ''}`).join('; ')}.`);
   const noCorrieron = partes.filter(y => y.estado === 'no_corrio').length;
+  const miradas = [...legajos].filter(l => !conAlerta.has(l)).sort(porLegajo).map(l => {
+    const cuenta = cuentas.get(l) || [], cambian = cuenta.filter(([, antes, ahora]) => antes !== null && antes !== ahora).map(([c]) => c), nuevo = cuenta.length && cuenta.every(([, antes]) => antes === null);
+    return { legajo: l, cuenta, dice: !cuenta.length ? 'Sin porcentajes ni fijos para comparar con el mes anterior'
+      : nuevo ? `Entra este mes: ${plural(cuenta.length, 'concepto', 'conceptos')}, sin mes anterior para comparar`
+        : cambian.length ? `Cambió como el resto: ${cambian.join(' y ')}. ${cuenta.length > cambian.length ? 'Lo demás está igual que el mes anterior' : ''}`.trim()
+          : `${plural(cuenta.length, 'concepto', 'conceptos')} con el mismo valor que el mes anterior` };
+  });
   return {
-    controlId: CONTROL_ID, period, filas, notas, parametrosCliente, fueraDeLegajo, partes,
+    controlId: CONTROL_ID, period, filas, miradas, columnasMiradas: ['Concepto', 'Mes anterior', 'Este mes', 'Cargado en Meta4'], notas, parametrosCliente, fueraDeLegajo, partes,
     ...(sinComparables ? { sinComparables: true } : {}),
     fichas: [
       { label: 'Conceptos mirados', value: mirados, sub: `${plural(cambiosGenerales, 'cambio general', 'cambios generales')} de un mes al otro` },

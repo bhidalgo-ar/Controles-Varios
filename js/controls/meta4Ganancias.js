@@ -23,7 +23,7 @@
 
 import { legajosDeFilas } from './consolidate.js';
 import { DEFAULT_DIFF_TOLERANCE, isDiff } from './tolerance.js';
-import { NECESITA_EN_AXTON, calcularGanancias, centavos, pesos, plural, lista, porNumero, sumar } from './axtonGanancias.js';
+import { COLUMNAS_MIRADAS, NECESITA_EN_AXTON, calcularGanancias, centavos, pesos, plural, lista, porNumero, sumar } from './axtonGanancias.js';
 import { fechaPaquete, numPaquete } from '../parsers/meta4PaqueteParser.js';
 
 const ID = 'm4p_ganancias';
@@ -413,6 +413,7 @@ function calcularConMeta4(p, period, notasBase) {
     return (parte.sac?.length ? sacDe(l, parte) : [0]).filter(sac => !hay(anio) || anio > sac - TOLERANCIA).map(sac => anio - sac).find(v => hay(v) && !difiere(dif - v)) || 0;
   };
 
+  const cuentas = new Map();             // legajo → lo que se comparó, para los que dieron bien
   const filas = [], conAporteSac = new Set(), conAporteDelAnio = new Set(), conEstimado = new Set();
   const totales = new Map(comparados.map(r => [r, { liq: 0, tom: 0 }]));
   const { centros, exceptuados } = sinCalculoPorCentro(p, period, legajos, k => cobro(legajo.get(k)) && !tomo(legajo.get(k)), tomoAlgo);
@@ -435,6 +436,8 @@ function calcularConMeta4(p, period, notasBase) {
         obs: `Ganancias tomó ${comparados.filter(r => hay(suma(l.tom, r))).map(r => `${r.nombre} ${pesos(suma(l.tom, r))}`).join('; ')}. ${suyos.length ? `Lo que cobró no entra a Ganancias o suma cero: ${lista(suyos.map(x => x.texto))}.` : ''}${faltaPago}`.trim() });
       continue;
     }
+    const cuenta = comparados.map(r => [r.nombre, suma(l.liq, r), suma(l.tom, r), centavos(suma(l.tom, r) - suma(l.liq, r))]).filter(([, liq, tom]) => hay(liq) || hay(tom));
+    cuentas.set(k, cuenta);
     for (const r of comparados) {
       const deSac = partes(r).reduce((t, x) => t + delSac(l, x, k), 0);
       if (deSac) (partes(r).some(x => l.anio.get(x)) ? conAporteDelAnio : estimado.has(k) ? conEstimado : conAporteSac).add(k);
@@ -606,8 +609,11 @@ function calcularConMeta4(p, period, notasBase) {
 
   const conAlerta = new Set(filas.map(f => f.legajo));
   filas.sort((a, b) => porNumero(a.legajo, b.legajo));
+  const miradas = [...cuentas].filter(([k]) => !conAlerta.has(k)).map(([k, cuenta]) => ({ legajo: k, cuenta,
+    dice: `Ganancias tomó lo mismo que se liquidó en ${plural(cuenta.filter(([, , , dif]) => !difiere(dif)).length, 'renglón', 'renglones')}${
+      cuenta.some(([, , , dif]) => difiere(dif)) ? '. En los aportes la diferencia es la del SAC, que Meta4 toma aparte' : ''}` }));
   return {
-    controlId: ID, period, filas: [...filas, ...paraMirar], notas, parametrosCliente: [],
+    controlId: ID, period, filas: [...filas, ...paraMirar], miradas, columnasMiradas: COLUMNAS_MIRADAS, notas, parametrosCliente: [],
     fueraDeLegajo: [
       ...(raros ? [`${plural(raros, 'concepto', 'conceptos')} para revisar si ${raros === 1 ? 'entra' : 'entran'} a Ganancias (${lista(paraMirar.slice(0, raros).map(f => f.quien.replace(/^Concepto (-?\d+).*/, '$1')))})`] : []),
       ...sinConceptos.map(([f]) => `el pago del ${dia(f)} no se pudo comparar`),

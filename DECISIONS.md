@@ -6721,6 +6721,15 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 - **Qué hay que responder lo manda la cola del modo revisión,** no las filas. `tests/helpers/motivosCoinciden.js` comprueba, en todas las corridas que arman los tests de cada control, que el tablero muestre esas diferencias, ni una más ni una menos.
 - **Se responde lo que se ve:** al filtrar, lo que sale de la lista deja de estar elegido. Si se respondió todo lo filtrado, vuelve la lista entera.
 - **Los totales** salen sólo si el control guardó a todos los que miró. Uno de una parte se lee igual que el entero.
-- **Lo que dio bien se ve de a uno sólo si el control lo guarda.** Contribuciones, Acumuladores negativos, Concepto que falta, los tres de Ganancias, Sobregiros, Vencimientos y Dotación guardan nada más lo que marcan: ahí dice cuántos miró. Los que un control mira y dan bien van en `miradas`, aparte de `filas`, para que su planilla y su CSV no cambien; hoy lo usa Netos imposibles.
+- **Lo que dio bien se ve de a uno sólo si el control lo guarda** (lo completa D-223). Los que un control mira y dan bien van en `miradas`, aparte de `filas`, para que su planilla y su CSV no cambien.
 - **Dos respuestas a la vista,** «Está bien» y «Lo corrijo». «Preguntar al cliente» y «Para después» siguen en el modo revisión, y acá se muestran si alguien las usó. Lo dejado para después cuenta como sin resolver.
 - **La ejecución rápida** no tiene esta solapa: no se guarda, así que no hay dónde dejar una respuesta.
+
+## D-223 — Todo control del paquete guarda a quién miró y dio bien, con su cuenta
+
+**Fecha:** 28/12/2026 · **Pidió:** Guille («necesitamos estar seguros de que lo que me estás mostrando está OK»); cómo se arma, Claude. Completa D-222.
+
+- **Qué guarda:** `miradas`, una por legajo que no se marcó ni tiene un aviso. Lleva las columnas del control si las tiene, `dice` (qué se le miró, en una frase) y `cuenta` (lo que se comparó, un renglón por cosa, con los títulos en `columnasMiradas`). No se recalcula nada para la pantalla: es lo que el control ya tenía al decidir.
+- **Va aparte de `filas`** porque de ahí salen la planilla, el CSV, el semáforo y las claves de lo respondido: nada de eso cambia.
+- **Nadie puede quedar sin decir.** `tests/helpers/motivosCoinciden.js` comprueba, en todas las corridas que arman los tests, que los que dieron bien estén todos en la lista y que ninguno esté a la vez para resolver. Un control nuevo que mire a alguien y no lo guarde, falla ahí.
+- **Dar bien no es lo mismo que no haberse podido comparar:** el que sólo tiene un aviso, o le faltó un dato, se cuenta aparte.

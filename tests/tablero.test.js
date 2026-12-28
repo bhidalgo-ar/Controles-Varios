@@ -72,6 +72,21 @@ const BANCO = { controlId: 'm4p_acreditacion', sistema: 'axton', period: '2026-1
   assert('y dice cuántos dieron bien aunque el control no los haya guardado uno por uno', d.faltan === 78, d.faltan);
 }
 {
+  const r = { controlId: 'm4p_contribuciones', period: '2026-12', conteos: { evaluados: 2, alertas: 0 }, filas: [], nombres: { 1: 'ERVITI WALTER' }, columnasMiradas: ['Concepto', 'Mes anterior', 'Este mes', 'Cargado en Axton'],
+    miradas: [{ legajo: '1', dice: 'Entra este mes', cuenta: [['ART fijo', null, 2063, null], ['Seguro de vida', null, '424,62', null]] }, { legajo: '2', dice: 'Igual desde 2026-11-30', cuenta: [] }] };
+  const [uno, dos] = elegirFilas(deGrupo(armar('m4p_contribuciones', r, { unitsWithDiff: 0, unitsTotal: 2 }), 'bien'), { orden: 'legajo' });
+  assert('el que dio bien dice qué se le miró, y su cuenta se abre sin las columnas que no traen nada', uno.detalle === 'Entra este mes' && uno.persona === 'ERVITI WALTER'
+    && JSON.stringify(uno.cuenta) === JSON.stringify({ columnas: ['Concepto', 'Este mes'], filas: [['ART fijo', '2.063,00'], ['Seguro de vida', '424,62']] }), uno);
+  assert('sin nada para abrir no hay cuenta, y las fechas van como se escriben', !dos.cuenta && dos.detalle === 'Igual desde 30/11/2026', dos);
+}
+{
+  const r = { controlId: 'm4p_ganancias_impuesto', period: '2026-12', conteos: { evaluados: 3, alertas: 1 }, columnasMiradas: ['Paso', 'Corresponde', 'Sistema'], miradas: [{ legajo: '3', corresponde: 0, sistema: 0, dif: 0, dice: 'La retención da igual' }],
+    filas: [{ legajo: '1', paso: 'Retención del mes', corresponde: 10, sistema: 30, dif: 20, efecto: 20, caso: 'la retención no sale de la cuenta', obs: '', alerta: true },
+      { legajo: '2', paso: 'Sin comparar', corresponde: null, sistema: null, dif: null, efecto: null, caso: 'falta un dato', sinComparar: true, obs: 'Sin comparar: faltan los aportes del mes.', alerta: true }] };
+  const d = armar('m4p_ganancias_impuesto', r, { unitsWithDiff: 1, unitsTotal: 3 });
+  assert('el que no se pudo comparar no se cuenta como que dio bien', d.faltan === 0 && d.dudosos === 1 && deGrupo(d, 'bien').map(x => x.quien).join() === '3' && deGrupo(d, 'aviso').map(x => x.quien).join() === '2', d.filas);
+}
+{
   const r = { controlId: 'm4p_acreditacion', conteos: { evaluados: 1, alertas: 1 }, filas: [700, 400].map(v => ({ legajo: '1', alerta: true, neto: null, acreditado: v, diferencia: null, sugerencia: 'real',
     archivo: `${v}.txt`, obs: 'Acreditación (renglón 4) sin una paga del legajo con ese neto, ni en el mes ni en los otros meses del paquete.' })) };
   const d = armar('m4p_acreditacion', r, { unitsWithDiff: 1, unitsTotal: 1 });

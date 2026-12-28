@@ -16,7 +16,8 @@ export const controlesVistos = () => vistos;
 /** Devuelve el problema, o null si los motivos cuentan lo mismo que el control (o no hay nada que contar). */
 export function motivosNoCoinciden(controlId, results, summary) {
   if (!CONTROLES_CON_MOTIVOS.includes(controlId)) return null;
-  if (!(summary?.unitsWithDiff > 0) || summary.sinControlar || summary.status === 'error') return null;
+  if (!summary || summary.sinControlar || summary.status === 'error') return null;
+  if (!(summary.unitsWithDiff > 0)) return VER[controlId] && summary.unitsTotal > 0 ? tableroNoCoincide(controlId, results, summary, null) : null;
   vistos.add(controlId);
   const m = motivosDe(controlId, results, summary);
   if (!m) return `${controlId}: el control cuenta ${summary.unitsWithDiff} con diferencia y los motivos no llegan al mismo número`;
@@ -26,8 +27,8 @@ export function motivosNoCoinciden(controlId, results, summary) {
 }
 
 function tableroNoCoincide(controlId, results, summary, motivos) {
-  const items = colaDeRevision([{ controlId, label: controlId, tier: 'error', summary: { unit: 'legajo', ...summary }, motivos, aparte: results.fueraDeLegajo || [] }]);
-  const { filas, P } = filasDelControl({ controlId, label: controlId, results, summary, items });
+  const items = colaDeRevision([{ controlId, label: controlId, tier: motivos ? 'error' : 'ok', summary: { unit: 'legajo', ...summary }, motivos, aparte: results.fueraDeLegajo || [] }]);
+  const { filas, P, faltan } = filasDelControl({ controlId, label: controlId, results, summary, items });
   if (VER[controlId] && !P) return `${controlId}: el tablero no pudo leer sus filas`;
   const pide = new Set(items.flatMap(i => i.claves)), muestra = filas.flatMap(x => x.claves), casos = filas.filter(x => x.grupo === 'caso');
   const falta = [...pide].filter(k => !muestra.includes(k));
@@ -38,6 +39,11 @@ function tableroNoCoincide(controlId, results, summary, motivos) {
   if ([...de.values()].some(v => v.size > 1)) return `${controlId}: una misma diferencia sale en dos filas distintas del tablero`;
   if (filas.some(x => x.claves.length && x.grupo !== 'caso')) return `${controlId}: una diferencia quedó fuera de «Para resolver»`;
   const muda = casos.find(x => !x.claves.length);
+  // Los que dieron bien también se listan uno por uno, y nadie sale a la vez para resolver y como que dio bien.
+  if (VER[controlId] && faltan) return `${controlId}: ${faltan} dieron bien y no están en la lista del tablero`;
+  const marcados = new Set(casos.filter(x => x.fila?.f.legajo).map(x => String(x.fila.f.legajo)));
+  const doble = (results.miradas || []).find(f => f.legajo && marcados.has(String(f.legajo)));
+  if (doble) return `${controlId}: uno que está para resolver también sale como que dio bien`;
   if (muda) return `${controlId}: el tablero pone para resolver algo que no se puede responder: ${muda.que || muda.detalle}`;
   return null;
 }

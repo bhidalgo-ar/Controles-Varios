@@ -27,7 +27,7 @@
 - **La cuenta:** «Faltan resolver N casos» baja con cada respuesta y tiene que llegar a «Todos los casos están resueltos».
 - **Los totales** de cada control tienen que coincidir con los de tu liquidación. Si no hay totales, es que ese control no guardó a todos los que miró.
 - **Varios juntos:** filtrá un concepto o «del legajo … al …», elegí todos, respondé y mirá en «Ya resueltos» que sean ésos y ninguno más. «Deshacer» los devuelve.
-- **Lo que dio bien:** abrí un par de legajos de «Dieron bien» y comparalos con el recibo.
+- **Lo que dio bien:** en cada control abrí un par de legajos de «Dieron bien» y compará la cuenta con el recibo (D-223). En Ganancias está paso por paso.
 
 **Pantallas y Excel con la marca (27/12, D-216).** Probado con datos inventados; falta con un mes real.
 

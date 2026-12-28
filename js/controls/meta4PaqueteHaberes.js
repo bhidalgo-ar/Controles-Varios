@@ -628,6 +628,7 @@ export function calcularConceptoFalta(p, period, notasBase = []) {
   const cobran = new Map();              // columna → legajos que la cobraban los tres meses
   const faltan = new Map();              // columna → [{ leg, ultimo }]
   const deLegajo = new Map();            // legajo → { nuevos, ausente }
+  const cuentas = new Map();             // legajo → sus conceptos de todos los meses, con lo del mes anterior y lo de éste
   let egresos = 0, sinHistoria = 0, evaluados = 0;
   for (const leg of p.liquidados(period)) {
     if (egresado(p, leg, fin)) { egresos++; continue; }
@@ -642,6 +643,7 @@ export function calcularConceptoFalta(p, period, notasBase = []) {
     for (const m of [...previos, period]) for (const t of p.entradas(leg, m)) { sumar(imputado, mesImput(t), t.cols); sumar(pagado, m, t.cols); if (m !== period) sumar(antes, mesImput(t), t.cols); }
     if (!previos.every(m => pagado.has(m)) || !haberes.some(c => pagado.get(period)?.get(c))) { sinHistoria++; continue; }
     evaluados++;
+    cuentas.set(leg, []);
     const de = (mapa, mes, col) => mapa.get(mes)?.get(col) || 0;
     const varian = new Set(p.usarParam('conceptos_que_pueden_faltar', parametrosCliente, leg, period).map(id => p.colConcepto(id)));
     const siempre = (mapa, col) => previos.every(m => de(mapa, m, col) > CASI_CERO);
@@ -650,6 +652,7 @@ export function calcularConceptoFalta(p, period, notasBase = []) {
       const mapa = siempre(antes, col) ? imputado : siempre(pagado, col) ? pagado : null;
       if (!mapa) continue;
       cobran.set(col, (cobran.get(col) || 0) + 1);
+      cuentas.get(leg).push([conNumero(col), centavos(de(mapa, previos[0], col)), centavos(de(mapa, period, col))]);
       if (Math.abs(de(mapa, period, col)) > CASI_CERO) continue;
       if (!faltan.has(col)) faltan.set(col, []);
       faltan.get(col).push({ leg, ultimo: de(mapa, previos[0], col) });
@@ -704,9 +707,15 @@ export function calcularConceptoFalta(p, period, notasBase = []) {
     + `por su nombre quedan afuera los que van y vienen: horas extras, vacaciones, enfermedad, licencias, feriados, francos, suspensiones, SAC, anticipos de sueldo, retroactivos y descuentos (${haberes.length - seMiran.length}).`);
   notas.push(`Un concepto que le falta a la mitad o más de los que lo cobraban (con ${MIN_GENERAL} o más) sale como un solo aviso y no cuenta por legajo.`);
   if (egresos || sinHistoria) notas.push(`No se miran: ${plural(egresos, 'egreso', 'egresos')} y ${plural(sinHistoria, 'legajo', 'legajos')} sin haberes en el mes o sin pagos en los ${MESES_CONCEPTO} meses anteriores (ingresos).`);
-  const alertas = new Set(filas.filter(f => f.alerta).map(f => f.legajo)).size;
+  const conAlerta = new Set(filas.filter(f => f.alerta).map(f => f.legajo)), alertas = conAlerta.size;
+  const miradas = [...cuentas].filter(([leg]) => !conAlerta.has(leg)).map(([leg, cuenta]) => {
+    const sin = cuenta.filter(([, , hoy]) => Math.abs(hoy) <= CASI_CERO).map(([c]) => c);
+    return { legajo: leg, cuenta, dice: !cuenta.length ? 'No tiene conceptos que haya cobrado todos los meses'
+      : sin.length ? `Este mes no cobró ${sin.join(' ni ')}, que le falta a la mitad o más`
+        : `Este mes también cobró ${cuenta.length === 1 ? `${cuenta[0][0]}, el que cobra` : `los ${cuenta.length} conceptos que cobra`} todos los meses` };
+  });
   return {
-    controlId: 'm4p_concepto_falta', period, filas, notas, parametrosCliente,
+    controlId: 'm4p_concepto_falta', period, filas, miradas, columnasMiradas: ['Concepto', mesCorto(previos[0]), mesCorto(period)], notas, parametrosCliente,
     fueraDeLegajo: generales.length ? [`${plural(generales.length, 'concepto que le falta', 'conceptos que les faltan')} a la mitad o más de los que ${generales.length === 1 ? 'lo' : 'los'} cobraban`] : [],
     legajosAlerta: legajosDeFilas(filas),
     fichas: [{ label: 'Conceptos que faltan', value: faltan.size, sub: `${generales.length} de forma general` }],

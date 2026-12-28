@@ -7,6 +7,18 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(ui): la cuenta de los que dieron bien, legajo por legajo — 2026-12-28
+
+Ningún legajo marcado ni importe cambia, ni la planilla ni el CSV (D-223).
+
+- **En «Dieron bien»** cada legajo dice qué se le miró, y al tocarlo se abre su cuenta: en Concepto que falta, sus conceptos de todos los
+  meses con los dos importes; en Contribuciones, cada porcentaje y fijo con el del mes anterior; en Ganancias, cada renglón con lo
+  liquidado y lo tomado, o la cuenta del impuesto paso por paso.
+- **Dónde:** Contribuciones, Concepto que falta, Acumuladores negativos, Sobregiros, Vencimientos, Dotación, Parámetros con vigencia y los tres de
+  Ganancias. En los demás controles del paquete ya se veía.
+- **El que no se pudo comparar,** o sólo tiene un aviso, ya no se cuenta como que dio bien.
+- **Las corridas anteriores** hay que volver a ejecutarlas: la pantalla lo dice.
+
 ### feat(ui): los resultados se abren en «Controles», una línea por control — 2026-12-28
 
 Ningún legajo marcado ni importe cambia (D-222).
