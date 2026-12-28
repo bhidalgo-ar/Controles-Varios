@@ -19,6 +19,8 @@ const SAC_MES = 'Confirmá qué remuneración tiene que tomar este cliente. Si e
 const DIAS = 'Mirá las fechas de la licencia: si son los mismos días de la otra paga, está bien. Si son otros, falta descontarlos.';
 const GAN_CONF = 'Fijate si el concepto se cambió después de liquidar. Si está mal configurado, corregilo antes del próximo pago.';
 const GAN_ANIO = 'Si todavía le falta un pago en el año, volvé a mirarlo ahí. Si no, hay que corregir la deducción.';
+const SE_CALCULA = 'El sistema lo calcula con otros datos y no toma lo cargado. Confirmalo con un legajo.';
+const FALTA_TOTALES = 'El Tabulado no trae la columna. Sumá el Totales de Concepto del mes y volvé a correr.';
 const PLANILLA = 'Cargá lo que falta en Meta4, o confirmá con el cliente que no va.';
 
 /** [reconoce, qué pasó, qué hacer]. Vale la primera que coincide; `$1` es lo que reconoció. */
@@ -112,16 +114,27 @@ const REGLAS = {
   m4p_novedades: [
     [/sin ninguna paga/, 'Tiene una novedad y no cobró en el mes', 'Confirmá si había que liquidarlo. Si no, sacá la novedad.'],
     [/última vez el (\S+); el último pago/, 'La novedad se cargó el $1 y no se liquidó', 'Compará con la fecha del pago: si se cargó después, tiene que salir en la próxima liquidación.'],
+    [/como no procesada/, 'La novedad está cargada y el sistema no la procesó', 'Volvé a liquidar el legajo para que la tome. Si no va, sacala.'],
     [/no liquidada/, 'La novedad está cargada y no se liquidó', 'Fijate en el recibo si salió con otro concepto. Si no, falta liquidarla.'],
+    [/liquidada con otro valor/, 'Se liquidó un valor distinto del cargado', 'Compará la novedad con el recibo y corregí la que esté mal.'],
+    [/ilegible/, 'La novedad tiene un valor que no se puede leer', 'Corregila en el sistema, bajá el reporte de nuevo y volvé a correr.'],
+    [/en ninguno se liquidó con el valor cargado/, 'A nadie se le liquidó con el valor cargado', SE_CALCULA],
+    [/no trae la columna/, 'No se sabe si se liquidó', FALTA_TOTALES],
   ],
   m4p_forzados: [
     [/vacío o ilegible/, 'El valor cargado no se puede leer', 'Corregilo en el legajo y volvé a correr.'],
     [/distinto de lo liquidado/, 'Se liquidó un valor distinto del cargado', 'Fijate si el valor cargado quedó viejo o si hubo días de menos.'],
+    [/^Tiene fijo (.+?) y no se liquidó/, 'Tiene fijo $1 y no se liquidó', 'Fijate si le corresponde este mes. Si no, sacalo del legajo.'],
+    [/en ninguno se liquidó con el valor cargado/, 'A nadie se le liquidó con el valor cargado', SE_CALCULA],
+    [/no se le liquidó a ninguno/, 'Está fijo y no se le liquidó a nadie', 'Confirmá si se sigue usando. Si no, sacalo de los legajos.'],
+    [/no trae la columna/, 'No se sabe si se liquidó', FALTA_TOTALES],
   ],
   m4p_desglosada: [
+    [/no coincide con el neto.*La diferencia está en (.+)\.$/, 'El neto contable no es el que cobró: está en $1', 'Fijate si se recalculó después de contabilizar. Si es así, generá el asiento de nuevo.'],
     [/no coincide con el neto/, 'El neto contable no es el que cobró', 'Fijate si se recalculó después de contabilizar. Si es así, contabilizá de nuevo.'],
     [/sin línea de neto/, 'Cobró y falta en la contabilidad', 'Contabilizá esa paga de nuevo.'],
     [/sí balancea/, 'El debe y el haber no dan, por una línea sin legajo', 'Poné el legajo en esa línea o confirmá que va así.'],
+    [/no balancea: debe #, haber #\. La diferencia está en (.+)\.$/, 'El debe ($1) y el haber ($2) no dan igual', 'Está en $3: buscá el concepto que está de un solo lado.'],
     [/no balancea: debe #, haber #/, 'El debe ($1) y el haber ($2) no dan igual', 'Buscá el concepto que está de un solo lado.'],
     [/sin ninguna paga/, 'Está contabilizado y no hay ninguna paga', 'Fijate si la paga se anuló. Si es así, sacala del asiento.'],
   ],
@@ -322,6 +335,7 @@ const EN_GENERAL = [
   [/^El período de prueba termina el .+, contando 6 meses/, 'Termina el período de prueba, contando 6 meses'],
   [/^El período de prueba termina el .+/, 'Termina el período de prueba'],
   [/^La novedad se cargó el .+ y no se liquidó/, 'La novedad se cargó tarde y no se liquidó'],
+  [/^El neto contable no es el que cobró: .+/, 'El neto contable no es el que cobró'],
   [/^El debe .+ y el haber .+/, 'El debe y el haber no dan igual'],
   [/ se calcularon sobre .+ y van sobre .+/, ' se calcularon sobre otra base'],
   [/un ajuste de \d\d\/\d{4}/, 'un ajuste de otro semestre'],
@@ -343,7 +357,7 @@ const general = (t, reglas) => { for (const [re, por] of reglas) if (re.test(t))
 /** Qué hay que hacer con la novedad, según de qué lado está (Guille, 28/12): los motivos de adentro quedan como subtítulo. */
 const LADO = {
   planilla: [[/no está cargado$/, 'Falta cargar'], [/no es el que pidió/, 'El valor no coincide'], [/^Está cargado y/, 'Está cargado y el cliente no lo pidió'], [/./, 'Para confirmar con el cliente']],
-  m4p_novedades: [[/./, 'Falta liquidar']],
+  m4p_novedades: [[/distinto|valor cargado/, 'El valor no coincide'], [/no se puede leer|No se sabe/, 'No se pudo comparar'], [/./, 'Falta liquidar']],
   m4p_ausentismo: [[/no está cargada$/, 'Falta cargar'], [/días distintos|días de más/, 'El valor no coincide'], [/en total da bien/, 'Cierra entre los dos meses'], [/no se liquidó$|no cobró en el mes|faltan días/, 'Falta liquidar'], [/./, 'No se pudo comparar']],
 };
 LADO.m4p_planilla_novedades = LADO.m4p_planilla_ausencias = LADO.planilla;

@@ -2106,15 +2106,16 @@ export const CONTROL_REGISTRY = {
     ...META4_PAQUETE,
     ownTolerance: { note: NOTA_PAQUETE },
     label: 'Novedades cargadas contra liquidadas',
-    description: 'Marca las novedades cargadas para el mes que no se liquidaron en ninguno de los conceptos que las usan.',
+    description: 'Marca las novedades cargadas para el mes que no se liquidaron.',
     help: {
       what: 'Toma cada novedad cargada al legajo con vigencia en el mes y valor distinto de cero, y la busca en lo '
         + 'liquidado: en los conceptos que la usan en su fórmula vigente y en ella misma, sumando todas las pagas del '
         + 'mes. Si ninguno tiene importe, sale como cargada y no liquidada. También marca la novedad cargada a un legajo '
         + 'sin ninguna paga en el mes. Necesita las fórmulas vigentes en el paquete: sin ellas no corre. Controla que la '
-        + 'novedad se liquidó, no por cuánto.',
+        + 'novedad se liquidó, no por cuánto. Con Axton usa la Consulta de novedades: busca el mismo concepto en los '
+        + 'recibos del mes y compara también la cantidad o el importe.',
       how: [
-        'Corré el paquete Meta4 del período desde el menú del cliente.',
+        'Corré el paquete del período, de Meta4 o de Axton, desde el menú del cliente.',
         'Revisá cada novedad sin liquidar: la columna "Conceptos donde se busca" dice dónde tendría que haber salido.',
       ],
     },
@@ -2128,15 +2129,16 @@ export const CONTROL_REGISTRY = {
     ...META4_PAQUETE,
     ownTolerance: { note: 'Compara al centavo el valor cargado contra lo liquidado en cada paga. ' + NOTA_PAQUETE },
     label: 'Valores forzados y permanentes',
-    description: 'Compara el valor cargado a mano en la fase de alta (típicamente el sueldo) contra lo liquidado en cada paga del mes.',
+    description: 'Compara el valor que está fijo en cada legajo (típicamente el sueldo) contra lo liquidado en cada paga del mes.',
     help: {
       what: 'Para cada valor cargado a mano en la fase de alta vigente del legajo, mira las pagas del mes en las que '
         + 'está vigente, sin retroactivos, y pide que alguna tenga ese mismo importe en el concepto. Compara paga por '
         + 'paga, nunca contra la suma del mes: con dos quincenas la suma da el doble del sueldo. Un valor cargado cuyo '
         + 'concepto no tiene importe en ninguna paga sale como aviso por concepto (valor que no se usa), no como alerta '
-        + 'de cada legajo. Lo mismo el que Meta4 calcula con otros conceptos y no coincide en ningún legajo.',
+        + 'de cada legajo. Lo mismo el que Meta4 calcula con otros conceptos y no coincide en ningún legajo. Con Axton usa '
+        + 'el Reporte de Conceptos, que trae lo que está fijo en cada legajo.',
       how: [
-        'Corré el paquete Meta4 del período desde el menú del cliente.',
+        'Corré el paquete del período, de Meta4 o de Axton, desde el menú del cliente.',
         'Revisá los legajos marcados: la columna "Liquidado por paga" muestra lo que salió en cada paga.',
       ],
     },
@@ -2150,14 +2152,15 @@ export const CONTROL_REGISTRY = {
     ...META4_PAQUETE,
     ownTolerance: { note: 'Tolera 1 peso entre debe y haber de una paga y 1 centavo en el neto de cada legajo. ' + NOTA_PAQUETE },
     label: 'Contabilidad desglosada',
-    description: 'Controla que la contabilidad desglosada de la base balancee por paga y que su línea del neto coincida con el neto liquidado de cada legajo.',
+    description: 'Controla que la contabilidad de la liquidación balancee y que el neto que quedó a pagar coincida con el neto liquidado de cada legajo.',
     help: {
       what: 'Sobre la contabilidad desglosada que guarda Meta4, con pago en el mes: suma debe y haber de cada fecha de '
         + 'pago y marca la que no balancea; y compara, por legajo y fecha de pago, la línea del neto (concepto 9000, o el '
         + 'del parámetro del cliente) contra el neto liquidado. Una paga del mes que no está en la desglosada sale como '
-        + 'aviso. Todavía no lee el asiento que se le entrega al cliente: controla sólo la desglosada de la base.',
+        + 'aviso. No lee el asiento que se le entrega al cliente: controla sólo la desglosada de la base. Con Axton usa el '
+        + 'Asiento de Sueldos bajado con el detalle por concepto, y compara el mes entero.',
       how: [
-        'Corré el paquete Meta4 del período desde el menú del cliente.',
+        'Corré el paquete del período, de Meta4 o de Axton, desde el menú del cliente.',
         'Si una paga no balancea, empezá por ahí y fijate si alguna diferencia de neto de esa misma fecha tiene el mismo importe.',
       ],
     },

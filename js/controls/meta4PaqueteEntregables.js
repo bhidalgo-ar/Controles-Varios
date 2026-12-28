@@ -39,6 +39,7 @@
 import { fechaPaquete, numPaquete } from '../parsers/meta4PaqueteParser.js';
 import { legajosDeFilas } from './consolidate.js';
 import { calculaConOtros } from './meta4FormulaPago.js';
+import { NECESIDADES_CARGADO } from './axtonCargado.js';
 import { formatAmount as fmtNum } from '../utils/currency.js';
 
 /** Dos importes que tienen que ser iguales (un centavo). */
@@ -147,7 +148,7 @@ export const NECESIDADES_ENTREGABLES = {
       { tabla: 'normas', falta: p => !p.tablas.normas?.length,
         sinElla: 'no sabe qué conceptos son un total: una novedad que se paga a través de un concepto que no se guarda puede salir como no liquidada' },
     ],
-    pide: [], archivos: [],
+    pide: [], archivos: [], enAxton: NECESIDADES_CARGADO.m4p_novedades,
   },
   // 11: sin fases_alta compara los valores de todas las fases de alta.
   m4p_forzados: {
@@ -156,12 +157,12 @@ export const NECESIDADES_ENTREGABLES = {
       { tabla: 'fases_alta', falta: p => !p.tablas.fases_alta,
         sinElla: 'no sabe cuál es la fase de alta vigente: compara también los valores cargados en fases de alta viejas (reingresos)' },
     ],
-    pide: [], archivos: [],
+    pide: [], archivos: [], enAxton: NECESIDADES_CARGADO.m4p_forzados,
   },
   // 22: el neto es el 9000 o el concepto del parámetro neto_por_concepto.
   m4p_desglosada: {
     tablas: ['acumulado_largo', 'conceptos', 'contab_desg'], meses: 1, anclas: ['neto'], tambienLee: ['hist_empresas', 'hist_empresas_base'],
-    opcionales: [], pide: ['neto'], archivos: [],
+    opcionales: [], pide: ['neto'], archivos: [], enAxton: NECESIDADES_CARGADO.m4p_desglosada,
   },
 };
 

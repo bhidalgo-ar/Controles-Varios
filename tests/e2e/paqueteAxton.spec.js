@@ -75,8 +75,9 @@ test('se sueltan los reportes, se carga el tope, corre y se vuelve con todo carg
   await expect(aportes).not.toContainText('Falta el tope');
   // Lo que se arregla subiendo un reporte va aparte de lo que todavía no corre con ninguno.
   await expect(page.locator('.js-grupo[data-estado="no_puede"] summary')).toContainText('No alcanza con lo que subiste');
+  await expect(page.locator('.js-grupo[data-estado="no_puede"] .paq-ctrl', { hasText: 'Novedades cargadas' })).toContainText('Consulta de novedades');
   await expect(page.locator('.js-grupo[data-estado="todavia"] summary')).toContainText('Todavía no corren con Axton');
-  await expect(page.locator('.js-grupo[data-estado="todavia"] .paq-ctrl', { hasText: 'Novedades cargadas' })).toHaveCount(1);
+  await expect(page.locator('.js-grupo[data-estado="todavia"] .paq-ctrl', { hasText: 'Ausentismo' })).toHaveCount(1);
   await expect(page.locator('.js-pie')).toContainText('todavía no corren con Axton');
 
   await correr(page);

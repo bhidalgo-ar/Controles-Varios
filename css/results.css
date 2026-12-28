@@ -2063,8 +2063,8 @@ button.rva-drill:focus-visible { color: var(--celeste); text-decoration-style: s
 .casos__tabla .liq__dif { font-weight: var(--fw-bold); }
 .casos__tabla :is(th, td):first-child { padding-left: 0; }
 .casos__celda-resp { width: 220px; }
-.casos__legajo { padding: 2px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
-.casos__num { display: inline-block; min-width: 44px; font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; color: var(--celeste-deeper); text-decoration: underline; text-underline-offset: 3px; }
+.casos__legajo { display: flex; align-items: baseline; gap: var(--sp-2); padding: 2px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.casos__num { flex: none; min-width: 44px; font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; color: var(--celeste-deeper); text-decoration: underline; text-underline-offset: 3px; }
 .casos__cuenta > td { padding: var(--sp-2) 0 var(--sp-4) !important; }
 .casos__cuenta .liq { max-width: 760px; }
 .casos__como { max-width: 760px; margin-top: var(--sp-2) !important; font-size: 13px; line-height: 1.5; color: var(--t2); }

@@ -6744,3 +6744,17 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 - **Aportes con tope sin el Reporte de Legajos:** a todos se les pone el tope del SAC del semestre entero. Puede no ver un tope de más en quien entró o salió en el semestre, y lo dice. No se deduce quién es pasante.
 - **Vacaciones:** si el 2250 del cliente se llama «plus», no corre. El número es el mismo en todos los clientes y el concepto no.
 - **Dos grupos en la pantalla:** lo que se arregla con otro archivo va aparte de lo que la app todavía no lee (`TODAVIA_NO_AXTON`). Un control nuevo que no se pueda correr tiene que caer en uno de los dos.
+
+## D-225 — En Axton, lo cargado se compara contra el mismo concepto del recibo
+
+**Fecha:** 28/12/2026 · **Pidió:** Guille («aprendé a leerlos entonces»); cómo se compara, Claude. Completa D-178 y D-224.
+
+- **Por qué es otra cuenta que en Meta4:** en Meta4 la novedad y lo que se paga son conceptos distintos, unidos por una fórmula que viene en el paquete. En Axton llevan el mismo número. Se compara directo y se ve también el valor, no sólo si se liquidó.
+- **Coincide si lo cargado está en un recibo o en la suma del mes,** en cantidad o en importe. Así pasa el que cobra por quincena.
+- **Un concepto que no coincide en ningún legajo, con tres o más,** no son tantos errores: el sistema lo calcula con otros datos. Sale un aviso del concepto. Con uno o dos legajos no alcanza para decirlo y se marca cada uno.
+- **Los conceptos 800 y tres cifras son virtuales:** no salen en el recibo. No se comparan y se nombran en las notas.
+- **Si el Tabulado deja conceptos afuera** y no vino el Totales, lo que no está en el Tabulado queda sin comparar. No se marca como no liquidado.
+- **El Reporte de Conceptos no tiene mes:** trae lo que está fijo el día que se baja. Se dice en las notas.
+- **La cuenta de sueldos a pagar no se escribe en la configuración:** es la que recibe los haberes por el haber y las retenciones por el debe. La app la nombra en las notas para que se pueda desmentir.
+- **Ausentismo y Ausencias de la planilla siguen esperando** el Reporte de Licencias: no hay ninguno para mirar y no se adivina qué trae. Aumento sin retroactivo tampoco corre: ningún reporte leído dice el valor anterior ni desde cuándo cambió.
+- **La planilla de novedades de cada cliente** es otra cosa: cada una tiene su forma y no entra sola. Falta decidir cómo se le enseña una nueva a la app.

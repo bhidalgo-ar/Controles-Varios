@@ -129,6 +129,8 @@ async function filesFromDrop(dataTransfer) {
 const TOPES_CONFIG = 'topesAportes';
 /** Los reportes de Ganancias de Axton. */
 const DE_GANANCIAS = ['conceptosGanancias', 'acumuladores', 'controlGanancias', 'formulario572'];
+/** Lo cargado y lo contabilizado en Axton (D-225). */
+const DE_LO_CARGADO = ['novedades', 'conceptosFijos', 'asiento'];
 const ES_EXCEL = /\.(xlsx|xlsm|xls)$/i;
 
 /** @param {{ sistema?: 'meta4'|'axton' }} [opciones] de qué sistema es el paquete */
@@ -284,7 +286,7 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
     const empresas = empresasDe(leidos);
     const datos = [
       empresas.length ? empresas.join(' y ') : `Los reportes no dicen de qué empresa son: fijate que sean de ${client.name}`,
-      ...['tabulado', 'totales', 'legajos', ...DE_GANANCIAS].filter(cuantos).map(rep => `${REPORTES_AXTON[rep].replace(/ \(.*/, '')}: ${cuantos(rep)}`),
+      ...['tabulado', 'totales', 'legajos', ...DE_LO_CARGADO, ...DE_GANANCIAS].filter(cuantos).map(rep => `${REPORTES_AXTON[rep].replace(/ \(.*/, '')}: ${cuantos(rep)}`),
     ];
     const noEntraron = state.reportes.filter(r => !leidos.some(l => l.archivo === r.nombre));
     const abierto = state.abiertos.has('tablas');
@@ -301,18 +303,18 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
   function htmlMesesAxton() {
     const { leidos } = state.carga;
     const archivo = (rep, mes) => { const l = leidos.find(x => x.reporte === rep && x.period === mes); return l ? `${esc(l.archivo)} ${botonQuitar(l.archivo)}` : '<span class="text-muted">no vino</span>'; };
-    const meses = [...new Set(leidos.filter(l => l.reporte !== 'legajos' && !DE_GANANCIAS.includes(l.reporte)).map(l => l.period))].sort().reverse();
+    const meses = [...new Set(leidos.filter(l => ['tabulado', 'totales'].includes(l.reporte)).map(l => l.period))].sort().reverse();
     const filas = meses.map(mes => {
       const m = state.armado.meses.find(x => x.period === mes);
       return `<tr><td>${esc(periodToLabel(mes))}</td><td>${archivo('tabulado', mes)}</td><td>${archivo('totales', mes)}</td>
         <td>${m ? `${fmtInt(m.legajos)} legajos, ${fmtInt(m.recibos)} recibos` : 'no entra'}</td><td>${m ? formatAmount(m.neto) : ''}</td></tr>`;
     }).join('');
     const fichas = leidos.filter(l => l.reporte === 'legajos');
-    const ganancias = leidos.filter(l => DE_GANANCIAS.includes(l.reporte));
+    const otros = [['Del mes', DE_LO_CARGADO], ['De Ganancias', DE_GANANCIAS]].map(([que, reps]) => [que, leidos.filter(l => reps.includes(l.reporte))]).filter(([, ls]) => ls.length);
     return `<table><thead><tr><th scope="col">Mes</th><th scope="col">Tabulado</th><th scope="col">Totales de Concepto</th><th scope="col">Cuántos</th><th scope="col">Neto del Tabulado</th></tr></thead>
         <tbody>${filas}</tbody></table>
       ${fichas.length ? `<p class="form-hint">Reporte de Legajos: ${fichas.map(l => `${esc(l.archivo)}, ${fmtInt(l.filas)} filas ${botonQuitar(l.archivo)}`).join('; ')}</p>` : ''}
-      ${ganancias.length ? `<p class="form-hint">De Ganancias: ${ganancias.map(l => `${esc(REPORTES_AXTON[l.reporte])}${l.period ? ` de ${esc(periodToLabel(l.period))}` : ''}, ${esc(l.archivo)}, ${fmtInt(l.filas)} filas ${botonQuitar(l.archivo)}`).join('; ')}</p>` : ''}`;
+      ${otros.map(([que, ls]) => `<p class="form-hint">${que}: ${ls.map(l => `${esc(REPORTES_AXTON[l.reporte])}${l.period ? ` de ${esc(periodToLabel(l.period))}` : ''}, ${esc(l.archivo)}, ${fmtInt(l.filas)} filas ${botonQuitar(l.archivo)}`).join('; ')}</p>`).join('')}`;
   }
 
   /** Axton: el tope de aportes del mes. Ningún reporte lo trae. */
@@ -620,7 +622,7 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
           <div class="paq-zona__txt file-drop__text">
             ${AXTON ? `<strong>${c ? 'Sumá más reportes' : 'Soltá acá los reportes que bajaste de Axton'}</strong> <span>${c
                 ? 'Se agregan a los que ya están. Uno con el mismo nombre reemplaza al anterior.'
-                : 'De cada mes, el Tabulado y el Totales de Concepto (Listado Tabular); del mes que controlás, también el Reporte de Legajos, el Listado de Acreditación y, para Ganancias, el Reporte de Acumuladores, el de conceptos ganancias, el Control de Ganancias, la Consulta Formulario 572 y el ZIP de ARCA. Sueltos o en un ZIP: se reconocen por lo que traen, no por el nombre. Se leen en tu navegador y no se guardan, sólo los resultados.'}</span>`
+                : 'De cada mes, el Tabulado y el Totales de Concepto (Listado Tabular). Del mes que controlás, sumá los que tengas: legajos, acreditación, novedades, conceptos fijos, asiento y los de Ganancias. Sueltos o en un ZIP: se reconocen por lo que traen, no por el nombre. Se leen en tu navegador y no se guardan, sólo los resultados.'}</span>`
               : c ? `<strong>${esc(c.carpeta || 'Paquete cargado')}</strong> <span>${Object.keys(c.tablas).length} tablas. Soltá acá cualquier otro archivo del mes, u otra carpeta para reemplazar el paquete.</span>`
               : '<strong>Soltá acá todo lo del mes</strong> <span>La carpeta del paquete (la de «Controles automáticos») o su ZIP, la planilla del cliente, el archivo del banco y el ZIP de ARCA, juntos o de a uno. Se leen en tu navegador y no se guardan, sólo los resultados.</span>'}
           </div>

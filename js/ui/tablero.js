@@ -162,7 +162,9 @@ export function montarTablero(host, { controles, avisosDeArchivos, onDetalle, on
     const { dudosos } = datosDe(c), bien = total - n - dudosos, generales = c.items.filter(i => i.tipo === 'aparte').length;
     const partes = [n && `${ent(n)} para mirar`, dudosos && `${ent(dudosos)} con un aviso o sin poder comparar`, bien && `${ent(bien)} que ${bien === 1 ? 'dio' : 'dieron'} bien`].filter(Boolean);
     const como = n || dudosos ? partes.join(', ').replace(/, (?=[^,]*$)/, ' y ') : total === 1 ? 'dio bien' : `${c.unidad.fem ? 'todas' : 'todos'} dieron bien`;
-    return `Se ${total === 1 ? 'miró' : 'miraron'} ${cuantos(c, total)}: ${como}.${
+    // Con dos novedades, un legajo son dos renglones: sin decirlo, los números de las pestañas parecen no cerrar.
+    const varios = datosDe(c).filas.filter(x => x.grupo === 'bien').length > bien ? ` ${c.unidad.fem ? 'Una' : 'Un'} ${c.unidad.one} puede tener más de un renglón.` : '';
+    return `Se ${total === 1 ? 'miró' : 'miraron'} ${cuantos(c, total)}: ${como}.${varios}${
       generales ? ` Además hay ${plural(generales, 'cosa', 'cosas')} para mirar que no ${generales === 1 ? 'es' : 'son'} de un ${c.unidad.one}.` : ''}`;
   }
 

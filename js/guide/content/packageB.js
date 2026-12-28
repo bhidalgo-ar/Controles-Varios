@@ -76,10 +76,10 @@ export const GUIDE_PACKAGE_B = {
   m4p_novedades: {
     crosses: {
       sentence: 'Busca cada novedad cargada para el mes en lo que se liquidó, y marca las que no salieron en ningún concepto.',
-      a: { name: 'Novedades cargadas en Meta4', detail: 'Con vigencia en el mes y valor distinto de cero' },
+      a: { name: 'Novedades cargadas', detail: 'Las del mes con valor distinto de cero. En Axton, la Consulta de novedades' },
       b: { name: 'Lo liquidado', detail: 'Todas las pagas del mes, sumadas por legajo' },
       key: 'Legajo y novedad',
-      compares: ['Si la novedad se liquidó', 'Novedad en un legajo sin paga'],
+      compares: ['Si la novedad se liquidó', 'El valor (sólo con Axton)', 'Novedad en un legajo sin paga'],
       output: null,
     },
     screens: [null, 'result'],
@@ -100,17 +100,18 @@ export const GUIDE_PACKAGE_B = {
       'Si la observación dice que el legajo no tiene ninguna paga en el mes, fijate si quedó afuera de la liquidación o si la novedad se cargó a otra persona.',
     ],
     limits: [
-      'Controla que la novedad se liquidó, no por cuánto: 10 horas cargadas y 1 hora pagada pasan como liquidadas.',
-      'Alcanza con que uno de los conceptos que usan la novedad tenga importe. Si ese concepto se pagó por otro motivo, la falta no se ve.',
-      'Las novedades que ninguna fórmula usa y que no se guardan en lo liquidado no se pueden controlar: se listan en las notas, no se marcan.',
-      'Sin las fórmulas en el paquete no corre: hay que volver a pedir la extracción.',
+      'Con Meta4 controla que la novedad se liquidó, no por cuánto: 10 horas cargadas y 1 hora pagada pasan como liquidadas. Con Axton compara también la cantidad o el importe.',
+      'Con Meta4, alcanza con que uno de los conceptos que usan la novedad tenga importe. Si ese concepto se pagó por otro motivo, la falta no se ve.',
+      'Con Meta4, las novedades que ninguna fórmula usa y que no se guardan en lo liquidado no se pueden controlar: se listan en las notas, no se marcan.',
+      'Con Axton, si nadie cobró una novedad con el valor cargado (tres legajos o más), sale un aviso del concepto: el sistema la calcula con otros datos.',
+      'Con Meta4, sin las fórmulas en el paquete no corre: hay que volver a pedir la extracción.',
     ],
   },
 
   m4p_forzados: {
     crosses: {
-      sentence: 'Compara el valor cargado a mano en la fase de alta, casi siempre el sueldo, contra lo que salió en cada paga del mes.',
-      a: { name: 'Valor cargado en la fase de alta', detail: 'El de la fase de alta vigente del legajo' },
+      sentence: 'Compara el valor que está fijo en cada legajo, casi siempre el sueldo, contra lo que salió en cada paga del mes.',
+      a: { name: 'Valor fijo del legajo', detail: 'En Meta4, el de la fase de alta. En Axton, el Reporte de Conceptos' },
       b: { name: 'Lo liquidado, paga por paga', detail: 'El mismo concepto en cada paga del mes, sin retroactivos' },
       key: 'Legajo y concepto',
       compares: ['Valor cargado contra cada paga', 'Valor cargado que no se usa', 'Valor vacío o ilegible'],
@@ -134,11 +135,11 @@ export const GUIDE_PACKAGE_B = {
       'Los avisos por concepto (un valor que no se usa) se ven en el filtro "Todos", con el legajo vacío, o en Resumen. La Observación lista los legajos desde el cargado hace más tiempo: puede ser un dato viejo o un pago que falta.',
     ],
     limits: [
-      'No hay columna de diferencia: el control pide que al menos una paga tenga el valor exacto, al centavo. Si una sola lo tiene, el legajo pasa aunque las otras no.',
-      'Mira el valor cargado en la fase de alta. No controla las novedades permanentes ni las fórmulas forzadas.',
+      'El control pide que al menos una paga tenga el valor exacto, al centavo, y no suma las quincenas. Si una sola lo tiene, el legajo pasa aunque las otras no.',
+      'Con Meta4 mira el valor cargado en la fase de alta. No controla las novedades permanentes ni las fórmulas forzadas.',
+      'Con Axton, el Reporte de Conceptos trae lo que está fijo el día que se baja: si algo se cambió después de liquidar, sale distinto.',
       'Un valor cargado que no se usa no suma legajos para revisar, pero no deja el control en verde: queda en amarillo como mínimo.',
-      'Con dos quincenas no compara la suma del mes: cada paga se mira por separado.',
-      'Si Meta4 calcula el concepto con otros y el valor cargado no coincide en ningún legajo (tres o más, cargados desde antes del mes), sale un solo aviso con el concepto y no una marca por legajo.',
+      'Si el sistema calcula el concepto con otros datos y el valor cargado no coincide en ningún legajo (tres o más), sale un solo aviso con el concepto y no una marca por legajo.',
     ],
   },
 
@@ -351,9 +352,9 @@ export const GUIDE_PACKAGE_B = {
 
   m4p_desglosada: {
     crosses: {
-      sentence: 'Controla que cada paga de la contabilidad desglosada balancee, y que su línea del neto sea igual al neto liquidado.',
-      a: { name: 'Contabilidad desglosada', detail: 'La que guarda Meta4, con fecha de pago en el mes' },
-      b: { name: 'Neto liquidado', detail: 'El de cada legajo en esa misma fecha de pago' },
+      sentence: 'Controla que la contabilidad de la liquidación balancee, y que el neto que quedó a pagar sea igual al neto liquidado.',
+      a: { name: 'Contabilidad desglosada', detail: 'La que guarda Meta4, o el Asiento de Sueldos de Axton' },
+      b: { name: 'Neto liquidado', detail: 'El de cada legajo en esa misma fecha de pago. En Axton, el del mes' },
       key: 'Legajo y fecha de pago',
       compares: ['Debe igual a haber, por paga', 'Línea del neto, por legajo', 'Pagas que no se contabilizaron', 'Contabilizado y no liquidado'],
       output: null,
@@ -378,9 +379,9 @@ export const GUIDE_PACKAGE_B = {
       'Si los legajos de una empresa salen todos con diferencia, revisá en "Parámetros del cliente" si el neto se paga por otro concepto.',
     ],
     limits: [
-      'No lee el asiento que se le entrega al cliente: controla sólo la desglosada que guarda Meta4.',
-      'El signo cambia según la fila: en un legajo es desglosada menos liquidado, y en una paga que no balancea es debe menos haber.',
-      'Una sola paga que no balancea por más de un peso pone el control en rojo, aunque ningún legajo tenga diferencia.',
+      'Con Meta4 no lee el asiento que se le entrega al cliente: controla sólo la desglosada que guarda la base.',
+      'Con Axton se compara el mes entero, porque el asiento no trae la fecha de pago. Lo que se le debe a cada legajo sale de la cuenta de sueldos a pagar, que la app reconoce sola y nombra en las notas.',
+      'Una sola paga que no balancea por más de un peso pone el control en rojo, aunque ningún legajo tenga diferencia. En esa fila la diferencia es debe menos haber; en un legajo, desglosada menos liquidado.',
       'En la línea del neto se tolera un centavo. No mira en qué cuenta ni en qué centro de costo cayó cada concepto. Las líneas sin legajo se cuentan aparte y no cambian el color.',
       'Un legajo contabilizado sin ninguna paga en el paquete sale para revisar: puede ser una paga que se anuló después de contabilizar. Quien se comprueba que es de otra empresa de la base queda afuera.',
     ],

@@ -7,6 +7,19 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(axton): tres controles más, con las novedades, los conceptos fijos y el asiento — 2026-12-28
+
+La app lee tres reportes de Axton que antes no reconocía (D-225).
+
+- **Novedades cargadas contra liquidadas,** con la Consulta de novedades: marca la que se cargó y no salió en ningún recibo, y la que salió
+  con otra cantidad u otro importe. Si Axton la tiene como no procesada, lo dice.
+- **Valores forzados y permanentes,** con el Reporte de Conceptos: compara lo que está fijo en cada legajo contra lo que se le liquidó.
+- **Contabilidad desglosada,** con el Asiento de Sueldos que trae el detalle por concepto: que el debe y el haber den igual, y que lo que
+  quedó a pagar a cada uno sea su neto. Cuando no lo es, dice qué concepto falta o sobra en el asiento.
+- **Un concepto que no coincide en nadie** sale una sola vez, como aviso: el sistema lo calcula con otros datos.
+- **Si se sube el asiento sin el detalle por concepto,** la app lo reconoce y dice cómo bajarlo.
+- **En «Controles»,** un nombre largo baja debajo del nombre y no del número. Si un legajo tiene más de un renglón, se aclara.
+
 ### feat(axton): Datos bancarios y Aportes con tope corren con menos archivos — 2026-12-28
 
 Salió de correr el paquete de Geopagos 12/2026, que decía «21 no se pueden» sin separar por qué (D-224).

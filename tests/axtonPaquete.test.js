@@ -366,7 +366,7 @@ assert('lo que el control ya declaraba que no mira no se pierde ni se repite', d
   assert('con un Tabulado de importes solos, Vacaciones pide las cantidades y no el concepto', /cuenta días.*10\/2026 y 11\/2026.*cantidades/.test(importes.motivos.join()) && !importes.todavia, importes);
   assert('…con las cantidades corre', ['listo', 'listo_con_menos'].includes(dosMesesCon({}).estado), dosMesesCon({}));
   assert('…y si el 2250 del cliente es otra cosa, no cuenta esos días', /«Plus vacacional 2026»/.test(dosMesesCon({}, true).motivos.join()), dosMesesCon({}, true));
-  assert('lo que no corre con ningún reporte se distingue de lo que espera uno', evaluar(armado, 'm4p_novedades').todavia === true && !evaluar(armado, 'm4p_netos').todavia);
+  assert('lo que no corre con ningún reporte se distingue de lo que espera uno', evaluar(armado, 'm4p_ausentismo').todavia === true && !evaluar(armado, 'm4p_netos').todavia);
 }
 
 // ── Los controles de D-180 con los reportes de Axton ────────────────────────
@@ -394,7 +394,7 @@ assert('lo que el control ya declaraba que no mira no se pierde ni se repite', d
   assert('si el Tabulado trae el banco y el CBU vacíos para todos, es un aviso solo y no una alerta por legajo (D-201)', vacias.filas.length === 1 && vacias.filas[0].aviso && !vacias.filas[0].alerta
     && /^3 de 3 legajos sin banco ni CBU/.test(vacias.filas[0].obs) && vacias.fueraDeLegajo.length === 1 && vacias.conteos.alertas === 0, vacias);
   assert('…y si le falta a uno, se marca ese legajo', falta1.filas.some(f => f.legajo === '2' && f.alerta && f.obs === 'Sin dato de pago vigente') && falta1.fueraDeLegajo.length === 0, falta1.filas);
-  assert('el SAC recalculado y el aumento sin retroactivo dicen por qué no corren', /base del SAC/.test(evaluar(a, 'm4p_sac').motivos.join()) && /Reporte de Conceptos/.test(evaluar(a, 'm4p_aumento_sin_retro').motivos.join()) && !a.noCorren.m4p_concepto_falta, a.noCorren);
+  assert('el SAC recalculado y el aumento sin retroactivo dicen por qué no corren', /base del SAC/.test(evaluar(a, 'm4p_sac').motivos.join()) && /valor anterior/.test(evaluar(a, 'm4p_aumento_sin_retro').motivos.join()) && !a.noCorren.m4p_concepto_falta, a.noCorren);
   assert('Concepto que falta no corre si del mes vino sólo un Tabulado al que le faltan haberes', /sólo el Tabulado/.test(armar(carpetaDe('2026-11')).a.noCorren.m4p_concepto_falta || ''));
 }
 
