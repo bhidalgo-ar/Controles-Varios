@@ -751,6 +751,6 @@ export const COLUMNAS_ENTREGABLES = {
     texto('pago', 'Fecha de pago', 'Paga', { close: true }),
     importe('netoDesglosada', 'Neto en la desglosada', 'Neto', { sub: 'haber − debe' }),
     importe('netoLiquidado', 'Neto liquidado', 'Neto'),
-    importe('diferencia', 'Diferencia', 'Neto', { close: true, resta: ['netoDesglosada', 'netoLiquidado'] }),
+    importe('diferencia', 'Diferencia', 'Neto', { close: true }),
     obs, sug],
 };

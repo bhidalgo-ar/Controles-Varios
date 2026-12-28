@@ -8,6 +8,7 @@
 /* global Dexie */
 
 import { DEFAULT_LEGAJO_KEY_MODE, isValidLegajoKeyMode } from './utils/legajo.js';
+import { normalizarForma } from './controls/formaDeVer.js';
 import { normalizeTolerance } from './controls/tolerance.js';
 import { conAceptados, heredarAceptados } from './controls/aceptados.js';
 import { escritorDeRespaldo, FORMATO_RESPALDO, leerRespaldo } from './utils/respaldo.js';
@@ -311,6 +312,8 @@ export async function createClient(name, notes = '', extra = {}) {
     // Cómo nombra a este cliente el paquete de extracción de Meta4 si no es su
     // código (D2 de specs/importador-paquete-meta4.md). Vacío = el código.
     meta4Clave: String(extra.meta4Clave || '').trim(),
+    // Con qué vista arrancan los resultados de este cliente (D-221).
+    vistaResultados: normalizarForma(extra.vistaResultados),
     createdAt: now,
     updatedAt: now,
   });

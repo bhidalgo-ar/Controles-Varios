@@ -17,6 +17,8 @@ export const OPCIONES = [
 ];
 /** Lo que se dejó para después no está resuelto. */
 const PENDIENTE = 'despues';
+/** Un ítem de la revisión que se respondió legajo por legajo, con más de una respuesta. */
+export const VARIAS = 'varias';
 export const etiquetaDe = (opcion) => OPCIONES.find(o => o.id === opcion)?.label ?? '';
 
 /** Resumen corto de un texto (cyrb53). Alcanza para distinguir las diferencias de un mismo legajo entre sí. */
@@ -99,7 +101,8 @@ const porDiferencia = (decisiones) => new Map((decisiones || []).flatMap(d => d.
 
 /**
  * Lo decidido sobre cada ítem de la cola: `null` si falta alguna de sus diferencias, o si quedaron con respuestas
- * distintas (pasa cuando se agrupan de otra forma que cuando se decidió).
+ * distintas (pasa cuando se agrupan de otra forma que cuando se decidió). Si fueron distintas a propósito, porque se
+ * respondió legajo por legajo desde el Detalle, está decidido: `opcion` es `VARIAS`, o la pendiente si alguna lo es.
  *
  * @returns {Map<string, {opcion:string, nota:string, at:string}|null>}
  */
@@ -107,10 +110,16 @@ export function decidido(cola, decisiones) {
   const por = porDiferencia(decisiones);
   return new Map(cola.map(i => {
     const ds = unicos(i.claves.map(k => por.get(`${i.controlId}|${k}`) ?? null));
-    const una = ds.every(d => d && d.opcion === ds[0].opcion && d.nota === ds[0].nota) ? ds[0] : null;
+    const una = ds.every(d => d && d.opcion === ds[0].opcion && d.nota === ds[0].nota) ? ds[0]
+      : ds.every(Boolean) && ds.some(d => d.fila) ? { opcion: opcionDeVarias(ds), nota: '', at: ds.map(d => d.at || '').sort().at(-1) } : null;
     return [i.id, una && { opcion: una.opcion, nota: una.nota, at: una.at }];
   }));
 }
+
+const opcionDeVarias = (ds) => {
+  const ops = unicos(ds.map(d => d.opcion));
+  return ops.length === 1 ? ops[0] : ops.includes(PENDIENTE) ? PENDIENTE : VARIAS;
+};
 
 /**
  * Cuánto falta. Un legajo está resuelto en un control cuando no le queda ninguna diferencia sin responder.
@@ -159,6 +168,53 @@ export function conDecision(decisiones, item, opcion, nota = '', at = new Date()
 export const conDecisiones = (decisiones, items, opcion, notaDe, at = new Date().toISOString()) =>
   items.reduce((ds, i) => conDecision(ds, i, opcion, notaDe(i), at), decisiones || []);
 
+// ── Responder desde el Detalle (D-221) ───────────────────────────────────────
+//
+// La respuesta de una categoría vale para todos sus casos, menos para los que ya tienen la suya: `grupo` marca las que se
+// dieron de una vez, y son las únicas que otra respuesta de la categoría cambia.
+
+/** `{ opcion, grupo }` de cada clave respondida de un control. */
+const respuestasDe = (decisiones, controlId) =>
+  new Map((decisiones || []).filter(d => d.controlId === controlId).flatMap(d => d.claves.map(k => [k, d])));
+
+/** La respuesta de una fila: la opción, si todas sus diferencias tienen la misma; si no, `''`. */
+export function respuestaDeFila(decisiones, controlId, claves) {
+  const por = respuestasDe(decisiones, controlId);
+  const [una, ...resto] = unicos(claves.map(k => por.get(k)?.opcion ?? ''));
+  return una && !resto.length ? una : '';
+}
+
+/** Lo respondido para una categoría entera: `opcion` es la que se dio de una vez; `propias`, cuántas filas tienen la suya. */
+export function respuestaDeCategoria(decisiones, controlId, filasDeClaves) {
+  const por = respuestasDe(decisiones, controlId);
+  const conPropia = (claves) => claves.some(k => por.has(k) && !por.get(k).grupo);
+  const enGrupo = unicos(filasDeClaves.filter(c => !conPropia(c)).flat().map(k => por.get(k)?.opcion ?? ''));
+  return { opcion: enGrupo.length === 1 ? enGrupo[0] : '', propias: filasDeClaves.filter(conPropia).length };
+}
+
+/** Responde una categoría (`opcion` vacía la saca). Las filas con su propia respuesta quedan como estaban. */
+export function conRespuestaDeCategoria(decisiones, controlId, filasDeClaves, opcion, at = new Date().toISOString()) {
+  const por = respuestasDe(decisiones, controlId);
+  const claves = unicos(filasDeClaves.flat()).filter(k => !por.has(k) || por.get(k).grupo);
+  if (!claves.length) return decisiones || [];
+  const out = conDecision(decisiones, { controlId, claves }, opcion || null, '', at);
+  return opcion ? [...out.slice(0, -1), { ...out.at(-1), grupo: true }] : out;
+}
+
+/** Responde una sola fila. La nota que alguien haya escrito en el modo revisión no se pierde al cambiar la respuesta. */
+export function conRespuestaDeFila(decisiones, controlId, claves, opcion, at = new Date().toISOString()) {
+  const nota = respuestasDe(decisiones, controlId).get(claves[0])?.nota || '';
+  const out = conDecision(decisiones, { controlId, claves }, opcion || null, nota, at);
+  return opcion ? [...out.slice(0, -1), { ...out.at(-1), fila: true }] : out;
+}
+
+/** Vuelve a poner lo que un ítem tenía respondido en otra lista, sin tocar el resto: es el «Deshacer» del modo revisión. */
+export function conLoDeAntes(decisiones, item, antes) {
+  const mias = new Set(item.claves);
+  return [...conDecision(decisiones, item, null), ...(antes || []).filter(d => d.controlId === item.controlId)
+    .map(d => ({ ...d, claves: d.claves.filter(k => mias.has(k)) })).filter(d => d.claves.length)];
+}
+
 /** Hasta acá un aviso se lee como título. */
 const TITULO_MAX = 70;
 /**
@@ -173,17 +229,27 @@ export function tituloCorto(texto, control = '') {
   return corto.charAt(0).toUpperCase() + corto.slice(1);
 }
 
-/** Las que se exportan: una fila por ítem decidido, sin el nombre del empleado. */
+/** Las que se exportan: una fila por ítem decidido y por respuesta distinta, sin el nombre del empleado. */
 export function filasDeDecisiones(cola, decisiones) {
   const estado = decidido(cola, decisiones);
-  return cola.filter(i => estado.get(i.id)).map(i => ({
+  const por = porDiferencia(decisiones);
+  const fila = (i, casos, unidades, d) => ({
     control: i.control,
     que: i.quien ?? i.titulo,
-    conceptos: unicos(i.casos.map(c => c.concepto).filter(Boolean)).join(', '),
-    unidades: i.tipo === 'aparte' ? null : i.unidades.length,
+    conceptos: unicos(casos.map(c => c.concepto).filter(Boolean)).join(', '),
+    unidades: i.tipo === 'aparte' ? null : unidades,
     unit: i.unit,
-    decision: etiquetaDe(estado.get(i.id).opcion),
-    nota: estado.get(i.id).nota,
-    at: estado.get(i.id).at,
-  }));
+    decision: etiquetaDe(d.opcion),
+    nota: d.nota,
+    at: d.at,
+  });
+  return cola.filter(i => estado.get(i.id)).flatMap(i => {
+    const e = estado.get(i.id), grupos = new Map();
+    for (const c of i.casos) {
+      const d = por.get(`${i.controlId}|${claveDeCaso(c)}`), k = `${d?.opcion}|${d?.nota}`;
+      grupos.set(k, { d, casos: [...(grupos.get(k)?.casos || []), c] });
+    }
+    return grupos.size < 2 ? [fila(i, i.casos, i.unidades.length, e)]
+      : [...grupos.values()].map(({ d, casos }) => fila(i, casos, unicos(casos.map(c => c.key)).length, d));
+  });
 }

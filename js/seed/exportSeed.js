@@ -11,6 +11,7 @@
 // la app no usa —complejidad, fecha de migración, notas— vuelve a salir igual.
 
 import { getClients, getInactiveClients, getControlConfigsForClient, getConfig } from '../db.js';
+import { normalizarForma } from '../controls/formaDeVer.js';
 import { normalizeTolerance } from '../controls/tolerance.js';
 import { DEFAULT_LEGAJO_KEY_MODE } from '../utils/legajo.js';
 import { dateSuffix } from '../utils/dates.js';
@@ -64,6 +65,7 @@ export async function buildSeedExport(updatedBy = 'admin') {
     // Cómo nombra a este cliente el paquete de extracción de Meta4 cuando no es
     // su código (specs/importador-paquete-meta4.md, D2).
     meta4Clave:   c.meta4Clave || '',
+    vistaResultados: normalizarForma(c.vistaResultados),
     active:       publicado(c)?.active ?? true,
     attributes:   { ...publicado(c)?.attributes, ...c.attributes },
   }));

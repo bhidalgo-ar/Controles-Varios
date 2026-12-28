@@ -59,11 +59,12 @@ const CONTROLES = {
 
   m4p_vencimientos: {
     avisos: (r) => (r.pisoAmarillo || r.contratosAceptados ? [{ id: ID_CONTRATOS, alcance: 'cliente',
-      texto: 'Este cliente no tiene ningún contrato cargado en Meta4: no hay fechas de fin de contrato ni de prueba para mirar.' }] : []),
+      texto: r.sistema === 'axton' ? 'Los reportes de Axton no traen ningún contrato: no hay fechas de fin de contrato ni de prueba para mirar.'
+        : 'Este cliente no tiene ningún contrato cargado en Meta4: no hay fechas de fin de contrato ni de prueba para mirar.' }] : []),
     aplicar(r, marcas) {
       const marca = marcas.get(ID_CONTRATOS);
       return { ...r, pisoAmarillo: false, contratosAceptados: marca, sinMirar: (r.sinMirar || []).filter(t => !t.startsWith(FALTAN_CONTRATOS)),
-        notasAceptadas: [`Sin ningún contrato cargado en Meta4. ${textoAceptado(marca)}`] };
+        notasAceptadas: [`${r.sistema === 'axton' ? 'Los reportes de Axton no traen contratos' : 'Sin ningún contrato cargado en Meta4'}. ${textoAceptado(marca)}`] };
     },
   },
 

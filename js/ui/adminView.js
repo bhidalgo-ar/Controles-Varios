@@ -27,6 +27,7 @@ import { cambiosSinPublicar, estadoDelCliente } from '../seed/cartera.js';
 import { leerBase, tryAutoLoadSeed, revisarSeedPublicado } from '../seed/importSeed.js';
 import { downloadBlob } from '../utils/exportData.js';
 import { showToast, showConfirm } from './toast.js';
+import { RESPONDO, VISTAS, normalizarForma } from '../controls/formaDeVer.js';
 import { CONTROL_REGISTRY } from '../controls/registry.js';
 import { PARAM_DEFS } from '../controls/meta4Parametros.js';
 import { scopeLabel, controlAppliesToClient } from '../controls/scope.js';
@@ -454,6 +455,8 @@ async function renderClientDetail(root, state) {
   ]);
   const configByControl = new Map(configs.map(c => [c.controlId, c]));
   const attrs = client.attributes || {};
+  const forma = normalizarForma(client.vistaResultados);
+  const opcionesDe = (ops, elegida) => Object.entries(ops).map(([k, t]) => `<option value="${k}"${k === elegida ? ' selected' : ''}>${esc(t)}</option>`).join('');
   const legajoKeyMode = isValidLegajoKeyMode(client.legajoKeyMode)
     ? client.legajoKeyMode
     : DEFAULT_LEGAJO_KEY_MODE;
@@ -519,6 +522,21 @@ async function renderClientDetail(root, state) {
         <p class="text-sm text-muted" style="margin:var(--sp-1) 0 0;">
           Se aplica a todos los controles y entregables de este cliente. Cambialo sólo si
           los archivos del cliente rellenan el legajo con ceros de forma distinta entre sí.
+        </p>
+      </div>
+      <div class="form-group" style="grid-column:1/-1;">
+        <label class="form-label" for="js-admin-vista">Cómo se ven los resultados</label>
+        <div style="display:flex;flex-wrap:wrap;gap:var(--sp-3);">
+          <label class="text-sm">Vista
+            <select class="form-input" id="js-admin-vista">${opcionesDe(VISTAS, forma.vista)}</select></label>
+          <label class="text-sm">Se responde
+            <select class="form-input" id="js-admin-respondo">${opcionesDe(RESPONDO, forma.respondo)}</select></label>
+          <label class="text-sm">En rojo si pasa el (% de los legajos)
+            <input type="number" class="form-input" id="js-admin-rojo" min="0" max="100" step="0.5" value="${esc(String(forma.rojoPct))}"></label>
+        </div>
+        <p class="text-sm text-muted" style="margin:var(--sp-1) 0 0;">
+          Con esto arranca todo el equipo en los controles del paquete de este cliente. Cada analista puede elegir
+          otra vista para sí, en su navegador. El porcentaje pinta las categorías de cada control; no cambia el color del control.
         </p>
       </div>
       <div class="form-group" style="grid-column:1/-1;">
@@ -605,6 +623,11 @@ async function renderClientDetail(root, state) {
         sourceSystem: container.querySelector('#js-admin-source-system').value,
         legajoKeyMode: container.querySelector('#js-admin-legajo-key').value,
         meta4Clave:   container.querySelector('#js-admin-meta4-clave').value.trim(),
+        vistaResultados: normalizarForma({
+          vista: container.querySelector('#js-admin-vista').value,
+          respondo: container.querySelector('#js-admin-respondo').value,
+          rojoPct: container.querySelector('#js-admin-rojo').value,
+        }),
         diffTolerance: normalizeTolerance(container.querySelector('#js-admin-diff-tolerance').value),
         team:         container.querySelector('#js-admin-team').value,
         consultant:   container.querySelector('#js-admin-consultant').value,

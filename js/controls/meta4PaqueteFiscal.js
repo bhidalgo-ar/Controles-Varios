@@ -42,7 +42,7 @@ import { RUBROS_SIRADIG, COLS_SIN_RUBRO, OTROS_EMPLEOS, NO_DEDUCIBLE_POR_ANIO, P
 import { legajosDudosos, textoVariasSociedades } from './meta4PaqueteSociedades.js';
 import { resumenStats, resumenPorLegajo } from './resumenStats.js';
 import { renderResumenDetalle, renderVerdict, renderTiles, renderIssues } from '../ui/resultBlocks.js';
-import { renderPlanillaPanel } from '../ui/planillaPanel.js';
+import { renderCasosDelPaquete } from '../ui/casosDelPaquete.js';
 import { renderExportMenu } from '../ui/exportMenu.js';
 import { downloadCsv, copyRowsToClipboard } from '../utils/exportData.js';
 import { formatAmount as fmtNum } from '../utils/currency.js';
@@ -1818,23 +1818,8 @@ function esc(str) {
 const SUGERENCIA = { explicado: 'Probablemente explicado', real: 'Probablemente real' };
 const cant = (v) => (v === null || v === undefined ? '—' : v.toLocaleString('es-AR', { maximumFractionDigits: 2 }));
 
-/** Qué cuenta el TOTAL de la planilla: legajos sólo si cada fila es uno distinto. Si no, casos. */
-export const unidadDeFilas = (filas) => (new Set(filas.map(f => f.legajo).filter(Boolean)).size === filas.length ? 'legajos' : 'casos');
-
 /** Encabezados del CSV y del copiado: el que se repite lleva adelante su banda («Jubilación: Retenido»). */
 export const encabezadosCsv = (columns) => columns.map(c => (c.band && columns.some(o => o !== c && o.label === c.label) ? `${c.band}: ${c.label}` : c.label));
-
-/**
- * Al pie, sólo si pasa: el TOTAL de «Diferencia» no es la resta de los totales de sus dos columnas (`resta`, que declara
- * cada control), porque hay filas sin alguno de los importes.
- */
-export function notaDeDiferencia(columns, filas) {
-  const suma = (key) => filas.reduce((s, f) => s + (f[key] ?? 0), 0);
-  const pasa = columns.some(({ key, resta, total }) => resta && total !== false
-    && filas.some(f => [key, ...resta].some(k => (f[k] ?? null) === null))
-    && !igual(suma(resta[0]) - suma(resta[1]), suma(key)));
-  return pasa ? ' El TOTAL de «Diferencia» suma las diferencias de cada fila. Hay filas sin los dos importes, así que no es la resta de los otros dos totales.' : '';
-}
 
 /** Columnas de la planilla y del CSV por control. También las usa el Excel de la corrida automática (D-152). */
 export function columnasFiscal(results) {
@@ -1851,7 +1836,7 @@ export function columnasFiscal(results) {
       num('tope', 'Tope de aportes', 'SAC', { close: true, total: false }),
       num('baseEsp', 'Base esperada', 'Base del SAC', { sub: 'menor entre SAC y tope × días / 360' }),
       num('baseM4', 'Base de Meta4', 'Base del SAC', { sub: 'SAC imponible' }),
-      num('dif', 'Diferencia', 'Base del SAC', { close: true, sub: results.conBaseMeta4 ? 'Meta4 − esperada' : 'aportes liquidados − esperados', ...(results.conBaseMeta4 ? { resta: ['baseM4', 'baseEsp'] } : {}) }),
+      num('dif', 'Diferencia', 'Base del SAC', { close: true, sub: results.conBaseMeta4 ? 'Meta4 − esperada' : 'aportes liquidados − esperados', ...(results.conBaseMeta4 ? {} : {}) }),
       obs, sug];
   }
   const texto = (key, label, band, extra = {}) => ({ key, label, band, cell: f => esc(f[key] ?? '—'), csv: f => f[key] ?? '', ...extra });
@@ -1878,8 +1863,8 @@ export function columnasFiscal(results) {
       { key: 'enMeta4', label: 'Cargas en Meta4', sub: 'importadas', band: 'Declarado', cell: f => esc(cant(f.enMeta4)), csv: f => cant(f.enMeta4) },
       { key: 'mesTope', label: 'Meses hasta', sub: 'mes de la fecha de pago de Ganancias', band: 'Declarado', close: true,
         cell: f => esc(meses(f)), csv: meses },
-      num('espC', 'Corresponde', 'Cónyuge', { sub: 'tabla de ARCA' }), num('compC', 'Computada', 'Cónyuge'), num('difC', 'Diferencia', 'Cónyuge', { close: true, resta: ['compC', 'espC'] }),
-      num('espH', 'Corresponde', 'Hijos', { sub: 'tabla de ARCA' }), num('compH', 'Computada', 'Hijos'), num('difH', 'Diferencia', 'Hijos', { close: true, resta: ['compH', 'espH'] }),
+      num('espC', 'Corresponde', 'Cónyuge', { sub: 'tabla de ARCA' }), num('compC', 'Computada', 'Cónyuge'), num('difC', 'Diferencia', 'Cónyuge', { close: true }),
+      num('espH', 'Corresponde', 'Hijos', { sub: 'tabla de ARCA' }), num('compH', 'Computada', 'Hijos'), num('difH', 'Diferencia', 'Hijos', { close: true }),
       obs];
   }
   return [
@@ -1894,6 +1879,8 @@ export function columnasFiscal(results) {
 const quien = (results, f) => (results.controlId === 'm4p_parametros_vigencia'
   ? `Sociedad ${f.sociedad}, concepto ${f.concepto}${f.nombre ? ` ${f.nombre}` : ''}`
   : f.legajo ? `Legajo ${f.legajo}` : f.quien || 'Sin legajo');
+
+const esParametros = (results) => results.controlId === 'm4p_parametros_vigencia';
 
 function renderResumenTab(panel, results) {
   const { evaluados, alertas, avisos, sinComparar } = results.conteos;
@@ -1936,25 +1923,12 @@ function renderResumenTab(panel, results) {
   if (items.length) renderIssues(panel, { heading: 'Por dónde empezar', items });
 }
 
-function renderPlanillaTab(panel, results) {
+function renderCasosTab(panel, results, contexto) {
   const columns = columnasFiscal(results);
   const headers = encabezadosCsv(columns);
   const rowsCsv = () => results.filas.map(f => columns.map(c => c.csv(f)));
   const u = UNIDAD[results.controlId];
-  const esParametros = results.controlId === 'm4p_parametros_vigencia';
-  renderPlanillaPanel(panel, {
-    rows: results.filas,
-    columns,
-    unitLabel: esParametros ? u.muchos : unidadDeFilas(results.filas),
-    estadoDe: f => (f.alerta ? 'conDif' : 'centavo'),
-    noAplica: {
-      margen: `este control marca o no marca un ${u.uno}: no tiene una tolerancia`,
-      sinComparar: `los ${u.muchos} sin dato salen como hallazgo, con su observación`,
-    },
-    getLabel: f => (esParametros ? `${f.sociedad} ${f.concepto} ${f.nombre}` : `${f.legajo || f.quien || ''}`),
-    searchLabel: esParametros ? 'Buscar parámetro' : 'Buscar legajo',
-    searchPlaceholder: esParametros ? 'Concepto…' : 'Legajo…',
-    stickyCols: 1,
+  renderCasosDelPaquete(panel, { results, columns, contexto, unidad: u,
     onExport: (exportEl) => renderExportMenu(exportEl, {
       items: [
         { key: 'csv', label: '📄 Exportar CSV', desc: 'La tabla completa, sin formato.',
@@ -1962,14 +1936,12 @@ function renderPlanillaTab(panel, results) {
         { key: 'copy', label: '📋 Copiar la tabla', desc: 'Se pega directo en Excel.',
           action: () => copyRowsToClipboard(headers, rowsCsv()) },
       ],
-      note: esParametros ? 'Lleva parámetros de la sociedad: es de uso interno del estudio.' : 'Lleva legajos e importes: es de uso interno del estudio.',
+      note: esParametros(results) ? 'Lleva parámetros de la sociedad: es de uso interno del estudio.' : 'Lleva legajos e importes: es de uso interno del estudio.',
     }),
-    emptyText: `Ningún ${u.uno} quedó con los filtros puestos.`,
-    footnote: (shown) => `Mostrando ${shown.length} de ${results.filas.length}.${notaDeDiferencia(columns, shown)}`,
   });
 }
 
-function renderM4pFiscal(results, container) {
+function renderM4pFiscal(results, container, contexto) {
   if (results.error) {
     container.innerHTML = `<p class="text-muted" style="padding:var(--sp-4);">${esc(results.error)}</p>`;
     return;
@@ -1993,7 +1965,7 @@ function renderM4pFiscal(results, container) {
     conDiferencias: results.conteos.alertas > 0 || !!results.fueraDeLegajo?.length,
     defaultTab: 'planilla',
     resumen: (panel) => renderResumenTab(panel, results),
-    planilla: (panel) => renderPlanillaTab(panel, results),
+    extraTabs: [{ id: 'planilla', label: esParametros(results) ? 'Parámetros' : 'Legajos', render: (panel) => renderCasosTab(panel, results, contexto) }],
   });
 }
 

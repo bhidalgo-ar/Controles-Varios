@@ -6700,3 +6700,14 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 - **La frase explica lo que el control miró:** el neto que se compara; el neto entero si el mes anterior no hay otro; los haberes habituales si lo marcaron ellos. Los aportes se nombran juntos. Un descuento que en algún mes fue una devolución va sin «más» ni «menos».
 - **En el Detalle reemplaza a la planilla,** no se suma. La solapa se llama «Legajos» y conserva el identificador `planilla`, para que sigan andando los enlaces y lo que cada uno dejó elegido.
 - **El párrafo del control no cambia:** de su texto depende lo que ya se respondió en la revisión (D-139).
+
+## D-221 — El Detalle del paquete junta los casos iguales, y cada uno elige cómo verlo
+
+**Fecha:** 28/12/2026 · **Decidió:** Guille, después de probar dos versiones con 500 empleados inventados; cómo se arma, Claude. Amplía D-134, D-139 y D-220.
+
+- **Tres vistas:** por categoría, cuadro resumen y todo junto. Descartado por Guille: una respuesta única para el control entero dentro del Detalle, y la lista sola sin filtros. La lista volvió con búsqueda, filtros y orden, como una opción más.
+- **Dos niveles:** la vista de arranque es del cliente (`vistaResultados`, viaja en la configuración publicada) y cada analista la cambia en su navegador, porque la app no tiene usuarios. El límite del rojo es siempre el del cliente: el mismo resultado no puede verse de otro color según quién lo mire.
+- **El rojo de una categoría es más del 5 % de los legajos evaluados** (Guille). El color del control no cambia: sigue con su límite de siempre (D-107).
+- **El texto del control no se toca.** `js/controls/enCriollo.js` lo reconoce y lo dice corto; el original queda en «Cómo lo calculó el control». Cambiarlo haría perder lo ya respondido (D-139). Un texto marcado que ninguna regla reconoce frena los tests de ese control (`tests/helpers/legajosAlerta.js`); si llega igual a la pantalla, sale entero y se agrupa sin importes ni fechas.
+- **Responder una categoría no pisa lo que se respondió de a uno.** Un motivo con respuestas distintas, dadas legajo por legajo, cuenta como decidido y se exporta con un renglón por respuesta.
+- **El nombre** sale de los reportes de Axton. El paquete de Meta4 no lo trae y no se completa.

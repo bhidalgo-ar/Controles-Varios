@@ -972,7 +972,7 @@ const HIST = [{ ID_EMPLEADO: '1', FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: ''
     set textContent(v) { this.h.push(String(v)); } get textContent() { return ''; }
     appendChild(c) { this.children.push(c); return c; } append(...c) { this.children.push(...c); }
     insertAdjacentHTML(_, v) { this.h.push(v); } insertAdjacentElement(_, c) { this.children.push(c); return c; } replaceWith() {} replaceChildren() {} remove() {}
-    setAttribute() {} getAttribute() { return null; } removeAttribute() {} addEventListener(t, fn) { if (t === 'click') clicks.push([this, fn]); } querySelector() { return new El(); } querySelectorAll() { return []; } closest() { return null; }
+    setAttribute() {} getAttribute() { return null; } removeAttribute() {} addEventListener(t, fn) { if (t === 'click') clicks.push([this, fn]); } querySelector() { return new El(); } querySelectorAll() { return []; } closest() { return null; } contains() { return false; }
     todo() { return this.h.join('') + this.children.map(c => (c.todo ? c.todo() : '')).join(''); }
   }
   const { renderM4pSiradigResults } = await import('./js/controls/meta4PaqueteFiscal.js');

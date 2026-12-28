@@ -366,19 +366,18 @@ const casoSinConcepto = (f) => casoDeTexto(String(f.obs ?? '').replace(new RegEx
 const deM4p = (lados, importes, opts = {}) => ({
   lados,
   medida: opts.medida,
-  casos(results) {
-    const filas = (results.filas || []).filter(f => f.alerta && !f.sinComparar && !f.aviso && f.legajo !== '' && f.legajo != null);
-    return filas.flatMap(f => {
-      const base = { key: String(f.legajo), id: String(f.legajo), concepto: opts.concepto?.(f) ?? '', detalle: f.obs || '' };
-      // Sin la tolerancia del cliente a propósito: a quién marcar ya lo decidió este control con la suya, y el
-      // mismo par puede ser en días.
-      const propios = opts.casos?.(f, results);
-      if (propios?.length) return propios.map(c => ({ ...base, ...c }));
-      const pares = (importes?.(f) || []).filter(p => isNum(p.a) && isNum(p.b) && Math.abs(p.a - p.b) > REDONDEO_PAR);
-      if (pares.length) return pares.map(p => ({ ...base, concepto: p.concepto ?? base.concepto, a: p.a, b: p.b }));
-      return [{ ...base, caso: opts.caso?.(f) || f.caso || casoDeTexto(f.obs) || 'Para revisar' }];
-    });
+  deFila(f, results) {
+    if (!f.alerta || f.sinComparar || f.aviso || f.legajo === '' || f.legajo == null) return [];
+    const base = { key: String(f.legajo), id: String(f.legajo), concepto: opts.concepto?.(f) ?? '', detalle: f.obs || '' };
+    // Sin la tolerancia del cliente a propósito: a quién marcar ya lo decidió este control con la suya, y el
+    // mismo par puede ser en días.
+    const propios = opts.casos?.(f, results);
+    if (propios?.length) return propios.map(c => ({ ...base, ...c }));
+    const pares = (importes?.(f) || []).filter(p => isNum(p.a) && isNum(p.b) && Math.abs(p.a - p.b) > REDONDEO_PAR);
+    if (pares.length) return pares.map(p => ({ ...base, concepto: p.concepto ?? base.concepto, a: p.a, b: p.b }));
+    return [{ ...base, caso: opts.caso?.(f) || f.caso || casoDeTexto(f.obs) || 'Para revisar' }];
   },
+  casos(results) { return (results.filas || []).flatMap(f => this.deFila(f, results)); },
 });
 
 const porCentroDeCosto = (cols, ladoTab) => (results) => (results.rows || []).flatMap(r => cols
@@ -610,6 +609,9 @@ export function motivosDe(controlId, results, summary) {
   return { ...r, unit: summary.unit, lados: ad.lados, medida: ad.medida,
     motivos: r.motivos.map((m, i) => ({ id: `m${i}`, ...m, ...textoDeMotivo(m, ad.lados) })) };
 }
+
+/** Los casos de una sola fila de un control del paquete: con ellos se sabe qué respuesta de la revisión es de esa fila. */
+export const casosDeFila = (controlId, fila, results) => ADAPTADORES[controlId]?.deFila?.(fila, results) ?? [];
 
 /** Los controles que saben agruparse (para el test que recorre el registry). */
 export const CONTROLES_CON_MOTIVOS = Object.keys(ADAPTADORES);

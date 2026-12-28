@@ -170,7 +170,7 @@ export function armarTablasAxton({ meses, legajos = null, ganancias = null }, { 
   const acum = new Map();                 // 'legajo|pago|tipo' → { ..., cols: Map }
   const catalogo = new Map();             // código → { nombre, grupo }
   const columnas = new Set();
-  const personas = new Map();             // clave de legajo → { legajo, cuil, fases: Map(ingreso → egreso) }
+  const personas = new Map();             // clave de legajo → { legajo, cuil, nombre, fases: Map(ingreso → egreso) }
   const cuentas = new Map();              // clave de legajo → [{ pago, period, cbu, banco }]
   const netos = [];                       // el mes controlado: { legajo, fec_pago, neto }, uno por recibo
   const liquidado = [];                   // el mes controlado, para Ganancias: { legajo, codigo, importe }, y una fila sin código por recibo
@@ -179,7 +179,7 @@ export function armarTablasAxton({ meses, legajos = null, ganancias = null }, { 
 
   const persona = (legajo) => {
     const k = keyFn(legajo);
-    if (!personas.has(k)) personas.set(k, { legajo: String(legajo).trim(), cuil: null, fases: new Map() });
+    if (!personas.has(k)) personas.set(k, { legajo: String(legajo).trim(), cuil: null, nombre: '', fases: new Map() });
     return personas.get(k);
   };
   const fase = (legajo, ingreso, egreso) => {
@@ -222,6 +222,7 @@ export function armarTablasAxton({ meses, legajos = null, ganancias = null }, { 
       clavesLiq.add(liq.clave);
       fase(r.legajo, r.ingreso, r.egreso);
       if (r.cuil) persona(r.legajo).cuil = r.cuil;
+      if (r.apellido_nombre) persona(r.legajo).nombre = r.apellido_nombre;
       if (!r.fecha_pago) { sinFecha.push(r.legajo); continue; }
       if (recibos.has(k)) repetidos.push(r.legajo);
       const x = recibos.get(k) || { legajo: persona(r.legajo).legajo, pago: r.fecha_pago, tipo: liq.tipo || liq.clave, neto: 0, rem: 0, exe: 0, ret: 0, filas: [] };
@@ -517,7 +518,9 @@ export function armarTablasAxton({ meses, legajos = null, ganancias = null }, { 
   if (porRango.length) avisos.push(`Conceptos que sólo se vieron en un Tabulado (sin grupo): se clasificaron por el rango de su número y así cierran o no contra los totales del recibo: ${lista(porRango, 30)}.`);
   // El total armado acá para la obra social no es un acumulador del cliente: una suspensión que se corrige lo deja negativo y está bien.
   const parametros = { cliente: { columnas_negativas_por_diseno: ['T_EXE_OS'] }, motivos: { columnas_negativas_por_diseno: 'Total armado por la app a partir de Axton: baja cuando se corrige una suspensión' } };
-  return { tablas, faltantesPorTabla: {}, avisos, meses: resumenMeses, parametros, noCorren };
+  /** Los nombres de estos legajos, para mostrarlos al lado del número. */
+  const nombresDe = (legajos) => Object.fromEntries(legajos.map(l => [l, personas.get(keyFn(l))?.nombre]).filter(([, n]) => n));
+  return { tablas, faltantesPorTabla: {}, avisos, meses: resumenMeses, parametros, noCorren, nombresDe };
 }
 
 /**
@@ -632,6 +635,9 @@ export function resultadoEnAxton(controlId, res, armado, period) {
     return v;
   };
   const out = { ...pasar(res), sistema: 'axton' };
-  if (!res.error) out.sinMirar = salvedadesAxton(controlId, armado, period, res.sinMirar);
+  if (!res.error) {
+    out.sinMirar = salvedadesAxton(controlId, armado, period, res.sinMirar);
+    out.nombres = armado.nombresDe([...new Set((res.filas || []).map(f => f.legajo).filter(Boolean))]);
+  }
   return out;
 }

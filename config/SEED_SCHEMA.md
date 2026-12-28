@@ -32,6 +32,7 @@
 | `ccts` | string[] | Convenios colectivos aplicables — usado por controles `scope: 'convenio'`. |
 | `entityCount` | number | Cantidad de entidades legales. `1` si el cliente es una sola razón social. |
 | `sourceSystem` | `"meta4"` \| `"axton"` | Determina qué adaptador de parsing usa. |
+| `vistaResultados` | object | Con qué arranca el Detalle de los controles del paquete (D-221): `vista` (`categoria`, `cuadro`, `todo`), `respondo` (`categoria`, `legajo`) y `rojoPct` (0 a 100). Lo que falta vale `categoria`, `categoria` y `5`. |
 | `migratedAt` | string \| null | Fecha de migración de sistema de origen, si aplica. |
 | `active` | boolean | Si el cliente está activo en la cartera publicada. Ocultar un cliente es de cada navegador (D-150): el export deja este valor como vino en el último seed, y el cliente oculto sale igual. Uno que sólo existe en el navegador de quien exporta y está oculto no sale. |
 | `attributes` | object | Booleanos que alimentan `appliesWhen` de los controles (T4): `paymentUsd`, `pluriempleo`, `holding`, `retroactividad`, `confidential`, `downloadF572`. (`f1359` se sacó del modelo — no correspondía a ningún control real, ver D-012.) |

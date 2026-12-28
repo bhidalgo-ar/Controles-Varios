@@ -976,7 +976,7 @@ export const COLUMNAS_ACREDITACION = {
     texto('pago', 'Fecha de pago', 'Paga'),
     importe('neto', 'Neto liquidado', 'Paga', { close: true }),
     importe('acreditado', 'Acreditado', 'Archivo del banco'),
-    importe('diferencia', 'Diferencia', 'Archivo del banco', { resta: ['acreditado', 'neto'] }),
+    importe('diferencia', 'Diferencia', 'Archivo del banco'),
     texto('archivo', 'Archivo', 'Archivo del banco'),
     { key: 'cbu', label: 'CBU', sub: 'últimos 4 dígitos', band: 'Archivo del banco', close: true, cell: f => escHtml(f.cbu ? `…${f.cbu}` : '—'), csv: f => (f.cbu ? `…${f.cbu}` : '') },
     obs, sug],

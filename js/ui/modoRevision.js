@@ -3,7 +3,7 @@
 // Qué entra en la cola y qué cuenta como resuelto lo decide js/controls/decisiones.js; acá se dibuja y se avisa qué
 // eligió el analista. Quien lo monta guarda: si no se pudo guardar, la respuesta no se da por hecha.
 
-import { OPCIONES, avance, decidido, respondidoAntes, conDecision, conDecisiones, tituloCorto, etiquetaDe } from '../controls/decisiones.js';
+import { OPCIONES, avance, decidido, respondidoAntes, conDecisiones, tituloCorto, etiquetaDe, conLoDeAntes, VARIAS } from '../controls/decisiones.js';
 import { tablaDeCasosHtml } from './motivosPanel.js';
 import { mensajeError } from '../utils/mensajeError.js';
 
@@ -114,6 +114,7 @@ export function montarModoRevision(host, { cola, decisiones, previas = [], borra
           <button type="button" class="rsm-link" data-detalle>Verlo en el detalle</button></p>
         ${vieja ? `<p class="revision__previa">En una corrida anterior de este mes, por esta misma diferencia, respondiste <strong>${esc(etiquetaDe(vieja.opcion))}</strong>${
           vieja.nota ? `: «${esc(vieja.nota)}»` : ''}.</p>` : ''}
+        ${previa?.opcion === VARIAS ? '<p class="revision__previa">Se respondió legajo por legajo, con respuestas distintas. Lo que elijas acá las reemplaza a todas.</p>' : ''}
         ${i.casos.length ? tablaDeCasosHtml(i.casos, { lados: i.lados || {}, unidad: unidades(i.unit), conConcepto, visibles }) : ''}
         ${visibles < i.casos.length ? `<p class="motivos__mas"><button type="button" class="btn btn--sm" data-ver-todas>Ver las ${ent(i.casos.length)} filas</button><span>El total ya es el de todas.</span></p>` : ''}
         <label class="revision__nota">Nota <small>(si querés, antes de responder)</small>
@@ -131,7 +132,7 @@ export function montarModoRevision(host, { cola, decisiones, previas = [], borra
     const a = avance(cola, decisiones);
     const de = (opcion) => cola.filter(i => (estado.get(i.id)?.opcion ?? null) === opcion);
     const sinResponder = de(null);
-    const grupos = [...OPCIONES.map(o => ({ titulo: o.label, items: de(o.id) })), { titulo: 'Sin responder', items: sinResponder }].filter(g => g.items.length);
+    const grupos = [...OPCIONES.map(o => ({ titulo: o.label, items: de(o.id) })), { titulo: 'Respondido legajo por legajo', items: de(VARIAS) }, { titulo: 'Sin responder', items: sinResponder }].filter(g => g.items.length);
     const frase = a.pendientes === 0 ? `Terminaste: ${a.items === 1 ? '1 decisión' : `${ent(a.items)} decisiones`} y ninguna pendiente.`
       : a.pendientes === 1 ? 'Queda 1 sin resolver.' : `Quedan ${ent(a.pendientes)} sin resolver.`;
     return `
@@ -194,7 +195,8 @@ export function montarModoRevision(host, { cola, decisiones, previas = [], borra
     borradores.set(item.id, nota);
     // Una nota que quedó a medio escribir en otro caso del control es de ese caso: no la pisa la del bloque.
     const notaDe = (i) => borradores.get(i.id) || nota;
-    const hecha = items.map(i => ({ id: i.id, antes: estado.get(i.id), nota: borradores.get(i.id) }));
+    const lista = decisiones;
+    const hecha = items.map(i => ({ id: i.id, lista, nota: borradores.get(i.id) }));
     aplicar(items, ds => conDecisiones(ds, items, opcion, notaDe), () => {
       hechas.push(hecha);
       const ids = new Set(items.map(i => i.id));
@@ -208,8 +210,7 @@ export function montarModoRevision(host, { cola, decisiones, previas = [], borra
     const ultima = hechas.at(-1);
     if (!ultima) return;
     const ids = ultima.map(h => h.id);
-    aplicar(ids.map(id => porId.get(id)), ds => ultima.reduce((lista, { id, antes: a }) =>
-      conDecision(lista, porId.get(id), a?.opcion ?? null, a?.nota ?? '', a?.at), ds),
+    aplicar(ids.map(id => porId.get(id)), ds => ultima.reduce((lista, { id, lista: antes }) => conLoDeAntes(lista, porId.get(id), antes), ds),
     () => {
       hechas.pop();
       ultima.forEach(h => { if (h.nota !== undefined) borradores.set(h.id, h.nota); });
