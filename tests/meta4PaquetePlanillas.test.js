@@ -260,6 +260,12 @@ const largo = (nombre, novedades, fijo = LARGO_FIJO, extra) => libro(nombre, { N
   assert('12 largo: mira sólo los conceptos que el formato marca como ausencia, y suma las dos filas del mismo legajo y concepto (2 + 3 contra 5)', r12.controlId === 'm4p_planilla_ausencias' && r12.filas.every(f => f.aviso || f.idc === 430) && de(r12, 1, 430).length === 1 && !de(r12, 1, 430)[0].alerta && de(r12, 1, 430)[0].planilla === 5, r12.filas.map(f => f.idc));
   assert('12 largo: la nota dice que las ausencias se comparan sólo acá', r12.notas.some(n => /se comparan sólo acá: el control de la planilla de novedades ya no las cruza; confirmado por Guille el 07\/12\/2026/.test(n)), r12.notas);
   assert('12 largo: lo que no es ausencia (el bono) queda para el 10', de(r12, 2).length === 0 && de(r12, 4).length === 0 && r12.conteos.evaluados === 1 && r12.conteos.alertas === 0);
+  // D-226: la cantidad dice si le falta una planilla
+  const rota = { nombre: 'rota.xlsx', bytes: new Uint8Array(0) };
+  const rotulo = (calcular, ...archivos) => calcular(p, P, { clientCode: 'FINADIET' }, archivos).fichas[0].label;
+  assert('la cantidad de novedades y la de ausencias dicen qué planilla no se pudo leer', rotulo(calcularPlanilla10, v1) === 'Novedades de la planilla'
+    && rotulo(calcularPlanilla10, v1, rota) === 'Novedades de la planilla sin el archivo rota.xlsx'
+    && rotulo(calcularPlanilla12, v1, rota, { ...rota, nombre: 'otra.xlsx' }) === 'Ausencias de la planilla sin 2 archivos del cliente');
   // un plan ya leído sirve para los dos controles
   const plan = leerPlanillas([v1], 'FINADIET', P);
   assert('un plan ya leído se puede pasar a los dos controles', calcularPlanilla10(p, P, { clientCode: 'FINADIET' }, plan).conteos.pares === 5 && calcularPlanilla12(p, P, { clientCode: 'FINADIET', plan }, null).conteos.pares === 1);

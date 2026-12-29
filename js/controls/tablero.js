@@ -22,11 +22,12 @@ const VARIACION = (results) => ({ key: 'variacion', label: contraMesAnterior('Va
 /**
  * Qué columnas de cada control van en la fila: lo que debería ser, lo que está y la diferencia. `bandas`: la misma terna para
  * varios conceptos (jubilación, ley, obra social); en la fila va la suma y la cuenta se abre al tocar el legajo.
+ * `incompleto`: a cuál de los dos totales le falta lo que no se pudo leer (`results.totalSin`); si no se dice, al segundo.
  */
 export const VER = {
   m4p_netos: { cols: ['netoAnt', 'netoAct', VARIACION], total: true },
   m4p_aportes: { bandas: ['jub', 'ley', 'os'].map(k => [`esp_${k}`, `real_${k}`, `dif_${k}`]), total: true },
-  m4p_cargas_familia: { bandas: ['C', 'H'].map(k => [`esp${k}`, `comp${k}`, `dif${k}`]), total: true },
+  m4p_cargas_familia: { bandas: ['C', 'H'].map(k => [`esp${k}`, `comp${k}`, `dif${k}`]), total: true, incompleto: 0 },
   m4p_acreditacion: { cols: ['neto', 'acreditado', 'diferencia'], total: true },
   m4p_desglosada: { cols: ['netoLiquidado', 'netoDesglosada', 'diferencia'], total: true },
   m4p_aportes_sac: { cols: ['baseEsp', 'baseM4', 'dif'], total: true },
@@ -184,8 +185,8 @@ export function totalesDelControl(controlId, results, summary, columnas, filas) 
   const suyas = filas.filter(x => x.fila && x.quien);
   if (new Set(suyas.map(x => x.quien)).size < summary.unitsTotal) return null;
   // En bandas, la fila marcada muestra sólo lo que difiere: el total sale de la cuenta entera.
-  const cols = new Map(columnasDelPaquete(results).map(c => [c.key, c])), { bandas, cols: claves } = VER[controlId];
-  const totales = [0, 1].map(i => ({ label: `${columnas[i].label}, total${i === 1 && results.totalSin ? ` ${results.totalSin}` : ''}`,
+  const cols = new Map(columnasDelPaquete(results).map(c => [c.key, c])), { bandas, cols: claves, incompleto = 1 } = VER[controlId];
+  const totales = [0, 1].map(i => ({ label: `${columnas[i].label}, total${i === incompleto && results.totalSin ? ` ${results.totalSin}` : ''}`,
     valor: suyas.reduce((s, x) => s + (bandas ? bandas.map(b => b[i]) : [claves[i]]).reduce((t, k) => t + (toNum(cols.get(k).csv(x.fila.f)) ?? 0), 0), 0) }));
   return columnas[2] ? [...totales, { label: columnas[2].label, valor: totales[1].valor - totales[0].valor }] : totales;
 }

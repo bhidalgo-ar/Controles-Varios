@@ -752,6 +752,12 @@ assert('con el mes anterior: la variación se calcula y no es cero',
 assert('con el mes anterior: el neto teórico del mes pasado queda a la vista',
   rConPrev.rows[0].netoTeoricoPrev !== null
   && rConPrev.rows[0].netoTeoricoPrev < rConPrev.rows[0].netoTeorico);
+{
+  const deJunio = runControlNetos(escalaRows, [fila('1', { NETO: NETO_TEO })], { ...mapping, tab_prevRows: prevRows, tab_prevMeta: { period: '2026-06' } });
+  assert('con el mes anterior: los títulos dicen qué mes es (D-226)', exportHeaders(deJunio).slice(-2).join('|') === 'Neto teórico, Junio 2026|Movió contra Junio 2026'
+    && htmlDelResumen(renderControlNetosResults, deJunio).includes('Neto movido contra Junio 2026'));
+  assert('…y si el Tabulado no lo dice, no se inventa', exportHeaders(rConPrev).slice(-1)[0] === 'Movió contra el mes anterior');
+}
 assert('con el mes anterior: la variación NO cuenta como diferencia todavía',
   summarizeControlNetos(rConPrev).unitsWithDiff === 0
   && summarizeControlNetos(rConPrev).status === 'success');

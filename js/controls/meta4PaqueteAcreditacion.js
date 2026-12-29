@@ -44,6 +44,7 @@ import { formatAmount as fmtNum, toNum } from '../utils/currency.js';
 import { leerLibro } from '../utils/leerExcel.js';
 import { sheetsWithData } from '../parsers/leerHoja.js';
 import { legajosDeFilas } from './consolidate.js';
+import { sinArchivos } from '../utils/rotulos.js';
 
 /** Dos importes que tienen que ser iguales (un centavo). */
 const TOL_IGUAL = 0.01;
@@ -480,10 +481,6 @@ export function leerAcreditaciones(archivos, { axton = false } = {}) {
   }
   return { renglones, archivos: leidos, avisos, errores, sinControlar, hojasSinLeer };
 }
-
-/** Qué le falta a un total de los archivos del banco, para su rótulo. Vacío si se leyeron todos. */
-const faltaEnElTotal = (sinControlar) => (!sinControlar.length ? ''
-  : sinControlar.length === 1 ? `sin el archivo ${sinControlar[0]}` : `sin ${sinControlar.length} archivos del banco`);
 
 // ── Qué necesita el control ─────────────────────────────────────────────────
 
@@ -984,7 +981,7 @@ export function calcularAcreditacion(p, period, notasBase = [], archivos = [], {
   filas.sort((a, b) => porLegajo(a.legajo, b.legajo) || String(a.pago).localeCompare(String(b.pago)));
   filas.push(...sueltas);
   const alertas = new Set(filas.filter(f => f.alerta && f.legajo !== '').map(f => f.legajo)).size;
-  const totalSin = faltaEnElTotal(sinControlar);
+  const totalSin = sinArchivos(sinControlar, 'del banco');
   return {
     controlId: 'm4p_acreditacion', period, totalSin, filas, notas, parametrosCliente, fueraDeLegajo,
     // Ningún legajo se pudo comparar contra el archivo: el control no vale como "sin diferencias".

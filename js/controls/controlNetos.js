@@ -76,6 +76,7 @@ import { makeLegajoKey } from '../utils/legajo.js';
 import { toNum, isUnreadableAmount, formatAmount } from '../utils/currency.js';
 import { categoriaKey } from '../parsers/escalaComercioParser.js';
 import { toIsoDate } from '../parsers/acreditacionesParser.js';
+import { periodToLabel } from '../utils/dates.js';
 import { diffStats, coverageFlags } from './semaforo.js';
 import { isDiff } from './tolerance.js';
 import { resumenStats } from './resumenStats.js';
@@ -1230,6 +1231,8 @@ export function runControlNetos(escalaRows, tabRows, mapping) {
     avisos,
     sinContemplar: conceptosSinContemplar(controladas, { keyFn, config: mapping?.netosConfig }).filter(x => !x.tratamiento),
     tienePrev: prevRows.length > 0,
+    // De qué mes es, según el propio archivo: los rótulos lo nombran (D-226). `null` si no lo dice.
+    mesAnterior: mapping?.tab_prevMeta?.period || null,
     empresas: controladas.map(e => e.label),
     empresasSinControlar,
     escalaCargada: (escalaRows || []).length > 0,
@@ -1395,6 +1398,9 @@ function cascadaDelMes(group, colByCode, cfg, ctx) {
 }
 
 const ANTICIPO_DISTINTO = 'Anticipo pagado y descontado por importes distintos';
+/** El mes con que se compara, por su nombre si el Tabulado lo dice. */
+const elMesAnterior = (results) => periodToLabel(results.mesAnterior) || 'el mes anterior';
+
 const PREV_ILEGIBLE = 'El mes anterior no se puede leer';
 
 const textoDelAnticipo = ({ anticipoDistinto: a }) => `Se le pagó un anticipo de ${fmt(a.pagado)} y se le descontó ${fmt(a.descontado)}: `
@@ -1910,7 +1916,7 @@ function renderResumen(results, host) {
         balance.sueltos > 0 ? `${balance.sueltos} ${balance.sueltos === 1 ? 'suelto' : 'sueltos'}: ${SUELE_SER_PROPORCIONAL}` : '',
         sinVerificar.length > 0 ? `${sinVerificar.length} sin verificar: ${motivoEscala(results)}` : '',
       ].filter(Boolean).join(' · ') || 'todos coinciden con el convenio' },
-    { label: 'Neto movido vs. mes anterior',
+    { label: `Neto movido contra ${elMesAnterior(results)}`,
       value: results.tienePrev ? String(movidos.length) : '—',
       sub: results.tienePrev
         ? (conMesAnterior === 0 ? 'ningún legajo está en el Tabulado del mes anterior'
@@ -2000,7 +2006,7 @@ function renderResumen(results, host) {
 
   if (movidos.length > 0) {
     renderIssues(host, {
-      heading: 'El neto de acuerdo se movió respecto del mes anterior',
+      heading: `El neto de acuerdo se movió contra ${elMesAnterior(results)}`,
       items: movidos
         .slice()
         .sort((a, b) => Math.abs(b.variacionMes) - Math.abs(a.variacionMes))
@@ -2612,18 +2618,18 @@ export function tablaRubroHtml(rows, maxDiff, tol) {
 // el filtro de pantalla. Este archivo lo mira el analista de Payroll, no
 // Finanzas: por eso lleva la reconstrucción completa (D-020 no aplica).
 
-const EXPORT_HEADERS = [
+const exportHeadersDelMes = (results) => [
   'Legajo', 'Nombre', 'Empresa', 'Convenio', 'Aplica el acuerdo', 'Categoría', 'Puesto',
   'Años antigüedad', 'Alícuotas', 'Sueldo + AFA',
   'Remunerativo teórico', 'No remun. teórico', 'Retenciones teóricas', 'Neto teórico',
   'Neto liquidado', 'Devuelto al neto', 'Neto liquidado ajustado',
   'Explicado por el mes', 'Sin explicar', 'Excedente del tope', 'Básico en escala',
-  'Neto teórico mes anterior', 'Movió vs. mes anterior',
+  `Neto teórico, ${elMesAnterior(results)}`, `Movió contra ${elMesAnterior(results)}`,
 ];
 
 // Sólo en el mes que trae SAC: el archivo de los demás no cambia.
 const EXPORT_HEADERS_SAC = ['Tope usado para lo del mes', 'SAC remunerativo', 'Tope usado para el SAC', 'Días del semestre para el SAC'];
-export const exportHeaders = (results) => (results.rows.some(r => r.sac) ? [...EXPORT_HEADERS, ...EXPORT_HEADERS_SAC] : EXPORT_HEADERS);
+export const exportHeaders = (results) => (results.rows.some(r => r.sac) ? [...exportHeadersDelMes(results), ...EXPORT_HEADERS_SAC] : exportHeadersDelMes(results));
 
 const exportRows = (results) => results.rows.map(r => ([
   r.legajo, r.nombre, r.empresa, r.convenio, r.aplicaAcuerdo ? 'sí' : 'no',

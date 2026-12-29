@@ -814,6 +814,7 @@ function renderPlanilla(container, results) {
 
   const qAnterior = results.periodos.anterior.corta || 'quincena anterior';
   const qActual   = results.periodos.actual.corta   || 'quincena actual';
+  const contra    = results.periodos.anterior.corta || 'la quincena anterior';   // toda variación dice contra qué es (D-226)
 
   const columns = [
     { key: 'legajo', label: 'Legajo',            band: 'Identificación' },
@@ -831,11 +832,11 @@ function renderPlanilla(container, results) {
     // reporte informa. Va con flecha y signo (nunca sólo color) y no como badge
     // de error — el badge rojo es para lo que no cuadra, que acá es el cuadre
     // contra Axton y no el hecho de que el valor hora se haya movido.
-    { key: 'dif', label: 'Variación', sub: 'actual − anterior', num: true, band: 'Valor hora',
+    { key: 'dif', label: `Variación contra ${contra}`, sub: 'actual − anterior', dosRenglones: true, num: true, band: 'Valor hora',
       cell: r => (r.dif === null
         ? SIN_DATO
         : `<span class="${mvClass(r.dif, TOL_MOD)}">${mvArrow(r.dif, TOL_MOD)} ${esc(fmtSigned(r.dif))}</span>`) },
-    { key: 'pctLabel', label: 'Variación %', sub: 'sobre el anterior', num: true, band: 'Valor hora',
+    { key: 'pctLabel', label: `Variación % contra ${contra}`, sub: 'sobre el anterior', dosRenglones: true, num: true, band: 'Valor hora',
       close: true, total: false, cell: r => esc(r.pctLabel) },
 
     { key: 'mod',    label: 'MOD',     sub: 'cambió el valor hora', band: 'Marcas del período',

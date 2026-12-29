@@ -448,7 +448,7 @@ assert('hay una ficha por legajo, con sus dos conceptos adentro',
   const f = varDe('1');
   assert('la tira es el período anterior, el actual y la variación',
     f.body.strip.map(p => p.label).join(' | ')
-      === '03-2026 · 2ª quincena | 04-2026 · 2ª quincena | Variación · 1 concepto',
+      === '03-2026 · 2ª quincena | 04-2026 · 2ª quincena | Variación contra 03-2026 · 2ª quincena · 1 concepto',
     f.body.strip.map(p => p.label).join(' | '));
   assert('los dos períodos suman los conceptos del legajo y la resta cierra',
     pastilla(f, '03-2026 · 2ª quincena').value === 20805.4
@@ -457,7 +457,7 @@ assert('hay una ficha por legajo, con sus dos conceptos adentro',
     `${f.sumAnterior} ${f.sumActual} ${f.variacion}`);
   assert('el período actual va invertido y la variación es el residuo, en rojo',
     pastilla(f, '04-2026 · 2ª quincena').invert === true
-    && pastilla(f, 'Variación').residuo === true);
+    && pastilla(f, 'Variación contra 03-2026 · 2ª quincena').residuo === true && f.amountLabel === 'Variación contra 03-2026 · 2ª quincena');
   assert('el legajo con una variación arriba del monto cae en "Con diferencia"',
     f.estado === 'conDif');
   assert('el badge lee la caída como escalón y no como pesos, que es lo que dice algo',

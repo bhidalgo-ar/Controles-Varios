@@ -551,6 +551,8 @@ const imp = (leg, importes = {}, { anio = '2026', proc = '2026-11-10', ult = '20
   const r = correrConZip(runM4pCargasFamilia, tablas, [zip]);
   const f = porLegajo(r);
   assert('14: corre', !r.error, r.error);
+  const conRoto = correrConZip(runM4pCargasFamilia, tablas, [zip, { nombre: 'roto.zip', bytes: new Uint8Array([1, 2, 3, 4]) }]);
+  assert('14: el total de lo que corresponde dice si no se pudo leer un F.572 (D-226)', r.totalSin === '' && conRoto.totalSin === 'sin 1 archivo del F.572', conRoto.totalSin);
   assert('14: cónyuge todo el año = acumulado de la tabla de ARCA al mes fiscal, contra el último pago del mes (no la suma)',
     f['1'].espC === CONY_NOV && f['1'].compC === CONY_NOV && !f['1'].alerta && f['1'].mesTope === 11, f['1']);
   assert('14: hijo al 50 % desde junio más hijo incapacitado, emparejados por fecha de nacimiento aunque vengan en otro orden',

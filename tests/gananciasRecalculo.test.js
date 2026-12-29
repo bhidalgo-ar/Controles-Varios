@@ -247,6 +247,8 @@ const impuesto = (forms, zips) => correr('m4p_ganancias_impuesto', [control(form
   const seFue = correr('m4p_ganancias_variaciones', [control([mes(10), formulario('2', { periodo: '10/2026' })], 'a.xlsx'), control([mes(11)], 'b.xlsx')]);
   assert('quien estaba y este mes no, sin baja, se nombra y no deja el control en verde', seFue.res.fueraDeLegajo.some(t => /1 legajo con Ganancias en un mes anterior y nada en éste.*\(2\)/.test(t)) && semaforoTierOf(summarizeM4pGananciasVariaciones(seFue.res)) !== 'ok', seFue.res.fueraDeLegajo);
   assert('las columnas salen en la planilla', columnasDe(sube.res).map(c => c.label).includes('Último mes con dato'));
+  assert('la variación dice contra qué mes es, en la planilla y en la cuenta (D-226)', columnasDe(sube.res).some(c => c.label === 'Variación contra el último mes con dato')
+    && sube.res.columnasMiradas.at(-1) === 'Variación contra el último mes con dato', sube.res.columnasMiradas);
 }
 
 // ── SIRADIG: la Consulta Formulario 572 ─────────────────────────────────────

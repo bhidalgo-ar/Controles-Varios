@@ -149,7 +149,7 @@ const casi = (a, b, eps = 0.01) => Math.abs(a - b) <= eps;
 
   const bs = resSueldos.bridge.steps;
   assert('variaciones_sueldos: el puente es Anterior → Variación → Actual',
-    bs[0].label === 'Período anterior' && bs[1].label === 'Variación' && bs[2].label === 'Período actual');
+    bs[0].label === 'Período anterior' && bs[1].label === 'Variación contra el período anterior' && bs[2].label === 'Período actual');
   assert('variaciones_sueldos: el puente cierra (actual − anterior = variación)',
     casi(bs[2].amount - bs[0].amount, bs[1].amount));
   assert('variaciones_sueldos: subió → "Subieron"; bajó → "Bajaron"',
