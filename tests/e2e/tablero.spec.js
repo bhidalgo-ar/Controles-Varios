@@ -3,6 +3,7 @@
 import { test, expect } from '@playwright/test';
 import { guardarCorridaConAvisos } from './helpers/corridaConAvisos.js';
 import { guardarCorridaPorEtapa } from './helpers/corridaPorEtapa.js';
+import { guardarCorridaPorTipo } from './helpers/corridasPorTipo.js';
 
 const linea = (page, id) => page.locator(`.tablero__linea[data-abrir="${id}"]`);
 const legajos = (page) => page.locator('.tablero__tabla .casos__num');
@@ -145,4 +146,32 @@ test('el cuadradito de «Elegir todos» y los de la lista están en la misma lí
     const x = async (sel) => (await page.locator(sel).first().boundingBox()).x;
     expect(Math.abs(await x('[data-todos]') - await x('.tablero__tabla .tablero__tilde input'))).toBeLessThan(1);
   }
+});
+
+test('variación de netos: quién es, cuánto más cobró y por qué, sin abrir nada; y la cuenta por partes al abrirlo', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 });
+  await abrir(page, guardarCorridaPorTipo, 'recibos');
+  await linea(page, 'm4p_netos').click();
+  await expect(page.locator('.tablero__tabla thead')).toContainText(/Neto de.Noviembre.2026/);
+  const caso = page.locator('.tablero__caso', { hasText: '1007' });
+  await expect(caso.locator('.casos__legajo')).toContainText('ERVITI WALTER');
+  await expect(caso.locator('.casos__legajo')).toContainText('Comercio · Vendedor A · Encargado de salón · 6 años de antigüedad');
+  await expect(caso).toContainText('Cobró 1.104.210,00 más que en noviembre');
+  await expect(caso.locator('.porque li b')).toHaveText(['Variables', 'Fijos o habituales', 'Retroactivos']);
+  await expect(caso.locator('.porque li').first()).toContainText('Cobró Bono por objetivos, 780.000,00; no cobró Bono transporte');
+  await expect(caso.locator('.liq')).toHaveCount(0);
+
+  await caso.locator('[data-abre]').click();
+  await expect(caso.locator('.liq__parte')).toContainText([/Fijos o habituales.*\+11,11 %/, /Variables.*\+387,36 %/, /Retroactivos.*nuevo/]);
+  await expect(caso.locator('.liq__total')).toContainText('+1.104.210,00');
+  // Las dos tablas van al lado y ocupan todo el ancho.
+  const [izq, der, lista] = await Promise.all([caso.locator('.liq').first(), caso.locator('.liq').last(), page.locator('.tablero__tabla')].map(l => l.boundingBox()));
+  expect(Math.abs(izq.y - der.y)).toBeLessThan(1);
+  expect(der.x + der.width - izq.x).toBeGreaterThan(lista.width * 0.95);
+  expect(lista.width).toBeGreaterThan(1500);
+
+  await page.locator('[data-f="busca"]').fill('erviti');
+  await expect(legajos(page)).toHaveText(['1007']);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
 });

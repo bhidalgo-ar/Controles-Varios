@@ -7,6 +7,21 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(ui): Variación de netos dice cuánto más o menos cobró y por qué, sin abrir la cuenta — 2026-12-29
+
+Ningún legajo cambia de marcado a no marcado, ni al revés (D-230).
+
+- **El resumen:** cada caso dice cuánto más o menos cobró que el mes anterior y qué lo explica, de lo que más pesa a lo que menos, al lado de
+  «Está bien» y «Lo corrijo». Explica toda la diferencia del neto, no sólo la parte por la que aparece.
+- **La cuenta** va en Fijos o habituales, Variables, Retroactivos y Anticipos, con el porcentaje en cada renglón y en cada subtotal. Antes decía «lo que
+  se compara» y «lo que no».
+- **Las columnas de «Controles»** muestran el neto entero de los dos meses. Antes mostraban la parte que compara el control.
+- **Una devolución de Ganancias** se dice como devolución, con lo que se le había descontado el mes anterior.
+- **Quién es cada legajo:** el nombre y, debajo, convenio, categoría, cargo y antigüedad, en todos los controles del paquete y en el buscador. Meta4 los trae en
+  los paquetes que se bajen desde hoy; con uno anterior sale la antigüedad y la pantalla dice qué falta. En Axton, lo que traiga el Tabulado.
+- **El ancho:** «Controles» usa toda la pantalla y, si entra, la cuenta va en dos columnas.
+- **Las corridas anteriores** muestran el resumen, sin el nombre ni los datos. Los legajos que dieron bien, sólo si se vuelven a ejecutar.
+
 ### feat(ui): «Controles» va en el orden del mes, y cada filtro dice cuántos dieron bien — 2026-12-29
 
 Ningún resultado ni importe cambia (D-228).

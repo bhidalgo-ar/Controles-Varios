@@ -464,7 +464,10 @@ export async function renderControlsResults(root, runId, volver = null) {
   // El Detalle usa el ancho de la ventana y el Resumen mantiene el tope de
   // 1280px (D-060): las planillas necesitan el ancho, el texto no lo quiere.
   const pageEl = root.querySelector('#js-results-page');
-  const applyWidth = (tabId) => pageEl.classList.toggle('page-content--wide', tabId === 'detalle');
+  const applyWidth = (tabId) => {
+    pageEl.classList.toggle('page-content--wide', tabId === 'detalle');
+    pageEl.classList.toggle('page-content--lista', tabId === 'controles');
+  };
 
   tabsCtl = renderResultsTabs(tabsEl, {
     tabs: [

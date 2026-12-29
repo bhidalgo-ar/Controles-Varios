@@ -135,6 +135,11 @@ img { max-width: 100%; height: auto; display: block; }
   max-width: none;
   padding-inline: var(--sp-6);
 }
+/* La solapa «Controles» también: arranca en la misma línea que las solapas y no crece más de lo que se lee de un vistazo (D-230). */
+.page-content--lista {
+  max-width: 1920px;
+  margin-inline: 0;
+}
 
 .app-main > .page-content {
   grid-row: 3;

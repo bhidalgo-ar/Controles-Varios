@@ -1980,50 +1980,83 @@ button.rva-drill:focus-visible { color: var(--celeste); text-decoration-style: s
   .motivos__tabla td.motivos__detalle { display: block; min-width: 0; text-align: left; }
 }
 
-/* ── La liquidación de los dos meses, hacia abajo (js/ui/reciboNetos.js) ── */
+/* ── Qué pasó con el neto y su liquidación de los dos meses (js/ui/reciboNetos.js) ── */
+/* Las causas: los cuatro datos caen en la misma línea vertical en todos los casos de la lista. */
+.porque { display: grid; grid-template-columns: 120px 108px 80px minmax(0, 1fr); gap: 2px var(--sp-3); margin: 0; padding: 0; list-style: none; font-size: 13px; line-height: 1.5; color: var(--ink); }
+.porque li { display: contents; }
+.porque b { font-weight: var(--fw-semibold); }
+.porque .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.porque .porque__pct, .porque li > :last-child { color: var(--t2); }
+p.porque__motivo { margin: var(--sp-1) 0 0; font-size: 13px; line-height: 1.5; color: var(--t2); }
+.porque + .liq-ancho, .porque__motivo + .liq-ancho { margin-top: var(--sp-3); }
+
 .liq-casos { display: grid; gap: var(--sp-2); }
 .liq-caso { min-width: 0; border: 1px solid var(--line); border-radius: 10px; background: var(--color-surface); }
-.liq-caso > summary { padding: var(--sp-3); font-size: 13px; line-height: 1.5; color: var(--ink); cursor: pointer; }
+.liq-caso > summary { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px var(--sp-5); padding: var(--sp-3); border-radius: 10px; font-size: 13px; line-height: 1.5; color: var(--ink); cursor: pointer; }
+.liq-caso > summary::-webkit-details-marker { display: none; }
+.liq-caso > summary:hover { background: var(--color-bg-subtle); }
+.liq-caso__quien small { font-size: 12px; color: var(--t2); }
+.liq-caso__que { font-variant-numeric: tabular-nums; }
 .liq-caso > :not(summary) { margin: 0 var(--sp-3) var(--sp-3); }
-.liq-caso > .liq { width: calc(100% - 2 * var(--sp-3)); }
+
 .liq { width: 100%; border-collapse: collapse; font-family: var(--font-tool); font-size: 13px; line-height: 1.4; }
-.ficha__body > .liq { margin-top: var(--sp-3); }
-.liq th, .liq td { padding: 5px 10px; border-bottom: 1px solid var(--line-soft); font-weight: var(--fw-regular); text-align: left; color: var(--ink); vertical-align: baseline; }
+.ficha__body > :is(.liq, .liq-ancho, .porque) { margin-top: var(--sp-3); }
+.liq th, .liq td { padding: 5px 8px; border-bottom: 1px solid var(--line-soft); font-weight: var(--fw-regular); text-align: left; color: var(--ink); vertical-align: baseline; }
 .liq .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.liq thead th { font-size: 12px; font-weight: var(--fw-bold); color: var(--t2); }
-.liq__cod { display: inline-block; min-width: 40px; color: var(--t2); font-variant-numeric: tabular-nums; }
+.liq thead th { font-size: 12px; font-weight: var(--fw-semibold); color: var(--t2); }
+.liq__que { display: flex; align-items: baseline; gap: var(--sp-2); }
+.liq__cod { flex: none; min-width: 40px; color: var(--t2); font-variant-numeric: tabular-nums; }
 .liq__igual :is(th, td) { color: var(--t2); }
-.liq__sub :is(th, td) { padding-top: var(--sp-3); font-weight: var(--fw-bold); }
-.liq__movio :is(th, td) { background: var(--warn-bg); font-weight: var(--fw-semibold); }
-.liq__total :is(th, td) { border-top: 2px solid var(--line); background: var(--color-bg-subtle); font-weight: var(--fw-bold); }
-.liq__aparte th { padding-top: var(--sp-5); font-size: 14px; font-weight: var(--fw-bold); }
+.liq__sub :is(th, td) { font-weight: var(--fw-semibold); }
+.liq__movio :is(th, td) { background: var(--warn-bg); }
+.liq :is(.liq__parte, .liq__total) :is(th, td) { background: var(--color-bg-subtle); font-weight: var(--fw-bold); }
+.liq__aparte th { padding-top: var(--sp-4); font-weight: var(--fw-bold); }
 .liq__como { margin-top: var(--sp-3); font-size: 12px; color: var(--t2); }
 .liq__como summary { cursor: pointer; }
 .liq__como p { margin: var(--sp-1) 0 0; line-height: 1.5; }
-/* En el celular el concepto va arriba y los tres importes abajo, con el nombre de la columna: nada se corre al costado. */
+/* Con lugar, lo de todos los meses a la izquierda y lo demás al lado; si no, una tabla abajo de la otra y se lee como una sola. */
+.liq-ancho { container-type: inline-size; }
+.liq-par { display: grid; align-items: start; }
+.liq--mes { table-layout: fixed; }
+.liq--mes .liq__c { width: 130px; }
+.liq--mes .liq__p { width: 96px; }
+.liq-par > .liq + .liq { margin-top: 0; }
+.liq-par > .liq + .liq thead { display: none; }
+@container (min-width: 1300px) {
+  .liq-par { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--sp-6); }
+  .liq-par > .liq + .liq thead { display: table-header-group; }
+}
+/* En el celular el concepto va arriba con su porcentaje y los tres importes abajo, con el nombre de la columna: nada se corre al costado. */
 @media (max-width: 600px) {
-  .liq thead { display: none; }
-  .liq :is(tbody, tr) { display: block; }
+  .porque { grid-template-columns: minmax(0, 1fr) auto auto; column-gap: var(--sp-2); }
+  .porque li > :last-child { grid-column: 1 / -1; margin-bottom: var(--sp-1); }
+  .liq thead, .liq-par > .liq + .liq thead { display: none; }
+  .liq, .liq :is(tbody, tr) { display: block; }
+  .liq colgroup { display: none; }
   .liq tr { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 6px 0; border-bottom: 1px solid var(--line-soft); }
-  .ficha__body > .liq { width: calc(100% + 16px); margin-inline: -8px; }
   .liq tr :is(th, td) { padding: 1px 3px; border: 0; background: none; font-size: 12px; letter-spacing: -0.02em; }
   .liq tr > th { grid-column: 1 / -1; font-size: 13px; }
+  .liq--mes tr > th { grid-column: 1 / 3; }
+  .liq--mes tr > .liq__pct { grid-row: 1; grid-column: 3; }
   .liq td[data-th]::before { content: attr(data-th); display: block; font-weight: var(--fw-regular); color: var(--t2); }
+  .liq--mes td.liq__pct::before { content: none; }
   .liq__movio { background: var(--warn-bg); }
-  .liq__total { background: var(--color-bg-subtle); }
+  .liq :is(.liq__parte, .liq__total) :is(th, td) { background: none; }
+  .liq__parte, .liq__total { background: var(--color-bg-subtle); }
+  .ficha__body > .liq-ancho { margin-inline: calc(-1 * var(--sp-2)); }
 }
 
 /* ── Los casos de un control del paquete (js/ui/casosDelPaquete.js) ── */
-.casos { font-family: var(--font-tool); font-size: 14px; line-height: 1.45; color: var(--ink); }
+.casos { font-family: var(--font-tool); font-size: 13px; line-height: 1.45; color: var(--ink); }
 .casos [hidden] { display: none; }
 .casos :is(h4, p) { margin: 0; }
-.casos h4 { font-size: 15px; font-weight: var(--fw-bold); }
-.casos small { display: block; font-size: 13px; color: var(--t2); }
+.casos h4 { font-size: 13px; font-weight: var(--fw-bold); }
+.casos small { display: block; font-size: 12px; color: var(--t2); }
 .casos .casos__barra { margin: 0; padding: 0 0 var(--sp-3); flex-wrap: wrap; gap: var(--sp-3); justify-content: flex-start; align-items: center; }
 .casos__barra .table-search { flex: 1 1 200px; }
 .casos__barra .table-search__input { padding-right: var(--sp-3); }
 .casos__opciones { display: flex; flex-wrap: wrap; gap: var(--sp-1); }
-.casos__opcion { min-height: 36px; padding: 4px 14px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--color-surface); color: var(--ink); font: inherit; font-weight: var(--fw-semibold); cursor: pointer; }
+.casos__opcion { min-height: 36px; padding: 4px 14px; border: 1px solid var(--line); border-radius: var(--radius-full); background: var(--color-surface); color: var(--ink); font: inherit; font-weight: var(--fw-semibold); cursor: pointer; }
 .casos__opcion:hover { border-color: var(--celeste); }
 .casos__opcion[aria-pressed="true"] { background: var(--celeste-dim); border-color: var(--celeste-deeper); color: var(--celeste-deeper); }
 .casos__filtros { flex: 1 1 100%; display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--sp-2) var(--sp-3); }
@@ -2051,29 +2084,27 @@ button.rva-drill:focus-visible { color: var(--celeste); text-decoration-style: s
 .casos__cab:hover { background: var(--color-bg-subtle); }
 .casos__cab::after { content: ''; width: 8px; height: 8px; border: solid var(--t2); border-width: 0 2px 2px 0; transform: rotate(-45deg); }
 .casos__cab[aria-expanded="true"]::after { transform: rotate(45deg); }
-.casos__tit strong { font-size: 16px; }
 .casos__n { min-width: 52px; padding: 2px 12px; border-radius: 9px; font-size: 20px; font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; text-align: center; }
 .casos__adentro { padding: 0 var(--sp-4) var(--sp-4); }
 .casos__cat--chica { margin: 0; border: 0; border-top: 1px solid var(--line-soft); border-radius: 0; }
 .casos__cat--chica > .casos__cab { padding: var(--sp-2) 0; border-radius: 0; }
-.casos__cat--chica .casos__tit strong { font-size: 14px; }
-.casos__cat--chica .casos__n { font-size: 14px; }
+.casos__cat--chica .casos__n { font-size: 13px; }
 .casos__cat--chica > .casos__adentro { padding: 0 0 var(--sp-3); }
 .casos__motivo { margin: var(--sp-3) 0 var(--sp-1) !important; color: var(--t2); }
 .casos__motivo b { display: block; color: var(--ink); }
 .casos__concepto { padding: var(--sp-2) 0 0; font-weight: var(--fw-bold); }
 .casos__tabla { width: 100%; border-collapse: collapse; }
-.casos__tabla :is(th, td) { padding: 6px 10px; border-bottom: 1px solid var(--line-soft); font-weight: var(--fw-regular); text-align: left; vertical-align: baseline; }
-.casos__tabla thead th { font-size: 12px; font-weight: var(--fw-bold); color: var(--t2); }
+.casos__tabla > :is(thead, tbody) > tr > :is(th, td) { padding: 6px 10px; border-bottom: 1px solid var(--line-soft); font-weight: var(--fw-regular); text-align: left; vertical-align: baseline; }
+.casos__tabla > thead > tr > th { font-size: 12px; font-weight: var(--fw-semibold); color: var(--t2); }
 .casos__tabla .num { text-align: right; font-variant-numeric: tabular-nums; }
 .casos__tabla .liq__dif { font-weight: var(--fw-bold); }
-.casos__tabla :is(th, td):first-child { padding-left: 0; }
+.casos__tabla > :is(thead, tbody) > tr > :is(th, td):first-child { padding-left: 0; }
 .casos__celda-resp { width: 220px; }
 .casos__legajo { display: flex; align-items: baseline; gap: var(--sp-2); padding: 2px 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.casos__legajo small { display: block; font-size: 12px; font-weight: var(--fw-regular); color: var(--t2); }
 .casos__num { flex: none; min-width: 44px; font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; color: var(--celeste-deeper); text-decoration: underline; text-underline-offset: 3px; }
 .casos__cuenta > td { padding: var(--sp-2) 0 var(--sp-4) !important; }
-.casos__cuenta .liq { max-width: 760px; }
-.casos__como { max-width: 760px; margin-top: var(--sp-2) !important; font-size: 13px; line-height: 1.5; color: var(--t2); }
+.casos__como { margin-top: var(--sp-2) !important; font-size: 13px; line-height: 1.5; color: var(--t2); }
 .casos__mas { margin: var(--sp-3) 0 0; min-height: 36px; padding: 4px 16px; border: 1px solid var(--celeste-deeper); border-radius: 99px; background: none; color: var(--celeste-deeper); font: inherit; font-weight: var(--fw-bold); cursor: pointer; }
 .casos__cuadro { width: 100%; border-collapse: separate; border-spacing: 4px; table-layout: fixed; }
 .casos__cuadro th { padding: 4px; font-size: 13px; font-weight: var(--fw-semibold); overflow-wrap: break-word; }
@@ -2081,7 +2112,7 @@ button.rva-drill:focus-visible { color: var(--celeste); text-decoration-style: s
 .casos__cuadro--lista { max-width: 720px; }
 .casos__cuadro--lista tr > :last-child { width: 130px; text-align: center; }
 .casos__cuadro td { padding: 0; }
-.casos__celda { display: block; width: 100%; min-height: 38px; padding: 0; border: 2px solid transparent; border-radius: 9px; font: inherit; font-size: 16px; line-height: 34px; font-weight: var(--fw-bold); text-align: center; }
+.casos__celda { display: block; width: 100%; min-height: 38px; padding: 0; border: 2px solid transparent; border-radius: 9px; font: inherit; font-size: 13px; line-height: 34px; font-weight: var(--fw-bold); text-align: center; }
 button.casos__celda { cursor: pointer; }
 button.casos__celda[aria-pressed="true"] { border-color: currentColor; }
 .casos__elegida { margin-top: var(--sp-4); }
@@ -2090,22 +2121,21 @@ button.casos__celda[aria-pressed="true"] { border-color: currentColor; }
 .casos__nada { padding: var(--sp-4) 0; color: var(--t2); }
 .casos :is(button, select, input):focus-visible { outline: 2px solid var(--celeste-deeper); outline-offset: 2px; }
 .liq small { font-size: 12px; color: var(--t2); }
-.liq--cuenta { max-width: 640px; }
 .liq + .liq { margin-top: var(--sp-3); }
 @media (max-width: 640px) {
   .casos__renglon, .casos__renglon:first-child { grid-template-columns: minmax(0, 1fr); }
   .casos__renglon > .casos__opciones { justify-content: flex-start; }
   .casos__cab { padding-inline: var(--sp-3); }
   .casos__cat:not(.casos__cat--chica) > .casos__adentro { padding-inline: var(--sp-3); }
-  .casos__tabla thead { display: none; }
-  .casos__tabla, .casos__tabla :is(tbody, tr) { display: block; }
-  .casos__tabla tr { padding: var(--sp-2) 0; border-bottom: 1px solid var(--line-soft); }
-  .casos__tabla tr > :is(th, td) { display: flex; justify-content: space-between; gap: var(--sp-3); padding: 2px 0; border: 0; text-align: left; overflow-wrap: anywhere; }
-  .casos__tabla tr > th { display: block; }
-  .casos__tabla td[data-th]::before { content: attr(data-th); flex: none; color: var(--t2); }
+  .casos__tabla > thead { display: none; }
+  .casos__tabla, .casos__tabla > tbody, .casos__tabla > tbody > tr { display: block; }
+  .casos__tabla > tbody > tr { padding: var(--sp-2) 0; border-bottom: 1px solid var(--line-soft); }
+  .casos__tabla > :is(thead, tbody) > tr > :is(th, td) { display: flex; justify-content: space-between; gap: var(--sp-3); padding: 2px 0; border: 0; text-align: left; overflow-wrap: anywhere; }
+  .casos__tabla > :is(thead, tbody) > tr > th { display: block; }
+  .casos__tabla > :is(thead, tbody) > tr > td[data-th]::before { content: attr(data-th); flex: none; color: var(--t2); }
   .casos__tabla .num { text-align: right; }
   .casos__celda-resp { width: auto; }
-  .casos__cuenta > td, .casos__cuenta td { display: block; }
+  .casos__tabla > :is(thead, tbody) > tr > td:only-child { display: block; }
   .casos__cuadro { border-spacing: 2px; }
   .casos__cuadro th { padding: 2px; font-size: 12px; }
   .liq--cuenta tr { grid-template-columns: minmax(0, 1fr) fit-content(65%); column-gap: var(--sp-3); }
@@ -2280,10 +2310,10 @@ button.cambio__caso:hover { border-color: var(--t3); }
 }
 
 /* ── La solapa «Controles»: una línea por control (js/ui/tablero.js, D-222) ── */
-.tablero { font-size: 14px; line-height: 1.5; color: var(--ink); }
+.tablero { font-size: 13px; line-height: 1.5; color: var(--ink); }
 .tablero p { margin: 0; }
 .tablero :is(h2, h3) { margin: 0; color: var(--ink); }
-.tablero h2 { font-size: 22px; line-height: 1.3; }
+.tablero h2 { font-size: 20px; line-height: 1.3; }
 .tablero__cierre { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-3) var(--sp-4); align-items: center; padding: var(--sp-5); border: 1px solid var(--line); border-radius: 14px; background: var(--color-surface); }
 .tablero__cierre p { color: var(--t2); }
 .tablero__barra { grid-column: 1 / -1; display: block; height: 8px; border-radius: 9px; background: var(--color-bg-subtle); overflow: hidden; }
@@ -2291,20 +2321,25 @@ button.cambio__caso:hover { border-color: var(--t3); }
 .tablero .tablero__aviso { margin-top: var(--sp-3); color: var(--t2); }
 .tablero__etapas { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-4); }
 .tablero__etapas .casos__opcion span, .tablero__grupo h3 span, .tablero__corregir summary span { margin-left: 4px; font-weight: var(--fw-regular); font-variant-numeric: tabular-nums; color: var(--t2); }
-.tablero__etapa { min-width: 132px; padding-block: 8px; text-align: left; }
+.tablero__etapa { min-width: 132px; padding: 8px 18px; text-align: left; }
 .tablero__etapa small { display: flex; align-items: center; gap: var(--sp-2); margin-top: 4px; font-size: 12px; font-weight: var(--fw-regular); font-variant-numeric: tabular-nums; color: var(--t2); }
 .tablero__etapa i { flex: 1; height: 6px; border-radius: 9px; background: var(--line); overflow: hidden; }
 .tablero__grupo { margin-top: var(--sp-6); }
-.tablero__grupo h3, .tablero__corregir > summary { font-size: 16px; font-weight: var(--fw-bold); }
+.tablero__grupo h3, .tablero__corregir > summary { font-size: 13px; font-weight: var(--fw-bold); }
 .tablero__grupo ul { margin: var(--sp-2) 0 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 14px; background: var(--color-surface); overflow: hidden; }
 .tablero__grupo li + li { border-top: 1px solid var(--line-soft); }
-.tablero__linea { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto 8px; gap: var(--sp-3); align-items: center; width: 100%; min-height: 60px; padding: var(--sp-3) var(--sp-4); border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.tablero__linea { display: grid; grid-template-columns: 12px minmax(0, 1fr) auto 8px; gap: var(--sp-3); align-items: center; width: 100%; min-height: 48px; padding: var(--sp-2) var(--sp-4); border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .tablero__linea:hover { background: var(--color-bg-subtle); }
 .tablero__linea:focus-visible { outline: 2px solid var(--celeste-deeper); outline-offset: -2px; }
 .tablero__linea::after { content: ''; width: 8px; height: 8px; border: solid var(--t2); border-width: 2px 2px 0 0; transform: rotate(45deg); }
-.tablero__nombre strong { display: block; font-size: 15px; }
-.tablero__nombre small { display: block; font-size: 13px; color: var(--t2); font-variant-numeric: tabular-nums; }
-#js-tab-controles { scroll-margin-top: var(--sp-6); }
+.tablero__nombre strong { display: block; }
+.tablero__nombre small { display: block; font-size: 12px; color: var(--t2); font-variant-numeric: tabular-nums; }
+#js-tab-controles { max-width: none; scroll-margin-top: var(--sp-6); }
+@media (min-width: 1100px) {
+  .tablero__nombre { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: var(--sp-4); align-items: baseline; }
+  /* El mismo ancho que el avance: así las dos listas quedan en las mismas columnas. */
+  .tablero__fin { min-width: 150px; text-align: right; }
+}
 .tablero__avance small { font-weight: var(--fw-regular); color: var(--t2); }
 .tablero__avance { display: grid; gap: 4px; width: 150px; font-size: 13px; font-weight: var(--fw-semibold); text-align: right; font-variant-numeric: tabular-nums; }
 .tablero__avance i { display: block; height: 6px; border-radius: 9px; background: var(--color-bg-subtle); overflow: hidden; }
@@ -2319,16 +2354,16 @@ button.cambio__caso:hover { border-color: var(--t3); }
 .tablero__nav .btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .tablero__cab { margin-top: var(--sp-4); }
 .tablero__cab h2 { display: flex; align-items: center; gap: var(--sp-3); }
-.tablero__cab > p { margin-top: 2px; font-size: 15px; color: var(--t2); }
+.tablero__cab > p { margin-top: 2px; color: var(--t2); }
 .tablero__cab > .tablero__conteo { margin-top: var(--sp-2); font-weight: var(--fw-semibold); color: var(--ink); }
 .tablero__totales { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-8); margin: var(--sp-3) 0 0; }
 .tablero__totales dt { font-size: 12px; color: var(--t2); }
-.tablero__totales dd { margin: 0; font-size: 16px; font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; }
+.tablero__totales dd { margin: 0; font-weight: var(--fw-bold); font-variant-numeric: tabular-nums; }
 .tablero .tablero__listo, .tablero .tablero__ultima { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); margin-top: var(--sp-4); padding: var(--sp-3) var(--sp-4); border-radius: 12px; }
 .tablero__listo { background: var(--ok-bg); color: var(--ok-tx); font-weight: var(--fw-semibold); }
 .tablero__ultima { background: var(--color-bg-subtle); }
 .tablero__filtros { display: flex; flex-wrap: wrap; gap: var(--sp-3); align-items: flex-end; margin-top: var(--sp-4); }
-.tablero__filtros > .casos__filtro { flex: 1 1 170px; }
+.tablero__filtros > .casos__filtro { flex: 0 1 260px; }
 .tablero__filtros > .tablero__rango { flex: 0 1 auto; display: grid; grid-template-columns: auto 84px auto 84px; gap: var(--sp-2); align-items: center; min-height: 38px; }
 /* En una computadora se ordena tocando el encabezado; en el celular la tabla no tiene encabezado. */
 .tablero__filtros > .tablero__ordenar { display: none; }
@@ -2338,26 +2373,41 @@ button.cambio__caso:hover { border-color: var(--t3); }
 .tablero__todos { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 36px; cursor: pointer; }
 .tablero input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: var(--celeste-deeper); cursor: pointer; }
 .tablero__botones { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
+.tablero .btn { border-radius: var(--radius-full); }
 .tablero__tabla { margin-top: var(--sp-2); }
-.tablero__tabla :is(th, td) { padding-block: 10px; vertical-align: top; }
+.tablero__tabla > :is(thead, tbody) > tr > :is(th, td) { padding-block: 10px; vertical-align: top; }
+.tablero__tabla > thead > tr > :is(th, td) { vertical-align: bottom; }
+.tablero__tabla > thead .num { width: 132px; white-space: normal; }
+.tablero__tabla > thead .num .tablero__orden { text-align: right; }
+.tablero__tabla > thead .tablero__quien { width: 300px; }
+@media (max-width: 1500px) {
+  .tablero__tabla > thead .tablero__quien { width: 240px; }
+  .tablero__tabla > thead .num { width: 124px; }
+}
 /* Los cuadraditos y los botones de la lista van en la misma línea que los de la barra: se repiten su relleno, su borde y su separación. */
-.tablero__tabla td.tablero__tilde { width: calc(var(--sp-3) + 1px + 18px + var(--sp-2)); padding-left: calc(var(--sp-3) + 1px); padding-right: 0; }
+.tablero__tabla > :is(thead, tbody) > tr > td.tablero__tilde { width: calc(var(--sp-3) + 1px + 18px + var(--sp-2)); padding-left: calc(var(--sp-3) + 1px); padding-right: 0; }
 .tablero .tablero__tilde input { margin-top: 4px; }
-.tablero__tabla tr > td:first-child + th { padding-left: 0; }
-.tablero__tabla .casos__cuenta > td { padding: 0 0 var(--sp-4) !important; }
-.tablero__tabla .casos__cuenta > td > * { max-width: 760px; }
-.tablero__elegida > * { background: var(--celeste-dim); }
+.tablero__tabla > :is(thead, tbody) > tr > td:first-child + th { padding-left: 0; }
+.tablero__tabla .casos__cuenta > td { padding: 0 calc(var(--sp-3) + 1px) var(--sp-5) !important; }
+.tablero__tabla .casos__legajo { gap: var(--sp-2); padding: 0; }
+/* El porqué es de la fila de arriba: sin línea en el medio y pegado. */
+.tablero__tabla > tbody > tr:has(+ .tablero__porque) > td:not([rowspan]) { padding-bottom: 2px; border-bottom: 0; }
+/* El alto que sobra por los datos del legajo va abajo de las causas, nunca entre el título y ellas. */
+.tablero__tabla > tbody > tr:has(+ .tablero__porque) { height: 1px; }
+.tablero__tabla > tbody > tr.tablero__porque > td { padding: 0 10px 10px; }
+.tablero__tabla > tbody > tr:has(+ .casos__cuenta) > :is(th, td), .tablero__tabla > tbody:has(> .casos__cuenta) > tr > [rowspan] { border-bottom: 0; }
+.tablero__elegida > :not(.casos__cuenta) > * { background: var(--celeste-dim); }
 .tablero__orden { padding: 0; border: 0; background: none; color: inherit; font: inherit; cursor: pointer; }
 .tablero__orden:hover { text-decoration: underline; }
 .tablero__tabla [aria-sort] .tablero__orden { color: var(--ink); }
-.tablero__tabla [aria-sort="descending"] .tablero__orden::after { content: ' ↓'; }
-.tablero__tabla [aria-sort="ascending"] .tablero__orden::after { content: ' ↑'; }
+.tablero__tabla [aria-sort="descending"] .tablero__orden::after { content: '\00a0↓'; }
+.tablero__tabla [aria-sort="ascending"] .tablero__orden::after { content: '\00a0↑'; }
 .tablero__que { min-width: 200px; }
 .tablero__que strong { display: block; font-weight: var(--fw-semibold); }
-.tablero__que span { display: block; color: var(--t2); font-size: 13px; }
-.tablero__tabla .num { white-space: nowrap; }
-.tablero__resp { white-space: nowrap; }
-.tablero__tabla td.tablero__resp { padding-right: calc(var(--sp-3) + 1px); }
+.tablero__que span { display: block; color: var(--t2); }
+.tablero__tabla > tbody .num { white-space: nowrap; }
+.tablero__resp { width: 1%; white-space: nowrap; }
+.tablero__tabla > :is(thead, tbody) > tr > td.tablero__resp { padding-right: calc(var(--sp-3) + 1px); }
 .tablero__resp .btn + .btn { margin-left: var(--sp-2); }
 .tablero__resp small { display: block; color: var(--t2); }
 .tablero__dada { font-weight: var(--fw-semibold); }
@@ -2368,7 +2418,7 @@ button.cambio__caso:hover { border-color: var(--t3); }
 .tablero__mas { margin-top: var(--sp-6); padding-top: var(--sp-4); border-top: 1px solid var(--line); }
 .tablero__mas details + p { margin-top: var(--sp-3); }
 .tablero__mas summary { font-weight: var(--fw-semibold); cursor: pointer; }
-.tablero__mas ul { margin: var(--sp-2) 0 0; padding-left: var(--sp-5); max-width: 900px; font-size: 13px; color: var(--t2); }
+.tablero__mas ul { margin: var(--sp-2) 0 0; padding-left: var(--sp-5); max-width: 900px; color: var(--t2); }
 .tablero__mas .casos__link { margin-right: var(--sp-4); }
 @media (max-width: 640px) {
   .tablero__filtros { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
@@ -2379,15 +2429,16 @@ button.cambio__caso:hover { border-color: var(--t3); }
   .tablero__avance small { display: none; }
   .tablero__filtros > .tablero__ordenar { display: grid; }
   .tablero__filtros > .tablero__rango { grid-template-columns: auto minmax(0, 1fr) auto minmax(0, 1fr); }
-  .tablero__tabla tr { position: relative; }
-  .tablero__tabla .casos__cuenta > td { display: block; }
-  .tablero__tabla .casos__cuenta > td::before { content: none; }
-  .tablero__tabla tr > td.tablero__tilde { position: absolute; top: var(--sp-2); left: 0; background: none; }
-  .tablero__tabla tr > td.tablero__tilde + th { padding-left: calc(var(--sp-3) + 1px + 18px + var(--sp-2)); }
-  .tablero__tabla tr > .tablero__que { display: block; }
-  .tablero__tabla tr > .tablero__que::before { content: none; }
-  .tablero__tabla tr > .tablero__resp { justify-content: flex-start; flex-wrap: wrap; gap: var(--sp-2); padding-top: var(--sp-2); }
-  .tablero__tabla tr > .tablero__resp::before { content: none; }
+  .tablero__tabla > tbody { position: relative; display: flex; flex-direction: column; padding: var(--sp-3) calc(var(--sp-3) + 1px); border-bottom: 1px solid var(--line-soft); }
+  .tablero__tabla > tbody > tr { display: contents; }
+  .tablero__tabla > tbody > tr > :is(th, td) { padding: 2px 0; border: 0; }
+  .tablero__tabla > tbody > tr.tablero__porque > td { padding: var(--sp-2) 0 0; }
+  .tablero__tabla > tbody > .casos__cuenta > td { order: 2; padding: var(--sp-3) 0 0 !important; }
+  .tablero__tabla > tbody > tr > td.tablero__tilde { position: absolute; top: var(--sp-3); left: calc(var(--sp-3) + 1px); width: auto; padding: 0; background: none; }
+  .tablero__tabla > tbody > tr > td.tablero__tilde + th { padding-left: calc(18px + var(--sp-2)); }
+  .tablero__tabla > tbody > tr > td.tablero__que { display: block; padding-top: var(--sp-1); }
+  .tablero__tabla > tbody > tr > td.tablero__que::before, .tablero__tabla > tbody > tr > td.tablero__resp::before { content: none; }
+  .tablero__tabla > tbody > tr > td.tablero__resp { order: 1; width: auto; justify-content: flex-start; flex-wrap: wrap; gap: var(--sp-2); padding: var(--sp-2) 0 0; }
   .tablero__acciones { top: calc(-1 * var(--sp-5)); }
   .tablero__resp .btn { min-height: 40px; }
   .tablero__resp .btn + .btn { margin-left: 0; }

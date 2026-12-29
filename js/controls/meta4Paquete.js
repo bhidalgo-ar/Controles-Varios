@@ -32,7 +32,8 @@
 
 import { makeLegajoKey } from '../utils/legajo.js';
 import { legajosDeFilas } from './consolidate.js';
-import { armarRecibo, familiaDeDescuento, fraseDeRecibo, leerRecibo } from './reciboNetos.js';
+import { armarRecibo, familiaDeDescuento, fraseDeRecibo, leerRecibo, resumenDeRecibo } from './reciboNetos.js';
+import { textoDeLegajo } from './datosDelLegajo.js';
 import { CASO_ALTA_SIN_LIQUIDAR, FALTAN_CONTRATOS } from './aceptados.js';
 import { fechaPaquete, acumularFilas, numPaquete, columnasFaltantes, vinoVacia } from '../parsers/meta4PaqueteParser.js';
 import { PARAM_DEFS, resolverParametros, usarParametro, parametrosDistintos, textoValor, textoAplica } from './meta4Parametros.js';
@@ -67,7 +68,7 @@ import { resumenStats, resumenPorLegajo } from './resumenStats.js';
 import { renderResumenDetalle, renderVerdict, renderTiles, renderIssues, renderChecks } from '../ui/resultBlocks.js';
 import { renderFichasPanel } from '../ui/fichaList.js';
 import { renderCasosDelPaquete } from '../ui/casosDelPaquete.js';
-import { reciboHtml, comoLoCalculoHtml } from '../ui/reciboNetos.js';
+import { reciboHtml, resumenHtml, comoLoCalculoHtml } from '../ui/reciboNetos.js';
 import { renderExportMenu } from '../ui/exportMenu.js';
 import { downloadCsv, copyRowsToClipboard } from '../utils/exportData.js';
 import { formatAmount as fmtNum } from '../utils/currency.js';
@@ -1576,7 +1577,7 @@ function runM4pNetosCalculo(_primaryRows, _tabRows, mapping) {
       fila.obs = `Informativo: el neto varía ${pct(fila.varPct)}, pero sin retroactivos, anticipos cubiertos ni no habituales (SAC incluido) queda en ${pct(fila.varHabPct)}, dentro del umbral: no se marca.${txtFeriado}${txtDev}${txtOtra}${txtReingreso}${txtCtx}${txtChico}`;
     } else if (reingreso || txtFeriado) fila.obs = `${txtFeriado}${txtReingreso}${txtCtx}`.trim();
     if (reingreso && !fila.alerta) fila.aviso = true;
-    if (fila.obs) fila.recibo = reciboDe(leg, { nor, rpag, o, medido, antA, antB, ra, rbEmp });
+    fila.recibo = reciboDe(leg, { nor, rpag, o, medido, antA, antB, ra, rbEmp });
     filas.push(fila);
   }
   // De dónde sale el neto, por columna (más de una si una empresa lo paga por otro concepto).
@@ -3487,27 +3488,26 @@ function menuDeExportar(exportEl, results, columns) {
  * columnas siguen en el CSV.
  */
 function renderLegajosDeNetos(panel, results) {
-  const variacion = (f) => (f.marcaPorHaberes ? f.varHhPct : f.varHabPct ?? f.varPct);
   const fichas = results.filas.map(f => {
-    const recibo = leerRecibo(f, results);
-    const v = variacion(f), mayor = recibo?.movio[0];
-    const texto = recibo ? fraseDeRecibo(f, recibo) : f.obs || 'No varía más que el corte.';
+    const recibo = leerRecibo(f, results), resumen = recibo && !f.baja ? resumenDeRecibo(f, recibo) : null, mayor = resumen?.causas[0];
+    const persona = results.nombres?.[f.legajo] || '', datos = textoDeLegajo(results.datosLegajo?.[f.legajo], results.period);
+    const neto = f.baja ? 'Egreso con liquidación final' : `Neto ${fmtNum(f.netoAct)}`;
     return {
-      id: f.legajo, fila: f, recibo, severity: f.alerta ? 'error' : f.baja ? 'info' : 'ok',
-      name: f.baja ? 'Egreso con liquidación final' : `Neto ${fmtNum(f.netoAct)}`,
-      ...(f.alerta && mayor && f.netoAnt ? { badge: { text: `${mayor.nombre} ${mayor.dif > 0 ? '+' : ''}${fmtNum(mayor.dif)}`, title: texto } } : {}),
-      context: f.baja ? [] : [`El mes anterior ${fmtNum(f.netoAnt)}`,
-        ...(f.habAct === f.netoAct && f.habAnt === f.netoAnt ? [] : [`Lo que se compara: ${fmtNum(f.habAct)} contra ${fmtNum(f.habAnt)}`])],
-      amountLabel: contraMesAnterior(f.marcaPorHaberes ? 'Haberes habituales' : 'Variación', results), amountTone: f.alerta ? 'error' : undefined,
-      amount: f.baja ? '—' : v === null || v === undefined ? 'sin mes anterior' : pct(v),
+      id: f.legajo, fila: f, recibo, resumen, severity: f.alerta ? 'error' : f.baja ? 'info' : 'ok',
+      name: persona || neto,
+      ...(f.alerta && mayor && f.netoAnt ? { badge: { text: `${mayor.nombre} ${mayor.dif > 0 ? '+' : ''}${fmtNum(mayor.dif)}`, title: mayor.texto } } : {}),
+      // Con el nombre, los dos netos ya están al abrirla.
+      context: [datos, persona && f.baja && neto, !f.baja && (!persona || !f.netoAnt) && `En ${periodToLabel(results.mesAnterior)}, ${f.netoAnt ? fmtNum(f.netoAnt) : 'sin neto'}`].filter(Boolean),
+      amountLabel: contraMesAnterior('Variación', results), amountTone: f.alerta ? 'error' : undefined,
+      amount: f.baja || f.varPct === null || f.varPct === undefined ? '—' : pct(f.varPct),
       body: {
         strip: f.baja ? [{ label: 'Neto del mes', value: f.netoAct }]
-          : [{ label: 'Neto del mes anterior', value: f.netoAnt }, { label: 'Neto del mes', value: f.netoAct, invert: true }],
-        conclusion: { tone: f.alerta ? 'warn' : 'ok', title: f.alerta ? 'Qué lo movió' : 'No se marca', text: texto },
+          : [{ label: `Neto de ${periodToLabel(results.mesAnterior)}`, value: f.netoAnt || null }, { label: `Neto de ${periodToLabel(results.period)}`, value: f.netoAct, invert: true }],
+        conclusion: { tone: f.alerta ? 'warn' : 'ok', title: resumen ? resumen.titulo : f.alerta ? 'Qué lo movió' : 'No se marca', text: resumen ? resumen.motivo.replace(/ %/g, '\u00a0%') : f.obs || 'No varía más que el corte.' },
       },
     };
   });
-  const tam = (x) => Math.abs(variacion(x.fila) ?? Infinity);
+  const tam = (x) => Math.abs(x.fila.varPct ?? Infinity);
   renderFichasPanel(panel, {
     fichas,
     unitLabel: 'legajos',
@@ -3517,12 +3517,12 @@ function renderLegajosDeNetos(panel, results) {
       { value: 'variacion', label: 'Los que más varían', compare: (a, b) => Number(b.fila.alerta) - Number(a.fila.alerta) || (tam(a) === tam(b) ? 0 : tam(b) - tam(a)) },
       { value: 'legajo', label: 'Por legajo', compare: (a, b) => String(a.id).localeCompare(String(b.id), 'es', { numeric: true }) },
     ],
-    getLabel: x => `${x.id}`,
-    searchLabel: 'Buscar legajo',
-    searchPlaceholder: 'Legajo…',
+    getLabel: x => `${x.id} ${results.nombres?.[x.id] || ''}`.trim(),
+    searchLabel: 'Buscar legajo o nombre',
+    searchPlaceholder: 'Legajo o nombre…',
     onExport: (exportEl) => menuDeExportar(exportEl, results, columnasDe(results)),
-    onOpen: ({ fila, recibo }, bodyEl) => {
-      if (recibo) bodyEl.insertAdjacentHTML('beforeend', `${reciboHtml(recibo)}${comoLoCalculoHtml(fila.obs)}`);
+    onOpen: ({ fila, recibo, resumen }, bodyEl) => {
+      if (recibo) bodyEl.insertAdjacentHTML('beforeend', `${resumen ? resumenHtml({ ...resumen, aparte: false }, { titulo: false }) : ''}${reciboHtml(recibo)}${comoLoCalculoHtml(fila.obs)}`);
     },
   });
 }

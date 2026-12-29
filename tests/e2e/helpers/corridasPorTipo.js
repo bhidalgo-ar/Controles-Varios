@@ -33,9 +33,9 @@ export async function guardarCorridaPorTipo(page, tipo) {
       },
       async recibos() {
         const { armarPaquete, runM4pNetos } = await import('/js/controls/meta4Paquete.js');
-        const { paqueteNetos } = await import('/tests/helpers/paqueteNetos.js');
-        const tablas = paqueteNetos();
-        return ['m4p_netos', runM4pNetos([], [], { paquete: armarPaquete(tablas), period: '2026-12', carga: { tablas } })];
+        const { paqueteNetos } = await import('/tests/helpers/paqueteNetos.js'), { conDatosDelLegajo } = await import('/js/controls/datosDelLegajo.js');
+        const tablas = paqueteNetos(), paquete = armarPaquete(tablas);
+        return ['m4p_netos', conDatosDelLegajo(runM4pNetos([], [], { paquete, period: '2026-12', carga: { tablas } }), paquete, '2026-12')];
       },
       async dotacion() {
         return ['m4p_dotacion', { controlId: 'm4p_dotacion', period: '2026-11', mesAnterior: '2026-10', notas: [], parametrosCliente: [], legajosAlerta: ['1003'],
@@ -80,7 +80,7 @@ export async function guardarCorridaPorTipo(page, tipo) {
     };
     const armada = await armar[tipo](), controles = Array.isArray(armada[0]) ? armada : [armada];
     if (!(await db.getClientByCode('BANFIELD'))) await db.createClient('Club Atlético Banfield', '', { code: 'BANFIELD' });
-    const id = await db.createControlRun('BANFIELD', '2026-11', controles.map(([c]) => c));
+    const id = await db.createControlRun('BANFIELD', controles[0][1].period || '2026-11', controles.map(([c]) => c));
     for (const [controlId, results] of controles) await db.saveControlRunResults(id, controlId, stampTolerance(results, 0.01));
     return `/#/control-results/${id}`;
   }, tipo);

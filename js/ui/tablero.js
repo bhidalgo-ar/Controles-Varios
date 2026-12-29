@@ -13,11 +13,13 @@ import { ETAPAS, etapaDe, ordenadosPorEtapa } from '../controls/etapas.js';
 import { formatAmount } from '../utils/currency.js';
 import { copyRowsToClipboard } from '../utils/exportData.js';
 import { mensajeError } from '../utils/mensajeError.js';
-import { cuentaHtml } from './casosDelPaquete.js';
-import { reciboHtml, comoLoCalculoHtml } from './reciboNetos.js';
+import { cuentaHtml, quienEsHtml } from './casosDelPaquete.js';
+import { reciboHtml, resumenHtml, comoLoCalculoHtml, enPorciento } from './reciboNetos.js';
 import { showToast } from './toast.js';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+/** En un encabezado el mes no se separa de su año. */
+const rotulo = (s) => esc(s).replace(/ (\d{4})/g, '\u00a0$1');
 const ent = (n) => Number(n).toLocaleString('es-AR');
 const plural = (n, uno, muchos) => `${ent(n)} ${n === 1 ? uno : muchos}`;
 const May = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -203,7 +205,11 @@ export function montarTablero(host, { controles: losControles, avisosDeArchivos,
     if (x.cuenta) return miradaHtml(x.cuenta);
     if (x.fila) {
       const recibo = c.id === 'm4p_netos' && !x.fila.f.dice ? leerRecibo(x.fila.f, c.results) : null;
-      return hacer + (recibo ? reciboHtml(recibo) + comoLoCalculoHtml(x.fila.f.obs) : cuentaHtml(P, x.fila));
+      if (!recibo) return hacer + cuentaHtml(P, x.fila);
+      // En la lista de los que dieron bien va sólo el título: el porqué se lee al abrirlo.
+      const porQue = !x.resumen ? '' : x.grupo === 'caso' ? (x.resumen.aparte || !x.resumen.motivo ? '' : `<p class="porque__motivo">${enPorciento(x.resumen.motivo)}</p>`)
+        : `${resumenHtml({ ...x.resumen, aparte: true }, { titulo: false })}`;
+      return porQue + reciboHtml(recibo) + comoLoCalculoHtml(x.fila.f.obs);
     }
     return `${hacer}<button type="button" class="casos__link" data-detalle>Ver la cuenta completa en el Detalle</button>`;
   }
@@ -213,27 +219,32 @@ export function montarTablero(host, { controles: losControles, avisosDeArchivos,
     // Una columna que no trae nada en ninguna de estas filas no se dibuja.
     const columnas = datosDe(c).columnas.map((k, i) => ({ ...k, i })).filter(k => xs.some(x => x.celdas[k.i]));
     const responde = (cual === 'falta' || cual === 'resueltos') && !solo, conRespuesta = cual === 'resueltos';
-    const conConcepto = xs.some(x => x.conceptos.length);
-    const orden = (id, texto, clase = '') => `<th scope="col"${clase}${U.f.orden === id ? ` aria-sort="${(id === 'dif') === U.f.alReves ? 'ascending' : 'descending'}"` : ''}><button type="button" class="tablero__orden" data-k="o-${id}" data-orden="${id}">${esc(texto)}</button></th>`;
+    // En la Variación de netos el concepto ya está en el resumen: la columna diría lo mismo dos veces.
+    const conConcepto = xs.some(x => x.conceptos.length && !x.resumen);
+    const orden = (id, texto, clase = '') => `<th scope="col"${clase}${U.f.orden === id ? ` aria-sort="${(id === 'dif') === U.f.alReves ? 'ascending' : 'descending'}"` : ''}><button type="button" class="tablero__orden" data-k="o-${id}" data-orden="${id}">${rotulo(texto)}</button></th>`;
     const ultima = datosDe(c).columnas.length - 1;
     const aLaVista = xs.slice(0, POR_TANDA * (1 + U.tandas));
     const ancho = 2 + responde + conConcepto + columnas.length + (responde || conRespuesta);
     const fila = (x) => {
       const abierta = U.abiertas.has(x.n), r = g.r.get(x.n);
-      return `<tr class="${U.elegidas.has(x.n) ? 'tablero__elegida' : ''}">
-        ${responde ? `<td class="tablero__tilde">${x.claves.length ? `<input type="checkbox" data-k="t-${x.n}" data-elegir="${x.n}" aria-label="Elegir ${esc(x.quien)}"${U.elegidas.has(x.n) ? ' checked' : ''}>` : ''}</td>` : ''}
-        <th scope="row"><button type="button" class="casos__legajo" data-k="a-${x.n}" data-abre="${x.n}" aria-expanded="${abierta}"><span class="casos__num">${esc(x.quien)}</span>${x.persona ? ` <span>${esc(x.persona)}</span>` : ''}</button></th>
+      // El porqué va en su propio renglón, a lo ancho de los importes: así cada causa entra en una línea.
+      const porQue = x.resumen && x.grupo === 'caso' ? resumenHtml(x.resumen, { titulo: false }) : '', alto = porQue.trim() ? ' rowspan="2"' : '';
+      return `<tbody class="tablero__caso${U.elegidas.has(x.n) ? ' tablero__elegida' : ''}"><tr>
+        ${responde ? `<td class="tablero__tilde"${alto}>${x.claves.length ? `<input type="checkbox" data-k="t-${x.n}" data-elegir="${x.n}" aria-label="Elegir ${esc(x.quien)}"${U.elegidas.has(x.n) ? ' checked' : ''}>` : ''}</td>` : ''}
+        <th scope="row"${alto}><button type="button" class="casos__legajo" data-k="a-${x.n}" data-abre="${x.n}" aria-expanded="${abierta}"><span class="casos__num">${esc(x.quien)}</span>${quienEsHtml(x)}</button></th>
         ${conConcepto ? `<td data-th="Concepto">${esc(x.conceptos.join(', ') || '—')}</td>` : ''}
-        <td data-th="Qué pasó" class="tablero__que">${x.que ? `<strong>${esc(x.que)}</strong>` : ''}${x.detalle ? `<span>${esc(x.detalle)}</span>` : ''}</td>
+        <td data-th="Qué pasó" class="tablero__que">${x.resumen ? (x.grupo === 'caso' ? `<strong>${esc(x.resumen.titulo)}</strong>` : esc(x.resumen.titulo))
+          : `${x.que ? `<strong>${esc(x.que)}</strong>` : ''}${x.detalle ? `<span>${esc(x.detalle)}</span>` : ''}`}</td>
         ${columnas.map(k => `<td class="${k.num ? 'num' : ''}${k.i === ultima ? ' liq__dif' : ''}" data-th="${esc(k.label)}">${esc(x.celdas[k.i] || '—')}</td>`).join('')}
-        ${responde ? `<td class="tablero__resp" data-th="Respuesta">${!x.claves.length ? '' : conRespuesta ? `<span class="tablero__dada tablero__dada--${r}">${esc(comoSeDice(r))}</span> <button type="button" class="casos__link" data-k="r-${x.n}" data-responder="" data-n="${x.n}">Cambiar</button>`
+        ${responde ? `<td class="tablero__resp" data-th="Respuesta"${alto}>${!x.claves.length ? '' : conRespuesta ? `<span class="tablero__dada tablero__dada--${r}">${esc(comoSeDice(r))}</span> <button type="button" class="casos__link" data-k="r-${x.n}" data-responder="" data-n="${x.n}">Cambiar</button>`
           : `${r === 'despues' ? '<small>Para después</small>' : ''}${Object.entries(RESPUESTAS).map(([k, t]) => `<button type="button" class="btn btn--sm btn--secondary" data-k="r-${x.n}-${k}" data-responder="${k}" data-n="${x.n}">${t}</button>`).join('')}`}</td>`
-          : conRespuesta ? `<td data-th="Respuesta"><span class="tablero__dada tablero__dada--${r}">${esc(comoSeDice(r))}</span></td>` : ''}</tr>
-        ${abierta ? `<tr class="casos__cuenta"><td colspan="${ancho}">${cuentaDe(c, x)}</td></tr>` : ''}`;
+          : conRespuesta ? `<td data-th="Respuesta"${alto}><span class="tablero__dada tablero__dada--${r}">${esc(comoSeDice(r))}</span></td>` : ''}</tr>
+        ${alto ? `<tr class="tablero__porque"><td colspan="${1 + conConcepto + columnas.length}">${porQue}</td></tr>` : ''}
+        ${abierta ? `<tr class="casos__cuenta"><td colspan="${ancho}">${cuentaDe(c, x)}</td></tr>` : ''}</tbody>`;
     };
-    return `<table class="casos__tabla tablero__tabla"><thead><tr>${responde ? '<td></td>' : ''}${orden('legajo', May(c.unidad.one))}${conConcepto ? orden('concepto', 'Concepto') : ''}${orden('que', 'Qué pasó')}
-        ${columnas.map(k => (k.i === ultima && k.num ? orden('dif', k.label, ' class="num"') : `<th scope="col" class="${k.num ? 'num' : ''}">${esc(k.label)}</th>`)).join('')}${responde || conRespuesta ? '<th scope="col">Respuesta</th>' : ''}</tr></thead>
-      <tbody>${aLaVista.map(fila).join('')}</tbody></table>
+    return `<table class="casos__tabla tablero__tabla"><thead><tr>${responde ? '<td></td>' : ''}${orden('legajo', May(c.unidad.one), ' class="tablero__quien"')}${conConcepto ? orden('concepto', 'Concepto') : ''}${orden('que', 'Qué pasó')}
+        ${columnas.map(k => (k.i === ultima && k.num ? orden('dif', k.label, ' class="num"') : `<th scope="col" class="${k.num ? 'num' : ''}">${rotulo(k.label)}</th>`)).join('')}${responde || conRespuesta ? '<th scope="col">Respuesta</th>' : ''}</tr></thead>
+      ${aLaVista.map(fila).join('')}</table>
       ${xs.length > aLaVista.length ? `<button type="button" class="casos__mas" data-k="mas" data-mas>Ver más (quedan ${ent(xs.length - aLaVista.length)})</button>` : ''}`;
   }
 
@@ -241,7 +252,7 @@ export function montarTablero(host, { controles: losControles, avisosDeArchivos,
     const elegibles = xs.filter(x => x.claves.length), n = U.elegidas.size, todas = n > 0 && n === elegibles.length;
     return `<div class="tablero__acciones">
       <label class="tablero__todos"><input type="checkbox" data-k="todos" data-todos${todas ? ' checked' : ''}${n && !todas ? ' data-parcial' : ''}> ${n ? `<strong>${plural(n, 'elegido', 'elegidos')}</strong>${todas ? '' : ` de ${ent(elegibles.length)}`}` : elegibles.length === 1 ? 'Elegir el único de la lista' : `Elegir los ${ent(elegibles.length)} de la lista`}</label>
-      <span class="tablero__botones">${Object.entries(RESPUESTAS).map(([k, t]) => `<button type="button" class="btn btn--sm btn--primary" data-k="b-${k}" data-varias="${k}"${n ? '' : ' disabled'}>${t}</button>`).join('')}
+      <span class="tablero__botones">${Object.entries(RESPUESTAS).map(([k, t]) => `<button type="button" class="btn btn--sm btn--${k === 'bien' && cual === 'falta' ? 'primary' : 'secondary'}" data-k="b-${k}" data-varias="${k}"${n ? '' : ' disabled'}>${t}</button>`).join('')}
         ${cual === 'resueltos' ? `<button type="button" class="btn btn--sm btn--secondary" data-k="b-sacar" data-varias=""${n ? '' : ' disabled'}>Dejar sin resolver</button>` : ''}</span></div>`;
   }
 
@@ -256,10 +267,10 @@ export function montarTablero(host, { controles: losControles, avisosDeArchivos,
     const terminado = !g.falta.length && g.resueltos.length;
     return `
       <div class="tablero__nav"><button type="button" class="btn btn--sm btn--ghost" data-k="volver" data-volver>← Todos los controles</button>
-        ${prox ? `<button type="button" class="btn btn--sm btn--ghost" data-k="prox" data-abrir="${esc(prox.id)}">Siguiente: ${esc(prox.label)} →</button>` : ''}</div>
+        ${prox ? `<button type="button" class="btn btn--sm btn--ghost" data-k="prox" data-abrir="${esc(prox.id)}">Siguiente: ${esc(prox.label)}</button>` : ''}</div>
       <header class="tablero__cab"><h2><span class="status-dot status-dot--${c.punto}" aria-hidden="true"></span>${esc(c.label)}</h2>
         ${c.mira ? `<p>${esc(c.mira)}</p>` : ''}<p class="tablero__conteo">${esc(fraseDelControl(c))}</p>
-        ${totales ? `<dl class="tablero__totales">${totales.map(t => `<div><dt>${esc(t.label)}</dt><dd>${formatAmount(t.valor)}</dd></div>`).join('')}</dl>` : ''}</header>
+        ${totales ? `<dl class="tablero__totales">${totales.map(t => `<div><dt>${esc(t.label)}</dt><dd>${t.pct && t.valor > 0 ? '+' : ''}${formatAmount(t.valor)}${t.pct ? ` (${t.pct})` : ''}</dd></div>`).join('')}</dl>` : ''}</header>
       ${terminado ? `<p class="tablero__listo" role="status">Este control está resuelto. ${prox ? `<button type="button" class="btn btn--sm btn--primary" data-k="prox2" data-abrir="${esc(prox.id)}">Seguir con ${esc(prox.label)}</button>` : '<button type="button" class="btn btn--sm btn--primary" data-k="volver2" data-volver>Volver a todos los controles</button>'}</p>` : ''}
       ${U.ultima && !solo ? `<p class="tablero__ultima" role="status">${esc(U.ultima.texto)} <button type="button" class="casos__link" data-k="deshacer" data-deshacer>Deshacer</button></p>` : ''}
       ${solo && (g.falta.length || g.resueltos.length) ? '<p class="tablero__aviso">La corrida está marcada como revisada. Para cambiar una respuesta, volvela a borrador.</p>' : ''}
@@ -268,7 +279,7 @@ export function montarTablero(host, { controles: losControles, avisosDeArchivos,
         ${todas.length >= CON_FILTROS || filtra ? filtrosHtml(c, todas, U.f) : ''}
         ${filtra ? `<p class="casos__cuenta-filas" role="status">${ent(xs.length)} de ${ent(todas.length)}. <button type="button" class="casos__link" data-k="quitar" data-quitar>Quitar filtros</button></p>` : ''}
         ${(cual === 'falta' || cual === 'resueltos') && !solo && xs.some(x => x.claves.length) ? accionesHtml(xs, cual, U) : ''}
-        ${xs.length ? tablaHtml(c, xs, g, cual, U) : '<p class="casos__nada">Nada coincide con lo que elegiste.</p>'}`}
+        ${xs.length ? tablaHtml(c, xs, g, cual, U) + (P && c.results.sistema !== 'axton' && !P.esParametros && !P.filas.some(x => x.persona) && P.filas.some(x => x.f.legajo) ? '<p class="tablero__pie">El paquete de esta corrida no trae el nombre, el convenio ni el cargo. Los trae el que se baja con la versión nueva del programa.</p>' : '') : '<p class="casos__nada">Nada coincide con lo que elegiste.</p>'}`}
       ${!sinCuenta && faltan && (cual === 'bien' || !g.bien.length) ? `<p class="tablero__pie">${sinFilas ? '' : `${g.bien.length ? `Otros ${cuantos(c, faltan)} también dieron bien` : `${May(cuantos(c, faltan))} ${faltan === 1 ? 'dio' : 'dieron'} bien`}. `}${
         P ? 'Es una corrida de antes: volvé a ejecutarla para ver la cuenta de cada uno.' : 'Este control guarda sólo lo que marca: no hay una cuenta de cada uno para abrir.'}</p>` : ''}
       <div class="tablero__mas">

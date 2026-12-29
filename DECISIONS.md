@@ -6787,3 +6787,15 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 - **Una sola lista por grupo,** sin subtítulos por etapa: «Para resolver» sigue mostrando todos juntos. Dentro de una etapa, los rojos van antes que los amarillos.
 - **La barrita de cada filtro cuenta los que dieron bien,** el mismo número que «Dieron bien». Uno resuelto a mano no suma: ése está en «Ya resueltos». El que sólo genera un reporte no cuenta para el total de la barra, porque no da ni bien ni mal.
 - **El «Resumen» no cambia:** ahí lo que pide algo sigue primero.
+
+## D-230 — Un caso de Variación de netos se decide con el resumen; la cuenta es para quien quiera ver más
+
+**Fecha:** 29/12/2026 · **Pidió:** Guille, probando con Piano 11/2026; cómo se arma el resumen, Claude. Completa D-220 y D-222.
+
+- **Por qué:** quien revisa quiere saber en un renglón por qué cobró distinto: le subieron el básico, tuvo un bono, cobró retroactivos. «Lo que se compara» y «lo que no» son palabras del control y no de quien liquida.
+- **Fijos o habituales es exactamente lo que el control compara,** y no una clasificación nueva. Variables es lo que el control ya dejaba afuera por no habitual: por eso una hora extra que se cobra todos los meses queda en Fijos o habituales. Pasarla a Variables cambiaría a quién se marca.
+- **El resumen explica el neto entero.** Las causas son las partes del neto y suman toda la diferencia. Por qué aparece se dice al abrirlo, salvo que sea otra cosa que los Fijos o habituales: ahí va a la vista.
+- **Se nombran hasta tres conceptos por parte,** los que juntos explican casi todo. Aportes y Ganancias van juntos y al final si van para el mismo lado. Dos conceptos que se anulan al centavo, como las vacaciones y su descuento, no se nombran.
+- **Los aportes y Ganancias de lo variable** se siguen pasando de una parte a la otra, como ya hacía el control: salen de los Fijos en un renglón y entran en los Variables en otro.
+- **Todos guardan su liquidación, también los que dieron bien.** Antes sólo los que variaban.
+- **El nombre, el convenio, la categoría y el cargo** los baja `extraer_paquete.py` desde el 29/12/2026 (`empleados`, `convenios`, `categorias`, `hist_puestos`, `puestos`). Se muestra lo que valía en el mes controlado, y un código sin nombre no se muestra. Ningún control calcula con eso.
