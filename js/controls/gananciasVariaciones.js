@@ -81,6 +81,9 @@ export const NECESIDADES_VARIACIONES = {
     opcionales: [], pide: [], archivos: [],
   },
 };
+/** Cada renglón se compara con su último mes con dato, que no es el mismo para todos (D-226). */
+const VARIACION = 'Variación contra el último mes con dato';
+
 export const TITULOS_VARIACIONES = { m4p_ganancias_variaciones: 'Ganancias: contra los meses anteriores' };
 
 /** Un valor contra su referencia. Con la referencia en cero no hay porcentaje: que aparezca o desaparezca un importe siempre se marca. */
@@ -277,7 +280,7 @@ export function calcularVariaciones(p, period, notasBase = []) {
   const saltados = previos.slice(1).concat(period).flatMap((m, i) => Array.from({ length: mesesEntre(previos[i], m) - 1 }, (_, k) => `${anio}-${String(Number(previos[i].slice(5)) + k + 1).padStart(2, '0')}`));
   if (nuevos.length) notas.push(`${plural(nuevos.length, 'legajo ingresó', 'legajos ingresaron')} este mes: no hay contra qué comparar (${lista(nuevos.sort(porNumero))}).`);
   return {
-    controlId: 'm4p_ganancias_variaciones', period, filas, miradas, columnasMiradas: ['Renglón', 'Último mes con dato', 'Promedio del año', 'Este mes', 'Variación'], notas, parametrosCliente: [], legajosAlerta: legajosDeFilas(filas),
+    controlId: 'm4p_ganancias_variaciones', period, filas, miradas, columnasMiradas: ['Renglón', 'Último mes con dato', 'Promedio del año', 'Este mes', VARIACION], notas, parametrosCliente: [], legajosAlerta: legajosDeFilas(filas),
     fueraDeLegajo: [
       ...(incompleto ? [`el mes parece incompleto: cobraron ${ahora} personas y antes ${antes}`] : []),
       ...(sinReferencia.length ? [`${plural(sinReferencia.length, 'legajo sin ningún mes anterior en los archivos, sin comparar', 'legajos sin ningún mes anterior en los archivos, sin comparar')} (${lista(sinReferencia.sort(porNumero))})`] : []),
@@ -346,6 +349,6 @@ export const COLUMNAS_VARIACIONES = {
     importe('anterior', 'Último mes con dato', 'Antes'),
     importe('promedio', 'Promedio', 'Antes', { sub: 'de los meses anteriores' }),
     importe('dif', 'Diferencia', 'Mes controlado', { sub: 'contra el último mes', close: true }),
-    { key: 'variacion', label: 'Variación', band: 'Mes controlado', num: true, total: false, cell: f => escHtml(pct(f.variacion) || '—'), csv: f => pct(f.variacion) },
+    { key: 'variacion', label: VARIACION, dosRenglones: true, band: 'Mes controlado', num: true, total: false, cell: f => escHtml(pct(f.variacion) || '—'), csv: f => pct(f.variacion) },
     obs],
 };

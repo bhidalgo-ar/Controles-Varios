@@ -1324,6 +1324,8 @@ function runM4pCargasFamiliaCalculo(_primaryRows, _tabRows, mapping) {
   }
   notas.push(`${plural(declarados, 'carga declarada', 'cargas declaradas')} en el F.572 de los legajos evaluados.`);
   return { ...base, filas, notas, familiares: declarados, finales,
+    // Al total de lo que corresponde le falta lo declarado en lo que no se pudo leer (D-226).
+    totalSin: zip.errores.length ? `sin ${plural(zip.errores.length, 'archivo', 'archivos')} del F.572` : '',
     legajosAlerta: legajosDeFilas(filas, f => f.alerta && !f.sinComparar),
     ...(fueraDeLegajo.length ? { fueraDeLegajo } : {}),
     // Sin tabla del año, o sin poder calcular a nadie, el importe no se controló: no sale verde.

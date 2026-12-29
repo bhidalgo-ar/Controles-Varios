@@ -20,7 +20,7 @@
 - Qué es: la corrida se abre en «Controles», una línea por control; adentro se filtran, se eligen y se responden varios casos juntos (D-222).
 - Punto: probado con el paquete de Axton de Geopagos 12/2026 y con 500 empleados inventados, en computadora y en celular.
 - Próximo paso: que lo use Guille y después un analista. Las corridas anteriores hay que volver a ejecutarlas para ver la cuenta de los que dieron bien.
-- Rótulos (29/12): el total acreditado dice si le falta un archivo del banco, y la variación del neto contra qué mes es (D-226). Falta decidir si se lleva a otros controles.
+- Rótulos (29/12): un total dice si le falta un archivo, y toda variación contra qué período es, en todos los controles que los tienen (D-226).
 - Detalle: D-222, D-223 y D-226.
 
 ## El Detalle por etapa (28/12) — hecho y probado con datos inventados; falta que Guille lo use con una corrida real

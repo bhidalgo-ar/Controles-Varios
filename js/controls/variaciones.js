@@ -931,7 +931,7 @@ function causaDeFila(row, grupos, reporte) {
  * (una alta o una baja suman su valor entero, no se excluyen del total), así
  * que "Variación" cierra solo contra "Actual" menos "Anterior".
  */
-function bridgeTemporal(relevantes, grupos) {
+function bridgeTemporal(relevantes, grupos, variacionContra) {
   if (relevantes.length === 0) return null;
   let anterior = 0, actual = 0, afuera = 0;
   for (const r of relevantes) {
@@ -948,7 +948,7 @@ function bridgeTemporal(relevantes, grupos) {
   return {
     steps: [
       { label: 'Período anterior', amount: anterior,  tone: 'ink' },
-      { label: 'Variación',        amount: variacion, tone: variacion >= 0 ? 'accent' : 'error',
+      { label: variacionContra,    amount: variacion, tone: variacion >= 0 ? 'accent' : 'error',
         note: afuera > 0 ? 'actual menos anterior, sin lo que no se pudo leer' : 'actual menos anterior' },
       { label: 'Período actual',   amount: actual,     tone: 'ink' },
     ],
@@ -977,7 +977,7 @@ function resumenDelControl(results, relevantes, conDif) {
       return c ? { key: String(c.key), label: c.label } : null;
     },
     top: (r) => ({ legajo: r.legajo, nombre: r.nombre, rubro: causaDeFila(r, grupos, reporte)?.label ?? null }),
-    bridge: bridgeTemporal(relevantes, grupos),
+    bridge: bridgeTemporal(relevantes, grupos, contraAnterior('Variación', results)),
     sideLabels: {
       over:  { label: 'Subieron' },
       under: { label: 'Bajaron' },
@@ -989,6 +989,9 @@ function resumenDelControl(results, relevantes, conDif) {
 /** Etiquetas de los dos períodos comparados, con la quincena que declara cada archivo. */
 const etiquetaAnterior = r => periodQuincenaLabel(r.periodAnterior, r.quincenaAnterior);
 const etiquetaActual   = r => periodQuincenaLabel(r.period, r.quincena);
+
+/** Toda variación dice contra qué período es (D-226): `Variación contra Junio 2026`. */
+const contraAnterior = (que, r) => `${que} contra ${r.periodAnterior ? etiquetaAnterior(r) : 'el período anterior'}`;
 
 /**
  * Tipo de liquidación de los dos archivos, para mostrar en segundo plano debajo
@@ -1179,7 +1182,7 @@ export function filasCsvVariaciones(relevantes, grupos) {
 
 /** Los tres del estándar más la salida a PDF, que es propia de este reporte. */
 function mountExportMenu(exportEl, { results, relevantes, grupos, labelAnterior, labelActual }) {
-  const csvHeaders = ['Concepto', 'Legajo', 'Apellido y Nombre', labelAnterior, labelActual, 'Modificación', 'Variación $', 'Variación %'];
+  const csvHeaders = ['Concepto', 'Legajo', 'Apellido y Nombre', labelAnterior, labelActual, 'Modificación', contraAnterior('Variación $', results), contraAnterior('Variación %', results)];
   // El botón se aprieta con la pantalla ya dibujada: todo lo de acá abajo mide con el monto de ESTA corrida.
   const tolerance = currentTolerance();
   const csvRows = keepTolerance(() => filasCsvVariaciones(relevantes, grupos));
@@ -1446,6 +1449,7 @@ function presentacionVariacion(f, { labelAnterior, labelActual }) {
   const r = f.row;
   const sev = SEVERIDAD_VAR[f.estado] || 'info';
   const hayDif = f.movidos.length > 0;
+  const variacionContra = `Variación contra ${labelAnterior}`;
   const brutoAnt = r.bruto?.anterior ?? null;
   const brutoAct = r.bruto?.actual ?? null;
 
@@ -1465,7 +1469,7 @@ function presentacionVariacion(f, { labelAnterior, labelActual }) {
       f.conAusencia ? `${fmtNum(r.ausenciaActual)} en licencias o ausencias` : null,
     ],
     marks: MARCAS_VARIACION.filter(m => m.match(f)).map(m => ({ text: m.label, tone: m.tone })),
-    amountLabel: 'Variación',
+    amountLabel: variacionContra,
     amount: f.variacion,
     amountTone: sev === 'error' ? 'error' : sev === 'warn' ? 'warn' : undefined,
     body: {
@@ -1475,7 +1479,7 @@ function presentacionVariacion(f, { labelAnterior, labelActual }) {
       strip: [
         { label: labelAnterior, value: f.sumAnterior },
         { label: labelActual, value: f.sumActual, invert: true },
-        { label: hayDif ? `Variación · ${f.movidos.length} concepto${f.movidos.length === 1 ? '' : 's'}` : 'Variación',
+        { label: hayDif ? `${variacionContra} · ${f.movidos.length} concepto${f.movidos.length === 1 ? '' : 's'}` : variacionContra,
           value: f.variacion, residuo: hayDif },
       ],
       // 2. El detalle: un renglón por concepto, con su CÓDIGO, los dos períodos
@@ -1487,7 +1491,7 @@ function presentacionVariacion(f, { labelAnterior, labelActual }) {
           ...(f.hayEscala ? [{ key: 'escalon', label: 'Escalón' }] : []),
           { key: 'anterior', label: labelAnterior, num: true },
           { key: 'actual', label: labelActual, num: true },
-          { key: 'variacion', label: 'Variación', num: true },
+          { key: 'variacion', label: variacionContra, num: true },
           { key: 'pct', label: '%' },
         ],
         rows: ordenarGrupos(f.grupos, r).map(g => {
@@ -1676,7 +1680,7 @@ function renderVariacionesFichas(container, ctx) {
     ],
     getLabel: f => `${f.id} — ${f.name}`,
     getAmount: f => f.variacion,
-    amountLabel: 'Σ Variación',
+    amountLabel: contraAnterior('Σ Variación', results),
     // El mismo `⬇ Exportar ▾` que la Planilla, último a la derecha de la barra
     // (§3). La tanda 4 lo había dejado afuera porque en ese momento este control
     // todavía tenía su barra propia arriba de las solapas y habría quedado con
@@ -1757,12 +1761,12 @@ function renderPlanilla(container, ctx) {
         // La variación NO es una diferencia contra otra fuente: es lo que este
         // reporte informa. Flecha + signo (nunca sólo color, D-daltonismo), no
         // badge de error — el rojo se reserva para lo que no cuadra.
-        { key: `dif_${g.key}`, label: 'Variación', sub: 'actual − anterior',
+        { key: `dif_${g.key}`, label: contraAnterior('Variación', results), sub: 'actual − anterior', dosRenglones: true,
           num: true, band: banda,
           cell: r => (r[`dif_${g.key}`] === null || r[`dif_${g.key}`] === undefined
             ? '—'
             : `<span class="${mvClass(r[`dif_${g.key}`])}">${mvArrow(r[`dif_${g.key}`])} ${esc(fmtSigned(r[`dif_${g.key}`]))}</span>`) },
-        { key: `pct_${g.key}`, label: 'Variación %', sub: 'sobre el período anterior',
+        { key: `pct_${g.key}`, label: contraAnterior('Variación %', results), sub: 'sobre el período anterior', dosRenglones: true,
           num: true, band: banda, close: true, total: false,
           cell: r => esc(r[`pctTexto_${g.key}`]) },
       ];
@@ -1834,8 +1838,10 @@ export async function exportVariacionesXlsx(results, relevantes, tolerance = tol
     ws.addRow([`${labelAnterior} vs ${labelActual}${tipo ? ` — ${tipo}` : ''}`]);
     ws.addRow([]);
 
-    const head = ws.addRow(['Legajo', 'Apellido y Nombre', labelAnterior, labelActual, 'Modificación', 'Variación $', 'Variación %']);
+    const head = ws.addRow(['Legajo', 'Apellido y Nombre', labelAnterior, labelActual, 'Modificación', contraAnterior('Variación $', results), contraAnterior('Variación %', results)]);
     head.font = { bold: true };
+    head.alignment = { wrapText: true, vertical: 'middle' };   // dicen contra qué período: en un renglón se cortaban
+    head.height = 45;
 
     for (const r of relevantes) {
       const v = r.valores[g.key];
@@ -1863,7 +1869,7 @@ export async function exportVariacionesXlsx(results, relevantes, tolerance = tol
     total.font = { bold: true };
     [3, 4, 6].forEach(c => { total.getCell(c).numFmt = '#,##0.00'; });
 
-    ws.columns = [{ width: 10 }, { width: 34 }, { width: 18 }, { width: 18 }, { width: 13 }, { width: 16 }, { width: 12 }];
+    ws.columns = [{ width: 10 }, { width: 34 }, { width: 18 }, { width: 18 }, { width: 13 }, { width: 19 }, { width: 19 }];
   }
 
   await downloadWorkbook(wb, `${nombreArchivo(results)}.xlsx`, { control: results.reporte.titulo, period: results.period });
@@ -1952,7 +1958,7 @@ export function htmlParaImprimir(results, relevantes) {
               <th class="c">Legajo</th><th>Apellido y Nombre</th>
               <th class="r">${esc(labelAnterior)}</th><th class="r">${esc(labelActual)}</th>
               <th class="c">Modificación</th>
-              <th class="r">Variación $</th><th class="r">Variación %</th>
+              <th class="r">${esc(contraAnterior('Variación $', results))}</th><th class="r">${esc(contraAnterior('Variación %', results))}</th>
             </tr>
           </thead>
           <tbody>${filas}</tbody>

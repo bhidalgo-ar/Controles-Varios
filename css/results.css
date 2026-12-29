@@ -916,7 +916,10 @@
   color: var(--t3);
   white-space: nowrap;
 }
+.results-toolbar__kpis { min-width: 0; }
+.results-kpi { white-space: normal; }   /* el rótulo de una suma puede ser largo: baja de renglón él, no el importe */
 .results-kpi strong {
+  white-space: nowrap;
   color: var(--t1);
   font-size: 13px;
   font-variant-numeric: tabular-nums;
@@ -1084,6 +1087,8 @@ table.rb-grid tfoot .rb-diffbadge {
    ('1100', '1003 + 1017', '8,33 %'). Es lo que hace que la planilla se explique
    sola sin que el analista tenga que preguntar de dónde sale un número. */
 .rb-col__label { display: block; }
+/* El título que dice contra qué período se compara va en dos renglones: en uno ensancha la columna y empuja a las demás. */
+.rb-col--dosrenglones .rb-col__label { width: min-content; min-width: 24ch; margin-left: auto; white-space: normal; }
 .rb-col__sub {
   display: block;
   font-size: 12px;
@@ -1323,7 +1328,7 @@ table.rb-grid.rb-grid--stick2 thead tr.rb-rubro__bands > th:first-child {
    que el título de una columna de importes quedaba a la izquierda sobre números
    alineados a la derecha — con dos columnas se disimula, con cuatro no se lee
    cuál es cuál. */
-.ficha-detail__grid th.ficha-table__num { text-align: right; }
+.ficha-detail__grid th.ficha-table__num { text-align: right; white-space: normal; }
 .ficha-table__code { color: var(--t3); font-size: 12px; }
 .ficha-table__foot > td { font-weight: var(--fw-bold); border-bottom: none; }
 .ficha-table__foot--ink > td   { background: var(--invert-bg); color: var(--invert-fg); }

@@ -56,6 +56,9 @@ const BANCO = { controlId: 'm4p_acreditacion', sistema: 'axton', period: '2026-1
     && armar('m4p_acreditacion', BANCO, { unitsWithDiff: 3, unitsTotal: 6 }).faltan === 1);
   assert('el total acreditado dice si le falta un archivo del banco', armar('m4p_acreditacion', { ...BANCO, totalSin: 'sin el archivo raro.txt' }, { unitsWithDiff: 3, unitsTotal: 5 }).totales.map(t => t.label).join()
     === 'Neto liquidado, total,Acreditado, total sin el archivo raro.txt,Diferencia' && d.totales[1].label === 'Acreditado, total', d.totales);
+  const carga = { legajo: '1', familiares: 1, enMeta4: 1, espC: 100, compC: 100, difC: 0, espH: 0, compH: 0, difH: 0, alerta: false, obs: '' };
+  assert('en Cargas de familia lo que queda corto es lo que corresponde, no lo computado', armar('m4p_cargas_familia', { controlId: 'm4p_cargas_familia', period: '2026-11', filas: [carga], notas: [],
+    totalSin: 'sin 1 archivo del F.572' }, { unitsWithDiff: 0, unitsTotal: 1 }).totales?.map(t => t.label).join() === 'Corresponde, total sin 1 archivo del F.572,Computada, total,Diferencia');
   const centavos = armar('m4p_acreditacion', { ...BANCO, filas: [...BANCO.filas.slice(0, 4), { ...paga('200', 1000, 1000.4), alerta: false, obs: '' }] }, { unitsWithDiff: 3, unitsTotal: 5 });
   assert('una diferencia que el control deja pasar no dice «Sin diferencia»', deGrupo(centavos, 'bien').find(x => x.quien === '200').detalle === 'Dentro de la tolerancia', deGrupo(centavos, 'bien'));
 }

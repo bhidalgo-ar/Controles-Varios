@@ -7,6 +7,20 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(ui): los totales incompletos y las variaciones lo dicen en el rótulo, en todos los controles — 2026-12-29
+
+Sólo cambian rótulos: ningún importe ni legajo marcado (D-226).
+
+- **Variación Sueldos y Variación Conceptos:** «Variación» y «Variación %» dicen contra qué período, en la pantalla, el Excel, el CSV, lo que
+  se copia y el PDF.
+- **Variación entre quincenas (POP):** lo mismo, sólo en la pantalla. Lo que se descarga tiene un formato fijo y sale igual que antes.
+- **Ganancias, contra los meses anteriores:** «Variación contra el último mes con dato», que no es el mismo para todos los renglones.
+- **Control de Netos:** «Neto movido contra Junio 2026», en la pantalla y en lo que se descarga. El mes sale del Tabulado anterior; si no lo
+  dice, queda «el mes anterior».
+- **Cargas de familia:** el total de lo que corresponde dice si no se pudo leer algún archivo del F.572.
+- **Planilla de novedades y Ausencias de la planilla:** la cantidad dice qué planilla no se pudo leer.
+- **Los títulos largos van en dos renglones,** y en el celular la suma de arriba ya no se sale de la pantalla.
+
 ### fix(ui): el total acreditado dice qué archivo le falta, y la variación del neto contra qué mes es — 2026-12-29
 
 Sólo cambian rótulos: ningún importe ni legajo marcado (D-226).

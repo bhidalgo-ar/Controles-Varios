@@ -811,6 +811,7 @@ function colClass(col, extra = '') {
   const cls = [
     (col.num || col.diff) ? 'rb-col--num' : '',
     col.close ? 'rb-col--close' : '',
+    col.dosRenglones ? 'rb-col--dosrenglones' : '',
     // `rb-magcell` no es decorativa: posiciona la barra de magnitud, y es de
     // donde `initSelectionTotals`/`initToolbarKpis` deducen que esta planilla
     // compara algo (el KPI "N con diferencias" sale de ahí).
@@ -838,7 +839,7 @@ function columnTotal(col, rows) {
  * en el DOM y le pone los superpoderes es `renderRubroGrid()`.
  *
  * @param {object} opts
- * @param {object[]} opts.columns - los descriptores de arriba
+ * @param {object[]} opts.columns - los descriptores de arriba; con `dosRenglones`, un título largo se parte en vez de ensanchar la columna
  * @param {object[]} opts.rows
  * @param {string} [opts.unitLabel='legajos'] - la unidad que cuenta la fila de
  *   TOTAL. Es la que declara el control en `unit` (legajo, centro de costo,

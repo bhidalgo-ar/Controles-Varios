@@ -817,6 +817,10 @@ assert('si falta un archivo sale "Sin controlar", no en rojo',
     ['C11', 'D11', 'F11'].map(c => hoja.getCell(c).formula && hoja.getCell(c).result).join() === '2000.1,3250.4,1250.3');
   assert('Excel: los importes siguen siendo números', typeof hoja.getRow(9).getCell(6).value === 'number');
 
+  const conPeriodo = { ...r, periodAnterior: '2026-10', quincenaAnterior: null };
+  assert('toda variación dice contra qué período es (D-226)', hoja.getRow(7).getCell(7).value.startsWith('Variación % contra ')
+    && /<th class="r">Variación \$ contra Octubre 2026<\/th><th class="r">Variación % contra Octubre 2026<\/th>/.test(htmlParaImprimir(conPeriodo, r.rows)), hoja.getRow(7).values);
+
   const pdf = htmlParaImprimir(r, r.rows);
   assert('PDF: sin razón social en el Tabulado se marca que falta, no se inventa una',
     pdf.includes('<h1>[FALTA: razón social — el Tabulado no la declara]</h1>') && !/OPmobility/.test(pdf));

@@ -6761,8 +6761,10 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 
 ## D-226 — Un total incompleto y una variación lo dicen en su propio rótulo
 
-**Fecha:** 29/12/2026 · **De dónde sale:** dos reglas de la guía de marca (hya-brand 0.9.12, §10.6). Por ahora, sólo en Acreditación bancaria y Variación de netos.
+**Fecha:** 29/12/2026 · **De dónde sale:** dos reglas de la guía de marca (hya-brand 0.9.12, §10.6). Empezó en Acreditación bancaria y Variación de netos; el mismo día Guille aprobó llevarlo a los demás controles.
 
 - **Un total que salió sin alguno de los archivos lo dice en el rótulo,** no en la tarjeta de al lado: el número se copia solo y el aviso queda atrás. El texto viaja en el resultado (`totalSin`) y lo usan la tarjeta y «Controles».
 - **Toda variación nombra el mes con que se compara** (`contraMesAnterior`). Si una corrida no guardó cuál fue, dice «el mes anterior»: no se deduce.
+- **En Ganancias contra los meses anteriores dice «el último mes con dato»:** cada renglón se compara con el suyo, y nombrar un mes en el título sería falso para los otros.
+- **Lo que se descarga de Variación entre quincenas (POP) no cambia:** es un formato fijo que recibe el cliente.
 - **Una hoja de un Excel que no se leyó no cambia el rótulo:** puede ser un resumen y no acreditaciones. Sigue como aviso.

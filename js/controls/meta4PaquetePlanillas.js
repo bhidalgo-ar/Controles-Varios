@@ -66,6 +66,7 @@
 import { fechaPaquete, numPaquete } from '../parsers/meta4PaqueteParser.js';
 import { formatAmount as fmtNum } from '../utils/currency.js';
 import { legajosDeFilas } from './consolidate.js';
+import { sinArchivos } from '../utils/rotulos.js';
 import { FORMATOS_PLANILLAS } from './meta4PlanillasFormatos.js';
 import { leerLibro } from '../utils/leerExcel.js';
 
@@ -985,7 +986,7 @@ export function leerPlanillas(archivos, clientCode, period = null, { criterios: 
     esPlan: true, error: null, cliente: null, filas: [], fechas: [], cubiertos: new Set(), cubiertosAus: new Set(), archivos: [],
     avisos: [], notas: [], sinConcepto: [], indice: { filas: [], porNumero: new Map() }, cuentas: [], reemplazadas: [],
     notasVersiones: [], noSonAusencia: new Map(), noSonAusenciaPedidos: new Set(), criterios: null, formatosUsados: [],
-    informativasNota: [], tiposCambio: [],
+    informativasNota: [], tiposCambio: [], sinLeer: [],
   };
   const res = resolverCriterios(clientCode, explicitos);
   plan.criterios = res;
@@ -998,12 +999,13 @@ export function leerPlanillas(archivos, clientCode, period = null, { criterios: 
     const nombre = String(arch?.nombre ?? arch?.name ?? '');
     const bytes = arch?.bytes instanceof Uint8Array ? arch.bytes : (arch?.bytes ? new Uint8Array(arch.bytes) : null);
     const aviso = (sufijo, txt) => plan.avisos.push({ clave: `planilla-${nombre}${sufijo}`, texto: txt });
-    if (!bytes || !bytes.length) { aviso('', `${nombre || 'Un archivo'}: llegó vacío o no se pudo abrir. No se leyó.`); continue; }
+    const noSeLeyo = (txt) => { plan.sinLeer.push(nombre || 'sin nombre'); aviso('', txt); };
+    if (!bytes || !bytes.length) { noSeLeyo(`${nombre || 'Un archivo'}: llegó vacío o no se pudo abrir. No se leyó.`); continue; }
     if (vistos.some(b => mismosBytes(b, bytes))) { plan.notas.push(`${nombre} es copia de otra planilla ya leída: no se suma dos veces.`); continue; }
     vistos.push(bytes);
     let wb;
     try { wb = leerLibro(bytes, OPCIONES_LECTURA); }
-    catch (e) { aviso('', `${nombre}: no se pudo abrir como Excel (${corto(e?.message, 80) || 'archivo roto o con clave'}). No se leyó.`); continue; }
+    catch (e) { noSeLeyo(`${nombre}: no se pudo abrir como Excel (${corto(e?.message, 80) || 'archivo roto o con clave'}). No se leyó.`); continue; }
     const titulos = wb.SheetNames.map(n => `"${n}"`).join(', ');
     let elegido = null;
     const porQueNo = [];
@@ -1015,7 +1017,7 @@ export function leerPlanillas(archivos, clientCode, period = null, { criterios: 
       break;
     }
     if (!elegido) {
-      aviso('', `No se reconoce esta planilla: ${nombre} (hojas: ${titulos}). No coincide con ningún formato de ${res.cliente} (${porQueNo.join('; ')}). No se leyó: no se adivina el formato.`);
+      noSeLeyo(`No se reconoce esta planilla: ${nombre} (hojas: ${titulos}). No coincide con ningún formato de ${res.cliente} (${porQueNo.join('; ')}). No se leyó: no se adivina el formato.`);
       continue;
     }
     const leidas = [], avisosHoja = [], eqs = new Map(), meses = [], noEstan = [];
@@ -1054,8 +1056,8 @@ export function leerPlanillas(archivos, clientCode, period = null, { criterios: 
         }
       }
     } catch (e) {
-      if (e instanceof NoReconozco) aviso('', `No se reconoce esta planilla: ${nombre} (formato ${elegido.nombre}): ${e.message}. No se leyó: no se adivina el formato.`);
-      else aviso('', `${nombre}: el formato "${elegido.nombre}" está incompleto o mal escrito (${corto(e?.message, 120)}). No se leyó.`);
+      if (e instanceof NoReconozco) noSeLeyo(`No se reconoce esta planilla: ${nombre} (formato ${elegido.nombre}): ${e.message}. No se leyó: no se adivina el formato.`);
+      else noSeLeyo(`${nombre}: el formato "${elegido.nombre}" está incompleto o mal escrito (${corto(e?.message, 120)}). No se leyó.`);
       continue;
     }
     for (const x of new Set(avisosHoja)) aviso(`-hoja-${x}`, x);
@@ -1478,6 +1480,9 @@ function parametrosUsados(plan, cargados, criterios) {
   return out;
 }
 
+/** El rótulo de la cantidad: si una planilla no se pudo leer, dice cuál falta (D-226). */
+const cuantas = (que, plan) => `${que} de la planilla${plan.sinLeer.length ? ` ${sinArchivos(plan.sinLeer, 'del cliente')}` : ''}`;
+
 const noCorrio = (controlId, period, motivo, extra = {}) => ({ error: `Sin controlar: ${motivo}.`, controlId, period, parametrosCliente: [], sinComparables: true, ...extra });
 
 /** Por qué no se puede cruzar (o null): falta la planilla, la tabla, el formato o ninguna planilla se reconoció. */
@@ -1626,7 +1631,7 @@ export function calcularPlanilla10(p, period, ctx, archivos) {
     ...(sinNovedades ? { sinDato: 'la planilla de este mes no trae novedades de las empresas de esta corrida: no aplica.' } : {}),
     parametrosCliente: parametrosUsados(plan, cargados, ['versiones', 'leer_debajo_del_total', 'ausencias_en_planilla_novedades', 'ausencias_incluyen_vacaciones', 'no_son_ausencia']),
     fichas: [
-      { label: 'Novedades de la planilla', value: n.filas, sub: `${plural(n.pares, 'par', 'pares')} legajo y concepto, ${plural(plan.archivos.length, 'archivo', 'archivos')}` },
+      { label: cuantas('Novedades', plan), value: n.filas, sub: `${plural(n.pares, 'par', 'pares')} legajo y concepto, ${plural(plan.archivos.length, 'archivo', 'archivos')}` },
       { label: 'Iguales a lo cargado', value: n.iguales + n.enCero },
       { label: 'No cargados', value: n.noCargado, sub: n.noCargadoBaja ? `${n.noCargadoBaja} de legajos que ya eran baja: no aplican` : undefined, tone: n.noCargado ? 'warn' : undefined },
       { label: 'Con otro valor', value: n.otroValor, tone: n.otroValor ? 'warn' : undefined },
@@ -1771,7 +1776,7 @@ export function calcularPlanilla12(p, period, ctx, archivos) {
     ...(sinAusencias ? { sinDato: 'la planilla de este mes no trae ausencias: no aplica.' } : {}),
     parametrosCliente: parametrosUsados(plan, cargados, Object.keys(CRITERIOS_DEFAULT)),
     fichas: [
-      { label: 'Ausencias de la planilla', value: n.filas, sub: `${plural(n.pares, 'par', 'pares')} legajo y concepto` },
+      { label: cuantas('Ausencias', plan), value: n.filas, sub: `${plural(n.pares, 'par', 'pares')} legajo y concepto` },
       { label: 'Iguales a lo cargado', value: n.iguales + n.enCero },
       { label: 'No cargadas', value: n.noCargado, sub: n.noCargadoBaja ? `${n.noCargadoBaja} de legajos que ya eran baja: no aplican` : undefined, tone: n.noCargado ? 'warn' : undefined },
       { label: 'Con otro valor', value: n.otroValor, tone: n.otroValor ? 'warn' : undefined },
