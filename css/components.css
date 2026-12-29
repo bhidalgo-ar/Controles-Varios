@@ -1213,6 +1213,7 @@
 .rb-tile { padding: var(--sp-3) var(--sp-4); background: var(--color-surface); }
 .rb-tile__label {
   font-size: 12px; font-weight: 700;
+  overflow-wrap: anywhere;   /* un nombre de archivo largo no se corta en el celular */
   color: var(--t2); margin-bottom: 4px;
 }
 .rb-tile__value {
