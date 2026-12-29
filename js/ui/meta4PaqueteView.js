@@ -30,6 +30,7 @@ import { resolveClientTolerance, stampTolerance } from '../controls/tolerance.js
 import { armarPaquete, evaluarNecesidades, NECESIDADES, diagnosticoNeto, validarNetoParaGuardar, META4_ANCLAS, ARCHIVOS_PERIODO } from '../controls/meta4Paquete.js';
 import { PARAMETROS_CONFIG_ID, PARAM_DEFS, textoValor } from '../controls/meta4Parametros.js';
 import { renderMeta4ParametrosEditor, estadoDeParametros } from './meta4ParametrosEditor.js';
+import { renderHelpPopover } from './helpPopover.js';
 import { montarCorridaDePaquete, dejarDibujar, BROKEN_CONTROL_TEXT } from './corridaEnVivo.js';
 import { conAceptados, heredarAceptados } from '../controls/aceptados.js';
 import { DEFAULT_SEMAFORO_THRESHOLD_PCT } from '../controls/semaforo.js';
@@ -66,7 +67,7 @@ const NUMERO = {
 
 /** Los cuatro estados de `evaluarNecesidades`, en el orden de la pantalla. `marca` acompaña al color, que solo no alcanza. */
 const ESTADOS = {
-  necesita_dato: { titulo: 'Te piden algo', uno: 'Te pide algo', sub: 'corren cuando lo completás', marca: '!', tono: 'warn' },
+  necesita_dato: { titulo: 'Te piden algo', uno: 'Te pide algo', sub: 'corren cuando lo completás', marca: '▲', tono: 'warn' },
   listo_con_menos: { titulo: 'Corren con una salvedad', uno: 'Corre con una salvedad', sub: 'miran menos de lo habitual, y lo dicen en el resultado', marca: '✓', tono: 'info' },
   listo: { titulo: 'Listos', uno: 'Listo', sub: 'tienen todo lo que necesitan', marca: '✓', tono: 'ok' },
   no_puede: { titulo: 'No se pueden con este paquete', uno: 'No se puede con este paquete', sub: 'hay que pedirlo de nuevo', marca: '–', tono: 'neutral' },
@@ -349,7 +350,7 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
     return `
       <div class="paq-cargado ${frenado ? 'paq-cargado--error' : ''} js-identificacion">
         <strong>${esc(r?.cliente ? `${r.cliente}${clienteCoincide(r.cliente, client) === true ? '' : ' (no es el cliente elegido)'}` : 'No dice de qué cliente es')} · ${esc(periodo ? periodToLabel(periodo) : 'no dice de qué período es')}</strong>
-        ${datos.map(d => `<span>${esc(d)}</span>`).join('')}
+        <span>${datos.map(esc).join(' · ')}</span>
         ${botonVerTablas('Ver qué trae', 'Ocultar qué trae')}
       </div>`;
   }
@@ -402,7 +403,7 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
   const htmlArchivosCargados = () => tiposEnUso().filter(k => state.archivos[k].length).map(kind => `
         <div class="paq-cargado js-archivo" data-kind="${esc(kind)}">
           <strong>${esc(ARCHIVOS_PERIODO[kind].label)}</strong>
-          ${state.archivos[kind].map((a, i) => `<span>${esc(a.nombre)} <button type="button" class="rsm-link js-quitar-archivo" data-kind="${esc(kind)}" data-i="${i}" aria-label="Quitar ${esc(a.nombre)}">Quitar</button></span>`).join('')}
+          ${state.archivos[kind].map((a, i) => `<span class="paq-cargado__archivo"><span>${esc(a.nombre)}</span> <button type="button" class="rsm-link js-quitar-archivo" data-kind="${esc(kind)}" data-i="${i}" aria-label="Quitar ${esc(a.nombre)}">Quitar</button></span>`).join('')}
           ${ARCHIVOS_PERIODO[kind].varios ? botonArchivo(kind, 'Sumar otro') : ''}
         </div>`).join('');
 
@@ -415,10 +416,9 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
       const leen = quienesLeen(kind);
       return `
         <div class="paq-item paq-item--warn js-archivo" data-kind="${esc(kind)}">
-          <span class="paq-marca" aria-hidden="true">!</span>
-          <div class="paq-item__txt"><strong>${esc(ARCHIVOS_PERIODO[kind].label)}</strong>
+          <span class="paq-marca" aria-hidden="true">▲</span>
+          <div class="paq-item__txt"><strong>${esc(ARCHIVOS_PERIODO[kind].label)}<span class="js-que-archivo" data-kind="${esc(kind)}"></span></strong>
             <span>Falta. Lo ${leen.length === 1 ? 'espera' : 'esperan'}: ${esc(enLista(leen))}.</span>
-            <details class="paq-ayuda"><summary>Qué archivo es</summary><p>${esc(ARCHIVOS_PERIODO[kind].ayuda)}</p></details>
           </div>
           ${botonArchivo(kind, 'Elegir archivo')}
         </div>`;
@@ -431,7 +431,7 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
         <div class="paq-opciones">${a.opciones.map(k => `<button type="button" class="btn btn--secondary btn--sm js-es" data-i="${i}" data-kind="${esc(k)}">${esc(ES_UN[k] || ARCHIVOS_PERIODO[k].label)}</button>`).join('')}
           <button type="button" class="btn btn--sm btn--ghost js-es" data-i="${i}" data-kind="">No es del mes</button></div>
       </div>`).join('');
-    return faltan || dudosos ? `<h3 class="paq-titulo">Archivos del período</h3>${dudosos}${faltan}` : '';
+    return faltan || dudosos ? `<section class="paq-panel"><header class="paq-panel__cab"><h3>Archivos del período</h3></header>${dudosos}${faltan}</section>` : '';
   }
 
   /**
@@ -576,9 +576,9 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
           <ul>${del.map(e => htmlControl(e, frenado, hostNeto)).join('')}</ul>
         </details>`;
     }).join('');
-    const noAplica = est.flatMap(e => (e.noAplica || []).map(t => `<p class="paq-nota js-no-aplica"><b>${esc(nombreDe(e.ctrl))}:</b> ${esc(t)}.</p>`)).join('');
-    return AXTON ? grupos : `${grupos}${noAplica}
-      <p class="form-hint">Todavía no están en la app: ${esc(TODAVIA_NO.map(([num, nom]) => nom || `el ${num} del catálogo`).join(' y '))}.</p>`;
+    const noAplica = est.flatMap(e => (e.noAplica || []).map(t => `<p class="js-no-aplica"><b>${esc(nombreDe(e.ctrl))}:</b> ${esc(t)}.</p>`)).join('');
+    return AXTON ? `<div class="paq-grupos">${grupos}</div>` : `<div class="paq-grupos">${grupos}</div>
+      <div class="paq-panel__pie">${noAplica}<p>Todavía no están en la app: ${esc(TODAVIA_NO.map(([num, nom]) => nom || `el ${num} del catálogo`).join(' y '))}.</p></div>`;
   }
 
   /** "Corren 17 de 21 · 3 esperan algo y salen «sin controlar» · 1 no se puede con este paquete" */
@@ -639,8 +639,9 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
         ${c ? `<div class="paq-cuerpo">
           <aside class="paq-lado" aria-label="Ya cargado">${htmlYaCargado(frenado)}</aside>
           <div class="paq-centro">${htmlCentro(est, frenado, rotas)}</div>
-        </div>` : `${htmlZona()}${htmlAlertasDeCarga()}${htmlNoUsados()}
-          ${htmlArchivosCargados() && `<div class="paq-caja">${htmlArchivosCargados()}</div>`}
+        </div>
+        <div class="js-parametros"></div>` : `${htmlZona()}${htmlAlertasDeCarga()}${htmlNoUsados()}
+          ${htmlArchivosCargados() && `<section class="paq-panel"><header class="paq-panel__cab"><h3>Ya cargado</h3></header>${htmlArchivosCargados()}</section>`}
           ${state.sinReconocer.length || Object.values(state.archivos).some(a => a.length) ? htmlArchivosPendientes(est) : ''}
           ${AXTON ? '' : '<div class="js-parametros"></div>'}`}
 
@@ -703,8 +704,7 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
   /** La columna del costado (pedido de Guille, 29/12/2026, D-229): lo que ya está no ocupa el lugar de lo que falta hacer. */
   function htmlYaCargado(frenado) {
     return `
-          <h3 class="paq-titulo">Ya cargado</h3>
-          <div class="paq-caja">
+          <section class="paq-panel"><header class="paq-panel__cab"><h3>Ya cargado</h3></header>
             ${htmlIdentificacion(frenado)}
             ${htmlArchivosCargados()}
             <div class="paq-cargado">
@@ -713,7 +713,7 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
             </div>
             ${AXTON && !pideTope() ? htmlTope() : ''}
             ${htmlEmpresas()}
-          </div>
+          </section>
           ${htmlZona()}
           ${state.restaurado ? `<p class="paq-nota js-sigue-cargado" role="status">${AXTON ? 'Son los reportes' : 'Es el paquete'} de la corrida que acabás de ver. ${AXTON ? 'Quedan cargados' : 'Queda cargado'} mientras no cierres ni recargues esta pestaña.</p>` : ''}`;
   }
@@ -740,10 +740,9 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
         ${state.abiertos.has('tablas') ? `<div class="paq-tablas js-tablas">${AXTON ? htmlMesesAxton() : htmlTablas()}</div>` : ''}
         ${htmlAvisos()}
         ${htmlNoUsados()}
-        ${AXTON && pideTope() ? htmlTope() : ''}
+        ${AXTON && pideTope() ? `<section class="paq-panel">${htmlTope()}</section>` : ''}
         ${htmlArchivosPendientes(est)}
-        <h3 class="paq-titulo">Qué va a correr</h3>${htmlQueCorre(est, frenado)}
-        <div class="js-parametros"></div>`;
+        <section class="paq-panel"><header class="paq-panel__cab"><h3>Qué va a correr</h3></header>${htmlQueCorre(est, frenado)}</section>`;
   }
 
   /** Guarda el concepto del neto como el parámetro neto_por_concepto del cliente, con su motivo (P3). */
@@ -1079,6 +1078,7 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
       rearmar();
       render();
     }));
+    root.querySelectorAll('.js-que-archivo').forEach(s => renderHelpPopover(s, { label: 'Qué archivo es', bodyHtml: esc(ARCHIVOS_PERIODO[s.dataset.kind].ayuda) }));
     root.querySelectorAll('.js-ctrl').forEach(cb => cb.addEventListener('change', () => {
       if (cb.checked) state.destildados.delete(cb.value); else state.destildados.add(cb.value);
       render();

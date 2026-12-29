@@ -141,6 +141,18 @@ export const PARAM_DEFS = {
 // junto a su cálculo y entran acá para que la pantalla, el seed y la resolución los traten igual.
 Object.assign(PARAM_DEFS, PARAMETROS_CONTRIBUCIONES, PARAMETROS_AUSENTISMO, PARAMETROS_PLANILLAS, PARAMETROS_HABERES);
 
+/** En qué categoría se muestra cada uno, en el orden del mes. Uno nuevo va acá: tests/controlConfigRegistry.test.js frena si falta. */
+export const CATEGORIAS_DE_PARAMETROS = [
+  ['Planilla del cliente', ['planilla_versiones', 'planilla_leer_debajo_del_total']],
+  ['Ausencias', ['ausencias_en_liquidacion', 'no_son_ausencia', 'planilla_ausencias_incluyen_vacaciones', 'planilla_no_son_ausencia',
+    'planilla_comparar_fechas_ausencia', 'planilla_ausencias_en_planilla_novedades']],
+  ['Neto y haberes', ['neto_por_concepto', 'umbral_neto_pct', 'columnas_negativas_por_diseno', 'conceptos_que_pueden_faltar']],
+  ['Aportes y sindicato', ['tope_proporcional_ingreso_baja', 'sindical_convenio_antes_que_sindicato', 'concepto_total_jub', 'concepto_total_ley',
+    'concepto_total_os', 'obra_social_en_dos_columnas']],
+  ['Banco y acreditación', ['cbu_en_numero_de_cuenta', 'banco_maestro_es_pagador', 'cuenta_sueldo_por_numero', 'cuenta_sueldo_excepciones',
+    'acredita_por_cuil', 'sin_acreditacion']],
+];
+
 /**
  * Parámetros del script que usan controles que la app todavía no tiene: se
  * guardan tal cual (el archivo del cliente sigue siendo el mismo en los dos

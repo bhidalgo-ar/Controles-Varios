@@ -115,7 +115,7 @@ const FALTA_CONTRATO_ART = '[FALTA: alícuota del contrato de ART por cliente] E
 export const PARAMETROS_CONTRIBUCIONES = {
   sindical_convenio_antes_que_sindicato: {
     default: false, tipo: 'bool', controles: [CONTROL_ID],
-    label: 'El valor sindical se toma primero del convenio y después del sindicato',
+    label: 'El valor sindical se toma primero del convenio',
     ayuda: 'No (por defecto): el porcentaje o el fijo de un aporte sindical es el del sindicato del legajo y, si su sindicato no tiene uno vigente, el de su convenio. Sí: primero el del convenio. '
       + 'A revisar: el orden por defecto se dedujo de una base y se decidió el 05/12/2026 sin confirmarlo con Guille.',
     aRevisar: true,

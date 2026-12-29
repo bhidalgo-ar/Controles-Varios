@@ -147,7 +147,7 @@ export const PARAMETROS_PLANILLAS = {
   },
   planilla_leer_debajo_del_total: {
     default: true, tipo: 'bool', criterio: 'leer_debajo_del_total', controles: [ID_10, ID_12], aRevisar: false,
-    label: 'Leer las filas con legajo que están debajo del total de la planilla',
+    label: 'Leer los legajos que están debajo del total de la planilla',
     ayuda: 'Sí: se leen y se controlan igual, y el hallazgo dice que la fila está debajo del total; si el legajo ya era baja antes del mes, sale explicado como "no aplica a esta liquidación". '
       + 'No: no se leen y la nota dice cuáles son. Confirmado por Guille el 05/12/2026.',
   },
@@ -171,7 +171,7 @@ export const PARAMETROS_PLANILLAS = {
   },
   planilla_ausencias_en_planilla_novedades: {
     default: false, tipo: 'bool', criterio: 'ausencias_en_planilla_novedades', controles: [ID_10, ID_12], aRevisar: false,
-    label: 'Comparar las ausencias de la planilla también en el control de la planilla de novedades',
+    label: 'Comparar las ausencias también en la planilla de novedades',
     ayuda: 'No (por defecto): las ausencias que informa la planilla se comparan sólo en el control de ausencias de la planilla; el de la planilla de novedades no las cruza '
       + 'ni las cuenta como "cargado sin planilla", y su nota dice cuántas son. Sí: se comparan en los dos y una misma diferencia sale dos veces. '
       + 'Lo que la lista de "no son ausencia" saca del control de ausencias sigue siempre en el de novedades. Confirmado por Guille el 07/12/2026.',

@@ -26,6 +26,15 @@ function assert(desc, val) {
   else      { console.error('✗', desc); fail++; }
 }
 
+// La pantalla del paquete muestra los parámetros por categoría: uno que no esté
+// en ninguna no se ve, y uno repetido se dibuja dos veces.
+{
+  const { PARAM_DEFS, CATEGORIAS_DE_PARAMETROS } = await import('./js/controls/meta4Parametros.js');
+  const enCategorias = CATEGORIAS_DE_PARAMETROS.flatMap(([, claves]) => claves);
+  assert('Cada parámetro del cliente está en una categoría, y en una sola',
+    JSON.stringify([...enCategorias].sort()) === JSON.stringify(Object.keys(PARAM_DEFS).sort()));
+}
+
 const conConfig = Object.entries(CONTROL_REGISTRY).filter(([, c]) => (c.config || []).length > 0);
 const todas = conConfig.flatMap(([id, c]) => c.config.map(cfg => ({ ...cfg, controlId: id })));
 const porClave = new Map();

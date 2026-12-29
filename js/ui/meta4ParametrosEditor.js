@@ -12,7 +12,7 @@
 // Vive en js/ui/ y no en el módulo de los controles porque es pantalla, no
 // cálculo (mismo criterio que pianoAsientoConfigEditor.js).
 
-import { PARAM_DEFS, parametroValido, textoValor } from '../controls/meta4Parametros.js';
+import { PARAM_DEFS, CATEGORIAS_DE_PARAMETROS, parametroValido, textoValor } from '../controls/meta4Parametros.js';
 import { renderHelpPopover } from './helpPopover.js';
 import { mensajeError } from '../utils/mensajeError.js';
 
@@ -89,29 +89,32 @@ export function renderMeta4ParametrosEditor(container, { config = null, estado, 
     const valor = cargado ? capa[nombre] : heredado(nombre);
     const esSiNo = def.tipo === 'bool';
     const tildado = esSiNo ? valor === true : cargado || estado.abiertos.has(nombre);
+    const conCampo = tildado && !esSiNo;
     const error = estado.errores[nombre];
     return `
       <li class="paq-param js-param" data-param="${nombre}">
         <input type="checkbox" id="m4p-${nombre}" class="js-param-check" data-foco="check-${nombre}" ${tildado ? 'checked' : ''}>
-        <div><label for="m4p-${nombre}">${esc(def.label)}</label><span class="js-param-ayuda"></span></div>
-        ${tildado && !esSiNo ? `<div class="paq-param__campo">${campo(nombre, def, cargado ? valor : undefined)}</div>` : ''}
-        ${cargado ? `<div class="paq-param__campo"><input type="text" class="form-input js-param-motivo" data-foco="motivo-${nombre}" aria-label="Por qué: ${esc(def.label)}" value="${esc(cfg.motivos[nombre] || '')}" placeholder="¿Por qué? Sale en los resultados"></div>` : ''}
-        ${tildado && !esSiNo && !cargado && !error ? `<div class="paq-param__nota">Sin completar, corre como lo habitual.</div>` : ''}
+        <span class="js-param-ayuda"></span>
+        <label for="m4p-${nombre}">${esc(def.label)}</label>
+        ${conCampo || cargado ? `<div class="paq-param__campos">${conCampo ? campo(nombre, def, cargado ? valor : undefined) : ''}
+          ${cargado ? `<input type="text" class="form-input js-param-motivo" data-foco="motivo-${nombre}" aria-label="Por qué: ${esc(def.label)}" value="${esc(cfg.motivos[nombre] || '')}" placeholder="¿Por qué? Sale en los resultados">` : ''}</div>` : ''}
+        ${conCampo && !cargado && !error ? `<div class="paq-param__nota">Sin completar, corre como lo habitual.</div>` : ''}
         ${error ? `<div class="paq-param__nota paq-param__nota--error" role="alert">${esc(error)}</div>` : ''}
       </li>`;
   }
 
   function dibujar() {
-    const defs = Object.entries(PARAM_DEFS).filter(([k]) => !solo || solo.includes(k));
+    const grupos = CATEGORIAS_DE_PARAMETROS.map(([titulo, nombres]) => [titulo, nombres.filter(k => !solo || solo.includes(k))]).filter(([, nombres]) => nombres.length);
     wrap.innerHTML = `
-      <h3 class="paq-titulo">Parámetros del cliente<span class="js-ayuda-general"></span></h3>
-      ${elegirNivel ? `<div class="paq-periodo">
-        <label class="form-label" for="js-m4p-nivel">Valen para</label>
+      <section class="paq-panel"><header class="paq-panel__cab"><h3>Parámetros del cliente<span class="js-ayuda-general"></span></h3>
+      ${elegirNivel ? `<div class="paq-nivel">
+        <label for="js-m4p-nivel">Valen para</label>
         <select id="js-m4p-nivel" class="form-input" data-foco="nivel">
           <option value="${NIVEL_CLIENTE}">Todo el cliente</option>
           ${niveles.map(e => `<option value="${esc(e)}" ${nivel === e ? 'selected' : ''}>Sólo la empresa ${esc(e)}</option>`).join('')}
-        </select></div>` : ''}
-      <ul class="paq-params">${defs.map(item).join('')}</ul>`;
+        </select></div>` : ''}</header>
+      <div class="paq-params">${grupos.map(([titulo, nombres], i) => `<section class="paq-params__grupo" aria-labelledby="m4p-cat-${i}">
+        <h4 id="m4p-cat-${i}">${esc(titulo)}</h4><ul>${nombres.map(n => item([n, PARAM_DEFS[n]])).join('')}</ul></section>`).join('')}</div></section>`;
 
     renderHelpPopover(wrap.querySelector('.js-ayuda-general'), { label: 'Parámetros del cliente', bodyHtml: esc(AYUDA_GENERAL) });
     wrap.querySelector('#js-m4p-nivel')?.addEventListener('change', (e) => {

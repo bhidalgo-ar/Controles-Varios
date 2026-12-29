@@ -126,6 +126,7 @@
   /* Lo que se aprieta y lo que se lee en celeste (D-216): blanco sobre #00ACD4 da 2,6 y sobre éste 5,1.
      El celeste de siempre queda para el logo, las líneas y los detalles. */
   --accion:       #007896;
+  --esquema:      light;  /* las casillas que dibuja el navegador (color-scheme) */
   --accion-hover: #006079;
   --accion-tx:    var(--color-white);
   --gris-texto:   #6B635C;  /* el gris de marca, para leer */
@@ -365,6 +366,7 @@
     --celeste-dark:   #16A6C6;
     --celeste-deeper: #5AD2EE;
     --accion:       #1FBEE0;
+    --esquema:      dark;
     --accion-hover: #5AD2EE;
     --accion-tx:    #06212B;
     --gris-texto:   #B6ABA0;  /* el gris de marca, para leer */
@@ -486,6 +488,7 @@
   --celeste-dark:   #16A6C6;
   --celeste-deeper: #5AD2EE;
   --accion:       #1FBEE0;
+  --esquema:      dark;
   --accion-hover: #5AD2EE;
   --accion-tx:    #06212B;
   --gris-texto:   #B6ABA0;  /* el gris de marca, para leer */
@@ -606,6 +609,7 @@
   --celeste-dark:   #0090B4;
   --celeste-deeper: #007896;
   --accion:       #007896;
+  --esquema:      light;
   --accion-hover: #006079;
   --accion-tx:    var(--color-white);
   --gris-texto:   #6B635C;  /* el gris de marca, para leer */

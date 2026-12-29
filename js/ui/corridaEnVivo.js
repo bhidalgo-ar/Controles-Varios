@@ -65,16 +65,20 @@ export function runCardHtml(u, ui) {
     const badge  = runCardBadge(u);
     const nombre   = runUnitPlural(u.summary?.unit);
     const sinControlar = u.tier === 'unchecked';
+    // La marca dice cómo dio, igual que en los resultados: un tilde verde al lado de «2 legajos con diferencia» confundía.
+    const tono = u.summary?.broken ? 'error' : badge?.tone || 'ok';
     const cruzados = !sinControlar && u.summary?.unitsTotal != null
       ? `${u.summary.unitsTotal.toLocaleString('es-AR')} ${nombre || 'unidades'} `
-        + `cruzad${RUN_UNITS[u.summary?.unit]?.fem || !nombre ? 'a' : 'o'}s · `
+        + `cruzad${RUN_UNITS[u.summary?.unit]?.fem || !nombre ? 'a' : 'o'}s`
       : '';
+    // Lo que tardó sólo se dice si se notó.
+    const tardo = u.ms >= 1000 ? `terminado en ${formatSeconds(u.ms)}` : '';
     return `
       <div class="run-card run-card--done${sinControlar ? ' run-card--unchecked' : ''}">
-        <span class="run-card__mark" aria-hidden="true">${sinControlar ? '◌' : '✓'}</span>
+        <span class="run-card__mark run-card__mark--${tono}" aria-hidden="true">${{ ok: '✓', warn: '▲', error: '✕', neutral: '–' }[tono]}</span>
         <div class="run-card__body">
           <div class="run-card__title">${esc(u.label)}</div>
-          <span class="run-card__meta">${u.summary?.broken ? esc(BROKEN_CONTROL_TEXT) : `${esc(cruzados)}terminado en ${esc(formatSeconds(u.ms ?? 0))}`}</span>
+          <span class="run-card__meta">${u.summary?.broken ? esc(BROKEN_CONTROL_TEXT) : esc([cruzados, tardo].filter(Boolean).join(' · ') || (sinControlar ? 'No comparó a nadie' : 'Terminado'))}</span>
         </div>
         ${badge ? `<span class="run-card__badge run-card__badge--${esc(badge.tone)}">${esc(badge.text)}</span>` : ''}
         ${u.summary?.broken ? '' : `<button type="button" class="btn btn--secondary btn--sm" data-abrir="${esc(u.id)}" aria-expanded="${!!u.abierto}">${u.abierto ? 'Cerrar' : 'Abrir'}</button>`}
