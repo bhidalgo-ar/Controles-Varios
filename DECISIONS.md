@@ -6758,3 +6758,11 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 - **La cuenta de sueldos a pagar no se escribe en la configuración:** es la que recibe los haberes por el haber y las retenciones por el debe. La app la nombra en las notas para que se pueda desmentir.
 - **Ausentismo y Ausencias de la planilla siguen esperando** el Reporte de Licencias: no hay ninguno para mirar y no se adivina qué trae. Aumento sin retroactivo tampoco corre: ningún reporte leído dice el valor anterior ni desde cuándo cambió.
 - **La planilla de novedades de cada cliente** es otra cosa: cada una tiene su forma y no entra sola. Falta decidir cómo se le enseña una nueva a la app.
+
+## D-226 — Un total incompleto y una variación lo dicen en su propio rótulo
+
+**Fecha:** 29/12/2026 · **De dónde sale:** dos reglas de la guía de marca (hya-brand 0.9.12, §10.6). Por ahora, sólo en Acreditación bancaria y Variación de netos.
+
+- **Un total que salió sin alguno de los archivos lo dice en el rótulo,** no en la tarjeta de al lado: el número se copia solo y el aviso queda atrás. El texto viaja en el resultado (`totalSin`) y lo usan la tarjeta y «Controles».
+- **Toda variación nombra el mes con que se compara** (`contraMesAnterior`). Si una corrida no guardó cuál fue, dice «el mes anterior»: no se deduce.
+- **Una hoja de un Excel que no se leyó no cambia el rótulo:** puede ser un resumen y no acreditaciones. Sigue como aviso.

@@ -1259,6 +1259,7 @@ table.rb-grid.rb-grid--stick2 thead tr.rb-rubro__bands > th:first-child {
   font-size: 20px; font-weight: var(--fw-bold);
   font-variant-numeric: tabular-nums;
   color: var(--ink);
+  white-space: nowrap;
 }
 .ficha__amount--error { color: var(--error-tx); }
 .ficha__amount--warn  { color: var(--warn-tx); }

@@ -54,8 +54,16 @@ const BANCO = { controlId: 'm4p_acreditacion', sistema: 'axton', period: '2026-1
   assert('los dos totales salen de todos los que miró', d.totales.map(t => t.valor).join() === '5000,4740,-260', d.totales);
   assert('si el control no guardó a todos, no hay total: uno de una parte se lee igual que el entero', armar('m4p_acreditacion', BANCO, { unitsWithDiff: 3, unitsTotal: 6 }).totales === null
     && armar('m4p_acreditacion', BANCO, { unitsWithDiff: 3, unitsTotal: 6 }).faltan === 1);
+  assert('el total acreditado dice si le falta un archivo del banco', armar('m4p_acreditacion', { ...BANCO, totalSin: 'sin el archivo raro.txt' }, { unitsWithDiff: 3, unitsTotal: 5 }).totales.map(t => t.label).join()
+    === 'Neto liquidado, total,Acreditado, total sin el archivo raro.txt,Diferencia' && d.totales[1].label === 'Acreditado, total', d.totales);
   const centavos = armar('m4p_acreditacion', { ...BANCO, filas: [...BANCO.filas.slice(0, 4), { ...paga('200', 1000, 1000.4), alerta: false, obs: '' }] }, { unitsWithDiff: 3, unitsTotal: 5 });
   assert('una diferencia que el control deja pasar no dice «Sin diferencia»', deGrupo(centavos, 'bien').find(x => x.quien === '200').detalle === 'Dentro de la tolerancia', deGrupo(centavos, 'bien'));
+}
+{
+  const netos = (extra) => armar('m4p_netos', { controlId: 'm4p_netos', period: '2026-12', conteos: { evaluados: 1, alertas: 0 }, filas: [{ legajo: '1', netoAnt: 1000, netoAct: 1050, varPct: 5, varHabPct: 5, alerta: false, obs: '' }], ...extra },
+    { unitsWithDiff: 0, unitsTotal: 1 }).columnas[2].label;
+  assert('la variación del neto nombra el mes con que se compara, también en enero', netos({ mesAnterior: '2026-11' }) === 'Variación contra Noviembre 2026' && netos({ mesAnterior: '2025-12' }) === 'Variación contra Diciembre 2025', netos({ mesAnterior: '2026-11' }));
+  assert('una corrida que no guardó el mes lo dice sin inventarlo', netos({}) === 'Variación contra el mes anterior', netos({}));
 }
 {
   const leg = (legajo, haberes, neto) => ({ legajo, haberes, neto, alerta: false, sugerencia: null, obs: '' });

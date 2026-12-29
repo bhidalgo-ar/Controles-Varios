@@ -71,6 +71,7 @@ import { reciboHtml, comoLoCalculoHtml } from '../ui/reciboNetos.js';
 import { renderExportMenu } from '../ui/exportMenu.js';
 import { downloadCsv, copyRowsToClipboard } from '../utils/exportData.js';
 import { formatAmount as fmtNum } from '../utils/currency.js';
+import { periodToLabel } from '../utils/dates.js';
 
 // ── Criterios (a la vista, para cambiarlos en un solo lugar) ─────────────────
 
@@ -3305,6 +3306,9 @@ const cant = (v) => v.toLocaleString('es-AR', { maximumFractionDigits: 2 });
 const SUGERENCIA = { explicado: 'Probablemente explicado', real: 'Probablemente real' };
 const cbuCorto = (cbu) => (cbu ? `…${String(cbu).slice(-4)}` : '—');
 
+/** Toda variación dice contra qué mes se compara: «Variación contra Noviembre 2026». */
+export const contraMesAnterior = (que, results) => `${que} contra ${periodToLabel(results.mesAnterior) || 'el mes anterior'}`;
+
 /** Columnas de la planilla y del CSV por control. También las usa el Excel de la corrida automática (D-152). */
 export function columnasDe(results) {
   const id = results.controlId;
@@ -3316,22 +3320,23 @@ export function columnasDe(results) {
     if (tabla[id]) return tabla[id]({ legajo, obs, sug });
   }
   if (id === 'm4p_netos') {
+    const variacion = contraMesAnterior('Variación', results);
     const pctOSin = (v) => (v === null || v === undefined ? 'sin base' : pct(v));
     const cols = [legajo,
       { key: 'netoAnt', label: 'Neto mes anterior', band: 'Neto', num: true, csv: f => fmtNum(f.netoAnt) },
       { key: 'netoAct', label: 'Neto del mes', sub: 'con retroactivos', band: 'Neto', num: true, csv: f => fmtNum(f.netoAct) },
       { key: 'retro', label: 'Retroactivo', sub: 'incluido en el neto del mes', band: 'Neto', num: true, csv: f => fmtNum(f.retro) },
-      { key: 'varPct', label: 'Variación', band: 'Neto', close: true, num: true, total: false, cell: f => esc(f.baja ? 'egreso' : pctOSin(f.varPct)), csv: f => (f.baja ? 'egreso' : pctOSin(f.varPct)) },
+      { key: 'varPct', label: variacion, band: 'Neto', close: true, num: true, total: false, cell: f => esc(f.baja ? 'egreso' : pctOSin(f.varPct)), csv: f => (f.baja ? 'egreso' : pctOSin(f.varPct)) },
       { key: 'habAnt', label: 'Habitual mes anterior', band: 'Sin retro, anticipos ni no habituales', num: true, csv: f => fmtNum(f.habAnt) },
       { key: 'habAct', label: 'Habitual del mes', band: 'Sin retro, anticipos ni no habituales', num: true, csv: f => fmtNum(f.habAct) },
-      { key: 'varHabPct', label: 'Variación', band: 'Sin retro, anticipos ni no habituales', close: true, num: true, total: false, cell: f => esc(f.baja ? '—' : pctOSin(f.varHabPct)), csv: f => (f.baja ? '' : pctOSin(f.varHabPct)) },
+      { key: 'varHabPct', label: variacion, band: 'Sin retro, anticipos ni no habituales', close: true, num: true, total: false, cell: f => esc(f.baja ? '—' : pctOSin(f.varHabPct)), csv: f => (f.baja ? '' : pctOSin(f.varHabPct)) },
       { key: 'cualesAct', label: 'Sacado del mes', band: 'Qué se sacó', cell: f => esc(f.cualesAct || '—'), csv: f => f.cualesAct },
       { key: 'cualesAnt', label: 'Sacado del mes anterior', band: 'Qué se sacó', close: true, cell: f => esc(f.cualesAnt || '—'), csv: f => f.cualesAnt },
     ];
     const bandaHh = results.haberesMarcan ? 'Haberes habituales' : 'Haberes habituales (contexto)';
     cols.push({ key: 'hhAnt', label: 'Mes anterior', band: bandaHh, num: true, csv: f => fmtNum(f.hhAnt) });
     cols.push({ key: 'hhAct', label: 'Del mes', band: bandaHh, num: true, csv: f => fmtNum(f.hhAct) });
-    cols.push({ key: 'varHhPct', label: 'Variación', band: bandaHh, close: true, cell: f => esc(f.baja ? '—' : pctOSin(f.varHhPct)), csv: f => (f.baja ? '' : pctOSin(f.varHhPct)) });
+    cols.push({ key: 'varHhPct', label: variacion, band: bandaHh, close: true, cell: f => esc(f.baja ? '—' : pctOSin(f.varHhPct)), csv: f => (f.baja ? '' : pctOSin(f.varHhPct)) });
     if (results.conGanancias) {
       cols.push({ key: 'igAnt', label: 'Ganancias mes anterior', band: 'Ganancias', num: true, csv: f => fmtNum(f.igAnt) });
       cols.push({ key: 'igAct', label: 'Ganancias del mes', band: 'Ganancias', num: true, close: true, csv: f => fmtNum(f.igAct) });
@@ -3493,7 +3498,7 @@ function renderLegajosDeNetos(panel, results) {
       ...(f.alerta && mayor && f.netoAnt ? { badge: { text: `${mayor.nombre} ${mayor.dif > 0 ? '+' : ''}${fmtNum(mayor.dif)}`, title: texto } } : {}),
       context: f.baja ? [] : [`El mes anterior ${fmtNum(f.netoAnt)}`,
         ...(f.habAct === f.netoAct && f.habAnt === f.netoAnt ? [] : [`Lo que se compara: ${fmtNum(f.habAct)} contra ${fmtNum(f.habAnt)}`])],
-      amountLabel: f.marcaPorHaberes ? 'Haberes habituales' : 'Variación', amountTone: f.alerta ? 'error' : undefined,
+      amountLabel: contraMesAnterior(f.marcaPorHaberes ? 'Haberes habituales' : 'Variación', results), amountTone: f.alerta ? 'error' : undefined,
       amount: f.baja ? '—' : v === null || v === undefined ? 'sin mes anterior' : pct(v),
       body: {
         strip: f.baja ? [{ label: 'Neto del mes', value: f.netoAct }]

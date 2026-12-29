@@ -6,7 +6,7 @@
 
 import { prepararCasos } from '../ui/casosDelPaquete.js';
 import { toNum, formatAmount } from '../utils/currency.js';
-import { columnasDe } from './meta4Paquete.js';
+import { columnasDe, contraMesAnterior } from './meta4Paquete.js';
 import { columnasFiscal, esFiscal } from './meta4PaqueteFiscal.js';
 import { claveDeCaso, nombreDeClave, tituloCorto } from './decisiones.js';
 import { difDeCaso, enCero } from './motivos.js';
@@ -16,8 +16,8 @@ import { leerRecibo, fraseDeRecibo } from './reciboNetos.js';
 
 const pct = (v) => (v === null || v === undefined ? 'sin base' : `${v > 0 ? '+' : ''}${formatAmount(v)} %`);
 /** El neto se marca por lo que varía sin retroactivos ni conceptos no habituales, o por los haberes habituales. */
-const VARIACION = { key: 'variacion', label: 'Variación', num: true,
-  csv: f => (f.baja ? 'egreso' : pct(f.marcaPorHaberes ? f.varHhPct : f.varHabPct ?? f.varPct)) };
+const VARIACION = (results) => ({ key: 'variacion', label: contraMesAnterior('Variación', results), num: true,
+  csv: f => (f.baja ? 'egreso' : pct(f.marcaPorHaberes ? f.varHhPct : f.varHabPct ?? f.varPct)) });
 
 /**
  * Qué columnas de cada control van en la fila: lo que debería ser, lo que está y la diferencia. `bandas`: la misma terna para
@@ -106,7 +106,7 @@ function leerPaquete(controlId, results, respondibles) {
   // Las que el control miró y dieron bien van aparte en el resultado: no son parte de su planilla.
   const P = prepararCasos({ ...results, filas: [...results.filas, ...(results.miradas || [])] }, cols, respondibles);
   const { cols: claves = [], bandas } = VER[controlId];
-  const propias = claves.map(k => (typeof k === 'string' ? por.get(k) : k)).filter(Boolean);
+  const propias = claves.map(k => (typeof k === 'string' ? por.get(k) : k(results))).filter(Boolean);
   const texto = (c, f) => { const t = P.texto(c, f); return t === '—' ? '' : t; };
   const enBandas = bandas?.map(ks => ks.map(k => por.get(k)));
   const sumar = (f, i) => {
@@ -185,7 +185,7 @@ export function totalesDelControl(controlId, results, summary, columnas, filas) 
   if (new Set(suyas.map(x => x.quien)).size < summary.unitsTotal) return null;
   // En bandas, la fila marcada muestra sólo lo que difiere: el total sale de la cuenta entera.
   const cols = new Map(columnasDelPaquete(results).map(c => [c.key, c])), { bandas, cols: claves } = VER[controlId];
-  const totales = [0, 1].map(i => ({ label: `${columnas[i].label}, total`,
+  const totales = [0, 1].map(i => ({ label: `${columnas[i].label}, total${i === 1 && results.totalSin ? ` ${results.totalSin}` : ''}`,
     valor: suyas.reduce((s, x) => s + (bandas ? bandas.map(b => b[i]) : [claves[i]]).reduce((t, k) => t + (toNum(cols.get(k).csv(x.fila.f)) ?? 0), 0), 0) }));
   return columnas[2] ? [...totales, { label: columnas[2].label, valor: totales[1].valor - totales[0].valor }] : totales;
 }
