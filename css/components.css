@@ -2713,12 +2713,53 @@ details[open] > summary .gtn-card__caret { transform: rotate(90deg); }
    Paquete Meta4 (js/ui/meta4PaqueteView.js, D-137): cada cosa en un
    renglón, lo completo plegado y el botón de correr siempre a la vista
    ══════════════════════════════════════════════════════════════ */
-.paq { max-width: 960px; }
-.paq > h1 { margin-bottom: var(--sp-4); }
-.paq > .alert { margin-bottom: var(--sp-2); }
+.paq { max-width: 1280px; }
+.paq > h1 { margin-bottom: var(--sp-2); }
+.paq-cabeza { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 0 var(--sp-4); margin-bottom: var(--sp-4); }
+.paq-cabeza h1, .paq-cabeza .paq-nota { margin: 0; }
+.paq > .alert, .paq-centro > .alert { margin-bottom: var(--sp-2); }
+/* Lo ya cargado, al costado (D-229): el medio queda para lo que falta hacer y arranca arriba de todo. */
+.paq-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr) 300px; align-items: start; gap: var(--sp-5); }
+.paq-lado { grid-column: 2; grid-row: 1; min-width: 0; }
+.paq-centro { grid-column: 1; grid-row: 1; min-width: 0; }
+.paq-lado > .paq-titulo:first-child, .paq-centro > .paq-titulo:first-child { margin-top: 0; }
+.paq-caja { margin-bottom: var(--sp-3); padding: 2px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--color-surface); }
+.paq-cargado, .paq-caja .paq-periodo { display: grid; justify-items: start; gap: 3px; margin: 0; padding: 10px 0; font-size: 12px; line-height: 1.45; color: var(--t2); overflow-wrap: anywhere; }
+.paq-caja > * + * { border-top: 1px solid var(--line-soft); }
+.paq-cargado strong { font-size: 13px; color: var(--ink); }
+.paq-cargado .form-label { margin: 0; }
+.paq-cargado .form-input, .paq-caja .paq-periodo .form-input { width: 100%; }
+.paq-cargado .btn { padding: 0; border: 0; background: none; font-size: 12px; color: var(--celeste-deeper); }
+.paq-cargado .btn:hover { text-decoration: underline; }
+.paq-cargado--error strong { color: var(--error-tx); }
+/* Los parámetros del cliente: todos a la vista, la explicación atrás del «?» de cada uno (D-229). */
+.paq-titulo .help-popover { font-weight: var(--fw-normal, 400); }
+.paq-params { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--sp-5); margin: 0; padding: 0; list-style: none; }
+.paq-param { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: 2px var(--sp-2); padding: 7px 0; border-top: 1px solid var(--line-soft); font-size: 13px; line-height: 1.45; }
+.paq-param > input { margin: 3px 0 0; }
+.paq-param label { color: var(--ink); cursor: pointer; }
+.paq-param > div { padding-right: 26px; }
+.paq-param .help-popover { position: static; margin: 0 -26px 0 6px; }   /* el «?» no baja solo a otro renglón */
+.paq-param .help-popover__btn { width: 18px; height: 18px; font-size: 12px; }
+.paq-param .help-popover__panel { top: calc(100% - 4px); left: 0; right: 0; width: auto; max-width: none; }
+/* Los últimos se abren para arriba: abajo los taparía la barra de correr. */
+.paq-param:nth-last-child(-n+6) .help-popover__panel { top: auto; bottom: calc(100% - 4px); }
+.paq-param__campo, .paq-param__nota { grid-column: 2 / -1; }
+.paq-param__campo .form-input { width: 100%; padding: 5px 8px; font-size: 13px; }
+.paq-param__nota { font-size: 12px; color: var(--t2); }
+.paq-param__nota--error { color: var(--error-tx); }
+/* La corrida de un paquete: la barra queda arriba mientras van cayendo los controles. */
+.paq-avance { position: sticky; top: 0; z-index: 5; margin-bottom: var(--sp-3); padding: var(--sp-3) 0 1px; background: var(--color-bg); }
+/* Sin transición: el cálculo no la deja avanzar y la barra quedaba atrás de lo que ya terminó. */
+.paq-avance .exec-progress__fill { transition: none; }
+.paq-avance__txt { margin: 0 0 var(--sp-2); font-size: 13px; color: var(--t2); }
+.paq-avance__txt b { color: var(--ink); }
+.paq-avance__fin:not(:empty) { margin-bottom: var(--sp-3); }
 .paq-titulo { margin: var(--sp-5) 0 var(--sp-2); font-size: 13px; font-weight: var(--fw-bold); color: var(--ink); }
 .paq-nota { margin: 0 0 var(--sp-3); font-size: 13px; line-height: 1.5; color: var(--t2); }
 .paq-zona { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-3); margin-bottom: var(--sp-3); padding: var(--sp-4); border: 1.5px dashed var(--color-border); border-radius: var(--radius-lg); background: var(--color-surface); }
+.paq-zona--chica { gap: var(--sp-2); padding: var(--sp-3) 14px; }
+.paq-zona--chica .paq-zona__txt { flex-basis: 100%; font-size: 12px; overflow-wrap: anywhere; }
 .paq-zona--encima { border-color: var(--color-primary); background: var(--color-info-bg); }
 .paq-zona__icono { color: var(--celeste-deeper); line-height: 0; }
 .paq-zona__txt { flex: 1 1 320px; font-size: 13px; line-height: 1.5; color: var(--t2); }
@@ -2762,6 +2803,12 @@ details[open] > summary .gtn-card__caret { transform: rotate(90deg); }
 .paq .js-parametros { margin-top: var(--sp-4); }
 .paq-barra { position: sticky; bottom: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-4); margin-top: var(--sp-5); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-radius: 10px; background: var(--color-surface); box-shadow: var(--shadow-lg); font-size: 13px; color: var(--t2); }
 .paq-barra b { color: var(--ink); }
+
+@media (max-width: 1000px) {
+  .paq-cuerpo { grid-template-columns: minmax(0, 1fr); gap: var(--sp-4); }
+  .paq-lado, .paq-centro { grid-column: 1; grid-row: auto; }
+}
+@media (max-width: 640px) { .paq-params { grid-template-columns: minmax(0, 1fr); } }
 
 /* Modo admin: la cartera, lo que falta publicar y el efecto de un monto (D-162) */
 .cartera { padding: 0; overflow: clip; }

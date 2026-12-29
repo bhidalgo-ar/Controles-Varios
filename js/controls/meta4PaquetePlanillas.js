@@ -141,8 +141,8 @@ export const PARAMETROS_PLANILLAS = {
     default: 'se_suman', tipo: 'opcion', opciones: ['se_suman', 'la_ultima_reemplaza'], criterio: 'versiones',
     controles: [ID_10, ID_12], aRevisar: true,
     label: 'Dos planillas con la misma novedad: se suman o vale la última',
-    ayuda: 'Cuando la misma novedad (legajo, concepto y mes) está en dos planillas del mismo formato. "se_suman": se suman (quincenas, complementos). '
-      + '"la_ultima_reemplaza": vale la de la versión más nueva según el nombre del archivo (V2 le gana a V1). '
+    ayuda: 'Cuando la misma novedad (legajo, concepto y mes) está en dos planillas del mismo formato. Lo habitual es sumarlas (quincenas, complementos). '
+      + 'Si la última reemplaza, vale la de la versión más nueva según el nombre del archivo (V2 le gana a V1). '
       + 'Para FINADIET lo confirmó Guille el 05/12/2026 (la versión 2 reemplaza a la 1). El valor general "se_suman" para los demás clientes: ' + REVISAR.toLowerCase(),
   },
   planilla_leer_debajo_del_total: {

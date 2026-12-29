@@ -6778,3 +6778,15 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 - **En el mes controlado se marca la diferencia** entre lo forzado y lo calculado, y no se la llama error: forzar suele ser a propósito.
 - **Cada recibo forzado va con el formulario de su liquidación.** Si no se encuentra, no se toca ningún formulario y se avisa: no puede tapar una diferencia de la otra liquidación.
 - **Sin 609996 sigue mandando el formulario,** aunque el recibo diga otra cosa: puede ser un archivo bajado antes del último recálculo, y eso ya se avisa.
+
+## D-229 — En los paquetes, lo ya cargado va al costado y el medio es para lo que falta
+
+**Fecha:** 29/12/2026 · **Pidió:** Guille; los detalles, Claude. Completa D-137 y D-215.
+
+- **Columna a la derecha y no plegado:** Guille eligió ver lo cargado sin que ocupe el camino. El tope de aportes de Axton está en el medio mientras falta y pasa al costado cuando se guarda.
+- **Los parámetros llevan casilla y no interruptor.** Es una excepción pedida por Guille a la regla de D-214 (un solo control para sí o no): son más de veinte y tienen que entrar de un vistazo. Se guarda sólo lo distinto de lo habitual, así que destildar uno lo devuelve a la norma. El nivel empresa aparece si la base tiene más de una.
+- **«No aplica» se demuestra con lo liquidado, no con el nombre del cliente:** ningún mes del paquete tiene un aporte sindical con importe. Con uno solo, la falta de las tablas de convenio es un faltante y se dice. «Fuera de convenio» es la explicación probable, no un dato que traiga el paquete.
+- **Cuál es el ZIP del mes anterior lo dice el ZIP,** por la fecha en que se bajó de ARCA: el último bajado al menos diez días antes que el más nuevo. Si no se puede saber, la pantalla lo dice.
+- **Un cambio en el F.572 es un aviso.** Lo que declara un empleado cambia todos los meses y no es un error de la liquidación. Si la presentación anterior no está en los ZIP, se cuenta en las notas y no se inventa el cambio.
+- **La corrida se guarda entera al final,** aunque los controles se vayan mostrando de a uno: media corrida guardada taparía la anterior. Si hay un resultado abierto cuando termina, la app no cambia de pantalla sola.
+- **La barra cuenta controles terminados.** Adentro de un control no hay avance para mostrar.

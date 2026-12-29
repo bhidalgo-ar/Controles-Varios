@@ -1002,15 +1002,19 @@ export function necesidadesDe(controlId, sistema) {
  * corre igual).
  */
 function opcionalesFaltantes(nec, carga, paquete) {
-  if (!paquete) return [];
-  const out = [];
+  if (!paquete) return { sinMirar: [], noAplica: [] };
+  const out = [], noAplica = [];
   for (const o of nec.opcionales || []) {
     const falta = o.falta
       ? o.falta(paquete, carga)
       : !carga.tablas[o.tabla] || vinoVacia(o.tabla, carga.tablas[o.tabla]) || !!carga.faltantesPorTabla?.[o.tabla]?.length;
-    if (falta && !out.includes(o.sinElla)) out.push(o.sinElla);
+    if (!falta) continue;
+    // Falta, pero en este cliente no hace falta: se aclara y no cuenta como algo que el control deja de mirar.
+    const porQue = o.noAplica?.(paquete);
+    if (porQue) { if (!noAplica.includes(porQue)) noAplica.push(porQue); }
+    else if (!out.includes(o.sinElla)) out.push(o.sinElla);
   }
-  return out;
+  return { sinMirar: out, noAplica };
 }
 
 /**
@@ -1022,18 +1026,19 @@ function opcionalesFaltantes(nec, carga, paquete) {
  *   · 'no_puede': falta algo que sólo da una extracción nueva, o un concepto
  *     que no tiene parámetro. `pedirDeNuevo` = el motivo es una tabla, una
  *     columna, meses de pagos o la sociedad del acumulado.
+ * `noAplica`: la parte del control que este cliente no necesita, y por qué se sabe.
  * `motivos` vacío = puede correr. Cada motivo está en castellano y dice qué pedir.
  *
  * @param {string} controlId
  * @param {{ tablas: Record<string, object[]>, faltantesPorTabla?: Record<string, string[]>, cortadas?: Record<string, string>, sistema?: 'axton' }} carga
  * @param {object|null} paquete - el modelo de `armarPaquete`, o null si no se pudo armar
  * @param {string} period - 'AAAA-MM'
- * @returns {{ estado: 'listo'|'listo_con_menos'|'necesita_dato'|'no_puede', motivos: string[], sinMirar: string[], pide: string[], pedirDeNuevo: boolean }}
+ * @returns {{ estado: 'listo'|'listo_con_menos'|'necesita_dato'|'no_puede', motivos: string[], sinMirar: string[], noAplica: string[], pide: string[], pedirDeNuevo: boolean }}
  */
 export function evaluarNecesidades(controlId, carga, paquete, period, archivos = {}) {
   const nec = necesidadesDe(controlId, carga?.sistema);
-  if (!nec) return { estado: 'no_puede', motivos: [`no hay definición de qué necesita el control ${controlId}`], sinMirar: [], pide: [], faltanArchivos: [], pedirDeNuevo: false };
-  const sinMirar = opcionalesFaltantes(nec, carga, paquete);
+  if (!nec) return { estado: 'no_puede', motivos: [`no hay definición de qué necesita el control ${controlId}`], sinMirar: [], noAplica: [], pide: [], faltanArchivos: [], pedirDeNuevo: false };
+  const { sinMirar, noAplica } = opcionalesFaltantes(nec, carga, paquete);
   for (const [a, sinEl] of Object.entries(nec.archivosOpcionales || {})) if (!(archivos?.[a] || []).length) sinMirar.push(sinEl);
   const motivos = [];
   const motivosNeto = [];
@@ -1046,7 +1051,7 @@ export function evaluarNecesidades(controlId, carga, paquete, period, archivos =
       && (motivosNeto.length === 0 || pidenNeto);
     const estado = soloPedidos ? 'necesita_dato' : motivos.length ? 'no_puede' : sinMirar.length ? 'listo_con_menos' : 'listo';
     const pide = soloPedidos ? [...(motivosNeto.length ? ['neto'] : []), ...(faltanArchivos.length ? ['archivos'] : [])] : [];
-    return { estado, motivos, sinMirar, pide, faltanArchivos: soloPedidos ? [...faltanArchivos] : [], pedirDeNuevo };
+    return { estado, motivos, sinMirar, noAplica, pide, faltanArchivos: soloPedidos ? [...faltanArchivos] : [], pedirDeNuevo };
   };
   for (const t of nec.tablas) {
     if (!carga.tablas[t]) { if (!carga.cortadas?.[t]) motivos.push(`falta la tabla ${t}`); }   // si se perdió, lo dice motivosCortadas

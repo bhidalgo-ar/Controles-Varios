@@ -29,6 +29,11 @@
 - **Varios juntos:** filtrá un concepto o «del legajo … al …», elegí todos, respondé y mirá en «Ya resueltos» que sean ésos y ninguno más. «Deshacer» los devuelve.
 - **Lo que dio bien:** en cada control abrí un par de legajos de «Dieron bien» y compará la cuenta con el recibo (D-223). En Ganancias está paso por paso.
 
+**Paquetes, con lo cargado a la derecha (29/12, D-229).** Probado con Piano 11/2026 y datos inventados.
+
+- **F.572 de dos meses:** cargá el ZIP de este mes y el del anterior. En SIRADIG, abrí dos o tres empleados con «Cambió su F.572» y compará con ARCA. Es lo único que no se probó con archivos reales.
+- **Parámetros del cliente:** tildá uno, salí de la pantalla y volvé: tiene que seguir tildado.
+
 **Pantallas y Excel con la marca (27/12, D-216).** Probado con datos inventados; falta con un mes real.
 
 - **Excel de un control** (Netos, Brutos, NR…): abrilo en Excel de escritorio. Arriba tienen que estar el logo y la línea con control, cliente y mes, y los

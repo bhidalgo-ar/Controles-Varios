@@ -142,7 +142,7 @@ test.describe('Paso 3 · volver al paquete desde los resultados, con todo cargad
     await expect(page.locator('.js-identificacion')).toBeVisible();
     await expect(page.locator('.file-drop__text')).toContainText('BANFIELD 2026-11 Mensual v1');
     // Se puede sumar el archivo que faltaba (acá uno cualquiera) sin volver a soltar la carpeta.
-    await page.locator('.js-control[data-control="m4p_acreditacion"] .js-archivo-input').setInputFiles({ name: 'banco-noviembre.txt', mimeType: 'text/plain', buffer: Buffer.from('x') });
+    await page.locator('.js-archivo[data-kind="acreditacion"] .js-archivo-input').setInputFiles({ name: 'banco-noviembre.txt', mimeType: 'text/plain', buffer: Buffer.from('x') });
     await expect(page.locator('.js-archivo[data-kind="acreditacion"]')).toContainText('banco-noviembre.txt');
     // Se puede correr otra vez sin volver a soltar nada.
     await expect(page.locator('.js-run')).toBeEnabled();

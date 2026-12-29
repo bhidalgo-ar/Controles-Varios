@@ -26,8 +26,8 @@ export const GUIDE_PACKAGE_B = {
     onDiff: [
       'Mirá primero la columna Caso. Si dice "Posterior a la importación: reimportar", reimportá y volvé a correr: las diferencias de cada rubro suelen salir de ahí.',
       'Si dice "Sin presentación en el ZIP" o "El ZIP es más viejo que la importación", conseguí la bajada que falta y sumala en "Archivos del período" junto con las otras.',
-      'Si dice "No quedó importado", el empleado presentó el formulario y Meta4 no tiene nada suyo de ese año: revisá la importación.',
-      'Si aparece un CUIL que no está en Meta4, resolvelo primero: no suma como legajo, pero alcanza para dejar el control en rojo.',
+      'Si dice "Cambió desde el mes anterior", el empleado declaró algo distinto de lo que tenía en el ZIP anterior. No es un error: confirmá que el cambio sea el que esperás. Para verlo hacen falta los dos ZIP, el de este mes y el del anterior.',
+      'Si dice "No quedó importado", Meta4 no tiene nada de ese empleado en el año: revisá la importación. Si aparece un CUIL que no está en Meta4, resolvelo primero: no suma como legajo, pero alcanza para dejar el control en rojo.',
     ],
     limits: [
       'Mide la importación. No mira qué deducción tomó Ganancias en la liquidación ni si pasó el tope.',

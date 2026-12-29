@@ -36,7 +36,7 @@
 import { comoLlego, fechaPaquete, numPaquete } from '../parsers/meta4PaqueteParser.js';
 import { legajosDeFilas } from './consolidate.js';
 import { totalByType, totalOtherJobs, onlyDigits, AVISOS_XML } from '../parsers/siradigXmlParser.js';
-import { presentacionesDelZip } from './siradigZip.js';
+import { presentacionesDelZip, cambiosEntrePresentaciones } from './siradigZip.js';
 import { RUBROS_SIRADIG, COLS_SIN_RUBRO, OTROS_EMPLEOS, NO_DEDUCIBLE_POR_ANIO, PARENTESCOS_ARCA, LETRAS_META4, NOMBRE_CATEGORIA,
   CARGAS_POR_ANIO, expectedDependents } from './siradigArca.js';
 import { legajosDudosos, textoVariasSociedades } from './meta4PaqueteSociedades.js';
@@ -269,10 +269,9 @@ export const NECESIDADES_FISCAL = {
   // 13 y 14: el ZIP del F.572 es un archivo del período (no viene en el paquete).
   // Sin él no hay contra qué comparar: el control queda en "necesita un dato".
   m4p_siradig: {
-    tablas: ['siradig_deducciones', 'empleados'], meses: 0, anclas: [], tambienLee: ['siradig_familiares'],
+    tablas: ['siradig_deducciones', 'empleados'], meses: 0, anclas: [], tambienLee: ['siradig_familiares', 'siradig_anterior'],
     opcionales: [
       { tabla: 'siradig_retenciones', sinElla: 'no compara los otros empleos declarados (ganancia bruta, SAC y retención): quien los declaró sale marcado "sin comparar"' },
-      { tabla: 'siradig_anterior', sinElla: 'no mira si la presentación importada es más vieja que la de la importación anterior' },
       { tabla: 'fases_alta', falta: p => !p.tablas.fases_alta,
         sinElla: 'no sabe quién tiene baja: a todo el que presentó el F.572 y no quedó importado lo marca como activo' },
     ],
@@ -313,7 +312,7 @@ export const ARCHIVOS_FISCAL = {
   siradig: {
     label: 'ZIP del F.572 (SIRADIG) bajado de ARCA',
     ayuda: 'El "resultadosXML.zip" que el empleador baja de ARCA, tal cual, sin descomprimir. Si se baja uno por mes, cargá todos los del año: '
-      + 'de cada empleado queda la presentación más nueva. No mezcles ZIP de empresas distintas: se juntan todos los cargados '
+      + 'de cada empleado queda la presentación más nueva, y SIRADIG dice qué cambió contra el mes anterior. No mezcles ZIP de empresas distintas: se juntan todos los cargados '
       + 'y se elige por CUIL, sin separar por empresa. Lo usan el 13 y el 14.',
     acepta: '.zip', varios: true,
   },
@@ -717,6 +716,7 @@ function runM4pAportesSacCalculo(_primaryRows, _tabRows, mapping) {
 
 /** Textos de cada caso: los mismos en el 13 y en el 14, para que un filtro diga lo mismo en los dos. */
 const T_SIR = {
+  cambio: 'Cambió desde el mes anterior',
   presVieja: 'Importó una presentación vieja',
   posterior: 'Posterior a la importación: reimportar',
   faltaUltima: 'Falta importar la última presentación',
@@ -961,6 +961,16 @@ function runM4pSiradigCalculo(_primaryRows, _tabRows, mapping) {
       sinDato: `nadie presentó el F.572 de ${anio} en los ZIP cargados ni tiene el SIRADIG importado en Meta4.` };
   }
 
+  let sinAnterior = 0;
+  const cambiosDe = (cuil, x) => {
+    if (!zip.anterior || x.zipDate === null || x.zipDate <= zip.anterior.fecha) return [];
+    const antes = zip.anterior.porCuil.get(cuil);
+    if (antes) return cambiosEntrePresentaciones(antes, x);
+    // No está en la bajada anterior: si es la primera del año y la hizo después, es nueva; si no, falta la que había y no se inventa el cambio.
+    if (x.number === 1 && x.date > zip.anterior.fecha) return ['es su primera presentación del año'];
+    sinAnterior++;
+    return [];
+  };
   const filas = [];
   const cuenta = { coinciden: 0, conDiferencia: 0, sinComparar: 0, unSoloLado: 0, otroAgente: 0, variasImportaciones: 0 };
   for (const P of personas) {
@@ -978,7 +988,11 @@ function runM4pSiradigCalculo(_primaryRows, _tabRows, mapping) {
         obs: `El ZIP trae la presentación ${textoPres(x)} de un CUIL que no es de ningún legajo de la tabla de empleados del paquete.` });
       continue;
     }
-    if (P.duplicado) aviso(AVISOS_XML.duplicado, 'Venía con dos presentaciones distintas en los ZIP: se comparó la de número más alto.');
+    // Contra la bajada del mes anterior, si está: qué cambió en su declaración. Es para validar la novedad, no un error.
+    const cambios = x ? cambiosDe(P.cuil, x) : [];
+    if (cambios.length) aviso(T_SIR.cambio, `Cambió contra el F.572 bajado el ${zip.anterior.fecha}: ${cambios.join('; ')}.`, { rubro: 'Cambios del mes' });
+    // Con la bajada del mes anterior cargada es lo esperable que venga dos veces: lo que importa ya lo dice el aviso de arriba.
+    if (P.duplicado && !zip.anterior?.porCuil.has(P.cuil)) aviso(AVISOS_XML.duplicado, 'Venía con dos presentaciones distintas en los ZIP: se comparó la de número más alto.');
 
     if (P.tipo === 'solo_meta4') {
       cuenta.unSoloLado++;
@@ -1104,6 +1118,11 @@ function runM4pSiradigCalculo(_primaryRows, _tabRows, mapping) {
     notas.push(`${plural(cuenta.variasImportaciones, 'legajo tiene', 'legajos tienen')} más de una importación de deducciones de ${anio} en Meta4: se comparó la de fecha más nueva.`);
   }
   if (!noDed) notas.push(`[FALTA: lista de lo que no se deduce en ${anio}] No se avisa qué rubros declarados no se deducen ese año.`);
+  const cambiaron = filas.filter(f => f.caso === T_SIR.cambio).length;
+  notas.push(zip.anterior
+    ? `Comparado con el F.572 bajado el ${zip.anterior.fecha} (el último es del ${zip.anterior.hasta}): ${cambiaron ? `${plural(cambiaron, 'empleado cambió', 'empleados cambiaron')} su declaración` : 'nadie cambió su declaración'}. Sale como aviso y no cuenta como diferencia.`
+      + (sinAnterior ? ` De ${plural(sinAnterior, 'empleado', 'empleados')} no está la presentación anterior en los ZIP cargados: no se sabe qué cambió.` : '')
+    : 'No dice qué cambió cada empleado de un mes a otro: para verlo, sumá también el ZIP del F.572 del mes anterior.');
   const conLegajo = personas.filter(P => P.legajo !== null);
   // "Sin comparar" se muestra como hallazgo pero no cuenta como legajo para revisar: deja el control en amarillo (Guille, 06/12/2026).
   const conAlerta = new Set(filas.filter(f => f.alerta && !f.sinComparar && f.legajo !== '').map(f => f.legajo));

@@ -644,7 +644,7 @@ export function evaluarAxton(controlId, { armado, carga, paquete, period, archiv
   const sinMirar = salvedadesAxton(controlId, armado, period, e.sinMirar);
   const noDicen = nec.archivos.includes('acreditacion') ? (archivos.acreditacion || []).filter(a => a.mes === null).map(a => a.nombre) : [];
   if (noDicen.length) sinMirar.push(`no comprueba que el listado sea de ${mesTxt(period)}: ${lista(noDicen)} no dice${noDicen.length > 1 ? 'n' : ''} de qué mes es`);
-  return { ...e, estado: sinMirar.length ? 'listo_con_menos' : 'listo', sinMirar };
+  return { ...e, estado: sinMirar.length ? 'listo_con_menos' : 'listo', sinMirar, noAplica: [] };
 }
 
 /** Lo que el control dice que no mira y con Axton ya está dicho de otra manera, o no pasa: el que ingresó no tiene con qué compararse y el CBU no viene en el número de cuenta. */
