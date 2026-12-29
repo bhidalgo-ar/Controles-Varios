@@ -10,6 +10,8 @@
 //     bruto y resta los aportes aparte. Por eso `IG_RET_PRES` va en cero: restarlos de nuevo los contaría dos veces.
 //   · La remuneración y el SAC del otro empleo vienen en un solo renglón (1b): van juntos en `BASE_ANT_EMP`.
 
+import { leerLiquidacion } from '../parsers/axtonPaqueteParser.js';
+
 /** Los renglones de «Otras deducciones» → columna. Se reconocen por el texto: el número cambia de un cliente a otro. */
 const OTRAS = [
   [/indumentaria/i, 'IG_INDUMENTARIA'], [/serv\.?\s*dom/i, 'IG_SERV_DOMES'], [/alquiler/i, 'IG_ALQUILER'], [/mixto/i, 'IG_SEGURO_MIXTO'],
@@ -47,14 +49,29 @@ function enOrden(formularios) {
   if (cadena.length === formularios.length) return { valen: cadena, duda: false };
   return { valen: [formularios.at(-1)], duda: true };
 }
+/**
+ * Con Ganancias forzada (609996) lo retenido es lo del recibo, y no lo que calculó el formulario (D-227). Cada recibo forzado va con el
+ * formulario de su misma liquidación y persona. El que no lo encuentra no toca ninguno: `sueltos` dice que hay uno, para avisarlo.
+ * @returns {{ de: Map<object, number>, sueltos: boolean }} formulario → lo que se retuvo
+ */
+function forzadas(valen, recibos, variasPersonas) {
+  const de = new Map(), { cuil } = valen[0];
+  let sueltos = false;
+  for (const x of recibos.filter(y => y.forzada && !(y.cuil && cuil && y.cuil !== cuil))) {
+    const suyos = valen.filter(f => leerLiquidacion(f.liquidacion).clave === x.clave);
+    if (suyos.length === 1 && !de.has(suyos[0]) && (x.cuil || !variasPersonas)) de.set(suyos[0], x.importe); else sueltos = true;
+  }
+  return { de, sueltos };
+}
 const suma = (...vs) => (vs.some(v => v === null || v === undefined) ? null : Math.round(vs.reduce((a, v) => a + v, 0) * 100) / 100);
 
 /**
  * @param {{ [period: string]: { formularios: object[] } }} control lo leído de cada mes (`leerControlGanancias`)
- * @param {{ keyFn: Function, fechas: (legajo: string) => { alta: string|null, baja: string|null } }} opts
+ * @param {{ keyFn: Function, fechas: (legajo: string) => { alta: string|null, baja: string|null },
+ *   retenciones?: (legajo: string, period: string) => { clave: string, cuil: string|null, importe: number, forzada: boolean }[] }} opts lo retenido en cada recibo
  * @returns {{ filas: object[], avisos: string[] }} una fila por formulario
  */
-export function tigDeAxton(control, { keyFn, fechas }) {
+export function tigDeAxton(control, { keyFn, fechas, retenciones = () => [] }) {
   const filas = [], avisos = [];
   for (const [period, { formularios }] of Object.entries(control).sort(([a], [b]) => a.localeCompare(b))) {
     // Un número de legajo puede ser de dos personas, si los archivos son de dos empresas.
@@ -64,23 +81,26 @@ export function tigDeAxton(control, { keyFn, fechas }) {
     const [a, m] = period.split('-').map(Number);
     const adelantados = formularios.filter(f => f.mesTabla === (m % 12) + 1).length;
     const siguiente = adelantados > formularios.length / 2 ? new Date(Date.UTC(a, m, 1)).toISOString().slice(0, 7) : null;
-    const dudosos = [];
+    const dudosos = [], sinFormulario = [];
     for (const suyos of porPersona.values()) {
       const { valen, duda } = enOrden(suyos);
       if (duda) dudosos.push(suyos[0].legajo);
-      valen.forEach((f, i) => filas.push({ ...filaDe(f, period, i + 1, fechas(f.legajo), siguiente && f.mesTabla === (m % 12) + 1 ? siguiente : period),
+      const forz = forzadas(valen, retenciones(suyos[0].legajo, period), [...porPersona.keys()].filter(k => k.startsWith(`${keyFn(suyos[0].legajo)}|`)).length > 1);
+      if (forz.sueltos) sinFormulario.push(suyos[0].legajo);
+      valen.forEach((f, i) => filas.push({ ...filaDe(f, period, i + 1, fechas(f.legajo), siguiente && f.mesTabla === (m % 12) + 1 ? siguiente : period, forz.de.get(f)),
         DUDA: duda ? 'tiene más de un Control de Ganancias en el mes, y no se sabe si el último incluye a los otros' : null }));
     }
     const mes = period.split('-').reverse().join('/');
     if (siguiente) avisos.push(`${mes}: REVISAR, ${adelantados === formularios.length ? 'todos los' : `${adelantados} de ${formularios.length}`} Control de Ganancias usan la tabla del mes siguiente: se controlan con la de ese mes. Si el cliente no paga a mes vencido, están mal.`);
+    if (sinFormulario.length) avisos.push(`${mes}: REVISAR, ${sinFormulario.length === 1 ? 'un legajo tiene' : `${sinFormulario.length} legajos tienen`} Ganancias forzada (609996) en un recibo que no se pudo unir a su Control de Ganancias: esa retención no se contó (${[...new Set(sinFormulario)].slice(0, 8).join(', ')}).`);
     if (dudosos.length) avisos.push(`${mes}: REVISAR, ${dudosos.length === 1 ? 'un legajo tiene' : `${dudosos.length} legajos tienen`} más de un Control de Ganancias y no se sabe si el último incluye a los otros: ese mes queda sin comparar (${dudosos.slice(0, 8).join(', ')}).`);
   }
   return { filas, avisos };
 }
 
-function filaDe(f, period, n, { alta, baja }, mesFiscal) {
+function filaDe(f, period, n, { alta, baja }, mesFiscal, forzada) {
   const ac = (cod, campo) => f.acum[cod]?.[campo] ?? null;
-  const pago = ultimoDia(period);
+  const pago = ultimoDia(period), retuvo = forzada ?? f.retener;
   /** Lo que se deduce por el recibo y no por el F.572. */
   const recibo = (cod) => { const a = f.acum[cod]; return a ? (a.anterior || 0) + (a.actual || 0) : null; };
   const otras = Object.fromEntries([...OTRAS.map(([, c]) => c), RESTO].map(c => [c, 0]));
@@ -92,7 +112,7 @@ function filaDe(f, period, n, { alta, baja }, mesFiscal) {
     MODO_ACUM: 'normal',                  // el formulario ya trae lo del mes adentro del acumulado
     // Lo del mes.
     TOT_CON_IMP: suma(ac('1100', 'actual'), ac('1101', 'actual'), ac('1107', 'actual')), IG_CUOT_PRORRA: suma(ac('1103', 'actual'), ac('1104', 'actual')),
-    TOT_JUBILACION: ac('1120', 'actual'), TOT_LEY_19032: 0, TOT_OBRA_SOC: ac('1122', 'actual'), TOT_OTRAS_DED: ac('1121', 'actual'), IMPUESTO: f.retener, BRUTO_TOPE: f.brutoMes ?? undefined,
+    TOT_JUBILACION: ac('1120', 'actual'), TOT_LEY_19032: 0, TOT_OBRA_SOC: ac('1122', 'actual'), TOT_OTRAS_DED: ac('1121', 'actual'), IMPUESTO: retuvo, CALCULADO: forzada === undefined ? undefined : f.retener, BRUTO_TOPE: f.brutoMes ?? undefined,
     // Lo acumulado del año.
     IG_TOT_C_IM_ST: f.r1, IG_TOT_JUB_ST: ac('1120', 'determinado'), IG_T_19032_ST: 0, IG_TOT_OB_S_ST: ac('1122', 'determinado'),
     IG_SAC_PRES: suma(f.sacTeorico, -(f.netoSac || 0)), IG_RET_PRES: 0, TOT_SAC_PRORRA: suma(ac('1108', 'total'), ac('1109', 'total')), IG_PROR_AC: suma(ac('1103', 'total'), ac('1104', 'total')),
@@ -103,6 +123,6 @@ function filaDe(f, period, n, { alta, baja }, mesFiscal) {
     RECIBO_1: recibo('1123'), RECIBO_2: recibo('1124'), RECIBO_5: recibo('1125'),
     IG_O_DEDUC_REM: suma(ac('1121', 'determinado'), ac('1128', 'determinado')), IG_DONAC_REMUN: f.donaciones, IMP_DED_HON_MED_ST: f.honorarios, ...otras,
     IG_G_NO_IMP: f.minimo, IG_DED_ESP: f.dedEspecial, IG_DEDPER_12: f.doceava, IG_CONYUGE_REM: f.conyuge, IG_HIJOS_REM: f.hijos, IG_OCARGAS_REM: f.hijosInc,
-    BASE_IMPUESTO: f.r7, IMPUESTO_TOTAL: f.r8, ACM_IMPUESTO: suma(f.r9, f.retener), RETENIDO_ANTES: f.r9,
+    BASE_IMPUESTO: f.r7, IMPUESTO_TOTAL: f.r8, ACM_IMPUESTO: suma(f.r9, retuvo), RETENIDO_ANTES: f.r9,
   };
 }

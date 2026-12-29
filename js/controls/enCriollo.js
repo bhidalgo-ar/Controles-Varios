@@ -231,6 +231,7 @@ const REGLAS = {
     [/^Sin comparar/, 'Falta un dato para rehacer la cuenta', 'Miralo a mano en el papel de trabajo.'],
     [/otro empleador como agente/, 'Eligió que le retenga otro empleador, y acá se le retuvo', 'Confirmalo. Si es así, no hay que retenerle.'],
     [/^Volvió a entrar/, 'Volvió a entrar y no se contó lo que cobró antes de la baja', 'Cargá el período anterior como de otro empleador.'],
+    [/^La retención se cargó a mano/, 'La retención se cargó a mano y no es la que calculó el sistema', 'Confirmá que el importe forzado (609996) sea a propósito.'],
     [/no se devolvió/, 'Hay que devolverle Ganancias y no se devolvió', 'Fijate si el sistema está configurado para no devolver.'],
     [/^No contó el pago del (\S+?):/, 'La cuenta no incluye el pago del $1', 'Recalculá Ganancias con ese pago adentro.'],
     [/contar # como ya retenido, y contó #/, 'Contó $2 como ya retenido, y son $1', 'Recalculá Ganancias. Si el archivo del mes anterior es viejo, bajalo de nuevo.'],

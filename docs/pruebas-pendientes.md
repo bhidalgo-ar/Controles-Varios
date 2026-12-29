@@ -1377,6 +1377,7 @@ de arriba en «Paquete Meta4».
 | --- | --- | --- |
 | El Control de Ganancias de Piano 11/2026 solo, sin el ZIP | El impuesto recalculado mira 22 legajos, sin diferencias, en amarillo porque faltan el F.572 y los meses anteriores | Marca alguno, o sale en verde |
 | Sumarle los de 09 y 10/2026 | Marca 16 por lo retenido antes. Bajando de nuevo octubre ya cerrado, no tendría que marcar | Siguen con octubre cerrado |
+| Piano 11 y 12/2026, con el Tabulado y el Totales de los dos meses (D-227) | Lo retenido en noviembre no marca a nadie. Se nombran los legajos forzados en diciembre con otro importe que el calculado | Marca a casi todos por lo retenido antes |
 | Florida mensual 11/2026: el Control de Ganancias, la Consulta Formulario 572 y el ZIP de ese mes | SIRADIG en verde con 15 empleados; el impuesto compara 6 contra su F.572, sin diferencias | Marca a alguno |
 | Lo mismo con el ZIP de octubre | SIRADIG señala a 4 y el impuesto deja a 2 sin comparar, y piden bajar de nuevo el ZIP | Marca diferencias de deducciones |
 | Lo mismo con el ZIP del F.572 | Los que marca tienen en ARCA otra deducción que en Axton | El importe declarado no es el del formulario |
