@@ -263,7 +263,7 @@ export const FAQ = [
     topic: 'results',
     question: '¿Por dónde empiezo cuando termina de correr?',
     answer: [
-      'Por la solapa «Controles», que es la que se abre. Hay una línea por control: arriba los que tienen casos para resolver y abajo los que dieron bien, que también se abren para ver qué se comparó.',
+      'Por la solapa «Controles», que es la que se abre. Hay una línea por control: arriba los que tienen casos para resolver y abajo los que dieron bien, que también se abren para ver qué se comparó. Van en el orden del mes: pre nómina, nómina y post nómina. La barrita de cada filtro dice cuántos dieron bien.',
       'Entrá a un control, tocá un legajo para ver su cuenta y respondé «Está bien» o «Lo corrijo». Para responder varios juntos, filtrá por concepto o del legajo tal al tal, tocá «Elegir los de la lista» y respondé una sola vez. «Deshacer» devuelve todo como estaba.',
       'Lo que respondés se guarda solo y es lo mismo que en «Resumen» y en «Detalle»: podés mezclar. Al final, «Lo que vas a corregir» junta los casos de todos los controles y se copia para tenerlo a mano mientras corregís.',
       'Los que dieron bien están en su pestaña: tocá un legajo para ver qué se le miró. Si la corrida es de antes, volvé a ejecutarla para que aparezcan. Los controles que no son del paquete muestran la lista, sin la cuenta de cada uno. La ejecución rápida no se guarda, así que no tiene esta solapa.',

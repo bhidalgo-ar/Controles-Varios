@@ -6779,6 +6779,15 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 - **Cada recibo forzado va con el formulario de su liquidación.** Si no se encuentra, no se toca ningún formulario y se avisa: no puede tapar una diferencia de la otra liquidación.
 - **Sin 609996 sigue mandando el formulario,** aunque el recibo diga otra cosa: puede ser un archivo bajado antes del último recálculo, y eso ya se avisa.
 
+## D-228 — En «Controles», el orden es el momento de la nómina y no el color
+
+**Fecha:** 29/12/2026 · **Pidió:** Guille, probando con Piano 11/2026; el orden dentro de cada etapa, Claude. Completa D-222.
+
+- **Por qué:** los rojos iban primero, así que uno de post nómina quedaba arriba de uno de pre nómina. El equipo trabaja en el orden del mes.
+- **Una sola lista por grupo,** sin subtítulos por etapa: «Para resolver» sigue mostrando todos juntos. Dentro de una etapa, los rojos van antes que los amarillos.
+- **La barrita de cada filtro cuenta los que dieron bien,** el mismo número que «Dieron bien». Uno resuelto a mano no suma: ése está en «Ya resueltos». El que sólo genera un reporte no cuenta para el total de la barra, porque no da ni bien ni mal.
+- **El «Resumen» no cambia:** ahí lo que pide algo sigue primero.
+
 ## D-229 — En los paquetes, lo ya cargado va al costado y el medio es para lo que falta
 
 **Fecha:** 29/12/2026 · **Pidió:** Guille; los detalles, Claude. Completa D-137 y D-215.

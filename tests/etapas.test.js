@@ -1,6 +1,6 @@
 // En qué etapa del Detalle va cada control (D-219).
 globalThis.document = { addEventListener: () => {} };
-const { ETAPAS, etapaDe, enEtapas } = await import('./js/controls/etapas.js');
+const { ETAPAS, etapaDe, enEtapas, ordenadosPorEtapa } = await import('./js/controls/etapas.js');
 const { CONTROL_REGISTRY } = await import('./js/controls/registry.js');
 
 let ok = 0;
@@ -20,4 +20,6 @@ assert('la que no tiene controles sale vacía', r[2].items.length === 0 && r[2].
 assert('los temas van en el orden de la lista y los controles en el que traen', JSON.stringify(r[1].temas)
   === JSON.stringify([['Aportes y contribuciones', ['m4p_aportes']], ['Netos', ['m4p_netos', 'm4p_sobregiros']], ['Otros', ['nuevo']]]), r[1].temas);
 assert('uno que nadie ubicó no desaparece', etapaDe('nuevo') === 'nomina');
+assert('la lista va por momento de la nómina, y adentro de cada uno en el orden que trae', ordenadosPorEtapa(['m4p_bancarios', 'm4p_netos', 'm4p_dotacion', 'nuevo', 'm4p_aportes', 'm4p_novedades'], x => x).join()
+  === 'm4p_dotacion,m4p_novedades,m4p_netos,nuevo,m4p_aportes,m4p_bancarios');
 console.log(`etapas: ${ok} ok`);

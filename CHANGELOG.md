@@ -20,6 +20,15 @@ Paquete Meta4 y Paquete de Axton (D-229). Ningún control cambia lo que marca.
 - **SIRADIG:** ya no reclama la importación anterior, que nunca vino en un paquete. Se puede sumar el ZIP del F.572 del mes anterior, y
   entonces dice qué cambió cada empleado. Sale como aviso y no cuenta como diferencia.
 
+### feat(ui): «Controles» va en el orden del mes, y cada filtro dice cuántos dieron bien — 2026-12-29
+
+Ningún resultado ni importe cambia (D-228).
+
+- **El orden:** en «Para resolver», y en los demás grupos, primero van los de pre nómina, después los de nómina y al final los de post nómina. Es una
+  sola lista, sin subtítulos. Antes iban primero todos los rojos. «Siguiente» respeta el mismo orden.
+- **Los filtros:** debajo de Todos, Pre nómina, Nómina y Post nómina hay una barrita con cuántos de esos controles dieron bien.
+- **Un control que no tenía a nadie para mirar** y dejó un aviso general ya no dice «0 legajos bien».
+
 ### fix(ui): el aviso de paquete incompleto dice cómo bajar la carpeta entera — 2026-12-29
 
 SharePoint muestra los primeros 30 archivos de una carpeta y carga el resto al bajar por la lista: si se eligen todos antes, se descargan 30.
