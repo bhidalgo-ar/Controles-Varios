@@ -503,9 +503,13 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
     // Meta4 guarda aparte lo que descontó de percepciones. Si no es lo declarado, o no se sabe qué declaró, hay que mirarlo.
     const tomoPercepciones = conCalculo[0].RETENIDO_ANTES === undefined ? r.PAGOS_A_CUENTA || 0 : 0;
     const dePercepciones = () => (conPercepciones || !(declaradas > TOL || difiere(tomoPercepciones)) ? '' : ` ${declaradas > TOL ? `En el F.572 declaró percepciones por ${pesos(declaradas)}, y con ellas la cuenta tampoco cierra` : delF572 ? 'Las percepciones del F.572 entran recién en el pago de diciembre, en la anual o en la final' : delF572 === 0 ? 'En lo importado del F.572 no figuran percepciones' : 'No se sabe si declaró percepciones en el F.572'}${difiere(tomoPercepciones) ? `: el sistema descontó ${pesos(tomoPercepciones)}` : ''}.`);
+    // Con Ganancias forzada, lo retenido es lo del recibo y `CALCULADO` lo que había dado la cuenta del sistema.
+    const forzada = conCalculo.some(x => (x.CALCULADO ?? null) !== null), sinForzar = conCalculo.reduce((a, x) => a + (x.CALCULADO ?? x.IMPUESTO), 0);
     const porQuePropia = () => {
       if (propia.i === 2) {
         if (tope !== null && retenido > tope + TOL) return ['retuvo más del 35 %', `Se retuvo ${pesos(retenido - retenidoPrevio)} y el tope es ${pesos(topeDe(cobrado))}, el 35 % de ${pesos(cobrado)} que cobró ${dePago}.`];
+        // Lo que calculó el sistema está bien y se liquidó otro importe, cargado a mano.
+        if (forzada && !difiere(sinForzar - retencion(sis))) return ['Ganancias forzada', `La retención se cargó a mano (609996): se retuvo ${pesos(retenido)}. El sistema había calculado ${pesos(sinForzar)}, y esa cuenta da bien.`];
         if (retencion(sis) < 0 && !difiere(retenido)) return ['no se devolvió lo retenido de más', `En el año ya se retuvieron ${pesos(antes)} y el impuesto determinado es ${pesos(sis.determinado)}: corresponde devolver ${pesos(-retencion(sis))} y no se devolvió. ${nadieRetuvo(r.FEC_PAGO) ? 'En ese pago no se le retuvo ni se le devolvió a nadie: si es uno especial, puede faltar la liquidación del mes.' : 'Fijate si el sistema está configurado para no devolver.'}${dePercepciones()}`];
         return ['la retención no sale de la cuenta', `El impuesto determinado es ${pesos(sis.determinado)} y ya se habían retenido ${pesos(antes)}: corresponde ${pesos(retencion(sis))} y se retuvo ${pesos(retenido)}.${dePercepciones()}`];
       }
@@ -549,7 +553,7 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
       // Si retuvo justo su propio tope, contar bien lo anterior no lo hace retener más.
       const efecto = !final && cobrado === null ? null : topePropio && correspondia > retenido ? 0 : centavos(retenido - correspondia);
       poner({ paso: 'Retención del mes', corresponde: deberia, sistema: centavos(contaba), dif: afuera, efecto, caso: 'no contó todo lo retenido antes',
-        obs: `Por lo que retuvieron los pagos anteriores tenía que contar ${pesos(deberia)} como ya retenido, y contó ${pesos(contaba)}.${efecto > TOL ? ' Lo que no contó lo volvió a retener.' : ''}${pasoElTope}${informado ? ' Si el archivo del mes anterior se bajó antes del último recálculo, bajalo de nuevo.' : ''}` });
+        obs: `Por lo que retuvieron los pagos anteriores tenía que contar ${pesos(deberia)} como ya retenido, y contó ${pesos(contaba)}.${efecto > TOL ? ' Lo que no contó lo volvió a retener.' : ''}${pasoElTope}${forzada ? ` La retención del mes se cargó a mano (609996): el sistema había calculado ${pesos(sinForzar)}.` : ''}${informado ? ' Si el archivo del mes anterior se bajó antes del último recálculo, bajalo de nuevo.' : ''}` });
       afuera = null;                      // ya está dicho
       if (propia && propia.i !== 2) { const [caso, obs] = porQuePropia(); poner({ ...propia, caso, obs }); }
     } else if (propia) { const [caso, obs] = porQuePropia(); poner({ ...propia, caso, obs }); }
@@ -566,7 +570,7 @@ export function calcularImpuesto(p, period, notasBase = [], mapping = {}) {
         obs: `En el pago del ${dia(otra.f.FEC_PAGO)}/${period.slice(5)} no se llega a lo que guardó el sistema. En ese pago no se retiene, así que este mes no cambia la retención.` });
     }
     const avisarAfuera = (porQue) => { if (afuera !== null && difiere(afuera)) avisar('Retención del mes', 'retenido antes que no sale de los meses anteriores', `De lo retenido en el año, ${pesos(afuera)} no sale de los meses anteriores que traen los archivos. ${porQue}.`); };
-    if (previaPasada && propia?.i !== 2) poner({ paso: 'Retención del mes', corresponde: topeDe(previaPasada.BRUTO_TOPE), sistema: centavos(previaPasada.IMPUESTO), dif: centavos(previaPasada.IMPUESTO - topeDe(previaPasada.BRUTO_TOPE)), caso: 'retuvo más del 35 %', obs: `En una liquidación anterior del mes se retuvo ${pesos(previaPasada.IMPUESTO)} y el tope es ${pesos(topeDe(previaPasada.BRUTO_TOPE))}, el 35 % de ${pesos(previaPasada.BRUTO_TOPE)} que cobró en ella.` });
+    if (previaPasada && (propia?.i !== 2 || forzada)) poner({ paso: 'Retención del mes', corresponde: topeDe(previaPasada.BRUTO_TOPE), sistema: centavos(previaPasada.IMPUESTO), dif: centavos(previaPasada.IMPUESTO - topeDe(previaPasada.BRUTO_TOPE)), caso: 'retuvo más del 35 %', obs: `En una liquidación anterior del mes se retuvo ${pesos(previaPasada.IMPUESTO)} y el tope es ${pesos(topeDe(previaPasada.BRUTO_TOPE))}, el 35 % de ${pesos(previaPasada.BRUTO_TOPE)} que cobró en ella.` });
 
     const avisar = (paso, caso, obs, extra = {}) => poner({ paso, caso, obs, alerta: false, aviso: true, ...extra });
     if (!propia && !usoTabla(mes)) avisar('Deducciones', 'usó otra tabla, sin efecto en el impuesto del mes', `${queTabla()} Este mes el impuesto da igual.`);

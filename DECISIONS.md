@@ -6768,3 +6768,13 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 - **En Ganancias contra los meses anteriores dice «el último mes con dato»:** cada renglón se compara con el suyo, y nombrar un mes en el título sería falso para los otros.
 - **Lo que se descarga de Variación entre quincenas (POP) no cambia:** es un formato fijo que recibe el cliente.
 - **Una hoja de un Excel que no se leyó no cambia el rótulo:** puede ser un resumen y no acreditaciones. Sigue como aviso.
+
+## D-227 — En Axton, lo retenido con Ganancias forzada es lo del recibo
+
+**Fecha:** 29/12/2026 · **Pidió:** Guille; cómo se compara, Claude. Completa D-188 y corrige D-178.
+
+- **Qué es el 609996:** la retención de Ganancias cargada a mano, que se liquida en lugar de la que calcula Axton (609995). Se llama igual en los cuatro grupos de archivos de 2026 donde aparece.
+- **Por qué manda el recibo:** el Control de Ganancias sigue mostrando lo que Axton calculó. Con Piano se comprobó que lo que diciembre cuenta como ya retenido es lo forzado en noviembre, al centavo, en los 20 legajos del archivo.
+- **En el mes controlado se marca la diferencia** entre lo forzado y lo calculado, y no se la llama error: forzar suele ser a propósito.
+- **Cada recibo forzado va con el formulario de su liquidación.** Si no se encuentra, no se toca ningún formulario y se avisa: no puede tapar una diferencia de la otra liquidación.
+- **Sin 609996 sigue mandando el formulario,** aunque el recibo diga otra cosa: puede ser un archivo bajado antes del último recálculo, y eso ya se avisa.

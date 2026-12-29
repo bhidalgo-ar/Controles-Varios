@@ -222,6 +222,48 @@ const impuesto = (forms, zips) => correr('m4p_ganancias_impuesto', [control(form
   assert('y para «lo liquidado contra lo tomado» dice que hace falta el de acumuladores', /más de un formulario de un mismo legajo \(1\)/.test(reemplaza.armado.noCorren.m4p_ganancias));
 }
 
+// ── Ganancias forzada: el 609996 (D-227) ────────────────────────────────────
+{
+  const MESES = { '10': 'Octubre', '11': 'Noviembre' };
+  /** Un Tabulado con la retención de cada legajo. recibos: [legajo, código, importe, liquidación] */
+  const tabu = (n, recibos) => ({ name: `tab${n}.xlsx`, bytes: xlsx([
+    ['Legajo', 'Apellido y Nombre', 'F.R.P.', 'Ingreso', 'Egreso', 'Bruto', null, 'Retenciones', null, 'Exento', null, 'Neto', null, '1000 - Sueldo Basico', null, '609995 - Impuesto a los Ingresos Personales', null, '609996 - IMPUESTO A LAS GANANCIAS', null, 'liquidacion'],
+    [null, null, null, null, null, 'Cant', 'Imp', 'Cant', 'Imp', 'Cant', 'Imp', 'Cant', 'Imp', 'Cant', 'Imp', 'Cant', 'Imp', 'Cant', 'Imp', null],
+    ...recibos.map(([l, cod, v, liq = 'Mensual', desc = 'Mensuales']) => [l, NOMBRES[l], `30/${n}/2026`, '01/03/2020', null, 1, 4445080.26, 1, v, 1, 0, 1, 4445080.26 - v, 30, 4445080.26,
+      ...(cod === '609995' ? [1, v, null, null] : [null, null, 1, v]), `${liq} ${MESES[n]} 2026 (${desc} ${n}-2026) - (c)`])]) });
+  const oct = (x = {}) => formulario('1', { periodo: '10/2026', liq: 'Mensual - Mensuales 10-2026', retenido: 900000, ...x }, { retener: 100000 });
+  // Octubre calculó 100.000 y se liquidaron 150.000 a mano: noviembre cuenta 1.050.000 como ya retenido.
+  const nov = formulario('1', { retenido: 1050000 });
+  const calculado = r2(1169714.08 - 1050000);
+  const con = (cod, v = 150000, resto = []) => correr('m4p_ganancias_impuesto', [control([oct()], 'o.xlsx'), control([nov], 'n.xlsx'), tabu('10', [[1, cod, v]]), ...resto]);
+  const bien = con('609996');
+  assert('lo forzado en el mes anterior cuenta como retenido: no se marca ni se avisa', !bien.res.error && bien.res.conteos.evaluados === 1 && bien.res.filas.every(f => !/retenido antes/.test(f.caso)) && bien.marcadas.length === 0, bien.res.filas);
+  const falta = con('609996', 180000);
+  assert('y si Axton no contó todo lo forzado, se marca por esa diferencia', falta.marcadas.length === 1 && falta.marcadas[0].caso === 'no contó todo lo retenido antes' && cerca(falta.marcadas[0].dif, -30000), falta.marcadas);
+  const comun = con('609995');
+  assert('sin el 609996 manda el formulario, como antes', comun.avisos.some(f => /retenido antes/.test(f.caso) && /50\.000,00/.test(f.obs)), comun.res.filas);
+  const [forz] = con('609996', 150000, [tabu('11', [[1, '609996', 100000]])]).marcadas;
+  assert('lo forzado en el mes se compara contra lo que calculó Axton', forz?.caso === 'Ganancias forzada' && cerca(forz.sistema, 100000) && cerca(forz.corresponde, calculado) && /609996/.test(forz.obs), forz);
+  assert('forzar el mismo importe que calculó no marca nada', con('609996', 150000, [tabu('11', [[1, '609996', calculado]])]).marcadas.length === 0);
+  // Un bono forzado que no tiene su formulario no toca el de la mensual: se avisa.
+  const bono = correr('m4p_ganancias_impuesto', [control([oct()], 'o.xlsx'), control([formulario('1', { retenido: 1000000 }, { det: 1200000, retener: 200000 })], 'n.xlsx'), tabu('11', [[1, '609995', 200000], [1, '609996', 5000, 'Bonos', 'Bono']])]);
+  assert('un forzado sin su formulario se avisa y no tapa lo que está mal en la mensual', bono.marcadas.length === 1 && bono.marcadas[0].paso === 'Impuesto determinado' && bono.armado.avisos.some(x => /11\/2026: REVISAR, un legajo tiene Ganancias forzada/.test(x)), [bono.marcadas, bono.armado.avisos]);
+  const soloBono = correr('m4p_ganancias_impuesto', [control([formulario('1')], 'n.xlsx'), tabu('11', [[1, '609996', 5000, 'Bonos', 'Bono']])]);
+  assert('ni aunque sea el único recibo del mes', soloBono.marcadas.length === 0 && soloBono.armado.tablas.ganancias_tig[0].IMPUESTO === r2(1169714.08 - 1000000), soloBono.marcadas);
+  // Un número de legajo que es de dos personas, sin CUIL en el Tabulado: no se elige a cuál va.
+  const otra = formulario('1').map(f => (/^C\.U\.I\.L/.test(f[0] || '') ? [`C.U.I.L:${cuil(9)}`] : f));
+  const personas = correr('m4p_ganancias_impuesto', [control([formulario('1'), otra], 'n.xlsx'), tabu('11', [[1, '609996', 300000]])]);
+  assert('con dos personas en un legajo no se le carga a las dos', personas.armado.tablas.ganancias_tig.length === 2 && personas.armado.tablas.ganancias_tig.every(f => f.IMPUESTO !== 300000) && personas.armado.avisos.some(x => /Ganancias forzada/.test(x)), personas.armado.tablas.ganancias_tig.map(f => f.IMPUESTO));
+  // La primera liquidación del mes pasó el 35 % y la última está forzada: se nombran las dos cosas.
+  const q1 = formulario('1', { liq: 'Primera - Mensuales 11-2026', actual: 285714.29, tope: 100000 }, { retener: 200000 });
+  const q2 = formulario('1', { liq: 'Segunda - Mensuales 11-2026', anterior: 43285714.29, actual: 4445080.26 - 285714.29, retenido: 1200000 });
+  const quincenas = correr('m4p_ganancias_impuesto', [control([q1, q2], 'n.xlsx'), tabu('11', [[1, '609995', 200000, 'Primera'], [1, '609996', 10000, 'Segunda']])]).marcadas.map(f => f.caso);
+  assert('el tope que pasó una liquidación anterior no queda tapado por la forzada', quincenas.includes('retuvo más del 35 %'), quincenas);
+  const netos = correr('m4p_ganancias_variaciones', [control([oct()], 'o.xlsx'), control([nov], 'n.xlsx'), tabu('10', [[1, '609996', 150000]]), tabu('11', [[1, '609996', 100000]])]);
+  const columna = netos.armado.tablas.conceptos.find(c => c.ID_CONCEPTO === '5010');
+  assert('el 609996 es la retención de Ganancias también para los controles del recibo', !!columna && netos.armado.tablas.acumulado_largo && netos.armado.tablas.ganancias_tig.find(f => f.FEC_PAGO.startsWith('2026-11')).IMPUESTO === 100000, columna);
+}
+
 // ── Contra los meses anteriores ─────────────────────────────────────────────
 {
   const mes = (n, x = {}) => formulario('1', { periodo: `${n}/2026`, liq: `Mensual - ${n}`, anterior: 4000000 * (n - 1), actual: 4000000, ...x }, { sujeta: 900000 * n, det: 80000 * n, retener: x.retener ?? 80000 });

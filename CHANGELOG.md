@@ -7,6 +7,16 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(axton): la retención de Ganancias cargada a mano (609996) cuenta como Ganancias — 2026-12-29
+
+La app sólo tomaba como Ganancias el 609995. Cuando el equipo fuerza el impuesto con el 609996, dos controles marcaban de más (D-227).
+
+- **Variación de netos:** el 609996 es Ganancias. En Piano 12/2026 baja de 8 a 3 legajos marcados.
+- **Ganancias, el impuesto recalculado:** lo que se retuvo en un mes forzado es lo del recibo, y no lo que calculó Axton. En el mes que se
+  controla dice cuánto se cargó a mano y cuánto había calculado Axton, si no es lo mismo.
+- Si no se sabe a qué Control de Ganancias corresponde lo forzado, no se cuenta y lo avisa con el legajo.
+- **Cuando no hay nada forzado, los resultados no cambian.** Las corridas anteriores hay que volver a ejecutarlas.
+
 ### fix(ui): los totales incompletos y las variaciones lo dicen en el rótulo, en todos los controles — 2026-12-29
 
 Sólo cambian rótulos: ningún importe ni legajo marcado (D-226).

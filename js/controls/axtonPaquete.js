@@ -46,13 +46,16 @@ const ANTICIPOS = new Map([
   ...SAC.map(c => [c, 'no']),
 ]);
 
+/** La retención de Ganancias cargada a mano: se liquida en lugar de la que calcula Axton (609995), y Axton la cuenta como retenida (D-227). */
+const GANANCIAS_FORZADA = '609996';
+
 /**
  * Los números de concepto de Axton que ocupan el lugar de un concepto de Meta4. Son semilla
  * (D-035): salen de los nueve clientes que se miraron, donde los códigos legales coinciden.
  * `campo`: qué se toma, el importe o la cantidad. `nombre`: el que buscan los controles.
  */
 export const EQUIVALENCIAS_AXTON = [
-  { meta4: '5010', nombre: 'Retención de Ganancias', codigos: ['609995'] },
+  { meta4: '5010', nombre: 'Retención de Ganancias', codigos: ['609995', GANANCIAS_FORZADA] },
   { meta4: '6005', nombre: 'Total jubilación (mes + SAC)', codigos: ['605110'] },
   { meta4: '6018', nombre: 'Total ley 19.032 (mes + SAC)', codigos: ['605120'] },
   { meta4: '6041', nombre: 'Total obra social (mes + SAC)', codigos: ['605130'] },
@@ -178,6 +181,7 @@ export function armarTablasAxton({ meses, legajos = null, ganancias = null, acre
   const liquidado = [];                   // el mes controlado, para Ganancias: { legajo, codigo, importe }, y una fila sin código por recibo
   const porConcepto = [];                 // el mes controlado, para lo cargado: { legajo, codigo, nombre, grupo, cantidad, importe }, uno por recibo y concepto
   const porMes = [];                       // todos los meses: { legajo, pago, codigo, importe }, para decir qué concepto cambió en Ganancias
+  const retenciones = new Map();           // 'legajo|mes' → [{ clave, cuil, importe, forzada }]: la retención de Ganancias de cada recibo
   let sinCerrar = null;                   // del mes controlado: { recibos, de }, los que no suman lo que dice el Tabulado
 
   const persona = (legajo) => {
@@ -228,7 +232,7 @@ export function armarTablasAxton({ meses, legajos = null, ganancias = null, acre
       if (r.apellido_nombre) persona(r.legajo).nombre = r.apellido_nombre;
       if (!r.fecha_pago) { sinFecha.push(r.legajo); continue; }
       if (recibos.has(k)) repetidos.push(r.legajo);
-      const x = recibos.get(k) || { legajo: persona(r.legajo).legajo, pago: r.fecha_pago, tipo: liq.tipo || liq.clave, neto: 0, rem: 0, exe: 0, ret: 0, filas: [] };
+      const x = recibos.get(k) || { legajo: persona(r.legajo).legajo, pago: r.fecha_pago, clave: liq.clave, tipo: liq.tipo || liq.clave, neto: 0, rem: 0, exe: 0, ret: 0, filas: [] };
       if (r.fecha_pago > x.pago) x.pago = r.fecha_pago;
       x.neto += r.neto_imp || 0; x.rem += r.bruto_imp || 0; x.exe += r.exento_imp || 0; x.ret += r.retenciones_imp || 0;
       x.filas.push(r);
@@ -332,6 +336,12 @@ export function armarTablasAxton({ meses, legajos = null, ganancias = null, acre
         if (conObraSocial.has(d.cod)) sumar('T_EXE_OS', d.imp);
         if (CON_ALICUOTA.has(d.cod)) alicuota(`P${d.cod}`, d.cant);
         for (const e of EQUIVALENCIAS_AXTON) if (e.codigos.includes(d.cod)) sumar(`E${e.meta4}`, e.campo === 'cant' ? d.cant : d.imp);
+      }
+      if (ganancias) {
+        const enElMes = `${keyFn(rec.legajo)}|${m.period}`, retuvo = (cods) => (detalle.get(rec) || []).reduce((t, d) => t + (cods.includes(d.cod) ? d.imp || 0 : 0), 0);
+        if (!retenciones.has(enElMes)) retenciones.set(enElMes, []);
+        const cuils = [...new Set(rec.filas.map(f => String(f.cuil || '').replace(/\D/g, '')))];
+        retenciones.get(enElMes).push({ clave: rec.clave, cuil: cuils.length === 1 && cuils[0] ? cuils[0] : null, importe: redondo(retuvo(['609995', GANANCIAS_FORZADA])), forzada: Math.abs(retuvo([GANANCIAS_FORZADA])) > TOL });
       }
       if (m.period === period) {
         const deEste = new Map();
@@ -547,7 +557,7 @@ export function armarTablasAxton({ meses, legajos = null, ganancias = null, acre
       const [alta, baja] = [...(personas.get(keyFn(legajo))?.fases || [])].sort(([a], [b]) => a.localeCompare(b)).at(-1) || [];
       return { alta: alta || null, baja: baja || null };
     };
-    const tig = tigDeAxton(ganancias.control, { keyFn, fechas });
+    const tig = tigDeAxton(ganancias.control, { keyFn, fechas, retenciones: (legajo, mes) => retenciones.get(`${keyFn(legajo)}|${mes}`) || [] });
     tablas.ganancias_tig = tig.filas;
     avisos.push(...tig.avisos);
     if (ganancias.conceptosGanancias) {

@@ -46,7 +46,7 @@ Son semilla (D-035), en `EQUIVALENCIAS_AXTON`: salen de los nueve clientes mirad
 | --- | --- |
 | Neto a cobrar | Neto del Tabulado |
 | Jubilación, ley 19.032, obra social | 605110, 605120, 605130 |
-| Ganancias | 609995 |
+| Ganancias | 609995 y 609996, la retención cargada a mano (D-227) |
 | SAC pagado e imponible | 2800, 2804, 2805, 2807, 2808, 2809, 2810 |
 | Anticipos (Variación de netos) | pagados 507700, 507701, 507704, 507705, 507708 y 507709; descontados 605704, 605705, 605708 y 605709; el resto, por nombre (D-197) |
 | Días de vacaciones pagos y descontados | la cantidad de 2250 y 2251 |
@@ -167,6 +167,7 @@ Las otras tres partes del Control IG (D-188). Los dos primeros controles leen la
 
 **Ganancias: el impuesto recalculado (`m4p_ganancias_impuesto`).** Pide el Control de Ganancias del mes; con el ZIP del F.572 compara además lo declarado. Rehace la cuenta dos veces, con las deducciones que tomó el sistema y con las del F.572, con las tablas 2026 de ARCA (Ley 27.743; topes y retención, RG 4003: los valida un profesional). Marca en qué paso se separa: ganancia sujeta, impuesto determinado, retención del mes o tope del 35 %.
 
+- Con Ganancias forzada (609996 en el recibo), lo retenido es lo del recibo y no lo que calculó el formulario: cuenta para los meses siguientes y se compara contra la cuenta de Axton (D-227).
 - Sin el F.572 no cierra en verde: las deducciones salen del mismo sistema que se controla.
 - Lo que no se puede comprobar queda «sin comparar» con el motivo, y no se cuenta como diferencia: falta un renglón, no se hizo la cuenta, dos legajos con un CUIL, pagos a cuenta, ajustes.
 - Sale como aviso para mirar: la final o el pago posterior a la baja con las tablas del mes, la deducción que cambia sin mover el impuesto, y lo retenido de otro empleo que nadie declaró.
