@@ -289,6 +289,8 @@ test.describe('Auditoría del 24/12/2026 · lo que llega roto, repetido o tarde'
     fs.rmSync(path.join(carpeta, 'fases_alta.csv'));
     await page.locator('.js-input').setInputFiles(carpeta);
     await expect(page.locator('.js-tablas-rotas')).toContainText('La tabla fases_alta no llegó: la extracción bajó 5 filas');
+    // Le pasó a Guille el 29/12/2026: eligió los archivos en SharePoint y bajaron 30 de 35.
+    await expect(page.locator('.js-tablas-rotas')).toContainText('tocá «Descargar» sin elegir ningún archivo');
     await expect(page.locator('.js-control[data-control="m4p_netos"]')).toHaveAttribute('data-estado', 'no_puede');
     await expect(page.locator('.alert--warning', { hasText: 'La carpeta se llama "2026-10 Mensual v1" y el paquete de adentro es de Noviembre 2026' })).toBeVisible();
     await expect(page.locator('.js-run')).toBeEnabled();

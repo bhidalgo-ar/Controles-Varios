@@ -165,7 +165,7 @@ export const FAQ = [
     question: '¿Cómo pido el paquete de Meta4 en monday?',
     answer: [
       'En el tablero «Extracciones Meta4» creá un elemento con el cliente, el período, el tipo de liquidación y la versión. La primera vez es la versión 1. Después poné el estado en «Pedir».',
-      'Un proceso automático lo toma y lo pasa a «En proceso». Cuando queda en «Lista», la columna «Paquete» trae el enlace a la carpeta.',
+      'Un proceso automático lo toma y lo pasa a «En proceso». Cuando queda en «Lista», la columna «Paquete» trae el enlace a la carpeta. Entrá y tocá «Descargar» sin elegir ningún archivo: si los elegís, puede bajar sólo una parte.',
       'En la app, entrá al cliente por «⋯» y «Paquete Meta4», y soltá la carpeta entera donde dice «Soltá acá todo lo del mes». Si te bajó como ZIP, soltalo así: la app lo abre.',
       'Si la liquidación se reprocesó, no reuses el pedido anterior: creá uno nuevo con la versión siguiente. Si no ves el tablero, pedile acceso a quien administra la app.',
     ],
@@ -228,7 +228,7 @@ export const FAQ = [
       'Leé el motivo. Si dice que pidas el paquete de nuevo, hacelo en monday con una versión nueva. Si habla del neto, cargá el «Concepto del neto». Si dice que no hay pagos de un mes, mirá que «Período a controlar» sea el correcto. El resto lo podés correr igual.',
       'Los que nombra «Todavía no están en la app» no dependen del paquete: la app todavía no los corre.',
       'En «Paquete de Axton» son dos grupos. «No alcanza con lo que subiste» se arregla con otro archivo, y abajo de cada uno dice cuál. «Todavía no corren con Axton» no depende de lo que subas.',
-      'Si arriba dice «El paquete no llegó entero», alguna tabla está cortada o vino vacía. Copiá la carpeta de nuevo y volvé a soltarla. Si sigue igual, pedí el paquete otra vez.',
+      'Si arriba dice «El paquete no llegó entero», alguna tabla está cortada, vino vacía o no se bajó. En SharePoint, entrá a la carpeta y tocá «Descargar» sin elegir ningún archivo: si los elegís, puede bajar sólo una parte. Soltá de nuevo lo que bajó. Si sigue igual, pedí el paquete otra vez.',
     ],
     keywords: ['no se puede correr', 'falta tabla', 'faltan meses', 'acumulado', 'todavía no están', 'no alcanza con lo que subiste', 'todavía no corren con axton'],
   },
