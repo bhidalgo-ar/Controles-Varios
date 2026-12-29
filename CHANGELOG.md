@@ -7,6 +7,15 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(ui): el aviso de paquete incompleto dice cómo bajar la carpeta entera — 2026-12-29
+
+SharePoint muestra los primeros 30 archivos de una carpeta y carga el resto al bajar por la lista: si se eligen todos antes, se descargan 30.
+Le pasó a Guille con un paquete de 35. La app avisaba qué tablas faltaban, pero mandaba a copiar la carpeta de
+nuevo, y así volvía a salir igual.
+
+- El aviso dice que en SharePoint hay que tocar «Descargar» sin elegir ningún archivo. Lo mismo dicen dos preguntas de la ayuda.
+- Ningún control cambia de resultado.
+
 ### fix(axton): la retención de Ganancias cargada a mano (609996) cuenta como Ganancias — 2026-12-29
 
 La app sólo tomaba como Ganancias el 609995. Cuando el equipo fuerza el impuesto con el 609996, dos controles marcaban de más (D-227).

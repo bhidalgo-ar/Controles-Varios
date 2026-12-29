@@ -635,7 +635,7 @@ export async function renderMeta4PaqueteView(root, clientId, { sistema = 'meta4'
           ${AXTON ? 'Se mantienen' : 'Se mantiene'} mientras no cierres ni recargues esta pestaña.</p>` : ''}
         ${frenado ? `<div role="alert" class="alert alert--danger js-freno"><div><strong>No se puede correr: el paquete es de otro cliente.</strong> ${esc(frenado)}</div></div>` : ''}
         ${c ? htmlIdentificacion(frenado) : ''}
-        ${rotas.length ? `<div role="alert" class="alert alert--danger js-tablas-rotas">${icon('aviso')} <div><strong>El paquete no llegó entero.</strong> ${rotas.map(esc).join('<br>')}<br>Copiá la carpeta de nuevo y volvé a soltarla. Si sigue igual, ${esc(REPEDIR.charAt(0).toLowerCase() + REPEDIR.slice(1))}</div></div>` : ''}
+        ${rotas.length ? `<div role="alert" class="alert alert--danger js-tablas-rotas">${icon('aviso')} <div><strong>El paquete no llegó entero.</strong> ${rotas.map(esc).join('<br>')}<br>Bajá la carpeta de nuevo y volvé a soltarla. En SharePoint, entrá a la carpeta y tocá «Descargar» sin elegir ningún archivo: si los elegís, puede bajar sólo una parte. Si sigue igual, ${esc(REPEDIR.charAt(0).toLowerCase() + REPEDIR.slice(1))}</div></div>` : ''}
         ${c ? htmlAvisos() : ''}
         ${state.avisosArchivos.map(a => `<div role="alert" class="alert alert--warning">${icon('aviso')} <div>${esc(a)}</div></div>`).join('')}
         ${state.paqueteMeta4 ? `<div role="alert" class="alert alert--warning js-es-de-meta4">${icon('aviso')} <div><strong>Lo que subiste es el paquete de Meta4.</strong> ${client.sourceSystem === 'meta4'
