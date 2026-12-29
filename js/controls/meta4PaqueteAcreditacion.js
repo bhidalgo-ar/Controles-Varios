@@ -417,10 +417,11 @@ function leerExcel(bytes, axton) {
  *   avisos: string[],      // lo que no frena: copias, archivos vacíos, filas de Excel sin identificar
  *   hojasSinLeer: string[],  // hojas de un Excel con datos y sin los encabezados que se buscan
  *   errores: string[],     // archivos que NO se controlaron: formato no reconocido o ilegible
+ *   sinControlar: string[],  // el nombre de cada uno de esos archivos
  * }}
  */
 export function leerAcreditaciones(archivos, { axton = false } = {}) {
-  const leidos = [], avisos = [], errores = [], renglones = [], hojasSinLeer = [];
+  const leidos = [], avisos = [], errores = [], sinControlar = [], renglones = [], hojasSinLeer = [];
   const vistos = new Set();
   for (const a of archivos || []) {
     const nombre = String(a?.nombre ?? 'archivo sin nombre');
@@ -456,6 +457,7 @@ export function leerAcreditaciones(archivos, { axton = false } = {}) {
         if (!L.length) { avisos.push(`${nombre} está vacío: no tiene acreditaciones.`); continue; }
         formato = FORMATOS_ACREDITACION.find(f => f.reconoce(L));
         if (!formato) {
+          sinControlar.push(nombre);
           errores.push(`${nombre}: formato de banco no reconocido y no se controló. Se encontró: ${plural(L.length, 'renglón', 'renglones')}, el primero de ${L[0].length} caracteres`
             + `${/^[\x20-\x7e]{3}/.test(L[0]) ? ` que empieza con "${L[0].slice(0, 3)}"` : ''}. Se esperaba uno de: `
             + `${FORMATOS_ACREDITACION.map(f => `${f.nombre} (${f.espera})`).join('; ')}; o un Excel con encabezados. [FALTA: diseño de registro de ese banco]`
@@ -467,6 +469,7 @@ export function leerAcreditaciones(archivos, { axton = false } = {}) {
       }
     } catch (ex) {
       if (!(ex instanceof LecturaError)) throw ex;
+      sinControlar.push(nombre);
       errores.push(`${nombre}${formato ? ` (${formato.nombre})` : ''}: no se pudo leer y no se controló: ${ex.message}.`);
       continue;
     }
@@ -475,8 +478,12 @@ export function leerAcreditaciones(archivos, { axton = false } = {}) {
     leidos.push({ nombre, formato: formato.nombre, renglones: lectura.det, control: lectura.control, sinCola: formato.conCola && !lectura.control });
     renglones.push(...lectura.det);
   }
-  return { renglones, archivos: leidos, avisos, errores, hojasSinLeer };
+  return { renglones, archivos: leidos, avisos, errores, sinControlar, hojasSinLeer };
 }
+
+/** Qué le falta a un total de los archivos del banco, para su rótulo. Vacío si se leyeron todos. */
+const faltaEnElTotal = (sinControlar) => (!sinControlar.length ? ''
+  : sinControlar.length === 1 ? `sin el archivo ${sinControlar[0]}` : `sin ${sinControlar.length} archivos del banco`);
 
 // ── Qué necesita el control ─────────────────────────────────────────────────
 
@@ -550,7 +557,7 @@ export function calcularAcreditacion(p, period, notasBase = [], archivos = [], {
   if (!archivos || !archivos.length) return noCorrio(period, 'no se cargó ningún archivo de acreditación del banco para el mes');
   // En Axton el listado del mes anterior se sube para ver quién cambió de cuenta (Datos bancarios): acá no se compara.
   const delPeriodo = axton ? archivos.filter(a => esDelMes(a, period)) : archivos;
-  const { renglones: recs, archivos: leidos, avisos, errores, hojasSinLeer } = leerAcreditaciones(delPeriodo, { axton });
+  const { renglones: recs, archivos: leidos, avisos, errores, sinControlar, hojasSinLeer } = leerAcreditaciones(delPeriodo, { axton });
   if (!leidos.length) return noCorrio(period, `ningún archivo de acreditación se pudo leer. ${[...errores, ...avisos].join(' ')}`.trim().replace(/\.$/, ''));
   const hayEmpleados = Array.isArray(p.tablas.empleados);
   if (!hayEmpleados && recs.some(r => r.cuil && !r.legajo)) {
@@ -977,13 +984,14 @@ export function calcularAcreditacion(p, period, notasBase = [], archivos = [], {
   filas.sort((a, b) => porLegajo(a.legajo, b.legajo) || String(a.pago).localeCompare(String(b.pago)));
   filas.push(...sueltas);
   const alertas = new Set(filas.filter(f => f.alerta && f.legajo !== '').map(f => f.legajo)).size;
+  const totalSin = faltaEnElTotal(sinControlar);
   return {
-    controlId: 'm4p_acreditacion', period, filas, notas, parametrosCliente, fueraDeLegajo,
+    controlId: 'm4p_acreditacion', period, totalSin, filas, notas, parametrosCliente, fueraDeLegajo,
     // Ningún legajo se pudo comparar contra el archivo: el control no vale como "sin diferencias".
     sinComparables: comparados.size === 0,
     fichas: [
       { label: 'Archivos leídos', value: leidos.length, sub: errores.length ? `${errores.length} sin controlar` : `${plural(recs.length, 'acreditación', 'acreditaciones')}`, tone: errores.length ? 'warn' : undefined },
-      { label: 'Total acreditado', value: fmtNum(totalArch), sub: `neto de las pagas del mes: ${fmtNum(totalMes)}` },
+      { label: totalSin ? `Total ${totalSin}` : 'Total acreditado', value: fmtNum(totalArch), sub: `neto de las pagas del mes: ${fmtNum(totalMes)}` },
       { label: 'Pagas del mes', value: delMes.size, sub: `${acreditada.size} con acreditación`, tone: acreditada.size < delMes.size ? 'warn' : undefined },
     ],
     legajosAlerta: legajosDeFilas(filas, f => f.alerta && f.legajo !== ''),

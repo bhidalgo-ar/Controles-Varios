@@ -463,6 +463,11 @@ const santander = (ds, { cola = true, cant = ds.length, total = null, nombre = '
   assert('un archivo legible y otro no reconocido: corre, pero el no reconocido sale como fila de alerta y fuera de legajo (no queda limpio)',
     mixto.conteos.alertas === 0 && mixto.conteos.archivosSinControlar === 1 && mixto.fueraDeLegajo.some(x => /1 archivo que no se pudo leer/.test(x))
     && sinLegajo(mixto).some(f => f.alerta && /raro\.txt: formato de banco no reconocido/.test(f.obs)), mixto.fueraDeLegajo);
+  const total = (r) => r.fichas[1].label;
+  const otro = archivo('raro2.txt', [renglon(81, [[1, 'XYZ']])]), bueno = santander([[1, 1000], [2, 2000], [3, 3000]]);
+  assert('el rótulo del total dice qué archivo le falta; con más de uno, cuántos', total(mixto) === 'Total sin el archivo raro.txt'
+    && total(calcularAcreditacion(p, PERIODO, [], [bueno, archivo('raro.txt', [renglon(80, [[1, 'XYZ']])]), otro])) === 'Total sin 2 archivos del banco', mixto.fichas);
+  assert('si se leyeron todos, el rótulo queda como estaba', total(calcularAcreditacion(p, PERIODO, [], [bueno])) === 'Total acreditado');
 }
 {
   // Ningún legajo comparable: el archivo es de otra gente.

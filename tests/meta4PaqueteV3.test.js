@@ -1311,6 +1311,8 @@ const CTO_NETO = [{ ID_CONCEPTO: '9000', NOMBRE_LARGO: 'LIQUIDO', N_ACUMULADO: '
 
   const enc = encabezadosCsv(columnasDe({ controlId: 'm4p_aportes' }));
   assert('CSV de Aportes: cada Retenido, Esperado y Diferencia dice de qué es', enc.includes('Jubilación: Retenido') && enc.includes('Obra social: Diferencia') && enc.includes('Remuneración'), enc);
+  const deNetos = encabezadosCsv(columnasDe({ controlId: 'm4p_netos', mesAnterior: '2026-11' })).filter(x => /ariaci/.test(x));
+  assert('CSV de Variación de netos: las tres variaciones nombran el mes con que se comparan', deNetos.length === 3 && deNetos.every(x => x.endsWith('Variación contra Noviembre 2026')), deNetos);
   for (const [id, cols] of [['m4p_netos', columnasDe], ['m4p_aportes', columnasDe], ['m4p_cargas_familia', columnasFiscal], ['m4p_siradig', columnasFiscal], ['m4p_desglosada', columnasDe]]) {
     const e = encabezadosCsv(cols({ controlId: id, conGanancias: true }));
     assert(`CSV de ${id}: ningún encabezado repetido`, new Set(e).size === e.length, e);

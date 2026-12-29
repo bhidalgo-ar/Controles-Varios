@@ -7,6 +7,16 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(ui): el total acreditado dice qué archivo le falta, y la variación del neto contra qué mes es — 2026-12-29
+
+Sólo cambian rótulos: ningún importe ni legajo marcado (D-226).
+
+- **Acreditación bancaria:** si un archivo del banco no se pudo leer, la tarjeta deja de decir «Total acreditado» y dice «Total sin el
+  archivo …», con su nombre. Con más de uno, cuántos. Lo mismo el total acreditado de «Controles».
+- **Variación de netos:** «Variación» pasa a «Variación contra Noviembre 2026» en «Controles», en el Detalle, en el CSV, en lo que se
+  copia y en el Excel de la corrida automática.
+- **Las corridas anteriores** muestran el mes en la variación. El total acreditado, sólo si se vuelven a ejecutar.
+
 ### feat(axton): tres controles más, con las novedades, los conceptos fijos y el asiento — 2026-12-28
 
 La app lee tres reportes de Axton que antes no reconocía (D-225).
