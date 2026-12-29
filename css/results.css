@@ -2287,10 +2287,13 @@ button.cambio__caso:hover { border-color: var(--t3); }
 .tablero__cierre { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-3) var(--sp-4); align-items: center; padding: var(--sp-5); border: 1px solid var(--line); border-radius: 14px; background: var(--color-surface); }
 .tablero__cierre p { color: var(--t2); }
 .tablero__barra { grid-column: 1 / -1; display: block; height: 8px; border-radius: 9px; background: var(--color-bg-subtle); overflow: hidden; }
-.tablero__barra b, .tablero__avance b { display: block; height: 100%; border-radius: 9px; background: var(--ok); }
+.tablero__barra b, .tablero__avance b, .tablero__etapa b { display: block; height: 100%; border-radius: 9px; background: var(--ok); }
 .tablero .tablero__aviso { margin-top: var(--sp-3); color: var(--t2); }
 .tablero__etapas { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-4); }
 .tablero__etapas .casos__opcion span, .tablero__grupo h3 span, .tablero__corregir summary span { margin-left: 4px; font-weight: var(--fw-regular); font-variant-numeric: tabular-nums; color: var(--t2); }
+.tablero__etapa { min-width: 132px; padding-block: 8px; text-align: left; }
+.tablero__etapa small { display: flex; align-items: center; gap: var(--sp-2); margin-top: 4px; font-size: 12px; font-weight: var(--fw-regular); font-variant-numeric: tabular-nums; color: var(--t2); }
+.tablero__etapa i { flex: 1; height: 6px; border-radius: 9px; background: var(--line); overflow: hidden; }
 .tablero__grupo { margin-top: var(--sp-6); }
 .tablero__grupo h3, .tablero__corregir > summary { font-size: 16px; font-weight: var(--fw-bold); }
 .tablero__grupo ul { margin: var(--sp-2) 0 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 14px; background: var(--color-surface); overflow: hidden; }
@@ -2371,6 +2374,7 @@ button.cambio__caso:hover { border-color: var(--t3); }
   .tablero__filtros { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .tablero__filtros > :is(.casos__filtro:first-child, .tablero__rango) { grid-column: 1 / -1; }
   .tablero__cierre { grid-template-columns: minmax(0, 1fr); padding: var(--sp-4); }
+  .tablero__etapa { flex: 1 1 132px; }
   .tablero__avance { width: 76px; }
   .tablero__avance small { display: none; }
   .tablero__filtros > .tablero__ordenar { display: grid; }

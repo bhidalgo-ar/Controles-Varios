@@ -26,10 +26,15 @@ test('una línea por control: los que hay que resolver arriba y los que dieron b
   await abrir(page, guardarCorridaPorEtapa, { conPost: true });
   await expect(page.locator('.tablero__cierre h2')).toHaveText('Faltan resolver 4 casos en 3 controles');
   await expect(page.locator('.tablero__grupo h3')).toHaveText(['Para resolver 3', 'Dieron bien 2']);
-  await expect(page.locator('.tablero__grupo').first().locator('.tablero__linea')).toHaveCount(3);
+  // En cada grupo, por momento de la nómina y no por color: el rojo de Netos no pasa adelante del amarillo de Dotación (D-228).
+  await expect(page.locator('.tablero__grupo').first().locator('strong')).toHaveText(['Dotación', 'Variación de netos', 'Acreditación bancaria']);
+  await expect(page.locator('.tablero__grupo').last().locator('strong')).toHaveText([/^Vencimientos/, 'Aportes con tope']);
   await expect(linea(page, 'm4p_netos')).toContainText('2 de 78 legajos');
   await expect(linea(page, 'm4p_vencimientos')).toContainText('Se miraron 78 legajos');
 
+  // Debajo de cada filtro, cuántos de los suyos dieron bien.
+  await expect(page.locator('.tablero__etapa')).toHaveText([/Todos 5\s*2 bien/, /Pre nómina 2\s*1 bien/, /^Nómina 2\s*1 bien/, /Post nómina 1\s*0 bien/]);
+  await expect(page.locator('[data-etapa-tablero="pre"] b')).toHaveAttribute('style', 'width:50%');
   await page.locator('[data-etapa-tablero="post"]').click();
   await expect(page.locator('.tablero__linea')).toHaveCount(1);
   await page.locator('[data-etapa-tablero=""]').click();

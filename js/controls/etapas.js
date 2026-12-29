@@ -1,4 +1,4 @@
-// etapas.js — En qué etapa del mes y en qué tema va cada control en el Detalle de los resultados (D-219)
+// etapas.js — En qué etapa del mes y en qué tema va cada control en el Detalle (D-219) y en «Controles» (D-228)
 //
 // Con veinte controles en una lista no se sabe por dónde empezar. Van separados como trabaja el equipo: pre nómina, nómina
 // y post nómina. La etapa es el TEMA, no cuándo se puede correr: «Novedades cargadas contra liquidadas» es de pre nómina
@@ -27,6 +27,18 @@ export const ETAPAS = [
 export function etapaDe(controlId) {
   for (const e of ETAPAS) if (e.temas.some(([, ids]) => ids.includes(controlId))) return e.id;
   return 'nomina';
+}
+
+/**
+ * Los mismos controles, por momento de la nómina: pre nómina, nómina y post nómina. Dentro de cada etapa queda el orden que
+ * traen (los que piden algo, primero).
+ * @template T
+ * @param {T[]} items
+ * @param {(item: T) => string} idDe
+ * @returns {T[]}
+ */
+export function ordenadosPorEtapa(items, idDe) {
+  return ETAPAS.flatMap(({ id }) => items.filter(x => etapaDe(idDe(x)) === id));
 }
 
 /**

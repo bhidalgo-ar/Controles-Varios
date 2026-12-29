@@ -21,7 +21,8 @@
 - Punto: probado con el paquete de Axton de Geopagos 12/2026 y con 500 empleados inventados, en computadora y en celular.
 - Próximo paso: que lo use Guille y después un analista. Las corridas anteriores hay que volver a ejecutarlas para ver la cuenta de los que dieron bien.
 - Rótulos (29/12): un total dice si le falta un archivo, y toda variación contra qué período es, en todos los controles que los tienen (D-226).
-- Detalle: D-222, D-223 y D-226.
+- Orden (29/12): los controles van por momento de la nómina, y cada filtro dice cuántos dieron bien (D-228).
+- Detalle: D-222, D-223, D-226 y D-228.
 
 ## El Detalle por etapa (28/12) — hecho y probado con datos inventados; falta que Guille lo use con una corrida real
 - Qué es: los controles separados en pre nómina, nómina y post nómina, y cada uno en un renglón (D-219). No cambia ningún cálculo.

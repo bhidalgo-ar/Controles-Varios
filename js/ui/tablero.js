@@ -9,7 +9,7 @@
 import { filasDelControl, totalesDelControl, elegirFilas, respuestasDeFilas, estaResuelta, GRUPOS, ORDENES } from '../controls/tablero.js';
 import { conRespuestaDeFilas, conLoDeAntes, etiquetaDe } from '../controls/decisiones.js';
 import { leerRecibo } from '../controls/reciboNetos.js';
-import { ETAPAS, etapaDe } from '../controls/etapas.js';
+import { ETAPAS, etapaDe, ordenadosPorEtapa } from '../controls/etapas.js';
 import { formatAmount } from '../utils/currency.js';
 import { copyRowsToClipboard } from '../utils/exportData.js';
 import { mensajeError } from '../utils/mensajeError.js';
@@ -42,7 +42,9 @@ const comoSeDice = (r) => RESPUESTAS[r] || (r === 'varias' ? 'Con varias respues
  * @param {object} [opts.inicial]  lo que devolvió `estado()`: cómo estaba la pantalla
  * @returns {{ pintar(): void, estado(): object }}
  */
-export function montarTablero(host, { controles, avisosDeArchivos, onDetalle, onResumen, onRevisada, inicial }) {
+export function montarTablero(host, { controles: losControles, avisosDeArchivos, onDetalle, onResumen, onRevisada, inicial }) {
+  // La lista y «Siguiente» van por momento de la nómina: pre nómina, nómina y post nómina (D-228).
+  const controles = ordenadosPorEtapa(losControles, c => c.id);
   const E = { abierto: null, etapa: '', porControl: new Map(), ...inicial };
   if (!controles.some(c => c.id === E.abierto)) E.abierto = null;
   const datos = new Map();
@@ -78,7 +80,7 @@ export function montarTablero(host, { controles, avisosDeArchivos, onDetalle, on
     const { summary } = c, n = summary.unitsWithDiff || 0, { total, hechas } = cuenta(c);
     const conCasos = grupo === 'resolver' || grupo === 'resueltos';
     const avisos = c.avisos.length && !conCasos ? ` · ${plural(c.avisos.length, 'aviso', 'avisos')}` : '';
-    const bajada = grupo === 'resolver' || grupo === 'resueltos' ? (n ? `${ent(n)} de ${cuantos(c, summary.unitsTotal)}` : `${cuantos(c, summary.unitsTotal ?? 0)} bien, y algo para mirar que no es de uno`)
+    const bajada = grupo === 'resolver' || grupo === 'resueltos' ? (n ? `${ent(n)} de ${cuantos(c, summary.unitsTotal)}` : summary.unitsTotal > 0 ? `${cuantos(c, summary.unitsTotal)} bien, y algo para mirar que no es de uno` : `Algo para mirar que no es de ${c.unidad.fem ? 'una' : 'un'} ${c.unidad.one}`)
       : grupo === 'bien' ? evidencia(c) + avisos : summary.headline || '';
     const derecha = conCasos ? `<span class="tablero__avance"><span>${ent(hechas)} de ${ent(total)} <small>resueltos</small></span><i aria-hidden="true"><b style="width:${total ? Math.round(hechas / total * 100) : 0}%"></b></i></span>`
       : `<span class="tablero__fin tablero__fin--${grupo}">${{ sincontrolar: 'Sin controlar', bien: 'Dio bien', reportes: 'Reporte' }[grupo]}</span>`;
@@ -102,6 +104,12 @@ export function montarTablero(host, { controles, avisosDeArchivos, onDetalle, on
     const titulo = falta ? `${falta === 1 ? 'Falta resolver 1 caso' : `Faltan resolver ${ent(falta)} casos`} en ${plural(nFaltan, 'control', 'controles')}`
       : casos ? 'Todos los casos están resueltos' : nBien ? 'Ningún control encontró diferencias' : 'No hay diferencias para resolver';
     const etapas = ETAPAS.map(e => ({ ...e, suyos: con.filter(x => etapaDe(x.c.id) === e.id) })).filter(e => e.suyos.length);
+    /** Un filtro, y abajo cuántos de sus controles dieron bien. El que sólo genera un reporte no da ni bien ni mal. */
+    const filtro = ({ id, nombre, suyos }) => {
+      const bien = suyos.filter(x => x.grupo === 'bien').length, de = suyos.filter(x => x.grupo !== 'reportes').length;
+      return `<button type="button" class="casos__opcion tablero__etapa" data-k="e-${id}" data-etapa-tablero="${id}" aria-pressed="${id === E.etapa}">${esc(nombre)} <span>${ent(suyos.length)}</span>${
+        de ? `<small><i aria-hidden="true"><b style="width:${Math.round(bien / de * 100)}%"></b></i>${ent(bien)} bien</small>` : ''}</button>`;
+    };
     const seccion = (id, tit) => {
       const xs = con.filter(x => x.grupo === id && deEtapa(x.c));
       return xs.length ? `<section class="tablero__grupo"><h3>${tit} <span>${ent(xs.length)}</span></h3><ul>${xs.map(x => lineaHtml(x.c, id)).join('')}</ul></section>` : '';
@@ -115,7 +123,7 @@ export function montarTablero(host, { controles, avisosDeArchivos, onDetalle, on
       </header>
       ${avisosDeArchivos ? `<p class="tablero__aviso">${plural(avisosDeArchivos, 'aviso', 'avisos')} sobre los archivos de esta corrida. <button type="button" class="casos__link" data-k="avisos" data-resumen>Ver en el Resumen</button></p>` : ''}
       ${etapas.length > 1 ? `<div class="tablero__etapas" role="group" aria-label="Etapa">
-        ${[{ id: '', nombre: 'Todos', suyos: con }, ...etapas].map(e => `<button type="button" class="casos__opcion" data-k="e-${e.id}" data-etapa-tablero="${e.id}" aria-pressed="${e.id === E.etapa}">${esc(e.nombre)} <span>${ent(e.suyos.length)}</span></button>`).join('')}</div>` : ''}
+        ${[{ id: '', nombre: 'Todos', suyos: con }, ...etapas].map(filtro).join('')}</div>` : ''}
       ${seccion('resolver', 'Para resolver')}${seccion('sincontrolar', 'No se pudieron controlar')}${seccion('resueltos', 'Ya resueltos')}${seccion('bien', 'Dieron bien')}${seccion('reportes', 'Sólo reportes')}
       ${paraCorregirHtml()}`;
   }
