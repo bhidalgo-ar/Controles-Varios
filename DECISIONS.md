@@ -5125,6 +5125,9 @@ busca. Un control sin grupo aparece en «Otros» y un test lo frena. La frase de
 **Abrir un resultado antes de que termine la corrida** muestra lo mismo que se va a guardar. Se guarda igual que antes, todo junto al
 final: si se cancela, lo que se estaba mirando no queda.
 
+**30/12/2026 · Willy:** vuelve el filtro por origen (General, sistema, convenio o cliente), que esta entrada había sacado sin decirlo. Convive con
+los grupos: el grupo dice qué mira el control y el origen, de quién es. El texto sale de `origenDelControl` (`js/controls/scope.js`).
+
 ## D-166 — Estado mensual: qué controles aparecen y qué dice cada celda
 
 **Fecha:** 24/12/2026 · **Decidió:** Willy la grilla (controles en renglones, meses en columnas, sólo los que el cliente usa, el

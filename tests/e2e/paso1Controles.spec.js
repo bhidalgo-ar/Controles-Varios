@@ -69,3 +69,29 @@ test('el buscador encuentra con tilde o sin tilde, y marca la palabra entera', a
     await expect(fila(page, 'cat_x_empleados').locator('mark')).toHaveText('Categorías');
   }
 });
+
+test('la lista se filtra por de dónde sale el control, y «Todos» respeta lo ya marcado', async ({ page }) => {
+  await page.goto('/');
+  await page.waitForSelector('#js-new-client-btn');
+  const id = await page.evaluate(async () => {
+    const db = await import('/js/db.js');
+    await db.createClient('Banfield', '', { code: 'COTY', sourceSystem: 'axton' });
+    return (await db.getClientByCode('COTY')).id;
+  });
+  await page.goto(`/#/controls/${id}`);
+  const filas = page.locator('#js-control-rows [data-ctrl]');
+  await expect(page.locator('[data-origen=""]')).toHaveAttribute('aria-pressed', 'true');
+  await fila(page, 'conta_desglosada').click();
+
+  await page.locator('[data-origen="Axton"]').click();
+  await expect(page.locator('[data-origen="Axton"]')).toHaveAttribute('aria-pressed', 'true');
+  await expect(fila(page, 'acreditaciones_reporte')).toBeVisible();
+  await expect(fila(page, 'conta_desglosada')).toHaveCount(0);
+  const deAxton = await filas.count();
+  await page.locator('[data-atajo="todos"]').click();
+  await expect(elegidos(page)).toHaveCount(deAxton + 1);
+
+  await page.locator('[data-origen="Banfield"]').click();
+  await expect(fila(page, 'conta_desglosada')).toHaveAttribute('aria-pressed', 'true');
+  await expect(fila(page, 'acreditaciones_reporte')).toHaveCount(0);
+});
