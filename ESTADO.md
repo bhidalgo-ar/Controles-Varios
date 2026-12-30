@@ -27,8 +27,9 @@
 - Sin movimientos en el mes (30/12): el control que no tuvo nada para comparar va en su grupo y no suma un caso (D-234). Piano 11/2026 queda en 77 casos en 10 controles, sin el F.572.
 - Nombre, convenio, categoría, cargo y antigüedad al lado del legajo (D-230). Falta ver una bajada real de Meta4 con esos datos.
 - Pregunta para Guille: si las horas extras que alguien cobra todos los meses van en Variables. Cambiaría a quién se marca.
+- Buscador de controles y «En otros controles» en el caso abierto (30/12, D-238). Probado con Piano 11/2026, sin el ZIP del F.572: falta verlo con uno real.
 - Una sola pantalla (30/12): sin solapas, con la franja azul de un cuadro por control. Lo marcado «Lo corrijo» queda en amarillo hasta corregirlo (D-235). Falta que Guille la use.
-- Detalle: D-222, D-223, D-226, D-228, D-230 a D-235.
+- Detalle: D-222, D-223, D-226, D-228, D-230 a D-235, D-238.
 
 ## La pantalla de los paquetes, más ágil (29/12) — en la app; falta que Guille la use
 - Qué es: lo cargado a la derecha, los parámetros a la vista, una barra mientras corre y el F.572 del mes anterior para ver qué cambió (D-229).

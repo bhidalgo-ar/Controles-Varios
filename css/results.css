@@ -1943,6 +1943,24 @@ button.cambio__caso:hover { border-color: var(--t3); }
 .tablero .tablero__aviso { margin-top: var(--sp-3); color: var(--t2); }
 .tablero__etapas { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin-top: var(--sp-4); }
 .tablero__etapas .casos__opcion span, .tablero__grupo h3 span, .tablero__corregir summary span { margin-left: 4px; font-weight: var(--fw-regular); font-variant-numeric: tabular-nums; color: var(--t2); }
+.tablero__barra { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--sp-3) var(--sp-4); margin-top: var(--sp-4); }
+.tablero__barra > .tablero__etapas { margin-top: 0; }
+.tablero__barra > .tablero__buscar { flex: 0 1 320px; min-height: 36px; margin: 0 0 0 auto; }
+/* El mismo legajo en los demás controles, por tema. */
+.cruces { margin-top: var(--sp-5); container-type: inline-size; }
+.tablero .cruces h4 { margin: 0 0 var(--sp-2); font-size: 13px; color: var(--ink); }
+.cruces dl { margin: 0; column-gap: var(--sp-6); }
+.cruces dl > div { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: var(--sp-1) var(--sp-4); align-items: baseline; padding-bottom: var(--sp-2); break-inside: avoid; }
+@container (min-width: 1000px) { .cruces dl { columns: 2; } }
+.cruces dt { font-size: 12px; font-weight: var(--fw-semibold); color: var(--t2); }
+.cruces dd { display: flex; flex-wrap: wrap; gap: var(--sp-2); margin: 0; }
+.cruces .casos__opcion { display: inline-flex; align-items: center; gap: var(--sp-2); }
+.cruces__nota { color: var(--t2); }
+.cruces__adentro { margin-top: var(--sp-4); padding: var(--sp-4); border-radius: 12px; background: var(--color-bg-subtle); }
+.cruces__cab { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--sp-1) var(--sp-4); }
+.cruces__adentro > * + * { margin-top: var(--sp-2); }
+/* El importe cerca de lo que nombra: a todo el ancho hay que seguirlo con el dedo. */
+.cruces__adentro .liq:not(.liq--mes) { max-width: 860px; }
 .tablero__grupo { margin-top: var(--sp-6); }
 .tablero__grupo h3, .tablero__corregir > summary { font-size: 13px; font-weight: var(--fw-bold); }
 .tablero__grupo ul { margin: var(--sp-2) 0 0; padding: 0; list-style: none; border: 1px solid var(--line); border-radius: 14px; background: var(--color-surface); overflow: hidden; }
@@ -2067,6 +2085,9 @@ details.tablero__grupo > summary span { margin-left: 4px; font-weight: var(--fw-
   .tablero__cierre { grid-template-columns: minmax(0, 1fr); padding: var(--sp-4); }
   .tablero__cierre .rsm-btn { padding-inline: 13px; }
   .tablero__legajos li { grid-template-columns: minmax(0, 1fr); }
+  .tablero__barra > .tablero__buscar { flex: 1 1 100%; min-height: 40px; }
+  .cruces dl > div { grid-template-columns: minmax(0, 1fr); }
+  .cruces__adentro { padding: var(--sp-3); }
   .tablero__avance { width: 76px; }
   .tablero__avance small { display: none; }
   .tablero__filtros > .tablero__ordenar { display: grid; }

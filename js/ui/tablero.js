@@ -7,10 +7,10 @@
 // Qué filas hay y a qué diferencias responde cada una lo decide js/controls/tablero.js. La planilla, el modo revisión y lo que
 // cambió desde la corrida anterior los pone js/ui/controlsResults.js en los lugares que devuelve `montarTablero`.
 
-import { filasDelControl, lineaDelControl, totalesDelControl, elegirFilas, respuestasDeFilas, estaResuelta, GRUPOS, ORDENES } from '../controls/tablero.js';
+import { filasDelControl, lineaDelControl, totalesDelControl, elegirFilas, respuestasDeFilas, estaResuelta, filasDelLegajo, cuentaMirada, GRUPOS, ORDENES } from '../controls/tablero.js';
 import { conRespuestaDeFilas, conLoDeAntes, etiquetaDe, nombreDeClave, tituloCorto } from '../controls/decisiones.js';
 import { leerRecibo } from '../controls/reciboNetos.js';
-import { ETAPAS, etapaDe, ordenadosPorEtapa } from '../controls/etapas.js';
+import { ETAPAS, etapaDe, temaDe, coincideControl, ordenadosPorEtapa } from '../controls/etapas.js';
 import { formatAmount } from '../utils/currency.js';
 import { copyRowsToClipboard } from '../utils/exportData.js';
 import { mensajeError } from '../utils/mensajeError.js';
@@ -18,6 +18,7 @@ import { cuentaHtml, quienEsHtml } from './casosDelPaquete.js';
 import { reciboHtml, resumenHtml, comoLoCalculoHtml, sentido } from './reciboNetos.js';
 import { avisoHtml, ayudaHtml, RESPUESTAS, comoSeDice } from './avisosDelControl.js';
 import { renderHelpPopover } from './helpPopover.js';
+import { crucesHtml } from './crucesDelLegajo.js';
 import { legajosHtml } from './legajosPorControl.js';
 import { showToast } from './toast.js';
 
@@ -57,7 +58,7 @@ const SIN_FILTROS = { busca: '', tipo: '', concepto: '', desde: '', hasta: '' };
 export function montarTablero(host, { controles: losControles, veredicto, legajos, claveDe, revision, onPlanilla, montarAceptables, onRevisada, onColor, inicial }) {
   // La lista y «Siguiente» van por momento de la nómina: pre nómina, nómina y post nómina (D-228).
   const controles = ordenadosPorEtapa(losControles, c => c.id);
-  const E = { abierto: null, etapa: '', por: 'control', legajo: { varios: false, busca: '', tandas: 0 }, desplegados: new Set(), porControl: new Map(), ...inicial };
+  const E = { abierto: null, vino: null, etapa: '', busca: '', por: 'control', legajo: { varios: false, busca: '', tandas: 0 }, desplegados: new Set(), porControl: new Map(), ...inicial };
   if (!controles.some(c => c.id === E.abierto)) E.abierto = null;
   const datos = new Map();
   const datosDe = (c) => {
@@ -69,7 +70,7 @@ export function montarTablero(host, { controles: losControles, veredicto, legajo
     return datos.get(c.id);
   };
   const deUno = (id) => {
-    if (!E.porControl.has(id)) E.porControl.set(id, { grupo: '', f: { ...SIN_FILTROS, orden: 'dif', alReves: false }, elegidas: new Set(), abiertas: new Set(), tandas: 0, ultima: null });
+    if (!E.porControl.has(id)) E.porControl.set(id, { grupo: '', f: { ...SIN_FILTROS, orden: 'dif', alReves: false }, elegidas: new Set(), abiertas: new Set(), cruces: new Map(), tandas: 0, ultima: null });
     return E.porControl.get(id);
   };
   const soloLectura = () => controles[0]?.resp.soloLectura();
@@ -190,23 +191,26 @@ export function montarTablero(host, { controles: losControles, veredicto, legajo
       return `${selectorHtml()}${legajosHtml(legajos, { unidad: legajos.controles.map(c => controles.find(x => x.id === c.row.controlId).unidad)[0], ver: E.legajo, comoEsta: delLegajo,
         generales: controles.reduce((s, c) => s + (c.estado === 'sincontrolar' ? 0 : generalesDe(c).filter(x => x.claves.length).length), 0) })}${paraCorregirHtml()}`;
     }
-    const deEtapa = (c) => !E.etapa || etapaDe(c.id) === E.etapa;
+    const buscado = E.busca.trim();
+    const deEtapa = (c) => (buscado ? coincideControl(buscado, c) : !E.etapa || etapaDe(c.id) === E.etapa);
     const con = controles.map(c => ({ c, grupo: grupoDe(c) }));
     const etapas = ETAPAS.map(e => ({ ...e, suyos: con.filter(x => etapaDe(x.c.id) === e.id) })).filter(e => e.suyos.length);
-    const filtro = ({ id, nombre, suyos }) => `<button type="button" class="casos__opcion" data-k="e-${id}" data-etapa-tablero="${id}" aria-pressed="${id === E.etapa}">${esc(nombre)} <span>${ent(suyos.length)}</span></button>`;
+    const filtro = ({ id, nombre, suyos }) => `<button type="button" class="casos__opcion" data-k="e-${id}" data-etapa-tablero="${id}" aria-pressed="${!buscado && id === E.etapa}">${esc(nombre)} <span>${ent(suyos.length)}</span></button>`;
     const xsDe = (id) => con.filter(x => x.grupo === id && deEtapa(x.c));
     const unico = new Set(con.filter(x => deEtapa(x.c)).map(x => x.grupo)).size === 1;
     /** Lo que no pide nada va plegado: el ojo tiene que ir a lo que falta. Si es lo único que hay, se muestra abierto. */
     const seccion = (id, tit, plegado = false) => {
       const xs = xsDe(id), cabeza = `${tit} <span>${ent(xs.length)}</span>`, lista = `<ul>${xs.map(x => lineaHtml(x.c, id)).join('')}</ul>`;
       if (!xs.length) return '';
-      return plegado ? `<details class="tablero__grupo" data-pliegue="${id}"${unico || E.desplegados.has(id) ? ' open' : ''}><summary>${cabeza}</summary>${lista}</details>`
+      return plegado ? `<details class="tablero__grupo" data-pliegue="${id}"${unico || buscado || E.desplegados.has(id) ? ' open' : ''}><summary>${cabeza}</summary>${lista}</details>`
         : `<section class="tablero__grupo"><h3>${cabeza}</h3>${lista}</section>`;
     };
+    const buscador = controles.length >= CON_FILTROS || buscado ? `<input type="search" class="form-input tablero__buscar" data-k="b-control" data-busca-control autocomplete="off" aria-label="Buscar un control" placeholder="Buscar un control" value="${esc(E.busca)}">` : '';
     return `
       ${selectorHtml()}
-      ${etapas.length > 1 ? `<div class="tablero__etapas" role="group" aria-label="Etapa">
-        ${[{ id: '', nombre: 'Todos', suyos: con }, ...etapas].map(filtro).join('')}</div>` : ''}
+      <div class="tablero__barra">${etapas.length > 1 ? `<div class="tablero__etapas" role="group" aria-label="Etapa">
+        ${[{ id: '', nombre: 'Todos', suyos: con }, ...etapas].map(filtro).join('')}</div>` : ''}${buscador}</div>
+      ${con.some(x => deEtapa(x.c)) ? '' : '<p class="casos__nada" role="status">Ningún control de esta corrida se llama así.</p>'}
       ${seccion('resolver', 'Para resolver')}${seccion('mirar', 'Con avisos')}${seccion('sincontrolar', 'No se pudieron controlar')}${seccion('corregir', 'Para corregir')}${seccion('resueltos', 'Ya resueltos')}${seccion('bien', 'Dieron bien', true)}${seccion('sinmovimientos', 'Sin movimientos en el mes', true)}${seccion('reportes', 'Sólo reportes', true)}
       ${paraCorregirHtml()}`;
   }
@@ -299,6 +303,27 @@ export function montarTablero(host, { controles: losControles, veredicto, legajo
     return !c.conPlanilla ? hacer : `${hacer}<button type="button" class="casos__link" data-grupo="planilla">Ver la cuenta en la planilla completa</button>`;
   }
 
+  /** Qué dio ese legajo en los demás controles de la corrida, sin salir del caso (D-238). */
+  function crucesDe(c, x) {
+    if (c.unidad.one !== 'legajo' || x.aviso || !x.quien) return '';
+    const elegido = deUno(c.id).cruces.get(x.n);
+    const otros = controles.filter(o => o !== c && o.unidad.one === 'legajo').map(o => {
+      const suyas = filasDelLegajo(datosDe(o).filas, { quien: x.quien, sociedad: x.fila?.f.sociedad }, claveDe);
+      if (!suyas.length) return null;
+      const r = respuestasDeFilas(o.resp.decisiones(), o.id, suyas), casos = suyas.filter(y => y.grupo === 'caso');
+      const punto = casos.some(y => !estaResuelta(r.get(y.n))) ? o.punto : casos.some(y => r.get(y.n) === 'corregir') || (!casos.length && suyas.some(y => y.grupo === 'aviso')) ? 'warn' : 'ok';
+      const declarado = suyas.some(y => y.cuenta) ? null : o.results.declarado?.[suyas[0].fila?.f.legajo];
+      return { id: o.id, label: o.label, tema: temaDe(o.id), punto,
+        adentro: o.id !== elegido ? null : suyas.map(y => {
+          const que = y.resumen ? y.resumen.titulo : [y.que, y.detalle].filter(Boolean).join('. ');
+          return `<p><strong>${esc(que)}</strong></p>${y.cuenta || y.fila ? cuentaDe(o, y) : ''}`;
+        }).join('') + (declarado ? `<p><strong>Todo lo que declaró</strong></p>${miradaHtml(cuentaMirada(declarado, o.results.columnasMiradas))}` : '') };
+    }).filter(Boolean);
+    // El F.572 no viene en el paquete: si nadie subió el ZIP, se dice acá, que es donde se lo busca.
+    const sinF572 = controles.some(o => temaDe(o.id) === 'Ganancias') && !controles.some(o => o.id === 'm4p_siradig' && o.estado !== 'sincontrolar');
+    return crucesHtml(otros, { n: x.n, elegido, nota: sinF572 ? 'Lo que declaró en el F.572 no está en esta corrida: falta subir el ZIP de ARCA.' : '' });
+  }
+
   function tablaHtml(c, xs, g, cual, U) {
     const solo = soloLectura();
     // Una columna que no trae nada en ninguna de estas filas no se dibuja.
@@ -325,7 +350,7 @@ export function montarTablero(host, { controles: losControles, veredicto, legajo
           : `${r === 'despues' ? '<small>Para después</small>' : ''}${Object.entries(RESPUESTAS).map(([k, t]) => `<button type="button" class="btn btn--sm btn--secondary" data-k="r-${x.n}-${k}" data-responder="${k}" data-n="${x.n}">${t}</button>`).join('')}`}</td>`
           : conRespuesta ? `<td data-th="Respuesta"${alto}><span class="tablero__dada tablero__dada--${r}">${esc(comoSeDice(r))}</span></td>` : ''}</tr>
         ${alto ? `<tr class="tablero__porque"><td colspan="${1 + conConcepto + columnas.length}">${porQue}</td></tr>` : ''}
-        ${abierta ? `<tr class="casos__cuenta"><td colspan="${ancho}">${cuentaDe(c, x)}</td></tr>` : ''}</tbody>`;
+        ${abierta ? `<tr class="casos__cuenta"><td colspan="${ancho}">${cuentaDe(c, x)}${crucesDe(c, x)}</td></tr>` : ''}</tbody>`;
     };
     return `<table class="casos__tabla tablero__tabla"><thead><tr>${responde ? '<td></td>' : ''}${orden('legajo', May(c.unidad.one), ' class="tablero__quien"')}${conConcepto ? orden('concepto', 'Concepto') : ''}${orden('que', 'Qué pasó')}
         ${columnas.map(k => (k.i === ultima && k.num ? orden('dif', k.label, ' class="num"') : `<th scope="col" class="${k.num ? 'num' : ''}">${rotulo(k.label)}</th>`)).join('')}${responde || conRespuesta ? '<th scope="col">Respuesta</th>' : ''}</tr></thead>
@@ -358,7 +383,7 @@ export function montarTablero(host, { controles: losControles, veredicto, legajo
     const conteo = [fraseDelControl(c), c.results?.comprobado].filter(Boolean).join(' · ');
     const generales = generalesDe(c);
     return `
-      <div class="tablero__nav"><button type="button" class="btn btn--sm btn--ghost" data-k="volver" data-volver>← Todos los controles</button>
+      <div class="tablero__nav"><div class="tablero__botones"><button type="button" class="btn btn--sm btn--ghost" data-k="volver" data-volver>← Todos los controles</button>${E.vino ? `<button type="button" class="btn btn--sm btn--ghost" data-k="vino" data-vuelve-al-caso>← ${esc(E.vino.label)}, legajo ${esc(E.vino.quien)}</button>` : ''}</div>
         ${prox ? `<button type="button" class="btn btn--sm btn--ghost" data-k="prox" data-abrir="${esc(prox.id)}">Siguiente: ${esc(prox.label)}</button>` : ''}</div>
       <header class="tablero__cab"><div class="tablero__titulo"><h2><span class="status-dot status-dot--${c.punto}" aria-hidden="true"></span>${esc(c.label)}</h2><span data-que-compara></span></div>
         ${conteo ? `<p class="tablero__conteo">${esc(conteo)}</p>` : ''}
@@ -416,8 +441,9 @@ export function montarTablero(host, { controles: losControles, veredicto, legajo
   }
 
   let desdeDonde = null;
-  function ir(id, k = null) {
+  function ir(id, k = null, vino = null) {
     E.abierto = id;
+    E.vino = vino;
     if (id) { deUno(id).ultima = null; desdeDonde = k ?? desdeDonde; }
     pintar();
     const foco = id ? raiz.querySelector('[data-volver]') : conK(desdeDonde || '');
@@ -435,6 +461,16 @@ export function montarTablero(host, { controles: losControles, veredicto, legajo
       Object.assign(U.f, SIN_FILTROS, { busca: suyas[0].quien });
     }
     ir(id, k);
+  }
+
+  /** Desde un caso, el mismo legajo en otro control: dé bien o mal. Arriba queda cómo volver al caso. */
+  function irAlCruce(c, n, id) {
+    const x = datosDe(c).filas[n], o = controles.find(y => y.id === id), U = deUno(id);
+    const suyas = filasDelLegajo(datosDe(o).filas, { quien: x.quien, sociedad: x.fila?.f.sociedad }, claveDe), g = gruposDe(o);
+    const grupo = ['falta', 'resueltos', 'aviso', 'bien'].find(k => g[k].some(y => suyas.includes(y)));
+    Object.assign(U, { grupo, tandas: 0, elegidas: new Set(), abiertas: new Set(suyas.map(y => y.n)) });
+    Object.assign(U.f, SIN_FILTROS, { busca: suyas[0].quien });
+    ir(id, null, { id: c.id, label: c.label, quien: x.quien, n });
   }
 
   async function responder(c, xs, opcion) {
@@ -462,7 +498,7 @@ export function montarTablero(host, { controles: losControles, veredicto, legajo
     if (d.varios !== undefined) { Object.assign(E.legajo, { varios: !!d.varios, tandas: 0 }); return pintar(); }
     if ('masLegajos' in d) { E.legajo.tandas++; return pintar(); }
     if ('revisada' in d) return onRevisada();
-    if (d.etapaTablero !== undefined) { E.etapa = d.etapaTablero; return pintar(); }
+    if (d.etapaTablero !== undefined) { E.etapa = d.etapaTablero; E.busca = ''; return pintar(); }
     if ('copiar' in d) {
       try {
         await copyRowsToClipboard(['Control', 'Legajo', 'Nombre', 'Concepto', 'Qué pasó'], paraCorregir());
@@ -472,6 +508,16 @@ export function montarTablero(host, { controles: losControles, veredicto, legajo
     }
     if (!c) return undefined;
     const U = deUno(c.id), { filas } = datosDe(c);
+    if ('vuelveAlCaso' in d) {
+      const { id, n } = E.vino;
+      ir(id);
+      const caso = conK(`a-${n}`);
+      caso?.focus({ preventScroll: true });
+      caso?.scrollIntoView({ block: 'start' });
+      return undefined;
+    }
+    if (d.cruce) { const n = Number(d.n); if (U.cruces.get(n) === d.cruce) U.cruces.delete(n); else U.cruces.set(n, d.cruce); return pintar(); }
+    if (d.irCruce) return irAlCruce(c, Number(d.n), d.irCruce);
     if ('deshacer' in d) {
       const { claves, antes } = U.ultima;
       U.ultima = null;
@@ -514,6 +560,7 @@ export function montarTablero(host, { controles: losControles, veredicto, legajo
   });
   raiz.addEventListener('input', (e) => {
     if (e.target.matches('[data-busca-legajo]')) { Object.assign(E.legajo, { busca: e.target.value, tandas: 0 }); return pintar(); }
+    if (e.target.matches('[data-busca-control]')) { E.busca = e.target.value; return pintar(); }
     const c = abierto();
     if (!c || !e.target.matches('input[data-f]')) return undefined;
     const U = deUno(c.id);

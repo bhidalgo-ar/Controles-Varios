@@ -975,12 +975,12 @@ function runM4pSiradigCalculo(_primaryRows, _tabRows, mapping) {
     sinAnterior++;
     return [];
   };
-  const filas = [];
+  const filas = [], declarado = {};   // legajo → lo que declaró, renglón por renglón, coincida o no
   const cuenta = { coinciden: 0, conDiferencia: 0, sinComparar: 0, unSoloLado: 0, otroAgente: 0, variasImportaciones: 0 };
   for (const P of personas) {
     const x = P.x;
     const comun = { legajo: P.legajo ?? '', presentacion: x ? textoPres(x) : null, importada: P.pres?.importada ?? null, sugerencia: null };
-    const propias = [];
+    const propias = [], suyo = [];
     const fila = (caso, extra = {}) => propias.push({ ...comun, caso, rubro: null, arca: null, meta4: null, dif: null, alerta: false, obs: '', ...extra });
     const dif = (caso, obs, extra = {}) => fila(caso, { alerta: true, obs, ...extra });
     const sin = (caso, obs, extra = {}) => fila(caso, { alerta: true, sinComparar: true, obs: `Sin comparar. ${obs}`, ...extra });
@@ -1017,6 +1017,7 @@ function runM4pSiradigCalculo(_primaryRows, _tabRows, mapping) {
       if (pres.retrocedio) dif(T_SIR.retrocedio, `La presentación importada es del ${pres.importada} y la de la importación anterior era del ${pres.anterior}.`);
       // La presentación
       const cmpPres = { rubro: 'Presentación', arca: textoPres(x), meta4: pres.importada };
+      suyo.push(['Presentación', textoPres(x), pres.importada]);
       if (pres.estado === 'dif') {
         dif(pres.obs, pres.obs === T_SIR.faltaUltima
           ? `El ZIP trae la presentación del ${x.date} y Meta4 quedó con la del ${pres.importada}. Falta importar la última.`
@@ -1044,6 +1045,7 @@ function runM4pSiradigCalculo(_primaryRows, _tabRows, mapping) {
         if (!noCero(vx) && !noCero(vm)) continue;
         const nombre = `${rub.nombre} (tipo ${tipo})`;
         const datos = { rubro: nombre, arca: vx, meta4: vm, importe: null };
+        suyo.push([nombre, vx, faltaCol ? null : vm]);
         if (pres.motivoSin) sin(pres.motivoSin, `${nombre}: declarado ${pesos(vx)}, importado ${pesos(vm)}.`, datos);
         else if (!row) sin(T_SIR.noAplica, `${nombre}: declarado ${pesos(vx)} y Meta4 no tiene fila de deducciones importada.`, { ...datos, meta4: null });
         else if (faltaCol) sin(T_SIR.noAplica, `${nombre}: declarado ${pesos(vx)} y la tabla de deducciones del paquete no trae la columna ${faltaCol}.`, { ...datos, meta4: null });
@@ -1061,6 +1063,7 @@ function runM4pSiradigCalculo(_primaryRows, _tabRows, mapping) {
       }
       for (const [tipo, v] of Object.entries(tot)) {
         if (RUBROS_SIRADIG[tipo] || !noCero(v)) continue;
+        suyo.push([`Tipo ${tipo}`, v, null]);
         sin(T_SIR.sinCorrespondencia, `Declaró ${pesos(v)} en el tipo de deducción ${tipo}, que no tiene columna medida en Meta4.`, { rubro: `Tipo ${tipo}`, arca: v });
       }
       if (row) {
@@ -1081,6 +1084,7 @@ function runM4pSiradigCalculo(_primaryRows, _tabRows, mapping) {
         for (const o of OTROS_EMPLEOS) {
           const vx = tx[o.xml] || 0;
           if (!noCero(vx)) continue;
+          suyo.push([`Otros empleos, ${o.nombre}`, vx, null]);
           sin(pres.motivoSin || T_SIR.noAplica, `Otros empleos, ${o.nombre}: declarado ${pesos(vx)} y el paquete no trae la tabla de otros empleos del SIRADIG (siradig_retenciones).`,
             { rubro: `Otros empleos, ${o.nombre}`, arca: vx });
         }
@@ -1093,6 +1097,7 @@ function runM4pSiradigCalculo(_primaryRows, _tabRows, mapping) {
           if (!noCero(vx) && !noCero(vm)) continue;
           const nombre = `Otros empleos, ${o.nombre}`;
           const datos = { rubro: nombre, arca: vx, meta4: vm };
+          suyo.push([nombre, vx, faltaCol ? null : vm]);
           if (pres.motivoSin) sin(pres.motivoSin, `${nombre}: declarado ${pesos(vx)}, importado ${pesos(vm)}.`, datos);
           else if (faltaCol) sin(T_SIR.noAplica, `${nombre}: declarado ${pesos(vx)} y la tabla de otros empleos del paquete no trae la columna ${o.col}.`, { ...datos, meta4: null });
           else {
@@ -1106,8 +1111,9 @@ function runM4pSiradigCalculo(_primaryRows, _tabRows, mapping) {
       else cuenta.coinciden++;
     }
     if (!propias.some(f => f.alerta) && P.tipo === 'A') {
-      fila(T_SIR.coincide, { obs: 'La presentación del ZIP es la importada y cada rubro declarado quedó con su importe.', arca: textoPres(x), meta4: P.pres.importada, rubro: 'Presentación' });
+      fila(T_SIR.coincide, { obs: 'La presentación del ZIP es la importada y cada rubro declarado quedó con su importe.', arca: textoPres(x), meta4: P.pres.importada, rubro: 'Presentación', cuenta: suyo });
     }
+    if (suyo.length && P.legajo) declarado[P.legajo] = suyo;
     filas.push(...propias);
   }
 
@@ -1132,7 +1138,7 @@ function runM4pSiradigCalculo(_primaryRows, _tabRows, mapping) {
   const conAlerta = new Set(filas.filter(f => f.alerta && !f.sinComparar && f.legajo !== '').map(f => f.legajo));
   const sinComp = new Set(filas.filter(f => f.sinComparar && f.legajo !== '' && !conAlerta.has(f.legajo)).map(f => f.legajo));
   const conAviso = new Set(filas.filter(f => f.aviso && f.legajo !== '' && !conAlerta.has(f.legajo) && !sinComp.has(f.legajo)).map(f => f.legajo));
-  return { ...base, filas, notas, cuenta, presentaciones: zip.porCuil.size, legajosAlerta: [...conAlerta],
+  return { ...base, filas, declarado, columnasMiradas: ['Rubro', 'Declarado en ARCA', 'Importado'], notas, cuenta, presentaciones: zip.porCuil.size, legajosAlerta: [...conAlerta],
     ...(fueraDeLegajo.length ? { fueraDeLegajo } : {}),
     ...(sinComp.size ? { sinControlar: true } : {}),
     // Un CUIL que Meta4 no conoce es grave (D-036 del Control IG): no tiene legajo que contar, pero pinta rojo.
