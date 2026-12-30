@@ -68,7 +68,7 @@ export function prepararCasos(results, columns, conocidas = new Set()) {
   const cuadro = cuadroDe(cols);
   const texto = (c, f) => fechasLlanas(String(c.csv(f) ?? '').trim());
   const pesan = cols.filter(c => PESA.test(c.key));
-  const filas = results.filas.map((f, i) => {
+  const filas = results.filas.filter(f => !f.general).map((f, i) => {
     const marcada = !!f.alerta && !f.sinComparar && !f.aviso;
     const m = f.aceptado ? { grupo: '', que: '', hacer: '', propio: [fechasLlanas(f.obs)] }
       : marcada || f.aviso || f.sinComparar || f.sinComprobar ? motivoDe(id, f, results.sistema) : { grupo: '', que: '', hacer: '', propio: [] };
@@ -101,7 +101,7 @@ export function cuentaHtml({ cols, cuadro, texto }, x) {
     const t = texto(c, f), dif = ES_DIF.test(c.key) && !vacio(t);
     return `<tr class="${dif ? 'liq__movio' : ''}"><th scope="row">${esc(c.label)}${c.sub ? ` <small>${esc(c.sub)}</small>` : ''}</th><td class="num">${esc(t || '—')}</td></tr>`;
   }).join('');
-  const como = f.obs ? `<p class="casos__como"><b>Cómo lo calculó el control:</b> ${esc(fechasLlanas(f.obs))}</p>` : '';
+  const como = f.obs ? `<details class="casos__como"><summary>Cómo se calculó</summary><p>${esc(fechasLlanas(f.obs))}</p></details>` : '';
   if (!cuadro) return `<table class="liq liq--cuenta"><tbody>${renglones(cols)}</tbody></table>${como}`;
   const enCuadro = new Set(cuadro.flatMap(([, cs]) => cs)), resto = cols.filter(c => !enCuadro.has(c));
   return `<table class="liq"><thead><tr><th scope="col">Qué se compara</th>${cuadro[0][1].map(c => `<th scope="col" class="num">${esc(c.label)}</th>`).join('')}</tr></thead>
@@ -161,6 +161,9 @@ export function renderCasosDelPaquete(panel, { results, columns, unidad, onExpor
     return exacto ? llano(x.quien) === q : llano(x.quien).includes(q) || q.split(/\s+/).every(p => llano(x.persona).includes(p));
   };
   const color = (xs) => (xs[0]?.marcada === false ? 'neutro' : colorPorCantidad(new Set(xs.map(x => x.quien)).size, evaluados, forma.actual().rojoPct));
+  /** Desde cuántos el color pasa a rojo: se lee al pasar el mouse por la cantidad. */
+  const { rojoPct } = forma.actual(), tope = topeDeAmarillo(evaluados, rojoPct);
+  const cortes = evaluados ? `${tope ? `Amarillo hasta ${plural(tope, unidad.uno, unidad.muchos)}. ` : ''}Rojo desde ${ent(tope + 1)}: pasa el ${String(rojoPct).replace('.', ',')} % de ${ent(evaluados)}.` : '';
   const legs = (xs) => new Set(xs.map(x => x.quien)).size;
 
   const selector = (clave, valor, sinNada, rotulo) => `<select class="form-select casos__responder" data-k="${esc(clave)}" aria-label="${esc(rotulo)}"${resp.soloLectura() ? ' disabled' : ''}>
@@ -202,7 +205,7 @@ export function renderCasosDelPaquete(panel, { results, columns, unidad, onExpor
     const si = E.busca ? !E.cerradas.has(k) : E.abiertas.has(k) || (abierta && !E.cerradas.has(k));
     return `<div class="casos__cat${chico ? ' casos__cat--chica' : ''}"><button type="button" class="casos__cab" data-k="c${esc(k)}" data-abre="${esc(k)}" aria-expanded="${si}">
         <span class="casos__tit"><strong>${esc(titulo)}</strong>${sub ? `<small>${esc(sub)}</small>` : ''}</span>
-        <span class="casos__n casos__n--${color(xs)}">${ent(legs(xs))}<span class="sr-only"> ${legs(xs) === 1 ? unidad.uno : unidad.muchos}</span></span></button>
+        <span class="casos__n casos__n--${color(xs)}"${xs[0]?.marcada === false ? '' : ` title="${esc(cortes)}"`}>${ent(legs(xs))}<span class="sr-only"> ${legs(xs) === 1 ? unidad.uno : unidad.muchos}</span></span></button>
       ${si ? `<div class="casos__adentro">${adentro()}</div>` : ''}</div>`;
   }
 
@@ -276,21 +279,15 @@ export function renderCasosDelPaquete(panel, { results, columns, unidad, onExpor
     const dadas = respondibles.map(x => respuestaDeFila(ds, id, x.claves));
     const hechas = dadas.filter(Boolean).length, luego = dadas.filter(d => d === 'despues').length;
     const cats = P.categorias.filter(c => c.marcada && c.filas.some(x => x.claves.length));
-    return `<section class="casos__revision" aria-label="Tu revisión"><div class="casos__renglon"><h4>Tu revisión</h4>
+    return `<section class="casos__revision" aria-label="Tu respuesta"><div class="casos__renglon"><h4>Tu respuesta</h4>
         <div class="casos__opciones" role="group" aria-label="Cómo respondo">${Object.entries(RESPONDO).map(([k, t]) => `<button type="button" class="casos__opcion" data-k="resp-${k}" data-respondo="${k}" aria-pressed="${k === forma.actual().respondo}">${t}</button>`).join('')}</div></div>
       ${porCategoria ? cats.map((c, n) => {
         const claves = c.filas.filter(x => x.claves.length).map(x => x.claves), r = respuestaDeCategoria(ds, id, claves), todasPropias = r.propias === claves.length;
         return `<div class="casos__renglon"><span><strong>${esc(c.nombre)}</strong> <small>${plural(c.legajos, unidad.uno, unidad.muchos)}${r.propias && !todasPropias ? `, ${r.propias === 1 ? '1 con su propia respuesta' : `${ent(r.propias)} con su propia respuesta`}` : ''}</small></span>
           ${todasPropias ? `<span class="casos__ya">${esc(etiquetaDe(new Set(claves.map(k => respuestaDeFila(ds, id, k))).size === 1 ? respuestaDeFila(ds, id, claves[0]) : '') || 'Respondido uno por uno')}</span>` : selector(`g${n}`, r.opcion, 'Sin respuesta', `Respuesta para ${c.nombre}`)}</div>`;
-      }).join('') : `<p>Respondé al lado de cada ${unidad.uno}, en la lista de abajo. Lo que ya respondiste por categoría queda, y lo podés cambiar de a uno.</p>`}
+      }).join('') : `<p>Respondé al lado de cada ${unidad.uno}.</p>`}
       <div class="casos__avance" aria-hidden="true"><i style="width:${Math.round(hechas / dadas.length * 100)}%"></i></div>
       <p role="status">${hechas === dadas.length && !luego ? '<strong class="casos__listo">Todo respondido.</strong> ' : ''}${ent(hechas)} de ${ent(dadas.length)} con respuesta${luego ? `, ${ent(luego)} para después` : ''}.${solo ? ' La corrida está marcada como revisada: para cambiar una respuesta, volvela a borrador.' : ''}</p></section>`;
-  }
-
-  function leyendaHtml(vista) {
-    if (vista === 'todo' || !marcadas.length || !evaluados) return '';
-    const { rojoPct } = forma.actual(), tope = topeDeAmarillo(evaluados, rojoPct);
-    return `<p class="casos__leyenda">${tope ? `<span class="casos__n--warn">Hasta ${plural(tope, unidad.uno, unidad.muchos)}</span>` : ''}<span class="casos__n--error">${tope ? `Más de ${ent(tope)}` : `1 ${unidad.uno} o más`}: pasa el ${String(rojoPct).replace('.', ',')} % de ${ent(evaluados)}</span></p>`;
   }
 
   function pintar() {
@@ -298,9 +295,8 @@ export function renderCasosDelPaquete(panel, { results, columns, unidad, onExpor
     barra.querySelectorAll('[data-vista]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.vista === vista)));
     barra.querySelector('[data-filtros]').hidden = vista !== 'todo';
     const lista = vistas[vista]();
-    cuerpo.innerHTML = `${forma.cliente ? `<p class="casos__forma">${forma.esPropia() ? `Elegiste tu propia forma de ver ${esc(forma.cliente)}. A los demás no les cambia nada. <button type="button" class="casos__link" data-k="volver" data-volver>Volver a la del cliente</button>`
-      : `Así arranca ${esc(forma.cliente)}. Si cambiás la vista, cambia sólo para vos.`}</p>` : ''}
-      ${revisionHtml()}${leyendaHtml(vista)}${lista || `<p class="casos__nada">«${esc(E.busca)}» no está en este control.</p>`}`;
+    cuerpo.innerHTML = `${forma.cliente && forma.esPropia() ? `<p class="casos__forma"><button type="button" class="casos__link" data-k="volver" data-volver>Volver a la vista de ${esc(forma.cliente)}</button></p>` : ''}
+      ${revisionHtml()}${lista || `<p class="casos__nada">«${esc(E.busca)}» no está en este control.</p>`}`;
     if (foco) cuerpo.querySelector(`[data-k="${CSS.escape(foco)}"]`)?.focus({ preventScroll: true });
   }
 

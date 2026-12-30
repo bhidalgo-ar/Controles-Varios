@@ -36,5 +36,6 @@ export function controlCardText(ctrl, summary) {
   headline = headline.replace(/\s{2,}/g, ' ').trim();
   if (headline) headline = headline.charAt(0).toUpperCase() + headline.slice(1);
 
-  return { headline, alerts, notes };
+  // Lo que no es de un legajo se muestra como un aviso con su respuesta (js/ui/avisosDelControl.js).
+  return { headline, alerts: alerts.filter(i => !i.general), notes };
 }

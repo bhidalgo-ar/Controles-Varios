@@ -40,7 +40,6 @@ import { columnWarningsOf } from './runWarnings.js';
 import { fileTypeLabel, tabuladosDelMes } from './fileTypes.js';
 import { getRunSession } from './runSession.js';
 import { leerBarra, ponerBarra, recordarVista, vistaRecordada } from './vistaRecordada.js';
-import { addToolbarHint } from './tableTools.js';
 import { pedirCorrerDeNuevo } from './paqueteSession.js';
 import { icon } from './icons.js';
 import { enEtapas, etapaDe } from '../controls/etapas.js';
@@ -54,12 +53,14 @@ import { renderMotivosPanel, resumenDeMotivos } from './motivosPanel.js';
 import { matrizDeLegajos, renderLegajosPorControl } from './legajosPorControl.js';
 import { compararCorridas, corridasAnteriores, corteDeCorrida } from '../controls/compararCorridas.js';
 import { renderDesdeLaAnterior } from './desdeLaAnterior.js';
-import { colaDeRevision, avance, filasDeDecisiones, nombreDeClave, decisionesPrevias } from '../controls/decisiones.js';
+import { colaDeRevision, avance, filasDeDecisiones, nombreDeClave, decisionesPrevias, respuestaDeFila, conRespuestaDeFilas } from '../controls/decisiones.js';
 import { montarModoRevision, cerrarModoRevision, textoDelBoton } from './modoRevision.js';
 import { avisosAceptables, conMarcas } from '../controls/aceptados.js';
 import { montarAvisosAceptables, enfocarAviso } from './avisosAceptados.js';
 import { mensajeError } from '../utils/mensajeError.js';
-import { montarTablero } from './tablero.js';
+import { montarTablero, sinRepetir } from './tablero.js';
+import { avisoHtml, ayudaHtml } from './avisosDelControl.js';
+import { lineaDelControl } from '../controls/tablero.js';
 import { GUIDE_CONTENT } from '../guide/content.js';
 
 // 'unchecked' = "Sin controlar" (D-118): el control no corrió o no pudo comparar a nadie. No es rojo ni aprobado.
@@ -144,11 +145,11 @@ export async function renderControlsResults(root, runId, volver = null) {
   let tabsCtl = null;
   fijarClienteDelExcel(client?.name);
 
-  function mountHeader(tier, verdictLine, exportItems) {
+  function mountHeader(tier, exportItems) {
     if (!root.isConnected) return;   // se fue mientras cargaba: la barra ya es de otra pantalla
-    lastHeaderArgs = [tier, verdictLine, exportItems];
+    lastHeaderArgs = [tier, exportItems];
     mountResultsHeader({
-      tier, cliente: client?.name ?? 'Cliente', periodo: periodLabel, verdictLine, back: backTarget,
+      tier, cliente: client?.name ?? 'Cliente', periodo: periodLabel, back: backTarget,
       mountHelp: (el) => renderHelpPopover(el, CONTROL_HELP),
       exportItems,
       exportNote: exportItems?.length ? EXPORT_PRIVACY_NOTE : null,
@@ -160,7 +161,7 @@ export async function renderControlsResults(root, runId, volver = null) {
         // Los que quedaron registrados AL EJECUTAR (aditivo 2). Un run guardado
         // antes de que el campo existiera no los trae y la sección sale vacía.
         warnings: run.warnings || [],
-        onToggleDefinitive: () => toggleDefinitive(tier, verdictLine, exportItems),
+        onToggleDefinitive: () => toggleDefinitive(tier, exportItems),
         onDelete: borrarCorrida,
         onReconfigure: () => { window.location.hash = configHref; },
         onRerun:       () => {
@@ -176,7 +177,7 @@ export async function renderControlsResults(root, runId, volver = null) {
   // de las dos se olvidaba de repintar y los botones decían cosas distintas del
   // mismo run.
   let lastHeaderArgs = null;
-  async function toggleDefinitive(tier, verdictLine, exportItems) {
+  async function toggleDefinitive(tier, exportItems) {
     const newValue = !isDefinitive;
     // Sólo se pregunta a quien usó el modo revisión: no usarlo no es dejar algo pendiente.
     const faltan = newValue && (decisiones.length || [...notasSinResponder.values()].some(n => n.trim())) ? avance(cola, decisiones).pendientes : 0;
@@ -189,7 +190,7 @@ export async function renderControlsResults(root, runId, volver = null) {
         return;
       }
       isDefinitive = newValue;
-      mountHeader(tier, verdictLine, exportItems);
+      mountHeader(tier, exportItems);
       if (resultsRows.length > 0) { paintBoard(); montarAceptablesDelDetalle(); alResponder.forEach(fn => fn()); }
       tabsCtl?.setMeta(runMetaLabel({ createdAtLabel: createdAt, isQuickRun: false, isDefinitive }));
     } catch (err) {
@@ -221,7 +222,7 @@ export async function renderControlsResults(root, runId, volver = null) {
   }
 
   if (resultsRows.length === 0) {
-    mountHeader('info', 'Sin resultados guardados.');
+    mountHeader('info');
     tabsEl.remove();
     resumenEl.innerHTML = `
       <div class="empty-state">
@@ -271,7 +272,13 @@ export async function renderControlsResults(root, runId, volver = null) {
 
   cola = colaDeRevision(controlSummaries.map(({ row, ctrl, summary, tier, motivos }) => (
     { controlId: row.controlId, label: ctrl.label.replace(/ — Controlar$/, ''), tier, summary, motivos,
-      aparte: Array.isArray(row.results?.fueraDeLegajo) ? row.results.fueraDeLegajo.map(String) : [] })));
+      aparte: Array.isArray(row.results?.fueraDeLegajo) ? row.results.fueraDeLegajo.map(String) : [], detalleFuera: row.results?.detalleFuera })));
+  // Lo que dice cada control en una línea: la misma en la tarjeta del Detalle y en la del Resumen (D-233).
+  for (const c of controlSummaries) {
+    c.generales = c.ctrl.paquete || c.row.results?.fueraDeLegajo?.length ? cola.filter(i => i.controlId === c.row.controlId && i.tipo === 'aparte') : [];
+    c.linea = c.tier === 'unchecked' ? sinRepetir(c.summary.headline)
+      : (c.ctrl.paquete && lineaDelControl(c.summary, unitNames(c.summary.unit), c.generales.map(i => i.aviso.titulo), c.row.results?.conteos?.sinComparar || 0)) || '';
+  }
   const previas = cola.length ? await decisionesDeLasAnteriores(run) : [];
   let revisando = !!volver?.revisando && cola.length > 0;
   const rotular = () => { heroEl.querySelector('[data-hero-revisar]').textContent = textoDelBoton(cola, decisiones, isDefinitive); };
@@ -433,7 +440,6 @@ export async function renderControlsResults(root, runId, volver = null) {
 
   mountHeader(
     overallTier === 'info' ? 'info' : overallTier,
-    buildContextLine(controlSummaries),
     buildRunExportItems({
       clienteName: client?.name ?? 'Cliente',
       clienteCode: client?.code ?? '',
@@ -480,59 +486,54 @@ export async function renderControlsResults(root, runId, volver = null) {
   });
   applyWidth('controles');
 
+  /** Lo que el control marcó y no es de un legajo, con su respuesta: la misma que en «Controles». */
+  function montarGenerales(host, controlId, items) {
+    const resp = respuestasDe(controlId);
+    const pintar = () => {
+      const foco = host.contains(document.activeElement);
+      host.innerHTML = items.map((i, n) => avisoHtml(i.aviso, { n, soloLectura: resp.soloLectura(),
+        respuesta: respuestaDeFila(resp.decisiones(), controlId, i.claves) })).join('');
+      if (foco) host.querySelector('button')?.focus({ preventScroll: true });
+    };
+    host.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-responder]');
+      if (b) resp.guardar(ds => conRespuestaDeFilas(ds, controlId, [items[Number(b.dataset.n)].claves], b.dataset.responder));
+    });
+    resp.alCambiar(pintar);
+    pintar();
+  }
+
   // Una tarjeta colapsable por control, repartidas por etapa y tema. Adentro de cada tema, errores primero.
   const etapas = montarEtapas(sectionsEl, controlSummaries);
   for (const item of controlSummaries) {
     const { row, ctrl, summary, tier } = item;
 
-    const nDiff = summary.unitsWithDiff || 0;
-    const diffLabel = nDiff > 1  ? `Ver las ${fmtInt(nDiff)} diferencias`
-                    : nDiff === 1 ? 'Ver la diferencia'
-                    : 'Ver detalle';
-    const diffLabelClosed = `${diffLabel} ▾`;
-    const diffLabelOpen = nDiff > 1  ? 'Ocultar diferencias ▴'
-                        : nDiff === 1 ? 'Ocultar la diferencia ▴'
-                        : 'Ocultar detalle ▴';
-
-    // Cerrada, la tarjeta es un renglón: de los avisos dice cuántos son, y se leen al abrirla (D-219).
-    const cardText = controlCardText(ctrl, summary);
-    const nAvisos = cardText.alerts.filter(i => i.type === 'warning' || i.type === 'danger').length;
+    // Cerrada, la tarjeta es un renglón: cuántos marcó y, si encontró otra cosa, cuál es (D-219 y D-233).
+    const cardText = controlCardText(ctrl, summary), unidad = unitNames(summary.unit);
+    const { generales } = item, linea = item.linea || cardText.headline;
+    // Si ninguno tiene diferencias, la lista va plegada. Y si el control no guardó una fila de cada uno, se abre en «Controles».
+    const nBien = ctrl.paquete && !row.results?.error && tier !== 'unchecked' && !(summary.unitsWithDiff > 0) ? summary.unitsTotal || 0 : null;
+    const hayFilas = nBien === null || row.results.filas?.some(f => !f.general);
+    const verLegajos = nBien > 0 ? `Ver ${nBien === 1 ? `${unidad.fem ? 'la' : 'el'} ${unidad.one}` : `${unidad.fem ? 'las' : 'los'} ${fmtInt(nBien)} ${unidad.many}`}` : 'Ver el detalle';
+    const lugarDelDetalle = `<div class="control-card__detail" id="js-ctrl-${esc(row.controlId)}"></div>`;
     const card = document.createElement('div');
     card.className = `control-card control-card--tier-${tier}${ctrl.paquete ? ' control-card--paquete' : ''}`;
     card.dataset.controlId = row.controlId;
     card.innerHTML = `
-      <div class="control-card__summary" role="button" tabindex="0" aria-expanded="false"
-           data-ctrl-toggle data-label-closed="${esc(diffLabelClosed)}" data-label-open="${esc(diffLabelOpen)}">
-        <div class="control-card__row">
+      <div class="control-card__cabeza">
+        <div class="control-card__summary" role="button" tabindex="0" aria-expanded="false" data-ctrl-toggle>
           <span class="status-dot status-dot--${TIER_DOT[tier]}" aria-hidden="true"></span>
           <h3 class="control-card__name">${esc(ctrl.label)}</h3>
-          <span class="control-card__headline">${esc(cardText.headline)}</span>
-          ${nAvisos ? `<span class="badge badge--warning control-card__avisos">${nAvisos === 1 ? '1 aviso' : `${nAvisos} avisos`}</span>` : ''}
-          <span class="control-card__expand">
-            <span class="control-card__expand-text">${esc(diffLabelClosed)}</span>
-          </span>
+          <span class="control-card__headline">${esc(linea)}</span>
         </div>
+        <span data-que-compara></span>
       </div>
       <div class="ctrl-detail-grid">
         <div class="ctrl-detail-grid__inner">
           ${cardText.alerts.length ? `
-            <div class="control-card__insights">
-              ${cardText.alerts.map(i => `
-                <span class="badge badge--${esc(i.type)}">
-                  ${i.value !== undefined && i.value !== null ? `<strong style="margin-right:4px;">${esc(String(i.value))}</strong>` : ''}${esc(i.label)}
-                </span>
-              `).join('')}
-            </div>
+            <ul class="avisos-lista">${cardText.alerts.map(i => `<li class="avisos-lista__${esc(i.type)}">${i.value !== undefined && i.value !== null ? `<strong>${esc(String(i.value))}</strong> ` : ''}${esc(i.label)}</li>`).join('')}</ul>
           ` : ''}
-          ${cardText.notes.length ? `
-            <details class="control-card__notes">
-              <summary>Cómo se calculó · ${cardText.notes.length === 1 ? '1 nota' : `${cardText.notes.length} notas`}</summary>
-              <ul>
-                ${cardText.notes.map(i => `<li>${i.value !== undefined && i.value !== null ? `<strong>${esc(String(i.value))}</strong> ` : ''}${esc(i.label)}</li>`).join('')}
-              </ul>
-            </details>
-          ` : ''}
-          <button type="button" class="guide-link control-card__guide" data-guide="${esc(row.controlId)}">▶ Guía: qué cruza y qué hacer si marca algo</button>
+          ${generales.length ? '<div class="control-card__generales" data-generales></div>' : ''}
           ${aceptables.some(g => g.controlId === row.controlId) ? `<div class="control-card__vista" data-aceptar-control="${esc(row.controlId)}"></div>` : ''}
           ${item.vista ? '<div class="control-card__vista" data-vista-control></div>' : ''}
           ${item.motivos?.motivos.length && !agrupaSuLista(ctrl) ? `
@@ -540,30 +541,33 @@ export async function renderControlsResults(root, runId, volver = null) {
               <summary>${esc(capitalizar(resumenDeMotivos(item.motivos)))}</summary>
               <div data-motivos-control></div>
             </details>` : ''}
-          <div class="control-card__detail" id="js-ctrl-${esc(row.controlId)}"></div>
+          ${!hayFilas ? (nBien > 0 ? `<p class="control-card__lista"><button type="button" class="casos__link" data-en-controles>${verLegajos}</button></p>` : '')
+            : nBien === null ? lugarDelDetalle : `<details class="control-card__lista"><summary>${verLegajos}</summary>${lugarDelDetalle}</details>`}
         </div>
       </div>
     `;
     etapas.lugarDe(row.controlId).appendChild(card);
 
     const detailEl = card.querySelector(`#js-ctrl-${CSS.escape(row.controlId)}`);
-    safeRenderResults(ctrl, row.results, detailEl, { historia: historyByControlId[row.controlId], forma, respuestas: respuestasDe(row.controlId) });
+    if (detailEl) safeRenderResults(ctrl, row.results, detailEl, { historia: historyByControlId[row.controlId], forma, respuestas: respuestasDe(row.controlId) });
     const hostMotivos = card.querySelector('[data-motivos-control]');
     if (hostMotivos) montarMotivos(hostMotivos, item);
     const hostVista = card.querySelector('[data-vista-control]');
     if (hostVista) montarVista(hostVista, item);
 
+    renderHelpPopover(card.querySelector('[data-que-compara]'), { label: 'Qué compara', bodyHtml: ayudaHtml(row.controlId, queCompara(row, ctrl), cardText.notes.map(conValor)) });
+    const hostGenerales = card.querySelector('[data-generales]');
+    if (hostGenerales) montarGenerales(hostGenerales, row.controlId, generales);
+    card.querySelector('[data-en-controles]')?.addEventListener('click', () => { tabsCtl.setActive('controles'); tablero.abrir(row.controlId); });
     initCtrlToggle(card);
   }
   montarAceptablesDelDetalle();
 
   const recordada = volver ? null : vistaRecordada(runId);
-  const conValor = (i) => [i.value ?? '', i.label].filter(t => t !== '').join(' ');
   const tablero = montarTablero(controlesEl, {
     controles: controlSummaries.map(c => {
       const { alerts, notes } = controlCardText(c.ctrl, c.summary), esAviso = (i) => i.type === 'warning' || i.type === 'danger';
-      const mira = GUIDE_CONTENT[c.row.controlId]?.crosses.sentence || c.ctrl.description || '';
-      return { id: c.row.controlId, label: c.ctrl.label.replace(/ — Controlar$/, ''), mira: c.row.results?.sistema === 'axton' ? mira.replace(/\bMeta4\b/g, 'Axton') : mira, tier: c.tier, punto: TIER_DOT[c.tier], estado: estadoDe(c), summary: c.summary, results: c.row.results,
+      return { id: c.row.controlId, label: c.ctrl.label.replace(/ — Controlar$/, ''), mira: queCompara(c.row, c.ctrl), tier: c.tier, punto: TIER_DOT[c.tier], estado: estadoDe(c), summary: c.summary, results: c.row.results,
         items: cola.filter(i => i.controlId === c.row.controlId), unidad: unitNames(c.summary.unit), resp: respuestasDe(c.row.controlId),
         avisos: alerts.filter(esAviso).map(conValor), notas: [...alerts.filter(i => !esAviso(i)), ...notes].map(conValor) };
     }),
@@ -611,9 +615,11 @@ export async function renderControlsResults(root, runId, volver = null) {
     tabsCtl.setActive('detalle');
     etapas.mostrarControl(controlId);
     openCtrlToggle(card);
+    const lista0 = card.querySelector('details.control-card__lista');
+    if (lista0 && (filtro.search || filtro.alCuerpo)) lista0.open = true;
     applyDetailPrefilter(card, filtro);
     // Con un legajo buscado, la pantalla baja hasta la lista y no hasta el gráfico que va antes.
-    const lista = filtro.search ? card.querySelector('.control-card__detail .tabs__panel:not([hidden])') : null;
+    const lista = filtro.search ? card.querySelector('.control-card__detail .tabs__panel:not([hidden])') || card.querySelector('.control-card__detail .fichas-list')?.parentElement : null;
     const destino = lista || (filtro.search || filtro.alCuerpo ? card.querySelector('.control-card__detail') || card : card);
     const bajar = () => destino.scrollIntoView({ behavior: 'smooth', block: 'start' });
     // Una ficha recién abierta se dibuja un instante después: antes de eso la página es más corta y no llega.
@@ -680,6 +686,15 @@ function motivosSeguros(row, summary) {
 function vistaSegura(row, summary, motivos, porControl) {
   if (summary.broken || summary.unreadable) return null;
   try { return vistaPropiaDe(row.controlId, row.results, motivos, porControl, summary); } catch { return null; }
+}
+
+const conValor = (i) => [i.value ?? '', i.label].filter(t => t !== '').join(' ');
+
+/** Qué compara el control, en una frase: va detrás del «?» de su nombre. */
+function queCompara(row, ctrl) {
+  const mira = GUIDE_CONTENT[row.controlId]?.crosses.sentence || ctrl.description || '';
+  const corte = row.controlId === 'm4p_netos' && /^[\d.,]+$/.test(row.results?.umbralPct || '') ? ` Marca a quien varía más del ${row.results.umbralPct} %.` : '';
+  return (row.results?.sistema === 'axton' ? mira.replace(/\bMeta4\b/g, 'Axton') : mira) + corte;
 }
 
 const capitalizar = (s) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -766,8 +781,6 @@ function initCtrlToggle(card) {
   const setOpen = (open) => {
     toggle.setAttribute('aria-expanded', String(open));
     grid.classList.toggle('is-open', open);
-    const textEl = toggle.querySelector('.control-card__expand-text');
-    if (textEl) textEl.textContent = open ? toggle.dataset.labelOpen : toggle.dataset.labelClosed;
   };
 
   toggle.addEventListener('click', () => setOpen(toggle.getAttribute('aria-expanded') !== 'true'));
@@ -785,8 +798,6 @@ function openCtrlToggle(card) {
   if (!toggle || !grid) return;
   toggle.setAttribute('aria-expanded', 'true');
   grid.classList.add('is-open');
-  const textEl = toggle.querySelector('.control-card__expand-text');
-  if (textEl) textEl.textContent = toggle.dataset.labelOpen;
 }
 
 // ── A4 — tier de cada control en la corrida previa (mismo cliente/período) ──
@@ -887,9 +898,6 @@ async function getHistoryByControlId(run, thresholdPct) {
 // piel, ver js/ui/tableTools.js), así que alcanza con escribirle `value` y
 // disparar `change`. Y al buscador se le escribe el valor y se le manda el Enter
 // que ya sabe manejar: deja a la vista lo que coincide con lo escrito.
-//
-// El hint dice de dónde viene el filtro, con la misma mecánica del que ya pone
-// `createResultsToolbar()` cuando un control arranca filtrado por su cuenta.
 
 /** La intención del pre-filtro → los valores con los que la escribe cada control. */
 const PREFILTER_VALUES = {
@@ -902,15 +910,14 @@ export function applyDetailPrefilter(card, { tab = null, prefilter = null, searc
   // el control que no tenga esa solapa simplemente no matchea y queda como está.
   if (tab) card.querySelector(`[role="tab"][id$="-tab-${tab}"]`)?.click();
 
-  let aplicado = false;
-  if (prefilter) aplicado = applyEstadoChip(card, prefilter) || aplicado;
+  if (prefilter) applyEstadoChip(card, prefilter);
   if (search) {
-    aplicado = applySearch(card, search) || aplicado;
+    applySearch(card, search);
     // Si lo buscado es una sola ficha, se abre: quien viene de un legajo viene a ver qué le pasó.
-    const fichas = [...card.querySelectorAll('.tabs__panel:not([hidden]) .fichas-list > .ficha')].filter(f => f.style.display !== 'none' && !f.hidden);
+    const fichas = [...card.querySelectorAll('.fichas-list > .ficha')].filter(f => !f.closest('.tabs__panel[hidden]'))
+     .filter(f => f.style.display !== 'none' && !f.hidden);
     if (fichas.length === 1) fichas[0].open = true;
   } else if (prefilter) escribirEnBuscador(card, '');   // Una búsqueda anterior taparía el recorte que se pide ahora.
-  if (aplicado)  showPrefilterHint(card);
 }
 
 /**
@@ -987,21 +994,6 @@ function applySearch(card, search) {
   if (!hay && search.includes(' · ')) escribirEnBuscador(card, search.split(' · ')[0]);
   buscadorDe(card).dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
   return true;
-}
-
-function showPrefilterHint(card) {
-  const toolbar = card.querySelector('.tabs__panel:not([hidden]) .results-toolbar--sticky')
-    || card.querySelector('.results-toolbar--sticky');
-  if (!toolbar || toolbar.parentElement.querySelector('[data-prefilter-hint]')) return;
-  const hint = addToolbarHint(toolbar, 'Este filtro arrancó activo porque venías del Resumen.');
-  hint.dataset.prefilterHint = '1';
-
-  // Se va solo en cuanto el analista toca cualquier filtro: a partir de ahí el
-  // recorte es el suyo y el cartel mentiría.
-  const quitar = () => hint.remove();
-  card.querySelectorAll('select, .results-chip, .table-search__clear')
-    .forEach(el => el.addEventListener('click', quitar, { once: true }));
-  card.querySelectorAll('select').forEach(el => el.addEventListener('change', quitar, { once: true }));
 }
 
 // ── Avisos de columna de la corrida ─────────────────────────────────────────
@@ -1424,7 +1416,7 @@ function fueraDeLaCuentaHtml(controlSummaries, mainGroup) {
   if (!mainGroup) return '';
   const fuera = controlSummaries.filter(c => c.tier !== 'unchecked' && c.summary.unit && c.summary.unitsTotal != null && c.summary.unit !== mainGroup.unit);
   if (!fuera.length) return '';
-  return `<p class="rsm-kpis__note">${esc(`Fuera de este número, porque no cuentan por ${unitNames(mainGroup.unit).one}: ${fuera.map(c => c.ctrl.label).join(', ')}.`)}</p>`;
+  return `<p class="rsm-kpis__note">${esc(`Sin contar: ${fuera.map(c => c.ctrl.label).join(', ')}.`)}</p>`;
 }
 
 function kpisHtml(kpis) {
@@ -2036,9 +2028,9 @@ function buildBoard3b(ctx) {
     <div class="rsm-board rsm-board--multi">
       <section class="rsm-verdict rsm-verdict--${esc(overallTier)} rsm-verdict--compact">
         <div class="rsm-verdict__main">
-          <p class="rsm-verdict__eyebrow">${esc(verdictEyebrow(totalChecked, controlSummaries))}</p>
+          <p class="rsm-verdict__eyebrow">${esc(controlSummaries.length === 1 ? '1 control' : `${fmtInt(controlSummaries.length)} controles`)}</p>
           <h2 class="rsm-verdict__title rsm-verdict__title--compact">${esc(VERDICT_TITLE_3B[verdictTitleKey(ctx)])}</h2>
-          <p class="rsm-verdict__subline">${esc([verdict3bSubline(errorCount, warnCount, okCount, totalChecked, uncheckedCount), motivosDeLaCorrida(controlSummaries)].filter(Boolean).join(' '))}</p>
+          <p class="rsm-verdict__subline">${esc(verdict3bSubline(errorCount, warnCount, okCount, totalChecked, uncheckedCount))}</p>
         </div>
         <div class="rsm-verdict__strip">
           ${buildSemaforoStripHtml(controlSummaries)}
@@ -2061,17 +2053,7 @@ function buildBoard3b(ctx) {
   `;
 }
 
-/** "En 5 controles las diferencias se repiten: son 9 motivos y 4 casos sueltos." No suma legajos entre controles. */
-function motivosDeLaCorrida(controlSummaries) {
-  const con = controlSummaries.filter(c => c.motivos?.motivos.length);
-  if (!con.length) return '';
-  const motivos = con.flatMap(c => c.motivos.motivos);
-  const unidadesSueltas = con.reduce((s, c) => s + c.motivos.unidadesSueltas, 0);
-  return `En ${con.length === 1 ? '1 control' : `${fmtInt(con.length)} controles`} las diferencias se repiten: ${
-    motivos.length === 1 && !unidadesSueltas ? 'es' : 'son'} ${resumenDeMotivos({ motivos, unidadesSueltas })}.`;
-}
-
-/** "3 controles en rojo bloquean el cierre. Los 2 amarillos se pueden liberar con nota." */
+/** "3 en rojo, frenan el cierre · 2 en amarillo, se liberan con nota · 5 en verde" */
 function verdict3bSubline(errorCount, warnCount, okCount, totalChecked, uncheckedCount = 0) {
   if (totalChecked === 0) {
     return 'Esta corrida sólo incluye controles de generación de reporte (sin cruce de diferencias).';
@@ -2079,17 +2061,13 @@ function verdict3bSubline(errorCount, warnCount, okCount, totalChecked, unchecke
   if (errorCount === 0 && warnCount === 0 && uncheckedCount === 0) {
     return `Los ${fmtInt(okCount)} controles cerraron sin diferencias arriba de la tolerancia.`;
   }
-  const bits = [];
-  if (errorCount > 0) {
-    bits.push(`${fmtInt(errorCount)} ${errorCount === 1 ? 'control en rojo bloquea' : 'controles en rojo bloquean'} el cierre.`);
-  }
-  if (warnCount > 0) {
-    bits.push(`${errorCount > 0 ? 'Los' : ''} ${fmtInt(warnCount)} ${warnCount === 1 ? 'amarillo se puede' : 'amarillos se pueden'} liberar con nota.`.trim());
-  }
-  if (uncheckedCount > 0) {
-    bits.push(`${fmtInt(uncheckedCount)} ${uncheckedCount === 1 ? 'control sin controlar: no cuenta' : 'controles sin controlar: no cuentan'} como aprobado${uncheckedCount === 1 ? '' : 's'}.`);
-  }
-  return bits.join(' ');
+  const bits = [
+    errorCount > 0 && `${fmtInt(errorCount)} en rojo, ${errorCount === 1 ? 'frena' : 'frenan'} el cierre`,
+    warnCount > 0 && `${fmtInt(warnCount)} en amarillo, se ${warnCount === 1 ? 'libera' : 'liberan'} con nota`,
+    uncheckedCount > 0 && `${fmtInt(uncheckedCount)} sin controlar`,
+    okCount > 0 && `${fmtInt(okCount)} en verde`,
+  ].filter(Boolean);
+  return bits.join(' · ');
 }
 
 /**
@@ -2263,14 +2241,14 @@ function buildEstadosHtml(controlSummaries, prevTierByControlId, reduceMotion, o
   const plegado = (xs, titulo, nota) => (xs.length ? `
     <details class="rsm-estado rsm-estado--plegado"${unico ? ' open' : ''}>
       <summary class="rsm-estado__title">${esc(titulo)} ${n(xs)}</summary>
-      <p class="rsm-estado__nota">${esc(nota)}</p>
+      ${nota ? `<p class="rsm-estado__nota">${esc(nota)}</p>` : ''}
       <ul class="rsm-estado__lista">${xs.map(controlEnUnaLinea).join('')}</ul>
     </details>` : '');
 
   return abierto(grupos.diferencias, soloAvisos ? 'Con diferencias o avisos' : 'Con diferencias')
-    + abierto(grupos.sincontrolar, 'Sin controlar', 'No corrieron o no pudieron comparar a nadie. No cuentan como aprobados.')
-    + plegado(grupos.cerro, 'Sin diferencias', 'Ninguna diferencia arriba de la tolerancia.')
-    + plegado(grupos.nocompara, 'No comparan', 'Generan un reporte: no hay nada que cerrar.');
+    + abierto(grupos.sincontrolar, 'Sin controlar', '')
+    + plegado(grupos.cerro, 'Sin diferencias', '')
+    + plegado(grupos.nocompara, 'Sólo reportes', '');
 }
 
 function controlEnUnaLinea(c) {
@@ -2314,7 +2292,7 @@ function textoSinDiferencias(summary, tier, total) {
     return `${fmtUnitCount(total, unit)}, sin diferencias en lo que se pudo comparar`;
   }
   if (tier === 'warn' && !warnText) {
-    return `${(headline || fmtUnitCount(total, unit)).replace(/\.$/, '')}. No sale en verde: el motivo está en el detalle.`;
+    return (headline || fmtUnitCount(total, unit)).replace(/\.$/, '');
   }
   return `${fmtUnitCount(total, unit)} ${fmtParticipio('evaluad', total, unit)}, sin diferencias`;
 }
@@ -2349,7 +2327,9 @@ function buildCtrlCardHtml(item, index, prevTierByControlId, reduceMotion, opts 
     metaHtml = esc(summary.headline || 'Sin cruce de diferencias');
   } else if (tier === 'unchecked') {
     // El motivo lo trae el propio control en su titular; lo que no puede faltar es que no cuenta como aprobado.
-    metaHtml = `${esc(summary.headline || 'No se pudo controlar.')} · No cuenta como aprobado.`;
+    metaHtml = esc(item.linea || summary.headline || 'No se pudo controlar.');
+  } else if (item.linea) {
+    metaHtml = nDiff > 0 ? `<strong>${esc(item.linea)}</strong>` : esc(item.linea);
   } else {
     const bits = [];
     const sinDif = nDiff > 0 ? null : textoSinDiferencias(summary, tier, total);
@@ -2378,7 +2358,7 @@ function buildCtrlCardHtml(item, index, prevTierByControlId, reduceMotion, opts 
       <div class="results-ctrl-card__row">
         <span class="status-dot status-dot--${TIER_DOT[tier]}${dotPulseClass}" aria-hidden="true"></span>
         <div class="results-ctrl-card__name">${esc(ctrl.label)}</div>
-        ${pct === null ? '' : `<span class="results-ctrl-card__pct results-ctrl-card__pct--${TIER_DOT[tier]}">${fmtPct1(pct)} %</span>`}
+        ${!pct ? '' : `<span class="results-ctrl-card__pct results-ctrl-card__pct--${TIER_DOT[tier]}">${fmtPct1(pct)} %</span>`}
       </div>
       <div class="results-ctrl-card__meta">${metaHtml}</div>
       ${buildSparklineHtml(history, tier)}
@@ -2415,30 +2395,6 @@ function buildSparklineHtml(history, tier) {
       `).join('')}
     </div>
   `;
-}
-
-// ── Línea de veredicto de la barra superior ──────────────────────────────────
-// Condensa el estado de la corrida en una sola oración, al lado del cliente y
-// el período — el Resumen de abajo sigue siendo la fuente completa del detalle.
-
-function buildContextLine(controlSummaries) {
-  const checked = controlSummaries.filter(c => c.tier !== 'info');
-  if (checked.length === 0) return 'Esta corrida sólo incluye controles de generación de reporte.';
-
-  const okCount    = checked.filter(c => c.tier === 'ok').length;
-  const warnCount  = checked.filter(c => c.tier === 'warn').length;
-  const errorCount = checked.filter(c => c.tier === 'error').length;
-  const uncheckedCount = checked.filter(c => c.tier === 'unchecked').length;
-
-  if (errorCount === 0 && warnCount === 0 && uncheckedCount === 0) {
-    return `${okCount} de ${checked.length} control${checked.length === 1 ? '' : 'es'} en verde — sin diferencias.`;
-  }
-  const bits = [];
-  if (errorCount > 0) bits.push(`${errorCount} en rojo`);
-  if (uncheckedCount > 0) bits.push(`${uncheckedCount} sin controlar`);
-  if (warnCount  > 0) bits.push(`${warnCount} en amarillo`);
-  if (okCount    > 0) bits.push(`${okCount} en verde`);
-  return `${bits.join(' · ')}.`;
 }
 
 // ── Helpers ───────────────────────────────────────────────────────────────────

@@ -44,9 +44,9 @@ test('los cinco chips de estado, con esas palabras y en ese orden', async ({ pag
     await expect(chips.nth(i)).toContainText(palabra);
   }
 
-  // Arranca en "Con diferencia" porque hay uno, y se dice por qué.
+  // Arranca en "Con diferencia" porque hay uno, y se dice cuántos se ven.
   await expect(page.locator('.results-chip--active')).toContainText('Con diferencia');
-  await expect(page.locator('.results-toolbar__hint')).toContainText('arrancó activo');
+  await expect(page.locator('.results-kpi', { hasText: 'Viendo' }).first()).toBeVisible();
   await expect(page.locator('.ficha:visible')).toHaveCount(1);
 
   // El estado que no aplica a este control se muestra igual, en gris, sin poder

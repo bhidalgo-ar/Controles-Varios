@@ -77,9 +77,8 @@ test('vencimientos: el calendario agrupa por día y abre quiénes son', async ({
 test('novedades: con los dos controles en la corrida, el recorrido va de la planilla a lo liquidado', async ({ page }) => {
   await abrir(page, guardarCorridaPorTipo, 'novedades');
   const vista = page.locator('#js-hero [data-vista]');
-  await expect(vista.locator('.recorrido__paso')).toHaveCount(3);
-  await expect(vista.locator('.recorrido__paso strong')).toHaveText(['126', '121', '117']);
-  await expect(vista.locator('.recorrido__paso').nth(2).locator('.recorrido__c--falta')).toHaveCount(3);
+  await expect(vista.locator('.recorrido dt')).toHaveText(['Pedidas', 'Cargadas', 'Liquidadas']);
+  await expect(vista.locator('.recorrido dd')).toHaveText(['126', '121', '117']);
   await expect(vista.locator('[data-grupo]')).toHaveText(['Pedidas y sin cargar: 5', 'Cargadas con otro valor: 1', 'Cargadas y sin liquidar: 3',
     'Cargadas que nadie pidió: 1', 'Otras cargadas y sin liquidar: 2', 'Cargadas que no se pudo ver si se liquidaron: 1']);
   await vista.getByRole('button', { name: 'Cargadas que nadie pidió' }).click();

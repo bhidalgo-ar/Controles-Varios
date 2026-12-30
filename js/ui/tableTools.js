@@ -243,16 +243,8 @@ export function createResultsToolbar(container, { left } = {}) {
   toolbar.addEventListener('click', (e) => { if (e.target.closest('[data-quitar-filtros]')) quitarFiltros(toolbar); });
   container.appendChild(toolbar);
 
-  // El filtro de estado pasa a chips. Si arrancó en "con diferencia" —lo decide
-  // cada control, que ya lo hacía— se dice por qué: el analista tiene que saber
-  // que está mirando un recorte y no toda la tabla (regla "errores primero" +
-  // regla 5 de textos que orientan).
-  const chipped = [...leftGroup.querySelectorAll(`select[data-chips="${CHIPS_DECLARADOS}"]`)]
-    .map(chipifySelect).filter(Boolean);
-  if (chipped.some(c => c.startedFiltered)) {
-    const hint = addToolbarHint(toolbar, 'Este filtro arrancó activo porque el control terminó con errores.');
-    for (const c of chipped) c.onUserChange(() => hint.remove());
-  }
+  // El filtro de estado pasa a chips. Que se está mirando un recorte lo dice «Viendo N de M · Quitar filtros» (D-233).
+  leftGroup.querySelectorAll(`select[data-chips="${CHIPS_DECLARADOS}"]`).forEach(chipifySelect);
 
   // Las solapas Resumen/Detalle de arriba se fijan junto con la barra: la
   // marca la pone el JS y no un `:has()` en el CSS porque `.tabs` es la misma
@@ -272,7 +264,7 @@ export function addToolbarHint(toolbar, text) {
 }
 
 /**
- * Dibuja el `<select>` de estado como chips. Devuelve `null` si ese select no
+ * Dibuja el `<select>` de estado como chips. No hace nada si ese select no
  * es candidato (una sola opción, o ya chipificado).
  *
  * **Los chips son la piel del select, no un control nuevo.** El `<select>` sigue
@@ -288,14 +280,13 @@ export function addToolbarHint(toolbar, text) {
  * casos no se puede elegir, ni con el mouse ni con las flechas).
  *
  * @param {HTMLSelectElement} sel
- * @returns {{ startedFiltered: boolean, onUserChange: (fn: () => void) => void }|null}
  */
 function chipifySelect(sel) {
   const options = [...sel.options];
   // La marca explícita y nada más: sin `data-chips="1"` este select se queda
   // desplegable, tenga las opciones que tenga.
-  if (sel.dataset.chips !== CHIPS_DECLARADOS || options.length < 2) return null;
-  if (sel.dataset.chipped === '1') return null;
+  if (sel.dataset.chips !== CHIPS_DECLARADOS || options.length < 2) return;
+  if (sel.dataset.chipped === '1') return;
   sel.dataset.chipped = '1';
   sel.classList.add('results-filter-sr');
 
@@ -328,27 +319,14 @@ function chipifySelect(sel) {
     chips.forEach(chip => chip.classList.toggle('results-chip--active', chip.dataset.chipValue === sel.value));
   };
 
-  const listeners = [];
   chips.forEach(chip => chip.addEventListener('click', () => {
     if (chip.disabled || chip.dataset.chipValue === sel.value) return;
     sel.value = chip.dataset.chipValue;
-    paint();
-    listeners.forEach(fn => fn(sel.value));
     sel.dispatchEvent(new Event('change', { bubbles: true }));
   }));
-  // Cambiado desde el select (teclado, lector de pantalla) o por el control:
-  // los chips lo siguen.
-  sel.addEventListener('change', () => {
-    paint();
-    listeners.forEach(fn => fn(sel.value));
-  });
+  // Cambiado desde el select (teclado, lector de pantalla) o por el control: los chips lo siguen.
+  sel.addEventListener('change', paint);
   paint();
-
-  const selected = options.find(o => o.value === sel.value);
-  return {
-    startedFiltered: ES_DIFERENCIA.test(selected?.textContent || ''),
-    onUserChange: (fn) => listeners.push(fn),
-  };
 }
 
 /**

@@ -27,6 +27,7 @@
 - **La cuenta:** «Faltan resolver N casos» baja con cada respuesta y tiene que llegar a «Todos los casos están resueltos».
 - **El orden:** en cada grupo van pre nómina, nómina y post nómina, y la barrita de cada filtro coincide con los que ves en «Dieron bien» (29/12, D-228).
 - **Variación de netos:** ¿alcanza el resumen para tocar «Está bien» sin abrir la cuenta? ¿Sobra o falta algún concepto? ¿Se extrañan los aportes? ¿Ayudan el celeste y el ocre a ver qué subió y qué bajó? Abrí dos o tres y compará contra el recibo: cada concepto tiene que dar igual, y los aportes van sumados en un renglón (29/12, D-230).
+- **Avisos (30/12, D-233):** volvé a ejecutar un mes con la planilla del cliente. ¿Se entiende cuál es cada aviso y qué hacer sin abrir otra cosa? ¿Se extraña algo de lo que se sacó del Resumen o del Detalle?
 - **Poco texto:** ¿alcanza con el «?» al lado del nombre del control para saber qué compara? Si la regla sirve, se lleva a los demás controles (29/12, D-231).
 - **Quién es cada legajo:** pedí un paquete nuevo de Meta4 y fijate que cada uno traiga nombre, convenio, categoría y cargo, y que sean los del mes (29/12, D-230).
 - **Los totales** de cada control tienen que coincidir con los de tu liquidación. Si no hay totales, es que ese control no guardó a todos los que miró.
@@ -952,7 +953,7 @@ texto y abre el formulario de la Ticketera (pide entrar a monday). Falta cargar 
 - [ ] En Rendimiento vs Tabulado, si dos centros de costo se compensan: ¿era una mala imputación?
 - [ ] En un asiento que no cierre, mirá «Por qué no cierra»: ¿alguna de las tres pruebas dio con la causa?
 - [ ] En Vencimientos o en Acreditaciones, tocá un día del calendario y comparalo con la Planilla.
-- [ ] Con la planilla del cliente y el paquete en la misma corrida: ¿«El recorrido de cada novedad» nombra las que faltó cargar o liquidar?
+- [ ] Con la planilla del cliente y el paquete en la misma corrida: ¿«Novedades leídas» nombra las que faltó cargar o liquidar?
 - [ ] En un reporte que mandes todos los meses (Brutos, un asiento), leé «Antes de mandarlo»: ¿avisa lo que vos revisás a mano?
 - [ ] En Control de Netos, abrí la ficha de un legajo con diferencia y comparala con el recibo real, renglón por renglón.
 - [ ] En el modo admin, mirá la columna «Para mirar» de tus clientes: ¿lo que nombra es lo que falta configurar de verdad?

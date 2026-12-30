@@ -97,7 +97,7 @@ test('las flechas del cliente anterior no andan en el siguiente', async ({ page 
   const b = await crearCliente(page, 'Banfield B', 'FINADIET');
   await hastaArchivos(page, a, ['brutos'], [tabulado('TAB_dic.xlsx'), brutos('BRUTOS_dic.xlsx')]);
   await ir(page, `#/controls/${b}`);
-  await expect(page.locator('h2')).toHaveText('Controles — Banfield B');
+  await expect(page.locator('h2')).toHaveText('Controles');
   await page.keyboard.press('ArrowRight');
   await page.keyboard.press('ArrowLeft');
   await expect(page.locator('#js-control-rows')).toBeVisible();
@@ -117,7 +117,7 @@ test('una corrida en curso termina en su cliente y no toca la pantalla del otro'
     CONTROL_REGISTRY.brutos.run = (...args) => { location.hash = `#/controls/${b}`; return run(...args); };
   }, b);
   await page.locator('#js-execute-btn').click();
-  await expect(page.locator('h2')).toHaveText('Controles — Banfield B');
+  await expect(page.locator('h2')).toHaveText('Controles');
   await expect.poll(async () => (await guardado(page, 'MARVAL')).map(r => r.controles.length)).toEqual([2]);
   expect(await guardado(page, 'FINADIET')).toEqual([]);
   await expect(page.locator('#js-header-context')).toContainText('Banfield B');

@@ -62,7 +62,7 @@ export function montarModoRevision(host, { cola, decisiones, previas = [], borra
 
   /** Un caso suelto se nombra con su unidad adelante: el número solo no dice qué es. */
   const tituloDe = (i) => {
-    if (i.tipo === 'aparte') return tituloCorto(i.titulo, i.control);
+    if (i.tipo === 'aparte') return i.aviso?.titulo ?? tituloCorto(i.titulo, i.control);
     if (i.tipo !== 'suelto' && i.tipo !== 'legajo') return i.titulo;
     const u = unidades(i.unit).one;
     return `${u.charAt(0).toUpperCase()}${u.slice(1)} ${i.titulo}`;

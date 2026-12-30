@@ -314,7 +314,7 @@ function causasDe({ c, x, hoy, ref, resultado, alta, baja, antes, period, concep
   if (alta && mes(alta) === antes[0] && !alta.endsWith('-01') && (x.mesRef === antes[0] || !x.uno.alerta)) out.push(`ingresó el ${alta.split('-').reverse().join('/')} y ese mes vino incompleto`);
   if (baja && mes(baja) === period) out.push('es el mes de la baja');
   const mueven = (s) => s.corridas.filter(r => !esCero(r.TOT_CON_IMP || 0) || !esCero(r.IMPUESTO || 0)).length;
-  if (mueven(hoy) !== mueven(ref)) out.push(`este mes suma ${plural(mueven(hoy), 'liquidación', 'liquidaciones')} y ${mesTxt(x.mesRef)} ${mueven(ref)}`);
+  if (mueven(hoy) !== mueven(ref)) out.push(`este mes suma ${plural(mueven(hoy), 'liquidación', 'liquidaciones')} y ${mesTxt(x.mesRef)} suma ${mueven(ref)}`);
   if (hoy.corridas.some(r => mes(r.FEC_IMPUTACION || r.FEC_PAGO) !== period)) out.push('hay algo imputado a otro mes');
   // El concepto que más cambió en ese renglón, si explica buena parte de la diferencia. Hace falta lo liquidado en los dos meses.
   const de = (m) => conceptos.get(`${quien}|${m}|${c.cols[0]}`) || new Map();

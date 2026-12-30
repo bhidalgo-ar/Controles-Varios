@@ -347,10 +347,10 @@ async function reloadList(root, state) {
       </div>
     </div>
     <p class="home-leyenda">
-      ${['ok', 'warn', 'error', 'unchecked'].map(t => `<span><span class="home-mes home-mes--${t}"></span>${TEXTO_TIER[t]}</span>`).join('')}
+      ${['ok', 'warn', 'error', 'unchecked'].map(t => `<span><span class="home-mes home-mes--${t}"></span>${t === 'warn' ? 'pocas diferencias o avisos' : TEXTO_TIER[t]}</span>`).join('')}
       <span><span class="home-mes"></span>sin correr</span>
     </p>
-    <p class="home-hidden-note">Ves lo que se corrió en este navegador: es tu cartera, no la del equipo.</p>
+    <p class="home-hidden-note">Sólo lo que se corrió en este navegador.</p>
     ${hiddenLinkHtml}
   `;
 

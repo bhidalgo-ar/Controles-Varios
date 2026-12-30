@@ -6834,3 +6834,14 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 - **Por qué no verde y rojo:** en la app el verde es «dio bien» y el rojo «hay que mirarlo». Un bono nuevo en verde se leería como aprobado, y es justo lo que hay que controlar.
 - **Dónde va:** en los conceptos del resumen, en la columna Diferencia de la cuenta y en la variación del neto. El signo queda siempre, para que no dependa del color.
 - **De dónde salen:** `--sube` y `--baja` en `css/tokens.css`.
+
+## D-233 — Un aviso dice cuál es y qué hacer, en un solo lugar de cada pantalla
+
+**Fecha:** 30/12/2026 · **Pidió:** Guille, con Piano 11/2026: «en ningún lado dice cuál es el aviso». Eligió el formato con una pantalla de muestra. Lleva D-231 a las demás pantallas.
+
+- **El aviso tiene partes y no es una frase:** título, tabla si hace falta, qué hacer y, si el texto se acortó, el detalle completo. Lo arma el control (`detalleFuera`) y lo dibuja `js/ui/avisosDelControl.js`, igual en «Controles» y en «Detalle». Un control que todavía no lo arma muestra el título corto y su texto completo.
+- **Las hojas de la planilla que no se leen siguen avisando todos los meses** (Guille, 29/12), con el nombre de cada una. No se agregaron a la lista de hojas de detalle de Piano: el control sigue en amarillo hasta que alguien responda.
+- **Una línea por control,** la misma en «Controles», «Resumen» y «Detalle» (`lineaDelControl`). Lo que explica va en el «?».
+- **Un filtro puesto se nota por «Viendo N de M · Quitar filtros»,** y no con una frase aparte.
+- **La solapa «Resumen» de adentro de cada control del paquete se sacó:** repetía la tarjeta y las filas. Queda en Dotación.
+- **No cambia ningún cálculo, color ni conteo.**

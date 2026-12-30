@@ -64,6 +64,6 @@ test('arranca con la vista del cliente, cada uno la cambia para sí y puede volv
   await page.reload();
   await abrirFicha(page);
   await expect(marcada).toHaveText('Todo junto');
-  await f.getByRole('button', { name: 'Volver a la del cliente' }).click();
+  await f.getByRole('button', { name: 'Volver a la vista de ' }).click();
   await expect(marcada).toHaveText('Cuadro resumen');
 });

@@ -31,7 +31,7 @@ test('una línea por control: los que hay que resolver arriba y los que dieron b
   await expect(page.locator('.tablero__grupo').first().locator('strong')).toHaveText(['Dotación', 'Variación de netos', 'Acreditación bancaria']);
   await expect(page.locator('.tablero__grupo').last().locator('strong')).toHaveText([/^Vencimientos/, 'Aportes con tope']);
   await expect(linea(page, 'm4p_netos')).toContainText('2 de 78 legajos');
-  await expect(linea(page, 'm4p_vencimientos')).toContainText('Se miraron 78 legajos');
+  await expect(linea(page, 'm4p_vencimientos')).toContainText('78 legajos bien');
 
   // Debajo de cada filtro, cuántos de los suyos dieron bien.
   await expect(page.locator('.tablero__etapa')).toHaveText([/Todos 5\s*2 bien/, /Pre nómina 2\s*1 bien/, /^Nómina 2\s*1 bien/, /Post nómina 1\s*0 bien/]);
@@ -40,7 +40,7 @@ test('una línea por control: los que hay que resolver arriba y los que dieron b
   await expect(page.locator('.tablero__linea')).toHaveCount(1);
   await page.locator('[data-etapa-tablero=""]').click();
   await linea(page, 'm4p_vencimientos').click();
-  await expect(page.locator('.tablero__cab')).toContainText('Se miraron 78 legajos: todos dieron bien.');
+  await expect(page.locator('.tablero__cab')).toContainText('78 legajos bien');
   await expect(page.locator('.tablero__pie')).toContainText('volvé a ejecutarla');   // una corrida que no guardó a los que dieron bien
 });
 
@@ -100,7 +100,7 @@ test('de a uno: se abre la cuenta, se responde y al terminar se marca como revis
   await abrir(page, guardarCorridaConAvisos, { controles: ['m4p_dotacion'], altas: 2 });
   await linea(page, 'm4p_dotacion').click();
   await page.getByRole('button', { name: '101' }).first().click();
-  await expect(page.locator('.casos__cuenta')).toContainText('Cómo lo calculó el control');
+  await expect(page.locator('.casos__cuenta')).toContainText('Cómo se calculó');
   for (const quedan of [1, 0]) {
     await page.locator('.tablero__resp').first().getByRole('button', { name: 'Está bien' }).click();
     if (quedan) await expect(legajos(page)).toHaveCount(quedan);

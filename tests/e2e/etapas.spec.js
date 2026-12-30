@@ -33,20 +33,21 @@ test('muestra una etapa por vez y arranca en la primera que pide algo', async ({
   await expect(ficha(page, 'm4p_dotacion')).toBeHidden();
 });
 
-test('cerrada, la tarjeta dice cuántos avisos tiene; abierta, los muestra una sola vez', async ({ page }) => {
+test('cerrada, la tarjeta es una línea; abierta, el aviso se lee una vez y las notas van detrás del «?»', async ({ page }) => {
   await abrir(page);
   await detalle(page);
   await etapa(page, 'Nómina').nth(1).click();
   await page.locator('.etapas__cerraron:visible > summary').click();
   const aportes = ficha(page, 'm4p_aportes');
-  await expect(aportes.locator('.control-card__avisos')).toHaveText('1 aviso');
+  await expect(aportes.locator('.control-card__headline')).toHaveText('78 legajos bien');
   await expect(aportes.locator('.control-card__summary')).not.toContainText('Corrió con menos');
   await aportes.locator('[data-ctrl-toggle]').click();
-  await aportes.getByRole('tab', { name: 'Resumen' }).click();
   await expect(aportes.getByText('Corrió con menos')).toHaveCount(1);
-  await expect(aportes.locator('.control-card__notes > summary')).toHaveText('Cómo se calculó · 6 notas');
   await expect(aportes.getByText('Regímenes especiales')).toBeHidden();
-  await expect(aportes.getByText('Chequeos y notas')).toHaveCount(0);
+  await aportes.getByRole('button', { name: 'Qué compara' }).click();
+  await aportes.getByText('Cómo se calculó').click();
+  await expect(aportes.locator('.ayuda-notas li')).toHaveCount(6);
+  await expect(aportes.getByText('Regímenes especiales')).toBeVisible();
 });
 
 test('desde el Resumen, «Ver detalle» abre la etapa del control, y al volver queda la misma', async ({ page }) => {

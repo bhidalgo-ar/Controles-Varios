@@ -214,8 +214,8 @@ test.describe('Paso 5 · «sin controlar» no es rojo ni aprobado, en las pantal
     expect(rojos).toBe(tarjetasConDif);
     const tarjeta = page.locator('.results-ctrl-card--unchecked');
     await expect(tarjeta).toHaveCount(2);
-    await expect(tarjeta.filter({ hasText: 'Contribuciones' })).toContainText('No cuenta como aprobado');
-    await expect(tarjeta.filter({ hasText: 'Acreditación bancaria' })).toContainText('Sin controlar:');
+    // Está en el grupo «Sin controlar»: la tarjeta dice sólo por qué.
+    await expect(tarjeta.filter({ hasText: 'Acreditación bancaria' })).toContainText('Falta el archivo del período');
     // «Marcar como revisado» queda como estaba: no se bloquea.
     await expect(page.locator('[data-hero-definitive]')).toBeEnabled();
 
@@ -258,7 +258,7 @@ test.describe('Paso 6 · los textos en idioma del analista', () => {
     await expect(resultados).not.toContainText('(paquete Meta4)');
     await expect(resultados).not.toContainText('Hallazgos "a revisar"');
     await expect(resultados).toContainText('Variación de netos');
-    await expect(page.locator('.results-ctrl-card--unchecked').first()).toContainText('Sin controlar:');
+    await expect(page.locator('.rsm-estado__title', { hasText: 'Sin controlar' })).toBeVisible();
     // Una sola marca, con un solo nombre.
     await page.locator('.run-details > summary').click();
     await expect(page.locator('.run-details')).toContainText('Marcar como revisado');

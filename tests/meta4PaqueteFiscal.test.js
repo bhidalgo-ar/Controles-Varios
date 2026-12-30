@@ -1019,8 +1019,8 @@ const HIST = [{ ID_EMPLEADO: '1', FEC_INICIO: '2020-01-01 00:00:00', FEC_FIN: ''
     [zipF572([f572(1, { ded: [[1, 5000]] }), f572(2, { ded: [[1, 700]] })])]);
   assert('13: el caso arma dos legajos sin comparar y ninguno para revisar', soloSin.conteos.alertas === 0 && soloSin.conteos.sinComparar === 2, soloSin.conteos);
   const adentro = pintar(soloSin);
-  assert('13: adentro, el cartel de "sin comparar" no tiene el tilde verde y dice cuántos son',
-    /rb-verdict--warn/.test(adentro) && !/rb-verdict--ok/.test(adentro) && /0 para revisar de 2 legajos y 2 sin poder comparar/.test(adentro), adentro.slice(0, 600));
+  assert('13: adentro, lo que no se pudo comparar se puede elegir en la lista y no hay ningún tilde verde (D-233)',
+    !/rb-verdict--ok/.test(adentro) && /No se pudo comprobar/.test(adentro), adentro.slice(0, 600));
 
   const roto = { nombre: 'roto.zip', bytes: zipF572([f572(1, { anio: 2025 })]).bytes };
   const conRoto = correrConZip(runM4pSiradig, { empleados: empleados([1]), siradig_deducciones: [] }, [roto, { nombre: 'ilegible.zip', bytes: new TextEncoder().encode('no es un zip') }]);

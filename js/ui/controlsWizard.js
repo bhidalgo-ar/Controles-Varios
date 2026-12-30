@@ -71,6 +71,7 @@ import {
 import { nombreCoincideConMetadata } from '../parsers/tabuladoHtml.js';
 import { showToast, showConfirm }          from './toast.js';
 import { renderHelpPopover, CONTROL_HELP }  from './helpPopover.js';
+import { ayudaHtml } from './avisosDelControl.js';
 import { mountResultsHeader }      from './resultsHeader.js';
 import { setHeader }               from './appHeader.js';
 import { icon }                    from './icons.js';
@@ -375,7 +376,7 @@ function mountWizardShell(root, client) {
     <div class="page-content" style="padding-bottom:var(--sp-3);">
       <div class="page-actions">
         <div class="page-actions__title">
-          <h2 style="margin:0;">Controles — ${esc(client.name)}</h2>
+          <h2 style="margin:0;">Controles</h2>
           <span id="js-control-help"></span>
         </div>
       </div>
@@ -934,6 +935,9 @@ function renderStepControls(container, state, root) {
   const atajosHtml = atajos.map(([id, texto]) => `
     <button type="button" class="legxctrl__chip" data-atajo="${id}" aria-pressed="${id === encendido}">${esc(texto)}</button>`).join('');
 
+  // Qué compara va en el «?» (D-231). Se escribe en la fila sólo si la búsqueda la encontró por ahí: si no, no se ve por qué quedó.
+  const soloEnLaExplicacion = (u) => query && !sinTildes(`${u.name} ${u.mode || ''}`).includes(query) && sinTildes(u.mira).includes(query);
+
   const rowsHtml = enGrupos(visibleUnits, u => u.ctrl.id).map(([grupo, lista]) => `
     <p class="wizard-section-label ctrl-rows__grupo">${esc(grupo)}</p>
     ${lista.map(u => {
@@ -949,10 +953,10 @@ function renderStepControls(container, state, root) {
             ${u.mode ? `<span class="ctrl-row__mode">${highlightMatch(u.mode, query)}</span>` : ''}
             ${ultimaVez?.ids.includes(u.ctrl.id) ? `<span class="ctrl-row__antes">${esMesPasado ? 'Mes pasado' : esc(nombreMes)}</span>` : ''}
           </span>
-          <span class="ctrl-row__desc">${highlightMatch(u.mira, query)}</span>
+          ${soloEnLaExplicacion(u) ? `<span class="ctrl-row__desc">${highlightMatch(u.mira, query)}</span>` : ''}
         </span>
       </button>
-      <button type="button" class="guide-link" data-guide="${esc(u.ctrl.id)}" aria-label="Ver la guía de ${esc(u.name)}">▶ Guía</button>
+      <span data-ayuda="${esc(u.ctrl.id)}"></span>
       </div>`;
     }).join('')}`).join('');
 
@@ -984,7 +988,7 @@ function renderStepControls(container, state, root) {
            <li class="run-list__item">${esc(u.name)}${u.mode ? ' · ' + esc(u.mode) : ''}</li>
          `).join('')}
        </ul>`
-    : '<p class="wizard-section-hint">Acá vas a ver los controles que se van a ejecutar. Marcá uno de la lista para empezar.</p>';
+    : '<p class="wizard-section-hint">Marcá uno de la lista.</p>';
 
   // Un mismo archivo lo piden varios controles (el Tabulado, casi todos): en el
   // panel va una sola vez, que es lo que el analista va a cargar.
@@ -1002,9 +1006,7 @@ function renderStepControls(container, state, root) {
 
   container.innerHTML = `
     <h3 class="wizard-step-title">Elegí los controles a correr</h3>
-    <p class="text-muted" style="margin:0 0 var(--sp-4);font-size:var(--text-sm);">
-      ${state.ultimaVez ? 'Vienen marcados los que corriste la última vez. Cambialos si este mes es distinto.' : 'Marcá uno o más.'}
-    </p>
+    ${state.ultimaVez ? '<p class="text-muted" style="margin:0 0 var(--sp-4);font-size:var(--text-sm);">Vienen marcados los de la última vez.</p>' : ''}
 
     ${units.length ? `
       <div class="ctrl-toolbar">
@@ -1038,7 +1040,7 @@ function renderStepControls(container, state, root) {
             ${asideSelectedHtml}
           </div>
           <div>
-            <span class="wizard-section-label">Archivos que vas a necesitar</span>
+            <span class="wizard-section-label">Archivos necesarios</span>
             <div class="control-recap-pills">${asideFilesHtml}</div>
           </div>
           <button type="button" class="btn btn--secondary" id="js-seguir-archivos" ${selectedUnits.length ? '' : 'disabled'}>Seguir con los archivos</button>
@@ -1082,6 +1084,10 @@ function renderStepControls(container, state, root) {
   container.querySelector('#js-ctrl-search-clear')?.addEventListener('click', clearQuery);
   container.querySelector('#js-ctrl-search-reset')?.addEventListener('click', clearQuery);
   container.querySelector('#js-ctrl-search-reset-empty')?.addEventListener('click', clearQuery);
+
+  for (const u of visibleUnits) {
+    renderHelpPopover(container.querySelector(`[data-ayuda="${CSS.escape(u.ctrl.id)}"]`), { label: 'Qué hace', bodyHtml: ayudaHtml(u.ctrl.id, u.mira, []) });
+  }
 
   // Click en una fila: activa/desactiva ese control
   container.querySelectorAll('[data-ctrl]').forEach(row => {

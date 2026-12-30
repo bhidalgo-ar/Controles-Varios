@@ -7,6 +7,21 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(ui): menos texto en todas las pantallas, y cada aviso dice cuál es — 2026-12-30
+
+Ningún control cambia lo que marca ni la cantidad de casos (D-233).
+
+- **Los avisos se nombran:** antes decía «1 aviso»; ahora «3 hojas de la planilla sin leer», con una tabla de cada hoja y sus filas, qué hacer y los
+  botones «Está bien» y «Lo corrijo». Es igual en «Controles» y en «Detalle».
+- **Cada control, en una línea:** cuántos legajos dieron bien o cuántos hay para mirar, y sus avisos. Qué compara, la guía y cómo se calculó van en el «?».
+- **«Detalle»:** el nombre entra entero en el celular. Los legajos que dieron bien quedan plegados, y ya no hay una solapa «Resumen» adentro de cada
+  control del paquete, salvo en Dotación, que tiene la cuenta de altas y bajas.
+- **«Resumen»:** las tarjetas ya no repiten el nombre del control ni explican el color. El recorrido de cada novedad son tres números.
+- **Elegir controles:** el nombre de cada uno, con la explicación y la guía en el «?». Si la búsqueda lo encontró por la explicación, se muestra.
+- **Estado mensual e Inicio:** referencias más cortas; un borrador con muchos controles dice cuántos son.
+- **Barras de filtros:** ya no sale la frase que explicaba por qué el filtro venía puesto; queda «Viendo 3 de 21 legajos» y «Quitar filtros».
+- **Las corridas anteriores** muestran los nombres de las hojas en el texto. La tabla sale al volver a ejecutarlas.
+
 ### feat(ui): Variación de netos dice cuánto más o menos cobró y por qué, sin abrir la cuenta — 2026-12-29
 
 Ningún legajo cambia de marcado a no marcado, ni al revés (D-230, D-231 y D-232).

@@ -152,9 +152,9 @@ const suma = (d) => Math.round(d.partes.reduce((s, p) => s + p.amount, 0) * 100)
   const sinNombre = recorridoDeNovedades('m4p_novedades', new Map([['m4p_novedades', { filas: [{ legajo: '9', valor: null, alerta: true, novedad: '1600 EXTRAS 50, 100 POR CIENTO, 1700', cuales: ['1600 EXTRAS 50, 100 POR CIENTO', '1700'] }] }]]));
   assert('recorrido: las novedades del legajo sin paga no se cortan por la coma del nombre', iguales(sinNombre.novedades.map(x => x.concepto), ['1600 EXTRAS 50, 100 POR CIENTO', '1700']), sinNombre.novedades);
   const sola = recorridoDeNovedades('m4p_novedades', new Map([['m4p_novedades', cargadas]]));
-  assert('recorrido: con un solo control se ve la parte que hay', iguales(sola.pasos, [{ label: 'Se cargó en Meta4', n: 5 }, { label: 'Se liquidó', n: 2 }]), sola.pasos);
+  assert('recorrido: con un solo control se ve la parte que hay', iguales(sola.pasos, [{ label: 'Cargadas', n: 5 }, { label: 'Liquidadas', n: 2 }]), sola.pasos);
   const pedido = recorridoDeNovedades('m4p_planilla_novedades', new Map([['m4p_planilla_novedades', planilla], ['m4p_novedades', { error: 'no corrió' }]]));
-  assert('recorrido: un control que no corrió no cuenta como «no se liquidó»', iguales(pedido.pasos.map(p => p.label), ['La pidió el cliente', 'Se cargó en Meta4']), pedido.pasos);
+  assert('recorrido: un control que no corrió no cuenta como «no se liquidó»', iguales(pedido.pasos.map(p => p.label), ['Pedidas', 'Cargadas']), pedido.pasos);
   const ax = (legajo, banda, lado, motivo) => ({ legajo, codigo: '10', rotulo: 'Extra', banda, lado, motivo });
   const axton = recorridoDeNovedades('novedades_liquidacion', new Map([['novedades_liquidacion', { filas: [ax('1', 'coincide', null, null), ax('2', 'difiere', null, null), ax('3', 'sin_contraparte', 'solo_novedad', 'no_liquidado'),
     ax('4', 'sin_contraparte', 'solo_novedad', 'no_determinable_sin_totalizador'), ax('5', 'sin_contraparte', 'solo_liquidacion', 'liquidado_sin_novedad'), ax('6', 'sin_contraparte', 'solo_novedad', 'sin_liquidacion_esperada')] }]]));
