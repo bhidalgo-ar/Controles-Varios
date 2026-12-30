@@ -41,7 +41,7 @@ import { RUBROS_SIRADIG, COLS_SIN_RUBRO, OTROS_EMPLEOS, NO_DEDUCIBLE_POR_ANIO, P
   CARGAS_POR_ANIO, expectedDependents } from './siradigArca.js';
 import { legajosDudosos, textoVariasSociedades } from './meta4PaqueteSociedades.js';
 import { resumenStats, resumenPorLegajo } from './resumenStats.js';
-import { renderResumenDetalle, renderVerdict, renderTiles, renderIssues } from '../ui/resultBlocks.js';
+import { renderVerdict } from '../ui/resultBlocks.js';
 import { renderCasosDelPaquete } from '../ui/casosDelPaquete.js';
 import { renderExportMenu } from '../ui/exportMenu.js';
 import { downloadCsv, copyRowsToClipboard } from '../utils/exportData.js';
@@ -1797,7 +1797,7 @@ function summarizeM4pFiscal(results) {
     status: alertas || fuera || sociedades || results.conteos.sinComparar ? 'warning' : 'success',
     headline: fuera ? `${headline} ${fuera}` : headline,
     insights: [
-      ...(fuera ? [{ type: 'warning', label: fuera }] : []),
+      ...(fuera ? [{ type: 'warning', label: fuera, general: true }] : []),
       ...(sociedades ? [{ type: 'warning', label: sociedades }] : []),
       ...insightsSinMirar,
       ...(results.conteos.sinComparar ? [{ type: 'warning', label: `${plural(results.conteos.sinComparar, u.uno, u.muchos)} sin poder comparar: se muestran, no cuentan como para revisar y dejan el control en amarillo.` }] : []),
@@ -1902,53 +1902,7 @@ export function columnasFiscal(results) {
     obs];
 }
 
-/** Cómo se nombra una fila: el legajo, o el parámetro (sociedad y concepto) en el 19. */
-const quien = (results, f) => (results.controlId === 'm4p_parametros_vigencia'
-  ? `Sociedad ${f.sociedad}, concepto ${f.concepto}${f.nombre ? ` ${f.nombre}` : ''}`
-  : f.legajo ? `Legajo ${f.legajo}` : f.quien || 'Sin legajo');
-
 const esParametros = (results) => results.controlId === 'm4p_parametros_vigencia';
-
-function renderResumenTab(panel, results) {
-  const { evaluados, alertas, avisos, sinComparar } = results.conteos;
-  const id = results.controlId;
-  const u = UNIDAD[id];
-  const fuera = textoFuera(results);
-  renderVerdict(panel, {
-    // Los que no se pudieron comparar no están bien ni mal: el cartel no puede salir con el tilde verde (igual que la tarjeta).
-    tone: alertas || fuera || sinComparar || results.variasSociedades?.length ? 'warn' : 'ok',
-    title: `${TITULOS[id]}: ${alertas} para revisar de ${plural(evaluados, u.uno, u.muchos)}${sinComparar ? ` y ${sinComparar} sin poder comparar` : ''}`,
-    body: [fuera && esc(fuera), alertas && 'La sugerencia del control (probablemente explicado o probablemente real) es una pista: decide el analista.'].filter(Boolean).join(' '),
-  });
-
-  const U = `${u.muchos[0].toUpperCase()}${u.muchos.slice(1)}`;
-  const tiles = [{ label: `${U} evaluados`, value: evaluados }, { label: 'Para revisar', value: alertas, tone: alertas ? 'warn' : undefined }];
-  if (id === 'm4p_siradig') {
-    tiles.push({ label: 'Presentaciones en el ZIP', value: results.presentaciones, sub: 'una por empleado, la más nueva' });
-    tiles.push({ label: 'Coinciden', value: results.cuenta.coinciden, sub: 'presentación y rubros' });
-    if (results.cuenta.sinComparar) tiles.push({ label: 'Sin poder comparar', value: results.cuenta.sinComparar, sub: 'el motivo está en cada fila', tone: 'warn' });
-    if (results.cuenta.unSoloLado) tiles.push({ label: 'De un solo lado', value: results.cuenta.unSoloLado, sub: `en el ZIP o en ${results.sistema === 'axton' ? 'Axton' : 'Meta4'}, no en los dos`, tone: 'warn' });
-  }
-  if (id === 'm4p_cargas_familia') {
-    tiles.push({ label: 'Cargas declaradas en ARCA', value: results.familiares, sub: results.finales ? `${results.finales} en liquidación final` : 'cónyuge e hijos' });
-  }
-  if (id === 'm4p_parametros_vigencia') {
-    tiles.push({ label: 'Semáforo', value: 'aviso', sub: 'este control avisa sin frenar: nunca sale en rojo' });
-    if (avisos) tiles.push({ label: 'Avisos', value: avisos, sub: 'huecos sin efecto y parámetros sin uso; no cuentan para el semáforo' });
-  }
-  renderTiles(panel, tiles);
-
-  const items = results.filas.filter(f => f.alerta || f.aviso).sort((x, y) => Number(!!y.alerta) - Number(!!x.alerta)).slice(0, 12).map(f => ({
-    sev: f.sugerencia === 'explicado' || (f.aviso && !f.alerta) || f.sinComparar ? 'lo' : 'hi',
-    who: quien(results, f),
-    what: f.obs || 'Para revisar',
-    why: f.diasRepetidos || f.diasDistintos || f.sinDias || f.yaPasado ? 'A confirmar: deja el control en amarillo'
-      : f.aviso && !f.alerta ? 'Aviso: no cuenta para el semáforo'
-      : f.sinComparar ? 'Sin poder comparar: no cuenta como para revisar, deja el control en amarillo'
-      : SUGERENCIA[f.sugerencia] || 'Sin sugerencia del control',
-  }));
-  if (items.length) renderIssues(panel, { heading: 'Por dónde empezar', items });
-}
 
 function renderCasosTab(panel, results, contexto) {
   const columns = columnasFiscal(results);
@@ -1987,13 +1941,8 @@ function renderM4pFiscal(results, container, contexto) {
       body: `Ningún ${UNIDAD[results.controlId].uno} quedó marcado.${fuera ? ` ${esc(fuera)}` : ''}` });
     return;
   }
-  renderResumenDetalle(container, {
-    controlId: results.controlId,
-    conDiferencias: results.conteos.alertas > 0 || !!results.fueraDeLegajo?.length,
-    defaultTab: 'planilla',
-    resumen: (panel) => renderResumenTab(panel, results),
-    extraTabs: [{ id: 'planilla', label: esParametros(results) ? 'Parámetros' : 'Legajos', render: (panel) => renderCasosTab(panel, results, contexto) }],
-  });
+  // Lo que decía la solapa «Resumen» ya está en la tarjeta y en las filas (D-233).
+  renderCasosTab(container, results, contexto);
 }
 
 export const renderM4pAportesSacResults = renderM4pFiscal;

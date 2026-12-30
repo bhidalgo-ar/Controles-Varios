@@ -50,20 +50,21 @@ export const nombreDeClave = (key) => String(key).split('|').reverse().join(' ·
  * La cola de decisiones de una corrida, en el orden en que llegan los controles. En cada uno, primero los motivos.
  *
  * @param {{controlId:string, label:string, tier:string, summary:object, motivos:object|null, aparte?:string[]}[]} controles
- *   `aparte`: lo que el control marcó y no es de ningún legajo (`fueraDeLegajo` del Paquete Meta4)
+ *   `aparte`: lo que el control marcó y no es de ningún legajo (`fueraDeLegajo` del Paquete Meta4);
+ *   `detalleFuera`: cómo se muestra cada uno, si el control lo dice
  * @returns {object[]} `{ id, controlId, control, unit, tipo:'motivo'|'suelto'|'legajo'|'control'|'aparte', titulo, quien,
  *   pista, casos, claves, unidades }`; `unidades` son las claves de los que resuelve; `quien`, el legajo sin su nombre.
  *   Un control que no se agrupa entra igual: de a un legajo si dice a quiénes marcó, o entero si no lo dice.
  */
 export function colaDeRevision(controles) {
-  return controles.flatMap(({ controlId, label, tier, summary, motivos, aparte = [] }) => {
+  return controles.flatMap(({ controlId, label, tier, summary, motivos, aparte = [], detalleFuera = {} }) => {
     if (tier === 'unchecked') return [];
     const n = summary.unitsWithDiff || 0;
     const item = (tipo, resto) => ({ controlId, control: label, unit: summary.unit, tipo, quien: null, pista: null, casos: [], ...resto,
       id: `${controlId}|${tipo}|${resto.claves[0]}` });
     // Un control en rojo o en amarillo sin nadie marcado también espera una respuesta: por qué, lo dice su titular.
     const textos = aparte.length ? aparte : !n && (tier === 'error' || tier === 'warn') ? [summary.headline || 'El control quedó marcado'] : [];
-    const deAparte = unicos(textos).map(t => item('aparte', { titulo: t.charAt(0).toUpperCase() + t.slice(1), unit: null,
+    const deAparte = unicos(textos).map(t => item('aparte', { titulo: t.charAt(0).toUpperCase() + t.slice(1), unit: null, aviso: avisoDe(t, detalleFuera[t], label),
       claves: [`aparte|${huella(t)}`], unidades: [`aparte|${huella(t)}`] }));
     if (!n) return deAparte;
 
@@ -235,10 +236,22 @@ const TITULO_MAX = 70;
  */
 export function tituloCorto(texto, control = '') {
   const sinControl = control && texto.toLowerCase().startsWith(`${control.toLowerCase()}: `) ? texto.slice(control.length + 2) : texto;
-  const limpio = sinControl.replace(/\s*\([^()]*\)/g, '').replace(/\s+/g, ' ').trim();
+  let sinParentesis = sinControl;
+  while (/\([^()]*\)/.test(sinParentesis)) sinParentesis = sinParentesis.replace(/\s*\([^()]*\)/g, '');
+  const limpio = sinParentesis.replace(/\s+/g, ' ').trim();
   const pausas = [...limpio.slice(0, TITULO_MAX).matchAll(/[.,;:] /g)].map(m => m.index).filter(n => n >= 15);
-  const corto = limpio.length <= TITULO_MAX ? limpio.replace(/\.$/, '') : pausas.length ? `${limpio.slice(0, pausas.at(-1))}…` : limpio;
+  const corto = limpio.length <= TITULO_MAX ? limpio.replace(/\.$/, '') : pausas.length ? limpio.slice(0, pausas.at(-1)) : limpio;
   return corto.charAt(0).toUpperCase() + corto.slice(1);
+}
+
+/**
+ * Cómo se lee en pantalla lo que un control marcó y no es de un legajo: `{ titulo, hacer, tabla?, completo? }`. Si el control no lo
+ * dice (o es una corrida vieja), sale el título corto y, aparte, la frase entera cuando le falta algo.
+ */
+function avisoDe(texto, detalle, control) {
+  if (detalle) return detalle;
+  const titulo = tituloCorto(texto, control), sinControl = texto.toLowerCase().startsWith(`${control.toLowerCase()}: `) ? texto.slice(control.length + 2) : texto;
+  return { titulo, hacer: '', ...(titulo.length < sinControl.replace(/\.$/, '').length ? { completo: sinControl.charAt(0).toUpperCase() + sinControl.slice(1) } : {}) };
 }
 
 /** Las que se exportan: una fila por ítem decidido y por respuesta distinta, sin el nombre del empleado. */

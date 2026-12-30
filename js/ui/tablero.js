@@ -6,8 +6,8 @@
 //
 // Qué filas hay y a qué diferencias responde cada una lo decide js/controls/tablero.js.
 
-import { filasDelControl, totalesDelControl, elegirFilas, respuestasDeFilas, estaResuelta, GRUPOS, ORDENES } from '../controls/tablero.js';
-import { conRespuestaDeFilas, conLoDeAntes, etiquetaDe } from '../controls/decisiones.js';
+import { filasDelControl, lineaDelControl, totalesDelControl, elegirFilas, respuestasDeFilas, estaResuelta, GRUPOS, ORDENES } from '../controls/tablero.js';
+import { conRespuestaDeFilas, conLoDeAntes, etiquetaDe, tituloCorto } from '../controls/decisiones.js';
 import { leerRecibo } from '../controls/reciboNetos.js';
 import { ETAPAS, etapaDe, ordenadosPorEtapa } from '../controls/etapas.js';
 import { formatAmount } from '../utils/currency.js';
@@ -15,6 +15,7 @@ import { copyRowsToClipboard } from '../utils/exportData.js';
 import { mensajeError } from '../utils/mensajeError.js';
 import { cuentaHtml, quienEsHtml } from './casosDelPaquete.js';
 import { reciboHtml, resumenHtml, comoLoCalculoHtml, sentido } from './reciboNetos.js';
+import { avisoHtml, ayudaHtml, RESPUESTAS, comoSeDice } from './avisosDelControl.js';
 import { renderHelpPopover } from './helpPopover.js';
 import { showToast } from './toast.js';
 
@@ -25,14 +26,13 @@ const ent = (n) => Number(n).toLocaleString('es-AR');
 const plural = (n, uno, muchos) => `${ent(n)} ${n === 1 ? uno : muchos}`;
 const May = (s) => s.charAt(0).toUpperCase() + s.slice(1);
 
+/** El grupo ya dice que quedó sin controlar: en la línea va sólo por qué. */
+export const sinRepetir = (headline) => { const t = String(headline || '').replace(/^Sin controlar: /, ''); return May(t); };
+
 const POR_TANDA = 50;
 /** Con menos filas que éstas no hace falta buscar ni filtrar. */
 const CON_FILTROS = 6;
 const SIN_FILTROS = { busca: '', tipo: '', concepto: '', desde: '', hasta: '' };
-/** Las dos respuestas de todos los días. Las otras dos del modo revisión siguen ahí, y acá se muestran si alguien las usó. */
-const RESPUESTAS = { bien: 'Está bien', corregir: 'Lo corrijo' };
-const comoSeDice = (r) => RESPUESTAS[r] || (r === 'varias' ? 'Con varias respuestas' : etiquetaDe(r));
-
 /**
  * @param {HTMLElement} host
  * @param {object} opts
@@ -69,6 +69,8 @@ export function montarTablero(host, { controles: losControles, avisosDeArchivos,
     return { total: respondibles.length, hechas: [...r.values()].filter(estaResuelta).length };
   };
   const cuantos = (c, n) => plural(n, c.unidad.one, c.unidad.many);
+  const generalesDe = (c) => datosDe(c).filas.filter(x => x.aviso);
+  const linea = (c) => lineaDelControl(c.summary, c.unidad, generalesDe(c).map(x => x.aviso.titulo), datosDe(c).dudosos) || c.summary.headline || '';
 
   // ── Todos los controles ────────────────────────────────────────────────────
 
@@ -76,15 +78,15 @@ export function montarTablero(host, { controles: losControles, avisosDeArchivos,
   function evidencia(c) {
     const { totales } = datosDe(c);
     if (totales) return totales.slice(0, 2).map(t => `${t.label}: ${formatAmount(t.valor)}`).join(' · ');
-    return c.summary.unitsTotal > 0 ? `Se miraron ${cuantos(c, c.summary.unitsTotal)}` : c.summary.headline || '';
+    return linea(c);
   }
 
   function lineaHtml(c, grupo) {
-    const { summary } = c, n = summary.unitsWithDiff || 0, { total, hechas } = cuenta(c);
+    const { summary } = c, { total, hechas } = cuenta(c);
     const conCasos = grupo === 'resolver' || grupo === 'resueltos';
-    const avisos = c.avisos.length && !conCasos ? ` · ${plural(c.avisos.length, 'aviso', 'avisos')}` : '';
-    const bajada = grupo === 'resolver' || grupo === 'resueltos' ? (n ? `${ent(n)} de ${cuantos(c, summary.unitsTotal)}` : summary.unitsTotal > 0 ? `${cuantos(c, summary.unitsTotal)} bien, y algo para mirar que no es de uno` : `Algo para mirar que no es de ${c.unidad.fem ? 'una' : 'un'} ${c.unidad.one}`)
-      : grupo === 'bien' ? evidencia(c) + avisos : summary.headline || '';
+    const avisos = c.avisos.length ? ` · ${tituloCorto(c.avisos[0], c.label)}` : '';
+    const bajada = conCasos ? linea(c)
+      : grupo === 'bien' ? evidencia(c) + avisos : sinRepetir(summary.headline);
     const derecha = conCasos ? `<span class="tablero__avance"><span>${ent(hechas)} de ${ent(total)} <small>resueltos</small></span><i aria-hidden="true"><b style="width:${total ? Math.round(hechas / total * 100) : 0}%"></b></i></span>`
       : `<span class="tablero__fin tablero__fin--${grupo}">${{ sincontrolar: 'Sin controlar', bien: 'Dio bien', reportes: 'Reporte' }[grupo]}</span>`;
     return `<li><button type="button" class="tablero__linea" data-k="c-${esc(c.id)}" data-abrir="${esc(c.id)}">
@@ -134,7 +136,7 @@ export function montarTablero(host, { controles: losControles, avisosDeArchivos,
   /** Lo que se respondió «Lo corrijo», de todos los controles: es la lista con la que se va al sistema. */
   const paraCorregir = () => controles.flatMap(c => {
     const { respondibles } = datosDe(c), r = respuestasDeFilas(c.resp.decisiones(), c.id, respondibles);
-    return respondibles.filter(x => r.get(x.n) === 'corregir').map(x => [c.label, x.quien, x.persona, x.conceptos.join(', '), [x.que, x.detalle].filter(Boolean).join('. ')]);
+    return respondibles.filter(x => r.get(x.n) === 'corregir').map(x => [c.label, x.aviso ? '' : x.quien, x.persona, x.conceptos.join(', '), [x.que, x.detalle].filter(Boolean).join('. ')]);
   });
   function paraCorregirHtml() {
     const xs = paraCorregir();
@@ -149,14 +151,13 @@ export function montarTablero(host, { controles: losControles, avisosDeArchivos,
 
   /** Qué compara el control, detrás del «?»: quien ya lo conoce no lo lee cada vez (D-231). */
   function montarAyuda(donde, c) {
-    const corte = c.id === 'm4p_netos' && /^[\d.,]+$/.test(c.results?.umbralPct || '') ? ` Marca a quien varía más del ${c.results.umbralPct} %.` : '';
-    renderHelpPopover(donde, { label: 'Qué compara', bodyHtml: `${c.mira ? `<p>${esc(c.mira + corte)}</p>` : ''}<button type="button" class="casos__link" data-guide="${esc(c.id)}">Ver la guía</button>` });
+    renderHelpPopover(donde, { label: 'Qué compara', bodyHtml: ayudaHtml(c.id, c.mira, c.notas) });
   }
 
   /** Las filas de cada pestaña de adentro, con lo respondido hasta ahora. */
   function gruposDe(c) {
     const { filas } = datosDe(c), r = respuestasDeFilas(c.resp.decisiones(), c.id, filas);
-    const casos = filas.filter(x => x.grupo === 'caso');
+    const casos = filas.filter(x => x.grupo === 'caso' && !x.aviso);
     const falta = casos.filter(x => !estaResuelta(r.get(x.n)));
     return { r, falta, resueltos: casos.filter(x => estaResuelta(r.get(x.n))), bien: filas.filter(x => x.grupo === 'bien'), aviso: filas.filter(x => x.grupo === 'aviso') };
   }
@@ -174,18 +175,15 @@ export function montarTablero(host, { controles: losControles, avisosDeArchivos,
   };
 
   function fraseDelControl(c) {
-    const { summary } = c, n = summary.unitsWithDiff || 0, total = summary.unitsTotal;
-    if (c.estado === 'sincontrolar' || total == null || total === 0) return summary.headline || '';
-    const { dudosos } = datosDe(c), bien = total - n - dudosos, generales = c.items.filter(i => i.tipo === 'aparte').length;
+    const { summary } = c, total = summary.unitsTotal, { dudosos, filas } = datosDe(c);
+    if (c.estado === 'sincontrolar' || total == null || (total === 0 && !generalesDe(c).length)) return summary.headline || '';
     // Si las pestañas de abajo ya cuentan a todos, no se dice dos veces.
     const porGrupo = Object.values(gruposDe(c)).filter(xs => Array.isArray(xs) && xs.length).map(xs => xs.length);
-    if (!generales && porGrupo.length > 1 && porGrupo.reduce((s, x) => s + x, 0) === total) return '';
-    const partes = [n && `${ent(n)} para mirar`, dudosos && `${ent(dudosos)} con un aviso o sin poder comparar`, bien && `${ent(bien)} que ${bien === 1 ? 'dio' : 'dieron'} bien`].filter(Boolean);
-    const como = n || dudosos ? partes.join(', ').replace(/, (?=[^,]*$)/, ' y ') : total === 1 ? 'dio bien' : `${c.unidad.fem ? 'todas' : 'todos'} dieron bien`;
+    if (porGrupo.length > 1 && porGrupo.reduce((s, x) => s + x, 0) === total) return '';
     // Con dos novedades, un legajo son dos renglones: sin decirlo, los números de las pestañas parecen no cerrar.
-    const varios = datosDe(c).filas.filter(x => x.grupo === 'bien').length > bien ? ` ${c.unidad.fem ? 'Una' : 'Un'} ${c.unidad.one} puede tener más de un renglón.` : '';
-    return `Se ${total === 1 ? 'miró' : 'miraron'} ${cuantos(c, total)}: ${como}.${varios}${
-      generales ? ` Además hay ${plural(generales, 'cosa', 'cosas')} para mirar que no ${generales === 1 ? 'es' : 'son'} de un ${c.unidad.one}.` : ''}`;
+    const bien = filas.filter(x => x.grupo === 'bien').length, varios = porGrupo.length < 2 && bien > total - (summary.unitsWithDiff || 0) - dudosos ? ` · ${ent(bien)} renglones` : '';
+    const frase = lineaDelControl(summary, c.unidad, [], dudosos);
+    return frase && frase + varios;
   }
 
   function filtrosHtml(c, xs, f) {
@@ -272,7 +270,8 @@ export function montarTablero(host, { controles: losControles, avisosDeArchivos,
     U.elegidas = new Set([...U.elegidas].filter(n => enLista.has(n)));
     const sinCuenta = c.estado === 'sincontrolar' || c.estado === 'nocompara', sinFilas = sinCuenta || !todas.length;
     const filtra = Object.entries(U.f).some(([k, v]) => v && !['orden', 'alReves'].includes(k));
-    const terminado = !g.falta.length && g.resueltos.length, conteo = fraseDelControl(c);
+    const { total, hechas } = cuenta(c), terminado = total > 0 && hechas === total, conteo = fraseDelControl(c);
+    const generales = sinCuenta ? [] : generalesDe(c);
     return `
       <div class="tablero__nav"><button type="button" class="btn btn--sm btn--ghost" data-k="volver" data-volver>← Todos los controles</button>
         ${prox ? `<button type="button" class="btn btn--sm btn--ghost" data-k="prox" data-abrir="${esc(prox.id)}">Siguiente: ${esc(prox.label)}</button>` : ''}</div>
@@ -281,7 +280,9 @@ export function montarTablero(host, { controles: losControles, avisosDeArchivos,
         ${totales ? `<dl class="tablero__totales">${totales.map(t => `<div><dt>${esc(t.label)}</dt><dd>${t.pct && t.valor > 0 ? '+' : ''}${formatAmount(t.valor)}${t.pct ? ` (${t.pct})` : ''}</dd></div>`).join('')}</dl>` : ''}</header>
       ${terminado ? `<p class="tablero__listo" role="status">Este control está resuelto. ${prox ? `<button type="button" class="btn btn--sm btn--primary" data-k="prox2" data-abrir="${esc(prox.id)}">Seguir con ${esc(prox.label)}</button>` : '<button type="button" class="btn btn--sm btn--primary" data-k="volver2" data-volver>Volver a todos los controles</button>'}</p>` : ''}
       ${U.ultima && !solo ? `<p class="tablero__ultima" role="status">${esc(U.ultima.texto)} <button type="button" class="casos__link" data-k="deshacer" data-deshacer>Deshacer</button></p>` : ''}
-      ${solo && (g.falta.length || g.resueltos.length) ? '<p class="tablero__aviso">La corrida está marcada como revisada. Para cambiar una respuesta, volvela a borrador.</p>' : ''}
+      ${solo && total ? '<p class="tablero__aviso">La corrida está marcada como revisada. Para cambiar una respuesta, volvela a borrador.</p>' : ''}
+      ${c.avisos.length ? `<ul class="avisos-lista">${c.avisos.map(t => `<li>${esc(t)}</li>`).join('')}</ul>` : ''}
+      ${generales.map(x => avisoHtml(x.aviso, { n: x.n, respuesta: g.r.get(x.n), soloLectura: solo })).join('')}
       ${sinFilas ? '' : `
         ${Object.keys(NOMBRES).filter(k => g[k].length).length > 1 ? `<div class="tablero__etapas" role="group" aria-label="Qué filas ver">${Object.entries(NOMBRES).filter(([k]) => g[k].length).map(([k, t]) => `<button type="button" class="casos__opcion" data-k="g-${k}" data-grupo="${k}" aria-pressed="${k === cual}">${t} <span>${ent(g[k].length)}</span></button>`).join('')}</div>` : ''}
         ${todas.length >= CON_FILTROS || filtra ? filtrosHtml(c, todas, U.f) : ''}
@@ -291,8 +292,6 @@ export function montarTablero(host, { controles: losControles, avisosDeArchivos,
       ${!sinCuenta && faltan && (cual === 'bien' || !g.bien.length) ? `<p class="tablero__pie">${sinFilas ? '' : `${g.bien.length ? `Otros ${cuantos(c, faltan)} también dieron bien` : `${May(cuantos(c, faltan))} ${faltan === 1 ? 'dio' : 'dieron'} bien`}. `}${
         P ? 'Es una corrida de antes: volvé a ejecutarla para ver la cuenta de cada uno.' : 'Este control guarda sólo lo que marca: no hay una cuenta de cada uno para abrir.'}</p>` : ''}
       <div class="tablero__mas">
-        ${c.avisos.length || c.notas.length ? `<details${sinCuenta ? ' open' : ''}><summary>${[c.avisos.length && plural(c.avisos.length, 'aviso', 'avisos'), c.notas.length && 'cómo se calculó'].filter(Boolean).map((t, i) => (i ? t : May(t))).join(' y ')}</summary>
-          <ul>${[...c.avisos, ...c.notas].map(t => `<li>${esc(t)}</li>`).join('')}</ul></details>` : ''}
         <p><button type="button" class="casos__link" data-k="detalle" data-detalle>${c.estado === 'nocompara' ? 'Abrir el reporte' : 'Ver en el Detalle'}</button></p>
       </div>`;
   }
@@ -329,7 +328,7 @@ export function montarTablero(host, { controles: losControles, avisosDeArchivos,
   async function responder(c, xs, opcion) {
     const U = deUno(c.id), claves = xs.map(x => x.claves), antes = c.resp.decisiones();
     U.elegidas = new Set([...U.elegidas].filter(n => !xs.some(x => x.n === n)));
-    const quien = xs.length === 1 ? `${xs[0].quien}${xs[0].persona ? ` ${xs[0].persona}` : ''}` : `${ent(xs.length)} filas`;
+    const quien = xs.length === 1 && xs[0].aviso ? xs[0].aviso.titulo : xs.length === 1 ? `${xs[0].quien}${xs[0].persona ? ` ${xs[0].persona}` : ''}` : `${ent(xs.length)} filas`;
     U.ultima = { claves: claves.flat(), antes, texto: opcion ? `${quien}: «${comoSeDice(opcion)}».` : `${quien}: sin resolver.` };
     if (!await c.resp.guardar(ds => conRespuestaDeFilas(ds, c.id, claves, opcion))) U.ultima = null;
     // Respondido todo lo filtrado, se vuelve a la lista entera para seguir con lo que queda.
@@ -407,5 +406,5 @@ export function montarTablero(host, { controles: losControles, avisosDeArchivos,
   raiz.addEventListener('toggle', (e) => { if (e.target.matches('.tablero__corregir')) E.corregirAbierto = e.target.open; }, true);
 
   pintar();
-  return { pintar, estado: () => ({ ...E }) };
+  return { pintar, abrir: ir, estado: () => ({ ...E }) };
 }

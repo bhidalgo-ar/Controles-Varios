@@ -47,6 +47,7 @@ test('los tres juntos: sale del color en el tablero, el inicio y el estado mensu
   const ficha = page.locator('.control-card[data-control-id="m4p_dotacion"]');
   await expect(ficha).toHaveClass(/control-card--tier-ok/);
   await ficha.locator('[data-ctrl-toggle]').click();
+  await ficha.getByText(/^Ver los \d+ legajos$/).click();
   await ficha.getByRole('button', { name: /^Aceptado por el liquidador/ }).click();
   await expect(ficha.locator('.casos__tabla')).toContainText('Aceptado por el liquidador el');
 

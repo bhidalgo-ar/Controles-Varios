@@ -2606,7 +2606,7 @@ function runM4pDotacionCalculo(_primaryRows, _tabRows, mapping) {
   notas.push(`Alta del mes = ingreso después del cierre de la liquidación del mes anterior (${cierreAnt || 'sin pagos el mes anterior: desde el día 1'}, la última fecha en que cobró más de la mitad de los legajos sin baja ese mes)`
     + (altasTardias.length ? `: ${altasTardias.length} alta${altasTardias.length === 1 ? '' : 's'} de fin del mes anterior.` : '.'));
   const conFila = new Set(filas.map(f => f.legajo));
-  const miradas = [...lAct].filter(l => !conFila.has(l)).sort().map(l => ({ legajo: l, dice: 'Sigue: se liquidó el mes anterior y este' }));
+  const miradas = [...lAct].filter(l => !conFila.has(l)).sort().map(l => ({ legajo: l, dice: 'Sigue' }));
   return {
     controlId: 'm4p_dotacion', period, mesAnterior: ant, filas, miradas, notas, parametrosCliente: [],
     cuenta: {
@@ -2904,8 +2904,9 @@ function runM4pVencimientosCalculo(_primaryRows, _tabRows, mapping) {
     if (filas.length > suyas) continue;
     // Qué fecha se miró: la del contrato si tiene fin; si no, la de la prueba (cargada, o calculada donde corresponde).
     const calculada = !fPrueba && alta && (tipo === 'indeterminado' || tipo === 'prueba' || tipo === null) ? fechaMasMeses(alta, MESES_PRUEBA) : null, prueba = fPrueba || calculada;
-    const deLaPrueba = prueba ? `La prueba ${prueba < ini ? 'terminó' : 'termina'} el ${prueba}${calculada ? ', calculado con el alta' : ''}` : '';
-    miradas.push({ legajo: l, fecha: fFin || prueba || '', dice: `${[fFin && `El contrato ${bajas.has(fFin) || fFin < ini ? 'terminó' : 'termina'} el ${fFin}`, deLaPrueba].filter(Boolean).join('. ') || 'Sin fecha de fin cargada'}${modal}` });
+    // La fecha está en su columna: se repite sólo la de la prueba de quien además tiene fin de contrato.
+    const deLaPrueba = prueba ? `Fin de prueba${fFin ? ` el ${prueba}` : ''}${calculada ? ', según el alta' : ''}` : '';
+    miradas.push({ legajo: l, fecha: fFin || prueba || '', dice: [fFin && 'Fin de contrato', deLaPrueba].filter(Boolean).join('. ') || 'Sin fecha de fin cargada' });
   }
 
   const notas = contexto(p);
@@ -3190,7 +3191,7 @@ function textoFueraDeLegajo(results) {
 }
 function insightsFueraDeLegajo(results) {
   const t = textoFueraDeLegajo(results);
-  return t ? [{ type: 'warning', label: t }] : [];
+  return t ? [{ type: 'warning', label: t, general: true }] : [];
 }
 
 /** 01: quien tuvo una baja en el mes y volvió a entrar puede traer una liquidación final adentro del neto, aunque no se marque. */
@@ -3574,6 +3575,9 @@ function renderM4p(results, container, contexto) {
     renderVerdict(container, { tone: 'ok', title: `${TITULOS[results.controlId]}: nada para revisar`, body: esc(['Ningún legajo quedó marcado.', ...(results.notasAceptadas || [])].join(' ')) });
     return;
   }
+  const lista = (panel) => (results.conceptosRecibo ? renderLegajosDeNetos(panel, results) : renderCasosTab(panel, results, contexto));
+  // Lo que decía la solapa «Resumen» ya está en la tarjeta y en las filas (D-233). Queda en Dotación, que tiene la cuenta de altas y bajas.
+  if (results.controlId !== 'm4p_dotacion') { lista(container); return; }
   renderResumenDetalle(container, {
     controlId: results.controlId,
     conDiferencias: results.conteos.alertas > 0 || !!results.fueraDeLegajo?.length,
@@ -3581,7 +3585,7 @@ function renderM4p(results, container, contexto) {
     resumen: (panel) => renderResumenTab(panel, results),
     // El id sigue siendo 'planilla': es a donde llevan los enlaces y lo que cada uno dejó elegido.
     extraTabs: [{ id: 'planilla', label: 'Legajos',
-      render: (panel) => (results.conceptosRecibo ? renderLegajosDeNetos(panel, results) : renderCasosTab(panel, results, contexto)) }],
+      render: lista }],
   });
 }
 

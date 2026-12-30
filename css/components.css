@@ -67,7 +67,7 @@
   justify-content: center;
   gap: var(--sp-2);
   padding: var(--sp-2) var(--sp-5);
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-full);
   font-weight: var(--fw-semibold);
   font-size: var(--text-base);
   /* Sin variante es un botón neutro: sin esto toma el gris del navegador, que en Oscuro sale blanco. */
@@ -300,108 +300,60 @@
 .control-card {
   margin-bottom: var(--sp-5);
   background: var(--color-surface);
-  border: var(--border);
-  border-left: 4px solid var(--color-border);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--shadow-sm);
+  border: 1px solid var(--line);
+  border-radius: 14px;
   overflow: hidden;
 }
-.control-card--success { border-left-color: var(--color-success); }
-.control-card--warning { border-left-color: var(--color-warning); }
-.control-card--danger  { border-left-color: var(--color-danger); }
-.control-card--info    { border-left-color: var(--color-primary); }
-
-/* Variante alineada al semáforo del hero (pantalla 1b) — ok/warn/error/info */
-.control-card--tier-ok    { border-left-color: var(--ok); }
-.control-card--tier-warn  { border-left-color: var(--warn); }
-.control-card--tier-error { border-left-color: var(--error); }
-.control-card--tier-unchecked { border-left-color: var(--neutral); border-left-style: dashed; }
-.control-card--tier-info  { border-left-color: var(--neutral); }
-
-.control-card > .control-card__summary {
-  cursor: pointer;
-  padding: var(--sp-4) var(--sp-5);
-  user-select: none;
-  transition: background var(--transition);
-}
-.control-card > .control-card__summary:hover { background: var(--color-bg-subtle); }
-.control-card > .control-card__summary:focus-visible {
-  outline: 3px solid var(--color-primary);
-  outline-offset: -3px;
-}
-
-.control-card__row {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-4);
-  flex-wrap: wrap;
-}
-.control-card__status {
-  font-size: var(--text-xl);
-  flex-shrink: 0;
-  line-height: 1;
-}
-.control-card__name {
-  margin: 0;
-  font-size: var(--text-lg);
-  color: var(--accion);
-  font-weight: var(--fw-bold);
-  flex-shrink: 0;
-}
-.control-card__headline {
-  color: var(--color-black);
-  font-size: var(--text-sm);
+.control-card__cabeza { display: flex; align-items: center; padding-right: var(--sp-4); }
+.control-card__cabeza:hover { background: var(--color-bg-subtle); }
+.control-card__summary {
   flex: 1;
-  min-width: 200px;
-}
-.control-card__expand {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-2);
-  color: var(--accion);
-  font-weight: var(--fw-semibold);
-  font-size: var(--text-sm);
-  white-space: nowrap;
-  padding: var(--sp-1) var(--sp-3);
-  border: 1px solid var(--accion);
-  border-radius: var(--radius-full);
-  margin-left: auto;
-}
-
-.control-card__insights {
-  display: flex;
-  gap: var(--sp-2);
-  flex-wrap: wrap;
-  padding: 0 var(--sp-5) var(--sp-3);
-}
-.control-card__avisos { flex-shrink: 0; }
-.control-card__insights .badge {
-  padding: var(--sp-1) var(--sp-3);
-  font-size: var(--text-sm);
-  /* En un celular el aviso largo baja de renglón en vez de cortarse. */
-  white-space: normal;
-  max-width: 100%;
-}
-
-/* Los criterios y las listas de conceptos de un control del paquete, plegados adentro de la tarjeta. */
-.control-card__notes {
-  padding: 0 var(--sp-5) var(--sp-3);
-  font-size: var(--text-sm);
-  color: var(--color-text-muted);
-}
-.control-card__notes > summary {
-  cursor: pointer;
-  color: var(--accion);
-  font-weight: var(--fw-semibold);
-  width: max-content;
-}
-.control-card__notes ul {
-  margin: var(--sp-2) 0 0;
-  padding-left: var(--sp-5);
+  min-width: 0;
   display: grid;
-  gap: var(--sp-2);
-  overflow-wrap: anywhere;
+  grid-template-columns: 12px minmax(0, 1fr) 10px;
+  gap: 2px var(--sp-3);
+  align-items: center;
+  padding: var(--sp-3) var(--sp-4);
+  cursor: pointer;
+  user-select: none;
 }
+.control-card__summary::after { content: ''; grid-area: 1 / 3 / span 2; width: 8px; height: 8px; border: solid var(--t2); border-width: 2px 2px 0 0; transform: rotate(45deg); }
+.control-card__summary[aria-expanded="true"]::after { transform: rotate(135deg); }
+.control-card__summary:focus-visible { outline: 2px solid var(--celeste-deeper); outline-offset: -2px; }
+.control-card__name { margin: 0; font-size: 13px; line-height: 1.4; font-weight: var(--fw-bold); color: var(--ink); }
+.control-card__headline { grid-column: 2; font-size: 13px; line-height: 1.5; color: var(--t2); font-variant-numeric: tabular-nums; }
+@media (min-width: 900px) {
+  .control-card__summary { grid-template-columns: 12px minmax(0, 2fr) minmax(0, 3fr) 10px; }
+  .control-card__summary::after { grid-area: 1 / 4; }
+  .control-card__headline { grid-column: 3; }
+}
+.control-card__generales, .control-card__lista { padding: 0 var(--sp-5); }
+.control-card__lista { margin: 0; padding-block: var(--sp-3); border-top: 1px solid var(--line-soft); font-size: 13px; }
+.control-card__lista > summary { padding: var(--sp-1) 0; font-weight: var(--fw-bold); color: var(--accion); cursor: pointer; }
+.control-card__lista > .control-card__detail { padding: var(--sp-3) 0 0; border: 0; background: none; }
+.control-card .avisos-lista { margin: 0; padding: 0 var(--sp-5) var(--sp-4); }
+
+/* Lo que un control marcó y no es de un legajo (js/ui/avisosDelControl.js, D-233) */
+.aviso-general { max-width: 720px; padding: var(--sp-4) 0; font-size: 13px; line-height: 1.5; color: var(--ink); }
+.aviso-general + .aviso-general { border-top: 1px solid var(--line-soft); }
+.aviso-general h4 { margin: 0; color: var(--ink); font-size: 13px; font-weight: var(--fw-bold); }
+.aviso-general p { margin: var(--sp-2) 0 0; }
+.aviso-general details { margin-top: var(--sp-2); color: var(--t2); }
+.aviso-general summary { width: max-content; color: var(--accion); font-weight: var(--fw-semibold); cursor: pointer; }
+.aviso-general__tabla { width: auto; min-width: min(100%, 360px); margin-top: var(--sp-2); border-collapse: collapse; }
+.aviso-general .aviso-general__tabla + p { margin-top: var(--sp-3); }
+.aviso-general__tabla :is(th, td) { padding: 6px var(--sp-6) 6px 0; border-bottom: 1px solid var(--line-soft); text-align: left; overflow-wrap: anywhere; }
+.aviso-general__tabla th { font-size: 12px; font-weight: var(--fw-semibold); color: var(--t2); }
+.aviso-general__tabla .num { padding-right: 0; text-align: right; font-variant-numeric: tabular-nums; }
+.aviso-general .aviso-general__botones, .aviso-general .aviso-general__dada { display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2); margin-top: var(--sp-3); }
+
+/* Lo que falta o no se pudo mirar: siempre a la vista, sin caja. */
+.avisos-lista { display: grid; gap: var(--sp-2); max-width: 900px; margin: var(--sp-4) 0 0; padding: 0; list-style: none; font-size: 13px; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
+.avisos-lista li { position: relative; padding-left: 20px; }
+.avisos-lista li::before { content: '\25B2'; position: absolute; left: 0; font-size: 12px; color: var(--warn-tx); }
+.avisos-lista .avisos-lista__success::before { content: '\2713'; color: var(--ok-tx); }
+.avisos-lista .avisos-lista__danger::before { content: '\2715'; color: var(--error-tx); }
+.avisos-lista .avisos-lista__info::before { content: '\2013'; color: var(--t2); }
 
 .control-card__detail {
   padding: var(--sp-5);
@@ -819,6 +771,9 @@
   font-size: var(--text-base);
   color: var(--accion);
 }
+.help-popover__body .ayuda-notas { margin-top: var(--sp-3); }
+.help-popover__body .ayuda-notas summary { color: var(--accion); font-weight: var(--fw-semibold); cursor: pointer; }
+.help-popover__body .ayuda-notas ul { display: grid; gap: var(--sp-2); max-height: 40vh; margin: var(--sp-2) 0 0; padding-left: var(--sp-4); overflow: auto; overflow-wrap: anywhere; }
 .help-popover__body { font-size: var(--text-sm); color: var(--color-text, var(--color-black)); }
 .help-popover__steps {
   margin: 0;
@@ -1793,7 +1748,7 @@ a.anio__celda:focus-visible { outline: 2px solid var(--celeste); outline-offset:
 /* Título de paso del wizard: ink, no celeste — el celeste queda para la
    acción primaria y los labels de sección (ver el handoff del rediseño). */
 .wizard-step-title {
-  margin: 0 0 var(--sp-1); font-family: var(--font-tool);
+  margin: 0 0 var(--sp-3); font-family: var(--font-tool);
   font-size: 20px; font-weight: 800; color: var(--ink); letter-spacing: -0.01em;
 }
 

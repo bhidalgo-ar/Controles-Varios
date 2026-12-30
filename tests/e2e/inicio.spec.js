@@ -90,7 +90,7 @@ test('un mes que no comparó todo no dice que está dentro del umbral y nada má
   await page.reload();
   await expect(fila(page, 'Banfield').locator('.home-table__status')).toContainText('1 control sin comparar');
   await expect(fila(page, 'Banfield').locator('.home-mes').last()).toHaveAttribute('title', /no se pudo comparar todo/);
-  await expect(page.locator('.home-leyenda')).toContainText('no se pudo comparar todo');
+  await expect(page.locator('.home-leyenda')).toContainText('pocas diferencias o avisos');
 });
 
 test('el buscador encuentra con o sin acento', async ({ page }) => {

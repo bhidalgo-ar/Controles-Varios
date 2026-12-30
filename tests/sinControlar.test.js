@@ -76,13 +76,12 @@ const rojo = (id, label) => mk(id, label, { status: 'warning', unit: 'legajo', u
   assert('no lo cuenta entre los rojos', !hero.html.includes('en rojo'));
   assert('no lo cuenta como verde: son 2 bloques verdes, no 3', (hero.html.match(/rsm-strip__block--ok/g) ?? []).length === 2 && !hero.html.includes('3 en verde'));
   assert('la tira lo dibuja con su propio bloque', hero.html.includes('rsm-strip__block--unchecked'));
-  assert('la tarjeta dice que no cuenta como aprobado', hero.html.includes('No cuenta como aprobado'));
-  assert('el subtítulo no lo vende como aprobado', hero.html.includes('no cuenta como aprobado'));
+  assert('el subtítulo no lo vende como aprobado', hero.html.includes('1 sin controlar') && !hero.html.includes('Listo para liberar'));
 }
 {
   const hero = buildHeroHtml([rojo('a', 'Netos'), mk('c', 'Acreditación bancaria', noCorrio)], [], 2);
   assert('un rojo y un sin controlar: manda el rojo', hero.overallTier === 'error' && hero.html.includes('No liberar'));
-  assert('el titular cuenta 1 rojo y 1 sin controlar por separado', hero.html.includes('1 control en rojo') && hero.html.includes('1 sin controlar'));
+  assert('el titular cuenta 1 rojo y 1 sin controlar por separado', hero.html.includes('1 en rojo, frena el cierre') && hero.html.includes('1 sin controlar'));
 }
 {
   const hero = buildHeroHtml([mk('c', 'Acreditación bancaria', noCorrio)], [], 2);

@@ -937,7 +937,7 @@ function aplicarVersiones(plan, period) {
       + `está en las dos, vale la de la más nueva y la otra no se cuenta: ${plural(xs.length, 'novedad', 'novedades')} de ${z.nombre} quedaron reemplazadas: ${xs.slice(0, 10).join('; ')}${xs.length > 10 ? ` y ${xs.length - 10} más` : ''}.`);
   }
   for (const { valen, n } of empates.values()) {
-    plan.avisos.push({ clave: `planilla-versiones-${valen.join('-')}`,
+    plan.avisos.push({ clave: `planilla-versiones-${valen.join('-')}`, titulo: `Planillas repetidas: ${valen.map(i => plan.archivos[i].nombre).join(' y ')}`, hacer: 'Se sumaron las dos. Fijate cuál vale.',
       texto: `${valen.map(i => plan.archivos[i].nombre).join(' y ')} traen ${plural(n, 'novedad repetida', 'novedades repetidas')} (mismo legajo, concepto y mes) y no se pudo saber cuál es la versión más nueva: `
         + 'tienen el mismo número de versión en el nombre y ninguna, o las dos, están en una carpeta MODIF. Se sumaron las dos; revisar cuál vale.' });
   }
@@ -963,6 +963,37 @@ function hojasSinLeer(wb, formato) {
     else sinTabla.push(hoja);
   });
   return { conTabla, sinTabla };
+}
+
+/** Lo que se lee en pantalla de cada aviso: qué quedó afuera, dónde está y qué hacer. */
+const columnaSuelta = (hoja, columna, n) => ({ titulo: 'Columnas de la planilla sin concepto de Meta4', hacer: 'Si traen novedades, controlalas a mano.',
+  tabla: { columnas: ['Hoja', 'Columna', 'Celdas'], filas: [[hoja, String(columna).slice(0, 50), n]] } });
+const legajoIlegible = (filas) => ({ titulo: 'Filas de la planilla con un legajo que no se pudo leer', hacer: 'Corregí el legajo en la planilla y volvé a subirla.',
+  tabla: { columnas: ['Hoja', 'Fila', 'Dice'], filas } });
+
+/**
+ * Los avisos de lectura como hallazgos de la corrida: uno por cosa que pasó, con todos sus renglones juntos.
+ * @returns {{ texto: string, titulo: string, hacer: string, tabla?: object }[]} `texto` es el de `fueraDeLegajo`: nombra
+ *   la hoja o el archivo, y no lo que la planilla dice de una persona
+ */
+function avisosDeLectura(avisos) {
+  const por = new Map();
+  for (const { texto, titulo = texto, hacer = '', tabla } of avisos) {
+    const k = `${titulo}|${hacer}|${tabla?.columnas}`, ya = por.get(k);
+    if (ya?.tabla) ya.tabla.filas.push(...tabla.filas);
+    else if (!ya) por.set(k, { titulo, hacer, ...(tabla ? { tabla: { columnas: tabla.columnas, filas: [...tabla.filas] } } : {}) });
+  }
+  return [...por.values()].map(a => {
+    const deHoja = a.tabla?.columnas.indexOf('Hoja') ?? -1, conFilas = a.tabla?.columnas.join() === 'Hoja,Filas' && a.tabla.filas.every(x => typeof x[1] === 'number');
+    const donde = deHoja < 0 ? [] : [...new Set(a.tabla.filas.map(x => (conFilas ? `${x[0]} (${plural(x[1], 'fila', 'filas')})` : x[deHoja])))];
+    return { ...a, texto: `${a.titulo}${donde.length ? `: ${donde.join(', ')}` : ''}` };
+  });
+}
+/** Suma los avisos de lectura a `fueraDeLegajo` y devuelve cómo se muestra cada uno. */
+function sumarAvisosDeLectura(plan, fueraDeLegajo, hacer) {
+  const xs = avisosDeLectura(plan.avisos);
+  fueraDeLegajo.push(...xs.map(a => a.texto));
+  return Object.fromEntries(xs.map(({ texto, ...a }) => [texto, { ...a, ...(hacer ? { hacer } : {}) }]));
 }
 
 const mismosBytes = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -995,8 +1026,8 @@ export function leerPlanillas(archivos, clientCode, period = null, { criterios: 
   for (const arch of archivos || []) {
     const nombre = String(arch?.nombre ?? arch?.name ?? '');
     const bytes = arch?.bytes instanceof Uint8Array ? arch.bytes : (arch?.bytes ? new Uint8Array(arch.bytes) : null);
-    const aviso = (sufijo, txt) => plan.avisos.push({ clave: `planilla-${nombre}${sufijo}`, texto: txt });
-    const noSeLeyo = (txt) => { plan.sinLeer.push(nombre || 'sin nombre'); aviso('', txt); };
+    const aviso = (sufijo, txt, corto) => plan.avisos.push({ clave: `planilla-${nombre}${sufijo}`, texto: txt, ...corto });
+    const noSeLeyo = (txt) => { plan.sinLeer.push(nombre || 'sin nombre'); aviso('', txt, { titulo: `Planilla sin leer: ${nombre || 'archivo sin nombre'}`, hacer: 'Fijate que sea la planilla del cliente y volvé a subirla.' }); };
     if (!bytes || !bytes.length) { noSeLeyo(`${nombre || 'Un archivo'}: llegó vacío o no se pudo abrir. No se leyó.`); continue; }
     if (vistos.some(b => mismosBytes(b, bytes))) { plan.notas.push(`${nombre} es copia de otra planilla ya leída: no se suma dos veces.`); continue; }
     vistos.push(bytes);
@@ -1024,7 +1055,7 @@ export function leerPlanillas(archivos, clientCode, period = null, { criterios: 
         const hs = hojasDe(wb, hd.hoja);
         if (hs.length !== 1) {                         // sólo puede faltar (o estar repetida) una hoja opcional
           const nombreHoja = hojaEnCriollo(hd.hoja);
-          if (hs.length) avisosHoja.push(`${nombre}: ${hs.map(x => `"${x}"`).join(' y ')} pueden ser la hoja de ${nombreHoja}. No se leyó ninguna: dejá una sola y volvé a subir la planilla.`);
+          if (hs.length) avisosHoja.push([{ titulo: `Hojas repetidas de ${nombreHoja}: ${hs.join(' y ')}`, hacer: 'Dejá una sola y volvé a subir la planilla.' }, `${nombre}: ${hs.map(x => `"${x}"`).join(' y ')} pueden ser la hoja de ${nombreHoja}. No se leyó ninguna: dejá una sola y volvé a subir la planilla.`]);
           else noEstan.push(nombreHoja);
           continue;
         }
@@ -1049,7 +1080,7 @@ export function leerPlanillas(archivos, clientCode, period = null, { criterios: 
           leidas.push(d);
         } catch (e) {
           if (!(e instanceof NoReconozco) || !hd.opcional) throw e;
-          avisosHoja.push(`${nombre}, hoja "${hoja}": no se reconoce (${e.message}). Esa hoja no se leyó.`);
+          avisosHoja.push([{ titulo: `Hoja sin leer: ${hoja}`, hacer: 'Controlá sus novedades a mano.' }, `${nombre}, hoja "${hoja}": no se reconoce (${e.message}). Esa hoja no se leyó.`]);
         }
       }
     } catch (e) {
@@ -1057,17 +1088,20 @@ export function leerPlanillas(archivos, clientCode, period = null, { criterios: 
       else noSeLeyo(`${nombre}: el formato "${elegido.nombre}" está incompleto o mal escrito (${corto(e?.message, 120)}). No se leyó.`);
       continue;
     }
-    for (const x of new Set(avisosHoja)) aviso(`-hoja-${x}`, x);
+    for (const [x, corto] of new Map(avisosHoja.map(([c, x]) => [x, c]))) aviso(`-hoja-${x}`, x, corto);
     // Hojas que ningún patrón del formato tomó: si traen una tabla puede ser una hoja de novedades con otro nombre.
     const { conTabla, sinTabla } = hojasSinLeer(wb, elegido);
     if (conTabla.length) {
       const una = conTabla.length === 1, faltan = [...new Set(noEstan)];
       aviso('-hojas-sin-leer', `${nombre}: ${una ? 'la hoja' : 'las hojas'} ${conTabla.map(x => `"${x.hoja}" (${plural(x.filas, 'fila', 'filas')} con datos${x.oculta ? ', está oculta' : ''})`).join(', ')} `
         + `no se ${una ? 'leyó' : 'leyeron'}: el formato de la planilla no ${una ? 'la contempla' : 'las contempla'}. ${una ? 'Si trae' : 'Si traen'} novedades, no se compararon`
-        + `${faltan.length ? `. En esta planilla no está la hoja ${faltan.map(x => `"${x}"`).join(' ni ')}: si es ${una ? 'ésta' : 'una de éstas'} con otro nombre, ponele ese y volvé a subirla` : ''}.`);
+        + `${faltan.length ? `. En esta planilla no está la hoja ${faltan.map(x => `"${x}"`).join(' ni ')}: si es ${una ? 'ésta' : 'una de éstas'} con otro nombre, ponele ese y volvé a subirla` : ''}.`, {
+        titulo: `${plural(conTabla.length, 'hoja', 'hojas')} de la planilla sin leer`,
+        hacer: `${una ? 'Si trae novedades, controlala' : 'Si traen novedades, controlalas'} a mano.${faltan.length ? ` Falta la hoja ${faltan.join(' y ')}: si es ${una ? 'ésta' : 'una de éstas'}, ponele ese nombre y volvé a subir la planilla.` : ''}`,
+        tabla: { columnas: ['Hoja', 'Filas'], filas: conTabla.map(x => [`${x.hoja}${x.oculta ? ' (oculta)' : ''}`, x.filas]) } });
     }
     for (const { choques, donde } of eqs.values()) {
-      if (choques.size) aviso('-equivalencia', `${nombre}, ${donde}: ${plural(choques.size, 'número de empleado tiene', 'números de empleado tienen')} dos legajos de Meta4 distintos anotados (${[...choques].sort(porLegajo).join(', ')}); se tomó el último.`);
+      if (choques.size) aviso('-equivalencia', `${nombre}, ${donde}: ${plural(choques.size, 'número de empleado tiene', 'números de empleado tienen')} dos legajos de Meta4 distintos anotados (${[...choques].sort(porLegajo).join(', ')}); se tomó el último.`, { titulo: `${plural(choques.size, 'número de empleado', 'números de empleado')} con dos legajos de Meta4`, hacer: `Se tomó el último. Fijate cuál vale: ${lista([...choques].sort(porLegajo), 10)}.` });
     }
     // todo el libro, hoja por hoja (también las que no se leen como datos y las
     // ocultas), para poder buscar después un pedido escrito en texto libre
@@ -1084,9 +1118,9 @@ export function leerPlanillas(archivos, clientCode, period = null, { criterios: 
       const esperado = mesTxt(periodo), okMes = [];
       meses.forEach(({ de, leido, meses: ms }, n) => {
         if (!ms.length) {
-          aviso(`-mes-${n}`, `${nombre}: no se pudo leer de qué mes es la planilla. El formato dice que el mes está en ${de} y ahí ${leido ? `dice "${leido}"` : 'no hay nada'}. No se pudo comprobar que sea de ${esperado}.`);
+          aviso(`-mes-${n}`, `${nombre}: no se pudo leer de qué mes es la planilla. El formato dice que el mes está en ${de} y ahí ${leido ? `dice "${leido}"` : 'no hay nada'}. No se pudo comprobar que sea de ${esperado}.`, { titulo: 'No se sabe de qué mes es la planilla', hacer: `Fijate que sea la de ${esperado}.` });
         } else if (ms.length > 1 || ms[0][1] !== periodo[1] || (ms[0][0] !== null && ms[0][0] !== periodo[0])) {
-          aviso(`-mes-${n}`, `${nombre}: la planilla dice que es de ${ms.map(mesTxt).join(' y ')} (${de}: "${leido}") y la corrida es de ${esperado}. Revisar que sea la planilla del mes: se comparó igual contra lo cargado en ${esperado}.`);
+          aviso(`-mes-${n}`, `${nombre}: la planilla dice que es de ${ms.map(mesTxt).join(' y ')} (${de}: "${leido}") y la corrida es de ${esperado}. Revisar que sea la planilla del mes: se comparó igual contra lo cargado en ${esperado}.`, { titulo: `La planilla dice ${ms.map(mesTxt).join(' y ')}`, hacer: `Fijate que sea la de ${esperado}.` });
         } else okMes.push(`${mesTxt(ms[0])} (${de})`);
       });
       if (okMes.length) notaMes = `; mes de la planilla: ${okMes.join(', ')}`;
@@ -1114,7 +1148,8 @@ export function leerPlanillas(archivos, clientCode, period = null, { criterios: 
         plan.tiposCambio.push({ ...t, archivo: nombre, hoja: d.hoja });
         if (t.valor === null) {
           aviso(`-${d.hoja}-tipo-de-cambio`, `${nombre}, hoja "${d.hoja}": no se pudo leer el tipo de cambio de ${t.donde} (${t.motivo}). Las columnas en dólares no se compararon: `
-            + `${t.columnas.map(x => `${x.letra} "${x.titulo}" (concepto ${x.concepto})`).join('; ')}; tienen ${plural(t.celdas, 'celda', 'celdas')} con dato. [FALTA: el tipo de cambio en esa celda de la planilla]`);
+            + `${t.columnas.map(x => `${x.letra} "${x.titulo}" (concepto ${x.concepto})`).join('; ')}; tienen ${plural(t.celdas, 'celda', 'celdas')} con dato. [FALTA: el tipo de cambio en esa celda de la planilla]`, { titulo: 'Columnas en dólares sin comparar', hacer: `Falta el tipo de cambio en ${t.donde}. Completalo y volvé a subir la planilla.`,
+              tabla: { columnas: ['Hoja', 'Columna'], filas: t.columnas.map(x => [d.hoja, x.titulo || x.letra]) } });
         }
       }
       for (const x of d.informativasNota) plan.informativasNota.push({ archivo: nombre, hoja: d.hoja, ...x });
@@ -1134,28 +1169,31 @@ export function leerPlanillas(archivos, clientCode, period = null, { criterios: 
         + (d.sinLegajo.length ? `, filas con números y sin legajo que no se leen (totales sin rótulo o notas): ${lista(d.sinLegajo, 12)}` : ''));
       if (d.debajoNo.length) plan.debajoNoLeidas = (plan.debajoNoLeidas || 0) + d.debajoNo.length;
       for (const [lt, fs] of [...d.raros].sort((a, b) => a[0].localeCompare(b[0]))) {
-        aviso(`-${d.hoja}-${lt}`, `${nombre}, hoja "${d.hoja}", columna ${lt}: ${plural(fs.length, 'celda que no se pudo', 'celdas que no se pudieron')} leer (vacías o con un texto que el formato no contempla), filas ${lista(fs, 10)}. Esas novedades no se compararon.`);
+        aviso(`-${d.hoja}-${lt}`, `${nombre}, hoja "${d.hoja}", columna ${lt}: ${plural(fs.length, 'celda que no se pudo', 'celdas que no se pudieron')} leer (vacías o con un texto que el formato no contempla), filas ${lista(fs, 10)}. Esas novedades no se compararon.`,
+          { titulo: 'Celdas de la planilla sin leer', hacer: 'Corregilas en la planilla y volvé a subirla, o controlalas a mano.', tabla: { columnas: ['Hoja', 'Columna', 'Filas'], filas: [[d.hoja, lt, lista(fs, 10)]] } });
       }
       if (d.sinEquiv.size) {
         aviso(`-${d.hoja}-sin-legajo`, `${nombre}, hoja "${d.hoja}": ${plural(d.sinEquiv.size, 'número de empleado del cliente', 'números de empleado del cliente')} con novedades y sin legajo de Meta4 en la tabla de equivalencia `
-          + `(${[...d.sinEquiv].sort((a, b) => a[1] - b[1]).map(([k, v]) => `${k} en la fila ${v}`).join(', ')}). [FALTA: el legajo de Meta4 de esos empleados]`);
+          + `(${[...d.sinEquiv].sort((a, b) => a[1] - b[1]).map(([k, v]) => `${k} en la fila ${v}`).join(', ')}). [FALTA: el legajo de Meta4 de esos empleados]`,
+          { titulo: 'Empleados de la planilla sin legajo de Meta4', hacer: 'Agregalos a la tabla de equivalencia y volvé a subir la planilla.', tabla: { columnas: ['Empleado', 'Hoja', 'Fila'], filas: [...d.sinEquiv].sort((a, b) => a[1] - b[1]).map(([k, v]) => [k, d.hoja, v]) } });
       }
       if (d.sinLegajoNovedad.length) {
         const n = d.sinLegajoNovedad.length;
         aviso(`-${d.hoja}-novedad-sin-legajo`, `${nombre}, hoja "${d.hoja}": ${plural(n, 'fila trae una novedad y tiene', 'filas traen una novedad y tienen')} el legajo vacío (${n === 1 ? 'fila' : 'filas'} ${lista(d.sinLegajoNovedad, 15)}). `
-          + `${n === 1 ? 'Esa novedad no se comparó' : 'Esas novedades no se compararon'}: completá el legajo en la planilla y volvé a subirla.`);
+          + `${n === 1 ? 'Esa novedad no se comparó' : 'Esas novedades no se compararon'}: completá el legajo en la planilla y volvé a subirla.`,
+          { titulo: 'Novedades sin legajo', hacer: 'Completá el legajo en la planilla y volvé a subirla.', tabla: { columnas: ['Hoja', 'Filas'], filas: [[d.hoja, lista(d.sinLegajoNovedad, 15)]] } });
       }
       for (const { letra: lt, titulo, n } of d.sinConcepto) {
         plan.sinConcepto.push({ archivo: nombre, hoja: d.hoja, letra: lt, titulo, n });
-        if (n && titulo === null) aviso(`-${d.hoja}-${lt}-sin-concepto`, `${nombre}, hoja "${d.hoja}": la columna ${lt} no tiene título ni concepto de Meta4 y tiene ${plural(n, 'celda', 'celdas')} con número en filas de datos: no se comparó.`);
-        else if (n) aviso(`-${d.hoja}-${lt}-sin-concepto`, `${nombre}, hoja "${d.hoja}": la columna ${lt} ("${titulo.slice(0, 50)}") tiene ${plural(n, 'celda', 'celdas')} con dato y no tiene concepto de Meta4: no se comparó.`);
+        if (n && titulo === null) aviso(`-${d.hoja}-${lt}-sin-concepto`, `${nombre}, hoja "${d.hoja}": la columna ${lt} no tiene título ni concepto de Meta4 y tiene ${plural(n, 'celda', 'celdas')} con número en filas de datos: no se comparó.`, columnaSuelta(d.hoja, lt, n));
+        else if (n) aviso(`-${d.hoja}-${lt}-sin-concepto`, `${nombre}, hoja "${d.hoja}": la columna ${lt} ("${titulo.slice(0, 50)}") tiene ${plural(n, 'celda', 'celdas')} con dato y no tiene concepto de Meta4: no se comparó.`, columnaSuelta(d.hoja, titulo, n));
       }
       // fila con novedades y un legajo que no se entiende ("39 (baja)"): una por aviso, hasta 10 por hoja
       for (const [fila, txt] of d.ilegibles.slice(0, 10)) {
-        aviso(`-${d.hoja}-fila-${fila}-legajo`, `${nombre}: la fila ${fila} de la hoja "${d.hoja}" tiene novedades y no se pudo leer el legajo: "${txt.slice(0, 40)}". Esas novedades no se compararon.`);
+        aviso(`-${d.hoja}-fila-${fila}-legajo`, `${nombre}: la fila ${fila} de la hoja "${d.hoja}" tiene novedades y no se pudo leer el legajo: "${txt.slice(0, 40)}". Esas novedades no se compararon.`, legajoIlegible([[d.hoja, fila, txt.slice(0, 40)]]));
       }
       if (d.ilegibles.length > 10) {
-        aviso(`-${d.hoja}-mas-legajos`, `${nombre}, hoja "${d.hoja}": otras ${d.ilegibles.length - 10} filas con novedades y un legajo que no se pudo leer (filas ${lista(d.ilegibles.slice(10).map(x => x[0]), 15)}). Esas novedades no se compararon.`);
+        aviso(`-${d.hoja}-mas-legajos`, `${nombre}, hoja "${d.hoja}": otras ${d.ilegibles.length - 10} filas con novedades y un legajo que no se pudo leer (filas ${lista(d.ilegibles.slice(10).map(x => x[0]), 15)}). Esas novedades no se compararon.`, legajoIlegible(d.ilegibles.slice(10).map(([fila, txt]) => [d.hoja, fila, txt.slice(0, 40)])));
       }
     }
     const dondeEq = [...eqs.values()].map(e => `legajo de Meta4 tomado de la ${e.donde} (${plural(e.mapa.size, 'equivalencia', 'equivalencias')})`).join('; ');
@@ -1557,8 +1595,8 @@ export function calcularPlanilla10(p, period, ctx, archivos) {
   }
   if (st.mixtos.size) fueraDeLegajo.push(`${plural(st.mixtos.size, 'concepto marcado', 'conceptos marcados')} como ausencia en una hoja de la planilla y sin marcar en otra (a revisar)`);
   // lo que no se pudo leer o no se reconoce sale como aviso: no se completa con nada
-  for (const a of plan.avisos) filas.push(filaAviso('Planilla del cliente', a.texto));
-  if (plan.avisos.length) fueraDeLegajo.push(`${plural(plan.avisos.length, 'aviso', 'avisos')} de lectura de la planilla (lo que no se pudo leer no se comparó)`);
+  for (const a of plan.avisos) filas.push({ ...filaAviso('Planilla del cliente', a.texto), general: true });
+  const detalleFuera = sumarAvisosDeLectura(plan, fueraDeLegajo);
   if (plan.debajoNoLeidas) fueraDeLegajo.push(`${plural(plan.debajoNoLeidas, 'fila', 'filas')} con novedades debajo del total de la planilla que no se leyeron`);
   avisoSinEmpresa(st, filas, fueraDeLegajo);
 
@@ -1624,7 +1662,7 @@ export function calcularPlanilla10(p, period, ctx, archivos) {
   const sinComparables = st.comparados.size === 0 && !sinNovedades;
   if (sinComparables) notas.unshift('Ningún legajo de la planilla se pudo comparar contra lo cargado en Meta4: el control no dice nada sobre el mes.');
   return {
-    controlId: ID_10, period, filas, notas, fueraDeLegajo, sinComparables,
+    controlId: ID_10, period, filas, notas, fueraDeLegajo, detalleFuera, sinComparables,
     ...(sinNovedades ? { sinDato: 'la planilla de este mes no trae novedades de las empresas de esta corrida: no aplica.' } : {}),
     parametrosCliente: parametrosUsados(plan, cargados, ['versiones', 'leer_debajo_del_total', 'ausencias_en_planilla_novedades', 'ausencias_incluyen_vacaciones', 'no_son_ausencia']),
     fichas: [
@@ -1721,11 +1759,9 @@ export function calcularPlanilla12(p, period, ctx, archivos) {
       + `y la tabla de ausentismos ${tabla.length ? `tiene para el legajo en el mes ${tabla.map(a => `${a[0]} a ${a[1] || 'sin fin'}`).join('; ')}` : 'no tiene filas del legajo en el mes'}. Las fechas de la planilla no se pudieron confirmar.`);
   }
   const fueraDeLegajo = [];
-  // Los avisos de lectura se detallan en el control de la planilla de novedades; acá se cuentan, para que éste tampoco salga verde.
-  if (plan.avisos.length) {
-    filas.push(filaAviso('Planilla del cliente', `${plural(plan.avisos.length, 'aviso', 'avisos')} de lectura de la planilla: lo que no se pudo leer no se comparó. El detalle está en el control de la planilla de novedades.`));
-    fueraDeLegajo.push(`${plural(plan.avisos.length, 'aviso', 'avisos')} de lectura de la planilla (el detalle está en el control de la planilla de novedades)`);
-  }
+  // Los avisos de lectura son los del control de la planilla de novedades: acá salen igual, para que éste tampoco quede verde.
+  for (const a of plan.avisos) filas.push({ ...filaAviso('Planilla del cliente', a.texto), general: true });
+  const detalleFuera = sumarAvisosDeLectura(plan, fueraDeLegajo, 'Es el mismo aviso del control «Planilla de novedades del cliente contra lo cargado».');
   if (plan.debajoNoLeidas) fueraDeLegajo.push(`${plural(plan.debajoNoLeidas, 'fila', 'filas')} con novedades debajo del total de la planilla que no se leyeron`);
   avisoSinEmpresa(st, filas, fueraDeLegajo);
 
@@ -1769,7 +1805,7 @@ export function calcularPlanilla12(p, period, ctx, archivos) {
   const sinComparables = st.comparados.size === 0 && !sinAusencias;
   if (sinComparables) notas.unshift('Ninguna ausencia de la planilla se pudo comparar contra lo cargado en Meta4: el control no dice nada sobre el mes.');
   return {
-    controlId: ID_12, period, filas, notas, fueraDeLegajo, sinComparables,
+    controlId: ID_12, period, filas, notas, fueraDeLegajo, detalleFuera, sinComparables,
     ...(sinAusencias ? { sinDato: 'la planilla de este mes no trae ausencias: no aplica.' } : {}),
     parametrosCliente: parametrosUsados(plan, cargados, Object.keys(CRITERIOS_DEFAULT)),
     fichas: [

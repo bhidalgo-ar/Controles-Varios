@@ -67,7 +67,7 @@ assert('con un solo control que marca no hay cruce', matrizDeLegajos([ctrl('a', 
   assert('… o por su código, si no tiene nombre', motivoDe(c, '12')?.otros === 1);
   assert('un legajo no se empareja por el nombre', motivoDe({ ...c, summary: { unit: 'legajo' } }, 'administracion') === null);
 
-  const host = {};
+  const host = { querySelector: () => null };
   renderLegajosPorControl(host, matrizDeLegajos([ctrl('a', [['Banfield SA|7', 1]]), ctrl('b', [['Banfield SA|7', 1]])], 'legajo'),
     { unidad: { one: 'legajo', many: 'legajos' }, periodo: '', onDetalle: () => {} });
   assert('la clave con empresa se lee «7 · Banfield SA»', host.innerHTML.includes('>7 · Banfield SA<') && !host.innerHTML.includes('>Banfield SA|7<'));

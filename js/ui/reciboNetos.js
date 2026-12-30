@@ -53,7 +53,7 @@ export function reciboHtml(recibo) {
 }
 
 /** El párrafo del control, que explica cómo llegó a cada importe: para quien lo quiera, abajo de todo. */
-export const comoLoCalculoHtml = (obs) => (obs ? `<details class="liq__como"><summary>Cómo lo calculó el control</summary><p>${esc(obs)}</p></details>` : '');
+export const comoLoCalculoHtml = (obs) => (obs ? `<details class="liq__como"><summary>Cómo se calculó</summary><p>${esc(obs)}</p></details>` : '');
 
 /**
  * Los casos de la Variación de netos, uno abajo del otro: quién es, qué pasó y, al abrirlo, su liquidación. Con un solo

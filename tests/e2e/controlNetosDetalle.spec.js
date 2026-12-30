@@ -23,9 +23,9 @@ test('el Detalle abre en Fichas y la ficha muestra la cascada del residuo', asyn
   await expect(page.locator('.results-chip')).toHaveText([
     /Todos/, /Con diferencia/, /Dentro del margen/, /Al centavo/, /Sin comparar/,
   ]);
-  // Arranca filtrado en "Con diferencia": errores primero, y se dice por qué.
+  // Arranca filtrado en "Con diferencia": errores primero, y se dice cuántos se ven.
   await expect(page.locator('.results-chip--active')).toContainText('Con diferencia');
-  await expect(page.locator('.results-toolbar__hint')).toBeVisible();
+  await expect(page.locator('.results-kpi', { hasText: 'Viendo' }).first()).toBeVisible();
   // Lo que le pasa ADEMÁS al legajo no es un chip: es una marca, y va aparte.
   await expect(page.locator('.results-chips')).not.toContainText('fuera de escala');
   await expect(page.locator('select[aria-label="Filtrar por marca del legajo"]')).toBeVisible();

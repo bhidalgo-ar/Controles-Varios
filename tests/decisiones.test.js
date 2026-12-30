@@ -147,9 +147,9 @@ test('una respuesta para el control entero es una decisión por ítem, y no toca
 });
 
 test('el aviso largo se titula corto, y el corto queda como está', () => {
-  assert.equal(tituloCorto('SAC liquidado contra recalculado: nadie cobró SAC en el mes, ni un retroactivo de un semestre ya cerrado (se buscó en 3613 S.A.C. 1er. Semestre).', 'SAC liquidado contra recalculado'), 'Nadie cobró SAC en el mes…');
+  assert.equal(tituloCorto('SAC liquidado contra recalculado: nadie cobró SAC en el mes, ni un retroactivo de un semestre ya cerrado (se buscó en 3613 S.A.C. 1er. Semestre).', 'SAC liquidado contra recalculado'), 'Nadie cobró SAC en el mes');
   assert.equal(tituloCorto('2 archivos sin leer'), '2 archivos sin leer');
-  assert.equal(tituloCorto('Vales: 3 legajos con 1.234,56, y para su empresa Meta4 tiene cargado 1.300,00 desde octubre'), 'Vales: 3 legajos con 1.234,56…');
+  assert.equal(tituloCorto('Vales: 3 legajos con 1.234,56, y para su empresa Meta4 tiene cargado 1.300,00 desde octubre'), 'Vales: 3 legajos con 1.234,56');
 });
 
 console.log(`\n${n} tests OK`);

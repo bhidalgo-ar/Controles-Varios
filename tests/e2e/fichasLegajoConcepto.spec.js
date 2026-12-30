@@ -45,9 +45,9 @@ for (const p of PANTALLAS) {
     for (const [i, palabra] of CHIPS.entries()) {
       await expect(chips.nth(i)).toContainText(palabra);
     }
-    // Arranca en "Con diferencia" porque hay alguno, y la barra dice por qué.
+    // Arranca en "Con diferencia" porque hay alguno, y la barra dice cuántos se ven.
     await expect(page.locator('.results-chip--active')).toContainText('Con diferencia');
-    await expect(page.locator('.results-toolbar__hint')).toBeVisible();
+    await expect(page.locator('.results-kpi', { hasText: 'Viendo' }).first()).toBeVisible();
     await expect(page.locator('.ficha:visible')).toHaveCount(p.fichasConDif);
   });
 

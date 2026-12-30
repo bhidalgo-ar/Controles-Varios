@@ -103,7 +103,7 @@ assert('aportes, Ganancias y otros descuentos', ['jubilacion', 'ley 19032', 'ins
 {
   const casos = casosDe(res);
   const uno = casosConReciboHtml(casos.filter(c => c.id === '1000'), { visibles: 8 });
-  assert('con un solo legajo la liquidación viene abierta', /<details class="liq-caso" open>/.test(uno) && uno.includes('Neto a cobrar') && uno.includes('Cómo lo calculó el control'));
+  assert('con un solo legajo la liquidación viene abierta', /<details class="liq-caso" open>/.test(uno) && uno.includes('Neto a cobrar') && uno.includes('Cómo se calculó'));
   assert('con varios, cada uno se abre', !/ open>/.test(casosConReciboHtml(casos, { visibles: 99 })));
   assert('un legajo con dos motivos sale una vez', casosConReciboHtml(casos.filter(c => c.id === '1002'), { visibles: 8 }).split('class="liq-caso"').length === 2, casos.filter(c => c.id === '1002').length);
   const vieja = structuredClone(res); delete vieja.conceptosRecibo; vieja.filas.forEach(f => delete f.recibo);

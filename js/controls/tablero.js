@@ -9,7 +9,7 @@ import { toNum, formatAmount } from '../utils/currency.js';
 import { periodToLabel } from '../utils/dates.js';
 import { columnasDe, contraMesAnterior } from './meta4Paquete.js';
 import { columnasFiscal, esFiscal } from './meta4PaqueteFiscal.js';
-import { claveDeCaso, nombreDeClave, tituloCorto } from './decisiones.js';
+import { claveDeCaso, nombreDeClave } from './decisiones.js';
 import { difDeCaso, enCero } from './motivos.js';
 import { fechasLlanas } from './enCriollo.js';
 import { nominaDelControl } from './nomina.js';
@@ -88,9 +88,9 @@ export function filasDelControl({ controlId, label, results, summary, items }) {
   const cubiertas = new Set(filas.flatMap(x => x.claves));
   for (const i of items) {
     if (i.claves.every(k => cubiertas.has(k))) continue;
-    const corto = i.tipo === 'aparte' ? tituloCorto(i.titulo, label) : i.titulo;
+    const corto = i.aviso ? i.aviso.titulo : i.titulo;
     filas.push({ grupo: 'caso', quien: i.tipo === 'aparte' ? 'General' : i.quien || 'Todos', persona: '', que: corto, tipo: i.tipo === 'aparte' ? 'No es de un legajo' : corto,
-      detalle: '', hacer: corto.length < i.titulo.length - 1 ? i.titulo : '', conceptos: [], celdas: columnas.map(() => ''), claves: i.claves, peso: 0, casos: [] });
+      detalle: '', hacer: corto.length < i.titulo.length - 1 ? i.titulo : '', conceptos: [], celdas: columnas.map(() => ''), claves: i.claves, peso: 0, casos: [], ...(i.aviso ? { aviso: i.aviso } : {}) });
   }
   filas.forEach((x, n) => { x.n = n; });
   const de = (grupo) => new Set(filas.filter(x => x.grupo === grupo && (grupo !== 'aviso' || x.fila?.f.legajo || P?.esParametros)).map(x => `${x.quien}|${x.fila?.f.sociedad ?? ''}`));
@@ -109,7 +109,7 @@ function delPaquete(...args) {
 function leerPaquete(controlId, results, respondibles) {
   const cols = columnasDelPaquete(results), por = new Map(cols.map(c => [c.key, c]));
   // Las que el control miró y dieron bien van aparte en el resultado: no son parte de su planilla.
-  const P = prepararCasos({ ...results, filas: [...results.filas, ...(results.miradas || [])] }, cols, respondibles);
+  const P = prepararCasos({ ...results, filas: [...results.filas.filter(f => !f.general), ...(results.miradas || [])] }, cols, respondibles);
   const { cols: claves = [], bandas } = VER[controlId];
   const propias = claves.map(k => (typeof k === 'string' ? por.get(k) : k(results))).filter(Boolean);
   const texto = (c, f) => { const t = P.texto(c, f); return t === '—' ? '' : t; };
@@ -134,6 +134,9 @@ function leerPaquete(controlId, results, respondibles) {
     // Sin una diferencia que ordene, manda el importe de la última columna.
     const ultima = columnas[columnas.length - 1];
     if (!fila.peso && ultima?.num && ultima.label !== 'Diferencia' && !deNetos) fila.peso = Math.abs(toNum(fila.celdas[columnas.length - 1]) || 0);
+    // El porcentaje ya tiene su columna: en la fila va sólo la causa que propone el control.
+    const causa = controlId === 'm4p_ganancias_variaciones' && fila.grupo === 'caso' && /Puede ser porque (.+?)\. Confirmalo/.exec(fila.detalle)?.[1];
+    if (causa) Object.assign(fila, { que: '', detalle: `Causa posible: ${causa}` });
     if (recibo) {
       const resumen = resumenDeRecibo(f, recibo), dif = recibo.neto.dif;
       Object.assign(fila, { que: '', tipo: f.baja ? 'Egreso' : !f.netoAnt ? 'Sin neto el mes anterior' : dif > 0 ? 'Cobró más' : dif < 0 ? 'Cobró menos' : 'Cobró lo mismo', hacer: '',
@@ -180,6 +183,25 @@ function deLosMotivos(results, summary, items) {
   const bien = nomina.filter(k => !marcados.has(k)).map(k => ({ grupo: 'bien', quien: nombreDeClave(k), persona: nombres.get(k) || '', que: '', tipo: 'Dio bien', detalle: 'Dio bien', hacer: '', conceptos: [],
     celdas: columnas.map(() => ''), claves: [], peso: 0, casos: [] }));
   return { columnas, filas: [...filas, ...bien], P: null };
+}
+
+const minuscula = (s) => (/^.[a-záéíóúñ ]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);
+
+/**
+ * Un control en una línea: a cuántos marcó o cuántos dieron bien y, si encontró algo que no es de un legajo, qué es (D-233).
+ * Nunca «1 aviso» a secas: quien liquida necesita saber cuál. Con más de dos, van los dos primeros y cuántos quedan.
+ * @param {object} summary
+ * @param {{one:string, many:string}} unidad
+ * @param {string[]} avisos  los títulos de lo que no es de un legajo
+ * @param {number} [dudosos]  cuántos quedaron con un aviso o sin poder comparar
+ */
+export function lineaDelControl(summary, unidad, avisos = [], dudosos = 0) {
+  const total = summary.unitsTotal || 0, n = summary.unitsWithDiff || 0, bien = Math.max(0, total - n - dudosos);
+  const ent = (x) => x.toLocaleString('es-AR'), de = (x) => `${ent(x)} ${x === 1 ? unidad.one : unidad.many}`;
+  const partes = [n ? `${ent(n)} de ${de(total)}` : bien ? `${de(bien)} bien` : '',
+    dudosos && `${n || bien ? ent(dudosos) : de(dudosos)} sin comparar o con aviso`, ...avisos.slice(0, 2).map(minuscula),
+    avisos.length > 2 && `${ent(avisos.length - 2)} más`].filter(Boolean);
+  return partes.length ? partes[0].charAt(0).toUpperCase() + partes.join(' · ').slice(1) : '';
 }
 
 /**

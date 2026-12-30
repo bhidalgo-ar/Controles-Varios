@@ -95,9 +95,9 @@ const kpiValor = (html, label) => {
   const P = mk('m4p_parametros_vigencia', 'Parámetros con vigencia', 12, [], 'warn', { unit: 'parametro' });
   const hero = buildHeroHtml([A, P], [], UMBRAL);
   assert('el control de parámetros queda fuera de la cuenta de legajos y se nombra al lado',
-    hero.html.includes('Fuera de este número, porque no cuentan por legajo: Parámetros con vigencia.'));
+    hero.html.includes('Sin contar: Parámetros con vigencia.'));
   const solos = buildHeroHtml([A, conClaves('m4p_dotacion', 'Dotación', 100, [], 'ok')], [], UMBRAL);
-  assert('sin controles de otra unidad no hay aviso', !solos.html.includes('Fuera de este número'));
+  assert('sin controles de otra unidad no hay aviso', !solos.html.includes('Sin contar'));
 }
 
 // ── 4. Los summarize del paquete ─────────────────────────────────────────────

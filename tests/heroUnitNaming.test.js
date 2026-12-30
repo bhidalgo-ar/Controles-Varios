@@ -313,7 +313,7 @@ function mkCtrl(controlId, label, unit, unitsTotal, unitsWithDiff, tier, extra =
   const gtn = card(12, 'warn', { warnText: null, contextNote: '3 avisos para revisar',
     headline: 'GTN noviembre generado: el neto cierra con ER Net Paid en 0 de 12 empleados · 12 sin comparar (sin ER Net Paid).' });
   assert('ninguno se pudo comparar (GTN de GSMA): no dice que comparó',
-    gtn.includes('en 0 de 12 empleados') && !gtn.includes('sin diferencias') && gtn.includes('No sale en verde'));
+    gtn.includes('en 0 de 12 empleados') && !gtn.includes('sin diferencias'));
 
   const parcial = card(3, 'warn', { warnText: 'quedó algo sin comparar', headline: 'x', contextNote: 'nota' });
   assert('se comparó una parte: "en lo que se pudo comparar"', parcial.includes('3 legajos, sin diferencias en lo que se pudo comparar'));

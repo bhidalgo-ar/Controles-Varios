@@ -141,7 +141,7 @@ test('con SAC, el Paso 2 propone el tope del mes y no la suma, y la ficha dice l
   await expect(page.locator('[data-unidad="control_netos"]')).toContainText('sin diferencias');
   await page.getByRole('button', { name: /Ver resultados/ }).first().click();
   await page.getByRole('tab', { name: 'Detalle' }).click();
-  await page.getByText('Ver detalle').first().click();
+  await page.locator('[data-ctrl-toggle]').first().click();
   await page.locator('.tabs__tab', { hasText: 'Fichas' }).click();
   const ficha = page.locator('.netos-ficha').first();
   await ficha.locator('summary').first().click();

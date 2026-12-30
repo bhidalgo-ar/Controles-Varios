@@ -103,12 +103,12 @@ export async function renderChecklist(root, clientId) {
           </div></div>
           <p class="anio__leyenda">
             <span><i class="anio__celda anio__celda--ok"></i> Sin diferencias</span>
-            <span><i class="anio__celda anio__celda--warn"></i> Dentro del umbral, con avisos, o no se pudo comparar todo</span>
+            <span><i class="anio__celda anio__celda--warn"></i> Pocas diferencias o avisos</span>
             <span><i class="anio__celda anio__celda--error"></i> Con diferencias</span>
-            <span><i class="anio__celda anio__celda--unchecked"></i> Sin controlar, o sólo un reporte</span>
+            <span><i class="anio__celda anio__celda--unchecked"></i> Sin controlar</span>
             <span><i class="anio__celda anio__celda--borrador"></i> En borrador</span>
             <span>– Sin correr</span>
-            <span>El número es cuántos no cerraron. Tocá una celda para abrir esa corrida.</span>
+            <span>Número: cuántos no cerraron</span>
           </p>`}
         ${sinCorrer.length ? `
           <details class="resueltas"><summary>${sinCorrer.length === 1 ? 'Hay 1 control disponible que nunca se corrió' : `Hay ${sinCorrer.length} controles disponibles que nunca se corrieron`}</summary>
@@ -172,7 +172,8 @@ export function tablaDelAnio(meses, grupos, porMes) {
 export function renderDraftsSection(drafts, clientId) {
   const rows = drafts.map(d => {
     const date = fechaYHora(d.createdAt);
-    const ctrls = (d.selectedControls || []).map(id => CONTROL_REGISTRY[id]?.label || id).join(', ');
+    const nombres = (d.selectedControls || []).map(id => CONTROL_REGISTRY[id]?.label || id);
+    const ctrls = nombres.length > 3 ? `${nombres.length} controles` : nombres.join(', ');
     return `
       <tr style="cursor:pointer;" data-runid="${esc(String(d.id))}">
         <td style="padding:var(--sp-2) var(--sp-3);">${esc(periodToLabel(d.period))}</td>
@@ -189,11 +190,8 @@ export function renderDraftsSection(drafts, clientId) {
   return `
     <details open style="margin-top:var(--sp-5);">
       <summary style="cursor:pointer;font-size:var(--text-base);font-weight:var(--fw-semibold);color:var(--accion);user-select:none;margin-bottom:var(--sp-2);">
-        📝 Borradores pendientes (${drafts.length})
+        Borradores pendientes (${drafts.length})
       </summary>
-      <p class="text-muted text-sm" style="margin:0 0 var(--sp-2);">
-        Estas corridas todavía están en borrador. Abrilas para revisarlas y marcarlas como revisadas.
-      </p>
       <div class="card">
         <div class="card__body" style="padding:0;">
           <table class="data-table data-table--compact" style="margin:0;width:100%;">

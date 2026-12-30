@@ -322,12 +322,12 @@ export function recorridoDeNovedades(controlId, resultados) {
     }
   }
   const novedades = [], otroValor = new Map(), nadiePidio = new Map(), sinLegajo = new Map(), sueltas = new Set(), vistas = new Set();
-  let avisos = 0;
+  const avisos = new Set();
   for (const f of planillas.flatMap(r => r.filas || [])) {
-    if (f.aviso) { avisos++; continue; }
+    if (f.aviso) { avisos.add(f.obs || f.concepto || ''); continue; }
     const k = `${f.legajo}|${f.idc}`, x = { id: String(f.legajo), concepto: f.concepto };
     if (f.caso === 'Cargado sin estar en la planilla') { nadiePidio.set(k, x); continue; }
-    if (f.caso === 'Legajo que no está en Meta4') { sinLegajo.set(x.id, { ...x, concepto: 'Ver sus conceptos en la Planilla' }); continue; }
+    if (f.caso === 'Legajo que no está en Meta4') { sinLegajo.set(x.id, { ...x, concepto: 'Ver sus conceptos en la lista' }); continue; }
     if (!(f.caso in PEDIDA)) { sueltas.add(`${k}|${f.caso}`); continue; }   // de otro mes, de quien ya era baja, en texto libre
     // La misma novedad puede venir de los dos controles de planilla: es un cuadradito, y si uno la marca, está marcada.
     if (f.caso === 'Cargado con otro valor') otroValor.set(k, x);
@@ -337,7 +337,9 @@ export function recorridoDeNovedades(controlId, resultados) {
     novedades.push({ ...x, estados: [true, cargada, ...(cargadas ? [cargada ? liquidada.get(k)?.ok ?? null : false] : [])] });
   }
   if (!planillas.length) for (const x of liquidada.values()) novedades.push({ id: x.id, concepto: x.concepto, estados: [true, x.ok] });
-  const pasos = [...(planillas.length ? ['La pidió el cliente'] : []), 'Se cargó en Meta4', ...(cargadas ? ['Se liquidó'] : [])];
+  const pasos = [...(planillas.length ? ['Pedidas'] : []), 'Cargadas', ...(cargadas ? ['Liquidadas'] : [])];
+  // En los dos controles de la planilla, lo que no se pudo leer ya está arriba, con su respuesta (D-233).
+  const sinLeer = controlId === 'm4p_novedades' ? [...new Set(planillas.flatMap(r => Object.values(r.detalleFuera || {}).map(d => d.titulo)))] : [];
   const cargo = planillas.length ? 1 : 0;
   return armarRecorrido(pasos, novedades, [
     { que: 'Pedidas y sin cargar', casos: planillas.length ? novedades.filter(x => !x.estados[1]) : [] },
@@ -349,8 +351,8 @@ export function recorridoDeNovedades(controlId, resultados) {
     { que: 'Otras cargadas y sin liquidar', casos: planillas.length ? [...liquidada].filter(([k, x]) => !x.ok && !vistas.has(k)).map(([, x]) => x) : [] },
     { que: 'Cargadas que no se pudo ver si se liquidaron', casos: cargadas ? novedades.filter(x => x.estados[cargo] && x.estados[cargo + 1] === null) : [] },
   ], [
-    sueltas.size && `${sueltas.size === 1 ? 'Hay 1 fila más de la planilla que no entra' : `Hay ${sueltas.size} filas más de la planilla que no entran`} en el dibujo: están en la Planilla, con su motivo.`,
-    avisos && `${avisos === 1 ? 'Hay 1 aviso' : `Hay ${avisos} avisos`} de lectura de la planilla del cliente: lo que no se pudo leer no está en el dibujo.`,
+    sueltas.size && `${sueltas.size === 1 ? '1 fila más de la planilla, con su motivo' : `${sueltas.size} filas más de la planilla, con su motivo`}, en la lista.`,
+    sinLeer.length ? `Sin contar: ${sinLeer.join(' · ')}.` : avisos.size && controlId === 'm4p_novedades' && 'La planilla del cliente tuvo partes que no se pudieron leer: no están en la cuenta.',
   ]);
 }
 
@@ -365,12 +367,12 @@ function recorridoAxton(r) {
     if (f.banda === 'difiere') otroValor.push(x);
     novedades.push({ ...x, estados: [true, f.lado !== 'solo_novedad' ? true : f.motivo === 'no_determinable_sin_totalizador' ? null : false] });
   }
-  return armarRecorrido(['Está en el importador', 'Se liquidó'], novedades, [
+  return armarRecorrido(['En el importador', 'Liquidadas'], novedades, [
     { que: 'Cargadas y sin liquidar', casos: novedades.filter(x => x.estados[1] === false) },
     { que: 'Liquidadas con otro valor', casos: otroValor },
     { que: 'Liquidadas que no están en el importador', casos: sinNovedad },
     { que: 'Cargadas que no se pudo ver si se liquidaron', casos: novedades.filter(x => x.estados[1] === null) },
-  ], [declaradas && `${declaradas === 1 ? '1 novedad es de un concepto que declaraste' : `${declaradas} novedades son de conceptos que declaraste`} como que no llega a la liquidación: no está en el dibujo.`]);
+  ], [declaradas && `${declaradas === 1 ? '1 novedad es de un concepto que declaraste' : `${declaradas} novedades son de conceptos que declaraste`} como que no llega a la liquidación.`]);
 }
 
 function armarRecorrido(pasos, novedades, todos, notas) {

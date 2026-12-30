@@ -113,7 +113,7 @@ test('3b: el veredicto se comprime, aparece la tira de semáforos y los verdes v
 
   await expect(page.locator('.rsm-verdict--compact')).toBeVisible();
   await expect(page.locator('.rsm-verdict__title')).toHaveText('No liberar');
-  await expect(page.locator('.rsm-verdict__subline')).toContainText('3 controles en rojo bloquean el cierre');
+  await expect(page.locator('.rsm-verdict__subline')).toContainText('3 en rojo, frenan el cierre');
 
   // La tira: un bloque por control, en el orden de severidad.
   await expect(page.locator('.rsm-strip__block')).toHaveCount(9);
@@ -154,10 +154,10 @@ test('"Ver los legajos" cambia a la solapa Detalle CON el filtro puesto', async 
   await page.locator('.results-ctrl-card').nth(0).locator('.rsm-link').click();
 
   await expect(page.locator('#js-tab-detalle')).toBeVisible();
-  // El chip "Con diferencia" arranca activo, y el cartel dice por qué.
+  // El chip "Con diferencia" arranca activo, y la barra dice cuántos se ven.
   const chipActivo = page.locator('.control-card .results-chip--active');
   await expect(chipActivo).toContainText('Con diferencia');
-  await expect(page.locator('[data-prefilter-hint]')).toContainText('venías del Resumen');
+  await expect(page.locator('.results-kpi', { hasText: 'Viendo' }).first()).toBeVisible();
 });
 
 test('las solapas Resumen / Detalle siguen cambiando a mano', async ({ page }) => {

@@ -6,6 +6,7 @@
 
 import { formatAmount } from '../utils/currency.js';
 import { sinTildes } from '../utils/texto.js';
+import { renderHelpPopover } from './helpPopover.js';
 import { nombreDeClave } from '../controls/decisiones.js';
 
 const esc = (str) => String(str ?? '')
@@ -76,6 +77,12 @@ export function renderLegajosPorControl(host, matriz, { unidad, periodo, onDetal
   let hasta = DE_ENTRADA;
   const conNombre = filas.some(f => f.label);
 
+  const nota = [
+    // No se juntan por el número: en dos empresas, el mismo legajo pueden ser dos personas.
+    porEmpresa ? 'Hay controles que separan los legajos por empresa y otros que no: la misma persona puede estar en dos renglones.' : '',
+    sinClaves.length ? `No informan a quién marcaron: ${sinClaves.join(', ')}.` : '',
+  ].filter(Boolean).join(' ');
+
   function pintar() {
     const lista = todos ? filas : filas.slice(0, repetidos);
     const ver = lista.slice(0, hasta);
@@ -83,7 +90,7 @@ export function renderLegajosPorControl(host, matriz, { unidad, periodo, onDetal
     host.innerHTML = `
       <section class="rsm-card legxctrl">
         <div class="legxctrl__head">
-          <h3 class="rsm-card__title">${esc(`${mayuscula(unidad.many)} por control`)}</h3>
+          <h3 class="rsm-card__title">${esc(`${mayuscula(unidad.many)} por control`)}<span data-ayuda></span></h3>
           <div class="legxctrl__chips" role="group" aria-label="Qué ${esc(unidad.many)} mostrar">
             <button type="button" class="legxctrl__chip" data-ver="repetidos" aria-pressed="${!todos}" ${repetidos ? '' : 'disabled'}>En más de un control <b>${ent(repetidos)}</b></button>
             <button type="button" class="legxctrl__chip" data-ver="todos" aria-pressed="${todos}">Todos <b>${ent(filas.length)}</b></button>
@@ -107,18 +114,12 @@ export function renderLegajosPorControl(host, matriz, { unidad, periodo, onDetal
           </table>
         </div>
         <div class="legxctrl__pie">
-          <span class="legxctrl__ley"><span class="legxctrl__c legxctrl__c--si" aria-hidden="true"></span>Con diferencia</span>
-          <span class="legxctrl__ley"><span class="legxctrl__c" aria-hidden="true"></span>No lo marcó</span>
           ${faltan > 0 ? `<button type="button" class="btn btn--sm" data-mas>${faltan > DE_A ? `Ver ${ent(DE_A)} más` : `Ver los ${ent(faltan)} que faltan`}</button>` : ''}
         </div>
-        <p class="legxctrl__nota">${esc([
-          `Un ${unidad.one} en varios controles puede ser un solo dato mal cargado. Tocalo para ver qué marcó cada uno.`,
-          otros > 0 ? `${otros === 1 ? 'Hay otro control que no marcó' : `Hay otros ${ent(otros)} controles que no marcaron`} a nadie y no ${otros === 1 ? 'tiene' : 'tienen'} columna.` : '',
-          // No se juntan por el número: en dos empresas, el mismo legajo pueden ser dos personas.
-          porEmpresa ? 'Hay controles que separan los legajos por empresa y otros que no: la misma persona puede estar en dos renglones.' : '',
-          sinClaves.length ? `No informan a quién marcaron: ${sinClaves.join(', ')}.` : '',
-        ].filter(Boolean).join(' '))}</p>
+        ${nota ? `<p class="legxctrl__nota">${esc(nota)}</p>` : ''}
       </section>`;
+    const ayuda = host.querySelector('[data-ayuda]');
+    if (ayuda) renderHelpPopover(ayuda, { label: `${mayuscula(unidad.many)} por control`, bodyHtml: `<p>${esc(`Un ${unidad.one} en varios controles puede ser un solo dato mal cargado. Tocalo para ver qué marcó cada uno.`)}</p>` });
   }
 
   host.onclick = (e) => {

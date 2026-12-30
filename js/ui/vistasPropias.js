@@ -208,28 +208,20 @@ function renderCalendario(host, c, { onCaso }) {
 
 // ── El recorrido de una novedad ──────────────────────────────────────────────
 
-/** Con más cuadraditos que esto por paso, quedan sólo los números. */
-const MAX_CUADRADOS = 1500;
-
 function renderRecorrido(host, r, { onCaso }) {
   const ent = (n) => n.toLocaleString('es-AR');
-  const clase = (estados, i) => (estados[i] ? '' : estados[i] === null ? 'recorrido__c--nose' : i && !estados[i - 1] ? 'recorrido__c--antes' : 'recorrido__c--falta');
-  const DICE = { '': 'sí', 'recorrido__c--nose': 'no se pudo ver', 'recorrido__c--antes': 'no: se quedó en el paso anterior', 'recorrido__c--falta': 'no' };
   host.innerHTML = `
-    <div class="motivos__head"><h3 class="motivos__title">El recorrido de cada novedad</h3>
-      <p class="motivos__sub">Cada cuadradito es una novedad de un legajo, en el mismo lugar en todos los pasos.</p></div>
-    <div class="recorrido">${r.pasos.map((p, i) => `
-      <div class="recorrido__paso"><h4>${esc(p.label)}</h4><strong>${ent(p.n)}</strong>${r.novedades.length <= MAX_CUADRADOS ? `
-        <div class="forma__mapa" aria-hidden="true">${r.novedades.map(x => { const c = clase(x.estados, i); return `<i class="recorrido__c ${c}" title="${esc(`${x.id} · ${x.concepto}\n${p.label}: ${DICE[c]}`)}"></i>`; }).join('')}</div>` : ''}</div>`).join('')}</div>
+    <div class="motivos__head"><h3 class="motivos__title">Novedades leídas</h3></div>
+    <dl class="recorrido">${r.pasos.map(p => `<div><dt>${esc(p.label)}</dt><dd>${ent(p.n)}</dd></div>`).join('')}</dl>
     ${r.grupos.length ? `<div class="recorrido__chips">${r.grupos.map((g, i) => `<button type="button" class="results-chip" data-grupo="${i}" aria-pressed="false">${esc(g.que)}: <strong>${ent(g.casos.length)}</strong></button>`).join('')}</div>
-    <div class="cal__dia" aria-live="polite"></div>` : r.notas.length ? '' : '<p class="motivos__sub">Ninguna se perdió en el camino.</p>'}
+    <div class="cal__dia" aria-live="polite"></div>` : ''}
     ${r.notas.map(t => `<p class="escalera__nota">${esc(t)}</p>`).join('')}`;
   const ver = (i) => {
     host.querySelectorAll('[data-grupo]').forEach(b => { b.setAttribute('aria-pressed', String(Number(b.dataset.grupo) === i)); b.classList.toggle('results-chip--active', Number(b.dataset.grupo) === i); });
     const porConcepto = new Map();
     for (const c of r.grupos[i].casos) porConcepto.set(c.concepto, [...(porConcepto.get(c.concepto) || []), c.id]);
     host.querySelector('.cal__dia').innerHTML = `<ul>${[...porConcepto].sort((a, b) => b[1].length - a[1].length).map(([c, ids]) => `<li><strong>${ent(ids.length)}</strong> ${esc(c)}: ${
-      ids.slice(0, 20).map(id => `<button type="button" class="motivos__caso" data-caso="${esc(id)}">${esc(id)}</button>`).join(', ')}${ids.length > 20 ? ` y ${ent(ids.length - 20)} más en la Planilla` : ''}</li>`).join('')}</ul>`;
+      ids.slice(0, 20).map(id => `<button type="button" class="motivos__caso" data-caso="${esc(id)}">${esc(id)}</button>`).join(', ')}${ids.length > 20 ? ` y ${ent(ids.length - 20)} más en la lista` : ''}</li>`).join('')}</ul>`;
   };
   host.addEventListener('click', (e) => {
     const caso = e.target.closest('[data-caso]'), grupo = e.target.closest('[data-grupo]');

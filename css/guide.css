@@ -17,7 +17,6 @@
 .app-header .guide-link[title]:hover { background: var(--header-btn-hover-bg); }
 .ctrl-row-wrap { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--sp-2); align-items: center; }
 
-.control-card__guide { margin: var(--sp-3) var(--sp-5); }
 
 /* ── Ventana ────────────────────────────────────────────────────────────── */
 .guide {

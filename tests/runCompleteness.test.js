@@ -207,8 +207,7 @@ assert('la variante secundaria sólo tiene columna si se corrió',
   });
   const hero = buildHeroHtml(summaries, [], 2);
   assert('con controles sin resultado el veredicto no es «Listo para liberar»', !hero.html.includes('Listo para liberar') && hero.html.includes('Falta controlar') && hero.overallTier === 'warn');
-  assert('ni los cuenta como ejecutados', hero.html.includes('1 de 3 controles ejecutados'));
-  assert('y dice cuántos se controlaron y cuántos no', hero.html.includes('1 controlado · 2 sin controlar'));
+  assert('y dice cuántos se controlaron y cuántos no', hero.html.includes('2 sin controlar · 1 en verde'));
   assert('y nombra a los que faltan', hero.html.includes(CONTROL_REGISTRY.brutos.label) && hero.html.includes(CONTROL_REGISTRY.gs_pers.label));
 }
 {
@@ -223,8 +222,8 @@ assert('la variante secundaria sólo tiene columna si se corrió',
   };
   const nada = { error: 'Sin controlar: falta el archivo.' };
   const varios = correr({ m4p_vacaciones: vacVerde, m4p_netos: nada, m4p_dotacion: nada });
-  assert('el veredicto separa los controlados de los que quedaron sin controlar',
-    varios === 'Veredicto · 3 controles ejecutados · 1 controlado · 2 sin controlar', varios);
+  assert('con varios controles arriba va cuántos son: el resto lo dice la bajada, una sola vez',
+    varios === '3 controles', varios);
   const solo = correr({ m4p_netos: nada });
   assert('con un solo control sin controlar, lo dice', solo === 'Veredicto · 1 control ejecutado · sin controlar', solo);
   const todo = correr({ m4p_vacaciones: vacVerde });

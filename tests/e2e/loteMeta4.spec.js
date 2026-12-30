@@ -182,10 +182,10 @@ for (const id of CON_TILE) {
 
 test('el chip filtra la planilla, y el TOTAL pasa a ser el de la selección', async ({ page }) => {
   await abrirPlanilla(page, 'brutos');
-  // Arranca en "Con diferencia" porque hay casos, y la barra dice por qué. Son tres: el del importe distinto,
+  // Arranca en "Con diferencia" porque hay casos, y la barra dice cuántos se ven. Son tres: el del importe distinto,
   // el que no está en el Tabulado y el que no está en el reporte (D-140).
   await expect(panel(page).locator('.results-chip--active')).toContainText('Con diferencia');
-  await expect(panel(page).locator('.results-toolbar__hint')).toContainText('arrancó activo');
+  await expect(panel(page).locator('.results-kpi', { hasText: 'Viendo' }).first()).toBeVisible();
   await expect(panel(page).locator('table.rb-grid tbody tr:visible')).toHaveCount(3);
   await expect(panel(page).locator('table.rb-grid tfoot')).toContainText('TOTAL de la selección');
 

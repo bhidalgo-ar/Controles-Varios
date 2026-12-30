@@ -69,7 +69,7 @@ paquete, en las subcarpetas `planilla`, `acreditacion` y `siradig` (D-152).
 
 ### La Guía
 
-El botón **«▶ Guía»** (arriba, al lado de cada control y adentro de cada resultado) abre el paso a paso animado del
+El botón **«▶ Guía»** (arriba, y en el «?» de cada control) abre el paso a paso animado del
 control: qué cruza, cómo se corre, cómo se lee, qué hacer si marca algo y qué no mira. Tiene buscador y dudas frecuentes.
 Se abre encima de la pantalla: no se pierden los archivos cargados.
 
