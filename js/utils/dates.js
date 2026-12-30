@@ -138,3 +138,6 @@ export function periodOptions(count = 13) {
   }
   return options;
 }
+
+/** Junio y diciembre, cuando se paga el aguinaldo. `period`: 'AAAA-MM'. */
+export const esMesDeSac = (period) => ['06', '12'].includes(String(period).slice(5, 7));

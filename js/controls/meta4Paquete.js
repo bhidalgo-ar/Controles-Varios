@@ -65,6 +65,7 @@ import { TITULOS_IMPUESTO, COLUMNAS_IMPUESTO, calcularImpuesto } from './gananci
 import { TITULOS_VARIACIONES, COLUMNAS_VARIACIONES, calcularVariaciones } from './gananciasVariaciones.js';
 import { NECESIDADES_RECALCULO, conFilasDeGanancias } from './meta4GananciasFilas.js';
 import { resumenStats, resumenPorLegajo } from './resumenStats.js';
+import { sinMovimientosDe } from './semaforo.js';
 import { renderResumenDetalle, renderVerdict, renderTiles, renderIssues, renderChecks } from '../ui/resultBlocks.js';
 import { renderFichasPanel } from '../ui/fichaList.js';
 import { renderCasosDelPaquete } from '../ui/casosDelPaquete.js';
@@ -2098,6 +2099,7 @@ function runM4pVacacionesCalculo(_primaryRows, _tabRows, mapping) {
     filas, liquidados: legs.length, conPago, noComparables, notas: contexto(p), parametrosCliente: [] };
   if (!conPago) {
     return { ...base, filas: [], conteos: { evaluados: 0, alertas: 0 },
+      sinMovimientos: legs.length > 0 && !legs.some(l => p.entradas(l, period).some(t => t.cols.get(cd))),
       sinDato: `sin vacaciones pagas en el mes (${legs.length} legajos liquidados).` };
   }
   base.notas.push(`Se compara ${cp} (concepto 3550) contra ${cd} (450) del mes y el anterior, sólo en los tipos de pago donde el 450 tiene valor en lo que trae el paquete (${[...tpDesc].filter(Boolean).sort().join(', ') || 'ninguno'}). `
@@ -2655,7 +2657,7 @@ function runM4pSobregirosCalculo(_primaryRows, _tabRows, mapping) {
   if (!cgOk && !crOk) {
     const por = (ancla, col) => (!col ? p.faltaAncla(ancla)
       : `${META4_ANCLAS[ancla].ids[0]} es "${p.nombreConcepto(META4_ANCLAS[ancla].ids[0])}", no un ${ancla}`);
-    return { ...base, sinDato: `el cliente no tiene conceptos de sobregiro (${por('sobregiro', cg)}; ${por('recupero', cr)}).` };
+    return { ...base, sinMovimientos: true, sinDato: `el cliente no tiene conceptos de sobregiro (${por('sobregiro', cg)}; ${por('recupero', cr)}).` };
   }
   // Historia, de los legajos con pagos en los 12 meses: la completa de 8508/8505
   // (`sobregiros_historia`, sin tope de fecha) si el paquete la trae; si no, lo
@@ -2696,7 +2698,7 @@ function runM4pSobregirosCalculo(_primaryRows, _tabRows, mapping) {
   const notaViejos = viejos.length ? ` ${viejos.length} legajo${viejos.length === 1 ? '' : 's'} con pagos en ${MESES_SOBREGIRO} meses tienen movimiento de sobregiro más viejo, que no se mira.` : '';
   if (!recientes.length) {
     base.notas.push(`Plan de recupero pactado: ${FALTA_PLAN}. Historia mirada: ${dondeHistoria}.${notaViejos}`);
-    return { ...base, sinDato: `sin movimiento de sobregiro ni recupero en ${MESES_SOBREGIRO} meses.` };
+    return { ...base, sinMovimientos: !p.sobregirosIlegibles, sinDato: `sin movimiento de sobregiro ni recupero en ${MESES_SOBREGIRO} meses.` };
   }
   if (!(cgOk && crOk)) {
     return noCorrio(period, ['hay movimiento pero falta uno de los dos conceptos (8508 ajuste por neto negativo / 8505 recupero)']);
@@ -3220,7 +3222,7 @@ function summarizeM4p(results) {
   if (results.sinDato) {
     return {
       status: 'info', headline: `${titulo}: ${results.sinDato}`, insights: [...insightsSinMirar(results), ...insightsParametros(results)],
-      unit: 'legajo', unitsTotal: 0, unitsWithDiff: 0, semaforoFloor: 'warn',
+      unit: 'legajo', unitsTotal: 0, unitsWithDiff: 0, ...sinMovimientosDe(results),
       diffTotalAmount: null, worstCase: null, contextNote: null,
       resumen: resumenStats({ unit: null, rows: [], notApplicable: ['signed', 'buckets', 'group', 'cause', 'top', 'keys'] }),
     };
@@ -3555,7 +3557,7 @@ function renderM4p(results, container, contexto) {
   }
   container.innerHTML = '';
   if (results.sinDato) {
-    renderVerdict(container, { tone: 'warn', title: `${TITULOS[results.controlId]}: no hay nada que medir`, body: esc(results.sinDato) });
+    renderVerdict(container, { tone: sinMovimientosDe(results).sinMovimientos ? 'info' : 'warn', title: `${TITULOS[results.controlId]}: no hay nada que medir`, body: esc(results.sinDato) });
     return;
   }
   if (results.filas.length === 0) {

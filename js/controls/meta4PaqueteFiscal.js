@@ -41,11 +41,13 @@ import { RUBROS_SIRADIG, COLS_SIN_RUBRO, OTROS_EMPLEOS, NO_DEDUCIBLE_POR_ANIO, P
   CARGAS_POR_ANIO, expectedDependents } from './siradigArca.js';
 import { legajosDudosos, textoVariasSociedades } from './meta4PaqueteSociedades.js';
 import { resumenStats, resumenPorLegajo } from './resumenStats.js';
+import { sinMovimientosDe } from './semaforo.js';
 import { renderVerdict } from '../ui/resultBlocks.js';
 import { renderCasosDelPaquete } from '../ui/casosDelPaquete.js';
 import { renderExportMenu } from '../ui/exportMenu.js';
 import { downloadCsv, copyRowsToClipboard } from '../utils/exportData.js';
 import { formatAmount as fmtNum } from '../utils/currency.js';
+import { esMesDeSac } from '../utils/dates.js';
 
 // ── Criterios (a la vista, para cambiarlos en un solo lugar) ─────────────────
 
@@ -572,6 +574,7 @@ function runM4pAportesSacCalculo(_primaryRows, _tabRows, mapping) {
   const legs = p.liquidados(period).filter(l => centavos(p.suma(l, period, cSac)) > 0);
   if (!legs.length) {
     return { ...base, filas: [], notas: contexto(p), conteos: { evaluados: 0, alertas: 0 },
+      sinMovimientos: !esMesDeSac(period),
       sinDato: `no hay SAC pagado en el mes (${txtSac} en cero para todos).` };
   }
   const m = Number(period.slice(5));
@@ -958,6 +961,7 @@ function runM4pSiradigCalculo(_primaryRows, _tabRows, mapping) {
   notasDelZip(cruce, notas, fueraDeLegajo);
   if (!personas.length) {
     return { ...base, filas: [], notas, conteos: { evaluados: 0, alertas: 0 }, ...(fueraDeLegajo.length ? { fueraDeLegajo } : {}),
+      sinMovimientos: true,
       sinDato: `nadie presentó el F.572 de ${anio} en los ZIP cargados ni tiene el SIRADIG importado en Meta4.` };
   }
 
@@ -1328,6 +1332,7 @@ function runM4pCargasFamiliaCalculo(_primaryRows, _tabRows, mapping) {
   const sinCompN = filas.filter(f => f.sinComparar).length;
   if (!filas.length) {
     return { ...base, filas: [], notas, conteos: { evaluados: 0, alertas: 0 }, ...(fueraDeLegajo.length ? { fueraDeLegajo } : {}),
+      sinMovimientos: true,
       sinDato: `nadie declaró cargas de familia en el F.572 de ${anio}, ni las tiene importadas ni computadas en el mes.` };
   }
   notas.push('Familiar por familiar: lo declarado en el F.572 (parentesco, meses y porcentaje) contra lo importado en Meta4. '
@@ -1781,7 +1786,7 @@ function summarizeM4pFiscal(results) {
     const fuera = textoFuera(results);
     return {
       status: 'info', headline: `${titulo}: ${results.sinDato}${fuera ? ` ${fuera}` : ''}`, insights: [...insightsSinMirar, ...notas],
-      unit: u.unit, unitsTotal: 0, unitsWithDiff: 0, semaforoFloor: 'warn',
+      unit: u.unit, unitsTotal: 0, unitsWithDiff: 0, ...sinMovimientosDe(results),
       diffTotalAmount: null, worstCase: null, contextNote: null,
       resumen: resumenStats({ unit: null, rows: [], notApplicable: SIN_RESUMEN }),
     };
@@ -1932,7 +1937,7 @@ function renderM4pFiscal(results, container, contexto) {
   const fuera = textoFuera(results);
   const sociedades = textoVariasSociedades(results);
   if (results.sinDato) {
-    renderVerdict(container, { tone: 'warn', title: `${TITULOS[results.controlId]}: ${fuera ? 'no se pudo medir nada, y quedó algo sin leer' : 'no hay nada que medir'}`,
+    renderVerdict(container, { tone: sinMovimientosDe(results).sinMovimientos ? 'info' : 'warn', title: `${TITULOS[results.controlId]}: ${fuera ? 'no se pudo medir nada, y quedó algo sin leer' : 'no hay nada que medir'}`,
       body: esc(`${results.sinDato}${fuera ? ` ${fuera}` : ''}`) });
     return;
   }

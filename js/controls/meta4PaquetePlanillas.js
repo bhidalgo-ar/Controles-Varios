@@ -1663,7 +1663,7 @@ export function calcularPlanilla10(p, period, ctx, archivos) {
   if (sinComparables) notas.unshift('Ningún legajo de la planilla se pudo comparar contra lo cargado en Meta4: el control no dice nada sobre el mes.');
   return {
     controlId: ID_10, period, filas, notas, fueraDeLegajo, detalleFuera, sinComparables,
-    ...(sinNovedades ? { sinDato: 'la planilla de este mes no trae novedades de las empresas de esta corrida: no aplica.' } : {}),
+    ...(sinNovedades ? { sinMovimientos: true, sinDato: 'la planilla de este mes no trae novedades de las empresas de esta corrida: no aplica.' } : {}),
     parametrosCliente: parametrosUsados(plan, cargados, ['versiones', 'leer_debajo_del_total', 'ausencias_en_planilla_novedades', 'ausencias_incluyen_vacaciones', 'no_son_ausencia']),
     fichas: [
       { label: cuantas('Novedades', plan), value: n.filas, sub: `${plural(n.pares, 'par', 'pares')} legajo y concepto, ${plural(plan.archivos.length, 'archivo', 'archivos')}` },
@@ -1806,7 +1806,7 @@ export function calcularPlanilla12(p, period, ctx, archivos) {
   if (sinComparables) notas.unshift('Ninguna ausencia de la planilla se pudo comparar contra lo cargado en Meta4: el control no dice nada sobre el mes.');
   return {
     controlId: ID_12, period, filas, notas, fueraDeLegajo, detalleFuera, sinComparables,
-    ...(sinAusencias ? { sinDato: 'la planilla de este mes no trae ausencias: no aplica.' } : {}),
+    ...(sinAusencias ? { sinMovimientos: cubiertos.length > 0, sinDato: 'la planilla de este mes no trae ausencias: no aplica.' } : {}),
     parametrosCliente: parametrosUsados(plan, cargados, Object.keys(CRITERIOS_DEFAULT)),
     fichas: [
       { label: cuantas('Ausencias', plan), value: n.filas, sub: `${plural(n.pares, 'par', 'pares')} legajo y concepto` },

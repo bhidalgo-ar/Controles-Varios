@@ -40,6 +40,7 @@ export function celda(e) {
   const n = e.summary?.unitsWithDiff || 0;
   if (e.tier === 'ok') return { clase: 'ok', texto: '', dice: 'sin diferencias' };
   if (e.tier === 'unchecked') return { clase: 'unchecked', texto: '', dice: 'sin controlar' };
+  if (e.summary?.sinMovimientos) return { clase: 'neutral', texto: '', dice: 'sin movimientos en el mes' };
   if (e.tier === 'info') return { clase: 'neutral', texto: '', dice: 'reporte generado' };
   if (!n) return { clase: e.tier, texto: '!', dice: e.tier === 'error' ? 'no pasó el control' : 'no se pudo comparar todo' };
   // El que nunca llega al rojo (Vencimientos) puede estar muy por encima del umbral.

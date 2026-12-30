@@ -28,6 +28,7 @@
 - **El orden:** en cada grupo van pre nómina, nómina y post nómina, y la barrita de cada filtro coincide con los que ves en «Dieron bien» (29/12, D-228).
 - **Variación de netos:** ¿alcanza el resumen para tocar «Está bien» sin abrir la cuenta? ¿Sobra o falta algún concepto? ¿Se extrañan los aportes? ¿Ayudan el celeste y el ocre a ver qué subió y qué bajó? Abrí dos o tres y compará contra el recibo: cada concepto tiene que dar igual, y los aportes van sumados en un renglón (29/12, D-230).
 - **Avisos (30/12, D-233):** volvé a ejecutar un mes con la planilla del cliente. ¿Se entiende cuál es cada aviso y qué hacer sin abrir otra cosa? ¿Se extraña algo de lo que se sacó del Resumen o del Detalle?
+- **Sin movimientos en el mes (30/12, D-234):** volvé a ejecutar el mes. ¿Los controles de ese grupo son los que de verdad no tuvieron nada ese mes?
 - **Poco texto:** ¿alcanza con el «?» al lado del nombre del control para saber qué compara? Si la regla sirve, se lleva a los demás controles (29/12, D-231).
 - **Quién es cada legajo:** pedí un paquete nuevo de Meta4 y fijate que cada uno traiga nombre, convenio, categoría y cargo, y que sean los del mes (29/12, D-230).
 - **Los totales** de cada control tienen que coincidir con los de tu liquidación. Si no hay totales, es que ese control no guardó a todos los que miró.

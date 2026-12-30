@@ -276,8 +276,8 @@ export async function renderControlsResults(root, runId, volver = null) {
   // Lo que dice cada control en una línea: la misma en la tarjeta del Detalle y en la del Resumen (D-233).
   for (const c of controlSummaries) {
     c.generales = c.ctrl.paquete || c.row.results?.fueraDeLegajo?.length ? cola.filter(i => i.controlId === c.row.controlId && i.tipo === 'aparte') : [];
-    c.linea = c.tier === 'unchecked' ? sinRepetir(c.summary.headline)
-      : (c.ctrl.paquete && lineaDelControl(c.summary, unitNames(c.summary.unit), c.generales.map(i => i.aviso.titulo), c.row.results?.conteos?.sinComparar || 0)) || '';
+    c.linea = c.summary.sinMovimientos || (c.tier === 'unchecked' ? sinRepetir(c.summary.headline)
+      : (c.ctrl.paquete && lineaDelControl(c.summary, unitNames(c.summary.unit), c.generales.map(i => i.aviso.titulo), c.row.results?.conteos?.sinComparar || 0)) || '');
   }
   const previas = cola.length ? await decisionesDeLasAnteriores(run) : [];
   let revisando = !!volver?.revisando && cola.length > 0;
@@ -423,7 +423,7 @@ export async function renderControlsResults(root, runId, volver = null) {
       controles: controlSummaries.map(({ ctrl, summary, tier, motivos }) => ({
         label: ctrl.label.replace(/ — Controlar$/, ''), tier, unidad: unitNames(summary.unit), motivos,
         total: summary.unitsTotal ?? null, conDif: summary.unitsWithDiff || 0,
-        sinArchivo: quedoSinArchivo(summary),
+        sinArchivo: quedoSinArchivo(summary), sinMovimientos: !!summary.sinMovimientos,
       })),
       cambio, unidadCambio: cambio ? unitNames(cambio.unit) : null,
     }));
@@ -461,7 +461,7 @@ export async function renderControlsResults(root, runId, volver = null) {
         unitsTotal: tier === 'unchecked' ? null : (summary.unitsTotal ?? null),
         unitsWithDiff: tier === 'unchecked' ? null : (summary.unitsWithDiff ?? null),
         diffTotalAmount: summary.diffTotalAmount ?? null,
-        headline: summary.headline || '',
+        headline: summary.headline || '', sinMovimientos: !!summary.sinMovimientos,
         results: row.results,
       })),
     }),
@@ -750,7 +750,7 @@ function montarEtapas(host, controlSummaries) {
           </section>`).join('')}
         ${cerraron.length ? `
           <details class="etapas__cerraron"${quedan.length ? '' : ' open'}>
-            <summary class="etapas__titulo">${cerraron.some(c => c.tier === 'info') ? 'Sin diferencias y reportes' : 'Sin diferencias'} <span class="rsm-estado__n">${fmtInt(cerraron.length)}</span></summary>
+            <summary class="etapas__titulo">${['Sin diferencias', cerraron.some(c => estadoDe(c) === 'sinmovimientos') && 'sin movimientos', cerraron.some(c => estadoDe(c) === 'nocompara') && 'reportes'].filter(Boolean).join(', ')} <span class="rsm-estado__n">${fmtInt(cerraron.length)}</span></summary>
             ${lugares(cerraron)}
           </details>` : ''}
       </div>`;
@@ -2079,16 +2079,17 @@ function buildSemaforoStripHtml(controlSummaries) {
   // Si ninguno compara nada, los bloques son todos grises y no dicen nada.
   if (controlSummaries.every(c => c.tier === 'info')) return '';
   return `
-    <div class="rsm-strip" role="img" aria-label="${esc(controlSummaries.map(c => `${c.ctrl.label}: ${TIER_WORD[c.tier]}`).join(' · '))}">
+    <div class="rsm-strip" role="img" aria-label="${esc(controlSummaries.map(c => `${c.ctrl.label}: ${palabraDe(c)}`).join(' · '))}">
       ${controlSummaries.map(c => `
         <span class="rsm-strip__block rsm-strip__block--${esc(TIER_DOT[c.tier])}"
-              title="${esc(`${c.ctrl.label} — ${TIER_WORD[c.tier]}`)}"></span>
+              title="${esc(`${c.ctrl.label} — ${palabraDe(c)}`)}"></span>
       `).join('')}
     </div>
   `;
 }
 
 const TIER_WORD = { error: 'rojo', unchecked: 'sin controlar', warn: 'amarillo', ok: 'verde', info: 'sin cruce' };
+const palabraDe = (c) => (c.summary.sinMovimientos ? 'sin movimientos en el mes' : TIER_WORD[c.tier]);
 
 // ── Los dos cortes que sólo existen cruzando controles ──────────────────────
 //
@@ -2217,7 +2218,8 @@ function buildCrossGroupCardHtml(groups, unit, thresholdPct, nControls) {
 // aplicando (ver compararConLaAnterior).
 
 /** En qué grupo va un control. Un rojo sin nadie marcado corrió y encontró algo que no es de un caso en particular. */
-export function estadoDe({ tier }) {
+export function estadoDe({ tier, summary }) {
+  if (tier === 'info' && summary?.sinMovimientos) return 'sinmovimientos';
   if (tier === 'ok') return 'cerro';
   if (tier === 'info') return 'nocompara';
   if (tier === 'unchecked') return 'sincontrolar';
@@ -2225,7 +2227,7 @@ export function estadoDe({ tier }) {
 }
 
 function buildEstadosHtml(controlSummaries, prevTierByControlId, reduceMotion, opts = {}) {
-  const grupos = { diferencias: [], sincontrolar: [], cerro: [], nocompara: [] };
+  const grupos = { diferencias: [], sincontrolar: [], cerro: [], sinmovimientos: [], nocompara: [] };
   for (const c of controlSummaries) grupos[estadoDe(c)].push(c);
   const n = (xs) => `<span class="rsm-estado__n">${fmtInt(xs.length)}</span>`;
 
@@ -2248,16 +2250,17 @@ function buildEstadosHtml(controlSummaries, prevTierByControlId, reduceMotion, o
   return abierto(grupos.diferencias, soloAvisos ? 'Con diferencias o avisos' : 'Con diferencias')
     + abierto(grupos.sincontrolar, 'Sin controlar', '')
     + plegado(grupos.cerro, 'Sin diferencias', '')
+    + plegado(grupos.sinmovimientos, 'Sin movimientos en el mes', '')
     + plegado(grupos.nocompara, 'Sólo reportes', '');
 }
 
 function controlEnUnaLinea(c) {
-  const { unitsTotal, unit, headline } = c.summary;
+  const { unitsTotal, unit, sinMovimientos, headline = '' } = c.summary;
   return `
     <li>
       <span class="status-dot status-dot--${TIER_DOT[c.tier]} status-dot--sm" aria-hidden="true"></span>
-      ${unitsTotal == null
-        ? `<span class="rsm-estado__ctrl">${esc(c.ctrl.label)}<span class="rsm-estado__frase">${esc(headline || '')}</span></span>`
+      ${unitsTotal == null || sinMovimientos
+        ? `<span class="rsm-estado__ctrl">${esc(c.ctrl.label)}<span class="rsm-estado__frase">${esc(sinMovimientos || headline || '')}</span></span>`
         : `<span class="rsm-estado__ctrl">${esc(c.ctrl.label)}</span>
       <span class="rsm-estado__cuenta">${esc(`0 de ${fmtUnitCount(unitsTotal, unit)}`)}</span>`}
       <button type="button" class="rsm-link" data-hero-detail="${esc(c.row.controlId)}">Ver detalle</button>
@@ -2324,7 +2327,7 @@ function buildCtrlCardHtml(item, index, prevTierByControlId, reduceMotion, opts 
   // sólo porque el veredicto mida legajos.
   let metaHtml;
   if (tier === 'info') {
-    metaHtml = esc(summary.headline || 'Sin cruce de diferencias');
+    metaHtml = esc(summary.sinMovimientos || summary.headline || 'Sin cruce de diferencias');
   } else if (tier === 'unchecked') {
     // El motivo lo trae el propio control en su titular; lo que no puede faltar es que no cuenta como aprobado.
     metaHtml = esc(item.linea || summary.headline || 'No se pudo controlar.');

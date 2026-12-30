@@ -3177,7 +3177,7 @@ function renderRunBar(el, state, ui, root, { done, total }) {
   const conteos = ['error', 'unchecked', 'warn', 'ok'].map(t => ({
     t, n: ui.units.filter(u => u.tier === t).length,
   })).filter(x => x.n > 0);
-  const soloReportes = ui.units.every(u => u.tier === 'info');
+  const soloReportes = ui.units.every(u => u.tier === 'info' && !u.summary?.sinMovimientos);
   const partes = conteos.map(({ t, n }) => {
     const color = t === 'error' ? 'rojo' : t === 'warn' ? 'amarillo' : 'verde';
     const txt = t === 'unchecked'
@@ -3187,7 +3187,9 @@ function renderRunBar(el, state, ui, root, { done, total }) {
       ? `<strong class="runbar__meta--error">${esc(txt)}</strong>`
       : esc(txt);
   });
-  const nInfo = ui.units.filter(u => u.tier === 'info').length;
+  const nSinMov = ui.units.filter(u => u.summary?.sinMovimientos).length;
+  const nInfo = ui.units.filter(u => u.tier === 'info').length - nSinMov;
+  if (nSinMov > 0) partes.push(esc(`${nSinMov} sin movimientos en el mes`));
   if (nInfo > 0 && !soloReportes) partes.push(esc(`${nInfo} de generación de reporte`));
 
   el.innerHTML = `

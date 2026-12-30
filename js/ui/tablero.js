@@ -37,7 +37,7 @@ const SIN_FILTROS = { busca: '', tipo: '', concepto: '', desde: '', hasta: '' };
  * @param {HTMLElement} host
  * @param {object} opts
  * @param {object[]} opts.controles  `{ id, label, mira, tier, punto, estado, summary, results, items, unidad:{one,many}, resp, avisos, notas }`;
- *   `estado` es el grupo de `estadoDe` (diferencias, sincontrolar, cerro, nocompara) y `resp`, cómo se leen y guardan respuestas; `mira`, qué compara, en una frase
+ *   `estado` es el grupo de `estadoDe` (diferencias, sincontrolar, cerro, sinmovimientos, nocompara) y `resp`, cómo se leen y guardan respuestas; `mira`, qué compara, en una frase
  * @param {number} opts.avisosDeArchivos  cuántos avisos tiene la corrida entera: se leen en el Resumen
  * @param {(controlId: string) => void} opts.onDetalle
  * @param {() => void} opts.onResumen
@@ -86,9 +86,9 @@ export function montarTablero(host, { controles: losControles, avisosDeArchivos,
     const conCasos = grupo === 'resolver' || grupo === 'resueltos';
     const avisos = c.avisos.length ? ` · ${tituloCorto(c.avisos[0], c.label)}` : '';
     const bajada = conCasos ? linea(c)
-      : grupo === 'bien' ? evidencia(c) + avisos : sinRepetir(summary.headline);
+      : grupo === 'bien' ? evidencia(c) + avisos : summary.sinMovimientos || sinRepetir(summary.headline);
     const derecha = conCasos ? `<span class="tablero__avance"><span>${ent(hechas)} de ${ent(total)} <small>resueltos</small></span><i aria-hidden="true"><b style="width:${total ? Math.round(hechas / total * 100) : 0}%"></b></i></span>`
-      : `<span class="tablero__fin tablero__fin--${grupo}">${{ sincontrolar: 'Sin controlar', bien: 'Dio bien', reportes: 'Reporte' }[grupo]}</span>`;
+      : `<span class="tablero__fin tablero__fin--${grupo}">${{ sincontrolar: 'Sin controlar', bien: 'Dio bien', sinmovimientos: '', reportes: 'Reporte' }[grupo]}</span>`;
     return `<li><button type="button" class="tablero__linea" data-k="c-${esc(c.id)}" data-abrir="${esc(c.id)}">
       <span class="status-dot status-dot--${grupo === 'resueltos' ? 'ok' : c.punto}" aria-hidden="true"></span>
       <span class="tablero__nombre"><strong>${esc(c.label)}</strong><small>${esc(bajada)}</small></span>${derecha}</button></li>`;
@@ -99,6 +99,7 @@ export function montarTablero(host, { controles: losControles, avisosDeArchivos,
     const grupoDe = (c) => {
       if (c.estado === 'sincontrolar') return 'sincontrolar';
       if (c.estado === 'nocompara') return 'reportes';
+      if (c.estado === 'sinmovimientos') return 'sinmovimientos';
       const { total, hechas } = cuenta(c);
       return !total ? 'bien' : hechas === total ? 'resueltos' : 'resolver';
     };
@@ -109,9 +110,9 @@ export function montarTablero(host, { controles: losControles, avisosDeArchivos,
     const titulo = falta ? `${falta === 1 ? 'Falta resolver 1 caso' : `Faltan resolver ${ent(falta)} casos`} en ${plural(nFaltan, 'control', 'controles')}`
       : casos ? 'Todos los casos están resueltos' : nBien ? 'Ningún control encontró diferencias' : 'No hay diferencias para resolver';
     const etapas = ETAPAS.map(e => ({ ...e, suyos: con.filter(x => etapaDe(x.c.id) === e.id) })).filter(e => e.suyos.length);
-    /** Un filtro, y abajo cuántos de sus controles dieron bien. El que sólo genera un reporte no da ni bien ni mal. */
+    /** Un filtro, y abajo cuántos de sus controles dieron bien. El que sólo genera un reporte, o no tuvo qué comparar, no da ni bien ni mal. */
     const filtro = ({ id, nombre, suyos }) => {
-      const bien = suyos.filter(x => x.grupo === 'bien').length, de = suyos.filter(x => x.grupo !== 'reportes').length;
+      const bien = suyos.filter(x => x.grupo === 'bien').length, de = suyos.filter(x => !['reportes', 'sinmovimientos'].includes(x.grupo)).length;
       return `<button type="button" class="casos__opcion tablero__etapa" data-k="e-${id}" data-etapa-tablero="${id}" aria-pressed="${id === E.etapa}">${esc(nombre)} <span>${ent(suyos.length)}</span>${
         de ? `<small><i aria-hidden="true"><b style="width:${Math.round(bien / de * 100)}%"></b></i>${ent(bien)} bien</small>` : ''}</button>`;
     };
@@ -129,7 +130,7 @@ export function montarTablero(host, { controles: losControles, avisosDeArchivos,
       ${avisosDeArchivos ? `<p class="tablero__aviso">${plural(avisosDeArchivos, 'aviso', 'avisos')} sobre los archivos de esta corrida. <button type="button" class="casos__link" data-k="avisos" data-resumen>Ver en el Resumen</button></p>` : ''}
       ${etapas.length > 1 ? `<div class="tablero__etapas" role="group" aria-label="Etapa">
         ${[{ id: '', nombre: 'Todos', suyos: con }, ...etapas].map(filtro).join('')}</div>` : ''}
-      ${seccion('resolver', 'Para resolver')}${seccion('sincontrolar', 'No se pudieron controlar')}${seccion('resueltos', 'Ya resueltos')}${seccion('bien', 'Dieron bien')}${seccion('reportes', 'Sólo reportes')}
+      ${seccion('resolver', 'Para resolver')}${seccion('sincontrolar', 'No se pudieron controlar')}${seccion('resueltos', 'Ya resueltos')}${seccion('bien', 'Dieron bien')}${seccion('sinmovimientos', 'Sin movimientos en el mes')}${seccion('reportes', 'Sólo reportes')}
       ${paraCorregirHtml()}`;
   }
 
@@ -168,7 +169,7 @@ export function montarTablero(host, { controles: losControles, avisosDeArchivos,
   const siguiente = (c) => {
     const desde = controles.indexOf(c);
     return [...controles.slice(desde + 1), ...controles.slice(0, desde)].find(x => {
-      if (x.estado === 'sincontrolar' || x.estado === 'nocompara') return false;
+      if (['sincontrolar', 'nocompara', 'sinmovimientos'].includes(x.estado)) return false;
       const { total, hechas } = cuenta(x);
       return hechas < total;
     }) || null;
@@ -176,6 +177,7 @@ export function montarTablero(host, { controles: losControles, avisosDeArchivos,
 
   function fraseDelControl(c) {
     const { summary } = c, total = summary.unitsTotal, { dudosos, filas } = datosDe(c);
+    if (summary.sinMovimientos) return summary.sinMovimientos;
     if (c.estado === 'sincontrolar' || total == null || (total === 0 && !generalesDe(c).length)) return summary.headline || '';
     // Si las pestañas de abajo ya cuentan a todos, no se dice dos veces.
     const porGrupo = Object.values(gruposDe(c)).filter(xs => Array.isArray(xs) && xs.length).map(xs => xs.length);
@@ -268,7 +270,7 @@ export function montarTablero(host, { controles: losControles, avisosDeArchivos,
     const enLista = new Set(xs.map(x => x.n));
     // Lo que se responde es lo que se ve: al filtrar, lo que sale de la lista deja de estar elegido.
     U.elegidas = new Set([...U.elegidas].filter(n => enLista.has(n)));
-    const sinCuenta = c.estado === 'sincontrolar' || c.estado === 'nocompara', sinFilas = sinCuenta || !todas.length;
+    const sinCuenta = ['sincontrolar', 'nocompara', 'sinmovimientos'].includes(c.estado), sinFilas = sinCuenta || !todas.length;
     const filtra = Object.entries(U.f).some(([k, v]) => v && !['orden', 'alReves'].includes(k));
     const { total, hechas } = cuenta(c), terminado = total > 0 && hechas === total, conteo = fraseDelControl(c);
     const generales = sinCuenta ? [] : generalesDe(c);

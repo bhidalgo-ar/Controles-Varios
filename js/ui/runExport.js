@@ -26,6 +26,8 @@ import { loadExcelJS, downloadWorkbook, downloadBlob } from '../utils/exportData
 export const EXPORT_PRIVACY_NOTE =
   '⚠ El export contiene datos personales — tratalo como información confidencial.';
 
+/** El estado de un control en palabras. */
+const estadoEnPalabras = (c) => (c.sinMovimientos ? 'Sin movimientos en el mes' : TIER_LABEL[c.tier] || c.tier);
 export const TIER_LABEL = { ok: 'Verde', warn: 'Amarillo', error: 'Rojo', unchecked: 'Sin controlar', info: 'Sin cruce' };
 
 const HEADER_FILL = 'FFE8E8E8';
@@ -115,7 +117,7 @@ async function exportRunSummaryXlsx(run) {
     const pct = c.unitsTotal > 0 ? (c.unitsWithDiff / c.unitsTotal) * 100 : null;
     const row = ws.addRow([
       c.label,
-      TIER_LABEL[c.tier] || c.tier,
+      estadoEnPalabras(c),
       c.unitLabel ?? '',
       c.unitsTotal ?? null,
       c.unitsWithDiff ?? null,
@@ -189,7 +191,7 @@ function exportRunJson(run) {
     controles: run.controles.map(c => ({
       controlId:       c.controlId,
       label:           c.label,
-      estado:          TIER_LABEL[c.tier] || c.tier,
+      estado:          estadoEnPalabras(c),
       unidad:          c.unitLabel ?? null,
       evaluados:       c.unitsTotal ?? null,
       conDiferencia:   c.unitsWithDiff ?? null,

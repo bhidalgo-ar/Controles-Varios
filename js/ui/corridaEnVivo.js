@@ -47,6 +47,7 @@ export function formatSeconds(ms) {
 function runCardBadge(u) {
   // Sin controlar (D-118): no corrió o no comparó a nadie. Gris, no rojo, y nunca "sin diferencias".
   if (u.tier === 'unchecked') return { tone: 'neutral', text: 'sin controlar' };
+  if (u.summary?.sinMovimientos) return { tone: 'neutral', text: 'sin movimientos en el mes' };
   if (!u.summary || u.summary.unitsTotal == null) return null;
   if (u.summary.status === 'error') return { tone: 'error', text: 'no se pudo completar' };
   const n = u.summary.unitsWithDiff || 0;
@@ -67,7 +68,7 @@ export function runCardHtml(u, ui) {
     const sinControlar = u.tier === 'unchecked';
     // La marca dice cómo dio, igual que en los resultados: un tilde verde al lado de «2 legajos con diferencia» confundía.
     const tono = u.summary?.broken ? 'error' : badge?.tone || 'ok';
-    const cruzados = !sinControlar && u.summary?.unitsTotal != null
+    const cruzados = !sinControlar && !u.summary?.sinMovimientos && u.summary?.unitsTotal != null
       ? `${u.summary.unitsTotal.toLocaleString('es-AR')} ${nombre || 'unidades'} `
         + `controlad${RUN_UNITS[u.summary?.unit]?.fem || !nombre ? 'a' : 'o'}s`
       : '';

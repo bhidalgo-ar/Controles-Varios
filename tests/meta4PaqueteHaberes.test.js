@@ -238,6 +238,9 @@ for (const id of ['m4p_sac', 'm4p_concepto_falta', 'm4p_aumento_sin_retro']) {
     && correr(runM4pSac, corto, { period: '2026-06' }).error?.startsWith('Sin controlar'));
   const nadie = correr(runM4pSac, { ...tablas, acumulado_largo: semestre('1', 1000000) }, { period: '2026-05' });
   assert('SAC: un mes sin SAC es sin dato, no verde', !!nadie.sinDato && nadie.conteos.evaluados === 0, nadie);
+  assert('SAC: en mayo que nadie cobre es lo esperable, y va como sin movimientos (D-234)', nadie.sinMovimientos === true, nadie);
+  const enJunio = correr(runM4pSac, { ...tablas, acumulado_largo: [...semestre('1', 1000000), ...paga('1', '2026-06', { TOT_REM: 1000000 })] }, { period: '2026-06' });
+  assert('SAC: en junio que nadie cobre se marca, no pasa por sin movimientos', !enJunio.sinMovimientos && enJunio.filas[0]?.alerta, enJunio);
 }
 
 // ── 23 SAC: el ajuste con otro número y la contratación anterior sin SAC (D-206) ──
