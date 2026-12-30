@@ -59,11 +59,6 @@ export function numero(v) {
   return null;
 }
 export const numeroO0 = (v) => numero(v) || 0;
-/** Número entero positivo de una celda (un código de concepto), o null. */
-export function codigo(v) {
-  const n = numero(v);
-  return n !== null && Number.isInteger(n) && n > 0 ? n : null;
-}
 
 const MESES = [
   ['january', 'enero', 'jan', 'ene'], ['february', 'febrero', 'feb'], ['march', 'marzo', 'mar'], ['april', 'abril', 'apr', 'abr'],
@@ -73,7 +68,65 @@ const MESES = [
 ];
 const MES_DE_TEXTO = new Map(MESES.flatMap((ns, i) => ns.map(n => [n, i + 1])));
 const MES_NOMBRE = MESES.map(ns => ns[1]);
-const MES_NOMBRE_RE = () => new RegExp(`(?<![a-z])(${[...MES_DE_TEXTO.keys()].sort((a, b) => b.length - a.length).join('|')})(?![a-z])[ ._/-]*((?:20)?\\d\\d)?(?!\\d)`, 'g');
+const MESES_RE = [...MES_DE_TEXTO.keys()].sort((a, b) => b.length - a.length).join('|');
+
+/** Las formas de leer un número escrito dentro de un texto: '1.234,56' tiene una; '1.500', dos (1,5 y 1500). */
+function lecturas(s) {
+  const seps = s.match(/[.,]/g) || [];
+  if (!seps.length) return [r4(Number(s))];
+  const ult = seps[seps.length - 1], p = s.lastIndexOf(ult), out = [];
+  if (seps.filter(x => x === ult).length === 1) out.push(r4(Number(`${s.slice(0, p).replace(/[.,]/g, '')}.${s.slice(p + 1)}`)));
+  if (new Set(seps).size === 1 && /^[1-9]\d{0,2}([.,]\d{3})+$/.test(s)) out.push(Number(s.replace(/[.,]/g, '')));
+  return out;
+}
+/** Texto de una celda para buscarle un dato: como `normTxt`, con un solo tipo de guion. */
+const txtDato = (v) => (v === true ? 'si' : typeof v === 'string' ? normTxt(v).replace(/[‐-―−]/g, '-') : '');
+const MARCA = /^(si|x|yes|ok|[✓✔])[.!]?$/;
+const SI_Y_ALGO = /^si ?[,;:.(-]/;
+const NADA = /^(no|n[/.]?a|no (aplica|corresponde)|nada|ningun[oa]?|sin novedad(es)?|[$-]*)$/;
+const LETRAS = { un: 1, una: 1, medio: 0.5, media: 0.5, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10 };
+const EN_LETRAS = /\b(una?|medi[oa]|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez) (?:dias?|horas?|hs|jornadas?|semanas?|quincenas?|mes(?:es)?|sueldos?|feriados?|guardias?)\b/g;
+const CUIL = /^\d\d-\d{7,8}-\d$/;
+const FECHA = /^(\d{1,2}[/.-]\d{1,2}[/.-](\d{2}|\d{4})|(19|20)\d\d[/.-](0?[1-9]|1[0-2])([/.-]\d{1,2})?|\d{1,2}[/-]20\d\d)( \d{1,2}:\d\d(:\d\d)?)?$/;
+const FECHA_CON_MES = new RegExp(`^((novedades|periodo|liquidacion|mes)( de)?:? )?((0?[1-9]|[12]\\d|3[01])( de |[ ./-]))?(${MESES_RE})\\.?(( de |[ ./-]*)(20)?[2-3]\\d)?$`);
+const soloCeros = (t) => /\d/.test(t) && !/[1-9]/.test(t);
+/** ¿El texto puede traer una novedad? Una marca (SI, X, VERDADERO) o algo con un número ('1$500', 'agregar un día'). Una fecha o un CUIL solos, no. */
+export function textoConDato(v) {
+  const t = txtDato(v);
+  if (!t || numero(v) !== null) return false;
+  if (MARCA.test(t) || SI_Y_ALGO.test(t) || t.search(EN_LETRAS) >= 0) return true;
+  return /[1-9½¼¾]/.test(t) && !FECHA.test(t) && !FECHA_CON_MES.test(t) && !CUIL.test(t);
+}
+/** ¿Hay algo escrito que no sea «nada»? Para la fila de una persona en una columna de novedades ('quitar' también es un pedido). */
+export function textoConAlgo(v) {
+  const t = txtDato(v);
+  return !!t && numero(v) === null && !NADA.test(t.replace(/[.,\s]+$|\s/g, '')) && !NADA.test(t.replace(/[.,\s]+$/, '')) && !soloCeros(t) && !FECHA.test(t) && !FECHA_CON_MES.test(t);
+}
+/**
+ * ¿La celda dice ese número?
+ * 'igual': es el número, solo o con su unidad ('16 hs', '$ 500'), una marca que vale 1, o '1$500' (cantidad 1 e importe, como lo pide Axton).
+ * 'revisar': el número está, pero en una frase, con otro signo, en otra moneda o con dos lecturas posibles: lo confirma una persona. null: no está.
+ */
+export function diceNumero(v, dato, tol = 0.01) {
+  const es = (n) => n !== null && Math.abs(n - dato) <= tol;
+  if (typeof v !== 'string' && v !== true) return es(numero(v)) ? 'igual' : null;
+  const t = txtDato(v);
+  if (MARCA.test(t)) return es(1) ? 'igual' : null;
+  const solo = t.match(/^\$? ?(-?)(\d+(?:[.,]\d+)*) ?(\$|%|horas?|hs?|dias?|pesos)?\.?$/);
+  if (solo) { const ns = lecturas(solo[2]).map(n => (solo[1] ? -n : n)); return !ns.some(es) ? null : ns.length === 1 ? 'igual' : 'revisar'; }
+  const par = t.match(/^1 ?\$ ?(\d+(?:[.,]\d+)*)$/);
+  if (par && lecturas(par[1]).length === 1 && es(lecturas(par[1])[0])) return 'igual';
+  const juntos = t.replace(/(\d) (?=\d{3}(?!\d))/g, '$1');
+  const hay = [t, juntos].some(x => (x.match(/(?:(?<!\d)[.,])?\d+(?:[.,]\d+)*/g) || []).some(m => lecturas(m).some(n => Math.abs(n - Math.abs(dato)) <= tol)));
+  return hay || [...t.matchAll(EN_LETRAS)].some(m => LETRAS[m[1]] === Math.abs(dato)) ? 'revisar' : null;
+}
+/** Número entero positivo de una celda (un código de concepto), o null. */
+export function codigo(v) {
+  const n = numero(v);
+  return n !== null && Number.isInteger(n) && n > 0 ? n : null;
+}
+
+const MES_NOMBRE_RE = () => new RegExp(`(?<![a-z])(${MESES_RE})(?![a-z])[ ._/-]*((?:20)?\\d\\d)?(?!\\d)`, 'g');
 
 const fechaValida = (a, m, d) => {
   const x = new Date(Date.UTC(a, m - 1, d));

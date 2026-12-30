@@ -7,6 +7,14 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(paquete-meta4): la planilla estándar controla los datos escritos como texto y varios archivos — 2026-12-30
+
+- **Datos escritos como texto:** «1$500», «SI» o «agregar 1 día» que la planilla estándar no pasó ahora se marcan (D-243). Antes no se veían.
+  Si el dato salió de una frase, pide que una persona lo confirme.
+- **Varias planillas del cliente:** la columna «Archivo de origen» dice de cuál sale cada dato. Avisa si falta completarla o si no se subió una.
+- **Versiones:** la que otra reemplaza se declara con su motivo y ya no da faltantes falsos. Sale en un aviso para confirmarlo.
+- **Una estándar armada antes** se lee igual.
+
 ### feat(saldo-vacaciones): la 3553_Vacaciones de COTY lleva el 898850 de quien gozó días — 2026-12-30
 
 - **Sólo para quien gozó días en el mes:** la provisión de los días que le quedan (D-242). Antes salía en 0 para todos. El saldo y la provisión no cambian.

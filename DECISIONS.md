@@ -6943,3 +6943,14 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 - **Cambia frente a Meta4.** En los meses de 2026 liquidados en Meta4, esa columna llevaba el importe de los días gozados. Se planteó y se eligió el 898850.
 - **El saldo y la provisión no cambian:** 800172 tal cual (D-239).
 - **Lo que no se completa solo.** Si hay días gozados en el mes y no vino el 2250, corta. Si lo gozado supera a la provisión, el 800172 no traía los días antes de descontarlos: la columna sale vacía y el legajo, con error. Puede pasar en enero, cuando se gozan días del año anterior.
+
+## D-243 — La planilla estándar controla los datos escritos como texto y dice de qué archivo sale cada uno
+
+**Fecha:** 30/12/2026 · **Pidió:** Guille, después de revisar las novedades de 11/2026 de 22 clientes («dale arrancá», por los tres primeros huecos).
+
+- **Por qué.** La comprobación miraba sólo celdas con números. Axton pide cantidad e importe juntos («1$500») y varios clientes escriben SI, X o una frase: nada de eso se marcaba si faltaba. Además, 14 de los 22 mandan varios archivos con pestañas del mismo nombre, y no se sabía contra cuál comprobar.
+- **Qué cuenta como dato.** Una marca (SI, X) o un texto con un número adentro, también en letras. Una fecha, un título o un total, no. En la fila de una persona y en una columna de novedades, cualquier texto que no sea «NO», «N/A» o un guion: «quitar» también es un pedido.
+- **De una frase no se da nada por seguro.** Que el número esté en «agregar 1 día, total 25» no dice cuál de los dos vale: se comprueba y va a un aviso con el texto al lado. Lo mismo «1.500», que puede ser mil quinientos o uno y medio, y «2$500». «1$500» y «16 hs» pasan directo. Con el signo suelto («-$500») o en otra moneda también se pregunta: un descuento no puede pasar como pago.
+- **«Archivo de origen» es opcional al leer,** así una estándar anterior sigue sirviendo. Con la misma hoja en dos archivos, si falta se avisa.
+- **La versión reemplazada se declara, no se deduce.** Una V2 puede reemplazar a la V1 (Finadiet) o sumarse. Va en «Control de origen» con el archivo y el motivo, sin hoja ni columna, y siempre sale como aviso: lo decidió Claude y lo confirma una persona.
+- **Conocido:** una frase sin números en una columna de comentarios no se ve. Los pedidos por mail, PDF o Word siguen afuera, y el paquete de Axton todavía no lee la estándar.
