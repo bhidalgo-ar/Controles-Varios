@@ -9,16 +9,18 @@
 
 ### feat(ui): Variación de netos dice cuánto más o menos cobró y por qué, sin abrir la cuenta — 2026-12-29
 
-Ningún legajo cambia de marcado a no marcado, ni al revés (D-230).
+Ningún legajo cambia de marcado a no marcado, ni al revés (D-230 y D-231).
 
-- **El resumen:** cada caso dice cuánto más o menos cobró que el mes anterior y qué lo explica, de lo que más pesa a lo que menos, al lado de
-  «Está bien» y «Lo corrijo». Explica toda la diferencia del neto, no sólo la parte por la que aparece.
-- **La cuenta** va en Fijos o habituales, Variables, Retroactivos y Anticipos, con el porcentaje en cada renglón y en cada subtotal. Antes decía «lo que
-  se compara» y «lo que no».
+- **El resumen:** cada caso dice cuánto más o menos cobró y qué conceptos cambiaron, con su importe en más o en menos, de lo que más pesa a lo
+  que menos. Está al lado de «Está bien» y «Lo corrijo».
+- **Los aportes no se nombran en el resumen,** porque siguen al sueldo. Aparecen sólo si cambiaron por su cuenta.
+- **La cuenta** va en Fijos o habituales, Variables, Retroactivos y Anticipos, con el porcentaje en cada renglón y en cada subtotal. Los aportes van
+  en un solo renglón por parte. Antes decía «lo que se compara» y «lo que no».
 - **Las columnas de «Controles»** muestran el neto entero de los dos meses. Antes mostraban la parte que compara el control.
-- **Una devolución de Ganancias** se dice como devolución, con lo que se le había descontado el mes anterior.
+- **Menos texto:** qué compara cada control está en el «?» al lado de su nombre, que se abre al pasar el mouse. La frase que repetía los números de las
+  pestañas ya no sale.
 - **Quién es cada legajo:** el nombre y, debajo, convenio, categoría, cargo y antigüedad, en todos los controles del paquete y en el buscador. Meta4 los trae en
-  los paquetes que se bajen desde hoy; con uno anterior sale la antigüedad y la pantalla dice qué falta. En Axton, lo que traiga el Tabulado.
+  los paquetes que se bajen desde hoy; con uno anterior sale la antigüedad y la pantalla dice qué hacer. En Axton, lo que traiga el Tabulado.
 - **El ancho:** «Controles» usa toda la pantalla y, si entra, la cuenta va en dos columnas.
 - **Las corridas anteriores** muestran el resumen, sin el nombre ni los datos. Los legajos que dieron bien, sólo si se vuelven a ejecutar.
 

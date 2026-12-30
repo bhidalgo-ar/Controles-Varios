@@ -103,7 +103,7 @@ test('variación de netos: la liquidación del legajo, hacia abajo, en la revisi
   await expect(caso).toHaveCount(1);
   await expect(caso.locator('summary').first()).toContainText('PALACIO RODRIGO');
   await expect(caso.locator('summary').first()).toContainText('Cobró 1.228.400,00 menos que en noviembre (-85,55 %)');
-  await expect(caso.locator('.porque li')).toContainText('Sueldo básico bajó 1.350.000,00');
+  await expect(caso.locator('.porque li')).toHaveText(/Sueldo básico\s*-1\.350\.000,00/);
   await expect(caso.locator('.liq').first()).toBeVisible();
 
   // Tocar un punto del gráfico lleva a la liquidación de ese legajo, ya abierta.

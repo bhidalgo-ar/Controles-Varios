@@ -3489,13 +3489,15 @@ function menuDeExportar(exportEl, results, columns) {
  */
 function renderLegajosDeNetos(panel, results) {
   const fichas = results.filas.map(f => {
-    const recibo = leerRecibo(f, results), resumen = recibo && !f.baja ? resumenDeRecibo(f, recibo) : null, mayor = resumen?.causas[0];
+    const recibo = leerRecibo(f, results), resumen = recibo && !f.baja ? resumenDeRecibo(f, recibo) : null, conceptos = (resumen?.causas || []).flatMap(c => c.conceptos.map(x => ({ nombre: x.nombre || c.nombre, dif: x.dif })));
+    // El concepto que más empujó para el lado que se movió el neto.
+    const sube = f.netoAct > f.netoAnt, mayor = conceptos.filter(x => x.dif > 0 === sube).sort((a, b) => Math.abs(b.dif) - Math.abs(a.dif))[0];
     const persona = results.nombres?.[f.legajo] || '', datos = textoDeLegajo(results.datosLegajo?.[f.legajo], results.period);
     const neto = f.baja ? 'Egreso con liquidación final' : `Neto ${fmtNum(f.netoAct)}`;
     return {
       id: f.legajo, fila: f, recibo, resumen, severity: f.alerta ? 'error' : f.baja ? 'info' : 'ok',
       name: persona || neto,
-      ...(f.alerta && mayor && f.netoAnt ? { badge: { text: `${mayor.nombre} ${mayor.dif > 0 ? '+' : ''}${fmtNum(mayor.dif)}`, title: mayor.texto } } : {}),
+      ...(f.alerta && mayor && f.netoAnt ? { badge: { text: `${mayor.nombre} ${mayor.dif > 0 ? '+' : ''}${fmtNum(mayor.dif)}` } } : {}),
       // Con el nombre, los dos netos ya están al abrirla.
       context: [datos, persona && f.baja && neto, !f.baja && (!persona || !f.netoAnt) && `En ${periodToLabel(results.mesAnterior)}, ${f.netoAnt ? fmtNum(f.netoAnt) : 'sin neto'}`].filter(Boolean),
       amountLabel: contraMesAnterior('Variación', results), amountTone: f.alerta ? 'error' : undefined,

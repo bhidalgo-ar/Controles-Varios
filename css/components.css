@@ -802,9 +802,7 @@
   outline-offset: 2px;
 }
 .help-popover__panel {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
+  position: fixed; /* dónde, lo calcula helpPopover.js al abrir */
   z-index: var(--z-toast, 1000);
   width: 300px;
   max-width: 80vw;
@@ -2324,10 +2322,9 @@ a.anio__celda:focus-visible { outline: 2px solid var(--celeste); outline-offset:
 .field__badge--saved { color: var(--ok-tx);    background: transparent;     border: 1px solid var(--ok-bd); font-weight: 600; }
 .field__badge--warn  { color: var(--warn-tx);  background: var(--warn-bg);  border: 1px solid var(--warn-bd); }
 .field__badge--omit  { color: var(--t3);       background: var(--line-soft); border: 1px solid var(--line); }
-/* El "?" del campo reusa `helpPopover.js`; en una grilla de 2 columnas el panel
-   tiene que abrir hacia adentro o se sale de la card. */
+/* El "?" del campo reusa `helpPopover.js`. */
 .field .help-popover { margin-left: 0; }
-.field .help-popover__panel { left: 0; right: auto; width: 280px; }
+.field .help-popover__panel { width: 280px; }
 .field__row { display: flex; gap: var(--sp-2); align-items: center; }
 .field__row .form-select { flex: 1; min-width: 0; }
 /* Cuando el campo está pendiente la explicación no se esconde detrás del "?":

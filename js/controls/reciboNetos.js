@@ -3,7 +3,7 @@
 // Guarda, por concepto, lo que se le liquidó en cada mes, y lo parte igual que el control: lo que compara son los Fijos o
 // habituales; lo que deja afuera, los Variables, los Retroactivos y los Anticipos. No calcula nada nuevo: cada parte tiene
 // que dar el importe que el control ya informó. Lo que ningún concepto explica sale como «Sin identificar», nunca escondido.
-// El resumen explica la diferencia entera del neto, también la que el control no mira para marcar.
+// El resumen nombra sólo los conceptos que cambiaron, con su más o su menos (D-231).
 //
 // En la corrida queda `fila.recibo` (renglones cortos) y `results.conceptosRecibo` (columna → número y nombre); una
 // corrida guardada antes no los trae y se ve como se veía.
@@ -28,7 +28,7 @@ const RENGLONES = {
   otra: 'Neto cobrado en otra empresa',
   devAp: 'Aportes de los Variables',
   devIg: 'Ganancias de los Variables',
-  ant: 'Anticipo descontado que no tiene uno pagado',
+  ant: 'Anticipo sin pago previo',
   resto: 'Sin identificar',
 };
 
@@ -91,14 +91,15 @@ export function armarRecibo({ meses, haberes, descuentos, noHabituales, anticipo
     .filter(([, , a, b]) => a || b);
 }
 
-/** Aportes y cuota sindical se leen juntos: suben y bajan con el sueldo, y sueltos tapan al que los movió. */
-const APORTES = 'aportes', GANANCIAS = 'Ganancias', LEY = `${APORTES} y ${GANANCIAS}`;
 /** Hasta cuánto es el redondeo de las pagas del mes. */
 const REDONDEO = 5;
 /** Cuántos conceptos se nombran de cada parte en el resumen. */
 const MAX_EN_EL_RESUMEN = 3;
+/** Los aportes siguen al sueldo: con todos los que hay, no llegan a esta parte de lo que se movieron los haberes. */
+const APORTES_SOBRE_HABERES = 0.25;
+/** Un renglón del resumen que no llega a esta parte del que más pesa no se muestra. */
+const POCO = 0.01;
 
-const May = (t) => t.charAt(0).toUpperCase() + t.slice(1);
 const suma = (ls, k) => centavos(ls.reduce((s, l) => s + l[k], 0));
 /** Cuánto varió en porcentaje, sobre el mes anterior. `null` si no se puede decir: no había nada, o cambió de signo. */
 const variacion = (ant, act) => (ant && !(ant < 0 && act > 0) && !(ant > 0 && act < 0) ? Math.round((act / ant - 1) * 10000) / 100 : null);
@@ -117,9 +118,10 @@ const PARTES = [
  *
  * Fijos o habituales es lo que el control compara: lo que cobra todos los meses. Variables, lo que no cobra todos los meses.
  *
- * @returns {null | { partes: object[], neto: {ant:number, act:number, dif:number, pct:number|null}, meses: {ant:string, act:string}, corte: string }}
+ * @returns {null | { partes: object[], neto: {ant:number, act:number, dif:number, pct:number|null}, ganancias: number, aportes: number, haberes: number, meses: {ant:string, act:string}, corte: string }}
  *   cada parte: `{ id, titulo, ant, act, dif, pct, bloques, efectos }`, y cada bloque `{ titulo, ant, act, dif, pct, lineas:[{ codigo, nombre, ant, act, dif, pct, movio }] }`.
- *   `efectos`: lo que movió a la parte, por concepto y de mayor a menor, con los aportes juntos.
+ *   `efectos`: los conceptos que cambiaron, de mayor a menor, sin los aportes ni Ganancias. Los aportes van en un solo renglón.
+ *   `ganancias`, `aportes` y `haberes`: cuánto cambió cada uno en todo el recibo.
  */
 export function leerRecibo(fila, results) {
   if (!fila?.recibo?.length || !results?.conceptosRecibo) return null;
@@ -133,23 +135,20 @@ export function leerRecibo(fila, results) {
       haber: c ? c[3] === 1 : que === 'devAp' || que === 'devIg' ? false : null, ant, act, dif: centavos(act - ant), pct: variacion(ant, act) };
   });
   const orden = (a, b) => (a.codigo ? 0 : 1) - (b.codigo ? 0 : 1) || (Number(a.codigo) || 0) - (Number(b.codigo) || 0) || a.nombre.localeCompare(b.nombre);
-  // Los aportes y Ganancias de lo variable están descontados con los demás: salen de los fijos en un renglón y entran en otro.
-  const paraVer = (ls) => {
-    const dev = ls.filter(l => l.esDev), otras = ls.filter(l => !l.esDev).sort(orden);
-    if (!dev.length) return otras;
-    const que = [dev.some(l => l.esAporte) && 'aportes', dev.some(l => l.esIg) && 'Ganancias'].filter(Boolean).join(' y ');
-    return [...otras, conTotales({ codigo: '', nombre: `${May(que)} de ${dev[0].grupo === 'c' ? 'los Variables' : 'estos conceptos'}`, movio: false }, dev)];
+  // Los aportes se leen juntos, cada parte con los suyos. Ganancias queda como en el recibo: lo que es de los Variables sale en otro renglón.
+  const paraVer = (ls, grupo) => {
+    const ap = ls.filter(l => l.esAporte), ig = ls.filter(l => l.esIg && l.esDev);
+    return [...ls.filter(l => !ap.includes(l) && !ig.includes(l)).sort(orden),
+      ...(ap.length ? [conTotales({ codigo: '', nombre: 'Aportes', movio: false }, ap)] : []),
+      ...ig.map(l => ({ ...l, nombre: grupo === 'c' ? l.nombre : 'Ganancias' }))].filter(l => l.ant || l.act);
   };
-  // Por concepto, con los aportes juntos y Ganancias sin la parte que es de los Variables.
   const efectosDe = (ls) => {
     const por = new Map();
     for (const l of ls) {
-      const k = l.esAporte ? APORTES : l.esIg ? GANANCIAS : l.nombre;
-      const x = por.get(k) || { que: l.que, nombre: k, codigo: l.codigo, dif: 0, ant: 0, act: 0, descuento: l.haber === false, recibo: { ant: 0, act: 0 } };
-      for (const c of ['ant', 'act', 'dif']) x[c] = centavos(x[c] + l[c]);
-      // Lo que dice el recibo, sin lo que se pasa de una parte a la otra.
-      if (!l.esDev) for (const c of ['ant', 'act']) x.recibo[c] = centavos(x.recibo[c] + l[c]);
-      por.set(k, x);
+      if (l.esAporte || l.esIg) continue;
+      const x = por.get(l.nombre) || { que: l.que, nombre: l.nombre, codigo: l.codigo, dif: 0 };
+      x.dif = centavos(x.dif + l.dif);
+      por.set(l.nombre, x);
     }
     return [...por.values()].filter(x => Math.abs(x.dif) > REDONDEO).sort((a, b) => Math.abs(b.dif) - Math.abs(a.dif));
   };
@@ -157,13 +156,14 @@ export function leerRecibo(fila, results) {
   const partes = PARTES.map(({ id, titulo, grupo, bloques = [['', () => true]] }) => {
     const suyas = lineas.filter(l => l.grupo === grupo), efectos = efectosDe(suyas);
     // El renglón que más movió a su parte va marcado, para encontrarlo sin leer toda la cuenta.
-    const mayor = efectos.find(x => x.nombre !== APORTES);
-    for (const l of suyas) l.movio = !!mayor && !l.esDev && l.codigo === mayor.codigo && l.que === mayor.que;
+    const mayor = efectos[0];
+    for (const l of suyas) l.movio = !!mayor && l.codigo === mayor.codigo && l.que === mayor.que;
     return conTotales({ id, titulo, efectos, bloques: bloques.map(([t, f]) => ({ t, ls: suyas.filter(f) })).filter(b => b.ls.length)
-      .map(({ t, ls }) => conTotales({ titulo: t, lineas: paraVer(ls) }, ls)) }, suyas);
+      .map(({ t, ls }) => conTotales({ titulo: t, lineas: paraVer(ls, grupo) }, ls)) }, suyas);
   }).filter(p => p.bloques.length);
   const neto = { ant: fila.netoAnt, act: fila.netoAct, dif: centavos(fila.netoAct - fila.netoAnt), pct: variacion(fila.netoAnt, fila.netoAct) };
-  return { partes, neto, meses: { ant: results.mesAnterior, act: results.period }, corte: /^[\d.,]+$/.test(results.umbralPct || '') ? `${results.umbralPct} %` : '' };
+  const cambio = (f) => suma(lineas.filter(f), 'dif');
+  return { partes, neto, ganancias: cambio(l => l.esIg), aportes: cambio(l => l.esAporte), haberes: cambio(l => l.haber && l.grupo !== 'a'), meses: { ant: results.mesAnterior, act: results.period }, corte: /^[\d.,]+$/.test(results.umbralPct || '') ? `${results.umbralPct} %` : '' };
 }
 
 export const conPorcentaje = (v) => `${v > 0 ? '+' : ''}${v.toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} %`;
@@ -171,35 +171,7 @@ const conSigno = (v) => `${v > 0 ? '+' : ''}${formatAmount(v)}`;
 const pesos = (v) => formatAmount(Math.abs(v));
 const mesLlano = (period) => (period ? periodToLabel(period).split(' ')[0].toLowerCase() : 'el mes anterior');
 
-/** Un descuento que en alguno de los dos meses fue una devolución. */
-const devuelve = (x) => x.descuento && (x.recibo.ant > 0 || x.recibo.act > 0);
-
-/** Un concepto, como lo diría quien liquida: «cobró Bono, 714.286,00», «Sueldo básico subió 470.386,00 (+10,14 %)». */
-function decir(x, parte, antes) {
-  if (x.que === 'ant') return x.dif > 0 ? `en ${antes} se le había descontado un anticipo sin uno pagado, ${pesos(x.dif)}` : `se le descontó un anticipo sin uno pagado, ${pesos(x.dif)}`;
-  if (x.que === 'otra') return `en otra empresa había cobrado ${pesos(x.ant || x.act)}`;
-  if (parte.id === 'retro') return `${x.nombre} ${conSigno(x.dif)}`;
-  if (x.descuento && devuelve(x)) {
-    const { ant, act } = x.recibo;
-    if (act > 0 && ant > 0) return `le devolvieron ${act > ant ? 'más' : 'menos'} ${x.nombre}, ${pesos(act - ant)}`;
-    if (act > 0) return `le devolvieron ${x.nombre}, ${pesos(act)}${ant ? `, y en ${antes} le habían descontado ${pesos(ant)}` : ''}`;
-    return act ? `le descontaron ${x.nombre}, ${pesos(act)}, y en ${antes} le habían devuelto ${pesos(ant)}` : `en ${antes} le habían devuelto ${x.nombre}, ${pesos(ant)}`;
-  }
-  // Un haber que resta se lee como un descuento.
-  if (x.descuento || (Math.min(x.ant, x.act) < 0 && Math.max(x.ant, x.act) <= 0)) {
-    const de = x.nombre === APORTES || x.nombre === LEY ? x.nombre : /^(desc|dto|ret|embargo|cuota)/i.test(x.nombre) ? x.nombre : `descuento de ${x.nombre}`;
-    return `${x.dif > 0 ? 'menos' : 'más'} ${de}, ${pesos(x.dif)}`;
-  }
-  if (!x.ant) return `cobró ${x.nombre}, ${formatAmount(x.act)}`;
-  if (!x.act) return `no cobró ${x.nombre}, que en ${antes} fue ${formatAmount(x.ant)}`;
-  const p = variacion(x.ant, x.act);
-  return `${x.nombre} ${x.dif > 0 ? 'subió' : 'bajó'} ${pesos(x.dif)}${p === null ? '' : ` (${conPorcentaje(p)})`}`;
-}
-
-/**
- * Los que alcanzan para explicar la parte: casi todo lo que se movió, y no más de tres. Los aportes y Ganancias acompañan a lo
- * que se cobró: si van para el mismo lado se dicen juntos, y al final.
- */
+/** Los que alcanzan para explicar la parte: casi todo lo que se movió, y no más de tres. */
 function losQueExplican(efectos) {
   // Dos conceptos que se anulan entre sí al centavo (las vacaciones y su descuento) no explican nada.
   const xs = [...efectos];
@@ -207,58 +179,61 @@ function losQueExplican(efectos) {
     const j = xs.findIndex((x, n) => n > i && centavos(x.dif + xs[i].dif) === 0);
     if (j > 0) { xs.splice(j, 1); xs.splice(i--, 1); }
   }
-  const deLey = xs.filter(x => x.nombre === APORTES || x.nombre === GANANCIAS), juntos = deLey.length === 2 && deLey[0].dif * deLey[1].dif > 0 && !deLey.some(devuelve);
-  const ley = juntos ? [{ ...deLey[0], nombre: LEY, ...Object.fromEntries(['ant', 'act', 'dif'].map(k => [k, centavos(deLey[0][k] + deLey[1][k])])) }] : deLey;
-  const todos = [...xs.filter(x => !deLey.includes(x)), ...ley].sort((a, b) => Math.abs(b.dif) - Math.abs(a.dif));
-  const total = todos.reduce((s, x) => s + Math.abs(x.dif), 0), out = [];
+  const total = xs.reduce((s, x) => s + Math.abs(x.dif), 0), out = [];
   let van = 0;
-  for (const x of todos) {
+  for (const x of xs) {
     if (out.length === MAX_EN_EL_RESUMEN || van >= total * 0.95 || (out.length && Math.abs(x.dif) < total * 0.05)) break;
-    out.push(x);
+    out.push({ nombre: x.nombre, dif: x.dif });
     van += Math.abs(x.dif);
   }
-  return [...out.filter(x => !ley.includes(x)), ...out.filter(x => ley.includes(x))];
+  return out;
 }
 
 /**
  * Por qué el control lo marcó, o por qué no. `aparte`: no es lo de siempre (los Fijos o habituales pasaron el corte) y hay que
- * decirlo junto al resumen; lo de siempre ya se ve en su porcentaje.
+ * decirlo junto al resumen.
  */
 function motivo(fila, { partes, corte }, antes) {
   const limite = corte ? `el corte de ${corte}` : 'el corte';
-  const varia = (v) => `${v > 0 ? 'subieron' : v < 0 ? 'bajaron' : 'no cambiaron'}${v ? ` ${conPorcentaje(Math.abs(v)).slice(1)}` : ''}`;
-  const falta = fila.anticipoSinPagar ? `se le descontó un anticipo y ${formatAmount(fila.anticipoSinPagar)} no tienen uno pagado que los cubra.` : '';
-  // Si el anticipo ya está entre las causas, no se dice dos veces.
-  const anticipo = falta && !partes.some(p => losQueExplican(p.efectos).some(x => x.que === 'ant')) ? May(falta) : '';
+  const falta = fila.anticipoSinPagar ? `Anticipo sin pago previo: ${formatAmount(fila.anticipoSinPagar)}.` : '';
+  // Si el anticipo ya está entre los conceptos, no se dice dos veces.
+  const anticipo = partes.some(p => losQueExplican(p.efectos).some(x => x.nombre === RENGLONES.ant)) ? '' : falta;
   const con = (texto, aparte) => ({ motivo: [anticipo, texto].filter(Boolean).join(' '), aparte: !!anticipo || (aparte && !!texto) });
   if (!fila.netoAnt) return con('', false);
-  if (fila.marcaPorHaberes) return con(`Aparece porque sus haberes habituales ${varia(fila.varHhPct)}, más que ${limite}, y el neto lo tapa.`, true);
-  if ((fila.varHabPct ?? null) === null) return con(fila.alerta ? `Aparece porque el neto varió más que ${limite}: en ${antes} no cobró Fijos o habituales con qué comparar.` : '', true);
+  if (fila.marcaPorHaberes) return con(`Haberes habituales ${conPorcentaje(fila.varHhPct)}: superan ${limite}.`, true);
+  if ((fila.varHabPct ?? null) === null) return con(fila.alerta ? `Sin Fijos o habituales en ${antes}: se compara el neto total.` : '', true);
   const pasa = fila.alerta && !/^La variación queda dentro del umbral/.test(fila.obs || '');
-  if (pasa) return con(`Aparece porque los Fijos o habituales ${varia(fila.varHabPct)}, más que ${limite}.`, false);
-  if (falta) return { motivo: `Aparece porque ${falta}`, aparte: true };
-  return con(partes.length > 1 ? `Los Fijos o habituales ${varia(fila.varHabPct)}: no pasan ${limite}.` : `No pasa ${limite}.`, false);
+  if (pasa) return con(`Los Fijos o habituales superan ${limite}.`, false);
+  if (fila.alerta && falta) return { motivo: anticipo || 'Se marca por el anticipo sin pago previo.', aparte: !!anticipo };
+  return con(`Los Fijos o habituales no superan ${limite}.`, false);
 }
 
 /**
- * Qué pasó con el neto, para decidir sin abrir la cuenta: cuánto más o menos cobró y por qué, de lo que más pesa a lo que menos.
- * Las causas son las partes del neto y suman la diferencia entera, también la que el control no mira para marcar.
+ * Qué pasó con el neto, para decidir sin abrir la cuenta: cuánto más o menos cobró y qué conceptos cambiaron, de lo que más
+ * pesa a lo que menos. Más es que este mes suma más que el anterior; un descuento que creció va en menos, como en la cuenta.
  *
- * @returns {{ titulo: string, pct: number|null, causas: { id:string, nombre:string, ant:number, dif:number, pct:number|null, texto:string, principal:string }[], motivo: string, aparte: boolean }}
+ * Los aportes no se nombran porque siguen al sueldo; sí cuando cambiaron por su cuenta, que es lo que habría que mirar.
+ *
+ * @returns {{ titulo: string, contra: string, pct: number|null, causas: { id:string, nombre:string, conceptos:{nombre:string, dif:number}[] }[], motivo: string, aparte: boolean }}
  */
 export function resumenDeRecibo(fila, recibo) {
-  const { neto, partes, meses } = recibo, antes = mesLlano(meses.ant);
-  const titulo = !fila.netoAnt ? `Cobró ${formatAmount(fila.netoAct)} y en ${antes} no tuvo neto`
-    : neto.dif ? `Cobró ${pesos(neto.dif)} ${neto.dif > 0 ? 'más' : 'menos'} que en ${antes}` : `Cobró lo mismo que en ${antes}`;
-  const causas = partes.filter(p => Math.abs(p.dif) > REDONDEO).sort((a, b) => Math.abs(b.dif) - Math.abs(a.dif)).map(p => {
-    const mayor = p.efectos.find(x => x.nombre !== APORTES) || p.efectos[0];
-    return { id: p.id, nombre: p.titulo, ant: p.ant, dif: p.dif, pct: p.pct, principal: mayor?.nombre || '', texto: May(losQueExplican(p.efectos).map(x => decir(x, p, antes)).join('; ')) };
-  });
-  return { titulo, pct: neto.pct, causas, ...motivo(fila, recibo, antes) };
+  const { neto, partes, meses, ganancias, aportes, haberes } = recibo, antes = mesLlano(meses.ant);
+  const titulo = !fila.netoAnt ? `Sin neto en ${antes}` : neto.dif ? `Cobró ${pesos(neto.dif)} ${neto.dif > 0 ? 'más' : 'menos'}` : 'Cobró lo mismo';
+  const sueltos = [Math.abs(ganancias) > REDONDEO && { id: 'ganancias', nombre: 'Ganancias', conceptos: [{ nombre: '', dif: ganancias }] },
+    Math.abs(aportes) > Math.abs(haberes) * APORTES_SOBRE_HABERES + REDONDEO && { id: 'aportes', nombre: 'Aportes', conceptos: [{ nombre: '', dif: aportes }] }];
+  const peso = (c) => Math.abs(suma(c.conceptos, 'dif'));
+  const todas = [...partes.map(p => ({ id: p.id, nombre: p.titulo, conceptos: losQueExplican(p.efectos) })), ...sueltos].filter(c => c && c.conceptos.length);
+  // Unos pesos de un bono, al lado de un cambio de millones, no ayudan a decidir: quedan en la cuenta.
+  const piso = Math.max(0, ...todas.map(peso)) * POCO;
+  const causas = todas.filter(c => peso(c) >= piso).sort((a, b) => peso(b) - peso(a));
+  return { titulo, contra: fila.netoAnt ? `que en ${antes}` : '', pct: neto.pct, causas, ...motivo(fila, recibo, antes) };
 }
+
+/** El título con el mes contra el que se compara: para donde no hay una columna que lo diga. */
+export const tituloConMes = ({ titulo, contra, pct }) => `${titulo}${contra ? ` ${contra}` : ''}${pct ? ` (${conPorcentaje(pct)})` : ''}`;
 
 /** El mismo resumen, en un párrafo: para el modo revisión, los motivos y el Detalle. */
 export function fraseDeRecibo(fila, recibo) {
-  const { titulo, pct, causas, motivo: porQue } = resumenDeRecibo(fila, recibo);
-  return [`${titulo}${pct ? ` (${conPorcentaje(pct)})` : ''}.`, ...causas.map(c => `${c.nombre} ${conSigno(c.dif)}${c.texto ? `: ${c.texto}` : ''}.`), porQue].filter(Boolean).join(' ');
+  const resumen = resumenDeRecibo(fila, recibo);
+  return [`${tituloConMes(resumen)}.`, ...resumen.causas.map(c => `${c.nombre}: ${c.conceptos.map(x => `${x.nombre} ${conSigno(x.dif)}`.trim()).join('; ')}.`), resumen.motivo].filter(Boolean).join(' ');
 }

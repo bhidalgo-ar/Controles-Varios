@@ -121,7 +121,7 @@ test('lo respondido acá es lo mismo del Detalle, y al volver sigue abierto dond
   await page.getByLabel('Elegir los 12 de la lista').click();
   await page.locator('.tablero__acciones').getByRole('button', { name: 'Está bien' }).click();
   await expect(page.locator('.tablero__listo')).toBeVisible();
-  await page.getByRole('button', { name: 'Verlo de otra forma, en el Detalle' }).click();
+  await page.getByRole('button', { name: 'Ver en el Detalle' }).click();
   await expect(page.locator('.control-card[data-control-id="m4p_dotacion"] .casos__revision')).toContainText('12 de 12 con respuesta');
 
   await page.locator('[data-tab="controles"]').click();
@@ -153,12 +153,20 @@ test('variación de netos: quién es, cuánto más cobró y por qué, sin abrir 
   await abrir(page, guardarCorridaPorTipo, 'recibos');
   await linea(page, 'm4p_netos').click();
   await expect(page.locator('.tablero__tabla thead')).toContainText(/Neto de.Noviembre.2026/);
+  // Qué compara el control está detrás del «?»: aparece al pasar por encima y se va al salir (D-231).
+  const ayuda = page.locator('.tablero__titulo .help-popover__panel');
+  await expect(ayuda).toBeHidden();
+  await page.locator('.tablero__titulo .help-popover__btn').hover();
+  await expect(ayuda).toContainText('contra el mes anterior. Marca a quien varía más del 10 %.');
+  await page.mouse.move(0, 0);
+  await expect(ayuda).toBeHidden();
   const caso = page.locator('.tablero__caso', { hasText: '1007' });
   await expect(caso.locator('.casos__legajo')).toContainText('ERVITI WALTER');
   await expect(caso.locator('.casos__legajo')).toContainText('Comercio · Vendedor A · Encargado de salón · 6 años de antigüedad');
-  await expect(caso).toContainText('Cobró 1.104.210,00 más que en noviembre');
-  await expect(caso.locator('.porque li b')).toHaveText(['Variables', 'Fijos o habituales', 'Retroactivos']);
-  await expect(caso.locator('.porque li').first()).toContainText('Cobró Bono por objetivos, 780.000,00; no cobró Bono transporte');
+  await expect(caso).toContainText('Cobró 1.104.210,00 más');
+  await expect(caso.locator('.porque li b')).toHaveText(['Variables', 'Fijos o habituales', 'Retroactivos', 'Ganancias']);
+  await expect(caso.locator('.porque li').first()).toHaveText(/Variables\s*Bono por objetivos\s*\+780\.000,00\s*Bono transporte\s*-110\.000,00/);
+  await expect(caso.locator('.porque')).not.toContainText('portes');
   await expect(caso.locator('.liq')).toHaveCount(0);
 
   await caso.locator('[data-abre]').click();

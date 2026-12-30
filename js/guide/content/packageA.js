@@ -3,7 +3,7 @@
 export const GUIDE_PACKAGE_A = {
   m4p_netos: {
     crosses: {
-      sentence: 'Compara lo fijo o habitual de cada legajo contra el mes anterior. Los variables y los retroactivos se muestran aparte.',
+      sentence: 'Compara los Fijos o habituales de cada legajo contra el mes anterior.',
       a: { name: 'Neto del mes', detail: 'Todas las pagas del mes, sumadas por legajo' },
       b: { name: 'Neto del mes anterior', detail: 'Mismo legajo, aunque haya cobrado en otra empresa de la base' },
       key: 'Legajo',

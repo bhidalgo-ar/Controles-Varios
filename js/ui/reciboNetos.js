@@ -5,7 +5,7 @@
 
 import { formatAmount } from '../utils/currency.js';
 import { periodToLabel, periodToShortLabel } from '../utils/dates.js';
-import { leerRecibo, resumenDeRecibo, conPorcentaje } from '../controls/reciboNetos.js';
+import { leerRecibo, resumenDeRecibo, tituloConMes, conPorcentaje } from '../controls/reciboNetos.js';
 import { textoDeLegajo } from '../controls/datosDelLegajo.js';
 
 const esc = (str) => String(str ?? '')
@@ -18,12 +18,12 @@ const monto = (v) => (v ? formatAmount(v) : '—');
 const varia = (x) => (!x.dif ? '—' : x.ant === 0 ? 'nuevo' : x.pct === null ? '—' : x.pct > 999 ? '&gt; 999 %' : conPorcentaje(x.pct));
 
 /**
- * Las causas, una por renglón: qué parte del neto, cuánto pesó y qué conceptos la movieron.
+ * Un renglón por parte del neto, y en cada uno los conceptos que cambiaron con su más o su menos (D-231).
  * @param {object} resumen  lo que devuelve `resumenDeRecibo()`
  */
 export function resumenHtml(resumen, { titulo = true } = {}) {
   return `${titulo ? `<strong>${esc(resumen.titulo)}</strong>` : ''}
-    ${resumen.causas.length ? `<ul class="porque">${resumen.causas.map(c => `<li><b>${esc(c.nombre)}</b> <span class="num">${conSigno(c.dif)}</span> <span class="num porque__pct">${varia(c)}</span> <span>${enPorciento(c.texto)}</span></li>`).join('')}</ul>` : ''}
+    ${resumen.causas.length ? `<ul class="porque">${resumen.causas.map(c => `<li${c.conceptos[0].nombre ? '' : ' class="porque__solo"'}><b>${esc(c.nombre)}</b> <span class="porque__que">${c.conceptos.map(x => `<span><span>${enPorciento(x.nombre)}</span> <span class="num">${conSigno(x.dif)}</span></span>`).join(' ')}</span></li>`).join('')}</ul>` : ''}
     ${resumen.aparte ? `<p class="porque__motivo">${enPorciento(resumen.motivo)}</p>` : ''}`;
 }
 
@@ -67,7 +67,7 @@ export function casosConReciboHtml(casos, { visibles, conLink }) {
     return `
     <details class="liq-caso"${unicos.length === 1 ? ' open' : ''}>
       <summary><span class="liq-caso__quien"><strong>${esc(c.id)}</strong> ${esc(c.nombre || '')}${datos ? ` <small>${esc(datos)}</small>` : ''}</span>
-        <span class="liq-caso__que">${esc(resumen.titulo)}${resumen.pct ? ` (${conPorcentaje(resumen.pct)})` : ''}</span></summary>
+        <span class="liq-caso__que">${enPorciento(tituloConMes(resumen))}</span></summary>
       ${resumenHtml(resumen, { titulo: false })}
       ${reciboHtml(recibo)}
       ${conLink ? `<p><button type="button" class="motivos__caso" data-caso="${esc(c.id)}">Verlo en el Detalle</button></p>` : ''}

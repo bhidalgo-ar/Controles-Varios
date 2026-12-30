@@ -14,7 +14,8 @@ import { formatAmount } from '../utils/currency.js';
 import { copyRowsToClipboard } from '../utils/exportData.js';
 import { mensajeError } from '../utils/mensajeError.js';
 import { cuentaHtml, quienEsHtml } from './casosDelPaquete.js';
-import { reciboHtml, resumenHtml, comoLoCalculoHtml, enPorciento } from './reciboNetos.js';
+import { reciboHtml, resumenHtml, comoLoCalculoHtml } from './reciboNetos.js';
+import { renderHelpPopover } from './helpPopover.js';
 import { showToast } from './toast.js';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
@@ -146,6 +147,12 @@ export function montarTablero(host, { controles: losControles, avisosDeArchivos,
 
   // ── Un control ─────────────────────────────────────────────────────────────
 
+  /** Qué compara el control, detrás del «?»: quien ya lo conoce no lo lee cada vez (D-231). */
+  function montarAyuda(donde, c) {
+    const corte = c.id === 'm4p_netos' && /^[\d.,]+$/.test(c.results?.umbralPct || '') ? ` Marca a quien varía más del ${c.results.umbralPct} %.` : '';
+    renderHelpPopover(donde, { label: 'Qué compara', bodyHtml: `${c.mira ? `<p>${esc(c.mira + corte)}</p>` : ''}<button type="button" class="casos__link" data-guide="${esc(c.id)}">Ver la guía</button>` });
+  }
+
   /** Las filas de cada pestaña de adentro, con lo respondido hasta ahora. */
   function gruposDe(c) {
     const { filas } = datosDe(c), r = respuestasDeFilas(c.resp.decisiones(), c.id, filas);
@@ -170,6 +177,9 @@ export function montarTablero(host, { controles: losControles, avisosDeArchivos,
     const { summary } = c, n = summary.unitsWithDiff || 0, total = summary.unitsTotal;
     if (c.estado === 'sincontrolar' || total == null || total === 0) return summary.headline || '';
     const { dudosos } = datosDe(c), bien = total - n - dudosos, generales = c.items.filter(i => i.tipo === 'aparte').length;
+    // Si las pestañas de abajo ya cuentan a todos, no se dice dos veces.
+    const porGrupo = Object.values(gruposDe(c)).filter(xs => Array.isArray(xs) && xs.length).map(xs => xs.length);
+    if (!generales && porGrupo.length > 1 && porGrupo.reduce((s, x) => s + x, 0) === total) return '';
     const partes = [n && `${ent(n)} para mirar`, dudosos && `${ent(dudosos)} con un aviso o sin poder comparar`, bien && `${ent(bien)} que ${bien === 1 ? 'dio' : 'dieron'} bien`].filter(Boolean);
     const como = n || dudosos ? partes.join(', ').replace(/, (?=[^,]*$)/, ' y ') : total === 1 ? 'dio bien' : `${c.unidad.fem ? 'todas' : 'todos'} dieron bien`;
     // Con dos novedades, un legajo son dos renglones: sin decirlo, los números de las pestañas parecen no cerrar.
@@ -206,10 +216,8 @@ export function montarTablero(host, { controles: losControles, avisosDeArchivos,
     if (x.fila) {
       const recibo = c.id === 'm4p_netos' && !x.fila.f.dice ? leerRecibo(x.fila.f, c.results) : null;
       if (!recibo) return hacer + cuentaHtml(P, x.fila);
-      // En la lista de los que dieron bien va sólo el título: el porqué se lee al abrirlo.
-      const porQue = !x.resumen ? '' : x.grupo === 'caso' ? (x.resumen.aparte || !x.resumen.motivo ? '' : `<p class="porque__motivo">${enPorciento(x.resumen.motivo)}</p>`)
-        : `${resumenHtml({ ...x.resumen, aparte: true }, { titulo: false })}`;
-      return porQue + reciboHtml(recibo) + comoLoCalculoHtml(x.fila.f.obs);
+      // En la lista de los que dieron bien va sólo el título: los conceptos se leen al abrirlo.
+      return (x.resumen && x.grupo !== 'caso' ? resumenHtml(x.resumen, { titulo: false }) : '') + reciboHtml(recibo) + comoLoCalculoHtml(x.fila.f.obs);
     }
     return `${hacer}<button type="button" class="casos__link" data-detalle>Ver la cuenta completa en el Detalle</button>`;
   }
@@ -264,12 +272,12 @@ export function montarTablero(host, { controles: losControles, avisosDeArchivos,
     U.elegidas = new Set([...U.elegidas].filter(n => enLista.has(n)));
     const sinCuenta = c.estado === 'sincontrolar' || c.estado === 'nocompara', sinFilas = sinCuenta || !todas.length;
     const filtra = Object.entries(U.f).some(([k, v]) => v && !['orden', 'alReves'].includes(k));
-    const terminado = !g.falta.length && g.resueltos.length;
+    const terminado = !g.falta.length && g.resueltos.length, conteo = fraseDelControl(c);
     return `
       <div class="tablero__nav"><button type="button" class="btn btn--sm btn--ghost" data-k="volver" data-volver>← Todos los controles</button>
         ${prox ? `<button type="button" class="btn btn--sm btn--ghost" data-k="prox" data-abrir="${esc(prox.id)}">Siguiente: ${esc(prox.label)}</button>` : ''}</div>
-      <header class="tablero__cab"><h2><span class="status-dot status-dot--${c.punto}" aria-hidden="true"></span>${esc(c.label)}</h2>
-        ${c.mira ? `<p>${esc(c.mira)}</p>` : ''}<p class="tablero__conteo">${esc(fraseDelControl(c))}</p>
+      <header class="tablero__cab"><div class="tablero__titulo"><h2><span class="status-dot status-dot--${c.punto}" aria-hidden="true"></span>${esc(c.label)}</h2><span data-que-compara></span></div>
+        ${conteo ? `<p class="tablero__conteo">${esc(conteo)}</p>` : ''}
         ${totales ? `<dl class="tablero__totales">${totales.map(t => `<div><dt>${esc(t.label)}</dt><dd>${t.pct && t.valor > 0 ? '+' : ''}${formatAmount(t.valor)}${t.pct ? ` (${t.pct})` : ''}</dd></div>`).join('')}</dl>` : ''}</header>
       ${terminado ? `<p class="tablero__listo" role="status">Este control está resuelto. ${prox ? `<button type="button" class="btn btn--sm btn--primary" data-k="prox2" data-abrir="${esc(prox.id)}">Seguir con ${esc(prox.label)}</button>` : '<button type="button" class="btn btn--sm btn--primary" data-k="volver2" data-volver>Volver a todos los controles</button>'}</p>` : ''}
       ${U.ultima && !solo ? `<p class="tablero__ultima" role="status">${esc(U.ultima.texto)} <button type="button" class="casos__link" data-k="deshacer" data-deshacer>Deshacer</button></p>` : ''}
@@ -279,13 +287,13 @@ export function montarTablero(host, { controles: losControles, avisosDeArchivos,
         ${todas.length >= CON_FILTROS || filtra ? filtrosHtml(c, todas, U.f) : ''}
         ${filtra ? `<p class="casos__cuenta-filas" role="status">${ent(xs.length)} de ${ent(todas.length)}. <button type="button" class="casos__link" data-k="quitar" data-quitar>Quitar filtros</button></p>` : ''}
         ${(cual === 'falta' || cual === 'resueltos') && !solo && xs.some(x => x.claves.length) ? accionesHtml(xs, cual, U) : ''}
-        ${xs.length ? tablaHtml(c, xs, g, cual, U) + (P && c.results.sistema !== 'axton' && !P.esParametros && !P.filas.some(x => x.persona) && P.filas.some(x => x.f.legajo) ? '<p class="tablero__pie">El paquete de esta corrida no trae el nombre, el convenio ni el cargo. Los trae el que se baja con la versión nueva del programa.</p>' : '') : '<p class="casos__nada">Nada coincide con lo que elegiste.</p>'}`}
+        ${xs.length ? tablaHtml(c, xs, g, cual, U) + (P && c.results.sistema !== 'axton' && !P.esParametros && !P.filas.some(x => x.persona) && P.filas.some(x => x.f.legajo) ? '<p class="tablero__pie">Para ver nombre, convenio y cargo, bajá el paquete de nuevo.</p>' : '') : '<p class="casos__nada">Nada coincide con lo que elegiste.</p>'}`}
       ${!sinCuenta && faltan && (cual === 'bien' || !g.bien.length) ? `<p class="tablero__pie">${sinFilas ? '' : `${g.bien.length ? `Otros ${cuantos(c, faltan)} también dieron bien` : `${May(cuantos(c, faltan))} ${faltan === 1 ? 'dio' : 'dieron'} bien`}. `}${
         P ? 'Es una corrida de antes: volvé a ejecutarla para ver la cuenta de cada uno.' : 'Este control guarda sólo lo que marca: no hay una cuenta de cada uno para abrir.'}</p>` : ''}
       <div class="tablero__mas">
         ${c.avisos.length || c.notas.length ? `<details${sinCuenta ? ' open' : ''}><summary>${[c.avisos.length && plural(c.avisos.length, 'aviso', 'avisos'), c.notas.length && 'cómo se calculó'].filter(Boolean).map((t, i) => (i ? t : May(t))).join(' y ')}</summary>
           <ul>${[...c.avisos, ...c.notas].map(t => `<li>${esc(t)}</li>`).join('')}</ul></details>` : ''}
-        <p><button type="button" class="casos__link" data-guide="${esc(c.id)}">Qué cruza este control</button> <button type="button" class="casos__link" data-k="detalle" data-detalle>${c.estado === 'nocompara' ? 'Abrir el reporte' : 'Verlo de otra forma, en el Detalle'}</button></p>
+        <p><button type="button" class="casos__link" data-k="detalle" data-detalle>${c.estado === 'nocompara' ? 'Abrir el reporte' : 'Ver en el Detalle'}</button></p>
       </div>`;
   }
 
@@ -300,6 +308,7 @@ export function montarTablero(host, { controles: losControles, avisosDeArchivos,
     const cursor = k && activo.matches('input[type=search], input[type=text]') ? activo.selectionStart : null;
     const c = abierto();
     raiz.innerHTML = c ? controlHtml(c) : listaHtml();
+    if (c) montarAyuda(raiz.querySelector('[data-que-compara]'), c);
     const parcial = raiz.querySelector('[data-parcial]');
     if (parcial) parcial.indeterminate = true;
     const el = k && raiz.querySelector(`[data-k="${CSS.escape(k)}"]`);

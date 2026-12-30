@@ -1982,11 +1982,15 @@ button.rva-drill:focus-visible { color: var(--celeste); text-decoration-style: s
 
 /* ── Qué pasó con el neto y su liquidación de los dos meses (js/ui/reciboNetos.js) ── */
 /* Las causas: los cuatro datos caen en la misma línea vertical en todos los casos de la lista. */
-.porque { display: grid; grid-template-columns: 120px 108px 80px minmax(0, 1fr); gap: 2px var(--sp-3); margin: 0; padding: 0; list-style: none; font-size: 13px; line-height: 1.5; color: var(--ink); }
+.porque { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 2px var(--sp-3); margin: 0; padding: 0; list-style: none; font-size: 13px; line-height: 1.5; color: var(--ink); }
 .porque li { display: contents; }
 .porque b { font-weight: var(--fw-semibold); }
 .porque .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.porque .porque__pct, .porque li > :last-child { color: var(--t2); }
+.porque__que { display: grid; grid-template-columns: 260px; gap: 2px var(--sp-6); color: var(--t2); }
+/* De a dos entran sin meterse abajo de las columnas de los netos. */
+@media (min-width: 1501px) { .porque__que { grid-template-columns: 300px 300px; } }
+.porque__que > span { display: flex; justify-content: space-between; gap: var(--sp-2); }
+.porque__que .num { color: var(--ink); }
 p.porque__motivo { margin: var(--sp-1) 0 0; font-size: 13px; line-height: 1.5; color: var(--t2); }
 .porque + .liq-ancho, .porque__motivo + .liq-ancho { margin-top: var(--sp-3); }
 
@@ -2028,8 +2032,9 @@ p.porque__motivo { margin: var(--sp-1) 0 0; font-size: 13px; line-height: 1.5; c
 }
 /* En el celular el concepto va arriba con su porcentaje y los tres importes abajo, con el nombre de la columna: nada se corre al costado. */
 @media (max-width: 600px) {
-  .porque { grid-template-columns: minmax(0, 1fr) auto auto; column-gap: var(--sp-2); }
-  .porque li > :last-child { grid-column: 1 / -1; margin-bottom: var(--sp-1); }
+  .porque, .porque__que { grid-template-columns: minmax(0, 1fr); }
+  .porque li:not(:last-child) > .porque__que { margin-bottom: var(--sp-1); }
+  .porque li.porque__solo { display: flex; justify-content: space-between; }
   .liq thead, .liq-par > .liq + .liq thead { display: none; }
   .liq, .liq :is(tbody, tr) { display: block; }
   .liq colgroup { display: none; }
@@ -2353,8 +2358,11 @@ button.cambio__caso:hover { border-color: var(--t3); }
 .tablero__nav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--sp-2); }
 .tablero__nav .btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
 .tablero__cab { margin-top: var(--sp-4); }
+.tablero__titulo { display: flex; align-items: center; }
 .tablero__cab h2 { display: flex; align-items: center; gap: var(--sp-3); }
-.tablero__cab > p { margin-top: 2px; color: var(--t2); }
+.tablero__titulo .help-popover__panel { font-size: 13px; line-height: 1.5; }
+.tablero__titulo .help-popover__title { font-size: 13px; }
+.tablero__titulo .help-popover__body p { margin: 0 0 var(--sp-2); }
 .tablero__cab > .tablero__conteo { margin-top: var(--sp-2); font-weight: var(--fw-semibold); color: var(--ink); }
 .tablero__totales { display: flex; flex-wrap: wrap; gap: var(--sp-2) var(--sp-8); margin: var(--sp-3) 0 0; }
 .tablero__totales dt { font-size: 12px; color: var(--t2); }
