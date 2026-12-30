@@ -179,6 +179,96 @@ const p = paquete();
   assert('si falta una columna no se lee y dice cuál', /falta la columna "valor para meta4"/.test(sinCol.error), sinCol.error);
 }
 
+// ── Los datos escritos como texto (D-243) ────────────────────────────────────
+
+{
+  const NOV = CLIENTE['NOVEDADES '];
+  // Cambia celdas de la hoja de novedades: { fila (la de Excel): { columna (desde 0): valor } }.
+  const hoja = (cambios, mas = []) => cliente({ 'NOVEDADES ': [...NOV.map((f, i) => f.map((v, k) => cambios[i + 1]?.[k] ?? v)), ...mas] });
+  const con = (c, filas = FILAS, origen = ORIGEN) => p10(p, [estandar(filas, origen), c]);
+  const hay = (r, patron) => avisos(r).find(([k]) => patron.test(k))?.[1];
+  const SIN_PASAR = /no están en la planilla estándar/, NO_EXPLICA = /no explica/, EN_TEXTO = /sacados de un texto/, DISTINTAS = /no dice lo mismo/;
+
+  assert('«1$700» en la fila de una persona: se marca si nadie lo pasó', hay(con(hoja({ 4: { 2: '1$700' } })), SIN_PASAR)?.join() === 'NOVEDADES,C4,1$700', avisos(con(hoja({ 4: { 2: '1$700' } }))));
+  assert('«SI» y «quitar» también; «NO» y un guion, no', ['SI', 'x', 'quitar'].every(t => hay(con(hoja({ 4: { 2: t } })), SIN_PASAR)?.length === 1) && ['NO', '-', 'N/A'].every(t => !hay(con(hoja({ 4: { 2: t } })), SIN_PASAR)));
+  const marca = (t) => hay(con(hoja({ 4: { 2: t } })), SIN_PASAR)?.length === 1, explica = (t) => hay(con(hoja({ 4: { 6: t } })), NO_EXPLICA)?.length === 1;
+  const perdidos = ['octubre 15000', '5000 noviembre', '10/11 08:00 agregar 4 hs', '1/2', 'agregar un día', 'SI, pagar', true, 'nov 500'].filter(t => !marca(t) || !explica(t));
+  assert('un importe al lado de un mes, medio día, un número en letras o VERDADERO también son datos', !perdidos.length, perdidos);
+  const demas = ['0 hs', '$ 0', '$ -', 'no aplica', 'ninguno', '—', 'NO.', '10-nov', '5 dic', '10/11/2026', false].filter(t => marca(t) || explica(t));
+  assert('un cero con unidad, «no aplica», una raya y una fecha corta no lo son', !demas.length, demas);
+  const vacias = con(hoja({ 1: { 6: 'Comentario 2026' } }, [['Employee Number', 'Name', 'Bono', 'Feriado (hs)', 'Vacaciones', 'Puesto nuevo', 'Comentario 2026'], [null, 'Total', '$ 1800']]));
+  assert('el título de una columna vacía, los títulos repetidos más abajo y un total escrito como texto no se marcan', avisos(vacias).length === 0, avisos(vacias));
+  assert('un pedido debajo de una persona sin legajo se marca', hay(con(hoja({ 4: { 0: null, 2: '1$700' } })), SIN_PASAR)?.length === 1);
+  assert('un pedido escrito debajo del total de una columna de novedades se marca', hay(con(hoja({}, [[null, null, 'agregar 1 día a Erviti']])), SIN_PASAR)?.[0][1] === 'C6');
+  assert('una columna con pedidos en frases que nadie explicó se marca', hay(con(hoja({ 4: { 6: 'agregar 1 día' } })), NO_EXPLICA)?.join() === 'NOVEDADES,G,1');
+  assert('una fecha escrita como texto no es un dato para explicar', ['10/11/2026', 'Noviembre 2026', '2026-11-10'].every(t => !hay(con(hoja({ 4: { 6: t } })), NO_EXPLICA)));
+  assert('un título con números no es una novedad', !hay(con(hoja({ 1: { 2: 'Bono 2026' } })), SIN_PASAR) && !hay(con(hoja({ 1: { 3: 'Feriado (100 %)' } })), SIN_PASAR));
+
+  // Una hoja sin legajos: a la persona se la conoce por el nombre, y ahí la fila de títulos se reconoce por «Título».
+  const nombres = (valor) => {
+    const c = libro('Novedades Noviembre 2026.xlsx', { BONOS: [['Name', 'Bono 2026'], ['ERVITI WALTER', valor], ['URZI AGUSTIN', 1200]] });
+    return con(c, [[...FILAS[0].slice(0, 9), 'BONOS', 'B3', ...FILAS[0].slice(11)]], [['BONOS', 'B', 'Bono 2026', 'Bono', 3119, 1, 1, '', '']]);
+  };
+  assert('sin legajos en la hoja, el título no se marca y la primera persona sí', !hay(nombres(null), SIN_PASAR) && hay(nombres('1$500'), SIN_PASAR)?.join() === 'BONOS,B2,1$500', avisos(nombres('1$500')));
+
+  // Una hoja sin fila de títulos: la primera persona es una novedad como las demás.
+  const sueltas = libro('Novedades Noviembre 2026.xlsx', { BONOS: [['ERVITI WALTER', 'SI'], ['CVITANICH DARIO', 'SI'], ['URZI AGUSTIN', 1200]] });
+  const sinTitulos = con(sueltas, [[...FILAS[0].slice(0, 9), 'BONOS', 'B3', ...FILAS[0].slice(11)]], [['BONOS', 'B', '', 'Bono', 3119, 1, 1, '', '']]);
+  assert('sin fila de títulos, la primera persona no se toma por títulos', hay(sinTitulos, SIN_PASAR)?.map(f => f[1]).join() === 'B1,B2', avisos(sinTitulos));
+  assert('un pedido al lado de un total se marca', hay(con(hoja({}, [[null, 'Total', 1800, null, null, null, 'agregar 1 día a Erviti']])), NO_EXPLICA)?.length === 1);
+  assert('«octubre 15» y «1500/2» no son fechas; «nov-26» sí', marca('octubre 15') && marca('1500/2') && marca('½ día') && !marca('nov-26'));
+  assert('«dos días» no dice 1200', hay(con(hoja({ 2: { 2: 'dos días' } })), DISTINTAS)?.length === 1);
+
+  const limpio = con(hoja({ 2: { 2: '1$1200,00', 3: '16 hs' } }));
+  assert('«1$1200,00» y «16 hs» son el dato de la celda: se comprueban sin preguntar', limpio.comprobado === '8 de 8 datos comprobados contra la planilla del cliente' && avisos(limpio).length === 0, avisos(limpio));
+  const frase = con(hoja({ 2: { 3: 'agregar 8 hs, total 16' } }));
+  assert('un número adentro de una frase se comprueba y se pide que lo confirme una persona', hay(frase, EN_TEXTO)?.join('|').includes('agregar 8 hs, total 16') && /^8 de 8/.test(frase.comprobado) && !hay(frase, DISTINTAS), avisos(frase));
+  assert('con otra cantidad («2$1200») también', hay(con(hoja({ 2: { 2: '2$1200' } })), EN_TEXTO)?.length === 1);
+  const signos = [['-$1200', 1200], ['1200-', 1200], ['1200 usd', 1200]].filter(([t]) => hay(con(hoja({ 2: { 2: t } })), EN_TEXTO)?.length !== 1);
+  assert('con el signo suelto o en otra moneda, lo confirma una persona', !signos.length, signos);
+  assert('«.16 hs» no son 16 horas', hay(con(hoja({ 2: { 3: '.16 hs' } })), DISTINTAS)?.length === 1);
+  assert('«1.200» puede ser 1200 o 1,2: lo confirma una persona', hay(con(hoja({ 2: { 2: '1.200' } })), EN_TEXTO)?.length === 1);
+  assert('un número que no está en el texto se marca', hay(con(hoja({ 2: { 2: '1$1250' } })), DISTINTAS)?.[0].slice(3).join() === '1200,1$1250');
+}
+
+// ── Varias planillas del cliente: de qué archivo sale cada dato (D-243) ──────
+
+{
+  const v = (n, bono) => libro(`Novedades V${n}.xlsx`, { NOVEDADES: [CLIENTE['NOVEDADES '][0], [5001, 'URZI AGUSTIN', bono, null, null, null, null]] });
+  const CON = [...CAB, 'Archivo de origen'], ORI = [...CAB_ORIGEN, 'Archivo de origen'];
+  const est = (filas, origen) => libro('Marval planilla estandar 11-2026.xlsx', { Novedades: [CON, ...filas], 'Control de origen': [ORI, ...origen] });
+  const bono = (dato, archivo) => [...U, 'Bono', dato, 'pesos', '01/11/2026', '30/11/2026', '', 'NOVEDADES', 'C2', 'Novedad', 3119, dato, null, null, archivo];
+  const cols = (archivo) => [['NOVEDADES', 'A', '', '', null, 1, 0, 'Número de empleado', '', archivo], ['NOVEDADES', 'C', 'Bono', 'Bono', 3119, 1, 1, '', '', archivo]];
+  const hay = (r, patron) => avisos(r).find(([k]) => patron.test(k))?.[1];
+  const [V1, V2] = ['Novedades V1.xlsx', 'Novedades V2'];
+
+  const suma = p10(p, [est([bono(1000, V1), bono(300, V2)], [...cols(V1), ...cols(V2)]), v(1, 1000), v(2, 300)]);
+  assert('dos archivos que se suman, con la misma hoja y la misma celda: cada dato contra el suyo', /^2 de 2/.test(suma.comprobado) && avisos(suma).length === 0 && de(suma, '0001', 3119)[0]?.caso === 'Igual' && /V1\.xlsx.*V2\.xlsx/.test(de(suma, '0001', 3119)[0].origen), [suma.comprobado, avisos(suma), de(suma, '0001', 3119)]);
+  const cruzada = p10(p, [est([bono(1000, V2), bono(300, V1)], [...cols(V1), ...cols(V2)]), v(1, 1000), v(2, 300)]);
+  assert('si cita el archivo equivocado se marca, aunque el dato esté en el otro', hay(cruzada, /no dice lo mismo/)?.length === 2, avisos(cruzada));
+  const olvidada = p10(p, [est([bono(300, V2)], cols(V2)), v(1, 1000), v(2, 300)]);
+  assert('un archivo del que nadie habló se marca con su nombre', hay(olvidada, /no explica/)?.every(f => f[0] === 'Novedades V1.xlsx, NOVEDADES') && hay(olvidada, /no explica/).length === 2, avisos(olvidada));
+  const reemplaza = p10(p, [est([bono(1300, V2)], [...cols(V2), ['', '', '', '', null, null, null, 'La reemplaza la V2', '', V1]]), v(1, 1000), v(2, 1300)]);
+  assert('la versión reemplazada no da faltantes, y pide confirmarlo', /^1 de 1/.test(reemplaza.comprobado) && avisos(reemplaza).length === 1 && hay(reemplaza, /no se usaron/)?.join() === 'Novedades V1.xlsx,La reemplaza la V2' && reemplaza.notas.some(n => /comprobada contra Novedades V2\.xlsx:/.test(n)), [avisos(reemplaza), reemplaza.notas]);
+  const sinMotivo = p10(p, [est([bono(1300, V2)], [...cols(V2), ['', '', '', '', null, null, null, '', '', V1]]), v(1, 1000), v(2, 1300)]);
+  assert('sin el motivo, no alcanza', hay(sinMotivo, /no explica/)?.length === 2 && !hay(sinMotivo, /no se usaron/));
+  const citaVieja = p10(p, [est([bono(1000, V1)], [...cols(V2), ['', '', '', '', null, null, null, 'La reemplaza la V2', '', V1]]), v(1, 1000), v(2, 1300)]);
+  assert('un dato sacado de la versión que no se usa se marca', hay(citaVieja, /no dice lo mismo/)?.[0][4] === 'esa planilla no se usa', avisos(citaVieja));
+  const falta = p10(p, [est([bono(1000, V1), bono(300, V2)], [...cols(V1), ...cols(V2)]), v(2, 300)]);
+  assert('si no se subió uno de los archivos, dice cuál', hay(falta, /Falta una planilla/)?.join() === 'Novedades V1.xlsx,1' && /^1 de 2/.test(falta.comprobado), avisos(falta));
+  const muda = p10(p, [estandar(), cliente(), libro('Novedades V2.xlsx', { ...CLIENTE, OTRA: [['Nada']] })]);
+  assert('sin «Archivo de origen» y con la hoja repetida, lo pide', hay(muda, /no dice de qué archivo/)?.length === 2, avisos(muda));
+  const bajada = v(1, 1000); bajada.nombre = 'Novedades V1 (1).xlsx';
+  assert('«(1)» en el nombre es el mismo archivo', avisos(p10(p, [est([bono(1000, V1)], cols(V1)), bajada])).every(([k]) => !/Falta una planilla|no dice lo mismo|no explica/.test(k)));
+  const con2 = (nombres, filas, origen) => p10(p, [est(filas, origen), ...nombres.map(([n, b], i) => ({ ...v(i + 1, b), nombre: n }))]);
+  const punto = con2([['Nov V1.xlsx', 500], ['Nov V1.1.xlsx', 700]], [bono(500, 'Nov V1.1')], [...cols('Nov V1'), ...cols('Nov V1.1')]);
+  assert('un punto en el nombre no es la extensión: V1.1 no es V1', hay(punto, /no dice lo mismo/)?.length === 1, avisos(punto));
+  const gemelos = con2([['Nov.xlsm', 500], ['Nov.xlsx', 700]], [bono(700, 'Nov.xlsx')], [...cols('Nov.xlsx'), ['', '', '', '', null, null, null, 'La reemplaza el xlsx', '', 'Nov.xlsm']]);
+  assert('dos archivos que sólo cambian en la extensión no se confunden', /^1 de 1/.test(gemelos.comprobado) && hay(gemelos, /no se usaron/)?.[0][0] === 'Nov.xlsm', avisos(gemelos));
+  const copia = con2([['Nov (1).xlsx', 700]], [bono(700, 'Nov (1).xlsx')], [...cols('Nov (1).xlsx'), ['', '', '', '', null, null, null, 'La reemplaza la otra', '', 'Nov.xlsx']]);
+  assert('si la estándar nombra «Nov» y «Nov (1)», son dos archivos', /^1 de 1/.test(copia.comprobado) && avisos(copia).length === 0, avisos(copia));
+}
+
 // ── Un cliente que sí tiene formato ──────────────────────────────────────────
 
 {

@@ -10,14 +10,17 @@
 //   · cada dato tiene que ser el que está en la celda que cita;
 //   · en una columna de novedades, el número de una persona que nadie pasó se marca, salvo que «Control de origen» lo nombre;
 //   · una columna con números que «Control de origen» no explica se marca.
+// Un dato escrito como texto ('1$500', 'SI', 'agregar 1 día') cuenta igual que un número (D-243).
+//
+// Con varias planillas del cliente, «Archivo de origen» dice de cuál sale cada dato: la misma pestaña puede estar en más de una. Un archivo
+// que no se usa (la versión que otra reemplaza) va en «Control de origen» con el archivo y el motivo, sin pestaña ni columna.
 // Sin la planilla del cliente no se puede comprobar: sale como aviso y el control no queda en verde.
 //
 // Los encabezados se buscan por su texto, no por su posición. Si falta uno, no se lee.
 
-import { NoReconozco, plural, normTxt, vacia, corto, texto, numero, codigo, claveLegajo, fechaCelda, esFecha, letra, cel, celdaRef, col, hojasDe, grilla, base1904De } from './planillaCeldas.js';
+import { NoReconozco, plural, normTxt, vacia, corto, texto, numero, codigo, claveLegajo, fechaCelda, esFecha, letra, cel, celdaRef, col, textoConDato, textoConAlgo, diceNumero, hojasDe, grilla, base1904De } from './planillaCeldas.js';
 
 export const NOMBRE_ESTANDAR = 'Planilla estándar de novedades';
-const TOL = 0.01;
 
 const COLUMNAS = {
   novedades: {
@@ -29,13 +32,17 @@ const COLUMNAS = {
   },
 };
 /** Las que ayudan a leer y no cambian el control. */
-const SIN_OBLIGACION = { unidad: 'unidad', empleado: 'n° de empleado', nombre: 'nombre', detalle: 'detalle' };
+const SIN_OBLIGACION = { unidad: 'unidad', empleado: 'n° de empleado', nombre: 'nombre', detalle: 'detalle', archivo: 'archivo de origen' };
 /** Dónde va cada novedad en Meta4 → contra qué tabla se compara. `ficha`: un dato que no se paga (el puesto): va contra la ficha del legajo (D-241). */
 const DESTINOS = { novedad: 'novedad', sueldo: 'sueldo', 'lo calcula meta4': 'calculado', ficha: 'ficha' };
 /** Las novedades que mira el control de ausencias, por cómo empieza su nombre. */
 const ES_AUSENCIA = /^(vacacion|licencia|ausencia)/;
 
 const hojaDe = (wb, patron) => { const hs = hojasDe(wb, patron); return hs.length === 1 ? grilla(wb.Sheets[hs[0]], base1904De(wb)) : null; };
+/** El nombre de un archivo para compararlo: sin la extensión de Excel (un punto en el nombre, 'V1.1', no es una extensión). */
+const nombreDe = (v) => normTxt(v).split(/[\\/]/).pop();
+const claveArchivo = (v) => nombreDe(v).replace(/\.(xls[xmb]?|csv|ods)$/, '');
+const sinCopia = (clave) => clave.replace(/ ?\(\d+\)$/, '');
 const encabezados = (g) => new Map((g?.[0] || []).map((v, i) => [normTxt(v), i + 1]).filter(([t]) => t));
 
 /** ¿El libro es una planilla estándar? Por los encabezados de su hoja Novedades, no por el nombre del archivo. */
@@ -58,8 +65,9 @@ function filasDe(wb, patron, nombre, columnas, opcionales = {}) {
 
 /**
  * Lee la planilla estándar.
- * @returns {{ filas: object[], columnas: Map<string, object>, cubiertos: Set<number>, cubiertosAus: Set<number>, raras: [number, string][] }}
- *   filas: una por novedad, con `destino` (novedad, sueldo, calculado, ficha); columnas: lo que dice Control de origen, por 'hoja|columna'.
+ * @returns {{ filas: object[], columnas: Map<string, object>, cubiertos: Set<number>, cubiertosAus: Set<number>, raras: [number, string][], sinUsar: Map<string, [string, string]> }}
+ *   filas: una por novedad, con `destino` (novedad, sueldo, calculado, ficha); columnas: lo que dice Control de origen, por 'archivo|hoja|columna' (sin archivo, '|hoja|columna');
+ *   sinUsar: los archivos que Control de origen dice que no se usan, con el motivo.
  */
 export function leerEstandar(wb) {
   const filas = [], raras = [], cubiertos = new Set(), cubiertosAus = new Set();
@@ -72,7 +80,7 @@ export function leerEstandar(wb) {
     if (!ref || vacia(r.hoja)) { mal('de qué celda sale'); continue; }
     const x = {
       legajo, destino, novedad: corto(r.novedad, 60), dato: numero(r.dato), unidad: corto(r.unidad, 40), detalle: corto(r.detalle, 120), fila: r.fila,
-      hoja: texto(r.hoja).trim(), celda: ref[0].toUpperCase(), ids: [legajo, r.empleado, r.nombre].filter(v => !vacia(v)).map(normTxt),
+      hoja: texto(r.hoja).trim(), archivo: texto(r.archivo).trim(), celda: ref[0].toUpperCase(), ids: [legajo, r.empleado, r.nombre].filter(v => !vacia(v)).map(v => normTxt(claveLegajo(v) ?? v)),
       concepto: codigo(r.concepto), valor: numero(r.valor), desde: null, hasta: null, ausencia: ES_AUSENCIA.test(normTxt(r.novedad)),
     };
     const fechaMal = ['desde', 'hasta'].find(k => !vacia(r[k]) && (x[k] = fechaCelda(r[k])) === null);
@@ -86,62 +94,125 @@ export function leerEstandar(wb) {
     if (destino === 'novedad') cubre(x.concepto, x.ausencia);
     filas.push(x);
   }
-  const columnas = new Map();
-  for (const r of filasDe(wb, '^control de origen$', 'Control de origen', COLUMNAS.origen)) {
+  const columnas = new Map(), sinUsar = new Map();
+  for (const r of filasDe(wb, '^control de origen$', 'Control de origen', COLUMNAS.origen, { archivo: SIN_OBLIGACION.archivo, titulo: 'titulo' })) {
+    if (vacia(r.hoja) && vacia(r.columna) && !vacia(r.archivo) && !vacia(r.motivo)) { sinUsar.set(nombreDe(r.archivo), [texto(r.archivo).trim(), texto(r.motivo).trim()]); continue; }
     if (vacia(r.hoja) || vacia(r.columna)) continue;
     const concepto = codigo(r.concepto);
-    columnas.set(`${normTxt(r.hoja)}|${texto(r.columna).trim().toUpperCase()}`, {
-      motivo: texto(r.motivo).trim(), ficha: concepto === null ? texto(r.novedad).trim() : '', celdas: new Set(texto(r.celdas).toUpperCase().match(/[A-Z]+\d+/g) || []),
+    columnas.set(`${nombreDe(r.archivo)}|${normTxt(r.hoja)}|${texto(r.columna).trim().toUpperCase()}`, {
+      archivo: texto(r.archivo).trim(), hoja: texto(r.hoja).trim(), titulo: normTxt(r.titulo), motivo: texto(r.motivo).trim(), ficha: concepto === null ? texto(r.novedad).trim() : '', celdas: new Set(texto(r.celdas).toUpperCase().match(/[A-Z]+\d+/g) || []),
     });
     if (concepto !== null && !filas.some(f => f.concepto === concepto && f.destino !== 'novedad')) cubre(concepto, ES_AUSENCIA.test(normTxt(r.novedad)));
   }
-  return { filas, columnas, cubiertos, cubiertosAus, raras };
+  return { filas, columnas, cubiertos, cubiertosAus, raras, sinUsar };
 }
 
-/** Una celda con hora o con más de dos decimales sigue siendo el mismo dato. */
-const mismoNumero = (a, b) => a !== null && b !== null && Math.abs(a - b) <= TOL;
+/** Un importe o una cantidad sola, escrita como texto: '$ 1800', '16 hs'. */
+const SOLO_IMPORTE = /^[-$\d.,\s]+(hs?|horas?|dias?|%)?\.?$/;
+/** Una fila de totales: lo primero que dice es «Total», y hay algo más al lado. */
+const esTotal = (fila) => { const xs = fila.filter(v => !vacia(v)); return xs.length > 1 && /^(sub ?)?total(es)?\b/.test(normTxt(xs[0])); };
+/**
+ * La fila de los títulos de una hoja (desde 0), o -1: la que más coincide con los «Título» de Control de origen. En una hoja de la que no
+ * sale ninguna novedad y nadie explicó, la primera con dos textos o más y sin números, si hay filas debajo. Ante la duda, -1: se marca de más.
+ */
+function filaDeTitulos(g, tituloDe, sinNovedades) {
+  const iguales = g.map(fila => fila.filter((v, k) => !vacia(v) && normTxt(v) === tituloDe(k)).length), max = Math.max(0, ...iguales);
+  if (max || !sinNovedades) return max ? iguales.indexOf(max) : -1;
+  const llenas = (fila) => fila.filter(v => !vacia(v)).length;
+  const i = g.findIndex(fila => fila.filter(v => typeof v === 'string' && !vacia(v)).length >= 2);
+  return i >= 0 && !g[i].some(v => numero(v) !== null || /^[\d.,]+ ?\$/.test(normTxt(v))) && g.slice(i + 1).some(f => llenas(f) >= 2) ? i : -1;
+}
 
 /**
  * La planilla estándar contra la del cliente, celda por celda.
  * @param {object} est - lo que devuelve `leerEstandar`
  * @param {{ nombre: string, wb: object }[]} originales - las planillas del cliente
- * @returns {{ comprobadas: number, distintas: any[][], sinPasar: any[][], sinExplicar: any[][], declaradas: string[], archivoDe: Map<object, string> }}
- *   distintas: el dato no es el de la celda; sinPasar: número de una persona en una columna de novedades que nadie pasó;
- *   sinExplicar: columna con números que Control de origen no explica; declaradas: las que Control de origen dice que no van.
+ * @returns {{ comprobadas: number, distintas: any[][], enTexto: any[][], sinPasar: any[][], sinExplicar: any[][], declaradas: string[], faltan: any[][],
+ *   sinArchivo: any[][], sinUsar: { nombre: string, motivo: string }[], archivoDe: Map<object, string> }}
+ *   distintas: el dato no es el de la celda; enTexto: el dato salió de una frase y lo confirma una persona;
+ *   sinPasar: dato de una persona en una columna de novedades que nadie pasó; sinExplicar: columna con datos que Control de origen no explica;
+ *   declaradas: las que Control de origen dice que no van; faltan: archivos que la estándar cita y no se subieron;
+ *   sinArchivo: pestañas que están en varios archivos y la estándar no dice de cuál; sinUsar: los que Control de origen dice que no se usan.
  */
 export function contraElOriginal(est, originales) {
-  const hojas = originales.flatMap(({ nombre, wb }) => wb.SheetNames.map(h => ({ archivo: nombre, hoja: h.trim(), clave: normTxt(h), g: grilla(wb.Sheets[h], base1904De(wb)) })));
-  const out = { comprobadas: 0, distintas: [], sinPasar: [], sinExplicar: [], declaradas: [], archivoDe: new Map() };
-  const usadas = new Map(hojas.map(h => [h, new Set()]));
+  const out = { comprobadas: 0, distintas: [], enTexto: [], sinPasar: [], sinExplicar: [], declaradas: [], faltan: [], sinArchivo: [], sinUsar: [], archivoDe: new Map() };
+  const subidos = originales.map(o => ({ ...o, clave: claveArchivo(o.nombre) }));
+  const citas = [...est.filas, ...est.columnas.values()];
+  const nombradas = new Set([...citas.map(x => claveArchivo(x.archivo)).filter(Boolean), ...[...est.sinUsar.keys()].map(claveArchivo)]);
+  const nombradasEnteras = new Set([...citas.map(x => nombreDe(x.archivo)), ...est.sinUsar.keys()]);
+  /** El archivo subido que nombra la estándar. El "(1)" que agrega el navegador no lo cambia, si no hay otro con el que confundirlo. */
+  const subidoDe = (nombre) => {
+    const clave = claveArchivo(nombre), justo = subidos.find(s => nombreDe(s.nombre) === nombreDe(nombre)), iguales = subidos.filter(s => s.clave === clave);
+    if (justo || iguales.length) return justo || (iguales.length === 1 && !nombradasEnteras.has(nombreDe(iguales[0].nombre)) ? iguales[0] : null);
+    const parecidos = subidos.filter(s => sinCopia(s.clave) === sinCopia(clave));
+    return parecidos.length === 1 && [...nombradas].filter(n => sinCopia(n) === sinCopia(clave)).length === 1 ? parecidos[0] : null;
+  };
+  const fuera = new Map([...est.sinUsar].map(([clave, [, motivo]]) => [subidoDe(clave), motivo]).filter(([s]) => s));
+  for (const [s, motivo] of fuera) out.sinUsar.push({ nombre: s.nombre, motivo });
+  const enUso = subidos.filter(s => !fuera.has(s));
+  const hojas = enUso.flatMap(s => s.wb.SheetNames.map(h => ({ de: s, archivo: s.nombre, hoja: h.trim(), clave: normTxt(h), g: grilla(s.wb.Sheets[h], base1904De(s.wb)) })));
+  for (const h of hojas) {
+    h.repetida = hojas.some(o => o !== h && o.clave === h.clave);
+    h.rotulo = h.repetida ? `${h.archivo}, ${h.hoja}` : h.hoja;
+  }
+  const lasDe = (x) => hojas.filter(h => h.clave === normTxt(x.hoja) && (!x.archivo || h.de === subidoDe(x.archivo)));
+
+  for (const nombre of new Set(citas.map(x => x.archivo).filter(a => a && !subidoDe(a)))) out.faltan.push([nombre, est.filas.filter(x => x.archivo === nombre).length]);
+  for (const clave of new Set(citas.filter(x => !x.archivo && lasDe(x).length > 1).map(x => normTxt(x.hoja)))) {
+    const suyas = hojas.filter(h => h.clave === clave);
+    out.sinArchivo.push([suyas[0].hoja, suyas.map(h => h.archivo).join(', '), est.filas.filter(x => !x.archivo && normTxt(x.hoja) === clave).length]);
+  }
+
+  const usadas = new Map(hojas.map(h => [h, new Set()])), filasDeHoja = new Map(hojas.map(h => [h, []]));
+  const usar = (h, x) => { usadas.get(h).add(x.celda); filasDeHoja.get(h).push(x); };
   const leer = (h, ref) => { const [, c, f] = celdaRef(ref); return cel(h.g, +f, col(c)); };
+  // Un texto (el puesto nuevo) no se compara: la fila sólo tiene que citar una celda con algo escrito.
+  const dice = (h, x) => { const v = leer(h, x.celda); return x.dato === null ? (vacia(v) ? null : 'igual') : diceNumero(v, x.dato); };
   for (const x of est.filas) {
-    const suyas = hojas.filter(h => h.clave === normTxt(x.hoja));
-    // Un texto (el puesto nuevo) no se compara: la fila sólo tiene que citar una celda con algo escrito.
-    const h = suyas.find(s => (x.dato === null ? !vacia(leer(s, x.celda)) : mismoNumero(numero(leer(s, x.celda)), x.dato)));
-    if (h) { out.comprobadas++; usadas.get(h).add(x.celda); out.archivoDe.set(x, h.archivo); continue; }
+    if (x.archivo && !subidoDe(x.archivo)) continue;
+    const suyas = lasDe(x), h = suyas.find(s => dice(s, x) === 'igual') || suyas.find(s => dice(s, x));
+    if (h) {
+      out.comprobadas++; usar(h, x); out.archivoDe.set(x, h.archivo);
+      if (dice(h, x) === 'revisar') out.enTexto.push([h.rotulo, x.celda, corto(leer(h, x.celda), 120), x.dato]);
+      continue;
+    }
     const v = suyas.length ? leer(suyas[0], x.celda) : null;
-    if (suyas.length) usadas.get(suyas[0]).add(x.celda);
-    out.distintas.push([x.hoja, x.celda, x.fila, x.dato === null ? x.novedad : x.dato, !suyas.length ? 'no está esa hoja' : vacia(v) ? 'vacía' : numero(v) ?? corto(v)]);
+    if (suyas.length) usar(suyas[0], x);
+    const noUsada = x.archivo && fuera.has(subidoDe(x.archivo));
+    out.distintas.push([suyas[0]?.rotulo ?? x.hoja, x.celda, x.fila, x.dato === null ? x.novedad : x.dato,
+      noUsada ? 'esa planilla no se usa' : !suyas.length ? 'no está esa hoja' : vacia(v) ? 'vacía' : numero(v) ?? corto(v)]);
   }
   for (const h of hojas) {
-    const suyas = est.filas.filter(x => normTxt(x.hoja) === h.clave && usadas.get(h).has(x.celda));
+    const suyas = filasDeHoja.get(h);
     // Las personas de la hoja: la columna donde las filas usadas tienen su legajo, su número de empleado o su nombre.
     const votos = new Map();
     for (const x of suyas) (h.g[+celdaRef(x.celda)[2] - 1] || []).forEach((v, i) => { if (!vacia(v) && x.ids.includes(normTxt(claveLegajo(v) ?? v))) votos.set(i, (votos.get(i) || 0) + 1); });
     const quien = [...votos].sort((a, b) => b[1] - a[1] || a[0] - b[0])[0]?.[0] ?? null;
     const esPersona = (fila) => quien !== null && !vacia(fila[quien]) && !/\b(sub ?)?total(es)?\b/.test(normTxt(fila[quien]));
     const conNovedad = new Set(suyas.map(x => celdaRef(x.celda)[1].toUpperCase()));
-    const numeros = new Map();
-    h.g.forEach((fila, i) => fila.forEach((v, k) => { if (!esFecha(v) && numero(v)) numeros.set(letra(k + 1), [...(numeros.get(letra(k + 1)) || []), i + 1]); }));
-    for (const [c, filas] of numeros) {
-      const dicho = est.columnas.get(`${h.clave}|${c}`);
-      const libres = filas.filter(f => !usadas.get(h).has(`${c}${f}`));
+    const dichoDe = (c) => [...est.columnas].find(([k, d]) => d.archivo && k.endsWith(`|${h.clave}|${c}`) && h.de === subidoDe(d.archivo))?.[1] ?? est.columnas.get(`|${h.clave}|${c}`);
+    const ancho = h.g[0]?.length || 0, titulos = filaDeTitulos(h.g, (k) => dichoDe(letra(k + 1))?.titulo, !suyas.length);
+    // Los títulos no son datos, tampoco si la fila se repite más abajo. Arriba de ellos cuentan una nota suelta, una fila con legajo y un «1$500».
+    const esDeTitulos = h.g.map((fila, i) => titulos >= 0 && (i === titulos || (!fila.some(v => numero(v) !== null)
+      && fila.filter((v, k) => !vacia(v) && normTxt(v) === normTxt(h.g[titulos][k])).length >= 2)));
+    const conLegajo = (fila) => quien !== null && claveLegajo(fila[quien]) !== null;
+    const esDato = (fila, i, v) => !esDeTitulos[i] && !(esTotal(fila) && !conLegajo(fila) && SOLO_IMPORTE.test(normTxt(v)))
+      && (i > titulos || conLegajo(fila) || fila.filter(x => !vacia(x)).length === 1 || /^[\d.,]+ ?\$/.test(normTxt(v)));
+    for (let k = 0; k < ancho; k++) {
+      const c = letra(k + 1), dicho = dichoDe(c), libres = [];
+      let datos = 0;
+      h.g.forEach((fila, i) => {
+        const v = fila[k], esNumero = !esFecha(v) && !!numero(v), enTexto = !esNumero && !vacia(v) && esDato(fila, i, v);
+        if (esNumero || (enTexto && textoConDato(v))) datos++;
+        if (!conNovedad.has(c) || usadas.get(h).has(`${c}${i + 1}`)) return;
+        if (esNumero ? esPersona(fila) : enTexto && (textoConDato(v) || (esPersona(fila) && textoConAlgo(v)))) libres.push([i + 1, v]);
+      });
       if (conNovedad.has(c)) {
-        for (const f of libres.filter(n => esPersona(h.g[n - 1]))) {
-          if (dicho?.celdas.has(`${c}${f}`) && dicho.motivo) out.declaradas.push(`${h.hoja}!${c}${f}`);
-          else out.sinPasar.push([h.hoja, `${c}${f}`, numero(cel(h.g, f, col(c)))]);
+        for (const [n, v] of libres) {
+          if (dicho?.celdas.has(`${c}${n}`) && dicho.motivo) out.declaradas.push(`${h.rotulo}!${c}${n}`);
+          else out.sinPasar.push([h.rotulo, `${c}${n}`, numero(v) ?? corto(v, 120)]);
         }
-      } else if (!dicho?.motivo) out.sinExplicar.push([h.hoja, c, libres.length]);
+      } else if (datos && !dicho?.motivo) out.sinExplicar.push([h.rotulo, c, datos]);
     }
   }
   return out;
@@ -160,17 +231,33 @@ export function avisosDeEstandar(est, control, nombre) {
       texto: `${nombre}: falta la planilla del cliente. No se comprobó que la estándar diga lo mismo.` });
     return xs;
   }
+  if (control.faltan.length) {
+    aviso('faltan', 'Falta una planilla del cliente', 'Subila junto con las otras.', ['Archivo', 'Datos sin comprobar'], control.faltan,
+      `${nombre}: ${plural(control.faltan.length, 'archivo que cita no se subió', 'archivos que cita no se subieron')}: ${control.faltan.map(x => x[0]).join(', ')}.`);
+  }
+  if (control.sinArchivo.length) {
+    aviso('sin-archivo', 'La planilla estándar no dice de qué archivo sale cada dato', 'Completá «Archivo de origen» y volvé a subirla.', ['Hoja', 'Está en', 'Datos'], control.sinArchivo,
+      `${nombre}: ${plural(control.sinArchivo.length, 'hoja está', 'hojas están')} en más de un archivo y la estándar no dice de cuál sale: ${control.sinArchivo.map(x => x[0]).join(', ')}.`);
+  }
+  if (control.sinUsar.length) {
+    aviso('sin-usar', 'Planillas del cliente que no se usaron', 'Confirmá que otra la reemplaza.', ['Archivo', 'Por qué'], control.sinUsar.map(x => [x.nombre, x.motivo]),
+      `${nombre}: no se controló ${control.sinUsar.map(x => `${x.nombre} (${x.motivo})`).join(', ')}.`);
+  }
+  if (control.enTexto.length) {
+    aviso('en-texto', 'Datos sacados de un texto', 'Leé el texto y confirmá el número.', ['Hoja', 'Celda', 'Dice el cliente', 'Dice la estándar'], control.enTexto,
+      `${nombre}: ${plural(control.enTexto.length, 'dato salió de un texto', 'datos salieron de un texto')}: ${control.enTexto.slice(0, 10).map(x => `${x[0]}!${x[1]}`).join(', ')}.`);
+  }
   if (control.distintas.length) {
     aviso('distintas', 'La planilla estándar no dice lo mismo que la del cliente', 'Corregí la estándar y volvé a subirla.', ['Hoja', 'Celda', 'Fila de la estándar', 'Dice la estándar', 'Dice el cliente'], control.distintas,
       `${nombre}: ${plural(control.distintas.length, 'dato no es', 'datos no son')} el de la celda que cita: ${control.distintas.slice(0, 10).map(x => `${x[0]}!${x[1]}`).join(', ')}.`);
   }
   if (control.sinPasar.length) {
     aviso('sin-pasar', 'Novedades del cliente que no están en la planilla estándar', 'Agregalas a la estándar y volvé a subirla.', ['Hoja', 'Celda', 'Dice el cliente'], control.sinPasar,
-      `${nombre}: ${plural(control.sinPasar.length, 'número de la planilla del cliente no está', 'números de la planilla del cliente no están')} en la estándar: ${control.sinPasar.slice(0, 10).map(x => `${x[0]}!${x[1]}`).join(', ')}.`);
+      `${nombre}: ${plural(control.sinPasar.length, 'dato de la planilla del cliente no está', 'datos de la planilla del cliente no están')} en la estándar: ${control.sinPasar.slice(0, 10).map(x => `${x[0]}!${x[1]}`).join(', ')}.`);
   }
   if (control.sinExplicar.length) {
-    aviso('sin-explicar', 'Columnas del cliente que la planilla estándar no explica', 'Si traen novedades, agregalas a la estándar.', ['Hoja', 'Columna', 'Números'], control.sinExplicar,
-      `${nombre}: ${plural(control.sinExplicar.length, 'columna con números no está explicada', 'columnas con números no están explicadas')} en Control de origen: ${control.sinExplicar.slice(0, 10).map(x => `${x[0]}!${x[1]}`).join(', ')}.`);
+    aviso('sin-explicar', 'Columnas del cliente que la planilla estándar no explica', 'Si traen novedades, agregalas a la estándar.', ['Hoja', 'Columna', 'Datos'], control.sinExplicar,
+      `${nombre}: ${plural(control.sinExplicar.length, 'columna con datos no está explicada', 'columnas con datos no están explicadas')} en Control de origen: ${control.sinExplicar.slice(0, 10).map(x => `${x[0]}!${x[1]}`).join(', ')}.`);
   }
   return xs;
 }
