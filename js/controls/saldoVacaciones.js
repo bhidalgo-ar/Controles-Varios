@@ -143,7 +143,7 @@ const conEspacioTrasLaComa = (s) => String(s ?? '').replace(/,\s*/, ', ');
 
 /**
  * @param {object[]} primaryRows - filas del reporte de Vacaciones
- *   (js/parsers/saldoVacacionesParser.js): una por legajo.
+ *   (js/parsers/saldoVacacionesParser.js): una por legajo, más una por cada goce (`goce`).
  * @param {object[]} _tabRows - sin uso (tabRequired: false)
  * @param {object}   mapping  - { period, legajoKeyMode, saldoVacacionesConfig,
  *                                liquidacionesRows, liquidacionesMeta,
@@ -251,16 +251,46 @@ function armarSaldoVacaciones(vacRows, mapping) {
 
   // ── Consolidar por legajo, los dos lados, con la misma clave ───────────────
   const keyFn = makeLegajoKey(mapping.legajoKeyMode);
-  const vacPorLegajo = groupRowsByLegajo(vacRows, 'legajo', { keyFn });
+  // Vacaciones trae la fila del legajo y, si gozó días, una más por cada goce
+  // (D-238). Los datos salen de la primera; el detalle sólo se usa para avisar.
+  const vacPorLegajo = groupRowsByLegajo(vacRows.filter(r => !r.goce), 'legajo', { keyFn });
+  const gocesPorLegajo = groupRowsByLegajo(vacRows.filter(r => r.goce), 'legajo', { keyFn });
   const liqPorLegajo = groupRowsByLegajo(liq, 'legajo', { keyFn });
 
   for (const [clave, grupo] of vacPorLegajo) {
     if (grupo.length > 1) {
       throw new ErrorDeNegocio(
-        `En el reporte de Vacaciones el legajo ${clave} aparece ${grupo.length} veces (filas ${grupo.map(g => g.fila).join(', ')}). `
-        + 'Se espera una fila por legajo: no se elige una sola en silencio. Revisá el archivo.'
+        `En el reporte de Vacaciones el legajo ${clave} aparece ${grupo.length} veces (filas ${grupo.map(g => g.fila).join(', ')}), `
+        + 'sin contar el detalle de los días gozados. Se espera una sola: no se elige una en silencio. Revisá el archivo.'
       );
     }
+  }
+  const gocesQueNoCierran = [];
+  for (const [clave, goces] of gocesPorLegajo) {
+    const resumen = vacPorLegajo.get(clave)?.[0];
+    if (!resumen) {
+      throw new ErrorDeNegocio(
+        `En el reporte de Vacaciones el legajo ${clave} trae el detalle de días gozados (fila ${goces.map(g => g.fila).join(', ')}) `
+        + 'pero no su fila con los días que corresponden. Bajá el archivo de nuevo.'
+      );
+    }
+    const distinta = goces.find(g => g.ingreso !== resumen.ingreso || g.egreso !== resumen.egreso);
+    if (distinta) {
+      throw new ErrorDeNegocio(
+        `En el reporte de Vacaciones el legajo ${clave} trae un Ingreso o un Egreso distinto en la fila ${resumen.fila} `
+        + `y en la ${distinta.fila}: no se elige uno en silencio. Revisá el archivo.`
+      );
+    }
+    const delMes = goces.reduce((s, g) => s + (g.goce.periodo === period ? g.goce.dias : 0), 0);
+    if (Math.abs(delMes - (resumen.gozados ?? 0)) > TOL_TOTAL + EPS_FLOAT) {
+      gocesQueNoCierran.push(`${clave} (${fmtNum(resumen.gozados ?? 0)} gozados, ${fmtNum(delMes)} con período ${mesTxt}-${anioTxt})`);
+    }
+  }
+  if (gocesQueNoCierran.length) {
+    avisosGenerales.push(
+      `Días gozados que no coinciden con el detalle de este mes: ${gocesQueNoCierran.join(' · ')}. `
+      + 'Vac_Liq_en_el_MES sale con el total de «Gozados».'
+    );
   }
 
   // Universo: la unión de los dos archivos, en orden ascendente por legajo.
@@ -344,6 +374,16 @@ function armarSaldoVacaciones(vacRows, mapping) {
       );
     }
     salidas.set(legajo, clave);
+  }
+
+  // Hasta 11/2026 nadie había gozado días con Axton. En 12/2026 la cantidad del
+  // 800172 siguió siendo la del año completo: no los descuenta (D-238).
+  const conGoce = filas.filter(f => f.gozados > 0 && f.saldo !== null);
+  if (conGoce.length) {
+    avisosGenerales.push(
+      `${conGoce.length} legajo${conGoce.length === 1 ? ' gozó' : 's gozaron'} días (${fmtNum(conGoce.reduce((a, f) => a + f.gozados, 0))} en total): `
+      + `${listaCorta(conGoce)}. Su saldo y su provisión salen tal cual el ${cfg.codigoProvision}: revisá si Axton descontó esos días.`
+    );
   }
 
   const enAmbos = claves.filter(k => vacPorLegajo.has(k) && liqPorLegajo.has(k)).length;

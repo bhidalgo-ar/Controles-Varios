@@ -1,7 +1,8 @@
 // saldoVacacionesParser.js — Los dos archivos de Axton del "Saldo de vacaciones" (COTY)
 //
 //   · **Vacaciones** — el reporte de vacaciones: una fila por legajo con el
-//     ingreso, el egreso, los días que corresponden y los gozados.
+//     ingreso, el egreso, los días que corresponden y los gozados; si el legajo
+//     gozó días, debajo trae además una fila de detalle por cada goce.
 //   · **Liquidaciones** — los totales por concepto de la liquidación: un par
 //     Cant/Imp por concepto, una fila por legajo × liquidación, y una fila
 //     "TOTAL GENERAL" (arriba, y en el .xlsx también al final).
@@ -185,6 +186,12 @@ const VAC_COLUMNAS = {
   gozados: { titulo: 'Gozados',           nombres: ['gozados'] },
 };
 
+/** 'dd/mm/aaaa' o 'mm/aaaa' → 'AAAA-MM'; `null` si no se entiende. */
+function mesDeGoce(v) {
+  const m = /(?:^|\/)(\d{1,2})\/(\d{4})$/.exec(fechaATexto(v));
+  return m && Number(m[1]) >= 1 && Number(m[1]) <= 12 ? `${m[2]}-${m[1].padStart(2, '0')}` : null;
+}
+
 function leerVacaciones(arrayBuffer) {
   const { grilla, formato, avisos } = leerGrilla(arrayBuffer);
   const idxEnc = filaDeEncabezados(grilla, 'reporte de Vacaciones');
@@ -203,6 +210,10 @@ function leerVacaciones(arrayBuffer) {
     );
   }
 
+  // Las columnas del detalle de un goce: la segunda "Dias" y su "Periodo".
+  const colDiasGoce = encabezados.findIndex((h, i) => i > col.dias && normHeader(h) === 'dias');
+  const colPeriodoGoce = encabezados.findIndex(h => normHeader(h) === 'periodo');
+
   const parsedRows = [];
   const claves = new Set();
   let filasIgnoradas = 0;
@@ -216,13 +227,20 @@ function leerVacaciones(arrayBuffer) {
         + `${encabezados.length}: no se puede saber qué columna es cada una. Verificá que el archivo no esté editado.`
       );
     }
+    const dias = numeroObligatorio(celdas[col.dias], 'Dias', nroFila);
+    const gozados = numeroObligatorio(celdas[col.gozados], 'Gozados', nroFila);
+    // El detalle de un goce repite el legajo con "Dias" y "Gozados" vacíos y los
+    // días tomados en la segunda "Dias". No es otra fila del empleado.
+    const diasGoce = dias === null && gozados === null && colDiasGoce >= 0
+      ? numeroObligatorio(celdas[colDiasGoce], 'Dias del goce', nroFila) : null;
     parsedRows.push({
       legajo,
       nombre:  texto(celdas[col.nombre]),
       ingreso: fechaATexto(celdas[col.ingreso]),
       egreso:  fechaATexto(celdas[col.egreso]),
-      dias:    numeroObligatorio(celdas[col.dias], 'Dias', nroFila),
-      gozados: numeroObligatorio(celdas[col.gozados], 'Gozados', nroFila),
+      dias,
+      gozados,
+      ...(diasGoce !== null ? { goce: { dias: diasGoce, periodo: mesDeGoce(celdas[colPeriodoGoce]) } } : {}),
       fila: nroFila,
     });
     claves.add(legajoKey(legajo));

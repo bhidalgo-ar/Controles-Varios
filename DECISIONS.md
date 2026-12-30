@@ -6890,3 +6890,12 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 - **El reingreso** (el mismo legajo de baja y activo) cuenta una vez y vale la fila activa.
 - **FEC_PAGO no se usa.** El reporte trae la fecha de la última paga de cada uno, que puede no ser la mensual: el cruce es por legajo.
 - **Una corrida guardada antes** sigue mostrando sus números de entonces y dice que las bajas no se contaron.
+
+## D-238 — Saldo de vacaciones de COTY: el detalle de los días gozados no es un legajo repetido
+
+**Fecha:** 30/12/2026 · **Pidió:** Guille, por COTY 12/2026: el control frenaba con «el legajo aparece 2 veces».
+
+- **Por qué.** Cuando alguien goza días, el reporte de Vacaciones de Axton agrega debajo de su fila una más por cada goce, con las fechas y los días. Diciembre fue el primer mes con goces desde que el reporte sale de Axton: 10 legajos.
+- **Qué se hace.** Los datos salen de la fila del legajo y el detalle no se suma, porque «Gozados» ya lo incluye. Dos filas con días que corresponden siguen frenando, y también un detalle sin su legajo o con otro Ingreso o Egreso.
+- **Gozados de otro mes.** «Gozados» puede traer días de más de un mes. Si no coincide con el detalle del mes, sale igual y se avisa.
+- **Pendiente de criterio:** el 800172 no descuenta los días gozados. Se informa tal cual (D-099) y la pantalla nombra a los legajos. En los reportes anteriores a Axton el saldo sí bajaba.

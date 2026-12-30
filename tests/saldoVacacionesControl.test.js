@@ -58,7 +58,7 @@ function htmlVacaciones(filas) {
   return `<table><tr>${cab.map(h => th(h)).join('')}</tr>\n`
     + filas.map(f => `<tr>${td(f.legajo)}${td(f.nombre)}${td('EMPRESA DE PRUEBA')}${td(f.ingreso ?? '')}${td(f.egreso ?? '')}${td('2026')}`
       + `${td(f.dias ?? '')}${td(f.gozados ?? '')}${td('')}${td('')}${td('')}${td('')}${td('')}${td('')}${td('')}`
-      + `${td('2026')}${td('')}${td('')}${td('99')}${td('')}${td('')}</tr>`).join('\n')
+      + `${td(f.periodo ?? '2026')}${td('')}${td('')}${td(f.diasGoce ?? '99')}${td('')}${td('')}</tr>`).join('\n')
     + '</table>';
 }
 
@@ -281,10 +281,33 @@ const rSinPeriodo = correr({ liq: liqRows().map(f => ({ ...f, liq: 'Provisiones 
 assert('sin período en el texto: error, no lo deduce del nombre del mes', rSinPeriodo.error && rSinPeriodo.error.includes('período'), rSinPeriodo.error);
 
 const rRepetido = correr({ vac: [...vacRows(), { legajo: '4', nombre: 'CARRANZA,JULIAN', ingreso: '02/05/2019', dias: '20', gozados: '0' }] });
-assert('un legajo dos veces en Vacaciones (aunque sea «4» y «4») corta: no elige una fila en silencio',
+assert('un legajo con dos filas de días en Vacaciones corta: no elige una fila en silencio',
   rRepetido.error && rRepetido.error.includes('aparece 2 veces'), rRepetido.error);
 const rRepetidoCeros = correr({ vac: [...vacRows(), { legajo: '04', nombre: 'CARRANZA,JULIAN', ingreso: '02/05/2019', dias: '20', gozados: '0' }] });
 assert('«04» y «4» son el mismo legajo también en Vacaciones', rRepetidoCeros.error && rRepetidoCeros.error.includes('aparece 2 veces'), rRepetidoCeros.error);
+
+// Un legajo que gozó días trae, debajo de su fila, una más por cada goce (COTY 12/2026, D-238).
+const goce = (legajo, diasGoce, periodo = '01/09/2026') => ({ legajo, nombre: 'SANGUINETTI,JAVIER', ingreso: '01/03/2015', diasGoce, periodo });
+{
+  const conGoces = (...g) => correr({ vac: [vacRows()[0], ...g, ...vacRows().slice(1)] });
+  const uno = conGoces(goce('0001', '5'));
+  assert('el detalle de un goce no es otra fila del legajo: el reporte sale igual que sin él',
+    !uno.error && JSON.stringify(uno.filas) === JSON.stringify(correr().filas) && uno.conteos.vacaciones === 4, uno.error);
+  assert('si el detalle suma los gozados, no avisa por el mes', !uno.avisos?.generales.some(t => t.includes('detalle de este mes')), uno.avisos);
+  const dos = conGoces(goce('1', '2'), goce('0001', '3', '09/2026'));
+  assert('dos goces del mismo mes (2 + 3 = 5): una sola fila, sin aviso',
+    !dos.error && de(dos, 1).gozados === 5 && !dos.avisos.generales.some(t => t.includes('detalle de este mes')), dos.error || dos.avisos);
+  const otroMes = conGoces(goce('0001', '2'), goce('0001', '3', '01/08/2026'));
+  assert('un goce de otro mes: sale el total de Gozados y se avisa',
+    !otroMes.error && de(otroMes, 1).gozados === 5 && otroMes.avisos.generales.some(t => t.includes('5,00 gozados, 2,00 con período 09-2026')), otroMes.avisos);
+  assert('quien gozó días sale en un aviso: el saldo es el del 800172, sin descontar nada acá',
+    uno.avisos.generales.some(t => t.startsWith('2 legajos gozaron días (8,50 en total)')) && de(uno, 1).saldo === 12.5, uno.avisos);
+  const otroEgreso = conGoces({ ...goce('0001', '5'), egreso: '10/09/2026' });
+  assert('un detalle con otro Egreso que su legajo corta: no se pierde una baja en silencio',
+    /legajo 1 .*Egreso distinto/.test(otroEgreso.error || ''), otroEgreso.error);
+  const huerfano = correr({ vac: [...vacRows(), goce('55', '5')] });
+  assert('un goce sin la fila de su legajo corta', /legajo 55 .*no su fila/.test(huerfano.error || ''), huerfano.error);
+}
 
 const rFecha = correr({ vac: vacRows().map((f, i) => (i === 0 ? { ...f, ingreso: '2015-03-01' } : f)) });
 assert('una fecha que no es dd/mm/aaaa corta diciendo cuál', rFecha.error && rFecha.error.includes('2015-03-01'), rFecha.error);

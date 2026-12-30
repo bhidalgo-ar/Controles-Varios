@@ -7,6 +7,12 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(saldo-vacaciones): un empleado que gozó días ya no frena el reporte de COTY — 2026-12-30
+
+- **El detalle de cada goce** que Axton agrega debajo del legajo ya no se toma como un legajo repetido (D-238). Sale una fila por persona.
+- **Avisa quiénes gozaron días,** porque el saldo de Axton no los descuenta, y si los gozados no coinciden con el detalle del mes.
+- **Un legajo repetido de verdad** sigue frenando.
+
 ### feat(ee-x-categ): las bajas del mes también se cruzan — 2026-12-30
 
 - **Los totales son los empleados liquidados,** con las bajas adentro. Antes el control las dejaba afuera de los dos lados y el total no coincidía con
