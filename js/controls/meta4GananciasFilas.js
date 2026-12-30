@@ -263,10 +263,10 @@ const chequeoColumnas = (p) => {
 };
 const mesesAntes = (p, period) => p.mesesConPagos.some(m => m < period && m.slice(0, 4) === period.slice(0, 4));
 const OPCIONALES = [
-  { tabla: 'fases_alta', falta: p => !p.tablas.fases_alta, sinElla: 'no sabe cuándo ingresó cada uno' },
+  { tabla: 'fases_alta', falta: p => !p.tablas.fases_alta, sinElla: 'no informa la fecha de ingreso de cada legajo' },
   { tabla: 'rl_columnas', falta: p => !p.tablas.rl_columnas, sinElla: 'no distingue la deducción que la base no usa de la que vino en cero: puede haber legajos sin comparar' },
 ];
-const SIN_CUIL = { tabla: 'empleados', falta: p => !p.tablas.empleados, sinElla: 'no sabe el CUIL de cada legajo, y sin él no puede buscar su F.572' };
+const SIN_CUIL = { tabla: 'empleados', falta: p => !p.tablas.empleados, sinElla: 'no identifica el CUIL de cada legajo, necesario para buscar su F.572' };
 
 /** Lo que necesitan los dos controles que rehacen o comparan la cuenta, en cada sistema. */
 export const NECESIDADES_RECALCULO = {

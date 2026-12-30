@@ -2040,7 +2040,7 @@ export const CONTROL_REGISTRY = {
         + 'presentó y no quedó importado, a quien está importado y no figura en el ZIP y al CUIL del ZIP que no es de ningún '
         + 'legajo. Mide la importación: no mira lo que Ganancias tomó ni los topes. Mismo criterio que el Control IG de H&A.',
       how: [
-        'Bajá de ARCA el ZIP del F.572 (resultadosXML) y cargalo en "Archivos del período" de la pantalla del paquete. Si se baja uno por mes, cargá todos los del año.',
+        'Bajá de ARCA el ZIP del F.572 (resultadosXML) y cargalo en "Archivos pendientes" de la pantalla del paquete. Si se baja uno por mes, cargá todos los del año.',
         'Corré el paquete Meta4 del período desde el menú del cliente.',
         'Revisá cada legajo marcado: el caso dice si hay que reimportar, conseguir otra bajada o mirar un importe.',
       ],
@@ -2065,7 +2065,7 @@ export const CONTROL_REGISTRY = {
         + 'de 18 a 24 años no es carga. Marca también la deducción computada a quien no está en el ZIP. Mismo criterio que el '
         + 'Control IG de H&A.',
       how: [
-        'Bajá de ARCA el ZIP del F.572 (resultadosXML) y cargalo en "Archivos del período" de la pantalla del paquete.',
+        'Bajá de ARCA el ZIP del F.572 (resultadosXML) y cargalo en "Archivos pendientes" de la pantalla del paquete.',
         'Corré el paquete Meta4 del período desde el menú del cliente.',
         'Revisá cada legajo marcado: si la carga no quedó importada o quedó distinta, hay que reimportar; si el importe no cierra, mirá los meses y el porcentaje declarados.',
       ],
@@ -2208,7 +2208,7 @@ export const CONTROL_REGISTRY = {
       how: [
         'Corré el paquete Meta4 del período desde el menú del cliente.',
         'Empezá por los que dicen "Probablemente real": el concepto le falta a muy pocos de los que lo cobran.',
-        'Si un concepto de ese cliente se cobra un mes sí y otro no (guardias, nocturno), cargalo en el parámetro del cliente "Conceptos que van y vienen" y no se marca más.',
+        'Si un concepto de ese cliente se cobra un mes sí y otro no (guardias, nocturno), cargalo en el parámetro del cliente "Conceptos que no se cobran todos los meses" y no se marca más.',
       ],
     },
     run: runM4pConceptoFalta,
@@ -2367,9 +2367,9 @@ export const CONTROL_REGISTRY = {
         + 'diferencias de cantidad o importe. Las ausencias van en su propio control. Una planilla que no coincide con el '
         + 'formato no se lee y se avisa; un cliente sin '
         + 'formato cargado no corre. Si la planilla no trae novedades de las empresas de la corrida, dice que no aplica. '
-        + 'Se carga desde "Archivos del período".',
+        + 'Se carga desde "Archivos pendientes".',
       how: [
-        'Soltá la planilla del cliente en "Archivos del período". Si mandó una corrección, mirá antes "Dos planillas con la misma novedad" en "Parámetros del cliente": salvo que tenga que vale la última, las dos se suman.',
+        'Soltá la planilla del cliente en "Archivos pendientes". Si mandó una corrección, mirá antes "La última planilla reemplaza a la anterior" en "Parámetros del cliente": si no está tildado, las dos se suman.',
         'Corré el paquete Meta4 del período desde el menú del cliente.',
         'Con la columna «Dónde está en la planilla», abrí cada celda marcada antes de corregir la carga.',
       ],
@@ -2390,9 +2390,9 @@ export const CONTROL_REGISTRY = {
         + 'las compara contra lo cargado en Meta4: lo que importa es la cantidad, las fechas que trae la planilla van a la nota. '
         + 'Las ausencias se comparan sólo acá: el control de la planilla de novedades no las cruza. Si no hay ausencias en '
         + 'la planilla ni cargadas de más en Meta4, el control dice que no aplica; si las hay y ninguna se puede '
-        + 'comparar contra lo cargado, sale «Sin controlar». Se carga desde "Archivos del período".',
+        + 'comparar contra lo cargado, sale «Sin controlar». Se carga desde "Archivos pendientes".',
       how: [
-        'Soltá la planilla del cliente en "Archivos del período".',
+        'Soltá la planilla del cliente en "Archivos pendientes".',
         'Corré el paquete Meta4 del período desde el menú del cliente.',
         'Revisá las cantidades marcadas: la columna «Dónde está en la planilla» dice de qué celda sale cada una.',
       ],
@@ -2419,7 +2419,7 @@ export const CONTROL_REGISTRY = {
         + 'para el analista: no genera '
         + 'ningún archivo para Finanzas.',
       how: [
-        'Soltá el archivo de acreditación (o todos, si hay quincenas o más de un banco) en "Archivos del período".',
+        'Soltá el archivo de acreditación (o todos, si hay quincenas o más de un banco) en "Archivos pendientes".',
         'Corré el paquete Meta4 del período desde el menú del cliente.',
         'Mirá primero si falta una paga entera y después los importes y los CBU marcados.',
       ],

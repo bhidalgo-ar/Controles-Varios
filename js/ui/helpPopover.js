@@ -3,7 +3,7 @@
 // Se usa para la ayuda "cómo ejecutar un control" que aparece junto al título
 // en el home, el wizard de ejecución y la pantalla de resultados (la misma
 // explicación en las 3). El equipo es experto, así que la ayuda no estorba:
-// vive detrás de un "?" y sólo se abre si la tocan.
+// vive detrás de un "?": se abre al pasar el mouse por encima, y con un clic queda abierta.
 //
 // Accesibilidad: el botón es role de disparo con aria-haspopup="dialog" +
 // aria-expanded/aria-controls sincronizados; el panel es role="dialog" con
@@ -11,6 +11,8 @@
 // sólo un popover abierto a la vez.
 
 let idCounter = 0;
+/** Cuánto espera para cerrarse al salir con el mouse: alcanza para llegar del "?" al panel. */
+const DEMORA_AL_SALIR = 200;
 
 // Popovers abiertos (normalmente 0 o 1). Un solo set de listeners a nivel de
 // módulo — no uno por instancia (si no, cada re-render dejaría listeners
@@ -22,6 +24,8 @@ export function closeAllPopovers() {
 }
 
 document.addEventListener('click', closeAllPopovers);
+// El panel queda fijo en la ventana: si la página se mueve, ya no está al lado de su «?».
+document.addEventListener('scroll', (e) => { if (openPopovers.size && !e.target.closest?.('.help-popover__panel')) closeAllPopovers(); }, { capture: true, passive: true });
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || openPopovers.size === 0) return;
   const last = [...openPopovers].pop();
@@ -50,6 +54,15 @@ export const CONTROL_HELP = {
   `,
 };
 
+/** El panel va abajo del «?»; si no entra, arriba. Y nunca se sale por los costados. */
+function acomodar(btn, panel) {
+  const b = btn.getBoundingClientRect(), { offsetWidth: ancho, offsetHeight: alto } = panel;
+  const aire = 6, borde = 8, { clientWidth, clientHeight } = document.documentElement;
+  const abajo = b.bottom + aire + alto <= clientHeight - borde || b.top - aire - alto < borde;
+  panel.style.top = `${abajo ? b.bottom + aire : b.top - aire - alto}px`;
+  panel.style.left = `${Math.max(borde, Math.min(b.left, clientWidth - borde - ancho))}px`;
+}
+
 /**
  * Monta un botón "?" con popover de ayuda dentro de `container`.
  *
@@ -75,11 +88,16 @@ export function renderHelpPopover(container, { label, bodyHtml } = {}) {
     </span>
   `;
 
+  const caja  = container.querySelector('.help-popover');
   const btn   = container.querySelector(`#${id}-btn`);
   const panel = container.querySelector(`#${id}-panel`);
 
+  // Abierto por el mouse se cierra al salir; con un clic queda fijo hasta otro clic, Escape o un clic afuera.
+  let fijo = false, salida = null;
   const inst = {
     close() {
+      fijo = false;
+      clearTimeout(salida);
       panel.setAttribute('hidden', '');
       btn.setAttribute('aria-expanded', 'false');
       openPopovers.delete(inst);
@@ -87,6 +105,7 @@ export function renderHelpPopover(container, { label, bodyHtml } = {}) {
     open() {
       closeAllPopovers(); // sólo un popover abierto a la vez
       panel.removeAttribute('hidden');
+      acomodar(btn, panel);
       btn.setAttribute('aria-expanded', 'true');
       openPopovers.add(inst);
     },
@@ -95,7 +114,16 @@ export function renderHelpPopover(container, { label, bodyHtml } = {}) {
 
   btn.addEventListener('click', (e) => {
     e.stopPropagation();
-    if (panel.hasAttribute('hidden')) inst.open(); else inst.close();
+    if (fijo) return inst.close();
+    if (panel.hasAttribute('hidden')) inst.open();
+    fijo = true;
+  });
+  caja.addEventListener('pointerenter', (e) => {
+    clearTimeout(salida);
+    if (e.pointerType === 'mouse' && panel.hasAttribute('hidden')) inst.open();
+  });
+  caja.addEventListener('pointerleave', (e) => {
+    if (e.pointerType === 'mouse' && !fijo) salida = setTimeout(() => inst.close(), DEMORA_AL_SALIR);
   });
   // Clicks dentro del panel no lo cierran (sí el click-afuera global).
   panel.addEventListener('click', (e) => e.stopPropagation());

@@ -30,6 +30,12 @@
 - **Varios juntos:** filtrá un concepto o «del legajo … al …», elegí todos, respondé y mirá en «Ya resueltos» que sean ésos y ninguno más. «Deshacer» los devuelve.
 - **Lo que dio bien:** en cada control abrí un par de legajos de «Dieron bien» y compará la cuenta con el recibo (D-223). En Ganancias está paso por paso.
 
+**Paquetes, con lo cargado a la derecha (29/12, D-229).** Probado con Piano 11/2026 y datos inventados.
+
+- **F.572 de dos meses:** cargá el ZIP de este mes y el del anterior. En SIRADIG, abrí dos o tres empleados con «Cambió su F.572» y compará con ARCA. Es lo único que no se probó con archivos reales.
+- **Parámetros del cliente:** tildá uno, salí de la pantalla y volvé: tiene que seguir tildado.
+- **La explicación de cada control** sale al pasar el mouse por el «?». Si algo que necesitás para decidir quedó escondido ahí, decilo.
+
 **Pantallas y Excel con la marca (27/12, D-216).** Probado con datos inventados; falta con un mes real.
 
 - **Excel de un control** (Netos, Brutos, NR…): abrilo en Excel de escritorio. Arriba tienen que estar el logo y la línea con control, cliente y mes, y los
@@ -927,7 +933,7 @@ texto y abre el formulario de la Ticketera (pide entrar a monday). Falta cargar 
 - [ ] En «Por qué hay diferencias», tocá un legajo: se tiene que abrir la Planilla con ese legajo buscado.
 - [ ] Corregí algo y volvé a correr el mismo control: «Qué se arregló desde la última corrida» tiene que nombrar a los que tocaste
       en «corregidos». Si sacaste a alguien del archivo, tiene que salir en «ya no se marca».
-- [ ] En Paquete Meta4, soltá la carpeta y la planilla del cliente juntas: tiene que preguntar qué es la planilla y, al contestar, pasar el control a «Listos».
+- [ ] En Paquete Meta4, soltá la carpeta y la planilla del cliente juntas: tiene que preguntar qué es la planilla y, al contestar, sacar el control de «Pendientes de datos».
 - [ ] Corré sin el archivo del banco: Acreditación bancaria tiene que salir «sin controlar» en los resultados, con el motivo.
 - [ ] Al pie de «Por qué hay diferencias», abrí «Dónde caen y qué forma tienen» en un control con muchos casos: ¿el mapa y el
       gráfico te hicieron ver algo que la lista no? Tocá un punto: tiene que buscar ese legajo.
@@ -1152,7 +1158,7 @@ Se corrieron con junio y noviembre de 2026 en 13 clientes desde la línea de com
 | --- | --- |
 | **SAC liquidado contra recalculado**, diciembre de 2026 de cualquier cliente | la observación trae la cuenta: rehacela con un recibo |
 | **SAC**, en enero | sale quien quedó con el ajuste del segundo semestre pendiente |
-| **Concepto que falta** | si marca una guardia o un nocturno, cargalo en el parámetro «Conceptos que van y vienen» y no aparece más |
+| **Concepto que falta** | si marca una guardia o un nocturno, cargalo en el parámetro «Conceptos que no se cobran todos los meses» y no aparece más |
 | **Aumento sin retroactivo**, diciembre de DLA | los 95 de noviembre tienen que desaparecer si se pagó el retroactivo |
 | **Datos bancarios** de Carrier | un CBU en dos personas |
 

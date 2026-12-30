@@ -24,6 +24,12 @@
 - Orden (29/12): los controles van por momento de la nómina, y cada filtro dice cuántos dieron bien (D-228).
 - Detalle: D-222, D-223, D-226 y D-228.
 
+## La pantalla de los paquetes, más ágil (29/12) — en la app; falta que Guille la use
+- Qué es: lo cargado a la derecha, los parámetros a la vista, una barra mientras corre y el F.572 del mes anterior para ver qué cambió (D-229).
+- Punto: probado con Piano 11/2026 y con un cliente de Axton de 305 legajos. Los cambios del F.572 sólo se probaron con datos inventados.
+- Próximo paso: cargar dos ZIP reales del F.572, de dos meses, y mirar los cambios de dos o tres empleados contra ARCA.
+- Detalle: D-229.
+
 ## El Detalle por etapa (28/12) — hecho y probado con datos inventados; falta que Guille lo use con una corrida real
 - Qué es: los controles separados en pre nómina, nómina y post nómina, y cada uno en un renglón (D-219). No cambia ningún cálculo.
 - Próximo paso: que Guille confirme dónde va cada control que no nombró.

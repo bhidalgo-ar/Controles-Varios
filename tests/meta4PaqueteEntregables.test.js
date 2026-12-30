@@ -221,7 +221,7 @@ const NOV_TABLAS = {
   const cortada = runM4pNovedades([], [], { paquete: armarPaquete(conTotal), period: '2026-11', carga: { tablas: conTotal, cortadas: { normas: 'la última fila está incompleta' } } });
   assert('09: …y con normas cortada no corre', /la tabla normas llegó cortada/.test(cortada.error || ''), cortada.error);
   const evN = evaluarNecesidades('m4p_novedades', { tablas: sinNormas }, armarPaquete(sinNormas), '2026-11');
-  assert('09: …y la pantalla dice qué cambia sin normas', evN.estado === 'listo_con_menos' && /no sabe qué conceptos son un total/.test(evN.sinMirar.join()), evN);
+  assert('09: …y la pantalla dice qué cambia sin normas', evN.estado === 'listo_con_menos' && /no identifica qué conceptos son un total/.test(evN.sinMirar.join()), evN);
 
   // Sin las fórmulas vigentes no hay mapeo: no corre y dice qué falta.
   const { formulas_vigentes: _f, ...sinFormulas } = NOV_TABLAS;

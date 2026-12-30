@@ -873,7 +873,7 @@ const APORTES_OPCIONALES = [
   { tabla: 'cod_condici', falta: p => !!p.tablas.hist_tp_empl && !p.tablas.cod_condici,
     sinElla: 'no reconoce a los jubilados (condición de SICOSS)' },
   { tabla: 'formulas_vigentes', falta: p => !!p.col('sac_impo') && !p.hayFormulas,
-    sinElla: 'no suma el SAC sobre acuerdos a la base del SAC de obra social, ni ve si la remuneración suma otros totales con aporte' },
+    sinElla: 'no suma el SAC sobre acuerdos a la base del SAC de obra social, ni comprueba si la remuneración suma otros totales con aporte' },
 ];
 const NECESITA_APORTES = {
   tablas: ['acumulado_largo', 'conceptos', 'totales', 'normas', 'val_sociedad', 'fases_alta'], meses: 1, anclas: ['jub', 'ley', 'os'], sociedad: true, tambienLee: ['situa_revis'],
@@ -897,7 +897,7 @@ export const NECESIDADES = {
   // Con los reportes de Axton puede no venir ninguna fecha de ingreso: corre igual y lo dice.
   m4p_aportes: { ...NECESITA_APORTES, enAxton: { ...NECESITA_APORTES, tablas: NECESITA_APORTES.tablas.filter(t => t !== 'fases_alta'),
     opcionales: [{ tabla: 'fases_alta', falta: p => !p.tablas.fases_alta,
-      sinElla: 'no sabe quién entró o salió: a todos les pone el tope del SAC del semestre entero' }, ...APORTES_OPCIONALES] } },
+      sinElla: 'no identifica los ingresos ni las bajas: aplica a todos el tope del SAC del semestre entero' }, ...APORTES_OPCIONALES] } },
   m4p_vacaciones: {
     tablas: ['acumulado_largo', 'conceptos'], meses: 2, anclas: ['vac_pagos', 'vac_desc'],
     opcionales: [
@@ -909,17 +909,17 @@ export const NECESIDADES = {
   m4p_bancarios: {
     tablas: ['acumulado_largo', 'conceptos', 'datos_pago', 'formas_pago'], meses: 1, anclas: ['neto'],
     opcionales: [
-      { tabla: 'bancos', falta: p => !p.tablas.bancos, sinElla: 'el banco va a salir "sin nombre"' },
+      { tabla: 'bancos', falta: p => !p.tablas.bancos, sinElla: 'el banco sale "sin nombre"' },
       { tabla: 'datos_pago', columna: 'ID_BANCO', falta: p => !tieneColumna(p, 'datos_pago', 'ID_BANCO'),
         sinElla: 'no controla la transferencia con CBU y sin banco, ni el banco contra la entidad del CBU' },
       { tabla: 'datos_pago', columna: 'NUM_CUENTA', falta: p => !tieneColumna(p, 'datos_pago', 'NUM_CUENTA'),
         sinElla: 'no lee un CBU cargado en el número de cuenta ni reconoce una cuenta sueldo por número' },
       { tabla: 'datos_pago', columna: 'FEC_ULT_ACTUALIZAC', falta: p => !tieneColumna(p, 'datos_pago', 'FEC_ULT_ACTUALIZAC'),
-        sinElla: 'no ve los cambios de CBU del mes' },
+        sinElla: 'no informa los cambios de CBU del mes' },
       { tabla: 'fases_alta', falta: p => tieneColumna(p, 'datos_pago', 'FEC_ULT_ACTUALIZAC') && !p.tablas.fases_alta,
-        sinElla: 'no sabe quién ingresó en el mes: el primer dato de pago de un ingreso sale como un cambio' },
+        sinElla: 'no identifica los ingresos del mes: el primer dato de pago de un ingreso sale como un cambio' },
       { tabla: 'empleados', falta: p => !p.tablas.empleados,
-        sinElla: 'no ve un CUIL repetido, ni si dos legajos con el mismo CBU son la misma persona' },
+        sinElla: 'no detecta un CUIL repetido, ni si dos legajos con el mismo CBU son la misma persona' },
     ],
     pide: [], archivos: [],
   },
@@ -1002,15 +1002,19 @@ export function necesidadesDe(controlId, sistema) {
  * corre igual).
  */
 function opcionalesFaltantes(nec, carga, paquete) {
-  if (!paquete) return [];
-  const out = [];
+  if (!paquete) return { sinMirar: [], noAplica: [] };
+  const out = [], noAplica = [];
   for (const o of nec.opcionales || []) {
     const falta = o.falta
       ? o.falta(paquete, carga)
       : !carga.tablas[o.tabla] || vinoVacia(o.tabla, carga.tablas[o.tabla]) || !!carga.faltantesPorTabla?.[o.tabla]?.length;
-    if (falta && !out.includes(o.sinElla)) out.push(o.sinElla);
+    if (!falta) continue;
+    // Falta, pero en este cliente no hace falta: se aclara y no cuenta como algo que el control deja de mirar.
+    const porQue = o.noAplica?.(paquete);
+    if (porQue) { if (!noAplica.includes(porQue)) noAplica.push(porQue); }
+    else if (!out.includes(o.sinElla)) out.push(o.sinElla);
   }
-  return out;
+  return { sinMirar: out, noAplica };
 }
 
 /**
@@ -1022,18 +1026,19 @@ function opcionalesFaltantes(nec, carga, paquete) {
  *   · 'no_puede': falta algo que sólo da una extracción nueva, o un concepto
  *     que no tiene parámetro. `pedirDeNuevo` = el motivo es una tabla, una
  *     columna, meses de pagos o la sociedad del acumulado.
+ * `noAplica`: la parte del control que este cliente no necesita, y por qué se sabe.
  * `motivos` vacío = puede correr. Cada motivo está en castellano y dice qué pedir.
  *
  * @param {string} controlId
  * @param {{ tablas: Record<string, object[]>, faltantesPorTabla?: Record<string, string[]>, cortadas?: Record<string, string>, sistema?: 'axton' }} carga
  * @param {object|null} paquete - el modelo de `armarPaquete`, o null si no se pudo armar
  * @param {string} period - 'AAAA-MM'
- * @returns {{ estado: 'listo'|'listo_con_menos'|'necesita_dato'|'no_puede', motivos: string[], sinMirar: string[], pide: string[], pedirDeNuevo: boolean }}
+ * @returns {{ estado: 'listo'|'listo_con_menos'|'necesita_dato'|'no_puede', motivos: string[], sinMirar: string[], noAplica: string[], pide: string[], pedirDeNuevo: boolean }}
  */
 export function evaluarNecesidades(controlId, carga, paquete, period, archivos = {}) {
   const nec = necesidadesDe(controlId, carga?.sistema);
-  if (!nec) return { estado: 'no_puede', motivos: [`no hay definición de qué necesita el control ${controlId}`], sinMirar: [], pide: [], faltanArchivos: [], pedirDeNuevo: false };
-  const sinMirar = opcionalesFaltantes(nec, carga, paquete);
+  if (!nec) return { estado: 'no_puede', motivos: [`no hay definición de qué necesita el control ${controlId}`], sinMirar: [], noAplica: [], pide: [], faltanArchivos: [], pedirDeNuevo: false };
+  const { sinMirar, noAplica } = opcionalesFaltantes(nec, carga, paquete);
   for (const [a, sinEl] of Object.entries(nec.archivosOpcionales || {})) if (!(archivos?.[a] || []).length) sinMirar.push(sinEl);
   const motivos = [];
   const motivosNeto = [];
@@ -1046,7 +1051,7 @@ export function evaluarNecesidades(controlId, carga, paquete, period, archivos =
       && (motivosNeto.length === 0 || pidenNeto);
     const estado = soloPedidos ? 'necesita_dato' : motivos.length ? 'no_puede' : sinMirar.length ? 'listo_con_menos' : 'listo';
     const pide = soloPedidos ? [...(motivosNeto.length ? ['neto'] : []), ...(faltanArchivos.length ? ['archivos'] : [])] : [];
-    return { estado, motivos, sinMirar, pide, faltanArchivos: soloPedidos ? [...faltanArchivos] : [], pedirDeNuevo };
+    return { estado, motivos, sinMirar, noAplica, pide, faltanArchivos: soloPedidos ? [...faltanArchivos] : [], pedirDeNuevo };
   };
   for (const t of nec.tablas) {
     if (!carga.tablas[t]) { if (!carga.cortadas?.[t]) motivos.push(`falta la tabla ${t}`); }   // si se perdió, lo dice motivosCortadas

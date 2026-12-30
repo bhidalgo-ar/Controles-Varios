@@ -388,7 +388,7 @@ const imp = (leg, importes = {}, { anio = '2026', proc = '2026-11-10', ult = '20
     f572(99, { ded: [[1, 1]] }),                                  // un CUIL que no es de ningún legajo
     f572(1, { anio: 2025, nro: 9, ded: [[1, 5]] }),               // presentación de otro año
   ]);
-  const zipOct = zipF572([f572(15, { nro: 2, fecha: '2026-10-01', ded: [[1, 60]] })], { bajada: '2026-10-21', nombre: 'resultadosXML (octubre).zip' });
+  const zipOct = zipF572([f572(15, { nro: 2, fecha: '2026-10-01', ded: [[1, 60]] })], { bajada: '2026-11-12', nombre: 'resultadosXML (otro).zip' });
   const r = correrConZip(runM4pSiradig, tablas, [zipNov, zipOct]);
   const de = (l) => r.filas.filter(x => x.legajo === String(l));
   const casos = (l) => de(l).map(x => x.caso).join(' | ');
@@ -459,8 +459,8 @@ const imp = (leg, importes = {}, { anio = '2026', proc = '2026-11-10', ult = '20
   const menos = { empleados: tablas.empleados, siradig_deducciones: tablas.siradig_deducciones };
   const eMenos = estadoConZip('m4p_siradig', menos, [zipNov]);
   const rMenos = correrConZip(runM4pSiradig, menos, [zipNov, zipOct]);
-  assert('13: sin otros empleos, sin la importación anterior y sin altas y bajas corre con menos, y el resultado lo repite',
-    eMenos.estado === 'listo_con_menos' && eMenos.sinMirar.length === 3 && rMenos.sinMirar?.length === 3, [eMenos, rMenos.sinMirar]);
+  assert('13: sin otros empleos y sin altas y bajas corre con menos, y el resultado lo repite; la importación anterior no se reclama',
+    eMenos.estado === 'listo_con_menos' && eMenos.sinMirar.length === 2 && rMenos.sinMirar?.length === 2, [eMenos, rMenos.sinMirar]);
   const otros16 = rMenos.filas.filter(x => x.legajo === '16');
   assert('13: sin la tabla de otros empleos, quien los declaró sale "sin comparar" (ganancia bruta y SAC), no como coincidencia ni como diferencia de importe',
     otros16.length === 2 && otros16.every(x => x.alerta && x.sinComparar && x.dif === null && x.rubro.startsWith('Otros empleos') && x.obs.includes('siradig_retenciones'))
@@ -475,6 +475,31 @@ const imp = (leg, importes = {}, { anio = '2026', proc = '2026-11-10', ult = '20
   assert('13: si ningún archivo es un ZIP legible, no corre', /no se pudo abrir ningún ZIP/.test(correrConZip(runM4pSiradig, tablas, [malo]).error || ''));
   const nadie = correrConZip(runM4pSiradig, { empleados: empleados([1]), siradig_deducciones: [] }, [zipF572([f572(1, { anio: 2025 })])]);
   assert('13: nadie presentó en el año ni tiene importado: no hay nada que medir, y no sale verde', !!nadie.sinDato && semaforoTierOf(summarizeM4pSiradig(nadie)) === 'warn', nadie);
+
+  // El ZIP del mes anterior: qué cambió cada empleado en su declaración. Avisa, no marca.
+  assert('13: con un solo ZIP dice cómo ver los cambios de un mes a otro', todoBien.notas.some(n => n.includes('sumá también el ZIP del F.572 del mes anterior')), todoBien.notas);
+  const carga = (nac, desde, hasta) => `<cargasFamilia><cargaFamilia><tipoDoc>96</tipoDoc><nroDoc>${nac}</nroDoc><fechaNac>2015-01-01</fechaNac><mesDesde>${desde}</mesDesde><mesHasta>${hasta}</mesHasta><parentesco>3</parentesco><porcentajeDeduccion>50</porcentajeDeduccion></cargaFamilia></cargasFamilia>`;
+  const L6 = [1, 2, 3, 4, 5, 6];
+  const nov = zipF572([
+    f572(1, { nro: 2, ded: [[1, 1500], [3, 50]] }), f572(2, { ded: [[1, 10]] }), f572(3, { nro: 2, otros: carga(11, 1, 12) }),
+    f572(4, { nro: 1, fecha: '2026-11-04' }), f572(5, { nro: 3 }), f572(6, { nro: 2, b: true }),
+  ]);
+  const oct = zipF572([
+    f572(1, { nro: 1, fecha: '2026-10-01', ded: [[1, 1000], [32, 80]] }), f572(2, { ded: [[1, 10]] }), f572(3, { nro: 1, fecha: '2026-10-01', otros: carga(11, 1, 6) }), f572(6, { nro: 1, fecha: '2026-10-01' }),
+  ], { bajada: '2026-10-21', nombre: 'octubre.zip' });
+  const deCambios = { empleados: empleados(L6), siradig_deducciones: [imp(1, { CUOTMED: 1500, DONAC: 50 }), imp(2, { CUOTMED: 10 }), ...[3, 4, 5].map(l => imp(l))] };
+  const cambio = correrConZip(runM4pSiradig, deCambios, [oct, nov]), sinCambio = correrConZip(runM4pSiradig, deCambios, [nov]);
+  const dice = (l) => cambio.filas.filter(x => x.legajo === String(l) && x.caso === 'Cambió desde el mes anterior').map(x => x.obs).join();
+  assert('13: cambios contra el mes anterior: el importe que pasó de uno a otro, lo que agregó y lo que sacó',
+    ['pasó de 1.000,00 a 1.500,00', 'agregó donaciones por 50,00', 'sacó', 'que era de 80,00', 'bajado el 2026-10-21'].every(t => dice(1).includes(t)), dice(1));
+  assert('13: quien declaró lo mismo no sale', dice(2) === '', dice(2));
+  assert('13: el mismo familiar con otros meses es un cambio, no una baja y un alta', /cambió una carga de familia \(.*meses 1 a 6.*meses 1 a 12/.test(dice(3)) && !/agregó|sacó/.test(dice(3)), dice(3));
+  assert('13: la primera presentación del año se dice', dice(4).includes('es su primera presentación del año'), dice(4));
+  assert('13: si falta la presentación anterior no se inventa el cambio, y se cuenta en las notas',
+    dice(5) === '' && cambio.notas.some(n => n.includes('4 empleados cambiaron su declaración') && n.includes('De 1 empleado no está la presentación anterior')), [dice(5), cambio.notas]);
+  assert('13: pasó a elegir otro agente de retención', dice(6).includes('otro empleador como agente de retención'), dice(6));
+  assert('13: los cambios avisan: el semáforo da igual con y sin el ZIP anterior',
+    cambio.conteos.alertas === sinCambio.conteos.alertas && cambio.conteos.sinComparar === sinCambio.conteos.sinComparar && cambio.filas.filter(x => x.caso === 'Cambió desde el mes anterior').every(x => x.aviso && !x.alerta), [cambio.conteos, sinCambio.conteos]);
 
   // Empresas elegidas: entran los legajos que estuvieron en ellas según la historia de empresas.
   const dosEmpresas = {

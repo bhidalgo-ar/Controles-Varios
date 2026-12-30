@@ -6787,3 +6787,19 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 - **Una sola lista por grupo,** sin subtítulos por etapa: «Para resolver» sigue mostrando todos juntos. Dentro de una etapa, los rojos van antes que los amarillos.
 - **La barrita de cada filtro cuenta los que dieron bien,** el mismo número que «Dieron bien». Uno resuelto a mano no suma: ése está en «Ya resueltos». El que sólo genera un reporte no cuenta para el total de la barra, porque no da ni bien ni mal.
 - **El «Resumen» no cambia:** ahí lo que pide algo sigue primero.
+
+## D-229 — En los paquetes, lo ya cargado va al costado y el medio es para lo que falta
+
+**Fecha:** 29/12/2026 · **Pidió:** Guille; los detalles, Claude. Completa D-137 y D-215.
+
+- **Columna a la derecha y no plegado:** Guille eligió ver lo cargado sin que ocupe el camino. El tope de aportes de Axton está en el medio mientras falta y pasa al costado cuando se guarda.
+- **Los parámetros llevan casilla y no interruptor.** Es una excepción pedida por Guille a la regla de D-214 (un solo control para sí o no): son más de veinte y tienen que entrar de un vistazo. Se guarda sólo lo distinto de lo habitual, así que destildar uno lo devuelve a la norma. El nivel empresa aparece si la base tiene más de una.
+- **En la pantalla quedan los nombres y lo que falta; la explicación va atrás del «?»** (Guille, 29/12/2026: «mucho menos texto» y «mucho más profesional»). Al lado del nombre de un control sólo puede ir qué archivo o dato falta, o que una parte no aplica. Qué mira, qué no puede mirar con esos datos y la guía salen al pasar el mouse.
+- **El valor y el motivo de un parámetro se abren encima de la página,** no debajo de la casilla: así ningún renglón cambia de alto y las casillas quedan alineadas. Guardados, se ve sólo el valor.
+- **Los parámetros van por categoría y a todo el ancho** (`CATEGORIAS_DE_PARAMETROS`), debajo de los controles: dos columnas, tres en un monitor grande. Uno nuevo sin categoría no se vería: lo frena `tests/controlConfigRegistry.test.js`.
+- **Un recuadro por tema, con los renglones en las mismas columnas** (marca, texto y acción), según hya-brand §10. Los botones siguen con la forma de toda la app y no en píldora: cambiarlos es para todas las pantallas juntas.
+- **«No aplica» se demuestra con lo liquidado, no con el nombre del cliente:** ningún mes del paquete tiene un aporte sindical con importe. Con uno solo, la falta de las tablas de convenio es un faltante y se dice. «Fuera de convenio» es la explicación probable, no un dato que traiga el paquete.
+- **Cuál es el ZIP del mes anterior lo dice el ZIP,** por la fecha en que se bajó de ARCA: el último bajado al menos diez días antes que el más nuevo. Si no se puede saber, la pantalla lo dice.
+- **Un cambio en el F.572 es un aviso.** Lo que declara un empleado cambia todos los meses y no es un error de la liquidación. Si la presentación anterior no está en los ZIP, se cuenta en las notas y no se inventa el cambio.
+- **La corrida se guarda entera al final,** aunque los controles se vayan mostrando de a uno: media corrida guardada taparía la anterior. Si hay un resultado abierto cuando termina, la app no cambia de pantalla sola.
+- **La barra cuenta controles terminados.** Adentro de un control no hay avance para mostrar.

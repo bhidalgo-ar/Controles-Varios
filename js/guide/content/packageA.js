@@ -11,7 +11,7 @@ export const GUIDE_PACKAGE_A = {
       output: null,
     },
     screens: [null, null, 'result'],
-    config: { panel: 'Parámetros del cliente', fields: ['El neto se paga por otro concepto', 'Desde qué variación se marca el neto, en %'] },
+    config: { panel: 'Parámetros del cliente', fields: ['Neto en un concepto distinto del 9000', 'Umbral de variación del neto'] },
     example: {
       title: 'Un neto que baja y otro que sube por el SAC',
       columns: ['Legajo', 'Neto del mes', 'Habitual mes anterior', 'Habitual del mes', 'Variación'],
@@ -50,7 +50,7 @@ export const GUIDE_PACKAGE_A = {
     screens: [null, 'config', 'result'],
     config: {
       panel: 'Parámetros del cliente',
-      fields: ['Tope de aportes proporcional', 'Obra social en dos columnas', 'Conceptos del total de jubilación (mes + SAC)', 'Conceptos del total de obra social (mes + SAC)'],
+      fields: ['Tope proporcional por ingreso o baja', 'Sumar el ANSSAL a la obra social', 'Conceptos de jubilación', 'Conceptos de obra social'],
     },
     example: {
       title: 'Jubilación, con un tope de 3.000.000',
@@ -195,7 +195,7 @@ export const GUIDE_PACKAGE_A = {
     screens: [null, 'result'],
     config: {
       panel: 'Parámetros del cliente',
-      fields: ['El CBU está dentro del número de cuenta', 'El banco acredita por CUIL', 'Cuentas sueldo que se acreditan por número'],
+      fields: ['CBU dentro del número de cuenta', 'Acreditación por CUIL', 'Acreditación por número de cuenta'],
     },
     example: {
       title: 'Una transferencia sin CBU',
@@ -305,7 +305,7 @@ export const GUIDE_PACKAGE_A = {
       output: null,
     },
     screens: [null, 'result'],
-    config: { panel: 'Parámetros del cliente', fields: ['El neto se paga por otro concepto'] },
+    config: { panel: 'Parámetros del cliente', fields: ['Neto en un concepto distinto del 9000'] },
     example: {
       title: 'Los tres casos que marca',
       columns: ['Legajo', 'Neto del mes', 'Haberes del mes', 'Observación', 'Sugerencia del control'],
@@ -342,7 +342,7 @@ export const GUIDE_PACKAGE_A = {
     screens: [null, 'result'],
     config: {
       panel: 'Parámetros del cliente',
-      fields: ['Columnas que pueden quedar negativas por diseño', 'Las ausencias vienen como conceptos'],
+      fields: ['Columnas que admiten saldo negativo', 'Ausencias liquidadas como concepto'],
     },
     example: {
       title: 'Tres valores en negativo',

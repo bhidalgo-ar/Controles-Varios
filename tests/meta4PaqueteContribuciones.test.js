@@ -11,7 +11,7 @@
 globalThis.document = { addEventListener: () => {} };
 globalThis.window   = { matchMedia: () => ({ matches: false }), addEventListener: () => {} };
 
-const { armarPaquete: _armarPaquete } = await import('./js/controls/meta4Paquete.js');
+const { armarPaquete: _armarPaquete, evaluarNecesidades } = await import('./js/controls/meta4Paquete.js');
 const {
   calcularContribuciones: _calcularContribuciones, NECESIDADES_CONTRIBUCIONES, TITULOS_CONTRIBUCIONES, PARAMETROS_CONTRIBUCIONES,
   COLUMNAS_CONTRIBUCIONES, MODA_MINIMA, aCentavosPar, ramasDeBase,
@@ -153,7 +153,7 @@ const alertados = (r) => [...new Set(r.filas.filter(f => f.alerta && f.legajo !=
   assert('columnas: legajo primero, observación y sugerencia al final', cols[0].key === 'legajo' && cols.at(-2).key === 'obs' && cols.at(-1).key === 'sugerencia');
   const def = PARAMETROS_CONTRIBUCIONES.sindical_convenio_antes_que_sindicato;
   assert('parámetro: la precedencia sindical tiene la forma de PARAM_DEFS, por defecto sindicato antes que convenio, y está marcada a revisar',
-    def.default === false && def.tipo === 'bool' && def.controles.includes(ID) && def.label && def.ayuda.includes('A revisar') && def.aRevisar === true
+    def.default === false && def.tipo === 'bool' && def.controles.includes(ID) && def.label && def.ayuda && def.aRevisar === true
     && parametroValido('sindical_convenio_antes_que_sindicato', true));
   assert('parser: las cuatro tablas sindicales están declaradas como extra (un paquete viejo no las trae)',
     ['val_convenio', 'hist_convenios', 'val_sindicato', 'hist_sindicato'].every(t => PAQUETE_TABLAS[t]?.extra === true && PAQUETE_TABLAS[t].columnas.length === 4 + (t.startsWith('val') ? 1 : 0)));
@@ -922,6 +922,21 @@ const alertados = (r) => [...new Set(r.filas.filter(f => f.alerta && f.legajo !=
     r.conteos.pagasSindical === 5 && r.notas.some(n => /Cuota sindical \(8520\): 5 pagas de 5 legajos, 10\.000,00 en el mes; no se comparó: .*el paquete no trae la tabla de convenios/.test(n)), r.notas);
   for (const l of e.legs) e.poner(l, NOV, { IMP_MUTUAL: null });
   assert('…y si no se pudo recalcular ninguna paga sindical, la parte "no corrió"', parte(correr(e), 'sindical').estado === 'no_corrio');
+}
+
+{
+  // Fuera de convenio: no se liquidó ningún aporte sindical en todo el paquete, así que la falta de las tablas no es un faltante.
+  const estado = (e) => evaluarNecesidades(ID, { tablas: e.tablas(), cortadas: {}, faltantesPorTabla: {} }, armarPaquete(e.tablas()), '2026-11', {});
+  const e = escenario();
+  delete e.t.val_convenio; delete e.t.hist_convenios; delete e.t.val_sindicato; delete e.t.hist_sindicato;
+  const no = estado(e), r = correr(e);
+  assert('fuera de convenio: sin aportes sindicales en ningún mes, la pantalla dice que no aplica y no lo cuenta como algo que deja de mirar',
+    no.noAplica.length === 1 && /no aplica.*fuera de convenio/.test(no.noAplica[0]) && !no.sinMirar.some(x => /convenio|sindic/i.test(x)), no);
+  assert('…y el resultado lo dice igual, sin mandar a pedir otro paquete', r.notas.some(n => /parte sindical no aplica/.test(n)) && !r.notas.some(n => /valores por convenio|valores por sindicato/.test(n)), r.notas);
+  const conUno = conSindical(escenario());
+  for (const t of ['val_convenio', 'hist_convenios', 'val_sindicato', 'hist_sindicato']) delete conUno.t[t];
+  assert('con aportes sindicales liquidados, la falta de esas tablas se sigue diciendo como faltante',
+    estado(conUno).noAplica.length === 0 && estado(conUno).sinMirar.some(x => /convenio/.test(x)), estado(conUno));
 }
 
 {
