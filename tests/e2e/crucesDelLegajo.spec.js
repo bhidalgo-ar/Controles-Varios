@@ -49,20 +49,38 @@ test('en un caso se abre lo que dio el legajo en otro control, sin salir', async
   await expect(cruces.locator('.cruces__adentro')).toHaveCount(0);
 });
 
-test('varios renglones del legajo van en una sola tabla, con la causa una vez y de quién es', async ({ page }) => {
+test('varios renglones del legajo van en una sola tabla, con la causa arriba, de quién es y de dónde sale', async ({ page }) => {
   await abrir(page);
   await abrirCaso(page, '1007');
   await page.locator('[data-cruce="m4p_ganancias_variaciones"]').click();
   const panel = page.locator('.cruces__adentro');
   await expect(panel.locator('.cruces__cab')).toContainText('Legajo 1007');
-  await expect(panel).toBeInViewport({ ratio: 0.99 });
-  await expect(panel.locator('table')).toHaveCount(1);
-  await expect(panel.locator('tbody tr')).toHaveCount(4);
-  await expect(panel.locator('tbody tr', { hasText: 'Bruto gravado' })).toContainText('1.246.000,00');
+  await expect(panel).toBeInViewport({ ratio: 0.7 });
+  await expect(panel.locator('table')).toHaveCount(3);
+  await expect(panel.locator('table').first().locator('tbody tr')).toHaveCount(6);
+  await expect(panel.locator('tbody tr', { hasText: 'Bruto gravado' })).toContainText('1.487.000,00');
+  await expect(panel.locator('tbody tr', { hasText: 'imputado a 11/2026' })).toContainText('330.000,00');
   await expect(panel.getByText('Causa posible')).toHaveCount(1);
   await panel.getByRole('button', { name: 'Ir al control' }).click();
-  await expect(page.locator('.tablero__tabla .casos__num')).toHaveCount(4);
-  await expect(page.locator('.casos__cuenta')).toHaveCount(0);   // la lista ya es la comparación
+  await expect(page.locator('.tablero__tabla .casos__num')).toHaveText(['1007']);
+  await expect(page.locator('.casos__cuenta')).toContainText('Bono por objetivos');
+});
+
+test('Ganancias va por empleado o por problema, y se responde el legajo entero', async ({ page }) => {
+  await abrir(page);
+  await page.locator('.tablero__linea[data-abrir="m4p_ganancias_variaciones"]').click();
+  await expect(page.locator('.tablero__tabla .casos__num')).toHaveText(['1007', '1005', '1000']);
+  await page.getByRole('button', { name: 'Problema', exact: true }).click();
+  await expect(page.locator('.tablero__problema th')).toHaveText([/Sin causa a la vista 1 legajo/, /Cambió un concepto 1 legajo/, /Distinta cantidad de liquidaciones 1 legajo/]);
+  await page.getByLabel('Elegir todos: Cambió un concepto').check();
+  await page.locator('[data-varias="bien"]').click();
+  await expect(page.locator('.tablero__ultima')).toContainText('1007');
+  await expect(page.locator('[data-grupo="falta"]')).toContainText('2');
+  // La respuesta del legajo es la de cada renglón: la planilla la muestra respondida.
+  await page.locator('[data-grupo="planilla"]').click();
+  await page.getByRole('button', { name: 'Por legajo' }).click();
+  await expect(page.getByLabel('Respuesta de 1007')).toHaveValue('bien');
+  await expect(page.getByLabel('Respuesta de 1005')).toHaveValue('');
 });
 
 test('se va al otro control con el legajo puesto y se vuelve al caso como estaba', async ({ page }) => {

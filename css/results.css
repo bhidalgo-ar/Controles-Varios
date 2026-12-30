@@ -1946,6 +1946,15 @@ button.cambio__caso:hover { border-color: var(--t3); }
 .tablero__barra { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--sp-3) var(--sp-4); margin-top: var(--sp-4); }
 .tablero__barra > .tablero__etapas { margin-top: 0; }
 .tablero__barra > .tablero__buscar { flex: 0 1 320px; min-height: 36px; margin: 0 0 0 auto; }
+.tablero__rotulo { align-self: center; font-size: 12px; font-weight: var(--fw-semibold); color: var(--t2); }
+.tablero__problema th { padding-top: var(--sp-5) !important; font-weight: var(--fw-bold) !important; }
+.tablero__problema th span { margin-left: var(--sp-2); font-weight: var(--fw-regular); color: var(--t2); }
+.tablero__problema .tablero__tilde { padding-top: var(--sp-5) !important; }
+/* Un legajo entero: sus renglones y, al lado, de qué liquidaciones y conceptos salen. */
+.liq-dos { display: grid; gap: var(--sp-5) var(--sp-6); align-items: start; }
+.liq-dos > div > * + * { margin-top: var(--sp-2); }
+.liq-dos > div > .liq + .liq { margin-top: var(--sp-5); }
+@container (min-width: 1000px) { .liq-dos { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); } }
 /* El mismo legajo en los demás controles, por tema. */
 .cruces { margin-top: var(--sp-5); container-type: inline-size; }
 .tablero .cruces h4 { margin: 0 0 var(--sp-2); font-size: 13px; color: var(--ink); }

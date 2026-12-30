@@ -27,7 +27,7 @@ import { cambiosSinPublicar, estadoDelCliente } from '../seed/cartera.js';
 import { leerBase, tryAutoLoadSeed, revisarSeedPublicado } from '../seed/importSeed.js';
 import { downloadBlob } from '../utils/exportData.js';
 import { showToast, showConfirm } from './toast.js';
-import { RESPONDO, VISTAS, normalizarForma } from '../controls/formaDeVer.js';
+import { VISTAS, normalizarForma } from '../controls/formaDeVer.js';
 import { CONTROL_REGISTRY } from '../controls/registry.js';
 import { PARAM_DEFS } from '../controls/meta4Parametros.js';
 import { scopeLabel, controlAppliesToClient } from '../controls/scope.js';
@@ -529,8 +529,6 @@ async function renderClientDetail(root, state) {
         <div style="display:flex;flex-wrap:wrap;gap:var(--sp-3);">
           <label class="text-sm">Vista
             <select class="form-input" id="js-admin-vista">${opcionesDe(VISTAS, forma.vista)}</select></label>
-          <label class="text-sm">Se responde
-            <select class="form-input" id="js-admin-respondo">${opcionesDe(RESPONDO, forma.respondo)}</select></label>
           <label class="text-sm">En rojo si pasa el (% de los legajos)
             <input type="number" class="form-input" id="js-admin-rojo" min="0" max="100" step="0.5" value="${esc(String(forma.rojoPct))}"></label>
         </div>
@@ -625,7 +623,6 @@ async function renderClientDetail(root, state) {
         meta4Clave:   container.querySelector('#js-admin-meta4-clave').value.trim(),
         vistaResultados: normalizarForma({
           vista: container.querySelector('#js-admin-vista').value,
-          respondo: container.querySelector('#js-admin-respondo').value,
           rojoPct: container.querySelector('#js-admin-rojo').value,
         }),
         diffTolerance: normalizeTolerance(container.querySelector('#js-admin-diff-tolerance').value),

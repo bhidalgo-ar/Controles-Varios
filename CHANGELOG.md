@@ -15,6 +15,17 @@
 - **Versiones:** la que otra reemplaza se declara con su motivo y ya no da faltantes falsos. Sale en un aviso para confirmarlo.
 - **Una estándar armada antes** se lee igual.
 
+### feat(ganancias): los casos van por empleado, con lo que causó la diferencia — 2026-12-30
+
+En «Ganancias: contra los meses anteriores», con el paquete de Meta4 y el de Axton. No cambia a quién marca (D-244).
+
+- **Un legajo es un caso,** con todos sus renglones adentro, y se responde una sola vez. Antes cada renglón era un caso.
+- **«Agrupar por»:** Empleado o Problema. Por problema se puede elegir y responder el grupo entero.
+- **El legajo abierto muestra de dónde sale el cambio:** los renglones que no se movieron, cada liquidación de los dos meses y los conceptos del
+  bruto que cambiaron. Hay que volver a ejecutar la corrida para verlo; si falta, la pantalla lo dice.
+- **Planilla completa, en todos los controles del paquete:** «Por legajo» es una vista más y muestra los legajos. Reemplaza al segundo selector
+  («La categoría / Legajo por legajo»), que no cambiaba lo que se veía.
+
 ### fix(ui): «En otros controles» dice de quién es y junta los renglones — 2026-12-30
 
 Ningún control cambia lo que marca (D-238).
