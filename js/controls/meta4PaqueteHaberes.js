@@ -164,7 +164,7 @@ export const NECESIDADES_HABERES = {
     chequeos: [chequeoHaberes],
     opcionales: [
       { tabla: 'fases_alta', falta: p => !p.tablas.fases_alta,
-        sinElla: 'no reconoce los egresos: a quien se fue le van a faltar conceptos' },
+        sinElla: 'no identifica los egresos: puede marcar a quien egresó en el mes' },
     ],
     pide: [], archivos: [],
   },
@@ -177,7 +177,7 @@ export const NECESIDADES_HABERES = {
       { tabla: 'fases_alta', falta: p => !p.tablas.fases_alta,
         sinElla: 'no distingue un ingreso o un reingreso de un aumento' },
       { tabla: 'val_fase_alta', columna: 'FEC_ULT_ACTUALIZAC', falta: p => !(p.tablas.val_fase_alta || []).some(r => 'FEC_ULT_ACTUALIZAC' in r),
-        sinElla: 'no dice cuándo se modificó por última vez el valor cargado' },
+        sinElla: 'no informa cuándo se modificó por última vez el valor cargado' },
     ],
     pide: [], archivos: [],
   },
@@ -187,8 +187,8 @@ export const NECESIDADES_HABERES = {
 export const PARAMETROS_HABERES = {
   conceptos_que_pueden_faltar: {
     default: [], tipo: 'conceptos', controles: ['m4p_concepto_falta'],
-    label: 'Conceptos que van y vienen (no se marcan si faltan)',
-    ayuda: 'Números de concepto, separados por coma, que en este cliente se cobran un mes sí y otro no: guardias, disponibilidad, adicional nocturno, comisiones. El control «Concepto que falta» no los mira.',
+    label: 'Conceptos que no se cobran todos los meses',
+    ayuda: 'Por ejemplo guardias, disponibilidad, adicional nocturno o comisiones. Concepto que falta no los marca. Números de concepto separados por coma.',
   },
 };
 

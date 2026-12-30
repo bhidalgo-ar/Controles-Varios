@@ -109,8 +109,10 @@ const P = '2026-11';
   // Respuestas de Guille del 05/12/2026 (leer debajo del total) y del 07/12/2026 (vacaciones, fechas, ausencias
   // sólo en el 12, lo que no es ausencia): quedaron confirmados. Sólo el valor general de las versiones sigue a revisar.
   assert('parámetros: los confirmados por Guille ya no están "a revisar"; el valor general de las versiones sí',
-    nombres.filter(k => k !== 'planilla_versiones').every(k => PARAMETROS_PLANILLAS[k].aRevisar === false && /confirmado por Guille/i.test(PARAMETROS_PLANILLAS[k].ayuda))
-    && PARAMETROS_PLANILLAS.planilla_versiones.aRevisar === true && /a revisar/.test(PARAMETROS_PLANILLAS.planilla_versiones.ayuda));
+    nombres.filter(k => k !== 'planilla_versiones').every(k => PARAMETROS_PLANILLAS[k].aRevisar === false)
+    && PARAMETROS_PLANILLAS.planilla_versiones.aRevisar === true);
+  assert('parámetros: lo que lee el analista no lleva notas internas (quién lo decidió, cuándo)',
+    Object.values(PARAM_DEFS).every(d => !/guille|a revisar|\d{2}\/\d{2}\/\d{4}/i.test(`${d.label} ${d.ayuda}`)));
   assert('parámetros: los valores por defecto del 07/12/2026 (las vacaciones cuentan como ausencia, las fechas no se comparan, las ausencias sólo en el 12)',
     PARAMETROS_PLANILLAS.planilla_ausencias_incluyen_vacaciones.default === true && PARAMETROS_PLANILLAS.planilla_comparar_fechas_ausencia.default === false
     && PARAMETROS_PLANILLAS.planilla_ausencias_en_planilla_novedades.default === false && PARAMETROS_PLANILLAS.planilla_ausencias_en_planilla_novedades.tipo === 'bool'

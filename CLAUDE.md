@@ -305,8 +305,12 @@ instalar nada (`npm` es sólo para los tests). Las librerías entran por CDN des
 sumes dependencias de runtime.
 
 Colores, tipografía y espaciados salen de `css/tokens.css` — nada de hex en los módulos, y lo que
-toques comprobalo en dark mode. Para entregables con identidad H&A fuera de la app (un PDF, un HTML
-standalone), aplicá el skill `hya-brand`.
+toques comprobalo en dark mode.
+
+**Regla dura: nada de diseño sin la skill de marca.** Antes de tocar una pantalla de la app, un mockup,
+un PDF o un HTML suelto, cargá `hya-brand` (la sección 10 es la de estas pantallas; si está instalada
+`hya-toolkit:hya-brand`, es la más nueva y gana). Y antes de publicar un cambio de diseño, mostrale las
+capturas a Willy y esperá su OK: es la excepción a mergear solo con CI en verde (Willy, 29/12/2026).
 
 ---
 

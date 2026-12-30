@@ -194,6 +194,7 @@ const REGLAS = {
     [/^Deducción por (cónyuge|hijos)/, 'La deducción por $1 no es la que corresponde', 'Compará los meses declarados con los que tomó Meta4.'],
   ],
   m4p_siradig: [
+    [/^Cambió contra el F\.572 bajado el \S+: (.+)\.$/, 'Cambió su F.572 desde el mes anterior', 'Contra el ZIP anterior: $1.'],
     [/misma: puede ser una rectificación/, 'Mismo día y otro importe: puede haber rectificado', F572],
     [/Falta (reimportar|importar la última)|aunque se importó después/, 'Presentó un F.572 más nuevo que el importado', 'Importá el último.'],
     [/no tiene nada importado/, 'Presentó el F.572 y no se importó', 'Importalo antes de liquidar.'],
@@ -352,6 +353,7 @@ const HACER_EN_GENERAL = [
   [/^Puede ser porque .+/, 'En cada legajo está la causa probable. Confirmala en el recibo.'],
   [/^Bajá la retención al tope de .+/, 'Bajá la retención al tope.'],
   [/ Por el alta, sería .+/, ''],
+  [/^Contra el ZIP anterior: .+/, 'Fijate que el cambio sea el que esperás.'],
 ];
 const general = (t, reglas) => { for (const [re, por] of reglas) if (re.test(t)) return t.replace(re, por); return t; };
 

@@ -115,9 +115,8 @@ const FALTA_CONTRATO_ART = '[FALTA: alícuota del contrato de ART por cliente] E
 export const PARAMETROS_CONTRIBUCIONES = {
   sindical_convenio_antes_que_sindicato: {
     default: false, tipo: 'bool', controles: [CONTROL_ID],
-    label: 'El valor sindical se toma primero del convenio y después del sindicato',
-    ayuda: 'No (por defecto): el porcentaje o el fijo de un aporte sindical es el del sindicato del legajo y, si su sindicato no tiene uno vigente, el de su convenio. Sí: primero el del convenio. '
-      + 'A revisar: el orden por defecto se dedujo de una base y se decidió el 05/12/2026 sin confirmarlo con Guille.',
+    label: 'Valor sindical según el convenio',
+    ayuda: 'El porcentaje o el importe del aporte sindical se toma primero del convenio del legajo. Sin tildar, se toma el del sindicato y, si no tiene uno vigente, el del convenio.',
     aRevisar: true,
   },
 };
@@ -134,6 +133,27 @@ function tablaUsable(p, tabla) {
 const hayValoresMeta4 = (p) => tablaUsable(p, 'val_sociedad') || tablaUsable(p, 'val_empresa');
 const hayConvenios = (p) => tablaUsable(p, 'val_convenio') && tablaUsable(p, 'hist_convenios');
 const haySindicatos = (p) => tablaUsable(p, 'val_sindicato') && tablaUsable(p, 'hist_sindicato');
+/** ¿El nombre es el de un aporte sindical que se liquida? (no un porcentaje, un tope ni un dato de Ganancias). */
+const esAporteSindical = (nombre) => SINDICAL_LIQ_RE.test(nombre) && !NO_SINDICAL_RE.test(nombre) && !NO_APORTE_RE.test(nombre);
+
+const cacheSindical = new WeakMap();
+/**
+ * La parte sindical no aplica si en NINGÚN mes del paquete se liquidó un aporte sindical: sin nada liquidado, las tablas
+ * de convenio y de sindicato no agregan nada y no hay que pedirlas. Con uno solo, en cualquier mes, su falta es un
+ * faltante de verdad y se sigue diciendo. Devuelve el texto para la pantalla, o null si aplica.
+ */
+export function sindicalNoAplica(p) {
+  if (!cacheSindical.has(p)) {
+    const meses = p.mesesConPagos || [];
+    const nombres = [...p.conceptos.keys()].filter(id => esAporteSindical(p.nombreConcepto(id).trim()));
+    const cols = new Set(nombres.map(id => p.colConcepto(id)).filter(Boolean)), ids = new Set(nombres);
+    const liquidado = [...p.todasLasEntradas()].some(t => [...t.cols].some(([c, v]) => v && cols.has(c)))
+      || meses.some(mes => p.legajosRc(mes).some(l => p.entradasRc(l, mes).some(t => [...t.concs].some(([id, v]) => v && ids.has(id)))));
+    cacheSindical.set(p, liquidado || !meses.length ? null
+      : `la parte sindical no aplica: ${meses.length === 1 ? 'en el mes' : `en los ${meses.length} meses`} del paquete no hay ningún aporte sindical liquidado, como pasa con el personal fuera de convenio`);
+  }
+  return cacheSindical.get(p);
+}
 
 /**
  * Lo que `evaluarNecesidades` (meta4Paquete.js) lee para decir si el control
@@ -146,17 +166,17 @@ export const NECESIDADES_CONTRIBUCIONES = {
     tablas: ['acumulado_largo', 'conceptos'], meses: 1, anclas: [], tambienLee: ['val_empresa', 'hist_convenios', 'hist_sindicato'],
     opcionales: [
       { tabla: 'val_sociedad', falta: p => !hayValoresMeta4(p),
-        sinElla: 'no compara la ART fija, la ART variable ni el seguro de vida obligatorio contra los valores cargados en Meta4 (faltan val_sociedad y val_empresa): sólo avisa los cambios de un mes al otro' },
+        sinElla: 'no compara la ART fija, la ART variable ni el seguro de vida obligatorio contra los valores cargados en Meta4: sólo avisa los cambios de un mes al otro' },
       { tabla: 'formulas_vigentes', falta: p => !tablaUsable(p, 'formulas_vigentes') || !p.tablas.formulas_vigentes.length,
         sinElla: 'no tiene la fórmula de cada concepto: la ART variable se calcula sobre una base supuesta y los aportes sindicales no se recalculan' },
-      { tabla: 'val_convenio', falta: p => !hayConvenios(p),
-        sinElla: 'no recalcula los aportes y contribuciones sindicales contra los valores del convenio de cada legajo (faltan val_convenio o hist_convenios): pedir un paquete nuevo' },
-      { tabla: 'val_sindicato', falta: p => !haySindicatos(p),
-        sinElla: 'no usa los valores por sindicato (faltan val_sindicato o hist_sindicato): el valor sindical sale sólo del convenio del legajo' },
+      { tabla: 'val_convenio', falta: p => !hayConvenios(p), noAplica: sindicalNoAplica,
+        sinElla: 'no recalcula los aportes y contribuciones sindicales contra los valores del convenio de cada legajo: pedir un paquete nuevo' },
+      { tabla: 'val_sindicato', falta: p => !haySindicatos(p), noAplica: sindicalNoAplica,
+        sinElla: 'no usa los valores por sindicato: el valor sindical sale sólo del convenio del legajo' },
       { tabla: 'hist_empresas', falta: p => !tablaUsable(p, 'hist_empresas') || !p.tablas.hist_empresas.length,
-        sinElla: 'no sabe de qué empresa es cada legajo: de los valores cargados en Meta4 usa sólo los de la sociedad' },
+        sinElla: 'no identifica la empresa de cada legajo: de los valores cargados en Meta4 usa sólo los de la sociedad' },
       { tabla: 'acumulado_largo', falta: p => (p.mesesConPagos || []).length < 2,
-        sinElla: 'no tiene pagas del mes anterior: no puede ver los cambios de un mes al otro' },
+        sinElla: 'no tiene pagas del mes anterior: no puede informar los cambios de un mes al otro' },
     ],
     pide: [], archivos: [],
   },
@@ -1442,10 +1462,13 @@ function sindical({ p, b, period, pa, empresaDe, h, parte, fueraDeLegajo, parame
   const t2 = sindicalLiquidados({ p, b, h, F, sd, nombrados, marcados, conNombre });
   // La aclaración de qué mira y qué no mira la comparación queda al final de todo.
   const cierre = t1.cierre ? [t1.cierre] : [];
-  const notas = [...t1.notas, ...t2.notas, ...sd.notas(parametrosCliente), ...cierre];
+  // Si no aplica, no se dice que faltan las tablas ni que hay que pedir otro paquete: no hay nada que comparar.
+  const noAplica = hayConvenios(p) && haySindicatos(p) ? null : sindicalNoAplica(p);
+  const notas = noAplica ? [`${noAplica.charAt(0).toUpperCase()}${noAplica.slice(1)}.`, ...t2.notas]
+    : [...t1.notas, ...t2.notas, ...sd.notas(parametrosCliente), ...cierre];
 
   // Estado de la parte: con conceptos sindicales liquidados y sin las tablas de convenio, no corrió.
-  const liquidaSindical = [...b.nomRl].some(([i, n]) => b.liquidadoEnMes.has(i) && SINDICAL_LIQ_RE.test(n) && !NO_SINDICAL_RE.test(n) && !NO_APORTE_RE.test(n));
+  const liquidaSindical = [...b.nomRl].some(([i, n]) => b.liquidadoEnMes.has(i) && esAporteSindical(n));
   const pagas = t1.pagas + t2.pagas;
   if (!liquidaSindical && !pagas) parte('sindical', 'Aportes y contribuciones sindicales', 'no_aplica', 'no se liquidó ningún concepto sindical en el mes');
   else if (!hayConvenios(p)) {

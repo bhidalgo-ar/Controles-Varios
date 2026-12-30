@@ -304,7 +304,7 @@ assert('un listado que no dice de qué mes es se cruza y se avisa', evaluar(arma
 const frpVacia = tabuladoCon(aoa => { const c = aoa[0].indexOf('F.R.P.'); aoa.slice(2).forEach(f => { f[c] = null; }); });
 assert('con la columna F.R.P. vacía no se supone la fecha: el mes no entra y queda para revisar', !frpVacia.tablas.acumulado_largo && frpVacia.avisos.some(a => /REVISAR/.test(a) && /quedaron afuera/.test(a)), frpVacia.avisos);
 const subidoSinEntrar = evaluarAxton('m4p_negativos', { armado: frpVacia, carga: { ...cargaDe(frpVacia), leidos: [{ reporte: 'tabulado', period: '2026-11' }] }, paquete: armarPaquete(frpVacia.tablas, { parametros: frpVacia.parametros }), period: '2026-11' });
-assert('un Tabulado que se subió y no entró no se pide de nuevo', /se subió y no entró/.test(subidoSinEntrar.motivos.join()) && !/falta/.test(subidoSinEntrar.motivos.join()), subidoSinEntrar);
+assert('un Tabulado que se subió y no entró no se pide de nuevo', /se cargó y no se incluyó/.test(subidoSinEntrar.motivos.join()) && !/falta/.test(subidoSinEntrar.motivos.join()), subidoSinEntrar);
 assert('sin el Reporte de Legajos, Aportes dice que no reconoce las pasantías', /pasantías/.test(evaluar(armado, 'm4p_aportes').sinMirar.join()), evaluar(armado, 'm4p_aportes'));
 const param = parametrosParaAxton({ cliente: { umbral_neto_pct: 40, neto_por_concepto: '9999' }, empresas: { '01': { umbral_neto_pct: 5 } } }, armado);
 assert('del cliente valen los parámetros que no nombran nada de Meta4', param.cliente.umbral_neto_pct === 40 && param.cliente.neto_por_concepto !== '9999' && Object.keys(param.empresas).length === 0, param);

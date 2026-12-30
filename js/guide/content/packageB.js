@@ -25,9 +25,9 @@ export const GUIDE_PACKAGE_B = {
     },
     onDiff: [
       'Mirá primero la columna Caso. Si dice "Posterior a la importación: reimportar", reimportá y volvé a correr: las diferencias de cada rubro suelen salir de ahí.',
-      'Si dice "Sin presentación en el ZIP" o "El ZIP es más viejo que la importación", conseguí la bajada que falta y sumala en "Archivos del período" junto con las otras.',
-      'Si dice "No quedó importado", el empleado presentó el formulario y Meta4 no tiene nada suyo de ese año: revisá la importación.',
-      'Si aparece un CUIL que no está en Meta4, resolvelo primero: no suma como legajo, pero alcanza para dejar el control en rojo.',
+      'Si dice "Sin presentación en el ZIP" o "El ZIP es más viejo que la importación", conseguí la bajada que falta y sumala en "Archivos pendientes" junto con las otras.',
+      'Si dice "Cambió desde el mes anterior", el empleado declaró algo distinto de lo que tenía en el ZIP anterior. No es un error: confirmá que el cambio sea el que esperás. Para verlo hacen falta los dos ZIP, el de este mes y el del anterior.',
+      'Si dice "No quedó importado", Meta4 no tiene nada de ese empleado en el año: revisá la importación. Si aparece un CUIL que no está en Meta4, resolvelo primero: no suma como legajo, pero alcanza para dejar el control en rojo.',
     ],
     limits: [
       'Mide la importación. No mira qué deducción tomó Ganancias en la liquidación ni si pasó el tope.',
@@ -187,7 +187,7 @@ export const GUIDE_PACKAGE_B = {
       output: null,
     },
     screens: [null, 'result', null],
-    config: { panel: 'Parámetros del cliente', fields: ['Conceptos que van y vienen (no se marcan si faltan)'] },
+    config: { panel: 'Parámetros del cliente', fields: ['Conceptos que no se cobran todos los meses'] },
     example: {
       title: 'Una antigüedad que no salió',
       columns: ['Legajo', 'Concepto', 'Último importe', 'Le falta a', 'Sugerencia del control'],
@@ -360,7 +360,7 @@ export const GUIDE_PACKAGE_B = {
       output: null,
     },
     screens: [null, 'result'],
-    config: { panel: 'Parámetros del cliente', fields: ['El neto se paga por otro concepto'] },
+    config: { panel: 'Parámetros del cliente', fields: ['Neto en un concepto distinto del 9000'] },
     example: {
       title: 'Una paga que no balancea y el legajo que lo explica',
       columns: ['Legajo', 'Fecha de pago', 'Neto en la desglosada', 'Neto liquidado', 'Diferencia'],
@@ -397,7 +397,7 @@ export const GUIDE_PACKAGE_B = {
       output: null,
     },
     screens: [null, 'result'],
-    config: { panel: 'Parámetros del cliente', fields: ['El valor sindical se toma primero del convenio'] },
+    config: { panel: 'Parámetros del cliente', fields: ['Valor sindical según el convenio'] },
     example: {
       title: 'ART duplicada, cuota sindical y seguro que falta',
       columns: ['Legajo', 'Concepto', 'Liquidado', 'Esperado', 'Diferencia'],
@@ -433,7 +433,7 @@ export const GUIDE_PACKAGE_B = {
       output: null,
     },
     screens: [null, 'result'],
-    config: { panel: 'Parámetros del cliente', fields: ['Las ausencias vienen como conceptos', 'Conceptos que por el nombre parecen una ausencia'] },
+    config: { panel: 'Parámetros del cliente', fields: ['Ausencias liquidadas como concepto', 'Conceptos que no son ausencia'] },
     example: {
       title: 'Días cargados que la liquidación no tomó',
       columns: ['Legajo', 'Novedad de ausencia', 'Cargado', 'Liquidado', 'Diferencia'],
@@ -470,7 +470,7 @@ export const GUIDE_PACKAGE_B = {
       output: null,
     },
     screens: [null, null, 'result'],
-    config: { panel: 'Parámetros del cliente', fields: ['Dos planillas con la misma novedad', 'Leer las filas con legajo que están debajo'] },
+    config: { panel: 'Parámetros del cliente', fields: ['La última planilla reemplaza a la anterior', 'Incluir los legajos debajo del total'] },
     example: {
       title: 'Un premio que pudo ir a otra persona',
       columns: ['Legajo', 'Concepto', 'En la planilla', 'Cargado en Meta4', 'Diferencia'],
@@ -493,7 +493,7 @@ export const GUIDE_PACKAGE_B = {
       'Las ausencias de la planilla, con las vacaciones, van en el control de ausencias de la planilla, salvo que el cliente tenga cargado otra cosa.',
       'Lee la planilla sólo con el formato que el cliente tiene cargado: sin formato no corre. Una planilla que no coincide, o una hoja con datos que el formato no conoce, no se lee: lo avisa y no sale en verde.',
       'Lo cargado sin pedir se marca sólo en los conceptos que la planilla trae. Un pedido para quien ya era baja antes del mes sale "probablemente explicado", y cuenta igual como legajo para revisar.',
-      'Si cargaste la planilla y su corrección, mirá "Dos planillas con la misma novedad" en "Parámetros del cliente": salvo que el cliente tenga que vale la última, las dos se suman y salen diferencias que no existen.',
+      'Si cargaste la planilla y su corrección, mirá "La última planilla reemplaza a la anterior" en "Parámetros del cliente": si no está tildado, las dos se suman y salen diferencias que no existen.',
     ],
   },
 
@@ -507,7 +507,7 @@ export const GUIDE_PACKAGE_B = {
       output: null,
     },
     screens: [null, null, 'result'],
-    config: { panel: 'Parámetros del cliente', fields: ['Las vacaciones cuentan como ausencia', 'Comparar el desde y el hasta de las ausencias'] },
+    config: { panel: 'Parámetros del cliente', fields: ['Controlar las vacaciones como ausencia', 'Comparar las fechas de las ausencias'] },
     example: {
       title: 'Días de enfermedad y vacaciones sin cargar',
       columns: ['Legajo', 'Concepto', 'En la planilla', 'Cargado en Meta4', 'Qué pasó'],
@@ -542,7 +542,7 @@ export const GUIDE_PACKAGE_B = {
       output: null,
     },
     screens: [null, null, 'result'],
-    config: { panel: 'Parámetros del cliente', fields: ['La empresa no acredita por archivo de banco', 'El neto se paga por otro concepto'] },
+    config: { panel: 'Parámetros del cliente', fields: ['Sin archivo de acreditación', 'Neto en un concepto distinto del 9000'] },
     example: {
       title: 'Un importe distinto y un neto que no va al banco',
       columns: ['Legajo', 'Fecha de pago', 'Neto liquidado', 'Acreditado', 'Diferencia'],
@@ -555,7 +555,7 @@ export const GUIDE_PACKAGE_B = {
       reading: 'Al segundo el archivo le paga 50.000 menos que su neto. El tercero cobra y no está en el archivo. La paga del 15 no figura en ninguno de los archivos cargados: puede faltar uno.',
     },
     onDiff: [
-      'Si una paga entera no aparece, cargá su archivo en "Archivos del período" y volvé a correr antes de mirar los legajos.',
+      'Si una paga entera no aparece, cargá su archivo en "Archivos pendientes" y volvé a correr antes de mirar los legajos.',
       'Si el CBU no coincide, la Observación dice cuántos dígitos difieren o cuáles. Confirmá con el cliente cuál es el correcto: puede que el empleado haya cambiado de cuenta.',
       'Si un neto no tiene acreditación, mirá la forma de pago que aparece en la Observación: puede cobrar en cheque o en efectivo.',
       'Si el detalle no coincide con el registro de control, o el control avisa que falta, generalo de nuevo antes de mandarlo: puede estar cortado. Credicoop, el de Bonafide y los Excel nunca lo traen.',

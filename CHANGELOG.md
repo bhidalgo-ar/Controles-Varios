@@ -25,6 +25,22 @@ Ningún legajo cambia de marcado a no marcado, ni al revés (D-230, D-231 y D-23
 - **El ancho:** «Controles» usa toda la pantalla y, si entra, la cuenta va en dos columnas.
 - **Las corridas anteriores** muestran el resumen, sin el nombre ni los datos. Los legajos que dieron bien, sólo si se vuelven a ejecutar.
 
+### feat(ui): los paquetes, con lo cargado al costado, los parámetros a la vista y una barra mientras corren — 2026-12-29
+
+Paquete Meta4 y Paquete de Axton (D-229). Ningún control cambia lo que marca.
+
+- **«Archivos cargados», a la derecha:** el paquete, los archivos, el período y las empresas. En el medio queda lo que falta y qué va a correr. En
+  el celular va arriba.
+- **Parámetros del cliente:** todos a la vista y por categoría, cada uno con su casilla y un «?» con la explicación. Se guardan al tocarlos. El
+  valor y el motivo se cargan en un recuadro que se abre encima, sin mover las casillas.
+- **Menos texto:** de cada control se ve el nombre y, si corresponde, qué falta. La explicación sale al pasar el mouse por el «?». Los nombres de
+  los parámetros y los avisos se reescribieron, y el botón dice «Ejecutar», como en el resto de la app.
+- **Mientras corre:** una barra con cuántos van y cada control con su resultado apenas termina. Se puede abrir uno sin esperar a los demás.
+- **Contribuciones, sin convenio:** si en todo el paquete no hay un aporte sindical liquidado, dice que esa parte no aplica. Antes reclamaba
+  las tablas de convenio. Si hay alguno y faltan las tablas, lo sigue diciendo.
+- **SIRADIG:** ya no reclama la importación anterior, que nunca vino en un paquete. Se puede sumar el ZIP del F.572 del mes anterior, y
+  entonces dice qué cambió cada empleado. Sale como aviso y no cuenta como diferencia.
+
 ### feat(ui): «Controles» va en el orden del mes, y cada filtro dice cuántos dieron bien — 2026-12-29
 
 Ningún resultado ni importe cambia (D-228).

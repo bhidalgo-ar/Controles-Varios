@@ -162,7 +162,7 @@ export const NECESIDADES_AUSENTISMO = {
       { tabla: 'ausentismos', falta: p => !p.tablas.ausentismos,
         sinElla: 'no puede explicar con la tabla de ausentismos lo liquidado sin novedad cargada' },
       { tabla: 'tipos_ausentismo', falta: p => !!p.tablas.ausentismos && !tiposAusentismo(p),
-        sinElla: 'no sabe de qué tipo es cada ausentismo de la tabla: no puede decir si explica lo liquidado sin novedad cargada' },
+        sinElla: 'no identifica el tipo de cada ausentismo de la tabla: no puede informar si explica lo liquidado sin novedad cargada' },
     ],
     pide: [], archivos: [],
   },
@@ -179,9 +179,10 @@ export const TITULOS_AUSENTISMO = {
  */
 export const PARAMETROS_AUSENTISMO = {
   no_son_ausencia: {
+    // Que exista esta lista se decidió sin Guille: a revisar.
     default: [], tipo: 'columnas', controles: ['m4p_ausentismo'],
-    label: 'Conceptos que por el nombre parecen una ausencia y no lo son',
-    ayuda: 'Números de concepto separados por coma (por ejemplo un franco compensatorio o las horas caídas por la empresa). El control de ausentismo no los compara. A revisar: se decidió sin Guille.',
+    label: 'Conceptos que no son ausencia',
+    ayuda: 'Conceptos cuyo nombre parece una ausencia y no lo es, como un franco compensatorio. Ausentismo no los compara. Números de concepto separados por coma.',
   },
 };
 

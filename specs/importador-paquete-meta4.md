@@ -394,7 +394,7 @@ nada a `meta4Parametros.js` ni al seed.
 | Control | Id | Unidad | Tablas que necesita | Tablas que mejoran el resultado |
 | --- | --- | --- | --- | --- |
 | 03 Aportes sobre SAC | `m4p_aportes_sac` | legajo | `acumulado_largo`, `conceptos`, `val_sociedad` (con la sociedad en el acumulado) | `fases_alta`, `formulas_vigentes` |
-| 13 SIRADIG: deducciones | `m4p_siradig` | legajo | `siradig_deducciones`, `empleados` y el ZIP del F.572 (archivo del período) | `siradig_retenciones`, `siradig_anterior`, `fases_alta` |
+| 13 SIRADIG: deducciones | `m4p_siradig` | legajo | `siradig_deducciones`, `empleados` y el ZIP del F.572 (archivo del período) | `siradig_retenciones`, `fases_alta`; el ZIP del mes anterior, para decir qué cambió (D-229) |
 | 14 Cargas de familia | `m4p_cargas_familia` | legajo | `acumulado_largo`, `conceptos`, `siradig_familiares`, `empleados` y el ZIP del F.572 (archivo del período) | `rl_fechas`, `fases_alta` |
 | 19 Parámetros con vigencia | `m4p_parametros_vigencia` | parámetro (sociedad + concepto) | `acumulado_largo`, `val_sociedad` (con la sociedad en el acumulado) | `formulas_vigentes`, `conceptos`, `val_empresa`, `hist_empresas`, `rl_fechas` |
 
@@ -582,8 +582,8 @@ Reglas:
 
 ### 13.5 Lo que el paquete no trae hoy
 
-- **`siradig_anterior`** (la importación anterior del SIRADIG): el 13 sale "listo con menos" y no mira si la
-  presentación importada retrocedió. `siradig_familiares_anterior` ya no se usa.
+- **`siradig_anterior`** (la importación anterior del SIRADIG): no vino en ningún paquete. Si viene, el 13 mira si la
+  presentación importada retrocedió; si no viene, no se reclama (D-229). Qué cambió de un mes a otro sale de los dos ZIP. `siradig_familiares_anterior` ya no se usa.
 - **El documento del familiar** (`CUIL_F`) en `siradig_familiares`: la columna `CUIL` que baja el portero es la del
   empleado. El 14 empareja por la fecha de nacimiento.
 - **`sociedades`** (los nombres): el 19 no puede decir si una sociedad sin legajos es la de cierre anual o un modelo.

@@ -146,7 +146,7 @@ export const NECESIDADES_ENTREGABLES = {
     tablas: ['acumulado_largo', 'conceptos', 'val_incidencia', 'formulas_vigentes'], meses: 1, anclas: [],
     opcionales: [
       { tabla: 'normas', falta: p => !p.tablas.normas?.length,
-        sinElla: 'no sabe qué conceptos son un total: una novedad que se paga a través de un concepto que no se guarda puede salir como no liquidada' },
+        sinElla: 'no identifica qué conceptos son un total: una novedad que se paga a través de un concepto que no se guarda puede salir como no liquidada' },
     ],
     pide: [], archivos: [], enAxton: NECESIDADES_CARGADO.m4p_novedades,
   },
@@ -155,7 +155,7 @@ export const NECESIDADES_ENTREGABLES = {
     tablas: ['acumulado_largo', 'conceptos', 'val_fase_alta'], meses: 1, anclas: [], tambienLee: ['formulas_vigentes'],
     opcionales: [
       { tabla: 'fases_alta', falta: p => !p.tablas.fases_alta,
-        sinElla: 'no sabe cuál es la fase de alta vigente: compara también los valores cargados en fases de alta viejas (reingresos)' },
+        sinElla: 'no identifica la fase de alta vigente: compara también los valores cargados en fases de alta viejas (reingresos)' },
     ],
     pide: [], archivos: [], enAxton: NECESIDADES_CARGADO.m4p_forzados,
   },

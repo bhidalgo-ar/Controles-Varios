@@ -157,17 +157,17 @@ function packageScenes(ctrl, content, periodFiles) {
   ];
   if (periodFiles.length) {
     scenes.push({ screen: 'periodFiles', title: 'Sumá el archivo del período',
-      text: `Este control necesita un archivo que no viene en el paquete. Cargalo en «Archivos del período»: ${periodFiles.join(' y ')}.`,
+      text: `Este control necesita un archivo que no viene en el paquete. Cargalo en «Archivos pendientes»: ${periodFiles.join(' y ')}.`,
       data: { files: periodFiles } });
   }
   if (content.config) {
     const own = how.find(s => s.screen === 'config');
     scenes.push({ screen: 'config', title: 'Revisá los parámetros',
-      text: own ? own.text : 'Si este cliente liquida distinto de la norma, revisá «Parámetros del cliente» antes de correr.',
+      text: own ? own.text : 'Si este cliente liquida distinto de la norma, revisá «Parámetros del cliente» antes de ejecutar.',
       data: { name, ...content.config } });
   }
-  scenes.push({ screen: 'runPackage', title: 'Corré el control',
-    text: `Ya viene tildado. Dejá «${name}», destildá los que no quieras correr y tocá «Correr».`, data: { name } });
+  scenes.push({ screen: 'runPackage', title: 'Ejecutá el control',
+    text: `Ya viene tildado. Dejá «${name}», destildá los que no quieras ejecutar y tocá «Ejecutar».`, data: { name } });
   for (const s of how.filter(h => h.screen === 'result')) {
     scenes.push({ screen: 'result', title: TITLES.result, text: s.text, data: { name, ...content.example } });
   }

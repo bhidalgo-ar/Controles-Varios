@@ -74,8 +74,8 @@ export const xml = (leg, { nro = 1, fecha = '2026-11-05', ded = [], cargas = [],
     + (aCuenta ? `<retPerPagos><retPerPago tipo="6"><montoTotal>${aCuenta}</montoTotal></retPerPago></retPerPagos>` : '')
     + '</presentacion>',
 });
-export function zip(presentaciones) {
+export function zip(presentaciones, { bajada = '2026-11-20', nombre = 'resultadosXML.zip' } = {}) {
   const CFB = XLSX.CFB || XLSX.default?.CFB, cfb = CFB.utils.cfb_new();
-  for (const p of presentaciones) CFB.utils.cfb_add(cfb, p.nombre, new TextEncoder().encode(p.xml), { mt: new Date(2026, 10, 20, 12) });
-  return [{ nombre: 'resultadosXML.zip', bytes: new Uint8Array(CFB.write(cfb, { fileType: 'zip', type: 'buffer' })) }];
+  for (const p of presentaciones) CFB.utils.cfb_add(cfb, p.nombre, new TextEncoder().encode(p.xml), { mt: new Date(`${bajada}T12:00:00`) });
+  return [{ nombre, bytes: new Uint8Array(CFB.write(cfb, { fileType: 'zip', type: 'buffer' })) }];
 }

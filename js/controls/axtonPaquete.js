@@ -91,7 +91,7 @@ export const TODAVIA_NO_AXTON = {
   m4p_aportes_sac: 'los días trabajados del semestre no salen en ninguno de los reportes que se leen',
   m4p_cargas_familia: 'la Consulta Formulario 572 de Axton trae cuántos familiares hay y no cuáles; el importe que se dedujo se comprueba en «Ganancias: el impuesto recalculado»',
   m4p_parametros_vigencia: 'ninguno de los reportes que se leen trae desde cuándo vale cada parámetro',
-  m4p_planilla_novedades: 'falta enseñarle la planilla de este cliente con los números de concepto de Axton',
+  m4p_planilla_novedades: 'falta configurar la planilla de este cliente con los números de concepto de Axton',
   m4p_ausentismo: 'todavía no se lee el Reporte de Licencias de Axton',
   m4p_planilla_ausencias: 'todavía no se lee el Reporte de Licencias de Axton',
   m4p_sac: 'ningún reporte de Axton de los que se leen trae la base del SAC de cada mes ni los días del semestre',
@@ -398,7 +398,7 @@ export function armarTablasAxton({ meses, legajos = null, ganancias = null, acre
   // El mismo número no es el mismo concepto en todos los clientes (en Geopagos el 2250 es el plus): no se cuentan días de otra cosa.
   const [pagos] = EQUIVALENCIAS_AXTON.find(e => e.meta4 === '3550').codigos;
   if (/\bplus\b/i.test(catalogo.get(pagos)?.nombre || '')) {
-    noCorren.m4p_vacaciones = `en este cliente el ${pagos} es «${catalogo.get(pagos).nombre}» y no los días de vacaciones: falta decirle a la app cuál es el concepto`;
+    noCorren.m4p_vacaciones = `en este cliente el ${pagos} es «${catalogo.get(pagos).nombre}» y no los días de vacaciones: falta configurar cuál es el concepto`;
   }
   // Un haber del mes controlado o del anterior (el control compara los dos) que en uno de los tres meses previos no tiene columna, cuando a ese mes le falta algo de su grupo: "no vino" se
   // va a leer como "no lo cobró". No se deduce cuál es el que falta: puede ser uno que hoy ya no se liquida.
@@ -616,7 +616,7 @@ export function evaluarAxton(controlId, { armado, carga, paquete, period, archiv
   if (sinMes.length) {
     return no([
       ...(noVino.length ? [`falta el Tabulado de ${lista(noVino.map(mesTxt), 12)}${controlId === 'm4p_sobregiros' ? ', y el Totales de Concepto de los doce meses' : ''}`] : []),
-      ...(noEntro.length ? [`el Tabulado de ${lista(noEntro.map(mesTxt), 12)} se subió y no entró: arriba dice por qué`] : []),
+      ...(noEntro.length ? [`el Tabulado de ${lista(noEntro.map(mesTxt), 12)} se cargó y no se incluyó: el motivo está en los avisos`] : []),
     ]);
   }
   if (controlId === 'm4p_vacaciones') {
@@ -646,7 +646,7 @@ export function evaluarAxton(controlId, { armado, carga, paquete, period, archiv
   const sinMirar = salvedadesAxton(controlId, armado, period, e.sinMirar);
   const noDicen = nec.archivos.includes('acreditacion') ? (archivos.acreditacion || []).filter(a => a.mes === null).map(a => a.nombre) : [];
   if (noDicen.length) sinMirar.push(`no comprueba que el listado sea de ${mesTxt(period)}: ${lista(noDicen)} no dice${noDicen.length > 1 ? 'n' : ''} de qué mes es`);
-  return { ...e, estado: sinMirar.length ? 'listo_con_menos' : 'listo', sinMirar };
+  return { ...e, estado: sinMirar.length ? 'listo_con_menos' : 'listo', sinMirar, noAplica: [] };
 }
 
 /** Lo que el control dice que no mira y con Axton ya está dicho de otra manera, o no pasa: el que ingresó no tiene con qué compararse y el CBU no viene en el número de cuenta. */
@@ -669,7 +669,7 @@ function salvedadesAxton(controlId, armado, period, propias = []) {
   }
   if (controlId === 'm4p_contribuciones') {
     const sinCant = armado.meses.filter(m => !m.cantidades && [period, mesMenos(period, 1)].includes(m.period)).map(m => mesTxt(m.period));
-    if (sinCant.length) out.push(`no ve si cambió una alícuota: de ${lista(sinCant)} vino sólo un Tabulado sin cantidades`);
+    if (sinCant.length) out.push(`no informa si cambió una alícuota: de ${lista(sinCant)} vino sólo un Tabulado sin cantidades`);
   }
   if (['m4p_novedades', 'm4p_forzados'].includes(controlId)) {
     if (armado.tablas.axton_columnas) out.push('no mira los conceptos que el Tabulado del mes deja afuera: para eso sumá el Totales de Concepto');
@@ -677,7 +677,7 @@ function salvedadesAxton(controlId, armado, period, propias = []) {
   }
   // Sin el Reporte de Legajos el control lo dice junto con los jubilados, que en Axton ya está dicho arriba.
   if (propias.some(t => /pasantías/.test(t))) out.push('no reconoce las pasantías, y puede marcarlas de más: falta el Reporte de Legajos');
-  return [...out, ...propias.filter(t => !YA_DICHO.test(t)).map(t => (t === 'no ve los cambios de CBU del mes'
+  return [...out, ...propias.filter(t => !YA_DICHO.test(t)).map(t => (t === 'no informa los cambios de CBU del mes'
     ? `${t}: para eso sumá el Listado de Acreditación de ${mesTxt(mesMenos(period, 1))}` : textoEnAxton(t)))];
 }
 

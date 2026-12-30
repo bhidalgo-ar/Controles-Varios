@@ -178,7 +178,7 @@ test('los motivos escritos a mano se muestran antes de exportar, y los legajos n
   await entrar(page);
   await page.click('#js-admin-export-btn');
   await expect(page.locator('#js-export-textos li')).toHaveCount(1);
-  await expect(page.locator('#js-export-textos')).toContainText('Acme Demo SA · El banco acredita por CUIL');
+  await expect(page.locator('#js-export-textos')).toContainText('Acme Demo SA · Acreditación por CUIL');
   await expect(page.locator('#js-export-textos')).toContainText('el banco <b>acredita</b> así');
   if (process.env.CAPTURAS) await page.screenshot({ path: `${process.env.CAPTURAS}/motivos.png` });
   await page.click('#js-export-cancel');

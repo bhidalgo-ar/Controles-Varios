@@ -45,6 +45,8 @@ import {
   resolveClientTolerance, resolveControlTolerance, normalizeTolerance,
   formatTolerance, withTolerance, stampTolerance, summarizeWithTolerance,
 } from '../controls/tolerance.js';
+import { BROKEN_CONTROL_TEXT, formatSeconds, runCardHtml, abrirEnLaCorrida } from './corridaEnVivo.js';
+export { RUN_UNITS } from './corridaEnVivo.js';
 import { fijarClienteDelExcel } from '../exports/membrete.js';
 import { safeSummarize, safeRenderResults } from '../controls/safeSummarize.js';
 import { conAceptados, heredarAceptados } from '../controls/aceptados.js';
@@ -2914,11 +2916,6 @@ async function executeControls(state, container, root) {
   }
 }
 
-// Lo que lee el analista cuando un control se rompe. El nombre del control lo pone
-// cada pantalla; el detalle técnico va a la consola.
-const BROKEN_CONTROL_TEXT = 'No se pudo ejecutar: algo de los archivos o de la configuración hizo fallar el cálculo, '
-  + 'así que no se comparó nada. Revisá los archivos y las columnas de este control y volvé a correrlo; si sigue pasando, avisá.';
-
 /**
  * Deja en la consola dónde falló, sin el mensaje del error: el mensaje puede
  * traer el valor que lo provocó, y ese valor puede ser un nombre o un sueldo.
@@ -3020,56 +3017,6 @@ export function runWarningSources(state) {
   return files;
 }
 
-// Cómo nombra la tarjeta de la corrida la unidad de cada control, con su género
-// para concordar el participio ("cuentas contables cruzadas", no "cruzados").
-// Tiene que cubrir TODAS las unidades que declaran los controles (`summary.unit`,
-// ver la tabla gemela `UNIT_NAMES` de controlsResults.js): a la que falte, esta
-// pantalla la llama "unidades", que es la unidad de nadie. Le pasó a `cuenta`
-// —el asiento de FINADIET y la Contabilidad Desglosada—, que mostraban "273
-// unidades cruzados" en la última pantalla antes de ver los resultados.
-// Deuda anotada: son dos tablas para lo mismo y se desincronizan así; unificarlas
-// es un cambio que toca las dos pantallas y no entra en este arreglo.
-export const RUN_UNITS = {
-  legajo: { many: 'legajos',           fem: false },
-  cc:     { many: 'centros de costo',  fem: false },
-  cuenta: { many: 'cuentas contables', fem: true  },
-  // 'listados', no 'listas': es como los nombra la pantalla de resultados
-  // (Acreditaciones). La tabla vieja de acá decía 'listas' y las dos pantallas
-  // de la misma corrida llamaban distinto a lo mismo.
-  lista:  { many: 'listados',          fem: false },
-  parametro: { many: 'parámetros',     fem: false },
-  grupo:  { many: 'grupos del cierre', fem: false },
-};
-
-/** Nombre plural de una unidad, o `null` si no está declarada. */
-function runUnitPlural(unit) {
-  return RUN_UNITS[unit]?.many || null;
-}
-
-function formatSeconds(ms) {
-  // Un control chico corre en milisegundos y "0,0 s" se lee como si no hubiera
-  // corrido. Se dice que fue menos de una décima, que es lo que pasó.
-  if (ms < 100) return 'menos de 0,1 s';
-  return `${(ms / 1000).toLocaleString('es-AR', { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s`;
-}
-
-/** Lo que la tarjeta de un control terminado dice del resultado, en una pill. */
-function runCardBadge(u) {
-  // Sin controlar (D-118): no corrió o no comparó a nadie. Gris, no rojo, y nunca "sin diferencias".
-  if (u.tier === 'unchecked') return { tone: 'neutral', text: 'sin controlar' };
-  if (!u.summary || u.summary.unitsTotal == null) return null;
-  if (u.summary.status === 'error') return { tone: 'error', text: 'no se pudo completar' };
-  const n = u.summary.unitsWithDiff || 0;
-  // Sin diferencias pero en amarillo (`semaforoFloor`, D-107): "sin diferencias"
-  // en verde mentiría. Qué lo puso amarillo lo dice el control en `warnText` (D-129).
-  if (n === 0) return u.tier === 'warn' ? { tone: 'warn', text: u.summary.warnText || 'para revisar' } : { tone: 'ok', text: 'sin diferencias' };
-  const unidad = runUnitPlural(u.summary.unit) || `${u.summary.unit || 'unidad'}s`;
-  return {
-    tone: u.tier === 'error' ? 'error' : 'warn',
-    text: `${n.toLocaleString('es-AR')} ${n === 1 ? (u.summary.unit || 'unidad') : unidad} con diferencia`,
-  };
-}
-
 /** Lo que no cambia mientras corre: título, barra, una tarjeta por control y el costado. */
 function armazonDeCorridaHtml(state, ui) {
   const total = ui.units.length;
@@ -3109,18 +3056,6 @@ function armazonDeCorridaHtml(state, ui) {
       </div>
     </div>
   `;
-}
-
-/** Abre o cierra el resultado de un control que ya terminó, debajo de su tarjeta. Se dibuja la primera vez que se abre. */
-function abrirEnLaCorrida(lista, u) {
-  const item = lista.querySelector(`[data-unidad="${u.id}"]`);
-  const host = item.querySelector('.run-item__detalle');
-  u.abierto = !u.abierto;
-  host.hidden = !u.abierto;
-  if (u.abierto && !host.childElementCount) safeRenderResults(u.ctrl, u.results, host);
-  const btn = item.querySelector('[data-abrir]');
-  btn.setAttribute('aria-expanded', String(u.abierto));
-  btn.textContent = u.abierto ? 'Cerrar' : 'Abrir';
 }
 
 function renderRunScreen(container, state, ui, root) {
@@ -3181,55 +3116,6 @@ function renderRunScreen(container, state, ui, root) {
 
   renderRunBar(container.querySelector('#js-run-bar'), state, ui, root, { done, total });
   syncRunHeader(state, ui, { done, total });
-}
-
-function runCardHtml(u, ui) {
-  if (u.status === 'done') {
-    const badge  = runCardBadge(u);
-    const nombre   = runUnitPlural(u.summary?.unit);
-    const sinControlar = u.tier === 'unchecked';
-    const cruzados = !sinControlar && u.summary?.unitsTotal != null
-      ? `${u.summary.unitsTotal.toLocaleString('es-AR')} ${nombre || 'unidades'} `
-        + `cruzad${RUN_UNITS[u.summary?.unit]?.fem || !nombre ? 'a' : 'o'}s · `
-      : '';
-    return `
-      <div class="run-card run-card--done${sinControlar ? ' run-card--unchecked' : ''}">
-        <span class="run-card__mark" aria-hidden="true">${sinControlar ? '◌' : '✓'}</span>
-        <div class="run-card__body">
-          <div class="run-card__title">${esc(u.label)}</div>
-          <span class="run-card__meta">${u.summary?.broken ? esc(BROKEN_CONTROL_TEXT) : `${esc(cruzados)}terminado en ${esc(formatSeconds(u.ms ?? 0))}`}</span>
-        </div>
-        ${badge ? `<span class="run-card__badge run-card__badge--${esc(badge.tone)}">${esc(badge.text)}</span>` : ''}
-        ${u.summary?.broken ? '' : `<button type="button" class="btn btn--secondary btn--sm" data-abrir="${esc(u.id)}" aria-expanded="${!!u.abierto}">${u.abierto ? 'Cerrar' : 'Abrir'}</button>`}
-      </div>`;
-  }
-
-  if (u.status === 'running') {
-    // Sin porcentaje a propósito: adentro de un control el motor no reporta
-    // avance, y un número que no sale de ningún lado se lee como si saliera.
-    const detalle = ui.totalLegajos && u.ctrl.tabRequired !== false
-      ? `Cruzando ${ui.totalLegajos.toLocaleString('es-AR')} legajos contra el Tabulado…`
-      : 'Procesando…';
-    return `
-      <div class="run-card run-card--running">
-        <span class="run-card__spinner" aria-hidden="true"></span>
-        <div class="run-card__body">
-          <div class="run-card__title">${esc(u.label)}</div>
-          <span class="run-card__meta">${esc(detalle)}</span>
-          <div class="run-card__bar"><div class="run-card__bar-fill"></div></div>
-        </div>
-      </div>`;
-  }
-
-  const nota = ui.cancelRequested ? 'Cancelado — no se ejecutó' : 'En cola';
-  return `
-    <div class="run-card run-card--queued">
-      <span class="run-card__mark" aria-hidden="true">${ui.units.indexOf(u) + 1}</span>
-      <div class="run-card__body">
-        <div class="run-card__title">${esc(u.label)}</div>
-        <span class="run-card__meta">${esc(nota)}</span>
-      </div>
-    </div>`;
 }
 
 /**
