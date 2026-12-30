@@ -6978,3 +6978,11 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 - **Auditado aparte,** rehaciendo la cuenta desde los archivos en tres casos reales. Los contraejemplos de fórmulas que encontró están en `tests/impactoParametro.test.js`.
 - **Cada parámetro se responde por separado.** Antes el control no decía a quién había marcado y salía una fila «Todos», que sumaba un caso de más. Lo respondido ahí hay que responderlo de nuevo.
 - **Conocido:** el paquete trae sólo las fórmulas vigentes, no las anteriores. Una fórmula que busca un concepto por un número variable no se reconoce como lectura.
+
+## D-246 — Ganancias contra los meses anteriores: la baja sale de la ficha
+
+**Fecha:** 30/12/2026 · **Origen:** revisión de Piano 11/2026. Un empleado con baja en enero salía como «sin baja».
+
+- **Por qué pasaba.** Cada liquidación guarda la fecha de baja que había al liquidar. Si la última se hizo antes de cargarla, queda vacía para siempre.
+- **Manda la ficha** (`fases_alta`); sin ella, la de la liquidación. Con un reingreso vale el último ingreso: si no tiene baja, se nombra.
+- **Con el paquete real cambia sólo ese aviso:** los demás controles y los legajos marcados dan igual.

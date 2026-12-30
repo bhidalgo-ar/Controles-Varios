@@ -423,6 +423,13 @@ const nov = (cambios = {}) => TODOS.map(l => mes(l, 11, ...(cambios[l] || [])));
   assert('un bruto que sube 80 % se marca, con el concepto que lo explica', sube.marcadas.some(f => f.legajo === '2') && sube.marcadas.some(f => f.renglon === 'Bruto gravado' && /cambió el concepto 1003 Sueldo Base/.test(f.obs)) && sube.marcadas.every(f => f.legajo === '2'), sube.marcadas);
   const enero = correr('variaciones', anio(1), { period: '2026-01' });
   assert('en enero no corre, y dice por qué', enero.estado.estado === 'no_puede' && /primer mes del año/.test(enero.estado.motivos.join()), enero.estado);
+  // El 3 cobró sólo enero, y la baja se cargó en su ficha después de liquidarlo: la liquidación no la tiene (D-246).
+  const fase = (alta, baja = '') => ({ ID_EMPLEADO: '3', FEC_ALTA_EMPLEADO: `${alta} 00:00:00`, FEC_BAJA: baja && `${baja} 00:00:00`, FEC_ANTIGUEDAD: '' });
+  const seFue = (...fases) => correr('variaciones', anio(11).filter(q => q.legajo !== '3' || q.dia < '2026-02'), { cambio: t => ({ ...t, fases_alta: [...t.fases_alta.filter(f => f.ID_EMPLEADO !== '3'), ...fases] }) });
+  const falta = /nada en éste, sin baja \(3\)/, yaBaja = seFue(fase('2020-01-01', '2026-01-29'));
+  assert('quien se fue en un mes anterior no sale como «sin baja» aunque la liquidación no la traiga', !/en un mes anterior y nada en éste|baja este mes/.test(yaBaja.fuera), yaBaja.fuera);
+  assert('si se fue este mes lo dice así', /1 legajo con baja este mes y sin nada de Ganancias \(3\)/.test(seFue(fase('2020-01-01', '2026-11-10')).fuera));
+  assert('quien no tiene baja se sigue nombrando, y también quien reingresó', falta.test(seFue(fase('2020-01-01')).fuera) && falta.test(seFue(fase('2026-10-01'), fase('2020-01-01', '2026-01-29')).fuera));
   assert('sin meses anteriores del año tampoco', /ningún mes anterior/.test(correr('variaciones', nov()).estado.motivos.join()));
 }
 // ── Las percepciones que declaró en el F.572 ────────────────────────────────

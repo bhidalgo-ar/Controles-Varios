@@ -7,6 +7,11 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(ganancias): quien ya tiene la baja cargada no sale como «sin baja» — 2026-12-30
+
+- **«Ganancias: contra los meses anteriores» toma la baja de la ficha** (D-246). Antes miraba sólo la que quedó en la última liquidación, y si se
+  había cargado después avisaba que faltaba. Quien no tiene baja se sigue nombrando.
+
 ### feat(parametros): dónde impacta cada parámetro y a qué legajos — 2026-12-30
 
 En «Parámetros con vigencia» (D-245). Hay que volver a ejecutar la corrida para verlo.
