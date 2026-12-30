@@ -167,7 +167,9 @@ const metaLegajosConceptos = (m) =>
 
 const metaCatEmpleados = (m) => {
   const filtradas = m?.filtradas ?? 0;
-  return `${m?.activos ?? 0} activos de ${m?.total ?? 0} filas`
+  const bajas = m?.inactivos ?? 0;
+  return `${(m?.activos ?? 0) + bajas} filas con legajo`
+    + (bajas > 0 ? ` (${bajas} con fecha de baja)` : '') + `, de ${m?.total ?? 0}`
     + (filtradas > 0 ? ` &nbsp;·&nbsp; <span class="badge badge--warning">${filtradas} sumatorias excluidas</span>` : '');
 };
 

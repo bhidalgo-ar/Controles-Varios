@@ -54,9 +54,9 @@ test('con diferencias, la pantalla abre en Fichas', async ({ page }) => {
 test('hay una ficha por legajo, no una por campo que no coincide', async ({ page }) => {
   await abrir(page, 'fichas');
   await panel(page).locator('.results-chip', { hasText: 'Todos' }).click();
-  // Cinco legajos con algo para revisar: cuatro con campos distintos —uno de
-  // ellos con dos— y uno que está en un solo archivo.
-  await expect(panel(page).locator('.ficha:visible')).toHaveCount(5);
+  // Seis legajos con algo para revisar: cuatro con campos distintos —uno de
+  // ellos con dos— y dos que están en un solo archivo, uno de ellos de baja (D-237).
+  await expect(panel(page).locator('.ficha:visible')).toHaveCount(6);
 });
 
 test('la ficha cerrada dice el legajo, el nombre y cuántos campos no coinciden', async ({ page }) => {
@@ -96,8 +96,8 @@ test('abierta trae la tira de campos, el renglón por campo y la conclusión', a
 test('el legajo que está en un solo archivo no dice 0 campos mal: dice que no se sabe', async ({ page }) => {
   await abrir(page, 'fichas');
   await panel(page).locator('.results-chip', { hasText: 'Sin comparar' }).click();
-  const silva = panel(page).locator('.ficha:visible');
-  await expect(silva).toHaveCount(1);
+  await expect(panel(page).locator('.ficha:visible')).toHaveCount(2);
+  const silva = panel(page).locator('.ficha:visible', { hasText: 'SILVA SANTIAGO' });
   await expect(silva.locator('.ficha__amount')).toHaveText('—');
   await expect(silva.locator('.ficha__badge')).toHaveText('No está en el Tabulado');
 
@@ -129,7 +129,7 @@ test('los dos estados que no aplican salen igual, apagados y diciendo por qué',
 test('el buscador y el chip son dos criterios sobre la misma selección', async ({ page }) => {
   await abrir(page, 'fichas');
   await panel(page).locator('.results-chip', { hasText: 'Todos' }).click();
-  await expect(panel(page).locator('.ficha:visible')).toHaveCount(5);
+  await expect(panel(page).locator('.ficha:visible')).toHaveCount(6);
 
   await panel(page).locator('.table-search__input').fill('ERVITI');
   await panel(page).locator('.table-search__option').first().click();
@@ -138,8 +138,17 @@ test('el buscador y el chip son dos criterios sobre la misma selección', async 
   // Limpiar la búsqueda devuelve el filtro del chip, no la lista entera.
   await panel(page).locator('.results-chip', { hasText: 'Sin comparar' }).click();
   await panel(page).locator('.table-search__clear').click();
-  await expect(panel(page).locator('.ficha:visible')).toHaveCount(1);
-  await expect(panel(page).locator('.ficha:visible')).toContainText('SILVA SANTIAGO');
+  await expect(panel(page).locator('.ficha:visible')).toHaveCount(2);
+  await expect(panel(page).locator('.ficha:visible').first()).toContainText('SILVA SANTIAGO');
+});
+
+test('la baja que no está en el Tabulado es un caso, con su fecha', async ({ page }) => {
+  await abrir(page, 'fichas');
+  await panel(page).locator('.results-chip', { hasText: 'Todos' }).click();
+  const datolo = panel(page).locator('.ficha', { hasText: 'DATOLO JESUS' });
+  await expect(datolo.locator('.ficha__badge')).toHaveText('No está en el Tabulado');
+  await datolo.locator('summary').click();
+  await expect(datolo.locator('.ficha-conclusion')).toContainText('baja el 15/03/2026');
 });
 
 test('el ⬇ Exportar ▾ también es lo último de la barra de Fichas', async ({ page }) => {

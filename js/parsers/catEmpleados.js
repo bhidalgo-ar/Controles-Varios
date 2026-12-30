@@ -3,9 +3,8 @@
 // Formato esperado: una fila por empleado con columnas como:
 //   ID_EMP, PUESTO, ID_CEN, CENTRO_COSTO, DEPARTAMENTO, F. BAJA, CUIL, etc.
 //
-// Devuelve TODAS las filas válidas (activos + bajas). El control distingue
-// activos vs bajas mediante F. BAJA. Las bajas no se descartan porque el reporte
-// trae toda la nómina y el control las necesita para no marcarlas como faltantes.
+// Devuelve TODAS las filas válidas (activos + bajas). Las bajas no se
+// descartan: el control las cruza igual que al resto (D-237).
 import { leerLibro } from '../utils/leerExcel.js';
 import { filasPorTitulo, errorSinLegajos } from './filasPorTitulo.js';
 import { sheetWarnings } from './leerHoja.js';
@@ -53,7 +52,6 @@ export function autoDetectCatMapping(headers) {
 
 /**
  * Parsea un archivo CAT y retorna TODAS las filas válidas (activos + bajas).
- * El control de Empleados por Categoría las separa por F. BAJA.
  *
  * @param {ArrayBuffer} arrayBuffer
  * @param {object} mapping - { idEmpColumn, fBajaColumn, puestoColumn, ... }

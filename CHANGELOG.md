@@ -7,6 +7,13 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(ee-x-categ): las bajas del mes también se cruzan — 2026-12-30
+
+- **Los totales son los empleados liquidados,** con las bajas adentro. Antes el control las dejaba afuera de los dos lados y el total no coincidía con
+  la cantidad de personas del mes (D-237).
+- **A las bajas se les compara todo:** que estén en los dos archivos, el puesto, el centro de costo y el departamento.
+- **El titular dice cuántas son.** Una baja del reporte que no está en el Tabulado sale como caso, con su fecha.
+
 ### feat(paquete-meta4): la planilla estándar de novedades — 2026-12-30
 
 Con la planilla del cliente sola, nada cambia. Con la estándar, el control mira también lo que el formato del cliente no leía (D-236).

@@ -307,14 +307,35 @@ const sVieja = summarizeCatXEmpleados(corridaVieja);
 assert('una corrida vieja, que no guardó qué campos se compararon, no recibe un aviso inventado',
   !sVieja.warnText && !sVieja.semaforoFloor && !sVieja.sinControlar && sVieja.unitsTotal === 2);
 
-// ── La diferencia neta cuenta empleados, y la baja que liquidó no falta ────
+// ── Las bajas se cruzan igual que el resto (D-237) ────────────────────────
 
 const conBaja = [...iguales.slice(0, 2), { ...iguales[2], F_BAJA: '15/03/2026' }];
 const rBaja = runCatXEmpleados(conBaja, tabCampos.slice(0, 3), mappingCampos);
-assert('una baja que liquidó en el mes no da "Diferencia neta: -1" con todo en verde',
-  rBaja.summary.diff === 0 && rBaja.summary.tabTotal === 3 && rBaja.summary.tabBajas === 1);
-assert('…y el titular dice por qué los dos números no son iguales',
-  /Tabulado: 3 \(1 de baja/.test(summarizeCatXEmpleados(rBaja).headline), summarizeCatXEmpleados(rBaja).headline);
+const suma = (grupos, lado) => grupos.reduce((t, g) => t + g[lado], 0);
+assert('una baja que liquidó cuenta en los dos totales y no da diferencia',
+  rBaja.summary.catTotal === 3 && rBaja.summary.tabTotal === 3 && rBaja.summary.diff === 0
+  && rBaja.matchedCount === 3 && semaforoTierOf(summarizeCatXEmpleados(rBaja)) === 'ok');
+assert('…y entra en las cantidades por puesto y por centro de costo, de los dos lados',
+  [rBaja.byPuesto, rBaja.byCC].every(g => suma(g, 'catCount') === 3 && suma(g, 'tabCount') === 3));
+assert('…y el titular dice cuántas bajas hay',
+  /EE x CATEG: 3 \(1 con fecha de baja\) · Tabulado: 3 ·/.test(summarizeCatXEmpleados(rBaja).headline),
+  summarizeCatXEmpleados(rBaja).headline);
+
+const rBajaCampo = runCatXEmpleados([...conBaja.slice(0, 2), { ...conBaja[2], Puesto: 'SUPERVISOR' }],
+  tabCampos.slice(0, 3), mappingCampos);
+assert('a una baja también se le compara el puesto',
+  rBajaCampo.fieldDiscrepancies.length === 1 && rBajaCampo.fieldDiscrepancies[0].id === '3');
+
+const rBajaSinTab = runCatXEmpleados(conBaja, tabCampos.slice(0, 2), mappingCampos);
+assert('una baja que no está en el Tabulado sale como caso, con su fecha',
+  rBajaSinTab.missingInTab.length === 1 && rBajaSinTab.missingInTab[0].fBaja === '15/03/2026'
+  && /baja el 15\/03\/2026/.test(buildFichasCatXEmpleados(rBajaSinTab)[0].body.conclusion.text));
+
+const sAntesD237 = summarizeCatXEmpleados({ ...rBaja,
+  summary: { ...rBaja.summary, catTotal: undefined, catActivos: 2, tabBajas: 1 } });
+assert('una corrida guardada antes de D-237 sigue diciendo que no contó las bajas',
+  /activos: 2 · Tabulado: 3 \(1 de baja en Rep. Categ., no se cuenta\)/.test(sAntesD237.headline), sAntesD237.headline);
+
 const rRepetido = runCatXEmpleados([iguales[0], iguales[0]], tabCampos.slice(0, 1), mappingCampos);
 assert('un legajo repetido en Rep. Categ. cuenta una vez',
   rRepetido.summary.catActivos === 1 && rRepetido.summary.diff === 0);
@@ -323,7 +344,7 @@ assert('un legajo repetido en Rep. Categ. cuenta una vez',
 const reingreso = [{ ...iguales[0], F_BAJA: '15/03/2020' }, ...iguales.slice(0, 2)];
 const rReingreso = runCatXEmpleados(reingreso, tabCampos.slice(0, 2), mappingCampos);
 assert('un reingreso no da diferencia neta ni falta en ningún archivo',
-  rReingreso.summary.diff === 0 && rReingreso.summary.tabBajas === 0
+  rReingreso.summary.diff === 0 && rReingreso.summary.catBajas === 0 && rReingreso.summary.catTotal === 2
   && rReingreso.summary.missingInTabCount === 0 && rReingreso.summary.missingInCatCount === 0);
 assert('…y se cuenta de los dos lados en la distribución por puesto y por centro de costo',
   [...rReingreso.byPuesto, ...rReingreso.byCC].every(g => g.catCount === g.tabCount),

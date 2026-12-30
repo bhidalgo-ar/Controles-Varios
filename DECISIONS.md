@@ -6879,3 +6879,14 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 - **Decir que un número es un total no alcanza** si está en la fila de una persona: hay que nombrar la celda. Es lo que evita que una columna mal entendida pase como explicada.
 - **Descartado:** la pantalla para reconocer pestañas a mano. Le pasaba al analista, todos los meses, el trabajo que hace Claude una vez.
 - **Conocido:** en el paquete de Axton la estándar todavía no se lee, y los importadores tampoco salen de ahí.
+
+## D-237 — EE x CATEG cruza a todos los empleados del reporte, también a las bajas
+
+**Fecha:** 30/12/2026 · **Pidió:** el equipo de Payroll, por Marval 12/2026 («debe cruzar a todos, las bajas también»). Lo aprobó Guille.
+
+- **Por qué.** El control suponía que el reporte de Categorías traía toda la nómina y sacaba a las bajas de los dos lados. El reporte trae a los liquidados del mes: con 532 personas y 7 bajas, el control mostraba 525 y parecía que faltaba gente. Además, a una baja no se le comparaba el puesto ni el centro de costo.
+- **Verificado con los archivos reales de 04 y 05/2026:** las 12 y las 10 bajas del reporte están todas en el Tabulado. Los totales pasan de 515 a 527 y de 523 a 533, iguales de los dos lados, sin ninguna diferencia nueva.
+- **Una baja que no está en el Tabulado es un caso,** con su fecha: puede faltar la liquidación final o esa paga en el archivo que se bajó.
+- **El reingreso** (el mismo legajo de baja y activo) cuenta una vez y vale la fila activa.
+- **FEC_PAGO no se usa.** El reporte trae la fecha de la última paga de cada uno, que puede no ser la mensual: el cruce es por legajo.
+- **Una corrida guardada antes** sigue mostrando sus números de entonces y dice que las bajas no se contaron.

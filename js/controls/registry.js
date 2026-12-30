@@ -429,7 +429,7 @@ export const CONTROL_REGISTRY = {
     ...MARVAL_ONLY,
     appliesWhen: () => true,
     description: 'Empleados por Categoría. Compara el catálogo del sistema contra el Tabulado: '
-      + 'valida activos, diferencias de cantidad, discrepancias de campo y distribución por puesto y centro de costo.',
+      + 'valida quién está en cada uno, diferencias de cantidad, discrepancias de campo y distribución por puesto y centro de costo.',
     help: {
       what: 'Compara la lista de empleados del sistema de RRHH contra el Tabulado. '
         + 'Detecta empleados que están en uno y no en el otro, y diferencias en puesto, centro de costo y departamento.',
