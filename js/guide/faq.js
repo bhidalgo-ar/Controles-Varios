@@ -267,9 +267,10 @@ export const FAQ = [
       'La franja de arriba tiene un cuadro por control, en el orden de la lista. El número es lo que falta resolver ahí: tocalo y se abre ese control.',
       'Entrá a un control, tocá un legajo para ver su cuenta y respondé «Está bien» o «Lo corrijo». Para responder varios juntos, filtrá por concepto o del legajo tal al tal, tocá «Elegir los de la lista» y respondé una sola vez. «Deshacer» devuelve todo como estaba.',
       'Lo que respondés se guarda solo. Al final de la lista, «Lo que vas a corregir» junta los casos de todos los controles y se copia para tenerlo a mano mientras corregís. Eso queda en amarillo, «Para corregir»: corregilo en el sistema y volvé a ejecutar.',
+      'Para ir directo a un control, escribí su nombre en «Buscar un control». Y con un legajo abierto, «En otros controles», al pie, muestra qué dio en el resto: tocá uno y ves su cuenta ahí mismo. Lo que declaró en el F.572 aparece si subiste el ZIP de ARCA.',
       'Los que dieron bien están en su pestaña: tocá un legajo para ver qué se le miró. Si la corrida es de antes, volvé a ejecutarla para que aparezcan. Los controles que no son del paquete muestran la lista, sin la cuenta de cada uno. La ejecución rápida no se guarda, así que no tiene esta lista.',
     ],
-    keywords: ['empezar', 'resolver', 'casos', 'varios juntos', 'seleccionar', 'elegir todos', 'horas extras', 'del legajo al legajo', 'dieron bien', 'está bien', 'lo corrijo', 'controles'],
+    keywords: ['empezar', 'resolver', 'casos', 'buscar un control', 'otros controles', 'cruces', 'varios juntos', 'seleccionar', 'elegir todos', 'horas extras', 'del legajo al legajo', 'dieron bien', 'está bien', 'lo corrijo', 'controles'],
   },
   {
     id: 'que-significa-cada-color',
