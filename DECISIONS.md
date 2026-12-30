@@ -6922,3 +6922,14 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 - **Error del archivo.** No cierra con el TOTAL GENERAL, no tiene período, le falta una columna o trae un número ilegible. Sigue sin generar nada: ahí no se sabe qué falta.
 - **Que se vea.** Con un legajo con error, el control queda en amarillo (`semaforoFloor`) y lo dice en la corrida, en la lista de resultados y en su resumen.
 - **La corrida.** Si algún control quedó sin controlar, la barra va con ▲. Si quedaron todos, dice «No se pudo controlar nada». La tarjeta muestra el motivo en lugar de «Sin comparar». Es de la pantalla, así que vale para todo control que quede «sin controlar». Un reporte que no se pudo generar y no se declara así sigue con ✓.
+
+## D-241 — Los cambios de puesto, categoría y convenio se controlan contra la ficha
+
+**Fecha:** 30/12/2026 · **Pidió:** Guille, por el aviso «Cambios que no se pagan y la app no compara»: propuso comparar contra la ficha del mes anterior.
+
+- **Dos cruces, porque uno solo no alcanza.** En la primera versión de Piano 11/2026 los cuatro puestos pedidos seguían como en octubre: contra el mes anterior no cambió nada y no hay nada que avisar. Lo que falta cargar se ve sólo contra lo que pidió el cliente; lo que cambió sin que nadie lo pidiera, contra lo de antes.
+- **Contra lo que pidió el cliente,** en la planilla de novedades. Se compara el nombre, sin mirar mayúsculas ni acentos, contra lo que rige el último día del mes. La fecha desde la que rige se informa y no se marca: en Piano los cargaron desde el mes anterior, igual que el retroactivo del aumento.
+- **Contra lo de antes,** en Dotación, sin alerta: un cambio de puesto es normal. En Meta4 sale de las historias del paquete y no hace falta subir el del mes anterior. En Axton no hay historia: va el Tabulado de un mes contra el del otro.
+- **Lo que nadie pidió se marca sólo si la planilla informa ese dato** y el cambio rige desde este mes.
+- **Si el paquete no trae qué tenía antes,** dice sólo lo de ahora. Pasa con lo que rige desde el primer día del mes anterior: la extracción corta ahí.
+- **Área y centro de costo quedan sin comparar** y lo dice: el paquete no los trae.

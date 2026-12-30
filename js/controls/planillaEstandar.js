@@ -30,7 +30,7 @@ const COLUMNAS = {
 };
 /** Las que ayudan a leer y no cambian el control. */
 const SIN_OBLIGACION = { unidad: 'unidad', empleado: 'n° de empleado', nombre: 'nombre', detalle: 'detalle' };
-/** Dónde va cada novedad en Meta4 → contra qué tabla se compara. `ficha`: un dato que no se paga (el puesto), que la app no compara. */
+/** Dónde va cada novedad en Meta4 → contra qué tabla se compara. `ficha`: un dato que no se paga (el puesto): va contra la ficha del legajo (D-241). */
 const DESTINOS = { novedad: 'novedad', sueldo: 'sueldo', 'lo calcula meta4': 'calculado', ficha: 'ficha' };
 /** Las novedades que mira el control de ausencias, por cómo empieza su nombre. */
 const ES_AUSENCIA = /^(vacacion|licencia|ausencia)/;
@@ -91,7 +91,7 @@ export function leerEstandar(wb) {
     if (vacia(r.hoja) || vacia(r.columna)) continue;
     const concepto = codigo(r.concepto);
     columnas.set(`${normTxt(r.hoja)}|${texto(r.columna).trim().toUpperCase()}`, {
-      motivo: texto(r.motivo).trim(), celdas: new Set(texto(r.celdas).toUpperCase().match(/[A-Z]+\d+/g) || []),
+      motivo: texto(r.motivo).trim(), ficha: concepto === null ? texto(r.novedad).trim() : '', celdas: new Set(texto(r.celdas).toUpperCase().match(/[A-Z]+\d+/g) || []),
     });
     if (concepto !== null && !filas.some(f => f.concepto === concepto && f.destino !== 'novedad')) cubre(concepto, ES_AUSENCIA.test(normTxt(r.novedad)));
   }
@@ -154,12 +154,6 @@ export function avisosDeEstandar(est, control, nombre) {
   if (est.raras.length) {
     aviso('filas', 'Filas de la planilla estándar sin leer', 'Completá lo que falta y volvé a subirla.', ['Hoja', 'Fila', 'Falta'], est.raras.map(([f, q]) => ['Novedades', f, q]),
       `${nombre}: ${plural(est.raras.length, 'fila no se pudo', 'filas no se pudieron')} leer (${est.raras.slice(0, 10).map(([f, q]) => `fila ${f}, ${q}`).join('; ')}). Esas novedades no se compararon.`);
-  }
-  const fichas = est.filas.filter(x => x.destino === 'ficha');
-  if (fichas.length) {
-    aviso('ficha', 'Cambios que no se pagan y la app no compara', 'Fijate que estén en la ficha de Meta4.', ['Legajo', 'Novedad', 'Detalle'], fichas.map(x => [x.legajo, x.novedad, x.detalle]),
-      `${nombre}: ${plural(fichas.length, 'cambio va', 'cambios van')} en la ficha del empleado (${[...new Set(fichas.map(x => x.novedad))].join(', ')}): la app no los compara.`);
-    xs[xs.length - 1].soloNovedades = true;   // un cambio de puesto no es una ausencia: en ese control no se pregunta de nuevo
   }
   if (!control) {
     xs.push({ clave: `planilla-${nombre}-sin-original`, titulo: 'La planilla estándar no se comprobó', hacer: 'Subí también la planilla que mandó el cliente.',

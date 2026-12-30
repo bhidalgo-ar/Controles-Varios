@@ -7,8 +7,15 @@ import { fechaPaquete } from '../parsers/meta4PaqueteParser.js';
 
 const txt = (v) => String(v ?? '').trim();
 
+/** Lo que dice la ficha de un legajo y dónde está en el paquete: la historia por legajo y el nombre de cada código. `dice`: cómo se reconoce por su nombre. */
+export const CAMPOS_FICHA = [
+  { k: 'convenio', que: 'convenio', los: 'los convenios', dice: /convenio/, historia: 'hist_convenios', col: 'ID_CONVENIO', catalogo: 'convenios', nombre: 'N_CONVENIO' },
+  { k: 'categoria', que: 'categoría', los: 'las categorías', dice: /categor/, historia: 'hist_categor', col: 'ID_CATEGORIA', catalogo: 'categorias', nombre: 'N_CATEGORIA' },
+  { k: 'cargo', que: 'puesto', los: 'los puestos', dice: /puesto|cargo/, historia: 'hist_puestos', col: 'ID_PUESTO', catalogo: 'puestos', nombre: 'N_PUESTO' },
+];
+
 /** De una historia por legajo, lo que valía a la fecha: `Map(legajo → id)`. Con dos vigentes, la que empezó última. */
-function vigentes(p, tabla, col, fecha) {
+export function vigentes(p, tabla, col, fecha) {
   const por = new Map();
   for (const r of p.tablas[tabla] || []) {
     const desde = fechaPaquete(r.FEC_INICIO) || '', hasta = fechaPaquete(r.FEC_FIN), id = txt(r[col]);
@@ -19,7 +26,7 @@ function vigentes(p, tabla, col, fecha) {
   return por;
 }
 /** El nombre de un código, o nada: un código suelto no le dice nada a quien lo lee. */
-const nombresDeCodigo = (filas, id, nombre) => new Map((filas || []).map(r => [txt(r[id]), txt(r[nombre])]));
+export const nombresDeCodigo = (filas, id, nombre) => new Map((filas || []).map(r => [txt(r[id]), txt(r[nombre])]));
 
 /**
  * @param {object} p  el paquete armado (`armarPaquete`)
@@ -34,11 +41,7 @@ export function datosDeLegajos(p, legajos, fecha) {
     const leg = p.keyFn(r.ID_EMPLEADO), nombre = [r.APELLIDO_1, r.APELLIDO_2, r.NOMBRE].map(txt).filter(Boolean).join(' ');
     if (nombre && son.has(leg)) nombres[leg] = nombre;
   }
-  for (const [k, historia, col, catalogo, nombre] of [
-    ['convenio', 'hist_convenios', 'ID_CONVENIO', 'convenios', 'N_CONVENIO'],
-    ['categoria', 'hist_categor', 'ID_CATEGORIA', 'categorias', 'N_CATEGORIA'],
-    ['cargo', 'hist_puestos', 'ID_PUESTO', 'puestos', 'N_PUESTO'],
-  ]) {
+  for (const { k, historia, col, catalogo, nombre } of CAMPOS_FICHA) {
     if (!p.tablas[catalogo]) continue;
     const dice = nombresDeCodigo(p.tablas[catalogo], col, nombre);
     for (const [leg, x] of vigentes(p, historia, col, fecha)) poner(leg, k, dice.get(x.id));

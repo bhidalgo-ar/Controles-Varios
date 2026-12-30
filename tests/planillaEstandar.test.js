@@ -88,8 +88,14 @@ const TABLAS = {
   i_acumulado: [pago('0001', 100000, '2026-11-25'), pago('0001', 10000, '2026-10-25'), pago('0002', 85000, '2026-11-25')],
   fases_alta: ['0001', '0002', '0003'].map(l => ({ ID_EMPLEADO: l, FEC_ALTA_EMPLEADO: '2020-01-01 00:00:00', FEC_BAJA: '' })),
 };
+const puesto = (leg, id, ini, fin = '') => ({ ID_EMPLEADO: leg, FEC_ALTA_EMPLEADO: '2020-01-01 00:00:00', FEC_INICIO: `${ini} 00:00:00`, FEC_FIN: fin && `${fin} 00:00:00`, ID_PUESTO: id });
+Object.assign(TABLAS, {
+  puestos: [['1', 'JUNIOR'], ['2', 'SENIOR'], ['3', 'LIDER']].map(([ID_PUESTO, N_PUESTO]) => ({ ID_PUESTO, N_PUESTO })),
+  hist_puestos: [puesto('0001', '3', '2020-01-01'), puesto('0002', '1', '2020-01-01', '2026-10-31'), puesto('0002', '2', '2026-11-01'), puesto('0003', '1', '2020-01-01')],
+});
 const paquete = (cambios = {}) => vigilar(_armarPaquete({ conceptos, ...TABLAS, ...cambios }, {}));
 const de = (r, leg, idc) => r.filas.filter(f => String(f.legajo).replace(/^0+/, '') === leg.replace(/^0+/, '') && Number(f.idc) === idc);
+const ficha = (r, leg) => r.filas.filter(f => f.ficha && String(f.legajo).replace(/^0+/, '') === leg);
 const avisos = (r) => Object.entries(r.detalleFuera).map(([k, d]) => [k, d.tabla?.filas]);
 
 // ── Todo bien ────────────────────────────────────────────────────────────────
@@ -98,12 +104,12 @@ const p = paquete();
 {
   const r = p10(p, [estandar(), cliente()]);
   assert('un cliente sin formato corre con la planilla estándar', !r.error, r.error);
-  assert('coincide todo: tres novedades, dos sueldos y un retroactivo', r.conteos.iguales === 6 && r.conteos.alertas === 0 && r.conteos.novedades === 6, r.conteos);
+  assert('coincide todo: tres novedades, dos sueldos, un retroactivo y un cambio de puesto', r.conteos.iguales === 7 && r.conteos.alertas === 0 && r.conteos.novedades === 7, r.conteos);
   assert('la planilla del cliente no se suma: sirve para comprobar, y la nota lo dice', r.notas.some(n => /comprobada contra Novedades Noviembre 2026\.xlsx: 8 de 8 datos son los de la celda que citan/.test(n)) && r.comprobado === '8 de 8 datos comprobados contra la planilla del cliente', [r.notas, r.comprobado]);
   assert('el origen dice la planilla del cliente, la hoja, la celda y lo que dice ahí', /^16,00 \(horas, pasado a Meta4\) = 2,00 en Novedades Noviembre 2026\.xlsx, hoja "NOVEDADES", celda D2$/.test(de(r, '0001', 4450)[0]?.origen), de(r, '0001', 4450));
   assert('el sueldo se compara contra el vigente ese día, y los centavos que Meta4 no guarda no son diferencia', de(r, '0001', 1002)[0]?.cargado === 100000 && de(r, '0001', 1002)[0].caso === 'Igual' && /desde el 01\/11\/2026/.test(de(r, '0001', 1002)[0].concepto));
   assert('el retroactivo se compara contra lo liquidado con esa imputación, sin el sueldo del mes', de(r, '0001', 1003)[0]?.cargado === 10000 && /, retroactivo de octubre de 2026$/.test(de(r, '0001', 1003)[0].concepto) && !de(r, '0001', 1003)[0].alerta);
-  assert('el cambio de puesto no se compara y sale como aviso', r.fueraDeLegajo.length === 1 && /no se pagan/.test(r.fueraDeLegajo[0]) && avisos(r)[0][1][0].join() === '2,Cambio de puesto,Senior (antes: Junior)', avisos(r));
+  assert('el cambio de puesto se compara por nombre contra la ficha, y dice desde cuándo rige', r.fueraDeLegajo.length === 0 && ficha(r, '2')[0]?.caso === 'Igual' && ficha(r, '2')[0].cargado === 'SENIOR' && /rige desde el 01\/11\/2026/.test(ficha(r, '2')[0].obs), [r.fueraDeLegajo, ficha(r, '2')]);
   assert('las vacaciones van en el control de ausencias, no en éste', de(r, '0002', 3550).length === 0 && r.conteos.ausenciasAparte === 1);
   const a = p12(p, [estandar(), cliente()]);
   assert('ausencias: compara las vacaciones y no los sueldos', a.conteos.ausencias === 1 && a.conteos.iguales === 1 && de(a, '0001', 1002).length === 0, a.conteos);
@@ -124,12 +130,39 @@ const p = paquete();
   assert('sin las tablas del paquete, los sueldos quedan sin comparar y se avisa', sinTabla.fueraDeLegajo.some(t => /^3 sueldos y retroactivos sin comparar/.test(t)) && de(sinTabla, '0001', 1002).length === 0, sinTabla.fueraDeLegajo);
 }
 
+// ── Los cambios de puesto (D-241) ────────────────────────────────────────────
+
+{
+  const con = (hist_puestos, filas = FILAS) => p10(paquete({ hist_puestos }), [estandar(filas), cliente()]);
+  const quedo = [puesto('0001', '3', '2020-01-01'), puesto('0002', '1', '2020-01-01')];
+  const sin = ficha(con(quedo), '2')[0];
+  assert('pedido y sin cargar: se marca y dice qué puesto sigue', sin?.caso === 'En la planilla y no cargado' && sin.alerta && /En Meta4 sigue «JUNIOR»/.test(sin.obs) && /celda F3/.test(sin.obs), sin);
+  const otro = ficha(con([puesto('0002', '1', '2020-01-01', '2026-10-31'), puesto('0002', '3', '2026-11-01')]), '2')[0];
+  assert('cargado con otro puesto: se marca con los dos', otro?.caso === 'Cargado con otro valor' && otro.planilla === 'Senior' && otro.cargado === 'LIDER' && otro.diferencia === null, otro);
+  const antes = ficha(con([puesto('0002', '1', '2020-01-01', '2026-09-30'), puesto('0002', '2', '2026-10-01')]), '2')[0];
+  assert('cargado con fecha del mes anterior: está bien y dice la fecha', antes?.caso === 'Igual' && /01\/10\/2026/.test(antes.obs), antes);
+  const vacio = ficha(con([puesto('0001', '3', '2020-01-01')]), '2')[0];
+  assert('sin ningún puesto cargado: lo dice', vacio?.caso === 'En la planilla y no cargado' && vacio.cargado === null && /no tiene puesto cargado/.test(vacio.obs), vacio);
+  const nadie = ficha(con([...TABLAS.hist_puestos.filter(x => x.ID_EMPLEADO !== '0003'), puesto('0003', '1', '2020-01-01', '2026-10-31'), puesto('0003', '2', '2026-11-01')]), '3')[0];
+  assert('uno que nadie pidió: se marca con el puesto anterior', nadie?.caso === 'Cargado sin estar en la planilla' && nadie.alerta && /antes, «JUNIOR»/.test(nadie.obs), nadie);
+  const alta = con([...TABLAS.hist_puestos, { ...puesto('0009', '2', '2026-11-01'), FEC_ALTA_EMPLEADO: '2026-11-01 00:00:00' }]);
+  assert('el puesto de un ingreso del mes no es un cambio', ficha(alta, '9').length === 0 && alta.conteos.alertas === 0, ficha(alta, '9'));
+  const detalle = (d, nov = 'Cambio de puesto') => FILAS.map(f => (f[9] === 'NOVEDADES' && f[3] === 'Cambio de puesto' ? [...f.slice(0, 3), nov, ...f.slice(4, 8), d, ...f.slice(9)] : f));
+  const inexistente = ficha(con(quedo, detalle('Semi Senior (antes: Junior)')), '2')[0];
+  assert('un nombre que no está entre los puestos de Meta4: lo dice', /Ningún código de puesto de Meta4 se llama «Semi Senior»/.test(inexistente?.obs), inexistente);
+  const area = con(TABLAS.hist_puestos, detalle('Depósito (antes: Ventas)', 'Cambio de área'));
+  assert('un dato que el paquete no trae no se da por bueno: queda sin comparar', ficha(area, '2').length === 0 && area.fueraDeLegajo.length === 1 && avisos(area)[0]?.[1][0][3] === 'el paquete no trae ese dato', [area.fueraDeLegajo, avisos(area)]);
+  const deAntes = con(undefined);
+  assert('un paquete anterior al 29/12, sin los puestos: queda sin comparar y pide uno nuevo', ficha(deAntes, '2').length === 0 && avisos(deAntes)[0]?.[1][0].join() === '2,Cambio de puesto,Senior,el paquete no trae los puestos' && /Pedí el paquete de nuevo/.test(Object.values(deAntes.detalleFuera)[0].hacer), avisos(deAntes));
+  assert('sin cambios de puesto en la planilla no se mira la ficha de nadie', con([...quedo, puesto('0003', '1', '2020-01-01', '2026-10-31'), puesto('0003', '2', '2026-11-01')], FILAS.filter(f => f[3] !== 'Cambio de puesto')).filas.every(f => !f.ficha));
+}
+
 // ── Lo que está mal en la planilla estándar ──────────────────────────────────
 
 {
   const con = (e, c = cliente()) => p10(p, [e, c]);
   const sola = p10(p, [estandar()]);
-  assert('sin la planilla del cliente: se compara igual y avisa que no se comprobó', sola.conteos.iguales === 6 && sola.fueraDeLegajo.some(t => /no se comprobó/.test(t)) && !sola.comprobado);
+  assert('sin la planilla del cliente: se compara igual y avisa que no se comprobó', sola.conteos.iguales === 7 && sola.fueraDeLegajo.some(t => /no se comprobó/.test(t)) && !sola.comprobado);
   const falta = con(estandar(FILAS.filter((_, i) => i !== 2)));
   assert('un bono que nadie pasó se marca con su celda', avisos(falta).some(([k, f]) => /no están en la planilla estándar/.test(k) && f.length === 1 && f[0].join() === 'NOVEDADES,C3,600'), avisos(falta));
   const total = con(estandar(FILAS.filter((_, i) => i !== 2), ORIGEN.map(o => (o[1] === 'C' && o[0] === 'NOVEDADES' ? [...o.slice(0, 7), 'Total de la columna', 'C5'] : o))));
@@ -150,7 +183,7 @@ const p = paquete();
 
 {
   const r = p10(p, [estandar(), cliente()], 'PIANO');
-  assert('con la estándar cargada, el formato del cliente no se usa: nada se suma dos veces', !r.error && r.conteos.novedades === 6 && r.conteos.iguales === 6, r.error || r.conteos);
+  assert('con la estándar cargada, el formato del cliente no se usa: nada se suma dos veces', !r.error && r.conteos.novedades === 7 && r.conteos.iguales === 7, r.error || r.conteos);
 }
 
 console.log(`\n${ok} ok, ${fail} fallaron`);

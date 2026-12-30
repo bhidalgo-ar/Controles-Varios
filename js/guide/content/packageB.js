@@ -491,7 +491,7 @@ export const GUIDE_PACKAGE_B = {
     limits: [
       'Compara lo pedido contra lo cargado, y la diferencia es cargado menos planilla. Si después se liquidó, lo dice el control Novedades cargadas contra liquidadas. Las ausencias, con las vacaciones, van en su propio control.',
       'Lee la planilla con el formato que el cliente tiene cargado. Una planilla que no coincide, o una hoja con datos que el formato no conoce, no se lee: lo avisa y no sale en verde.',
-      'Con la planilla estándar de novedades no hace falta el formato, y compara también sueldos nuevos y retroactivos. Subila junto con la del cliente: el control comprueba que cada dato sea el de la celda que cita y que no falte ninguno.',
+      'Con la planilla estándar no hace falta el formato, y compara también sueldos, retroactivos y cambios de puesto, categoría y convenio. Subila junto con la del cliente: el control comprueba cada dato contra la celda que cita.',
       'Lo cargado sin pedir se marca sólo en los conceptos que la planilla trae. Un pedido para quien ya era baja antes del mes sale "probablemente explicado", y cuenta igual como legajo para revisar.',
       'Si cargaste la planilla y su corrección, mirá "La última planilla reemplaza a la anterior" en "Parámetros del cliente": si no está tildado, las dos se suman y salen diferencias que no existen.',
     ],

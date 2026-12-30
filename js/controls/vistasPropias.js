@@ -324,10 +324,10 @@ export function recorridoDeNovedades(controlId, resultados) {
   }
   const novedades = [], otroValor = new Map(), nadiePidio = new Map(), sinLegajo = new Map(), sueltas = new Set(), vistas = new Set();
   const avisos = new Set();
-  let sueldos = 0;
+  let sueldos = 0, fichas = 0;
   for (const f of planillas.flatMap(r => r.filas || [])) {
     if (f.aviso) { avisos.add(f.obs || f.concepto || ''); continue; }
-    const k = [f.legajo, f.idc, f.desde].filter(Boolean).join('|'), x = { id: String(f.legajo), concepto: f.concepto };
+    const k = [f.legajo, f.idc || f.ficha, f.desde].filter(Boolean).join('|'), x = { id: String(f.legajo), concepto: f.concepto };
     if (f.caso === 'Cargado sin estar en la planilla') { nadiePidio.set(k, x); continue; }
     if (f.caso === 'Legajo que no está en Meta4') { sinLegajo.set(x.id, { ...x, concepto: 'Ver sus conceptos en la lista' }); continue; }
     if (!(f.caso in PEDIDA)) { sueltas.add(`${k}|${f.caso}`); continue; }   // de otro mes, de quien ya era baja, en texto libre
@@ -338,7 +338,8 @@ export function recorridoDeNovedades(controlId, resultados) {
     const cargada = PEDIDA[f.caso];
     // Un sueldo no pasa por las novedades (D-236): el retroactivo ya se comparó contra lo liquidado; el sueldo, contra el que está cargado.
     if (f.desde && !f.calculado && cargada) sueldos++;
-    const seLiquido = () => (!f.desde ? liquidada.get(k)?.ok ?? null : f.calculado ? f.caso !== 'En la planilla y no liquidado' : undefined);
+    if (f.ficha && cargada) fichas++;
+    const seLiquido = () => (f.ficha ? undefined : !f.desde ? liquidada.get(k)?.ok ?? null : f.calculado ? f.caso !== 'En la planilla y no liquidado' : undefined);
     novedades.push({ ...x, estados: [true, cargada, ...(cargadas ? [cargada ? seLiquido() : false] : [])] });
   }
   if (!planillas.length) for (const x of liquidada.values()) novedades.push({ id: x.id, concepto: x.concepto, estados: [true, x.ok] });
@@ -358,6 +359,7 @@ export function recorridoDeNovedades(controlId, resultados) {
   ], [
     sueltas.size && `${sueltas.size === 1 ? '1 fila más de la planilla, con su motivo' : `${sueltas.size} filas más de la planilla, con su motivo`}, en la lista.`,
     cargadas && sueldos && (sueldos === 1 ? '1 sueldo: se mira que esté cargado, no que se haya liquidado.' : `${sueldos} sueldos: se mira que estén cargados, no que se hayan liquidado.`),
+    cargadas && fichas && (fichas === 1 ? '1 cambio de ficha: no se liquida.' : `${fichas} cambios de ficha: no se liquidan.`),
     sinLeer.length ? `Sin contar: ${sinLeer.join(' · ')}.` : avisos.size && controlId === 'm4p_novedades' && 'La planilla del cliente tuvo partes que no se pudieron leer: no están en la cuenta.',
   ]);
 }

@@ -12,7 +12,7 @@ globalThis.document = { addEventListener: () => {} };
 
 const { leerLiquidacion, reconocerReporte, leerCarpetaAxton, leerArchivoAxton } = await import('./js/parsers/axtonPaqueteParser.js');
 const { armarTablasAxton, evaluarAxton, parametrosParaAxton, resultadoEnAxton } = await import('./js/controls/axtonPaquete.js');
-const { armarPaquete, runM4pAportes, runM4pVacaciones, runM4pNegativos, summarizeM4pAportes, NECESIDADES } = await import('./js/controls/meta4Paquete.js');
+const { armarPaquete, runM4pAportes, runM4pDotacion, runM4pVacaciones, runM4pNegativos, summarizeM4pAportes, NECESIDADES } = await import('./js/controls/meta4Paquete.js');
 const { leerAcreditaciones } = await import('./js/controls/meta4PaqueteAcreditacion.js');
 
 let ok = 0, fail = 0;
@@ -355,6 +355,17 @@ assert('lo que el control ya declaraba que no mira no se pierde ni se repite', d
   assert('…y da lo mismo que con ella si nadie llega al tope', runM4pAportes([], [], sinIngreso.map).conteos.alertas === 0 && runM4pAportes([], [], armar({}).map).conteos.alertas === 0);
   assert('…pero Dotación no: sin fechas no hay altas ni bajas', /fecha de ingreso/.test(evaluar(armarTablasAxton(leerCarpetaAxton(['Octubre', 'Noviembre'].map((m, i) => ({ name: `${i}.xlsx`,
     bytes: otroDisenio(tabulado(`${m} 2026`, gente.map(r => ({ ...r, pago: i ? r.pago : '30/10/2026' }))), { sinColumnas: ['Ingreso'] }) }))), { period: '2026-11' }), 'm4p_dotacion').motivos.join()));
+
+  // El Tabulado que trae el cargo deja ver quién cambió de un mes al otro (D-241).
+  const conCargo = (bytes, cargos) => {
+    const wb = XLSXmod.read(bytes, { type: 'array' }), [h1, h2, ...filas] = XLSXmod.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]], { header: 1, defval: null });
+    return xlsx('Liquidaciones', [[...h1.slice(0, 2), 'Cargo', ...h1.slice(2)], [...h2.slice(0, 2), null, ...h2.slice(2)], ...filas.map(f => [...f.slice(0, 2), cargos[f[0]] ?? null, ...f.slice(2)])]);
+  };
+  const deOctubre = gente.map(r => ({ ...r, pago: '30/10/2026' }));
+  const cargos = armarTablasAxton(leerCarpetaAxton([{ name: 'o.xlsx', bytes: conCargo(tabulado('Octubre 2026', deOctubre), { 1: 'Cadete', 2: 'Jefe', 3: 'Cadete' }) },
+    { name: 'n.xlsx', bytes: conCargo(tabulado('Noviembre 2026', gente), { 1: 'Analista', 2: 'JEFE' }) }]), { period: '2026-11' });
+  const dota = runM4pDotacion([], [], { paquete: armarPaquete(cargos.tablas, {}), period: '2026-11', carga: { sistema: 'axton', tablas: cargos.tablas } });
+  assert('Dotación muestra quién cambió de cargo contra el Tabulado del mes anterior, sin marcarlo', dota.filas.filter(f => /^Cambió/.test(f.caso)).map(f => `${f.legajo} ${f.alerta} ${f.obs}`).join() === '1 false De «Cadete» a «Analista».' && dota.notas.some(n => /del Tabulado del mes anterior al de este mes/.test(n)), [dota.error, dota.filas, dota.notas]);
 
   const dosMesesCon = (disenio, plus) => {
     if (plus) CONCEPTOS[2250] = ['Plus vacacional 2026', 'Remunerativo'];

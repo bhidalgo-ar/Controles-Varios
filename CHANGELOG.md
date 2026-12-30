@@ -7,6 +7,13 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(paquete-meta4): los cambios de puesto, categoría y convenio se controlan — 2026-12-30
+
+- **Planilla de novedades contra lo cargado:** cada cambio que pidió el cliente en la planilla estándar se compara contra la ficha de Meta4 (D-241).
+  Marca el que falta cargar, el que se cargó con otro nombre y el que nadie pidió. Antes salían en un aviso para mirar a mano.
+- **Dotación:** dice quién cambió contra el mes anterior, de qué a qué y desde cuándo. Se informa, no se marca. También en Axton, con el Tabulado de los dos meses.
+- **Con un paquete bajado antes del 29/12** los cambios quedan sin comparar y la app pide uno nuevo.
+
 ### fix(saldo-vacaciones): un legajo con error ya no frena a los demás — 2026-12-30
 
 - **El reporte sale igual** cuando un legajo no se puede leer: repetido, con otro Ingreso o Egreso, o con una fecha ilegible (D-240). Su fila va sin

@@ -18,7 +18,8 @@
 
 import { makeLegajoKey } from '../utils/legajo.js';
 import { leerLiquidacion, mesTxt } from '../parsers/axtonPaqueteParser.js';
-import { necesidadesDe, META4_ANCLAS, evaluarNecesidades } from './meta4Paquete.js';
+import { necesidadesDe, META4_ANCLAS, evaluarNecesidades, mesMas } from './meta4Paquete.js';
+import { cambiosEntreMeses } from './cambiosDeFicha.js';
 import { esDelMes, leerAcreditaciones } from './meta4PaqueteAcreditacion.js';
 import { ES_SAC, renglonesDelConcepto } from './axtonGanancias.js';
 import { tigDeAxton } from './axtonGananciasTig.js';
@@ -176,6 +177,7 @@ export function armarTablasAxton({ meses, legajos = null, ganancias = null, acre
   const catalogo = new Map();             // código → { nombre, grupo }
   const columnas = new Set();
   const personas = new Map();             // clave de legajo → { legajo, cuil, nombre, ficha: { convenio, categoria, cargo }, fases: Map(ingreso → egreso) }
+  const fichas = new Map();               // mes → clave de legajo → { convenio, categoria, cargo }: para ver qué cambió de un mes al otro
   const cuentas = new Map();              // clave de legajo → [{ pago, period, cbu, banco }]
   const netos = [];                       // el mes controlado: { legajo, fec_pago, neto }, uno por recibo
   const liquidado = [];                   // el mes controlado, para Ganancias: { legajo, codigo, importe }, y una fila sin código por recibo
@@ -230,7 +232,12 @@ export function armarTablasAxton({ meses, legajos = null, ganancias = null, acre
       fase(r.legajo, r.ingreso, r.egreso);
       if (r.cuil) persona(r.legajo).cuil = r.cuil;
       if (r.apellido_nombre) persona(r.legajo).nombre = r.apellido_nombre;
-      for (const k of ['convenio', 'categoria', 'cargo']) if (r[k]) persona(r.legajo).ficha[k] = String(r[k]).trim();
+      for (const k of ['convenio', 'categoria', 'cargo']) if (r[k]) {
+        persona(r.legajo).ficha[k] = String(r[k]).trim();
+        if (!fichas.has(m.period)) fichas.set(m.period, new Map());
+        const suyas = fichas.get(m.period), leg = keyFn(r.legajo);
+        suyas.set(leg, { ...suyas.get(leg), [k]: String(r[k]).trim() });
+      }
       if (!r.fecha_pago) { sinFecha.push(r.legajo); continue; }
       if (recibos.has(k)) repetidos.push(r.legajo);
       const x = recibos.get(k) || { legajo: persona(r.legajo).legajo, pago: r.fecha_pago, clave: liq.clave, tipo: liq.tipo || liq.clave, neto: 0, rem: 0, exe: 0, ret: 0, filas: [] };
@@ -575,6 +582,9 @@ export function armarTablasAxton({ meses, legajos = null, ganancias = null, acre
     tablas.siradig_deducciones = ganancias.formulario572.deducciones;
     tablas.siradig_retenciones = ganancias.formulario572.retenciones;
   }
+
+  const cambios = cambiosEntreMeses(fichas, mesMas(period, -1), period);
+  if (cambios) tablas.cambios_ficha = cambios;
 
   const porRango = [...catalogo].filter(([, c]) => c.porRango).map(([cod]) => cod);
   if (porRango.length) avisos.push(`Conceptos que sólo se vieron en un Tabulado (sin grupo): se clasificaron por el rango de su número y así cierran o no contra los totales del recibo: ${lista(porRango, 30)}.`);

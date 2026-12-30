@@ -1904,7 +1904,7 @@ export const CONTROL_REGISTRY = {
         + 'bajas y los pases entre empresas (la empresa de cada legajo es la vigente al último día del mes de '
         + 'imputación). Alta del mes es la que ingresó después del cierre del mes anterior. Marca a quien se liquidó '
         + 'sin ser alta ni venir del mes anterior, a quien dejó de liquidarse sin baja y a la baja del mes sin liquidación '
-        + 'final. Marca también el alta del mes que no cobró.',
+        + 'final. Marca también el alta del mes que no cobró. Muestra, sin marcarlo, quién cambió de puesto, categoría o convenio.',
       how: [
         'Corré el paquete Meta4 del período desde el menú del cliente.',
         'Si la cuenta no cuadra, empezá por los legajos marcados.',
@@ -2366,7 +2366,7 @@ export const CONTROL_REGISTRY = {
         + 'y la compara contra las novedades cargadas en Meta4. Marca lo informado y no cargado, lo cargado y no informado, y las '
         + 'diferencias de cantidad o importe. Las ausencias van en su propio control. Una planilla que no coincide con el '
         + 'formato no se lee y se avisa. Con la planilla estándar de novedades corre cualquier cliente, tenga o no formato: '
-        + 'compara también los sueldos nuevos y los retroactivos, y si subís al lado la del cliente comprueba dato por dato que digan lo mismo. Si la planilla no trae novedades de las empresas de la corrida, dice que no aplica. '
+        + 'compara también los sueldos nuevos, los retroactivos y los cambios de puesto, categoría y convenio, y si subís al lado la del cliente comprueba dato por dato que digan lo mismo. Si la planilla no trae novedades de las empresas de la corrida, dice que no aplica. '
         + 'Se carga desde "Archivos pendientes".',
       how: [
         'Soltá la planilla del cliente en "Archivos pendientes", y la estándar si la tenés: van juntas. Si el cliente mandó una corrección, mirá antes "La última planilla reemplaza a la anterior" en "Parámetros del cliente": si no está tildado, las dos se suman.',
