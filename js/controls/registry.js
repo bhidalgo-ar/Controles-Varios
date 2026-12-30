@@ -2365,11 +2365,11 @@ export const CONTROL_REGISTRY = {
       what: 'Lee la planilla del cliente con el formato que tiene cargado (cada cliente manda la suya), suma por legajo y concepto '
         + 'y la compara contra las novedades cargadas en Meta4. Marca lo informado y no cargado, lo cargado y no informado, y las '
         + 'diferencias de cantidad o importe. Las ausencias van en su propio control. Una planilla que no coincide con el '
-        + 'formato no se lee y se avisa; un cliente sin '
-        + 'formato cargado no corre. Si la planilla no trae novedades de las empresas de la corrida, dice que no aplica. '
+        + 'formato no se lee y se avisa. Con la planilla estándar de novedades corre cualquier cliente, tenga o no formato: '
+        + 'compara también los sueldos nuevos y los retroactivos, y si subís al lado la del cliente comprueba dato por dato que digan lo mismo. Si la planilla no trae novedades de las empresas de la corrida, dice que no aplica. '
         + 'Se carga desde "Archivos pendientes".',
       how: [
-        'Soltá la planilla del cliente en "Archivos pendientes". Si mandó una corrección, mirá antes "La última planilla reemplaza a la anterior" en "Parámetros del cliente": si no está tildado, las dos se suman.',
+        'Soltá la planilla del cliente en "Archivos pendientes", y la estándar si la tenés: van juntas. Si el cliente mandó una corrección, mirá antes "La última planilla reemplaza a la anterior" en "Parámetros del cliente": si no está tildado, las dos se suman.',
         'Corré el paquete Meta4 del período desde el menú del cliente.',
         'Con la columna «Dónde está en la planilla», abrí cada celda marcada antes de corregir la carga.',
       ],

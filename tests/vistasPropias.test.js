@@ -155,6 +155,12 @@ const suma = (d) => Math.round(d.partes.reduce((s, p) => s + p.amount, 0) * 100)
   assert('recorrido: con un solo control se ve la parte que hay', iguales(sola.pasos, [{ label: 'Cargadas', n: 5 }, { label: 'Liquidadas', n: 2 }]), sola.pasos);
   const pedido = recorridoDeNovedades('m4p_planilla_novedades', new Map([['m4p_planilla_novedades', planilla], ['m4p_novedades', { error: 'no corrió' }]]));
   assert('recorrido: un control que no corrió no cuenta como «no se liquidó»', iguales(pedido.pasos.map(p => p.label), ['Pedidas', 'Cargadas']), pedido.pasos);
+  const sueldo = (legajo, idc, desde, caso, calculado) => pl(legajo, idc, caso, { desde, calculado });
+  const plata = recorridoDeNovedades('m4p_planilla_novedades', new Map([['m4p_novedades', cargadas], ['m4p_planilla_novedades', { filas: [sueldo('1', 1002, '2026-10-01', 'Igual', false),
+    sueldo('1', 1002, '2026-11-01', 'Cargado con otro valor', false), sueldo('1', 1003, '2026-10-01', 'Igual', true), sueldo('2', 1003, '2026-10-01', 'En la planilla y no liquidado', true),
+    sueldo('3', 1003, '2026-10-01', 'Liquidado con otro valor', true)] }]]));
+  assert('recorrido: dos sueldos de la misma persona son dos, y el retroactivo se da por liquidado sólo si se liquidó (D-236)', iguales(plata.pasos.map(p => p.n), [5, 5, 2])
+    && iguales(plata.grupos.map(g => [g.que, g.casos.length]), [['Cargadas con otro valor', 2], ['Cargadas y sin liquidar', 1], ['Otras cargadas y sin liquidar', 3]]) && /^2 sueldos: se mira que estén cargados/.test(plata.notas[0]), plata);
   const ax = (legajo, banda, lado, motivo) => ({ legajo, codigo: '10', rotulo: 'Extra', banda, lado, motivo });
   const axton = recorridoDeNovedades('novedades_liquidacion', new Map([['novedades_liquidacion', { filas: [ax('1', 'coincide', null, null), ax('2', 'difiere', null, null), ax('3', 'sin_contraparte', 'solo_novedad', 'no_liquidado'),
     ax('4', 'sin_contraparte', 'solo_novedad', 'no_determinable_sin_totalizador'), ax('5', 'sin_contraparte', 'solo_liquidacion', 'liquidado_sin_novedad'), ax('6', 'sin_contraparte', 'solo_novedad', 'sin_liquidacion_esperada')] }]]));

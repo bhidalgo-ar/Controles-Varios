@@ -7,6 +7,16 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(paquete-meta4): la planilla estándar de novedades — 2026-12-30
+
+Con la planilla del cliente sola, nada cambia. Con la estándar, el control mira también lo que el formato del cliente no leía (D-236).
+
+- **Se sube junto con la del cliente,** en el mismo lugar, y se reconoce sola. Sirve para cualquier cliente, tenga o no un formato cargado.
+- **Sueldos nuevos y retroactivos** se comparan contra Meta4. En Piano 11/2026 el control pasa de 15 a 62 novedades.
+- **La app comprueba la estándar contra la del cliente:** dice cuántos datos son los de la celda que citan, y marca con su celda lo que no coincide, lo
+  que falta y las columnas que nadie explicó.
+- **Los cambios de puesto** salen como aviso, porque la app no los compara.
+
 ### feat(ui): los resultados son una sola pantalla — 2026-12-30
 
 Ningún control cambia lo que marca ni la cantidad de casos (D-235).
