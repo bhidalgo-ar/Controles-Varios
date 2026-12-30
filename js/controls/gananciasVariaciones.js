@@ -76,7 +76,7 @@ const mesesPrevios = (p, period) => [...new Set((p.tablas.ganancias_tig || []).m
 
 export const NECESIDADES_VARIACIONES = {
   m4p_ganancias_variaciones: {
-    tablas: ['ganancias_tig'], meses: 0, anclas: [], tambienLee: ['ganancias_tnm'],
+    tablas: ['ganancias_tig'], meses: 0, anclas: [], tambienLee: ['ganancias_tnm', 'fases_alta'],
     chequeos: [(p, period) => (mesesPrevios(p, period).length ? null : period.endsWith('-01') ? 'enero es el primer mes del año de Ganancias: no hay contra qué comparar' : 'hace falta lo que tomó Ganancias en al menos un mes anterior del mismo año')],
     opcionales: [], pide: [], archivos: [],
   },
@@ -199,12 +199,15 @@ export function calcularVariaciones(p, period, notasBase = []) {
 
   const filas = [], miradas = [], detalle = {}, ausentes = [], bajas = [], cobraron = new Map();
   const sinReferencia = [], nuevos = [], sinAcumulado = [], soloSac = [], dosLegajos = [], sinDato = new Map(), sinAntes = new Map();
-  const hayFechas = tig.some(r => r.FEC_ALTA_EMPLEADO || r.FECHA_BAJA);
+  const hayFechas = p.fases?.size > 0 || tig.some(r => r.FEC_ALTA_EMPLEADO || r.FECHA_BAJA);
   const conSac = [], deOtroAnio = [], anuales = [], dosMeses = [], reiniciado = [], dudosos = [], dudaAntes = [];
   let evaluados = 0;
   for (const [quien, suyas] of personas) {
     suyas.sort(enOrdenDeCuenta);
-    const r = suyas.at(-1), legajo = p.keyFn(r.legajo), alta = r.FEC_ALTA_EMPLEADO || null, baja = r.FECHA_BAJA && !(alta && r.FECHA_BAJA < alta) ? r.FECHA_BAJA : null;
+    const r = suyas.at(-1), legajo = p.keyFn(r.legajo), alta = r.FEC_ALTA_EMPLEADO || null;
+    // La baja, de la ficha: la que guardó la liquidación no está si se cargó después de liquidar (D-246). Con un reingreso vale el último ingreso.
+    const fase = (p.fases?.get(legajo) || []).filter(f => f.alta && f.alta <= `${period}-31`).sort((a, b) => a.alta.localeCompare(b.alta)).at(-1), desde = fase?.alta || alta;
+    const baja = fase?.baja || (r.FECHA_BAJA && !(desde && r.FECHA_BAJA < desde) ? r.FECHA_BAJA : null);
     const serie = serieDe(suyas, alta, anio, p.keyFn);
     for (const [m, s] of serie) if (!esCero(s.corridas.reduce((a, x) => a + (x.TOT_CON_IMP || 0), 0))) cobraron.set(m, (cobraron.get(m) || 0) + 1);
     const hoy = serie.get(period);
