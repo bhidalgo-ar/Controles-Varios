@@ -408,6 +408,7 @@ const imp = (leg, importes = {}, { anio = '2026', proc = '2026-11-10', ult = '20
   assert('13: eligió otro agente (sección B) y Meta4 le tiene deducciones importadas: se marca', casos(8) === 'Meta4 tiene deducciones de alguien que eligió otro agente' && de(8)[0].alerta, de(8));
   assert('13: eligió otro agente y no tiene nada importado: aviso', casos(9) === 'Eligió otro agente de retención (sección B)' && !de(9)[0].alerta && de(9)[0].aviso, de(9));
   assert('13: importado en Meta4 y no está en ningún ZIP: se marca', casos(10) === 'Sin presentación en el ZIP' && de(10)[0].alerta, de(10));
+  assert('13: guarda lo que declaró cada uno, también si coincide', de(1).at(-1).cuenta?.some(([que, a, m]) => /tipo 1\)/.test(que) && a === 1000 && m === 1000), de(1));
   assert('13: el tipo 11 no se deduce en 2026: lo avisa, y lo importado igual coincide', casos(11) === 'No se deduce este año | Coincide' && !de(11).some(x => x.alerta), de(11));
   assert('13: un peso de diferencia entra en la tolerancia', casos(12) === 'Coincide', de(12));
   assert('13: un peso y un centavo no', de(13).length === 1 && de(13)[0].alerta && cerca(de(13)[0].dif, -1.01), de(13));

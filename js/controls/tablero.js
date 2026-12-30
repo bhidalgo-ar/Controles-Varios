@@ -101,6 +101,13 @@ export function filasDelControl({ controlId, label, results, summary, items }) {
   return { columnas, filas, P, dudosos, faltan: resto - dudosos };
 }
 
+/** La cuenta que guardó un control, lista para dibujar. La columna que no trae nada para este legajo no va. */
+export function cuentaMirada(renglones, columnas) {
+  const cuenta = renglones.map(xs => xs.map(v => (typeof v === 'number' ? formatAmount(v) : fechasLlanas(v))));
+  const van = columnas.map((_, i) => i).filter(i => cuenta.some(xs => xs[i]));
+  return { columnas: van.map(i => columnas[i]), filas: cuenta.map(xs => van.map(i => xs[i])) };
+}
+
 /** `null` si es una corrida vieja que no guardó lo que hace falta: entonces sale lo que diga el modo revisión. */
 function delPaquete(...args) {
   try { return leerPaquete(...args); } catch { return null; }
@@ -147,10 +154,7 @@ function leerPaquete(controlId, results, respondibles) {
       const dio = f.aceptado ? 'Aceptado' : dif === null ? 'Dio bien' : enCero(dif) ? 'Sin diferencia' : 'Dentro de la tolerancia';
       Object.assign(fila, { que: '', tipo: dio, detalle: f.dice ? fechasLlanas(f.dice) : fila.detalle || dio });
       if (f.cuenta?.length) {
-        // La columna que no trae nada para este legajo no se dibuja.
-        const cuenta = f.cuenta.map(xs => xs.map(v => (typeof v === 'number' ? formatAmount(v) : fechasLlanas(v))));
-        const van = results.columnasMiradas.map((_, i) => i).filter(i => cuenta.some(xs => xs[i]));
-        fila.cuenta = { columnas: van.map(i => results.columnasMiradas[i]), filas: cuenta.map(xs => van.map(i => xs[i])) };
+        fila.cuenta = cuentaMirada(f.cuenta, results.columnasMiradas);
       }
     }
     return fila;
@@ -183,6 +187,17 @@ function deLosMotivos(results, summary, items) {
   const bien = nomina.filter(k => !marcados.has(k)).map(k => ({ grupo: 'bien', quien: nombreDeClave(k), persona: nombres.get(k) || '', que: '', tipo: 'Dio bien', detalle: 'Dio bien', hacer: '', conceptos: [],
     celdas: columnas.map(() => ''), claves: [], peso: 0, casos: [] }));
   return { columnas, filas: [...filas, ...bien], P: null };
+}
+
+/** Las filas de un legajo en un control, con la clave del cliente (D-038). Con empresa en los dos lados, tiene que ser la misma. */
+export function filasDelLegajo(filas, { quien, sociedad }, claveDe) {
+  const partir = (s) => { const [n, ...resto] = String(s).split(' · '); return [claveDe(n), resto.join(' · ')]; };
+  const [n, empresa] = partir(quien);
+  return filas.filter(x => {
+    if (x.aviso) return false;
+    const [m, otra] = partir(x.quien), suSociedad = x.fila?.f.sociedad;
+    return m === n && (!empresa || !otra || empresa === otra) && (!sociedad || !suSociedad || sociedad === suSociedad);
+  });
 }
 
 const minuscula = (s) => (/^.[a-záéíóúñ ]/.test(s) ? s.charAt(0).toLowerCase() + s.slice(1) : s);

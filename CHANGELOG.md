@@ -14,6 +14,16 @@
 - **Avisa** si los días gozados no coinciden con el detalle del mes.
 - **Un legajo repetido de verdad** sigue frenando.
 
+### feat(ui): buscar un control por nombre y ver el legajo en los otros controles — 2026-12-30
+
+Ningún control cambia lo que marca (D-238).
+
+- **«Buscar un control»** arriba de la lista de resultados. Busca también entre los que dieron bien, y por tema: «IG» trae los de Ganancias.
+- **«En otros controles»,** al pie de un caso abierto: qué dio ese legajo en el resto de la corrida, por tema. Se toca uno y su cuenta se abre ahí
+  mismo. «Ir al control» lleva con el legajo puesto, y arriba queda el botón para volver al caso.
+- **SIRADIG guarda lo que declaró cada empleado,** renglón por renglón, también si coincide. Antes decía sólo «Coincide». Las corridas anteriores hay
+  que volver a ejecutarlas para verlo.
+
 ### feat(ee-x-categ): las bajas del mes también se cruzan — 2026-12-30
 
 - **Los totales son los empleados liquidados,** con las bajas adentro. Antes el control las dejaba afuera de los dos lados y el total no coincidía con
