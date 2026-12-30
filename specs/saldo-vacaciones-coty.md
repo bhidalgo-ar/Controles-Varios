@@ -19,7 +19,7 @@ leído completo (§5).
 
 | Archivo | Tipo | Qué aporta |
 |---|---|---|
-| **Reporte de Vacaciones** (Axton) | `vacaciones_axton_file` | Una fila por legajo: ingreso, egreso, días que corresponden y gozados |
+| **Reporte de Vacaciones** (Axton) | `vacaciones_axton_file` | Una fila por legajo: ingreso, egreso, días que corresponden y gozados. Si gozó días, una fila más por cada goce |
 | **Reporte de Liquidaciones** (totales por concepto, Axton) | `liquidaciones_vac_file` | Cantidad e importe por concepto, una fila por legajo × liquidación |
 
 Los dos bajan como **`.xls` que por dentro es una tabla HTML** (latin-1). Liquidaciones en septiembre
@@ -51,6 +51,9 @@ encabezado completo; cuál es el de la provisión y cuál el de la baja lo decid
 - **Consolidar sumando en Liquidaciones** (`groupRowsByLegajo` + `sumColumn` de `consolidate.js`): un
   legajo con la liquidación de provisiones y la de su baja aparece en dos filas y se **suman**. En
   Vacaciones se espera una fila por legajo; si hay dos, corta (no elige una en silencio).
+- **El detalle de un goce no es otra fila del legajo [30/12/2026; ver D-239].** Se reconoce porque trae vacías la primera `Dias` y
+  `Gozados`, y con número la segunda `Dias`. Los datos salen de la fila del legajo; el detalle sólo sirve para avisar si los gozados no
+  coinciden con los del mes. Corta si le falta la fila del legajo o si trae otro Ingreso o Egreso.
 - **Un código en varias columnas** (por ejemplo, el 503310 de dos años) se suma y se avisa **[24/12/2026; ver D-145]**.
 - **Universo:** la unión de los legajos de los dos archivos, en orden ascendente por número de legajo.
 - **Códigos de concepto:** `800172` y `503310` son **semilla** (`DEFAULT_SALDO_VAC_CONFIG`, D-035/D-039),
@@ -77,7 +80,7 @@ amarillo. Fila 2: encabezados. Datos desde la fila 3, **valores sin fórmulas y 
 | B | `NOMBRE` | | Vacaciones, como `Apellido, Nombre` (espacio tras la coma); si el legajo sólo está en Liquidaciones, el de ahí tal cual | |
 | C | `FECHA_ALTA` | | `Ingreso` de Vacaciones (fecha real de Excel) | `mm-dd-yy` |
 | D | `Fecha_baja` | | `Egreso` de Vacaciones; vacía si no viene | `mm-dd-yy` |
-| E | `Saldo_vacaciones` | Saldo acumulado al mes | **Cantidad** del 800172, tal cual; **no** se recalcula Días × mes / 12 | `0.00` |
+| E | `Saldo_vacaciones` | Saldo acumulado al mes | **Cantidad** del 800172, tal cual; **no** se recalcula Días × mes / 12 ni se descuentan los días gozados (D-239) | `0.00` |
 | F | `Prov_vac` | Valor de la Provision del mes | **Importe** del 800172, tal cual | `#,##0.00` |
 | G | `VAC_A_DIC` | Dias de Vac que corresponden | `Dias` (la primera) de Vacaciones | General |
 | H | `Vac_Liq_en_el_MES` | Dias de Vac Liquidadas en el  mes (dos espacios, literal) | `Gozados` de Vacaciones | General |
@@ -120,7 +123,7 @@ Todas devuelven `{ error }` con un mensaje en español que se lee en pantalla (n
   0,01 (estructural: mide si el archivo se leyó completo, no es el monto de diferencia del cliente).
   Sin fila `TOTAL GENERAL` también corta.
 - **Período** no determinable o con más de uno (§2).
-- **Legajo repetido en Vacaciones**, o una fecha que no es `dd/mm/aaaa`, o un número ilegible.
+- **Legajo repetido en Vacaciones** (sin contar el detalle de los goces), o una fecha que no es `dd/mm/aaaa`, o un número ilegible.
 
 ---
 
@@ -131,6 +134,7 @@ Todas devuelven `{ error }` con un mensaje en español que se lee en pantalla (n
 2. **Bajas.** Criterio a definir para el saldo y la provisión de los legajos con 503310, con Egreso o
    que figuran sólo en Liquidaciones. **La fecha de baja no viene en ninguno de los dos archivos**, así
    que `Fecha_baja` sólo se completa con el `Egreso` de Vacaciones.
+
 
 ---
 
@@ -162,3 +166,7 @@ decimales de Axton contra el modelo con más decimales (9,33 contra 9,3333…); 
 modelo y no en estos crudos de Vacaciones (acá salen como baja sin alta ni días); una baja que no está
 en el modelo; y tres altas con saldo distinto (el modelo lo calculó, Axton informa otro). Además, el
 modelo de agosto no traía la columna Observaciones.
+
+**Diciembre 2026** (los dos `.xlsx`), primer mes con días gozados: 129 filas en Vacaciones = 119 legajos + 10 de detalle; 130 filas y 120
+legajos en Liquidaciones. Salen 120 filas. 800172: 1.941,00 / 380.514.174,74; 503310: 19,54 / 1.499.953,71, iguales al `TOTAL GENERAL`.
+Gozados: 76, igual a la cantidad del concepto 2250 legajo por legajo.

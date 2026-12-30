@@ -6901,3 +6901,12 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 - **SIRADIG guarda lo declarado de cada uno** (`declarado` en su resultado). Guardaba sólo las diferencias, y del que coincidía no se podía leer nada.
 - **Sin el ZIP del F.572 lo dice en el caso:** esa declaración no viene en el paquete.
 - **El buscador mira el nombre y el tema,** porque ningún control dice «IG» en su nombre. Al escribir busca en todas las etapas.
+
+## D-239 — Saldo de vacaciones de COTY: el detalle de los días gozados no es un legajo repetido
+
+**Fecha:** 30/12/2026 · **Pidió:** Guille, por COTY 12/2026: el control frenaba con «el legajo aparece 2 veces».
+
+- **Por qué.** Cuando alguien goza días, el reporte de Vacaciones de Axton agrega debajo de su fila una más por cada goce, con las fechas y los días. Diciembre fue el primer mes con goces desde que el reporte sale de Axton: 10 legajos.
+- **Qué se hace.** Los datos salen de la fila del legajo y el detalle no se suma, porque «Gozados» ya lo incluye. Dos filas con días que corresponden siguen frenando, y también un detalle sin su legajo o con otro Ingreso o Egreso.
+- **Gozados de otro mes.** «Gozados» puede traer días de más de un mes. Si no coincide con el detalle del mes, sale igual y se avisa.
+- **El saldo no descuenta los días gozados.** Lo decidió Guille el 30/12/2026: se informan la cantidad y el importe del 800172 tal cual (D-099), que en 12/2026 son los del año completo también para quien gozó días. El asiento lleva otro número, el 898850, que es el 800172 menos los días gozados (2250). Está en revisión si se arma como en enero, con Meta4.
