@@ -6890,3 +6890,14 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 - **El reingreso** (el mismo legajo de baja y activo) cuenta una vez y vale la fila activa.
 - **FEC_PAGO no se usa.** El reporte trae la fecha de la última paga de cada uno, que puede no ser la mensual: el cruce es por legajo.
 - **Una corrida guardada antes** sigue mostrando sus números de entonces y dice que las bajas no se contaron.
+
+## D-238 — Un caso muestra qué dio el mismo legajo en los otros controles, sin salir de él
+
+**Fecha:** 30/12/2026 · **Pidió:** Guille, con una variación de netos que venía de Ganancias: para ver qué había declarado el empleado tenía que volver, buscar el control en la lista y buscar otra vez el legajo.
+
+- **Se abre ahí mismo.** Al pie del caso van los demás controles de la corrida donde está el legajo, por tema y con su estado. Se abre uno por vez. Ir al control es optativo, y arriba queda cómo volver al caso.
+- **Van todos, también los que dieron bien:** para entender un caso, lo que sirve casi siempre es un número que está bien.
+- **El legajo se busca con la clave del cliente** (D-038). Si los dos controles dicen la empresa, tiene que ser la misma; si uno no la dice, se muestran los dos.
+- **SIRADIG guarda lo declarado de cada uno** (`declarado` en su resultado). Guardaba sólo las diferencias, y del que coincidía no se podía leer nada.
+- **Sin el ZIP del F.572 lo dice en el caso:** esa declaración no viene en el paquete.
+- **El buscador mira el nombre y el tema,** porque ningún control dice «IG» en su nombre. Al escribir busca en todas las etapas.

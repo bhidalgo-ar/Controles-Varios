@@ -10,7 +10,7 @@ globalThis.document = { addEventListener: () => {} };
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
 
 const { CONTROL_REGISTRY } = await import('./js/controls/registry.js');
-const { VER, columnasDelPaquete, filasDelControl, totalesDelControl, elegirFilas, respuestasDeFilas, estaResuelta } = await import('./js/controls/tablero.js');
+const { VER, columnasDelPaquete, filasDelControl, totalesDelControl, elegirFilas, filasDelLegajo, respuestasDeFilas, estaResuelta } = await import('./js/controls/tablero.js');
 const { colaDeRevision, conRespuestaDeFilas, conRespuestaDeFila, conDecision, conLoDeAntes, avance } = await import('./js/controls/decisiones.js');
 const { motivosDe } = await import('./js/controls/motivos.js');
 
@@ -123,6 +123,15 @@ const BANCO = { controlId: 'm4p_acreditacion', sistema: 'axton', period: '2026-1
   assert('un legajo exacto trae ése y no los que lo contienen; un pedazo, todos', q({ busca: '10' }) === '10' && q({ busca: '1', orden: 'legajo' }) === '10,100,101');
   assert('por nombre, sin importar el orden ni las mayúsculas', q({ busca: 'julio falcioni' }) === '101');
   assert('los filtros se suman', q({ concepto: 'Bono', tipo: 'y' }) === '9');
+}
+
+// ── El mismo legajo en otro control ──────────────────────────────────────────
+{
+  const f = (quien, sociedad) => ({ quien, fila: { f: { sociedad } } }), clave = (s) => String(s).replace(/^0+/, '');
+  const xs = [f('7'), f('0007 · EMPRESA B'), f('17'), f('7', 'A'), { quien: '7', aviso: { titulo: 'x' } }];
+  const cuales = (x) => filasDelLegajo(xs, x, clave).map(y => xs.indexOf(y)).join();
+  assert('se encuentra con la clave del cliente, sin traer el 17 ni los avisos generales', cuales({ quien: '007' }) === '0,1,3', cuales({ quien: '007' }));
+  assert('con empresa en los dos lados tiene que ser la misma', cuales({ quien: '7 · EMPRESA A' }) === '0,3' && cuales({ quien: '7', sociedad: 'B' }) === '0,1', cuales({ quien: '7', sociedad: 'B' }));
 }
 
 // ── Responder varias de una vez ──────────────────────────────────────────────

@@ -29,6 +29,22 @@ export function etapaDe(controlId) {
   return 'nomina';
 }
 
+/** Todos los temas, en el orden de la nómina. */
+export const TEMAS = [...ETAPAS.flatMap(e => e.temas.map(([tema]) => tema)), 'Otros'];
+
+/** El tema de un control («Ganancias», «Netos»), o «Otros». */
+export const temaDe = (controlId) => ETAPAS.flatMap(e => e.temas).find(([, ids]) => ids.includes(controlId))?.[0] || 'Otros';
+
+/** Con qué otra palabra se busca un tema: ningún control dice «IG» en su nombre. */
+const TAMBIEN = { Ganancias: 'IG F572 F.572 formulario 572' };
+const llano = (s) => String(s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+
+/** ¿Lo escrito encuentra a este control? Cada palabra tiene que empezar una de su nombre o de su tema. */
+export function coincideControl(texto, { id, label }) {
+  const tema = temaDe(id), palabras = llano(`${label} ${tema} ${TAMBIEN[tema] || ''}`).split(/[\s:,()«»]+/);
+  return llano(texto).split(/\s+/).filter(Boolean).every(q => palabras.some(p => p.startsWith(q)));
+}
+
 /**
  * Los mismos controles, por momento de la nómina: pre nómina, nómina y post nómina. Dentro de cada etapa queda el orden que
  * traen (los que piden algo, primero).
