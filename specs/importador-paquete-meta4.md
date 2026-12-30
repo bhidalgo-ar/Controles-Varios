@@ -1810,3 +1810,29 @@ las variaciones.
 
 **Sin verificar:** el F.572 real contra Meta4 (sólo con un ZIP inventado; en Bonafide a un legajo se le toma más prepaga que el 5 % de su ganancia neta), una base que se llame distinto en los renglones de la cuenta (el control lo dice y no
 corre), la liquidación anual, y diciembre de 2025, que no tiene tablas cargadas.
+
+## 18. Planilla estándar de novedades (30/12/2026, D-236)
+
+**Estado:** en la app para el 10 y el 12 de la planilla. Lee `js/controls/planillaEstandar.js`; los tests son `tests/planillaEstandar.test.js`.
+
+Un `.xlsx` con dos hojas, con los encabezados en la fila 1 y sin logo ni filas de más. Se reconoce por los encabezados de «Novedades», no por el nombre del archivo.
+
+**Novedades**, una fila por persona y novedad:
+
+| Columna | Qué lleva |
+|---|---|
+| Legajo · N° de empleado · Nombre | El legajo es el del sistema. |
+| Novedad | Si empieza con Vacaciones, Licencia o Ausencia va al control de ausencias. |
+| Dato del cliente · Unidad | El número tal como está en la celda del cliente, y si son pesos, horas o días. |
+| Desde · Hasta · Detalle | dd/mm/aaaa. En un sueldo, desde cuándo rige; en un retroactivo, el mes que se paga. |
+| Pestaña de origen · Celda | De dónde salió. La app abre esa celda y compara. |
+| Dónde va en Meta4 | «Novedad» (se carga), «Sueldo» (fase de alta), «Lo calcula Meta4» (retroactivo) o «Ficha» (no se paga). |
+| Concepto Meta4 · Valor para Meta4 | El concepto es un número; el valor, ya con la cuenta de carga. |
+| Concepto Axton · Valor para Axton | La app no las lee todavía. |
+
+**Control de origen**, una fila por columna del cliente que tenga números: Pestaña, Columna, Título, Novedad, Concepto Meta4, Números, Usados, Qué es lo que no se usó y Celdas de personas sin usar. Esta última nombra, una por una, las celdas en la fila de una persona que no son una novedad.
+
+Una fila a la que le falta un dato no se adivina: no se compara y sale como aviso. Si falta una columna, el archivo no se lee y dice cuál.
+
+**Corrido con Piano 11/2026.** Sola la del cliente: 15 novedades iguales. Con la estándar: 62 iguales, todos los datos comprobados y 4 cambios de puesto para mirar a mano. Con el paquete que tiene errores puestos a propósito marca un bono de más, otro con otro valor y un sueldo cambiado, que antes no se veía. Con la estándar alterada marca el bono borrado, el dato cambiado y la columna sin explicar.
+

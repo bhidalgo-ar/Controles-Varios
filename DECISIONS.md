@@ -6865,3 +6865,17 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 - **Aceptar un aviso va plegado debajo de la tabla:** el mismo legajo se veía dos veces, como aviso y como caso. Se abre solo cuando el control no tiene otra cosa para resolver.
 - **Se dejó de mostrar:** la escala contra el umbral, las tarjetas por control con su mini gráfico, la barrita de cada filtro (D-228) y el corte por empresa que juntaba todos los controles; el de cada control sigue en el suyo.
 - **Conocido:** el cuadro no dice qué control es; se lee al pasar el mouse o al tocarlo. Con 27 controles los nombres no entran.
+
+## D-236 — Una planilla estándar de novedades: la arma Claude, la comprueba la app
+
+**Fecha:** 30/12/2026 · **Pidió:** Guille («¿no se pueden leer todas las pestañas?», «pasar estos archivos por Claude en mi máquina y de ahí armar una planilla estándar de novedades»). Aprobó el ejemplo de Piano 11/2026 («me sirve, avancemos con esa»).
+
+- **Por qué.** El formato de cada cliente sabe leer las hojas que alguien configuró. En Piano, el sueldo nuevo y el retroactivo están en otra hoja: la app no los miraba y no lo decía. Leer una planilla libre pide criterio, y la app no usa IA.
+- **Quién hace qué.** Claude, en la máquina de Guille, pasa la planilla del cliente a un formato fijo, con la hoja y la celda de donde salió cada dato. La app lee ese formato y no le cree: si se sube al lado la planilla del cliente, comprueba que cada dato sea el de la celda que cita y que no quede ningún número de una persona sin pasar o sin explicar. Sin la del cliente compara igual, y avisa que no se comprobó.
+- **Con las dos cargadas no se suma dos veces.** Las novedades salen de la estándar; la del cliente sirve para comprobar y para el pedido en texto libre. El formato del cliente queda para cuando se sube sola.
+- **Una sola planilla para los dos sistemas,** con el concepto y el valor de cada uno en su columna. Se descartó una por sistema: el dato del cliente es el mismo y serían dos para mantener iguales.
+- **Sueldos y retroactivos entran al control.** El sueldo se compara contra el vigente en Meta4 ese día; el retroactivo, que Meta4 calcula solo, contra lo liquidado con esa imputación. La diferencia de hasta $1 es redondeo: Meta4 guarda el sueldo sin centavos. Se mira que el sueldo esté cargado, no que se haya liquidado.
+- **Lo que va a la ficha** (un cambio de puesto) no se compara: sale como aviso, para mirarlo a mano.
+- **Decir que un número es un total no alcanza** si está en la fila de una persona: hay que nombrar la celda. Es lo que evita que una columna mal entendida pase como explicada.
+- **Descartado:** la pantalla para reconocer pestañas a mano. Le pasaba al analista, todos los meses, el trabajo que hace Claude una vez.
+- **Conocido:** en el paquete de Axton la estándar todavía no se lee, y los importadores tampoco salen de ahí.

@@ -256,6 +256,8 @@ const REGLAS = {
   m4p_planilla_novedades: [
     [/No aplica a esta liquidación/, 'El cliente lo pidió para alguien que ya se fue', 'Confirmá con el cliente si va en la liquidación final.'],
     [/otro mes/, 'El cliente lo pidió para otro mes', 'Confirmá en qué mes hay que liquidarlo.'],
+    [/^En la planilla y no liquidado/, 'El cliente informó un retroactivo y no se liquidó', 'Fijate que el sueldo esté cargado con la fecha del aumento.'],
+    [/^Liquidado con otro valor/, 'El retroactivo liquidado no es el que informó el cliente', 'Compará el sueldo de los dos meses con la planilla.'],
     [/^En la planilla y no cargado/, 'El cliente lo pidió y no está cargado', PLANILLA],
     [/texto libre/, 'Está cargado y el cliente lo pidió en una nota', 'Leé la nota y confirmá el importe.'],
     [/^Cargado en Meta4 sin estar/, 'Está cargado y el cliente no lo pidió', 'Confirmá con el cliente. Si no va, sacalo.'],
@@ -359,7 +361,7 @@ const general = (t, reglas) => { for (const [re, por] of reglas) if (re.test(t))
 
 /** Qué hay que hacer con la novedad, según de qué lado está (Guille, 28/12): los motivos de adentro quedan como subtítulo. */
 const LADO = {
-  planilla: [[/no está cargado$/, 'Falta cargar'], [/no es el que pidió/, 'El valor no coincide'], [/^Está cargado y/, 'Está cargado y el cliente no lo pidió'], [/./, 'Para confirmar con el cliente']],
+  planilla: [[/no está cargado$/, 'Falta cargar'], [/no se liquidó$/, 'Falta liquidar'], [/no es el que (?:pidió|informó)/, 'El valor no coincide'], [/^Está cargado y/, 'Está cargado y el cliente no lo pidió'], [/./, 'Para confirmar con el cliente']],
   m4p_novedades: [[/distinto|valor cargado/, 'El valor no coincide'], [/no se puede leer|No se sabe/, 'No se pudo comparar'], [/./, 'Falta liquidar']],
   m4p_ausentismo: [[/no está cargada$/, 'Falta cargar'], [/días distintos|días de más/, 'El valor no coincide'], [/en total da bien/, 'Cierra entre los dos meses'], [/no se liquidó$|no cobró en el mes|faltan días/, 'Falta liquidar'], [/./, 'No se pudo comparar']],
 };

@@ -69,6 +69,11 @@ import { legajosDeFilas } from './consolidate.js';
 import { sinArchivos } from '../utils/rotulos.js';
 import { FORMATOS_PLANILLAS } from './meta4PlanillasFormatos.js';
 import { leerLibro } from '../utils/leerExcel.js';
+import { NOMBRE_ESTANDAR, esEstandar, leerEstandar, contraElOriginal, avisosDeEstandar } from './planillaEstandar.js';
+import { NoReconozco, plural, r4, exacto, sinCeros, esFecha, pad2, ymd, texto, normTxt, vacia, corto, textoMayus, lista, sinExtension, col, letra,
+  claveLegajo, numero, numeroO0, codigo, fechaCelda, mesDeTexto, mesTxt, OPCIONES_LECTURA, grilla, base1904De, cel, hojasDe, celdaRef,
+} from './planillaCeldas.js';
+export { mesDeTexto };
 
 /** Dos valores que tienen que ser iguales (un centavo). */
 const TOL = 0.01;
@@ -89,7 +94,12 @@ const TAMBIEN_LEE = ['empleados', 'hist_empresas', 'hist_empresas_base', 'legajo
 export const NECESIDADES_PLANILLAS = {
   [ID_10]: {
     tablas: ['conceptos', 'val_incidencia'], meses: 0, anclas: [], tambienLee: TAMBIEN_LEE,
-    opcionales: OPCIONALES, pide: [], archivos: ['planilla'],
+    opcionales: [
+      ...OPCIONALES,
+      { tabla: 'val_fase_alta', falta: p => !p.tablas.val_fase_alta, sinElla: 'no se comparan los sueldos de la planilla estándar' },
+      { tabla: 'i_acumulado', falta: p => !p.tablas.i_acumulado, sinElla: 'no se comparan los retroactivos de la planilla estándar' },
+    ],
+    pide: [], archivos: ['planilla'],
   },
   [ID_12]: {
     tablas: ['conceptos', 'val_incidencia'], meses: 0, anclas: [], tambienLee: TAMBIEN_LEE,
@@ -107,7 +117,8 @@ export const ARCHIVOS_PLANILLAS = {
   planilla: {
     label: 'Planilla de novedades del cliente',
     ayuda: 'Los Excel de novedades que envió el cliente para el mes, sin modificar. Si hay una versión 1 y una versión 2, las dos. '
-      + 'Se leen con el formato configurado para el cliente: si una planilla no coincide, no se lee y se avisa.',
+      + 'Se leen con el formato configurado para el cliente: si una planilla no coincide, no se lee y se avisa. '
+      + 'Si armaste la planilla estándar, subila junto con la del cliente: el control compara la estándar y comprueba que diga lo mismo.',
     extensiones: ['.xlsx', '.xlsm', '.xls'],
     varios: true,
   },
@@ -215,17 +226,16 @@ export function clientesConFormato() {
  * Los criterios que valen para un cliente: los generales, encima lo que el
  * archivo de formatos trae para el cliente y para cada formato (la semilla), y
  * encima de todo lo que el analista cargó como parámetro (`explicitos`, por
- * nombre de criterio).
+ * nombre de criterio). Un cliente sin formato lleva `error`, y los criterios
+ * generales: con ésos se lee la planilla estándar, que no necesita formato.
  *
  * @returns {{ error: string|null, cliente: string|null, formatos: object[], valor: Function, detalle: Function }}
  */
 export function resolverCriterios(clientCode, explicitos = {}) {
   const clave = clientesConFormato().find(k => normCliente(k) === normCliente(clientCode)) || null;
-  if (!clave) {
-    return { error: `este cliente no tiene formato de planilla cargado${clientCode ? ` (${clientCode})` : ''}; hay formatos para: ${clientesConFormato().join(', ') || 'ninguno'}. `
-      + '[FALTA: el formato de la planilla de novedades del cliente]', cliente: null, formatos: [] };
-  }
-  const bloque = FORMATOS_PLANILLAS[clave];
+  const sinFormato = clave ? null : `este cliente no tiene formato de planilla cargado${clientCode ? ` (${clientCode})` : ''}; hay formatos para: ${clientesConFormato().join(', ') || 'ninguno'}. `
+      + '[FALTA: el formato de la planilla de novedades del cliente]';
+  const bloque = FORMATOS_PLANILLAS[clave] || { formatos: [] };
   let generales, delCliente;
   const porFormato = new Map();
   try {
@@ -251,163 +261,8 @@ export function resolverCriterios(clientCode, explicitos = {}) {
     }
     return { valor: generales[criterio], origen: '', motivo: '', semilla: false, aRevisar: false };
   };
-  return { error: null, cliente: clave, formatos: bloque.formatos, detalle, valor: (criterio, formato = null) => detalle(criterio, formato).valor };
+  return { error: sinFormato, cliente: clave, formatos: bloque.formatos, detalle, valor: (criterio, formato = null) => detalle(criterio, formato).valor };
 }
-
-// ── Utilitarios de lectura ───────────────────────────────────────────────────
-
-/** La planilla (o una de sus hojas) no tiene la forma que dice el formato del cliente. */
-class NoReconozco extends Error {}
-
-const plural = (n, uno, muchos) => `${n} ${n === 1 ? uno : muchos}`;
-const r4 = (v) => Math.round(v * 1e4) / 1e4 || 0;
-const exacto = (v) => Math.round(v * 1e6) / 1e6 || 0;
-const sinCeros = (s) => String(s).replace(/^0+/, '') || '0';
-const esFecha = (v) => v instanceof Date && !Number.isNaN(v.getTime());
-const pad2 = (n) => String(n).padStart(2, '0');
-/** Fecha de una celda (armada por `grilla`, siempre a la medianoche UTC del día de la celda) → 'AAAA-MM-DD'. */
-const ymd = (d) => d.toISOString().slice(0, 10);
-const texto = (v) => (v === null || v === undefined ? '' : esFecha(v) ? `${ymd(v)} 00:00:00` : String(v));
-/** Texto para comparar encabezados y nombres: sin tildes, en minúsculas y con los espacios juntos. */
-const normTxt = (v) => texto(v).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
-const vacia = (v) => v === null || v === undefined || (typeof v === 'string' && !v.trim());
-const corto = (v, n = 40) => texto(v).trim().slice(0, n);
-/** Texto de una celda para buscarlo en `valores_texto` (una celda en 0 o vacía no es un texto). */
-const textoMayus = (v) => (vacia(v) || v === 0 || v === false ? '' : texto(v).trim().toUpperCase());
-const lista = (xs, n, sep = ', ') => xs.slice(0, n).join(sep) + (xs.length > n ? ' y más' : '');
-const sinExtension = (nombre) => String(nombre).replace(/\.[A-Za-z0-9]{1,5}$/, '');
-
-/** Letra de columna de Excel ('A', 'AB') → número de columna (1, 28). */
-function col(letra) {
-  let n = 0;
-  for (const ch of String(letra ?? '').trim().toUpperCase()) {
-    if (ch < 'A' || ch > 'Z') throw new NoReconozco(`el formato nombra una columna que no es una letra de Excel: "${letra}"`);
-    n = n * 26 + ch.charCodeAt(0) - 64;
-  }
-  if (!n) throw new NoReconozco('el formato tiene una columna vacía');
-  return n;
-}
-/** Número de columna → letra de Excel. */
-function letra(n) {
-  let s = '';
-  while (n > 0) { const r = (n - 1) % 26; s = String.fromCharCode(65 + r) + s; n = Math.floor((n - 1) / 26); }
-  return s;
-}
-
-/** Legajo de una celda → clave para comparar (sin ceros a la izquierda). null si la celda no es un legajo. */
-function claveLegajo(v) {
-  if (v === null || v === undefined || typeof v === 'boolean' || esFecha(v)) return null;
-  if (typeof v === 'number') return Number.isInteger(v) && v > 0 ? String(v) : null;
-  const s = String(v).trim();
-  return /^\d+$/.test(s) ? sinCeros(s) : null;
-}
-
-/** Celda → número con 4 decimales (como guarda Meta4). null si la celda no es un número. */
-function numero(v) {
-  if (v === null || v === undefined || typeof v === 'boolean' || esFecha(v)) return null;
-  if (typeof v === 'number') return Number.isFinite(v) ? r4(v) : null;
-  const s = String(v).trim();
-  if (/^-?\d+(\.\d+)?$/.test(s)) return r4(Number(s));
-  if (/^-?(\d{1,3}(\.\d{3})+|\d+),\d+$/.test(s)) return r4(Number(s.replace(/\./g, '').replace(',', '.')));   // 1.234,56
-  return null;
-}
-const numeroO0 = (v) => numero(v) || 0;
-/** Número entero positivo de una celda (un código de concepto), o null. */
-function codigo(v) {
-  const n = numero(v);
-  return n !== null && Number.isInteger(n) && n > 0 ? n : null;
-}
-
-const MESES = [
-  ['january', 'enero', 'jan', 'ene'], ['february', 'febrero', 'feb'], ['march', 'marzo', 'mar'], ['april', 'abril', 'apr', 'abr'],
-  ['may', 'mayo'], ['june', 'junio', 'jun'], ['july', 'julio', 'jul'], ['august', 'agosto', 'aug', 'ago'],
-  ['september', 'septiembre', 'setiembre', 'sep', 'set'], ['october', 'octubre', 'oct'],
-  ['november', 'noviembre', 'nov'], ['december', 'diciembre', 'dec', 'dic'],
-];
-const MES_DE_TEXTO = new Map(MESES.flatMap((ns, i) => ns.map(n => [n, i + 1])));
-const MES_NOMBRE = MESES.map(ns => ns[1]);
-const MES_NOMBRE_RE = () => new RegExp(`(?<![a-z])(${[...MES_DE_TEXTO.keys()].sort((a, b) => b.length - a.length).join('|')})(?![a-z])[ ._/-]*((?:20)?\\d\\d)?(?!\\d)`, 'g');
-
-const fechaValida = (a, m, d) => {
-  const x = new Date(Date.UTC(a, m - 1, d));
-  return x.getUTCFullYear() === a && x.getUTCMonth() === m - 1 && x.getUTCDate() === d ? `${a}-${pad2(m)}-${pad2(d)}` : null;
-};
-/** Celda → 'AAAA-MM-DD'. Sirve una fecha de Excel o un texto (2026-11-10, 10/11/2026, 'November 10, 2026', '10 de noviembre de 2026'). */
-function fechaCelda(v) {
-  if (esFecha(v)) return ymd(v);
-  const s = normTxt(v);
-  let m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})( .*)?$/);
-  if (m) return fechaValida(+m[1], +m[2], +m[3]);
-  m = s.match(/^(\d{1,2})[/-](\d{1,2})[/-](\d{4})$/);
-  if (m) return fechaValida(+m[3], +m[2], +m[1]);
-  m = s.match(/^([a-z]+)\.? (\d{1,2}),? (\d{4})$/);
-  if (m && MES_DE_TEXTO.has(m[1])) return fechaValida(+m[3], MES_DE_TEXTO.get(m[1]), +m[2]);
-  m = s.match(/^(\d{1,2}) (?:de )?([a-z]+)\.? (?:de )?(\d{4})$/);
-  if (m && MES_DE_TEXTO.has(m[2])) return fechaValida(+m[3], MES_DE_TEXTO.get(m[2]), +m[1]);
-  return null;
-}
-
-/**
- * Meses que nombra un texto o una fecha: [[año o null, mes]], sin repetir.
- * Primero el mes escrito con nombre ('Noviembre 2026', 'Nov26'); una
- * abreviatura de tres letras sólo vale con el año pegado. Si no hay ninguno,
- * el mes en números con su año ('2026_11', '11-2026').
- */
-export function mesDeTexto(v) {
-  if (esFecha(v)) { const f = ymd(v); return [[+f.slice(0, 4), +f.slice(5, 7)]]; }
-  const s = normTxt(v);
-  const out = [];
-  const sumar = (a, m) => { if (!out.some(x => x[0] === a && x[1] === m)) out.push([a, m]); };
-  for (const m of s.matchAll(MES_NOMBRE_RE())) {
-    const [, nombre, anio] = m;
-    if (nombre.length <= 3 && !anio) continue;
-    sumar(anio ? (anio.length === 4 ? +anio : 2000 + +anio) : null, MES_DE_TEXTO.get(nombre));
-  }
-  if (!out.length) {
-    for (const m of s.matchAll(/(?<!\d)(20\d\d)[ ._/-](0?[1-9]|1[0-2])(?!\d)/g)) sumar(+m[1], +m[2]);
-    for (const m of s.matchAll(/(?<!\d)(0?[1-9]|1[0-2])[ ._/-](20\d\d)(?!\d)/g)) sumar(+m[2], +m[1]);
-  }
-  return out;
-}
-const mesTxt = ([a, m]) => `${MES_NOMBRE[m - 1]}${a ? ` de ${a}` : ''}`;
-
-/**
- * Cómo se abre el Excel. Las fechas NO se le piden a SheetJS como fecha
- * (`cellDates`): según la versión las arma en hora local o en UTC, y en el
- * huso de Argentina una fecha puede caer en el día anterior. Se lee el número
- * de serie de la celda y su formato (`cellNF`), y la fecha se arma acá.
- */
-const OPCIONES_LECTURA = { type: 'array', cellNF: true };
-/** ¿El formato de la celda es de fecha u hora? (sin lo que va entre comillas o corchetes, le queda una letra de día, mes, año u hora) */
-const esFormatoFecha = (z) => typeof z === 'string' && !/^general$/i.test(z.trim())
-  && /[dmyhs]/i.test(z.replace(/"[^"]*"/g, '').replace(/\\./g, '').replace(/\[[^\]]*\]/g, '').replace(/_.|\*./g, ''));
-/** Número de serie de Excel → fecha a la medianoche UTC de ese día (la hora, si la hay, se descarta). */
-const fechaDeSerie = (n, base1904) => new Date(Date.UTC(1899, 11, 30) + (Math.floor(n) + (base1904 ? 1462 : 0)) * 86400000);
-
-/** Las celdas de una hoja como lista de filas, desde A1 (valores ya calculados, no las fórmulas). */
-function grilla(ws, base1904 = false) {
-  const celdas = [];
-  let filas = 0, ancho = 0;
-  for (const dir of Object.keys(ws || {})) {
-    if (dir[0] === '!') continue;
-    const c = ws[dir];
-    if (!c || c.t === 'z' || c.v === undefined || c.v === null) continue;
-    const { r, c: k } = XLSX.utils.decode_cell(dir);
-    let v = c.t === 'e' ? String(c.w ?? '#ERROR') : c.v;
-    if (c.t === 'n' && esFormatoFecha(c.z)) v = fechaDeSerie(c.v, base1904);
-    else if (c.t === 'd' && c.v instanceof Date) v = new Date(Date.UTC(c.v.getFullYear(), c.v.getMonth(), c.v.getDate()));
-    celdas.push([r, k, v]);
-    if (r + 1 > filas) filas = r + 1;
-    if (k + 1 > ancho) ancho = k + 1;
-  }
-  const g = Array.from({ length: filas }, () => new Array(ancho).fill(null));
-  for (const [r, k, v] of celdas) g[r][k] = v;
-  return g;
-}
-const base1904De = (wb) => !!wb?.Workbook?.WBProps?.date1904;
-const cel = (g, fila, c) => (fila >= 1 && fila <= g.length && c >= 1 && c <= g[fila - 1].length ? g[fila - 1][c - 1] : null);
-const hojasDe = (wb, patron) => wb.SheetNames.filter(n => new RegExp(patron).test(normTxt(n)));
-const celdaRef = (ref) => String(ref ?? '').trim().match(/^([A-Za-z]+)(\d+)$/);
 
 /** Los textos que el formato espera encontrar. 'C' es la columna C de la fila de encabezados; 'O12' es esa celda. */
 function validarEncabezados(g, hd, hoja) {
@@ -998,9 +853,75 @@ function sumarAvisosDeLectura(plan, fueraDeLegajo, hacer) {
 
 const mismosBytes = (a, b) => a.length === b.length && a.every((x, i) => x === b[i]);
 
+/** El mes que la planilla dice de sí misma contra el período de la corrida. Lo que no coincide sale como aviso; devuelve lo que va a la nota. */
+function notaDelMes(meses, periodo, nombre, aviso) {
+  let notaMes = '';
+  if (!meses.length) notaMes = '; el formato no dice dónde está el mes de la planilla: no se comparó con el período';
+  else if (periodo) {
+    const esperado = mesTxt(periodo), okMes = [];
+    meses.forEach(({ de, leido, meses: ms }, n) => {
+      if (!ms.length) {
+        aviso(`-mes-${n}`, `${nombre}: no se pudo leer de qué mes es la planilla. El formato dice que el mes está en ${de} y ahí ${leido ? `dice "${leido}"` : 'no hay nada'}. No se pudo comprobar que sea de ${esperado}.`, { titulo: 'No se sabe de qué mes es la planilla', hacer: `Fijate que sea la de ${esperado}.` });
+      } else if (ms.length > 1 || ms[0][1] !== periodo[1] || (ms[0][0] !== null && ms[0][0] !== periodo[0])) {
+        aviso(`-mes-${n}`, `${nombre}: la planilla dice que es de ${ms.map(mesTxt).join(' y ')} (${de}: "${leido}") y la corrida es de ${esperado}. Revisar que sea la planilla del mes: se comparó igual contra lo cargado en ${esperado}.`, { titulo: `La planilla dice ${ms.map(mesTxt).join(' y ')}`, hacer: `Fijate que sea la de ${esperado}.` });
+      } else okMes.push(`${mesTxt(ms[0])} (${de})`);
+    });
+    if (okMes.length) notaMes = `; mes de la planilla: ${okMes.join(', ')}`;
+  }
+  return notaMes;
+}
+
+/** Suma al plan las novedades de la planilla estándar, y la comprueba contra las del cliente (`originales`). */
+function sumarEstandar(plan, estandar, originales, res, periodo) {
+  // En la estándar no hay formato que diga qué no es ausencia: vale lo de todos los formatos del cliente.
+  const fueraAus = new Set([null, ...res.formatos].flatMap(f => res.valor('no_son_ausencia', f)).map(Number));
+  for (const i of fueraAus) plan.noSonAusenciaPedidos.add(i);
+  for (const { arch, nombre, wb, aviso, noSeLeyo } of estandar) {
+    let est;
+    try { est = leerEstandar(wb); }
+    catch (e) {
+      if (!(e instanceof NoReconozco)) throw e;
+      noSeLeyo(`${nombre}: ${e.message}. No se leyó la planilla estándar.`);
+      continue;
+    }
+    const control = originales.length ? contraElOriginal(est, originales) : null;
+    plan.avisos.push(...avisosDeEstandar(est, control, nombre));
+    if (control) plan.comprobado = [(plan.comprobado?.[0] || 0) + control.comprobadas, (plan.comprobado?.[1] || 0) + est.filas.length];
+    const nArchivo = plan.archivos.length;
+    for (const x of est.filas.filter(f => f.destino !== 'ficha')) {
+      const cuenta = Math.abs(x.valor - x.dato) <= TOL ? '' : `(${x.unidad || 'en la planilla'}, pasado a Meta4)`;
+      const f = { legajo: x.legajo, concepto: x.concepto, valor: x.valor, leido: x.dato, texto: null, cuenta, unidad: cuenta ? '' : x.unidad, fecha: null, desde: x.desde, hasta: x.hasta,
+        ausencia: x.ausencia && !fueraAus.has(x.concepto), hoja: x.hoja, celda: x.celda, archivo: control?.archivoDe.get(x) || nombre, nArchivo };
+      if (x.destino !== 'novedad') { plan.sueldos.push({ ...f, calculado: x.destino === 'calculado' }); continue; }
+      if (x.ausencia && !f.ausencia) plan.noSonAusencia.set(x.concepto, (plan.noSonAusencia.get(x.concepto) || 0) + 1);
+      // Una novedad que empieza y termina en otro mes se busca en ese mes.
+      if (periodo && x.desde && x.hasta && x.desde.slice(0, 7) === x.hasta.slice(0, 7) && x.desde.slice(0, 7) !== `${periodo[0]}-${pad2(periodo[1])}`) f.fecha = x.desde;
+      plan.filas.push(f);
+      if (f.ausencia && x.desde) plan.fechas.push(f);
+    }
+    for (const i of est.cubiertos) plan.cubiertos.add(i);
+    for (const i of est.cubiertosAus) if (!fueraAus.has(i)) plan.cubiertosAus.add(i);
+    plan.archivos.push({ nombre, formato: NOMBRE_ESTANDAR, ...versionDe(nombre, arch), versiones: res.valor('versiones') });
+    const notaMes = notaDelMes([mesPlanilla({ donde: 'nombre_archivo' }, nombre, null, null)], periodo, nombre, aviso);
+    plan.notas.push(`${nombre} (${NOMBRE_ESTANDAR}): ${plural(est.filas.length, 'fila', 'filas')}${control
+      ? `; comprobada contra ${originales.map(o => o.nombre).join(' y ')}: ${control.comprobadas} de ${est.filas.length} datos son los de la celda que citan`
+        + `${control.declaradas.length ? `; no van a Meta4, según Control de origen: ${lista(control.declaradas, 20)}` : ''}`
+      : '; sin comprobar contra la planilla del cliente'}${notaMes}.`);
+  }
+  // Un pedido en texto libre se busca sólo en lo que escribió el cliente.
+  for (const { nombre, wb } of originales) for (const hoja of wb.SheetNames) indexarLibro(plan.indice, nombre, hoja, grilla(wb.Sheets[hoja], base1904De(wb)), null);
+}
+
+/** El número de versión del nombre del archivo (sin número = 0), y si está en una carpeta MODIF. */
+function versionDe(nombre, arch) {
+  const ver = normTxt(sinExtension(nombre)).match(/(?<![a-z0-9])v ?(\d+)(?![a-z0-9])/);
+  const carpetas = String(arch.ruta ?? '').split(/[\\/]/).slice(0, -1);
+  return { version: ver ? Number(ver[1]) : 0, modif: carpetas.some(c => /^modif/.test(normTxt(c))) };
+}
+
 /**
- * Lee las planillas de novedades del cliente según sus formatos. Nunca adivina
- * un formato: lo que no se reconoce o no se pudo leer queda en `avisos`.
+ * Lee las planillas de novedades del cliente según sus formatos, o la planilla
+ * estándar (planillaEstandar.js) si vino. Nunca adivina un formato: lo que no se reconoce o no se pudo leer queda en `avisos`.
  *
  * @param {{ nombre: string, bytes: Uint8Array, ruta?: string }[]} archivos - los Excel tal como se soltaron (`ruta`, si se conoce la carpeta)
  * @param {string} clientCode
@@ -1014,15 +935,17 @@ export function leerPlanillas(archivos, clientCode, period = null, { criterios: 
     esPlan: true, error: null, cliente: null, filas: [], fechas: [], cubiertos: new Set(), cubiertosAus: new Set(), archivos: [],
     avisos: [], notas: [], sinConcepto: [], indice: { filas: [], porNumero: new Map() }, cuentas: [], reemplazadas: [],
     notasVersiones: [], noSonAusencia: new Map(), noSonAusenciaPedidos: new Set(), criterios: null, formatosUsados: [],
-    informativasNota: [], tiposCambio: [], sinLeer: [],
+    informativasNota: [], tiposCambio: [], sinLeer: [], sueldos: [],
   };
   const res = resolverCriterios(clientCode, explicitos);
   plan.criterios = res;
-  if (res.error) { plan.error = res.error; return plan; }
+  // Un cliente sin formato se lee sólo con la planilla estándar: antes de decir que no se puede, se mira si vino.
+  const sinCriterios = res.error && !res.detalle;
+  if (sinCriterios || (res.error && !(archivos || []).length)) { plan.error = res.error; return plan; }
   plan.cliente = res.cliente;
   if (typeof XLSX === 'undefined') { plan.error = '[FALTA: la librería que lee Excel (SheetJS) no está cargada en la página]'; return plan; }
   const periodo = period ? period.split('-').map(Number) : null;
-  const vistos = [];
+  const vistos = [], libros = [];
   for (const arch of archivos || []) {
     const nombre = String(arch?.nombre ?? arch?.name ?? '');
     const bytes = arch?.bytes instanceof Uint8Array ? arch.bytes : (arch?.bytes ? new Uint8Array(arch.bytes) : null);
@@ -1034,6 +957,13 @@ export function leerPlanillas(archivos, clientCode, period = null, { criterios: 
     let wb;
     try { wb = leerLibro(bytes, OPCIONES_LECTURA); }
     catch (e) { noSeLeyo(`${nombre}: no se pudo abrir como Excel (${corto(e?.message, 80) || 'archivo roto o con clave'}). No se leyó.`); continue; }
+    libros.push({ arch, nombre, wb, aviso, noSeLeyo });
+  }
+  // Con una planilla estándar, las demás son las del cliente: no se suman, sirven para comprobarla celda por celda.
+  const estandar = libros.filter(x => esEstandar(x.wb));
+  if (estandar.length) { sumarEstandar(plan, estandar, libros.filter(x => !estandar.includes(x)), res, periodo); aplicarVersiones(plan, period); return plan; }
+  if (res.error) { plan.error = res.error; return plan; }
+  for (const { arch, nombre, wb, aviso, noSeLeyo } of libros) {
     const titulos = wb.SheetNames.map(n => `"${n}"`).join(', ');
     let elegido = null;
     const porQueNo = [];
@@ -1111,20 +1041,7 @@ export function leerPlanillas(archivos, clientCode, period = null, { criterios: 
       try { indexarLibro(plan.indice, nombre, hoja, grilla(wb.Sheets[hoja], base1904De(wb)), valoresLeidos.get(hoja)); }
       catch { plan.notas.push(`${nombre}, hoja "${hoja}": no se pudo recorrer para buscar pedidos en texto libre.`); }
     }
-    // el mes que la planilla dice de sí misma contra el período de la corrida
-    let notaMes = '';
-    if (!meses.length) notaMes = '; el formato no dice dónde está el mes de la planilla: no se comparó con el período';
-    else if (periodo) {
-      const esperado = mesTxt(periodo), okMes = [];
-      meses.forEach(({ de, leido, meses: ms }, n) => {
-        if (!ms.length) {
-          aviso(`-mes-${n}`, `${nombre}: no se pudo leer de qué mes es la planilla. El formato dice que el mes está en ${de} y ahí ${leido ? `dice "${leido}"` : 'no hay nada'}. No se pudo comprobar que sea de ${esperado}.`, { titulo: 'No se sabe de qué mes es la planilla', hacer: `Fijate que sea la de ${esperado}.` });
-        } else if (ms.length > 1 || ms[0][1] !== periodo[1] || (ms[0][0] !== null && ms[0][0] !== periodo[0])) {
-          aviso(`-mes-${n}`, `${nombre}: la planilla dice que es de ${ms.map(mesTxt).join(' y ')} (${de}: "${leido}") y la corrida es de ${esperado}. Revisar que sea la planilla del mes: se comparó igual contra lo cargado en ${esperado}.`, { titulo: `La planilla dice ${ms.map(mesTxt).join(' y ')}`, hacer: `Fijate que sea la de ${esperado}.` });
-        } else okMes.push(`${mesTxt(ms[0])} (${de})`);
-      });
-      if (okMes.length) notaMes = `; mes de la planilla: ${okMes.join(', ')}`;
-    }
+    const notaMes = notaDelMes(meses, periodo, nombre, aviso);
     // `no_son_ausencia` del formato: conceptos que la planilla trae en columnas
     // de ausencia y no lo son. Dejan de estar marcados como ausencia (el 12 no los
     // mira) y siguen en la lista general (el 10 los compara).
@@ -1197,10 +1114,7 @@ export function leerPlanillas(archivos, clientCode, period = null, { criterios: 
       }
     }
     const dondeEq = [...eqs.values()].map(e => `legajo de Meta4 tomado de la ${e.donde} (${plural(e.mapa.size, 'equivalencia', 'equivalencias')})`).join('; ');
-    const ver = normTxt(sinExtension(nombre)).match(/(?<![a-z0-9])v ?(\d+)(?![a-z0-9])/);
-    const carpetas = String(arch.ruta ?? '').split(/[\\/]/).slice(0, -1);
-    plan.archivos.push({ nombre, formato: elegido.nombre, version: ver ? Number(ver[1]) : 0,
-      modif: carpetas.some(c => /^modif/.test(normTxt(c))), versiones: res.valor('versiones', elegido) });
+    plan.archivos.push({ nombre, formato: elegido.nombre, ...versionDe(nombre, arch), versiones: res.valor('versiones', elegido) });
     if (!plan.formatosUsados.includes(elegido)) plan.formatosUsados.push(elegido);
     const sinNovedades = sinTabla.length ? `; ${sinTabla.length === 1 ? 'la hoja' : 'las hojas'} ${sinTabla.map(x => `"${x}"`).join(', ')} no ${sinTabla.length === 1 ? 'se lee' : 'se leen'} como novedades` : '';
     plan.notas.push(`${nombre} (${elegido.nombre}): ${partes.join('; ')}${sinNovedades}${dondeEq ? `; ${dondeEq}` : ''}${notaMes}.`);
@@ -1236,6 +1150,30 @@ function cargadoPorPar(p) {
     out.get(k).xs.push({ ini: fechaPaquete(r.FEC_INICIO), fin: fechaPaquete(r.FEC_FIN), val });
   }
   return { cargado: out, ilegibles };
+}
+
+/** Meta4 guarda el sueldo sin centavos, y el retroactivo sale de restar dos sueldos: hasta un peso es redondeo. */
+const TOL_SUELDO = 1;
+
+/** El valor de un sueldo de la planilla estándar en Meta4: el que está vigente en la fase de alta el día desde el que rige. */
+function valorVigente(p, leg, f) {
+  if (!Array.isArray(p.tablas.val_fase_alta)) return { falta: true };
+  const xs = p.tablas.val_fase_alta.filter(r => p.keyFn(r.ID_EMPLEADO) === leg && Number(r.ID_CONCEPTO) === f.concepto)
+    .map(r => ({ ini: fechaPaquete(r.FEC_INICIO), fin: fechaPaquete(r.FEC_FIN), valor: numPaquete(r.VALOR) }))
+    .filter(x => x.ini !== null && x.valor !== null && x.ini <= f.desde && (x.fin === null || x.fin >= f.desde))
+    .sort((a, b) => a.ini.localeCompare(b.ini));
+  return xs.length ? xs[xs.length - 1] : { valor: null };
+}
+
+/** Lo que Meta4 liquidó este mes de un concepto, imputado a los meses del retroactivo. */
+function retroactivoLiquidado(p, leg, f, period) {
+  if (!Array.isArray(p.tablas.i_acumulado)) return { falta: true };
+  const a = f.desde.slice(0, 7), z = (f.hasta || f.desde).slice(0, 7);
+  const xs = p.tablas.i_acumulado.filter(r => {
+    const mes = String(fechaPaquete(r.FEC_IMPUTACION) || '').slice(0, 7);
+    return p.keyFn(r.ID_EMPLEADO) === leg && Number(r.ID_CONCEPTO) === f.concepto && String(fechaPaquete(r.FEC_PAGO) || '').startsWith(period) && mes >= a && mes <= z;
+  }).map(r => (String(r.TIPO).trim() === 'D' ? -1 : 1) * (numPaquete(r.IMPORTE) ?? 0));
+  return { valor: xs.length ? exacto(xs.reduce((s, x) => s + x, 0)) : null };
 }
 
 /** Texto corto con las cargas de Meta4: valor y vigencia de cada una. */
@@ -1315,6 +1253,30 @@ function cruzar(p, period, plan, { soloAusencia = false, prefijo = '', fuera = n
     legajo, concepto: idc === null ? '' : conNombre(p, idc), idc, caso, planilla: null, cargado: null, diferencia: null, origen: '',
     alerta: true, sugerencia, obs: `${prefijo}${obs}`, ...extra,
   });
+
+  /** Un sueldo (o su retroactivo) de la planilla estándar contra Meta4. Lleva la fecha en el concepto: puede haber uno por mes. */
+  const cruzarSueldo = (f, m4, l) => {
+    const nom = conNombre(p, f.concepto), o = origen([f]);
+    const desde = f.calculado ? `retroactivo de ${mesTxt(f.desde.split('-').map(Number))}` : `desde el ${dmy(f.desde)}`;
+    const x = { concepto: `${nom}, ${desde}`, desde: f.desde, calculado: !!f.calculado, planilla: f.valor, origen: o };
+    if (m4.valor === null) {
+      n.noCargado++;
+      const yaBaja = fechaBaja(l);
+      if (yaBaja) { n.noCargadoBaja++; st.bajas.set(l, yaBaja); }
+      const caso = yaBaja ? CASO_NO_APLICA : f.calculado ? 'En la planilla y no liquidado' : 'En la planilla y no cargado';
+      fila(l, f.concepto, caso, x, `${f.calculado ? 'En la planilla y no liquidado' : 'En la planilla y no cargado en Meta4'}: ${nom}, ${desde} (${o}).${noAplica(l)}`, yaBaja ? 'explicado' : null);
+      return;
+    }
+    const dif = exacto(m4.valor - f.valor);
+    if (Math.abs(dif) > TOL_SUELDO) {
+      n.otroValor++;
+      fila(l, f.concepto, f.calculado ? 'Liquidado con otro valor' : 'Cargado con otro valor', { ...x, cargado: m4.valor, diferencia: dif },
+        `${f.calculado ? 'Liquidado' : 'Cargado'} con otro valor: ${nom}, ${desde}. Planilla ${fmtNum(f.valor)} (${o}); Meta4 ${fmtNum(m4.valor)}${m4.ini ? `, vigente desde el ${dmy(m4.ini)}` : ''}; diferencia ${fmtNum(dif)}.${baja(l)}`);
+      return;
+    }
+    n.iguales++;
+    st.filas.push({ legajo: l, ...x, idc: f.concepto, caso: 'Igual', cargado: m4.valor, diferencia: dif, alerta: false, sugerencia: null, obs: '' });
+  };
 
   let filas = soloAusencia ? plan.filas.filter(f => f.ausencia) : plan.filas;
   let cubiertos = soloAusencia ? plan.cubiertosAus : plan.cubiertos;
@@ -1429,6 +1391,20 @@ function cruzar(p, period, plan, { soloAusencia = false, prefijo = '', fuera = n
     fila(l, f.concepto, 'Novedad de otro mes', { planilla: f.valor, cargado: xs.length ? suma(xs, x => x.val) : null, origen: origen([f]) },
       `Novedad de la planilla con fecha de imputación ${f.fecha} (otro mes): ${conNombre(p, f.concepto)} (${origen([f])}). En Meta4 `
       + `${xs.length ? `a esa fecha está cargado ${vigencias(xs)}` : 'no hay nada cargado de ese legajo y concepto vigente a esa fecha'}.`);
+  }
+  if (!soloAusencia) {
+    for (const f of plan.sueldos) {
+      const l = porNum.get(f.legajo) ?? p.keyFn(f.legajo);
+      if (sinEmpresa(l)) { st.sinEmpresa.set(l, (st.sinEmpresa.get(l) || 0) + 1); continue; }
+      if (ajeno(l)) { st.ajenos.add(l); n.filasAjenas++; continue; }
+      n.filas++; n.pares++; n.sueldos++;
+      st.legajos.add(l);
+      if (!conocidos.has(l)) { desconocidos.set(l, [...(desconocidos.get(l) || []), f.concepto]); continue; }
+      const m4 = f.calculado ? retroactivoLiquidado(p, l, f, period) : valorVigente(p, l, f);
+      if (m4.falta) { n.sueldosSinTabla++; continue; }
+      st.comparados.add(l);
+      cruzarSueldo(f, m4, l);
+    }
   }
   for (const [l, ids] of [...desconocidos].sort((a, b) => porLegajo(a[0], b[0]))) {
     n.desconocidos++;
@@ -1605,6 +1581,11 @@ export function calcularPlanilla10(p, period, ctx, archivos) {
   notas.push('Compara la planilla del cliente contra lo CARGADO en Meta4 (val_incidencia), por legajo y concepto: suma de la planilla contra suma de las novedades con vigencia que toca el mes '
     + `(mismo criterio que el control de novedades cargadas contra liquidadas), con tolerancia de ${fmtNum(TOL)}. Una celda que sólo marca la novedad (SI) se compara como "hay carga", sin valor. `
     + `Lo cargado contra lo liquidado lo mira el otro control. La planilla cubre ${plural([...plan.cubiertos].filter(i => !aparte.has(i)).length, 'concepto', 'conceptos')}; lo cargado sin planilla se marca sólo en ésos.`);
+  if (n.sueldos) {
+    notas.push(`${plural(n.sueldos, 'sueldo o retroactivo', 'sueldos y retroactivos')} de la planilla estándar: el sueldo se compara contra el cargado en la fase de alta, vigente ese día; el retroactivo, contra lo que Meta4 liquidó en el mes con esa imputación. `
+      + `Tolerancia de ${fmtNum(TOL_SUELDO)}: Meta4 guarda el sueldo sin centavos.`);
+  }
+  if (n.sueldosSinTabla) fueraDeLegajo.push(`${plural(n.sueldosSinTabla, 'sueldo o retroactivo', 'sueldos y retroactivos')} sin comparar: el paquete no trae esa tabla`);
   if (enLosDos) {
     notas.push('Las ausencias de la planilla se comparan acá junto con todo lo demás, y además en el control de ausencias de la planilla: una misma diferencia de ausencias sale en los dos (el cliente tiene cargado que se comparen también acá).');
   } else {
@@ -1663,6 +1644,8 @@ export function calcularPlanilla10(p, period, ctx, archivos) {
   if (sinComparables) notas.unshift('Ningún legajo de la planilla se pudo comparar contra lo cargado en Meta4: el control no dice nada sobre el mes.');
   return {
     controlId: ID_10, period, filas, notas, fueraDeLegajo, detalleFuera, sinComparables,
+    // Contra la planilla que mandó el cliente: que la estándar diga lo mismo es parte de lo que se controló (D-236).
+    ...(plan.comprobado ? { comprobado: `${plan.comprobado[0]} de ${plan.comprobado[1]} datos comprobados contra la planilla del cliente` } : {}),
     ...(sinNovedades ? { sinMovimientos: true, sinDato: 'la planilla de este mes no trae novedades de las empresas de esta corrida: no aplica.' } : {}),
     parametrosCliente: parametrosUsados(plan, cargados, ['versiones', 'leer_debajo_del_total', 'ausencias_en_planilla_novedades', 'ausencias_incluyen_vacaciones', 'no_son_ausencia']),
     fichas: [
@@ -1691,7 +1674,8 @@ export function calcularPlanilla10(p, period, ctx, archivos) {
  */
 export function calcularPlanilla12(p, period, ctx, archivos) {
   const c = ctxDe(ctx);
-  const { plan, cargados } = planDe(p, period, c, archivos);
+  const { plan: leido, cargados } = planDe(p, period, c, archivos);
+  const plan = { ...leido, avisos: leido.avisos.filter(a => !a.soloNovedades) };
   const motivo = motivoNoCorre(p, plan, archivos);
   if (motivo) return noCorrio(ID_12, period, motivo);
   const res = plan.criterios;
