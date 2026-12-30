@@ -57,7 +57,7 @@ encabezado completo; cuál es el de la provisión y cuál el de la baja lo decid
   coinciden con los del mes. Si le falta la fila del legajo o trae otro Ingreso o Egreso, el legajo sale con error (D-240).
 - **Un código en varias columnas** (por ejemplo, el 503310 de dos años) se suma y se avisa **[24/12/2026; ver D-145]**.
 - **Universo:** la unión de los legajos de los dos archivos, en orden ascendente por número de legajo.
-- **Códigos de concepto:** `800172` y `503310` son **semilla** (`DEFAULT_SALDO_VAC_CONFIG`, D-035/D-039),
+- **Códigos de concepto:** `800172`, `2250` y `503310` son **semilla** (`DEFAULT_SALDO_VAC_CONFIG`, D-035/D-039),
   se buscan como prefijo del encabezado y `mapping.saldoVacacionesConfig` los pisa. **Todavía no hay
   editor en el Paso 2** para cambiarlos (sumarlo inflaba el alcance y COTY no lo pidió): una
   renumeración hoy se arregla en ese único lugar del código.
@@ -86,7 +86,7 @@ amarillo. Fila 2: encabezados. Datos desde la fila 3, **valores sin fórmulas y 
 | G | `VAC_A_DIC` | Dias de Vac que corresponden | `Dias` (la primera) de Vacaciones | General |
 | H | `Vac_Liq_en_el_MES` | Dias de Vac Liquidadas en el  mes (dos espacios, literal) | `Gozados` de Vacaciones | General |
 | I | `Vac_Proporcionales_(Baja)` | Dias de Vac en la baja | Cantidad del 503310; **0** si el legajo no lo tiene, o si la columna no vino en un mes sin bajas (la hoja `Notas` lo dice) | General |
-| J | `3553_Vacaciones` | Concepto 3553 | **0**. Si el empleado es baja va en 0 aunque tenga 503310 (pedido de quien usa el reporte, 2026-10-01); como sólo las bajas traen 503310, en la práctica es 0 siempre. El importe del 503310 sigue entrando al chequeo contra TOTAL GENERAL | `#,##0.00` |
+| J | `3553_Vacaciones` | Concepto 3553 | Sólo para quien gozó días en el mes: el importe del **898850**, la provisión de los días que le quedan. No viene en Liquidaciones: se calcula como importe del 800172 menos importe del 2250. **0** para los demás y para las bajas (pedido de quien usa el reporte, 2026-10-01) **[30/12/2026; ver D-242]** | `#,##0.00` |
 | K | `Observaciones` | | Ver §4 | |
 
 Formato copiado del Excel aprobado de referencia: anchos de columna, fuente Aptos Narrow 11, fila 1 de
@@ -102,6 +102,8 @@ personas**.
 | Caso | Texto |
 |---|---|
 | El legajo no se puede leer en Vacaciones: repetido, detalle de goces sin su fila, otro Ingreso o Egreso, o una fecha que no es `dd/mm/aaaa` (D-240) | `Error: <motivo>. Completar a mano.` Los datos de Vacaciones van vacíos (con una fecha ilegible, sólo esa fecha); saldo y provisión quedan. El control sale en amarillo |
+| Gozó días y falta el importe del 2250 o del 800172, o lo gozado supera a la provisión (D-242) | `Error: gozó … no se puede calcular su 3553_Vacaciones. Completar a mano.` La 3553 va vacía |
+| Baja que gozó días en el mes | `Gozó N días (2250): la 3553_Vacaciones va en 0 por ser baja.` |
 | Alta del mes (Ingreso dentro del mes del período) con 800172 | `Alta del mes: se tomó la provisión de Axton; criterio a revisar.` |
 | Alta del mes sin 800172 | `Alta del mes: criterio a revisar.` (seguido de `Sin provisión en Liquidaciones.` si no es baja) |
 | Baja (el legajo tiene 503310, **o** sólo está en Liquidaciones, **o** tiene Egreso) | `Baja: criterio a definir.` + qué falta, p. ej. ` No figura en el reporte de Vacaciones (sin alta, días ni saldo); sin provisión 800172 en Liquidaciones.` |
@@ -120,8 +122,9 @@ Todas devuelven `{ error }` con un mensaje en español que se lee en pantalla (n
   par `Cant`/`Imp`): dice qué se esperaba y qué trae el archivo. Si falta el
   `800172` corta igual, listando los conceptos que sí trae. Si falta el `503310`, corta sólo si alguna liquidación dice
   «Bajas»: sin bajas en el mes toma los días en 0 y lo avisa **[cambió el 24/12/2026: antes cortaba siempre; ver D-145]**.
+- **Días gozados en el mes sin columna 2250** en Liquidaciones: corta y la pide (D-242).
 - **La suma de las filas de Liquidaciones tiene que dar el `TOTAL GENERAL`** del propio archivo, para
-  800172 y 503310, en cantidad e importe, contra **cada** fila `TOTAL GENERAL` que traiga. Tolerancia
+  800172, 2250 y 503310, en cantidad e importe, contra **cada** fila `TOTAL GENERAL` que traiga. Tolerancia
   0,01 (estructural: mide si el archivo se leyó completo, no es el monto de diferencia del cliente).
   Sin fila `TOTAL GENERAL` también corta.
 - **Período** no determinable o con más de uno (§2).
@@ -173,4 +176,5 @@ modelo de agosto no traía la columna Observaciones.
 
 **Diciembre 2026** (los dos `.xlsx`), primer mes con días gozados: 129 filas en Vacaciones = 119 legajos + 10 de detalle; 130 filas y 120
 legajos en Liquidaciones. Salen 120 filas. 800172: 1.941,00 / 380.514.174,74; 503310: 19,54 / 1.499.953,71, iguales al `TOTAL GENERAL`.
-Gozados: 76, igual a la cantidad del concepto 2250 legajo por legajo.
+Gozados: 76, igual a la cantidad del concepto 2250 legajo por legajo. 3553_Vacaciones: 10 legajos, 29.503.080,49, igual al 898850 de los
+Totales de Concepto en los 10.

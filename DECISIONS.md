@@ -6933,3 +6933,13 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 - **Lo que nadie pidió se marca sólo si la planilla informa ese dato** y el cambio rige desde este mes.
 - **Si el paquete no trae qué tenía antes,** dice sólo lo de ahora. Pasa con lo que rige desde el primer día del mes anterior: la extracción corta ahí.
 - **Área y centro de costo quedan sin comparar** y lo dice: el paquete no los trae.
+
+## D-242 — Saldo de vacaciones de COTY: la 3553_Vacaciones lleva el 898850 de quien gozó días
+
+**Fecha:** 30/12/2026 · **Pidió:** Guille, por quien arma el reporte en COTY.
+
+- **Qué lleva.** Sólo los legajos con días gozados en el mes: el importe del 898850, la provisión de los días que les quedan. Los demás van en 0, y las bajas también, como estaba.
+- **De dónde sale.** El 898850 no viene en Liquidaciones. Se calcula como 800172 menos 2250, que en 12/2026 da igual al 898850 de los Totales de Concepto en todos los legajos.
+- **Cambia frente a Meta4.** En los meses de 2026 liquidados en Meta4, esa columna llevaba el importe de los días gozados. Se planteó y se eligió el 898850.
+- **El saldo y la provisión no cambian:** 800172 tal cual (D-239).
+- **Lo que no se completa solo.** Si hay días gozados en el mes y no vino el 2250, corta. Si lo gozado supera a la provisión, el 800172 no traía los días antes de descontarlos: la columna sale vacía y el legajo, con error. Puede pasar en enero, cuando se gozan días del año anterior.

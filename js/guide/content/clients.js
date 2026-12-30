@@ -162,7 +162,7 @@ export const GUIDE_CLIENTS = {
     crosses: {
       sentence: 'Junta por legajo el reporte de Vacaciones y el de Liquidaciones de Axton, y arma el Saldo de vacaciones del mes.',
       a: { name: 'Reporte de Vacaciones', detail: 'Axton: ingreso, egreso, días que corresponden y gozados' },
-      b: { name: 'Reporte de Liquidaciones', detail: 'Axton: provisión del mes y vacaciones no gozadas' },
+      b: { name: 'Reporte de Liquidaciones', detail: 'Axton: provisión del mes, vacaciones gozadas y no gozadas' },
       key: 'Legajo',
       compares: ['Saldo y provisión del mes', 'Días que corresponden', 'Días gozados', 'Días de la baja', 'Suma contra el TOTAL GENERAL', 'Altas, bajas y sin provisión'],
       output: 'Saldo vac MM-AAAA.xlsx, con un renglón por legajo y una hoja de notas.',
@@ -187,9 +187,9 @@ export const GUIDE_CLIENTS = {
       'Si te dice que no cierra con el TOTAL GENERAL, no busques el error en la app: el archivo llegó cortado o editado. Bajalo otra vez de Axton.',
     ],
     limits: [
-      'No recalcula nada: el saldo es la cantidad del concepto de provisión y la provisión es su importe, tal como los informa Axton.',
-      'La columna 3553_Vacaciones va siempre en cero, también en las bajas. Los días de la baja están en Vac_Proporcionales_(Baja).',
-      'Sin la columna 800172 en Liquidaciones no arma el archivo. La 503310 puede faltar en un mes sin bajas: toma los días en cero y lo avisa. Si hubo bajas, frena.',
+      'El saldo es la cantidad del concepto de provisión y la provisión es su importe, tal como los informa Axton. El saldo no descuenta los días gozados.',
+      'La columna 3553_Vacaciones lleva importe sólo para quien gozó días en el mes: es el 898850, la provisión de los días que le quedan, y no lo que se le pagó. En las bajas va en cero.',
+      'Sin la columna 800172 en Liquidaciones no arma el archivo. La 503310 puede faltar en un mes sin bajas: toma los días en cero y lo avisa. Si hubo bajas, frena. También frena si alguien gozó días en el mes y no vino la 2250.',
       'El mes sale del texto de la liquidación y no del período que elegiste. Si el reporte mezcla dos meses, no arma el archivo.',
     ],
   },

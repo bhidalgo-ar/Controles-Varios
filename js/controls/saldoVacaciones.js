@@ -16,8 +16,10 @@
 //     gozadas (503310), o 0 si el legajo no lo tiene. Si el concepto vino en más
 //     de una columna (una por año), se suman; si en el mes no hubo bajas y la
 //     columna no vino, va en 0 para todos y se avisa.
-//   · 3553_Vacaciones = 0 siempre: si el empleado es baja va en 0 (lo pidió
-//     quien usa el reporte), y sólo las bajas traen 503310.
+//   · 3553_Vacaciones = sólo para quien gozó días en el mes: el importe del
+//     898850, que es la provisión de los días que le quedan. Ese concepto no viene
+//     en Liquidaciones: se calcula como 800172 − 2250 (D-242). Los demás van en 0,
+//     y las bajas también (lo pidió quien usa el reporte).
 //   · VAC_A_DIC = "Dias" y Vac_Liq_en_el_MES = "Gozados", del reporte de
 //     Vacaciones.
 //
@@ -29,9 +31,9 @@
 // **`null` no es `0`.** Un dato que no existe en ninguna de las dos fuentes (el
 // alta, los días y el saldo de un legajo que sólo está en Liquidaciones) sale
 // VACÍO en el Excel y se explica en Observaciones. Lo único que sale en 0 es lo
-// que el pedido define así: las dos columnas de la baja de un legajo sin 503310.
+// que el pedido define así: los días de la baja sin 503310 y la 3553 sin 2250.
 //
-// **Los códigos de concepto son semilla** (D-035/D-039): 800172 y 503310 viven
+// **Los códigos de concepto son semilla** (D-035/D-039): 800172, 2250 y 503310 viven
 // sólo en `DEFAULT_SALDO_VAC_CONFIG`, se buscan como prefijo del encabezado y
 // `mapping.saldoVacacionesConfig` los pisa si algún día se guarda una
 // configuración del cliente. Todavía no hay pantalla para editarlos (no es un
@@ -52,6 +54,8 @@ import { periodoDeLiquidacion } from '../parsers/saldoVacacionesParser.js';
 export const DEFAULT_SALDO_VAC_CONFIG = {
   /** Provisión de vacaciones: su cantidad es el saldo y su importe la provisión del mes. */
   codigoProvision: '800172',
+  /** Vacaciones gozadas en el mes: quién las tuvo y cuánto se resta de la provisión para la 3553_Vacaciones. */
+  codigoGozadas: '2250',
   /** Vacaciones no gozadas (la baja): días proporcionales e importe. */
   codigoBaja: '503310',
 };
@@ -98,6 +102,7 @@ function resolveConfig(cfgIn) {
   const cfg = cfgIn || {};
   return {
     codigoProvision: String(cfg.codigoProvision ?? DEFAULT_SALDO_VAC_CONFIG.codigoProvision).trim(),
+    codigoGozadas:   String(cfg.codigoGozadas   ?? DEFAULT_SALDO_VAC_CONFIG.codigoGozadas).trim(),
     codigoBaja:      String(cfg.codigoBaja      ?? DEFAULT_SALDO_VAC_CONFIG.codigoBaja).trim(),
   };
 }
@@ -171,6 +176,7 @@ function armarSaldoVacaciones(vacRows, mapping) {
   // ── Los conceptos, por código ──────────────────────────────────────────────
   const cfg = resolveConfig(mapping.saldoVacacionesConfig);
   const colsProv = buscarConceptos(liqMeta.conceptos, cfg.codigoProvision);
+  const colsGoz = buscarConceptos(liqMeta.conceptos, cfg.codigoGozadas);
   const colsBaja = buscarConceptos(liqMeta.conceptos, cfg.codigoBaja);
   // Un mes sin bajas puede venir sin la columna 503310: es un resultado válido y se avisa. Si el archivo
   // trae una liquidación de bajas y la columna no está, falta un dato: ahí se corta.
@@ -192,12 +198,14 @@ function armarSaldoVacaciones(vacRows, mapping) {
     legajo: r.legajo, nombre: r.nombre, liquidacion: r.liquidacion,
     provCant: sumarConDato(colsProv.map(h => toNum(r.valores?.[h]?.cant))),
     provImp:  sumarConDato(colsProv.map(h => toNum(r.valores?.[h]?.imp))),
+    gozCant:  sumarConDato(colsGoz.map(h => toNum(r.valores?.[h]?.cant))),
+    gozImp:   sumarConDato(colsGoz.map(h => toNum(r.valores?.[h]?.imp))),
     bajaCant: sumarConDato(colsBaja.map(h => toNum(r.valores?.[h]?.cant))),
     bajaImp:  sumarConDato(colsBaja.map(h => toNum(r.valores?.[h]?.imp))),
   }));
 
   // ── El archivo se leyó completo: la suma cierra con el TOTAL GENERAL ───────
-  validarContraTotalGeneral(liq, liqMeta.totales, { colsProv, colsBaja });
+  validarContraTotalGeneral(liq, liqMeta.totales, { colsProv, colsGoz, colsBaja });
 
   // ── El período sale del texto de la liquidación ────────────────────────────
   const periodos = new Map();
@@ -230,7 +238,7 @@ function armarSaldoVacaciones(vacRows, mapping) {
       + 'los días de la baja van en 0 para todos. Si hubo alguna, revisá el archivo antes de mandarlo.'
     );
   }
-  for (const [codigo, cols] of [[cfg.codigoProvision, colsProv], [cfg.codigoBaja, colsBaja]]) {
+  for (const [codigo, cols] of [[cfg.codigoProvision, colsProv], [cfg.codigoGozadas, colsGoz], [cfg.codigoBaja, colsBaja]]) {
     if (cols.length > 1) {
       avisosGenerales.push(`El concepto ${codigo} vino en ${cols.length} columnas (${cols.map(c => `"${c}"`).join(', ')}): se sumaron.`);
     }
@@ -289,6 +297,29 @@ function armarSaldoVacaciones(vacRows, mapping) {
     );
   }
 
+  // Los días del mes según Vacaciones tienen que ser los que se liquidaron: de ahí sale la 3553.
+  const gozadosDelMes = (clave) => (gocesPorLegajo.get(clave) || [])
+    .reduce((s, g) => s + (g.goce.periodo === period ? g.goce.dias : 0), 0);
+  if (!colsGoz.length) {
+    const conGoce = [...gocesPorLegajo.keys()].filter(k => gozadosDelMes(k) > 0);
+    if (conGoce.length) {
+      throw new ErrorDeNegocio(
+        `Vacaciones trae días gozados en ${mesTxt}-${anioTxt} (${conGoce.length} legajo${conGoce.length === 1 ? '' : 's'}: ${conGoce.slice(0, 5).join(', ')}${conGoce.length > 5 ? '…' : ''}) `
+        + `y Liquidaciones no trae ninguna columna de concepto que empiece con "${cfg.codigoGozadas}". `
+        + 'Sin ella no se puede armar la 3553_Vacaciones: bajá Liquidaciones de nuevo con ese concepto.'
+      );
+    }
+  }
+  const gozadasDistintas = [...new Set([...gocesPorLegajo.keys(), ...liqPorLegajo.keys()])]
+    .map(k => ({ k, vac: gozadosDelMes(k), liq: sumColumn(liqPorLegajo.get(k) || null, 'gozCant') ?? 0 }))
+    .filter(x => Math.abs(x.vac - x.liq) > TOL_TOTAL + EPS_FLOAT);
+  if (gozadasDistintas.length) {
+    avisosGenerales.push(
+      `Días gozados del mes distintos en los dos archivos: ${gozadasDistintas.map(x => `${x.k} (${fmtNum(x.vac)} en Vacaciones, ${fmtNum(x.liq)} en el ${cfg.codigoGozadas})`).join(' · ')}. `
+      + 'La 3553_Vacaciones sale con los de Liquidaciones.'
+    );
+  }
+
   // Universo: la unión de los dos archivos, en orden ascendente por legajo.
   const numerico = (k) => (/^\d+$/.test(k) ? Number(k) : null);
   const claves = [...new Set([...vacPorLegajo.keys(), ...gocesPorLegajo.keys(), ...liqPorLegajo.keys()])].sort((a, b) => {
@@ -310,6 +341,8 @@ function armarSaldoVacaciones(vacRows, mapping) {
     // Sumadas con el helper compartido; `null` = ninguna liquidación trajo dato.
     const provCant = sumColumn(grupoLiq, 'provCant');
     const provImp  = sumColumn(grupoLiq, 'provImp');
+    const gozCant  = round2Opt(sumColumn(grupoLiq, 'gozCant'));
+    const gozImp   = round2Opt(sumColumn(grupoLiq, 'gozImp'));
     const bajaCant = sumColumn(grupoLiq, 'bajaCant');
     const bajaImp  = sumColumn(grupoLiq, 'bajaImp');
 
@@ -322,12 +355,21 @@ function armarSaldoVacaciones(vacRows, mapping) {
     };
     const ingreso = v ? fecha(v.ingreso, 'Ingreso') : null;
     const egreso  = v ? fecha(v.egreso, 'Egreso') : null;
-    const problema = problemas.get(clave) || null;
-
     const tieneProvision = provCant !== null || provImp !== null;
     const tieneBaja = bajaCant !== null || bajaImp !== null;
     const esAlta = !!ingreso && ingreso.slice(0, 7) === period;
-    const esBaja = tieneBaja || (!v && !problema) || !!egreso;
+    const esBaja = tieneBaja || (!v && !problemas.has(clave)) || !!egreso;
+
+    // Lo que queda de provisión después de lo gozado: es el 898850. Si falta un importe, o da negativo porque
+    // el 800172 no traía los días antes de descontarlos, no se inventa.
+    const gozo = !!gozCant || !!gozImp;
+    const sePuedeRestar = provImp !== null && gozImp > 0 && round2(provImp - gozImp) >= 0;
+    if (gozo && !esBaja && !sePuedeRestar) {
+      const importe = (n) => (n === null ? 'sin importe' : fmtNum(n));
+      problemas.set(clave, [problemas.get(clave), `gozó ${fmtNum(gozCant ?? 0)} días (${cfg.codigoGozadas}: ${importe(gozImp)}; `
+        + `${cfg.codigoProvision}: ${importe(provImp)}) y no se puede calcular su 3553_Vacaciones`].filter(Boolean).join('; '));
+    }
+    const problema = problemas.get(clave) || null;
 
     const obs = [];
     if (problema) obs.push(`Error: ${problema}. Completar a mano.`);
@@ -341,6 +383,10 @@ function armarSaldoVacaciones(vacRows, mapping) {
         + (falta.length ? ` ${falta[0].charAt(0).toUpperCase()}${falta[0].slice(1)}${falta[1] ? `; ${falta[1]}` : ''}.` : ''));
     } else if (!tieneProvision) {
       obs.push('Sin provisión en Liquidaciones.');
+    }
+
+    if (esBaja && gozo) {
+      obs.push(`Gozó ${fmtNum(gozCant ?? 0)} días (${cfg.codigoGozadas}): la 3553_Vacaciones va en 0 por ser baja.`);
     }
 
     const legajo = numerico(clave) !== null ? numerico(clave) : clave;
@@ -359,7 +405,10 @@ function armarSaldoVacaciones(vacRows, mapping) {
       // Importe del 503310: no sale en el archivo (la 3553 de una baja va en 0,
       // pedido de Gaby 2026-10-01), pero alimenta el chequeo contra TOTAL GENERAL.
       importeNoGozadas: grupoLiq ? (tieneBaja ? round2Opt(bajaImp) : 0) : 0,
-      bajaImporte: 0,
+      bajaImporte: esBaja || !gozo ? 0 : (sePuedeRestar ? round2(provImp - gozImp) : null),
+      // Tal cual Liquidaciones, para el chequeo contra TOTAL GENERAL: no salen en el archivo.
+      diasGozadas: round2Opt(gozCant),
+      importeGozadas: round2Opt(gozImp),
       obs: obs.join(' ') || null,
     };
     filas.push(fila);
@@ -396,7 +445,7 @@ function armarSaldoVacaciones(vacRows, mapping) {
     sheetName: `Vac_Liq_${MESES[mes - 1]}_${anio}`,
     fileName: `Saldo vac ${mesTxt}-${anioTxt}.xlsx`,
     codigos: cfg,
-    conceptos: { provision: colsProv.join(' + '), baja: colsBaja.join(' + ') || null },
+    conceptos: { provision: colsProv.join(' + '), gozadas: colsGoz.join(' + ') || null, baja: colsBaja.join(' + ') || null },
     origen: { vacaciones: mapping.vacacionesFileName || null, liquidaciones: mapping.liquidacionesFileName || null },
     filas,
     conteos: {
@@ -410,8 +459,9 @@ function armarSaldoVacaciones(vacRows, mapping) {
     },
     totales: {
       provCant: sumaFilas('saldo'), provImp: sumaFilas('prov'),
+      gozCant: sumaFilas('diasGozadas'), gozImp: sumaFilas('importeGozadas'),
       bajaCant: sumaFilas('bajaDias'), bajaImp: sumaFilas('importeNoGozadas'),
-      general: totalGeneralDe(liqMeta.totales, { colsProv, colsBaja }),
+      general: totalGeneralDe(liqMeta.totales, { colsProv, colsGoz, colsBaja }),
       cierra: true,
     },
     avisos: { errores, altas, bajas, sinProvision, generales: avisosGenerales },
@@ -425,21 +475,22 @@ function round2Opt(n) {
 /** Lo que un TOTAL GENERAL dice de un concepto, sumando sus columnas. */
 const totalDe = (total, cols, campo) => cols.reduce((a, h) => a + (total?.[h]?.[campo] ?? 0), 0);
 
-function totalGeneralDe(totales, { colsProv, colsBaja }) {
+function totalGeneralDe(totales, { colsProv, colsGoz, colsBaja }) {
   const t = totales?.[0];
   return {
     provCant: totalDe(t, colsProv, 'cant'), provImp: totalDe(t, colsProv, 'imp'),
+    gozCant: totalDe(t, colsGoz, 'cant'), gozImp: totalDe(t, colsGoz, 'imp'),
     bajaCant: totalDe(t, colsBaja, 'cant'), bajaImp: totalDe(t, colsBaja, 'imp'),
   };
 }
 
 /**
  * La suma de las filas de Liquidaciones tiene que dar lo que dice el TOTAL
- * GENERAL del propio archivo, para los dos conceptos y en cantidad e importe.
+ * GENERAL del propio archivo, para los tres conceptos y en cantidad e importe.
  * Si no cierra, el archivo se leyó mal (o está editado) y cualquier número que
  * salga de ahí sería coherente y equivocado: se corta.
  */
-function validarContraTotalGeneral(liq, totales, { colsProv, colsBaja }) {
+function validarContraTotalGeneral(liq, totales, { colsProv, colsGoz, colsBaja }) {
   if (!totales?.length) {
     throw new ErrorDeNegocio(
       'El reporte de Liquidaciones no trae la fila "TOTAL GENERAL", así que no hay con qué comprobar que se leyó completo.'
@@ -448,6 +499,8 @@ function validarContraTotalGeneral(liq, totales, { colsProv, colsBaja }) {
   const campos = [
     { rotulo: 'cantidad', cols: colsProv, campo: 'cant', col: 'provCant' },
     { rotulo: 'importe',  cols: colsProv, campo: 'imp',  col: 'provImp' },
+    { rotulo: 'cantidad', cols: colsGoz,  campo: 'cant', col: 'gozCant' },
+    { rotulo: 'importe',  cols: colsGoz,  campo: 'imp',  col: 'gozImp' },
     { rotulo: 'cantidad', cols: colsBaja, campo: 'cant', col: 'bajaCant' },
     { rotulo: 'importe',  cols: colsBaja, campo: 'imp',  col: 'bajaImp' },
   ];
@@ -527,6 +580,7 @@ function agregarHojaNotas(wb, results) {
   const ns = wb.addWorksheet('Notas');
   ns.columns = [{ width: 32 }, { width: 90 }];
   const hP = results.conceptos.provision;
+  const hG = results.conceptos.gozadas || `${results.codigos.codigoGozadas} (no vino en el mes)`;
   const hB = results.conceptos.baja || `${results.codigos.codigoBaja} (no vino en el mes)`;
   const origen = [results.origen.vacaciones, results.origen.liquidaciones].filter(Boolean).join(' y ')
     || 'los dos archivos de Axton (Vacaciones y Liquidaciones)';
@@ -545,7 +599,8 @@ function agregarHojaNotas(wb, results) {
     ['VAC_A_DIC', 'Dias (primera columna Dias de Vacaciones) = días de vacaciones que corresponden en el año.'],
     ['Vac_Liq_en_el_MES', 'Gozados (Vacaciones).'],
     ['Vac_Proporcionales_(Baja)', `Cantidad del concepto ${hB} (Liquidaciones); 0 si el legajo no lo tiene.`],
-    ['3553_Vacaciones', `0. Si el empleado es baja, va en 0 aunque tenga ${hB}; los días de la baja van en Vac_Proporcionales_(Baja).`],
+    // Una corrida guardada antes de D-242 la llevaba en 0 para todos.
+    ['3553_Vacaciones', !results.codigos.codigoGozadas ? '0 para todos.' : `Sólo para quien gozó días en el mes: importe del 898850 (provisión de los días que le quedan), calculado como ${hP} menos ${hG} (Liquidaciones). 0 para los demás y para las bajas.`],
     ['Celdas vacías', 'Un dato que no existe en ninguna fuente queda vacío (no 0) y se explica en Observaciones.'],
     [],
     ['Pendientes:', null, true],
@@ -706,6 +761,11 @@ function renderResumenTab(panel, results) {
         detail: `${fmtNum(t.provCant)} contra ${fmtNum(g.provCant)}` },
       { ok: cierra(t.provImp, g.provImp), label: `${results.conceptos.provision} — importe contra TOTAL GENERAL`,
         detail: `${fmtNum(t.provImp)} contra ${fmtNum(g.provImp)}` },
+      // Una corrida guardada antes de D-242 no trae las gozadas.
+      ...(!results.conceptos.gozadas ? [] : [{ ok: cierra(t.gozCant, g.gozCant), label: `${results.conceptos.gozadas} — cantidad contra TOTAL GENERAL`,
+        detail: `${fmtNum(t.gozCant)} contra ${fmtNum(g.gozCant)}` },
+      { ok: cierra(t.gozImp, g.gozImp), label: `${results.conceptos.gozadas} — importe contra TOTAL GENERAL`,
+        detail: `${fmtNum(t.gozImp)} contra ${fmtNum(g.gozImp)}` }]),
       ...(!hayColumnaDeBaja ? [] : [{ ok: cierra(t.bajaCant, g.bajaCant), label: `${results.conceptos.baja} — cantidad contra TOTAL GENERAL`,
         detail: `${fmtNum(t.bajaCant)} contra ${fmtNum(g.bajaCant)}` },
       { ok: cierra(t.bajaImp, g.bajaImp), label: `${results.conceptos.baja} — importe contra TOTAL GENERAL`,
@@ -726,8 +786,8 @@ function renderPlanillaTab(panel, results) {
     { key: 'prov', label: 'Prov_vac', sub: `importe ${results.codigos.codigoProvision}`, band: 'Provisión', num: true, close: true },
     { key: 'dias', label: 'VAC_A_DIC', sub: 'Dias (Vacaciones)', band: 'Días', num: true },
     { key: 'gozados', label: 'Vac_Liq_en_el_MES', sub: 'Gozados (Vacaciones)', band: 'Días', num: true, close: true },
-    { key: 'bajaDias', label: 'Vac_Proporcionales_(Baja)', sub: `cantidad ${results.codigos.codigoBaja}`, band: 'Baja', num: true },
-    { key: 'bajaImporte', label: '3553_Vacaciones', sub: '0 en las bajas', band: 'Baja', num: true, close: true },
+    { key: 'bajaDias', label: 'Vac_Proporcionales_(Baja)', sub: `cantidad ${results.codigos.codigoBaja}`, band: 'Baja', num: true, close: true },
+    { key: 'bajaImporte', label: '3553_Vacaciones', sub: results.codigos.codigoGozadas ? '898850 de quien gozó días' : '0 en las bajas', band: 'Gozadas', num: true, close: true },
     { key: 'obs', label: 'Observaciones', band: 'Observaciones', cell: f => esc(f.obs ?? '') },
   ];
 
