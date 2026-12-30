@@ -6810,3 +6810,11 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 - **La regla:** se muestran conceptos e importes, no frases. La explicación va detrás del «?», al lado del nombre del control, y se abre al pasar el mouse. El texto que queda es corto y profesional.
 - **Lo que no se esconde:** un dato que falta, un error y lo que la persona tiene que hacer.
 - **Dónde está aplicada:** en «Controles», el encabezado de todos los controles y los casos de Variación de netos. Los textos de los casos de los demás controles esperan que Guille valide la regla.
+
+## D-232 — Lo que sube y lo que baja se distinguen con celeste y ocre, no con verde y rojo
+
+**Fecha:** 29/12/2026 · **Pidió y eligió:** Guille, con las dos versiones a la vista. Vale para Variación de netos.
+
+- **Por qué no verde y rojo:** en la app el verde es «dio bien» y el rojo «hay que mirarlo». Un bono nuevo en verde se leería como aprobado, y es justo lo que hay que controlar.
+- **Dónde va:** en los conceptos del resumen, en la columna Diferencia de la cuenta y en la variación del neto. El signo queda siempre, para que no dependa del color.
+- **De dónde salen:** `--sube` y `--baja` en `css/tokens.css`.

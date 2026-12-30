@@ -26,7 +26,7 @@
 - Poco texto en pantalla: regla provisoria de Guille, a validar (D-231). Falta llevarla a los textos de los demás controles.
 - Nombre, convenio, categoría, cargo y antigüedad al lado del legajo (D-230). Falta ver una bajada real de Meta4 con esos datos.
 - Pregunta para Guille: si las horas extras que alguien cobra todos los meses van en Variables. Cambiaría a quién se marca.
-- Detalle: D-222, D-223, D-226, D-228, D-230 y D-231.
+- Detalle: D-222, D-223, D-226, D-228, D-230, D-231 y D-232.
 
 ## El Detalle por etapa (28/12) — hecho y probado con datos inventados; falta que Guille lo use con una corrida real
 - Qué es: los controles separados en pre nómina, nómina y post nómina, y cada uno en un renglón (D-219). No cambia ningún cálculo.
