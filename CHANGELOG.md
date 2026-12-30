@@ -7,6 +7,11 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(ui): los botones de elegir recuperan su estilo — 2026-12-30
+
+- **«Todos», «Ninguno», los años, el filtro de clientes y las columnas sugeridas** salían como botones del navegador desde la pantalla única de
+  resultados (#378), que borró la regla que compartían siete pantallas. Un test frena que vuelva a pasar.
+
 ### feat(ui): buscar un control por nombre y ver el legajo en los otros controles — 2026-12-30
 
 Ningún control cambia lo que marca (D-238).
