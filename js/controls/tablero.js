@@ -25,6 +25,8 @@ const VARIACION = (results) => ({ key: 'variacion', label: contraMesAnterior('Va
 /**
  * Qué columnas de cada control van en la fila: lo que debería ser, lo que está y la diferencia. `bandas`: la misma terna para
  * varios conceptos (jubilación, ley, obra social); en la fila va la suma y la cuenta se abre al tocar el legajo.
+ * `junto`: las de la tabla con todos los renglones de un mismo legajo, si no son las de la fila (`juntarFilas`).
+ * `porLegajo`: un legajo es una sola fila, con todos sus renglones adentro (`partes`), y se responde una vez (D-244).
  * `incompleto`: a cuál de los dos totales le falta lo que no se pudo leer (`results.totalSin`); si no se dice, al segundo.
  */
 export const VER = {
@@ -46,8 +48,8 @@ export const VER = {
   m4p_siradig: { cols: ['arca', 'meta4', 'dif'] },
   m4p_ganancias: { cols: ['liquidado', 'tomado', 'dif'] },
   m4p_ganancias_impuesto: { cols: ['corresponde', 'sistema', 'dif'] },
-  m4p_ganancias_variaciones: { cols: ['anterior', 'actual', 'variacion'] },
-  m4p_aumento_sin_retro: { cols: ['valorAnterior', 'valorNuevo', 'estimada'] },
+  m4p_ganancias_variaciones: { cols: ['anterior', 'actual', 'variacion'], junto: ['anterior', 'actual', 'dif', 'variacion', 'promedio'], porLegajo: true },
+  m4p_aumento_sin_retro: { cols: ['valorAnterior', 'valorNuevo', 'estimada'], junto: ['vigencia', 'valorAnterior', 'valorNuevo', 'estimada'] },
   m4p_concepto_falta: { cols: ['ultimo', 'faltaA'] },
   m4p_sobregiros: { cols: ['sobregiros', 'recuperos', 'saldo'] },
   m4p_bancarios: { cols: ['forma', 'banco', 'cbu'] },
@@ -75,6 +77,7 @@ export const GRUPOS = { caso: 'Para resolver', bien: 'Dieron bien', aviso: 'Avis
  * @param {object[]} o.items  lo que el modo revisión tiene para este control (`colaDeRevision`): manda qué hay que responder
  * @returns {{ columnas: {label:string, num:boolean}[], filas: object[], P: object|null, dudosos: number, faltan: number }}
  *   cada fila: `{ n, grupo, quien, persona, datos, que, detalle, hacer, tipo, conceptos, celdas, claves, peso, fila, casos, cuenta, resumen }`.
+ *   `partes`: sus renglones, en los controles que van por legajo (`VER.porLegajo`): la fila los junta y `claves` son las de todos.
  *   `datos`: convenio, categoría, cargo y antigüedad, lo que haya. `resumen`: en la Variación de netos, lo que devuelve `resumenDeRecibo`.
  *   `cuenta`: la de uno que dio bien, `{ columnas, filas }`, si el control la guarda aparte (`miradas`).
  *   `faltan`: cuántas dieron bien y el control no guardó una por una. `dudosos`: cuántas miró y sólo tienen un aviso, o no se pudieron comparar.
@@ -106,6 +109,32 @@ export function cuentaMirada(renglones, columnas) {
   const cuenta = renglones.map(xs => xs.map(v => (typeof v === 'number' ? formatAmount(v) : fechasLlanas(v))));
   const van = columnas.map((_, i) => i).filter(i => cuenta.some(xs => xs[i]));
   return { columnas: van.map(i => columnas[i]), filas: cuenta.map(xs => van.map(i => xs[i])) };
+}
+
+/**
+ * Varios renglones de un mismo legajo en una sola tabla: uno por concepto, y lo que dicen todos, dicho una vez (D-238).
+ * @param {string} controlId
+ * @param {{ columnas: {label:string, num:boolean}[], P: object|null }} datos  lo que devolvió `filasDelControl`
+ * @param {object[]} xs  las filas del legajo
+ * @param {object} [o]
+ * @param {string[]} [o.causas]  las del legajo entero: van arriba, y no una por renglón
+ * @param {string} [o.period]  el mes controlado
+ * @param {object} [o.detalle]  `results.detalle` de ese legajo: suma los renglones que no se marcaron y pone el mes en los títulos
+ * @returns {{ comun: string[], columnas: {label:string, num:boolean}[], filas: { bien:boolean, celdas:string[] }[] }}
+ */
+export function juntarFilas(controlId, { columnas, P }, xs, { causas, detalle, period } = {}) {
+  const suyos = new Set(xs.flatMap(x => x.conceptos)), otros = (detalle?.renglones || []).filter(r => !suyos.has(r.renglon) && (r.anterior || r.actual)).map(f => ({ grupo: 'bien', conceptos: [f.renglon], fila: { f } }));
+  const mes = detalle?.renglones.every(r => r.mesRef === detalle.mesRef) ? { anterior: periodToLabel(detalle.mesRef), actual: periodToLabel(period), variacion: 'Variación' } : {};
+  const dice = (x) => [x.que, x.detalle].filter(Boolean).join('. '), igual = (f) => xs.every(x => f(x) === f(xs[0]));
+  const propias = P && VER[controlId]?.junto?.map(k => P.cols.find(c => c.key === k)).filter(Boolean);
+  const cols = [
+    { label: controlId === 'm4p_ganancias_variaciones' ? 'Renglón de Ganancias' : 'Concepto', num: false, de: x => x.conceptos.join(', ') },
+    ...(igual(dice) || causas ? [] : [{ label: 'Qué pasó', num: false, de: dice }]),
+    ...(propias?.length ? propias.map(c => ({ label: mes[c.key] || (c.key === 'promedio' ? 'Promedio de los meses anteriores' : c.label), num: !!c.num, de: x => { const t = P.texto(c, x.fila.f); return t === '—' ? '' : t; } }))
+      : columnas.map((c, i) => ({ ...c, de: x => x.celdas[i] }))),
+  ].filter(c => xs.some(c.de));
+  return { comun: [...(causas || (igual(dice) ? [dice(xs[0])] : [])), !causas && igual(x => x.hacer) && xs[0].hacer].filter(Boolean), columnas: cols.map(({ label, num }) => ({ label, num })),
+    filas: [...xs, ...otros].map(x => ({ bien: x.grupo === 'bien', celdas: cols.map(c => c.de(x)) })) };
 }
 
 /** `null` si es una corrida vieja que no guardó lo que hace falta: entonces sale lo que diga el modo revisión. */
@@ -141,9 +170,9 @@ function leerPaquete(controlId, results, respondibles) {
     // Sin una diferencia que ordene, manda el importe de la última columna.
     const ultima = columnas[columnas.length - 1];
     if (!fila.peso && ultima?.num && ultima.label !== 'Diferencia' && !deNetos) fila.peso = Math.abs(toNum(fila.celdas[columnas.length - 1]) || 0);
-    // El porcentaje ya tiene su columna: en la fila va sólo la causa que propone el control.
-    const causa = controlId === 'm4p_ganancias_variaciones' && fila.grupo === 'caso' && /Puede ser porque (.+?)\. Confirmalo/.exec(fila.detalle)?.[1];
-    if (causa) Object.assign(fila, { que: '', detalle: `Causa posible: ${causa}` });
+    // El porcentaje ya tiene su columna: en la fila van sólo las causas que propone el control, que están enteras en su texto.
+    const causa = controlId === 'm4p_ganancias_variaciones' && fila.grupo === 'caso' && /Puede ser porque (.+?)\.?(?: Confirmalo en el recibo\.)?$/.exec(f.obs || '')?.[1];
+    if (causa) Object.assign(fila, { que: '', detalle: `Causa posible: ${causa}`, hacer: results.detalle ? '' : 'Confirmala en el recibo.', causa });
     if (recibo) {
       const resumen = resumenDeRecibo(f, recibo), dif = recibo.neto.dif;
       Object.assign(fila, { que: '', tipo: f.baja ? 'Egreso' : !f.netoAnt ? 'Sin neto el mes anterior' : dif > 0 ? 'Cobró más' : dif < 0 ? 'Cobró menos' : 'Cobró lo mismo', hacer: '',
@@ -159,7 +188,42 @@ function leerPaquete(controlId, results, respondibles) {
     }
     return fila;
   });
-  return { columnas, filas, P };
+  return VER[controlId].porLegajo ? unaPorLegajo(filas, P, results) : { columnas, filas, P };
+}
+
+/**
+ * Las causas que propone «Ganancias: contra los meses anteriores», de la que más explica a la que menos: la primera de un legajo es
+ * la categoría de su problema. Que haya dos liquidaciones, o que se movió el bruto, no dice por qué: va después de lo concreto.
+ */
+const CAUSAS = [[/baja$/, 'Mes de la baja'], [/^ingresó/, 'Ingresó hace poco'], [/^cambió el concepto/, 'Cambió un concepto'], [/cargas de familia/, 'Cambiaron las cargas de familia'], [/F\.572/, 'Cambió el F.572'],
+  [/aguinaldo/, 'Aguinaldo'], [/SAC presunto/, 'Cambió el SAC presunto'], [/tabla de ARCA/, 'Cambió la tabla de ARCA'], [/^este mes suma/, 'Distinta cantidad de liquidaciones'], [/imputado/, 'Algo imputado a otro mes'], [/^el bruto cambió/, 'Cambió el bruto']];
+const lugarDe = (causa) => { const n = CAUSAS.findIndex(([re]) => re.test(causa)); return n < 0 ? CAUSAS.length : n; };
+export const SIN_CAUSA = 'Sin causa a la vista';
+const RETENIDO = 'Impuesto retenido';
+
+/** Una fila por legajo, con lo que se le retuvo en los dos meses: es lo que llega al recibo. Un renglón sin causa no se tapa con la de otro. */
+function unaPorLegajo(filas, P, results) {
+  const columnas = ['Retenido el último mes con dato', 'Retenido este mes', 'Diferencia'].map(label => ({ label, num: true }));
+  const conRetenido = (x, partes) => {
+    const { f } = x.fila, dos = f.cuenta?.find(c => c[0] === RETENIDO);
+    const r = dos ? { anterior: dos[1], actual: dos[3] } : results.detalle?.[f.legajo]?.renglones.find(y => y.renglon === RETENIDO) || partes.map(y => y.fila.f).find(y => y.renglon === RETENIDO);
+    const dif = r ? Math.round((r.actual - r.anterior) * 100) / 100 : null;
+    return { ...x, celdas: r ? [formatAmount(r.anterior), formatAmount(r.actual), `${dif > 0 ? '+' : ''}${formatAmount(dif)}`] : ['', '', ''], dif, peso: Math.abs(dif ?? 0) };
+  };
+  const por = new Map();
+  for (const x of filas) if (x.grupo === 'caso') por.set(x.quien, [...(por.get(x.quien) || []), x]);
+  const casos = [...por.values()].map(xs => {
+    const partes = xs.sort((a, b) => a.fila.i - b.fila.i), sueltas = partes.filter(x => !x.causa).flatMap(x => x.conceptos), sin = sueltas.length;
+    // El concepto de un aporte no es una causa: el aporte subió porque subió el bruto. Queda sólo si no hay otra.
+    const todas = partes.flatMap(x => (x.causa?.split('; o porque ') || []).map(t => ({ t, menor: /^cambió el concepto/.test(t) && x.fila.f.renglon !== 'Bruto gravado' })));
+    const propias = todas.some(y => !y.menor) ? todas.filter(y => !y.menor) : todas;
+    const causas = [...new Set(propias.map(y => y.t))].sort((a, b) => lugarDe(a) - lugarDe(b)), [causa] = causas;
+    return conRetenido({ ...partes[0], partes, conceptos: partes.flatMap(x => x.conceptos), claves: [...new Set(partes.flatMap(x => x.claves))], hacer: '', causa: undefined,
+      causas: [...causas.map((t, i) => `${i ? 'También puede ser porque' : 'Causa posible:'} ${t}`), ...(sin ? [`${SIN_CAUSA}: ${sueltas.join(', ')}`] : [])],
+      que: causa ? '' : SIN_CAUSA, detalle: causa ? [`Causa posible: ${causa}`, sin && `${sin} ${sin === 1 ? 'renglón' : 'renglones'} sin causa a la vista`].filter(Boolean).join(' · ') : '',
+      tipo: sin ? SIN_CAUSA : CAUSAS[lugarDe(causa)]?.[1] || 'Otra causa' }, partes);
+  });
+  return { columnas, filas: [...casos, ...filas.filter(x => x.grupo !== 'caso').map(x => conRetenido(x, []))].sort((a, b) => b.peso - a.peso), P };
 }
 
 /** Los controles que no son del paquete: cada caso de los motivos es una fila; los que dieron bien, los que quedan de la nómina. */

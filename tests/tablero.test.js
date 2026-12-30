@@ -10,7 +10,7 @@ globalThis.document = { addEventListener: () => {} };
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
 
 const { CONTROL_REGISTRY } = await import('./js/controls/registry.js');
-const { VER, columnasDelPaquete, filasDelControl, totalesDelControl, elegirFilas, filasDelLegajo, respuestasDeFilas, estaResuelta } = await import('./js/controls/tablero.js');
+const { VER, columnasDelPaquete, filasDelControl, totalesDelControl, elegirFilas, filasDelLegajo, juntarFilas, respuestasDeFilas, estaResuelta } = await import('./js/controls/tablero.js');
 const { colaDeRevision, conRespuestaDeFilas, conRespuestaDeFila, conDecision, conLoDeAntes, avance } = await import('./js/controls/decisiones.js');
 const { motivosDe } = await import('./js/controls/motivos.js');
 
@@ -150,6 +150,30 @@ const BANCO = { controlId: 'm4p_acreditacion', sistema: 'axton', period: '2026-1
   assert('no toca lo respondido en otro control', conRespuestaDeFilas([{ controlId: 'otro', claves: casos[0].claves, opcion: 'bien', nota: '' }], id, [casos[0].claves], 'corregir').find(x => x.controlId === 'otro').opcion === 'bien');
   const repetida = conRespuestaDeFilas([], id, [casos[0].claves, casos[0].claves], 'bien');
   assert('dos renglones iguales son una sola decisión', repetida.length === 1, repetida);
+}
+
+{ // Ganancias contra los meses anteriores: un legajo es una fila, con todos sus renglones adentro (D-238 y D-244)
+  const id = 'm4p_ganancias_variaciones', porque = (t) => `Subió. Puede ser porque ${t}. Confirmalo en el recibo.`, dos = 'este mes suma 2 liquidaciones y 10/2026 suma 1';
+  const de = (legajo, renglon, anterior, actual, obs = porque(dos)) => ({ legajo, renglon, anterior, promedio: anterior, actual, dif: actual - anterior, variacion: (actual - anterior) / anterior, alerta: true, caso: renglon, obs });
+  const deGan = (filas, extra = {}) => {
+    const results = { controlId: id, period: '2026-11', filas, legajosAlerta: [...new Set(filas.map(f => f.legajo))], notas: [], conteos: { evaluados: 5 }, ...extra }, summary = { unit: 'legajo', unitsTotal: 5, unitsWithDiff: results.legajosAlerta.length };
+    const items = colaDeRevision([{ controlId: id, label: 'Ganancias', tier: 'warn', summary, motivos: motivosDe(id, results, summary) }]);
+    return filasDelControl({ controlId: id, label: 'Ganancias', results, summary, items });
+  };
+  const d = deGan([de('1', 'Bruto gravado', 100, 150, porque(`${dos}; o porque cambió el concepto 3120 Bono (+50,00)`)), de('1', 'Impuesto retenido', 10, 30, porque(`${dos}; o porque el bruto cambió +50 %`)),
+    de('2', 'Jubilación', 11, 16.5, porque('cambió el concepto 6005 Jubilación (+5,50); o porque el bruto cambió +50 %')), de('2', 'Cargas de familia', 5, 1, 'Bajó. No se encontró una causa en estos datos.')],
+    { columnasMiradas: ['Renglón', 'Último mes con dato', 'Promedio del año', 'Este mes', 'Variación'], miradas: [{ legajo: '3', dice: 'Ninguno cambió', cuenta: [['Impuesto retenido', 7, 7, 8, '+14 %']] }] });
+  const [uno, otro] = ['1', '2'].map(q => d.filas.find(x => x.quien === q));
+  assert('una fila por legajo, que responde por todos sus renglones', d.filas.length === 3 && uno.partes.length === 2 && uno.claves.length === 2, d.filas.map(x => x.quien));
+  assert('en la fila va lo retenido en los dos meses, y del que dio bien también', uno.celdas.join('|') === '10,00|30,00|+20,00' && d.filas.find(x => x.quien === '3').celdas.join('|') === '7,00|8,00|+1,00', d.filas.map(x => x.celdas));
+  assert('sin el renglón del impuesto no se inventa un cero', otro.celdas.join('') === '', otro.celdas);
+  assert('manda la causa concreta, no la cantidad de liquidaciones', uno.detalle === 'Causa posible: cambió el concepto 3120 Bono (+50,00)' && uno.tipo === 'Cambió un concepto', uno);
+  assert('un renglón sin causa no queda tapado por la de otro', otro.tipo === 'Sin causa a la vista' && /1 renglón sin causa/.test(otro.detalle) && otro.causas.at(-1) === 'Sin causa a la vista: Cargas de familia', otro);
+  assert('el concepto de un aporte no es la causa', otro.detalle.startsWith('Causa posible: el bruto cambió'), otro.detalle);
+  const detalle = { mesRef: '2026-10', renglones: [de('1', 'Bruto gravado', 100, 150), de('1', 'Obra social', 3, 3), de('1', 'Cuota sindical', 0, 0)].map(x => ({ ...x, mesRef: '2026-10' })) };
+  const j = juntarFilas(id, d, uno.partes, { causas: uno.causas, detalle, period: '2026-11' });
+  assert('adentro, un renglón por concepto, los marcados primero, y el mes en el título', j.filas.map(f => f.celdas[0]).join() === 'Bruto gravado,Impuesto retenido,Obra social' && j.columnas[1].label === 'Octubre 2026' && j.columnas[2].label === 'Noviembre 2026', j);
+  assert('las causas van arriba y no una por renglón', j.comun.length === 3 && !j.columnas.some(c => c.label === 'Qué pasó'), j);
 }
 
 console.log(`\n${ok} ✓  ${fail} ✗`);

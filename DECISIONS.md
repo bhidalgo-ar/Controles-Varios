@@ -6903,6 +6903,7 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 - **El legajo se busca con la clave del cliente** (D-038). Si los dos controles dicen la empresa, tiene que ser la misma; si uno no la dice, se muestran los dos.
 - **SIRADIG guarda lo declarado de cada uno** (`declarado` en su resultado). Guardaba sólo las diferencias, y del que coincidía no se podía leer nada.
 - **Sin el ZIP del F.572 lo dice en el caso:** esa declaración no viene en el paquete.
+- **Varios renglones del mismo legajo van en una tabla,** con el legajo en el título y la causa una vez si es la misma (30/12, Guille: «no dice de quién es ni tiene lógica»). Qué columnas lleva está en `junto` de `VER`; si no, las de la lista del control. El detalle del cálculo queda en el control.
 - **El buscador mira el nombre y el tema,** porque ningún control dice «IG» en su nombre. Al escribir busca en todas las etapas.
 
 ## D-239 — Saldo de vacaciones de COTY: el detalle de los días gozados no es un legajo repetido
@@ -6954,3 +6955,16 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 - **«Archivo de origen» es opcional al leer,** así una estándar anterior sigue sirviendo. Con la misma hoja en dos archivos, si falta se avisa.
 - **La versión reemplazada se declara, no se deduce.** Una V2 puede reemplazar a la V1 (Finadiet) o sumarse. Va en «Control de origen» con el archivo y el motivo, sin hoja ni columna, y siempre sale como aviso: lo decidió Claude y lo confirma una persona.
 - **Conocido:** una frase sin números en una columna de comentarios no se ve. Los pedidos por mail, PDF o Word siguen afuera, y el paquete de Axton todavía no lee la estándar.
+
+## D-244 — Ganancias contra los meses anteriores: el caso es el empleado, no el renglón
+
+**Fecha:** 30/12/2026 · **Pidió:** Guille: «no me muestres 63 problemas, tenés que agrupar por empleado o darme la opción de agrupar por empleado o por categoría de problema» y «tenés que darme toda la info para poder decidir».
+
+- **Una fila por legajo.** Un solo hecho (un bono, una segunda liquidación) mueve cinco o seis renglones a la vez, y cada uno era un caso. Con Piano 11/2026 pasa de 63 a 16, la misma cantidad de legajos que ya contaba el semáforo. A quién se marca no cambia.
+- **Una respuesta por legajo,** que se guarda en cada renglón: así siguen valiendo las respuestas que ya estaban, y lo que se responde en la lista y en la planilla es lo mismo. Si quedaron algunos sin responder, la fila lo dice.
+- **El problema del grupo es la causa más concreta** que propone el control: primero un concepto, el F.572 o las cargas de familia, y al final la cantidad de liquidaciones. Una segunda liquidación con impuesto en cero no explica nada, y tapaba a la que sí. Las demás causas se leen adentro.
+- **El control guarda `detalle` de los legajos marcados** (`gananciasVariaciones.js`): renglones, liquidaciones de los dos meses y conceptos del bruto. Se guarda porque el paquete no queda en la corrida. Una corrida anterior no lo trae y la pantalla pide volver a ejecutarla.
+- **Verificado con el paquete real:** en los 16 legajos, las liquidaciones suman lo mismo que los renglones de bruto y de impuesto retenido, y los conceptos explican la diferencia del bruto.
+- **«Por legajo» en la planilla es una vista** (`VISTAS` de `formaDeVer.js`) y vale para todos los controles del paquete. El selector «Se responde» se quitó de la planilla y de Clientes; a quien tenía «legajo por legajo» le abre esa vista.
+- **Los demás controles siguen con un caso por renglón.** En Novedades, por ejemplo, cada concepto se corrige aparte. Llevarlo a otro control es sumar `porLegajo` en `VER`, y lo decide Guille.
+

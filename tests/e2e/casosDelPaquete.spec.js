@@ -37,7 +37,8 @@ test('se responde la categoría de una vez, uno puede quedar distinto, y el modo
   const f = ficha(page), revision = f.locator('.casos__revision');
   await revision.locator('select').selectOption('bien');
   await expect(revision.getByRole('status')).toContainText('12 de 12 con respuesta');
-  await revision.getByRole('button', { name: 'Legajo por legajo' }).click();
+  await f.getByRole('button', { name: 'Por legajo' }).click();
+  await expect(f.locator('.casos__tabla .casos__legajo')).toHaveCount(12);
   await f.getByLabel('Respuesta de 101').selectOption('preguntar');
   await expect(f.getByLabel('Respuesta de 101')).toHaveValue('preguntar');
   await expect(f.getByLabel('Respuesta de 102')).toHaveValue('bien');
@@ -55,7 +56,7 @@ test('arranca con la vista del cliente, cada uno la cambia para sí y puede volv
   await guardarCorridaConAvisos(page, { controles: ['m4p_dotacion'], altas: 12 });
   await page.evaluate(async () => {
     const db = await import('/js/db.js'), c = await db.getClientByCode('BANFIELD');
-    await db.updateClient(c.id, { vistaResultados: { vista: 'cuadro', respondo: 'categoria', rojoPct: 80 } });
+    await db.updateClient(c.id, { vistaResultados: { vista: 'cuadro', rojoPct: 80 } });
   });
   await abrir(page);
   const f = ficha(page), marcada = f.locator('[data-vista][aria-pressed="true"]');

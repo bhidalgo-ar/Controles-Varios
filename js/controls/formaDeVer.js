@@ -1,20 +1,19 @@
-// formaDeVer.js — Cómo se ven los resultados de un control del paquete: la vista, cómo se responde y cuándo va en rojo (D-221).
+// formaDeVer.js — Cómo se ven los resultados de un control del paquete: la vista y cuándo va en rojo (D-221).
 //
 // Dos niveles. Lo del cliente se edita en Administración, viaja en la configuración publicada y es con lo que arranca todo
 // el equipo. Lo de cada analista vive en su navegador, por cliente, y sólo le cambia la pantalla a esa persona. El límite del
 // rojo es siempre el del cliente: el mismo resultado no puede verse de distinto color según quién lo mire.
 
-export const VISTAS = { categoria: 'Por categoría', cuadro: 'Cuadro resumen', todo: 'Todo junto' };
-export const RESPONDO = { categoria: 'Por categoría', legajo: 'Legajo por legajo' };
+export const VISTAS = { categoria: 'Por categoría', legajo: 'Por legajo', cuadro: 'Cuadro resumen', todo: 'Todo junto' };
 const ROJO_PCT = 5;
-const DE_SIEMPRE = { vista: 'categoria', respondo: 'categoria', rojoPct: ROJO_PCT };
+const DE_SIEMPRE = { vista: 'categoria', rojoPct: ROJO_PCT };
 
 /** Completa y valida: lo que falta o no se reconoce vale lo de siempre. */
 export function normalizarForma(f) {
   const pct = Number(f?.rojoPct);
   return {
-    vista: VISTAS[f?.vista] ? f.vista : DE_SIEMPRE.vista,
-    respondo: RESPONDO[f?.respondo] ? f.respondo : DE_SIEMPRE.respondo,
+    // Antes «legajo por legajo» era un segundo selector, que sólo cambiaba cómo se respondía: ahora es una vista (D-244).
+    vista: f?.respondo === 'legajo' && (f.vista ?? 'categoria') === 'categoria' ? 'legajo' : VISTAS[f?.vista] ? f.vista : DE_SIEMPRE.vista,
     rojoPct: f?.rojoPct != null && f.rojoPct !== '' && pct >= 0 && pct <= 100 ? pct : DE_SIEMPRE.rojoPct,
   };
 }
@@ -31,6 +30,10 @@ function leer(code) {
 export function formaDeVer(client) {
   const base = normalizarForma(client?.vistaResultados);
   let propia = client?.code ? leer(client.code) : {};
+  if ('respondo' in propia) {
+    const { respondo, ...resto } = propia;
+    propia = respondo === 'legajo' && (resto.vista ?? base.vista) === 'categoria' ? { ...resto, vista: 'legajo' } : resto;
+  }
   const oyentes = new Set();
   const guardar = (nueva) => {
     propia = nueva;

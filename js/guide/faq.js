@@ -289,9 +289,9 @@ export const FAQ = [
     topic: 'results',
     question: '¿Cómo cambio la forma de ver las diferencias?',
     answer: [
-      'En los controles del paquete de Meta4 y de Axton, entrá al control, tocá «Planilla completa» y elegí arriba: «Por categoría» junta los legajos con el mismo problema, «Cuadro resumen» muestra cuántos hay de cada uno y «Todo junto» es la lista completa, con búsqueda, filtros y orden.',
+      'En los controles del paquete de Meta4 y de Axton, entrá al control, tocá «Planilla completa» y elegí arriba: «Por categoría» junta los legajos con el mismo problema, «Por legajo» pone una línea por persona con todo lo suyo adentro, «Cuadro resumen» muestra cuántos hay de cada uno y «Todo junto» es la lista completa, con búsqueda, filtros y orden.',
       'Lo que elijas queda para ese cliente en tu navegador y no le cambia nada a nadie más. «Volver a la del cliente» te deja la de todos.',
-      'En «Tu revisión» respondés la categoría entera o legajo por legajo. Si respondiste uno aparte, la respuesta de la categoría no lo pisa.',
+      '«Por categoría» se responde la categoría entera; «Por legajo» y «Todo junto», cada legajo. Si respondiste uno aparte, la respuesta de la categoría no lo pisa.',
       'El color dice a cuántos les pasa: rojo si es más que el porcentaje del cliente, amarillo si es menos. No es el color del control.',
       'Tocá un legajo y abajo se abre su cuenta. En Variación de netos vas a ver la liquidación de los dos meses, en Fijos o habituales, Variables y Retroactivos.',
     ],

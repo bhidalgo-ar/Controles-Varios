@@ -1,6 +1,6 @@
 // casosDelPaquete.js — La planilla de un control del paquete (D-221): los casos iguales juntos, en la vista que elija cada uno.
 //
-// Tres vistas sobre las mismas filas: por categoría, cuadro resumen y todo junto (con búsqueda, filtros y orden). Todo sale de
+// Cuatro vistas sobre las mismas filas: por categoría, por legajo, cuadro resumen y todo junto (con búsqueda, filtros y orden). Todo sale de
 // las columnas que el control ya declaraba para su planilla: acá no se calcula ningún número. Nada obliga a correrse al
 // costado: al tocar un legajo se abre abajo su cuenta completa.
 //
@@ -9,8 +9,8 @@
 import { fechasLlanas, motivoDe, ordenDeLado } from '../controls/enCriollo.js';
 import { casosDeFila } from '../controls/motivos.js';
 import { textoDeLegajo } from '../controls/datosDelLegajo.js';
-import { OPCIONES, claveDeCaso, etiquetaDe, respuestaDeFila, respuestaDeCategoria, conRespuestaDeCategoria, conRespuestaDeFila } from '../controls/decisiones.js';
-import { VISTAS, RESPONDO, colorPorCantidad, topeDeAmarillo, formaDeVer } from '../controls/formaDeVer.js';
+import { OPCIONES, claveDeCaso, etiquetaDe, respuestaDeFila, respuestaDeCategoria, conRespuestaDeCategoria, conRespuestaDeFila, conRespuestaDeFilas } from '../controls/decisiones.js';
+import { VISTAS, colorPorCantidad, topeDeAmarillo, formaDeVer } from '../controls/formaDeVer.js';
 
 const esc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const ent = (n) => Number(n).toLocaleString('es-AR');
@@ -127,7 +127,10 @@ export function renderCasosDelPaquete(panel, { results, columns, unidad, onExpor
   const P = prepararCasos(results, columns, resp?.claves);
   const id = P.id, marcadas = P.filas.filter(x => x.marcada), respondibles = marcadas.filter(x => x.claves.length);
   const conPersona = P.filas.some(x => x.persona), conConcepto = P.filas.some(x => x.conceptos.length);
-  const evaluados = results.conteos?.evaluados || 0;
+  const evaluados = results.conteos?.evaluados || 0, conLegajo = !P.esParametros;
+  const vistaActual = () => { const { vista } = forma.actual(); return vista === 'legajo' && !conLegajo ? 'categoria' : vista; };
+  /** Se responde al lado de cada uno donde se ve a cada uno; en las otras dos vistas, la categoría entera. */
+  const deAUno = () => ['legajo', 'todo'].includes(vistaActual());
   const E = { busca: '', abiertas: new Set(), cerradas: new Set(), filas: new Set(), tandas: {}, celda: null, todosLosConceptos: false,
     f: { categoria: '', concepto: '', respuesta: '', orden: 'dif' } };
 
@@ -137,7 +140,7 @@ export function renderCasosDelPaquete(panel, { results, columns, unidad, onExpor
   panel.innerHTML = `
     <div class="casos">
       <div class="results-toolbar casos__barra">
-        <div class="casos__opciones" role="group" aria-label="Cómo verlo">${Object.entries(VISTAS).map(([k, t]) => `<button type="button" class="casos__opcion" data-vista="${k}">${t}</button>`).join('')}</div>
+        <div class="casos__opciones" role="group" aria-label="Cómo verlo">${Object.entries(VISTAS).filter(([k]) => k !== 'legajo' || conLegajo).map(([k, t]) => `<button type="button" class="casos__opcion" data-vista="${k}">${t}</button>`).join('')}</div>
         <div class="table-search"><div class="table-search__control"><input type="search" class="table-search__input" autocomplete="off"
           aria-label="Buscar ${conPersona ? `${unidad.uno} o nombre` : unidad.uno}" placeholder="Buscar ${conPersona ? `${unidad.uno} o nombre` : unidad.uno}"></div></div>
         <div data-exportar></div>
@@ -170,15 +173,15 @@ export function renderCasosDelPaquete(panel, { results, columns, unidad, onExpor
     <option value="">${esc(sinNada)}</option>${OPCIONES.map(o => `<option value="${o.id}"${o.id === valor ? ' selected' : ''}>${esc(o.label)}</option>`).join('')}</select>`;
 
   /** Las filas en una tabla. Tocar el legajo abre su cuenta abajo. */
-  function tablaHtml(xs, k, { conCategoria = false, max = COLUMNAS.categoria, primera = DE_ENTRADA } = {}) {
-    const variosConceptos = !P.cuadro && new Set(xs.flatMap(x => x.conceptos)).size > (conCategoria ? 0 : 1);
+  function tablaHtml(xs, k, { conCategoria = false, max = COLUMNAS.categoria, primera = DE_ENTRADA, dentro = false } = {}) {
+    const variosConceptos = !dentro && !P.cuadro && new Set(xs.flatMap(x => x.conceptos)).size > (conCategoria ? 0 : 1);
     const candidatas = P.cuadro ? [] : P.cols.filter(c => c !== P.nombra && !DE_ORIGEN.has(c.key)
       && (LADOS.has(c.key) || xs.some(x => { const t = P.texto(c, x.f); return t && t !== '—'; })));
     const vals = candidatas.length <= max ? candidatas : [];
     const difs = P.cols.filter(c => ES_DIF.test(c.key));
     const cambio = !vals.length && xs.some(x => difs.some(c => !vacio(P.texto(c, x.f))));
-    const uno = P.nombra && !variosConceptos && xs[0].conceptos[0];
-    const responder = resp && forma.actual().respondo === 'legajo' && xs.some(x => x.claves.length);
+    const uno = !dentro && P.nombra && !variosConceptos && xs[0].conceptos[0];
+    const responder = resp && deAUno() && !dentro && xs.some(x => x.claves.length);
     const hasta = primera + (E.tandas[k] || 0) * POR_TANDA;
     const columnas = 1 + variosConceptos + conCategoria + vals.length + cambio + responder;
     const fila = (x) => {
@@ -186,7 +189,7 @@ export function renderCasosDelPaquete(panel, { results, columns, unidad, onExpor
       const visto = vals.map(c => P.texto(c, x.f)).join(' ');
       const propio = x.marcada ? x.propio.filter(t => !numeros(t).every(n => visto.includes(n))) : x.propio.length ? x.propio : [x.que, x.hacer].filter(Boolean);
       const de = cambio ? difs.map(c => [P.cuadro ? c.band : c.label, P.texto(c, x.f)]).filter(([, t]) => !vacio(t)).map(([l, t]) => `${esc(l)} <b>${esc(t)}</b>`).join(' · ') : '';
-      return `<tr><th scope="row"><button type="button" class="casos__legajo" data-k="${kf}" data-fila="${x.i}" aria-expanded="${abierta}"><span class="casos__num">${esc(x.quien)}</span>${quienEsHtml(x)}</button>${propio.length ? `<small>${esc(propio.join('. '))}</small>` : ''}</th>
+      return `<tr><th scope="row"><button type="button" class="casos__legajo" data-k="${kf}" data-fila="${x.i}" aria-expanded="${abierta}">${dentro ? `<span class="casos__num">${esc(x.conceptos.join(', ') || 'Ver la cuenta')}</span>` : `<span class="casos__num">${esc(x.quien)}</span>${quienEsHtml(x)}`}</button>${propio.length ? `<small>${esc(propio.join('. '))}</small>` : ''}</th>
         ${variosConceptos ? `<td data-th="Concepto">${esc(x.conceptos.join(', ') || '—')}</td>` : ''}${conCategoria ? `<td data-th="Qué pasó">${esc(x.marcada ? x.que : x.categoria)}</td>` : ''}
         ${vals.map(c => { const t = P.texto(c, x.f); return celda(c.label, (!t || t === '—') && LADOS.has(c.key) ? 'no está' : t, ES_DIF.test(c.key) ? ' liq__dif' : ''); }).join('')}
         ${cambio ? `<td class="num" data-th="Diferencia"><span>${de || '—'}</span></td>` : ''}
@@ -194,7 +197,7 @@ export function renderCasosDelPaquete(panel, { results, columns, unidad, onExpor
         ${abierta ? `<tr class="casos__cuenta"><td colspan="${columnas}">${cuentaHtml(P, x)}</td></tr>` : ''}`;
     };
     return `${uno ? `<p class="casos__concepto">${esc(uno)}</p>` : ''}
-      <table class="casos__tabla"><thead><tr><th scope="col">${May(unidad.uno)}</th>${variosConceptos ? `<th scope="col">${esc(P.nombra.label)}</th>` : ''}${conCategoria ? '<th scope="col">Qué pasó</th>' : ''}
+      <table class="casos__tabla"><thead><tr><th scope="col">${dentro ? esc(P.nombra?.label || 'Detalle') : May(unidad.uno)}</th>${variosConceptos ? `<th scope="col">${esc(P.nombra.label)}</th>` : ''}${conCategoria ? '<th scope="col">Qué pasó</th>' : ''}
         ${vals.map(c => `<th scope="col" class="num">${esc(c.label)}</th>`).join('')}${cambio ? '<th scope="col" class="num">Diferencia</th>' : ''}${responder ? '<th scope="col">Respuesta</th>' : ''}</tr></thead>
       <tbody>${xs.slice(0, hasta).map(fila).join('')}</tbody></table>
       ${xs.length > hasta ? `<button type="button" class="casos__mas" data-k="m${esc(k)}" data-mas="${esc(k)}">Ver más (quedan ${ent(xs.length - hasta)})</button>` : ''}`;
@@ -234,6 +237,22 @@ export function renderCasosDelPaquete(panel, { results, columns, unidad, onExpor
       const cats = P.categorias.map(c => ({ ...c, a: c.filas.filter(coincide) })).filter(c => c.a.length);
       const pocas = marcadas.length <= DE_ENTRADA;
       return cats.map(c => plegable(c.nombre, c.nombre, subDe(c), c.a, () => detalleDeCategoria(c, c.a), { abierta: c.marcada && (pocas || cats.filter(x => x.marcada).length === 1) })).join('');
+    },
+    legajo() {
+      const por = new Map();
+      for (const x of P.filas) if (coincide(x)) por.set(x.quien, [...(por.get(x.quien) || []), x]);
+      const grupos = [...por].map(([quien, xs]) => ({ quien, xs, suyas: xs.filter(x => x.marcada) })).sort((a, b) => !!b.suyas.length - !!a.suyas.length || a.quien.localeCompare(b.quien, 'es', { numeric: true }));
+      if (!grupos.length) return '';
+      const responder = resp && respondibles.length > 0, hasta = POR_TANDA * (1 + (E.tandas.legajo || 0));
+      return `<table class="casos__tabla"><thead><tr><th scope="col">${May(unidad.uno)}</th><th scope="col">Qué pasó</th><th scope="col" class="num">Observaciones</th>${responder ? '<th scope="col">Respuesta</th>' : ''}</tr></thead>
+        <tbody>${grupos.slice(0, hasta).map(({ quien, xs, suyas }) => {
+          const k = `l/${quien}`, si = E.abiertas.has(k) || (grupos.length === 1 && !E.cerradas.has(k)), claves = suyas.flatMap(x => x.claves);
+          return `<tr><th scope="row"><button type="button" class="casos__legajo" data-k="${esc(k)}" data-abre="${esc(k)}" aria-expanded="${si}"><span class="casos__num">${esc(quien)}</span>${quienEsHtml(xs[0])}</button></th>
+            <td data-th="Qué pasó">${esc([...new Set((suyas.length ? suyas : xs).map(x => x.categoria))].join('. '))}</td><td class="num" data-th="Observaciones">${ent(suyas.length || xs.length)}</td>
+            ${responder ? `<td class="casos__celda-resp" data-th="Respuesta">${claves.length ? selector(`l${quien}`, respuestaDeFila(resp.decisiones(), id, claves), 'Sin respuesta', `Respuesta de ${quien}`) : '—'}</td>` : ''}</tr>
+            ${si ? `<tr class="casos__cuenta"><td colspan="${3 + responder}">${tablaHtml(xs, k, { conCategoria: new Set(xs.map(x => x.categoria)).size > 1, max: COLUMNAS.categoria, primera: POR_TANDA, dentro: true })}</td></tr>` : ''}`;
+        }).join('')}</tbody></table>
+        ${grupos.length > hasta ? `<button type="button" class="casos__mas" data-k="mlegajo" data-mas="legajo">Ver más (quedan ${ent(grupos.length - hasta)})</button>` : ''}`;
     },
     cuadro() {
       const cats = P.categorias.filter(c => c.marcada).map(c => ({ ...c, a: c.filas.filter(coincide) })).filter(c => c.a.length);
@@ -275,23 +294,24 @@ export function renderCasosDelPaquete(panel, { results, columns, unidad, onExpor
 
   function revisionHtml() {
     if (!respondibles.length) return '';
-    const ds = resp.decisiones(), solo = resp.soloLectura(), porCategoria = forma.actual().respondo === 'categoria';
-    const dadas = respondibles.map(x => respuestaDeFila(ds, id, x.claves));
+    const ds = resp.decisiones(), solo = resp.soloLectura(), porCategoria = !deAUno();
+    // Por legajo se cuentan legajos: uno está respondido cuando lo están todas sus observaciones.
+    const deCada = vistaActual() === 'legajo' ? [...new Set(respondibles.map(x => x.quien))].map(q => respondibles.filter(x => x.quien === q).flatMap(x => x.claves)) : respondibles.map(x => x.claves);
+    const dadas = deCada.map(claves => respuestaDeFila(ds, id, claves));
     const hechas = dadas.filter(Boolean).length, luego = dadas.filter(d => d === 'despues').length;
     const cats = P.categorias.filter(c => c.marcada && c.filas.some(x => x.claves.length));
-    return `<section class="casos__revision" aria-label="Tu respuesta"><div class="casos__renglon"><h4>Tu respuesta</h4>
-        <div class="casos__opciones" role="group" aria-label="Cómo respondo">${Object.entries(RESPONDO).map(([k, t]) => `<button type="button" class="casos__opcion" data-k="resp-${k}" data-respondo="${k}" aria-pressed="${k === forma.actual().respondo}">${t}</button>`).join('')}</div></div>
+    return `<section class="casos__revision" aria-label="Tu respuesta"><h4>Tu respuesta</h4>
       ${porCategoria ? cats.map((c, n) => {
         const claves = c.filas.filter(x => x.claves.length).map(x => x.claves), r = respuestaDeCategoria(ds, id, claves), todasPropias = r.propias === claves.length;
         return `<div class="casos__renglon"><span><strong>${esc(c.nombre)}</strong> <small>${plural(c.legajos, unidad.uno, unidad.muchos)}${r.propias && !todasPropias ? `, ${r.propias === 1 ? '1 con su propia respuesta' : `${ent(r.propias)} con su propia respuesta`}` : ''}</small></span>
           ${todasPropias ? `<span class="casos__ya">${esc(etiquetaDe(new Set(claves.map(k => respuestaDeFila(ds, id, k))).size === 1 ? respuestaDeFila(ds, id, claves[0]) : '') || 'Respondido uno por uno')}</span>` : selector(`g${n}`, r.opcion, 'Sin respuesta', `Respuesta para ${c.nombre}`)}</div>`;
-      }).join('') : `<p>Respondé al lado de cada ${unidad.uno}.</p>`}
+      }).join('') : ''}
       <div class="casos__avance" aria-hidden="true"><i style="width:${Math.round(hechas / dadas.length * 100)}%"></i></div>
       <p role="status">${hechas === dadas.length && !luego ? '<strong class="casos__listo">Todo respondido.</strong> ' : ''}${ent(hechas)} de ${ent(dadas.length)} con respuesta${luego ? `, ${ent(luego)} para después` : ''}.${solo ? ' La corrida está marcada como revisada: para cambiar una respuesta, volvela a borrador.' : ''}</p></section>`;
   }
 
   function pintar() {
-    const { vista } = forma.actual(), foco = panel.contains(document.activeElement) ? document.activeElement.dataset.k : null;
+    const vista = vistaActual(), foco = panel.contains(document.activeElement) ? document.activeElement.dataset.k : null;
     barra.querySelectorAll('[data-vista]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.vista === vista)));
     barra.querySelector('[data-filtros]').hidden = vista !== 'todo';
     const lista = vistas[vista]();
@@ -305,7 +325,6 @@ export function renderCasosDelPaquete(panel, { results, columns, unidad, onExpor
     const b = e.target.closest('button'), d = b?.dataset;
     if (!d) return;
     if (d.vista) { forma.cambiar({ vista: d.vista }); return; }
-    if (d.respondo) { forma.cambiar({ respondo: d.respondo }); return; }
     if ('volver' in d) { forma.volver(); return; }
     if (d.abre !== undefined) {
       const abierta = b.getAttribute('aria-expanded') === 'true';
@@ -329,6 +348,11 @@ export function renderCasosDelPaquete(panel, { results, columns, unidad, onExpor
     if (campo) { E.f[campo] = e.target.value; E.tandas.todo = 0; pintar(); return; }
     if (!k || !e.target.matches('.casos__responder')) return;
     const n = Number(k.slice(1)), opcion = e.target.value;
+    if (k[0] === 'l') {
+      const suyas = P.filas.filter(x => x.quien === k.slice(1) && x.claves.length).map(x => x.claves);
+      if (!await resp.guardar(ds => conRespuestaDeFilas(ds, id, suyas, opcion))) pintar();
+      return;
+    }
     const claves = k[0] === 'r' ? P.filas.find(x => x.i === n).claves
       : P.categorias.filter(c => c.marcada && c.filas.some(x => x.claves.length))[n].filas.filter(x => x.claves.length).map(x => x.claves);
     if (!await resp.guardar(ds => (k[0] === 'r' ? conRespuestaDeFila : conRespuestaDeCategoria)(ds, id, claves, opcion))) pintar();
