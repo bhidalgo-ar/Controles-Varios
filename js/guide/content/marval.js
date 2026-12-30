@@ -37,11 +37,11 @@ export const GUIDE_MARVAL = {
 
   cat_x_empleados: {
     crosses: {
-      sentence: 'Compara los empleados activos del Reporte de Categorías contra los del Tabulado, y mira si coinciden el puesto, el centro de costo y el departamento.',
+      sentence: 'Compara los empleados del Reporte de Categorías, también las bajas del mes, contra los del Tabulado, y mira si coinciden el puesto, el centro de costo y el departamento.',
       a: { name: 'Empleados por Categoría', detail: 'Meta4, activos y bajas, un renglón por empleado' },
       b: { name: 'Tabulado', detail: 'Meta4, quién liquidó en el mes y con qué puesto y centro' },
       key: 'Legajo',
-      compares: ['Activos que no liquidaron', 'Liquidados que no figuran', 'Puesto', 'Centro de costo', 'Departamento', 'Cantidad por puesto', 'Cantidad por centro de costo'],
+      compares: ['Los que no liquidaron', 'Liquidados que no figuran', 'Puesto', 'Centro de costo', 'Departamento', 'Cantidad por puesto', 'Cantidad por centro de costo'],
       output: null,
     },
     screens: ['download', 'files', 'run'],
@@ -52,9 +52,9 @@ export const GUIDE_MARVAL = {
       rows: [
         { cells: ['ERVITI WALTER', 'Un campo no coincide', 'Centro de costo', 'Ventas', 'Administración'], state: 'diff' },
         { cells: ['URZI AGUSTIN', 'No está en el Tabulado', '-', '-', '-'], state: 'warn' },
-        { cells: ['CVITANICH DARIO', 'No está en Rep. Categ. activos', '-', '-', '-'], state: 'warn' },
+        { cells: ['CVITANICH DARIO', 'No está en Rep. Categ.', '-', '-', '-'], state: 'warn' },
       ],
-      reading: 'Erviti está en los dos archivos, pero con otro centro de costo en cada uno. Urzi figura activo y no liquidó. Cvitanich liquidó y el reporte no lo trae, ni activo ni de baja.',
+      reading: 'Erviti está en los dos archivos, pero con otro centro de costo en cada uno. Urzi figura activo y no liquidó. Cvitanich liquidó y el reporte no lo trae.',
     },
     onDiff: [
       'Empezá por la solapa «Por campo»: si un campo falla en buena parte de la nómina, el problema es cómo salió el archivo y no cada empleado.',
@@ -64,7 +64,7 @@ export const GUIDE_MARVAL = {
     ],
     limits: [
       'Los textos tienen que ser iguales letra por letra: «Ventas» y «VENTAS» salen como diferencia.',
-      'Cualquier fecha en F. BAJA cuenta como baja, aunque sea futura, salvo que el mismo legajo tenga otra fila activa: es un reingreso. Una baja que todavía liquida no se marca ni entra en la diferencia neta: el Resumen dice cuántas son.',
+      'Las bajas se cruzan igual que el resto y cuentan en los totales. Si una baja del reporte no está en el Tabulado, sale como caso con su fecha. Si un legajo está dos veces, de baja y activo, es un reingreso: vale la fila activa.',
       'Si un legajo tiene varias liquidaciones en el mes, compara el puesto, el centro y el departamento de la última. En las cantidades por puesto y por centro, si cambió, cuenta en los dos.',
       'El que está en un solo archivo lleva el chip «Sin comparar», pero cuenta como diferencia. Si una columna del Tabulado quedó sin asignar, ese campo no se compara para nadie y el control no sale en verde.',
       'El Excel trae las cantidades por puesto y por centro de costo y, donde no coinciden, los empleados que están de un solo lado, con legajo y nombre. No trae la lista de casos de la Planilla.',

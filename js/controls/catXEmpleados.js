@@ -1,13 +1,13 @@
 // catXEmpleados.js — Lógica y render del Control "EE x CATEG" (Empleados por Categoría)
 //
-// El reporte de Categorías trae TODA la nómina (activos + bajas). El control
-// separa unos de otros con la columna F. BAJA y NO marca como faltantes a los
-// empleados que figuran en el Tabulado pero ya son bajas en el reporte.
+// El reporte de Categorías trae a todos los liquidados del mes, también a los que
+// se dieron de baja: se cruzan todos (D-237). F. BAJA sólo sirve para decir
+// cuántas son y para el reingreso, donde manda la fila activa.
 //
 // Valida:
-//   1. Diferencias de cantidad: activos en Rep. Categ. vs Tabulado
-//   2. Activos en Rep. Categ. que no están en Tabulado (con F. Alta)
-//   3. Empleados en Tabulado que no están en Rep. Categ. (ni activos ni bajas)
+//   1. Diferencias de cantidad: Rep. Categ. vs Tabulado
+//   2. Empleados en Rep. Categ. que no están en Tabulado (con F. Alta y F. Baja)
+//   3. Empleados en Tabulado que no están en Rep. Categ.
 //   4. Discrepancias de campo (PUESTO, CC, DEPTO) en empleados coincidentes
 //   5. Distribución por PUESTO — con detalle de empleados cuando hay diferencia
 //   6. Distribución por CC — ídem
@@ -73,9 +73,19 @@ function camposSinComparar(results) {
   return (results.byField || []).filter(f => !f.comparable);
 }
 
+/** Cuántos empleados trae el Rep. Categ. Una corrida anterior a D-237 sólo contaba los activos. */
+function totalCat(summary) {
+  return summary.catTotal ?? summary.catActivos;
+}
+
+/** ¿La corrida es anterior a D-237, cuando las bajas no se cruzaban? */
+function sinCruzarBajas(summary) {
+  return summary.catTotal === undefined;
+}
+
 /** Cuántos legajos están en los dos archivos. La corrida vieja no lo guardaba y se deduce de sus conteos. */
 function legajosEnComun({ matchedCount, summary }) {
-  return matchedCount ?? Math.max(0, summary.catActivos - summary.missingInTabCount);
+  return matchedCount ?? Math.max(0, totalCat(summary) - summary.missingInTabCount);
 }
 
 /** 'Puesto, Centro de costo y Departamento' */
@@ -125,13 +135,15 @@ export function summarizeCatXEmpleados(results) {
     faltaMirar,
   ].filter(Boolean).join(' · ');
 
+  // `tabBajas` es de una corrida anterior a D-237: ahí las bajas quedaban afuera.
   const deBaja = s.tabBajas > 0 ? ` (${s.tabBajas} de baja en Rep. Categ., no se cuenta${s.tabBajas === 1 ? '' : 'n'})` : '';
+  const conBaja = !sinCruzarBajas(s) && s.catBajas > 0 ? ` (${s.catBajas} con fecha de baja)` : '';
 
   return {
     status: hasDiff ? 'warning' : 'success',
     headline: enComun === 0
       ? NADIE_COINCIDE
-      : `EE x CATEG activos: ${s.catActivos} · Tabulado: ${s.tabTotal}${deBaja} · Diferencia neta: ${sign}${s.diff}`
+      : `EE x CATEG${sinCruzarBajas(s) ? ' activos' : ''}: ${totalCat(s)}${conBaja} · Tabulado: ${s.tabTotal}${deBaja} · Diferencia neta: ${sign}${s.diff}`
         + (sinComparar.length ? `. ${faltaMirar} (${motivoSinComparar(sinComparar)}).` : ''),
     insights: [
       {
@@ -222,19 +234,22 @@ export function runCatXEmpleados(catAllRows, tabRows, mapping) {
   // no un match más flexible.
   const normId = makeLegajoKey(mapping.legajoKeyMode);
 
-  // Partir el reporte en activos y bajas usando F. BAJA.
   const fBajaCol = cm.fBajaColumn;
   const esBaja = (row) => {
     if (!fBajaCol) return false;
     const v = row[fBajaCol];
     return !(v === null || v === undefined || String(v).trim() === '');
   };
-  const catActivos = catAllRows.filter(r => !esBaja(r));
-  const catBajaIds = new Set(
-    catAllRows.filter(esBaja).map(r => normId(r[cm.idEmpColumn]))
-  );
 
-  const catByEmp = new Map(catActivos.map(r => [normId(r[cm.idEmpColumn]), r]));
+  // Un empleado, una fila. El que reingresó tiene dos, la baja vieja y la activa: manda la activa.
+  const catByEmp = new Map();
+  for (const r of catAllRows) {
+    const id = normId(r[cm.idEmpColumn]);
+    if (catByEmp.has(id) && esBaja(r) && !esBaja(catByEmp.get(id))) continue;
+    catByEmp.set(id, r);
+  }
+  const catRows  = [...catByEmp.values()];
+  const catBajas = catRows.filter(esBaja).length;
   const tabByEmp = new Map(tabRows.map(r => [normId(r[tm.empleadoColumn]), r]));
 
   // ── 1. Empleados faltantes ─────────────────────────────────────────────────
@@ -269,6 +284,7 @@ export function runCatXEmpleados(catAllRows, tabRows, mapping) {
         apellido: norm(r[cm.apellidoColumn]),
         nombre:   norm(r[cm.nombreColumn]),
         fAlta:    cm.fAltaColumn ? fmtDate(r[cm.fAltaColumn]) : '',
+        fBaja:    esBaja(r) ? fmtDate(r[fBajaCol]) : '',
         campos:   camposDeUnLado(r, 'cat'),
       });
     }
@@ -276,10 +292,7 @@ export function runCatXEmpleados(catAllRows, tabRows, mapping) {
 
   const missingInCat = [];
   for (const [, r] of tabByEmp) {
-    // Si el empleado existe en Rep. Categ. como baja, no es un error: el
-    // Tabulado todavía lo lista pero el reporte ya lo dio de baja.
-    const tid = normId(r[tm.empleadoColumn]);
-    if (!catByEmp.has(tid) && !catBajaIds.has(tid)) {
+    if (!catByEmp.has(normId(r[tm.empleadoColumn]))) {
       missingInCat.push({
         id:              norm(r[tm.empleadoColumn]),  // display: valor original
         apellidoNombre:  norm(r[tm.apellidoNombreColumn]),
@@ -329,9 +342,7 @@ export function runCatXEmpleados(catAllRows, tabRows, mapping) {
   // ── La matriz campo × legajo (la solapa "Por campo") ───────────────────────
   //
   // El universo son los legajos que este control considera un caso: los que
-  // están en los dos archivos más los que están en uno solo. Las bajas del Rep.
-  // Categ. que el Tabulado todavía lista quedan afuera acá igual que en el resto
-  // del control — no son un error, ya se dieron de baja.
+  // están en los dos archivos más los que están en uno solo.
   //
   // Un campo sólo se puede comparar en los legajos que están en los dos
   // archivos: el resto queda en "sin comparar", que no es lo mismo que coincidir
@@ -359,14 +370,6 @@ export function runCatXEmpleados(catAllRows, tabRows, mapping) {
     || a.label.localeCompare(b.label));
 
   // ── 3. Distribuciones con detalle de empleados por grupo ───────────────────
-  // Las distribuciones agrupan SOLO empleados activos en Rep. Categ. y
-  // empleados del Tabulado que no son bajas en el reporte. Las bajas se
-  // excluyen para no inflar el lado Tabulado con gente que ya no está activa.
-  // El que reingresó tiene dos filas en el reporte, la baja vieja y la activa: es un activo.
-
-  const soloDeBaja = id => catBajaIds.has(id) && !catByEmp.has(id);
-  const tabRowsForDist = tabRows.filter(r => !soloDeBaja(normId(r[tm.empleadoColumn])));
-
   const dedupeCAT = cm.cuilColumn || cm.idEmpColumn;
   const dedupeTAB = tm.cuilColumn || tm.empleadoColumn;
 
@@ -380,31 +383,27 @@ export function runCatXEmpleados(catAllRows, tabRows, mapping) {
   });
 
   const byPuesto = mergeAggregations(
-    groupByKey(catActivos,     cm.puestoColumn, dedupeCAT, catDispFn, normId),
-    groupByKey(tabRowsForDist, tm.puestoColumn, dedupeTAB, tabDispFn, normId)
+    groupByKey(catRows, cm.puestoColumn, dedupeCAT, catDispFn, normId),
+    groupByKey(tabRows, tm.puestoColumn, dedupeTAB, tabDispFn, normId)
   );
 
   const byCC = mergeAggregations(
-    groupByKey(catActivos,     cm.centroCostoColumn, dedupeCAT, catDispFn, normId),
-    groupByKey(tabRowsForDist, tm.ccColumn,           dedupeTAB, tabDispFn, normId)
+    groupByKey(catRows, cm.centroCostoColumn, dedupeCAT, catDispFn, normId),
+    groupByKey(tabRows, tm.ccColumn,          dedupeTAB, tabDispFn, normId)
   );
-
-  // El que el Rep. Categ. ya dio de baja puede liquidar igual (la final): está
-  // en el Tabulado, no le falta a nadie, y no entra en la diferencia neta.
-  const tabBajas = [...tabByEmp.keys()].filter(soloDeBaja).length;
 
   return {
     summary: {
       // Empleados y no filas, de los dos lados: un legajo repetido cuenta una vez.
-      catActivos:            catByEmp.size,
-      catBajas:              catBajaIds.size,
+      catTotal:              catByEmp.size,
+      catActivos:            catByEmp.size - catBajas,
+      catBajas,
       // tabByEmp.size, no tabRows.length: el Tabulado trae una fila por
       // liquidación, no por empleado (un legajo con doble liquidación en el
       // mes contaba dos veces) — el resto del archivo ya dedupea por empleado
       // (tabByEmp arriba), acá se había quedado con el conteo crudo.
       tabTotal:              tabByEmp.size,
-      tabBajas,
-      diff:                  catByEmp.size - (tabByEmp.size - tabBajas),
+      diff:                  catByEmp.size - tabByEmp.size,
       missingInTabCount:     missingInTab.length,
       missingInCatCount:     missingInCat.length,
       fieldDiscrepancyCount: fieldDiscrepancies.length,
@@ -453,14 +452,17 @@ export function renderCatXEmpleadosResults(results, container) {
             : sinComparar.length === 0
               ? 'El Rep. Categ. y el Tabulado coinciden en empleados y campos.'
               : 'Los empleados coinciden, pero no se compararon todos los campos.',
-        body: `${summary.catActivos} activos en Rep. Categ. · ${summary.tabTotal} en Tabulado`
-          + (summary.catBajas > 0 ? ` · ${summary.catBajas} bajas excluidas` : '') + '.'
+        body: (sinCruzarBajas(summary)
+          ? `${summary.catActivos} activos en Rep. Categ. · ${summary.tabTotal} en Tabulado`
+            + (summary.catBajas > 0 ? ` · ${summary.catBajas} bajas excluidas` : '')
+          : `${summary.catTotal} en Rep. Categ. · ${summary.tabTotal} en Tabulado`) + '.'
           + (enComun === 0 ? ' Revisá si es el archivo correcto o la columna de legajo.' : '')
           + faltaMirar,
       });
       const diffSign = summary.diff > 0 ? '+' : '';
       renderTiles(panel, [
-        { label: 'Activos en Rep. Categ.', value: summary.catActivos },
+        { label: sinCruzarBajas(summary) ? 'Activos en Rep. Categ.' : 'En Rep. Categ.', value: totalCat(summary),
+          sub: !sinCruzarBajas(summary) && summary.catBajas > 0 ? `${summary.catBajas} con fecha de baja` : undefined },
         { label: 'En Tabulado', value: summary.tabTotal,
           sub: (summary.diff !== 0 ? `${diffSign}${summary.diff} vs Rep. Categ.` : 'diferencia neta 0')
             + (summary.tabBajas > 0 ? ` · ${summary.tabBajas} de baja, sin contar` : '') },
@@ -652,6 +654,7 @@ function fichaDeAusente(e, falta, results) {
     badge: { text: falta === 'tab' ? CASO.sinTab : CASO.sinCat, tone: 'warn' },
     context: [
       falta === 'tab' && e.fAlta ? `Alta ${e.fAlta}` : null,
+      falta === 'tab' && e.fBaja ? `Baja ${e.fBaja}` : null,
       `${sinComparar} campo${sinComparar === 1 ? '' : 's'} sin comparar`,
     ].filter(Boolean),
     marks: [],
@@ -669,7 +672,7 @@ function fichaDeAusente(e, falta, results) {
 /** ¿Falta tanta gente de un lado que ya no es un legajo, es el archivo? */
 function ausenciaMasiva(falta, results) {
   return falta === 'tab'
-    ? esMasivo(results.missingInTab.length, results.summary.catActivos)
+    ? esMasivo(results.missingInTab.length, totalCat(results.summary))
     : esMasivo(results.missingInCat.length, results.summary.tabTotal);
 }
 
@@ -737,10 +740,18 @@ function conclusionDeAusente(e, falta, results) {
     if (ausenciaMasiva('tab', results)) {
       return {
         tone: 'warn',
-        title: `${fmtInt(n)} de ${fmtInt(summary.catActivos)} activos del Rep. Categ. no están en el Tabulado`,
+        title: `${fmtInt(n)} de ${fmtInt(totalCat(summary))} empleados del Rep. Categ. no están en el Tabulado`,
         text: 'No parece de este empleado: falta demasiada gente para que sea una liquidación sin cargar. '
           + 'Confirmá que el Tabulado sea del mismo período y que traiga todas las liquidaciones del mes '
           + 'antes de revisar legajo por legajo.',
+      };
+    }
+    if (e.fBaja) {
+      return {
+        tone: 'warn',
+        title: 'Está de baja en Rep. Categ. y no liquidó en el Tabulado',
+        text: `Figura con baja el ${e.fBaja}. Si la baja es de este mes, falta su liquidación final o el Tabulado `
+          + 'se bajó sin esa paga. Si es de un mes anterior, no tendría que estar en el reporte.',
       };
     }
     return {
@@ -765,7 +776,7 @@ function conclusionDeAusente(e, falta, results) {
     tone: 'warn',
     title: 'Liquidó en el Tabulado y el Rep. Categ. no lo tiene, ni activo ni como baja',
     text: 'O el reporte se bajó con un filtro puesto, o el legajo no está dado de alta en el sistema. '
-      + 'Confirmá cuál de las dos: si estuviera dado de baja el control no lo marcaría, así que esto no es una baja.',
+      + 'Confirmá cuál de las dos.',
   };
 }
 
@@ -835,7 +846,7 @@ const NO_APLICA_CAT = {
 
 const CASO = {
   sinTab: 'No está en el Tabulado',
-  sinCat: 'No está en Rep. Categ. activos',
+  sinCat: 'No está en Rep. Categ.',
   campo:  'Un campo no coincide',
 };
 
@@ -848,6 +859,7 @@ function casosDeCruce({ missingInTab, missingInCat, fieldDiscrepancies }) {
       empleado: [r.apellido, r.nombre].filter(Boolean).join(' '),
       campo: null, valorCat: null, valorTab: null,
       fAlta: r.fAlta || null,
+      fBaja: r.fBaja || null,
       estado: 'sinComparar',
     })),
     ...missingInCat.map(r => ({
@@ -874,6 +886,7 @@ function renderCatXEmpleadosPlanilla(container, results) {
   const { byPuesto, byCC } = results;
   const casos = casosDeCruce(results);
   const conFAlta = casos.some(c => c.fAlta);
+  const conFBaja = casos.some(c => c.fBaja);
 
   const columns = [
     // Sin sublabel: la columna del legajo va congelada y mide 74 px, así que
@@ -882,6 +895,7 @@ function renderCatXEmpleadosPlanilla(container, results) {
     { key: 'empleado', label: 'Empleado', sub: 'del Rep. Categ. o del Tabulado' },
     { key: 'caso',     label: 'Qué pasa', sub: 'el cruce por legajo' },
     ...(conFAlta ? [{ key: 'fAlta', label: 'F. Alta', sub: 'del Rep. Categ.' }] : []),
+    ...(conFBaja ? [{ key: 'fBaja', label: 'F. Baja', sub: 'del Rep. Categ.' }] : []),
     { key: 'campo',    label: 'Campo',    sub: 'el que no coincide' },
     { key: 'valorCat', label: 'Valor en Rep. Categ.', sub: 'tal cual figura en el archivo' },
     { key: 'valorTab', label: 'Valor en Tabulado',    sub: 'tal cual figura en el archivo' },

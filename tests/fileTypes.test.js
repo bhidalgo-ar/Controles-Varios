@@ -277,7 +277,7 @@ assert('el Tabulado informa registros',
 assert('la Nómina Maestra informa legajos y conceptos',
   metaLineFor('nomina_maestra', { uniqueLegajos: 7, detectedConcepts: ['a', 'b'] }) === '7 legajos · 2 conceptos');
 assert('el Reporte de Categorías informa activos sobre el total',
-  metaLineFor('cat_empleados', { activos: 90, total: 100 }) === '90 activos de 100 filas');
+  metaLineFor('cat_empleados', { activos: 90, inactivos: 10, total: 100 }) === '100 filas con legajo (10 con fecha de baja), de 100');
 assert('el Reporte de Categorías avisa las sumatorias excluidas',
   metaLineFor('cat_empleados', { activos: 90, total: 100, filtradas: 3 }).includes('3 sumatorias excluidas'));
 assert('el catálogo informa conceptos, no registros',
