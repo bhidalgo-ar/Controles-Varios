@@ -10,7 +10,7 @@ globalThis.document = { addEventListener: () => {} };
 globalThis.localStorage = { getItem: () => null, setItem() {}, removeItem() {} };
 
 const { CONTROL_REGISTRY } = await import('./js/controls/registry.js');
-const { VER, columnasDelPaquete, filasDelControl, totalesDelControl, elegirFilas, filasDelLegajo, respuestasDeFilas, estaResuelta } = await import('./js/controls/tablero.js');
+const { VER, columnasDelPaquete, filasDelControl, totalesDelControl, elegirFilas, filasDelLegajo, juntarFilas, respuestasDeFilas, estaResuelta } = await import('./js/controls/tablero.js');
 const { colaDeRevision, conRespuestaDeFilas, conRespuestaDeFila, conDecision, conLoDeAntes, avance } = await import('./js/controls/decisiones.js');
 const { motivosDe } = await import('./js/controls/motivos.js');
 
@@ -150,6 +150,17 @@ const BANCO = { controlId: 'm4p_acreditacion', sistema: 'axton', period: '2026-1
   assert('no toca lo respondido en otro control', conRespuestaDeFilas([{ controlId: 'otro', claves: casos[0].claves, opcion: 'bien', nota: '' }], id, [casos[0].claves], 'corregir').find(x => x.controlId === 'otro').opcion === 'bien');
   const repetida = conRespuestaDeFilas([], id, [casos[0].claves, casos[0].claves], 'bien');
   assert('dos renglones iguales son una sola decisión', repetida.length === 1, repetida);
+}
+
+{ // Varios renglones de un legajo, en una sola tabla (D-238)
+  const de = (renglon, anterior, actual, alerta, obs = '') => ({ legajo: '1', renglon, anterior, promedio: anterior, actual, dif: actual - anterior, variacion: (actual - anterior) / anterior, alerta, caso: renglon, obs });
+  const porque = 'Subió. Puede ser porque este mes suma 2 liquidaciones. Confirmalo en el recibo.', id = 'm4p_ganancias_variaciones';
+  const con = (filas) => { const d = filasDelControl({ controlId: id, label: 'Ganancias', results: { controlId: id, filas, legajosAlerta: ['1'], notas: [], conteos: { evaluados: 1 } }, summary: { unitsTotal: 1, unitsWithDiff: 1 }, items: [] }); return juntarFilas(id, d, d.filas); };
+  const j = con([de('Bruto gravado', 100, 150, true, porque), de('Jubilación', 11, 16.5, true, porque)]);
+  assert('un renglón por concepto, con la diferencia', j.filas.length === 2 && j.columnas.length === 5 && j.filas.some(f => f.celdas[0] === 'Bruto gravado' && f.celdas[3] === '50,00'), j);
+  assert('la causa que comparten va una sola vez, arriba', j.comun[0] === 'Causa posible: este mes suma 2 liquidaciones' && !j.columnas.some(c => c.label === 'Qué pasó'), j);
+  const k = con([de('Bruto gravado', 100, 150, true, porque), de('Jubilación', 11, 16.5, true, porque.replace('2 liq', '3 liq'))]);
+  assert('si no es la misma, cada renglón dice la suya', k.columnas[1].label === 'Qué pasó' && new Set(k.filas.map(f => f.celdas[1])).size === 2, k);
 }
 
 console.log(`\n${ok} ✓  ${fail} ✗`);

@@ -1958,6 +1958,8 @@ button.cambio__caso:hover { border-color: var(--t3); }
 .cruces__nota { color: var(--t2); }
 .cruces__adentro { margin-top: var(--sp-4); padding: var(--sp-4); border-radius: 12px; background: var(--color-bg-subtle); }
 .cruces__cab { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--sp-1) var(--sp-4); }
+.cruces__cab strong { font-size: 13px; color: var(--ink); }
+.cruces__cab strong span { margin-left: var(--sp-2); font-weight: var(--fw-regular); }
 .cruces__adentro > * + * { margin-top: var(--sp-2); }
 /* El importe cerca de lo que nombra: a todo el ancho hay que seguirlo con el dedo. */
 .cruces__adentro .liq:not(.liq--mes) { max-width: 860px; }
@@ -2011,7 +2013,9 @@ button.cambio__caso:hover { border-color: var(--t3); }
 .tablero__filtros > .tablero__ordenar { display: none; }
 .tablero .casos__cuenta-filas { padding: var(--sp-3) 0 0; }
 /* Se pega arriba de todo: la pantalla de resultados desplaza con su relleno adentro. */
-.tablero__acciones { position: sticky; top: calc(-1 * var(--sp-8)); z-index: 2; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--sp-2) var(--sp-4); margin-top: var(--sp-4); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: 12px; background: var(--color-surface); }
+/* Con un solo caso no hay nada que elegir más abajo: pegada, sólo taparía la cuenta. */
+.tablero__acciones--fija { position: sticky; top: calc(-1 * var(--sp-8)); z-index: 2; }
+.tablero__acciones { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--sp-2) var(--sp-4); margin-top: var(--sp-4); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: 12px; background: var(--color-surface); }
 .tablero__todos { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 36px; cursor: pointer; }
 .tablero input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: var(--celeste-deeper); cursor: pointer; }
 .tablero__botones { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
@@ -2102,7 +2106,7 @@ details.tablero__grupo > summary span { margin-left: 4px; font-weight: var(--fw-
   .tablero__tabla > tbody > tr > td.tablero__que { display: block; padding-top: var(--sp-1); }
   .tablero__tabla > tbody > tr > td.tablero__que::before, .tablero__tabla > tbody > tr > td.tablero__resp::before { content: none; }
   .tablero__tabla > tbody > tr > td.tablero__resp { order: 1; width: auto; justify-content: flex-start; flex-wrap: wrap; gap: var(--sp-2); padding: var(--sp-2) 0 0; }
-  .tablero__acciones { top: calc(-1 * var(--sp-5)); }
+  .tablero__acciones--fija { top: calc(-1 * var(--sp-5)); }
   .tablero__resp .btn { min-height: 40px; }
   .tablero__resp .btn + .btn { margin-left: 0; }
 }

@@ -15,6 +15,15 @@
 - **Versiones:** la que otra reemplaza se declara con su motivo y ya no da faltantes falsos. Sale en un aviso para confirmarlo.
 - **Una estándar armada antes** se lee igual.
 
+### fix(ui): «En otros controles» dice de quién es y junta los renglones — 2026-12-30
+
+Ningún control cambia lo que marca (D-238).
+
+- **El legajo va en el título** de lo que se abre, y la pantalla baja sola hasta ahí.
+- **Varios renglones del mismo legajo van en una sola tabla:** uno por concepto, con la diferencia, y la causa una sola vez si es la misma. Antes
+  era una tabla por renglón. «Ir al control» muestra la lista, sin abrir todos los renglones.
+- **Con un solo caso, la barra «Elegir…»** ya no queda pegada arriba tapando la cuenta.
+
 ### feat(saldo-vacaciones): la 3553_Vacaciones de COTY lleva el 898850 de quien gozó días — 2026-12-30
 
 - **Sólo para quien gozó días en el mes:** la provisión de los días que le quedan (D-242). Antes salía en 0 para todos. El saldo y la provisión no cambian.

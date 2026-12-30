@@ -25,6 +25,7 @@ const VARIACION = (results) => ({ key: 'variacion', label: contraMesAnterior('Va
 /**
  * Qué columnas de cada control van en la fila: lo que debería ser, lo que está y la diferencia. `bandas`: la misma terna para
  * varios conceptos (jubilación, ley, obra social); en la fila va la suma y la cuenta se abre al tocar el legajo.
+ * `junto`: las de la tabla con todos los renglones de un mismo legajo, si no son las de la fila (`juntarFilas`).
  * `incompleto`: a cuál de los dos totales le falta lo que no se pudo leer (`results.totalSin`); si no se dice, al segundo.
  */
 export const VER = {
@@ -46,8 +47,8 @@ export const VER = {
   m4p_siradig: { cols: ['arca', 'meta4', 'dif'] },
   m4p_ganancias: { cols: ['liquidado', 'tomado', 'dif'] },
   m4p_ganancias_impuesto: { cols: ['corresponde', 'sistema', 'dif'] },
-  m4p_ganancias_variaciones: { cols: ['anterior', 'actual', 'variacion'] },
-  m4p_aumento_sin_retro: { cols: ['valorAnterior', 'valorNuevo', 'estimada'] },
+  m4p_ganancias_variaciones: { cols: ['anterior', 'actual', 'variacion'], junto: ['anterior', 'actual', 'dif', 'variacion'] },
+  m4p_aumento_sin_retro: { cols: ['valorAnterior', 'valorNuevo', 'estimada'], junto: ['vigencia', 'valorAnterior', 'valorNuevo', 'estimada'] },
   m4p_concepto_falta: { cols: ['ultimo', 'faltaA'] },
   m4p_sobregiros: { cols: ['sobregiros', 'recuperos', 'saldo'] },
   m4p_bancarios: { cols: ['forma', 'banco', 'cbu'] },
@@ -108,6 +109,26 @@ export function cuentaMirada(renglones, columnas) {
   return { columnas: van.map(i => columnas[i]), filas: cuenta.map(xs => van.map(i => xs[i])) };
 }
 
+/**
+ * Varios renglones de un mismo legajo en una sola tabla: uno por concepto, y lo que dicen todos, dicho una vez (D-238).
+ * @param {string} controlId
+ * @param {{ columnas: {label:string, num:boolean}[], P: object|null }} datos  lo que devolvió `filasDelControl`
+ * @param {object[]} xs  las filas del legajo
+ * @returns {{ comun: string[], columnas: {label:string, num:boolean}[], filas: { bien:boolean, celdas:string[] }[] }}
+ */
+export function juntarFilas(controlId, { columnas, P }, xs) {
+  const dice = (x) => [x.que, x.detalle].filter(Boolean).join('. '), igual = (f) => xs.every(x => f(x) === f(xs[0]));
+  const propias = P && VER[controlId]?.junto?.map(k => P.cols.find(c => c.key === k)).filter(Boolean);
+  const cols = [
+    { label: controlId === 'm4p_ganancias_variaciones' ? 'Renglón de Ganancias' : 'Concepto', num: false, de: x => x.conceptos.join(', ') },
+    ...(igual(dice) ? [] : [{ label: 'Qué pasó', num: false, de: dice }]),
+    ...(propias?.length ? propias.map(c => ({ label: c.label, num: !!c.num, de: x => { const t = P.texto(c, x.fila.f); return t === '—' ? '' : t; } }))
+      : columnas.map((c, i) => ({ ...c, de: x => x.celdas[i] }))),
+  ].filter(c => xs.some(c.de));
+  return { comun: [igual(dice) && dice(xs[0]), igual(x => x.hacer) && xs[0].hacer].filter(Boolean), columnas: cols.map(({ label, num }) => ({ label, num })),
+    filas: xs.map(x => ({ bien: x.grupo === 'bien', celdas: cols.map(c => c.de(x)) })) };
+}
+
 /** `null` si es una corrida vieja que no guardó lo que hace falta: entonces sale lo que diga el modo revisión. */
 function delPaquete(...args) {
   try { return leerPaquete(...args); } catch { return null; }
@@ -143,7 +164,7 @@ function leerPaquete(controlId, results, respondibles) {
     if (!fila.peso && ultima?.num && ultima.label !== 'Diferencia' && !deNetos) fila.peso = Math.abs(toNum(fila.celdas[columnas.length - 1]) || 0);
     // El porcentaje ya tiene su columna: en la fila va sólo la causa que propone el control.
     const causa = controlId === 'm4p_ganancias_variaciones' && fila.grupo === 'caso' && /Puede ser porque (.+?)\. Confirmalo/.exec(fila.detalle)?.[1];
-    if (causa) Object.assign(fila, { que: '', detalle: `Causa posible: ${causa}` });
+    if (causa) Object.assign(fila, { que: '', detalle: `Causa posible: ${causa}`, hacer: 'Confirmala en el recibo.' });
     if (recibo) {
       const resumen = resumenDeRecibo(f, recibo), dif = recibo.neto.dif;
       Object.assign(fila, { que: '', tipo: f.baja ? 'Egreso' : !f.netoAnt ? 'Sin neto el mes anterior' : dif > 0 ? 'Cobró más' : dif < 0 ? 'Cobró menos' : 'Cobró lo mismo', hacer: '',

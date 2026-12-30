@@ -6903,6 +6903,7 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 - **El legajo se busca con la clave del cliente** (D-038). Si los dos controles dicen la empresa, tiene que ser la misma; si uno no la dice, se muestran los dos.
 - **SIRADIG guarda lo declarado de cada uno** (`declarado` en su resultado). Guardaba sólo las diferencias, y del que coincidía no se podía leer nada.
 - **Sin el ZIP del F.572 lo dice en el caso:** esa declaración no viene en el paquete.
+- **Varios renglones del mismo legajo van en una tabla,** con el legajo en el título y la causa una vez si es la misma (30/12, Guille: «no dice de quién es ni tiene lógica»). Qué columnas lleva está en `junto` de `VER`; si no, las de la lista del control. El detalle del cálculo queda en el control.
 - **El buscador mira el nombre y el tema,** porque ningún control dice «IG» en su nombre. Al escribir busca en todas las etapas.
 
 ## D-239 — Saldo de vacaciones de COTY: el detalle de los días gozados no es un legajo repetido

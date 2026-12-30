@@ -49,6 +49,22 @@ test('en un caso se abre lo que dio el legajo en otro control, sin salir', async
   await expect(cruces.locator('.cruces__adentro')).toHaveCount(0);
 });
 
+test('varios renglones del legajo van en una sola tabla, con la causa una vez y de quién es', async ({ page }) => {
+  await abrir(page);
+  await abrirCaso(page, '1007');
+  await page.locator('[data-cruce="m4p_ganancias_variaciones"]').click();
+  const panel = page.locator('.cruces__adentro');
+  await expect(panel.locator('.cruces__cab')).toContainText('Legajo 1007');
+  await expect(panel).toBeInViewport({ ratio: 0.99 });
+  await expect(panel.locator('table')).toHaveCount(1);
+  await expect(panel.locator('tbody tr')).toHaveCount(4);
+  await expect(panel.locator('tbody tr', { hasText: 'Bruto gravado' })).toContainText('1.246.000,00');
+  await expect(panel.getByText('Causa posible')).toHaveCount(1);
+  await panel.getByRole('button', { name: 'Ir al control' }).click();
+  await expect(page.locator('.tablero__tabla .casos__num')).toHaveCount(4);
+  await expect(page.locator('.casos__cuenta')).toHaveCount(0);   // la lista ya es la comparación
+});
+
 test('se va al otro control con el legajo puesto y se vuelve al caso como estaba', async ({ page }) => {
   await abrir(page);
   await abrirCaso(page, '1007');

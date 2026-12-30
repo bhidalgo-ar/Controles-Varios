@@ -7,7 +7,7 @@
 // Qué filas hay y a qué diferencias responde cada una lo decide js/controls/tablero.js. La planilla, el modo revisión y lo que
 // cambió desde la corrida anterior los pone js/ui/controlsResults.js en los lugares que devuelve `montarTablero`.
 
-import { filasDelControl, lineaDelControl, totalesDelControl, elegirFilas, respuestasDeFilas, estaResuelta, filasDelLegajo, cuentaMirada, GRUPOS, ORDENES } from '../controls/tablero.js';
+import { filasDelControl, lineaDelControl, totalesDelControl, elegirFilas, respuestasDeFilas, estaResuelta, filasDelLegajo, juntarFilas, cuentaMirada, GRUPOS, ORDENES } from '../controls/tablero.js';
 import { conRespuestaDeFilas, conLoDeAntes, etiquetaDe, nombreDeClave, tituloCorto } from '../controls/decisiones.js';
 import { leerRecibo } from '../controls/reciboNetos.js';
 import { ETAPAS, etapaDe, temaDe, coincideControl, ordenadosPorEtapa } from '../controls/etapas.js';
@@ -303,6 +303,14 @@ export function montarTablero(host, { controles: losControles, veredicto, legajo
     return !c.conPlanilla ? hacer : `${hacer}<button type="button" class="casos__link" data-grupo="planilla">Ver la cuenta en la planilla completa</button>`;
   }
 
+  /** Varios renglones del mismo legajo: una sola tabla, y arriba una vez lo que dicen todos. */
+  function juntasHtml(o, xs) {
+    const { comun, columnas, filas } = juntarFilas(o.id, datosDe(o), xs), mezcla = filas.some(f => f.bien) && !filas.every(f => f.bien);
+    return `${comun.map((t, i) => (i ? `<p>${esc(t)}</p>` : `<p><strong>${esc(t)}</strong></p>`)).join('')}
+      <table class="liq"><thead><tr>${columnas.map(k => `<th scope="col"${k.num ? ' class="num"' : ''}>${rotulo(k.label)}</th>`).join('')}</tr></thead>
+      <tbody>${filas.map(({ bien, celdas }) => `<tr${bien && mezcla ? ' class="liq__igual"' : ''}>${celdas.map((v, i) => (i ? `<td${columnas[i].num ? ' class="num"' : ''} data-th="${esc(columnas[i].label)}">${esc(v || '—')}</td>` : `<th scope="row">${esc(v || '—')}</th>`)).join('')}</tr>`).join('')}</tbody></table>`;
+  }
+
   /** Qué dio ese legajo en los demás controles de la corrida, sin salir del caso (D-238). */
   function crucesDe(c, x) {
     if (c.unidad.one !== 'legajo' || x.aviso || !x.quien) return '';
@@ -313,15 +321,16 @@ export function montarTablero(host, { controles: losControles, veredicto, legajo
       const r = respuestasDeFilas(o.resp.decisiones(), o.id, suyas), casos = suyas.filter(y => y.grupo === 'caso');
       const punto = casos.some(y => !estaResuelta(r.get(y.n))) ? o.punto : casos.some(y => r.get(y.n) === 'corregir') || (!casos.length && suyas.some(y => y.grupo === 'aviso')) ? 'warn' : 'ok';
       const declarado = suyas.some(y => y.cuenta) ? null : o.results.declarado?.[suyas[0].fila?.f.legajo];
+      const sueltas = suyas.filter(y => !y.cuenta && !y.resumen && !y.aviso);
       return { id: o.id, label: o.label, tema: temaDe(o.id), punto,
-        adentro: o.id !== elegido ? null : suyas.map(y => {
+        adentro: o.id !== elegido ? null : (sueltas.length > 1 ? juntasHtml(o, sueltas) : '') + suyas.filter(y => sueltas.length < 2 || !sueltas.includes(y)).map(y => {
           const que = y.resumen ? y.resumen.titulo : [y.que, y.detalle].filter(Boolean).join('. ');
           return `<p><strong>${esc(que)}</strong></p>${y.cuenta || y.fila ? cuentaDe(o, y) : ''}`;
         }).join('') + (declarado ? `<p><strong>Todo lo que declaró</strong></p>${miradaHtml(cuentaMirada(declarado, o.results.columnasMiradas))}` : '') };
     }).filter(Boolean);
     // El F.572 no viene en el paquete: si nadie subió el ZIP, se dice acá, que es donde se lo busca.
     const sinF572 = controles.some(o => temaDe(o.id) === 'Ganancias') && !controles.some(o => o.id === 'm4p_siradig' && o.estado !== 'sincontrolar');
-    return crucesHtml(otros, { n: x.n, elegido, nota: sinF572 ? 'Lo que declaró en el F.572 no está en esta corrida: falta subir el ZIP de ARCA.' : '' });
+    return crucesHtml(otros, { n: x.n, quien: [x.quien, x.persona].filter(Boolean).join(' '), elegido, nota: sinF572 ? 'Lo que declaró en el F.572 no está en esta corrida: falta subir el ZIP de ARCA.' : '' });
   }
 
   function tablaHtml(c, xs, g, cual, U) {
@@ -360,7 +369,7 @@ export function montarTablero(host, { controles: losControles, veredicto, legajo
 
   function accionesHtml(xs, cual, U) {
     const elegibles = xs.filter(x => x.claves.length), n = U.elegidas.size, todas = n > 0 && n === elegibles.length;
-    return `<div class="tablero__acciones">
+    return `<div class="tablero__acciones${elegibles.length > 1 ? ' tablero__acciones--fija' : ''}">
       <label class="tablero__todos"><input type="checkbox" data-k="todos" data-todos${todas ? ' checked' : ''}${n && !todas ? ' data-parcial' : ''}> ${n ? `<strong>${plural(n, 'elegido', 'elegidos')}</strong>${todas ? '' : ` de ${ent(elegibles.length)}`}` : elegibles.length === 1 ? 'Elegir el único de la lista' : `Elegir los ${ent(elegibles.length)} de la lista`}</label>
       <span class="tablero__botones">${Object.entries(RESPUESTAS).map(([k, t]) => `<button type="button" class="btn btn--sm btn--${k === 'bien' && cual === 'falta' ? 'primary' : 'secondary'}" data-k="b-${k}" data-varias="${k}"${n ? '' : ' disabled'}>${t}</button>`).join('')}
         ${cual === 'resueltos' ? `<button type="button" class="btn btn--sm btn--secondary" data-k="b-sacar" data-varias=""${n ? '' : ' disabled'}>Dejar sin resolver</button>` : ''}</span></div>`;
@@ -452,12 +461,15 @@ export function montarTablero(host, { controles: losControles, veredicto, legajo
     else foco?.scrollIntoView({ block: 'center' });
   }
 
+  /** Con varios renglones, la lista ya es la comparación: abrirlos todos la tapa. */
+  const abrirSi = (xs) => new Set(xs.length === 1 ? [xs[0].n] : []);
+
   /** Un control con ese legajo ya buscado y abierto. */
   function irAlLegajo(id, key, k) {
     const { c, suyas } = delLegajo(id, key), U = deUno(id);
     if (suyas.length) {
       const r = respuestasDeFilas(c.resp.decisiones(), id, suyas), falta = suyas.some(x => !estaResuelta(r.get(x.n)));
-      Object.assign(U, { grupo: falta ? 'falta' : 'resueltos', tandas: 0, elegidas: new Set(), abiertas: new Set(suyas.map(x => x.n)) });
+      Object.assign(U, { grupo: falta ? 'falta' : 'resueltos', tandas: 0, elegidas: new Set(), abiertas: abrirSi(suyas) });
       Object.assign(U.f, SIN_FILTROS, { busca: suyas[0].quien });
     }
     ir(id, k);
@@ -468,7 +480,7 @@ export function montarTablero(host, { controles: losControles, veredicto, legajo
     const x = datosDe(c).filas[n], o = controles.find(y => y.id === id), U = deUno(id);
     const suyas = filasDelLegajo(datosDe(o).filas, { quien: x.quien, sociedad: x.fila?.f.sociedad }, claveDe), g = gruposDe(o);
     const grupo = ['falta', 'resueltos', 'aviso', 'bien'].find(k => g[k].some(y => suyas.includes(y)));
-    Object.assign(U, { grupo, tandas: 0, elegidas: new Set(), abiertas: new Set(suyas.map(y => y.n)) });
+    Object.assign(U, { grupo, tandas: 0, elegidas: new Set(), abiertas: abrirSi(suyas) });
     Object.assign(U.f, SIN_FILTROS, { busca: suyas[0].quien });
     ir(id, null, { id: c.id, label: c.label, quien: x.quien, n });
   }
@@ -516,7 +528,7 @@ export function montarTablero(host, { controles: losControles, veredicto, legajo
       caso?.scrollIntoView({ block: 'start' });
       return undefined;
     }
-    if (d.cruce) { const n = Number(d.n); if (U.cruces.get(n) === d.cruce) U.cruces.delete(n); else U.cruces.set(n, d.cruce); return pintar(); }
+    if (d.cruce) { const n = Number(d.n); if (U.cruces.get(n) === d.cruce) U.cruces.delete(n); else U.cruces.set(n, d.cruce); pintar(); raiz.querySelector('.cruces__adentro')?.scrollIntoView({ block: 'nearest' }); return undefined; }
     if (d.irCruce) return irAlCruce(c, Number(d.n), d.irCruce);
     if ('deshacer' in d) {
       const { claves, antes } = U.ultima;
