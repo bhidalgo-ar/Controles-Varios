@@ -286,7 +286,7 @@ assert('un legajo con dos filas de días en Vacaciones corta: no elige una fila 
 const rRepetidoCeros = correr({ vac: [...vacRows(), { legajo: '04', nombre: 'CARRANZA,JULIAN', ingreso: '02/05/2019', dias: '20', gozados: '0' }] });
 assert('«04» y «4» son el mismo legajo también en Vacaciones', rRepetidoCeros.error && rRepetidoCeros.error.includes('aparece 2 veces'), rRepetidoCeros.error);
 
-// Un legajo que gozó días trae, debajo de su fila, una más por cada goce (COTY 12/2026, D-238).
+// Un legajo que gozó días trae, debajo de su fila, una más por cada goce (COTY 12/2026, D-239).
 const goce = (legajo, diasGoce, periodo = '01/09/2026') => ({ legajo, nombre: 'SANGUINETTI,JAVIER', ingreso: '01/03/2015', diasGoce, periodo });
 {
   const conGoces = (...g) => correr({ vac: [vacRows()[0], ...g, ...vacRows().slice(1)] });
@@ -300,8 +300,7 @@ const goce = (legajo, diasGoce, periodo = '01/09/2026') => ({ legajo, nombre: 'S
   const otroMes = conGoces(goce('0001', '2'), goce('0001', '3', '01/08/2026'));
   assert('un goce de otro mes: sale el total de Gozados y se avisa',
     !otroMes.error && de(otroMes, 1).gozados === 5 && otroMes.avisos.generales.some(t => t.includes('5,00 gozados, 2,00 con período 09-2026')), otroMes.avisos);
-  assert('quien gozó días sale en un aviso: el saldo es el del 800172, sin descontar nada acá',
-    uno.avisos.generales.some(t => t.startsWith('2 legajos gozaron días (8,50 en total)')) && de(uno, 1).saldo === 12.5, uno.avisos);
+  assert('el saldo es la cantidad del 800172: no descuenta los días gozados', de(uno, 1).saldo === 12.5 && de(uno, 1).gozados === 5, de(uno, 1));
   const otroEgreso = conGoces({ ...goce('0001', '5'), egreso: '10/09/2026' });
   assert('un detalle con otro Egreso que su legajo corta: no se pierde una baja en silencio',
     /legajo 1 .*Egreso distinto/.test(otroEgreso.error || ''), otroEgreso.error);

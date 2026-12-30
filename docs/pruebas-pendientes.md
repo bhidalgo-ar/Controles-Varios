@@ -220,7 +220,7 @@ que nadie hizo es usarlo con un mes real ni mirar la pantalla** (se armó sin mo
 | Correrlo con los dos archivos de un mes nuevo (Gaby o las analistas) | El `.xlsx` baja con una fila por legajo y los totales de 800172 y 503310 coinciden con el `TOTAL GENERAL` de Liquidaciones | Si corta con un error de encabezados o de período, el export de Axton cambió de forma |
 | Las filas marcadas «Alta del mes» | La provisión es la de Axton | Decidir si corresponde 1 día cada 20 trabajados (D-099, pendiente) |
 | Las filas marcadas «Baja» | Salen con saldo y provisión vacíos, y los días del 503310 (la 3553 en 0) | Decidir qué saldo y provisión llevan (D-099, pendiente); la fecha de baja no viene en los archivos |
-| Un mes con días gozados (12-2026) | Genera, con una fila por legajo, y avisa quiénes gozaron días | Decidir si el saldo los descuenta (D-238, pendiente) |
+| Un mes con días gozados (12-2026) | Genera, con una fila por legajo; el saldo no descuenta los días gozados (D-239) | Si frena por legajo repetido, el export cambió de forma |
 | Los códigos 800172 y 503310 | Se toman solos | Si COTY los renumera no hay editor en el Paso 2: hoy se cambia en el código |
 
 Los archivos reales hay que subirlos a mano a la sesión: el mail los deja vacíos y SharePoint no los entrega.

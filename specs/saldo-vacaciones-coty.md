@@ -51,7 +51,7 @@ encabezado completo; cuál es el de la provisión y cuál el de la baja lo decid
 - **Consolidar sumando en Liquidaciones** (`groupRowsByLegajo` + `sumColumn` de `consolidate.js`): un
   legajo con la liquidación de provisiones y la de su baja aparece en dos filas y se **suman**. En
   Vacaciones se espera una fila por legajo; si hay dos, corta (no elige una en silencio).
-- **El detalle de un goce no es otra fila del legajo [30/12/2026; ver D-238].** Se reconoce porque trae vacías la primera `Dias` y
+- **El detalle de un goce no es otra fila del legajo [30/12/2026; ver D-239].** Se reconoce porque trae vacías la primera `Dias` y
   `Gozados`, y con número la segunda `Dias`. Los datos salen de la fila del legajo; el detalle sólo sirve para avisar si los gozados no
   coinciden con los del mes. Corta si le falta la fila del legajo o si trae otro Ingreso o Egreso.
 - **Un código en varias columnas** (por ejemplo, el 503310 de dos años) se suma y se avisa **[24/12/2026; ver D-145]**.
@@ -80,7 +80,7 @@ amarillo. Fila 2: encabezados. Datos desde la fila 3, **valores sin fórmulas y 
 | B | `NOMBRE` | | Vacaciones, como `Apellido, Nombre` (espacio tras la coma); si el legajo sólo está en Liquidaciones, el de ahí tal cual | |
 | C | `FECHA_ALTA` | | `Ingreso` de Vacaciones (fecha real de Excel) | `mm-dd-yy` |
 | D | `Fecha_baja` | | `Egreso` de Vacaciones; vacía si no viene | `mm-dd-yy` |
-| E | `Saldo_vacaciones` | Saldo acumulado al mes | **Cantidad** del 800172, tal cual; **no** se recalcula Días × mes / 12 | `0.00` |
+| E | `Saldo_vacaciones` | Saldo acumulado al mes | **Cantidad** del 800172, tal cual; **no** se recalcula Días × mes / 12 ni se descuentan los días gozados (D-239) | `0.00` |
 | F | `Prov_vac` | Valor de la Provision del mes | **Importe** del 800172, tal cual | `#,##0.00` |
 | G | `VAC_A_DIC` | Dias de Vac que corresponden | `Dias` (la primera) de Vacaciones | General |
 | H | `Vac_Liq_en_el_MES` | Dias de Vac Liquidadas en el  mes (dos espacios, literal) | `Gozados` de Vacaciones | General |
@@ -135,8 +135,6 @@ Todas devuelven `{ error }` con un mensaje en español que se lee en pantalla (n
    que figuran sólo en Liquidaciones. **La fecha de baja no viene en ninguno de los dos archivos**, así
    que `Fecha_baja` sólo se completa con el `Egreso` de Vacaciones.
 
-3. **Días gozados.** La cantidad del 800172 no los descuenta: en 12/2026 es igual a los días del año en los 119 legajos, también
-   en los 10 que gozaron. En los reportes anteriores a Axton el saldo sí bajaba. Falta definir cuál va (D-238).
 
 ---
 

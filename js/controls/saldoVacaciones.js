@@ -252,7 +252,7 @@ function armarSaldoVacaciones(vacRows, mapping) {
   // ── Consolidar por legajo, los dos lados, con la misma clave ───────────────
   const keyFn = makeLegajoKey(mapping.legajoKeyMode);
   // Vacaciones trae la fila del legajo y, si gozó días, una más por cada goce
-  // (D-238). Los datos salen de la primera; el detalle sólo se usa para avisar.
+  // (D-239). Los datos salen de la primera; el detalle sólo se usa para avisar.
   const vacPorLegajo = groupRowsByLegajo(vacRows.filter(r => !r.goce), 'legajo', { keyFn });
   const gocesPorLegajo = groupRowsByLegajo(vacRows.filter(r => r.goce), 'legajo', { keyFn });
   const liqPorLegajo = groupRowsByLegajo(liq, 'legajo', { keyFn });
@@ -374,16 +374,6 @@ function armarSaldoVacaciones(vacRows, mapping) {
       );
     }
     salidas.set(legajo, clave);
-  }
-
-  // Hasta 11/2026 nadie había gozado días con Axton. En 12/2026 la cantidad del
-  // 800172 siguió siendo la del año completo: no los descuenta (D-238).
-  const conGoce = filas.filter(f => f.gozados > 0 && f.saldo !== null);
-  if (conGoce.length) {
-    avisosGenerales.push(
-      `${conGoce.length} legajo${conGoce.length === 1 ? ' gozó' : 's gozaron'} días (${fmtNum(conGoce.reduce((a, f) => a + f.gozados, 0))} en total): `
-      + `${listaCorta(conGoce)}. Su saldo y su provisión salen tal cual el ${cfg.codigoProvision}: revisá si Axton descontó esos días.`
-    );
   }
 
   const enAmbos = claves.filter(k => vacPorLegajo.has(k) && liqPorLegajo.has(k)).length;

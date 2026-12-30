@@ -32,8 +32,7 @@ test('el Resumen cuenta los legajos de cada archivo y lista los avisos', async (
   await expect(tiles.nth(3)).toContainText('Sólo en Liquidaciones');
 
   const issues = page.locator('.rb-issue');
-  await expect(issues).toHaveCount(4);
-  await expect(page.locator('.rb-issues')).toContainText('gozaron días');
+  await expect(issues).toHaveCount(3);
   await expect(page.locator('.rb-issues')).toContainText('Altas del mes');
   await expect(page.locator('.rb-issues')).toContainText('Bajas');
   await expect(page.locator('.rb-issues')).toContainText('Sin provisión en Liquidaciones');
