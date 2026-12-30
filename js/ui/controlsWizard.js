@@ -37,7 +37,7 @@ import { autoDetectFor, dudosasFor, extraFieldGroupsFor, conceptCodeToKeyFor, fi
 import { tabFieldParts, necessityHelp, fieldBadgeHtml } from './fieldHelp.js';
 import { renderTabuladoAnalysis } from './tabuladoAnalysis.js';
 import { CONTROL_REGISTRY }        from '../controls/registry.js';
-import { controlAppliesToClient } from '../controls/scope.js';
+import { controlAppliesToClient, origenDelControl } from '../controls/scope.js';
 import { enGrupos, losDeLaUltimaVez } from '../controls/elegirControles.js';
 import { GUIDE_CONTENT } from '../guide/content.js';
 import { semaforoTierOf, DEFAULT_SEMAFORO_THRESHOLD_PCT } from '../controls/semaforo.js';
@@ -322,6 +322,7 @@ export async function renderControlsWizard(root, clientId, { volverDeRun = null 
 
     ultimaVez:                 null,       // { period, ids } de lo último que se corrió antes de este mes
     controlQuery:              '',         // texto del buscador de controles en Paso 1
+    controlOrigen:             '',         // qué controles se ven en el Paso 1: '' = todos, 'General', 'Axton', el nombre del cliente
     lastRunId:                 null,       // runId del último execute exitoso (null si quickRun)
     lastRunResults:            null,       // { [controlId]: results } del último execute exitoso
     lastRunIsDefinitive:       false,      // si el último run está marcado como definitivo
@@ -856,6 +857,7 @@ function computeSelectableUnits(state) {
       name:   ctrl.group ? ctrl.group.label : ctrl.label,
       mode:   ctrl.group ? ctrl.group.mode  : null,
       mira:   GUIDE_CONTENT[ctrl.id]?.crosses.sentence || ctrl.description,
+      origen: origenDelControl(ctrl, state.client),
     }));
 }
 
@@ -917,12 +919,17 @@ function renderStepControls(container, state, root) {
   const units = computeSelectableUnits(state);
 
   const query = sinTildes(state.controlQuery).trim();
-  const visibleUnits = units.filter(u => !query || sinTildes(`${u.name} ${u.mode || ''} ${u.mira} ${u.ctrl.description}`).includes(query));
-  const hiddenByQuery = units.length - visibleUnits.length;
+  // De dónde sale cada control: General, el sistema o el cliente. Con un solo origen no hay nada que filtrar.
+  const origenes = [...new Set(units.map(u => u.origen))].sort((a, b) => (b === 'General') - (a === 'General'));
+  const deEseOrigen = units.filter(u => !state.controlOrigen || u.origen === state.controlOrigen);
+  const visibleUnits = deEseOrigen.filter(u => !query || sinTildes(`${u.name} ${u.mode || ''} ${u.mira} ${u.ctrl.description}`).includes(query));
+  const hiddenByQuery = deEseOrigen.length - visibleUnits.length;
 
   // Lo del mes anterior ya viene marcado: es la misma elección todos los meses. El chip encendido dice qué selección es ésta.
   const { ultimaVez } = state;
-  const principales = units.filter(u => !u.ctrl.group || u.ctrl.group.primary).map(u => u.ctrl.id);
+  // Con un origen elegido, «Todos» suma los que se ven y no toca lo ya marcado en los otros.
+  const deOtroOrigen = state.selectedControls.filter(id => !deEseOrigen.some(u => u.ctrl.id === id));
+  const principales = [...deOtroOrigen, ...deEseOrigen.filter(u => !u.ctrl.group || u.ctrl.group.primary).map(u => u.ctrl.id)];
   const esMesPasado = ultimaVez?.period === previousPeriod(state.period);
   const nombreMes = ultimaVez ? periodToLabel(ultimaVez.period).split(' ')[0].toLowerCase() : '';
   const atajos = [
@@ -934,6 +941,11 @@ function renderStepControls(container, state, root) {
   const encendido = atajos.find(([, , ids]) => sonLosMismos(ids))?.[0];
   const atajosHtml = atajos.map(([id, texto]) => `
     <button type="button" class="legxctrl__chip" data-atajo="${id}" aria-pressed="${id === encendido}">${esc(texto)}</button>`).join('');
+  const origenesHtml = origenes.length < 2 ? '' : `
+    <span class="ctrl-toolbar__grupo" role="group" aria-label="Ver los controles de">
+      <span class="ctrl-toolbar__rotulo">Ver</span>
+      ${['', ...origenes].map(o => `<button type="button" class="legxctrl__chip" data-origen="${esc(o)}" aria-pressed="${o === state.controlOrigen}">${esc(o || 'Todos')} <span class="count">${o ? units.filter(u => u.origen === o).length : units.length}</span></button>`).join('')}
+    </span>`;
 
   // Qué compara va en el «?» (D-231). Se escribe en la fila sólo si la búsqueda la encontró por ahí: si no, no se ve por qué quedó.
   const soloEnLaExplicacion = (u) => query && !sinTildes(`${u.name} ${u.mode || ''}`).includes(query) && sinTildes(u.mira).includes(query);
@@ -968,7 +980,7 @@ function renderStepControls(container, state, root) {
          Ningún control coincide con «${esc(state.controlQuery.trim())}»
          <span class="ctrl-rows__empty-hint">
            Revisá el nombre o <button type="button" class="ctrl-link" id="js-ctrl-search-reset-empty">borrá la búsqueda</button>
-           ${units.length === 1 ? 'para ver el único disponible.' : `para ver los ${units.length} disponibles.`}
+           ${deEseOrigen.length === 1 ? 'para ver el único disponible.' : `para ver los ${deEseOrigen.length} disponibles.`}
          </span>
        </div>`
     : '';
@@ -977,7 +989,7 @@ function renderStepControls(container, state, root) {
     ? `<p class="ctrl-hidden-note">
          ${hiddenByQuery === 1 ? '1 control oculto' : `${hiddenByQuery} controles ocultos`} por la búsqueda —
          <button type="button" class="ctrl-link" id="js-ctrl-search-reset">borrala</button>
-         para ver los ${units.length}.
+         para ver los ${deEseOrigen.length}.
        </p>`
     : '';
 
@@ -1010,9 +1022,13 @@ function renderStepControls(container, state, root) {
 
     ${units.length ? `
       <div class="ctrl-toolbar">
-        ${atajosHtml}
+        <span class="ctrl-toolbar__grupo" role="group" aria-label="Marcar">
+          <span class="ctrl-toolbar__rotulo">Marcar</span>
+          ${atajosHtml}
+        </span>
+        ${origenesHtml}
         <span class="ctrl-toolbar__end">
-          ${query ? `<span class="ctrl-toolbar__count">${visibleUnits.length} de ${units.length} controles</span>` : ''}
+          ${query ? `<span class="ctrl-toolbar__count">${visibleUnits.length} de ${deEseOrigen.length} controles</span>` : ''}
           <span class="ctrl-search-box ${query ? 'is-filled' : ''}">
             <svg class="ctrl-search-box__icon" viewBox="0 0 16 16" width="13" height="13" aria-hidden="true">
               <circle cx="7" cy="7" r="4.6" fill="none" stroke="currentColor" stroke-width="1.5"></circle>
@@ -1063,6 +1079,11 @@ function renderStepControls(container, state, root) {
     elegirControles(state, atajos.find(([id]) => id === btn.dataset.atajo)[2]);
     renderStepControls(container, state, root);
     renderWizardNav(root, state);
+  }));
+  container.querySelectorAll('[data-origen]').forEach(btn => btn.addEventListener('click', () => {
+    state.controlOrigen = btn.dataset.origen;
+    renderStepControls(container, state, root);
+    container.querySelector(`[data-origen="${CSS.escape(state.controlOrigen)}"]`)?.focus();
   }));
   container.querySelector('#js-seguir-archivos')?.addEventListener('click', () => { state.step = 1; render(root, state); });
 

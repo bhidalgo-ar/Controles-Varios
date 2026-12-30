@@ -7,6 +7,12 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(ui): el filtro por sistema, cliente o general vuelve al Paso 1 — 2026-12-30
+
+- **«Ver: Todos, General, Axton, Coty»,** con cuántos controles tiene cada uno. Se había quitado al rediseñar la pantalla (#291). Sale sólo si el
+  cliente tiene controles de más de un origen.
+- **Con un origen elegido, «Todos»** marca los que se ven y no toca los ya marcados.
+
 ### fix(ui): los botones de elegir recuperan su estilo — 2026-12-30
 
 - **«Todos», «Ninguno», los años, el filtro de clientes y las columnas sugeridas** salían como botones del navegador desde la pantalla única de
