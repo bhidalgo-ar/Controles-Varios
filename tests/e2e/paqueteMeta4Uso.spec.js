@@ -41,11 +41,11 @@ test.describe('Paso 1 · los archivos que la app no usó se nombran', () => {
     await soltarPaquete(page, { mas: { 'notas.txt': 'no es del paquete', 'resumen-reunion.pdf': 'x' } });
     const aviso = page.locator('.js-no-usados');
     await expect(aviso).toBeVisible();
-    await expect(aviso).toContainText('No usé este archivo: resumen-reunion.pdf');
+    await expect(aviso).toContainText('Archivo no utilizado: resumen-reunion.pdf');
     // Un .txt podría ser el archivo del banco: la app no lo adivina, lo pregunta.
     const duda = page.locator('.js-sin-reconocer');
     await expect(duda).toContainText('notas.txt');
-    await duda.getByRole('button', { name: 'No es del mes' }).click();
+    await duda.getByRole('button', { name: 'No corresponde' }).click();
     await expect(page.locator('.js-sin-reconocer')).toHaveCount(0);
     await expect(aviso).toContainText('notas.txt');
   });
@@ -55,12 +55,12 @@ test.describe('Paso 1 · los archivos que la app no usó se nombran', () => {
     await abrirPaquete(page, 'Banfield Suelto');
     await soltarPaquete(page);
     const control = page.locator('.js-control[data-control="m4p_acreditacion"]');
-    await expect(control).toContainText('Falta:');
-    await expect(page.locator('.paq-barra')).toContainText('va a salir «sin controlar»');
+    await expect(control).toContainText('Falta el archivo del banco');
+    await expect(page.locator('.paq-barra')).toContainText('1 sin controlar por falta de datos');
     await page.locator('.js-input-sueltos').setInputFiles({ name: 'sueldos.txt', mimeType: 'text/plain', buffer: Buffer.from('x') });
-    await page.locator('.js-sin-reconocer').getByRole('button', { name: 'Es del banco' }).click();
+    await page.locator('.js-sin-reconocer').getByRole('button', { name: 'Archivo del banco' }).click();
     await expect(page.locator('.js-archivo[data-kind="acreditacion"]')).toContainText('sueldos.txt');
-    await expect(control).not.toContainText('Falta: ');
+    await expect(control).not.toContainText('Falta el archivo');
     await expect(page.locator('.paq-barra')).not.toContainText('sin controlar');
     await expect(page.locator('.js-identificacion')).toContainText('BANFIELD');
   });
@@ -86,8 +86,8 @@ test.describe('Paso 1 · los archivos que la app no usó se nombran', () => {
     await page.locator('.js-input-sueltos').setInputFiles([txt('conceptos.csv'), txt('uno.txt'), txt('dos.txt')]);
     await expect(page.locator('.alert', { hasText: 'No sumé conceptos.csv' })).toBeVisible();
     await expect(barra.locator('b')).toHaveText(antes);
-    await expect(barra).toContainText('falta decir qué son 2 archivos');
-    await page.locator('.js-sin-reconocer').first().getByRole('button', { name: 'Es del banco' }).dblclick();
+    await expect(barra).toContainText('2 archivos sin identificar');
+    await page.locator('.js-sin-reconocer').first().getByRole('button', { name: 'Archivo del banco' }).dblclick();
     await expect(page.locator('.js-sin-reconocer')).toHaveCount(1);
     await expect(page.locator('.js-sin-reconocer')).toContainText('dos.txt');
     // Lo que quedó sin contestar sigue ahí al volver de los resultados.
@@ -171,7 +171,7 @@ test.describe('Paso 3 · volver al paquete desde los resultados, con todo cargad
     await expect(page.locator('h1', { hasText: 'Paquete Meta4' })).toBeVisible();
     await expect(page.locator('.js-identificacion')).toHaveCount(0);
     await expect(page.locator('.js-sigue-cargado')).toHaveCount(0);
-    await expect(page.locator('.file-drop__text')).toContainText('Soltá acá todo lo del mes');
+    await expect(page.locator('.paq-zona')).toContainText('Soltá acá los archivos del mes');
   });
 });
 
@@ -246,7 +246,7 @@ test.describe('Paso 6 · los textos en idioma del analista', () => {
     await soltarPaquete(page);
     await page.locator('.js-ver-tablas').click();
     const carga = page.locator('main, #app, body').first();
-    await expect(carga).toContainText('No vino en este paquete. Si lo necesitás, pedilo de nuevo en monday.');
+    await expect(carga).toContainText('No incluida en este paquete');
     await expect(carga).not.toContainText('portero');
     await expect(carga).not.toContainText('paquete de antes de la v3');
     await expect(carga).not.toContainText('(paquete Meta4)');
@@ -290,7 +290,7 @@ test.describe('Auditoría del 24/12/2026 · lo que llega roto, repetido o tarde'
     await page.locator('.js-input').setInputFiles(carpeta);
     await expect(page.locator('.js-tablas-rotas')).toContainText('La tabla fases_alta no llegó: la extracción bajó 5 filas');
     // Le pasó a Guille el 29/12/2026: eligió los archivos en SharePoint y bajaron 30 de 35.
-    await expect(page.locator('.js-tablas-rotas')).toContainText('tocá «Descargar» sin elegir ningún archivo');
+    await expect(page.locator('.js-tablas-rotas')).toContainText('tocá «Descargar» sin seleccionar archivos');
     await expect(page.locator('.js-control[data-control="m4p_netos"]')).toHaveAttribute('data-estado', 'no_puede');
     await expect(page.locator('.alert--warning', { hasText: 'La carpeta se llama "2026-10 Mensual v1" y el paquete de adentro es de Noviembre 2026' })).toBeVisible();
     await expect(page.locator('.js-run')).toBeEnabled();

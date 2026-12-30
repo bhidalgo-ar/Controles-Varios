@@ -491,8 +491,8 @@ export function leerAcreditaciones(archivos, { axton = false } = {}) {
  */
 export const ARCHIVOS_ACREDITACION = {
   acreditacion: {
-    label: 'Archivo de acreditación del banco (TXT o Excel)',
-    ayuda: 'El archivo que se le manda al banco para acreditar los sueldos del mes. Si hay más de uno (quincenas, varios bancos), van todos juntos.',
+    label: 'Archivo de acreditación del banco',
+    ayuda: 'El archivo que se envía al banco para acreditar los sueldos del mes, en TXT o Excel. Si hay más de uno (quincenas, varios bancos), se cargan todos.',
     multiple: true,
     acepta: '.txt,.dat,.xls,.xlsx',
   },

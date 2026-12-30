@@ -273,7 +273,7 @@ export const NECESIDADES_FISCAL = {
     opcionales: [
       { tabla: 'siradig_retenciones', sinElla: 'no compara los otros empleos declarados (ganancia bruta, SAC y retención): quien los declaró sale marcado "sin comparar"' },
       { tabla: 'fases_alta', falta: p => !p.tablas.fases_alta,
-        sinElla: 'no sabe quién tiene baja: a todo el que presentó el F.572 y no quedó importado lo marca como activo' },
+        sinElla: 'no identifica las bajas: a todo el que presentó el F.572 y no quedó importado lo marca como activo' },
     ],
     pide: [], archivos: ['siradig'],
   },
@@ -299,7 +299,7 @@ export const NECESIDADES_FISCAL = {
       { tabla: 'val_empresa', falta: (p, carga) => !p.tablas.val_empresa || !!carga?.faltantesPorTabla?.val_empresa?.length || valEmpresaSinSociedad(p),
         sinElla: 'no controla los parámetros cargados por empresa: sólo los mira para no marcar uno que falta en la sociedad' },
       { tabla: 'hist_empresas', falta: p => !p.tablas.hist_empresas,
-        sinElla: 'no sabe de qué empresa son los legajos: no mira lo cargado por empresa' },
+        sinElla: 'no identifica la empresa de los legajos: no controla lo cargado por empresa' },
       { tabla: 'rl_fechas',
         sinElla: 'no pide valor en la fecha de pago de Ganancias de cada paga' },
     ],
@@ -310,10 +310,10 @@ export const NECESIDADES_FISCAL = {
 /** Los archivos del período que piden estos controles (la pantalla los suma a los suyos). */
 export const ARCHIVOS_FISCAL = {
   siradig: {
-    label: 'ZIP del F.572 (SIRADIG) bajado de ARCA',
-    ayuda: 'El "resultadosXML.zip" que el empleador baja de ARCA, tal cual, sin descomprimir. Si se baja uno por mes, cargá todos los del año: '
-      + 'de cada empleado queda la presentación más nueva, y SIRADIG dice qué cambió contra el mes anterior. No mezcles ZIP de empresas distintas: se juntan todos los cargados '
-      + 'y se elige por CUIL, sin separar por empresa. Lo usan el 13 y el 14.',
+    label: 'ZIP del F.572 (SIRADIG)',
+    ayuda: 'El «resultadosXML.zip» que el empleador baja de ARCA, sin descomprimir. Si se baja uno por mes, se cargan todos los del año: '
+      + 'vale la última presentación de cada empleado, y SIRADIG informa qué cambió contra el mes anterior. No corresponde mezclar ZIP de empresas distintas: se toman por CUIL, '
+      + 'sin separar por empresa.',
     acepta: '.zip', varios: true,
   },
 };

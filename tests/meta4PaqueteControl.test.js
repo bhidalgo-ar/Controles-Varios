@@ -821,7 +821,7 @@ const correr = (fn, tablas, period = '2026-11', opts = {}) => revisar(() => fn([
     fases_alta: [{ ID_EMPLEADO: '1', FEC_ALTA_EMPLEADO: '2020-01-01 00:00:00', FEC_BAJA: '' },
       { ID_EMPLEADO: '2', FEC_ALTA_EMPLEADO: '2026-11-03 00:00:00', FEC_BAJA: '2026-11-20 00:00:00' }],
   };
-  for (const [id, run, texto] of [['m4p_bancarios', runM4pBancarios, 'no sabe quién ingresó en el mes'], ['m4p_negativos', runM4pNegativos, 'no reconoce los egresos del mes']]) {
+  for (const [id, run, texto] of [['m4p_bancarios', runM4pBancarios, 'no identifica los ingresos del mes'], ['m4p_negativos', runM4pNegativos, 'no reconoce los egresos del mes']]) {
     const con = (tablas, cortadas = {}) => ({ paquete: armarPaquete(tablas), period: P, carga: { tablas, cortadas } });
     const { fases_alta: _fa, ...sinFases } = deAltas;
     assert(`${id}: con las altas y bajas enteras no marca al que ingresó y egresó en el mes`, run([], [], con(deAltas)).conteos?.alertas === 0);

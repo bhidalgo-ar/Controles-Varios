@@ -69,16 +69,16 @@ export function runCardHtml(u, ui) {
     const tono = u.summary?.broken ? 'error' : badge?.tone || 'ok';
     const cruzados = !sinControlar && u.summary?.unitsTotal != null
       ? `${u.summary.unitsTotal.toLocaleString('es-AR')} ${nombre || 'unidades'} `
-        + `cruzad${RUN_UNITS[u.summary?.unit]?.fem || !nombre ? 'a' : 'o'}s`
+        + `controlad${RUN_UNITS[u.summary?.unit]?.fem || !nombre ? 'a' : 'o'}s`
       : '';
     // Lo que tardó sólo se dice si se notó.
-    const tardo = u.ms >= 1000 ? `terminado en ${formatSeconds(u.ms)}` : '';
+    const tardo = u.ms >= 1000 ? `en ${formatSeconds(u.ms)}` : '';
     return `
       <div class="run-card run-card--done${sinControlar ? ' run-card--unchecked' : ''}">
         <span class="run-card__mark run-card__mark--${tono}" aria-hidden="true">${{ ok: '✓', warn: '▲', error: '✕', neutral: '–' }[tono]}</span>
         <div class="run-card__body">
           <div class="run-card__title">${esc(u.label)}</div>
-          <span class="run-card__meta">${u.summary?.broken ? esc(BROKEN_CONTROL_TEXT) : esc([cruzados, tardo].filter(Boolean).join(' · ') || (sinControlar ? 'No comparó a nadie' : 'Terminado'))}</span>
+          <span class="run-card__meta">${u.summary?.broken ? esc(BROKEN_CONTROL_TEXT) : esc([cruzados, tardo].filter(Boolean).join(' · ') || (sinControlar ? 'Sin comparar' : 'Finalizado'))}</span>
         </div>
         ${badge ? `<span class="run-card__badge run-card__badge--${esc(badge.tone)}">${esc(badge.text)}</span>` : ''}
         ${u.summary?.broken ? '' : `<button type="button" class="btn btn--secondary btn--sm" data-abrir="${esc(u.id)}" aria-expanded="${!!u.abierto}">${u.abierto ? 'Cerrar' : 'Abrir'}</button>`}
@@ -146,8 +146,8 @@ export function montarCorridaDePaquete(container, { controles, cliente, period, 
   const units = controles.map(c => ({ ...c, status: 'queued', ms: null, tier: null, summary: null }));
   container.innerHTML = `
     <div class="page-content paq js-corriendo">
-      <div class="paq-cabeza"><h1>Corriendo los controles</h1></div>
-      <p class="paq-nota">${esc(cliente)} · ${esc(periodToLabel(period))}. Corre todo en tu navegador: no cierres la pestaña hasta que termine.</p>
+      <div class="paq-cabeza"><h1>Ejecutando los controles</h1></div>
+      <p class="paq-nota">${esc(cliente)} · ${esc(periodToLabel(period))}. No cierres la pestaña hasta que finalice.</p>
       <div class="paq-avance">
         <p class="paq-avance__txt" aria-live="polite"></p>
         <div class="exec-progress" role="progressbar" aria-valuemin="0" aria-valuemax="${units.length}" aria-valuenow="0" aria-label="Controles terminados"><div class="exec-progress__fill" style="width:0%;"></div></div>
@@ -168,7 +168,7 @@ export function montarCorridaDePaquete(container, { controles, cliente, period, 
       const u = units.find(x => x.id === id);
       u.t0 = performance.now();
       const n = van();
-      texto(`<b>${n ? `Van ${n} de ${units.length}` : `${units.length} ${units.length === 1 ? 'control' : 'controles'}`}</b> · Ahora: ${esc(u.label)}`);
+      texto(`<b>${n} de ${units.length} ${units.length === 1 ? 'control' : 'controles'}</b> · ${esc(u.label)}`);
     },
     termina(id, results) {
       const u = units.find(x => x.id === id);
@@ -185,10 +185,10 @@ export function montarCorridaDePaquete(container, { controles, cliente, period, 
       lista.appendChild(item);
       item.querySelector('[data-abrir]')?.addEventListener('click', () => abrirEnLaCorrida(lista, u));
     },
-    guardando() { texto(`<b>${units.length} de ${units.length}</b> · Guardando la corrida…`); },
+    guardando() { texto(`<b>${units.length} de ${units.length}</b> · Guardando los resultados`); },
     /** Terminó con un resultado abierto: no se lo saca de la vista, se le ofrece ir a los demás. */
     listo(alSeguir) {
-      texto(`<b>Listo:</b> terminaron los ${units.length} controles.`);
+      texto(`<b>${units.length} de ${units.length} ${units.length === 1 ? 'control' : 'controles'}</b> · Finalizado`);
       $('.paq-avance__fin').innerHTML = '<button type="button" class="btn btn--primary js-ver-resultados">Ver resultados</button>';
       $('.js-ver-resultados').addEventListener('click', alSeguir);
     },

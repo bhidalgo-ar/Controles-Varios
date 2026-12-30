@@ -9,6 +9,9 @@
 // Van todos a la vista, cada uno con su casilla, y la explicación atrás del «?» (pedido de Guille, 29/12/2026, D-229).
 // Se guarda al tocarlo: no hay botón de guardar. Lo que es igual a lo habitual no se guarda.
 //
+// El renglón mide siempre lo mismo: el valor se lee a la derecha y se cambia, con su motivo, en un recuadro que se abre
+// encima. Con los campos adentro del renglón, las casillas de al lado se corrían (pedido de Guille, 29/12/2026).
+//
 // Vive en js/ui/ y no en el módulo de los controles porque es pantalla, no
 // cálculo (mismo criterio que pianoAsientoConfigEditor.js).
 
@@ -17,11 +20,21 @@ import { renderHelpPopover } from './helpPopover.js';
 import { mensajeError } from '../utils/mensajeError.js';
 
 const NIVEL_CLIENTE = '__cliente__';
-const AYUDA_GENERAL = 'Lo que este cliente liquida distinto de lo habitual. Lo que es norma ya está en cada control. Se guarda solo al tocarlo, '
-  + 'sale en los resultados como «específico del cliente», con su motivo, y viaja al equipo con la configuración que se publica.';
+const AYUDA_GENERAL = 'Lo que este cliente liquida distinto de la regla general. Se guarda al tildarlo, figura en los resultados como '
+  + '«específico del cliente», con su motivo, y se comparte con la configuración del equipo.';
 
 /** Lo que el editor recuerda mientras la pantalla se redibuja: lo guarda quien lo monta. */
-export const estadoDeParametros = () => ({ nivel: NIVEL_CLIENTE, abiertos: new Set(), errores: {} });
+export const estadoDeParametros = () => ({ nivel: NIVEL_CLIENTE, abierto: null, errores: {} });
+
+/** Cierra el recuadro abierto: uno solo por pantalla, con un clic afuera o Escape. */
+let cerrarOpciones = null;
+document.addEventListener('click', (e) => { if (!e.target.closest?.('.js-param-opciones, .js-param-valor, .js-param-check, .js-param label')) cerrarOpciones?.(); });
+document.addEventListener('keydown', (e) => { if (e.key === 'Escape') cerrarOpciones?.(true); });
+
+/** Guardar redibuja la pantalla: con el botón del mouse apretado, el clic que sacó al analista del campo se perdía. */
+let soltar = null;
+document.addEventListener('pointerdown', () => { soltar ||= Promise.withResolvers(); });
+for (const fin of ['pointerup', 'pointercancel']) document.addEventListener(fin, () => { const s = soltar; soltar = null; if (s) setTimeout(s.resolve); });
 
 const iguales = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -55,7 +68,7 @@ export function renderMeta4ParametrosEditor(container, { config = null, estado, 
 
   async function guardar(nombre, valor) {
     if (valor !== undefined && !parametroValido(nombre, valor)) {
-      estado.errores[nombre] = 'No se guardó: revisá lo que escribiste.';
+      estado.errores[nombre] = 'No se guardó: el valor no es válido.';
       dibujar();
       return;
     }
@@ -69,8 +82,9 @@ export function renderMeta4ParametrosEditor(container, { config = null, estado, 
   async function persistir(nombre) {
     const limpio = JSON.parse(JSON.stringify(cfg));
     for (const [e, c] of Object.entries(limpio.empresas)) if (!Object.keys(c).length) delete limpio.empresas[e];
+    await soltar?.promise;
     try { await onSave(limpio); }
-    catch (e) { estado.errores[nombre] = `No se pudo guardar. ${mensajeError(e)}`; dibujar(); }
+    catch (e) { estado.errores[nombre] = `No se pudo guardar. ${mensajeError(e)}`; estado.abierto = nombre; dibujar(); }
   }
 
   /** El campo de un parámetro que no es sí o no, sólo con la casilla tildada. */
@@ -83,23 +97,37 @@ export function renderMeta4ParametrosEditor(container, { config = null, estado, 
     return `<input type="text" class="form-input" ${attrs} value="${esc(texto)}" placeholder="${esc(pista(nombre, def))}">`;
   }
 
+  /** Lo que se lee a la derecha de un parámetro tildado: su valor, o el motivo si es sólo sí o no. */
+  function textoDelBoton(nombre, def, cargado, valor) {
+    if (conValor(def)) {
+      if (!cargado) return 'Completar';
+      if (Array.isArray(valor)) return valor.length === 1 ? String(valor[0]) : `${valor.length} cargados`;
+      return `${OPCIONES[def.tipo] ? textoOpcion(valor) : textoValor(valor)}${def.tipo === 'porcentaje' ? ' %' : ''}`;
+    }
+    return cfg.motivos[nombre] ? 'Ver motivo' : 'Agregar motivo';
+  }
+
+  function opciones(nombre, def, cargado, valor) {
+    const error = estado.errores[nombre];
+    return `<div class="paq-param__opciones js-param-opciones" role="dialog" aria-label="${esc(def.label)}">
+      ${conValor(def) ? `<label>${esc(TITULO_DEL_VALOR[def.tipo] || 'Valor')}${campo(nombre, def, cargado ? valor : undefined)}</label>` : ''}
+      ${error ? `<p class="paq-param__error" role="alert">${esc(error)}</p>` : ''}
+      <label>Motivo<input type="text" class="form-input js-param-motivo" data-foco="motivo-${nombre}" value="${esc(cfg.motivos[nombre] || '')}" placeholder="figura en los resultados" ${cargado ? '' : 'disabled'}></label>
+      <button type="button" class="btn btn--secondary btn--sm js-param-cerrar">Cerrar</button></div>`;
+  }
+
   function item([nombre, def]) {
     // Uno guardado igual a lo habitual no hace nada distinto: se muestra como si no estuviera.
     const cargado = nombre in capa && !iguales(capa[nombre], heredado(nombre));
     const valor = cargado ? capa[nombre] : heredado(nombre);
-    const esSiNo = def.tipo === 'bool';
-    const tildado = esSiNo ? valor === true : cargado || estado.abiertos.has(nombre);
-    const conCampo = tildado && !esSiNo;
-    const error = estado.errores[nombre];
+    const abierto = estado.abierto === nombre;
+    const tildado = def.tipo === 'bool' ? valor === true : cargado || abierto;
     return `
       <li class="paq-param js-param" data-param="${nombre}">
         <input type="checkbox" id="m4p-${nombre}" class="js-param-check" data-foco="check-${nombre}" ${tildado ? 'checked' : ''}>
-        <span class="js-param-ayuda"></span>
-        <label for="m4p-${nombre}">${esc(def.label)}</label>
-        ${conCampo || cargado ? `<div class="paq-param__campos">${conCampo ? campo(nombre, def, cargado ? valor : undefined) : ''}
-          ${cargado ? `<input type="text" class="form-input js-param-motivo" data-foco="motivo-${nombre}" aria-label="Por qué: ${esc(def.label)}" value="${esc(cfg.motivos[nombre] || '')}" placeholder="¿Por qué? Sale en los resultados">` : ''}</div>` : ''}
-        ${conCampo && !cargado && !error ? `<div class="paq-param__nota">Sin completar, corre como lo habitual.</div>` : ''}
-        ${error ? `<div class="paq-param__nota paq-param__nota--error" role="alert">${esc(error)}</div>` : ''}
+        <span class="paq-param__nombre"><label for="m4p-${nombre}">${esc(def.label)}</label><span class="js-param-ayuda"></span></span>
+        ${cargado || abierto ? `<button type="button" class="rsm-link paq-param__valor js-param-valor" data-foco="valor-${nombre}" aria-expanded="${abierto}" aria-label="${esc(`${def.label}: ${textoDelBoton(nombre, def, cargado, valor)}`)}">${esc(textoDelBoton(nombre, def, cargado, valor))}</button>` : ''}
+        ${abierto ? opciones(nombre, def, cargado, valor) : ''}
       </li>`;
   }
 
@@ -118,7 +146,7 @@ export function renderMeta4ParametrosEditor(container, { config = null, estado, 
 
     renderHelpPopover(wrap.querySelector('.js-ayuda-general'), { label: 'Parámetros del cliente', bodyHtml: esc(AYUDA_GENERAL) });
     wrap.querySelector('#js-m4p-nivel')?.addEventListener('change', (e) => {
-      estado.nivel = e.target.value; estado.abiertos.clear(); estado.errores = {};
+      estado.nivel = e.target.value; estado.abierto = null; estado.errores = {};
       wrap.remove();
       renderMeta4ParametrosEditor(container, { config, estado, solo, empresas, onSave });
       container.querySelector('#js-m4p-nivel').focus();
@@ -129,19 +157,28 @@ export function renderMeta4ParametrosEditor(container, { config = null, estado, 
       li.querySelector('.js-param-check').addEventListener('change', (e) => {
         const { checked } = e.target;
         delete estado.errores[nombre];
+        estado.abierto = null;
         if (def.tipo === 'bool') { guardar(nombre, checked); return; }
         if (!checked) {
-          estado.abiertos.delete(nombre);
           if (nombre in capa) guardar(nombre, undefined); else dibujar();
           return;
         }
-        estado.abiertos.add(nombre);
+        if (conValor(def)) estado.abierto = nombre;
         // Entre opciones no hay «vacío»: arranca en la primera que no es la habitual.
         const primera = OPCIONES[def.tipo]?.(def, heredado(nombre))[0];
         if (primera !== undefined) { guardar(nombre, primera); return; }
         dibujar();
         wrap.querySelector(`[data-m4p-param="${nombre}"]`).focus();
       });
+      li.querySelector('.js-param-valor')?.addEventListener('click', () => {
+        const abrir = estado.abierto !== nombre;
+        cerrarOpciones?.();
+        if (!abrir) return;
+        estado.abierto = nombre;
+        dibujar();
+        wrap.querySelector(`[data-param="${nombre}"] .js-param-opciones .form-input`).focus();
+      });
+      li.querySelector('.js-param-cerrar')?.addEventListener('click', () => cerrarOpciones?.(true));
       li.querySelector('[data-m4p-param]')?.addEventListener('change', (e) => guardar(nombre, leer(nombre, def, e.target.value)));
       li.querySelector('.js-param-motivo')?.addEventListener('change', (e) => {
         const s = e.target.value.trim();
@@ -151,6 +188,17 @@ export function renderMeta4ParametrosEditor(container, { config = null, estado, 
     });
   }
 
+  // Se cierra sin perder el foco. Uno que quedó sin valor vuelve a estar sin tildar: corre como lo habitual.
+  cerrarOpciones = (volver = false) => {
+    const nombre = estado.abierto;
+    if (!nombre || !wrap.isConnected) return;
+    if (volver && wrap.contains(document.activeElement)) document.activeElement.blur();   // lo escrito se guarda al salir del campo
+    estado.abierto = null;
+    delete estado.errores[nombre];
+    dibujar();
+    if (volver) (wrap.querySelector(`[data-param="${nombre}"] .js-param-valor`) || wrap.querySelector(`#m4p-${nombre}`)).focus({ preventScroll: true });
+  };
+
   dibujar();
 }
 
@@ -159,6 +207,9 @@ const OPCIONES = {
   auto: (def, habitual) => [true, false, 'auto'].filter(o => o !== habitual),
   opcion: (def, habitual) => (def.opciones || []).filter(o => o !== habitual),
 };
+/** Si hay algo para completar además de la casilla: con dos opciones, tildar ya elige la que no es la habitual. */
+const conValor = (def) => def.tipo !== 'bool' && !(def.tipo === 'opcion' && def.opciones.length === 2);
+const TITULO_DEL_VALOR = { concepto: 'Concepto', conceptos: 'Conceptos', legajos: 'Legajos', columnas: 'Columnas', porcentaje: 'Porcentaje' };
 const textoOpcion = (o) => (o === true || o === false || o === 'auto' ? textoValor(o) : o.replace(/_/g, ' ').replace('ultima', 'última'));
 
 const pista = (nombre, def) => (def.tipo === 'concepto' ? 'número de concepto' : def.tipo === 'porcentaje' ? textoValor(def.default)
@@ -178,21 +229,7 @@ function leer(nombre, def, raw) {
   return def.tipo === 'columnas' ? partes.map(x => x.toUpperCase()) : partes;
 }
 
-/**
- * La ayuda de un parámetro tal como la lee el analista. Las notas internas (quién lo confirmó, qué falta revisar) quedan
- * en el código y en DECISIONS, y el «Sí / No» de la definición se dice como lo que se ve: la casilla.
- */
-export function ayudaParaAnalista(def) {
-  const frases = String(def.ayuda ?? '').split(/(?<=\.\)?)\s+(?=[A-ZÁÉÍÓÚ"(])/).filter(f => !/guille|\ba revisar\b/i.test(f)).join(' ').trim();
-  return def.tipo !== 'bool' ? frases : frases.replace(/(^|\. )Sí( \([^)]*\))?:/g, '$1Tildado$2:').replace(/(^|\. )No( \([^)]*\))?:/g, '$1Sin tildar$2:');
-}
-
-function ayudaHtml(def) {
-  const habitual = def.tipo === 'bool' ? (def.default ? 'tildado' : 'sin tildar') : def.tipo === 'opcion' ? textoOpcion(def.default)
-    : def.tipo === 'porcentaje' ? `${textoValor(def.default)} %` : def.tipo === 'auto' ? textoValor(def.default) : '';
-  const ayuda = ayudaParaAnalista(def);
-  return `${esc(ayuda)}${habitual && !ayuda.includes('por defecto') ? `<p class="help-popover__note">Lo habitual: ${esc(habitual)}.</p>` : ''}${def.soloLocal ? `<p class="help-popover__note">${esc(def.soloLocal)}</p>` : ''}`;
-}
+const ayudaHtml = (def) => `<div class="paq-ayuda"><p>${esc(def.ayuda)}</p>${def.soloLocal ? `<p>${esc(def.soloLocal)}</p>` : ''}</div>`;
 
 function esc(str) {
   return String(str ?? '')

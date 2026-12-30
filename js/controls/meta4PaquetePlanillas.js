@@ -106,8 +106,8 @@ export const NECESIDADES_PLANILLAS = {
 export const ARCHIVOS_PLANILLAS = {
   planilla: {
     label: 'Planilla de novedades del cliente',
-    ayuda: 'El o los Excel de novedades que mandó el cliente para el mes, tal como llegaron (si hay una versión 1 y una versión 2, las dos). '
-      + 'Se leen sólo con el formato cargado para el cliente: una planilla que no coincide no se lee y se avisa.',
+    ayuda: 'Los Excel de novedades que envió el cliente para el mes, sin modificar. Si hay una versión 1 y una versión 2, las dos. '
+      + 'Se leen con el formato configurado para el cliente: si una planilla no coincide, no se lee y se avisa.',
     extensiones: ['.xlsx', '.xlsm', '.xls'],
     varios: true,
   },
@@ -120,7 +120,6 @@ export const TITULOS_PLANILLAS = {
 
 // ── Parámetros por cliente ───────────────────────────────────────────────────
 
-const REVISAR = 'Decidido sin Guille el 05/12/2026: a revisar.';
 /** El texto que acompaña a un criterio o a una cuenta en el archivo de formatos dice si Guille lo confirmó. */
 const confirmado = (txt) => /confirmado por guille/i.test(String(txt ?? ''));
 /** La fecha de la confirmación sale del mismo texto ("Confirmado por Guille el 07/12"); sin fecha escrita, la de las primeras respuestas. */
@@ -138,43 +137,41 @@ function comoSeDecidio(txt) {
  */
 export const PARAMETROS_PLANILLAS = {
   planilla_versiones: {
+    // La versión 2 reemplaza a la 1 en FINADIET: confirmado por Guille el 05/12/2026. Que en los demás se sumen se decidió sin Guille ese día: a revisar.
     default: 'se_suman', tipo: 'opcion', opciones: ['se_suman', 'la_ultima_reemplaza'], criterio: 'versiones',
     controles: [ID_10, ID_12], aRevisar: true,
-    label: 'Dos planillas con la misma novedad: se suman o vale la última',
-    ayuda: 'Cuando la misma novedad (legajo, concepto y mes) está en dos planillas del mismo formato. Lo habitual es sumarlas (quincenas, complementos). '
-      + 'Si la última reemplaza, vale la de la versión más nueva según el nombre del archivo (V2 le gana a V1). '
-      + 'Para FINADIET lo confirmó Guille el 05/12/2026 (la versión 2 reemplaza a la 1). El valor general "se_suman" para los demás clientes: ' + REVISAR.toLowerCase(),
+    label: 'La última planilla reemplaza a la anterior',
+    ayuda: 'Si la misma novedad (legajo, concepto y mes) figura en dos planillas, vale la de la última versión según el nombre del archivo: V2 reemplaza a V1. Sin tildar, se suman.',
   },
   planilla_leer_debajo_del_total: {
+    // Confirmado por Guille el 05/12/2026.
     default: true, tipo: 'bool', criterio: 'leer_debajo_del_total', controles: [ID_10, ID_12], aRevisar: false,
-    label: 'Leer los legajos que están debajo del total de la planilla',
-    ayuda: 'Sí: se leen y se controlan igual, y el hallazgo dice que la fila está debajo del total; si el legajo ya era baja antes del mes, sale explicado como "no aplica a esta liquidación". '
-      + 'No: no se leen y la nota dice cuáles son. Confirmado por Guille el 05/12/2026.',
+    label: 'Incluir los legajos debajo del total',
+    ayuda: 'Controla también las filas con legajo que figuran debajo del total de la planilla, y lo indica en el resultado. Si el legajo ya era baja antes del mes, sale como «no aplica a esta liquidación». Sin tildar, no se leen y la nota del control las enumera.',
   },
   planilla_ausencias_incluyen_vacaciones: {
+    // Confirmado por Guille el 07/12/2026.
     default: true, tipo: 'bool', criterio: 'ausencias_incluyen_vacaciones', controles: [ID_10, ID_12], aRevisar: false,
-    label: 'Las vacaciones cuentan como ausencia de la planilla',
-    ayuda: 'Sí (por defecto): las vacaciones que informa la planilla se miran en el control de ausencias de la planilla, como una ausencia más. '
-      + 'No: no se miran ahí y se comparan en el de la planilla de novedades. La parte de Meta4 del control de ausencias no cambia con esto. Confirmado por Guille el 07/12/2026.',
+    label: 'Controlar las vacaciones como ausencia',
+    ayuda: 'Las vacaciones de la planilla se controlan en Ausencias de la planilla. Sin tildar, se controlan en Planilla de novedades. No modifica el control de Ausentismo.',
   },
   planilla_comparar_fechas_ausencia: {
+    // Confirmado por Guille el 07/12/2026: lo importante es la cantidad.
     default: false, tipo: 'bool', criterio: 'comparar_fechas_ausencia', controles: [ID_12], aRevisar: false,
-    label: 'Comparar el desde y el hasta de las ausencias de la planilla',
-    ayuda: 'No (por defecto, para todos los clientes): se compara sólo la cantidad y las fechas de la planilla van a la nota como dato. '
-      + 'Sí: las fechas se comparan además contra la vigencia cargada y contra la tabla de ausentismos. Confirmado por Guille el 07/12/2026 (lo importante es la cantidad).',
+    label: 'Comparar las fechas de las ausencias',
+    ayuda: 'Compara el desde y el hasta de la planilla con la novedad cargada y con la tabla de ausentismos. Sin tildar, compara sólo la cantidad y las fechas quedan en la nota.',
   },
   planilla_no_son_ausencia: {
+    // COPETRO, en su formato: confirmado por Guille el 07/12/2026.
     default: [], tipo: 'conceptos', criterio: 'no_son_ausencia', controles: [ID_10, ID_12], aRevisar: false,
-    label: 'Conceptos que la planilla trae entre las ausencias y no lo son',
-    ayuda: 'Números de concepto separados por coma. Salen del control de ausencias y se siguen comparando en el de la planilla de novedades (nunca quedan sin control). '
-      + 'El valor general es la lista vacía; lo que saca cada cliente está en su formato (COPETRO: confirmado por Guille el 07/12/2026).',
+    label: 'Conceptos de la planilla que no son ausencia',
+    ayuda: 'Conceptos que la planilla informa entre las ausencias y no lo son. Se controlan en Planilla de novedades. Números de concepto separados por coma.',
   },
   planilla_ausencias_en_planilla_novedades: {
+    // Confirmado por Guille el 07/12/2026.
     default: false, tipo: 'bool', criterio: 'ausencias_en_planilla_novedades', controles: [ID_10, ID_12], aRevisar: false,
-    label: 'Comparar las ausencias también en la planilla de novedades',
-    ayuda: 'No (por defecto): las ausencias que informa la planilla se comparan sólo en el control de ausencias de la planilla; el de la planilla de novedades no las cruza '
-      + 'ni las cuenta como "cargado sin planilla", y su nota dice cuántas son. Sí: se comparan en los dos y una misma diferencia sale dos veces. '
-      + 'Lo que la lista de "no son ausencia" saca del control de ausencias sigue siempre en el de novedades. Confirmado por Guille el 07/12/2026.',
+    label: 'Controlar las ausencias también en novedades',
+    ayuda: 'Las ausencias de la planilla se comparan en los dos controles, y una misma diferencia figura dos veces. Sin tildar, se comparan sólo en Ausencias de la planilla.',
   },
 };
 

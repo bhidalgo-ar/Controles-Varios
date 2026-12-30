@@ -180,7 +180,7 @@ const SCREEN = {
     const facts = [['Cliente', CLIENT], ['Período', 'Noviembre 2026'], ['Tipo', 'Mensual'], ['Versión', 'v1']];
     return {
       html: app({ meta: '· Paquete Meta4', body: `
-        <div class="gs-drop gs-drop--wide" data-t="zone"><i class="gs-drop__icon"></i><span><b>Soltá acá todo lo del mes</b><small>BANFIELD 2026-11 Mensual v1</small></span></div>
+        <div class="gs-drop gs-drop--wide" data-t="zone"><i class="gs-drop__icon"></i><span><b>Soltá acá los archivos del mes</b><small>BANFIELD 2026-11 Mensual v1</small></span></div>
         <div class="gs-facts">${facts.map(([k, v], i) => `<span class="gs-fact" data-t="k${i}"><small>${k}</small><b>${v}</b></span>`).join('')}</div>` }),
       beats: [[0.12, 'point', 'zone'], [0.32, 'click', 'zone'], ...facts.map((_, i) => [0.46 + i * 0.1, 'on', `k${i}`])],
     };
@@ -189,7 +189,7 @@ const SCREEN = {
   periodFiles(d) {
     return {
       html: app({ meta: '· Paquete Meta4', body: `
-        <h4>Archivos del período</h4>
+        <h4>Archivos pendientes</h4>
         <div class="gs-drops gs-drops--one">${d.files.map((f, i) => `
           <div class="gs-drop" data-t="z${i}"><i class="gs-drop__icon"></i><span><b>${esc(f)}</b><small>no viene en el paquete</small></span></div>`).join('')}</div>` }),
       beats: d.files.flatMap((_, i) => [[0.2 + i * 0.3, 'point', `z${i}`], [0.42 + i * 0.3, 'click', `z${i}`]]),
@@ -199,10 +199,10 @@ const SCREEN = {
   runPackage(d) {
     return {
       html: app({ meta: '· Paquete Meta4', body: `
-        <h4>Qué va a correr</h4>
+        <h4>Controles</h4>
         <div class="gs-ctrl is-on" data-t="ctrl"><i class="gs-box"></i><b>${esc(d.name)}</b><span class="gs-tags"><em>listo</em></span></div>
         <div class="gs-ctrl gs-ctrl--ghost"><i class="gs-box"></i><span></span></div>
-        <div class="gs-runline">${button('▶ Correr', 'go', 'gs-btn--main gs-btn--big')}<span class="gs-progress" data-t="bar"><i></i></span></div>` }),
+        <div class="gs-runline">${button('▶ Ejecutar', 'go', 'gs-btn--main gs-btn--big')}<span class="gs-progress" data-t="bar"><i></i></span></div>` }),
       beats: [[0.12, 'point', 'ctrl'], [0.46, 'point', 'go'], [0.62, 'click', 'go'], [0.68, 'on', 'bar']],
     };
   },

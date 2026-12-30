@@ -19,7 +19,7 @@ test('lo cargado queda a la derecha, y en el celular arriba', async ({ page }) =
   await page.setViewportSize({ width: 1366, height: 768 });
   await abrir(page);
   const lado = page.locator('.paq-lado'), centro = page.locator('.paq-centro');
-  await expect(lado).toContainText('Ya cargado');
+  await expect(lado).toContainText('Archivos cargados');
   await expect(lado.locator('#js-period')).toBeVisible();
   const [a, b] = [await lado.boundingBox(), await centro.boundingBox()];
   expect(a.x).toBeGreaterThan(b.x + b.width - 1);
@@ -38,8 +38,15 @@ test('lo cargado queda a la derecha, y en el celular arriba', async ({ page }) =
 
 test('sin aportes sindicales liquidados dice que no aplica, en vez de reclamar las tablas de convenio', async ({ page }) => {
   await abrir(page);
-  await expect(page.locator('.js-no-aplica')).toContainText('la parte sindical no aplica');
-  await expect(page.locator('.js-control[data-control="m4p_contribuciones"]')).not.toContainText('convenio');
+  await expect(page.locator('.js-no-aplica')).toContainText('La parte sindical no aplica');
+  const fila = page.locator('.js-control[data-control="m4p_contribuciones"]');
+  await expect(fila.locator('> .paq-dato')).toHaveText('Sindical: no aplica');
+  await expect(fila).not.toContainText('valores del convenio');
+  // Al lado del nombre no hay más texto: el resto sale al pasar el mouse por el «?».
+  await expect(fila.getByRole('dialog')).toBeHidden();
+  await fila.locator('.help-popover__btn').hover();
+  await expect(fila.getByRole('dialog')).toBeVisible();
+  await expect(fila.getByRole('dialog')).toContainText('Qué no aplica');
 });
 
 test('los parámetros están a la vista: se tildan, se guardan solos y la explicación sale a pedido', async ({ page }) => {
@@ -47,26 +54,39 @@ test('los parámetros están a la vista: se tildan, se guardan solos y la explic
   const param = (n) => page.locator(`.js-param[data-param="${n}"]`);
   const cuil = param('acredita_por_cuil');
   await expect(cuil.locator('.js-param-check')).toBeVisible();
-  await expect(cuil.getByRole('dialog')).toBeHidden();
+  const ayuda = cuil.getByRole('dialog', { name: 'Acreditación por CUIL' });
+  await expect(ayuda).toBeHidden();
+  await cuil.scrollIntoViewIfNeeded();
   await cuil.locator('.help-popover__btn').click();
-  await expect(cuil.getByRole('dialog')).toContainText('falta cargar el CBU para migrar');
+  await expect(ayuda).toContainText('CUIL');
+  await expect(ayuda).toBeVisible();
   await cuil.locator('.js-param-check').check();
   await expect.poll(() => guardado(page)).toMatchObject({ cliente: { acredita_por_cuil: true } });
+  await cuil.locator('.js-param-valor').click();
   await cuil.locator('.js-param-motivo').fill('Cobra por CUIL');
   await cuil.locator('.js-param-motivo').press('Tab');
   await expect.poll(() => guardado(page)).toMatchObject({ motivos: { acredita_por_cuil: 'Cobra por CUIL' } });
 
-  // Uno con importe: tildarlo abre el campo; vacío no guarda nada, y un valor imposible se dice al lado.
+  // Uno con importe: tildarlo abre el campo encima de la página, sin mover ninguna casilla. Vacío no guarda nada.
   const umbral = param('umbral_neto_pct');
+  const alto = async () => (await page.locator('.js-parametros').boundingBox()).height;
+  const antes = await alto();
   await umbral.locator('.js-param-check').check();
-  await expect(umbral).toContainText('corre como lo habitual');
+  await expect(umbral.locator('[data-m4p-param]')).toBeVisible();
+  expect(await alto()).toBe(antes);
+  await page.keyboard.press('Escape');
+  await expect(umbral.locator('.js-param-check')).not.toBeChecked();
+  await umbral.locator('.js-param-check').check();
   await umbral.locator('[data-m4p-param]').fill('150');
   await umbral.locator('[data-m4p-param]').press('Tab');
   await expect(umbral.getByRole('alert')).toContainText('No se guardó');
   await umbral.locator('[data-m4p-param]').fill('12,5');
   await umbral.locator('[data-m4p-param]').press('Tab');
   await expect.poll(() => guardado(page)).toMatchObject({ cliente: { umbral_neto_pct: 12.5 } });
-  await expect(page.locator('.js-control[data-control="m4p_netos"]')).toContainText('12,5 · cliente');
+  await expect(page.locator('.js-control[data-control="m4p_netos"]')).toContainText('12,5');
+
+  await page.keyboard.press('Escape');
+  await expect(umbral.locator('.js-param-valor')).toHaveText('12,5 %');
 
   // Destildar lo devuelve a lo habitual, y uno que viene tildado se guarda al destildarlo.
   await umbral.locator('.js-param-check').uncheck();
@@ -94,7 +114,7 @@ test('con el F.572 del mes se ofrece sumar el del mes anterior, y deja de ofrece
   await expect(anterior).toContainText('qué cambió cada empleado');
   await expect(page.locator('.paq-centro')).not.toContainText('más vieja que la de la importación anterior');
   await anterior.locator('.js-archivo-input').setInputFiles(f572('repetido.zip', '2026-11-20'));
-  await expect(anterior).toContainText('no hay uno del mes anterior');
+  await expect(anterior).toContainText('no son del mes anterior');
   await anterior.locator('.js-archivo-input').setInputFiles(f572('octubre.zip', '2026-10-20'));
   await expect(anterior).toHaveCount(0);
   await expect(page.locator('.paq-lado .js-archivo[data-kind="siradig"]')).toContainText('octubre.zip');
@@ -105,11 +125,11 @@ test('mientras corre muestra la barra y cada control apenas termina; el que se a
   // Sin dibujo del navegador cada control espera un quinto de segundo: alcanza para abrir uno antes de que terminen.
   await page.evaluate(() => { window.requestAnimationFrame = () => 0; });
   await page.locator('.js-run').click();
-  await expect(page.locator('.paq-avance__txt')).toContainText(/Van \d de 8/);
+  await expect(page.locator('.paq-avance__txt')).toContainText(/\d de 8 controles/);
   await page.locator('.run-item [data-abrir]').first().click();
   await expect(page.locator('.run-item__detalle').first()).not.toBeEmpty();
   await expect(page.locator('.exec-progress')).toHaveAttribute('aria-valuenow', '8');
-  await expect(page.locator('.paq-avance__txt')).toContainText('terminaron los 8 controles');
+  await expect(page.locator('.paq-avance__txt')).toContainText('8 de 8 controles · Finalizado');
   await expect(page.locator('.run-card')).toHaveCount(8);
   await expect(page.locator('.run-item__detalle').first()).toBeVisible();
   await page.locator('.js-ver-resultados').click();

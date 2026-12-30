@@ -802,9 +802,7 @@
   outline-offset: 2px;
 }
 .help-popover__panel {
-  position: absolute;
-  top: calc(100% + 6px);
-  left: 0;
+  position: fixed; /* dónde, lo calcula helpPopover.js al abrir */
   z-index: var(--z-toast, 1000);
   width: 300px;
   max-width: 80vw;
@@ -2326,10 +2324,9 @@ a.anio__celda:focus-visible { outline: 2px solid var(--celeste); outline-offset:
 .field__badge--saved { color: var(--ok-tx);    background: transparent;     border: 1px solid var(--ok-bd); font-weight: 600; }
 .field__badge--warn  { color: var(--warn-tx);  background: var(--warn-bg);  border: 1px solid var(--warn-bd); }
 .field__badge--omit  { color: var(--t3);       background: var(--line-soft); border: 1px solid var(--line); }
-/* El "?" del campo reusa `helpPopover.js`; en una grilla de 2 columnas el panel
-   tiene que abrir hacia adentro o se sale de la card. */
+/* El "?" del campo reusa `helpPopover.js`. */
 .field .help-popover { margin-left: 0; }
-.field .help-popover__panel { left: 0; right: auto; width: 280px; }
+.field .help-popover__panel { width: 280px; }
 .field__row { display: flex; gap: var(--sp-2); align-items: center; }
 .field__row .form-select { flex: 1; min-width: 0; }
 /* Cuando el campo está pendiente la explicación no se esconde detrás del "?":
@@ -2729,8 +2726,6 @@ details[open] > summary .gtn-card__caret { transform: rotate(90deg); }
 .paq-panel__cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-4); min-height: 46px; padding: 6px var(--sp-4); }
 .paq-panel__cab h3 { margin: 0; font-size: 13px; font-weight: var(--fw-bold); color: var(--ink); }
 .paq-panel > * + * { border-top: 1px solid var(--line-soft); }
-.paq-panel__pie { display: grid; gap: var(--sp-1); padding: var(--sp-3) var(--sp-4); font-size: 12px; line-height: 1.5; color: var(--t2); }
-.paq-panel__pie p { margin: 0; }
 .paq-item, .paq-ctrl { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; align-items: center; gap: var(--sp-2) var(--sp-3); padding: 10px var(--sp-4); }
 .paq-centro > .paq-item, .paq > .paq-item { margin-bottom: var(--sp-5); border: 1px solid var(--line); border-radius: 14px; background: var(--color-surface); }
 .paq-marca { flex: none; display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--neutral-bg); color: var(--neutral-tx); font-size: 12px; font-weight: 800; }
@@ -2741,13 +2736,27 @@ details[open] > summary .gtn-card__caret { transform: rotate(90deg); }
 .paq-item__txt { min-width: 0; font-size: 12px; line-height: 1.5; color: var(--t2); overflow-wrap: anywhere; }
 .paq-item__txt strong { display: block; font-size: 13px; color: var(--ink); }
 .paq-item__txt > span { display: block; }
-.paq :is(.paq-item, .paq-panel__cab) .help-popover__btn { width: 18px; height: 18px; font-size: 12px; }
-.paq :is(.paq-item, .paq-panel__cab) .help-popover { font-weight: var(--fw-regular); }
+.paq-item__fin { display: flex; align-items: center; justify-content: flex-end; gap: var(--sp-3); }
+/* Lo único que acompaña a un nombre: corto, siempre a la derecha. */
+.paq-dato { font-size: 12px; line-height: 1.5; color: var(--t2); text-align: right; }
+/* El «?» de los paquetes: chico, pegado al nombre y con la explicación en puntos. */
+.paq .help-popover { top: -1px; margin-left: 6px; font-weight: var(--fw-regular); }
+.paq .help-popover__btn { width: 18px; height: 18px; border-color: var(--neutral-bd); background: none; font-size: 12px; color: var(--t2); }
+.paq .help-popover__btn:is(:hover, [aria-expanded="true"]) { border-color: var(--accion); background: var(--accion); color: var(--accion-tx); }
+.paq .help-popover__panel { width: 340px; }
+.paq .help-popover__title { margin-bottom: var(--sp-1); font-size: 13px; color: var(--ink); }
+.paq .help-popover__body { font-size: 12px; line-height: 1.5; color: var(--t2); overflow-wrap: anywhere; }
+.paq .help-popover__body h5 { margin: var(--sp-3) 0 2px; font-size: 12px; font-weight: var(--fw-semibold); color: var(--ink); }
+.paq .help-popover__body ul { display: block; margin: 0; padding: 0 0 0 var(--sp-4); list-style: disc; }
+.paq .help-popover__body p { margin: 0; }
+.paq .help-popover__body p + p, .paq .help-popover__body ul + p, .paq .help-popover__body p + ul { margin-top: var(--sp-2); }
+.paq .help-popover__body .guide-link { display: block; margin-top: var(--sp-3); padding: 0; border: 0; background: none; font-size: 12px; }
 .paq-ayuda summary { width: fit-content; font-size: 12px; color: var(--celeste-deeper); cursor: pointer; }
 .paq-ayuda p { margin: 4px 0 0; font-size: 12px; }
 .paq-opciones { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
 /* Los grupos de controles, uno abajo del otro en el mismo recuadro: la cantidad a la derecha, siempre en la misma columna. */
-.paq-grupos { overflow: clip; border-radius: 0 0 13px 13px; }
+.paq-grupo:last-child > summary { border-radius: 0 0 13px 13px; }
+.paq-grupo[open]:last-child > summary { border-radius: 0; }
 .paq-grupo + .paq-grupo { border-top: 1px solid var(--line-soft); }
 .paq-grupo > summary { display: flex; align-items: center; gap: var(--sp-3); padding: 10px var(--sp-4); font-size: 13px; color: var(--ink); cursor: pointer; list-style: none; }
 .paq-grupo > summary:hover, .paq-grupo[open] > summary { background: var(--color-bg); }
@@ -2755,16 +2764,20 @@ details[open] > summary .gtn-card__caret { transform: rotate(90deg); }
 .paq-grupo > summary > b { order: 2; margin-left: auto; font-variant-numeric: tabular-nums; }
 .paq-grupo > summary::after { content: ''; order: 3; flex: none; width: 7px; height: 7px; margin: -4px 4px 0 0; border: solid var(--t2); border-width: 0 2px 2px 0; transform: rotate(45deg); }
 .paq-grupo[open] > summary::after { margin-top: 4px; transform: rotate(-135deg); }
-.paq-grupo__sub { font-size: 12px; color: var(--t2); }
 .paq-grupo ul { margin: 0; padding: 0; list-style: none; }
-.paq-ctrl { border-top: 1px solid var(--line-soft); }
+.paq-grupo ul { overflow: clip; }
+/* La línea cruza todo el renglón aunque el control de la derecha no esté. */
+.paq-ctrl { position: relative; }
+.paq-ctrl::before { content: ''; position: absolute; top: 0; left: 0; width: 200%; border-top: 1px solid var(--line-soft); }
 .paq-ctrl > input { justify-self: center; }
 .paq-ctrl__txt { min-width: 0; }
 .paq-ctrl__txt > label { font-size: 13px; font-weight: var(--fw-semibold); color: var(--ink); cursor: pointer; }
-.paq-ctrl__nota { max-width: 860px; font-size: 12px; line-height: 1.5; color: var(--t2); overflow-wrap: anywhere; }
-.paq-ctrl__params { margin-top: 4px; }
-.paq-ctrl .guide-link { padding: 4px 0; border: 0; background: none; font-size: 12px; }
-.paq-ctrl .guide-link:hover { text-decoration: underline; }
+/* El concepto del neto se completa en el mismo renglón del control que lo pide. */
+.paq-pide { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--sp-2) var(--sp-3); font-size: 13px; color: var(--t2); }
+.paq-pide .form-input { width: 120px; padding: 5px 10px; font-size: 13px; }
+.paq-pide .js-neto-motivo { flex: 1 1 200px; }
+.paq-pide__nota { flex: 1 0 100%; font-size: 12px; }
+.paq-pide__nota--error, .paq-param__error { color: var(--error-tx); }
 /* La columna del costado */
 .paq-cargado, .paq-lado .paq-periodo { display: grid; justify-items: start; gap: var(--sp-1); margin: 0; padding: var(--sp-3) var(--sp-4); font-size: 12px; line-height: 1.5; color: var(--t2); overflow-wrap: anywhere; }
 .paq-cargado strong, .paq-lado .form-label { margin: 0; font-size: 13px; font-weight: var(--fw-semibold); color: var(--ink); }
@@ -2782,21 +2795,17 @@ details[open] > summary .gtn-card__caret { transform: rotate(90deg); }
 .paq-params__grupo + .paq-params__grupo { border-top: 1px solid var(--line-soft); }
 .paq-params__grupo > h4 { margin: 0; font-size: 13px; line-height: 32px; font-weight: var(--fw-semibold); color: var(--t2); }
 .paq-params__grupo ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 var(--sp-5); margin: 0; padding: 0; list-style: none; }
-/* Casilla, «?» y nombre en tres columnas fijas: así quedan parejos en todas las categorías. */
-.paq-param { position: relative; display: grid; grid-template-columns: 16px 18px minmax(0, 1fr); align-items: start; align-content: start; gap: var(--sp-1) 10px; padding: 6px 0; font-size: 13px; line-height: 20px; }
-.paq .paq-param > input { margin-top: 2px; }
+/* Casilla, nombre con su «?» y valor, en tres columnas. Lo que se completa se abre encima: el renglón nunca cambia de alto. */
+.paq-param { position: relative; display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 0 10px; min-height: 32px; font-size: 13px; line-height: 20px; }
 .paq-param label { color: var(--ink); cursor: pointer; }
-.paq-param .help-popover { position: static; display: block; margin: 1px 0 0; line-height: 0; }
-.paq-param .help-popover__panel { line-height: 1.5; }
-.paq-param .help-popover__btn { width: 18px; height: 18px; font-size: 12px; }
-.paq-param .help-popover__panel { top: calc(100% - 2px); left: 0; right: 0; width: auto; max-width: none; }
-/* Los de la última categoría se abren para arriba: abajo los taparía la barra de correr. */
-.paq-params__grupo:last-child .help-popover__panel { top: auto; bottom: calc(100% - 2px); }
-.paq-param__campos { grid-column: 3; display: flex; gap: var(--sp-2); }
-.paq-param__campos .form-input { flex: 1 1 60%; min-width: 0; padding: 5px 10px; font-size: 13px; }
-.paq-param__campos [data-m4p-param] { flex: 1 1 40%; }
-.paq-param__nota { grid-column: 3; font-size: 12px; color: var(--t2); }
-.paq-param__nota--error { color: var(--error-tx); }
+.paq-param__valor { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.paq-param__opciones { position: absolute; top: 100%; right: 0; z-index: 10; display: grid; gap: var(--sp-3); width: min(320px, 100%); padding: var(--sp-4); border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--color-surface); box-shadow: var(--shadow-md); }
+.paq-param__opciones label { display: grid; gap: var(--sp-1); font-size: 12px; color: var(--t2); cursor: auto; }
+.paq-param__opciones .form-input { width: 100%; padding: 6px 10px; font-size: 13px; }
+.paq-param__opciones .btn { justify-self: end; }
+.paq-param__error { margin: 0; font-size: 12px; line-height: 1.5; }
+/* Los de la última categoría se abren para arriba: abajo los taparía la barra de ejecutar. */
+.paq-params__grupo:last-child .paq-param__opciones { top: auto; bottom: 100%; }
 /* La corrida de un paquete: la barra queda arriba mientras van cayendo los controles, en un solo recuadro. */
 .paq-avance { position: sticky; top: 0; z-index: 5; padding: var(--sp-3) 0 var(--sp-4); background: var(--color-bg); }
 /* Sin transición: el cálculo no la deja avanzar y la barra quedaba atrás de lo que ya terminó. */
@@ -2831,6 +2840,11 @@ details[open] > summary .gtn-card__caret { transform: rotate(90deg); }
 .paq-empresas label { display: inline-flex; align-items: center; gap: 6px; color: var(--ink); cursor: pointer; }
 /* Apoyada en el borde de la ventana (el margen de la pantalla es --sp-8): más arriba, los renglones asomaban por debajo. */
 .paq-barra { position: sticky; bottom: calc(var(--sp-8) * -1); z-index: 5; display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--sp-2) var(--sp-4); padding: var(--sp-3) var(--sp-4); border: 1px solid var(--line); border-radius: 14px; background: var(--color-surface); box-shadow: var(--shadow-md); font-size: 13px; color: var(--t2); }
+@media (min-width: 1200px) {
+  .paq-grupo ul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  /* El que lleva un dato al lado del nombre va solo en su renglón. */
+  .paq-ctrl:has(> .paq-dato) { grid-column: 1 / -1; }
+}
 @media (min-width: 1700px) {
   .paq-params__grupo ul { grid-template-columns: repeat(3, minmax(0, 1fr)); }
 }
@@ -2845,7 +2859,6 @@ details[open] > summary .gtn-card__caret { transform: rotate(90deg); }
   .paq-params__grupo ul { grid-template-columns: minmax(0, 1fr); }
   .paq-item .btn { grid-column: 2; justify-self: start; }
   .paq-item > .paq-opciones { grid-column: 2; }
-  .paq-grupo__sub { display: none; }
   .paq-barra { bottom: calc(var(--sp-5) * -1); }
   .paq .run-card__badge { grid-row: 2; grid-column: 2; justify-self: start; }
 }

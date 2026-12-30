@@ -153,7 +153,7 @@ const alertados = (r) => [...new Set(r.filas.filter(f => f.alerta && f.legajo !=
   assert('columnas: legajo primero, observación y sugerencia al final', cols[0].key === 'legajo' && cols.at(-2).key === 'obs' && cols.at(-1).key === 'sugerencia');
   const def = PARAMETROS_CONTRIBUCIONES.sindical_convenio_antes_que_sindicato;
   assert('parámetro: la precedencia sindical tiene la forma de PARAM_DEFS, por defecto sindicato antes que convenio, y está marcada a revisar',
-    def.default === false && def.tipo === 'bool' && def.controles.includes(ID) && def.label && def.ayuda.includes('A revisar') && def.aRevisar === true
+    def.default === false && def.tipo === 'bool' && def.controles.includes(ID) && def.label && def.ayuda && def.aRevisar === true
     && parametroValido('sindical_convenio_antes_que_sindicato', true));
   assert('parser: las cuatro tablas sindicales están declaradas como extra (un paquete viejo no las trae)',
     ['val_convenio', 'hist_convenios', 'val_sindicato', 'hist_sindicato'].every(t => PAQUETE_TABLAS[t]?.extra === true && PAQUETE_TABLAS[t].columnas.length === 4 + (t.startsWith('val') ? 1 : 0)));

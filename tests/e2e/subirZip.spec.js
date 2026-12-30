@@ -24,7 +24,7 @@ async function abrir(page, ruta, sourceSystem = 'meta4') {
 test('el paquete de Meta4 en un ZIP carga y corre; antes de cargarlo la barra dice qué falta', async ({ page }) => {
   await page.setViewportSize({ width: 412, height: 800 });
   await abrir(page, 'paquete-meta4');
-  await expect(page.locator('.js-pie')).toContainText('Falta subir el paquete de Meta4');
+  await expect(page.locator('.js-pie')).toContainText('Falta el paquete de Meta4');
   await expect(page.locator('.js-run')).toBeDisabled();
 
   await page.locator('.js-input-sueltos').setInputFiles([zip('2026-11 Mensual v1.zip', [...delPaquete(), ['nota.pdf', 'x']])]);
@@ -38,7 +38,7 @@ test('el paquete de Meta4 en un ZIP carga y corre; antes de cargarlo la barra di
 
 test('el paquete de Meta4 soltado en el de Axton se dice, y se pasa a la otra pantalla sin subirlo de nuevo', async ({ page }) => {
   await abrir(page, 'paquete-axton');
-  await expect(page.locator('.js-pie')).toContainText('como mínimo, el Tabulado del mes');
+  await expect(page.locator('.js-pie')).toContainText('Falta el Tabulado del mes');
   await page.locator('.js-input-sueltos').setInputFiles([zip('mes.zip', [...delPaquete(), ['banco.txt', '1']])]);
   await expect(page.locator('.js-es-de-meta4')).toBeVisible();
   await expect(page.locator('.js-no-usados')).toHaveCount(0);
@@ -74,7 +74,8 @@ test('en el lugar del banco, un ZIP con varios archivos pregunta cuál es y uno 
   const banco = page.locator('.js-archivo[data-kind="acreditacion"]');
   await banco.locator('.js-archivo-input').setInputFiles([zip('dos.zip', [['uno.txt', '1'], ['leeme.txt', 'x']])]);
   await expect(page.locator('.js-sin-reconocer')).toHaveCount(2);
-  await expect(banco).toContainText('Falta.');
+  await expect(banco.locator('.js-archivo-input')).toBeAttached();
+  await expect(banco).not.toContainText('uno.txt');
   await banco.locator('.js-archivo-input').setInputFiles([zip('solo.zip', [['haberes.txt', '1']])]);
   await expect(banco).toContainText('haberes.txt');
 });

@@ -873,7 +873,7 @@ const APORTES_OPCIONALES = [
   { tabla: 'cod_condici', falta: p => !!p.tablas.hist_tp_empl && !p.tablas.cod_condici,
     sinElla: 'no reconoce a los jubilados (condición de SICOSS)' },
   { tabla: 'formulas_vigentes', falta: p => !!p.col('sac_impo') && !p.hayFormulas,
-    sinElla: 'no suma el SAC sobre acuerdos a la base del SAC de obra social, ni ve si la remuneración suma otros totales con aporte' },
+    sinElla: 'no suma el SAC sobre acuerdos a la base del SAC de obra social, ni comprueba si la remuneración suma otros totales con aporte' },
 ];
 const NECESITA_APORTES = {
   tablas: ['acumulado_largo', 'conceptos', 'totales', 'normas', 'val_sociedad', 'fases_alta'], meses: 1, anclas: ['jub', 'ley', 'os'], sociedad: true, tambienLee: ['situa_revis'],
@@ -897,7 +897,7 @@ export const NECESIDADES = {
   // Con los reportes de Axton puede no venir ninguna fecha de ingreso: corre igual y lo dice.
   m4p_aportes: { ...NECESITA_APORTES, enAxton: { ...NECESITA_APORTES, tablas: NECESITA_APORTES.tablas.filter(t => t !== 'fases_alta'),
     opcionales: [{ tabla: 'fases_alta', falta: p => !p.tablas.fases_alta,
-      sinElla: 'no sabe quién entró o salió: a todos les pone el tope del SAC del semestre entero' }, ...APORTES_OPCIONALES] } },
+      sinElla: 'no identifica los ingresos ni las bajas: aplica a todos el tope del SAC del semestre entero' }, ...APORTES_OPCIONALES] } },
   m4p_vacaciones: {
     tablas: ['acumulado_largo', 'conceptos'], meses: 2, anclas: ['vac_pagos', 'vac_desc'],
     opcionales: [
@@ -909,17 +909,17 @@ export const NECESIDADES = {
   m4p_bancarios: {
     tablas: ['acumulado_largo', 'conceptos', 'datos_pago', 'formas_pago'], meses: 1, anclas: ['neto'],
     opcionales: [
-      { tabla: 'bancos', falta: p => !p.tablas.bancos, sinElla: 'el banco va a salir "sin nombre"' },
+      { tabla: 'bancos', falta: p => !p.tablas.bancos, sinElla: 'el banco sale "sin nombre"' },
       { tabla: 'datos_pago', columna: 'ID_BANCO', falta: p => !tieneColumna(p, 'datos_pago', 'ID_BANCO'),
         sinElla: 'no controla la transferencia con CBU y sin banco, ni el banco contra la entidad del CBU' },
       { tabla: 'datos_pago', columna: 'NUM_CUENTA', falta: p => !tieneColumna(p, 'datos_pago', 'NUM_CUENTA'),
         sinElla: 'no lee un CBU cargado en el número de cuenta ni reconoce una cuenta sueldo por número' },
       { tabla: 'datos_pago', columna: 'FEC_ULT_ACTUALIZAC', falta: p => !tieneColumna(p, 'datos_pago', 'FEC_ULT_ACTUALIZAC'),
-        sinElla: 'no ve los cambios de CBU del mes' },
+        sinElla: 'no informa los cambios de CBU del mes' },
       { tabla: 'fases_alta', falta: p => tieneColumna(p, 'datos_pago', 'FEC_ULT_ACTUALIZAC') && !p.tablas.fases_alta,
-        sinElla: 'no sabe quién ingresó en el mes: el primer dato de pago de un ingreso sale como un cambio' },
+        sinElla: 'no identifica los ingresos del mes: el primer dato de pago de un ingreso sale como un cambio' },
       { tabla: 'empleados', falta: p => !p.tablas.empleados,
-        sinElla: 'no ve un CUIL repetido, ni si dos legajos con el mismo CBU son la misma persona' },
+        sinElla: 'no detecta un CUIL repetido, ni si dos legajos con el mismo CBU son la misma persona' },
     ],
     pide: [], archivos: [],
   },

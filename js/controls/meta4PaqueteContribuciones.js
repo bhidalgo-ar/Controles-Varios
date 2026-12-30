@@ -115,9 +115,8 @@ const FALTA_CONTRATO_ART = '[FALTA: alícuota del contrato de ART por cliente] E
 export const PARAMETROS_CONTRIBUCIONES = {
   sindical_convenio_antes_que_sindicato: {
     default: false, tipo: 'bool', controles: [CONTROL_ID],
-    label: 'El valor sindical se toma primero del convenio',
-    ayuda: 'No (por defecto): el porcentaje o el fijo de un aporte sindical es el del sindicato del legajo y, si su sindicato no tiene uno vigente, el de su convenio. Sí: primero el del convenio. '
-      + 'A revisar: el orden por defecto se dedujo de una base y se decidió el 05/12/2026 sin confirmarlo con Guille.',
+    label: 'Valor sindical según el convenio',
+    ayuda: 'El porcentaje o el importe del aporte sindical se toma primero del convenio del legajo. Sin tildar, se toma el del sindicato y, si no tiene uno vigente, el del convenio.',
     aRevisar: true,
   },
 };
@@ -167,17 +166,17 @@ export const NECESIDADES_CONTRIBUCIONES = {
     tablas: ['acumulado_largo', 'conceptos'], meses: 1, anclas: [], tambienLee: ['val_empresa', 'hist_convenios', 'hist_sindicato'],
     opcionales: [
       { tabla: 'val_sociedad', falta: p => !hayValoresMeta4(p),
-        sinElla: 'no compara la ART fija, la ART variable ni el seguro de vida obligatorio contra los valores cargados en Meta4 (faltan val_sociedad y val_empresa): sólo avisa los cambios de un mes al otro' },
+        sinElla: 'no compara la ART fija, la ART variable ni el seguro de vida obligatorio contra los valores cargados en Meta4: sólo avisa los cambios de un mes al otro' },
       { tabla: 'formulas_vigentes', falta: p => !tablaUsable(p, 'formulas_vigentes') || !p.tablas.formulas_vigentes.length,
         sinElla: 'no tiene la fórmula de cada concepto: la ART variable se calcula sobre una base supuesta y los aportes sindicales no se recalculan' },
       { tabla: 'val_convenio', falta: p => !hayConvenios(p), noAplica: sindicalNoAplica,
-        sinElla: 'no recalcula los aportes y contribuciones sindicales contra los valores del convenio de cada legajo (faltan val_convenio o hist_convenios): pedir un paquete nuevo' },
+        sinElla: 'no recalcula los aportes y contribuciones sindicales contra los valores del convenio de cada legajo: pedir un paquete nuevo' },
       { tabla: 'val_sindicato', falta: p => !haySindicatos(p), noAplica: sindicalNoAplica,
-        sinElla: 'no usa los valores por sindicato (faltan val_sindicato o hist_sindicato): el valor sindical sale sólo del convenio del legajo' },
+        sinElla: 'no usa los valores por sindicato: el valor sindical sale sólo del convenio del legajo' },
       { tabla: 'hist_empresas', falta: p => !tablaUsable(p, 'hist_empresas') || !p.tablas.hist_empresas.length,
-        sinElla: 'no sabe de qué empresa es cada legajo: de los valores cargados en Meta4 usa sólo los de la sociedad' },
+        sinElla: 'no identifica la empresa de cada legajo: de los valores cargados en Meta4 usa sólo los de la sociedad' },
       { tabla: 'acumulado_largo', falta: p => (p.mesesConPagos || []).length < 2,
-        sinElla: 'no tiene pagas del mes anterior: no puede ver los cambios de un mes al otro' },
+        sinElla: 'no tiene pagas del mes anterior: no puede informar los cambios de un mes al otro' },
     ],
     pide: [], archivos: [],
   },
