@@ -109,3 +109,14 @@ export function filterControlsForClient(controls, client, configByControlId) {
     controlAppliesToClient(c, client, configByControlId?.get(c.id))
   );
 }
+
+const SISTEMAS = { meta4: 'Meta4', axton: 'Axton' };
+
+/** De dónde sale un control, para filtrar la lista del Paso 1: 'General', el sistema, el convenio o el nombre del cliente. */
+export function origenDelControl(ctrl, client) {
+  const meta = ctrl.scopeMeta || {};
+  if (ctrl.scope === 'sistema') return (meta.sourceSystems || []).map(s => SISTEMAS[s] || s).join(' / ') || 'Sistema';
+  if (ctrl.scope === 'convenio') return (meta.ccts || []).join(' / ') || 'Convenio';
+  if (ctrl.scope === 'cliente') return client?.name || 'Cliente';
+  return 'General';
+}
