@@ -12,6 +12,13 @@
 - **«Todos», «Ninguno», los años, el filtro de clientes y las columnas sugeridas** salían como botones del navegador desde la pantalla única de
   resultados (#378), que borró la regla que compartían siete pantallas. Un test frena que vuelva a pasar.
 
+### fix(saldo-vacaciones): un empleado que gozó días ya no frena el reporte de COTY — 2026-12-30
+
+- **El detalle de cada goce** que Axton agrega debajo del legajo ya no se toma como un legajo repetido (D-239). Sale una fila por persona.
+- **El saldo es el de Axton,** sin descontar los días gozados.
+- **Avisa** si los días gozados no coinciden con el detalle del mes.
+- **Un legajo repetido de verdad** sigue frenando.
+
 ### feat(ui): buscar un control por nombre y ver el legajo en los otros controles — 2026-12-30
 
 Ningún control cambia lo que marca (D-238).
