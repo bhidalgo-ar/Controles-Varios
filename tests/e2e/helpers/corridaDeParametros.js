@@ -1,4 +1,4 @@
-// corridaDeParametros.js — Una corrida con sólo «Parámetros con vigencia», corrido de verdad sobre tests/helpers/paqueteParametros.js (D-243).
+// corridaDeParametros.js — Una corrida con sólo «Parámetros con vigencia», corrido de verdad sobre tests/helpers/paqueteParametros.js (D-245).
 export async function guardarCorridaDeParametros(page) {
   return page.evaluate(async () => {
     const db = await import('/js/db.js');

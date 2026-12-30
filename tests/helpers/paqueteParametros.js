@@ -1,4 +1,4 @@
-// paqueteParametros.js — Un paquete inventado para «Parámetros con vigencia» (D-243): dónde impacta cada parámetro y a quién.
+// paqueteParametros.js — Un paquete inventado para «Parámetros con vigencia» (D-245): dónde impacta cada parámetro y a quién.
 //   · 647: sin valor de enero a noviembre, y nadie declaró seguro de retiro. No le cambió la cuenta a nadie.
 //   · 9202: sin valor desde marzo, y el último pago en dólares fue en febrero, con valor.
 //   · 649: sin valor de enero a noviembre, y tres legajos declararon gastos de sepelio.

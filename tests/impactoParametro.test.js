@@ -1,4 +1,4 @@
-// impactoParametro.test.js — «Parámetros con vigencia»: dónde impacta un parámetro, a quién, y qué pasa si nadie lo usó (D-243).
+// impactoParametro.test.js — «Parámetros con vigencia»: dónde impacta un parámetro, a quién, y qué pasa si nadie lo usó (D-245).
 // Correr desde la raíz del proyecto:
 //   node --input-type=module < tests/impactoParametro.test.js
 // Datos 100% inventados.

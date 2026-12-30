@@ -6903,6 +6903,7 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 - **El legajo se busca con la clave del cliente** (D-038). Si los dos controles dicen la empresa, tiene que ser la misma; si uno no la dice, se muestran los dos.
 - **SIRADIG guarda lo declarado de cada uno** (`declarado` en su resultado). Guardaba sólo las diferencias, y del que coincidía no se podía leer nada.
 - **Sin el ZIP del F.572 lo dice en el caso:** esa declaración no viene en el paquete.
+- **Varios renglones del mismo legajo van en una tabla,** con el legajo en el título y la causa una vez si es la misma (30/12, Guille: «no dice de quién es ni tiene lógica»). Qué columnas lleva está en `junto` de `VER`; si no, las de la lista del control. El detalle del cálculo queda en el control.
 - **El buscador mira el nombre y el tema,** porque ningún control dice «IG» en su nombre. Al escribir busca en todas las etapas.
 
 ## D-239 — Saldo de vacaciones de COTY: el detalle de los días gozados no es un legajo repetido
@@ -6943,3 +6944,37 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 - **Cambia frente a Meta4.** En los meses de 2026 liquidados en Meta4, esa columna llevaba el importe de los días gozados. Se planteó y se eligió el 898850.
 - **El saldo y la provisión no cambian:** 800172 tal cual (D-239).
 - **Lo que no se completa solo.** Si hay días gozados en el mes y no vino el 2250, corta. Si lo gozado supera a la provisión, el 800172 no traía los días antes de descontarlos: la columna sale vacía y el legajo, con error. Puede pasar en enero, cuando se gozan días del año anterior.
+
+## D-243 — La planilla estándar controla los datos escritos como texto y dice de qué archivo sale cada uno
+
+**Fecha:** 30/12/2026 · **Pidió:** Guille, después de revisar las novedades de 11/2026 de 22 clientes («dale arrancá», por los tres primeros huecos).
+
+- **Por qué.** La comprobación miraba sólo celdas con números. Axton pide cantidad e importe juntos («1$500») y varios clientes escriben SI, X o una frase: nada de eso se marcaba si faltaba. Además, 14 de los 22 mandan varios archivos con pestañas del mismo nombre, y no se sabía contra cuál comprobar.
+- **Qué cuenta como dato.** Una marca (SI, X) o un texto con un número adentro, también en letras. Una fecha, un título o un total, no. En la fila de una persona y en una columna de novedades, cualquier texto que no sea «NO», «N/A» o un guion: «quitar» también es un pedido.
+- **De una frase no se da nada por seguro.** Que el número esté en «agregar 1 día, total 25» no dice cuál de los dos vale: se comprueba y va a un aviso con el texto al lado. Lo mismo «1.500», que puede ser mil quinientos o uno y medio, y «2$500». «1$500» y «16 hs» pasan directo. Con el signo suelto («-$500») o en otra moneda también se pregunta: un descuento no puede pasar como pago.
+- **«Archivo de origen» es opcional al leer,** así una estándar anterior sigue sirviendo. Con la misma hoja en dos archivos, si falta se avisa.
+- **La versión reemplazada se declara, no se deduce.** Una V2 puede reemplazar a la V1 (Finadiet) o sumarse. Va en «Control de origen» con el archivo y el motivo, sin hoja ni columna, y siempre sale como aviso: lo decidió Claude y lo confirma una persona.
+- **Conocido:** una frase sin números en una columna de comentarios no se ve. Los pedidos por mail, PDF o Word siguen afuera, y el paquete de Axton todavía no lee la estándar.
+
+## D-244 — Ganancias contra los meses anteriores: el caso es el empleado, no el renglón
+
+**Fecha:** 30/12/2026 · **Pidió:** Guille: «no me muestres 63 problemas, tenés que agrupar por empleado o darme la opción de agrupar por empleado o por categoría de problema» y «tenés que darme toda la info para poder decidir».
+
+- **Una fila por legajo.** Un solo hecho (un bono, una segunda liquidación) mueve cinco o seis renglones a la vez, y cada uno era un caso. Con Piano 11/2026 pasa de 63 a 16, la misma cantidad de legajos que ya contaba el semáforo. A quién se marca no cambia.
+- **Una respuesta por legajo,** que se guarda en cada renglón: así siguen valiendo las respuestas que ya estaban, y lo que se responde en la lista y en la planilla es lo mismo. Si quedaron algunos sin responder, la fila lo dice.
+- **El problema del grupo es la causa más concreta** que propone el control: primero un concepto, el F.572 o las cargas de familia, y al final la cantidad de liquidaciones. Una segunda liquidación con impuesto en cero no explica nada, y tapaba a la que sí. Las demás causas se leen adentro.
+- **El control guarda `detalle` de los legajos marcados** (`gananciasVariaciones.js`): renglones, liquidaciones de los dos meses y conceptos del bruto. Se guarda porque el paquete no queda en la corrida. Una corrida anterior no lo trae y la pantalla pide volver a ejecutarla.
+- **Verificado con el paquete real:** en los 16 legajos, las liquidaciones suman lo mismo que los renglones de bruto y de impuesto retenido, y los conceptos explican la diferencia del bruto.
+- **«Por legajo» en la planilla es una vista** (`VISTAS` de `formaDeVer.js`) y vale para todos los controles del paquete. El selector «Se responde» se quitó de la planilla y de Clientes; a quien tenía «legajo por legajo» le abre esa vista.
+- **Los demás controles siguen con un caso por renglón.** En Novedades, por ejemplo, cada concepto se corrige aparte. Llevarlo a otro control es sumar `porLegajo` en `VER`, y lo decide Guille.
+
+## D-245 — Un parámetro sin valor que nadie usó es un aviso y no cuenta
+
+**Fecha:** 30/12/2026 · **Pidió:** Guille: «donde afecta esto no dice, ni a que legajos ni qué es lo que hace como para avisarlo». El criterio lo eligió por tarjeta.
+
+- **Parámetros con vigencia dice qué concepto usa cada parámetro, para qué y a qué legajos les cambia la cuenta** (`js/controls/impactoParametro.js`). Sale de las fórmulas vigentes y de lo liquidado en esas fechas, sin ninguna lista de conceptos.
+- **Si a nadie le cambió la cuenta, es un aviso.** Es el mismo criterio de las fechas en las que no se pagó nada (04/12). Con Piano 11/2026, el tope del seguro de retiro y el tipo de cambio pasan de «para resolver» a «Avisos». Dos valores para las mismas fechas se marca siempre.
+- **«A nadie» se dice sólo si la fórmula se entiende entera:** tope (`limmax`), división o multiplicación por un importe que se puede seguir hasta un concepto guardado. Si no, sigue contando y dice «Hasta N legajos» o «No se sabe». Lo mismo si hubo importes ilegibles o si el paquete no trae las fórmulas.
+- **Auditado aparte,** rehaciendo la cuenta desde los archivos en tres casos reales. Los contraejemplos de fórmulas que encontró están en `tests/impactoParametro.test.js`.
+- **Cada parámetro se responde por separado.** Antes el control no decía a quién había marcado y salía una fila «Todos», que sumaba un caso de más. Lo respondido ahí hay que responderlo de nuevo.
+- **Conocido:** el paquete trae sólo las fórmulas vigentes, no las anteriores. Una fórmula que busca un concepto por un número variable no se reconoce como lectura.

@@ -579,6 +579,8 @@ Reglas:
   no cuentan para el semáforo.
 - **Avisa sin frenar:** el semáforo del 19 nunca pasa de amarillo, como el 16.
 - Una fila con el `VALOR` vacío cuenta para saber si hay vigencia, pero no para comparar valores.
+- **A quién afecta (D-245, 30/12):** con las fórmulas vigentes, cada fila marcada guarda `impacto` (concepto que lo lee, qué hace y legajos).
+  Sin valor y con un «a nadie» seguro, sale como aviso «Nadie lo usó» y no cuenta. Sin fórmulas, se marca como antes.
 
 ### 13.5 Lo que el paquete no trae hoy
 
@@ -1826,11 +1828,23 @@ Un `.xlsx` con dos hojas, con los encabezados en la fila 1 y sin logo ni filas d
 | Dato del cliente · Unidad | El número tal como está en la celda del cliente, y si son pesos, horas o días. |
 | Desde · Hasta · Detalle | dd/mm/aaaa. En un sueldo, desde cuándo rige; en un retroactivo, el mes que se paga. En «Ficha», el Detalle lleva «nuevo (antes: anterior)». |
 | Pestaña de origen · Celda | De dónde salió. La app abre esa celda y compara. |
+| Archivo de origen | Opcional. Obligatorio en la práctica con más de una planilla del cliente: si la pestaña se repite y falta, se avisa (D-243). |
 | Dónde va en Meta4 | «Novedad» (se carga), «Sueldo» (fase de alta), «Lo calcula Meta4» (retroactivo) o «Ficha» (no se paga: va contra la ficha del legajo, abajo). |
 | Concepto Meta4 · Valor para Meta4 | El concepto es un número; el valor, ya con la cuenta de carga. |
 | Concepto Axton · Valor para Axton | La app no las lee todavía. |
 
-**Control de origen**, una fila por columna del cliente que tenga números: Pestaña, Columna, Título, Novedad, Concepto Meta4, Números, Usados, Qué es lo que no se usó y Celdas de personas sin usar. Esta última nombra, una por una, las celdas en la fila de una persona que no son una novedad.
+**Control de origen**, una fila por columna del cliente que tenga números: Pestaña, Columna, Título, Novedad, Concepto Meta4, Números, Usados, Qué es lo que no se usó y Celdas de personas sin usar. Esta última nombra, una por una, las celdas en la fila de una persona que no son una novedad. También lleva «Archivo de origen».
+
+**Datos escritos como texto (D-243).** Una marca (SI, X, VERDADERO) o un texto con un número, también en letras («un día»), cuenta igual que un número: en una columna sin novedades hay que explicarla; en una de novedades hay que pasarlo o nombrar la celda. No cuentan una fecha o un CUIL solos, un cero con unidad, los títulos ni las filas de totales. En una columna sin novedades, una frase sin ningún número («quitar») no se ve: ahí la explicación de la columna es lo único que hay. La fila de los títulos se reconoce porque coincide con «Título» de Control de origen, que va tal como está en la planilla; ante la duda se marca de más.
+
+| Dice la celda | Dato de la estándar | Cómo sale |
+|---|---|---|
+| 1$500 · 16 hs · SI | 500 · 16 · 1 | Comprobado |
+| 2$500 · agregar 1 día, total 25 · 1.500 | cualquiera de sus números | Comprobado, y aviso «Datos sacados de un texto» |
+| -$500 · 500 usd · (500) | 500 | Comprobado, y el mismo aviso |
+| 1$500 | 700 | «No dice lo mismo» |
+
+**Varias planillas del cliente (D-243).** Cada dato se comprueba contra su archivo, por nombre. La extensión y el «(1)» del navegador no importan, salvo que haya otro archivo con el que confundirlo. Un archivo que no se usa va en Control de origen con «Archivo de origen» y «Qué es lo que no se usó», sin pestaña ni columna: no se controla y sale en un aviso. Un archivo citado y no subido, también.
 
 Una fila a la que le falta un dato no se adivina: no se compara y sale como aviso. Si falta una columna, el archivo no se lee y dice cuál.
 

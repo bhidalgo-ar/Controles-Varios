@@ -1,4 +1,4 @@
-// parametrosVigencia.spec.js — «Parámetros con vigencia» dice dónde impacta cada parámetro y a qué legajos, y se responde uno por uno (D-243).
+// parametrosVigencia.spec.js — «Parámetros con vigencia» dice dónde impacta cada parámetro y a qué legajos, y se responde uno por uno (D-245).
 import { test, expect } from '@playwright/test';
 import { guardarCorridaDeParametros } from './helpers/corridaDeParametros.js';
 

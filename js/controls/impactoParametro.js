@@ -1,4 +1,4 @@
-// impactoParametro.js — Dónde impacta un parámetro de Meta4 y a qué legajos, en unas fechas sin valor o con dos valores (D-243).
+// impactoParametro.js — Dónde impacta un parámetro de Meta4 y a qué legajos, en unas fechas sin valor o con dos valores (D-245).
 //
 // Sale de las fórmulas vigentes y de lo liquidado, sin ninguna lista de conceptos. Para cada concepto cuya fórmula lee el
 // parámetro se busca qué hace con él: le pone tope a un importe, lo divide o lo multiplica. Con ese importe en cero el

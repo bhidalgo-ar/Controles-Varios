@@ -197,7 +197,7 @@ export function calcularVariaciones(p, period, notasBase = []) {
     nombres.set(f.codigo, f.nombre || '');
   }
 
-  const filas = [], miradas = [], ausentes = [], bajas = [], cobraron = new Map();
+  const filas = [], miradas = [], detalle = {}, ausentes = [], bajas = [], cobraron = new Map();
   const sinReferencia = [], nuevos = [], sinAcumulado = [], soloSac = [], dosLegajos = [], sinDato = new Map(), sinAntes = new Map();
   const hayFechas = tig.some(r => r.FEC_ALTA_EMPLEADO || r.FECHA_BAJA);
   const conSac = [], deOtroAnio = [], anuales = [], dosMeses = [], reiniciado = [], dudosos = [], dudaAntes = [];
@@ -257,6 +257,7 @@ export function calcularVariaciones(p, period, notasBase = []) {
         dice: !resultado.size ? 'Sin renglones para comparar con los meses anteriores' : mayor ? `El renglón que más cambió es ${mayor.c.nombre}, y ${Math.abs(mayor.x.uno.pct) > UMBRAL ? 'cambió lo mismo que la tabla de ARCA' : `no pasa el ${UMBRAL * 100} %`}` : `Ninguno de sus ${resultado.size} renglones cambió`,
         cuenta: CATEGORIAS.filter(c => resultado.has(c.id)).map(c => { const x = resultado.get(c.id); return [c.nombre, centavos(x.ref), x.promedio === null ? null : centavos(x.promedio), centavos(x.v), x.uno.pct === null ? '' : pct(x.uno.pct)]; }) });
     }
+    if ([...resultado.values()].some(x => x.alerta)) detalle[legajo] = detalleDe({ resultado, serie, period, conceptos, nombres, mesesConConceptos, quien });
     for (const c of CATEGORIAS) {
       const x = resultado.get(c.id);
       if (!x?.alerta) continue;
@@ -280,7 +281,7 @@ export function calcularVariaciones(p, period, notasBase = []) {
   const saltados = previos.slice(1).concat(period).flatMap((m, i) => Array.from({ length: mesesEntre(previos[i], m) - 1 }, (_, k) => `${anio}-${String(Number(previos[i].slice(5)) + k + 1).padStart(2, '0')}`));
   if (nuevos.length) notas.push(`${plural(nuevos.length, 'legajo ingresó', 'legajos ingresaron')} este mes: no hay contra qué comparar (${lista(nuevos.sort(porNumero))}).`);
   return {
-    controlId: 'm4p_ganancias_variaciones', period, filas, miradas, columnasMiradas: ['Renglón', 'Último mes con dato', 'Promedio del año', 'Este mes', VARIACION], notas, parametrosCliente: [], legajosAlerta: legajosDeFilas(filas),
+    controlId: 'm4p_ganancias_variaciones', period, filas, miradas, detalle, columnasMiradas: ['Renglón', 'Último mes con dato', 'Promedio del año', 'Este mes', VARIACION], notas, parametrosCliente: [], legajosAlerta: legajosDeFilas(filas),
     fueraDeLegajo: [
       ...(incompleto ? [`el mes parece incompleto: cobraron ${ahora} personas y antes ${antes}`] : []),
       ...(sinReferencia.length ? [`${plural(sinReferencia.length, 'legajo sin ningún mes anterior en los archivos, sin comparar', 'legajos sin ningún mes anterior en los archivos, sin comparar')} (${lista(sinReferencia.sort(porNumero))})`] : []),
@@ -308,12 +309,36 @@ export function calcularVariaciones(p, period, notasBase = []) {
 /** ARCA publica una tabla por semestre: ¿estos dos meses usan la misma? */
 const mismaTabla = (a, b) => (a.fiscal <= 6) === (b.fiscal <= 6);
 
+/** Las corridas que Meta4 no nombra: ahí se dice la fecha de pago. En Axton la liquidación tiene nombre. */
+const SIN_NOMBRE = new Set(['individual', 'principal', 'sin impuesto']);
+const diaTxt = (f) => String(f).split('-').reverse().join('/');
+const mueve = (r) => !esCero(r.TOT_CON_IMP || 0) || !esCero(r.IMPUESTO || 0);
+
+/**
+ * Lo que hace falta para decidir un legajo marcado sin salir a buscar el recibo (D-244): todos sus renglones, también los que no se
+ * marcaron; cada liquidación de los dos meses; y los conceptos del bruto que cambiaron (`null` si no vinieron para los dos meses).
+ */
+function detalleDe({ resultado, serie, period, conceptos, nombres, mesesConConceptos, quien }) {
+  const mesRef = (resultado.get('retencion') || resultado.get('bruto') || [...resultado.values()][0]).mesRef;
+  const de = (m) => conceptos.get(`${quien}|${m}|TOT_CON_IMP`) || new Map(), A = de(mesRef), B = de(period);
+  return {
+    mesRef,
+    renglones: CATEGORIAS.filter(c => resultado.has(c.id)).map(c => { const x = resultado.get(c.id);
+      return { renglon: c.nombre, mesRef: x.mesRef, anterior: centavos(x.ref), promedio: x.promedio === null ? null : centavos(x.promedio), actual: centavos(x.v), dif: centavos(x.v - x.ref), variacion: x.uno.pct }; }),
+    liquidaciones: [mesRef, period].flatMap(m => serie.get(m).corridas.filter(mueve).map(r => ({ mes: m, bruto: r.TOT_CON_IMP === null || r.TOT_CON_IMP === undefined ? null : centavos(r.TOT_CON_IMP), retenido: r.IMPUESTO === null || r.IMPUESTO === undefined ? null : centavos(r.IMPUESTO),
+      que: [r.TIPO_CORRIDA && !SIN_NOMBRE.has(r.TIPO_CORRIDA) ? r.TIPO_CORRIDA : `Pago del ${diaTxt(r.FEC_PAGO)}`, mes(r.FEC_IMPUTACION || r.FEC_PAGO) !== m && `imputado a ${mesTxt(mes(r.FEC_IMPUTACION))}`].filter(Boolean).join(', ') }))),
+    conceptos: ![mesRef, period].every(m => mesesConConceptos.has(m)) ? null
+      : [...new Set([...A.keys(), ...B.keys()])].map(codigo => ({ codigo, nombre: nombres.get(codigo), antes: centavos(A.get(codigo) || 0), ahora: centavos(B.get(codigo) || 0) }))
+        .filter(x => !esCero(x.ahora - x.antes)).sort((a, b) => Math.abs(b.ahora - b.antes) - Math.abs(a.ahora - a.antes)),
+  };
+}
+
 /** Por qué puede haber cambiado, con lo que hay en los datos. Vacío si nada lo sugiere. */
 function causasDe({ c, x, hoy, ref, resultado, alta, baja, antes, period, conceptos, nombres, mesesConConceptos, quien }) {
   const out = [];
   if (alta && mes(alta) === antes[0] && !alta.endsWith('-01') && (x.mesRef === antes[0] || !x.uno.alerta)) out.push(`ingresó el ${alta.split('-').reverse().join('/')} y ese mes vino incompleto`);
   if (baja && mes(baja) === period) out.push('es el mes de la baja');
-  const mueven = (s) => s.corridas.filter(r => !esCero(r.TOT_CON_IMP || 0) || !esCero(r.IMPUESTO || 0)).length;
+  const mueven = (s) => s.corridas.filter(mueve).length;
   if (mueven(hoy) !== mueven(ref)) out.push(`este mes suma ${plural(mueven(hoy), 'liquidación', 'liquidaciones')} y ${mesTxt(x.mesRef)} suma ${mueven(ref)}`);
   if (hoy.corridas.some(r => mes(r.FEC_IMPUTACION || r.FEC_PAGO) !== period)) out.push('hay algo imputado a otro mes');
   // El concepto que más cambió en ese renglón, si explica buena parte de la diferencia. Hace falta lo liquidado en los dos meses.

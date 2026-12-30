@@ -88,7 +88,7 @@ assert('en una corrida de Axton el texto no nombra a Meta4', !/Meta4/.test(JSON.
 {
   const cliente = { code: 'BANFIELD', name: 'Banfield', vistaResultados: { vista: 'cuadro', respondo: 'legajo', rojoPct: 10 } };
   const f = formaDeVer(cliente);
-  assert('sin elegir nada, arranca como dice el cliente', f.actual().vista === 'cuadro' && f.actual().respondo === 'legajo' && !f.esPropia());
+  assert('sin elegir nada, arranca como dice el cliente', f.actual().vista === 'cuadro' && !f.esPropia());
   let avisos = 0; f.alCambiar(() => { avisos++; });
   f.cambiar({ vista: 'todo', rojoPct: 50 });
   assert('cada analista cambia su vista y la conserva, sin tocar la del cliente', formaDeVer(cliente).actual().vista === 'todo' && avisos === 1 && cliente.vistaResultados.vista === 'cuadro');
@@ -97,7 +97,10 @@ assert('en una corrida de Axton el texto no nombra a Meta4', !/Meta4/.test(JSON.
   f.volver();
   assert('volver a la del cliente la borra', formaDeVer(cliente).actual().vista === 'cuadro' && !guardado.size);
   assert('lo que falta o no se reconoce vale lo de siempre: por categoría y 5 %',
-    [undefined, null, {}, { vista: 'x', rojoPct: 'abc' }, { rojoPct: '' }, { rojoPct: 200 }].every(x => JSON.stringify(normalizarForma(x)) === '{"vista":"categoria","respondo":"categoria","rojoPct":5}'));
+    [undefined, null, {}, { vista: 'x', rojoPct: 'abc' }, { rojoPct: '' }, { rojoPct: 200 }].every(x => JSON.stringify(normalizarForma(x)) === '{"vista":"categoria","rojoPct":5}'));
+  guardado.set('formaDeVer:VIEJO', '{"respondo":"legajo"}');
+  const viejo = formaDeVer({ code: 'VIEJO' });
+  assert('quien respondía «legajo por legajo» ahora ve los legajos, y puede salir', viejo.actual().vista === 'legajo' && viejo.esPropia() && (viejo.cambiar({ vista: 'categoria' }), viejo.actual().vista === 'categoria'));
   assert('0 % es un límite válido', normalizarForma({ rojoPct: 0 }).rojoPct === 0 && colorPorCantidad(1, 100, 0) === 'error');
 }
 assert('colores: nadie verde, hasta el 5 % amarillo, más rojo',

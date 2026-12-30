@@ -1949,6 +1949,15 @@ button.cambio__caso:hover { border-color: var(--t3); }
 .tablero__barra { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--sp-3) var(--sp-4); margin-top: var(--sp-4); }
 .tablero__barra > .tablero__etapas { margin-top: 0; }
 .tablero__barra > .tablero__buscar { flex: 0 1 320px; min-height: 36px; margin: 0 0 0 auto; }
+.tablero__rotulo { align-self: center; font-size: 12px; font-weight: var(--fw-semibold); color: var(--t2); }
+.tablero__problema th { padding-top: var(--sp-5) !important; font-weight: var(--fw-bold) !important; }
+.tablero__problema th span { margin-left: var(--sp-2); font-weight: var(--fw-regular); color: var(--t2); }
+.tablero__problema .tablero__tilde { padding-top: var(--sp-5) !important; }
+/* Un legajo entero: sus renglones y, al lado, de qué liquidaciones y conceptos salen. */
+.liq-dos { display: grid; gap: var(--sp-5) var(--sp-6); align-items: start; }
+.liq-dos > div > * + * { margin-top: var(--sp-2); }
+.liq-dos > div > .liq + .liq { margin-top: var(--sp-5); }
+@container (min-width: 1000px) { .liq-dos { grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); } }
 /* El mismo legajo en los demás controles, por tema. */
 .cruces { margin-top: var(--sp-5); container-type: inline-size; }
 .tablero .cruces h4 { margin: 0 0 var(--sp-2); font-size: 13px; color: var(--ink); }
@@ -1961,6 +1970,8 @@ button.cambio__caso:hover { border-color: var(--t3); }
 .cruces__nota { color: var(--t2); }
 .cruces__adentro { margin-top: var(--sp-4); padding: var(--sp-4); border-radius: 12px; background: var(--color-bg-subtle); }
 .cruces__cab { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: var(--sp-1) var(--sp-4); }
+.cruces__cab strong { font-size: 13px; color: var(--ink); }
+.cruces__cab strong span { margin-left: var(--sp-2); font-weight: var(--fw-regular); }
 .cruces__adentro > * + * { margin-top: var(--sp-2); }
 /* El importe cerca de lo que nombra: a todo el ancho hay que seguirlo con el dedo. */
 .cruces__adentro .liq:not(.liq--mes) { max-width: 860px; }
@@ -2014,7 +2025,9 @@ button.cambio__caso:hover { border-color: var(--t3); }
 .tablero__filtros > .tablero__ordenar { display: none; }
 .tablero .casos__cuenta-filas { padding: var(--sp-3) 0 0; }
 /* Se pega arriba de todo: la pantalla de resultados desplaza con su relleno adentro. */
-.tablero__acciones { position: sticky; top: calc(-1 * var(--sp-8)); z-index: 2; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--sp-2) var(--sp-4); margin-top: var(--sp-4); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: 12px; background: var(--color-surface); }
+/* Con un solo caso no hay nada que elegir más abajo: pegada, sólo taparía la cuenta. */
+.tablero__acciones--fija { position: sticky; top: calc(-1 * var(--sp-8)); z-index: 2; }
+.tablero__acciones { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: var(--sp-2) var(--sp-4); margin-top: var(--sp-4); padding: var(--sp-2) var(--sp-3); border: 1px solid var(--line); border-radius: 12px; background: var(--color-surface); }
 .tablero__todos { display: inline-flex; align-items: center; gap: var(--sp-2); min-height: 36px; cursor: pointer; }
 .tablero input[type="checkbox"] { width: 18px; height: 18px; margin: 0; accent-color: var(--celeste-deeper); cursor: pointer; }
 .tablero__botones { display: flex; flex-wrap: wrap; gap: var(--sp-2); }
@@ -2105,7 +2118,7 @@ details.tablero__grupo > summary span { margin-left: 4px; font-weight: var(--fw-
   .tablero__tabla > tbody > tr > td.tablero__que { display: block; padding-top: var(--sp-1); }
   .tablero__tabla > tbody > tr > td.tablero__que::before, .tablero__tabla > tbody > tr > td.tablero__resp::before { content: none; }
   .tablero__tabla > tbody > tr > td.tablero__resp { order: 1; width: auto; justify-content: flex-start; flex-wrap: wrap; gap: var(--sp-2); padding: var(--sp-2) 0 0; }
-  .tablero__acciones { top: calc(-1 * var(--sp-5)); }
+  .tablero__acciones--fija { top: calc(-1 * var(--sp-5)); }
   .tablero__resp .btn { min-height: 40px; }
   .tablero__resp .btn + .btn { margin-left: 0; }
 }

@@ -7,6 +7,42 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(parametros): dónde impacta cada parámetro y a qué legajos — 2026-12-30
+
+En «Parámetros con vigencia» (D-245). Hay que volver a ejecutar la corrida para verlo.
+
+- **Cada parámetro dice qué concepto lo usa, para qué y a quién afecta,** con los legajos y sus nombres al abrirlo.
+- **Si le faltó valor y nadie lo usó, va en «Avisos» y no cuenta.**
+- **Cada parámetro tiene su casilla y su respuesta.** Ya no sale la fila «Todos», que sumaba un caso de más.
+
+### feat(paquete-meta4): la planilla estándar controla los datos escritos como texto y varios archivos — 2026-12-30
+
+- **Datos escritos como texto:** «1$500», «SI» o «agregar 1 día» que la planilla estándar no pasó ahora se marcan (D-243). Antes no se veían.
+  Si el dato salió de una frase, pide que una persona lo confirme.
+- **Varias planillas del cliente:** la columna «Archivo de origen» dice de cuál sale cada dato. Avisa si falta completarla o si no se subió una.
+- **Versiones:** la que otra reemplaza se declara con su motivo y ya no da faltantes falsos. Sale en un aviso para confirmarlo.
+- **Una estándar armada antes** se lee igual.
+
+### feat(ganancias): los casos van por empleado, con lo que causó la diferencia — 2026-12-30
+
+En «Ganancias: contra los meses anteriores», con el paquete de Meta4 y el de Axton. No cambia a quién marca (D-244).
+
+- **Un legajo es un caso,** con todos sus renglones adentro, y se responde una sola vez. Antes cada renglón era un caso.
+- **«Agrupar por»:** Empleado o Problema. Por problema se puede elegir y responder el grupo entero.
+- **El legajo abierto muestra de dónde sale el cambio:** los renglones que no se movieron, cada liquidación de los dos meses y los conceptos del
+  bruto que cambiaron. Hay que volver a ejecutar la corrida para verlo; si falta, la pantalla lo dice.
+- **Planilla completa, en todos los controles del paquete:** «Por legajo» es una vista más y muestra los legajos. Reemplaza al segundo selector
+  («La categoría / Legajo por legajo»), que no cambiaba lo que se veía.
+
+### fix(ui): «En otros controles» dice de quién es y junta los renglones — 2026-12-30
+
+Ningún control cambia lo que marca (D-238).
+
+- **El legajo va en el título** de lo que se abre, y la pantalla baja sola hasta ahí.
+- **Varios renglones del mismo legajo van en una sola tabla:** uno por concepto, con la diferencia, y la causa una sola vez si es la misma. Antes
+  era una tabla por renglón. «Ir al control» muestra la lista, sin abrir todos los renglones.
+- **Con un solo caso, la barra «Elegir…»** ya no queda pegada arriba tapando la cuenta.
+
 ### feat(saldo-vacaciones): la 3553_Vacaciones de COTY lleva el 898850 de quien gozó días — 2026-12-30
 
 - **Sólo para quien gozó días en el mes:** la provisión de los días que le quedan (D-242). Antes salía en 0 para todos. El saldo y la provisión no cambian.

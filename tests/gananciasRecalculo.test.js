@@ -272,6 +272,10 @@ const impuesto = (forms, zips) => correr('m4p_ganancias_impuesto', [control(form
   assert('meses iguales no marcan nada', !igual.res.error && igual.marcadas.length === 0 && igual.res.conteos.evaluados === 1 && semaforoTierOf(igual.s) === 'ok', igual.res);
   const sube = correrVar(mes(9), mes(10), mes(11, { actual: 6000000 }));
   assert('el bruto que sube 50 % se marca, con el mes anterior y el promedio', sube.marcadas.some(f => f.renglon === 'Bruto gravado' && f.anterior === 4000000 && f.promedio === 4000000 && f.actual === 6000000 && /\+50 % contra 10\/2026/.test(f.obs)), sube.marcadas);
+  const det = Object.values(sube.res.detalle)[0], suma = (m, k) => det.liquidaciones.filter(l => l.mes === m).reduce((t, l) => t + (l[k] || 0), 0), bruto = det.renglones.find(r => r.renglon === 'Bruto gravado');
+  assert('el legajo marcado guarda todos sus renglones y las liquidaciones de los dos meses, que suman lo mismo que el renglón (D-244)', Object.keys(sube.res.detalle).length === 1 && det.renglones.length > sube.marcadas.length
+    && bruto.actual === 6000000 && suma(sube.res.period, 'bruto') === bruto.actual && suma(det.mesRef, 'bruto') === bruto.anterior, det);
+  assert('y el que no se marcó no guarda nada', Object.keys(igual.res.detalle).length === 0);
   const retiene = correrVar(mes(10), mes(11, { actual: 4800000, retener: 160000 }));
   assert('la retención que se duplica propone el bruto como causa, en condicional', retiene.marcadas.length === 1 && /Puede ser porque el bruto cambió \+20 %/.test(retiene.marcadas[0].obs), retiene.marcadas);
   assert('avisa sin frenar: con todos marcados queda en amarillo, nunca en rojo (D-209)', sube.s.unitsWithDiff === 1 && sube.s.unitsTotal === 1 && semaforoTierOf(sube.s) === 'warn', sube.s);
