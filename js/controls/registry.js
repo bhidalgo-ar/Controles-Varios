@@ -1505,7 +1505,7 @@ export const CONTROL_REGISTRY = {
       + 'gozados y lo que pasó en las bajas.',
     help: {
       what: 'Reemplaza el armado a mano del saldo de vacaciones. Toma del reporte de Liquidaciones la '
-        + 'provisión de vacaciones de cada legajo (cantidad e importe) y las vacaciones no gozadas de las '
+        + 'provisión de vacaciones de cada legajo (cantidad e importe), las gozadas en el mes y las no gozadas de las '
         + 'bajas, del reporte de Vacaciones el ingreso, el egreso, los días y los gozados, y los junta por '
         + 'legajo. Antes de armarlo controla que la suma de Liquidaciones cierre con su TOTAL GENERAL. '
         + 'Las altas del mes y las bajas salen marcadas: su criterio todavía está por definir.',

@@ -66,14 +66,15 @@ function htmlVacaciones(filas) {
 
 // "TOTAL GENERAL" con colspan=3 arriba y abajo, encabezado de dos filas con
 // colspan/rowspan, importes en formato argentino.
-function htmlLiquidaciones(filas, total, { conceptoBaja = '503310 - Vac. no gozadas 2026' } = {}) {
+function htmlLiquidaciones(filas, total, { conceptoBaja = '503310 - Vac. no gozadas 2026', conGozadas = false } = {}) {
+  const goz = (c, i) => (conGozadas ? td(c ?? '') + td(i ?? '') : '');
   const fila = (f) => `<tr>${td(f.legajo)}${td(f.nombre)}${td('SIN CUIL')}${td('30/09/2026')}${td('')}${td('0')}`
-    + `${td(f.pc ?? '')}${td(f.pi ?? '')}${td(f.bc ?? '')}${td(f.bi ?? '')}${td('')}${td('')}${td('')}${td(f.liq)}</tr>`;
-  const tot = `<tr><td colspan='3'>TOTAL GENERAL</td>${td('')}${td('125')}${td('')}${td(total.pc)}${td(total.pi)}${td(total.bc)}${td(total.bi)}${td('')}${td('')}${td('')}${td('')}</tr>`;
+    + `${td(f.pc ?? '')}${td(f.pi ?? '')}${goz(f.gc, f.gi)}${td(f.bc ?? '')}${td(f.bi ?? '')}${td('')}${td('')}${td('')}${td(f.liq)}</tr>`;
+  const tot = `<tr><td colspan='3'>TOTAL GENERAL</td>${td('')}${td('125')}${td('')}${td(total.pc)}${td(total.pi)}${goz(total.gc, total.gi)}${td(total.bc)}${td(total.bi)}${td('')}${td('')}${td('')}${td('')}</tr>`;
   return `<table>${tot}\n<tr>${['Legajo', 'Apellido y Nombre', 'CUIL', 'F.R.P.', 'Recibo', 'Mov.'].map(h => th(h, " rowspan='2'")).join('')}`
-    + `${th('800172 - Provision Vacaciones', " colspan='2'")}${th(conceptoBaja, " colspan='2'")}${th('TOTAL - ', " colspan='2'")}`
+    + `${th('800172 - Provision Vacaciones', " colspan='2'")}${conGozadas ? th('2250 - Lic. Vacaciones 2026', " colspan='2'") : ''}${th(conceptoBaja, " colspan='2'")}${th('TOTAL - ', " colspan='2'")}`
     + `${th('LSD', " rowspan='2'")}${th('liquidacion', " rowspan='2'")}</tr>\n`
-    + `<tr>${['Cant', 'Imp', 'Cant', 'Imp', 'Cant', 'Imp'].map(h => th(h)).join('')}</tr>\n`
+    + `<tr>${[...(conGozadas ? ['Cant', 'Imp'] : []), 'Cant', 'Imp', 'Cant', 'Imp', 'Cant', 'Imp'].map(h => th(h)).join('')}</tr>\n`
     + filas.map(fila).join('\n') + `\n${tot}</table>`;
 }
 
@@ -101,9 +102,9 @@ const liqRows = () => [
 ];
 const TOTAL = { pc: '22,00', pi: '125.756,78', bc: '6,25', bi: '2.800,50' };
 
-function correr({ vac = vacRows(), liq = liqRows(), total = TOTAL, mapping = {}, conceptoBaja } = {}) {
+function correr({ vac = vacRows(), liq = liqRows(), total = TOTAL, mapping = {}, conceptoBaja, conGozadas } = {}) {
   const v = parseVacaciones(enc(htmlVacaciones(vac)));
-  const l = parseLiquidacionesVac(enc(htmlLiquidaciones(liq, total, { conceptoBaja })));
+  const l = parseLiquidacionesVac(enc(htmlLiquidaciones(liq, total, { conceptoBaja, conGozadas })));
   return runSaldoVacaciones(v.parsedRows, [], {
     legajoKeyMode: 'sin_ceros',
     liquidacionesRows: l.parsedRows, liquidacionesMeta: l.parseMetadata,
@@ -235,7 +236,7 @@ assert('un concepto que no está en los encabezados corta diciendo cuál falta y
   rSinConcepto.error && rSinConcepto.error.includes('"503310"') && rSinConcepto.error.includes('999999 - Otro concepto'), rSinConcepto.error);
 const rCodigoEditado = correr({ conceptoBaja: '999999 - Otro concepto', mapping: { saldoVacacionesConfig: { codigoBaja: '999999' } } });
 assert('el código es semilla: mapping.saldoVacacionesConfig lo pisa', !rCodigoEditado.error, rCodigoEditado.error);
-assert('las semillas son 800172 y 503310', DEFAULT_SALDO_VAC_CONFIG.codigoProvision === '800172' && DEFAULT_SALDO_VAC_CONFIG.codigoBaja === '503310');
+assert('las semillas son 800172, 2250 y 503310', DEFAULT_SALDO_VAC_CONFIG.codigoProvision === '800172' && DEFAULT_SALDO_VAC_CONFIG.codigoGozadas === '2250' && DEFAULT_SALDO_VAC_CONFIG.codigoBaja === '503310');
 
 // ── 4 bis. Las columnas de la baja: ninguna, o más de una ────────────────────
 // La misma tabla de Axton, con las columnas de concepto que se le pidan.
@@ -309,10 +310,14 @@ assert('«04» y «4» son el mismo legajo también en Vacaciones', rRepetidoCer
 // Un legajo que gozó días trae, debajo de su fila, una más por cada goce (COTY 12/2026, D-239).
 const goce = (legajo, diasGoce, periodo = '01/09/2026') => ({ legajo, nombre: 'SANGUINETTI,JAVIER', ingreso: '01/03/2015', diasGoce, periodo });
 {
-  const conGoces = (...g) => correr({ vac: [vacRows()[0], ...g, ...vacRows().slice(1)] });
+  // Los 5 días gozados del legajo 1 vienen también en Liquidaciones, en el 2250.
+  const conLiq2250 = (gc = '5,00', gi = '600,00') => ({ conGozadas: true, total: { ...TOTAL, gc, gi },
+    liq: [...liqRows(), { legajo: '1', nombre: 'SANGUINETTI JAVIER', gc, gi, liq: LIQ_PROV }] });
+  const conGoces = (...g) => correr({ vac: [vacRows()[0], ...g, ...vacRows().slice(1)], ...conLiq2250() });
   const uno = conGoces(goce('0001', '5'));
-  assert('el detalle de un goce no es otra fila del legajo: el reporte sale igual que sin él',
-    !uno.error && JSON.stringify(uno.filas) === JSON.stringify(correr().filas) && uno.conteos.vacaciones === 4, uno.error);
+  const resto = (r) => JSON.stringify(r.filas.filter(f => f.legajo !== 1));
+  assert('el detalle de un goce no es otra fila del legajo: los demás salen igual que sin él',
+    !uno.error && resto(uno) === resto(correr()) && uno.filas.length === 5 && uno.conteos.vacaciones === 4, uno.error);
   assert('si el detalle suma los gozados, no avisa por el mes', !uno.avisos?.generales.some(t => t.includes('detalle de este mes')), uno.avisos);
   const dos = conGoces(goce('1', '2'), goce('0001', '3', '09/2026'));
   assert('dos goces del mismo mes (2 + 3 = 5): una sola fila, sin aviso',
@@ -320,11 +325,43 @@ const goce = (legajo, diasGoce, periodo = '01/09/2026') => ({ legajo, nombre: 'S
   const otroMes = conGoces(goce('0001', '2'), goce('0001', '3', '01/08/2026'));
   assert('un goce de otro mes: sale el total de Gozados y se avisa',
     !otroMes.error && de(otroMes, 1).gozados === 5 && otroMes.avisos.generales.some(t => t.includes('5,00 gozados, 2,00 con período 09-2026')), otroMes.avisos);
-  assert('el saldo es la cantidad del 800172: no descuenta los días gozados', de(uno, 1).saldo === 12.5 && de(uno, 1).gozados === 5, de(uno, 1));
+  assert('el saldo es la cantidad del 800172, no descuenta los días gozados; la provisión sale completa',
+    de(uno, 1).saldo === 12.5 && de(uno, 1).prov === 1500 && de(uno, 1).gozados === 5, de(uno, 1));
+  assert('3553_Vacaciones = lo que queda de provisión (1.500 − 600, el 898850) de quien gozó, y 0 para los demás (D-242)', de(uno, 1).bajaImporte === 900 && de(uno, 7).bajaImporte === 0);
+  assert('el 2250 cierra con su TOTAL GENERAL, y el 800172 también',
+    uno.totales.gozImp === 600 && uno.totales.provCant === 22, uno.totales);
+  const vacUno = [vacRows()[0], goce('0001', '5'), ...vacRows().slice(1)];
+  const malTotal = correr({ vac: vacUno, ...conLiq2250(), total: { ...TOTAL, gc: '5,00', gi: '999,00' } });
+  assert('si el 2250 no cierra con el TOTAL GENERAL, corta', /2250.*importe/.test(malTotal.error || ''), malTotal.error);
+  const sin2250 = correr({ vac: vacUno });
+  assert('hay días gozados en el mes y no vino el 2250: corta y lo pide', /"2250"/.test(sin2250.error || ''), sin2250);
+  const distintos = correr({ vac: vacUno, ...conLiq2250('4,00') });
+  assert('si los días gozados difieren entre los dos archivos, avisa y usa Liquidaciones',
+    de(distintos, 1).bajaImporte === 900 && distintos.avisos.generales.some(t => t.includes('5,00 en Vacaciones, 4,00 en el 2250')), distintos.avisos);
+  const negativo = correr({ vac: vacUno, ...conLiq2250('5,00', '1.600,00') });
+  assert('si lo gozado supera a la provisión, la 3553 sale vacía y el legajo queda con error',
+    de(negativo, 1).bajaImporte === null && /Error: .*no se puede calcular su 3553_Vacaciones/.test(de(negativo, 1).obs) && negativo.avisos.errores.length === 1, de(negativo, 1));
+  const sinImporte = correr({ vac: vacUno, ...conLiq2250('5,00', '') });
+  assert('días gozados sin importe: la 3553 sale vacía y con error, no con toda la provisión',
+    de(sinImporte, 1).bajaImporte === null && sinImporte.avisos.errores.length === 1, de(sinImporte, 1));
+  const anulado = correr({ vac: vacRows(), ...conLiq2250('0,00', '0,00'), liq: [...liqRows(),
+    ...['0,10', '0,20', '-0,30'].map(gi => ({ legajo: '1', nombre: 'SANGUINETTI JAVIER', gc: '0,00', gi, liq: LIQ_PROV }))] });
+  assert('un goce anulado (neto cero) no cuenta como goce', de(anulado, 1).bajaImporte === 0, de(anulado, 1));
+  const bajaSola = correr({ vac: vacRows(), ...conLiq2250(),
+    liq: [...liqRows(), { legajo: '9', nombre: 'ERVITI WALTER', gc: '5,00', gi: '600,00', liq: LIQ_BAJA }] });
+  assert('una baja que gozó y no tiene 800172 sigue siendo baja, con la 3553 en 0 y sin error',
+    de(bajaSola, 9).marcas.join() === 'baja' && de(bajaSola, 9).bajaImporte === 0 && !bajaSola.avisos.errores.length, de(bajaSola, 9));
+  const { codigoGozadas, ...codigosViejos } = uno.codigos;
+  assert('una corrida guardada de antes se vuelve a bajar sin inventar la 3553',
+    !JSON.stringify(armarLibroSaldoVac(ExcelJS, { ...uno, codigos: codigosViejos }).getWorksheet('Notas').getSheetValues()).includes('undefined'));
+  const baja = correr({ vac: vacRows(), ...conLiq2250(),
+    liq: [...liqRows(), { legajo: '2', nombre: 'FALCIONI JULIO CESAR', gc: '5,00', gi: '600,00', liq: LIQ_BAJA }] });
+  assert('una baja que gozó días: la 3553 va en 0 y Observaciones lo dice',
+    de(baja, 2).bajaImporte === 0 && de(baja, 2).saldo === 8 && /Gozó 5,00 días \(2250\)/.test(de(baja, 2).obs), de(baja, 2));
   const otroEgreso = conGoces({ ...goce('0001', '5'), egreso: '10/09/2026' });
   assert('un detalle con otro Egreso que su legajo es un error de ese legajo: no se pierde una baja en silencio',
     otroEgreso.avisos?.errores.length === 1 && /Egreso distinto/.test(de(otroEgreso, 1).obs) && de(otroEgreso, 1).saldo === 12.5, otroEgreso.error);
-  const huerfano = correr({ vac: [...vacRows(), goce('55', '5')] });
+  const huerfano = correr({ vac: [...vacRows(), goce('55', '5')], ...conLiq2250() });
   assert('un goce sin la fila de su legajo es un error de ese legajo', /pero no los que le corresponden/.test(de(huerfano, 55)?.obs || '') && huerfano.filas.length === 6, huerfano.error);
   assert('y cuenta como venido en Vacaciones: las partes suman el total',
     huerfano.conteos.ambos + huerfano.conteos.soloVacaciones + huerfano.conteos.soloLiquidaciones === huerfano.conteos.total, huerfano.conteos);

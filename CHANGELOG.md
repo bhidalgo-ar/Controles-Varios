@@ -7,6 +7,11 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(saldo-vacaciones): la 3553_Vacaciones de COTY lleva el 898850 de quien gozó días — 2026-12-30
+
+- **Sólo para quien gozó días en el mes:** la provisión de los días que le quedan (D-242). Antes salía en 0 para todos. El saldo y la provisión no cambian.
+- **Avisa** si los días gozados no coinciden entre los dos archivos, y **no genera** si hubo días gozados y Liquidaciones no trae el 2250.
+
 ### feat(paquete-meta4): los cambios de puesto, categoría y convenio se controlan — 2026-12-30
 
 - **Planilla de novedades contra lo cargado:** cada cambio que pidió el cliente en la planilla estándar se compara contra la ficha de Meta4 (D-241).
