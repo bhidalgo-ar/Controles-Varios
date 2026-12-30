@@ -29,8 +29,9 @@
 - Pregunta para Guille: si las horas extras que alguien cobra todos los meses van en Variables. Cambiaría a quién se marca.
 - Buscador de controles y «En otros controles» en el caso abierto (30/12, D-238). Probado con Piano 11/2026, sin el ZIP del F.572: falta verlo con uno real.
 - «Ganancias: contra los meses anteriores» va por empleado o por problema, con las liquidaciones y los conceptos de cada legajo (30/12, D-244). Falta que Guille la use y que diga si lo quiere igual en Datos bancarios, Aumento sin retroactivo y Novedades.
+- «Parámetros con vigencia» dice dónde impacta cada parámetro y a qué legajos; el que nadie usó es un aviso (30/12, D-245). Probado con Piano, AYSA, Ford y PGI. Falta que Guille la use.
 - Una sola pantalla (30/12): sin solapas, con la franja azul de un cuadro por control. Lo marcado «Lo corrijo» queda en amarillo hasta corregirlo (D-235). Falta que Guille la use.
-- Detalle: D-222, D-223, D-226, D-228, D-230 a D-235, D-238, D-244.
+- Detalle: D-222, D-223, D-226, D-228, D-230 a D-235, D-238, D-244, D-245.
 
 ## La pantalla de los paquetes, más ágil (29/12) — en la app; falta que Guille la use
 - Qué es: lo cargado a la derecha, los parámetros a la vista, una barra mientras corre y el F.572 del mes anterior para ver qué cambió (D-229).

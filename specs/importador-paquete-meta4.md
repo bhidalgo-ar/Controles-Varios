@@ -579,6 +579,8 @@ Reglas:
   no cuentan para el semáforo.
 - **Avisa sin frenar:** el semáforo del 19 nunca pasa de amarillo, como el 16.
 - Una fila con el `VALOR` vacío cuenta para saber si hay vigencia, pero no para comparar valores.
+- **A quién afecta (D-245, 30/12):** con las fórmulas vigentes, cada fila marcada guarda `impacto` (concepto que lo lee, qué hace y legajos).
+  Sin valor y con un «a nadie» seguro, sale como aviso «Nadie lo usó» y no cuenta. Sin fórmulas, se marca como antes.
 
 ### 13.5 Lo que el paquete no trae hoy
 

@@ -506,6 +506,12 @@ const ADAPTADORES = {
   m4p_ganancias_impuesto: deM4p({}, null, { concepto: f => f.paso || '', caso: f => f.caso || null }),
   m4p_ganancias_variaciones: deM4p({}, null, { concepto: f => f.renglon || '', caso: f => f.caso || null }),
   m4p_dotacion: deM4p({}),
+  // La unidad es el parámetro de cada sociedad: el mismo en dos sociedades son dos.
+  m4p_parametros_vigencia: { lados: {},
+    deFila: (f, results) => (!f.alerta || f.sinComparar || f.aviso ? [] : [{ key: `${f.sociedad}|${f.concepto}`,
+      id: [`${f.concepto} ${f.nombre || ''}`.trim(), results?.sociedades?.length > 1 && `sociedad ${f.sociedad}`].filter(Boolean).join(' · '),
+      concepto: `${f.concepto} ${f.nombre || ''}`.trim(), caso: f.caso === 'Sin valor' ? 'sin valor en fechas con pagos' : 'dos valores para las mismas fechas', detalle: f.obs || '' }]),
+    casos(results) { return (results.filas || []).flatMap(f => this.deFila(f, results)); } },
   m4p_sobregiros: deM4p({}, null, { caso: f => (f.saldo < 0 ? 'se recuperó de más' : null) }),
   m4p_vencimientos: deM4p({}),
   m4p_netos_imposibles: deM4p({}, null, { caso: f => (/^Neto mayor que los haberes/.test(f.obs || '') ? 'neto mayor que los haberes' : null) }),

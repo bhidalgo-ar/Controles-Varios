@@ -6968,3 +6968,13 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 - **«Por legajo» en la planilla es una vista** (`VISTAS` de `formaDeVer.js`) y vale para todos los controles del paquete. El selector «Se responde» se quitó de la planilla y de Clientes; a quien tenía «legajo por legajo» le abre esa vista.
 - **Los demás controles siguen con un caso por renglón.** En Novedades, por ejemplo, cada concepto se corrige aparte. Llevarlo a otro control es sumar `porLegajo` en `VER`, y lo decide Guille.
 
+## D-245 — Un parámetro sin valor que nadie usó es un aviso y no cuenta
+
+**Fecha:** 30/12/2026 · **Pidió:** Guille: «donde afecta esto no dice, ni a que legajos ni qué es lo que hace como para avisarlo». El criterio lo eligió por tarjeta.
+
+- **Parámetros con vigencia dice qué concepto usa cada parámetro, para qué y a qué legajos les cambia la cuenta** (`js/controls/impactoParametro.js`). Sale de las fórmulas vigentes y de lo liquidado en esas fechas, sin ninguna lista de conceptos.
+- **Si a nadie le cambió la cuenta, es un aviso.** Es el mismo criterio de las fechas en las que no se pagó nada (04/12). Con Piano 11/2026, el tope del seguro de retiro y el tipo de cambio pasan de «para resolver» a «Avisos». Dos valores para las mismas fechas se marca siempre.
+- **«A nadie» se dice sólo si la fórmula se entiende entera:** tope (`limmax`), división o multiplicación por un importe que se puede seguir hasta un concepto guardado. Si no, sigue contando y dice «Hasta N legajos» o «No se sabe». Lo mismo si hubo importes ilegibles o si el paquete no trae las fórmulas.
+- **Auditado aparte,** rehaciendo la cuenta desde los archivos en tres casos reales. Los contraejemplos de fórmulas que encontró están en `tests/impactoParametro.test.js`.
+- **Cada parámetro se responde por separado.** Antes el control no decía a quién había marcado y salía una fila «Todos», que sumaba un caso de más. Lo respondido ahí hay que responderlo de nuevo.
+- **Conocido:** el paquete trae sólo las fórmulas vigentes, no las anteriores. Una fórmula que busca un concepto por un número variable no se reconoce como lectura.

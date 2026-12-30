@@ -7,6 +7,14 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(parametros): dónde impacta cada parámetro y a qué legajos — 2026-12-30
+
+En «Parámetros con vigencia» (D-245). Hay que volver a ejecutar la corrida para verlo.
+
+- **Cada parámetro dice qué concepto lo usa, para qué y a quién afecta,** con los legajos y sus nombres al abrirlo.
+- **Si le faltó valor y nadie lo usó, va en «Avisos» y no cuenta.**
+- **Cada parámetro tiene su casilla y su respuesta.** Ya no sale la fila «Todos», que sumaba un caso de más.
+
 ### feat(paquete-meta4): la planilla estándar controla los datos escritos como texto y varios archivos — 2026-12-30
 
 - **Datos escritos como texto:** «1$500», «SI» o «agregar 1 día» que la planilla estándar no pasó ahora se marcan (D-243). Antes no se veían.

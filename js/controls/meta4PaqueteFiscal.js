@@ -48,6 +48,7 @@ import { renderExportMenu } from '../ui/exportMenu.js';
 import { downloadCsv, copyRowsToClipboard } from '../utils/exportData.js';
 import { formatAmount as fmtNum } from '../utils/currency.js';
 import { esMesDeSac } from '../utils/dates.js';
+import { impactoDe, nadieLoUso, aQuien, sociedadFija } from './impactoParametro.js';
 
 // ── Criterios (a la vista, para cambiarlos en un solo lugar) ─────────────────
 
@@ -291,7 +292,7 @@ export const NECESIDADES_FISCAL = {
     pide: [], archivos: ['siradig'],
   },
   m4p_parametros_vigencia: {
-    tablas: ['acumulado_largo', 'val_sociedad'], meses: 1, anclas: [], tambienLee: ['hist_empresas_base', 'fases_alta', 'sociedades'],
+    tablas: ['acumulado_largo', 'val_sociedad'], meses: 1, anclas: [], tambienLee: ['hist_empresas_base', 'fases_alta', 'sociedades', 'normas', 'totales'],
     sociedad: 'los parámetros con vigencia son por sociedad',
     opcionales: [
       { tabla: 'formulas_vigentes', falta: p => !p.tablas.formulas_vigentes,
@@ -1491,6 +1492,10 @@ function runM4pParametrosVigenciaCalculo(_primaryRows, _tabRows, mapping) {
   const lecturas = new Map();       // sociedad → esas fechas y sus fechas de pago de Ganancias
   const pagasCol = new Map();       // columna → 'sociedad|fecha de pago' donde algún legajo tiene importe
   const cobraron = new Map();       // fecha de pago, o de pago para Ganancias → legajos
+  // Cada paga con su propia sociedad y las fechas en que puede leer un parámetro, para saber a quién le toca. Por tipo de pago:
+  // un importe y su reverso en otro tipo se compensan, y los dos lo usaron.
+  const todas = [...p.todasLasEntradas()].map(t => ({ leg: t.leg, cols: t.cols, sociedad: t.sociedad || p.sociedad.get(t.leg),
+    fechas: [t.pago, t.imput, fechasIg.get(`${t.leg}|${t.pago}|${t.imput ?? ''}`)].filter(Boolean) }));
   let ventanaIni = null;
   for (const k of pagosDe(p).porClave.values()) {
     if (ventanaIni === null || k.pago < ventanaIni) ventanaIni = k.pago;
@@ -1575,8 +1580,18 @@ function runM4pParametrosVigenciaCalculo(_primaryRows, _tabRows, mapping) {
   const formulas = formulasVigentes(mapping);
   if (!formulas) notasSoc.push('Sin fórmulas vigentes en el paquete: se controlan todos los parámetros.');
 
+  // Lo que va a un total que no es el del recibo impreso es plata, y no sólo un dato de otra cuenta.
+  const enElRecibo = new Set((p.tablas.totales || []).filter(r => /recibo/i.test(txt(r.N_TOTAL))).map(r => parseInt(r.ID_TOTAL, 10)));
+  const sumaATotales = (idc) => (!p.tablas.normas ? !!p.colConcepto(idc) : p.tablas.normas.some(r => idNum(r.ID_CONCEPTO) === idc
+    && [...String(r.SALIDA_TOTAL ?? '')].some((c, i) => c === '1' && !enElRecibo.has(i + 1))));
+  const columnaDe = (id) => { const c = p.colConcepto(id); return c && p.colsRl.has(c) ? c : null; };
+  /** Dónde impacta el parámetro y a quién, en las pagas del mes o anteriores que caen en esos tramos. Sin fórmulas no se sabe. */
+  const impactoEn = (soc, idc, tramos) => (formulas ? impactoDe({ idc, formulas, lectores: [...lectoresDe(idc, formulas)].filter(k => k !== idc), columnaDe, incompletas: !!p.ilegibles,
+    nombreDe: (id) => p.nombreConcepto(id), sumaATotales: sumaATotales(idc),
+    pagas: todas.filter(k => (k.sociedad === soc || sociedadFija(idc, formulas)) && k.fechas.some(f => f <= mesFin && tramos.some(([x, y]) => entre(f, x, y)))) }) : null);
+
   const filas = [], miradas = [];
-  const conExtra = [], pasaronAEmpresa = [], noUsados = [], puntuales = [], soloDic = [], sinEfecto = [], viejos = [], futuros = [];
+  const conExtra = [], pasaronAEmpresa = [], sinUso = [], noUsados = [], puntuales = [], soloDic = [], sinEfecto = [], viejos = [], futuros = [];
   let evaluados = 0;
   const mesAnt = mesMas(period, -1);
   const claves = [...filasDe.keys()].map(k => k.split('|')).sort((x, y) => x[0].localeCompare(y[0]) || Number(x[1]) - Number(y[1]));
@@ -1630,14 +1645,15 @@ function runM4pParametrosVigenciaCalculo(_primaryRows, _tabRows, mapping) {
       for (const k of [...per.keys()].sort()) {
         if (per.get(k).size > 1) {
           const [i, f] = k.split('|');
-          defectos.push(`dos filas ${i} a ${f} con valores distintos (${[...per.get(k)].sort((x, y) => x - y).map(pesos).join(', ')})`);
+          defectos.push({ obs: `dos filas ${i} a ${f} con valores distintos (${[...per.get(k)].sort((x, y) => x - y).map(pesos).join(', ')})`, tramos: [[i, f]] });
         }
       }
       for (let x = 0; x < fn.length; x++) {
         for (let y = x + 1; y < fn.length; y++) {
           const u = fn[x], v = fn[y];
           if ((u.ini !== v.ini || u.fin !== v.fin) && v.ini <= u.fin && u.ini <= v.fin && !igual(u.valor, v.valor)) {
-            defectos.push(`vigencias superpuestas con valor distinto: ${u.ini}..${u.fin} = ${pesos(u.valor)} y ${v.ini}..${v.fin} = ${pesos(v.valor)}`);
+            defectos.push({ obs: `vigencias superpuestas con valor distinto: ${u.ini}..${u.fin} = ${pesos(u.valor)} y ${v.ini}..${v.fin} = ${pesos(v.valor)}`,
+              tramos: [[v.ini, u.fin < v.fin ? u.fin : v.fin]] });
           }
         }
       }
@@ -1651,7 +1667,7 @@ function runM4pParametrosVigenciaCalculo(_primaryRows, _tabRows, mapping) {
       if (!ant.some(x => cubierto(ff, x))) puntuales.push(idc);
       else {
         const sin = [...pagasP].filter(x => entre(x, mesIni, mesFin) && !cubierto(ff, x)).sort();
-        if (sin.length) defectos.push(`sin valor en las pagas del mes que lo leen (con aportes o con una fórmula que lo usa) ${sin.join(', ')} (el mes anterior sí tenía)`);
+        if (sin.length) defectos.push({ obs: `sin valor en las pagas del mes que lo leen (con aportes o con una fórmula que lo usa) ${sin.join(', ')} (el mes anterior sí tenía)`, tramos: sin.map(x => [x, x]), falta: true });
       }
     } else {
       // 2b) Vigencias continuas: huecos dentro de la ventana del paquete.
@@ -1670,7 +1686,7 @@ function runM4pParametrosVigenciaCalculo(_primaryRows, _tabRows, mapping) {
             pasaronAEmpresa.push(idc);
             filas.push({ ...fila, caso: 'Cargado por empresa', aviso: true, obs: `En la sociedad no tiene valor del ${g0} al ${g1}, pero está cargado por empresa para todos los que cobraron en ese tramo.` });
           } else if (afect.length) {
-            defectos.push(`sin valor del ${g0} al ${g1}, y hay pagas que lo leen en ese tramo (${afect.slice(0, 6).join(', ')}${afect.length > 6 ? ` y ${afect.length - 6} más` : ''})`);
+            defectos.push({ obs: `sin valor del ${g0} al ${g1}, y hay pagas que lo leen en ese tramo (${afect.slice(0, 6).join(', ')}${afect.length > 6 ? ` y ${afect.length - 6} más` : ''})`, tramos: [[g0, g1]], falta: true });
           } else {
             sinEfecto.push(`${soc} ${idc} del ${g0} al ${g1}`);
             filas.push({ ...fila, caso: 'Hueco sin efecto', aviso: true, obs: `Sin valor del ${g0} al ${g1}; ninguna paga que lo lee cayó en ese tramo.` });
@@ -1679,9 +1695,12 @@ function runM4pParametrosVigenciaCalculo(_primaryRows, _tabRows, mapping) {
       }
     }
     const conEmpresa = ff.some(x => x.nivel !== 'sociedad');
-    for (const df of defectos) {
-      filas.push({ ...fila, caso: df.startsWith('sin valor') ? 'Sin valor' : 'Valores distintos', alerta: true, sugerencia: null,
-        obs: `${df[0].toUpperCase()}${df.slice(1)}${conEmpresa ? ' (con lo cargado por empresa)' : ''}.` });
+    for (const { obs, tramos, falta } of defectos) {
+      const impacto = impactoEn(soc, idc, tramos), nadie = falta && nadieLoUso(impacto);
+      if (nadie) sinUso.push(`${idc} ${tramos.map(([x, y]) => (x === y ? `el ${x}` : `del ${x} al ${y}`)).join(', ')}`);
+      filas.push({ ...fila, caso: nadie ? 'Nadie lo usó' : falta ? 'Sin valor' : 'Valores distintos', tramos, ...(impacto ? { impacto } : {}),
+        ...(nadie ? { aviso: true } : { alerta: true, sugerencia: null }),
+        obs: `${obs[0].toUpperCase()}${obs.slice(1)}${conEmpresa ? ' (con lo cargado por empresa)' : ''}.${nadie ? ' A nadie le cambió la cuenta.' : ''}` });
     }
     if (filas.length === suyas) {
       const hoy = ff.filter(x => x.ini <= mesFin && x.valor !== null).sort((x, y) => x.ini.localeCompare(y.ini)).at(-1);
@@ -1699,6 +1718,7 @@ function runM4pParametrosVigenciaCalculo(_primaryRows, _tabRows, mapping) {
   if (puntuales.length) notas.push(`De pago puntual (sin valor el mes anterior, no se piden): ${puntuales.join(', ')}.`);
   if (soloDic.length) notas.push(`Se cargan sólo en diciembre (no se piden en ${String(m).padStart(2, '0')}): ${soloDic.join(', ')}.`);
   if (pasaronAEmpresa.length) notas.push(`Sin valor en la sociedad y cargados por empresa (no son un faltante): ${corta([...new Set(pasaronAEmpresa)])}.`);
+  if (sinUso.length) notas.push(`Sin valor en pagas que lo leen, y a nadie le cambió la cuenta (no cuentan): ${sinUso.join('; ')}.`);
   if (sinEfecto.length) notas.push(`Huecos sin efecto (ninguna paga cayó ahí): ${sinEfecto.join('; ')}.`);
   if (conExtra.length) notas.push(`Pagas del mes sin aportes que igual leen el parámetro (por una fórmula que lo usa): ${corta(conExtra)}.`);
   if (sinValor.length) notas.push(`${plural(sinValor.length, 'fila', 'filas')} de parámetros con el valor vacío o ilegible (${corta([...new Set(sinValor)])}): cuentan para la vigencia, no para comparar valores.`);
@@ -1910,8 +1930,14 @@ export function columnasFiscal(results) {
     { key: 'concepto', label: 'Concepto', band: 'Parámetro', cell: f => esc(f.concepto), csv: f => f.concepto },
     { key: 'nombre', label: 'Nombre', band: 'Parámetro', close: true, cell: f => esc(f.nombre || '—'), csv: f => f.nombre || '' },
     { key: 'caso', label: 'Caso', band: 'Revisión', cell: f => esc(f.caso), csv: f => f.caso },
+    { key: 'impacto', label: 'Dónde impacta', band: 'Revisión', cell: f => esc(dondeImpacta(f) || '—'), csv: dondeImpacta },
+    { key: 'afecta', label: 'A quién afecta', band: 'Revisión', cell: f => esc(aQuien(f.impacto) || '—'), csv: f => aQuien(f.impacto) },
+    { key: 'afectados', label: 'Legajos', band: 'Revisión', cell: f => esc((f.impacto?.legajos || []).join(', ') || '—'), csv: f => (f.impacto?.legajos || []).join(', ') },
     obs];
 }
+
+/** Un parámetro: en qué conceptos se usa y para qué, en una línea. */
+const dondeImpacta = (f) => (f.impacto?.usos || []).map(u => `${u.concepto} ${u.nombre}: ${u.que}`).join('; ');
 
 const esParametros = (results) => results.controlId === 'm4p_parametros_vigencia';
 
