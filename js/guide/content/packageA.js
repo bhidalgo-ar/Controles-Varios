@@ -380,18 +380,18 @@ export const GUIDE_PACKAGE_A = {
     config: null,
     example: {
       title: 'Un tope sin valor en la fecha de pago',
-      columns: ['Sociedad', 'Nombre', 'Caso', 'Observación'],
+      columns: ['Sociedad', 'Nombre', 'Caso', 'A quién afecta'],
       rows: [
-        { cells: ['1', 'Tope de aportes', 'Sin valor', 'Falta en la paga del 31'], state: 'warn' },
-        { cells: ['1', 'Cuota fija de ART', 'Valores distintos', 'Hay 1.000 y 1.200 a la vez'], state: 'warn' },
-        { cells: ['1', 'Mínimo de Ganancias', 'Hueco sin efecto', 'Ninguna paga en ese tramo'], state: 'ok' },
+        { cells: ['1', 'Tope de aportes', 'Sin valor', '3 legajos'], state: 'warn' },
+        { cells: ['1', 'Cuota fija de ART', 'Valores distintos', 'Hasta 40 legajos'], state: 'warn' },
+        { cells: ['1', 'Tope de seguro de retiro', 'Nadie lo usó', 'A nadie'], state: 'ok' },
       ],
-      reading: 'El tope de aportes no tiene valor en la paga del 31. La cuota de ART tiene dos valores para las mismas fechas. El hueco del mínimo no afectó ninguna paga: es sólo un aviso.',
+      reading: 'El tope de aportes no tiene valor en la paga del 31. La cuota de ART tiene dos valores para las mismas fechas. El tope del seguro de retiro también tuvo fechas sin valor, y nadie declaró ese seguro: es sólo un aviso.',
     },
     onDiff: [
-      'Caso "Sin valor": cargá en Meta4 el valor que falta. Si la paga ya se liquidó, revisá qué tomó en esa fecha.',
+      'Caso "Sin valor": cargá en Meta4 el valor que falta. Tocá el parámetro para ver qué concepto lo usa y a qué legajos, y revisá esos recibos.',
       'Caso "Valores distintos": mirá primero las fechas, porque también marca períodos de años anteriores que no tocan este mes. Si es actual, confirmá cuál es el correcto y cerrá la vigencia del otro.',
-      'Los que dicen "Hueco sin efecto" o "Sin uso" dejalos para el final: no afectan la liquidación del mes.',
+      'Los que dicen "Nadie lo usó", "Hueco sin efecto" o "Sin uso" dejalos para el final: no afectan la liquidación del mes.',
     ],
     limits: [
       'Nunca pasa de amarillo: es un aviso. Cuenta parámetros, no legajos.',

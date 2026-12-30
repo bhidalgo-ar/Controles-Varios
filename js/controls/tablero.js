@@ -53,9 +53,10 @@ export const VER = {
   m4p_bancarios: { cols: ['forma', 'banco', 'cbu'] },
   m4p_vencimientos: { cols: ['fecha'] },
   m4p_negativos: { cols: ['valor'] },
-  // Lo que miran no es un importe: alcanza con decir qué pasó.
+  // Con una sola sociedad, la columna diría lo mismo en todas las filas.
+  m4p_parametros_vigencia: { cols: [(results) => ({ key: 'sociedad', label: 'Sociedad', csv: f => (results.sociedades?.length > 1 ? f.sociedad : '') }), 'afecta'] },
+  // Lo que mira no es un importe: alcanza con decir qué pasó.
   m4p_dotacion: { cols: [] },
-  m4p_parametros_vigencia: { cols: [] },
 };
 
 /** Las columnas de la planilla de un control del paquete. */

@@ -2087,7 +2087,9 @@ export const CONTROL_REGISTRY = {
         + 'calculan aportes, su fecha de pago de Ganancias y las pagas donde se calculó una fórmula que usa el parámetro). '
         + 'Si el parámetro se carga con vigencia de un día, pide valor en las pagas del mes que lo leen, sólo si el mes '
         + 'anterior lo tenía. El hueco en el que no '
-        + 'cayó ninguna paga y el parámetro que ninguna fórmula usa salen como aviso. No cuenta legajos: cuenta parámetros. '
+        + 'cayó ninguna paga y el parámetro que ninguna fórmula usa salen como aviso. De cada uno dice qué concepto lo usa, '
+        + 'para qué y a qué legajos les cambia la cuenta, según las fórmulas vigentes: si le faltó valor y a nadie le cambió '
+        + 'la cuenta, también es un aviso. No cuenta legajos: cuenta parámetros. '
         + 'Es un aviso: el semáforo no pasa de amarillo.',
       how: [
         'Corré el paquete Meta4 del período desde el menú del cliente.',

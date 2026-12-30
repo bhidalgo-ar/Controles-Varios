@@ -1745,6 +1745,9 @@ p.porque__motivo { margin: var(--sp-1) 0 0; font-size: 13px; line-height: 1.5; c
 .casos__cuenta > td { padding: var(--sp-2) 0 var(--sp-4) !important; }
 .casos__como { margin-top: var(--sp-2); font-size: 13px; line-height: 1.5; color: var(--t2); }
 .casos__como summary { width: max-content; color: var(--accion); font-weight: var(--fw-semibold); cursor: pointer; }
+/* Un parámetro con vigencia: dónde impacta y a qué legajos. */
+.casos__cuenta .impacto__titulo { margin: var(--sp-3) 0 0; font-size: 13px; font-weight: var(--fw-semibold); color: var(--ink); }
+.impacto__legajos { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 2px var(--sp-5); margin: var(--sp-2) 0 0; padding: 0; list-style: none; font-size: 13px; line-height: 1.5; color: var(--ink); }
 .casos__mas { margin: var(--sp-3) 0 0; min-height: 36px; padding: 4px 16px; border: 1px solid var(--celeste-deeper); border-radius: 99px; background: none; color: var(--celeste-deeper); font: inherit; font-weight: var(--fw-bold); cursor: pointer; }
 .casos__cuadro { width: 100%; border-collapse: separate; border-spacing: 4px; table-layout: fixed; }
 .casos__cuadro th { padding: 4px; font-size: 13px; font-weight: var(--fw-semibold); overflow-wrap: break-word; }

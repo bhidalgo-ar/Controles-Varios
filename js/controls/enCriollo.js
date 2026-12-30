@@ -180,6 +180,8 @@ const REGLAS = {
   m4p_parametros_vigencia: [
     [/^Dos filas/, 'Hay dos valores cargados para las mismas fechas', 'Dejá el que vale y borrá el otro.'],
     [/^Vigencias superpuestas/, 'Hay dos valores que se pisan en algunas fechas', 'Cerrá la vigencia del viejo el día antes de que empiece el nuevo.'],
+    [/A nadie le cambió la cuenta/, 'No tuvo valor en algunas fechas y nadie lo usó', 'No hay nada que corregir. Cargalo antes de volver a usarlo.'],
+    [/^Sin valor .+; ninguna paga/, 'No tuvo valor en algunas fechas y ningún pago lo necesitó', 'No hay nada que corregir.'],
     [/^Sin valor/, 'Hubo pagos en fechas sin ningún valor cargado', 'Cargá el valor de esas fechas y revisá los recibos.'],
   ],
   m4p_cargas_familia: [

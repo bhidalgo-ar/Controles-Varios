@@ -57,7 +57,7 @@ export function datosDeLegajos(p, legajos, fecha) {
 /** El resultado de un control del paquete, con quién es cada legajo que muestra. */
 export function conDatosDelLegajo(res, p, period) {
   if (!res || res.error) return res;
-  const legajos = [...new Set([...(res.filas || []), ...(res.miradas || [])].map(f => f.legajo).filter(Boolean))];
+  const legajos = [...new Set([...(res.filas || []), ...(res.miradas || [])].flatMap(f => [f.legajo, ...(f.impacto?.legajos || [])]).filter(Boolean))];
   const [a, m] = period.split('-').map(Number);
   return { ...res, ...datosDeLegajos(p, legajos, `${period}-${new Date(a, m, 0).getDate()}`) };
 }

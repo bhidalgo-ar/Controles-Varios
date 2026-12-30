@@ -9,6 +9,7 @@
 import { fechasLlanas, motivoDe, ordenDeLado } from '../controls/enCriollo.js';
 import { casosDeFila } from '../controls/motivos.js';
 import { textoDeLegajo } from '../controls/datosDelLegajo.js';
+import { aQuienPorUso } from '../controls/impactoParametro.js';
 import { OPCIONES, claveDeCaso, etiquetaDe, respuestaDeFila, respuestaDeCategoria, conRespuestaDeCategoria, conRespuestaDeFila } from '../controls/decisiones.js';
 import { VISTAS, RESPONDO, colorPorCantidad, topeDeAmarillo, formaDeVer } from '../controls/formaDeVer.js';
 
@@ -63,7 +64,7 @@ function cuadroDe(cols) {
 export function prepararCasos(results, columns, conocidas = new Set()) {
   const id = results.controlId, esParametros = id === 'm4p_parametros_vigencia';
   const quien = (f) => fechasLlanas(esParametros ? `${f.concepto} ${f.nombre || ''}`.trim() : f.legajo || f.quien || '—');
-  const cols = columns.filter(c => !FIJAS.has(c.key) && !(esParametros && ['concepto', 'nombre', 'caso'].includes(c.key)));
+  const cols = columns.filter(c => !FIJAS.has(c.key) && !(esParametros && ['concepto', 'nombre', 'caso', 'impacto', 'afectados'].includes(c.key)));
   const nombra = NOMBRAN.map(k => cols.find(c => c.key === k)).find(Boolean) || null;
   const cuadro = cuadroDe(cols);
   const texto = (c, f) => fechasLlanas(String(c.csv(f) ?? '').trim());
@@ -77,7 +78,7 @@ export function prepararCasos(results, columns, conocidas = new Set()) {
       : nombra ? [texto(nombra, f).replace(/^—$/, '')].filter(Boolean) : [];
     const propias = marcada ? [...new Set(casosDeFila(id, f, results).map(claveDeCaso))] : [];
     const claves = propias.length && propias.every(k => conocidas.has(k)) ? propias : marcada && conocidas.has(String(f.legajo)) ? [String(f.legajo)] : [];
-    return { f, i, marcada, categoria, que: m.que, hacer: m.hacer, propio: m.propio, conceptos, claves,
+    return { f, i, marcada, categoria, que: m.que, hacer: m.hacer, propio: f.tramos ? [enFechas(f.tramos)] : m.propio, conceptos, claves,
       quien: quien(f), persona: esParametros ? '' : results.nombres?.[f.legajo] || '', datos: esParametros ? '' : textoDeLegajo(results.datosLegajo?.[f.legajo], results.period),
       peso: Math.max(0, ...pesan.map(c => Math.abs(Number(f[c.key]) || 0))) };
   }).sort((a, b) => b.peso - a.peso);
@@ -86,7 +87,7 @@ export function prepararCasos(results, columns, conocidas = new Set()) {
   const lugar = (n) => (AL_FINAL.includes(n) ? 100 + AL_FINAL.indexOf(n) : ordenDeLado(n));
   const categorias = [...por].map(([nombre, xs]) => ({ nombre, filas: xs, marcada: xs[0].marcada, legajos: new Set(xs.map(x => x.quien)).size }))
     .sort((a, b) => lugar(a.nombre) - lugar(b.nombre) || b.legajos - a.legajos);
-  return { id, esParametros, cols, nombra, cuadro, texto, filas, categorias };
+  return { id, esParametros, cols, nombra, cuadro, texto, filas, categorias, nombres: results.nombres || {} };
 }
 
 /** Al lado del número: el nombre y, abajo, el convenio, la categoría, el cargo y la antigüedad, lo que haya. */
@@ -94,14 +95,27 @@ export const quienEsHtml = ({ persona, datos }) => (persona || datos ? ` <span>$
 
 const celda = (label, t, clase = '') => `<td class="num${clase}" data-th="${esc(label)}">${esc(t || '—')}</td>`;
 
+/** Un parámetro con vigencia (D-243): las fechas que se marcaron. */
+const enFechas = (tramos) => May(tramos.map(([x, y]) => fechasLlanas(x === y ? `el ${x}` : `del ${x} al ${y}`)).join(', '));
+
+/** Un parámetro con vigencia (D-243): qué conceptos lo usan, para qué, y a qué legajos les toca. */
+function impactoHtml({ usos, legajos, segura }, nombres) {
+  const quienes = `<ul class="impacto__legajos">${legajos.map(l => `<li><b>${esc(l)}</b> ${esc(nombres[l] || '')}</li>`).join('')}</ul>`;
+  const titulo = `${segura ? 'Legajos afectados' : 'Legajos que pueden estar afectados'}: ${ent(legajos.length)}`;
+  return `<table class="liq impacto"><thead><tr><th scope="col">Dónde impacta</th><th scope="col">Qué hace</th><th scope="col">A quién afecta</th></tr></thead>
+    <tbody>${[...usos].sort((a, b) => (b.legajos?.length || 0) - (a.legajos?.length || 0)).map(u => `<tr><th scope="row">${esc(`${u.concepto} ${u.nombre}`)}</th><td data-th="Qué hace">${esc(u.que)}</td><td data-th="A quién afecta">${esc(aQuienPorUso(u))}</td></tr>`).join('')}</tbody></table>
+    ${!legajos.length ? '' : legajos.length > DE_ENTRADA ? `<details class="casos__como"><summary>${titulo}</summary>${quienes}</details>` : `<p class="impacto__titulo">${titulo}</p>${quienes}`}`;
+}
+
 /** La cuenta completa de una fila: un renglón por grupo si las columnas se repiten, o un dato por renglón. */
-export function cuentaHtml({ cols, cuadro, texto }, x) {
+export function cuentaHtml({ cols, cuadro, texto, nombres }, x) {
   const { f } = x;
   const renglones = (cs) => cs.filter(c => c.key !== 'caso').map(c => {
     const t = texto(c, f), dif = ES_DIF.test(c.key) && !vacio(t);
     return `<tr class="${dif ? 'liq__movio' : ''}"><th scope="row">${esc(c.label)}${c.sub ? ` <small>${esc(c.sub)}</small>` : ''}</th><td class="num">${esc(t || '—')}</td></tr>`;
   }).join('');
   const como = f.obs ? `<details class="casos__como"><summary>Cómo se calculó</summary><p>${esc(fechasLlanas(f.obs))}</p></details>` : '';
+  if (f.impacto) return impactoHtml(f.impacto, nombres) + como;
   if (!cuadro) return `<table class="liq liq--cuenta"><tbody>${renglones(cols)}</tbody></table>${como}`;
   const enCuadro = new Set(cuadro.flatMap(([, cs]) => cs)), resto = cols.filter(c => !enCuadro.has(c));
   return `<table class="liq"><thead><tr><th scope="col">Qué se compara</th>${cuadro[0][1].map(c => `<th scope="col" class="num">${esc(c.label)}</th>`).join('')}</tr></thead>
