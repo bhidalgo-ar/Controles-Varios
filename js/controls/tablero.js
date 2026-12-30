@@ -2,7 +2,7 @@
 //
 // Es la forma de ver una corrida que viene de entrada. No decide quién tiene diferencia, ni recalcula nada: junta lo que cada
 // control guardó, lo que estaba mal y también lo que estaba bien, para que quien liquida pueda comprobar qué se comparó. La
-// respuesta de cada fila es la misma del modo revisión y del Detalle (js/controls/decisiones.js). Sin DOM.
+// respuesta de cada fila es la misma del modo revisión y de la planilla (js/controls/decisiones.js). Sin DOM.
 
 import { prepararCasos } from '../ui/casosDelPaquete.js';
 import { toNum, formatAmount } from '../utils/currency.js';
@@ -168,7 +168,7 @@ function deLosMotivos(results, summary, items) {
   const queDice = (c) => (c.caso ? May(c.caso) : enCero(c.a) && !enCero(c.b) ? `No está en ${A}` : enCero(c.b) && !enCero(c.a) ? `No está en ${B}` : 'Los importes no coinciden');
   const filas = items.flatMap(i => {
     if (i.tipo === 'legajo') {
-      return [{ grupo: 'caso', quien: i.quien, persona: '', que: 'Tiene diferencias', tipo: 'Tiene diferencias', detalle: 'La cuenta está en el Detalle.', hacer: '', conceptos: [],
+      return [{ grupo: 'caso', quien: i.quien, persona: '', que: 'Tiene diferencias', tipo: 'Tiene diferencias', detalle: 'La cuenta está en la planilla completa.', hacer: '', conceptos: [],
         celdas: columnas.map(() => ''), claves: i.claves, peso: 0, casos: [] }];
     }
     return i.casos.map(c => {

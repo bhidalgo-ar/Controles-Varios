@@ -42,26 +42,3 @@ export function textoParaPegar({ cliente, periodo, empresa, revisada, controles,
     `Estado: ${revisada ? 'revisada' : 'en revisión, todavía no se libera'}.`,
   ].join('\n');
 }
-
-/** Lo dibuja plegado en `host`. El texto va por `textContent`: los nombres los escribe el usuario. */
-export function renderResumenParaPegar(host, texto) {
-  host.innerHTML = `
-    <details class="rsm-card pegar">
-      <summary>Resumen para pegar en Teams o en un mail</summary>
-      <p class="pegar__texto"></p>
-      <div class="pegar__pie">
-        <button type="button" class="btn btn--secondary btn--sm">Copiar el resumen</button>
-        <span role="status">No lleva legajos, nombres ni importes.</span>
-      </div>
-    </details>`;
-  const p = host.querySelector('.pegar__texto'), estado = host.querySelector('[role="status"]');
-  p.textContent = texto;
-  host.querySelector('button').addEventListener('click', async () => {
-    try {
-      await navigator.clipboard.writeText(texto);
-      estado.textContent = 'Copiado.';
-    } catch {
-      estado.textContent = 'No se pudo copiar solo: seleccioná el texto y copialo.';
-    }
-  });
-}

@@ -1,4 +1,4 @@
-// casosDelPaquete.js — El Detalle de un control del paquete (D-221): los casos iguales juntos, en la vista que elija cada uno.
+// casosDelPaquete.js — La planilla de un control del paquete (D-221): los casos iguales juntos, en la vista que elija cada uno.
 //
 // Tres vistas sobre las mismas filas: por categoría, cuadro resumen y todo junto (con búsqueda, filtros y orden). Todo sale de
 // las columnas que el control ya declaraba para su planilla: acá no se calcula ningún número. Nada obliga a correrse al

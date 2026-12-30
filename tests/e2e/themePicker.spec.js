@@ -83,7 +83,7 @@ test('Intenso sale sólo de variables: la barra y sus tokens cambian sin reglas 
     await page.evaluate((t) => document.documentElement.setAttribute('data-theme', t), tema);
     const vacios = await page.evaluate(() => {
       const cs = getComputedStyle(document.documentElement);
-      return ['--on-celeste', '--focus-ring', '--overlay-bg', '--ok-pulse', '--ok-soft-bg',
+      return ['--on-celeste', '--focus-ring', '--overlay-bg', '--ok-soft-bg',
               '--header-ok-fg', '--header-warn-fg', '--header-error-fg', '--header-hint-fg',
               '--swatch-sobrio-bg', '--swatch-intenso-bar', '--swatch-oscuro-bg']
         .filter((t) => cs.getPropertyValue(t).trim() === '');

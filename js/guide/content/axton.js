@@ -100,7 +100,7 @@ export const GUIDE_AXTON = {
       reading: 'La diferencia es lo que arma la app menos lo que ya estaba armado. A Erviti le cargaron 20.000 de menos a mano. El adicional de Urzi está en la planilla del cliente y no llegó al importador.',
     },
     onDiff: [
-      'Empezá por «Qué quedó afuera del importador», en el Resumen. Si es una columna sin código, volvé al Paso 2 y ponele el código o marcala como que no va. Con el importador ya armado cargado, la app te lo propone.',
+      'Empezá por «Qué quedó afuera del importador», en «Planilla completa». Si es una columna sin código, volvé al Paso 2 y ponele el código o marcala como que no va. Con el importador ya armado cargado, la app te lo propone.',
       'Un valor que no se pudo leer o una fila sin legajo se corrige en la planilla: el resultado dice la columna y la fila. Un total al pie se reconoce solo y no molesta.',
       'Si una novedad está en la planilla y no en el importador armado, confirmá si la sacaron a propósito. Si no, falta cargarla.',
       'Si dice que el importador no cuadra contra la planilla, no lo subas a Axton.',

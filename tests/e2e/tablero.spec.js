@@ -1,9 +1,10 @@
-// tablero.spec.js — La solapa «Controles», lo primero que se ve de una corrida (D-222): una línea por control, los que tienen
-// casos arriba y los que dieron bien abajo, y adentro elegir, filtrar y responder varios juntos.
+// tablero.spec.js — Lo primero que se ve de una corrida (D-222 y D-235): si se puede liberar, un cuadro por control, y una línea por control,
+// los que tienen casos arriba y los que dieron bien abajo, y adentro elegir, filtrar y responder varios juntos.
 import { test, expect } from '@playwright/test';
 import { guardarCorridaConAvisos } from './helpers/corridaConAvisos.js';
 import { guardarCorridaPorEtapa } from './helpers/corridaPorEtapa.js';
 import { guardarCorridaPorTipo } from './helpers/corridasPorTipo.js';
+import { abrirControl } from './helpers/resultados.js';
 
 const linea = (page, id) => page.locator(`.tablero__linea[data-abrir="${id}"]`);
 const legajos = (page) => page.locator('.tablero__tabla .casos__num');
@@ -26,27 +27,78 @@ const abrirDotacion = async (page) => {
 test('una línea por control: los que hay que resolver arriba y los que dieron bien abajo, por etapa', async ({ page }) => {
   await abrir(page, guardarCorridaPorEtapa, { conPost: true });
   await expect(page.locator('.tablero__cierre h2')).toHaveText('Faltan resolver 4 casos en 3 controles');
-  await expect(page.locator('.tablero__grupo h3')).toHaveText(['Para resolver 3', 'Dieron bien 2']);
+  await expect(page.locator('.tablero__grupo h3')).toHaveText(['Para resolver 3']);
+  await expect(page.locator('details.tablero__grupo > summary')).toHaveText(['Dieron bien 2']);
+  await expect(linea(page, 'm4p_vencimientos')).toBeHidden();   // lo que no pide nada va plegado
   // En cada grupo, por momento de la nómina y no por color: el rojo de Netos no pasa adelante del amarillo de Dotación (D-228).
   await expect(page.locator('.tablero__grupo').first().locator('strong')).toHaveText(['Dotación', 'Variación de netos', 'Acreditación bancaria']);
   await expect(page.locator('.tablero__grupo').last().locator('strong')).toHaveText([/^Vencimientos/, 'Aportes con tope']);
   await expect(linea(page, 'm4p_netos')).toContainText('2 de 78 legajos');
   await expect(linea(page, 'm4p_vencimientos')).toContainText('78 legajos bien');
 
-  // Debajo de cada filtro, cuántos de los suyos dieron bien.
-  await expect(page.locator('.tablero__etapa')).toHaveText([/Todos 5\s*2 bien/, /Pre nómina 2\s*1 bien/, /^Nómina 2\s*1 bien/, /Post nómina 1\s*0 bien/]);
-  await expect(page.locator('[data-etapa-tablero="pre"] b')).toHaveAttribute('style', 'width:50%');
+  await expect(page.locator('[data-etapa-tablero]')).toHaveText(['Todos 5', 'Pre nómina 2', 'Nómina 2', 'Post nómina 1']);
   await page.locator('[data-etapa-tablero="post"]').click();
   await expect(page.locator('.tablero__linea')).toHaveCount(1);
   await page.locator('[data-etapa-tablero=""]').click();
-  await linea(page, 'm4p_vencimientos').click();
+  await abrirControl(page, 'm4p_vencimientos');
   await expect(page.locator('.tablero__cab')).toContainText('78 legajos bien');
   await expect(page.locator('.tablero__pie')).toContainText('volvé a ejecutarla');   // una corrida que no guardó a los que dieron bien
 });
 
+test('la franja muestra un cuadro por control: cuánto falta, se entra tocándolo y al resolverlo queda en verde', async ({ page }) => {
+  await abrir(page, guardarCorridaPorEtapa, { conPost: true });
+  await expect(page.locator('.tablero__veredicto')).toHaveText('No liberar');
+  const cuadros = page.locator('.tira__c');
+  await expect(cuadros).toHaveCount(5);
+  // En el orden de la lista: lo que hay que resolver, por momento de la nómina, y después lo que dio bien.
+  const lista = await page.locator('.tablero__linea').evaluateAll(xs => xs.map(x => x.dataset.abrir));
+  expect(await cuadros.evaluateAll(xs => xs.map(x => x.dataset.cuadro))).toEqual(lista);
+  await expect(cuadros).toHaveText(['1', '2', '1', '✓', '✓']);
+  const netos = page.locator('[data-cuadro="m4p_netos"]');
+  await expect(netos).toHaveClass(/tira__c--error/);
+  await expect(netos).toHaveAttribute('aria-label', 'Variación de netos: 2 sin resolver');
+  const lugar = await netos.evaluate(e => [...e.parentElement.children].indexOf(e));
+
+  await netos.click();
+  await expect(page.locator('.tablero__cab h2')).toContainText('Variación de netos');
+  for (const quedan of [1, 0]) {
+    await page.locator('.tablero__resp').first().getByRole('button', { name: 'Está bien' }).click();
+    if (quedan) await expect(legajos(page)).toHaveCount(quedan);
+  }
+  await expect(page.locator('.tablero__listo')).toBeVisible();
+  await page.locator('[data-k="volver"]').click();
+  await expect(cuadros.nth(lugar)).toHaveAttribute('aria-label', 'Variación de netos: todo resuelto');   // no cambia de lugar
+  await expect(netos).toHaveClass(/tira__c--ok/);
+  await expect(page.locator('.tira__clave', { hasText: 'resuelto' })).toHaveText('1 resuelto');
+});
+
+test('lo que se marca «Lo corrijo» sigue en amarillo hasta corregirlo, arriba, en la franja y en la lista', async ({ page }) => {
+  await abrir(page, guardarCorridaConAvisos, { controles: ['m4p_dotacion'], altas: 2 });
+  const punto = page.locator('.app-header .results-header-ctx > .status-dot');
+  await linea(page, 'm4p_dotacion').click();
+  await page.locator('.tablero__resp').first().getByRole('button', { name: 'Está bien' }).click();
+  await expect(legajos(page)).toHaveCount(1);
+  await page.locator('.tablero__resp').first().getByRole('button', { name: 'Lo corrijo' }).click();
+  await expect(page.locator('.tablero__listo')).toContainText('Respondiste todo. Queda 1 para corregir en el sistema.');
+  await page.locator('[data-k="volver"]').click();
+  await expect(page.locator('.tablero__veredicto')).toHaveText('No liberar todavía');
+  await expect(page.locator('.tablero__cierre h2')).toHaveText('Falta corregir 1 caso en 1 control');
+  await expect(page.locator('.tablero__grupo h3')).toHaveText(['Para corregir 1']);
+  await expect(linea(page, 'm4p_dotacion').locator('.status-dot')).toHaveClass(/status-dot--warn/);
+  await expect(punto).toHaveClass(/status-dot--warn/);
+
+  // Si al final estaba bien, recién ahí queda en verde.
+  await linea(page, 'm4p_dotacion').click();
+  await page.locator('.tablero__caso', { has: page.locator('.tablero__dada--corregir') }).getByRole('button', { name: 'Cambiar' }).click();
+  await page.locator('.tablero__resp').first().getByRole('button', { name: 'Está bien' }).click();
+  await page.locator('[data-k="volver"]').click();
+  await expect(page.locator('.tablero__veredicto')).toHaveText('Listo para liberar');
+  await expect(punto).toHaveClass(/status-dot--ok/);
+});
+
 test('en un control que dio bien se abre la cuenta de cada legajo', async ({ page }) => {
   await abrir(page, guardarCorridaPorEtapa, { conCuentas: true });
-  await linea(page, 'm4p_concepto_falta').click();
+  await abrirControl(page, 'm4p_concepto_falta');
   await expect(legajos(page)).toHaveCount(2);
   await expect(page.locator('.tablero__pie')).toHaveCount(0);
   const erviti = page.locator('.tablero__tabla tbody tr', { hasText: 'ERVITI WALTER' });
@@ -110,21 +162,20 @@ test('de a uno: se abre la cuenta, se responde y al terminar se marca como revis
   await expect(page.locator('.tablero__cierre h2')).toHaveText('Todos los casos están resueltos');
   await expect(page.locator('.tablero__grupo h3')).toHaveText(['Ya resueltos 1']);
   await page.getByRole('button', { name: 'Marcar como revisada' }).click();
-  await expect(page.locator('#js-results-tabs')).toContainText('Revisada');
+  await expect(page.locator('.tablero__veredicto')).toHaveText('Revisada');
   await linea(page, 'm4p_dotacion').click();
-  await expect(page.locator('.tablero')).toContainText('Para cambiar una respuesta, volvela a borrador.');
+  await expect(page.locator('.tablero__aviso')).toContainText('Para cambiar una respuesta, volvela a borrador.');
   await expect(page.locator('.tablero [data-responder], .tablero [data-varias]')).toHaveCount(0);
 });
 
-test('lo respondido acá es lo mismo del Detalle, y al volver sigue abierto donde estaba', async ({ page }) => {
+test('lo respondido acá es lo mismo de la planilla, y al volver sigue abierto donde estaba', async ({ page }) => {
   const url = await abrirDotacion(page);
   await page.getByLabel('Elegir los 12 de la lista').click();
   await page.locator('.tablero__acciones').getByRole('button', { name: 'Está bien' }).click();
   await expect(page.locator('.tablero__listo')).toBeVisible();
-  await page.getByRole('button', { name: 'Ver en el Detalle' }).click();
-  await expect(page.locator('.control-card[data-control-id="m4p_dotacion"] .casos__revision')).toContainText('12 de 12 con respuesta');
+  await pestania(page, 'planilla').click();
+  await expect(page.locator('.planilla[data-control-id="m4p_dotacion"] .casos__revision')).toContainText('12 de 12 con respuesta');
 
-  await page.locator('[data-tab="controles"]').click();
   await page.goto('/#/');
   await expect(page.locator('.home-table')).toBeVisible();
   await page.goto(url);

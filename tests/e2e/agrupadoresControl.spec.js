@@ -14,6 +14,7 @@
 // Reactivar este e2e cuando el control se vuelva a mostrar.
 
 import { test, expect } from '@playwright/test';
+import { abrirPlanilla } from './helpers/resultados.js';
 import * as XLSX from '../../node_modules/xlsx/xlsx.mjs';
 import { desdeElMenu } from './helpers/desdeElMenu.js';
 
@@ -114,15 +115,8 @@ test.skip('Cruce por Agrupadores: configurar un agrupador, cargar Nómina + Resu
 
   await page.waitForURL(/#\/control-results\/\d+/);
 
-  // Resultados abre en la solapa Resumen; las fichas por control viven en Detalle.
-  await expect(page.locator('.results-ctrl-card', { hasText: 'Cruce por Agrupadores' })).toBeVisible();
-  await page.click('.results-tab:has-text("Detalle")');
-
-  const card = page.locator('.control-card[data-control-id="agrupadores"]');
-  await expect(card).toBeVisible();
-  await expect(card.locator('.control-card__name')).toHaveText('Cruce por Agrupadores');
-
-  await card.locator('[data-ctrl-toggle]').click();
+  const card = await abrirPlanilla(page, 'agrupadores');
+  await expect(page.locator('.tablero__cab h2')).toHaveText('Cruce por Agrupadores');
   await expect(card).toContainText('Totales por agrupador');
   await expect(card).toContainText('Sueldo');
   // La diferencia de $100 en el legajo 2 tiene que verse reflejada en el detalle.

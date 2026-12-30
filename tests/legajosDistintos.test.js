@@ -9,7 +9,7 @@
 // Lo que fija, en orden de qué cuesta más caro si se rompe:
 //   1. El total es la unión: dos controles con un legajo en común dan menos que la suma de las tarjetas.
 //   2. Si un control con diferencias no dice quiénes son, el total NO se aproxima sumando.
-//   3. Un control que cuenta en otra unidad (el 19, parámetros) queda fuera de la cuenta y se dice al lado.
+//   3. Un control que cuenta en otra unidad (el 19, parámetros) queda fuera de la cuenta.
 //   4. Los dos `summarize` del paquete publican las claves sólo cuando coinciden con su propio conteo.
 
 import 'fake-indexeddb/auto';
@@ -18,7 +18,7 @@ globalThis.Dexie = Dexie;
 globalThis.document = { addEventListener: () => {}, querySelector: () => null, querySelectorAll: () => [] };
 globalThis.window   = { matchMedia: () => ({ matches: false }), addEventListener: () => {} };
 
-const { buildHeroHtml } = await import('./js/ui/controlsResults.js');
+const { veredictoDe } = await import('./js/ui/veredicto.js');
 const { summarizeM4pNetos } = await import('./js/controls/meta4Paquete.js');
 const { summarizeM4pSiradig, summarizeM4pParametrosVigencia } = await import('./js/controls/meta4PaqueteFiscal.js');
 const { legajosDeFilas } = await import('./js/controls/consolidate.js');
@@ -30,7 +30,6 @@ function assert(desc, val, detalle) {
   else      { console.error('✗', desc, detalle !== undefined ? `\n    ${JSON.stringify(detalle)}` : ''); fail++; }
 }
 
-const UMBRAL = 2;
 function mk(controlId, label, unitsTotal, legajos, tier, { unit = 'legajo' } = {}) {
   return {
     row: { controlId }, ctrl: { label }, tier,
@@ -48,57 +47,22 @@ function conClaves(controlId, label, unitsTotal, legajos, tier, opts = {}) {
   c.summary.resumen = resumenStats({ unit: null, rows, key, notApplicable });
   return c;
 }
-const kpiValor = (html, label) => {
-  const m = html.match(new RegExp(`<span class="rsm-kpi__value[^"]*">([^<]*)</span>\\s*<span class="rsm-kpi__label">${label}</span>`));
-  return m ? m[1] : null;
-};
+const gente = (...controles) => veredictoDe(controles, []).gente;
 
 // ── 1. La unión: el legajo repetido cuenta una vez ───────────────────────────
-{
-  const A = conClaves('m4p_netos', 'Variación de netos', 100, [1, 2, 3], 'error');
-  const B = conClaves('m4p_bancarios', 'Datos bancarios', 100, [3, 4], 'warn');
-  const C = conClaves('m4p_dotacion', 'Dotación', 100, [], 'ok');
-  const hero = buildHeroHtml([A, B, C], [], UMBRAL);
-  assert('el total de arriba son 4 legajos distintos y no 5 (3 + 2 con uno repetido)',
-    kpiValor(hero.html, 'legajos con diferencia') === '4', kpiValor(hero.html, 'legajos con diferencia'));
-  assert('los tocados por algún rojo siguen siendo sólo los del control en rojo (3)',
-    kpiValor(hero.html, 'legajos tocados por algún rojo') === '3');
-  assert('la suma de las tarjetas (3 + 2) NO aparece como total', !/rsm-kpi__value[^>]*>5</.test(hero.html));
-}
-{
-  // Todos los marcados están en controles rojos: el total y los rojos coinciden y no se repite el número.
-  const A = conClaves('m4p_netos', 'Variación de netos', 50, [1, 2], 'error');
-  const B = conClaves('m4p_bancarios', 'Datos bancarios', 50, [2, 3], 'error');
-  const hero = buildHeroHtml([A, B], [], UMBRAL);
-  assert('con todo en rojo se muestra un solo número (3), el de los tocados por algún rojo',
-    kpiValor(hero.html, 'legajos tocados por algún rojo') === '3' && kpiValor(hero.html, 'legajos con diferencia') === null);
-}
+assert('son 4 legajos distintos y no 5 (3 + 2 con uno repetido)',
+  gente(conClaves('m4p_netos', 'Variación de netos', 100, [1, 2, 3], 'error'), conClaves('m4p_bancarios', 'Datos bancarios', 100, [3, 4], 'warn'),
+    conClaves('m4p_dotacion', 'Dotación', 100, [], 'ok')) === '4 de 100 legajos con diferencia');
 
 // ── 2. Sin claves, el número no se inventa ───────────────────────────────────
-{
-  const A = conClaves('m4p_netos', 'Variación de netos', 100, [1, 2, 3], 'error');
-  const B = mk('m4p_bancarios', 'Datos bancarios', 100, [3, 4], 'warn', {});
-  const hero = buildHeroHtml([A, B], [], UMBRAL);
-  assert('un control con diferencias que no dice quiénes son: no hay unión, y no se muestran los rojos como si fueran todos',
-    kpiValor(hero.html, 'legajos tocados por algún rojo') === null);
-  assert('...y el total se rotula como lo que es, una suma por control (5, con el 3 repetido), no como legajos distintos',
-    kpiValor(hero.html, 'legajos con diferencia, sumados por control') === '5' && kpiValor(hero.html, 'legajos con diferencia') === null,
-    kpiValor(hero.html, 'legajos con diferencia, sumados por control'));
-  const uno = buildHeroHtml([conClaves('m4p_netos', 'Variación de netos', 100, [1, 2], 'error'), mk('m4p_bancarios', 'Datos bancarios', 100, [], 'ok')], [], UMBRAL);
-  assert('con diferencias en un solo control no hace falta el aviso: el número ya es de personas distintas',
-    kpiValor(uno.html, 'legajos tocados por algún rojo') === '2' && !uno.html.includes('sumados por control'));
-}
+assert('un control con diferencias que no dice quiénes son: no se suma, no se muestra ningún número',
+  gente(conClaves('m4p_netos', 'Variación de netos', 100, [1, 2, 3], 'error'), mk('m4p_bancarios', 'Datos bancarios', 100, [3, 4], 'warn')) === '');
+assert('con diferencias en un solo control no hace falta: el número ya es de personas distintas',
+  gente(mk('m4p_netos', 'Variación de netos', 100, [1, 2], 'error'), mk('m4p_bancarios', 'Datos bancarios', 100, [], 'ok')) === '2 de 100 legajos con diferencia');
 
-// ── 3. Otra unidad: fuera de la cuenta y dicho ───────────────────────────────
-{
-  const A = conClaves('m4p_netos', 'Variación de netos', 100, [1, 2], 'error');
-  const P = mk('m4p_parametros_vigencia', 'Parámetros con vigencia', 12, [], 'warn', { unit: 'parametro' });
-  const hero = buildHeroHtml([A, P], [], UMBRAL);
-  assert('el control de parámetros queda fuera de la cuenta de legajos y se nombra al lado',
-    hero.html.includes('Sin contar: Parámetros con vigencia.'));
-  const solos = buildHeroHtml([A, conClaves('m4p_dotacion', 'Dotación', 100, [], 'ok')], [], UMBRAL);
-  assert('sin controles de otra unidad no hay aviso', !solos.html.includes('Sin contar'));
-}
+// ── 3. Otra unidad: fuera de la cuenta ───────────────────────────────────────
+assert('el control de parámetros queda fuera de la cuenta de legajos',
+  gente(conClaves('m4p_netos', 'Variación de netos', 100, [1, 2], 'error'), mk('m4p_parametros_vigencia', 'Parámetros con vigencia', 12, [1], 'warn', { unit: 'parametro' })) === '2 de 100 legajos con diferencia');
 
 // ── 4. Los summarize del paquete ─────────────────────────────────────────────
 {

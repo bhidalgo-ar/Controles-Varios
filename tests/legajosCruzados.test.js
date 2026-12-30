@@ -1,4 +1,4 @@
-// legajosCruzados.test.js — El KPI "Legajos cruzados" cuenta EMPLEADOS, no filas
+// legajosCruzados.test.js — «N legajos» arriba de los resultados cuenta EMPLEADOS, no filas
 // del Tabulado.
 // Correr desde la raíz del proyecto:
 //   node --input-type=module < tests/legajosCruzados.test.js
@@ -8,8 +8,8 @@
 // Lo que este test fija, en orden de qué cuesta más caro si se rompe:
 //   1. El legajo con mensual + baja en el mismo mes cuenta UNA vez. Es el bug
 //      más caro del repo (CLAUDE.md): el Tabulado trae una fila por liquidación,
-//      no por empleado, y el KPI mostraba el largo crudo de parsedRows.
-//   2. Las dos ramas del KPI dan el MISMO número para el mismo archivo. Antes
+//      no por empleado, y ese número mostraba el largo crudo de parsedRows.
+//   2. Las dos ramas dan el MISMO número para el mismo archivo. Antes
 //      una contaba filas del Tabulado (5) y la otra empleados del reporte (4):
 //      el mismo dato daba dos números según qué archivos trajera la corrida.
 //   3. La clave de legajo es la del cliente (D-038): '007' y '7' son el mismo
@@ -24,7 +24,7 @@ globalThis.Dexie = Dexie;
 globalThis.document = { addEventListener: () => {}, querySelector: () => null, querySelectorAll: () => [] };
 globalThis.window   = { matchMedia: () => ({ matches: false }), addEventListener: () => {} };
 
-const { buildHeroHtml } = await import('./js/ui/controlsResults.js');
+const { veredictoDe } = await import('./js/ui/veredicto.js');
 const { countUniqueLegajos } = await import('./js/controls/consolidate.js');
 const { makeLegajoKey, LEGAJO_KEY_MODES } = await import('./js/utils/legajo.js');
 
@@ -63,33 +63,26 @@ const brutosOk = {
   },
 };
 
-/**
- * Cuántos legajos cruzados lee el analista en el tablero. Si el número coincide con el total que ya dice la bajada
- * ("4 legajos evaluados"), no se repite en un indicador aparte y se lee de ahí.
- */
-function kpiLegajosCruzados(html) {
-  const m = html.match(/rsm-kpi__value[^>]*>([^<]+)<\/span>\s*<span class="rsm-kpi__label">Legajos cruzados/)
-    ?? html.match(/>\s*([\d.]+) legajos evaluados/);
-  return m ? m[1].trim() : null;
-}
+/** Cuántos legajos dice que cruzó la corrida, arriba de la lista. */
+const cruzados = (runFiles, modo) => veredictoDe([brutosOk], runFiles, modo).gente.match(/^([\d.]+) legajos/)?.[1] ?? null;
 
 // ── 1. El legajo con doble liquidación cuenta una sola vez ───────────────────
 {
-  const hero = buildHeroHtml([brutosOk], [tabFile], 5);
+  const hero = cruzados([tabFile]);
   assert('el Tabulado de 5 filas y 4 empleados muestra 4, no 5',
-    kpiLegajosCruzados(hero.html) === '4');
+    hero === '4');
   assert('el 5 crudo de parsedRows.length no llega a la pantalla',
-    kpiLegajosCruzados(hero.html) !== '5');
+    hero !== '5');
 }
 
-// ── 2. Las dos ramas del KPI dan el mismo número ─────────────────────────────
+// ── 2. Las dos ramas dan el mismo número ─────────────────────────────
 // Era la prueba de que el número estaba mal: con Tabulado 5, sin Tabulado 4.
 {
-  const conTab = buildHeroHtml([brutosOk], [tabFile], 5);
-  const sinTab = buildHeroHtml([brutosOk], [],        5);
+  const conTab = cruzados([tabFile]);
+  const sinTab = cruzados([]);
   assert('con Tabulado y sin Tabulado dan el MISMO número para el mismo dato',
-    kpiLegajosCruzados(conTab.html) === kpiLegajosCruzados(sinTab.html));
-  assert('y ese número es 4', kpiLegajosCruzados(sinTab.html) === '4');
+    conTab === sinTab);
+  assert('y ese número es 4', sinTab === '4');
 }
 
 // ── 2 bis. Un cliente con dos empresas sube dos Tabulados: cuentan los dos ───
@@ -97,8 +90,8 @@ function kpiLegajosCruzados(html) {
   const otra = { ...tabFile, fileType: 'tab_otra_empresa_file', parsedRows: [{ LEGAJO: '1' }, { LEGAJO: '91' }, { LEGAJO: '92' }] };
   const anterior = { ...tabFile, fileType: 'tab_prev_file', parsedRows: [{ LEGAJO: '95' }] };
   assert('la otra empresa suma sus empleados, y el que está en las dos cuenta una vez',
-    kpiLegajosCruzados(buildHeroHtml([brutosOk], [tabFile, otra], 5).html) === '6');
-  assert('el Tabulado del mes anterior no suma', kpiLegajosCruzados(buildHeroHtml([brutosOk], [tabFile, anterior], 5).html) === '4');
+    cruzados([tabFile, otra]) === '6');
+  assert('el Tabulado del mes anterior no suma', cruzados([tabFile, anterior]) === '4');
 }
 
 // ── 3. La clave de legajo es la del cliente (D-038) ──────────────────────────
@@ -106,17 +99,17 @@ function kpiLegajosCruzados(html) {
   const rowsConCeros = [{ LEGAJO: '007' }, { LEGAJO: '7' }, { LEGAJO: '8' }];
   const tabCeros = { ...tabFile, parsedRows: rowsConCeros, parseMetadata: { totalRows: 3 } };
 
-  const sinCeros = buildHeroHtml([brutosOk], [tabCeros], 5, LEGAJO_KEY_MODES.SIN_CEROS);
+  const sinCeros = cruzados([tabCeros], LEGAJO_KEY_MODES.SIN_CEROS);
   assert('modo sin_ceros: «007» y «7» son el mismo empleado → 2',
-    kpiLegajosCruzados(sinCeros.html) === '2');
+    sinCeros === '2');
 
-  const trim = buildHeroHtml([brutosOk], [tabCeros], 5, LEGAJO_KEY_MODES.TRIM);
+  const trim = cruzados([tabCeros], LEGAJO_KEY_MODES.TRIM);
   assert('modo trim: «007» y «7» son empleados distintos → 3',
-    kpiLegajosCruzados(trim.html) === '3');
+    trim === '3');
 
-  const porDefecto = buildHeroHtml([brutosOk], [tabCeros], 5);
+  const porDefecto = cruzados([tabCeros]);
   assert('sin modo configurado: gana el default del repo (sin_ceros)',
-    kpiLegajosCruzados(porDefecto.html) === '2');
+    porDefecto === '2');
 
   assert('nunca se colapsa «12-B» con «12-C» (el parseInt descartado de D-038)',
     countUniqueLegajos([{ L: '12-B' }, { L: '12-C' }], 'L') === 2);
@@ -126,22 +119,22 @@ function kpiLegajosCruzados(html) {
 {
   const rowsHuecos = [{ LEGAJO: '1' }, { LEGAJO: '' }, { LEGAJO: null }, { LEGAJO: '  ' }, { LEGAJO: '2' }];
   const tabHuecos = { ...tabFile, parsedRows: rowsHuecos, parseMetadata: { totalRows: 5 } };
-  const hero = buildHeroHtml([brutosOk], [tabHuecos], 5);
+  const hero = cruzados([tabHuecos]);
   assert('las filas sin legajo no cuentan como empleados',
-    kpiLegajosCruzados(hero.html) === '2');
+    hero === '2');
 }
 
 // ── 5. Sin columna de empleado mapeada no se muestra un 0 inventado ──────────
 {
   const tabSinCol = { ...tabFile, mapping: {} };
-  const hero = buildHeroHtml([brutosOk], [tabSinCol], 5);
+  const hero = cruzados([tabSinCol]);
   assert('sin columna de empleado: cae al fallback (4), no muestra 0',
-    kpiLegajosCruzados(hero.html) === '4');
+    hero === '4');
 
   const tabSinRows = { ...tabFile, parsedRows: undefined };
-  const heroSinRows = buildHeroHtml([brutosOk], [tabSinRows], 5);
+  const heroSinRows = cruzados([tabSinRows]);
   assert('sin filas guardadas: cae al fallback (4), no muestra 0',
-    kpiLegajosCruzados(heroSinRows.html) === '4');
+    heroSinRows === '4');
 }
 
 // ── 6. El helper compartido, directo ─────────────────────────────────────────
@@ -170,9 +163,9 @@ function kpiLegajosCruzados(html) {
   assert('el botón de ejecutar dice "sobre 4 legajos", no 5',
     executeCtaLabel(state) === '▶ Ejecutar 3 controles sobre 4 legajos');
 
-  const hero = buildHeroHtml([brutosOk], [tabFile], 5, LEGAJO_KEY_MODES.SIN_CEROS);
+  const hero = cruzados([tabFile], LEGAJO_KEY_MODES.SIN_CEROS);
   assert('el wizard y el hero coinciden para el mismo archivo',
-    executeCtaLabel(state).includes(kpiLegajosCruzados(hero.html)));
+    executeCtaLabel(state).includes(hero));
 
   const sinTab = { ...state, tab: null };
   assert('sin Tabulado el botón omite el número en vez de decir 0',
@@ -205,8 +198,8 @@ function kpiLegajosCruzados(html) {
 {
   assert('el dato del parser no cambió de significado: 5 filas',
     tabFile.parseMetadata.totalRows === 5);
-  const hero = buildHeroHtml([brutosOk], [tabFile], 5);
-  assert('...y el KPI ya no lo usa', kpiLegajosCruzados(hero.html) === '4');
+  const hero = cruzados([tabFile]);
+  assert('...y el KPI ya no lo usa', hero === '4');
 }
 
 console.log(`\n${ok} ✓  ${fail} ✗`);

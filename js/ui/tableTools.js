@@ -246,7 +246,7 @@ export function createResultsToolbar(container, { left } = {}) {
   // El filtro de estado pasa a chips. Que se está mirando un recorte lo dice «Viendo N de M · Quitar filtros» (D-233).
   leftGroup.querySelectorAll(`select[data-chips="${CHIPS_DECLARADOS}"]`).forEach(chipifySelect);
 
-  // Las solapas Resumen/Detalle de arriba se fijan junto con la barra: la
+  // Las solapas del control se fijan junto con la barra: la
   // marca la pone el JS y no un `:has()` en el CSS porque `.tabs` es la misma
   // clase en pantallas que no tienen tabla (ver css/results.css).
   container.closest('.tabs')?.classList.add('tabs--sticky');

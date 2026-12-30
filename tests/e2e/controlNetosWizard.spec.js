@@ -6,6 +6,7 @@
 // uno, los tres dirían lo mismo y el analista no sabría cuál es cuál).
 
 import { test, expect } from '@playwright/test';
+import { abrirPlanilla } from './helpers/resultados.js';
 import * as XLSX from 'xlsx';
 import { desdeElMenu } from './helpers/desdeElMenu.js';
 
@@ -140,8 +141,7 @@ test('con SAC, el Paso 2 propone el tope del mes y no la suma, y la ficha dice l
   await ejecutar(page);
   await expect(page.locator('[data-unidad="control_netos"]')).toContainText('sin diferencias');
   await page.getByRole('button', { name: /Ver resultados/ }).first().click();
-  await page.getByRole('tab', { name: 'Detalle' }).click();
-  await page.locator('[data-ctrl-toggle]').first().click();
+  await abrirPlanilla(page, 'control_netos');
   await page.locator('.tabs__tab', { hasText: 'Fichas' }).click();
   const ficha = page.locator('.netos-ficha').first();
   await ficha.locator('summary').first().click();

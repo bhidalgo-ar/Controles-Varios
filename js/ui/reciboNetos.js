@@ -1,7 +1,7 @@
 // reciboNetos.js — Qué pasó con el neto de un legajo y su liquidación de los dos meses (D-220, D-230).
 //
 // Primero el resumen, que alcanza para decidir; la cuenta, un concepto por renglón, para quien la abra. Lo dibujan igual la
-// solapa «Controles», los motivos y el Detalle. Qué entra en cada parte lo decide js/controls/reciboNetos.js; acá no se suma nada.
+// lista de casos, los motivos y la planilla. Qué entra en cada parte lo decide js/controls/reciboNetos.js; acá no se suma nada.
 
 import { formatAmount } from '../utils/currency.js';
 import { periodToLabel, periodToShortLabel } from '../utils/dates.js';
@@ -72,7 +72,7 @@ export function casosConReciboHtml(casos, { visibles, conLink }) {
         <span class="liq-caso__que">${enPorciento(tituloConMes(resumen))}</span></summary>
       ${resumenHtml(resumen, { titulo: false })}
       ${reciboHtml(recibo)}
-      ${conLink ? `<p><button type="button" class="motivos__caso" data-caso="${esc(c.id)}">Verlo en el Detalle</button></p>` : ''}
+      ${conLink ? `<p><button type="button" class="motivos__caso" data-caso="${esc(c.id)}">Verlo en la planilla</button></p>` : ''}
       ${comoLoCalculoHtml(c.detalle)}
     </details>`;
   }).join('')}</div>`;

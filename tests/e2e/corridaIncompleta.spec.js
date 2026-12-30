@@ -6,7 +6,7 @@
 //   · el Excel lleva el estado del momento en que se exporta;
 //   · borrar una corrida: sólo en borrador, y con confirmación.
 import { test, expect } from '@playwright/test';
-import { irAlResumen } from './helpers/solapaResumen.js';
+import { abrirControl, cierre } from './helpers/resultados.js';
 
 const pad = (n) => String(n).padStart(2, '0');
 const hoy = new Date();
@@ -70,18 +70,18 @@ test('el inicio no pierde un rojo por correr después otro control, y no abre ot
 test('una corrida incompleta nombra lo que falta y un resultado roto no la tira', async ({ page }) => {
   const [id] = await guardar(page, [{ period: mes(0), res: ['brutosVerde', 'vacacionesRoto'], elegidos: ['brutos', 'm4p_vacaciones', 'm4p_netos'] }]);
   await irA(page, `/control-results/${id}`);
-  await expect(page.locator('.rsm-verdict__title')).toHaveText('Falta controlar');
-  await expect(page.locator('#js-column-warnings')).toContainText('Falta 1 de los 3 controles que elegiste: Variación de netos');
-  await expect(page.locator('#js-hero')).not.toContainText('Listo para liberar');
-  await expect(page.locator('#js-hero')).toContainText('Se cortó al calcular. Volvé a correr este control.');
-  await page.getByRole('tab', { name: 'Detalle' }).click();
-  await expect(page.locator('[data-control-id="m4p_vacaciones"] .control-card__detail')).toContainText('Volvé a correr este control.');
+  await expect(page.locator('.tablero__veredicto')).toHaveText('Falta controlar');
+  await expect(page.locator('[data-zona="avisos"]')).toContainText('Falta 1 de los 3 controles que elegiste: Variación de netos');
+  await expect(cierre(page)).not.toContainText('Listo para liberar');
+  await expect(page.locator('#js-resultados')).toContainText('Se cortó al calcular. Volvé a correr este control.');
+  await abrirControl(page, 'm4p_vacaciones');
+  await expect(page.locator('#js-resultados')).toContainText('Volvé a correr este control.');
 });
 
 test('una corrida vieja ilegible no impide abrir la de este mes ni el checklist', async ({ page }) => {
   const [, id] = await guardar(page, [{ period: mes(1), res: ['brutosIlegible'] }, { period: mes(0), res: ['brutosVerde'] }]);
   await irA(page, `/control-results/${id}`);
-  await expect(page.locator('.rsm-verdict__title')).toHaveText('Listo para liberar');
+  await expect(page.locator('.tablero__veredicto')).toHaveText('Listo para liberar');
   await page.goto('/');
   const cliente = await page.evaluate(async () => (await (await import('/js/db.js')).getClientByCode('BANFIELD')).id);
   await irA(page, `/checklist/${cliente}`);
@@ -95,11 +95,10 @@ test('una corrida vieja ilegible no impide abrir la de este mes ni el checklist'
 test('el JSON dice «Definitivo» si se marcó antes de exportar, y una definitiva no se puede borrar', async ({ page }) => {
   const [id, otra] = await guardar(page, [{ period: mes(0), res: ['brutosVerde'] }, { period: mes(0), res: ['brutosRojo'] }]);
   await irA(page, `/control-results/${id}`);
-  await irAlResumen(page);
-  await page.locator('[data-hero-definitive]').click();
-  await expect(page.locator('[data-hero-definitive]')).toHaveText('Volver a borrador');
+  await page.locator('.tablero [data-revisada]').click();
+  await expect(page.locator('.tablero [data-revisada]')).toHaveText('Volver a borrador');
 
-  await page.getByRole('button', { name: /Exportar corrida/ }).click();
+  await page.getByRole('button', { name: /^Exportar/ }).click();
   const [bajada] = await Promise.all([page.waitForEvent('download'), page.getByText('JSON de la corrida').click()]);
   const json = JSON.parse(await (await import('fs/promises')).readFile(await bajada.path(), 'utf8'));
   expect(json.corrida.estado).toBe('Definitivo');
@@ -109,12 +108,12 @@ test('el JSON dice «Definitivo» si se marcó antes de exportar, y una definiti
   await expect(page.locator('.run-details__popover')).toContainText('primero volvela a borrador');
 
   await page.locator('[data-run-toggle-def]').click();
-  await expect(page.locator('[data-hero-definitive]')).toHaveText('Marcar como revisado');
+  await expect(page.locator('.tablero [data-revisada]')).toHaveText('Marcar como revisada');
   await page.locator('.run-details > summary').click();
   await page.locator('[data-run-delete]').click();
   await expect(page.locator('.modal')).toContainText('No se puede deshacer');
   await page.locator('#js-confirm-cancel').click();
-  await expect(page.locator('.rsm-verdict__title')).toHaveText('Listo para liberar');
+  await expect(page.locator('.tablero__veredicto')).toHaveText('Listo para liberar');
 
   if (!await page.locator('[data-run-delete]').isVisible()) await page.locator('.run-details > summary').click();
   await page.locator('[data-run-delete]').click();

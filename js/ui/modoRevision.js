@@ -22,7 +22,7 @@ const DOBLE_TOQUE = 300;
 export function textoDelBoton(cola, decisiones, soloLectura) {
   const a = avance(cola, decisiones);
   if (soloLectura || a.pendientes === 0) return 'Ver lo que decidiste';
-  return a.decididos === 0 ? 'Empezar a revisar' : `Seguir revisando (${a.pendientes === 1 ? 'falta 1' : `faltan ${ent(a.pendientes)}`})`;
+  return a.decididos === 0 ? 'Revisar de a uno' : `Seguir revisando (${a.pendientes === 1 ? 'falta 1' : `faltan ${ent(a.pendientes)}`})`;
 }
 
 const montajes = new WeakMap();
@@ -111,7 +111,7 @@ export function montarModoRevision(host, { cola, decisiones, previas = [], borra
         ${i.tipo === 'aparte' && titulo.length < i.titulo.length - 1 ? `<details class="revision__completo"><summary>Ver el texto completo</summary><p>${esc(i.titulo)}</p></details>` : ''}
         <p class="revision__pista">${esc(i.pista || ({ legajo: 'Este control no junta sus diferencias por motivo: se miran de a una.',
           control: 'Este control no dice a quiénes marcó: la respuesta vale para todas juntas.' }[i.tipo] || ''))}
-          <button type="button" class="rsm-link" data-detalle>Verlo en el detalle</button></p>
+          <button type="button" class="rsm-link" data-detalle>Verlo en la planilla</button></p>
         ${vieja ? `<p class="revision__previa">En una corrida anterior de este mes, por esta misma diferencia, respondiste <strong>${esc(etiquetaDe(vieja.opcion))}</strong>${
           vieja.nota ? `: «${esc(vieja.nota)}»` : ''}.</p>` : ''}
         ${previa?.opcion === VARIAS ? '<p class="revision__previa">Se respondió legajo por legajo, con respuestas distintas. Lo que elijas acá las reemplaza a todas.</p>' : ''}

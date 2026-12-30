@@ -5,8 +5,8 @@
 //   1. `semaforoTierOf` lo devuelve como 'unchecked', y un hallazgo real (diferencias, paga que no balancea)
 //      sigue ganando.
 //   2. Los summarize del paquete lo declaran en los dos casos: «Sin controlar» y «ningún legajo comparable».
-//   3. El veredicto de resultados no dice «Listo para liberar» mientras quede alguno, no lo cuenta entre los
-//      rojos ni entre los verdes, y la tira lo dibuja con su propio bloque.
+//   3. El veredicto de resultados no dice «Listo para liberar» mientras quede alguno, y no lo cuenta entre los
+//      rojos ni entre los verdes.
 //
 // Correr desde la raíz del proyecto:
 //   node --input-type=module < tests/sinControlar.test.js
@@ -20,7 +20,9 @@ globalThis.window   = { matchMedia: () => ({ matches: false }), addEventListener
 
 const { semaforoTierOf } = await import('./js/controls/semaforo.js');
 const { CONTROL_REGISTRY } = await import('./js/controls/registry.js');
-const { buildHeroHtml } = await import('./js/ui/controlsResults.js');
+const { veredictoDe } = await import('./js/ui/veredicto.js');
+const { estadoDe, notaSuelta } = await import('./js/ui/controlsResults.js');
+const { colaDeRevision } = await import('./js/controls/decisiones.js');
 
 let ok = 0, fail = 0;
 function assert(desc, val, extra) {
@@ -67,45 +69,31 @@ function mk(controlId, label, summary) {
 const verde = (id, label) => mk(id, label, { status: 'success', unit: 'legajo', unitsTotal: 40, unitsWithDiff: 0, headline: 'ok', resumen: {} });
 const rojo = (id, label) => mk(id, label, { status: 'warning', unit: 'legajo', unitsTotal: 40, unitsWithDiff: 10, headline: 'hay', resumen: {} });
 
+const v = (...controles) => veredictoDe(controles, []);
 {
-  const hero = buildHeroHtml([verde('a', 'Netos'), verde('b', 'Aportes'), mk('c', 'Acreditación bancaria', noCorrio)], [], 2);
-  assert('verdes + uno sin controlar: no dice «Listo para liberar»', !hero.html.includes('Listo para liberar'));
-  assert('el titular dice que falta controlar', hero.html.includes('Falta controlar'));
-  assert('la franja no es verde', hero.overallTier === 'warn', hero.overallTier);
-  assert('lo nombra aparte, sin repetirlo en la leyenda', hero.html.includes('1 sin controlar'));
-  assert('no lo cuenta entre los rojos', !hero.html.includes('en rojo'));
-  assert('no lo cuenta como verde: son 2 bloques verdes, no 3', (hero.html.match(/rsm-strip__block--ok/g) ?? []).length === 2 && !hero.html.includes('3 en verde'));
-  assert('la tira lo dibuja con su propio bloque', hero.html.includes('rsm-strip__block--unchecked'));
-  assert('el subtítulo no lo vende como aprobado', hero.html.includes('1 sin controlar') && !hero.html.includes('Listo para liberar'));
+  const r = v(verde('a', 'Netos'), verde('b', 'Aportes'), mk('c', 'Acreditación bancaria', noCorrio));
+  assert('verdes + uno sin controlar: falta controlar, no «Listo para liberar»', r.palabra === 'Falta controlar' && r.tier === 'warn' && r.sinControlar === 1, r);
+  const conRojo = v(rojo('a', 'Netos'), mk('c', 'Acreditación bancaria', noCorrio));
+  assert('un rojo y un sin controlar: manda el rojo, y el otro se cuenta aparte', conRojo.palabra === 'No liberar' && conRojo.tier === 'error' && conRojo.sinControlar === 1, conRojo);
+  assert('un solo control, sin controlar: lo dice', v(mk('c', 'Acreditación bancaria', noCorrio)).palabra === 'Falta controlar');
+  assert('en la lista va en su grupo', estadoDe(mk('c', 'Acreditación bancaria', noCorrio)) === 'sincontrolar');
 }
 {
-  const hero = buildHeroHtml([rojo('a', 'Netos'), mk('c', 'Acreditación bancaria', noCorrio)], [], 2);
-  assert('un rojo y un sin controlar: manda el rojo', hero.overallTier === 'error' && hero.html.includes('No liberar'));
-  assert('el titular cuenta 1 rojo y 1 sin controlar por separado', hero.html.includes('1 en rojo, frena el cierre') && hero.html.includes('1 sin controlar'));
-}
-{
-  const hero = buildHeroHtml([mk('c', 'Acreditación bancaria', noCorrio)], [], 2);
-  assert('un solo control, sin controlar: el veredicto lo dice y no habla de verde', hero.html.includes('Falta controlar') && !hero.html.includes('Listo para liberar'));
-  assert('muestra el motivo', hero.html.includes('Sin controlar: no se cargó ningún archivo'));
-}
-{
-  // El no controlado no entra en los números de legajos con diferencia ni en el universo: con 500
-  // «evaluados» en el que no comparó a nadie, ese 500 no puede aparecer en el tablero.
+  // Con 500 «evaluados» en el que no comparó a nadie, ese 500 no puede aparecer arriba.
   const grande = ACRED.summarize({ controlId: 'm4p_acreditacion', filas: [], notas: [], conteos: { evaluados: 500, alertas: 0 }, sinComparables: true });
-  const hero = buildHeroHtml([rojo('a', 'Netos'), mk('c', 'Contribuciones', grande)], [], 2);
-  assert('el sin controlar no suma «evaluados» al universo', !hero.html.includes('500') && hero.html.includes('>40<') && hero.overallTier === 'error');
-  const solo = buildHeroHtml([verde('a', 'Netos'), mk('c', 'Contribuciones', grande)], [], 2);
-  assert('ni aparece en los legajos cruzados cuando es el universo mayor', !solo.html.includes('500'));
+  assert('el sin controlar no suma «evaluados» al universo', v(rojo('a', 'Netos'), mk('c', 'Contribuciones', grande)).gente === '10 de 40 legajos con diferencia');
+  assert('ni cuando es el universo mayor', v(verde('a', 'Netos'), mk('c', 'Contribuciones', grande)).gente === '40 legajos sin diferencias');
 }
 {
-  // Rojo sin nadie marcado: corrió y encontró algo que no es de un legajo. El veredicto dice qué, y no lo manda con los que no corrieron.
+  // Rojo sin nadie marcado: corrió y encontró algo que no es de un legajo. Es un caso para resolver, con el motivo a la vista.
   const pisoRojo = (extra) => ({ status: 'warning', unit: 'legajo', unitsTotal: 40, unitsWithDiff: 0, semaforoFloor: 'error', resumen: {}, ...extra });
-  const uno = buildHeroHtml([mk('a', 'Desglosada', pisoRojo({ headline: '1 paga que no balancea' }))], [], 2);
-  assert('un rojo sin nadie marcado: el veredicto dice el motivo', uno.html.includes('1 paga que no balancea.') && !uno.html.includes('<strong>0</strong> de'));
-  const nota = buildHeroHtml([mk('a', 'Oxbow', pisoRojo({ headline: 'Los cuatro netos cierran', contextNote: '2 errores de formato' }))], [], 2);
-  assert('… también si el control lo deja en la nota', nota.html.includes('Los cuatro netos cierran. 2 errores de formato.'));
-  const dos = buildHeroHtml([rojo('a', 'Netos'), mk('b', 'Desglosada', pisoRojo({ headline: '1 paga que no balancea' }))], [], 2);
-  assert('con otros controles, va con los que tienen algo para corregir', !dos.html.includes('No corrieron o no pudieron comparar'));
+  const c = mk('a', 'Desglosada', pisoRojo({ headline: '1 paga que no balancea' }));
+  assert('un rojo sin nadie marcado va con los que tienen algo para resolver', estadoDe(c) === 'diferencias' && v(c).palabra === 'No liberar');
+  const cola = colaDeRevision([{ controlId: 'a', label: 'Desglosada', tier: c.tier, summary: c.summary, motivos: null }]);
+  assert('… y el caso dice el motivo', cola.length === 1 && cola[0].titulo === '1 paga que no balancea', cola);
+  const oxbow = pisoRojo({ headline: 'Los cuatro netos cierran', contextNote: '2 errores de formato' });
+  assert('si el control lo deja en la nota, la nota se muestra', notaSuelta(oxbow, []) === '2 errores de formato');
+  assert('… una sola vez', notaSuelta(oxbow, ['Hay 2 errores de formato.']) === '' && notaSuelta({ headline: 'x' }, []) === '');
 }
 
 console.log(`\n${ok} ✓  ${fail} ✗`);

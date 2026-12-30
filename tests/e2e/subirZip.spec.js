@@ -33,7 +33,7 @@ test('el paquete de Meta4 en un ZIP carga y corre; antes de cargarlo la barra di
   await expect(page.locator('.js-archivo[data-kind="siradig"]')).toHaveCount(0);   // aparecería si algo hubiera quedado cargado ahí
   await expect(page.locator('.js-run')).toBeInViewport();
   await page.locator('.js-run').click();
-  await expect(page.locator('.results-ctrl-card').first()).toBeAttached();
+  await expect(page.locator('.tablero__linea').first()).toBeAttached();
 });
 
 test('el paquete de Meta4 soltado en el de Axton se dice, y se pasa a la otra pantalla sin subirlo de nuevo', async ({ page }) => {

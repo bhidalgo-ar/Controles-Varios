@@ -4,7 +4,7 @@
 import * as XLSX from 'xlsx';
 import { test, expect } from '@playwright/test';
 import { NOV, formulario, control, xml, zip } from '../helpers/ganancias.js';
-import { irAlResumen } from './helpers/solapaResumen.js';
+import { cierre } from './helpers/resultados.js';
 
 const TIPO = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 const excel = (name, hoja, aoa) => {
@@ -43,10 +43,10 @@ async function abrirPaquete(page) {
   await expect(page.locator('h1', { hasText: 'Paquete de Axton' })).toBeVisible();
 }
 
-/** Corre el paquete y va al Resumen de la corrida. */
+/** Corre el paquete y espera los resultados. */
 async function correr(page) {
   await page.locator('.js-run').click();
-  await irAlResumen(page);
+  await expect(cierre(page)).toBeVisible();
 }
 
 test('se sueltan los reportes, se carga el tope, corre y se vuelve con todo cargado', async ({ page }) => {
@@ -81,8 +81,7 @@ test('se sueltan los reportes, se carga el tope, corre y se vuelve con todo carg
   await expect(page.locator('.js-pie')).toContainText('en Axton');
 
   await correr(page);
-  await expect(page.locator('.results-ctrl-card').first()).toBeAttached();
-  await expect(page.getByRole('img', { name: /Aportes con tope: verde/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Aportes con tope: dio bien' })).toBeVisible();
 
   await page.getByText('Volver al paquete').click();
   await expect(page.locator('.js-sigue-cargado')).toBeVisible();
@@ -135,8 +134,8 @@ test('correr apenas se cambia el período usa las tablas de ese mes, y un archiv
     campo.dispatchEvent(new Event('change', { bubbles: true }));
     document.querySelector('.js-run').click();
   });
-  await irAlResumen(page);
-  await expect(page.getByRole('img', { name: /Acumuladores negativos: verde/ })).toBeVisible();
+  await expect(cierre(page)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Acumuladores negativos: dio bien' })).toBeVisible();
   const evaluados = await page.evaluate(async () => {
     const { db } = await import('/js/db.js');
     const [corrida] = await db.controlRuns.toArray();
@@ -172,9 +171,10 @@ test('con los reportes de Ganancias corre «lo liquidado contra lo tomado» y no
   await expect(ganancias).not.toContainText('Falta');
 
   await correr(page);
-  const tarjeta = page.locator('.results-ctrl-card', { hasText: 'Ganancias: lo liquidado contra lo tomado' }).first();
+  const tarjeta = page.locator('.tablero__linea', { hasText: 'Ganancias: lo liquidado contra lo tomado' }).first();
   await expect(tarjeta).toContainText('1 de 3 legajos');
-  await tarjeta.getByText('Ver la diferencia').click();
+  await tarjeta.click();
+  await page.locator('.tablero__tabla [data-abre]').first().click();
   await expect(page.locator('body')).toContainText('Coincide con el importe de 605130 OBRA SOCIAL');
 });
 
@@ -197,9 +197,10 @@ test('sólo con el Control de Ganancias y el ZIP de ARCA se recalcula el impuest
   await expect(impuesto).not.toContainText('falta el ZIP');
 
   await correr(page);
-  const tarjeta = page.locator('.results-ctrl-card', { hasText: 'Ganancias: el impuesto recalculado' }).first();
+  const tarjeta = page.locator('.tablero__linea', { hasText: 'Ganancias: el impuesto recalculado' }).first();
   await expect(tarjeta).toContainText('1 de 3 legajos');
-  await expect(page.locator('.results-ctrl-card', { hasText: 'Ganancias: contra los meses anteriores' }).first()).toContainText('3 de 3 legajos');
-  await tarjeta.getByText('Ver la diferencia').click();
+  await expect(page.locator('.tablero__linea', { hasText: 'Ganancias: contra los meses anteriores' }).first()).toContainText('3 de 3 legajos');
+  await tarjeta.click();
+  await page.locator('.tablero__tabla [data-abre]').first().click();
   await expect(page.locator('body')).toContainText('Hijos: corresponde 2.414.706,87 y se tomó 0,00');
 });

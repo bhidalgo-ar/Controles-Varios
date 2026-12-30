@@ -6853,3 +6853,15 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 - **Grupo propio, «Sin movimientos en el mes».** No lleva color, no deja un caso para responder y no cuenta como aprobado ni como sin controlar. Cambia lo que pedía D-107 sólo para estos casos: antes salían en amarillo.
 - **Lo declara el control** (`sinMovimientos` en su resultado) y sólo si lo comprobó: Aportes sobre SAC, SAC, Ausentismo, Sobregiros, Vacaciones, Aumento sin retroactivo, SIRADIG, Cargas de familia y las dos planillas del cliente. `sinMovimientosDe` (`js/controls/semaforo.js`) lo frena si corrió sin una tabla o si quedó algo sin leer.
 - **No entran:** nadie cobró SAC en junio o diciembre, el neto en cero para todos, el asiento sin la cuenta de sueldos a pagar, la desglosada vacía ni Parámetros con vigencia. Ahí el cero es para mirar.
+
+## D-235 — Los resultados son una sola pantalla: primero si se puede liberar, después la lista
+
+**Fecha:** 30/12/2026 · **Pidió:** Guille («es mucha info en una misma pantalla y la info repetida entre las 3 pestañas me hace ruido»). **Eligió** una sola pantalla entre tres opciones; se había recomendado dejar dos solapas.
+
+- **Cada dato, una sola vez.** Se fueron «Resumen» y «Detalle»: lo de la corrida va arriba (`js/ui/veredicto.js`) y lo de un control va adentro de ese control, con sus gráficos plegados en «Planilla completa» (`js/ui/analisisDelControl.js`).
+- **La franja azul oscura se queda** (Guille: «gráficamente era simple de entender, hay que mantenerla») y ahora cada cuadro es un control: dice cuánto falta y se entra tocándolo. Los cuadros van en el orden de la lista y no cambian de lugar al responder.
+- **Responder no es corregir.** «Lo corrijo» es una tarea en el sistema: queda en amarillo y la corrida dice «No liberar todavía» hasta que se corrige y se vuelve a ejecutar. Con todo en «Está bien» manda quien liquida y la pantalla dice «Listo para liberar», aunque el control haya salido en rojo. El color que guarda la corrida, el del inicio y el del estado mensual siguen siendo los del control.
+- **La cuenta dice «respondidos» y no «resueltos»,** porque incluye lo que falta corregir.
+- **Aceptar un aviso va plegado debajo de la tabla:** el mismo legajo se veía dos veces, como aviso y como caso. Se abre solo cuando el control no tiene otra cosa para resolver.
+- **Se dejó de mostrar:** la escala contra el umbral, las tarjetas por control con su mini gráfico, la barrita de cada filtro (D-228) y el corte por empresa que juntaba todos los controles; el de cada control sigue en el suyo.
+- **Conocido:** el cuadro no dice qué control es; se lee al pasar el mouse o al tocarlo. Con 27 controles los nombres no entran.

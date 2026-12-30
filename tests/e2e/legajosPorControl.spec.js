@@ -1,7 +1,6 @@
-// legajosPorControl.spec.js — Con varios controles: agrupados por estado, y cada legajo una sola vez con
-// un cuadradito por control (D-135). La corrida se arma con dos controles reales sobre los mismos legajos.
+// legajosPorControl.spec.js — La lista por legajo: cada uno una sola vez, y en qué controles salió (D-135 y D-235). La corrida se arma con dos controles reales sobre los mismos legajos.
 import { test, expect } from '@playwright/test';
-import { abrirEnElResumen } from './helpers/solapaResumen.js';
+import { abrirCorrida } from './helpers/resultados.js';
 
 const guardarCorrida = (page) => page.evaluate(async () => {
   const db = await import('/js/db.js');
@@ -24,32 +23,29 @@ const guardarCorrida = (page) => page.evaluate(async () => {
 
 test.beforeEach(async ({ page }) => {
   await page.goto('/');
-  await abrirEnElResumen(page, await guardarCorrida(page));
-  await expect(page.locator('.legxctrl')).toBeVisible();
+  await abrirCorrida(page, await guardarCorrida(page));
+  await page.locator('[data-por="legajo"]').click();
+  await expect(page.locator('.tablero__legajos')).toBeVisible();
 });
 
-test('de entrada se ven los que salen en más de un control, y "Todos" suma el resto', async ({ page }) => {
-  const filas = page.locator('.legxctrl__tabla tbody tr');
-  await expect(filas).toHaveCount(2);
-  await expect(filas.nth(0).locator('.legxctrl__n')).toHaveText('2');
-  await expect(filas.nth(0).locator('.legxctrl__c--si')).toHaveCount(2);
-  await page.getByRole('button', { name: 'Todos 4' }).click();
+test('se ven todos, primero los que salen en más de un control, y se pueden dejar sólo ésos', async ({ page }) => {
+  const filas = page.locator('.tablero__legajos li');
   await expect(filas).toHaveCount(4);
-  await expect(filas.nth(3).locator('.legxctrl__c--si')).toHaveCount(1);
+  await expect(filas.nth(0).locator('[data-del-legajo]')).toHaveText(['Brutos', 'GS Pers']);
+  await expect(filas.nth(3).locator('[data-del-legajo]')).toHaveCount(1);
+  await page.getByRole('button', { name: 'En más de un control 2' }).click();
+  await expect(filas).toHaveCount(2);
 });
 
-test('tocar un legajo abre el panel con lo que marcó cada control, y de ahí se va al Detalle', async ({ page }) => {
-  await page.locator('[data-legajo="106"]').click();
-  const panel = page.locator('.leg-panel');
-  await expect(panel).toBeVisible();
-  await expect(panel).toContainText('2 de 2 controles con diferencia');
-  await expect(panel).toContainText('Lo comparten otros 2');
-  await page.keyboard.press('Escape');
-  await expect(panel).toHaveCount(0);
+test('tocar un control abre ese control con el legajo ya buscado, y al volver sigue la lista por legajo', async ({ page }) => {
+  const fila = page.locator('.tablero__legajos li', { hasText: '106' });
+  await fila.locator('[data-abrir="gs_pers"]').click();
+  await expect(page.locator('.tablero__cab h2')).toContainText('GS Pers');
+  await expect(page.locator('.tablero__tabla .casos__num')).toHaveText([/106$/]);
+  await expect(page.locator('.tablero__tabla [data-abre]')).toHaveAttribute('aria-expanded', 'true');
 
-  await page.locator('[data-legajo="106"]').click();
-  await panel.locator('[data-ir="gs_pers"]').click();
-  await expect(panel).toHaveCount(0);
-  await expect(page.locator('#js-tab-detalle')).toBeVisible();
-  await expect(page.locator('[data-control-id="gs_pers"] .table-search__input')).toHaveValue('106');
+  // Respondido ahí, la lista lo da por hecho en ese control y no en el otro.
+  await page.locator('.tablero__resp').getByRole('button', { name: 'Está bien' }).click();
+  await page.locator('[data-k="volver"]').click();
+  await expect(fila.locator('.tablero__hecho')).toHaveText([/^GS Pers/]);
 });
