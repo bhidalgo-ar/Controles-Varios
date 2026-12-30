@@ -33,6 +33,8 @@ export function computeSemaforoStatus(unitsWithDiff, unitsTotal, thresholdPct = 
  *   - `summary.sinControlar: true` → 'unchecked' ("Sin controlar"). Lo declara el control que no
  *     corrió o que corrió sin poder comparar a nadie. NO es rojo —el rojo significa "hay
  *     diferencias"— y tampoco cuenta como aprobado: es un estado propio (D-118).
+ *   - `summary.sinMovimientos` (texto) → 'info': en el mes no hubo nada de lo que mira este control, y pudo comprobarlo. No es
+ *     un caso para resolver ni un control que faltó (D-234). Lo arma `sinMovimientosDe`.
  *   - `status: 'error'` cortocircuita a 'error'; sin `unitsTotal` → 'info', o 'warn' si el control declaró ese piso.
  *   - `unitsTotal: 0` sin diferencias ni piso declarado → 'unchecked': no miró a nadie (D-140).
  *   - si no, `computeSemaforoStatus` sobre la unidad declarada.
@@ -57,6 +59,7 @@ export function semaforoTierOf(summary, thresholdPct = DEFAULT_SEMAFORO_THRESHOL
   if (!summary) return 'info';
   if (summary.sinControlar) return 'unchecked';
   if (summary.status === 'error') return 'error';
+  if (summary.sinMovimientos) return 'info';
   // El que genera un reporte no cuenta unidades, pero puede pedir que no lo suban todavía: eso no va en gris (D-184).
   if (summary.unitsTotal == null) return summary.semaforoFloor === 'warn' ? 'warn' : 'info';
   // Red de contención (D-140): contó en su unidad y no hubo ninguna. Cero sobre cero no es "todo bien", es
@@ -66,6 +69,21 @@ export function semaforoTierOf(summary, thresholdPct = DEFAULT_SEMAFORO_THRESHOL
   if (tier === 'error' && summary.semaforoCeiling === 'warn') return 'warn';
   if (summary.semaforoFloor === 'error') return 'error';
   return tier === 'ok' && summary.semaforoFloor === 'warn' ? 'warn' : tier;
+}
+
+/**
+ * Lo que va en el `summary` de un control que no tuvo nada para comparar en el mes. El control lo declara con `sinMovimientos`
+ * en su resultado, y sólo si de verdad lo comprobó. Si corrió sin alguna tabla, o le quedó algo sin leer, no se puede afirmar:
+ * sigue siendo un aviso para mirar (D-234).
+ * @param {object} results
+ * @returns {{sinMovimientos:string}|{semaforoFloor:'warn'}}
+ */
+export function sinMovimientosDe(results) {
+  const falto = [results.sinMirar, results.fueraDeLegajo].some(xs => xs?.length);
+  if (!results.sinMovimientos || falto) return { semaforoFloor: 'warn' };
+  // El detalle entre paréntesis (dónde se buscó) queda para la ficha del control: acá va una frase.
+  const t = String(results.sinDato).replace(/ \((?:[^()]|\([^()]*\))*\)\.$/, '.');
+  return { sinMovimientos: t.charAt(0).toUpperCase() + t.slice(1) };
 }
 
 /**

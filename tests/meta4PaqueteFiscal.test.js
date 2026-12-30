@@ -171,6 +171,8 @@ const sac = (leg, total, dias, impo, pago = '2026-06-28') => [
   const sinSacEnElMes = correr(runM4pAportesSac, tablas, { period: '2026-05' });
   assert('03: sin pagos del mes no corre (es el paquete equivocado)', /Sin controlar/.test(sinSacEnElMes.error || ''), sinSacEnElMes);
   const mesSinSac = correr(runM4pAportesSac, { ...tablas, acumulado_largo: [fila('6', '2026-06-28', 'SUELDO', 100), fila('6', '2026-06-28', 'TOT_SAC', 0)] }, { period: '2026-06' });
+  const enMayo = correr(runM4pAportesSac, { ...tablas, acumulado_largo: [fila('6', '2026-05-28', 'SUELDO', 100), fila('6', '2026-05-28', 'TOT_SAC', 0)] }, { period: '2026-05' });
+  assert('03: sin SAC en mayo es sin movimientos; en junio, que es cuando se paga, hay que mirarlo (D-234)', enMayo.sinMovimientos === true && mesSinSac.sinMovimientos === false, [enMayo, mesSinSac]);
   const sm = summarizeM4pAportesSac(mesSinSac);
   assert('03: un mes sin SAC no aplica: lo dice y no sale verde', !!mesSinSac.sinDato && sm.status === 'info' && semaforoTierOf(sm) === 'warn', [mesSinSac, sm]);
 

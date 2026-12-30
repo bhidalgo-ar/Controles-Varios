@@ -28,6 +28,7 @@
 import { fechaPaquete, numPaquete } from '../parsers/meta4PaqueteParser.js';
 import { legajosDeFilas } from './consolidate.js';
 import { formatAmount as fmtNum } from '../utils/currency.js';
+import { esMesDeSac } from '../utils/dates.js';
 
 // ── Criterios (a la vista, para cambiarlos en un solo lugar) ─────────────────
 
@@ -564,7 +565,7 @@ export function calcularSac(p, period, notasBase = []) {
   const nombres = cols.map(c => `${c.id} ${p.nombreConcepto(c.id)}`.trim()).join(', ');
   const base = { controlId: 'm4p_sac', period, filas, notas, parametrosCliente: [] };
   if (!filas.length && !sinHistoria) {
-    return { ...base, conteos: { evaluados: 0, alertas: 0 }, sinDato: `nadie cobró SAC en el mes, ni un retroactivo de un semestre ya cerrado (se buscó en ${nombres}).` };
+    return { ...base, conteos: { evaluados: 0, alertas: 0 }, sinMovimientos: !esMesDeSac(period), sinDato: `nadie cobró SAC en el mes, ni un retroactivo de un semestre ya cerrado (se buscó en ${nombres}).` };
   }
   filas.sort((a, b) => Number(b.alerta) - Number(a.alerta) || Math.abs(b.dif) - Math.abs(a.dif) || String(a.legajo).localeCompare(String(b.legajo), 'es', { numeric: true }));
   notas.push(`SAC recalculado = mejor remuneración mensual del semestre / 360 × días (LCT, art. 121 a 123; la validación legal es de un profesional). La remuneración de cada mes es la base del SAC que guarda Meta4 (concepto ${BASE_SAC}), con los retroactivos en el mes al que se imputaron. `
@@ -858,7 +859,9 @@ export function calcularAumentoSinRetro(p, period, notasBase = []) {
   if (cont.sinPaga.size) notas.push(`${plural(cont.sinPaga.size, 'legajo tiene', 'legajos tienen')} un valor cargado de un concepto que no cobró en el mes de la vigencia o en el anterior: no hay contra qué comparar. ${nombrar(cont.sinPaga)}.`);
   if (cont.ilegibles) notas.push(`${plural(cont.ilegibles, 'fila', 'filas')} de val_fase_alta con la fecha o el valor ilegible quedaron afuera (no se toman como cero).`);
   const base = { controlId: 'm4p_aumento_sin_retro', period, filas, notas, parametrosCliente: [] };
-  if (!conAumento.size && !cont.seMovioDistinto.size) return { ...base, conteos: { evaluados: 0, alertas: 0 }, sinDato: cont.sinPrevio.size || cont.sinPaga.size
+  if (!conAumento.size && !cont.seMovioDistinto.size) return { ...base, conteos: { evaluados: 0, alertas: 0 },
+    sinMovimientos: p.hayFormulas && !cont.sinPrevio.size && !cont.sinPaga.size && !cont.ilegibles,
+    sinDato: cont.sinPrevio.size || cont.sinPaga.size
     ? `hay valores cargados con vigencia entre ${mesCorto(ventana.at(-1))} y ${mesCorto(period)}, pero ninguno se pudo comparar: el paquete no trae el valor anterior o no hay paga (el detalle está en las notas).`
     : `no hay aumentos cargados en la fase de alta con vigencia entre ${mesCorto(ventana.at(-1))} y ${mesCorto(period)}.` };
   const marcadas = filas.filter(f => f.alerta);

@@ -6845,3 +6845,11 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 - **Un filtro puesto se nota por «Viendo N de M · Quitar filtros»,** y no con una frase aparte.
 - **La solapa «Resumen» de adentro de cada control del paquete se sacó:** repetía la tarjeta y las filas. Queda en Dotación.
 - **No cambia ningún cálculo, color ni conteo.**
+
+## D-234 — Un control sin nada para comparar en el mes no es un caso para resolver
+
+**Fecha:** 30/12/2026 · **Decidió:** Guille («Es buena tu observación, hacelo»; «Aplícalo a todas las pantallas»).
+
+- **Grupo propio, «Sin movimientos en el mes».** No lleva color, no deja un caso para responder y no cuenta como aprobado ni como sin controlar. Cambia lo que pedía D-107 sólo para estos casos: antes salían en amarillo.
+- **Lo declara el control** (`sinMovimientos` en su resultado) y sólo si lo comprobó: Aportes sobre SAC, SAC, Ausentismo, Sobregiros, Vacaciones, Aumento sin retroactivo, SIRADIG, Cargas de familia y las dos planillas del cliente. `sinMovimientosDe` (`js/controls/semaforo.js`) lo frena si corrió sin una tabla o si quedó algo sin leer.
+- **No entran:** nadie cobró SAC en junio o diciembre, el neto en cero para todos, el asiento sin la cuenta de sueldos a pagar, la desglosada vacía ni Parámetros con vigencia. Ahí el cero es para mirar.

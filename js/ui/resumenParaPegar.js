@@ -15,7 +15,7 @@ const ent = (n) => Number(n).toLocaleString('es-AR');
  * @param {string} [d.empresa]      la empresa a la que se cortó la corrida, si se cortó
  * @param {boolean} d.revisada
  * @param {{label:string, tier:string, unidad:{one:string,many:string}, total:number|null, conDif:number, motivos:object|null,
- *   sinArchivo?:boolean}[]} d.controles  `sinArchivo`: el reporte que no se pudo generar
+ *   sinArchivo?:boolean, sinMovimientos?:boolean}[]} d.controles  `sinArchivo`: el reporte que no se pudo generar
  * @param {object|null} d.cambio    lo que devuelve `compararCorridas`
  * @param {{one:string,many:string}} [d.unidadCambio]
  * @returns {string}
@@ -34,7 +34,8 @@ export function textoParaPegar({ cliente, periodo, empresa, revisada, controles,
     ...mirar.map(c => `${mirar.length > 1 ? '• ' : ''}${linea(c)}.`),
     ...lista('Sin diferencias', deTier('ok')),
     ...lista('Sin controlar', deTier('unchecked')),
-    ...lista('Archivos generados', deTier('info').filter(c => !c.sinArchivo)),
+    ...lista('Sin movimientos en el mes', deTier('info').filter(c => c.sinMovimientos)),
+    ...lista('Archivos generados', deTier('info').filter(c => !c.sinArchivo && !c.sinMovimientos)),
     ...lista('No se pudo generar', deTier('info').filter(c => c.sinArchivo)),
     ...(cambio && ['corregidos', 'salieron', 'siguen', 'nuevos'].some(l => cambio[l].length)
       ? [`Contra la corrida anterior (${unidadCambio.many}): ${fraseDeCambio(cambio, unidadCambio).replace(/^./, c => c.toLowerCase())}`] : []),

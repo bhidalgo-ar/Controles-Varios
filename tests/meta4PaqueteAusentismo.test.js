@@ -259,6 +259,7 @@ const r = correr(TABLAS);
   assert('no aplica: sin ausencias cargadas ni liquidadas en el mes (sólo vacaciones) se informa como dato, no como error ni como "no se pudo comparar"',
     soloVac.sinDato === 'ninguna novedad de ausencia cargada ni liquidada en el mes.' && soloVac.filas.length === 0 && soloVac.conteos.evaluados === 0 && !soloVac.sinComparables && !soloVac.error, soloVac);
 
+  assert('no aplica: va como sin movimientos en el mes (D-234)', soloVac.sinMovimientos === true, soloVac);
   // Un concepto de ausencia liquidado que nadie carga nunca como novedad no es una novedad: no entra.
   const nuncaCargado = correr({ ...TABLAS, val_incidencia: NOVEDADES.filter(n => n.ID_CONCEPTO !== '600') });
   assert('un concepto de ausencia que no está en la tabla de novedades no se mira como novedad', delLegajo(nuncaCargado, '6').length === 0);

@@ -382,7 +382,7 @@ export function calcularAusentismo(p, period, notasBase = []) {
     const base = { controlId: 'm4p_ausentismo', period, filas: [], notas, parametrosCliente, conteos: { evaluados: 0, alertas: 0 } };
     // Si hubo novedades de ausencia que no se pudieron leer, no es "no aplica": no se pudo comparar a nadie.
     if (fueraDeLegajo.length) return { ...base, fueraDeLegajo, sinComparables: true };
-    return { ...base, sinDato: 'ninguna novedad de ausencia cargada ni liquidada en el mes.' };
+    return { ...base, sinMovimientos: true, sinDato: 'ninguna novedad de ausencia cargada ni liquidada en el mes.' };
   }
 
   // 3. Historia: con qué conceptos se liquida cada novedad.

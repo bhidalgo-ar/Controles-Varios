@@ -7,6 +7,16 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### feat(ui): los controles sin nada para comparar en el mes van en su propio grupo — 2026-12-30
+
+Ningún control cambia lo que marca. Baja la cuenta de casos: Piano 11/2026 pasa de 81 casos en 14 controles a 77 en 10 (D-234).
+
+- **Grupo «Sin movimientos en el mes»** en «Controles», «Resumen» y «Detalle»: por ejemplo, el control de SAC en un mes en que nadie lo cobró. Antes
+  salía en «Para resolver», con un caso para responder.
+- **También se dice así** en la corrida en vivo, el estado mensual, el resumen para pegar y el Excel de la corrida.
+- **Sigue en «Para resolver»** si al paquete le faltó una tabla o quedó algo sin leer, y si nadie cobró SAC en junio o diciembre.
+- **Las corridas anteriores** quedan como estaban: hay que volver a ejecutarlas.
+
 ### feat(ui): menos texto en todas las pantallas, y cada aviso dice cuál es — 2026-12-30
 
 Ningún control cambia lo que marca ni la cantidad de casos (D-233).
