@@ -296,11 +296,12 @@ assert('el repetido sale con sus datos de Vacaciones vacíos y dice por qué: no
     semaforoTierOf(sErr) === 'warn' && sErr.warnText === '1 legajo con error' && sErr.headline.includes('1 legajo con error')
     && !sErr.headline.includes('listo para descargar'), sErr);
   assert('sin legajos con error sigue siendo un reporte', semaforoTierOf(summarizeSaldoVacaciones(correr())) === 'info');
-  const tarjeta = (r) => { const summary = summarizeSaldoVacaciones(r);
-    return runCardHtml({ id: 'x', label: 'Saldo de vacaciones', status: 'done', ms: 1, summary, tier: semaforoTierOf(summary) }, {}); };
+  const tarjeta = (r, ms = 1) => { const summary = summarizeSaldoVacaciones(r);
+    return runCardHtml({ id: 'x', label: 'Saldo de vacaciones', status: 'done', ms, summary, tier: semaforoTierOf(summary) }, {}); };
   assert('la tarjeta de la corrida dice cuántos legajos tienen error', tarjeta(rRepetido).includes('1 legajo con error'));
   assert('si el control no pudo correr, la tarjeta dice por qué y no «Sin comparar»',
-    tarjeta({ error: 'El archivo está cortado.' }).includes('El archivo está cortado.'));
+    tarjeta({ error: 'El archivo está cortado.' }).includes('El archivo está cortado.')
+    && tarjeta({ error: 'El archivo está cortado.' }, 1500).includes('El archivo está cortado.'));
 }
 const rRepetidoCeros = correr({ vac: [...vacRows(), { legajo: '04', nombre: 'CARRANZA,JULIAN', ingreso: '02/05/2019', dias: '20', gozados: '0' }] });
 assert('«04» y «4» son el mismo legajo también en Vacaciones', rRepetidoCeros.avisos.errores[0]?.detalle.includes('aparece 2 veces'), rRepetidoCeros.error);
@@ -325,11 +326,19 @@ const goce = (legajo, diasGoce, periodo = '01/09/2026') => ({ legajo, nombre: 'S
     otroEgreso.avisos?.errores.length === 1 && /Egreso distinto/.test(de(otroEgreso, 1).obs) && de(otroEgreso, 1).saldo === 12.5, otroEgreso.error);
   const huerfano = correr({ vac: [...vacRows(), goce('55', '5')] });
   assert('un goce sin la fila de su legajo es un error de ese legajo', /pero no los que le corresponden/.test(de(huerfano, 55)?.obs || '') && huerfano.filas.length === 6, huerfano.error);
+  assert('y cuenta como venido en Vacaciones: las partes suman el total',
+    huerfano.conteos.ambos + huerfano.conteos.soloVacaciones + huerfano.conteos.soloLiquidaciones === huerfano.conteos.total, huerfano.conteos);
 }
 
 const rFecha = correr({ vac: vacRows().map((f, i) => (i === 0 ? { ...f, ingreso: '2015-03-01' } : f)) });
 assert('una fecha que no es dd/mm/aaaa: ese legajo sale con la fecha vacía y dice cuál es',
   de(rFecha, 1).ingreso === null && de(rFecha, 1).dias === 35 && de(rFecha, 1).obs.includes('2015-03-01') && rFecha.avisos.errores.length === 1, rFecha.error);
+
+const rFechas = correr({ vac: vacRows().map((f, i) => (i === 0 ? { ...f, ingreso: '2015-03-01', egreso: 'S/D' } : f)) });
+assert('dos fechas ilegibles: dice las dos', /2015-03-01.*S\/D/.test(de(rFechas, 1).obs) && rFechas.avisos.errores.length === 1, de(rFechas, 1));
+const rSinProv = correr({ vac: [...vacRows(), { ...vacRows()[0], legajo: '90' }, { ...vacRows()[0], legajo: '90' }] });
+assert('un repetido que tampoco tiene provisión lo dice', de(rSinProv, 90).obs.includes('Sin provisión en Liquidaciones.')
+  && rSinProv.avisos.sinProvision.some(x => x.legajo === 90), de(rSinProv, 90));
 
 const rAviso = correr({ mapping: { period: '2026-08' } });
 assert('si el período elegido en la app no es el de los archivos, avisa (y usa el de los archivos)',

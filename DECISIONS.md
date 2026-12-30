@@ -6915,7 +6915,7 @@ Se suman a las trece de D-214. Las que son regla para lo que se agregue:
 
 **Fecha:** 30/12/2026 · **Pidió:** Guille: «no cruzó nada con el error anterior en vez de al menos cruzar el resto de empleados y encima traer 0 errores».
 
-- **Error de un legajo.** Repetido en Vacaciones, detalle de goces sin su fila, Ingreso o Egreso distinto entre sus filas, o fecha ilegible. Sale con los datos de Vacaciones vacíos y «Error: … Completar a mano.» en Observaciones. No se elige una de las dos filas. La provisión y el saldo quedan, porque vienen de Liquidaciones.
-- **Error del archivo.** No cierra con el TOTAL GENERAL, no tiene período o le falta una columna. Sigue sin generar nada: ahí no se sabe qué falta.
+- **Error de un legajo.** Repetido en Vacaciones, detalle de goces sin su fila, Ingreso o Egreso distinto entre sus filas, o fecha ilegible. Sale con «Error: … Completar a mano.» en Observaciones y sin los datos de Vacaciones; con una fecha ilegible, sólo sin esa fecha. No se elige una de las dos filas. La provisión y el saldo quedan, porque vienen de Liquidaciones.
+- **Error del archivo.** No cierra con el TOTAL GENERAL, no tiene período, le falta una columna o trae un número ilegible. Sigue sin generar nada: ahí no se sabe qué falta.
 - **Que se vea.** Con un legajo con error, el control queda en amarillo (`semaforoFloor`) y lo dice en la corrida, en la lista de resultados y en su resumen.
-- **La corrida.** Si algún control quedó sin controlar, la barra va con ▲. Si quedaron todos, dice «No se pudo controlar nada». La tarjeta muestra el motivo en lugar de «Sin comparar». Es de la pantalla, así que vale para todos los controles.
+- **La corrida.** Si algún control quedó sin controlar, la barra va con ▲. Si quedaron todos, dice «No se pudo controlar nada». La tarjeta muestra el motivo en lugar de «Sin comparar». Es de la pantalla, así que vale para todo control que quede «sin controlar». Un reporte que no se pudo generar y no se declara así sigue con ✓.

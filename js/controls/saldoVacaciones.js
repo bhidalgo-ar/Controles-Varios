@@ -316,7 +316,7 @@ function armarSaldoVacaciones(vacRows, mapping) {
     const fecha = (txt, columna) => {
       try { return fechaISO(txt, columna); } catch (e) {
         if (!(e instanceof ErrorDeNegocio)) throw e;
-        problemas.set(clave, e.message);
+        problemas.set(clave, [problemas.get(clave), e.message].filter(Boolean).join('; '));
         return null;
       }
     };
@@ -339,7 +339,7 @@ function armarSaldoVacaciones(vacRows, mapping) {
       if (!tieneProvision) falta.push(`sin provisión ${cfg.codigoProvision} en Liquidaciones`);
       obs.push('Baja: criterio a definir.'
         + (falta.length ? ` ${falta[0].charAt(0).toUpperCase()}${falta[0].slice(1)}${falta[1] ? `; ${falta[1]}` : ''}.` : ''));
-    } else if (v && !tieneProvision) {
+    } else if (!tieneProvision) {
       obs.push('Sin provisión en Liquidaciones.');
     }
 
@@ -368,8 +368,8 @@ function armarSaldoVacaciones(vacRows, mapping) {
     if (problema) errores.push({ ...ref, detalle: problema });
     if (esAlta) altas.push(ref);
     if (esBaja) bajas.push({ ...ref, detalle: obs.find(o => o.startsWith('Baja:')) });
-    if (v && !tieneProvision && !esBaja) sinProvision.push(ref);
-    fila.marcas = [problema ? 'error' : null, esAlta ? 'alta' : null, esBaja ? 'baja' : null, (v && !tieneProvision && !esBaja) ? 'sinProvision' : null]
+    if (!tieneProvision && !esBaja) sinProvision.push(ref);
+    fila.marcas = [problema ? 'error' : null, esAlta ? 'alta' : null, esBaja ? 'baja' : null, (!tieneProvision && !esBaja) ? 'sinProvision' : null]
       .filter(Boolean);
 
     // Dos claves distintas que se escriben con el mismo número (sólo pasa si el
@@ -383,7 +383,9 @@ function armarSaldoVacaciones(vacRows, mapping) {
     salidas.set(legajo, clave);
   }
 
-  const enAmbos = claves.filter(k => vacPorLegajo.has(k) && liqPorLegajo.has(k)).length;
+  // Un legajo que sólo trae el detalle de un goce también vino en Vacaciones.
+  const enVac = claves.filter(k => vacPorLegajo.has(k) || gocesPorLegajo.has(k));
+  const enAmbos = enVac.filter(k => liqPorLegajo.has(k)).length;
   const sumaFilas = (k) => round2(filas.reduce((a, f) => a + (f[k] || 0), 0));
 
   return {
@@ -398,10 +400,10 @@ function armarSaldoVacaciones(vacRows, mapping) {
     origen: { vacaciones: mapping.vacacionesFileName || null, liquidaciones: mapping.liquidacionesFileName || null },
     filas,
     conteos: {
-      vacaciones: vacPorLegajo.size,
+      vacaciones: enVac.length,
       liquidaciones: liqPorLegajo.size,
       ambos: enAmbos,
-      soloVacaciones: vacPorLegajo.size - enAmbos,
+      soloVacaciones: enVac.length - enAmbos,
       soloLiquidaciones: liqPorLegajo.size - enAmbos,
       total: claves.length,
       filasLiquidaciones: liq.length,

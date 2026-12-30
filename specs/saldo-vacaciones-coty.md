@@ -101,7 +101,7 @@ personas**.
 
 | Caso | Texto |
 |---|---|
-| El legajo no se puede leer en Vacaciones: repetido, detalle de goces sin su fila, otro Ingreso o Egreso, o una fecha que no es `dd/mm/aaaa` (D-240) | `Error: <motivo>. Completar a mano.` Los datos de Vacaciones van vacíos; saldo y provisión quedan. El control sale en amarillo |
+| El legajo no se puede leer en Vacaciones: repetido, detalle de goces sin su fila, otro Ingreso o Egreso, o una fecha que no es `dd/mm/aaaa` (D-240) | `Error: <motivo>. Completar a mano.` Los datos de Vacaciones van vacíos (con una fecha ilegible, sólo esa fecha); saldo y provisión quedan. El control sale en amarillo |
 | Alta del mes (Ingreso dentro del mes del período) con 800172 | `Alta del mes: se tomó la provisión de Axton; criterio a revisar.` |
 | Alta del mes sin 800172 | `Alta del mes: criterio a revisar.` (seguido de `Sin provisión en Liquidaciones.` si no es baja) |
 | Baja (el legajo tiene 503310, **o** sólo está en Liquidaciones, **o** tiene Egreso) | `Baja: criterio a definir.` + qué falta, p. ej. ` No figura en el reporte de Vacaciones (sin alta, días ni saldo); sin provisión 800172 en Liquidaciones.` |
@@ -125,9 +125,9 @@ Todas devuelven `{ error }` con un mensaje en español que se lee en pantalla (n
   0,01 (estructural: mide si el archivo se leyó completo, no es el monto de diferencia del cliente).
   Sin fila `TOTAL GENERAL` también corta.
 - **Período** no determinable o con más de uno (§2).
-- **Un número ilegible.**
+- **Un número ilegible,** aunque sea de un solo legajo: el archivo no se carga.
 
-Lo que falla en un solo legajo no corta: sale con error y el resto se arma (§4, D-240).
+Lo demás que falla en un solo legajo no corta: sale con error y el resto se arma (§4, D-240).
 
 ---
 

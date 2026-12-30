@@ -80,7 +80,7 @@ export function runCardHtml(u, ui) {
         <span class="run-card__mark run-card__mark--${tono}" aria-hidden="true">${{ ok: '✓', warn: '▲', error: '✕', neutral: '–' }[tono]}</span>
         <div class="run-card__body">
           <div class="run-card__title">${esc(u.label)}</div>
-          <span class="run-card__meta">${u.summary?.broken ? esc(BROKEN_CONTROL_TEXT) : esc([cruzados, tardo].filter(Boolean).join(' · ') || (sinControlar ? u.summary?.headline || 'Sin comparar' : 'Finalizado'))}</span>
+          <span class="run-card__meta">${u.summary?.broken ? esc(BROKEN_CONTROL_TEXT) : esc((sinControlar && u.summary?.headline) || [cruzados, tardo].filter(Boolean).join(' · ') || (sinControlar ? 'Sin comparar' : 'Finalizado'))}</span>
         </div>
         ${badge ? `<span class="run-card__badge run-card__badge--${esc(badge.tone)}">${esc(badge.text)}</span>` : ''}
         ${u.summary?.broken ? '' : `<button type="button" class="btn btn--secondary btn--sm" data-abrir="${esc(u.id)}" aria-expanded="${!!u.abierto}">${u.abierto ? 'Cerrar' : 'Abrir'}</button>`}
