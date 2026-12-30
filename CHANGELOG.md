@@ -7,6 +7,14 @@
 
 ## [Unreleased] — MVP en desarrollo
 
+### fix(saldo-vacaciones): un legajo con error ya no frena a los demás — 2026-12-30
+
+- **El reporte sale igual** cuando un legajo no se puede leer: repetido, con otro Ingreso o Egreso, o con una fecha ilegible (D-240). Su fila va sin
+  el dato que no se pudo leer y con el motivo en Observaciones.
+- **El error se ve:** el control queda en amarillo y dice cuántos legajos hay que completar a mano.
+- **Una corrida que no pudo controlar nada** ya no muestra la tilde verde ni «Corrida completa». La tarjeta dice por qué.
+- **Sigue sin generar** si el archivo está mal entero: no cierra con su TOTAL GENERAL, falta el período o una columna, o trae un número ilegible.
+
 ### feat(ui): el filtro por sistema, cliente o general vuelve al Paso 1 — 2026-12-30
 
 - **«Ver: Todos, General, Axton, Coty»,** con cuántos controles tiene cada uno. Se había quitado al rediseñar la pantalla (#291). Sale sólo si el

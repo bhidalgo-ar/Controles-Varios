@@ -48,7 +48,8 @@ function runCardBadge(u) {
   // Sin controlar (D-118): no corrió o no comparó a nadie. Gris, no rojo, y nunca "sin diferencias".
   if (u.tier === 'unchecked') return { tone: 'neutral', text: 'sin controlar' };
   if (u.summary?.sinMovimientos) return { tone: 'neutral', text: 'sin movimientos en el mes' };
-  if (!u.summary || u.summary.unitsTotal == null) return null;
+  // El que genera un reporte no cuenta unidades, pero puede traer legajos con error (D-240).
+  if (!u.summary || u.summary.unitsTotal == null) return u.tier === 'warn' ? { tone: 'warn', text: u.summary.warnText || 'para revisar' } : null;
   if (u.summary.status === 'error') return { tone: 'error', text: 'no se pudo completar' };
   const n = u.summary.unitsWithDiff || 0;
   // Sin diferencias pero en amarillo (`semaforoFloor`, D-107): "sin diferencias"
@@ -79,7 +80,7 @@ export function runCardHtml(u, ui) {
         <span class="run-card__mark run-card__mark--${tono}" aria-hidden="true">${{ ok: '✓', warn: '▲', error: '✕', neutral: '–' }[tono]}</span>
         <div class="run-card__body">
           <div class="run-card__title">${esc(u.label)}</div>
-          <span class="run-card__meta">${u.summary?.broken ? esc(BROKEN_CONTROL_TEXT) : esc([cruzados, tardo].filter(Boolean).join(' · ') || (sinControlar ? 'Sin comparar' : 'Finalizado'))}</span>
+          <span class="run-card__meta">${u.summary?.broken ? esc(BROKEN_CONTROL_TEXT) : esc((sinControlar && u.summary?.headline) || [cruzados, tardo].filter(Boolean).join(' · ') || (sinControlar ? 'Sin comparar' : 'Finalizado'))}</span>
         </div>
         ${badge ? `<span class="run-card__badge run-card__badge--${esc(badge.tone)}">${esc(badge.text)}</span>` : ''}
         ${u.summary?.broken ? '' : `<button type="button" class="btn btn--secondary btn--sm" data-abrir="${esc(u.id)}" aria-expanded="${!!u.abierto}">${u.abierto ? 'Cerrar' : 'Abrir'}</button>`}
