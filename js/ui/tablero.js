@@ -14,7 +14,7 @@ import { formatAmount } from '../utils/currency.js';
 import { copyRowsToClipboard } from '../utils/exportData.js';
 import { mensajeError } from '../utils/mensajeError.js';
 import { cuentaHtml, quienEsHtml } from './casosDelPaquete.js';
-import { reciboHtml, resumenHtml, comoLoCalculoHtml } from './reciboNetos.js';
+import { reciboHtml, resumenHtml, comoLoCalculoHtml, sentido } from './reciboNetos.js';
 import { renderHelpPopover } from './helpPopover.js';
 import { showToast } from './toast.js';
 
@@ -243,7 +243,7 @@ export function montarTablero(host, { controles: losControles, avisosDeArchivos,
         ${conConcepto ? `<td data-th="Concepto">${esc(x.conceptos.join(', ') || '—')}</td>` : ''}
         <td data-th="Qué pasó" class="tablero__que">${x.resumen ? (x.grupo === 'caso' ? `<strong>${esc(x.resumen.titulo)}</strong>` : esc(x.resumen.titulo))
           : `${x.que ? `<strong>${esc(x.que)}</strong>` : ''}${x.detalle ? `<span>${esc(x.detalle)}</span>` : ''}`}</td>
-        ${columnas.map(k => `<td class="${k.num ? 'num' : ''}${k.i === ultima ? ' liq__dif' : ''}" data-th="${esc(k.label)}">${esc(x.celdas[k.i] || '—')}</td>`).join('')}
+        ${columnas.map(k => `<td class="${k.num ? 'num' : ''}${k.i === ultima ? ` liq__dif${/^[+-]/.test(x.celdas[k.i]) ? sentido(x.dif) : ''}` : ''}" data-th="${esc(k.label)}">${esc(x.celdas[k.i] || '—')}</td>`).join('')}
         ${responde ? `<td class="tablero__resp" data-th="Respuesta"${alto}>${!x.claves.length ? '' : conRespuesta ? `<span class="tablero__dada tablero__dada--${r}">${esc(comoSeDice(r))}</span> <button type="button" class="casos__link" data-k="r-${x.n}" data-responder="" data-n="${x.n}">Cambiar</button>`
           : `${r === 'despues' ? '<small>Para después</small>' : ''}${Object.entries(RESPUESTAS).map(([k, t]) => `<button type="button" class="btn btn--sm btn--secondary" data-k="r-${x.n}-${k}" data-responder="${k}" data-n="${x.n}">${t}</button>`).join('')}`}</td>`
           : conRespuesta ? `<td data-th="Respuesta"${alto}><span class="tablero__dada tablero__dada--${r}">${esc(comoSeDice(r))}</span></td>` : ''}</tr>

@@ -1991,6 +1991,8 @@ button.rva-drill:focus-visible { color: var(--celeste); text-decoration-style: s
 @media (min-width: 1501px) { .porque__que { grid-template-columns: 300px 300px; } }
 .porque__que > span { display: flex; justify-content: space-between; gap: var(--sp-2); }
 .porque__que .num { color: var(--ink); }
+:is(.porque__que, .liq, .casos__tabla) .sube { color: var(--sube); }
+:is(.porque__que, .liq, .casos__tabla) .baja { color: var(--baja); }
 p.porque__motivo { margin: var(--sp-1) 0 0; font-size: 13px; line-height: 1.5; color: var(--t2); }
 .porque + .liq-ancho, .porque__motivo + .liq-ancho { margin-top: var(--sp-3); }
 

@@ -117,7 +117,7 @@ assert('el gráfico llega hasta donde está casi toda la nómina', topeDeFranja(
 
 {
   const html = resumenHtml(resumen('1007'));
-  assert('en el resumen cada concepto va con su signo, y lo que no tiene concepto entra en un renglón', html.includes('<span>Bono transporte</span> <span class="num">-110.000,00</span>') && html.includes('class="porque__solo"><b>Ganancias</b>'), html);
+  assert('en el resumen cada concepto va con su signo y su color, y lo que no tiene concepto entra en un renglón', html.includes('<span>Bono transporte</span> <span class="num baja">-110.000,00</span>') && html.includes('class="porque__solo"><b>Ganancias</b>'), html);
 }
 
 console.log(`\n${ok} ✓  ${fail} ✗`);

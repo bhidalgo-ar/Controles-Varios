@@ -138,7 +138,7 @@ function leerPaquete(controlId, results, respondibles) {
       const resumen = resumenDeRecibo(f, recibo), dif = recibo.neto.dif;
       Object.assign(fila, { que: '', tipo: f.baja ? 'Egreso' : !f.netoAnt ? 'Sin neto el mes anterior' : dif > 0 ? 'Cobró más' : dif < 0 ? 'Cobró menos' : 'Cobró lo mismo', hacer: '',
         detalle: f.baja ? 'Egreso con liquidación final' : fraseDeRecibo(f, recibo), conceptos: [...new Set(resumen.causas.flatMap(c => c.conceptos.map(x => x.nombre || c.nombre)))],
-        ...(f.baja ? {} : { resumen }), peso: f.varPct === null || f.varPct === undefined ? (f.baja ? 0 : Infinity) : Math.abs(f.varPct) });
+        ...(f.baja ? {} : { resumen, dif }), peso: f.varPct === null || f.varPct === undefined ? (f.baja ? 0 : Infinity) : Math.abs(f.varPct) });
     } else if (bien) {
       const dif = ultima?.label === 'Diferencia' ? toNum(fila.celdas[columnas.length - 1]) : null;
       const dio = f.aceptado ? 'Aceptado' : dif === null ? 'Dio bien' : enCero(dif) ? 'Sin diferencia' : 'Dentro de la tolerancia';

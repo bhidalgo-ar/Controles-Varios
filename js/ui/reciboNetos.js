@@ -13,6 +13,8 @@ const esc = (str) => String(str ?? '')
 const conSigno = (v) => `${v > 0 ? '+' : ''}${formatAmount(v)}`;
 /** El % no se separa de su número al cortar el renglón. */
 export const enPorciento = (texto) => esc(texto).replace(/ %/g, '\u00a0%');
+/** Lo que sube y lo que baja van de distinto color; el signo queda siempre (D-232). */
+export const sentido = (v) => (v > 0 ? ' sube' : v < 0 ? ' baja' : '');
 const monto = (v) => (v ? formatAmount(v) : '—');
 /** Lo que no estaba el mes anterior no tiene porcentaje: es nuevo. Contra unos pocos pesos, el número exacto no dice nada. */
 const varia = (x) => (!x.dif ? '—' : x.ant === 0 ? 'nuevo' : x.pct === null ? '—' : x.pct > 999 ? '&gt; 999 %' : conPorcentaje(x.pct));
@@ -23,7 +25,7 @@ const varia = (x) => (!x.dif ? '—' : x.ant === 0 ? 'nuevo' : x.pct === null ? 
  */
 export function resumenHtml(resumen, { titulo = true } = {}) {
   return `${titulo ? `<strong>${esc(resumen.titulo)}</strong>` : ''}
-    ${resumen.causas.length ? `<ul class="porque">${resumen.causas.map(c => `<li${c.conceptos[0].nombre ? '' : ' class="porque__solo"'}><b>${esc(c.nombre)}</b> <span class="porque__que">${c.conceptos.map(x => `<span><span>${enPorciento(x.nombre)}</span> <span class="num">${conSigno(x.dif)}</span></span>`).join(' ')}</span></li>`).join('')}</ul>` : ''}
+    ${resumen.causas.length ? `<ul class="porque">${resumen.causas.map(c => `<li${c.conceptos[0].nombre ? '' : ' class="porque__solo"'}><b>${esc(c.nombre)}</b> <span class="porque__que">${c.conceptos.map(x => `<span><span>${enPorciento(x.nombre)}</span> <span class="num${sentido(x.dif)}">${conSigno(x.dif)}</span></span>`).join(' ')}</span></li>`).join('')}</ul>` : ''}
     ${resumen.aparte ? `<p class="porque__motivo">${enPorciento(resumen.motivo)}</p>` : ''}`;
 }
 
@@ -33,7 +35,7 @@ export function reciboHtml(recibo) {
   // En el celular el mes va arriba de cada importe y el nombre largo no entra.
   const corto = (p) => periodToShortLabel(p).replace(/^./, c => c.toUpperCase()) + ` ${String(p || '').slice(0, 4)}`;
   const numeros = (x) => ['ant', 'act'].map(k => `<td class="num" data-th="${esc(corto(recibo.meses[k]))}">${monto(x[k])}</td>`).join('')
-    + `<td class="num liq__dif" data-th="Diferencia">${x.dif ? conSigno(x.dif) : '—'}</td><td class="num liq__pct" data-th="Variación">${varia(x)}</td>`;
+    + `<td class="num liq__dif${sentido(x.dif)}" data-th="Diferencia">${x.dif ? conSigno(x.dif) : '—'}</td><td class="num liq__pct" data-th="Variación">${varia(x)}</td>`;
   const renglon = (l) => `<tr class="${l.movio ? 'liq__movio' : l.dif ? '' : 'liq__igual'}">
         <th scope="row"><span class="liq__que"><span class="liq__cod">${esc(l.codigo)}</span><span>${esc(l.nombre)}</span></span></th>${numeros(l)}</tr>`;
   const bloque = (b) => `${b.titulo ? `<tr class="liq__sub"><th scope="rowgroup">${esc(b.titulo)}</th>${numeros(b)}</tr>` : ''}${b.lineas.map(renglon).join('')}`;
